@@ -145,7 +145,7 @@ class Admin {
 			return;
 		}
 
-		$raw = isset( $_POST[ self::FIELD_NAME ] ) ? sanitize_text_field( wp_unslash( $_POST[ self::FIELD_NAME ] ) ) : '';
+		$raw = isset( $_POST[ self::FIELD_NAME ] ) ? \FisHotel\Misc\Dates::field( sanitize_text_field( wp_unslash( $_POST[ self::FIELD_NAME ] ) ) ) : ''; // A year typed as "26" (0026) is 2026.
 
 		// Empty input → clear the meta entirely.
 		if ( '' === $raw ) {

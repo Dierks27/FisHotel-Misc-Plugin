@@ -249,6 +249,9 @@ class Post_Type {
 
 		foreach ( $text_fields as $key ) {
 			$value = isset( $_POST[ $key ] ) ? sanitize_text_field( wp_unslash( $_POST[ $key ] ) ) : '';
+			if ( in_array( $key, array( '_announcer_schedule_start', '_announcer_schedule_end', '_announcer_countdown_date' ), true ) ) {
+				$value = \FisHotel\Misc\Dates::field( $value ); // A calendar field: a year typed as "26" (0026) is 2026.
+			}
 			update_post_meta( $post_id, $key, $value );
 		}
 

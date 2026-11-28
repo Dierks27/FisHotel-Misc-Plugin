@@ -110,7 +110,7 @@ class Admin {
 		$today    = current_time( 'Y-m-d' );
 		$upcoming = self::upcoming_dates( $settings, $today );
 
-		$requested = isset( $_GET['date'] ) ? sanitize_text_field( wp_unslash( $_GET['date'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only filter.
+		$requested = isset( $_GET['date'] ) ? \FisHotel\Misc\Dates::field( sanitize_text_field( wp_unslash( $_GET['date'] ) ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only filter.
 		$date      = Note::date( $requested ) ? $requested : self::default_date( $upcoming, $today );
 
 		$rows     = self::overview_rows( $date, $settings );

@@ -82,8 +82,8 @@ class Orders {
 			return (string) substr( $value, 0, $max );
 		};
 		$date = static function ( $key ) use ( $raw ) {
-			$value = isset( $raw[ $key ] ) && is_scalar( $raw[ $key ] ) ? trim( (string) $raw[ $key ] ) : '';
-			return Replay::is_date( $value ) ? $value : null;
+			$value = isset( $raw[ $key ] ) && is_scalar( $raw[ $key ] ) ? \FisHotel\Misc\Dates::field( $raw[ $key ] ) : ''; // A year typed as "26" (0026) is 2026.
+			return Replay::is_date( $value ) && \FisHotel\Misc\Dates::in_years( $value ) ? $value : null; // Never a year the shop cannot mean.
 		};
 		$money = static function ( $key, $default ) use ( $raw ) {
 			$value = Costing::money_in( $raw[ $key ] ?? null, $default );

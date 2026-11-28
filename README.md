@@ -56,6 +56,15 @@ One word for one thing, on every screen of these sections:
 | **e-mail** | written with a hyphen everywhere | email |
 | **fish room** | the room the tanks are in, and the screens the Shop App opens there | wet room, shop floor |
 
+## Dates
+
+**A person reads a date as MM-DD-YY — 11-27-26 — and picks one on a calendar; nothing stored changes.**
+
+- **Reading.** Every date these sections print for a person — wp-admin, the Shop App's Front Desk, printed sheets, messages, staff e-mails and staff order notes — is written by one helper per language: `\FisHotel\Misc\Dates` (`includes/class-dates.php`: `us()` for a stored date, `us_time()` for a stored date and time, `stamp()` / `day()` / `from_utc()` for a moment in site time) and `fhDates` (`admin/js/fishotel-dates.js`, the same on the page). A date and time reads `11-27-26 09:14`. To change the format everywhere, change those two files; both are run against `tests/fixtures/us-dates.json`. A date is a calendar day: the helper works on its digits and never passes it through a clock or a time zone. Dates already written in words ("Nov 27", "Friday, November 27") are left as they are, and so are the screens that follow WordPress's own date setting (Settings → General → Date Format): the Shop App's devices and log, Coming Soon, Health's overview and settings, the weather's next run.
+- **Picking.** A date is never typed. Every date field is the browser's own calendar (`<input type="date">`: month/day/year in a US browser, a wheel on a phone). Where a date used to be asked in a browser question, `fhDates.ask()` opens a small pop-up with that calendar, Save, Cancel and a button that means what an empty answer meant ("Not cleared", "Use the batch date (12-12-26)", "No date"); Esc closes it, focus returns to the button, it works by keyboard and at phone width. A section's script gets it by naming the handle `fishotel-dates` as a dependency after `\FisHotel\Misc\Dates::register_script()`; a page that inlines its script (the Front Desk) inlines the file before it.
+- **Typed text that remains** (a cell of the workbook, a pasted sheet) is read by `Dates::parse()`: MM-DD-YY, MM/DD/YY, MM-DD-YYYY, M/D/YY and still YYYY-MM-DD; a two-digit year is 20YY; a date that does not exist (02-30-26, month 13) is refused with one plain sentence and never moved to another day.
+- **Stored and machine formats do not change**: the database, event notes (`sale_ready:2026-05-20`), AJAX and REST payloads, CSV / XLSX exports, file names, sort and cache keys, and every `value=""` of a date field stay YYYY-MM-DD. Call the helper at the last moment, where the date is printed.
+
 ## Requirements
 
 - WordPress 5.8+
@@ -77,6 +86,7 @@ fishotel-misc-plugin/
 │   ├── class-section-manager.php   # Section discovery & toggling
 │   ├── class-layout.php            # Menu order, Dashboard headings, one sentence per card
 │   ├── class-versions.php          # The "FisHotel versions" card: every FisHotel build, its version, folder, on/off
+│   ├── class-dates.php             # US dates: the one place PHP writes a date for a person (11-27-26) and reads a typed one
 │   │                               # (the main file also includes sections/site-snippets/early-loader.php at load time)
 │   └── sections/
 │       ├── announcer/              # Announcement bars
@@ -97,10 +107,13 @@ fishotel-misc-plugin/
 ├── admin/
 │   ├── css/admin-style.css         # Dark theme styles
 │   ├── js/admin-script.js          # Toggle & AJAX handling
+│   ├── js/fishotel-dates.js        # US dates on the page: the same format and reader, and the pop-up calendar (no dependencies)
 │   └── views/dashboard.php         # Dashboard template
 ├── tests/layout-test.php           # The menu order and the Dashboard's headings
 ├── tests/hook-callbacks-test.php   # Every hook / menu / REST callback names a method that exists
 ├── tests/versions-test.php         # The FisHotel versions card and its warnings
+├── tests/dates-test.php            # US dates: format, typed dates, impossible dates, time zones, midnight, daylight saving
+├── tests/dates-screens-test.php    # Every screen that shows a stored date uses the helper; what programs read stays YYYY-MM-DD
 └── README.md
 ```
 
@@ -140,6 +153,8 @@ class My_feature {
 The Section Manager will automatically discover and register the section.
 
 ## Version
+
+0.46.23 — **Dates the US way: 11-27-26, picked on a calendar.** Nowhere do you type a date any more, and every date these screens show reads month-day-year. **Picking:** Clean Room → Stays → *Cleared…* and *Sale date…* used to ask "(YYYY-MM-DD)?" in a browser question; they now open a small pop-up with the browser's own calendar (month/day/year; a wheel on a phone), **Save**, **Cancel**, and a button that means what leaving it empty meant — **Not cleared**, **Use the batch date (12-12-26)**, or **No date** when the batch has none. Esc and Cancel save nothing; Save with nothing picked says so instead of guessing. Every other date field was already a calendar and stays one; on the phone's Dates screen a group with its own sale date gets the same **Use the batch date (…)** chip. **Reading:** the Board, To do, Stays, Fish orders, Species, Stats, Events, the temporary tanks, the product's Clean room box, the phone (Front Desk), Foam Cuts and its printed cut sheet, Requests, Snippets, Health's log and its checkout-alarm e-mail, the Weather box and the Med listings report all read like 11-27-26 (a time beside it: 11-27-26 09:14). **A date in a sheet** you import may be written 7/2/26, 07-02-26, 07/02/2026 or 2026-07-02; one that does not exist (2/30/26) is refused in a plain sentence, never moved to another day. **Nothing stored changes:** the database, the exports your workbook reads (CSV / XLSX), and what other programs receive keep YYYY-MM-DD. Left as they were: dates already in words ("Fri, Nov 27"), invoice titles (11/3/26), the public lottery page's published time stamp, and the few lines that follow WordPress's own date setting (Settings → General). One helper per language holds the format (`includes/class-dates.php`, `admin/js/fishotel-dates.js`), so it can be changed in one place — see *Dates* above. **Typing in a calendar:** a year typed with two digits (11 27 26 — the browser writes it as the year 0026) is read as 2026 on every wp-admin page and on the phone, before anything is saved; a year nobody means (1126, 3026) is refused by name, and a cleared date cannot be after today. **The pop-up:** a key held down, a double click or a click right after typing the year saves once; it fits a phone's screen; Shift+Tab steps back through the date. WordPress's own Date columns (Posts, Products) read month first too.
 
 0.46.22 — **Med listings**, a new section (FisHotel Tools → Med listings, switched off until you switch it on): a one-time cleanup that makes every medication and medicated-food listing a plain product listing — name, ingredients, sizes, price — with no treatment claims, dosing or calculator/QT links, because FDA warning letters quote a seller's own listing as proof a product is a drug. One page, six steps: a backup CSV; the products found (the Medications category tree plus any product naming a drug from an editable list); a review table per product with the current text (claim words marked) and a proposal written only from the product's own facts (its Active ingredient(s) field, sizes and food base from its variations, a storage line, "Ships direct from our supplier" for EA) — editable and tickable, with a `[[ … ]]` blank that cannot be applied where the ingredients are missing; Apply / Undo per product and for all through WordPress and WooCommerce only, with an exact record of every old value; therapeutic categories turned into Medicated Foods / Powders & Chemicals / Water Chemistry under Medications, disease tags and Treats values removed, and a 301 from every old address (pages, feeds, old product addresses) that keeps working with the section off; and a check that clears Breeze/Varnish and reads each rendered page (text, meta tags, JSON-LD, alt text, variation data, links). Claim names (with a neutral name to suggest), reviews, other brands and pages linking to the products are only listed for you. Nothing changes until you press Apply. Undo puts back attribute order, sub-categories under their parent and menu items too; a claim name renamed after Apply gets its fields proposed again; a medication outside Medications, a claim word in a product address and a disease tag kept for a fish are handled or flagged. See `includes/sections/med-listings/README.md`.
 

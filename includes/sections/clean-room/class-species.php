@@ -74,8 +74,8 @@ class Species {
 			$reef = '';
 		}
 
-		$date = $text( 'online_date', 10 );
-		if ( ! Replay::is_date( $date ) ) {
+		$date = \FisHotel\Misc\Dates::field( $text( 'online_date', 10 ) ); // A year typed as "26" (0026) is 2026.
+		if ( ! Replay::is_date( $date ) || ! \FisHotel\Misc\Dates::in_years( $date ) ) {
 			$date = null;
 		}
 
