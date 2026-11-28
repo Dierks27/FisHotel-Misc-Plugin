@@ -349,7 +349,11 @@
 		}, true);
 		function elsewhere(event) {
 			var at = doc.activeElement;
-			if (at && at !== event.target) {
+			if (at && at !== event.target && isCalendar(at) && field(at.value) !== at.value) {
+				// Leave the field first: a browser scrolls a calendar that still has focus back into view when its value is set, and the press under way (on Save, further up the page) would land on something else.
+				if (typeof at.blur === 'function') {
+					at.blur();
+				}
 				tidy(at);
 			}
 		}
