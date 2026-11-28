@@ -91,7 +91,7 @@ $fh_words  = array(
 					<tr class="<?php echo '' === $fh_problem ? '' : 'is-off'; ?>">
 						<td>
 							<strong><?php echo esc_html( $fh_link['label'] ); ?></strong>
-							<span class="fh-rq-sub"><?php echo esc_html( Admin::when( $fh_link['created_at'] ) . ( $fh_maker ? ' · ' . $fh_maker['name'] : '' ) ); ?></span>
+							<span class="fh-rq-sub"><?php echo \FisHotel\Misc\Dates::html( Admin::when( $fh_link['created_at'] ) . ( $fh_maker ? ' · ' . $fh_maker['name'] : '' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped by Dates::html(). ?></span>
 						</td>
 						<td>
 							<span class="fh-rq-copy__row">
@@ -100,7 +100,7 @@ $fh_words  = array(
 							</span>
 						</td>
 						<td class="fh-rq-num"><?php echo $fh_link['fee_amount'] > 0 ? esc_html( Rules::money( $fh_link['fee_amount'], $fh_symbol ) ) : '—'; ?></td>
-						<td><?php echo null !== $fh_link['expires_at'] ? esc_html( Admin::when( $fh_link['expires_at'] ) ) : '—'; ?></td>
+						<td><?php echo null !== $fh_link['expires_at'] ? \FisHotel\Misc\Dates::html( Admin::when( $fh_link['expires_at'] ) ) : '—'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped by Dates::html(); the date does not break at its hyphen. ?></td>
 						<td class="fh-rq-num"><?php echo esc_html( $fh_link['uses'] . ( $fh_link['max_uses'] > 0 ? ' / ' . $fh_link['max_uses'] : '' ) ); ?></td>
 						<td class="fh-rq-num"><?php echo esc_html( (string) $fh_link['request_count'] ); ?></td>
 						<td><span class="fh-rq-badge fh-rq-badge--<?php echo '' === $fh_problem ? 'ready' : 'cancelled'; ?>"><?php echo esc_html( $fh_words[ $fh_problem ] ?? $fh_problem ); ?></span></td>

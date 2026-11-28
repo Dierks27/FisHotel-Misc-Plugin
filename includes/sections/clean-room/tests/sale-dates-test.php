@@ -201,13 +201,18 @@ $r = Front_Desk::perform( 'ready', $ctx, array( 'stay_id' => $w['id'], 'date' =>
 check( 'emptied: the own date removed, back to the batch\'s, the toast with the warning', 'Blue Test Wrasse back to the batch date (10-15-26) · still in the Spa' === ( $r['message'] ?? '' ) && 'sale_ready:' === $store->last_event()['note'] && $n + 1 === $store->event_count(), json_encode( $r ) );
 $n   = $store->event_count();
 $bad = 0;
-foreach ( array( '0026-11-01', '1999-12-31', '2028-10-20', '9999-12-31' ) as $far ) {
+foreach ( array(
+	'1126-11-01' => '11-01-1126: that year cannot be right — type the year like 26 or 2026.',
+	'1999-12-31' => '12-31-1999: that year cannot be right — type the year like 26 or 2026.',
+	'2028-10-20' => 'Pick a date on or before 10-19-28.',
+	'9999-12-31' => '12-31-9999: that year cannot be right — type the year like 26 or 2026.',
+) as $far => $why ) {
 	$r = Front_Desk::perform( 'ready', $ctx, array( 'stay_id' => $w['id'], 'date' => $far ) );
-	if ( 'Pick a sale date from 01-01-00 to 10-19-28.' === ( $r['error'] ?? '' ) ) {
+	if ( $why === ( $r['error'] ?? '' ) ) {
 		$bad++;
 	}
 }
-check( 'a date outside 2000-01-01 – two years after today (a typed "26" lands in 0026): refused, no event', 4 === $bad && $n === $store->event_count() && true === $store->stay( $w['id'], $today, $settings )['sale_ready'] );
+check( 'a date outside 2000-01-01 – two years after today: refused in a plain sentence (never "from 01-01-00 to …"), no event', 4 === $bad && $n === $store->event_count() && true === $store->stay( $w['id'], $today, $settings )['sale_ready'] );
 $r = Front_Desk::perform( 'ready', $ctx, array( 'stay_id' => $w['id'], 'date' => '2028-10-19' ) );
 check( '… two years after today itself is accepted', 'Blue Test Wrasse on sale 10-19-28' === ( $r['message'] ?? '' ) && 'sale_ready:2028-10-19' === $store->last_event()['note'] && $n + 1 === $store->event_count() );
 Front_Desk::perform( 'ready', $ctx, array( 'stay_id' => $w['id'], 'date' => '' ) );
@@ -247,7 +252,7 @@ $r = Admin_Workbook::sale_date_request( $store, array_merge( $good, array( 'orde
 check( 'an order that no longer exists: 404, back to the Fish orders list', 404 === $r['status'] && false !== strpos( $r['redirect'], 'tab=arrivals' ) && false === strpos( $r['redirect'], 'order=' ) );
 $r = Admin_Workbook::sale_date_request( $store, $good );
 check( 'a valid date: saved on the order, 200, back to the order with the message', 200 === $r['status'] && true === $r['ok'] && '2026-10-30' === $store->order( $oid )['sale_date'] && null === $r['old'] && '2026-10-30' === $r['new'] && false !== strpos( $r['redirect'], 'order=' . $oid ) && 'Order 2026-7 goes on sale 10-30-26 (was not set).' === $r['message'], json_encode( $r ) );
-check( 'logged once through fishotel_log: info, clean-room, who and old → new, the order in the context', 1 === count( $GLOBALS['fh_log'] ) && 'info' === $GLOBALS['fh_log'][0][0] && 'clean-room' === $GLOBALS['fh_log'][0][1] && 'Sale date of fish order 2026-7 changed by crew: not set → 2026-10-30' === $GLOBALS['fh_log'][0][2] && $oid === $GLOBALS['fh_log'][0][3]['order_id'] && 5 === $GLOBALS['fh_log'][0][3]['user_id'] && null === $GLOBALS['fh_log'][0][3]['old'] && '2026-10-30' === $GLOBALS['fh_log'][0][3]['new'], json_encode( $GLOBALS['fh_log'] ) );
+check( 'logged once through fishotel_log: info, clean-room, who and old → new, the order in the context', 1 === count( $GLOBALS['fh_log'] ) && 'info' === $GLOBALS['fh_log'][0][0] && 'clean-room' === $GLOBALS['fh_log'][0][1] && 'Sale date of fish order 2026-7 changed by crew: not set → 10-30-26' === $GLOBALS['fh_log'][0][2] && $oid === $GLOBALS['fh_log'][0][3]['order_id'] && 5 === $GLOBALS['fh_log'][0][3]['user_id'] && null === $GLOBALS['fh_log'][0][3]['old'] && '2026-10-30' === $GLOBALS['fh_log'][0][3]['new'], json_encode( $GLOBALS['fh_log'] ) );
 $resave = Admin_Workbook::save_order( $store, array( 'ref' => '2026-7', 'supplier' => 'Test Supplier One', 'received_date' => '2026-10-01', 'status' => 'received', 'lines' => array() ), $oid, $today );
 check( 'the order editor\'s Save (header + lines) never touches the sale date', empty( $resave['error'] ) && '2026-10-30' === $store->order( $oid )['sale_date'] );
 check( 'its groups read the date at once', '2026-10-30' === $store->stay( $b['stays'][0], $today, $settings )['sale_ready_date'] && '2026-10-30' === $store->stay( $b['stays'][1], $today, $settings )['sale_ready_date'] );
@@ -262,9 +267,9 @@ foreach ( array( '2026-02-30', 'tomorrow', '10/30/2026', '2026-10-30x', '' ) as 
 }
 check( 'an invalid date (Feb 30, words, US order, junk after it, nothing): 400 each, the date kept, nothing logged', 5 === $bad && 1 === count( $GLOBALS['fh_log'] ) );
 $r = Admin_Workbook::sale_date_request( $store, array_merge( $good, array( 'sale_date' => '2026-11-04' ) ) );
-check( 'changed to another date: old → new in the log', '2026-11-04' === $store->order( $oid )['sale_date'] && 'Sale date of fish order 2026-7 changed by crew: 2026-10-30 → 2026-11-04' === end( $GLOBALS['fh_log'] )[2] );
+check( 'changed to another date: old → new in the log', '2026-11-04' === $store->order( $oid )['sale_date'] && 'Sale date of fish order 2026-7 changed by crew: 10-30-26 → 11-04-26' === end( $GLOBALS['fh_log'] )[2] && '2026-10-30' === end( $GLOBALS['fh_log'] )[3]['old'] && '2026-11-04' === end( $GLOBALS['fh_log'] )[3]['new'] );
 $r = Admin_Workbook::sale_date_request( $store, array_merge( $good, array( 'op' => 'clear', 'sale_date' => '2026-12-01' ) ) );
-check( 'Clear: the date gone (whatever the picker held), logged, the groups back to none', 200 === $r['status'] && null === $store->order( $oid )['sale_date'] && 'Sale date of fish order 2026-7 changed by crew: 2026-11-04 → not set' === end( $GLOBALS['fh_log'] )[2] && null === $store->stay( $b['stays'][0], $today, $settings )['sale_ready_date'] && 3 === count( $GLOBALS['fh_log'] ) );
+check( 'Clear: the date gone (whatever the picker held), logged, the groups back to none', 200 === $r['status'] && null === $store->order( $oid )['sale_date'] && 'Sale date of fish order 2026-7 changed by crew: 11-04-26 → not set' === end( $GLOBALS['fh_log'] )[2] && null === $store->stay( $b['stays'][0], $today, $settings )['sale_ready_date'] && 3 === count( $GLOBALS['fh_log'] ) );
 $r = Admin_Workbook::sale_date_request( $store, array_merge( $good, array( 'op' => 'clear' ) ) );
 check( 'Clear with no date: nothing written, nothing logged', 200 === $r['status'] && 3 === count( $GLOBALS['fh_log'] ) );
 
@@ -377,7 +382,7 @@ $r = $admin->save_meta_box( 43, null, true, $s4 );
 check( '"Use the batch date" ticked: the own date cleared by a "sale_ready:" event, the group back to the batch\'s date', 1 === $r['events'] && array( $b1 ) === $r['changed'] && 'sale_ready:' === $s4->event( $before + 1 )['note'] && '2026-10-25' === $s4->stay( $b1, $today, $settings )['sale_ready_date'] && 'batch' === $s4->stay( $b1, $today, $settings )['sale_date_source'] );
 check( 'an invalid date (Feb 30): ignored, the group keeps its own date, reported', 1 === count( $r['invalid'] ) && false !== strpos( $r['invalid'][0], '2026-02-30' ) && '2026-11-20' === $s4->stay( $b2, $today, $settings )['sale_ready_date'] && $before + 1 === $s4->event_count() );
 $notice = get_transient( Admin::SALE_NOTICE . 6 );
-check( 'the notice after the redirect names it as a warning, with the dates a sale can be set to', 'warning' === $notice['type'] && 2 === count( $notice['lines'] ) && false !== strpos( $notice['lines'][1], 'is not a date from 01-01-00 to ' . \FisHotel\Misc\Dates::us( Replay::sale_date_max( Clean_Room::today() ) ) . ' — ignored' ), json_encode( $notice ) );
+check( 'the notice after the redirect names it as a warning, with the dates a sale can be set to', 'warning' === $notice['type'] && 2 === count( $notice['lines'] ) && false !== strpos( $notice['lines'][1], 'is not a date a sale can be set to (the latest is ' . \FisHotel\Misc\Dates::us( Replay::sale_date_max( Clean_Room::today() ) ) . ') — ignored' ) && false === strpos( $notice['lines'][1], '01-01-00' ), json_encode( $notice ) );
 delete_transient( Admin::SALE_NOTICE . 6 );
 
 $st5 = fh_batch( '2026-10-01' );
@@ -399,8 +404,8 @@ list( $d1, $d2 ) = $st6['stays'];
 $s6->update_stay_fields( $d1, array( 'product_id' => 47 ) );
 $s6->update_stay_fields( $d2, array( 'product_id' => 47 ) );
 $before = $s6->event_count();
-$r      = Admin::save_product_sale_dates( $s6, 47, array( $d1 => array( 'date' => '0026-11-01', 'shown' => '2026-10-15' ) ), $today, $settings, 6 );
-check( 'a two-digit year typed (0026-11-01): reported as invalid with its year in full (11-01-0026), no event, the group keeps the batch date', 0 === $r['events'] && 1 === count( $r['invalid'] ) && false !== strpos( $r['invalid'][0], '"11-01-0026"' ) && $before === $s6->event_count() && 'batch' === $s6->stay( $d1, $today, $settings )['sale_date_source'] );
+$r      = Admin::save_product_sale_dates( $s6, 47, array( $d1 => array( 'date' => '1126-11-01', 'shown' => '2026-10-15' ) ), $today, $settings, 6 );
+check( 'the year 1126 (1126-11-01): reported as invalid with its year in full (11-01-1126), no event, the group keeps the batch date', 0 === $r['events'] && 1 === count( $r['invalid'] ) && false !== strpos( $r['invalid'][0], '"11-01-1126"' ) && $before === $s6->event_count() && 'batch' === $s6->stay( $d1, $today, $settings )['sale_date_source'] );
 $r = Admin::save_product_sale_dates( $s6, 47, array( $d1 => array( 'date' => '2028-10-20', 'shown' => '2026-10-15' ) ), $today, $settings, 6 );
 check( '… the day after two years from today: refused too; the last day allowed is taken', 1 === count( $r['invalid'] ) && 0 === $r['events'] && 1 === Admin::save_product_sale_dates( $s6, 47, array( $d1 => array( 'date' => '2028-10-19', 'shown' => '2026-10-15' ) ), $today, $settings, 6 )['events'] );
 Admin::save_product_sale_dates( $s6, 47, array( $d1 => array( 'date' => '', 'shown' => '2028-10-19' ) ), $today, $settings, 6 );
@@ -454,17 +459,22 @@ $qraw = static function ( $date ) use ( $qid ) {
 	);
 };
 $far = 0;
-foreach ( array( '0026-10-30', '1999-12-31', '2028-10-20', '9999-12-31' ) as $date ) {
+foreach ( array(
+	'1126-10-30' => '10-30-1126: that year cannot be right — type the year like 26 or 2026. Nothing was changed.',
+	'1999-12-31' => '12-31-1999: that year cannot be right — type the year like 26 or 2026. Nothing was changed.',
+	'2028-10-20' => '10-20-28 is too far ahead: a sale date can be 10-19-28 at the latest. Nothing was changed.',
+	'9999-12-31' => '12-31-9999: that year cannot be right — type the year like 26 or 2026. Nothing was changed.',
+) as $date => $why ) {
 	$r = Admin_Workbook::sale_date_request( $qs, $qraw( $date ), $today );
-	if ( 400 === $r['status'] && \FisHotel\Misc\Dates::us( $date ) . ' is outside the dates a sale can be set to (01-01-00 to 10-19-28). Nothing was changed.' === $r['message'] && '2026-10-15' === $qs->order( $qid )['sale_date'] ) {
+	if ( 400 === $r['status'] && $why === $r['message'] && '2026-10-15' === $qs->order( $qid )['sale_date'] ) {
 		$far++;
 	}
 }
-check( 'the batch calendar refuses a date outside 2000-01-01 – two years after today: 400 each, the date kept, nothing logged', 4 === $far && array() === $GLOBALS['fh_log'] );
+check( 'the batch calendar refuses a date outside 2000-01-01 – two years after today in a plain sentence (never "01-01-00 to …"): 400 each, the date kept, nothing logged', 4 === $far && array() === $GLOBALS['fh_log'] );
 $r = Admin_Workbook::sale_date_request( $qs, $qraw( '2028-10-19' ), $today );
 check( '… and takes the last day allowed (logged)', 200 === $r['status'] && '2028-10-19' === $qs->order( $qid )['sale_date'] && 1 === count( $GLOBALS['fh_log'] ) );
-$r = Admin_Workbook::sale_date_request( $qs, $qraw( '0026-10-30' ) );
-check( 'without a date passed the handler bounds by the site date', 400 === $r['status'] && false !== strpos( $r['message'], 'to ' . \FisHotel\Misc\Dates::us( Replay::sale_date_max( Clean_Room::today() ) ) . ')' ) );
+$r = Admin_Workbook::sale_date_request( $qs, $qraw( Replay::add_days( Replay::sale_date_max( Clean_Room::today() ), 1 ) ) );
+check( 'without a date passed the handler bounds by the site date', 400 === $r['status'] && false !== strpos( $r['message'], 'can be ' . \FisHotel\Misc\Dates::us( Replay::sale_date_max( Clean_Room::today() ) ) . ' at the latest' ) );
 $qs->update_order_fields( $qid, array( 'sale_date' => '2026-10-15' ) );
 
 $qa = $qs->stay( $q1, $today, $settings );

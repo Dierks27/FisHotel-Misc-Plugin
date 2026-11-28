@@ -19,6 +19,11 @@
  *     America/Chicago in these tests) near midnight and across the
  *     daylight-saving changes.
  *
+ *   - a year typed with two digits (a calendar field posts 0026): every
+ *     handler reads it as 2026; a year the shop cannot mean (1126) and a
+ *     cleared date after today are refused in one plain sentence, and
+ *     nothing is written.
+ *
  * Every fish, name and date here is invented.
  *
  * Run from the plugin root:  php includes/sections/clean-room/tests/us-dates-test.php
@@ -135,7 +140,9 @@ $r = fh_usd_act( $store, 521, 'ready', array( 'stay_id' => 1, 'date' => Dates::u
 check_same( 'the same date sent US-style is refused — never guessed at', 'That is not a date.', $r['error'] ?? '' );
 check_same( '… and nothing was written', 'sale_ready:' . $sale, $store->last_event()['note'] );
 $r = fh_usd_act( $store, 521, 'ready', array( 'stay_id' => 1, 'date' => '1999-12-31' ) );
-check_same( 'a date outside the range: the range reads US-style', 'Pick a sale date from ' . Dates::us( Replay::SALE_DATE_MIN ) . ' to ' . Dates::us( Replay::sale_date_max( $today ) ) . '.', $r['error'] ?? '' );
+check_same( 'a year the shop cannot mean is refused by name — never "from 01-01-00 to …"', '12-31-1999: that year cannot be right — type the year like 26 or 2026.', $r['error'] ?? '' );
+$r = fh_usd_act( $store, 521, 'ready', array( 'stay_id' => 1, 'date' => Replay::add_days( Replay::sale_date_max( $today ), 1 ) ) );
+check_same( 'a date too far ahead: the latest day reads US-style', 'Pick a date on or before ' . Dates::us( Replay::sale_date_max( $today ) ) . '.', $r['error'] ?? '' );
 $cleared = Replay::add_days( $today, -2 );
 $r       = fh_usd_act( $store, 521, 'clear', array( 'stay_id' => 1, 'date' => $cleared ) );
 check_same( 'a cleared date picked: the toast', 'Blue Test Tang cleared ' . Dates::us( $cleared ), $r['message'] ?? '' );
@@ -233,5 +240,58 @@ check_same( 'not a time: shown as it is', 'never', Admin::site_time( 'never' ) )
 echo "9. Today, on the Board and the To do list\n";
 check( 'both print the site date through the helper', false !== strpos( (string) file_get_contents( $section . '/views/board.php' ), 'esc_html( Dates::us( $today ) )' ) && false !== strpos( (string) file_get_contents( $section . '/views/todo.php' ), 'esc_html( Dates::us( $today ) )' ) );
 check( 'today itself stays the stored form for every comparison', 1 === preg_match( $iso, Clean_Room::today() ) && 1 === preg_match( $us, Dates::us( Clean_Room::today() ) ) );
+
+echo "10. A year typed as \"26\": 2026 everywhere, and no year the shop cannot mean\n";
+$y2   = static function ( $ymd ) {
+	return '00' . substr( $ymd, 2 ); // What a browser's calendar holds after the year is typed with two digits.
+};
+$day  = Replay::add_days( $today, -3 );
+$n    = $store->event_count();
+$r    = fh_usd_act( $store, 521, 'clear', array( 'stay_id' => 1, 'date' => $y2( $day ) ) );
+check_same( 'the phone, cleared date typed with a two-digit year: the note keeps the year it means', Replay::NOTE_CLEARED . $day, $store->last_event()['note'] );
+check_same( '… and the toast reads it month first', 'Blue Test Tang cleared ' . Dates::us( $day ), $r['message'] ?? '' );
+$n = $store->event_count();
+$r = fh_usd_act( $store, 521, 'clear', array( 'stay_id' => 1, 'date' => Replay::add_days( $today, 1 ) ) );
+check_same( 'a cleared date after today is refused in one plain sentence', 'Pick a date on or before ' . Dates::us( $today ) . '.', $r['error'] ?? '' );
+check( '… and nothing was written', $n === $store->event_count() );
+$r = fh_usd_act( $store, 521, 'clear', array( 'stay_id' => 1, 'date' => '1126-02-07' ) );
+check_same( 'a cleared date in the year 1126 is refused by name', '02-07-1126: that year cannot be right — type the year like 26 or 2026.', $r['error'] ?? '' );
+$r = fh_usd_act( $store, 521, 'clear', array( 'stay_id' => 1, 'date' => '2099-12-31' ) );
+check( 'the last day of the century is still "after today"', 0 === strpos( (string) ( $r['error'] ?? '' ), 'Pick a date on or before ' ) && $n === $store->event_count() );
+$r = fh_usd_act( $store, 521, 'clear', array( 'stay_id' => 1, 'unset' => '1', 'date' => '1126-02-07' ) );
+check( '"Not cleared" is not held up by a date left in the field', ! isset( $r['error'] ) && $n + 1 === $store->event_count() );
+$r = fh_usd_act( $store, 521, 'checkin', array( 'stay_id' => 1, 'date' => $y2( $day ) ) );
+check_same( 'a check-in typed with a two-digit year', Replay::NOTE_CHECKIN . $day, $store->last_event()['note'] );
+$n = $store->event_count();
+$r = fh_usd_act( $store, 521, 'checkin', array( 'stay_id' => 1, 'date' => '1126-02-07' ) );
+check( 'a check-in in the year 1126: refused by name, nothing written', '02-07-1126: that year cannot be right — type the year like 26 or 2026.' === ( $r['error'] ?? '' ) && $n === $store->event_count() );
+$own = Replay::add_days( $today, 9 );
+$r   = fh_usd_act( $store, 521, 'ready', array( 'stay_id' => 1, 'date' => $y2( $own ) ) );
+check_same( 'an own sale date typed with a two-digit year', Replay::NOTE_SALE_READY . $own, $store->last_event()['note'] );
+foreach ( array( $r['message'] ?? '', fh_usd_act( $store, 521, 'ready', array( 'stay_id' => 1, 'date' => '1999-12-31' ) )['error'] ?? '', fh_usd_act( $store, 521, 'ready', array( 'stay_id' => 1, 'date' => '9999-12-31' ) )['error'] ?? '' ) as $said ) {
+	check( 'no answer says "01-01-00" or a year-first date: ' . $said, '' !== $said && false === strpos( $said, '01-01-00' ) && 0 === preg_match( '/\d{4}-\d{2}-\d{2}/', $said ) );
+}
+$order = \FisHotel\Misc\Sections\Clean_Room\Orders::normalize_order( array( 'ref' => '2026-9', 'order_date' => '0026-11-24', 'received_date' => '1126-11-25' ) );
+check_same( 'a fish order: an order date typed with a two-digit year is 2026; the year 1126 is not kept', array( '2026-11-24', null ), array( $order['order_date'], $order['received_date'] ) );
+$order = \FisHotel\Misc\Sections\Clean_Room\Orders::normalize_order( array( 'ref' => '2026-9', 'order_date' => '2026-11-24', 'received_date' => '' ) );
+check_same( '… a date picked on the calendar is kept as it is, an empty one is none', array( '2026-11-24', null ), array( $order['order_date'], $order['received_date'] ) );
+$sources = array(
+	'the Stays tab (Cleared…, Sale date…)'      => array( 'class-admin.php', "Dates::field( sanitize_text_field( (string) \$raw['date'] ) )" ),
+	'the Stays tab: a cleared date up to today'  => array( 'class-admin.php', 'Dates::why_not( $date, Replay::SALE_DATE_MIN, (string) $today )' ),
+	'the Stays tab (Edit → Check-in)'           => array( 'class-admin.php', "Dates::field( sanitize_text_field( (string) \$raw['checkin_date'] ) )" ),
+	'the product\'s Clean room box'             => array( 'class-admin.php', "Dates::field( sanitize_text_field( (string) \$row['date'] ) )" ),
+	'Fish orders → Goes on sale'                => array( 'class-admin-workbook.php', "Dates::field( sanitize_text_field( (string) \$raw['sale_date'] ) )" ),
+	'a temporary tank\'s start (set up)'        => array( 'class-temp-tanks.php', "? Dates::field( \$raw['start_date'] ) : ''; // A year typed" ),
+	'a temporary tank\'s start (edit)'          => array( 'class-temp-tanks.php', "\$start = is_scalar( \$raw['start_date'] ) ? Dates::field( \$raw['start_date'] ) : '';" ),
+	'Species → Checked on'                      => array( 'class-species.php', "Dates::field( \$text( 'online_date', 10 ) )" ),
+	'the phone: fish already here'              => array( 'class-front-desk.php', "Dates::field( strtolower( \$word( 'arrived' ) ) )" ),
+);
+foreach ( $sources as $what => $where ) {
+	check( 'read through Dates::field(): ' . $what, false !== strpos( (string) file_get_contents( $section . '/' . $where[0] ), $where[1] ) );
+}
+check( 'the phone\'s acts read every date through Dates::field()', 4 === substr_count( (string) file_get_contents( $section . '/class-front-desk.php' ), "Dates::field( self::text( \$raw, 'date', 10 ) )" ) );
+check( 'no screen sentence writes the earliest day as a date ("from 01-01-00 to …")', 0 === preg_match( '/Dates::us\(\s*Replay::SALE_DATE_MIN\s*\)/', $admin . file_get_contents( $section . '/class-front-desk.php' ) . file_get_contents( $section . '/class-admin-workbook.php' ) ) );
+$stays_view = (string) file_get_contents( $section . '/js/clean-room-admin.js' );
+check( 'the Cleared… pop-up is given today as its latest day', 1 === preg_match( "/if \(op === 'clear'\) \{.*?max: isYmd\(data\.today\) \? data\.today : ''/s", $stays_view ) );
 
 fh_finish();

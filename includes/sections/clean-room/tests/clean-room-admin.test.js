@@ -198,7 +198,7 @@ ask = helpers.stayDateAsk( 'clear', withPage( { cleared: '2026-11-20' } ), stayW
 check( 'Cleared…: named after the group, with its sentence', 'Cleared date — Blue Test Tang' === ask.title && stayWords.clearedHelp === ask.help );
 check( '… it opens with the group\'s cleared date', '2026-11-20' === ask.value );
 check( '… its "no date" button is "Not cleared" — what an empty answer meant', 'Not cleared' === ask.clear );
-check( '… any day may be picked, as the server allows', '' === ask.min && '' === ask.max );
+check( '… the latest day is today (a group is not cleared in the future), the earliest the shop\'s first day — as the server allows', page.min === ask.min && '2026-11-27' === ask.max && page.today === ask.max );
 ask = helpers.stayDateAsk( 'clear', withPage( { cleared: '' } ), stayWords );
 check( '… a group not cleared yet opens on today', '2026-11-27' === ask.value );
 var said = [ helpers.stayDateAsk( 'ready', withPage( { value: '2026-12-04', batch: '2026-11-27' } ), stayWords ), helpers.stayDateAsk( 'ready', withPage( { batch: '' } ), stayWords ), helpers.stayDateAsk( 'clear', withPage( {} ), stayWords ) ].map( function ( a ) { return a.title + ' ' + a.help + ' ' + a.clear; } ).join( ' ' );
@@ -209,6 +209,9 @@ check( 'any other button has no calendar', null === helpers.stayDateAsk( 'move',
 var adminSource = fs.readFileSync( path.join( __dirname, '..', 'js', 'clean-room-admin.js' ), 'utf8' ).replace( /^\s*(\/\/|\*|\/\*).*$/gm, '' );
 check( 'no prompt() asks for a date', ! /prompt\([^\n]*(date|YYYY)/i.test( adminSource ) );
 check( 'what Save posts is the date as the calendar gives it (YYYY-MM-DD); the "no date" button posts an empty date, as an empty answer did', adminSource.indexOf( 'fields.date = ymd;' ) !== -1 && adminSource.indexOf( "fields.date = '';" ) !== -1 );
+var postSource = adminSource.slice( adminSource.indexOf( 'var stayBusy = false;' ), adminSource.indexOf( "else if (op === 'move')" ) );
+check( 'one save at a time: a save on its way makes every row button do nothing until the page reloads', postSource.length > 200 && /function stayPost\(fields, \$status\) \{\s*if \(stayBusy\) \{\s*return;\s*\}\s*stayBusy = true;/.test( postSource ) && /\$\(document\)\.on\('click', '\.fh-cr-act', function \(\) \{\s*if \(stayBusy\) \{\s*return;\s*\}/.test( postSource ) );
+check( '… and a refusal or a failed request gives the buttons back', ( postSource.match( /stayBusy = false;/g ) || [] ).length === 3 );
 
 console.log( '' );
 console.log( failures ? failures + ' of ' + checks + ' checks FAILED' : 'All ' + checks + ' checks passed' );

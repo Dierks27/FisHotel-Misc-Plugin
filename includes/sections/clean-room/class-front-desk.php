@@ -1379,9 +1379,13 @@ class Front_Desk {
 		$unknown    = $fish['unknown'];
 		$qty        = $fish['qty'];
 		$size       = $fish['size'];
-		$date       = self::text( $raw, 'date', 10 );
+		$date       = Dates::field( self::text( $raw, 'date', 10 ) ); // A year typed as "26" (0026) is 2026.
 		if ( ! Replay::is_date( $date ) ) {
 			$date = $ctx['today'];
+		}
+		$why = Dates::why_not( $date, Replay::SALE_DATE_MIN, (string) $ctx['today'] );
+		if ( '' !== $why ) {
+			return array( 'error' => $why ); // An arrival is a day up to today, never the year 1126.
 		}
 
 		$stay_id = $store->create_stay(
@@ -1509,15 +1513,14 @@ class Front_Desk {
 			return Replay::is_date( $ymd ) && strcmp( $ymd, Replay::SALE_DATE_MIN ) >= 0 && strcmp( $ymd, (string) $today ) <= 0;
 		};
 		$clean   = Replay::CLEAN_AREA === (string) $area;
-		$arrived = strtolower( $word( 'arrived' ) );
-		$cleared = strtolower( $word( 'cleared' ) );
+		$arrived = Dates::field( strtolower( $word( 'arrived' ) ) ); // A year typed as "26" (0026) is 2026.
+		$cleared = Dates::field( strtolower( $word( 'cleared' ) ) );
 
 		if ( 'unknown' === $arrived ) {
 			$arrived = '';
 		}
 		if ( '' !== $arrived && ! $in_range( $arrived ) ) {
-			/* translators: %s: earliest date */
-			return array( 'error' => sprintf( __( 'Arrived on: a date from %s up to today — or Unknown.', 'fishotel-misc-plugin' ), Dates::us( Replay::SALE_DATE_MIN ) ) );
+			return array( 'error' => __( 'Arrived on: a date up to today — or Unknown.', 'fishotel-misc-plugin' ) . ( Replay::is_date( $arrived ) && ! Dates::in_years( $arrived ) ? ' ' . Dates::why_not( $arrived ) : '' ) );
 		}
 
 		$cleared_unknown = false;
@@ -1538,8 +1541,7 @@ class Front_Desk {
 			}
 		}
 		if ( '' !== $cleared && ! $in_range( $cleared ) ) {
-			/* translators: %s: earliest date */
-			return array( 'error' => sprintf( __( 'Cleared on: a date from %s up to today — or Unknown.', 'fishotel-misc-plugin' ), Dates::us( Replay::SALE_DATE_MIN ) ) );
+			return array( 'error' => __( 'Cleared on: a date up to today — or Unknown.', 'fishotel-misc-plugin' ) . ( Replay::is_date( $cleared ) && ! Dates::in_years( $cleared ) ? ' ' . Dates::why_not( $cleared ) : '' ) );
 		}
 		if ( '' !== $cleared && '' !== $arrived && strcmp( $cleared, $arrived ) < 0 ) {
 			return array( 'error' => __( 'Cleared before it arrived? Check the two dates.', 'fishotel-misc-plugin' ) );
@@ -1921,9 +1923,16 @@ class Front_Desk {
 			return array( 'error' => $stays );
 		}
 		$unset = ! empty( $raw['unset'] ) && '0' !== (string) $raw['unset'];
-		$date  = self::text( $raw, 'date', 10 );
+		$date  = Dates::field( self::text( $raw, 'date', 10 ) ); // A year typed as "26" (0026) is 2026.
 		if ( ! $unset && ! Replay::is_date( $date ) ) {
 			$date = $ctx['today'];
+		}
+		if ( ! $unset ) {
+			// A cleared date is a day up to today, in a year the shop can mean — never 0026, never next year.
+			$why = Dates::why_not( $date, Replay::SALE_DATE_MIN, (string) $ctx['today'] );
+			if ( '' !== $why ) {
+				return array( 'error' => $why );
+			}
 		}
 
 		$ids = array();
@@ -1969,9 +1978,12 @@ class Front_Desk {
 			return array( 'error' => $stays );
 		}
 		$stay = $stays[0];
-		$date = self::text( $raw, 'date', 10 );
+		$date = Dates::field( self::text( $raw, 'date', 10 ) ); // A year typed as "26" (0026) is 2026.
 		if ( ! Replay::is_date( $date ) ) {
 			return array( 'error' => __( 'That is not a date.', 'fishotel-misc-plugin' ) );
+		}
+		if ( ! Dates::in_years( $date ) ) {
+			return array( 'error' => Dates::why_not( $date ) );
 		}
 		if ( strcmp( $date, (string) $ctx['today'] ) > 0 ) {
 			return array( 'error' => __( 'A check-in cannot be in the future.', 'fishotel-misc-plugin' ) );
@@ -2001,14 +2013,13 @@ class Front_Desk {
 			return array( 'error' => $stays );
 		}
 		$stay  = $stays[0];
-		$date  = self::text( $raw, 'date', 10 );
+		$date  = Dates::field( self::text( $raw, 'date', 10 ) ); // A year typed as "26" (0026) is 2026.
 		$check = Replay::own_sale_date_check( $date, $stay['sale_ready_override'] ?? null, (string) $ctx['today'] );
 		if ( 'invalid' === $check ) {
 			return array( 'error' => __( 'That is not a date.', 'fishotel-misc-plugin' ) );
 		}
 		if ( 'range' === $check ) {
-			/* translators: 1: earliest date, 2: latest date */
-			return array( 'error' => sprintf( __( 'Pick a sale date from %1$s to %2$s.', 'fishotel-misc-plugin' ), Dates::us( Replay::SALE_DATE_MIN ), Dates::us( Replay::sale_date_max( (string) $ctx['today'] ) ) ) );
+			return array( 'error' => Dates::why_not( $date, Replay::SALE_DATE_MIN, Replay::sale_date_max( (string) $ctx['today'] ) ) );
 		}
 		if ( 'same' === $check ) {
 			return array(

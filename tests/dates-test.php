@@ -165,5 +165,66 @@ check( 'not an impossible date', ! Dates::is_ymd( '2026-02-30' ) );
 check( 'not a date-time', ! Dates::is_ymd( '2026-11-27 09:14' ) );
 check( 'not nothing', ! Dates::is_ymd( '' ) && ! Dates::is_ymd( null ) );
 
+echo "10. field(): what a calendar field posted — a year typed as \"26\" (0026) is 2026\n";
+foreach ( $fh_fixture['field'] as $fh_row ) {
+	check_same( 'field( ' . var_export( $fh_row[0], true ) . ' ) → ' . var_export( $fh_row[1], true ), $fh_row[1], Dates::field( $fh_row[0] ) );
+}
+check_same( 'it is trimmed', '2026-11-27', Dates::field( '  0026-11-27 ' ) );
+check_same( 'nothing posted, or not text: nothing', array( '', '', '' ), array( Dates::field( null ), Dates::field( array( '0026-11-27' ) ), Dates::field( true ) ) );
+
+echo "11. in_years() and why_not(): no year the shop cannot mean, and never \"from 01-01-00 to …\"\n";
+check( 'the first and the last day count', Dates::in_years( '2000-01-01' ) && Dates::in_years( '2099-12-31' ) && Dates::in_years( '2026-11-27' ) );
+check( '0026, 1126, 1999, 2100 and 9999 do not; nor what is no stored date', ! Dates::in_years( '0026-11-27' ) && ! Dates::in_years( '1126-02-07' ) && ! Dates::in_years( '1999-12-31' ) && ! Dates::in_years( '2100-01-01' ) && ! Dates::in_years( '9999-12-31' ) && ! Dates::in_years( '11-27-26' ) && ! Dates::in_years( '' ) && ! Dates::in_years( null ) );
+check_same( 'a day in range: no refusal', '', Dates::why_not( '2026-11-27', '2000-01-01', '2028-11-27' ) );
+check_same( 'no bounds: any of the shop\'s days', '', Dates::why_not( '2026-11-27' ) );
+check_same( 'the year 0026 is named as the problem', '11-27-0026: that year cannot be right — type the year like 26 or 2026.', Dates::why_not( '0026-11-27', '2000-01-01', '2028-11-27' ) );
+check_same( 'so is 1126, with no bounds given', '02-07-1126: that year cannot be right — type the year like 26 or 2026.', Dates::why_not( '1126-02-07' ) );
+check_same( 'too late, the earliest day being 01-01-00: only the latest day is named', 'Pick a date on or before 11-27-28.', Dates::why_not( '2028-11-28', '2000-01-01', '2028-11-27' ) );
+check_same( 'too late, a real earliest day: the range', 'Pick a date from 11-27-25 to 01-27-27.', Dates::why_not( '2027-02-01', '2025-11-27', '2027-01-27' ) );
+check_same( 'too early, a real earliest day', 'Pick a date on or after 11-27-25.', Dates::why_not( '2025-11-01', '2025-11-27' ) );
+check_same( 'a cleared date after today', 'Pick a date on or before 11-28-26.', Dates::why_not( '2026-11-29', '2000-01-01', '2026-11-28' ) );
+check_same( 'not a stored date at all', 'That is not a date.', Dates::why_not( '11-27-26' ) );
+foreach ( array( Dates::why_not( '0026-11-27', '2000-01-01', '2028-11-27' ), Dates::why_not( '2028-11-28', '2000-01-01', '2028-11-27' ), Dates::why_not( '1999-12-31', Dates::FIRST, '2028-11-27' ) ) as $fh_sentence ) {
+	check( 'never "01-01-00": ' . $fh_sentence, false === strpos( $fh_sentence, '01-01-00' ) && 1 === preg_match( '/\.$/', $fh_sentence ) );
+}
+check_same( 'the typed-date window', array( 1900, 2100 ), array( Dates::YEAR_FIRST, Dates::YEAR_LAST ) );
+
+echo "12. in_text(): a stored sentence, as it is shown\n";
+foreach ( array(
+	'Code Snippets #20, imported 2026-10-18'           => 'Code Snippets #20, imported 10-18-26',
+	'changed by crew: 2026-12-20 → not set'            => 'changed by crew: 12-20-26 → not set',
+	'2026-12-20 → 2026-12-22.'                         => '12-20-26 → 12-22-26.',
+	'(2026-11-27)'                                     => '(11-27-26)',
+	'checked 2026-11-27 09:14'                         => 'checked 11-27-26 09:14',
+	'fish order 2026-2'                                => 'fish order 2026-2',
+	'backup-2026-11-27.sql'                            => 'backup-2026-11-27.sql',
+	'file 2026-11-27.csv'                              => 'file 2026-11-27.csv',
+	'2026-11-27T15:04:05Z'                             => '2026-11-27T15:04:05Z',
+	'terms v2026-10-01-b'                              => 'terms v2026-10-01-b',
+	'id 12026-11-27'                                   => 'id 12026-11-27',
+	'2026-02-30 is not a day'                          => '2026-02-30 is not a day',
+	'year 0026-11-27 stays as written'                 => 'year 0026-11-27 stays as written',
+	'no date here'                                     => 'no date here',
+) as $fh_in => $fh_out ) {
+	check_same( 'in_text( ' . var_export( $fh_in, true ) . ' )', $fh_out, Dates::in_text( $fh_in ) );
+}
+check_same( 'nothing: nothing', array( '', '' ), array( Dates::in_text( '' ), Dates::in_text( null ) ) );
+
+echo "13. html(): a date never breaks at its hyphen\n";
+check_same( 'the date sits in a span that does not break', 'on sale <span class="fh-date" style="white-space:nowrap">12-12-26</span>', Dates::html( 'on sale 12-12-26' ) );
+check_same( 'a time after it stays with it', '<span class="fh-date" style="white-space:nowrap">12-31-26 23:59</span> · Ann', Dates::html( '12-31-26 23:59 · Ann' ) );
+check_same( 'two dates, two spans', 2, substr_count( Dates::html( '12-12-26 – 12-19-26' ), '<span' ) );
+check_same( 'a year in full too', '<span class="fh-date" style="white-space:nowrap">12-31-1999</span>', Dates::html( '12-31-1999' ) );
+check_same( 'the words are escaped', '&lt;b&gt; not set', Dates::html( '<b> not set' ) );
+check_same( 'a stored date is not this function\'s business', '2026-11-27', Dates::html( '2026-11-27' ) );
+
+echo "14. wordpress_format(): WordPress's own Date columns read month first\n";
+check_same( 'the list format of WordPress itself', 'm-d-y', Dates::wordpress_format( 'Y/m/d', 'Y/m/d', 'default' ) );
+check_same( 'the same letters from another plugin are left alone', 'Y/m/d', Dates::wordpress_format( 'Y/m/d', 'Y/m/d', 'woocommerce' ) );
+check_same( 'every other string is left alone', 'Published', Dates::wordpress_format( 'Published', 'Published', 'default' ) );
+$fh_plugin = (string) file_get_contents( dirname( __DIR__ ) . '/includes/class-plugin.php' );
+check( 'hooked in wp-admin only, on the default text domain', 1 === preg_match( "/if \( is_admin\(\) \) \{.*add_filter\( 'gettext_default', array\( Dates::class, 'wordpress_format' \), 10, 3 \);/s", $fh_plugin ) );
+check( 'the dates script is on every wp-admin page, so every calendar field reads a typed "26" as 2026', false !== strpos( $fh_plugin, "add_action( 'admin_enqueue_scripts', array( Dates::class, 'enqueue' ) );" ) );
+
 echo "\n" . ( $fh_failures ? "$fh_failures FAILED of $fh_checks\n" : "all $fh_checks passed\n" );
 exit( $fh_failures ? 1 : 0 );

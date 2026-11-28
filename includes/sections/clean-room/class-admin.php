@@ -577,8 +577,8 @@ class Admin {
 			$lines[] = sprintf( _n( 'Clean room: the sale date of %d group was saved.', 'Clean room: the sale dates of %d groups were saved.', $result['events'], 'fishotel-misc-plugin' ), $result['events'] );
 		}
 		foreach ( $result['invalid'] as $label ) {
-			/* translators: 1: the group (species, tank) and what was typed, 2: earliest date, 3: latest date */
-			$lines[] = sprintf( __( 'Clean room: %1$s is not a date from %2$s to %3$s — ignored, that group keeps its sale date.', 'fishotel-misc-plugin' ), $label, Dates::us( Replay::SALE_DATE_MIN ), Dates::us( Replay::sale_date_max( $today ) ) );
+			/* translators: 1: the group (species, tank) and what was typed, 2: latest date */
+			$lines[] = sprintf( __( 'Clean room: %1$s is not a date a sale can be set to (the latest is %2$s) — ignored, that group keeps its sale date.', 'fishotel-misc-plugin' ), $label, Dates::us( Replay::sale_date_max( $today ) ) );
 		}
 		foreach ( $result['follows_batch'] as $row ) {
 			/* translators: 1: the group, 2: the batch's sale date, 3: fish order ref */
@@ -635,7 +635,7 @@ class Admin {
 				continue;
 			}
 			$row   = $raw[ $id ];
-			$date  = isset( $row['date'] ) && is_scalar( $row['date'] ) ? trim( sanitize_text_field( (string) $row['date'] ) ) : '';
+			$date  = isset( $row['date'] ) && is_scalar( $row['date'] ) ? Dates::field( sanitize_text_field( (string) $row['date'] ) ) : '';
 			$shown = isset( $row['shown'] ) && is_scalar( $row['shown'] ) ? trim( sanitize_text_field( (string) $row['shown'] ) ) : '';
 			$label = sprintf( '%s (%s)', (string) $stay['species'], ! empty( $stay['tank_number'] ) ? 'Tank ' . (int) $stay['tank_number'] : '#' . $id );
 
@@ -879,7 +879,7 @@ class Admin {
 			'event_at' => gmdate( 'Y-m-d H:i:s' ),
 		);
 		$qty  = isset( $raw['qty'] ) && is_scalar( $raw['qty'] ) && is_numeric( $raw['qty'] ) ? (int) $raw['qty'] : 0;
-		$date = isset( $raw['date'] ) ? sanitize_text_field( (string) $raw['date'] ) : '';
+		$date = isset( $raw['date'] ) ? Dates::field( sanitize_text_field( (string) $raw['date'] ) ) : ''; // A year typed as "26" (0026) is 2026.
 		$ok   = false;
 		$msg  = '';
 
@@ -907,6 +907,11 @@ class Admin {
 					if ( '' === $date ) {
 						$ok = $store->record_event( $stay_id, array_merge( $base, array( 'type' => 'clear', 'qty' => -1 ) ), $today, $settings );
 					} elseif ( Replay::is_date( $date ) ) {
+						// A cleared date is a day up to today, in a year the shop can mean — never 0026, never next year.
+						$why = Dates::why_not( $date, Replay::SALE_DATE_MIN, (string) $today );
+						if ( '' !== $why ) {
+							wp_send_json_error( array( 'message' => $why ), 400 );
+						}
 						// Recorded now, the date in the note: a correction to an earlier date wins too.
 						$ok = $store->record_event( $stay_id, array_merge( $base, array( 'type' => 'clear', 'note' => Replay::NOTE_CLEARED . $date ) ), $today, $settings );
 					} else {
@@ -963,8 +968,7 @@ class Admin {
 						wp_send_json_error( array( 'message' => __( 'That is not a date.', 'fishotel-misc-plugin' ) ), 400 );
 					}
 					if ( 'range' === $check ) {
-						/* translators: 1: earliest date, 2: latest date */
-						wp_send_json_error( array( 'message' => sprintf( __( 'Pick a sale date from %1$s to %2$s.', 'fishotel-misc-plugin' ), Dates::us( Replay::SALE_DATE_MIN ), Dates::us( Replay::sale_date_max( $today ) ) ) ), 400 );
+						wp_send_json_error( array( 'message' => Dates::why_not( $date, Replay::SALE_DATE_MIN, Replay::sale_date_max( $today ) ) ), 400 );
 					}
 					if ( 'same' === $check ) {
 						$ok  = true;
@@ -1213,9 +1217,12 @@ class Admin {
 			$fields['size_slug']  = $picked['slug'];
 			$fields['size_label'] = $picked['label'];
 		}
-		$checkin = isset( $raw['checkin_date'] ) ? sanitize_text_field( (string) $raw['checkin_date'] ) : '';
+		$checkin = isset( $raw['checkin_date'] ) ? Dates::field( sanitize_text_field( (string) $raw['checkin_date'] ) ) : ''; // A year typed as "26" (0026) is 2026.
 		if ( '' !== $checkin && ! Replay::is_date( $checkin ) ) {
 			return $refuse( __( 'The check-in date is not a date.', 'fishotel-misc-plugin' ) );
+		}
+		if ( '' !== $checkin && $checkin !== (string) ( $stay['checkin_date'] ?? '' ) && ! Dates::in_years( $checkin ) ) {
+			return $refuse( Dates::why_not( $checkin ) ); // A new check-in in the year 1126: refused by name.
 		}
 		if ( '' !== $checkin && strcmp( $checkin, (string) $today ) > 0 ) {
 			return $refuse( __( 'A check-in cannot be in the future.', 'fishotel-misc-plugin' ) );

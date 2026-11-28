@@ -108,7 +108,7 @@ $tab = 'arrivals';
 								<?php endif; ?>
 							</td>
 							<td>
-								<a href="<?php echo esc_url( Admin_Workbook::order_url( (int) $fh_order['id'] ) ); ?>" class="<?php echo '' === $fh_order['on_sale']['date'] ? 'fh-cr-muted' : ''; ?>"><?php echo esc_html( $fh_order['on_sale']['text'] ); ?></a>
+								<a href="<?php echo esc_url( Admin_Workbook::order_url( (int) $fh_order['id'] ) ); ?>" class="<?php echo '' === $fh_order['on_sale']['date'] ? 'fh-cr-muted' : ''; ?>"><?php echo Dates::html( $fh_order['on_sale']['text'] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped by Dates::html(); the date does not break at its hyphen. ?></a>
 								<?php if ( '' !== $fh_order['on_sale']['note'] ) : ?>
 									<span class="fh-cr-sub"><?php echo esc_html( $fh_order['on_sale']['note'] ); ?></span>
 								<?php endif; ?>

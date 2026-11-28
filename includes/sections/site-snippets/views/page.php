@@ -143,7 +143,7 @@ $fh_ago = static function ( $time ) {
 						<td><code><?php echo esc_html( $fh_s['type'] ); ?></code></td>
 						<td><?php echo esc_html( Admin::scope_label( $fh_s['type'], $fh_s['scope'] ) ); ?></td>
 						<td class="fh-snip-num"><?php echo esc_html( (string) (int) $fh_s['priority'] ); ?></td>
-						<td><?php echo '' !== $fh_s['origin'] ? esc_html( $fh_s['origin'] ) : '<span class="fh-snip-muted">—</span>'; ?></td>
+						<td><?php echo '' !== $fh_s['origin'] ? esc_html( \FisHotel\Misc\Dates::in_text( $fh_s['origin'] ) ) : '<span class="fh-snip-muted">—</span>'; // The file keeps "imported 2026-10-18"; a person reads 10-18-26. ?></td>
 						<td><a href="<?php echo esc_url( Admin::GITHUB_TREE . rawurlencode( $fh_s['file'] ) ); ?>" target="_blank" rel="noopener noreferrer"><code><?php echo esc_html( $fh_s['file'] ); ?></code></a></td>
 					</tr>
 				<?php endforeach; ?>

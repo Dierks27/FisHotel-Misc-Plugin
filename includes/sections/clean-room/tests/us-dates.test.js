@@ -17,7 +17,16 @@
  *     DOM — pick a date and Save (YYYY-MM-DD is handed back), the "no
  *     date" button, Cancel, Esc, Enter, a tap outside, Tab staying
  *     inside, focus going back to the button that opened it, and nothing
- *     saved when the field is empty.
+ *     saved when the field is empty;
+ *   - a year typed with two digits: a calendar field holds 0026 — field()
+ *     reads 2026, watch() puts it in the field when the person leaves it,
+ *     presses Enter or sends the form, and the pop-up saves 2026; any
+ *     other year nobody means is refused by name, never "from 01-01-00";
+ *   - one press is one save: a key held down (several keydowns before
+ *     the keyup) saves once and never reaches the page under the pop-up,
+ *     nor does the second click of a double click;
+ *   - on a phone whose page is wider than the screen the pop-up is moved
+ *     into the part of the page the person is looking at.
  *
  * Run from the plugin root:  node includes/sections/clean-room/tests/us-dates.test.js
  */
@@ -50,7 +59,7 @@ function same( label, want, got ) {
 }
 
 console.log( '1. Exports' );
-check( 'the helpers are exported for node', [ 'us', 'usTime', 'stamp', 'localYmd', 'parse', 'toYmd', 'isYmd', 'check', 'ask' ].every( function ( name ) { return typeof dates[ name ] === 'function'; } ) );
+check( 'the helpers are exported for node', [ 'us', 'usTime', 'stamp', 'localYmd', 'parse', 'toYmd', 'isYmd', 'field', 'tidy', 'watch', 'check', 'ask' ].every( function ( name ) { return typeof dates[ name ] === 'function'; } ) );
 check( 'and hung on the global for the browser', globalThis.fhDates && globalThis.fhDates.us === dates.us );
 check( 'no library: no jQuery, no require of anything', ! /jQuery|\$\(|require\(/.test( code ) );
 
@@ -132,6 +141,12 @@ same( 'too late: the range in US dates', { date: '', error: 'Pick a date from 01
 same( 'too early', { date: '', error: 'Pick a date from 01-01-21 to 11-27-28.' }, dates.check( '2020-12-31', { min: '2021-01-01', max: '2028-11-27' } ) );
 same( 'only an earliest day', { date: '', error: 'Pick a date on or after 01-01-21.' }, dates.check( '2020-12-31', { min: '2021-01-01' } ) );
 same( 'only a latest day', { date: '', error: 'Pick a date on or before 11-27-26.' }, dates.check( '2026-11-28', { max: '2026-11-27' } ) );
+same( 'the earliest day being 01-01-00, too late names only the latest day — never "from 01-01-00 to …"', { date: '', error: 'Pick a date on or before 11-27-28.' }, dates.check( '2028-11-28', { min: '2000-01-01', max: '2028-11-27' } ) );
+same( 'a year typed as "26" (the field holds 0026) is 2026', { date: '2026-11-27', error: '' }, dates.check( '0026-11-27', { min: '2000-01-01', max: '2028-11-27' } ) );
+same( '… and is then held to the latest day like any other', { date: '', error: 'Pick a date on or before 11-20-26.' }, dates.check( '0026-11-27', { min: '2000-01-01', max: '2026-11-20' } ) );
+same( 'the year 1126 is named as the problem', { date: '', error: '02-07-1126: that year cannot be right — type the year like 26 or 2026.' }, dates.check( '1126-02-07', { min: '2000-01-01', max: '2028-11-27' } ) );
+same( 'so is 1999, with no earliest day given', { date: '', error: '12-31-1999: that year cannot be right — type the year like 26 or 2026.' }, dates.check( '1999-12-31', {} ) );
+same( 'and 2100', { date: '', error: '01-01-2100: that year cannot be right — type the year like 26 or 2026.' }, dates.check( '2100-01-01', { max: '' } ) );
 same( 'nothing picked, a date is required', { date: '', error: 'Pick a date first.' }, dates.check( '', {} ) );
 same( 'nothing picked, with a "no date" button: it is named', { date: '', error: 'Pick a date first, or choose "Not cleared".' }, dates.check( '', { clear: 'Not cleared' } ) );
 same( 'typed where a browser has no calendar: US form is read', { date: '2026-11-27', error: '' }, dates.check( '11/27/26', {} ) );
@@ -150,7 +165,11 @@ function El( doc, tag ) {
 	this.listeners  = {};
 	this.value      = '';
 	this.validity   = { badInput: false };
+	this.style      = {};
+	this.ownerDocument = doc;
 }
+El.prototype.getBoundingClientRect = function () { return this.doc.layout || { width: 0, height: 0 }; };
+El.prototype.dispatchEvent   = function ( event ) { ( this.doc.told = this.doc.told || [] ).push( event.type ); this.fire( event.type, { type: event.type } ); this.doc.fire( event.type, { type: event.type, target: this } ); return true; };
 El.prototype.setAttribute    = function ( key, value ) { this.attrs[ key ] = String( value ); if ( key === 'id' ) { this.doc.ids[ value ] = this; } };
 El.prototype.getAttribute    = function ( key ) { return Object.prototype.hasOwnProperty.call( this.attrs, key ) ? this.attrs[ key ] : null; };
 El.prototype.removeAttribute = function ( key ) { delete this.attrs[ key ]; };
@@ -191,9 +210,19 @@ function makeDoc() {
 	doc.getElementById      = function ( id ) { var el = doc.ids[ id ]; return el && inDoc( el ) ? el : null; };
 	doc.addEventListener    = function ( type, fn ) { ( doc.listeners[ type ] = doc.listeners[ type ] || [] ).push( fn ); };
 	doc.removeEventListener = function ( type, fn ) { doc.listeners[ type ] = ( doc.listeners[ type ] || [] ).filter( function ( f ) { return f !== fn; } ); };
-	doc.key                 = function ( key, shift ) {
-		var event = { key: key, shiftKey: !! shift, prevented: false, preventDefault: function () { event.prevented = true; }, stopPropagation: function () {} };
+	doc.key                 = function ( key, shift, repeat ) {
+		var event = { key: key, shiftKey: !! shift, repeat: !! repeat, prevented: false, stopped: false, target: doc.activeElement, preventDefault: function () { event.prevented = true; }, stopPropagation: function () { event.stopped = true; } };
 		( doc.listeners.keydown || [] ).slice().forEach( function ( fn ) { fn( event ); } );
+		return event;
+	};
+	doc.fire                = function ( type, event ) {
+		event = event || {};
+		event.type = type;
+		event.prevented = false;
+		event.stopped = false;
+		event.preventDefault = function () { event.prevented = true; };
+		event.stopPropagation = function () { event.stopped = true; };
+		( doc.listeners[ type ] || [] ).slice().forEach( function ( fn ) { fn( event ); } );
 		return event;
 	};
 	doc.head = new El( doc, 'head' );
@@ -261,7 +290,10 @@ same( 'Save hands the date back as YYYY-MM-DD, once', [ '2026-12-11' ], one.log.
 check( 'nothing else ran', one.log.cleared === 0 && one.log.cancelled === 0 );
 check( 'the pop-up is gone', ! one.doc.inDoc( one.box ) );
 check( 'focus is back on the button that opened it', one.doc.activeElement === one.opener );
-check( 'the keyboard listener is gone with it', ( one.doc.listeners.keydown || [] ).length === 0 );
+var afterEsc = one.doc.key( 'Escape' );
+check( 'its keyboard listener is gone with it: Esc now does nothing', one.log.cancelled === 0 && ! afterEsc.prevented && ( one.doc.listeners.focusin || [] ).length === 0 );
+one.doc.fire( 'keyup', { key: 'Enter' } );
+check( 'and once the key is let go, nothing of the pop-up listens to the keyboard', ( one.doc.listeners.keydown || [] ).length === 0 && ( one.doc.listeners.keyup || [] ).length === 0 );
 
 console.log( '11. ask(): the "no date" button' );
 one = openOne();
@@ -325,7 +357,15 @@ clear.focus();
 var tab = one.doc.key( 'Tab' );
 check( 'Tab on the last button goes to the field', tab.prevented && one.doc.activeElement === one.input );
 tab = one.doc.key( 'Tab', true );
-check( 'Shift+Tab on the field goes to the last button', tab.prevented && one.doc.activeElement === clear );
+check( 'Shift+Tab in the field is the browser\'s own: it steps back through month, day and year', ! tab.prevented && one.doc.activeElement === one.input );
+one.opener.focus(); // … and from the first part, out of the box:
+one.doc.fire( 'focusin', { target: one.opener } );
+check( 'when it leaves the box that way, focus comes round to the last button', one.doc.activeElement === clear );
+one.opener.focus();
+one.doc.fire( 'focusin', { target: one.opener } );
+check( 'focus that leaves the box any other way comes back to the field', one.doc.activeElement === one.input );
+one.doc.fire( 'focusin', { target: save } );
+check( 'focus moving inside the box is left alone', one.doc.activeElement === one.input );
 save.focus();
 tab = one.doc.key( 'Tab' );
 check( 'Tab in the middle is the browser\'s own', ! tab.prevented && one.doc.activeElement === save );
@@ -346,6 +386,148 @@ var plain = dates.ask( { document: docA } );
 check( 'no title given: it still has a name', docA.getElementById( plain.box.getAttribute( 'aria-labelledby' ) ).textContent === 'Date' );
 check( 'no help given: no empty description', plain.box.getAttribute( 'aria-describedby' ) === null );
 plain.close();
+
+console.log( '16. field(): a year typed as "26" into a calendar is 2026' );
+fixture.field.forEach( function ( row ) {
+	same( 'field( ' + JSON.stringify( row[0] ) + ' ) → ' + JSON.stringify( row[1] ), row[1], dates.field( row[0] ) );
+} );
+same( 'nothing: nothing', [ '', '' ], [ dates.field( null ), dates.field( undefined ) ] );
+
+console.log( '17. watch(): every calendar on the page — typed 11 27 26, the field reads 2026 before anything is saved' );
+function calendar( doc, type, value ) {
+	var input = doc.createElement( 'input' );
+	input.setAttribute( 'type', type );
+	input.value = value;
+	doc.body.appendChild( input );
+	return input;
+}
+var page = makeDoc();
+check( 'watch() starts on a page', dates.watch( page ) === true );
+check( 'a second call does not listen twice', dates.watch( page ) === false && page.listeners.focusout.length === 1 );
+var typed = calendar( page, 'date', '0026-11-27' ); // What Chromium holds after 1 1 2 7 2 6 is typed.
+var heard = [];
+typed.addEventListener( 'change', function () { heard.push( typed.value ); } );
+page.fire( 'focusout', { target: typed } );
+same( 'leaving the field: it now holds 2026', '2026-11-27', typed.value );
+same( 'the page is told (input, then change) and reads the corrected date', [ [ 'input', 'change' ], [ '2026-11-27' ] ], [ page.told, heard ] );
+page.told = [];
+page.fire( 'focusout', { target: typed } );
+same( 'a field that is right is left alone, and nothing is announced', [ '2026-11-27', [] ], [ typed.value, page.told ] );
+typed.value = '0026-12-09';
+typed.focus();
+page.key( 'Enter' );
+same( 'Enter in the field: corrected before the page\'s own Enter handler runs', '2026-12-09', typed.value );
+typed.value = '0026-12-10';
+typed.focus();
+var button = page.createElement( 'button' );
+page.body.appendChild( button );
+page.fire( 'mousedown', { target: button } );
+same( 'a click on Save while the field still has focus: corrected first', '2026-12-10', typed.value );
+typed.value = '0026-12-11';
+page.fire( 'mousedown', { target: typed } );
+same( 'a click in the field itself (its calendar button) changes nothing while the year is being typed', '0026-12-11', typed.value );
+page.fire( 'touchstart', { target: button } );
+same( 'a tap elsewhere on a touch screen: corrected', '2026-12-11', typed.value );
+var whenField = calendar( page, 'datetime-local', '0026-12-24T23:59' );
+var textField = calendar( page, 'text', '0026-11-27' );
+var form = page.createElement( 'form' );
+form.elements = [ typed, whenField, textField ];
+typed.value = '0026-12-12';
+page.fire( 'submit', { target: form } );
+same( 'sending a form: every calendar in it is corrected, a date-time too; a text box is not a calendar', [ '2026-12-12', '2026-12-24T23:59', '0026-11-27' ], [ typed.value, whenField.value, textField.value ] );
+typed.value = '1126-02-07';
+page.fire( 'focusout', { target: typed } );
+same( 'the year 1126 is not guessed at: left as typed, for the save to refuse', '1126-02-07', typed.value );
+typed.value = '0002-11-27'; // Half-way through typing "2026" — only a finished field is touched (on leaving it).
+same( 'tidy() says whether it changed the field', [ true, false ], [ dates.tidy( typed ), dates.tidy( typed ) ] );
+check( 'the watcher starts by itself wherever the file is loaded in a browser', /if \(root && root\.document\) \{\s*watch\(root\.document\);/.test( code ) );
+
+console.log( '18. ask(): a year typed with two digits' );
+one = openOne( { min: '2000-01-01', max: '2028-11-27' } );
+one.input.value = '0026-12-09';
+one.box.find( 'fh-dates-save' ).fire( 'click' );
+same( 'typed 12 09 26 and Save: 2026-12-09 is handed back', [ '2026-12-09' ], one.log.saved );
+one = openOne( { min: '2000-01-01', max: '2026-11-28', clear: 'Not cleared' } );
+one.input.value = '0026-11-27';
+one.input.fire( 'keydown', { key: 'Enter' } );
+same( 'typed 11 27 26 and Enter (Cleared…): 2026-11-27', [ '2026-11-27' ], one.log.saved );
+one = openOne( { min: '2000-01-01', max: '2026-11-28', clear: 'Not cleared' } );
+one.input.value = '0027-03-01';
+one.box.find( 'fh-dates-save' ).fire( 'click' );
+check( 'a day after the latest (a cleared date in the future): refused, the field showing the year it was read as', one.log.saved.length === 0 && one.input.value === '2027-03-01' && one.box.find( 'fh-dates-error' ).textContent === 'Pick a date on or before 11-28-26.' );
+one.input.value = '1126-02-07';
+one.box.find( 'fh-dates-save' ).fire( 'click' );
+check( 'the year 1126: refused by name, never "from 01-01-00 to …"', one.log.saved.length === 0 && one.box.find( 'fh-dates-error' ).textContent === '02-07-1126: that year cannot be right — type the year like 26 or 2026.' );
+one.handle.close();
+
+console.log( '19. ask(): one press is one save — a key held down, a double click' );
+one = openOne();
+one.input.value = '2026-11-20';
+one.input.fire( 'keydown', { key: 'Enter' } ); // The press…
+same( 'Enter: saved once, the pop-up closed, focus back on the row\'s button', [ [ '2026-11-20' ], false, true ], [ one.log.saved, one.doc.inDoc( one.box ), one.doc.activeElement === one.opener ] );
+var reopened = 0;
+one.opener.addEventListener( 'keydown', function ( event ) { if ( ! event.prevented ) { reopened++; } } ); // What the browser would do: Enter on a button presses it.
+var swallowed = 0;
+for ( var held = 0; held < 10; held++ ) { // … and its repeats while the key stays down.
+	var again = one.doc.key( 'Enter', false, true );
+	if ( again.prevented && again.stopped ) {
+		swallowed++;
+	}
+	if ( ! again.stopped ) {
+		one.opener.fire( 'keydown', again );
+	}
+}
+same( 'ten repeats of the held key: every one is kept from the page — nothing is pressed again, nothing more is saved', [ 10, 0, [ '2026-11-20' ] ], [ swallowed, reopened, one.log.saved ] );
+one.doc.fire( 'keyup', { key: 'Enter' } );
+var fresh = one.doc.key( 'Enter', false, false );
+check( 'the key let go, then pressed again: that is a new press, and it is the page\'s', ! fresh.prevented );
+one = openOne();
+one.input.value = '2026-12-22';
+var first = { key: 'Enter', repeat: true, prevented: false, preventDefault: function () { first.prevented = true; } };
+one.input.fire( 'keydown', first );
+check( 'the repeat of a key that was already down when the pop-up opened (the Enter that opened it) saves nothing', one.log.saved.length === 0 && first.prevented && one.doc.inDoc( one.box ) );
+var inRepeat = one.doc.key( 'Enter', false, true );
+check( '… and is stopped before any button inside is pressed by it', inRepeat.prevented && inRepeat.stopped );
+one.box.find( 'fh-dates-save' ).fire( 'click' );
+one.box.find( 'fh-dates-save' ).fire( 'click' );
+same( 'two clicks on Save: one save', [ '2026-12-22' ], one.log.saved );
+var under = one.doc.fire( 'click', { target: one.opener, detail: 2 } );
+check( 'the second click of a double click, landing on the page under the pop-up, is kept from it', under.prevented && under.stopped );
+one = openOne();
+one.box.find( 'fh-dates-clear' ).fire( 'click' );
+under = one.doc.fire( 'click', { target: one.opener, detail: 2 } );
+check( 'the same after "Use the batch date" and after Cancel', under.prevented && one.log.cleared === 1 );
+one = openOne();
+one.handle.close();
+under = one.doc.fire( 'click', { target: one.opener } );
+check( 'closed by the page itself (not by a press): nothing is held back', ! under.prevented );
+var realNow = Date.now;
+one = openOne();
+one.box.find( 'fh-dates-cancel' ).fire( 'click' );
+Date.now = function () { return realNow() + 1000; };
+under = one.doc.fire( 'click', { target: one.opener } );
+Date.now = realNow;
+check( 'a moment later a click is the page\'s again', ! under.prevented );
+
+console.log( '20. ask(): on a phone whose page is wider than the screen, the pop-up is where the person is looking' );
+globalThis.visualViewport = { offsetLeft: 100, offsetTop: 50, width: 390, height: 700, listeners: {}, addEventListener: function ( type, fn ) { this.listeners[ type ] = fn; }, removeEventListener: function ( type ) { delete this.listeners[ type ]; } };
+var wide = makeDoc();
+wide.layout = { width: 619, height: 1300 }; // What Chromium lays a fixed layer out on when a row of tabs does not wrap.
+var phone = dates.ask( { document: wide, title: 'Sale date — Blue Test Tang', clear: 'Use the batch date (12-12-26)' } );
+same( 'the layer\'s padding moves the box into the 390 px the person sees (top right bottom left)', '50px 129px 550px 100px', phone.layer.style.padding );
+check( 'it follows the screen when the person pans or the keyboard opens', typeof globalThis.visualViewport.listeners.resize === 'function' && typeof globalThis.visualViewport.listeners.scroll === 'function' );
+globalThis.visualViewport.offsetLeft = 229;
+globalThis.visualViewport.listeners.scroll();
+same( 'panned to the right edge', '50px 0px 550px 229px', phone.layer.style.padding );
+phone.close();
+check( 'and stops following when it closes', Object.keys( globalThis.visualViewport.listeners ).length === 0 );
+globalThis.visualViewport = { offsetLeft: 0, offsetTop: 0, width: 1280, height: 800, addEventListener: function () {}, removeEventListener: function () {} };
+wide.layout = { width: 1280, height: 800 };
+phone = dates.ask( { document: wide, title: 'Sale date' } );
+check( 'a page that fits its screen is left to the style sheet', ! phone.layer.style.padding );
+phone.close();
+delete globalThis.visualViewport;
+check( 'the box never grows taller than the screen it is on', /\.fh-dates-box\{[^}]*max-height:100%;overflow:auto/.test( source ) );
 
 console.log( '' );
 console.log( failures ? failures + ' FAILED of ' + checks : 'all ' + checks + ' passed' );

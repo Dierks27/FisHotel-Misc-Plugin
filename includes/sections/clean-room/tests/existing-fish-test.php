@@ -233,7 +233,7 @@ $a = $ans( 'spa', array( 'cleared' => 'unknown' ) );
 check( 'a quarantine tank: "cleared, date unknown" is not offered — refused', isset( $a['error'] ) && false !== strpos( $a['error'], 'Not cleared yet' ) );
 foreach ( array(
 	'a date in the future'        => array( 'arrived' => Replay::add_days( $today, 1 ) ),
-	'the year 0026 (a typed "26")' => array( 'arrived' => '0026-05-01' ),
+	'the year 1126'               => array( 'arrived' => '1126-05-01' ),
 	'not a date'                  => array( 'arrived' => 'last spring' ),
 	'a cleared date in the future' => array( 'cleared' => Replay::add_days( $today, 3 ) ),
 	'a cleared date in 1999'      => array( 'cleared' => '1999-12-31' ),
@@ -242,6 +242,10 @@ foreach ( array(
 	$a = $ans( 'clean', $raw );
 	check( 'refused: ' . $what, isset( $a['error'] ), json_encode( $a ) );
 }
+$a = $ans( 'clean', array( 'arrived' => '0026-05-01', 'cleared' => '0026-05-02' ) );
+check( 'a year typed as "26" (the calendar field holds 0026) is 2026, for both dates', '2026-05-01' === ( $a['arrived'] ?? '' ) && '2026-05-02' === ( $a['cleared'] ?? '' ), json_encode( $a ) );
+$a = $ans( 'clean', array( 'arrived' => '1126-05-01' ) );
+check( 'the year 1126 is refused by name, never "from 01-01-00"', isset( $a['error'] ) && false !== strpos( $a['error'], '05-01-1126: that year cannot be right' ) && false === strpos( $a['error'], '01-01-00' ), json_encode( $a ) );
 $a = $ans( 'clean', array( 'arrived' => $today, 'cleared' => $today ) );
 check( 'today is fine for both', $today === $a['arrived'] && $today === $a['cleared'] );
 

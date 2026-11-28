@@ -66,6 +66,9 @@ class Plugin {
 			add_action( 'admin_init', array( $this, 'retire_performance_section' ) );
 			add_action( 'admin_menu', array( $this, 'register_menus' ) );
 			add_action( 'admin_enqueue_scripts', array( $this, 'enqueue_admin_assets' ) );
+			// Dates the US way on every wp-admin page: a calendar field reads a typed "26" as 2026, and WordPress's own Date columns read month first.
+			add_action( 'admin_enqueue_scripts', array( Dates::class, 'enqueue' ) );
+			add_filter( 'gettext_default', array( Dates::class, 'wordpress_format' ), 10, 3 );
 		}
 	}
 

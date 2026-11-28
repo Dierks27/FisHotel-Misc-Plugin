@@ -14,6 +14,10 @@
  *   - day( $unix_time )                 → '11-27-26' in the site zone
  *   - from_utc( '2026-11-27 15:14:03' ) → '11-27-26 09:14' in the site zone
  *   - parse( '11/27/26' )               → [ 'date' => '2026-11-27', 'error' => '' ]
+ *   - field( '0026-11-27' )             → '2026-11-27' — what a calendar field posted
+ *   - why_not( '2099-01-01', '', $max ) → 'Pick a date on or before 11-28-28.'
+ *   - in_text( 'changed 2026-12-20' )   → 'changed 12-20-26' — a stored sentence, as it is shown
+ *   - html( 'on sale 12-12-26' )        → the same words, escaped, the date in a span that does not break
  *
  * To change how every date reads, change DATE (and the two sprintf()
  * lines of us(), which write the same shape without a clock) — and
@@ -56,6 +60,24 @@ class Dates {
 	 * @var string
 	 */
 	const EXAMPLE = '2026-11-27';
+
+	/**
+	 * A typed date is refused outside these years: nobody means the year
+	 * 26 or 3026 (the page's twin: YEAR_FIRST / YEAR_LAST).
+	 *
+	 * @var int
+	 */
+	const YEAR_FIRST = 1900;
+	const YEAR_LAST  = 2100;
+
+	/**
+	 * A day picked on a calendar is one of this shop's days: from FIRST
+	 * to LAST (stored form). MM-DD-YY names every one of them.
+	 *
+	 * @var string
+	 */
+	const FIRST = '2000-01-01';
+	const LAST  = '2099-12-31';
 
 	/**
 	 * The script handle of admin/js/fishotel-dates.js.
@@ -248,9 +270,126 @@ class Dates {
 			$out['error'] = sprintf( __( '%s is not a day on the calendar.', 'fishotel-misc-plugin' ), $text );
 			return $out;
 		}
+		if ( $year < self::YEAR_FIRST || $year > self::YEAR_LAST ) {
+			$out['error'] = self::year_words( $text );
+			return $out;
+		}
 
 		$out['date'] = sprintf( '%04d-%02d-%02d', $year, $month, $day );
 		return $out;
+	}
+
+	/**
+	 * The sentence for a year nobody means (0026, 1126, 3026).
+	 *
+	 * @param string $shown The date as the person sees it.
+	 * @return string
+	 */
+	public static function year_words( $shown ) {
+		/* translators: 1: the date, 2: a year in two digits, 3: the same year in four */
+		return sprintf( __( '%1$s: that year cannot be right — type the year like %2$s or %3$s.', 'fishotel-misc-plugin' ), (string) $shown, substr( self::EXAMPLE, 2, 2 ), substr( self::EXAMPLE, 0, 4 ) );
+	}
+
+	/**
+	 * What a calendar field posted, as the date it means. A browser's
+	 * calendar writes a year typed as "26" as 0026; a two-digit year is
+	 * 20YY, so that is 2026 (the page does the same in front of the
+	 * person — fhDates.watch()). Anything else comes back trimmed, as it
+	 * was: the handler's own checks refuse what is not a date.
+	 *
+	 * @param mixed $raw The posted value (YYYY-MM-DD, or with a time: YYYY-MM-DDTHH:MM).
+	 * @return string
+	 */
+	public static function field( $raw ) {
+		$text = is_scalar( $raw ) && ! is_bool( $raw ) ? trim( (string) $raw ) : '';
+		if ( 1 === preg_match( '/^00(\d{2})(-\d{2}-\d{2}(?:T[\d:.]*)?)$/', $text, $m ) ) {
+			return '20' . $m[1] . $m[2];
+		}
+		return $text;
+	}
+
+	/**
+	 * Whether a stored date is one of this shop's days (FIRST to LAST):
+	 * a real day whose year is not 0026, 1126 or 3026.
+	 *
+	 * @param mixed $ymd YYYY-MM-DD.
+	 * @return bool
+	 */
+	public static function in_years( $ymd ) {
+		return self::is_ymd( $ymd ) && strcmp( $ymd, self::FIRST ) >= 0 && strcmp( $ymd, self::LAST ) <= 0;
+	}
+
+	/**
+	 * Why a picked day is refused, in one plain sentence ('' = it is
+	 * fine) — the server's twin of the pop-up's check(). A year outside
+	 * FIRST–LAST is named as the problem; an earliest day of FIRST only
+	 * keeps such years out, so it is never written ("from 01-01-00 to …"
+	 * reads like a mistake).
+	 *
+	 * @param mixed  $ymd A stored date (YYYY-MM-DD).
+	 * @param string $min The earliest day allowed ('' = none).
+	 * @param string $max The latest day allowed ('' = none).
+	 * @return string
+	 */
+	public static function why_not( $ymd, $min = '', $max = '' ) {
+		if ( ! self::is_ymd( $ymd ) ) {
+			return __( 'That is not a date.', 'fishotel-misc-plugin' );
+		}
+		if ( ! self::in_years( $ymd ) ) {
+			return self::year_words( self::us( $ymd ) );
+		}
+		$min   = self::is_ymd( $min ) && strcmp( $min, self::FIRST ) > 0 ? (string) $min : '';
+		$max   = self::is_ymd( $max ) ? (string) $max : '';
+		$early = '' !== $min && strcmp( $ymd, $min ) < 0;
+		$late  = '' !== $max && strcmp( $ymd, $max ) > 0;
+		if ( ! $early && ! $late ) {
+			return '';
+		}
+		$words = self::script_words();
+		if ( '' !== $min && '' !== $max ) {
+			return sprintf( $words['range'], self::us( $min ), self::us( $max ) );
+		}
+		return $early ? sprintf( $words['tooEarly'], self::us( $min ) ) : sprintf( $words['tooLate'], self::us( $max ) );
+	}
+
+	/**
+	 * A stored sentence as it is shown: every stored date standing in it
+	 * as a word of its own (2026-12-20, with or without a time after it)
+	 * reads MM-DD-YY. What is stored is not touched — call this where the
+	 * sentence is printed. A date that is part of something else (a file
+	 * name, a version, a longer number) is left alone.
+	 *
+	 * @param mixed $text A sentence.
+	 * @return string
+	 */
+	public static function in_text( $text ) {
+		if ( ! is_scalar( $text ) || '' === (string) $text ) {
+			return '';
+		}
+		$out = preg_replace_callback(
+			'/(?<![\w\/.:\-])(\d{4})-(\d{2})-(\d{2})(?![\w\/\-]|[.:]\w)/',
+			static function ( $m ) {
+				return self::in_years( $m[0] ) ? self::us( $m[0] ) : $m[0];
+			},
+			(string) $text
+		);
+		return null === $out ? (string) $text : $out;
+	}
+
+	/**
+	 * Words for a screen, escaped, each date in them (11-27-26, with its
+	 * time when one follows) in a span that does not break — so a narrow
+	 * column never splits a date at its hyphen. Returns HTML: print it
+	 * as it is.
+	 *
+	 * @param mixed $text Plain words (already through us() where they carry a date).
+	 * @return string
+	 */
+	public static function html( $text ) {
+		$plain = is_scalar( $text ) ? (string) $text : '';
+		$safe  = function_exists( 'esc_html' ) ? esc_html( $plain ) : htmlspecialchars( $plain, ENT_QUOTES, 'UTF-8' );
+		$out   = preg_replace( '/(?<![\w\-])\d{2}-\d{2}-(?:\d{4}|\d{2})(?: \d{2}:\d{2}(?::\d{2})?)?(?![\w\-])/', '<span class="fh-date" style="white-space:nowrap">$0</span>', $safe );
+		return null === $out ? $safe : $out;
 	}
 
 	/**
@@ -283,6 +422,35 @@ class Dates {
 	}
 
 	/**
+	 * Every wp-admin page: the script is on it, so every calendar field
+	 * there (<input type="date">) reads a year typed as "26" as 2026 in
+	 * front of the person — a browser alone would keep the year 0026.
+	 * Hooked on admin_enqueue_scripts by the plugin.
+	 */
+	public static function enqueue() {
+		self::register_script();
+		if ( function_exists( 'wp_enqueue_script' ) && defined( 'FISHOTEL_MISC_URL' ) ) {
+			wp_enqueue_script( self::SCRIPT );
+		}
+	}
+
+	/**
+	 * WordPress's own list screens (Posts, Pages, Products, Media,
+	 * Comments) write their Date column year first, through the
+	 * translatable format 'Y/m/d'. In wp-admin that format reads as ours.
+	 * Hooked on gettext_default by the plugin; only that one string of WordPress
+	 * itself is answered.
+	 *
+	 * @param string $translation The translated text.
+	 * @param string $text        The text as written in the code.
+	 * @param string $domain      The text domain.
+	 * @return string
+	 */
+	public static function wordpress_format( $translation, $text, $domain ) {
+		return ( 'Y/m/d' === $text && 'default' === $domain ) ? self::DATE : $translation;
+	}
+
+	/**
 	 * The words of the pop-up calendar and of the page's refusals.
 	 *
 	 * @return array<string,string>
@@ -306,6 +474,8 @@ class Dates {
 			'notDate'  => __( '"%1$s" is not a date — type the month, the day and the year, like %2$s.', 'fishotel-misc-plugin' ),
 			/* translators: %s: what was typed */
 			'noDay'    => __( '%s is not a day on the calendar.', 'fishotel-misc-plugin' ),
+			/* translators: 1: the date, 2: a year in two digits, 3: the same year in four */
+			'noYear'   => __( '%1$s: that year cannot be right — type the year like %2$s or %3$s.', 'fishotel-misc-plugin' ),
 			'example'  => self::us( self::EXAMPLE ),
 		);
 	}

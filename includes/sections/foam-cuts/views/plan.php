@@ -227,7 +227,7 @@ $fh_sheets  = Admin::sheets_shown( $stock['sheets'] );
 									<span class="fh-fc-muted">
 										<?php
 										/* translators: %s: date */
-										echo esc_html( sprintf( __( 'orders of %s', 'fishotel-misc-plugin' ), Dates::us( $fh_row['ship_date'] ) ) );
+										echo Dates::html( sprintf( __( 'orders of %s', 'fishotel-misc-plugin' ), Dates::us( $fh_row['ship_date'] ) ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped by Dates::html(); the date does not break at its hyphen.
 										?>
 									</span>
 								<?php endif; ?>

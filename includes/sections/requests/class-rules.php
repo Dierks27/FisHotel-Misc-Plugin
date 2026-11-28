@@ -595,11 +595,14 @@ class Rules {
 		}
 
 		$expires = null;
-		$typed   = isset( $raw['expires'] ) && is_scalar( $raw['expires'] ) ? trim( (string) $raw['expires'] ) : '';
+		$typed   = isset( $raw['expires'] ) && is_scalar( $raw['expires'] ) ? \FisHotel\Misc\Dates::field( $raw['expires'] ) : ''; // A year typed as "26" (0026) is 2026.
 		if ( '' !== $typed ) {
 			$expires = self::end_of_day_utc( $typed, $tz );
 			if ( null === $expires ) {
 				$errors[] = __( 'The expiry is not a date.', 'fishotel-misc-plugin' );
+			} elseif ( ! \FisHotel\Misc\Dates::in_years( $typed ) ) {
+				$errors[] = \FisHotel\Misc\Dates::why_not( $typed );
+				$expires  = null;
 			}
 		}
 

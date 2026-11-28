@@ -43,7 +43,8 @@
 	 * it opens with are the stored YYYY-MM-DD; only the words a person
 	 * reads carry a US date (11-27-26).
 	 *
-	 * Cleared…: opens with the group's cleared date, else today; its "no
+	 * Cleared…: opens with the group's cleared date, else today; the
+	 * latest day is today (a group is not cleared in the future); its "no
 	 * date" button is "Not cleared" — what an empty answer meant: the
 	 * cleared date is removed.
 	 * Sale date…: opens with what the button carries (the group's own
@@ -70,8 +71,8 @@
 				title: titled(words.clearedTitle || 'Cleared date'),
 				help: words.clearedHelp || 'The day this group was cleared. "Not cleared" takes its cleared date away.',
 				value: isYmd(data.cleared) ? data.cleared : (isYmd(data.today) ? data.today : ''),
-				min: '',
-				max: '',
+				min: isYmd(data.min) ? data.min : '',
+				max: isYmd(data.today) ? data.today : '',
 				clear: words.clearedNone || 'Not cleared'
 			};
 		}
@@ -1222,23 +1223,35 @@
 				.fail(fail);
 		});
 
-		// Stays tab: quick edits.
+		// Stays tab: quick edits. One save at a time: from the moment a save is sent until the page has reloaded (or the refusal is shown), the row buttons do nothing — a key held down or a second click cannot send it again or open another question.
+		var stayBusy = false;
 		function stayPost(fields, $status) {
+			if (stayBusy) {
+				return;
+			}
+			stayBusy = true;
 			fields.action = 'fishotel_cleanroom_stay';
 			fields.nonce = cfg.nonce;
 			$.post(ajaxUrl(), fields)
 				.done(function (res) {
 					if (!res || !res.success) {
+						stayBusy = false;
 						fail(res);
 						return;
 					}
 					$status.removeClass('is-error').addClass('is-ok').text(i18n.reloading || 'Saved. Reloading…');
 					root.setTimeout(function () { root.location.reload(); }, 600);
 				})
-				.fail(fail);
+				.fail(function (res) {
+					stayBusy = false;
+					fail(res);
+				});
 		}
 
 		$(document).on('click', '.fh-cr-act', function () {
+			if (stayBusy) {
+				return;
+			}
 			var $row = $(this).closest('tr');
 			var op = $(this).data('op');
 			var stayId = $row.data('stay');

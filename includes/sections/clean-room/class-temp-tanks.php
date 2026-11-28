@@ -928,7 +928,7 @@ class Temp_Tanks {
 			$errors[] = sprintf( __( 'The treatment schedule "%s" does not exist. Pick another, or no treatment.', 'fishotel-misc-plugin' ), $template );
 		}
 
-		$start = isset( $raw['start_date'] ) && is_scalar( $raw['start_date'] ) ? trim( (string) $raw['start_date'] ) : '';
+		$start = isset( $raw['start_date'] ) && is_scalar( $raw['start_date'] ) ? Dates::field( $raw['start_date'] ) : ''; // A year typed as "26" (0026) is 2026.
 		if ( '' === $start ) {
 			$start = $today;
 		}
@@ -1047,7 +1047,7 @@ class Temp_Tanks {
 			}
 		}
 		if ( array_key_exists( 'start_date', $raw ) ) {
-			$start = is_scalar( $raw['start_date'] ) ? trim( (string) $raw['start_date'] ) : '';
+			$start = is_scalar( $raw['start_date'] ) ? Dates::field( $raw['start_date'] ) : '';
 			if ( ! Replay::is_date( $start ) ) {
 				$errors[] = __( 'The treatment start date is not a date.', 'fishotel-misc-plugin' );
 			} elseif ( $start !== (string) $setup['start_date'] && ! self::start_in_range( $start, $today ) ) {

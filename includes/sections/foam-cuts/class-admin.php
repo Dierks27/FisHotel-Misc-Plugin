@@ -206,7 +206,7 @@ class Admin {
 			$tab = 'plan';
 		}
 		$plan_id = isset( $_GET['plan'] ) && is_scalar( $_GET['plan'] ) ? absint( $_GET['plan'] ) : 0;
-		$ship    = isset( $_GET['ship'] ) && is_scalar( $_GET['ship'] ) ? sanitize_text_field( wp_unslash( (string) $_GET['ship'] ) ) : '';
+		$ship    = isset( $_GET['ship'] ) && is_scalar( $_GET['ship'] ) ? \FisHotel\Misc\Dates::field( sanitize_text_field( wp_unslash( (string) $_GET['ship'] ) ) ) : '';
 		// phpcs:enable
 
 		$store     = $this->store();
