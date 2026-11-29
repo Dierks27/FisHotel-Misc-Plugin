@@ -20,6 +20,7 @@ require_once __DIR__ . '/wp-stubs.php';
 require_once FISHOTEL_MISC_PATH . 'includes/sections/clean-room/class-public-facts.php';
 
 use FisHotel\Misc\Sections\Clean_Room\Public_Facts;
+use FisHotel\Misc\Sections\Clean_Room\Reserve;
 use FisHotel\Misc\Sections\Clean_Room\Store;
 
 $GLOBALS['fh_tz'] = new DateTimeZone( 'America/Chicago' );
@@ -431,6 +432,15 @@ $rp = static function ( $stock ) {
 $one = $rp( 2 );
 check_same( 'stock 2: released, the released group\'s dates', array( 'released', '2026-10-30', '2026-11-27' ), array( fh_pf_state( $one ), $one['facts']['all']['checkin_to'], $one['facts']['all']['release_to'] ) );
 check_same( 'stock 3: waiting', 'waiting', fh_pf_state( $rp( 3 ) ) );
+
+/* ------------------------------------------------------------------ */
+echo "58. Paid orders take the ready group first (the real Reserve code)\n";
+
+$ready_g = array( 'id' => 11, 'qty_live' => 2, 'sale_ready' => true, 'sale_ready_date' => '2026-11-27', 'checkin_date' => '2026-10-30' );
+$later_g = array( 'id' => 12, 'qty_live' => 3, 'sale_ready' => false, 'sale_ready_date' => '2026-12-12', 'checkin_date' => '2026-10-20' );
+check_same( 'a paid order for 2, a ready clean group (2 free) and a not-yet-ready clean group (3 free, checked in earlier): both fish from the ready one', array( 11 => 2 ), Reserve::assign( 2, array( $later_g, $ready_g ), array() ) );
+check_same( 'an order for 3: the ready group\'s 2 first, then 1 from the other', array( 11 => 2, 12 => 1 ), Reserve::assign( 3, array( $later_g, $ready_g ), array() ) );
+check_same( '… with 1 of the ready group held already: its 1 free fish first', array( 11 => 1, 12 => 1 ), Reserve::assign( 2, array( $later_g, $ready_g ), array( 11 => array( 'qty' => 1 ) ) ) );
 
 /* ------------------------------------------------------------------ */
 echo "3.7. What the product's Clean Room box says\n";
