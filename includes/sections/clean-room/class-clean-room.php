@@ -178,6 +178,15 @@ namespace FisHotel\Misc\Sections\Clean_Room {
 		const FACTS_FILTER = 'fishotel_product_qt_facts';
 
 		/**
+		 * The filter the theme can read a product's PUBLIC facts through
+		 * (the stored answer of Public_Store; see
+		 * fishotel_cleanroom_public_facts()).
+		 *
+		 * @var string
+		 */
+		const PUBLIC_FILTER = 'fishotel_cleanroom_public_facts';
+
+		/**
 		 * The one-off cron event that deletes an uploaded workbook whose
 		 * import preview expired (Admin_Import).
 		 *
@@ -232,6 +241,8 @@ namespace FisHotel\Misc\Sections\Clean_Room {
 			require_once self::path() . 'class-feeding.php';
 			require_once self::path() . 'class-ship-lines.php';
 			require_once self::path() . 'class-reserve-shop.php';
+			require_once self::path() . 'class-public-facts.php';
+			require_once self::path() . 'class-public-store.php';
 			require_once self::path() . 'class-parser.php';
 			require_once self::path() . 'class-qr.php';
 			require_once self::path() . 'class-costing.php';
@@ -297,6 +308,8 @@ namespace FisHotel\Misc\Sections\Clean_Room {
 			}
 
 			add_filter( self::FACTS_FILTER, array( self::class, 'filter_facts' ), 10, 2 );
+			// The fish page's public answer: one option read when asked, nothing here.
+			add_filter( self::PUBLIC_FILTER, array( self::class, 'filter_public_facts' ), 10, 2 );
 			// The day's to-do count for other screens: two hooks, no query until one is asked.
 			add_filter( Todo::SUMMARY_FILTER, array( self::class, 'filter_todo' ), 10, 1 );
 			add_filter( Todo::TODAY_FILTER, array( self::class, 'filter_today_lines' ), 10, 1 );
@@ -324,6 +337,9 @@ namespace FisHotel\Misc\Sections\Clean_Room {
 			// ships. The order hooks and the hourly sweep — nothing is read here (Settings::get() is one
 			// autoloaded option).
 			Reserve_Shop::register( Settings::get() );
+			// "Show real quarantine dates on fish pages": the answers are worked out in wp-admin and cron and
+			// stored; while the switch is off nothing is hooked but the switch itself.
+			Public_Store::register( Settings::get() );
 
 			$front = new Front_Desk();
 			$front->init();
@@ -438,8 +454,10 @@ namespace FisHotel\Misc\Sections\Clean_Room {
 		 * no class file loaded).
 		 */
 		public static function boot_disabled() {
-			if ( function_exists( 'wp_next_scheduled' ) && function_exists( 'wp_clear_scheduled_hook' ) && wp_next_scheduled( 'fishotel_cleanroom_reserve_sweep' ) ) {
-				wp_clear_scheduled_hook( 'fishotel_cleanroom_reserve_sweep' );
+			foreach ( array( 'fishotel_cleanroom_reserve_sweep', 'fishotel_cleanroom_public_facts_hourly', 'fishotel_cleanroom_public_facts_daily', 'fishotel_cleanroom_public_facts_soon' ) as $hook ) {
+				if ( function_exists( 'wp_next_scheduled' ) && function_exists( 'wp_clear_scheduled_hook' ) && wp_next_scheduled( $hook ) ) {
+					wp_clear_scheduled_hook( $hook );
+				}
 			}
 		}
 
@@ -626,6 +644,49 @@ namespace FisHotel\Misc\Sections\Clean_Room {
 		}
 
 		/**
+		 * A product's PUBLIC facts (see fishotel_cleanroom_public_facts()):
+		 * the stored answer, read with one option and no Clean Room query.
+		 * Null while the section is switched off, while "Show real
+		 * quarantine dates on fish pages" is off, for anything that is not
+		 * a parent product (a variation too), when nothing is stored, when
+		 * the last full pass is more than two days old, and on any error.
+		 *
+		 * @param int $product_id Product ID (the parent).
+		 * @return array|null
+		 */
+		public static function public_facts( $product_id ) {
+			if ( ! self::$booted ) {
+				return null;
+			}
+			try {
+				$product_id = (int) $product_id;
+				if ( $product_id <= 0 || ! Public_Store::enabled( Settings::get() ) ) {
+					return null;
+				}
+				if ( function_exists( 'get_post_type' ) && 'product' !== get_post_type( $product_id ) ) {
+					return null; // A variation, or no product at all.
+				}
+				return Public_Store::read( $product_id, self::today() );
+			} catch ( \Throwable $e ) {
+				return null;
+			}
+		}
+
+		/**
+		 * Filter callback: apply_filters( 'fishotel_cleanroom_public_facts', null, $product_id ).
+		 *
+		 * @param mixed $value      Incoming value (null unless something answered first).
+		 * @param int   $product_id Product ID.
+		 * @return array|null|mixed
+		 */
+		public static function filter_public_facts( $value, $product_id = 0 ) {
+			if ( null !== $value ) {
+				return $value;
+			}
+			return self::public_facts( (int) $product_id );
+		}
+
+		/**
 		 * Filter callback: apply_filters( 'fishotel_product_qt_facts', null, $product_id ).
 		 *
 		 * @param mixed $value      Incoming value (null unless something answered first).
@@ -684,6 +745,63 @@ namespace {
 		 */
 		function fishotel_cleanroom_product_facts( $product_id ) {
 			return \FisHotel\Misc\Sections\Clean_Room\Clean_Room::product_facts( (int) $product_id );
+		}
+	}
+
+	if ( ! function_exists( 'fishotel_cleanroom_public_facts' ) ) {
+		/**
+		 * What a fish page may say about a product's quarantine — the
+		 * PUBLIC answer, safe to print. The theme reads this, never
+		 * fishotel_cleanroom_product_facts() (which carries tanks, counts
+		 * and group ids for wp-admin).
+		 *
+		 * It reads one stored option (worked out in wp-admin and cron) and
+		 * never queries a Clean Room table. Guard it with function_exists(),
+		 * or read apply_filters( 'fishotel_cleanroom_public_facts', null, $id ),
+		 * which gives the same answer and stays null when nobody answers.
+		 *
+		 * Null when nothing is known: the switch "Show real quarantine dates
+		 * on fish pages" is off (it is after the update), the Clean Room
+		 * section is off, the id is not a parent product (a variation is
+		 * null), nothing is stored for it, the last full pass is more than
+		 * two days old, or anything goes wrong. Otherwise exactly:
+		 *
+		 *   [ 'all'     => <answer>,                    over every counted group
+		 *     'sizes'   => [ '<size key>' => <answer> ], keys that match a variation
+		 *     'unsized' => bool ]                       a counted group has no size
+		 *                                               (or one the product lacks)
+		 *   <answer> = [ 'state' => 'released'|'observation'|'in_quarantine'|'waiting'|'mixed',
+		 *                'checkin_from' => 'Y-m-d'|null, 'checkin_to' => 'Y-m-d'|null,
+		 *                'release_from' => 'Y-m-d'|null, 'release_to' => 'Y-m-d'|null ]
+		 *
+		 * The four dates are set on released and observation only (all four),
+		 * null on the other three states. release_* is the groups' SALE date
+		 * (the end of the 28 days), never the cleared date (the move into
+		 * observation). observation is stored only for a product whose
+		 * Coming Soon moment is ahead, and then release_from = release_to =
+		 * the moment's site day.
+		 *
+		 * @param int $product_id Product ID (the parent).
+		 * @return array|null
+		 */
+		function fishotel_cleanroom_public_facts( $product_id ) {
+			return \FisHotel\Misc\Sections\Clean_Room\Clean_Room::public_facts( (int) $product_id );
+		}
+	}
+
+	if ( ! function_exists( 'fishotel_cleanroom_size_key' ) ) {
+		/**
+		 * The key a size goes by in fishotel_cleanroom_public_facts()'s
+		 * 'sizes': the Clean Room's size slug of a variation's size value
+		 * ('2 - 3.5"' → "2-3-5", 'medium' → "medium"), so the theme never
+		 * copies the rule. Pure; works whatever is switched on.
+		 *
+		 * @param string $size_value The size attribute's value on a variation.
+		 * @return string '' when nothing is left.
+		 */
+		function fishotel_cleanroom_size_key( $size_value ) {
+			require_once FISHOTEL_MISC_PATH . 'includes/sections/clean-room/class-sizes.php';
+			return \FisHotel\Misc\Sections\Clean_Room\Sizes::slug( is_scalar( $size_value ) ? (string) $size_value : '' );
 		}
 	}
 

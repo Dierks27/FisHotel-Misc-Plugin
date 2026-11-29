@@ -1794,6 +1794,25 @@ class Admin_Workbook {
 	/* ============================================================== */
 
 	/**
+	 * The products of a fish order's open groups that go by its date (no
+	 * own date of their own).
+	 *
+	 * @param object $store    Store or stand-in.
+	 * @param int    $order_id Fish order id.
+	 * @param string $today    Site date.
+	 * @return int[]
+	 */
+	public static function batch_products( $store, $order_id, $today ) {
+		$out = array();
+		foreach ( (array) $store->open_stays( array( 'order_id' => (int) $order_id ), $today, Settings::get() ) as $stay ) {
+			if ( ! empty( $stay['product_id'] ) && ! Replay::is_date( $stay['sale_ready_override'] ?? null ) ) {
+				$out[] = (int) $stay['product_id'];
+			}
+		}
+		return array_values( array_unique( $out ) );
+	}
+
+	/**
 	 * admin-post: save or clear the batch's "Goes on sale" date, then back
 	 * to the order with a notice.
 	 */
@@ -1919,6 +1938,9 @@ class Admin_Workbook {
 			)
 		);
 
+		// The fish pages of this order's groups read the date: they are worked out again (Public_Store).
+		do_action( 'fishotel_cleanroom_order_sale_date_saved', $order_id );
+
 		$out['status']  = 200;
 		$out['ok']      = true;
 		$out['message'] = null === $new
@@ -1926,6 +1948,12 @@ class Admin_Workbook {
 			? sprintf( __( 'Order %1$s: sale date cleared (was %2$s). Its groups without their own date are not for sale until a date is set.', 'fishotel-misc-plugin' ), $ref, Dates::us( (string) $old ) )
 			/* translators: 1: order ref, 2: date, 3: the old date or "not set" */
 			: sprintf( __( 'Order %1$s goes on sale %2$s (was %3$s).', 'fishotel-misc-plugin' ), $ref, Dates::us( $new ), null !== $old ? Dates::us( $old ) : __( 'not set', 'fishotel-misc-plugin' ) );
+		if ( null !== $new ) {
+			$reminder = Public_Facts::moment_mismatch_note( self::batch_products( $store, $order_id, Replay::is_date( $today ) ? (string) $today : Clean_Room::today() ), $new );
+			if ( '' !== $reminder ) {
+				$out['message'] .= ' ' . $reminder;
+			}
+		}
 		return $out;
 	}
 
