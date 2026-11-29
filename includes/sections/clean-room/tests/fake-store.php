@@ -701,6 +701,7 @@ class Fake_Store {
 		if ( ! isset( $this->stays[ (int) $stay_id ] ) ) {
 			return false;
 		}
+		$old_product = (int) $this->stays[ (int) $stay_id ]['product_id'];
 		foreach ( array( 'product_id', 'species', 'supplier', 'order_ref', 'landed_cost', 'order_line_id', 'notes' ) as $key ) {
 			if ( ! array_key_exists( $key, $fields ) ) {
 				continue;
@@ -721,6 +722,8 @@ class Fake_Store {
 			$this->stays[ (int) $stay_id ]['size_slug']  = $slug;
 			$this->stays[ (int) $stay_id ]['size_label'] = null !== $slug ? Store::size_or_null( $fields['size_label'] ?? null ) : null;
 		}
+		// As the real Store: the product before and after, for the fish pages' facts.
+		do_action( 'fishotel_cleanroom_stay_fields_updated', (int) $stay_id, $old_product, (int) $this->stays[ (int) $stay_id ]['product_id'] );
 		return true;
 	}
 

@@ -37,6 +37,7 @@ use FisHotel\Misc\Sections\Clean_Room\Costing;
 use FisHotel\Misc\Sections\Clean_Room\Feeding;
 use FisHotel\Misc\Sections\Clean_Room\Layout;
 use FisHotel\Misc\Sections\Clean_Room\Protocol;
+use FisHotel\Misc\Sections\Clean_Room\Public_Store;
 use FisHotel\Misc\Sections\Clean_Room\Reserve;
 use FisHotel\Misc\Sections\Clean_Room\Settings;
 use FisHotel\Misc\Sections\Clean_Room\Ship_Lines;
@@ -122,6 +123,16 @@ $fh_from_attr = Sizes::SOURCE_ATTRIBUTE === $fh_standard['source'];
 				</div>
 				<label class="fishotel-misc-toggle">
 					<input type="checkbox" name="<?php echo esc_attr( Reserve::SETTING ); ?>" value="1" <?php checked( ! empty( $settings[ Reserve::SETTING ] ) ); ?>>
+					<span class="slider"></span>
+				</label>
+			</div>
+			<div class="fh-cr-field fh-cr-field--row">
+				<div>
+					<span class="fh-cr-label"><?php esc_html_e( 'Show real quarantine dates on fish pages', 'fishotel-misc-plugin' ); ?></span>
+					<p class="fishotel-misc-card-desc"><?php esc_html_e( 'On: a released fish\'s green box shows the day it checked in and the day it was released (its sale date), and a Coming Soon fish in its observation week says "In Observation". A fish the records cannot vouch for keeps today\'s box. Off: every fish page shows today\'s box and panel. Leave this off until the page-cache check is done.', 'fishotel-misc-plugin' ); ?></p>
+				</div>
+				<label class="fishotel-misc-toggle">
+					<input type="checkbox" name="<?php echo esc_attr( Public_Store::SETTING ); ?>" value="1" <?php checked( ! empty( $settings[ Public_Store::SETTING ] ) ); ?>>
 					<span class="slider"></span>
 				</label>
 			</div>

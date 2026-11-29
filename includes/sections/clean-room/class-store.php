@@ -1022,12 +1022,18 @@ class Store {
 			$format[]          = '%d';
 		}
 
+		$id  = (int) ( $building['id'] ?? 0 );
+		$old = $id > 0 ? $this->building( $id ) : null; // Read before: a building switched between Spa and clean tells the fish pages.
+
 		$this->forget_layout();
 
 		try {
-			$id = (int) ( $building['id'] ?? 0 );
 			if ( $id > 0 ) {
 				$ok = $wpdb->update( self::table( 'buildings' ), $data, array( 'id' => $id ), $format, array( '%d' ) );
+				if ( false !== $ok && self::layout_differs( $old, $data, array( 'area', 'status' ) ) ) {
+					self::note_layout_change( 'buildings', $id );
+					self::layout_changed();
+				}
 				return false === $ok ? false : $id;
 			}
 			$ok = $wpdb->insert( self::table( 'buildings' ), $data, $format );
@@ -1178,19 +1184,105 @@ class Store {
 			'sort'        => (int) ( $tank['sort'] ?? 0 ),
 		);
 		$format = array( '%d', '%d', '%d', '%d', '%s', '%d', '%s', '%d' );
+		$id     = (int) ( $tank['id'] ?? 0 );
+		$old    = $id > 0 ? $this->tank( $id ) : null; // Read before: a tank moved to another building, or its status.
 
 		$this->forget_layout();
 
 		try {
-			$id = (int) ( $tank['id'] ?? 0 );
 			if ( $id > 0 ) {
 				$ok = $wpdb->update( self::table( 'tanks' ), $data, array( 'id' => $id ), $format, array( '%d' ) );
+				if ( false !== $ok && self::layout_differs( $old, $data, array( 'building_id', 'status' ) ) ) {
+					self::note_layout_change( 'tanks', $id );
+					self::layout_changed();
+				}
 				return false === $ok ? false : $id;
 			}
 			$ok = $wpdb->insert( self::table( 'tanks' ), $data, $format );
 			return $ok ? (int) $wpdb->insert_id : false;
 		} catch ( \Throwable $e ) {
 			return false;
+		}
+	}
+
+	/**
+	 * Whether a layout write changed what a fish page's facts read (pure):
+	 * any of the keys differs from the row as it was. A row nobody had
+	 * read (null) has changed.
+	 *
+	 * @param array|null $old  The row before (building() / tank()).
+	 * @param array      $data What is written.
+	 * @param string[]   $keys building: area, status — tank: building_id, status.
+	 * @return bool
+	 */
+	public static function layout_differs( $old, array $data, array $keys ) {
+		if ( ! is_array( $old ) ) {
+			return true;
+		}
+		foreach ( $keys as $key ) {
+			if ( array_key_exists( $key, $data ) && (string) ( $old[ $key ] ?? '' ) !== (string) $data[ $key ] ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * The option that remembers when a building's area (or status), or a
+	 * tank's building (or status), last changed — UTC, not autoloaded.
+	 * A move recorded before that time into or out of such a tank cannot
+	 * say which kind of water it was (the replay reads today's layout), so
+	 * the fish page does not vouch for that group (Public_Facts).
+	 *
+	 * @var string
+	 */
+	const LAYOUT_CHANGES_OPTION = 'fishotel_cleanroom_layout_changes';
+
+	/**
+	 * Remember that a building or a tank changed now.
+	 *
+	 * @param string $kind buildings|tanks.
+	 * @param int    $id   Its id.
+	 * @param string $at   UTC 'Y-m-d H:i:s' ('' = now).
+	 */
+	public static function note_layout_change( $kind, $id, $at = '' ) {
+		if ( ! in_array( $kind, array( 'buildings', 'tanks' ), true ) || (int) $id <= 0 || ! function_exists( 'get_option' ) || ! function_exists( 'update_option' ) ) {
+			return;
+		}
+		$all = self::layout_changes();
+		$all[ $kind ][ (int) $id ] = '' !== (string) $at ? (string) $at : gmdate( 'Y-m-d H:i:s' );
+		update_option( self::LAYOUT_CHANGES_OPTION, $all, false );
+	}
+
+	/**
+	 * When each building and tank last changed (note_layout_change()).
+	 *
+	 * @return array{buildings: array<int, string>, tanks: array<int, string>}
+	 */
+	public static function layout_changes() {
+		$all = function_exists( 'get_option' ) ? get_option( self::LAYOUT_CHANGES_OPTION, array() ) : array();
+		$out = array(
+			'buildings' => array(),
+			'tanks'     => array(),
+		);
+		foreach ( array_keys( $out ) as $kind ) {
+			foreach ( ( is_array( $all ) && isset( $all[ $kind ] ) && is_array( $all[ $kind ] ) ) ? $all[ $kind ] : array() as $id => $at ) {
+				if ( (int) $id > 0 && is_string( $at ) && preg_match( '/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/', $at ) ) {
+					$out[ $kind ][ (int) $id ] = $at;
+				}
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * Tell the fish pages' facts that the layout moved (a building between
+	 * Spa and clean, a tank to another building or status, a temporary
+	 * tank set up or taken down): fishotel_cleanroom_layout_changed.
+	 */
+	private static function layout_changed() {
+		if ( function_exists( 'do_action' ) ) {
+			do_action( 'fishotel_cleanroom_layout_changed' );
 		}
 	}
 
@@ -1748,15 +1840,31 @@ class Store {
 
 		global $wpdb;
 
+		// The product before the update: a group moved to another product changes both fish pages.
+		$old_product = 0;
+		if ( function_exists( 'has_action' ) && has_action( 'fishotel_cleanroom_stay_fields_updated' ) ) {
+			try {
+				$old_product = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT product_id FROM ' . self::table( 'stays' ) . ' WHERE id = %d', (int) $stay_id ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+			} catch ( \Throwable $e ) {
+				$old_product = 0;
+			}
+		}
+
+		$ok = false;
 		try {
-			return false !== $wpdb->update( self::table( 'stays' ), $data, array( 'id' => (int) $stay_id ) );
+			$ok = false !== $wpdb->update( self::table( 'stays' ), $data, array( 'id' => (int) $stay_id ) );
 		} catch ( \Throwable $e ) {
-			return false;
+			$ok = false;
 		} finally {
 			if ( Order_Fish::stay_fields_change( $data ) ) {
 				self::clear_order_fish_cache(); // The group's fish, its product or its "??" changed.
 			}
 		}
+		if ( $ok && function_exists( 'do_action' ) ) {
+			$new_product = array_key_exists( 'product_id', $data ) ? (int) $data['product_id'] : $old_product;
+			do_action( 'fishotel_cleanroom_stay_fields_updated', (int) $stay_id, $old_product, $new_product );
+		}
+		return $ok;
 	}
 
 	/* ============================================================== */
@@ -3128,6 +3236,9 @@ class Store {
 		} catch ( \Throwable $e ) {
 			return false;
 		}
+		if ( $ok ) {
+			self::layout_changed(); // The slot is quarantine or clean water from now on.
+		}
 
 		return $ok ? (int) $wpdb->insert_id : false;
 	}
@@ -3212,6 +3323,9 @@ class Store {
 			$ok  = $wpdb->query( $wpdb->prepare( 'UPDATE ' . self::table( 'tank_setups' ) . ' SET open_tank_id = NULL, closed_at = %s, closed_by = %d, updated_at = %s WHERE id = %d AND open_tank_id IS NOT NULL', $now, (int) $actor_id, $now, (int) $id ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
 		} catch ( \Throwable $e ) {
 			return false;
+		}
+		if ( (int) $ok > 0 ) {
+			self::layout_changed(); // The slot is neither water now.
 		}
 
 		return (int) $ok > 0;

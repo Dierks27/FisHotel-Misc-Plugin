@@ -2034,8 +2034,11 @@ class Front_Desk {
 			return array( 'error' => __( 'That could not be recorded.', 'fishotel-misc-plugin' ) );
 		}
 
+		$state     = (array) ( $written['state'] ?? array() );
+		$effective = '' !== $date ? $date : ( Replay::is_date( $state['batch_sale_date'] ?? null ) ? (string) $state['batch_sale_date'] : '' );
+		$reminder  = ! empty( $stay['product_id'] ) ? Public_Facts::moment_mismatch_note( array( (int) $stay['product_id'] ), $effective ) : '';
 		return array(
-			'message'   => self::ready_message( (string) $stay['species'], $date, (array) ( $written['state'] ?? array() ) ),
+			'message'   => self::ready_message( (string) $stay['species'], $date, $state ) . ( '' !== $reminder ? ' · ' . $reminder : '' ),
 			'event_ids' => array( $written['event_id'] ),
 		);
 	}

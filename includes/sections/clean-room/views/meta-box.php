@@ -21,6 +21,7 @@
  * @var int     $release_ts   The product's Coming Soon release timestamp (0 = none).
  * @var string  $nonce_action The sale dates' nonce action (Admin::NONCE_PRODUCT + the product id).
  * @var string  $today        Site date.
+ * @var string  $fish_page    What the fish page shows and why (Admin::fish_page_line()).
  */
 
 defined( 'ABSPATH' ) || exit;
@@ -154,6 +155,21 @@ foreach ( $stays as $fh_stay ) {
 	<?php if ( $release_ts > 0 ) : ?>
 		<p class="fh-cr-metabox__muted"><?php echo esc_html( sprintf( /* translators: %s: date/time */ __( 'Coming Soon release: %s', 'fishotel-misc-plugin' ), wp_date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), $release_ts ) ) ); ?></p>
 	<?php endif; ?>
+	<?php if ( isset( $fish_page ) && '' !== (string) $fish_page ) : ?>
+		<p class="fh-cr-metabox__fishpage"><?php echo esc_html( (string) $fish_page ); ?></p>
+		<?php if ( false !== strpos( (string) $fish_page, __( 'Stays tab', 'fishotel-misc-plugin' ) ) ) : ?>
+			<?php
+			$fh_first_open = 0;
+			foreach ( $stays as $fh_stay ) {
+				if ( 'closed' !== (string) ( $fh_stay['status'] ?? '' ) ) {
+					$fh_first_open = (int) $fh_stay['id'];
+					break;
+				}
+			}
+			?>
+			<p><a href="<?php echo esc_url( Admin::page_url( 'stays' ) . ( $fh_first_open > 0 ? '#fh-cr-stay-' . $fh_first_open : '' ) ); ?>"><?php esc_html_e( 'Open the Stays tab to press Coming Soon', 'fishotel-misc-plugin' ); ?> &rarr;</a></p>
+		<?php endif; ?>
+	<?php endif; ?>
 	<p><a href="<?php echo esc_url( $board_url ); ?>"><?php esc_html_e( 'Open the Clean Room board', 'fishotel-misc-plugin' ); ?> &rarr;</a></p>
-	<p class="fh-cr-metabox__muted"><?php esc_html_e( 'The theme reads these numbers through fishotel_cleanroom_product_facts().', 'fishotel-misc-plugin' ); ?></p>
+	<p class="fh-cr-metabox__muted"><?php esc_html_e( 'These numbers stay in wp-admin. The fish page reads only its stored dates, and only while "Show real quarantine dates on fish pages" is on.', 'fishotel-misc-plugin' ); ?></p>
 </div>

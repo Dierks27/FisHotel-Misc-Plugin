@@ -3315,6 +3315,177 @@ assumes one does, and nothing sets it on its own. Photos are stock
 photos; nothing here touches them. The lottery for contested fish is the
 Lottery Draw section.
 
+### Real quarantine dates on fish pages (0.46.24): `fishotel_cleanroom_public_facts()`
+
+The theme reads **only this** — never `fishotel_cleanroom_product_facts()`
+above, which carries tank paths, live counts and group ids for wp-admin.
+
+```php
+$facts = function_exists( 'fishotel_cleanroom_public_facts' ) ? fishotel_cleanroom_public_facts( $product_id ) : null;
+// or, always safe (the same answer):
+$facts = apply_filters( 'fishotel_cleanroom_public_facts', null, $product_id );
+// a variation's size value → its key in 'sizes':
+$key = fishotel_cleanroom_size_key( $size_value ); // Sizes::slug(): '2 - 3.5"' → '2-3-5'
+```
+
+**The switch.** Clean Room → Settings → **Show real quarantine dates on
+fish pages** — **off after the update**. Off, the function answers null and
+every fish page and Coming Soon panel is exactly as before. It is also the
+owner's one-click way to turn the dates off again.
+
+**What it answers.** Null when nothing is known — the switch off, the
+section off, a variation id, no stored answer, the last full pass more than
+two days old (the passes stopped), anything wrong. Otherwise exactly:
+
+```
+[ 'all'     => <answer>,                     every counted group of the product
+  'sizes'   => [ '<size key>' => <answer> ], only keys that match a variation
+  'unsized' => bool ]                        a counted group has no size, or one the product lacks
+<answer> = [ 'state' => released | observation | in_quarantine | waiting | mixed,
+             'checkin_from', 'checkin_to', 'release_from', 'release_to' => 'Y-m-d' | null ]
+```
+
+The four dates are set (all four) on `released` and `observation` only.
+**`release_*` is the groups' SALE date** — the day the 28 days end —
+**never the cleared date**: in this room "cleared" is the move from a QT
+(Spa) tank into an observation (Clean Room) tank, about day 15, so it is
+used only as a check and never printed.
+
+- **released** — every counted group moved into observation on a day
+  *after* its check-in, has stayed in clean water since (no move out after
+  its cleared day; a split is not a move of the group), its check-in is
+  known, and its sale date has come, is not before its cleared date and is
+  at least **28** days after its check-in (`Public_Facts::DAYS`, filter
+  `fishotel_cleanroom_public_facts_days`; not a setting); and the shop's
+  stock is not above those groups' free fish. Released groups next to
+  groups only in a QT tank or not released yet still vouch, when their
+  own free fish cover the stock (paid orders and holds take ready, clean
+  fish first). Dates: the earliest and latest check-in and release of
+  the released groups.
+- **observation** — only for a product whose **Coming Soon** moment is
+  ahead: every counted group moved into observation as above, its sale
+  date is the moment's site day (or it has none and the moment stands in),
+  that day is at most 14 days away and at least 28 days after every
+  check-in, and the stock is covered. `release_from` = `release_to` = the
+  moment's day. The theme prints "In Observation" in the Coming Soon panel
+  only — never on a page that can be bought.
+- **in_quarantine** — every counted group is in a QT tank now.
+- **waiting** — a group is known not to be released yet: in clean water
+  with its sale date ahead, or no sale date and checked in fewer than 28
+  days ago — whatever else is wrong with it; on a Coming Soon product,
+  anything short of observation (a group in a QT tank beside others, the
+  sale date and the moment on different days, the moment more than 14 days
+  away or short of 28 days, the stock not covered). On a page that can be
+  bought the theme then prints **no box** (and no "QT Complete" pill in
+  the cart).
+- **mixed** — anything the records cannot vouch for (the sale date short
+  of 28 days, cleared on the check-in day or with no date, moved back to a
+  QT tank, check-in not known, no sale date and 28 days or more, the stock
+  above the free fish or not counted). The theme prints today's box.
+
+A **counted group** is an open group of the product with at least one fish
+nobody holds (alive minus held by open orders and by hand — the Reserve
+counts; with "Reserve sold fish" off, held fish are not known, so nothing
+is released or in observation). An open group with no product and the
+product's exact name counts too, but can never be released or in
+observation. 200 open groups or more: null (the store reads at most 200,
+so some could be missing).
+
+**Where it comes from.** `class-public-facts.php` (pure) works the answer
+out key by key — nothing else can be in it — and `class-public-store.php`
+stores it in one option, not autoloaded, `fishotel_cleanroom_public_facts`
+= `{ day, facts: { product id: answer } }`. The shop page reads that
+option and runs **no Clean Room query**. Nothing is written on products.
+It is worked out again in wp-admin and cron only: at `shutdown` of a
+request that recorded an event (a move, cleared by hand, a group's own
+sale date, a check-in correction), edited a group's product or size,
+changed a hold, saved a fish order's **Goes on sale**
+(`fishotel_cleanroom_order_sale_date_saved`), changed the Coming Soon
+moment or the stock in wp-admin (at most 20 products, the rest wait); a
+shopper's request only puts the product on the waiting list; a layout
+change (a building's area, a tank's building or status, a temporary tank
+set up or taken down — `fishotel_cleanroom_layout_changed`) puts every
+product on it and runs a pass a minute later; hourly the waiting list;
+**daily at 00:10 site time** every product with an open group or a stored
+answer (sale dates flip at site midnight). Only an answer that changed is
+saved, announced (`fishotel_cleanroom_public_facts_changed`) and purged
+(`includes/class-page-purge.php`: WooCommerce's product caches, then
+Breeze and Varnish through Breeze — the whole page cache, at most once
+every ten minutes; a clear inside them is put off to their end, never
+dropped). Two of these at once (the 00:10 pass and a Move on the phone)
+never let the older answer win: the answers are worked out first, then the
+option is read again under a database lock (`GET_LOCK`) and only that
+call's products are written; a product another request saved meanwhile is
+worked out once more, from the records as they are then. A pass keeps the
+products it took off the waiting list on a busy list
+(`fishotel_cleanroom_public_facts_busy`) until it has saved; a pass that
+dies halfway leaves them there and the next pass, 30 minutes on, puts them
+back.
+
+**When the answers are set aside.** Nothing watches the records while the
+switch is off, while the section is off, or while other plugin files are in
+place (a rollback to an older version and back). So switching the tick
+either way, switching the section back on, and a request that finds the
+plugin files written again (version + the main file's date, kept with a
+"gap" mark in the small autoloaded `fishotel_cleanroom_public_facts_watch`)
+forget the last full pass: every fish page shows today's box and panel until
+a fresh full pass has run (it is scheduled at once), and that pass clears
+the page cache once. A pass that was running when the answers were set
+aside does not write its day. **Switching the tick off clears the page
+cache at once**, whatever the ten-minute limit says.
+
+**A building switched between Spa and clean.** A move on a rack tank is
+read with the layout as it is now. So `save_building()` (area or status)
+and `save_tank()` (building or status) remember when that changed
+(`fishotel_cleanroom_layout_changes`, UTC, not autoloaded), and a group
+with a move on or after its cleared day into or out of such a tank before
+that change is not vouched for: today's box, or no box while its release
+is ahead. The product's box says "a tank a group was in after it was
+cleared has since been switched between QT and clean …". A move into a
+temporary tank carries its own kind of water and is not in doubt.
+
+**Not covered, by design.** A group deleted straight from the database
+(no screen does this) keeps lending its dates until the next 00:10 pass.
+
+**The Coming Soon moment** (`coming-soon/class-moment.php`, runs with the
+Clean Room off and the switch off): one single event per product at the
+moment + 1 s fires `fishotel_cs_moment_reached` (this section works the
+product out at once) and then always purges its page, never put off. A
+Coming Soon fish page is sent `Cache-Control: public, s-maxage=<seconds to
+the moment, at least 60>` for visitors who are not logged in and carry no
+cart or shop session (`woocommerce_items_in_cart`, `woocommerce_cart_hash`,
+`wp_woocommerce_session_*`) and have no notice waiting — a page with a
+shopper's own cart in it is never marked shareable. The first time the
+daily check is armed (the update, or the section switched back on), the
+moments already typed get their event at once.
+
+**What the owner sees.** The product's Clean room box gets one line saying
+what the fish page shows and why, worked out live there and never stored:
+"Fish page: real dates (checked in 10-30-26, released 11-27-26).", "…
+Coming Soon panel says "In Observation", checked in 11-07-26, release
+12-05-26 9:00 AM.", "… the usual Coming Soon panel (no "In Observation"),
+because the Coming Soon release (12-05-26) and this group's sale date
+(12-08-26) are on different days. Press Coming Soon on the Stays tab to
+move it. Until you do, the shop starts selling it at the Coming Soon
+release, before its sale date." with a link to the Stays tab (and, for 14
+days after a moment that passed, "were on different days"), "… no
+quarantine box: this fish can be bought but is not released yet (sale date
+12-08-26). Coming Soon is off.", "… the usual box (Quarantine Complete, no
+dates), because the sale date 11-27-26 is fewer than 28 days after
+check-in (11-02-26).", "… because it is sold out …", "… because backorders
+are on …", "… because the Clean Room has no group for this fish." and so
+on; with the switch off it says so and what the page would show. Every sale-date save (the product box's
+**On sale**, Stays **Sale date…**, the phone's **Dates**, a fish order's
+**Goes on sale**) whose new date is on another day than a linked product's
+Coming Soon moment ahead adds: "The Coming Soon release of Moonlit Chromis
+is still Sat 12-05-26 9:00 AM: press Coming Soon on the Clean Room's Stays
+tab to move it. Until you do, the shop starts selling it then, before its
+sale date." (or "… it stays Coming Soon until then, after its sale date."
+when the sale date moved earlier). The switch's own text says to leave it
+off until the page-cache check is done. The
+moment is a copy made once by the button; it does not follow a sale date
+by itself.
+
 ## How an order becomes stays
 
 Every stay carries `supplier`, `order_ref`, `landed_cost` and
@@ -3418,8 +3589,15 @@ clean-room/
 ├── class-clean-room.php    section info, load, boot, menu, activate / deactivate, the globals
 │                           fishotel_cleanroom_product_facts() + the fishotel_product_qt_facts filter
 │                           (null for a date nobody knows),
-│                           fishotel_cleanroom_todo() + the fishotel_cleanroom_todo filter, and the
-│                           line the Today section shows (fishotel_today_lines)
+│                           fishotel_cleanroom_todo() + the fishotel_cleanroom_todo filter, the
+│                           line the Today section shows (fishotel_today_lines), and
+│                           fishotel_cleanroom_public_facts() + its filter and
+│                           fishotel_cleanroom_size_key() (the fish page's stored answer)
+├── class-public-facts.php  PURE: a product's public answer per size (released / observation /
+│                           in_quarantine / waiting / mixed and four dates, nothing else), the
+│                           admin line of the product box, the Coming Soon reminder of a sale-date save
+├── class-public-store.php  its edge: the inputs, the stored option, the re-work at shutdown / hourly /
+│                           daily 00:10, the waiting list, the hooks, the purge of a changed answer
 ├── class-store.php         the ONLY $wpdb file: eleven tables, seed, stays / events / logs, record_event
 │                           (append + replay), splits, species search + candidates, aliases, facts,
 │                           the species master, the orders and their lines, stay figures, the box

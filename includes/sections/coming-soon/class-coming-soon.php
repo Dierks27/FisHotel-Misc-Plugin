@@ -4,11 +4,13 @@
  * "Coming Soon" until a release datetime, with a live countdown,
  * server-side purchase blocking, and shop-loop priority sorting.
  *
- * Architecture: no cron, no scheduled state changes. The release
- * timestamp lives in `_fh_release_datetime` on the parent product
- * and is compared against `time()` on every request. Future =
- * Coming Soon (purchase blocked, ribbon + countdown shown). Past
- * or missing = product behaves 100% normally.
+ * Architecture: no scheduled state changes. The release timestamp
+ * lives in `_fh_release_datetime` on the parent product and is
+ * compared against `time()` on every request. Future = Coming Soon
+ * (purchase blocked, ribbon + countdown shown). Past or missing =
+ * product behaves 100% normally. One single cron event per product at
+ * the moment + 1 s (class-moment.php) only tells the Clean Room and
+ * purges the product's cached page — it changes nothing stored.
  *
  * @package FisHotel\Misc\Sections\Coming_Soon
  */
@@ -103,6 +105,11 @@ class Coming_Soon {
 	 * frontend filters and product hooks have nothing to attach to.
 	 */
 	public static function boot() {
+		// The release moment as an event (purge at the moment + 1 s, the cache-lifetime header, the daily
+		// check): WordPress only, so before the WooCommerce gate; it runs with the Clean Room switched off.
+		require_once self::path() . 'class-moment.php';
+		Moment::register();
+
 		if ( ! class_exists( 'WooCommerce' ) ) {
 			return;
 		}
@@ -125,6 +132,17 @@ class Coming_Soon {
 
 			$admin = new Admin();
 			$admin->init();
+		}
+	}
+
+	/**
+	 * The section is switched off: the daily check for moment events is
+	 * not left behind (wp_next_scheduled() reads the autoloaded cron
+	 * option: no query). A moment event already scheduled fires nothing.
+	 */
+	public static function boot_disabled() {
+		if ( function_exists( 'wp_next_scheduled' ) && function_exists( 'wp_clear_scheduled_hook' ) && wp_next_scheduled( 'fishotel_cs_moment_daily' ) ) {
+			wp_clear_scheduled_hook( 'fishotel_cs_moment_daily' );
 		}
 	}
 

@@ -511,8 +511,84 @@ class Admin {
 		$release_ts   = (int) get_post_meta( $product_id, self::RELEASE_META, true );
 		$release_url  = '';
 		$nonce_action = self::NONCE_PRODUCT . $product_id;
+		$fish_page    = self::fish_page_line( $store, $product_id, $settings, $release_ts );
 
 		include Clean_Room::path() . 'views/meta-box.php';
+	}
+
+	/**
+	 * The one line of the box that says what the fish page shows and why
+	 * (Public_Facts::admin_line()), worked out live here. Admin only: it
+	 * is never stored and never reaches a shop page. '' when it cannot be
+	 * worked out.
+	 *
+	 * @param object $store      Store.
+	 * @param int    $product_id Product id.
+	 * @param array  $settings   Settings::get().
+	 * @param int    $release_ts The Coming Soon moment (0 = none).
+	 * @return string
+	 */
+	public static function fish_page_line( $store, $product_id, array $settings, $release_ts ) {
+		try {
+			$now   = time();
+			$built = Public_Store::work( $store, (int) $product_id, $settings, Clean_Room::today(), $now );
+			return Public_Facts::admin_line(
+				$built,
+				array_merge(
+					array(
+						'on'          => Public_Store::enabled( $settings ),
+						'tz'          => Clean_Room::timezone(),
+						'now'         => $now,
+						'days'        => Public_Facts::days(),
+						'past_moment' => (int) $release_ts > 0 && (int) $release_ts <= $now ? (int) $release_ts : 0,
+					),
+					self::shop_state( (int) $product_id )
+				)
+			);
+		} catch ( \Throwable $e ) {
+			return '';
+		}
+	}
+
+	/**
+	 * What the shop itself says of a fish, as the theme reads it before
+	 * the records: sold out or not for sale (the page shows the usual box),
+	 * backorders on for the fish or a size in stock (dates turn into the
+	 * usual box).
+	 *
+	 * @param int $product_id Product id.
+	 * @return array{sold_out: bool, backorders: bool}
+	 */
+	public static function shop_state( $product_id ) {
+		$out = array(
+			'sold_out'   => false,
+			'backorders' => false,
+		);
+		if ( ! function_exists( 'wc_get_product' ) ) {
+			return $out;
+		}
+		$product = wc_get_product( (int) $product_id );
+		if ( ! is_object( $product ) ) {
+			return $out;
+		}
+		$in_stock = array();
+		if ( method_exists( $product, 'is_type' ) && $product->is_type( 'variable' ) ) {
+			foreach ( (array) $product->get_children() as $child ) {
+				$variation = wc_get_product( (int) $child );
+				if ( is_object( $variation ) && $variation->is_in_stock() ) {
+					$in_stock[] = $variation;
+				}
+			}
+			$out['sold_out'] = ! $product->is_purchasable() || ! $in_stock;
+		} else {
+			$out['sold_out'] = ! $product->is_purchasable() || ! $product->is_in_stock();
+		}
+		$backorders = $product->backorders_allowed();
+		foreach ( $in_stock as $variation ) {
+			$backorders = $backorders || $variation->backorders_allowed();
+		}
+		$out['backorders'] = (bool) $backorders;
+		return $out;
 	}
 
 	/**
@@ -587,6 +663,12 @@ class Admin {
 		foreach ( $result['failed'] as $label ) {
 			/* translators: %s: the group */
 			$lines[] = sprintf( __( 'Clean room: the sale date of %s could not be saved.', 'fishotel-misc-plugin' ), $label );
+		}
+		if ( $result['changed'] ) {
+			$reminder = self::sale_reminder( $store ? $store : new Store(), $post_id, $result['changed'], $today );
+			if ( '' !== $reminder ) {
+				$lines[] = $reminder;
+			}
 		}
 		if ( $lines ) {
 			self::queue_sale_notice( $lines, $result['invalid'] || $result['follows_batch'] || $result['failed'] ? 'warning' : 'success' );
@@ -685,6 +767,29 @@ class Admin {
 		}
 
 		return $out;
+	}
+
+	/**
+	 * The Coming Soon reminder after the product box's sale dates were
+	 * saved: the product's moment is a copy, made once — when a changed
+	 * group's sale date is on another day now, the save says so.
+	 *
+	 * @param object $store      Store or stand-in.
+	 * @param int    $product_id Product id.
+	 * @param int[]  $changed    The stays whose own date changed.
+	 * @param string $today      Site date.
+	 * @return string '' when nothing differs.
+	 */
+	public static function sale_reminder( $store, $product_id, array $changed, $today ) {
+		foreach ( (array) $store->stays_for_product( (int) $product_id, $today, Settings::get() ) as $stay ) {
+			if ( in_array( (int) $stay['id'], array_map( 'intval', $changed ), true ) && Replay::is_date( $stay['sale_ready_date'] ?? null ) ) {
+				$note = Public_Facts::moment_mismatch_note( array( (int) $product_id ), (string) $stay['sale_ready_date'] );
+				if ( '' !== $note ) {
+					return $note;
+				}
+			}
+		}
+		return '';
 	}
 
 	/**
@@ -977,6 +1082,12 @@ class Admin {
 					}
 					$ok  = $store->record_event( $stay_id, array_merge( $base, array( 'type' => 'note', 'note' => Replay::NOTE_SALE_READY . $date ) ), $today, $settings );
 					$msg = '' !== $date ? __( 'Own sale date saved.', 'fishotel-misc-plugin' ) : __( 'Own sale date removed: the batch date applies.', 'fishotel-misc-plugin' );
+					if ( $ok && ! empty( $stay['product_id'] ) ) {
+						// The product's Coming Soon moment is a copy: say so when it is on another day now.
+						$effective = '' !== $date ? $date : ( Replay::is_date( $stay['batch_sale_date'] ?? null ) ? (string) $stay['batch_sale_date'] : '' );
+						$reminder  = Public_Facts::moment_mismatch_note( array( (int) $stay['product_id'] ), $effective );
+						$msg      .= '' !== $reminder ? ' ' . $reminder : '';
+					}
 					break;
 				case 'note':
 					$note = isset( $raw['note'] ) ? substr( sanitize_textarea_field( (string) $raw['note'] ), 0, 2000 ) : '';
