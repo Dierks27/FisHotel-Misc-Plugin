@@ -890,19 +890,9 @@ class Public_Facts {
 
 		if ( empty( $opts['on'] ) ) {
 			/* translators: %s: what the page would show */
-			return sprintf( __( 'Fish page: the general text, because "Show real quarantine dates on fish pages" is off (Clean Room → Settings). Switched on: %s', 'fishotel-misc-plugin' ), self::lower_first( substr( $line, strlen( __( 'Fish page: ', 'fishotel-misc-plugin' ) ) ) ) );
+			return sprintf( __( 'Fish page: as it is today, because "Show real quarantine dates on fish pages" is off (Clean Room → Settings). Switched on: %s', 'fishotel-misc-plugin' ), substr( $line, strlen( __( 'Fish page: ', 'fishotel-misc-plugin' ) ) ) );
 		}
 		return $line;
-	}
-
-	/**
-	 * The first letter in lower case.
-	 *
-	 * @param string $text Text.
-	 * @return string
-	 */
-	private static function lower_first( $text ) {
-		return '' === $text ? '' : strtolower( substr( $text, 0, 1 ) ) . substr( $text, 1 );
 	}
 
 	/**
