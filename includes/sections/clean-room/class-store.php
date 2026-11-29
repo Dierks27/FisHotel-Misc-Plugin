@@ -1031,6 +1031,7 @@ class Store {
 			if ( $id > 0 ) {
 				$ok = $wpdb->update( self::table( 'buildings' ), $data, array( 'id' => $id ), $format, array( '%d' ) );
 				if ( false !== $ok && self::layout_differs( $old, $data, array( 'area', 'status' ) ) ) {
+					self::note_layout_change( 'buildings', $id );
 					self::layout_changed();
 				}
 				return false === $ok ? false : $id;
@@ -1192,6 +1193,7 @@ class Store {
 			if ( $id > 0 ) {
 				$ok = $wpdb->update( self::table( 'tanks' ), $data, array( 'id' => $id ), $format, array( '%d' ) );
 				if ( false !== $ok && self::layout_differs( $old, $data, array( 'building_id', 'status' ) ) ) {
+					self::note_layout_change( 'tanks', $id );
 					self::layout_changed();
 				}
 				return false === $ok ? false : $id;
@@ -1223,6 +1225,54 @@ class Store {
 			}
 		}
 		return false;
+	}
+
+	/**
+	 * The option that remembers when a building's area (or status), or a
+	 * tank's building (or status), last changed — UTC, not autoloaded.
+	 * A move recorded before that time into or out of such a tank cannot
+	 * say which kind of water it was (the replay reads today's layout), so
+	 * the fish page does not vouch for that group (Public_Facts).
+	 *
+	 * @var string
+	 */
+	const LAYOUT_CHANGES_OPTION = 'fishotel_cleanroom_layout_changes';
+
+	/**
+	 * Remember that a building or a tank changed now.
+	 *
+	 * @param string $kind buildings|tanks.
+	 * @param int    $id   Its id.
+	 * @param string $at   UTC 'Y-m-d H:i:s' ('' = now).
+	 */
+	public static function note_layout_change( $kind, $id, $at = '' ) {
+		if ( ! in_array( $kind, array( 'buildings', 'tanks' ), true ) || (int) $id <= 0 || ! function_exists( 'get_option' ) || ! function_exists( 'update_option' ) ) {
+			return;
+		}
+		$all = self::layout_changes();
+		$all[ $kind ][ (int) $id ] = '' !== (string) $at ? (string) $at : gmdate( 'Y-m-d H:i:s' );
+		update_option( self::LAYOUT_CHANGES_OPTION, $all, false );
+	}
+
+	/**
+	 * When each building and tank last changed (note_layout_change()).
+	 *
+	 * @return array{buildings: array<int, string>, tanks: array<int, string>}
+	 */
+	public static function layout_changes() {
+		$all = function_exists( 'get_option' ) ? get_option( self::LAYOUT_CHANGES_OPTION, array() ) : array();
+		$out = array(
+			'buildings' => array(),
+			'tanks'     => array(),
+		);
+		foreach ( array_keys( $out ) as $kind ) {
+			foreach ( ( is_array( $all ) && isset( $all[ $kind ] ) && is_array( $all[ $kind ] ) ) ? $all[ $kind ] : array() as $id => $at ) {
+				if ( (int) $id > 0 && is_string( $at ) && preg_match( '/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/', $at ) ) {
+					$out[ $kind ][ (int) $id ] = $at;
+				}
+			}
+		}
+		return $out;
 	}
 
 	/**

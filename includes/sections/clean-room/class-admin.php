@@ -534,17 +534,61 @@ class Admin {
 			$built = Public_Store::work( $store, (int) $product_id, $settings, Clean_Room::today(), $now );
 			return Public_Facts::admin_line(
 				$built,
-				array(
-					'on'          => Public_Store::enabled( $settings ),
-					'tz'          => Clean_Room::timezone(),
-					'now'         => $now,
-					'days'        => Public_Facts::days(),
-					'past_moment' => (int) $release_ts > 0 && (int) $release_ts <= $now ? (int) $release_ts : 0,
+				array_merge(
+					array(
+						'on'          => Public_Store::enabled( $settings ),
+						'tz'          => Clean_Room::timezone(),
+						'now'         => $now,
+						'days'        => Public_Facts::days(),
+						'past_moment' => (int) $release_ts > 0 && (int) $release_ts <= $now ? (int) $release_ts : 0,
+					),
+					self::shop_state( (int) $product_id )
 				)
 			);
 		} catch ( \Throwable $e ) {
 			return '';
 		}
+	}
+
+	/**
+	 * What the shop itself says of a fish, as the theme reads it before
+	 * the records: sold out or not for sale (the page shows the usual box),
+	 * backorders on for the fish or a size in stock (dates turn into the
+	 * usual box).
+	 *
+	 * @param int $product_id Product id.
+	 * @return array{sold_out: bool, backorders: bool}
+	 */
+	public static function shop_state( $product_id ) {
+		$out = array(
+			'sold_out'   => false,
+			'backorders' => false,
+		);
+		if ( ! function_exists( 'wc_get_product' ) ) {
+			return $out;
+		}
+		$product = wc_get_product( (int) $product_id );
+		if ( ! is_object( $product ) ) {
+			return $out;
+		}
+		$in_stock = array();
+		if ( method_exists( $product, 'is_type' ) && $product->is_type( 'variable' ) ) {
+			foreach ( (array) $product->get_children() as $child ) {
+				$variation = wc_get_product( (int) $child );
+				if ( is_object( $variation ) && $variation->is_in_stock() ) {
+					$in_stock[] = $variation;
+				}
+			}
+			$out['sold_out'] = ! $product->is_purchasable() || ! $in_stock;
+		} else {
+			$out['sold_out'] = ! $product->is_purchasable() || ! $product->is_in_stock();
+		}
+		$backorders = $product->backorders_allowed();
+		foreach ( $in_stock as $variation ) {
+			$backorders = $backorders || $variation->backorders_allowed();
+		}
+		$out['backorders'] = (bool) $backorders;
+		return $out;
 	}
 
 	/**

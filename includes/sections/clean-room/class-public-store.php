@@ -63,6 +63,8 @@ class Public_Store {
 	const OPTION         = 'fishotel_cleanroom_public_facts';
 	const WAIT_OPTION    = 'fishotel_cleanroom_public_facts_wait';
 	const LATER_OPTION   = 'fishotel_cleanroom_public_facts_later';
+	const BUSY_OPTION    = 'fishotel_cleanroom_public_facts_busy';
+	const WATCH_OPTION   = 'fishotel_cleanroom_public_facts_watch';
 	const HOURLY_HOOK    = 'fishotel_cleanroom_public_facts_hourly';
 	const DAILY_HOOK     = 'fishotel_cleanroom_public_facts_daily';
 	const SOON_HOOK      = 'fishotel_cleanroom_public_facts_soon';
@@ -95,6 +97,29 @@ class Public_Store {
 	 */
 	const HOURLY_LIMIT = 300;
 	const WAIT_MAX     = 5000;
+
+	/**
+	 * Products a pass took off the waiting list are kept in BUSY_OPTION
+	 * until the pass has saved; a pass that died leaves them there, and
+	 * after this many seconds the next pass puts them back on the list.
+	 *
+	 * @var int
+	 */
+	const BUSY_STALE = 1800;
+
+	/**
+	 * How long a save waits for another one to finish (seconds).
+	 *
+	 * @var int
+	 */
+	const LOCK_WAIT = 10;
+
+	/**
+	 * What files_stamp() returns instead of the real one (the tests' stand-in).
+	 *
+	 * @var string|null
+	 */
+	public static $files_stamp = null;
 
 	/**
 	 * What this request collected: product ids, stay ids, fish order ids.
@@ -150,6 +175,13 @@ class Public_Store {
 			return;
 		}
 		Page_Purge::register();
+		// Nothing watched the records while the section was off, or while other plugin files were in
+		// place (a rollback and back): what is stored may be out of date. One autoloaded read and one
+		// file date per request; it writes only when something changed.
+		$watch = self::watch();
+		if ( $watch['gap'] || self::files_stamp() !== $watch['files'] ) {
+			self::forget( true, false, true );
+		}
 
 		add_action( 'fishotel_cleanroom_event_recorded', array( self::class, 'on_event' ), 10, 1 );
 		add_action( self::STAY_FIELDS_ACTION, array( self::class, 'on_stay_fields' ), 10, 3 );
@@ -217,8 +249,11 @@ class Public_Store {
 	}
 
 	/**
-	 * update_option of the settings: switched on — a full pass at once
-	 * (in cron, not in this request).
+	 * update_option of the settings. The switch changed either way: what
+	 * is stored is not read again until a fresh full pass (nothing watched
+	 * the records while it was off). Switched on: that pass runs at once
+	 * (in cron, not in this request). Switched off: every cached page is
+	 * cleared now, so no page keeps its dates.
 	 *
 	 * @param mixed $old Old settings.
 	 * @param mixed $new New settings.
@@ -226,9 +261,170 @@ class Public_Store {
 	public static function settings_saved( $old = array(), $new = array() ) {
 		$was = is_array( $old ) && ! empty( $old[ self::SETTING ] );
 		$now = is_array( $new ) && ! empty( $new[ self::SETTING ] );
-		if ( $now && ! $was && function_exists( 'wp_schedule_single_event' ) ) {
+		if ( $was === $now ) {
+			return;
+		}
+		self::forget( $was, true, $now );
+	}
+
+	/**
+	 * The stamp of the plugin files in place: the version and the date
+	 * the main file was written (an update, or a rollback and back,
+	 * writes it again).
+	 *
+	 * @return string
+	 */
+	public static function files_stamp() {
+		if ( null !== self::$files_stamp ) {
+			return (string) self::$files_stamp;
+		}
+		$file = defined( 'FISHOTEL_MISC_FILE' ) ? FISHOTEL_MISC_FILE : __FILE__;
+		$time = is_file( $file ) ? (int) filemtime( $file ) : 0;
+		return ( defined( 'FISHOTEL_MISC_VERSION' ) ? FISHOTEL_MISC_VERSION : '' ) . '|' . $time;
+	}
+
+	/**
+	 * The watch record (autoloaded, small): the files stamp the stored
+	 * answers were last trusted with, whether the section was switched
+	 * off since (gap), and how many times they were set aside (reset).
+	 *
+	 * @param bool $fresh Read past the options cache.
+	 * @return array{files: string, gap: bool, reset: int}
+	 */
+	public static function watch( $fresh = false ) {
+		if ( $fresh && function_exists( 'wp_cache_delete' ) ) {
+			wp_cache_delete( 'alloptions', 'options' );
+			wp_cache_delete( self::WATCH_OPTION, 'options' );
+		}
+		$w = function_exists( 'get_option' ) ? get_option( self::WATCH_OPTION, array() ) : array();
+		$w = is_array( $w ) ? $w : array();
+		return array(
+			'files' => isset( $w['files'] ) && is_string( $w['files'] ) ? $w['files'] : '',
+			'gap'   => ! empty( $w['gap'] ),
+			'reset' => (int) ( $w['reset'] ?? 0 ),
+		);
+	}
+
+	/**
+	 * The Clean Room section is switched off (or the plugin deactivated):
+	 * nothing watches the records from now on, so the answers are set
+	 * aside when it comes back. Reads the autoloaded record only; writes
+	 * once.
+	 */
+	public static function mark_gap() {
+		if ( ! function_exists( 'get_option' ) || ! function_exists( 'update_option' ) ) {
+			return;
+		}
+		$w = get_option( self::WATCH_OPTION, null );
+		if ( is_array( $w ) && empty( $w['gap'] ) ) {
+			$w['gap'] = true;
+			update_option( self::WATCH_OPTION, $w, true );
+		}
+	}
+
+	/**
+	 * Set the stored answers aside: the last full pass is forgotten (the
+	 * answers themselves are kept, to compare with), so the fish pages
+	 * show today's box and panel until a fresh full pass has run. A pass
+	 * that was running when this happened does not write its day.
+	 *
+	 * @param bool $clear    Clear the page cache too.
+	 * @param bool $urgent   … now, whatever the ten-minute limit says.
+	 * @param bool $schedule Run a full pass at once (in cron).
+	 */
+	public static function forget( $clear = false, $urgent = false, $schedule = false ) {
+		$locked = self::lock( 'facts' );
+		try {
+			$stored = self::stored( true );
+			if ( '' !== $stored['day'] && function_exists( 'update_option' ) ) {
+				$stored['day'] = '';
+				update_option( self::OPTION, $stored, false );
+			}
+			$watch = self::watch( true );
+			if ( function_exists( 'update_option' ) ) {
+				update_option(
+					self::WATCH_OPTION,
+					array(
+						'files' => self::files_stamp(),
+						'gap'   => false,
+						'reset' => $watch['reset'] + 1,
+					),
+					true
+				);
+			}
+		} finally {
+			if ( $locked ) {
+				self::unlock( 'facts' );
+			}
+		}
+		if ( $schedule && function_exists( 'wp_schedule_single_event' ) ) {
 			wp_schedule_single_event( time(), self::DAILY_HOOK );
 		}
+		if ( $clear ) {
+			Page_Purge::register();
+			Page_Purge::clear_all( $urgent );
+		}
+	}
+
+	/**
+	 * Take a named database lock (MySQL / MariaDB GET_LOCK), waiting up
+	 * to LOCK_WAIT seconds. Without a database, or when it will not give
+	 * the lock, the work goes ahead as before.
+	 *
+	 * @param string $name facts|lists.
+	 * @return bool Whether it is held.
+	 */
+	private static function lock( $name ) {
+		global $wpdb;
+		if ( ! is_object( $wpdb ) || ! method_exists( $wpdb, 'get_var' ) || ! method_exists( $wpdb, 'prepare' ) ) {
+			return false;
+		}
+		try {
+			return '1' === (string) $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s, %d)', self::lock_name( $name ), self::LOCK_WAIT ) );
+		} catch ( \Throwable $e ) {
+			return false;
+		}
+	}
+
+	/**
+	 * Give a lock back.
+	 *
+	 * @param string $name facts|lists.
+	 */
+	private static function unlock( $name ) {
+		global $wpdb;
+		try {
+			$wpdb->query( $wpdb->prepare( 'SELECT RELEASE_LOCK(%s)', self::lock_name( $name ) ) );
+		} catch ( \Throwable $e ) {
+			unset( $e );
+		}
+	}
+
+	/**
+	 * A lock's name, one per site.
+	 *
+	 * @param string $name facts|lists.
+	 * @return string
+	 */
+	private static function lock_name( $name ) {
+		global $wpdb;
+		return 'fh_cr_pf_' . $name . '_' . substr( md5( ( defined( 'DB_NAME' ) ? DB_NAME : '' ) . '|' . ( is_object( $wpdb ) && isset( $wpdb->prefix ) ? $wpdb->prefix : '' ) ), 0, 16 );
+	}
+
+	/**
+	 * An option read past the options cache (another request may have
+	 * written it since this one started).
+	 *
+	 * @param string $key     Option.
+	 * @param mixed  $default Default.
+	 * @return mixed
+	 */
+	private static function fresh_option( $key, $default ) {
+		if ( function_exists( 'wp_cache_delete' ) ) {
+			wp_cache_delete( $key, 'options' );
+			wp_cache_delete( 'notoptions', 'options' );
+		}
+		return function_exists( 'get_option' ) ? get_option( $key, $default ) : $default;
 	}
 
 	/* ============================================================== */
@@ -393,6 +589,7 @@ class Public_Store {
 			'clean_ids' => $groups ? array_map( 'intval', array_column( Feeding::clean_stays( $groups, (array) $store->tanks() ), 'id' ) ) : array(),
 			'moves'     => $moves,
 			'areas'     => $groups ? (array) $store->tank_areas() : array(),
+			'relaid'    => $groups ? self::relaid( (array) $store->tanks() ) : array(),
 			'counts'    => $counts,
 			'reserve'   => $reserve,
 			'stock'     => array(
@@ -402,6 +599,32 @@ class Public_Store {
 			'size_keys' => $shop['keys'],
 			'days'      => Public_Facts::days(),
 		);
+	}
+
+	/**
+	 * When each tank's kind of water last changed under it (UTC): its
+	 * building switched between Spa and clean, or the tank moved to
+	 * another building, or its status — the later of the two.
+	 *
+	 * @param array[] $tanks Store::tanks().
+	 * @return array<int, string> Tank id => 'Y-m-d H:i:s'.
+	 */
+	public static function relaid( array $tanks ) {
+		$changes = Store::layout_changes();
+		$out     = array();
+		foreach ( $tanks as $tank ) {
+			$id   = (int) ( $tank['id'] ?? 0 );
+			$at   = array_filter(
+				array(
+					(string) ( $changes['tanks'][ $id ] ?? '' ),
+					(string) ( $changes['buildings'][ (int) ( $tank['building_id'] ?? 0 ) ] ?? '' ),
+				)
+			);
+			if ( $id > 0 && $at ) {
+				$out[ $id ] = max( $at );
+			}
+		}
+		return $out;
 	}
 
 	/**
@@ -435,10 +658,11 @@ class Public_Store {
 	/**
 	 * The stored option, in its shape.
 	 *
+	 * @param bool $fresh Read past the options cache.
 	 * @return array{day: string, facts: array}
 	 */
-	public static function stored() {
-		$stored = function_exists( 'get_option' ) ? get_option( self::OPTION, array() ) : array();
+	public static function stored( $fresh = false ) {
+		$stored = $fresh ? self::fresh_option( self::OPTION, array() ) : ( function_exists( 'get_option' ) ? get_option( self::OPTION, array() ) : array() );
 		return array(
 			'day'   => is_array( $stored ) && Public_Facts::is_day( $stored['day'] ?? null ) ? (string) $stored['day'] : '',
 			'facts' => is_array( $stored ) && isset( $stored['facts'] ) && is_array( $stored['facts'] ) ? $stored['facts'] : array(),
@@ -449,9 +673,18 @@ class Public_Store {
 	 * Work some products out again; save, fire and purge the ones whose
 	 * answer changed (and only those).
 	 *
+	 * Two of these can run at once (the 00:10 pass and a Move on the
+	 * phone). So the answers are worked out first, then — under a lock —
+	 * the option is read again and only this call's products are written
+	 * onto it. A product another request saved after this call read it is
+	 * worked out once more, under the lock, from the records as they are
+	 * now: an older answer never overwrites a newer one.
+	 *
 	 * @param int[] $ids  Product ids.
 	 * @param array $opts purge (bool, default true), day (write this Y-m-d as the last full pass),
-	 *                    today, now, shop (product id => shop(), tests), store.
+	 *                    reset (watch()['reset'] when the pass began: the day is written only if
+	 *                    nothing set the answers aside since), today, now, shop (product id =>
+	 *                    shop(), tests), store.
 	 * @return int[] The products whose answer changed.
 	 */
 	public static function rework( array $ids, array $opts = array() ) {
@@ -459,29 +692,54 @@ class Public_Store {
 		$settings = Settings::get();
 		$today    = Public_Facts::is_day( $opts['today'] ?? null ) ? (string) $opts['today'] : Clean_Room::today();
 		$now      = (int) ( $opts['now'] ?? 0 ) > 0 ? (int) $opts['now'] : time();
-		$stored   = self::stored();
-		$changed  = array();
+		$shop_of  = static function ( $id ) use ( $opts ) {
+			return isset( $opts['shop'] ) && is_array( $opts['shop'] ) ? ( $opts['shop'][ $id ] ?? null ) : null;
+		};
+		$before   = self::stored();
+		$computed = array();
 		foreach ( array_values( array_unique( array_filter( array_map( 'intval', $ids ) ) ) ) as $id ) {
-			$shop  = isset( $opts['shop'] ) && is_array( $opts['shop'] ) ? ( $opts['shop'][ $id ] ?? null ) : null;
-			$built = self::work( $store, $id, $settings, $today, $now, $shop );
-			$new   = $built['facts'];
-			$old   = Public_Facts::from_stored( $stored['facts'][ $id ] ?? null );
-			if ( $new === $old ) {
-				continue;
-			}
-			if ( null === $new ) {
-				unset( $stored['facts'][ $id ] );
-			} else {
-				$stored['facts'][ $id ] = $new;
-			}
-			$changed[] = $id;
+			$computed[ $id ] = self::work( $store, $id, $settings, $today, $now, $shop_of( $id ) )['facts'];
 		}
 		$day = Public_Facts::is_day( $opts['day'] ?? null ) ? (string) $opts['day'] : '';
-		if ( ( $changed || '' !== $day ) && function_exists( 'update_option' ) ) {
-			if ( '' !== $day ) {
-				$stored['day'] = $day;
+
+		$changed = array();
+		$locked  = self::lock( 'facts' );
+		try {
+			$stored = self::stored( true );
+			foreach ( $computed as $id => $new ) {
+				$then = Public_Facts::from_stored( $before['facts'][ $id ] ?? null );
+				$old  = Public_Facts::from_stored( $stored['facts'][ $id ] ?? null );
+				if ( $old !== $then ) {
+					// Saved by another request since this one read it: that request may have seen newer records.
+					$new = self::work( $store, $id, $settings, $today, $now, $shop_of( $id ) )['facts'];
+				}
+				if ( $new === $old ) {
+					continue;
+				}
+				if ( null === $new ) {
+					unset( $stored['facts'][ $id ] );
+				} else {
+					$stored['facts'][ $id ] = $new;
+				}
+				$changed[] = $id;
 			}
-			update_option( self::OPTION, $stored, false );
+			if ( '' !== $day && array_key_exists( 'reset', $opts ) && (int) $opts['reset'] !== self::watch( true )['reset'] ) {
+				// The answers were set aside while this pass ran: it does not vouch for them. Another pass, at once.
+				$day = '';
+				if ( function_exists( 'wp_schedule_single_event' ) ) {
+					wp_schedule_single_event( time(), self::DAILY_HOOK );
+				}
+			}
+			if ( ( $changed || '' !== $day ) && function_exists( 'update_option' ) ) {
+				if ( '' !== $day ) {
+					$stored['day'] = $day;
+				}
+				update_option( self::OPTION, $stored, false );
+			}
+		} finally {
+			if ( $locked ) {
+				self::unlock( 'facts' );
+			}
 		}
 		foreach ( $changed as $id ) {
 			do_action( self::CHANGED_ACTION, $id );
@@ -575,11 +833,18 @@ class Public_Store {
 		if ( ! function_exists( 'get_option' ) ) {
 			return;
 		}
-		$list = get_option( self::WAIT_OPTION, array() );
-		$list = is_array( $list ) ? array_map( 'intval', $list ) : array();
-		$all  = array_values( array_unique( array_filter( array_merge( $list, array_map( 'intval', $ids ) ) ) ) );
-		if ( $all !== $list ) {
-			update_option( self::WAIT_OPTION, array_slice( $all, 0, self::WAIT_MAX ), false );
+		$locked = self::lock( 'lists' );
+		try {
+			$list = self::fresh_option( self::WAIT_OPTION, array() );
+			$list = is_array( $list ) ? array_map( 'intval', $list ) : array();
+			$all  = array_values( array_unique( array_filter( array_merge( $list, array_map( 'intval', $ids ) ) ) ) );
+			if ( $all !== $list ) {
+				update_option( self::WAIT_OPTION, array_slice( $all, 0, self::WAIT_MAX ), false );
+			}
+		} finally {
+			if ( $locked ) {
+				self::unlock( 'lists' );
+			}
 		}
 	}
 
@@ -594,33 +859,159 @@ class Public_Store {
 		if ( ! function_exists( 'get_option' ) ) {
 			return;
 		}
-		$later = get_option( self::LATER_OPTION, array() );
-		$later = is_array( $later ) ? $later : array();
-		$list  = isset( $later[ $kind ] ) && is_array( $later[ $kind ] ) ? array_map( 'intval', $later[ $kind ] ) : array();
-		if ( in_array( (int) $id, $list, true ) || count( $list ) >= self::WAIT_MAX ) {
-			return;
+		$locked = self::lock( 'lists' );
+		try {
+			$later = self::fresh_option( self::LATER_OPTION, array() );
+			$later = is_array( $later ) ? $later : array();
+			$list  = isset( $later[ $kind ] ) && is_array( $later[ $kind ] ) ? array_map( 'intval', $later[ $kind ] ) : array();
+			if ( in_array( (int) $id, $list, true ) || count( $list ) >= self::WAIT_MAX ) {
+				return;
+			}
+			$list[]         = (int) $id;
+			$later[ $kind ] = $list;
+			update_option( self::LATER_OPTION, $later, false );
+		} finally {
+			if ( $locked ) {
+				self::unlock( 'lists' );
+			}
 		}
-		$list[]         = (int) $id;
-		$later[ $kind ] = $list;
-		update_option( self::LATER_OPTION, $later, false );
 	}
 
 	/**
-	 * What waits to be looked up, as pending() has it — and forgotten.
+	 * What waits to be looked up, as pending() has it. It stays on the
+	 * list until forget_later() — after its products are on the waiting
+	 * list — so a pass that dies loses none of it.
 	 *
 	 * @return array
 	 */
-	private static function take_later() {
-		$later = function_exists( 'get_option' ) ? get_option( self::LATER_OPTION, array() ) : array();
+	private static function peek_later() {
+		$later = self::fresh_option( self::LATER_OPTION, array() );
 		if ( ! is_array( $later ) || ! $later ) {
 			return array();
 		}
-		update_option( self::LATER_OPTION, array(), false );
 		$out = array();
 		foreach ( array( 'stays', 'orders' ) as $kind ) {
 			$out[ $kind ] = array_fill_keys( array_map( 'intval', (array) ( $later[ $kind ] ?? array() ) ), true );
 		}
-		return $out;
+		return array_filter( $out ) ? $out : array();
+	}
+
+	/**
+	 * Take off the "later" list what peek_later() gave (only that: a
+	 * shopper's request may have added more since).
+	 *
+	 * @param array $seen peek_later().
+	 */
+	private static function forget_later( array $seen ) {
+		$locked = self::lock( 'lists' );
+		try {
+			$later = self::fresh_option( self::LATER_OPTION, array() );
+			$later = is_array( $later ) ? $later : array();
+			foreach ( array( 'stays', 'orders' ) as $kind ) {
+				$list           = isset( $later[ $kind ] ) && is_array( $later[ $kind ] ) ? array_map( 'intval', $later[ $kind ] ) : array();
+				$later[ $kind ] = array_values( array_diff( $list, array_keys( (array) ( $seen[ $kind ] ?? array() ) ) ) );
+			}
+			update_option( self::LATER_OPTION, array_filter( $later ) ? $later : array(), false );
+		} finally {
+			if ( $locked ) {
+				self::unlock( 'lists' );
+			}
+		}
+	}
+
+	/**
+	 * Take up to $limit products off the waiting list for a pass. They are
+	 * kept on the busy list (with the time) until done() — so a pass that
+	 * dies halfway loses none of them: recover() puts them back.
+	 *
+	 * @param int $limit At most (0 = all).
+	 * @param int $at    UNIX time of the pass.
+	 * @return int[]
+	 */
+	private static function take_wait( $limit, $at ) {
+		$locked = self::lock( 'lists' );
+		try {
+			$list = self::fresh_option( self::WAIT_OPTION, array() );
+			$list = is_array( $list ) ? array_values( array_unique( array_filter( array_map( 'intval', $list ) ) ) ) : array();
+			$take = $limit > 0 ? array_slice( $list, 0, $limit ) : $list;
+			if ( $take ) {
+				$busy = self::fresh_option( self::BUSY_OPTION, array() );
+				$busy = is_array( $busy ) ? $busy : array();
+				foreach ( $take as $id ) {
+					$busy[ (int) $id ] = (int) $at;
+				}
+				update_option( self::BUSY_OPTION, $busy, false );
+				update_option( self::WAIT_OPTION, array_values( array_diff( $list, $take ) ), false );
+			}
+			return $take;
+		} finally {
+			if ( $locked ) {
+				self::unlock( 'lists' );
+			}
+		}
+	}
+
+	/**
+	 * A pass saved: its products come off the busy list.
+	 *
+	 * @param int[] $ids Products take_wait() gave.
+	 * @param int   $at  The pass's time.
+	 */
+	private static function done( array $ids, $at ) {
+		if ( ! $ids ) {
+			return;
+		}
+		$locked = self::lock( 'lists' );
+		try {
+			$busy = self::fresh_option( self::BUSY_OPTION, array() );
+			$busy = is_array( $busy ) ? $busy : array();
+			foreach ( $ids as $id ) {
+				if ( isset( $busy[ (int) $id ] ) && (int) $busy[ (int) $id ] <= (int) $at ) {
+					unset( $busy[ (int) $id ] );
+				}
+			}
+			update_option( self::BUSY_OPTION, $busy, false );
+		} finally {
+			if ( $locked ) {
+				self::unlock( 'lists' );
+			}
+		}
+	}
+
+	/**
+	 * Products a pass took and never saved (it died) go back on the
+	 * waiting list once they are BUSY_STALE seconds old.
+	 *
+	 * @param int $now UNIX time.
+	 * @return int[] What was put back.
+	 */
+	public static function recover( $now = 0 ) {
+		$now    = $now > 0 ? (int) $now : time();
+		$back   = array();
+		$locked = self::lock( 'lists' );
+		try {
+			$busy = self::fresh_option( self::BUSY_OPTION, array() );
+			if ( ! is_array( $busy ) || ! $busy ) {
+				return array();
+			}
+			foreach ( $busy as $id => $at ) {
+				if ( $now - (int) $at >= self::BUSY_STALE ) {
+					$back[] = (int) $id;
+					unset( $busy[ $id ] );
+				}
+			}
+			if ( $back ) {
+				update_option( self::BUSY_OPTION, $busy, false );
+			}
+		} finally {
+			if ( $locked ) {
+				self::unlock( 'lists' );
+			}
+		}
+		if ( $back ) {
+			self::wait( $back );
+		}
+		return $back;
 	}
 
 	/**
@@ -724,25 +1115,28 @@ class Public_Store {
 		if ( ! self::enabled( Settings::get() ) ) {
 			return array();
 		}
-		$later = self::take_later();
+		$at = time();
+		self::recover( $at );
+		$later = self::peek_later();
 		if ( $later ) {
 			try {
 				self::wait( self::products_of( self::store(), $later ) );
+				self::forget_later( $later ); // Only once its products wait.
 			} catch ( \Throwable $e ) {
 				unset( $e );
 			}
 		}
-		$list = get_option( self::WAIT_OPTION, array() );
-		$list = is_array( $list ) ? array_values( array_unique( array_filter( array_map( 'intval', $list ) ) ) ) : array();
-		if ( ! $list ) {
+		$take = self::take_wait( self::HOURLY_LIMIT, $at );
+		if ( ! $take ) {
 			return array();
 		}
-		update_option( self::WAIT_OPTION, array_slice( $list, self::HOURLY_LIMIT ), false );
 		try {
-			return self::rework( array_slice( $list, 0, self::HOURLY_LIMIT ) );
+			$out = self::rework( $take );
 		} catch ( \Throwable $e ) {
-			return array();
+			return array(); // Left on the busy list: recover() puts them back.
 		}
+		self::done( $take, $at );
+		return $out;
 	}
 
 	/**
@@ -757,14 +1151,34 @@ class Public_Store {
 		if ( ! self::enabled( Settings::get() ) ) {
 			return array();
 		}
+		$at = (int) ( $opts['now'] ?? 0 ) > 0 ? (int) $opts['now'] : time();
 		try {
 			$store = isset( $opts['store'] ) ? $opts['store'] : self::store();
-			$later = self::take_later();
-			$wait  = get_option( self::WAIT_OPTION, array() );
-			$ids   = array_merge( $later ? self::products_of( $store, $later ) : array(), self::open_products( $store ), array_map( 'intval', array_keys( self::stored()['facts'] ) ), is_array( $wait ) ? array_map( 'intval', $wait ) : array() );
-			update_option( self::WAIT_OPTION, array(), false );
+			$reset = self::watch( true )['reset'];
+			$fresh = '' === self::stored( true )['day']; // Set aside (or never run): every page is cleared once after.
+			self::recover( $at + self::BUSY_STALE ); // Everything a dead pass left is in this one.
+			$later = self::peek_later();
+			$take  = self::take_wait( 0, $at );
+			$ids   = array_merge( $later ? self::products_of( $store, $later ) : array(), self::open_products( $store ), array_map( 'intval', array_keys( self::stored()['facts'] ) ), $take );
 			$today = Public_Facts::is_day( $opts['today'] ?? null ) ? (string) $opts['today'] : Clean_Room::today();
-			$out   = self::rework( $ids, array_merge( $opts, array( 'store' => $store, 'day' => $today ) ) );
+			$out   = self::rework(
+				$ids,
+				array_merge(
+					$opts,
+					array(
+						'store' => $store,
+						'day'   => $today,
+						'reset' => $reset,
+					)
+				)
+			);
+			self::done( $take, $at );
+			if ( $later ) {
+				self::forget_later( $later );
+			}
+			if ( $fresh && '' !== self::stored( true )['day'] ) {
+				Page_Purge::clear_all( false ); // Pages cached while the answers were set aside.
+			}
 		} catch ( \Throwable $e ) {
 			$out = array();
 		}

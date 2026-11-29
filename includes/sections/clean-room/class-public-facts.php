@@ -76,7 +76,8 @@ class Public_Facts {
 	const WINDOW_DAYS = 14;
 
 	/**
-	 * More open groups than this for one product: no answer.
+	 * This many open groups or more for one product: no answer (the store
+	 * reads at most this many, so some could be missing).
 	 */
 	const GROUP_LIMIT = 200;
 
@@ -301,6 +302,43 @@ class Public_Facts {
 	}
 
 	/**
+	 * Whether a move of the group on or after its cleared day went into or
+	 * out of a tank whose kind of water changed AFTER that move (its
+	 * building switched between Spa and clean, the tank moved to another
+	 * building): the move is read with today's layout, so the records
+	 * cannot say which water the fish were in then. A move that carries
+	 * its own area (a temporary tank) is not in doubt.
+	 *
+	 * @param string        $cleared Y-m-d.
+	 * @param array[]       $moves   The group's move events (event_at UTC).
+	 * @param array         $relaid  Tank id => UTC 'Y-m-d H:i:s' of its last change (Public_Store::relaid()).
+	 * @param \DateTimeZone $tz      Site zone.
+	 * @return bool
+	 */
+	public static function relaid_since( $cleared, array $moves, array $relaid, \DateTimeZone $tz ) {
+		if ( ! $relaid ) {
+			return false;
+		}
+		foreach ( $moves as $move ) {
+			if ( ! is_array( $move ) || 'move' !== (string) ( $move['type'] ?? 'move' ) ) {
+				continue;
+			}
+			$at  = (string) ( $move['event_at'] ?? '' );
+			$day = self::utc_day( $at, $tz );
+			if ( '' === $day || strcmp( $day, (string) $cleared ) < 0 ) {
+				continue;
+			}
+			foreach ( array( 'from', 'to' ) as $side ) {
+				$tank = (int) ( $move[ $side . '_tank_id' ] ?? 0 );
+				if ( $tank > 0 && empty( $move[ $side . '_area' ] ) && isset( $relaid[ $tank ] ) && strcmp( (string) $relaid[ $tank ], $at ) > 0 ) {
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+
+	/**
 	 * One counted group judged: its kind and, unless released / in
 	 * observation, why (a reason code with its dates — admin words only).
 	 *
@@ -354,6 +392,8 @@ class Public_Facts {
 			$data    = array( 'cleared' => $cleared );
 		} elseif ( empty( $g['stayed'] ) ) {
 			$why_not = 'went_back';
+		} elseif ( ! empty( $g['relaid'] ) ) {
+			$why_not = 'relaid';
 		}
 		$moved = '' === $why_not;
 		if ( $named ) {
@@ -618,6 +658,7 @@ class Public_Facts {
 		$clean_ids = array_flip( array_map( 'intval', (array) ( $in['clean_ids'] ?? array() ) ) );
 		$moves     = (array) ( $in['moves'] ?? array() );
 		$areas     = (array) ( $in['areas'] ?? array() );
+		$relaid    = (array) ( $in['relaid'] ?? array() );
 		$counts    = (array) ( $in['counts'] ?? array() );
 		$size_keys = array_values( array_unique( array_filter( array_map( array( Sizes::class, 'slug' ), (array) ( $in['size_keys'] ?? array() ) ), 'strlen' ) ) );
 		$sized     = (bool) $size_keys;
@@ -631,7 +672,8 @@ class Public_Facts {
 				}
 			}
 		}
-		if ( count( $open ) > self::GROUP_LIMIT ) {
+		if ( count( $open ) >= self::GROUP_LIMIT ) { // The store reads at most 200: at 200 some may be missing.
+			$none['why']['none_reason'] = 'too_many';
 			return $none;
 		}
 
@@ -654,6 +696,7 @@ class Public_Facts {
 				'sale_ready_date' => $stay['sale_ready_date'] ?? null,
 				'clean'           => $clean,
 				'stayed'          => $clean && '' !== $cleared && self::stayed_clean( $cleared, (array) ( $moves[ $id ] ?? array() ), $areas, $tz ),
+				'relaid'          => '' !== $cleared && self::relaid_since( $cleared, (array) ( $moves[ $id ] ?? array() ), $relaid, $tz ),
 				'named'           => ! empty( $stay['named'] ),
 			);
 			$judged  = self::judge( $g, $ctx );
@@ -683,6 +726,7 @@ class Public_Facts {
 			);
 		}
 		if ( ! $groups ) {
+			$none['why']['none_reason'] = $open ? 'all_held' : 'no_record';
 			return $none;
 		}
 
@@ -804,6 +848,8 @@ class Public_Facts {
 				return sprintf( __( 'a cleared date (%s) is in the future', 'fishotel-misc-plugin' ), $d( 'cleared' ) );
 			case 'went_back':
 				return __( 'a group went back to a QT tank after it was cleared', 'fishotel-misc-plugin' );
+			case 'relaid':
+				return __( 'a tank a group was in after it was cleared has since been switched between QT and clean, so the records cannot say which water the fish were in', 'fishotel-misc-plugin' );
 			case 'sale_before_cleared':
 				/* translators: 1: sale date, 2: cleared date */
 				return sprintf( __( 'the sale date %1$s is before the cleared date (%2$s)', 'fishotel-misc-plugin' ), $d( 'sale' ), $d( 'cleared' ) );
@@ -820,7 +866,7 @@ class Public_Facts {
 				/* translators: %s: check-in date */
 				return sprintf( __( 'not released yet (no sale date, checked in %s)', 'fishotel-misc-plugin' ), $d( 'checkin' ) );
 			case 'stock_above':
-				return __( 'the shop\'s stock is above the free fish in clean tanks', 'fishotel-misc-plugin' );
+				return __( 'the shop\'s stock is more than the unsold fish in clean tanks', 'fishotel-misc-plugin' );
 			case 'stock_unknown':
 				return __( 'the shop does not count stock for it', 'fishotel-misc-plugin' );
 			case 'reserve_off':
@@ -837,7 +883,16 @@ class Public_Facts {
 				/* translators: 1: Coming Soon release, 2: sale date */
 				return sprintf( __( 'the Coming Soon release (%1$s) and this group\'s sale date (%2$s) are on different days', 'fishotel-misc-plugin' ), $d( 'moment' ), $d( 'sale' ) );
 			case 'none':
-				return __( 'no fish of it are in the tanks that nobody holds', 'fishotel-misc-plugin' );
+			case 'all_held':
+				return __( 'every fish of it in the tanks is already sold or held', 'fishotel-misc-plugin' );
+			case 'no_record':
+				return __( 'the Clean Room has no group for this fish', 'fishotel-misc-plugin' );
+			case 'too_many':
+				return __( 'it has 200 or more open groups, too many to check', 'fishotel-misc-plugin' );
+			case 'backorders':
+				return __( 'backorders are on, so the shop may sell fish that are not in the tanks yet', 'fishotel-misc-plugin' );
+			case 'sold_out':
+				return __( 'it is sold out or cannot be bought right now', 'fishotel-misc-plugin' );
 		}
 		return __( 'the records cannot vouch for it', 'fishotel-misc-plugin' );
 	}
@@ -872,7 +927,7 @@ class Public_Facts {
 	public static function admin_line( array $built, array $opts ) {
 		$tz   = isset( $opts['tz'] ) && $opts['tz'] instanceof \DateTimeZone ? $opts['tz'] : new \DateTimeZone( 'UTC' );
 		$days = max( 1, (int) ( $opts['days'] ?? self::DAYS ) );
-		$line = self::describe( $built, $tz, $days );
+		$line = self::describe( $built, $tz, $days, $opts );
 
 		$why  = (array) ( $built['why'] ?? array() );
 		$past = (int) ( $opts['past_moment'] ?? 0 );
@@ -901,16 +956,17 @@ class Public_Facts {
 	 * @param array         $built build().
 	 * @param \DateTimeZone $tz    Site zone.
 	 * @param int           $days  The full stay.
+	 * @param array         $opts  sold_out, backorders (the shop's own state: the page then shows the usual box).
 	 * @return string
 	 */
-	private static function describe( array $built, \DateTimeZone $tz, $days ) {
+	private static function describe( array $built, \DateTimeZone $tz, $days, array $opts = array() ) {
 		$head  = __( 'Fish page: ', 'fishotel-misc-plugin' );
 		$facts = $built['facts'] ?? null;
 		$why   = (array) ( $built['why'] ?? array() );
 		$cs    = (int) ( $why['moment'] ?? 0 ) > 0 && ! empty( $why['cs'] );
 		if ( ! is_array( $facts ) ) {
 			/* translators: %s: reason */
-			return $head . sprintf( $cs ? __( 'the Coming Soon panel as it is: %s.', 'fishotel-misc-plugin' ) : __( 'the general text: %s.', 'fishotel-misc-plugin' ), self::reason_words( 'none', array(), $days ) );
+			return $head . sprintf( $cs ? self::panel_words() : self::box_words(), self::reason_words( (string) ( $why['none_reason'] ?? 'none' ), array(), $days ) );
 		}
 		$all     = $facts['all'];
 		$all_why = (array) ( $why['all'] ?? array() );
@@ -927,10 +983,15 @@ class Public_Facts {
 			}
 			if ( 'cs_differ' === ( $all_why['reason'] ?? '' ) ) {
 				/* translators: %s: the two dates */
-				return $head . sprintf( __( 'the Coming Soon panel as it is: %s. Press Coming Soon on Stays to move it.', 'fishotel-misc-plugin' ), self::reason_words( 'cs_differ', (array) $all_why['data'], $days ) );
+				return $head . sprintf( self::panel_words(), self::reason_words( 'cs_differ', (array) $all_why['data'], $days ) ) . ' ' . self::differ_words( (array) $all_why['data'] );
 			}
 			/* translators: %s: reason */
-			return $head . sprintf( __( 'the Coming Soon panel as it is: %s.', 'fishotel-misc-plugin' ), self::reason_words( (string) ( $all_why['reason'] ?? '' ), (array) ( $all_why['data'] ?? array() ), $days ) );
+			return $head . sprintf( self::panel_words(), self::reason_words( (string) ( $all_why['reason'] ?? '' ), (array) ( $all_why['data'] ?? array() ), $days ) );
+		}
+
+		if ( ! empty( $opts['sold_out'] ) ) {
+			// The page shows today's box for a fish that cannot be bought, whatever the records say.
+			return $head . sprintf( self::box_words(), self::reason_words( 'sold_out', array(), $days ) );
 		}
 
 		$sizes  = (array) ( $facts['sizes'] ?? array() );
@@ -940,6 +1001,9 @@ class Public_Facts {
 		};
 
 		if ( ! $sizes && empty( $facts['unsized'] ) ) {
+			if ( self::RELEASED === $all['state'] && ! empty( $opts['backorders'] ) ) {
+				return $head . sprintf( self::box_words(), self::reason_words( 'backorders', array(), $days ) );
+			}
 			return $head . self::one_answer_words( $all, $all_why, $days );
 		}
 
@@ -965,16 +1029,17 @@ class Public_Facts {
 				return $head . self::one_answer_words( $all, $all_why, $days );
 			}
 			/* translators: %s: reason */
-			return $head . sprintf( __( 'the general text: %s.', 'fishotel-misc-plugin' ), self::reason_words( 'no_size', array(), $days ) );
+			return $head . sprintf( self::box_words(), self::reason_words( 'no_size', array(), $days ) );
 		}
 		$dated = array();
 		$plain = array();
 		foreach ( $sizes as $key => $answer ) {
-			if ( self::RELEASED === $answer['state'] ) {
+			if ( self::RELEASED === $answer['state'] && empty( $opts['backorders'] ) ) {
 				$dated[] = $label( $key );
 			} else {
-				$w       = (array) ( $why['sizes'][ $key ] ?? array() );
-				$plain[] = sprintf( '%1$s (%2$s)', $label( $key ), self::reason_words( (string) ( $w['reason'] ?? '' ), (array) ( $w['data'] ?? array() ), $days ) );
+				$w       = self::RELEASED === $answer['state'] ? array( 'reason' => 'backorders' ) : (array) ( $why['sizes'][ $key ] ?? array() );
+				/* translators: 1: size, 2: reason */
+				$plain[] = sprintf( __( '%1$s, because %2$s', 'fishotel-misc-plugin' ), $label( $key ), self::reason_words( (string) ( $w['reason'] ?? '' ), (array) ( $w['data'] ?? array() ), $days ) );
 			}
 		}
 		if ( $dated && ! $plain ) {
@@ -983,10 +1048,10 @@ class Public_Facts {
 		}
 		if ( $dated ) {
 			/* translators: 1: sizes with dates, 2: the others and why */
-			return $head . sprintf( __( 'real dates for %1$s; the general text for %2$s.', 'fishotel-misc-plugin' ), self::and_list( $dated ), self::and_list( $plain ) );
+			return $head . sprintf( __( 'real dates for %1$s; the usual box (Quarantine Complete, no dates) for %2$s. Before a size is picked, the usual box.', 'fishotel-misc-plugin' ), self::and_list( $dated ), self::and_list( $plain ) );
 		}
 		/* translators: %s: sizes and why */
-		return $head . sprintf( __( 'the general text: %s.', 'fishotel-misc-plugin' ), self::and_list( $plain ) );
+		return $head . sprintf( __( 'the usual box (Quarantine Complete, no dates) for %s.', 'fishotel-misc-plugin' ), self::and_list( $plain ) );
 	}
 
 	/**
@@ -1005,7 +1070,7 @@ class Public_Facts {
 				/* translators: %s: the dates */
 				return sprintf( __( 'real dates (%s).', 'fishotel-misc-plugin' ), self::dates_words( $answer ) );
 			case self::IN_QUARANTINE:
-				return __( 'no quarantine box: every fish of it nobody holds is still in a QT tank.', 'fishotel-misc-plugin' );
+				return __( 'no quarantine box: its unsold fish are still in a QT tank.', 'fishotel-misc-plugin' );
 			case self::WAITING:
 			case self::OBSERVATION:
 				if ( 'not_released' === $reason ) {
@@ -1020,7 +1085,41 @@ class Public_Facts {
 				return sprintf( __( 'no quarantine box: this fish can be bought but is not released yet: %s.', 'fishotel-misc-plugin' ), self::reason_words( $reason, $data, $days ) );
 		}
 		/* translators: %s: reason */
-		return sprintf( __( 'the general text: %s.', 'fishotel-misc-plugin' ), self::reason_words( $reason, $data, $days ) );
+		return sprintf( self::box_words(), self::reason_words( $reason, $data, $days ) );
+	}
+
+	/**
+	 * "the usual box (Quarantine Complete, no dates), because %s."
+	 *
+	 * @return string
+	 */
+	private static function box_words() {
+		/* translators: %s: reason */
+		return __( 'the usual box (Quarantine Complete, no dates), because %s.', 'fishotel-misc-plugin' );
+	}
+
+	/**
+	 * "the usual Coming Soon panel (no "In Observation"), because %s."
+	 *
+	 * @return string
+	 */
+	private static function panel_words() {
+		/* translators: %s: reason */
+		return __( 'the usual Coming Soon panel (no "In Observation"), because %s.', 'fishotel-misc-plugin' );
+	}
+
+	/**
+	 * What happens while the Coming Soon release and the sale date differ,
+	 * and what to do.
+	 *
+	 * @param array $data moment, sale (Y-m-d).
+	 * @return string
+	 */
+	public static function differ_words( array $data ) {
+		$early = self::is_day( $data['moment'] ?? null ) && self::is_day( $data['sale'] ?? null ) && strcmp( (string) $data['moment'], (string) $data['sale'] ) < 0;
+		return $early
+			? __( 'Press Coming Soon on the Stays tab to move it. Until you do, the shop starts selling it at the Coming Soon release, before its sale date.', 'fishotel-misc-plugin' )
+			: __( 'Press Coming Soon on the Stays tab to move it. Until you do, it stays Coming Soon until then, after its sale date.', 'fishotel-misc-plugin' );
 	}
 
 	/**
@@ -1068,7 +1167,10 @@ class Public_Facts {
 			}
 			$title = function_exists( 'get_the_title' ) ? self::plain_title( (string) get_the_title( $product_id ) ) : '';
 			/* translators: 1: product name, 2: moment */
-			$out[] = sprintf( __( 'The Coming Soon release of %1$s is still %2$s: press Coming Soon on Stays to move it.', 'fishotel-misc-plugin' ), '' !== $title ? $title : '#' . $product_id, self::moment_words( $ts, $tz ) );
+			$out[] = sprintf( __( 'The Coming Soon release of %1$s is still %2$s: press Coming Soon on the Clean Room\'s Stays tab to move it.', 'fishotel-misc-plugin' ), '' !== $title ? $title : '#' . $product_id, self::moment_words( $ts, $tz ) )
+				. ' ' . ( strcmp( self::site_day( $ts, $tz ), (string) $sale_date ) < 0
+					? __( 'Until you do, the shop starts selling it then, before its sale date.', 'fishotel-misc-plugin' )
+					: __( 'Until you do, it stays Coming Soon until then, after its sale date.', 'fishotel-misc-plugin' ) );
 		}
 		return implode( ' ', $out );
 	}

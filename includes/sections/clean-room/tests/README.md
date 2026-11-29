@@ -81,6 +81,8 @@ php  includes/sections/clean-room/tests/board-lines-test.php
 php  includes/sections/clean-room/tests/public-facts-test.php
 php  includes/sections/clean-room/tests/public-store-test.php
 php  includes/sections/coming-soon/tests/moment-test.php
+php  includes/sections/clean-room/tests/public-store-review-test.php
+php  includes/sections/coming-soon/tests/moment-review-test.php
 php  includes/sections/clean-room/tests/order-import-test.php
 php  includes/sections/clean-room/tests/order-import-layouts-test.php
 php  includes/sections/clean-room/tests/order-import-admin-test.php

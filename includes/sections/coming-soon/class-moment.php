@@ -230,6 +230,11 @@ class Moment {
 			return;
 		}
 		wp_schedule_event( self::next_ten_past_midnight( time() ), 'daily', self::DAILY_HOOK );
+		// The first time (just updated, or the section switched back on): moments already typed get their
+		// event now, not only after the next 00:10.
+		if ( function_exists( 'wp_schedule_single_event' ) ) {
+			wp_schedule_single_event( time(), self::DAILY_HOOK );
+		}
 	}
 
 	/**
@@ -249,13 +254,43 @@ class Moment {
 	}
 
 	/**
+	 * Whether this visitor's page holds something of their own: a cart
+	 * or a shop session (WooCommerce's cookies), or a notice waiting to be
+	 * shown ("… has been added to your cart"). Such a page must never be
+	 * marked shareable.
+	 *
+	 * @param array|null $cookies The request's cookies (null = $_COOKIE).
+	 * @return bool
+	 */
+	public static function personal( $cookies = null ) {
+		$cookies = is_array( $cookies ) ? $cookies : ( isset( $_COOKIE ) && is_array( $_COOKIE ) ? $_COOKIE : array() ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- names only.
+		foreach ( array_keys( $cookies ) as $name ) {
+			$name = (string) $name;
+			if ( 'woocommerce_items_in_cart' === $name || 'woocommerce_cart_hash' === $name || 0 === strpos( $name, 'wp_woocommerce_session_' ) ) {
+				return true;
+			}
+		}
+		if ( function_exists( 'wc_notice_count' ) ) {
+			try {
+				if ( (int) wc_notice_count() > 0 ) {
+					return true;
+				}
+			} catch ( \Throwable $e ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
 	 * template_redirect: a Coming Soon product's page, for a visitor who
-	 * is not logged in, says how long a shared cache may keep it.
+	 * is not logged in and has no cart, shop session or notice, says how
+	 * long a shared cache may keep it.
 	 *
 	 * @return string The header sent ('' = none).
 	 */
 	public static function send_header() {
-		if ( ! function_exists( 'is_singular' ) || ! is_singular( 'product' ) || ( function_exists( 'is_user_logged_in' ) && is_user_logged_in() ) ) {
+		if ( ! function_exists( 'is_singular' ) || ! is_singular( 'product' ) || ( function_exists( 'is_user_logged_in' ) && is_user_logged_in() ) || self::personal() ) {
 			return '';
 		}
 		$id  = function_exists( 'get_queried_object_id' ) ? (int) get_queried_object_id() : 0;

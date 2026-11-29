@@ -157,7 +157,19 @@ foreach ( $stays as $fh_stay ) {
 	<?php endif; ?>
 	<?php if ( isset( $fish_page ) && '' !== (string) $fish_page ) : ?>
 		<p class="fh-cr-metabox__fishpage"><?php echo esc_html( (string) $fish_page ); ?></p>
+		<?php if ( false !== strpos( (string) $fish_page, __( 'Stays tab', 'fishotel-misc-plugin' ) ) ) : ?>
+			<?php
+			$fh_first_open = 0;
+			foreach ( $stays as $fh_stay ) {
+				if ( 'closed' !== (string) ( $fh_stay['status'] ?? '' ) ) {
+					$fh_first_open = (int) $fh_stay['id'];
+					break;
+				}
+			}
+			?>
+			<p><a href="<?php echo esc_url( Admin::page_url( 'stays' ) . ( $fh_first_open > 0 ? '#fh-cr-stay-' . $fh_first_open : '' ) ); ?>"><?php esc_html_e( 'Open the Stays tab to press Coming Soon', 'fishotel-misc-plugin' ); ?> &rarr;</a></p>
+		<?php endif; ?>
 	<?php endif; ?>
 	<p><a href="<?php echo esc_url( $board_url ); ?>"><?php esc_html_e( 'Open the Clean Room board', 'fishotel-misc-plugin' ); ?> &rarr;</a></p>
-	<p class="fh-cr-metabox__muted"><?php esc_html_e( 'These numbers stay in wp-admin. The fish page reads only its stored dates (fishotel_cleanroom_public_facts()), and only while "Show real quarantine dates on fish pages" is on.', 'fishotel-misc-plugin' ); ?></p>
+	<p class="fh-cr-metabox__muted"><?php esc_html_e( 'These numbers stay in wp-admin. The fish page reads only its stored dates, and only while "Show real quarantine dates on fish pages" is on.', 'fishotel-misc-plugin' ); ?></p>
 </div>

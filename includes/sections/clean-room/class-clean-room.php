@@ -446,6 +446,7 @@ namespace FisHotel\Misc\Sections\Clean_Room {
 			self::load();
 			Store::clear_species_cache();
 			Reserve_Shop::unschedule();
+			Public_Store::mark_gap(); // Nothing watches the records now: the fish pages' answers are set aside on return.
 		}
 
 		/**
@@ -458,6 +459,13 @@ namespace FisHotel\Misc\Sections\Clean_Room {
 				if ( function_exists( 'wp_next_scheduled' ) && function_exists( 'wp_clear_scheduled_hook' ) && wp_next_scheduled( $hook ) ) {
 					wp_clear_scheduled_hook( $hook );
 				}
+			}
+			// Nothing watches the records while the section is off: the fish pages' stored answers are set
+			// aside when it comes back (one autoloaded read; written once).
+			$watch = function_exists( 'get_option' ) ? get_option( 'fishotel_cleanroom_public_facts_watch', null ) : null;
+			if ( is_array( $watch ) && empty( $watch['gap'] ) && function_exists( 'update_option' ) ) {
+				$watch['gap'] = true;
+				update_option( 'fishotel_cleanroom_public_facts_watch', $watch, true );
 			}
 		}
 

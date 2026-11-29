@@ -3388,7 +3388,8 @@ nobody holds (alive minus held by open orders and by hand — the Reserve
 counts; with "Reserve sold fish" off, held fish are not known, so nothing
 is released or in observation). An open group with no product and the
 product's exact name counts too, but can never be released or in
-observation. More than 200 open groups: null.
+observation. 200 open groups or more: null (the store reads at most 200,
+so some could be missing).
 
 **Where it comes from.** `class-public-facts.php` (pure) works the answer
 out key by key — nothing else can be in it — and `class-public-store.php`
@@ -3411,31 +3412,77 @@ saved, announced (`fishotel_cleanroom_public_facts_changed`) and purged
 (`includes/class-page-purge.php`: WooCommerce's product caches, then
 Breeze and Varnish through Breeze — the whole page cache, at most once
 every ten minutes; a clear inside them is put off to their end, never
-dropped).
+dropped). Two of these at once (the 00:10 pass and a Move on the phone)
+never let the older answer win: the answers are worked out first, then the
+option is read again under a database lock (`GET_LOCK`) and only that
+call's products are written; a product another request saved meanwhile is
+worked out once more, from the records as they are then. A pass keeps the
+products it took off the waiting list on a busy list
+(`fishotel_cleanroom_public_facts_busy`) until it has saved; a pass that
+dies halfway leaves them there and the next pass, 30 minutes on, puts them
+back.
+
+**When the answers are set aside.** Nothing watches the records while the
+switch is off, while the section is off, or while other plugin files are in
+place (a rollback to an older version and back). So switching the tick
+either way, switching the section back on, and a request that finds the
+plugin files written again (version + the main file's date, kept with a
+"gap" mark in the small autoloaded `fishotel_cleanroom_public_facts_watch`)
+forget the last full pass: every fish page shows today's box and panel until
+a fresh full pass has run (it is scheduled at once), and that pass clears
+the page cache once. A pass that was running when the answers were set
+aside does not write its day. **Switching the tick off clears the page
+cache at once**, whatever the ten-minute limit says.
+
+**A building switched between Spa and clean.** A move on a rack tank is
+read with the layout as it is now. So `save_building()` (area or status)
+and `save_tank()` (building or status) remember when that changed
+(`fishotel_cleanroom_layout_changes`, UTC, not autoloaded), and a group
+with a move on or after its cleared day into or out of such a tank before
+that change is not vouched for: today's box, or no box while its release
+is ahead. The product's box says "a tank a group was in after it was
+cleared has since been switched between QT and clean …". A move into a
+temporary tank carries its own kind of water and is not in doubt.
+
+**Not covered, by design.** A group deleted straight from the database
+(no screen does this) keeps lending its dates until the next 00:10 pass.
 
 **The Coming Soon moment** (`coming-soon/class-moment.php`, runs with the
 Clean Room off and the switch off): one single event per product at the
 moment + 1 s fires `fishotel_cs_moment_reached` (this section works the
 product out at once) and then always purges its page, never put off. A
 Coming Soon fish page is sent `Cache-Control: public, s-maxage=<seconds to
-the moment, at least 60>` for visitors who are not logged in.
+the moment, at least 60>` for visitors who are not logged in and carry no
+cart or shop session (`woocommerce_items_in_cart`, `woocommerce_cart_hash`,
+`wp_woocommerce_session_*`) and have no notice waiting — a page with a
+shopper's own cart in it is never marked shareable. The first time the
+daily check is armed (the update, or the section switched back on), the
+moments already typed get their event at once.
 
 **What the owner sees.** The product's Clean room box gets one line saying
 what the fish page shows and why, worked out live there and never stored:
 "Fish page: real dates (checked in 10-30-26, released 11-27-26).", "…
 Coming Soon panel says "In Observation", checked in 11-07-26, release
-12-05-26 9:00 AM.", "… the Coming Soon panel as it is: the Coming Soon
-release (12-05-26) and this group's sale date (12-08-26) are on different
-days. Press Coming Soon on Stays to move it." (and, for 14 days after a
-moment that passed, "were on different days"), "… no quarantine box: this
-fish can be bought but is not released yet (sale date 12-08-26). Coming
-Soon is off.", "… the general text: the sale date 11-27-26 is fewer than
-28 days after check-in (11-02-26)." and so on; with the switch off it says
-so and what the page would show. Every sale-date save (the product box's
+12-05-26 9:00 AM.", "… the usual Coming Soon panel (no "In Observation"),
+because the Coming Soon release (12-05-26) and this group's sale date
+(12-08-26) are on different days. Press Coming Soon on the Stays tab to
+move it. Until you do, the shop starts selling it at the Coming Soon
+release, before its sale date." with a link to the Stays tab (and, for 14
+days after a moment that passed, "were on different days"), "… no
+quarantine box: this fish can be bought but is not released yet (sale date
+12-08-26). Coming Soon is off.", "… the usual box (Quarantine Complete, no
+dates), because the sale date 11-27-26 is fewer than 28 days after
+check-in (11-02-26).", "… because it is sold out …", "… because backorders
+are on …", "… because the Clean Room has no group for this fish." and so
+on; with the switch off it says so and what the page would show. Every sale-date save (the product box's
 **On sale**, Stays **Sale date…**, the phone's **Dates**, a fish order's
 **Goes on sale**) whose new date is on another day than a linked product's
 Coming Soon moment ahead adds: "The Coming Soon release of Moonlit Chromis
-is still Sat 12-05-26 9:00 AM: press Coming Soon on Stays to move it." The
+is still Sat 12-05-26 9:00 AM: press Coming Soon on the Clean Room's Stays
+tab to move it. Until you do, the shop starts selling it then, before its
+sale date." (or "… it stays Coming Soon until then, after its sale date."
+when the sale date moved earlier). The switch's own text says to leave it
+off until the page-cache check is done. The
 moment is a copy made once by the button; it does not follow a sale date
 by itself.
 
