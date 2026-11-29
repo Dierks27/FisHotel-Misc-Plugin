@@ -78,6 +78,9 @@ php  includes/sections/clean-room/tests/dose-temp-test.php
 php  includes/sections/clean-room/tests/order-view-test.php
 php  includes/sections/clean-room/tests/existing-fish-test.php
 php  includes/sections/clean-room/tests/board-lines-test.php
+php  includes/sections/clean-room/tests/public-facts-test.php
+php  includes/sections/clean-room/tests/public-store-test.php
+php  includes/sections/coming-soon/tests/moment-test.php
 php  includes/sections/clean-room/tests/order-import-test.php
 php  includes/sections/clean-room/tests/order-import-layouts-test.php
 php  includes/sections/clean-room/tests/order-import-admin-test.php
