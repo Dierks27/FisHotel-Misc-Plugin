@@ -473,37 +473,72 @@ size and cannot be read shrunk to 4x6, so this section makes its own
 - the Today page: beside "Stickers to mail by letter: #1234 (2) …", a
   link **4x6 invoice #1234** for each order the line names (also in the
   dashboard widget);
-- any order: **Print 4x6 invoice** in its *Order actions* drop-down (the
-  file downloads on the screen the save lands on, with a link in case
-  the browser held it back), and in the orders list's **bulk actions**:
-  every order picked, one file, oldest first, at most 50 at once.
+- any order: **Print 4x6 invoice** in its *Order actions* drop-down —
+  its **Apply** button prints without saving the order (`js/invoice-4x6.js`;
+  a save from a screen opened before a status change elsewhere, e.g.
+  ShipTracker 1.10.0 marking a letter Shipped, would put the old status
+  back). Saved with **Update** while it is chosen, the next screen starts
+  the file once (the order is kept for that person for two minutes, never
+  in the address, so a made-up link cannot start a print), with a link in
+  case nothing came; and in the orders list's **bulk actions**: every
+  order picked, one file, oldest first, at most 50 at once.
+
+Once ShipTracker 1.10.0 marks the letter mailed, the box says "2 stickers,
+mailed by letter." (the button stays, for a reprint).
 
 **The file** is named `RX106HD_sticker_<order number>.pdf` (several orders:
-`RX106HD_sticker_<first>-<last>.pdf`), so the Print Watcher prints it on
-the label printer (RX106HD) by itself — the same naming as Batch
+`RX106HD_sticker_<first>-<last>.pdf`) — the same naming as Batch
 Manager's Ship Day paperwork (`RX106HD_shipday_<date>.pdf`).
+
+**Where it goes — straight to the label printer.** The Print Watcher
+prints only the PDFs that land in ONE folder (Documents →
+FisHotel-PrintQueue), not the Downloads folder. Batch Manager 10.36+
+already writes Ship Day's files there from the browser
+(`assists/ship-day/print-watcher.js`; the folder is chosen once on Ship
+Day, **Send to the printers**, and kept in that browser). On the pages
+with a print link (order screens, orders lists, Today, the dashboard)
+Misc loads that same script under Batch's own handle
+(`fishotel-ship-day-print-watcher`, from Batch's folder — nothing is
+copied into Misc) and `js/invoice-4x6.js`: a click fetches the file and
+writes it into that folder whole (Batch's `writeWhole()`), and it prints.
+A file of the same name still waiting in the folder is not sent again.
+When the browser cannot — Batch older than 10.36, no folder chosen in
+this browser, a phone, the folder's permission refused — the click
+downloads the file as before, and a line under the button says why it
+will not print by itself. A refusal (no right, an old link) or "too many
+orders" is shown as before.
 
 **What it says** (4 x 6 inches, portrait): **FisHotel** and *Invoice*,
 the order number and date (11-28-26), *Ship to* (the shipping address,
 else the billing one; the country when it is not the US); **In this
 envelope** — the stickers by design name ("Night Glow sticker (free)
 × 1"); **Shipped separately from our supplier** — the other lines
-(name × qty); the **totals as the customer paid them** — WooCommerce's
-own rows (subtotal, discount, shipping, the mailing fee, tax), then
-*Total*, or after a refund *Total before refunds*, each refund with its
+(name × qty); the **totals as the customer paid them**, in the order's
+currency — WooCommerce's own rows (subtotal, discount, shipping without
+"via <method name>", the mailing fee, tax), then *Total* (WooCommerce's
+own words for it, "(includes … tax)" when the shop shows prices with
+tax), or after a refund *Total before refunds*, each refund with its
 date and reason, and *Total after refunds* (with "(REFUNDED)" when
 nothing is left), told the way the theme's letter-size invoice tells
-them (theme `inc/pdf-invoice.php`), and a refunded line says "(1
-refunded)"; *Payment: …*; the customer's note in a box (*Your note*);
+them (theme `inc/pdf-invoice.php`); a refunded medication says "(1
+refunded)", and a refunded sticker is not counted in the envelope
+("× 1 (1 refunded, not in this envelope)"); *Payment: …*; the customer's note in a box (*Your note*);
 and "Thank you! If your sticker hasn't arrived in 2 weeks, just let us
 know and we'll send another." An order that is not a sticker letter
 prints too: "Shipped from FisHotel" for what FisHotel ships and "Thank
 you for your order!".
 
-Body text is 11pt, headings 13pt and more, nothing under 10pt, black on
+Body text is 11pt, headings 12pt and more, nothing under 10pt, black on
 white with rules of 2pt and more — readable from a 203 dpi thermal
-printer. A long order flows onto a second (third…) 4x6 page instead of
-shrinking; a line, the totals and the note are never split across pages.
+printer. One or two stickers with one or two medications fit one label.
+A longer order flows onto the next 4x6 label instead of shrinking, and
+**every next label starts with the "Order #1234 · date" line** (it heads
+a table holding the rest of the order, which dompdf repeats on each
+label), so a label off the roll always says whose it is. A line never
+splits; a group's heading is never left alone at the foot of a label;
+the totals, the payment method and the closing line stay together; a
+long note goes in pieces of at most 400 characters (a piece taller than
+a label would be cut off), the closing line with its last piece.
 
 **How the PDF is made:** with dompdf, which the site already has — the
 FisHotel theme bundles dompdf 3.x (its `vendor/`, the one the EA packing
@@ -517,9 +552,10 @@ nonce made for exactly its orders. The section must be switched on (it
 is the section's own box and links).
 
 Files: `class-invoice-4x6.php` (what the invoice says — `snapshot()`,
-`document()` — its HTML, the file name, the PDF) and
+`document()` — its HTML, the file name, the PDF),
 `class-invoice-screens.php` (the box, the order and bulk actions, the
-download and its checks). The Today page shows the links through a new,
+download and its checks, which pages load the script) and
+`js/invoice-4x6.js` (a click → the Print Watcher's folder). The Today page shows the links through a new,
 optional `links` key of a `fishotel_today_lines` line (Today's
 `Model::extra_links()`); a line without it shows as before.
 
@@ -650,7 +686,17 @@ php includes/sections/sticker-giveaway/tests/invoice-4x6-test.php
   letter; the file names; who may print (capability, a nonce for exactly
   those orders, too many orders, an order not there, no PDF maker); the
   order screen's box, the order action, the bulk action, the Today links
-  and the box's place under ShipTracker's letter box.
+  and the box's place under ShipTracker's letter box; every label of a
+  long order heads with its order number, a long note in pieces, a long
+  shipping method name, tax-included totals, another currency, a refunded
+  sticker, the "mailed by letter" box, the pages that load the script
+  (with and without Batch's Print Watcher script).
+- `invoice-4x6.test.js` (node) — `js/invoice-4x6.js`: which links print,
+  which file names may go in the Print Watcher's folder, a click with the
+  folder (written once; not twice while it waits; written elsewhere when
+  the folder refuses), the server's refusals shown, and every way back to
+  the plain download (no Batch script, a phone, no folder, no
+  permission); the orders list's bulk request.
 
 By-hand steps on a real site: `tests/README.md`.
 

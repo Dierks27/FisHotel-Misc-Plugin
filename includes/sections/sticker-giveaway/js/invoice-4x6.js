@@ -181,6 +181,8 @@
         var busy = false;
 
         function say(near, text) {
+            // A link among others (the Today line): the words go after all of them, not between two.
+            near = near && near.closest ? (near.closest('.fh-today-line__links, .fh-tw-links') || near) : near;
             if (!near || !near.parentNode) {
                 return;
             }
