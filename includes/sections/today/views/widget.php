@@ -44,6 +44,8 @@ $fh_more    = array_diff_key( (array) $data['counts'], $fh_blocks );
 	.fh-tw-h{margin:10px 0 4px;font-size:12px;text-transform:uppercase;letter-spacing:.3px;color:#646970}
 	.fh-tw-note{color:#646970;font-size:11px}
 	.fh-tw-line{margin:0 0 6px;font-size:12px}
+	.fh-tw-links a{white-space:nowrap;display:inline-block;padding:4px 2px;margin-left:6px}
+	@media (max-width:782px){.fh-tw-links a{display:block;margin:0;padding:10px 0;font-size:14px}}
 </style>
 <p class="fh-tw-head<?php echo ! empty( $data['plan']['ships_today'] ) ? ' is-ship-day' : ''; ?>"><?php echo esc_html( $header ); ?></p>
 
@@ -60,9 +62,9 @@ $fh_more    = array_diff_key( (array) $data['counts'], $fh_blocks );
 				<span class="fh-tw-note">· <?php echo esc_html( $fh_line['detail'] ); ?></span>
 			<?php endif; ?>
 			<?php if ( ! empty( $fh_line['links'] ) ) : // Small links beside the line (Model::extra_links()). ?>
-				<span class="fh-tw-note">
+				<span class="fh-tw-note fh-tw-links">
 					<?php foreach ( $fh_line['links'] as $fh_link ) : ?>
-						· <a href="<?php echo esc_url( $fh_link['url'] ); ?>"><?php echo esc_html( $fh_link['text'] ); ?></a>
+						<a href="<?php echo esc_url( $fh_link['url'] ); ?>"><?php echo esc_html( $fh_link['text'] ); ?></a>
 					<?php endforeach; ?>
 				</span>
 			<?php endif; ?>

@@ -7,17 +7,28 @@
  *     with one button, "Print 4x6 invoice". Legacy and HPOS screens. With
  *     the Edit screens section's layout it sits right under ShipTracker's
  *     USPS Letter Tracking box (Order_Screen places it).
- *   - Any order: "Print 4x6 invoice" in its Order actions drop-down (the
- *     file downloads on the screen the save lands on) and in the orders
- *     list's bulk actions (every order picked, one file, oldest first).
+ *   - Any order: "Print 4x6 invoice" in its Order actions drop-down (its
+ *     Apply button prints without saving the order — js/invoice-4x6.js; when
+ *     the order is saved with it chosen, the next screen starts the file)
+ *     and in the orders list's bulk actions (every order picked, one file,
+ *     oldest first).
  *   - The Today page: a "4x6 invoice #1234" link beside each order of
  *     "Stickers to mail by letter" (Letter::today_line()).
  *
  * Every one of them is a link to admin-post.php?action=fishotel_sticker_invoice
  * with the orders and a nonce made for exactly those orders; answer() checks
- * who asks (edit_shop_orders) and the nonce, then hands back the PDF as a
- * download named RX106HD_sticker_<number>.pdf — the Print Watcher prints
- * it on the label printer. Nothing is written: no order, note or meta.
+ * who asks (edit_shop_orders) and the nonce, then hands back the PDF named
+ * RX106HD_sticker_<number>.pdf. Nothing is written: no order, note or meta.
+ *
+ * WHERE THE FILE GOES. The owner's Print Watcher prints what lands in ONE
+ * folder (Documents → FisHotel-PrintQueue), not the Downloads folder. Batch
+ * Manager 10.36+ already writes Ship Day's files there from the browser
+ * (assists/ship-day/print-watcher.js; the folder is chosen once on Ship Day,
+ * "Send to the printers", and kept in that browser). On these pages that
+ * same script is loaded (enqueue()), and js/invoice-4x6.js uses it: a click
+ * fetches the file and writes it into that folder, so it prints by itself.
+ * Without Batch's script, the folder, or a browser that can (a phone), the
+ * click downloads the file as before, and the words say so.
  *
  * @package FisHotel\Misc\Sections\Sticker_Giveaway
  */
@@ -39,13 +50,30 @@ class Invoice_Screens {
 	const BOX = 'fishotel-sticker-4x6';
 
 	/**
-	 * The query arg that brings the order action's file to the screen the
-	 * save lands on, and the one that says too many orders were picked.
+	 * The query arg that says too many orders were picked for one file.
 	 *
 	 * @var string
 	 */
-	const DONE_ARG = 'fh_sticker_4x6';
 	const MANY_ARG = 'fh_sticker_4x6_many';
+
+	/**
+	 * The order the order action asked for, kept for the person who asked
+	 * until the next screen (never in the address: a link someone made up
+	 * must not start a print).
+	 *
+	 * @var string
+	 */
+	const PENDING_KEY = 'fh_sticker_4x6_';
+
+	/**
+	 * This section's script, and Batch Manager's Print Watcher script (its
+	 * own handle, so a page never loads it twice) and its place in Batch.
+	 *
+	 * @var string
+	 */
+	const SCRIPT         = 'fishotel-sticker-4x6';
+	const WATCHER_HANDLE = 'fishotel-ship-day-print-watcher';
+	const WATCHER_FILE   = 'assists/ship-day/print-watcher.js';
 
 	/**
 	 * The orders list screens (legacy, HPOS) for the bulk action.
@@ -53,13 +81,6 @@ class Invoice_Screens {
 	 * @var string[]
 	 */
 	const LIST_SCREENS = array( 'edit-shop_order', 'woocommerce_page_wc-orders' );
-
-	/**
-	 * The order the order action asked for, in this request.
-	 *
-	 * @var int
-	 */
-	private static $pending = 0;
 
 	/**
 	 * Makes the PDF from the HTML (null = Invoice_4x6::render_pdf()); a test
@@ -87,6 +108,87 @@ class Invoice_Screens {
 		}
 
 		add_action( 'admin_notices', array( self::class, 'notice' ) );
+		add_action( 'admin_enqueue_scripts', array( self::class, 'enqueue' ) );
+	}
+
+	/* ============================================================== */
+	/*  The script (straight to the Print Watcher)                     */
+	/* ============================================================== */
+
+	/**
+	 * Whether a screen has a print link: the order screens and the orders
+	 * lists (legacy and HPOS), the Today page and the dashboard (its Today
+	 * box).
+	 *
+	 * @param string $hook_suffix The admin page's hook.
+	 * @param string $screen_id   Its screen.
+	 * @return bool
+	 */
+	public static function print_screen( $hook_suffix, $screen_id ) {
+		return in_array( (string) $screen_id, array( 'shop_order', 'edit-shop_order', 'woocommerce_page_wc-orders', 'dashboard' ), true )
+			|| false !== strpos( (string) $hook_suffix, 'fishotel-misc-today' );
+	}
+
+	/**
+	 * The order of an order screen (legacy ?post=, HPOS ?action=edit&id=), else 0.
+	 *
+	 * @param string $screen_id Screen.
+	 * @param array  $get       The address's query.
+	 * @return int
+	 */
+	public static function order_on_screen( $screen_id, array $get ) {
+		if ( 'shop_order' === $screen_id && isset( $get['post'] ) && is_scalar( $get['post'] ) ) {
+			return max( 0, (int) $get['post'] );
+		}
+		if ( 'woocommerce_page_wc-orders' === $screen_id && 'edit' === ( $get['action'] ?? '' ) && isset( $get['id'] ) && is_scalar( $get['id'] ) ) {
+			return max( 0, (int) $get['id'] );
+		}
+		return 0;
+	}
+
+	/**
+	 * Batch Manager's Print Watcher script (10.36 and later), or '' when
+	 * Batch is not there or older.
+	 *
+	 * @return string
+	 */
+	public static function watcher_url() {
+		if ( ! defined( 'FISHOTEL_PLUGIN_FILE' ) || ! function_exists( 'plugins_url' ) || ! is_readable( dirname( (string) FISHOTEL_PLUGIN_FILE ) . '/' . self::WATCHER_FILE ) ) {
+			return '';
+		}
+		return (string) plugins_url( self::WATCHER_FILE, (string) FISHOTEL_PLUGIN_FILE );
+	}
+
+	/**
+	 * admin_enqueue_scripts: on a page with a print link, js/invoice-4x6.js
+	 * (after Batch's Print Watcher script when the site has it); on an order
+	 * screen, that order's print link too (for Order actions).
+	 *
+	 * @param string $hook_suffix The admin page's hook.
+	 */
+	public static function enqueue( $hook_suffix = '' ) {
+		if ( ! current_user_can( Invoice_4x6::CAP ) || ! function_exists( 'wp_enqueue_script' ) ) {
+			return;
+		}
+		$screen    = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
+		$screen_id = is_object( $screen ) && isset( $screen->id ) ? (string) $screen->id : '';
+		if ( ! self::print_screen( $hook_suffix, $screen_id ) ) {
+			return;
+		}
+
+		$deps    = array();
+		$watcher = self::watcher_url();
+		if ( '' !== $watcher ) {
+			wp_register_script( self::WATCHER_HANDLE, $watcher, array(), defined( 'FISHOTEL_VERSION' ) ? (string) FISHOTEL_VERSION : false, true );
+			$deps[] = self::WATCHER_HANDLE;
+		}
+		wp_enqueue_script( self::SCRIPT, Sticker_Giveaway::url() . 'js/invoice-4x6.js', $deps, defined( 'FISHOTEL_MISC_VERSION' ) ? FISHOTEL_MISC_VERSION : false, true );
+
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- which order is on the screen; nothing is changed.
+		$order_id = self::order_on_screen( $screen_id, wp_unslash( $_GET ) );
+		if ( $order_id > 0 ) {
+			wp_add_inline_script( self::SCRIPT, 'window.FisHotelSticker4x6Order = ' . wp_json_encode( array( 'url' => Invoice_4x6::download_url( array( $order_id ) ) ) ) . ';', 'before' );
+		}
 	}
 
 	/* ============================================================== */
@@ -252,14 +354,16 @@ class Invoice_Screens {
 			return;
 		}
 
-		$count = Letter::flagged( $order );
-		$file  = Invoice_4x6::file_name( array( (string) $order->get_order_number() ) );
+		$count  = Letter::flagged( $order );
+		$file   = Invoice_4x6::file_name( array( (string) $order->get_order_number() ) );
+		$mailed = class_exists( '\FisHotel\Misc\ShipTracker_Letters' ) && \FisHotel\Misc\ShipTracker_Letters::is_mailed( (int) $order->get_id() );
 
 		/* translators: %d: stickers */
-		echo '<p><strong>' . esc_html( sprintf( _n( '%d sticker to mail by letter.', '%d stickers to mail by letter.', $count, 'fishotel-misc-plugin' ), $count ) ) . '</strong></p>';
+		$says = $mailed ? _n( '%d sticker, mailed by letter.', '%d stickers, mailed by letter.', $count, 'fishotel-misc-plugin' ) : _n( '%d sticker to mail by letter.', '%d stickers to mail by letter.', $count, 'fishotel-misc-plugin' );
+		echo '<p><strong>' . esc_html( sprintf( $says, $count ) ) . '</strong></p>';
 		echo '<p><a class="button button-primary" href="' . esc_url( Invoice_4x6::download_url( array( (int) $order->get_id() ) ) ) . '">' . esc_html__( 'Print 4x6 invoice', 'fishotel-misc-plugin' ) . '</a></p>';
 		/* translators: %s: file name */
-		echo '<p class="description">' . esc_html( sprintf( __( 'Downloads %s. The Print Watcher prints it on the label printer.', 'fishotel-misc-plugin' ), $file ) ) . '</p>';
+		echo '<p class="description">' . esc_html( sprintf( __( 'Puts %s in the Print Watcher\'s folder, and it prints on the label printer. That needs the folder chosen once on Ship Day ("Send to the printers") in this browser; without it, the file goes to your Downloads folder.', 'fishotel-misc-plugin' ), $file ) ) . '</p>';
 	}
 
 	/* ============================================================== */
@@ -283,10 +387,11 @@ class Invoice_Screens {
 	}
 
 	/**
-	 * woocommerce_order_action_fishotel_sticker_invoice — runs inside the
-	 * order's save, so it cannot hand a file back there: the screen the save
-	 * lands on gets the order (after_save()) and starts the download
-	 * (notice()).
+	 * woocommerce_order_action_fishotel_sticker_invoice — runs when the
+	 * order is SAVED with "Print 4x6 invoice" chosen (its Apply button
+	 * prints without a save: js/invoice-4x6.js). A save cannot hand a file
+	 * back, so the order is kept for this person for two minutes and the
+	 * screen the save lands on starts the file (notice()).
 	 *
 	 * @param mixed $order The order.
 	 */
@@ -294,29 +399,15 @@ class Invoice_Screens {
 		if ( ! $order instanceof \WC_Order || ! current_user_can( Invoice_4x6::CAP ) ) {
 			return;
 		}
-		self::$pending = (int) $order->get_id();
-		add_filter( 'redirect_post_location', array( self::class, 'after_save' ), 99 );
-		add_filter( 'woocommerce_redirect_order_location', array( self::class, 'after_save' ), 99 );
+		set_transient( self::PENDING_KEY . get_current_user_id(), (int) $order->get_id(), 2 * 60 );
 	}
 
 	/**
-	 * redirect_post_location (legacy) / woocommerce_redirect_order_location
-	 * (HPOS): the order to print rides along to the next screen.
-	 *
-	 * @param mixed $location Where the save goes next.
-	 * @return mixed
-	 */
-	public static function after_save( $location ) {
-		if ( self::$pending < 1 || ! is_string( $location ) ) {
-			return $location;
-		}
-		return add_query_arg( array( self::DONE_ARG => self::$pending ), $location );
-	}
-
-	/**
-	 * admin_notices: after the order action, the download starts on its
-	 * own, with the link again in case the browser held it back; after a
-	 * bulk pick of too many orders, why nothing was printed.
+	 * admin_notices: after the order was saved with "Print 4x6 invoice",
+	 * the file starts on its own once (to the Print Watcher's folder when
+	 * the browser already may write there, else a download), with the link
+	 * again in case it did not; after a bulk pick of too many orders, why
+	 * nothing was printed.
 	 */
 	public static function notice() {
 		if ( ! current_user_can( Invoice_4x6::CAP ) ) {
@@ -325,8 +416,12 @@ class Invoice_Screens {
 
 		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- these only show a message; the download checks its own nonce.
 		$many = isset( $_GET[ self::MANY_ARG ] ) && is_scalar( $_GET[ self::MANY_ARG ] ) ? (int) $_GET[ self::MANY_ARG ] : 0;
-		$id   = isset( $_GET[ self::DONE_ARG ] ) && is_scalar( $_GET[ self::DONE_ARG ] ) ? (int) $_GET[ self::DONE_ARG ] : 0;
 		// phpcs:enable
+		$key = self::PENDING_KEY . get_current_user_id();
+		$id  = (int) get_transient( $key );
+		if ( $id > 0 ) {
+			delete_transient( $key );
+		}
 
 		if ( $many > 0 ) {
 			echo '<div class="notice notice-warning"><p>' . esc_html( self::too_many_text( $many ) ) . '</p></div>';
@@ -342,13 +437,14 @@ class Invoice_Screens {
 
 		echo '<div class="notice notice-success"><p>';
 		/* translators: 1: order number, 2: file name */
-		echo esc_html( sprintf( __( 'The 4x6 invoice of order #%1$s is downloading (%2$s).', 'fishotel-misc-plugin' ), $number, $file ) ) . ' ';
-		echo esc_html__( 'Did it not start?', 'fishotel-misc-plugin' ) . ' <a id="fh-sticker-4x6-get" href="' . esc_url( Invoice_4x6::download_url( array( $id ) ) ) . '">' . esc_html__( 'Download it', 'fishotel-misc-plugin' ) . '</a></p></div>';
-		// Once the screen has loaded (a download started while it loads would stop it loading), in a
-		// hidden frame so the screen itself stays as it is; the address loses the arg, so a reload does
-		// not print again.
-		echo '<script>window.addEventListener("load",function(){var a=document.getElementById("fh-sticker-4x6-get");if(a){var f=document.createElement("iframe");f.style.display="none";f.src=a.href;document.body.appendChild(f);}'
-			. 'try{var u=new URL(window.location.href);u.searchParams.delete("' . esc_js( self::DONE_ARG ) . '");window.history.replaceState(null,"",u.toString());}catch(e){}});</script>';
+		echo esc_html( sprintf( __( 'The 4x6 invoice of order #%1$s (%2$s) is on its way.', 'fishotel-misc-plugin' ), $number, $file ) ) . ' ';
+		echo esc_html__( 'Nothing came?', 'fishotel-misc-plugin' ) . ' <a id="fh-sticker-4x6-get" href="' . esc_url( Invoice_4x6::download_url( array( $id ) ) ) . '">' . esc_html__( 'Print 4x6 invoice', 'fishotel-misc-plugin' ) . '</a></p></div>';
+		// Once the screen has loaded (a download started while it loads would stop it loading): to the
+		// Print Watcher's folder when this browser already may write there (js/invoice-4x6.js), else in a
+		// hidden frame so the screen itself stays as it is. Shown once: a reload does not print again.
+		echo '<script>window.addEventListener("load",function(){var a=document.getElementById("fh-sticker-4x6-get");if(!a){return;}'
+			. 'var f=function(){var i=document.createElement("iframe");i.style.display="none";i.src=a.href;document.body.appendChild(i);};'
+			. 'if(window.FisHotelSticker4x6&&window.FisHotelSticker4x6.auto){window.FisHotelSticker4x6.auto(a,f);}else{f();}});</script>';
 	}
 
 	/* ============================================================== */
