@@ -141,6 +141,18 @@
 	color: var(--fh-text-secondary, #b0b0b0);
 }
 
+/* Small links beside a line (Model::extra_links()), e.g. "4x6 invoice #1234". */
+.fh-today-line__links {
+	margin-left: 10px;
+	font-size: 13px;
+	color: var(--fh-text-secondary, #b0b0b0);
+}
+
+.fh-today-line .fh-today-line__links a {
+	color: var(--fh-accent, #72aee6);
+	text-decoration: underline;
+}
+
 /* ------------------------------------------------------------------ */
 /*  Date block                                                         */
 /* ------------------------------------------------------------------ */

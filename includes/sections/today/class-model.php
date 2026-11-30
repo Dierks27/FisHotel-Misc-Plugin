@@ -41,6 +41,8 @@ class Model {
 	const EXTRA_LINES_FILTER = 'fishotel_today_lines';
 	const EXTRA_LINES_MAX    = 12;
 	const EXTRA_LINE_LENGTH  = 160;
+	const EXTRA_LINKS_MAX    = 12;
+	const EXTRA_LINK_LENGTH  = 40;
 	const EXTRA_LINE_TONES   = array( 'todo', 'done', 'bad' );
 
 	/**
@@ -842,7 +844,7 @@ class Model {
 	 * line gives none); at most EXTRA_LINES_MAX.
 	 *
 	 * @param mixed $raw What the filter returned.
-	 * @return array<int, array{key: string, text: string, detail: string, url: string, tone: string, group: string, count: int}>
+	 * @return array<int, array{key: string, text: string, detail: string, url: string, tone: string, group: string, count: int, links?: array}>
 	 */
 	public static function extra_lines( $raw ) {
 		$out = array();
@@ -865,7 +867,43 @@ class Model {
 				'group'  => isset( $line['group'] ) && in_array( $line['group'], self::EXTRA_LINE_GROUPS, true ) ? (string) $line['group'] : self::EXTRA_LINE_OTHER,
 				'count'  => isset( $line['count'] ) && is_numeric( $line['count'] ) ? max( 0, (int) $line['count'] ) : 0,
 			);
+			$links  = self::extra_links( $line['links'] ?? null );
+			if ( $links ) {
+				$out[ count( $out ) - 1 ]['links'] = $links;
+			}
 			if ( count( $out ) >= self::EXTRA_LINES_MAX ) {
+				break;
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * A line's small links shown beside it (pure) — e.g. the Sticker
+	 * giveaway's "4x6 invoice #1234" beside each order to mail: each needs
+	 * a text (one line, no markup, at most EXTRA_LINK_LENGTH) and a link;
+	 * at most EXTRA_LINKS_MAX. A line gives none: it gets no `links` key,
+	 * and shows as before.
+	 *
+	 * @param mixed $raw The line's `links`.
+	 * @return array<int, array{text: string, url: string}>
+	 */
+	public static function extra_links( $raw ) {
+		$out = array();
+		foreach ( is_array( $raw ) ? $raw : array() as $link ) {
+			if ( ! is_array( $link ) || ! isset( $link['text'], $link['url'] ) || ! is_scalar( $link['text'] ) || ! is_string( $link['url'] ) ) {
+				continue;
+			}
+			$text = trim( (string) preg_replace( '/\s+/', ' ', strip_tags( (string) $link['text'] ) ) );
+			$url  = trim( $link['url'] );
+			if ( '' === $text || '' === $url ) {
+				continue;
+			}
+			$out[] = array(
+				'text' => (string) substr( $text, 0, self::EXTRA_LINK_LENGTH ),
+				'url'  => $url,
+			);
+			if ( count( $out ) >= self::EXTRA_LINKS_MAX ) {
 				break;
 			}
 		}

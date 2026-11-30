@@ -59,6 +59,13 @@ $fh_more    = array_diff_key( (array) $data['counts'], $fh_blocks );
 			<?php if ( '' !== $fh_line['detail'] ) : ?>
 				<span class="fh-tw-note">· <?php echo esc_html( $fh_line['detail'] ); ?></span>
 			<?php endif; ?>
+			<?php if ( ! empty( $fh_line['links'] ) ) : // Small links beside the line (Model::extra_links()). ?>
+				<span class="fh-tw-note">
+					<?php foreach ( $fh_line['links'] as $fh_link ) : ?>
+						· <a href="<?php echo esc_url( $fh_link['url'] ); ?>"><?php echo esc_html( $fh_link['text'] ); ?></a>
+					<?php endforeach; ?>
+				</span>
+			<?php endif; ?>
 		</p>
 	<?php endforeach; ?>
 <?php endforeach; ?>

@@ -144,6 +144,13 @@ order's life a box is used:
   saves the order as drawn. A person who put their old layout back, or
   dragged the letter box somewhere themselves, is left as they are.
 
+- **The Sticker giveaway's *Sticker letter* box** (`fishotel-sticker-4x6`,
+  Misc 0.46.25 — the *Print 4x6 invoice* button, only on an order with a
+  sticker letter): drawn right under the USPS Letter Tracking box (else
+  under Order actions) for a tidied person, the same way and with the
+  same rules (`Layouts::with_box()`; placed only on an order where the
+  box is there; nothing stored, own drags kept).
+
 Boxes that only appear on some orders still only appear then. A box this
 section does not name (PayPal's, if it adds one) lands where its owner put
 it.

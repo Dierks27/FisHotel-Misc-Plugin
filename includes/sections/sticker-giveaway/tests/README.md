@@ -76,6 +76,18 @@ add-ons on at $0.99.
     yes, the fee line plus its tax is $1.00. With the add-on price set to
     0: no fee, but the message and the flag stay.
 14. **Logs.** Nothing from the section in `debug.log`.
+15. **4x6 invoice (0.46.25).** On a flagged order's screen the *Sticker
+    letter* box shows "N stickers to mail by letter." and **Print 4x6
+    invoice**: one click downloads `RX106HD_sticker_<number>.pdf`, a 4x6
+    page (two or more for a long order) with the stickers under *In this
+    envelope*, the medications under *Shipped separately from our
+    supplier*, the totals as paid (after a refund: before, each refund,
+    after), the note and the closing line. The same file from the Today
+    page's "4x6 invoice #N" link, from *Order actions → Print 4x6
+    invoice* (downloads on the screen the save lands on) and, for several
+    orders, from the orders list's bulk action (one file, oldest first).
+    A shop manager without `edit_shop_orders`, or a link opened by
+    another user, gets a plain refusal; nothing is written to the order.
 
 Played on a throwaway copy of the rehearsal site (WordPress 7.1.4,
 WooCommerce 11.2.0, theme 1.27.0), HPOS off and on, with invented

@@ -31,6 +31,10 @@
  *   - class-letter.php    EA-only orders: the sticker is mailed by letter
  *                         (the $1.00 fee, the customer's message, the
  *                         order flag, badge, emails and Today line).
+ *   - class-invoice-4x6.php     the large-print 4x6 invoice of a sticker
+ *                         letter (what it says, its HTML, the PDF).
+ *   - class-invoice-screens.php its buttons (order box, order action, bulk
+ *                         action) and the RX106HD_ download.
  *   - class-reorder.php   the stock table's rows and the reorder email.
  *   - class-today-line.php  "Stickers to reorder" on the Today page.
  *   - class-frontend.php  renders the picker card and the tiny JS bridge.
@@ -172,6 +176,10 @@ class Sticker_Giveaway {
 
 			// Its line on the Today page: designs that are down to their reorder number.
 			Today_Line::register();
+
+			// The 4x6 invoice of a sticker letter: the order screen's box, the order and bulk actions, the download.
+			require_once self::path() . 'class-invoice-screens.php';
+			Invoice_Screens::register();
 		}
 	}
 
@@ -185,6 +193,7 @@ class Sticker_Giveaway {
 		require_once self::path() . 'class-reorder.php';
 		require_once self::path() . 'class-cart.php';
 		require_once self::path() . 'class-letter.php';
+		require_once self::path() . 'class-invoice-4x6.php';
 		require_once dirname( __DIR__, 2 ) . '/class-shiptracker-letters.php';
 	}
 

@@ -455,6 +455,74 @@ classic cart and checkout. On a block cart or checkout the fee, the flag,
 the emails, the list column and the Today line still work (the fee is a
 normal cart fee the Store API shows); the message is not drawn there.
 
+## The 4x6 invoice of a sticker letter (0.46.25)
+
+A sticker letter (an order flagged `_fishotel_sticker_mail_letter`, see
+above) goes out as a stamped envelope with its invoice inside. The shop's
+normal invoice ("PDF Invoices & Packing Slips for WooCommerce") is letter
+size and cannot be read shrunk to 4x6, so this section makes its own
+**large-print 4x6 invoice** for the label printer.
+
+**One click, three places** (only for someone who may edit orders,
+`edit_shop_orders`):
+
+- the order screen of a flagged order: a **Sticker letter** box on the
+  side ("2 stickers to mail by letter.") with the button **Print 4x6
+  invoice**. With the Edit screens section's layout it sits right under
+  ShipTracker's *USPS Letter Tracking* box (else under Order actions);
+- the Today page: beside "Stickers to mail by letter: #1234 (2) …", a
+  link **4x6 invoice #1234** for each order the line names (also in the
+  dashboard widget);
+- any order: **Print 4x6 invoice** in its *Order actions* drop-down (the
+  file downloads on the screen the save lands on, with a link in case
+  the browser held it back), and in the orders list's **bulk actions**:
+  every order picked, one file, oldest first, at most 50 at once.
+
+**The file** is named `RX106HD_sticker_<order number>.pdf` (several orders:
+`RX106HD_sticker_<first>-<last>.pdf`), so the Print Watcher prints it on
+the label printer (RX106HD) by itself — the same naming as Batch
+Manager's Ship Day paperwork (`RX106HD_shipday_<date>.pdf`).
+
+**What it says** (4 x 6 inches, portrait): **FisHotel** and *Invoice*,
+the order number and date (11-28-26), *Ship to* (the shipping address,
+else the billing one; the country when it is not the US); **In this
+envelope** — the stickers by design name ("Night Glow sticker (free)
+× 1"); **Shipped separately from our supplier** — the other lines
+(name × qty); the **totals as the customer paid them** — WooCommerce's
+own rows (subtotal, discount, shipping, the mailing fee, tax), then
+*Total*, or after a refund *Total before refunds*, each refund with its
+date and reason, and *Total after refunds* (with "(REFUNDED)" when
+nothing is left), told the way the theme's letter-size invoice tells
+them (theme `inc/pdf-invoice.php`), and a refunded line says "(1
+refunded)"; *Payment: …*; the customer's note in a box (*Your note*);
+and "Thank you! If your sticker hasn't arrived in 2 weeks, just let us
+know and we'll send another." An order that is not a sticker letter
+prints too: "Shipped from FisHotel" for what FisHotel ships and "Thank
+you for your order!".
+
+Body text is 11pt, headings 13pt and more, nothing under 10pt, black on
+white with rules of 2pt and more — readable from a 203 dpi thermal
+printer. A long order flows onto a second (third…) 4x6 page instead of
+shrinking; a line, the totals and the note are never split across pages.
+
+**How the PDF is made:** with dompdf, which the site already has — the
+FisHotel theme bundles dompdf 3.x (its `vendor/`, the one the EA packing
+slip uses), and "PDF Invoices & Packing Slips" brings its own (reached
+through its public `wcpdf_get_pdf_maker()` when the theme's is not
+there). Misc adds no library. Without either, the link says so in plain
+words instead of handing back an empty file.
+
+Nothing is written: no order, note, meta or option. Each link carries a
+nonce made for exactly its orders. The section must be switched on (it
+is the section's own box and links).
+
+Files: `class-invoice-4x6.php` (what the invoice says — `snapshot()`,
+`document()` — its HTML, the file name, the PDF) and
+`class-invoice-screens.php` (the box, the order and bulk actions, the
+download and its checks). The Today page shows the links through a new,
+optional `links` key of a `fishotel_today_lines` line (Today's
+`Model::extra_links()`); a line without it shows as before.
+
 ## Eligibility
 
 `Rules::is_eligible()` — pure, unit-tested:
@@ -476,6 +544,8 @@ normal cart fee the Store API shows); the message is not drawn there.
 | `class-designs.php` | A design id → product, name, count, stock; gathers the facts `Rules::blockers()` decides on. |
 | `class-cart.php` | Sync the cart with the picker (diff-based, on `woocommerce_checkout_update_order_review` and `woocommerce_checkout_process`), pricing + quantity clamping on every totals pass, sticker lines giving way to the stock (in the cart, when a normal purchase is added, on the pay page of a failed order), row class, labels, thumbnail, order line meta, shipping package stripping. |
 | `class-letter.php` | EA-only orders: the mailing fee, the customer's message, the order flag (meta, note), the email lines, the orders-list column, "Stickers to mail by letter" on the Today page. |
+| `class-invoice-4x6.php` | The 4x6 invoice of a sticker letter: what it says (from the order: lines, totals, refunds, note), its HTML, the file name `RX106HD_sticker_<number>.pdf`, the PDF through dompdf. |
+| `class-invoice-screens.php` | Its buttons — the order screen's *Sticker letter* box, the order action, the bulk action — and the download (who may, the nonce). |
 | `class-reorder.php` | The stock table's rows; the look at a stock change; the reorder email. |
 | `class-today-line.php` | "Stickers to reorder" on the Today page. |
 | `class-frontend.php` | Renders the picker on `woocommerce_checkout_after_customer_details` (inside `<form name="checkout">`), enqueues assets, optional cart-page AJAX sync. |
@@ -531,6 +601,7 @@ php includes/sections/sticker-giveaway/tests/cart-stock-test.php
 php includes/sections/sticker-giveaway/tests/reorder-test.php
 php includes/sections/sticker-giveaway/tests/category-warning-test.php
 php includes/sections/sticker-giveaway/tests/letter-test.php
+php includes/sections/sticker-giveaway/tests/invoice-4x6-test.php
 ```
 
 - `rules-test` — category eligibility (including descendant slugs and the
@@ -571,6 +642,15 @@ php includes/sections/sticker-giveaway/tests/letter-test.php
   EA-only order (in the cart, at checkout, when paid), and refunds.
   `cart-stock-test` section 7: the fee, the flag and the fresh note when
   a sticker steps back (`make_room()`, `guard_lines()`, `guard_order()`).
+- `invoice-4x6-test` — the 4x6 invoice: what it says for stickers only,
+  stickers with several medications, a refund (one, several, fully, a
+  restock of $0), a customer note (escaped, its line breaks kept), a guest
+  order (the billing address, the country), a long order (every line
+  there, never smaller print, nothing split), an order that is not a
+  letter; the file names; who may print (capability, a nonce for exactly
+  those orders, too many orders, an order not there, no PDF maker); the
+  order screen's box, the order action, the bulk action, the Today links
+  and the box's place under ShipTracker's letter box.
 
 By-hand steps on a real site: `tests/README.md`.
 
