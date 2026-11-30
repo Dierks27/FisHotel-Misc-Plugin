@@ -444,31 +444,31 @@ class Invoice_4x6 {
 	 * @return string
 	 */
 	public static function css() {
-		return '@page{margin:14pt 15pt 16pt 15pt}'
-			. 'body{font-family:"DejaVu Sans",sans-serif;font-size:11pt;line-height:1.25;color:#000;background:#fff;margin:0}'
+		return '@page{margin:12pt 15pt 12pt 15pt}'
+			. 'body{font-family:"DejaVu Sans",sans-serif;font-size:11pt;line-height:1.2;color:#000;background:#fff;margin:0}'
 			. '.next{page-break-before:always}'
 			. 'table{width:100%;border-collapse:collapse}'
 			. 'td{vertical-align:top;padding:0}'
 			. '.head{border-bottom:3pt solid #000;padding:0 0 3pt 0}'
-			. '.shop{font-size:22pt;font-weight:bold}'
+			. '.shop{font-size:20pt;font-weight:bold}'
 			. '.title{font-size:14pt;font-weight:bold;text-align:right;vertical-align:bottom}'
-			. '.meta td{font-size:12pt;font-weight:bold;padding:4pt 0 0 0}'
+			. '.meta td{font-size:12pt;font-weight:bold;padding:3pt 0 0 0}'
 			. '.meta .r{text-align:right}'
-			. 'h2{font-size:13pt;font-weight:bold;margin:9pt 0 3pt 0;padding:0 0 2pt 0;border-bottom:2pt solid #000;page-break-after:avoid}'
+			. 'h2{font-size:13pt;font-weight:bold;margin:7pt 0 2pt 0;padding:0 0 1pt 0;border-bottom:2pt solid #000;page-break-after:avoid}'
 			. '.addr{font-size:12pt}'
 			. 'tr.line{page-break-inside:avoid}'
-			. 'tr.line td{padding:2pt 0}'
+			. 'tr.line td{padding:1pt 0}'
 			. 'td.name{word-wrap:break-word}'
 			. 'td.qty{width:46pt;text-align:right;white-space:nowrap;font-weight:bold;padding-left:6pt}'
 			. '.sub{font-size:10pt}'
 			. '.totals{page-break-inside:avoid;margin:2pt 0 0 0}'
-			. '.totals td{padding:2pt 0}'
+			. '.totals td{padding:1pt 0}'
 			. '.totals td.amt{text-align:right;white-space:nowrap;padding-left:6pt}'
 			. '.totals tr.strong td{font-size:13pt;font-weight:bold;border-top:2pt solid #000;padding-top:3pt}'
-			. '.pay{margin:6pt 0 0 0}'
-			. '.note{border:2pt solid #000;padding:4pt 5pt;margin:9pt 0 0 0;page-break-inside:avoid}'
+			. '.pay{margin:4pt 0 0 0}'
+			. '.note{border:2pt solid #000;padding:3pt 5pt;margin:6pt 0 0 0;page-break-inside:avoid}'
 			. '.nt{font-weight:bold}'
-			. '.thanks{font-size:12pt;font-weight:bold;margin:10pt 0 0 0;page-break-inside:avoid}';
+			. '.thanks{font-size:11pt;font-weight:bold;margin:6pt 0 0 0;page-break-inside:avoid}';
 	}
 
 	/**
