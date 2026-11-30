@@ -344,8 +344,11 @@ class Invoice_Screens {
 		/* translators: 1: order number, 2: file name */
 		echo esc_html( sprintf( __( 'The 4x6 invoice of order #%1$s is downloading (%2$s).', 'fishotel-misc-plugin' ), $number, $file ) ) . ' ';
 		echo esc_html__( 'Did it not start?', 'fishotel-misc-plugin' ) . ' <a id="fh-sticker-4x6-get" href="' . esc_url( Invoice_4x6::download_url( array( $id ) ) ) . '">' . esc_html__( 'Download it', 'fishotel-misc-plugin' ) . '</a></p></div>';
-		echo '<script>(function(){var a=document.getElementById("fh-sticker-4x6-get");if(a){a.click();}'
-			. 'try{var u=new URL(window.location.href);u.searchParams.delete("' . esc_js( self::DONE_ARG ) . '");window.history.replaceState(null,"",u.toString());}catch(e){}})();</script>';
+		// Once the screen has loaded (a download started while it loads would stop it loading), in a
+		// hidden frame so the screen itself stays as it is; the address loses the arg, so a reload does
+		// not print again.
+		echo '<script>window.addEventListener("load",function(){var a=document.getElementById("fh-sticker-4x6-get");if(a){var f=document.createElement("iframe");f.style.display="none";f.src=a.href;document.body.appendChild(f);}'
+			. 'try{var u=new URL(window.location.href);u.searchParams.delete("' . esc_js( self::DONE_ARG ) . '");window.history.replaceState(null,"",u.toString());}catch(e){}});</script>';
 	}
 
 	/* ============================================================== */
@@ -371,12 +374,35 @@ class Invoice_Screens {
 	 * download (the browser stays on the list while the file comes);
 	 * more than MAX_ORDERS go back to the list with a message.
 	 *
+	 * The download is sent from here (redirect, then exit): WordPress's
+	 * legacy list strips `action` from whatever address the filter gives
+	 * back before it redirects, and admin-post.php needs it.
+	 *
 	 * @param mixed  $redirect Where the list goes next.
 	 * @param string $action   The bulk action.
 	 * @param mixed  $ids      The orders picked.
 	 * @return mixed
 	 */
 	public static function bulk_handle( $redirect, $action = '', $ids = array() ) {
+		$to = self::bulk_target( $redirect, $action, $ids );
+		if ( is_string( $to ) && 0 === strpos( $to, admin_url( 'admin-post.php' ) ) && $to !== $redirect ) {
+			wp_safe_redirect( $to );
+			exit;
+		}
+		return $to;
+	}
+
+	/**
+	 * Where the bulk action goes (pure but for the capability): the
+	 * download of the orders picked, the list with a message when there are
+	 * too many, or the list as it was for any other action.
+	 *
+	 * @param mixed  $redirect Where the list goes next.
+	 * @param string $action   The bulk action.
+	 * @param mixed  $ids      The orders picked.
+	 * @return mixed
+	 */
+	public static function bulk_target( $redirect, $action = '', $ids = array() ) {
 		if ( Invoice_4x6::ACTION !== $action || ! current_user_can( Invoice_4x6::CAP ) || ! is_string( $redirect ) ) {
 			return $redirect;
 		}
