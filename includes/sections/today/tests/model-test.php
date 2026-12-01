@@ -318,6 +318,26 @@ check( 'an unknown tone and a link that is not a string are left out', 'Odd tone
 check( 'the tones', array( 'todo', 'done', 'bad' ) === Model::EXTRA_LINE_TONES && 'bad' === Model::extra_lines( array( array( 'text' => 'x', 'tone' => 'bad' ) ) )[0]['tone'] );
 check( 'a long text is cut, and there are at most twelve lines', 12 === Model::EXTRA_LINES_MAX && Model::EXTRA_LINE_LENGTH === strlen( Model::extra_lines( array( array( 'text' => str_repeat( 'a', 400 ) ) ) )[0]['text'] ) && Model::EXTRA_LINES_MAX === count( Model::extra_lines( array_fill( 0, 20, array( 'text' => 'line' ) ) ) ) );
 check( 'the filter name other sections hook', 'fishotel_today_lines' === Model::EXTRA_LINES_FILTER );
+check( 'a line without links has no links key (as before)', ! array_key_exists( 'links', $lines[0] ) && ! array_key_exists( 'links', $lines[1] ) );
+$fh_linked = Model::extra_lines(
+	array(
+		array(
+			'text'  => 'Stickers to mail by letter: #1234 (2)',
+			'links' => array(
+				array( 'text' => '4x6 invoice <b>#1234</b>', 'url' => ' https://example.test/wp-admin/admin-post.php?action=x&orders=1234 ' ),
+				array( 'text' => '', 'url' => 'https://example.test/' ),
+				array( 'text' => 'No link' ),
+				array( 'text' => 'Bad link', 'url' => array( 'x' ) ),
+				'not a link',
+			),
+		),
+		array( 'text' => 'Only bad links', 'links' => array( array( 'text' => '' ) ) ),
+		array( 'text' => 'Many links', 'links' => array_fill( 0, 20, array( 'text' => str_repeat( 'l', 60 ), 'url' => 'u' ) ) ),
+	)
+);
+check( 'a line\'s small links: text (no markup) and link kept, anything else dropped', array( array( 'text' => '4x6 invoice #1234', 'url' => 'https://example.test/wp-admin/admin-post.php?action=x&orders=1234' ) ) === $fh_linked[0]['links'] );
+check( '... no good link: no links key', ! array_key_exists( 'links', $fh_linked[1] ) );
+check( '... at most twelve, each text at most 40 characters', 12 === count( $fh_linked[2]['links'] ) && 40 === strlen( $fh_linked[2]['links'][0]['text'] ) );
 
 // The headings the lines are shown under.
 $fh_mixed = Model::extra_lines(

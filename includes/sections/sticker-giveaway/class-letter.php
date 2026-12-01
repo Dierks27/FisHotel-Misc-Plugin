@@ -864,16 +864,24 @@ class Letter {
 
 	/**
 	 * The Today line (pure): null when no open order has a sticker to mail.
+	 * Beside it, a "4x6 invoice #1234" link for each order the line names
+	 * that has a print link (Invoice_Screens); no `links` without one.
 	 *
-	 * @param array[] $rows Orders: [ 'number' => string, 'count' => int ].
+	 * @param array[] $rows Orders: [ 'number' => string, 'count' => int, 'print_url' => string ].
 	 * @param string  $url  Where the line links to.
 	 * @return array|null
 	 */
 	public static function today_line( array $rows, $url ) {
 		$named = array();
+		$links = array();
 		foreach ( $rows as $row ) {
 			if ( is_array( $row ) && (int) ( $row['count'] ?? 0 ) > 0 ) {
 				$named[] = sprintf( '#%s (%d)', (string) ( $row['number'] ?? '' ), (int) $row['count'] );
+				$links[] = array(
+					/* translators: %s: order number */
+					'text' => sprintf( __( '4x6 invoice #%s', 'fishotel-misc-plugin' ), (string) ( $row['number'] ?? '' ) ),
+					'url'  => is_string( $row['print_url'] ?? null ) ? (string) $row['print_url'] : '',
+				);
 			}
 		}
 
@@ -898,7 +906,7 @@ class Letter {
 			array_pop( $named );
 		} while ( true );
 
-		return array(
+		$line  = array(
 			'key'    => self::TODAY_KEY,
 			'group'  => self::TODAY_GROUP,
 			'text'   => $text,
@@ -907,13 +915,26 @@ class Letter {
 			'count'  => $total,
 			'tone'   => 'todo',
 		);
+		$links = array_values(
+			array_filter(
+				array_slice( $links, 0, count( $named ) ),
+				static function ( $link ) {
+					return '' !== $link['url'];
+				}
+			)
+		);
+		if ( $links ) {
+			$line['links'] = $links;
+		}
+
+		return $line;
 	}
 
 	/**
 	 * The open orders with a sticker still to mail, oldest first — an
 	 * order whose letter ShipTracker marked mailed is left out.
 	 *
-	 * @return array[] [ 'number' => string, 'count' => int, 'url' => string ].
+	 * @return array[] [ 'number' => string, 'count' => int, 'url' => string, 'print_url' => string ].
 	 */
 	public static function open_letters() {
 		if ( ! function_exists( 'wc_get_orders' ) || ! function_exists( 'wc_get_order_statuses' ) ) {
@@ -966,9 +987,10 @@ class Letter {
 				continue;
 			}
 			$rows[] = array(
-				'number' => (string) $order->get_order_number(),
-				'count'  => $count,
-				'url'    => method_exists( $order, 'get_edit_order_url' ) ? (string) $order->get_edit_order_url() : '',
+				'number'    => (string) $order->get_order_number(),
+				'count'     => $count,
+				'url'       => method_exists( $order, 'get_edit_order_url' ) ? (string) $order->get_edit_order_url() : '',
+				'print_url' => class_exists( __NAMESPACE__ . '\\Invoice_4x6' ) && method_exists( $order, 'get_id' ) ? Invoice_4x6::download_url( array( (int) $order->get_id() ) ) : '',
 			);
 		}
 

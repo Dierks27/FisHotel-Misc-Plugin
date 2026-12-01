@@ -78,6 +78,13 @@ if ( empty( $fh_columns['tracking'] ) ) {
 				<?php if ( '' !== $fh_line['detail'] ) : ?>
 					<span class="fh-today-line__detail"><?php echo esc_html( $fh_line['detail'] ); ?></span>
 				<?php endif; ?>
+				<?php if ( ! empty( $fh_line['links'] ) ) : // Small links beside the line (Model::extra_links()), e.g. "4x6 invoice #1234". ?>
+					<span class="fh-today-line__links">
+						<?php foreach ( $fh_line['links'] as $fh_link ) : ?>
+							<a href="<?php echo esc_url( $fh_link['url'] ); ?>"><?php echo esc_html( $fh_link['text'] ); ?></a>
+						<?php endforeach; ?>
+					</span>
+				<?php endif; ?>
 			</p>
 		<?php endforeach; ?>
 	<?php endforeach; ?>

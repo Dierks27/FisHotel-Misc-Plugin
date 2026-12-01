@@ -168,7 +168,11 @@ them under their headings, and a callback that throws adds nothing.
 ## Filters
 
 - `fishotel_today_lines( array[] $lines )` — the one-liners under the
-  header (see *Lines from other sections*).
+  header (see *Lines from other sections*). A line may also carry
+  `links` — small links shown beside it, each `[ 'text', 'url' ]` (text
+  only, at most 40 characters, at most twelve; `Model::extra_links()`),
+  e.g. the Sticker giveaway's "4x6 invoice #1234" beside each order to
+  mail (0.46.25). A line without `links` shows exactly as before.
 
 - `fishotel_today_invoice_meta_keys( string[] $keys )` — the order meta keys
   that mean "invoice PDF exists" (default `_wcpdf_invoice_date`,

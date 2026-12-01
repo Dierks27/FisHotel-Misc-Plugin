@@ -76,6 +76,26 @@ add-ons on at $0.99.
     yes, the fee line plus its tax is $1.00. With the add-on price set to
     0: no fee, but the message and the flag stay.
 14. **Logs.** Nothing from the section in `debug.log`.
+15. **4x6 invoice (0.46.25).** On a flagged order's screen the *Sticker
+    letter* box shows "N stickers to mail by letter." and **Print 4x6
+    invoice**. With Batch Manager 10.36+ and its Print Watcher folder
+    chosen on Ship Day in this browser, one click puts
+    `RX106HD_sticker_<number>.pdf` in Documents → FisHotel-PrintQueue and
+    the line under the button says "Sent to the Print Watcher"; a second
+    click before it printed says it is already waiting. Without the
+    folder it downloads and the line says why it will not print by
+    itself. The page: a 4x6 label (more for a long order, each next one
+    starting with "Order #N") with the stickers under *In this
+    envelope*, the medications under *Shipped separately from our
+    supplier*, the totals as paid (after a refund: before, each refund,
+    after), the note and the closing line. The same from the Today
+    page's "4x6 invoice #N" link, from *Order actions → Print 4x6
+    invoice → Apply* (the order is NOT saved: change the status in
+    another tab first, Apply, and the other tab's status stays) and, for
+    several orders, from the orders list's bulk action (one file, oldest
+    first). A shop manager without `edit_shop_orders`, or a link opened
+    by another user, gets a plain refusal; `?fh_sticker_4x6=<n>` typed
+    into any address starts nothing; nothing is written to the order.
 
 Played on a throwaway copy of the rehearsal site (WordPress 7.1.4,
 WooCommerce 11.2.0, theme 1.27.0), HPOS off and on, with invented

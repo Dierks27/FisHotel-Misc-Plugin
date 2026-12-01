@@ -83,6 +83,15 @@ class Layouts {
 	const LETTER_AFTER = 'woocommerce-order-actions';
 
 	/**
+	 * The Sticker giveaway's "Sticker letter" box (the 4x6 invoice button,
+	 * only on an order with a sticker letter): right under ShipTracker's
+	 * letter box, else under Order actions.
+	 *
+	 * @var string
+	 */
+	const STICKER_4X6 = 'fishotel-sticker-4x6';
+
+	/**
 	 * The user meta WordPress keeps a layout in, by part.
 	 *
 	 * @var array<string, string>
@@ -282,6 +291,40 @@ class Layouts {
 		$side = '' === trim( $sorted['side'] ) ? array() : array_map( 'trim', explode( ',', $sorted['side'] ) );
 		$at   = array_search( self::LETTER_AFTER, $side, true );
 		array_splice( $side, false === $at ? 0 : (int) $at + 1, 0, array( self::LETTER ) );
+		$sorted['side'] = implode( ',', $side );
+		return $sorted;
+	}
+
+	/**
+	 * A person's stored order of the boxes with a box placed on the side
+	 * right after the first of $after it names — else first on the side
+	 * (pure). As with_letter(): nothing is stored, and a layout that
+	 * already places the box anywhere, or that is not an order of columns,
+	 * is left as it is.
+	 *
+	 * @param mixed    $sorted The stored `meta-box-order_<screen>`.
+	 * @param string   $box    The box id.
+	 * @param string[] $after  Box ids to put it after, the first found wins.
+	 * @return mixed
+	 */
+	public static function with_box( $sorted, $box, array $after ) {
+		if ( ! is_array( $sorted ) || ! array_key_exists( 'side', $sorted ) || ! is_string( $sorted['side'] ) ) {
+			return $sorted;
+		}
+		foreach ( $sorted as $ids ) {
+			if ( is_string( $ids ) && in_array( $box, array_map( 'trim', explode( ',', $ids ) ), true ) ) {
+				return $sorted;
+			}
+		}
+		$side = '' === trim( $sorted['side'] ) ? array() : array_map( 'trim', explode( ',', $sorted['side'] ) );
+		$at   = false;
+		foreach ( $after as $id ) {
+			$at = array_search( $id, $side, true );
+			if ( false !== $at ) {
+				break;
+			}
+		}
+		array_splice( $side, false === $at ? 0 : (int) $at + 1, 0, array( $box ) );
 		$sorted['side'] = implode( ',', $side );
 		return $sorted;
 	}

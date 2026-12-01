@@ -141,6 +141,38 @@
 	color: var(--fh-text-secondary, #b0b0b0);
 }
 
+/* Small links beside a line (Model::extra_links()), e.g. "4x6 invoice #1234". */
+.fh-today-line__links {
+	margin-left: 10px;
+	font-size: 13px;
+	color: var(--fh-text-secondary, #b0b0b0);
+}
+
+.fh-today-line .fh-today-line__links a {
+	color: var(--fh-accent, #72aee6);
+	text-decoration: underline;
+	/* One link never breaks over two lines, and is easy to tap. */
+	white-space: nowrap;
+	display: inline-block;
+	padding: 6px 2px;
+	margin-right: 10px;
+}
+
+/* A phone: one link per line, a finger's height each, so the order next to it is not printed by mistake. */
+@media (max-width: 782px) {
+	.fh-today-line__links {
+		display: block;
+		margin-left: 0;
+	}
+
+	.fh-today-line .fh-today-line__links a {
+		display: block;
+		margin-right: 0;
+		padding: 10px 0;
+		font-size: 15px;
+	}
+}
+
 /* ------------------------------------------------------------------ */
 /*  Date block                                                         */
 /* ------------------------------------------------------------------ */

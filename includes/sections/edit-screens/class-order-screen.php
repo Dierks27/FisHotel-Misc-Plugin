@@ -13,7 +13,10 @@
  * `_fishotel_sticker_mail_letter`, or a letter ShipTracker already made —
  * and closed (its title only) on every other order. A person tidied
  * before the box was named in the layout gets it placed there as the
- * screen is drawn (Layouts::with_letter(); nothing is stored).
+ * screen is drawn (Layouts::with_letter(); nothing is stored). The
+ * Sticker giveaway's "Sticker letter" box (the 4x6 invoice button, only on
+ * an order with a sticker letter) is drawn right under it the same way
+ * (Layouts::with_box()).
  *
  * @package FisHotel\Misc\Sections\Edit_Screens
  */
@@ -171,7 +174,37 @@ class Order_Screen {
 		if ( null === $this->switcher ) {
 			$this->switcher = new Switcher( new User_Store() );
 		}
-		return self::is_tidied( $this->switcher->entry( $uid, $screen ) ) ? Layouts::with_letter( $sorted ) : $sorted;
+		if ( ! self::is_tidied( $this->switcher->entry( $uid, $screen ) ) ) {
+			return $sorted;
+		}
+		$sorted = Layouts::with_letter( $sorted );
+		return self::box_on_screen( $screen, Layouts::STICKER_4X6 )
+			? Layouts::with_box( $sorted, Layouts::STICKER_4X6, array( Layouts::LETTER, Layouts::LETTER_AFTER ) )
+			: $sorted;
+	}
+
+	/**
+	 * Whether a box was added to this screen in this request (the Sticker
+	 * giveaway adds its "Sticker letter" box only on an order with a
+	 * sticker letter, so it is placed only then).
+	 *
+	 * @param string $screen Screen id.
+	 * @param string $box    Box id.
+	 * @return bool
+	 */
+	public static function box_on_screen( $screen, $box ) {
+		global $wp_meta_boxes;
+		if ( ! is_array( $wp_meta_boxes ) || empty( $wp_meta_boxes[ $screen ] ) || ! is_array( $wp_meta_boxes[ $screen ] ) ) {
+			return false;
+		}
+		foreach ( $wp_meta_boxes[ $screen ] as $priorities ) {
+			foreach ( is_array( $priorities ) ? $priorities : array() as $boxes ) {
+				if ( is_array( $boxes ) && ! empty( $boxes[ $box ] ) ) {
+					return true;
+				}
+			}
+		}
+		return false;
 	}
 
 	/**
