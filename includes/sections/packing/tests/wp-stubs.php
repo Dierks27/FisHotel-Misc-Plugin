@@ -27,6 +27,10 @@ set_error_handler(
 
 define( 'ABSPATH', '/var/www/html/' );
 define( 'FISHOTEL_MISC_PATH', dirname( __DIR__, 4 ) . '/' );
+// The plugin's root reader of a local pickup (WordPress autoloads it on the site).
+if ( file_exists( FISHOTEL_MISC_PATH . 'includes/class-pickup.php' ) ) {
+	require_once FISHOTEL_MISC_PATH . 'includes/class-pickup.php';
+}
 define( 'FISHOTEL_MISC_URL', 'https://example.test/wp-content/plugins/fishotel-misc-plugin/' );
 define( 'FISHOTEL_MISC_VERSION', 'test' );
 

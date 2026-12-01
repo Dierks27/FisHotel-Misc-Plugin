@@ -319,6 +319,22 @@ check( 'a line whose product was unticked is named apart from what is not a fish
 unset( $order->items[5], wc_get_product( 120 )->meta['_fh_packs_in_bag'] );
 check( 'with nothing unticked that second list is not drawn', false === strpos( Order_Box::render_body( $order ), 'is unticked on the product' ) );
 
+echo "8b. A local pickup: the bags, no box\n";
+$order->meta['_fishotel_pickup']      = '1';
+$order->meta['_fishotel_pickup_date'] = '2026-12-07';
+$html                                 = Order_Box::render_body( $order );
+check( 'a pickup says so in one line', false !== strpos( $html, 'Local pickup — no box needed' ) );
+check( '… its fish and the bags to use are still there', false !== strpos( $html, 'Invented Goby - Small' ) && false !== strpos( $html, 'Bags to use:</strong>' ) && false !== strpos( $html, 'bags in all' ) );
+check( '… no suggested box, no box fill, no Confirm and no box to choose', false === strpos( $html, 'Suggested box' ) && false === strpos( $html, 'fh-pack-box__suggest' ) && false === strpos( $html, 'Bags in the suggested box' ) && false === strpos( $html, 'data-choice="suggested"' ) && false === strpos( $html, 'data-choice="chosen"' ) && false === strpos( $html, 'fh-pack-choice' ) );
+check( '… Refresh is still there', false !== strpos( $html, 'data-op="view"' ) );
+unset( $order->meta['_fishotel_pickup'], $order->meta['_fishotel_pickup_date'] );
+$order->ship_lines = array( new Fh_Pickup_Line( 'local_pickup' ) );
+check( 'a pickup known only by its Local pickup shipping line: the same', false !== strpos( Order_Box::render_body( $order ), 'Local pickup — no box needed' ) );
+$order->ship_lines = array( new Fh_Pickup_Line( 'flat_rate' ) );
+$html              = Order_Box::render_body( $order );
+check( 'a shipped order: as before — the box, the Confirm control, no pickup line', false === strpos( $html, 'Local pickup' ) && false !== strpos( $html, 'Suggested box' ) && false !== strpos( $html, 'data-choice="suggested"' ) );
+$order->ship_lines = array();
+
 echo "9. The AJAX handler answers with the box drawn again\n";
 $_POST = array( 'choice' => 'suggested' ) + $post;
 try {

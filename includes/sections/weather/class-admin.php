@@ -442,6 +442,9 @@ class Admin {
 		$note_status = '' !== $delivery ? Checker::note_status( $order, $delivery ) : 'none';
 		$sources     = count( Checker::live_sources( $order ) );
 		$folded_into = (int) $order->get_meta( Checker::META_FULFILLED_BY );
+		// A local pickup is collected at the shop: no forecast to look up for it.
+		$pickup      = class_exists( '\\FisHotel\\Misc\\Pickup' ) && \FisHotel\Misc\Pickup::is_pickup( $order );
+		$pickup_date = $pickup ? \FisHotel\Misc\Pickup::date( $order ) : '';
 
 		ob_start();
 		include Weather::path() . 'views/meta-box.php';

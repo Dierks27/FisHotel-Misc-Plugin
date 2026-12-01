@@ -313,8 +313,22 @@ class Fh_Fake_Order {
 		return in_array( $this->status, (array) $status, true );
 	}
 
+	/**
+	 * The shipping lines (a test sets them).
+	 *
+	 * @var array
+	 */
+	public $ship_lines = array();
+
 	public function get_items( $type = 'line_item' ) {
+		if ( 'shipping' === $type ) {
+			return $this->ship_lines;
+		}
 		return 'line_item' === $type ? $this->items : array();
+	}
+
+	public function get_shipping_methods() {
+		return $this->ship_lines;
 	}
 
 	public function get_qty_refunded_for_item( $item_id ) {
@@ -538,5 +552,21 @@ class Fh_Fake_Store {
 			}
 		}
 		return $out;
+	}
+}
+
+/**
+ * A shipping line: only its method id.
+ */
+class Fh_Pickup_Line {
+
+	private $method;
+
+	public function __construct( $method ) {
+		$this->method = (string) $method;
+	}
+
+	public function get_method_id() {
+		return $this->method;
 	}
 }
