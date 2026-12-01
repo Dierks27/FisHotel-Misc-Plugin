@@ -143,7 +143,8 @@ class Email {
 	 */
 	public static function ship_line( array $facts, $rest_left = true ) {
 		if ( ! empty( $facts['pickup'] ) ) {
-			if ( ! $rest_left ) {
+			// A pickup that is Completed was collected: nothing is still to come, whatever the lines say.
+			if ( ! $rest_left || 'completed' === (string) ( $facts['status'] ?? '' ) ) {
 				return __( 'There is nothing else left to pick up on this order.', 'fishotel-misc-plugin' );
 			}
 			$day = Orders::ymd( (string) ( $facts['pickup_date'] ?? '' ) );

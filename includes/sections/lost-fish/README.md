@@ -299,6 +299,7 @@ reminder. It says:
   order will be ready at your pickup on Saturday, December 5, 2026.* —
   its pickup day (`_fishotel_pickup_date`), dropped once it has gone by
   (*We will confirm your pickup day with you.*); with nothing else left,
+  or once the pickup is Completed (collected),
   *There is nothing else left to pick up on this order.*;
 - **the four choices as links**, each with its money beside it and — when
   there is a shipping difference — the sentence that makes it plain:

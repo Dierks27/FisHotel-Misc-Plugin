@@ -62,6 +62,10 @@ $pick = array_merge( $facts, array( 'ship_date' => '', 'delivery_date' => '', 'p
 check_same( 'a local pickup: the rest is ready at the pickup, on its day', 'The rest of your order will be ready at your pickup on Saturday, November 21, 2026.', Email::ship_line( $pick ) );
 check_same( '… no day yet (or one gone by): "we will confirm your pickup day"', array( 'The rest of your order is not affected. We will confirm your pickup day with you.', 'The rest of your order is not affected. We will confirm your pickup day with you.' ), array( Email::ship_line( array_merge( $pick, array( 'pickup_date' => '' ) ) ), Email::ship_line( array_merge( $pick, array( 'pickup_date' => '2026-11-02' ) ) ) ) );
 check_same( '… nothing else left: nothing left to pick up', 'There is nothing else left to pick up on this order.', Email::ship_line( $pick, false ) );
+// Integration walk, row 25: a case on a pickup the customer already collected (Completed) said "We will confirm your
+// pickup day with you" — there is no pickup left to come.
+check_same( '… already collected (Completed): nothing left to pick up', 'There is nothing else left to pick up on this order.', Email::ship_line( array_merge( $pick, array( 'status' => 'completed', 'pickup_date' => '2026-11-02' ) ) ) );
+check_same( '… a shipped order that is Completed keeps today\'s sentence', 'The rest of your order is still on its way as planned: it ships on Tuesday, November 17, 2026, for delivery on Wednesday, November 18, 2026.', Email::ship_line( array_merge( $facts, array( 'status' => 'completed', 'pickup' => false, 'pickup_date' => '' ) ) ) );
 check_same( '… never "ships" or "delivery"', 0, preg_match( '/ship|deliver/i', Email::ship_line( $pick ) . Email::ship_line( $pick, false ) ) );
 check_same( 'a shipped order\'s sentence is unchanged by the new facts', 'The rest of your order is still on its way as planned: it ships on Tuesday, November 17, 2026, for delivery on Wednesday, November 18, 2026.', Email::ship_line( array_merge( $facts, array( 'pickup' => false, 'pickup_date' => '' ) ) ) );
 
