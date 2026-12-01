@@ -465,7 +465,7 @@ check( 'one group, "In this envelope", with the design\'s name (as the picker na
 check( 'no "Shipped separately" group when nothing comes from the supplier', false === strpos( words( $doc ), 'Shipped separately' ) );
 check( 'totals: the subtotal, then Total $0.00 in bold; the payment method on its own', array( array( 'label' => 'Subtotal', 'value' => '$0.00', 'strong' => false ), array( 'label' => 'Total', 'value' => '$0.00', 'strong' => true ) ) === $doc['totals'] && 'PayPal' === $doc['payment'] );
 check( 'no customer note: no note block', '' === $doc['note'] );
-check( 'the closing line for a sticker letter', "Thank you! If your sticker hasn't arrived in 2 weeks, just let us know and we'll send another." === $doc['closing'] );
+check( 'the closing line for a sticker letter', "Thank you! We appreciate your order." === $doc['closing'] );
 
 echo "2. Stickers plus several medications\n";
 $doc  = Invoice_4x6::document( Invoice_4x6::snapshot( order_mixed() ) );

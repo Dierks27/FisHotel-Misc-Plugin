@@ -523,8 +523,8 @@ nothing is left), told the way the theme's letter-size invoice tells
 them (theme `inc/pdf-invoice.php`); a refunded medication says "(1
 refunded)", and a refunded sticker is not counted in the envelope
 ("× 1 (1 refunded, not in this envelope)"); *Payment: …*; the customer's note in a box (*Your note*);
-and "Thank you! If your sticker hasn't arrived in 2 weeks, just let us
-know and we'll send another." An order that is not a sticker letter
+and "Thank you! We appreciate your order." (the invoice is inside the
+envelope, so it says nothing about the sticker not arriving). An order that is not a sticker letter
 prints too: "Shipped from FisHotel" for what FisHotel ships and "Thank
 you for your order!".
 

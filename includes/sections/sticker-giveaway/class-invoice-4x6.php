@@ -127,7 +127,7 @@ class Invoice_4x6 {
 	 * @return string
 	 */
 	public static function closing_letter() {
-		return __( "Thank you! If your sticker hasn't arrived in 2 weeks, just let us know and we'll send another.", 'fishotel-misc-plugin' );
+		return __( "Thank you! We appreciate your order.", 'fishotel-misc-plugin' );
 	}
 
 	/**
