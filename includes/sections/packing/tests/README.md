@@ -121,7 +121,10 @@ helper files exit cleanly when they are run directly (the CI runs every
   order's box is the suggestion, then the confirmed one (two boxes are
   two, not four), an order with nothing to bag has none, and a box Foam
   Cuts' list does not have is kept by its size. 16 checks.
-- **order-test.php** — who may confirm; confirming the suggestion (two
+- **order-test.php** — (0.46.26, part 8b) a local pickup — by the marker or
+  by its *Local pickup* shipping line — keeps its fish and bags and shows
+  "Local pickup — no box needed" with no suggested box, no Confirm, no box
+  to choose (Refresh stays); a shipped order is drawn as before. Then: who may confirm; confirming the suggestion (two
   `update_meta_data()` and one `save()` on the order object, nothing
   else: no note, no status change); only the suggestion that was looked at
   is confirmed (the order changed since the box was drawn, the same box at

@@ -141,7 +141,12 @@ never sent** — Jeff sends emails himself.
   the stored note, the email draft with *Copy email*, and *Check weather
   now* (AJAX, nonce + `manage_woocommerce`) which re-runs the lookup and
   swaps in the freshly rendered box. A stale warning appears when the
-  delivery date changed since the note was written.
+  delivery date changed since the note was written. On a **local pickup**
+  (0.46.26 — the Batch Manager's marker or WooCommerce's *Local pickup*
+  shipping line) the box is one line, **Local pickup — no weather check ·
+  pickup day December 7, 2026**, with no button: the fish are collected at
+  the shop. A pickup has no delivery date, so the nightly scan, the
+  Overview and the Today page never look it up either.
 - **Orders list** — a *Weather* column (classic and HPOS tables) showing the
   badge, or — when not checked / noted for another date, and a *Check
   weather* bulk action.
@@ -215,6 +220,7 @@ php  includes/sections/weather/tests/note-test.php
 php  includes/sections/weather/tests/forecast-test.php
 php  includes/sections/weather/tests/schedule-test.php
 php  includes/sections/weather/tests/checker-test.php
+php  includes/sections/weather/tests/meta-box-pickup-test.php
 node includes/sections/weather/tests/admin.test.js
 ```
 
