@@ -319,4 +319,62 @@ $queries = $GLOBALS['fh_shop_queries'];
 $room    = $store->room( $today, array_merge( $settings, array( Feeding::SETTING => false ) ), $protocols );
 check_same( 'the tick switched off: Feed everywhere, at once, without asking the shop', array( 3, null, $queries ), array( $room['todo']['total'], $room['todo']['fast'], $GLOBALS['fh_shop_queries'] ) );
 
+/* ------------------------------------------------------------------ */
+echo "6. Local pickup (Batch Manager 10.39): the fish leave on the pickup day\n";
+
+fh_shop_reset();
+Ship_Lines::flush();
+// A pickup carries `_fishotel_pickup` = '1' and `_fishotel_pickup_date`, never `_fishotel_shipping_date`.
+$pick = fh_shop_order( new WC_Order( 5012, 'processing', array( '_fishotel_pickup' => '1', '_fishotel_pickup_date' => $today ), time() - 7200 ) );
+$pick->add_item( 'Test Tang - Medium', 2, $tang_medium, array( 'pa_size' => 'medium' ) );
+$later = fh_shop_order( new WC_Order( 5013, 'processing', array( '_fishotel_pickup' => '1', '_fishotel_pickup_date' => $tomorrow ) ) );
+$later->add_item( 'Tomorrow Wrasse', 1, new Fh_Shop_Product( 94, 'Tomorrow Wrasse', array( 'quarantined-fish' ) ) );
+$came = fh_shop_order( new WC_Order( 5014, 'completed', array( '_fishotel_pickup' => '1', '_fishotel_pickup_date' => $today ) ) );
+$came->add_item( 'Collected Goby', 1, new Fh_Shop_Product( 95, 'Collected Goby', array( 'quarantined-fish' ) ) );
+$boxed = fh_shop_order( new WC_Order( 5015, 'processing', array( '_fishotel_shipping_date' => $tomorrow ) ) );
+$boxed->add_item( 'Boxed Angel', 1, new Fh_Shop_Product( 96, 'Boxed Angel', array( 'quarantined-fish' ) ) );
+
+$head = Ship_Lines::head( $pick );
+check_same( 'the head of a pickup: a pickup, no delivery date, leaves today', array( true, $today, '', $today ), array( $head['pickup'], $head['pickup_date'], $head['delivery'], $head['leaves'] ) );
+$head = Ship_Lines::head( $boxed );
+check_same( 'the head of a box: not a pickup, leaves the day before it lands', array( false, '', $tomorrow, $today ), array( $head['pickup'], $head['pickup_date'], $head['delivery'], $head['leaves'] ) );
+
+check( 'the Batch Manager of before 10.39 (no fishotel_pickup_date()): pickups are not asked for — one query, as before', ! function_exists( 'fishotel_pickup_date' ) );
+$ship = Ship_Lines::read( $today );
+check_same( '… the box of tomorrow only, from one query', array( array( 'Boxed Angel' ), 1 ), array( array_column( $ship['lines'], 'name' ), $GLOBALS['fh_shop_queries'] ) );
+
+// Batch Manager 10.39's contract functions, as a stand-in.
+if ( ! function_exists( 'fishotel_pickup_date' ) ) { // Declared here, not hoisted: the checks above ran without them.
+	function fishotel_pickup_date( $order ) {
+		$day = is_object( $order ) ? $order->get_meta( '_fishotel_pickup_date' ) : '';
+		return is_string( $day ) ? $day : '';
+	}
+	function fishotel_is_pickup_order( $order ) {
+		return is_object( $order ) && '1' === (string) $order->get_meta( '_fishotel_pickup' );
+	}
+}
+Ship_Lines::flush();
+$GLOBALS['fh_shop_queries'] = 0;
+$ship  = Ship_Lines::read( $today );
+$names = array_column( $ship['lines'], 'name' );
+sort( $names );
+check_same( 'with 10.39: today\'s pickup (also the one already collected) and tomorrow\'s box; not tomorrow\'s pickup', array( 'Boxed Angel', 'Collected Goby', 'Test Tang - Medium' ), $names );
+check_same( '… 3 orders, 4 fish, 2 of them pickups, in two queries', array( 3, 4, 2, 2 ), array( $ship['orders'], $ship['fish'], $ship['pickups'] ?? null, $GLOBALS['fh_shop_queries'] ) );
+$lines = by_name( $ship );
+check( '… a pickup\'s fish is marked, a box\'s is not', ! empty( $lines['Test Tang - Medium']['pickup'] ) && ! isset( $lines['Boxed Angel']['pickup'] ) );
+$ship = Ship_Lines::read( $tomorrow );
+check_same( 'tomorrow: tomorrow\'s pickup only (no box lands the day after)', array( 'Tomorrow Wrasse' ), array_column( $ship['lines'], 'name' ) );
+$ship = Ship_Lines::read( Replay::add_days( $today, -1 ) );
+check_same( 'yesterday — the day before today\'s pickup: the box of today only would go; the pickup does not', array(), array_values( array_intersect( array( 'Test Tang - Medium', 'Collected Goby' ), array_column( $ship['lines'], 'name' ) ) ) );
+
+$boxed->set_status( 'cancelled' );
+$came->set_status( 'cancelled' );
+Ship_Lines::flush();
+$room = $store->room( $today, $settings, $protocols );
+check_same( 'the whole way: a pickup today, building 100 has no Feed and says it is a pickup', array( 'Building 100 — no feeding today. 2 fish ship from this system: 2 × Test Tang - Medium (tank 121, #5012, local pickup).', 'no feeding in Building 100 (pickup day)' ), array( block( $room['todo'], 100 )['fast']['text'] ?? '', $room['todo']['fast']['words'] ?? '' ) );
+$pick->update_meta_data( '_fishotel_pickup_date', $tomorrow );
+do_action( 'woocommerce_update_order', 5012 );
+$room = $store->room( $today, $settings, $protocols );
+check_same( 'the pickup moved to tomorrow: Feed is back today', array( 3, null ), array( $room['todo']['total'], $room['todo']['fast'] ) );
+
 fh_finish();

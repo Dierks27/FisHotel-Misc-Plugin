@@ -10,6 +10,10 @@
  *   - the orders of one delivery date, in one store-agnostic query:
  *     the Weather section's Checker::open_orders() — the query the
  *     Today page runs;
+ *   - the local pickups of today (Batch Manager 10.39 keeps their day in
+ *     `_fishotel_pickup_date` and gives them no delivery date): the
+ *     plugin's root reader, \FisHotel\Misc\Pickup::orders_on() — asked
+ *     only when the Batch Manager writes pickup days;
  *   - the lines of an order: the Lost Fish section's Orders::lines() —
  *     refunds netted, an invoice's "Adjustment" dropped, an invoice
  *     kept as one line split into its fish, the Invoices section's link
@@ -27,8 +31,8 @@
  * dropped whenever an order changes (HOOKS, ITEM_META_HOOKS), so a new
  * order takes Feed off on the next page load and a cancelled or trashed
  * one brings it back. A cache
- * miss is one order query for tomorrow's delivery date plus the lines
- * of that day's orders. With the tick in Settings off, or without the
+ * miss is one order query for tomorrow's delivery date (and, with Batch
+ * 10.39, one for today's pickups) plus the lines of those orders. With the tick in Settings off, or without the
  * Batch Manager (no order has a ship day), nothing is asked at all.
  *
  * @package FisHotel\Misc\Sections\Clean_Room
@@ -248,8 +252,9 @@ class Ship_Lines {
 	}
 
 	/**
-	 * Read the shop: the orders delivering tomorrow, the orders inside
-	 * their combined boxes, and the lines of the ones that go out.
+	 * Read the shop: the orders delivering tomorrow, the local pickups of
+	 * today, the orders inside the combined boxes, and the lines of the
+	 * ones that go out.
 	 *
 	 * @param string $today Site date.
 	 * @return array Feeding::shipping().
@@ -262,9 +267,14 @@ class Ship_Lines {
 
 		$objects = array();
 		$orders  = array();
-		foreach ( \FisHotel\Misc\Sections\Weather\Checker::open_orders( Feeding::STATUSES, array( $delivery ) ) as $order ) {
+		$found = \FisHotel\Misc\Sections\Weather\Checker::open_orders( Feeding::STATUSES, array( $delivery ) );
+		if ( self::pickups_asked() ) {
+			// A local pickup's fish leave on its pickup day: today's, also one already collected this morning.
+			$found = array_merge( $found, \FisHotel\Misc\Pickup::orders_on( (string) $today, Feeding::pickup_statuses() ) );
+		}
+		foreach ( $found as $order ) {
 			$head = self::head( $order );
-			if ( $head ) {
+			if ( $head && ! isset( $orders[ $head['id'] ] ) ) {
 				$objects[ $head['id'] ] = $order;
 				$orders[ $head['id'] ]  = $head;
 			}
@@ -303,6 +313,17 @@ class Ship_Lines {
 	}
 
 	/**
+	 * Whether today's local pickups are read: only once the Batch Manager
+	 * writes pickup days (10.39) — before it no order has one, and the
+	 * shop is asked exactly as before.
+	 *
+	 * @return bool
+	 */
+	public static function pickups_asked() {
+		return class_exists( '\FisHotel\Misc\Pickup' ) && \FisHotel\Misc\Pickup::batch_writes_days();
+	}
+
+	/**
 	 * Load the classes of the other sections this file asks, when their
 	 * section did not (it is switched off).
 	 *
@@ -326,7 +347,9 @@ class Ship_Lines {
 	 * What going_out() needs to know about an order.
 	 *
 	 * @param object $order Order (or a stand-in with the same getters).
-	 * @return array|null id, number, status, delivery, wrapper, folded, sources, created — null for anything that is no order.
+	 * @return array|null id, number, status, delivery, pickup (a local pickup), pickup_date, leaves (the day its
+	 *                    fish go out: Feeding::leaves()), wrapper, folded, sources, created — null for anything
+	 *                    that is no order.
 	 */
 	public static function head( $order ) {
 		if ( ! is_object( $order ) || ! method_exists( $order, 'get_id' ) || ! method_exists( $order, 'get_meta' ) || ! method_exists( $order, 'get_status' ) || ! method_exists( $order, 'get_items' ) ) {
@@ -363,18 +386,23 @@ class Ship_Lines {
 
 		$delivery = $meta( self::META_DELIVERY );
 		$folded   = $meta( self::META_FOLDED );
+		$pickup   = class_exists( '\FisHotel\Misc\Pickup' ) && \FisHotel\Misc\Pickup::is_pickup( $order );
 
-		return array(
-			'id'       => $id,
-			'number'   => method_exists( $order, 'get_order_number' ) ? (string) $order->get_order_number() : (string) $id,
-			'status'   => Feeding::status( $order->get_status() ),
-			'delivery' => is_string( $delivery ) && Replay::is_date( $delivery ) ? $delivery : '',
-			'wrapper'  => '1' === $meta( self::META_WRAPPER ),
-			'folded'   => is_string( $folded ) && '' !== $folded,
-			'sources'  => array_values( $sources ),
-			'created'  => $created,
-			'rows'     => array(),
+		$head           = array(
+			'id'          => $id,
+			'number'      => method_exists( $order, 'get_order_number' ) ? (string) $order->get_order_number() : (string) $id,
+			'status'      => Feeding::status( $order->get_status() ),
+			'delivery'    => is_string( $delivery ) && Replay::is_date( $delivery ) ? $delivery : '',
+			'pickup'      => $pickup,
+			'pickup_date' => $pickup ? \FisHotel\Misc\Pickup::date( $order ) : '',
+			'wrapper'     => '1' === $meta( self::META_WRAPPER ),
+			'folded'      => is_string( $folded ) && '' !== $folded,
+			'sources'     => array_values( $sources ),
+			'created'     => $created,
+			'rows'        => array(),
 		);
+		$head['leaves'] = Feeding::leaves( $head );
+		return $head;
 	}
 
 	/**
