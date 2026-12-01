@@ -132,13 +132,28 @@ class Email {
 	}
 
 	/**
-	 * The sentence about when the rest of the order ships.
+	 * The sentence about when the rest of the order ships — for a local
+	 * pickup, when it is ready: "… will be ready at your pickup on
+	 * Saturday, December 5, 2026." (a pickup day gone by is dropped, as a
+	 * ship date is).
 	 *
-	 * @param array $facts     Orders::facts() (ship_date, delivery_date).
+	 * @param array $facts     Orders::facts() (ship_date, delivery_date; pickup, pickup_date).
 	 * @param bool  $rest_left Whether anything else is still to ship on the order.
 	 * @return string
 	 */
 	public static function ship_line( array $facts, $rest_left = true ) {
+		if ( ! empty( $facts['pickup'] ) ) {
+			if ( ! $rest_left ) {
+				return __( 'There is nothing else left to pick up on this order.', 'fishotel-misc-plugin' );
+			}
+			$day = Orders::ymd( (string) ( $facts['pickup_date'] ?? '' ) );
+			$day = '' !== $day && strcmp( $day, Lost_Fish::today() ) >= 0 ? self::date_label( $day ) : '';
+			if ( '' !== $day ) {
+				/* translators: %s: the pickup day, e.g. "Saturday, December 5, 2026" */
+				return sprintf( __( 'The rest of your order will be ready at your pickup on %s.', 'fishotel-misc-plugin' ), $day );
+			}
+			return __( 'The rest of your order is not affected. We will confirm your pickup day with you.', 'fishotel-misc-plugin' );
+		}
 		if ( ! $rest_left ) {
 			return __( 'There is nothing else left to ship on this order.', 'fishotel-misc-plugin' );
 		}

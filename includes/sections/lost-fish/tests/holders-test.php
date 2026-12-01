@@ -256,6 +256,11 @@ check( 'the link to the order', false !== strpos( $facts['edit_url'], '701' ) );
 
 $order->meta = array();
 check_same( 'an order without a date has none — nothing is made up', array( '', '' ), array( $orders->delivery_date( $order ), $orders->facts( $order )['ship_date'] ) );
+check_same( 'a shipped order: not a pickup, no pickup day', array( false, '' ), array( $facts['pickup'] ?? null, $facts['pickup_date'] ?? null ) );
+$order->meta = array( '_fishotel_pickup' => '1', '_fishotel_pickup_date' => '2026-12-07' );
+$pick        = $orders->facts( $order );
+check_same( 'a local pickup: marked, its day, and no ship or delivery date made up', array( true, '2026-12-07', '', '' ), array( $pick['pickup'] ?? null, $pick['pickup_date'] ?? null, $pick['delivery_date'], $pick['ship_date'] ) );
+$order->meta = array();
 
 fh_order( 702, array( 'paid' => 1, 'status' => 'fulfillment', 'meta' => array( '_fishotel_is_fulfillment' => '1', '_fishotel_shipping_date' => '2026-12-02' ) ) );
 $order->meta = array( '_fishotel_fulfilled_by_order' => '702' );

@@ -196,6 +196,7 @@ class Fh_Order {
 	public $ship_lines     = array();
 	public $shipping_total = 0.0;
 	public $shipping_tax   = 0.0;
+	public $shipping_refunded = 0.0;
 	public $total          = 0.0;
 	public $refunded       = 0.0;
 	public $refunded_qty   = array();
@@ -289,6 +290,10 @@ class Fh_Order {
 
 	public function get_shipping_tax() {
 		return (string) $this->shipping_tax;
+	}
+
+	public function get_total_shipping_refunded() {
+		return (float) $this->shipping_refunded; // WooCommerce answers a positive amount.
 	}
 
 	public function get_edit_order_url() {

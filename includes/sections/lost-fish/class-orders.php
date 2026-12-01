@@ -576,6 +576,7 @@ class Orders {
 
 		$delivery = $this->delivery_date( $order );
 		$id       = (int) $order->get_id();
+		$pickup   = class_exists( '\\FisHotel\\Misc\\Pickup' ) && \FisHotel\Misc\Pickup::is_pickup( $order ); // A local pickup: no ship date, its own day.
 
 		if ( method_exists( $order, 'get_edit_order_url' ) ) {
 			$edit_url = (string) $order->get_edit_order_url();
@@ -603,6 +604,8 @@ class Orders {
 			'ship_tax'      => Money::cents( method_exists( $order, 'get_shipping_tax' ) ? $order->get_shipping_tax() : 0 ),
 			'delivery_date' => $delivery,
 			'ship_date'     => self::ship_date_for( $delivery, $order ),
+			'pickup'        => $pickup,
+			'pickup_date'   => $pickup ? \FisHotel\Misc\Pickup::date( $order ) : '',
 			'any_shipped'   => $any_shipped,
 			'edit_url'      => $edit_url,
 		);

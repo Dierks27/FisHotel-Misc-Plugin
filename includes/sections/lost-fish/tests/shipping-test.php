@@ -160,6 +160,52 @@ $d = Shipping::difference( $order, $fish, array(), $opts );
 check_same( 'an order that rides in another order\'s box paid no shipping of its own: no difference', array( Shipping::FREE, 0 ), array( $d['status'], $d['diff'] ) );
 check_contains( '… and says whose box', '#101', $d['note'] );
 
+echo "\nA local pickup\n";
+$asked  = 0;
+$count  = array(
+	'rater' => static function ( $o, $rows ) use ( &$asked ) {
+		$asked++;
+		return fh_rater( $o, $rows );
+	},
+);
+$pickup = static function ( $id, array $args ) {
+	$order = fh_order(
+		$id,
+		array_merge(
+			array(
+				'paid'  => 1000,
+				'lines' => array(
+					11 => array( 'name' => 'Lagoon Goby', 'product_id' => 812, 'qty' => 1, 'total' => 60.00 ),
+					12 => array( 'name' => 'Harbor Tang', 'product_id' => 813, 'qty' => 2, 'total' => 460.00 ),
+				),
+			),
+			$args
+		)
+	);
+	$order->ship_lines = array( 1 => new Fh_Ship_Line( 'local_pickup', 0, 'Local pickup' ) );
+	return $order;
+};
+$order = $pickup( 401, array( 'shipping' => 0, 'meta' => array( '_fishotel_pickup' => '1', '_fishotel_pickup_date' => '2026-12-07' ) ) );
+$d     = Shipping::difference( $order, $fish, array(), $count );
+check_same( 'a pickup that was charged no shipping: no difference — nothing is priced', array( Shipping::FREE, 0, 0 ), array( $d['status'], $d['diff'], $asked ) );
+check_same( '… and says why', 'Local pickup: no shipping was charged.', $d['note'] );
+$order = $pickup( 402, array( 'shipping' => 0 ) );
+$d     = Shipping::difference( $order, $fish, array(), $count );
+check_same( 'a pickup known only by its Local pickup shipping line: the same', array( Shipping::FREE, 'Local pickup: no shipping was charged.', 0 ), array( $d['status'], $d['note'], $asked ) );
+$order                    = $pickup( 403, array( 'shipping' => 15.00, 'meta' => array( '_fishotel_pickup' => '1' ) ) );
+$order->ship_lines        = array( 1 => new Fh_Ship_Line() ); // Turned into a pickup after it paid for its box.
+$d                        = Shipping::difference( $order, $fish, array(), $opts );
+check_same( 'an order turned into a pickup that DID pay shipping: worked out as any order (here it drops under the threshold)', array( Shipping::DROP, 2500 ), array( $d['status'], $d['diff'] ) );
+$order->shipping_refunded = 15.00;
+$d                        = Shipping::difference( $order, $fish, array(), $count );
+check_same( '… once that shipping is refunded in full: nothing was charged in the end', array( Shipping::FREE, 'Local pickup: no shipping was charged.' ), array( $d['status'], $d['note'] ) );
+$order->shipping_refunded = 5.00;
+$d                        = Shipping::difference( $order, $fish, array(), $opts );
+check( '… refunded only in part: worked out as any order', Shipping::FREE !== $d['status'] );
+$order = fh_order( 404, array( 'paid' => 1000, 'shipping' => 0, 'lines' => array( 11 => array( 'name' => 'Lagoon Goby', 'product_id' => 812, 'qty' => 1, 'total' => 60.00 ) ) ) );
+$d     = Shipping::difference( $order, $fish, array(), $opts );
+check( 'a shipped order charged nothing (no free class, not a pickup): not called a pickup', false === strpos( $d['note'], 'Local pickup' ) );
+
 echo "\nAn itemised invoice is priced as the invoice it was\n";
 $order = fh_order(
 	301,
