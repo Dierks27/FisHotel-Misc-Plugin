@@ -172,6 +172,10 @@
 	margin: 0 0 8px;
 }
 
+.fh-oldnew p.fh-oldnew-note {
+	margin: 8px 0 0;
+}
+
 .fh-oldnew table {
 	border-collapse: collapse;
 	width: 100%;
