@@ -580,7 +580,10 @@ system temp directory (`FH_TEST_TMP` overrides).
   a posted form; the dry run as the page shows it (the real numbers,
   everything escaped, nothing written); Apply behind the backup tick,
   the typed word and the token; the steps; Undo; the "Sizes to fill in"
-  list; the name a past order line keeps; and that nothing runs on its
+  list; the name a past order line keeps; the words a fish left with no
+  size shows on its page, quoted as the theme shows them today ("Not
+  available right now", "Ask us about the next one" — 0.46.27; the old
+  "Currently unavailable — contact us" is gone); and that nothing runs on its
   own — no cron, no activation or upgrade hook, the record's tables made
   by Apply only, the state never autoloaded. The real shop
   (`Sizes_Tidy_Site`) needs WooCommerce and a database: it is proved on

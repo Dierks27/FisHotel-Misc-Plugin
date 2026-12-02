@@ -428,7 +428,7 @@ $fh_item = static function ( array $change ) use ( $fh_mark ) {
 			echo esc_html( sprintf( _n( '%d fish will show as unavailable until you add a size', '%d fish will show as unavailable until you add a size', count( $plan['unavailable'] ), 'fishotel-misc-plugin' ), count( $plan['unavailable'] ) ) );
 			?>
 		</h4>
-		<p class="fh-cr-sub"><?php esc_html_e( 'Every size they sell is being taken off. On the fish page they then read "Currently unavailable — contact us", with no price and no "Notify me" button, until a size is added. The products themselves are not hidden, trashed or changed in any other way; they go on the "Sizes to fill in" list.', 'fishotel-misc-plugin' ); ?></p>
+		<p class="fh-cr-sub"><?php esc_html_e( 'Every size they sell is being taken off. On the fish page they then read "Not available right now" and a link, "Ask us about the next one", with no price and no "Notify me" button, until a size is added. The products themselves are not hidden, trashed or changed in any other way; they go on the "Sizes to fill in" list.', 'fishotel-misc-plugin' ); ?></p>
 		<ul class="fh-tidy__list">
 			<?php foreach ( $plan['unavailable'] as $fh_product ) : ?>
 				<li><a href="<?php echo esc_url( Admin_Sizes_Tidy::edit_url( $fh_product['id'] ) ); ?>"><?php echo esc_html( '' !== $fh_product['title'] ? $fh_product['title'] : '#' . $fh_product['id'] ); ?></a></li>
