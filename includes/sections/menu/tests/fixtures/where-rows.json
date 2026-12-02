@@ -26,7 +26,13 @@
             "versions",
             "enable",
             "disable",
-            "one fishotel menu"
+            "one fishotel menu",
+            "dark",
+            "dark admin",
+            "dark look",
+            "dark mode",
+            "colours",
+            "colors"
         ]
     },
     {
@@ -45,7 +51,12 @@
             "acclimation sheet",
             "build ship day",
             "weather overview",
-            "fishotel tools ship day"
+            "fishotel tools ship day",
+            "label",
+            "labels",
+            "shipping label",
+            "shipping labels",
+            "label printer"
         ]
     },
     {
@@ -195,7 +206,8 @@
             "pickup days",
             "pickup hours",
             "collect",
-            "group orders delivery pickup"
+            "group orders delivery pickup",
+            "holidays"
         ]
     },
     {
@@ -294,7 +306,8 @@
             "lost fish",
             "doa",
             "dead on arrival",
-            "refund",
+            "doa refund",
+            "lost fish refund",
             "credit",
             "retry",
             "case"
@@ -343,9 +356,17 @@
             "stays",
             "board",
             "to do",
-            "species",
             "feeding",
             "front desk"
+        ]
+    },
+    {
+        "l": "Clean Room > Species",
+        "w": [
+            "species",
+            "fish species",
+            "species list",
+            "clean room species"
         ]
     },
     {
@@ -411,7 +432,9 @@
             "$0.00",
             "zero price",
             "free fish",
-            "group orders supplier stock master fish library"
+            "group orders supplier stock master fish library",
+            "species",
+            "fish species"
         ]
     },
     {
@@ -445,18 +468,8 @@
             "theme",
             "look",
             "website",
-            "homepage",
-            "shop page",
-            "product page",
-            "cart page",
-            "checkout page",
-            "my account",
-            "faq",
-            "about",
-            "contacts",
-            "newsletter",
-            "placeholders",
-            "branding"
+            "website look",
+            "theme pages"
         ]
     },
     {
@@ -466,6 +479,16 @@
             "home page",
             "testimonials",
             "available now"
+        ]
+    },
+    {
+        "l": "FisHotel Theme > Shop Page",
+        "w": [
+            "shop page",
+            "shop",
+            "catalog",
+            "catalogue",
+            "category page"
         ]
     },
     {
@@ -479,12 +502,68 @@
         ]
     },
     {
+        "l": "FisHotel Theme > Cart Page",
+        "w": [
+            "cart",
+            "cart page",
+            "basket",
+            "empty cart",
+            "cart presets"
+        ]
+    },
+    {
         "l": "FisHotel Theme > Checkout page",
         "w": [
             "checkout page",
             "checkout text",
             "delivery date heading",
-            "button text"
+            "button text",
+            "place order button"
+        ]
+    },
+    {
+        "l": "FisHotel Theme > My Account",
+        "w": [
+            "my account",
+            "account page",
+            "customer account",
+            "account"
+        ]
+    },
+    {
+        "l": "FisHotel Theme > FAQ Page",
+        "w": [
+            "faq",
+            "faq page",
+            "questions",
+            "frequently asked"
+        ]
+    },
+    {
+        "l": "FisHotel Theme > About Page",
+        "w": [
+            "about",
+            "about page",
+            "about us"
+        ]
+    },
+    {
+        "l": "FisHotel Theme > Contacts Page",
+        "w": [
+            "contacts",
+            "contact",
+            "contact page",
+            "contact us"
+        ]
+    },
+    {
+        "l": "FisHotel Theme > Newsletter Page",
+        "w": [
+            "newsletter",
+            "newsletter page",
+            "sign up",
+            "signup",
+            "mailing list"
         ]
     },
     {
@@ -556,7 +635,7 @@
         ]
     },
     {
-        "l": "Theme tools (one-time jobs)",
+        "l": "FisHotel Theme > Theme tools (one-time jobs)",
         "w": [
             "theme update",
             "check for updates",
@@ -597,16 +676,17 @@
         ]
     },
     {
-        "l": "Batch Manager > Import Master Prices",
+        "l": "Batch Manager > Advanced Settings > Import Master Prices",
         "w": [
             "import prices",
             "import master prices",
+            "price import",
             "price file",
             "price csv"
         ]
     },
     {
-        "l": "Batch Manager > Deposit product (Requests fee fallback)",
+        "l": "Batch Manager > Advanced Settings > Deposit product (Requests fee fallback)",
         "w": [
             "deposit product",
             "wallet deposit",
@@ -670,7 +750,46 @@
             "open orders",
             "order",
             "delivery date on an order",
-            "pickup tick"
+            "pickup tick",
+            "refund",
+            "refunds",
+            "refund an order"
+        ]
+    },
+    {
+        "l": "Customers (WooCommerce)",
+        "w": [
+            "customers",
+            "customer",
+            "customer list",
+            "customer details"
+        ]
+    },
+    {
+        "l": "Products (WooCommerce)",
+        "w": [
+            "products",
+            "all products",
+            "product list",
+            "add product",
+            "new product"
+        ]
+    },
+    {
+        "l": "Coupons (WooCommerce)",
+        "w": [
+            "coupon",
+            "coupons",
+            "discount code",
+            "discount codes"
+        ]
+    },
+    {
+        "l": "Code Snippets",
+        "w": [
+            "snippets",
+            "code snippets",
+            "snippet"
         ]
     },
     {

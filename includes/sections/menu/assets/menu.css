@@ -16,9 +16,9 @@
 /* Grey group headings: drawn on the first entry of each group, never links. */
 #adminmenu .wp-submenu li.fh-g-first::before {
 	display: block;
-	padding: 10px 12px 3px 12px;
+	padding: 10px 8px 3px 12px;
 	font-size: 10px;
-	letter-spacing: 0.8px;
+	letter-spacing: 0.5px;
 	font-weight: 600;
 	line-height: 1.2;
 	text-transform: uppercase;
@@ -29,6 +29,40 @@
 	padding-top: 4px;
 }
 
+/* A label's hint in brackets: smaller, so the page heading leads ("Scan Combinable (combine orders)"). */
+#adminmenu .wp-submenu .fh-hint {
+	font-size: 11px;
+	opacity: 0.75;
+}
+
+/*
+ * The hover flyout (FisHotel shut on another page, or the sidebar folded) is
+ * taller than most screens: it scrolls instead of running below the screen.
+ * On a phone the menu opens in place and is left as it is.
+ */
+#adminmenu li.toplevel_page_fishotel-misc.wp-not-current-submenu .wp-submenu,
+.folded #adminmenu li.toplevel_page_fishotel-misc .wp-submenu {
+	max-height: calc(100vh - 80px);
+	overflow-y: auto;
+	overscroll-behavior: contain;
+}
+
+@media screen and (max-width: 960px) and (min-width: 783px) {
+	.auto-fold #adminmenu li.toplevel_page_fishotel-misc .wp-submenu {
+		max-height: calc(100vh - 80px);
+		overflow-y: auto;
+		overscroll-behavior: contain;
+	}
+}
+
+@media screen and (max-width: 782px) {
+	.auto-fold #adminmenu li.toplevel_page_fishotel-misc.wp-not-current-submenu .wp-submenu,
+	.auto-fold #adminmenu li.toplevel_page_fishotel-misc .wp-submenu {
+		max-height: none;
+		overflow-y: visible;
+	}
+}
+
 /* The box at the top of the menu. */
 #adminmenu li.fh-where {
 	padding: 8px 10px 6px 10px;
@@ -36,6 +70,14 @@
 
 .folded #adminmenu li.fh-where {
 	padding: 6px 8px;
+}
+
+/* The menu box keeps its look on every screen, also where another plugin styles search boxes with !important. */
+#adminmenu li.fh-where input.fh-where-menu {
+	background: #fff url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'><path fill='%23646970' d='M12.14 4.18c1.87 1.87 2.11 4.75.72 6.89l3.4 3.4-1.41 1.41-3.4-3.4A5.5 5.5 0 0 1 4.18 4.18a5.5 5.5 0 0 1 7.96 0zm-1.41 6.55a3.5 3.5 0 1 0-4.95-4.95 3.5 3.5 0 0 0 4.95 4.95z'/></svg>") no-repeat 6px 50% / 16px !important;
+	border: 1px solid #8c8f94 !important;
+	color: #1d2327 !important;
+	border-radius: 4px !important;
 }
 
 #adminmenu li.fh-where input,
@@ -123,6 +165,7 @@
 
 .fh-oldnew h2 {
 	margin: 0 0 4px;
+	color: inherit;
 }
 
 .fh-oldnew p {
@@ -172,6 +215,12 @@ body.fh-dark-admin .fh-where-page input.fh-where-input,
 	color: #e0e0e0;
 	background-color: #1a1a1a;
 	border-color: #5a5a5a;
+}
+
+body.fh-dark-admin #adminmenu li.fh-where input.fh-where-menu {
+	background-color: #1a1a1a !important;
+	border-color: #5a5a5a !important;
+	color: #e0e0e0 !important;
 }
 
 body.fh-dark-admin #adminmenu li.fh-where input::placeholder,

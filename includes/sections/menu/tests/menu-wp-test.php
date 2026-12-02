@@ -22,6 +22,14 @@ fh_require( 'class-menu.php' );
 
 use FisHotel\Misc\Sections\Menu\Menu;
 
+/** Batch Manager's pickup switch (FisHotel_Pickup::enabled()), as a test sets it. */
+class FisHotel_Pickup {
+	public static $on = false;
+	public static function enabled() {
+		return self::$on;
+	}
+}
+
 function fh_top( $slug ) {
 	foreach ( $GLOBALS['menu'] as $item ) {
 		if ( $slug === $item[2] ) {
@@ -73,7 +81,87 @@ $fh_menu = $GLOBALS['menu'];
 $fh_sub  = $GLOBALS['submenu'];
 Menu::rebuild();
 check( 'someone who cannot manage the shop: every menu exactly as today', $fh_menu === $GLOBALS['menu'] && $fh_sub === $GLOBALS['submenu'] );
-$GLOBALS['fh_caps'] = array( 'manage_options' => true, 'manage_woocommerce' => true, 'edit_posts' => true, 'read' => true );
+$GLOBALS['fh_enqueued'] = array();
+Menu::enqueue( 'index.php' );
+ob_start();
+Menu::today_box();
+Menu::dashboard_box();
+$fh_printed = ob_get_clean();
+check( '… and no box, no word list, no table for them', array() === $GLOBALS['fh_enqueued'] && '' === $fh_printed );
+fh_seed_admin( array( 'batch', 'st', 'theme' ) );
+$GLOBALS['fh_caps']                  = array( 'manage_woocommerce' => true, 'read' => true );
+$GLOBALS['submenu']['fishotel-misc'] = array(); // every section off, and Tools home is for admins
+$GLOBALS['fh_post_types']            = array();
+$fh_menu = $GLOBALS['menu'];
+$fh_sub  = $GLOBALS['submenu'];
+Menu::rebuild();
+check( 'a shop manager with nothing to open: no empty "FisHotel" menu, every menu as today', $fh_menu === $GLOBALS['menu'] && $fh_sub === $GLOBALS['submenu'] );
+$GLOBALS['fh_caps'] = fh_admin_caps();
+
+echo "\nHouse Account on every page\n";
+// Batch registers fishotel-wallets with no parent, so WordPress names its page hook after the parent of the
+// page being shown: dashboard_page_… on the Dashboard, woocommerce_page_… on Orders, admin_page_… on Today.
+foreach ( array( 'dashboard', 'woocommerce', 'group-orders', 'admin' ) as $fh_prefix ) {
+	fh_seed_admin();
+	unset( $GLOBALS['_registered_pages']['admin_page_fishotel-wallets'] );
+	$GLOBALS['_registered_pages'][ $fh_prefix . '_page_fishotel-wallets' ] = true;
+	Menu::rebuild();
+	check( "registered as {$fh_prefix}_page_fishotel-wallets: House Account is in the menu and found by \"wallet\"", in_array( 'admin.php?page=fishotel-wallets', array_column( $GLOBALS['submenu']['fishotel-misc'], 2 ), true ) && in_array( 'House Account (customer balances)', array_column( Menu::where_rows(), 'label' ), true ) );
+}
+fh_seed_admin();
+unset( $GLOBALS['_registered_pages']['admin_page_fishotel-wallets'] );
+$GLOBALS['_registered_pages']['admin_page_fishotel-wallets-old'] = true;
+$GLOBALS['_registered_pages']['dashboard_page_other-fishotel-wallets'] = true;
+Menu::rebuild();
+check( '… but not when only a page with a longer name is there', ! in_array( 'admin.php?page=fishotel-wallets', array_column( $GLOBALS['submenu']['fishotel-misc'], 2 ), true ) );
+
+echo "\nA page a later release adds under a hidden menu\n";
+fh_seed_admin();
+$GLOBALS['submenu']['fst-dashboard'][] = array( 'Returns', 'manage_woocommerce', 'fst-returns', 'Returns' );
+$GLOBALS['_registered_pages']['shiptracker_page_fst-returns'] = true;
+Menu::rebuild();
+check( 'it stays in the sidebar: a plain link at the end of FisHotel', 'admin.php?page=fst-returns' === end( $GLOBALS['submenu']['fishotel-misc'] )[2] );
+$GLOBALS['plugin_page'] = 'fst-returns';
+$GLOBALS['typenow']     = '';
+$fh_pf                  = apply_filters( 'parent_file', 'fst-dashboard' );
+check( '… it lights on its page', 'fishotel-misc' === $fh_pf && 'admin.php?page=fst-returns' === apply_filters( 'submenu_file', null, $fh_pf ) );
+do_action( 'adminmenu' );
+$GLOBALS['plugin_page'] = null;
+$fh_ret = array_values( array_filter( Menu::where_rows(), function ( $r ) { return 'admin.php?page=fst-returns' === $r['url']; } ) );
+check( '… and "Where is it?" finds it by its name', 1 === count( $fh_ret ) && 'Returns' === $fh_ret[0]['label'] && in_array( 'returns', $fh_ret[0]['words'], true ) );
+
+echo "\nWhich search results a person gets\n";
+fh_seed_admin();
+fh_as_shop_manager();
+Menu::rebuild();
+check( 'a page check asks the page\'s capability (FH Boards is admins only)', false === Menu::check_ok( array( 'page', 'fh-boards', 'fh-boards' ) ) && true === Menu::check_ok( array( 'page', 'fst-settings', 'fst-dashboard' ) ) );
+$GLOBALS['fh_post_types']['fishotel_secret'] = 'edit_secrets';
+check( 'a post type check asks the post type\'s capability', false === Menu::check_ok( array( 'cpt', 'fishotel_secret' ) ) && true === Menu::check_ok( array( 'cpt', 'product' ) ) );
+check( 'a capability check: an empty or missing capability is never enough', false === Menu::check_ok( array( 'cap', '' ) ) && false === Menu::check_ok( array( 'cap' ) ) && false === Menu::check_ok( array( 'cap', 'manage_options' ) ) && true === Menu::check_ok( array( 'cap', 'manage_woocommerce' ) ) );
+$fh_l = array_column( Menu::where_rows(), 'label' );
+check( 'shop manager: WooCommerce\'s Customers, Coupons, Products and Orders, but not Code Snippets or Fish for sale at $0.00', array() === array_diff( array( 'Customers (WooCommerce)', 'Coupons (WooCommerce)', 'Products (WooCommerce)', 'Orders (WooCommerce)' ), $fh_l ) && ! in_array( 'Code Snippets', $fh_l, true ) && ! in_array( 'Fish for sale at $0.00 (Master Fish Library)', $fh_l, true ), implode( ' | ', $fh_l ) );
+unset( $GLOBALS['fh_caps']['edit_shop_orders'] );
+check( 'an orders check asks edit_shop_orders', false === Menu::check_ok( array( 'orders' ) ) );
+$GLOBALS['fh_caps'] = fh_admin_caps();
+fh_seed_admin();
+Menu::rebuild();
+$fh_l = array_column( Menu::where_rows(), 'label' );
+check( 'admin: Code Snippets and the theme\'s pages too', array() === array_diff( array( 'Code Snippets', 'FisHotel Theme > FAQ Page', 'FisHotel Theme > Cart Page', 'FisHotel Theme > My Account', 'Clean Room > Species' ), $fh_l ), implode( ' | ', $fh_l ) );
+fh_seed_admin( array( 'theme' ) );
+Menu::rebuild();
+check( '… only while the theme is there', ! array_intersect( array( 'FisHotel Theme > FAQ Page', 'FisHotel Theme > Cart Page' ), array_column( Menu::where_rows(), 'label' ) ) );
+
+echo "\nLocal pickups today only while there is a pickups panel\n";
+fh_seed_admin();
+Menu::rebuild();
+FisHotel_Pickup::$on = false;
+check( 'pickup off: not offered ("Delivery > Local pickup" is)', ! in_array( 'Local pickups today', array_column( Menu::where_rows(), 'label' ), true ) && in_array( 'Delivery > Local pickup', array_column( Menu::where_rows(), 'label' ), true ) );
+FisHotel_Pickup::$on = true;
+check( 'pickup on: offered', in_array( 'Local pickups today', array_column( Menu::where_rows(), 'label' ), true ) );
+fh_seed_admin( array( 'batch' ) );
+Menu::rebuild();
+check( '… never without Ship Day', ! in_array( 'Local pickups today', array_column( Menu::where_rows(), 'label' ), true ) );
+FisHotel_Pickup::$on = false;
 
 echo "\nHighlighting\n";
 fh_seed_admin();
@@ -116,11 +204,33 @@ check( 'menu.css and menu.js, pinned to the plugin version', isset( $GLOBALS['fh
 check( 'the word list is printed into the page (no server request)', 0 === strpos( $fh_inline, 'window.fhWhere = ' ) );
 $fh_data = json_decode( (string) substr( $fh_inline, strlen( 'window.fhWhere = ' ), -1 ), true );
 $fh_l    = array_column( (array) ( isset( $fh_data['rows'] ) ? $fh_data['rows'] : array() ), 'l' );
+$fh_urls = array_column( (array) ( isset( $fh_data['rows'] ) ? $fh_data['rows'] : array() ), 'u' );
+check( 'Batch Manager before 10.41 (no FISHOTEL_VERSION here): Holidays is a text link, not an id', in_array( 'http://example.test/wp-admin/admin.php?page=fishotel-shipping#:~:text=Holidays', $fh_urls, true ) && ! in_array( 'http://example.test/wp-admin/admin.php?page=fishotel-shipping#fishotel-holidays', $fh_urls, true ) );
+define( 'FISHOTEL_VERSION', '10.41' );
+check( '… Batch Manager 10.41: the id', in_array( 'admin.php?page=fishotel-shipping#fishotel-holidays', array_column( Menu::where_rows(), 'url' ), true ) );
 check( 'it holds the pages that exist, and words other plugins add', in_array( 'Delivery > UPS holidays', $fh_l, true ) && in_array( 'Email sending (FisHotel SMTP)', $fh_l, true ) && in_array( 'Forum (FH Boards)', $fh_l, true ) && in_array( 'Gift cards', $fh_l, true ) );
 $fh_css = isset( $GLOBALS['fh_enqueued']['inline_style']['fishotel-menu'] ) ? $GLOBALS['fh_enqueued']['inline_style']['fishotel-menu'] : '';
 check( 'grey group headings, one per group, drawn by CSS (not links)', 7 === substr_count( $fh_css, 'content:' ) && false !== strpos( $fh_css, '"Ship Day & pickups"' ) );
 $fh_menu_css = (string) @file_get_contents( FISHOTEL_MISC_PATH . 'includes/sections/menu/assets/menu.css' );
 check( 'Dark admin colours for the headings, the box and the list', false !== strpos( $fh_menu_css, 'body.fh-dark-admin #adminmenu' ) && false !== strpos( $fh_menu_css, 'body.fh-dark-admin .fh-where-panel' ) );
+/** The declarations of the first rule whose selector list holds $selector. */
+function fh_css_rule( $css, $selector ) {
+	$css = (string) preg_replace( '#/\*.*?\*/#s', '', $css );
+	if ( preg_match_all( '#([^{}]+)\{([^{}]*)\}#', $css, $m, PREG_SET_ORDER ) ) {
+		foreach ( $m as $rule ) {
+			if ( in_array( $selector, array_map( 'trim', explode( ',', $rule[1] ) ), true ) ) {
+				return $rule[2];
+			}
+		}
+	}
+	return '';
+}
+check( 'the "Menus moved" heading takes the page\'s own text colour (readable with Dark admin off)', (bool) preg_match( '#color:\s*inherit#', fh_css_rule( $fh_menu_css, '.fh-oldnew h2' ) ) );
+$fh_fly = fh_css_rule( $fh_menu_css, '#adminmenu li.toplevel_page_fishotel-misc.wp-not-current-submenu .wp-submenu' );
+check( 'the hover flyout never runs below the screen: it scrolls', false !== strpos( $fh_fly, 'max-height' ) && false !== strpos( $fh_fly, '100vh' ) && (bool) preg_match( '#overflow-y:\s*auto#', $fh_fly ) && '' !== fh_css_rule( $fh_menu_css, '.folded #adminmenu li.toplevel_page_fishotel-misc .wp-submenu' ) );
+$fh_box = fh_css_rule( $fh_menu_css, '#adminmenu li.fh-where input.fh-where-menu' );
+check( 'the menu box keeps its look on Batch\'s fish screens (whose search-box rule is !important)', (bool) preg_match( '#^\s*background:.*url\(.*\)[^;\n]*!important;\s*$#m', $fh_box ) && (bool) preg_match( '#border:[^;]*!important#', $fh_box ) && (bool) preg_match( '#color:[^;]*!important#', $fh_box ) && (bool) preg_match( '#background[^;]*!important#', fh_css_rule( $fh_menu_css, 'body.fh-dark-admin #adminmenu li.fh-where input.fh-where-menu' ) ) );
+check( 'a label\'s hint is smaller', false !== strpos( fh_css_rule( $fh_menu_css, '#adminmenu .wp-submenu .fh-hint' ), 'font-size' ) );
 
 fh_seed_admin( array( 'batch', 'st' ) );
 $GLOBALS['fh_hooks']['fishotel_where_is_it'] = array();
@@ -141,6 +251,8 @@ Menu::dashboard_box();
 $fh_table = ob_get_clean();
 check( 'Tools home: the box and the "Old place → new place" table', false !== strpos( $fh_table, 'fh-where-input' ) && false !== strpos( $fh_table, 'Old place' ) && false !== strpos( $fh_table, 'Group Orders → Delivery' ) && false !== strpos( $fh_table, 'FisHotel › Shipping › Delivery (days, holidays, pickup)' ) && false !== strpos( $fh_table, 'ShipTracker → Settings' ) );
 check( '… its links open the pages', false !== strpos( $fh_table, 'href="http://example.test/wp-admin/admin.php?page=fishotel-shipping"' ) );
+check( '… how to reach the box from any page, and that the other pages kept their names', false !== strpos( $fh_table, 'point at FisHotel' ) && false !== strpos( $fh_table, 'Every other FisHotel Tools page keeps its name' ) );
+check( '… House Account\'s old place reads as a place', false !== strpos( $fh_table, '<td>Group Orders → Batches → Wallets tab</td>' ) && false === strpos( $fh_table, 'no menu entry' ) );
 fh_seed_admin( array( 'batch' ) );
 Menu::rebuild();
 ob_start();

@@ -66,6 +66,13 @@ class Menu {
 	private static $shown = array();
 
 	/**
+	 * Pages under the hidden menus that the map does not know (Builder::extras()).
+	 *
+	 * @var array
+	 */
+	private static $extras = array();
+
+	/**
 	 * The capability of each hidden top menu, read before it left $menu.
 	 *
 	 * @var array<string, string>
@@ -135,6 +142,7 @@ class Menu {
 		self::$caps    = array();
 		self::$lit     = '';
 		self::$removed = array();
+		self::$extras  = array();
 
 		if ( ! is_array( $menu ) || ! current_user_can( Map::TOP_CAP ) ) {
 			return;
@@ -150,14 +158,16 @@ class Menu {
 			return;
 		}
 
-		$own = isset( $submenu[ Map::PARENT ] ) && is_array( $submenu[ Map::PARENT ] ) ? $submenu[ Map::PARENT ] : array();
-		$out = Builder::rows( $own, array( __CLASS__, 'entry_exists' ), array( __CLASS__, 'entry_cap' ), 'current_user_can' );
+		$own    = isset( $submenu[ Map::PARENT ] ) && is_array( $submenu[ Map::PARENT ] ) ? $submenu[ Map::PARENT ] : array();
+		$extras = Builder::extras( is_array( $submenu ) ? $submenu : array() );
+		$out    = Builder::rows( $own, array( __CLASS__, 'entry_exists' ), array( __CLASS__, 'entry_cap' ), 'current_user_can', $extras );
 		if ( ! $out['shown'] ) {
 			return; // Nothing this person may open: today's menus stay.
 		}
 
 		$submenu[ Map::PARENT ] = $out['rows']; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- the point of the section.
 		self::$shown            = $out['shown'];
+		self::$extras           = $extras;
 
 		$menu[ $top ][0] = __( 'FisHotel', 'fishotel-misc-plugin' ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
 		$menu[ $top ][1] = Map::TOP_CAP;
@@ -206,14 +216,35 @@ class Menu {
 	 * Whether WordPress registered a page for this request (it registers a
 	 * submenu page only for people who may open it).
 	 *
+	 * A hidden page (no parent, like Batch Manager's House Account) is named
+	 * by WordPress after the parent of the page being shown —
+	 * dashboard_page_fishotel-wallets on the Dashboard, woocommerce_page_… on
+	 * Orders, admin_page_… on Today — so any "<prefix>_page_<slug>" counts.
+	 *
 	 * @param string $slug   Page slug.
 	 * @param string $parent Old parent ('' = hidden page).
 	 * @return bool
 	 */
 	public static function page_exists( $slug, $parent ) {
 		global $admin_page_hooks, $_registered_pages;
+		if ( ! is_array( $_registered_pages ) ) {
+			return false;
+		}
 		$hooks = is_array( $admin_page_hooks ) ? $admin_page_hooks : array();
-		return is_array( $_registered_pages ) && isset( $_registered_pages[ Map::hook_name( $slug, $parent, $hooks ) ] );
+		if ( isset( $_registered_pages[ Map::hook_name( $slug, $parent, $hooks ) ] ) ) {
+			return true;
+		}
+		if ( '' !== (string) $parent ) {
+			return false;
+		}
+		$end = '_page_' . $slug;
+		foreach ( array_keys( $_registered_pages ) as $hook ) {
+			$hook = (string) $hook;
+			if ( strlen( $hook ) > strlen( $end ) && substr( $hook, -strlen( $end ) ) === $end && false === strpos( substr( $hook, 0, -strlen( $end ) ), '_page_' ) ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**
@@ -317,7 +348,7 @@ class Menu {
 				'placeholder' => __( 'Where is it?', 'fishotel-misc-plugin' ),
 				'label'       => __( 'Where is it? Find a FisHotel page by a word', 'fishotel-misc-plugin' ),
 				'heading'     => __( 'Where is it?', 'fishotel-misc-plugin' ),
-				'none'        => __( 'Nothing found. Try another word.', 'fishotel-misc-plugin' ),
+				'none'        => __( 'Nothing found. Try another word. WooCommerce\'s own menus (Orders, Customers, Products, Coupons) did not move.', 'fishotel-misc-plugin' ),
 			),
 		);
 		wp_add_inline_script( 'fishotel-menu', 'window.fhWhere = ' . wp_json_encode( $data ) . ';', 'before' );
@@ -352,7 +383,20 @@ class Menu {
 		 * @param array $rows The rows.
 		 */
 		$rows    = apply_filters( 'fishotel_where_is_it', Where::rows( $batch_ids ) );
-		$visible = Where::visible( is_array( $rows ) ? $rows : array(), array( __CLASS__, 'check_ok' ) );
+		$rows = is_array( $rows ) ? $rows : array();
+		foreach ( self::$extras as $x ) {
+			$name = trim( (string) preg_replace( '/\s+/', ' ', wp_strip_all_tags( (string) preg_replace( '#<span.*#s', '', $x['label'] ) ) ) );
+			if ( '' !== $name ) {
+				$rows[] = array(
+					'label' => $name,
+					'url'   => $x['target'],
+					'group' => 'tools',
+					'words' => array( $name, wp_strip_all_tags( $x['title'] ) ),
+					'check' => array( 'entry', 'extra:' . $x['slug'] ),
+				);
+			}
+		}
+		$visible = Where::visible( $rows, array( __CLASS__, 'check_ok' ) );
 		foreach ( $visible as $i => $r ) {
 			if ( array( 'entry', 'ship-day' ) === $r['check'] && isset( self::$shown['ship-day'] ) && false !== strpos( self::$shown['ship-day'], '.php' ) ) {
 				$visible[ $i ]['url'] = self::$shown['ship-day']; // Misc's old Ship Day link (Batch before 10.34).
@@ -382,7 +426,10 @@ class Menu {
 			case 'orders':
 				return post_type_exists( 'shop_order' ) && current_user_can( 'edit_shop_orders' );
 			case 'cap':
-				return isset( $check[1] ) && '' !== (string) $check[1] && current_user_can( $check[1] );
+				return isset( $check[1] ) && is_string( $check[1] ) && '' !== $check[1] && current_user_can( $check[1] );
+			case 'pickup':
+				// Ship Day shows its pickups panel while Batch Manager's local pickup is switched on.
+				return self::check_ok( array( 'page', 'fishotel-ship-day', Map::PARENT ) ) && class_exists( '\FisHotel_Pickup' ) && is_callable( array( '\FisHotel_Pickup', 'enabled' ) ) && (bool) \FisHotel_Pickup::enabled();
 		}
 		return false;
 	}
@@ -423,7 +470,7 @@ class Menu {
 		?>
 		<div class="fh-oldnew">
 			<h2><?php esc_html_e( 'Menus moved: old place → new place', 'fishotel-misc-plugin' ); ?></h2>
-			<p><?php esc_html_e( 'One FisHotel menu is on. Every page keeps its address. Steps that name an old menu still lead to the same page: find it here or type a word in "Where is it?". Switch "One FisHotel menu" off below to get the old menus back.', 'fishotel-misc-plugin' ); ?></p>
+			<p><?php esc_html_e( 'One FisHotel menu is on. Every page keeps its address. Steps that name an old menu still lead to the same page: find it here or type a word in "Where is it?". On any other page, point at FisHotel in the sidebar, then type in the "Where is it?" box at the top of the list that opens. Switch "One FisHotel menu" off below (last group, SITE) to get the old menus back.', 'fishotel-misc-plugin' ); ?></p>
 			<table>
 				<thead>
 					<tr>
@@ -440,6 +487,7 @@ class Menu {
 					<?php endforeach; ?>
 				</tbody>
 			</table>
+			<p class="fh-oldnew-note"><?php esc_html_e( 'Every other FisHotel Tools page keeps its name; it is now under FisHotel.', 'fishotel-misc-plugin' ); ?></p>
 		</div>
 		<?php
 	}

@@ -75,7 +75,7 @@ class Map {
 	 * The entries, in menu order. Each label starts with the heading the
 	 * page itself shows (plan part 2, [changed]).
 	 *
-	 * @return array<int, array{key: string, group: string, label: string, kind: string, slug: string, parent: string, alt: string[], old: string}>
+	 * @return array<int, array{key: string, group: string, label: string, kind: string, slug: string, parent: string, alt: string[], old: string, cap: string}>
 	 */
 	public static function entries() {
 		$tools = __( 'FisHotel Tools', 'fishotel-misc-plugin' );
@@ -100,7 +100,7 @@ class Map {
 			array( 'lost-fish', 'customers', __( 'Lost Fish', 'fishotel-misc-plugin' ), 'own', 'fishotel-misc-lost-fish', self::PARENT, $tools . ' → Lost Fish' ),
 			array( 'sticker-giveaway', 'customers', __( 'Sticker Giveaway', 'fishotel-misc-plugin' ), 'own', 'fishotel-misc-sticker-giveaway', self::PARENT, $tools . ' → Sticker Giveaway' ),
 			array( 'lottery-draw', 'customers', __( 'Lottery Draw', 'fishotel-misc-plugin' ), 'own', 'fishotel-misc-lottery-draw', self::PARENT, $tools . ' → Lottery Draw' ),
-			array( 'house-account', 'customers', __( 'House Account', 'fishotel-misc-plugin' ), 'page', 'fishotel-wallets', '', __( 'no menu entry (Group Orders → Batches → Wallets tab)', 'fishotel-misc-plugin' ) ),
+			array( 'house-account', 'customers', __( 'House Account', 'fishotel-misc-plugin' ), 'page', 'fishotel-wallets', '', 'Group Orders → Batches → Wallets tab' ),
 
 			array( 'clean-room', 'fish', __( 'Clean Room', 'fishotel-misc-plugin' ), 'own', 'fishotel-misc-clean-room', self::PARENT, $tools . ' → Clean Room' ),
 			array( 'coming-soon', 'fish', __( 'Coming Soon', 'fishotel-misc-plugin' ), 'own', 'fishotel-misc-coming-soon', self::PARENT, $tools . ' → Coming Soon' ),
@@ -133,6 +133,10 @@ class Map {
 				// Misc's own "Ship Day" link for a Batch Manager before 10.34 (Today, class-today.php) is the Ship Day row.
 				'alt'    => 'ship-day' === $r[0] ? array( 'admin.php?page=fishotel-invoicing&tab=ship-day' ) : array(),
 				'old'    => $r[6],
+				// The entry's own capability on top of its page's. The Master Fish Library opens for anyone who
+				// may edit posts, but its "Fish for sale at $0.00" list shows to admins only, so the entry is
+				// theirs (shop managers can still open the library by its address, as today).
+				'cap'    => 'zero-price' === $r[0] ? 'manage_options' : '',
 			);
 		}
 		return $out;
@@ -194,6 +198,21 @@ class Map {
 			$out[ $slug ] = 'batch';
 		}
 		return $out;
+	}
+
+	/**
+	 * Every page slug the map knows under the three hidden menus (an entry,
+	 * a page that lights an entry, or a hidden menu itself). A page a later
+	 * release adds there is not in this list (Builder::extras()).
+	 *
+	 * @return string[]
+	 */
+	public static function known_slugs() {
+		$out = array_merge( self::HIDE, array_keys( self::light_pages() ) );
+		foreach ( self::entries() as $e ) {
+			$out[] = $e['slug'];
+		}
+		return array_values( array_unique( $out ) );
 	}
 
 	/**

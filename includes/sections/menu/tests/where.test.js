@@ -64,5 +64,8 @@ for (const c of cases) {
 
 console.log('\nThe list is shown safely');
 check('a name is written as text, never as HTML', W.escape('<img src=x onerror=1> & "q"') === '&lt;img src=x onerror=1&gt; &amp; &quot;q&quot;');
+const html = typeof W.resultHtml === 'function' ? W.resultHtml({ u: 'https://x.test/wp-admin/admin.php?page=a" onmouseover="alert(1)', l: '<img src=x onerror=1>', p: '<b>p</b>' }, true) : '';
+check('a result link: its address, name and place are all written as text (a " in an address cannot add an attribute)',
+	html === '<a class="fh-r is-picked" href="https://x.test/wp-admin/admin.php?page=a&quot; onmouseover=&quot;alert(1)"><b>&lt;img src=x onerror=1&gt;</b><small>&lt;b&gt;p&lt;/b&gt;</small></a>', html);
 
 done();

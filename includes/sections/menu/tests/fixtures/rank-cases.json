@@ -1,5 +1,5 @@
 [
-  { "q": "holiday", "top": ["Delivery (days, holidays, pickup)", "Delivery > UPS holidays", "Delivery > Blocked dates", "Announcer (announcements)"] },
+  { "q": "holiday", "top": ["Delivery (days, holidays, pickup)", "Delivery > UPS holidays", "Delivery > Blocked dates", "Delivery > Local pickup", "Announcer (announcements)"] },
   { "q": "pickup", "top": ["Local pickups today", "Delivery > Local pickup"] },
   { "q": "sticker", "top": ["Sticker Giveaway"] },
   { "q": "letter", "top": ["ShipTracker settings > Letters"] },
@@ -9,5 +9,22 @@
   { "q": "$0", "top": ["Fish for sale at $0.00 (Master Fish Library)"] },
   { "q": "weather", "top": ["Weather"] },
   { "q": "smtp", "top": ["Email sending (FisHotel SMTP)"] },
-  { "q": "casino", "top": ["Batch Manager (old group orders, price import)"] }
+  { "q": "casino", "top": ["Batch Manager (old group orders, price import)"] },
+  { "q": "refund", "top": ["Orders (WooCommerce)"] },
+  { "q": "label", "top": ["Ship Day (pick list, paperwork)"] },
+  { "q": "label printer", "top": ["Ship Day (pick list, paperwork)"] },
+  { "q": "theme", "top": ["FisHotel Theme (website look)"] },
+  { "q": "faq", "top": ["FisHotel Theme > FAQ Page"] },
+  { "q": "cart", "top": ["FisHotel Theme > Cart Page"] },
+  { "q": "about", "top": ["FisHotel Theme > About Page"] },
+  { "q": "newsletter", "top": ["FisHotel Theme > Newsletter Page"] },
+  { "q": "my account", "top": ["FisHotel Theme > My Account"] },
+  { "q": "homepage", "top": ["FisHotel Theme > Homepage"] },
+  { "q": "species", "top": ["Clean Room > Species", "Fish for sale at $0.00 (Master Fish Library)"] },
+  { "q": "customers", "top": ["Customers (WooCommerce)"] },
+  { "q": "coupon", "top": ["Coupons (WooCommerce)"] },
+  { "q": "products", "top": ["Products (WooCommerce)"] },
+  { "q": "dark", "top": ["Tools home & on/off switches"] },
+  { "q": "snippets", "top": ["FisHotel Snippets", "Code Snippets"] },
+  { "q": "price import", "top": ["Batch Manager > Advanced Settings > Import Master Prices"] }
 ]

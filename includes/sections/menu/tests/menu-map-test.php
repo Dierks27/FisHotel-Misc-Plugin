@@ -47,7 +47,10 @@ function fh_labels( array $rows, $visible_only = true ) {
 		if ( $visible_only && false !== strpos( isset( $r[4] ) ? $r[4] : '', 'fh-menu-hidden' ) ) {
 			continue;
 		}
-		$out[] = trim( preg_replace( '#<span.*#s', '', $r[0] ) );
+		// The menu draws a label's hint in brackets smaller ("Scan Combinable <span class="fh-hint">(combine
+		// orders)</span>") and keeps a count bubble; the words are the plan's label.
+		$text  = preg_replace( '#<span class="(?:awaiting-mod|update-plugins|count)[^"]*".*#s', '', $r[0] );
+		$out[] = trim( str_replace( "\u{2011}", '-', html_entity_decode( strip_tags( $text ), ENT_QUOTES ) ) );
 	}
 	return $out;
 }
@@ -117,13 +120,16 @@ fh_seed_admin();
 $fh_out = fh_build();
 check( 'the 32 entries in plan order', $fh_plan === fh_labels( $fh_out['rows'] ), implode( ' | ', fh_labels( $fh_out['rows'] ) ) );
 $fh_rows = array_column( $fh_out['rows'], null, 2 );
-check( 'Misc\'s own rows keep slug, capability and page title (only the label changes)', 'manage_options' === $fh_rows['fishotel-misc'][1] && 'Dashboard' === $fh_rows['fishotel-misc'][3] && 'Tools home & on/off' === $fh_rows['fishotel-misc'][0] && 'manage_options' === $fh_rows['fishotel-ship-day'][1] && 'Med listings' === $fh_rows['fishotel-misc-med-listings'][3] );
+check( 'Misc\'s own rows keep slug, capability and page title (only the label changes)', 'manage_options' === $fh_rows['fishotel-misc'][1] && 'Dashboard' === $fh_rows['fishotel-misc'][3] && 'Tools home &amp; on/off' === $fh_rows['fishotel-misc'][0] && 'manage_options' === $fh_rows['fishotel-ship-day'][1] && 'Med listings' === $fh_rows['fishotel-misc-med-listings'][3] );
 check( 'Lost Fish keeps its red count', 'Lost Fish <span class="awaiting-mod">3</span>' === $fh_rows['fishotel-misc-lost-fish'][0] );
-check( 'other projects\' pages: plain links with their own capability', 'manage_woocommerce' === $fh_rows['admin.php?page=fst-analytics'][1] && 'manage_options' === $fh_rows['admin.php?page=fishotel-shipping'][1] && 'manage_woocommerce' === $fh_rows['admin.php?page=fishotel-scan-combinable'][1] && 'manage_options' === $fh_rows['admin.php?page=fishotel-wallets'][1] && 'edit_posts' === $fh_rows['edit.php?post_type=fish_master'][1] );
+check( 'other projects\' pages: plain links with their own capability', 'manage_woocommerce' === $fh_rows['admin.php?page=fst-analytics'][1] && 'manage_options' === $fh_rows['admin.php?page=fishotel-shipping'][1] && 'manage_woocommerce' === $fh_rows['admin.php?page=fishotel-scan-combinable'][1] && 'manage_options' === $fh_rows['admin.php?page=fishotel-wallets'][1] && 'manage_options' === $fh_rows['edit.php?post_type=fish_master'][1] );
+check( 'the hint in brackets is drawn smaller; the label starts with the page heading as before', 'Scan Combinable <span class="fh-hint">(combine orders)</span>' === $fh_rows['admin.php?page=fishotel-scan-combinable'][0] && 'Today' === $fh_rows['fishotel-misc-today'][0] && 'Batch Manager <span class="fh-hint">(old group orders, price import)</span>' === $fh_rows['admin.php?page=fishotel-batch-hq'][0], $fh_rows['admin.php?page=fishotel-scan-combinable'][0] );
+check( '… "(clean-up)" never breaks at its hyphen', false !== strpos( $fh_rows['fishotel-misc-med-listings'][0], "(clean\u{2011}up)" ) );
+check( '… and a count bubble stays after the label', 'Lost Fish <span class="awaiting-mod">3</span>' === $fh_rows['fishotel-misc-lost-fish'][0] );
 $fh_starts = array();
 foreach ( $fh_out['rows'] as $r ) {
 	if ( preg_match( '#\bfh-g-first\b#', isset( $r[4] ) ? $r[4] : '' ) && preg_match( '#\bfh-g-(?!first\b)([a-z]+)\b#', $r[4], $g ) ) {
-		$fh_starts[] = $g[1] . ':' . trim( preg_replace( '#<span.*#s', '', $r[0] ) );
+		$fh_starts[] = $g[1] . ':' . fh_labels( array( $r ) )[0];
 	}
 }
 check( 'a group heading on the first entry of each group', array( 'start:Today', 'shipday:Ship Day', 'shipping:Shipments', 'customers:Invoices', 'fish:Clean Room', 'website:FisHotel Theme (website look)', 'tools:Health' ) === $fh_starts, implode( ', ', $fh_starts ) );
@@ -145,7 +151,7 @@ check( 'another theme: no Scan Combinable, Medication Store, FisHotel Theme or T
 fh_seed_admin( array( 'batch', 'st', 'theme' ) );
 $GLOBALS['submenu']['fishotel-misc'] = array_values( array_filter( $GLOBALS['submenu']['fishotel-misc'], function ( $r ) { return 'fishotel-misc-today' !== $r[2]; } ) );
 $fh_out = fh_build();
-check( 'only Misc, Today off: START begins at Tools home, with the heading', 'Tools home & on/off' === $fh_out['rows'][0][0] && 'fh-g fh-g-start fh-g-first' === $fh_out['rows'][0][4], $fh_out['rows'][0][4] );
+check( 'only Misc, Today off: START begins at Tools home, with the heading', 'Tools home &amp; on/off' === $fh_out['rows'][0][0] && 'fh-g fh-g-start fh-g-first' === $fh_out['rows'][0][4], $fh_out['rows'][0][4] );
 check( '… and every link left is a Misc page', array() === array_filter( $fh_out['rows'], function ( $r ) { return false !== strpos( $r[2], 'admin.php?page=' ); } ) );
 
 echo "\nThe hidden-row rule\n";
@@ -172,7 +178,8 @@ fh_as_shop_manager();
 $fh_out = fh_build();
 $fh_l   = fh_labels( $fh_out['rows'] );
 check( 'shop manager: no manage_options page (Tools home, Ship Day, Delivery, House Account, Health, Snippets, Visitor Stats, Announcer, theme pages, Batch Manager)', ! array_intersect( array( 'Tools home & on/off', 'Ship Day', 'Delivery (days, holidays, pickup)', 'House Account', 'Health', 'FisHotel Snippets', 'Visitor Stats', 'Announcer (announcements)', 'FisHotel Theme (website look)', 'Medication Store', 'Theme tools', 'Batch Manager (old group orders, price import)' ), $fh_l ), implode( ' | ', $fh_l ) );
-check( '… but Today, ShipTracker\'s pages, Scan Combinable and the $0.00 list', array( 'Today', 'Packing', 'Foam Cuts', 'Weather', 'Scan Combinable (combine orders)', 'Shipments', 'Analytics (shipping)', 'ShipTracker settings' ) === array_slice( $fh_l, 0, 8 ) && in_array( 'Fish for sale at $0.00 (Master Fish Library)', $fh_l, true ) );
+check( '… but Today, ShipTracker\'s pages and Scan Combinable', array( 'Today', 'Packing', 'Foam Cuts', 'Weather', 'Scan Combinable (combine orders)', 'Shipments', 'Analytics (shipping)', 'ShipTracker settings' ) === array_slice( $fh_l, 0, 8 ) );
+check( '… and not "Fish for sale at $0.00": that list shows to admins only (decided: the entry asks manage_options)', ! in_array( 'Fish for sale at $0.00 (Master Fish Library)', $fh_l, true ) && 'manage_options' === Map::entry( 'zero-price' )['cap'] );
 check( '… with Today, the top link, first', 'fishotel-misc-today' === $fh_out['rows'][0][2] );
 $fh_shown_caps = array();
 foreach ( $fh_out['rows'] as $r ) {
@@ -186,7 +193,22 @@ fh_seed_admin();
 $GLOBALS['fh_post_types']['fish_master'] = 'edit_fish_masters';
 $fh_l = fh_labels( fh_build()['rows'] );
 check( 'a post type whose list the person may not edit is left out', ! in_array( 'Fish for sale at $0.00 (Master Fish Library)', $fh_l, true ) && 31 === count( $fh_l ) );
-$GLOBALS['fh_caps'] = array( 'manage_options' => true, 'manage_woocommerce' => true, 'edit_posts' => true, 'read' => true );
+$GLOBALS['fh_caps'] = fh_admin_caps();
+
+echo "\nA page a later release adds under a hidden menu\n";
+fh_seed_admin();
+$GLOBALS['submenu']['fst-dashboard'][] = array( 'Returns <span class="awaiting-mod">2</span>', 'manage_woocommerce', 'fst-returns', 'Returns' );
+$GLOBALS['submenu']['fishotel-theme'][] = array( 'Admins Only', 'manage_options', 'fishotel-new-admin', 'Admins Only' );
+$fh_extras = Builder::extras( $GLOBALS['submenu'] );
+check( 'only the pages the map does not know are picked up (none of today\'s)', array( 'fst-returns', 'fishotel-new-admin' ) === array_column( $fh_extras, 'slug' ), implode( ', ', array_column( $fh_extras, 'slug' ) ) );
+$fh_out  = Builder::rows( $GLOBALS['submenu']['fishotel-misc'], function () { return true; }, function () { return 'manage_options'; }, 'current_user_can', $fh_extras );
+$fh_last = array_slice( $fh_out['rows'], -2 );
+check( '… shown as plain links at the end of Settings & tools, with their count and capability', 'admin.php?page=fst-returns' === $fh_last[0][2] && 'Returns <span class="awaiting-mod">2</span>' === $fh_last[0][0] && 'manage_woocommerce' === $fh_last[0][1] && false !== strpos( $fh_last[0][4], 'fh-g-tools' ) && 'admin.php?page=fishotel-new-admin' === $fh_last[1][2] );
+check( '… and they light', 'admin.php?page=fst-returns' === Builder::light( 'fst-returns', '', $fh_out['shown'] ) );
+fh_as_shop_manager();
+$fh_out = Builder::rows( $GLOBALS['submenu']['fishotel-misc'], function () { return true; }, function () { return 'manage_options'; }, 'current_user_can', Builder::extras( $GLOBALS['submenu'] ) );
+check( '… only for people who may open them', in_array( 'admin.php?page=fst-returns', array_column( $fh_out['rows'], 2 ), true ) && ! in_array( 'admin.php?page=fishotel-new-admin', array_column( $fh_out['rows'], 2 ), true ) );
+$GLOBALS['fh_caps'] = fh_admin_caps();
 
 echo "\nThe highlight map\n";
 fh_seed_admin();

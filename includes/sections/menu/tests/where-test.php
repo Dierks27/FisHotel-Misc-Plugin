@@ -64,7 +64,9 @@ check( 'every menu entry can be found, at its own address and in its own group',
 $fh_heads = array();
 foreach ( $fh_by_entry as $key => $r ) {
 	$fh_label = array_column( Map::entries(), 'label', 'key' )[ $key ];
-	if ( 0 !== strpos( $fh_label, preg_replace( '# \(.*$#', '', $r['label'] ) ) && 0 !== strpos( $r['label'], preg_replace( '# \(.*$#', '', $fh_label ) ) ) {
+	// A theme page's result is "FisHotel Theme > <its heading>", like the theme's other pages.
+	$fh_res = 'theme-tools' === $key ? (string) preg_replace( '#^FisHotel Theme > #', '', $r['label'] ) : $r['label'];
+	if ( 0 !== strpos( $fh_label, preg_replace( '# \(.*$#', '', $fh_res ) ) && 0 !== strpos( $fh_res, preg_replace( '# \(.*$#', '', $fh_label ) ) ) {
 		$fh_heads[] = $r['label'] . ' / ' . $fh_label;
 	}
 }
@@ -76,6 +78,11 @@ check( 'deep links: tabs use their real addresses, blocks their ids',
 $fh_old_batch = array_column( Where::rows( false ), 'url' );
 check( 'before Batch 10.41 gives those blocks their ids: a text link to the heading', in_array( 'admin.php?page=fishotel-shipping#:~:text=Holidays', $fh_old_batch, true ) && in_array( 'admin.php?page=fishotel-shipping#:~:text=Blocked%20Dates', $fh_old_batch, true ) && ! in_array( 'admin.php?page=fishotel-shipping#fishotel-holidays', $fh_old_batch, true ) );
 check( 'places read "FisHotel › Shipping" or the other menu', 'FisHotel › Shipping' === Where::place( 'shipping' ) && 'FisHotel › Start' === Where::place( 'start' ) && 'WooCommerce menu' === Where::place( 'WooCommerce' ) && 'Settings menu' === Where::place( 'Settings' ) && 'FH Boards menu' === Where::place( 'FH Boards' ) );
+
+$fh_by_label = array_column( $fh_rows, null, 'label' );
+check( 'the Batch Manager settings inside the folded "Advanced Settings" panel say so, and open at that panel', 'admin.php?page=fishotel-batch-hq#:~:text=Advanced%20Settings' === $fh_by_label['Batch Manager > Advanced Settings > Import Master Prices']['url'] && 'admin.php?page=fishotel-batch-hq#:~:text=Advanced%20Settings' === $fh_by_label['Batch Manager > Advanced Settings > Deposit product (Requests fee fallback)']['url'] );
+check( '"Local pickups today" is offered only while Ship Day shows a pickups panel', array( 'pickup' ) === $fh_by_label['Local pickups today']['check'] );
+check( 'WooCommerce\'s own pages and Code Snippets, each where it lives', 'WooCommerce' === $fh_by_label['Customers (WooCommerce)']['group'] && 'admin.php?page=wc-admin&path=/customers' === $fh_by_label['Customers (WooCommerce)']['url'] && 'edit.php?post_type=shop_coupon' === $fh_by_label['Coupons (WooCommerce)']['url'] && 'Marketing' === $fh_by_label['Coupons (WooCommerce)']['group'] && 'edit.php?post_type=product' === $fh_by_label['Products (WooCommerce)']['url'] && 'admin.php?page=snippets' === $fh_by_label['Code Snippets']['url'] );
 
 echo "\nThe ranking\n";
 $fh_toy = array(
@@ -116,8 +123,9 @@ foreach ( array(
 	'theme home'                   => 'FisHotel Theme (website look)',
 	'scan combinable'              => 'Scan Combinable (combine orders)',
 	'announcer'                    => 'Announcer (announcements)',
-	'import master prices'         => 'Batch Manager > Import Master Prices',
-	'deposit product'              => 'Batch Manager > Deposit product (Requests fee fallback)',
+	'import master prices'         => 'Batch Manager > Advanced Settings > Import Master Prices',
+	'deposit product'              => 'Batch Manager > Advanced Settings > Deposit product (Requests fee fallback)',
+	'theme tools'                  => 'FisHotel Theme > Theme tools (one-time jobs)',
 ) as $fh_q => $fh_first ) {
 	$fh_got = fh_find( $fh_q );
 	check( "\"$fh_q\" → $fh_first", isset( $fh_got[0] ) && $fh_first === $fh_got[0], implode( ' · ', $fh_got ) );
@@ -153,6 +161,20 @@ $fh_extra = array(
 $fh_vis = Where::visible( $fh_extra, $fh_ok );
 check( 'rows added through fishotel_where_is_it: words as a list or "a, b"; a capability (default manage_woocommerce)', array( 'Gift cards' ) === array_column( $fh_vis, 'label' ) && array( 'gift', 'gift card' ) === $fh_vis[0]['words'] );
 check( 'a row with an address outside wp-admin, no name or no words is dropped', 1 === count( $fh_vis ) );
+$fh_warnings = array();
+set_error_handler( function ( $no, $msg ) use ( &$fh_warnings ) { $fh_warnings[] = $msg; return true; } );
+$fh_vis = Where::visible(
+	array(
+		array( 'label' => array( 'x' ), 'url' => 'admin.php?page=a', 'group' => 'Settings', 'words' => 'a' ),
+		array( 'label' => 'Bad url', 'url' => array( 'admin.php' ), 'group' => 'Settings', 'words' => 'b' ),
+		array( 'label' => 'Bad group', 'url' => 'admin.php?page=c', 'group' => array( 'x' ), 'words' => 'c' ),
+		array( 'label' => 'Object label', 'url' => 'admin.php?page=d', 'words' => 'd', 'label' => new stdClass() ),
+		array( 'label' => 'Good', 'url' => 'admin.php?page=e', 'group' => 'Settings', 'words' => 'e' ),
+	),
+	$fh_ok
+);
+restore_error_handler();
+check( 'a badly formed row (a list where a name, address or group belongs) is dropped, with no PHP warning', array( 'Good' ) === array_column( $fh_vis, 'label' ) && array() === $fh_warnings, implode( ' | ', $fh_warnings ) );
 
 echo "\nThe JavaScript ranks the same list\n";
 $fh_export = array();

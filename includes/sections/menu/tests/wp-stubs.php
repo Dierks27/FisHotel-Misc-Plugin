@@ -65,6 +65,7 @@ if ( ! function_exists( '__' ) ) {
 	function wp_json_encode( $data, $flags = 0 ) { return json_encode( $data, $flags ); }
 	function admin_url( $path = '' ) { return 'http://example.test/wp-admin/' . ltrim( (string) $path, '/' ); }
 	function is_admin() { return true; }
+	function wp_strip_all_tags( $text ) { return trim( strip_tags( (string) $text ) ); }
 }
 
 // --- Hooks: a registry. ---
@@ -107,7 +108,11 @@ function fh_hooked( $hook, $method ) {
 }
 
 // --- The logged-in person: a set of capabilities. ---
-$GLOBALS['fh_caps'] = array( 'manage_options' => true, 'manage_woocommerce' => true, 'edit_posts' => true, 'read' => true );
+/** An administrator's capabilities (the ones these tests ask about). */
+function fh_admin_caps() {
+	return array( 'manage_options' => true, 'manage_woocommerce' => true, 'edit_posts' => true, 'read' => true, 'edit_products' => true, 'edit_shop_orders' => true, 'edit_shop_coupons' => true, 'view_woocommerce_reports' => true );
+}
+$GLOBALS['fh_caps'] = fh_admin_caps();
 if ( ! function_exists( 'current_user_can' ) ) {
 	function current_user_can( $cap ) { return ! empty( $GLOBALS['fh_caps'][ $cap ] ); }
 }
@@ -203,7 +208,16 @@ function fh_seed_admin( array $off = array() ) {
 			$_registered_pages[ ( 'fishotel-misc' === $row[2] ? 'toplevel' : 'fishotel-tools' ) . '_page_' . $row[2] ] = true;
 		}
 	}
-	$GLOBALS['fh_post_types'] = array( 'fishotel_announce' => 'edit_posts', 'product' => 'edit_products', 'shop_order' => 'edit_shop_orders' );
+	$GLOBALS['fh_post_types'] = array( 'fishotel_announce' => 'edit_posts', 'product' => 'edit_products', 'shop_order' => 'edit_shop_orders', 'shop_coupon' => 'edit_shop_coupons' );
+	// WooCommerce's Customers page (wc-admin) and Code Snippets' own top menu.
+	$submenu['woocommerce'] = array(
+		array( 'Orders', 'edit_shop_orders', 'edit.php?post_type=shop_order', 'Orders' ),
+		array( 'Customers', 'view_woocommerce_reports', 'wc-admin&path=/customers', 'Customers' ),
+	);
+	$_registered_pages['woocommerce_page_wc-admin&path=/customers'] = true;
+	$menu[65] = array( 'Snippets', 'manage_options', 'snippets', 'Snippets', 'menu-top', 'toplevel_page_snippets', '' );
+	$admin_page_hooks['snippets'] = 'snippets';
+	$_registered_pages['toplevel_page_snippets'] = true;
 
 	if ( ! in_array( 'batch', $off, true ) ) {
 		$menu[56] = array( 'Group Orders', 'manage_options', 'fishotel-batch-hq', 'FisHotel Batch Manager', 'menu-top', 'toplevel_page_fishotel-batch-hq', '' );
@@ -281,7 +295,7 @@ function fh_seed_admin( array $off = array() ) {
  */
 function fh_as_shop_manager() {
 	global $submenu, $_registered_pages;
-	$GLOBALS['fh_caps'] = array( 'manage_woocommerce' => true, 'edit_products' => true, 'edit_shop_orders' => true, 'edit_posts' => true, 'read' => true );
+	$GLOBALS['fh_caps'] = array( 'manage_woocommerce' => true, 'edit_products' => true, 'edit_shop_orders' => true, 'edit_shop_coupons' => true, 'view_woocommerce_reports' => true, 'edit_posts' => true, 'read' => true );
 	foreach ( $submenu as $parent => $rows ) {
 		foreach ( $rows as $i => $row ) {
 			if ( ! current_user_can( $row[1] ) ) {

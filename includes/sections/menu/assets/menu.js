@@ -76,7 +76,12 @@
 			.replace(/"/g, '&quot;');
 	}
 
-	var api = { norm: norm, score: score, find: find, escape: escape };
+	/** One result as a link: its address, name and place all written as text. */
+	function resultHtml(r, isPicked) {
+		return '<a class="fh-r' + (isPicked ? ' is-picked' : '') + '" href="' + escape(r.u) + '"><b>' + escape(r.l) + '</b><small>' + escape(r.p) + '</small></a>';
+	}
+
+	var api = { norm: norm, score: score, find: find, escape: escape, resultHtml: resultHtml };
 	if (typeof module !== 'undefined' && module.exports) {
 		module.exports = api;
 	}
@@ -101,7 +106,7 @@
 	function draw() {
 		var html = '<div class="fh-h">' + escape(results.length ? text.heading : text.none) + '</div>';
 		results.forEach(function (r, i) {
-			html += '<a class="fh-r' + (i === picked ? ' is-picked' : '') + '" href="' + escape(r.u) + '"><b>' + escape(r.l) + '</b><small>' + escape(r.p) + '</small></a>';
+			html += resultHtml(r, i === picked);
 		});
 		panel.innerHTML = html;
 	}

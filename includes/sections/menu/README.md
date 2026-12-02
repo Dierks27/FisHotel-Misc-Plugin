@@ -29,8 +29,11 @@ once. Switched off, every menu and every page is exactly as before: nothing was 
 
 ## The menu (32 entries in 7 groups)
 
-Each label starts with the heading the page itself shows. Grey capitals are group headings drawn by CSS on
-the first entry of each group (not links: WordPress uses the first entry as the top menu's link).
+Each label starts with the heading the page itself shows; a hint in brackets after it is drawn a little smaller
+and lighter, so the heading leads (the words are the plan's). Grey capitals are group headings drawn by CSS on
+the first entry of each group (not links: WordPress uses the first entry as the top menu's link). The hover
+flyout (FisHotel shut on another page, or the sidebar folded) is taller than most screens, so it scrolls
+inside itself instead of running below the screen.
 
 | Group | Entries (old place) |
 |---|---|
@@ -49,6 +52,16 @@ The map is `class-map.php` (data only). Rules (`class-builder.php`):
   a screen, and the person must be able to edit it. Batch Manager off, ShipTracker off (or WooCommerce off),
   another theme, a Misc section off: those entries are simply not there. No "Sorry, you are not allowed"
   links.
+- **Fish for sale at $0.00 is for admins.** The Master Fish Library opens for anyone who may edit posts, but
+  the "$0.00" list on it shows to `manage_options` only, so the entry (and its search result) asks
+  `manage_options` too. A shop manager can still open the library by its address, as today (the walk list's
+  "decide", decided after review).
+- **House Account on every page.** Batch Manager registers `fishotel-wallets` with no parent, so WordPress
+  names its page hook after the parent of the page being shown (`dashboard_page_…` on the Dashboard,
+  `woocommerce_page_…` on Orders, `admin_page_…` on Today); any `<prefix>_page_fishotel-wallets` counts.
+- **A page a later release adds** under Group Orders, ShipTracker or FisHotel Theme, which the map does not
+  know, stays in the sidebar: a plain link at the end of Settings & tools (its own label, count and
+  capability), lit on its page and found by its name in "Where is it?".
 - **A Misc row is never dropped** (WordPress refuses a page without its row): a second row for the same
   entry stays, hidden (`fh-menu-hidden`); a Misc page the map does not know yet stays visible at the end of
   Settings & tools. Misc's own old "Ship Day" link (for a Batch Manager before 10.34) is the Ship Day row.
@@ -74,9 +87,18 @@ The map is `class-map.php` (data only). Rules (`class-builder.php`):
   supplier stock, fish library, master fish library, sourcing, shiptracker, shiptracker settings letters /
   general / carriers / boxes, fishotel theme, theme home, scan combinable, announcer. Arrows in a typed path
   ("ShipTracker > Settings > Letters") do not matter.
-- Deep links: tabs use their real addresses (`&tab=letters`, `&tab=arrivals`); the Delivery page's
-  Holidays and Blocked Dates blocks use their ids `#fishotel-holidays` / `#fishotel-blocked-dates` from
+- Deep links: tabs use their real addresses (`&tab=letters`, `&tab=arrivals`, `&tab=species`); the Delivery
+  page's Holidays and Blocked Dates blocks use their ids `#fishotel-holidays` / `#fishotel-blocked-dates` from
   Batch Manager 10.41, and a text link to the heading before that; Local pickup uses `#fishotel-local-pickup`.
+  Import Master Prices and the deposit product sit in the Batch page's folded **Advanced Settings** panel:
+  their results say so ("Batch Manager > Advanced Settings > Import Master Prices") and open at that button.
+- "Local pickups today" (Ship Day's pickups panel) is offered only while Batch Manager's local pickup is
+  switched on; otherwise *pickup* finds "Delivery > Local pickup" first.
+- Each theme page has its own result ("FisHotel Theme > FAQ Page", "> Cart Page", "> My Account", …), so its
+  name opens it directly; *theme* finds FisHotel Theme (website look) first.
+- WooCommerce's own pages people look for are there too, each with its own menu as the place: Orders (also
+  *refund*), Customers, Products and Coupons; and Code Snippets' **Snippets**. When nothing matches, the list
+  says WooCommerce's own menus did not move.
 - **Other plugins can add words** with the `fishotel_where_is_it` filter:
 
   ```php
@@ -92,19 +114,23 @@ The map is `class-map.php` (data only). Rules (`class-builder.php`):
   } );
   ```
 
-  A row with an address outside wp-admin, no name or no words is dropped.
+  A row with an address outside wp-admin, no name or no words, or a list where a name, address or group belongs,
+  is dropped (without a PHP warning).
 
 ## Old place → new place
 
 While the section is on, Tools home shows a small table: every entry that moved or was renamed, its old
-place ("Group Orders → Delivery") and its new one, linked. The on-screen help texts in the other projects
+place ("Group Orders → Delivery") and its new one, linked; a line under it says every other FisHotel Tools page
+keeps its name, and the text above it says how to reach the box from any page (point at FisHotel). The on-screen help texts in the other projects
 that still name the old menus ("ShipTracker → Settings → Boxes & label costs", …) are not reworded in this
 release; they lead to the same pages, and the table and the search box translate them.
 
 ## Dark admin
 
 With the Dark admin section on, the headings, the box and the result list use its colours
-(`body.fh-dark-admin`, from `dark-admin/css/scheme.css`).
+(`body.fh-dark-admin`, from `dark-admin/css/scheme.css`). With it off, the table's heading takes the page's
+own text colour. The menu box keeps its look (magnifier, colours) on Batch Manager's fish screens too, whose
+own search-box rule uses `!important`.
 
 ## Files
 
@@ -139,3 +165,17 @@ section is off; `admin/js/admin-script.js` reloads Tools home after this section
 - "Packing (bags and boxes)" no longer has the word *boxes*, so "boxes" finds the Boxes list's home
   (ShipTracker settings > Boxes & label costs) first.
 - People who cannot `manage_woocommerce` keep today's menus untouched.
+
+After the two reviews (owner's eyes and correctness):
+
+- **Labels unchanged, hint smaller.** Seven labels wrap at the sidebar's width. The plan's labels are kept
+  word for word (the page heading first); only the bracket part is drawn smaller and lighter, and
+  "(clean‑up)" no longer breaks at its hyphen. The group headings' letter spacing is a little tighter so
+  "CUSTOMERS & INVOICES" fits on one line.
+- **"Fish for sale at $0.00" asks `manage_options`** (see above).
+- **Theme tools' search result** reads "FisHotel Theme > Theme tools (one-time jobs)", like the theme's other
+  pages, so *theme* finds FisHotel Theme (website look) first. The menu entry is still "Theme tools".
+- **Words moved, none lost:** the theme hub row no longer carries the twelve page names (each page has its own
+  row now); Lost Fish's *refund* became *doa refund* / *lost fish refund*, so *refund* opens Orders first;
+  Clean Room's *species* moved to its new "Clean Room > Species" row; "Delivery > Local pickup" gained
+  *holidays* (pickup days close on holidays), so *holiday* lists the plan's five results.

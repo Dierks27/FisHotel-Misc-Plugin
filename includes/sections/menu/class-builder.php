@@ -16,6 +16,11 @@
  *     Settings & tools.
  *   - The first row of each group carries fh-g-first, where CSS draws the
  *     grey heading (a fake heading row would become the top menu's link).
+ *   - A label's hint in brackets ("Scan Combinable (combine orders)") is
+ *     drawn smaller (span.fh-hint); the words stay the plan's label.
+ *   - A page a later release adds under one of the three hidden menus, which
+ *     the map does not know (extras()), stays in the sidebar as a plain link
+ *     at the end of Settings & tools, and lights on its page.
  *
  * @package FisHotel\Misc\Sections\Menu
  */
@@ -45,10 +50,13 @@ class Builder {
 	 * @param callable $exists fn( array $entry ): bool — for page / cpt entries.
 	 * @param callable $cap_of fn( array $entry ): string — their capability.
 	 * @param callable $can    fn( string $cap ): bool — the person may.
+	 * @param array    $extras extras(): pages under the hidden menus that the
+	 *                         map does not know.
 	 * @return array{rows: array, shown: array<string, string>} rows in menu
-	 *         order; shown = entry key => the row address WordPress lights.
+	 *         order; shown = entry key (an extra: "extra:<slug>") => the row
+	 *         address WordPress lights.
 	 */
-	public static function rows( array $own, $exists, $cap_of, $can ) {
+	public static function rows( array $own, $exists, $cap_of, $can, array $extras = array() ) {
 		$own    = array_values( $own );
 		$used   = array();
 		$groups = array_fill_keys( array_keys( Map::groups() ), array() );
@@ -62,15 +70,16 @@ class Builder {
 						if ( ! isset( $used[ $i ] ) && isset( $r[2] ) && $slug === $r[2] ) {
 							$row        = $r;
 							$used[ $i ] = true;
-							$row[0]     = $e['label'] . self::bubble( (string) $r[0] );
+							$row[0]     = self::menu_label( $e['label'] ) . self::bubble( (string) $r[0] );
 							break 2;
 						}
 					}
 				}
 			} elseif ( call_user_func( $exists, $e ) ) {
-				$cap = (string) call_user_func( $cap_of, $e );
-				if ( '' !== $cap && call_user_func( $can, $cap ) ) {
-					$row = array( $e['label'], $cap, Map::target( $e ), $e['label'] );
+				$cap     = (string) call_user_func( $cap_of, $e );
+				$own_cap = isset( $e['cap'] ) ? (string) $e['cap'] : '';
+				if ( '' !== $cap && call_user_func( $can, $cap ) && ( '' === $own_cap || call_user_func( $can, $own_cap ) ) ) {
+					$row = array( self::menu_label( $e['label'] ), '' !== $own_cap ? $own_cap : $cap, Map::target( $e ), $e['label'] );
 				}
 			}
 			if ( null === $row ) {
@@ -94,6 +103,13 @@ class Builder {
 				$groups['tools'][] = $r;
 			}
 		}
+		foreach ( $extras as $x ) {
+			if ( isset( $shown[ 'extra:' . $x['slug'] ] ) || '' === (string) $x['cap'] || ! call_user_func( $can, $x['cap'] ) ) {
+				continue;
+			}
+			$groups['tools'][]               = array( $x['label'], $x['cap'], $x['target'], $x['title'] );
+			$shown[ 'extra:' . $x['slug'] ] = $x['target'];
+		}
 
 		$out = array();
 		foreach ( $groups as $group => $rows ) {
@@ -109,6 +125,62 @@ class Builder {
 			'rows'  => array_merge( $out, $hidden ),
 			'shown' => $shown,
 		);
+	}
+
+	/**
+	 * The pages under the three hidden menus that the map does not know (a
+	 * later ShipTracker, Batch Manager or theme release may add one). WordPress
+	 * holds a row only for people who may open the page.
+	 *
+	 * @param array $submenu WordPress's $submenu.
+	 * @return array<int, array{slug: string, label: string, cap: string, target: string, title: string}>
+	 */
+	public static function extras( array $submenu ) {
+		$known = Map::known_slugs();
+		$out   = array();
+		$seen  = array();
+		foreach ( Map::HIDE as $parent ) {
+			if ( ! isset( $submenu[ $parent ] ) || ! is_array( $submenu[ $parent ] ) ) {
+				continue;
+			}
+			foreach ( $submenu[ $parent ] as $r ) {
+				if ( ! is_array( $r ) || ! isset( $r[0], $r[1], $r[2] ) || ! is_scalar( $r[0] ) || ! is_scalar( $r[1] ) || ! is_scalar( $r[2] ) ) {
+					continue;
+				}
+				$slug = (string) $r[2];
+				if ( '' === $slug || in_array( $slug, $known, true ) || isset( $seen[ $slug ] ) ) {
+					continue;
+				}
+				$seen[ $slug ] = true;
+				$out[]         = array(
+					'slug'   => $slug,
+					'label'  => (string) $r[0],
+					'cap'    => (string) $r[1],
+					'target' => false !== strpos( $slug, '.php' ) ? $slug : 'admin.php?page=' . $slug,
+					'title'  => isset( $r[3] ) && is_scalar( $r[3] ) ? (string) $r[3] : (string) $r[0],
+				);
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * A label as the menu draws it: the page heading, then the hint in
+	 * brackets smaller ("Scan Combinable <span class="fh-hint">(combine
+	 * orders)</span>"), whose hyphen never breaks a line. Plain text in,
+	 * HTML out (WordPress prints menu labels as they are).
+	 *
+	 * @param string $label A map label.
+	 * @return string
+	 */
+	public static function menu_label( $label ) {
+		$label = (string) $label;
+		$at    = strpos( $label, ' (' );
+		if ( false === $at || ')' !== substr( $label, -1 ) ) {
+			return htmlspecialchars( $label, ENT_QUOTES, 'UTF-8' );
+		}
+		$hint = str_replace( '-', "\u{2011}", substr( $label, $at + 1 ) );
+		return htmlspecialchars( substr( $label, 0, $at ), ENT_QUOTES, 'UTF-8' ) . ' <span class="fh-hint">' . htmlspecialchars( $hint, ENT_QUOTES, 'UTF-8' ) . '</span>';
 	}
 
 	/**
@@ -171,7 +243,7 @@ class Builder {
 			if ( isset( $pages[ $plugin_page ], $shown[ $pages[ $plugin_page ] ] ) ) {
 				return $shown[ $pages[ $plugin_page ] ];
 			}
-			return '';
+			return isset( $shown[ 'extra:' . $plugin_page ] ) ? $shown[ 'extra:' . $plugin_page ] : '';
 		}
 		$types = Map::light_types();
 		if ( '' !== $typenow && isset( $types[ $typenow ], $shown[ $types[ $typenow ] ] ) ) {
