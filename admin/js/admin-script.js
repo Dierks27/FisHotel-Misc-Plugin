@@ -30,6 +30,11 @@
 		})
 		.done(function (response) {
 			if (response.success) {
+				// One FisHotel menu: the sidebar changes with it, so show it at once.
+				if ('menu' === section) {
+					window.location.reload();
+					return;
+				}
 				if (response.data.enabled) {
 					$badge
 						.text(fishotelMiscL10n.active)

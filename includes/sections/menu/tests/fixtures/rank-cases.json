@@ -1,0 +1,13 @@
+[
+  { "q": "holiday", "top": ["Delivery (days, holidays, pickup)", "Delivery > UPS holidays", "Delivery > Blocked dates", "Announcer (announcements)"] },
+  { "q": "pickup", "top": ["Local pickups today", "Delivery > Local pickup"] },
+  { "q": "sticker", "top": ["Sticker Giveaway"] },
+  { "q": "letter", "top": ["ShipTracker settings > Letters"] },
+  { "q": "import", "top": ["Clean Room > Fish orders (import lines)"] },
+  { "q": "wallet", "top": ["House Account (customer balances)"] },
+  { "q": "boxes", "top": ["ShipTracker settings > Boxes & label costs"] },
+  { "q": "$0", "top": ["Fish for sale at $0.00 (Master Fish Library)"] },
+  { "q": "weather", "top": ["Weather"] },
+  { "q": "smtp", "top": ["Email sending (FisHotel SMTP)"] },
+  { "q": "casino", "top": ["Batch Manager (old group orders, price import)"] }
+]

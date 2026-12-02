@@ -1,0 +1,212 @@
+/**
+ * One FisHotel menu — group headings, hidden rows, the "Where is it?" box
+ * and its list, and the "Old place → new place" table. The heading words
+ * themselves are added inline (one rule per group, from Map::groups()).
+ * WordPress's own look by default; the Dark admin section's colours
+ * (dark-admin/css/scheme.css) under body.fh-dark-admin.
+ *
+ * @package FisHotel\Misc\Sections\Menu
+ */
+
+/* A row the menu keeps but does not show (WordPress refuses a page without its row). */
+#adminmenu .fh-menu-hidden {
+	display: none;
+}
+
+/* Grey group headings: drawn on the first entry of each group, never links. */
+#adminmenu .wp-submenu li.fh-g-first::before {
+	display: block;
+	padding: 10px 12px 3px 12px;
+	font-size: 10px;
+	letter-spacing: 0.8px;
+	font-weight: 600;
+	line-height: 1.2;
+	text-transform: uppercase;
+	color: #9ea3a8;
+}
+
+#adminmenu .wp-submenu li.fh-g-first.fh-g-start::before {
+	padding-top: 4px;
+}
+
+/* The box at the top of the menu. */
+#adminmenu li.fh-where {
+	padding: 8px 10px 6px 10px;
+}
+
+.folded #adminmenu li.fh-where {
+	padding: 6px 8px;
+}
+
+#adminmenu li.fh-where input,
+.fh-where-page input.fh-where-input {
+	width: 100%;
+	box-sizing: border-box;
+	border-radius: 4px;
+	border: 1px solid #8c8f94;
+	padding: 4px 8px 4px 26px;
+	font-size: 13px;
+	line-height: 20px;
+	min-height: 30px;
+	color: #1d2327;
+	background: #fff url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'><path fill='%23646970' d='M12.14 4.18c1.87 1.87 2.11 4.75.72 6.89l3.4 3.4-1.41 1.41-3.4-3.4A5.5 5.5 0 0 1 4.18 4.18a5.5 5.5 0 0 1 7.96 0zm-1.41 6.55a3.5 3.5 0 1 0-4.95-4.95 3.5 3.5 0 0 0 4.95 4.95z'/></svg>") no-repeat 6px 50% / 16px;
+}
+
+/* The wide box on Today and Tools home. */
+.fh-where-page {
+	max-width: 520px;
+	margin: 8px 0 16px;
+}
+
+.fh-where-page label {
+	display: block;
+	font-weight: 600;
+	margin-bottom: 4px;
+}
+
+/* The list of results. */
+.fh-where-panel {
+	position: absolute;
+	z-index: 100000;
+	box-sizing: border-box;
+	background: #fff;
+	border: 1px solid #c3c4c7;
+	border-radius: 4px;
+	box-shadow: 0 6px 24px rgba(0, 0, 0, 0.25);
+	font-size: 13px;
+	color: #1d2327;
+	padding: 6px 0;
+}
+
+.fh-where-panel .fh-h {
+	padding: 4px 12px 6px;
+	color: #646970;
+	font-size: 11px;
+	text-transform: uppercase;
+	letter-spacing: 0.6px;
+	border-bottom: 1px solid #f0f0f1;
+	margin-bottom: 2px;
+}
+
+.fh-where-panel .fh-r {
+	display: block;
+	padding: 7px 12px;
+	text-decoration: none;
+	color: #1d2327;
+	border-left: 3px solid transparent;
+}
+
+.fh-where-panel .fh-r.is-picked,
+.fh-where-panel .fh-r:hover,
+.fh-where-panel .fh-r:focus {
+	background: #f0f6fc;
+	border-left-color: #2271b1;
+}
+
+.fh-where-panel .fh-r b {
+	color: #2271b1;
+	font-weight: 600;
+}
+
+.fh-where-panel .fh-r small {
+	display: block;
+	color: #646970;
+	font-size: 12px;
+	margin-top: 2px;
+}
+
+/* "Old place → new place" on Tools home. */
+.fh-oldnew {
+	margin: 8px 0 20px;
+	max-width: 960px;
+}
+
+.fh-oldnew h2 {
+	margin: 0 0 4px;
+}
+
+.fh-oldnew p {
+	margin: 0 0 8px;
+}
+
+.fh-oldnew table {
+	border-collapse: collapse;
+	width: 100%;
+}
+
+.fh-oldnew th,
+.fh-oldnew td {
+	text-align: left;
+	padding: 6px 10px;
+	border-bottom: 1px solid rgba(128, 128, 128, 0.35);
+	vertical-align: top;
+}
+
+@media screen and (max-width: 782px) {
+	.fh-oldnew th,
+	.fh-oldnew td {
+		display: block;
+		border-bottom: 0;
+		padding: 2px 0;
+	}
+
+	.fh-oldnew tr {
+		display: block;
+		padding: 6px 0;
+		border-bottom: 1px solid rgba(128, 128, 128, 0.35);
+	}
+
+	.fh-oldnew thead {
+		display: none;
+	}
+}
+
+/* Dark admin (the "FisHotel dark" scheme: menu #1a1a1a, submenu #2d2d2d). */
+body.fh-dark-admin #adminmenu .wp-submenu li.fh-g-first::before {
+	color: #a8a8a8;
+}
+
+body.fh-dark-admin #adminmenu li.fh-where input,
+body.fh-dark-admin .fh-where-page input.fh-where-input,
+.fishotel-misc-wrap .fh-where-page input.fh-where-input {
+	color: #e0e0e0;
+	background-color: #1a1a1a;
+	border-color: #5a5a5a;
+}
+
+body.fh-dark-admin #adminmenu li.fh-where input::placeholder,
+body.fh-dark-admin .fh-where-page input.fh-where-input::placeholder,
+.fishotel-misc-wrap .fh-where-page input.fh-where-input::placeholder {
+	color: #a0a0a0;
+}
+
+body.fh-dark-admin .fh-where-panel {
+	background: #2d2d2d;
+	border-color: #444;
+	color: #e0e0e0;
+	box-shadow: 0 6px 24px rgba(0, 0, 0, 0.6);
+}
+
+body.fh-dark-admin .fh-where-panel .fh-h {
+	color: #b0b0b0;
+	border-bottom-color: #444;
+}
+
+body.fh-dark-admin .fh-where-panel .fh-r {
+	color: #e0e0e0;
+}
+
+body.fh-dark-admin .fh-where-panel .fh-r.is-picked,
+body.fh-dark-admin .fh-where-panel .fh-r:hover,
+body.fh-dark-admin .fh-where-panel .fh-r:focus {
+	background: #1a3a48;
+	border-left-color: #0eb5e8;
+}
+
+body.fh-dark-admin .fh-where-panel .fh-r b {
+	color: #0eb5e8;
+}
+
+body.fh-dark-admin .fh-where-panel .fh-r small {
+	color: #b0b0b0;
+}

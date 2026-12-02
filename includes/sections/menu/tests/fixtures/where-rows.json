@@ -1,0 +1,695 @@
+[
+    {
+        "l": "Today",
+        "w": [
+            "today",
+            "to do",
+            "waiting",
+            "next delivery",
+            "overview",
+            "what's on",
+            "fishotel tools today"
+        ]
+    },
+    {
+        "l": "Tools home & on/off switches",
+        "w": [
+            "home",
+            "dashboard",
+            "fishotel tools",
+            "fishotel tools dashboard",
+            "tools home",
+            "switch on",
+            "switch off",
+            "sections",
+            "parts",
+            "versions",
+            "enable",
+            "disable",
+            "one fishotel menu"
+        ]
+    },
+    {
+        "l": "Ship Day (pick list, paperwork)",
+        "w": [
+            "ship day",
+            "pick list",
+            "picklist",
+            "paperwork",
+            "print",
+            "printer",
+            "print watcher",
+            "packing slip",
+            "brother",
+            "rx106hd",
+            "acclimation sheet",
+            "build ship day",
+            "weather overview",
+            "fishotel tools ship day"
+        ]
+    },
+    {
+        "l": "Ship Day > Paperwork settings",
+        "w": [
+            "paperwork settings",
+            "label copies",
+            "acclimation pdf",
+            "shipping labels pdf"
+        ]
+    },
+    {
+        "l": "Local pickups today",
+        "w": [
+            "pickup",
+            "pickups",
+            "collect",
+            "collected",
+            "customer coming",
+            "local pickup list"
+        ]
+    },
+    {
+        "l": "Packing (bags and boxes)",
+        "w": [
+            "packing",
+            "bag",
+            "bags",
+            "sizes",
+            "box",
+            "which box",
+            "3rd bag",
+            "third bag",
+            "fishotel tools packing",
+            "fishotel tools packing boxes"
+        ]
+    },
+    {
+        "l": "Foam Cuts",
+        "w": [
+            "foam",
+            "cut sheet",
+            "cut list",
+            "foam stock"
+        ]
+    },
+    {
+        "l": "Weather",
+        "w": [
+            "weather",
+            "forecast",
+            "heat pack",
+            "cold pack",
+            "cooling",
+            "hold",
+            "temperature",
+            "freezing",
+            "hot"
+        ]
+    },
+    {
+        "l": "Scan Combinable (combine orders)",
+        "w": [
+            "scan combinable",
+            "scan for combinable orders",
+            "combine",
+            "combinable",
+            "combined box",
+            "fulfillment",
+            "merge orders",
+            "same customer",
+            "one box",
+            "fishotel theme scan combinable"
+        ]
+    },
+    {
+        "l": "Shipments (tracking)",
+        "w": [
+            "shipments",
+            "tracking",
+            "tracking number",
+            "in transit",
+            "exception",
+            "late",
+            "delivered",
+            "ups",
+            "usps",
+            "shiptracker",
+            "shiptracker shipments"
+        ]
+    },
+    {
+        "l": "Delivery (days, holidays, pickup)",
+        "w": [
+            "delivery",
+            "group orders delivery",
+            "delivery days",
+            "delivery date",
+            "checkout date",
+            "date picker",
+            "holiday",
+            "holidays",
+            "blocked dates",
+            "closed",
+            "vacation",
+            "orders per day",
+            "daily cap",
+            "lead time",
+            "days ahead",
+            "next 30 days",
+            "calendar"
+        ]
+    },
+    {
+        "l": "Delivery > UPS holidays",
+        "w": [
+            "holiday",
+            "holidays",
+            "ups holidays",
+            "christmas",
+            "thanksgiving",
+            "new year",
+            "july 4",
+            "memorial day",
+            "labor day",
+            "closed"
+        ]
+    },
+    {
+        "l": "Delivery > Blocked dates",
+        "w": [
+            "blocked",
+            "blocked dates",
+            "vacation",
+            "day off",
+            "closed",
+            "holiday"
+        ]
+    },
+    {
+        "l": "Delivery > Local pickup",
+        "w": [
+            "pickup",
+            "local pickup",
+            "pickup on",
+            "pickup off",
+            "pickup days",
+            "pickup hours",
+            "collect",
+            "group orders delivery pickup"
+        ]
+    },
+    {
+        "l": "Analytics (shipping)",
+        "w": [
+            "analytics",
+            "shipping reports",
+            "shiptracker analytics",
+            "reports",
+            "delivery time",
+            "box costs",
+            "supplies cost",
+            "late shipments",
+            "success rate"
+        ]
+    },
+    {
+        "l": "ShipTracker settings",
+        "w": [
+            "carriers",
+            "ups keys",
+            "usps keys",
+            "easypost",
+            "status actions",
+            "auto complete",
+            "polling",
+            "debug log",
+            "shiptracker settings general",
+            "shiptracker settings carriers",
+            "general"
+        ]
+    },
+    {
+        "l": "ShipTracker settings > Boxes & label costs",
+        "w": [
+            "boxes",
+            "standard boxes",
+            "label cost",
+            "label sources",
+            "supplies",
+            "reorder",
+            "purchases",
+            "stock log",
+            "shiptracker settings boxes"
+        ]
+    },
+    {
+        "l": "ShipTracker settings > Letters",
+        "w": [
+            "letter",
+            "usps letter",
+            "imb",
+            "barcode",
+            "sticker letter",
+            "iv-mtr",
+            "shiptracker settings letters"
+        ]
+    },
+    {
+        "l": "ShipTracker settings > Email designer",
+        "w": [
+            "shipping email",
+            "tracking email",
+            "email text",
+            "notification",
+            "test email"
+        ]
+    },
+    {
+        "l": "Invoices",
+        "w": [
+            "invoice",
+            "invoices",
+            "bill",
+            "new invoice",
+            "forum list",
+            "pay link"
+        ]
+    },
+    {
+        "l": "Requests",
+        "w": [
+            "request",
+            "requests",
+            "wish list",
+            "ask",
+            "private link",
+            "demand",
+            "request fee"
+        ]
+    },
+    {
+        "l": "Lost Fish",
+        "w": [
+            "lost",
+            "lost fish",
+            "doa",
+            "dead on arrival",
+            "refund",
+            "credit",
+            "retry",
+            "case"
+        ]
+    },
+    {
+        "l": "Sticker Giveaway",
+        "w": [
+            "sticker",
+            "stickers",
+            "giveaway",
+            "free sticker",
+            "4x6",
+            "letter"
+        ]
+    },
+    {
+        "l": "Lottery Draw",
+        "w": [
+            "lottery",
+            "draw",
+            "raffle",
+            "scarce fish"
+        ]
+    },
+    {
+        "l": "House Account (customer balances)",
+        "w": [
+            "wallet",
+            "wallets",
+            "house account",
+            "balance",
+            "store credit",
+            "credit",
+            "deposit",
+            "customer wallets"
+        ]
+    },
+    {
+        "l": "Clean Room",
+        "w": [
+            "clean room",
+            "quarantine",
+            "qt",
+            "tanks",
+            "stays",
+            "board",
+            "to do",
+            "species",
+            "feeding",
+            "front desk"
+        ]
+    },
+    {
+        "l": "Clean Room > Fish orders (import lines)",
+        "w": [
+            "import",
+            "import order",
+            "import lines",
+            "supplier",
+            "supplier order",
+            "fish orders",
+            "arrivals",
+            "incoming"
+        ]
+    },
+    {
+        "l": "Clean Room > Settings (workbook import)",
+        "w": [
+            "workbook",
+            "spreadsheet",
+            "xlsx",
+            "import workbook",
+            "clean room settings"
+        ]
+    },
+    {
+        "l": "Coming Soon",
+        "w": [
+            "coming soon",
+            "release",
+            "countdown",
+            "preorder"
+        ]
+    },
+    {
+        "l": "Product checks",
+        "w": [
+            "product checks",
+            "to fix",
+            "missing photo",
+            "missing facts",
+            "missing price",
+            "missing bag"
+        ]
+    },
+    {
+        "l": "Product Archive",
+        "w": [
+            "archive",
+            "hide product",
+            "old products",
+            "unarchive"
+        ]
+    },
+    {
+        "l": "Fish for sale at $0.00 (Master Fish Library)",
+        "w": [
+            "master fish",
+            "master fish library",
+            "fish library",
+            "master prices",
+            "$0",
+            "$0.00",
+            "zero price",
+            "free fish",
+            "group orders supplier stock master fish library"
+        ]
+    },
+    {
+        "l": "Medication Store",
+        "w": [
+            "medication",
+            "meds",
+            "ea",
+            "amazon",
+            "affiliate",
+            "disclaimer",
+            "med shipping",
+            "free shipping threshold",
+            "fishotel theme medication store"
+        ]
+    },
+    {
+        "l": "Selling Price (follows Regular price)",
+        "w": [
+            "selling price",
+            "price",
+            "regular price",
+            "product price"
+        ]
+    },
+    {
+        "l": "FisHotel Theme (website look)",
+        "w": [
+            "fishotel theme",
+            "theme home",
+            "theme",
+            "look",
+            "website",
+            "homepage",
+            "shop page",
+            "product page",
+            "cart page",
+            "checkout page",
+            "my account",
+            "faq",
+            "about",
+            "contacts",
+            "newsletter",
+            "placeholders",
+            "branding"
+        ]
+    },
+    {
+        "l": "FisHotel Theme > Homepage",
+        "w": [
+            "homepage",
+            "home page",
+            "testimonials",
+            "available now"
+        ]
+    },
+    {
+        "l": "FisHotel Theme > Product page",
+        "w": [
+            "product page",
+            "qt certificate",
+            "trust strip",
+            "pharmacy badge",
+            "care notes"
+        ]
+    },
+    {
+        "l": "FisHotel Theme > Checkout page",
+        "w": [
+            "checkout page",
+            "checkout text",
+            "delivery date heading",
+            "button text"
+        ]
+    },
+    {
+        "l": "FisHotel Theme > Branding",
+        "w": [
+            "branding",
+            "tagline",
+            "logo text"
+        ]
+    },
+    {
+        "l": "FisHotel Theme > Placeholders",
+        "w": [
+            "placeholder",
+            "stand-in picture",
+            "no photo"
+        ]
+    },
+    {
+        "l": "Announcer (announcements)",
+        "w": [
+            "announcer",
+            "announcement",
+            "announcements",
+            "notice bar",
+            "banner",
+            "holiday banner"
+        ]
+    },
+    {
+        "l": "Visitor Stats",
+        "w": [
+            "visitors",
+            "page views",
+            "traffic",
+            "who is online",
+            "stats"
+        ]
+    },
+    {
+        "l": "FisHotel Snippets",
+        "w": [
+            "snippets",
+            "code",
+            "php snippet",
+            "custom code"
+        ]
+    },
+    {
+        "l": "Health (error log)",
+        "w": [
+            "health",
+            "errors",
+            "error log",
+            "checkout alarm",
+            "broken",
+            "versions"
+        ]
+    },
+    {
+        "l": "Shop App (phones and tablets)",
+        "w": [
+            "app",
+            "phone",
+            "tablet",
+            "pin",
+            "device",
+            "fish room screen"
+        ]
+    },
+    {
+        "l": "Theme tools (one-time jobs)",
+        "w": [
+            "theme update",
+            "check for updates",
+            "backfill",
+            "migrate descriptions",
+            "compat categories",
+            "fish lines",
+            "fishotel theme tools"
+        ]
+    },
+    {
+        "l": "Med listings (clean-up)",
+        "w": [
+            "med listings",
+            "medication clean-up",
+            "redirects"
+        ]
+    },
+    {
+        "l": "Batch Manager (old group orders, price import)",
+        "w": [
+            "batch",
+            "batches",
+            "batch hq",
+            "batch manager",
+            "group order",
+            "group orders",
+            "group orders batches",
+            "deposits",
+            "casino",
+            "arcade",
+            "postcards",
+            "supplier stock",
+            "sourcing",
+            "north star",
+            "sdc",
+            "batch guide"
+        ]
+    },
+    {
+        "l": "Batch Manager > Import Master Prices",
+        "w": [
+            "import prices",
+            "import master prices",
+            "price file",
+            "price csv"
+        ]
+    },
+    {
+        "l": "Batch Manager > Deposit product (Requests fee fallback)",
+        "w": [
+            "deposit product",
+            "wallet deposit",
+            "request fee product"
+        ]
+    },
+    {
+        "l": "Batch Manager > Supplier Stock (North Star, SDC)",
+        "w": [
+            "supplier stock",
+            "sourcing",
+            "north star",
+            "sdc",
+            "batch fish",
+            "sync"
+        ]
+    },
+    {
+        "l": "Batch Manager > Group-order fish care",
+        "w": [
+            "group-order fish care",
+            "counting",
+            "graduation",
+            "last call"
+        ]
+    },
+    {
+        "l": "Batch Manager > Group-order invoices",
+        "w": [
+            "group-order invoices",
+            "unpaid invoices"
+        ]
+    },
+    {
+        "l": "Batch Manager > Postcards",
+        "w": [
+            "postcards",
+            "postcard",
+            "hotel program"
+        ]
+    },
+    {
+        "l": "Batch Manager > Casino",
+        "w": [
+            "casino",
+            "chips",
+            "prizes",
+            "badges"
+        ]
+    },
+    {
+        "l": "Batch Manager > Batch Guide",
+        "w": [
+            "batch guide"
+        ]
+    },
+    {
+        "l": "Orders (WooCommerce)",
+        "w": [
+            "orders",
+            "open orders",
+            "order",
+            "delivery date on an order",
+            "pickup tick"
+        ]
+    },
+    {
+        "l": "Email sending (FisHotel SMTP)",
+        "w": [
+            "smtp",
+            "email sending",
+            "mail log",
+            "failed email"
+        ]
+    },
+    {
+        "l": "Forum (FH Boards)",
+        "w": [
+            "forum",
+            "boards",
+            "threads",
+            "replies",
+            "subscribers"
+        ]
+    }
+]
