@@ -58,8 +58,8 @@ if ( ! isset( $fh_hold_on ) ) {
 			<span class="fh-cr-cardline__size"><?php if ( $fh_line['size'] ) : ?><span class="fh-cr-size"><?php echo esc_html( $fh_line['size']['label'] ); ?></span><?php endif; ?></span>
 			<span class="fh-cr-cardline__qty">&times;&nbsp;<?php echo esc_html( $fh_line['qty'] ); ?></span>
 			<span class="fh-cr-cardline__day"><?php echo esc_html( $fh_day ); ?></span>
-			<?php $fh_sum = Reserve::stage_sum( $fh_line['stays'] ); // Every fish of the line reserved: RESERVED (Reserve::state()). ?>
-			<span class="fh-cr-cardline__state"><?php echo Admin::badge_html( array_merge( $fh_first, array( 'qty_live' => $fh_sum['qty_live'], 'reserved' => $fh_sum['reserved'] ) ), false ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped by badge_html(). ?></span>
+			<?php // Every fish of the line reserved: RESERVED (Reserve::state() over the whole line). ?>
+			<span class="fh-cr-cardline__state"><?php echo Admin::badge_html( Board_Lines::badge_stay( $fh_line ), false ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped by badge_html(). ?></span>
 			<?php if ( $fh_notes ) : ?>
 				<span class="fh-cr-cardline__notes">
 					<?php if ( $fh_groups > 1 ) : ?>

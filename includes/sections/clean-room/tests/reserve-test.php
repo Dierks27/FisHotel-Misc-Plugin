@@ -231,7 +231,7 @@ echo "8. The words\n";
 
 check_same( 'the tank card', array( '2 reserved (#1234)', '3 reserved (#1234, #1240)', '' ), array( Reserve::reserved_text( 2, array( '1234' ) ), Reserve::reserved_text( 3, array( '1234', '1240' ) ), Reserve::reserved_text( 0, array() ) ) );
 $now_w = 1800000000;
-check_same( 'Ready → Reserved: "5 ready · 2 reserved (#1234)", several orders, a group not for sale yet says the split ("2 of 7 reserved", 0.46.28), nothing reserved says nothing', array( '5 ready · 2 reserved (#1234)', '4 ready · 3 reserved (#1234, #1240)', '2 of 7 reserved (#1234)', '' ), array(
+check_same( 'Ready → Reserved: "5 ready · 2 reserved (#1234)", several orders, a group not for sale yet says the split ("2 of 7 reserved", 0.46.30), nothing reserved says nothing', array( '5 ready · 2 reserved (#1234)', '4 ready · 3 reserved (#1234, #1240)', '2 of 7 reserved (#1234)', '' ), array(
 	Reserve::stage_text( array( 'qty_live' => 7, 'sale_ready' => true, 'reserved' => 2, 'reserved_orders' => array( '1234' ) ), $now_w ),
 	Reserve::stage_text( array( 'qty_live' => 7, 'sale_ready' => true, 'reserved' => 3, 'reserved_orders' => array( '1234', '1240' ) ), $now_w ),
 	Reserve::stage_text( array( 'qty_live' => 7, 'sale_ready' => false, 'reserved' => 2, 'reserved_orders' => array( '1234' ) ), $now_w ),

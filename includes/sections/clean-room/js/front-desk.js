@@ -958,7 +958,17 @@
 		return { species: String(item.name || ''), productId: parseInt(item.product_id, 10) || 0, unknown: !!item.unknown, orderRef: item.ref ? String(item.ref) : '' };
 	}
 
+	/*
+	 * An occupant row's class: every fish of it reserved (orders, by hand —
+	 * the server's one rule, Reserve::state(), sent as its badge) gives it
+	 * a purple bar, as the Board's washed row; anything else the plain row.
+	 */
+	function occupantClass(o) {
+		return 'fh-fd-occ' + (o && o.badge === 'reserved' ? ' is-reserved' : '');
+	}
+
 	var api = {
+		occupantClass: occupantClass,
 		suggestSub: suggestSub,
 		pickedFish: pickedFish,
 		normalizeNumberWords: normalizeNumberWords,
@@ -1754,8 +1764,7 @@
 	/* An occupant row; onClick opens it, quick adds a "−1 lost" button. */
 	function occupantNode(o, onClick, quick) {
 		var tag = onClick ? 'button' : 'div';
-		// Every fish of it reserved (orders, by hand — the server's one rule): a purple bar, as the Board's washed row.
-		var attrs = { class: 'fh-fd-occ' + (o.badge === 'reserved' ? ' is-reserved' : '') };
+		var attrs = { class: occupantClass(o) };
 		if (onClick) {
 			attrs.type = 'button';
 			attrs.on = { click: onClick };

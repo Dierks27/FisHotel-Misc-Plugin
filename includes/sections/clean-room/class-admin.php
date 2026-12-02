@@ -225,7 +225,7 @@ class Admin {
 		if ( 'stays' === $tab ) {
 			$show_closed  = isset( $_GET['closed'] ) && '1' === (string) wp_unslash( $_GET['closed'] ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 			$filters      = self::filters_from_request( $_GET ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-			$stays        = self::narrow_stays( $store->open_stays( $filters, $today, $settings ), $filters );
+			$stays        = self::stays_tab_rows( $store, $filters, $today, $settings );
 			$closed_stays = $show_closed ? $store->closed_stays( $today, $settings ) : array();
 			$csv_url      = self::csv_url( $show_closed );
 			$xlsx_url     = Admin_Workbook::export_url( 'stays', 'xlsx', $show_closed ? array( 'closed' => '1' ) : array() );
@@ -234,12 +234,6 @@ class Admin {
 			$fish_tanks   = $tables_ok ? self::existing_tanks( $store->tanks( false ) ) : array();
 			$picks        = $tables_ok ? Front_Desk::picks( $store ) : array( 'suppliers' => array(), 'origins' => array() );
 			$product_states = Admin_No_Product::stay_states( $store, array_merge( $stays, $closed_stays ) ); // One read: which stays have no product yet.
-			$reserved       = Reserve_Shop::enabled( $settings ) ? Reserve_Shop::ensure( $store, $settings )['counts'] : array(); // Fish held for open orders.
-			foreach ( $stays as $fh_i => $fh_open ) {
-				$stays[ $fh_i ]['reserved']        = (int) ( $reserved[ (int) $fh_open['id'] ]['qty'] ?? 0 );
-				$stays[ $fh_i ]['reserved_orders'] = (array) ( $reserved[ (int) $fh_open['id'] ]['orders'] ?? array() );
-				$stays[ $fh_i ]['reserved_holds']  = (array) ( $reserved[ (int) $fh_open['id'] ]['holds'] ?? array() );
-			}
 			$stock_notes    = Reserve_Shop::stock_warnings( $store, $settings, $stays ); // Where the shop's stock and the tanks differ.
 
 			include Clean_Room::path() . 'views/stays.php';
@@ -301,18 +295,39 @@ class Admin {
 	}
 
 	/**
-	 * The Stays tab's two filters a Board card links with, over stays
-	 * already read (pure): one tank's groups, and the groups without a
-	 * sale date — the same test the Board counts them with.
+	 * The Stays tab's open groups: read with its filters, each given what
+	 * is held from it (Reserve::with_counts() — orders and by hand, while
+	 * reserving is on), then narrowed (narrow_stays()) — so "For sale now"
+	 * leaves out a group sold out.
 	 *
-	 * @param array[] $stays   Hydrated stays.
-	 * @param array   $filters tank (number), no_sale.
+	 * @param object $store    Store (or stand-in) with open_stays().
+	 * @param array  $filters  filters_from_request().
+	 * @param string $today    Site date.
+	 * @param array  $settings Settings::get().
+	 * @return array[]
+	 */
+	public static function stays_tab_rows( $store, array $filters, $today, array $settings ) {
+		$counts = Reserve_Shop::enabled( $settings ) ? Reserve_Shop::ensure( $store, $settings )['counts'] : array(); // Fish held for open orders and by hand.
+		return self::narrow_stays( Reserve::with_counts( $store->open_stays( $filters, $today, $settings ), $counts ), $filters );
+	}
+
+	/**
+	 * The Stays tab's filters over stays already read (pure): one tank's
+	 * groups and the groups without a sale date (what a Board card links
+	 * with — the same test the Board counts them with), and "For sale now"
+	 * — a group whose sale date has come with a fish left to sell
+	 * (Reserve::state() 'ready': a group sold out is RESERVED, never for
+	 * sale; the stays must carry their reserved fish, stays_tab_rows()).
+	 *
+	 * @param array[] $stays   Hydrated stays (reserved: Reserve::with_counts()).
+	 * @param array   $filters tank (number), no_sale, ready.
 	 * @return array[]
 	 */
 	public static function narrow_stays( array $stays, array $filters ) {
 		$tank    = (int) ( $filters['tank'] ?? 0 );
 		$no_sale = ! empty( $filters['no_sale'] );
-		if ( $tank <= 0 && ! $no_sale ) {
+		$ready   = ! empty( $filters['ready'] );
+		if ( $tank <= 0 && ! $no_sale && ! $ready ) {
 			return $stays;
 		}
 		$out = array();
@@ -322,6 +337,9 @@ class Admin {
 			}
 			if ( $no_sale && ! empty( $stay['sale_ready_date'] ) ) {
 				continue;
+			}
+			if ( $ready && 'ready' !== Reserve::state( $stay )['key'] ) {
+				continue; // "For sale now": a fish left to sell — a group sold out (orders, by hand) is RESERVED, not for sale.
 			}
 			$out[] = $stay;
 		}
@@ -506,7 +524,7 @@ class Admin {
 		$store      = new Store();
 
 		try {
-			$stays = $store->stays_for_product( $product_id, $today, $settings );
+			$stays = self::product_stays( $store, $product_id, $today, $settings );
 			$facts = $store->product_facts( $product_id, $today, $settings );
 		} catch ( \Throwable $e ) {
 			echo '<p>' . esc_html( $e->getMessage() ) . '</p>';
@@ -521,6 +539,58 @@ class Admin {
 		$fish_page    = self::fish_page_line( $store, $product_id, $settings, $release_ts );
 
 		include Clean_Room::path() . 'views/meta-box.php';
+	}
+
+	/**
+	 * The product screen's box: every stay of the product (open first),
+	 * each given what is held from it while reserving is on
+	 * (Reserve::with_counts()), so its badge reads the one rule
+	 * (Reserve::state()) — RESERVED when every fish alive is reserved —
+	 * as the Board, the Stays tab and the phone do. Should the counts fail
+	 * to be read, the stays are shown as they are (nothing held).
+	 *
+	 * @param object $store      Store (or stand-in) with stays_for_product().
+	 * @param int    $product_id Product id.
+	 * @param string $today      Site date.
+	 * @param array  $settings   Settings::get().
+	 * @return array[]
+	 */
+	public static function product_stays( $store, $product_id, $today, array $settings ) {
+		$stays = $store->stays_for_product( (int) $product_id, $today, $settings );
+		try {
+			$counts = Reserve_Shop::enabled( $settings ) ? Reserve_Shop::ensure( $store, $settings )['counts'] : array();
+		} catch ( \Throwable $e ) {
+			$counts = array();
+		}
+		return Reserve::with_counts( (array) $stays, (array) $counts );
+	}
+
+	/**
+	 * The box's own count of the product's open groups (pure): fish for
+	 * sale — alive in a group whose sale date has come and not reserved —
+	 * and fish reserved (orders and by hand, each group capped at its fish
+	 * alive; Reserve::state()). With nothing reserved, for_sale is the
+	 * facts' ready_total.
+	 *
+	 * @param array[] $stays product_stays().
+	 * @return array{for_sale: int, reserved: int}
+	 */
+	public static function product_box_counts( array $stays ) {
+		$out = array(
+			'for_sale' => 0,
+			'reserved' => 0,
+		);
+		foreach ( $stays as $stay ) {
+			if ( 'closed' === (string) ( $stay['status'] ?? '' ) || (int) ( $stay['qty_live'] ?? 0 ) <= 0 ) {
+				continue;
+			}
+			$state            = Reserve::state( $stay );
+			$out['reserved'] += $state['reserved'];
+			if ( ! empty( $stay['sale_ready'] ) ) {
+				$out['for_sale'] += $state['free'];
+			}
+		}
+		return $out;
 	}
 
 	/**

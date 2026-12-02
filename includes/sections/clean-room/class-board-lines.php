@@ -286,6 +286,27 @@ class Board_Lines {
 	}
 
 	/**
+	 * The group a line's badge is worked out from: its first group, with
+	 * the line's fish alive and reserved summed (Reserve::stage_sum(), each
+	 * group capped at its own fish alive) — so the badge reads the whole
+	 * line, never its first group alone.
+	 *
+	 * @param array $line A line of card() (stays).
+	 * @return array A group for Admin::badge_html().
+	 */
+	public static function badge_stay( array $line ) {
+		$stays = array_values( (array) ( $line['stays'] ?? array() ) );
+		$sum   = Reserve::stage_sum( $stays );
+		return array_merge(
+			(array) ( $stays[0] ?? array() ),
+			array(
+				'qty_live' => $sum['qty_live'],
+				'reserved' => $sum['reserved'],
+			)
+		);
+	}
+
+	/**
 	 * What a line says about its sale date: nothing once it is for sale
 	 * (its badge says so; a RESERVED line for sale neither) or while none of its stays has a date (the
 	 * card's foot counts those); else "on sale 12-12-26", or the first

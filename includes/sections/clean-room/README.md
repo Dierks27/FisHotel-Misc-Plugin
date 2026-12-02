@@ -1156,12 +1156,14 @@ ready, or waiting for its sale date — the badge says which). Pure:
 `Reserve::ready()`, `stage_text()`, `stage_sum()` (a card line of
 several groups), `reserved_text()` / `reserved_who()`.
 
-**One rule for the badge — `Reserve::state()` (0.46.28).** Every screen
+**One rule for the badge — `Reserve::state()` (0.46.30).** Every screen
 that shows a group's state reads it: the Board's tank cards (and how
 their lines gather: `Board_Lines::state_key()`), the Board's counters
-(`Admin::totals()`), the Stays tab's State column and the product
-screen's box (`Admin::badge_html()`), and the Front Desk / Shop App
-phone (`Front_Desk::occupant()`).
+(`Admin::totals()`), the Stays tab's State column and its **For sale
+now** filter (`Admin::badge_html()`, `Admin::stays_tab_rows()`), the
+product screen's box (`Admin::product_stays()`), and the Front Desk /
+Shop App phone (`Front_Desk::occupant()`). Each group is handed what is
+held from it the same way everywhere (`Reserve::with_counts()`).
 
 - **RESERVED** — every fish alive is reserved: by open orders (paid and
   Processing, On hold — a cheque —, a fulfillment box), by hand, or a
@@ -1170,8 +1172,8 @@ phone (`Front_Desk::occupant()`).
   sale date: until 0.46.27 such a group stayed CLEARED, because the
   badge asked "for sale and nothing ready", and only a hold by hand —
   which needs a group for sale — ever showed RESERVED). On the Board the
-  line is washed in the badge's purple with a bar at its edge; on the
-  phone the fish's card gets the same bar.
+  line is washed in the badge's purple (a soft tint behind the whole
+  row); on the phone the fish's card gets a purple bar at its left edge.
 - **CLEARED / READY, partly reserved** — the badge is the group's own,
   and a purple tag beside it says the split: "1 of 2 reserved (#1234)"
   (not for sale yet), "2 ready · 1 reserved (#1234)" (for sale). A
@@ -1182,9 +1184,25 @@ phone (`Front_Desk::occupant()`).
 - **The counters**: a group sold out counts as **reserved** (its own chip,
   shown when there is one) and never as "cleared" or "for sale"; a
   group partly reserved still counts where it is — it has fish to sell.
+- **A line of several groups** (the same fish, size and state gathered)
+  adds each group's reserved fish **up to its own fish alive**
+  (`stage_sum()`): two quarantine groups of 1, one with 2 held after a
+  loss, the other with none, say "1 of 2 reserved", never "all 2
+  reserved". The line's badge reads the whole line
+  (`Board_Lines::badge_stay()`).
+- **The Stays tab's "For sale now"** lists a group whose sale date has
+  come **with a fish left to sell**; a sold-out group (RESERVED) is left
+  out, a partly sold one stays ("2 ready · 1 reserved").
+- **The product screen's box** wears the same badge and tag, and its
+  line of facts counts "2 for sale · 1 reserved" — fish reserved are
+  never counted as for sale there; when every fish for sale is
+  reserved it says so instead of "For sale now from …". (The facts the
+  fish page is built from are not touched.)
 
 Not changed: which orders hold fish (open = processing, on-hold,
-fulfillment; Pending payment holds none; Completed / Shipped take the
+fulfillment; an order Pending payment holds none of its own, but when
+a Batch combined-box order (*fulfillment*) lists it among its orders,
+that box holds its fish; Completed / Shipped take the
 fish out by themselves; Cancelled / Refunded / Failed release them),
 Ship Day's list and the To do tab, and the shop's stock (invoiced fish
 stay at 0 on purpose). The fish pages and Coming Soon already counted

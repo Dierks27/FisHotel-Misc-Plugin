@@ -215,6 +215,13 @@ check( '… so "Add fish already here" posts the same fields either way', JSON.s
 var prod = helpers.pickedFish( { name: 'Blue Test Wrasse', product_id: 12 } );
 check( 'a product still carries its product; an unknown fish its flag', 12 === prod.productId && 'Blue Test Wrasse' === prod.species && true === helpers.pickedFish( { name: '?? small wrasse', product_id: 0, unknown: true } ).unknown && '' === helpers.pickedFish().species );
 
+console.log( '13. A sold-out group on the phone: a purple bar, as the Board\'s washed row' );
+check( 'every fish of it reserved (the server\'s badge "reserved"): the row is "fh-fd-occ is-reserved"', 'function' === typeof helpers.occupantClass && 'fh-fd-occ is-reserved' === helpers.occupantClass( { badge: 'reserved' } ) );
+check( '… any other badge (partly reserved, cleared, ready, in QT) or none: the plain row', 'function' === typeof helpers.occupantClass && [ 'cleared', 'ready', 'in_qt', 'closed', '', undefined ].every( function ( b ) { return 'fh-fd-occ' === helpers.occupantClass( { badge: b } ); } ) && 'fh-fd-occ' === helpers.occupantClass() );
+check( '… and the tank screen\'s rows are drawn with it', /function occupantNode\(o, onClick, quick\) \{[^}]*class: occupantClass\(o\)/.test( phoneJs ) );
+var phoneCss = require( 'fs' ).readFileSync( require( 'path' ).join( __dirname, '..', 'css', 'front-desk-temp.css' ), 'utf8' );
+check( '… whose purple bar the stylesheet draws', /\.fh-fd-occ\.is-reserved\s*\{[^}]*box-shadow:\s*inset 5px 0 0 #8a4fbf[^}]*\}/.test( phoneCss ) );
+
 console.log( '' );
 console.log( failures ? failures + ' of ' + checks + ' checks FAILED' : 'All ' + checks + ' checks passed' );
 process.exit( failures ? 1 : 0 );

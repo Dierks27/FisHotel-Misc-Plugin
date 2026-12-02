@@ -1288,7 +1288,10 @@ class Reserve {
 
 	/**
 	 * Several groups shown as one (a line of a tank card): their fish alive,
-	 * reserved, orders and holds summed — for sale when every one is.
+	 * reserved, orders and holds summed — for sale when every one is. Each
+	 * group adds no more reserved fish than it has alive (state(): a fish
+	 * lost after it was sold), so a line never says "all 2 reserved" while
+	 * one of its groups still has a fish free.
 	 *
 	 * @param array[] $stays Groups (qty_live, sale_ready, reserved, reserved_orders, reserved_holds).
 	 * @return array A group-like array for stage_text().
@@ -1307,11 +1310,32 @@ class Reserve {
 			}
 			$out['qty_live']       += (int) ( $stay['qty_live'] ?? 0 );
 			$out['sale_ready']      = $out['sale_ready'] && ! empty( $stay['sale_ready'] );
-			$out['reserved']       += (int) ( $stay['reserved'] ?? 0 );
+			$out['reserved']       += self::state( $stay )['reserved']; // Capped at the group's own fish alive.
 			$out['reserved_orders'] = array_values( array_unique( array_merge( $out['reserved_orders'], array_map( 'strval', (array) ( $stay['reserved_orders'] ?? array() ) ) ) ) );
 			$out['reserved_holds']  = array_merge( $out['reserved_holds'], (array) ( $stay['reserved_holds'] ?? array() ) );
 		}
 		return $out;
+	}
+
+	/**
+	 * Each group given what is held from it (pure): reserved (fish),
+	 * reserved_orders and reserved_holds from Reserve_Shop's counts — what
+	 * the Board's room, the Stays tab and the product screen's box hand to
+	 * state() and stage_text(). A group nothing holds gets 0 and empty
+	 * lists (also every group while reserving is off: no counts).
+	 *
+	 * @param array[] $stays  Hydrated groups (id).
+	 * @param array   $counts Reserve_Shop::ensure()['counts']: stay id => { qty, orders, holds }.
+	 * @return array[] The same groups, in the same order and with the same keys.
+	 */
+	public static function with_counts( array $stays, array $counts ) {
+		foreach ( $stays as $i => $stay ) {
+			$count                       = (array) ( $counts[ (int) ( $stay['id'] ?? 0 ) ] ?? array() );
+			$stays[ $i ]['reserved']        = (int) ( $count['qty'] ?? 0 );
+			$stays[ $i ]['reserved_orders'] = (array) ( $count['orders'] ?? array() );
+			$stays[ $i ]['reserved_holds']  = (array) ( $count['holds'] ?? array() );
+		}
+		return $stays;
 	}
 
 	/**

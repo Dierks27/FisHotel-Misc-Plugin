@@ -15,7 +15,7 @@
  * @package FisHotel\Misc\Sections\Clean_Room
  *
  * @var int     $product_id   Product ID.
- * @var array[] $stays        Stays of this product (open first).
+ * @var array[] $stays        Stays of this product (open first), each with what is held from it (Admin::product_stays()).
  * @var array   $facts        Store::product_facts().
  * @var string  $board_url    Stays tab URL.
  * @var int     $release_ts   The product's Coming Soon release timestamp (0 = none).
@@ -31,6 +31,7 @@ use FisHotel\Misc\Sections\Clean_Room\Admin;
 use FisHotel\Misc\Sections\Clean_Room\Admin_Workbook;
 use FisHotel\Misc\Sections\Clean_Room\Clean_Room;
 use FisHotel\Misc\Sections\Clean_Room\Replay;
+use FisHotel\Misc\Sections\Clean_Room\Reserve;
 use FisHotel\Misc\Sections\Clean_Room\Sizes;
 
 $fh_open   = array();
@@ -51,7 +52,11 @@ foreach ( $stays as $fh_stay ) {
 			<strong><?php echo esc_html( sprintf( /* translators: %d: fish alive */ __( '%d alive', 'fishotel-misc-plugin' ), (int) $facts['live_total'] ) ); ?></strong>
 			· <?php echo esc_html( sprintf( /* translators: %d: groups */ __( '%d in QT', 'fishotel-misc-plugin' ), count( $facts['in_qt'] ) ) ); ?>
 			· <?php echo esc_html( sprintf( /* translators: %d: groups */ __( '%d cleared', 'fishotel-misc-plugin' ), count( $facts['cleared'] ) ) ); ?>
-			· <?php echo esc_html( sprintf( /* translators: %d: fish */ __( '%d for sale', 'fishotel-misc-plugin' ), (int) $facts['ready_total'] ) ); ?>
+			<?php $fh_box = Admin::product_box_counts( $stays ); // For sale = not reserved (orders, by hand): a fish sold is never counted as for sale. ?>
+			· <?php echo esc_html( sprintf( /* translators: %d: fish */ __( '%d for sale', 'fishotel-misc-plugin' ), (int) $fh_box['for_sale'] ) ); ?>
+			<?php if ( $fh_box['reserved'] > 0 ) : ?>
+				· <?php echo esc_html( sprintf( /* translators: %d: fish */ __( '%d reserved', 'fishotel-misc-plugin' ), (int) $fh_box['reserved'] ) ); ?>
+			<?php endif; ?>
 		</p>
 		<?php foreach ( isset( $stock_notes ) ? (array) $stock_notes : array() as $fh_stock ) : // A warning only: the shop's stock is never written. ?>
 			<p class="fh-cr-metabox__muted"><strong><?php echo esc_html( $fh_stock['text'] . ( '' !== (string) $fh_stock['size_slug'] ? ' (' . $fh_stock['label'] . ')' : '' ) ); ?></strong></p>
@@ -59,7 +64,9 @@ foreach ( $stays as $fh_stay ) {
 		<?php if ( ! empty( $facts['next'] ) ) : ?>
 			<p class="fh-cr-metabox__muted">
 				<?php
-				if ( ! empty( $facts['next']['sale_ready'] ) ) {
+				if ( ! empty( $facts['next']['sale_ready'] ) && 0 === $fh_box['for_sale'] && $fh_box['reserved'] > 0 ) {
+					esc_html_e( 'Every fish for sale is reserved: they stay in their tank until their order ships.', 'fishotel-misc-plugin' );
+				} elseif ( ! empty( $facts['next']['sale_ready'] ) ) {
 					/* translators: 1: tank path */
 					echo esc_html( sprintf( __( 'For sale now from %s.', 'fishotel-misc-plugin' ), $facts['next']['tank'] ) );
 				} elseif ( null !== $facts['next']['sale_ready_date'] ) {
@@ -88,6 +95,9 @@ foreach ( $stays as $fh_stay ) {
 					<li class="fh-cr-metabox__sale">
 						<div>
 							<?php echo Admin::badge_html( $fh_stay ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped by badge_html(). ?>
+							<?php if ( ! empty( $fh_stay['reserved'] ) ) : // "1 of 2 reserved (#1234)": the Board's and the Stays tab's tag. ?>
+								<span class="fh-cr-reserved"><?php echo esc_html( Reserve::stage_text( $fh_stay ) ); ?></span>
+							<?php endif; ?>
 							<?php if ( ! empty( $fh_stay['batch_order_id'] ) ) : ?>
 								<a href="<?php echo esc_url( Admin_Workbook::order_url( (int) $fh_stay['batch_order_id'] ) ); ?>"><?php echo esc_html( (string) $fh_stay['batch_order_ref'] ); ?></a>
 							<?php else : ?>

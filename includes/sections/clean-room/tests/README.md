@@ -971,7 +971,10 @@ system temp directory (`FH_TEST_TMP` overrides).
   ("day ?", "arrived: unknown", "cleared: unknown", the treatment day
   unknown only while in quarantine) and `existingFields()` (what the
   "Add fish already here" sheet posts: Unknown unless answered, "not
-  cleared yet" in a quarantine tank, never a non-date as a date).
+  cleared yet" in a quarantine tank, never a non-date as a date);
+  `occupantClass()` (a fish whose badge is "reserved" — every fish of it
+  reserved — gets the purple bar, `is-reserved`, any other the plain
+  row; the tank screen draws its rows with it; the stylesheet's bar).
 - **clean-room-admin.test.js** — `renumber()` with a prefix and a
   template row's `__i__`, `suggestImportFees()` (the exact pair, the
   origin-less fallback, nulls, cents); the order page's box helpers
@@ -1151,7 +1154,7 @@ system temp directory (`FH_TEST_TMP` overrides).
   order never open after the switch-on: nothing) and the hourly sweep
   armed, dropped when switched off and when the section is off.
 - **reserved-state-test.php** — one rule for RESERVED (`Reserve::state()`,
-  0.46.28): every fish alive reserved — by a paid order, by hand, or a
+  0.46.30): every fish alive reserved — by a paid order, by hand, or a
   mix — reads **RESERVED** before and after its sale date (the Clown Tang
   of a Processing invoice order, the hand-held foxface, a mix); more
   held than alive counts the fish alive; partly reserved keeps its badge
@@ -1166,6 +1169,19 @@ system temp directory (`FH_TEST_TMP` overrides).
   shipped fish out, Cancelled and Refunded release them (unchanged); the
   Board as it renders (the "reserved" chip, the lines' badges and the
   split), the Stays tab's State column and the phone's tank screen.
+  Then what the review of 0.46.30 found: a line of two quarantine
+  groups (one lost a sold fish) says "1 of 2 reserved", never "all 2"
+  (`stage_sum()` caps each group at its fish alive) — as rendered on the
+  card too; a closed group and a group with no fish alive are never "all
+  reserved" (nor a "reserved" count); the line's badge reads the whole
+  line (`Board_Lines::badge_stay()`); the sold-out line is the one
+  washed purple (`is-reserved`, and the stylesheet's wash); the Stays
+  tab's **For sale now** leaves out a sold-out group and keeps a partly
+  sold one (`Admin::stays_tab_rows()`; with reserving off, as 0.46.27);
+  the product screen's box (`Admin::product_stays()`,
+  `product_box_counts()`) as rendered: RESERVED with its tag, "0 for
+  sale · 1 reserved", "Every fish for sale is reserved" in place of "For
+  sale now from …", and a box with nothing sold as before.
 - **holds-test.php** — reserved BY HAND, the pure rules (`Holds`): a
   hold made only from fish **ready** (more than ready refused saying how
   many are; none ready; a group not for sale; nobody named); two holds on
