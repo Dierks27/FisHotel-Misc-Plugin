@@ -847,6 +847,20 @@ class Store {
 	}
 
 	/**
+	 * The storefront's shortcut for tables_exist(): when the installed
+	 * version (autoloaded, no query) is this one, the tables are there —
+	 * install() writes it only once it has seen every table and column.
+	 * Spares the eleven SHOW TABLES queries on a customer's page (the
+	 * invoice dates, stays_by_ids()). Anything else: tables_exist() checks
+	 * as before.
+	 */
+	public static function trust_installed() {
+		if ( null === self::$tables_exist && function_exists( 'get_option' ) && self::DB_VERSION === get_option( self::DB_VERSION_OPTION ) ) {
+			self::$tables_exist = true;
+		}
+	}
+
+	/**
 	 * Whether every table exists (memoised). A false answer makes every
 	 * other method a no-op.
 	 *
@@ -1713,7 +1727,11 @@ class Store {
 			)
 		);
 		$ids = array_slice( $ids, 0, 500 );
-		if ( ! $ids || ! self::tables_exist() ) {
+		if ( ! $ids ) {
+			return array();
+		}
+		self::trust_installed();
+		if ( ! self::tables_exist() ) {
 			return array();
 		}
 

@@ -44,10 +44,21 @@ const LD_SHOP    = '\\FisHotel\\Misc\\Sections\\Clean_Room\\Line_Dates_Shop';
 /** ShipTracker's shipments: $GLOBALS['fh_shipments'][ order id ] = rows. */
 class FST_Shipment {
 	public static function get_by_order( $order_id ) {
+		$GLOBALS['fh_ship_reads'][ (int) $order_id ] = ( $GLOBALS['fh_ship_reads'][ (int) $order_id ] ?? 0 ) + 1;
 		return $GLOBALS['fh_shipments'][ (int) $order_id ] ?? array();
 	}
 }
-$GLOBALS['fh_shipments'] = array();
+$GLOBALS['fh_shipments']  = array();
+$GLOBALS['fh_ship_reads'] = array();
+
+/** WordPress's meta cache primer (counted): each call's post ids, sorted. */
+$GLOBALS['fh_meta_cache'] = array();
+function update_meta_cache( $type, $ids ) {
+	$ids = array_values( array_unique( array_map( 'intval', (array) $ids ) ) );
+	sort( $ids );
+	$GLOBALS['fh_meta_cache'][] = $ids;
+	return array();
+}
 
 /** The Invoices section's functions (counted): what an order's invoices and an invoice's lines are. */
 $GLOBALS['fh_invoices']       = array(); // order id => invoices.
@@ -249,8 +260,16 @@ check_same( 'the group closed (the fish died), the line not gone: nothing', null
 check_same( 'no fish alive, not closed (records wrong): nothing', null, ld( 'group', $g( array( 'qty_live' => 0 ) ), $ctx() ) );
 check_same( 'left, its fish came out on or after the sale date: released (history), even from a closed group', ld_one( 'released', '2026-10-30', null, '2026-11-27' ), ld( 'group', $g( array( 'status' => 'closed', 'qty_live' => 0 ) ), $ctx( array( 'left' => true, 'sold_day' => '2026-11-28' ) ) ) );
 check_same( 'left before the sale date: checked in only', ld_one( 'checked_in', '2026-10-30' ), ld( 'group', $g(), $ctx( array( 'left' => true, 'sold_day' => '2026-11-26' ) ) ) );
-check_same( 'left, no event found: read on today', ld_one( 'released', '2026-10-30', null, '2026-11-27' ), ld( 'group', $g(), $ctx( array( 'left' => true, 'sold_day' => '' ) ) ) );
+check_same( 'left, no event yet: the live rule (A in clean water since 11-14, sale 11-27 come): released', ld_one( 'released', '2026-10-30', null, '2026-11-27' ), ld( 'group', $g(), $ctx( array( 'left' => true, 'sold_day' => '' ) ) ) );
 check_same( 'left from a QT tank before its sale date: checked in only (never "expected")', ld_one( 'checked_in', '2026-11-07' ), ld( 'group', $g( $qt ), $ctx( array( 'clean' => false, 'left' => true, 'sold_day' => '2026-11-30' ) ) ) );
+// Review finding 2: a shipped fish is never "released" unless it was cleared before it went.
+check_same( 'left, sold after the sale date, but never cleared (still in a QT tank): checked in only', ld_one( 'checked_in', '2026-11-07' ), ld( 'group', $g( array_merge( $qt, array( 'sale_ready_date' => '2026-12-01' ) ) ), $ctx( array( 'clean' => false, 'stayed' => false, 'left' => true, 'sold_day' => '2026-12-02' ) ) ) );
+check_same( 'left, cleared only after its fish went out: checked in only', ld_one( 'checked_in', '2026-10-30' ), ld( 'group', $g( array( 'cleared_date' => '2026-11-29' ) ), $ctx( array( 'left' => true, 'sold_day' => '2026-11-28' ) ) ) );
+check_same( 'left, a sale date before the group was cleared: checked in only', ld_one( 'checked_in', '2026-10-01' ), ld( 'group', $g( array( 'checkin_date' => '2026-10-01', 'cleared_date' => '2026-11-14', 'sale_ready_date' => '2026-11-10' ) ), $ctx( array( 'left' => true, 'sold_day' => '2026-11-28' ) ) ) );
+check_same( 'left, no event yet, still in a QT tank with its sale date past: checked in only (never today\'s guess)', ld_one( 'checked_in', '2026-10-25' ), ld( 'group', $g( array_merge( $qt, array( 'checkin_date' => '2026-10-25', 'sale_ready_date' => '2026-11-30' ) ) ), $ctx( array( 'clean' => false, 'stayed' => false, 'left' => true, 'sold_day' => '' ) ) ) );
+check_same( 'left, no event yet, its ship day (delivery 12-01 → 11-30) before the sale date 12-01: checked in only', ld_one( 'checked_in', '2026-10-30' ), ld( 'group', $g( array( 'sale_ready_date' => '2026-12-01' ) ), $ctx( array( 'left' => true, 'sold_day' => '', 'delivery' => '2026-12-01' ) ) ) );
+check_same( '… the same with no delivery date: the live rule on today (released 12-01)', ld_one( 'released', '2026-10-30', null, '2026-12-01' ), ld( 'group', $g( array( 'sale_ready_date' => '2026-12-01' ) ), $ctx( array( 'left' => true, 'sold_day' => '' ) ) ) );
+check_same( 'left, no event yet, its group closed (the fish died): nothing (review finding 3)', null, ld( 'group', $g( array( 'status' => 'closed', 'qty_live' => 0 ) ), $ctx( array( 'left' => true, 'sold_day' => '' ) ) ) );
 
 /* ====================================================================== */
 echo "2. A line's groups (groups())\n";
@@ -271,6 +290,8 @@ check_same( 'two groups checked in the same day: one day', array( 'state' => 're
 check_same( 'released + released on different days: the latest, both check-ins oldest first', array( 'state' => 'released', 'checked_in' => array( '2026-10-20', '2026-10-30' ), 'expected_release' => null, 'released_on' => '2026-11-27' ), ld( 'combine', array( ld_one( 'released', '2026-10-30', null, '2026-11-27' ), ld_one( 'released', '2026-10-20', null, '2026-11-17' ) ) ) );
 check_same( 'released + in quarantine: in quarantine, expected the latest day', array( 'state' => 'in_quarantine', 'checked_in' => array( '2026-10-30', '2026-11-07' ), 'expected_release' => '2026-12-05', 'released_on' => null ), ld( 'combine', array( ld_one( 'released', '2026-10-30', null, '2026-11-27' ), ld_one( 'in_quarantine', '2026-11-07', '2026-12-05' ) ) ) );
 check_same( 'in quarantine + checked in only: checked in', array( 'state' => 'checked_in', 'checked_in' => array( '2026-10-30', '2026-11-07' ), 'expected_release' => null, 'released_on' => null ), ld( 'combine', array( ld_one( 'in_quarantine', '2026-11-07', '2026-12-05' ), ld_one( 'checked_in', '2026-10-30' ) ) ) );
+check_same( 'in quarantine with a day + in quarantine with none: no expected day for the line', array( 'state' => 'in_quarantine', 'checked_in' => array( '2026-11-07', '2026-11-10' ), 'expected_release' => null, 'released_on' => null ), ld( 'combine', array( ld_one( 'in_quarantine', '2026-11-07', '2026-12-05' ), ld_one( 'in_quarantine', '2026-11-10' ) ) ) );
+check_same( 'released + in quarantine with none: no expected day either', null, ( $x = ld( 'combine', array( ld_one( 'released', '2026-10-30', null, '2026-11-27' ), ld_one( 'in_quarantine', '2026-11-10' ) ) ) ) && is_array( $x ) ? $x['expected_release'] : 'not an answer' );
 check_same( 'any group with nothing: nothing for the line', null, ld( 'combine', array( ld_one( 'released', '2026-10-30', null, '2026-11-27' ), null ) ) );
 check_same( 'no group at all: nothing', null, ld( 'combine', array() ) );
 check_same( 'answer(): exactly the five keys, in order', array( 'name', 'state', 'checked_in', 'expected_release', 'released_on' ), is_array( $x = ld( 'answer', 'Walk Firefish', ld( 'combine', array( ld_one( 'in_quarantine', '2026-11-07', '2026-12-05' ) ) ) ) ) ? array_keys( $x ) : $x );
@@ -451,7 +472,7 @@ $o31 = fh_shop_order( new WC_Order( 3031, 'shipped', array(), time() - 86400 ) )
 $i32 = $o31->add_item( 'Walk Blue Tang', 1, null, array( '_fh_invoice_fish' => '1', Reserve::META => json_encode( array( $a => 1 ) ) ) );
 ld_reset();
 $line = ld_order( 3031 );
-check_same( 'shipped, its event not written yet: read on today (A released 11-27-26)', ld_answer( 'Walk Blue Tang', 'released', array( '2026-10-30' ), null, '2026-11-27' ), $line[ (string) $i32->get_id() ] ?? $line );
+check_same( 'shipped, its event not written yet: the live rule (A released 11-27-26)', ld_answer( 'Walk Blue Tang', 'released', array( '2026-10-30' ), null, '2026-11-27' ), $line[ (string) $i32->get_id() ] ?? $line );
 
 /* ====================================================================== */
 echo "9. Changes show on the next page view\n";
@@ -525,6 +546,182 @@ ld_reset();
 check_same( 'not an invoice: nothing', array(), ld_invoice( 801 ) );
 
 /* ====================================================================== */
+echo "10b. A bought invoice's own page answers from its order (review finding 1)\n";
+
+$GLOBALS['fh_invoice_lines'][902] = array(
+	array( 'id' => 31, 'kind' => 'fish', 'name' => 'Walk Blue Tang', 'qty' => 1, 'stay_id' => $a, 'invoice_id' => 42 ),
+	array( 'id' => 32, 'kind' => 'credit', 'name' => 'Credit: lost Walk Goby', 'qty' => 1, 'stay_id' => null, 'invoice_id' => 42 ),
+	array( 'id' => 33, 'kind' => 'fish', 'name' => 'Walk Firefish', 'qty' => 2, 'stay_id' => $b, 'invoice_id' => 42 ),
+	array( 'id' => 34, 'kind' => 'note', 'name' => 'Ships Tuesday', 'qty' => 1, 'stay_id' => null, 'invoice_id' => 42 ),
+);
+$GLOBALS['fh_meta'][902]['_fh_invoice_lines'] = json_encode(
+	array(
+		array( 'name' => 'Walk Blue Tang', 'qty' => 1, 'price' => 80, 'kind' => 'fish' ),
+		array( 'name' => 'Credit: lost Walk Goby', 'qty' => 1, 'price' => -20, 'kind' => 'credit' ),
+		array( 'name' => 'Walk Firefish', 'qty' => 2, 'price' => 30, 'kind' => 'fish' ),
+		array( 'name' => 'Ships Tuesday', 'qty' => 1, 'price' => null, 'kind' => 'note' ),
+	)
+);
+ld_reset();
+$inv = ld_invoice( 902 );
+check_same( 'not bought yet: the groups the invoice was built from (A, B)', array( ld_answer( 'Walk Blue Tang', 'released', array( '2026-10-30' ), null, '2026-11-27' ), ld_answer( 'Walk Firefish', 'in_quarantine', array( '2026-11-07' ), '2026-12-08' ) ), array( $inv[0] ?? $inv, $inv[2] ?? $inv ) );
+
+// Bought: the owner picked the Blue Tang into C and split the Firefish over B and D.
+$o50  = fh_shop_order( new WC_Order( 3050, 'processing', array(), time() - 3600 ) );
+$i50a = $o50->add_item( 'Walk Blue Tang', 1, null, array( '_fh_invoice_fish' => '1', '_fh_invoice_product_id' => 902, Reserve::META => json_encode( array( $c => 1 ) ) ) );
+$i50b = $o50->add_item( 'Walk Firefish', 2, null, array( '_fh_invoice_fish' => '1', '_fh_invoice_product_id' => 902, Reserve::META => json_encode( array( $b => 1, $d => 1 ) ) ) );
+$o50->add_item( 'Walk Blue Tang', 1, $blue, array( Reserve::META => json_encode( array( $a => 1 ) ) ) ); // A shop line, not this invoice.
+$GLOBALS['fh_meta'][902]['_fh_invoice_order_id'] = 3050;
+ld_reset();
+$inv   = ld_invoice( 902 );
+$order = ld_order( 3050 );
+check_same( 'bought: row 0 is the order line\'s own group C, never the link\'s A', ld_answer( 'Walk Blue Tang', 'released', array( '2026-10-20' ), null, '2026-11-17' ), $inv[0] ?? $inv );
+check_same( 'bought: row 2 is the order line over B and D (one line, both check-ins)', $order[ (string) $i50b->get_id() ] ?? 'order: none', $inv[2] ?? $inv );
+check_same( '… the invoice page and the order say the same', array( $order[ (string) $i50a->get_id() ] ?? 'none', $order[ (string) $i50b->get_id() ] ?? 'none' ), array( $inv[0] ?? null, $inv[2] ?? null ) );
+check_same( '… keyed by the JSON rows only', array( 0, 2 ), is_array( $inv ) ? array_keys( $inv ) : $inv );
+$i50a->set_name( 'Walk Blue Tang (spare)' );
+ld_reset();
+$inv = ld_invoice( 902 );
+check( 'an order line whose name is not the row\'s: no entry for that row', is_array( $inv ) && ! isset( $inv[0] ) && isset( $inv[2] ) );
+$i50a->set_name( 'Walk Blue Tang' );
+$o50->set_status( 'refunded' );
+ld_reset();
+check_same( 'its order refunded: nothing on the invoice page', array(), ld_invoice( 902 ) );
+$o50->set_status( 'cancelled' );
+ld_reset();
+$inv = ld_invoice( 902 );
+check_same( 'its order cancelled (the invoice is for sale again): the groups it was built from', array( 'Walk Blue Tang' => '2026-11-27', 'Walk Firefish' => '2026-12-08' ), is_array( $inv ) && isset( $inv[0], $inv[2] ) ? array( $inv[0]['name'] => $inv[0]['released_on'], $inv[2]['name'] => $inv[2]['expected_release'] ) : $inv );
+$o50->set_status( 'processing' );
+$o51 = fh_shop_order( new WC_Order( 3051, 'processing', array(), time() - 3600 ) );
+$o51->add_item( 'Walk Blue Tang', 1, null, array( '_fh_invoice_fish' => '1', '_fh_invoice_product_id' => 902, Reserve::META => json_encode( array( $c => 1 ) ) ) );
+$GLOBALS['fh_meta'][902]['_fh_invoice_order_id'] = 3051;
+ld_reset();
+check_same( 'the order has one fish line fewer than the invoice: nothing (never a guess)', array(), ld_invoice( 902 ) );
+
+// Kept as one line, while the order waits for payment (the theme's "pending" mark).
+unset( $GLOBALS['fh_meta'][902]['_fh_invoice_order_id'] );
+$o52 = fh_shop_order( new WC_Order( 3052, 'pending', array(), time() - 600 ) );
+$i52 = $o52->add_item(
+	'Invoice for maria',
+	1,
+	null,
+	array(
+		'_fh_invoice_product_id' => 902,
+		'_fh_invoice_lines'      => json_encode(
+			array(
+				array( 'name' => 'Walk Blue Tang', 'qty' => 1, 'price' => 80, 'kind' => 'fish' ),
+				array( 'name' => 'Credit: lost Walk Goby', 'qty' => 1, 'price' => -20, 'kind' => 'credit' ),
+				array( 'name' => 'Walk Firefish', 'qty' => 2, 'price' => 30, 'kind' => 'fish' ),
+				array( 'name' => 'Ships Tuesday', 'qty' => 1, 'price' => null, 'kind' => 'note' ),
+			)
+		),
+		Reserve::META . '_0'     => json_encode( array( $c => 1 ) ),
+		Reserve::META . '_2'     => json_encode( array( $d => 2 ) ),
+	)
+);
+$GLOBALS['fh_meta'][902]['_fh_invoice_pending_order_id'] = 3052;
+ld_reset();
+$inv = ld_invoice( 902 );
+check_same( 'kept as one line, the order waiting for payment: rows 0 and 2 from the order (C, D)', array( '2026-10-20', '2026-11-10' ), array( $inv[0]['checked_in'][0] ?? null, $inv[2]['checked_in'][0] ?? null ) );
+unset( $GLOBALS['fh_meta'][902]['_fh_invoice_pending_order_id'] );
+
+// A hand-made invoice (no group named) once bought and placed: the order's days.
+$o53 = fh_shop_order( new WC_Order( 3053, 'on-hold', array(), time() - 600 ) );
+$o53->add_item( 'Walk Blue Tang', 1, null, array( '_fh_invoice_fish' => '1', '_fh_invoice_product_id' => 901, Reserve::META => json_encode( array( $a => 1 ) ) ) );
+$GLOBALS['fh_meta'][901]['_fh_invoice_order_id'] = 3053;
+ld_reset();
+check_same( 'a hand-made invoice bought and placed: its row from the order', array( 0 => ld_answer( 'Walk Blue Tang', 'released', array( '2026-10-30' ), null, '2026-11-27' ) ), ld_invoice( 901 ) );
+unset( $GLOBALS['fh_meta'][901]['_fh_invoice_order_id'] );
+
+/* ====================================================================== */
+echo "10c. A shipped line, and the e-mail sent before its fish are taken out (review findings 2, 3)\n";
+
+$f   = ld_group( $fake, 802, 'Walk Firefish', 2, '2026-10-25', null, '2026-11-30', 522 ); // Never left its QT tank.
+$o40 = fh_shop_order( new WC_Order( 3040, 'completed', array(), time() - 3600 ) );
+$i40 = $o40->add_item( 'Walk Firefish', 2, null, array( '_fh_invoice_fish' => '1', Reserve::META => json_encode( array( $a => 1, $f => 1 ) ) ) );
+ld_reset();
+$line = ld_order( 3040 );
+check_same( 'completed, no sold event yet, one fish still in a QT tank: checked in (both days), never "all released"', ld_answer( 'Walk Firefish', 'checked_in', array( '2026-10-25', '2026-10-30' ) ), $line[ (string) $i40->get_id() ] ?? $line );
+$fake->record_event( $f, array( 'type' => 'sold', 'qty' => 1, 'note' => Reserve::note( 3040, 'i:' . $i40->get_id() ), 'event_at' => Store::site_noon_utc( '2026-12-02' ) ), $today, $settings );
+$fake->record_event( $a, array( 'type' => 'sold', 'qty' => 1, 'note' => Reserve::note( 3040, 'i:' . $i40->get_id() ), 'event_at' => Store::site_noon_utc( '2026-12-02' ) ), $today, $settings );
+ld_reset();
+$line = ld_order( 3040 );
+check_same( '… once the sold events are written: the same answer (the e-mail and the page agree)', ld_answer( 'Walk Firefish', 'checked_in', array( '2026-10-25', '2026-10-30' ) ), $line[ (string) $i40->get_id() ] ?? $line );
+
+$k   = ld_group( $fake, 801, 'Walk Blue Tang', 1, '2026-11-01', '2026-11-10', '2026-12-01' );
+$o41 = fh_shop_order( new WC_Order( 3041, 'completed', array( '_fishotel_shipping_date' => '2026-12-01' ), time() - 3600 ) );
+$i41 = $o41->add_item( 'Walk Blue Tang', 1, null, array( '_fh_invoice_fish' => '1', Reserve::META => json_encode( array( $k => 1 ) ) ) );
+ld_reset();
+$line = ld_order( 3041 );
+check_same( 'completed, delivery 12-01 (shipped 11-30), sale date 12-01, no event yet: checked in only', ld_answer( 'Walk Blue Tang', 'checked_in', array( '2026-11-01' ) ), $line[ (string) $i41->get_id() ] ?? $line );
+
+$o23->set_status( 'completed' );
+ld_reset();
+check_same( 'the dead fish\'s order completed (no fish to take out): still nothing', array(), ld_order( 3023 ) );
+$o23->set_status( 'processing' );
+
+/* ====================================================================== */
+echo "10d. A line linked to a group with fewer fish than it has (review finding 5)\n";
+
+$h   = ld_group( $fake, 801, 'Walk Blue Tang', 1, '2026-10-30', '2026-11-14', '2026-11-27' );
+$o24 = fh_shop_order( new WC_Order( 3024, 'pending', array(), time() - 600 ) );
+$i24 = $o24->add_item( 'Walk Blue Tang', 2, null, array( '_fh_invoice_fish' => '1' ) );
+$GLOBALS['fh_invoices'][3024] = array(
+	array(
+		'id'         => 43,
+		'product_id' => 904,
+		'lines'      => array(
+			array( 'id' => 51, 'kind' => 'fish', 'name' => 'Walk Blue Tang', 'qty' => 2, 'stay_id' => $h ),
+		),
+	),
+);
+ld_reset();
+check_same( 'an order line of 2 linked to a group of 1: nothing', array(), ld_order( 3024 ) );
+$GLOBALS['fh_invoice_lines'][904] = array( array( 'id' => 51, 'kind' => 'fish', 'name' => 'Walk Blue Tang', 'qty' => 2, 'stay_id' => $h, 'invoice_id' => 43 ) );
+$GLOBALS['fh_meta'][904]['_fh_invoice_lines'] = json_encode( array( array( 'name' => 'Walk Blue Tang', 'qty' => 2, 'price' => 80, 'kind' => 'fish' ) ) );
+ld_reset();
+check_same( 'the invoice\'s own page, the same line: nothing', array(), ld_invoice( 904 ) );
+$GLOBALS['fh_invoice_lines'][904][0]['qty'] = 1;
+$GLOBALS['fh_meta'][904]['_fh_invoice_lines'] = json_encode( array( array( 'name' => 'Walk Blue Tang', 'qty' => 1, 'price' => 80, 'kind' => 'fish' ) ) );
+ld_reset();
+check( '… a line of 1 from that group: its days', isset( ld_invoice( 904 )[0] ) );
+
+/* ====================================================================== */
+echo "10e. Guards: pairing counts, errors kept inside\n";
+
+$GLOBALS['fh_invoice_lines'][900] = array_merge( $contract, array( array( 'id' => 27, 'kind' => 'fish', 'name' => 'Walk Extra Fish', 'qty' => 1, 'stay_id' => $a, 'invoice_id' => 41 ) ) );
+ld_reset();
+check_same( 'the Invoices section has one line MORE than the JSON rows: nothing', array(), ld_invoice( 900 ) );
+$GLOBALS['fh_invoice_lines'][900] = $contract;
+
+/** A store that breaks on every read. */
+class Fh_Broken_Store {
+	public function __call( $name, $args ) {
+		throw new RuntimeException( 'broken: ' . $name );
+	}
+}
+ld_use_store( new Fh_Broken_Store() );
+$caught = 'no error';
+try {
+	$broken = array( call_user_func( array( LD_SHOP, 'order_dates' ), 3001, $settings ), call_user_func( array( LD_SHOP, 'invoice_dates' ), 900, $settings ) );
+} catch ( \Throwable $e ) {
+	$caught = 'escaped: ' . $e->getMessage();
+	$broken = null;
+}
+check_same( 'a store that breaks: null for an order and an invoice, nothing thrown', array( 'no error', array( null, null ) ), array( $caught, $broken ) );
+ld_use_store( $store );
+
+/* ====================================================================== */
+echo "10f. Reads: ShipTracker once per order, the fish's meta in one go\n";
+
+$GLOBALS['fh_ship_reads'] = array();
+$GLOBALS['fh_meta_cache'] = array();
+ld_reset();
+ld_order( 3001 );
+check_same( 'ShipTracker\'s shipments of the order read once', array( 3001 => 1 ), $GLOBALS['fh_ship_reads'] );
+check_same( 'the fish products\' meta read in one call for the order\'s groups', array( array( 801, 802 ) ), $GLOBALS['fh_meta_cache'] );
+
+/* ====================================================================== */
 echo "11. The switch: off = nothing, and nothing read\n";
 
 global $wpdb;
@@ -571,6 +768,26 @@ check_same( 'Store::stays_by_ids(): ONE query, on the ids (each once), open and 
 check_same( '… keyed by stay id, hydrated as every other read (a closed group stays closed)', array( array( 7 ), 'closed' ), is_array( $real ) ? array( array_keys( $real ), $real[7]['status'] ) : $real );
 $wpdb->sql = array();
 check_same( '… no id: no query', array( array(), 0 ), method_exists( Store::class, 'stays_by_ids' ) ? array( ( new Store() )->stays_by_ids( array( 0, -3 ), $today, $settings ), count( $wpdb->sql ) ) : LD_MISSING );
+$wpdb->sql = array();
+$many      = range( 1, 600 );
+if ( method_exists( Store::class, 'stays_by_ids' ) ) {
+	( new Store() )->stays_by_ids( $many, $today, $settings );
+}
+preg_match( '/IN \(([^)]*)\)/', $wpdb->sql[0] ?? '', $m );
+check_same( '… never more than 500 groups in one read', 500, isset( $m[1] ) ? count( explode( ',', $m[1] ) ) : 0 );
+
+// The storefront read trusts the Clean Room's installed version (written only once every table was
+// seen) instead of eleven SHOW TABLES queries (review finding 4).
+$exists->setValue( null, null );
+$wpdb->sql = array();
+update_option( Store::DB_VERSION_OPTION, Store::DB_VERSION );
+$real = method_exists( Store::class, 'stays_by_ids' ) ? ( new Store() )->stays_by_ids( array( 7 ), $today, $settings ) : LD_MISSING;
+check_same( 'installed tables: the groups read with ONE query and no table check', array( 1, array( 7 ) ), array( count( $wpdb->sql ), is_array( $real ) ? array_keys( $real ) : $real ) );
+$exists->setValue( null, null );
+$wpdb->sql = array();
+update_option( Store::DB_VERSION_OPTION, '0.1' );
+$real = method_exists( Store::class, 'stays_by_ids' ) ? ( new Store() )->stays_by_ids( array( 7 ), $today, $settings ) : LD_MISSING;
+check_same( 'an older install: the tables are checked as before (here they cannot be: nothing read)', array( 0, array() ), array( count( $wpdb->sql ), $real ) );
 $exists->setValue( null, null );
 $wpdb = null;
 

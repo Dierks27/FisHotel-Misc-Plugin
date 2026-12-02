@@ -1531,6 +1531,20 @@ system temp directory (`FH_TEST_TMP` overrides).
   read back), a renamed line, a JSON not written from these lines, a
   hand-made invoice, the Invoices section off; the switch off and the
   section off: null with no order loaded, no store call, no query.
+  Review fixes: a shipped fish is "released" only when its group was
+  cleared before the fish went (never from a QT tank, never cleared
+  after, never a sale date before the clearing); with no sold event yet
+  (the "completed" e-mail) the live rule as of the ship day, a closed
+  group nothing (a dead fish stays blank after completion); a bought
+  invoice's page answers from its order (a pick, a split, a kept-whole
+  line while unpaid, a hand-made invoice once placed; a renamed order
+  line, one fish line fewer and a refunded order give nothing; a
+  cancelled order gives the link back); a line linked to a group with
+  fewer fish gets nothing; combine() drops the expected day when one
+  group has none; one Invoices line more than the JSON rows gives
+  nothing; a breaking store is caught; ShipTracker read once per order,
+  the fish meta primed in one call; `stays_by_ids()` caps at 500 groups
+  and trusts the installed table version (no SHOW TABLES).
 - **medications-admin.test.js** — the pure parts of
   `js/medications-admin.js`: what 100 gallons take at a rate (the
   editor's hint), the rates the Board's Calculator offers, its sum.

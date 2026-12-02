@@ -14,9 +14,14 @@
  *              — only when a line has left — the events that took its
  *              fish out. About six to eight queries, whatever the number
  *              of lines.
- *   an invoice the Invoices section's lines (fishotel_invoices_lines_for_product())
- *              paired with the product's `_fh_invoice_lines` JSON rows,
- *              then the same reads of the groups (no events).
+ *   an invoice not bought yet: the Invoices section's lines
+ *              (fishotel_invoices_lines_for_product()) paired with the
+ *              product's `_fh_invoice_lines` JSON rows, then the same
+ *              reads of the groups (no events). Bought (the theme's
+ *              `_fh_invoice_order_id` / `_fh_invoice_pending_order_id`
+ *              names a live order): the answers of THAT order's own
+ *              lines, row by row — the owner's picks, splits and
+ *              shipments are on the order, never on the invoice.
  *
  * Worked out each time it is asked (once per order / invoice and
  * request): a changed date, a swap, a death or a refund shows on the
@@ -58,6 +63,24 @@ class Line_Dates_Shop {
 	 * @var string
 	 */
 	const JSON_META = '_fh_invoice_lines';
+
+	/**
+	 * The theme's marks (FisHotel_Invoice_Lines): on the invoice product,
+	 * the order that bought it and the unpaid order paying for it; on an
+	 * order line, the invoice it came from and "a fish line of its own".
+	 */
+	const ORDER_META   = '_fh_invoice_order_id';
+	const PENDING_META = '_fh_invoice_pending_order_id';
+	const PRODUCT_META = '_fh_invoice_product_id';
+	const FISH_META    = '_fh_invoice_fish';
+
+	/**
+	 * Order statuses (without "wc-") after which an invoice is for sale
+	 * again: its page goes back to the groups it was built from.
+	 *
+	 * @var string[]
+	 */
+	const FOR_SALE_AGAIN = array( 'cancelled', 'failed', 'trash', 'checkout-draft', 'draft', 'auto-draft' );
 
 	/**
 	 * A store to use instead of the real one (the tests' stand-in).
@@ -163,12 +186,13 @@ class Line_Dates_Shop {
 		if ( ! Ship_Lines::load_readers() ) {
 			return array();
 		}
-		$facts = Reserve_Shop::facts( $order );
+		$facts = self::facts( $order, $order_id );
 		if ( ! is_array( $facts ) ) {
 			return array();
 		}
 
-		$lines = array();
+		$delivery = (string) ( $facts['delivery'] ?? '' );
+		$lines    = array();
 		foreach ( (array) ( $facts['lines'] ?? array() ) as $line ) {
 			if ( ! is_array( $line ) || ! in_array( (string) ( $line['type'] ?? '' ), self::TYPES, true ) ) {
 				continue;
@@ -179,13 +203,116 @@ class Line_Dates_Shop {
 				continue;
 			}
 			$lines[ $key ] = array(
-				'name'   => (string) ( $line['name'] ?? '' ),
-				'groups' => $groups,
-				'left'   => Reserve::left( (array) ( $facts['signals'] ?? array() ), (int) ( $line['item_id'] ?? 0 ) ),
-				'note'   => Reserve::note( $order_id, (string) $line['ref'] ),
+				'name'     => (string) ( $line['name'] ?? '' ),
+				'groups'   => $groups,
+				'linked'   => ! Line_Dates::held_whole( $line ),
+				'left'     => Reserve::left( (array) ( $facts['signals'] ?? array() ), (int) ( $line['item_id'] ?? 0 ) ),
+				'note'     => Reserve::note( $order_id, (string) $line['ref'] ),
+				'delivery' => $delivery,
 			);
 		}
 		return self::answers( $lines, $settings );
+	}
+
+	/**
+	 * Reserve_Shop::facts() of one order with its ShipTracker shipments
+	 * read ONCE (facts() asks for them twice: the shop's rows and the
+	 * signals), then let go.
+	 *
+	 * @param object $order    Order.
+	 * @param int    $order_id Its id.
+	 * @return array|null
+	 */
+	private static function facts( $order, $order_id ) {
+		$reader = '\\FisHotel\\Misc\\Sections\\Lost_Fish\\Orders';
+		$primed = array();
+		if ( class_exists( $reader, false ) && method_exists( $reader, 'prime_shipments' ) && method_exists( $reader, 'unprime' )
+			&& $reader::shipments_available() ) {
+			$rows   = \FST_Shipment::get_by_order( $order_id );
+			$primed = (array) $reader::prime_shipments( array( $order_id => is_array( $rows ) ? $rows : array() ) );
+		}
+		try {
+			return Reserve_Shop::facts( $order );
+		} finally {
+			if ( $primed ) {
+				$reader::unprime( $primed );
+			}
+		}
+	}
+
+	/**
+	 * The live order an invoice product was bought by (or is being paid
+	 * by): the theme's `_fh_invoice_order_id`, else its
+	 * `_fh_invoice_pending_order_id` — when that order is still there and
+	 * not cancelled or failed (the invoice is then for sale again).
+	 *
+	 * @param int $product_id The invoice's product.
+	 * @return int Order id; 0 = not bought.
+	 */
+	private static function bought_by( $product_id ) {
+		if ( ! function_exists( 'get_post_meta' ) || ! function_exists( 'wc_get_order' ) ) {
+			return 0;
+		}
+		foreach ( array( self::ORDER_META, self::PENDING_META ) as $meta ) {
+			$id = (int) get_post_meta( $product_id, $meta, true );
+			if ( $id <= 0 ) {
+				continue;
+			}
+			$order = wc_get_order( $id );
+			if ( is_object( $order ) && method_exists( $order, 'get_status' ) && ! in_array( Feeding::status( $order->get_status() ), self::FOR_SALE_AGAIN, true ) ) {
+				return $id;
+			}
+		}
+		return 0;
+	}
+
+	/**
+	 * A bought invoice's rows → the answers of its order's own lines: the
+	 * k-th fish row of the invoice is the k-th fish line the theme wrote
+	 * onto the order for it (Line_Dates::match_order(), names checked).
+	 *
+	 * @param int   $product_id The invoice's product.
+	 * @param int   $order_id   The order that bought it.
+	 * @param array $settings   Settings.
+	 * @return array Raw JSON index => Line_Dates::answer().
+	 */
+	private static function from_order( $product_id, $order_id, array $settings ) {
+		$rows = Line_Dates::raw_fish( get_post_meta( $product_id, self::JSON_META, true ) );
+		if ( ! $rows ) {
+			return array();
+		}
+		$answers = self::order_dates( $order_id, $settings );
+		if ( ! $answers ) {
+			return array();
+		}
+		$order = wc_get_order( $order_id );
+		$lines = array();
+		foreach ( is_object( $order ) && method_exists( $order, 'get_items' ) ? $order->get_items( 'line_item' ) : array() as $item ) {
+			if ( ! is_object( $item ) || (int) $item->get_meta( self::PRODUCT_META ) !== (int) $product_id ) {
+				continue;
+			}
+			$id = (int) $item->get_id();
+			if ( '' !== (string) $item->get_meta( self::FISH_META ) ) {
+				$lines[] = array(
+					'key'  => (string) $id,
+					'name' => (string) $item->get_name(),
+				);
+				continue;
+			}
+			foreach ( Line_Dates::raw_fish( $item->get_meta( self::JSON_META ) ) as $n => $name ) {
+				$lines[] = array(
+					'key'  => $id . ':' . $n,
+					'name' => $name,
+				);
+			}
+		}
+		$out = array();
+		foreach ( Line_Dates::match_order( $rows, $lines ) as $n => $key ) {
+			if ( isset( $answers[ $key ] ) ) {
+				$out[ $n ] = $answers[ $key ];
+			}
+		}
+		return $out;
 	}
 
 	/**
@@ -196,7 +323,15 @@ class Line_Dates_Shop {
 	 * @return array
 	 */
 	private static function read_invoice( $product_id, array $settings ) {
-		if ( $product_id <= 0 || ! function_exists( 'fishotel_invoices_lines_for_product' ) ) {
+		if ( $product_id <= 0 ) {
+			return array();
+		}
+		$bought = self::bought_by( $product_id );
+		if ( $bought > 0 ) {
+			// Bought: the owner's picks, splits and shipments live on the order, never on the invoice.
+			return self::from_order( $product_id, $bought, $settings );
+		}
+		if ( ! function_exists( 'fishotel_invoices_lines_for_product' ) ) {
 			return array();
 		}
 		$contract = fishotel_invoices_lines_for_product( $product_id );
@@ -216,10 +351,12 @@ class Line_Dates_Shop {
 			);
 			if ( $groups ) {
 				$lines[ (int) $index ] = array(
-					'name'   => $pair['name'], // As the JSON has it: Line_Dates::name() reads it as the theme does.
-					'groups' => $groups,
-					'left'   => false,
-					'note'   => '',
+					'name'     => $pair['name'], // As the JSON has it: Line_Dates::name() reads it as the theme does.
+					'groups'   => $groups,
+					'linked'   => true,
+					'left'     => false,
+					'note'     => '',
+					'delivery' => '',
 				);
 			}
 		}
@@ -274,16 +411,29 @@ class Line_Dates_Shop {
 		}
 		$sold = $left ? self::sold_days( (array) $store->order_events( array_keys( $stays ) ), $tz ) : array();
 
-		$days    = Public_Facts::days();
-		$now     = time();
-		$moments = array();
-		$out     = array();
+		$days     = Public_Facts::days();
+		$now      = time();
+		$moments  = array();
+		$products = array();
+		foreach ( $stays as $stay ) {
+			if ( (int) ( $stay['product_id'] ?? 0 ) > 0 ) {
+				$products[ (int) $stay['product_id'] ] = (int) $stay['product_id'];
+			}
+		}
+		if ( $products && function_exists( 'update_meta_cache' ) ) {
+			update_meta_cache( 'post', array_values( $products ) ); // One read for every fish's Coming Soon moment.
+		}
+		$out = array();
 		foreach ( $lines as $key => $line ) {
 			$answers = array();
-			foreach ( array_keys( $line['groups'] ) as $id ) {
+			foreach ( $line['groups'] as $id => $fish ) {
 				$stay = $stays[ (int) $id ] ?? null;
 				if ( ! is_array( $stay ) ) {
 					$answers[] = null;
+					continue;
+				}
+				if ( ! empty( $line['linked'] ) && empty( $line['left'] ) && (int) ( $stay['qty_live'] ?? 0 ) < (int) $fish ) {
+					$answers[] = null; // Only linked, and the group has fewer fish than the line: not all of them are there.
 					continue;
 				}
 				$product = (int) ( $stay['product_id'] ?? 0 );
@@ -307,6 +457,7 @@ class Line_Dates_Shop {
 						'window_end' => Public_Facts::add_days( $today, Public_Facts::WINDOW_DAYS ),
 						'left'       => ! empty( $line['left'] ),
 						'sold_day'   => (string) ( $sold[ (string) $line['note'] ][ (int) $id ] ?? '' ),
+						'delivery'   => (string) ( $line['delivery'] ?? '' ),
 					)
 				);
 			}

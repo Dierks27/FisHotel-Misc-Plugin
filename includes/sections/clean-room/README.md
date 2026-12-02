@@ -3541,7 +3541,8 @@ PHP keeps a key of digits only as an integer: look it up as
 `$dates[ (string) $key ]`. Never keyed: ordinary shop lines, the
 "Adjustment", credits, notes. `[]` for a cancelled, refunded, failed or
 draft order, a combined box (`_fishotel_is_fulfillment`), a hand-made
-invoice's own page, an invoice while the Invoices section is off.
+invoice's own page before it is bought, an invoice while the Invoices
+section is off and nobody has bought it.
 
 A line answer — exactly these keys, in this order, nothing else (no group,
 tank, batch, supplier, cost, count, order or customer):
@@ -3564,10 +3565,24 @@ truth; else the group the invoice was built from in the Invoices section
 back-office read); else **nothing** — never "the earliest free group" and
 never a match by name: that would be a guess at somebody else's fish. A
 hand-made invoice names no group, so its lines get days only once paid and
-placed in their tanks. On the invoice's own page (no order yet) only the
-Invoices link counts: a JSON row is paired with the Invoices line it was
-written from (the same place in the list, as `Lines::theme_rows()` writes
-them — a discount is a row too — and the same name), else no entry.
+placed in their tanks. On the invoice's own page before it is bought,
+only the Invoices link counts: a JSON row is paired with the Invoices line
+it was written from (the same place in the list, as `Lines::theme_rows()`
+writes them — a discount is a row too — and the same name), else no entry;
+and a line only linked to a group that has fewer fish than the line (a
+link of 2 to a group of 1) gets nothing.
+
+**Once the invoice is bought** (the theme's `_fh_invoice_order_id`, else
+`_fh_invoice_pending_order_id`, names an order that is not cancelled or
+failed), its own page answers from THAT order: the k-th fish row of the
+invoice's JSON is the k-th fish line the theme wrote onto the order for it
+(`_fh_invoice_product_id`; a kept-whole line's own JSON rows), with the
+same name — so the owner's picks, splits and shipments show on the invoice
+page exactly as on the order page. When the order has not as many fish
+lines as the invoice has fish rows: nothing (never a guess). A refunded
+order: nothing. Cancelled or failed: the invoice is for sale again and
+goes back to the groups it was built from. (0.46.28 review fix: before
+this, the invoice page kept the Invoices link's group after payment.)
 
 **One group** (`Line_Dates::group()`; check-in unknown → nothing):
 
@@ -3578,7 +3593,8 @@ them — a discount is a row too — and the same name), else no entry.
 | in a QT tank, or in clean water and not released yet | in quarantine, expected the sale date — or, with none chosen, check-in + Sale-ready days — when that day is at least 28 days after check-in and not past; else no expected day |
 | anything the records cannot vouch for (went back to a QT tank, a short stay, no sale date after 28 days, …) | checked in only |
 | closed or no fish alive, the line not gone (the fish died) | nothing |
-| the line has LEFT (shipped, completed, picked up, in another box) | history: released on the sale date when that day was at least 28 days after check-in and not after the day this line's fish came out of the group (its `sold` event; none yet: today), else checked in only — never "expected" |
+| the line has LEFT (shipped, completed, picked up, in another box) and the `sold` event of its fish is written | history: released on the sale date only when the group was **cleared** out of quarantine on or before the day its fish came out (the event's day), the sale date is on or after the clearing, at least 28 days after check-in and not after that day; else checked in only — never "expected" |
+| the line has LEFT but the `sold` event is not written yet (WooCommerce sends the "completed" e-mail before the fish are taken out) | the group closed or empty: nothing (the fish died); else the fish page's strict rule above, as of the day the fish go — the ship day the event will carry (the day before the delivery date, when that is today or up to two days back, as `Reserve::shipped_at()`), else today: released only when that rule says released and the sale date is not after that day; else checked in only. A fish still in a QT tank is never "released" in an e-mail |
 
 **A line over two or more groups** is one line (it ships together, so its
 latest fish governs): every check-in day; all released → released on the
@@ -3594,11 +3610,13 @@ swaps it. It never writes and never reserves (no reservation pass from a
 customer's page).
 
 Cost, switch on: an order is read as the reservation reads it (its lines,
-the Invoices link, ShipTracker's shipments), then ONE read of its groups
-(`Store::stays_by_ids()`), the tanks, the groups' moves and — only when a
-line has left — the events that took its fish out: about six to eight
-queries per order, whatever the number of lines. An invoice: the Invoices
-section's lines, then the same group reads.
+the Invoices link, ShipTracker's shipments — read once, not twice), then
+ONE read of its groups (`Store::stays_by_ids()`, which trusts the
+installed table version instead of eleven `SHOW TABLES`), the tanks, the
+groups' moves, the fish products' meta in one `update_meta_cache()` and —
+only when a line has left — the events that took its fish out. An invoice
+not bought yet: the Invoices section's lines, then the same group reads; a
+bought one: its order's reads.
 
 Files: `class-line-dates.php` (pure), `class-line-dates-shop.php` (the
 edge), `Clean_Room::order_dates()` / `invoice_dates()` and the two
