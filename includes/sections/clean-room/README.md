@@ -2207,7 +2207,8 @@ its buttons do anything.
    shown); **Typed on the product** (a custom "Size" attribute on a fish:
    made a term of the attribute only for the fish that are ticked); the
    fish that would be left with nothing to buy (on the fish page those
-   read "Currently unavailable — contact us", with no price and no
+   read "Not available right now" and a link, "Ask us about the next
+   one" — the theme's notice since theme 1.31.2 — with no price and no
    "Notify me" button, until a size is added); and the totals, e.g.
    *31 sizes → 13 · 214 variations renamed · 12 products need a look · 0
    deleted*.
