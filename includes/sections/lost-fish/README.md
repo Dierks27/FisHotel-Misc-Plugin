@@ -232,6 +232,13 @@ from WooCommerce's own shipping settings:
 3. Only if that gives what the order was really charged, to the cent, is
    the method asked to price the package **without the fish**.
 
+**A local pickup** (0.46.26 — the Batch Manager's marker; a bare WooCommerce
+*Local pickup* shipping line only when Batch 10.39 says so) whose shipping charged **minus what was
+refunded of it** is $0.00 is settled at once, nothing priced: *Local
+pickup: no shipping was charged.* An order turned into a pickup after it
+paid for its box (and was not refunded that shipping) is worked out like
+any order.
+
 The answer is one of:
 
 | | |
@@ -287,7 +294,13 @@ reminder. It says:
   — **or once that ship date has gone by**, as it may have when the
   reminder goes out — *We will confirm your ship date with you.* Nothing
   is made up, and a day that is over is never printed as "it ships on"
-  (`{ship_date}` and `{delivery_date}` are then empty too);
+  (`{ship_date}` and `{delivery_date}` are then empty too). **A local
+  pickup** (0.46.26) has no ship or delivery date: *The rest of your
+  order will be ready at your pickup on Saturday, December 5, 2026.* —
+  its pickup day (`_fishotel_pickup_date`), dropped once it has gone by
+  (*We will confirm your pickup day with you.*); with nothing else left,
+  or once the pickup is Completed (collected),
+  *There is nothing else left to pick up on this order.*;
 - **the four choices as links**, each with its money beside it and — when
   there is a shipping difference — the sentence that makes it plain:
   *Without this fish your order is no longer over the amount for reduced

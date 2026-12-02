@@ -12,6 +12,8 @@
  * @var string     $note_status Checker::note_status() for the delivery date.
  * @var int        $sources     Live (not cancelled / refunded / failed) source-order count when this is a fulfillment wrapper.
  * @var int        $folded_into Fulfillment order ID when this order was combined into one.
+ * @var bool       $pickup      Whether the order is a local pickup (then only one line is drawn).
+ * @var string     $pickup_date Its pickup day Y-m-d, or ''.
  */
 
 defined( 'ABSPATH' ) || exit;
@@ -23,6 +25,22 @@ use FisHotel\Misc\Sections\Weather\Note;
 
 $fh_box_id = 'fh-weather-email-' . (int) $order->get_id();
 ?>
+<?php if ( ! empty( $pickup ) ) : ?>
+<div class="fh-weather-box" data-order-id="<?php echo esc_attr( $order->get_id() ); ?>">
+	<p class="fh-weather-box__row">
+		<strong><?php esc_html_e( 'Local pickup — no weather check', 'fishotel-misc-plugin' ); ?></strong>
+		<?php if ( ! empty( $pickup_date ) ) : ?>
+			<span class="fh-weather-box__hint">
+				<?php
+				/* translators: %s: the pickup day, e.g. "December 7, 2026" */
+				echo esc_html( sprintf( __( '· pickup day %s', 'fishotel-misc-plugin' ), Note::long_date( $pickup_date ) ) );
+				?>
+			</span>
+		<?php endif; ?>
+	</p>
+</div>
+<?php return; ?>
+<?php endif; ?>
 <div class="fh-weather-box" data-order-id="<?php echo esc_attr( $order->get_id() ); ?>">
 
 	<p class="fh-weather-box__row">

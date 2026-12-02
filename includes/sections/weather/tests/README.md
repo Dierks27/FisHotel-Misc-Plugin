@@ -14,8 +14,14 @@ php  includes/sections/weather/tests/forecast-test.php
 php  includes/sections/weather/tests/schedule-test.php
 php  includes/sections/weather/tests/checker-test.php
 php  includes/sections/weather/tests/boot-test.php
+php  includes/sections/weather/tests/meta-box-pickup-test.php
 node includes/sections/weather/tests/admin.test.js
 ```
+
+- **meta-box-pickup-test.php** (0.46.26) — the box drawn on a local pickup:
+  one line, "Local pickup — no weather check", with the pickup day (none
+  made up without one), no "Not checked yet", no Check button; an order
+  that is no pickup is drawn as before.
 
 - **bands-test.php** — the skill's chart, high by high: 25, 30, 35, 40, 41,
   70, 89, 90, 95, 96 (plus 76, 80, 81, 91, 94) → expected action and the

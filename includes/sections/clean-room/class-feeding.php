@@ -14,7 +14,11 @@
  *                 ships the day before it arrives) and the order is
  *                 processing, on hold, a combined box or already marked
  *                 shipped (tracking is added during the day; Feed must
- *                 not come back when it is). A combined box is read
+ *                 not come back when it is) — or a local pickup whose
+ *                 pickup day is TODAY (its fish are bagged on the day
+ *                 the customer comes), in the same statuses or already
+ *                 completed ("Collected" completes it; the fast still
+ *                 lasts the day). leaves() is that day. A combined box is read
  *                 through the orders in it, not by its own copied lines
  *                 (those only when none of its orders can be read); an
  *                 order folded into a box is read through that box.
@@ -140,6 +144,41 @@ class Feeding {
 	}
 
 	/**
+	 * The statuses a local pickup going out today may be in: the same,
+	 * and completed — "Collected" completes the order during the day, and
+	 * the fast lasts the whole day.
+	 *
+	 * @param string[]|null $statuses The statuses that count (null = STATUSES).
+	 * @return string[]
+	 */
+	public static function pickup_statuses( $statuses = null ) {
+		$statuses = array_map( array( self::class, 'status' ), is_array( $statuses ) ? $statuses : self::STATUSES );
+		return array_values( array_unique( array_merge( $statuses, array( 'completed' ) ) ) );
+	}
+
+	/**
+	 * The day an order's fish go out the door: a local pickup's pickup
+	 * day; else the day before its delivery date (a box ships the day
+	 * before it lands). A day already worked out ('leaves') is taken as
+	 * it is. A pickup with no pickup day of its own is read by its
+	 * delivery date, as before; with neither, never ('').
+	 *
+	 * @param array $order delivery, and pickup / pickup_date / leaves when known.
+	 * @return string Y-m-d or ''.
+	 */
+	public static function leaves( array $order ) {
+		if ( isset( $order['leaves'] ) ) {
+			return Replay::is_date( (string) $order['leaves'] ) ? (string) $order['leaves'] : '';
+		}
+		$pickup_day = (string) ( $order['pickup_date'] ?? '' );
+		if ( ! empty( $order['pickup'] ) && Replay::is_date( $pickup_day ) ) {
+			return $pickup_day;
+		}
+		$delivery = (string) ( $order['delivery'] ?? '' );
+		return Replay::is_date( $delivery ) ? (string) Replay::add_days( $delivery, -1 ) : '';
+	}
+
+	/**
 	 * The delivery date of a box that ships on a site date: the day
 	 * after (the Batch Manager's rule — ship date = delivery date − 1).
 	 *
@@ -174,6 +213,7 @@ class Feeding {
 	 */
 	public static function going_out( array $orders, $today, $statuses = null ) {
 		$delivery = self::delivery_for( $today );
+		$pickups  = self::pickup_statuses( $statuses );
 		$statuses = array_map( array( self::class, 'status' ), is_array( $statuses ) ? $statuses : self::STATUSES );
 		$by_id    = array();
 		foreach ( $orders as $order ) {
@@ -187,7 +227,7 @@ class Feeding {
 			return $out;
 		}
 		foreach ( $by_id as $id => $order ) {
-			if ( (string) ( $order['delivery'] ?? '' ) !== $delivery || ! in_array( self::status( $order['status'] ?? '' ), $statuses, true ) ) {
+			if ( self::leaves( $order ) !== (string) $today || ! in_array( self::status( $order['status'] ?? '' ), empty( $order['pickup'] ) ? $statuses : $pickups, true ) ) {
 				continue;
 			}
 			if ( ! empty( $order['wrapper'] ) ) {
@@ -285,6 +325,9 @@ class Feeding {
 				'ref'          => (string) ( $row['ref'] ?? '' ),
 				'held'         => Reserve::held( $row['held'] ?? array() ),
 			);
+			if ( ! empty( $order['pickup'] ) ) {
+				$out[ count( $out ) - 1 ]['pickup'] = true; // A local pickup's fish (only then: other lines are as before).
+			}
 		}
 		return $out;
 	}
@@ -296,29 +339,38 @@ class Feeding {
 	 * @param string   $today           Site date.
 	 * @param string[] $fish_categories The category slugs that are fish.
 	 * @param string[]|null $loose      Of those, the inverts' (null = LOOSE_CATEGORIES) — see fish_lines().
-	 * @return array{date: string, orders: int, fish: int, lines: array[]}
+	 * @return array{date: string, orders: int, fish: int, lines: array[]} And pickups (how many of the orders
+	 *         are local pickups) on a day there is one.
 	 */
 	public static function shipping( array $going_out, $today, array $fish_categories, $loose = null ) {
-		$lines = array();
-		$count = 0;
-		$fish  = 0;
+		$lines   = array();
+		$count   = 0;
+		$fish    = 0;
+		$pickups = 0;
 		foreach ( $going_out as $order ) {
 			$mine = is_array( $order ) ? self::fish_lines( $order, $fish_categories, $loose ) : array();
 			if ( ! $mine ) {
 				continue;
 			}
 			$count++;
+			if ( ! empty( $order['pickup'] ) ) {
+				$pickups++;
+			}
 			foreach ( $mine as $line ) {
 				$fish   += (int) $line['qty'];
 				$lines[] = $line;
 			}
 		}
-		return array(
+		$out = array(
 			'date'   => (string) $today,
 			'orders' => $count,
 			'fish'   => $fish,
 			'lines'  => $lines,
 		);
+		if ( $pickups > 0 ) {
+			$out['pickups'] = $pickups;
+		}
+		return $out;
 	}
 
 	/* ============================================================== */
@@ -372,6 +424,9 @@ class Feeding {
 		$out           = self::none( self::STATE_ON, (string) ( $ship['date'] ?? '' ) );
 		$out['orders'] = (int) ( $ship['orders'] ?? 0 );
 		$out['fish']   = (int) ( $ship['fish'] ?? 0 );
+		if ( ! empty( $ship['pickups'] ) ) {
+			$out['pickups'] = (int) $ship['pickups'];
+		}
 		$stays         = array_merge( $stays, self::left_today( $gone, $out['date'] ) );
 
 		// A slot is clean or quarantine by what is set up in it.
@@ -409,6 +464,9 @@ class Feeding {
 				'created' => (int) ( $line['created'] ?? 0 ),
 				'tanks'   => array(),
 			);
+			if ( ! empty( $line['pickup'] ) ) {
+				$entry['pickup'] = true;
+			}
 
 			$found = Sold_Line::stays( $line, $stays );
 			if ( ! in_array( $found['rung'], array( Sold_Line::RUNG_HELD, Sold_Line::RUNG_INVOICE ), true ) ) {
@@ -817,6 +875,9 @@ class Feeding {
 			if ( '' !== (string) ( $line['number'] ?? '' ) ) {
 				$where[] = '#' . (string) $line['number'];
 			}
+			if ( ! empty( $line['pickup'] ) ) {
+				$where[] = __( 'local pickup', 'fishotel-misc-plugin' );
+			}
 			$quarantine = array_values( array_filter( array_map( 'intval', (array) ( $line['quarantine'] ?? array() ) ) ) );
 			if ( ! $tanks && $quarantine ) {
 				/* translators: %s: one or more tank numbers, e.g. "512" or "512 and 513" */
@@ -940,7 +1001,9 @@ class Feeding {
 
 	/**
 	 * The few words another screen adds to the count: "no feeding in
-	 * Clean Room 2 (ship day)" — '' on a day everything is fed.
+	 * Clean Room 2 (ship day)" — "(pickup day)" when every order going
+	 * out is a local pickup, "(ship day and pickup day)" when both go —
+	 * '' on a day everything is fed.
 	 *
 	 * @param array    $fast   plan().
 	 * @param string[] $labels The names of the fasting systems and temporary tanks that hold fish.
@@ -950,12 +1013,31 @@ class Feeding {
 		if ( ! self::is_on( $fast ) ) {
 			return '';
 		}
+		$pickups = (int) ( $fast['pickups'] ?? 0 );
+		$kind    = 'ship';
+		if ( $pickups > 0 ) {
+			$kind = $pickups >= (int) ( $fast['orders'] ?? 0 ) ? 'pickup' : 'both';
+		}
 		if ( ! empty( $fast['all'] ) ) {
+			if ( 'pickup' === $kind ) {
+				return __( 'no feeding in the Clean Room systems (pickup day)', 'fishotel-misc-plugin' );
+			}
+			if ( 'both' === $kind ) {
+				return __( 'no feeding in the Clean Room systems (ship day and pickup day)', 'fishotel-misc-plugin' );
+			}
 			return __( 'no feeding in the Clean Room systems (ship day)', 'fishotel-misc-plugin' );
 		}
 		$labels = array_values( array_unique( array_filter( array_map( 'strval', $labels ), 'strlen' ) ) );
 		if ( ! $labels ) {
 			return '';
+		}
+		if ( 'pickup' === $kind ) {
+			/* translators: %s: one or more building names */
+			return sprintf( __( 'no feeding in %s (pickup day)', 'fishotel-misc-plugin' ), self::sentence_list( $labels ) );
+		}
+		if ( 'both' === $kind ) {
+			/* translators: %s: one or more building names */
+			return sprintf( __( 'no feeding in %s (ship day and pickup day)', 'fishotel-misc-plugin' ), self::sentence_list( $labels ) );
 		}
 		/* translators: %s: one or more building names */
 		return sprintf( __( 'no feeding in %s (ship day)', 'fishotel-misc-plugin' ), self::sentence_list( $labels ) );

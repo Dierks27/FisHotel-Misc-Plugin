@@ -319,6 +319,29 @@ check( 'a line whose product was unticked is named apart from what is not a fish
 unset( $order->items[5], wc_get_product( 120 )->meta['_fh_packs_in_bag'] );
 check( 'with nothing unticked that second list is not drawn', false === strpos( Order_Box::render_body( $order ), 'is unticked on the product' ) );
 
+echo "8b. A local pickup: the bags, no box\n";
+$order->meta['_fishotel_pickup']      = '1';
+$order->meta['_fishotel_pickup_date'] = '2026-12-07';
+$html                                 = Order_Box::render_body( $order );
+check( 'a pickup says so in one line', false !== strpos( $html, 'Local pickup — no box needed' ) );
+check( '… its fish and the bags to use are still there', false !== strpos( $html, 'Invented Goby - Small' ) && false !== strpos( $html, 'Bags to use:</strong>' ) && false !== strpos( $html, 'bags in all' ) );
+check( '… no suggested box, no box fill, no Confirm and no box to choose', false === strpos( $html, 'Suggested box' ) && false === strpos( $html, 'fh-pack-box__suggest' ) && false === strpos( $html, 'Bags in the suggested box' ) && false === strpos( $html, 'data-choice="suggested"' ) && false === strpos( $html, 'data-choice="chosen"' ) && false === strpos( $html, 'fh-pack-choice' ) );
+check( '… Refresh is still there', false !== strpos( $html, 'data-op="view"' ) );
+unset( $order->meta['_fishotel_pickup'], $order->meta['_fishotel_pickup_date'] );
+$order->ship_lines = array( new Fh_Pickup_Line( 'local_pickup' ) );
+check( 'an order with only a Local pickup shipping line (no Batch answer): the box as before', false === strpos( Order_Box::render_body( $order ), 'Local pickup' ) && false !== strpos( Order_Box::render_body( $order ), 'Suggested box' ) );
+$order->ship_lines = array( new Fh_Pickup_Line( 'flat_rate' ) );
+$html              = Order_Box::render_body( $order );
+check( 'a shipped order: as before — the box, the Confirm control, no pickup line', false === strpos( $html, 'Local pickup' ) && false !== strpos( $html, 'Suggested box' ) && false !== strpos( $html, 'data-choice="suggested"' ) );
+$order->ship_lines = array();
+// Review (nothing else changed), finding 7: the pickup line's tags were indented, so every order that is not a
+// pickup printed one stray tab line. They start in the first column, as the theme's do.
+$view = (string) file_get_contents( dirname( __DIR__ ) . '/views/order-box.php' );
+check( 'the pickup line\'s <?php if / endif ?> start in the first column (no stray tab on other orders)', 1 === preg_match( '/^<\?php if \( \$fh_pickup \) : \?>$/m', $view ) && 0 === preg_match( '/^[ \t]+<\?php if \( \$fh_pickup \) : \?>$/m', $view ) );
+// The text around the line, outside its tags, is exactly 0.46.25's: one blank line, then the suggestion's tab.
+$fh_strip = preg_replace( '/^<\?php if \( \$fh_pickup \) : \?>\n.*?^<\?php endif; \?>\n/ms', '', $view );
+check( '… so a non-pickup order\'s box is to the character 0.46.25\'s around it', false !== strpos( $fh_strip, "\t<?php endif; ?>\n\n\t<?php if ( \$result['boxes'] && ! \$fh_folded" ) );
+
 echo "9. The AJAX handler answers with the box drawn again\n";
 $_POST = array( 'choice' => 'suggested' ) + $post;
 try {

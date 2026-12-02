@@ -175,6 +175,9 @@ class Order_Box {
 			}
 		}
 
+		// A local pickup leaves in its bags: no box to suggest or confirm.
+		$pickup = ! $result['is_fulfillment'] && class_exists( '\\FisHotel\\Misc\\Pickup' ) && \FisHotel\Misc\Pickup::is_pickup( $order );
+
 		ob_start();
 		include Packing::path() . 'views/order-box.php';
 		return (string) ob_get_clean();

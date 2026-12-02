@@ -14,6 +14,7 @@
  * @var string $wrapper_url The order screen of the combined box this order went into ('' = none).
  * @var string $message    The outcome of a save ('' = none).
  * @var bool   $error      Whether $message is an error.
+ * @var bool   $pickup     Whether the order is a local pickup: its bags, no box.
  */
 
 defined( 'ABSPATH' ) || exit;
@@ -30,6 +31,7 @@ use FisHotel\Misc\Sections\Packing\Suggest;
 $fh_order_id  = method_exists( $order, 'get_id' ) ? (int) $order->get_id() : 0;
 $fh_confirmed = $result['confirmed'];
 $fh_folded    = (int) $result['packed_with'] > 0;
+$fh_pickup    = ! empty( $pickup );
 $fh_can_use   = in_array( $result['status'], array( Suggest::STATUS_FITS, Suggest::STATUS_SPLIT ), true ) && $result['boxes'] && ! $result['unplaced'];
 $fh_pct       = static function ( $value ) {
 	return Boxes::num_text( $value, 1 ) . '%';
@@ -270,7 +272,10 @@ if ( $fh_confirmed && $fh_can_use ) {
 		</p>
 	<?php endif; ?>
 
-	<?php if ( $result['boxes'] && ! $fh_folded ) : ?>
+<?php if ( $fh_pickup ) : ?>
+		<p class="fh-pack-box__hint fh-pack-box__pickup"><strong><?php esc_html_e( 'Local pickup — no box needed', 'fishotel-misc-plugin' ); ?></strong></p>
+<?php endif; ?>
+	<?php if ( $result['boxes'] && ! $fh_folded && ! $fh_pickup ) : ?>
 		<div class="fh-pack-box__suggest<?php echo $result['on_the_line'] ? ' is-line' : ''; ?><?php echo $result['complete'] ? '' : ' is-incomplete'; ?>">
 			<span class="fh-pack-box__label">
 				<?php echo esc_html( $result['split'] ? __( 'Suggested boxes', 'fishotel-misc-plugin' ) : __( 'Suggested box', 'fishotel-misc-plugin' ) ); ?>
@@ -311,7 +316,7 @@ if ( $fh_confirmed && $fh_can_use ) {
 		</div>
 	<?php endif; ?>
 
-	<?php if ( ! $fh_folded && ! empty( $result['packed']['boxes'] ) ) : ?>
+	<?php if ( ! $fh_folded && ! $fh_pickup && ! empty( $result['packed']['boxes'] ) ) : ?>
 		<div class="fh-pack-box__packed">
 			<span class="fh-pack-box__label">
 				<?php
@@ -403,7 +408,7 @@ if ( $fh_confirmed && $fh_can_use ) {
 				}
 				?>
 			</span>
-			<?php if ( $fh_can_use && ! $fh_same ) : ?>
+			<?php if ( $fh_can_use && ! $fh_same && ! $fh_pickup ) : ?>
 				<p class="fh-pack-box__warn"><?php esc_html_e( 'The suggestion above is different now — the order, a bag size or the numbers changed since this was confirmed.', 'fishotel-misc-plugin' ); ?></p>
 			<?php endif; ?>
 			<?php if ( ! $fh_confirmed['complete'] ) : ?>
@@ -414,13 +419,13 @@ if ( $fh_confirmed && $fh_can_use ) {
 
 	<?php if ( ! $fh_folded ) : ?>
 		<div class="fh-pack-box__controls">
-			<?php if ( $fh_can_use && ! ( $fh_confirmed && $fh_same ) ) : ?>
+			<?php if ( $fh_can_use && ! $fh_pickup && ! ( $fh_confirmed && $fh_same ) ) : ?>
 				<button type="button" class="button button-primary fh-pack-confirm" data-op="confirm" data-choice="suggested" data-shown="<?php echo esc_attr( Order_Packing::shown_token( $result['boxes'] ) ); ?>">
 					<?php echo esc_html( $result['split'] ? __( 'Confirm these boxes', 'fishotel-misc-plugin' ) : __( 'Confirm this box', 'fishotel-misc-plugin' ) ); ?>
 				</button>
 			<?php endif; ?>
 
-			<?php if ( $candidates ) : ?>
+			<?php if ( $candidates && ! $fh_pickup ) : ?>
 				<span class="fh-pack-box__choose">
 					<label class="screen-reader-text" for="fh-pack-choice-<?php echo esc_attr( $fh_order_id ); ?>"><?php esc_html_e( 'Choose a box', 'fishotel-misc-plugin' ); ?></label>
 					<select id="fh-pack-choice-<?php echo esc_attr( $fh_order_id ); ?>" class="fh-pack-choice">

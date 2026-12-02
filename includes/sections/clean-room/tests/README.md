@@ -1009,7 +1009,15 @@ system temp directory (`FH_TEST_TMP` overrides).
   given; a group whose last fish left today still answers when marked
   so; nothing fits → an empty answer, for junk too.
 - **feeding-test.php** — a clean system is not fed on the day its fish
-  ship, the rule itself (`Feeding`): the delivery date of a ship day
+  ship, the rule itself (`Feeding`). Since 0.46.26 also **a local pickup**
+  (part 14): its fish leave on its pickup day (`Feeding::leaves()`) — a
+  Monday pickup fasts Monday, not Sunday, nor Tuesday; Friday, Saturday
+  and Sunday pickups each on their day; processing, on hold and completed
+  (collected in the morning) count, cancelled and the rest do not; a
+  pickup with no day of its own is read by its old delivery date; the
+  plan and the words say "(pickup day)" / "(ship day and pickup day)",
+  the list names "local pickup"; a day with no pickup hands on exactly
+  the arrays it did. Then: the delivery date of a ship day
   (month end, year end, leap day) and **the site's day around midnight**
   (23:59 and 00:01 in America/Chicago on both sides of the ship day, and
   an evening that is already tomorrow in UTC); each status that goes out
@@ -1052,7 +1060,13 @@ system temp directory (`FH_TEST_TMP` overrides).
   Board rendered**: the reason once, no button in the fasting block, the
   count at the top, the notice, and not a word on an ordinary day.
 - **ship-lines-test.php** — the shop's side (`Ship_Lines`) on a stand-in
-  shop (`fake-shop-orders.php`, invented orders): without the Batch
+  shop (`fake-shop-orders.php`, invented orders). Since 0.46.26 part 6:
+  the head of a pickup and of a box (`pickup`, `pickup_date`, `leaves`);
+  before Batch 10.39 no pickup query (one query, as before); with it,
+  today's pickups (the collected one too) beside tomorrow's boxes, not
+  tomorrow's pickup, in two queries; the whole way to the room's to-do
+  ("… #5012, local pickup", "(pickup day)") and Feed back when the pickup
+  moves to tomorrow. Then: without the Batch
   Manager, and with the tick off, **no order is asked for and no other
   section's class is loaded**; the six classes it asks load on demand,
   hook nothing and store nothing, and switch no section on; what one

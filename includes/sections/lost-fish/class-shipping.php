@@ -29,7 +29,8 @@
  *   drop     worked out: the difference, in cents;
  *   free     the order shipped free ON PURPOSE — every line that ships is
  *            in a "free" shipping class (an invoice given free shipping),
- *            or it rides in another order's box — so there is none;
+ *            it rides in another order's box, or it is a local pickup
+ *            that paid no shipping in the end — so there is none;
  *   unknown  it cannot be worked out with confidence, and the note says
  *            why. Nothing is guessed: the owner fills the difference in,
  *            or confirms zero, before the case can be sent. Another case
@@ -71,6 +72,25 @@ class Shipping {
 	public static $rater = null;
 
 	/**
+	 * The shipping an order kept: charged, less what was refunded of it
+	 * (WooCommerce's own total of refunded shipping), in cents — never
+	 * below 0.
+	 *
+	 * @param object $order   The order.
+	 * @param int    $charged The shipping charged, in cents.
+	 * @return int
+	 */
+	public static function kept_shipping( $order, $charged ) {
+		$refunded = 0;
+		try {
+			$refunded = method_exists( $order, 'get_total_shipping_refunded' ) ? abs( Money::cents( $order->get_total_shipping_refunded() ) ) : 0;
+		} catch ( \Throwable $e ) {
+			$refunded = 0;
+		}
+		return max( 0, (int) $charged - $refunded );
+	}
+
+	/**
 	 * The shipping difference of taking fish out of an order.
 	 *
 	 * @param object $order  The WooCommerce order.
@@ -105,6 +125,12 @@ class Shipping {
 		if ( $piggyback > 0 && 0 === $charged ) {
 			/* translators: %d: order id */
 			return self::settle( $out, self::FREE, 0, sprintf( __( 'This order rides in the box of order #%d and paid no shipping of its own.', 'fishotel-misc-plugin' ), $piggyback ), 0 );
+		}
+
+		// A local pickup that, in the end, paid no shipping (shipping charged minus refunded is 0): nothing to
+		// work out. One that did pay (an order turned into a pickup after its box was paid for) is priced below.
+		if ( 0 === self::kept_shipping( $order, $charged ) && class_exists( '\\FisHotel\\Misc\\Pickup' ) && \FisHotel\Misc\Pickup::is_pickup( $order ) ) {
+			return self::settle( $out, self::FREE, 0, __( 'Local pickup: no shipping was charged.', 'fishotel-misc-plugin' ), 0 );
 		}
 
 		$model = self::model( $order );

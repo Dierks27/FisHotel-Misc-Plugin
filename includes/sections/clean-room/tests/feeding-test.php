@@ -114,6 +114,18 @@ function ship( array $orders ) {
 }
 
 /**
+ * What goes out on a given day, from a list of orders.
+ */
+function ship_on( array $orders, $day ) {
+	global $cats;
+	$by_id = array();
+	foreach ( $orders as $order ) {
+		$by_id[ $order['id'] ] = $order;
+	}
+	return Feeding::shipping( Feeding::going_out( $by_id, $day ), $day, $cats );
+}
+
+/**
  * A group put straight into any tank, on day 20 of its stay: past every
  * step of the Spa's schedule, so the feeding is all that is due anywhere.
  */
@@ -690,5 +702,55 @@ check( '… and on the Board: the notice once, a line on each clean system with 
 $store->ship = null;
 $html        = fh_todo_html( $store );
 check( 'an ordinary day: not a word about it on either screen', false === strpos( $html, 'fh-cr-fast"' ) && false === strpos( $html, 'fh-cr-fast--all' ) && false === strpos( fh_board_html( $store ), 'class="fh-cr-fast' ) );
+
+/* ------------------------------------------------------------------ */
+echo "14. Local pickup: the fish leave on the pickup day itself\n";
+
+// Batch 10.39 keeps a pickup's day in its own meta and never gives it a delivery date. A box ships the day
+// before it lands; a pickup's fish are bagged on the day the customer comes.
+$pickup = static function ( $id, $day, array $rows = array(), array $more = array() ) {
+	return order( $id, $rows, array_merge( array( 'delivery' => '', 'pickup' => true, 'pickup_date' => $day ), $more ) );
+};
+check_same( 'the day the fish leave: a box the day before it lands, a pickup on its day, a stated "leaves" as it is', array( '2026-12-07', '2026-12-07', '2026-12-05', '' ), array( Feeding::leaves( array( 'delivery' => '2026-12-08' ) ), Feeding::leaves( array( 'pickup' => true, 'pickup_date' => '2026-12-07' ) ), Feeding::leaves( array( 'leaves' => '2026-12-05', 'delivery' => '2026-12-08' ) ), Feeding::leaves( array() ) ) );
+check_same( '… a pickup with no day of its own but an old delivery date: read as today (the day before)', '2026-12-07', Feeding::leaves( array( 'pickup' => true, 'pickup_date' => '', 'delivery' => '2026-12-08' ) ) );
+check_same( '… a pickup with no day at all: never', '', Feeding::leaves( array( 'pickup' => true, 'pickup_date' => '' ) ) );
+
+$monday = '2026-12-07';
+$sunday = '2026-12-06';
+$sat    = array( 5012 => $pickup( 5012, $monday, array( row( 'Test Tang', 3 ) ) ) );
+check_same( 'a Monday pickup: its fish go out on Monday', array( 5012 ), array_keys( Feeding::going_out( $sat, $monday ) ) );
+check_same( '… not on the Sunday before (a box for Monday would)', array( array(), array( 77 ) ), array( array_keys( Feeding::going_out( $sat, $sunday ) ), array_keys( Feeding::going_out( array( 77 => order( 77, array(), array( 'delivery' => $monday ) ) ), $sunday ) ) ) );
+check_same( '… and not on the Tuesday after', array(), array_keys( Feeding::going_out( $sat, '2026-12-08' ) ) );
+check_same( 'a Friday, a Saturday, a Sunday pickup: each on its own day', array( array( 1 ), array( 2 ), array( 3 ) ), array( array_keys( Feeding::going_out( array( 1 => $pickup( 1, '2026-12-04' ) ), '2026-12-04' ) ), array_keys( Feeding::going_out( array( 2 => $pickup( 2, '2026-12-05' ) ), '2026-12-05' ) ), array_keys( Feeding::going_out( array( 3 => $pickup( 3, '2026-12-06' ) ), '2026-12-06' ) ) ) );
+foreach ( array( 'processing', 'on-hold', 'completed', 'wc-completed' ) as $status ) {
+	check_same( 'a pickup ' . $status . ' on its day: goes out', array( 9 ), array_keys( Feeding::going_out( array( 9 => $pickup( 9, $monday, array(), array( 'status' => $status ) ) ), $monday ) ) );
+}
+check( '… collected in the morning ("Collected" completes it): the fast lasts the whole day, Feed does not come back', 3 === ship_on( array( $pickup( 9, $monday, array( row( 'Test Tang', 3 ) ), array( 'status' => 'completed' ) ) ), $monday )['fish'] );
+foreach ( array( 'pending', 'cancelled', 'refunded', 'failed', 'checkout-draft' ) as $status ) {
+	check_same( 'a pickup "' . $status . '": does not', array(), array_keys( Feeding::going_out( array( 9 => $pickup( 9, $monday, array(), array( 'status' => $status ) ) ), $monday ) ) );
+}
+check_same( 'a shipped order that is completed still does not (unchanged)', array(), array_keys( Feeding::going_out( array( 7 => order( 7, array(), array( 'status' => 'completed', 'delivery' => '2026-12-08' ) ) ), $monday ) ) );
+check_same( 'statuses told from outside: a pickup takes them, and completed', array( array( 9 ), array( 10 ) ), array( array_keys( Feeding::going_out( array( 9 => $pickup( 9, $monday, array(), array( 'status' => 'packing' ) ) ), $monday, array( 'packing' ) ) ), array_keys( Feeding::going_out( array( 10 => $pickup( 10, $monday, array(), array( 'status' => 'completed' ) ) ), $monday, array( 'packing' ) ) ) ) );
+
+$mixed = ship_on( array( $pickup( 5012, $monday, array( row( 'Test Tang', 2 ) ) ), order( 5013, array( row( 'Sample Angel', 1 ) ), array( 'delivery' => '2026-12-08' ) ), $pickup( 5014, '2026-12-08', array( row( 'Demo Wrasse', 1 ) ) ) ), $monday );
+check_same( 'Monday: the pickup of Monday and the box landing Tuesday — not Tuesday\'s pickup', array( 2, 3, array( 'Test Tang', 'Sample Angel' ) ), array( $mixed['orders'], $mixed['fish'], array_column( $mixed['lines'], 'name' ) ) );
+check_same( '… the pickup counted as one, its line marked', array( 1, true, false ), array( $mixed['pickups'] ?? null, $mixed['lines'][0]['pickup'] ?? null, isset( $mixed['lines'][1]['pickup'] ) ) );
+$plain = ship_on( array( order( 5013, array( row( 'Sample Angel', 1 ) ), array( 'delivery' => '2026-12-08' ) ) ), $monday );
+check( 'a day with no pickup: what shipping() hands on is exactly as before (no new key)', ! array_key_exists( 'pickups', $plain ) && ! array_key_exists( 'pickup', $plain['lines'][0] ) );
+
+$store = new Fake_Store();
+place( $store, 121, 'Test Tang', 4, array( 'product_id' => 501 ) );
+place( $store, 221, 'Demo Wrasse', 3 );
+$fast = Feeding::plan( ship_on( array( $pickup( 5012, $today, array( row( 'Test Tang', 2, array( 'product_id' => 501 ) ) ) ) ), $today ), $store->open_stays( array(), $today, $settings ), $store->tanks() );
+check_same( 'a pickup today: building 100 fasts, building 200 is fed', array( 1 ), array_keys( $fast['buildings'] ) );
+check_same( '… the plan knows it was a pickup', array( 1, true ), array( $fast['pickups'] ?? null, $fast['buildings'][1]['lines'][0]['pickup'] ?? null ) );
+check_same( '… the block names the order as a local pickup', 'Building 100 — no feeding today. 2 fish ship from this system: 2 × Test Tang (tank 121, #5012, local pickup).', Feeding::block( 'Building 100', Feeding::for_building( $fast, $store->building( 1 ) ) )['text'] );
+check_same( '… the Today page\'s words: pickup day', 'no feeding in Building 100 (pickup day)', Feeding::today_words( $fast, array( 'Building 100' ) ) );
+$both = Feeding::plan( ship_on( array( $pickup( 5012, $today, array( row( 'Test Tang', 2, array( 'product_id' => 501 ) ) ) ), order( 5013, array( row( 'Demo Wrasse', 1 ) ) ) ), $today ), $store->open_stays( array(), $today, $settings ), $store->tanks() );
+check_same( 'a pickup and a box the same day: ship day and pickup day', 'no feeding in Building 100 and Building 200 (ship day and pickup day)', Feeding::today_words( $both, array( 'Building 100', 'Building 200' ) ) );
+$box_only = Feeding::plan( ship_on( array( order( 5013, array( row( 'Demo Wrasse', 1 ) ) ) ), $today ), $store->open_stays( array(), $today, $settings ), $store->tanks() );
+check( 'boxes only: the words and the plan as before', 'no feeding in Building 200 (ship day)' === Feeding::today_words( $box_only, array( 'Building 200' ) ) && ! array_key_exists( 'pickups', $box_only ) && ! array_key_exists( 'pickup', $box_only['buildings'][2]['lines'][0] ) );
+check_same( 'every clean system on a pickup day with a fish nobody can find: pickup day', 'no feeding in the Clean Room systems (pickup day)', Feeding::today_words( array( 'state' => 'on', 'all' => true, 'orders' => 1, 'pickups' => 1 ), array() ) );
+check_same( 'the list names a pickup order', '2 × Test Tang (tank 121, #5012, local pickup), 1 × Demo Wrasse (#5013)', Feeding::lines_text( array( array( 'qty' => 2, 'name' => 'Test Tang', 'number' => '5012', 'tanks' => array( 121 ), 'pickup' => true ), array( 'qty' => 1, 'name' => 'Demo Wrasse', 'number' => '5013' ) ) ) );
 
 fh_finish();

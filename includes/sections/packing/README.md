@@ -144,6 +144,18 @@ stored, and stops the moment the box is unticked.
   fill tool's preview counts the others as "off, or never saved as a
   choice" — never as "off" alone.
 
+### A local pickup (0.46.26)
+
+On an order that is a local pickup (the Batch Manager's marker
+`_fishotel_pickup`; a bare WooCommerce *Local pickup* shipping line only
+when Batch 10.39 says so, with its pickup switch on — `\FisHotel\Misc\Pickup`) the box on the order lists the fish and the
+bags to use and to pull as always, and then one line, **Local pickup — no
+box needed**: no suggested box, no box fill, no Confirm and no box to
+choose (a box confirmed before the order became a pickup is still shown,
+with its Clear). Everything else — the bag count ShipTracker asks for a
+pickup's materials, the Today line (it reads delivery dates, which a
+pickup has none of), Foam Cuts — needed no change.
+
 ## Which bag
 
 Only what is packed in a bag has one (the rule above). Then, for a product

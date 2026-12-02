@@ -951,6 +951,26 @@ stands where Feed would be:
   only when none of its orders can be read; a cancelled, refunded or
   failed one in it ships nothing), and an order folded into a box
   follows the box's date.
+- **A local pickup goes out on its pickup day (0.46.26).** The Batch
+  Manager (10.39) keeps a pickup's day in `_fishotel_pickup_date` and
+  gives it no delivery date; the customer comes to the shop that day, so
+  its fish are bagged — and their system goes without — **on the pickup
+  day itself**, not the day before. Every order head says which day its
+  fish leave (`leaves`: a pickup's day, else the day before the delivery
+  date; `Feeding::leaves()`). A pickup counts while *processing* or *on
+  hold*, and also once *completed*: **Collected** completes it during the
+  day, and Feed does not come back for the afternoon. Its fish are on
+  that day's *Pull today* list, the list names it — "2 × Yellow Tang
+  (tank 121, #5012, local pickup)" — and the Today words read "(pickup
+  day)", or "(ship day and pickup day)" when boxes leave too. Who is a
+  pickup is asked of one root reader, `\FisHotel\Misc\Pickup` (the
+  Batch Manager's marker `_fishotel_pickup`; a bare WooCommerce *Local
+  pickup* shipping line only when Batch 10.39 says so, with its pickup
+  switch on). The pickups of the day are one more
+  query, asked only once the Batch Manager writes pickup days (before
+  10.39 the shop is asked exactly as before). A day with no pickup reads
+  and says exactly what it did. A tank group taken out for a pickup is
+  dated "now", not the day before (it has no delivery date).
 - **Which lines are fish.** A product in a fish category (the list the
   Ship Day page and the Today page use: `quarantined-fish`, `inverts`,
   filter `fishotel_ship_day_fish_categories`) or a fish line out of an
