@@ -329,11 +329,18 @@ check( '… no suggested box, no box fill, no Confirm and no box to choose', fal
 check( '… Refresh is still there', false !== strpos( $html, 'data-op="view"' ) );
 unset( $order->meta['_fishotel_pickup'], $order->meta['_fishotel_pickup_date'] );
 $order->ship_lines = array( new Fh_Pickup_Line( 'local_pickup' ) );
-check( 'a pickup known only by its Local pickup shipping line: the same', false !== strpos( Order_Box::render_body( $order ), 'Local pickup — no box needed' ) );
+check( 'an order with only a Local pickup shipping line (no Batch answer): the box as before', false === strpos( Order_Box::render_body( $order ), 'Local pickup' ) && false !== strpos( Order_Box::render_body( $order ), 'Suggested box' ) );
 $order->ship_lines = array( new Fh_Pickup_Line( 'flat_rate' ) );
 $html              = Order_Box::render_body( $order );
 check( 'a shipped order: as before — the box, the Confirm control, no pickup line', false === strpos( $html, 'Local pickup' ) && false !== strpos( $html, 'Suggested box' ) && false !== strpos( $html, 'data-choice="suggested"' ) );
 $order->ship_lines = array();
+// Review (nothing else changed), finding 7: the pickup line's tags were indented, so every order that is not a
+// pickup printed one stray tab line. They start in the first column, as the theme's do.
+$view = (string) file_get_contents( dirname( __DIR__ ) . '/views/order-box.php' );
+check( 'the pickup line\'s <?php if / endif ?> start in the first column (no stray tab on other orders)', 1 === preg_match( '/^<\?php if \( \$fh_pickup \) : \?>$/m', $view ) && 0 === preg_match( '/^[ \t]+<\?php if \( \$fh_pickup \) : \?>$/m', $view ) );
+// The text around the line, outside its tags, is exactly 0.46.25's: one blank line, then the suggestion's tab.
+$fh_strip = preg_replace( '/^<\?php if \( \$fh_pickup \) : \?>\n.*?^<\?php endif; \?>\n/ms', '', $view );
+check( '… so a non-pickup order\'s box is to the character 0.46.25\'s around it', false !== strpos( $fh_strip, "\t<?php endif; ?>\n\n\t<?php if ( \$result['boxes'] && ! \$fh_folded" ) );
 
 echo "9. The AJAX handler answers with the box drawn again\n";
 $_POST = array( 'choice' => 'suggested' ) + $post;

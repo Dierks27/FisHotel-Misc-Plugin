@@ -191,7 +191,7 @@ check_same( 'a pickup that was charged no shipping: no difference — nothing is
 check_same( '… and says why', 'Local pickup: no shipping was charged.', $d['note'] );
 $order = $pickup( 402, array( 'shipping' => 0 ) );
 $d     = Shipping::difference( $order, $fish, array(), $count );
-check_same( 'a pickup known only by its Local pickup shipping line: the same', array( Shipping::FREE, 'Local pickup: no shipping was charged.', 0 ), array( $d['status'], $d['note'], $asked ) );
+check( 'an order with only a Local pickup shipping line and no Batch answer: not called a pickup (as 0.46.25; Batch 10.39, switched on, marks it)', 'Local pickup: no shipping was charged.' !== $d['note'] );
 $order                    = $pickup( 403, array( 'shipping' => 15.00, 'meta' => array( '_fishotel_pickup' => '1' ) ) );
 $order->ship_lines        = array( 1 => new Fh_Ship_Line() ); // Turned into a pickup after it paid for its box.
 $d                        = Shipping::difference( $order, $fish, array(), $opts );

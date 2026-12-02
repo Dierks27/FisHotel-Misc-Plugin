@@ -125,14 +125,17 @@ function wc_get_order( $id ) {
 echo "Is it a pickup (the read rule, without the Batch Manager)\n";
 check( 'the marker: a pickup', Pickup::is_pickup( new Fh_Order( 1, array( '_fishotel_pickup' => '1' ) ) ) );
 check( '— the marker as a number reads the same', Pickup::is_pickup( new Fh_Order( 1, array( '_fishotel_pickup' => 1 ) ) ) );
-check( 'no marker, a "local_pickup" shipping line: a pickup', Pickup::is_pickup( new Fh_Order( 2, array(), array( 'local_pickup' ) ) ) );
-check( 'no marker, a "pickup_location" line (the block checkout\'s): a pickup', Pickup::is_pickup( new Fh_Order( 3, array(), array( 'pickup_location' ) ) ) );
+// Review (nothing else changed), finding 1: without the Batch Manager (or with 10.38) a bare Local pickup line made an
+// existing order a pickup in Misc the moment Misc was installed. Only Batch 10.39, switched on, counts such a line
+// (its own fishotel_is_pickup_order(), below); Misc alone reads the marker.
+check( 'no marker, a "local_pickup" shipping line: NOT a pickup without the Batch Manager (as Misc 0.46.25)', ! Pickup::is_pickup( new Fh_Order( 2, array(), array( 'local_pickup' ) ) ) );
+check( 'no marker, a "pickup_location" line (the block checkout\'s): not either', ! Pickup::is_pickup( new Fh_Order( 3, array(), array( 'pickup_location' ) ) ) );
 check( 'a flat rate line: not a pickup', ! Pickup::is_pickup( new Fh_Order( 4, array(), array( 'flat_rate' ) ) ) );
 check( 'no marker, no line: not a pickup', ! Pickup::is_pickup( new Fh_Order( 5 ) ) );
 check( 'a marker of "0" or "" is no marker', ! Pickup::is_pickup( new Fh_Order( 6, array( '_fishotel_pickup' => '0' ) ) ) && ! Pickup::is_pickup( new Fh_Order( 6, array( '_fishotel_pickup' => '' ) ) ) );
 check( 'ShipTracker\'s "local" ship mode is not the marker', ! Pickup::is_pickup( new Fh_Order( 7, array( '_fst_ship_mode' => 'local' ) ) ) );
 check( 'a "local_pickup_plus" or similar id is not WooCommerce\'s pickup', ! Pickup::is_pickup( new Fh_Order( 8, array(), array( 'local_pickup_plus' ) ) ) );
-check( 'an order object without get_shipping_methods(): its shipping items are read', Pickup::is_pickup( new Fh_Old_Order( 9, array(), array( 'local_pickup' ) ) ) );
+check( 'an older order object (shipping items only): its Local pickup line is not read either', ! Pickup::is_pickup( new Fh_Old_Order( 9, array(), array( 'local_pickup' ) ) ) );
 check( 'no order, an id, nonsense: not a pickup', ! Pickup::is_pickup( null ) && ! Pickup::is_pickup( 'x' ) && ! Pickup::is_pickup( new stdClass() ) );
 
 echo "\nThe pickup day\n";
@@ -160,7 +163,7 @@ $ids = array_map(
 	},
 	Pickup::orders_on( '2026-12-07', array( 'processing', 'on-hold', 'completed' ) )
 );
-check( 'the pickups of that day in those statuses — not another day, not cancelled, not a shipped order, not a stray date on a shipped order', array( 101, 103, 107 ) === $ids, implode( ',', $ids ) );
+check( 'the pickups of that day in those statuses — not another day, not cancelled, not a shipped order, not a stray date with no marker', array( 101, 103 ) === $ids, implode( ',', $ids ) );
 $args = end( $GLOBALS['fh_asked'] );
 check( 'one query: shop orders, those statuses, all of them', 'shop_order' === $args['type'] && array( 'processing', 'on-hold', 'completed' ) === $args['status'] && -1 === $args['limit'] );
 check( '— filtered on the pickup day in the database (meta_key / meta_value on the posts store)', '_fishotel_pickup_date' === ( $args['meta_key'] ?? '' ) && '2026-12-07' === ( $args['meta_value'] ?? '' ) && ! isset( $args['meta_query'] ) );

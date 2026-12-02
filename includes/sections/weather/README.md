@@ -142,8 +142,8 @@ never sent** — Jeff sends emails himself.
   now* (AJAX, nonce + `manage_woocommerce`) which re-runs the lookup and
   swaps in the freshly rendered box. A stale warning appears when the
   delivery date changed since the note was written. On a **local pickup**
-  (0.46.26 — the Batch Manager's marker or WooCommerce's *Local pickup*
-  shipping line) the box is one line, **Local pickup — no weather check ·
+  (0.46.26 — the Batch Manager's marker; a bare WooCommerce *Local pickup*
+  shipping line only when Batch 10.39 says so) the box is one line, **Local pickup — no weather check ·
   pickup day December 7, 2026**, with no button: the fish are collected at
   the shop. A pickup has no delivery date, so the nightly scan, the
   Overview and the Today page never look it up either.

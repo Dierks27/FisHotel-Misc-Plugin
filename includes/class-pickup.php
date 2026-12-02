@@ -11,15 +11,15 @@
  *
  * A pickup never carries `_fishotel_shipping_date` (the delivery date), so
  * every list that means "a box lands at the customer's door on this day"
- * leaves it out without asking. Without the marker an order is still a
- * pickup when its shipping line is one of WooCommerce's two pickup
- * methods (`local_pickup`, and `pickup_location` of the block checkout).
- * ShipTracker's own "local" ship mode is not the marker: it says how an
+ * leaves it out without asking. Without the Batch Manager only the
+ * marker counts; Batch 10.39 also counts an order whose only sign is a
+ * WooCommerce "Local pickup" shipping line, but only while its pickup
+ * switch is on (and marks it). ShipTracker's own "local" ship mode is not the marker: it says how an
  * order went out, written on the day it is collected.
  *
  * When the Batch Manager's own functions are there
  * (`fishotel_is_pickup_order()`, `fishotel_pickup_date()`) they answer;
- * the read rule below is the same, for when Batch is off or older.
+ * the marker alone is read when Batch is off or older.
  *
  * Read-only: nothing is ever written here.
  *
@@ -44,13 +44,6 @@ class Pickup {
 	const META_DATE = '_fishotel_pickup_date';
 
 	/**
-	 * WooCommerce's two pickup shipping methods.
-	 *
-	 * @var string[]
-	 */
-	const METHOD_IDS = array( 'local_pickup', 'pickup_location' );
-
-	/**
 	 * Whether an order is a local pickup.
 	 *
 	 * @param mixed $order Order (or a stand-in with get_meta()).
@@ -64,36 +57,15 @@ class Pickup {
 			if ( function_exists( 'fishotel_is_pickup_order' ) ) {
 				return (bool) fishotel_is_pickup_order( $order );
 			}
+			// Without the Batch Manager (or with 10.38) only the marker counts:
+			// an order with nothing but a WooCommerce "Local pickup" shipping line
+			// stays what it was in 0.46.25. Batch 10.39 counts such a line only
+			// once its pickup switch is on, and then marks the order.
 			$mark = $order->get_meta( self::META );
-			if ( is_scalar( $mark ) && '1' === trim( (string) $mark ) ) {
-				return true;
-			}
-			return self::line_is_pickup( $order );
+			return is_scalar( $mark ) && '1' === trim( (string) $mark );
 		} catch ( \Throwable $e ) {
 			return false;
 		}
-	}
-
-	/**
-	 * Whether a shipping line of the order is one of WooCommerce's pickup
-	 * methods.
-	 *
-	 * @param object $order Order.
-	 * @return bool
-	 */
-	public static function line_is_pickup( $order ) {
-		$lines = array();
-		if ( method_exists( $order, 'get_shipping_methods' ) ) {
-			$lines = $order->get_shipping_methods();
-		} elseif ( method_exists( $order, 'get_items' ) ) {
-			$lines = $order->get_items( 'shipping' );
-		}
-		foreach ( is_array( $lines ) ? $lines : array() as $line ) {
-			if ( is_object( $line ) && method_exists( $line, 'get_method_id' ) && in_array( (string) $line->get_method_id(), self::METHOD_IDS, true ) ) {
-				return true;
-			}
-		}
-		return false;
 	}
 
 	/**

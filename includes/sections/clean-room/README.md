@@ -964,8 +964,9 @@ stands where Feed would be:
   (tank 121, #5012, local pickup)" — and the Today words read "(pickup
   day)", or "(ship day and pickup day)" when boxes leave too. Who is a
   pickup is asked of one root reader, `\FisHotel\Misc\Pickup` (the
-  Batch Manager's marker `_fishotel_pickup`, else WooCommerce's
-  *Local pickup* shipping line). The pickups of the day are one more
+  Batch Manager's marker `_fishotel_pickup`; a bare WooCommerce *Local
+  pickup* shipping line only when Batch 10.39 says so, with its pickup
+  switch on). The pickups of the day are one more
   query, asked only once the Batch Manager writes pickup days (before
   10.39 the shop is asked exactly as before). A day with no pickup reads
   and says exactly what it did. A tank group taken out for a pickup is

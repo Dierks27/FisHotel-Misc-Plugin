@@ -232,8 +232,8 @@ from WooCommerce's own shipping settings:
 3. Only if that gives what the order was really charged, to the cent, is
    the method asked to price the package **without the fish**.
 
-**A local pickup** (0.46.26 — the Batch Manager's marker, or WooCommerce's
-*Local pickup* shipping line) whose shipping charged **minus what was
+**A local pickup** (0.46.26 — the Batch Manager's marker; a bare WooCommerce
+*Local pickup* shipping line only when Batch 10.39 says so) whose shipping charged **minus what was
 refunded of it** is $0.00 is settled at once, nothing priced: *Local
 pickup: no shipping was charged.* An order turned into a pickup after it
 paid for its box (and was not refunded that shipping) is worked out like

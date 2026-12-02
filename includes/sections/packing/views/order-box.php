@@ -272,10 +272,9 @@ if ( $fh_confirmed && $fh_can_use ) {
 		</p>
 	<?php endif; ?>
 
-	<?php if ( $fh_pickup ) : ?>
+<?php if ( $fh_pickup ) : ?>
 		<p class="fh-pack-box__hint fh-pack-box__pickup"><strong><?php esc_html_e( 'Local pickup — no box needed', 'fishotel-misc-plugin' ); ?></strong></p>
-	<?php endif; ?>
-
+<?php endif; ?>
 	<?php if ( $result['boxes'] && ! $fh_folded && ! $fh_pickup ) : ?>
 		<div class="fh-pack-box__suggest<?php echo $result['on_the_line'] ? ' is-line' : ''; ?><?php echo $result['complete'] ? '' : ' is-incomplete'; ?>">
 			<span class="fh-pack-box__label">
