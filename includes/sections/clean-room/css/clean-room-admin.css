@@ -2290,6 +2290,16 @@ a.fh-cr-unknown {
 	white-space: normal;
 }
 
+/* The product screen's box sits on wp-admin's light page: the same tag, dark
+   purple words on a pale purple ground (about 10:1), as wide as its words. */
+.fh-cr-metabox .fh-cr-reserved {
+	color: #4a1f75;
+	background: #f1e8fa;
+	border-color: #b58ddb;
+	margin: 2px 0 0 4px;
+	vertical-align: middle;
+}
+
 /* A line whose every fish is reserved: washed in the badge's purple —
    sold-out rows stand out down a card without reading. The wash reaches
    a little past the text; the line's columns do not move, and the

@@ -458,6 +458,8 @@ $box_html = $meta_box( 911 );
 check( '… the Firefish READY with "2 ready · 1 reserved (#…)"; "2 for sale · 1 reserved"', false !== strpos( $box_html, 'fh-cr-badge--ready' ) && 1 === preg_match( '/2 ready · 1 reserved \(#\d+\)/', $box_html ) && 1 === preg_match( '/2 for sale\s*·\s*1 reserved/', $box_html ) );
 $box_html = $meta_box( 912 );
 check( '… the Cardinal (nothing sold): "2 for sale", no reserved count, no tag (as in 0.46.27)', 1 === preg_match( '/2 for sale\s*<\/p>/', $box_html ) && false === strpos( $box_html, 'fh-cr-reserved' ) && false !== strpos( $box_html, 'For sale now' ) );
+$admin_css = (string) file_get_contents( FISHOTEL_MISC_PATH . 'includes/sections/clean-room/css/clean-room-admin.css' );
+check( '… on the product screen (wp-admin\'s light page) the tag has dark purple words on a pale purple ground — readable, not the dark Board\'s pale words', 1 === preg_match( '/\.fh-cr-metabox \.fh-cr-reserved\s*\{[^}]*color:\s*#4a1f75;[^}]*background:\s*#f1e8fa;/', $admin_css ) );
 check( '… and the box reads them so', false !== strpos( (string) file_get_contents( FISHOTEL_MISC_PATH . 'includes/sections/clean-room/class-admin.php' ), '$stays = self::product_stays( $store, $product_id, $today, $settings );' ) );
 
 fh_finish();

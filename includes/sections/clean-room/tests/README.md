@@ -1181,7 +1181,8 @@ system temp directory (`FH_TEST_TMP` overrides).
   the product screen's box (`Admin::product_stays()`,
   `product_box_counts()`) as rendered: RESERVED with its tag, "0 for
   sale · 1 reserved", "Every fish for sale is reserved" in place of "For
-  sale now from …", and a box with nothing sold as before.
+  sale now from …", and a box with nothing sold as before; on that light
+  page the tag has dark purple words on a pale ground (the stylesheet).
 - **holds-test.php** — reserved BY HAND, the pure rules (`Holds`): a
   hold made only from fish **ready** (more than ready refused saying how
   many are; none ready; a group not for sale; nobody named); two holds on
