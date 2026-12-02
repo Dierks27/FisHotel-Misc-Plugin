@@ -652,6 +652,19 @@ class Fake_Store {
 	}
 
 	/**
+	 * Stays by id, open and closed (Store::stays_by_ids()): id => hydrated stay.
+	 */
+	public function stays_by_ids( array $ids, $today, array $settings ) {
+		$out = array();
+		foreach ( array_values( array_unique( array_filter( array_map( 'intval', $ids ) ) ) ) as $id ) {
+			if ( isset( $this->stays[ $id ] ) ) {
+				$out[ $id ] = Store::hydrate_stay( $this->joined_row( $this->stays[ $id ] ), $today, $settings );
+			}
+		}
+		return $out;
+	}
+
+	/**
 	 * The stays of fish already here, added by hand, with their figures (Store::existing_stays()).
 	 */
 	public function existing_stays( $today, array $settings ) {

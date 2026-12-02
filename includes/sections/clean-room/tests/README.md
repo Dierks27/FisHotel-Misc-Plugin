@@ -80,6 +80,7 @@ php  includes/sections/clean-room/tests/existing-fish-test.php
 php  includes/sections/clean-room/tests/board-lines-test.php
 php  includes/sections/clean-room/tests/public-facts-test.php
 php  includes/sections/clean-room/tests/public-store-test.php
+php  includes/sections/clean-room/tests/line-dates-test.php
 php  includes/sections/coming-soon/tests/moment-test.php
 php  includes/sections/clean-room/tests/public-store-review-test.php
 php  includes/sections/coming-soon/tests/moment-review-test.php
@@ -1500,6 +1501,36 @@ system temp directory (`FH_TEST_TMP` overrides).
   two columns up to the badge, on a wide one its own; a long size is cut
   in its column; the ▸ that says a line opens hangs in the card's margin
   and takes no room from the name.
+- **line-dates-test.php** — the invoice line dates (0.46.28,
+  `Line_Dates`, `Line_Dates_Shop`, `fishotel_cleanroom_order_dates()` /
+  `fishotel_cleanroom_invoice_dates()`): one group judged — released
+  (the fish page's strict rule), a Coming Soon observation, a QT tank
+  with a sale date, without one (check-in + 28), with one short of 28
+  days or already past (no expected day), clean water not released yet,
+  the cases the records cannot vouch for (checked in only), no check-in,
+  a closed or empty group, and a line that has left (released only when
+  its fish came out on or after the sale date; never "expected"); a
+  line's groups (the full reservation wins over the Invoices link, part
+  placed takes the link, part placed with no link and refunded to
+  nothing give nothing); one line over several groups; the answer's
+  five keys and its name read as the theme reads it. On the in-memory
+  store and a stand-in shop: an order's invoice fish lines keyed by item
+  (a kept-whole invoice's fish "<item>:1" behind a credit), a shop line
+  and the Adjustment not keyed, five lines over three groups read in ONE
+  `stays_by_ids()` call (never the decoy group), the same answer again
+  with no read, nothing private in the answers; **the case that broke
+  theme 1.34.0** — the customer's group held whole, a free group of the
+  same fish released on other days: the fish page's answer names the
+  free group, the invoice line its own; pending payment → the Invoices
+  link, the owner's reservation over it, a dead fish's line; cancelled,
+  refunded, failed, draft and combined-box orders; a shipped line's
+  history from its sold event; a swap, an edited sale date, a move into
+  clean water and the sale date passing, a refund — each on the next
+  call; an invoice's own page keyed by its JSON rows (a credit, a note,
+  a typed fish and the Adjustment skipped, a name with `<`, `>` and `&`
+  read back), a renamed line, a JSON not written from these lines, a
+  hand-made invoice, the Invoices section off; the switch off and the
+  section off: null with no order loaded, no store call, no query.
 - **medications-admin.test.js** — the pure parts of
   `js/medications-admin.js`: what 100 gallons take at a rate (the
   editor's hint), the rates the Board's Calculator offers, its sum.

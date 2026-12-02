@@ -1692,6 +1692,49 @@ class Store {
 	}
 
 	/**
+	 * Stays by their ids, open and closed, in ONE query on the primary
+	 * key — what an invoice line's quarantine dates read (Line_Dates_Shop):
+	 * the groups the lines of one order or invoice are in.
+	 *
+	 * @param int[]  $ids      Stay ids.
+	 * @param string $today    Site date.
+	 * @param array  $settings Settings.
+	 * @return array<int, array> Stay id => hydrated stay (ids that are no stay are left out).
+	 */
+	public function stays_by_ids( array $ids, $today, array $settings ) {
+		$ids = array_values(
+			array_unique(
+				array_filter(
+					array_map( 'intval', $ids ),
+					static function ( $id ) {
+						return $id > 0;
+					}
+				)
+			)
+		);
+		$ids = array_slice( $ids, 0, 500 );
+		if ( ! $ids || ! self::tables_exist() ) {
+			return array();
+		}
+
+		global $wpdb;
+
+		try {
+			$rows = $wpdb->get_results( self::stay_select() . ' WHERE s.id IN (' . implode( ',', $ids ) . ')', ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- integers only.
+		} catch ( \Throwable $e ) {
+			return array();
+		}
+
+		$out = array();
+		foreach ( is_array( $rows ) ? $rows : array() as $row ) {
+			$stay                     = self::hydrate_stay( $row, $today, $settings );
+			$out[ (int) $stay['id'] ] = $stay;
+		}
+
+		return $out;
+	}
+
+	/**
 	 * One stay with its events.
 	 *
 	 * @param int    $id       Stay id.
