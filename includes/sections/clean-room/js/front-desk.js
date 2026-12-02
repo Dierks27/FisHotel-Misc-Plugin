@@ -1754,7 +1754,8 @@
 	/* An occupant row; onClick opens it, quick adds a "−1 lost" button. */
 	function occupantNode(o, onClick, quick) {
 		var tag = onClick ? 'button' : 'div';
-		var attrs = { class: 'fh-fd-occ' };
+		// Every fish of it reserved (orders, by hand — the server's one rule): a purple bar, as the Board's washed row.
+		var attrs = { class: 'fh-fd-occ' + (o.badge === 'reserved' ? ' is-reserved' : '') };
 		if (onClick) {
 			attrs.type = 'button';
 			attrs.on = { click: onClick };

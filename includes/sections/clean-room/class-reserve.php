@@ -1201,11 +1201,12 @@ class Reserve {
 	}
 
 	/**
-	 * A group's stages in words, where something is reserved: "5 ready · 2
-	 * reserved (#1234)"; a group not for sale yet only "2 reserved (#1234)"
-	 * (its sale words say when) — '' when nothing is reserved (every fish
-	 * alive is then ready, or waits for its sale date, and the badge says
-	 * which).
+	 * A group's stages in words, where something is reserved (state()):
+	 * every fish alive reserved "all 2 reserved (#1234)"; partly, for sale
+	 * "5 ready · 2 reserved (#1234)"; partly, not for sale yet "1 of 2
+	 * reserved (#1234)" (its sale words say when) — '' when nothing is
+	 * reserved (every fish alive is then ready, or waits for its sale
+	 * date, and the badge says which).
 	 *
 	 * @param array $stay qty_live, sale_ready, reserved, reserved_orders, reserved_holds.
 	 * @param int   $now  UNIX time now (0 = now).
@@ -1213,30 +1214,76 @@ class Reserve {
 	 */
 	public static function stage_text( array $stay, $now = 0 ) {
 		$text = self::reserved_text( (int) ( $stay['reserved'] ?? 0 ), (array) ( $stay['reserved_orders'] ?? array() ), (array) ( $stay['reserved_holds'] ?? array() ), $now );
-		if ( '' === $text || empty( $stay['sale_ready'] ) ) {
+		if ( '' === $text ) {
 			return $text;
 		}
-		if ( self::all_reserved( $stay ) ) {
-			// Nothing ready: never "0 ready · 4 reserved" beside a READY badge — "all 4 reserved (…)".
-			$who = self::reserved_who( (array) ( $stay['reserved_orders'] ?? array() ), (array) ( $stay['reserved_holds'] ?? array() ), $now );
+		$state = self::state( $stay );
+		$who   = self::reserved_who( (array) ( $stay['reserved_orders'] ?? array() ), (array) ( $stay['reserved_holds'] ?? array() ), $now );
+		if ( $state['all'] ) {
+			// Nothing free: never "0 ready · 4 reserved" beside the badge — "all 4 reserved (…)", for sale or not.
 			/* translators: %d: fish reserved */
-			$all = sprintf( __( 'all %d reserved', 'fishotel-misc-plugin' ), (int) $stay['reserved'] );
+			$all = sprintf( __( 'all %d reserved', 'fishotel-misc-plugin' ), $state['reserved'] );
 			return '' !== $who ? $all . ' (' . $who . ')' : $all;
+		}
+		if ( empty( $stay['sale_ready'] ) ) {
+			// Not for sale yet, partly sold: the split said — "1 of 2 reserved (#1234)".
+			/* translators: 1: fish reserved, 2: fish alive in the group */
+			$part = sprintf( __( '%1$d of %2$d reserved', 'fishotel-misc-plugin' ), $state['reserved'], $state['live'] );
+			return '' !== $who ? $part . ' (' . $who . ')' : $part;
 		}
 		/* translators: %d: fish ready (for sale, not reserved) */
 		return sprintf( __( '%d ready', 'fishotel-misc-plugin' ), self::ready( $stay ) ) . ' · ' . $text;
 	}
 
 	/**
-	 * Whether every fish alive of a group for sale is reserved (for orders
-	 * or by hand): nothing of it is ready — its badge says RESERVED, not
-	 * READY.
+	 * THE rule for a group's state, read by every screen that shows it —
+	 * the Board's tank cards and their lines (Board_Lines::state_key()),
+	 * its counters (Admin::totals()), the Stays tab's State column
+	 * (Admin::badge_html()), the Front Desk / Shop App phone
+	 * (Front_Desk::occupant()) and the words under them (stage_text()):
 	 *
-	 * @param array $stay qty_live, sale_ready, reserved.
+	 *   reserved  every fish alive is reserved — by an open order (paid and
+	 *             Processing, On hold, a fulfillment box: Reserve_Shop), by
+	 *             hand, or both — once the group is out of quarantine,
+	 *             whether its sale date has come or not: none of it is
+	 *             available;
+	 *   ready     its sale date has come (some fish may be reserved: part);
+	 *   cleared   out of quarantine, sale date not come (part as above);
+	 *   in_qt     still in quarantine — even sold out (all), the treatment
+	 *             is what the room works on; its words say it is sold;
+	 *   closed    nothing alive.
+	 *
+	 * 'reserved' counts no more than the fish alive (a loss after the sale).
+	 *
+	 * @param array $stay status, sale_ready, qty_live, reserved (every fish held: orders and by hand).
+	 * @return array{key: string, base: string, all: bool, part: bool, live: int, reserved: int, free: int}
+	 */
+	public static function state( array $stay ) {
+		$base = ! empty( $stay['sale_ready'] ) ? 'ready' : (string) ( $stay['status'] ?? 'in_qt' );
+		$base = in_array( $base, array( 'in_qt', 'cleared', 'ready', 'closed' ), true ) ? $base : 'in_qt';
+		$live = 'closed' === (string) ( $stay['status'] ?? '' ) ? 0 : max( 0, (int) ( $stay['qty_live'] ?? 0 ) );
+		$held = min( $live, max( 0, (int) ( $stay['reserved'] ?? 0 ) ) );
+		$all  = $live > 0 && $held >= $live;
+		return array(
+			'key'      => $all && in_array( $base, array( 'cleared', 'ready' ), true ) ? 'reserved' : $base,
+			'base'     => $base,
+			'all'      => $all,
+			'part'     => $held > 0 && ! $all,
+			'live'     => $live,
+			'reserved' => $held,
+			'free'     => $live - $held,
+		);
+	}
+
+	/**
+	 * Whether every fish alive of a group is reserved (for orders or by
+	 * hand), for sale yet or not: none of it is available (state()).
+	 *
+	 * @param array $stay qty_live, reserved, status.
 	 * @return bool
 	 */
 	public static function all_reserved( array $stay ) {
-		return ! empty( $stay['sale_ready'] ) && (int) ( $stay['qty_live'] ?? 0 ) > 0 && (int) ( $stay['reserved'] ?? 0 ) > 0 && 0 === self::ready( $stay );
+		return self::state( $stay )['all'];
 	}
 
 	/**

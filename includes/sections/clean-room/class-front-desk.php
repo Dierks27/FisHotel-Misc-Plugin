@@ -915,7 +915,8 @@ class Front_Desk {
 	 * @return array
 	 */
 	public static function occupant( array $stay, $sizes = null ) {
-		$size = Sizes::of( $stay, $sizes );
+		$size  = Sizes::of( $stay, $sizes );
+		$state = Reserve::state( $stay ); // The one rule the Board and the Stays tab read too.
 		return array(
 			'stayId'          => (int) $stay['id'],
 			'species'         => (string) $stay['species'],
@@ -927,8 +928,8 @@ class Front_Desk {
 			'qtyArrived'      => (int) $stay['qty_arrived'],
 			'day'             => $stay['day'],
 			'status'          => (string) $stay['status'],
-			'stateLabel'      => Reserve::all_reserved( $stay ) ? __( 'reserved', 'fishotel-misc-plugin' ) : (string) $stay['state_label'],
-			'badge'           => Reserve::all_reserved( $stay ) ? 'reserved' : ( ! empty( $stay['sale_ready'] ) ? 'ready' : (string) $stay['status'] ), // Every fish for sale reserved: RESERVED, never READY.
+			'stateLabel'      => 'reserved' === $state['key'] ? __( 'reserved', 'fishotel-misc-plugin' ) : (string) $stay['state_label'],
+			'badge'           => $state['key'], // Every fish alive reserved (orders, by hand), for sale or not: RESERVED, never READY or CLEARED.
 			'checkinDate'     => (string) $stay['checkin_date'],
 			'checkinUnknown'  => ! empty( $stay['checkin_unknown'] ),
 			'clearedDate'     => $stay['cleared_date'],

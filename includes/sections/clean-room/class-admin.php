@@ -371,20 +371,24 @@ class Admin {
 
 	/**
 	 * Counts across the room (pure): groups in QT / cleared / for sale
-	 * (a group for sale counts as ready, wherever it is), fish alive,
+	 * (a group for sale counts as ready, wherever it is) / reserved (every
+	 * fish alive reserved, out of quarantine: Reserve::state() — never
+	 * counted as cleared or for sale; a group partly reserved stays where
+	 * it is, it still has fish to sell), fish alive,
 	 * tanks; and the warnings — groups for sale while still in the Spa,
 	 * groups without a sale date, and groups whose fish still has to be
 	 * identified. A temporary slot counts as a tank only while something
 	 * is set up in it.
 	 *
 	 * @param array[] $tanks Tanks with occupants.
-	 * @return array{in_qt: int, cleared: int, ready: int, live: int, tanks: int, empty: int, ready_in_spa: int, no_sale_date: int, needs_id: int}
+	 * @return array{in_qt: int, cleared: int, ready: int, reserved: int, live: int, tanks: int, empty: int, ready_in_spa: int, no_sale_date: int, needs_id: int}
 	 */
 	public static function totals( array $tanks ) {
 		$out = array(
 			'in_qt'        => 0,
 			'cleared'      => 0,
 			'ready'        => 0,
+			'reserved'     => 0,
 			'live'         => 0,
 			'tanks'        => 0,
 			'empty'        => 0,
@@ -406,9 +410,12 @@ class Admin {
 			}
 			foreach ( $occupants as $stay ) {
 				$out['live'] += (int) ( $stay['qty_live'] ?? 0 );
-				if ( ! empty( $stay['sale_ready'] ) ) {
+				$key          = Reserve::state( $stay )['key']; // The badge's own rule: a group sold out is never "cleared" or "for sale".
+				if ( 'reserved' === $key ) {
+					$out['reserved']++;
+				} elseif ( 'ready' === $key ) {
 					$out['ready']++;
-				} elseif ( 'cleared' === (string) ( $stay['status'] ?? '' ) ) {
+				} elseif ( 'cleared' === $key ) {
 					$out['cleared']++;
 				} else {
 					$out['in_qt']++;
@@ -1798,13 +1805,11 @@ class Admin {
 	 */
 	public static function badge_html( array $stay, $warning = true ) {
 		$status = (string) ( $stay['status'] ?? 'in_qt' );
-		$key    = ! empty( $stay['sale_ready'] ) ? 'ready' : $status;
-		$key    = in_array( $key, array( 'in_qt', 'cleared', 'ready', 'closed' ), true ) ? $key : 'in_qt';
+		$key    = Reserve::state( $stay )['key']; // The one rule (orders and by hand, for sale or not).
 		$words  = self::sale_words( $stay );
 		$label  = (string) ( $stay['state_label'] ?? $status );
-		if ( Reserve::all_reserved( $stay ) ) {
-			// Ready → Reserved → Shipped: every fish for sale is reserved — RESERVED, never READY beside "all 4 reserved".
-			$key   = 'reserved';
+		if ( 'reserved' === $key ) {
+			// Ready → Reserved → Shipped: every fish alive is reserved — RESERVED, never READY or CLEARED beside "all 4 reserved".
 			$label = __( 'reserved', 'fishotel-misc-plugin' );
 		}
 

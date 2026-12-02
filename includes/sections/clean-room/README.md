@@ -1149,11 +1149,47 @@ The tank card on the Board, the phone's tank screen and the Stays tab
 say it as "5 ready · 2 reserved (#1234)" ("4 ready · 3 reserved (#1234,
 #1240)"; "2 reserved (Mike S. — by hand, 3 days ago)"; for an order and
 a hold together "3 reserved (#1234; 1 for Mike S. — by hand, 3 days
-ago)"); a group not for sale yet "2 reserved (#1234)" only; nothing when
-nothing is reserved (every fish alive is then ready, or waiting for its
-sale date — the badge says which). Pure: `Reserve::ready()`,
-`stage_text()`, `stage_sum()` (a card line of several groups),
-`reserved_text()` / `reserved_who()`.
+ago)"); a group not for sale yet says the split, "1 of 2 reserved
+(#1234)"; a group every fish of which is reserved "all 2 reserved
+(#1234)"; nothing when nothing is reserved (every fish alive is then
+ready, or waiting for its sale date — the badge says which). Pure:
+`Reserve::ready()`, `stage_text()`, `stage_sum()` (a card line of
+several groups), `reserved_text()` / `reserved_who()`.
+
+**One rule for the badge — `Reserve::state()` (0.46.28).** Every screen
+that shows a group's state reads it: the Board's tank cards (and how
+their lines gather: `Board_Lines::state_key()`), the Board's counters
+(`Admin::totals()`), the Stays tab's State column and the product
+screen's box (`Admin::badge_html()`), and the Front Desk / Shop App
+phone (`Front_Desk::occupant()`).
+
+- **RESERVED** — every fish alive is reserved: by open orders (paid and
+  Processing, On hold — a cheque —, a fulfillment box), by hand, or a
+  mix; out of quarantine, **whether its sale date has come or not** (an
+  invoice from the Invoices section is usually paid before the group's
+  sale date: until 0.46.27 such a group stayed CLEARED, because the
+  badge asked "for sale and nothing ready", and only a hold by hand —
+  which needs a group for sale — ever showed RESERVED). On the Board the
+  line is washed in the badge's purple with a bar at its edge; on the
+  phone the fish's card gets the same bar.
+- **CLEARED / READY, partly reserved** — the badge is the group's own,
+  and a purple tag beside it says the split: "1 of 2 reserved (#1234)"
+  (not for sale yet), "2 ready · 1 reserved (#1234)" (for sale). A
+  sold-out group and an unsold group of the same fish and size are two
+  lines on a card ("× 1 RESERVED", "× 2 CLEARED").
+- **IN QT** stays IN QT even when every fish is sold (the treatment is
+  what the room works on); its tag says "all 1 reserved (#1234)".
+- **The counters**: a group sold out counts as **reserved** (its own chip,
+  shown when there is one) and never as "cleared" or "for sale"; a
+  group partly reserved still counts where it is — it has fish to sell.
+
+Not changed: which orders hold fish (open = processing, on-hold,
+fulfillment; Pending payment holds none; Completed / Shipped take the
+fish out by themselves; Cancelled / Refunded / Failed release them),
+Ship Day's list and the To do tab, and the shop's stock (invoiced fish
+stay at 0 on purpose). The fish pages and Coming Soon already counted
+reserved fish as gone (`Reserve::free()`), and the Invoices picker
+lists them as reserved.
 
 Three steps for an order, nothing logged by hand:
 
@@ -1383,7 +1419,7 @@ Friday.
 - **Shown wherever reserved counts show**: "5 ready · 2 reserved (Mike S.
   — by hand, 3 days ago)"; with nothing ready, "all 4 reserved (…)" and
   the group's badge says **RESERVED**, never READY (Board, phone, Stays,
-  the Invoices picker). The held fish are **not ready**: no order, no
+  the Invoices picker) — the same rule as for orders (`Reserve::state()`). The held fish are **not ready**: no order, no
   invoice of the Invoices picker, no request of the Requests job and no
   "not reserved" count of the Move sheet counts them. A **move of part
   of a group** never takes held fish along: at most the fish nothing

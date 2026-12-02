@@ -82,6 +82,9 @@ $fh_temp_done = false;
 		<span class="fh-cr-chip"><strong><?php echo esc_html( $totals['in_qt'] ); ?></strong> <?php esc_html_e( 'groups in QT', 'fishotel-misc-plugin' ); ?></span>
 		<span class="fh-cr-chip"><strong><?php echo esc_html( $totals['cleared'] ); ?></strong> <?php esc_html_e( 'cleared', 'fishotel-misc-plugin' ); ?></span>
 		<span class="fh-cr-chip fh-cr-chip--ready"><strong><?php echo esc_html( $totals['ready'] ); ?></strong> <?php esc_html_e( 'for sale', 'fishotel-misc-plugin' ); ?></span>
+		<?php if ( ! empty( $totals['reserved'] ) ) : // Groups sold out (orders, by hand): never counted as cleared or for sale. ?>
+			<span class="fh-cr-chip fh-cr-chip--reserved" title="<?php esc_attr_e( 'Groups whose every fish is reserved — for open orders or by hand. They stay in their tank until they ship.', 'fishotel-misc-plugin' ); ?>"><strong><?php echo esc_html( $totals['reserved'] ); ?></strong> <?php esc_html_e( 'reserved', 'fishotel-misc-plugin' ); ?></span>
+		<?php endif; ?>
 		<?php if ( $totals['ready_in_spa'] > 0 ) : ?>
 			<span class="fh-cr-chip fh-cr-chip--warn"><strong><?php echo esc_html( $totals['ready_in_spa'] ); ?></strong> <?php esc_html_e( 'for sale but still in the Spa', 'fishotel-misc-plugin' ); ?></span>
 		<?php endif; ?>

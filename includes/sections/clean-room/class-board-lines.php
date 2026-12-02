@@ -70,15 +70,16 @@ class Board_Lines {
 	}
 
 	/**
-	 * The badge a stay wears: 'ready' once its sale date has come, else
-	 * its status (as Admin::badge_html()).
+	 * The badge a stay wears — Reserve::state(), the one rule every screen
+	 * reads: 'reserved' when every fish alive is reserved (out of
+	 * quarantine, for sale or not), else 'ready' once its sale date has
+	 * come, else its status (as Admin::badge_html()).
 	 *
-	 * @param array $stay sale_ready, status.
-	 * @return string in_qt|cleared|ready|closed.
+	 * @param array $stay sale_ready, status, qty_live, reserved.
+	 * @return string in_qt|cleared|ready|reserved|closed.
 	 */
 	public static function state_key( array $stay ) {
-		$key = ! empty( $stay['sale_ready'] ) ? 'ready' : (string) ( $stay['status'] ?? 'in_qt' );
-		return in_array( $key, array( 'in_qt', 'cleared', 'ready', 'closed' ), true ) ? $key : 'in_qt';
+		return Reserve::state( $stay )['key'];
 	}
 
 	/**
@@ -170,6 +171,7 @@ class Board_Lines {
 	 * line above is the same fish), unknown (needs identifying), size
 	 * (Sizes::of(): slug, label, standard — or null), state (state_key()),
 	 * in_spa (for sale but still in the Spa), qty (fish alive, summed),
+	 * for_sale (every stay of it is for sale),
 	 * day_min / day_max (null when no stay has a day), day_unknown (a stay
 	 * with an unknown check-in is among them), sale_dates (the sale dates
 	 * of its stays, oldest first, each once), no_sale (its stays without a
@@ -217,13 +219,15 @@ class Board_Lines {
 					'day_unknown' => false,
 					'sale_dates'  => array(),
 					'no_sale'     => 0,
+					'for_sale'    => true,
 					'stays'       => array(),
 				);
 			}
 			$at = $slots[ $key ];
 
-			$lines[ $at ]['stays'][] = $stay;
-			$lines[ $at ]['qty']    += (int) ( $stay['qty_live'] ?? 0 );
+			$lines[ $at ]['stays'][]  = $stay;
+			$lines[ $at ]['qty']     += (int) ( $stay['qty_live'] ?? 0 );
+			$lines[ $at ]['for_sale'] = $lines[ $at ]['for_sale'] && ! empty( $stay['sale_ready'] );
 			if ( ! empty( $stay['needs_id'] ) ) {
 				$lines[ $at ]['unknown'] = true;
 			}
@@ -283,7 +287,7 @@ class Board_Lines {
 
 	/**
 	 * What a line says about its sale date: nothing once it is for sale
-	 * (its badge says so) or while none of its stays has a date (the
+	 * (its badge says so; a RESERVED line for sale neither) or while none of its stays has a date (the
 	 * card's foot counts those); else "on sale 12-12-26", or the first
 	 * and the last date when its stays differ. A gathered line never
 	 * lends a date to a group that has none: "on sale 12-12-26 · 1 not
@@ -294,7 +298,7 @@ class Board_Lines {
 	 */
 	public static function sale_text( array $line ) {
 		$dates = array_values( (array) ( $line['sale_dates'] ?? array() ) );
-		if ( 'ready' === (string) ( $line['state'] ?? '' ) || ! $dates ) {
+		if ( 'ready' === (string) ( $line['state'] ?? '' ) || ! empty( $line['for_sale'] ) || ! $dates ) {
 			return '';
 		}
 		if ( 1 === count( $dates ) ) {

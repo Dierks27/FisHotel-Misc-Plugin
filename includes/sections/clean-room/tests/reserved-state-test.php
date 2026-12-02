@@ -1,0 +1,347 @@
+<?php
+/**
+ * One rule for RESERVED (Reserve::state()): a group every fish of which is
+ * reserved — by a paid order, by hand, or both — wears RESERVED on every
+ * screen (the Board's tank cards, the Stays tab's State column, the Front
+ * Desk / Shop App phone and the Board's counters), whether its sale date
+ * has come or not; a group only partly reserved keeps its own badge and
+ * says the split ("1 of 2 reserved (#…)"). A group still in quarantine
+ * keeps IN QT (its treatment is what the room works on) and says "all 1
+ * reserved". The reservation itself is not touched: an order Processing or
+ * On hold holds its fish, Pending payment does not, Completed / Shipped
+ * take them out, Cancelled / Refunded release them.
+ *
+ * Invented fish, customers and order numbers. No WordPress, no WooCommerce,
+ * no database: the in-memory store and the stand-in shop.
+ *
+ * Run from the plugin root:  php includes/sections/clean-room/tests/reserved-state-test.php
+ */
+
+require_once __DIR__ . '/wp-stubs.php';
+require_once __DIR__ . '/fake-shop-orders.php';
+
+use FisHotel\Misc\Sections\Clean_Room\Admin;
+use FisHotel\Misc\Sections\Clean_Room\Board_Lines;
+use FisHotel\Misc\Sections\Clean_Room\Front_Desk;
+use FisHotel\Misc\Sections\Clean_Room\Replay;
+use FisHotel\Misc\Sections\Clean_Room\Reserve;
+use FisHotel\Misc\Sections\Clean_Room\Reserve_Shop;
+use FisHotel\Misc\Sections\Clean_Room\Settings;
+use FisHotel\Misc\Sections\Clean_Room\Ship_Lines;
+use FisHotel\Misc\Sections\Clean_Room\Tests\Fake_Store;
+
+// The template helpers the views echo with (wp-stubs.php has the returning ones).
+if ( ! function_exists( 'esc_html_e' ) ) {
+	function esc_html_e( $text, $domain = null ) {
+		echo esc_html( $text );
+	}
+}
+if ( ! function_exists( 'esc_attr_e' ) ) {
+	function esc_attr_e( $text, $domain = null ) {
+		echo esc_attr( $text );
+	}
+}
+if ( ! function_exists( 'esc_textarea' ) ) {
+	function esc_textarea( $text ) {
+		return htmlspecialchars( (string) $text, ENT_QUOTES, 'UTF-8' );
+	}
+}
+/** selected() / checked() / disabled(): the attribute when the two values are the same. */
+function rs_form_attribute( $name, $a, $b, $echo ) {
+	$out = (string) $a === (string) $b ? ' ' . $name . '="' . $name . '"' : '';
+	if ( $echo ) {
+		echo $out; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- a fixed attribute.
+	}
+	return $out;
+}
+if ( ! function_exists( 'selected' ) ) {
+	function selected( $a, $b = true, $echo = true ) {
+		return rs_form_attribute( 'selected', $a, $b, $echo );
+	}
+}
+if ( ! function_exists( 'checked' ) ) {
+	function checked( $a, $b = true, $echo = true ) {
+		return rs_form_attribute( 'checked', $a, $b, $echo );
+	}
+}
+if ( ! function_exists( 'disabled' ) ) {
+	function disabled( $a, $b = true, $echo = true ) {
+		return rs_form_attribute( 'disabled', $a, $b, $echo );
+	}
+}
+if ( ! function_exists( 'wp_nonce_field' ) ) {
+	function wp_nonce_field( $action = -1, $name = '_wpnonce', $referer = true, $echo = true ) {
+		echo '<input type="hidden" name="' . esc_attr( $name ) . '" value="' . esc_attr( wp_create_nonce( $action ) ) . '">';
+	}
+}
+
+$now = 1800000000;
+
+/** A cleared group in clean water, as the Board hydrates it. */
+function rs_stay( array $more = array() ) {
+	return array_merge(
+		array(
+			'id'              => 1,
+			'species'         => 'Invented Clown Tang',
+			'product_id'      => 0,
+			'qty_arrived'     => 2,
+			'day'             => 32,
+			'checkin_date'    => '2026-11-01',
+			'cleared_date'    => '2026-11-16',
+			'status'          => 'cleared',
+			'state_label'     => 'cleared',
+			'sale_ready'      => false,
+			'qty_live'        => 1,
+			'reserved'        => 0,
+			'reserved_orders' => array(),
+			'reserved_holds'  => array(),
+		),
+		$more
+	);
+}
+
+/** Reserve::state(), or nothing where it is not there yet (so the test fails, never dies). */
+function rs_state( array $stay ) {
+	return method_exists( Reserve::class, 'state' ) ? Reserve::state( $stay ) : array( 'key' => null, 'all' => null, 'part' => null, 'reserved' => null, 'free' => null );
+}
+
+/** The words of a badge (its CSS key and its text). */
+function rs_badge( $html ) {
+	return preg_match( '/class="fh-cr-badge fh-cr-badge--([a-z_]+)">([^<]*)</', (string) $html, $m ) ? array( $m[1], $m[2] ) : array( '', '' );
+}
+
+/* ------------------------------------------------------------------ */
+echo "1. The rule: every fish reserved = RESERVED, before and after the sale date\n";
+
+$by_hand = array( array( 'who' => 'Order', 'qty' => 1, 'at' => $now ) );
+
+// Like the Clown Tang on #35039: a group of 1, paid order still Processing, its sale date not come yet.
+$ct = rs_stay( array( 'reserved' => 1, 'reserved_orders' => array( '35039' ) ) );
+check_same( 'a group of 1 reserved by a paid order, not for sale yet: RESERVED (was CLEARED)', array( 'reserved', 'reserved' ), rs_badge( Admin::badge_html( $ct ) ) );
+check_same( '… its words: "all 1 reserved (#35039)"', 'all 1 reserved (#35039)', Reserve::stage_text( $ct, $now ) );
+check_same( '… the same once its sale date has come', array( 'reserved', 'reserved' ), rs_badge( Admin::badge_html( array_merge( $ct, array( 'sale_ready' => true ) ) ) ) );
+check_same( '… still "all 1 reserved (#35039)" then', 'all 1 reserved (#35039)', Reserve::stage_text( array_merge( $ct, array( 'sale_ready' => true ) ), $now ) );
+
+// Like the foxface: reserved by hand (only possible once it is for sale).
+$fx = rs_stay( array( 'species' => 'Invented Foxface', 'sale_ready' => true, 'reserved' => 1, 'reserved_holds' => $by_hand ) );
+check_same( 'reserved by hand, for sale: RESERVED (as before)', array( 'reserved', 'reserved' ), rs_badge( Admin::badge_html( $fx ) ) );
+check_same( '… "all 1 reserved (Order — by hand, today)" (as before)', 'all 1 reserved (Order — by hand, today)', Reserve::stage_text( $fx, $now + 60 ) );
+
+// A mix: one fish for a paid order, one by hand.
+$mix = rs_stay( array( 'species' => 'Invented Wrasse', 'sale_ready' => true, 'qty_live' => 2, 'reserved' => 2, 'reserved_orders' => array( '35041' ), 'reserved_holds' => array( array( 'who' => 'Mike S.', 'qty' => 1, 'at' => $now ) ) ) );
+check_same( 'a mix of a paid order and a hold by hand covering every fish: RESERVED', array( 'reserved', 'reserved' ), rs_badge( Admin::badge_html( $mix ) ) );
+check_same( '… a mix on a group not for sale yet: RESERVED too', array( 'reserved', 'reserved' ), rs_badge( Admin::badge_html( array_merge( $mix, array( 'sale_ready' => false ) ) ) ) );
+
+// More held than alive (a fish died after it was sold): every fish alive is reserved.
+check_same( 'more reserved than alive (a loss after the sale): RESERVED, counted as the fish alive', array( 'reserved', true, 1 ), array( rs_state( array_merge( $ct, array( 'reserved' => 3 ) ) )['key'], rs_state( array_merge( $ct, array( 'reserved' => 3 ) ) )['all'], rs_state( array_merge( $ct, array( 'reserved' => 3 ) ) )['reserved'] ) );
+
+/* ------------------------------------------------------------------ */
+echo "2. Partly reserved: its own badge, and the split said\n";
+
+// Like the Redspotted Sandperch on #35041: 1 of 2 sold, not for sale yet.
+$sp = rs_stay( array( 'species' => 'Invented Sandperch', 'qty_live' => 2, 'reserved' => 1, 'reserved_orders' => array( '35041' ) ) );
+check_same( '1 of 2 reserved, not for sale yet: CLEARED', array( 'cleared', 'cleared' ), rs_badge( Admin::badge_html( $sp ) ) );
+check_same( '… the split said: "1 of 2 reserved (#35041)"', '1 of 2 reserved (#35041)', Reserve::stage_text( $sp, $now ) );
+check_same( '… Reserve::state(): cleared, partly, 1 reserved, 1 free', array( 'cleared', false, true, 1, 1 ), array( rs_state( $sp )['key'], rs_state( $sp )['all'], rs_state( $sp )['part'], rs_state( $sp )['reserved'], rs_state( $sp )['free'] ) );
+$ff = rs_stay( array( 'species' => 'Invented Firefish', 'sale_ready' => true, 'qty_live' => 3, 'reserved' => 1, 'reserved_orders' => array( '35034' ) ) );
+check_same( '1 of 3 reserved, for sale: READY and "2 ready · 1 reserved (#35034)" (as before)', array( 'ready', '2 ready · 1 reserved (#35034)' ), array( rs_badge( Admin::badge_html( $ff ) )[0], Reserve::stage_text( $ff, $now ) ) );
+check_same( 'nothing reserved: its badge, no words', array( 'cleared', '' ), array( rs_badge( Admin::badge_html( rs_stay() ) )[0], Reserve::stage_text( rs_stay(), $now ) ) );
+
+/* ------------------------------------------------------------------ */
+echo "3. In quarantine and closed\n";
+
+$qt = rs_stay( array( 'status' => 'in_qt', 'state_label' => 'in QT', 'reserved' => 1, 'reserved_orders' => array( '35035' ) ) );
+check_same( 'every fish reserved while still in quarantine: IN QT stays (the treatment is the work), the words say it is sold', array( 'in_qt', 'all 1 reserved (#35035)' ), array( rs_badge( Admin::badge_html( $qt ) )[0], Reserve::stage_text( $qt, $now ) ) );
+check_same( '… Reserve::all_reserved() is still true for it (every fish alive is held)', true, Reserve::all_reserved( $qt ) );
+check_same( 'a closed group is CLOSED whatever is counted', 'closed', rs_state( rs_stay( array( 'status' => 'closed', 'qty_live' => 0, 'reserved' => 1 ) ) )['key'] );
+
+/* ------------------------------------------------------------------ */
+echo "4. The Board: lines, counters\n";
+
+$plain = rs_stay( array( 'id' => 2, 'qty_live' => 2 ) );
+check_same( 'Board_Lines::state_key() is the same rule', array( 'reserved', 'cleared', 'reserved', 'ready' ), array( Board_Lines::state_key( $ct ), Board_Lines::state_key( $sp ), Board_Lines::state_key( $fx ), Board_Lines::state_key( $ff ) ) );
+$card = Board_Lines::card( array( $ct, $plain ) );
+check_same( 'the same fish and size, one group sold out, one not: two lines (RESERVED × 1, CLEARED × 2)', array( array( 'reserved', 1 ), array( 'cleared', 2 ) ), array_map( static function ( $l ) { return array( $l['state'], $l['qty'] ); }, $card['lines'] ) );
+$ready_card = Board_Lines::card( array( array_merge( $fx, array( 'sale_ready_date' => '2026-11-17' ) ) ) );
+check_same( 'a RESERVED line whose sale date has come does not say "on sale …" again', '', Board_Lines::sale_text( $ready_card['lines'][0] ) );
+$later_card = Board_Lines::card( array( array_merge( $ct, array( 'sale_ready_date' => '2026-12-09' ) ) ) );
+check_same( '… one not for sale yet still says when', 'on sale 12-09-26', Board_Lines::sale_text( $later_card['lines'][0] ) );
+
+$tanks  = array(
+	array( 'status' => 'active', 'occupants' => array( $ct, $sp, $fx, $ff, $plain, $mix, $qt ) ),
+);
+$totals = Admin::totals( $tanks );
+check_same( 'the counters: a sold-out group is "reserved", never "cleared" or "for sale"; a partly sold one stays where it is; QT stays QT', array( 1, 2, 1, 3 ), array( $totals['in_qt'], $totals['cleared'], $totals['ready'], $totals['reserved'] ) );
+
+/* ------------------------------------------------------------------ */
+echo "5. The phone (Front Desk / Shop App)\n";
+
+$o = Front_Desk::occupant( $ct );
+check_same( 'the Clown Tang: badge reserved, label reserved, "all 1 reserved (#35039)"', array( 'reserved', 'reserved', 'all 1 reserved (#35039)', 0 ), array( $o['badge'], $o['stateLabel'], $o['reservedText'], $o['ready'] ) );
+$o = Front_Desk::occupant( $sp );
+check_same( 'the Sandperch: badge cleared, "1 of 2 reserved (#35041)"', array( 'cleared', 'cleared', '1 of 2 reserved (#35041)' ), array( $o['badge'], $o['stateLabel'], $o['reservedText'] ) );
+$o = Front_Desk::occupant( $qt );
+check_same( 'in quarantine: badge in_qt, "all 1 reserved (#35035)"', array( 'in_qt', 'all 1 reserved (#35035)' ), array( $o['badge'], $o['reservedText'] ) );
+
+/* ------------------------------------------------------------------ */
+echo "6. Through the shop: which orders hold fish (unchanged), and what the screens say\n";
+
+class FST_Shipment {
+	public static function get_by_order( $order_id ) {
+		return $GLOBALS['fh_shipments'][ (int) $order_id ] ?? array();
+	}
+}
+$GLOBALS['fh_shipments'] = array();
+$GLOBALS['fh_now']       = '2026-12-02 09:00:00';
+$today                   = (string) current_time( 'Y-m-d' );
+$settings                = Settings::get();
+$protocols               = Settings::protocols();
+add_filter( 'fishotel_cleanroom_batch_present', 'rs_true' );
+function rs_true() {
+	return true;
+}
+function rs_fresh() {
+	Reserve_Shop::reset();
+	Reserve_Shop::flush();
+	Ship_Lines::flush();
+}
+function rs_place( Fake_Store $store, $tank_number, $species, $qty, $product, $sale ) {
+	global $today, $settings;
+	$tank = $store->tank_by_number( $tank_number );
+	$date = Replay::add_days( $today, -40 );
+	$id   = $store->create_stay( array( 'species' => $species, 'checkin_date' => $date, 'tank_id' => (int) $tank['id'], 'product_id' => $product, 'size_slug' => 'small', 'size_label' => 'Small' ) );
+	$store->record_event( $id, array( 'type' => 'arrival', 'qty' => $qty, 'to_tank_id' => (int) $tank['id'], 'event_at' => Front_Desk::event_at_for_date( $date, $today ) ), $today, $settings );
+	$store->record_event( $id, array( 'type' => 'clear', 'note' => Replay::NOTE_CLEARED . Replay::add_days( $today, -20 ), 'event_at' => Front_Desk::event_at_for_date( Replay::add_days( $today, -20 ), $today ) ), $today, $settings );
+	$store->record_event( $id, array( 'type' => 'note', 'note' => Replay::NOTE_SALE_READY . $sale, 'event_at' => gmdate( 'Y-m-d H:i:s' ) ), $today, $settings );
+	return $id;
+}
+function rs_occupants( Fake_Store $store ) {
+	global $today, $settings, $protocols;
+	rs_fresh();
+	$out = array();
+	foreach ( $store->room( $today, $settings, $protocols )['tanks'] as $tank ) {
+		foreach ( $tank['occupants'] as $stay ) {
+			$out[ (int) $stay['id'] ] = $stay;
+		}
+	}
+	return $out;
+}
+
+$store = new Fake_Store();
+$later = Replay::add_days( $today, 7 );   // Not for sale yet: what invoices usually sell.
+$past  = Replay::add_days( $today, -15 );  // For sale.
+$cases = array(
+	// key => fish, product id, fish in the group, order status, sale date.
+	'processing' => array( 'Invented Clown Tang', 901, 1, 'processing', $later ),
+	'on-hold'    => array( 'Invented Goby', 902, 1, 'on-hold', $later ),
+	'pending'    => array( 'Invented Angel', 903, 1, 'pending', $later ),
+	'ready'      => array( 'Invented Foxface', 904, 1, 'processing', $past ),
+	'part'       => array( 'Invented Sandperch', 905, 2, 'processing', $later ),
+	'completed'  => array( 'Invented Hawkfish', 906, 2, 'processing', $later ),
+	'cancelled'  => array( 'Invented Dottyback', 907, 1, 'processing', $later ),
+	'refunded'   => array( 'Invented Blenny', 908, 1, 'processing', $later ),
+);
+$ids    = array();
+$items  = array();
+$orders = array();
+$n      = 35100;
+foreach ( $cases as $key => $c ) {
+	$parent        = new Fh_Shop_Product( $c[1], $c[0], array( 'quarantined-fish' ) );
+	$variation     = new Fh_Shop_Product( $c[1] + 1000, $c[0] . ' - Small', array(), $c[1], array( 'pa_size' => 'small' ) );
+	$ids[ $key ]   = rs_place( $store, 121, $c[0], $c[2], $c[1], $c[4] );
+	$orders[ $key ] = fh_shop_order( new WC_Order( ++$n, $c[3], array( '_fishotel_shipping_date' => Replay::add_days( $today, 3 ) ), time() - 3600 ) );
+	$items[ $key ] = $orders[ $key ]->add_item( $c[0] . ' - Small', 1, $variation, array( 'pa_size' => 'small' ) );
+}
+$occ = rs_occupants( $store );
+$key_of = static function ( $key ) use ( &$occ, $ids ) {
+	return rs_state( $occ[ $ids[ $key ] ] )['key'];
+};
+check_same( 'a paid order still Processing holds its fish (1 reserved) — and the group not for sale yet says RESERVED', array( 1, 'reserved' ), array( (int) $occ[ $ids['processing'] ]['reserved'], $key_of( 'processing' ) ) );
+check_same( 'On hold (cheque) holds its fish too: RESERVED', array( 1, 'reserved' ), array( (int) $occ[ $ids['on-hold'] ]['reserved'], $key_of( 'on-hold' ) ) );
+check_same( 'Pending payment holds nothing (unchanged): CLEARED', array( 0, 'cleared' ), array( (int) $occ[ $ids['pending'] ]['reserved'], $key_of( 'pending' ) ) );
+check_same( 'a paid order on a group already for sale: RESERVED (as before)', 'reserved', $key_of( 'ready' ) );
+check_same( '1 of 2 held: CLEARED, "1 of 2 reserved (#…)"', array( 'cleared', '1 of 2 reserved (#' . $orders['part']->get_order_number() . ')' ), array( $key_of( 'part' ), Reserve::stage_text( $occ[ $ids['part'] ] ) ) );
+
+// Completed: the fish shipped come off the tank by themselves (unchanged), the rest is free.
+$GLOBALS['fh_shipments'][ $orders['completed']->get_id() ][] = (object) array( 'line_item_ids' => null );
+$orders['completed']->set_status( 'completed' );
+rs_fresh();
+Reserve_Shop::process( $store, $settings, $orders['completed']->get_id(), true );
+// Cancelled and Refunded before they left: released (unchanged), nothing written.
+$orders['cancelled']->set_status( 'cancelled' );
+rs_fresh();
+Reserve_Shop::process( $store, $settings, $orders['cancelled']->get_id(), true );
+$orders['refunded']->set_status( 'refunded' );
+rs_fresh();
+Reserve_Shop::process( $store, $settings, $orders['refunded']->get_id(), true );
+$occ = rs_occupants( $store );
+check_same( 'Completed: the shipped fish taken out (2 → 1 alive), nothing reserved, CLEARED', array( 1, 0, 'cleared' ), array( (int) $occ[ $ids['completed'] ]['qty_live'], (int) $occ[ $ids['completed'] ]['reserved'], $key_of( 'completed' ) ) );
+check_same( 'Cancelled: released, still 1 alive, CLEARED', array( 1, 0, 'cleared' ), array( (int) $occ[ $ids['cancelled'] ]['qty_live'], (int) $occ[ $ids['cancelled'] ]['reserved'], $key_of( 'cancelled' ) ) );
+check_same( 'Refunded: released, still 1 alive, CLEARED', array( 1, 0, 'cleared' ), array( (int) $occ[ $ids['refunded'] ]['qty_live'], (int) $occ[ $ids['refunded'] ]['reserved'], $key_of( 'refunded' ) ) );
+
+// The Board as it renders.
+$room       = $store->room( $today, $settings, $protocols );
+$tanks      = $room['tanks'];
+$todo       = $room['todo'];
+$filters    = Admin::filters_from_request( array() );
+$labels_url = 'https://example.test/labels';
+$groups     = \FisHotel\Misc\Sections\Clean_Room\Layout::group( $store->buildings(), $tanks );
+$totals     = Admin::totals( $tanks );
+$doses      = \FisHotel\Misc\Sections\Clean_Room\Dose::board_doses( $store->latest_doses() );
+$sizes      = \FisHotel\Misc\Sections\Clean_Room\Sizes::standard( $store, $settings )['sizes'];
+$temp       = \FisHotel\Misc\Sections\Clean_Room\Admin_Temp::board( $store, $tanks, $protocols, $today );
+$origins    = Admin::origins( $store, $tanks );
+$tab        = 'board';
+$tables_ok  = true;
+ob_start();
+include FISHOTEL_MISC_PATH . 'includes/sections/clean-room/views/board.php';
+$board = (string) ob_get_clean();
+check_same( 'the Board\'s counters: 3 reserved (Processing, On hold, the one for sale), 5 cleared (Pending, the part, Completed, Cancelled, Refunded), none "for sale"', array( 3, 5, 0 ), array( $totals['reserved'], $totals['cleared'], $totals['ready'] ) );
+check( '… the "reserved" counter is on the Board', 1 === preg_match( '/<strong>3<\/strong> reserved</', $board ) );
+check( 'the Clown Tang\'s line on its tank card: RESERVED', 1 === preg_match( '/Invented Clown Tang<\/button>.*?fh-cr-badge--reserved">reserved</s', $board ) );
+check( '… the Sandperch\'s: CLEARED and "1 of 2 reserved"', 1 === preg_match( '/Invented Sandperch<\/button>.*?fh-cr-badge--cleared">.*?1 of 2 reserved/s', $board ) );
+
+// The Stays tab: its State column says the same.
+$tab            = 'stays';
+$can_settings   = false;
+$tables_ok      = true;
+$stays          = Admin::narrow_stays( $store->open_stays( $filters, $today, $settings ), $filters );
+$reserved       = Reserve_Shop::ensure( $store, $settings )['counts'];
+foreach ( $stays as $i => $s ) {
+	$stays[ $i ]['reserved']        = (int) ( $reserved[ (int) $s['id'] ]['qty'] ?? 0 );
+	$stays[ $i ]['reserved_orders'] = (array) ( $reserved[ (int) $s['id'] ]['orders'] ?? array() );
+	$stays[ $i ]['reserved_holds']  = (array) ( $reserved[ (int) $s['id'] ]['holds'] ?? array() );
+}
+$show_closed    = false;
+$closed_stays   = array();
+$csv_url        = 'https://example.test/csv';
+$xlsx_url       = 'https://example.test/xlsx';
+$flash          = '';
+$fish_tanks     = Admin::existing_tanks( $store->tanks( false ) );
+$picks          = array( 'suppliers' => array(), 'origins' => array() );
+$product_states = array();
+$stock_notes    = array();
+ob_start();
+include FISHOTEL_MISC_PATH . 'includes/sections/clean-room/views/stays.php';
+$stays_html = (string) ob_get_clean();
+$row        = static function ( $id ) use ( $stays_html ) {
+	$from = strpos( $stays_html, 'id="fh-cr-stay-' . (int) $id . '"' );
+	return false === $from ? '' : substr( $stays_html, $from, strpos( $stays_html, '</tr>', $from ) - $from );
+};
+$state_cell = static function ( $id ) use ( $row ) {
+	// The State column: the cell that holds the badge.
+	return preg_match( '/<td[^>]*>\s*<span class="fh-cr-badge[^"]*".*?<\/td>/s', $row( $id ), $m ) ? $m[0] : '';
+};
+check( 'the Stays tab\'s State column: the Clown Tang RESERVED', false !== strpos( $state_cell( $ids['processing'] ), 'fh-cr-badge--reserved">reserved<' ) );
+check( '… the Sandperch CLEARED with "1 of 2 reserved" beside it', false !== strpos( $state_cell( $ids['part'] ), 'fh-cr-badge--cleared' ) && false !== strpos( $state_cell( $ids['part'] ), '1 of 2 reserved' ) );
+check( '… the Angel (Pending payment) plain CLEARED', false !== strpos( $state_cell( $ids['pending'] ), 'fh-cr-badge--cleared' ) && false === strpos( $state_cell( $ids['pending'] ), 'reserved' ) );
+
+// The phone's tank screen.
+$screen = Front_Desk::screen_from( $store, 121, $settings, $today );
+$phone  = array();
+foreach ( $screen['tank']['occupants'] as $o ) {
+	$phone[ (int) $o['stayId'] ] = array( $o['badge'], $o['reservedText'] );
+}
+check_same( 'the phone\'s tank 121: Clown Tang reserved, Sandperch cleared "1 of 2 reserved (#…)", Angel cleared', array( 'reserved', 'cleared', '1 of 2 reserved (#' . $orders['part']->get_order_number() . ')', 'cleared', '' ), array( $phone[ $ids['processing'] ][0], $phone[ $ids['part'] ][0], $phone[ $ids['part'] ][1], $phone[ $ids['pending'] ][0], $phone[ $ids['pending'] ][1] ) );
+
+fh_finish();

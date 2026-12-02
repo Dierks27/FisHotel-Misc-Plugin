@@ -426,7 +426,7 @@ $tab        = 'board';
 ob_start();
 include FISHOTEL_MISC_PATH . 'includes/sections/clean-room/views/board.php';
 $board = (string) ob_get_clean();
-check( 'the Board\'s tank card says what is reserved (and, for a group for sale, what is ready)', 1 === preg_match( '/class="fh-cr-reserved">(\d+ ready · )?\d+ reserved \(#\d+\)/', $board ) );
+check( 'the Board\'s tank card says what is reserved (and, for a group for sale, what is ready; "all 2" / "1 of 2" since 0.46.28)', 1 === preg_match( '/class="fh-cr-reserved">(\d+ ready · |all )?\d+( of \d+)? reserved \(#\d+\)/', $board ) );
 
 $screen = Front_Desk::screen_from( $store, 123, $settings, $today );
 $angels = array_values( array_filter( $screen['tank']['occupants'], static function ( $o ) { return $o['reserved'] > 0; } ) );

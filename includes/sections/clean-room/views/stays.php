@@ -94,15 +94,14 @@ $fh_table  = static function ( array $rows, $open ) use ( $today, $sizes, $fh_st
 							<span class="fh-cr-sub"><?php echo esc_html( $fh_stay['notes'] ); ?></span>
 						<?php endif; ?>
 					</td>
-					<td class="fh-cr-num"><?php echo esc_html( $fh_stay['qty_live'] ); ?> / <?php echo esc_html( $fh_stay['qty_arrived'] ); ?>
-						<?php if ( ! empty( $fh_stay['reserved'] ) ) : // Held for open orders: still in the tank until they ship. ?>
-							<span class="fh-cr-sub fh-cr-reserved"><?php echo esc_html( Reserve::stage_text( $fh_stay ) ); // "5 ready · 2 reserved (#1234)". ?></span>
-						<?php endif; ?>
-					</td>
+					<td class="fh-cr-num"><?php echo esc_html( $fh_stay['qty_live'] ); ?> / <?php echo esc_html( $fh_stay['qty_arrived'] ); ?></td>
 					<td class="fh-cr-date"><?php echo ! empty( $fh_stay['checkin_unknown'] ) ? $fh_unknown : esc_html( Dates::us( $fh_stay['checkin_date'] ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped above. ?></td>
 					<td class="fh-cr-num"><?php echo null !== $fh_stay['day'] ? esc_html( $fh_stay['day'] ) : ( ! empty( $fh_stay['checkin_unknown'] ) ? '?' : '—' ); ?></td>
 					<td>
 						<?php echo Admin::badge_html( $fh_stay ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped by badge_html(). ?>
+						<?php if ( ! empty( $fh_stay['reserved'] ) ) : // Held for open orders and by hand: still in the tank until they ship — under the badge, as on the Board. ?>
+							<span class="fh-cr-sub fh-cr-reserved"><?php echo esc_html( Reserve::stage_text( $fh_stay ) ); // "1 of 2 reserved (#1234)", "all 1 reserved (#1234)". ?></span>
+						<?php endif; ?>
 						<?php if ( '' !== Admin::treatment_unknown( $fh_stay ) ) : ?>
 							<span class="fh-cr-warn"><?php echo esc_html( Admin::treatment_unknown( $fh_stay ) ); ?></span>
 						<?php endif; ?>

@@ -71,6 +71,7 @@ php  includes/sections/clean-room/tests/reserve-test.php
 php  includes/sections/clean-room/tests/reserve-shop-test.php
 php  includes/sections/clean-room/tests/holds-test.php
 php  includes/sections/clean-room/tests/reserve-holds-test.php
+php  includes/sections/clean-room/tests/reserved-state-test.php
 php  includes/sections/clean-room/tests/reserve-queries-test.php
 php  includes/sections/clean-room/tests/temp-board-test.php
 php  includes/sections/clean-room/tests/temp-guards-test.php
@@ -1149,6 +1150,22 @@ system temp directory (`FH_TEST_TMP` overrides).
   anyone looked is reserved and written at the end of that request; an
   order never open after the switch-on: nothing) and the hourly sweep
   armed, dropped when switched off and when the section is off.
+- **reserved-state-test.php** — one rule for RESERVED (`Reserve::state()`,
+  0.46.28): every fish alive reserved — by a paid order, by hand, or a
+  mix — reads **RESERVED** before and after its sale date (the Clown Tang
+  of a Processing invoice order, the hand-held foxface, a mix); more
+  held than alive counts the fish alive; partly reserved keeps its badge
+  and says "1 of 2 reserved (#…)" (not for sale) or "2 ready · 1
+  reserved (#…)" (for sale); IN QT stays IN QT ("all 1 reserved"),
+  closed stays closed; `Board_Lines::state_key()` and the lines (a sold-out
+  group and an unsold one of the same fish and size are two lines; a
+  RESERVED line for sale says no "on sale"); the counters (sold out =
+  "reserved", never "cleared" / "for sale"); the phone's payload. Then
+  through the stand-in shop: Processing and On hold hold their fish
+  (RESERVED), Pending payment holds none (CLEARED), Completed takes the
+  shipped fish out, Cancelled and Refunded release them (unchanged); the
+  Board as it renders (the "reserved" chip, the lines' badges and the
+  split), the Stays tab's State column and the phone's tank screen.
 - **holds-test.php** — reserved BY HAND, the pure rules (`Holds`): a
   hold made only from fish **ready** (more than ready refused saying how
   many are; none ready; a group not for sale; nobody named); two holds on
