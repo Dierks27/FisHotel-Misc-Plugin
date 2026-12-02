@@ -2283,25 +2283,27 @@ a.fh-cr-unknown {
 }
 
 .fh-cr-sub.fh-cr-reserved {
-	display: table; /* Its own row under the badge, as wide as its words. */
+	display: block; /* Its own row under the badge, as wide as its words — up to a few: the column widens, never a word a line. */
+	width: max-content;
+	max-width: 15em;
 	margin-top: 4px;
 	white-space: normal;
 }
 
-/* A line whose every fish is reserved: washed in the badge's purple, a bar
-   at its edge — sold-out rows stand out down a card without reading. The
-   wash reaches a little past the text; the line's columns do not move. */
+/* A line whose every fish is reserved: washed in the badge's purple —
+   sold-out rows stand out down a card without reading. The wash reaches
+   a little past the text; the line's columns do not move, and the
+   opening mark stays where it is on every other line, just outside it. */
 .fh-cr-cardline.is-reserved {
-	margin: 0 -6px;
+	margin: 0 -6px 0 -4px;
 	padding-right: 6px;
-	padding-left: 6px;
+	padding-left: 4px;
 	border-radius: 6px;
-	background: rgba(138, 79, 191, 0.13);
-	box-shadow: inset 3px 0 0 #8a4fbf;
+	background: rgba(138, 79, 191, 0.16);
 }
 
 .fh-cr-cardline.is-reserved .fh-cr-cardline__name::before {
-	left: -5px; /* The opening mark stays where it is on every other line. */
+	left: -7px;
 }
 
 .fh-cr-cardline.is-reserved + .fh-cr-cardline {
