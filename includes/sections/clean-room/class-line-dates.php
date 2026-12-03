@@ -8,20 +8,26 @@
  * records; fishotel_cleanroom_order_dates() / _invoice_dates() hand it
  * out).
  *
- * The three days, in the owner's words (and nothing a customer reads says
+ * The days, in the owner's words (and nothing a customer reads says
  * "release"):
  *   Received       the day the group's fish arrived (its check-in day);
- *   Finished QT    the day the group finished quarantine (its cleared
- *                  day) — or, still to come, the PLANNED day: check-in +
- *                  the "Move to the Clean Room" step of the plan the
- *                  group follows (finished_plan(), move_day());
  *   Ready to ship  the day the fish may ship (the group's sale day, the
  *                  Clean Room's "Goes on sale"), judged by the fish page's
  *                  strict rule — or, not reached, the PLANNED day: the
  *                  group's set day (its own or its fish order's), else the
  *                  suggested day (check-in + the Sale-ready days setting).
+ *                  Customers read this day as "Finished QT" (theme 1.35.0).
  * and where the fish came from: the fish order's "Origin" (origin()), only
  * when the owner's setting shows it.
+ *
+ * NEVER the Clean Room day — the day the group moved from the Spa into a
+ * Clean Room tank (cleared_date), nor its planned day (check-in + the
+ * plan's "Move to the Clean Room" step). The owner keeps that day to the
+ * staff ("wiggle room"): no key of the answer, and no builder on the way
+ * to it (group(), combine()), carries it. cleared_date is read only to
+ * decide whether a fish is ready by the strict rule. finished_plan(),
+ * move_day() and plan_end() work out the planned Clean Room day for the
+ * STAFF screens' past-due rule (Line_Dates_Shop::plan_for()).
  *
  * WHY a second answer next to Public_Facts: the fish page's answer
  * counts only fish nobody holds — once the customer's own fish are
@@ -40,8 +46,7 @@
  *   combine()  a line over two or more groups is ONE line: every check-in
  *              day, and the latest day (the line ships together).
  *   answer()   the only place a line answer is made: name, state,
- *              checked_in, finished_qt, finished_qt_planned, ready,
- *              ready_planned, origin — nothing else.
+ *              checked_in, ready, ready_planned, origin — nothing else.
  *   pair()     an invoice product's `_fh_invoice_lines` JSON rows with the
  *              Invoices section's lines they were written from.
  *
@@ -68,12 +73,13 @@ class Line_Dates {
 	const STATES        = array( self::RELEASED, self::IN_QUARANTINE, self::CHECKED_IN );
 
 	/**
-	 * The keys of a line answer, in order — the allow-list. A day and its
-	 * planned twin are never both set: finished_qt / ready = the day came
-	 * (by the records), finished_qt_planned / ready_planned = the day still
-	 * to come. origin = the distinct places the line's fish came from.
+	 * The keys of a line answer, in order — the allow-list. ready = the
+	 * Ready to ship day came (by the records), ready_planned = the day
+	 * still to come (never both). origin = the distinct places the line's
+	 * fish came from. No key for the Clean Room day, real or planned: it
+	 * never reaches a customer's page.
 	 */
-	const ANSWER_KEYS = array( 'name', 'state', 'checked_in', 'finished_qt', 'finished_qt_planned', 'ready', 'ready_planned', 'origin' );
+	const ANSWER_KEYS = array( 'name', 'state', 'checked_in', 'ready', 'ready_planned', 'origin' );
 
 	/**
 	 * The answer's own word for "ready to ship" (the inside rule keeps
@@ -171,8 +177,7 @@ class Line_Dates {
 	 *                    Coming Soon moment is ahead), moment_day, window_end, left (this line has left
 	 *                    the building), sold_day (the site day this line's fish came out of the group;
 	 *                    '' = not known), sale_then (with sold_day: the group's sale day as it stood
-	 *                    that day, '' = none; left out = the sale day now), finished_plan (the planned
-	 *                    Finished QT day, Line_Dates_Shop: as it stood on the day a left line went).
+	 *                    that day, '' = none; left out = the sale day now).
 	 * @return array{state: string, checkin: string, expected: string|null, released: string|null}|null
 	 */
 	public static function group( array $stay, array $ctx ) {
@@ -194,14 +199,11 @@ class Line_Dates {
 			$rd = Public_Facts::is_day( $ctx['sale_then'] ) ? (string) $ctx['sale_then'] : '';
 		}
 		$suggested = Public_Facts::is_day( $stay['sale_ready_suggested'] ?? null ) ? (string) $stay['sale_ready_suggested'] : '';
-		// The planned days, shown while a day has not come (see days()). Never a day before the fish
-		// arrived: a sale day typed before the check-in gives way to the suggested day.
+		// The planned Ready to ship day, shown while it has not come (see days()). Never a day before the
+		// fish arrived: a sale day typed before the check-in gives way to the suggested day.
 		$set  = '' !== $rd && strcmp( $rd, $checkin ) >= 0 ? $rd : '';
 		$plan = array(
-			'checkin' => $checkin,
-			'cleared' => $cleared,
-			'finish'  => Public_Facts::is_day( $ctx['finished_plan'] ?? null ) && strcmp( (string) $ctx['finished_plan'], $checkin ) >= 0 ? (string) $ctx['finished_plan'] : '',
-			'ready'   => '' !== $set ? $set : ( '' !== $suggested && strcmp( $suggested, $checkin ) >= 0 ? $suggested : '' ),
+			'ready' => '' !== $set ? $set : ( '' !== $suggested && strcmp( $suggested, $checkin ) >= 0 ? $suggested : '' ),
 		);
 
 		// The line has left and the record of its fish coming out of this group is written: what was
@@ -210,9 +212,9 @@ class Line_Dates {
 		// on or before the day the fish went.
 		if ( $left && '' !== $sold ) {
 			if ( self::released_by( $checkin, $cleared, $rd, $full, $sold ) ) {
-				return self::days( self::one( self::RELEASED, $checkin, null, $rd ), $plan, $sold );
+				return self::days( self::one( self::RELEASED, $checkin, null, $rd ), $plan );
 			}
-			return self::days( self::one( self::CHECKED_IN, $checkin ), $plan, $sold );
+			return self::days( self::one( self::CHECKED_IN, $checkin ), $plan );
 		}
 
 		// The group is closed or empty and no fish of this line came out of it: the fish died, or the
@@ -247,52 +249,44 @@ class Line_Dates {
 		if ( $left ) {
 			$went = self::left_day( (string) ( $ctx['delivery'] ?? '' ), $today, $checkin );
 			if ( Public_Facts::KIND_R === $judged['kind'] && self::released_by( $checkin, $cleared, $rd, $full, $went ) ) {
-				return self::days( self::one( self::RELEASED, $checkin, null, $rd ), $plan, $went );
+				return self::days( self::one( self::RELEASED, $checkin, null, $rd ), $plan );
 			}
-			return self::days( self::one( self::CHECKED_IN, $checkin ), $plan, $went );
+			return self::days( self::one( self::CHECKED_IN, $checkin ), $plan );
 		}
 
 		switch ( $judged['kind'] ) {
 			case Public_Facts::KIND_R:
-				return self::days( self::one( self::RELEASED, $checkin, null, $rd ), $plan, $today );
+				return self::days( self::one( self::RELEASED, $checkin, null, $rd ), $plan );
 			case Public_Facts::KIND_O:
 				$m = (string) ( $ctx['moment_day'] ?? '' );
 				if ( Public_Facts::is_day( $m ) ) {
 					$plan['ready'] = $m; // A Coming Soon fish goes on sale at its moment: the day two could name.
 				}
-				return self::days( self::one( self::IN_QUARANTINE, $checkin, Public_Facts::is_day( $m ) ? $m : null ), $plan, $today );
+				return self::days( self::one( self::IN_QUARANTINE, $checkin, Public_Facts::is_day( $m ) ? $m : null ), $plan );
 			case Public_Facts::KIND_Q:
 			case Public_Facts::KIND_P:
 				$e = '' !== $rd ? $rd : ( Public_Facts::is_day( $stay['sale_ready_suggested'] ?? null ) ? (string) $stay['sale_ready_suggested'] : '' );
 				$e = '' !== $e && strcmp( $e, $full ) >= 0 && strcmp( $e, $today ) >= 0 ? $e : null;
-				return self::days( self::one( self::IN_QUARANTINE, $checkin, $e ), $plan, $today );
+				return self::days( self::one( self::IN_QUARANTINE, $checkin, $e ), $plan );
 		}
-		return self::days( self::one( self::CHECKED_IN, $checkin ), $plan, $today );
+		return self::days( self::one( self::CHECKED_IN, $checkin ), $plan );
 	}
 
 	/**
-	 * One group's answer with the three days' extra keys, as true on $on
-	 * (today; for a line that left, the day it went):
+	 * One group's answer with its planned Ready to ship day:
 	 *
-	 *   finished          the cleared day, when the group was cleared (on or
-	 *                     after its check-in) by $on;
-	 *   finished_planned  else the planned day (check-in + the plan's move
-	 *                     step, finished_plan()), when a plan applies;
-	 *   ready_planned     when not released (the strict rule): the group's
-	 *                     set day, else the suggested day (a Coming Soon
-	 *                     fish: its moment's day).
+	 *   ready_planned  when not released (the strict rule): the group's set
+	 *                  day, else the suggested day (a Coming Soon fish: its
+	 *                  moment's day).
 	 *
-	 * @param array  $one  one().
-	 * @param array  $plan checkin, cleared, finish (planned), ready (planned) — '' = none.
-	 * @param string $on   Y-m-d.
+	 * Never the Clean Room day, reached or planned (see the class note).
+	 *
+	 * @param array $one  one().
+	 * @param array $plan ready (planned) — '' = none.
 	 * @return array
 	 */
-	private static function days( array $one, array $plan, $on ) {
-		$cleared = (string) ( $plan['cleared'] ?? '' );
-		$reached = '' !== $cleared && strcmp( $cleared, (string) $plan['checkin'] ) >= 0 && strcmp( $cleared, (string) $on ) <= 0;
-		$one['finished']         = $reached ? $cleared : null;
-		$one['finished_planned'] = ! $reached && '' !== (string) ( $plan['finish'] ?? '' ) ? (string) $plan['finish'] : null;
-		$one['ready_planned']    = self::RELEASED !== $one['state'] && '' !== (string) ( $plan['ready'] ?? '' ) ? (string) $plan['ready'] : null;
+	private static function days( array $one, array $plan ) {
+		$one['ready_planned'] = self::RELEASED !== $one['state'] && '' !== (string) ( $plan['ready'] ?? '' ) ? (string) $plan['ready'] : null;
 		return $one;
 	}
 
@@ -347,7 +341,8 @@ class Line_Dates {
 	}
 
 	/**
-	 * The planned Finished QT day of a group: the day of its plan's move
+	 * The planned Clean Room day of a group (a STAFF day: the past-due
+	 * rule (a); never in a customer's answer): the day of its plan's move
 	 * step (else the day its plan ends, plan_end()), counted from the
 	 * plan's own day 1 — a temporary tank's setup starts on its own day,
 	 * else the check-in day. Never a day before the fish arrived: a setup
@@ -544,38 +539,23 @@ class Line_Dates {
 	}
 
 	/**
-	 * The Finished QT and planned Ready to ship days of a line over its
-	 * groups (the line ships together: its latest fish governs):
-	 *
-	 *   Finished QT    the latest of every group's day (cleared or
-	 *                  planned); reached only when every group was cleared;
-	 *                  none when any group has no day at all;
-	 *   Ready to ship  (planned) the latest of every group's day (its sale
-	 *                  day once ready, else its planned day); none when any
-	 *                  group has no day.
+	 * The planned Ready to ship day of a line over its groups (the line
+	 * ships together: its latest fish governs): the latest of every
+	 * group's day (its sale day once ready, else its planned day); none
+	 * when any group has no day. Whatever else a group carries (an older
+	 * group() carried the Clean Room day) is never copied.
 	 *
 	 * @param array $groups group() of each.
-	 * @return array{finished_qt: string|null, finished_qt_planned: string|null, ready_planned: string|null}
+	 * @return array{ready_planned: string|null}
 	 */
 	private static function combine_days( array $groups ) {
-		$fin     = array();
-		$reached = true;
-		$ready   = array();
+		$ready = array();
 		foreach ( $groups as $g ) {
-			$g    = is_array( $g ) ? $g : array();
-			$done = Public_Facts::is_day( $g['finished'] ?? null ) ? (string) $g['finished'] : '';
-			$plan = Public_Facts::is_day( $g['finished_planned'] ?? null ) ? (string) $g['finished_planned'] : '';
-			$fin[]   = '' !== $done ? $done : $plan;
-			$reached = $reached && '' !== $done;
-			$r       = self::RELEASED === ( $g['state'] ?? '' ) && Public_Facts::is_day( $g['released'] ?? null ) ? (string) $g['released'] : ( Public_Facts::is_day( $g['ready_planned'] ?? null ) ? (string) $g['ready_planned'] : '' );
-			$ready[] = $r;
+			$g       = is_array( $g ) ? $g : array();
+			$ready[] = self::RELEASED === ( $g['state'] ?? '' ) && Public_Facts::is_day( $g['released'] ?? null ) ? (string) $g['released'] : ( Public_Facts::is_day( $g['ready_planned'] ?? null ) ? (string) $g['ready_planned'] : '' );
 		}
-		$fin_day   = $fin && ! in_array( '', $fin, true ) ? max( $fin ) : null;
-		$ready_day = $ready && ! in_array( '', $ready, true ) ? max( $ready ) : null;
 		return array(
-			'finished_qt'         => null !== $fin_day && $reached ? $fin_day : null,
-			'finished_qt_planned' => null !== $fin_day && ! $reached ? $fin_day : null,
-			'ready_planned'       => $ready_day,
+			'ready_planned' => $ready && ! in_array( '', $ready, true ) ? max( $ready ) : null,
 		);
 	}
 
@@ -584,13 +564,13 @@ class Line_Dates {
 	 * whole: a name, one of the three states, at least one check-in day,
 	 * the ready day only once ready. Its keys are ANSWER_KEYS, in order:
 	 *
-	 *   state                'ready' (the strict rule) | 'in_quarantine' | 'checked_in';
-	 *   checked_in           Received: every check-in day, oldest first;
-	 *   finished_qt          Finished QT, the day it came — or
-	 *   finished_qt_planned  the planned day (never both; none when no plan applies);
-	 *   ready                Ready to ship, the day it came (state 'ready') — or
-	 *   ready_planned        the planned day;
-	 *   origin               where the fish came from (origins()), [] = nothing to say.
+	 *   state          'ready' (the strict rule) | 'in_quarantine' | 'checked_in';
+	 *   checked_in     Received: every check-in day, oldest first;
+	 *   ready          Ready to ship, the day it came (state 'ready') — or
+	 *   ready_planned  the planned day (customers read either as "Finished QT");
+	 *   origin         where the fish came from (origins()), [] = nothing to say.
+	 *
+	 * Built key by key: a Clean Room day $combined may carry is never read.
 	 *
 	 * @param string     $name     The line's own name as it stands on the invoice / order.
 	 * @param array|null $combined combine().
@@ -618,8 +598,6 @@ class Line_Dates {
 		if ( self::RELEASED === $state && null === $released ) {
 			return null;
 		}
-		$fin      = Public_Facts::is_day( $combined['finished_qt'] ?? null ) ? (string) $combined['finished_qt'] : null;
-		$fin_plan = null === $fin && Public_Facts::is_day( $combined['finished_qt_planned'] ?? null ) ? (string) $combined['finished_qt_planned'] : null;
 		$planned  = null;
 		if ( null === $released ) {
 			// The planned Ready to ship day; an answer from before the three days carries only the
@@ -628,14 +606,12 @@ class Line_Dates {
 				: ( self::IN_QUARANTINE === $state && Public_Facts::is_day( $combined['expected_release'] ?? null ) ? (string) $combined['expected_release'] : null );
 		}
 		return array(
-			'name'                => $name,
-			'state'               => self::RELEASED === $state ? self::READY : $state,
-			'checked_in'          => $days,
-			'finished_qt'         => $fin,
-			'finished_qt_planned' => $fin_plan,
-			'ready'               => $released,
-			'ready_planned'       => $planned,
-			'origin'              => self::origins( $origins ),
+			'name'          => $name,
+			'state'         => self::RELEASED === $state ? self::READY : $state,
+			'checked_in'    => $days,
+			'ready'         => $released,
+			'ready_planned' => $planned,
+			'origin'        => self::origins( $origins ),
 		);
 	}
 

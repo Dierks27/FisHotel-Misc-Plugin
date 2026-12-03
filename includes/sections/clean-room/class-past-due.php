@@ -25,7 +25,7 @@
  *   early      (e) in a Clean Room tank, finished QT, its Ready to ship day
  *              passed — but too early for the customers' rule to count it
  *              (fewer than Public_Facts::days() after Received, or before
- *              the Finished QT day): their invoices still show it as to come;
+ *              the Finished QT day): their invoices still show that day (as planned);
  *   suggested  (c) no Ready to ship day set (or one before its Received
  *              day, which the customer pill ignores too), and the
  *              suggested day (Received + the setting's days) has passed.
@@ -180,7 +180,7 @@ class Past_Due {
 				$head = sprintf( __( 'Ready to ship %s is too early to count', 'fishotel-misc-plugin' ), $day );
 				/* translators: %s: the first Ready to ship day that counts (12-11-26) */
 				$todo = sprintf( __( 'Change the Ready to ship day to %s or later.', 'fishotel-misc-plugin' ), \FisHotel\Misc\Dates::us( $earliest ) );
-				$text = $head . '. ' . __( 'Customers\' invoices still show it as a day to come.', 'fishotel-misc-plugin' ) . ' ' . $todo;
+				$text = $head . '. ' . __( 'Customers\' invoices still show this day.', 'fishotel-misc-plugin' ) . ' ' . $todo;
 				break;
 			case self::READY_SPA:
 				/* translators: %s: the Ready to ship day (12-01-26) */
@@ -210,12 +210,12 @@ class Past_Due {
 	}
 
 	/* ============================================================== */
-	/*  The planned Finished QT day, and every group of a screen       */
+	/*  The planned Clean Room day, and every group of a screen        */
 	/* ============================================================== */
 
 	/**
-	 * What working out the planned Finished QT day needs: the customer
-	 * pill's own context (Line_Dates_Shop::plan_ctx()).
+	 * What working out the planned Clean Room day needs
+	 * (Line_Dates_Shop::plan_ctx()). A staff day: no customer sees it.
 	 *
 	 * @param array   $protocols Settings::protocols().
 	 * @param array[] $tanks     Store::tanks() (slots with their setup).
@@ -227,9 +227,9 @@ class Past_Due {
 	}
 
 	/**
-	 * A group's planned Finished QT day where it stands now — the day its
-	 * customer's Finished QT pill shows as planned (one function for both:
-	 * Line_Dates_Shop::plan_for()). '' when no plan gives one.
+	 * A group's planned Clean Room day where it stands now
+	 * (Line_Dates_Shop::plan_for()) — a staff day: customers never see it,
+	 * their "Finished QT" is the Ready to ship day. '' when no plan gives one.
 	 *
 	 * @param array $ctx  context().
 	 * @param array $stay Hydrated group (checkin_date, tank_id).
@@ -266,7 +266,7 @@ class Past_Due {
 	}
 
 	/**
-	 * Every group with its reasons (past_due) and its planned Finished QT
+	 * Every group with its reasons (past_due) and its planned Clean Room
 	 * day (finish_planned), in the same order and with the same keys.
 	 *
 	 * @param array[] $stays Hydrated groups.

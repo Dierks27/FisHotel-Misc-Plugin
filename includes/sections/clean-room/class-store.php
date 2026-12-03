@@ -1404,8 +1404,8 @@ class Store {
 			$by_id[ (int) $building['id'] ] = $building;
 		}
 
-		// ACTION NEEDED (Past_Due): the planned Finished QT day each group's customers see, from the plan its tank runs —
-		// worked out here, where the tanks and buildings are read, never stored.
+		// ACTION NEEDED (Past_Due): each group's planned Clean Room day (a staff day; no customer sees it), from the plan
+		// its tank runs — worked out here, where the tanks and buildings are read, never stored.
 		$plans = null;
 		if ( $per_building ) {
 			try {

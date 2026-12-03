@@ -60,8 +60,9 @@
  *                           the not-found list.
  *   - class-line-dates.php  PURE: an invoice line's own quarantine days (the
  *                           group it is reserved in, else the group the
- *                           invoice was built from): checked in, expected
- *                           release, released — dates only.
+ *                           invoice was built from): Received and the
+ *                           Ready to ship day — dates only, never the
+ *                           Clean Room day.
  *   - class-line-dates-shop.php  its edge: one order or invoice read at a
  *                           time, behind "Show real quarantine dates on fish
  *                           pages" (fishotel_cleanroom_order_dates() /
@@ -936,18 +937,20 @@ namespace {
 		 *
 		 * A line answer, exactly these keys in this order:
 		 *
-		 *   [ 'name'                => string,   the line's own name (the theme checks it)
-		 *     'state'               => 'ready' | 'in_quarantine' | 'checked_in',
-		 *     'checked_in'          => [ 'Y-m-d', ... ],  Received: every check-in day, oldest first (at least one)
-		 *     'finished_qt'         => 'Y-m-d' | null,    Finished QT: the cleared day — or
-		 *     'finished_qt_planned' => 'Y-m-d' | null,    the planned day (never both)
-		 *     'ready'               => 'Y-m-d' | null,    Ready to ship: the sale day (state 'ready') — or
-		 *     'ready_planned'       => 'Y-m-d' | null,    the planned day
-		 *     'origin'              => [ string, ... ] ]  where the fish came from ([] = nothing to say)
+		 *   [ 'name'          => string,   the line's own name (the theme checks it)
+		 *     'state'         => 'ready' | 'in_quarantine' | 'checked_in',
+		 *     'checked_in'    => [ 'Y-m-d', ... ],  Received: every check-in day, oldest first (at least one)
+		 *     'ready'         => 'Y-m-d' | null,    Ready to ship: the sale day (state 'ready') — or
+		 *     'ready_planned' => 'Y-m-d' | null,    the planned day (never both; customers read it as "Finished QT")
+		 *     'origin'        => [ string, ... ] ]  where the fish came from ([] = nothing to say)
 		 *
 		 * Nothing else: no group, tank, batch, supplier, cost, count, order
 		 * or customer (the origin is the fish order's "Origin" alone, and
-		 * only while the setting shows it). Worked out at every call (once per request), so a
+		 * only while the setting shows it) — and never the Clean Room day,
+		 * the day the group moved from the Spa into a Clean Room tank, nor
+		 * its planned day: the owner keeps that day to the staff screens
+		 * (0.46.30; an older answer carried it as finished_qt /
+		 * finished_qt_planned). Worked out at every call (once per request), so a
 		 * changed date, a swap, a death or a refund shows at once.
 		 *
 		 * @param int $order_id Order id.

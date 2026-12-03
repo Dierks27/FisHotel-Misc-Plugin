@@ -11,12 +11,16 @@
  *              link, ShipTracker's shipments), the invoice's own fish
  *              lines only; then the groups they are in, in ONE read
  *              (Store::stays_by_ids()), the tanks, the groups' moves, the
- *              buildings (which plan each group follows, for its planned
- *              Finished QT day), the origins of their fish orders (only
- *              that one column, and only while the owner's setting shows
- *              it) and — only when a line has left — the events that took
- *              its fish out. About eight to ten queries, whatever the
- *              number of lines.
+ *              origins of their fish orders (only that one column, and
+ *              only while the owner's setting shows it) and — only when a
+ *              line has left — the events that took its fish out. About
+ *              seven to nine queries, whatever the number of lines.
+ *
+ * What it hands out is Line_Dates::answer(): Received, the Ready to ship
+ * day (reached or planned) and the origin — never the Clean Room day,
+ * real or planned (the owner keeps it to the staff). plan_for() still
+ * works out the planned Clean Room day, for the staff screens' past-due
+ * rule only.
  *   an invoice not bought yet: the Invoices section's lines
  *              (fishotel_invoices_lines_for_product()) paired with the
  *              product's `_fh_invoice_lines` JSON rows, then the same
@@ -411,7 +415,6 @@ class Line_Dates_Shop {
 			$moves[ (int) ( $event['stay_id'] ?? 0 ) ][] = $event;
 		}
 		$relaid = Public_Store::relaid( $tanks );
-		$plan   = self::plan_context( $store, $tanks );
 		// Where the fish came from: the fish orders' "Origin", one column read once — only while the
 		// owner shows it (Clean Room settings), else never read at all.
 		$origins = array();
@@ -465,10 +468,9 @@ class Line_Dates_Shop {
 				$tidy    = isset( $clean[ (int) $id ] );
 				$places[] = array( (string) ( $stay['checkin_date'] ?? '' ), count( $places ), $origins[ (int) $id ] ?? '' );
 				$sold_on = (string) ( $sold[ (string) $line['note'] ][ (int) $id ] ?? '' );
-				// A line that has left: the plan its group followed and its sale day as they stood the day
-				// its fish went (the tank it was in then, the sale-day notes written by then).
+				// A line that has left: its sale day as it stood the day its fish went (the sale-day notes
+				// written by then).
 				$then    = ! empty( $line['left'] ) && Public_Facts::is_day( $sold_on );
-				$tank_id = $then ? self::tank_on( $own, $sold_on, $tz, (int) ( $stay['tank_id'] ?? 0 ) ) : (int) ( $stay['tank_id'] ?? 0 );
 				$more    = $then ? array( 'sale_then' => self::sale_on( (array) ( $notes[ (int) $id ] ?? array() ), $sold_on, $stay ) ) : array();
 				$answers[] = Line_Dates::group(
 					$stay,
@@ -484,7 +486,6 @@ class Line_Dates_Shop {
 						'left'       => ! empty( $line['left'] ),
 						'sold_day'   => $sold_on,
 						'delivery'   => (string) ( $line['delivery'] ?? '' ),
-						'finished_plan' => self::plan_for( $plan, $stay, $tank_id ),
 					)
 				);
 			}
@@ -504,20 +505,9 @@ class Line_Dates_Shop {
 	}
 
 	/**
-	 * What working out a group's plan needs, read once: the plans
-	 * (Settings → Protocols), the tanks by id, the buildings by id.
-	 *
-	 * @param object  $store Store.
-	 * @param array[] $tanks Store::tanks() (slots with their setup).
-	 * @return array{protocols: array, tanks: array, buildings: array}
-	 */
-	private static function plan_context( $store, array $tanks ) {
-		return self::plan_ctx( Settings::protocols(), $tanks, (array) $store->buildings() );
-	}
-
-	/**
-	 * plan_context() from what is already read (pure): the staff screens'
-	 * past-due rule works out the same planned day with it.
+	 * What working out a group's planned Clean Room day needs (pure): the
+	 * plans (Settings → Protocols), the tanks by id, the buildings by id.
+	 * For the staff screens' past-due rule only.
 	 *
 	 * @param array   $protocols Settings::protocols().
 	 * @param array[] $tanks     Store::tanks() (slots with their setup).
@@ -545,9 +535,10 @@ class Line_Dates_Shop {
 	}
 
 	/**
-	 * The planned Finished QT day of a group in a tank (Line_Dates::
-	 * finished_plan()): check-in + the move step (else the end) of the
-	 * plan it follows —
+	 * The planned Clean Room day of a group in a tank (Line_Dates::
+	 * finished_plan()) — a STAFF day: the past-due rule (a) reads it; no
+	 * customer answer carries it. Check-in + the move step (else the end)
+	 * of the plan it follows —
 	 *
 	 *   in a temporary tank with a setup: that setup's own steps, counted
 	 *   from the setup's start day;
@@ -556,9 +547,7 @@ class Line_Dates_Shop {
 	 *   no tank known (the records cannot say): the default plan, the one
 	 *   a building without its own runs.
 	 *
-	 * Worked out for every group, cleared or not: a line that left before
-	 * its group was cleared still shows the day planned then. Public: the
-	 * staff screens' past-due rule reads the very same day.
+	 * Public for the staff screens' past-due rule.
 	 *
 	 * @param array $ctx     plan_context().
 	 * @param array $stay    Hydrated stay.
@@ -588,37 +577,6 @@ class Line_Dates_Shop {
 			);
 		}
 		return (string) Line_Dates::finished_plan( (string) $stay['checkin_date'], $plan );
-	}
-
-	/**
-	 * The tank a group was in on a site day, from its moves: the tank the
-	 * last move on or before that day went to; else the tank the first
-	 * later move came from; else the tank it is in now.
-	 *
-	 * @param array[]       $moves Its move events (Store::move_events()), oldest first.
-	 * @param string        $day   Y-m-d.
-	 * @param \DateTimeZone $tz    Site zone.
-	 * @param int           $now   The tank it is in now.
-	 * @return int
-	 */
-	public static function tank_on( array $moves, $day, \DateTimeZone $tz, $now ) {
-		$before = 0;
-		$after  = 0;
-		foreach ( Replay::sort_events( $moves ) as $move ) {
-			$on = Public_Facts::utc_day( (string) ( $move['event_at'] ?? '' ), $tz );
-			if ( '' === $on ) {
-				continue;
-			}
-			if ( strcmp( $on, (string) $day ) <= 0 ) {
-				$before = (int) ( $move['to_tank_id'] ?? 0 ) > 0 ? (int) $move['to_tank_id'] : $before;
-			} elseif ( 0 === $after ) {
-				$after = (int) ( $move['from_tank_id'] ?? 0 ) > 0 ? (int) $move['from_tank_id'] : -1;
-			}
-		}
-		if ( $before > 0 ) {
-			return $before;
-		}
-		return $after > 0 ? $after : (int) $now;
 	}
 
 	/**

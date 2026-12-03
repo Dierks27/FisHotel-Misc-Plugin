@@ -1,12 +1,13 @@
 <?php
 /**
- * ACTION NEEDED — a group is PAST DUE when a day customers can see as
- * planned on their invoice (Received · Finished QT · Ready to ship) has
- * passed without the real event being recorded (Past_Due). Staff screens
- * only: the customers' pills are not touched.
+ * ACTION NEEDED — a group is PAST DUE when a planned day has passed
+ * without the real event being recorded (Past_Due). Staff screens only:
+ * the customers' pills are not touched. Customers read two days, Received
+ * and "Finished QT" — which for them is the Ready to ship day; they never
+ * read the Clean Room day, real or planned.
  *
- *   (a) still in a Spa tank after its planned Finished QT day (the very
- *       planned day the customer pills use: Line_Dates_Shop::plan_for());
+ *   (a) still in a Spa tank after its planned Clean Room move day
+ *       (Line_Dates_Shop::plan_for(); a staff day no customer reads);
  *   (b) its Ready to ship day has come while it is still in a Spa tank
  *       (what was "ready date passed, still in QT");
  *   (c) no Ready to ship day set, and the suggested day has passed;
@@ -175,7 +176,7 @@ check( 'the legend says so', false !== strpos( Past_Due::words()['help'], 'no Re
 check_same( 'the tag\'s word', 'action needed', Past_Due::words()['label'] );
 
 /* ------------------------------------------------------------------ */
-echo "2. The planned Finished QT day is the customer pill's own\n";
+echo "2. The planned Clean Room day: the staff's, never in the customer's pill\n";
 
 $store = new Fake_Store();
 $store->buildings[6]['schedule'] = '14 Day CF'; // Building 600 runs another plan: its move step is day 15.
@@ -187,7 +188,7 @@ $t621      = $store->tank_by_number( 621 );
 $probe     = array( 'checkin_date' => '2026-11-13', 'tank_id' => (int) $t521['id'] );
 check_same( 'a group in 521 (the default plan, "Bath, then move to the Clean Room" on day 16): Received + 15', '2026-11-28', Past_Due::finish_planned( $ctx, $probe ) );
 check_same( 'a group in 621 (building 600 runs "14 Day CF", its move step on day 15): Received + 14', '2026-11-27', Past_Due::finish_planned( $ctx, array( 'checkin_date' => '2026-11-13', 'tank_id' => (int) $t621['id'] ) ) );
-check_same( '… the same day Line_Dates_Shop::plan_for() gives the customer pill', Line_Dates_Shop::plan_for( Line_Dates_Shop::plan_ctx( $protocols, $store->tanks(), $store->buildings() ), $probe, (int) $t521['id'] ), Past_Due::finish_planned( $ctx, $probe ) );
+check_same( '… the same day Line_Dates_Shop::plan_for() gives (one function for the staff\'s planned day)', Line_Dates_Shop::plan_for( Line_Dates_Shop::plan_ctx( $protocols, $store->tanks(), $store->buildings() ), $probe, (int) $t521['id'] ), Past_Due::finish_planned( $ctx, $probe ) );
 $pill = Line_Dates::answer(
 	'Invented Goby',
 	Line_Dates::combine(
@@ -199,7 +200,7 @@ $pill = Line_Dates::answer(
 		)
 	)
 );
-check_same( '… and the customer\'s Finished QT pill shows that very day as planned', '2026-11-28', $pill['finished_qt_planned'] ?? null );
+check_same( '… and the customer\'s pill never carries it: its "Finished QT" is the Ready to ship day (12-20, planned)', array( false, '2026-12-20' ), array( false !== strpos( (string) json_encode( $pill ), '11-28' ), $pill['ready_planned'] ?? null ) );
 $past_due_src = (string) file_get_contents( dirname( __DIR__ ) . '/class-past-due.php' );
 check( 'Past_Due reads the planned day through Line_Dates_Shop::plan_for() (one function for both)', false !== strpos( $past_due_src, 'Line_Dates_Shop::plan_for(' ) );
 
@@ -355,6 +356,7 @@ $row_of     = static function ( $id ) use ( $stays_html ) {
 };
 check( 'the goby\'s row: marked past due, the ACTION NEEDED tag and what to do', 1 === preg_match( '/^<tr[^>]*class="[^"]*is-pastdue/', $row_of( $ids['a'] ) ) && false !== strpos( $row_of( $ids['a'] ), 'class="fh-cr-action"' ) && false !== strpos( $row_of( $ids['a'] ), 'Clean Room move was due 11-28-26 — still in the Spa. Move the fish to a Clean Room tank when they are ready; that records Finished QT.' ) );
 check( 'the tang\'s row: both days, and the red line replaces the old "ready date passed, still in QT" warning', false !== strpos( $row_of( $ids['ab'] ), 'Ready to ship was due 12-01-26 — still in the Spa.' ) && false === strpos( $row_of( $ids['ab'] ), '>ready date passed, still in QT<' ) );
+check( 'staff still read the real Clean Room day: the cardinal\'s row shows Finished QT 11-17-26', 1 === preg_match( '/<td class="fh-cr-date">11-17-26<\/td>/', $row_of( $ids['ok'] ) ), $row_of( $ids['ok'] ) );
 check( 'the cardinal\'s row: not marked', '' !== $row_of( $ids['ok'] ) && false === strpos( $row_of( $ids['ok'] ), 'is-pastdue' ) && false === strpos( $row_of( $ids['ok'] ), 'fh-cr-action' ) );
 check( 'the filter: a "Past due (action needed)" tick', 1 === preg_match( '/<input type="checkbox" name="past_due" value="1"[^>]*>\s*<span>Past due \(action needed\)<\/span>/', $stays_html ) );
 
@@ -484,10 +486,10 @@ check( 'the Today page keeps room for them: up to 24 lines', 24 === \FisHotel\Mi
 /* ------------------------------------------------------------------ */
 echo "11. Customers: their pills are not touched\n";
 
-check_same( 'the invoice line answer\'s keys are the same eight', array( 'name', 'state', 'checked_in', 'finished_qt', 'finished_qt_planned', 'ready', 'ready_planned', 'origin' ), Line_Dates::ANSWER_KEYS );
+check_same( 'the invoice line answer\'s keys: six, none for the Clean Room day', array( 'name', 'state', 'checked_in', 'ready', 'ready_planned', 'origin' ), Line_Dates::ANSWER_KEYS );
 $ld = (string) file_get_contents( dirname( __DIR__ ) . '/class-line-dates.php' ) . (string) file_get_contents( dirname( __DIR__ ) . '/class-line-dates-shop.php' ) . (string) file_get_contents( dirname( __DIR__ ) . '/class-public-facts.php' );
 check( 'nothing a customer reads knows of Past_Due or "action needed"', false === stripos( $ld, 'Past_Due' ) && false === stripos( $ld, 'action needed' ) && false === stripos( $ld, 'past due' ) );
-check_same( 'a past-due line\'s pill answer is what it was: its eight keys, Finished QT still planned (the day that passed), no "reached" day', array( Line_Dates::ANSWER_KEYS, null, '2026-11-28' ), array( array_keys( $pill ), array_key_exists( 'finished_qt', $pill ) ? $pill['finished_qt'] : 'missing', $pill['finished_qt_planned'] ?? null ) );
+check_same( 'a past-due line\'s pill answer: its six keys, the Ready to ship day still planned, nothing of the Clean Room move that is late', array( Line_Dates::ANSWER_KEYS, null, '2026-12-20', false ), array( array_keys( $pill ), array_key_exists( 'ready', $pill ) ? $pill['ready'] : 'missing', $pill['ready_planned'] ?? null, (bool) preg_match( '/finish|11-28/', (string) json_encode( $pill ) ) ) );
 
 /* ------------------------------------------------------------------ */
 echo "12. The look: dark red, calm, readable on the dark Systems page and the light product screen\n";
@@ -546,7 +548,7 @@ check_same( '(b) a set day before the Received day counts as none (the customer 
 
 $s1 = Past_Due::reasons( pd_stay( array( 'status' => 'cleared', 'cleared_date' => '2026-11-20', 'stand_area' => 'clean', 'sale_ready_date' => '2026-11-30', 'sale_ready' => true ) ), $today, '2026-11-28' );
 check_same( 'early: in a Clean Room tank, its Ready to ship day (11-30) passed but under 28 days after Received — customers still read it as planned', array( Past_Due::EARLY ), pd_cases( $s1 ) );
-check_same( '… its words: the earliest day that counts', 'Ready to ship 11-30-26 is too early to count. Customers\' invoices still show it as a day to come. Change the Ready to ship day to 12-11-26 or later.', $s1[0]['text'] ?? '' );
+check_same( '… its words: the earliest day that counts', 'Ready to ship 11-30-26 is too early to count. Customers\' invoices still show this day. Change the Ready to ship day to 12-11-26 or later.', $s1[0]['text'] ?? '' );
 check_same( 'early: on that day itself, nothing is late yet', array(), pd_cases( Past_Due::reasons( pd_stay( array( 'status' => 'cleared', 'cleared_date' => '2026-11-20', 'stand_area' => 'clean', 'sale_ready_date' => '2026-12-03', 'sale_ready' => true ) ), $today, '2026-11-28' ) ) );
 $before = Past_Due::reasons( pd_stay( array( 'checkin_date' => '2026-10-01', 'status' => 'cleared', 'cleared_date' => '2026-11-25', 'stand_area' => 'clean', 'sale_ready_date' => '2026-11-20', 'sale_ready' => true ) ), $today, '2026-10-16' );
 check_same( 'early: a Ready to ship day before the Finished QT day — change it to the Finished QT day or later', array( Past_Due::EARLY, 'Change the Ready to ship day to 11-25-26 or later.' ), array( $before[0]['case'] ?? '', $before[0]['todo'] ?? '' ) );
@@ -609,7 +611,7 @@ check( 'the legend: customers\' invoices call the Ready to ship day "Finished QT
 
 // The merged Settings words and the version (G1–G3).
 $settings_view = (string) file_get_contents( dirname( __DIR__ ) . '/views/settings.php' );
-check( 'G1: the dates switch says invoice lines show the Received and Finished QT days, and which day "Finished QT" is', false !== strpos( $settings_view, 'each fish line of a customer\\\'s invoice on the website shows its Received and Finished QT days' ) && false !== strpos( $settings_view, 'is the Ready to ship day' ) && false === strpos( $settings_view, 'Received, Finished QT and Ready to ship days' ) );
+check( 'G1: the dates switch says customers see two days, that "Finished QT" is the Ready to ship day, and that the Clean Room day stays on staff screens', false !== strpos( $settings_view, 'customers see two days' ) && false !== strpos( $settings_view, '"Finished QT" is the Ready to ship day' ) && false !== strpos( $settings_view, 'each fish line of a customer\\\'s invoice on the website' ) && false !== strpos( $settings_view, 'that day stays on these staff screens' ) && false === strpos( $settings_view, 'Received, Finished QT and Ready to ship days' ) );
 check( 'G2: the origin text in Systems words', false !== strpos( $settings_view, 'the fish order its fish group came from (Systems → Fish orders)' ) && false === strpos( $settings_view, 'tank group was checked in' ) );
 $main = (string) file_get_contents( FISHOTEL_MISC_PATH . 'fishotel-misc-plugin.php' );
 check( 'G3: the version constant is the plugin header\'s version', 1 === preg_match( '/^\s*\*\s*Version:\s*([0-9.]+)/m', $main, $vh ) && 1 === preg_match( "/define\\( 'FISHOTEL_MISC_VERSION', '([0-9.]+)' \\);/", $main, $vc ) && $vh[1] === $vc[1] );

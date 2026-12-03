@@ -138,7 +138,7 @@ check_same( 'an empty group nobody marked is no candidate', array( 'rung' => '',
 echo "6. The line it reads\n";
 
 $line = Sold_Line::line( array( 'name' => ' Test Tang - Medium ', 'names' => array( 'Test Tang', '' ), 'product_id' => '501', 'variation_id' => 502, 'size_label' => 'Medium', 'link' => array( 'product_id' => 501, 'species' => 'Test Tang', 'size_slug' => 'Medium', 'stay_id' => '3' ) ) );
-check_same( 'one shape whatever the reader had', array( 'name' => 'Test Tang - Medium', 'names' => array( 'test tang medium', 'test tang' ), 'product_ids' => array( 501, 502 ), 'size_slug' => 'medium', 'size_label' => 'Medium', 'stay_id' => 3, 'held' => array() ), $line );
+check_same( 'one shape whatever the reader had', array( 'name' => 'Test Tang - Medium', 'names' => array( 'test tang medium', 'test tang' ), 'product_ids' => array( 501, 502 ), 'size_slug' => 'medium', 'size_label' => 'Medium', 'stay_id' => 3, 'held' => array(), 'one_size' => false ), $line );
 check_same( 'a name as it is compared', 'yellow tang 2 3 5', Sold_Line::norm( '  Yellow-Tang (2 - 3.5")' ) );
 
 /* ------------------------------------------------------------------ */

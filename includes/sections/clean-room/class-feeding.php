@@ -316,6 +316,7 @@ class Feeding {
 				'variation_id' => max( 0, (int) ( $row['variation_id'] ?? 0 ) ),
 				'size_slug'    => (string) ( $row['size_slug'] ?? '' ),
 				'size_label'   => (string) ( $row['size_label'] ?? '' ),
+				'one_size'     => 'product' === $type && ! empty( $row['one_size'] ), // A simple shop product: one size (Ship_Lines::item_facts()).
 				'names'        => '' !== $title ? array( $title ) : array(),
 				'link'         => isset( $row['link'] ) && is_array( $row['link'] ) ? $row['link'] : array(),
 				'loose'        => $invert,

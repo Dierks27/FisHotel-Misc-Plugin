@@ -100,8 +100,10 @@ cleared, sale date, check-in) where it describes code; the screens say:
   (a) `finish` — still in a Spa tank, not finished QT (status in QT, no
   Finished QT day), after the day its quarantine plan moves it
   (`Line_Dates_Shop::plan_for()`: Received + the "Move to the Clean
-  Room" step of the plan its tank runs). A staff day only — no customer
-  reads it — so its words never use "Finished QT was due": "Clean Room
+  Room" step of the plan its tank runs). It stays a red ACTION NEEDED
+  for staff. A staff day only: customers never see the Clean Room day,
+  real or planned (their "Finished QT" is the Ready to ship day), so a
+  late move shows them nothing. Its words never use "Finished QT was due": "Clean Room
   move was due 11-28-26 — still in the Spa. Move the fish to a Clean
   Room tank when they are ready; that records Finished QT." It never
   tells anyone to type a Finished QT day for fish still in the Spa;
@@ -115,9 +117,10 @@ cleared, sale date, check-in) where it describes code; the screens say:
   (e) `early` — in a Clean Room tank, finished QT, its Ready to ship day
   has passed but is too early for the customers' rule to count it
   (fewer than `Public_Facts::days()` — 28 — after Received, or before
-  the Finished QT day), so their invoices still show it as a day to
-  come: "Ready to ship 11-30-26 is too early to count. Customers'
-  invoices still show it as a day to come. Change the Ready to ship day
+  the Finished QT day), so their invoices still show that day, as a
+  planned one, while the fish page does not count it as ready: "Ready to
+  ship 11-30-26 is too early to count. Customers'
+  invoices still show this day. Change the Ready to ship day
   to 12-11-26 or later.";
   (c) `suggested` — no Ready to ship day set (or one before its Received
   day, which the customer pill ignores too) and the suggested day has
@@ -171,21 +174,21 @@ cleared, sale date, check-in) where it describes code; the screens say:
   still "day not recorded".
 - **What a customer reads on an invoice line** (website only, never an
   e-mail or the PDF; see *Invoice dates* below). Misc hands the theme
-  three days — `checked_in` (Received), `finished_qt` /
-  `finished_qt_planned` (the move into a Clean Room tank, or its planned
-  day: Received + the plan's "Move to the Clean Room" step) and
-  `ready` / `ready_planned` (Ready to ship: by the fish page's strict
-  rule, or the set day, else the suggested day) — and the origin. The
-  theme (1.35.0, two days) shows three capsules that always look the
-  same: **Received**, **Finished QT** — which there is the Ready to ship
-  day, never the Clean Room move — and where the fish came from; the
-  Clean Room move day never reaches a customer. On these staff screens
-  "Finished QT" still means the move into a Clean Room tank: one meaning
-  for both is the owner's call. The switch is *Show real quarantine
-  dates on fish pages*; the origin has its own, *Show where fish came
-  from (origin) to customers*, both under **Systems → Settings**. The
-  answer's internal keys keep the code's names (`checked_in`,
-  `finished_qt`, `ready`); none says "release".
+  two days — `checked_in` (Received) and `ready` / `ready_planned`
+  (Ready to ship: by the fish page's strict rule, or the set day, else
+  the suggested day) — and the origin. **Never the Clean Room day**: the
+  day a group moved from a Spa tank into a Clean Room tank, and its
+  planned day (Received + the plan's "Move to the Clean Room" step), stay
+  on these staff screens and are in no key of the answer — the owner's
+  "wiggle room" for fish that come out of the Spa late. The theme
+  (1.35.0, two days) shows three capsules that always look the same:
+  **Received**, **Finished QT** — which there is the Ready to ship day —
+  and where the fish came from. On these staff screens "Finished QT"
+  still means the move into a Clean Room tank. The switch is *Show real
+  quarantine dates on fish pages*; the origin has its own, *Show where
+  fish came from (origin) to customers*, both under **Systems →
+  Settings**. The answer's keys keep the code's names (`checked_in`,
+  `ready`, `ready_planned`); none says "release".
 
 ## How Jeff runs the room (the rules the code follows)
 
@@ -1461,7 +1464,15 @@ Three steps for an order, nothing logged by hand:
   earliest check-in (the product page's own order), so the fish for sale
   longest goes first. A fish matched **only by its product or its name,
   with a size one side leaves open, is never reserved by itself**: it is
-  "tank not known". So is a fish in no clean tank. Such a line is asked
+  "tank not known". A fish sold in **one size** is no guess (0.46.30): a
+  line of a product WooCommerce calls *simple* (no sizes to choose from),
+  bought with no variation and no size, is reserved in a group of that
+  very product that has no size written down either — before this a paid
+  order for such a fish was never reserved and its group never read
+  RESERVED (`Sold_Line::exact()`, `Ship_Lines::item_facts()` `one_size`;
+  `tests/reserve-one-size-test.php`). A sized fish, a name alone, or a
+  group with a size written down while the product is simple stay "tank
+  not known". So is a fish in no clean tank. Such a line is asked
   again on every later read until its order leaves — logging the fish
   (or correcting its group's name) fixes it by itself. **A reservation
   never moves by itself** — stock must not drift; only the owner's
@@ -3798,9 +3809,18 @@ by itself.
 Customers who bought a fish ahead look at their invoice, not the shop. The
 theme (1.35.0 and later) prints beside each fish line of an invoice, on the
 website only (never in an e-mail or the PDF), that customer's OWN fish's
-three days in the owner's words — **Received**, **Finished QT**, **Ready to
-ship** — and, when the owner shows it, where the fish came from. The word
-"release" is in nothing a customer reads, the answer included.
+days — **Received** and **Finished QT**, which for a customer is the
+**Ready to ship** day — and, when the owner shows it, where the fish came
+from. The word "release" is in nothing a customer reads, the answer
+included. **The Clean Room day — the day the group moved from the Spa into
+a Clean Room tank — and its planned day are never in the answer** (the
+owner's "wiggle room": a group that comes out of the Spa late shows
+nothing of it to the customer). They stay on the staff screens (the Fish
+groups tab's Finished QT column, the badges, the phone's Dates, ACTION
+NEEDED (a)). Until this was decided the answer also carried them, as
+`finished_qt` / `finished_qt_planned`, which the theme then dropped; now
+they never leave Misc (`Line_Dates::ANSWER_KEYS`, `group()`, `combine()`,
+tests: `line-dates-test.php` section 18).
 It does **not** read the fish page's answer above for this: that answer
 counts only fish nobody holds, so once the customer's fish were reserved
 a line showed ANOTHER group's days, or nothing (theme 1.34.0 parked it for
@@ -3833,41 +3853,41 @@ invoice's own page before it is bought, an invoice while the Invoices
 section is off and nobody has bought it.
 
 A line answer — exactly these keys, in this order, nothing else (no group,
-tank, batch, supplier, cost, count, order or customer):
+tank, batch, supplier, cost, count, order or customer, and no Clean Room
+day, real or planned):
 
 ```
-name                 the line's own name as it stands on the invoice / order (tags dropped,
-                     entities decoded): the theme prints the answer only when it is its line's
-state                ready | in_quarantine | checked_in   (the strict rule below; "ready" = was "released")
-checked_in           [ Y-m-d, … ]  Received: every check-in day of the line's groups, oldest first (>= 1)
-finished_qt          Y-m-d | null  Finished QT: the day the group(s) were cleared — or
-finished_qt_planned  Y-m-d | null  the planned day, while it has not come (never both; both null
-                                   when no plan applies)
-ready                Y-m-d | null  Ready to ship: the sale day, state "ready" only — or
-ready_planned        Y-m-d | null  the planned day, every other state
-origin               [ string, … ] where the fish came from, distinct, cleaned; [] = nothing to say
+name           the line's own name as it stands on the invoice / order (tags dropped,
+               entities decoded): the theme prints the answer only when it is its line's
+state          ready | in_quarantine | checked_in   (the strict rule below; "ready" = was "released")
+checked_in     [ Y-m-d, … ]  Received: every check-in day of the line's groups, oldest first (>= 1)
+ready          Y-m-d | null  Ready to ship: the sale day, state "ready" only — or
+ready_planned  Y-m-d | null  the planned day, every other state (never both). Customers read
+                             either one as "Finished QT" (theme 1.35.0)
+origin         [ string, … ] where the fish came from, distinct, cleaned; [] = nothing to say
 ```
 
-**The three days** (each day's planned twin is shown while it has not come;
-the theme draws both the same — only its title says "(planned)"):
+**The days** (a planned day is shown while it has not come; the theme draws
+both the same — only its title says "(planned)"). The Finished QT row is the
+STAFF's day: it is in this table only so the staff know what the past-due
+rule (a) counts from (`Line_Dates_Shop::plan_for()`); no customer answer
+carries it:
 
 | Day | Came (by the records) | Still to come: the planned day |
 |---|---|---|
 | Received | the group's check-in day | — |
-| Finished QT | the group's cleared day, when it was cleared (on or after check-in) by today — for a line that left, by the day it went | check-in + the day of the plan's step that moves the fish into the Clean Room ("Move to the Clean Room", "Bath, then move to the Clean Room", "Move to CR"; the first one by day; day 1 = check-in) — a plan with no such step (Trifecta, a plan of the owner's own): the day the plan ends (its last step's last day; the daily feeding and a repeat with no end left out). The plan the group follows: a temporary tank's setup (its own steps, from its own start day — but never a day before the check-in: a setup started long before the fish came counts from the check-in), else the plan its tank's building runs (Settings → Layout, else the default plan); no tank known → the default plan. A plan that gives no day at all (feeding only) → no day, never a guess |
+| Finished QT (staff only, never in the answer) | the group's cleared day | check-in + the day of the plan's step that moves the fish into the Clean Room ("Move to the Clean Room", "Bath, then move to the Clean Room", "Move to CR"; the first one by day; day 1 = check-in) — a plan with no such step (Trifecta, a plan of the owner's own): the day the plan ends (its last step's last day; the daily feeding and a repeat with no end left out). The plan the group follows: a temporary tank's setup (its own steps, from its own start day — but never a day before the check-in: a setup started long before the fish came counts from the check-in), else the plan its tank's building runs (Settings → Layout, else the default plan); no tank known → the default plan. A plan that gives no day at all (feeding only) → no day, never a guess |
 | Ready to ship | the sale day, when the fish page's strict rule says so (state `ready`, below) | the group's set day (its own, else its fish order's "Ready to ship") — when it is not before the check-in — else the suggested day (check-in + the *Suggested ready-to-ship date* days); a Coming Soon fish in its observation week: its moment's day. Also a day already past when the records cannot vouch for it (the owner: no hole in the information; see *Owner question* below) |
 
 **A line that has left** (shipped, completed, picked up) shows the days as
 they stood on the day its fish went, never what the group did after (review
-of the three days, finding 1): Finished QT is the cleared day only when the
-group was cleared by that day, else the planned day of the plan it followed
-in the tank it was in that day (from its moves); Ready to ship is the sale
-day only when the strict rule said ready that day, else the planned day from
-the sale-day notes written by that day (`Store::sale_note_events()`, read in
-one query and only when a line has left; the fish order's own "Ready to ship"
-keeps no history, so a change there after the fish went does show). A
-shipped line from a QT tank therefore shows its planned days, in the same
-look as every day.
+of the three days, finding 1): Ready to ship is the sale day only when the
+strict rule said ready that day, else the planned day from the sale-day
+notes written by that day (`Store::sale_note_events()`, read in one query
+and only when a line has left; the fish order's own "Ready to ship" keeps no
+history, so a change there after the fish went does show). A shipped line
+from a QT tank therefore shows its planned day, in the same look as every
+day (the theme then leaves a planned day out once the order has left).
 
 **A planned day that has passed** (owner's decision: shown as it is). The
 theme (1.35.0, two days) shows customers only the Ready to ship day, under

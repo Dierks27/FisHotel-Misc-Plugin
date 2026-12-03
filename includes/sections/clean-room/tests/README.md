@@ -69,6 +69,7 @@ php  includes/sections/clean-room/tests/feeding-test.php
 php  includes/sections/clean-room/tests/ship-lines-test.php
 php  includes/sections/clean-room/tests/reserve-test.php
 php  includes/sections/clean-room/tests/reserve-shop-test.php
+php  includes/sections/clean-room/tests/reserve-one-size-test.php
 php  includes/sections/clean-room/tests/holds-test.php
 php  includes/sections/clean-room/tests/reserve-holds-test.php
 php  includes/sections/clean-room/tests/reserved-state-test.php
@@ -1099,6 +1100,17 @@ system temp directory (`FH_TEST_TMP` overrides).
   inverts that are in no tank (nothing changes), the tick switched off
   at once; the day's closed groups asked for only on a day fish
   ship.
+- **reserve-one-size-test.php** — RESERVED for a fish sold in ONE size
+  (0.46.30; the past-due proof's "Rev Wrasse C"): a paid order for both
+  fish of a simple product's group in a Clean Room tank with no Ready to
+  ship day is held there and the Board reads RESERVED "all 2 reserved
+  (#4101)"; a one-size group that is ready is held too (the Ready to ship
+  day never decided it); a line with no size of a fish that has sizes, a
+  size no group has, a group with a size written down, a variation with
+  no size, a name alone, another product, and a product the shop never
+  called simple stay a guess ("Tank not known"); `Ship_Lines::item_facts()`
+  says one size only for a simple product; a line of three over two
+  one-size groups (the one for sale first); Pending payment holds nothing.
 - **reserve-test.php** — Reserved → Pull today → Shipped, the pure rules
   (`Reserve`): the item meta keys and the shipped note ("order:N
   item:M", read back), the stored reservation (JSON or array, its order
@@ -1593,9 +1605,11 @@ system temp directory (`FH_TEST_TMP` overrides).
   Received counts as none), not on the day itself; (d) in a Clean Room
   tank with no Finished QT day (status in QT, finished QT on an unknown
   day, READY too); never a closed group, one with no fish left, one with
-  no Received day — with each sentence word for word; the planned day is
-  the customer pill's own (`Line_Dates_Shop::plan_for()`, the default plan
-  and a building running 14 Day CF, and the pill shows the same day);
+  no Received day — with each sentence word for word; the planned Clean
+  Room day comes from `Line_Dates_Shop::plan_for()` (the default plan and
+  a building running 14 Day CF) and is a staff day only: the customer's
+  pill never carries it (its "Finished QT" is the Ready to ship day), and
+  the Fish groups tab still shows the real Finished QT day;
   through the in-memory room: nine groups, each case and the ones that
   are never past due; it goes away when the goby moves to a Clean Room
   tank, the wrasse gets its day and the angel its Finished QT day;
@@ -1608,7 +1622,8 @@ system temp directory (`FH_TEST_TMP` overrides).
   occupants; the product box; the Today lines (the most overdue first,
   red, under Fish room, linked to the group, 160 characters at most, the
   (d) ones as one line with a count, eight then "N more", replaced never
-  doubled, the Today page's 24 lines); the customer answer unchanged;
+  doubled, the Today page's 24 lines); the customer answer: six keys,
+  no Clean Room day;
   the stylesheet's colours measured (4.5:1 and more on the dark page, the
   light product screen and the dark admin look). Section 13, the review
   fixes: (a) reads "Clean Room move was due" and never asks to type a
@@ -1631,14 +1646,15 @@ system temp directory (`FH_TEST_TMP` overrides).
   the amber "ready date passed" left out where the red line says it
   (`lateShown()`).
 - **line-dates-test.php** — the invoice line dates (0.46.30, built as 0.46.28; sections
-  13–16: the three days and the origin — the plan's "Move to the Clean
-  Room" day for each seeded plan, a setup counted from its own start, a
-  plan with no move; each group's Finished QT and Ready to ship as came /
-  planned (in a QT tank, a sale day short of 28 days, no sale day, the
-  records cannot vouch, a Coming Soon fish, no plan, shipped before and
-  after its days, cleared only after it went, a closed group); a line over
-  two groups (the latest days, planned unless every group got there); the
-  eight answer keys; origins cleaned and distinct; on an order: two
+  13–16: Received, Ready to ship and the origin — the plan's "Move to the
+  Clean Room" day for each seeded plan (a staff day: `plan_for()`), a
+  setup counted from its own start, a plan with no move; each group's
+  Ready to ship as came / planned (in a QT tank, a sale day short of 28
+  days, no sale day, the records cannot vouch, a Coming Soon fish, no
+  plan, shipped before and after its days, cleared only after it went, a
+  closed group), and **no key naming the Clean Room day** in `group()` or
+  `combine()`, even when an older group() hands one in; a line over two
+  groups (the latest Ready to ship day); the six answer keys; origins cleaned and distinct; on an order: two
   origins, none, one, the setting off (never read), nothing private, no
   "release" in any answer, the building's plan changed to 14 Day CF and to
   Trifecta; the setting on by default and its list;
@@ -1686,7 +1702,7 @@ system temp directory (`FH_TEST_TMP` overrides).
   the fish meta primed in one call; `stays_by_ids()` caps at 500 groups
   and trusts the installed table version (no SHOW TABLES).
   Section 17 (review of the three days): a cleared day before the
-  check-in is no Finished QT day; the first move step by day; a renamed
+  check-in is never a reached day; the first move step by day; a renamed
   move step ("Move to CR"); Trifecta's day = the end of its plan; a plan
   of feeding alone gives none; a setup started before the fish came
   counts from the check-in; a sale day typed before the check-in gives
@@ -1702,6 +1718,18 @@ system temp directory (`FH_TEST_TMP` overrides).
   origin, never the supplier, at most 500 groups; `sale_note_events()`
   one query; the Settings tab escapes both lists;
   `fishotel_cleanroom_dates_shown()` on / off / section off.
+  Section 18 (the owner's "wiggle room", 0.46.30): three groups each with
+  its own Clean Room day (moved on time, moved late, still in the Spa) and
+  each one's planned move day; an order and an invoice over them; every
+  public answer has exactly the six keys; none of the five Clean Room days
+  appears in any written form (Y-m-d, MM-DD, MM/DD, M/D, MM-DD-YY,
+  MM/DD/YY, YYYYMMDD, "Nov 13", "November 13", the timestamp), nor any
+  "finish", "clear", "move" or "clean room" word; the customer's day is
+  still the Ready to ship day (reached, planned, and for the late group
+  the day it was ready); the staff still have the real and the planned
+  days; `group()` / `combine()` carry none; the contract, the builder and
+  the Settings words. The store calls of one order drop `buildings` (no
+  planned Clean Room day is worked out for a customer).
 - **medications-admin.test.js** — the pure parts of
   `js/medications-admin.js`: what 100 gallons take at a rate (the
   editor's hint), the rates the Board's Calculator offers, its sum.

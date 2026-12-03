@@ -39,8 +39,9 @@ use FisHotel\Misc\Sections\Invoices\Lines;
 const LD_MISSING = 'MISSING (not in this version)';
 const LD_CLASS   = '\\FisHotel\\Misc\\Sections\\Clean_Room\\Line_Dates';
 const LD_SHOP    = '\\FisHotel\\Misc\\Sections\\Clean_Room\\Line_Dates_Shop';
-// The keys of a line answer since the three days (Received · Finished QT · Ready to ship) and the origin.
-const LD_KEYS    = array( 'name', 'state', 'checked_in', 'finished_qt', 'finished_qt_planned', 'ready', 'ready_planned', 'origin' );
+// The keys of a line answer: Received, the Ready to ship day (reached or planned — what customers read as
+// "Finished QT") and the origin. Never the Clean Room day, real or planned (the owner's "wiggle room").
+const LD_KEYS    = array( 'name', 'state', 'checked_in', 'ready', 'ready_planned', 'origin' );
 
 /* ---- stand-ins ------------------------------------------------------ */
 
@@ -110,9 +111,9 @@ class Fh_Counting_Db {
 
 function ld( $method, ...$args ) {
 	$out = class_exists( LD_CLASS ) && method_exists( LD_CLASS, $method ) ? call_user_func_array( array( LD_CLASS, $method ), $args ) : LD_MISSING;
-	// The truth checks below were written for the first answer's keys: group() and combine() may
-	// carry more since the three days (finished_qt; section 13 checks those), so they are compared
-	// on the keys they were written for.
+	// The truth checks below were written for the first answer's keys: group() and combine() carry
+	// the planned Ready to ship day too since the three days (section 13 checks it), so they are
+	// compared on the keys they were written for.
 	if ( is_array( $out ) && 'group' === $method ) {
 		return array_intersect_key( $out, array_flip( array( 'state', 'checkin', 'expected', 'released' ) ) );
 	}
@@ -386,7 +387,7 @@ foreach ( $store->calls as $call ) {
 }
 check_same( '… for exactly the three groups (never the decoy)', array( $a, $b, $d ), $asked );
 check_same( 'no line left: the sold events are not read', 0, count( array_keys( $store->names(), 'order_events', true ) ) );
-check( 'the store calls of one order: a handful, whatever the lines (the groups, tanks, moves, the buildings for the planned Finished QT day, the origins)', count( $store->calls ) <= 6 && array( 'stays_by_ids', 'tanks', 'move_events', 'buildings', 'stay_origins' ) === $store->names(), json_encode( $store->names() ) );
+check( 'the store calls of one order: a handful, whatever the lines (the groups, tanks, moves, the origins — no buildings: no planned Clean Room day is worked out for a customer)', count( $store->calls ) <= 5 && array( 'stays_by_ids', 'tanks', 'move_events', 'stay_origins' ) === $store->names(), json_encode( $store->names() ) );
 $store->calls             = array();
 $GLOBALS['fh_shop_loads'] = 0;
 $GLOBALS['fh_invoice_asks'] = 0;
@@ -832,63 +833,84 @@ $wpdb = null;
 
 
 /* ====================================================================== */
-echo "13. The three days: Received, Finished QT, Ready to ship (pure)\n";
+echo "13. The days: Received and Ready to ship; the Clean Room day stays inside (pure)\n";
 
 $seeds = Protocol::templates();
 check_same( 'move_day(): the step that moves the fish to the Clean Room, per seeded plan (14 Day CM, 14 Day CF, CQ, Trifecta)', array( 16, 15, 16, 0 ), array( ld( 'move_day', $seeds['14 Day CM'] ), ld( 'move_day', $seeds['14 Day CF'] ), ld( 'move_day', $seeds['CQ'] ), ld( 'move_day', $seeds['Trifecta'] ) ) );
 check_same( 'move_day(): a plan of its own ("Move into the clean room" on day 12, any case) and no plan', array( 12, 0 ), array( ld( 'move_day', array( Protocol::step( 'Feed', 'feed', 1, 1 ), Protocol::step( 'move to the CLEAN ROOM now', 'other', 12 ) ) ), ld( 'move_day', array() ) ) );
+// finished_plan() is the planned Clean Room move day — a STAFF day (the past-due rule (a)); no customer answer carries it.
 check_same( 'finished_plan(): check-in 11-20 on 14 Day CM (day 16, day 1 = check-in): 12-05', '2026-12-05', ld( 'finished_plan', '2026-11-20', array( 'steps' => $seeds['14 Day CM'], 'start' => '' ) ) );
 check_same( 'finished_plan(): a temporary tank\'s setup counts from its own start day', '2026-12-07', ld( 'finished_plan', '2026-11-20', array( 'steps' => $seeds['14 Day CM'], 'start' => '2026-11-22' ) ) );
 check_same( 'finished_plan(): no check-in: nothing', null, ld( 'finished_plan', '', array( 'steps' => $seeds['14 Day CM'], 'start' => '' ) ) );
 
-/** group() with only the three days' keys. */
+/** The staff's planned Clean Room day of a group (the past-due rule (a)), from the records as they are. */
+function ld_plan_day( $fake, $stay_id ) {
+	global $today, $settings;
+	$stay = $fake->stay( $stay_id, $today, $settings );
+	return \FisHotel\Misc\Sections\Clean_Room\Line_Dates_Shop::plan_for( \FisHotel\Misc\Sections\Clean_Room\Line_Dates_Shop::plan_ctx( Settings::protocols(), $fake->tanks(), $fake->buildings() ), $stay, (int) ( $stay['tank_id'] ?? 0 ) );
+}
+
+/**
+ * group() with its day keys: the state, the Ready to ship day reached (released) and planned. Any key
+ * that names the Clean Room day (finished…, cleared…) is reported, so a builder that carries it again fails.
+ */
 function ld3( $stay, $ctx ) {
 	$out = class_exists( LD_CLASS ) ? call_user_func( array( LD_CLASS, 'group' ), $stay, $ctx ) : LD_MISSING;
 	if ( ! is_array( $out ) ) {
 		return $out;
 	}
 	$keep = array();
-	foreach ( array( 'state', 'finished', 'finished_planned', 'released', 'ready_planned' ) as $key ) {
+	foreach ( array( 'state', 'released', 'ready_planned' ) as $key ) {
 		$keep[ $key ] = array_key_exists( $key, $out ) ? $out[ $key ] : 'MISSING';
+	}
+	foreach ( array_keys( $out ) as $key ) {
+		if ( preg_match( '/finish|clear/i', (string) $key ) ) {
+			$keep[ 'LEAK ' . $key ] = $out[ $key ];
+		}
 	}
 	return $keep;
 }
-function ld3w( $state, $fin, $fin_plan, $ready, $ready_plan ) {
-	return array( 'state' => $state, 'finished' => $fin, 'finished_planned' => $fin_plan, 'released' => $ready, 'ready_planned' => $ready_plan );
+function ld3w( $state, $ready, $ready_plan ) {
+	return array( 'state' => $state, 'released' => $ready, 'ready_planned' => $ready_plan );
 }
 $plan = array( 'finished_plan' => '2026-11-22' );
-check_same( 'reached: Finished QT = the cleared day, Ready to ship = the sale day, nothing planned', ld3w( 'released', '2026-11-14', null, '2026-11-27', null ), ld3( $g(), $ctx( $plan ) ) );
-check_same( 'still in a QT tank: Finished QT planned (check-in + the plan\'s move day), Ready to ship planned (its sale day)', ld3w( 'in_quarantine', null, '2026-11-22', null, '2026-12-05' ), ld3( $g( $qt ), $ctx( array_merge( $plan, array( 'clean' => false, 'stayed' => false ) ) ) ) );
-check_same( 'a sale day short of 28 days (the strict rule names no day): Ready to ship planned = that set day', ld3w( 'in_quarantine', null, '2026-11-22', null, '2026-12-04' ), ld3( $g( array_merge( $qt, array( 'sale_ready_date' => '2026-12-04' ) ) ), $ctx( array_merge( $plan, array( 'clean' => false ) ) ) ) );
-check_same( 'no sale day set: Ready to ship planned = the suggested day (check-in + N days)', ld3w( 'in_quarantine', null, '2026-11-22', null, '2026-12-08' ), ld3( $g( array_merge( $qt, array( 'checkin_date' => '2026-11-10', 'sale_ready_date' => null, 'sale_ready_suggested' => '2026-12-08' ) ) ), $ctx( array_merge( $plan, array( 'clean' => false ) ) ) ) );
-check_same( 'X (no sale day, past 28 days, records cannot vouch): checked in, Ready to ship planned = the suggested day', ld3w( 'checked_in', '2026-11-14', null, null, '2026-11-27' ), ld3( $g( array( 'sale_ready_date' => null ) ), $ctx( $plan ) ) );
-check_same( 'O (Coming Soon observation): Ready to ship planned = the moment\'s day', ld3w( 'in_quarantine', '2026-11-14', null, null, '2026-12-10' ), ld3( $g( array( 'sale_ready_date' => null ) ), $ctx( array_merge( $plan, array( 'cs' => true, 'moment_day' => '2026-12-10' ) ) ) ) );
-check_same( 'no plan applies and not cleared: no Finished QT day at all (never a guess)', ld3w( 'in_quarantine', null, null, null, '2026-12-05' ), ld3( $g( $qt ), $ctx( array( 'clean' => false, 'finished_plan' => '' ) ) ) );
-check_same( 'shipped after its sale day: what was true that day (cleared, ready)', ld3w( 'released', '2026-11-14', null, '2026-11-27', null ), ld3( $g(), $ctx( array_merge( $plan, array( 'left' => true, 'sold_day' => '2026-11-28' ) ) ) ) );
-check_same( 'shipped before its sale day: cleared that day, Ready to ship still the planned day', ld3w( 'checked_in', '2026-11-14', null, null, '2026-11-27' ), ld3( $g(), $ctx( array_merge( $plan, array( 'left' => true, 'sold_day' => '2026-11-26' ) ) ) ) );
-check_same( 'shipped, cleared only after it went: Finished QT is the planned day', ld3w( 'checked_in', null, '2026-11-22', null, '2026-11-27' ), ld3( $g( array( 'cleared_date' => '2026-11-29' ) ), $ctx( array_merge( $plan, array( 'left' => true, 'sold_day' => '2026-11-28' ) ) ) ) );
-check_same( 'shipped from a QT tank, never cleared: both planned', ld3w( 'checked_in', null, '2026-11-22', null, '2026-12-05' ), ld3( $g( $qt ), $ctx( array_merge( $plan, array( 'clean' => false, 'left' => true, 'sold_day' => '2026-11-30' ) ) ) ) );
+check_same( 'reached: Ready to ship = the sale day, nothing planned; the cleared day stays inside', ld3w( 'released', '2026-11-27', null ), ld3( $g(), $ctx( $plan ) ) );
+check_same( 'still in a QT tank: Ready to ship planned (its sale day); the planned Clean Room day stays inside', ld3w( 'in_quarantine', null, '2026-12-05' ), ld3( $g( $qt ), $ctx( array_merge( $plan, array( 'clean' => false, 'stayed' => false ) ) ) ) );
+check_same( 'a sale day short of 28 days (the strict rule names no day): Ready to ship planned = that set day', ld3w( 'in_quarantine', null, '2026-12-04' ), ld3( $g( array_merge( $qt, array( 'sale_ready_date' => '2026-12-04' ) ) ), $ctx( array_merge( $plan, array( 'clean' => false ) ) ) ) );
+check_same( 'no sale day set: Ready to ship planned = the suggested day (check-in + N days)', ld3w( 'in_quarantine', null, '2026-12-08' ), ld3( $g( array_merge( $qt, array( 'checkin_date' => '2026-11-10', 'sale_ready_date' => null, 'sale_ready_suggested' => '2026-12-08' ) ) ), $ctx( array_merge( $plan, array( 'clean' => false ) ) ) ) );
+check_same( 'X (no sale day, past 28 days, records cannot vouch): checked in, Ready to ship planned = the suggested day', ld3w( 'checked_in', null, '2026-11-27' ), ld3( $g( array( 'sale_ready_date' => null ) ), $ctx( $plan ) ) );
+check_same( 'O (Coming Soon observation): Ready to ship planned = the moment\'s day', ld3w( 'in_quarantine', null, '2026-12-10' ), ld3( $g( array( 'sale_ready_date' => null ) ), $ctx( array_merge( $plan, array( 'cs' => true, 'moment_day' => '2026-12-10' ) ) ) ) );
+check_same( 'no plan applies and not cleared: the Ready to ship day still planned', ld3w( 'in_quarantine', null, '2026-12-05' ), ld3( $g( $qt ), $ctx( array( 'clean' => false, 'finished_plan' => '' ) ) ) );
+check_same( 'shipped after its sale day: what was true that day (cleared, ready)', ld3w( 'released', '2026-11-27', null ), ld3( $g(), $ctx( array_merge( $plan, array( 'left' => true, 'sold_day' => '2026-11-28' ) ) ) ) );
+check_same( 'shipped before its sale day: Ready to ship still the planned day', ld3w( 'checked_in', null, '2026-11-27' ), ld3( $g(), $ctx( array_merge( $plan, array( 'left' => true, 'sold_day' => '2026-11-26' ) ) ) ) );
+check_same( 'shipped, cleared only after it went: the planned Ready to ship day as it stood', ld3w( 'checked_in', null, '2026-11-27' ), ld3( $g( array( 'cleared_date' => '2026-11-29' ) ), $ctx( array_merge( $plan, array( 'left' => true, 'sold_day' => '2026-11-28' ) ) ) ) );
+check_same( 'shipped from a QT tank, never cleared: Ready to ship planned', ld3w( 'checked_in', null, '2026-12-05' ), ld3( $g( $qt ), $ctx( array_merge( $plan, array( 'clean' => false, 'left' => true, 'sold_day' => '2026-11-30' ) ) ) ) );
 check_same( 'a closed group, the line not gone: still nothing', null, ld3( $g( array( 'status' => 'closed', 'qty_live' => 0 ) ), $ctx( $plan ) ) );
 check_same( 'check-in unknown: still nothing', null, ld3( $g( array( 'checkin_date' => '' ) ), $ctx( $plan ) ) );
 
-/** combine() with only the three days' keys. */
+/** combine() with its day keys (any key naming the Clean Room day is reported). */
 function ld3c( array $groups ) {
 	$out = class_exists( LD_CLASS ) ? call_user_func( array( LD_CLASS, 'combine' ), $groups ) : LD_MISSING;
 	if ( ! is_array( $out ) ) {
 		return $out;
 	}
 	$keep = array();
-	foreach ( array( 'state', 'checked_in', 'finished_qt', 'finished_qt_planned', 'released_on', 'ready_planned' ) as $key ) {
+	foreach ( array( 'state', 'checked_in', 'released_on', 'ready_planned' ) as $key ) {
 		$keep[ $key ] = array_key_exists( $key, $out ) ? $out[ $key ] : 'MISSING';
+	}
+	foreach ( array_keys( $out ) as $key ) {
+		if ( preg_match( '/finish|clear/i', (string) $key ) ) {
+			$keep[ 'LEAK ' . $key ] = $out[ $key ];
+		}
 	}
 	return $keep;
 }
+// Two groups as an older group() gave them, WITH their Clean Room days (finished / finished_planned): combine()
+// and answer() must drop them whatever they are handed.
 $ga = array( 'state' => 'released', 'checkin' => '2026-10-25', 'expected' => null, 'released' => '2026-11-27', 'finished' => '2026-11-14', 'finished_planned' => null, 'ready_planned' => null );
 $gb = array( 'state' => 'in_quarantine', 'checkin' => '2026-11-03', 'expected' => '2026-12-05', 'released' => null, 'finished' => null, 'finished_planned' => '2026-11-18', 'ready_planned' => '2026-12-05' );
-check_same( 'two groups (one ready, one in QT): both Received days, the latest Finished QT and Ready to ship, planned', array( 'state' => 'in_quarantine', 'checked_in' => array( '2026-10-25', '2026-11-03' ), 'finished_qt' => null, 'finished_qt_planned' => '2026-11-18', 'released_on' => null, 'ready_planned' => '2026-12-05' ), ld3c( array( $ga, $gb ) ) );
-check_same( 'two groups both cleared and ready: the latest days, reached', array( 'state' => 'released', 'checked_in' => array( '2026-10-25', '2026-11-03' ), 'finished_qt' => '2026-11-20', 'finished_qt_planned' => null, 'released_on' => '2026-12-01', 'ready_planned' => null ), ld3c( array( $ga, array_merge( $ga, array( 'checkin' => '2026-11-03', 'finished' => '2026-11-20', 'released' => '2026-12-01' ) ) ) ) );
-check_same( 'one group\'s Finished QT not known: the line has none (never half a day)', array( null, null ), ( $x = ld3c( array( $ga, array_merge( $gb, array( 'finished_planned' => null ) ) ) ) ) && is_array( $x ) ? array( $x['finished_qt'], $x['finished_qt_planned'] ) : $x );
-check_same( 'one group already cleared later than the other\'s planned day: the latest day, still planned (not all finished)', array( null, '2026-11-25' ), ( $x = ld3c( array( array_merge( $ga, array( 'finished' => '2026-11-25' ) ), $gb ) ) ) && is_array( $x ) ? array( $x['finished_qt'], $x['finished_qt_planned'] ) : $x );
+check_same( 'two groups (one ready, one in QT): both Received days, the latest Ready to ship, planned; no Clean Room day', array( 'state' => 'in_quarantine', 'checked_in' => array( '2026-10-25', '2026-11-03' ), 'released_on' => null, 'ready_planned' => '2026-12-05' ), ld3c( array( $ga, $gb ) ) );
+check_same( 'two groups both cleared and ready: the latest Ready to ship day, reached; no Clean Room day', array( 'state' => 'released', 'checked_in' => array( '2026-10-25', '2026-11-03' ), 'released_on' => '2026-12-01', 'ready_planned' => null ), ld3c( array( $ga, array_merge( $ga, array( 'checkin' => '2026-11-03', 'finished' => '2026-11-20', 'released' => '2026-12-01' ) ) ) ) );
 
 $ans = ld( 'answer', 'Walk Firefish', ld3c_raw( array( $ga, $gb ) ), array( 'Invented Isle', 'invented isle', ' Coral  Bay ' ) );
 /** The values of $keys in $x ('MISSING' for a key it lacks, null kept). */
@@ -906,10 +928,11 @@ function ld3c_raw( array $groups ) {
 	return class_exists( LD_CLASS ) ? call_user_func( array( LD_CLASS, 'combine' ), $groups ) : null;
 }
 check_same( 'answer(): exactly the allowed keys, in order', LD_KEYS, is_array( $ans ) ? array_keys( $ans ) : $ans );
-check_same( 'answer(): in QT: state in_quarantine, Finished QT and Ready to ship planned, nothing reached', array( 'in_quarantine', null, '2026-11-18', null, '2026-12-05' ), ldk( $ans, array( 'state', 'finished_qt', 'finished_qt_planned', 'ready', 'ready_planned' ) ) );
+check_same( 'answer(): in QT: state in_quarantine, Ready to ship planned, nothing reached', array( 'in_quarantine', null, '2026-12-05' ), ldk( $ans, array( 'state', 'ready', 'ready_planned' ) ) );
 check_same( 'answer(): the origins cleaned, each once (case aside)', array( 'Invented Isle', 'Coral Bay' ), is_array( $ans ) ? ( $ans['origin'] ?? 'MISSING' ) : $ans );
 $ready = ld( 'answer', 'Walk Blue Tang', ld3c_raw( array( $ga ) ) );
-check_same( 'answer(): ready: state "ready" (never "released"), Ready to ship reached, no planned day, no origin', array( 'ready', '2026-11-14', null, '2026-11-27', null, array() ), ldk( $ready, array( 'state', 'finished_qt', 'finished_qt_planned', 'ready', 'ready_planned', 'origin' ) ) );
+check_same( 'answer(): ready: state "ready" (never "released"), Ready to ship reached, no planned day, no origin', array( 'ready', '2026-11-27', null, array() ), ldk( $ready, array( 'state', 'ready', 'ready_planned', 'origin' ) ) );
+check( 'answer(): neither the cleared day (11-14) nor the planned Clean Room day (11-18) is anywhere in it', is_array( $ans ) && is_array( $ready ) && ! preg_match( '/11-14|11-18|finish|clear/i', (string) json_encode( array( $ans, $ready ) ) ), (string) json_encode( array( $ans, $ready ) ) );
 
 /* ====================================================================== */
 echo "14. Where the fish came from (origin, pure)\n";
@@ -955,7 +978,8 @@ $d60 = ld_order( 3060 );
 $x60 = is_array( $d60 ) ? ( $d60[ (string) $i60->get_id() ] ?? null ) : null;
 $x61 = is_array( $d60 ) ? ( $d60[ (string) $i61->get_id() ] ?? null ) : null;
 $x62 = is_array( $d60 ) ? ( $d60[ (string) $i62->get_id() ] ?? null ) : null;
-check_same( 'a line over two groups: both Received days; Finished QT planned (11-20 + 15 = 12-05, 14 Day CM, the building\'s plan); Ready to ship the latest, planned', array( array( '2026-10-25', '2026-11-20' ), null, '2026-12-05', null, '2026-12-18' ), is_array( $x60 ) ? ldk( $x60, array( 'checked_in', 'finished_qt', 'finished_qt_planned', 'ready', 'ready_planned' ) ) : $d60 );
+check_same( 'a line over two groups: both Received days; Ready to ship the latest, planned', array( array( '2026-10-25', '2026-11-20' ), null, '2026-12-18' ), is_array( $x60 ) ? ldk( $x60, array( 'checked_in', 'ready', 'ready_planned' ) ) : $d60 );
+check_same( '… the planned Clean Room day (11-20 + 15 = 12-05, 14 Day CM, the building\'s plan) is a staff day only: plan_for() has it, the answer does not', array( '2026-12-05', false ), array( ld_plan_day( $fake, $w2 ), false !== strpos( (string) json_encode( $x60 ), '12-05' ) ) );
 check_same( '… its two origins, cleaned, from the groups\' fish orders', array( 'Invented Isle', 'Coral Bay' ), is_array( $x60 ) ? ( $x60['origin'] ?? 'MISSING' ) : $d60 );
 check_same( 'a group whose fish order has no origin (no fish order at all): no origin', array(), is_array( $x61 ) ? ( $x61['origin'] ?? 'MISSING' ) : $d60 );
 check_same( '… its Ready to ship: the suggested day (11-21 + 28 = 12-19), planned', '2026-12-19', is_array( $x61 ) ? ( $x61['ready_planned'] ?? 'MISSING' ) : $d60 );
@@ -974,7 +998,7 @@ $was = $fake->buildings[ $bld ]['schedule'] ?? '';
 $fake->buildings[ $bld ]['schedule'] = '14 Day CF';
 ld_reset();
 $x62 = ld_order( 3060 )[ (string) $i62->get_id() ] ?? null;
-check_same( 'the building runs 14 Day CF (move on day 15): Finished QT planned 11-20 + 14 = 12-04', '2026-12-04', is_array( $x62 ) ? ( $x62['finished_qt_planned'] ?? 'MISSING' ) : $x62 );
+check_same( 'the building runs 14 Day CF (move on day 15): the staff\'s planned Clean Room day 11-20 + 14 = 12-04; the line\'s Ready to ship unchanged', array( '2026-12-04', '2026-12-18', LD_KEYS ), array( ld_plan_day( $fake, $w2 ), is_array( $x62 ) ? ( $x62['ready_planned'] ?? 'MISSING' ) : $x62, is_array( $x62 ) ? array_keys( $x62 ) : $x62 ) );
 $fake->buildings[ $bld ]['schedule'] = $was;
 
 // The owner's setting "Show where fish came from (origin) to customers".
@@ -1004,7 +1028,7 @@ echo "17. Review of the three days (findings 1, 3, 6, 7, 8 and the guards no tes
 $cm = $seeds['14 Day CM'];
 $cf = $seeds['14 Day CF'];
 // M1: a cleared day before the check-in is no Finished QT day.
-check_same( 'a cleared day before the check-in (records wrong): not reached; the planned day instead', array( null, '2026-11-22' ), ldk( ld3( $g( array( 'checkin_date' => '2026-11-07', 'cleared_date' => '2026-11-01', 'sale_ready_date' => '2026-12-05' ) ), $ctx( $plan ) ), array( 'finished', 'finished_planned' ) ) );
+check_same( 'a cleared day before the check-in (records wrong): never a reached day; Ready to ship planned, no Clean Room day', ld3w( 'in_quarantine', null, '2026-12-05' ), ld3( $g( array( 'checkin_date' => '2026-11-07', 'cleared_date' => '2026-11-01', 'sale_ready_date' => '2026-12-05' ) ), $ctx( $plan ) ) );
 // M4: the first move step by day, wherever it is listed.
 check_same( 'move_day(): two move steps listed late-first: the earlier day', 16, ld( 'move_day', array( Protocol::step( 'Move to the Clean Room', 'other', 20 ), Protocol::step( 'Bath, then move to the Clean Room', 'water_change', 16 ) ) ) );
 // Finding 6: a renamed move step, and a plan with no move step at all.
@@ -1021,7 +1045,7 @@ check_same( '… no sale day set back then: the suggested day', '2026-12-13', ld
 // M12, M15: a line never shows half a day, and never a day both reached and planned.
 $gq1 = array( 'state' => 'in_quarantine', 'checkin' => '2026-11-03', 'expected' => null, 'released' => null, 'finished' => null, 'finished_planned' => '2026-11-18', 'ready_planned' => '2026-12-05' );
 check_same( 'combine(): one group with no Ready to ship day: the line has none', array( null ), ldk( ld3c( array( $gq1, array_merge( $gq1, array( 'checkin' => '2026-11-04', 'ready_planned' => null ) ) ) ), array( 'ready_planned' ) ) );
-check_same( 'answer(): a Finished QT day both reached and planned: only the reached one', array( '2026-11-20', null ), ldk( ld( 'answer', 'Walk Goby', array( 'state' => 'in_quarantine', 'checked_in' => array( '2026-11-03' ), 'expected_release' => null, 'released_on' => null, 'finished_qt' => '2026-11-20', 'finished_qt_planned' => '2026-11-25', 'ready_planned' => '2026-12-05' ) ), array( 'finished_qt', 'finished_qt_planned' ) ) );
+check_same( 'answer(): handed a Clean Room day both reached and planned (an older combine()): it copies neither out', array( LD_KEYS, '2026-12-05' ), ( $xg = ld( 'answer', 'Walk Goby', array( 'state' => 'in_quarantine', 'checked_in' => array( '2026-11-03' ), 'expected_release' => null, 'released_on' => null, 'finished_qt' => '2026-11-20', 'finished_qt_planned' => '2026-11-25', 'ready_planned' => '2026-12-05' ) ) ) && is_array( $xg ) ? array( array_keys( $xg ), $xg['ready_planned'] ) : $xg );
 // Finding 7: the origin is a place, cut at a word.
 check_same( 'origin(): a script\'s text is dropped with its tags', 'Invented Isle', ld( 'origin', '<script>x</script>Invented <style>b{}</style>Isle' ) );
 check_same( 'origin(): a box or section label is no place: "" (BOX NO 3, Box 12, box/section 4, Section B, #7, 12)', array( '', '', '', '', '', '' ), array_map( function ( $v ) { return ld( 'origin', $v ); }, array( 'BOX NO 3', 'Box 12', 'box/section 4', 'Section B', '#7', '12' ) ) );
@@ -1039,8 +1063,8 @@ $i70  = $o70->add_item( 'Walk Wrasse', 1, null, array( '_fh_invoice_fish' => '1'
 $fake->record_event( $w5, array( 'type' => 'sold', 'qty' => 1, 'note' => Reserve::note( 3070, 'i:' . $i70->get_id() ), 'event_at' => Store::site_noon_utc( '2026-12-02' ) ), $today, $settings );
 ld_reset();
 $x70 = ld_order( 3070 )[ (string) $i70->get_id() ] ?? null;
-$k3  = array( 'state', 'finished_qt', 'finished_qt_planned', 'ready', 'ready_planned' );
-check_same( 'shipped 12-02 from a QT tank: Finished QT planned 11-30, Ready to ship planned 12-16', array( 'checked_in', null, '2026-11-30', null, '2026-12-16' ), ldk( $x70, $k3 ) );
+$k3  = array( 'state', 'ready', 'ready_planned' );
+check_same( 'shipped 12-02 from a QT tank: Ready to ship planned 12-16 (no Clean Room day: the planned 11-30 stays inside)', array( 'checked_in', null, '2026-12-16', false ), array_merge( ldk( $x70, $k3 ), array( false !== strpos( (string) json_encode( $x70 ), '11-30' ) ) ) );
 $GLOBALS['fh_now'] = '2026-12-23 12:00:00';
 $fake->record_event( $w5, array( 'type' => 'move', 'from_tank_id' => $fake->tank_by_number( 522 )['id'], 'to_tank_id' => $fake->tank_by_number( 121 )['id'], 'event_at' => Store::site_noon_utc( '2026-12-10' ) ), '2026-12-23', $settings );
 $fake->record_event( $w5, array( 'type' => 'note', 'note' => Replay::NOTE_SALE_READY . '2026-12-20', 'event_at' => Store::site_noon_utc( '2026-12-10' ) ), '2026-12-23', $settings );
@@ -1050,14 +1074,8 @@ $fake->buildings[ $bld_c ]['schedule'] = 'Trifecta'; // The building it is in NO
 ld_reset();
 $store->calls = array();
 $x70 = ld_order( 3070 )[ (string) $i70->get_id() ] ?? null;
-check_same( '… on 12-23, after the group was cleared 12-10 (into a building on another plan) and its sale day moved to 12-20: the same days as the day it went', array( 'checked_in', null, '2026-11-30', null, '2026-12-16' ), ldk( $x70, $k3 ) );
+check_same( '… on 12-23, after the group was cleared 12-10 (into a building on another plan) and its sale day moved to 12-20: the same day as the day it went, and never the 12-10 move', array( 'checked_in', null, '2026-12-16', false ), array_merge( ldk( $x70, $k3 ), array( false !== strpos( (string) json_encode( $x70 ), '12-10' ) ) ) );
 $fake->buildings[ $bld_c ]['schedule'] = $was_c;
-$tz_t = new DateTimeZone( 'America/Chicago' );
-$mv   = array(
-	array( 'id' => 1, 'type' => 'move', 'from_tank_id' => 5, 'to_tank_id' => 6, 'event_at' => '2026-11-20 18:00:00' ),
-	array( 'id' => 2, 'type' => 'move', 'from_tank_id' => 6, 'to_tank_id' => 7, 'event_at' => '2026-12-10 18:00:00' ),
-);
-check_same( 'tank_on(): the tank of the last move by that day, else the one the next move left, else the tank now', array( 6, 5, 7, 9 ), array( \FisHotel\Misc\Sections\Clean_Room\Line_Dates_Shop::tank_on( $mv, '2026-12-02', $tz_t, 7 ), \FisHotel\Misc\Sections\Clean_Room\Line_Dates_Shop::tank_on( $mv, '2026-11-01', $tz_t, 7 ), \FisHotel\Misc\Sections\Clean_Room\Line_Dates_Shop::tank_on( $mv, '2026-12-20', $tz_t, 7 ), \FisHotel\Misc\Sections\Clean_Room\Line_Dates_Shop::tank_on( array(), '2026-12-02', $tz_t, 9 ) ) );
 check_same( '… the sale-day notes read in ONE call, only because a line left', 1, count( array_keys( $store->names(), 'sale_note_events', true ) ) );
 $GLOBALS['fh_now'] = '2026-12-02 12:00:00';
 
@@ -1082,7 +1100,7 @@ $w7  = ld_group( $fake, 803, 'Walk Wrasse', 1, '2026-11-20', null, null, 902 );
 $o72 = fh_shop_order( new WC_Order( 3072, 'processing', array(), time() - 3600 ) );
 $i72 = $o72->add_item( 'Walk Wrasse', 1, null, array( '_fh_invoice_fish' => '1', Reserve::META => json_encode( array( $w7 => 1 ) ) ) );
 ld_reset();
-check_same( 'in a temporary tank set up 11-25 on 14 Day CF (move day 15): Finished QT planned 12-09', '2026-12-09', ld_order( 3072 )[ (string) $i72->get_id() ]['finished_qt_planned'] ?? 'MISSING' );
+check_same( 'in a temporary tank set up 11-25 on 14 Day CF (move day 15): the staff\'s planned Clean Room day 12-09; not in the line\'s answer', array( '2026-12-09', false ), array( ld_plan_day( $fake, $w7 ), false !== strpos( (string) json_encode( ld_order( 3072 ) ), '12-09' ) ) );
 // M26: no tank known: the default plan.
 $bld3 = (int) ( $fake->tank_by_number( 523 )['building']['id'] ?? 0 );
 $was3 = $fake->buildings[ $bld3 ]['schedule'] ?? '';
@@ -1091,15 +1109,15 @@ $w6  = ld_group( $fake, 803, 'Walk Wrasse', 1, '2026-11-18', null, null, 523 );
 $o73 = fh_shop_order( new WC_Order( 3073, 'processing', array(), time() - 3600 ) );
 $i73 = $o73->add_item( 'Walk Wrasse', 1, null, array( '_fh_invoice_fish' => '1', Reserve::META => json_encode( array( $w6 => 1 ) ) ) );
 ld_reset();
-check_same( 'its tank\'s building runs 14 Day CF: Finished QT planned 11-18 + 14 = 12-02', '2026-12-02', ld_order( 3073 )[ (string) $i73->get_id() ]['finished_qt_planned'] ?? 'MISSING' );
+check_same( 'its tank\'s building runs 14 Day CF: the staff\'s planned Clean Room day 11-18 + 14 = 12-02', '2026-12-02', ld_plan_day( $fake, $w6 ) );
 $fake->stays[ $w6 ]['tank_id'] = null;
 ld_reset();
-check_same( 'no tank known: the default plan (14 Day CM, day 16): 12-03', '2026-12-03', ld_order( 3073 )[ (string) $i73->get_id() ]['finished_qt_planned'] ?? 'MISSING' );
+check_same( 'no tank known: the default plan (14 Day CM, day 16): 12-03', '2026-12-03', ld_plan_day( $fake, $w6 ) );
 $fake->buildings[ $bld3 ]['schedule'] = $was3;
 // Finding 6 on the records: a Trifecta building still gives a Finished QT day.
 $fake->buildings[ $bld ]['schedule'] = 'Trifecta';
 ld_reset();
-check_same( 'the building runs Trifecta: Finished QT planned = the day its plan ends (11-20 + 14 = 12-04)', array( '2026-12-04' ), ldk( ld_order( 3060 )[ (string) $i62->get_id() ] ?? null, array( 'finished_qt_planned' ) ) );
+check_same( 'the building runs Trifecta: the staff\'s planned Clean Room day = the day its plan ends (11-20 + 14 = 12-04)', '2026-12-04', ld_plan_day( $fake, $w2 ) );
 $fake->buildings[ $bld ]['schedule'] = $was;
 
 // Finding 8: a group re-identified as another fish no longer dates the line.
@@ -1150,5 +1168,85 @@ if ( function_exists( 'fishotel_cleanroom_dates_shown' ) ) {
 }
 $cr_src = (string) file_get_contents( FISHOTEL_MISC_PATH . 'includes/sections/clean-room/class-clean-room.php' );
 check( 'the contract no longer says the days go into e-mails or the PDF', false === strpos( $cr_src, 'in the e-mails and on the PDF' ) );
+
+
+/* ====================================================================== */
+echo "18. The Clean Room day — real or planned — never leaves Misc for a customer's page\n";
+
+$GLOBALS['fh_now'] = '2026-12-02 12:00:00';
+update_option( Clean_Room::OPTION_KEY, array_merge( Settings::DEFAULTS, array( 'public_dates' => true ) ) );
+$settings = Settings::get();
+ld_use_store( $store );
+// Three groups, each with its own Clean Room day that no customer may read:
+$h_r = ld_group( $fake, 811, 'Hide Ready Tang', 1, '2026-10-29', '2026-11-13', '2026-11-28', 524, 122 ); // Moved 11-13, ready 11-28.
+$h_q = ld_group( $fake, 812, 'Hide Spa Goby', 1, '2026-11-15', null, '2026-12-19', 524 );               // Still in the Spa, ready 12-19.
+$h_l = ld_group( $fake, 813, 'Hide Late Wrasse', 1, '2026-10-20', '2026-11-21', '2026-12-01', 524, 122 ); // Moved LATE (11-21), ready 12-01.
+$cr_days = array(
+	'Ready Tang moved'          => '2026-11-13',
+	'Late Wrasse moved'         => '2026-11-21',
+	'Ready Tang move planned'   => ld_plan_day( $fake, $h_r ),
+	'Spa Goby move planned'     => ld_plan_day( $fake, $h_q ),
+	'Late Wrasse move planned'  => ld_plan_day( $fake, $h_l ),
+);
+check( 'the staff still have every one of those days: the real ones on record, the planned ones from the plan', array( '2026-11-13', '2026-11-21' ) === array( $fake->stay( $h_r, $today, $settings )['cleared_date'], $fake->stay( $h_l, $today, $settings )['cleared_date'] ) && 5 === count( array_filter( $cr_days, array( Public_Facts::class, 'is_day' ) ) ), json_encode( $cr_days ) );
+$shown_days = array( '2026-10-29', '2026-11-15', '2026-10-20', '2026-11-28', '2026-12-19', '2026-12-01' );
+check( '(the test\'s own guard) no Clean Room day is also a day a customer may read', ! array_intersect( array_values( $cr_days ), $shown_days ), json_encode( $cr_days ) );
+
+$o80 = fh_shop_order( new WC_Order( 3080, 'processing', array(), time() - 3600 ) );
+$i80 = $o80->add_item( 'Hide Ready Tang', 1, null, array( '_fh_invoice_fish' => '1', Reserve::META => json_encode( array( $h_r => 1 ) ) ) );
+$i81 = $o80->add_item( 'Hide Spa Goby', 1, null, array( '_fh_invoice_fish' => '1', Reserve::META => json_encode( array( $h_q => 1 ) ) ) );
+$i82 = $o80->add_item( 'Hide Late Wrasse', 1, null, array( '_fh_invoice_fish' => '1', Reserve::META => json_encode( array( $h_l => 1 ) ) ) );
+$GLOBALS['fh_invoice_lines'][970]             = array( array( 'id' => 71, 'kind' => 'fish', 'name' => 'Hide Spa Goby', 'qty' => 1, 'stay_id' => $h_q, 'product_id' => 812, 'invoice_id' => 47 ), array( 'id' => 72, 'kind' => 'fish', 'name' => 'Hide Late Wrasse', 'qty' => 1, 'stay_id' => $h_l, 'product_id' => 813, 'invoice_id' => 47 ) );
+$GLOBALS['fh_meta'][970]['_fh_invoice_lines'] = json_encode( array( array( 'name' => 'Hide Spa Goby', 'qty' => 1, 'price' => 30, 'kind' => 'fish' ), array( 'name' => 'Hide Late Wrasse', 'qty' => 1, 'price' => 30, 'kind' => 'fish' ) ) );
+ld_reset();
+$o_ans = ld_order( 3080 );
+$v_ans = ld_invoice( 970 );
+$all   = array();
+foreach ( array( $o_ans, $v_ans ) as $set ) {
+	foreach ( is_array( $set ) ? $set : array() as $one ) {
+		$all[] = $one;
+	}
+}
+check_same( 'five public line answers (three order lines, two invoice lines)', 5, count( $all ) );
+$bad_keys = array();
+foreach ( $all as $one ) {
+	if ( ! is_array( $one ) || LD_KEYS !== array_keys( $one ) ) {
+		$bad_keys[] = is_array( $one ) ? array_keys( $one ) : $one;
+	}
+}
+check_same( 'every public answer has exactly name, state, checked_in, ready, ready_planned, origin — no key for a Clean Room day', array(), $bad_keys );
+check_same( 'Line_Dates::ANSWER_KEYS, the allow-list, is those six', LD_KEYS, constant( LD_CLASS . '::ANSWER_KEYS' ) );
+$blob = (string) json_encode( array( $o_ans, $v_ans ), JSON_UNESCAPED_SLASHES );
+check( 'no key or word for it: "finish", "clear", "move", "clean room"', ! preg_match( '/finish|clear|move|clean ?room/i', $blob ), $blob );
+$hits = array();
+foreach ( $cr_days as $what => $day ) {
+	$t = strtotime( $day . ' 12:00:00 UTC' );
+	foreach ( array( $day, substr( $day, 5 ), gmdate( 'm/d', $t ), gmdate( 'n/j', $t ), gmdate( 'm-d-y', $t ), gmdate( 'm/d/y', $t ), gmdate( 'Ymd', $t ), gmdate( 'M j', $t ), gmdate( 'F j', $t ), (string) $t ) as $form ) {
+		if ( false !== stripos( $blob, $form ) ) {
+			$hits[] = $what . ' as ' . $form;
+		}
+	}
+}
+check_same( 'none of the five Clean Room days, in any written form, is anywhere in what a customer page is handed', array(), $hits );
+// The customer's "Finished QT" is the Ready to ship day, reached or planned — exactly as before.
+$k = array( 'state', 'checked_in', 'ready', 'ready_planned' );
+check_same( 'Hide Ready Tang: ready, Received 10-29, Ready to ship 11-28 (reached)', array( 'ready', array( '2026-10-29' ), '2026-11-28', null ), ldk( $o_ans[ (string) $i80->get_id() ] ?? null, $k ) );
+check_same( 'Hide Spa Goby: in quarantine, Received 11-15, Ready to ship 12-19 (planned)', array( 'in_quarantine', array( '2026-11-15' ), null, '2026-12-19' ), ldk( $o_ans[ (string) $i81->get_id() ] ?? null, $k ) );
+check_same( 'Hide Late Wrasse (moved late): ready, Received 10-20, Ready to ship 12-01 (reached) — the late move shows nowhere', array( 'ready', array( '2026-10-20' ), '2026-12-01', null ), ldk( $o_ans[ (string) $i82->get_id() ] ?? null, $k ) );
+check_same( 'the invoice\'s own page: the same days for its two lines', array( array( 'in_quarantine', array( '2026-11-15' ), null, '2026-12-19' ), array( 'ready', array( '2026-10-20' ), '2026-12-01', null ) ), array( ldk( $v_ans[0] ?? null, $k ), ldk( $v_ans[1] ?? null, $k ) ) );
+// At the source: the builders themselves carry no Clean Room day.
+$hq_stay = $fake->stay( $h_q, $today, $settings );
+$g_out   = ld( 'group', $hq_stay, array( 'today' => $today, 'finished_plan' => $cr_days['Spa Goby move planned'] ) );
+$g_raw   = class_exists( LD_CLASS ) ? call_user_func( array( LD_CLASS, 'group' ), $hq_stay, array( 'today' => $today, 'finished_plan' => $cr_days['Spa Goby move planned'] ) ) : null;
+$c_raw   = ld3c_raw( array( $g_raw ) );
+check( 'group() and combine() carry no Clean Room day, even when handed the planned one', is_array( $g_raw ) && is_array( $c_raw ) && ! preg_match( '/finish|clear/i', implode( ' ', array_merge( array_keys( $g_raw ), array_keys( $c_raw ) ) ) ) && false === strpos( (string) json_encode( array( $g_raw, $c_raw ) ), $cr_days['Spa Goby move planned'] ), (string) json_encode( array( $g_raw, $c_raw ) ) );
+$ld_src  = (string) file_get_contents( FISHOTEL_MISC_PATH . 'includes/sections/clean-room/class-line-dates.php' );
+$lds_src = (string) file_get_contents( FISHOTEL_MISC_PATH . 'includes/sections/clean-room/class-line-dates-shop.php' );
+check( 'the answer builder never reads a finished / cleared key into the answer', ! preg_match( "/'finished_qt(_planned)?'\s*=>/", $ld_src ) && ! preg_match( "/'finished(_planned)?'\]\s*=/", $ld_src ) );
+check( 'Line_Dates_Shop no longer works out a planned Clean Room day for a customer\'s line (only plan_for() for the staff)', false === strpos( $lds_src, "'finished_plan'" ) );
+$cr_src = (string) file_get_contents( FISHOTEL_MISC_PATH . 'includes/sections/clean-room/class-clean-room.php' );
+check( 'the theme contract (fishotel_cleanroom_order_dates()) lists no Clean Room key', false === strpos( $cr_src, "'finished_qt'" ) && false === strpos( $cr_src, "'finished_qt_planned'" ) );
+$settings_view = (string) file_get_contents( FISHOTEL_MISC_PATH . 'includes/sections/clean-room/views/settings.php' );
+check( 'Settings: "Show real quarantine dates…" says customers read the Ready to ship day as "Finished QT", and never the Clean Room day', false !== strpos( $settings_view, 'Customers never see the day the fish moved to a Clean Room tank' ) && false === strpos( $settings_view, 'the day it was received and the day it finished QT' ) );
 
 fh_finish();
