@@ -16,6 +16,8 @@
  * @var object $store        The store (the pull list's pickers).
  * @var array  $settings     Settings.
  * @var string $flash        What a correction just did ('' = nothing).
+ * @var array  $past_due     Past_Due::todo_list(): the groups ACTION NEEDED (each with what to do, linked to its row on the
+ *                           Fish groups tab) and the count of unrecorded Finished QT days (one line).
  */
 
 defined( 'ABSPATH' ) || exit;
@@ -24,6 +26,7 @@ use FisHotel\Misc\Dates;
 use FisHotel\Misc\Sections\Clean_Room\Admin_Temp;
 use FisHotel\Misc\Sections\Clean_Room\Clean_Room;
 use FisHotel\Misc\Sections\Clean_Room\Layout;
+use FisHotel\Misc\Sections\Clean_Room\Past_Due;
 
 $fh_left  = (int) $list['left'];
 $fh_total = (int) $list['total'];
@@ -70,6 +73,29 @@ $fh_total = (int) $list['total'];
 			<strong><?php echo esc_html( $list['fast']['text'] ); ?></strong>
 			<?php echo esc_html( $list['fast']['hint'] ); ?>
 		</p>
+	<?php endif; ?>
+
+	<?php $fh_late = isset( $past_due ) && is_array( $past_due ) ? $past_due : array( 'groups' => array(), 'record' => 0 ); ?>
+	<?php if ( $fh_late['groups'] || (int) $fh_late['record'] > 0 ) : // ACTION NEEDED: a planned day customers see has passed — the most overdue first. ?>
+		<section class="fh-cr-pastdue-list" aria-labelledby="fh-cr-pastdue-head">
+			<h2 id="fh-cr-pastdue-head"><span class="fh-cr-action"><?php echo esc_html( Past_Due::words()['label'] ); ?></span> <?php esc_html_e( 'Past due', 'fishotel-misc-plugin' ); ?></h2>
+			<ul>
+				<?php foreach ( $fh_late['groups'] as $fh_group ) : ?>
+					<li>
+						<a href="<?php echo esc_url( $fh_group['url'] ); ?>"><strong><?php echo esc_html( $fh_group['name'] ); ?></strong><?php echo $fh_group['tank'] > 0 ? ' · ' . esc_html( sprintf( /* translators: %d: tank number */ __( 'tank %d', 'fishotel-misc-plugin' ), (int) $fh_group['tank'] ) ) : ''; ?> &rarr;</a>
+						<?php foreach ( $fh_group['reasons'] as $fh_reason ) : ?>
+							<span class="fh-cr-pastdue fh-cr-pastdue--block"><?php echo esc_html( $fh_reason['text'] ); ?></span>
+						<?php endforeach; ?>
+					</li>
+				<?php endforeach; ?>
+				<?php if ( (int) $fh_late['record'] > 0 ) : // Old fish whose Finished QT day was never written down: one line, so they never flood the list. ?>
+					<li>
+						<a href="<?php echo esc_url( $fh_late['record_url'] ); ?>"><strong><?php echo esc_html( Past_Due::record_text( (int) $fh_late['record'] ) ); ?></strong> &rarr;</a>
+						<span class="fh-cr-pastdue fh-cr-pastdue--block"><?php echo esc_html( Past_Due::record_todo() ); ?></span>
+					</li>
+				<?php endif; ?>
+			</ul>
+		</section>
 	<?php endif; ?>
 
 	<?php include Clean_Room::path() . 'views/pull-today.php'; // Reserved → Pull today → Shipped: which tank each fish of today's boxes comes out of. ?>

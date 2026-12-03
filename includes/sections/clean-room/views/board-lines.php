@@ -26,6 +26,7 @@ use FisHotel\Misc\Sections\Clean_Room\Admin_Reserve;
 use FisHotel\Misc\Sections\Clean_Room\Board_Lines;
 use FisHotel\Misc\Sections\Clean_Room\Front_Desk;
 use FisHotel\Misc\Sections\Clean_Room\Holds;
+use FisHotel\Misc\Sections\Clean_Room\Past_Due;
 use FisHotel\Misc\Sections\Clean_Room\Reserve;
 use FisHotel\Misc\Sections\Clean_Room\Reserve_Shop;
 use FisHotel\Misc\Sections\Clean_Room\Settings;
@@ -56,7 +57,9 @@ if ( ! isset( $fh_hold_on ) ) {
 		$fh_invoices = Admin::invoice_html( $fh_sum ); // "1 held for <customer>'s invoice (12/1/26), not paid yet" → the invoice.
 		$fh_second   = Admin::second_badge_html( Board_Lines::badge_stay( $fh_line ) ); // On an invoice beside another badge: under the row, so the columns keep their width.
 		$fh_over     = Admin::over_html( $fh_line['stays'], true ); // "1 more on invoices than here": a fish promised twice (the sentence in its tooltip).
-		$fh_notes    = $fh_groups > 1 || $fh_line['unknown'] || ( $fh_line['size'] && ! $fh_line['size']['standard'] ) || $fh_line['in_spa'] || '' !== $fh_sale || '' !== $fh_reserved || '' !== $fh_invoices || '' !== $fh_over;
+		$fh_late     = Past_Due::of_line( $fh_line['stays'] ); // ACTION NEEDED: what is past due and what to do (red, under the row).
+		$fh_in_spa   = $fh_line['in_spa'] && ! in_array( Past_Due::READY_SPA, array_column( $fh_late, 'case' ), true ); // The red line says it instead.
+		$fh_notes    = $fh_groups > 1 || $fh_line['unknown'] || ( $fh_line['size'] && ! $fh_line['size']['standard'] ) || $fh_in_spa || '' !== $fh_sale || '' !== $fh_reserved || '' !== $fh_invoices || '' !== $fh_over || $fh_late;
 		?>
 		<li class="<?php echo esc_attr( $fh_class ); ?>">
 			<button type="button" class="fh-cr-cardline__name" aria-expanded="false" aria-controls="<?php echo esc_attr( $fh_more ); ?>"><?php echo esc_html( $fh_line['species'] ); ?></button>
@@ -64,7 +67,7 @@ if ( ! isset( $fh_hold_on ) ) {
 			<span class="fh-cr-cardline__qty">&times;&nbsp;<?php echo esc_html( $fh_line['qty'] ); ?></span>
 			<span class="fh-cr-cardline__day"><?php echo esc_html( $fh_day ); ?></span>
 			<?php // Every fish of the line reserved: RESERVED (Reserve::state() over the whole line). ?>
-			<span class="fh-cr-cardline__state"><?php echo Admin::badge_html( Board_Lines::badge_stay( $fh_line ), false, false ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped by badge_html(). ?></span>
+			<span class="fh-cr-cardline__state"><?php echo Admin::badge_html( Board_Lines::badge_stay( $fh_line ), false, false ) . Admin::action_html( $fh_late ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped by badge_html() and action_html(). ACTION NEEDED under the badge, in its own cell. ?></span>
 			<?php if ( $fh_notes ) : ?>
 				<span class="fh-cr-cardline__notes">
 					<?php if ( $fh_groups > 1 ) : ?>
@@ -74,7 +77,8 @@ if ( ! isset( $fh_hold_on ) ) {
 					<?php if ( $fh_line['size'] && ! $fh_line['size']['standard'] ) : ?>
 						<span class="fh-cr-warn"><?php esc_html_e( 'not a standard size', 'fishotel-misc-plugin' ); ?></span>
 					<?php endif; ?>
-					<?php if ( $fh_line['in_spa'] ) : ?>
+					<?php echo Admin::past_due_html( $fh_late ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped by past_due_html(). ?>
+					<?php if ( $fh_in_spa ) : ?>
 						<span class="fh-cr-warn"><?php echo esc_html( Admin::sale_words( $fh_first )['warning'] ); ?></span>
 					<?php endif; ?>
 					<?php if ( '' !== $fh_sale ) : ?>

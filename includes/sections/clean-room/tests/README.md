@@ -84,6 +84,8 @@ php  includes/sections/clean-room/tests/board-lines-test.php
 php  includes/sections/clean-room/tests/public-facts-test.php
 php  includes/sections/clean-room/tests/public-store-test.php
 php  includes/sections/clean-room/tests/line-dates-test.php
+php  includes/sections/clean-room/tests/past-due-test.php
+node includes/sections/clean-room/tests/past-due.test.js
 php  includes/sections/coming-soon/tests/moment-test.php
 php  includes/sections/clean-room/tests/public-store-review-test.php
 php  includes/sections/coming-soon/tests/moment-review-test.php
@@ -1579,6 +1581,35 @@ system temp directory (`FH_TEST_TMP` overrides).
   two columns up to the badge, on a wide one its own; a long size is cut
   in its column; the ▸ that says a line opens hangs in the card's margin
   and takes no room from the name.
+- **past-due-test.php** — ACTION NEEDED (0.46.30, `Past_Due`): the rule
+  itself — (a) Finished QT planned and passed while in a Spa tank, not on
+  the day itself, not before Received, not once recorded; (b) the Ready to
+  ship day come while in a Spa tank, not in a Clean Room tank; (a) and (b)
+  together; (c) no set day and the suggested day passed (a set day before
+  Received counts as none), not on the day itself; (d) in a Clean Room
+  tank with no Finished QT day (status in QT, finished QT on an unknown
+  day, READY too); never a closed group, one with no fish left, one with
+  no Received day — with each sentence word for word; the planned day is
+  the customer pill's own (`Line_Dates_Shop::plan_for()`, the default plan
+  and a building running 14 Day CF, and the pill shows the same day);
+  through the in-memory room: nine groups, each case and the ones that
+  are never past due; it goes away when the goby moves to a Clean Room
+  tank, the wrasse gets its day and the angel its Finished QT day;
+  nothing stored; the Fish groups tab's filter (all / record) and its
+  rows (the tag, the sentence, the red line instead of the amber
+  warning); the Board (the red "N past due" counter linking to the
+  filter, the old amber counter gone, the marked cards, the tag under the
+  badge in its own cell, the legend); Systems' To do tab (one line per
+  group linked to its row, ONE line for the old fish); the phone's
+  occupants; the product box; the Today lines (the most overdue first,
+  red, under Fish room, linked to the group, 160 characters at most, the
+  (d) ones as one line with a count, eight then "N more", replaced never
+  doubled, the Today page's 24 lines); the customer answer unchanged;
+  the stylesheet's colours measured (4.5:1 and more on the dark page, the
+  light product screen and the dark admin look).
+- **past-due.test.js** — the phone's marked row (`occupantClass()`) and
+  the amber "ready date passed" left out where the red line says it
+  (`lateShown()`).
 - **line-dates-test.php** — the invoice line dates (0.46.30, built as 0.46.28; sections
   13–16: the three days and the origin — the plan's "Move to the Clean
   Room" day for each seeded plan, a setup counted from its own start, a

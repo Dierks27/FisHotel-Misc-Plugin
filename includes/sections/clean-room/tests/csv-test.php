@@ -75,7 +75,7 @@ echo "4. Filters and totals\n";
 $filters = Admin::filters_from_request( array( 'area' => 'SPA', 's' => ' <b>cardinal</b> ' ) );
 check( 'area is validated (lower-cased), species sanitised', 'spa' === $filters['area'] && 'cardinal' === $filters['species'] );
 check( 'unknown area → both', '' === Admin::filters_from_request( array( 'area' => 'lab' ) )['area'] );
-check( 'nothing → empty filters', array( 'area' => '', 'species' => '', 'ready' => false, 'needs_id' => false, 'no_sale' => false, 'tank' => 0 ) === Admin::filters_from_request( null ) );
+check( 'nothing → empty filters', array( 'area' => '', 'species' => '', 'ready' => false, 'needs_id' => false, 'no_sale' => false, 'tank' => 0, 'past_due' => '' ) === Admin::filters_from_request( null ) );
 check( 'ready=1 → only the groups ready today', true === Admin::filters_from_request( array( 'ready' => '1' ) )['ready'] && false === Admin::filters_from_request( array( 'ready' => 'yes' ) )['ready'] );
 $tanks = array(
 	array( 'status' => 'active', 'occupants' => array( array( 'qty_live' => 4, 'status' => 'in_qt', 'sale_ready' => false, 'sale_ready_date' => null ), array( 'qty_live' => 2, 'status' => 'cleared', 'sale_ready' => false, 'sale_ready_date' => '2026-05-01' ) ) ),
@@ -85,7 +85,7 @@ $tanks = array(
 	array( 'status' => 'offline', 'occupants' => array() ),
 );
 $totals = Admin::totals( $tanks );
-check( 'totals by the badge each card shows: 2 in QT (one past its ready date, still in the Spa: counted in QT and flagged), 1 finished QT, 1 ready, none reserved, 10 alive, 1 of 4 tanks empty (offline skipped), 1 group without a ready-to-ship date', array( 'in_qt' => 2, 'cleared' => 1, 'ready' => 1, 'reserved' => 0, 'on_invoice' => 0, 'live' => 10, 'tanks' => 4, 'empty' => 1, 'ready_in_spa' => 1, 'no_sale_date' => 1, 'needs_id' => 0 ) === $totals, json_encode( $totals ) );
+check( 'totals by the badge each card shows: 2 in QT (one past its ready date, still in the Spa: counted in QT and flagged), 1 finished QT, 1 ready, none reserved, 10 alive, 1 of 4 tanks empty (offline skipped), 1 group without a ready-to-ship date', array( 'in_qt' => 2, 'cleared' => 1, 'ready' => 1, 'reserved' => 0, 'on_invoice' => 0, 'live' => 10, 'tanks' => 4, 'empty' => 1, 'ready_in_spa' => 1, 'no_sale_date' => 1, 'needs_id' => 0, 'past_due' => 0 ) === $totals, json_encode( $totals ) );
 check( 'matches_species is case-insensitive and empty matches all', Admin::matches_species( array( 'species' => 'Pajama Cardinalfish' ), 'CARDINAL' ) && Admin::matches_species( array( 'species' => 'x' ), '' ) && ! Admin::matches_species( array( 'species' => 'Yellow Tang' ), 'cardinal' ) );
 
 echo "5. Plain words for the Events tab\n";

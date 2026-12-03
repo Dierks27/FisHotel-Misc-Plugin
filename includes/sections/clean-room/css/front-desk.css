@@ -1198,3 +1198,39 @@ button.fh-fd-occ:active {
 
 /* A low reading followed by a copper dose: amber, "test again tomorrow". */
 .fh-fd-copper.is-dosed { border-color: #d4a017; color: #ffd98a; }
+
+/* ACTION NEEDED (Past_Due): the row gets a dark red border and tint, the
+   badge a small tag beside it, and each day that is past due a light red
+   line with what to do (#ffb4a8 on #2a1b20: about 9:1; white on #8e1b1b:
+   9.9:1). */
+.fh-fd-occ.is-pastdue {
+	border-color: #c0392b;
+	background: #2a1b20;
+}
+
+.fh-fd-action {
+	display: inline-block;
+	padding: 1px 8px;
+	border-radius: 10px;
+	font-size: 12px;
+	font-weight: 700;
+	letter-spacing: 0.3px;
+	text-transform: uppercase;
+	color: #ffffff;
+	background: #8e1b1b;
+	border: 1px solid #c0392b;
+}
+
+.fh-fd-pastdue {
+	flex-basis: 100%;
+	font-weight: 600;
+	line-height: 1.4;
+	color: #ffb4a8;
+}
+
+.fh-fd-facts.is-pastdue {
+	padding: 10px 12px;
+	border: 1px solid #c0392b;
+	border-radius: var(--fd-radius);
+	background: #2a1b20;
+}

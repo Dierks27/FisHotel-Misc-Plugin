@@ -269,11 +269,13 @@ class Admin {
 	/**
 	 * area / species / ready (for sale today) / needs_id (the fish still to
 	 * identify) / no_sale (the groups without a sale date) / tank (one
-	 * tank's groups, by its number — what a Board card links with) from a
-	 * request array.
+	 * tank's groups, by its number — what a Board card links with) /
+	 * past_due ('all' for ?past_due=1: every group ACTION NEEDED; 'record'
+	 * for ?past_due=record: those whose Finished QT day is to be recorded;
+	 * '' = no filter) from a request array.
 	 *
 	 * @param array $request $_GET-like.
-	 * @return array{area: string, species: string, ready: bool, needs_id: bool, no_sale: bool, tank: int}
+	 * @return array{area: string, species: string, ready: bool, needs_id: bool, no_sale: bool, tank: int, past_due: string}
 	 */
 	public static function filters_from_request( $request ) {
 		$request = is_array( $request ) ? $request : array();
@@ -291,7 +293,22 @@ class Admin {
 			'needs_id' => isset( $request['needs_id'] ) && is_scalar( $request['needs_id'] ) && '1' === (string) wp_unslash( $request['needs_id'] ),
 			'no_sale'  => isset( $request['no_sale'] ) && is_scalar( $request['no_sale'] ) && '1' === (string) wp_unslash( $request['no_sale'] ),
 			'tank'     => isset( $request['tank'] ) && is_scalar( $request['tank'] ) ? min( 99999, absint( wp_unslash( $request['tank'] ) ) ) : 0,
+			'past_due' => self::past_due_filter( $request['past_due'] ?? '' ),
 		);
+	}
+
+	/**
+	 * The past_due filter's value from a request: 'all', 'record' or ''.
+	 *
+	 * @param mixed $raw ?past_due=.
+	 * @return string
+	 */
+	public static function past_due_filter( $raw ) {
+		$raw = is_scalar( $raw ) ? (string) wp_unslash( $raw ) : '';
+		if ( '1' === $raw || Past_Due::FILTER_ALL === $raw ) {
+			return Past_Due::FILTER_ALL;
+		}
+		return Past_Due::FILTER_RECORD === $raw ? Past_Due::FILTER_RECORD : '';
 	}
 
 	/**
@@ -310,7 +327,8 @@ class Admin {
 	public static function stays_tab_rows( $store, array $filters, $today, array $settings ) {
 		$stays  = (array) $store->open_stays( $filters, $today, $settings );
 		$counts = Reserve_Shop::counts_with_holds( $store, $settings, array_column( $stays, 'id' ) ); // Held for open orders, by hand, and for unpaid invoices.
-		return self::narrow_stays( Reserve::with_counts( $stays, $counts ), $filters );
+		$stays  = Past_Due::annotate_from_store( $store, Reserve::with_counts( $stays, $counts ), $today ); // ACTION NEEDED: worked out now, never stored.
+		return self::narrow_stays( $stays, $filters );
 	}
 
 	/**
@@ -321,15 +339,20 @@ class Admin {
 	 * (Reserve::state() 'ready': a group sold out is RESERVED, never for
 	 * sale; the stays must carry their reserved fish, stays_tab_rows()).
 	 *
-	 * @param array[] $stays   Hydrated stays (reserved: Reserve::with_counts()).
-	 * @param array   $filters tank (number), no_sale, ready.
+	 * "Past due": the groups ACTION NEEDED (Past_Due, worked out by
+	 * stays_tab_rows()), or only those whose Finished QT day is to be
+	 * recorded.
+	 *
+	 * @param array[] $stays   Hydrated stays (reserved: Reserve::with_counts(); past_due: Past_Due::annotate()).
+	 * @param array   $filters tank (number), no_sale, ready, past_due.
 	 * @return array[]
 	 */
 	public static function narrow_stays( array $stays, array $filters ) {
-		$tank    = (int) ( $filters['tank'] ?? 0 );
-		$no_sale = ! empty( $filters['no_sale'] );
-		$ready   = ! empty( $filters['ready'] );
-		if ( $tank <= 0 && ! $no_sale && ! $ready ) {
+		$tank     = (int) ( $filters['tank'] ?? 0 );
+		$no_sale  = ! empty( $filters['no_sale'] );
+		$ready    = ! empty( $filters['ready'] );
+		$past_due = (string) ( $filters['past_due'] ?? '' );
+		if ( $tank <= 0 && ! $no_sale && ! $ready && '' === $past_due ) {
 			return $stays;
 		}
 		$out = array();
@@ -342,6 +365,12 @@ class Admin {
 			}
 			if ( $ready && 'ready' !== Reserve::state( $stay )['key'] ) {
 				continue; // "For sale now": a fish left to sell — a group sold out (orders, by hand) is RESERVED, not for sale.
+			}
+			if ( Past_Due::FILTER_ALL === $past_due && ! Past_Due::is( $stay ) ) {
+				continue;
+			}
+			if ( Past_Due::FILTER_RECORD === $past_due && ! Past_Due::has( $stay, Past_Due::RECORD ) ) {
+				continue;
 			}
 			$out[] = $stay;
 		}
@@ -402,7 +431,10 @@ class Admin {
 	 * is set up in it.
 	 *
 	 * @param array[] $tanks Tanks with occupants.
-	 * @return array{in_qt: int, cleared: int, ready: int, reserved: int, on_invoice: int, live: int, tanks: int, empty: int, ready_in_spa: int, no_sale_date: int, needs_id: int}
+	 * past_due: the groups ACTION NEEDED (Past_Due, as the room worked them
+	 * out; 0 for groups read without it).
+	 *
+	 * @return array{in_qt: int, cleared: int, ready: int, reserved: int, on_invoice: int, live: int, tanks: int, empty: int, ready_in_spa: int, no_sale_date: int, needs_id: int, past_due: int}
 	 */
 	public static function totals( array $tanks ) {
 		$out = array(
@@ -417,6 +449,7 @@ class Admin {
 			'ready_in_spa' => 0,
 			'no_sale_date' => 0,
 			'needs_id'     => 0,
+			'past_due'     => 0,
 		);
 		foreach ( $tanks as $tank ) {
 			if ( 'offline' === (string) ( $tank['status'] ?? '' ) ) {
@@ -452,6 +485,9 @@ class Admin {
 				}
 				if ( ! empty( $stay['needs_id'] ) ) {
 					$out['needs_id']++;
+				}
+				if ( Past_Due::is( (array) $stay ) ) {
+					$out['past_due']++;
 				}
 			}
 		}
@@ -568,7 +604,7 @@ class Admin {
 		} catch ( \Throwable $e ) {
 			$counts = array();
 		}
-		return Reserve::with_counts( $stays, (array) $counts );
+		return Past_Due::annotate_from_store( $store, Reserve::with_counts( $stays, (array) $counts ), $today ); // ACTION NEEDED beside a group: worked out now.
 	}
 
 	/**
@@ -1917,8 +1953,42 @@ class Admin {
 		if ( $second && '' !== self::second_badge_html( $stay ) ) {
 			$html .= ' ' . self::second_badge_html( $stay );
 		}
-		if ( $warning && '' !== $words['warning'] ) {
+		if ( $warning && '' !== $words['warning'] && ! Past_Due::has( $stay, Past_Due::READY_SPA ) ) {
+			// Where the group was worked out as past due, the red line says it (past_due_html()); the amber words only elsewhere.
 			$html .= ' <span class="fh-cr-warn" title="' . esc_attr( Reserve::late_words()['help'] ) . '">' . esc_html( $words['warning'] ) . '</span>';
+		}
+		return $html;
+	}
+
+	/**
+	 * The small ACTION NEEDED tag beside a badge (Past_Due), what it means
+	 * in its tooltip; '' when nothing is past due.
+	 *
+	 * @param array[] $reasons Past_Due::of() / of_line().
+	 * @return string Escaped HTML.
+	 */
+	public static function action_html( array $reasons ) {
+		if ( ! $reasons ) {
+			return '';
+		}
+		$words = Past_Due::words();
+		return '<span class="fh-cr-action" title="' . esc_attr( $words['help'] ) . '">' . esc_html( $words['label'] ) . '</span>';
+	}
+
+	/**
+	 * What is past due and what to do, one red line per reason
+	 * ("Finished QT was due 11-28-26 — still in the Spa. Move the fish to
+	 * a Clean Room tank, or record the real Finished QT day."); '' when
+	 * nothing is.
+	 *
+	 * @param array[] $reasons Past_Due::of() / of_line().
+	 * @param bool    $block   Each on its own row (the Fish groups tab, the product box).
+	 * @return string Escaped HTML.
+	 */
+	public static function past_due_html( array $reasons, $block = false ) {
+		$html = '';
+		foreach ( $reasons as $reason ) {
+			$html .= '<span class="fh-cr-pastdue' . ( $block ? ' fh-cr-pastdue--block' : '' ) . '">' . esc_html( (string) $reason['text'] ) . '</span>';
 		}
 		return $html;
 	}

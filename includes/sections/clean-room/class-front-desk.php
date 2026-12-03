@@ -943,6 +943,10 @@ class Front_Desk {
 			'saleSuggested'   => (string) ( $stay['sale_ready_suggested'] ?? '' ),
 			'saleReady'       => ! empty( $stay['sale_ready'] ),
 			'readyInSpa'      => Reserve::late_in_spa( $stay ), // Never "still in QT" for a group standing in a Clean Room tank.
+			// ACTION NEEDED (Past_Due, worked out by the room): the tag, and one red line per day that is past due.
+			'actionLabel'     => Past_Due::is( $stay ) ? Past_Due::words()['label'] : '',
+			'pastDue'         => array_column( Past_Due::of( $stay ), 'text' ),
+			'pastDueCases'    => Past_Due::cases( $stay ),
 			'needsId'         => ! empty( $stay['needs_id'] ),
 			// Ready → Reserved → Shipped: "5 ready · 2 reserved (#1234)", and what the hand "Shipped" says.
 			'reserved'        => (int) ( $stay['reserved'] ?? 0 ),

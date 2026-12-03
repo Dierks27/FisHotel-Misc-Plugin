@@ -512,22 +512,35 @@ class Line_Dates_Shop {
 	 * @return array{protocols: array, tanks: array, buildings: array}
 	 */
 	private static function plan_context( $store, array $tanks ) {
+		return self::plan_ctx( Settings::protocols(), $tanks, (array) $store->buildings() );
+	}
+
+	/**
+	 * plan_context() from what is already read (pure): the staff screens'
+	 * past-due rule works out the same planned day with it.
+	 *
+	 * @param array   $protocols Settings::protocols().
+	 * @param array[] $tanks     Store::tanks() (slots with their setup).
+	 * @param array[] $buildings Store::buildings().
+	 * @return array{protocols: array, tanks: array, buildings: array}
+	 */
+	public static function plan_ctx( array $protocols, array $tanks, array $buildings ) {
 		$by_tank = array();
 		foreach ( $tanks as $tank ) {
 			if ( is_array( $tank ) && isset( $tank['id'] ) ) {
 				$by_tank[ (int) $tank['id'] ] = $tank;
 			}
 		}
-		$buildings = array();
-		foreach ( (array) $store->buildings() as $building ) {
+		$by_id = array();
+		foreach ( $buildings as $building ) {
 			if ( is_array( $building ) && isset( $building['id'] ) ) {
-				$buildings[ (int) $building['id'] ] = $building;
+				$by_id[ (int) $building['id'] ] = $building;
 			}
 		}
 		return array(
-			'protocols' => Settings::protocols(),
+			'protocols' => $protocols,
 			'tanks'     => $by_tank,
-			'buildings' => $buildings,
+			'buildings' => $by_id,
 		);
 	}
 
@@ -544,14 +557,15 @@ class Line_Dates_Shop {
 	 *   a building without its own runs.
 	 *
 	 * Worked out for every group, cleared or not: a line that left before
-	 * its group was cleared still shows the day planned then.
+	 * its group was cleared still shows the day planned then. Public: the
+	 * staff screens' past-due rule reads the very same day.
 	 *
 	 * @param array $ctx     plan_context().
 	 * @param array $stay    Hydrated stay.
 	 * @param int   $tank_id The tank it was in (now, or on the day its fish went).
 	 * @return string Y-m-d ('' = no plan gives a day).
 	 */
-	private static function plan_for( array $ctx, array $stay, $tank_id ) {
+	public static function plan_for( array $ctx, array $stay, $tank_id ) {
 		if ( ! Public_Facts::is_day( $stay['checkin_date'] ?? null ) ) {
 			return '';
 		}

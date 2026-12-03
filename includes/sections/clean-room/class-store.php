@@ -1404,6 +1404,17 @@ class Store {
 			$by_id[ (int) $building['id'] ] = $building;
 		}
 
+		// ACTION NEEDED (Past_Due): the planned Finished QT day each group's customers see, from the plan its tank runs —
+		// worked out here, where the tanks and buildings are read, never stored.
+		$plans = null;
+		if ( $per_building ) {
+			try {
+				$plans = Past_Due::context( $protocol, $tanks, $buildings );
+			} catch ( \Throwable $e ) {
+				$plans = null;
+			}
+		}
+
 		$out = array();
 		foreach ( $tanks as $tank ) {
 			$id                  = (int) $tank['id'];
@@ -1411,6 +1422,13 @@ class Store {
 			foreach ( $tank['occupants'] as $at => $stay ) {
 				// Where its fish stand — a temporary tank as what it is set up as — for the badge (Reserve::where()).
 				$tank['occupants'][ $at ]['stand_area'] = (string) ( $tank['effective_area'] ?? ( $tank['building']['area'] ?? '' ) );
+			}
+			if ( null !== $plans && $tank['occupants'] ) {
+				try {
+					$tank['occupants'] = Past_Due::annotate( $tank['occupants'], $plans, $today );
+				} catch ( \Throwable $e ) {
+					unset( $e ); // The room draws without the marks rather than not at all.
+				}
 			}
 			$tank['shares_with'] = Layout::shares_water( $tank, $tanks );
 			$tank['in_qt']       = 0;

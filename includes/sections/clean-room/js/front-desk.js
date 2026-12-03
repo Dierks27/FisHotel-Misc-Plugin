@@ -964,11 +964,32 @@
 	 * a purple bar, as the Board's washed row; anything else the plain row.
 	 */
 	function occupantClass(o) {
-		return 'fh-fd-occ' + (o && o.badge === 'reserved' ? ' is-reserved' : '') + (o && o.badge === 'invoiced' ? ' is-invoiced' : '');
+		return 'fh-fd-occ' + (o && o.badge === 'reserved' ? ' is-reserved' : '') + (o && o.badge === 'invoiced' ? ' is-invoiced' : '') +
+			(o && o.pastDue && o.pastDue.length ? ' is-pastdue' : '');
+	}
+
+	/*
+	 * Whether the amber "ready date passed, still in QT" is shown: not
+	 * where the server's past-due rule (Past_Due) already says it in red
+	 * ("Ready to ship was due … — still in the Spa. …").
+	 */
+	function lateShown(o) {
+		return !!(o && o.readyInSpa) && (o.pastDueCases || []).indexOf('ready_spa') === -1;
+	}
+
+	/* ACTION NEEDED: the tag beside the badge, then one red line per day that is past due (what to do). */
+	function actionNodes(o) {
+		if (!o || !o.pastDue || !o.pastDue.length) {
+			return [];
+		}
+		return [el('span', { class: 'fh-fd-action', text: o.actionLabel || 'action needed' })].concat(o.pastDue.map(function (text) {
+			return el('span', { class: 'fh-fd-pastdue', text: text });
+		}));
 	}
 
 	var api = {
 		occupantClass: occupantClass,
+		lateShown: lateShown,
 		suggestSub: suggestSub,
 		pickedFish: pickedFish,
 		normalizeNumberWords: normalizeNumberWords,
@@ -1772,8 +1793,9 @@
 		var sale = saleSummary(o, i18n);
 		var dates = datesText(o, i18n);
 		var meta = [
-			el('span', { class: 'fh-fd-badge fh-fd-badge--' + (o.badge || (o.saleReady ? 'ready' : o.status)), text: o.stateLabel }),
-			sale.warning ? el('span', { class: 'fh-fd-warn', text: sale.warning }) : null,
+			el('span', { class: 'fh-fd-badge fh-fd-badge--' + (o.badge || (o.saleReady ? 'ready' : o.status)), text: o.stateLabel })
+		].concat(actionNodes(o), [
+			sale.warning && lateShown(o) ? el('span', { class: 'fh-fd-warn', text: sale.warning }) : null,
 			o.needsId ? el('span', { class: 'fh-fd-warn', text: t('needsId', 'needs identifying') }) : null,
 			dates.treatment ? el('span', { class: 'fh-fd-warn', text: dates.treatment }) : null,
 			dates.day ? el('span', { text: dates.day }) : null,
@@ -1785,9 +1807,9 @@
 			o.qtyArrived !== o.qtyLive ? el('span', { text: o.qtyLive + '/' + o.qtyArrived }) : null,
 			// Ready → Reserved → Shipped: "5 ready · 2 reserved (#1234)" — reserved fish stay in the tank until they ship.
 			// "1 ready" beside an unpaid invoice (nothing reserved): plain words, not the purple tag.
-			o.reservedText ? el('span', { class: o.reserved > 0 ? 'fh-fd-reserved' : 'fh-fd-plain', text: o.reservedText }) : null,
+			o.reservedText ? el('span', { class: o.reserved > 0 ? 'fh-fd-reserved' : 'fh-fd-plain', text: o.reservedText }) : null
 			// Held for an invoice not paid yet: "1 held for Maria Testwell's invoice (12/1/26), not paid yet" — one tag per invoice.
-		].concat((o.invoiceTexts || []).map(function (text) { return el('span', { class: 'fh-fd-oninvoice', text: text }); }), [
+		]).concat((o.invoiceTexts || []).map(function (text) { return el('span', { class: 'fh-fd-oninvoice', text: text }); }), [
 			// More fish on invoices than are here: what is wrong and what to do.
 			o.overText ? el('span', { class: 'fh-fd-warn', text: o.overText }) : null
 		]);
@@ -2394,9 +2416,10 @@
 		var screen = el('div', { class: 'fh-fd-screen' });
 		var sale = saleSummary(o, i18n);
 		var dates = datesText(o, i18n);
-		screen.appendChild(el('div', { class: 'fh-fd-facts' }, [
-			el('span', { class: 'fh-fd-badge fh-fd-badge--' + (o.badge || (o.saleReady ? 'ready' : o.status)), text: o.stateLabel }),
-			sale.warning ? el('span', { class: 'fh-fd-warn', text: sale.warning }) : null,
+		screen.appendChild(el('div', { class: 'fh-fd-facts' + (o.pastDue && o.pastDue.length ? ' is-pastdue' : '') }, [
+			el('span', { class: 'fh-fd-badge fh-fd-badge--' + (o.badge || (o.saleReady ? 'ready' : o.status)), text: o.stateLabel })
+		].concat(actionNodes(o), [
+			sale.warning && lateShown(o) ? el('span', { class: 'fh-fd-warn', text: sale.warning }) : null,
 			dates.treatment ? el('span', { class: 'fh-fd-warn', text: dates.treatment }) : null,
 			dates.day ? el('span', { text: dates.day }) : null,
 			dates.arrived ? el('span', { text: dates.arrived }) : null,
@@ -2404,8 +2427,8 @@
 			o.unrecorded && !o.clearedUnknown ? el('span', { text: o.unrecorded }) : null,
 			o.existing ? el('span', { text: t('alreadyHere', 'added as already here') }) : null,
 			el('span', { text: sale.text }),
-			o.reservedText ? el('span', { class: o.reserved > 0 ? 'fh-fd-reserved' : 'fh-fd-plain', text: o.reservedText }) : null,
-		].concat((o.invoiceTexts || []).map(function (text) { return el('span', { class: 'fh-fd-oninvoice', text: text }); }), [
+			o.reservedText ? el('span', { class: o.reserved > 0 ? 'fh-fd-reserved' : 'fh-fd-plain', text: o.reservedText }) : null
+		]).concat((o.invoiceTexts || []).map(function (text) { return el('span', { class: 'fh-fd-oninvoice', text: text }); }), [
 			o.overText ? el('span', { class: 'fh-fd-warn', text: o.overText }) : null
 		])));
 		if (settings().reserveOn && (o.holds || []).length) {

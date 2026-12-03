@@ -30,6 +30,7 @@ use FisHotel\Misc\Dates;
 use FisHotel\Misc\Sections\Clean_Room\Admin;
 use FisHotel\Misc\Sections\Clean_Room\Admin_Workbook;
 use FisHotel\Misc\Sections\Clean_Room\Clean_Room;
+use FisHotel\Misc\Sections\Clean_Room\Past_Due;
 use FisHotel\Misc\Sections\Clean_Room\Replay;
 use FisHotel\Misc\Sections\Clean_Room\Reserve;
 use FisHotel\Misc\Sections\Clean_Room\Sizes;
@@ -106,9 +107,11 @@ foreach ( $stays as $fh_stay ) {
 					$fh_own   = Replay::is_date( $fh_stay['sale_ready_override'] ) ? (string) $fh_stay['sale_ready_override'] : '';
 					$fh_batch = Replay::is_date( $fh_stay['batch_sale_date'] ) ? (string) $fh_stay['batch_sale_date'] : '';
 					?>
-					<li class="fh-cr-metabox__sale">
+					<?php $fh_late = Past_Due::of( $fh_stay ); // ACTION NEEDED: a planned day its customers see has passed. ?>
+					<li class="fh-cr-metabox__sale<?php echo $fh_late ? ' is-pastdue' : ''; ?>">
 						<div>
-							<?php echo Admin::badge_html( $fh_stay ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped by badge_html(). ?>
+							<?php echo Admin::badge_html( $fh_stay ) . ( $fh_late ? ' ' . Admin::action_html( $fh_late ) : '' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped by badge_html() and action_html(). ?>
+							<?php echo Admin::past_due_html( $fh_late, true ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped by past_due_html(). What is past due and what to do. ?>
 							<?php if ( ! empty( $fh_stay['reserved'] ) ) : // "1 of 2 reserved (#1234)": the Board's and the Stays tab's tag. ?>
 								<span class="fh-cr-reserved"><?php echo esc_html( Reserve::stage_text( $fh_stay ) ); ?></span>
 							<?php endif; ?>

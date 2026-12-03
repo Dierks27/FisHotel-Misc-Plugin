@@ -162,7 +162,8 @@ one) goes under **Other** at the end.
 
 The lines are read on every render, never from the cached window, so a
 tick shows at once; `Model::extra_lines()` cleans whatever comes back
-(text only, one line, at most twelve lines), `Model::grouped_lines()` puts
+(text only, one line, at most 24 lines — 0.46.30 made room for Systems'
+red "Action needed" lines, one per group past due), `Model::grouped_lines()` puts
 them under their headings, and a callback that throws adds nothing.
 
 ## Filters

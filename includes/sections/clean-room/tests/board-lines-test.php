@@ -479,7 +479,7 @@ check( 'neither filter: every stay, untouched', $all === Admin::narrow_stays( $a
 check( 'a tank that holds nothing: none', array() === Admin::narrow_stays( $all, array( 'tank' => 122 ) ) );
 check( 'a group\'s link lands on its row', '#fh-cr-stay-' . $g['tang_b'] === substr( Admin::tank_stays_url( 121, false, $g['tang_b'] ), -strlen( '#fh-cr-stay-' . $g['tang_b'] ) ) && false === strpos( Admin::tank_stays_url( 121 ), '#' ) && false === strpos( Admin::tank_stays_url( 121 ), 'no_sale' ) );
 $stays_src = (string) file_get_contents( dirname( __DIR__ ) . '/views/stays.php' );
-check( 'the Stays tab gives every row that id and offers the filter', false !== strpos( $stays_src, '<tr id="fh-cr-stay-<?php echo esc_attr( $fh_stay[\'id\'] ); ?>"' ) && false !== strpos( $stays_src, 'name="no_sale"' ) && false !== strpos( $stays_src, 'name="tank"' ) );
+check( 'the Stays tab gives every row that id (a past-due row also its class) and offers the filter', 1 === preg_match( '/<tr(?:<\?php .*?\?>)? id="fh-cr-stay-<\?php echo esc_attr\( \$fh_stay\[\'id\'\] \); \?>"/', $stays_src ) && false !== strpos( $stays_src, 'name="no_sale"' ) && false !== strpos( $stays_src, 'name="tank"' ) );
 
 /* ------------------------------------------------------------------ */
 echo "9. The phone: the same order, every group its own row\n";

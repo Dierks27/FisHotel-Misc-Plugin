@@ -13,7 +13,10 @@
  * @var bool    $show_closed  Whether closed stays are listed.
  * @var array[] $closed_stays Closed stays (when shown).
  * @var array   $product_states Stay id => unknown|linked|none (Admin_No_Product::stay_states()).
- * @var array   $filters      area, species, ready, needs_id, no_sale, tank (what a Board card links with).
+ * @var array   $filters      area, species, ready, needs_id, no_sale, tank (what a Board card links with), past_due ('all' / 'record' / '').
+ *
+ * A group past due (Past_Due: a planned day its customers see has passed) has its row marked in dark red, the
+ * ACTION NEEDED tag beside its badge and one red line per day with what to do.
  * @var array[] $sizes        The standard sizes (slug, label).
  * @var array[] $fish_tanks   The tanks "Add fish already here" offers (Admin::existing_tanks()).
  * @var array   $picks        suppliers, origins the fish orders already name.
@@ -35,6 +38,7 @@ use FisHotel\Misc\Sections\Clean_Room\Admin_Workbook;
 use FisHotel\Misc\Sections\Clean_Room\Clean_Room;
 use FisHotel\Misc\Sections\Clean_Room\Identify;
 use FisHotel\Misc\Sections\Clean_Room\Layout;
+use FisHotel\Misc\Sections\Clean_Room\Past_Due;
 use FisHotel\Misc\Sections\Clean_Room\Replay;
 use FisHotel\Misc\Sections\Clean_Room\Reserve;
 use FisHotel\Misc\Sections\Clean_Room\Sizes;
@@ -75,7 +79,8 @@ $fh_table  = static function ( array $rows, $open ) use ( $today, $sizes, $fh_st
 		<tbody>
 			<?php foreach ( $rows as $fh_stay ) : ?>
 				<?php $fh_sale = Admin::sale_words( $fh_stay ); ?>
-				<tr id="fh-cr-stay-<?php echo esc_attr( $fh_stay['id'] ); ?>" data-stay="<?php echo esc_attr( $fh_stay['id'] ); ?>" data-live="<?php echo esc_attr( $fh_stay['qty_live'] ); ?>">
+				<?php $fh_late = Past_Due::of( $fh_stay ); ?>
+				<tr<?php echo $fh_late ? ' class="is-pastdue"' : ''; ?> id="fh-cr-stay-<?php echo esc_attr( $fh_stay['id'] ); ?>" data-stay="<?php echo esc_attr( $fh_stay['id'] ); ?>" data-live="<?php echo esc_attr( $fh_stay['qty_live'] ); ?>">
 					<td>
 						<strong><?php echo esc_html( $fh_stay['species'] ); ?></strong>
 						<?php echo Admin::size_html( $fh_stay, $sizes ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped by size_html(). ?>
@@ -99,7 +104,8 @@ $fh_table  = static function ( array $rows, $open ) use ( $today, $sizes, $fh_st
 					<td class="fh-cr-date"><?php echo ! empty( $fh_stay['checkin_unknown'] ) ? $fh_unknown : esc_html( Dates::us( $fh_stay['checkin_date'] ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped above. ?></td>
 					<td class="fh-cr-num"><?php echo null !== $fh_stay['day'] ? esc_html( $fh_stay['day'] ) : ( ! empty( $fh_stay['checkin_unknown'] ) ? '?' : '—' ); ?></td>
 					<td>
-						<?php echo Admin::badge_html( $fh_stay ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped by badge_html(). ?>
+						<?php echo Admin::badge_html( $fh_stay ) . ( $fh_late ? ' ' . Admin::action_html( $fh_late ) : '' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped by badge_html() and action_html(). ?>
+						<?php echo Admin::past_due_html( $fh_late, true ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped by past_due_html(). What is past due and what to do. ?>
 						<?php $fh_stage = Reserve::stage_text( $fh_stay ); ?>
 						<?php if ( '' !== $fh_stage ) : // Held for open orders and by hand: still in the tank until they ship — under the badge, as on the Board. ?>
 							<span class="fh-cr-sub <?php echo esc_attr( ! empty( $fh_stay['reserved'] ) ? 'fh-cr-reserved' : 'fh-cr-muted' ); ?>"><?php echo esc_html( $fh_stage ); // "1 of 2 reserved (#1234)", "all 1 reserved (#1234)", "1 ready" beside an unpaid invoice. ?></span>
@@ -234,6 +240,15 @@ $fh_table  = static function ( array $rows, $open ) use ( $today, $sizes, $fh_st
 				<input type="checkbox" name="no_sale" value="1" <?php checked( ! empty( $filters['no_sale'] ) ); ?>>
 				<span><?php esc_html_e( 'No ready-to-ship date', 'fishotel-misc-plugin' ); ?></span>
 			</label>
+			<label class="fh-cr-filter fh-cr-filter--check">
+				<?php if ( Past_Due::FILTER_RECORD === ( $filters['past_due'] ?? '' ) ) : // From the Today page's one line: the Finished QT days to record. ?>
+					<input type="checkbox" name="past_due" value="record" checked>
+					<span><?php esc_html_e( 'Past due: Finished QT day to record', 'fishotel-misc-plugin' ); ?></span>
+				<?php else : ?>
+					<input type="checkbox" name="past_due" value="1" <?php checked( ! empty( $filters['past_due'] ) ); ?>>
+					<span><?php esc_html_e( 'Past due (action needed)', 'fishotel-misc-plugin' ); ?></span>
+				<?php endif; ?>
+			</label>
 			<?php if ( ! empty( $filters['tank'] ) ) : ?>
 				<label class="fh-cr-filter fh-cr-filter--check">
 					<input type="checkbox" name="tank" value="<?php echo esc_attr( (int) $filters['tank'] ); ?>" checked>
@@ -305,7 +320,13 @@ $fh_table  = static function ( array $rows, $open ) use ( $today, $sizes, $fh_st
 	<?php endif; ?>
 
 	<?php
-	if ( ! empty( $filters['needs_id'] ) ) {
+	if ( Past_Due::FILTER_RECORD === ( $filters['past_due'] ?? '' ) ) {
+		/* translators: %d: open stays */
+		$fh_count = __( '%d groups in Clean Room tanks with no Finished QT day recorded · earliest Received first', 'fishotel-misc-plugin' );
+	} elseif ( ! empty( $filters['past_due'] ) ) {
+		/* translators: %d: open stays */
+		$fh_count = __( '%d groups past due (action needed) · earliest Received first', 'fishotel-misc-plugin' );
+	} elseif ( ! empty( $filters['needs_id'] ) ) {
 		/* translators: %d: open stays */
 		$fh_count = __( '%d groups in the tanks that need identifying · earliest Received first', 'fishotel-misc-plugin' );
 	} elseif ( ! empty( $filters['ready'] ) ) {

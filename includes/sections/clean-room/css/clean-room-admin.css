@@ -2529,3 +2529,140 @@ a.fh-cr-oninvoice:focus {
 	padding: 0;
 	list-style: none;
 }
+
+/* ACTION NEEDED (Past_Due): a day customers see as planned has passed and
+   the real day is not recorded. Calm dark red, never a flashing alarm: the
+   card gets a dark red border and a light red tint, the badge a small tag
+   under it, and the line what to do in light red words. White on #8e1b1b
+   is 9.9:1; #ffb4a8 on the tinted card (#2a1b1b) about 9:1, on #1a1a1a
+   10:1; on the light product screen the words are #8e1b1b on white (9.9:1). */
+.fh-cr-action {
+	display: inline-block;
+	padding: 0 6px;
+	border-radius: 9px;
+	font-size: 10px;
+	font-weight: 700;
+	line-height: 1.6;
+	letter-spacing: 0.3px;
+	text-transform: uppercase;
+	white-space: nowrap;
+	color: #ffffff;
+	background: #8e1b1b;
+	border: 1px solid #c0392b;
+}
+
+/* In a tank card's badge column: under the badge, so the columns keep their width. */
+.fh-cr-cardline__state .fh-cr-action {
+	display: block;
+	width: max-content;
+	margin: 3px 0 0 auto;
+}
+
+.fh-cr-tank.is-pastdue {
+	border-color: #c0392b;
+	background: #2a1b1b;
+	box-shadow: inset 4px 0 0 #b42318;
+}
+
+.fh-cr-pastdue {
+	display: inline-block;
+	font-size: 11px;
+	font-weight: 600;
+	line-height: 1.4;
+	color: #ffb4a8;
+	white-space: normal;
+	overflow-wrap: anywhere;
+}
+
+.fh-cr-pastdue--block {
+	display: block;
+	max-width: 34em;
+	margin-top: 4px;
+}
+
+.fh-cr-chip--pastdue {
+	color: #ffb4a8;
+	font-weight: 600;
+	text-decoration: none;
+	background: #2a1b1b;
+	border-color: #c0392b;
+	border-left-color: #e5484d;
+}
+
+a.fh-cr-chip--pastdue:hover,
+a.fh-cr-chip--pastdue:focus {
+	color: #ffffff;
+}
+
+.fh-cr-legend li .fh-cr-action {
+	margin-right: 6px;
+}
+
+/* The Fish groups tab: the row tinted, a red bar at its start. */
+.fh-cr-stays-table tr.is-pastdue > td {
+	background: #2a1b1b;
+}
+
+.fh-cr-stays-table tr.is-pastdue > td:first-child {
+	box-shadow: inset 4px 0 0 #b42318;
+}
+
+/* Systems' To do tab: the past-due groups, first. */
+.fh-cr-pastdue-list {
+	margin: 0 0 18px;
+	padding: 12px 14px;
+	border: 1px solid #c0392b;
+	border-radius: 6px;
+	background: #2a1b1b;
+}
+
+.fh-cr-pastdue-list h2 {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	margin: 0 0 8px;
+	font-size: 15px;
+	color: var(--fh-text-primary, #e0e0e0);
+}
+
+.fh-cr-pastdue-list ul {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	display: grid;
+	gap: 10px;
+}
+
+.fh-cr-pastdue-list li {
+	margin: 0;
+}
+
+.fh-cr-pastdue-list a {
+	color: var(--fh-text-primary, #e0e0e0);
+	text-decoration: none;
+}
+
+.fh-cr-pastdue-list a:hover,
+.fh-cr-pastdue-list a:focus {
+	text-decoration: underline;
+}
+
+/* The product screen's box sits on wp-admin's light page. */
+.fh-cr-metabox .fh-cr-pastdue {
+	color: #8e1b1b;
+}
+
+.fh-cr-metabox__sale.is-pastdue {
+	padding-left: 6px;
+	border-left: 3px solid #b42318;
+}
+
+.fh-cr-metabox .fh-cr-action {
+	margin-left: 4px;
+	vertical-align: middle;
+}
+
+/* … and on the same box in the dark admin look. */
+body.fh-dark-admin .fh-cr-metabox .fh-cr-pastdue {
+	color: #ffb4a8;
+}

@@ -316,7 +316,7 @@ check( 'a line keeps its text (one line, no markup), detail, link and tone', arr
 check( 'a line needs text; anything else is dropped', 3 === count( $lines ) && 'Plain line' === $lines[1]['text'] && '' === $lines[1]['url'] && '' === $lines[1]['tone'] && '' === $lines[1]['key'] );
 check( 'an unknown tone and a link that is not a string are left out', 'Odd tone' === $lines[2]['text'] && '' === $lines[2]['tone'] && '' === $lines[2]['url'] );
 check( 'the tones', array( 'todo', 'done', 'bad' ) === Model::EXTRA_LINE_TONES && 'bad' === Model::extra_lines( array( array( 'text' => 'x', 'tone' => 'bad' ) ) )[0]['tone'] );
-check( 'a long text is cut, and there are at most twelve lines', 12 === Model::EXTRA_LINES_MAX && Model::EXTRA_LINE_LENGTH === strlen( Model::extra_lines( array( array( 'text' => str_repeat( 'a', 400 ) ) ) )[0]['text'] ) && Model::EXTRA_LINES_MAX === count( Model::extra_lines( array_fill( 0, 20, array( 'text' => 'line' ) ) ) ) );
+check( 'a long text is cut, and there are at most twenty-four lines (room for Systems\' past-due lines)', 24 === Model::EXTRA_LINES_MAX && Model::EXTRA_LINE_LENGTH === strlen( Model::extra_lines( array( array( 'text' => str_repeat( 'a', 400 ) ) ) )[0]['text'] ) && Model::EXTRA_LINES_MAX === count( Model::extra_lines( array_fill( 0, 30, array( 'text' => 'line' ) ) ) ) );
 check( 'the filter name other sections hook', 'fishotel_today_lines' === Model::EXTRA_LINES_FILTER );
 check( 'a line without links has no links key (as before)', ! array_key_exists( 'links', $lines[0] ) && ! array_key_exists( 'links', $lines[1] ) );
 $fh_linked = Model::extra_lines(

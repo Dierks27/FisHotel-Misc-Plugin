@@ -253,6 +253,7 @@ namespace FisHotel\Misc\Sections\Clean_Room {
 			require_once self::path() . 'class-public-store.php';
 			require_once self::path() . 'class-line-dates.php';
 			require_once self::path() . 'class-line-dates-shop.php';
+			require_once self::path() . 'class-past-due.php';
 			require_once self::path() . 'class-parser.php';
 			require_once self::path() . 'class-qr.php';
 			require_once self::path() . 'class-costing.php';
@@ -288,6 +289,14 @@ namespace FisHotel\Misc\Sections\Clean_Room {
 		 * @var bool
 		 */
 		private static $booted = false;
+
+		/**
+		 * The room today as today_room() read it for this request (null = not
+		 * read yet, false = could not be read).
+		 *
+		 * @var array|false|null
+		 */
+		private static $today_room = null;
 
 		/**
 		 * Whether the section is switched on (it booted in this request).
@@ -552,21 +561,38 @@ namespace FisHotel\Misc\Sections\Clean_Room {
 		 * @return array{left: int, total: int, all_done: bool, flags: int, text: string, url: string}|null
 		 */
 		public static function todo_summary() {
+			$room = self::today_room();
+			return is_array( $room ) && is_array( $room['todo'] ?? null ) ? Todo::summary( $room['todo'], self::todo_url() ) : null;
+		}
+
+		/**
+		 * The room today, read once per request for the screens outside this
+		 * section that ask about it (the To do count, the Today page's lines):
+		 * null when the section is switched off, the tables are not there or
+		 * anything goes wrong — never an exception for the screen that asked,
+		 * and not one query while the section is off.
+		 *
+		 * @return array|null Store::room().
+		 */
+		private static function today_room() {
 			if ( ! self::$booted ) {
 				return null; // Switched off: the room is nobody's business.
 			}
+			if ( null !== self::$today_room ) {
+				return self::$today_room ?: null;
+			}
+			self::$today_room = false;
 			try {
 				self::load();
 				if ( ! Store::tables_exist() ) {
 					return null;
 				}
-				$store = new Store();
-				$room  = $store->room( self::today(), Settings::get(), Settings::protocols() );
+				$store            = new Store();
+				self::$today_room = $store->room( self::today(), Settings::get(), Settings::protocols() );
 			} catch ( \Throwable $e ) {
-				return null;
+				self::$today_room = false;
 			}
-
-			return is_array( $room['todo'] ?? null ) ? Todo::summary( $room['todo'], self::todo_url() ) : null;
+			return self::$today_room ?: null;
 		}
 
 		/**
@@ -586,7 +612,8 @@ namespace FisHotel\Misc\Sections\Clean_Room {
 		 * Filter callback: the Today section's lines
 		 * (apply_filters( 'fishotel_today_lines', array() )) gain "Tanks: N
 		 * things to do" with a link to the To do tab — for a user who may
-		 * open it, on a day with something due.
+		 * open it, on a day with something due — and, under Fish room, a red
+		 * "Action needed: …" line for each group past due (Past_Due).
 		 *
 		 * @param mixed $lines The lines so far.
 		 * @return array[]
@@ -597,7 +624,14 @@ namespace FisHotel\Misc\Sections\Clean_Room {
 				return $lines;
 			}
 			$summary = self::todo_summary();
-			return is_array( $summary ) ? Todo::with_today_line( $lines, Todo::today_line( $summary ) ) : $lines;
+			$lines   = is_array( $summary ) ? Todo::with_today_line( $lines, Todo::today_line( $summary ) ) : $lines;
+			// ACTION NEEDED: one red line per group past due (linked to it), the unrecorded Finished QT days as one.
+			$room = self::today_room();
+			try {
+				return is_array( $room ) ? Past_Due::with_today_lines( $lines, Past_Due::today_lines( (array) ( $room['tanks'] ?? array() ) ) ) : $lines;
+			} catch ( \Throwable $e ) {
+				return $lines;
+			}
 		}
 
 		/**

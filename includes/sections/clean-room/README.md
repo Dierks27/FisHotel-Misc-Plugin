@@ -90,6 +90,53 @@ cleared, sale date, check-in) where it describes code; the screens say:
   temporary tank read without its setup) follows the status, as before.
 - The Board has a fold-out **What the tags mean** with each badge and its
   sentence, and every badge carries the same sentence as its tooltip.
+- **ACTION NEEDED — a day is past due** (0.46.30, `Past_Due`, staff
+  screens only — what customers see is not touched). A group is past
+  due when a day its customers see as *planned* on their invoice line
+  has passed and the real day is not recorded:
+  (a) still in a Spa tank after its planned Finished QT day — the very
+  day the customer's pill shows (`Line_Dates_Shop::plan_for()`:
+  Received + the "Move to the Clean Room" step of the plan its tank
+  runs): "Finished QT was due 11-28-26 — still in the Spa. Move the fish
+  to a Clean Room tank, or record the real Finished QT day.";
+  (b) its Ready to ship day has come while it is still in a Spa tank (what
+  was the amber "ready date passed, still in QT", now the same red):
+  "Ready to ship was due 12-01-26 — still in the Spa. Move the fish to a
+  Clean Room tank, or change the Ready to ship day.";
+  (c) no Ready to ship day set (or one before its Received day, which the
+  customer pill ignores too) and the suggested day has passed: "Ready to
+  ship was due 12-01-26 (suggested) — set the real Ready to ship day.";
+  (d) in a Clean Room tank with no Finished QT day on record (added as
+  already here, or finished QT on an unknown day — READY ones too: the
+  customer still sees a planned Finished QT day): "In a Clean Room tank
+  with no Finished QT day on record. Record the Finished QT day."
+  "Passed" means before today: on the due day itself nothing is late yet
+  ((b) keeps its rule: from the Ready to ship day on). Never past due: a
+  closed group, a group with no fish left, a group with no Received day.
+  Worked out each time a screen is drawn (`Store::assemble_room()` for
+  the Board, the To do tab, the phone and the Today page;
+  `Past_Due::annotate_from_store()` for the Fish groups tab and the
+  product box) — nothing is stored, so it goes away the moment the real
+  day is recorded (moving the fish into a Clean Room tank records
+  Finished QT, as before) or the day is changed. Where it shows: the
+  tank card gets a dark red border and tint and a small **ACTION NEEDED**
+  tag under the line's badge, with the red sentence under the line; the
+  counters a red **N past due** that opens the Fish groups tab filtered
+  to them (`?past_due=1`; `?past_due=record` for the (d) ones); the Fish
+  groups tab's row is tinted, with the tag and the sentence, and a *Past
+  due (action needed)* tick; Systems' To do tab starts with an *Action
+  needed* block (one line per group, the (d) ones as one line with a
+  count); the phone's tank screen marks the row and adds the tag and the
+  sentence; the product screen's Systems box adds them beside the group;
+  *What the tags mean* explains the tag; and the **Today** page gets, under
+  Fish room, a red "Action needed: <fish>, tank 522: Finished QT was due
+  11-16-26 — still in the Spa" line per group (linked to its row on the
+  Fish groups tab; the most overdue first, eight at most, then "N more"),
+  plus ONE line "Action needed: 7 fish groups in Clean Room tanks have no
+  Finished QT day recorded" so old fish never flood the list (the Today
+  page now takes up to 24 lines from all sections). Dark red, calm, and
+  readable: the tag is white on #8e1b1b (9.9:1), the sentence #ffb4a8 on
+  the dark pages (about 9:1) and #8e1b1b on the light product screen.
 - **What a customer reads on an invoice line** (website only, never an
   e-mail or the PDF; see *Invoice dates* below): four pills that always
   look the same — **Received**, **Finished QT**, **Ready to ship** and
@@ -4002,6 +4049,9 @@ clean-room/
 │                           groups, the answer's allow-list, the invoice JSON rows paired with their lines
 ├── class-line-dates-shop.php  its edge: one order / one invoice read at a time (behind the switch),
 │                           the groups in one read, kept for the request
+├── class-past-due.php      PURE: ACTION NEEDED — which groups are past due (a planned day customers see has
+│                           passed: Finished QT in the Spa, Ready to ship in the Spa, the suggested day, a
+│                           Finished QT day not recorded), in words, for the staff screens and the Today page
 ├── class-store.php         the ONLY $wpdb file: eleven tables, seed, stays / events / logs, record_event
 │                           (append + replay), splits, species search + candidates, aliases, facts,
 │                           the species master, the orders and their lines, stay figures, the box
