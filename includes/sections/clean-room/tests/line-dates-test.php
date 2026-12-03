@@ -1044,10 +1044,20 @@ check_same( 'shipped 12-02 from a QT tank: Finished QT planned 11-30, Ready to s
 $GLOBALS['fh_now'] = '2026-12-23 12:00:00';
 $fake->record_event( $w5, array( 'type' => 'move', 'from_tank_id' => $fake->tank_by_number( 522 )['id'], 'to_tank_id' => $fake->tank_by_number( 121 )['id'], 'event_at' => Store::site_noon_utc( '2026-12-10' ) ), '2026-12-23', $settings );
 $fake->record_event( $w5, array( 'type' => 'note', 'note' => Replay::NOTE_SALE_READY . '2026-12-20', 'event_at' => Store::site_noon_utc( '2026-12-10' ) ), '2026-12-23', $settings );
+$bld_c = (int) ( $fake->tank_by_number( 121 )['building']['id'] ?? 0 );
+$was_c = $fake->buildings[ $bld_c ]['schedule'] ?? '';
+$fake->buildings[ $bld_c ]['schedule'] = 'Trifecta'; // The building it is in NOW runs another plan.
 ld_reset();
 $store->calls = array();
 $x70 = ld_order( 3070 )[ (string) $i70->get_id() ] ?? null;
-check_same( '… on 12-23, after the group was cleared 12-10 and its sale day moved to 12-20: the same days as the day it went', array( 'checked_in', null, '2026-11-30', null, '2026-12-16' ), ldk( $x70, $k3 ) );
+check_same( '… on 12-23, after the group was cleared 12-10 (into a building on another plan) and its sale day moved to 12-20: the same days as the day it went', array( 'checked_in', null, '2026-11-30', null, '2026-12-16' ), ldk( $x70, $k3 ) );
+$fake->buildings[ $bld_c ]['schedule'] = $was_c;
+$tz_t = new DateTimeZone( 'America/Chicago' );
+$mv   = array(
+	array( 'id' => 1, 'type' => 'move', 'from_tank_id' => 5, 'to_tank_id' => 6, 'event_at' => '2026-11-20 18:00:00' ),
+	array( 'id' => 2, 'type' => 'move', 'from_tank_id' => 6, 'to_tank_id' => 7, 'event_at' => '2026-12-10 18:00:00' ),
+);
+check_same( 'tank_on(): the tank of the last move by that day, else the one the next move left, else the tank now', array( 6, 5, 7, 9 ), array( \FisHotel\Misc\Sections\Clean_Room\Line_Dates_Shop::tank_on( $mv, '2026-12-02', $tz_t, 7 ), \FisHotel\Misc\Sections\Clean_Room\Line_Dates_Shop::tank_on( $mv, '2026-11-01', $tz_t, 7 ), \FisHotel\Misc\Sections\Clean_Room\Line_Dates_Shop::tank_on( $mv, '2026-12-20', $tz_t, 7 ), \FisHotel\Misc\Sections\Clean_Room\Line_Dates_Shop::tank_on( array(), '2026-12-02', $tz_t, 9 ) ) );
 check_same( '… the sale-day notes read in ONE call, only because a line left', 1, count( array_keys( $store->names(), 'sale_note_events', true ) ) );
 $GLOBALS['fh_now'] = '2026-12-02 12:00:00';
 
