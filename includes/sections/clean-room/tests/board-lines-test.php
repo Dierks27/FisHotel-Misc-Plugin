@@ -513,4 +513,8 @@ check( 'a wide card: one row, the name back in its own column', false !== $wide 
 check( '"day 15" and "× 2" never break', false !== strpos( $rule( $narrow, ".fh-cr-cardline__qty,\n.fh-cr-cardline__day" ), 'white-space: nowrap;' ) );
 check( 'a long size is cut in its own column, not laid over the count', false !== strpos( $rule( $narrow, '.fh-cr-cardline__size .fh-cr-size' ), 'max-width: 100%;' ) && false !== strpos( $rule( $narrow, '.fh-cr-cardline__size .fh-cr-size' ), 'text-overflow: ellipsis;' ) );
 
+// "day not recorded" beside FINISHED QT made the badge column as wide as both, so every name on the card was cut
+// ("Blue ..."): in a card's badge column it sits under the badge, as ACTION NEEDED does.
+check( 'a Board line: "day not recorded" under the badge, so the badge column stays narrow and the names whole', 1 === preg_match( '/\.fh-cr-cardline__state \.fh-cr-unrecorded\s*\{[^}]*display:\s*block;[^}]*white-space:\s*nowrap;/', $css ) );
+
 fh_finish();

@@ -74,6 +74,8 @@ cleared, sale date, check-in) where it describes code; the screens say:
   tank whose status is still `in_qt` (added with *Add fish already here*
   with no finished-QT day, or its day unset by hand) reads FINISHED QT
   with "day not recorded"; so does a group finished QT on an unknown day.
+  On a tank card "day not recorded" sits under the badge, small, so the
+  badge column stays narrow and every fish name on the card stays whole.
   A group whose ready-to-ship date came while it still stands in a Spa
   tank reads IN QT with "ready date passed, still in QT" (and what to do
   in its tooltip) — whether its fish are free, reserved or on an invoice

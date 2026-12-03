@@ -2552,6 +2552,17 @@ a.fh-cr-oninvoice:focus {
 	border: 1px solid #c0392b;
 }
 
+/* "day not recorded" in a tank card's badge column: under FINISHED QT, small, so the column stays as narrow as
+   the badge and every name on the card keeps its room (beside it, "Blue Test Tang" read "Blue ..."). */
+.fh-cr-cardline__state .fh-cr-unrecorded {
+	display: block;
+	margin-top: 2px;
+	font-size: 11px;
+	line-height: 1.2;
+	text-align: right;
+	white-space: nowrap;
+}
+
 /* In a tank card's badge column: under the badge, so the columns keep their width. */
 .fh-cr-cardline__state .fh-cr-action {
 	display: block;
