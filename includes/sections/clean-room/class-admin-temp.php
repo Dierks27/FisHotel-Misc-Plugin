@@ -356,7 +356,7 @@ class Admin_Temp {
 		$bits  = array( (string) $flag['where'] );
 		if ( ! empty( $flag['low'] ) ) {
 			/* translators: %s: reading */
-			$bits[] = sprintf( __( 'Cu %s — below the floor', 'fishotel-misc-plugin' ), $value );
+			$bits[] = sprintf( __( 'Copper %s — too low: dose to bring it up', 'fishotel-misc-plugin' ), $value );
 		}
 		if ( ! empty( $flag['due'] ) ) {
 			$what = ! empty( $flag['overdue'] ) ? __( 'copper reading overdue', 'fishotel-misc-plugin' ) : __( 'copper reading due', 'fishotel-misc-plugin' );

@@ -1394,6 +1394,10 @@ class Store {
 		foreach ( $tanks as $tank ) {
 			$id                  = (int) $tank['id'];
 			$tank['occupants']   = isset( $by_tank[ $id ] ) ? $by_tank[ $id ] : array();
+			foreach ( $tank['occupants'] as $at => $stay ) {
+				// Where its fish stand — a temporary tank as what it is set up as — for the badge (Reserve::where()).
+				$tank['occupants'][ $at ]['stand_area'] = (string) ( $tank['effective_area'] ?? ( $tank['building']['area'] ?? '' ) );
+			}
 			$tank['shares_with'] = Layout::shares_water( $tank, $tanks );
 			$tank['in_qt']       = 0;
 			$tank['ready']       = 0;

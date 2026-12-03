@@ -195,7 +195,7 @@ foreach ( $pull['buildings'] as $building ) {
 check_same( 'grouped by building, then tank: which tank to pull each fish from', array( 'Tank 112 — 1 × Blue Hippo Tang Small (#1251)', 'Tank 121 — 2 × Test Tang Medium (#1234), 1 × Test Tang Medium (#1240)', 'Tank 221 — 3 × Test Tang Medium (#1240)' ), $text );
 check_same( 'the fish known only as a guess: Tank not known', 'Tank not known — 1 × Test Tang (#1251)', Reserve::unknown_text( $pull['unknown'] ) );
 check_same( 'Batch\'s pick list lists the same orders and fish: 2 + 4 + 1 + 1', 8, $pull['fish'] );
-check( '"Pulled from a different tank" offers the other clean groups of that fish', in_array( $s221, array_column( $pull['buildings'][0]['tanks'][1]['rows'][0]['others'], 'stay_id' ), true ) && ! in_array( $s521, array_column( $pull['buildings'][0]['tanks'][1]['rows'][0]['others'], 'stay_id' ), true ) );
+check( '"Taken from a different tank" offers the other clean groups of that fish', in_array( $s221, array_column( $pull['buildings'][0]['tanks'][1]['rows'][0]['others'], 'stay_id' ), true ) && ! in_array( $s521, array_column( $pull['buildings'][0]['tanks'][1]['rows'][0]['others'], 'stay_id' ), true ) );
 
 /* ------------------------------------------------------------------ */
 echo "4. Shipped: exactly the line comes off\n";
@@ -292,7 +292,7 @@ work( $store, 1400 );
 check_same( '… and it does not come back', array(), Reserve_Shop::lost() );
 
 /* ------------------------------------------------------------------ */
-echo "10. Pulled from a different tank — before and after it shipped\n";
+echo "10. Taken from a different tank — before and after it shipped\n";
 
 $s321  = place( $store, 321, 'Test Tang', 2, array( 'product_id' => 501, 'size_slug' => 'medium', 'size_label' => 'Medium' ) );
 $o1500 = fh_shop_order( new WC_Order( 1500, 'processing', array(), time() - 400 ) );
@@ -402,10 +402,10 @@ $list         = Front_Desk::todo_screen( $store->room( $today, $settings, $proto
 ob_start();
 include FISHOTEL_MISC_PATH . 'includes/sections/clean-room/views/todo.php';
 $html = (string) ob_get_clean();
-check_contains( 'the To do tab has the Pull today block', '<h2>Pull today</h2>', $html );
+check_contains( 'the To do tab has the Pull today block', '<h2>Take out today (fish that ship today)</h2>', $html );
 check_contains( '… a tank with its fish and order', '2 × Test Tang Medium (#1234)', $html );
 check_contains( '… a line out of its tank reads Shipped', '<em>Shipped</em>', $html );
-check_contains( '… each row offers "Pulled from a different tank"', 'Pulled from a different tank', $html );
+check_contains( '… each row offers "Taken from a different tank"', 'Taken from a different tank', $html );
 check_contains( '… posting to the corrections', 'name="action" value="fishotel_cleanroom_reserve"', $html );
 check_contains( 'the not-found line', 'Could not find a tank for', $html );
 check_contains( '… with Ignore all', 'Ignore all', $html );

@@ -523,7 +523,7 @@ class Fake_Tanks {
 	}
 
 	public function reason() {
-		return $this->on ? '' : 'The Clean Room section is switched off.';
+		return $this->on ? '' : 'The Systems section is switched off.';
 	}
 
 	public function search( $term, $limit = 12 ) {

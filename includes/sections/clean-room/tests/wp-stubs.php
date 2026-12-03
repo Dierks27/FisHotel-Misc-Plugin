@@ -1,6 +1,6 @@
 <?php
 /**
- * Just enough WordPress to load the Clean Room section's classes headless
+ * Just enough WordPress to load the Systems section's classes headless
  * (and to drive the admin-post / save_post handlers: capabilities per
  * user, nonces that match wp_create_nonce(), the current user; and the
  * wp_ajax handlers up to their reply: wp_send_json_*() and a failed

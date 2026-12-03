@@ -219,8 +219,8 @@ namespace FisHotel\Misc\Sections\Clean_Room {
 		 */
 		public static function get_section_info() {
 			return array(
-				'name'        => __( 'Clean Room', 'fishotel-misc-plugin' ),
-				'description' => __( 'Where every fish is, from landing to shipping: buildings and tanks with QR labels, a one-thumb phone screen with voice, a room board, stays with day counts and clearing, fish orders from suppliers with the workbook\'s landed-cost maths and a check-in that creates the stays, a species master, yearly stats, Excel exports, and the facts the fish page reads.', 'fishotel-misc-plugin' ),
+				'name'        => __( 'Systems', 'fishotel-misc-plugin' ),
+				'description' => __( 'Where every fish is, from landing to shipping: buildings and tanks with QR labels, a one-thumb phone screen with voice, a board of every tank, fish groups with their Received, Finished QT and Ready to ship days, fish orders from suppliers with the workbook\'s landed-cost maths and a check-in that puts each line\'s fish in a tank, a species master, yearly stats, Excel exports, and the facts the fish page reads.', 'fishotel-misc-plugin' ),
 				'icon'        => 'dashicons-location-alt',
 			);
 		}
@@ -415,8 +415,8 @@ namespace FisHotel\Misc\Sections\Clean_Room {
 
 			add_submenu_page(
 				'fishotel-misc',
-				__( 'Clean Room', 'fishotel-misc-plugin' ),
-				__( 'Clean Room', 'fishotel-misc-plugin' ),
+				__( 'Systems', 'fishotel-misc-plugin' ),
+				__( 'Systems', 'fishotel-misc-plugin' ),
 				self::CAPABILITY,
 				self::MENU_SLUG,
 				array( new Admin(), 'render_page' )

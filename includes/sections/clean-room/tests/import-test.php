@@ -10,7 +10,7 @@
  * checked in as stays (source import, the DOA loss) on the chosen Spa
  * building, the treatment logs by system (205 / 100 / Both / blank)
  * including the copper reading, a second run that creates nothing, and
- * the groups left without a sale date (the workbook carries none) counted
+ * the groups left without a ready-to-ship date (the workbook carries none) counted
  * with where to set one. Then the pure helpers of the admin panel.
  *
  * Run from the plugin root:  php includes/sections/clean-room/tests/import-test.php
@@ -138,7 +138,7 @@ $goby   = $store->species_by_name( 'Yellow Test Goby' );
 $wrasse = $store->species_by_name( 'Blue Test Wrasse' );
 check( 'a value the sheet lacks never blanks the site\'s (the goby keeps its price); the sheet\'s price wins where it has one; a group typed on the site is kept', near( $goby['my_price'], 12 ) && near( $wrasse['my_price'], 30 ) && 'My Group' === $wrasse['group_name'] && 'Testus caeruleus' === $wrasse['sci_name'] );
 check( 'an existing order is never overwritten (the closed old batch stays closed)', 'closed' === $store->order_by_ref( '2026-1' )['status'] );
-check( 'the second run still names the 2 groups without a sale date', array( 'missing' => 2, 'refs' => array( '2026-2' ) ) === $r2['sale_dates'] );
+check( 'the second run still names the 2 groups without a ready-to-ship date', array( 'missing' => 2, 'refs' => array( '2026-2' ) ) === $r2['sale_dates'] );
 $store->update_order_fields( $o2['id'], array( 'sale_date' => '2026-11-01' ) );
 check( 'once the order has a date, a run counts none (and never touches the date)', array( 'missing' => 0, 'refs' => array() ) === Import::run( $map, $store, $options )['sale_dates'] && '2026-11-01' === $store->order( $o2['id'] )['sale_date'] );
 $zero = $map;

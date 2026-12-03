@@ -53,7 +53,7 @@ $row = Admin::csv_row( $stay );
 check( 'twenty-one columns, matching the header; the size and the "needs identifying" flag come last — empty and 0 for a stay without a size that is a known fish', 21 === count( $row ) && 21 === count( Admin::csv_header() ) && 'size' === Admin::csv_header()[19] && '' === $row[19] && 'needs_id' === Admin::csv_header()[20] && '0' === $row[20] );
 check( 'species, supplier and order ref are guarded', "'=HYPERLINK(\"http://x\",\"click\")" === $row[1] && "'-Test Supplier Two" === $row[15] && "'@PO-7" === $row[16] );
 check( 'numbers and dates pass through as text', array( '7', '12', '5', '3', '2026-04-01', '14' ) === array( $row[0], $row[2], $row[3], $row[4], $row[5], $row[6] ) );
-check( 'state, cleared, sale-ready, closed', array( 'cleared', '2026-04-14', '2026-04-28', '' ) === array( $row[7], $row[8], $row[9], $row[10] ) );
+check( 'state (the badge\'s word), finished QT, ready, closed', array( 'finished QT', '2026-04-14', '2026-04-28', '' ) === array( $row[7], $row[8], $row[9], $row[10] ) );
 check( 'tank and its building (the hundreds)', '121' === $row[11] && '100' === $row[12] && 'clean' === $row[13] );
 check( 'landed cost with two decimals', '12.50' === $row[17] );
 $row = Admin::csv_row( array( 'species' => 'x' ) );
@@ -76,7 +76,7 @@ $filters = Admin::filters_from_request( array( 'area' => 'SPA', 's' => ' <b>card
 check( 'area is validated (lower-cased), species sanitised', 'spa' === $filters['area'] && 'cardinal' === $filters['species'] );
 check( 'unknown area → both', '' === Admin::filters_from_request( array( 'area' => 'lab' ) )['area'] );
 check( 'nothing → empty filters', array( 'area' => '', 'species' => '', 'ready' => false, 'needs_id' => false, 'no_sale' => false, 'tank' => 0 ) === Admin::filters_from_request( null ) );
-check( 'ready=1 → only the groups for sale today', true === Admin::filters_from_request( array( 'ready' => '1' ) )['ready'] && false === Admin::filters_from_request( array( 'ready' => 'yes' ) )['ready'] );
+check( 'ready=1 → only the groups ready today', true === Admin::filters_from_request( array( 'ready' => '1' ) )['ready'] && false === Admin::filters_from_request( array( 'ready' => 'yes' ) )['ready'] );
 $tanks = array(
 	array( 'status' => 'active', 'occupants' => array( array( 'qty_live' => 4, 'status' => 'in_qt', 'sale_ready' => false, 'sale_ready_date' => null ), array( 'qty_live' => 2, 'status' => 'cleared', 'sale_ready' => false, 'sale_ready_date' => '2026-05-01' ) ) ),
 	array( 'status' => 'active', 'occupants' => array( array( 'qty_live' => 3, 'status' => 'cleared', 'sale_ready' => true, 'sale_ready_date' => '2026-04-20' ) ) ),
@@ -85,7 +85,7 @@ $tanks = array(
 	array( 'status' => 'offline', 'occupants' => array() ),
 );
 $totals = Admin::totals( $tanks );
-check( 'totals: 1 in QT, 1 cleared, 2 for sale (one still in the Spa), none reserved, 10 alive, 1 of 4 tanks empty (offline skipped), 1 group without a sale date', array( 'in_qt' => 1, 'cleared' => 1, 'ready' => 2, 'reserved' => 0, 'on_invoice' => 0, 'live' => 10, 'tanks' => 4, 'empty' => 1, 'ready_in_spa' => 1, 'no_sale_date' => 1, 'needs_id' => 0 ) === $totals, json_encode( $totals ) );
+check( 'totals by the badge each card shows: 2 in QT (one past its ready date, still in the Spa: counted in QT and flagged), 1 finished QT, 1 ready, none reserved, 10 alive, 1 of 4 tanks empty (offline skipped), 1 group without a ready-to-ship date', array( 'in_qt' => 2, 'cleared' => 1, 'ready' => 1, 'reserved' => 0, 'on_invoice' => 0, 'live' => 10, 'tanks' => 4, 'empty' => 1, 'ready_in_spa' => 1, 'no_sale_date' => 1, 'needs_id' => 0 ) === $totals, json_encode( $totals ) );
 check( 'matches_species is case-insensitive and empty matches all', Admin::matches_species( array( 'species' => 'Pajama Cardinalfish' ), 'CARDINAL' ) && Admin::matches_species( array( 'species' => 'x' ), '' ) && ! Admin::matches_species( array( 'species' => 'Yellow Tang' ), 'cardinal' ) );
 
 echo "5. Plain words for the Events tab\n";
@@ -102,7 +102,7 @@ check( 'move_reason', 'pairing' === Admin::move_reason( 'pairing' ) && 'bullying
 check( 'clear / unclear', 'cleared' === Admin::event_text( array( 'type' => 'clear' ) ) && 'cleared date removed (undo)' === Admin::event_text( array( 'type' => 'clear', 'qty' => -1, 'note' => 'undo of #9' ) ) );
 check( 'a clear with the date in its note: the note keeps the stored date, the sentence reads 04-10-26', 'cleared date set to 04-10-26' === Admin::event_text( array( 'type' => 'clear', 'note' => 'cleared:2026-04-10' ) ) );
 check( 'recount', 'recount: 4' === Admin::event_text( array( 'type' => 'count', 'qty' => 4 ) ) );
-check( 'a sale-date note (stored "sale_ready:2026-05-20", read 05-20-26)', 'own sale date set to 05-20-26' === Admin::event_text( array( 'type' => 'note', 'note' => 'sale_ready:2026-05-20' ) ) && 'own sale date removed (the batch date applies)' === Admin::event_text( array( 'type' => 'note', 'note' => 'sale_ready:' ) ) );
+check( 'a sale-date note (stored "sale_ready:2026-05-20", read 05-20-26)', 'own sale date set to 05-20-26' === Admin::event_text( array( 'type' => 'note', 'note' => 'sale_ready:2026-05-20' ) ) && 'own sale date removed (the fish order\'s sale date applies)' === Admin::event_text( array( 'type' => 'note', 'note' => 'sale_ready:' ) ) );
 check( 'a check-in note (stored "checkin:2026-04-01", read 04-01-26)', 'check-in date set to 04-01-26' === Admin::event_text( array( 'type' => 'note', 'note' => 'checkin:2026-04-01' ) ) && 'check-in date back to the arrival' === Admin::event_text( array( 'type' => 'note', 'note' => 'checkin:' ) ) );
 check( 'a plain note', 'note: looking thin' === Admin::event_text( array( 'type' => 'note', 'note' => 'looking thin' ) ) );
 check( 'tank log: copper, tick, note', 'copper 2.4' === Admin::log_text( array( 'kind' => 'copper', 'value' => 2.4 ) ) && 'water change: copper off #7' === Admin::log_text( array( 'kind' => 'water_change', 'note' => 'copper off #7' ) ) && 'note: skimmer cleaned' === Admin::log_text( array( 'kind' => 'note', 'note' => 'skimmer cleaned' ) ) );

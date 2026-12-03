@@ -247,14 +247,14 @@ check_same( 'shop 1, 2 alive with 1 on an unpaid invoice: no warning', array(), 
 // A real mismatch: the shop sells more than the tanks hold.
 $s    = array( ih_stay( array( 'id' => 44, 'product_id' => 7, 'sale_ready' => true ) ) );
 $warn = Reserve::stock_warnings( array( $row( 2 ) ), $s, array() );
-check_same( 'shop 2, tanks 1: it warns, saying what it means and what to do', 'The shop has 1 more for sale than the tanks can cover (shop stock 2, fish in the tanks not sold or on an invoice 1). Check the stock on the product.', $warn[0]['text'] ?? '' );
+check_same( 'shop 2, tanks 1: it warns, saying what it means and what to do', 'The shop has 1 more for sale than the tanks can cover (shop stock 2; fish in the tanks that are neither reserved nor on an invoice: 1). Lower the stock on the product to match, or check that every fish of this kind is logged in its tank under this product.', $warn[0]['text'] ?? '' );
 // The juvenile of another kind logged as this fish until it is identified: shop 3, tanks 4.
 $s    = array( ih_stay( array( 'id' => 45, 'product_id' => 7, 'sale_ready' => true, 'qty_live' => 3 ) ), ih_stay( array( 'id' => 46, 'product_id' => 7, 'sale_ready' => true, 'needs_id' => 1 ) ) );
 $warn = Reserve::stock_warnings( array( $row( 3 ) ), $s, array() );
-check_same( 'shop 3, tanks 4 with a fish still to be identified: it still warns, plainly, and says why it may be', 'The tanks have 1 more than the shop has for sale (shop stock 3, fish in the tanks not sold or on an invoice 4). 1 of them still needs identifying and may be a different fish — identify it, or check the stock on the product.', $warn[0]['text'] ?? '' );
+check_same( 'shop 3, tanks 4 with a fish still to be identified: it still warns, plainly, and says why it may be', 'The tanks have 1 more than the shop has for sale (shop stock 3; fish in the tanks that are neither reserved nor on an invoice: 4). 1 of them still needs identifying and may be a different fish — identify it (Fish groups tab or the phone), or set the stock on the product to match.', $warn[0]['text'] ?? '' );
 $s    = array( ih_stay( array( 'id' => 47, 'product_id' => 7, 'qty_live' => 2 ) ) );
 $warn = Reserve::stock_warnings( array( $row( 0 ) ), $s, array() );
-check_same( 'shop 0, 2 not for sale yet and on no invoice: a warning that says so, and what to do', 'The tanks have 2 more than the shop has for sale (shop stock 0, fish in the tanks not sold or on an invoice 2, none of them for sale yet). Check the stock on the product.', $warn[0]['text'] ?? '' );
+check_same( 'shop 0, 2 not for sale yet and on no invoice: a warning that says so, and what to do', 'The tanks have 2 more than the shop has for sale (shop stock 0; fish in the tanks that are neither reserved nor on an invoice: 2, none of them ready yet). If these fish are for sale, raise the stock on the product to match; if some died or left, log that on the Board or the phone.', $warn[0]['text'] ?? '' );
 check_same( 'the rows that warn still carry their numbers (free counts the fish not on an invoice)', array( 2, 0, 2 ), array( $warn[0]['free'] ?? null, $warn[0]['ready'] ?? null, $warn[0]['later'] ?? null ) );
 
 /* ------------------------------------------------------------------ */
@@ -396,7 +396,7 @@ $tables_ok  = true;
 ob_start();
 include FISHOTEL_MISC_PATH . 'includes/sections/clean-room/views/board.php';
 $board = (string) ob_get_clean();
-check( 'the Board\'s counters show "on invoice (unpaid)"', 1 === preg_match( '/<strong>1<\/strong> on invoice \(unpaid\)</', $board ) );
+check( 'the Board\'s counters show "on invoice (unpaid)"', 1 === preg_match( '/<strong>1<\/strong> groups on invoice \(unpaid\)</', $board ) );
 check( 'the coralfish\'s line: ON INVOICE (UNPAID) badge, a tinted row, the linked tag', 1 === preg_match( '/<li class="[^"]*is-invoiced[^"]*">\s*<button type="button" class="fh-cr-cardline__name"[^>]*>Invented Coralfish<\/button>.*?fh-cr-badge--invoiced">on invoice \(unpaid\)<.*?<a class="fh-cr-oninvoice" href="[^"]*id=701">1 held for Maria Testwell&#039;s invoice/s', $board ) );
 check( 'the cleaner wrasse\'s line: READY with the second badge and its tag, not tinted', 1 === preg_match( '/<li class="([^"]*)">\s*<button type="button" class="fh-cr-cardline__name"[^>]*>Invented Cleaner Wrasse<\/button>.*?fh-cr-badge--ready">.*?fh-cr-badge--second">on invoice \(unpaid\)<.*?id=702">1 held for Otto Samplefin&#039;s invoice/s', $board, $m ) && false === strpos( $m[1], 'is-invoiced' ) );
 check( '… its second badge sits under the row, not in the badge column (the card\'s columns keep their width: no "Hold ..." names)', 1 === preg_match( '/>Invented Cleaner Wrasse<\/button>.*?<span class="fh-cr-cardline__state">(.*?)<\/span>\s*<span class="fh-cr-cardline__notes">/s', $board, $m ) && false === strpos( $m[1], 'fh-cr-badge--second' ) );
@@ -424,7 +424,7 @@ $stays_html = (string) ob_get_clean();
 $cell       = static function ( $id ) use ( $stays_html ) {
 	$from = strpos( $stays_html, 'id="fh-cr-stay-' . (int) $id . '"' );
 	$row  = false === $from ? '' : substr( $stays_html, $from, strpos( $stays_html, '</tr>', $from ) - $from );
-	return preg_match( '/<td[^>]*>\s*<span class="fh-cr-badge[^"]*".*?<\/td>/s', $row, $m ) ? $m[0] : '';
+	return preg_match( '/<td[^>]*>\s*<span[^>]*class="fh-cr-badge[^"]*".*?<\/td>/s', $row, $m ) ? $m[0] : '';
 };
 check( 'the Stays tab\'s State column: the coralfish ON INVOICE (UNPAID) with the linked tag', false !== strpos( $cell( $ids['cf'] ), 'fh-cr-badge--invoiced">on invoice (unpaid)<' ) && 1 === preg_match( '/<a class="fh-cr-oninvoice fh-cr-sub" href="[^"]*id=701">1 held for Maria Testwell&#039;s invoice/', $cell( $ids['cf'] ) ) );
 check( '… the cleaner wrasse READY, the second badge, "1 ready" and the tag', false !== strpos( $cell( $ids['cw'] ), 'fh-cr-badge--ready' ) && false !== strpos( $cell( $ids['cw'] ), 'fh-cr-badge--second' ) && false !== strpos( $cell( $ids['cw'] ), '1 ready' ) && false !== strpos( $cell( $ids['cw'] ), 'id=702' ) );
@@ -444,12 +444,12 @@ $meta_box = static function ( $product_id, array $notes ) use ( $store, $today, 
 	return (string) ob_get_clean();
 };
 $html = $meta_box( 951, array() );
-check( 'the box (coralfish): "0 for sale · 1 on an unpaid invoice", the badge and the linked tag; no "For sale now"', 1 === preg_match( '/0 for sale\s*·\s*1 on an unpaid invoice/', $html ) && false !== strpos( $html, 'fh-cr-badge--invoiced">on invoice (unpaid)<' ) && false !== strpos( $html, 'class="fh-cr-oninvoice"' ) && false === strpos( $html, 'For sale now' ) );
+check( 'the box (coralfish): "0 fish ready · 1 on an unpaid invoice", the badge and the linked tag; no "For sale now"', 1 === preg_match( '/0 fish ready\s*·\s*1 fish on an unpaid invoice/', $html ) && false !== strpos( $html, 'fh-cr-badge--invoiced">on invoice (unpaid)<' ) && false !== strpos( $html, 'class="fh-cr-oninvoice"' ) && false === strpos( $html, 'For sale now' ) );
 check( '… and it says why nothing is for sale, plainly', false !== strpos( $html, 'None left to sell: every fish is reserved for an order or held for an invoice that is not paid yet.' ) );
 $html = $meta_box( 952, array() );
-check( 'the box (cleaner wrasse): "1 for sale · 1 on an unpaid invoice"', 1 === preg_match( '/1 for sale\s*·\s*1 on an unpaid invoice/', $html ) );
+check( 'the box (cleaner wrasse): "1 fish ready · 1 on an unpaid invoice"', 1 === preg_match( '/1 fish ready\s*·\s*1 fish on an unpaid invoice/', $html ) );
 $note = Reserve::stock_warnings( array( $row( 2, 951 ) ), array( $pbox[0] ), method_exists( Reserve_Shop::class, 'counts_with_holds' ) ? Reserve_Shop::counts_with_holds( $store, $settings, array( $ids['cf'] ) ) : array() );
 $html = $meta_box( 951, $note );
-check( 'a real mismatch shows as a warning the box marks as one, with what to do', 1 === preg_match( '/<p class="fh-cr-metabox__warn">.*?The shop has 2 more for sale than the tanks can cover.*?Check the stock on the product\./s', $html ) );
+check( 'a real mismatch shows as a warning the box marks as one, with what to do', 1 === preg_match( '/<p class="fh-cr-metabox__warn">.*?The shop has 2 more for sale than the tanks can cover.*?Lower the stock on the product to match/s', $html ) );
 
 fh_finish();

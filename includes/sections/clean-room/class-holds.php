@@ -229,15 +229,15 @@ class Holds {
 		}
 		$ready = Reserve::ready( $stay );
 		if ( empty( $stay['sale_ready'] ) ) {
-			return __( 'These fish are not for sale yet — nothing is ready to reserve.', 'fishotel-misc-plugin' );
+			return __( 'These fish are not ready to ship yet, so none can be held. Wait for their ready-to-ship date.', 'fishotel-misc-plugin' );
 		}
 		if ( (int) $qty < 1 || (int) $qty > $ready ) {
 			/* translators: %d: fish ready */
-			return $ready > 0 ? sprintf( _n( 'Only %d is ready to reserve in this group.', 'Only %d are ready to reserve in this group.', $ready, 'fishotel-misc-plugin' ), $ready ) : __( 'None of these is ready: every fish is reserved already.', 'fishotel-misc-plugin' );
+			return $ready > 0 ? sprintf( _n( 'Only %d is free to hold in this group.', 'Only %d are free to hold in this group.', $ready, 'fishotel-misc-plugin' ), $ready ) : __( 'None of these is free: every fish is reserved already.', 'fishotel-misc-plugin' );
 		}
 		if ( count( self::open( $book ) ) >= self::MAX_OPEN ) {
 			/* translators: %d: open holds */
-			return sprintf( __( 'There are already %d holds by hand — release the ones no longer wanted first.', 'fishotel-misc-plugin' ), self::MAX_OPEN );
+			return sprintf( __( 'There are already %d holds by hand — end the ones no longer wanted first (End hold).', 'fishotel-misc-plugin' ), self::MAX_OPEN );
 		}
 		return '';
 	}
@@ -377,7 +377,7 @@ class Holds {
 	public static function why_text( array $hold ) {
 		$why = trim( (string) ( $hold['why'] ?? '' ) );
 		if ( 'released' === $why ) {
-			return __( 'released', 'fishotel-misc-plugin' );
+			return __( 'hold ended by hand', 'fishotel-misc-plugin' );
 		}
 		return '' !== $why ? $why : __( 'ended', 'fishotel-misc-plugin' );
 	}
@@ -443,10 +443,10 @@ class Holds {
 		$who = Feeding::sentence_list( array_values( array_unique( array_filter( $who, 'strlen' ) ) ) );
 		if ( $free > 0 ) {
 			/* translators: 1: fish held by hand, 2: who for, 3: fish that may move */
-			return sprintf( _n( '%1$d of these is held by hand for %2$s: move at most %3$d, move the whole group (the hold goes with it), or release the hold first.', '%1$d of these are held by hand for %2$s: move at most %3$d, move the whole group (the hold goes with it), or release the hold first.', $hand, 'fishotel-misc-plugin' ), $hand, $who, $free );
+			return sprintf( _n( '%1$d of these is held by hand for %2$s: move at most %3$d, move the whole group (the hold goes with it), or end the hold first.', '%1$d of these are held by hand for %2$s: move at most %3$d, move the whole group (the hold goes with it), or end the hold first.', $hand, 'fishotel-misc-plugin' ), $hand, $who, $free );
 		}
 		/* translators: 1: fish held by hand, 2: who for */
-		return sprintf( _n( '%1$d of these is held by hand for %2$s and none is free to move: move the whole group (the hold goes with it), or release the hold first.', '%1$d of these are held by hand for %2$s and none is free to move: move the whole group (the hold goes with it), or release the hold first.', $hand, 'fishotel-misc-plugin' ), $hand, $who );
+		return sprintf( _n( '%1$d of these is held by hand for %2$s and none is free to move: move the whole group (the hold goes with it), or end the hold first.', '%1$d of these are held by hand for %2$s and none is free to move: move the whole group (the hold goes with it), or end the hold first.', $hand, 'fishotel-misc-plugin' ), $hand, $who );
 	}
 
 	/**
@@ -458,7 +458,7 @@ class Holds {
 	 */
 	public static function short_text( $qty ) {
 		if ( (int) $qty <= 0 ) {
-			return __( 'none of its fish is left in the tank — release it', 'fishotel-misc-plugin' );
+			return __( 'none of its fish is left in the tank — end the hold', 'fishotel-misc-plugin' );
 		}
 		/* translators: %d: fish */
 		return sprintf( __( 'only %d still in the tank for it', 'fishotel-misc-plugin' ), (int) $qty );

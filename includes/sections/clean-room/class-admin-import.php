@@ -594,7 +594,7 @@ class Admin_Import {
 			self::fail_unless_result( __( 'This import is already running or has finished — reload this page in a moment for its result.', 'fishotel-misc-plugin' ) );
 		}
 		if ( ! Store::tables_exist() ) {
-			self::fail( __( 'The Clean Room tables do not exist. Deactivate and reactivate the plugin to create them.', 'fishotel-misc-plugin' ) );
+			self::fail( __( 'The Systems tables do not exist. Deactivate and reactivate the plugin to create them.', 'fishotel-misc-plugin' ) );
 		}
 
 		$store   = new Store();

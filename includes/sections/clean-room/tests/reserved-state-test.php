@@ -144,7 +144,7 @@ echo "2. Partly reserved: its own badge, and the split said\n";
 
 // Like the Redspotted Sandperch on #35041: 1 of 2 sold, not for sale yet.
 $sp = rs_stay( array( 'species' => 'Invented Sandperch', 'qty_live' => 2, 'reserved' => 1, 'reserved_orders' => array( '35041' ) ) );
-check_same( '1 of 2 reserved, not for sale yet: CLEARED', array( 'cleared', 'cleared' ), rs_badge( Admin::badge_html( $sp ) ) );
+check_same( '1 of 2 reserved, not for sale yet: FINISHED QT', array( 'cleared', 'finished QT' ), rs_badge( Admin::badge_html( $sp ) ) );
 check_same( '… the split said: "1 of 2 reserved (#35041)"', '1 of 2 reserved (#35041)', Reserve::stage_text( $sp, $now ) );
 check_same( '… Reserve::state(): cleared, partly, 1 reserved, 1 free', array( 'cleared', false, true, 1, 1 ), array( rs_state( $sp )['key'], rs_state( $sp )['all'], rs_state( $sp )['part'], rs_state( $sp )['reserved'], rs_state( $sp )['free'] ) );
 $ff = rs_stay( array( 'species' => 'Invented Firefish', 'sale_ready' => true, 'qty_live' => 3, 'reserved' => 1, 'reserved_orders' => array( '35034' ) ) );
@@ -169,7 +169,7 @@ check_same( 'the same fish and size, one group sold out, one not: two lines (RES
 $ready_card = Board_Lines::card( array( array_merge( $fx, array( 'sale_ready_date' => '2026-11-17' ) ) ) );
 check_same( 'a RESERVED line whose sale date has come does not say "on sale …" again', '', Board_Lines::sale_text( $ready_card['lines'][0] ) );
 $later_card = Board_Lines::card( array( array_merge( $ct, array( 'sale_ready_date' => '2026-12-09' ) ) ) );
-check_same( '… one not for sale yet still says when', 'on sale 12-09-26', Board_Lines::sale_text( $later_card['lines'][0] ) );
+check_same( '… one not for sale yet still says when', 'ready 12-09-26', Board_Lines::sale_text( $later_card['lines'][0] ) );
 
 $tanks  = array(
 	array( 'status' => 'active', 'occupants' => array( $ct, $sp, $fx, $ff, $plain, $mix, $qt ) ),
@@ -183,7 +183,7 @@ echo "5. The phone (Front Desk / Shop App)\n";
 $o = Front_Desk::occupant( $ct );
 check_same( 'the Clown Tang: badge reserved, label reserved, "all 1 reserved (#35039)"', array( 'reserved', 'reserved', 'all 1 reserved (#35039)', 0 ), array( $o['badge'], $o['stateLabel'], $o['reservedText'], $o['ready'] ) );
 $o = Front_Desk::occupant( $sp );
-check_same( 'the Sandperch: badge cleared, "1 of 2 reserved (#35041)"', array( 'cleared', 'cleared', '1 of 2 reserved (#35041)' ), array( $o['badge'], $o['stateLabel'], $o['reservedText'] ) );
+check_same( 'the Sandperch: badge FINISHED QT, "1 of 2 reserved (#35041)"', array( 'cleared', 'finished QT', '1 of 2 reserved (#35041)' ), array( $o['badge'], $o['stateLabel'], $o['reservedText'] ) );
 $o = Front_Desk::occupant( $qt );
 check_same( 'in quarantine: badge in_qt, "all 1 reserved (#35035)"', array( 'in_qt', 'all 1 reserved (#35035)' ), array( $o['badge'], $o['reservedText'] ) );
 
@@ -301,7 +301,7 @@ ob_start();
 include FISHOTEL_MISC_PATH . 'includes/sections/clean-room/views/board.php';
 $board = (string) ob_get_clean();
 check_same( 'the Board\'s counters: 3 reserved (Processing, On hold, the one for sale), 5 cleared (Pending, the part, Completed, Cancelled, Refunded), none "for sale"', array( 3, 5, 0 ), array( $totals['reserved'], $totals['cleared'], $totals['ready'] ) );
-check( '… the "reserved" counter is on the Board', 1 === preg_match( '/<strong>3<\/strong> reserved</', $board ) );
+check( '… the "reserved" counter is on the Board', 1 === preg_match( '/<strong>3<\/strong> groups reserved</', $board ) );
 check( 'the Clown Tang\'s line on its tank card: RESERVED', 1 === preg_match( '/Invented Clown Tang<\/button>.*?fh-cr-badge--reserved">reserved</s', $board ) );
 check( '… the Sandperch\'s: CLEARED and "1 of 2 reserved"', 1 === preg_match( '/Invented Sandperch<\/button>.*?fh-cr-badge--cleared">.*?1 of 2 reserved/s', $board ) );
 
@@ -334,7 +334,7 @@ $row        = static function ( $id ) use ( $stays_html ) {
 };
 $state_cell = static function ( $id ) use ( $row ) {
 	// The State column: the cell that holds the badge.
-	return preg_match( '/<td[^>]*>\s*<span class="fh-cr-badge[^"]*".*?<\/td>/s', $row( $id ), $m ) ? $m[0] : '';
+	return preg_match( '/<td[^>]*>\s*<span[^>]*class="fh-cr-badge[^"]*".*?<\/td>/s', $row( $id ), $m ) ? $m[0] : '';
 };
 check( 'the Stays tab\'s State column: the Clown Tang RESERVED', false !== strpos( $state_cell( $ids['processing'] ), 'fh-cr-badge--reserved">reserved<' ) );
 check( '… the Sandperch CLEARED with "1 of 2 reserved" beside it', false !== strpos( $state_cell( $ids['part'] ), 'fh-cr-badge--cleared' ) && false !== strpos( $state_cell( $ids['part'] ), '1 of 2 reserved' ) );
@@ -451,15 +451,64 @@ $meta_box = static function ( $product_id ) use ( $store, $today, $settings ) {
 	return (string) ob_get_clean();
 };
 $box_html = $meta_box( 901 );
-check( 'the box as it renders: the Clown Tang RESERVED with "all 1 reserved (#…)"; "0 for sale · 1 reserved"; it does not say "For sale now"', false !== strpos( $box_html, 'fh-cr-badge--reserved">reserved<' ) && 1 === preg_match( '/<span class="fh-cr-reserved">all 1 reserved \(#\d+\)<\/span>/', $box_html ) && 1 === preg_match( '/0 for sale\s*·\s*1 reserved/', $box_html ) && false === strpos( $box_html, 'For sale now' ) );
+check( 'the box as it renders: the Clown Tang RESERVED with "all 1 reserved (#…)"; "0 for sale · 1 reserved"; it does not say "For sale now"', false !== strpos( $box_html, 'fh-cr-badge--reserved">reserved<' ) && 1 === preg_match( '/<span class="fh-cr-reserved">all 1 reserved \(#\d+\)<\/span>/', $box_html ) && 1 === preg_match( '/0 fish ready\s*·\s*1 fish reserved/', $box_html ) && false === strpos( $box_html, 'Ready now' ) );
 $box_html = $meta_box( 904 );
-check( '… the Foxface (for sale, sold out): RESERVED, "0 for sale · 1 reserved", "Every fish for sale is reserved" in place of "For sale now from …"', false !== strpos( $box_html, 'fh-cr-badge--reserved">reserved<' ) && 1 === preg_match( '/0 for sale\s*·\s*1 reserved/', $box_html ) && false !== strpos( $box_html, 'Every fish for sale is reserved' ) && false === strpos( $box_html, 'For sale now' ) );
+check( '… the Foxface (for sale, sold out): RESERVED, "0 for sale · 1 reserved", "Every fish for sale is reserved" in place of "For sale now from …"', false !== strpos( $box_html, 'fh-cr-badge--reserved">reserved<' ) && 1 === preg_match( '/0 fish ready\s*·\s*1 fish reserved/', $box_html ) && false !== strpos( $box_html, 'Every fish that is ready is reserved' ) && false === strpos( $box_html, 'Ready now' ) );
 $box_html = $meta_box( 911 );
-check( '… the Firefish READY with "2 ready · 1 reserved (#…)"; "2 for sale · 1 reserved"', false !== strpos( $box_html, 'fh-cr-badge--ready' ) && 1 === preg_match( '/2 ready · 1 reserved \(#\d+\)/', $box_html ) && 1 === preg_match( '/2 for sale\s*·\s*1 reserved/', $box_html ) );
+check( '… the Firefish READY with "2 ready · 1 reserved (#…)"; "2 for sale · 1 reserved"', false !== strpos( $box_html, 'fh-cr-badge--ready' ) && 1 === preg_match( '/2 ready · 1 reserved \(#\d+\)/', $box_html ) && 1 === preg_match( '/2 fish ready\s*·\s*1 fish reserved/', $box_html ) );
 $box_html = $meta_box( 912 );
-check( '… the Cardinal (nothing sold): "2 for sale", no reserved count, no tag (as in 0.46.27)', 1 === preg_match( '/2 for sale\s*<\/p>/', $box_html ) && false === strpos( $box_html, 'fh-cr-reserved' ) && false !== strpos( $box_html, 'For sale now' ) );
+check( '… the Cardinal (nothing sold): "2 for sale", no reserved count, no tag (as in 0.46.27)', 1 === preg_match( '/2 fish ready\s*<\/p>/', $box_html ) && false === strpos( $box_html, 'fh-cr-reserved' ) && false !== strpos( $box_html, 'Ready now' ) );
 $admin_css = (string) file_get_contents( FISHOTEL_MISC_PATH . 'includes/sections/clean-room/css/clean-room-admin.css' );
 check( '… on the product screen (wp-admin\'s light page) the tag has dark purple words on a pale purple ground — readable, not the dark Board\'s pale words', 1 === preg_match( '/\.fh-cr-metabox \.fh-cr-reserved\s*\{[^}]*color:\s*#4a1f75;[^}]*background:\s*#f1e8fa;/', $admin_css ) );
 check( '… and the box reads them so', false !== strpos( (string) file_get_contents( FISHOTEL_MISC_PATH . 'includes/sections/clean-room/class-admin.php' ), '$stays = self::product_stays( $store, $product_id, $today, $settings );' ) );
+
+
+// 8. Plain words (the wording pass): every tag explains itself, the counters say what they count.
+echo "8. Plain words on the Board and in the box\n";
+check( 'the Board explains its tags: "What the tags mean", each tag with its sentence', false !== strpos( $board, '<summary>What the tags mean</summary>' ) && false !== strpos( $board, '>in QT</span> In QT (quarantine): in a Spa tank, being treated.' ) && false !== strpos( $board, '>finished QT</span> Finished QT (quarantine): it is in a Clean Room tank, watched until its ready-to-ship date.' ) && false !== strpos( $board, '>ready</span> Ready: its ready-to-ship date has come.' ) && false !== strpos( $board, '>reserved</span> Every fish is reserved' ) );
+check( '… the counters say they count groups, and what "finished QT" means', false !== strpos( $board, '<strong>5</strong> groups finished QT' ) && false !== strpos( $board, '<strong>3</strong> groups reserved' ) && 1 === preg_match( '/<span class="fh-cr-chip" title="Finished QT \(quarantine\): it is in a Clean Room tank[^"]*"><strong>5<\/strong> groups finished QT/', $board ) );
+check( '… and a card\'s badge carries its meaning as a tooltip', 1 === preg_match( '/<span title="Every fish is reserved for a customer&#039;s order or held by hand\.[^"]*" class="fh-cr-badge fh-cr-badge--reserved">reserved<\/span>/', $board ) );
+check( '… no "stay", "cleared", "release" or "sale date" left in what the Board says', 0 === preg_match( '/\bcleared\b|\brelease|\bsale date|\bstays?\b(?! in their tank| in the tank| in its tank| in QT)/i', strip_tags( preg_replace( '#<(script|style)\b.*?</\1>#s', '', $board ) ) ), '' );
+check( '… the page is called Systems', false !== strpos( $board, '<h1>Systems</h1>' ) && false === strpos( $board, '<h1>Clean Room</h1>' ) );
+$box_html = $meta_box( 901 );
+check( 'the box counts groups as groups and fish as fish: "1 fish alive · 0 groups in QT · 1 group finished QT · 0 fish ready"', 1 === preg_match( '/1 fish alive<\/strong>\s*·\s*0 groups in QT\s*·\s*1 group finished QT\s*·\s*0 fish ready/', $box_html ), $box_html );
+check( '… and a group says the day it was received: "Received 10-23-26 · 1 alive"', 1 === preg_match( '/Received \d\d-\d\d-\d\d · 1 alive/', $box_html ) );
+check( 'the phone says the same word as the Board: "in QT"', 'in QT' === Front_Desk::occupant( rs_stay( array( 'status' => 'in_qt', 'state_label' => 'in QT', 'cleared_date' => null ) ) )['stateLabel'] );
+
+// 9. Where each label can appear: IN QT only in a Spa tank; a Clean Room tank reads FINISHED QT, then READY.
+echo "9. IN QT only in a Spa tank — the label is true for where the fish stand\n";
+$spa_qt = rs_stay( array( 'status' => 'in_qt', 'state_label' => 'in QT', 'cleared_date' => null, 'stand_area' => 'spa' ) );
+check_same( 'a group in a Spa tank, in quarantine: IN QT', array( 'in_qt', 'in QT' ), rs_badge( Admin::badge_html( $spa_qt ) ) );
+// Added with "Add fish already here" straight into a Clean Room tank, no finished-QT day given (or its day taken away by hand).
+$clean_no_day = rs_stay( array( 'status' => 'in_qt', 'state_label' => 'in QT', 'cleared_date' => null, 'stand_area' => 'clean' ) );
+$st           = Reserve::state( $clean_no_day );
+check_same( 'a Clean Room group with status still "in_qt" and no day on record: FINISHED QT, "day not recorded" (its status and count unchanged)', array( 'in_qt', 'cleared', true, 'in_qt' ), array( $st['key'], $st['shown'], $st['unrecorded'], $clean_no_day['status'] ) );
+check_same( '… its Board / Fish groups badge says FINISHED QT', array( 'cleared', 'finished QT' ), rs_badge( Admin::badge_html( $clean_no_day ) ) );
+check( '… with "day not recorded" beside it, and what to do in its tooltip', false !== strpos( Admin::badge_html( $clean_no_day ), '>day not recorded</span>' ) && false !== strpos( Admin::badge_html( $clean_no_day ), 'set it with Finished QT' ) );
+check_same( '… a Board line wears FINISHED QT too', 'cleared', Board_Lines::state_key( $clean_no_day ) );
+$occ = Front_Desk::occupant( $clean_no_day );
+check_same( '… and so does the phone, with "day not recorded"', array( 'cleared', 'finished QT', 'day not recorded' ), array( $occ['badge'], $occ['stateLabel'], $occ['unrecorded'] ) );
+check_same( '… the export says it in words', 'finished QT (day not recorded)', Admin::state_cell( $clean_no_day ) );
+check_same( '… and the Board counts it among the groups finished QT, not in QT', array( 0, 1 ), array( Admin::totals( array( array( 'occupants' => array( $clean_no_day ) ) ) )['in_qt'], Admin::totals( array( array( 'occupants' => array( $clean_no_day ) ) ) )['cleared'] ) );
+// A group marked finished QT on a day nobody recorded ("Unknown").
+$cleared_unknown = rs_stay( array( 'cleared_date' => null, 'cleared_unknown' => true, 'stand_area' => 'clean' ) );
+check( 'finished QT on an unknown day: FINISHED QT with "day not recorded"', array( 'cleared', 'finished QT' ) === rs_badge( Admin::badge_html( $cleared_unknown ) ) && false !== strpos( Admin::badge_html( $cleared_unknown ), 'day not recorded' ) );
+// Finished QT with its ready-to-ship date set: the day is said beside the badge ("ready 12-08-26").
+$watching = rs_stay( array( 'stand_area' => 'clean', 'sale_ready_date' => '2026-12-08' ) );
+check_same( 'finished QT, ready-to-ship date set: FINISHED QT, and "ready 12-08-26" with where the date comes from', array( 'cleared', 'ready 12-08-26' ), array( rs_badge( Admin::badge_html( $watching ) )[0], Admin::sale_words( $watching )['text'] ) );
+// Its ready-to-ship date came while it was still in the Spa.
+$late = rs_stay( array( 'status' => 'in_qt', 'state_label' => 'ready', 'cleared_date' => null, 'sale_ready' => true, 'ready_in_spa' => true, 'sale_ready_date' => '2026-11-20', 'stand_area' => 'spa' ) );
+$st   = Reserve::state( $late );
+check_same( 'ready-to-ship date come while still in a Spa tank: IN QT (where it stands), its fish still count as ready to sell', array( 'ready', 'in_qt', 1 ), array( $st['key'], $st['shown'], Reserve::ready( $late ) ) );
+check( '… with the warning "ready date passed, still in QT" and what to do', false !== strpos( Admin::badge_html( $late ), '>ready date passed, still in QT</span>' ) && false !== strpos( Admin::badge_html( $late ), 'Move it to a Clean Room tank once its quarantine is done' ) );
+check_same( '… the phone says the same', array( 'in_qt', 'in QT', true ), array( Front_Desk::occupant( $late )['badge'], Front_Desk::occupant( $late )['stateLabel'], Front_Desk::occupant( $late )['readyInSpa'] ) );
+check_same( '… the Board counts it in QT, and flags it', array( 1, 0, 1 ), array( Admin::totals( array( array( 'occupants' => array( $late ) ) ) )['in_qt'], Admin::totals( array( array( 'occupants' => array( $late ) ) ) )['ready'], Admin::totals( array( array( 'occupants' => array( $late ) ) ) )['ready_in_spa'] ) );
+// The same date passed, the status never moved, but it stands in a Clean Room tank: READY, never "still in QT".
+$late_clean = array_merge( $late, array( 'stand_area' => 'clean' ) );
+check( 'a ready group whose status still says in QT but stands in a Clean Room tank: READY, no "still in QT" warning, anywhere', array( 'ready', 'ready' ) === rs_badge( Admin::badge_html( $late_clean ) ) && false === strpos( Admin::badge_html( $late_clean ), 'still in QT' ) && false === Front_Desk::occupant( $late_clean )['readyInSpa'] && 0 === Admin::totals( array( array( 'occupants' => array( $late_clean ) ) ) )['ready_in_spa'] );
+// Where the screen does not know the tank (a temporary tank read without its setup): the status alone, as before.
+check_same( 'a group whose tank the screen does not know: the badge follows its status, as before', array( 'in_qt', 'in QT' ), rs_badge( Admin::badge_html( rs_stay( array( 'status' => 'in_qt', 'cleared_date' => null ) ) ) ) );
+check_same( 'a ready group in a Clean Room tank: READY', array( 'ready', 'ready' ), rs_badge( Admin::badge_html( rs_stay( array( 'sale_ready' => true, 'stand_area' => 'clean' ) ) ) ) );
+check_same( 'the building\'s own area counts when the tank is not given (the Fish groups tab)', 'cleared', Reserve::state( rs_stay( array( 'status' => 'in_qt', 'cleared_date' => null, 'area' => 'clean' ) ) )['shown'] );
 
 fh_finish();

@@ -432,7 +432,7 @@ class Admin {
 			}
 			foreach ( $occupants as $stay ) {
 				$out['live'] += (int) ( $stay['qty_live'] ?? 0 );
-				$key          = Reserve::state( $stay )['key']; // The badge's own rule: a group sold out is never "cleared" or "for sale".
+				$key          = Reserve::state( $stay )['shown']; // The badge each card shows: a group sold out is never "finished QT" or "ready"; never IN QT in a Clean Room tank.
 				if ( 'reserved' === $key ) {
 					$out['reserved']++;
 				} elseif ( 'invoiced' === $key ) {
@@ -444,7 +444,7 @@ class Admin {
 				} else {
 					$out['in_qt']++;
 				}
-				if ( ! empty( $stay['ready_in_spa'] ) ) {
+				if ( Reserve::late_in_spa( $stay ) ) {
 					$out['ready_in_spa']++;
 				}
 				if ( empty( $stay['sale_ready_date'] ) ) {
@@ -503,7 +503,7 @@ class Admin {
 	public function add_meta_box() {
 		add_meta_box(
 			'fishotel_cleanroom',
-			__( 'Clean room', 'fishotel-misc-plugin' ),
+			__( 'Systems', 'fishotel-misc-plugin' ),
 			array( $this, 'render_meta_box' ),
 			'product',
 			'side',
@@ -729,26 +729,26 @@ class Admin {
 				sprintf( 'The sale dates of product #%1$d could not be saved: %2$s', $post_id, $e->getMessage() ),
 				array( 'product_id' => $post_id )
 			);
-			self::queue_sale_notice( array( __( 'The Clean room sale dates could not be saved (see FisHotel Health). The product itself was saved.', 'fishotel-misc-plugin' ) ), 'error' );
+			self::queue_sale_notice( array( __( 'The Systems ready-to-ship dates could not be saved (see FisHotel Health). The product itself was saved.', 'fishotel-misc-plugin' ) ), 'error' );
 			return false;
 		}
 
 		$lines = array();
 		if ( $result['events'] > 0 ) {
 			/* translators: %d: groups */
-			$lines[] = sprintf( _n( 'Clean room: the sale date of %d group was saved.', 'Clean room: the sale dates of %d groups were saved.', $result['events'], 'fishotel-misc-plugin' ), $result['events'] );
+			$lines[] = sprintf( _n( 'Systems: the ready-to-ship date of %d group was saved.', 'Systems: the ready-to-ship dates of %d groups were saved.', $result['events'], 'fishotel-misc-plugin' ), $result['events'] );
 		}
 		foreach ( $result['invalid'] as $label ) {
 			/* translators: 1: the group (species, tank) and what was typed, 2: latest date */
-			$lines[] = sprintf( __( 'Clean room: %1$s is not a date a sale can be set to (the latest is %2$s) — ignored, that group keeps its sale date.', 'fishotel-misc-plugin' ), $label, Dates::us( Replay::sale_date_max( $today ) ) );
+			$lines[] = sprintf( __( 'Systems: %1$s cannot be a ready-to-ship date (the latest is %2$s), so it was not saved and that group keeps its date. Pick an earlier day.', 'fishotel-misc-plugin' ), $label, Dates::us( Replay::sale_date_max( $today ) ) );
 		}
 		foreach ( $result['follows_batch'] as $row ) {
 			/* translators: 1: the group, 2: the batch's sale date, 3: fish order ref */
-			$lines[] = sprintf( __( 'Clean room: %1$s follows the batch date (%2$s) — change or clear it on fish order %3$s (Clean Room → Fish orders).', 'fishotel-misc-plugin' ), $row['label'], Dates::us( $row['date'] ), $row['ref'] );
+			$lines[] = sprintf( __( 'Systems: %1$s follows its fish order\'s ready-to-ship date (%2$s) — change or clear it on fish order %3$s (Systems → Fish orders).', 'fishotel-misc-plugin' ), $row['label'], Dates::us( $row['date'] ), $row['ref'] );
 		}
 		foreach ( $result['failed'] as $label ) {
 			/* translators: %s: the group */
-			$lines[] = sprintf( __( 'Clean room: the sale date of %s could not be saved.', 'fishotel-misc-plugin' ), $label );
+			$lines[] = sprintf( __( 'Systems: the ready-to-ship date of %s could not be saved. Press Update again.', 'fishotel-misc-plugin' ), $label );
 		}
 		if ( $result['changed'] ) {
 			$reminder = self::sale_reminder( $store ? $store : new Store(), $post_id, $result['changed'], $today );
@@ -976,12 +976,12 @@ class Admin {
 					'templateName'   => __( 'Name of the new template? (A seeded name — 14 Day CF, Xtra 14 Day CF, CQ, Trifecta — brings its schedule back.)', 'fishotel-misc-plugin' ),
 					'templateRename' => __( 'New name for this template?', 'fishotel-misc-plugin' ),
 					'confirmZero'    => __( 'Set the count to 0 and close this group?', 'fishotel-misc-plugin' ),
-					'confirmUndo'    => __( 'Undo this event? (A compensating event is written; nothing is deleted.)', 'fishotel-misc-plugin' ),
+					'confirmUndo'    => __( 'Undo this? The history keeps both the entry and its undo — nothing is deleted.', 'fishotel-misc-plugin' ),
 					'reloading'      => __( 'Saved. Reloading…', 'fishotel-misc-plugin' ),
 					'howMany'        => __( 'How many?', 'fishotel-misc-plugin' ),
 					'whichTank'      => __( 'Move to which tank number?', 'fishotel-misc-plugin' ),
 					'whyMove'        => __( 'Why? (optional: clear building / bullying / pairing / hospital / other)', 'fishotel-misc-plugin' ),
-					'confirmCheckin' => __( 'Check the received fish in? One stay per line with fish (lines already checked in are skipped). The order becomes "received".', 'fishotel-misc-plugin' ),
+					'confirmCheckin' => __( 'Check the received fish in? Each line with fish becomes a group in a Spa (quarantine) tank, received today; lines already in a tank are skipped. The order becomes "received".', 'fishotel-misc-plugin' ),
 					'confirmDelete'  => __( 'Delete this fish order and its lines?', 'fishotel-misc-plugin' ),
 					'confirmSpecies' => __( 'Remove this species from the list?', 'fishotel-misc-plugin' ),
 					'unsavedLines'   => __( 'Save the order first.', 'fishotel-misc-plugin' ),
@@ -1061,7 +1061,7 @@ class Admin {
 		$stay     = $store->stay( $stay_id, $today, $settings );
 
 		if ( ! $stay ) {
-			wp_send_json_error( array( 'message' => __( 'That stay no longer exists.', 'fishotel-misc-plugin' ) ), 404 );
+			wp_send_json_error( array( 'message' => __( 'That group is no longer there. Reload the page.', 'fishotel-misc-plugin' ) ), 404 );
 		}
 
 		$base = array(
@@ -1108,7 +1108,7 @@ class Admin {
 					} else {
 						wp_send_json_error( array( 'message' => __( 'That is not a date.', 'fishotel-misc-plugin' ) ), 400 );
 					}
-					$msg = __( 'Cleared date saved.', 'fishotel-misc-plugin' );
+					$msg = __( 'Finished-QT date saved.', 'fishotel-misc-plugin' );
 					break;
 				case 'move':
 					$to = $store->tank_by_number( isset( $raw['to_tank'] ) ? absint( $raw['to_tank'] ) : 0 );
@@ -1132,13 +1132,13 @@ class Admin {
 					$msg = sprintf( __( 'Moved to Tank %d.', 'fishotel-misc-plugin' ), (int) $to['number'] );
 					if ( $ok && empty( $stay['cleared_date'] ) && ! empty( $ok['state']['cleared_date'] ) ) {
 						// Into a clean tank — the Clean Room or a clean temporary tank: say what the move did.
-						$msg .= ' ' . __( 'The group is cleared today — out of quarantine.', 'fishotel-misc-plugin' );
+						$msg .= ' ' . __( 'The group finished QT today: it is out of quarantine.', 'fishotel-misc-plugin' );
 					}
 					break;
 				case 'undo':
 					$event = $store->event( isset( $raw['event_id'] ) ? absint( $raw['event_id'] ) : 0 );
 					if ( ! $event || (int) $event['stay_id'] !== (int) $stay_id ) {
-						wp_send_json_error( array( 'message' => __( 'That event no longer exists.', 'fishotel-misc-plugin' ) ), 404 );
+						wp_send_json_error( array( 'message' => __( 'That history entry is no longer there. Reload the page.', 'fishotel-misc-plugin' ) ), 404 );
 					}
 					if ( Replay::is_undone( (array) $stay['events'], (int) $event['id'] ) ) {
 						wp_send_json_error( array( 'message' => __( 'Already undone.', 'fishotel-misc-plugin' ) ), 400 );
@@ -1151,7 +1151,7 @@ class Admin {
 					if ( null === $ok ) {
 						wp_send_json_error( array( 'message' => __( 'Nothing to undo there.', 'fishotel-misc-plugin' ) ), 400 );
 					}
-					$msg = __( 'Undone (a compensating event was written).', 'fishotel-misc-plugin' );
+					$msg = __( 'Undone. The history keeps both the entry and its undo.', 'fishotel-misc-plugin' );
 					break;
 				case 'ready':
 					$check = Replay::own_sale_date_check( $date, $stay['sale_ready_override'] ?? null, $today );
@@ -1167,7 +1167,7 @@ class Admin {
 						break;
 					}
 					$ok  = $store->record_event( $stay_id, array_merge( $base, array( 'type' => 'note', 'note' => Replay::NOTE_SALE_READY . $date ) ), $today, $settings );
-					$msg = '' !== $date ? __( 'Own sale date saved.', 'fishotel-misc-plugin' ) : __( 'Own sale date removed: the batch date applies.', 'fishotel-misc-plugin' );
+					$msg = '' !== $date ? __( 'This group\'s own ready-to-ship date is saved.', 'fishotel-misc-plugin' ) : __( 'Own date removed: the fish order\'s ready-to-ship date applies.', 'fishotel-misc-plugin' );
 					if ( $ok && ! empty( $stay['product_id'] ) ) {
 						// The product's Coming Soon moment is a copy: say so when it is on another day now.
 						$effective = '' !== $date ? $date : ( Replay::is_date( $stay['batch_sale_date'] ?? null ) ? (string) $stay['batch_sale_date'] : '' );
@@ -1215,7 +1215,7 @@ class Admin {
 			if ( '' !== $why ) {
 				wp_send_json_error( array( 'message' => $why ), 409 );
 			}
-			wp_send_json_error( array( 'message' => __( 'That could not be saved.', 'fishotel-misc-plugin' ) ), 500 );
+			wp_send_json_error( array( 'message' => __( 'That could not be saved. Try again.', 'fishotel-misc-plugin' ) ), 500 );
 		}
 
 		wp_send_json_success( array( 'message' => $msg ) );
@@ -1252,10 +1252,10 @@ class Admin {
 		check_ajax_referer( self::NONCE_AJAX, 'nonce' );
 
 		if ( ! Store::tables_exist() ) {
-			wp_send_json_error( array( 'message' => __( 'The Clean Room tables are missing — deactivate and reactivate the plugin.', 'fishotel-misc-plugin' ) ), 500 );
+			wp_send_json_error( array( 'message' => __( 'The Systems tables are missing — deactivate and reactivate the plugin.', 'fishotel-misc-plugin' ) ), 500 );
 		}
 		if ( ! Store::schema_current() ) {
-			wp_send_json_error( array( 'message' => __( 'The Clean Room tables are being upgraded — reload the page and try again.', 'fishotel-misc-plugin' ) ), 503 );
+			wp_send_json_error( array( 'message' => __( 'The Systems tables are being upgraded — reload the page and try again.', 'fishotel-misc-plugin' ) ), 503 );
 		}
 
 		$raw    = wp_unslash( $_POST ); // phpcs:ignore WordPress.Security.NonceVerification.Missing -- verified above.
@@ -1416,13 +1416,13 @@ class Admin {
 		}
 		$checkin = isset( $raw['checkin_date'] ) ? Dates::field( sanitize_text_field( (string) $raw['checkin_date'] ) ) : ''; // A year typed as "26" (0026) is 2026.
 		if ( '' !== $checkin && ! Replay::is_date( $checkin ) ) {
-			return $refuse( __( 'The check-in date is not a date.', 'fishotel-misc-plugin' ) );
+			return $refuse( __( 'The Received date is not a date.', 'fishotel-misc-plugin' ) );
 		}
 		if ( '' !== $checkin && $checkin !== (string) ( $stay['checkin_date'] ?? '' ) && ! Dates::in_years( $checkin ) ) {
 			return $refuse( Dates::why_not( $checkin ) ); // A new check-in in the year 1126: refused by name.
 		}
 		if ( '' !== $checkin && strcmp( $checkin, (string) $today ) > 0 ) {
-			return $refuse( __( 'A check-in cannot be in the future.', 'fishotel-misc-plugin' ) );
+			return $refuse( __( 'The Received date cannot be in the future.', 'fishotel-misc-plugin' ) );
 		}
 
 		// Who the fish is: a changed name or size is one correction — the order line follows.
@@ -1467,7 +1467,7 @@ class Admin {
 			$ok = $store->record_event( $stay_id, array_merge( $base, array( 'type' => 'note', 'note' => Replay::NOTE_CHECKIN . $checkin ) ), $today, $settings ) && $ok;
 		}
 		if ( ! $ok ) {
-			return $refuse( __( 'That could not be saved.', 'fishotel-misc-plugin' ), 500 );
+			return $refuse( __( 'That could not be saved. Try again.', 'fishotel-misc-plugin' ), 500 );
 		}
 
 		if ( $stale ) {
@@ -1478,7 +1478,7 @@ class Admin {
 		return array(
 			'ok'      => true,
 			'status'  => 200,
-			'message' => __( 'Stay saved.', 'fishotel-misc-plugin' ) . ( '' !== $extra ? ' ' . $extra . '.' : '' ),
+			'message' => __( 'Saved.', 'fishotel-misc-plugin' ) . ( '' !== $extra ? ' ' . $extra . '.' : '' ),
 			'kept'    => $stale,
 		);
 	}
@@ -1533,7 +1533,7 @@ class Admin {
 		return array(
 			'ok'      => true,
 			'status'  => 200,
-			'message' => '' !== $done['message'] ? $done['message'] . '.' : ( $done['changed'] ? __( 'Stay saved.', 'fishotel-misc-plugin' ) : __( 'Nothing changed.', 'fishotel-misc-plugin' ) ),
+			'message' => '' !== $done['message'] ? $done['message'] . '.' : ( $done['changed'] ? __( 'Saved.', 'fishotel-misc-plugin' ) : __( 'Nothing changed.', 'fishotel-misc-plugin' ) ),
 			'result'  => $done,
 		);
 	}
@@ -1558,10 +1558,10 @@ class Admin {
 		$stay     = $store->stay( $stay_id, $today, $settings );
 
 		if ( ! $stay || empty( $stay['product_id'] ) ) {
-			wp_send_json_error( array( 'message' => __( 'This stay is not linked to a product.', 'fishotel-misc-plugin' ) ), 400 );
+			wp_send_json_error( array( 'message' => __( 'This group is not linked to a product yet. Link it first: Edit → Product ID.', 'fishotel-misc-plugin' ) ), 400 );
 		}
 		if ( ! Replay::is_date( $stay['sale_ready_date'] ?? null ) ) {
-			wp_send_json_error( array( 'message' => __( 'This stay has no sale date yet — set one on its fish order (Clean Room → Fish orders) or on the product page.', 'fishotel-misc-plugin' ) ), 400 );
+			wp_send_json_error( array( 'message' => __( 'This group has no ready-to-ship date yet. Set one first: Ready to ship…, its fish order (Systems → Fish orders) or the product page.', 'fishotel-misc-plugin' ) ), 400 );
 		}
 
 		$product_id = (int) $stay['product_id'];
@@ -1618,7 +1618,7 @@ class Admin {
 	 */
 	public function download_csv() {
 		if ( ! current_user_can( Clean_Room::CAPABILITY ) ) {
-			wp_die( esc_html__( 'You do not have permission to download the stays.', 'fishotel-misc-plugin' ), '', array( 'response' => 403 ) );
+			wp_die( esc_html__( 'You do not have permission to download the fish groups.', 'fishotel-misc-plugin' ), '', array( 'response' => 403 ) );
 		}
 
 		check_admin_referer( self::NONCE_CSV );
@@ -1713,17 +1713,22 @@ class Admin {
 	}
 
 	/**
-	 * The state column of the stays exports (pure): the state label, with
-	 * " (still in the Spa)" when the group is for sale but not cleared.
+	 * The state column of the stays exports (pure): the badge's own word
+	 * (Reserve::state() 'shown', Reserve::state_words()), with "(day not
+	 * recorded)" or "(ready day passed, still in QT)" when the badge says
+	 * so too.
 	 *
 	 * @param array $stay Hydrated stay.
 	 * @return string
 	 */
 	public static function state_cell( array $stay ) {
-		$label = (string) ( $stay['state_label'] ?? $stay['status'] ?? '' );
-		if ( ! empty( $stay['ready_in_spa'] ) ) {
-			/* translators: %s: state (ready) */
-			$label = sprintf( __( '%s (still in the Spa)', 'fishotel-misc-plugin' ), $label );
+		$state = Reserve::state( $stay );
+		$label = Reserve::state_words( $state['shown'] )['label'];
+		if ( $state['unrecorded'] ) {
+			$label .= ' (' . Reserve::unrecorded_words()['label'] . ')';
+		}
+		if ( Reserve::late_in_spa( $stay ) ) {
+			$label .= ' (' . Reserve::late_words()['label'] . ')';
 		}
 		return $label;
 	}
@@ -1807,15 +1812,15 @@ class Admin {
 	 */
 	public static function stay_date_words() {
 		return array(
-			'clearedTitle'  => __( 'Cleared date', 'fishotel-misc-plugin' ),
-			'clearedHelp'   => __( 'The day this group was cleared. "Not cleared" takes its cleared date away.', 'fishotel-misc-plugin' ),
-			'clearedNone'   => __( 'Not cleared', 'fishotel-misc-plugin' ),
-			'saleTitle'     => __( 'Sale date', 'fishotel-misc-plugin' ),
+			'clearedTitle'  => __( 'Finished QT on', 'fishotel-misc-plugin' ),
+			'clearedHelp'   => __( 'The day this group finished QT (moved out of the Spa into a Clean Room tank). "Still in QT" removes the date.', 'fishotel-misc-plugin' ),
+			'clearedNone'   => __( 'Still in QT', 'fishotel-misc-plugin' ),
+			'saleTitle'     => __( 'Ready to ship on', 'fishotel-misc-plugin' ),
 			/* translators: %s: the batch's sale date */
-			'saleHelpBatch' => __( 'Pick this group\'s own sale date, or use the batch date (%s).', 'fishotel-misc-plugin' ),
-			'saleHelpNone'  => __( 'Pick this group\'s own sale date, or "No date" for none — the batch has no date yet.', 'fishotel-misc-plugin' ),
+			'saleHelpBatch' => __( 'Pick this group\'s own ready-to-ship date, or use its fish order\'s date (%s).', 'fishotel-misc-plugin' ),
+			'saleHelpNone'  => __( 'Pick this group\'s own ready-to-ship date, or "No date" for none — its fish order has no date yet.', 'fishotel-misc-plugin' ),
 			/* translators: %s: the batch's sale date */
-			'saleUseBatch'  => __( 'Use the batch date (%s)', 'fishotel-misc-plugin' ),
+			'saleUseBatch'  => __( 'Use the fish order\'s date (%s)', 'fishotel-misc-plugin' ),
 			'saleNone'      => __( 'No date', 'fishotel-misc-plugin' ),
 		);
 	}
@@ -1871,12 +1876,13 @@ class Admin {
 		if ( empty( $row['needs_id'] ) ) {
 			return '';
 		}
-		return '<span class="fh-cr-warn fh-cr-unknown" title="' . esc_attr__( 'Nobody knows yet what this fish is. Name it with Identify… — its fish order line and the remembered box share follow.', 'fishotel-misc-plugin' ) . '">' . esc_html__( 'needs identifying', 'fishotel-misc-plugin' ) . '</span>';
+		return '<span class="fh-cr-warn fh-cr-unknown" title="' . esc_attr__( 'Nobody knows yet what this fish is. Name it with Identify… on the Fish groups tab or the phone — its fish order line and the remembered box share are corrected with it.', 'fishotel-misc-plugin' ) . '">' . esc_html__( 'needs identifying', 'fishotel-misc-plugin' ) . '</span>';
 	}
 
 	/**
-	 * The state badge of a stay, with the "still in the Spa" warning when
-	 * it is for sale but not cleared yet.
+	 * The state badge of a stay, with "day not recorded" beside FINISHED
+	 * QT when its day is not on record, and the "ready day passed, still
+	 * in QT" warning when its ready day has come in a Spa tank.
 	 *
 	 * @param array $stay    Hydrated stay.
 	 * @param bool  $warning Add the warning (a Board line prints it under the badge's row instead).
@@ -1885,27 +1891,34 @@ class Admin {
 	 * @return string Escaped HTML.
 	 */
 	public static function badge_html( array $stay, $warning = true, $second = true ) {
-		$status = (string) ( $stay['status'] ?? 'in_qt' );
-		$state  = Reserve::state( $stay ); // The one rule (orders, by hand, unpaid invoices; for sale or not).
-		$key    = $state['key'];
-		$words  = self::sale_words( $stay );
-		$label  = (string) ( $stay['state_label'] ?? $status );
-		if ( 'reserved' === $key ) {
-			// Ready → Reserved → Shipped: every fish alive is reserved — RESERVED, never READY or CLEARED beside "all 4 reserved".
-			$label = __( 'reserved', 'fishotel-misc-plugin' );
-		} elseif ( 'invoiced' === $key ) {
-			// Every fish alive waits on an invoice the customer has not paid yet: never READY or CLEARED.
-			$label = self::invoice_label();
+		$state = Reserve::state( $stay ); // The one rule (orders, by hand, unpaid invoices; for sale or not).
+		$key   = $state['shown']; // True for where the fish stand: never IN QT in a Clean Room tank.
+		$words = self::sale_words( $stay );
+		// Ready → Reserved → Shipped: every fish alive reserved is RESERVED (never READY or CLEARED beside "all 4 reserved"),
+		// every fish alive on an invoice not paid yet is ON INVOICE (UNPAID); the word and its plain meaning: Reserve::state_words().
+		$words_of = Reserve::state_words( $key );
+		$html     = '<span title="' . esc_attr( $words_of['help'] ) . '" class="fh-cr-badge fh-cr-badge--' . esc_attr( $key ) . '">' . esc_html( $words_of['label'] ) . '</span>';
+		if ( $state['unrecorded'] ) {
+			$html .= ' ' . self::unrecorded_html();
 		}
-
-		$html = '<span class="fh-cr-badge fh-cr-badge--' . esc_attr( $key ) . '">' . esc_html( $label ) . '</span>';
 		if ( $second && '' !== self::second_badge_html( $stay ) ) {
 			$html .= ' ' . self::second_badge_html( $stay );
 		}
 		if ( $warning && '' !== $words['warning'] ) {
-			$html .= ' <span class="fh-cr-warn" title="' . esc_attr__( 'Its sale date has come but it has not moved to the Clean Room yet.', 'fishotel-misc-plugin' ) . '">' . esc_html( $words['warning'] ) . '</span>';
+			$html .= ' <span class="fh-cr-warn" title="' . esc_attr( Reserve::late_words()['help'] ) . '">' . esc_html( $words['warning'] ) . '</span>';
 		}
 		return $html;
+	}
+
+	/**
+	 * "day not recorded" beside a FINISHED QT badge whose day is not on
+	 * record (Reserve::state() 'unrecorded'), what to do in its tooltip.
+	 *
+	 * @return string Escaped HTML.
+	 */
+	public static function unrecorded_html() {
+		$words = Reserve::unrecorded_words();
+		return '<span class="fh-cr-muted fh-cr-unrecorded" title="' . esc_attr( $words['help'] ) . '">' . esc_html( $words['label'] ) . '</span>';
 	}
 
 	/**
@@ -1922,7 +1935,7 @@ class Admin {
 		if ( 'invoiced' === $state['key'] || 'closed' === $state['key'] || $state['invoiced'] <= 0 ) {
 			return '';
 		}
-		return '<span class="fh-cr-badge fh-cr-badge--invoiced fh-cr-badge--second">' . esc_html( self::invoice_label() ) . '</span>';
+		return '<span title="' . esc_attr__( 'Some of these fish (not all) are on an invoice the customer has not paid yet — the tag that names the customer says how many.', 'fishotel-misc-plugin' ) . '" class="fh-cr-badge fh-cr-badge--invoiced fh-cr-badge--second">' . esc_html( self::invoice_label() ) . '</span>';
 	}
 
 	/**
@@ -1968,7 +1981,7 @@ class Admin {
 		if ( 'in_qt' !== (string) ( $stay['status'] ?? '' ) || empty( $stay['checkin_unknown'] ) ) {
 			return '';
 		}
-		return __( 'treatment day unknown — set the arrival date', 'fishotel-misc-plugin' );
+		return __( 'treatment day unknown — set the Received date', 'fishotel-misc-plugin' );
 	}
 
 	/**
@@ -1983,10 +1996,10 @@ class Admin {
 	public static function day_text( array $stay, $qt = false ) {
 		if ( isset( $stay['day'] ) && null !== $stay['day'] ) {
 			/* translators: %d: day number */
-			return sprintf( $qt ? __( 'QT day %d', 'fishotel-misc-plugin' ) : __( 'day %d', 'fishotel-misc-plugin' ), (int) $stay['day'] );
+			return sprintf( $qt ? __( 'day %d since arrival', 'fishotel-misc-plugin' ) : __( 'day %d', 'fishotel-misc-plugin' ), (int) $stay['day'] );
 		}
 		if ( ! empty( $stay['checkin_unknown'] ) ) {
-			return $qt ? __( 'QT day ?', 'fishotel-misc-plugin' ) : __( 'day ?', 'fishotel-misc-plugin' );
+			return $qt ? __( 'day ? since arrival', 'fishotel-misc-plugin' ) : __( 'day ?', 'fishotel-misc-plugin' );
 		}
 		return '';
 	}
@@ -1999,7 +2012,7 @@ class Admin {
 	 * @return string
 	 */
 	public static function checkin_text( array $stay ) {
-		return Replay::is_date( $stay['checkin_date'] ?? null ) ? Dates::us( (string) $stay['checkin_date'] ) : __( 'arrival unknown', 'fishotel-misc-plugin' );
+		return Replay::is_date( $stay['checkin_date'] ?? null ) ? Dates::us( (string) $stay['checkin_date'] ) : __( 'Received date unknown', 'fishotel-misc-plugin' );
 	}
 
 	/**
@@ -2036,7 +2049,7 @@ class Admin {
 		);
 
 		if ( '' === $date ) {
-			$out['text'] = __( 'Sale date not set', 'fishotel-misc-plugin' );
+			$out['text'] = __( 'No ready-to-ship date set yet', 'fishotel-misc-plugin' );
 			$suggested   = (string) ( $stay['sale_ready_suggested'] ?? '' );
 			if ( Replay::is_date( $suggested ) ) {
 				/* translators: %s: date */
@@ -2044,11 +2057,11 @@ class Admin {
 			}
 		} else {
 			/* translators: %s: date */
-			$out['text']   = sprintf( __( 'on sale %s', 'fishotel-misc-plugin' ), Dates::us( $date ) );
-			$out['source'] = Replay::SALE_OWN === (string) ( $stay['sale_date_source'] ?? '' ) ? __( 'own date', 'fishotel-misc-plugin' ) : __( 'from the batch', 'fishotel-misc-plugin' );
+			$out['text']   = sprintf( __( 'ready %s', 'fishotel-misc-plugin' ), Dates::us( $date ) );
+			$out['source'] = Replay::SALE_OWN === (string) ( $stay['sale_date_source'] ?? '' ) ? __( 'this group\'s own date', 'fishotel-misc-plugin' ) : __( 'from its fish order', 'fishotel-misc-plugin' );
 		}
-		if ( ! empty( $stay['ready_in_spa'] ) ) {
-			$out['warning'] = __( 'still in the Spa', 'fishotel-misc-plugin' );
+		if ( Reserve::late_in_spa( $stay ) ) {
+			$out['warning'] = Reserve::late_words()['label'];
 		}
 
 		return $out;
@@ -2119,7 +2132,7 @@ class Admin {
 			case 'note':
 				if ( 0 === strpos( $note, Replay::NOTE_SALE_READY ) ) {
 					$date = trim( substr( $note, strlen( Replay::NOTE_SALE_READY ) ) );
-					return '' !== $date ? 'own sale date set to ' . Dates::us( $date ) : 'own sale date removed (the batch date applies)';
+					return '' !== $date ? 'own sale date set to ' . Dates::us( $date ) : 'own sale date removed (the fish order\'s sale date applies)';
 				}
 				if ( 0 === strpos( $note, Replay::NOTE_CHECKIN ) ) {
 					$date = trim( substr( $note, strlen( Replay::NOTE_CHECKIN ) ) );

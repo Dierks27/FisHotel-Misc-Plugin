@@ -615,7 +615,7 @@ $summary = Todo::summary( $fast['todo'], 'u' );
 check_same( 'the summary: the fasting system\'s feeds are in neither number, and the words ride along', array( 'left' => 2, 'total' => 2, 'all_done' => false, 'flags' => 0, 'text' => 'Tanks: 2 things to do', 'url' => 'u', 'fast' => 'no feeding in Building 100 (ship day)' ), $summary );
 $line = Todo::today_line( $summary );
 check_same( 'the Today line: the count, and the few words beside it', array( 'Tanks: 2 things to do', 'no feeding in Building 100 (ship day)', 2, 'todo' ), array( $line['text'], $line['detail'], $line['count'], $line['tone'] ) );
-check_same( '… beside a copper flag', '2 copper flags · no feeding in Building 100 (ship day)', Todo::today_line( array_merge( $summary, array( 'flags' => 2 ) ) )['detail'] );
+check_same( '… beside a copper flag', '2 copper warnings · no feeding in Building 100 (ship day)', Todo::today_line( array_merge( $summary, array( 'flags' => 2 ) ) )['detail'] );
 check_same( '… on an ordinary day the line is as it was', array( 'Tanks: 3 things to do', '' ), array( Todo::today_line( Todo::summary( $plain['todo'], 'u' ) )['text'], Todo::today_line( Todo::summary( $plain['todo'], 'u' ) )['detail'] ) );
 
 $lone       = new Fake_Store();

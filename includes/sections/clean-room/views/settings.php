@@ -51,7 +51,7 @@ $fh_from_attr = Sizes::SOURCE_ATTRIBUTE === $fh_standard['source'];
 <div class="wrap fishotel-misc-wrap fh-cr-wrap">
 
 	<div class="fishotel-misc-header">
-		<h1><?php esc_html_e( 'Clean Room', 'fishotel-misc-plugin' ); ?></h1>
+		<h1><?php esc_html_e( 'Systems', 'fishotel-misc-plugin' ); ?></h1>
 		<span class="version-badge">v<?php echo esc_html( FISHOTEL_MISC_VERSION ); ?></span>
 	</div>
 
@@ -59,7 +59,7 @@ $fh_from_attr = Sizes::SOURCE_ATTRIBUTE === $fh_standard['source'];
 
 	<?php if ( ! $tables_ok ) : ?>
 		<div class="fishotel-misc-notice fishotel-misc-notice--error">
-			<?php esc_html_e( 'The Clean Room tables do not exist. Deactivate and reactivate the plugin to create them.', 'fishotel-misc-plugin' ); ?>
+			<?php esc_html_e( 'The Systems tables do not exist. Deactivate and reactivate the plugin to create them.', 'fishotel-misc-plugin' ); ?>
 		</div>
 	<?php endif; ?>
 
@@ -73,10 +73,10 @@ $fh_from_attr = Sizes::SOURCE_ATTRIBUTE === $fh_standard['source'];
 				<div class="fishotel-misc-card-icon"><span class="dashicons dashicons-calendar"></span></div>
 				<h2 class="fishotel-misc-card-title"><?php esc_html_e( 'Numbers', 'fishotel-misc-plugin' ); ?></h2>
 			</div>
-			<p class="fishotel-misc-card-desc"><?php esc_html_e( 'A stay is cleared the day it moves from the Spa into the Clean Room (editable per stay). A group goes on sale on the date you choose: its batch\'s date ("Goes on sale" on the fish order, Fish orders tab) or its own date (the Clean room box on the product page, or Dates on the phone). The number below never puts anything on sale: it is only the suggested date (check-in + this many days) shown next to the date pickers, which a tap on "suggested …" fills in.', 'fishotel-misc-plugin' ); ?></p>
+			<p class="fishotel-misc-card-desc"><?php esc_html_e( 'A group\'s three days: Received (the day it arrived), Finished QT (the day it moves from the Spa into the Clean Room; it can be changed per group) and Ready to ship. A group is ready to ship from the date you choose: its fish order\'s date ("Ready to ship" on the fish order, Fish orders tab) or its own date (the Systems box on the product page, or Dates on the phone). The number below never makes anything ready to ship: it is only the suggested date (Received + this many days) shown next to the date pickers, which a tap on "suggested …" fills in.', 'fishotel-misc-plugin' ); ?></p>
 
 			<div class="fh-cr-field fh-cr-field--row">
-				<label class="fh-cr-label" for="fh-cr-days"><?php esc_html_e( 'Suggested sale date: days after check-in (1–120)', 'fishotel-misc-plugin' ); ?></label>
+				<label class="fh-cr-label" for="fh-cr-days"><?php esc_html_e( 'Suggested ready-to-ship date: days after Received (1–120)', 'fishotel-misc-plugin' ); ?></label>
 				<input type="number" id="fh-cr-days" class="fh-cr-input fh-cr-input--num" name="sale_ready_days" min="<?php echo esc_attr( Settings::SALE_READY_MIN ); ?>" max="<?php echo esc_attr( Settings::SALE_READY_MAX ); ?>" step="1" required value="<?php echo esc_attr( $settings['sale_ready_days'] ); ?>">
 			</div>
 			<div class="fh-cr-field fh-cr-field--row">
@@ -129,7 +129,7 @@ $fh_from_attr = Sizes::SOURCE_ATTRIBUTE === $fh_standard['source'];
 			<div class="fh-cr-field fh-cr-field--row">
 				<div>
 					<span class="fh-cr-label"><?php esc_html_e( 'Show real quarantine dates on fish pages', 'fishotel-misc-plugin' ); ?></span>
-					<p class="fishotel-misc-card-desc"><?php esc_html_e( 'On: a released fish\'s green box shows the day it checked in and the day it was released (its sale date), and a Coming Soon fish in its observation week says "In Observation". A fish the records cannot vouch for keeps today\'s box. Off: every fish page shows today\'s box and panel. Leave this off until the page-cache check is done.', 'fishotel-misc-plugin' ); ?></p>
+					<p class="fishotel-misc-card-desc"><?php esc_html_e( 'On: once a fish is ready to ship, its green box on the fish page shows the day it was received and its ready-to-ship date, and a Coming Soon fish in its observation week says "In Observation". A fish the records cannot vouch for keeps today\'s box. Off: every fish page shows today\'s box and panel. Leave this off until the page-cache check is done.', 'fishotel-misc-plugin' ); ?></p>
 				</div>
 				<label class="fishotel-misc-toggle">
 					<input type="checkbox" name="<?php echo esc_attr( Public_Store::SETTING ); ?>" value="1" <?php checked( ! empty( $settings[ Public_Store::SETTING ] ) ); ?>>
@@ -155,7 +155,7 @@ $fh_from_attr = Sizes::SOURCE_ATTRIBUTE === $fh_standard['source'];
 				<div class="fishotel-misc-card-icon"><span class="dashicons dashicons-list-view"></span></div>
 				<h2 class="fishotel-misc-card-title"><?php esc_html_e( 'Treatment schedules', 'fishotel-misc-plugin' ); ?></h2>
 			</div>
-			<p class="fishotel-misc-card-desc"><?php esc_html_e( 'Each Spa building runs one of these templates (Layout, below); a building without one runs the default. The daily to-do of every tank comes from its building\'s template: day 1 is the check-in day; "every" repeats a step until the last day; "where" limits it to the Spa or the Clean Room. The five seeds are the workbook\'s schedules with site day = sheet day + 1; a dose logged on the Front Desk ticks the dose step that names the same medication.', 'fishotel-misc-plugin' ); ?></p>
+			<p class="fishotel-misc-card-desc"><?php esc_html_e( 'Each Spa building runs one of these templates (Layout, below); a building without one runs the default. The daily to-do of every tank comes from its building\'s template: day 1 is the Received day; "every" repeats a step until the last day; "where" limits it to the Spa or the Clean Room. The five seeds are the workbook\'s schedules with site day = sheet day + 1; a dose logged on the Front Desk ticks the dose step that names the same medication.', 'fishotel-misc-plugin' ); ?></p>
 
 			<div class="fh-cr-template-bar">
 				<label class="fh-cr-label" for="fh-cr-template"><?php esc_html_e( 'Template', 'fishotel-misc-plugin' ); ?></label>
@@ -374,7 +374,7 @@ $fh_from_attr = Sizes::SOURCE_ATTRIBUTE === $fh_standard['source'];
 				<div class="fishotel-misc-card-icon"><span class="dashicons dashicons-editor-expand"></span></div>
 				<h2 class="fishotel-misc-card-title"><?php esc_html_e( 'Sizes', 'fishotel-misc-plugin' ); ?></h2>
 			</div>
-			<p class="fishotel-misc-card-desc"><?php esc_html_e( 'One list of fish sizes for the lines of fish orders and for stays — the same list the product variations use, so everything matches. It is the product attribute with "size" in its name; its terms are the sizes, in the order and with the labels (in inches) they have there. Nothing in this card changes a product; the tool below, "Tidy up the sizes", is the one thing that can.', 'fishotel-misc-plugin' ); ?></p>
+			<p class="fishotel-misc-card-desc"><?php esc_html_e( 'One list of fish sizes for the lines of fish orders and for fish groups — the same list the product variations use, so everything matches. It is the product attribute with "size" in its name; its terms are the sizes, in the order and with the labels (in inches) they have there. Nothing in this card changes a product; the tool below, "Tidy up the sizes", is the one thing that can.', 'fishotel-misc-plugin' ); ?></p>
 
 			<?php if ( $fh_from_attr ) : ?>
 				<div class="fh-cr-field fh-cr-field--row">

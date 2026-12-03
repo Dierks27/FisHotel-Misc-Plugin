@@ -234,7 +234,7 @@ $service = fh_service();
 $id      = $service->create( array( 'name' => 'Lee Local', 'fish' => 'Blue Test Wrasse' ), fh_staff() );
 $run     = Follow::run( $service, null );
 check_same( 'nothing follows, and it says the Clean Room is not there', array( false, 'waiting' ), array( $run['available'], $service->store->get( $id )['state'] ) );
-check_contains( 'the last-check line says so too', 'Clean Room is off', Cron::summary_words( Cron::daily( $service, null ) ) );
+check_contains( 'the last-check line says so too', 'Systems is off', Cron::summary_words( Cron::daily( $service, null ) ) );
 check( 'the adapter is not made while the Clean Room is not loaded', null === Cleanroom::make() );
 
 /* ================================================================== */
@@ -272,7 +272,7 @@ echo "\nThe run against the Clean Room's own classes\n";
 
 $room = FISHOTEL_MISC_PATH . 'includes/sections/clean-room/';
 if ( ! is_readable( $room . 'tests/fake-store.php' ) ) {
-	echo "  (the Clean Room section is not in this tree — skipped)\n";
+	echo "  (the Systems section is not in this tree — skipped)\n";
 	fh_finish();
 }
 

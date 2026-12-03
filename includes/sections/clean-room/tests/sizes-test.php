@@ -246,7 +246,7 @@ $edit = static function ( array $raw ) use ( $store, $stay_id, $base, $today, $s
 };
 $r    = $edit( array( 'species' => 'Blue Test Wrasse', 'supplier' => 'Test Supplier One', 'size_slug' => '3-4' ) );
 $s    = $store->stay( $stay_id, $today, $settings );
-check( 'a standard size is saved with its label', true === $r['ok'] && 200 === $r['status'] && 'Stay saved.' === $r['message'] && '3-4' === $s['size_slug'] && '3-4"' === $s['size_label'] && 'Test Supplier One' === $s['supplier'] );
+check( 'a standard size is saved with its label', true === $r['ok'] && 200 === $r['status'] && 'Saved.' === $r['message'] && '3-4' === $s['size_slug'] && '3-4"' === $s['size_label'] && 'Test Supplier One' === $s['supplier'] );
 $r = $edit( array( 'species' => 'Renamed Test Wrasse', 'supplier' => 'Someone Else', 'size_slug' => 'jumbo' ) );
 $s = $store->stay( $stay_id, $today, $settings );
 check( 'a size that is not in the list is refused (400) and NOTHING of the edit is written', false === $r['ok'] && 400 === $r['status'] && false !== strpos( $r['message'], 'not in the list' ) && '3-4' === $s['size_slug'] && 'Blue Test Wrasse' === $s['species'] && 'Test Supplier One' === $s['supplier'] );
@@ -260,7 +260,7 @@ check( 'an empty size clears it', true === $r['ok'] && null === $store->stay( $s
 $r = $edit( array( 'product_id' => 999, 'size_slug' => '1-2' ) );
 check( 'the older guards still stand: an unknown product is refused before anything is written', false === $r['ok'] && 400 === $r['status'] && 'No product has that ID.' === $r['message'] && null === $store->stay( $stay_id, $today, $settings )['size_slug'] );
 $r = $edit( array( 'checkin_date' => Replay::add_days( $today, 1 ), 'size_slug' => '1-2' ) );
-check( '…and a check-in in the future', false === $r['ok'] && 'A check-in cannot be in the future.' === $r['message'] && null === $store->stay( $stay_id, $today, $settings )['size_slug'] );
+check( '…and a check-in in the future', false === $r['ok'] && 'The Received date cannot be in the future.' === $r['message'] && null === $store->stay( $stay_id, $today, $settings )['size_slug'] );
 $events = $store->event_count();
 $r      = $edit( array( 'product_id' => 21, 'checkin_date' => Replay::add_days( $today, -2 ), 'size_slug' => '1-2', 'landed_cost' => '12.5' ) );
 $s      = $store->stay( $stay_id, $today, $settings );

@@ -127,7 +127,7 @@ check_same( 'the To do list of every hold by hand: tank, fish, who, how many, ho
 echo "2. Larger than ready: refused\n";
 
 $r = Front_Desk::perform( 'hold', ctx( $store, 121 ), array( 'stay_id' => $s121, 'qty' => 4, 'who' => 'Lee' ) );
-check_contains( '4 asked, 3 ready: refused, saying how many', 'Only 3 are ready', (string) ( $r['error'] ?? '' ) );
+check_contains( '4 asked, 3 ready: refused, saying how many', 'Only 3 are free to hold', (string) ( $r['error'] ?? '' ) );
 check_same( '… nothing stored', 1, count( Holds::open( book() ) ) );
 
 /* ------------------------------------------------------------------ */
@@ -232,7 +232,7 @@ echo "8. Release\n";
 
 $id = (int) $rows[0]['id'];
 $r  = Front_Desk::perform( 'release', ctx( $store, 122 ), array( 'hold_id' => $id ) );
-check_contains( 'Release: said', 'Released', (string) ( $r['message'] ?? '' ) );
+check_contains( 'Release: said', 'Hold ended', (string) ( $r['message'] ?? '' ) );
 check_same( 'no hold open; the list is empty', array( 0, array() ), array( count( Holds::open( book() ) ), ( static function () use ( $store, $settings, $today, $protocols ) { fresh(); return $store->room( $today, $settings, $protocols )['todo']['holds']; } )() ) );
 check_contains( 'released twice: said it is gone', 'no longer there', (string) Front_Desk::perform( 'release', ctx( $store, 122 ), array( 'hold_id' => $id ) )['error'] );
 

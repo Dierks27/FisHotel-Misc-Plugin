@@ -246,7 +246,7 @@ class Admin {
 				'name'    => $link['name'],
 				'seconds' => Access::ENROL_SECONDS,
 				'qr'      => $qr,
-				'qrNote'  => '' === $qr ? __( 'No QR code: the Clean Room section (which draws them) is switched off, or the address is too long for one. Send the link to the device instead.', 'fishotel-misc-plugin' ) : '',
+				'qrNote'  => '' === $qr ? __( 'No QR code: the Systems section (which draws them) is switched off, or the address is too long for one. Send the link to the device instead.', 'fishotel-misc-plugin' ) : '',
 			),
 		);
 	}

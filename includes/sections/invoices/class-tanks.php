@@ -64,22 +64,22 @@ class Tanks {
 		$set_class     = self::CLEAN_ROOM . 'Settings';
 
 		if ( ! class_exists( $store_class, false ) || ! class_exists( $main_class, false ) || ! class_exists( $set_class, false ) ) {
-			$this->reason = __( 'The Clean Room section is switched off, so there are no tank groups and no species list to pick from. Fish can still be picked from the shop or typed.', 'fishotel-misc-plugin' );
+			$this->reason = __( 'The Systems section is switched off, so there are no tank groups and no species list to pick from. Fish can still be picked from the shop or typed.', 'fishotel-misc-plugin' );
 			return false;
 		}
 		if ( ! method_exists( $store_class, 'open_stays' ) || ! method_exists( $store_class, 'tables_exist' ) || ! method_exists( $main_class, 'today' ) || ! method_exists( $set_class, 'get' ) ) {
-			$this->reason = __( 'This version of the Clean Room section cannot be read from here.', 'fishotel-misc-plugin' );
+			$this->reason = __( 'This version of the Systems section cannot be read from here.', 'fishotel-misc-plugin' );
 			return false;
 		}
 
 		try {
 			if ( ! $store_class::tables_exist() ) {
-				$this->reason = __( 'The Clean Room tables do not exist yet.', 'fishotel-misc-plugin' );
+				$this->reason = __( 'The Systems tables do not exist yet.', 'fishotel-misc-plugin' );
 				return false;
 			}
 			$this->context = array( new $store_class(), (string) $main_class::today(), (array) $set_class::get() );
 		} catch ( \Throwable $e ) {
-			$this->reason = __( 'The Clean Room section could not be read.', 'fishotel-misc-plugin' );
+			$this->reason = __( 'The Systems section could not be read.', 'fishotel-misc-plugin' );
 		}
 
 		return $this->context;

@@ -46,19 +46,19 @@ foreach ( $stays as $fh_stay ) {
 ?>
 <div class="fh-cr-metabox">
 	<?php if ( ! $stays ) : ?>
-		<p class="fh-cr-metabox__muted"><?php esc_html_e( 'No stays for this product yet. Check fish in from a tank\'s Front Desk screen and pick this product as the species.', 'fishotel-misc-plugin' ); ?></p>
+		<p class="fh-cr-metabox__muted"><?php esc_html_e( 'No fish of this product are in the tanks yet. They show up here once they are received into a tank: from their fish order (Systems → Fish orders), or on a tank\'s phone screen with this product picked as the fish.', 'fishotel-misc-plugin' ); ?></p>
 	<?php else : ?>
 		<p class="fh-cr-metabox__facts">
-			<strong><?php echo esc_html( sprintf( /* translators: %d: fish alive */ __( '%d alive', 'fishotel-misc-plugin' ), (int) $facts['live_total'] ) ); ?></strong>
-			· <?php echo esc_html( sprintf( /* translators: %d: groups */ __( '%d in QT', 'fishotel-misc-plugin' ), count( $facts['in_qt'] ) ) ); ?>
-			· <?php echo esc_html( sprintf( /* translators: %d: groups */ __( '%d cleared', 'fishotel-misc-plugin' ), count( $facts['cleared'] ) ) ); ?>
+			<strong><?php echo esc_html( sprintf( /* translators: %d: fish alive */ __( '%d fish alive', 'fishotel-misc-plugin' ), (int) $facts['live_total'] ) ); ?></strong>
+			· <?php echo esc_html( sprintf( /* translators: %d: groups */ _n( '%d group in QT', '%d groups in QT', count( $facts['in_qt'] ), 'fishotel-misc-plugin' ), count( $facts['in_qt'] ) ) ); ?>
+			· <?php echo esc_html( sprintf( /* translators: %d: groups */ _n( '%d group finished QT', '%d groups finished QT', count( $facts['cleared'] ), 'fishotel-misc-plugin' ), count( $facts['cleared'] ) ) ); ?>
 			<?php $fh_box = Admin::product_box_counts( $stays ); // For sale = not reserved (orders, by hand): a fish sold is never counted as for sale. ?>
-			· <?php echo esc_html( sprintf( /* translators: %d: fish */ __( '%d for sale', 'fishotel-misc-plugin' ), (int) $fh_box['for_sale'] ) ); ?>
+			· <?php echo esc_html( sprintf( /* translators: %d: fish */ __( '%d fish ready', 'fishotel-misc-plugin' ), (int) $fh_box['for_sale'] ) ); ?>
 			<?php if ( $fh_box['reserved'] > 0 ) : ?>
-				· <?php echo esc_html( sprintf( /* translators: %d: fish */ __( '%d reserved', 'fishotel-misc-plugin' ), (int) $fh_box['reserved'] ) ); ?>
+				· <?php echo esc_html( sprintf( /* translators: %d: fish */ __( '%d fish reserved', 'fishotel-misc-plugin' ), (int) $fh_box['reserved'] ) ); ?>
 			<?php endif; ?>
 			<?php if ( $fh_box['on_invoice'] > 0 ) : // Held for invoices the customer has not paid yet (the Invoices section). ?>
-				· <?php echo esc_html( sprintf( /* translators: %d: fish */ __( '%d on an unpaid invoice', 'fishotel-misc-plugin' ), (int) $fh_box['on_invoice'] ) ); ?>
+				· <?php echo esc_html( sprintf( /* translators: %d: fish */ __( '%d fish on an unpaid invoice', 'fishotel-misc-plugin' ), (int) $fh_box['on_invoice'] ) ); ?>
 			<?php endif; ?>
 		</p>
 		<?php foreach ( isset( $stock_notes ) ? (array) $stock_notes : array() as $fh_stock ) : // A warning only: the shop's stock is never written. ?>
@@ -70,15 +70,15 @@ foreach ( $stays as $fh_stay ) {
 				if ( ! empty( $facts['next']['sale_ready'] ) && 0 === $fh_box['for_sale'] && $fh_box['on_invoice'] > 0 ) {
 					esc_html_e( 'None left to sell: every fish is reserved for an order or held for an invoice that is not paid yet.', 'fishotel-misc-plugin' );
 				} elseif ( ! empty( $facts['next']['sale_ready'] ) && 0 === $fh_box['for_sale'] && $fh_box['reserved'] > 0 ) {
-					esc_html_e( 'Every fish for sale is reserved: they stay in their tank until their order ships.', 'fishotel-misc-plugin' );
+					esc_html_e( 'Every fish that is ready is reserved: they stay in their tank until their order ships.', 'fishotel-misc-plugin' );
 				} elseif ( ! empty( $facts['next']['sale_ready'] ) ) {
 					/* translators: 1: tank path */
-					echo esc_html( sprintf( __( 'For sale now from %s.', 'fishotel-misc-plugin' ), $facts['next']['tank'] ) );
+					echo esc_html( sprintf( __( 'Ready now (%s).', 'fishotel-misc-plugin' ), $facts['next']['tank'] ) );
 				} elseif ( null !== $facts['next']['sale_ready_date'] ) {
 					/* translators: 1: date, 2: tank path */
-					echo esc_html( sprintf( __( 'Next on sale %1$s (%2$s).', 'fishotel-misc-plugin' ), Dates::us( $facts['next']['sale_ready_date'] ), $facts['next']['tank'] ) );
+					echo esc_html( sprintf( __( 'Next ready %1$s (%2$s).', 'fishotel-misc-plugin' ), Dates::us( $facts['next']['sale_ready_date'] ), $facts['next']['tank'] ) );
 				} else {
-					esc_html_e( 'No sale date set yet: set the batch\'s on its fish order (Clean Room → Fish orders), or a group\'s own date below.', 'fishotel-misc-plugin' );
+					esc_html_e( 'No ready-to-ship date set yet, so none of these fish are for sale. Set it on their fish order (Systems → Fish orders → "Ready to ship"), or give one group its own date below.', 'fishotel-misc-plugin' );
 				}
 				?>
 			</p>
@@ -86,7 +86,7 @@ foreach ( $stays as $fh_stay ) {
 
 		<?php if ( $fh_open ) : ?>
 			<?php wp_nonce_field( $nonce_action, Admin::NONCE_PRODUCT_FIELD, false ); ?>
-			<p class="fh-cr-metabox__head"><?php esc_html_e( 'Sale dates', 'fishotel-misc-plugin' ); ?></p>
+			<p class="fh-cr-metabox__head"><?php esc_html_e( 'Ready-to-ship dates', 'fishotel-misc-plugin' ); ?></p>
 			<ul class="fh-cr-metabox__list fh-cr-metabox__sales">
 				<?php foreach ( $fh_open as $fh_stay ) : ?>
 					<?php
@@ -114,7 +114,15 @@ foreach ( $stays as $fh_stay ) {
 							<?php endif; ?>
 						</div>
 						<div class="fh-cr-metabox__muted">
-							<?php echo esc_html( sprintf( /* translators: 1: check-in date (or "arrival unknown"), 2: fish alive */ __( 'in %1$s · %2$d live', 'fishotel-misc-plugin' ), Admin::checkin_text( $fh_stay ), (int) $fh_stay['qty_live'] ) ); ?>
+							<?php
+							echo esc_html(
+								Replay::is_date( $fh_stay['checkin_date'] ?? null )
+									/* translators: 1: check-in date, 2: fish alive */
+									? sprintf( __( 'Received %1$s · %2$d alive', 'fishotel-misc-plugin' ), Admin::checkin_text( $fh_stay ), (int) $fh_stay['qty_live'] )
+									/* translators: %d: fish alive */
+									: sprintf( __( 'Received date unknown · %d alive', 'fishotel-misc-plugin' ), (int) $fh_stay['qty_live'] )
+							);
+							?>
 							<?php if ( '' !== Admin::day_text( $fh_stay ) ) : ?>
 								· <?php echo esc_html( Admin::day_text( $fh_stay ) ); ?>
 							<?php endif; ?>
@@ -123,7 +131,7 @@ foreach ( $stays as $fh_stay ) {
 							<?php endif; ?>
 						</div>
 						<label class="fh-cr-metabox__date" for="<?php echo esc_attr( $fh_input ); ?>">
-							<span><?php esc_html_e( 'On sale', 'fishotel-misc-plugin' ); ?></span>
+							<span><?php esc_html_e( 'Ready to ship', 'fishotel-misc-plugin' ); ?></span>
 							<input type="date" id="<?php echo esc_attr( $fh_input ); ?>" name="<?php echo esc_attr( $fh_field . '[date]' ); ?>" value="<?php echo esc_attr( $fh_words['date'] ); ?>" min="<?php echo esc_attr( Replay::SALE_DATE_MIN ); ?>" max="<?php echo esc_attr( Replay::sale_date_max( (string) $today ) ); ?>">
 						</label>
 						<input type="hidden" name="<?php echo esc_attr( $fh_field . '[shown]' ); ?>" value="<?php echo esc_attr( $fh_words['date'] ); ?>">
@@ -140,8 +148,8 @@ foreach ( $stays as $fh_stay ) {
 								echo esc_html(
 									'' !== $fh_batch
 										/* translators: %s: the batch's sale date */
-										? sprintf( __( 'Use the batch date (%s)', 'fishotel-misc-plugin' ), Dates::us( $fh_batch ) )
-										: __( 'Use the batch date (none set yet)', 'fishotel-misc-plugin' )
+										? sprintf( __( 'Use the fish order\'s date (%s)', 'fishotel-misc-plugin' ), Dates::us( $fh_batch ) )
+										: __( 'Use the fish order\'s date (none set yet)', 'fishotel-misc-plugin' )
 								);
 								?>
 							</label>
@@ -149,11 +157,11 @@ foreach ( $stays as $fh_stay ) {
 					</li>
 				<?php endforeach; ?>
 			</ul>
-			<p class="fh-cr-metabox__muted"><?php esc_html_e( 'Saved with Update. A group is for sale from this date on — nothing on the shop changes by itself.', 'fishotel-misc-plugin' ); ?></p>
+			<p class="fh-cr-metabox__muted"><?php esc_html_e( 'Saved when you press Update. From this date on the group counts as ready to ship here; the shop itself (stock, visibility) does not change by itself.', 'fishotel-misc-plugin' ); ?></p>
 		<?php endif; ?>
 
 		<?php if ( $fh_closed ) : ?>
-			<p class="fh-cr-metabox__head"><?php esc_html_e( 'Closed', 'fishotel-misc-plugin' ); ?></p>
+			<p class="fh-cr-metabox__head"><?php esc_html_e( 'Closed groups (no fish left)', 'fishotel-misc-plugin' ); ?></p>
 			<ul class="fh-cr-metabox__list">
 				<?php foreach ( $fh_closed as $fh_stay ) : ?>
 					<li>
@@ -169,11 +177,11 @@ foreach ( $stays as $fh_stay ) {
 		<?php endif; ?>
 	<?php endif; ?>
 	<?php if ( $release_ts > 0 ) : ?>
-		<p class="fh-cr-metabox__muted"><?php echo esc_html( sprintf( /* translators: %s: date/time */ __( 'Coming Soon release: %s', 'fishotel-misc-plugin' ), wp_date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), $release_ts ) ) ); ?></p>
+		<p class="fh-cr-metabox__muted"><?php echo esc_html( sprintf( /* translators: %s: date/time */ __( 'Coming Soon countdown ends: %s', 'fishotel-misc-plugin' ), wp_date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), $release_ts ) ) ); ?></p>
 	<?php endif; ?>
 	<?php if ( isset( $fish_page ) && '' !== (string) $fish_page ) : ?>
 		<p class="fh-cr-metabox__fishpage"><?php echo esc_html( (string) $fish_page ); ?></p>
-		<?php if ( false !== strpos( (string) $fish_page, __( 'Stays tab', 'fishotel-misc-plugin' ) ) ) : ?>
+		<?php if ( false !== strpos( (string) $fish_page, __( 'Fish groups tab', 'fishotel-misc-plugin' ) ) ) : ?>
 			<?php
 			$fh_first_open = 0;
 			foreach ( $stays as $fh_stay ) {
@@ -183,9 +191,9 @@ foreach ( $stays as $fh_stay ) {
 				}
 			}
 			?>
-			<p><a href="<?php echo esc_url( Admin::page_url( 'stays' ) . ( $fh_first_open > 0 ? '#fh-cr-stay-' . $fh_first_open : '' ) ); ?>"><?php esc_html_e( 'Open the Stays tab to press Coming Soon', 'fishotel-misc-plugin' ); ?> &rarr;</a></p>
+			<p><a href="<?php echo esc_url( Admin::page_url( 'stays' ) . ( $fh_first_open > 0 ? '#fh-cr-stay-' . $fh_first_open : '' ) ); ?>"><?php esc_html_e( 'Open the Fish groups tab to press Coming Soon', 'fishotel-misc-plugin' ); ?> &rarr;</a></p>
 		<?php endif; ?>
 	<?php endif; ?>
-	<p><a href="<?php echo esc_url( $board_url ); ?>"><?php esc_html_e( 'Open the Clean Room board', 'fishotel-misc-plugin' ); ?> &rarr;</a></p>
-	<p class="fh-cr-metabox__muted"><?php esc_html_e( 'These numbers stay in wp-admin. The fish page reads only its stored dates, and only while "Show real quarantine dates on fish pages" is on.', 'fishotel-misc-plugin' ); ?></p>
+	<p><a href="<?php echo esc_url( $board_url ); ?>"><?php esc_html_e( 'Open the Systems board', 'fishotel-misc-plugin' ); ?> &rarr;</a></p>
+	<p class="fh-cr-metabox__muted"><?php esc_html_e( 'Customers never see these numbers. The fish page shows only its saved quarantine dates, and only while the setting "Show real quarantine dates on fish pages" is on.', 'fishotel-misc-plugin' ); ?></p>
 </div>

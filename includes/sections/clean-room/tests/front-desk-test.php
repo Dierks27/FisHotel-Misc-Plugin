@@ -78,7 +78,7 @@ check( 'a stay not in this tank: Which fish?', 'Which fish? Pick one in this tan
 $r = act( $store, 521, 'move', array( 'to_tank' => 121, 'stay_id' => 1, 'qty' => 9 ) );
 check( 'more than are here: refused', 'Only 4 here.' === ( $r['error'] ?? '' ) );
 $r = act( $store, 521, 'move', array( 'to_tank' => 121, 'stay_id' => 1, 'reason' => 'bullying' ) );
-check( 'Spa → Clean Room with a reason: moved, cleared today, the reason in the toast', empty( $r['error'] ) && 'Pajama Cardinalfish moved to Tank 121 · cleared today · bullying' === $r['message'], json_encode( $r ) );
+check( 'Spa → Clean Room with a reason: moved, cleared today, the reason in the toast', empty( $r['error'] ) && 'Pajama Cardinalfish moved to Tank 121 · finished QT today · bullying' === $r['message'], json_encode( $r ) );
 $e = $store->last_event();
 $s = $store->stay( 1, $today, $settings );
 check( 'the move event carries the reason; the stay is cleared today in 121', 'move' === $e['type'] && 'bullying' === $e['note'] && 521 === $e['from_tank_number'] && 121 === $e['to_tank_number'] && $today === $s['cleared_date'] && 'cleared' === $s['status'] && (int) $clean['id'] === $s['tank_id'] );
@@ -90,7 +90,7 @@ $r = act( $store, 122, 'move', array( 'to_tank' => 123, 'stay_id' => 1 ) );
 check( 'after the unset a Clean → Clean move does NOT re-clear', empty( $r['error'] ) && null === $store->stay( 1 )['cleared_date'] && false === strpos( $r['message'], 'cleared' ), json_encode( $r ) );
 act( $store, 123, 'move', array( 'to_tank' => 521, 'stay_id' => 1 ) );
 $r = act( $store, 521, 'move', array( 'to_tank' => 121, 'stay_id' => 1, 'reason' => 'clear_building' ) );
-check( 'back through the Spa into the Clean Room clears again', $today === $store->stay( 1 )['cleared_date'] && 'Pajama Cardinalfish moved to Tank 121 · cleared today · clear building' === $r['message'], json_encode( $r ) );
+check( 'back through the Spa into the Clean Room clears again', $today === $store->stay( 1 )['cleared_date'] && 'Pajama Cardinalfish moved to Tank 121 · finished QT today · clear building' === $r['message'], json_encode( $r ) );
 $r = act( $store, 121, 'move', array( 'to_tank' => 122, 'stay_id' => 1, 'qty' => 1, 'reason' => 'pairing' ) );
 check( 'a split with a reason', empty( $r['error'] ) && '1 × Pajama Cardinalfish moved to Tank 122 (the rest stay here) · pairing' === $r['message'] && 3 === count( $r['event_ids'] ), json_encode( $r ) );
 $orig   = $store->stay( 1, $today, $settings );
@@ -149,9 +149,9 @@ act( $store, 521, 'clear', array( 'stay_id' => 2, 'unset' => 1 ) );
 $r = act( $store, 521, 'clear', array( 'stay_id' => 2, 'date' => Replay::add_days( $today, -1 ) ) );
 check( 'set again after an unset: honoured', Replay::add_days( $today, -1 ) === $store->stay( 2 )['cleared_date'] );
 $r = act( $store, 521, 'clear', array( 'stay_id' => 2 ) );
-check( 'no date → today, the toast says so', empty( $r['error'] ) && 'Ocellaris Clownfish cleared today' === $r['message'] && $today === $store->stay( 2 )['cleared_date'] );
+check( 'no date → today, the toast says so', empty( $r['error'] ) && 'Ocellaris Clownfish finished QT today' === $r['message'] && $today === $store->stay( 2 )['cleared_date'] );
 $r = act( $store, 521, 'checkin', array( 'stay_id' => 2, 'date' => Replay::add_days( $today, 1 ) ) );
-check( 'a check-in in the future: refused', 'A check-in cannot be in the future.' === ( $r['error'] ?? '' ) );
+check( 'a check-in in the future: refused', 'The Received date cannot be in the future.' === ( $r['error'] ?? '' ) );
 $r = act( $store, 521, 'checkin', array( 'stay_id' => 2, 'date' => 'soon' ) );
 check( 'not a date: refused', 'That is not a date.' === ( $r['error'] ?? '' ) );
 $r = act( $store, 521, 'checkin', array( 'stay_id' => 2, 'date' => Replay::add_days( $today, -10 ) ) );
@@ -160,9 +160,9 @@ check( 'a check-in corrected: the note, the date, day 11, the SUGGESTED sale dat
 $r = act( $store, 521, 'undo', array( 'event_ids' => $r['event_ids'] ) );
 check( 'undone: back to the arrival\'s date (day 5)', empty( $r['error'] ) && 5 === $store->stay( 2, $today, $settings )['day'] );
 $r = act( $store, 521, 'ready', array( 'stay_id' => 2, 'date' => Replay::add_days( $today, 3 ) ) );
-check( 'an own sale date set: "on sale <date>", the note event, not for sale yet', 'Ocellaris Clownfish on sale ' . \FisHotel\Misc\Dates::us( Replay::add_days( $today, 3 ) ) === ( $r['message'] ?? '' ) && 'sale_ready:' . Replay::add_days( $today, 3 ) === $store->last_event()['note'] && 1 === preg_match( '/^sale_ready:\d{4}-\d{2}-\d{2}$/', (string) $store->last_event()['note'] ) && false === $store->stay( 2, $today, $settings )['sale_ready'], json_encode( $r ) );
+check( 'an own ready-to-ship date set: "ready <date>", the note event, not for sale yet', 'Ocellaris Clownfish ready ' . \FisHotel\Misc\Dates::us( Replay::add_days( $today, 3 ) ) === ( $r['message'] ?? '' ) && 'sale_ready:' . Replay::add_days( $today, 3 ) === $store->last_event()['note'] && 1 === preg_match( '/^sale_ready:\d{4}-\d{2}-\d{2}$/', (string) $store->last_event()['note'] ) && false === $store->stay( 2, $today, $settings )['sale_ready'], json_encode( $r ) );
 $r = act( $store, 521, 'ready', array( 'stay_id' => 2, 'date' => '' ) );
-check( 'the own date removed with no batch date: the toast says there is no sale date now and where to set one', 'Ocellaris Clownfish: no sale date now — set one on its fish order' === ( $r['message'] ?? '' ) && null === $store->stay( 2, $today, $settings )['sale_ready_date'], json_encode( $r ) );
+check( 'the own date removed with no batch date: the toast says there is no sale date now and where to set one', 'Ocellaris Clownfish: no ready-to-ship date now, so not for sale — set one on its fish order' === ( $r['message'] ?? '' ) && null === $store->stay( 2, $today, $settings )['sale_ready_date'], json_encode( $r ) );
 $r = act( $store, 521, 'ready', array( 'stay_id' => 2, 'date' => 'soon' ) );
 check( 'a sale date that is not a date: refused', 'That is not a date.' === ( $r['error'] ?? '' ) );
 
@@ -176,7 +176,7 @@ foreach ( $todo as $item ) {
 }
 check( 'today\'s to-do: the copper test is done, feed and metronidazole are not', true === $done['Copper test'] && false === $done['Feed'] && false === $done['Metronidazole'], json_encode( $done ) );
 $r = act( $store, 521, 'copper', array( 'value' => '2.1' ) );
-check( 'below the floor is said', false !== strpos( $r['message'], 'below the floor' ) );
+check( 'below the floor is said', false !== strpos( $r['message'], 'too low' ) );
 $r = act( $store, 521, 'tick', array( 'key' => 'Feed', 'kind' => 'feed', 'label' => 'Feed' ) );
 check( 'a tick-off is a tank log with the key', empty( $r['error'] ) && 'feed' === end( $store->logs )['kind'] && 'feed' === end( $store->logs )['note'] );
 $r = act( $store, 521, 'bogus', array() );

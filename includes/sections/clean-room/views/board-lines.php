@@ -97,7 +97,7 @@ if ( ! isset( $fh_hold_on ) ) {
 						}
 						if ( 'cleared' === (string) $fh_stay['status'] && ! empty( $fh_origins[ (int) $fh_stay['id'] ] ) ) {
 							/* translators: %d: the quarantine tank the group came out of */
-							$fh_parts[] = sprintf( __( 'cleared from %d', 'fishotel-misc-plugin' ), (int) $fh_origins[ (int) $fh_stay['id'] ] );
+							$fh_parts[] = sprintf( __( 'finished QT in Spa tank %d', 'fishotel-misc-plugin' ), (int) $fh_origins[ (int) $fh_stay['id'] ] );
 						}
 						$fh_parts[] = '' !== $fh_words['date'] ? $fh_words['text'] . ' (' . $fh_words['source'] . ')' : $fh_words['text'];
 						if ( ! empty( $fh_stay['reserved'] ) || ! empty( $fh_stay['on_invoice'] ) ) {
@@ -108,7 +108,7 @@ if ( ! isset( $fh_hold_on ) ) {
 						<li>
 							<?php echo esc_html( implode( ' · ', $fh_parts ) ); ?>
 							<?php echo Admin::invoice_html( $fh_stay ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped by invoice_html(). ?>
-							<a href="<?php echo esc_url( Admin::tank_stays_url( (int) $fh_tank['number'], false, (int) $fh_stay['id'] ) ); ?>"><?php esc_html_e( 'Stays', 'fishotel-misc-plugin' ); ?> &rarr;</a>
+							<a href="<?php echo esc_url( Admin::tank_stays_url( (int) $fh_tank['number'], false, (int) $fh_stay['id'] ) ); ?>"><?php esc_html_e( 'Edit group', 'fishotel-misc-plugin' ); ?> &rarr;</a>
 							<?php if ( $fh_hold_on ) : ?>
 								<?php foreach ( (array) ( $fh_stay['reserved_holds'] ?? array() ) as $fh_hold ) : // Held by hand: who, how long (an old one stands out), the note, Release. ?>
 									<form class="fh-cr-hold__row<?php echo Holds::is_old( $fh_hold, time() ) ? ' is-old' : ''; ?>" method="post" action="<?php echo esc_url( Admin_Reserve::form_url() ); ?>">
@@ -118,7 +118,7 @@ if ( ! isset( $fh_hold_on ) ) {
 										<input type="hidden" name="back" value="board">
 										<input type="hidden" name="hold_id" value="<?php echo esc_attr( (int) $fh_hold['id'] ); ?>">
 										<span><?php echo esc_html( (int) $fh_hold['qty'] . ' × ' . Reserve::hold_label( $fh_hold, time() ) . ( '' !== (string) ( $fh_hold['note'] ?? '' ) ? ' · ' . $fh_hold['note'] : '' ) ); ?></span>
-										<button type="submit" class="button button-small"><?php esc_html_e( 'Release', 'fishotel-misc-plugin' ); ?></button>
+										<button type="submit" class="button button-small"><?php esc_html_e( 'End hold', 'fishotel-misc-plugin' ); ?></button>
 									</form>
 								<?php endforeach; ?>
 								<?php if ( Reserve::ready( $fh_stay ) > 0 ) : ?>

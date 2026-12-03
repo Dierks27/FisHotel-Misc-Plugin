@@ -1968,7 +1968,7 @@ class Reserve_Shop {
 		$tank = is_array( $stay ) ? (int) ( $stay['tank_number'] ?? 0 ) : 0;
 		$when = Dates::day( (int) ( $hold['at'] ?? 0 ) ); // The site's day, read 11-20-26. A note already written keeps its words.
 		/* translators: 1: fish, 2: the fish, 3: tank, 4: who they were held for, 5: since when, 6: how */
-		return sprintf( __( 'Clean Room: %1$d × %2$s in tank %3$d, held by hand for %4$s since %5$s — %6$s.', 'fishotel-misc-plugin' ), (int) $n, '' !== $fish ? $fish : __( 'fish', 'fishotel-misc-plugin' ), $tank, (string) ( $hold['who'] ?? '' ), '' !== $when ? $when : '?', $how );
+		return sprintf( __( 'Systems: %1$d × %2$s in tank %3$d, held by hand for %4$s since %5$s — %6$s.', 'fishotel-misc-plugin' ), (int) $n, '' !== $fish ? $fish : __( 'fish', 'fishotel-misc-plugin' ), $tank, (string) ( $hold['who'] ?? '' ), '' !== $when ? $when : '?', $how );
 	}
 
 	/**
@@ -2254,7 +2254,7 @@ class Reserve_Shop {
 			return array(
 				'ok'      => true,
 				/* translators: 1: who the fish were held for, 2: fish */
-				'message' => sprintf( _n( 'Released: the fish held for %1$s is ready again.', 'Released: the %2$d fish held for %1$s are ready again.', (int) $hold['qty'], 'fishotel-misc-plugin' ), $hold['who'], (int) $hold['qty'] ),
+				'message' => sprintf( _n( 'Hold ended: the fish held for %1$s is for sale again.', 'Hold ended: the %2$d fish held for %1$s are for sale again.', (int) $hold['qty'], 'fishotel-misc-plugin' ), $hold['who'], (int) $hold['qty'] ),
 			);
 		} finally {
 			self::unlock();

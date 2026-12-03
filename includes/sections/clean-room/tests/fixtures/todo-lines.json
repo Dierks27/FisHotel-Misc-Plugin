@@ -14,11 +14,11 @@
 		{ "item": { "label": "Evening feed", "count": 2, "left": 1 }, "text": "Evening feed — 2 tanks with fish · 1 left" }
 	],
 	"flags": [
-		{ "flag": { "where": "Building 500", "low": true, "due": false, "overdue": false, "value": 2.1, "ago": "3 h" }, "text": "Building 500 · Cu 2.1 — below the floor" },
+		{ "flag": { "where": "Building 500", "low": true, "due": false, "overdue": false, "value": 2.1, "ago": "3 h" }, "text": "Building 500 · Copper 2.1 — too low: dose to bring it up" },
 		{ "flag": { "where": "Building 600", "low": false, "due": true, "overdue": true, "value": null, "ago": "" }, "text": "Building 600 · copper reading overdue — no reading yet" },
 		{ "flag": { "where": "Building 500", "low": false, "due": true, "overdue": false, "value": 2.4, "ago": "26 h" }, "text": "Building 500 · copper reading due — last one 2.4, 26 h ago" },
-		{ "flag": { "where": "TEMP 2 · 902 · Test Hospital", "low": true, "due": true, "overdue": true, "value": 1.75, "ago": "3 d" }, "text": "TEMP 2 · 902 · Test Hospital · Cu 1.75 — below the floor · copper reading overdue — last one 1.75, 3 d ago" },
-		{ "flag": { "where": "Building 600", "low": true, "due": false, "overdue": false, "value": 2, "ago": "5 min" }, "text": "Building 600 · Cu 2 — below the floor" }
+		{ "flag": { "where": "TEMP 2 · 902 · Test Hospital", "low": true, "due": true, "overdue": true, "value": 1.75, "ago": "3 d" }, "text": "TEMP 2 · 902 · Test Hospital · Copper 1.75 — too low: dose to bring it up · copper reading overdue — last one 1.75, 3 d ago" },
+		{ "flag": { "where": "Building 600", "low": true, "due": false, "overdue": false, "value": 2, "ago": "5 min" }, "text": "Building 600 · Copper 2 — too low: dose to bring it up" }
 	],
 	"offers": {
 		"templates": [

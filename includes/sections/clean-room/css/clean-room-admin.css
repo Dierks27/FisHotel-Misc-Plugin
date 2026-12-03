@@ -136,6 +136,28 @@
 	border-left: 3px solid var(--fh-accent, #00a0d2);
 }
 
+/* "What the tags mean": every tag of the cards with one plain sentence, folded under the counters. */
+.fh-cr-legend {
+	margin: -12px 0 18px;
+	font-size: 12px;
+	color: var(--fh-text-secondary, #a0a0a0);
+}
+.fh-cr-legend summary {
+	cursor: pointer;
+	color: var(--fh-accent, #00a0d2);
+}
+.fh-cr-legend ul {
+	margin: 8px 0 0;
+	padding: 0;
+	list-style: none;
+	display: grid;
+	gap: 6px;
+}
+.fh-cr-legend li .fh-cr-badge,
+.fh-cr-legend li .fh-cr-warn {
+	margin-right: 6px;
+}
+
 .fh-cr-chip--ready {
 	border-left-color: var(--fh-success, #46b450);
 }

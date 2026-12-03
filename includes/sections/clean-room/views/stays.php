@@ -60,12 +60,12 @@ $fh_table  = static function ( array $rows, $open ) use ( $today, $sizes, $fh_st
 		<thead>
 			<tr>
 				<th scope="col"><?php esc_html_e( 'Species', 'fishotel-misc-plugin' ); ?></th>
-				<th scope="col" class="fh-cr-num"><?php esc_html_e( 'Live / arrived', 'fishotel-misc-plugin' ); ?></th>
-				<th scope="col"><?php esc_html_e( 'Check-in', 'fishotel-misc-plugin' ); ?></th>
-				<th scope="col" class="fh-cr-num"><?php esc_html_e( 'Day', 'fishotel-misc-plugin' ); ?></th>
+				<th scope="col" class="fh-cr-num"><?php esc_html_e( 'Alive / arrived', 'fishotel-misc-plugin' ); ?></th>
+				<th scope="col"><?php esc_html_e( 'Received', 'fishotel-misc-plugin' ); ?></th>
+				<th scope="col" class="fh-cr-num" title="<?php esc_attr_e( 'The group\'s day here: its Received day is day 1.', 'fishotel-misc-plugin' ); ?>"><?php esc_html_e( 'Day', 'fishotel-misc-plugin' ); ?></th>
 				<th scope="col"><?php esc_html_e( 'State', 'fishotel-misc-plugin' ); ?></th>
-				<th scope="col"><?php esc_html_e( 'Cleared', 'fishotel-misc-plugin' ); ?></th>
-				<th scope="col"><?php esc_html_e( 'On sale', 'fishotel-misc-plugin' ); ?></th>
+				<th scope="col" title="<?php esc_attr_e( 'The day the group finished QT: it moved out of the Spa into a Clean Room tank.', 'fishotel-misc-plugin' ); ?>"><?php esc_html_e( 'Finished QT', 'fishotel-misc-plugin' ); ?></th>
+				<th scope="col"><?php esc_html_e( 'Ready to ship', 'fishotel-misc-plugin' ); ?></th>
 				<th scope="col"><?php esc_html_e( 'Tank', 'fishotel-misc-plugin' ); ?></th>
 				<th scope="col"><?php esc_html_e( 'Supplier / fish order', 'fishotel-misc-plugin' ); ?></th>
 				<th scope="col"></th>
@@ -145,13 +145,13 @@ $fh_table  = static function ( array $rows, $open ) use ( $today, $sizes, $fh_st
 							<button type="button" class="button button-small fh-cr-act" data-op="sold"><?php esc_html_e( 'Shipped', 'fishotel-misc-plugin' ); ?></button>
 							<button type="button" class="button button-small fh-cr-act" data-op="count"><?php esc_html_e( 'Count', 'fishotel-misc-plugin' ); ?></button>
 							<?php // Cleared… and Sale date… open a pop-up calendar (js: stayDateAsk); their data-* dates are the stored YYYY-MM-DD. ?>
-							<button type="button" class="button button-small fh-cr-act" data-op="clear" aria-haspopup="dialog" data-cleared="<?php echo esc_attr( Replay::is_date( $fh_stay['cleared_date'] ) ? (string) $fh_stay['cleared_date'] : '' ); ?>"><?php esc_html_e( 'Cleared…', 'fishotel-misc-plugin' ); ?></button>
-							<button type="button" class="button button-small fh-cr-act" data-op="ready" aria-haspopup="dialog" data-default="<?php echo esc_attr( Admin::sale_prompt_default( $fh_stay ) ); ?>" data-batch="<?php echo esc_attr( (string) $fh_stay['batch_sale_date'] ); ?>"><?php esc_html_e( 'Sale date…', 'fishotel-misc-plugin' ); ?></button>
+							<button type="button" class="button button-small fh-cr-act" data-op="clear" aria-haspopup="dialog" data-cleared="<?php echo esc_attr( Replay::is_date( $fh_stay['cleared_date'] ) ? (string) $fh_stay['cleared_date'] : '' ); ?>" title="<?php esc_attr_e( 'Set or remove the day this group finished QT', 'fishotel-misc-plugin' ); ?>"><?php esc_html_e( 'Finished QT…', 'fishotel-misc-plugin' ); ?></button>
+							<button type="button" class="button button-small fh-cr-act" data-op="ready" aria-haspopup="dialog" data-default="<?php echo esc_attr( Admin::sale_prompt_default( $fh_stay ) ); ?>" data-batch="<?php echo esc_attr( (string) $fh_stay['batch_sale_date'] ); ?>"><?php esc_html_e( 'Ready to ship…', 'fishotel-misc-plugin' ); ?></button>
 							<button type="button" class="button button-small fh-cr-act" data-op="move" data-tank="<?php echo esc_attr( (string) $fh_stay['tank_number'] ); ?>"><?php esc_html_e( 'Move…', 'fishotel-misc-plugin' ); ?></button>
 							<?php if ( $fh_stay['product_id'] && Replay::is_date( $fh_stay['sale_ready_date'] ) ) : ?>
-								<button type="button" class="button button-small fh-cr-release" title="<?php esc_attr_e( 'Set the product\'s Coming Soon countdown to this sale date', 'fishotel-misc-plugin' ); ?>"><?php esc_html_e( 'Coming Soon', 'fishotel-misc-plugin' ); ?></button>
+								<button type="button" class="button button-small fh-cr-release" title="<?php esc_attr_e( 'Set the product\'s Coming Soon countdown to end on this ready-to-ship date', 'fishotel-misc-plugin' ); ?>"><?php esc_html_e( 'Coming Soon', 'fishotel-misc-plugin' ); ?></button>
 							<?php endif; ?>
-							<button type="button" class="button button-small fh-cr-identify-open<?php echo ! empty( $fh_stay['needs_id'] ) ? ' button-primary' : ''; ?>" data-stay="<?php echo esc_attr( $fh_stay['id'] ); ?>" data-size="<?php echo esc_attr( (string) $fh_stay['size_slug'] ); ?>" data-size-label="<?php echo esc_attr( (string) $fh_stay['size_label'] ); ?>" title="<?php esc_attr_e( 'Name the real fish and its size: the stay and its fish order line are corrected together.', 'fishotel-misc-plugin' ); ?>"><?php echo esc_html( ! empty( $fh_stay['needs_id'] ) ? __( 'Identify…', 'fishotel-misc-plugin' ) : __( 'Correct fish…', 'fishotel-misc-plugin' ) ); ?></button>
+							<button type="button" class="button button-small fh-cr-identify-open<?php echo ! empty( $fh_stay['needs_id'] ) ? ' button-primary' : ''; ?>" data-stay="<?php echo esc_attr( $fh_stay['id'] ); ?>" data-size="<?php echo esc_attr( (string) $fh_stay['size_slug'] ); ?>" data-size-label="<?php echo esc_attr( (string) $fh_stay['size_label'] ); ?>" title="<?php esc_attr_e( 'Name the real fish and its size: this group and its fish order line are corrected together.', 'fishotel-misc-plugin' ); ?>"><?php echo esc_html( ! empty( $fh_stay['needs_id'] ) ? __( 'Identify…', 'fishotel-misc-plugin' ) : __( 'Correct fish…', 'fishotel-misc-plugin' ) ); ?></button>
 							<button type="button" class="button button-small fh-cr-fields-toggle"><?php esc_html_e( 'Edit', 'fishotel-misc-plugin' ); ?></button>
 						<?php endif; ?>
 					</td>
@@ -171,11 +171,11 @@ $fh_table  = static function ( array $rows, $open ) use ( $today, $sizes, $fh_st
 									</select>
 								</label>
 								<label><?php esc_html_e( 'Product ID', 'fishotel-misc-plugin' ); ?> <input type="number" class="fh-cr-input fh-cr-input--num" name="product_id" value="<?php echo esc_attr( (string) $fh_stay['product_id'] ); ?>" min="0"></label>
-								<label><?php esc_html_e( 'Check-in', 'fishotel-misc-plugin' ); ?> <input type="date" class="fh-cr-input" name="checkin_date" value="<?php echo esc_attr( $fh_stay['checkin_date'] ); ?>" max="<?php echo esc_attr( $today ); ?>"></label>
+								<label><?php esc_html_e( 'Received', 'fishotel-misc-plugin' ); ?> <input type="date" class="fh-cr-input" name="checkin_date" value="<?php echo esc_attr( $fh_stay['checkin_date'] ); ?>" max="<?php echo esc_attr( $today ); ?>"></label>
 								<label><?php esc_html_e( 'Supplier', 'fishotel-misc-plugin' ); ?> <input type="text" class="fh-cr-input" name="supplier" value="<?php echo esc_attr( (string) $fh_stay['supplier'] ); ?>"></label>
 								<label><?php esc_html_e( 'Fish order ref', 'fishotel-misc-plugin' ); ?> <input type="text" class="fh-cr-input" name="order_ref" value="<?php echo esc_attr( (string) $fh_stay['order_ref'] ); ?>"></label>
 								<label><?php esc_html_e( 'Landed cost', 'fishotel-misc-plugin' ); ?> <input type="number" step="0.01" min="0" class="fh-cr-input fh-cr-input--num" name="landed_cost" value="<?php echo esc_attr( null !== $fh_stay['landed_cost'] ? number_format( (float) $fh_stay['landed_cost'], 2, '.', '' ) : '' ); ?>"></label>
-								<label class="fh-cr-fields__note"><?php esc_html_e( 'Note', 'fishotel-misc-plugin' ); ?> <input type="text" class="fh-cr-input" name="note" value="" placeholder="<?php esc_attr_e( 'adds a note event', 'fishotel-misc-plugin' ); ?>"></label>
+								<label class="fh-cr-fields__note"><?php esc_html_e( 'Note', 'fishotel-misc-plugin' ); ?> <input type="text" class="fh-cr-input" name="note" value="" placeholder="<?php esc_attr_e( 'adds a note to its history', 'fishotel-misc-plugin' ); ?>"></label>
 								<button type="button" class="button button-primary fh-cr-fields-save"><?php esc_html_e( 'Save', 'fishotel-misc-plugin' ); ?></button>
 							</div>
 						</td>
@@ -190,7 +190,7 @@ $fh_table  = static function ( array $rows, $open ) use ( $today, $sizes, $fh_st
 <div class="wrap fishotel-misc-wrap fh-cr-wrap">
 
 	<div class="fishotel-misc-header">
-		<h1><?php esc_html_e( 'Clean Room', 'fishotel-misc-plugin' ); ?></h1>
+		<h1><?php esc_html_e( 'Systems', 'fishotel-misc-plugin' ); ?></h1>
 		<span class="version-badge">v<?php echo esc_html( FISHOTEL_MISC_VERSION ); ?></span>
 	</div>
 
@@ -198,7 +198,7 @@ $fh_table  = static function ( array $rows, $open ) use ( $today, $sizes, $fh_st
 
 	<?php if ( ! $tables_ok ) : ?>
 		<div class="fishotel-misc-notice fishotel-misc-notice--error">
-			<?php esc_html_e( 'The Clean Room tables do not exist. Deactivate and reactivate the plugin to create them.', 'fishotel-misc-plugin' ); ?>
+			<?php esc_html_e( 'The Systems tables do not exist. Deactivate and reactivate the plugin to create them.', 'fishotel-misc-plugin' ); ?>
 		</div>
 	<?php endif; ?>
 
@@ -221,7 +221,7 @@ $fh_table  = static function ( array $rows, $open ) use ( $today, $sizes, $fh_st
 			</label>
 			<label class="fh-cr-filter fh-cr-filter--check">
 				<input type="checkbox" name="ready" value="1" <?php checked( ! empty( $filters['ready'] ) ); ?>>
-				<span><?php esc_html_e( 'For sale now', 'fishotel-misc-plugin' ); ?></span>
+				<span><?php esc_html_e( 'Ready now', 'fishotel-misc-plugin' ); ?></span>
 			</label>
 			<label class="fh-cr-filter fh-cr-filter--check">
 				<input type="checkbox" name="needs_id" value="1" <?php checked( ! empty( $filters['needs_id'] ) ); ?>>
@@ -229,7 +229,7 @@ $fh_table  = static function ( array $rows, $open ) use ( $today, $sizes, $fh_st
 			</label>
 			<label class="fh-cr-filter fh-cr-filter--check">
 				<input type="checkbox" name="no_sale" value="1" <?php checked( ! empty( $filters['no_sale'] ) ); ?>>
-				<span><?php esc_html_e( 'No sale date', 'fishotel-misc-plugin' ); ?></span>
+				<span><?php esc_html_e( 'No ready-to-ship date', 'fishotel-misc-plugin' ); ?></span>
 			</label>
 			<?php if ( ! empty( $filters['tank'] ) ) : ?>
 				<label class="fh-cr-filter fh-cr-filter--check">
@@ -239,7 +239,7 @@ $fh_table  = static function ( array $rows, $open ) use ( $today, $sizes, $fh_st
 			<?php endif; ?>
 			<label class="fh-cr-filter fh-cr-filter--check">
 				<input type="checkbox" name="closed" value="1" <?php checked( $show_closed ); ?>>
-				<span><?php esc_html_e( 'Show closed', 'fishotel-misc-plugin' ); ?></span>
+				<span><?php esc_html_e( 'Show closed groups', 'fishotel-misc-plugin' ); ?></span>
 			</label>
 			<button type="submit" class="button"><?php esc_html_e( 'Filter', 'fishotel-misc-plugin' ); ?></button>
 		</form>
@@ -255,7 +255,7 @@ $fh_table  = static function ( array $rows, $open ) use ( $today, $sizes, $fh_st
 	<?php if ( $tables_ok && ! empty( $fish_tanks ) ) : ?>
 		<details class="fh-cr-existing">
 			<summary><?php esc_html_e( 'Add fish already here', 'fishotel-misc-plugin' ); ?></summary>
-			<p class="fh-cr-sub"><?php esc_html_e( 'Fish that are already in a tank — in the Clean Room for a long time, say — go straight in, with no Spa step. Anything you do not know stays Unknown (never a guessed date); fill it in later with Edit or Cleared…. They are marked "already here" and belong to no fish order.', 'fishotel-misc-plugin' ); ?></p>
+			<p class="fh-cr-sub"><?php esc_html_e( 'Fish that are already in a tank — in the Clean Room for a long time, say — go straight in, without the quarantine step in the Spa. Anything you do not know stays Unknown (never a guessed date); fill it in later with Edit or Finished QT…. They are marked "already here" and belong to no fish order.', 'fishotel-misc-plugin' ); ?></p>
 			<div class="fh-cr-fields__row fh-cr-existing__row">
 				<label><?php esc_html_e( 'Tank', 'fishotel-misc-plugin' ); ?>
 					<select class="fh-cr-input fh-cr-existing-tank">
@@ -279,10 +279,10 @@ $fh_table  = static function ( array $rows, $open ) use ( $today, $sizes, $fh_st
 				</label>
 			</div>
 			<div class="fh-cr-fields__row fh-cr-existing__row">
-				<label><?php esc_html_e( 'Arrived on', 'fishotel-misc-plugin' ); ?> <input type="date" class="fh-cr-input fh-cr-existing-arrived" min="<?php echo esc_attr( Replay::SALE_DATE_MIN ); ?>" max="<?php echo esc_attr( $today ); ?>"> <span class="fh-cr-sub fh-cr-sub--inline"><?php esc_html_e( 'empty = Unknown', 'fishotel-misc-plugin' ); ?></span></label>
-				<label><?php esc_html_e( 'Cleared on', 'fishotel-misc-plugin' ); ?> <input type="date" class="fh-cr-input fh-cr-existing-cleared" min="<?php echo esc_attr( Replay::SALE_DATE_MIN ); ?>" max="<?php echo esc_attr( $today ); ?>">
-					<span class="fh-cr-sub fh-cr-sub--inline fh-cr-existing-cleared-clean"><?php esc_html_e( 'empty = Unknown (a fish in a clean tank counts as cleared)', 'fishotel-misc-plugin' ); ?></span>
-					<span class="fh-cr-sub fh-cr-sub--inline fh-cr-existing-cleared-spa" hidden><?php esc_html_e( 'empty = not cleared yet', 'fishotel-misc-plugin' ); ?></span>
+				<label><?php esc_html_e( 'Received on', 'fishotel-misc-plugin' ); ?> <input type="date" class="fh-cr-input fh-cr-existing-arrived" min="<?php echo esc_attr( Replay::SALE_DATE_MIN ); ?>" max="<?php echo esc_attr( $today ); ?>"> <span class="fh-cr-sub fh-cr-sub--inline"><?php esc_html_e( 'empty = Unknown', 'fishotel-misc-plugin' ); ?></span></label>
+				<label><?php esc_html_e( 'Finished QT on', 'fishotel-misc-plugin' ); ?> <input type="date" class="fh-cr-input fh-cr-existing-cleared" min="<?php echo esc_attr( Replay::SALE_DATE_MIN ); ?>" max="<?php echo esc_attr( $today ); ?>">
+					<span class="fh-cr-sub fh-cr-sub--inline fh-cr-existing-cleared-clean"><?php esc_html_e( 'empty = Unknown (a fish in a Clean Room tank counts as finished QT)', 'fishotel-misc-plugin' ); ?></span>
+					<span class="fh-cr-sub fh-cr-sub--inline fh-cr-existing-cleared-spa" hidden><?php esc_html_e( 'empty = still in QT', 'fishotel-misc-plugin' ); ?></span>
 				</label>
 				<label><?php esc_html_e( 'Supplier', 'fishotel-misc-plugin' ); ?> <input type="text" class="fh-cr-input fh-cr-existing-supplier" maxlength="80" list="fh-cr-existing-suppliers" placeholder="<?php esc_attr_e( 'Unknown', 'fishotel-misc-plugin' ); ?>"></label>
 				<label><?php esc_html_e( 'Origin', 'fishotel-misc-plugin' ); ?> <input type="text" class="fh-cr-input fh-cr-existing-origin" maxlength="80" list="fh-cr-existing-origins" placeholder="<?php esc_attr_e( 'Unknown', 'fishotel-misc-plugin' ); ?>"></label>
@@ -304,16 +304,16 @@ $fh_table  = static function ( array $rows, $open ) use ( $today, $sizes, $fh_st
 	<?php
 	if ( ! empty( $filters['needs_id'] ) ) {
 		/* translators: %d: open stays */
-		$fh_count = __( '%d open stays that need identifying · oldest check-in first', 'fishotel-misc-plugin' );
+		$fh_count = __( '%d groups in the tanks that need identifying · earliest Received first', 'fishotel-misc-plugin' );
 	} elseif ( ! empty( $filters['ready'] ) ) {
 		/* translators: %d: open stays */
-		$fh_count = __( '%d open stays for sale today · oldest check-in first', 'fishotel-misc-plugin' );
+		$fh_count = __( '%d groups in the tanks that are ready today · earliest Received first', 'fishotel-misc-plugin' );
 	} elseif ( ! empty( $filters['no_sale'] ) ) {
 		/* translators: %d: open stays */
-		$fh_count = __( '%d open stays without a sale date · oldest check-in first', 'fishotel-misc-plugin' );
+		$fh_count = __( '%d groups in the tanks without a ready-to-ship date · earliest Received first', 'fishotel-misc-plugin' );
 	} else {
 		/* translators: %d: open stays */
-		$fh_count = __( '%d open stays · oldest check-in first', 'fishotel-misc-plugin' );
+		$fh_count = __( '%d groups in the tanks · earliest Received first', 'fishotel-misc-plugin' );
 	}
 	?>
 	<p class="fh-cr-count">
@@ -337,11 +337,11 @@ $fh_table  = static function ( array $rows, $open ) use ( $today, $sizes, $fh_st
 	?>
 
 	<?php if ( $show_closed ) : ?>
-		<h2 class="fh-cr-h2"><?php esc_html_e( 'Closed stays', 'fishotel-misc-plugin' ); ?></h2>
+		<h2 class="fh-cr-h2"><?php esc_html_e( 'Closed groups (no fish left)', 'fishotel-misc-plugin' ); ?></h2>
 		<?php $fh_table( $closed_stays, false ); ?>
 	<?php endif; ?>
 
 	<p class="fh-cr-footnote">
-		<?php esc_html_e( 'Lost / Shipped / Count / Move… write events (the counts stay editable at any time — a customer\'s order itself is edited in WooCommerce). Cleared… opens a calendar for the cleared date ("Not cleared" removes it). A group is on sale from its own date (Sale date…, the product page, or Dates on the phone) or else its batch\'s date (Goes on sale, on its fish order — Fish orders tab); Sale date… opens a calendar too, and its "Use the batch date" goes back to the batch\'s. Identify… / Correct fish… names the real fish and its size — the stay, its fish order line (which keeps what the label said, for the mislabel stats) and the remembered box share follow; a fish nobody knows yet reads "??" and is marked "needs identifying". Edit corrects the species and the size the same way (one of the standard sizes, Settings → Sizes), and the check-in date and the supplier fields. Coming Soon sets the product\'s release countdown to the sale date at 09:00. A mistake is undone from the Events tab. The CSV guards every cell against spreadsheet formulas.', 'fishotel-misc-plugin' ); ?>
+		<?php esc_html_e( 'One row is one group: fish of one kind that arrived together and share a tank. A group\'s days, in order: Received (the day it arrived) · Finished QT (the day it moved out of the Spa into a Clean Room tank) · Ready to ship (from this day its fish may be sold and shipped). Lost / Shipped / Count / Move… are written to the group\'s history (the counts can be corrected at any time — a customer\'s order itself is edited in WooCommerce). Finished QT… sets the day the group finished QT ("Still in QT" removes it). A group is ready to ship from its own date (Ready to ship…, the product page, or Dates on the phone), or else from its fish order\'s "Ready to ship" date (Fish orders tab); "Use the fish order\'s date" in Ready to ship… goes back to that one. Identify… / Correct fish… names the real fish and its size — the group, its fish order line (which keeps what the label said, for the mislabel stats) and the remembered box share are corrected with it; a fish nobody knows yet reads "??" and is marked "needs identifying". Edit corrects the species and the size the same way (one of the standard sizes, Settings → Sizes), and the Received date and the supplier fields. Coming Soon sets the product\'s Coming Soon countdown to end on the ready-to-ship date at 09:00. A mistake is undone from the History tab. The CSV guards every cell against spreadsheet formulas.', 'fishotel-misc-plugin' ); ?>
 	</p>
 </div>

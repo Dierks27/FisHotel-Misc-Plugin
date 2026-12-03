@@ -3583,7 +3583,7 @@ moments already typed get their event at once.
 
 **What the owner sees.** The product's Clean room box gets one line saying
 what the fish page shows and why, worked out live there and never stored:
-"Fish page: real dates (checked in 10-30-26, released 11-27-26).", "…
+"Fish page: real dates (received 10-30-26, ready to ship 11-27-26).", "…
 Coming Soon panel says "In Observation", checked in 11-07-26, release
 12-05-26 9:00 AM.", "… the usual Coming Soon panel (no "In Observation"),
 because the Coming Soon release (12-05-26) and this group's sale date
@@ -3600,7 +3600,7 @@ on; with the switch off it says so and what the page would show. Every sale-date
 **On sale**, Stays **Sale date…**, the phone's **Dates**, a fish order's
 **Goes on sale**) whose new date is on another day than a linked product's
 Coming Soon moment ahead adds: "The Coming Soon release of Moonlit Chromis
-is still Sat 12-05-26 9:00 AM: press Coming Soon on the Clean Room's Stays
+still ends Sat 12-05-26 9:00 AM: press Coming Soon on the Clean Room's Stays
 tab to move it. Until you do, the shop starts selling it then, before its
 sale date." (or "… it stays Coming Soon until then, after its sale date."
 when the sale date moved earlier). The switch's own text says to leave it

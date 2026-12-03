@@ -1081,10 +1081,10 @@ class Service {
 		$request = $this->store->get( (int) $id );
 		$from    = array( 'waiting', 'on_order', 'in_quarantine', 'ready' );
 		if ( ! $request || ! in_array( $request['state'], $from, true ) ) {
-			return self::fail( __( 'Only a request that is on the list can be matched to a fish order (Clean Room → Fish orders).', 'fishotel-misc-plugin' ) );
+			return self::fail( __( 'Only a request that is on the list can be matched to a fish order (Systems → Fish orders).', 'fishotel-misc-plugin' ) );
 		}
 		if ( (int) ( $line['id'] ?? 0 ) <= 0 ) {
-			return self::fail( __( 'That line of a fish order (Clean Room → Fish orders) does not exist.', 'fishotel-misc-plugin' ) );
+			return self::fail( __( 'That line of a fish order (Systems → Fish orders) does not exist.', 'fishotel-misc-plugin' ) );
 		}
 
 		$fields = array(
@@ -1122,7 +1122,7 @@ class Service {
 		$request = $this->store->get( (int) $id );
 		$from    = array( 'on_order', 'in_quarantine', 'ready' );
 		if ( ! $request || ! in_array( $request['state'], $from, true ) ) {
-			return self::fail( __( 'That request is not matched to a fish order (Clean Room → Fish orders).', 'fishotel-misc-plugin' ) );
+			return self::fail( __( 'That request is not matched to a fish order (Systems → Fish orders).', 'fishotel-misc-plugin' ) );
 		}
 
 		$fields = array(

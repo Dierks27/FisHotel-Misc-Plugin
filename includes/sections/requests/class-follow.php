@@ -245,7 +245,7 @@ class Follow {
 			}
 			if ( ! isset( $lines[ $line_id ] ) ) {
 				if ( 'offered' !== $request['state'] ) {
-					$why[ $id ] = __( 'Its line on the fish order (Clean Room → Fish orders) no longer exists — back to waiting.', 'fishotel-misc-plugin' );
+					$why[ $id ] = __( 'Its line on the fish order (Systems → Fish orders) no longer exists — back to waiting.', 'fishotel-misc-plugin' );
 				}
 				continue;
 			}

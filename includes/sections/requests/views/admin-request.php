@@ -250,7 +250,7 @@ $fh_open_states = Rules::is_open( $fh_state );
 					</form>
 
 				<?php elseif ( 'waiting' === $fh_state ) : ?>
-					<p><?php esc_html_e( 'It is on the list. When a fish order (Clean Room → Fish orders) that is a draft or ordered has a line of this fish, the daily check puts it on order by itself.', 'fishotel-misc-plugin' ); ?></p>
+					<p><?php esc_html_e( 'It is on the list. When a fish order (Systems → Fish orders) that is a draft or ordered has a line of this fish, the daily check puts it on order by itself.', 'fishotel-misc-plugin' ); ?></p>
 					<?php if ( empty( $request['auto_match'] ) ) : ?>
 						<p class="fh-rq-warn"><?php esc_html_e( 'Matching by itself is OFF for this request (you took it off a fish order).', 'fishotel-misc-plugin' ); ?></p>
 						<?php $fh_open( 'auto', 'fh-rq-inline' ); ?>
@@ -308,9 +308,9 @@ $fh_open_states = Rules::is_open( $fh_state );
 				<?php endif; ?>
 
 				<?php if ( in_array( $fh_state, array( 'waiting', 'on_order', 'in_quarantine', 'ready' ), true ) ) : ?>
-					<h4 class="fh-rq-card__sub"><?php esc_html_e( 'Match it by hand to a line of a fish order (Clean Room → Fish orders)', 'fishotel-misc-plugin' ); ?></h4>
+					<h4 class="fh-rq-card__sub"><?php esc_html_e( 'Match it by hand to a line of a fish order (Systems → Fish orders)', 'fishotel-misc-plugin' ); ?></h4>
 					<?php if ( ! $ctx['cleanroom'] ) : ?>
-						<p class="fh-rq-sub"><?php esc_html_e( 'Unavailable: the Clean Room section is switched off.', 'fishotel-misc-plugin' ); ?></p>
+						<p class="fh-rq-sub"><?php esc_html_e( 'Unavailable: the Systems section is switched off.', 'fishotel-misc-plugin' ); ?></p>
 					<?php elseif ( ! $detail['candidates'] ) : ?>
 						<p class="fh-rq-sub"><?php esc_html_e( 'No recent fish order (draft, ordered or received) has a line with this fish or a name like it.', 'fishotel-misc-plugin' ); ?></p>
 					<?php else : ?>

@@ -24,7 +24,7 @@ $tab = 'events';
 <div class="wrap fishotel-misc-wrap fh-cr-wrap">
 
 	<div class="fishotel-misc-header">
-		<h1><?php esc_html_e( 'Clean Room', 'fishotel-misc-plugin' ); ?></h1>
+		<h1><?php esc_html_e( 'Systems', 'fishotel-misc-plugin' ); ?></h1>
 		<span class="version-badge">v<?php echo esc_html( FISHOTEL_MISC_VERSION ); ?></span>
 	</div>
 
@@ -32,15 +32,15 @@ $tab = 'events';
 
 	<?php if ( ! $tables_ok ) : ?>
 		<div class="fishotel-misc-notice fishotel-misc-notice--error">
-			<?php esc_html_e( 'The Clean Room tables do not exist. Deactivate and reactivate the plugin to create them.', 'fishotel-misc-plugin' ); ?>
+			<?php esc_html_e( 'The Systems tables do not exist. Deactivate and reactivate the plugin to create them.', 'fishotel-misc-plugin' ); ?>
 		</div>
 	<?php endif; ?>
 
 	<div class="fh-cr-columns fh-cr-columns--events">
 		<div>
-			<h2 class="fh-cr-h2"><?php echo esc_html( sprintf( /* translators: %d: count */ __( 'Stay events (latest %d)', 'fishotel-misc-plugin' ), Admin::EVENTS_LIMIT ) ); ?></h2>
+			<h2 class="fh-cr-h2"><?php echo esc_html( sprintf( /* translators: %d: count */ __( 'Fish group history (latest %d)', 'fishotel-misc-plugin' ), Admin::EVENTS_LIMIT ) ); ?></h2>
 			<?php if ( ! $events ) : ?>
-				<div class="fishotel-misc-empty"><span class="dashicons dashicons-location-alt"></span><p><?php esc_html_e( 'No events yet.', 'fishotel-misc-plugin' ); ?></p></div>
+				<div class="fishotel-misc-empty"><span class="dashicons dashicons-location-alt"></span><p><?php esc_html_e( 'Nothing recorded yet.', 'fishotel-misc-plugin' ); ?></p></div>
 			<?php else : ?>
 				<table class="widefat striped fh-cr-table">
 					<thead>
@@ -104,6 +104,6 @@ $tab = 'events';
 	</div>
 
 	<p class="fh-cr-footnote">
-		<?php esc_html_e( 'Nothing is ever edited or deleted: Undo writes a compensating event (marked "undo") and is refused a second time for the same event. A dose has no undo — it cannot come back out of the water; note a correction instead. A log on a building ("whole system") counts for every tank of that building. Times are stored in UTC and shown in site time.', 'fishotel-misc-plugin' ); ?>
+		<?php esc_html_e( 'Nothing is ever edited or deleted: Undo adds a new entry that reverses the first one (marked "undo"), and the same entry cannot be undone twice. A dose has no undo — it cannot come back out of the water; note a correction instead. An entry on a building ("whole system") counts for every tank of that building. Times are stored in UTC and shown in site time.', 'fishotel-misc-plugin' ); ?>
 	</p>
 </div>

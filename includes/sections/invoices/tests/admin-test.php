@@ -358,7 +358,7 @@ check( 'nor does a trashed one', null === $state_of( $html ) );
 
 $tanks->on = false;
 $html      = screen( array( 'view' => 'new' ) );
-check( 'the Clean Room switched off: the picker says so in plain words, and still works', false !== strpos( $html, 'The Clean Room section is switched off' ) && false !== strpos( $html, 'id="fh-inv-search"' ) );
+check( 'the Clean Room switched off: the picker says so in plain words, and still works', false !== strpos( $html, 'The Systems section is switched off' ) && false !== strpos( $html, 'id="fh-inv-search"' ) );
 $tanks->on = true;
 
 echo "9. The forum list and Settings screens\n";

@@ -1275,8 +1275,15 @@ class Reserve {
 	 * its sale date comes); 'all' / 'part' speak of the reserved fish only
 	 * (their words: "all 1 reserved", "1 of 2 reserved").
 	 *
-	 * @param array $stay status, sale_ready, qty_live, reserved (every fish held: orders and by hand), on_invoice.
-	 * @return array{key: string, base: string, all: bool, part: bool, live: int, reserved: int, invoiced: int, free: int}
+	 * 'shown' is the badge a person sees (state_words()): the key, except
+	 * that a group standing in a Clean Room tank is never IN QT and one
+	 * that has not finished QT and stands in a Spa tank is never READY
+	 * (where(), late_in_spa()); 'unrecorded' says its finished-QT day is
+	 * not on record.
+	 *
+	 * @param array $stay status, sale_ready, qty_live, reserved (every fish held: orders and by hand), on_invoice,
+	 *                    ready_in_spa, cleared_unknown, stand_area / area.
+	 * @return array{key: string, shown: string, unrecorded: bool, base: string, all: bool, part: bool, live: int, reserved: int, invoiced: int, free: int}
 	 */
 	public static function state( array $stay ) {
 		$base     = ! empty( $stay['sale_ready'] ) ? 'ready' : (string) ( $stay['status'] ?? 'in_qt' );
@@ -1290,9 +1297,27 @@ class Reserve {
 		if ( $none && in_array( $base, array( 'cleared', 'ready' ), true ) ) {
 			$key = $held > 0 ? 'reserved' : 'invoiced';
 		}
+		// The badge a person sees, true for where the fish stand (the key stays as it is for every count and filter):
+		// IN QT is a Spa-tank word only. A group in a Clean Room tank with no finished-QT day on record (added by hand,
+		// or its day taken away) reads FINISHED QT, "day not recorded"; a group still in a Spa tank whose ready day
+		// has come reads IN QT, with the "ready day has passed" warning (late_in_spa()).
+		$where      = self::where( $stay );
+		$status     = (string) ( $stay['status'] ?? 'in_qt' );
+		$shown      = $key;
+		$unrecorded = false;
+		if ( 'clean' === $where && 'in_qt' === $status && 'in_qt' === $key ) {
+			$shown      = 'cleared';
+			$unrecorded = true;
+		} elseif ( 'cleared' === $key && ! empty( $stay['cleared_unknown'] ) ) {
+			$unrecorded = true;
+		} elseif ( 'ready' === $key && self::late_in_spa( $stay ) ) {
+			$shown = 'in_qt';
+		}
 		return array(
-			'key'      => $key,
-			'base'     => $base,
+			'key'        => $key,
+			'shown'      => $shown,
+			'unrecorded' => $unrecorded,
+			'base'       => $base,
 			'all'      => $all,
 			'part'     => $held > 0 && ! $all,
 			'live'     => $live,
@@ -1300,6 +1325,40 @@ class Reserve {
 			'invoiced' => $invoiced,
 			'free'     => $live - $held - $invoiced,
 		);
+	}
+
+	/**
+	 * Where a group's fish stand: 'clean' (a Clean Room tank, or a
+	 * temporary tank set up as clean), 'spa' (a Spa tank, or a temporary
+	 * tank set up as quarantine), '' when the screen does not know (a
+	 * temporary tank read without its setup) — then the badge follows the
+	 * group's status alone, as before. stand_area (set where the tank is
+	 * known: the Board, the phone) wins over the building's own area.
+	 *
+	 * @param array $stay stand_area, area.
+	 * @return string clean|spa|''.
+	 */
+	public static function where( array $stay ) {
+		foreach ( array( 'stand_area', 'area' ) as $field ) {
+			$area = (string) ( $stay[ $field ] ?? '' );
+			if ( 'clean' === $area || 'spa' === $area ) {
+				return $area;
+			}
+		}
+		return '';
+	}
+
+	/**
+	 * Whether a group's ready day has come while it still stands in QT: it
+	 * has not finished QT (status in_qt, ready_in_spa) and it is not in a
+	 * Clean Room tank. A group in a Clean Room tank whose finished-QT day
+	 * is simply not on record is never "still in QT".
+	 *
+	 * @param array $stay ready_in_spa, stand_area, area.
+	 * @return bool
+	 */
+	public static function late_in_spa( array $stay ) {
+		return ! empty( $stay['ready_in_spa'] ) && 'clean' !== self::where( $stay );
 	}
 
 	/**
@@ -1467,6 +1526,76 @@ class Reserve {
 			$out[]      = $inv;
 		}
 		return $out;
+	}
+
+	/**
+	 * A state badge's word and what it means in plain words, for the
+	 * Board, the Fish groups tab, the product box and the phone — here,
+	 * not in Admin, so the phone (loaded outside wp-admin) says them too.
+	 * The key is state()'s: in_qt, cleared, ready, reserved, invoiced,
+	 * closed (anything else reads as in_qt, as state() does).
+	 *
+	 * @param string $key state()['key'].
+	 * @return array{label: string, help: string}
+	 */
+	public static function state_words( $key ) {
+		switch ( (string) $key ) {
+			case 'cleared':
+				return array(
+					'label' => __( 'finished QT', 'fishotel-misc-plugin' ),
+					'help'  => __( 'Finished QT (quarantine): it is in a Clean Room tank, watched until its ready-to-ship date. Not for sale before that date.', 'fishotel-misc-plugin' ),
+				);
+			case 'ready':
+				return array(
+					'label' => __( 'ready', 'fishotel-misc-plugin' ),
+					'help'  => __( 'Ready: its ready-to-ship date has come. Its fish that nobody has bought or put on an invoice are for sale.', 'fishotel-misc-plugin' ),
+				);
+			case 'reserved':
+				return array(
+					'label' => __( 'reserved', 'fishotel-misc-plugin' ),
+					'help'  => __( 'Every fish is reserved for a customer\'s order or held by hand. They stay in the tank until the order ships.', 'fishotel-misc-plugin' ),
+				);
+			case 'invoiced':
+				return array(
+					'label' => self::invoice_label(),
+					'help'  => __( 'Every fish is on an invoice the customer has not paid yet. Once it is paid they show as reserved; if the invoice is withdrawn or trashed they are for sale again.', 'fishotel-misc-plugin' ),
+				);
+			case 'closed':
+				return array(
+					'label' => __( 'closed', 'fishotel-misc-plugin' ),
+					'help'  => __( 'No fish left in this group: all shipped, lost or moved on.', 'fishotel-misc-plugin' ),
+				);
+		}
+		return array(
+			'label' => __( 'in QT', 'fishotel-misc-plugin' ),
+			'help'  => __( 'In QT (quarantine): in a Spa tank, being treated. It moves to a Clean Room tank when its quarantine is done.', 'fishotel-misc-plugin' ),
+		);
+	}
+
+	/**
+	 * What a FINISHED QT badge adds when the day is not on record (state()
+	 * 'unrecorded'): "day not recorded", with what to do in its tooltip.
+	 *
+	 * @return array{label: string, help: string}
+	 */
+	public static function unrecorded_words() {
+		return array(
+			'label' => __( 'day not recorded', 'fishotel-misc-plugin' ),
+			'help'  => __( 'This group is in a Clean Room tank, so it has finished QT, but the day it did is not on record. If you know it, set it with Finished QT… on the Fish groups tab (or Dates on the phone).', 'fishotel-misc-plugin' ),
+		);
+	}
+
+	/**
+	 * What a group still in QT whose ready day has come says beside its
+	 * IN QT badge (late_in_spa()), and what to do.
+	 *
+	 * @return array{label: string, help: string}
+	 */
+	public static function late_words() {
+		return array(
+			'label' => __( 'ready date passed, still in QT', 'fishotel-misc-plugin' ),
+			'help'  => __( 'Its ready-to-ship date has come but it is still in QT (a Spa tank). Move it to a Clean Room tank once its quarantine is done, or change its ready-to-ship date.', 'fishotel-misc-plugin' ),
+		);
 	}
 
 	/**
@@ -1661,23 +1790,26 @@ class Reserve {
 		$stock = (int) $stock;
 		if ( $stock > $tanks ) {
 			/* translators: 1: how many more the shop sells, 2: shop stock, 3: fish in the tanks nothing holds */
-			$text = sprintf( __( 'The shop has %1$d more for sale than the tanks can cover (shop stock %2$d, fish in the tanks not sold or on an invoice %3$d', 'fishotel-misc-plugin' ), $stock - $tanks, $stock, $tanks );
+			$text = sprintf( __( 'The shop has %1$d more for sale than the tanks can cover (shop stock %2$d; fish in the tanks that are neither reserved nor on an invoice: %3$d', 'fishotel-misc-plugin' ), $stock - $tanks, $stock, $tanks );
 		} else {
 			/* translators: 1: how many more the tanks have, 2: shop stock, 3: fish in the tanks nothing holds */
-			$text = sprintf( __( 'The tanks have %1$d more than the shop has for sale (shop stock %2$d, fish in the tanks not sold or on an invoice %3$d', 'fishotel-misc-plugin' ), $tanks - $stock, $stock, $tanks );
+			$text = sprintf( __( 'The tanks have %1$d more than the shop has for sale (shop stock %2$d; fish in the tanks that are neither reserved nor on an invoice: %3$d', 'fishotel-misc-plugin' ), $tanks - $stock, $stock, $tanks );
 		}
 		if ( $later > 0 && 0 === $ready ) {
-			$text .= __( ', none of them for sale yet', 'fishotel-misc-plugin' );
+			$text .= __( ', none of them ready yet', 'fishotel-misc-plugin' );
 		} elseif ( $later > 0 ) {
 			/* translators: %d: fish not for sale yet */
-			$text .= sprintf( __( ', %d of them not for sale yet', 'fishotel-misc-plugin' ), $later );
+			$text .= sprintf( __( ', %d of them not ready yet', 'fishotel-misc-plugin' ), $later );
 		}
 		$text .= ').';
 		if ( $stock < $tanks && $unknown > 0 ) {
 			/* translators: %d: fish that still need identifying */
-			return $text . ' ' . sprintf( _n( '%d of them still needs identifying and may be a different fish — identify it, or check the stock on the product.', '%d of them still need identifying and may be different fish — identify them, or check the stock on the product.', $unknown, 'fishotel-misc-plugin' ), $unknown );
+			return $text . ' ' . sprintf( _n( '%d of them still needs identifying and may be a different fish — identify it (Fish groups tab or the phone), or set the stock on the product to match.', '%d of them still need identifying and may be different fish — identify them (Fish groups tab or the phone), or set the stock on the product to match.', $unknown, 'fishotel-misc-plugin' ), $unknown );
 		}
-		return $text . ' ' . __( 'Check the stock on the product.', 'fishotel-misc-plugin' );
+		if ( $stock > $tanks ) {
+			return $text . ' ' . __( 'Lower the stock on the product to match, or check that every fish of this kind is logged in its tank under this product.', 'fishotel-misc-plugin' );
+		}
+		return $text . ' ' . __( 'If these fish are for sale, raise the stock on the product to match; if some died or left, log that on the Board or the phone.', 'fishotel-misc-plugin' );
 	}
 
 	/**

@@ -83,7 +83,7 @@ check( 'shipped', '2 × Pajama Cardinalfish shipped from Tank 521' === helpers.p
 check( 'move', 'Move 2 × Ocellaris Clownfish from Tank 521 to Tank 221' === helpers.previewSentence( { intent: 'move', qty: 2, tank: 521, to_tank: 221, species: sp( 'Ocellaris Clownfish', 8 ), needs: [] } ) );
 check( 'move all', 'Move all fish from Tank 521 to Tank 222' === helpers.previewSentence( { intent: 'move', qty: null, all: true, tank: 521, to_tank: 222, species: { name: '' }, needs: [] } ) );
 check( 'move without a destination', 'Move Pajama Cardinalfish from Tank 521 to which tank?' === helpers.previewSentence( { intent: 'move', qty: null, tank: 521, to_tank: null, species: sp( 'Pajama Cardinalfish', 7 ), needs: [ 'to_tank' ] } ) );
-check( 'clear', 'Pajama Cardinalfish in Tank 521 cleared today' === helpers.previewSentence( { intent: 'clear', tank: 521, species: sp( 'Pajama Cardinalfish', 7 ), needs: [] } ) );
+check( 'clear', 'Pajama Cardinalfish in Tank 521 finished QT today' === helpers.previewSentence( { intent: 'clear', tank: 521, species: sp( 'Pajama Cardinalfish', 7 ), needs: [] } ) );
 check( 'count', 'Count: 5 × Ocellaris Clownfish in Tank 521' === helpers.previewSentence( { intent: 'count', qty: 5, tank: 521, species: sp( 'Ocellaris Clownfish', 8 ), needs: [] } ) );
 check( 'count without a number', 'Count: how many? Ocellaris Clownfish in Tank 521' === helpers.previewSentence( { intent: 'count', qty: null, tank: 521, species: sp( 'Ocellaris Clownfish', 8 ), needs: [ 'qty' ] } ) );
 check( 'note', 'Note on Tank 521: water change done' === helpers.previewSentence( { intent: 'note', tank: 521, note: 'water change done', needs: [] } ) );
@@ -102,12 +102,12 @@ check( 'null → empty', '' === helpers.escapeHtml( null ) );
 
 console.log( '6. saleSummary()' );
 var sale = helpers.saleSummary( { saleReadyDate: '2026-10-25', saleSource: 'batch', saleSuggested: '2026-10-29', readyInSpa: false } );
-check( 'a batch date: "on sale <date> · from the batch", no warning', 'on sale 10-25-26 · from the batch' === sale.text && 'on sale 10-25-26' === sale.short && '' === sale.warning );
-check( 'an own date: "· own date"', 'on sale 11-02-26 · own date' === helpers.saleSummary( { saleReadyDate: '2026-11-02', saleSource: 'own' } ).text );
+check( 'a batch date: "on sale <date> · from the batch", no warning', 'ready 10-25-26 · from its fish order' === sale.text && 'ready 10-25-26' === sale.short && '' === sale.warning );
+check( 'an own date: "· own date"', 'ready 11-02-26 · this group\'s own date' === helpers.saleSummary( { saleReadyDate: '2026-11-02', saleSource: 'own' } ).text );
 sale = helpers.saleSummary( { saleReadyDate: '', saleSuggested: '2026-10-29' } );
-check( 'no date: "Sale date not set · suggested <date>" (the suggestion is only a hint)', 'Sale date not set · suggested 10-29-26' === sale.text && 'Sale date not set' === sale.short );
-check( 'no date and no check-in: no suggestion', 'Sale date not set' === helpers.saleSummary( {} ).text && 'Sale date not set' === helpers.saleSummary( null ).text );
-check( 'for sale while still in the Spa: the warning', 'still in the Spa' === helpers.saleSummary( { saleReadyDate: '2026-10-15', saleSource: 'batch', readyInSpa: true } ).warning );
+check( 'no date: "No ready-to-ship date set yet · suggested <date>" (the suggestion is only a hint)', 'No ready-to-ship date set yet · suggested 10-29-26' === sale.text && 'No ready-to-ship date set yet' === sale.short );
+check( 'no date and no check-in: no suggestion', 'No ready-to-ship date set yet' === helpers.saleSummary( {} ).text && 'No ready-to-ship date set yet' === helpers.saleSummary( null ).text );
+check( 'for sale while still in the Spa: the warning', 'ready date passed, still in QT' === helpers.saleSummary( { saleReadyDate: '2026-10-15', saleSource: 'batch', readyInSpa: true } ).warning );
 check( 'the page\'s translated strings are used when given', 'ON SALE 10-25-26 · BATCH' === helpers.saleSummary( { saleReadyDate: '2026-10-25', saleSource: 'batch' }, { readyOn: 'ON SALE %s', saleBatch: 'BATCH' } ).text );
 
 console.log( '7. sizeText()' );
@@ -163,22 +163,22 @@ check( '…a typed medication: never a sum', ! ( 'calc' in helpers.doseFields( {
 
 console.log( '11. Fish already here: Unknown dates in words, and what the sheet posts' );
 var d = helpers.datesText( { day: null, status: 'in_qt', checkinDate: '', checkinUnknown: true, clearedDate: null, clearedUnknown: false } );
-check( 'in quarantine, arrival unknown: "day ?", "arrived: unknown", and the treatment day unknown', 'day ?' === d.day && 'arrived: unknown' === d.arrived && '' === d.cleared && 'treatment day unknown — set the arrival date' === d.treatment, JSON.stringify( d ) );
+check( 'in quarantine, Received date unknown: "day ?", "Received: unknown", and the treatment day unknown', 'day ?' === d.day && 'Received: unknown' === d.arrived && '' === d.cleared && 'treatment day unknown — set the Received date' === d.treatment, JSON.stringify( d ) );
 d = helpers.datesText( { day: null, status: 'cleared', checkinDate: '', checkinUnknown: true, clearedDate: null, clearedUnknown: true } );
-check( 'in the Clean Room, both unknown: "cleared: unknown", no treatment line', 'day ?' === d.day && 'cleared: unknown' === d.cleared && '' === d.treatment, JSON.stringify( d ) );
+check( 'in the Clean Room, both unknown: "Finished QT: date unknown", no treatment line', 'day ?' === d.day && 'Finished QT: date unknown' === d.cleared && '' === d.treatment, JSON.stringify( d ) );
 d = helpers.datesText( { day: 12, status: 'in_qt', checkinDate: '2026-11-09', checkinUnknown: false, clearedDate: null } );
-check( 'an ordinary group reads as before', 'day 12' === d.day && 'in since 11-09-26' === d.arrived && '' === d.cleared && '' === d.treatment, JSON.stringify( d ) );
+check( 'an ordinary group reads as before', 'day 12' === d.day && 'Received 11-09-26' === d.arrived && '' === d.cleared && '' === d.treatment, JSON.stringify( d ) );
 d = helpers.datesText( { day: 30, status: 'cleared', checkinDate: '2026-10-22', clearedDate: '2026-11-07' }, { day: 'Tag %d', clearedOn: 'frei %s' } );
 check( 'the page\'s own strings are used', 'Tag 30' === d.day && 'frei 11-07-26' === d.cleared );
 var kept = { day: 30, status: 'cleared', checkinDate: '2026-10-22', clearedDate: '2026-11-07', saleReadyDate: '2026-11-20', saleSuggested: '2026-11-19' };
 helpers.datesText( kept );
 helpers.saleSummary( kept );
 var sw = helpers.saleDateWords( { saleSuggested: '2026-11-19', saleReadyManual: '2026-11-20', batchSaleDate: '2026-11-27' }, '2026-11-20' );
-check( 'the Dates screen, a group with its own date and a batch date: the suggestion, "Use the batch date (…)" and the hint, all 11-27-26', 'suggested 11-19-26' === sw.suggest && 'Use the batch date (11-27-26)' === sw.remove && 'Empty = the batch date (11-27-26).' === sw.hint, JSON.stringify( sw ) );
+check( 'the Dates screen, a group with its own date and a batch date: the suggestion, "Use the batch date (…)" and the hint, all 11-27-26', 'suggested 11-19-26' === sw.suggest && 'Use the fish order\'s date (11-27-26)' === sw.remove && 'Empty = its fish order\'s ready-to-ship date (11-27-26).' === sw.hint, JSON.stringify( sw ) );
 sw = helpers.saleDateWords( { saleSuggested: '2026-11-19', saleReadyManual: '2026-11-20', batchSaleDate: null }, '2026-11-19' );
-check( '… no batch date: "No date"; the suggestion is not offered while it is the date picked', '' === sw.suggest && 'No date' === sw.remove && 0 === sw.hint.indexOf( 'Empty = no sale date: the batch has none yet' ), JSON.stringify( sw ) );
+check( '… no batch date: "No date"; the suggestion is not offered while it is the date picked', '' === sw.suggest && 'No date' === sw.remove && 0 === sw.hint.indexOf( 'Empty = no ready-to-ship date: its fish order has none yet' ), JSON.stringify( sw ) );
 sw = helpers.saleDateWords( { saleSuggested: '', saleReadyManual: null, batchSaleDate: '2026-11-27' }, '' );
-check( '… a group that follows its batch has nothing to take away: no such chip', '' === sw.remove && '' === sw.suggest && 'Empty = the batch date (11-27-26).' === sw.hint );
+check( '… a group that follows its batch has nothing to take away: no such chip', '' === sw.remove && '' === sw.suggest && 'Empty = its fish order\'s ready-to-ship date (11-27-26).' === sw.hint );
 sw = helpers.saleDateWords( { saleReadyManual: '2026-11-20', batchSaleDate: '2026-11-27', saleSuggested: '2026-11-19' }, '', { useBatchDate: 'BATCH %s', suggestedOn: 'TRY %s', readyBatch: 'EMPTY %s' } );
 check( '… the page\'s own strings are used', 'BATCH 11-27-26' === sw.remove && 'TRY 11-19-26' === sw.suggest && 'EMPTY 11-27-26' === sw.hint );
 check( '… nothing given: nothing offered', '' === helpers.saleDateWords( null, '' ).remove && '' === helpers.saleDateWords( {}, '' ).suggest );
@@ -187,7 +187,7 @@ check( 'nothing given: nothing said', '' === helpers.datesText( null ).day && ''
 var ef = helpers.existingFields( { species: 'Test Goby', qty: 3 }, 121, true );
 check( 'a clean tank, nothing answered: every question Unknown', 'existing' === ef.act && 121 === ef.tank && 'unknown' === ef.arrived && 'unknown' === ef.cleared && 'unknown' === ef.supplier && 'unknown' === ef.origin && 3 === ef.qty && 'qr' === ef.via, JSON.stringify( ef ) );
 ef = helpers.existingFields( { species: 'Test Goby' }, 521, false );
-check( 'a quarantine tank, nothing answered: not cleared yet ("no"), one fish', 'no' === ef.cleared && 'unknown' === ef.arrived && 1 === ef.qty );
+check( 'a quarantine tank, nothing answered: still in QT ("no"), one fish', 'no' === ef.cleared && 'unknown' === ef.arrived && 1 === ef.qty );
 ef = helpers.existingFields( { species: '?? goby', unknown: true, productId: 0, arrived: '2025-05-01', cleared: '2025-05-20', supplier: ' Test Supplier ', origin: 'Testland', size: '1-2' }, 122, true );
 check( 'answered: the dates, the names trimmed, the unknown fish and the size', '2025-05-01' === ef.arrived && '2025-05-20' === ef.cleared && 'Test Supplier' === ef.supplier && 'Testland' === ef.origin && 1 === ef.unknown && '1-2' === ef.size, JSON.stringify( ef ) );
 ef = helpers.existingFields( { species: 'x', arrived: 'last spring', cleared: '20/05/2025' }, 122, true );

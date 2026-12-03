@@ -238,7 +238,7 @@ check_same( 'one open case for two fish, from two losses', array( array( 1, 2, '
 fh_undo( $rooms, 1, 9003 );
 $case = $store->get_case( 1 );
 check_same( 'one of its two losses is undone: the case speaks for one fish again — and stays open for the other', array( 'open', 1, ',9002:1', '' ), array( $case['status'], $case['qty'], $case['loss_events'], $case['close_reason'] ) );
-check_contains( 'the order is told', 'A loss of 1 was undone in the Clean Room before anything was sent — this case now speaks for 1 × Lagoon Goby', fh_notes( 502 )[2] );
+check_contains( 'the order is told', 'A loss of 1 was undone in Systems before anything was sent — this case now speaks for 1 × Lagoon Goby', fh_notes( 502 )[2] );
 check_same( 'the log says so', 'undone', $store->events()[ count( $store->events() ) - 1 ] );
 check_same( 'nothing closed', array(), fh_fired( 'fishotel_lostfish_case_closed' ) );
 check_same( 'no e-mail, of course', array(), $GLOBALS['fh_mail'] );
@@ -249,7 +249,7 @@ check_same( '… nor does one whose number only looks alike (#900 is not #9002)'
 fh_undo( $rooms, 1, 9002 );
 $case = $store->get_case( 1 );
 check_same( 'its last loss is undone too: the case closed by itself', array( 'closed', 'loss_undone' ), array( $case['status'], $case['close_reason'] ) );
-check_contains( 'the order is told', 'The loss was undone in the Clean Room before anything was sent — the case closed by itself', fh_notes( 502 )[3] );
+check_contains( 'the order is told', 'The loss was undone in Systems before anything was sent — the case closed by itself', fh_notes( 502 )[3] );
 check_same( 'other sections are told', 'loss_undone', fh_fired( 'fishotel_lostfish_case_closed' )[0][1] );
 $cases->loss_undone( 9002, 7 );
 check_same( 'the same undo twice closes nothing twice', 4, count( fh_notes( 502 ) ) );
@@ -261,7 +261,7 @@ fh_undo( $rooms, 1, 9005 );
 $late = $store->get_case( 2 );
 check_same( 'its loss is undone AFTER the e-mail went out: the case is not closed behind the customer\'s back', 'sent', $late['status'] );
 check_same( '… it is flagged for the owner', 1, $late['needs_check'] );
-check_contains( '… with what to do', 'The loss behind this case was undone in the Clean Room AFTER the e-mail went out', $late['check_note'] );
+check_contains( '… with what to do', 'The loss behind this case was undone in Systems AFTER the e-mail went out', $late['check_note'] );
 check_same( '… and logged as a warning', 'undone_late', $store->events()[ count( $store->events() ) - 1 ] );
 
 list( $cases, $store, $rooms ) = fh_world();
@@ -272,7 +272,7 @@ $cases->send( 1, 5 );
 fh_undo( $rooms, 1, 9003 );
 $late = $store->get_case( 1 );
 check_same( 'a case for two fish was sent, then ONE of its losses is undone: what the customer was sent stays as it is', array( 'sent', 2, 1 ), array( $late['status'], $late['qty'], $late['needs_check'] ) );
-check_contains( '… and the owner is told how many', 'A loss of 1 of the 2 fish of this case was undone in the Clean Room AFTER the e-mail went out', $late['check_note'] );
+check_contains( '… and the owner is told how many', 'A loss of 1 of the 2 fish of this case was undone in Systems AFTER the e-mail went out', $late['check_note'] );
 
 /* ================================================================== */
 echo "\nNothing is sent without the click\n";

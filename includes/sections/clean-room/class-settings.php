@@ -437,7 +437,7 @@ class Settings {
 
 		$days = isset( $raw['sale_ready_days'] ) && is_scalar( $raw['sale_ready_days'] ) ? (int) $raw['sale_ready_days'] : self::DEFAULTS['sale_ready_days'];
 		if ( $days < self::SALE_READY_MIN || $days > self::SALE_READY_MAX ) {
-			$dropped[] = __( 'the suggested sale date (days after check-in) must be 1–120 (default 28 used)', 'fishotel-misc-plugin' );
+			$dropped[] = __( 'the suggested ready-to-ship date (days after Received) must be 1–120 (default 28 used)', 'fishotel-misc-plugin' );
 			$days      = self::DEFAULTS['sale_ready_days'];
 		}
 
@@ -779,7 +779,7 @@ class Settings {
 
 		$store = new Store();
 		if ( ! Store::tables_exist() ) {
-			wp_send_json_error( array( 'message' => __( 'The Clean Room tables do not exist. Deactivate and reactivate the plugin to create them.', 'fishotel-misc-plugin' ) ), 500 );
+			wp_send_json_error( array( 'message' => __( 'The Systems tables do not exist. Deactivate and reactivate the plugin to create them.', 'fishotel-misc-plugin' ) ), 500 );
 		}
 
 		try {

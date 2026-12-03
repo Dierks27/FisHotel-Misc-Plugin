@@ -301,11 +301,11 @@ $s = $store->stay( 1, $today, $settings );
 check( 'fish in a quarantine temporary tank stay uncleared', 'in_qt' === $s['status'] && null === $s['cleared_date'] && 'temp' === $s['area'] && $s['own_water'] && 'Temporary · TEMP 1 · Tank 901' === $s['tank_path'] );
 $r = act( $store, 901, 'move', array( 'to_tank' => 121, 'stay_id' => 1 ) );
 $s = $store->stay( 1, $today, $settings );
-check( 'a move from it into the Clean Room clears the group, exactly as out of the Spa', empty( $r['error'] ) && false !== strpos( $r['message'], 'cleared today' ) && $today === $s['cleared_date'] && 'cleared' === $s['status'] );
+check( 'a move from it into the Clean Room clears the group, exactly as out of the Spa', empty( $r['error'] ) && false !== strpos( $r['message'], 'finished QT today' ) && $today === $s['cleared_date'] && 'cleared' === $s['status'] );
 
 $r = act( $store, 901, 'move', array( 'to_tank' => 902, 'stay_id' => 2 ) );
 $s = $store->stay( 2, $today, $settings );
-check( 'a quarantine group moved into a CLEAN temporary tank is cleared', empty( $r['error'] ) && false !== strpos( $r['message'], 'cleared today' ) && $today === $s['cleared_date'] && 'cleared' === $s['status'] && 902 === $s['tank_number'] );
+check( 'a quarantine group moved into a CLEAN temporary tank is cleared', empty( $r['error'] ) && false !== strpos( $r['message'], 'finished QT today' ) && $today === $s['cleared_date'] && 'cleared' === $s['status'] && 902 === $s['tank_number'] );
 
 act( $store, 521, 'arrival', array( 'species' => 'Test Goby', 'qty' => 5 ) );
 $r = act( $store, 521, 'move', array( 'to_tank' => 902, 'stay_id' => 3 ) );

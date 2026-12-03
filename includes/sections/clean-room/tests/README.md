@@ -224,7 +224,7 @@ system temp directory (`FH_TEST_TMP` overrides).
   last) with guarded species / supplier / order ref
   and the building derived from the tank; `write_csv()`; the Board /
   Stays filters (the *For sale now* and *Needs identifying* flags) and
-  totals (for sale, for sale but still in the Spa, without a sale date,
+  totals (for sale, for sale but still in the Spa, without a ready-to-ship date,
   to identify); the Events-tab wording for every event type
   (move reasons, split markers, the `cleared:`, `checkin:` and
   `sale_ready:` notes) and
@@ -969,7 +969,7 @@ system temp directory (`FH_TEST_TMP` overrides).
   `saleSummary()` (a batch date, an own date, none with the suggestion,
   the "still in the Spa" warning, the page's strings), `sizeText()`,
   `unknownName()` against `fixtures/unknown-names.json`; `datesText()`
-  ("day ?", "arrived: unknown", "cleared: unknown", the treatment day
+  ("day ?", "Received: unknown", "Finished QT: date unknown", the treatment day
   unknown only while in quarantine) and `existingFields()` (what the
   "Add fish already here" sheet posts: Unknown unless answered, "not
   cleared yet" in a quarantine tank, never a non-date as a date);
@@ -986,7 +986,7 @@ system temp directory (`FH_TEST_TMP` overrides).
   text, "How full"); `unknownName()` /
   `knownName()` (the "??" box of an order line) against
   `fixtures/unknown-names.json`; `existingPost()` (the Stays tab's
-  "Add fish already here": Unknown when empty, "not cleared yet" in a
+  "Add fish already here": Unknown when empty, "still in QT" in a
   quarantine tank, a picked product kept only while its name stands, an
   unknown fish as "??").
 - **sizes-tidy.test.js** — the tidy-up page's helpers (`js/sizes-tidy.js`):
@@ -1510,7 +1510,7 @@ system temp directory (`FH_TEST_TMP` overrides).
   later wins, the undo of a "checkin:" note back to unknown;
   `existing_answers()` for every combination of known / unknown answers
   in a clean tank and in a quarantine one, and every refusal (a future
-  date, the year 0026, cleared before it arrived, "not cleared yet" in
+  date, the year 0026, cleared before it arrived, "still in QT" in
   a clean tank, "cleared, date unknown" in the Spa); the act on a Clean
   Room tank, a Spa tank, a quarantine and a clean temporary tank and a
   free slot, with a product, an unlisted name, an unknown fish (??) and
@@ -1537,7 +1537,7 @@ system temp directory (`FH_TEST_TMP` overrides).
   mixed, an unknown and a known fish of one name never mixed, two
   unknown fish of one description never gathered (each keyed by its own
   stay), the name printed the product's before a typed one; the foot's
-  "Sale date not set" count and what a line says of its own dates ("on
+  "No ready-to-ship date set yet" count and what a line says of its own dates ("on
   sale … · 1 not set" when a gathered line has a group without one); the
   species filter on a gathered line; then a room on the `Fake_Store`
   with a tank of eight groups moved in out of four Spa tanks — six
@@ -1626,7 +1626,7 @@ line's `split` field holds anything (`fields_before`) — and one press on
 6. Move (with one group in the tank it goes straight to "Where to?") →
    chip *bullying* → Tank 121: the toast reads "… moved to Tank 121 ·
    cleared today · bullying", the Board shows it in 121 as cleared with the
-   cleared date = today and "Sale date not set" (no date chosen yet), and
+   cleared date = today and "No ready-to-ship date set yet" (no date chosen yet), and
    the Events tab shows "moved Tank 521 → Tank 121 (bullying)". From 121,
    Arrival must offer only Spa tanks; a second Move 121 → 122 does not
    say "cleared".
@@ -1854,13 +1854,13 @@ line's `split` field holds anything (`fields_before`) — and one press on
 31. Add fish already here. On the phone, open a Clean Room tank: the
     bar has **+ Add fish already here** under its six buttons. Pick a
     fish, 2, leave the three questions on **Unknown**, Save: the toast
-    says "… added to Tank 121 (already here) · arrived: unknown ·
-    cleared: unknown" with Undo; the row reads *cleared*, "day ?",
-    "arrived: unknown", and its sheet "added as already here". Dates →
+    says "… added to Tank 121 (already here) · Received: unknown ·
+    Finished QT: date unknown" with Undo; the row reads *cleared*, "day ?",
+    "Received: unknown", and its sheet "added as already here". Dates →
     set the check-in date: the row shows its day. Undo in the status line
     takes the whole addition back. On a Spa tank the second question
-    offers **Not cleared yet** (the default) or a date, and the row says
-    "treatment day unknown — set the arrival date"; the building's To do
+    offers **Still in QT** (the default) or a date, and the row says
+    "treatment day unknown — set the Received date"; the building's To do
     is as it was. The Stays tab's **Add fish already here** does the
     same for the tank picked (its *Cleared on* hint follows the tank).
     Stats → By year: the card *Fish already here (added by hand)* with

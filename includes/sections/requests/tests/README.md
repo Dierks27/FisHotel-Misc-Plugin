@@ -35,7 +35,7 @@ node includes/sections/requests/tests/requests-admin.test.js
 | `admin-test.php` | a date and time on the screens reads 11-27-26 09:14 in site time (near midnight, the day the clocks change, nothing stored = nothing shown); every operation of the page's write action; "Save, and add another fish for this person" (the person kept, one invoice); the list; "Requested by"; every tab printed with no notice and nothing unescaped |
 | `*.test.js` | the pure helpers of the two page scripts, and "Add another fish" on a stand-in document |
 
-`follow-test.php` loads the Clean Room section's classes and its
+`follow-test.php` loads the Systems section's classes and its
 `tests/fake-store.php`; when that section is not in the tree, that part
 is skipped. `fake-store.php` exits at once when run directly (the CI job
 runs every `tests/*.php`).

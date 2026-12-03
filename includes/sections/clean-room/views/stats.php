@@ -111,7 +111,7 @@ $fh_group_table = static function ( array $groups, $label, $labels = false ) use
 <div class="wrap fishotel-misc-wrap fh-cr-wrap">
 
 	<div class="fishotel-misc-header">
-		<h1><?php esc_html_e( 'Clean Room', 'fishotel-misc-plugin' ); ?></h1>
+		<h1><?php esc_html_e( 'Systems', 'fishotel-misc-plugin' ); ?></h1>
 		<span class="version-badge">v<?php echo esc_html( FISHOTEL_MISC_VERSION ); ?></span>
 	</div>
 
@@ -119,7 +119,7 @@ $fh_group_table = static function ( array $groups, $label, $labels = false ) use
 
 	<?php if ( ! $tables_ok ) : ?>
 		<div class="fishotel-misc-notice fishotel-misc-notice--error">
-			<?php esc_html_e( 'The Clean Room tables do not exist. Deactivate and reactivate the plugin to create them.', 'fishotel-misc-plugin' ); ?>
+			<?php esc_html_e( 'The Systems tables do not exist. Deactivate and reactivate the plugin to create them.', 'fishotel-misc-plugin' ); ?>
 		</div>
 	<?php endif; ?>
 
@@ -158,7 +158,7 @@ $fh_group_table = static function ( array $groups, $label, $labels = false ) use
 		<span class="fh-cr-chip"><strong><?php echo esc_html( $fh_t['orders'] ); ?></strong> <?php esc_html_e( 'orders', 'fishotel-misc-plugin' ); ?></span>
 		<span class="fh-cr-chip"><strong><?php echo esc_html( $fh_t['ordered'] ); ?></strong> <?php esc_html_e( 'ordered', 'fishotel-misc-plugin' ); ?></span>
 		<span class="fh-cr-chip"><strong><?php echo esc_html( $fh_t['received'] ); ?></strong> <?php esc_html_e( 'received', 'fishotel-misc-plugin' ); ?></span>
-		<span class="fh-cr-chip fh-cr-chip--ready"><strong><?php echo esc_html( $fh_sheet['through_qt'] ); ?></strong> <?php esc_html_e( 'fish through QT', 'fishotel-misc-plugin' ); ?></span>
+		<span class="fh-cr-chip fh-cr-chip--ready"><strong><?php echo esc_html( $fh_sheet['through_qt'] ); ?></strong> <?php esc_html_e( 'fish through quarantine', 'fishotel-misc-plugin' ); ?></span>
 		<span class="fh-cr-chip"><strong><?php echo esc_html( $fh_t['doa'] ); ?></strong> <?php esc_html_e( 'DOA', 'fishotel-misc-plugin' ); ?></span>
 		<?php if ( (int) ( $fh_t['mislabeled'] ?? 0 ) > 0 ) : ?>
 			<span class="fh-cr-chip fh-cr-chip--warn"><strong><?php echo esc_html( (int) $fh_t['mislabeled'] ); ?></strong> <?php esc_html_e( 'mislabeled', 'fishotel-misc-plugin' ); ?></span>
@@ -173,7 +173,7 @@ $fh_group_table = static function ( array $groups, $label, $labels = false ) use
 		<div class="fishotel-misc-card fh-cr-card">
 			<div class="fishotel-misc-card-header">
 				<div class="fishotel-misc-card-icon"><span class="dashicons dashicons-chart-area"></span></div>
-				<h2 class="fishotel-misc-card-title"><?php esc_html_e( 'Weighted (Σ ÷ Σ over every order)', 'fishotel-misc-plugin' ); ?></h2>
+				<h2 class="fishotel-misc-card-title"><?php esc_html_e( 'Weighted (every order added up, then divided)', 'fishotel-misc-plugin' ); ?></h2>
 			</div>
 			<dl class="fh-cr-stats-block">
 				<div><dt><?php esc_html_e( 'Fill rate', 'fishotel-misc-plugin' ); ?></dt><dd><?php echo esc_html( Costing::pct( $fh_t['fill_rate'] ) ); ?></dd></div>
@@ -201,7 +201,7 @@ $fh_group_table = static function ( array $groups, $label, $labels = false ) use
 				<div><dt><?php esc_html_e( 'Fill rate', 'fishotel-misc-plugin' ); ?></dt><dd><?php echo esc_html( Costing::pct( $fh_sheet['fill_rate'] ) ); ?> <span class="fh-cr-sub fh-cr-sub--inline"><?php echo esc_html( sprintf( /* translators: %d: batches */ __( 'over %d batches', 'fishotel-misc-plugin' ), $fh_sheet['fill_n'] ) ); ?></span></dd></div>
 				<div><dt><?php esc_html_e( 'Survival rate', 'fishotel-misc-plugin' ); ?></dt><dd><?php echo esc_html( Costing::pct( $fh_sheet['survival_rate'] ) ); ?> <span class="fh-cr-sub fh-cr-sub--inline"><?php echo esc_html( sprintf( /* translators: %d: batches */ __( 'over %d batches', 'fishotel-misc-plugin' ), $fh_sheet['survival_n'] ) ); ?></span></dd></div>
 				<div><dt><?php esc_html_e( 'DOA rate', 'fishotel-misc-plugin' ); ?></dt><dd><?php echo esc_html( Costing::pct( $fh_sheet['doa_rate'] ) ); ?> <span class="fh-cr-sub fh-cr-sub--inline"><?php echo esc_html( sprintf( /* translators: %d: batches */ __( 'over %d batches', 'fishotel-misc-plugin' ), $fh_sheet['doa_n'] ) ); ?></span></dd></div>
-				<div><dt><?php esc_html_e( 'Total fish through QT (Σ survived)', 'fishotel-misc-plugin' ); ?></dt><dd><?php echo esc_html( $fh_sheet['through_qt'] ); ?></dd></div>
+				<div><dt><?php esc_html_e( 'Total fish through quarantine (survived)', 'fishotel-misc-plugin' ); ?></dt><dd><?php echo esc_html( $fh_sheet['through_qt'] ); ?></dd></div>
 				<div><dt><?php esc_html_e( 'Batches that received anything', 'fishotel-misc-plugin' ); ?></dt><dd><?php echo esc_html( $fh_sheet['batches'] ); ?></dd></div>
 			</dl>
 			<p class="fishotel-misc-card-desc"><?php esc_html_e( 'The unweighted average of each batch\'s rate, as the workbook\'s Controller & Stats tab did: a small batch counts as much as a big one; a batch that received nothing is left out, and one whose survivors are not typed yet is left out of the survival average (it was "not in the formulas yet").', 'fishotel-misc-plugin' ); ?></p>
@@ -220,14 +220,14 @@ $fh_group_table = static function ( array $groups, $label, $labels = false ) use
 				<div><dt><?php esc_html_e( 'Shipped', 'fishotel-misc-plugin' ); ?></dt><dd><?php echo esc_html( (int) $existing['sold'] ); ?></dd></div>
 				<div><dt><?php esc_html_e( 'Lost', 'fishotel-misc-plugin' ); ?></dt><dd><?php echo esc_html( (int) $existing['lost'] ); ?></dd></div>
 				<div><dt><?php esc_html_e( 'Arrival date unknown (groups in tanks)', 'fishotel-misc-plugin' ); ?></dt><dd><?php echo esc_html( (int) $existing['no_arrival'] ); ?></dd></div>
-				<div><dt><?php esc_html_e( 'Cleared, date unknown (groups in tanks)', 'fishotel-misc-plugin' ); ?></dt><dd><?php echo esc_html( (int) $existing['cleared_unknown'] ); ?></dd></div>
+				<div><dt><?php esc_html_e( 'Finished QT, date unknown (groups in tanks)', 'fishotel-misc-plugin' ); ?></dt><dd><?php echo esc_html( (int) $existing['cleared_unknown'] ); ?></dd></div>
 			</dl>
 			<p class="fishotel-misc-card-desc">
 				<?php
 				echo esc_html(
 					sprintf(
 						/* translators: 1: groups, 2: fish */
-						__( 'Left out of everything above and below — the yearly figures, survival per batch, landed cost and days in QT: %1$d groups, %2$d fish. They belong to no fish order, and their dates are not always known. They count only here, in what is alive, shipped and lost (all years).', 'fishotel-misc-plugin' ),
+						__( 'Left out of everything above and below — the yearly figures, survival per batch, landed cost and days in quarantine: %1$d groups, %2$d fish. They belong to no fish order, and their dates are not always known. They count only here, in what is alive, shipped and lost (all years).', 'fishotel-misc-plugin' ),
 						(int) $existing['left_out_groups'],
 						(int) $existing['left_out_fish']
 					)
@@ -313,6 +313,6 @@ $fh_group_table = static function ( array $groups, $label, $labels = false ) use
 	<div class="fh-cr-grid-wrap"><?php $fh_group_table( $stats['by_group'], __( 'Species group', 'fishotel-misc-plugin' ) ); ?></div>
 
 	<p class="fh-cr-footnote">
-		<?php esc_html_e( 'A species group comes from the species list (Species tab); lines whose species has no group are "(no group)". Fill = received ÷ ordered; survival = survived ÷ (received − DOA); DOA rate = DOA ÷ received. A year is the order\'s received date, else its order date. Mislabeled = the lines that received fish whose label named another fish than the one they turned out to be (a line keeps what its label said the first time its fish is corrected), with their rate over the lines that received fish; a fish nobody has named yet (??) is counted apart as not identified yet.', 'fishotel-misc-plugin' ); ?>
+		<?php esc_html_e( 'DOA = dead on arrival. A species group comes from the species list (Species tab); lines whose species has no group are "(no group)". Fill = received ÷ ordered; survival = survived ÷ (received − DOA); DOA rate = DOA ÷ received. A year is the order\'s received date, else its order date. Mislabeled = the lines that received fish whose label named another fish than the one they turned out to be (a line keeps what its label said the first time its fish is corrected), with their rate over the lines that received fish; a fish nobody has named yet (??) is counted apart as not identified yet.', 'fishotel-misc-plugin' ); ?>
 	</p>
 </div>

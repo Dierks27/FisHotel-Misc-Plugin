@@ -303,7 +303,7 @@ $flag = array_column( $list['flags'], null, 'where' );
 check( 'a copper dose on the system after the low reading: no "below the floor" flag, the block reads "dosed"', ! isset( $flag['Building 500'] ) && 'dosed' === block( $list, 500 )['copper']['state'] && 1 === count( $list['flags'] ), json_encode( $list['flags'] ) );
 check( '… and says so in words: dosed since, test again tomorrow', false !== strpos( Admin_Temp::copper_text( block( $list, 500 )['copper'] ), 'Cu 2.1 · tank 521' ) && false !== strpos( Admin_Temp::copper_text( block( $list, 500 )['copper'] ), '→ dosed since, test again tomorrow' ) );
 $fh_line = Todo::today_line( Todo::summary( $list, 'u' ) );
-check( '… one flag left (the other building): Today says "1 copper flag", not "1 copper flags"', is_array( $fh_line ) && '1 copper flag' === $fh_line['detail'], json_encode( $fh_line ) );
+check( '… one flag left (the other building): Today says "1 copper flag", not "1 copper flags"', is_array( $fh_line ) && '1 copper warning' === $fh_line['detail'], json_encode( $fh_line ) );
 $fh_521 = $store->tank_by_number( 521 );
 $fh_tk  = array( 'id' => $fh_521['id'], 'building_id' => $fh_521['building_id'], 'copper' => block( $list, 500 )['copper'] );
 check( 'the tank\'s own screen follows: "dosed", not "low"', 'dosed' === Front_Desk::tank_copper_state( $fh_tk, $list, 2.25 ) );

@@ -6,7 +6,7 @@
  * own order; then the check-in, an unknown one last), the gathering (the
  * same fish, size and state badge are one line: the counts summed, the
  * day a number, a range or "?"), the same fish in another size kept apart
- * but next to it, the foot's "Sale date not set" count, the quarantine
+ * but next to it, the foot's "No ready-to-ship date set yet" count, the quarantine
  * tank a cleared group came out of, the species filter on a gathered
  * line — that a fish nobody knows yet is never gathered, that a gathered
  * line lends its sale date to no group without one, that the name
@@ -164,7 +164,7 @@ check( 'the same fish in another state is a line of its own, next to it', 'in_qt
 check( 'a fish nobody knows keeps its line, marked', true === $line( '?? small yellow fish' )['unknown'] && false === $line( 'Test Anthias' )['unknown'] );
 check_same( 'an unknown check-in stays "day ?" — no number is guessed', 'day ?', Board_Lines::day_text( $line( '?? small yellow fish' ) ) );
 check_same( 'a known day beside an unknown one says both', 'day 9 / ?', Board_Lines::day_text( Board_Lines::card( array( fh_stay( 1, 'Test Goby', array( 'day' => 9 ) ), fh_stay( 2, 'Test Goby', array( 'day' => null, 'checkin_date' => '', 'checkin_unknown' => true ) ) ), $sizes )['lines'][0] ) );
-check_same( 'a temporary tank\'s card says "QT day"', 'QT day 15–20', Board_Lines::day_text( $line( 'Test Yellow Tang' ), true ) );
+check_same( 'a temporary tank\'s card says "QT day"', 'day 15–20 since arrival', Board_Lines::day_text( $line( 'Test Yellow Tang' ), true ) );
 check_same( 'no day and no unknown check-in: nothing', '', Board_Lines::day_text( array( 'day_min' => null, 'day_max' => null, 'day_unknown' => false ) ) );
 check( 'a line counts as its stays: 8 on the card, every stay in exactly one line', 8 === $card['stays'] && 8 === array_sum( array_map( static function ( $row ) { return count( $row['stays'] ); }, $card['lines'] ) ) && array( 31, 32, 33, 34, 35, 36, 37, 38 ) === ( static function ( $ids ) { sort( $ids ); return $ids; } )( array_merge( ...array_map( static function ( $row ) { return fh_ids( $row['stays'] ); }, $card['lines'] ) ) ) );
 check( 'the fish alive add up too', 14 === array_sum( array_column( $card['lines'], 'qty' ) ) );
@@ -177,7 +177,7 @@ $spa = Board_Lines::card(
 	),
 	$sizes
 );
-check( 'for sale and not for sale are two lines; the two for sale are one', 2 === count( $spa['lines'] ) && 'ready' === $spa['lines'][0]['state'] && true === $spa['lines'][0]['in_spa'] && array( 41, 43 ) === fh_ids( $spa['lines'][0]['stays'] ) && 'in_qt' === $spa['lines'][1]['state'] && array( 42 ) === fh_ids( $spa['lines'][1]['stays'] ) );
+check( 'for sale and not for sale are two lines; the two for sale are one (both IN QT: they stand in a Spa tank)', 2 === count( $spa['lines'] ) && 'in_qt' === $spa['lines'][0]['state'] && true === $spa['lines'][0]['in_spa'] && array( 41, 43 ) === fh_ids( $spa['lines'][0]['stays'] ) && 'in_qt' === $spa['lines'][1]['state'] && array( 42 ) === fh_ids( $spa['lines'][1]['stays'] ) );
 check( 'an unknown fish and a known one of the same name are not gathered', 2 === count( Board_Lines::card( array( fh_stay( 1, 'Test Goby' ), fh_stay( 2, 'Test Goby', array( 'needs_id' => true ) ) ), $sizes )['lines'] ) );
 check( 'an empty tank: no line', array( 'lines' => array(), 'stays' => 0, 'no_sale' => 0 ) === Board_Lines::card( array(), $sizes ) );
 
@@ -213,7 +213,7 @@ check_same( 'a group linked to a product gives the line its name, whichever grou
 check( '… and the groups are all still there, as they were typed', array( 71, 72 ) === fh_ids( $spelled['lines'][1]['stays'] ) && 'test yellow tang' === $spelled['lines'][1]['stays'][0]['species'] && true === $spelled['lines'][2]['repeat'] );
 
 /* ------------------------------------------------------------------ */
-echo "3. \"Sale date not set\": once, in the card's foot\n";
+echo "3. \"No ready-to-ship date set yet\": once, in the card's foot\n";
 
 $sale = Board_Lines::card(
 	array(
@@ -229,11 +229,11 @@ $sale = Board_Lines::card(
 );
 check_same( 'the foot counts the stays without a date, gathered or not', 3, $sale['no_sale'] );
 check_same( 'a line whose stays have none says nothing itself', '', Board_Lines::sale_text( $sale['lines'][0] ) );
-check_same( 'a line that has a sale date keeps saying it — and lends it to no group without one', 'on sale 12-12-26 · 1 not set', Board_Lines::sale_text( $sale['lines'][2] ) );
+check_same( 'a line that has a sale date keeps saying it — and lends it to no group without one', 'ready 12-12-26 · 1 with no date yet', Board_Lines::sale_text( $sale['lines'][2] ) );
 check( '… and still counts its stay without one', 1 === $sale['lines'][2]['no_sale'] && 2 === $sale['lines'][0]['no_sale'] );
-check_same( 'two dates in one line: the first and the last', 'on sale 12-12-26 – 12-19-26', Board_Lines::sale_text( $sale['lines'][3] ) );
-check_same( 'every group of the line has the date: the date alone', 'on sale 12-12-26', Board_Lines::sale_text( Board_Lines::card( array( fh_stay( 1, 'Test Tang', array( 'sale_ready_date' => '2026-12-12' ) ), fh_stay( 2, 'Test Tang', array( 'sale_ready_date' => '2026-12-12' ) ) ), $sizes )['lines'][0] ) );
-check_same( 'two dates and two groups without: all three said', 'on sale 12-12-26 – 12-19-26 · 2 not set', Board_Lines::sale_text( array( 'state' => 'cleared', 'sale_dates' => array( '2026-12-12', '2026-12-19' ), 'no_sale' => 2 ) ) );
+check_same( 'two dates in one line: the first and the last', 'ready 12-12-26 – 12-19-26', Board_Lines::sale_text( $sale['lines'][3] ) );
+check_same( 'every group of the line has the date: the date alone', 'ready 12-12-26', Board_Lines::sale_text( Board_Lines::card( array( fh_stay( 1, 'Test Tang', array( 'sale_ready_date' => '2026-12-12' ) ), fh_stay( 2, 'Test Tang', array( 'sale_ready_date' => '2026-12-12' ) ) ), $sizes )['lines'][0] ) );
+check_same( 'two dates and two groups without: all three said', 'ready 12-12-26 – 12-19-26 · 2 with no date yet', Board_Lines::sale_text( array( 'state' => 'cleared', 'sale_dates' => array( '2026-12-12', '2026-12-19' ), 'no_sale' => 2 ) ) );
 check( 'what the lines say is missing adds up to the foot', $sale['no_sale'] === array_sum( array_column( $sale['lines'], 'no_sale' ) ) );
 check_same( 'a line for sale says so with its badge alone', '', Board_Lines::sale_text( $sale['lines'][1] ) );
 
@@ -340,11 +340,11 @@ check( 'the anthias from two Spa tanks: one line × 5', 5 === $card['lines'][0][
 check( 'the two tangs of one size from two Spa tanks: one line × 2, day 15–20; the larger one under it', 2 === $card['lines'][3]['qty'] && 'day 15–20' === Board_Lines::day_text( $card['lines'][3] ) && '2-3"' === $card['lines'][3]['size']['label'] && '3-4"' === $card['lines'][4]['size']['label'] && true === $card['lines'][4]['repeat'] );
 check( 'the wrasse for sale wears READY; the rest are cleared', 'ready' === $card['lines'][1]['state'] && 'cleared' === $card['lines'][0]['state'] && 'cleared' === $card['lines'][3]['state'] );
 check_same( 'the foot: six of the eight have no sale date', 6, $card['no_sale'] );
-check_same( 'the tangs\' line keeps the one date it has, and says the other group has none', 'on sale ' . \FisHotel\Misc\Dates::us( $in_a_week ) . ' · 1 not set', Board_Lines::sale_text( $card['lines'][3] ) );
+check_same( 'the tangs\' line keeps the one date it has, and says the other group has none', 'ready ' . \FisHotel\Misc\Dates::us( $in_a_week ) . ' · 1 with no date yet', Board_Lines::sale_text( $card['lines'][3] ) );
 check( 'the card did not touch the tank\'s own list', $before === $by_no[121]['occupants'] );
 
 $totals = Admin::totals( $tanks );
-check( 'the room\'s summary still counts stays, not lines: 1 in QT, 8 cleared, 1 for sale, 18 fish, 8 without a sale date, 1 to identify', 1 === $totals['in_qt'] && 8 === $totals['cleared'] && 1 === $totals['ready'] && 18 === $totals['live'] && 8 === $totals['no_sale_date'] && 1 === $totals['needs_id'], json_encode( $totals ) );
+check( 'the room\'s summary still counts stays, not lines: 1 in QT, 8 cleared, 1 for sale, 18 fish, 8 without a ready-to-ship date, 1 to identify', 1 === $totals['in_qt'] && 8 === $totals['cleared'] && 1 === $totals['ready'] && 18 === $totals['live'] && 8 === $totals['no_sale_date'] && 1 === $totals['needs_id'], json_encode( $totals ) );
 $b100 = Admin::totals( array_values( array_filter( $tanks, static function ( $t ) { return 100 === (int) $t['building']['number']; } ) ) );
 check( 'so does the building\'s header: Building 100 has 7 cleared and 1 for sale — eight groups, not six', 0 === $b100['in_qt'] && 7 === $b100['cleared'] && 1 === $b100['ready'], json_encode( $b100 ) );
 $cards_no_sale = 0;
@@ -354,7 +354,7 @@ foreach ( $tanks as $t ) {
 	$cards_no_sale += $c['no_sale'];
 	$cards_stays   += $c['stays'];
 }
-check( 'the cards\' feet add up to the summary\'s "without a sale date"', $totals['no_sale_date'] === $cards_no_sale && 10 === $cards_stays );
+check( 'the cards\' feet add up to the summary\'s "without a ready-to-ship date"', $totals['no_sale_date'] === $cards_no_sale && 10 === $cards_stays );
 
 /* ------------------------------------------------------------------ */
 echo "6. Where a cleared group came out of\n";
@@ -424,21 +424,21 @@ $order = array();
 preg_match_all( '/class="fh-cr-cardline__name"[^>]*>([^<]*)</', $c121, $m );
 check_same( 'the names read down the card in order', array( 'Test Anthias', 'Test Wrasse 2', 'Test Wrasse 10', 'Test Yellow Tang', 'Test Yellow Tang', '?? small yellow fish' ), $m[1] );
 check( 'a gathered line shows the sum, the range and that it is two groups', false !== strpos( $c121, '&times;&nbsp;5' ) && false !== strpos( $c121, 'day 15–20' ) && 2 === substr_count( $c121, '2 groups' ) );
-check_same( '"Sale date not set" is said once, in the foot, with the count', 1, substr_count( $c121, 'Sale date not set: 6' ) );
+check_same( '"No ready-to-ship date set yet" is said once, in the foot, with the count', 1, substr_count( $c121, 'No ready-to-ship date set yet: 6' ) );
 check( '… as a link to the Stays tab filtered to that tank\'s groups without one', false !== strpos( $c121, 'class="fh-cr-tank__nosale" href="' . esc_url( Admin::tank_stays_url( 121, true ) ) . '"' ) && false !== strpos( Admin::tank_stays_url( 121, true ), 'tab=stays' ) && false !== strpos( Admin::tank_stays_url( 121, true ), 'tank=121' ) && false !== strpos( Admin::tank_stays_url( 121, true ), 'no_sale=1' ) );
 $rows = (string) preg_replace( '/<div class="fh-cr-cardline__more".*?<\/div>/s', '', $c121 );
-check( '… and on no line: only the opened groups say it, each for itself', 1 === substr_count( $rows, 'Sale date not set' ) && 7 === substr_count( $c121, 'Sale date not set' ) );
-check( 'the line that has a sale date keeps saying it — for the one group that has it', false !== strpos( $rows, '<span class="fh-cr-tank__sale">on sale ' . \FisHotel\Misc\Dates::us( $in_a_week ) . ' · 1 not set</span>' ) && false === strpos( $rows, 'on sale ' . $in_a_week ) );
+check( '… and on no line: only the opened groups say it, each for itself', 1 === substr_count( $rows, 'No ready-to-ship date set yet' ) && 7 === substr_count( $c121, 'No ready-to-ship date set yet' ) );
+check( 'the line that has a sale date keeps saying it — for the one group that has it', false !== strpos( $rows, '<span class="fh-cr-tank__sale">ready ' . \FisHotel\Misc\Dates::us( $in_a_week ) . ' · 1 with no date yet</span>' ) && false === strpos( $rows, 'ready ' . $in_a_week ) );
 check( 'the badges are the Board\'s own', 1 === substr_count( $c121, 'fh-cr-badge--ready' ) && 5 === substr_count( $c121, 'fh-cr-badge--cleared' ) );
 check( 'the unknown fish says "needs identifying" on its line', 1 === substr_count( $rows, 'needs identifying' ) && false !== strpos( $c121, 'fh-cr-cardline is-unknown' ) );
-check( 'an opened line names the tank each group was cleared from, its own date and its row on the Stays tab', false !== strpos( $c121, 'cleared from 521' ) && false !== strpos( $c121, 'cleared from 522' ) && false !== strpos( $c121, 'on sale ' . \FisHotel\Misc\Dates::us( $in_a_week ) . ' (own date)' ) && false !== strpos( $c121, esc_url( Admin::tank_stays_url( 121, false, $g['tang_b'] ) ) ) );
+check( 'an opened line names the tank each group was cleared from, its own date and its row on the Stays tab', false !== strpos( $c121, 'finished QT in Spa tank 521' ) && false !== strpos( $c121, 'finished QT in Spa tank 522' ) && false !== strpos( $c121, 'ready ' . \FisHotel\Misc\Dates::us( $in_a_week ) . ' (this group&#039;s own date)' ) && false !== strpos( $c121, esc_url( Admin::tank_stays_url( 121, false, $g['tang_b'] ) ) ) );
 check( 'an opened line says the name and the size in full, whatever the row had room for', false !== strpos( $c121, '<strong class="fh-cr-cardline__full">' . esc_html( 'Test Yellow Tang · 2-3"' ) . '</strong>' ) && false !== strpos( $c121, '<strong class="fh-cr-cardline__full">Test Anthias</strong>' ) );
 check( 'the opened part starts closed and its name is the button that opens it', 6 === substr_count( $c121, 'class="fh-cr-cardline__more" id="fh-cr-cardline-121-' ) && 6 === preg_match_all( '/<div class="fh-cr-cardline__more" id="[^"]+" hidden>/', $c121 ) && 6 === substr_count( $c121, 'aria-expanded="false" aria-controls="fh-cr-cardline-121-' ) );
 check( 'the second tang line is marked as the same fish again', 1 === substr_count( $c121, 'fh-cr-cardline is-repeat' ) );
 check( 'the Front Desk link and the to-do stay in the foot', false !== strpos( $c121, 'Front Desk' ) && false !== strpos( $c121, 'class="fh-cr-tank__foot"' ) );
-check( 'a card with nothing missing says nothing in its foot', '' !== fh_card_html( fh_board_html( fh_room_store() ), 121 ) && false === strpos( fh_card_html( fh_board_html( fh_room_store() ), 121 ), 'Sale date not set' ) );
-check( 'the summary chips keep their numbers', false !== strpos( $html, '<strong>1</strong> groups in QT' ) && false !== strpos( $html, '<strong>8</strong> cleared' ) && false !== strpos( $html, '<strong>1</strong> for sale' ) && false !== strpos( $html, '<strong>8</strong> without a sale date' ) && false !== strpos( $html, '<strong>18</strong> fish alive' ) );
-check( 'the building header keeps its counts', 1 === preg_match( '/Building 100.*?0 in QT\s*· 1 for sale/s', $html ) );
+check( 'a card with nothing missing says nothing in its foot', '' !== fh_card_html( fh_board_html( fh_room_store() ), 121 ) && false === strpos( fh_card_html( fh_board_html( fh_room_store() ), 121 ), 'No ready-to-ship date set yet' ) );
+check( 'the summary chips keep their numbers', false !== strpos( $html, '<strong>1</strong> groups in QT' ) && false !== strpos( $html, '<strong>8</strong> groups finished QT' ) && false !== strpos( $html, '<strong>1</strong> groups ready' ) && false !== strpos( $html, '<strong>8</strong> without a ready-to-ship date' ) && false !== strpos( $html, '<strong>18</strong> fish alive' ) );
+check( 'the building header keeps its counts', 1 === preg_match( '/Building 100.*?0 groups in QT\s*· 1 group ready/s', $html ) );
 
 $hit = fh_board_html( $store, array( 's' => 'yellow tang' ) );
 $h121 = fh_card_html( $hit, 121 );
@@ -465,7 +465,7 @@ $c901      = fh_card_html( $temp_html, 901 );
 preg_match_all( '/class="fh-cr-cardline__name"[^>]*>([^<]*)</', $c901, $m );
 check( 'the temporary tank\'s card: set up, with three groups', $t1 > 0 && $t2 > 0 && $t3 > 0 && '' !== $c901 && false !== strpos( $c901, 'Test Hospital' ) );
 check_same( '… in two lines, in order', array( 'Test Basslet', 'Test Dartfish' ), $m[1] );
-check( '… the gathered one × 3 with its fish\'s own days, and the foot\'s count', false !== strpos( $c901, '&times;&nbsp;3' ) && false !== strpos( $c901, 'QT day 5–7' ) && 1 === substr_count( $c901, 'Sale date not set: 3' ) && false !== strpos( $c901, 'Take down' ) );
+check( '… the gathered one × 3 with its fish\'s own days, and the foot\'s count', false !== strpos( $c901, '&times;&nbsp;3' ) && false !== strpos( $c901, 'day 5–7 since arrival' ) && 1 === substr_count( $c901, 'No ready-to-ship date set yet: 3' ) && false !== strpos( $c901, 'Take down' ) );
 
 /* ------------------------------------------------------------------ */
 echo "8. The Stays tab filtered from a card\n";
@@ -473,8 +473,8 @@ echo "8. The Stays tab filtered from a card\n";
 $all = $store->open_stays( array(), $today, $settings );
 check( 'the request: tank and no_sale', 121 === Admin::filters_from_request( array( 'tank' => '121', 'no_sale' => '1' ) )['tank'] && true === Admin::filters_from_request( array( 'tank' => '121', 'no_sale' => '1' ) )['no_sale'] && 0 === Admin::filters_from_request( array( 'tank' => array( '121' ), 'no_sale' => 'yes' ) )['tank'] && false === Admin::filters_from_request( array( 'no_sale' => 'yes' ) )['no_sale'] && 0 === Admin::filters_from_request( array( 'tank' => 'abc' ) )['tank'] );
 check_same( 'one tank\'s groups', 8, count( Admin::narrow_stays( $all, array( 'tank' => 121 ) ) ) );
-check_same( '… those of them without a sale date: what the card\'s foot counted', 6, count( Admin::narrow_stays( $all, array( 'tank' => 121, 'no_sale' => true ) ) ) );
-check_same( 'the whole room without a sale date: what the summary counts', Admin::totals( $store->room( $today, $settings, $protocols )['tanks'] )['no_sale_date'], count( Admin::narrow_stays( $all, array( 'no_sale' => true ) ) ) );
+check_same( '… those of them without a ready-to-ship date: what the card\'s foot counted', 6, count( Admin::narrow_stays( $all, array( 'tank' => 121, 'no_sale' => true ) ) ) );
+check_same( 'the whole room without a ready-to-ship date: what the summary counts', Admin::totals( $store->room( $today, $settings, $protocols )['tanks'] )['no_sale_date'], count( Admin::narrow_stays( $all, array( 'no_sale' => true ) ) ) );
 check( 'neither filter: every stay, untouched', $all === Admin::narrow_stays( $all, array( 'tank' => 0, 'no_sale' => false ) ) && $all === Admin::narrow_stays( $all, array() ) );
 check( 'a tank that holds nothing: none', array() === Admin::narrow_stays( $all, array( 'tank' => 122 ) ) );
 check( 'a group\'s link lands on its row', '#fh-cr-stay-' . $g['tang_b'] === substr( Admin::tank_stays_url( 121, false, $g['tang_b'] ), -strlen( '#fh-cr-stay-' . $g['tang_b'] ) ) && false === strpos( Admin::tank_stays_url( 121 ), '#' ) && false === strpos( Admin::tank_stays_url( 121 ), 'no_sale' ) );

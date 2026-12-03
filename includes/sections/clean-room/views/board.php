@@ -32,6 +32,7 @@ use FisHotel\Misc\Sections\Clean_Room\Board_Lines;
 use FisHotel\Misc\Sections\Clean_Room\Clean_Room;
 use FisHotel\Misc\Sections\Clean_Room\Layout;
 use FisHotel\Misc\Sections\Clean_Room\Protocol;
+use FisHotel\Misc\Sections\Clean_Room\Reserve;
 use FisHotel\Misc\Sections\Clean_Room\Todo;
 
 $fh_species   = (string) $filters['species'];
@@ -40,7 +41,7 @@ $fh_temp_done = false;
 <div class="wrap fishotel-misc-wrap fh-cr-wrap">
 
 	<div class="fishotel-misc-header">
-		<h1><?php esc_html_e( 'Clean Room', 'fishotel-misc-plugin' ); ?></h1>
+		<h1><?php esc_html_e( 'Systems', 'fishotel-misc-plugin' ); ?></h1>
 		<span class="version-badge">v<?php echo esc_html( FISHOTEL_MISC_VERSION ); ?></span>
 	</div>
 
@@ -48,7 +49,7 @@ $fh_temp_done = false;
 
 	<?php if ( ! $tables_ok ) : ?>
 		<div class="fishotel-misc-notice fishotel-misc-notice--error">
-			<?php esc_html_e( 'The Clean Room tables do not exist. Deactivate and reactivate the plugin to create them.', 'fishotel-misc-plugin' ); ?>
+			<?php esc_html_e( 'The Systems tables do not exist. Deactivate and reactivate the plugin to create them.', 'fishotel-misc-plugin' ); ?>
 		</div>
 	<?php endif; ?>
 
@@ -79,23 +80,23 @@ $fh_temp_done = false;
 
 	<div class="fh-cr-summary">
 		<a class="fh-cr-chip fh-cr-chip--todo<?php echo (int) $todo['left'] > 0 ? ' fh-cr-chip--warn' : ' fh-cr-chip--ready'; ?>" href="<?php echo esc_url( Admin_Temp::todo_url() ); ?>" title="<?php esc_attr_e( 'Everything due today, by water system — the To do tab.', 'fishotel-misc-plugin' ); ?>"><?php echo esc_html( ucfirst( (string) preg_replace( '/^[^:]+:\s*/', '', Todo::headline( $todo ) ) ) ); ?> &rarr;</a>
-		<span class="fh-cr-chip"><strong><?php echo esc_html( $totals['in_qt'] ); ?></strong> <?php esc_html_e( 'groups in QT', 'fishotel-misc-plugin' ); ?></span>
-		<span class="fh-cr-chip"><strong><?php echo esc_html( $totals['cleared'] ); ?></strong> <?php esc_html_e( 'cleared', 'fishotel-misc-plugin' ); ?></span>
-		<span class="fh-cr-chip fh-cr-chip--ready"><strong><?php echo esc_html( $totals['ready'] ); ?></strong> <?php esc_html_e( 'for sale', 'fishotel-misc-plugin' ); ?></span>
+		<span class="fh-cr-chip" title="<?php echo esc_attr( Reserve::state_words( 'in_qt' )['help'] ); ?>"><strong><?php echo esc_html( $totals['in_qt'] ); ?></strong> <?php esc_html_e( 'groups in QT', 'fishotel-misc-plugin' ); ?></span>
+		<span class="fh-cr-chip" title="<?php echo esc_attr( Reserve::state_words( 'cleared' )['help'] ); ?>"><strong><?php echo esc_html( $totals['cleared'] ); ?></strong> <?php esc_html_e( 'groups finished QT', 'fishotel-misc-plugin' ); ?></span>
+		<span class="fh-cr-chip fh-cr-chip--ready" title="<?php echo esc_attr( Reserve::state_words( 'ready' )['help'] ); ?>"><strong><?php echo esc_html( $totals['ready'] ); ?></strong> <?php esc_html_e( 'groups ready', 'fishotel-misc-plugin' ); ?></span>
 		<?php if ( ! empty( $totals['reserved'] ) ) : // Groups sold out (orders, by hand): never counted as cleared or for sale. ?>
-			<span class="fh-cr-chip fh-cr-chip--reserved" title="<?php esc_attr_e( 'Groups whose every fish is reserved — for open orders or by hand. They stay in their tank until they ship.', 'fishotel-misc-plugin' ); ?>"><strong><?php echo esc_html( $totals['reserved'] ); ?></strong> <?php esc_html_e( 'reserved', 'fishotel-misc-plugin' ); ?></span>
+			<span class="fh-cr-chip fh-cr-chip--reserved" title="<?php esc_attr_e( 'Groups whose every fish is reserved — for a customer\'s order or held by hand. They stay in their tank until they ship.', 'fishotel-misc-plugin' ); ?>"><strong><?php echo esc_html( $totals['reserved'] ); ?></strong> <?php esc_html_e( 'groups reserved', 'fishotel-misc-plugin' ); ?></span>
 		<?php endif; ?>
 		<?php if ( ! empty( $totals['on_invoice'] ) ) : // Groups whose every fish waits on an invoice not paid yet: never counted as cleared or for sale. ?>
-			<span class="fh-cr-chip fh-cr-chip--invoiced" title="<?php esc_attr_e( 'Groups whose every fish is on an invoice the customer has not paid yet. Once it is paid they show as reserved; if the invoice is withdrawn or trashed they are for sale again.', 'fishotel-misc-plugin' ); ?>"><strong><?php echo esc_html( $totals['on_invoice'] ); ?></strong> <?php esc_html_e( 'on invoice (unpaid)', 'fishotel-misc-plugin' ); ?></span>
+			<span class="fh-cr-chip fh-cr-chip--invoiced" title="<?php esc_attr_e( 'Groups whose every fish is on an invoice the customer has not paid yet. Once it is paid they show as reserved; if the invoice is withdrawn or trashed they are for sale again.', 'fishotel-misc-plugin' ); ?>"><strong><?php echo esc_html( $totals['on_invoice'] ); ?></strong> <?php esc_html_e( 'groups on invoice (unpaid)', 'fishotel-misc-plugin' ); ?></span>
 		<?php endif; ?>
 		<?php if ( $totals['ready_in_spa'] > 0 ) : ?>
-			<span class="fh-cr-chip fh-cr-chip--warn"><strong><?php echo esc_html( $totals['ready_in_spa'] ); ?></strong> <?php esc_html_e( 'for sale but still in the Spa', 'fishotel-misc-plugin' ); ?></span>
+			<span class="fh-cr-chip fh-cr-chip--warn" title="<?php esc_attr_e( 'Their ready-to-ship date has come but they are still in QT (a Spa tank). Move them to a Clean Room tank once their quarantine is done, or change their ready-to-ship date.', 'fishotel-misc-plugin' ); ?>"><strong><?php echo esc_html( $totals['ready_in_spa'] ); ?></strong> <?php esc_html_e( 'past their ready date, still in QT', 'fishotel-misc-plugin' ); ?></span>
 		<?php endif; ?>
 		<?php if ( $totals['no_sale_date'] > 0 ) : ?>
-			<a class="fh-cr-chip fh-cr-chip--muted" href="<?php echo esc_url( Admin::page_url( 'arrivals' ) ); ?>" title="<?php esc_attr_e( 'Set the batch\'s sale date on its fish order (Fish orders tab), or a group\'s own date on its product page.', 'fishotel-misc-plugin' ); ?>"><strong><?php echo esc_html( $totals['no_sale_date'] ); ?></strong> <?php esc_html_e( 'without a sale date', 'fishotel-misc-plugin' ); ?></a>
+			<a class="fh-cr-chip fh-cr-chip--muted" href="<?php echo esc_url( Admin::page_url( 'arrivals' ) ); ?>" title="<?php esc_attr_e( 'These groups are not ready to ship until they have a date. Set it on their fish order (Fish orders tab → "Ready to ship"), or give a group its own date on its product page.', 'fishotel-misc-plugin' ); ?>"><strong><?php echo esc_html( $totals['no_sale_date'] ); ?></strong> <?php esc_html_e( 'without a ready-to-ship date', 'fishotel-misc-plugin' ); ?></a>
 		<?php endif; ?>
 		<?php if ( $totals['needs_id'] > 0 ) : ?>
-			<a class="fh-cr-chip fh-cr-chip--warn" href="<?php echo esc_url( Admin::page_url( 'stays', array( 'needs_id' => '1' ) ) ); ?>" title="<?php esc_attr_e( 'Fish nobody knows yet (their name starts with ??). Name them with Identify… on the Stays tab, or on the phone.', 'fishotel-misc-plugin' ); ?>"><strong><?php echo esc_html( $totals['needs_id'] ); ?></strong> <?php echo esc_html( _n( 'needs identifying', 'need identifying', (int) $totals['needs_id'], 'fishotel-misc-plugin' ) ); ?></a>
+			<a class="fh-cr-chip fh-cr-chip--warn" href="<?php echo esc_url( Admin::page_url( 'stays', array( 'needs_id' => '1' ) ) ); ?>" title="<?php esc_attr_e( 'Fish nobody knows yet (their name starts with ??). Name them with Identify… on the Fish groups tab, or on the phone.', 'fishotel-misc-plugin' ); ?>"><strong><?php echo esc_html( $totals['needs_id'] ); ?></strong> <?php echo esc_html( _n( 'needs identifying', 'need identifying', (int) $totals['needs_id'], 'fishotel-misc-plugin' ) ); ?></a>
 		<?php endif; ?>
 		<?php if ( isset( $no_product ) && (int) $no_product > 0 ) : ?>
 			<a class="fh-cr-chip fh-cr-chip--warn fh-cr-chip--noproduct" href="<?php echo esc_url( Admin_No_Product::url() ); ?>" title="<?php esc_attr_e( 'Fish on a fish order that is not closed, or alive in a tank, that are not linked to a product of the shop yet. Opens the list: link each one to its product, or start a draft product for it.', 'fishotel-misc-plugin' ); ?>"><strong><?php echo esc_html( (int) $no_product ); ?></strong> <?php echo esc_html( _n( 'fish with no product yet', 'fish with no product yet', (int) $no_product, 'fishotel-misc-plugin' ) ); ?> &rarr;</a>
@@ -104,6 +105,20 @@ $fh_temp_done = false;
 		<span class="fh-cr-chip"><strong><?php echo esc_html( $totals['empty'] ); ?></strong> / <?php echo esc_html( $totals['tanks'] ); ?> <?php esc_html_e( 'tanks empty', 'fishotel-misc-plugin' ); ?></span>
 		<span class="fh-cr-summary__meta"><?php echo esc_html( Dates::us( $today ) ); ?></span>
 	</div>
+	<?php // What every tag on a card means, in plain words (Reserve::state_words(): the same words as each tag's tooltip). ?>
+	<details class="fh-cr-legend">
+		<summary><?php esc_html_e( 'What the tags mean', 'fishotel-misc-plugin' ); ?></summary>
+		<ul>
+			<?php foreach ( array( 'in_qt', 'cleared', 'ready', 'reserved', 'invoiced', 'closed' ) as $fh_key ) : ?>
+				<?php $fh_words = Reserve::state_words( $fh_key ); ?>
+				<li><span class="fh-cr-badge fh-cr-badge--<?php echo esc_attr( $fh_key ); ?>"><?php echo esc_html( $fh_words['label'] ); ?></span> <?php echo esc_html( $fh_words['help'] ); ?></li>
+			<?php endforeach; ?>
+			<li><span class="fh-cr-muted"><?php echo esc_html( Reserve::unrecorded_words()['label'] ); ?></span> <?php echo esc_html( Reserve::unrecorded_words()['help'] ); ?></li>
+			<li><span class="fh-cr-warn"><?php echo esc_html( Reserve::late_words()['label'] ); ?></span> <?php echo esc_html( Reserve::late_words()['help'] ); ?></li>
+			<li><span class="fh-cr-warn"><?php esc_html_e( 'needs identifying', 'fishotel-misc-plugin' ); ?></span> <?php esc_html_e( 'Nobody knows yet what this fish is (its name starts with ??). Name it with Identify… on the Fish groups tab or the phone.', 'fishotel-misc-plugin' ); ?></li>
+			<li><?php esc_html_e( '"day 12" is a group\'s 12th day here (the day it was received is day 1). Cu is the copper level of the tank\'s water. A group\'s three days, in order: Received (it arrived and was checked in) · Finished QT (it moved out of the Spa into a Clean Room tank) · Ready to ship (from this day its fish may be sold and shipped; its tag then reads READY, and before that day a card shows the day as "ready 12-08-26").', 'fishotel-misc-plugin' ); ?></li>
+		</ul>
+	</details>
 	<?php if ( ! empty( $todo['fast']['text'] ) ) : // A fish ships today and no tank group answers for it: no clean system is fed. ?>
 		<p class="fh-cr-fast fh-cr-fast--all"><strong><?php echo esc_html( $todo['fast']['text'] ); ?></strong> <?php echo esc_html( $todo['fast']['hint'] ); ?></p>
 	<?php endif; ?>
@@ -145,9 +160,9 @@ $fh_temp_done = false;
 							<?php elseif ( $fh_off ) : ?>
 								· <?php esc_html_e( 'offline', 'fishotel-misc-plugin' ); ?>
 							<?php else : ?>
-								· <?php echo esc_html( sprintf( /* translators: %d: groups in QT */ __( '%d in QT', 'fishotel-misc-plugin' ), $fh_in_qt ) ); ?>
+								· <?php echo esc_html( sprintf( /* translators: %d: groups in quarantine */ _n( '%d group in QT', '%d groups in QT', $fh_in_qt, 'fishotel-misc-plugin' ), $fh_in_qt ) ); ?>
 								<?php if ( $fh_ready > 0 ) : ?>
-									· <?php echo esc_html( sprintf( /* translators: %d: groups for sale */ __( '%d for sale', 'fishotel-misc-plugin' ), $fh_ready ) ); ?>
+									· <?php echo esc_html( sprintf( /* translators: %d: groups for sale */ _n( '%d group ready', '%d groups ready', $fh_ready, 'fishotel-misc-plugin' ), $fh_ready ) ); ?>
 								<?php endif; ?>
 							<?php endif; ?>
 						</span>
@@ -213,16 +228,16 @@ $fh_temp_done = false;
 										<?php endif; ?>
 										<div class="fh-cr-tank__foot">
 											<?php if ( $fh_cu ) : ?>
-												<span class="fh-cr-cu fh-cr-cu--<?php echo esc_attr( $fh_state ); ?>">Cu <?php echo esc_html( rtrim( rtrim( number_format( (float) $fh_cu['value'], 2, '.', '' ), '0' ), '.' ) ); ?></span>
+												<span class="fh-cr-cu fh-cr-cu--<?php echo esc_attr( $fh_state ); ?>" title="<?php esc_attr_e( 'Copper level of the tank\'s water (the newest reading in this building)', 'fishotel-misc-plugin' ); ?>">Cu <?php echo esc_html( rtrim( rtrim( number_format( (float) $fh_cu['value'], 2, '.', '' ), '0' ), '.' ) ); ?></span>
 											<?php endif; ?>
 											<?php if ( $fh_todo ) : ?>
-												<span class="fh-cr-todo"><?php echo esc_html( sprintf( /* translators: 1: open items, 2: all items */ __( 'to-do %1$d/%2$d', 'fishotel-misc-plugin' ), $fh_open, count( $fh_todo ) ) ); ?></span>
+												<span class="fh-cr-todo"><?php echo esc_html( sprintf( /* translators: 1: open items, 2: all items */ __( 'to do: %1$d of %2$d left', 'fishotel-misc-plugin' ), $fh_open, count( $fh_todo ) ) ); ?></span>
 												<?php if ( $fh_labels ) : ?>
 													<span class="fh-cr-todo__due"><?php echo esc_html( implode( ' · ', $fh_labels ) ); ?></span>
 												<?php endif; ?>
 											<?php endif; ?>
 											<?php if ( $fh_card['no_sale'] > 0 ) : ?>
-												<a class="fh-cr-tank__nosale" href="<?php echo esc_url( Admin::tank_stays_url( (int) $fh_tank['number'], true ) ); ?>"><?php echo esc_html( sprintf( /* translators: %d: groups in this tank without a sale date */ __( 'Sale date not set: %d', 'fishotel-misc-plugin' ), $fh_card['no_sale'] ) ); ?> &rarr;</a>
+												<a class="fh-cr-tank__nosale" href="<?php echo esc_url( Admin::tank_stays_url( (int) $fh_tank['number'], true ) ); ?>"><?php echo esc_html( sprintf( /* translators: %d: groups in this tank without a sale date */ __( 'No ready-to-ship date set yet: %d', 'fishotel-misc-plugin' ), $fh_card['no_sale'] ) ); ?> &rarr;</a>
 											<?php endif; ?>
 											<a class="fh-cr-tank__link" href="<?php echo esc_url( Clean_Room::front_desk_url( (int) $fh_tank['number'] ) ); ?>" target="_blank" rel="noopener"><?php esc_html_e( 'Front Desk', 'fishotel-misc-plugin' ); ?> &rarr;</a>
 										</div>
@@ -241,6 +256,6 @@ $fh_temp_done = false;
 	<?php endif; ?>
 
 	<p class="fh-cr-footnote">
-		<?php esc_html_e( 'Numbering: hundreds = building, tens = level (1 bottom, 2 top), ones = position from the left. Every building is one water system — a dose, a test or a water change is done once for the whole system (the To do tab lists them that way) — except the Temporary slots (TEMP 1 · 901 …), which are each their own water with their own schedule. Arrivals land in the Spa; a stay is cleared the day it moves from the Spa into the Clean Room. A fish nobody knows yet reads "??" until it is identified (Stays tab, or the phone). A group goes on sale on the date you choose — its batch\'s "Goes on sale" date on the fish order, or its own date on the product page — and not before; one whose date has come while it is still in the Spa is flagged. A tank card lists its fish in alphabetical order, the same fish of the same size and state as one line with the counts added up — click or tap a line for its groups one by one. Each tank card lists what is still due today; each tank\'s QR opens its Front Desk screen.', 'fishotel-misc-plugin' ); ?>
+		<?php esc_html_e( 'Tank numbers: hundreds = building, tens = level (1 bottom, 2 top), ones = position from the left. Every building is one water system: a dose, a test or a water change is done once for the whole building (the To do tab lists them that way). The Temporary slots (TEMP 1 · 901 …) are each their own water with their own schedule. New fish always go into the Spa — the quarantine (QT) tanks — first; the day they arrive is their Received day. A group has Finished QT on the day it moves from the Spa into a Clean Room tank. "day 12" is a group\'s 12th day here (its Received day is day 1). A fish nobody has identified yet reads "??" until somebody names it (Fish groups tab, or the phone). A group is Ready to ship from the date you choose — its fish order\'s "Ready to ship" date, or its own date on the product page — and not before; one whose date has come while it is still in the Spa is flagged. A card lists its fish in alphabetical order; the same fish of the same size and state share one line with the counts added up — click or tap a line to see its groups one by one. Each card also lists what is still due today; the QR label on each tank opens its phone screen (Front Desk).', 'fishotel-misc-plugin' ); ?>
 	</p>
 </div>

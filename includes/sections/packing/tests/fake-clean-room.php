@@ -1,6 +1,6 @@
 <?php
 /**
- * The Clean Room section as the Packing section meets it: the three
+ * The Systems section as the Packing section meets it: the three
  * classes Size_List::standard() looks for (Sizes, Store, Settings in the
  * Clean Room's namespace). Store and Settings are stand-ins a test seeds
  * through $GLOBALS['fh_clean_room']; Sizes is the REAL class when the

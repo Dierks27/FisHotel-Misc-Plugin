@@ -74,7 +74,7 @@ $fh_uses = array(
 	'includes/sections/clean-room/views/temp-history.php'            => array( "Dates::us( \$fh_row['start_date'] )", "Dates::us( \$setup['start_date'] )", "Dates::us( \$fh_group['in'] )", "Dates::us( \$fh_group['out'] )" ),
 	'includes/sections/clean-room/views/pull-today.php'              => array( "Dates::us( (string) \$fh_entry['date'] )" ),
 	'includes/sections/clean-room/views/settings-import-layouts.php' => array( "Dates::us( \$fh_layout['used'], '—' )" ),
-	'includes/sections/clean-room/class-admin.php'                   => array( 'return Dates::stamp( $ts );', 'Dates::us( $suggested )', "'on sale %s', 'fishotel-misc-plugin' ), Dates::us( \$date )", "Dates::us( (string) \$stay['checkin_date'] )" ),
+	'includes/sections/clean-room/class-admin.php'                   => array( 'return Dates::stamp( $ts );', 'Dates::us( $suggested )', "'ready %s', 'fishotel-misc-plugin' ), Dates::us( \$date )", "Dates::us( (string) \$stay['checkin_date'] )" ),
 	'includes/sections/clean-room/class-admin-workbook.php'          => array( "'' !== \$date ? Dates::us( \$date )", 'Dates::us( $new )' ),
 	'includes/sections/clean-room/class-board-lines.php'             => array( 'Dates::us( $dates[0] )' ),
 	'includes/sections/clean-room/class-temp-tanks.php'              => array( "Dates::us( (string) \$setup['start_date'] )", "Dates::us( \$fields['start_date'] )" ),

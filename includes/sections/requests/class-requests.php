@@ -119,7 +119,7 @@ namespace FisHotel\Misc\Sections\Requests {
 		public static function get_section_info() {
 			return array(
 				'name'        => __( 'Requests', 'fishotel-misc-plugin' ),
-				'description' => __( 'A request sheet for the fish people ask for: private links (nothing public), requests added by hand or by another section, approve with an optional fee that lands in the customer\'s wallet, a state that follows the fish through the Clean Room by itself, "your fish is ready" e-mails, a list grouped by fish with a "Needs you" strip, and a Demand tab.', 'fishotel-misc-plugin' ),
+				'description' => __( 'A request sheet for the fish people ask for: private links (nothing public), requests added by hand or by another section, approve with an optional fee that lands in the customer\'s wallet, a state that follows the fish through Systems by itself, "your fish is ready" e-mails, a list grouped by fish with a "Needs you" strip, and a Demand tab.', 'fishotel-misc-plugin' ),
 				'icon'        => 'dashicons-clipboard',
 			);
 		}

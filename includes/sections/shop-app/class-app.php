@@ -508,7 +508,7 @@ class App {
 		if ( $desk['available'] && null === $state['home'] ) {
 			$state['frontDesk'] = array(
 				'available' => false,
-				'reason'    => __( 'The Clean Room tables are missing — deactivate and reactivate the plugin.', 'fishotel-misc-plugin' ),
+				'reason'    => __( 'The Systems tables are missing — deactivate and reactivate the plugin.', 'fishotel-misc-plugin' ),
 			);
 		}
 
@@ -1011,7 +1011,7 @@ class App {
 			'retry'         => __( 'Retry', 'fishotel-misc-plugin' ),
 			'error'         => __( 'Something went wrong. Try again.', 'fishotel-misc-plugin' ),
 			'noFrontDesk'   => __( 'There are no tank screens to open.', 'fishotel-misc-plugin' ),
-			'noTanks'       => __( 'No buildings or tanks yet. The layout is set under FisHotel Tools → Clean Room → Settings.', 'fishotel-misc-plugin' ),
+			'noTanks'       => __( 'No buildings or tanks yet. The layout is set under FisHotel Tools → Systems → Settings.', 'fishotel-misc-plugin' ),
 			'notSaved'      => __( 'MAY NOT BE SAVED', 'fishotel-misc-plugin' ),
 			'notSavedWhy'   => __( 'No answer came back — the connection may be down — so it may not have been saved. What you entered is still here. Retry sends the same entry again; it is written once.', 'fishotel-misc-plugin' ),
 			'notSavedServer' => __( 'The site had a problem and may not have saved it. What you entered is still here. Retry sends the same entry again; it is written once.', 'fishotel-misc-plugin' ),

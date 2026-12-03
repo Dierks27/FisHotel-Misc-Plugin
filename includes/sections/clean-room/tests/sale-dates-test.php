@@ -111,16 +111,16 @@ check( 'the "for sale" filter of the stays list leaves it out (and the open ones
 echo "5. For sale but still in the Spa: the warning everywhere\n";
 $w = $store->stay( $b['stays'][0], $today, $settings );
 check( 'the wrasse, never moved out of the Spa, past its batch date: for sale, labelled ready, flagged ready_in_spa', 'in_qt' === $w['status'] && true === $w['sale_ready'] && 'ready' === $w['state_label'] && true === $w['ready_in_spa'] );
-check( 'Admin::badge_html: the ready badge and "still in the Spa"', false !== strpos( Admin::badge_html( $w ), 'fh-cr-badge--ready' ) && false !== strpos( Admin::badge_html( $w ), 'still in the Spa' ) );
-check( 'the split-off group in the Clean Room: cleared, for sale, no warning', 'cleared' === $sister['status'] && true === $sister['sale_ready'] && false === $sister['ready_in_spa'] && false === strpos( Admin::badge_html( $sister ), 'still in the Spa' ) );
+check( 'Admin::badge_html: the IN QT badge (it stands in a Spa tank) and "ready date passed, still in QT"', false !== strpos( Admin::badge_html( $w ), 'fh-cr-badge--in_qt' ) && false !== strpos( Admin::badge_html( $w ), 'ready date passed, still in QT' ) );
+check( 'the split-off group in the Clean Room: cleared, for sale, no warning', 'cleared' === $sister['status'] && true === $sister['sale_ready'] && false === $sister['ready_in_spa'] && false === strpos( Admin::badge_html( $sister ), 'still in QT' ) );
 $o = Front_Desk::occupant( $w );
 check( 'the Front Desk occupant carries the effective date, its source, the suggestion and the warning', '2026-10-15' === $o['saleReadyDate'] && 'batch' === $o['saleSource'] && '2026-10-15' === $o['batchSaleDate'] && '2026-10-29' === $o['saleSuggested'] && true === $o['saleReady'] && true === $o['readyInSpa'] );
 $totals = Admin::totals( array( array( 'status' => 'active', 'occupants' => $store->open_stays( array(), $today, $settings ) ) ) );
-check( 'the Board totals: the warning counted, the phone-only group without a date counted', 1 === $totals['ready_in_spa'] && 1 === $totals['no_sale_date'] && 2 === $totals['ready'], json_encode( $totals ) );
+check( 'the Board totals: the warning counted, the phone-only group without a date counted', 1 === $totals['ready_in_spa'] && 1 === $totals['no_sale_date'] && 1 === $totals['ready'], json_encode( $totals ) );
 $words = Admin::sale_words( $w );
-check( 'sale_words: "on sale <date>" read 10-15-26 (its date stays the stored 2026-10-15), "from the batch", the warning', 'on sale 10-15-26' === $words['text'] && '2026-10-15' === $words['date'] && 'from the batch' === $words['source'] && 'still in the Spa' === $words['warning'] && '' === $words['hint'] );
+check( 'sale_words: "on sale <date>" read 10-15-26 (its date stays the stored 2026-10-15), "from the batch", the warning', 'ready 10-15-26' === $words['text'] && '2026-10-15' === $words['date'] && 'from its fish order' === $words['source'] && 'ready date passed, still in QT' === $words['warning'] && '' === $words['hint'] );
 $words = Admin::sale_words( $store->stay( $loose, $today, $settings ) );
-check( 'sale_words without a date: "Sale date not set" and the suggestion', 'Sale date not set' === $words['text'] && 'suggested 11-07-26' === $words['hint'] && '' === $words['date'] && '' === $words['warning'] );
+check( 'sale_words without a date: "No ready-to-ship date set yet" and the suggestion', 'No ready-to-ship date set yet' === $words['text'] && 'suggested 11-07-26' === $words['hint'] && '' === $words['date'] && '' === $words['warning'] );
 
 echo "6. The Replay history is unchanged apart from the rule\n";
 $areas  = array( 10 => 'spa', 20 => 'clean' );
@@ -178,10 +178,10 @@ check( 'a group whose date is today, still in the Spa: for sale, counted in read
 check( 'facts_from_stays skips closed and empty stays; nothing left → the zeros the filter turns into null', null === Clean_Room::facts_or_null( Store::facts_from_stays( array( array( 'id' => 9, 'status' => 'closed', 'qty_live' => 0 ) ) ) ) );
 
 echo "9. The Front Desk's words\n";
-check( 'a date set: "<group> on sale <date>"', 'Blue Test Wrasse on sale 11-02-26' === Front_Desk::ready_message( 'Blue Test Wrasse', '2026-11-02', array() ) );
-check( 'removed with a batch date: back to it', 'Blue Test Wrasse back to the batch date (10-25-26)' === Front_Desk::ready_message( 'Blue Test Wrasse', '', array( 'batch_sale_date' => '2026-10-25' ) ) );
-check( 'removed without one: no sale date and where to set it', 'Blue Test Wrasse: no sale date now — set one on its fish order' === Front_Desk::ready_message( 'Blue Test Wrasse', '', array( 'batch_sale_date' => null ) ) );
-check( 'the date has come before the group was cleared: " · still in the Spa"', 'Blue Test Wrasse back to the batch date (10-25-26) · still in the Spa' === Front_Desk::ready_message( 'Blue Test Wrasse', '', array( 'batch_sale_date' => '2026-10-25', 'ready_in_spa' => true ) ) );
+check( 'a date set: "<group> on sale <date>"', 'Blue Test Wrasse ready 11-02-26' === Front_Desk::ready_message( 'Blue Test Wrasse', '2026-11-02', array() ) );
+check( 'removed with a batch date: back to it', 'Blue Test Wrasse back to its fish order\'s ready-to-ship date (10-25-26)' === Front_Desk::ready_message( 'Blue Test Wrasse', '', array( 'batch_sale_date' => '2026-10-25' ) ) );
+check( 'removed without one: no sale date and where to set it', 'Blue Test Wrasse: no ready-to-ship date now, so not for sale — set one on its fish order' === Front_Desk::ready_message( 'Blue Test Wrasse', '', array( 'batch_sale_date' => null ) ) );
+check( 'the date has come before the group was cleared: " · still in the Spa"', 'Blue Test Wrasse back to its fish order\'s ready-to-ship date (10-25-26) · ready date passed, still in QT' === Front_Desk::ready_message( 'Blue Test Wrasse', '', array( 'batch_sale_date' => '2026-10-25', 'ready_in_spa' => true ) ) );
 $ctx = array(
 	'store'    => $store,
 	'settings' => $settings,
@@ -193,12 +193,12 @@ $n = $store->event_count();
 $r = Front_Desk::perform( 'ready', $ctx, array( 'stay_id' => $w['id'], 'date' => '' ) );
 check( 'perform("ready") with nothing typed on a group without an own date (Save with nothing changed): "nothing changed", no event', 'Blue Test Wrasse: nothing changed' === ( $r['message'] ?? '' ) && array() === $r['event_ids'] && $n === $store->event_count(), json_encode( $r ) );
 $r = Front_Desk::perform( 'ready', $ctx, array( 'stay_id' => $w['id'], 'date' => '2026-12-01' ) );
-check( 'perform("ready") with a date: the toast reads 12-01-26, the note event keeps the stored "sale_ready:2026-12-01"', 'Blue Test Wrasse on sale 12-01-26' === ( $r['message'] ?? '' ) && 'sale_ready:2026-12-01' === $store->last_event()['note'] && false === $store->stay( $w['id'], $today, $settings )['sale_ready'] );
+check( 'perform("ready") with a date: the toast reads 12-01-26, the note event keeps the stored "sale_ready:2026-12-01"', 'Blue Test Wrasse ready 12-01-26' === ( $r['message'] ?? '' ) && 'sale_ready:2026-12-01' === $store->last_event()['note'] && false === $store->stay( $w['id'], $today, $settings )['sale_ready'] );
 $n = $store->event_count();
 $r = Front_Desk::perform( 'ready', $ctx, array( 'stay_id' => $w['id'], 'date' => '2026-12-01' ) );
 check( '… the same date again: "nothing changed", no event', 'Blue Test Wrasse: nothing changed' === ( $r['message'] ?? '' ) && $n === $store->event_count() );
 $r = Front_Desk::perform( 'ready', $ctx, array( 'stay_id' => $w['id'], 'date' => '' ) );
-check( 'emptied: the own date removed, back to the batch\'s, the toast with the warning', 'Blue Test Wrasse back to the batch date (10-15-26) · still in the Spa' === ( $r['message'] ?? '' ) && 'sale_ready:' === $store->last_event()['note'] && $n + 1 === $store->event_count(), json_encode( $r ) );
+check( 'emptied: the own date removed, back to the batch\'s, the toast with the warning', 'Blue Test Wrasse back to its fish order\'s ready-to-ship date (10-15-26) · ready date passed, still in QT' === ( $r['message'] ?? '' ) && 'sale_ready:' === $store->last_event()['note'] && $n + 1 === $store->event_count(), json_encode( $r ) );
 $n   = $store->event_count();
 $bad = 0;
 foreach ( array(
@@ -214,10 +214,10 @@ foreach ( array(
 }
 check( 'a date outside 2000-01-01 – two years after today: refused in a plain sentence (never "from 01-01-00 to …"), no event', 4 === $bad && $n === $store->event_count() && true === $store->stay( $w['id'], $today, $settings )['sale_ready'] );
 $r = Front_Desk::perform( 'ready', $ctx, array( 'stay_id' => $w['id'], 'date' => '2028-10-19' ) );
-check( '… two years after today itself is accepted', 'Blue Test Wrasse on sale 10-19-28' === ( $r['message'] ?? '' ) && 'sale_ready:2028-10-19' === $store->last_event()['note'] && $n + 1 === $store->event_count() );
+check( '… two years after today itself is accepted', 'Blue Test Wrasse ready 10-19-28' === ( $r['message'] ?? '' ) && 'sale_ready:2028-10-19' === $store->last_event()['note'] && $n + 1 === $store->event_count() );
 Front_Desk::perform( 'ready', $ctx, array( 'stay_id' => $w['id'], 'date' => '' ) );
 $i18n = Front_Desk::i18n();
-check( 'the screen strings name the chosen date, never "N days after check-in"', 'on sale %s' === $i18n['readyOn'] && isset( $i18n['readyBatch'], $i18n['readyNone'], $i18n['stillInSpa'], $i18n['noSaleDate'] ) && ! isset( $i18n['readyAuto'] ) );
+check( 'the screen strings name the chosen date, never "N days after check-in"', 'ready %s' === $i18n['readyOn'] && isset( $i18n['readyBatch'], $i18n['readyNone'], $i18n['stillInSpa'], $i18n['noSaleDate'] ) && ! isset( $i18n['readyAuto'] ) );
 
 echo "10. The batch calendar: the save handler\n";
 $GLOBALS['fh_log'] = array();
@@ -251,7 +251,7 @@ check( 'another order\'s nonce: 403 (the nonce is per order)', 403 === $r['statu
 $r = Admin_Workbook::sale_date_request( $store, array_merge( $good, array( 'order_id' => '99', '_wpnonce' => wp_create_nonce( Admin_Workbook::NONCE_SALE_DATE . '99' ) ) ) );
 check( 'an order that no longer exists: 404, back to the Fish orders list', 404 === $r['status'] && false !== strpos( $r['redirect'], 'tab=arrivals' ) && false === strpos( $r['redirect'], 'order=' ) );
 $r = Admin_Workbook::sale_date_request( $store, $good );
-check( 'a valid date: saved on the order, 200, back to the order with the message', 200 === $r['status'] && true === $r['ok'] && '2026-10-30' === $store->order( $oid )['sale_date'] && null === $r['old'] && '2026-10-30' === $r['new'] && false !== strpos( $r['redirect'], 'order=' . $oid ) && 'Order 2026-7 goes on sale 10-30-26 (was not set).' === $r['message'], json_encode( $r ) );
+check( 'a valid date: saved on the order, 200, back to the order with the message', 200 === $r['status'] && true === $r['ok'] && '2026-10-30' === $store->order( $oid )['sale_date'] && null === $r['old'] && '2026-10-30' === $r['new'] && false !== strpos( $r['redirect'], 'order=' . $oid ) && 'Order 2026-7 is ready to ship 10-30-26 (was not set).' === $r['message'], json_encode( $r ) );
 check( 'logged once through fishotel_log: info, clean-room, who and old → new, the order in the context', 1 === count( $GLOBALS['fh_log'] ) && 'info' === $GLOBALS['fh_log'][0][0] && 'clean-room' === $GLOBALS['fh_log'][0][1] && 'Sale date of fish order 2026-7 changed by crew: not set → 10-30-26' === $GLOBALS['fh_log'][0][2] && $oid === $GLOBALS['fh_log'][0][3]['order_id'] && 5 === $GLOBALS['fh_log'][0][3]['user_id'] && null === $GLOBALS['fh_log'][0][3]['old'] && '2026-10-30' === $GLOBALS['fh_log'][0][3]['new'], json_encode( $GLOBALS['fh_log'] ) );
 $resave = Admin_Workbook::save_order( $store, array( 'ref' => '2026-7', 'supplier' => 'Test Supplier One', 'received_date' => '2026-10-01', 'status' => 'received', 'lines' => array() ), $oid, $today );
 check( 'the order editor\'s Save (header + lines) never touches the sale date', empty( $resave['error'] ) && '2026-10-30' === $store->order( $oid )['sale_date'] );
@@ -280,8 +280,8 @@ $store->record_event( $b['stays'][1], array( 'type' => 'note', 'note' => Replay:
 $stays = $store->open_stays( array( 'order_id' => $oid ), $today, $settings );
 $panel = Admin_Workbook::batch_sale_panel( $store->order( $oid ), $stays, Admin_Workbook::product_titles( $store, array_column( $stays, 'product_id' ) ), $settings );
 check( 'the card: the date, the suggestion (check-in + 28), 2 groups in tanks, the date applies to 1, the other listed with its own date, product and edit link', '2026-10-30' === $panel['date'] && '2026-10-29' === $panel['suggested'] && 2 === $panel['open'] && 1 === $panel['applies'] && 1 === count( $panel['own'] ) && 'Red Test Goby' === $panel['own'][0]['product'] && '2026-11-15' === $panel['own'][0]['date'] && false !== strpos( $panel['own'][0]['edit_url'], 'post=22' ) && 511 <= (int) $panel['own'][0]['tank'] && Admin_Workbook::NONCE_SALE_DATE . $oid === $panel['nonce_action'], json_encode( $panel ) );
-check( 'the line under the picker: before the date, on and after it', 'Applies to 1 group still in tanks.' === Admin_Workbook::batch_sale_status( $panel, '2026-10-29' ) && 'Applies to 1 group still in tanks — for sale since 10-30-26.' === Admin_Workbook::batch_sale_status( $panel, '2026-10-30' ) );
-check( '… with no date, with no group in a tank, with every group dated', 'Not set: 3 groups of this batch still in tanks are not for sale until a date is chosen.' === Admin_Workbook::batch_sale_status( array( 'applies' => 3, 'open' => 3, 'date' => '' ), $today ) && 'No group of this batch is in a tank now.' === Admin_Workbook::batch_sale_status( array( 'applies' => 0, 'open' => 0, 'date' => '' ), $today ) && 0 === strpos( Admin_Workbook::batch_sale_status( array( 'applies' => 0, 'open' => 2, 'date' => '2026-10-30' ), $today ), 'Every group' ) );
+check( 'the line under the picker: before the date, on and after it', 'Applies to 1 group still in tanks.' === Admin_Workbook::batch_sale_status( $panel, '2026-10-29' ) && 'Applies to 1 group still in tanks — ready to ship since 10-30-26.' === Admin_Workbook::batch_sale_status( $panel, '2026-10-30' ) );
+check( '… with no date, with no group in a tank, with every group dated', 'Not set: 3 groups of this fish order still in tanks are not ready to ship until a date is chosen.' === Admin_Workbook::batch_sale_status( array( 'applies' => 3, 'open' => 3, 'date' => '' ), $today ) && 'No group of this batch is in a tank now.' === Admin_Workbook::batch_sale_status( array( 'applies' => 0, 'open' => 0, 'date' => '' ), $today ) && 0 === strpos( Admin_Workbook::batch_sale_status( array( 'applies' => 0, 'open' => 2, 'date' => '2026-10-30' ), $today ), 'Every group' ) );
 check( 'the suggestion before any check-in: from the received date, else none', '2026-11-28' === Admin_Workbook::suggested_batch_date( array( 'received_date' => '2026-10-31' ), array(), $settings ) && '' === Admin_Workbook::suggested_batch_date( array(), array(), $settings ) );
 $counts = $store->batch_sale_counts();
 $cell   = Admin_Workbook::on_sale_cell( $store->order( $oid ), $counts[ $oid ] ?? array() );
@@ -354,11 +354,11 @@ $_POST  = $form(
 $r = $admin->save_meta_box( 42, null, true, $st );
 check( 'one picker changed: exactly one event, on that stay, the own-date note with the actor; the untouched one and a foreign stay id get nothing', 1 === $r['events'] && array( $a1 ) === $r['changed'] && $before + 1 === $st->event_count() && 'sale_ready:2026-12-01' === $st->last_event()['note'] && $a1 === $st->last_event()['stay_id'] && 6 === $st->last_event()['actor_id'] && '2026-12-01' === $st->stay( $a1, $today, $settings )['sale_ready_date'] && 'own' === $st->stay( $a1, $today, $settings )['sale_date_source'], json_encode( $r ) );
 $notice = get_transient( Admin::SALE_NOTICE . 6 );
-check( 'a success notice waits for the edit screen after the redirect', is_array( $notice ) && 'success' === $notice['type'] && 'Clean room: the sale date of 1 group was saved.' === $notice['lines'][0] );
+check( 'a success notice waits for the edit screen after the redirect', is_array( $notice ) && 'success' === $notice['type'] && 'Systems: the ready-to-ship date of 1 group was saved.' === $notice['lines'][0] );
 ob_start();
 $admin->sale_date_notices();
 $html = ob_get_clean();
-check( 'admin_notices prints it once (escaped) and drops it', false !== strpos( $html, 'notice-success' ) && false !== strpos( $html, 'the sale date of 1 group was saved' ) && false === get_transient( Admin::SALE_NOTICE . 6 ) );
+check( 'admin_notices prints it once (escaped) and drops it', false !== strpos( $html, 'notice-success' ) && false !== strpos( $html, 'the ready-to-ship date of 1 group was saved' ) && false === get_transient( Admin::SALE_NOTICE . 6 ) );
 ob_start();
 $admin->sale_date_notices();
 check( '… and prints nothing the next time', '' === ob_get_clean() );
@@ -382,7 +382,7 @@ $r = $admin->save_meta_box( 43, null, true, $s4 );
 check( '"Use the batch date" ticked: the own date cleared by a "sale_ready:" event, the group back to the batch\'s date', 1 === $r['events'] && array( $b1 ) === $r['changed'] && 'sale_ready:' === $s4->event( $before + 1 )['note'] && '2026-10-25' === $s4->stay( $b1, $today, $settings )['sale_ready_date'] && 'batch' === $s4->stay( $b1, $today, $settings )['sale_date_source'] );
 check( 'an invalid date (Feb 30): ignored, the group keeps its own date, reported', 1 === count( $r['invalid'] ) && false !== strpos( $r['invalid'][0], '2026-02-30' ) && '2026-11-20' === $s4->stay( $b2, $today, $settings )['sale_ready_date'] && $before + 1 === $s4->event_count() );
 $notice = get_transient( Admin::SALE_NOTICE . 6 );
-check( 'the notice after the redirect names it as a warning, with the dates a sale can be set to', 'warning' === $notice['type'] && 2 === count( $notice['lines'] ) && false !== strpos( $notice['lines'][1], 'is not a date a sale can be set to (the latest is ' . \FisHotel\Misc\Dates::us( Replay::sale_date_max( Clean_Room::today() ) ) . ') — ignored' ) && false === strpos( $notice['lines'][1], '01-01-00' ), json_encode( $notice ) );
+check( 'the notice after the redirect names it as a warning, with the dates a sale can be set to', 'warning' === $notice['type'] && 2 === count( $notice['lines'] ) && false !== strpos( $notice['lines'][1], 'cannot be a ready-to-ship date (the latest is ' . \FisHotel\Misc\Dates::us( Replay::sale_date_max( Clean_Room::today() ) ) . '), so it was not saved' ) && false === strpos( $notice['lines'][1], '01-01-00' ), json_encode( $notice ) );
 delete_transient( Admin::SALE_NOTICE . 6 );
 
 $st5 = fh_batch( '2026-10-01' );
@@ -415,7 +415,7 @@ $_POST  = $form( array( $d1 => array( 'date' => '', 'shown' => '2026-10-15' ) ),
 $r      = $admin->save_meta_box( 47, null, true, $s6 );
 check( 'a picker showing the batch date, emptied: no event, reported with the batch date and its fish order', 0 === $r['events'] && $before === $s6->event_count() && array( array( 'label' => 'Blue Test Wrasse (Tank ' . $tank1 . ')', 'date' => '2026-10-15', 'ref' => '2026-7' ) ) === $r['follows_batch'], json_encode( $r ) );
 $notice = get_transient( Admin::SALE_NOTICE . 6 );
-check( '… the notice after the redirect says where that date lives', is_array( $notice ) && 'warning' === $notice['type'] && array( 'Clean room: Blue Test Wrasse (Tank ' . $tank1 . ') follows the batch date (10-15-26) — change or clear it on fish order 2026-7 (Clean Room → Fish orders).' ) === $notice['lines'], json_encode( $notice ) );
+check( '… the notice after the redirect says where that date lives', is_array( $notice ) && 'warning' === $notice['type'] && array( 'Systems: Blue Test Wrasse (Tank ' . $tank1 . ') follows its fish order\'s ready-to-ship date (10-15-26) — change or clear it on fish order 2026-7 (Systems → Fish orders).' ) === $notice['lines'], json_encode( $notice ) );
 delete_transient( Admin::SALE_NOTICE . 6 );
 $r = Admin::save_product_sale_dates( $s6, 47, array( $d2 => array( 'date' => '', 'shown' => '' ) ), $today, $settings, 6 );
 check( '… an empty picker left empty is untouched: no report', array() === $r['follows_batch'] && 0 === $r['events'] );
@@ -462,7 +462,7 @@ $far = 0;
 foreach ( array(
 	'1126-10-30' => '10-30-1126: that year cannot be right — type the year like 26 or 2026. Nothing was changed.',
 	'1999-12-31' => '12-31-1999: that year cannot be right — type the year like 26 or 2026. Nothing was changed.',
-	'2028-10-20' => '10-20-28 is too far ahead: a sale date can be 10-19-28 at the latest. Nothing was changed.',
+	'2028-10-20' => '10-20-28 is too far ahead: a ready-to-ship date can be 10-19-28 at the latest. Nothing was changed.',
 	'9999-12-31' => '12-31-9999: that year cannot be right — type the year like 26 or 2026. Nothing was changed.',
 ) as $date => $why ) {
 	$r = Admin_Workbook::sale_date_request( $qs, $qraw( $date ), $today );
@@ -485,14 +485,14 @@ check( '… with its own date: that date; with no date at all: the suggestion', 
 check( 'the Stays tab with the prompt pre-filled and OK pressed: own_sale_date_check says "same" (nothing written)', 'same' === Replay::own_sale_date_check( Admin::sale_prompt_default( $qb ), $qb['sale_ready_override'], $today ) && 'same' === Replay::own_sale_date_check( Admin::sale_prompt_default( $qa ), $qa['sale_ready_override'], $today ) );
 
 check( 'both groups still in the Spa and on sale: ready_in_spa', true === $qa['ready_in_spa'] && true === $qb['ready_in_spa'] );
-check( 'the stays CSV state cell: "ready (still in the Spa)"; a cleared group for sale stays "ready"', 'ready (still in the Spa)' === Admin::csv_row( $qa )[7] && 'ready' === Admin::csv_row( array_merge( $qa, array( 'ready_in_spa' => false ) ) )[7] && 'in QT' === Admin::state_cell( array( 'state_label' => 'in QT' ) ) );
+check( 'the stays CSV state cell: "ready (still in the Spa)"; a cleared group for sale stays "ready"', 'in QT (ready date passed, still in QT)' === Admin::csv_row( $qa )[7] && 'ready' === Admin::csv_row( array_merge( $qa, array( 'ready_in_spa' => false, 'stand_area' => 'clean' ) ) )[7] && 'in QT' === Admin::state_cell( array( 'state_label' => 'in QT' ) ) );
 $xrows = Admin_Workbook::stays_rows( array( $qa ) );
-check( '… and the XLSX stays sheet the same', 'state' === $xrows[0][7] && 'ready (still in the Spa)' === $xrows[1][7], json_encode( $xrows ) );
+check( '… and the XLSX stays sheet the same', 'state' === $xrows[0][7] && 'in QT (ready date passed, still in QT)' === $xrows[1][7], json_encode( $xrows ) );
 
 $qstays = $qs->open_stays( array( 'order_id' => $qid ), $today, $settings );
 $qpanel = Admin_Workbook::batch_sale_panel( $qs->order( $qid ), $qstays, array(), $settings );
 check( 'the order page card counts the batch-dated groups still in the Spa and flags each own-dated one', 1 === $qpanel['applies'] && 1 === $qpanel['in_spa'] && 1 === count( $qpanel['own'] ) && true === $qpanel['own'][0]['in_spa'] && true === $qpanel['own'][0]['ready'], json_encode( $qpanel ) );
-check( '… and the line under the picker says so', 'Applies to 1 group still in tanks — for sale since 10-15-26. 1 of them is still in the Spa.' === Admin_Workbook::batch_sale_status( $qpanel, $today ) && 'Applies to 2 groups still in tanks — for sale since 10-15-26. 2 of them are still in the Spa.' === Admin_Workbook::batch_sale_status( array( 'applies' => 2, 'in_spa' => 2, 'open' => 2, 'date' => '2026-10-15' ), $today ) && 'Applies to 1 group still in tanks — for sale since 10-15-26.' === Admin_Workbook::batch_sale_status( array( 'applies' => 1, 'in_spa' => 0, 'open' => 1, 'date' => '2026-10-15' ), $today ) );
+check( '… and the line under the picker says so', 'Applies to 1 group still in tanks — ready to ship since 10-15-26. 1 of them is still in QT (Spa).' === Admin_Workbook::batch_sale_status( $qpanel, $today ) && 'Applies to 2 groups still in tanks — ready to ship since 10-15-26. 2 of them are still in QT (Spa).' === Admin_Workbook::batch_sale_status( array( 'applies' => 2, 'in_spa' => 2, 'open' => 2, 'date' => '2026-10-15' ), $today ) && 'Applies to 1 group still in tanks — ready to ship since 10-15-26.' === Admin_Workbook::batch_sale_status( array( 'applies' => 1, 'in_spa' => 0, 'open' => 1, 'date' => '2026-10-15' ), $today ) );
 
 $qs->record_event( $q2, array( 'type' => 'note', 'note' => Replay::NOTE_SALE_READY . '2026-11-30', 'event_at' => gmdate( 'Y-m-d H:i:s' ) ), $today, $settings );
 $building = array(
@@ -500,6 +500,6 @@ $building = array(
 	array( 'status' => 'active', 'occupants' => array( $qs->stay( $q2, $today, $settings ) ) ),
 );
 $bcount = Admin::totals( $building );
-check( 'the Board\'s building line (Admin::totals over its tanks, as the summary): two groups in the Spa, one past its batch date → 1 in QT, 1 for sale', 1 === $bcount['in_qt'] && 1 === $bcount['ready'] && 1 === $bcount['ready_in_spa'], json_encode( $bcount ) );
+check( 'the Board\'s building line (Admin::totals over its tanks, as the summary): two groups in the Spa, one past its batch date → 2 in QT (they stand in the Spa), one of them flagged', 2 === $bcount['in_qt'] && 0 === $bcount['ready'] && 1 === $bcount['ready_in_spa'], json_encode( $bcount ) );
 
 fh_finish();

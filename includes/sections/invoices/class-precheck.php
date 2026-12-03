@@ -645,7 +645,7 @@ class Precheck {
 				$group = $this->tanks->group_by_id( (int) $line['stay_id'] );
 				$other = isset( $reserved[ (int) $line['stay_id'] ] ) ? (int) $reserved[ (int) $line['stay_id'] ] : 0;
 				if ( ! $group ) {
-					$notes[ $index ][] = __( 'This tank group no longer exists in the Clean Room.', 'fishotel-misc-plugin' );
+					$notes[ $index ][] = __( 'This tank group no longer exists in Systems.', 'fishotel-misc-plugin' );
 				} elseif ( ! $group['open'] || $group['alive'] <= 0 ) {
 					$notes[ $index ][] = __( 'Nothing is alive in this tank group any more.', 'fishotel-misc-plugin' );
 				} elseif ( $group['alive'] < $qty ) {

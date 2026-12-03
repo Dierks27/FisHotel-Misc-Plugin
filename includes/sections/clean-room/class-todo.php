@@ -1137,7 +1137,7 @@ class Todo {
 				return array( 'error' => __( 'A temporary tank is its own water — tick it on that tank.', 'fishotel-misc-plugin' ) );
 			}
 			if ( ! $store->log_building( (int) $building['id'], $log ) ) {
-				return array( 'error' => __( 'That could not be saved.', 'fishotel-misc-plugin' ) );
+				return array( 'error' => __( 'That could not be saved. Try again.', 'fishotel-misc-plugin' ) );
 			}
 			return array(
 				/* translators: 1: to-do item, 2: building label */
@@ -1155,7 +1155,7 @@ class Todo {
 			return array( 'error' => $refused );
 		}
 		if ( ! $store->log_tank( (int) $tank['id'], $log ) ) {
-			return array( 'error' => __( 'That could not be saved.', 'fishotel-misc-plugin' ) );
+			return array( 'error' => __( 'That could not be saved. Try again.', 'fishotel-misc-plugin' ) );
 		}
 		return array(
 			/* translators: 1: to-do item, 2: tank label */
@@ -1212,7 +1212,7 @@ class Todo {
 		$detail = array();
 		if ( $flags > 0 ) {
 			/* translators: %d: copper flags */
-			$detail[] = sprintf( _n( '%d copper flag', '%d copper flags', $flags, 'fishotel-misc-plugin' ), $flags );
+			$detail[] = sprintf( _n( '%d copper warning', '%d copper warnings', $flags, 'fishotel-misc-plugin' ), $flags );
 		}
 		if ( '' !== $fast ) {
 			$detail[] = $fast;

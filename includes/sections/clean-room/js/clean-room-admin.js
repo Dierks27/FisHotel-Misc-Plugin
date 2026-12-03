@@ -68,26 +68,26 @@
 		}
 		if (op === 'clear') {
 			return {
-				title: titled(words.clearedTitle || 'Cleared date'),
-				help: words.clearedHelp || 'The day this group was cleared. "Not cleared" takes its cleared date away.',
+				title: titled(words.clearedTitle || 'Finished QT on'),
+				help: words.clearedHelp || 'The day this group finished QT (moved out of the Spa into a Clean Room tank). "Still in QT" removes the date.',
 				value: isYmd(data.cleared) ? data.cleared : (isYmd(data.today) ? data.today : ''),
 				min: isYmd(data.min) ? data.min : '',
 				max: isYmd(data.today) ? data.today : '',
-				clear: words.clearedNone || 'Not cleared'
+				clear: words.clearedNone || 'Still in QT'
 			};
 		}
 		if (op === 'ready') {
 			var batch = isYmd(data.batch) ? data.batch : '';
 			return {
-				title: titled(words.saleTitle || 'Sale date'),
+				title: titled(words.saleTitle || 'Ready to ship on'),
 				help: batch
-					? (words.saleHelpBatch || 'Pick this group\'s own sale date, or use the batch date (%s).').replace('%s', us(batch))
-					: (words.saleHelpNone || 'Pick this group\'s own sale date, or "No date" for none — the batch has no date yet.'),
+					? (words.saleHelpBatch || 'Pick this group\'s own ready-to-ship date, or use its fish order\'s date (%s).').replace('%s', us(batch))
+					: (words.saleHelpNone || 'Pick this group\'s own ready-to-ship date, or "No date" for none — its fish order has no date yet.'),
 				value: isYmd(data.value) ? data.value : '',
 				min: isYmd(data.min) ? data.min : '',
 				max: isYmd(data.max) ? data.max : '',
 				clear: batch
-					? (words.saleUseBatch || 'Use the batch date (%s)').replace('%s', us(batch))
+					? (words.saleUseBatch || 'Use the fish order\'s date (%s)').replace('%s', us(batch))
 					: (words.saleNone || 'No date')
 			};
 		}

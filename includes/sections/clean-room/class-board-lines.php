@@ -79,7 +79,7 @@ class Board_Lines {
 	 * @return string in_qt|cleared|ready|reserved|closed.
 	 */
 	public static function state_key( array $stay ) {
-		return Reserve::state( $stay )['key'];
+		return Reserve::state( $stay )['shown']; // The badge a person sees: never IN QT in a Clean Room tank.
 	}
 
 	/**
@@ -190,7 +190,7 @@ class Board_Lines {
 		foreach ( self::sort( $stays, $sizes ) as $stay ) {
 			$size  = Sizes::of( $stay, $sizes );
 			$state = self::state_key( $stay );
-			$spa   = ! empty( $stay['ready_in_spa'] );
+			$spa   = Reserve::late_in_spa( $stay );
 			$fish  = self::fish_key( $stay );
 			$key   = $fish . '|' . ( $size ? $size['slug'] : '' ) . '|' . $state . '|' . ( $spa ? '1' : '0' );
 			$date  = Replay::is_date( $stay['sale_ready_date'] ?? null ) ? (string) $stay['sale_ready_date'] : '';
@@ -282,7 +282,7 @@ class Board_Lines {
 			return '';
 		}
 		/* translators: %s: a day number, a range of them ("15–20") or "?" */
-		return sprintf( $qt ? __( 'QT day %s', 'fishotel-misc-plugin' ) : __( 'day %s', 'fishotel-misc-plugin' ), $days );
+		return sprintf( $qt ? __( 'day %s since arrival', 'fishotel-misc-plugin' ) : __( 'day %s', 'fishotel-misc-plugin' ), $days );
 	}
 
 	/**
@@ -325,16 +325,16 @@ class Board_Lines {
 			return '';
 		}
 		if ( 1 === count( $dates ) ) {
-			/* translators: %s: date */
-			$text = sprintf( __( 'on sale %s', 'fishotel-misc-plugin' ), Dates::us( $dates[0] ) );
+			/* translators: %s: the ready-to-ship day */
+			$text = sprintf( __( 'ready %s', 'fishotel-misc-plugin' ), Dates::us( $dates[0] ) );
 		} else {
 			/* translators: 1: the first sale date, 2: the last */
-			$text = sprintf( __( 'on sale %1$s – %2$s', 'fishotel-misc-plugin' ), Dates::us( $dates[0] ), Dates::us( $dates[ count( $dates ) - 1 ] ) );
+			$text = sprintf( __( 'ready %1$s – %2$s', 'fishotel-misc-plugin' ), Dates::us( $dates[0] ), Dates::us( $dates[ count( $dates ) - 1 ] ) );
 		}
 		$none = (int) ( $line['no_sale'] ?? 0 );
 		if ( $none > 0 ) {
 			/* translators: 1: "on sale <date>", 2: how many groups of the line have no sale date */
-			$text = sprintf( __( '%1$s · %2$d not set', 'fishotel-misc-plugin' ), $text, $none );
+			$text = sprintf( __( '%1$s · %2$d with no date yet', 'fishotel-misc-plugin' ), $text, $none );
 		}
 		return $text;
 	}

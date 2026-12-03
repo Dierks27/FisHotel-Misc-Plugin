@@ -148,7 +148,7 @@ class Layout {
 			case 'invoices':
 				return __( 'Build a customer\'s invoice by picking fish and publish it as the hidden product they pay; it is marked paid when its order is paid. Starts nothing by itself and sends no e-mail.', 'fishotel-misc-plugin' );
 			case 'requests':
-				return __( 'Fish people ask for through private links, followed through the Clean Room until the fish is ready. Switching it on starts a daily check that — with the Clean Room on — e-mails people by itself when their fish is ready (Settings → "By itself" turns that off).', 'fishotel-misc-plugin' );
+				return __( 'Fish people ask for through private links, followed through Systems (the tanks) until the fish is ready. Switching it on starts a daily check that — with Systems on — e-mails people by itself when their fish is ready (Settings → "By itself" turns that off).', 'fishotel-misc-plugin' );
 			case 'lost-fish':
 				return __( 'When a fish a customer already paid for is lost: a case with every choice and an e-mail that waits for your click. Switching it on starts an hourly check that sends one reminder to a customer who has not answered after 2 days (Settings; 0 = none) — the first e-mail always waits for you.', 'fishotel-misc-plugin' );
 			case 'packing':

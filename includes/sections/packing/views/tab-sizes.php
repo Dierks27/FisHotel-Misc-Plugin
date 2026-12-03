@@ -32,14 +32,14 @@ foreach ( $fh_map as $fh_slug => $fh_bag_id ) {
 
 if ( Size_List::SOURCE_CLEAN_ROOM === $standard['source'] && Size_List::KIND_ATTRIBUTE === $standard['kind'] ) {
 	/* translators: 1: attribute label, 2: attribute taxonomy */
-	$fh_source = sprintf( __( 'The sizes are the terms of the product attribute "%1$s" (%2$s) — the list the Clean Room section uses, in the attribute\'s own order.', 'fishotel-misc-plugin' ), $standard['label'], $standard['attribute'] );
+	$fh_source = sprintf( __( 'The sizes are the terms of the product attribute "%1$s" (%2$s) — the list the Systems section uses, in the attribute\'s own order.', 'fishotel-misc-plugin' ), $standard['label'], $standard['attribute'] );
 } elseif ( Size_List::SOURCE_CLEAN_ROOM === $standard['source'] ) {
-	$fh_source = __( 'The sizes are the plain list typed under Clean Room → Settings → Sizes (no product attribute with "size" in its name exists). The map then answers for lines that carry such a size; product variations cannot be matched to it.', 'fishotel-misc-plugin' );
+	$fh_source = __( 'The sizes are the plain list typed under Systems → Settings → Sizes (no product attribute with "size" in its name exists). The map then answers for lines that carry such a size; product variations cannot be matched to it.', 'fishotel-misc-plugin' );
 } elseif ( Size_List::SOURCE_ATTRIBUTE === $standard['source'] ) {
 	/* translators: 1: attribute label, 2: attribute taxonomy */
-	$fh_source = sprintf( __( 'The sizes are the terms of the product attribute "%1$s" (%2$s), found by its name (the Clean Room section is switched off, so this section looked for it itself).', 'fishotel-misc-plugin' ), $standard['label'], $standard['attribute'] );
+	$fh_source = sprintf( __( 'The sizes are the terms of the product attribute "%1$s" (%2$s), found by its name (the Systems section is switched off, so this section looked for it itself).', 'fishotel-misc-plugin' ), $standard['label'], $standard['attribute'] );
 } else {
-	$fh_source = __( 'No list of sizes is available: there is no product attribute with "size" in its name, and the Clean Room section (which can hold a typed list) is switched off. A Bag size can still be set on each variation by hand.', 'fishotel-misc-plugin' );
+	$fh_source = __( 'No list of sizes is available: there is no product attribute with "size" in its name, and the Systems section (which can hold a typed list) is switched off. A Bag size can still be set on each variation by hand.', 'fishotel-misc-plugin' );
 }
 ?>
 <div class="fishotel-misc-card fh-pack-card">
@@ -50,8 +50,8 @@ if ( Size_List::SOURCE_CLEAN_ROOM === $standard['source'] && Size_List::KIND_ATT
 	<p class="fishotel-misc-card-desc"><?php echo esc_html( $fh_source ); ?></p>
 	<?php if ( Size_List::SOURCE_CLEAN_ROOM === $standard['source'] ) : // One home per list: the sizes are the Clean Room's. ?>
 		<p class="fishotel-misc-card-desc">
-			<?php esc_html_e( 'The size list lives in the Clean Room: add or rename a size there. This table only says which bag each size goes in.', 'fishotel-misc-plugin' ); ?>
-			<a href="<?php echo esc_url( admin_url( 'admin.php?page=fishotel-misc-clean-room&tab=settings' ) . '#fishotel-cleanroom-sizes' ); ?>"><?php esc_html_e( 'Open Clean Room → Settings → Sizes', 'fishotel-misc-plugin' ); ?> &rarr;</a>
+			<?php esc_html_e( 'The size list lives in Systems: add or rename a size there. This table only says which bag each size goes in.', 'fishotel-misc-plugin' ); ?>
+			<a href="<?php echo esc_url( admin_url( 'admin.php?page=fishotel-misc-clean-room&tab=settings' ) . '#fishotel-cleanroom-sizes' ); ?>"><?php esc_html_e( 'Open Systems → Settings → Sizes', 'fishotel-misc-plugin' ); ?> &rarr;</a>
 		</p>
 	<?php endif; ?>
 	<p class="fishotel-misc-card-desc">
