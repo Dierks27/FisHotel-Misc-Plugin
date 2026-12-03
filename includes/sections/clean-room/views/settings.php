@@ -36,6 +36,8 @@ use FisHotel\Misc\Sections\Clean_Room\Clean_Room;
 use FisHotel\Misc\Sections\Clean_Room\Costing;
 use FisHotel\Misc\Sections\Clean_Room\Feeding;
 use FisHotel\Misc\Sections\Clean_Room\Layout;
+use FisHotel\Misc\Sections\Clean_Room\Line_Dates;
+use FisHotel\Misc\Sections\Clean_Room\Line_Dates_Shop;
 use FisHotel\Misc\Sections\Clean_Room\Protocol;
 use FisHotel\Misc\Sections\Clean_Room\Public_Store;
 use FisHotel\Misc\Sections\Clean_Room\Reserve;
@@ -129,10 +131,37 @@ $fh_from_attr = Sizes::SOURCE_ATTRIBUTE === $fh_standard['source'];
 			<div class="fh-cr-field fh-cr-field--row">
 				<div>
 					<span class="fh-cr-label"><?php esc_html_e( 'Show real quarantine dates on fish pages', 'fishotel-misc-plugin' ); ?></span>
-					<p class="fishotel-misc-card-desc"><?php esc_html_e( 'On: once a fish is ready to ship, its green box on the fish page shows the day it was received and its ready-to-ship date, and a Coming Soon fish in its observation week says "In Observation". A fish the records cannot vouch for keeps today\'s box. Off: every fish page shows today\'s box and panel. Leave this off until the page-cache check is done.', 'fishotel-misc-plugin' ); ?></p>
+					<p class="fishotel-misc-card-desc"><?php esc_html_e( 'On: once a fish is ready to ship, its green box on the fish page shows the day it was received and its ready-to-ship date, a Coming Soon fish in its observation week says "In Observation", and each fish line of a customer\'s invoice on the website shows its Received, Finished QT and Ready to ship days. A fish the records cannot vouch for keeps today\'s box. Off: every fish page shows today\'s box and panel, and invoice lines show no days. Leave this off until the page-cache check is done.', 'fishotel-misc-plugin' ); ?></p>
 				</div>
 				<label class="fishotel-misc-toggle">
 					<input type="checkbox" name="<?php echo esc_attr( Public_Store::SETTING ); ?>" value="1" <?php checked( ! empty( $settings[ Public_Store::SETTING ] ) ); ?>>
+					<span class="slider"></span>
+				</label>
+			</div>
+			<?php
+			$fh_origins = Line_Dates_Shop::origin_list( $store ); // What customers would read, each once.
+			$fh_hidden  = Line_Dates_Shop::origin_hidden( $store ); // A box or section label: never shown.
+			?>
+			<div class="fh-cr-field fh-cr-field--row">
+				<div>
+					<span class="fh-cr-label"><?php esc_html_e( 'Show where fish came from (origin) to customers', 'fishotel-misc-plugin' ); ?></span>
+					<p class="fishotel-misc-card-desc"><?php esc_html_e( 'On: while the quarantine dates are shown, each invoice line on the website (invoice page, cart, checkout, order pages) also says where its fish came from — the "Origin" of the fish order its fish group came from (Systems → Fish orders). Nothing else from the fish order is ever shown. Never in e-mails or the PDF. Off: no origin anywhere.', 'fishotel-misc-plugin' ); ?></p>
+					<p class="fishotel-misc-card-desc fh-cr-origins">
+						<strong><?php esc_html_e( 'What customers would read:', 'fishotel-misc-plugin' ); ?></strong>
+						<?php if ( $fh_origins ) : ?>
+							<?php echo esc_html( implode( ' · ', $fh_origins ) ); ?>
+						<?php else : ?>
+							<?php esc_html_e( 'no fish order has an origin yet.', 'fishotel-misc-plugin' ); ?>
+						<?php endif; ?>
+						<?php if ( $fh_hidden ) : ?>
+							<br><strong><?php esc_html_e( 'Never shown (a box or section, not a place):', 'fishotel-misc-plugin' ); ?></strong>
+							<?php echo esc_html( implode( ' · ', $fh_hidden ) ); ?>
+						<?php endif; ?>
+						<br><?php esc_html_e( 'The order import also fills this field from a sheet\'s origin, section or box/section column, so a box or section label can land here; those are never shown. A long place is cut at a word, with "…". If a value is not where the fish came from, change it on that fish order.', 'fishotel-misc-plugin' ); ?>
+					</p>
+				</div>
+				<label class="fishotel-misc-toggle">
+					<input type="checkbox" name="<?php echo esc_attr( Line_Dates::ORIGIN_SETTING ); ?>" value="1" <?php checked( ! empty( $settings[ Line_Dates::ORIGIN_SETTING ] ) ); ?>>
 					<span class="slider"></span>
 				</label>
 			</div>

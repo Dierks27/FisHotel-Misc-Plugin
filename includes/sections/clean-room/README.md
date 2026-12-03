@@ -90,6 +90,16 @@ cleared, sale date, check-in) where it describes code; the screens say:
   temporary tank read without its setup) follows the status, as before.
 - The Board has a fold-out **What the tags mean** with each badge and its
   sentence, and every badge carries the same sentence as its tooltip.
+- **What a customer reads on an invoice line** (website only, never an
+  e-mail or the PDF; see *Invoice dates* below): four pills that always
+  look the same — **Received**, **Finished QT**, **Ready to ship** and
+  where the fish came from. A day still to come shows its planned day
+  (Finished QT: Received + the plan's "Move to the Clean Room" step;
+  Ready to ship: the set day, else the suggested day). The switch is
+  *Show real quarantine dates on fish pages*; the origin has its own,
+  *Show where fish came from (origin) to customers*, both under
+  **Systems → Settings**. The answer's internal keys keep the code's
+  names (`checked_in`, `finished_qt`, `ready`); none says "release".
 
 ## How Jeff runs the room (the rules the code follows)
 
@@ -3693,6 +3703,187 @@ off until the page-cache check is done. The
 moment is a copy made once by the button; it does not follow a sale date
 by itself.
 
+### Invoice dates (0.46.30; built as 0.46.28): `fishotel_cleanroom_order_dates()` / `fishotel_cleanroom_invoice_dates()`
+
+Customers who bought a fish ahead look at their invoice, not the shop. The
+theme (1.35.0 and later) prints beside each fish line of an invoice, on the
+website only (never in an e-mail or the PDF), that customer's OWN fish's
+three days in the owner's words — **Received**, **Finished QT**, **Ready to
+ship** — and, when the owner shows it, where the fish came from. The word
+"release" is in nothing a customer reads, the answer included.
+It does **not** read the fish page's answer above for this: that answer
+counts only fish nobody holds, so once the customer's fish were reserved
+a line showed ANOTHER group's days, or nothing (theme 1.34.0 parked it for
+that reason).
+
+```php
+$dates = function_exists( 'fishotel_cleanroom_order_dates' ) ? fishotel_cleanroom_order_dates( $order_id ) : null;
+$dates = function_exists( 'fishotel_cleanroom_invoice_dates' ) ? fishotel_cleanroom_invoice_dates( $invoice_product_id ) : null;
+```
+
+**Null = say nothing anywhere**: "Show real quarantine dates on fish pages"
+is off (the same one switch as the fish pages), the Systems section is
+off, or anything went wrong. Decided from the settings before any query:
+with the switch off nothing is read at all. Ask once per order / invoice
+and request (the answer is kept for the rest of the request).
+
+Otherwise an array, often empty, of key => line answer. A line with no
+entry gets nothing.
+
+| Asked for | Keys |
+|---|---|
+| an order | `"<item id>"` for an invoice fish line of its own (`_fh_invoice_fish`); `"<item id>:<n>"` for a fish of an invoice kept as ONE line (n = its row's index in that item's `_fh_invoice_lines` JSON, a credit or note before it counted) |
+| an invoice product | `"<n>"` = the row's index in the product's `_fh_invoice_lines` JSON |
+
+PHP keeps a key of digits only as an integer: look it up as
+`$dates[ (string) $key ]`. Never keyed: ordinary shop lines, the
+"Adjustment", credits, notes. `[]` for a cancelled, refunded, failed or
+draft order, a combined box (`_fishotel_is_fulfillment`), a hand-made
+invoice's own page before it is bought, an invoice while the Invoices
+section is off and nobody has bought it.
+
+A line answer — exactly these keys, in this order, nothing else (no group,
+tank, batch, supplier, cost, count, order or customer):
+
+```
+name                 the line's own name as it stands on the invoice / order (tags dropped,
+                     entities decoded): the theme prints the answer only when it is its line's
+state                ready | in_quarantine | checked_in   (the strict rule below; "ready" = was "released")
+checked_in           [ Y-m-d, … ]  Received: every check-in day of the line's groups, oldest first (>= 1)
+finished_qt          Y-m-d | null  Finished QT: the day the group(s) were cleared — or
+finished_qt_planned  Y-m-d | null  the planned day, while it has not come (never both; both null
+                                   when no plan applies)
+ready                Y-m-d | null  Ready to ship: the sale day, state "ready" only — or
+ready_planned        Y-m-d | null  the planned day, every other state
+origin               [ string, … ] where the fish came from, distinct, cleaned; [] = nothing to say
+```
+
+**The three days** (each day's planned twin is shown while it has not come;
+the theme draws both the same — only its title says "(planned)"):
+
+| Day | Came (by the records) | Still to come: the planned day |
+|---|---|---|
+| Received | the group's check-in day | — |
+| Finished QT | the group's cleared day, when it was cleared (on or after check-in) by today — for a line that left, by the day it went | check-in + the day of the plan's step that moves the fish into the Clean Room ("Move to the Clean Room", "Bath, then move to the Clean Room", "Move to CR"; the first one by day; day 1 = check-in) — a plan with no such step (Trifecta, a plan of the owner's own): the day the plan ends (its last step's last day; the daily feeding and a repeat with no end left out). The plan the group follows: a temporary tank's setup (its own steps, from its own start day — but never a day before the check-in: a setup started long before the fish came counts from the check-in), else the plan its tank's building runs (Settings → Layout, else the default plan); no tank known → the default plan. A plan that gives no day at all (feeding only) → no day, never a guess |
+| Ready to ship | the sale day, when the fish page's strict rule says so (state `ready`, below) | the group's set day (its own, else its fish order's "Ready to ship") — when it is not before the check-in — else the suggested day (check-in + the *Suggested ready-to-ship date* days); a Coming Soon fish in its observation week: its moment's day. Also a day already past when the records cannot vouch for it (the owner: no hole in the information; see *Owner question* below) |
+
+**A line that has left** (shipped, completed, picked up) shows the days as
+they stood on the day its fish went, never what the group did after (review
+of the three days, finding 1): Finished QT is the cleared day only when the
+group was cleared by that day, else the planned day of the plan it followed
+in the tank it was in that day (from its moves); Ready to ship is the sale
+day only when the strict rule said ready that day, else the planned day from
+the sale-day notes written by that day (`Store::sale_note_events()`, read in
+one query and only when a line has left; the fish order's own "Ready to ship"
+keeps no history, so a change there after the fish went does show). A
+shipped line from a QT tank therefore shows its planned days, in the same
+look as every day.
+
+**Owner question (open):** a planned day that has passed while the fish is
+still in QT (the plan said 11-04, the group is not cleared on 12-02) shows
+as "Finished QT 11-04"; only its title says "(planned)", and phones show no
+title. The owner asked for all four pills always, in one look ("Don't even
+change it … I want the client to have" the information); the alternatives
+are to show a planned day only while it is ahead, or to word an overdue one
+differently.
+
+**Where the fish came from** (`origin`): the "Origin" of the fish order the
+group was checked in from (stays → order line → Fish orders), read by
+`Store::stay_origins()` — one query, that one column only. Shown while the
+setting **Show where fish came from (origin) to customers** is on (on by
+default; under it the Settings tab lists every origin customers would
+read, and under that the values it never shows). Cleaned by
+`Line_Dates::origin()`: a script's or style's text dropped with its tags,
+tags dropped, spaces folded; a **box or section label is never shown**
+("BOX NO 3", "Box 12", "Section B", "box/section 4", "#7", a bare number —
+`Line_Dates::ORIGIN_LABEL`); cut at a word with "…" to at most 40
+characters (the theme cuts the same way, so it never cuts again). A group
+with no fish order, or an order with no origin: nothing. A line's places
+are listed in the order its groups were received. What the field really holds: the owner types it on the fish order,
+and the order import (Import lines) fills it from a sheet's `origin`,
+`section`, `country`, `origin / section` or `box/section` column, or a box
+heading such as "BOX NO 3 — <origin>"; box rates and remembered box shares
+are keyed by supplier + origin. So it is usually a place (a country,
+station or island), but it can be a box or section label: those are never
+shown, and the Settings tab names them under the setting (*Never shown (a
+box or section, not a place)*) so the owner can put a place on that fish
+order.
+
+**Which group a line is** (`Line_Dates::groups()`): its reservation
+(`_fh_stay`, or `_fh_stay_<n>` for a fish of a kept-whole invoice) when it
+places every fish the line still has — also over a different Invoices
+link, because the owner's correction on the Board or a hold by hand is the
+truth; else the group the invoice was built from in the Invoices section
+(an order still Pending payment, a storefront checkout before the next
+back-office read); else **nothing** — never "the earliest free group" and
+never a match by name: that would be a guess at somebody else's fish. A
+hand-made invoice names no group, so its lines get days only once paid and
+placed in their tanks. On the invoice's own page before it is bought,
+only the Invoices link counts: a JSON row is paired with the Invoices line
+it was written from (the same place in the list, as `Lines::theme_rows()`
+writes them — a discount is a row too — and the same name), else no entry;
+and a line only linked to a group that has fewer fish than the line (a
+link of 2 to a group of 1) gets nothing. A group re-identified as another
+fish after the line was linked to it (the line's link names one shop
+product, the group now another) says nothing for that line — never another
+fish's days (`Line_Dates::same_fish()`).
+
+**Once the invoice is bought** (the theme's `_fh_invoice_order_id`, else
+`_fh_invoice_pending_order_id`, names an order that is not cancelled or
+failed), its own page answers from THAT order: the k-th fish row of the
+invoice's JSON is the k-th fish line the theme wrote onto the order for it
+(`_fh_invoice_product_id`; a kept-whole line's own JSON rows), with the
+same name — so the owner's picks, splits and shipments show on the invoice
+page exactly as on the order page. When the order has not as many fish
+lines as the invoice has fish rows: nothing (never a guess). A refunded
+order: nothing. Cancelled or failed: the invoice is for sale again and
+goes back to the groups it was built from. (0.46.28 review fix: before
+this, the invoice page kept the Invoices link's group after payment.)
+
+**One group** (`Line_Dates::group()`; check-in unknown → nothing):
+
+| The group | The line says |
+|---|---|
+| the fish page's strict "released" rule (moved into clean water on a day after check-in, stayed there, sale date come, at least 28 days after check-in) | ready, on the sale date |
+| a Coming Soon fish in its observation week | in quarantine, expected the Coming Soon day |
+| in a QT tank, or in clean water and not released yet | in quarantine, expected the sale date — or, with none chosen, check-in + Sale-ready days — when that day is at least 28 days after check-in and not past; else no expected day |
+| anything the records cannot vouch for (went back to a QT tank, a short stay, no sale date after 28 days, …) | checked in only |
+| closed or no fish alive, the line not gone (the fish died) | nothing |
+| the line has LEFT (shipped, completed, picked up, in another box) and the `sold` event of its fish is written | history: released on the sale date only when the group was **cleared** out of quarantine on or before the day its fish came out (the event's day), the sale date is on or after the clearing, at least 28 days after check-in and not after that day; else checked in only — never "expected" |
+| the line has LEFT but the `sold` event is not written yet (WooCommerce sends the "completed" e-mail before the fish are taken out) | the group closed or empty: nothing (the fish died); else the fish page's strict rule above, as of the day the fish go — the ship day the event will carry (the day before the delivery date, when that is today or up to two days back, as `Reserve::shipped_at()`), else today: released only when that rule says released and the sale date is not after that day; else checked in only. A fish still in a QT tank is never "released" in an e-mail |
+
+**A line over two or more groups** is one line (it ships together, so its
+latest fish governs): every check-in day; all ready → ready on the
+latest; every other one in quarantine → in quarantine; else checked in; any
+group with nothing → nothing. Finished QT: the latest day of all, reached
+only when every group was cleared, none when any group has no day. Ready
+to ship (planned): the latest of every group's day. The origins: each
+group's, distinct.
+
+It is worked out at every call (once per request), so a changed check-in /
+sale / cleared date, a swap on the Board, a death, a refund and a move
+into clean water show on the next page view — nothing is stored that could
+go stale. If only some fish of a shared group die, the Clean Room cannot
+tell whose they were: the line keeps its days until the owner refunds or
+swaps it. It never writes and never reserves (no reservation pass from a
+customer's page).
+
+Cost, switch on: an order is read as the reservation reads it (its lines,
+the Invoices link, ShipTracker's shipments — read once, not twice), then
+ONE read of its groups (`Store::stays_by_ids()`, which trusts the
+installed table version instead of eleven `SHOW TABLES`), the tanks, the
+groups' moves, the buildings (only when a group is not cleared yet: its
+plan), the origins (`Store::stay_origins()`, only while the setting is
+on), the fish products' meta in one `update_meta_cache()` and —
+only when a line has left — the events that took its fish out. An invoice
+not bought yet: the Invoices section's lines, then the same group reads; a
+bought one: its order's reads.
+
+Files: `class-line-dates.php` (pure), `class-line-dates-shop.php` (the
+edge), `Clean_Room::order_dates()` / `invoice_dates()` and the two
+functions at the foot of `class-clean-room.php`. Test:
+`tests/line-dates-test.php`.
+
 ## How an order becomes stays
 
 Every stay carries `supplier`, `order_ref`, `landed_cost` and
@@ -3799,12 +3990,18 @@ clean-room/
 │                           fishotel_cleanroom_todo() + the fishotel_cleanroom_todo filter, the
 │                           line the Today section shows (fishotel_today_lines), and
 │                           fishotel_cleanroom_public_facts() + its filter and
-│                           fishotel_cleanroom_size_key() (the fish page's stored answer)
+│                           fishotel_cleanroom_size_key() (the fish page's stored answer), and
+│                           fishotel_cleanroom_order_dates() / _invoice_dates() (0.46.28)
 ├── class-public-facts.php  PURE: a product's public answer per size (released / observation /
 │                           in_quarantine / waiting / mixed and four dates, nothing else), the
 │                           admin line of the product box, the Coming Soon reminder of a sale-date save
 ├── class-public-store.php  its edge: the inputs, the stored option, the re-work at shutdown / hourly /
 │                           daily 00:10, the waiting list, the hooks, the purge of a changed answer
+├── class-line-dates.php    PURE: an invoice line's own quarantine days — its group(s) (reservation,
+│                           else the Invoices link, else none), one group judged, a line over several
+│                           groups, the answer's allow-list, the invoice JSON rows paired with their lines
+├── class-line-dates-shop.php  its edge: one order / one invoice read at a time (behind the switch),
+│                           the groups in one read, kept for the request
 ├── class-store.php         the ONLY $wpdb file: eleven tables, seed, stays / events / logs, record_event
 │                           (append + replay), splits, species search + candidates, aliases, facts,
 │                           the species master, the orders and their lines, stay figures, the box

@@ -847,6 +847,20 @@ class Store {
 	}
 
 	/**
+	 * The storefront's shortcut for tables_exist(): when the installed
+	 * version (autoloaded, no query) is this one, the tables are there —
+	 * install() writes it only once it has seen every table and column.
+	 * Spares the eleven SHOW TABLES queries on a customer's page (the
+	 * invoice dates, stays_by_ids()). Anything else: tables_exist() checks
+	 * as before.
+	 */
+	public static function trust_installed() {
+		if ( null === self::$tables_exist && function_exists( 'get_option' ) && self::DB_VERSION === get_option( self::DB_VERSION_OPTION ) ) {
+			self::$tables_exist = true;
+		}
+	}
+
+	/**
 	 * Whether every table exists (memoised). A false answer makes every
 	 * other method a no-op.
 	 *
@@ -1694,6 +1708,53 @@ class Store {
 	}
 
 	/**
+	 * Stays by their ids, open and closed, in ONE query on the primary
+	 * key — what an invoice line's quarantine dates read (Line_Dates_Shop):
+	 * the groups the lines of one order or invoice are in.
+	 *
+	 * @param int[]  $ids      Stay ids.
+	 * @param string $today    Site date.
+	 * @param array  $settings Settings.
+	 * @return array<int, array> Stay id => hydrated stay (ids that are no stay are left out).
+	 */
+	public function stays_by_ids( array $ids, $today, array $settings ) {
+		$ids = array_values(
+			array_unique(
+				array_filter(
+					array_map( 'intval', $ids ),
+					static function ( $id ) {
+						return $id > 0;
+					}
+				)
+			)
+		);
+		$ids = array_slice( $ids, 0, 500 );
+		if ( ! $ids ) {
+			return array();
+		}
+		self::trust_installed();
+		if ( ! self::tables_exist() ) {
+			return array();
+		}
+
+		global $wpdb;
+
+		try {
+			$rows = $wpdb->get_results( self::stay_select() . ' WHERE s.id IN (' . implode( ',', $ids ) . ')', ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- integers only.
+		} catch ( \Throwable $e ) {
+			return array();
+		}
+
+		$out = array();
+		foreach ( is_array( $rows ) ? $rows : array() as $row ) {
+			$stay                     = self::hydrate_stay( $row, $today, $settings );
+			$out[ (int) $stay['id'] ] = $stay;
+		}
+
+		return $out;
+	}
+
+	/**
 	 * One stay with its events.
 	 *
 	 * @param int    $id       Stay id.
@@ -1932,6 +1993,37 @@ class Store {
 		try {
 			$rows = $wpdb->get_results(
 				self::event_select() . " WHERE e.type = 'move' AND e.stay_id IN (" . implode( ',', $stay_ids ) . ') ORDER BY e.event_at ASC, e.id ASC LIMIT 10000', // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- integers only.
+				ARRAY_A
+			);
+		} catch ( \Throwable $e ) {
+			return array();
+		}
+
+		return array_map( array( self::class, 'hydrate_event' ), is_array( $rows ) ? $rows : array() );
+	}
+
+	/**
+	 * The sale-day notes ("sale_ready:YYYY-MM-DD", "sale_ready:" = cleared)
+	 * of a set of stays, oldest first — what an invoice line that has left
+	 * reads to show the sale day as it stood on the day its fish went
+	 * (Line_Dates_Shop). One query on the stay_id key, at most 500 stays.
+	 *
+	 * @param int[] $stay_ids Stay ids.
+	 * @return array[] Hydrated events.
+	 */
+	public function sale_note_events( array $stay_ids ) {
+		$stay_ids = array_slice( array_values( array_unique( array_filter( array_map( 'intval', $stay_ids ), static function ( $id ) {
+			return $id > 0;
+		} ) ) ), 0, 500 );
+		if ( ! self::tables_exist() || ! $stay_ids ) {
+			return array();
+		}
+
+		global $wpdb;
+
+		try {
+			$rows = $wpdb->get_results(
+				self::event_select() . " WHERE e.stay_id IN (" . implode( ',', $stay_ids ) . ") AND e.type = 'note' AND e.note LIKE 'sale_ready:%' ORDER BY e.event_at ASC, e.id ASC LIMIT 10000", // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- integers only.
 				ARRAY_A
 			);
 		} catch ( \Throwable $e ) {
@@ -4844,6 +4936,38 @@ class Store {
 		}
 
 		return array_map( 'strval', is_array( $rows ) ? $rows : array() );
+	}
+
+	/**
+	 * The "Origin" of each group's fish order (stays → its order line → the
+	 * order), for the invoice line dates. ONE query, and only that one
+	 * column: never the supplier, the ref, a cost or a note. A group with no
+	 * fish order, or an order with no origin, is left out.
+	 *
+	 * @param int[] $ids Stay ids.
+	 * @return array<int, string> Stay id => origin as stored.
+	 */
+	public function stay_origins( array $ids ) {
+		$ids = array_values( array_unique( array_filter( array_map( 'intval', $ids ), static function ( $id ) {
+			return $id > 0;
+		} ) ) );
+		if ( ! $ids ) {
+			return array();
+		}
+		$ids = array_slice( $ids, 0, 500 );
+
+		global $wpdb;
+
+		try {
+			$rows = $wpdb->get_results( 'SELECT s.id AS stay_id, o.origin AS origin FROM ' . self::table( 'stays' ) . ' s INNER JOIN ' . self::table( 'order_lines' ) . ' ol ON ol.id = s.order_line_id INNER JOIN ' . self::table( 'orders' ) . " o ON o.id = ol.order_id WHERE o.origin <> '' AND s.id IN (" . implode( ',', $ids ) . ')', ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- ints only.
+		} catch ( \Throwable $e ) {
+			return array();
+		}
+		$out = array();
+		foreach ( is_array( $rows ) ? $rows : array() as $row ) {
+			$out[ (int) $row['stay_id'] ] = (string) $row['origin'];
+		}
+		return $out;
 	}
 
 	/**

@@ -58,6 +58,14 @@
  *   - class-reserve-shop.php  its edge: the reservation on the order item,
  *                           the order hooks, the hourly sweep, the events,
  *                           the not-found list.
+ *   - class-line-dates.php  PURE: an invoice line's own quarantine days (the
+ *                           group it is reserved in, else the group the
+ *                           invoice was built from): checked in, expected
+ *                           release, released — dates only.
+ *   - class-line-dates-shop.php  its edge: one order or invoice read at a
+ *                           time, behind "Show real quarantine dates on fish
+ *                           pages" (fishotel_cleanroom_order_dates() /
+ *                           _invoice_dates()).
  *   - class-parser.php      PURE: a spoken / typed phrase → structured
  *                           preview (verbs incl. loss / shipped / copper,
  *                           number words, tank references, fuzzy species
@@ -243,6 +251,8 @@ namespace FisHotel\Misc\Sections\Clean_Room {
 			require_once self::path() . 'class-reserve-shop.php';
 			require_once self::path() . 'class-public-facts.php';
 			require_once self::path() . 'class-public-store.php';
+			require_once self::path() . 'class-line-dates.php';
+			require_once self::path() . 'class-line-dates-shop.php';
 			require_once self::path() . 'class-parser.php';
 			require_once self::path() . 'class-qr.php';
 			require_once self::path() . 'class-costing.php';
@@ -681,6 +691,70 @@ namespace FisHotel\Misc\Sections\Clean_Room {
 		}
 
 		/**
+		 * The quarantine days of an order's invoice fish lines (see
+		 * fishotel_cleanroom_order_dates()). Null — decided from the
+		 * autoloaded settings, before any query — while the section is
+		 * switched off, while "Show real quarantine dates on fish pages"
+		 * is off, and on any error.
+		 *
+		 * @param int $order_id Order id.
+		 * @return array|null
+		 */
+		public static function order_dates( $order_id ) {
+			if ( ! self::$booted ) {
+				return null;
+			}
+			try {
+				$settings = Settings::get();
+				if ( ! Public_Store::enabled( $settings ) ) {
+					return null;
+				}
+				return Line_Dates_Shop::order_dates( (int) $order_id, $settings );
+			} catch ( \Throwable $e ) {
+				return null;
+			}
+		}
+
+		/**
+		 * Whether the quarantine dates are shown (see
+		 * fishotel_cleanroom_dates_shown()).
+		 *
+		 * @return bool
+		 */
+		public static function dates_shown() {
+			if ( ! self::$booted ) {
+				return false;
+			}
+			try {
+				return (bool) Public_Store::enabled( Settings::get() );
+			} catch ( \Throwable $e ) {
+				return false;
+			}
+		}
+
+		/**
+		 * The quarantine days of an invoice product's fish lines (see
+		 * fishotel_cleanroom_invoice_dates()) — null as order_dates().
+		 *
+		 * @param int $product_id The invoice's product.
+		 * @return array|null
+		 */
+		public static function invoice_dates( $product_id ) {
+			if ( ! self::$booted ) {
+				return null;
+			}
+			try {
+				$settings = Settings::get();
+				if ( ! Public_Store::enabled( $settings ) ) {
+					return null;
+				}
+				return Line_Dates_Shop::invoice_dates( (int) $product_id, $settings );
+			} catch ( \Throwable $e ) {
+				return null;
+			}
+		}
+
+		/**
 		 * Filter callback: apply_filters( 'fishotel_cleanroom_public_facts', null, $product_id ).
 		 *
 		 * @param mixed $value      Incoming value (null unless something answered first).
@@ -794,6 +868,97 @@ namespace {
 		 */
 		function fishotel_cleanroom_public_facts( $product_id ) {
 			return \FisHotel\Misc\Sections\Clean_Room\Clean_Room::public_facts( (int) $product_id );
+		}
+	}
+
+	if ( ! function_exists( 'fishotel_cleanroom_order_dates' ) ) {
+		/**
+		 * The quarantine days of the customer's OWN fish on an order's
+		 * invoice lines — what the theme prints beside each line of an
+		 * invoice on the WEBSITE (order pages, invoice page, cart, checkout;
+		 * never in an e-mail or the PDF). Each
+		 * line speaks of the tank group(s) that line itself is in (its
+		 * reservation, else the group the invoice was built from in the
+		 * Invoices section), never of other fish of that kind.
+		 *
+		 * Guard it with function_exists() (Misc 0.46.28 and later). Ask
+		 * it once per order and request.
+		 *
+		 * NULL = say nothing anywhere: "Show real quarantine dates on fish
+		 * pages" is off, the Clean Room section is off, or anything went
+		 * wrong. Decided before any query: with the switch off it runs
+		 * none.
+		 *
+		 * Otherwise an array (often empty) of key => line answer, for the
+		 * lines that have one; a line with no entry gets nothing. Keys:
+		 * "<item id>" for an invoice fish line of its own (order item meta
+		 * _fh_invoice_fish), "<item id>:<n>" for a fish row of an invoice
+		 * kept as ONE line (n = the row's index in that item's
+		 * _fh_invoice_lines JSON). PHP keeps a key made of digits only as
+		 * an integer: read it as $dates[ (string) $item_id ]. Ordinary
+		 * shop lines, the "Adjustment", credits and notes are never keyed;
+		 * a cancelled, refunded, failed or draft order, and a combined box
+		 * (_fishotel_is_fulfillment), get [].
+		 *
+		 * A line answer, exactly these keys in this order:
+		 *
+		 *   [ 'name'                => string,   the line's own name (the theme checks it)
+		 *     'state'               => 'ready' | 'in_quarantine' | 'checked_in',
+		 *     'checked_in'          => [ 'Y-m-d', ... ],  Received: every check-in day, oldest first (at least one)
+		 *     'finished_qt'         => 'Y-m-d' | null,    Finished QT: the cleared day — or
+		 *     'finished_qt_planned' => 'Y-m-d' | null,    the planned day (never both)
+		 *     'ready'               => 'Y-m-d' | null,    Ready to ship: the sale day (state 'ready') — or
+		 *     'ready_planned'       => 'Y-m-d' | null,    the planned day
+		 *     'origin'              => [ string, ... ] ]  where the fish came from ([] = nothing to say)
+		 *
+		 * Nothing else: no group, tank, batch, supplier, cost, count, order
+		 * or customer (the origin is the fish order's "Origin" alone, and
+		 * only while the setting shows it). Worked out at every call (once per request), so a
+		 * changed date, a swap, a death or a refund shows at once.
+		 *
+		 * @param int $order_id Order id.
+		 * @return array<int|string, array>|null
+		 */
+		function fishotel_cleanroom_order_dates( $order_id ) {
+			return \FisHotel\Misc\Sections\Clean_Room\Clean_Room::order_dates( (int) $order_id );
+		}
+	}
+
+	if ( ! function_exists( 'fishotel_cleanroom_invoice_dates' ) ) {
+		/**
+		 * The quarantine days of the fish lines of an invoice product (the
+		 * invoice's own page, the cart, the checkout) — the shape of
+		 * fishotel_cleanroom_order_dates(), keyed "<n>": the row's index
+		 * in the product's _fh_invoice_lines JSON.
+		 *
+		 * Only an invoice built in the Invoices section says which group
+		 * each fish is in: a row is answered when it is paired with the
+		 * line it was written from (same place, same name). An invoice
+		 * made by hand, or with the Invoices section off, gets [] — its
+		 * fish get their days once paid and placed in their tanks (on the
+		 * order). Null exactly as fishotel_cleanroom_order_dates().
+		 *
+		 * @param int $invoice_product_id The invoice's product (the parent).
+		 * @return array<int, array>|null
+		 */
+		function fishotel_cleanroom_invoice_dates( $invoice_product_id ) {
+			return \FisHotel\Misc\Sections\Clean_Room\Clean_Room::invoice_dates( (int) $invoice_product_id );
+		}
+	}
+
+	if ( ! function_exists( 'fishotel_cleanroom_dates_shown' ) ) {
+		/**
+		 * Whether the quarantine dates are shown to customers: the Clean
+		 * Room section on and "Show real quarantine dates on fish pages"
+		 * ticked. Reads the autoloaded settings only (no query). The theme
+		 * asks it to word the cart's pill as the rest of the site ("Finished
+		 * QT" while the dates are shown, its old words while they are not).
+		 * Guard it with function_exists() (Misc 0.46.28 and later).
+		 *
+		 * @return bool
+		 */
+		function fishotel_cleanroom_dates_shown() {
+			return \FisHotel\Misc\Sections\Clean_Room\Clean_Room::dates_shown();
 		}
 	}
 

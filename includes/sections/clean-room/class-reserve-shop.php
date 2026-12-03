@@ -641,6 +641,9 @@ class Reserve_Shop {
 					'seen'    => (int) ( $row['seen'] ?? 0 ),
 					'was'     => (array) ( $row['was'] ?? array() ),
 					'ignored' => ! empty( $row['ignored'] ),
+					// What kind of line it is (product / invoice_fish / invoice_line / invoice): the
+					// invoice dates (Line_Dates_Shop) answer for an invoice's own fish lines only.
+					'type'    => (string) ( $row['type'] ?? '' ),
 				)
 			);
 		}

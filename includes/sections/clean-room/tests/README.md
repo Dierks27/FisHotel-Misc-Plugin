@@ -83,6 +83,7 @@ php  includes/sections/clean-room/tests/existing-fish-test.php
 php  includes/sections/clean-room/tests/board-lines-test.php
 php  includes/sections/clean-room/tests/public-facts-test.php
 php  includes/sections/clean-room/tests/public-store-test.php
+php  includes/sections/clean-room/tests/line-dates-test.php
 php  includes/sections/coming-soon/tests/moment-test.php
 php  includes/sections/clean-room/tests/public-store-review-test.php
 php  includes/sections/coming-soon/tests/moment-review-test.php
@@ -1578,6 +1579,78 @@ system temp directory (`FH_TEST_TMP` overrides).
   two columns up to the badge, on a wide one its own; a long size is cut
   in its column; the ▸ that says a line opens hangs in the card's margin
   and takes no room from the name.
+- **line-dates-test.php** — the invoice line dates (0.46.30, built as 0.46.28; sections
+  13–16: the three days and the origin — the plan's "Move to the Clean
+  Room" day for each seeded plan, a setup counted from its own start, a
+  plan with no move; each group's Finished QT and Ready to ship as came /
+  planned (in a QT tank, a sale day short of 28 days, no sale day, the
+  records cannot vouch, a Coming Soon fish, no plan, shipped before and
+  after its days, cleared only after it went, a closed group); a line over
+  two groups (the latest days, planned unless every group got there); the
+  eight answer keys; origins cleaned and distinct; on an order: two
+  origins, none, one, the setting off (never read), nothing private, no
+  "release" in any answer, the building's plan changed to 14 Day CF and to
+  Trifecta; the setting on by default and its list;
+  `Line_Dates`, `Line_Dates_Shop`, `fishotel_cleanroom_order_dates()` /
+  `fishotel_cleanroom_invoice_dates()`): one group judged — released
+  (the fish page's strict rule), a Coming Soon observation, a QT tank
+  with a sale date, without one (check-in + 28), with one short of 28
+  days or already past (no expected day), clean water not released yet,
+  the cases the records cannot vouch for (checked in only), no check-in,
+  a closed or empty group, and a line that has left (released only when
+  its fish came out on or after the sale date; never "expected"); a
+  line's groups (the full reservation wins over the Invoices link, part
+  placed takes the link, part placed with no link and refunded to
+  nothing give nothing); one line over several groups; the answer's
+  five keys and its name read as the theme reads it. On the in-memory
+  store and a stand-in shop: an order's invoice fish lines keyed by item
+  (a kept-whole invoice's fish "<item>:1" behind a credit), a shop line
+  and the Adjustment not keyed, five lines over three groups read in ONE
+  `stays_by_ids()` call (never the decoy group), the same answer again
+  with no read, nothing private in the answers; **the case that broke
+  theme 1.34.0** — the customer's group held whole, a free group of the
+  same fish released on other days: the fish page's answer names the
+  free group, the invoice line its own; pending payment → the Invoices
+  link, the owner's reservation over it, a dead fish's line; cancelled,
+  refunded, failed, draft and combined-box orders; a shipped line's
+  history from its sold event; a swap, an edited sale date, a move into
+  clean water and the sale date passing, a refund — each on the next
+  call; an invoice's own page keyed by its JSON rows (a credit, a note,
+  a typed fish and the Adjustment skipped, a name with `<`, `>` and `&`
+  read back), a renamed line, a JSON not written from these lines, a
+  hand-made invoice, the Invoices section off; the switch off and the
+  section off: null with no order loaded, no store call, no query.
+  Review fixes: a shipped fish is "released" only when its group was
+  cleared before the fish went (never from a QT tank, never cleared
+  after, never a sale date before the clearing); with no sold event yet
+  (the "completed" e-mail) the live rule as of the ship day, a closed
+  group nothing (a dead fish stays blank after completion); a bought
+  invoice's page answers from its order (a pick, a split, a kept-whole
+  line while unpaid, a hand-made invoice once placed; a renamed order
+  line, one fish line fewer and a refunded order give nothing; a
+  cancelled order gives the link back); a line linked to a group with
+  fewer fish gets nothing; combine() drops the expected day when one
+  group has none; one Invoices line more than the JSON rows gives
+  nothing; a breaking store is caught; ShipTracker read once per order,
+  the fish meta primed in one call; `stays_by_ids()` caps at 500 groups
+  and trusts the installed table version (no SHOW TABLES).
+  Section 17 (review of the three days): a cleared day before the
+  check-in is no Finished QT day; the first move step by day; a renamed
+  move step ("Move to CR"); Trifecta's day = the end of its plan; a plan
+  of feeding alone gives none; a setup started before the fish came
+  counts from the check-in; a sale day typed before the check-in gives
+  the suggested day; a shipped line keeps the days of the day it went
+  (pure, and on the records: cleared and its sale day moved after it
+  shipped — the same days, the sale-day notes read once); a group with
+  no Ready day leaves the line none; never a day both reached and
+  planned; origins: a script's text dropped, box and section labels
+  hidden (`origin_hidden()` lists them), a long place cut at a word with
+  "…", listed in check-in order, the setting missing from the settings
+  = on; a temporary tank's setup, no tank → the default plan; a
+  re-identified group gives no dates; `stay_origins()` selects only the
+  origin, never the supplier, at most 500 groups; `sale_note_events()`
+  one query; the Settings tab escapes both lists;
+  `fishotel_cleanroom_dates_shown()` on / off / section off.
 - **medications-admin.test.js** — the pure parts of
   `js/medications-admin.js`: what 100 gallons take at a rate (the
   editor's hint), the rates the Board's Calculator offers, its sum.

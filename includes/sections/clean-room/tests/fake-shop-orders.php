@@ -95,6 +95,10 @@ class Fh_Shop_Item {
 		return $this->name;
 	}
 
+	public function set_name( $name ) {
+		$this->name = (string) $name;
+	}
+
 	public function get_quantity() {
 		return $this->qty;
 	}
