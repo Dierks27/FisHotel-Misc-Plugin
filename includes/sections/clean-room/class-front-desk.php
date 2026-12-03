@@ -928,7 +928,7 @@ class Front_Desk {
 			'qtyArrived'      => (int) $stay['qty_arrived'],
 			'day'             => $stay['day'],
 			'status'          => (string) $stay['status'],
-			'stateLabel'      => 'reserved' === $state['key'] ? __( 'reserved', 'fishotel-misc-plugin' ) : ( 'invoiced' === $state['key'] ? Admin::invoice_label() : (string) $stay['state_label'] ),
+			'stateLabel'      => 'reserved' === $state['key'] ? __( 'reserved', 'fishotel-misc-plugin' ) : ( 'invoiced' === $state['key'] ? Reserve::invoice_label() : (string) $stay['state_label'] ),
 			'badge'           => $state['key'], // Every fish alive reserved (orders, by hand) or on an unpaid invoice, for sale or not: never READY or CLEARED.
 			'checkinDate'     => (string) $stay['checkin_date'],
 			'checkinUnknown'  => ! empty( $stay['checkin_unknown'] ),

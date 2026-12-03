@@ -1470,6 +1470,16 @@ class Reserve {
 	}
 
 	/**
+	 * The words of the ON INVOICE (UNPAID) badge — here, not in Admin, so
+	 * the phone (Front_Desk, loaded outside wp-admin) can say them too.
+	 *
+	 * @return string
+	 */
+	public static function invoice_label() {
+		return __( 'on invoice (unpaid)', 'fishotel-misc-plugin' );
+	}
+
+	/**
 	 * What a group's tags say about its invoices not paid yet, one per
 	 * invoice: "1 held for Maria Testwell's invoice (12/1/26), not paid
 	 * yet", with the invoice's page to link (Admin::invoice_html(); the

@@ -1200,10 +1200,10 @@ system temp directory (`FH_TEST_TMP` overrides).
   lookup given by the filter `fishotel_cleanroom_invoice_holds`:
   trashed / withdrawn / draft invoices hold nothing, nothing is stored,
   nothing is written to the shop's stock, reserving off asks nothing.
-  As rendered: the Board (the chip, the tinted line, the linked tag),
+  The phone's code never asks for the Admin class (not loaded outside wp-admin: a fatal error found on the throwaway site). As rendered: the Board (the chip, the tinted line, the linked tag),
   the Stays tab's State column, the product box ("0 for sale · 1 on an
   unpaid invoice", "None left to sell", the warning) and the
-  stylesheet. 55 checks. The real lookup is
+  stylesheet. 56 checks. The real lookup is
   `includes/sections/invoices/tests/stay-holds-test.php`.
 - **holds-test.php** — reserved BY HAND, the pure rules (`Holds`): a
   hold made only from fish **ready** (more than ready refused saying how

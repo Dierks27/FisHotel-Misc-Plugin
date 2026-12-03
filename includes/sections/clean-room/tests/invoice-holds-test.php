@@ -215,6 +215,9 @@ check_same( 'the phone: badge invoiced, label "on invoice (unpaid)", nothing rea
 $o = Front_Desk::occupant( $cw );
 check_same( '… the cleaner wrasse: READY, 1 ready, the tag', array( 'ready', 1, "1 held for Maria Testwell's invoice (12/1/26), not paid yet" ), array( $o['badge'], $o['ready'], $o['invoiceText'] ?? null ) );
 
+// The phone is drawn outside wp-admin, where the Admin class is not loaded: it must never be asked for (a fatal error on the phone).
+check( 'the phone\'s code never calls the Admin class (not loaded outside wp-admin)', false === strpos( (string) file_get_contents( FISHOTEL_MISC_PATH . 'includes/sections/clean-room/class-front-desk.php' ), 'Admin::' ) );
+
 $box = Admin::product_box_counts( array( $cw ) );
 check_same( 'the product box\'s count: 1 for sale, 1 on an unpaid invoice (not 2 for sale)', array( 1, 0, 1 ), array( $box['for_sale'], $box['reserved'], (int) ( $box['on_invoice'] ?? -1 ) ) );
 

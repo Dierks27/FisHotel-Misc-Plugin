@@ -1913,7 +1913,7 @@ class Admin {
 	 * @return string
 	 */
 	public static function invoice_label() {
-		return __( 'on invoice (unpaid)', 'fishotel-misc-plugin' );
+		return Reserve::invoice_label();
 	}
 
 	/**
