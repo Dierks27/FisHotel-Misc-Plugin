@@ -1156,7 +1156,7 @@ class Admin_Workbook {
 					}
 					$deleted = $store->delete_order( $id );
 					if ( 'referenced' === $deleted ) {
-						wp_send_json_error( array( 'message' => __( 'This order has lines that became stays; it cannot be deleted. Close it instead.', 'fishotel-misc-plugin' ) ), 400 );
+						wp_send_json_error( array( 'message' => __( 'This order has lines whose fish are in tanks; it cannot be deleted. Close it instead.', 'fishotel-misc-plugin' ) ), 400 );
 					}
 					if ( ! $deleted ) {
 						wp_send_json_error( array( 'message' => __( 'The order could not be deleted.', 'fishotel-misc-plugin' ) ), 500 );
@@ -1853,7 +1853,7 @@ class Admin_Workbook {
 		);
 
 		if ( ! current_user_can( Clean_Room::CAPABILITY ) ) {
-			$out['message'] = __( 'You do not have permission to change sale dates.', 'fishotel-misc-plugin' );
+			$out['message'] = __( 'You do not have permission to change ready-to-ship dates.', 'fishotel-misc-plugin' );
 			return $out;
 		}
 		$nonce = isset( $raw['_wpnonce'] ) && is_scalar( $raw['_wpnonce'] ) ? (string) $raw['_wpnonce'] : '';

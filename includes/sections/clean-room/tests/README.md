@@ -1594,6 +1594,14 @@ line's `split` field holds anything (`fields_before`) — and one press on
 
 ## By hand, once, on a real site
 
+Since 0.46.30 (the plain-words pass) some words quoted in the steps below
+read differently on screen: the page is called **Systems**, the Stays tab
+is the **Fish groups** tab, a group's days are **Received · Finished QT ·
+Ready to ship**, the badges read IN QT / FINISHED QT / READY, a planned
+day reads "ready 12-08-26", and *Release* on a hold is **End hold**.
+`WORDING.md` of that step lists every old and new wording; step 43 below
+walks the new words.
+
 1. FisHotel Tools → Dashboard → enable **Clean Room**. The six buildings
    and 22 tanks must appear on the Board; the Stays, Events and Settings
    tabs must open. Reload any admin page with the query monitor: the
@@ -2227,3 +2235,20 @@ line's `split` field holds anything (`fields_before`) — and one press on
     tap: "… back to the batch date (12-12-26)"), "Empty = the batch date
     (12-12-26)."; the Today list is headed "… · 11-27-26". Export the
     stays CSV: its dates are still 2026-11-27.
+
+43. Plain words (0.46.30). The wp-admin menu entry and every tab's
+    heading read **Systems**; the product screen's box is headed
+    **Systems**; a notice after saving a product starts "Systems:". The
+    Board: open **What the tags mean** — six tags, each with its sentence,
+    and "day not recorded" and "ready date passed, still in QT". Hover a
+    badge: the same sentence. A group in a Spa tank reads IN QT; a group
+    in a Clean Room tank reads FINISHED QT with "ready 12-08-26" beside it
+    when its date is set, READY once that day comes. Add fish already
+    here into a Clean Room tank with no finished-QT day: the card, the
+    Fish groups tab and the phone read FINISHED QT · "day not recorded",
+    never IN QT. A group whose ready-to-ship date has come while still in
+    a Spa tank: IN QT with "ready date passed, still in QT", counted in the
+    Board's "groups in QT" chip and in its "past their ready date, still
+    in QT" chip. Nothing a person reads says "release", "sale date",
+    "cleared" or "check-in date"; the Clean Room means only the room of
+    observation tanks.

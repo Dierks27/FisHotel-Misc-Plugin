@@ -36,6 +36,55 @@ the species list. The one view that is about WooCommerce — *Stats → Real
 sales* — reads its order tables when they are there and says so plainly
 when they are not.
 
+## The words people read (0.46.30)
+
+Since 0.46.30 every screen says what it means in plain words, and every
+warning says what to do. This README keeps the code's own names (stay,
+cleared, sale date, check-in) where it describes code; the screens say:
+
+- **Systems** is the page's name (its wp-admin menu entry, headings, the
+  product screen's box, every "Systems → Fish orders" style path, notices
+  that start "Systems:", the Tools home's on/off list, the phone's
+  "Systems board" link). It covers the Spa and the Clean Room. The page
+  slug (`admin.php?page=fishotel-misc-clean-room`), option keys, classes
+  and folders are unchanged, so bookmarks and settings keep working.
+  "Clean Room" on a screen now always means the room of observation
+  tanks (area `clean`).
+- **A group's three days, in this order: Received · Finished QT · Ready
+  to ship.** Received is `checkin_date`; Finished QT is `cleared_date`
+  (status `cleared`); Ready to ship is `sale_ready_date`. "Release",
+  "sale date", "cleared" and "check-in" are not used for a day on any
+  screen (the button that puts an order's fish in a tank still says
+  *Check in received fish*). The fish order's field is *Ready to ship*;
+  on the Board, the Fish groups tab (once the Stays tab), the phone and
+  the product box a planned day reads "ready 12-08-26".
+- **What the badges mean** (`Reserve::state()`, the one rule, and
+  `Reserve::state_words()`, the words and tooltips every screen uses):
+  IN QT — in a Spa tank, being treated (status `in_qt`); FINISHED QT —
+  in a Clean Room tank, its ready-to-ship date not come (status
+  `cleared`, or no date yet); READY — its ready-to-ship date has come
+  (`sale_ready`); RESERVED — every fish alive reserved by a paid order or
+  by hand; ON INVOICE (UNPAID) — every fish alive on a published invoice
+  not paid yet; CLOSED — no fish left. Counts of fish free to sell read
+  "N ready" ("5 ready · 2 reserved (#1234)"; the product box "0 fish
+  ready · 1 fish on an unpaid invoice").
+- **A badge is true for where the fish stand** (`state()['shown']`,
+  `Reserve::where()`, `Reserve::late_in_spa()`): IN QT only in a Spa tank
+  (or a temporary tank set up as quarantine). A group in a Clean Room
+  tank whose status is still `in_qt` (added with *Add fish already here*
+  with no finished-QT day, or its day unset by hand) reads FINISHED QT
+  with "day not recorded"; so does a group finished QT on an unknown day.
+  A group whose ready-to-ship date came while it still stands in a Spa
+  tank reads IN QT with "ready date passed, still in QT" (and what to do
+  in its tooltip); the same group in a Clean Room tank reads READY and is
+  never warned. No status, date or fish count changes: `state()['key']`
+  is what every filter and count of fish reads; the Board's chips count
+  groups by the badge they show, so a group late in the Spa is counted
+  in QT (and flagged), not ready. A screen that does not know the tank (a
+  temporary tank read without its setup) follows the status, as before.
+- The Board has a fold-out **What the tags mean** with each badge and its
+  sentence, and every badge carries the same sentence as its tooltip.
+
 ## How Jeff runs the room (the rules the code follows)
 
 - **Every arrival goes into a Spa tank** (buildings 500 and 600). Nothing
@@ -3600,8 +3649,8 @@ on; with the switch off it says so and what the page would show. Every sale-date
 **On sale**, Stays **Sale date…**, the phone's **Dates**, a fish order's
 **Goes on sale**) whose new date is on another day than a linked product's
 Coming Soon moment ahead adds: "The Coming Soon release of Moonlit Chromis
-still ends Sat 12-05-26 9:00 AM: press Coming Soon on the Clean Room's Stays
-tab to move it. Until you do, the shop starts selling it then, before its
+still ends Sat 12-05-26 9:00 AM: press Coming Soon on the Fish groups tab
+(Systems) to move it. Until you do, the shop starts selling it then, before its
 sale date." (or "… it stays Coming Soon until then, after its sale date."
 when the sale date moved earlier). The switch's own text says to leave it
 off until the page-cache check is done. The

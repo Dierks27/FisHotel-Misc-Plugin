@@ -335,7 +335,7 @@ class Admin_Import {
 			/* translators: 1: created, 2: lines, 3: skipped */
 			sprintf( __( 'Orders: %1$d created with %2$d lines, %3$d already on the site (skipped).', 'fishotel-misc-plugin' ), (int) ( $o['created'] ?? 0 ), (int) ( $o['lines'] ?? 0 ), (int) ( $o['skipped'] ?? 0 ) ),
 			/* translators: 1: stays created, 2: orders checked in, 3: lines skipped */
-			sprintf( __( 'Stays: %1$d created from %2$d recent orders, %3$d lines skipped (already checked in or nothing received).', 'fishotel-misc-plugin' ), (int) ( $t['created'] ?? 0 ), (int) ( $t['orders'] ?? 0 ), (int) ( $t['skipped'] ?? 0 ) ),
+			sprintf( __( 'Fish groups: %1$d put in tanks from %2$d recent orders, %3$d lines skipped (already in a tank, or nothing received).', 'fishotel-misc-plugin' ), (int) ( $t['created'] ?? 0 ), (int) ( $t['orders'] ?? 0 ), (int) ( $t['skipped'] ?? 0 ) ),
 			/* translators: 1: created, 2: skipped */
 			sprintf( __( 'Treatment logs: %1$d written, %2$d skipped (already there, or undated).', 'fishotel-misc-plugin' ), (int) ( $l['created'] ?? 0 ), (int) ( $l['skipped'] ?? 0 ) ),
 			/* translators: %d: rows */
@@ -570,9 +570,9 @@ class Admin_Import {
 		$refs = implode( ', ', array_values( array_unique( array_map( 'strval', $refs ) ) ) );
 		return $done
 			/* translators: 1: groups, 2: order refs */
-			? sprintf( _n( 'Sale dates: %1$d group in tanks has no sale date yet, so it is not for sale — set "Goes on sale" on its fish order (Fish orders → %2$s), or a group\'s own date on its product page.', 'Sale dates: %1$d groups in tanks have no sale date yet, so they are not for sale — set "Goes on sale" on their fish orders (Fish orders → %2$s), or a group\'s own date on its product page.', $groups, 'fishotel-misc-plugin' ), $groups, $refs )
+			? sprintf( _n( 'Ready-to-ship dates: %1$d group in tanks has no ready-to-ship date yet, so it is not for sale — set "Ready to ship" on its fish order (Fish orders → %2$s), or a group\'s own date on its product page.', 'Ready-to-ship dates: %1$d groups in tanks have no ready-to-ship date yet, so they are not for sale — set "Ready to ship" on their fish orders (Fish orders → %2$s), or a group\'s own date on its product page.', $groups, 'fishotel-misc-plugin' ), $groups, $refs )
 			/* translators: 1: groups, 2: order refs */
-			: sprintf( _n( '%1$d group would be in tanks with no sale date (the workbook carries none): after the import, set "Goes on sale" on its fish order (Fish orders → %2$s).', '%1$d groups would be in tanks with no sale date (the workbook carries none): after the import, set "Goes on sale" on their fish orders (Fish orders → %2$s).', $groups, 'fishotel-misc-plugin' ), $groups, $refs );
+			: sprintf( _n( '%1$d group would be in tanks with no ready-to-ship date (the workbook carries none): after the import, set "Ready to ship" on its fish order (Fish orders → %2$s).', '%1$d groups would be in tanks with no ready-to-ship date (the workbook carries none): after the import, set "Ready to ship" on their fish orders (Fish orders → %2$s).', $groups, 'fishotel-misc-plugin' ), $groups, $refs );
 	}
 
 	/**
