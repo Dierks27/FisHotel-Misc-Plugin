@@ -1880,9 +1880,11 @@ class Admin {
 	 *
 	 * @param array $stay    Hydrated stay.
 	 * @param bool  $warning Add the warning (a Board line prints it under the badge's row instead).
+	 * @param bool  $second  Add the second, smaller ON INVOICE (UNPAID) badge (a Board line prints it
+	 *                       under the badge's row instead: second_badge_html(), so its columns keep their width).
 	 * @return string Escaped HTML.
 	 */
-	public static function badge_html( array $stay, $warning = true ) {
+	public static function badge_html( array $stay, $warning = true, $second = true ) {
 		$status = (string) ( $stay['status'] ?? 'in_qt' );
 		$state  = Reserve::state( $stay ); // The one rule (orders, by hand, unpaid invoices; for sale or not).
 		$key    = $state['key'];
@@ -1897,14 +1899,30 @@ class Admin {
 		}
 
 		$html = '<span class="fh-cr-badge fh-cr-badge--' . esc_attr( $key ) . '">' . esc_html( $label ) . '</span>';
-		if ( 'invoiced' !== $key && 'closed' !== $key && $state['invoiced'] > 0 ) {
-			// Some of its fish (not all) wait on an unpaid invoice: a second, smaller badge beside its own.
-			$html .= ' <span class="fh-cr-badge fh-cr-badge--invoiced fh-cr-badge--second">' . esc_html( self::invoice_label() ) . '</span>';
+		if ( $second && '' !== self::second_badge_html( $stay ) ) {
+			$html .= ' ' . self::second_badge_html( $stay );
 		}
 		if ( $warning && '' !== $words['warning'] ) {
 			$html .= ' <span class="fh-cr-warn" title="' . esc_attr__( 'Its sale date has come but it has not moved to the Clean Room yet.', 'fishotel-misc-plugin' ) . '">' . esc_html( $words['warning'] ) . '</span>';
 		}
 		return $html;
+	}
+
+	/**
+	 * Some of a group's fish (not all) wait on an unpaid invoice: a
+	 * second, smaller ON INVOICE (UNPAID) badge beside its own. '' when
+	 * none, when every fish does (the badge is ON INVOICE (UNPAID) itself)
+	 * and for a closed group.
+	 *
+	 * @param array $stay A group (or Board_Lines::badge_stay()).
+	 * @return string Escaped HTML.
+	 */
+	public static function second_badge_html( array $stay ) {
+		$state = Reserve::state( $stay );
+		if ( 'invoiced' === $state['key'] || 'closed' === $state['key'] || $state['invoiced'] <= 0 ) {
+			return '';
+		}
+		return '<span class="fh-cr-badge fh-cr-badge--invoiced fh-cr-badge--second">' . esc_html( self::invoice_label() ) . '</span>';
 	}
 
 	/**
