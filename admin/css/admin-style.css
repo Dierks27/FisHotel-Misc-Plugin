@@ -63,6 +63,8 @@ body[class*="page_fishotel-misc"] .wrap {
 /* ------------------------------------------------------------------ */
 .fishotel-misc-header {
 	display: flex;
+	flex-wrap: wrap; /* A narrow screen puts the version under the title: the page never scrolls sideways. */
+	gap: 8px 16px;
 	align-items: center;
 	justify-content: space-between;
 	background: var(--fh-bg-secondary);
@@ -71,6 +73,12 @@ body[class*="page_fishotel-misc"] .wrap {
 	padding: 24px 32px;
 	margin-bottom: 30px;
 	box-shadow: var(--fh-shadow);
+}
+
+@media (max-width: 600px) {
+	.fishotel-misc-header {
+		padding: 16px;
+	}
 }
 
 .fishotel-misc-header h1 {
