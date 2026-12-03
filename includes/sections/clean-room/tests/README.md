@@ -72,6 +72,7 @@ php  includes/sections/clean-room/tests/reserve-shop-test.php
 php  includes/sections/clean-room/tests/holds-test.php
 php  includes/sections/clean-room/tests/reserve-holds-test.php
 php  includes/sections/clean-room/tests/reserved-state-test.php
+php  includes/sections/clean-room/tests/invoice-holds-test.php
 php  includes/sections/clean-room/tests/reserve-queries-test.php
 php  includes/sections/clean-room/tests/temp-board-test.php
 php  includes/sections/clean-room/tests/temp-guards-test.php
@@ -1183,6 +1184,27 @@ system temp directory (`FH_TEST_TMP` overrides).
   sale · 1 reserved", "Every fish for sale is reserved" in place of "For
   sale now from …", and a box with nothing sold as before; on that light
   page the tag has dark purple words on a pale ground (the stylesheet).
+- **invoice-holds-test.php** — fish on a published, unpaid invoice
+  (0.46.30) are held for it, never "ready" (`Reserve::state()`'s
+  `invoiced`): a fish all on an invoice reads ON INVOICE (UNPAID), not
+  for sale yet or for sale; a group of 2 with 1 invoiced stays READY
+  with a second, smaller badge and "1 ready"; the tag "1 held for Maria
+  Testwell's invoice (12/1/26), not paid yet" linked to the invoice; two
+  invoices on one group; more invoiced than alive. Paid (RESERVED as
+  before), an order On hold for an invoice (not counted twice), a mix
+  of paid and unpaid (RESERVED), IN QT, closed. The Board's lines and
+  counters (an "on invoice (unpaid)" chip), the phone's payload, the
+  product box's counts. The stock warning only when the numbers still
+  disagree, in plain words with what to do — and a fish logged as this
+  one until it is identified still warns. Through the room with the
+  lookup given by the filter `fishotel_cleanroom_invoice_holds`:
+  trashed / withdrawn / draft invoices hold nothing, nothing is stored,
+  nothing is written to the shop's stock, reserving off asks nothing.
+  As rendered: the Board (the chip, the tinted line, the linked tag),
+  the Stays tab's State column, the product box ("0 for sale · 1 on an
+  unpaid invoice", "None left to sell", the warning) and the
+  stylesheet. 55 checks. The real lookup is
+  `includes/sections/invoices/tests/stay-holds-test.php`.
 - **holds-test.php** — reserved BY HAND, the pure rules (`Holds`): a
   hold made only from fish **ready** (more than ready refused saying how
   many are; none ready; a group not for sale; nobody named); two holds on
@@ -2078,7 +2100,14 @@ line's `split` field holds anything (`fields_before`) — and one press on
     its Shipped sheet for that group says the fish "will come off by
     itself when it ships". In the Invoices section's tank picker the
     group says "N alive · N ready · 1 reserved (#…)"; a product whose
-    shop stock differs says "Shop says 5 in stock, tanks have 3 ready".
+    shop stock differs says "The shop has 2 more for sale than the tanks
+    can cover (shop stock 5, fish in the tanks not sold or on an invoice
+    3). Check the stock on the product." (0.46.30; before, "Shop says 5
+    in stock, tanks have 3 ready"). Publish an invoice from the Invoices
+    section for one fish of a clean tank and do not pay it: the Board's
+    card says ON INVOICE (UNPAID) with "1 held for <customer>'s invoice
+    (date), not paid yet" linked to it, and the product box no longer
+    warns about it; withdraw or trash it and the fish is ready again.
     Order a fish known only by
     its product without a size, or not in any tank: no reservation.
     Give the order tomorrow's delivery date: the To do tab (and the

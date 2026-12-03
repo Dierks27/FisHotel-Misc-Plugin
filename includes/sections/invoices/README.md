@@ -219,6 +219,15 @@ Health log: `do_action( 'fishotel_log', level, 'invoices', message, context )`.
   and the species list. Reached through `class_exists()` /
   `method_exists()` only (`class-tanks.php`); when it is absent, older or
   off, the search says the group is unavailable and the rest works.
+  The other way round, the Clean Room reads `Store::stay_holds()`: the
+  fish lines of invoices that are **published and not paid yet** (the
+  same lines the builder's "N on other open invoices" counts, but not
+  drafts, and only while the invoice's product is published in the
+  shop), one row per tank group and invoice with who it is for, the day
+  it was published and the invoice's page. Those fish are **held for
+  the invoice** on the Board, the Stays tab, the phone and the product
+  box until it is paid (then its order reserves them), withdrawn or
+  trashed (then they are free again). Nothing is stored for it.
 - **The theme's invoice module** — itemises a paid order into one line
   per fish and locks the product. Without it the invoice is still one
   order line and the paid sync still works from the order itself.
@@ -255,7 +264,10 @@ node includes/sections/invoices/tests/invoices-admin.test.js
 `lines` (amounts and sums), `grammar` (the description as the theme
 reads it), `format`, `rules`, `store`, `settings`, `publish`,
 `edit-trash`, `trash-off`, `precheck`, `sync`, `search`, `tanks`,
-`contracts`, `admin`, `visibility` — 1,063 checks —, `consumers` (the
+`contracts`, `admin`, `visibility` — 1,063 checks —, `stay-holds`
+(`Store::stay_holds()`: published only, the product published, one row
+per group and invoice, the site's date, the invoice's page; the
+builder's own count unchanged — 10 checks), `consumers` (the
 seam: the real readers of the Clean Room's Stats, Lost Fish, Packing and
 Today, loaded together, against the real `fishotel_invoices_for_order()`
 and an invoice with an Adjustment — itemised and kept as one line,

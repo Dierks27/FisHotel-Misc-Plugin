@@ -1377,11 +1377,9 @@ class Store {
 		$counts       = isset( $reserve['counts'] ) && is_array( $reserve['counts'] ) ? $reserve['counts'] : array();
 
 		$by_tank = array();
-		foreach ( $stays as $stay ) {
-			// Reserved for open orders: not an event, the count alive is unchanged.
-			$stay['reserved']        = (int) ( $counts[ (int) $stay['id'] ]['qty'] ?? 0 );
-			$stay['reserved_orders'] = (array) ( $counts[ (int) $stay['id'] ]['orders'] ?? array() );
-			$stay['reserved_holds']  = (array) ( $counts[ (int) $stay['id'] ]['holds'] ?? array() ); // Held by hand (who, qty, at).
+		// Reserved for open orders, held by hand, waiting on an unpaid invoice — not events, the count
+		// alive is unchanged (Reserve::with_counts(), as every screen gives them).
+		foreach ( Reserve::with_counts( $stays, $counts ) as $stay ) {
 			$by_tank[ (int) $stay['tank_id'] ][] = $stay;
 		}
 

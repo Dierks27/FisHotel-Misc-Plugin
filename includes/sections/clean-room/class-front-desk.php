@@ -928,8 +928,8 @@ class Front_Desk {
 			'qtyArrived'      => (int) $stay['qty_arrived'],
 			'day'             => $stay['day'],
 			'status'          => (string) $stay['status'],
-			'stateLabel'      => 'reserved' === $state['key'] ? __( 'reserved', 'fishotel-misc-plugin' ) : (string) $stay['state_label'],
-			'badge'           => $state['key'], // Every fish alive reserved (orders, by hand), for sale or not: RESERVED, never READY or CLEARED.
+			'stateLabel'      => 'reserved' === $state['key'] ? __( 'reserved', 'fishotel-misc-plugin' ) : ( 'invoiced' === $state['key'] ? Admin::invoice_label() : (string) $stay['state_label'] ),
+			'badge'           => $state['key'], // Every fish alive reserved (orders, by hand) or on an unpaid invoice, for sale or not: never READY or CLEARED.
 			'checkinDate'     => (string) $stay['checkin_date'],
 			'checkinUnknown'  => ! empty( $stay['checkin_unknown'] ),
 			'clearedDate'     => $stay['cleared_date'],
@@ -948,6 +948,9 @@ class Front_Desk {
 			'ready'           => Reserve::ready( $stay ),
 			'reservedFor'     => ! empty( $stay['reserved_orders'] ) ? '#' . implode( ', #', array_map( 'strval', (array) $stay['reserved_orders'] ) ) : '',
 			'reservedText'    => Reserve::stage_text( $stay ),
+			// Held for invoices not paid yet: "1 held for Maria Testwell's invoice (12/1/26), not paid yet" ('' when none).
+			'onInvoice'       => (int) $state['invoiced'],
+			'invoiceText'     => implode( ' · ', array_column( Reserve::invoice_texts( $stay ), 'text' ) ),
 			// Held by hand: who for, how long (an old one stands out), the note — each with Release.
 			'holds'           => self::holds_shown( (array) ( $stay['reserved_holds'] ?? array() ) ),
 			'soldNote'        => trim( Reserve::sold_note( max( 0, (int) ( $stay['reserved'] ?? 0 ) - Reserve::hand_total( (array) ( $stay['reserved_holds'] ?? array() ) ) ), (array) ( $stay['reserved_orders'] ?? array() ) ) . ' ' . Reserve::hand_note( (array) ( $stay['reserved_holds'] ?? array() ) ) ),

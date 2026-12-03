@@ -1199,6 +1199,53 @@ held from it the same way everywhere (`Reserve::with_counts()`).
   reserved it says so instead of "For sale now from …". (The facts the
   fish page is built from are not touched.)
 
+**Held for an unpaid invoice — ON INVOICE (UNPAID) (0.46.30).** A fish
+on an invoice from the Invoices section that is **published and not
+paid yet** is held for that invoice, never "ready": it is the same fish
+the invoice builder counts as "N on other open invoices", except
+drafts (not sent to anybody yet) and an invoice whose product is no
+longer published in the shop. Exactly: the fish lines of invoices in
+the *published* state (`Invoices\Store::stay_holds()`); *paid*,
+*withdrawn* and trashed invoices hold nothing. The same one rule reads
+it (`Reserve::state()`: `on_invoice` beside `reserved`), so every screen
+agrees:
+
+- **ON INVOICE (UNPAID)** — a teal badge when every fish alive is on
+  unpaid invoices (with some reserved by orders and the rest on
+  invoices, nothing left to sell: RESERVED). Some, not all: the group's
+  own badge with a smaller teal "on invoice (unpaid)" badge beside it.
+- **A tag that says who and links the invoice**: "1 held for Maria
+  Testwell's invoice (12/1/26), not paid yet" (the customer's name, else
+  the handle; the day it was published) — on the Board's tank card
+  line (the line washed teal when every fish is on an invoice), the
+  Stays tab's State column, the product screen's box and the phone.
+- **Counted as held, not ready**: "1 ready" on a line means the fish
+  nothing holds; the Board's counters have an **on invoice (unpaid)**
+  chip (never "cleared" or "for sale"); the box says "0 for sale · 1 on
+  an unpaid invoice" and "None left to sell: …"; the Stays tab's
+  **For sale now** leaves such a group out.
+- **Paid** → the invoice's order reserves the fish as before (RESERVED,
+  taken off the tank when it ships). An order **On hold** for an
+  invoice (a cheque) already reserves its fish: they are not counted a
+  second time. **Withdrawn, trashed, or back to a draft** → the fish
+  are free again at once: holds are read each time a screen is drawn,
+  never stored, so there is nothing to clean up.
+- **The stock warning** (the product box) only shows when the shop's
+  stock and the fish nothing holds — not reserved, not on an unpaid
+  invoice — still disagree, in plain words with what to do: "The shop
+  has 2 more for sale than the tanks can cover (shop stock 5, fish in
+  the tanks not sold or on an invoice 3). Check the stock on the
+  product." When a fish still needs identifying (a juvenile logged as
+  this fish), the warning says so: "… 1 of them still needs identifying
+  and may be a different fish — identify it, or check the stock on the
+  product."
+
+Only while *Reserve sold fish in their tank* is on, like every count
+above. What it does not change: the shop's stock (never written), which
+orders reserve fish, the automatic take-out when an order ships, the
+Invoices section's tank picker and Requests (which already counted
+open invoices), and the fish pages.
+
 Not changed: which orders hold fish (open = processing, on-hold,
 fulfillment; an order Pending payment holds none of its own, but when
 a Batch combined-box order (*fulfillment*) lists it among its orders,

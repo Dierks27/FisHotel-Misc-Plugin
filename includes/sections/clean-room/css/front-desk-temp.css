@@ -421,6 +421,11 @@ a.fh-fd-todo-block__title {
 	box-shadow: inset 5px 0 0 #8a4fbf;
 }
 
+/* A fish whose every one is held for invoices not paid yet: a teal bar. */
+.fh-fd-occ.is-invoiced {
+	box-shadow: inset 5px 0 0 #13808a;
+}
+
 .fh-fd-note.fh-fd-reserved {
 	margin: 10px 0 0;
 	font-size: 16px;

@@ -236,6 +236,8 @@ a.fh-cr-chip--muted {
 .fh-cr-badge--cleared { background: #2d5fb8; }
 .fh-cr-badge--ready   { background: #2e9e47; }
 .fh-cr-badge--reserved { background: #8a4fbf; } /* Every fish for sale reserved (orders or by hand). */
+.fh-cr-badge--invoiced { background: #13808a; } /* Every fish on invoices the customer has not paid yet: ON INVOICE (UNPAID). */
+.fh-cr-badge--second { margin-left: 3px; padding: 0 5px; font-size: 10px; } /* Beside its own badge: some (not all) of the fish wait on an unpaid invoice. */
 .fh-cr-badge--closed  { background: #555; }
 
 .fh-cr-type--arrival { background: #2d5fb8; }
@@ -2322,6 +2324,84 @@ a.fh-cr-unknown {
 
 .fh-cr-chip--reserved {
 	border-left-color: #8a4fbf;
+}
+
+/* On an invoice not paid yet (the Invoices section, published): a teal tag
+   that names the customer and opens the invoice — "1 held for <customer>'s
+   invoice (12/1/26), not paid yet". Light teal on a teal wash on the
+   Board's dark cards; dark teal on pale teal on the light product screen.
+   A line whose every fish waits on one is washed in the same teal. */
+.fh-cr-oninvoice {
+	display: inline-block;
+	box-sizing: border-box;
+	max-width: 100%;
+	padding: 0 7px;
+	border-radius: 9px;
+	font-size: 11px;
+	font-weight: 600;
+	line-height: 1.6;
+	color: #c8f1f3;
+	background: rgba(19, 128, 138, 0.24);
+	border: 1px solid rgba(60, 170, 180, 0.6);
+	text-decoration: none;
+	overflow-wrap: anywhere;
+}
+
+a.fh-cr-oninvoice:hover,
+a.fh-cr-oninvoice:focus {
+	color: #fff;
+	text-decoration: underline;
+}
+
+.fh-cr-sub.fh-cr-oninvoice {
+	display: block;
+	width: max-content;
+	max-width: 15em;
+	margin-top: 4px;
+	white-space: normal;
+}
+
+.fh-cr-metabox .fh-cr-oninvoice {
+	color: #0b4b51;
+	background: #e2f5f6;
+	border-color: #7cc4ca;
+	margin: 2px 0 0 4px;
+	vertical-align: middle;
+}
+
+.fh-cr-metabox a.fh-cr-oninvoice:hover,
+.fh-cr-metabox a.fh-cr-oninvoice:focus {
+	color: #062e32;
+}
+
+.fh-cr-cardline.is-invoiced {
+	margin: 0 -6px 0 -4px;
+	padding-right: 6px;
+	padding-left: 4px;
+	border-radius: 6px;
+	background: rgba(19, 128, 138, 0.18);
+}
+
+.fh-cr-cardline.is-invoiced .fh-cr-cardline__name::before {
+	left: -7px;
+}
+
+.fh-cr-cardline.is-invoiced + .fh-cr-cardline {
+	border-top-color: transparent;
+}
+
+.fh-cr-chip--invoiced {
+	border-left-color: #13808a;
+}
+
+/* The product box's stock warning: the shop's number and the tanks' still
+   disagree once reserved and invoiced fish are counted — what to do. */
+.fh-cr-metabox__warn {
+	margin: 6px 0 0;
+	padding: 6px 8px;
+	border-left: 4px solid #b45309;
+	background: #fff7ed;
+	color: #7c2d12;
 }
 
 /* Board → a group → held by hand (Release) and "Reserve…". */

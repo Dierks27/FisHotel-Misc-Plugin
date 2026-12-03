@@ -57,14 +57,19 @@ foreach ( $stays as $fh_stay ) {
 			<?php if ( $fh_box['reserved'] > 0 ) : ?>
 				· <?php echo esc_html( sprintf( /* translators: %d: fish */ __( '%d reserved', 'fishotel-misc-plugin' ), (int) $fh_box['reserved'] ) ); ?>
 			<?php endif; ?>
+			<?php if ( $fh_box['on_invoice'] > 0 ) : // Held for invoices the customer has not paid yet (the Invoices section). ?>
+				· <?php echo esc_html( sprintf( /* translators: %d: fish */ __( '%d on an unpaid invoice', 'fishotel-misc-plugin' ), (int) $fh_box['on_invoice'] ) ); ?>
+			<?php endif; ?>
 		</p>
 		<?php foreach ( isset( $stock_notes ) ? (array) $stock_notes : array() as $fh_stock ) : // A warning only: the shop's stock is never written. ?>
-			<p class="fh-cr-metabox__muted"><strong><?php echo esc_html( $fh_stock['text'] . ( '' !== (string) $fh_stock['size_slug'] ? ' (' . $fh_stock['label'] . ')' : '' ) ); ?></strong></p>
+			<p class="fh-cr-metabox__warn"><strong><?php echo esc_html( $fh_stock['text'] . ( '' !== (string) $fh_stock['size_slug'] ? ' (' . $fh_stock['label'] . ')' : '' ) ); ?></strong></p>
 		<?php endforeach; ?>
 		<?php if ( ! empty( $facts['next'] ) ) : ?>
 			<p class="fh-cr-metabox__muted">
 				<?php
-				if ( ! empty( $facts['next']['sale_ready'] ) && 0 === $fh_box['for_sale'] && $fh_box['reserved'] > 0 ) {
+				if ( ! empty( $facts['next']['sale_ready'] ) && 0 === $fh_box['for_sale'] && $fh_box['on_invoice'] > 0 ) {
+					esc_html_e( 'None left to sell: every fish is reserved for an order or held for an invoice that is not paid yet.', 'fishotel-misc-plugin' );
+				} elseif ( ! empty( $facts['next']['sale_ready'] ) && 0 === $fh_box['for_sale'] && $fh_box['reserved'] > 0 ) {
 					esc_html_e( 'Every fish for sale is reserved: they stay in their tank until their order ships.', 'fishotel-misc-plugin' );
 				} elseif ( ! empty( $facts['next']['sale_ready'] ) ) {
 					/* translators: 1: tank path */
@@ -98,6 +103,7 @@ foreach ( $stays as $fh_stay ) {
 							<?php if ( ! empty( $fh_stay['reserved'] ) ) : // "1 of 2 reserved (#1234)": the Board's and the Stays tab's tag. ?>
 								<span class="fh-cr-reserved"><?php echo esc_html( Reserve::stage_text( $fh_stay ) ); ?></span>
 							<?php endif; ?>
+							<?php echo Admin::invoice_html( $fh_stay ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped by invoice_html(). "1 held for <customer>'s invoice (12/1/26), not paid yet" → the invoice. ?>
 							<?php if ( ! empty( $fh_stay['batch_order_id'] ) ) : ?>
 								<a href="<?php echo esc_url( Admin_Workbook::order_url( (int) $fh_stay['batch_order_id'] ) ); ?>"><?php echo esc_html( (string) $fh_stay['batch_order_ref'] ); ?></a>
 							<?php else : ?>

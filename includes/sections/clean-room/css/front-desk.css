@@ -1030,6 +1030,20 @@ button.fh-fd-occ:active {
 
 .fh-fd-badge--ready { background: #1f8f4d; box-shadow: 0 0 0 2px rgba(61, 220, 132, 0.6); }
 .fh-fd-badge--reserved { background: #8a4fbf; } /* Every fish for sale reserved: RESERVED, never READY. */
+.fh-fd-badge--invoiced { background: #13808a; } /* Every fish held for invoices not paid yet: ON INVOICE (UNPAID), never READY. */
+/* Held for an invoice not paid yet: a teal tag, as on the Board. */
+.fh-fd-oninvoice {
+	display: inline-block;
+	max-width: 100%;
+	padding: 1px 8px;
+	border-radius: 10px;
+	font-weight: 600;
+	line-height: 1.45;
+	color: #c8f1f3;
+	background: rgba(19, 128, 138, 0.28);
+	border: 1px solid rgba(60, 170, 180, 0.6);
+	overflow-wrap: anywhere;
+}
 
 /* For sale, but its sale date came before it left the Spa. */
 .fh-fd-warn {

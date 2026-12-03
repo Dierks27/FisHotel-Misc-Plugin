@@ -99,9 +99,11 @@ $fh_table  = static function ( array $rows, $open ) use ( $today, $sizes, $fh_st
 					<td class="fh-cr-num"><?php echo null !== $fh_stay['day'] ? esc_html( $fh_stay['day'] ) : ( ! empty( $fh_stay['checkin_unknown'] ) ? '?' : '—' ); ?></td>
 					<td>
 						<?php echo Admin::badge_html( $fh_stay ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped by badge_html(). ?>
-						<?php if ( ! empty( $fh_stay['reserved'] ) ) : // Held for open orders and by hand: still in the tank until they ship — under the badge, as on the Board. ?>
-							<span class="fh-cr-sub fh-cr-reserved"><?php echo esc_html( Reserve::stage_text( $fh_stay ) ); // "1 of 2 reserved (#1234)", "all 1 reserved (#1234)". ?></span>
+						<?php $fh_stage = Reserve::stage_text( $fh_stay ); ?>
+						<?php if ( '' !== $fh_stage ) : // Held for open orders and by hand: still in the tank until they ship — under the badge, as on the Board. ?>
+							<span class="fh-cr-sub <?php echo esc_attr( ! empty( $fh_stay['reserved'] ) ? 'fh-cr-reserved' : 'fh-cr-muted' ); ?>"><?php echo esc_html( $fh_stage ); // "1 of 2 reserved (#1234)", "all 1 reserved (#1234)", "1 ready" beside an unpaid invoice. ?></span>
 						<?php endif; ?>
+						<?php echo Admin::invoice_html( $fh_stay, true ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped by invoice_html(). On an invoice not paid yet: who, when, the link. ?>
 						<?php if ( '' !== Admin::treatment_unknown( $fh_stay ) ) : ?>
 							<span class="fh-cr-warn"><?php echo esc_html( Admin::treatment_unknown( $fh_stay ) ); ?></span>
 						<?php endif; ?>

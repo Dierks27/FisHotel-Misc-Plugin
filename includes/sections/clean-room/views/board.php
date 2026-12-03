@@ -85,6 +85,9 @@ $fh_temp_done = false;
 		<?php if ( ! empty( $totals['reserved'] ) ) : // Groups sold out (orders, by hand): never counted as cleared or for sale. ?>
 			<span class="fh-cr-chip fh-cr-chip--reserved" title="<?php esc_attr_e( 'Groups whose every fish is reserved — for open orders or by hand. They stay in their tank until they ship.', 'fishotel-misc-plugin' ); ?>"><strong><?php echo esc_html( $totals['reserved'] ); ?></strong> <?php esc_html_e( 'reserved', 'fishotel-misc-plugin' ); ?></span>
 		<?php endif; ?>
+		<?php if ( ! empty( $totals['on_invoice'] ) ) : // Groups whose every fish waits on an invoice not paid yet: never counted as cleared or for sale. ?>
+			<span class="fh-cr-chip fh-cr-chip--invoiced" title="<?php esc_attr_e( 'Groups whose every fish is on an invoice the customer has not paid yet. Once it is paid they show as reserved; if the invoice is withdrawn or trashed they are for sale again.', 'fishotel-misc-plugin' ); ?>"><strong><?php echo esc_html( $totals['on_invoice'] ); ?></strong> <?php esc_html_e( 'on invoice (unpaid)', 'fishotel-misc-plugin' ); ?></span>
+		<?php endif; ?>
 		<?php if ( $totals['ready_in_spa'] > 0 ) : ?>
 			<span class="fh-cr-chip fh-cr-chip--warn"><strong><?php echo esc_html( $totals['ready_in_spa'] ); ?></strong> <?php esc_html_e( 'for sale but still in the Spa', 'fishotel-misc-plugin' ); ?></span>
 		<?php endif; ?>

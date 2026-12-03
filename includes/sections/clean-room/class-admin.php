@@ -296,9 +296,10 @@ class Admin {
 
 	/**
 	 * The Stays tab's open groups: read with its filters, each given what
-	 * is held from it (Reserve::with_counts() — orders and by hand, while
-	 * reserving is on), then narrowed (narrow_stays()) — so "For sale now"
-	 * leaves out a group sold out.
+	 * is held from it (Reserve::with_counts() — orders, by hand and unpaid
+	 * invoices, while reserving is on: Reserve_Shop::counts_with_holds()),
+	 * then narrowed (narrow_stays()) — so "For sale now" leaves out a group
+	 * with nothing left to sell.
 	 *
 	 * @param object $store    Store (or stand-in) with open_stays().
 	 * @param array  $filters  filters_from_request().
@@ -307,8 +308,9 @@ class Admin {
 	 * @return array[]
 	 */
 	public static function stays_tab_rows( $store, array $filters, $today, array $settings ) {
-		$counts = Reserve_Shop::enabled( $settings ) ? Reserve_Shop::ensure( $store, $settings )['counts'] : array(); // Fish held for open orders and by hand.
-		return self::narrow_stays( Reserve::with_counts( $store->open_stays( $filters, $today, $settings ), $counts ), $filters );
+		$stays  = (array) $store->open_stays( $filters, $today, $settings );
+		$counts = Reserve_Shop::counts_with_holds( $store, $settings, array_column( $stays, 'id' ) ); // Held for open orders, by hand, and for unpaid invoices.
+		return self::narrow_stays( Reserve::with_counts( $stays, $counts ), $filters );
 	}
 
 	/**
@@ -392,14 +394,15 @@ class Admin {
 	 * (a group for sale counts as ready, wherever it is) / reserved (every
 	 * fish alive reserved, out of quarantine: Reserve::state() — never
 	 * counted as cleared or for sale; a group partly reserved stays where
-	 * it is, it still has fish to sell), fish alive,
+	 * it is, it still has fish to sell) / on invoice (every fish alive held
+	 * for invoices not paid yet, the same way), fish alive,
 	 * tanks; and the warnings — groups for sale while still in the Spa,
 	 * groups without a sale date, and groups whose fish still has to be
 	 * identified. A temporary slot counts as a tank only while something
 	 * is set up in it.
 	 *
 	 * @param array[] $tanks Tanks with occupants.
-	 * @return array{in_qt: int, cleared: int, ready: int, reserved: int, live: int, tanks: int, empty: int, ready_in_spa: int, no_sale_date: int, needs_id: int}
+	 * @return array{in_qt: int, cleared: int, ready: int, reserved: int, on_invoice: int, live: int, tanks: int, empty: int, ready_in_spa: int, no_sale_date: int, needs_id: int}
 	 */
 	public static function totals( array $tanks ) {
 		$out = array(
@@ -407,6 +410,7 @@ class Admin {
 			'cleared'      => 0,
 			'ready'        => 0,
 			'reserved'     => 0,
+			'on_invoice'   => 0,
 			'live'         => 0,
 			'tanks'        => 0,
 			'empty'        => 0,
@@ -431,6 +435,8 @@ class Admin {
 				$key          = Reserve::state( $stay )['key']; // The badge's own rule: a group sold out is never "cleared" or "for sale".
 				if ( 'reserved' === $key ) {
 					$out['reserved']++;
+				} elseif ( 'invoiced' === $key ) {
+					$out['on_invoice']++;
 				} elseif ( 'ready' === $key ) {
 					$out['ready']++;
 				} elseif ( 'cleared' === $key ) {
@@ -532,7 +538,7 @@ class Admin {
 		}
 
 		$board_url    = self::page_url( 'stays' );
-		$stock_notes  = Reserve_Shop::stock_warnings( $store, $settings, $stays ); // "Shop says 5 in stock, tanks have 3 ready" — a warning only.
+		$stock_notes  = Reserve_Shop::stock_warnings( $store, $settings, $stays ); // "The shop has 2 more for sale than the tanks can cover (…)" — a warning only, after reserved and invoiced fish.
 		$release_ts   = (int) get_post_meta( $product_id, self::RELEASE_META, true );
 		$release_url  = '';
 		$nonce_action = self::NONCE_PRODUCT . $product_id;
@@ -556,36 +562,39 @@ class Admin {
 	 * @return array[]
 	 */
 	public static function product_stays( $store, $product_id, $today, array $settings ) {
-		$stays = $store->stays_for_product( (int) $product_id, $today, $settings );
+		$stays = (array) $store->stays_for_product( (int) $product_id, $today, $settings );
 		try {
-			$counts = Reserve_Shop::enabled( $settings ) ? Reserve_Shop::ensure( $store, $settings )['counts'] : array();
+			$counts = Reserve_Shop::counts_with_holds( $store, $settings, array_column( $stays, 'id' ) ); // Orders, by hand, unpaid invoices.
 		} catch ( \Throwable $e ) {
 			$counts = array();
 		}
-		return Reserve::with_counts( (array) $stays, (array) $counts );
+		return Reserve::with_counts( $stays, (array) $counts );
 	}
 
 	/**
 	 * The box's own count of the product's open groups (pure): fish for
-	 * sale — alive in a group whose sale date has come and not reserved —
-	 * and fish reserved (orders and by hand, each group capped at its fish
-	 * alive; Reserve::state()). With nothing reserved, for_sale is the
-	 * facts' ready_total.
+	 * sale — alive in a group whose sale date has come, not reserved and
+	 * not on an unpaid invoice —, fish reserved (orders and by hand, each
+	 * group capped at its fish alive; Reserve::state()) and fish held for
+	 * invoices not paid yet. With nothing held, for_sale is the facts'
+	 * ready_total.
 	 *
 	 * @param array[] $stays product_stays().
-	 * @return array{for_sale: int, reserved: int}
+	 * @return array{for_sale: int, reserved: int, on_invoice: int}
 	 */
 	public static function product_box_counts( array $stays ) {
 		$out = array(
-			'for_sale' => 0,
-			'reserved' => 0,
+			'for_sale'   => 0,
+			'reserved'   => 0,
+			'on_invoice' => 0,
 		);
 		foreach ( $stays as $stay ) {
 			if ( 'closed' === (string) ( $stay['status'] ?? '' ) || (int) ( $stay['qty_live'] ?? 0 ) <= 0 ) {
 				continue;
 			}
-			$state            = Reserve::state( $stay );
-			$out['reserved'] += $state['reserved'];
+			$state              = Reserve::state( $stay );
+			$out['reserved']   += $state['reserved'];
+			$out['on_invoice'] += $state['invoiced'];
 			if ( ! empty( $stay['sale_ready'] ) ) {
 				$out['for_sale'] += $state['free'];
 			}
@@ -1875,17 +1884,54 @@ class Admin {
 	 */
 	public static function badge_html( array $stay, $warning = true ) {
 		$status = (string) ( $stay['status'] ?? 'in_qt' );
-		$key    = Reserve::state( $stay )['key']; // The one rule (orders and by hand, for sale or not).
+		$state  = Reserve::state( $stay ); // The one rule (orders, by hand, unpaid invoices; for sale or not).
+		$key    = $state['key'];
 		$words  = self::sale_words( $stay );
 		$label  = (string) ( $stay['state_label'] ?? $status );
 		if ( 'reserved' === $key ) {
 			// Ready → Reserved → Shipped: every fish alive is reserved — RESERVED, never READY or CLEARED beside "all 4 reserved".
 			$label = __( 'reserved', 'fishotel-misc-plugin' );
+		} elseif ( 'invoiced' === $key ) {
+			// Every fish alive waits on an invoice the customer has not paid yet: never READY or CLEARED.
+			$label = self::invoice_label();
 		}
 
 		$html = '<span class="fh-cr-badge fh-cr-badge--' . esc_attr( $key ) . '">' . esc_html( $label ) . '</span>';
+		if ( 'invoiced' !== $key && 'closed' !== $key && $state['invoiced'] > 0 ) {
+			// Some of its fish (not all) wait on an unpaid invoice: a second, smaller badge beside its own.
+			$html .= ' <span class="fh-cr-badge fh-cr-badge--invoiced fh-cr-badge--second">' . esc_html( self::invoice_label() ) . '</span>';
+		}
 		if ( $warning && '' !== $words['warning'] ) {
 			$html .= ' <span class="fh-cr-warn" title="' . esc_attr__( 'Its sale date has come but it has not moved to the Clean Room yet.', 'fishotel-misc-plugin' ) . '">' . esc_html( $words['warning'] ) . '</span>';
+		}
+		return $html;
+	}
+
+	/**
+	 * The words of the ON INVOICE (UNPAID) badge.
+	 *
+	 * @return string
+	 */
+	public static function invoice_label() {
+		return __( 'on invoice (unpaid)', 'fishotel-misc-plugin' );
+	}
+
+	/**
+	 * A group's (or a line's) fish held for invoices not paid yet, one
+	 * linked tag per invoice: "1 held for Maria Testwell's invoice
+	 * (12/1/26), not paid yet" → the invoice's page. '' when none.
+	 *
+	 * @param array $stay A group with on_invoices (Reserve::with_counts()), or Reserve::stage_sum().
+	 * @param bool  $block Each tag on its own row (the Stays tab's State column).
+	 * @return string Escaped HTML.
+	 */
+	public static function invoice_html( array $stay, $block = false ) {
+		$html = '';
+		foreach ( Reserve::invoice_texts( $stay ) as $tag ) {
+			$class = 'fh-cr-oninvoice' . ( $block ? ' fh-cr-sub' : '' );
+			$html .= '' !== $tag['url']
+				? '<a class="' . esc_attr( $class ) . '" href="' . esc_url( $tag['url'] ) . '">' . esc_html( $tag['text'] ) . '</a>'
+				: '<span class="' . esc_attr( $class ) . '">' . esc_html( $tag['text'] ) . '</span>';
 		}
 		return $html;
 	}

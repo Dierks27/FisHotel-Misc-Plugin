@@ -300,8 +300,10 @@ class Board_Lines {
 		return array_merge(
 			(array) ( $stays[0] ?? array() ),
 			array(
-				'qty_live' => $sum['qty_live'],
-				'reserved' => $sum['reserved'],
+				'qty_live'    => $sum['qty_live'],
+				'reserved'    => $sum['reserved'],
+				'on_invoice'  => $sum['on_invoice'],
+				'on_invoices' => $sum['on_invoices'],
 			)
 		);
 	}

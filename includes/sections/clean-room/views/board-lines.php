@@ -49,9 +49,12 @@ if ( ! isset( $fh_hold_on ) ) {
 		$fh_class .= $fh_line['unknown'] ? ' is-unknown' : '';
 		$fh_class .= $fh_line['repeat'] ? ' is-repeat' : '';
 		$fh_class .= 'reserved' === $fh_line['state'] ? ' is-reserved' : ''; // Sold out: the row tinted, as its badge.
+		$fh_class .= 'invoiced' === $fh_line['state'] ? ' is-invoiced' : ''; // Every fish on invoices not paid yet: tinted in the badge's teal.
 		// Ready → Reserved → Shipped: "5 ready · 2 reserved (#1234)" — reserved fish are still in the tank until they ship.
-		$fh_reserved = Reserve::stage_text( Reserve::stage_sum( $fh_line['stays'] ) );
-		$fh_notes    = $fh_groups > 1 || $fh_line['unknown'] || ( $fh_line['size'] && ! $fh_line['size']['standard'] ) || $fh_line['in_spa'] || '' !== $fh_sale || '' !== $fh_reserved;
+		$fh_sum      = Reserve::stage_sum( $fh_line['stays'] );
+		$fh_reserved = Reserve::stage_text( $fh_sum );
+		$fh_invoices = Admin::invoice_html( $fh_sum ); // "1 held for <customer>'s invoice (12/1/26), not paid yet" → the invoice.
+		$fh_notes    = $fh_groups > 1 || $fh_line['unknown'] || ( $fh_line['size'] && ! $fh_line['size']['standard'] ) || $fh_line['in_spa'] || '' !== $fh_sale || '' !== $fh_reserved || '' !== $fh_invoices;
 		?>
 		<li class="<?php echo esc_attr( $fh_class ); ?>">
 			<button type="button" class="fh-cr-cardline__name" aria-expanded="false" aria-controls="<?php echo esc_attr( $fh_more ); ?>"><?php echo esc_html( $fh_line['species'] ); ?></button>
@@ -75,9 +78,10 @@ if ( ! isset( $fh_hold_on ) ) {
 					<?php if ( '' !== $fh_sale ) : ?>
 						<span class="fh-cr-tank__sale"><?php echo esc_html( $fh_sale ); ?></span>
 					<?php endif; ?>
-					<?php if ( '' !== $fh_reserved ) : // "1 of 2 reserved (#1234)": a tag of the badge's colour. ?>
-						<span class="fh-cr-reserved"><?php echo esc_html( $fh_reserved ); ?></span>
+					<?php if ( '' !== $fh_reserved ) : // "1 of 2 reserved (#1234)": a tag of the badge's colour ("1 ready" beside an unpaid invoice: plain). ?>
+						<span class="<?php echo esc_attr( $fh_sum['reserved'] > 0 ? 'fh-cr-reserved' : 'fh-cr-muted' ); ?>"><?php echo esc_html( $fh_reserved ); ?></span>
 					<?php endif; ?>
+					<?php echo $fh_invoices; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped by invoice_html(). ?>
 				</span>
 			<?php endif; ?>
 			<div class="fh-cr-cardline__more" id="<?php echo esc_attr( $fh_more ); ?>" hidden>
@@ -95,12 +99,14 @@ if ( ! isset( $fh_hold_on ) ) {
 							$fh_parts[] = sprintf( __( 'cleared from %d', 'fishotel-misc-plugin' ), (int) $fh_origins[ (int) $fh_stay['id'] ] );
 						}
 						$fh_parts[] = '' !== $fh_words['date'] ? $fh_words['text'] . ' (' . $fh_words['source'] . ')' : $fh_words['text'];
-						if ( ! empty( $fh_stay['reserved'] ) ) {
+						if ( ! empty( $fh_stay['reserved'] ) || ! empty( $fh_stay['on_invoice'] ) ) {
 							$fh_parts[] = Reserve::stage_text( $fh_stay );
 						}
+						$fh_parts = array_values( array_filter( $fh_parts, 'strlen' ) );
 						?>
 						<li>
 							<?php echo esc_html( implode( ' · ', $fh_parts ) ); ?>
+							<?php echo Admin::invoice_html( $fh_stay ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped by invoice_html(). ?>
 							<a href="<?php echo esc_url( Admin::tank_stays_url( (int) $fh_tank['number'], false, (int) $fh_stay['id'] ) ); ?>"><?php esc_html_e( 'Stays', 'fishotel-misc-plugin' ); ?> &rarr;</a>
 							<?php if ( $fh_hold_on ) : ?>
 								<?php foreach ( (array) ( $fh_stay['reserved_holds'] ?? array() ) as $fh_hold ) : // Held by hand: who, how long (an old one stands out), the note, Release. ?>

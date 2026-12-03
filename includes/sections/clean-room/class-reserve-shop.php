@@ -2048,6 +2048,64 @@ class Reserve_Shop {
 	}
 
 	/**
+	 * The fish of some groups on invoices a customer can pay but has not
+	 * paid yet — the Invoices section's own lookup (the one its builder
+	 * says "N on other open invoices" with), narrowed to PUBLISHED invoices
+	 * whose product is in the shop (Invoices\Store::stay_holds()): no
+	 * drafts, nothing paid, withdrawn or in the Trash. Read once per
+	 * request (one query), never stored. Empty when that section is not
+	 * there. The filter `fishotel_cleanroom_invoice_holds` sees the rows.
+	 *
+	 * @param int[] $stay_ids Stay ids.
+	 * @return array[] stay_id, invoice_id, qty, who, date, url.
+	 */
+	public static function invoice_holds( array $stay_ids ) {
+		$ids = array_values( array_unique( array_filter( array_map( 'intval', $stay_ids ) ) ) );
+		sort( $ids );
+		$key = implode( ',', $ids );
+		if ( isset( self::$memo['invoice_holds'][ $key ] ) ) {
+			return self::$memo['invoice_holds'][ $key ];
+		}
+		$rows  = array();
+		$class = '\\FisHotel\\Misc\\Sections\\Invoices\\Store';
+		if ( $ids && class_exists( $class, false ) && method_exists( $class, 'stay_holds' ) && ( ! method_exists( $class, 'ready' ) || $class::ready() ) ) {
+			try {
+				$rows = ( new $class() )->stay_holds( $ids );
+			} catch ( \Throwable $e ) {
+				$rows = array();
+			}
+		}
+		$rows = function_exists( 'apply_filters' ) ? apply_filters( 'fishotel_cleanroom_invoice_holds', is_array( $rows ) ? $rows : array(), $ids ) : $rows;
+		$rows = is_array( $rows ) ? array_values( array_filter( $rows, 'is_array' ) ) : array();
+
+		self::$memo['invoice_holds'][ $key ] = $rows;
+		return $rows;
+	}
+
+	/**
+	 * Every fish held from some groups, as every Clean Room screen counts
+	 * them: the reservations (open orders and holds by hand: ensure()) with
+	 * the fish waiting on an unpaid invoice laid over them
+	 * (Reserve::with_invoice_holds()). Empty while reserving is off.
+	 *
+	 * @param object $store    Store or stand-in.
+	 * @param array  $settings Settings.
+	 * @param int[]  $stay_ids The groups shown.
+	 * @return array stay id => { qty, orders, holds, invoice, on_invoice, on_invoices }.
+	 */
+	public static function counts_with_holds( $store, array $settings, array $stay_ids ) {
+		if ( ! self::enabled( $settings ) ) {
+			return array();
+		}
+		try {
+			$counts = (array) ( self::ensure( $store, $settings )['counts'] ?? array() );
+		} catch ( \Throwable $e ) {
+			$counts = array();
+		}
+		return Reserve::with_invoice_holds( $counts, self::invoice_holds( $stay_ids ) );
+	}
+
+	/**
 	 * The shop's customers whose name or e-mail holds a search text (at
 	 * most 10) — what "Reserve…" offers under "For whom?".
 	 *
@@ -2468,7 +2526,8 @@ class Reserve_Shop {
 				);
 			}
 			$ensure = self::ensure( $store, $settings );
-			$out    = array( 'counts' => $ensure['counts'] );
+			// Held for orders and by hand, and waiting on an unpaid invoice (Reserve::with_invoice_holds()).
+			$out = array( 'counts' => Reserve::with_invoice_holds( $ensure['counts'], self::invoice_holds( array_column( $stays, 'id' ) ) ) );
 			if ( $lists ) {
 				$out['pull']    = self::pull( $store, $today, $settings, $tanks );
 				$out['lost']    = array_values( self::lost() );
@@ -2691,8 +2750,9 @@ class Reserve_Shop {
 	}
 
 	/**
-	 * "Shop says 5 in stock, tanks have 3 ready" for the products of some
-	 * groups — empty while the feature is off.
+	 * The stock warnings (Reserve::stock_text()) for the products of some
+	 * groups, counting the fish held for orders, by hand and for unpaid
+	 * invoices — empty while the feature is off.
 	 *
 	 * @param object  $store    Store or stand-in.
 	 * @param array   $settings Settings.
@@ -2704,7 +2764,7 @@ class Reserve_Shop {
 			return array();
 		}
 		try {
-			$counts = self::ensure( $store, $settings )['counts'];
+			$counts = self::counts_with_holds( $store, $settings, array_column( $stays, 'id' ) );
 			return Reserve::stock_warnings( self::stock_rows( array_column( $stays, 'product_id' ) ), $stays, $counts );
 		} catch ( \Throwable $e ) {
 			return array();

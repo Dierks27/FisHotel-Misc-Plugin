@@ -85,7 +85,7 @@ $tanks = array(
 	array( 'status' => 'offline', 'occupants' => array() ),
 );
 $totals = Admin::totals( $tanks );
-check( 'totals: 1 in QT, 1 cleared, 2 for sale (one still in the Spa), none reserved, 10 alive, 1 of 4 tanks empty (offline skipped), 1 group without a sale date', array( 'in_qt' => 1, 'cleared' => 1, 'ready' => 2, 'reserved' => 0, 'live' => 10, 'tanks' => 4, 'empty' => 1, 'ready_in_spa' => 1, 'no_sale_date' => 1, 'needs_id' => 0 ) === $totals, json_encode( $totals ) );
+check( 'totals: 1 in QT, 1 cleared, 2 for sale (one still in the Spa), none reserved, 10 alive, 1 of 4 tanks empty (offline skipped), 1 group without a sale date', array( 'in_qt' => 1, 'cleared' => 1, 'ready' => 2, 'reserved' => 0, 'on_invoice' => 0, 'live' => 10, 'tanks' => 4, 'empty' => 1, 'ready_in_spa' => 1, 'no_sale_date' => 1, 'needs_id' => 0 ) === $totals, json_encode( $totals ) );
 check( 'matches_species is case-insensitive and empty matches all', Admin::matches_species( array( 'species' => 'Pajama Cardinalfish' ), 'CARDINAL' ) && Admin::matches_species( array( 'species' => 'x' ), '' ) && ! Admin::matches_species( array( 'species' => 'Yellow Tang' ), 'cardinal' ) );
 
 echo "5. Plain words for the Events tab\n";
