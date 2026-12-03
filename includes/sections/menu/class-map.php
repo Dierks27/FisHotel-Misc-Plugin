@@ -102,7 +102,7 @@ class Map {
 			array( 'lottery-draw', 'customers', __( 'Lottery Draw', 'fishotel-misc-plugin' ), 'own', 'fishotel-misc-lottery-draw', self::PARENT, $tools . ' → Lottery Draw' ),
 			array( 'house-account', 'customers', __( 'House Account', 'fishotel-misc-plugin' ), 'page', 'fishotel-wallets', '', 'Group Orders → Batches → Wallets tab' ),
 
-			array( 'clean-room', 'fish', __( 'Clean Room', 'fishotel-misc-plugin' ), 'own', 'fishotel-misc-clean-room', self::PARENT, $tools . ' → Clean Room' ),
+			array( 'clean-room', 'fish', __( 'Systems', 'fishotel-misc-plugin' ), 'own', 'fishotel-misc-clean-room', self::PARENT, $tools . ' → Clean Room' ),
 			array( 'coming-soon', 'fish', __( 'Coming Soon', 'fishotel-misc-plugin' ), 'own', 'fishotel-misc-coming-soon', self::PARENT, $tools . ' → Coming Soon' ),
 			array( 'product-checks', 'fish', __( 'Product checks', 'fishotel-misc-plugin' ), 'own', 'fishotel-misc-product-checks', self::PARENT, $tools . ' → Product checks' ),
 			array( 'product-archive', 'fish', __( 'Product Archive', 'fishotel-misc-plugin' ), 'own', 'fishotel-misc-product-archive', self::PARENT, $tools . ' → Product Archive' ),

@@ -60,7 +60,7 @@ $fh_plan = array(
 	'Ship Day', 'Packing', 'Foam Cuts', 'Weather', 'Scan Combinable (combine orders)',
 	'Shipments', 'Delivery (days, holidays, pickup)', 'Analytics (shipping)', 'ShipTracker settings',
 	'Invoices', 'Requests', 'Lost Fish', 'Sticker Giveaway', 'Lottery Draw', 'House Account',
-	'Clean Room', 'Coming Soon', 'Product checks', 'Product Archive', 'Fish for sale at $0.00 (Master Fish Library)', 'Medication Store',
+	'Systems', 'Coming Soon', 'Product checks', 'Product Archive', 'Fish for sale at $0.00 (Master Fish Library)', 'Medication Store',
 	'FisHotel Theme (website look)', 'Announcer (announcements)', 'Visitor Stats', 'FisHotel Snippets',
 	'Health', 'Shop App', 'Theme tools', 'Med listings (clean-up)', 'Batch Manager (old group orders, price import)',
 );
@@ -132,7 +132,7 @@ foreach ( $fh_out['rows'] as $r ) {
 		$fh_starts[] = $g[1] . ':' . fh_labels( array( $r ) )[0];
 	}
 }
-check( 'a group heading on the first entry of each group', array( 'start:Today', 'shipday:Ship Day', 'shipping:Shipments', 'customers:Invoices', 'fish:Clean Room', 'website:FisHotel Theme (website look)', 'tools:Health' ) === $fh_starts, implode( ', ', $fh_starts ) );
+check( 'a group heading on the first entry of each group', array( 'start:Today', 'shipday:Ship Day', 'shipping:Shipments', 'customers:Invoices', 'fish:Systems', 'website:FisHotel Theme (website look)', 'tools:Health' ) === $fh_starts, implode( ', ', $fh_starts ) );
 check( 'shown: every entry with the address WordPress lights', 32 === count( $fh_out['shown'] ) && 'admin.php?page=fst-settings' === $fh_out['shown']['st-settings'] && 'fishotel-misc-today' === $fh_out['shown']['today'] );
 check( 'never delete a Misc row: all 21 are still there', count( fh_misc_rows() ) === count( array_filter( $fh_out['rows'], function ( $r ) { return false === strpos( $r[2], '?page=' ) && 0 !== strpos( $r[2], 'edit.php?post_type=fish_' ); } ) ) );
 

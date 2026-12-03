@@ -347,13 +347,17 @@
         ]
     },
     {
-        "l": "Clean Room",
+        "l": "Systems (Spa + Clean Room tanks)",
         "w": [
+            "systems",
             "clean room",
+            "spa",
             "quarantine",
             "qt",
             "tanks",
+            "buildings",
             "stays",
+            "fish groups",
             "board",
             "to do",
             "feeding",
@@ -361,16 +365,17 @@
         ]
     },
     {
-        "l": "Clean Room > Species",
+        "l": "Systems > Species",
         "w": [
             "species",
             "fish species",
             "species list",
-            "clean room species"
+            "clean room species",
+            "systems species"
         ]
     },
     {
-        "l": "Clean Room > Fish orders (import lines)",
+        "l": "Systems > Fish orders (import lines)",
         "w": [
             "import",
             "import order",
@@ -383,13 +388,14 @@
         ]
     },
     {
-        "l": "Clean Room > Settings (workbook import)",
+        "l": "Systems > Settings (workbook import)",
         "w": [
             "workbook",
             "spreadsheet",
             "xlsx",
             "import workbook",
-            "clean room settings"
+            "clean room settings",
+            "systems settings"
         ]
     },
     {

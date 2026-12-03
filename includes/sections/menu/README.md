@@ -41,7 +41,7 @@ inside itself instead of running below the screen.
 | SHIP DAY & PICKUPS | Ship Day · Packing · Foam Cuts · Weather · Scan Combinable (combine orders) (FisHotel Theme) |
 | SHIPPING | Shipments · Analytics (shipping) · ShipTracker settings (ShipTracker) · Delivery (days, holidays, pickup) (Group Orders) |
 | CUSTOMERS & INVOICES | Invoices · Requests · Lost Fish · Sticker Giveaway · Lottery Draw · House Account (Batch's hidden `fishotel-wallets`) |
-| FISH ROOM & STOCK | Clean Room · Coming Soon · Product checks · Product Archive · Fish for sale at $0.00 (Master Fish Library, `edit.php?post_type=fish_master`) · Medication Store (FisHotel Theme) |
+| FISH ROOM & STOCK | Systems (the page that was called Clean Room: the Spa and Clean Room tanks) · Coming Soon · Product checks · Product Archive · Fish for sale at $0.00 (Master Fish Library, `edit.php?post_type=fish_master`) · Medication Store (FisHotel Theme) |
 | WEBSITE | FisHotel Theme (website look) (its 12 pages open from its cards) · Announcer (announcements) · Visitor Stats · FisHotel Snippets |
 | SETTINGS & TOOLS | Health · Shop App · Theme tools (FisHotel Theme → Tools) · Med listings (clean-up) · Batch Manager (old group orders, price import) (Group Orders → Batches) |
 
@@ -177,5 +177,5 @@ After the two reviews (owner's eyes and correctness):
   pages, so *theme* finds FisHotel Theme (website look) first. The menu entry is still "Theme tools".
 - **Words moved, none lost:** the theme hub row no longer carries the twelve page names (each page has its own
   row now); Lost Fish's *refund* became *doa refund* / *lost fish refund*, so *refund* opens Orders first;
-  Clean Room's *species* moved to its new "Clean Room > Species" row; "Delivery > Local pickup" gained
+  Clean Room's *species* moved to its new "Systems > Species" row (the page is called Systems now; "clean room" still finds it); "Delivery > Local pickup" gained
   *holidays* (pickup days close on holidays), so *holiday* lists the plan's five results.

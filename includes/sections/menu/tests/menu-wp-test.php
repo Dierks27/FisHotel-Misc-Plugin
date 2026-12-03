@@ -146,7 +146,7 @@ $GLOBALS['fh_caps'] = fh_admin_caps();
 fh_seed_admin();
 Menu::rebuild();
 $fh_l = array_column( Menu::where_rows(), 'label' );
-check( 'admin: Code Snippets and the theme\'s pages too', array() === array_diff( array( 'Code Snippets', 'FisHotel Theme > FAQ Page', 'FisHotel Theme > Cart Page', 'FisHotel Theme > My Account', 'Clean Room > Species' ), $fh_l ), implode( ' | ', $fh_l ) );
+check( 'admin: Code Snippets and the theme\'s pages too', array() === array_diff( array( 'Code Snippets', 'FisHotel Theme > FAQ Page', 'FisHotel Theme > Cart Page', 'FisHotel Theme > My Account', 'Systems > Species' ), $fh_l ), implode( ' | ', $fh_l ) );
 fh_seed_admin( array( 'theme' ) );
 Menu::rebuild();
 check( '… only while the theme is there', ! array_intersect( array( 'FisHotel Theme > FAQ Page', 'FisHotel Theme > Cart Page' ), array_column( Menu::where_rows(), 'label' ) ) );
