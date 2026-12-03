@@ -1606,7 +1606,23 @@ system temp directory (`FH_TEST_TMP` overrides).
   (d) ones as one line with a count, eight then "N more", replaced never
   doubled, the Today page's 24 lines); the customer answer unchanged;
   the stylesheet's colours measured (4.5:1 and more on the dark page, the
-  light product screen and the dark admin look).
+  light product screen and the dark admin look). Section 13, the review
+  fixes: (a) reads "Clean Room move was due" and never asks to type a
+  Finished QT day; never (a) for a group no longer in QT (P7); (b) for a
+  finished group back in a Spa tank and for one whose Finished QT day was
+  typed in the Spa, not for a set day before Received; (e) `early` in a
+  Clean Room tank (under 28 days, before Finished QT, the days setting,
+  not on the day itself); the IN QT badge in a Spa tank whatever the
+  status, RESERVED for a sold-out unrecorded Clean Room group; (c) old
+  fish as ONE count line (`?past_due=suggested`) unless on an invoice or
+  an order; the counter counts offline tanks; `where_of()` (P16, P17);
+  one sentence per Board line (P20); a long name cut (P33); the room
+  passes each building's plan (S2); the phone's occupant row draws the
+  tag (J3); the legend names the customers' "Finished QT"; the merged
+  Settings words and the version constant (G1–G3); the dark counter and
+  Today lines never link blue.
+- **temp-guards-test.php** also checks the room is read once per request
+  (C2: the To do count and the Today lines answer from what was read).
 - **past-due.test.js** — the phone's marked row (`occupantClass()`) and
   the amber "ready date passed" left out where the red line says it
   (`lateShown()`).

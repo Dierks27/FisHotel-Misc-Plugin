@@ -1,25 +1,36 @@
 <?php
 /**
  * Past due — ACTION NEEDED on the staff screens (never a customer's): a
- * group is PAST DUE when a day its customers can see as PLANNED on their
- * invoice line (Line_Dates: Received · Finished QT · Ready to ship) has
- * passed without the real event being recorded. Pure: worked out each
- * time a screen is drawn, from the group as it is read; nothing is
- * stored, so it goes away the moment the real day is recorded (moving the
- * fish into a Clean Room tank records Finished QT) or the day is changed.
+ * group is PAST DUE when a planned day has passed without the real event
+ * being recorded — above all the day its customers read as planned on
+ * their invoice line. Customers read two days (the theme, 1.35.0):
+ * Received, and "Finished QT", which is the group's READY TO SHIP day
+ * (Line_Dates' ready / ready_planned), never the day the fish moved to a
+ * Clean Room tank. Pure: worked out each time a screen is drawn, from the
+ * group as it is read; nothing is stored, so it goes away the moment the
+ * real day is recorded (moving the fish into a Clean Room tank records
+ * Finished QT) or the day is changed.
  *
  * The cases, in this order (reasons()):
  *
- *   finish     (a) still in a Spa tank (not finished QT) after its planned
- *              Finished QT day — the very day the customer's pill shows
- *              as planned (Line_Dates_Shop::plan_for(): Received + the
- *              "Move to the Clean Room" step of the plan its tank runs);
- *   ready_spa  (b) its Ready to ship day has come while it is still in a
- *              Spa tank (Reserve::late_in_spa(): what the screens called
- *              "ready date passed, still in QT");
+ *   finish     (a) still in a Spa tank, not finished QT, after the day its
+ *              plan moves it to the Clean Room (Line_Dates_Shop::plan_for():
+ *              Received + the "Move to the Clean Room" step of the plan its
+ *              tank runs). A staff day only: no customer reads it, and its
+ *              words never use the customers' "Finished QT";
+ *   ready_spa  (b) its Ready to ship day has come while it stands in a Spa
+ *              tank — whatever its status: a finished group moved back for
+ *              treatment, or one whose Finished QT day was typed while it
+ *              stayed, is not ready for its customers either;
+ *   early      (e) in a Clean Room tank, finished QT, its Ready to ship day
+ *              passed — but too early for the customers' rule to count it
+ *              (fewer than Public_Facts::days() after Received, or before
+ *              the Finished QT day): their invoices still show it as to come;
  *   suggested  (c) no Ready to ship day set (or one before its Received
  *              day, which the customer pill ignores too), and the
- *              suggested day (Received + the setting's days) has passed;
+ *              suggested day (Received + the setting's days) has passed.
+ *              On the Today page and the To do tab a group on no invoice
+ *              and no order is one count line, so old fish never flood it;
  *   record     (d) in a Clean Room tank with no Finished QT day on record
  *              (added as already here, or finished QT on an unknown day)
  *              — it HAS finished QT, the day is missing. On the Today page
@@ -30,6 +41,10 @@
  *
  * "Passed" is strict: on the due day itself nothing is late yet; (b) keeps
  * the rule it always had (from the Ready to ship day on).
+ *
+ * The staff word "Finished QT" (the badge, the Finished QT… button, case
+ * d) is the day the fish moved to a Clean Room tank; the customers' word
+ * is the Ready to ship day. The legend says so (words()).
  *
  * @package FisHotel\Misc\Sections\Clean_Room
  */
@@ -48,9 +63,10 @@ class Past_Due {
 	 */
 	const FINISH    = 'finish';
 	const READY_SPA = 'ready_spa';
+	const EARLY     = 'early';
 	const SUGGESTED = 'suggested';
 	const RECORD    = 'record';
-	const CASES     = array( self::FINISH, self::READY_SPA, self::SUGGESTED, self::RECORD );
+	const CASES     = array( self::FINISH, self::READY_SPA, self::EARLY, self::SUGGESTED, self::RECORD );
 
 	/**
 	 * The Today page: the key every line of this rule starts with, and how
@@ -67,8 +83,9 @@ class Past_Due {
 	/**
 	 * The Fish groups tab's filter values (Admin::filters_from_request()).
 	 */
-	const FILTER_ALL    = 'all';
-	const FILTER_RECORD = 'record';
+	const FILTER_ALL       = 'all';
+	const FILTER_RECORD    = 'record';
+	const FILTER_SUGGESTED = 'suggested';
 
 	/* ============================================================== */
 	/*  The rule                                                       */
@@ -80,14 +97,14 @@ class Past_Due {
 	 * text (the whole sentence the screens show) }. Empty = nothing due.
 	 *
 	 * @param array       $stay           Hydrated group: status, qty_live, checkin_date, checkin_unknown,
-	 *                                    cleared_date, sale_ready_date, sale_ready_suggested, ready_in_spa,
-	 *                                    stand_area / area.
+	 *                                    cleared_date, sale_ready_date, sale_ready_suggested, stand_area / area.
 	 * @param string      $today          Site day (Y-m-d).
-	 * @param string      $finish_planned The planned Finished QT day (finish_planned(); '' = no plan gives one).
+	 * @param string      $finish_planned The planned move to the Clean Room (finish_planned(); '' = no plan gives one).
 	 * @param string|null $where          Where its fish stand (clean|spa|''); null = Reserve::where( $stay ).
+	 * @param int|null    $days           The customers' rule's days after Received (Public_Facts::days()); null = that.
 	 * @return array[]
 	 */
-	public static function reasons( array $stay, $today, $finish_planned = '', $where = null ) {
+	public static function reasons( array $stay, $today, $finish_planned = '', $where = null, $days = null ) {
 		$today = (string) $today;
 		if ( ! Replay::is_date( $today ) || 'closed' === (string) ( $stay['status'] ?? '' ) || (int) ( $stay['qty_live'] ?? 0 ) <= 0 ) {
 			return array();
@@ -101,21 +118,34 @@ class Past_Due {
 		$cleared = Replay::is_date( $stay['cleared_date'] ?? null ) ? (string) $stay['cleared_date'] : '';
 		$out     = array();
 
-		// (a) Not finished QT, not in a Clean Room tank, its planned Finished QT day passed.
+		// (a) Not finished QT, not in a Clean Room tank, the day its plan moves it to the Clean Room passed.
 		$finish = Replay::is_date( $finish_planned ) && strcmp( (string) $finish_planned, $checkin ) >= 0 ? (string) $finish_planned : '';
 		if ( 'clean' !== $where && 'in_qt' === $status && '' === $cleared && '' !== $finish && strcmp( $finish, $today ) < 0 ) {
 			$out[] = self::reason( self::FINISH, $finish );
 		}
 
-		// (b) Its Ready to ship day has come while it still stands in a Spa tank.
+		// The Ready to ship day customers read (as "Finished QT"): the set day, never one before the Received day.
 		$sale = Replay::is_date( $stay['sale_ready_date'] ?? null ) ? (string) $stay['sale_ready_date'] : '';
-		if ( ! empty( $stay['ready_in_spa'] ) && 'clean' !== $where && '' !== $sale ) {
-			$out[] = self::reason( self::READY_SPA, $sale );
+		$set  = '' !== $sale && strcmp( $sale, $checkin ) >= 0 ? $sale : '';
+
+		// (b) Its Ready to ship day has come while it stands in a Spa tank, whatever its status.
+		if ( 'clean' !== $where && '' !== $set && strcmp( $set, $today ) <= 0 ) {
+			$out[] = self::reason( self::READY_SPA, $set );
+		}
+
+		// (e) In a Clean Room tank, finished QT, its Ready to ship day passed — too early for the customers' rule to
+		// count it (Public_Facts::judge(): at least $days after Received, not before the Finished QT day).
+		if ( 'clean' === $where && 'cleared' === $status && '' !== $cleared && strcmp( $cleared, $checkin ) > 0 && '' !== $set && strcmp( $set, $today ) < 0 ) {
+			$days     = max( 1, null === $days ? Public_Facts::days() : (int) $days );
+			$earliest = Public_Facts::add_days( $checkin, $days );
+			$earliest = strcmp( $cleared, $earliest ) > 0 ? $cleared : $earliest;
+			if ( strcmp( $set, $earliest ) < 0 ) {
+				$out[] = self::reason( self::EARLY, $set, $earliest );
+			}
 		}
 
 		// (c) No Ready to ship day (one before the Received day counts as none, as on the customer pill), the
 		// suggested day passed.
-		$set       = '' !== $sale && strcmp( $sale, $checkin ) >= 0 ? $sale : '';
 		$suggested = Replay::is_date( $stay['sale_ready_suggested'] ?? null ) ? (string) $stay['sale_ready_suggested'] : '';
 		if ( '' === $set && '' !== $suggested && strcmp( $suggested, $checkin ) >= 0 && strcmp( $suggested, $today ) < 0 ) {
 			$out[] = self::reason( self::SUGGESTED, $suggested );
@@ -131,18 +161,26 @@ class Past_Due {
 	/**
 	 * One reason in words.
 	 *
-	 * @param string $case One of CASES.
-	 * @param string $due  Y-m-d ('' for record).
+	 * @param string $case     One of CASES.
+	 * @param string $due      Y-m-d ('' for record).
+	 * @param string $earliest Y-m-d: the first Ready to ship day the customers' rule counts (early only).
 	 * @return array{case: string, due: string, head: string, todo: string, text: string}
 	 */
-	private static function reason( $case, $due ) {
+	private static function reason( $case, $due, $earliest = '' ) {
 		$day = '' !== $due ? \FisHotel\Misc\Dates::us( $due ) : '';
 		switch ( $case ) {
 			case self::FINISH:
-				/* translators: %s: the planned Finished QT day (11-28-26) */
-				$head = sprintf( __( 'Finished QT was due %s — still in the Spa', 'fishotel-misc-plugin' ), $day );
-				$todo = __( 'Move the fish to a Clean Room tank, or record the real Finished QT day.', 'fishotel-misc-plugin' );
+				/* translators: %s: the day the quarantine plan moves the fish to the Clean Room (11-28-26) */
+				$head = sprintf( __( 'Clean Room move was due %s — still in the Spa', 'fishotel-misc-plugin' ), $day );
+				$todo = __( 'Move the fish to a Clean Room tank when they are ready; that records Finished QT.', 'fishotel-misc-plugin' );
 				$text = $head . '. ' . $todo;
+				break;
+			case self::EARLY:
+				/* translators: %s: the Ready to ship day (11-30-26) */
+				$head = sprintf( __( 'Ready to ship %s is too early to count', 'fishotel-misc-plugin' ), $day );
+				/* translators: %s: the first Ready to ship day that counts (12-11-26) */
+				$todo = sprintf( __( 'Change the Ready to ship day to %s or later.', 'fishotel-misc-plugin' ), \FisHotel\Misc\Dates::us( $earliest ) );
+				$text = $head . '. ' . __( 'Customers\' invoices still show it as a day to come.', 'fishotel-misc-plugin' ) . ' ' . $todo;
 				break;
 			case self::READY_SPA:
 				/* translators: %s: the Ready to ship day (12-01-26) */
@@ -356,7 +394,7 @@ class Past_Due {
 	public static function words() {
 		return array(
 			'label' => __( 'action needed', 'fishotel-misc-plugin' ),
-			'help'  => __( 'A day customers see as planned on their invoice has passed, and the real day is not recorded yet. Do what the red line says: move the fish to a Clean Room tank, or record or change the day (Finished QT… and Ready to ship… on the Fish groups tab, or Dates on the phone). It goes away as soon as the real day is recorded or the day is changed. Never shown for a closed group, a group with no fish left, or a group with no Received day.', 'fishotel-misc-plugin' ),
+			'help'  => __( 'A planned day has passed and the real day is not recorded yet: the day the quarantine plan moves the fish to the Clean Room, or the Ready to ship day — the day customers\' invoices call "Finished QT" (on these screens Finished QT is the day the fish moved to a Clean Room tank). Do what the red line says: move the fish to a Clean Room tank, set or change the Ready to ship day, or record the Finished QT day (Finished QT… and Ready to ship… on the Fish groups tab, or Dates on the phone). It goes away as soon as that is done. Never shown for a closed group, a group with no fish left, or a group with no Received day.', 'fishotel-misc-plugin' ),
 		);
 	}
 
@@ -397,10 +435,11 @@ class Past_Due {
 	}
 
 	/**
-	 * The Fish groups tab filtered to the groups past due (every one, or
-	 * those whose Finished QT day is to be recorded).
+	 * The Fish groups tab filtered to the groups past due (every one,
+	 * those whose Finished QT day is to be recorded, or those with no
+	 * Ready to ship day past their suggested day).
 	 *
-	 * @param string $which FILTER_ALL or FILTER_RECORD.
+	 * @param string $which FILTER_ALL, FILTER_RECORD or FILTER_SUGGESTED.
 	 * @return string
 	 */
 	public static function filter_url( $which = self::FILTER_ALL ) {
@@ -408,7 +447,7 @@ class Past_Due {
 			array(
 				'page'     => Clean_Room::MENU_SLUG,
 				'tab'      => 'stays',
-				'past_due' => self::FILTER_RECORD === $which ? self::FILTER_RECORD : '1',
+				'past_due' => in_array( $which, array( self::FILTER_RECORD, self::FILTER_SUGGESTED ), true ) ? $which : '1',
 			),
 			admin_url( 'admin.php' )
 		);
@@ -416,18 +455,21 @@ class Past_Due {
 
 	/**
 	 * What is past due across the room (the room's tanks with their
-	 * occupants, annotated): every group past due on a planned day (a, b,
-	 * c) with its own entry — the most overdue first —, and the groups whose
-	 * Finished QT day is to be recorded (d) as one count. A group that is
-	 * both is in both.
+	 * occupants, annotated — offline tanks too, as the counter): every group
+	 * past due on a planned day (a, b, e, c) with its own entry — the most
+	 * overdue first —, but a group whose only reason is (c) and whose fish
+	 * are on no invoice and no order (no customer reads its day) counted
+	 * in ONE line, as the groups whose Finished QT day is to be recorded
+	 * (d). A group that is both is in both.
 	 *
 	 * @param array[] $tanks Tanks with occupants (Store::room()['tanks']).
-	 * @return array{groups: array[], record: int, record_url: string, all_url: string}
+	 * @return array{groups: array[], record: int, record_url: string, suggested: int, suggested_url: string, all_url: string}
 	 */
 	public static function todo_list( array $tanks ) {
-		$seen   = array();
-		$groups = array();
-		$record = 0;
+		$seen      = array();
+		$groups    = array();
+		$record    = 0;
+		$suggested = 0;
 		foreach ( $tanks as $tank ) {
 			foreach ( (array) ( is_array( $tank ) ? ( $tank['occupants'] ?? array() ) : array() ) as $stay ) {
 				$id = (int) ( $stay['id'] ?? 0 );
@@ -453,6 +495,10 @@ class Past_Due {
 				if ( ! $dated ) {
 					continue;
 				}
+				if ( array( self::SUGGESTED ) === array_column( $dated, 'case' ) && ! self::promised( $stay ) ) {
+					$suggested++; // Old fish with no Ready to ship day nobody is waiting for: one line, never a flood.
+					continue;
+				}
 				if ( empty( $stay['tank_number'] ) && ! empty( $tank['number'] ) ) {
 					$stay['tank_number'] = (int) $tank['number'];
 				}
@@ -473,11 +519,46 @@ class Past_Due {
 			}
 		);
 		return array(
-			'groups'     => $groups,
-			'record'     => $record,
-			'record_url' => self::filter_url( self::FILTER_RECORD ),
-			'all_url'    => self::filter_url( self::FILTER_ALL ),
+			'groups'        => $groups,
+			'record'        => $record,
+			'record_url'    => self::filter_url( self::FILTER_RECORD ),
+			'suggested'     => $suggested,
+			'suggested_url' => self::filter_url( self::FILTER_SUGGESTED ),
+			'all_url'       => self::filter_url( self::FILTER_ALL ),
 		);
+	}
+
+	/**
+	 * Whether some of a group's fish are promised to a customer — on an
+	 * unpaid invoice, reserved for an order or held by hand — so a
+	 * customer reads its days.
+	 *
+	 * @param array $stay reserved, on_invoice (Reserve::with_counts()).
+	 * @return bool
+	 */
+	public static function promised( array $stay ) {
+		return (int) ( $stay['reserved'] ?? 0 ) > 0 || (int) ( $stay['on_invoice'] ?? 0 ) > 0;
+	}
+
+	/**
+	 * The words of the one line for the groups with no Ready to ship day
+	 * past their suggested day, on no invoice and no order.
+	 *
+	 * @param int $count Groups.
+	 * @return string
+	 */
+	public static function suggested_text( $count ) {
+		/* translators: %d: fish groups */
+		return sprintf( _n( '%d fish group has no Ready to ship day, and its suggested day has passed', '%d fish groups have no Ready to ship day, and their suggested day has passed', (int) $count, 'fishotel-misc-plugin' ), (int) $count );
+	}
+
+	/**
+	 * What to do about them.
+	 *
+	 * @return string
+	 */
+	public static function suggested_todo() {
+		return __( 'Set each one\'s real Ready to ship day: Ready to ship… on the Fish groups tab, or Dates on the phone.', 'fishotel-misc-plugin' );
 	}
 
 	/**
@@ -506,8 +587,9 @@ class Past_Due {
 	 * The Today page's lines (its `fishotel_today_lines` filter, under Fish
 	 * room, red): one per group past due on a planned day, linked straight
 	 * to that group — the most overdue first, up to $max, then "N more" to
-	 * the filtered list —, then ONE line for every group whose Finished QT
-	 * day is to be recorded, with its count. Each line and its detail fit
+	 * the filtered list —, then ONE line for the groups with no Ready to
+	 * ship day nobody is waiting for, and ONE line for every group whose
+	 * Finished QT day is to be recorded, each with its count. Each line and its detail fit
 	 * the Today page (LINE_MAX).
 	 *
 	 * @param array[] $tanks Tanks with occupants (Store::room()['tanks']).
@@ -544,6 +626,18 @@ class Past_Due {
 				'detail' => __( 'Each one says what to do on the Fish groups tab.', 'fishotel-misc-plugin' ),
 				'url'    => $list['all_url'],
 				'count'  => $more,
+				'tone'   => 'bad',
+			);
+		}
+		if ( $list['suggested'] > 0 ) {
+			$lines[] = array(
+				'key'    => self::TODAY_KEY . '-suggested',
+				'group'  => 'fish-room',
+				/* translators: %s: "2 fish groups have no Ready to ship day, and their suggested day has passed" */
+				'text'   => sprintf( __( 'Action needed: %s', 'fishotel-misc-plugin' ), self::suggested_text( $list['suggested'] ) ),
+				'detail' => self::suggested_todo(),
+				'url'    => $list['suggested_url'],
+				'count'  => $list['suggested'],
 				'tone'   => 'bad',
 			);
 		}

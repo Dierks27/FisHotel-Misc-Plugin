@@ -298,7 +298,8 @@ class Admin {
 	}
 
 	/**
-	 * The past_due filter's value from a request: 'all', 'record' or ''.
+	 * The past_due filter's value from a request: 'all', 'record',
+	 * 'suggested' or ''.
 	 *
 	 * @param mixed $raw ?past_due=.
 	 * @return string
@@ -308,7 +309,7 @@ class Admin {
 		if ( '1' === $raw || Past_Due::FILTER_ALL === $raw ) {
 			return Past_Due::FILTER_ALL;
 		}
-		return Past_Due::FILTER_RECORD === $raw ? Past_Due::FILTER_RECORD : '';
+		return in_array( $raw, array( Past_Due::FILTER_RECORD, Past_Due::FILTER_SUGGESTED ), true ) ? $raw : '';
 	}
 
 	/**
@@ -370,6 +371,9 @@ class Admin {
 				continue;
 			}
 			if ( Past_Due::FILTER_RECORD === $past_due && ! Past_Due::has( $stay, Past_Due::RECORD ) ) {
+				continue;
+			}
+			if ( Past_Due::FILTER_SUGGESTED === $past_due && ! Past_Due::has( $stay, Past_Due::SUGGESTED ) ) {
 				continue;
 			}
 			$out[] = $stay;
@@ -453,6 +457,10 @@ class Admin {
 		);
 		foreach ( $tanks as $tank ) {
 			if ( 'offline' === (string) ( $tank['status'] ?? '' ) ) {
+				// Not a tank in use — but fish past due in it are counted, as the lists the counter opens count them.
+				foreach ( (array) ( $tank['occupants'] ?? array() ) as $stay ) {
+					$out['past_due'] += Past_Due::is( (array) $stay ) ? 1 : 0;
+				}
 				continue;
 			}
 			if ( Temp_Tanks::is_free( $tank ) ) {

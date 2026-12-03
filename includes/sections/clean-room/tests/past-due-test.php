@@ -137,7 +137,7 @@ echo "1. The rule (pure): what is past due, and what never is\n";
 
 $a = Past_Due::reasons( pd_stay(), $today, '2026-11-28' );
 check_same( '(a) in a Spa tank, its planned Finished QT day (11-28) has passed: finish', array( Past_Due::FINISH ), pd_cases( $a ) );
-check_same( '… its words: what is late and what to do', 'Finished QT was due 11-28-26 — still in the Spa. Move the fish to a Clean Room tank, or record the real Finished QT day.', $a[0]['text'] ?? '' );
+check_same( '… its words: what is late and what to do', 'Clean Room move was due 11-28-26 — still in the Spa. Move the fish to a Clean Room tank when they are ready; that records Finished QT.', $a[0]['text'] ?? '' );
 check_same( '… the day it was due', '2026-11-28', $a[0]['due'] ?? '' );
 check_same( '(a) on the planned day itself: not past yet', array(), Past_Due::reasons( pd_stay(), $today, '2026-12-03' ) );
 check_same( '(a) a planned day still to come: nothing', array(), Past_Due::reasons( pd_stay(), $today, '2026-12-10' ) );
@@ -148,7 +148,7 @@ check_same( '(a) the real Finished QT day recorded (status cleared): nothing', a
 $b = Past_Due::reasons( pd_stay( array( 'sale_ready_date' => '2026-12-01', 'sale_ready' => true, 'ready_in_spa' => true ) ), $today, '2026-12-08' );
 check_same( '(b) its Ready to ship day (12-01) has come while still in a Spa tank: ready in the Spa', array( Past_Due::READY_SPA ), pd_cases( $b ) );
 check_same( '… its words', 'Ready to ship was due 12-01-26 — still in the Spa. Move the fish to a Clean Room tank, or change the Ready to ship day.', $b[0]['text'] ?? '' );
-check_same( '(b) the same group standing in a Clean Room tank: not (b)', array(), pd_cases( Past_Due::reasons( pd_stay( array( 'status' => 'cleared', 'cleared_date' => '2026-11-29', 'sale_ready_date' => '2026-12-01', 'sale_ready' => true, 'ready_in_spa' => false, 'stand_area' => 'clean' ) ), $today, '2026-11-28' ) ) );
+check_same( '(b) the same group standing in a Clean Room tank: not (b) — its Ready to ship day (12-01) is too early for the customers\' rule (early)', array( Past_Due::EARLY ), pd_cases( Past_Due::reasons( pd_stay( array( 'status' => 'cleared', 'cleared_date' => '2026-11-29', 'sale_ready_date' => '2026-12-01', 'sale_ready' => true, 'ready_in_spa' => false, 'stand_area' => 'clean' ) ), $today, '2026-11-28' ) ) );
 $ab = Past_Due::reasons( pd_stay( array( 'sale_ready_date' => '2026-12-01', 'sale_ready' => true, 'ready_in_spa' => true ) ), $today, '2026-11-28' );
 check_same( '(a) and (b) together: both said, Finished QT first', array( Past_Due::FINISH, Past_Due::READY_SPA ), pd_cases( $ab ) );
 
@@ -353,7 +353,7 @@ $row_of     = static function ( $id ) use ( $stays_html ) {
 	$start = strrpos( substr( $stays_html, 0, $from ), '<tr' );
 	return substr( $stays_html, $start, strpos( $stays_html, '</tr>', $from ) - $start );
 };
-check( 'the goby\'s row: marked past due, the ACTION NEEDED tag and what to do', 1 === preg_match( '/^<tr[^>]*class="[^"]*is-pastdue/', $row_of( $ids['a'] ) ) && false !== strpos( $row_of( $ids['a'] ), 'class="fh-cr-action"' ) && false !== strpos( $row_of( $ids['a'] ), 'Finished QT was due 11-28-26 — still in the Spa. Move the fish to a Clean Room tank, or record the real Finished QT day.' ) );
+check( 'the goby\'s row: marked past due, the ACTION NEEDED tag and what to do', 1 === preg_match( '/^<tr[^>]*class="[^"]*is-pastdue/', $row_of( $ids['a'] ) ) && false !== strpos( $row_of( $ids['a'] ), 'class="fh-cr-action"' ) && false !== strpos( $row_of( $ids['a'] ), 'Clean Room move was due 11-28-26 — still in the Spa. Move the fish to a Clean Room tank when they are ready; that records Finished QT.' ) );
 check( 'the tang\'s row: both days, and the red line replaces the old "ready date passed, still in QT" warning', false !== strpos( $row_of( $ids['ab'] ), 'Ready to ship was due 12-01-26 — still in the Spa.' ) && false === strpos( $row_of( $ids['ab'] ), '>ready date passed, still in QT<' ) );
 check( 'the cardinal\'s row: not marked', '' !== $row_of( $ids['ok'] ) && false === strpos( $row_of( $ids['ok'] ), 'is-pastdue' ) && false === strpos( $row_of( $ids['ok'] ), 'fh-cr-action' ) );
 check( 'the filter: a "Past due (action needed)" tick', 1 === preg_match( '/<input type="checkbox" name="past_due" value="1"[^>]*>\s*<span>Past due \(action needed\)<\/span>/', $stays_html ) );
@@ -391,7 +391,7 @@ check( 'the counter: a red "5 past due" that opens the Fish groups tab filtered 
 check( 'the old amber "past their ready date, still in QT" counter is gone (now past due, the same red)', false === strpos( $board, 'past their ready date, still in QT' ) );
 check( 'tank 521 (the goby): the card marked past due', 1 === preg_match( '/^<div class="fh-cr-tank[^"]*is-pastdue/', $card_of( 521 ) ) );
 check( '… the ACTION NEEDED tag beside the IN QT badge, in the badge\'s own cell', 1 === preg_match( '/<span class="fh-cr-cardline__state">\s*<span[^>]*fh-cr-badge--in_qt[^>]*>in QT<\/span>.*?<span class="fh-cr-action"[^>]*>action needed<\/span>.*?<\/span>\s*<span class="fh-cr-cardline__notes">/s', $card_of( 521 ) ) );
-check( '… and under the line, what to do', false !== strpos( $card_of( 521 ), '<span class="fh-cr-pastdue">Finished QT was due 11-28-26 — still in the Spa. Move the fish to a Clean Room tank, or record the real Finished QT day.</span>' ) );
+check( '… and under the line, what to do', false !== strpos( $card_of( 521 ), '<span class="fh-cr-pastdue">Clean Room move was due 11-28-26 — still in the Spa. Move the fish to a Clean Room tank when they are ready; that records Finished QT.</span>' ) );
 check( 'tank 522 (the tang): no amber "ready date passed" beside the red line', false !== strpos( $card_of( 522 ), 'Ready to ship was due 12-01-26 — still in the Spa.' ) && false === strpos( $card_of( 522 ), 'ready date passed, still in QT' ) );
 check( 'tank 123 (the two old fish): marked, "Record the Finished QT day"', 1 === preg_match( '/^<div class="fh-cr-tank[^"]*is-pastdue/', $card_of( 123 ) ) && false !== strpos( $card_of( 123 ), 'Record the Finished QT day.' ) );
 check( 'tank 221 (the cardinal) and 611 (the new blenny): not marked', '' !== $card_of( 221 ) && false === strpos( $card_of( 221 ), 'is-pastdue' ) && false === strpos( $card_of( 221 ), 'fh-cr-action' ) && false === strpos( $card_of( 611 ), 'is-pastdue' ) );
@@ -410,7 +410,8 @@ $flash = '';
 ob_start();
 include FISHOTEL_MISC_PATH . 'includes/sections/clean-room/views/todo.php';
 $todo_html = (string) ob_get_clean();
-check( 'an "Action needed" block with one line per group (the tang, the goby, the wrasse), each linked to its group', 1 === preg_match( '/<section class="fh-cr-pastdue-list"/', $todo_html ) && 1 === preg_match( '/<a href="[^"]*tab=stays[^"]*tank=522[^"]*#fh-cr-stay-' . $ids['ab'] . '"/', $todo_html ) && 1 === preg_match( '/<a href="[^"]*tank=521[^"]*#fh-cr-stay-' . $ids['a'] . '"/', $todo_html ) && 1 === preg_match( '/<a href="[^"]*tank=121[^"]*#fh-cr-stay-' . $ids['c'] . '"/', $todo_html ) );
+check( 'an "Action needed" block with one line per group (the tang, the goby), each linked to its group', 1 === preg_match( '/<section class="fh-cr-pastdue-list"/', $todo_html ) && 1 === preg_match( '/<a href="[^"]*tab=stays[^"]*tank=522[^"]*#fh-cr-stay-' . $ids['ab'] . '"/', $todo_html ) && 1 === preg_match( '/<a href="[^"]*tank=521[^"]*#fh-cr-stay-' . $ids['a'] . '"/', $todo_html ) );
+check( '… the wrasse (no Ready to ship day, on no invoice and no order) in ONE line with a count, to the filtered list', 1 === preg_match( '/<a href="[^"]*past_due=suggested"><strong>1 fish group has no Ready to ship day, and its suggested day has passed<\/strong>/', $todo_html ) && false === strpos( $todo_html, '#fh-cr-stay-' . $ids['c'] . '"' ) );
 check( '… and ONE line for the old fish with no Finished QT day: "2 fish groups"', 1 === preg_match( '/2 fish groups in Clean Room tanks have no Finished QT day recorded/', $todo_html ) && 1 === preg_match( '/past_due=record/', $todo_html ) );
 
 /* ------------------------------------------------------------------ */
@@ -424,7 +425,7 @@ foreach ( $screen['tank']['occupants'] as $o ) {
 		$goby = $o;
 	}
 }
-check_same( 'the goby on the phone: the tag and what to do', array( 'action needed', array( 'Finished QT was due 11-28-26 — still in the Spa. Move the fish to a Clean Room tank, or record the real Finished QT day.' ), array( 'finish' ) ), array( $goby['actionLabel'] ?? null, $goby['pastDue'] ?? null, $goby['pastDueCases'] ?? null ) );
+check_same( 'the goby on the phone: the tag and what to do', array( 'action needed', array( 'Clean Room move was due 11-28-26 — still in the Spa. Move the fish to a Clean Room tank when they are ready; that records Finished QT.' ), array( 'finish' ) ), array( $goby['actionLabel'] ?? null, $goby['pastDue'] ?? null, $goby['pastDueCases'] ?? null ) );
 pd_fresh();
 $screen = Front_Desk::screen_from( $store, 221, $settings, $today );
 check_same( 'the cardinal on the phone: nothing', array( array() ), array_values( array_unique( array_map( static function ( $o ) { return $o['pastDue'] ?? null; }, $screen['tank']['occupants'] ), SORT_REGULAR ) ) );
@@ -450,7 +451,7 @@ $fish_page    = '';
 ob_start();
 include FISHOTEL_MISC_PATH . 'includes/sections/clean-room/views/meta-box.php';
 $box = (string) ob_get_clean();
-check( 'the box: the ACTION NEEDED tag and the sentence beside the group', false !== strpos( $box, 'class="fh-cr-action"' ) && false !== strpos( $box, 'Finished QT was due 11-28-26 — still in the Spa. Move the fish to a Clean Room tank, or record the real Finished QT day.' ) );
+check( 'the box: the ACTION NEEDED tag and the sentence beside the group', false !== strpos( $box, 'class="fh-cr-action"' ) && false !== strpos( $box, 'Clean Room move was due 11-28-26 — still in the Spa. Move the fish to a Clean Room tank when they are ready; that records Finished QT.' ) );
 
 /* ------------------------------------------------------------------ */
 echo "10. The Today page (under Fish room)\n";
@@ -459,10 +460,10 @@ pd_fresh();
 $room  = $store->room( $today, $settings, $protocols );
 $lines = Past_Due::today_lines( $room['tanks'] );
 $keys  = array_column( $lines, 'key' );
-check_same( 'one line per group past due on a planned day (the oldest due first), then ONE line for the old fish', array( 'clean-room-pastdue-' . $ids['ab'], 'clean-room-pastdue-' . $ids['c'], 'clean-room-pastdue-' . $ids['a'], 'clean-room-pastdue-record' ), $keys );
+check_same( 'one line per group past due on a planned day (the oldest due first); the wrasse (no Ready to ship day, on no invoice) and the old fish as ONE line each', array( 'clean-room-pastdue-' . $ids['ab'], 'clean-room-pastdue-' . $ids['a'], 'clean-room-pastdue-suggested', 'clean-room-pastdue-record' ), $keys );
 $tang = $lines[0];
-check_same( 'the tang\'s line: under Fish room, red, its words', array( 'fish-room', 'bad', 'Action needed: Invented Spa Tang, tank 522: Finished QT was due 11-16-26 — still in the Spa; Ready to ship was due 12-01-26 — still in the Spa' ), array( $tang['group'] ?? '', $tang['tone'] ?? '', $tang['text'] ?? '' ) );
-check( '… what to do in its detail, and a link straight to the group', 0 === strpos( (string) ( $tang['detail'] ?? '' ), 'Move the fish to a Clean Room tank, or record the real Finished QT day. Move the fish to a Clean Room tank, or change the Ready to ship day.' ) && 1 === preg_match( '/tab=stays.*tank=522.*#fh-cr-stay-' . $ids['ab'] . '$/', (string) ( $tang['url'] ?? '' ) ) );
+check_same( 'the tang\'s line: under Fish room, red, its words', array( 'fish-room', 'bad', 'Action needed: Invented Spa Tang, tank 522: Clean Room move was due 11-16-26 — still in the Spa; Ready to ship was due 12-01-26 — still in the Spa' ), array( $tang['group'] ?? '', $tang['tone'] ?? '', $tang['text'] ?? '' ) );
+check( '… what to do in its detail, and a link straight to the group', 0 === strpos( (string) ( $tang['detail'] ?? '' ), 'Move the fish to a Clean Room tank when they are ready; that records Finished QT. Move the fish to a Clean Room tank, or change the Ready to ship day.' ) && 1 === preg_match( '/tab=stays.*tank=522.*#fh-cr-stay-' . $ids['ab'] . '$/', (string) ( $tang['url'] ?? '' ) ) );
 check( 'every line fits the Today page (160 characters)', max( array_map( static function ( $l ) { return max( strlen( $l['text'] ), strlen( $l['detail'] ) ); }, $lines ) ) <= 160 );
 $rec_line = end( $lines );
 check_same( 'the old fish: ONE line with a count, to the filtered list', array( 'Action needed: 2 fish groups in Clean Room tanks have no Finished QT day recorded', 2 ), array( $rec_line['text'] ?? '', $rec_line['count'] ?? 0 ) );
@@ -525,5 +526,98 @@ check( 'the card: a dark red border and a light red tint', 1 === preg_match( '/\
 check( 'the counter: red', 1 === preg_match( '/\.fh-cr-chip--pastdue\s*\{[^}]*border-left-color:/', $css ) );
 $fd_css = (string) file_get_contents( dirname( __DIR__ ) . '/css/front-desk.css' );
 check( 'the phone: the tag and the marked row', 1 === preg_match( '/\.fh-fd-action\s*\{/', $fd_css ) && 1 === preg_match( '/\.fh-fd-occ\.is-pastdue\s*\{/', $fd_css ) );
+
+/* ------------------------------------------------------------------ */
+echo "13. Review fixes: the day customers read, never a second meaning, nothing hidden\n";
+
+// Customers read the Ready to ship day under the word "Finished QT" (theme two days); the planned move to the
+// Clean Room is a staff day only, so (a) never uses the customers' word and never tells anyone to type a day.
+$a13 = Past_Due::reasons( pd_stay(), $today, '2026-11-28' );
+check( '(a) says what it is — the planned move to the Clean Room — and never "record the real Finished QT day"', false !== strpos( $a13[0]['text'] ?? '', 'Clean Room move was due 11-28-26' ) && false === stripos( $a13[0]['text'] ?? '', 'record the real' ) && false === strpos( $a13[0]['head'] ?? '', 'Finished QT was due' ) );
+check_same( 'P7: (a) never for a group no longer in QT (finished QT, standing in a Spa tank)', array(), pd_cases( Past_Due::reasons( pd_stay( array( 'status' => 'cleared', 'cleared_date' => '2026-11-20' ) ), $today, '2026-11-28' ) ) );
+check_same( 'P7: … nor for one finished QT on a day not known, standing in a Spa tank', array(), pd_cases( Past_Due::reasons( pd_stay( array( 'status' => 'cleared', 'cleared_date' => null, 'cleared_unknown' => true ) ), $today, '2026-11-28' ) ) );
+
+$r1 = Past_Due::reasons( pd_stay( array( 'checkin_date' => '2026-09-20', 'status' => 'cleared', 'cleared_date' => '2026-10-17', 'sale_ready_date' => '2026-10-29', 'sale_ready' => true, 'ready_in_spa' => false, 'stand_area' => 'spa' ) ), $today, '2026-10-05' );
+check_same( '(b) a finished group moved back into a Spa tank, its Ready to ship day passed: ready in the Spa (customers read that day as planned)', array( Past_Due::READY_SPA ), pd_cases( $r1 ) );
+check_same( '… its words', 'Ready to ship was due 10-29-26 — still in the Spa. Move the fish to a Clean Room tank, or change the Ready to ship day.', $r1[0]['text'] ?? '' );
+$id24 = Past_Due::reasons( pd_stay( array( 'status' => 'cleared', 'cleared_date' => '2026-11-25', 'sale_ready_date' => '2026-12-01', 'sale_ready' => true, 'ready_in_spa' => false, 'stand_area' => 'spa' ) ), $today, '2026-11-28' );
+check_same( '(b) a Finished QT day typed for a group that stayed in the Spa: its Ready to ship day passing is still flagged', array( Past_Due::READY_SPA ), pd_cases( $id24 ) );
+check_same( '(b) a set day before the Received day counts as none (the customer reads the suggested day): not (b)', array(), pd_cases( Past_Due::reasons( pd_stay( array( 'sale_ready_date' => '2026-11-01', 'sale_ready' => true, 'ready_in_spa' => true ) ), $today, '2026-12-08' ) ) );
+
+$s1 = Past_Due::reasons( pd_stay( array( 'status' => 'cleared', 'cleared_date' => '2026-11-20', 'stand_area' => 'clean', 'sale_ready_date' => '2026-11-30', 'sale_ready' => true ) ), $today, '2026-11-28' );
+check_same( 'early: in a Clean Room tank, its Ready to ship day (11-30) passed but under 28 days after Received — customers still read it as planned', array( Past_Due::EARLY ), pd_cases( $s1 ) );
+check_same( '… its words: the earliest day that counts', 'Ready to ship 11-30-26 is too early to count. Customers\' invoices still show it as a day to come. Change the Ready to ship day to 12-11-26 or later.', $s1[0]['text'] ?? '' );
+check_same( 'early: on that day itself, nothing is late yet', array(), pd_cases( Past_Due::reasons( pd_stay( array( 'status' => 'cleared', 'cleared_date' => '2026-11-20', 'stand_area' => 'clean', 'sale_ready_date' => '2026-12-03', 'sale_ready' => true ) ), $today, '2026-11-28' ) ) );
+$before = Past_Due::reasons( pd_stay( array( 'checkin_date' => '2026-10-01', 'status' => 'cleared', 'cleared_date' => '2026-11-25', 'stand_area' => 'clean', 'sale_ready_date' => '2026-11-20', 'sale_ready' => true ) ), $today, '2026-10-16' );
+check_same( 'early: a Ready to ship day before the Finished QT day — change it to the Finished QT day or later', array( Past_Due::EARLY, 'Change the Ready to ship day to 11-25-26 or later.' ), array( $before[0]['case'] ?? '', $before[0]['todo'] ?? '' ) );
+check_same( 'a Ready to ship day the customers count (28 days after Received, after Finished QT): nothing', array(), Past_Due::reasons( pd_stay( array( 'checkin_date' => '2026-10-01', 'status' => 'cleared', 'cleared_date' => '2026-10-20', 'stand_area' => 'clean', 'sale_ready_date' => '2026-11-01', 'sale_ready' => true ) ), $today, '2026-10-16' ) );
+check_same( 'early follows the shop\'s own days setting (fishotel_cleanroom_public_facts_days)', array(), pd_cases( Past_Due::reasons( pd_stay( array( 'status' => 'cleared', 'cleared_date' => '2026-11-20', 'stand_area' => 'clean', 'sale_ready_date' => '2026-11-30', 'sale_ready' => true ) ), $today, '2026-11-28', null, 14 ) ) );
+
+$spa_ready = pd_stay( array( 'status' => 'cleared', 'cleared_date' => '2026-11-25', 'sale_ready_date' => '2026-12-01', 'sale_ready' => true, 'stand_area' => 'spa' ) );
+check_same( 'the badge: a group standing in a Spa tank reads IN QT, whatever its status (never READY in the Spa)', array( 'in_qt', 'in_qt', 'ready' ), array( Reserve::state( $spa_ready )['shown'], Reserve::state( array_merge( $spa_ready, array( 'on_invoice' => 2 ) ) )['shown'], Reserve::state( array_merge( $spa_ready, array( 'stand_area' => 'clean' ) ) )['shown'] ) );
+
+$sold_clean = pd_stay( array( 'stand_area' => 'clean', 'status' => 'in_qt', 'qty_live' => 2, 'reserved' => 2 ) );
+check_same( 'the badge: a Clean Room group with no Finished QT day whose fish are all sold reads RESERVED (still "day not recorded")', array( 'reserved', true ), array( Reserve::state( $sold_clean )['shown'], Reserve::state( $sold_clean )['unrecorded'] ) );
+
+// Old fish with no Ready to ship day never flood the lists: (c) gets its own line only for fish on an invoice or an order.
+$c_stay = static function ( $id, array $more = array() ) use ( $today ) {
+	$stay = pd_stay( array_merge( array( 'id' => $id, 'species' => 'Invented Old ' . $id, 'status' => 'cleared', 'cleared_date' => '2025-05-20', 'checkin_date' => '2025-05-01', 'sale_ready_date' => null, 'sale_ready_suggested' => '2025-05-29', 'stand_area' => 'clean', 'tank_number' => 212 ), $more ) );
+	$stay['past_due'] = Past_Due::reasons( $stay, $today, '2025-05-16' );
+	return $stay;
+};
+$spa_a          = pd_stay( array( 'id' => 905, 'species' => 'Invented Late Goby' ) );
+$spa_a['past_due'] = Past_Due::reasons( $spa_a, $today, '2026-11-28' );
+$tanks13 = array(
+	array( 'number' => 212, 'status' => 'active', 'occupants' => array( $c_stay( 901 ), $c_stay( 902 ), $c_stay( 903, array( 'on_invoice' => 1 ) ), $c_stay( 904, array( 'reserved' => 1 ) ) ) ),
+	array( 'number' => 521, 'status' => 'active', 'occupants' => array( $spa_a ) ),
+);
+$list13 = Past_Due::todo_list( $tanks13 );
+check_same( 'todo_list: own entries only for the fish on an invoice or an order, and the Spa group; the two free old groups as ONE count', array( array( 903, 904, 905 ), 2 ), array( array_column( $list13['groups'], 'id' ), $list13['suggested'] ?? null ) );
+$l13 = Past_Due::today_lines( $tanks13 );
+check_same( 'Today: three lines, then ONE line for the old fish with no Ready to ship day', array( 'clean-room-pastdue-903', 'clean-room-pastdue-904', 'clean-room-pastdue-905', 'clean-room-pastdue-suggested' ), array_column( $l13, 'key' ) );
+$sug = end( $l13 );
+check_same( '… its words and count, linked to the Fish groups tab filtered to them', array( 'Action needed: 2 fish groups have no Ready to ship day, and their suggested day has passed', 2, 'bad', 'fish-room' ), array( $sug['text'] ?? '', $sug['count'] ?? 0, $sug['tone'] ?? '', $sug['group'] ?? '' ) );
+check( '… ?past_due=suggested', 1 === preg_match( '/tab=stays.*past_due=suggested/', (string) ( $sug['url'] ?? '' ) ) && 'suggested' === ( Admin::filters_from_request( array( 'past_due' => 'suggested' ) )['past_due'] ?? '' ) );
+check_same( 'the Fish groups filter ?past_due=suggested: only the groups with no Ready to ship day past their suggested day', array( 901, 902, 903, 904 ), array_map( 'intval', array_column( Admin::narrow_stays( $tanks13[0]['occupants'] + array( 9 => $spa_a ), array( 'past_due' => 'suggested' ) ), 'id' ) ) );
+
+// The counter counts what the lists count: a past-due group in an offline tank too.
+$off = $tanks13;
+$off[1]['status'] = 'offline';
+check_same( 'the counter: a past-due group in an offline tank is counted (the list it opens has it)', 5, Admin::totals( $off )['past_due'] );
+
+// where_of(): the room's own word wins; a temporary tank is what it is set up as.
+$ctx13 = array( 'tanks' => array( 70 => array( 'id' => 70, 'effective_area' => 'spa', 'building' => array( 'area' => 'spa' ) ), 71 => array( 'id' => 71, 'own_water' => true, 'building' => array( 'area' => 'temp' ), 'setup' => array( 'kind' => 'clean' ) ) ) );
+check_same( 'P16: where_of() keeps the room\'s own stand_area', 'clean', Past_Due::where_of( $ctx13, array( 'tank_id' => 70, 'stand_area' => 'clean' ) ) );
+check_same( 'P17: where_of() reads a temporary tank as what it is set up as (clean), not its building', 'clean', Past_Due::where_of( $ctx13, array( 'tank_id' => 71 ) ) );
+check_same( '… and a tank of a Spa building as the Spa', 'spa', Past_Due::where_of( $ctx13, array( 'tank_id' => 70 ) ) );
+
+// One Board line, two groups with the same sentence: said once.
+check_same( 'P20: of_line(): the same sentence once', 1, count( Past_Due::of_line( array( $spa_a, array_merge( $spa_a, array( 'id' => 906 ) ) ) ) ) );
+$long = Past_Due::name( array( 'species' => str_repeat( 'Invented Longname ', 6 ), 'size_label' => 'M' ) );
+check( 'P33: a long name is cut (47 letters and …), its size kept', 1 === preg_match( '/^.{47}… M$/u', $long ), $long );
+
+// Through the room: each building's own plan (S2).
+$s2 = pd_place( $store, 621, 'Invented Plan Tang', '2026-11-13' );
+$occ = pd_room( $store );
+check_same( 'S2: the room works out the planned day with the buildings — a group in 621 (building 600, "14 Day CF"): Received + 14', array( '2026-11-27', '2026-11-27' ), array( $occ[ $s2 ]['finish_planned'] ?? '', Past_Due::of( $occ[ $s2 ] )[0]['due'] ?? '' ) );
+
+// The phone: both the tank screen's rows and the group's own screen draw the tag and the red lines (J3).
+check( 'J3: the occupant row and the group\'s screen both add actionNodes(o) next to the badge', 2 <= preg_match_all( '/\]\.concat\(actionNodes\(o\), \[/', $fd_js ) && 1 === preg_match( '/function occupantNode\(.*?\]\.concat\(actionNodes\(o\)/s', $fd_js ) );
+
+// The legend says which day customers read as "Finished QT".
+check( 'the legend: customers\' invoices call the Ready to ship day "Finished QT"', false !== strpos( Past_Due::words()['help'], 'customers\' invoices call "Finished QT"' ) );
+
+// The merged Settings words and the version (G1–G3).
+$settings_view = (string) file_get_contents( dirname( __DIR__ ) . '/views/settings.php' );
+check( 'G1: the dates switch says invoice lines show the Received and Finished QT days, and which day "Finished QT" is', false !== strpos( $settings_view, 'each fish line of a customer\\\'s invoice on the website shows its Received and Finished QT days' ) && false !== strpos( $settings_view, 'is the Ready to ship day' ) && false === strpos( $settings_view, 'Received, Finished QT and Ready to ship days' ) );
+check( 'G2: the origin text in Systems words', false !== strpos( $settings_view, 'the fish order its fish group came from (Systems → Fish orders)' ) && false === strpos( $settings_view, 'tank group was checked in' ) );
+$main = (string) file_get_contents( FISHOTEL_MISC_PATH . 'fishotel-misc-plugin.php' );
+check( 'G3: the version constant is the plugin header\'s version', 1 === preg_match( '/^\s*\*\s*Version:\s*([0-9.]+)/m', $main, $vh ) && 1 === preg_match( "/define\\( 'FISHOTEL_MISC_VERSION', '([0-9.]+)' \\);/", $main, $vc ) && $vh[1] === $vc[1] );
+
+// The dark admin look: the counter stays red, the Today lines keep their own colour (never link blue).
+$chip_dark = $rule( 'body.fh-dark-admin a.fh-cr-chip--pastdue' );
+check( 'the counter in the dark admin look: the same red text as everywhere (never link blue), at least 7:1 on its tint', '' !== $color( $chip_dark, 'color' ) && $color( $chip_dark, 'color' ) === $color( $rule( '.fh-cr-chip--pastdue' ), 'color' ) && pd_contrast( $color( $chip_dark, 'color' ), '#2a1b1b' ) >= 7 );
+$today_css = (string) file_get_contents( FISHOTEL_MISC_PATH . 'includes/sections/today/css/today-admin.css' );
+check( 'the Today lines in the dark admin look: their own colour, not link blue', 1 === preg_match( '/body\.fh-dark-admin \.fh-today-line > a\s*\{[^}]*color:\s*inherit/', $today_css ) );
 
 fh_finish();

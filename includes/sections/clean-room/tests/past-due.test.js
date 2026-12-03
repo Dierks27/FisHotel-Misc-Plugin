@@ -25,7 +25,7 @@ function check( label, condition, detail ) {
 	console.log( '  FAIL ' + label + ( detail ? '\n       ' + detail : '' ) );
 }
 
-var late = { badge: 'in_qt', pastDue: [ 'Finished QT was due 11-28-26 — still in the Spa. Move the fish to a Clean Room tank, or record the real Finished QT day.' ], pastDueCases: [ 'finish' ] };
+var late = { badge: 'in_qt', pastDue: [ 'Clean Room move was due 11-28-26 — still in the Spa. Move the fish to a Clean Room tank when they are ready; that records Finished QT.' ], pastDueCases: [ 'finish' ] };
 check( 'a group past due: the marked row', / is-pastdue(\s|$)/.test( helpers.occupantClass( late ) ), helpers.occupantClass( late ) );
 check( 'a group past due and reserved: both marks', / is-reserved/.test( helpers.occupantClass( Object.assign( {}, late, { badge: 'reserved' } ) ) ) && / is-pastdue/.test( helpers.occupantClass( Object.assign( {}, late, { badge: 'reserved' } ) ) ) );
 check( 'a group not past due: the plain row, as before', 'fh-fd-occ' === helpers.occupantClass( { badge: 'cleared', pastDue: [] } ) && 'fh-fd-occ' === helpers.occupantClass( { badge: 'ready' } ) );

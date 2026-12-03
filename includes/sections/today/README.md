@@ -166,6 +166,11 @@ tick shows at once; `Model::extra_lines()` cleans whatever comes back
 red "Action needed" lines, one per group past due), `Model::grouped_lines()` puts
 them under their headings, and a callback that throws adds nothing.
 
+In the dark admin look a line keeps its own colour (WordPress's link blue
+is not used for the line itself; its bar says what kind of line it is, and
+the small links beside it keep their accent). On a phone the orders table
+scrolls inside its own box, so the page never scrolls sideways (0.46.30).
+
 ## Filters
 
 - `fishotel_today_lines( array[] $lines )` — the one-liners under the

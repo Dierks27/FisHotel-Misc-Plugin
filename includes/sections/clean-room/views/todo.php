@@ -75,8 +75,8 @@ $fh_total = (int) $list['total'];
 		</p>
 	<?php endif; ?>
 
-	<?php $fh_late = isset( $past_due ) && is_array( $past_due ) ? $past_due : array( 'groups' => array(), 'record' => 0 ); ?>
-	<?php if ( $fh_late['groups'] || (int) $fh_late['record'] > 0 ) : // ACTION NEEDED: a planned day customers see has passed — the most overdue first. ?>
+	<?php $fh_late = isset( $past_due ) && is_array( $past_due ) ? $past_due : array( 'groups' => array(), 'record' => 0, 'suggested' => 0 ); ?>
+	<?php if ( $fh_late['groups'] || (int) $fh_late['record'] > 0 || (int) ( $fh_late['suggested'] ?? 0 ) > 0 ) : // ACTION NEEDED: a planned day customers see has passed — the most overdue first. ?>
 		<section class="fh-cr-pastdue-list" aria-labelledby="fh-cr-pastdue-head">
 			<h2 id="fh-cr-pastdue-head"><span class="fh-cr-action"><?php echo esc_html( Past_Due::words()['label'] ); ?></span> <?php esc_html_e( 'Past due', 'fishotel-misc-plugin' ); ?></h2>
 			<ul>
@@ -88,6 +88,12 @@ $fh_total = (int) $list['total'];
 						<?php endforeach; ?>
 					</li>
 				<?php endforeach; ?>
+				<?php if ( (int) ( $fh_late['suggested'] ?? 0 ) > 0 ) : // Old fish with no Ready to ship day, on no invoice and no order: one line. ?>
+					<li>
+						<a href="<?php echo esc_url( $fh_late['suggested_url'] ); ?>"><strong><?php echo esc_html( Past_Due::suggested_text( (int) $fh_late['suggested'] ) ); ?></strong> &rarr;</a>
+						<span class="fh-cr-pastdue fh-cr-pastdue--block"><?php echo esc_html( Past_Due::suggested_todo() ); ?></span>
+					</li>
+				<?php endif; ?>
 				<?php if ( (int) $fh_late['record'] > 0 ) : // Old fish whose Finished QT day was never written down: one line, so they never flood the list. ?>
 					<li>
 						<a href="<?php echo esc_url( $fh_late['record_url'] ); ?>"><strong><?php echo esc_html( Past_Due::record_text( (int) $fh_late['record'] ) ); ?></strong> &rarr;</a>

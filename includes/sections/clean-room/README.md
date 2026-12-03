@@ -92,61 +92,98 @@ cleared, sale date, check-in) where it describes code; the screens say:
   sentence, and every badge carries the same sentence as its tooltip.
 - **ACTION NEEDED — a day is past due** (0.46.30, `Past_Due`, staff
   screens only — what customers see is not touched). A group is past
-  due when a day its customers see as *planned* on their invoice line
-  has passed and the real day is not recorded:
-  (a) still in a Spa tank after its planned Finished QT day — the very
-  day the customer's pill shows (`Line_Dates_Shop::plan_for()`:
-  Received + the "Move to the Clean Room" step of the plan its tank
-  runs): "Finished QT was due 11-28-26 — still in the Spa. Move the fish
-  to a Clean Room tank, or record the real Finished QT day.";
-  (b) its Ready to ship day has come while it is still in a Spa tank (what
-  was the amber "ready date passed, still in QT", now the same red):
-  "Ready to ship was due 12-01-26 — still in the Spa. Move the fish to a
-  Clean Room tank, or change the Ready to ship day.";
-  (c) no Ready to ship day set (or one before its Received day, which the
-  customer pill ignores too) and the suggested day has passed: "Ready to
-  ship was due 12-01-26 (suggested) — set the real Ready to ship day.";
-  (d) in a Clean Room tank with no Finished QT day on record (added as
-  already here, or finished QT on an unknown day — READY ones too: the
-  customer still sees a planned Finished QT day): "In a Clean Room tank
-  with no Finished QT day on record. Record the Finished QT day."
+  due when a planned day has passed and the real day is not recorded —
+  above all the **Ready to ship** day, which customers read on their
+  invoice line under the word "Finished QT" (theme 1.35.0, two days):
+  (a) `finish` — still in a Spa tank, not finished QT (status in QT, no
+  Finished QT day), after the day its quarantine plan moves it
+  (`Line_Dates_Shop::plan_for()`: Received + the "Move to the Clean
+  Room" step of the plan its tank runs). A staff day only — no customer
+  reads it — so its words never use "Finished QT was due": "Clean Room
+  move was due 11-28-26 — still in the Spa. Move the fish to a Clean
+  Room tank when they are ready; that records Finished QT." It never
+  tells anyone to type a Finished QT day for fish still in the Spa;
+  (b) `ready_spa` — its Ready to ship day has come while it stands in a
+  Spa tank, **whatever its status** (a finished group moved back for
+  treatment, or one whose Finished QT day was typed while it stayed —
+  its customers still read the day as planned): "Ready to ship was due
+  12-01-26 — still in the Spa. Move the fish to a Clean Room tank, or
+  change the Ready to ship day." (what was the amber "ready date passed,
+  still in QT"). A set day before Received counts as none;
+  (e) `early` — in a Clean Room tank, finished QT, its Ready to ship day
+  has passed but is too early for the customers' rule to count it
+  (fewer than `Public_Facts::days()` — 28 — after Received, or before
+  the Finished QT day), so their invoices still show it as a day to
+  come: "Ready to ship 11-30-26 is too early to count. Customers'
+  invoices still show it as a day to come. Change the Ready to ship day
+  to 12-11-26 or later.";
+  (c) `suggested` — no Ready to ship day set (or one before its Received
+  day, which the customer pill ignores too) and the suggested day has
+  passed: "Ready to ship was due 12-01-26 (suggested) — set the real
+  Ready to ship day.";
+  (d) `record` — in a Clean Room tank with no Finished QT day on record
+  (added as already here, or finished QT on an unknown day — READY ones
+  too): "In a Clean Room tank with no Finished QT day on record. Record
+  the Finished QT day."
   "Passed" means before today: on the due day itself nothing is late yet
   ((b) keeps its rule: from the Ready to ship day on). Never past due: a
   closed group, a group with no fish left, a group with no Received day.
   Worked out each time a screen is drawn (`Store::assemble_room()` for
-  the Board, the To do tab, the phone and the Today page;
-  `Past_Due::annotate_from_store()` for the Fish groups tab and the
-  product box) — nothing is stored, so it goes away the moment the real
-  day is recorded (moving the fish into a Clean Room tank records
-  Finished QT, as before) or the day is changed. Where it shows: the
-  tank card gets a dark red border and tint and a small **ACTION NEEDED**
-  tag under the line's badge, with the red sentence under the line; the
-  counters a red **N past due** that opens the Fish groups tab filtered
-  to them (`?past_due=1`; `?past_due=record` for the (d) ones); the Fish
+  the Board, the To do tab, the phone and the Today page, with each
+  building's own plan; `Past_Due::annotate_from_store()` for the Fish
+  groups tab and the product box) — nothing is stored, so it goes away
+  the moment the real day is recorded (moving the fish into a Clean Room
+  tank records Finished QT, as before) or the day is changed. Where it
+  shows: the tank card gets a dark red border and tint and a small
+  **ACTION NEEDED** tag under the line's badge, with the red sentence
+  under the line; the counters a red **N past due** (groups in offline
+  tanks counted too, as the list it opens counts them) that opens the
+  Fish groups tab filtered to them (`?past_due=1`; `?past_due=record`
+  for the (d) ones; `?past_due=suggested` for the (c) ones); the Fish
   groups tab's row is tinted, with the tag and the sentence, and a *Past
   due (action needed)* tick; Systems' To do tab starts with an *Action
-  needed* block (one line per group, the (d) ones as one line with a
-  count); the phone's tank screen marks the row and adds the tag and the
-  sentence; the product screen's Systems box adds them beside the group;
-  *What the tags mean* explains the tag; and the **Today** page gets, under
-  Fish room, a red "Action needed: <fish>, tank 522: Finished QT was due
-  11-16-26 — still in the Spa" line per group (linked to its row on the
-  Fish groups tab; the most overdue first, eight at most, then "N more"),
-  plus ONE line "Action needed: 7 fish groups in Clean Room tanks have no
-  Finished QT day recorded" so old fish never flood the list (the Today
-  page now takes up to 24 lines from all sections). Dark red, calm, and
-  readable: the tag is white on #8e1b1b (9.9:1), the sentence #ffb4a8 on
-  the dark pages (about 9:1) and #8e1b1b on the light product screen.
+  needed* block; the phone's tank screen marks the row and adds the tag
+  and the sentence; the product screen's Systems box adds them beside
+  the group; *What the tags mean* explains the tag and says which day
+  customers call "Finished QT"; and the **Today** page gets, under Fish
+  room, a red "Action needed: <fish>, tank 522: Clean Room move was due
+  11-16-26 — still in the Spa; Ready to ship was due 12-01-26 — still in
+  the Spa" line per group (linked to its row on the Fish groups tab; the
+  most overdue first, eight at most, then "N more"). Old fish never flood
+  the list or the To do tab: a group whose only reason is (c) and whose
+  fish are on no invoice and no order is counted in ONE line ("Action
+  needed: 3 fish groups have no Ready to ship day, and their suggested
+  day has passed"), and the (d) groups in another ("… have no Finished QT
+  day recorded"); a (c) group with fish on an invoice or an order keeps
+  its own line (the Today page takes up to 24 lines from all sections).
+  Dark red, calm, and readable: the tag is white on #8e1b1b (9.9:1), the
+  sentence #ffb4a8 on the dark pages (about 9:1) and #8e1b1b on the
+  light product screen; in the dark admin look the counter stays
+  #ffb4a8 and the Today lines keep their own colour (never link blue).
+- **The badge in a Spa tank is IN QT, whatever the status** (0.46.30): a
+  group standing in a Spa tank reads IN QT even when it has a Finished
+  QT day (moved back for treatment, or the day typed while it stayed) —
+  fish in the Spa are never for sale; the owner: they go on sale only
+  once they land in the Clean Room. A Clean Room group with no Finished
+  QT day whose fish are all sold reads RESERVED (or ON INVOICE (UNPAID)),
+  still "day not recorded".
 - **What a customer reads on an invoice line** (website only, never an
-  e-mail or the PDF; see *Invoice dates* below): four pills that always
-  look the same — **Received**, **Finished QT**, **Ready to ship** and
-  where the fish came from. A day still to come shows its planned day
-  (Finished QT: Received + the plan's "Move to the Clean Room" step;
-  Ready to ship: the set day, else the suggested day). The switch is
-  *Show real quarantine dates on fish pages*; the origin has its own,
-  *Show where fish came from (origin) to customers*, both under
-  **Systems → Settings**. The answer's internal keys keep the code's
-  names (`checked_in`, `finished_qt`, `ready`); none says "release".
+  e-mail or the PDF; see *Invoice dates* below). Misc hands the theme
+  three days — `checked_in` (Received), `finished_qt` /
+  `finished_qt_planned` (the move into a Clean Room tank, or its planned
+  day: Received + the plan's "Move to the Clean Room" step) and
+  `ready` / `ready_planned` (Ready to ship: by the fish page's strict
+  rule, or the set day, else the suggested day) — and the origin. The
+  theme (1.35.0, two days) shows three capsules that always look the
+  same: **Received**, **Finished QT** — which there is the Ready to ship
+  day, never the Clean Room move — and where the fish came from; the
+  Clean Room move day never reaches a customer. On these staff screens
+  "Finished QT" still means the move into a Clean Room tank: one meaning
+  for both is the owner's call. The switch is *Show real quarantine
+  dates on fish pages*; the origin has its own, *Show where fish came
+  from (origin) to customers*, both under **Systems → Settings**. The
+  answer's internal keys keep the code's names (`checked_in`,
+  `finished_qt`, `ready`); none says "release".
 
 ## How Jeff runs the room (the rules the code follows)
 
@@ -3826,13 +3863,14 @@ keeps no history, so a change there after the fish went does show). A
 shipped line from a QT tank therefore shows its planned days, in the same
 look as every day.
 
-**Owner question (open):** a planned day that has passed while the fish is
-still in QT (the plan said 11-04, the group is not cleared on 12-02) shows
-as "Finished QT 11-04"; only its title says "(planned)", and phones show no
-title. The owner asked for all four pills always, in one look ("Don't even
-change it … I want the client to have" the information); the alternatives
-are to show a planned day only while it is ahead, or to word an overdue one
-differently.
+**A planned day that has passed** (owner's decision: shown as it is). The
+theme (1.35.0, two days) shows customers only the Ready to ship day, under
+the word "Finished QT"; a planned one that has passed while the fish are
+still here keeps showing, its title alone saying "(planned)". Staff are told
+instead: ACTION NEEDED (above) flags every such group — still in a Spa tank
+on or after its Ready to ship day (b), a Ready to ship day too early to
+count (e), no Ready to ship day and the suggested one passed (c) — so the
+day can be changed before a customer asks.
 
 **Where the fish came from** (`origin`): the "Origin" of the fish order the
 group was checked in from (stays → order line → Fish orders), read by

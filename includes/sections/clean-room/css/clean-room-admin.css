@@ -2594,6 +2594,16 @@ a.fh-cr-chip--pastdue:focus {
 	color: #ffffff;
 }
 
+/* The dark admin look paints every link blue (body.fh-dark-admin a): the counter stays red. */
+body.fh-dark-admin a.fh-cr-chip--pastdue {
+	color: #ffb4a8;
+}
+
+body.fh-dark-admin a.fh-cr-chip--pastdue:hover,
+body.fh-dark-admin a.fh-cr-chip--pastdue:focus {
+	color: #ffffff;
+}
+
 .fh-cr-legend li .fh-cr-action {
 	margin-right: 6px;
 }
@@ -2665,4 +2675,19 @@ a.fh-cr-chip--pastdue:focus {
 /* … and on the same box in the dark admin look. */
 body.fh-dark-admin .fh-cr-metabox .fh-cr-pastdue {
 	color: #ffb4a8;
+}
+
+/* Systems → Settings on a phone: its wide tables (medications, the plans, box rates, the layout) scroll inside
+   their own box; the page never scrolls sideways. */
+@media (max-width: 782px) {
+	.fh-cr-wrap .fh-cr-meds,
+	.fh-cr-wrap .fh-cr-protocol,
+	.fh-cr-wrap .fh-cr-box-rates,
+	.fh-cr-wrap .fh-cr-layout-tanks,
+	.fh-cr-wrap .fh-cr-sizes__report,
+	.fh-cr-wrap .fh-cr-shares {
+		display: block;
+		max-width: 100%;
+		overflow-x: auto;
+	}
 }

@@ -1311,12 +1311,18 @@ class Reserve {
 		$shown      = $key;
 		$unrecorded = false;
 		if ( 'clean' === $where && 'in_qt' === $status && 'in_qt' === $key ) {
-			$shown      = 'cleared';
+			// Every fish sold (or on an unpaid invoice) reads so, as for any group in the Clean Room; the missing day
+			// is still said beside it.
+			$shown      = $none ? ( $held > 0 ? 'reserved' : 'invoiced' ) : 'cleared';
 			$unrecorded = true;
 		} elseif ( 'cleared' === $key && ! empty( $stay['cleared_unknown'] ) ) {
 			$unrecorded = true;
 		} elseif ( in_array( $key, array( 'ready', 'reserved', 'invoiced' ), true ) && self::late_in_spa( $stay ) ) {
 			$shown = 'in_qt'; // Still in a Spa tank: IN QT, whether its fish are free, sold or on an invoice (its tags say which).
+		} elseif ( 'spa' === $where && in_array( $key, array( 'cleared', 'ready', 'reserved', 'invoiced' ), true ) ) {
+			// Standing in a Spa tank, whatever its status (moved back for treatment, or a Finished QT day typed while
+			// it stayed): IN QT — fish in the Spa are never for sale (the owner: only once they land in the Clean Room).
+			$shown = 'in_qt';
 		}
 		return array(
 			'key'        => $key,

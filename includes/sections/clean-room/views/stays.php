@@ -13,7 +13,7 @@
  * @var bool    $show_closed  Whether closed stays are listed.
  * @var array[] $closed_stays Closed stays (when shown).
  * @var array   $product_states Stay id => unknown|linked|none (Admin_No_Product::stay_states()).
- * @var array   $filters      area, species, ready, needs_id, no_sale, tank (what a Board card links with), past_due ('all' / 'record' / '').
+ * @var array   $filters      area, species, ready, needs_id, no_sale, tank (what a Board card links with), past_due ('all' / 'record' / 'suggested' / '').
  *
  * A group past due (Past_Due: a planned day its customers see has passed) has its row marked in dark red, the
  * ACTION NEEDED tag beside its badge and one red line per day with what to do.
@@ -244,6 +244,9 @@ $fh_table  = static function ( array $rows, $open ) use ( $today, $sizes, $fh_st
 				<?php if ( Past_Due::FILTER_RECORD === ( $filters['past_due'] ?? '' ) ) : // From the Today page's one line: the Finished QT days to record. ?>
 					<input type="checkbox" name="past_due" value="record" checked>
 					<span><?php esc_html_e( 'Past due: Finished QT day to record', 'fishotel-misc-plugin' ); ?></span>
+				<?php elseif ( Past_Due::FILTER_SUGGESTED === ( $filters['past_due'] ?? '' ) ) : // From the Today page's one line: no Ready to ship day, the suggested day passed. ?>
+					<input type="checkbox" name="past_due" value="suggested" checked>
+					<span><?php esc_html_e( 'Past due: no Ready to ship day', 'fishotel-misc-plugin' ); ?></span>
 				<?php else : ?>
 					<input type="checkbox" name="past_due" value="1" <?php checked( ! empty( $filters['past_due'] ) ); ?>>
 					<span><?php esc_html_e( 'Past due (action needed)', 'fishotel-misc-plugin' ); ?></span>
@@ -323,6 +326,9 @@ $fh_table  = static function ( array $rows, $open ) use ( $today, $sizes, $fh_st
 	if ( Past_Due::FILTER_RECORD === ( $filters['past_due'] ?? '' ) ) {
 		/* translators: %d: open stays */
 		$fh_count = __( '%d groups in Clean Room tanks with no Finished QT day recorded · earliest Received first', 'fishotel-misc-plugin' );
+	} elseif ( Past_Due::FILTER_SUGGESTED === ( $filters['past_due'] ?? '' ) ) {
+		/* translators: %d: open stays */
+		$fh_count = __( '%d groups with no Ready to ship day, their suggested day passed · earliest Received first', 'fishotel-misc-plugin' );
 	} elseif ( ! empty( $filters['past_due'] ) ) {
 		/* translators: %d: open stays */
 		$fh_count = __( '%d groups past due (action needed) · earliest Received first', 'fishotel-misc-plugin' );
