@@ -2394,6 +2394,16 @@ a.fh-cr-oninvoice:focus {
 	border-left-color: #13808a;
 }
 
+/* An opened line's group: its own tag on its own row, wrapping like any words (not a nowrap link). */
+.fh-cr-cardline__groups a.fh-cr-oninvoice {
+	display: block;
+	width: max-content;
+	max-width: 100%;
+	margin: 3px 0 2px;
+	white-space: normal;
+	color: #c8f1f3;
+}
+
 /* The product box's stock warning: the shop's number and the tanks' still
    disagree once reserved and invoiced fish are counted — what to do. */
 .fh-cr-metabox__warn {

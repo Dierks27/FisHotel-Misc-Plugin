@@ -1782,7 +1782,8 @@
 			!o.saleReady ? el('span', { text: sale.short }) : null,
 			o.qtyArrived !== o.qtyLive ? el('span', { text: o.qtyLive + '/' + o.qtyArrived }) : null,
 			// Ready → Reserved → Shipped: "5 ready · 2 reserved (#1234)" — reserved fish stay in the tank until they ship.
-			o.reservedText ? el('span', { class: 'fh-fd-reserved', text: o.reservedText }) : null,
+			// "1 ready" beside an unpaid invoice (nothing reserved): plain words, not the purple tag.
+			o.reservedText ? el('span', { class: o.reserved > 0 ? 'fh-fd-reserved' : 'fh-fd-plain', text: o.reservedText }) : null,
 			// Held for an invoice not paid yet: "1 held for Maria Testwell's invoice (12/1/26), not paid yet".
 			o.invoiceText ? el('span', { class: 'fh-fd-oninvoice', text: o.invoiceText }) : null
 		];
@@ -2398,7 +2399,7 @@
 			dates.cleared ? el('span', { text: dates.cleared }) : null,
 			o.existing ? el('span', { text: t('alreadyHere', 'added as already here') }) : null,
 			el('span', { text: sale.text }),
-			o.reservedText ? el('span', { class: 'fh-fd-reserved', text: o.reservedText }) : null,
+			o.reservedText ? el('span', { class: o.reserved > 0 ? 'fh-fd-reserved' : 'fh-fd-plain', text: o.reservedText }) : null,
 			o.invoiceText ? el('span', { class: 'fh-fd-oninvoice', text: o.invoiceText }) : null
 		]));
 		if (settings().reserveOn && (o.holds || []).length) {
