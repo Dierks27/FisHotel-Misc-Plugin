@@ -172,7 +172,7 @@
 			$('<span class="fh-relist-meta">').text(meta.join(' · ')).appendTo($text);
 			if (row.why) {
 				var $why = $('<span class="fh-relist-why">').text(row.why).appendTo($li);
-				if (!row.can_tick && !row.done && row.edit_url) {
+				if (row.by_hand && row.edit_url) {
 					$why.append(' ');
 					$('<a target="_blank" rel="noopener">').attr('href', row.edit_url).text(t('setByHand')).appendTo($why);
 				}

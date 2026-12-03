@@ -223,3 +223,52 @@ body.fh-dark-admin .fh-relist-overlay {
 		margin-left: 0;
 	}
 }
+
+/* The dialog's own buttons (WordPress's primary blue is under 6:1 behind white text in some schemes). */
+.fh-relist-dialog .button.fh-relist-put {
+	background: #1e40af;
+	border-color: #1e40af;
+	color: #ffffff;
+}
+
+.fh-relist-dialog .button.fh-relist-put:hover,
+.fh-relist-dialog .button.fh-relist-put:focus {
+	background: #1e3a8a;
+	border-color: #1e3a8a;
+	color: #ffffff;
+}
+
+.fh-relist-dialog .button.fh-relist-put:disabled {
+	background: var(--fh-rl-off) !important;
+	border-color: var(--fh-rl-line) !important;
+	color: var(--fh-rl-quiet) !important;
+}
+
+.fh-relist-dialog .button.fh-relist-leave {
+	background: transparent;
+	border-color: var(--fh-rl-link);
+	color: var(--fh-rl-link);
+}
+
+/* The invoice page (a dark FisHotel Tools page): its button in the link colour, 8:1 and more. */
+.fh-relist-card .button.fh-relist-open {
+	background: transparent;
+	border-color: #5fcff5;
+	color: #5fcff5;
+}
+
+.fh-relist-card .button.fh-relist-open:hover,
+.fh-relist-card .button.fh-relist-open:focus {
+	background: #1f3340;
+	border-color: #8fdcf7;
+	color: #8fdcf7;
+}
+
+.fh-relist-notice .fh-relist-choose {
+	color: #0a4b78;
+	font-weight: 600;
+}
+
+body.fh-dark-admin .fh-relist-notice .fh-relist-choose {
+	color: #5fcff5;
+}

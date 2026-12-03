@@ -307,7 +307,7 @@ check_same( 'a size counted on its parent: ticked, on the parent', array( true, 
 $r = $rows['Test Sand Wrasse'];
 check_same( 'a product that does not count stock: cannot be ticked', array( false, false ), array( $r['ticked'], $r['can_tick'] ) );
 check_contains( '  … says to set it by hand', 'by hand', $r['why'] );
-check( '  … with a link to the product', false !== strpos( $r['edit_url'], 'post=' . $w['wrasse'] ) );
+check( '  … with a link to the product', false !== strpos( $r['edit_url'], 'post=' . $w['wrasse'] ) && true === $r['by_hand'] );
 check_same( 'two sizes of the same name: cannot be ticked', false, $rows['Test Twin Blenny 2-3"']['can_tick'] );
 
 // One of the two Fire Gobies died (the group has 1 alive).
@@ -319,6 +319,7 @@ $r = $rows['Test Lemon Damsel'];
 check_same( 'held for another invoice: unticked, nothing to put back', array( false, false, 0 ), array( $r['ticked'], $r['can_tick'], $r['back'] ) );
 check_contains( '  … "held for another invoice"', 'held for another invoice', $r['why'] );
 check_contains( '  … and whose', 'Otherone', $r['why'] );
+check_same( '  … no "set it by hand" link: the stock is right as it is', false, $r['by_hand'] );
 
 $r = $rows['Test Royal Dottyback'];
 check_same( 'the shop already counts it: unticked', array( false, 0 ), array( $r['ticked'], $r['back'] ) );
@@ -614,6 +615,11 @@ ob_start();
 Relist_Site::notices();
 $html = (string) ob_get_clean();
 check_contains( 'the notice: "Take these 2 fish off sale again for this invoice?"', 'Take these 2 fish off sale again for this invoice?', $html );
+check_contains( '  … and says the invoice came back unpublished (its status here)', 'came back unpublished', $html );
+$GLOBALS['fh_wc']['products'][ $t['product'] ]['data']['status'] = 'publish';
+ob_start();
+Relist_Site::notices();
+check_contains( '  … or published again, as WooCommerce restores a product', 'published again', (string) ob_get_clean() );
 
 // Meanwhile the Clown Tang sold in the shop.
 $GLOBALS['fh_wc']['products'][ $w['tang_s'] ]['data']['stock_quantity'] = 0;

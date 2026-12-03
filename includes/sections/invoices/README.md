@@ -158,9 +158,11 @@ answered. *Yes* puts back the lines ticked by default.
 **Restore** from the Trash of an invoice whose fish were put back: the
 notice asks *"Take these N fish off sale again for this invoice?"* — each
 stock goes down by what was added, never below 0, and it says when some
-may have been sold meanwhile. (WordPress restores a product as a draft:
-publish the invoice again before sending its link.) A restored invoice
-with nothing put back asks nothing; cancelled again, it asks again.
+may have been sold meanwhile. (WooCommerce restores a product with the
+status it had, so a restored invoice is usually published again — its link
+works and Systems holds its fish for it again; the notice says which.) A
+restored invoice with nothing put back asks nothing; cancelled again, it
+asks again.
 
 Never asked: a paid invoice (its order holds the fish), an invoice made by
 hand (no tank group, no lines kept here), an invoice without fish.
@@ -378,7 +380,7 @@ route — the Trash here, Withdraw, the product screen / list Trash with
 the dialog's answer, bulk Trash, a forged nonce, no capability, Delete
 permanently, a paid invoice —, the notice's Yes / No, restore and take
 off (never below 0), the AJAX's capability and nonce, the Today line;
-181 checks), `invoices-relist.test.js` (the dialog's answer on a Trash
+184 checks), `invoices-relist.test.js` (the dialog's answer on a Trash
 link, the ticks, the count; 13 checks) and
 `invoices-admin.test.js` — 114 checks: the picker's sums against the same
 `tests/fixtures/invoice-maths.json` the server test reads. The real

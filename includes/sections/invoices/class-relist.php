@@ -455,6 +455,7 @@ class Relist {
 				'ticked'       => false,
 				'can_tick'     => false,
 				'done'         => false,
+				'by_hand'      => empty( $target['ok'] ), // Only these link to the product: set the stock there by hand.
 				'why'          => '',
 				'target_id'    => (int) ( $target['id'] ?? 0 ),
 				'parent_id'    => (int) ( $target['parent_id'] ?? 0 ),

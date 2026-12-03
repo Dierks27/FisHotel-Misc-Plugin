@@ -326,7 +326,8 @@ class Relist_Site {
 		if ( is_array( $done ) && $done ) {
 			delete_transient( self::DONE_TRANSIENT . $user );
 			foreach ( $done as $message ) {
-				echo '<div class="notice notice-success is-dismissible fh-relist-done"><p>' . esc_html( (string) $message ) . '</p></div>';
+				// Room for the dismiss button on every admin page (this file's styles are not loaded on all of them).
+				echo '<div class="notice notice-success is-dismissible fh-relist-done" style="position:relative;padding-right:38px"><p>' . esc_html( (string) $message ) . '</p></div>';
 			}
 		}
 
@@ -419,8 +420,10 @@ class Relist_Site {
 		if ( $fish > 0 ) {
 			/* translators: 1: invoice title, 2: fish */
 			$html .= esc_html( sprintf( _n( 'Invoice "%1$s" was cancelled. Put its %2$d fish back for sale?', 'Invoice "%1$s" was cancelled. Put its %2$d fish back for sale?', $fish, 'fishotel-misc-plugin' ), $title, $fish ) );
-			$html .= '</strong> ' . esc_html( implode( ', ', $names ) ) . '. ';
-			$html .= esc_html__( 'Its other fish are left alone (see why line by line).', 'fishotel-misc-plugin' );
+			$html .= '</strong> ' . esc_html( implode( ', ', $names ) ) . '.';
+			if ( count( $names ) < count( $ask['rows'] ) ) {
+				$html .= ' ' . esc_html__( 'Its other fish are left alone (see why line by line).', 'fishotel-misc-plugin' );
+			}
 			$html .= '</p>' . self::form(
 				$invoice_id,
 				array(
@@ -473,7 +476,13 @@ class Relist_Site {
 		$html  = '<div class="notice notice-warning fh-relist-notice"><p><strong>';
 		/* translators: 1: invoice title, 2: fish */
 		$html .= esc_html( sprintf( _n( 'Invoice "%1$s" is back from the Trash. Take these %2$d fish off sale again for this invoice?', 'Invoice "%1$s" is back from the Trash. Take these %2$d fish off sale again for this invoice?', $fish, 'fishotel-misc-plugin' ), $title, $fish ) );
-		$html .= '</strong> ' . esc_html__( 'They were put back for sale when it was cancelled. Publish the invoice again (Products) before you send its link.', 'fishotel-misc-plugin' ) . '</p>';
+		$invoice = $store->invoice( (int) $invoice_id );
+		$status  = $invoice && ! empty( $invoice['product_id'] ) ? (string) get_post_status( (int) $invoice['product_id'] ) : '';
+		$html   .= '</strong> ' . esc_html__( 'They were put back for sale when it was cancelled.', 'fishotel-misc-plugin' ) . ' ';
+		$html   .= 'publish' === $status
+			? esc_html__( 'The invoice is published again: its link works and Systems holds its fish for it again.', 'fishotel-misc-plugin' )
+			: esc_html__( 'The invoice came back unpublished: publish it again (Products) before you send its link.', 'fishotel-misc-plugin' );
+		$html   .= '</p>';
 		$html .= self::form(
 			$invoice_id,
 			array(
