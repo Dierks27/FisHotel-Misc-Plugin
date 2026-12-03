@@ -1,0 +1,225 @@
+/**
+ * The cancel dialog ("put this invoice's fish back for sale?"), the
+ * waiting notice's buttons and the invoice page's "Shop stock after
+ * cancelling" card. Light on WordPress's own screens; dark on the
+ * FisHotel Tools pages and wherever the Dark admin section is on. Every
+ * colour below is a token; text on its background is at least 7:1.
+ *
+ * @package FisHotel\Misc\Sections\Invoices
+ */
+
+.fh-relist-overlay {
+	--fh-rl-scrim: rgba(0, 0, 0, 0.6);
+	--fh-rl-paper: #ffffff;
+	--fh-rl-ink: #1d2327;
+	--fh-rl-quiet: #3c434a;
+	--fh-rl-line: #c3c4c7;
+	--fh-rl-off: #f0f0f1;
+	--fh-rl-note-bg: #fcf9e8;
+	--fh-rl-note-ink: #3b2f00;
+	--fh-rl-why: #3c434a;
+	--fh-rl-link: #0a4b78;
+	position: fixed;
+	inset: 0;
+	z-index: 100050;
+	display: flex;
+	align-items: flex-start;
+	justify-content: center;
+	padding: 48px 16px 16px;
+	background: var(--fh-rl-scrim);
+	overflow-y: auto;
+	box-sizing: border-box;
+}
+
+body[class*="page_fishotel-misc"] .fh-relist-overlay,
+body.fh-dark-admin .fh-relist-overlay {
+	--fh-rl-scrim: rgba(0, 0, 0, 0.72);
+	--fh-rl-paper: #2d2d2d;
+	--fh-rl-ink: #f0f0f0;
+	--fh-rl-quiet: #d0d0d0;
+	--fh-rl-line: #5c5c5c;
+	--fh-rl-off: #242424;
+	--fh-rl-note-bg: #3a3220;
+	--fh-rl-note-ink: #ffe9a8;
+	--fh-rl-why: #d6d6d6;
+	--fh-rl-link: #5fcff5;
+}
+
+.fh-relist-dialog {
+	width: 100%;
+	max-width: 640px;
+	padding: 20px 22px 16px;
+	border-radius: 8px;
+	background: var(--fh-rl-paper);
+	color: var(--fh-rl-ink);
+	box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
+	box-sizing: border-box;
+}
+
+.fh-relist-dialog .fh-relist-head {
+	margin: 0 0 4px;
+	font-size: 18px;
+	line-height: 1.3;
+	color: var(--fh-rl-ink);
+}
+
+.fh-relist-title {
+	margin: 0 0 8px;
+	font-weight: 600;
+	color: var(--fh-rl-quiet);
+}
+
+.fh-relist-intro,
+.fh-relist-small {
+	margin: 0 0 12px;
+	color: var(--fh-rl-quiet);
+}
+
+.fh-relist-small {
+	margin: 10px 0 0;
+	font-size: 12px;
+}
+
+.fh-relist-note {
+	margin: 0 0 12px;
+	padding: 8px 10px;
+	border-radius: 4px;
+	background: var(--fh-rl-note-bg);
+	color: var(--fh-rl-note-ink);
+}
+
+.fh-relist-lines {
+	margin: 0 0 14px;
+	padding: 0;
+	list-style: none;
+	border-top: 1px solid var(--fh-rl-line);
+}
+
+.fh-relist-line {
+	margin: 0;
+	padding: 10px 2px;
+	border-bottom: 1px solid var(--fh-rl-line);
+}
+
+.fh-relist-line.is-off {
+	background: var(--fh-rl-off);
+}
+
+.fh-relist-label {
+	display: flex;
+	gap: 10px;
+	align-items: flex-start;
+	cursor: pointer;
+}
+
+.fh-relist-line.is-off .fh-relist-label {
+	cursor: default;
+}
+
+.fh-relist-tick {
+	flex: 0 0 auto;
+	margin: 3px 0 0 !important;
+}
+
+.fh-relist-text {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	min-width: 0;
+}
+
+.fh-relist-fish {
+	color: var(--fh-rl-ink);
+	overflow-wrap: anywhere;
+}
+
+.fh-relist-meta {
+	font-size: 13px;
+	color: var(--fh-rl-quiet);
+}
+
+.fh-relist-why {
+	display: block;
+	margin: 4px 0 0 28px;
+	font-size: 13px;
+	color: var(--fh-rl-why);
+}
+
+.fh-relist-why a {
+	color: var(--fh-rl-link);
+	font-weight: 600;
+}
+
+.fh-relist-foot {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	align-items: center;
+}
+
+.fh-relist-foot .button-link.fh-relist-cancel {
+	margin-left: auto;
+	color: var(--fh-rl-link);
+	text-decoration: underline;
+}
+
+/* The waiting notice's buttons. */
+.fh-relist-notice .fh-relist-form {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	align-items: center;
+	margin: 0 0 10px;
+}
+
+/* The invoice page's card. */
+.fh-relist-log {
+	margin: 0 0 10px;
+	padding: 0;
+	list-style: none;
+}
+
+.fh-relist-log li {
+	margin: 0 0 8px;
+	line-height: 1.45;
+}
+
+.fh-relist-log .fh-inv-sub {
+	display: block;
+}
+
+.fh-relist-wait {
+	font-weight: 600;
+}
+
+.fh-relist-status {
+	margin-left: 8px;
+}
+
+@media (max-width: 600px) {
+	.fh-relist-overlay {
+		padding: 16px;
+	}
+
+	.fh-relist-dialog {
+		padding: 16px 14px 12px;
+	}
+
+	.fh-relist-foot .button {
+		width: 100%;
+		text-align: center;
+		white-space: normal;
+		height: auto;
+		line-height: 1.4;
+		padding-top: 8px;
+		padding-bottom: 8px;
+	}
+
+	.fh-relist-foot .button-link.fh-relist-cancel {
+		margin: 4px auto 0;
+	}
+
+	.fh-relist-why {
+		margin-left: 0;
+	}
+}

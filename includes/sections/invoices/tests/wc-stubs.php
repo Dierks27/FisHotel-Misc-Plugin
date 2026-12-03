@@ -55,9 +55,61 @@ function fh_wc_reset() {
 		'no_stock_amount' => 0,
 		'on_save'         => null,
 		'writes'          => array(),
+		'stock_calls'     => array(),
 	);
+	$GLOBALS['fh_post_meta'] = array();
+	$GLOBALS['fh_transients'] = array();
 }
 fh_wc_reset();
+
+/**
+ * Post meta and transients in memory.
+ */
+if ( ! function_exists( 'get_post_meta' ) ) {
+	function get_post_meta( $id, $key = '', $single = false ) {
+		$value = isset( $GLOBALS['fh_post_meta'][ (int) $id ][ $key ] ) ? $GLOBALS['fh_post_meta'][ (int) $id ][ $key ] : null;
+		if ( null === $value && isset( $GLOBALS['fh_wc']['products'][ (int) $id ]['meta'][ $key ] ) ) {
+			$value = $GLOBALS['fh_wc']['products'][ (int) $id ]['meta'][ $key ];
+		}
+		if ( null === $value ) {
+			return $single ? '' : array();
+		}
+		return $single ? $value : array( $value );
+	}
+}
+
+if ( ! function_exists( 'update_post_meta' ) ) {
+	function update_post_meta( $id, $key, $value ) {
+		$GLOBALS['fh_post_meta'][ (int) $id ][ $key ] = $value;
+		return true;
+	}
+}
+
+if ( ! function_exists( 'get_transient' ) ) {
+	function get_transient( $key ) {
+		return isset( $GLOBALS['fh_transients'][ $key ] ) ? $GLOBALS['fh_transients'][ $key ] : false;
+	}
+}
+
+if ( ! function_exists( 'set_transient' ) ) {
+	function set_transient( $key, $value, $seconds = 0 ) {
+		$GLOBALS['fh_transients'][ $key ] = $value;
+		return true;
+	}
+}
+
+if ( ! function_exists( 'delete_transient' ) ) {
+	function delete_transient( $key ) {
+		unset( $GLOBALS['fh_transients'][ $key ] );
+		return true;
+	}
+}
+
+if ( ! function_exists( 'wp_cache_delete' ) ) {
+	function wp_cache_delete( $key, $group = '' ) {
+		return true;
+	}
+}
 
 /**
  * A date object with the one method the section calls.
@@ -153,6 +205,17 @@ class WC_Product {
 
 	public function managing_stock() {
 		return (bool) $this->data['manage_stock'];
+	}
+
+	/**
+	 * Where the stock of this product is counted: a variation whose
+	 * manage_stock is 'parent' counts on its parent (as WooCommerce's
+	 * get_manage_stock() answers 'parent' for it).
+	 *
+	 * @return int
+	 */
+	public function get_stock_managed_by_id() {
+		return 'parent' === $this->data['manage_stock'] && (int) $this->data['parent_id'] > 0 ? (int) $this->data['parent_id'] : (int) $this->data['id'];
 	}
 
 	public function backorders_allowed() {
@@ -292,6 +355,43 @@ function wc_get_product( $id ) {
 	$product->data = $entry['data'];
 	$product->meta = $entry['meta'];
 	return $product;
+}
+
+/**
+ * WooCommerce's own stock change, as wc_update_product_stock() does it:
+ * the product (or id) is resolved to the one whose stock it is
+ * (get_stock_managed_by_id()), the number is changed relative to what is
+ * stored NOW, the product is saved (its stock status follows), and the
+ * new number is handed back. False for a product that does not manage
+ * stock. Every call is logged in $GLOBALS['fh_wc']['stock_calls'].
+ *
+ * @param WC_Product|int $product   Product or id.
+ * @param int|null       $qty       Amount.
+ * @param string         $operation set|increase|decrease.
+ * @return int|false
+ */
+function wc_update_product_stock( $product, $qty = null, $operation = 'set' ) {
+	$product = is_object( $product ) ? $product : wc_get_product( (int) $product );
+	if ( ! $product instanceof WC_Product || ! $product->managing_stock() ) {
+		return false;
+	}
+	$id    = $product->get_stock_managed_by_id();
+	$fresh = wc_get_product( $id );
+	if ( ! $fresh ) {
+		return false;
+	}
+	$now = (int) $fresh->data['stock_quantity'];
+	if ( 'increase' === $operation ) {
+		$new = $now + (int) $qty;
+	} elseif ( 'decrease' === $operation ) {
+		$new = $now - (int) $qty;
+	} else {
+		$new = (int) $qty;
+	}
+	$GLOBALS['fh_wc']['stock_calls'][] = array( $id, (int) $qty, (string) $operation );
+	$fresh->set_stock_quantity( $new );
+	$fresh->save();
+	return $new;
 }
 
 function wc_get_products( $args ) {

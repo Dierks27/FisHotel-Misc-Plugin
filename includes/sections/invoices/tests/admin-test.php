@@ -118,7 +118,7 @@ function form( array $more = array() ) {
 
 echo "1. Every handler asks for the capability and the nonce first\n";
 list( $store, $shop ) = fresh();
-check_same( 'the operations', array( 'search', 'handles', 'customers', 'save', 'precheck', 'publish', 'update', 'trash', 'discard', 'forum', 'settings' ), Admin::OPERATIONS );
+check_same( 'the operations', array( 'search', 'handles', 'customers', 'save', 'precheck', 'publish', 'update', 'trash', 'discard', 'forum', 'settings', 'relist_preview', 'relist' ), Admin::OPERATIONS );
 $GLOBALS['fh_actions'] = array();
 ( new Admin() )->init();
 foreach ( Admin::OPERATIONS as $operation ) {

@@ -20,6 +20,7 @@ defined( 'ABSPATH' ) || exit;
 use FisHotel\Misc\Sections\Invoices\Admin;
 use FisHotel\Misc\Sections\Invoices\Invoices;
 use FisHotel\Misc\Sections\Invoices\Lines;
+use FisHotel\Misc\Sections\Invoices\Relist;
 use FisHotel\Misc\Sections\Invoices\Rules;
 use FisHotel\Misc\Sections\Invoices\Settings;
 
@@ -98,6 +99,42 @@ $fh_title   = '' !== $fh_inv['title'] ? $fh_inv['title'] : sprintf( /* translato
 			<?php endif; ?>
 		</p>
 	</div>
+
+	<?php
+	// Shop stock after a cancel: what was asked and answered, and the button for the dialog.
+	$fh_relist     = Relist::entry( (int) $fh_inv['id'] );
+	$fh_cancelled  = in_array( $fh_state, array( 'trashed', 'cancelled' ), true );
+	$fh_relist_log = array_reverse( (array) $fh_relist['log'] );
+	$fh_fish       = (bool) Relist::fish_lines( $fh_lines );
+	?>
+	<?php if ( $fh_fish && ( $fh_cancelled || $fh_relist_log || '' !== $fh_relist['state'] ) ) : ?>
+		<div class="fishotel-misc-card fh-inv-card fh-relist-card">
+			<h3 class="fh-inv-h3"><?php esc_html_e( 'Shop stock after cancelling', 'fishotel-misc-plugin' ); ?></h3>
+			<?php if ( 'ask' === $fh_relist['state'] ) : ?>
+				<p class="fh-relist-wait"><?php esc_html_e( 'Not answered yet: should this invoice\'s fish go back on sale? Nothing changes until someone answers.', 'fishotel-misc-plugin' ); ?></p>
+			<?php elseif ( 'restore' === $fh_relist['state'] ) : ?>
+				<p class="fh-relist-wait"><?php esc_html_e( 'This invoice is back from the Trash. Its fish put back for sale are still for sale: answer the question at the top of the page.', 'fishotel-misc-plugin' ); ?></p>
+			<?php elseif ( ! $fh_relist_log ) : ?>
+				<p class="fh-inv-sub"><?php esc_html_e( 'Nothing was put back for sale for this invoice.', 'fishotel-misc-plugin' ); ?></p>
+			<?php endif; ?>
+			<?php if ( $fh_relist_log ) : ?>
+				<ul class="fh-relist-log">
+					<?php foreach ( $fh_relist_log as $fh_note ) : ?>
+						<li>
+							<span class="fh-inv-sub"><?php echo esc_html( Admin::site_time( gmdate( 'Y-m-d H:i:s', (int) ( $fh_note['at'] ?? 0 ) ) ) . ( '' !== (string) ( $fh_note['who'] ?? '' ) ? ' · ' . $fh_note['who'] : '' ) ); ?></span>
+							<?php echo esc_html( (string) ( $fh_note['text'] ?? '' ) ); ?>
+						</li>
+					<?php endforeach; ?>
+				</ul>
+			<?php endif; ?>
+			<?php if ( $fh_cancelled && 'paid' !== $fh_state ) : ?>
+				<p class="fh-relist-actions">
+					<button type="button" class="button fh-relist-open" data-id="<?php echo esc_attr( $fh_inv['id'] ); ?>"><?php esc_html_e( 'Choose which fish go back on sale…', 'fishotel-misc-plugin' ); ?></button>
+					<span class="fh-relist-status" aria-live="polite"></span>
+				</p>
+			<?php endif; ?>
+		</div>
+	<?php endif; ?>
 
 	<div class="fh-inv-grid">
 		<div class="fishotel-misc-card fh-inv-card">

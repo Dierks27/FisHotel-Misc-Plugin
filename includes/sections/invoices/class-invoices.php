@@ -46,6 +46,12 @@
  *                          unpaid invoice, Trash, withdraw a draft.
  *   - class-sync.php       an order paid → the invoice paid, the action
  *                          fired; cancelled / failed → released.
+ *   - class-relist.php     a cancelled invoice: which of its fish can go
+ *                          back on sale, and putting them back — only on
+ *                          an explicit click (Shop::stock_change()).
+ *   - class-relist-site.php the dialog's answer on every cancel route, the
+ *                          waiting notice, the Today line, the products
+ *                          list's Trash link, the product's notes box.
  *   - class-visibility.php an invoice is found by its link only: out of
  *                          the sitemap and the REST product lists, noindex.
  *   - class-admin.php      FisHotel Tools → Invoices: the list, the
@@ -217,6 +223,9 @@ namespace FisHotel\Misc\Sections\Invoices {
 			require_once __DIR__ . '/class-sync.php';
 			require_once __DIR__ . '/class-visibility.php';
 			require_once __DIR__ . '/class-today-line.php';
+			require_once __DIR__ . '/class-tanks.php';
+			require_once __DIR__ . '/class-relist.php';
+			require_once __DIR__ . '/class-relist-site.php';
 		}
 
 		/**
@@ -224,7 +233,6 @@ namespace FisHotel\Misc\Sections\Invoices {
 		 */
 		public static function load_admin() {
 			self::load();
-			require_once __DIR__ . '/class-tanks.php';
 			require_once __DIR__ . '/class-search.php';
 			require_once __DIR__ . '/class-precheck.php';
 			require_once __DIR__ . '/class-publisher.php';
@@ -252,6 +260,8 @@ namespace FisHotel\Misc\Sections\Invoices {
 
 			Sync::init();
 			Visibility::init();
+			// A cancelled invoice: ask whether its fish go back on sale (never changes stock by itself).
+			Relist_Site::register();
 			add_filter( 'woocommerce_duplicate_product_exclude_meta', array( self::class, 'duplicate_exclude_meta' ), 10, 2 );
 
 			if ( is_admin() ) {

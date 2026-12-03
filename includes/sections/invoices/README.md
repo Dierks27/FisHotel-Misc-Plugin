@@ -57,9 +57,11 @@ Three more things the code holds to:
   the copy is an invoice made by hand, listed and pre-checked as one.
 
 No e-mail is sent, no money is moved and no stock is changed by this
-section. Shop stock goes down only through WooCommerce, at payment, and
-only for the lines ticked *take from shop stock when paid* (the theme
-reads the product id of those lines from the invoice).
+section on its own. Shop stock goes down only through WooCommerce, at
+payment, and only for the lines ticked *take from shop stock when paid*
+(the theme reads the product id of those lines from the invoice). The one
+exception is an explicit click when an invoice is cancelled: *Put the
+ticked fish back for sale* (below).
 
 ## What Publish writes
 
@@ -89,6 +91,86 @@ stands for (`Okapi & Stripe`, not the stored `Okapi &amp; Stripe`).
 
 The total has a ceiling: lines that add up to more than the columns hold
 ($9,999,999,999.99) are an error in the pre-check.
+
+## Cancelling an invoice: its fish back on sale?
+
+Invoiced fish sit at 0 shop stock on purpose (the owner lowers it by
+hand). When an invoice is cancelled, Systems frees its fish at once (the
+hold is worked out live), but the shop's stock stays where it was. So
+the person cancelling is asked — and the stock changes only on their
+explicit click (`class-relist.php` decides, `class-relist-site.php` asks,
+`js/invoices-relist.js` is the dialog).
+
+**At the moment of cancelling** — *Withdraw draft* and *Move to the Trash*
+here, *Move to Trash* on the invoice product's screen, the row *Trash*
+link in Products — a dialog lists the invoice's fish lines (fish, size,
+how many, which tank), a tick each, and *Put the ticked fish back for
+sale* / *Leave the shop stock as it is* / *Cancel* (closes it, cancels
+nothing). The answer travels with the cancel itself: in the AJAX post, or
+as `fh_relist`, `fh_relist_lines`, `fh_relist_nonce` added to WordPress's
+own Trash link, and is applied by that very cancel's hook
+(`trashed_post`) — only with the invoice's own nonce
+(`fishotel_invoices_relist_<id>`) and for someone who may manage the
+shop.
+
+**Ticked by default** only when the line's fish are still in its tank
+group, nobody else holds them (reserved for an order or by hand — known
+only while Systems' *Reserve sold fish…* is on —, or on another unpaid
+published invoice) and the shop's stock does not already count them: a
+stock can go up by at most what it is short of — the fish in the tanks of
+that product or size nobody else holds, less its stock now (two lines on
+one stock share that). Otherwise the line is unticked and says why:
+*"1 of these died or left tank 18 — only the fish still there can go
+back"*, *"held for another invoice (…)"*, *"reserved for an order or held
+by hand"*, *"Already for sale: the shop's stock (1) already counts the
+fish in the tanks"*, *"Already for sale: this line was to come off the
+shop's stock only when paid, and it was never paid"*. A line not picked
+from a tank (or with Systems switched off) can be ticked, never by
+default. With *Reserve sold fish…* off, the dialog says that fish sold on
+orders are not counted and to check the tank.
+
+**Which stock**: `Shop::stock_target()` — where WooCommerce counts the
+fish, the same rule as Systems' product box: the line's size that counts
+its own stock, else its parent when the parent counts it, else a simple
+product that counts stock. A line with no product, a product that does
+not count stock, a fish with sizes and a line without one, a size the
+fish does not have or two sizes of the same name cannot be ticked; it
+says so and links to the product to set the stock by hand.
+
+**Putting back** (`Relist::put_back()`): each ticked line's stock goes up
+by what it can put back — worked out again on the server, never taken
+from the page — with WooCommerce's own `wc_update_product_stock()`, so the
+stock status, the product lookup table and the caches follow. A line is
+never put back twice (the memory below; a second click, a second tab,
+the notice after the dialog: nothing more). The invoice's page gets a
+*Shop stock after cancelling* card (what was done, when, by whom) and
+the fish product a short note in a **Stock changes from invoices** box
+("Stock +1 from cancelled invoice "…": Clown Tang · 2-3 (12/3/26, …)").
+
+**Every other cancel** — bulk Trash, *Delete permanently*, Empty Trash,
+no JavaScript, another plugin, WP-CLI, a forged or expired answer —
+changes nothing and leaves the question waiting: a notice at the top of
+every admin page, *"Invoice "…" was cancelled. Put its N fish back for
+sale?" [Yes, list them] [No]* and *Choose line by line* (the invoice's
+page opens the dialog), and a line on Today under Customers, until
+answered. *Yes* puts back the lines ticked by default.
+
+**Restore** from the Trash of an invoice whose fish were put back: the
+notice asks *"Take these N fish off sale again for this invoice?"* — each
+stock goes down by what was added, never below 0, and it says when some
+may have been sold meanwhile. (WordPress restores a product as a draft:
+publish the invoice again before sending its link.) A restored invoice
+with nothing put back asks nothing; cancelled again, it asks again.
+
+Never asked: a paid invoice (its order holds the fish), an invoice made by
+hand (no tank group, no lines kept here), an invoice without fish.
+
+Memory: the option `fishotel_invoices_relist` (not autoloaded; invoice id
+→ state, answer, per line what was put back, the log) and
+`fishotel_invoices_relist_pending` (autoloaded, empty while nothing
+waits, so the notice costs no query). Product meta `_fh_stock_notes`.
+One named lock per invoice for the answer (`Store::lock_relist()`), so
+two answers at the same moment run once.
 
 ## Who can find an invoice
 
@@ -190,14 +272,23 @@ for nothing).
 Hooks of WordPress and WooCommerce it listens to, besides the two order
 hooks: `wp_sitemaps_posts_query_args`, `rest_product_query`,
 `rest_post_search_query`, `pre_get_posts` (Store API product list only),
-`wp_robots`, `woocommerce_duplicate_product_exclude_meta`.
+`wp_robots`, `woocommerce_duplicate_product_exclude_meta`, and for a
+cancelled invoice `trashed_post`, `before_delete_post`, `untrashed_post`
+(every request: a cancel may come from WP-CLI) and, in wp-admin,
+`admin_notices`, `post_row_actions`, `add_meta_boxes_product`.
 
 Options: `fishotel_invoices_settings` (not autoloaded),
-`fishotel_invoices_db_version`, `fishotel_invoices_db_retry`.
+`fishotel_invoices_db_version`, `fishotel_invoices_db_retry`,
+`fishotel_invoices_relist` (not autoloaded), `fishotel_invoices_relist_pending`.
 
 AJAX (`wp_ajax_fishotel_invoices_<op>`, capability + nonce
 `fishotel_invoices_admin`): `search`, `handles`, `customers`, `save`,
-`precheck`, `publish`, `update`, `trash`, `discard`, `forum`, `settings`.
+`precheck`, `publish`, `update`, `trash`, `discard`, `forum`, `settings`,
+`relist_preview` (what the cancel dialog shows, by invoice or product)
+and `relist` (the answer for an invoice already cancelled, with the
+invoice's own nonce too). `trash` and `discard` also read the dialog's
+`fh_relist` / `fh_relist_lines` / `fh_relist_nonce`. admin-post
+`fishotel_invoices_relist`: the waiting notice's buttons.
 There is no REST route. A refusal carries a `code`: `conflict` (HTTP 409:
 the page is behind), `busy` (another request holds the invoice),
 `precheck`, `errors`, `confirm`, `locked`, `state`, `missing`, `input`,
@@ -243,7 +334,13 @@ to the database until Settings is saved.
 
 ## On the Today page
 
-While this section is on, the Today page and its widget show one line
+While a cancelled invoice waits for the answer above, a second line:
+**"Invoices: 1 cancelled — say whether its fish go back on sale"** (or
+"back from the Trash — say whether its fish come off sale again"),
+linked to the invoice's page. No query: it reads the autoloaded waiting
+list.
+
+Its usual line: while this section is on, the Today page and its widget show one line
 for it under **Customers** — **"Invoices: 2 published and not paid for 7
 days or more"**, with a link to the published invoices. The number of
 days is **Settings → On the Today page** (default 7, from 1 to 90). No
@@ -259,6 +356,7 @@ Plain PHP with stubs, each file standalone, non-zero exit on failure
 ```
 for f in includes/sections/invoices/tests/*-test.php; do php "$f" || break; done
 node includes/sections/invoices/tests/invoices-admin.test.js
+node includes/sections/invoices/tests/invoices-relist.test.js
 ```
 
 `lines` (amounts and sums), `grammar` (the description as the theme
@@ -272,6 +370,16 @@ seam: the real readers of the Clean Room's Stats, Lost Fish, Packing and
 Today, loaded together, against the real `fishotel_invoices_for_order()`
 and an invoice with an Adjustment — itemised and kept as one line,
 section off and on; 31 checks) and
+`relist` (a cancelled invoice's fish back on sale: which stock a
+line counts on, the ticks and why not, *Reserve sold fish…* on and off,
+two lines sharing one stock, put back only ticked lines with
+WooCommerce's own stock function and never twice, notes, every cancel
+route — the Trash here, Withdraw, the product screen / list Trash with
+the dialog's answer, bulk Trash, a forged nonce, no capability, Delete
+permanently, a paid invoice —, the notice's Yes / No, restore and take
+off (never below 0), the AJAX's capability and nonce, the Today line;
+181 checks), `invoices-relist.test.js` (the dialog's answer on a Trash
+link, the ticks, the count; 13 checks) and
 `invoices-admin.test.js` — 114 checks: the picker's sums against the same
 `tests/fixtures/invoice-maths.json` the server test reads. The real
 `Shop` class runs on in-memory WooCommerce stubs (`wc-stubs.php`); the

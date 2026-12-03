@@ -345,4 +345,53 @@ class Tanks {
 			'species_id' => (int) $row['id'],
 		);
 	}
+
+	/**
+	 * Whether Systems reserves sold fish in their tank (its Settings tick
+	 * "Reserve sold fish…"). Off, reserved() is always empty: the fish
+	 * held for orders and by hand are not known here.
+	 *
+	 * @return bool
+	 */
+	public function reserving() {
+		$context = $this->context();
+		$class   = self::CLEAN_ROOM . 'Reserve_Shop';
+		if ( ! $context || ! class_exists( $class, false ) || ! method_exists( $class, 'enabled' ) ) {
+			return false;
+		}
+		try {
+			return (bool) $class::enabled( (array) $context[2] );
+		} catch ( \Throwable $e ) {
+			return false;
+		}
+	}
+
+	/**
+	 * Every open tank group of one shop product (group() rows) — the fish
+	 * the shop's stock of that product stands for.
+	 *
+	 * @param int $product_id Product id.
+	 * @return array[]
+	 */
+	public function groups_of_product( $product_id ) {
+		$context = $this->context();
+		if ( ! $context || (int) $product_id <= 0 || ! method_exists( $context[0], 'open_stays' ) ) {
+			return array();
+		}
+		try {
+			$stays = (array) $context[0]->open_stays( array( 'product_id' => (int) $product_id ), $context[1], $context[2] );
+		} catch ( \Throwable $e ) {
+			return array();
+		}
+		$out = array();
+		foreach ( $stays as $stay ) {
+			if ( is_array( $stay ) ) {
+				$group = self::group( $stay );
+				if ( $group['open'] ) {
+					$out[] = $group;
+				}
+			}
+		}
+		return $out;
+	}
 }

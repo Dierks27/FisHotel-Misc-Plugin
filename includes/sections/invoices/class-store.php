@@ -500,6 +500,51 @@ class Store {
 		}
 	}
 
+	/**
+	 * The lock of an invoice's "put its fish back for sale" (Relist): a
+	 * lock of its own, so it can be taken while the invoice's lock is held
+	 * (a Trash in this section runs WordPress's trash hooks inside it).
+	 * Without waiting: of two answers sent at the same moment (two tabs)
+	 * exactly one runs.
+	 *
+	 * @param int $id Invoice id.
+	 * @return bool
+	 */
+	public function lock_relist( $id ) {
+		if ( (int) $id <= 0 || ! self::ready() ) {
+			return false;
+		}
+
+		global $wpdb;
+		try {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- a named lock, not a table.
+			$got = $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s, 0)', 'r' . self::lock_name( $id ) ) );
+		} catch ( \Throwable $e ) {
+			return false;
+		}
+
+		return '1' === (string) $got;
+	}
+
+	/**
+	 * Give the relist lock back.
+	 *
+	 * @param int $id Invoice id.
+	 */
+	public function unlock_relist( $id ) {
+		if ( (int) $id <= 0 || ! self::ready() ) {
+			return;
+		}
+
+		global $wpdb;
+		try {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- a named lock, not a table.
+			$wpdb->get_var( $wpdb->prepare( 'SELECT RELEASE_LOCK(%s)', 'r' . self::lock_name( $id ) ) );
+		} catch ( \Throwable $e ) {
+			unset( $e );
+		}
+	}
+
 	/* ============================================================== */
 	/*  Invoices: reads                                                */
 	/* ============================================================== */

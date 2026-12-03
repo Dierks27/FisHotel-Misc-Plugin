@@ -211,7 +211,7 @@ namespace {
 	check_same( 'the fish a group holds for customers\' open orders are read from the Clean Room (only the groups asked for)', array( 21 => array( 'qty' => 2, 'orders' => array( '1234' ) ) ), ( new Tanks() )->reserved( array( 21, 22 ) ) );
 	check_same( 'who a reserved count holds its fish for: the orders, or the Clean Room\'s own words (holds by hand too)', array( '#1234, #1240', '#1234; 1 for Mike S. — by hand, today', '' ), array( Tanks::reserved_for( array( 'qty' => 2, 'orders' => array( '1234', '1240' ) ) ), Tanks::reserved_for( array( 'qty' => 2, 'orders' => array( '1234' ), 'who' => '#1234; 1 for Mike S. — by hand, today' ) ), Tanks::reserved_for( null ) ) );
 	check_same( 'an unpaid invoice\'s order is counted once — as the open invoice — not again as reserved', array( 1, 3, 0 ), array( Tanks::for_orders( array( 'qty' => 3, 'invoice' => 2 ) ), Tanks::for_orders( array( 'qty' => 3 ) ), Tanks::for_orders( null ) ) );
-	check( 'its classes (the reserved counts too) are looked up without the autoloader, and every method is checked first', 4 === substr_count( $source, 'class_exists( $' ) && substr_count( $source, 'method_exists(' ) >= 7 && false === strpos( $source, 'use FisHotel\\Misc\\Sections\\Clean_Room' ) );
+	check( 'its classes (the reserved counts and the reserving switch too) are looked up without the autoloader, and every method is checked first', 5 === substr_count( $source, 'class_exists( $' ) && substr_count( $source, 'method_exists(' ) >= 9 && false === strpos( $source, 'use FisHotel\\Misc\\Sections\\Clean_Room' ) );
 
 	fh_finish();
 }

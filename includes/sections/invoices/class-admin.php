@@ -48,7 +48,7 @@ class Admin {
 	 *
 	 * @var string[]
 	 */
-	const OPERATIONS = array( 'search', 'handles', 'customers', 'save', 'precheck', 'publish', 'update', 'trash', 'discard', 'forum', 'settings' );
+	const OPERATIONS = array( 'search', 'handles', 'customers', 'save', 'precheck', 'publish', 'update', 'trash', 'discard', 'forum', 'settings', 'relist_preview', 'relist' );
 
 	const VIEWS = array( 'list', 'new', 'edit', 'invoice', 'forum', 'settings' );
 
@@ -900,10 +900,32 @@ class Admin {
 	 */
 	public function ajax_trash() {
 		self::guard();
-		list( $publisher, $store, $shop ) = self::services();
+		list( $publisher, $store, $shop, $tanks ) = self::services();
 
-		$id = absint( self::posted( 'id' ) );
-		self::reply( $publisher->trash( $id, get_current_user_id() ), $store, $shop, 'draft', $id );
+		$id     = absint( self::posted( 'id' ) );
+		$result = $publisher->trash( $id, get_current_user_id() );
+		if ( ! empty( $result['ok'] ) ) {
+			// The dialog's answer came with this request (WordPress's own trash hook applied it already).
+			$result = self::with_relist( $result, Relist_Site::cancelled( $id, 'trash', array( $store, $shop, $tanks ) ) );
+		}
+		self::reply( $result, $store, $shop, 'draft', $id );
+	}
+
+	/**
+	 * A cancel's answer with what the relist did (or that the question
+	 * waits) added to its message.
+	 *
+	 * @param array $result The Publisher's answer.
+	 * @param array $relist Relist_Site::cancelled().
+	 * @return array
+	 */
+	private static function with_relist( array $result, array $relist ) {
+		if ( '' !== (string) $relist['message'] ) {
+			$result['message'] = trim( (string) $result['message'] . ' ' . $relist['message'] );
+		} elseif ( ! empty( $relist['asked'] ) ) {
+			$result['message'] = trim( (string) $result['message'] . ' ' . __( 'Whether its fish go back on sale is asked at the top of the page.', 'fishotel-misc-plugin' ) );
+		}
+		return $result;
 	}
 
 	/**
@@ -911,10 +933,72 @@ class Admin {
 	 */
 	public function ajax_discard() {
 		self::guard();
-		list( $publisher, $store, $shop ) = self::services();
+		list( $publisher, $store, $shop, $tanks ) = self::services();
+
+		$id     = absint( self::posted( 'id' ) );
+		$result = $publisher->discard( $id, get_current_user_id() );
+		if ( ! empty( $result['ok'] ) ) {
+			$result = self::with_relist( $result, Relist_Site::cancelled( $id, 'withdraw', array( $store, $shop, $tanks ) ) );
+		}
+		self::reply( $result, $store, $shop, 'draft', $id );
+	}
+
+	/**
+	 * AJAX: what the cancel dialog shows for an invoice (by its id, or by
+	 * its product on the product screens) and the invoice's own nonce.
+	 */
+	public function ajax_relist_preview() {
+		self::guard();
+		list( , $store, $shop, $tanks ) = self::services();
 
 		$id = absint( self::posted( 'id' ) );
-		self::reply( $publisher->discard( $id, get_current_user_id() ), $store, $shop, 'draft', $id );
+		if ( $id <= 0 ) {
+			$product = absint( self::posted( 'product' ) );
+			$row     = $product > 0 ? $store->invoice_by_product( $product ) : null;
+			$id      = $row ? (int) $row['id'] : 0;
+		}
+		$ask          = $id > 0 ? Relist::ask( $store, $shop, $tanks, $id ) : array( 'ask' => false );
+		$ask['nonce'] = $id > 0 ? wp_create_nonce( Relist::nonce_action( $id ) ) : '';
+		wp_send_json_success( $ask );
+	}
+
+	/**
+	 * AJAX: answer for an invoice already cancelled (its page's "Choose
+	 * which fish go back on sale…"): put back the ticked lines, leave the
+	 * stock, take off again, keep — with the invoice's own nonce.
+	 */
+	public function ajax_relist() {
+		self::guard();
+		list( , $store, $shop, $tanks ) = self::services();
+
+		$id     = absint( self::posted( 'id' ) );
+		$choice = sanitize_key( self::posted( 'fh_relist' ) );
+		if ( $id <= 0 || ! wp_verify_nonce( self::posted( 'fh_relist_nonce' ), Relist::nonce_action( $id ) ) ) {
+			wp_send_json_error( array( 'message' => __( 'This page was open too long. Nothing was changed: reload it and answer again.', 'fishotel-misc-plugin' ) ), 403 );
+		}
+		switch ( $choice ) {
+			case 'put':
+				$done = Relist::put_back( $store, $shop, $tanks, $id, Relist_Site::ids( self::posted( 'fh_relist_lines' ) ), get_current_user_id() );
+				break;
+			case 'leave':
+				$done = Relist::leave( $store, $id, get_current_user_id() );
+				break;
+			case 'take':
+				$done = Relist::take_off( $store, $shop, $id, get_current_user_id() );
+				break;
+			case 'keep':
+				$done = Relist::keep( $store, $id, get_current_user_id() );
+				break;
+			default:
+				$done = array(
+					'ok'      => false,
+					'message' => __( 'Nothing was changed.', 'fishotel-misc-plugin' ),
+				);
+		}
+		if ( ! empty( $done['ok'] ) ) {
+			wp_send_json_success( array( 'message' => (string) $done['message'] ) );
+		}
+		wp_send_json_error( array( 'message' => (string) $done['message'] ), 400 );
 	}
 
 	/**

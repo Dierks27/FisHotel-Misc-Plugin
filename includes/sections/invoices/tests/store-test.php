@@ -276,7 +276,7 @@ check( 'every class file of the section was looked at', $scanned >= 13 );
 $source = (string) file_get_contents( dirname( __DIR__ ) . '/class-store.php' );
 check( 'it never drops, truncates or alters a table by hand', ! preg_match( '/\b(DROP|TRUNCATE|ALTER)\s+TABLE\b/i', $source ) );
 check( 'it writes only its own two tables: every INSERT / UPDATE / DELETE goes to self::table() or a variable holding it', ! preg_match( '/(INSERT INTO|UPDATE|DELETE FROM)\s+\{?\$wpdb->(posts|postmeta|options|prefix)/i', $source ) && 0 === preg_match_all( '/woocommerce_order_item(s|meta)[^;]*\b(insert|update|delete)\(/i', $source ) );
-check( 'one writer per invoice: a named lock on the database server, asked for without waiting, with this site\'s database and prefix in its name', 1 === preg_match_all( '/SELECT GET_LOCK\(%s, 0\)/', $source ) && 1 === preg_match_all( '/SELECT RELEASE_LOCK\(%s\)/', $source ) && false !== strpos( $source, "DB_NAME : '' ) . '|' . (string) \$wpdb->prefix" ) );
+check( 'one writer per invoice: a named lock on the database server, asked for without waiting, with this site\'s database and prefix in its name (and one of its own for putting fish back on sale)', 2 === preg_match_all( '/SELECT GET_LOCK\(%s, 0\)/', $source ) && 2 === preg_match_all( '/SELECT RELEASE_LOCK\(%s\)/', $source ) && 2 === substr_count( $source, "'r' . self::lock_name( \$id )" ) && false !== strpos( $source, "DB_NAME : '' ) . '|' . (string) \$wpdb->prefix" ) );
 check( 'WooCommerce\'s order-line tables are only ever SELECTed from', 2 === preg_match_all( '/\$items\s+=\s+\$wpdb->prefix \. \'woocommerce_order_items\'/', $source ) && ! preg_match( '/(INSERT|UPDATE|DELETE)[^;"]*\{\$(items|meta)\}/i', $source ) );
 
 fh_finish();
