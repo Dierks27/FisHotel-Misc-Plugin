@@ -1078,7 +1078,7 @@ class Reserve_Shop {
 		// The holds by hand: what each holds now (the orders first, never more than alive), counted with them.
 		$base  = self::gone_counts( $store, $gone );
 		$holds = Holds::effective( Holds::open( self::book() ), self::alive( $stays['all'] ), Reserve::counted( $list, $base ) );
-		$plan  = Reserve::plan( $list, $stays['clean'], $stays['all'], Holds::add_to( $base, $holds ), $holds );
+		$plan  = Reserve::plan( $list, $stays['clean'], $stays['all'], Holds::add_to( $base, $holds ), $holds, self::promised( $stays, $list ) );
 		if ( $write ) {
 			// The holds first: a request that dies between the two leaves a hold closed and its order's line
 			// short — reserved anew on the next read — never the same fish counted for the hold and the order.
@@ -1091,6 +1091,33 @@ class Reserve_Shop {
 			'holds'   => $plan['holds'],
 			'suggest' => Holds::suggestions( $list, $plan['holds'], self::by_id( $stays['all'] ) ),
 		);
+	}
+
+	/**
+	 * The fish of the clean groups promised on customers' unpaid invoices
+	 * (Reserve::promised()): a paid shop order never takes them. Asked only
+	 * when a line still has fish to place (the lookup is one query).
+	 *
+	 * @param array   $stays stays().
+	 * @param array[] $list  The orders being planned (lines: qty, held).
+	 * @param array   $other Stay id => fish orders NOT in $list already hold for their invoice (taken off).
+	 * @return array<int, int>
+	 */
+	private static function promised( array $stays, array $list, array $other = array() ) {
+		$short = false;
+		foreach ( $list as $order ) {
+			foreach ( (array) ( $order['lines'] ?? array() ) as $line ) {
+				if ( (int) ( $line['qty'] ?? 0 ) > Reserve::total( Reserve::trim( (array) ( $line['held'] ?? array() ), (int) ( $line['qty'] ?? 0 ) ) ) ) {
+					$short = true;
+					break 2;
+				}
+			}
+		}
+		if ( ! $short || ! $stays['clean'] ) {
+			return array();
+		}
+		$out = Reserve::promised_left( Reserve::promised( self::invoice_holds( array_column( $stays['clean'], 'id' ) ) ), $other );
+		return $out;
 	}
 
 	/**
@@ -1423,7 +1450,22 @@ class Reserve_Shop {
 			'lines'    => $lines,
 		);
 		$stays = self::stays( $store, $settings );
-		$plan  = Reserve::plan( array( $order ), $stays['clean'], $stays['all'], $counts, (array) ( self::ensure( $store, $settings )['holds'] ?? array() ) );
+		// What other unpaid orders already hold for their own invoice (with_invoices()' count), less this
+		// order's own (Reserve::plan() counts that itself).
+		$other = array();
+		foreach ( $counts as $stay => $count ) {
+			$other[ (int) $stay ] = max( 0, (int) ( $count['invoice'] ?? 0 ) );
+		}
+		if ( $open && empty( $facts['paid'] ) ) {
+			foreach ( $lines as $line ) {
+				$link = isset( $line['link'] ) && is_array( $line['link'] ) ? (int) ( $line['link']['stay_id'] ?? 0 ) : 0;
+				$held = Reserve::trim( (array) $line['held'], (int) $line['qty'] );
+				if ( $link > 0 && isset( $held[ $link ], $other[ $link ] ) ) {
+					$other[ $link ] = max( 0, $other[ $link ] - (int) $held[ $link ] );
+				}
+			}
+		}
+		$plan = Reserve::plan( array( $order ), $stays['clean'], $stays['all'], $counts, (array) ( self::ensure( $store, $settings )['holds'] ?? array() ), self::promised( $stays, array( $order ), $other ) );
 		self::apply_takes( $plan['takes'] ); // The holds first (as in pass()).
 		self::write_plan( array( $order ), $plan['adds'] );
 		if ( isset( self::$memo['ensure'] ) && $open ) {

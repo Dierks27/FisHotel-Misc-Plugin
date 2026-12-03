@@ -221,7 +221,10 @@ $cases = array(
 	'cleared with no date'            => array( 'cleared_date' => null ),
 );
 foreach ( $cases as $label => $over ) {
-	check_same( $label . ', sale date passed: mixed', 'mixed', fh_pf_state( fh_pf_build( array( fh_pf_group( 1, $over ) ) ) ) );
+	// A sale date before the cleared date is a group that moved AFTER the day customers were told: it shows as in
+	// the Spa (waiting: no box), never a box that appears on the move day (section 59).
+	$passed = 'a sale date before cleared date' === $label ? 'waiting' : 'mixed';
+	check_same( $label . ', sale date passed: ' . $passed, $passed, fh_pf_state( fh_pf_build( array( fh_pf_group( 1, $over ) ) ) ) );
 	$ahead = array_merge( $over, array( 'sale_ready_date' => '2026-12-05' ) );
 	check_same( $label . ', sale date ahead (12-05-26): waiting', 'waiting', fh_pf_state( fh_pf_build( array( fh_pf_group( 1, $ahead ) ) ) ) );
 }
@@ -466,6 +469,100 @@ $after = fh_pf_build( array( fh_pf_group( 1, array( 'sale_ready_date' => '2026-1
 check_contains( 'for 14 days after a past moment: "were on different days"', 'The Coming Soon countdown ended 12-05-26 but this group\'s ready-to-ship date was 12-08-26.', Public_Facts::admin_line( $after, array_merge( $opts, array( 'now' => fh_pf_ts( '2026-12-06 12:00:00' ), 'past_moment' => fh_pf_ts( '2026-12-05 09:00:00' ) ) ) ) );
 check( '… not after 14 days', false === strpos( Public_Facts::admin_line( $after, array_merge( $opts, array( 'now' => fh_pf_ts( '2026-12-20 12:00:00' ), 'past_moment' => fh_pf_ts( '2026-12-05 09:00:00' ) ) ) ), 'were on different days' ) );
 check_same( 'the release moment in the owner\'s words', 'Sat 12-05-26 9:00 AM', Public_Facts::moment_words( $m0900, $GLOBALS['fh_tz'] ) );
+
+/* ------------------------------------------------------------------ */
+echo "59. The day a group moves into the Clean Room never shows on the fish page\n";
+
+// The owner keeps the Clean Room day to the staff. A fish page that changed ON that day (a box appearing, the
+// Coming Soon panel switching to "In Observation", an invoice line's planned day changing) would give the day
+// away to anyone who looks every day. What a customer sees, day by day, for a group that moved LATE (after the
+// day customers were told) must be the same whatever day it moved.
+$pf_seen = static function ( $built ) {
+	$facts = $built['facts'];
+	if ( ! is_array( $facts ) ) {
+		return 'usual box';
+	}
+	$a = $facts['all'];
+	switch ( $a['state'] ) {
+		case 'released':
+			return 'box ' . $a['checkin_to'] . ' ' . $a['release_to'];
+		case 'observation':
+			return 'In Observation ' . $a['release_to'];
+		case 'mixed':
+			return 'usual box';
+	}
+	return 'no box'; // in_quarantine, waiting: the theme prints no box and no cart pill (FisHotel_QT_Record::plan()).
+};
+$pf_day = static function ( array $base, $move, $today, $moment = 0 ) {
+	$moved = strcmp( $today, $move ) >= 0;
+	$g     = fh_pf_group( 1, array_merge( $base, $moved ? array( 'status' => 'cleared', 'cleared_date' => $move ) : array( 'status' => 'in_qt', 'cleared_date' => null ) ) );
+	return fh_pf_build( array( $g ), array( 'today' => $today, 'now' => fh_pf_ts( $today . ' 12:00:00' ), 'moment' => $moment, 'qt' => $moved ? array() : array( 1 ) ) );
+};
+$pf_days = static function ( $from, $to ) {
+	$out = array();
+	for ( $d = $from; strcmp( $d, $to ) <= 0; $d = Public_Facts::add_days( $d, 1 ) ) {
+		$out[] = $d;
+	}
+	return $out;
+};
+$pf_walk = static function ( array $base, $move, array $days, $moment = 0 ) use ( $pf_seen, $pf_day ) {
+	$out = array();
+	foreach ( $days as $t ) {
+		$out[ $t ] = $pf_seen( $pf_day( $base, $move, $t, $moment ) );
+	}
+	return $out;
+};
+
+// a. A ready-to-ship day set (11-20-26), the move late.
+$late_rd = array( 'checkin_date' => '2026-10-20', 'sale_ready_date' => '2026-11-20' );
+$days    = $pf_days( '2026-11-15', '2026-12-04' );
+$w22     = $pf_walk( $late_rd, '2026-11-22', $days );
+check_same( 'ready day 11-20-26 passed in the Spa, moved 11-22: no box the day before the move AND the day of it', array( 'no box', 'no box' ), array( $w22['2026-11-21'], $w22['2026-11-22'] ) );
+check_same( '… moved 11-25 or 11-28 instead: the same page every day', array( $w22, $w22 ), array( $pf_walk( $late_rd, '2026-11-25', $days ), $pf_walk( $late_rd, '2026-11-28', $days ) ) );
+$w_on = $pf_walk( $late_rd, '2026-11-12', $days );
+check_same( 'control: moved on time (11-12): the box with its dates comes on the ready day itself, a day customers already read', array( 'no box', 'box 2026-10-20 2026-11-20' ), array( $w_on['2026-11-19'], $w_on['2026-11-20'] ) );
+$moved = $pf_day( $late_rd, '2026-11-22', '2026-11-28' );
+check_same( 'the late move\'s answer: waiting (no box, no cart pill)', 'waiting', fh_pf_state( $moved ) );
+check_contains( 'the staff line says why and what to do', 'set a new ready-to-ship date on or after 11-22-26', Public_Facts::admin_line( $moved, array( 'on' => true, 'tz' => $GLOBALS['fh_tz'], 'now' => fh_pf_ts( '2026-11-28 12:00:00' ), 'days' => 28 ) ) );
+
+// b. No ready-to-ship day, the move after the 28 days.
+$late_no = array( 'checkin_date' => '2026-10-20', 'sale_ready_date' => null );
+$w20     = $pf_walk( $late_no, '2026-11-20', $days );
+check_same( 'no ready day, 28 days up on 11-17, moved 11-20: no box before or on the move', array( 'no box', 'no box' ), array( $w20['2026-11-19'], $w20['2026-11-20'] ) );
+check_same( '… moved 11-24 or 11-27 instead: the same page every day', array( $w20, $w20 ), array( $pf_walk( $late_no, '2026-11-24', $days ), $pf_walk( $late_no, '2026-11-27', $days ) ) );
+$w_no = $pf_walk( $late_no, '2026-11-03', $days );
+check_same( 'control: no ready day, moved on time (11-03): the usual box from day 28 (11-17), a day worked out from Received', array( 'no box', 'usual box' ), array( $pf_walk( $late_no, '2026-11-03', array( '2026-11-16' ) )['2026-11-16'], $w_no['2026-11-17'] ) );
+check_same( 'the edge: moved ON day 28 (11-17) or the day before: the usual box from day 28 — the move day is day 28 itself, a day customers can work out', array( 'usual box', 'no box', 'usual box' ), array( $pf_walk( $late_no, '2026-11-17', array( '2026-11-17' ) )['2026-11-17'], $pf_walk( $late_no, '2026-11-16', array( '2026-11-16' ) )['2026-11-16'], $pf_walk( $late_no, '2026-11-16', array( '2026-11-17' ) )['2026-11-17'] ) );
+check_contains( 'the staff line for it', 'set a ready-to-ship date on or after 11-24-26', Public_Facts::admin_line( $pf_day( $late_no, '2026-11-24', '2026-11-28' ), array( 'on' => true, 'tz' => $GLOBALS['fh_tz'], 'now' => fh_pf_ts( '2026-11-28 12:00:00' ), 'days' => 28 ) ) );
+
+// c. Coming Soon: the countdown ends 12-10-26 09:00 (its 14-day window opens 11-26).
+$m1210 = fh_pf_ts( '2026-12-10 09:00:00' );
+$cs    = array( 'checkin_date' => '2026-11-01', 'sale_ready_date' => null );
+$cdays = $pf_days( '2026-11-20', '2026-12-09' );
+$w27   = $pf_walk( $cs, '2026-11-27', $cdays, $m1210 );
+check_same( 'moved 11-27, after the window opened: the panel never switches to "In Observation" (it would on the move day)', array(), array_values( array_filter( $w27, static function ( $v ) { return 0 === strpos( $v, 'In Observation' ); } ) ) );
+check_same( '… moved 11-30 or 12-03 instead: the same panel every day', array( $w27, $w27 ), array( $pf_walk( $cs, '2026-11-30', $cdays, $m1210 ), $pf_walk( $cs, '2026-12-03', $cdays, $m1210 ) ) );
+$w_cs = $pf_walk( $cs, '2026-11-15', $cdays, $m1210 );
+check_same( 'control: moved 11-15 (before the window): "In Observation" from 11-26, the day the 14-day window opens', array( 'no box', 'In Observation 2026-12-10' ), array( $w_cs['2026-11-25'], $w_cs['2026-11-26'] ) );
+check_same( 'control: moved on the day the window opens (11-26): "In Observation" that day', 'In Observation 2026-12-10', $pf_walk( $cs, '2026-11-26', array( '2026-11-26' ), $m1210 )['2026-11-26'] );
+check_contains( 'the staff line for the late Coming Soon move', 'moved into the Clean Room on 11-27-26, after the 14 days before the countdown ends began', Public_Facts::admin_line( $pf_day( $cs, '2026-11-27', '2026-11-28', $m1210 ), array( 'on' => true, 'tz' => $GLOBALS['fh_tz'], 'now' => fh_pf_ts( '2026-11-28 12:00:00' ), 'days' => 28 ) ) );
+
+// d. The same Coming Soon group on an invoice line (Line_Dates::group()): its Finished QT day must not change on the move day either.
+$ld_walk = static function ( $move, array $days ) {
+	$out = array();
+	foreach ( $days as $t ) {
+		$moved = strcmp( $t, $move ) >= 0;
+		$one   = \FisHotel\Misc\Sections\Clean_Room\Line_Dates::group(
+			array( 'status' => $moved ? 'cleared' : 'in_qt', 'checkin_date' => '2026-11-01', 'cleared_date' => $moved ? $move : null, 'sale_ready_date' => null, 'sale_ready_suggested' => '2026-11-29', 'qty_live' => 2 ),
+			array( 'today' => $t, 'days' => 28, 'clean' => $moved, 'stayed' => $moved, 'relaid' => false, 'cs' => true, 'moment_day' => '2026-12-10', 'window_end' => Public_Facts::add_days( $t, 14 ) )
+		);
+		$out[ $t ] = is_array( $one ) ? ( $one['released'] ?? $one['ready_planned'] ) : null;
+	}
+	return $out;
+};
+$l27 = $ld_walk( '2026-11-27', $cdays );
+check_same( 'an invoice line of it, moved 11-27: Finished QT 11-29 (planned) before and after the move', array( '2026-11-29', '2026-11-29' ), array( $l27['2026-11-26'], $l27['2026-11-27'] ) );
+check_same( '… moved 11-30 or 12-03: the same day every day', array( $l27, $l27 ), array( $ld_walk( '2026-11-30', $cdays ), $ld_walk( '2026-12-03', $cdays ) ) );
 
 /* ------------------------------------------------------------------ */
 echo "42. The old facts are unchanged\n";

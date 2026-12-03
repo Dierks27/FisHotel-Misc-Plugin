@@ -401,10 +401,13 @@ class Public_Facts {
 			$data    = array();
 		}
 
-		// 2. In observation (Coming Soon product only).
+		// 2. In observation (Coming Soon product only) — only for a group that was in the Clean Room by the day
+		// the 14-day window opened (the moment less WINDOW_DAYS): the panel then switches on that day, one a
+		// customer can work out from the countdown, never on the day the fish moved (a staff day).
 		if ( $cs ) {
 			$release = '' !== $rd ? $rd : $m;
-			if ( $moved && ! $named && '' !== $m && ( '' === $rd || $rd === $m ) && strcmp( $m, $today ) >= 0 && strcmp( $m, (string) $ctx['window_end'] ) <= 0 && strcmp( $m, self::add_days( $checkin, $days ) ) >= 0 ) {
+			$opens   = '' !== $m ? self::add_days( $m, -self::WINDOW_DAYS ) : '';
+			if ( $moved && ! $named && '' !== $m && ( '' === $rd || $rd === $m ) && strcmp( $m, $today ) >= 0 && strcmp( $m, (string) $ctx['window_end'] ) <= 0 && strcmp( $m, self::add_days( $checkin, $days ) ) >= 0 && strcmp( $cleared, $opens ) <= 0 ) {
 				return $out( self::KIND_O, 'observation' );
 			}
 			// 3. A Coming Soon product: in clean water and not in observation is not released yet.
@@ -423,6 +426,16 @@ class Public_Facts {
 			}
 			if ( strcmp( $m, (string) $ctx['window_end'] ) > 0 ) {
 				return $out( self::KIND_P, 'cs_far', array( 'moment' => $m ) );
+			}
+			if ( strcmp( $m, self::add_days( $checkin, $days ) ) >= 0 && strcmp( $cleared, $opens ) > 0 ) {
+				return $out(
+					self::KIND_P,
+					'cs_moved_late',
+					array(
+						'cleared' => $cleared,
+						'moment'  => $m,
+					)
+				);
 			}
 			return $out(
 				self::KIND_P,
@@ -446,12 +459,26 @@ class Public_Facts {
 		if ( '' !== $why_not ) {
 			return $out( self::KIND_X, $why_not, $data );
 		}
+		// A group that moved into the Clean Room AFTER the day customers were told (its ready-to-ship day, or
+		// with none, the end of the full stay): it shows exactly as it did in the Spa — no box — until a new
+		// ready-to-ship day comes. Otherwise a box would appear on the move day itself, and anyone who looks
+		// every day could work out the Clean Room day (a staff day: the owner's "wiggle room").
 		if ( '' === $rd ) {
+			if ( strcmp( $cleared, self::add_days( $checkin, $days ) ) > 0 ) {
+				return $out(
+					self::KIND_P,
+					'moved_late_no_sale',
+					array(
+						'cleared' => $cleared,
+						'checkin' => $checkin,
+					)
+				);
+			}
 			return $out( self::KIND_X, 'no_sale_old', array( 'checkin' => $checkin ) );
 		}
 		if ( strcmp( $rd, $cleared ) < 0 ) {
 			return $out(
-				self::KIND_X,
+				self::KIND_P,
 				'sale_before_cleared',
 				array(
 					'sale'    => $rd,
@@ -856,6 +883,12 @@ class Public_Facts {
 			case 'short':
 				/* translators: 1: sale date, 2: days, 3: check-in date */
 				return sprintf( __( 'the ready-to-ship date %1$s is fewer than %2$d days after Received (%3$s)', 'fishotel-misc-plugin' ), $d( 'sale' ), (int) $days, $d( 'checkin' ) );
+			case 'moved_late_no_sale':
+				/* translators: 1: the day it moved into the Clean Room, 2: days, 3: check-in date */
+				return sprintf( __( 'no ready-to-ship date is set and the fish moved into the Clean Room on %1$s, more than %2$d days after Received (%3$s)', 'fishotel-misc-plugin' ), $d( 'cleared' ), (int) $days, $d( 'checkin' ) );
+			case 'cs_moved_late':
+				/* translators: 1: the day it moved into the Clean Room, 2: the countdown's end */
+				return sprintf( __( 'the fish moved into the Clean Room on %1$s, after the 14 days before the countdown ends began (it ends %2$s)', 'fishotel-misc-plugin' ), $d( 'cleared' ), $d( 'moment' ) );
 			case 'no_sale_old':
 				/* translators: %d: days */
 				return sprintf( __( 'no ready-to-ship date is set and the fish were received %d days ago or more', 'fishotel-misc-plugin' ), (int) $days );
@@ -1076,6 +1109,14 @@ class Public_Facts {
 				if ( 'not_released' === $reason ) {
 					/* translators: %s: sale date */
 					return sprintf( __( 'no quarantine box: this fish can be bought but is not ready to ship yet (ready-to-ship date %s). Coming Soon is off.', 'fishotel-misc-plugin' ), Dates::us( (string) ( $data['sale'] ?? '' ) ) );
+				}
+				if ( 'sale_before_cleared' === $reason ) {
+					/* translators: 1: sale date, 2: the day it moved into the Clean Room */
+					return sprintf( __( 'no quarantine box, because the ready-to-ship date %1$s is before the Finished QT date (%2$s). Customers are never shown the day it moved, so the box stays off: set a new ready-to-ship date on or after %2$s and the box with real dates comes on that day.', 'fishotel-misc-plugin' ), Dates::us( (string) ( $data['sale'] ?? '' ) ), Dates::us( (string) ( $data['cleared'] ?? '' ) ) );
+				}
+				if ( 'moved_late_no_sale' === $reason ) {
+					/* translators: 1: the reason, 2: the day it moved into the Clean Room */
+					return sprintf( __( 'no quarantine box, because %1$s. Customers are never shown the day it moved, so the box stays off: set a ready-to-ship date on or after %2$s and the box with real dates comes on that day.', 'fishotel-misc-plugin' ), self::reason_words( $reason, $data, $days ), Dates::us( (string) ( $data['cleared'] ?? '' ) ) );
 				}
 				if ( 'not_released_new' === $reason ) {
 					/* translators: %s: check-in date */

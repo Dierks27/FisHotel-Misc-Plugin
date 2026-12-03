@@ -1459,7 +1459,8 @@ Three steps for an order, nothing logged by hand:
   bought now); the same shop product
   **and** the same size; the same name, word for word, **and** the size.
   Only groups in **clean water** with **free fish** (alive less what
-  other open orders already hold); among several, the one that **ships
+  other open orders already hold, and less what customers' **unpaid
+  invoices** promise — see below); among several, the one that **ships
   first** — for sale first, then the earliest sale date, then the
   earliest check-in (the product page's own order), so the fish for sale
   longest goes first. A fish matched **only by its product or its name,
@@ -1472,7 +1473,25 @@ Three steps for an order, nothing logged by hand:
   RESERVED (`Sold_Line::exact()`, `Ship_Lines::item_facts()` `one_size`;
   `tests/reserve-one-size-test.php`). A sized fish, a name alone, or a
   group with a size written down while the product is simple stay "tank
-  not known". So is a fish in no clean tank. Such a line is asked
+  not known". So is a fish in no clean tank. **Fish promised on another
+  customer's unpaid invoice are never taken** (after review, 0.46.30):
+  the fish of a PUBLISHED invoice not paid yet (the same lookup that
+  makes the badge ON INVOICE (UNPAID), `Reserve_Shop::invoice_holds()`)
+  are not free for any rung but the invoice's own line (its Invoices
+  link) — whatever size the fish comes in. A paid shop order takes free
+  fish of another group of that fish instead, else its line waits on
+  "tank not known" and the group keeps ON INVOICE (UNPAID). Once the
+  invoice's own order (On hold) holds them they are counted once, not
+  twice (`Reserve::promised()`, `promised_left()`, `plan()`'s last
+  argument). An invoice withdrawn or trashed frees them: the shop order
+  takes them on the next read (the reservations are worked out again at
+  least hourly, and at once when an order, a fish or a tank changes).
+  Until this, a paid order could take them (a sized fish always could;
+  the one-size change let a one-size fish too) and the invoice was left
+  "more fish on invoices than are here". Holds by hand follow the same
+  one-size rule as orders: an account's own paid one-size order takes its
+  hold, and a typed-name hold is suggested to a one-size order of that
+  very fish (never another product). Such a line is asked
   again on every later read until its order leaves — logging the fish
   (or correcting its group's name) fixes it by itself. **A reservation
   never moves by itself** — stock must not drift; only the owner's
@@ -3684,7 +3703,10 @@ used only as a check and never printed.
   ahead: every counted group moved into observation as above, its sale
   date is the moment's site day (or it has none and the moment stands in),
   that day is at most 14 days away and at least 28 days after every
-  check-in, and the stock is covered. `release_from` = `release_to` = the
+  check-in, the group was in the Clean Room by the day the 14-day window
+  opens (the moment's day less 14: the panel switches on that day, one a
+  customer can work out from the countdown, never on the move day), and
+  the stock is covered. `release_from` = `release_to` = the
   moment's day. The theme prints "In Observation" in the Coming Soon panel
   only — never on a page that can be bought.
 - **in_quarantine** — every counted group is in a QT tank now.
@@ -3693,12 +3715,24 @@ used only as a check and never printed.
   days ago — whatever else is wrong with it; on a Coming Soon product,
   anything short of observation (a group in a QT tank beside others, the
   sale date and the moment on different days, the moment more than 14 days
-  away or short of 28 days, the stock not covered). On a page that can be
+  away or short of 28 days, a group that moved into the Clean Room after
+  the window opened, the stock not covered). Also a group that moved into
+  the Clean Room **after the day customers were told**: its sale date
+  passed while it was still in a QT tank (the sale date is before its
+  cleared date), or it has no sale date and moved more than 28 days after
+  check-in. In the Spa it was `in_quarantine` (no box); were it `mixed`
+  once moved, a box would appear on the move day and anyone who looks
+  daily could work out the Clean Room day, which the owner keeps to the
+  staff. It shows as before (no box) until a sale date on or after the
+  cleared date comes; the product's Systems box says so ("set a new
+  ready-to-ship date on or after 11-22-26 and the box with real dates
+  comes on that day"). On a page that can be
   bought the theme then prints **no box** (and no "QT Complete" pill in
   the cart).
 - **mixed** — anything the records cannot vouch for (the sale date short
   of 28 days, cleared on the check-in day or with no date, moved back to a
-  QT tank, check-in not known, no sale date and 28 days or more, the stock
+  QT tank, check-in not known, no sale date and 28 days or more — moved on
+  time, before day 28, so the box comes on day 28 —, the stock
   above the free fish or not counted). The theme prints today's box.
 
 A **counted group** is an open group of the product with at least one fish

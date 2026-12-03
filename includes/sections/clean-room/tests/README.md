@@ -1100,6 +1100,18 @@ system temp directory (`FH_TEST_TMP` overrides).
   inverts that are in no tank (nothing changes), the tick switched off
   at once; the day's closed groups asked for only on a day fish
   ship.
+- **public-facts-test.php** — what a fish page may say (`Public_Facts`,
+  pure): the keys at every level, nothing private in any value, the five
+  states, the 28 days, held fish, stock, sizes, Coming Soon and its
+  14-day window, the product's Systems line. Section 59 (after review,
+  0.46.30): **the day a group moves into the Clean Room never shows** —
+  day by day, a group that moved after its ready-to-ship day, one with no
+  ready-to-ship day that moved after day 28, and a Coming Soon group that
+  moved after the 14-day window opened read exactly the same whatever day
+  they moved (no box appearing on the move day, no "In Observation" from
+  the move day, an invoice line's Finished QT day unchanged); groups that
+  moved on time still get their box on the ready day, the usual box on
+  day 28 and "In Observation" the day the window opens.
 - **reserve-one-size-test.php** — RESERVED for a fish sold in ONE size
   (0.46.30; the past-due proof's "Rev Wrasse C"): a paid order for both
   fish of a simple product's group in a Clean Room tank with no Ready to
@@ -1111,6 +1123,21 @@ system temp directory (`FH_TEST_TMP` overrides).
   called simple stay a guess ("Tank not known"); `Ship_Lines::item_facts()`
   says one size only for a simple product; a line of three over two
   one-size groups (the one for sale first); Pending payment holds nothing.
+  After review: a paid shop order never takes fish promised on another
+  customer's unpaid invoice — the review's one group (both fish on the
+  invoice: nothing taken, still ON INVOICE (UNPAID)), two groups (the
+  free one taken though the invoiced one ships first), an invoice for 1
+  of 2 (only the free 1), a Medium fish (the same rule with sizes), the
+  order hook working one order alone, the invoice withdrawn (taken at
+  once); pure: `Reserve::promised()`, the invoice's own unpaid order
+  takes its fish by the link whichever order is older and they are not
+  counted twice, `assign()` skips promised fish. Holds by hand for a
+  one-size fish (`Holds::for_line()`, `give_refuse()`, `suggestions()`,
+  the top rung of `plan()`; never another product). Every part of the
+  one-size rule is needed: a size slug on the group, another product, no
+  product, a variation, a size slug or label on the line,
+  `Sold_Line::line()`'s `one_size`, and `item_facts()` saying one size
+  only for "simple" (never grouped, external or a bundle).
 - **reserve-test.php** — Reserved → Pull today → Shipped, the pure rules
   (`Reserve`): the item meta keys and the shipped note ("order:N
   item:M", read back), the stored reservation (JSON or array, its order

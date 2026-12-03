@@ -358,14 +358,17 @@ class Reserve {
 
 	/**
 	 * How many fish of a line go to which group: the group that ships
-	 * first first, never more than a group has free.
+	 * first first, never more than a group has free — and never a fish
+	 * promised on an unpaid invoice ($promised: what promised_left() says
+	 * is still promised and not held by that invoice's own order).
 	 *
 	 * @param int     $missing    Fish still to place.
 	 * @param array[] $candidates candidates()['stays'].
 	 * @param array   $counts     counts() so far.
+	 * @param array   $promised   Stay id => fish promised on unpaid invoices (not free here).
 	 * @return array<int, int> Stay id => fish.
 	 */
-	public static function assign( $missing, array $candidates, array $counts ) {
+	public static function assign( $missing, array $candidates, array $counts, array $promised = array() ) {
 		usort( $candidates, array( self::class, 'ships_first' ) );
 		$left = max( 0, (int) $missing );
 		$out  = array();
@@ -373,13 +376,66 @@ class Reserve {
 			if ( $left <= 0 ) {
 				break;
 			}
-			$take = min( $left, self::free( $stay, $counts ) );
+			$take = min( $left, self::free( $stay, $counts ) - max( 0, (int) ( $promised[ (int) ( $stay['id'] ?? 0 ) ] ?? 0 ) ) );
 			if ( $take > 0 ) {
 				$out[ (int) $stay['id'] ] = $take;
 				$left                    -= $take;
 			}
 		}
 		return $out;
+	}
+
+	/**
+	 * The fish of each group promised on a customer's unpaid invoice — the
+	 * Invoices section's published, unpaid invoices
+	 * (Reserve_Shop::invoice_holds() rows: stay_id, qty, …), added up per
+	 * group. A paid shop order never takes them (plan()): the invoice was
+	 * made for that customer first. Only the invoice's own order takes
+	 * them (the Invoices link).
+	 *
+	 * @param array $rows Reserve_Shop::invoice_holds().
+	 * @return array<int, int> Stay id => fish.
+	 */
+	public static function promised( array $rows ) {
+		$out = array();
+		foreach ( $rows as $row ) {
+			if ( ! is_array( $row ) || (int) ( $row['stay_id'] ?? 0 ) <= 0 || (int) ( $row['qty'] ?? 0 ) <= 0 ) {
+				continue;
+			}
+			$out[ (int) $row['stay_id'] ] = ( $out[ (int) $row['stay_id'] ] ?? 0 ) + (int) $row['qty'];
+		}
+		return $out;
+	}
+
+	/**
+	 * What is still promised on unpaid invoices once the fish their own
+	 * orders hold already are taken off (an invoice's order not paid yet —
+	 * On hold — holds them by the Invoices link: counted once, as
+	 * with_invoice_holds() counts them).
+	 *
+	 * @param array $promised promised().
+	 * @param array $covered  Stay id => fish held by the lines of unpaid orders linked to that group.
+	 * @return array<int, int>
+	 */
+	public static function promised_left( array $promised, array $covered ) {
+		$out = array();
+		foreach ( $promised as $stay => $qty ) {
+			$left = (int) $qty - max( 0, (int) ( $covered[ $stay ] ?? 0 ) );
+			if ( $left > 0 ) {
+				$out[ (int) $stay ] = $left;
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * The group a line's Invoices link names (0 = none).
+	 *
+	 * @param array $line A fish line.
+	 * @return int
+	 */
+	private static function link_of( array $line ) {
+		return isset( $line['link'] ) && is_array( $line['link'] ) ? (int) ( $line['link']['stay_id'] ?? 0 ) : 0;
 	}
 
 	/**
@@ -421,6 +477,12 @@ class Reserve {
 	 * of the same customer from its fish). Never another customer's: a hold
 	 * with a typed name is never taken here.
 	 *
+	 * Fish promised on another customer's unpaid invoice ($promised) are not
+	 * free for any rung but the invoice's own (its order's Invoices link): a
+	 * paid shop order never takes them, whatever size the fish comes in.
+	 * Once the invoice's own order holds them they are no longer counted as
+	 * promised (promised_left()).
+	 *
 	 * @param array[] $orders Open orders, oldest first: id, number, paid, customer (user_id, email), lines
 	 *                        (Feeding::fish_lines() rows with item_id, ref, held, offered; a line already gone
 	 *                        is not passed).
@@ -429,13 +491,30 @@ class Reserve {
 	 * @param array   $counts What other orders (not passed) and the holds by hand already hold: stay id => { qty,
 	 *                        orders, hand, holds }.
 	 * @param array   $holds  Holds::effective() — what each hold by hand holds now (counted in $counts).
+	 * @param array   $promised Stay id => fish on unpaid invoices (promised()), less what orders NOT passed here
+	 *                          already hold for their invoice (Reserve_Shop takes those off).
 	 * @return array{counts: array, adds: array<int, array<string, array<int, int>>>, unknown: array<int, array<string, int>>,
 	 *               takes: array<int, array[]>, holds: array}
 	 *         adds: order id => ref => the groups to add; unknown: order id => ref => fish no group was found for;
 	 *         takes: hold id => [ { order_id, number, ref, qty } ] given to orders; holds: $holds after them.
 	 */
-	public static function plan( array $orders, array $clean, array $all = array(), array $counts = array(), array $holds = array() ) {
+	public static function plan( array $orders, array $clean, array $all = array(), array $counts = array(), array $holds = array(), array $promised = array() ) {
 		$counts = self::counted( $orders, $counts );
+
+		// What the unpaid orders passed here already hold for their own invoice (the Invoices link).
+		$covered = array();
+		foreach ( $orders as $order ) {
+			if ( ! empty( $order['paid'] ) ) {
+				continue;
+			}
+			foreach ( (array) ( $order['lines'] ?? array() ) as $line ) {
+				$link = self::link_of( (array) $line );
+				$held = self::trim( (array) ( $line['held'] ?? array() ), (int) ( $line['qty'] ?? 0 ) );
+				if ( $link > 0 && isset( $held[ $link ] ) ) {
+					$covered[ $link ] = ( $covered[ $link ] ?? 0 ) + (int) $held[ $link ];
+				}
+			}
+		}
 
 		// The groups by id, for the holds by hand (an account's hold is taken by its own order first).
 		$by_id = array();
@@ -520,9 +599,15 @@ class Reserve {
 				}
 
 				$found = $missing > 0 ? self::candidates( $line, $clean, $all ) : array( 'stays' => array() );
-				$more  = self::assign( $missing, $found['stays'], $counts );
+				// Only the invoice's own line (its link) may take the fish its invoice promised.
+				$mine  = Sold_Line::RUNG_INVOICE === ( $found['rung'] ?? '' );
+				$more  = self::assign( $missing, $found['stays'], $counts, $mine ? array() : self::promised_left( $promised, $covered ) );
 				if ( $more ) {
 					self::count_in( $counts, $more, $number );
+				}
+				$link = self::link_of( (array) $line );
+				if ( $link > 0 && empty( $order['paid'] ) && isset( $more[ $link ] ) ) {
+					$covered[ $link ] = ( $covered[ $link ] ?? 0 ) + (int) $more[ $link ];
 				}
 				$add = self::merge( $add, $more );
 				if ( $add ) {
