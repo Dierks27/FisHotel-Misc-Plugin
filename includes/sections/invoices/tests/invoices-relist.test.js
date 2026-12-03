@@ -52,5 +52,20 @@ same( 'what the person ticked, never a line that cannot be ticked', [ 1, 2 ], he
 same( 'the fish the ticked lines put back', 3, helpers.fishCount( rows, [ 1, 2 ] ) );
 same( 'nothing ticked: 0', 0, helpers.fishCount( rows, [] ) );
 
+// A click on a Trash link: what happens (R37, the double click).
+check( 'clickAction() and answerFor() are exported', typeof helpers.clickAction === 'function' && typeof helpers.answerFor === 'function' );
+if ( typeof helpers.clickAction === 'function' ) {
+	same( 'a Trash link of an invoice: the dialog opens', 'ask', helpers.clickAction( 1234, link, false ) );
+	same( 'a second click while the dialog is asked for: stopped (never a Trash without the question)', 'block', helpers.clickAction( 1234, link, true ) );
+	same( 'not an invoice: WordPress does its own thing', 'pass', helpers.clickAction( 0, link, false ) );
+}
+// What each button answers (R38: Cancel cancels nothing).
+if ( typeof helpers.answerFor === 'function' ) {
+	same( 'Cancel: nothing is cancelled', { cancel: true }, helpers.answerFor( 'cancel', rows, { 1: true }, 'n1' ) );
+	same( 'Leave: no lines', { choice: 'leave', ids: [], nonce: 'n1' }, helpers.answerFor( 'leave', rows, { 1: true }, 'n1' ) );
+	same( 'Put: the ticked lines', { choice: 'put', ids: [ 1 ], nonce: 'n1' }, helpers.answerFor( 'put', rows, { 1: true }, 'n1' ) );
+	same( 'anything else: cancel', { cancel: true }, helpers.answerFor( 'drop', rows, {}, 'n1' ) );
+}
+
 console.log( '\n' + ( failures ? failures + ' of ' + checks + ' checks FAILED' : 'All ' + checks + ' checks passed' ) );
 process.exit( failures ? 1 : 0 );

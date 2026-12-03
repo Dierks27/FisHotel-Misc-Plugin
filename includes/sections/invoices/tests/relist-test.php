@@ -246,6 +246,14 @@ function line_id( $store, $invoice_id, $name ) {
 	return 0;
 }
 
+/**
+ * Delete permanently: the hook runs while the product is still there, then it is gone.
+ */
+function delete_for_good( array $t ) {
+	Relist_Site::on_before_delete( $t['product'] );
+	unset( $GLOBALS['fh_wc']['products'][ $t['product'] ] );
+}
+
 function answer_request( $id, $choice, array $line_ids, $nonce = null ) {
 	$_REQUEST = array(
 		'fh_relist'       => $choice,
@@ -358,12 +366,12 @@ echo "\n3. \"Reserve sold fish…\" on and off\n";
 $t['tanks']->reserving = false;
 $ask_off               = Relist::ask( $t['store'], $t['shop'], $t['tanks'], $t['id'] );
 $rows                  = rows_by_name( $ask_off );
-check_same( 'off: an order\'s fish are not known, so the Jawfish counts as free', array( true, 1 ), array( $rows['Test Pearl Jawfish']['ticked'], $rows['Test Pearl Jawfish']['back'] ) );
-check_contains( 'off: the dialog says so, and what to do', 'Check the tank', $ask_off['notes'] );
+check_same( 'off: an order\'s fish are not known, so the Jawfish can be ticked (1) — but nothing is ticked for you', array( false, true, 1 ), array( $rows['Test Pearl Jawfish']['ticked'], $rows['Test Pearl Jawfish']['can_tick'], $rows['Test Pearl Jawfish']['back'] ) );
+check_contains( 'off: the dialog says so, and what to do', 'check the tank, then tick a fish yourself', $ask_off['notes'] );
 check_same( 'off: another invoice still holds its fish (the Invoices section knows)', 0, $rows['Test Lemon Damsel']['back'] );
 $t['tanks']->reserving = true;
 $ask_on                = Relist::ask( $t['store'], $t['shop'], $t['tanks'], $t['id'] );
-check( 'on: no such note', false === strpos( implode( ' ', $ask_on['notes'] ), 'Check the tank' ) );
+check( 'on: no such note', false === strpos( implode( ' ', $ask_on['notes'] ), 'check the tank' ) );
 
 /* ================================================================== */
 echo "\n4. Two lines on one stock share what the shop is short of\n";
@@ -400,6 +408,7 @@ $goby  = line_id( $t['store'], $t['id'], 'Test Coral Goby' );
 $hawk  = line_id( $t['store'], $t['id'], 'Test Hawkfish 3-4"' );
 $damsl = line_id( $t['store'], $t['id'], 'Test Lemon Damsel' );
 $wrass = line_id( $t['store'], $t['id'], 'Test Sand Wrasse' );
+$GLOBALS['fh_wc']['products'][ $t['product'] ]['data']['status'] = 'trash'; // Cancelled: only then can its fish go back.
 
 $put = Relist::put_back( $t['store'], $t['shop'], $t['tanks'], $t['id'], array( $tang, $hawk, $damsl, $wrass ), USER );
 check( 'put back answers ok', ! empty( $put['ok'] ), fh_test_export( $put ) );
@@ -591,7 +600,7 @@ $yes2 = Relist_Site::answer( array( 'invoice' => $t['id'], 'do' => 'put', '_wpno
 check_same( 'a second "Yes" (two tabs) adds nothing', 3, count( $GLOBALS['fh_wc']['stock_calls'] ) );
 
 $t = fresh();
-Relist_Site::on_before_delete( $t['product'] );
+delete_for_good( $t );
 $no = Relist_Site::answer( array( 'invoice' => $t['id'], 'do' => 'leave', '_wpnonce' => wp_create_nonce( Relist::nonce_action( $t['id'] ) ) ), USER );
 check( '"No": ok', ! empty( $no['ok'] ) );
 check_same( '  … nothing changed, nothing waits', array( array(), array() ), array( $GLOBALS['fh_wc']['stock_calls'], Relist::pending() ) );
@@ -719,7 +728,7 @@ check_same( 'bad nonce: 403', array( false, 403 ), array( $reply->success, $repl
 
 // The "choose line by line" answer on a cancelled invoice (the invoice's page).
 $t = fresh();
-Relist_Site::on_before_delete( $t['product'] );
+delete_for_good( $t );
 $_POST    = array(
 	'nonce'           => wp_create_nonce( Admin::NONCE ),
 	'id'              => (string) $t['id'],
@@ -743,12 +752,308 @@ echo "\n10. The Today line\n";
 
 $t = fresh();
 check_same( 'nothing waits: no line', array(), Relist_Site::today_filter( array() ) );
-Relist_Site::on_before_delete( $t['product'] );
+delete_for_good( $t );
 $lines = Relist_Site::today_filter( array( array( 'key' => 'other', 'text' => 'x' ) ) );
 check_same( 'one waits: a line, the others kept', 2, count( $lines ) );
 check_contains( '  … in plain words', 'Invoices: 1 cancelled — say whether its fish go back on sale', $lines[1]['text'] ?? '' );
 $GLOBALS['fh_current_user'] = OTHER;
 check_same( 'not for someone who may not manage the shop', 0, count( Relist_Site::today_filter( array() ) ) );
 $GLOBALS['fh_current_user'] = USER;
+
+/* ================================================================== */
+echo "\n11. Review fixes: a stale answer changes nothing, fish in quarantine never go on sale, nothing waits for ever\n";
+/* ================================================================== */
+
+function nonce_of( $id ) {
+	return wp_create_nonce( Relist::nonce_action( $id ) );
+}
+function ajax_answer( $id, $choice, $lines = '' ) {
+	$_POST    = array(
+		'nonce'           => wp_create_nonce( Admin::NONCE ),
+		'id'              => (string) $id,
+		'fh_relist'       => $choice,
+		'fh_relist_lines' => (string) $lines,
+		'fh_relist_nonce' => nonce_of( $id ),
+	);
+	$_REQUEST = $_POST;
+	try {
+		( new Admin() )->ajax_relist();
+	} catch ( Fh_Test_Json $e ) {
+		return $e;
+	}
+	return null;
+}
+
+// F1. An old "Yes, list them" on an invoice restored since: refused, nothing changes, the next cancel asks again.
+$t = fresh();
+$w = $t['w'];
+$GLOBALS['fh_wc']['products'][ $t['product'] ]['data']['status'] = 'trash';
+Relist_Site::on_trashed( $t['product'] );
+$GLOBALS['fh_wc']['products'][ $t['product'] ]['data']['status'] = 'publish';
+Relist_Site::on_untrashed( $t['product'] );
+$stale = Relist_Site::answer( array( 'invoice' => $t['id'], 'do' => 'put', '_wpnonce' => nonce_of( $t['id'] ) ), USER );
+check( 'F1: an old "Yes, list them" on an invoice restored since is refused', empty( $stale['ok'] ), fh_test_export( $stale ) );
+check_contains( '… in words that say what happened and what to do', 'was restored (or cancelled again) since this page opened. Nothing was changed: reload the page.', (string) $stale['message'] );
+check_same( '… no stock call', array(), $GLOBALS['fh_wc']['stock_calls'] );
+$reply = ajax_answer( $t['id'], 'put', (string) line_id( $t['store'], $t['id'], 'Test Coral Goby' ) );
+check_same( '… the invoice page\'s answer (AJAX) is refused too, nothing changed', array( false, array() ), array( $reply ? $reply->success : null, $GLOBALS['fh_wc']['stock_calls'] ) );
+$old_no = Relist_Site::answer( array( 'invoice' => $t['id'], 'do' => 'leave', '_wpnonce' => nonce_of( $t['id'] ) ), USER );
+check( '… an old "No" is refused as well: it never marks a live invoice answered', empty( $old_no['ok'] ) && 'answered' !== Relist::entry( $t['id'] )['state'] );
+$GLOBALS['fh_wc']['products'][ $t['product'] ]['data']['status'] = 'trash';
+$_REQUEST = array();
+$_POST    = array();
+Relist_Site::forget();
+Relist_Site::on_trashed( $t['product'] );
+check_same( '… cancelled again: the question is asked again', array( $t['id'] => 'ask' ), Relist::pending() );
+check_same( '… the restored invoice was brought back to published (not left as trashed), so Systems holds its fish', 'published', $GLOBALS['fh_f1_state'] = ( function () use ( $t ) {
+	$t['store']->save_invoice( $t['id'], array( 'state' => 'trashed' ), null, null, 0 ); // As the Trash in the Invoices section leaves it.
+	$GLOBALS['fh_wc']['products'][ $t['product'] ]['data']['status'] = 'publish';
+	Relist_Site::on_untrashed( $t['product'] );
+	return (string) $t['store']->invoice( $t['id'] )['state'];
+} )() );
+
+// F3. An old "Yes, take them off sale" after the invoice was cancelled again: refused.
+$t = fresh();
+$w = $t['w'];
+answer_request( $t['id'], 'put', array( line_id( $t['store'], $t['id'], 'Test Coral Goby' ) ) );
+$GLOBALS['fh_wc']['products'][ $t['product'] ]['data']['status'] = 'trash';
+Relist_Site::on_trashed( $t['product'] );
+$_REQUEST = array();
+$GLOBALS['fh_wc']['products'][ $t['product'] ]['data']['status'] = 'publish';
+Relist_Site::on_untrashed( $t['product'] );
+$GLOBALS['fh_wc']['products'][ $t['product'] ]['data']['status'] = 'trash';
+Relist_Site::forget();
+Relist_Site::on_trashed( $t['product'] );
+$calls = count( $GLOBALS['fh_wc']['stock_calls'] );
+$take  = Relist_Site::answer( array( 'invoice' => $t['id'], 'do' => 'take', '_wpnonce' => nonce_of( $t['id'] ) ), USER );
+check( 'F3: an old "take them off sale" on an invoice cancelled again is refused', empty( $take['ok'] ) );
+check_same( '… the stock stays (1), the question that waits stays', array( 1, $calls, array( $t['id'] => 'ask' ) ), array( stock_of( $w['goby'] ), count( $GLOBALS['fh_wc']['stock_calls'] ), Relist::pending() ) );
+check( '… and no product note says it was restored', false === strpos( fh_test_export( get_post_meta( $w['goby'], Relist::PRODUCT_NOTES_META, true ) ), 'restored' ) );
+$keep = Relist_Site::answer( array( 'invoice' => $t['id'], 'do' => 'keep', '_wpnonce' => nonce_of( $t['id'] ) ), USER );
+check( '… an old "No, leave the stock" too', empty( $keep['ok'] ) && array( $t['id'] => 'ask' ) === Relist::pending() );
+
+// F2. Fish still in quarantine (a Spa tank) are never ticked, and cannot be: they go on sale once they move to the Clean Room.
+$t                            = fresh();
+$t['tanks']->groups[1]['where'] = 'spa'; // The Coral Goby's group stands in Spa tank 14.
+$rows                         = rows_by_name( Relist::ask( $t['store'], $t['shop'], $t['tanks'], $t['id'] ) );
+$goby                         = $rows['Test Coral Goby'] ?? array();
+check_same( 'F2: a line in a Spa tank: not ticked, cannot be ticked, nothing goes back', array( false, false, 0 ), array( $goby['ticked'] ?? null, $goby['can_tick'] ?? null, $goby['back'] ?? null ) );
+check_same( '… and says why, in the owner\'s rule', 'Still in quarantine (tank 14) — it goes on sale when it moves to the Clean Room.', $goby['why'] ?? '' );
+check( '… a line in a Clean Room tank is ticked as before', ! empty( $rows['Test Clown Tang 2-3"']['ticked'] ) );
+answer_request( $t['id'], 'put', array( line_id( $t['store'], $t['id'], 'Test Coral Goby' ) ) );
+$GLOBALS['fh_wc']['products'][ $t['product'] ]['data']['status'] = 'trash';
+Relist_Site::on_trashed( $t['product'] );
+check_same( '… sent ticked anyway (a forged page): nothing goes back', 0, stock_of( $t['w']['goby'] ) );
+
+// F2b. Withdrawing a draft ticks nothing: a draft was never sent, its fish most likely never came off sale.
+$t     = fresh();
+$w     = $t['w'];
+$GLOBALS['fh_wc']['products'][ $t['product'] ]['data']['status'] = 'trash';
+$draft = $t['publisher']->save_draft( invoice_form( $w, 'Drafty', array( tank_line( 'Test Coral Goby', 12, $w['goby'] ) ) ), USER );
+$did   = (int) $draft['id'];
+$ask   = Relist::ask( $t['store'], $t['shop'], $t['tanks'], $did );
+check_same( 'F2b: a draft: nothing ticked by default (the line can still be ticked)', array( array(), true ), array( Relist::default_ids( $ask ), ! empty( rows_by_name( $ask )['Test Coral Goby']['can_tick'] ) ) );
+check_contains( '… and a note says why', 'This draft was never sent', implode( ' ', (array) $ask['notes'] ) );
+$_REQUEST = array();
+Relist_Site::forget();
+$t['publisher']->discard( $did, USER );
+Relist_Site::cancelled( $did, 'withdraw', array( $t['store'], $t['shop'], $t['tanks'] ) );
+$put = Relist::put_back( $t['store'], $t['shop'], $t['tanks'], $did, array( line_id( $t['store'], $did, 'Test Coral Goby' ) ), USER );
+check_contains( 'F9: a withdrawn draft\'s product note names it ("draft #…"), never invoice ""', 'draft #' . $did, fh_test_export( get_post_meta( $w['goby'], Relist::PRODUCT_NOTES_META, true ) ) );
+check( '… never an empty name', false === strpos( fh_test_export( get_post_meta( $w['goby'], Relist::PRODUCT_NOTES_META, true ) ), 'invoice \"\"' ) && false === strpos( (string) $put['message'], '""' ) );
+
+// F4. An invoice paid after it was cancelled: nothing waits any more (no notice without buttons, no Today line).
+$t = fresh();
+$GLOBALS['fh_wc']['products'][ $t['product'] ]['data']['status'] = 'trash';
+Relist_Site::on_trashed( $t['product'] );
+$t['store']->save_invoice( $t['id'], array( 'state' => 'paid', 'order_id' => 4300 ), null, null, 0 );
+ob_start();
+Relist_Site::notices();
+$html = (string) ob_get_clean();
+check_same( 'F4: paid after it was cancelled: no notice at all', '', trim( $html ) );
+check_same( '… nothing waits', array(), Relist::pending() );
+check_same( '… no Today line', 0, count( Relist_Site::today_filter( array() ) ) );
+check_contains( '… its page says why', 'paid after it was cancelled', fh_test_export( Relist::entry( $t['id'] )['log'] ) );
+
+// F5. "Reserve sold fish" off: nothing ticked by default; the notice offers no one-click "Yes".
+$t                    = fresh();
+$t['tanks']->reserving = false;
+$ask                  = Relist::ask( $t['store'], $t['shop'], $t['tanks'], $t['id'] );
+check_same( 'F5: Reserve sold fish off: nothing ticked by default', array(), Relist::default_ids( $ask ) );
+check( '… the lines can still be ticked one by one', ! empty( rows_by_name( $ask )['Test Coral Goby']['can_tick'] ) );
+$GLOBALS['fh_wc']['products'][ $t['product'] ]['data']['status'] = 'trash';
+Relist_Site::on_trashed( $t['product'] );
+ob_start();
+Relist_Site::notices();
+$html = (string) ob_get_clean();
+check( '… the notice: no "Yes, list them", only "Choose line by line" and leave, with the reason', false === strpos( $html, 'Yes, list them' ) && false !== strpos( $html, 'Choose line by line' ) && false !== strpos( $html, 'Reserve sold fish' ) );
+
+// F6. The restore message after a sale: the stock now, and the invoice is live again.
+$t = fresh();
+$w = $t['w'];
+answer_request( $t['id'], 'put', array( line_id( $t['store'], $t['id'], 'Test Blue Chromis' ) ) );
+$GLOBALS['fh_wc']['products'][ $t['product'] ]['data']['status'] = 'trash';
+Relist_Site::on_trashed( $t['product'] );
+$_REQUEST = array();
+check_same( 'F6 setup: 2 Blue Chromis put back', 2, stock_of( $w['chromis'] ) );
+$GLOBALS['fh_wc']['products'][ $w['chromis'] ]['data']['stock_quantity'] = 1; // One sold meanwhile.
+$GLOBALS['fh_wc']['products'][ $t['product'] ]['data']['status']      = 'publish';
+Relist_Site::on_untrashed( $t['product'] );
+$take = Relist_Site::answer( array( 'invoice' => $t['id'], 'do' => 'take', '_wpnonce' => nonce_of( $t['id'] ) ), USER );
+check_contains( 'F6: after a sale: 1 taken off, and the stock as it is now (0), never the 1 it was before', '1 Test Blue Chromis was no longer in the shop\'s stock (now 0)', (string) $take['message'] );
+check_contains( '… and what to do with a live invoice', 'The invoice is live again and still asks for it: check the orders, then edit the invoice or move it to the Trash.', (string) $take['message'] );
+check( '… never "before you invoice it again"', false === strpos( (string) $take['message'], 'before you invoice' ) );
+
+// F7. The memory is written under its own lock (two answers at once never lose one).
+$t      = fresh();
+$before = (int) $t['store']->memory_locks;
+Relist::leave( $t['store'], $t['id'], USER, $t['shop'], true );
+check( 'F7: writing the memory takes the memory lock (and gives it back)', $t['store']->memory_locks > $before && ! $t['store']->memory_locked );
+
+// F9. Words: "its fish" for one fish, never "these 1 fish".
+$t = fresh();
+$GLOBALS['fh_wc']['products'][ $t['product'] ]['data']['status'] = 'trash';
+$one = $t['publisher']->precheck( invoice_form( $t['w'], 'Solo', array( tank_line( 'Test Coral Goby', 12, $t['w']['goby'] ) ) ), USER, TODAY );
+$one = $t['publisher']->publish( $one['id'], $one['token'], array_keys( (array) ( $one['report']['dup_keys'] ?? array() ) ), USER, TODAY );
+$GLOBALS['fh_wc']['products'][ (int) $one['product_id'] ]['data']['status'] = 'trash';
+Relist_Site::on_trashed( (int) $one['product_id'] );
+ob_start();
+Relist_Site::notices();
+$html = (string) ob_get_clean();
+check( 'F9: one fish: "Put its fish back for sale?", never "its 1 fish"', false !== strpos( $html, 'Put its fish back for sale?' ) && false === strpos( $html, 'its 1 fish' ) );
+
+/* ------------------------------------------------------------------ */
+echo "\n12. Guards no test covered before\n";
+
+// F1e: a cancel that did not happen (a Trash or a Withdraw refused) leaves no question.
+$t = fresh();
+check( 'F1e: a live invoice: "cancelled" asks nothing', false === Relist::cancelled( $t['store'], $t['id'], 'trash', $t['shop'] ) && array() === Relist::pending() );
+check( '… a delete is asked before its product goes', true === Relist::cancelled( $t['store'], $t['id'], 'delete', $t['shop'] ) );
+
+// R1: the lock.
+$t = fresh();
+$GLOBALS['fh_wc']['products'][ $t['product'] ]['data']['status'] = 'trash';
+Relist_Site::on_trashed( $t['product'] );
+$t['store']->lock_relist( $t['id'] );
+$busy = Relist::put_back( $t['store'], $t['shop'], $t['tanks'], $t['id'], array( line_id( $t['store'], $t['id'], 'Test Coral Goby' ) ), USER );
+$t['store']->unlock_relist( $t['id'] );
+check( 'R1: while another window puts back, a second answer is refused and changes nothing', empty( $busy['ok'] ) && array() === $GLOBALS['fh_wc']['stock_calls'] );
+
+// R6: what can go back, not the invoice's number.
+$fire = line_id( $t['store'], $t['id'], 'Test Fire Goby' );
+Relist::put_back( $t['store'], $t['shop'], $t['tanks'], $t['id'], array( $fire ), USER );
+check_same( 'R6: 2 on the invoice, 1 still in the tank: +1', 1, stock_of( $t['w']['fire'] ) );
+
+// R17: the invoice page's answer needs the invoice's own nonce.
+$t = fresh();
+delete_for_good( $t );
+$_POST    = array(
+	'nonce'           => wp_create_nonce( Admin::NONCE ),
+	'id'              => (string) $t['id'],
+	'fh_relist'       => 'put',
+	'fh_relist_lines' => (string) line_id( $t['store'], $t['id'], 'Test Blue Chromis' ),
+	'fh_relist_nonce' => nonce_of( $t['other'] ),
+);
+$_REQUEST = $_POST;
+try {
+	( new Admin() )->ajax_relist();
+	$reply = null;
+} catch ( Fh_Test_Json $e ) {
+	$reply = $e;
+}
+check_same( 'R17: another invoice\'s nonce: 403, nothing changed', array( false, 403, array() ), array( $reply ? $reply->success : null, $reply ? $reply->status : 0, $GLOBALS['fh_wc']['stock_calls'] ) );
+
+// R18: one answer per invoice and request.
+$t = fresh();
+answer_request( $t['id'], 'put', array( line_id( $t['store'], $t['id'], 'Test Coral Goby' ) ) );
+$GLOBALS['fh_wc']['products'][ $t['product'] ]['data']['status'] = 'trash';
+$first  = Relist_Site::cancelled( $t['id'], 'trash' );
+$second = Relist_Site::cancelled( $t['id'], 'trash' );
+check( 'R18: asked twice in one request (the hook, then the Invoices section): the same answer, applied once', $first === $second && '' !== (string) $first['message'] && 1 === count( $GLOBALS['fh_wc']['stock_calls'] ) );
+
+// R46: an answer on a request whose question was already answered is not applied again.
+$_REQUEST = array();
+Relist_Site::forget();
+answer_request( $t['id'], 'leave', array() );
+Relist_Site::on_before_delete( $t['product'] );
+check_same( 'R46: answered "put" at the Trash; a "leave" carried by the later Delete is not applied', 'put', Relist::entry( $t['id'] )['answer'] );
+$_REQUEST = array();
+
+// R21 / R22: nothing of this for someone who may not manage the shop.
+$t = fresh();
+update_post_meta( $t['w']['goby'], Relist::PRODUCT_NOTES_META, array( array( 'text' => 'Stock +1 from cancelled invoice "X": Test Coral Goby' ) ) );
+$GLOBALS['fh_meta_boxes'] = array();
+$GLOBALS['fh_current_user'] = OTHER;
+Relist_Site::meta_box( (object) array( 'ID' => $t['w']['goby'] ) );
+$GLOBALS['fh_enqueued'] = array();
+Relist_Site::enqueue( 'toplevel_page_' . \FisHotel\Misc\Sections\Invoices\Invoices::MENU_SLUG );
+check_same( 'R21/R22: no rights: no notes box, no dialog script', array( array(), array() ), array( $GLOBALS['fh_meta_boxes'], $GLOBALS['fh_enqueued'] ) );
+$GLOBALS['fh_current_user'] = USER;
+Relist_Site::meta_box( (object) array( 'ID' => $t['w']['goby'] ) );
+Relist_Site::enqueue( 'toplevel_page_' . \FisHotel\Misc\Sections\Invoices\Invoices::MENU_SLUG );
+check( '… the manager gets both', 1 === count( $GLOBALS['fh_meta_boxes'] ) && isset( $GLOBALS['fh_enqueued']['script:fishotel-invoices-relist'] ) );
+
+// R23: a copy of the invoice product (it carries the same mark) is not the invoice.
+$t    = fresh();
+$copy = fh_wc_product( array( 'name' => 'Copy of the invoice', 'status' => 'trash' ), array( \FisHotel\Misc\Sections\Invoices\Invoices::PRODUCT_MARKER_META => $t['id'] ) );
+Relist_Site::on_trashed( $copy );
+check_same( 'R23: a copy with the invoice\'s mark trashed: nothing asked', array(), Relist::pending() );
+
+// R30: an On-hold order of another invoice and that invoice hold the same fish: counted once.
+$t = fresh();
+$t['tanks']->groups[6]['alive'] = 2; // The Lemon Damsel: 2 in the tank, 1 held by the other customer's invoice and its On-hold order.
+$t['tanks']->counts[17]        = array( 'qty' => 1, 'orders' => array( '4310' ), 'invoice' => 1 );
+$rows                          = rows_by_name( Relist::ask( $t['store'], $t['shop'], $t['tanks'], $t['id'] ) );
+check_same( 'R30: the one fish nobody else holds goes back (not 0)', 1, $rows['Test Lemon Damsel']['back'] ?? null );
+
+// R31: a fish product in the Trash is not where stock goes back.
+$t = fresh();
+$GLOBALS['fh_wc']['products'][ $t['w']['goby'] ]['data']['status'] = 'trash';
+$rows = rows_by_name( Relist::ask( $t['store'], $t['shop'], $t['tanks'], $t['id'] ) );
+check( 'R31: the Coral Goby\'s product is in the Trash: the line cannot be ticked', empty( $rows['Test Coral Goby']['can_tick'] ) && ! empty( $rows['Test Coral Goby']['by_hand'] ) );
+
+// R34: a change of 0 (or less) is never sent to WooCommerce.
+$zero = $t['shop']->stock_change( $t['w']['fire'], 0, 'increase' );
+check( 'R34: stock_change( 0 ) is refused, no stock call', empty( $zero['ok'] ) && array() === $GLOBALS['fh_wc']['stock_calls'] );
+
+// R41: the memory never forgets an invoice whose fish were put back (else they could go back twice).
+$t   = fresh();
+$mem = array( 999 => array( 'title' => 'Kept', 'state' => 'answered', 'answer' => 'put', 'at' => 1, 'lines' => array( 5 => array( 'net' => 1, 'target' => 1, 'parent' => 1, 'label' => 'x', 'at' => 1 ) ), 'log' => array() ) );
+for ( $i = 0; $i < Relist::MAX_ENTRIES + 1; $i++ ) {
+	$mem[ 2000 + $i ] = array( 'title' => 'Old', 'state' => 'answered', 'answer' => 'leave', 'at' => 10 + $i, 'lines' => array(), 'log' => array() );
+}
+update_option( Relist::OPTION, $mem, false );
+Relist::leave( $t['store'], $t['id'], USER, $t['shop'], true );
+$after = get_option( Relist::OPTION );
+check( 'R41: the oldest entries go first, never one with fish put back', isset( $after[999] ) && count( $after ) <= Relist::MAX_ENTRIES + 1 && ! isset( $after[2000] ) );
+
+// R44: the fish of a closed group never go back.
+$t                               = fresh();
+$t['tanks']->groups[1]['open'] = false;
+$rows                          = rows_by_name( Relist::ask( $t['store'], $t['shop'], $t['tanks'], $t['id'] ) );
+check_same( 'R44: a closed group: nothing goes back', array( 0, false ), array( $rows['Test Coral Goby']['back'] ?? null, $rows['Test Coral Goby']['can_tick'] ?? null ) );
+
+// R45: the memory is read fresh (another request may have answered).
+$GLOBALS['fh_cache_deleted'] = array();
+Relist::entry( $t['id'] );
+check( 'R45: reading the memory drops its cached copy first', in_array( Relist::OPTION, (array) $GLOBALS['fh_cache_deleted'], true ) );
+
+// R40: a Withdraw that failed applies no answer.
+$t = fresh();
+answer_request( $t['id'], 'put', array( line_id( $t['store'], $t['id'], 'Test Coral Goby' ) ) );
+$_POST    = array(
+	'nonce' => wp_create_nonce( Admin::NONCE ),
+	'id'    => (string) $t['id'],
+) + $_REQUEST;
+$_REQUEST += $_POST;
+try {
+	( new Admin() )->ajax_discard(); // A published invoice is not a draft: refused.
+	$reply = null;
+} catch ( Fh_Test_Json $e ) {
+	$reply = $e;
+}
+check_same( 'R40: Withdraw refused (not a draft): no stock change, nothing asked', array( array(), array() ), array( $GLOBALS['fh_wc']['stock_calls'], Relist::pending() ) );
+$_REQUEST = array();
+$_POST    = array();
 
 fh_finish();

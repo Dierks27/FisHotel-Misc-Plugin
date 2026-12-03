@@ -981,13 +981,13 @@ class Admin {
 				$done = Relist::put_back( $store, $shop, $tanks, $id, Relist_Site::ids( self::posted( 'fh_relist_lines' ) ), get_current_user_id() );
 				break;
 			case 'leave':
-				$done = Relist::leave( $store, $id, get_current_user_id() );
+				$done = Relist::leave( $store, $id, get_current_user_id(), $shop );
 				break;
 			case 'take':
 				$done = Relist::take_off( $store, $shop, $id, get_current_user_id() );
 				break;
 			case 'keep':
-				$done = Relist::keep( $store, $id, get_current_user_id() );
+				$done = Relist::keep( $store, $id, get_current_user_id(), $shop );
 				break;
 			default:
 				$done = array(

@@ -545,6 +545,45 @@ class Store {
 		}
 	}
 
+	/**
+	 * Take the lock of the relist memory (Relist::save()), waiting up to a
+	 * few seconds for another answer to finish writing it.
+	 *
+	 * @return bool
+	 */
+	public function lock_relist_memory() {
+		if ( ! self::ready() ) {
+			return false;
+		}
+
+		global $wpdb;
+		try {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- a named lock, not a table.
+			$got = $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s, 5)', 'm' . self::lock_name( 0 ) ) );
+		} catch ( \Throwable $e ) {
+			return false;
+		}
+
+		return '1' === (string) $got;
+	}
+
+	/**
+	 * Give the relist memory's lock back.
+	 */
+	public function unlock_relist_memory() {
+		if ( ! self::ready() ) {
+			return;
+		}
+
+		global $wpdb;
+		try {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- a named lock, not a table.
+			$wpdb->get_var( $wpdb->prepare( 'SELECT RELEASE_LOCK(%s)', 'm' . self::lock_name( 0 ) ) );
+		} catch ( \Throwable $e ) {
+			unset( $e );
+		}
+	}
+
 	/* ============================================================== */
 	/*  Invoices: reads                                                */
 	/* ============================================================== */

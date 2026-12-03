@@ -88,7 +88,45 @@
 		return n;
 	}
 
-	var api = { withAnswer: withAnswer, ticked: ticked, fishCount: fishCount };
+	/**
+	 * What a click on an invoice's Trash link does: 'pass' (not an invoice:
+	 * WordPress does its own thing), 'block' (the dialog is being asked for
+	 * already — a double click never trashes without the question), 'ask'.
+	 *
+	 * @param {number}  product The invoice product.
+	 * @param {string}  href    The link.
+	 * @param {boolean} busy    The dialog is on its way.
+	 * @return {string}
+	 */
+	function clickAction(product, href, busy) {
+		if (!product || !href) {
+			return 'pass';
+		}
+		return busy ? 'block' : 'ask';
+	}
+
+	/**
+	 * What each button of the dialog answers: put (the ticked lines), leave
+	 * (no lines), and anything else — Cancel, Escape, a click outside —
+	 * cancels nothing.
+	 *
+	 * @param {string}   button put|leave|cancel.
+	 * @param {Object[]} rows   Rows.
+	 * @param {Object}   picked line id → ticked.
+	 * @param {string}   nonce  The invoice's nonce.
+	 * @return {Object}
+	 */
+	function answerFor(button, rows, picked, nonce) {
+		if (button === 'put') {
+			return { choice: 'put', ids: ticked(rows, picked), nonce: nonce };
+		}
+		if (button === 'leave') {
+			return { choice: 'leave', ids: [], nonce: nonce };
+		}
+		return { cancel: true };
+	}
+
+	var api = { withAnswer: withAnswer, ticked: ticked, fishCount: fishCount, clickAction: clickAction, answerFor: answerFor };
 	if (typeof module !== 'undefined' && module.exports) {
 		module.exports = api;
 	}
@@ -205,22 +243,22 @@
 		}
 
 		$put.on('click', function () {
-			close({ choice: 'put', ids: ticked(rows, picked), nonce: ask.nonce });
+			close(answerFor('put', rows, picked, ask.nonce));
 		});
 		$leave.on('click', function () {
-			close({ choice: 'leave', ids: [], nonce: ask.nonce });
+			close(answerFor('leave', rows, picked, ask.nonce));
 		});
 		$cancel.on('click', function () {
-			close({ cancel: true });
+			close(answerFor('cancel'));
 		});
 		$overlay.on('click', function (event) {
 			if (event.target === $overlay[0]) {
-				close({ cancel: true });
+				close(answerFor('cancel'));
 			}
 		});
 		$(root.document).on('keydown.fhRelist', function (event) {
 			if (event.key === 'Escape') {
-				close({ cancel: true });
+				close(answerFor('cancel'));
 			}
 			if (event.key === 'Tab') {
 				var $f = $box.find('button:not(:disabled), input:not(:disabled), a[href]');
@@ -280,10 +318,14 @@
 		var $link = $(this);
 		var product = parseInt($link.attr('data-fh-relist-product') || (($link.closest('#delete-action').length && cfg.product) || 0), 10);
 		var href = $link.attr('href');
-		if (!product || !href || $link.data('fhRelistBusy')) {
+		var act = clickAction(product, href, !!$link.data('fhRelistBusy'));
+		if (act === 'pass') {
 			return;
 		}
-		event.preventDefault();
+		event.preventDefault(); // A second click while the dialog is on its way is stopped too: never a Trash without the question.
+		if (act === 'block') {
+			return;
+		}
 		$link.data('fhRelistBusy', true);
 		ask({ mode: 'trash', product: product }).done(function (answer) {
 			$link.data('fhRelistBusy', false);

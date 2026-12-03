@@ -203,7 +203,11 @@ class Relist_Site {
 			return;
 		}
 		try {
-			list( $store ) = self::services();
+			list( $store, $shop, $tanks ) = self::services();
+			// The stored state catches up at once (it said "trashed" until a screen opened it): Systems holds the
+			// fish of a restored invoice again, and the restore notice tells the truth.
+			$check = new Precheck( $store, $shop, $tanks, Settings::get() );
+			Sync::reconcile( $store, $shop, $invoice, $check->facts( $invoice )['effective'] );
 			Relist::restored( $store, (int) $invoice['id'] );
 		} catch ( \Throwable $e ) {
 			Invoices::log( 'error', 'Relist: the restore of an invoice could not be noted: ' . $e->getMessage(), array( 'invoice_id' => (int) $invoice['id'] ) );
@@ -234,12 +238,13 @@ class Relist_Site {
 		);
 		try {
 			list( $store, $shop, $tanks ) = is_array( $services ) && 3 === count( $services ) ? array_values( $services ) : self::services();
-			$out['asked']                 = Relist::cancelled( $store, $invoice_id, $how );
+			$out['asked']                 = Relist::cancelled( $store, $invoice_id, $how, $shop );
 			$answer                       = $out['asked'] ? self::request_answer( $invoice_id ) : null;
 			if ( null !== $answer ) {
+				// This request IS the cancel (a delete is asked before its product goes): applied now.
 				$done           = 'put' === $answer['choice']
-					? Relist::put_back( $store, $shop, $tanks, $invoice_id, $answer['lines'], get_current_user_id() )
-					: Relist::leave( $store, $invoice_id, get_current_user_id() );
+					? Relist::put_back( $store, $shop, $tanks, $invoice_id, $answer['lines'], get_current_user_id(), true )
+					: Relist::leave( $store, $invoice_id, get_current_user_id(), $shop, true );
 				$out['ok']      = ! empty( $done['ok'] );
 				$out['message'] = (string) $done['message'];
 				$out['asked']   = isset( Relist::pending()[ $invoice_id ] );
@@ -336,7 +341,12 @@ class Relist_Site {
 			return;
 		}
 		list( $store, $shop, $tanks ) = self::services();
-		$shown                        = 0;
+		try {
+			$pending = Relist::prune( $store, $shop ); // Never a notice nobody can answer (paid since, gone, live again).
+		} catch ( \Throwable $e ) {
+			unset( $e );
+		}
+		$shown = 0;
 		foreach ( $pending as $invoice_id => $state ) {
 			if ( $shown >= self::NOTICE_MAX ) {
 				break;
@@ -381,7 +391,8 @@ class Relist_Site {
 			$html .= '<button type="submit" name="do" value="' . esc_attr( $button['do'] ) . '" class="button' . ( ! empty( $button['primary'] ) ? ' button-primary' : '' ) . '">' . esc_html( $button['label'] ) . '</button> ';
 		}
 		if ( '' !== $link ) {
-			$html .= '<a class="fh-relist-choose" href="' . esc_url( $link ) . '">' . esc_html( $link_text ) . '</a>';
+			// Kept whole beside its buttons on a phone (this file's styles are not loaded on every admin page).
+			$html .= '<a class="fh-relist-choose" style="display:inline-block;white-space:nowrap" href="' . esc_url( $link ) . '">' . esc_html( $link_text ) . '</a>';
 		}
 		return $html . '</form>';
 	}
@@ -419,7 +430,7 @@ class Relist_Site {
 		$html = '<div class="notice notice-warning fh-relist-notice"><p><strong>';
 		if ( $fish > 0 ) {
 			/* translators: 1: invoice title, 2: fish */
-			$html .= esc_html( sprintf( _n( 'Invoice "%1$s" was cancelled. Put its %2$d fish back for sale?', 'Invoice "%1$s" was cancelled. Put its %2$d fish back for sale?', $fish, 'fishotel-misc-plugin' ), $title, $fish ) );
+			$html .= esc_html( sprintf( _n( 'Invoice "%1$s" was cancelled. Put its fish back for sale?', 'Invoice "%1$s" was cancelled. Put its %2$d fish back for sale?', $fish, 'fishotel-misc-plugin' ), $title, $fish ) );
 			$html .= '</strong> ' . esc_html( implode( ', ', $names ) ) . '.';
 			if ( count( $names ) < count( $ask['rows'] ) ) {
 				$html .= ' ' . esc_html__( 'Its other fish are left alone (see why line by line).', 'fishotel-misc-plugin' );
@@ -444,6 +455,9 @@ class Relist_Site {
 			/* translators: %s: invoice title */
 			$html .= esc_html( sprintf( __( 'Invoice "%s" was cancelled. None of its fish can go back on sale by themselves.', 'fishotel-misc-plugin' ), $title ) );
 			$html .= '</strong> ' . esc_html__( 'Open it to see why line by line and tick any that should, or leave the shop\'s stock as it is.', 'fishotel-misc-plugin' );
+			foreach ( (array) $ask['notes'] as $note ) {
+				$html .= ' ' . esc_html( (string) $note ); // Why nothing is ticked ("Reserve sold fish…" off, a draft).
+			}
 			$html .= '</p>' . self::form(
 				$invoice_id,
 				array(
@@ -475,7 +489,7 @@ class Relist_Site {
 		$title = '' !== $entry['title'] ? $entry['title'] : '#' . (int) $invoice_id;
 		$html  = '<div class="notice notice-warning fh-relist-notice"><p><strong>';
 		/* translators: 1: invoice title, 2: fish */
-		$html .= esc_html( sprintf( _n( 'Invoice "%1$s" is back from the Trash. Take these %2$d fish off sale again for this invoice?', 'Invoice "%1$s" is back from the Trash. Take these %2$d fish off sale again for this invoice?', $fish, 'fishotel-misc-plugin' ), $title, $fish ) );
+		$html .= esc_html( sprintf( _n( 'Invoice "%1$s" is back from the Trash. Take its fish off sale again for this invoice?', 'Invoice "%1$s" is back from the Trash. Take these %2$d fish off sale again for this invoice?', $fish, 'fishotel-misc-plugin' ), $title, $fish ) );
 		$invoice = $store->invoice( (int) $invoice_id );
 		$status  = $invoice && ! empty( $invoice['product_id'] ) ? (string) get_post_status( (int) $invoice['product_id'] ) : '';
 		$html   .= '</strong> ' . esc_html__( 'They were put back for sale when it was cancelled.', 'fishotel-misc-plugin' ) . ' ';
@@ -530,11 +544,11 @@ class Relist_Site {
 			case 'put':
 				return Relist::put_back( $store, $shop, $tanks, $invoice_id, Relist::default_ids( Relist::ask( $store, $shop, $tanks, $invoice_id ) ), $user_id );
 			case 'leave':
-				return Relist::leave( $store, $invoice_id, $user_id );
+				return Relist::leave( $store, $invoice_id, $user_id, $shop );
 			case 'take':
 				return Relist::take_off( $store, $shop, $invoice_id, $user_id );
 			case 'keep':
-				return Relist::keep( $store, $invoice_id, $user_id );
+				return Relist::keep( $store, $invoice_id, $user_id, $shop );
 		}
 		return array(
 			'ok'      => false,
@@ -577,6 +591,14 @@ class Relist_Site {
 			return $out;
 		}
 		$pending = Relist::pending();
+		if ( $pending ) {
+			try {
+				list( $store, $shop ) = self::services();
+				$pending              = Relist::prune( $store, $shop ); // Count only what can still be answered.
+			} catch ( \Throwable $e ) {
+				unset( $e );
+			}
+		}
 		$ask     = count( array_keys( $pending, 'ask', true ) );
 		$restore = count( array_keys( $pending, 'restore', true ) );
 		$text    = array();

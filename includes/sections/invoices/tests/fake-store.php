@@ -144,6 +144,26 @@ class Fake_Store {
 	}
 
 	/**
+	 * The relist memory's own lock (Store::lock_relist_memory()): how
+	 * often it was taken, and whether it is held now.
+	 */
+	public $memory_locks  = 0;
+	public $memory_locked = false;
+
+	public function lock_relist_memory() {
+		if ( $this->memory_locked ) {
+			return false;
+		}
+		$this->memory_locked = true;
+		$this->memory_locks++;
+		return true;
+	}
+
+	public function unlock_relist_memory() {
+		$this->memory_locked = false;
+	}
+
+	/**
 	 * The "now" the rows are stamped with (UTC).
 	 *
 	 * @var string

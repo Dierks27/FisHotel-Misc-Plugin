@@ -107,7 +107,15 @@ if ( ! function_exists( 'delete_transient' ) ) {
 
 if ( ! function_exists( 'wp_cache_delete' ) ) {
 	function wp_cache_delete( $key, $group = '' ) {
+		$GLOBALS['fh_cache_deleted'][] = (string) $key; // What was read fresh (Relist's memory).
 		return true;
+	}
+}
+
+if ( ! function_exists( 'add_meta_box' ) ) {
+	$GLOBALS['fh_meta_boxes'] = array();
+	function add_meta_box( $id, $title, $callback, $screen = null, $context = 'advanced', $priority = 'default' ) {
+		$GLOBALS['fh_meta_boxes'][ $id ] = array( $title, $screen, $context );
 	}
 }
 

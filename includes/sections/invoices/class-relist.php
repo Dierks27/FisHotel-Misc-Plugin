@@ -139,12 +139,34 @@ class Relist {
 	}
 
 	/**
-	 * Write one entry, and the waiting list with it.
+	 * Write one entry, and the waiting list with it — under the memory's
+	 * own lock (Store::lock_relist_memory(), waiting a few seconds), so two
+	 * answers for two invoices at the same moment never lose one: each
+	 * reads the memory afresh inside the lock and changes only its own
+	 * entry.
+	 *
+	 * @param object $store      Store.
+	 * @param int    $invoice_id Invoice id.
+	 * @param array  $entry      entry().
+	 */
+	private static function save( $store, $invoice_id, array $entry ) {
+		$locked = is_object( $store ) && method_exists( $store, 'lock_relist_memory' ) && $store->lock_relist_memory();
+		try {
+			self::write( $invoice_id, $entry );
+		} finally {
+			if ( $locked ) {
+				$store->unlock_relist_memory();
+			}
+		}
+	}
+
+	/**
+	 * save() inside the lock.
 	 *
 	 * @param int   $invoice_id Invoice id.
 	 * @param array $entry      entry().
 	 */
-	private static function save( $invoice_id, array $entry ) {
+	private static function write( $invoice_id, array $entry ) {
 		$all                       = self::all();
 		$entry['log']              = array_slice( array_values( (array) $entry['log'] ), -self::MAX_LOG );
 		$all[ (int) $invoice_id ] = $entry;
@@ -229,6 +251,76 @@ class Relist {
 		return $entry;
 	}
 
+	/**
+	 * Whether an invoice is cancelled NOW: withdrawn (a draft), or its
+	 * product is in the Trash or gone. A restored invoice is live again —
+	 * whatever its stored state still says until a screen catches up — and
+	 * a draft never published is still a draft. Every answer checks this
+	 * again when it is applied: a page left open is never trusted.
+	 *
+	 * @param object $shop    Shop.
+	 * @param array  $invoice The stored invoice.
+	 * @return bool
+	 */
+	public static function is_cancelled( $shop, array $invoice ) {
+		if ( 'cancelled' === (string) ( $invoice['state'] ?? '' ) ) {
+			return true;
+		}
+		$product_id = (int) ( $invoice['product_id'] ?? 0 );
+		if ( $product_id <= 0 ) {
+			return false;
+		}
+		$product = is_object( $shop ) && method_exists( $shop, 'product' ) ? $shop->product( $product_id ) : null;
+		return ! is_array( $product ) || 'trash' === (string) ( $product['status'] ?? '' );
+	}
+
+	/**
+	 * What an answer from a page left open says when the invoice changed
+	 * since (restored, or cancelled again).
+	 *
+	 * @return array
+	 */
+	private static function stale() {
+		return self::refuse( __( 'This invoice was restored (or cancelled again) since this page opened. Nothing was changed: reload the page.', 'fishotel-misc-plugin' ) );
+	}
+
+	/**
+	 * Drop from the waiting list what nobody can answer any more — an
+	 * invoice that is gone, paid after it was cancelled (its order holds
+	 * the fish), with no fish, restored meanwhile (asked to put back), or
+	 * cancelled again (asked to take off) — with a line on its page saying
+	 * why. Runs only while something waits.
+	 *
+	 * @param object $store Store.
+	 * @param object $shop  Shop.
+	 * @return array<int, string> pending() after.
+	 */
+	public static function prune( $store, $shop ) {
+		foreach ( self::pending() as $invoice_id => $state ) {
+			$invoice = $store->invoice( (int) $invoice_id );
+			$why     = '';
+			if ( ! $invoice ) {
+				$why = __( 'The invoice no longer exists: nothing to ask.', 'fishotel-misc-plugin' );
+			} elseif ( 'paid' === (string) $invoice['state'] ) {
+				$why = __( 'Not asked any more: the invoice was paid after it was cancelled — its order holds the fish, so nothing goes back on sale here.', 'fishotel-misc-plugin' );
+			} elseif ( ! self::fish_lines( $store->lines( (int) $invoice_id ) ) ) {
+				$why = __( 'The invoice has no fish on it any more: nothing to ask.', 'fishotel-misc-plugin' );
+			} elseif ( 'ask' === $state && ! self::is_cancelled( $shop, $invoice ) ) {
+				$why = __( 'Not asked any more: the invoice is live again.', 'fishotel-misc-plugin' );
+			}
+			// Cancelled again while "take them off again?" stood: its own cancel asks (cancelled()).
+			if ( '' === $why ) {
+				continue;
+			}
+			$entry          = self::entry( (int) $invoice_id );
+			$entry['state'] = '';
+			$entry['at']    = time();
+			$entry          = self::log( $entry, 0, $why );
+			self::save( $store, (int) $invoice_id, $entry );
+		}
+		return self::pending();
+	}
+
 	/* ============================================================== */
 	/*  The facts                                                      */
 	/* ============================================================== */
@@ -264,7 +356,7 @@ class Relist {
 	 * @param object $tanks   Tanks.
 	 * @param array  $invoice The stored invoice.
 	 * @param array  $lines   Its lines.
-	 * @return array{tanks: bool, reserving: bool, paid: bool, lines: array, free: array}
+	 * @return array{tanks: bool, reserving: bool, paid: bool, draft: bool, lines: array, free: array}
 	 */
 	public static function facts( $store, $shop, $tanks, array $invoice, array $lines ) {
 		$invoice_id = (int) ( $invoice['id'] ?? 0 );
@@ -274,6 +366,8 @@ class Relist {
 			'tanks'     => $tanks_on,
 			'reserving' => $reserving,
 			'paid'      => 'paid' === (string) ( $invoice['state'] ?? '' ),
+			// A draft never published: never sent, so its fish most likely never came off sale for it.
+			'draft'     => (int) ( $invoice['product_id'] ?? 0 ) <= 0,
 			'lines'     => array(),
 			'free'      => array(),
 		);
@@ -385,6 +479,7 @@ class Relist {
 						'alive'    => max( 0, (int) ( $group['alive'] ?? 0 ) ),
 						'open'     => ! empty( $group['open'] ),
 						'tank'     => ! empty( $group['tank'] ) ? (int) $group['tank'] : null,
+						'where'    => (string) ( $group['where'] ?? '' ), // clean | spa | '' (Tanks::group()).
 						'orders'   => $held[ $s ]['orders'],
 						'invoices' => $held[ $s ]['invoices'],
 						'who'      => implode( ', ', array_values( array_unique( $who[ $s ] ?? array() ) ) ),
@@ -497,6 +592,16 @@ class Relist {
 					$room[ $key ] = null === $free ? null : max( 0, $free - max( 0, (int) $target['stock'] ) );
 				}
 
+				if ( 'spa' === (string) ( $stay['where'] ?? '' ) && $stay['open'] && (int) $stay['alive'] > 0 ) {
+					// The owner: fish are never for sale while in QT — only once they land in the Clean Room (no true head
+					// count before the move). Never ticked, never tickable, nothing counted against the stock.
+					$row['why'] = null !== $stay['tank']
+						/* translators: %d: tank number */
+						? sprintf( __( 'Still in quarantine (tank %d) — it goes on sale when it moves to the Clean Room.', 'fishotel-misc-plugin' ), (int) $stay['tank'] )
+						: __( 'Still in quarantine — it goes on sale when it moves to the Clean Room.', 'fishotel-misc-plugin' );
+					$rows[] = $row;
+					continue;
+				}
 				$alive   = $stay['open'] ? (int) $stay['alive'] : 0;
 				$here    = min( $qty, $alive );
 				$missing = $qty - $here;
@@ -566,7 +671,15 @@ class Relist {
 
 		$notes = array();
 		if ( $tanks_on && empty( $facts['reserving'] ) ) {
-			$notes[] = __( 'Systems is not reserving sold fish (Systems → Settings, "Reserve sold fish…" is off), so fish sold on orders are not counted here. Check the tank before you tick a fish.', 'fishotel-misc-plugin' );
+			$notes[] = __( 'Systems is not reserving sold fish (Systems → Settings, "Reserve sold fish…" is off), so fish sold on orders or held by hand are not counted here. Nothing is ticked for you: check the tank, then tick a fish yourself.', 'fishotel-misc-plugin' );
+		}
+		if ( ! empty( $facts['draft'] ) ) {
+			$notes[] = __( 'This draft was never sent, so its fish most likely never came off sale for it. Nothing is ticked: tick a line only if you lowered its stock for this draft.', 'fishotel-misc-plugin' );
+		}
+		if ( ( $tanks_on && empty( $facts['reserving'] ) ) || ! empty( $facts['draft'] ) ) {
+			foreach ( $rows as $i => $row ) {
+				$rows[ $i ]['ticked'] = false; // Never one click for what nobody could check.
+			}
 		}
 
 		$fish = 0;
@@ -662,14 +775,19 @@ class Relist {
 	 * (its order holds the fish), not for one without fish, and not again
 	 * for one already answered (a Trash, then Delete permanently).
 	 *
-	 * @param object $store      Store.
-	 * @param int    $invoice_id Invoice id.
-	 * @param string $how        trash | delete | withdraw.
+	 * @param object      $store      Store.
+	 * @param int         $invoice_id Invoice id.
+	 * @param string      $how        trash | delete | withdraw.
+	 * @param object|null $shop       Shop: then only an invoice cancelled now waits (a Trash or a Withdraw that
+	 *                                failed asks nothing); a delete is asked before the product goes.
 	 * @return bool Whether the question waits now.
 	 */
-	public static function cancelled( $store, $invoice_id, $how ) {
+	public static function cancelled( $store, $invoice_id, $how, $shop = null ) {
 		$invoice = (int) $invoice_id > 0 ? $store->invoice( (int) $invoice_id ) : null;
 		if ( ! $invoice || 'paid' === (string) $invoice['state'] || ! self::fish_lines( $store->lines( (int) $invoice_id ) ) ) {
+			return false;
+		}
+		if ( null !== $shop && 'delete' !== (string) $how && ! self::is_cancelled( $shop, $invoice ) ) {
 			return false;
 		}
 		$entry = self::entry( (int) $invoice_id );
@@ -680,7 +798,7 @@ class Relist {
 		$entry['state'] = 'ask';
 		$entry['how']   = (string) $how;
 		$entry['at']    = time();
-		self::save( (int) $invoice_id, $entry );
+		self::save( $store, (int) $invoice_id, $entry );
 		return true;
 	}
 
@@ -702,7 +820,7 @@ class Relist {
 		$entry['title'] = (string) $invoice['title'];
 		$entry['state'] = self::net( $entry ) > 0 ? 'restore' : '';
 		$entry['at']    = time();
-		self::save( (int) $invoice_id, $entry );
+		self::save( $store, (int) $invoice_id, $entry );
 		return 'restore' === $entry['state'];
 	}
 
@@ -745,9 +863,10 @@ class Relist {
 	 * @param int    $invoice_id Invoice id.
 	 * @param int[]  $ticked     The ticked lines (invoice line ids).
 	 * @param int    $user_id    Who clicked.
+	 * @param bool   $cancelling This request IS the cancel (its hook): the invoice is being cancelled now.
 	 * @return array{ok: bool, message: string, added: int}
 	 */
-	public static function put_back( $store, $shop, $tanks, $invoice_id, array $ticked, $user_id ) {
+	public static function put_back( $store, $shop, $tanks, $invoice_id, array $ticked, $user_id, $cancelling = false ) {
 		$invoice_id = (int) $invoice_id;
 		if ( ! method_exists( $store, 'lock_relist' ) || ! $store->lock_relist( $invoice_id ) ) {
 			return self::refuse( __( 'This invoice\'s fish are being put back in another window at this very moment. Nothing was done here: reload the page to see how it stands.', 'fishotel-misc-plugin' ) );
@@ -757,6 +876,11 @@ class Relist {
 			if ( empty( $ask['ask'] ) ) {
 				return self::refuse( $ask['why'] . ' ' . __( 'The shop\'s stock was not changed.', 'fishotel-misc-plugin' ) );
 			}
+			$invoice = $store->invoice( $invoice_id );
+			if ( ! $cancelling && ( ! $invoice || ! self::is_cancelled( $shop, $invoice ) ) ) {
+				return self::stale(); // A page left open: the invoice is live again.
+			}
+			$title = self::title( $ask['title'], $invoice_id, $invoice );
 
 			$ticked  = array_values( array_unique( array_filter( array_map( 'intval', $ticked ) ) ) );
 			$entry   = self::entry( $invoice_id );
@@ -794,7 +918,7 @@ class Relist {
 				/* translators: 1: fish and size, 2: fish added, 3: stock before, 4: stock after */
 				$put[] = sprintf( __( '%1$s +%2$d (shop stock %3$d → %4$d)', 'fishotel-misc-plugin' ), $name, (int) $row['back'], (int) $change['before'], (int) $change['after'] );
 				/* translators: 1: fish added, 2: invoice title, 3: fish and size, 4: "12/3/26, who" */
-				$shop->stock_note( (int) $row['parent_id'], sprintf( __( 'Stock +%1$d from cancelled invoice "%2$s": %3$s (%4$s)', 'fishotel-misc-plugin' ), (int) $row['back'], $ask['title'], (string) $row['target_label'], self::stamp( $user_id ) ) );
+				$shop->stock_note( (int) $row['parent_id'], sprintf( __( 'Stock +%1$d from cancelled invoice "%2$s": %3$s (%4$s)', 'fishotel-misc-plugin' ), (int) $row['back'], $title, (string) $row['target_label'], self::stamp( $user_id ) ) );
 			}
 
 			$parts = array();
@@ -812,16 +936,16 @@ class Relist {
 			}
 			$message = implode( ' ', $parts );
 
-			$entry['title']  = $ask['title'];
+			$entry['title']  = $title;
 			$entry['state']  = 'answered';
 			$entry['answer'] = 'put';
 			$entry['at']     = time();
 			$entry           = self::log( $entry, $user_id, $message );
-			self::save( $invoice_id, $entry );
+			self::save( $store, $invoice_id, $entry );
 
 			Invoices::log(
 				'info',
-				sprintf( 'Invoice #%1$d (%2$s): %3$s', $invoice_id, $ask['title'], $message ),
+				sprintf( 'Invoice #%1$d (%2$s): %3$s', $invoice_id, $title, $message ),
 				array(
 					'invoice_id' => $invoice_id,
 					'user_id'    => (int) $user_id,
@@ -843,24 +967,29 @@ class Relist {
 	 * "Leave the shop stock as it is" (the notice's "No"): the question is
 	 * answered, nothing else changes.
 	 *
-	 * @param object $store      Store.
-	 * @param int    $invoice_id Invoice id.
-	 * @param int    $user_id    Who.
+	 * @param object      $store      Store.
+	 * @param int         $invoice_id Invoice id.
+	 * @param int         $user_id    Who.
+	 * @param object|null $shop       Shop (to check the invoice is cancelled now; null refuses unless cancelling).
+	 * @param bool        $cancelling This request IS the cancel (its hook).
 	 * @return array{ok: bool, message: string, added: int}
 	 */
-	public static function leave( $store, $invoice_id, $user_id ) {
+	public static function leave( $store, $invoice_id, $user_id, $shop = null, $cancelling = false ) {
 		$invoice = (int) $invoice_id > 0 ? $store->invoice( (int) $invoice_id ) : null;
 		if ( ! $invoice ) {
 			return self::refuse( __( 'This invoice no longer exists.', 'fishotel-misc-plugin' ) );
 		}
+		if ( ! $cancelling && ( null === $shop || ! self::is_cancelled( $shop, $invoice ) ) ) {
+			return self::stale(); // Never marks a live invoice answered: its next cancel must ask.
+		}
 		$message         = __( 'The shop\'s stock was left as it is.', 'fishotel-misc-plugin' );
 		$entry           = self::entry( (int) $invoice_id );
-		$entry['title']  = (string) $invoice['title'];
+		$entry['title']  = self::title( (string) $invoice['title'], (int) $invoice_id, $invoice );
 		$entry['state']  = 'answered';
 		$entry['answer'] = 'leave';
 		$entry['at']     = time();
 		$entry           = self::log( $entry, $user_id, $message );
-		self::save( (int) $invoice_id, $entry );
+		self::save( $store, (int) $invoice_id, $entry );
 		return array(
 			'ok'      => true,
 			'message' => $message,
@@ -891,6 +1020,10 @@ class Relist {
 		}
 		try {
 			$entry = self::entry( $invoice_id );
+			if ( 'restore' !== $entry['state'] || self::is_cancelled( $shop, $invoice ) ) {
+				return self::stale(); // Only while the question "take them off again?" stands and the invoice is live.
+			}
+			$live = true;
 			$names = array();
 			foreach ( $store->lines( $invoice_id ) as $line ) {
 				$names[ (int) $line['id'] ] = self::row_name(
@@ -924,8 +1057,12 @@ class Relist {
 					$shop->stock_note( (int) ( $line['parent'] ?? 0 ), sprintf( __( 'Stock -%1$d: invoice "%2$s" was restored from the Trash: %3$s (%4$s)', 'fishotel-misc-plugin' ), $take, (string) $invoice['title'], (string) ( $line['label'] ?? '' ), self::stamp( $user_id ) ) );
 				}
 				if ( $take < $net ) {
-					/* translators: 1: fish, 2: fish and size, 3: shop stock */
-					$sold[] = sprintf( _n( '%1$d %2$s was no longer in the shop\'s stock (%3$d left) — it may have been sold since: check the orders before you invoice it again.', '%1$d %2$s were no longer in the shop\'s stock (%3$d left) — they may have been sold since: check the orders before you invoice them again.', $net - $take, 'fishotel-misc-plugin' ), $net - $take, $name, max( 0, (int) $now ) );
+					$left = max( 0, (int) $now - $take );
+					$sold[] = $live
+						/* translators: 1: fish, 2: fish and size, 3: shop stock now */
+						? sprintf( _n( '%1$d %2$s was no longer in the shop\'s stock (now %3$d) — it may have been sold since. The invoice is live again and still asks for it: check the orders, then edit the invoice or move it to the Trash.', '%1$d %2$s were no longer in the shop\'s stock (now %3$d) — they may have been sold since. The invoice is live again and still asks for them: check the orders, then edit the invoice or move it to the Trash.', $net - $take, 'fishotel-misc-plugin' ), $net - $take, $name, $left )
+						/* translators: 1: fish, 2: fish and size, 3: shop stock now */
+						: sprintf( _n( '%1$d %2$s was no longer in the shop\'s stock (now %3$d) — it may have been sold since: check the orders.', '%1$d %2$s were no longer in the shop\'s stock (now %3$d) — they may have been sold since: check the orders.', $net - $take, 'fishotel-misc-plugin' ), $net - $take, $name, $left );
 				}
 				$entry['lines'][ $line_id ]['net'] = 0;
 			}
@@ -946,7 +1083,7 @@ class Relist {
 			$entry['state'] = '';
 			$entry['at']    = time();
 			$entry          = self::log( $entry, $user_id, $message );
-			self::save( $invoice_id, $entry );
+			self::save( $store, $invoice_id, $entry );
 
 			Invoices::log(
 				'info',
@@ -971,15 +1108,19 @@ class Relist {
 	/**
 	 * "No, leave the stock" after a restore.
 	 *
-	 * @param object $store      Store.
-	 * @param int    $invoice_id Invoice id.
-	 * @param int    $user_id    Who.
+	 * @param object      $store      Store.
+	 * @param int         $invoice_id Invoice id.
+	 * @param int         $user_id    Who.
+	 * @param object|null $shop       Shop (to check the invoice is live again; null refuses).
 	 * @return array{ok: bool, message: string, added: int}
 	 */
-	public static function keep( $store, $invoice_id, $user_id ) {
+	public static function keep( $store, $invoice_id, $user_id, $shop = null ) {
 		$invoice = (int) $invoice_id > 0 ? $store->invoice( (int) $invoice_id ) : null;
 		if ( ! $invoice ) {
 			return self::refuse( __( 'This invoice no longer exists.', 'fishotel-misc-plugin' ) );
+		}
+		if ( null === $shop || 'restore' !== self::entry( (int) $invoice_id )['state'] || self::is_cancelled( $shop, $invoice ) ) {
+			return self::stale();
 		}
 		$message        = __( 'Restored from the Trash; the fish put back for sale stay for sale.', 'fishotel-misc-plugin' );
 		$entry          = self::entry( (int) $invoice_id );
@@ -987,12 +1128,31 @@ class Relist {
 		$entry['state'] = '';
 		$entry['at']    = time();
 		$entry          = self::log( $entry, $user_id, $message );
-		self::save( (int) $invoice_id, $entry );
+		self::save( $store, (int) $invoice_id, $entry );
 		return array(
 			'ok'      => true,
 			'message' => $message,
 			'added'   => 0,
 		);
+	}
+
+	/**
+	 * An invoice's name for a note: its title, else "draft #12" (a draft
+	 * has no title yet), else "#12" — never "".
+	 *
+	 * @param string     $title      Title.
+	 * @param int        $invoice_id Invoice id.
+	 * @param array|null $invoice    The stored invoice.
+	 * @return string
+	 */
+	public static function title( $title, $invoice_id, $invoice = null ) {
+		$title = trim( (string) $title );
+		if ( '' !== $title ) {
+			return $title;
+		}
+		$draft = is_array( $invoice ) && (int) ( $invoice['product_id'] ?? 0 ) <= 0;
+		/* translators: %d: invoice id */
+		return $draft ? sprintf( __( 'draft #%d', 'fishotel-misc-plugin' ), (int) $invoice_id ) : '#' . (int) $invoice_id;
 	}
 
 	/**

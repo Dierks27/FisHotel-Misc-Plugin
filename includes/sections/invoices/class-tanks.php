@@ -42,6 +42,13 @@ class Tanks {
 	private $context = null;
 
 	/**
+	 * The Systems tanks by id (where_of(); null = not read yet).
+	 *
+	 * @var array|null
+	 */
+	private $tanks_by_id = null;
+
+	/**
 	 * Why the tanks cannot be read ('' when they can).
 	 *
 	 * @var string
@@ -124,8 +131,58 @@ class Tanks {
 			'product_id' => ! empty( $stay['product_id'] ) ? (int) $stay['product_id'] : null,
 			'needs_id'   => ! empty( $stay['needs_id'] ),
 			'for_sale'   => ! empty( $stay['sale_ready'] ), // Its sale date has come: its fish not reserved are "ready".
+			// Where its fish stand: 'spa' (still in quarantine: never for sale), 'clean', or '' (a temporary tank —
+			// resolved by where_of() — or not known).
+			'where'      => self::area_word( isset( $stay['area'] ) ? $stay['area'] : '' ),
 			'open'       => 'closed' !== (string) ( isset( $stay['stored_status'] ) ? $stay['stored_status'] : ( isset( $stay['status'] ) ? $stay['status'] : '' ) ),
 		);
+	}
+
+	/**
+	 * clean | spa | '' from a building's area.
+	 *
+	 * @param mixed $area Area.
+	 * @return string
+	 */
+	private static function area_word( $area ) {
+		return in_array( (string) $area, array( 'clean', 'spa' ), true ) ? (string) $area : '';
+	}
+
+	/**
+	 * A group of a temporary tank: where its fish stand is what the tank is
+	 * set up as (quarantine → spa, clean → clean), read from the Systems
+	 * tanks once per request.
+	 *
+	 * @param array $group group().
+	 * @param array $stay  The stay (tank_id).
+	 * @return array The group.
+	 */
+	private function where_of( array $group, array $stay ) {
+		if ( '' !== $group['where'] || empty( $stay['tank_id'] ) ) {
+			return $group;
+		}
+		$context = $this->context();
+		$temp    = self::CLEAN_ROOM . 'Temp_Tanks';
+		if ( ! $context || ! class_exists( $temp, false ) || ! method_exists( $context[0], 'tanks' ) ) {
+			return $group;
+		}
+		try {
+			if ( null === $this->tanks_by_id ) {
+				$this->tanks_by_id = array();
+				foreach ( (array) $context[0]->tanks() as $tank ) {
+					if ( is_array( $tank ) && isset( $tank['id'] ) ) {
+						$this->tanks_by_id[ (int) $tank['id'] ] = $tank;
+					}
+				}
+			}
+			$tank = $this->tanks_by_id[ (int) $stay['tank_id'] ] ?? null;
+			if ( is_array( $tank ) ) {
+				$group['where'] = self::area_word( isset( $tank['effective_area'] ) ? $tank['effective_area'] : $temp::effective_area( $tank ) );
+			}
+		} catch ( \Throwable $e ) {
+			unset( $e );
+		}
+		return $group;
 	}
 
 	/**
@@ -210,7 +267,7 @@ class Tanks {
 		} catch ( \Throwable $e ) {
 			return null;
 		}
-		return is_array( $stay ) ? self::group( $stay ) : null;
+		return is_array( $stay ) ? $this->where_of( self::group( $stay ), $stay ) : null;
 	}
 
 	/**
@@ -388,7 +445,7 @@ class Tanks {
 			if ( is_array( $stay ) ) {
 				$group = self::group( $stay );
 				if ( $group['open'] ) {
-					$out[] = $group;
+					$out[] = $this->where_of( $group, $stay );
 				}
 			}
 		}

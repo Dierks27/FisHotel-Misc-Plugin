@@ -113,6 +113,13 @@ own Trash link, and is applied by that very cancel's hook
 (`fishotel_invoices_relist_<id>`) and for someone who may manage the
 shop.
 
+**Fish still in quarantine are never ticked, and cannot be** (the owner:
+fish go on sale only once they land in the Clean Room — no true head
+count before the move): a line whose group stands in a Spa tank (or a
+temporary tank set up as quarantine; `Tanks::group()`'s `where`) says
+*"Still in quarantine (tank 521) — it goes on sale when it moves to the
+Clean Room."* and adds nothing, even when sent ticked.
+
 **Ticked by default** only when the line's fish are still in its tank
 group, nobody else holds them (reserved for an order or by hand — known
 only while Systems' *Reserve sold fish…* is on —, or on another unpaid
@@ -126,8 +133,11 @@ by hand"*, *"Already for sale: the shop's stock (1) already counts the
 fish in the tanks"*, *"Already for sale: this line was to come off the
 shop's stock only when paid, and it was never paid"*. A line not picked
 from a tank (or with Systems switched off) can be ticked, never by
-default. With *Reserve sold fish…* off, the dialog says that fish sold on
-orders are not counted and to check the tank.
+default. With *Reserve sold fish…* off, **nothing is ticked by default**
+(fish sold on orders or held by hand are not known): the dialog says so,
+and the notice offers only *Choose line by line* or leaving the stock. A
+**draft** (never published, so never sent) ticks nothing by default
+either: its fish most likely never came off sale for it.
 
 **Which stock**: `Shop::stock_target()` — where WooCommerce counts the
 fish, the same rule as Systems' product box: the line's size that counts
@@ -145,7 +155,19 @@ never put back twice (the memory below; a second click, a second tab,
 the notice after the dialog: nothing more). The invoice's page gets a
 *Shop stock after cancelling* card (what was done, when, by whom) and
 the fish product a short note in a **Stock changes from invoices** box
-("Stock +1 from cancelled invoice "…": Clown Tang · 2-3 (12/3/26, …)").
+("Stock +1 from cancelled invoice "…": Clown Tang · 2-3 (12/3/26, …)"; a
+draft has no title yet and is named "draft #12").
+
+**Every answer is checked again when it is applied** — a page left open
+is never trusted. *Put back* and *Leave* run only while the invoice is
+cancelled now (`Relist::is_cancelled()`: withdrawn, or its product in the
+Trash or gone); *Take them off sale* and *No, leave the stock* only while
+the restore question stands and the invoice is live again. Otherwise:
+*"This invoice was restored (or cancelled again) since this page opened.
+Nothing was changed: reload the page."* — no stock change, nothing marked
+answered, so the next cancel asks again. Within the cancel's own request
+(its hook) the answer is applied as the cancel happens; a delete is asked
+before its product goes. A Trash or Withdraw that failed asks nothing.
 
 **Every other cancel** — bulk Trash, *Delete permanently*, Empty Trash,
 no JavaScript, another plugin, WP-CLI, a forged or expired answer —
@@ -153,14 +175,24 @@ changes nothing and leaves the question waiting: a notice at the top of
 every admin page, *"Invoice "…" was cancelled. Put its N fish back for
 sale?" [Yes, list them] [No]* and *Choose line by line* (the invoice's
 page opens the dialog), and a line on Today under Customers, until
-answered. *Yes* puts back the lines ticked by default.
+answered. *Yes* puts back the lines ticked by default (one fish: *"Put its
+fish back for sale?"*). What nobody can answer any more leaves the waiting
+list (`Relist::prune()`, only while something waits): an invoice paid
+after it was cancelled (its order holds the fish — its page says so), one
+that is gone, has no fish, or is live again. No notice without buttons,
+no Today line for it.
 
 **Restore** from the Trash of an invoice whose fish were put back: the
 notice asks *"Take these N fish off sale again for this invoice?"* — each
-stock goes down by what was added, never below 0, and it says when some
-may have been sold meanwhile. (WooCommerce restores a product with the
-status it had, so a restored invoice is usually published again — its link
-works and Systems holds its fish for it again; the notice says which.) A
+stock goes down by what was added, never below 0, and when some may have
+been sold meanwhile it gives the stock as it is now and what to do: *"1
+Clown Tang was no longer in the shop's stock (now 0) — it may have been
+sold since. The invoice is live again and still asks for it: check the
+orders, then edit the invoice or move it to the Trash."* (WooCommerce
+restores a product with the status it had, so a restored invoice is
+usually published again — its link works; the stored state is brought up
+to date at once, so Systems holds its fish for it again; the notice says
+which.) A
 restored invoice with nothing put back asks nothing; cancelled again, it
 asks again.
 
@@ -172,7 +204,11 @@ Memory: the option `fishotel_invoices_relist` (not autoloaded; invoice id
 `fishotel_invoices_relist_pending` (autoloaded, empty while nothing
 waits, so the notice costs no query). Product meta `_fh_stock_notes`.
 One named lock per invoice for the answer (`Store::lock_relist()`), so
-two answers at the same moment run once.
+two answers at the same moment run once, and one for the memory itself
+(`Store::lock_relist_memory()`, waiting up to 5 seconds), so two answers
+for two invoices at the same moment never lose one's record. A double
+click on a Trash link never skips the dialog (`clickAction()`); Cancel,
+Escape and a click outside cancel nothing (`answerFor()`).
 
 ## Who can find an invoice
 
@@ -339,8 +375,9 @@ to the database until Settings is saved.
 While a cancelled invoice waits for the answer above, a second line:
 **"Invoices: 1 cancelled — say whether its fish go back on sale"** (or
 "back from the Trash — say whether its fish come off sale again"),
-linked to the invoice's page. No query: it reads the autoloaded waiting
-list.
+linked to the invoice's page. It counts only what can still be answered
+(an invoice paid after it was cancelled, gone or live again is dropped
+first); no query while nothing waits.
 
 Its usual line: while this section is on, the Today page and its widget show one line
 for it under **Customers** — **"Invoices: 2 published and not paid for 7
@@ -380,8 +417,19 @@ route — the Trash here, Withdraw, the product screen / list Trash with
 the dialog's answer, bulk Trash, a forged nonce, no capability, Delete
 permanently, a paid invoice —, the notice's Yes / No, restore and take
 off (never below 0), the AJAX's capability and nonce, the Today line;
-184 checks), `invoices-relist.test.js` (the dialog's answer on a Trash
-link, the ticks, the count; 13 checks) and
+and the review fixes: an old answer on an invoice restored or cancelled
+again changes nothing, a restored invoice is published again at once,
+fish in a Spa tank never ticked, a draft and *Reserve sold fish…* off
+tick nothing, an invoice paid after it was cancelled leaves the waiting
+list, the restore message's stock now, the memory's lock, a draft's
+name, "its fish"; and the guards no test covered before — the lock, what
+can go back, the AJAX nonce, once per request, rights for the notes box
+and the script, a copied mark, an On-hold order counted once, a trashed
+fish product, a change of 0, the memory's oldest entries, a closed
+group, the memory read fresh, a failed Withdraw; 273 checks),
+`invoices-relist.test.js` (the dialog's answer on a Trash link, the
+ticks, the count, a double click, what each button answers; 21 checks)
+and
 `invoices-admin.test.js` — 114 checks: the picker's sums against the same
 `tests/fixtures/invoice-maths.json` the server test reads. The real
 `Shop` class runs on in-memory WooCommerce stubs (`wc-stubs.php`); the
