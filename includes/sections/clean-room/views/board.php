@@ -113,7 +113,7 @@ $fh_temp_done = false;
 				<?php $fh_words = Reserve::state_words( $fh_key ); ?>
 				<li><span class="fh-cr-badge fh-cr-badge--<?php echo esc_attr( $fh_key ); ?>"><?php echo esc_html( $fh_words['label'] ); ?></span> <?php echo esc_html( $fh_words['help'] ); ?></li>
 			<?php endforeach; ?>
-			<li><span class="fh-cr-muted"><?php echo esc_html( Reserve::unrecorded_words()['label'] ); ?></span> <?php echo esc_html( Reserve::unrecorded_words()['help'] ); ?></li>
+			<li><span class="fh-cr-muted fh-cr-unrecorded"><?php echo esc_html( Reserve::unrecorded_words()['label'] ); ?></span> <?php echo esc_html( Reserve::unrecorded_words()['help'] ); ?></li>
 			<li><span class="fh-cr-warn"><?php echo esc_html( Reserve::late_words()['label'] ); ?></span> <?php echo esc_html( Reserve::late_words()['help'] ); ?></li>
 			<li><span class="fh-cr-warn"><?php esc_html_e( 'needs identifying', 'fishotel-misc-plugin' ); ?></span> <?php esc_html_e( 'Nobody knows yet what this fish is (its name starts with ??). Name it with Identify… on the Fish groups tab or the phone.', 'fishotel-misc-plugin' ); ?></li>
 			<li><?php esc_html_e( '"day 12" is a group\'s 12th day here (the day it was received is day 1). Cu is the copper level of the tank\'s water. A group\'s three days, in order: Received (it arrived and was checked in) · Finished QT (it moved out of the Spa into a Clean Room tank) · Ready to ship (from this day its fish may be sold and shipped; its tag then reads READY, and before that day a card shows the day as "ready 12-08-26").', 'fishotel-misc-plugin' ); ?></li>

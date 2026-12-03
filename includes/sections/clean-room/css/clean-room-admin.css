@@ -154,8 +154,13 @@
 	gap: 6px;
 }
 .fh-cr-legend li .fh-cr-badge,
-.fh-cr-legend li .fh-cr-warn {
+.fh-cr-legend li .fh-cr-warn,
+.fh-cr-legend li .fh-cr-unrecorded {
 	margin-right: 6px;
+}
+/* "day not recorded" beside FINISHED QT: quiet, but set apart from the words around it. */
+.fh-cr-unrecorded {
+	font-style: italic;
 }
 
 .fh-cr-chip--ready {

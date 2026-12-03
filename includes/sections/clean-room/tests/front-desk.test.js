@@ -164,6 +164,8 @@ check( '…a typed medication: never a sum', ! ( 'calc' in helpers.doseFields( {
 console.log( '11. Fish already here: Unknown dates in words, and what the sheet posts' );
 var d = helpers.datesText( { day: null, status: 'in_qt', checkinDate: '', checkinUnknown: true, clearedDate: null, clearedUnknown: false } );
 check( 'in quarantine, Received date unknown: "day ?", "Received: unknown", and the treatment day unknown', 'day ?' === d.day && 'Received: unknown' === d.arrived && '' === d.cleared && 'treatment day unknown — set the Received date' === d.treatment, JSON.stringify( d ) );
+d = helpers.datesText( { day: null, status: 'in_qt', checkinDate: '', checkinUnknown: true, clearedDate: null, clearedUnknown: false, unrecorded: 'day not recorded' } );
+check( 'standing in a Clean Room tank with no finished-QT day ("day not recorded"): no treatment day is asked for — it is not in QT there', 'Received: unknown' === d.arrived && '' === d.treatment, JSON.stringify( d ) );
 d = helpers.datesText( { day: null, status: 'cleared', checkinDate: '', checkinUnknown: true, clearedDate: null, clearedUnknown: true } );
 check( 'in the Clean Room, both unknown: "Finished QT: date unknown", no treatment line', 'day ?' === d.day && 'Finished QT: date unknown' === d.cleared && '' === d.treatment, JSON.stringify( d ) );
 d = helpers.datesText( { day: 12, status: 'in_qt', checkinDate: '2026-11-09', checkinUnknown: false, clearedDate: null } );
