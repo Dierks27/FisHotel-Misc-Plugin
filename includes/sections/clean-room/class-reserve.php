@@ -1275,11 +1275,15 @@ class Reserve {
 	 * its sale date comes); 'all' / 'part' speak of the reserved fish only
 	 * (their words: "all 1 reserved", "1 of 2 reserved").
 	 *
-	 * 'shown' is the badge a person sees (state_words()): the key, except
-	 * that a group standing in a Clean Room tank is never IN QT and one
-	 * that has not finished QT and stands in a Spa tank is never READY
-	 * (where(), late_in_spa()); 'unrecorded' says its finished-QT day is
-	 * not on record.
+	 * 'shown' is the badge a person sees (state_words()) and what the
+	 * counters count (Admin::totals(), Admin::product_box_counts()): the
+	 * key, except that a group standing in a Clean Room tank is never IN
+	 * QT, and one that has not finished QT and still stands in a Spa tank
+	 * reads IN QT even once its ready day has come — free, reserved or on
+	 * an invoice alike (where(), late_in_spa()); 'unrecorded' says its
+	 * finished-QT day is not on record (FINISHED QT only: once a group is
+	 * READY its finished-QT day changes nothing anybody does). The key is
+	 * what the filters read ("For sale now").
 	 *
 	 * @param array $stay status, sale_ready, qty_live, reserved (every fish held: orders and by hand), on_invoice,
 	 *                    ready_in_spa, cleared_unknown, stand_area / area.
@@ -1297,7 +1301,8 @@ class Reserve {
 		if ( $none && in_array( $base, array( 'cleared', 'ready' ), true ) ) {
 			$key = $held > 0 ? 'reserved' : 'invoiced';
 		}
-		// The badge a person sees, true for where the fish stand (the key stays as it is for every count and filter):
+		// The badge a person sees, true for where the fish stand (the key stays as it is for the filters; the counters count
+		// the badge shown — Admin::totals(), Admin::product_box_counts()):
 		// IN QT is a Spa-tank word only. A group in a Clean Room tank with no finished-QT day on record (added by hand,
 		// or its day taken away) reads FINISHED QT, "day not recorded"; a group still in a Spa tank whose ready day
 		// has come reads IN QT, with the "ready day has passed" warning (late_in_spa()).
@@ -1310,8 +1315,8 @@ class Reserve {
 			$unrecorded = true;
 		} elseif ( 'cleared' === $key && ! empty( $stay['cleared_unknown'] ) ) {
 			$unrecorded = true;
-		} elseif ( 'ready' === $key && self::late_in_spa( $stay ) ) {
-			$shown = 'in_qt';
+		} elseif ( in_array( $key, array( 'ready', 'reserved', 'invoiced' ), true ) && self::late_in_spa( $stay ) ) {
+			$shown = 'in_qt'; // Still in a Spa tank: IN QT, whether its fish are free, sold or on an invoice (its tags say which).
 		}
 		return array(
 			'key'        => $key,
@@ -1504,28 +1509,99 @@ class Reserve {
 	}
 
 	/**
-	 * A group's invoices not paid yet, each no more than the group holds
-	 * for them (state()'s 'invoiced', given out oldest invoice first).
+	 * A group's invoices not paid yet, every one with its own count, oldest
+	 * invoice first — never cut down to the fish alive: a fish promised on
+	 * two invoices, or an invoice for more fish than its group has left (a
+	 * split, a loss), keeps every customer's tag, and over_text() says what
+	 * is wrong. The badge and the counts still count each fish alive once
+	 * (state()'s 'invoiced').
 	 *
-	 * @param array $stay on_invoices, on_invoice, qty_live, reserved, status.
+	 * @param array $stay on_invoices.
 	 * @return array[] invoice_id, qty, who, date, url.
 	 */
 	public static function invoices_of( array $stay ) {
-		$left = self::state( $stay )['invoiced'];
-		$out  = array();
+		$out = array();
 		foreach ( (array) ( $stay['on_invoices'] ?? array() ) as $inv ) {
-			if ( $left <= 0 ) {
-				break;
-			}
-			$qty = is_array( $inv ) ? min( $left, max( 0, (int) ( $inv['qty'] ?? 0 ) ) ) : 0;
+			$qty = is_array( $inv ) ? (int) ( $inv['qty'] ?? 0 ) : 0;
 			if ( $qty <= 0 ) {
 				continue;
 			}
-			$left      -= $qty;
 			$inv['qty'] = $qty;
 			$out[]      = $inv;
 		}
 		return $out;
+	}
+
+	/**
+	 * The fish of a group promised more than once: those its unpaid
+	 * invoices hold beyond the fish alive that no order (or hold by hand)
+	 * has — one fish on two customers' invoices, an invoice for 2 when 1 is
+	 * left after a split or a loss, an invoiced fish a paid order took too.
+	 * 0 when the invoices fit. A closed group has no fish alive, so every
+	 * fish its invoices still hold is one too many.
+	 *
+	 * @param array $stay qty_live, status, reserved, on_invoices (or on_invoice).
+	 * @return int
+	 */
+	public static function over_promised( array $stay ) {
+		$live = 'closed' === (string) ( $stay['status'] ?? '' ) ? 0 : max( 0, (int) ( $stay['qty_live'] ?? 0 ) );
+		$held = min( $live, max( 0, (int) ( $stay['reserved'] ?? 0 ) ) );
+		$inv  = isset( $stay['on_invoices'] ) ? (int) array_sum( array_column( self::invoices_of( $stay ), 'qty' ) ) : max( 0, (int) ( $stay['on_invoice'] ?? 0 ) );
+		return max( 0, $inv - ( $live - $held ) );
+	}
+
+	/**
+	 * What a person reads when fish are promised more than once
+	 * (over_promised()), over one group or a Board line's groups — '' when
+	 * the invoices fit:
+	 *
+	 *   "More fish on invoices than are here: unpaid invoices hold 2 of
+	 *    these fish, and only 1 here is not sold. If a fish moved to
+	 *    another tank, change its invoice line to that tank's group. If it
+	 *    died or was sold, take it off one invoice and tell that customer."
+	 *
+	 * @param array[] $stays Groups (qty_live, status, reserved, on_invoices).
+	 * @return string
+	 */
+	public static function over_text( array $stays ) {
+		$over = 0;
+		$inv  = 0;
+		$free = 0;
+		foreach ( $stays as $stay ) {
+			if ( ! is_array( $stay ) ) {
+				continue;
+			}
+			$n = self::over_promised( $stay );
+			if ( $n <= 0 ) {
+				continue;
+			}
+			$live  = 'closed' === (string) ( $stay['status'] ?? '' ) ? 0 : max( 0, (int) ( $stay['qty_live'] ?? 0 ) );
+			$over += $n;
+			$inv  += (int) array_sum( array_column( self::invoices_of( $stay ), 'qty' ) );
+			$free += $live - min( $live, max( 0, (int) ( $stay['reserved'] ?? 0 ) ) );
+		}
+		if ( $over <= 0 ) {
+			return '';
+		}
+		$head = $free > 0
+			/* translators: 1: fish on unpaid invoices, 2: fish here that no order holds */
+			? sprintf( _n( 'More fish on invoices than are here: unpaid invoices hold %1$d of these fish, and only %2$d here is not sold.', 'More fish on invoices than are here: unpaid invoices hold %1$d of these fish, and only %2$d here are not sold.', $free, 'fishotel-misc-plugin' ), $inv, $free )
+			/* translators: %d: fish on unpaid invoices */
+			: sprintf( __( 'More fish on invoices than are here: unpaid invoices hold %d of these fish, and none is left here to fill them.', 'fishotel-misc-plugin' ), $inv );
+		return $head . ' ' . __( 'If a fish moved to another tank, change its invoice line to that tank\'s group. If it died or was sold, take it off one invoice and tell that customer.', 'fishotel-misc-plugin' );
+	}
+
+	/**
+	 * The short warning tag of a Board line whose fish are promised more
+	 * than once: "1 more on invoices than here" (over_text() is its
+	 * tooltip).
+	 *
+	 * @param int $over Fish promised too many.
+	 * @return string
+	 */
+	public static function over_label( $over ) {
+		/* translators: %d: fish promised on invoices beyond those here */
+		return sprintf( __( '%d more on invoices than here', 'fishotel-misc-plugin' ), (int) $over );
 	}
 
 	/**
@@ -1558,7 +1634,7 @@ class Reserve {
 			case 'invoiced':
 				return array(
 					'label' => self::invoice_label(),
-					'help'  => __( 'Every fish is on an invoice the customer has not paid yet. Once it is paid they show as reserved; if the invoice is withdrawn or trashed they are for sale again.', 'fishotel-misc-plugin' ),
+					'help'  => __( 'Every fish is on an invoice the customer has not paid yet. Once it is paid they show as reserved. If the invoice is moved to the Trash they show as ready again, but the shop\'s stock is not changed: raise it on the product if they are for sale.', 'fishotel-misc-plugin' ),
 				);
 			case 'closed':
 				return array(
@@ -1834,14 +1910,22 @@ class Reserve {
 			$ready   = 0;
 			$later   = 0;
 			$unknown = 0;
+			$extra   = 0; // Fish invoices hold beyond their own group (a split, a loss, one fish on two invoices).
 			foreach ( $stays as $stay ) {
-				if ( ! is_array( $stay ) || 'closed' === (string) ( $stay['status'] ?? '' ) || (int) ( $stay['product_id'] ?? 0 ) !== (int) $row['product_id'] ) {
+				if ( ! is_array( $stay ) || (int) ( $stay['product_id'] ?? 0 ) !== (int) $row['product_id'] ) {
 					continue;
 				}
 				if ( '' !== (string) ( $row['size_slug'] ?? '' ) && Sizes::slug( (string) ( $stay['size_slug'] ?? '' ) ) !== Sizes::slug( (string) $row['size_slug'] ) ) {
 					continue;
 				}
-				$free = max( 0, self::free( $stay, $counts ) - max( 0, (int) ( $counts[ (int) ( $stay['id'] ?? 0 ) ]['on_invoice'] ?? 0 ) ) );
+				$closed  = 'closed' === (string) ( $stay['status'] ?? '' );
+				$avail   = $closed ? 0 : self::free( $stay, $counts );
+				$on_inv  = max( 0, (int) ( $counts[ (int) ( $stay['id'] ?? 0 ) ]['on_invoice'] ?? 0 ) );
+				$extra  += max( 0, $on_inv - $avail );
+				if ( $closed ) {
+					continue;
+				}
+				$free = max( 0, $avail - $on_inv );
 				if ( ! empty( $stay['sale_ready'] ) ) {
 					$ready += $free;
 				} else {
@@ -1851,7 +1935,12 @@ class Reserve {
 					$unknown += $free;
 				}
 			}
-			$text = self::stock_text( (int) $row['stock'], $ready, $later, $unknown );
+			// What an invoice holds beyond its own group is a promise on this fish all the same: it comes off the
+			// fish free elsewhere (ready first), so the box never says "raise the stock" over another customer's fish.
+			$off    = min( $ready, $extra );
+			$ready -= $off;
+			$later -= min( $later, $extra - $off );
+			$text   = self::stock_text( (int) $row['stock'], $ready, $later, $unknown );
 			if ( '' !== $text ) {
 				$out[] = array_merge(
 					$row,

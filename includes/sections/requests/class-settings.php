@@ -134,7 +134,7 @@ class Settings {
 			),
 			'ready'      => array(
 				'label' => __( 'The fish is ready', 'fishotel-misc-plugin' ),
-				'when'  => __( 'Sent when the tank group of a request goes on sale — by itself, or when you click "Tell them".', 'fishotel-misc-plugin' ),
+				'when'  => __( 'Sent when the tank group of a request is ready to ship — by itself, or when you click "Tell them".', 'fishotel-misc-plugin' ),
 			),
 			'still_want' => array(
 				'label' => __( 'Still want it?', 'fishotel-misc-plugin' ),

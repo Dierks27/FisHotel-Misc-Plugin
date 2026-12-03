@@ -11,6 +11,7 @@
 /* ------------------------------------------------------------------ */
 .fh-cr-tabs {
 	display: flex;
+	flex-wrap: wrap; /* On a phone the tabs take two rows: the page never scrolls sideways. */
 	gap: 6px;
 	margin: -14px 0 20px;
 }
@@ -184,6 +185,18 @@ a.fh-cr-chip--muted {
 	font-size: 11px;
 	font-weight: 600;
 	color: #996300;
+}
+
+/* Fish promised more than once (Reserve::over_text()): the short tag on a Board line, the whole sentence elsewhere. */
+.fh-cr-overpromised {
+	white-space: normal;
+}
+
+.fh-cr-overpromised--long {
+	display: block;
+	max-width: 46em;
+	margin-top: 4px;
+	line-height: 1.4;
 }
 
 .fh-cr-wrap .fh-cr-warn {

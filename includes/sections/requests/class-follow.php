@@ -419,14 +419,14 @@ class Follow {
 				if ( $on_sale && in_array( $request['state'], array( 'in_quarantine', 'ready' ), true ) ) {
 					$to   = 'ready';
 					$stay = self::stay_of( $line, true );
-					$said = __( 'The sale date of its tank group has come — the fish is ready.', 'fishotel-misc-plugin' );
+					$said = __( 'Its tank group\'s ready-to-ship date has come — the fish is ready.', 'fishotel-misc-plugin' );
 				} else {
 					$to   = 'in_quarantine';
 					$stay = self::stay_of( $line, false );
 					$said = 'ready' === $request['state']
-						? __( 'Its tank group is not on sale (any more) — back in quarantine.', 'fishotel-misc-plugin' )
+						? __( 'Its tank group is not ready to ship any more (its date was moved or taken away) — back to waiting.', 'fishotel-misc-plugin' )
 						/* translators: %s: order ref */
-						: sprintf( __( 'Checked in from fish order %s — in quarantine.', 'fishotel-misc-plugin' ), $ref );
+						: sprintf( __( 'Received from fish order %s — in quarantine.', 'fishotel-misc-plugin' ), $ref );
 				}
 			}
 

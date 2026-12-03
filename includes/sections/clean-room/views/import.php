@@ -98,7 +98,7 @@ $fh_spa     = $import['spa_buildings'];
 					<td class="fh-cr-num"><?php echo esc_html( $fh_p['stays']['lines'] ); ?></td>
 					<td class="fh-cr-num">—</td>
 					<td class="fh-cr-num">—</td>
-					<td class="fh-cr-sub"><?php echo esc_html( sprintf( /* translators: 1: orders, 2: days */ __( 'lines with fish on the %1$d batches received in the last %2$d days, put in tanks like the "Check in received fish" button (a line whose fish are already in a tank is skipped)', 'fishotel-misc-plugin' ), (int) $fh_p['stays']['orders'], (int) Import::DEFAULT_STAYS_DAYS ) ); ?></td>
+					<td class="fh-cr-sub"><?php echo esc_html( sprintf( /* translators: 1: orders, 2: days */ __( 'lines with fish on the %1$d fish orders received in the last %2$d days, put in tanks like the "Check in received fish" button (a line whose fish are already in a tank is skipped)', 'fishotel-misc-plugin' ), (int) $fh_p['stays']['orders'], (int) Import::DEFAULT_STAYS_DAYS ) ); ?></td>
 				</tr>
 			</tbody>
 		</table>
@@ -121,8 +121,8 @@ $fh_spa     = $import['spa_buildings'];
 			<?php wp_nonce_field( Admin_Import::NONCE_RUN ); ?>
 			<input type="hidden" name="action" value="fishotel_cleanroom_import_run">
 			<div class="fh-cr-fields-grid">
-				<label><span><?php esc_html_e( 'Put the fish of batches received in the last … days in tanks (0 = none)', 'fishotel-misc-plugin' ); ?></span><input type="number" class="fh-cr-input" name="stays_days" min="0" max="<?php echo esc_attr( Admin_Import::STAYS_DAYS_MAX ); ?>" value="<?php echo esc_attr( $import['defaults']['stays_days'] ); ?>"></label>
-				<label><span><?php esc_html_e( 'Spa building those batches land in', 'fishotel-misc-plugin' ); ?></span>
+				<label><span><?php esc_html_e( 'Put the fish of fish orders received in the last … days in tanks (0 = none)', 'fishotel-misc-plugin' ); ?></span><input type="number" class="fh-cr-input" name="stays_days" min="0" max="<?php echo esc_attr( Admin_Import::STAYS_DAYS_MAX ); ?>" value="<?php echo esc_attr( $import['defaults']['stays_days'] ); ?>"></label>
+				<label><span><?php esc_html_e( 'Spa building those fish orders land in', 'fishotel-misc-plugin' ); ?></span>
 					<select class="fh-cr-input" name="stays_building_id">
 						<?php foreach ( $fh_spa as $fh_b ) : ?>
 							<option value="<?php echo esc_attr( $fh_b['id'] ); ?>" <?php selected( (int) $fh_b['id'], (int) $import['defaults']['stays_building_id'] ); ?>><?php echo esc_html( Layout::building_label( array( 'number' => $fh_b['number'], 'name' => '' ) ) . ( $fh_b['gallons'] > 0 ? ' · ' . Layout::system_label( $fh_b['gallons'] ) : '' ) ); ?></option>

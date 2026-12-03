@@ -73,6 +73,7 @@ php  includes/sections/clean-room/tests/holds-test.php
 php  includes/sections/clean-room/tests/reserve-holds-test.php
 php  includes/sections/clean-room/tests/reserved-state-test.php
 php  includes/sections/clean-room/tests/invoice-holds-test.php
+php  includes/sections/clean-room/tests/invoice-review-test.php
 php  includes/sections/clean-room/tests/reserve-queries-test.php
 php  includes/sections/clean-room/tests/temp-board-test.php
 php  includes/sections/clean-room/tests/temp-guards-test.php
@@ -1203,8 +1204,29 @@ system temp directory (`FH_TEST_TMP` overrides).
   The phone's code never asks for the Admin class (not loaded outside wp-admin: a fatal error found on the throwaway site). As rendered: the Board (the chip, the tinted line, the linked tag),
   the Stays tab's State column, the product box ("0 for sale · 1 on an
   unpaid invoice", "None left to sell", the warning) and the
-  stylesheet; a line's second badge sits under its row and ON INVOICE (UNPAID) takes two rows there, so the card's columns keep their width. 58 checks. The real lookup is
+  stylesheet; a line's second badge sits under its row and ON INVOICE (UNPAID) takes two rows there, so the card's columns keep their width; the legend shows ON INVOICE (UNPAID) with its meaning. 59 checks. The real lookup is
   `includes/sections/invoices/tests/stay-holds-test.php`.
+- **invoice-review-test.php** — what the review of the invoice holds
+  found, kept from coming back. Fish promised more than once are never
+  hidden: one fish on two customers' invoices keeps both tags; a 2-fish
+  invoice after a split left 1 keeps "2 held"; an invoiced fish lost
+  (group closed) still names the customer; a fish a paid order holds
+  that is on an invoice too — each with "More fish on invoices than
+  are here: …" and what to do (`Reserve::over_text()`), as a short tag
+  on a Board line, the whole sentence elsewhere, and on the phone (its
+  script draws one tag per invoice); the stock warning never asks for
+  more stock over another customer's invoiced fish. The words are true:
+  ON INVOICE never says "for sale again" or "withdrawn"; the small
+  badge's tooltip says "1 of these 2 fish" or "Every fish of this
+  group"; never beside a full ON INVOICE badge; counters say "1 group";
+  where a group came from in words; Requests, Stats and Import say
+  "ready to ship" and "fish orders". A group still in a Spa tank reads
+  IN QT whether free, reserved or invoiced; the product box counts
+  groups by their badge. The guards no test caught: holds read from the
+  Invoices section itself (a stand-in of its store, no filter), one
+  read per set of groups and never another set's, rows of 0 or fewer
+  fish dropped, the "needs identifying" hint only when the tanks have
+  more, the legend lists ON INVOICE. 44 checks.
 - **holds-test.php** — reserved BY HAND, the pure rules (`Holds`): a
   hold made only from fish **ready** (more than ready refused saying how
   many are; none ready; a group not for sale; nobody named); two holds on

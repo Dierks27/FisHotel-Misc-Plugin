@@ -54,8 +54,9 @@ if ( ! isset( $fh_hold_on ) ) {
 		$fh_sum      = Reserve::stage_sum( $fh_line['stays'] );
 		$fh_reserved = Reserve::stage_text( $fh_sum );
 		$fh_invoices = Admin::invoice_html( $fh_sum ); // "1 held for <customer>'s invoice (12/1/26), not paid yet" → the invoice.
-		$fh_second   = Admin::second_badge_html( Board_Lines::badge_stay( $fh_line ) ); // Some (not all) on one: under the row, so the columns keep their width.
-		$fh_notes    = $fh_groups > 1 || $fh_line['unknown'] || ( $fh_line['size'] && ! $fh_line['size']['standard'] ) || $fh_line['in_spa'] || '' !== $fh_sale || '' !== $fh_reserved || '' !== $fh_invoices;
+		$fh_second   = Admin::second_badge_html( Board_Lines::badge_stay( $fh_line ) ); // On an invoice beside another badge: under the row, so the columns keep their width.
+		$fh_over     = Admin::over_html( $fh_line['stays'], true ); // "1 more on invoices than here": a fish promised twice (the sentence in its tooltip).
+		$fh_notes    = $fh_groups > 1 || $fh_line['unknown'] || ( $fh_line['size'] && ! $fh_line['size']['standard'] ) || $fh_line['in_spa'] || '' !== $fh_sale || '' !== $fh_reserved || '' !== $fh_invoices || '' !== $fh_over;
 		?>
 		<li class="<?php echo esc_attr( $fh_class ); ?>">
 			<button type="button" class="fh-cr-cardline__name" aria-expanded="false" aria-controls="<?php echo esc_attr( $fh_more ); ?>"><?php echo esc_html( $fh_line['species'] ); ?></button>
@@ -82,7 +83,7 @@ if ( ! isset( $fh_hold_on ) ) {
 					<?php if ( '' !== $fh_reserved ) : // "1 of 2 reserved (#1234)": a tag of the badge's colour ("1 ready" beside an unpaid invoice: plain). ?>
 						<span class="<?php echo esc_attr( $fh_sum['reserved'] > 0 ? 'fh-cr-reserved' : 'fh-cr-muted' ); ?>"><?php echo esc_html( $fh_reserved ); ?></span>
 					<?php endif; ?>
-					<?php echo $fh_second . $fh_invoices; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped by invoice_html(). ?>
+					<?php echo $fh_second . $fh_invoices . $fh_over; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped by second_badge_html(), invoice_html(), over_html(). ?>
 				</span>
 			<?php endif; ?>
 			<div class="fh-cr-cardline__more" id="<?php echo esc_attr( $fh_more ); ?>" hidden>
@@ -108,6 +109,7 @@ if ( ! isset( $fh_hold_on ) ) {
 						<li>
 							<?php echo esc_html( implode( ' · ', $fh_parts ) ); ?>
 							<?php echo Admin::invoice_html( $fh_stay ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped by invoice_html(). ?>
+							<?php echo Admin::over_html( array( $fh_stay ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped by over_html(). The whole sentence, under the opened line. ?>
 							<a href="<?php echo esc_url( Admin::tank_stays_url( (int) $fh_tank['number'], false, (int) $fh_stay['id'] ) ); ?>"><?php esc_html_e( 'Edit group', 'fishotel-misc-plugin' ); ?> &rarr;</a>
 							<?php if ( $fh_hold_on ) : ?>
 								<?php foreach ( (array) ( $fh_stay['reserved_holds'] ?? array() ) as $fh_hold ) : // Held by hand: who, how long (an old one stands out), the note, Release. ?>

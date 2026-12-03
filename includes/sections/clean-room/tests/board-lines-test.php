@@ -437,7 +437,7 @@ check( 'the opened part starts closed and its name is the button that opens it',
 check( 'the second tang line is marked as the same fish again', 1 === substr_count( $c121, 'fh-cr-cardline is-repeat' ) );
 check( 'the Front Desk link and the to-do stay in the foot', false !== strpos( $c121, 'Front Desk' ) && false !== strpos( $c121, 'class="fh-cr-tank__foot"' ) );
 check( 'a card with nothing missing says nothing in its foot', '' !== fh_card_html( fh_board_html( fh_room_store() ), 121 ) && false === strpos( fh_card_html( fh_board_html( fh_room_store() ), 121 ), 'No ready-to-ship date set yet' ) );
-check( 'the summary chips keep their numbers', false !== strpos( $html, '<strong>1</strong> groups in QT' ) && false !== strpos( $html, '<strong>8</strong> groups finished QT' ) && false !== strpos( $html, '<strong>1</strong> groups ready' ) && false !== strpos( $html, '<strong>8</strong> without a ready-to-ship date' ) && false !== strpos( $html, '<strong>18</strong> fish alive' ) );
+check( 'the summary chips keep their numbers', false !== strpos( $html, '<strong>1</strong> group in QT' ) && false !== strpos( $html, '<strong>8</strong> groups finished QT' ) && false !== strpos( $html, '<strong>1</strong> group ready' ) && false !== strpos( $html, '<strong>8</strong> without a ready-to-ship date' ) && false !== strpos( $html, '<strong>18</strong> fish alive' ) );
 check( 'the building header keeps its counts', 1 === preg_match( '/Building 100.*?0 groups in QT\s*· 1 group ready/s', $html ) );
 
 $hit = fh_board_html( $store, array( 's' => 'yellow tang' ) );

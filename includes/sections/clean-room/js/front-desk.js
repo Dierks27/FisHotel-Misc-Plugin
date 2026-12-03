@@ -1786,9 +1786,11 @@
 			// Ready → Reserved → Shipped: "5 ready · 2 reserved (#1234)" — reserved fish stay in the tank until they ship.
 			// "1 ready" beside an unpaid invoice (nothing reserved): plain words, not the purple tag.
 			o.reservedText ? el('span', { class: o.reserved > 0 ? 'fh-fd-reserved' : 'fh-fd-plain', text: o.reservedText }) : null,
-			// Held for an invoice not paid yet: "1 held for Maria Testwell's invoice (12/1/26), not paid yet".
-			o.invoiceText ? el('span', { class: 'fh-fd-oninvoice', text: o.invoiceText }) : null
-		];
+			// Held for an invoice not paid yet: "1 held for Maria Testwell's invoice (12/1/26), not paid yet" — one tag per invoice.
+		].concat((o.invoiceTexts || []).map(function (text) { return el('span', { class: 'fh-fd-oninvoice', text: text }); }), [
+			// More fish on invoices than are here: what is wrong and what to do.
+			o.overText ? el('span', { class: 'fh-fd-warn', text: o.overText }) : null
+		]);
 		var node = el(tag, attrs, [
 			el('span', { class: 'fh-fd-occ__qty' }, [String(o.qtyLive), el('small', { text: t('live', 'live') })]),
 			el('span', { class: 'fh-fd-occ__body' }, [
@@ -2403,8 +2405,9 @@
 			o.existing ? el('span', { text: t('alreadyHere', 'added as already here') }) : null,
 			el('span', { text: sale.text }),
 			o.reservedText ? el('span', { class: o.reserved > 0 ? 'fh-fd-reserved' : 'fh-fd-plain', text: o.reservedText }) : null,
-			o.invoiceText ? el('span', { class: 'fh-fd-oninvoice', text: o.invoiceText }) : null
-		]));
+		].concat((o.invoiceTexts || []).map(function (text) { return el('span', { class: 'fh-fd-oninvoice', text: text }); }), [
+			o.overText ? el('span', { class: 'fh-fd-warn', text: o.overText }) : null
+		])));
 		if (settings().reserveOn && (o.holds || []).length) {
 			// Held by hand: who for, how long (an old one stands out), the note — each with Release.
 			screen.appendChild(el('h3', { text: t('heldByHand', 'Held by hand') }));

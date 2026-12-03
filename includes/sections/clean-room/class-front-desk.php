@@ -952,6 +952,9 @@ class Front_Desk {
 			// Held for invoices not paid yet: "1 held for Maria Testwell's invoice (12/1/26), not paid yet" ('' when none).
 			'onInvoice'       => (int) $state['invoiced'],
 			'invoiceText'     => implode( ' · ', array_column( Reserve::invoice_texts( $stay ), 'text' ) ),
+			'invoiceTexts'    => array_column( Reserve::invoice_texts( $stay ), 'text' ), // One tag per invoice (never joined into one pill).
+			// More fish on invoices than are here (one fish on two invoices, a split, a loss): what is wrong and what to do.
+			'overText'        => Reserve::over_text( array( $stay ) ),
 			// Held by hand: who for, how long (an old one stands out), the note — each with Release.
 			'holds'           => self::holds_shown( (array) ( $stay['reserved_holds'] ?? array() ) ),
 			'soldNote'        => trim( Reserve::sold_note( max( 0, (int) ( $stay['reserved'] ?? 0 ) - Reserve::hand_total( (array) ( $stay['reserved_holds'] ?? array() ) ) ), (array) ( $stay['reserved_orders'] ?? array() ) ) . ' ' . Reserve::hand_note( (array) ( $stay['reserved_holds'] ?? array() ) ) ),

@@ -471,7 +471,7 @@ check( '… and a card\'s badge carries its meaning as a tooltip', 1 === preg_ma
 check( '… no "stay", "cleared", "release" or "sale date" left in what the Board says', 0 === preg_match( '/\bcleared\b|\brelease|\bsale date|\bstays?\b(?! in their tank| in the tank| in its tank| in QT)/i', strip_tags( preg_replace( '#<(script|style)\b.*?</\1>#s', '', $board ) ) ), '' );
 check( '… the page is called Systems', false !== strpos( $board, '<h1>Systems</h1>' ) && false === strpos( $board, '<h1>Clean Room</h1>' ) );
 $box_html = $meta_box( 901 );
-check( 'the box counts groups as groups and fish as fish: "1 fish alive · 0 groups in QT · 1 group finished QT · 0 fish ready"', 1 === preg_match( '/1 fish alive<\/strong>\s*·\s*0 groups in QT\s*·\s*1 group finished QT\s*·\s*0 fish ready/', $box_html ), $box_html );
+check( 'the box counts groups as groups and fish as fish, groups by the badge they show (as the Board\'s counters): "1 fish alive · 0 groups in QT · 0 groups finished QT · 0 fish ready · 1 fish reserved"', 1 === preg_match( '/1 fish alive<\/strong>\s*·\s*0 groups in QT\s*·\s*0 groups finished QT\s*·\s*0 fish ready\s*·\s*1 fish reserved/', $box_html ), $box_html );
 check( '… and a group says the day it was received: "Received 10-23-26 · 1 alive"', 1 === preg_match( '/Received \d\d-\d\d-\d\d · 1 alive/', $box_html ) );
 check( 'the phone says the same word as the Board: "in QT"', 'in QT' === Front_Desk::occupant( rs_stay( array( 'status' => 'in_qt', 'state_label' => 'in QT', 'cleared_date' => null ) ) )['stateLabel'] );
 

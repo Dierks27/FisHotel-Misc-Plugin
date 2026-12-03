@@ -56,6 +56,7 @@ $fh_table  = static function ( array $rows, $open ) use ( $today, $sizes, $fh_st
 		return;
 	}
 	?>
+	<div class="fh-cr-grid-wrap fh-cr-stays-wrap"><?php // A wide table scrolls inside its own box: the page never scrolls sideways. ?>
 	<table class="widefat striped fh-cr-table fh-cr-stays-table">
 		<thead>
 			<tr>
@@ -104,6 +105,7 @@ $fh_table  = static function ( array $rows, $open ) use ( $today, $sizes, $fh_st
 							<span class="fh-cr-sub <?php echo esc_attr( ! empty( $fh_stay['reserved'] ) ? 'fh-cr-reserved' : 'fh-cr-muted' ); ?>"><?php echo esc_html( $fh_stage ); // "1 of 2 reserved (#1234)", "all 1 reserved (#1234)", "1 ready" beside an unpaid invoice. ?></span>
 						<?php endif; ?>
 						<?php echo Admin::invoice_html( $fh_stay, true ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped by invoice_html(). On an invoice not paid yet: who, when, the link. ?>
+						<?php echo Admin::over_html( array( $fh_stay ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped by over_html(). More fish on invoices than are here: what to do. ?>
 						<?php if ( '' !== Admin::treatment_unknown( $fh_stay ) ) : ?>
 							<span class="fh-cr-warn"><?php echo esc_html( Admin::treatment_unknown( $fh_stay ) ); ?></span>
 						<?php endif; ?>
@@ -184,6 +186,7 @@ $fh_table  = static function ( array $rows, $open ) use ( $today, $sizes, $fh_st
 			<?php endforeach; ?>
 		</tbody>
 	</table>
+	</div>
 	<?php
 };
 ?>

@@ -76,8 +76,14 @@ cleared, sale date, check-in) where it describes code; the screens say:
   with "day not recorded"; so does a group finished QT on an unknown day.
   A group whose ready-to-ship date came while it still stands in a Spa
   tank reads IN QT with "ready date passed, still in QT" (and what to do
-  in its tooltip); the same group in a Clean Room tank reads READY and is
-  never warned. No status, date or fish count changes: `state()['key']`
+  in its tooltip) — whether its fish are free, reserved or on an invoice
+  (a smaller teal ON INVOICE badge beside IN QT then, its tooltip "1 of
+  these 2 fish is …" or "Every fish of this group is …"); the same group
+  in a Clean Room tank reads READY and is never warned. "day not
+  recorded" is said beside FINISHED QT only: once a group is READY its
+  finished-QT day changes nothing anybody does. The Board's counters and
+  the product box's group counts both count the badge shown ("1 group
+  in QT", "2 groups finished QT": one vs many said right). No status, date or fish count changes: `state()['key']`
   is what every filter and count of fish reads; the Board's chips count
   groups by the badge they show, so a group late in the Spa is counted
   in QT (and flagged), not ready. A screen that does not know the tank (a
@@ -1276,18 +1282,48 @@ agrees:
 - **Paid** → the invoice's order reserves the fish as before (RESERVED,
   taken off the tank when it ships). An order **On hold** for an
   invoice (a cheque) already reserves its fish: they are not counted a
-  second time. **Withdrawn, trashed, or back to a draft** → the fish
-  are free again at once: holds are read each time a screen is drawn,
-  never stored, so there is nothing to clean up.
+  second time. An order **Pending payment, Failed or Cancelled** leaves
+  the invoice published (it can still be paid), so it still holds.
+  **Moved to the Trash** (in the Invoices section, or its product
+  trashed or deleted by hand) → the fish show as ready again at once:
+  holds are read each time a screen is drawn, never stored, so there is
+  nothing to clean up. The shop's stock is not changed by this (it is
+  0 on purpose while the fish are invoiced): the box then warns "The
+  tanks have 1 more than the shop has for sale … raise the stock on the
+  product". Only a draft can be withdrawn, and a draft holds nothing.
+- **Promised more than once — never hidden** (`Reserve::over_promised()`,
+  `Reserve::over_text()`). Every invoice keeps its own tag with its own
+  count, even when the invoices hold more fish than the group has free:
+  one fish on two customers' invoices, an invoice for 2 when a split
+  left 1 in the group, an invoiced fish logged as lost (its group
+  closed), a fish a paid order took that is on an invoice too. Then a
+  warning says it and what to do: "More fish on invoices than are here:
+  unpaid invoices hold 2 of these fish, and only 1 here is not sold. If
+  a fish moved to another tank, change its invoice line to that tank's
+  group. If it died or was sold, take it off one invoice and tell that
+  customer." — on the Board line as a short tag ("1 more on invoices
+  than here", the sentence as its tooltip, the whole sentence under the
+  opened line), the Fish groups tab, the product box (closed groups
+  too) and the phone. The badge and the counters still count each fish
+  alive once. The stock warning takes the fish an invoice holds beyond
+  its own group off the fish free in the product's other groups, so the
+  box never says "raise the stock" over a fish that another customer's
+  invoice holds (after a split, the fish moved with the other group).
+  Not changed: which group a paid order reserves its fish in (an order
+  bought in the shop does not skip a group whose fish are invoiced; if
+  that happens, this warning shows on that group).
 - **The stock warning** (the product box) only shows when the shop's
   stock and the fish nothing holds — not reserved, not on an unpaid
   invoice — still disagree, in plain words with what to do: "The shop
-  has 2 more for sale than the tanks can cover (shop stock 5, fish in
-  the tanks not sold or on an invoice 3). Check the stock on the
-  product." When a fish still needs identifying (a juvenile logged as
-  this fish), the warning says so: "… 1 of them still needs identifying
-  and may be a different fish — identify it, or check the stock on the
-  product."
+  has 2 more for sale than the tanks can cover (shop stock 5; fish in
+  the tanks that are neither reserved nor on an invoice: 3). Lower the
+  stock on the product to match, or check that every fish of this kind
+  is logged in its tank under this product." When the tanks have more
+  and a fish still needs identifying (a juvenile logged as this fish),
+  the warning says so: "… 1 of them still needs identifying and may be
+  a different fish — identify it (Fish groups tab or the phone), or set
+  the stock on the product to match." (Never when the shop has more:
+  an unknown fish cannot explain that.)
 
 Only while *Reserve sold fish in their tank* is on, like every count
 above. What it does not change: the shop's stock (never written), which

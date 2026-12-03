@@ -50,9 +50,9 @@ foreach ( $stays as $fh_stay ) {
 	<?php else : ?>
 		<p class="fh-cr-metabox__facts">
 			<strong><?php echo esc_html( sprintf( /* translators: %d: fish alive */ __( '%d fish alive', 'fishotel-misc-plugin' ), (int) $facts['live_total'] ) ); ?></strong>
-			· <?php echo esc_html( sprintf( /* translators: %d: groups */ _n( '%d group in QT', '%d groups in QT', count( $facts['in_qt'] ), 'fishotel-misc-plugin' ), count( $facts['in_qt'] ) ) ); ?>
-			· <?php echo esc_html( sprintf( /* translators: %d: groups */ _n( '%d group finished QT', '%d groups finished QT', count( $facts['cleared'] ), 'fishotel-misc-plugin' ), count( $facts['cleared'] ) ) ); ?>
-			<?php $fh_box = Admin::product_box_counts( $stays ); // For sale = not reserved (orders, by hand): a fish sold is never counted as for sale. ?>
+			<?php $fh_box = Admin::product_box_counts( $stays ); // For sale = not reserved (orders, by hand): a fish sold is never counted as for sale. Groups counted by the badge they show, as on the Board. ?>
+			· <?php echo esc_html( sprintf( /* translators: %d: groups */ _n( '%d group in QT', '%d groups in QT', $fh_box['groups']['in_qt'], 'fishotel-misc-plugin' ), $fh_box['groups']['in_qt'] ) ); ?>
+			· <?php echo esc_html( sprintf( /* translators: %d: groups */ _n( '%d group finished QT', '%d groups finished QT', $fh_box['groups']['cleared'], 'fishotel-misc-plugin' ), $fh_box['groups']['cleared'] ) ); ?>
 			· <?php echo esc_html( sprintf( /* translators: %d: fish */ __( '%d fish ready', 'fishotel-misc-plugin' ), (int) $fh_box['for_sale'] ) ); ?>
 			<?php if ( $fh_box['reserved'] > 0 ) : ?>
 				· <?php echo esc_html( sprintf( /* translators: %d: fish */ __( '%d fish reserved', 'fishotel-misc-plugin' ), (int) $fh_box['reserved'] ) ); ?>
@@ -61,6 +61,15 @@ foreach ( $stays as $fh_stay ) {
 				· <?php echo esc_html( sprintf( /* translators: %d: fish */ __( '%d fish on an unpaid invoice', 'fishotel-misc-plugin' ), (int) $fh_box['on_invoice'] ) ); ?>
 			<?php endif; ?>
 		</p>
+		<?php foreach ( $stays as $fh_stay ) : // Fish promised more than once (one fish on two invoices, a split, a loss): said, with what to do. ?>
+			<?php if ( '' !== Admin::over_html( array( $fh_stay ) ) ) : ?>
+				<p class="fh-cr-metabox__warn">
+					<strong><?php echo esc_html( (string) $fh_stay['species'] . ( ! empty( $fh_stay['tank_number'] ) ? ' · ' . sprintf( /* translators: %d: tank number */ __( 'Tank %d', 'fishotel-misc-plugin' ), (int) $fh_stay['tank_number'] ) : '' ) . ( 'closed' === (string) $fh_stay['status'] ? ' · ' . __( 'closed', 'fishotel-misc-plugin' ) : '' ) ); ?>:</strong>
+					<?php echo esc_html( Reserve::over_text( array( $fh_stay ) ) ); ?>
+					<?php echo Admin::invoice_html( $fh_stay ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped by invoice_html(). The invoices to open. ?>
+				</p>
+			<?php endif; ?>
+		<?php endforeach; ?>
 		<?php foreach ( isset( $stock_notes ) ? (array) $stock_notes : array() as $fh_stock ) : // A warning only: the shop's stock is never written. ?>
 			<p class="fh-cr-metabox__warn"><strong><?php echo esc_html( $fh_stock['text'] . ( '' !== (string) $fh_stock['size_slug'] ? ' (' . $fh_stock['label'] . ')' : '' ) ); ?></strong></p>
 		<?php endforeach; ?>
@@ -107,7 +116,7 @@ foreach ( $stays as $fh_stay ) {
 							<?php if ( ! empty( $fh_stay['batch_order_id'] ) ) : ?>
 								<a href="<?php echo esc_url( Admin_Workbook::order_url( (int) $fh_stay['batch_order_id'] ) ); ?>"><?php echo esc_html( (string) $fh_stay['batch_order_ref'] ); ?></a>
 							<?php else : ?>
-								<span class="fh-cr-metabox__muted"><?php esc_html_e( 'not from a fish order', 'fishotel-misc-plugin' ); ?></span>
+								<span class="fh-cr-metabox__muted" title="<?php esc_attr_e( 'This group was not received from a fish order (it was added by hand, on the phone, or imported), so there is no fish order to open. Its ready-to-ship date is set here.', 'fishotel-misc-plugin' ); ?>"><?php echo esc_html( in_array( (string) ( $fh_stay['source'] ?? '' ), array( '', 'order' ), true ) ? __( 'not from a fish order', 'fishotel-misc-plugin' ) : sprintf( /* translators: %s: where the group came from ("added by hand") */ __( 'not from a fish order (%s)', 'fishotel-misc-plugin' ), Admin::source_label( (string) $fh_stay['source'] ) ) ); ?></span>
 							<?php endif; ?>
 							<?php if ( $fh_stay['tank_number'] ) : ?>
 								· <a href="<?php echo esc_url( Clean_Room::front_desk_url( (int) $fh_stay['tank_number'] ) ); ?>" target="_blank" rel="noopener"><?php echo esc_html( sprintf( /* translators: %d: tank number */ __( 'Tank %d', 'fishotel-misc-plugin' ), (int) $fh_stay['tank_number'] ) ); ?></a>

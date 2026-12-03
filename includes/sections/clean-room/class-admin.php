@@ -579,20 +579,33 @@ class Admin {
 	 * invoices not paid yet. With nothing held, for_sale is the facts'
 	 * ready_total.
 	 *
+	 * The groups are counted by the badge each shows (Reserve::state()
+	 * 'shown'), as the Board's counters count them: a group in a Clean
+	 * Room tank is never "in QT", and a READY group is not "finished QT".
+	 *
 	 * @param array[] $stays product_stays().
-	 * @return array{for_sale: int, reserved: int, on_invoice: int}
+	 * @return array{for_sale: int, reserved: int, on_invoice: int, groups: array<string, int>}
 	 */
 	public static function product_box_counts( array $stays ) {
 		$out = array(
 			'for_sale'   => 0,
 			'reserved'   => 0,
 			'on_invoice' => 0,
+			'groups'     => array(
+				'in_qt'    => 0,
+				'cleared'  => 0,
+				'ready'    => 0,
+				'reserved' => 0,
+				'invoiced' => 0,
+			),
 		);
 		foreach ( $stays as $stay ) {
 			if ( 'closed' === (string) ( $stay['status'] ?? '' ) || (int) ( $stay['qty_live'] ?? 0 ) <= 0 ) {
 				continue;
 			}
-			$state              = Reserve::state( $stay );
+			$state = Reserve::state( $stay );
+			$shown = isset( $out['groups'][ $state['shown'] ] ) ? $state['shown'] : 'in_qt';
+			$out['groups'][ $shown ]++;
 			$out['reserved']   += $state['reserved'];
 			$out['on_invoice'] += $state['invoiced'];
 			if ( ! empty( $stay['sale_ready'] ) ) {
@@ -1922,20 +1935,53 @@ class Admin {
 	}
 
 	/**
-	 * Some of a group's fish (not all) wait on an unpaid invoice: a
-	 * second, smaller ON INVOICE (UNPAID) badge beside its own. '' when
-	 * none, when every fish does (the badge is ON INVOICE (UNPAID) itself)
-	 * and for a closed group.
+	 * Fish of a group wait on an unpaid invoice while its own badge says
+	 * something else (READY or FINISHED QT with some of them, IN QT with
+	 * some or all, RESERVED beside a sold one): a second, smaller ON
+	 * INVOICE (UNPAID) badge beside it, its tooltip true for the group —
+	 * "1 of these 2 fish is …" or "Every fish of this group is …". '' when
+	 * none, when the badge shown is ON INVOICE (UNPAID) itself, and for a
+	 * closed group.
 	 *
 	 * @param array $stay A group (or Board_Lines::badge_stay()).
 	 * @return string Escaped HTML.
 	 */
 	public static function second_badge_html( array $stay ) {
 		$state = Reserve::state( $stay );
-		if ( 'invoiced' === $state['key'] || 'closed' === $state['key'] || $state['invoiced'] <= 0 ) {
+		if ( 'invoiced' === $state['shown'] || 'closed' === $state['key'] || $state['invoiced'] <= 0 ) {
 			return '';
 		}
-		return '<span title="' . esc_attr__( 'Some of these fish (not all) are on an invoice the customer has not paid yet — the tag that names the customer says how many.', 'fishotel-misc-plugin' ) . '" class="fh-cr-badge fh-cr-badge--invoiced fh-cr-badge--second">' . esc_html( self::invoice_label() ) . '</span>';
+		$help = $state['invoiced'] >= $state['live']
+			? __( 'Every fish of this group is on an invoice the customer has not paid yet. The tag beside it says whose.', 'fishotel-misc-plugin' )
+			/* translators: 1: fish on an unpaid invoice, 2: fish alive in the group */
+			: sprintf( _n( '%1$d of these %2$d fish is on an invoice the customer has not paid yet. The tag beside it says whose.', '%1$d of these %2$d fish are on an invoice the customer has not paid yet. The tag beside it says whose.', $state['invoiced'], 'fishotel-misc-plugin' ), $state['invoiced'], $state['live'] );
+		return '<span title="' . esc_attr( $help ) . '" class="fh-cr-badge fh-cr-badge--invoiced fh-cr-badge--second">' . esc_html( self::invoice_label() ) . '</span>';
+	}
+
+	/**
+	 * The warning for fish promised more than once (Reserve::over_text()):
+	 * the whole sentence (the Fish groups tab, the product box, an opened
+	 * Board line), or — $short, a Board line's notes — "1 more on invoices
+	 * than here" with the sentence as its tooltip. '' when the invoices
+	 * fit.
+	 *
+	 * @param array[] $stays A group, or a Board line's groups.
+	 * @param bool    $short The short tag.
+	 * @return string Escaped HTML.
+	 */
+	public static function over_html( array $stays, $short = false ) {
+		$text = Reserve::over_text( $stays );
+		if ( '' === $text ) {
+			return '';
+		}
+		if ( $short ) {
+			$over = 0;
+			foreach ( $stays as $stay ) {
+				$over += is_array( $stay ) ? Reserve::over_promised( $stay ) : 0;
+			}
+			return '<span class="fh-cr-warn fh-cr-overpromised" title="' . esc_attr( $text ) . '">' . esc_html( Reserve::over_label( $over ) ) . '</span>';
+		}
+		return '<span class="fh-cr-warn fh-cr-overpromised fh-cr-overpromised--long">' . esc_html( $text ) . '</span>';
 	}
 
 	/**
@@ -2016,15 +2062,30 @@ class Admin {
 	}
 
 	/**
-	 * Where a stay came from, in words (pure): "already here" for fish
-	 * added by hand ("Add fish already here"), else the stored source as
-	 * it always read (order, import, qr, voice, manual).
+	 * Where a stay came from, in words (pure): "from a fish order",
+	 * "imported from the workbook", "added on the phone", "added by
+	 * voice", "added by hand", "already here" (Add fish already here) —
+	 * anything else as it is stored.
 	 *
 	 * @param string $source The stay's source.
 	 * @return string
 	 */
 	public static function source_label( $source ) {
-		return Store::SOURCE_EXISTING === (string) $source ? __( 'already here', 'fishotel-misc-plugin' ) : (string) $source;
+		switch ( (string) $source ) {
+			case Store::SOURCE_EXISTING:
+				return __( 'already here', 'fishotel-misc-plugin' );
+			case 'order':
+				return __( 'from a fish order', 'fishotel-misc-plugin' );
+			case 'import':
+				return __( 'imported from the workbook', 'fishotel-misc-plugin' );
+			case 'qr':
+				return __( 'added on the phone', 'fishotel-misc-plugin' );
+			case 'voice':
+				return __( 'added by voice', 'fishotel-misc-plugin' );
+			case 'manual':
+				return __( 'added by hand', 'fishotel-misc-plugin' );
+		}
+		return (string) $source;
 	}
 
 	/**

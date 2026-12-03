@@ -375,7 +375,7 @@ $stay_id = (int) $checked['created'][0]['stay_id'];
 $run = Follow::run( $service, $adapter );
 check_same( 'both requests are in quarantine', array( 2, 'in_quarantine', 'in_quarantine' ), array( $run['in_quarantine'], $store->get( $pat )['state'], $store->get( $sam )['state'] ) );
 check_same( 'on that tank group', $stay_id, $store->get( $pat )['stay_id'] );
-check_contains( 'the log says checked in', 'Checked in from fish order 2026-9', implode( ' | ', $store->notes( $pat ) ) );
+check_contains( 'the log says received', 'Received from fish order 2026-9', implode( ' | ', $store->notes( $pat ) ) );
 check_same( 'the request waiting for room still waits (the order is received now)', 'waiting', $store->get( $lee )['state'] );
 check_same( 'nobody is e-mailed for a fish in quarantine', array(), fh_take_mails() );
 
