@@ -21,6 +21,8 @@ defined( 'ABSPATH' ) || exit;
 		<span class="version-badge">v<?php echo esc_html( FISHOTEL_MISC_VERSION ); ?></span>
 	</div>
 
+	<?php do_action( 'fishotel_misc_dashboard_after_header' ); // "Where is it?" and "Old place → new place" (One FisHotel menu section); nothing while it is off. ?>
+
 	<?php
 	// FisHotel versions: every FisHotel build on this site, its folder and
 	// whether it is on (local reads only; whatever sections are on).

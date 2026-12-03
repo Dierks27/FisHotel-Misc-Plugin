@@ -50,6 +50,8 @@ if ( empty( $fh_columns['tracking'] ) ) {
 		<span class="version-badge">v<?php echo esc_html( FISHOTEL_MISC_VERSION ); ?></span>
 	</div>
 
+	<?php do_action( 'fishotel_today_after_header' ); // The "Where is it?" box (One FisHotel menu section); nothing while it is off. ?>
+
 	<nav class="fh-today-tabs">
 		<a class="fh-today-tab is-active" href="<?php echo esc_url( Admin::page_url() ); ?>"><?php esc_html_e( 'Today', 'fishotel-misc-plugin' ); ?></a>
 		<?php if ( ! empty( $can_settings ) ) : ?>
