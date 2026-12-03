@@ -2394,6 +2394,19 @@ a.fh-cr-oninvoice:focus {
 	border-left-color: #13808a;
 }
 
+/* In a tank card's badge column the long words take two rows ("ON INVOICE" /
+   "(UNPAID)"), so the column stays as narrow as RESERVED and the other
+   lines keep their names. */
+.fh-cr-cardline__state .fh-cr-badge--invoiced {
+	display: inline-block;
+	max-width: 7.5em;
+	white-space: normal;
+	text-align: center;
+	line-height: 1.25;
+	padding-top: 2px;
+	padding-bottom: 2px;
+}
+
 /* An opened line's group: its own tag on its own row, wrapping like any words (not a nowrap link). */
 .fh-cr-cardline__groups a.fh-cr-oninvoice {
 	display: block;

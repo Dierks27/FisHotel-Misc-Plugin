@@ -403,6 +403,8 @@ check( '… its second badge sits under the row, not in the badge column (the ca
 $admin_css = (string) file_get_contents( FISHOTEL_MISC_PATH . 'includes/sections/clean-room/css/clean-room-admin.css' );
 check( 'the stylesheet: the badge, the tinted row, the tag (dark Board) and the tag on the light product screen', 1 === preg_match( '/\.fh-cr-badge--invoiced\s*\{/', $admin_css ) && 1 === preg_match( '/\.fh-cr-cardline\.is-invoiced\s*\{/', $admin_css ) && 1 === preg_match( '/\.fh-cr-oninvoice\s*\{/', $admin_css ) && 1 === preg_match( '/\.fh-cr-metabox \.fh-cr-oninvoice\s*\{/', $admin_css ) );
 
+check( '… and in a tank card\'s badge column ON INVOICE (UNPAID) takes two rows, so the column stays narrow', 1 === preg_match( '/\.fh-cr-cardline__state \.fh-cr-badge--invoiced\s*\{[^}]*max-width:[^}]*white-space:\s*normal/', $admin_css ) );
+
 // The Stays tab.
 $tab            = 'stays';
 $can_settings   = false;

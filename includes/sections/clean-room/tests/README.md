@@ -1203,7 +1203,7 @@ system temp directory (`FH_TEST_TMP` overrides).
   The phone's code never asks for the Admin class (not loaded outside wp-admin: a fatal error found on the throwaway site). As rendered: the Board (the chip, the tinted line, the linked tag),
   the Stays tab's State column, the product box ("0 for sale · 1 on an
   unpaid invoice", "None left to sell", the warning) and the
-  stylesheet; a line's second badge sits under its row so the card's columns keep their width. 57 checks. The real lookup is
+  stylesheet; a line's second badge sits under its row and ON INVOICE (UNPAID) takes two rows there, so the card's columns keep their width. 58 checks. The real lookup is
   `includes/sections/invoices/tests/stay-holds-test.php`.
 - **holds-test.php** — reserved BY HAND, the pure rules (`Holds`): a
   hold made only from fish **ready** (more than ready refused saying how
