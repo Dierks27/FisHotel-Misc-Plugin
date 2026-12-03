@@ -386,7 +386,7 @@ $two = array(
 );
 $bs  = method_exists( Board_Lines::class, 'badge_stay' ) ? Board_Lines::badge_stay( $two ) : array();
 check_same( 'a line\'s badge is worked out from the line: fish alive and reserved summed (each group capped at its fish alive: 1 + 1), the first group\'s other fields', array( 3, 2, 73 ), array( $bs['qty_live'] ?? null, $bs['reserved'] ?? null, $bs['id'] ?? null ) );
-check( '… and the card line draws its badge from it', false !== strpos( (string) file_get_contents( FISHOTEL_MISC_PATH . 'includes/sections/clean-room/views/board-lines.php' ), 'Admin::badge_html( Board_Lines::badge_stay( $fh_line ), false )' ) );
+check( '… and the card line draws its badge from it', false !== strpos( (string) file_get_contents( FISHOTEL_MISC_PATH . 'includes/sections/clean-room/views/board-lines.php' ), 'Admin::badge_html( Board_Lines::badge_stay( $fh_line ), false, false )' ) );
 
 // 7.4 The Board's washed row (section 6's Board).
 $li = static function ( $species ) use ( $board ) {
