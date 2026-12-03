@@ -209,6 +209,7 @@ class Line_Dates_Shop {
 				'name'     => (string) ( $line['name'] ?? '' ),
 				'groups'   => $groups,
 				'linked'   => ! Line_Dates::held_whole( $line ),
+				'fish'     => isset( $line['link'] ) && is_array( $line['link'] ) ? $line['link'] : array(),
 				'left'     => Reserve::left( (array) ( $facts['signals'] ?? array() ), (int) ( $line['item_id'] ?? 0 ) ),
 				'note'     => Reserve::note( $order_id, (string) $line['ref'] ),
 				'delivery' => $delivery,
@@ -357,6 +358,7 @@ class Line_Dates_Shop {
 					'name'     => $pair['name'], // As the JSON has it: Line_Dates::name() reads it as the theme does.
 					'groups'   => $groups,
 					'linked'   => true,
+					'fish'     => array( 'product_id' => (int) ( $line['product_id'] ?? 0 ) ),
 					'left'     => false,
 					'note'     => '',
 					'delivery' => '',
@@ -370,7 +372,8 @@ class Line_Dates_Shop {
 	 * Lines with their groups → their answers: the groups read once for
 	 * all of them.
 	 *
-	 * @param array $lines    Key => { name, groups (stay id => fish), left, note }.
+	 * @param array $lines    Key => { name, groups (stay id => fish), linked, fish (the line's link: the
+	 *                        fish it was built for), left, note, delivery }.
 	 * @param array $settings Settings.
 	 * @return array Key => Line_Dates::answer() (a line with nothing to say is left out).
 	 */
@@ -408,7 +411,7 @@ class Line_Dates_Shop {
 			$moves[ (int) ( $event['stay_id'] ?? 0 ) ][] = $event;
 		}
 		$relaid = Public_Store::relaid( $tanks );
-		$plans  = self::plans( $store, $stays, $tanks );
+		$plan   = self::plan_context( $store, $tanks );
 		// Where the fish came from: the fish orders' "Origin", one column read once — only while the
 		// owner shows it (Clean Room settings), else never read at all.
 		$origins = array();
@@ -419,7 +422,8 @@ class Line_Dates_Shop {
 		foreach ( $lines as $line ) {
 			$left = $left || ! empty( $line['left'] );
 		}
-		$sold = $left ? self::sold_days( (array) $store->order_events( array_keys( $stays ) ), $tz ) : array();
+		$sold  = $left ? self::sold_days( (array) $store->order_events( array_keys( $stays ) ), $tz ) : array();
+		$notes = $left ? self::sale_notes( (array) $store->sale_note_events( array_keys( $stays ) ), $tz ) : array();
 
 		$days     = Public_Facts::days();
 		$now      = time();
@@ -447,6 +451,10 @@ class Line_Dates_Shop {
 					$answers[] = null; // Only linked, and the group has fewer fish than the line: not all of them are there.
 					continue;
 				}
+				if ( ! Line_Dates::same_fish( (array) ( $line['fish'] ?? array() ), $stay ) ) {
+					$answers[] = null; // Re-identified as another fish since the line was linked to it.
+					continue;
+				}
 				$product = (int) ( $stay['product_id'] ?? 0 );
 				if ( $product > 0 && ! isset( $moments[ $product ] ) ) {
 					$moments[ $product ] = function_exists( 'get_post_meta' ) ? (int) get_post_meta( $product, Public_Facts::RELEASE_META, true ) : 0;
@@ -455,10 +463,16 @@ class Line_Dates_Shop {
 				$cleared = Public_Facts::is_day( $stay['cleared_date'] ?? null ) ? (string) $stay['cleared_date'] : '';
 				$own     = (array) ( $moves[ (int) $id ] ?? array() );
 				$tidy    = isset( $clean[ (int) $id ] );
-				$places[] = $origins[ (int) $id ] ?? '';
+				$places[] = array( (string) ( $stay['checkin_date'] ?? '' ), count( $places ), $origins[ (int) $id ] ?? '' );
+				$sold_on = (string) ( $sold[ (string) $line['note'] ][ (int) $id ] ?? '' );
+				// A line that has left: the plan its group followed and its sale day as they stood the day
+				// its fish went (the tank it was in then, the sale-day notes written by then).
+				$then    = ! empty( $line['left'] ) && Public_Facts::is_day( $sold_on );
+				$tank_id = $then ? self::tank_on( $own, $sold_on, $tz, (int) ( $stay['tank_id'] ?? 0 ) ) : (int) ( $stay['tank_id'] ?? 0 );
+				$more    = $then ? array( 'sale_then' => self::sale_on( (array) ( $notes[ (int) $id ] ?? array() ), $sold_on, $stay ) ) : array();
 				$answers[] = Line_Dates::group(
 					$stay,
-					array(
+					$more + array(
 						'today'      => $today,
 						'days'       => $days,
 						'clean'      => $tidy,
@@ -468,13 +482,20 @@ class Line_Dates_Shop {
 						'moment_day' => $moment > $now ? Public_Facts::site_day( $moment, $tz ) : '',
 						'window_end' => Public_Facts::add_days( $today, Public_Facts::WINDOW_DAYS ),
 						'left'       => ! empty( $line['left'] ),
-						'sold_day'   => (string) ( $sold[ (string) $line['note'] ][ (int) $id ] ?? '' ),
+						'sold_day'   => $sold_on,
 						'delivery'   => (string) ( $line['delivery'] ?? '' ),
-						'finished_plan' => (string) ( $plans[ (int) $id ] ?? '' ),
+						'finished_plan' => self::plan_for( $plan, $stay, $tank_id ),
 					)
 				);
 			}
-			$answer = Line_Dates::answer( $line['name'], Line_Dates::combine( $answers ), $places );
+			// The places in check-in order (the reservation's order is the Board's, not the fish's).
+			usort(
+				$places,
+				static function ( $x, $y ) {
+					return '' === $x[0] || '' === $y[0] || $x[0] === $y[0] ? $x[1] - $y[1] : strcmp( $x[0], $y[0] );
+				}
+			);
+			$answer = Line_Dates::answer( $line['name'], Line_Dates::combine( $answers ), array_column( $places, 2 ) );
 			if ( null !== $answer ) {
 				$out[ $key ] = $answer;
 			}
@@ -483,35 +504,15 @@ class Line_Dates_Shop {
 	}
 
 	/**
-	 * The planned Finished QT day of each group not cleared yet: check-in
-	 * + the "Move to the Clean Room" step of the plan it follows —
-	 *
-	 *   in a temporary tank with a setup: that setup's own steps, counted
-	 *   from the setup's start day;
-	 *   else the plan its tank's building runs (Settings → Layout: the
-	 *   building's schedule, else the default plan);
-	 *   no tank known (the records cannot say): the default plan, the one
-	 *   a building without its own runs.
-	 *
-	 * The buildings are read only when some group still needs this.
+	 * What working out a group's plan needs, read once: the plans
+	 * (Settings → Protocols), the tanks by id, the buildings by id.
 	 *
 	 * @param object  $store Store.
-	 * @param array[] $stays Stay id => hydrated stay.
 	 * @param array[] $tanks Store::tanks() (slots with their setup).
-	 * @return array<int, string> Stay id => Y-m-d ('' = no plan applies).
+	 * @return array{protocols: array, tanks: array, buildings: array}
 	 */
-	private static function plans( $store, array $stays, array $tanks ) {
-		$open = array();
-		foreach ( $stays as $id => $stay ) {
-			if ( ! Public_Facts::is_day( $stay['cleared_date'] ?? null ) && Public_Facts::is_day( $stay['checkin_date'] ?? null ) ) {
-				$open[ (int) $id ] = $stay;
-			}
-		}
-		if ( ! $open ) {
-			return array();
-		}
-		$protocols = Settings::protocols();
-		$by_tank   = array();
+	private static function plan_context( $store, array $tanks ) {
+		$by_tank = array();
 		foreach ( $tanks as $tank ) {
 			if ( is_array( $tank ) && isset( $tank['id'] ) ) {
 				$by_tank[ (int) $tank['id'] ] = $tank;
@@ -523,29 +524,136 @@ class Line_Dates_Shop {
 				$buildings[ (int) $building['id'] ] = $building;
 			}
 		}
-		$default = (array) ( $protocols['templates'][ $protocols['default'] ] ?? array() );
-		$out     = array();
-		foreach ( $open as $id => $stay ) {
-			$tank = $by_tank[ (int) ( $stay['tank_id'] ?? 0 ) ] ?? null;
+		return array(
+			'protocols' => Settings::protocols(),
+			'tanks'     => $by_tank,
+			'buildings' => $buildings,
+		);
+	}
+
+	/**
+	 * The planned Finished QT day of a group in a tank (Line_Dates::
+	 * finished_plan()): check-in + the move step (else the end) of the
+	 * plan it follows —
+	 *
+	 *   in a temporary tank with a setup: that setup's own steps, counted
+	 *   from the setup's start day;
+	 *   else the plan its tank's building runs (Settings → Layout: the
+	 *   building's schedule, else the default plan);
+	 *   no tank known (the records cannot say): the default plan, the one
+	 *   a building without its own runs.
+	 *
+	 * Worked out for every group, cleared or not: a line that left before
+	 * its group was cleared still shows the day planned then.
+	 *
+	 * @param array $ctx     plan_context().
+	 * @param array $stay    Hydrated stay.
+	 * @param int   $tank_id The tank it was in (now, or on the day its fish went).
+	 * @return string Y-m-d ('' = no plan gives a day).
+	 */
+	private static function plan_for( array $ctx, array $stay, $tank_id ) {
+		if ( ! Public_Facts::is_day( $stay['checkin_date'] ?? null ) ) {
+			return '';
+		}
+		$protocols = (array) $ctx['protocols'];
+		$tank      = $ctx['tanks'][ (int) $tank_id ] ?? null;
+		$plan      = array(
+			'steps' => (array) ( $protocols['templates'][ $protocols['default'] ?? '' ] ?? array() ),
+			'start' => '',
+		);
+		if ( is_array( $tank ) && Layout::is_slot( $tank ) && ! empty( $tank['setup'] ) && is_array( $tank['setup'] ) ) {
 			$plan = array(
-				'steps' => $default,
+				'steps' => (array) ( $tank['setup']['steps'] ?? array() ),
+				'start' => (string) ( $tank['setup']['start_date'] ?? '' ),
+			);
+		} elseif ( is_array( $tank ) ) {
+			$building = $ctx['buildings'][ (int) ( $tank['building_id'] ?? 0 ) ] ?? array();
+			$plan     = array(
+				'steps' => Protocol::steps_for( is_array( $building ) ? $building : array(), $protocols ),
 				'start' => '',
 			);
-			if ( is_array( $tank ) && Layout::is_slot( $tank ) && ! empty( $tank['setup'] ) && is_array( $tank['setup'] ) ) {
-				$plan = array(
-					'steps' => (array) ( $tank['setup']['steps'] ?? array() ),
-					'start' => (string) ( $tank['setup']['start_date'] ?? '' ),
-				);
-			} elseif ( is_array( $tank ) ) {
-				$building = $buildings[ (int) ( $tank['building_id'] ?? 0 ) ] ?? array();
-				$plan     = array(
-					'steps' => Protocol::steps_for( is_array( $building ) ? $building : array(), $protocols ),
-					'start' => '',
-				);
+		}
+		return (string) Line_Dates::finished_plan( (string) $stay['checkin_date'], $plan );
+	}
+
+	/**
+	 * The tank a group was in on a site day, from its moves: the tank the
+	 * last move on or before that day went to; else the tank the first
+	 * later move came from; else the tank it is in now.
+	 *
+	 * @param array[]       $moves Its move events (Store::move_events()), oldest first.
+	 * @param string        $day   Y-m-d.
+	 * @param \DateTimeZone $tz    Site zone.
+	 * @param int           $now   The tank it is in now.
+	 * @return int
+	 */
+	public static function tank_on( array $moves, $day, \DateTimeZone $tz, $now ) {
+		$before = 0;
+		$after  = 0;
+		foreach ( Replay::sort_events( $moves ) as $move ) {
+			$on = Public_Facts::utc_day( (string) ( $move['event_at'] ?? '' ), $tz );
+			if ( '' === $on ) {
+				continue;
 			}
-			$out[ $id ] = (string) Line_Dates::finished_plan( (string) $stay['checkin_date'], $plan );
+			if ( strcmp( $on, (string) $day ) <= 0 ) {
+				$before = (int) ( $move['to_tank_id'] ?? 0 ) > 0 ? (int) $move['to_tank_id'] : $before;
+			} elseif ( 0 === $after ) {
+				$after = (int) ( $move['from_tank_id'] ?? 0 ) > 0 ? (int) $move['from_tank_id'] : -1;
+			}
+		}
+		if ( $before > 0 ) {
+			return $before;
+		}
+		return $after > 0 ? $after : (int) $now;
+	}
+
+	/**
+	 * The sale-day notes of each group in the order they were written:
+	 * stay id => [ [ site day written, the day it set ('' = cleared) ] … ].
+	 * A note with a date that is no day is left out, as the replay does.
+	 *
+	 * @param array[]       $events Store::sale_note_events().
+	 * @param \DateTimeZone $tz     Site zone.
+	 * @return array<int, array>
+	 */
+	public static function sale_notes( array $events, \DateTimeZone $tz ) {
+		$out = array();
+		foreach ( Replay::sort_events( $events ) as $event ) {
+			$note = (string) ( $event['note'] ?? '' );
+			if ( 'note' !== (string) ( $event['type'] ?? '' ) || 0 !== strpos( $note, Replay::NOTE_SALE_READY ) ) {
+				continue;
+			}
+			$value = trim( substr( $note, strlen( Replay::NOTE_SALE_READY ) ) );
+			$on    = Public_Facts::utc_day( (string) ( $event['event_at'] ?? '' ), $tz );
+			if ( '' === $on || ( '' !== $value && ! Public_Facts::is_day( $value ) ) ) {
+				continue;
+			}
+			$out[ (int) ( $event['stay_id'] ?? 0 ) ][] = array( $on, $value );
 		}
 		return $out;
+	}
+
+	/**
+	 * A group's sale day as it stood on a site day: its own day from the
+	 * last note written on or before it (none, or one that cleared it:
+	 * its fish order's day, which keeps no history), '' when neither.
+	 *
+	 * @param array  $notes sale_notes() of the group.
+	 * @param string $day   Y-m-d.
+	 * @param array  $stay  Hydrated stay (batch_sale_date).
+	 * @return string Y-m-d or ''.
+	 */
+	public static function sale_on( array $notes, $day, array $stay ) {
+		$own = '';
+		foreach ( $notes as $note ) {
+			if ( strcmp( (string) $note[0], (string) $day ) <= 0 ) {
+				$own = (string) $note[1];
+			}
+		}
+		if ( '' !== $own ) {
+			return $own;
+		}
+		return Public_Facts::is_day( $stay['batch_sale_date'] ?? null ) ? (string) $stay['batch_sale_date'] : '';
 	}
 
 	/**
@@ -564,6 +672,34 @@ class Line_Dates_Shop {
 			return array();
 		}
 		$out = Line_Dates::origins( (array) ( $lists['origins'] ?? array() ) );
+		natcasesort( $out );
+		return array_values( $out );
+	}
+
+	/**
+	 * The origins customers never read because they are a box or a
+	 * section, not a place (Line_Dates::ORIGIN_LABEL) — the Settings tab
+	 * lists them under the others so the owner can put a place there.
+	 *
+	 * @param object|null $store Store (null = the real one).
+	 * @return string[]
+	 */
+	public static function origin_hidden( $store = null ) {
+		$store = null !== $store ? $store : self::store();
+		try {
+			$lists = (array) $store->order_pick_lists();
+		} catch ( \Throwable $e ) {
+			return array();
+		}
+		$out = array();
+		foreach ( (array) ( $lists['origins'] ?? array() ) as $raw ) {
+			$text = Line_Dates::origin_text( $raw );
+			$key  = function_exists( 'mb_strtolower' ) ? mb_strtolower( $text, 'UTF-8' ) : strtolower( $text );
+			if ( '' !== $text && Line_Dates::is_label( $text ) && ! isset( $out[ $key ] ) ) {
+				$out[ $key ] = Line_Dates::short( $text, Line_Dates::ORIGIN_MAX );
+			}
+		}
+		$out = array_values( $out );
 		natcasesort( $out );
 		return array_values( $out );
 	}

@@ -1556,6 +1556,23 @@ system temp directory (`FH_TEST_TMP` overrides).
   nothing; a breaking store is caught; ShipTracker read once per order,
   the fish meta primed in one call; `stays_by_ids()` caps at 500 groups
   and trusts the installed table version (no SHOW TABLES).
+  Section 17 (review of the three days): a cleared day before the
+  check-in is no Finished QT day; the first move step by day; a renamed
+  move step ("Move to CR"); Trifecta's day = the end of its plan; a plan
+  of feeding alone gives none; a setup started before the fish came
+  counts from the check-in; a sale day typed before the check-in gives
+  the suggested day; a shipped line keeps the days of the day it went
+  (pure, and on the records: cleared and its sale day moved after it
+  shipped — the same days, the sale-day notes read once); a group with
+  no Ready day leaves the line none; never a day both reached and
+  planned; origins: a script's text dropped, box and section labels
+  hidden (`origin_hidden()` lists them), a long place cut at a word with
+  "…", listed in check-in order, the setting missing from the settings
+  = on; a temporary tank's setup, no tank → the default plan; a
+  re-identified group gives no dates; `stay_origins()` selects only the
+  origin, never the supplier, at most 500 groups; `sale_note_events()`
+  one query; the Settings tab escapes both lists;
+  `fishotel_cleanroom_dates_shown()` on / off / section off.
 - **medications-admin.test.js** — the pure parts of
   `js/medications-admin.js`: what 100 gallons take at a rate (the
   editor's hint), the rates the Board's Calculator offers, its sum.

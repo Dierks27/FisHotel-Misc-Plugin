@@ -93,9 +93,18 @@ class Line_Dates {
 	const ORIGIN_MAX = 40;
 
 	/**
-	 * A plan step that moves the fish into the Clean Room: quarantine ends.
+	 * A plan step that moves the fish into the Clean Room: quarantine ends
+	 * ("Move to the Clean Room", "Bath, then move into the clean room",
+	 * "Move to CR" — any case, any step the owner names that way).
 	 */
-	const MOVE_STEP = '/\bmove\s+(?:in)?to\s+the\s+clean\s+room\b/i';
+	const MOVE_STEP = '/\bmov(?:e|es|ed|ing)\b.*\b(?:clean\s*room|CR)\b/i';
+
+	/**
+	 * Origins that are a box or a section, not a place: the order import
+	 * also fills the "Origin" field from a sheet's "box/section" column
+	 * ("BOX NO 3", "Box 12", "Section B", "#7", "12"). Never shown.
+	 */
+	const ORIGIN_LABEL = '/^(?:(?:box|bx|section|sect|sec)\b|box\s*\/\s*section\b|[\d\s#.\/\-]+$)/i';
 
 	/* ============================================================== */
 	/*  A line → its groups                                            */
@@ -161,7 +170,9 @@ class Line_Dates {
 	 *                    stayed (it stayed in clean water since it was cleared), relaid, cs (its product's
 	 *                    Coming Soon moment is ahead), moment_day, window_end, left (this line has left
 	 *                    the building), sold_day (the site day this line's fish came out of the group;
-	 *                    '' = not known).
+	 *                    '' = not known), sale_then (with sold_day: the group's sale day as it stood
+	 *                    that day, '' = none; left out = the sale day now), finished_plan (the planned
+	 *                    Finished QT day, Line_Dates_Shop: as it stood on the day a left line went).
 	 * @return array{state: string, checkin: string, expected: string|null, released: string|null}|null
 	 */
 	public static function group( array $stay, array $ctx ) {
@@ -177,12 +188,20 @@ class Line_Dates {
 		$cleared = Public_Facts::is_day( $stay['cleared_date'] ?? null ) ? (string) $stay['cleared_date'] : '';
 		$left    = ! empty( $ctx['left'] );
 		$sold    = Public_Facts::is_day( $ctx['sold_day'] ?? null ) ? (string) $ctx['sold_day'] : '';
-		// The planned days, shown while a day has not come (see days()).
+		if ( $left && '' !== $sold && array_key_exists( 'sale_then', $ctx ) ) {
+			// The line has left: the sale day as it stood on the day it went ('' = none was set then),
+			// never one typed after the fish were gone.
+			$rd = Public_Facts::is_day( $ctx['sale_then'] ) ? (string) $ctx['sale_then'] : '';
+		}
+		$suggested = Public_Facts::is_day( $stay['sale_ready_suggested'] ?? null ) ? (string) $stay['sale_ready_suggested'] : '';
+		// The planned days, shown while a day has not come (see days()). Never a day before the fish
+		// arrived: a sale day typed before the check-in gives way to the suggested day.
+		$set  = '' !== $rd && strcmp( $rd, $checkin ) >= 0 ? $rd : '';
 		$plan = array(
 			'checkin' => $checkin,
 			'cleared' => $cleared,
-			'finish'  => Public_Facts::is_day( $ctx['finished_plan'] ?? null ) ? (string) $ctx['finished_plan'] : '',
-			'ready'   => '' !== $rd ? $rd : ( Public_Facts::is_day( $stay['sale_ready_suggested'] ?? null ) ? (string) $stay['sale_ready_suggested'] : '' ),
+			'finish'  => Public_Facts::is_day( $ctx['finished_plan'] ?? null ) && strcmp( (string) $ctx['finished_plan'], $checkin ) >= 0 ? (string) $ctx['finished_plan'] : '',
+			'ready'   => '' !== $set ? $set : ( '' !== $suggested && strcmp( $suggested, $checkin ) >= 0 ? $suggested : '' ),
 		);
 
 		// The line has left and the record of its fish coming out of this group is written: what was
@@ -300,22 +319,75 @@ class Line_Dates {
 	}
 
 	/**
+	 * The day a plan ends, for a plan with no move step (Trifecta, a plan
+	 * of the owner's own): the last day any of its steps runs — a step
+	 * done once on its day, a repeated one until its last day. The daily
+	 * feeding and a repeat with no last day are left out (they never end);
+	 * 0 when nothing is left.
+	 *
+	 * @param array $steps Protocol steps.
+	 * @return int
+	 */
+	public static function plan_end( array $steps ) {
+		$end = 0;
+		foreach ( $steps as $step ) {
+			if ( ! is_array( $step ) || 'feed' === (string) ( $step['kind'] ?? '' ) ) {
+				continue;
+			}
+			$day   = (int) ( $step['day'] ?? 0 );
+			$every = (int) ( $step['every'] ?? 0 );
+			$until = isset( $step['until'] ) && null !== $step['until'] ? (int) $step['until'] : null;
+			if ( $every > 0 && null === $until ) {
+				continue;
+			}
+			$last = $every > 0 ? max( $day, (int) $until ) : $day;
+			$end  = max( $end, $last );
+		}
+		return $end;
+	}
+
+	/**
 	 * The planned Finished QT day of a group: the day of its plan's move
-	 * step, counted from the plan's own day 1 (a temporary tank's setup
-	 * starts on its own day; else the check-in day). Null when the plan has
-	 * no move step or the day cannot be counted.
+	 * step (else the day its plan ends, plan_end()), counted from the
+	 * plan's own day 1 — a temporary tank's setup starts on its own day,
+	 * else the check-in day. Never a day before the fish arrived: a setup
+	 * that started so long before the check-in that the day would fall
+	 * before it is counted from the check-in instead. Null when the plan
+	 * gives no day or the check-in is not known.
 	 *
 	 * @param string $checkin Y-m-d.
 	 * @param array  $plan    steps (Protocol steps), start (Y-m-d or '' = the check-in day).
 	 * @return string|null Y-m-d.
 	 */
 	public static function finished_plan( $checkin, array $plan ) {
-		$start = Public_Facts::is_day( $plan['start'] ?? null ) ? (string) $plan['start'] : ( Public_Facts::is_day( $checkin ) ? (string) $checkin : '' );
-		$day   = self::move_day( (array) ( $plan['steps'] ?? array() ) );
-		if ( '' === $start || $day <= 0 || ! Public_Facts::is_day( $checkin ) ) {
+		if ( ! Public_Facts::is_day( $checkin ) ) {
 			return null;
 		}
-		return Public_Facts::add_days( $start, $day - 1 );
+		$steps = (array) ( $plan['steps'] ?? array() );
+		$day   = self::move_day( $steps );
+		$day   = $day > 0 ? $day : self::plan_end( $steps );
+		if ( $day <= 0 ) {
+			return null;
+		}
+		$start = Public_Facts::is_day( $plan['start'] ?? null ) ? (string) $plan['start'] : (string) $checkin;
+		$out   = Public_Facts::add_days( $start, $day - 1 );
+		return strcmp( $out, (string) $checkin ) >= 0 ? $out : Public_Facts::add_days( (string) $checkin, $day - 1 );
+	}
+
+	/**
+	 * Whether a group still holds the fish a line was built for: false only
+	 * when both name a shop product and they differ (the group was
+	 * re-identified as another fish after the line was linked to it) — then
+	 * the group says nothing for that line, never another fish's days.
+	 *
+	 * @param array $line_fish The line's link (product_id: the fish it was built for; 0 = not known).
+	 * @param array $stay      Hydrated stay (product_id).
+	 * @return bool
+	 */
+	public static function same_fish( array $line_fish, array $stay ) {
+		$want = (int) ( $line_fish['product_id'] ?? 0 );
+		$have = (int) ( $stay['product_id'] ?? 0 );
+		return $want <= 0 || $have <= 0 || $want === $have;
 	}
 
 	/**
@@ -568,24 +640,67 @@ class Line_Dates {
 	}
 
 	/**
-	 * An origin as a customer reads it: plain words (tags dropped,
-	 * entities decoded, spaces folded, no control characters), at most
-	 * ORIGIN_MAX characters; '' for nothing (or anything not a word).
+	 * An origin as a customer reads it: plain words (a script's or a
+	 * style's text dropped with it, tags dropped, entities decoded, spaces
+	 * folded, no control characters), cut at a word with "…" to at most
+	 * ORIGIN_MAX characters (short()); '' for nothing, for anything not a
+	 * word, and for a box or section label (ORIGIN_LABEL: no place).
 	 *
 	 * @param mixed $raw The fish order's "Origin" field.
 	 * @return string
 	 */
 	public static function origin( $raw ) {
+		$text = self::origin_text( $raw );
+		return '' === $text || self::is_label( $text ) ? '' : self::short( $text, self::ORIGIN_MAX );
+	}
+
+	/**
+	 * An origin's plain words, whole (what origin() starts from; the
+	 * Settings tab names the values it hides by these).
+	 *
+	 * @param mixed $raw The fish order's "Origin" field.
+	 * @return string
+	 */
+	public static function origin_text( $raw ) {
 		if ( ! is_string( $raw ) ) {
 			return '';
 		}
-		$text = html_entity_decode( strip_tags( $raw ), ENT_QUOTES | ENT_HTML5, 'UTF-8' );
-		$text = trim( (string) preg_replace( '/[\x00-\x1F\x7F\s]+/u', ' ', $text ) );
-		if ( '' === $text ) {
-			return '';
+		$text = (string) preg_replace( '~<(script|style)\b[^>]*>.*?</\1\s*>~is', ' ', $raw );
+		$text = html_entity_decode( strip_tags( $text ), ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+		return trim( (string) preg_replace( '/[\x00-\x1F\x7F\s]+/u', ' ', $text ) );
+	}
+
+	/**
+	 * Whether an origin's words are a box or section label, not a place.
+	 *
+	 * @param string $text origin_text().
+	 * @return bool
+	 */
+	public static function is_label( $text ) {
+		return 1 === preg_match( self::ORIGIN_LABEL, trim( (string) $text ) );
+	}
+
+	/**
+	 * Words cut to at most $max characters: whole when they fit; else cut
+	 * at the last space in the second half, trailing joints dropped, and
+	 * "…" added (the theme cuts the same way, so it never cuts again).
+	 *
+	 * @param string $text Words.
+	 * @param int    $max  Characters.
+	 * @return string
+	 */
+	public static function short( $text, $max ) {
+		$text = (string) $text;
+		$len  = function_exists( 'mb_strlen' ) ? mb_strlen( $text, 'UTF-8' ) : strlen( $text );
+		if ( $len <= $max ) {
+			return $text;
 		}
-		$cut = function_exists( 'mb_substr' ) ? mb_substr( $text, 0, self::ORIGIN_MAX, 'UTF-8' ) : substr( $text, 0, self::ORIGIN_MAX );
-		return rtrim( (string) $cut );
+		$cut = function_exists( 'mb_substr' ) ? mb_substr( $text, 0, $max - 1, 'UTF-8' ) : substr( $text, 0, $max - 1 );
+		$sp  = function_exists( 'mb_strrpos' ) ? mb_strrpos( $cut, ' ', 0, 'UTF-8' ) : strrpos( $cut, ' ' );
+		if ( false !== $sp && $sp >= (int) floor( $max / 2 ) ) {
+			$cut = function_exists( 'mb_substr' ) ? mb_substr( $cut, 0, $sp, 'UTF-8' ) : substr( $cut, 0, $sp );
+		}
+		return rtrim( (string) $cut, " ,;:&/-" ) . "\u{2026}";
 	}
 
 	/**

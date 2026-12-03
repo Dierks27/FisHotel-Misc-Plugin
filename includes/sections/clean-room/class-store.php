@@ -2001,6 +2001,37 @@ class Store {
 	}
 
 	/**
+	 * The sale-day notes ("sale_ready:YYYY-MM-DD", "sale_ready:" = cleared)
+	 * of a set of stays, oldest first — what an invoice line that has left
+	 * reads to show the sale day as it stood on the day its fish went
+	 * (Line_Dates_Shop). One query on the stay_id key, at most 500 stays.
+	 *
+	 * @param int[] $stay_ids Stay ids.
+	 * @return array[] Hydrated events.
+	 */
+	public function sale_note_events( array $stay_ids ) {
+		$stay_ids = array_slice( array_values( array_unique( array_filter( array_map( 'intval', $stay_ids ), static function ( $id ) {
+			return $id > 0;
+		} ) ) ), 0, 500 );
+		if ( ! self::tables_exist() || ! $stay_ids ) {
+			return array();
+		}
+
+		global $wpdb;
+
+		try {
+			$rows = $wpdb->get_results(
+				self::event_select() . " WHERE e.stay_id IN (" . implode( ',', $stay_ids ) . ") AND e.type = 'note' AND e.note LIKE 'sale_ready:%' ORDER BY e.event_at ASC, e.id ASC LIMIT 10000", // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- integers only.
+				ARRAY_A
+			);
+		} catch ( \Throwable $e ) {
+			return array();
+		}
+
+		return array_map( array( self::class, 'hydrate_event' ), is_array( $rows ) ? $rows : array() );
+	}
+
+	/**
 	 * The `sold` events of a set of stays that an order wrote or that undo
 	 * one — what the reservation reads to write only the difference
 	 * (Reserve::written()). One query on the stay_id key.

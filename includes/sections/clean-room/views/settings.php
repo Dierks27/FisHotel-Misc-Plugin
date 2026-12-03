@@ -138,7 +138,10 @@ $fh_from_attr = Sizes::SOURCE_ATTRIBUTE === $fh_standard['source'];
 					<span class="slider"></span>
 				</label>
 			</div>
-			<?php $fh_origins = Line_Dates_Shop::origin_list( $store ); // What customers would read, each once. ?>
+			<?php
+			$fh_origins = Line_Dates_Shop::origin_list( $store ); // What customers would read, each once.
+			$fh_hidden  = Line_Dates_Shop::origin_hidden( $store ); // A box or section label: never shown.
+			?>
 			<div class="fh-cr-field fh-cr-field--row">
 				<div>
 					<span class="fh-cr-label"><?php esc_html_e( 'Show where fish came from (origin) to customers', 'fishotel-misc-plugin' ); ?></span>
@@ -150,7 +153,11 @@ $fh_from_attr = Sizes::SOURCE_ATTRIBUTE === $fh_standard['source'];
 						<?php else : ?>
 							<?php esc_html_e( 'no fish order has an origin yet.', 'fishotel-misc-plugin' ); ?>
 						<?php endif; ?>
-						<br><?php esc_html_e( 'The order import also fills this field from a sheet\'s origin, section or box/section column, so a box or section label can land here. If one is not a place, change it on that fish order.', 'fishotel-misc-plugin' ); ?>
+						<?php if ( $fh_hidden ) : ?>
+							<br><strong><?php esc_html_e( 'Never shown (a box or section, not a place):', 'fishotel-misc-plugin' ); ?></strong>
+							<?php echo esc_html( implode( ' · ', $fh_hidden ) ); ?>
+						<?php endif; ?>
+						<br><?php esc_html_e( 'The order import also fills this field from a sheet\'s origin, section or box/section column, so a box or section label can land here; those are never shown. A long place is cut at a word, with "…". If a value is not where the fish came from, change it on that fish order.', 'fishotel-misc-plugin' ); ?>
 					</p>
 				</div>
 				<label class="fishotel-misc-toggle">

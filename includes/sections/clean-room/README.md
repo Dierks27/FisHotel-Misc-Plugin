@@ -3568,23 +3568,50 @@ the theme draws both the same — only its title says "(planned)"):
 | Day | Came (by the records) | Still to come: the planned day |
 |---|---|---|
 | Received | the group's check-in day | — |
-| Finished QT | the group's cleared day, when it was cleared (on or after check-in) by today — for a line that left, by the day it went | check-in + the day of the "Move to the Clean Room" step (day 1 = check-in) of the plan the group follows: a temporary tank's setup (its own steps, from its own start day), else the plan its tank's building runs (Settings → Layout, else the default plan); no tank known → the default plan; a plan with no such step (Trifecta) → no day at all, never a guess |
-| Ready to ship | the sale day, when the fish page's strict rule says so (state `ready`, below) | the group's set day (its own, else its fish order's "Goes on sale"), else the suggested day (check-in + Sale-ready days); a Coming Soon fish in its observation week: its moment's day. Also a day already past when the records cannot vouch for it (the owner: no hole in the information) |
+| Finished QT | the group's cleared day, when it was cleared (on or after check-in) by today — for a line that left, by the day it went | check-in + the day of the plan's step that moves the fish into the Clean Room ("Move to the Clean Room", "Bath, then move to the Clean Room", "Move to CR"; the first one by day; day 1 = check-in) — a plan with no such step (Trifecta, a plan of the owner's own): the day the plan ends (its last step's last day; the daily feeding and a repeat with no end left out). The plan the group follows: a temporary tank's setup (its own steps, from its own start day — but never a day before the check-in: a setup started long before the fish came counts from the check-in), else the plan its tank's building runs (Settings → Layout, else the default plan); no tank known → the default plan. A plan that gives no day at all (feeding only) → no day, never a guess |
+| Ready to ship | the sale day, when the fish page's strict rule says so (state `ready`, below) | the group's set day (its own, else its fish order's "Goes on sale") — when it is not before the check-in — else the suggested day (check-in + Sale-ready days); a Coming Soon fish in its observation week: its moment's day. Also a day already past when the records cannot vouch for it (the owner: no hole in the information; see *Owner question* below) |
+
+**A line that has left** (shipped, completed, picked up) shows the days as
+they stood on the day its fish went, never what the group did after (review
+of the three days, finding 1): Finished QT is the cleared day only when the
+group was cleared by that day, else the planned day of the plan it followed
+in the tank it was in that day (from its moves); Ready to ship is the sale
+day only when the strict rule said ready that day, else the planned day from
+the sale-day notes written by that day (`Store::sale_note_events()`, read in
+one query and only when a line has left; the fish order's own "Goes on sale"
+keeps no history, so a change there after the fish went does show). A
+shipped line from a QT tank therefore shows its planned days, in the same
+look as every day.
+
+**Owner question (open):** a planned day that has passed while the fish is
+still in QT (the plan said 11-04, the group is not cleared on 12-02) shows
+as "Finished QT 11-04"; only its title says "(planned)", and phones show no
+title. The owner asked for all four pills always, in one look ("Don't even
+change it … I want the client to have" the information); the alternatives
+are to show a planned day only while it is ahead, or to word an overdue one
+differently.
 
 **Where the fish came from** (`origin`): the "Origin" of the fish order the
 group was checked in from (stays → order line → Fish orders), read by
 `Store::stay_origins()` — one query, that one column only. Shown while the
 setting **Show where fish came from (origin) to customers** is on (on by
 default; under it the Settings tab lists every origin customers would
-read). Cleaned by `Line_Dates::origin()`: tags dropped, spaces folded, at
-most 40 characters. A group with no fish order, or an order with no origin:
-nothing. What the field really holds: the owner types it on the fish order,
+read, and under that the values it never shows). Cleaned by
+`Line_Dates::origin()`: a script's or style's text dropped with its tags,
+tags dropped, spaces folded; a **box or section label is never shown**
+("BOX NO 3", "Box 12", "Section B", "box/section 4", "#7", a bare number —
+`Line_Dates::ORIGIN_LABEL`); cut at a word with "…" to at most 40
+characters (the theme cuts the same way, so it never cuts again). A group
+with no fish order, or an order with no origin: nothing. A line's places
+are listed in the order its groups were received. What the field really holds: the owner types it on the fish order,
 and the order import (Import lines) fills it from a sheet's `origin`,
 `section`, `country`, `origin / section` or `box/section` column, or a box
 heading such as "BOX NO 3 — <origin>"; box rates and remembered box shares
 are keyed by supplier + origin. So it is usually a place (a country,
-station or island), but it can be a box or section label: the list under
-the setting is there so the owner can see and fix those on the fish order.
+station or island), but it can be a box or section label: those are never
+shown, and the Settings tab names them under the setting (*Never shown (a
+box or section, not a place)*) so the owner can put a place on that fish
+order.
 
 **Which group a line is** (`Line_Dates::groups()`): its reservation
 (`_fh_stay`, or `_fh_stay_<n>` for a fish of a kept-whole invoice) when it
@@ -3600,7 +3627,10 @@ only the Invoices link counts: a JSON row is paired with the Invoices line
 it was written from (the same place in the list, as `Lines::theme_rows()`
 writes them — a discount is a row too — and the same name), else no entry;
 and a line only linked to a group that has fewer fish than the line (a
-link of 2 to a group of 1) gets nothing.
+link of 2 to a group of 1) gets nothing. A group re-identified as another
+fish after the line was linked to it (the line's link names one shop
+product, the group now another) says nothing for that line — never another
+fish's days (`Line_Dates::same_fish()`).
 
 **Once the invoice is bought** (the theme's `_fh_invoice_order_id`, else
 `_fh_invoice_pending_order_id`, names an order that is not cancelled or

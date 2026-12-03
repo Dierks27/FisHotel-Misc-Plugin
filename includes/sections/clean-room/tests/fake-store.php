@@ -810,6 +810,16 @@ class Fake_Store {
 		return Replay::sort_events( $out );
 	}
 
+	public function sale_note_events( array $stay_ids ) {
+		$out = array();
+		foreach ( $this->events as $row ) {
+			if ( 'note' === (string) $row['type'] && 0 === strpos( (string) $row['note'], 'sale_ready:' ) && in_array( (int) $row['stay_id'], array_map( 'intval', $stay_ids ), true ) ) {
+				$out[] = $this->event_row( $row );
+			}
+		}
+		return Replay::sort_events( $out );
+	}
+
 	public function order_ids_shipped_since( $since_utc ) {
 		$out = array();
 		foreach ( $this->events as $row ) {

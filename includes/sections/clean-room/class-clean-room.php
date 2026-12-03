@@ -716,6 +716,23 @@ namespace FisHotel\Misc\Sections\Clean_Room {
 		}
 
 		/**
+		 * Whether the quarantine dates are shown (see
+		 * fishotel_cleanroom_dates_shown()).
+		 *
+		 * @return bool
+		 */
+		public static function dates_shown() {
+			if ( ! self::$booted ) {
+				return false;
+			}
+			try {
+				return (bool) Public_Store::enabled( Settings::get() );
+			} catch ( \Throwable $e ) {
+				return false;
+			}
+		}
+
+		/**
 		 * The quarantine days of an invoice product's fish lines (see
 		 * fishotel_cleanroom_invoice_dates()) — null as order_dates().
 		 *
@@ -858,7 +875,8 @@ namespace {
 		/**
 		 * The quarantine days of the customer's OWN fish on an order's
 		 * invoice lines — what the theme prints beside each line of an
-		 * invoice on the order pages, in the e-mails and on the PDF. Each
+		 * invoice on the WEBSITE (order pages, invoice page, cart, checkout;
+		 * never in an e-mail or the PDF). Each
 		 * line speaks of the tank group(s) that line itself is in (its
 		 * reservation, else the group the invoice was built from in the
 		 * Invoices section), never of other fish of that kind.
@@ -925,6 +943,22 @@ namespace {
 		 */
 		function fishotel_cleanroom_invoice_dates( $invoice_product_id ) {
 			return \FisHotel\Misc\Sections\Clean_Room\Clean_Room::invoice_dates( (int) $invoice_product_id );
+		}
+	}
+
+	if ( ! function_exists( 'fishotel_cleanroom_dates_shown' ) ) {
+		/**
+		 * Whether the quarantine dates are shown to customers: the Clean
+		 * Room section on and "Show real quarantine dates on fish pages"
+		 * ticked. Reads the autoloaded settings only (no query). The theme
+		 * asks it to word the cart's pill as the rest of the site ("Finished
+		 * QT" while the dates are shown, its old words while they are not).
+		 * Guard it with function_exists() (Misc 0.46.28 and later).
+		 *
+		 * @return bool
+		 */
+		function fishotel_cleanroom_dates_shown() {
+			return \FisHotel\Misc\Sections\Clean_Room\Clean_Room::dates_shown();
 		}
 	}
 
