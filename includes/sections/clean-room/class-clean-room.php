@@ -884,14 +884,18 @@ namespace {
 		 *
 		 * A line answer, exactly these keys in this order:
 		 *
-		 *   [ 'name'             => string,   the line's own name (the theme checks it)
-		 *     'state'            => 'released' | 'in_quarantine' | 'checked_in',
-		 *     'checked_in'       => [ 'Y-m-d', ... ],  every check-in day, oldest first (at least one)
-		 *     'expected_release' => 'Y-m-d' | null,    in_quarantine only, when the records say it
-		 *     'released_on'      => 'Y-m-d' | null ]   released only
+		 *   [ 'name'                => string,   the line's own name (the theme checks it)
+		 *     'state'               => 'ready' | 'in_quarantine' | 'checked_in',
+		 *     'checked_in'          => [ 'Y-m-d', ... ],  Received: every check-in day, oldest first (at least one)
+		 *     'finished_qt'         => 'Y-m-d' | null,    Finished QT: the cleared day — or
+		 *     'finished_qt_planned' => 'Y-m-d' | null,    the planned day (never both)
+		 *     'ready'               => 'Y-m-d' | null,    Ready to ship: the sale day (state 'ready') — or
+		 *     'ready_planned'       => 'Y-m-d' | null,    the planned day
+		 *     'origin'              => [ string, ... ] ]  where the fish came from ([] = nothing to say)
 		 *
 		 * Nothing else: no group, tank, batch, supplier, cost, count, order
-		 * or customer. Worked out at every call (once per request), so a
+		 * or customer (the origin is the fish order's "Origin" alone, and
+		 * only while the setting shows it). Worked out at every call (once per request), so a
 		 * changed date, a swap, a death or a refund shows at once.
 		 *
 		 * @param int $order_id Order id.

@@ -1501,7 +1501,18 @@ system temp directory (`FH_TEST_TMP` overrides).
   two columns up to the badge, on a wide one its own; a long size is cut
   in its column; the ▸ that says a line opens hangs in the card's margin
   and takes no room from the name.
-- **line-dates-test.php** — the invoice line dates (0.46.28,
+- **line-dates-test.php** — the invoice line dates (0.46.28; sections
+  13–16: the three days and the origin — the plan's "Move to the Clean
+  Room" day for each seeded plan, a setup counted from its own start, a
+  plan with no move; each group's Finished QT and Ready to ship as came /
+  planned (in a QT tank, a sale day short of 28 days, no sale day, the
+  records cannot vouch, a Coming Soon fish, no plan, shipped before and
+  after its days, cleared only after it went, a closed group); a line over
+  two groups (the latest days, planned unless every group got there); the
+  eight answer keys; origins cleaned and distinct; on an order: two
+  origins, none, one, the setting off (never read), nothing private, no
+  "release" in any answer, the building's plan changed to 14 Day CF and to
+  Trifecta; the setting on by default and its list;
   `Line_Dates`, `Line_Dates_Shop`, `fishotel_cleanroom_order_dates()` /
   `fishotel_cleanroom_invoice_dates()`): one group judged — released
   (the fish page's strict rule), a Coming Soon observation, a QT tank

@@ -10,10 +10,13 @@
  *              (Reserve_Shop::facts(): the shop's lines, the Invoices
  *              link, ShipTracker's shipments), the invoice's own fish
  *              lines only; then the groups they are in, in ONE read
- *              (Store::stays_by_ids()), the tanks, the groups' moves and
- *              — only when a line has left — the events that took its
- *              fish out. About six to eight queries, whatever the number
- *              of lines.
+ *              (Store::stays_by_ids()), the tanks, the groups' moves, the
+ *              buildings (which plan each group follows, for its planned
+ *              Finished QT day), the origins of their fish orders (only
+ *              that one column, and only while the owner's setting shows
+ *              it) and — only when a line has left — the events that took
+ *              its fish out. About eight to ten queries, whatever the
+ *              number of lines.
  *   an invoice not bought yet: the Invoices section's lines
  *              (fishotel_invoices_lines_for_product()) paired with the
  *              product's `_fh_invoice_lines` JSON rows, then the same
@@ -405,6 +408,13 @@ class Line_Dates_Shop {
 			$moves[ (int) ( $event['stay_id'] ?? 0 ) ][] = $event;
 		}
 		$relaid = Public_Store::relaid( $tanks );
+		$plans  = self::plans( $store, $stays, $tanks );
+		// Where the fish came from: the fish orders' "Origin", one column read once — only while the
+		// owner shows it (Clean Room settings), else never read at all.
+		$origins = array();
+		if ( ! array_key_exists( Line_Dates::ORIGIN_SETTING, $settings ) || ! empty( $settings[ Line_Dates::ORIGIN_SETTING ] ) ) {
+			$origins = (array) $store->stay_origins( array_keys( $stays ) );
+		}
 		$left   = false;
 		foreach ( $lines as $line ) {
 			$left = $left || ! empty( $line['left'] );
@@ -426,6 +436,7 @@ class Line_Dates_Shop {
 		$out = array();
 		foreach ( $lines as $key => $line ) {
 			$answers = array();
+			$places  = array();
 			foreach ( $line['groups'] as $id => $fish ) {
 				$stay = $stays[ (int) $id ] ?? null;
 				if ( ! is_array( $stay ) ) {
@@ -444,6 +455,7 @@ class Line_Dates_Shop {
 				$cleared = Public_Facts::is_day( $stay['cleared_date'] ?? null ) ? (string) $stay['cleared_date'] : '';
 				$own     = (array) ( $moves[ (int) $id ] ?? array() );
 				$tidy    = isset( $clean[ (int) $id ] );
+				$places[] = $origins[ (int) $id ] ?? '';
 				$answers[] = Line_Dates::group(
 					$stay,
 					array(
@@ -458,15 +470,102 @@ class Line_Dates_Shop {
 						'left'       => ! empty( $line['left'] ),
 						'sold_day'   => (string) ( $sold[ (string) $line['note'] ][ (int) $id ] ?? '' ),
 						'delivery'   => (string) ( $line['delivery'] ?? '' ),
+						'finished_plan' => (string) ( $plans[ (int) $id ] ?? '' ),
 					)
 				);
 			}
-			$answer = Line_Dates::answer( $line['name'], Line_Dates::combine( $answers ) );
+			$answer = Line_Dates::answer( $line['name'], Line_Dates::combine( $answers ), $places );
 			if ( null !== $answer ) {
 				$out[ $key ] = $answer;
 			}
 		}
 		return $out;
+	}
+
+	/**
+	 * The planned Finished QT day of each group not cleared yet: check-in
+	 * + the "Move to the Clean Room" step of the plan it follows —
+	 *
+	 *   in a temporary tank with a setup: that setup's own steps, counted
+	 *   from the setup's start day;
+	 *   else the plan its tank's building runs (Settings → Layout: the
+	 *   building's schedule, else the default plan);
+	 *   no tank known (the records cannot say): the default plan, the one
+	 *   a building without its own runs.
+	 *
+	 * The buildings are read only when some group still needs this.
+	 *
+	 * @param object  $store Store.
+	 * @param array[] $stays Stay id => hydrated stay.
+	 * @param array[] $tanks Store::tanks() (slots with their setup).
+	 * @return array<int, string> Stay id => Y-m-d ('' = no plan applies).
+	 */
+	private static function plans( $store, array $stays, array $tanks ) {
+		$open = array();
+		foreach ( $stays as $id => $stay ) {
+			if ( ! Public_Facts::is_day( $stay['cleared_date'] ?? null ) && Public_Facts::is_day( $stay['checkin_date'] ?? null ) ) {
+				$open[ (int) $id ] = $stay;
+			}
+		}
+		if ( ! $open ) {
+			return array();
+		}
+		$protocols = Settings::protocols();
+		$by_tank   = array();
+		foreach ( $tanks as $tank ) {
+			if ( is_array( $tank ) && isset( $tank['id'] ) ) {
+				$by_tank[ (int) $tank['id'] ] = $tank;
+			}
+		}
+		$buildings = array();
+		foreach ( (array) $store->buildings() as $building ) {
+			if ( is_array( $building ) && isset( $building['id'] ) ) {
+				$buildings[ (int) $building['id'] ] = $building;
+			}
+		}
+		$default = (array) ( $protocols['templates'][ $protocols['default'] ] ?? array() );
+		$out     = array();
+		foreach ( $open as $id => $stay ) {
+			$tank = $by_tank[ (int) ( $stay['tank_id'] ?? 0 ) ] ?? null;
+			$plan = array(
+				'steps' => $default,
+				'start' => '',
+			);
+			if ( is_array( $tank ) && Layout::is_slot( $tank ) && ! empty( $tank['setup'] ) && is_array( $tank['setup'] ) ) {
+				$plan = array(
+					'steps' => (array) ( $tank['setup']['steps'] ?? array() ),
+					'start' => (string) ( $tank['setup']['start_date'] ?? '' ),
+				);
+			} elseif ( is_array( $tank ) ) {
+				$building = $buildings[ (int) ( $tank['building_id'] ?? 0 ) ] ?? array();
+				$plan     = array(
+					'steps' => Protocol::steps_for( is_array( $building ) ? $building : array(), $protocols ),
+					'start' => '',
+				);
+			}
+			$out[ $id ] = (string) Line_Dates::finished_plan( (string) $stay['checkin_date'], $plan );
+		}
+		return $out;
+	}
+
+	/**
+	 * The origins customers would read (the Settings tab lists them under
+	 * the switch, so the owner can check them at a glance): every fish
+	 * order's "Origin", as Line_Dates::origin() cleans it, each once.
+	 *
+	 * @param object|null $store Store (null = the real one).
+	 * @return string[]
+	 */
+	public static function origin_list( $store = null ) {
+		$store = null !== $store ? $store : self::store();
+		try {
+			$lists = (array) $store->order_pick_lists();
+		} catch ( \Throwable $e ) {
+			return array();
+		}
+		$out = Line_Dates::origins( (array) ( $lists['origins'] ?? array() ) );
+		natcasesort( $out );
+		return array_values( $out );
 	}
 
 	/**

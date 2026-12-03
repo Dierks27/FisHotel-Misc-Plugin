@@ -4906,6 +4906,38 @@ class Store {
 	}
 
 	/**
+	 * The "Origin" of each group's fish order (stays → its order line → the
+	 * order), for the invoice line dates. ONE query, and only that one
+	 * column: never the supplier, the ref, a cost or a note. A group with no
+	 * fish order, or an order with no origin, is left out.
+	 *
+	 * @param int[] $ids Stay ids.
+	 * @return array<int, string> Stay id => origin as stored.
+	 */
+	public function stay_origins( array $ids ) {
+		$ids = array_values( array_unique( array_filter( array_map( 'intval', $ids ), static function ( $id ) {
+			return $id > 0;
+		} ) ) );
+		if ( ! $ids ) {
+			return array();
+		}
+		$ids = array_slice( $ids, 0, 500 );
+
+		global $wpdb;
+
+		try {
+			$rows = $wpdb->get_results( 'SELECT s.id AS stay_id, o.origin AS origin FROM ' . self::table( 'stays' ) . ' s INNER JOIN ' . self::table( 'order_lines' ) . ' ol ON ol.id = s.order_line_id INNER JOIN ' . self::table( 'orders' ) . " o ON o.id = ol.order_id WHERE o.origin <> '' AND s.id IN (" . implode( ',', $ids ) . ')', ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- ints only.
+		} catch ( \Throwable $e ) {
+			return array();
+		}
+		$out = array();
+		foreach ( is_array( $rows ) ? $rows : array() as $row ) {
+			$out[ (int) $row['stay_id'] ] = (string) $row['origin'];
+		}
+		return $out;
+	}
+
+	/**
 	 * The distinct suppliers and origins already used.
 	 *
 	 * @return array{suppliers: string[], origins: string[]}

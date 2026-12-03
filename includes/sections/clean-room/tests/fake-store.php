@@ -665,6 +665,22 @@ class Fake_Store {
 	}
 
 	/**
+	 * The origin of each stay's fish order (Store::stay_origins()).
+	 */
+	public function stay_origins( array $ids ) {
+		$out = array();
+		foreach ( array_values( array_unique( array_filter( array_map( 'intval', $ids ) ) ) ) as $id ) {
+			$row   = $this->stays[ $id ] ?? null;
+			$line  = $row && ! empty( $row['order_line_id'] ) ? ( $this->lines[ (int) $row['order_line_id'] ] ?? null ) : null;
+			$order = $line ? ( $this->orders[ (int) $line['order_id'] ] ?? null ) : null;
+			if ( $order && '' !== (string) ( $order['origin'] ?? '' ) ) {
+				$out[ $id ] = (string) $order['origin'];
+			}
+		}
+		return $out;
+	}
+
+	/**
 	 * The stays of fish already here, added by hand, with their figures (Store::existing_stays()).
 	 */
 	public function existing_stays( $today, array $settings ) {

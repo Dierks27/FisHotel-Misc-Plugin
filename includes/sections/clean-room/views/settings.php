@@ -36,6 +36,8 @@ use FisHotel\Misc\Sections\Clean_Room\Clean_Room;
 use FisHotel\Misc\Sections\Clean_Room\Costing;
 use FisHotel\Misc\Sections\Clean_Room\Feeding;
 use FisHotel\Misc\Sections\Clean_Room\Layout;
+use FisHotel\Misc\Sections\Clean_Room\Line_Dates;
+use FisHotel\Misc\Sections\Clean_Room\Line_Dates_Shop;
 use FisHotel\Misc\Sections\Clean_Room\Protocol;
 use FisHotel\Misc\Sections\Clean_Room\Public_Store;
 use FisHotel\Misc\Sections\Clean_Room\Reserve;
@@ -129,10 +131,30 @@ $fh_from_attr = Sizes::SOURCE_ATTRIBUTE === $fh_standard['source'];
 			<div class="fh-cr-field fh-cr-field--row">
 				<div>
 					<span class="fh-cr-label"><?php esc_html_e( 'Show real quarantine dates on fish pages', 'fishotel-misc-plugin' ); ?></span>
-					<p class="fishotel-misc-card-desc"><?php esc_html_e( 'On: a released fish\'s green box shows the day it checked in and the day it was released (its sale date), and a Coming Soon fish in its observation week says "In Observation". A fish the records cannot vouch for keeps today\'s box. Off: every fish page shows today\'s box and panel. Leave this off until the page-cache check is done.', 'fishotel-misc-plugin' ); ?></p>
+					<p class="fishotel-misc-card-desc"><?php esc_html_e( 'On: a ready fish\'s green box shows the day it was received and the day it was ready to ship (its sale date), a Coming Soon fish in its observation week says "In Observation", and each invoice line on the website shows Received, Finished QT and Ready to ship. A fish the records cannot vouch for keeps today\'s box. Off: every fish page shows today\'s box and panel. Leave this off until the page-cache check is done.', 'fishotel-misc-plugin' ); ?></p>
 				</div>
 				<label class="fishotel-misc-toggle">
 					<input type="checkbox" name="<?php echo esc_attr( Public_Store::SETTING ); ?>" value="1" <?php checked( ! empty( $settings[ Public_Store::SETTING ] ) ); ?>>
+					<span class="slider"></span>
+				</label>
+			</div>
+			<?php $fh_origins = Line_Dates_Shop::origin_list( $store ); // What customers would read, each once. ?>
+			<div class="fh-cr-field fh-cr-field--row">
+				<div>
+					<span class="fh-cr-label"><?php esc_html_e( 'Show where fish came from (origin) to customers', 'fishotel-misc-plugin' ); ?></span>
+					<p class="fishotel-misc-card-desc"><?php esc_html_e( 'On: while the quarantine dates are shown, each invoice line on the website (invoice page, cart, checkout, order pages) also says where its fish came from — the "Origin" of the fish order its tank group was checked in from (Fish orders). Nothing else from the fish order is ever shown. Never in e-mails or the PDF. Off: no origin anywhere.', 'fishotel-misc-plugin' ); ?></p>
+					<p class="fishotel-misc-card-desc fh-cr-origins">
+						<strong><?php esc_html_e( 'What customers would read:', 'fishotel-misc-plugin' ); ?></strong>
+						<?php if ( $fh_origins ) : ?>
+							<?php echo esc_html( implode( ' · ', $fh_origins ) ); ?>
+						<?php else : ?>
+							<?php esc_html_e( 'no fish order has an origin yet.', 'fishotel-misc-plugin' ); ?>
+						<?php endif; ?>
+						<br><?php esc_html_e( 'The order import also fills this field from a sheet\'s origin, section or box/section column, so a box or section label can land here. If one is not a place, change it on that fish order.', 'fishotel-misc-plugin' ); ?>
+					</p>
+				</div>
+				<label class="fishotel-misc-toggle">
+					<input type="checkbox" name="<?php echo esc_attr( Line_Dates::ORIGIN_SETTING ); ?>" value="1" <?php checked( ! empty( $settings[ Line_Dates::ORIGIN_SETTING ] ) ); ?>>
 					<span class="slider"></span>
 				</label>
 			</div>
