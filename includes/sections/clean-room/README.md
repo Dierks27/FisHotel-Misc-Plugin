@@ -687,7 +687,11 @@ statuses count as a sale on *Stats → Real sales*), the learned aliases,
 ## Medications and the dose sum
 
 **The list** (Settings → Medications) is what the Dose sheet, the
-Calculator and the dose phrases offer. It is seeded from the fixed list
+Calculator and the dose phrases offer. On a phone (390 wide) Systems →
+Settings never scrolls sideways (0.46.30): the medications table and the
+other wide tables (the plans, box rates, the layout) scroll inside their
+own box, the Add / Edit medication form is one column with its dose rows
+wrapping, and the workbook import's file picker fits its box. It is seeded from the fixed list
 the section had — the same keys, names and rates — so nothing changes
 until somebody edits it. Each medication has a name, a chip for the
 phone, other names (for speech, for log notes and for matching the steps

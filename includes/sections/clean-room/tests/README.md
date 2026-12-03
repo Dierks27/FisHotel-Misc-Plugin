@@ -1427,7 +1427,11 @@ system temp directory (`FH_TEST_TMP` overrides).
   built-in list, unchanged"); the public calculator's figure beside
   ours in each state, absent said plainly; what the Board's Calculator
   is handed (the medications offered, each building's water, a store
-  that cannot be read); every label the script asks for is sent.
+  that cannot be read); every label the script asks for is sent; on a
+  phone (390 wide) Systems → Settings never scrolls sideways — the
+  medication form is one column (a wide field spans no second one), its
+  dose rows wrap, its inputs never push it wider, and the workbook
+  import's file picker is never wider than its box.
 - **dose-math.test.js** — `js/dose-math.js` against
   `fixtures/dose-maths.json`: the same tables and the same 51 sums as
   dose-test.php, plus the page's own spelling of the inputs and

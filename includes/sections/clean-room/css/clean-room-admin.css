@@ -902,6 +902,7 @@ a.fh-cr-chip--muted {
 
 .fh-cr-wrap .fh-cr-import__form input[type="file"] {
 	color: var(--fh-text-primary, #e0e0e0);
+	max-width: 100%; /* A phone: the file picker never pushes the page sideways. */
 }
 
 .fh-cr-protocol .fh-cr-input--num {

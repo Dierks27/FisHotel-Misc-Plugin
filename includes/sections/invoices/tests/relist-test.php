@@ -998,6 +998,10 @@ $t    = fresh();
 $copy = fh_wc_product( array( 'name' => 'Copy of the invoice', 'status' => 'trash' ), array( \FisHotel\Misc\Sections\Invoices\Invoices::PRODUCT_MARKER_META => $t['id'] ) );
 Relist_Site::on_trashed( $copy );
 check_same( 'R23: a copy with the invoice\'s mark trashed: nothing asked', array(), Relist::pending() );
+// Deleted for good (the hook runs before it goes, so a live invoice would be asked about): still nothing.
+Relist_Site::forget();
+Relist_Site::on_before_delete( $copy );
+check_same( 'R23: a copy with the invoice\'s mark deleted for good: nothing asked about the live invoice', array( array(), 'publish' ), array( Relist::pending(), $t['shop']->product( $t['product'] )['status'] ) );
 
 // R30: an On-hold order of another invoice and that invoice hold the same fish: counted once.
 $t = fresh();
@@ -1032,6 +1036,7 @@ $t                               = fresh();
 $t['tanks']->groups[1]['open'] = false;
 $rows                          = rows_by_name( Relist::ask( $t['store'], $t['shop'], $t['tanks'], $t['id'] ) );
 check_same( 'R44: a closed group: nothing goes back', array( 0, false ), array( $rows['Test Coral Goby']['back'] ?? null, $rows['Test Coral Goby']['can_tick'] ?? null ) );
+check( 'R44: …and it says the fish are no longer in their tank (never "reserved … leave it off sale")', false !== strpos( (string) ( $rows['Test Coral Goby']['why'] ?? '' ), 'None of these are in' ) && false === strpos( (string) ( $rows['Test Coral Goby']['why'] ?? '' ), 'reserved' ), (string) ( $rows['Test Coral Goby']['why'] ?? '' ) );
 
 // R45: the memory is read fresh (another request may have answered).
 $GLOBALS['fh_cache_deleted'] = array();
@@ -1053,6 +1058,28 @@ try {
 	$reply = $e;
 }
 check_same( 'R40: Withdraw refused (not a draft): no stock change, nothing asked', array( array(), array() ), array( $GLOBALS['fh_wc']['stock_calls'], Relist::pending() ) );
+$_REQUEST = array();
+$_POST    = array();
+
+// R40: a Withdraw refused because the draft was already withdrawn (in another tab, before this change) applies no answer.
+$t     = fresh();
+$draft = $t['publisher']->save_draft( invoice_form( $t['w'], 'Drafty' ), USER );
+$t['publisher']->discard( (int) $draft['id'], USER ); // Withdrawn without the question (no memory of it).
+check( 'setup: a draft withdrawn, nothing remembered', 'cancelled' === $t['store']->invoice( (int) $draft['id'] )['state'] && array() === Relist::pending() );
+$GLOBALS['fh_wc']['stock_calls'] = array();
+answer_request( (int) $draft['id'], 'put', array( line_id( $t['store'], (int) $draft['id'], 'Test Coral Goby' ) ) );
+$_POST     = array(
+	'nonce' => wp_create_nonce( Admin::NONCE ),
+	'id'    => (string) $draft['id'],
+) + $_REQUEST;
+$_REQUEST += $_POST;
+try {
+	( new Admin() )->ajax_discard();
+	$reply = null;
+} catch ( Fh_Test_Json $e ) {
+	$reply = $e;
+}
+check_same( 'R40: the second Withdraw is refused: no stock change, nothing asked, no answer recorded, its message only the refusal', array( false, 'cancelled', array(), array(), '', false ), array( $reply ? (bool) $reply->success : null, $t['store']->invoice( (int) $draft['id'] )['state'], $GLOBALS['fh_wc']['stock_calls'], Relist::pending(), Relist::entry( (int) $draft['id'] )['state'], false !== strpos( (string) ( $reply ? $reply->data['message'] : '' ), 'put back' ) ) );
 $_REQUEST = array();
 $_POST    = array();
 

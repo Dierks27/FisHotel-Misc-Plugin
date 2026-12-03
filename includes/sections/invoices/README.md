@@ -426,7 +426,7 @@ name, "its fish"; and the guards no test covered before — the lock, what
 can go back, the AJAX nonce, once per request, rights for the notes box
 and the script, a copied mark, an On-hold order counted once, a trashed
 fish product, a change of 0, the memory's oldest entries, a closed
-group, the memory read fresh, a failed Withdraw; 273 checks),
+group (the fish no longer in their tank, never "reserved"), the memory read fresh, a failed Withdraw (a second Withdraw of a draft withdrawn elsewhere applies no answer), a copied mark deleted for good (never asks about the live invoice); 279 checks),
 `invoices-relist.test.js` (the dialog's answer on a Trash link, the
 ticks, the count, a double click, what each button answers; 21 checks)
 and

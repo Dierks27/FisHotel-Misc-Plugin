@@ -225,3 +225,26 @@
 	font-size: 13px;
 	color: var(--fh-text-secondary, #a0a0a0);
 }
+
+/* A phone: the medication form is one column and wraps; the page never scrolls sideways. */
+@media (max-width: 782px) {
+	.fh-cr-med-grid {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.fh-cr-med-field--wide {
+		grid-column: auto;
+	}
+
+	.fh-cr-med-block,
+	.fh-cr-med-dose {
+		min-width: 0;
+		max-width: 100%;
+		flex-wrap: wrap;
+	}
+
+	.fh-cr-wrap .fh-cr-med-form .fh-cr-input {
+		max-width: 100%;
+		min-width: 0;
+	}
+}
