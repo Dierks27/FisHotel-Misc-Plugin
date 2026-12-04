@@ -195,6 +195,64 @@ has no button, only *To undo this, open the invoice*. An answer that was
 refused (*Not undone…*, *This invoice was restored…*) is shown in a red
 line, never in the green one.
 
+After the second review the Undo has three more rules:
+
+- **It is there for 15 minutes** after the listing
+  (`Relist::UNDO_SECONDS`, the same as the Undo on the phone's tank
+  page). Afterwards a sale, another invoice or a stock set by hand may
+  stand on the same number, so the invoice's page says instead: *"The
+  Undo was here for 15 minutes after the listing. To take one off sale
+  now, lower the stock by hand on its product (Inventory)."*
+  (`Relist::undo_gone()`), and an Undo sent from a page left open is
+  refused with the same words.
+- **It stays while the fish are listed**, whatever was answered later: a
+  later *Leave the shop stock as it is* takes nothing off, says *"The 3
+  fish put back for sale before stay for sale."*, and the Undo is still
+  offered (`Relist::can_undo()` asks only: answered, fish still listed,
+  within the 15 minutes).
+- **Never over another invoice's listing.** When the fish of another
+  cancelled invoice were put back on the same stock afterwards and still
+  stand listed, the Undo is refused and names that invoice: a sale in
+  between would hide behind its listing, and this Undo would take off
+  the other invoice's fish.
+
+**Two more refusals** (`Relist::put_back()`):
+
+- **The stock is looked at again right after it is raised.** If it reads
+  anything but "what it was a moment ago plus what this click added",
+  somebody else changed it in between (another window answering for the
+  same fish, a sale): what was just added is taken off again and the line
+  says *"the shop's stock for it changed at this very moment (another
+  window, or a sale), so nothing was added. Reload the page and answer
+  again."* One fish on two invoices, two people pressing *Yes* in the
+  same second: listed once.
+- **A click that could add nothing is a refusal, in red**, never a green
+  "done": a window left open while the stock was raised by hand says
+  *"Not put back: Royal Dottyback — Already for sale: … The shop's stock
+  was not changed."*, and *Yes, list them* on a page left open, when the
+  shop already counts every fish, says *"Nothing was put back for sale:
+  something changed since this page opened, …"* with the reason of each
+  line (`Relist_Site::nothing_words()`). In both cases nothing is
+  answered: the question still waits.
+
+**A line that was not picked from a tank** (picked from the shop, or
+its tank group gone) is still the person's to tick — but when Systems
+has tank groups of that fish, a tick by hand never lists more than
+stand free in a Clean Room tank beyond what the shop already lists (the
+same count as for a tank line, `facts()['known']`): none there → the
+tick is not offered and the line says *"Systems counts no fish of this
+kind free in a Clean Room tank that the shop (stock 0) does not already
+list … If that is wrong, set the stock on the product by hand."* Only a
+fish Systems knows nothing of (no tank group at all), Systems switched
+off, or a product that counts no stock is left wholly to the person.
+
+**Words that tell the truth about a tick**: the waiting question says
+*"Open it to see why line by line and tick any that should"* only when
+a tick can be set at all, and a draft's note reads *"No line can be
+ticked: each line says why."* when every tick is greyed out. The times
+on the *Shop stock after cancelling* card read "12-03-26 8:30 pm"
+(`Relist::moment()`).
+
 **Every answer is checked again when it is applied** — a page left open
 is never trusted. *Put back* and *Leave* run only while the invoice is
 cancelled now (`Relist::is_cancelled()`: withdrawn, or its product in the
@@ -503,8 +561,23 @@ form and no button elsewhere (one or three waiting), the Undo (the stock
 exactly as before, the question waits again, refused when a fish sold
 meanwhile with nothing changed, refused twice, forged, without the
 right, after "No" and after a restore; still exact after the stock was
-raised by hand; a refusal shown in red, never green), and the days
-written 12-03-26 in the site's own day; 398 checks),
+raised by hand; a refusal shown in red, never green), the days
+written 12-03-26 in the site's own day, and — after the second review —
+the Undo's own guards one by one (still there after a later "Leave";
+15 minutes; refused while the invoice is live again, when the stock is
+lower than right after the listing also from a stock above 1, with two
+lines on one stock, when the shop stopped counting the stock, when
+another invoice listed on that stock afterwards, while another window
+holds the invoice's lock, and written on the invoice's log; "ok" only
+when something came off), a refused answer in red through every route
+(the notice, the dialog, the answer that travels with the cancel) with
+the question left waiting, the stock checked again after the change, a
+line not picked from a tank held to the Clean Room count, the quiet
+line for an invoice back from the Trash, "Delete permanently" with the
+window's answer while the question waits, and a line that names its size
+in Systems' own word; 520 checks), `tanks-test.php` (a temporary tank
+read as what is set up in it, for one group and for every group of a
+product),
 `invoices-relist.test.js` (the dialog's answer on a Trash link, the
 ticks, the count, a double click, what each button answers; 21 checks)
 and

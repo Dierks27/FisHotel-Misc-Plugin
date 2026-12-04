@@ -87,6 +87,7 @@ php  includes/sections/clean-room/tests/public-store-test.php
 php  includes/sections/clean-room/tests/line-dates-test.php
 php  includes/sections/clean-room/tests/past-due-test.php
 php  includes/sections/clean-room/tests/ready-rule-test.php
+php  includes/sections/clean-room/tests/ready-review-test.php
 node includes/sections/clean-room/tests/past-due.test.js
 php  includes/sections/coming-soon/tests/moment-test.php
 php  includes/sections/clean-room/tests/public-store-review-test.php
@@ -1247,6 +1248,24 @@ system temp directory (`FH_TEST_TMP` overrides).
   more", the notes of a filtered list worked out from every open
   group); two unpaid invoices on one group (the On-hold order's fish
   come off its own invoice's tag). 63 checks.
+- **ready-review-test.php** — the second review of the one rule
+  (0.46.30): the sentence under the product box's counts
+  (`Admin::product_box_sentence()`: "Ready now" names the Clean Room
+  tank and never the Spa tank with the earlier day; a ready group sold
+  out is skipped; fish in the Spa with one on an invoice never read
+  "every fish is … on an invoice"; a tank of no known room; before the
+  day; no day); `Store::facts_from_stays()` (`ready_total` and `next`
+  by the one rule, `next.ready`); the CSV export's groups placed
+  (`Admin::csv_stays()`); `Reserve_Shop::offer()`'s `alive` and
+  `held_for` (an unpaid invoice's customer, a hold's account) and no
+  answer at all when the invoice holds cannot be read (the filter or the
+  Invoices section's own lookup fails; right again afterwards); the
+  stock notes (an invoice holding more than its Spa group has comes off
+  the Clean Room fish; fish sold ahead on purpose; the box of thirty
+  "could be sold twice" lines: all there, counted, in a list that
+  scrolls, with "and N more"); "N ready" beside an invoice tag only in
+  the Clean Room; where a tank line of two groups stands; History's
+  "Split" tag and "5 received into Tank 521". 67 checks.
 - **old-words-test.php** — the shop's own words on the screens the
   plain-words pass missed (0.46.30, after the look-over). History: the
   sentences for a Finished QT day, a Ready to ship day and a Received

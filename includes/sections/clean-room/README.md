@@ -118,7 +118,19 @@ cleared, sale date, check-in) where it describes code; the screens say:
   Move them to a Clean Room tank first: fish are held only once they
   stand there."), the phone's *Reserve…* (off while 0 are ready), the
   stock notes, and what the Requests section may offer
-  (`Reserve_Shop::offer()`). A temporary tank counts as what is set up
+  (`Reserve_Shop::offer()`). After the second review the last places
+  follow it too: the **sentence under the box's counts**
+  (`Admin::product_box_sentence()`) names the tank of a group that is
+  ready with a fish nobody holds — "Ready now (Clean Room · Building
+  200 · Tank 221). 4 more are still in the Spa: not for sale until they
+  stand in a Clean Room tank." — never a Spa tank, and never "every fish
+  is … on an invoice" while the rest simply stand in the Spa; the box's
+  counts name the groups that are READY ("2 groups ready"); the answer
+  other code can ask for (`fishotel_cleanroom_product_facts()`:
+  `ready_total`, and `next`, which now carries `ready`; `sale_ready`
+  stays "its day has come"); and the **CSV export**
+  (`Admin::csv_stays()`), which reads a temporary tank as what is set up
+  in it, like the Board. A temporary tank counts as what is set up
   in it, quarantine or clean, on every screen: the screens that read
   their groups without the room (Fish groups, the product's box, a hold
   by hand, Requests) fill in where each group stands first
@@ -1495,7 +1507,14 @@ agrees:
   other lines ("the tanks have more") fill what is left of 12, and the
   box says how many more there are: "And 4 more lines like these are
   not shown: … Open a fish's product to read its line (its Systems
-  box)." With a filter on (one tank, *Ready now*, past due…) the notes
+  box)." The box (`Admin::stock_box_html()`) is a short list under a
+  heading that counts it — "30 fish could be sold twice: the shop has
+  more of them for sale than stand free in the tanks." — and scrolls
+  once it is long, so thirty such lines never push the groups off the
+  screen. When the fish in quarantine would cover what the shop sells
+  (a fish put on sale ahead), the line ends "If you put this fish on
+  sale ahead on purpose, leave it: nothing needs doing. If not, lower
+  the stock on the product to match." With a filter on (one tank, *Ready now*, past due…) the notes
   are still worked out from every open group of the products listed, so
   a filter never makes the shop look over-stocked.
 - **The stock warning** (the product box) only shows when the shop's
@@ -1527,7 +1546,13 @@ orders reserve fish, the automatic take-out when an order ships, the
 Invoices section's tank picker, and the fish pages. Requests now reads
 the same count as the screens (`Reserve_Shop::offer()`): a fish ON
 INVOICE (UNPAID) or RESERVED for someone else is not free to offer, and
-a fish still in the Spa is not "ready".
+a fish still in the Spa is not "ready". `offer()` also says how many
+fish are `alive` and, in `held_for`, whom the held ones are held for
+where the site knows the customer (the invoice's customer, the account
+of a hold by hand: user id, e-mail, how many) — staff code only, so a
+request of that very customer keeps its place. When the holds cannot
+be read it gives no answer (it throws): never "every fish is free" on a
+failed read.
 
 Not changed: which orders hold fish (open = processing, on-hold,
 fulfillment; an order Pending payment holds none of its own, but when
@@ -3717,8 +3742,8 @@ otherwise:
 
 ```
 live_total   fish alive across every open stay of the product
-ready_total  of those, in stays that are for sale today (their sale date has come —
-             cleared or still in the Spa)
+ready_total  of those, in stays that are READY today by the one rule: their Ready to ship
+             day has come AND they stand in a Clean Room tank (never fish still in the Spa)
 in_qt[]      stays still in the Spa: stay_id, qty_live, checkin_date, cleared_date, day,
              sale_ready_date, sale_date_source, sale_ready (bool), tank
 cleared[]    stays in the Clean Room: the same fields

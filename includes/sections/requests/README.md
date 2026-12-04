@@ -136,21 +136,53 @@ now*) moves requests by itself:
   yet (`Cleanroom::stays()` asks `Reserve_Shop::offer()`, the same
   count every Systems screen shows). So nobody is told "your fish is
   ready" for a fish still in the Spa, or for one that is ON INVOICE
-  (UNPAID) or RESERVED for somebody else; a request already "ready"
-  whose fish is no longer free goes back to waiting, and its History
+  (UNPAID) or RESERVED for another customer; a request already "ready"
+  whose fish is no longer free and ready leaves "ready", and its History
   says why. Always one step at a time: a line
   that is checked in and already on sale takes both steps in the same
   check, each with its line in the History.
+- **A fish held for the very customer who asked keeps their request in
+  its place** (`Follow::held_for_them()`): when the owner builds that
+  customer's invoice for the fish (or holds it by hand for their
+  account), Systems says whom the fish is held for
+  (`Reserve_Shop::offer()`'s `held_for`: the invoice's customer, the
+  hold's account — found by the account, else by the e-mail address).
+  The request is not sent back to waiting, keeps its line and a match
+  made by hand, takes none of the free fish from the others, and is not
+  told "ready" (they are being invoiced for it); a request that was
+  "ready" goes back to "in quarantine" with *"Its fish is now held for
+  this same customer … when they have paid, mark it Filled."* A paid
+  order of the requester is not recognised this way (Systems hands on no
+  customer for an order's fish).
+- **When Systems cannot say what is held** (a failed read of the orders,
+  the holds by hand or the unpaid invoices) `offer()` gives no answer,
+  and the follower changes nothing for that line: nobody is sent back to
+  waiting, nobody is told.
 - **ready → offered**: the "ready" e-mail, with the product link when the
   product is published. By itself when Settings → *Tell people by
   themselves when their fish is ready* is on (the default), otherwise the
   request waits under *Needs you* for one click. Somebody without an
   e-mail address always waits there (*Told them* records that you did).
+  **The button looks at the fish again first** (`Service::tell()`): the
+  daily job last looked this morning, and the fish may be on somebody's
+  invoice, reserved or back in the Spa since. Then nothing is sent:
+  *"This fish is not free and ready any more … Nothing was sent. The
+  request's History says what changed."*
+  **And nobody is sent to a page that does not sell the fish**
+  (`Service::offer_blocker()` → `not_listed`): the e-mail says "You can
+  buy it here", and the shop's stock never changes by itself. While the
+  shop's stock of that fish in that size is 0 (`Rules::shop_stock()` over
+  Systems' `Reserve_Shop::stock_rows()`: the size's own count, else the
+  whole product's; not known = not held back) neither the daily job nor
+  the button sends it; the request waits under *Needs you* with *"…the
+  fish is ready in its tank, but the shop has none of it for sale in
+  that size (stock 0) … Raise the stock on the product, then press "Tell
+  them (e-mail)"."*
 - and **back to waiting** when the fish is not there after all: the order
   arrived without it, the line was removed, the line was corrected to
   another fish or size (or its fish now has to be identified), or fewer
-  fish are alive and free than were asked for (some died, or they are
-  reserved or on an invoice for somebody else) — the oldest requests keep their
+  fish are alive and free than were asked for (some died, were sold, or
+  are held for another customer) — the oldest requests keep their
   place, a request matched by hand goes first (and stays on a corrected
   line: that match is the owner's to undo), and a request that was
   already told is never taken back.
