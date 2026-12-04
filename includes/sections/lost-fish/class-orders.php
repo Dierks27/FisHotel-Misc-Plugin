@@ -1136,6 +1136,9 @@ class Orders {
 					'species'      => $name,
 					'size_slug'    => strtolower( trim( (string) self::pick( $line, array( 'size_slug', 'size' ), '' ) ) ),
 					'stay_id'      => max( 0, (int) self::pick( $line, array( 'stay_id', 'group_id' ), 0 ) ),
+					// Which invoice the line is of (0 = one made by hand): Systems takes an On-hold order's fish
+					// off THAT invoice's "on invoice" tag, never another customer's.
+					'invoice_id'   => max( 0, (int) $invoice_id ),
 				),
 			);
 		}
@@ -1159,6 +1162,7 @@ class Orders {
 			'species'      => '',
 			'size_slug'    => '',
 			'stay_id'      => 0,
+			'invoice_id'   => 0,
 		);
 	}
 

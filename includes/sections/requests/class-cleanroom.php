@@ -324,24 +324,60 @@ class Cleanroom {
 			return array();
 		}
 		$out      = array();
-		$stays    = (array) $this->store->stays_for_line( (int) $line_id, $this->today, $this->settings );
-		$reserved = $this->reserved( array_column( array_filter( $stays, 'is_array' ), 'id' ) );
+		$stays    = array_values( array_filter( (array) $this->store->stays_for_line( (int) $line_id, $this->today, $this->settings ), 'is_array' ) );
+		$offer    = $this->offer( $stays );
+		$reserved = null === $offer ? $this->reserved( array_column( $stays, 'id' ) ) : array();
 		foreach ( $stays as $stay ) {
-			if ( ! is_array( $stay ) ) {
-				continue;
-			}
+			$id     = (int) ( $stay['id'] ?? 0 );
 			$status = (string) ( $stay['status'] ?? ( $stay['stored_status'] ?? '' ) );
-			$out[]  = array(
-				'id'         => (int) ( $stay['id'] ?? 0 ),
-				// The fish free to offer: alive, less the ones reserved (a customer's open order, a hold by hand).
-				'qty_live'   => max( 0, (int) ( $stay['qty_live'] ?? 0 ) - (int) ( $reserved[ (int) ( $stay['id'] ?? 0 ) ]['qty'] ?? 0 ) ),
-				'sale_ready' => ! empty( $stay['sale_ready'] ),
+			if ( null !== $offer ) {
+				// The Clean Room's own answer, the one every Systems screen gives: the fish nobody holds (no open
+				// order, no hold by hand, no invoice waiting to be paid) and "ready" by its one rule — the Ready to
+				// ship day has come AND the fish stand in a Clean Room tank. A group it does not answer for offers
+				// nothing.
+				$free  = max( 0, (int) ( $offer[ $id ]['free'] ?? 0 ) );
+				$ready = ! empty( $offer[ $id ]['ready'] );
+			} else {
+				// An older Clean Room: alive, less the ones reserved (a customer's open order, a hold by hand).
+				$free  = max( 0, (int) ( $stay['qty_live'] ?? 0 ) - (int) ( $reserved[ $id ]['qty'] ?? 0 ) );
+				$ready = ! empty( $stay['sale_ready'] );
+			}
+			$out[] = array(
+				'id'         => $id,
+				// The fish free to offer, and whether they are ready (see above).
+				'qty_live'   => $free,
+				'sale_ready' => $ready,
 				'open'       => 'closed' !== $status,
 				'product_id' => ! empty( $stay['product_id'] ) ? (int) $stay['product_id'] : null,
 				'tank'       => ! empty( $stay['tank_number'] ) ? (int) $stay['tank_number'] : null,
 			);
 		}
 		return $out;
+	}
+
+	/**
+	 * What the Clean Room says may be offered of some tank groups
+	 * (Reserve_Shop::offer(): stay id => free, ready) — null when the Clean
+	 * Room is older and has no such answer. Should it fail, nothing is
+	 * offered (an empty answer): better a request that waits than a
+	 * customer told "your fish is ready" for a fish somebody else holds.
+	 *
+	 * @param array[] $stays The line's hydrated tank groups.
+	 * @return array<int, array{free: int, ready: bool}>|null
+	 */
+	private function offer( array $stays ) {
+		$class = self::NS . 'Reserve_Shop';
+		if ( ! class_exists( $class, false ) || ! method_exists( $class, 'offer' ) ) {
+			return null;
+		}
+		if ( ! $stays ) {
+			return array();
+		}
+		try {
+			return (array) call_user_func( array( $class, 'offer' ), $this->store, $this->settings, $stays, $this->today );
+		} catch ( \Throwable $e ) {
+			return array();
+		}
 	}
 
 	/**

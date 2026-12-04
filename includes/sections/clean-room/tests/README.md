@@ -86,6 +86,7 @@ php  includes/sections/clean-room/tests/public-facts-test.php
 php  includes/sections/clean-room/tests/public-store-test.php
 php  includes/sections/clean-room/tests/line-dates-test.php
 php  includes/sections/clean-room/tests/past-due-test.php
+php  includes/sections/clean-room/tests/ready-rule-test.php
 node includes/sections/clean-room/tests/past-due.test.js
 php  includes/sections/coming-soon/tests/moment-test.php
 php  includes/sections/clean-room/tests/public-store-review-test.php
@@ -1227,6 +1228,25 @@ system temp directory (`FH_TEST_TMP` overrides).
   sale · 1 reserved", "Every fish for sale is reserved" in place of "For
   sale now from …", and a box with nothing sold as before; on that light
   page the tag has dark purple words on a pale ground (the stylesheet).
+- **ready-rule-test.php** — ONE rule for "ready" (0.46.30, after the
+  look-over): a fish is ready only when its Ready to ship day has come
+  AND it stands in a Clean Room tank (`Reserve::sellable()`). The rule
+  itself (Clean Room, Spa in QT, Spa with Finished QT on record, a tank
+  of no known room, before the day; the screen's own word for the tank
+  wins; never a READY badge where the room is not known; never "N
+  ready" under a badge in the Spa); the product's box (0 fish ready for
+  a Spa group whose day passed) and the *Ready now* filter; a hold by
+  hand refused with why and what to do; what Requests may offer
+  (`Reserve_Shop::offer()`, through the in-memory store with the
+  invoice lookup given by the filter): 0 free for a fish ON INVOICE
+  (UNPAID) or held by hand, not ready in the Spa; a temporary tank read
+  as what it is set up as on Fish groups, for Requests and for a hold;
+  the yellow stock notes (no line for fish in quarantine, "the shop has
+  more" with the quarantine fish named as not counted and never
+  "raise", `stock_lines()`: those lines first, never cut off, "and N
+  more", the notes of a filtered list worked out from every open
+  group); two unpaid invoices on one group (the On-hold order's fish
+  come off its own invoice's tag). 63 checks.
 - **invoice-holds-test.php** — fish on a published, unpaid invoice
   (0.46.30) are held for it, never "ready" (`Reserve::state()`'s
   `invoiced`): a fish all on an invoice reads ON INVOICE (UNPAID), not

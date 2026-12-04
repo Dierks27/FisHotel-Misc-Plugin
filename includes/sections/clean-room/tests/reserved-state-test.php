@@ -83,6 +83,11 @@ $now = 1800000000;
 
 /** A cleared group in clean water, as the Board hydrates it. */
 function rs_stay( array $more = array() ) {
+	// Where it stands, unless the test says: a group finished with quarantine is in a Clean Room tank, one in QT in
+	// a Spa tank ('area' => '' = a tank the screen does not know). "Ready" asks for the Clean Room (Reserve::sellable()).
+	if ( ! array_key_exists( 'area', $more ) && ! array_key_exists( 'stand_area', $more ) ) {
+		$more['area'] = 'in_qt' === ( $more['status'] ?? 'cleared' ) ? 'spa' : 'clean';
+	}
 	return array_merge(
 		array(
 			'id'              => 1,
@@ -499,7 +504,7 @@ check_same( 'finished QT, ready-to-ship date set: FINISHED QT, and "ready 12-08-
 // Its ready-to-ship date came while it was still in the Spa.
 $late = rs_stay( array( 'status' => 'in_qt', 'state_label' => 'ready', 'cleared_date' => null, 'sale_ready' => true, 'ready_in_spa' => true, 'sale_ready_date' => '2026-11-20', 'stand_area' => 'spa' ) );
 $st   = Reserve::state( $late );
-check_same( 'ready-to-ship date come while still in a Spa tank: IN QT (where it stands), its fish still count as ready to sell', array( 'ready', 'in_qt', 1 ), array( $st['key'], $st['shown'], Reserve::ready( $late ) ) );
+check_same( 'ready-to-ship date come while still in a Spa tank: IN QT (where it stands), and none of its fish is ready — ready means the day has come AND the fish stand in a Clean Room tank', array( 'ready', 'in_qt', 0, false ), array( $st['key'], $st['shown'], Reserve::ready( $late ), Reserve::sellable( $late ) ) );
 check( '… with the warning "ready date passed, still in QT" and what to do', false !== strpos( Admin::badge_html( $late ), '>ready date passed, still in QT</span>' ) && false !== strpos( Admin::badge_html( $late ), 'Move it to a Clean Room tank once its quarantine is done' ) );
 check_same( '… the phone says the same', array( 'in_qt', 'in QT', true ), array( Front_Desk::occupant( $late )['badge'], Front_Desk::occupant( $late )['stateLabel'], Front_Desk::occupant( $late )['readyInSpa'] ) );
 check_same( '… the Board counts it in QT, and flags it', array( 1, 0, 1 ), array( Admin::totals( array( array( 'occupants' => array( $late ) ) ) )['in_qt'], Admin::totals( array( array( 'occupants' => array( $late ) ) ) )['ready'], Admin::totals( array( array( 'occupants' => array( $late ) ) ) )['ready_in_spa'] ) );
@@ -507,7 +512,8 @@ check_same( '… the Board counts it in QT, and flags it', array( 1, 0, 1 ), arr
 $late_clean = array_merge( $late, array( 'stand_area' => 'clean' ) );
 check( 'a ready group whose status still says in QT but stands in a Clean Room tank: READY, no "still in QT" warning, anywhere', array( 'ready', 'ready' ) === rs_badge( Admin::badge_html( $late_clean ) ) && false === strpos( Admin::badge_html( $late_clean ), 'still in QT' ) && false === Front_Desk::occupant( $late_clean )['readyInSpa'] && 0 === Admin::totals( array( array( 'occupants' => array( $late_clean ) ) ) )['ready_in_spa'] );
 // Where the screen does not know the tank (a temporary tank read without its setup): the status alone, as before.
-check_same( 'a group whose tank the screen does not know: the badge follows its status, as before', array( 'in_qt', 'in QT' ), rs_badge( Admin::badge_html( rs_stay( array( 'status' => 'in_qt', 'cleared_date' => null ) ) ) ) );
+check_same( 'a group whose tank the screen does not know: the badge follows its status, as before', array( 'in_qt', 'in QT' ), rs_badge( Admin::badge_html( rs_stay( array( 'status' => 'in_qt', 'cleared_date' => null, 'area' => '' ) ) ) ) );
+check_same( '… and it is never READY there, even once its day has come: FINISHED QT when that is on record, no fish ready', array( array( 'cleared', 'finished QT' ), 0 ), array( rs_badge( Admin::badge_html( rs_stay( array( 'sale_ready' => true, 'area' => '' ) ) ) ), Reserve::ready( rs_stay( array( 'sale_ready' => true, 'area' => '' ) ) ) ) );
 check_same( 'a ready group in a Clean Room tank: READY', array( 'ready', 'ready' ), rs_badge( Admin::badge_html( rs_stay( array( 'sale_ready' => true, 'stand_area' => 'clean' ) ) ) ) );
 check_same( 'the building\'s own area counts when the tank is not given (the Fish groups tab)', 'cleared', Reserve::state( rs_stay( array( 'status' => 'in_qt', 'cleared_date' => null, 'area' => 'clean' ) ) )['shown'] );
 

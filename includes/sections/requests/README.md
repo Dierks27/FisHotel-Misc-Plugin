@@ -129,8 +129,16 @@ now*) moves requests by itself:
   both have one. The oldest request first; never more fish than the line
   orders.
 - **on_order → in_quarantine** when that line is checked in to a tank.
-- **in_quarantine → ready** when that tank group's sale date has come
-  (the Clean Room's own "for sale"). Always one step at a time: a line
+- **in_quarantine → ready** when that tank group's fish are ready by
+  the Clean Room's own one rule — its Ready to ship day has come AND
+  the group stands in a Clean Room tank — and free: not reserved for
+  an open order, not held by hand, not on an invoice that is not paid
+  yet (`Cleanroom::stays()` asks `Reserve_Shop::offer()`, the same
+  count every Systems screen shows). So nobody is told "your fish is
+  ready" for a fish still in the Spa, or for one that is ON INVOICE
+  (UNPAID) or RESERVED for somebody else; a request already "ready"
+  whose fish is no longer free goes back to waiting, and its History
+  says why. Always one step at a time: a line
   that is checked in and already on sale takes both steps in the same
   check, each with its line in the History.
 - **ready → offered**: the "ready" e-mail, with the product link when the
@@ -141,7 +149,8 @@ now*) moves requests by itself:
 - and **back to waiting** when the fish is not there after all: the order
   arrived without it, the line was removed, the line was corrected to
   another fish or size (or its fish now has to be identified), or fewer
-  fish are alive than were asked for — the oldest requests keep their
+  fish are alive and free than were asked for (some died, or they are
+  reserved or on an invoice for somebody else) — the oldest requests keep their
   place, a request matched by hand goes first (and stays on a corrected
   line: that match is the owner's to undo), and a request that was
   already told is never taken back.

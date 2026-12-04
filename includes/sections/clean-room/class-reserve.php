@@ -1202,14 +1202,42 @@ class Reserve {
 	 * held for an invoice that is not paid yet (on_invoice) is not ready
 	 * either: it belongs to that customer (state()).
 	 *
-	 * @param array $stay qty_live, sale_ready, reserved (every fish held: orders and by hand), on_invoice.
+	 * A group whose Ready to ship day has come but which does not stand in
+	 * a Clean Room tank has no fish ready either (sellable()).
+	 *
+	 * @param array $stay qty_live, sale_ready, reserved (every fish held: orders and by hand), on_invoice, stand_area / area.
 	 * @return int
 	 */
 	public static function ready( array $stay ) {
-		if ( empty( $stay['sale_ready'] ) ) {
+		if ( ! self::sellable( $stay ) ) {
 			return 0;
 		}
 		return max( 0, (int) ( $stay['qty_live'] ?? 0 ) - max( 0, (int) ( $stay['reserved'] ?? 0 ) ) - max( 0, (int) ( $stay['on_invoice'] ?? 0 ) ) );
+	}
+
+	/**
+	 * THE rule for "ready", read by everything that counts, lists, holds
+	 * or offers ready fish — the product's Systems box ("N fish ready"),
+	 * the "Ready now" filter, a hold by hand (Holds::refuse()), the words
+	 * under a badge (stage_text()), the stock notes and what the Requests
+	 * section may offer (Reserve_Shop::offer()):
+	 *
+	 *   a group's fish are ready only when its Ready to ship day has come
+	 *   AND the group stands in a Clean Room tank.
+	 *
+	 * The owner: fish are never for sale while in quarantine — only once
+	 * they land in the Clean Room. So a group still in a Spa tank is not
+	 * ready whatever its day or its status says (its badge reads IN QT),
+	 * and neither is a group in a tank whose room is not known (where()
+	 * ''): a temporary tank counts as what is set up in it — the screens
+	 * that read their groups without the room fill that in first
+	 * (Past_Due::placed()).
+	 *
+	 * @param array $stay status, sale_ready, stand_area / area.
+	 * @return bool
+	 */
+	public static function sellable( array $stay ) {
+		return 'closed' !== (string) ( $stay['status'] ?? '' ) && ! empty( $stay['sale_ready'] ) && 'clean' === self::where( $stay );
 	}
 
 	/**
@@ -1305,7 +1333,7 @@ class Reserve {
 		$text = self::reserved_text( (int) ( $stay['reserved'] ?? 0 ), (array) ( $stay['reserved_orders'] ?? array() ), (array) ( $stay['reserved_holds'] ?? array() ), $now );
 		if ( '' === $text ) {
 			$state = self::state( $stay );
-			if ( $state['invoiced'] > 0 && $state['free'] > 0 && ! empty( $stay['sale_ready'] ) ) {
+			if ( $state['invoiced'] > 0 && $state['free'] > 0 && self::sellable( $stay ) ) {
 				// Some held for an invoice (its own tag says whose), the rest for sale: "1 ready".
 				/* translators: %d: fish ready (for sale, not reserved, not on an invoice) */
 				return sprintf( __( '%d ready', 'fishotel-misc-plugin' ), $state['free'] );
@@ -1320,8 +1348,9 @@ class Reserve {
 			$all = sprintf( __( 'all %d reserved', 'fishotel-misc-plugin' ), $state['reserved'] );
 			return '' !== $who ? $all . ' (' . $who . ')' : $all;
 		}
-		if ( empty( $stay['sale_ready'] ) ) {
-			// Not for sale yet, partly sold: the split said — "1 of 2 reserved (#1234)".
+		if ( ! self::sellable( $stay ) ) {
+			// Not ready (its day has not come, or it does not stand in a Clean Room tank), partly sold: the split
+			// said — "1 of 2 reserved (#1234)", never "1 ready".
 			/* translators: 1: fish reserved, 2: fish alive in the group */
 			$part = sprintf( __( '%1$d of %2$d reserved', 'fishotel-misc-plugin' ), $state['reserved'], $state['live'] );
 			return '' !== $who ? $part . ' (' . $who . ')' : $part;
@@ -1367,8 +1396,11 @@ class Reserve {
 	 * reads IN QT even once its ready day has come — free, reserved or on
 	 * an invoice alike (where(), late_in_spa()); 'unrecorded' says its
 	 * finished-QT day is not on record (FINISHED QT only: once a group is
-	 * READY its finished-QT day changes nothing anybody does). The key is
-	 * what the filters read ("For sale now").
+	 * READY its finished-QT day changes nothing anybody does). The badge is
+	 * READY only for a group that can be sold now (sellable(): its day has
+	 * come AND it stands in a Clean Room tank). The key keeps the day and
+	 * the holds alone (the card's colour class); "Ready now" asks
+	 * sellable() and 'free', never the key.
 	 *
 	 * @param array $stay status, sale_ready, qty_live, reserved (every fish held: orders and by hand), on_invoice,
 	 *                    ready_in_spa, cleared_unknown, stand_area / area.
@@ -1408,6 +1440,10 @@ class Reserve {
 			// Standing in a Spa tank, whatever its status (moved back for treatment, or a Finished QT day typed while
 			// it stayed): IN QT — fish in the Spa are never for sale (the owner: only once they land in the Clean Room).
 			$shown = 'in_qt';
+		} elseif ( 'ready' === $key && ! self::sellable( $stay ) ) {
+			// Its day has come, but the screen does not know which room its tank is in (a temporary tank with nothing
+			// set up): never READY — the badge follows what is on record, FINISHED QT or IN QT.
+			$shown = 'cleared' === $status ? 'cleared' : 'in_qt';
 		}
 		return array(
 			'key'        => $key,
@@ -1470,7 +1506,8 @@ class Reserve {
 
 	/**
 	 * Several groups shown as one (a line of a tank card): their fish alive,
-	 * reserved, orders and holds summed — for sale when every one is. Each
+	 * reserved, orders and holds summed — for sale when every one is, and
+	 * standing where they all stand (a line is one tank's). Each
 	 * group adds no more reserved fish than it has alive (state(): a fish
 	 * lost after it was sold), so a line never says "all 2 reserved" while
 	 * one of its groups still has a fish free.
@@ -1487,13 +1524,16 @@ class Reserve {
 			'reserved_holds'  => array(),
 			'on_invoice'      => 0,
 			'on_invoices'     => array(),
+			'stand_area'      => '', // Where the line stands: 'clean' when every group does, 'spa' when one is in the Spa.
 		);
 		$invoices = array();
+		$places   = array();
 		foreach ( $stays as $stay ) {
 			if ( ! is_array( $stay ) ) {
 				continue;
 			}
 			$state                  = self::state( $stay );
+			$places[]               = self::where( $stay );
 			$out['qty_live']       += (int) ( $stay['qty_live'] ?? 0 );
 			$out['sale_ready']      = $out['sale_ready'] && ! empty( $stay['sale_ready'] );
 			$out['reserved']       += $state['reserved']; // Capped at the group's own fish alive.
@@ -1511,6 +1551,8 @@ class Reserve {
 		}
 		ksort( $invoices );
 		$out['on_invoices'] = array_values( $invoices );
+		// "N ready" under a line only when all of it can be sold now (sellable()): every group in a Clean Room tank.
+		$out['stand_area'] = in_array( 'spa', $places, true ) ? 'spa' : ( $places && array( 'clean' ) === array_values( array_unique( $places ) ) ? 'clean' : '' );
 		return $out;
 	}
 
@@ -1547,7 +1589,7 @@ class Reserve {
 	 * stored: the holds are read again each time, so an invoice paid,
 	 * trashed or withdrawn needs no cleaning up.
 	 *
-	 * @param array   $counts Reserve_Shop::ensure()['counts']: stay id => { qty, orders, holds, invoice }.
+	 * @param array   $counts Reserve_Shop::ensure()['counts']: stay id => { qty, orders, holds, invoice, invoice_of }.
 	 * @param array[] $rows   Reserve_Shop::invoice_holds(): stay_id, invoice_id, qty, who, date, url.
 	 * @return array The same counts, each with on_invoice and on_invoices (a group only invoiced gets a count of its own).
 	 */
@@ -1577,7 +1619,17 @@ class Reserve {
 				}
 			);
 			$covered = max( 0, (int) ( $counts[ $stay ]['invoice'] ?? 0 ) ); // Already held by an order of an invoice (On hold).
-			$kept    = array();
+			// First each On-hold order's fish come off the invoice THAT order pays (the count's invoice_of,
+			// Reserve_Shop::with_invoices()), so the tag that stays names the customer who is still only on an
+			// invoice — not the other one. What is left (an order whose invoice is not known) comes off the oldest
+			// invoice first, as before.
+			$of = isset( $counts[ $stay ]['invoice_of'] ) && is_array( $counts[ $stay ]['invoice_of'] ) ? $counts[ $stay ]['invoice_of'] : array();
+			foreach ( $list as $i => $inv ) {
+				$off              = min( $covered, $inv['qty'], max( 0, (int) ( $of[ $inv['invoice_id'] ] ?? 0 ) ) );
+				$covered         -= $off;
+				$list[ $i ]['qty'] -= $off;
+			}
+			$kept = array();
 			foreach ( $list as $inv ) {
 				$off         = min( $covered, $inv['qty'] );
 				$covered    -= $off;
@@ -1940,17 +1992,24 @@ class Reserve {
 	 *    needs identifying and may be a different fish — identify it, or
 	 *    check the stock on the product."
 	 *
-	 * @param int|null $stock   The shop's stock (null = not tracked).
-	 * @param int      $ready   Fish in the tanks for sale that nothing holds.
-	 * @param int      $later   Fish in the tanks that nothing holds, not for sale yet.
-	 * @param int      $unknown Of those, fish that still need identifying.
+	 * Only fish standing in a Clean Room tank are counted: fish still in
+	 * quarantine are not for sale, so the line never asks to raise the
+	 * stock for them. When the shop sells more than the Clean Room tanks
+	 * can cover, the fish in quarantine are named as not counted.
+	 *
+	 * @param int|null $stock      The shop's stock (null = not tracked).
+	 * @param int      $ready      Fish in Clean Room tanks, ready, that nothing holds.
+	 * @param int      $later      Fish in Clean Room tanks that nothing holds, their Ready to ship day not come.
+	 * @param int      $unknown    Of those, fish that still need identifying.
+	 * @param int      $quarantine Fish that nothing holds still in quarantine (or in a tank of no known room): not counted.
 	 * @return string
 	 */
-	public static function stock_text( $stock, $ready, $later = 0, $unknown = 0 ) {
-		$ready   = max( 0, (int) $ready );
-		$later   = max( 0, (int) $later );
-		$unknown = max( 0, (int) $unknown );
-		$tanks   = $ready + $later;
+	public static function stock_text( $stock, $ready, $later = 0, $unknown = 0, $quarantine = 0 ) {
+		$ready      = max( 0, (int) $ready );
+		$later      = max( 0, (int) $later );
+		$unknown    = max( 0, (int) $unknown );
+		$quarantine = max( 0, (int) $quarantine );
+		$tanks      = $ready + $later;
 		if ( null === $stock || (int) $stock === $tanks ) {
 			return '';
 		}
@@ -1968,6 +2027,10 @@ class Reserve {
 			/* translators: %d: fish not for sale yet */
 			$text .= sprintf( __( ', %d of them not ready yet', 'fishotel-misc-plugin' ), $later );
 		}
+		if ( $stock > $tanks && $quarantine > 0 ) {
+			/* translators: %d: fish still in quarantine */
+			$text .= sprintf( _n( '; %d more is still in quarantine and is not counted — fish in quarantine are not for sale', '; %d more are still in quarantine and are not counted — fish in quarantine are not for sale', $quarantine, 'fishotel-misc-plugin' ), $quarantine );
+		}
 		$text .= ').';
 		if ( $stock < $tanks && $unknown > 0 ) {
 			/* translators: %d: fish that still need identifying */
@@ -1983,14 +2046,25 @@ class Reserve {
 	 * Where the shop's stock and the tanks disagree — a warning only, the
 	 * shop's stock is never written: each stock row (a product counted as a
 	 * whole, or one size of it) against the fish alive in its open groups
-	 * that nothing holds (no open order, no hold by hand, no invoice
-	 * waiting to be paid: the counts' on_invoice, with_invoice_holds()):
-	 * ready, and not for sale yet.
+	 * STANDING IN A CLEAN ROOM TANK that nothing holds (no open order, no
+	 * hold by hand, no invoice waiting to be paid: the counts' on_invoice,
+	 * with_invoice_holds()): ready, and not ready yet.
+	 *
+	 * Fish still in quarantine (a Spa tank, a temporary quarantine tank,
+	 * or a tank of no known room) are left out of the comparison: they are
+	 * not for sale, so no line ever asks to raise the shop's stock for
+	 * them — a product whose only fish are in quarantine gets no line at
+	 * all while the shop sells none.
+	 *
+	 * Each row says its 'kind': 'over' — the shop has more for sale than
+	 * the tanks can cover, a fish that could be sold twice (or sold while
+	 * it is still in quarantine) — or 'under'. stock_lines() puts the
+	 * 'over' rows first and never cuts one off.
 	 *
 	 * @param array[] $stock  Rows: product_id, size_slug ('' = the product as a whole), label, stock (null = not tracked).
-	 * @param array[] $stays  Groups (id, product_id, size_slug, qty_live, status, sale_ready, needs_id).
+	 * @param array[] $stays  Groups (id, product_id, size_slug, qty_live, status, sale_ready, needs_id, stand_area / area).
 	 * @param array   $counts Held: stay id => { qty, on_invoice }.
-	 * @return array[] The rows that differ, each with free (ready + later), ready, later and text.
+	 * @return array[] The rows that differ, each with kind, free (ready + later), ready, later, quarantine and text.
 	 */
 	public static function stock_warnings( array $stock, array $stays, array $counts ) {
 		$out = array();
@@ -1998,10 +2072,11 @@ class Reserve {
 			if ( ! is_array( $row ) || null === ( $row['stock'] ?? null ) ) {
 				continue;
 			}
-			$ready   = 0;
-			$later   = 0;
-			$unknown = 0;
-			$extra   = 0; // Fish invoices hold beyond their own group (a split, a loss, one fish on two invoices).
+			$ready      = 0;
+			$later      = 0;
+			$unknown    = 0;
+			$quarantine = 0;
+			$extra      = 0; // Fish invoices hold beyond their own group (a split, a loss, one fish on two invoices).
 			foreach ( $stays as $stay ) {
 				if ( ! is_array( $stay ) || (int) ( $stay['product_id'] ?? 0 ) !== (int) $row['product_id'] ) {
 					continue;
@@ -2017,6 +2092,10 @@ class Reserve {
 					continue;
 				}
 				$free = max( 0, $avail - $on_inv );
+				if ( 'clean' !== self::where( $stay ) ) {
+					$quarantine += $free; // Not for sale: never part of "the tanks have more — raise the stock".
+					continue;
+				}
 				if ( ! empty( $stay['sale_ready'] ) ) {
 					$ready += $free;
 				} else {
@@ -2031,20 +2110,82 @@ class Reserve {
 			$off    = min( $ready, $extra );
 			$ready -= $off;
 			$later -= min( $later, $extra - $off );
-			$text   = self::stock_text( (int) $row['stock'], $ready, $later, $unknown );
+			$text   = self::stock_text( (int) $row['stock'], $ready, $later, $unknown, $quarantine );
 			if ( '' !== $text ) {
 				$out[] = array_merge(
 					$row,
 					array(
-						'free'  => $ready + $later,
-						'ready' => $ready,
-						'later' => $later,
-						'text'  => $text,
+						'kind'       => (int) $row['stock'] > $ready + $later ? 'over' : 'under',
+						'free'       => $ready + $later,
+						'ready'      => $ready,
+						'later'      => $later,
+						'quarantine' => $quarantine,
+						'text'       => $text,
 					)
 				);
 			}
 		}
 		return $out;
+	}
+
+	/**
+	 * The stock notes of the products some groups belong to (pure): what a
+	 * filtered list shows of the notes worked out from every open group.
+	 *
+	 * @param array[] $warnings stock_warnings() of every open group.
+	 * @param array[] $shown    The groups listed (product_id).
+	 * @return array[]
+	 */
+	public static function stock_notes_for( array $warnings, array $shown ) {
+		$products = array();
+		foreach ( $shown as $stay ) {
+			if ( is_array( $stay ) && (int) ( $stay['product_id'] ?? 0 ) > 0 ) {
+				$products[ (int) $stay['product_id'] ] = true;
+			}
+		}
+		$out = array();
+		foreach ( $warnings as $row ) {
+			if ( is_array( $row ) && isset( $products[ (int) ( $row['product_id'] ?? 0 ) ] ) ) {
+				$out[] = $row;
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * The stock notes as a screen lists them (pure): the "could be sold
+	 * twice" rows first (kind 'over': the shop has more for sale than the
+	 * tanks can cover) — every one of them, whatever the limit — then the
+	 * others while there is room, and how many are not shown, in words.
+	 *
+	 * @param array[] $warnings stock_warnings().
+	 * @param int     $limit    How many lines the screen has room for.
+	 * @return array{shown: array[], more: int, more_text: string}
+	 */
+	public static function stock_lines( array $warnings, $limit = 12 ) {
+		$over  = array();
+		$under = array();
+		foreach ( $warnings as $row ) {
+			if ( ! is_array( $row ) ) {
+				continue;
+			}
+			if ( 'over' === (string) ( $row['kind'] ?? '' ) ) {
+				$over[] = $row;
+			} else {
+				$under[] = $row;
+			}
+		}
+		$room  = max( 0, (int) $limit - count( $over ) );
+		$shown = array_merge( $over, array_slice( $under, 0, $room ) );
+		$more  = count( $under ) - min( count( $under ), $room );
+		return array(
+			'shown'     => $shown,
+			'more'      => $more,
+			'more_text' => $more > 0
+				/* translators: %d: lines not shown */
+				? sprintf( _n( 'And %d more line like these is not shown: the tanks have more of a fish than the shop has for sale. Open that fish\'s product to read it (its Systems box).', 'And %d more lines like these are not shown: the tanks have more of a fish than the shop has for sale. Open a fish\'s product to read its line (its Systems box).', $more, 'fishotel-misc-plugin' ), $more )
+				: '',
+		);
 	}
 
 	/**

@@ -234,7 +234,12 @@ class Admin {
 			$fish_tanks   = $tables_ok ? self::existing_tanks( $store->tanks( false ) ) : array();
 			$picks        = $tables_ok ? Front_Desk::picks( $store ) : array( 'suppliers' => array(), 'origins' => array() );
 			$product_states = Admin_No_Product::stay_states( $store, array_merge( $stays, $closed_stays ) ); // One read: which stays have no product yet.
-			$stock_notes    = Reserve_Shop::stock_warnings( $store, $settings, $stays ); // Where the shop's stock and the tanks differ.
+			// Where the shop's stock and the tanks differ. Always worked out from EVERY open group of the products
+			// listed — a filter (one tank, "Ready now", past due…) hides groups, and the shop's stock stands for
+			// all of them: counted from the filtered list alone it would say "the shop has more than the tanks can
+			// cover" when it does not.
+			$every_stay     = array_filter( $filters ) ? self::stays_tab_rows( $store, self::filters_from_request( array() ), $today, $settings ) : $stays;
+			$stock_notes    = Reserve::stock_notes_for( Reserve_Shop::stock_warnings( $store, $settings, $every_stay ), $stays );
 
 			include Clean_Room::path() . 'views/stays.php';
 			return;
@@ -335,10 +340,12 @@ class Admin {
 	/**
 	 * The Stays tab's filters over stays already read (pure): one tank's
 	 * groups and the groups without a sale date (what a Board card links
-	 * with — the same test the Board counts them with), and "For sale now"
-	 * — a group whose sale date has come with a fish left to sell
-	 * (Reserve::state() 'ready': a group sold out is RESERVED, never for
-	 * sale; the stays must carry their reserved fish, stays_tab_rows()).
+	 * with — the same test the Board counts them with), and "Ready now"
+	 * — a group that can be sold now (Reserve::sellable(): its Ready to
+	 * ship day has come AND it stands in a Clean Room tank) with a fish
+	 * left to sell (a group sold out is RESERVED, never for sale; the
+	 * stays must carry their reserved fish and where they stand,
+	 * stays_tab_rows()).
 	 *
 	 * "Past due": the groups ACTION NEEDED (Past_Due, worked out by
 	 * stays_tab_rows()), or only those whose Finished QT day is to be
@@ -364,8 +371,10 @@ class Admin {
 			if ( $no_sale && ! empty( $stay['sale_ready_date'] ) ) {
 				continue;
 			}
-			if ( $ready && 'ready' !== Reserve::state( $stay )['key'] ) {
-				continue; // "For sale now": a fish left to sell — a group sold out (orders, by hand) is RESERVED, not for sale.
+			if ( $ready && ( ! Reserve::sellable( $stay ) || Reserve::state( $stay )['free'] <= 0 ) ) {
+				// "Ready now": the one rule (its Ready to ship day has come AND it stands in a Clean Room tank) with a
+				// fish left to sell — a group sold out (orders, by hand, unpaid invoices) is not; nor one still in the Spa.
+				continue;
 			}
 			if ( Past_Due::FILTER_ALL === $past_due && ! Past_Due::is( $stay ) ) {
 				continue;
@@ -617,7 +626,8 @@ class Admin {
 
 	/**
 	 * The box's own count of the product's open groups (pure): fish for
-	 * sale — alive in a group whose sale date has come, not reserved and
+	 * sale — alive in a group whose Ready to ship day has come AND that
+	 * stands in a Clean Room tank (Reserve::sellable()), not reserved and
 	 * not on an unpaid invoice —, fish reserved (orders and by hand, each
 	 * group capped at its fish alive; Reserve::state()) and fish held for
 	 * invoices not paid yet. With nothing held, for_sale is the facts'
@@ -652,8 +662,8 @@ class Admin {
 			$out['groups'][ $shown ]++;
 			$out['reserved']   += $state['reserved'];
 			$out['on_invoice'] += $state['invoiced'];
-			if ( ! empty( $stay['sale_ready'] ) ) {
-				$out['for_sale'] += $state['free'];
+			if ( Reserve::sellable( $stay ) ) {
+				$out['for_sale'] += $state['free']; // The one rule: day come AND in a Clean Room tank.
 			}
 		}
 		return $out;

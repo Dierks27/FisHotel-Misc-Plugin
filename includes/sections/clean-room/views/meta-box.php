@@ -81,6 +81,9 @@ foreach ( $stays as $fh_stay ) {
 					esc_html_e( 'None left to sell: every fish is reserved for an order or held for an invoice that is not paid yet.', 'fishotel-misc-plugin' );
 				} elseif ( ! empty( $facts['next']['sale_ready'] ) && 0 === $fh_box['for_sale'] && $fh_box['reserved'] > 0 ) {
 					esc_html_e( 'Every fish that is ready is reserved: they stay in their tank until their order ships.', 'fishotel-misc-plugin' );
+				} elseif ( ! empty( $facts['next']['sale_ready'] ) && 0 === $fh_box['for_sale'] ) {
+					// Its Ready to ship day has come, but none stands in a Clean Room tank: not ready (the one rule).
+					esc_html_e( 'None ready yet: the Ready to ship day has come, but these fish are still in the Spa. They are ready once they stand in a Clean Room tank.', 'fishotel-misc-plugin' );
 				} elseif ( ! empty( $facts['next']['sale_ready'] ) ) {
 					/* translators: 1: tank path */
 					echo esc_html( sprintf( __( 'Ready now (%s).', 'fishotel-misc-plugin' ), $facts['next']['tank'] ) );

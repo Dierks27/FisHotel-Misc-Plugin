@@ -354,10 +354,14 @@ $fh_table  = static function ( array $rows, $open ) use ( $today, $sizes, $fh_st
 		<?php endif; ?>
 	</p>
 	<?php if ( ! empty( $stock_notes ) ) : // Where the shop's stock and the tanks' free fish differ — a warning only, the shop's stock is never written. ?>
+		<?php $fh_stock_lines = Reserve::stock_lines( (array) $stock_notes, 12 ); // "Could be sold twice" first and never cut off; the rest while there is room; how many more, said. ?>
 		<div class="fishotel-misc-notice fishotel-misc-notice--warning">
-			<?php foreach ( array_slice( (array) $stock_notes, 0, 12 ) as $fh_stock ) : ?>
+			<?php foreach ( $fh_stock_lines['shown'] as $fh_stock ) : ?>
 				<p><a href="<?php echo esc_url( get_edit_post_link( (int) $fh_stock['product_id'] ) ?: '#' ); ?>"><?php echo esc_html( $fh_stock['label'] ); ?></a>: <?php echo esc_html( $fh_stock['text'] ); ?></p>
 			<?php endforeach; ?>
+			<?php if ( '' !== $fh_stock_lines['more_text'] ) : ?>
+				<p class="fh-cr-stock-more"><?php echo esc_html( $fh_stock_lines['more_text'] ); ?></p>
+			<?php endif; ?>
 		</div>
 	<?php endif; ?>
 	<?php $fh_table( $stays, true ); ?>

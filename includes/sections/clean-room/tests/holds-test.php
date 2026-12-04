@@ -19,6 +19,7 @@ $ready = array(
 	'id'          => 7,
 	'status'      => 'cleared',
 	'sale_ready'  => true,
+	'area'        => 'clean', // In a Clean Room tank: fish are held only there (Reserve::sellable()).
 	'qty_live'    => 5,
 	'reserved'    => 2,
 	'species'     => 'Test Tang',
@@ -65,7 +66,7 @@ $stay = array_merge( $ready, array( 'reserved' => $counts[7]['qty'], 'reserved_o
 check_same( 'ready is what nothing holds: 0 of 5', 0, Reserve::ready( $stay ) );
 check_same( 'the tank card with nothing ready: "all 5 reserved (…)", never "0 ready"', 'all 5 reserved (#1234; 2 for Mike S. — by hand, today; 1 for Ann B. — by hand, today)', Reserve::stage_text( $stay, $now + 60 ) );
 check_same( '… and its badge says RESERVED (every fish alive reserved), not READY — and so it does before its sale date (0.46.30: an order on a group not for sale yet is just as sold)', array( true, false, true, 'reserved', 'reserved' ), array( Reserve::all_reserved( $stay ), Reserve::all_reserved( array_merge( $stay, array( 'reserved' => 4 ) ) ), Reserve::all_reserved( array_merge( $stay, array( 'sale_ready' => false ) ) ), Reserve::state( $stay )['key'], Reserve::state( array_merge( $stay, array( 'sale_ready' => false ) ) )['key'] ) );
-check_same( 'one hold alone, three days on: "5 ready · 2 reserved (Mike S. — by hand, 3 days ago)"', '5 ready · 2 reserved (Mike S. — by hand, 3 days ago)', Reserve::stage_text( array( 'qty_live' => 7, 'sale_ready' => true, 'reserved' => 2, 'reserved_holds' => array( array( 'who' => 'Mike S.', 'qty' => 2, 'at' => $now ) ) ), $now + 3 * DAY_IN_SECONDS + 5 ) );
+check_same( 'one hold alone, three days on: "5 ready · 2 reserved (Mike S. — by hand, 3 days ago)"', '5 ready · 2 reserved (Mike S. — by hand, 3 days ago)', Reserve::stage_text( array( 'qty_live' => 7, 'sale_ready' => true, 'area' => 'clean', 'reserved' => 2, 'reserved_holds' => array( array( 'who' => 'Mike S.', 'qty' => 2, 'at' => $now ) ) ), $now + 3 * DAY_IN_SECONDS + 5 ) );
 check_same( 'how long: today, 1 day ago, 20 days ago — and 14 days or more stands out', array( 'today', '1 day ago', '20 days ago', false, true ), array( Reserve::age_text( $now, $now + 100 ), Reserve::age_text( $now, $now + DAY_IN_SECONDS ), Reserve::age_text( $now, $now + 20 * DAY_IN_SECONDS ), Holds::is_old( array( 'at' => $now ), $now + 13 * DAY_IN_SECONDS ), Holds::is_old( array( 'at' => $now ), $now + 14 * DAY_IN_SECONDS ) ) );
 
 check_same( 'the phone\'s hand "Shipped" on a group with fish held by hand: they never come off by themselves', '2 of these are held by hand for Mike S. — tick below if these are theirs, and the hold goes down by them.', Reserve::hand_note( array( array( 'who' => 'Mike S.', 'qty' => 2 ) ) ) );

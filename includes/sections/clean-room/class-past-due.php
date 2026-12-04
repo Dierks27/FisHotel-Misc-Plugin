@@ -275,6 +275,7 @@ class Past_Due {
 	 * @return array[]
 	 */
 	public static function annotate( array $stays, array $ctx, $today ) {
+		$stays = self::placed( $stays, $ctx ); // Where each group stands, a temporary tank as what it is set up as.
 		foreach ( $stays as $i => $stay ) {
 			if ( ! is_array( $stay ) ) {
 				continue;
@@ -284,6 +285,53 @@ class Past_Due {
 			$stays[ $i ]['past_due']       = self::reasons( $stay, $today, $planned, self::where_of( $ctx, $stay ) );
 		}
 		return $stays;
+	}
+
+	/**
+	 * Every group with where its fish stand written on it (stand_area) —
+	 * for the screens that read their groups without the room (the Fish
+	 * groups tab, the product's box, a hold by hand, what Requests may
+	 * offer): a group in a temporary tank is read as what that tank is set
+	 * up as, quarantine or clean, exactly as the Board and the phone read
+	 * it. That is what the one "ready" rule asks (Reserve::sellable()). A
+	 * group that already says where it stands, or whose tank is not
+	 * known, is left as it is.
+	 *
+	 * @param array[] $stays Hydrated groups (tank_id, area).
+	 * @param array   $ctx   context().
+	 * @return array[] The same groups, in the same order and with the same keys.
+	 */
+	public static function placed( array $stays, array $ctx ) {
+		foreach ( $stays as $i => $stay ) {
+			if ( ! is_array( $stay ) || '' !== (string) ( $stay['stand_area'] ?? '' ) ) {
+				continue;
+			}
+			$tank = $ctx['tanks'][ (int) ( $stay['tank_id'] ?? 0 ) ] ?? null;
+			if ( is_array( $tank ) ) {
+				$stays[ $i ]['stand_area'] = isset( $tank['effective_area'] ) ? (string) $tank['effective_area'] : (string) Temp_Tanks::effective_area( $tank );
+			}
+		}
+		return $stays;
+	}
+
+	/**
+	 * placed() with the tanks read here. Should that fail, the groups are
+	 * handed back as they were: a group in a temporary tank then has no
+	 * known room, and is not counted as ready (the safe side).
+	 *
+	 * @param object  $store Store (or the tests' stand-in).
+	 * @param array[] $stays Hydrated groups.
+	 * @return array[]
+	 */
+	public static function placed_from_store( $store, array $stays ) {
+		if ( ! $stays ) {
+			return $stays;
+		}
+		try {
+			return self::placed( $stays, self::context( array(), (array) $store->tanks(), (array) $store->buildings() ) );
+		} catch ( \Throwable $e ) {
+			return $stays;
+		}
 	}
 
 	/**

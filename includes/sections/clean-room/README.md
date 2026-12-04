@@ -63,11 +63,35 @@ cleared, sale date, check-in) where it describes code; the screens say:
   IN QT — in a Spa tank, being treated (status `in_qt`); FINISHED QT —
   in a Clean Room tank, its ready-to-ship date not come (status
   `cleared`, or no date yet); READY — its ready-to-ship date has come
-  (`sale_ready`); RESERVED — every fish alive reserved by a paid order or
+  (`sale_ready`) **and** it stands in a Clean Room tank; RESERVED — every fish alive reserved by a paid order or
   by hand; ON INVOICE (UNPAID) — every fish alive on a published invoice
   not paid yet; CLOSED — no fish left. Counts of fish free to sell read
   "N ready" ("5 ready · 2 reserved (#1234)"; the product box "0 fish
   ready · 1 fish on an unpaid invoice").
+- **One rule for "ready", everywhere** (`Reserve::sellable()`): a fish
+  is ready only when its Ready to ship day has come **AND** it stands in
+  a Clean Room tank. The owner: fish are never for sale while in
+  quarantine — only once they land in the Clean Room. The badge already
+  said IN QT for a group in a Spa tank whose day had passed; now every
+  count agrees with it: `Reserve::ready()` and the words under a badge
+  (never "N ready" in the Spa), the product's box ("N fish ready"; when
+  the day has come but none stands in the Clean Room it says "None ready
+  yet: the Ready to ship day has come, but these fish are still in the
+  Spa. They are ready once they stand in a Clean Room tank."), the
+  **Ready now** filter of Fish groups, a hold by hand (refused: "These
+  fish are still in quarantine (a Spa tank), so none can be held yet.
+  Move them to a Clean Room tank first: fish are held only once they
+  stand there."), the phone's *Reserve…* (off while 0 are ready), the
+  stock notes, and what the Requests section may offer
+  (`Reserve_Shop::offer()`). A temporary tank counts as what is set up
+  in it, quarantine or clean, on every screen: the screens that read
+  their groups without the room (Fish groups, the product's box, a hold
+  by hand, Requests) fill in where each group stands first
+  (`Past_Due::placed()`, `stand_area`). A tank whose room is not known
+  (a temporary slot with nothing set up) is never "ready" either; its
+  badge then follows what is on record (FINISHED QT or IN QT), never
+  READY, and a hold says "Systems does not know which room this tank is
+  in…".
 - **A badge is true for where the fish stand** (`state()['shown']`,
   `Reserve::where()`, `Reserve::late_in_spa()`): IN QT only in a Spa tank
   (or a temporary tank set up as quarantine). A group in a Clean Room
@@ -1290,10 +1314,10 @@ order, it 'Reserves' the fish — then shipping day the fish is actually
 removed from the tank." And, after: "Wouldn't the stages be — Ready >
 Reserved > Shipped". The owner's three words, on every screen of it:
 
-- **Ready** — alive in its tank, **for sale** (its sale date has come:
-  the section's own "for sale", `ready_total`) and **not reserved**. A
-  group not for sale yet has no fish ready; it keeps saying "on sale …"
-  as before.
+- **Ready** — alive in its tank, **for sale** (its sale date has come
+  AND it stands in a Clean Room tank: `Reserve::sellable()`, the one
+  rule) and **not reserved**. A group not for sale yet, or still in the
+  Spa, has no fish ready; it keeps saying "on sale …" as before.
 - **Reserved** — held for a customer's open order (below), or **by
   hand** for somebody (*Reserve by hand*). Still in the tank: not an
   event, the count alive is unchanged.
@@ -1348,9 +1372,11 @@ held from it the same way everywhere (`Reserve::with_counts()`).
   loss, the other with none, say "1 of 2 reserved", never "all 2
   reserved". The line's badge reads the whole line
   (`Board_Lines::badge_stay()`).
-- **The Stays tab's "For sale now"** lists a group whose sale date has
-  come **with a fish left to sell**; a sold-out group (RESERVED) is left
-  out, a partly sold one stays ("2 ready · 1 reserved").
+- **The Stays tab's "For sale now"** (*Ready now*) lists a group that
+  can be sold now — its day has come and it stands in a Clean Room tank
+  (`Reserve::sellable()`) — **with a fish left to sell**; a sold-out
+  group (RESERVED), one on an unpaid invoice and one still in the Spa
+  are left out, a partly sold one stays ("2 ready · 1 reserved").
 - **The product screen's box** wears the same badge and tag, and its
   line of facts counts "2 for sale · 1 reserved" — fish reserved are
   never counted as for sale there; when every fish for sale is
@@ -1415,6 +1441,25 @@ agrees:
   Not changed: which group a paid order reserves its fish in (an order
   bought in the shop does not skip a group whose fish are invoiced; if
   that happens, this warning shows on that group).
+- **The stock warning counts Clean Room fish only**
+  (`Reserve::stock_warnings()`, `Reserve::stock_lines()`). Fish still in
+  quarantine (a Spa tank, a temporary quarantine tank, a tank of no
+  known room) are left out of the comparison: they are not for sale, so
+  no line ever says "raise the stock" for them — a product whose only
+  fish are 10 received three days ago, with shop stock 0, gets no line
+  at all. When the shop sells more than the Clean Room tanks can cover,
+  the line says so and names the fish in quarantine as not counted:
+  "The shop has 1 more for sale than the tanks can cover (shop stock 2;
+  fish in the tanks that are neither reserved nor on an invoice: 1; 10
+  more are still in quarantine and are not counted — fish in quarantine
+  are not for sale). Lower the stock…". On the Fish groups tab these
+  **"could be sold twice" lines come first and are never cut off**; the
+  other lines ("the tanks have more") fill what is left of 12, and the
+  box says how many more there are: "And 4 more lines like these are
+  not shown: … Open a fish's product to read its line (its Systems
+  box)." With a filter on (one tank, *Ready now*, past due…) the notes
+  are still worked out from every open group of the products listed, so
+  a filter never makes the shop look over-stocked.
 - **The stock warning** (the product box) only shows when the shop's
   stock and the fish nothing holds — not reserved, not on an unpaid
   invoice — still disagree, in plain words with what to do: "The shop
@@ -1428,11 +1473,23 @@ agrees:
   the stock on the product to match." (Never when the shop has more:
   an unknown fish cannot explain that.)
 
+**Two unpaid invoices on one group: each customer keeps their own tag.**
+When one of them has an order On hold (a cheque), that order's fish come
+off the tag of the invoice *that order pays*
+(`Reserve_Shop::with_invoices()` notes it as `invoice_of`, from the
+invoice id the line carries; `Reserve::with_invoice_holds()`), so the
+tag that stays names the customer who is still only on an invoice.
+Before, the fish came off the oldest invoice first, which could leave
+the wrong name. An order whose invoice is not known is counted as
+before.
+
 Only while *Reserve sold fish in their tank* is on, like every count
 above. What it does not change: the shop's stock (never written), which
 orders reserve fish, the automatic take-out when an order ships, the
-Invoices section's tank picker and Requests (which already counted
-open invoices), and the fish pages.
+Invoices section's tank picker, and the fish pages. Requests now reads
+the same count as the screens (`Reserve_Shop::offer()`): a fish ON
+INVOICE (UNPAID) or RESERVED for someone else is not free to offer, and
+a fish still in the Spa is not "ready".
 
 Not changed: which orders hold fish (open = processing, on-hold,
 fulfillment; an order Pending payment holds none of its own, but when
@@ -1786,6 +1843,10 @@ ignore_all, hold, release, give, not). Other sections read the counts
 through `Reserve_Shop::counts_for( $stay_ids )` (stay id → `{ qty,
 orders, hand, holds, who }` — qty counts the holds by hand too; who is
 "#1234; 1 for Mike S. — by hand, 3 days ago" —, empty while it is off).
+The Requests section reads `Reserve_Shop::offer( $store, $settings,
+$stays )` instead (stay id → `{ free, ready }`): the fish nobody holds —
+no open order, no hold by hand, no unpaid invoice — and whether they are
+ready by the one rule (`Reserve::sellable()`).
 
 ## Fish orders (the tab once called Supplier orders, and Arrivals before that)
 

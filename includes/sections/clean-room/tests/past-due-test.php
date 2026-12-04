@@ -240,7 +240,9 @@ function pd_place( Fake_Store $store, $tank_number, $species, $day, array $then 
 }
 function pd_move( Fake_Store $store, $id, $from, $to, $day ) {
 	global $today, $settings;
-	$store->record_event( $id, array( 'type' => 'move', 'from_tank_id' => (int) $store->tank_by_number( $from )['id'], 'to_tank_id' => (int) $store->tank_by_number( $to )['id'], 'event_at' => Front_Desk::event_at_for_date( $day, $today ) ), $today, $settings );
+	// Noon of that site day, whatever day this test is run on (event_at_for_date() reads the real clock for "today":
+	// the test's today is a fixed day, so the move would land on another day from the day after it was written).
+	$store->record_event( $id, array( 'type' => 'move', 'from_tank_id' => (int) $store->tank_by_number( $from )['id'], 'to_tank_id' => (int) $store->tank_by_number( $to )['id'], 'event_at' => \FisHotel\Misc\Sections\Clean_Room\Store::site_noon_utc( $day ) ), $today, $settings );
 }
 function pd_sale( Fake_Store $store, $id, $day ) {
 	global $today, $settings;

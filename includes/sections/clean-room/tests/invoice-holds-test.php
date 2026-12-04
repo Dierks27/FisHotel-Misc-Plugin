@@ -82,6 +82,11 @@ $now = 1800000000;
 
 /** A cleared group in clean water, as the Board hydrates it. */
 function ih_stay( array $more = array() ) {
+	// Where it stands, unless the test says: finished with quarantine = a Clean Room tank, in QT = a Spa tank.
+	// "Ready" asks for the Clean Room too (Reserve::sellable()).
+	if ( ! array_key_exists( 'area', $more ) && ! array_key_exists( 'stand_area', $more ) ) {
+		$more['area'] = 'in_qt' === ( $more['status'] ?? 'cleared' ) ? 'spa' : 'clean';
+	}
 	return array_merge(
 		array(
 			'id'              => 1,

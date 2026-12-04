@@ -79,7 +79,7 @@ check( 'nothing → empty filters', array( 'area' => '', 'species' => '', 'ready
 check( 'ready=1 → only the groups ready today', true === Admin::filters_from_request( array( 'ready' => '1' ) )['ready'] && false === Admin::filters_from_request( array( 'ready' => 'yes' ) )['ready'] );
 $tanks = array(
 	array( 'status' => 'active', 'occupants' => array( array( 'qty_live' => 4, 'status' => 'in_qt', 'sale_ready' => false, 'sale_ready_date' => null ), array( 'qty_live' => 2, 'status' => 'cleared', 'sale_ready' => false, 'sale_ready_date' => '2026-05-01' ) ) ),
-	array( 'status' => 'active', 'occupants' => array( array( 'qty_live' => 3, 'status' => 'cleared', 'sale_ready' => true, 'sale_ready_date' => '2026-04-20' ) ) ),
+	array( 'status' => 'active', 'occupants' => array( array( 'qty_live' => 3, 'status' => 'cleared', 'sale_ready' => true, 'sale_ready_date' => '2026-04-20', 'stand_area' => 'clean' ) ) ), // In a Clean Room tank: READY (the one rule).
 	array( 'status' => 'active', 'occupants' => array( array( 'qty_live' => 1, 'status' => 'in_qt', 'sale_ready' => true, 'ready_in_spa' => true, 'sale_ready_date' => '2026-04-20' ) ) ),
 	array( 'status' => 'active', 'occupants' => array() ),
 	array( 'status' => 'offline', 'occupants' => array() ),

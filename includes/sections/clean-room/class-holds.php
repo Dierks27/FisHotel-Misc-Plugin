@@ -214,7 +214,8 @@ class Holds {
 	/**
 	 * Why a new hold is refused ('' = it may be made).
 	 *
-	 * @param array|null $stay  The group (status, sale_ready, qty_live, reserved: everything held now, tank_number).
+	 * @param array|null $stay  The group (status, sale_ready, qty_live, reserved: everything held now, tank_number,
+	 *                          stand_area / area: where it stands — Past_Due::placed()).
 	 * @param int        $qty   How many.
 	 * @param string     $who   Who for.
 	 * @param array      $book  book().
@@ -230,6 +231,12 @@ class Holds {
 		$ready = Reserve::ready( $stay );
 		if ( empty( $stay['sale_ready'] ) ) {
 			return __( 'These fish are not ready to ship yet, so none can be held. Wait for their ready-to-ship date.', 'fishotel-misc-plugin' );
+		}
+		if ( ! Reserve::sellable( $stay ) ) {
+			// The one rule: ready = its day has come AND it stands in a Clean Room tank.
+			return 'spa' === Reserve::where( $stay )
+				? __( 'These fish are still in quarantine (a Spa tank), so none can be held yet. Move them to a Clean Room tank first: fish are held only once they stand there.', 'fishotel-misc-plugin' )
+				: __( 'Systems does not know which room this tank is in, so none of these fish can be held. Set the temporary tank up as clean or quarantine on the Board, or move the fish to a Clean Room tank.', 'fishotel-misc-plugin' );
 		}
 		if ( (int) $qty < 1 || (int) $qty > $ready ) {
 			/* translators: %d: fish ready */

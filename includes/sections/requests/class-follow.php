@@ -308,7 +308,7 @@ class Follow {
 				}
 				unset( $assigned[ $id ] );
 				$why[ $id ] = 'tank' === $phase
-					? __( 'Fewer fish are alive in that tank group than were asked for — back to waiting (the oldest requests keep their place).', 'fishotel-misc-plugin' )
+					? __( 'Fewer fish are alive and free in that tank group than were asked for (some died, or they are reserved or on an invoice for somebody else) — back to waiting (the oldest requests keep their place).', 'fishotel-misc-plugin' )
 					/* translators: %s: order ref */
 					: sprintf( __( 'Fish order %s has fewer fish on that line than requests — back to waiting (the oldest requests keep their place).', 'fishotel-misc-plugin' ), (string) ( $order['ref'] ?? '' ) );
 			}
@@ -424,7 +424,7 @@ class Follow {
 					$to   = 'in_quarantine';
 					$stay = self::stay_of( $line, false );
 					$said = 'ready' === $request['state']
-						? __( 'Its tank group is not ready to ship any more (its date was moved or taken away) — back to waiting.', 'fishotel-misc-plugin' )
+						? __( 'Its fish is not free and ready any more (its ready-to-ship date was moved or taken away, it stands in the Spa again, or it is now held for somebody else) — back to waiting.', 'fishotel-misc-plugin' )
 						/* translators: %s: order ref */
 						: sprintf( __( 'Received from fish order %s — in quarantine.', 'fishotel-misc-plugin' ), $ref );
 				}

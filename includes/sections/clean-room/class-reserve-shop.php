@@ -1204,7 +1204,8 @@ class Reserve_Shop {
 	 */
 	public static function with_invoices( array $counts, array $list, array $adds ) {
 		foreach ( $counts as $stay => $count ) {
-			$counts[ $stay ]['invoice'] = 0;
+			$counts[ $stay ]['invoice']    = 0;
+			$counts[ $stay ]['invoice_of'] = array(); // Invoice id => fish of it held by its own On-hold order (when the line names its invoice).
 		}
 		foreach ( $list as $order ) {
 			if ( ! empty( $order['paid'] ) ) {
@@ -1218,6 +1219,11 @@ class Reserve_Shop {
 				$held = Reserve::trim( Reserve::merge( $line['held'], $adds[ (int) $order['id'] ][ $line['ref'] ] ?? array() ), (int) $line['qty'] );
 				if ( isset( $held[ $link ], $counts[ $link ] ) ) {
 					$counts[ $link ]['invoice'] += $held[ $link ];
+					$invoice                     = (int) ( $line['link']['invoice_id'] ?? 0 );
+					if ( $invoice > 0 ) {
+						// Which invoice this order pays: its fish come off THAT invoice's tag (Reserve::with_invoice_holds()).
+						$counts[ $link ]['invoice_of'][ $invoice ] = (int) ( $counts[ $link ]['invoice_of'][ $invoice ] ?? 0 ) + (int) $held[ $link ];
+					}
 				}
 			}
 		}
@@ -2231,6 +2237,9 @@ class Reserve_Shop {
 			}
 			$who = $account ? $account['who'] : (string) ( $raw['who'] ?? '' );
 			if ( is_array( $stay ) ) {
+				// Where it stands, a temporary tank as what it is set up as: fish in quarantine are never held (the one
+				// "ready" rule, Reserve::sellable()).
+				$stay = Past_Due::placed_from_store( $store, array( $stay ) )[0];
 				// Everything held there now: the orders and the other holds.
 				self::$memo = array( 'book' => self::$memo['book'] ?? self::book() );
 				$counts = self::ensure( $store, $settings, true )['counts'];
@@ -2817,9 +2826,50 @@ class Reserve_Shop {
 	}
 
 	/**
+	 * What another section (Requests) may offer of some groups — the same
+	 * answer every Systems screen gives: per group the fish NOBODY holds
+	 * (alive, less the fish reserved for open orders, held by hand and
+	 * waiting on an invoice that is not paid yet: counts_with_holds()) and
+	 * whether they are ready by the one rule (Reserve::sellable(): the
+	 * Ready to ship day has come AND the group stands in a Clean Room
+	 * tank, a temporary tank read as what it is set up as). So nobody is
+	 * told "your fish is ready" for a fish that is ON INVOICE (UNPAID) or
+	 * RESERVED for someone else, or that is still in the Spa.
+	 *
+	 * While "Reserve sold fish…" is off the holds are not known: every
+	 * fish alive counts as free, as on the screens.
+	 *
+	 * @param object  $store    Store or stand-in.
+	 * @param array   $settings Settings.
+	 * @param array[] $stays    Hydrated groups (id, qty_live, status, sale_ready, tank_id, area).
+	 * @param string  $today    Site day (not used to decide: the groups carry sale_ready).
+	 * @return array<int, array{free: int, ready: bool}> By stay id.
+	 */
+	public static function offer( $store, array $settings, array $stays, $today = '' ) {
+		$stays = array_values( array_filter( $stays, 'is_array' ) );
+		if ( ! $stays ) {
+			return array();
+		}
+		unset( $today );
+		$stays  = Past_Due::placed_from_store( $store, $stays );
+		$counts = self::counts_with_holds( $store, $settings, array_column( $stays, 'id' ) );
+		$out    = array();
+		foreach ( Reserve::with_counts( $stays, (array) $counts ) as $stay ) {
+			$state                           = Reserve::state( $stay );
+			$out[ (int) ( $stay['id'] ?? 0 ) ] = array(
+				'free'  => (int) $state['free'],
+				'ready' => Reserve::sellable( $stay ),
+			);
+		}
+		return $out;
+	}
+
+	/**
 	 * Every group's reserved fish for other sections (the Invoices picker,
-	 * the Requests job): stay id => { qty, orders }. Empty while the
-	 * feature (or the Clean Room) is off.
+	 * the Requests job on an older Clean Room): stay id => { qty, orders }.
+	 * Empty while the feature (or the Clean Room) is off. Requests reads
+	 * offer() instead, which also counts the unpaid invoices and where the
+	 * fish stand.
 	 *
 	 * @param int[] $stay_ids Only these (empty = all).
 	 * @return array<int, array{qty: int, orders: string[]}>
