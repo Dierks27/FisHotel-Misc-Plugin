@@ -317,6 +317,7 @@ $html = $has( Admin::class, 'stock_box_html' ) ? (string) Admin::stock_box_html(
 check_same( '30 "could be sold twice" lines: every one is in the box', 30, substr_count( $html, '>Over ' ) );
 check_contains( '… under a heading that counts them', '30 fish could be sold twice', $html );
 check( '… as a list inside a box that scrolls (it never pushes the groups off the screen)', false !== strpos( $html, 'fh-cr-stock-box' ) && false !== strpos( $html, '<ul' ) && 30 <= substr_count( $html, '<li' ) );
+check( '… the box is never taller than 260 px, its own padding included', false !== strpos( $html, 'max-height:260px;overflow:auto;box-sizing:border-box' ) );
 check_same( '… no "tanks have more" line is shown beside 30 of the other kind', 0, substr_count( $html, '>Under ' ) );
 check_contains( '… and it says how many more lines there are', 'And 14 more lines like these are not shown', $html );
 $html = $has( Admin::class, 'stock_box_html' ) ? (string) Admin::stock_box_html( array_slice( $notes, 30, 3 ) ) : '';

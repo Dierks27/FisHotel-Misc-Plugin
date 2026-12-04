@@ -779,7 +779,7 @@ class Admin {
 		}
 		// The box's own look travels with it (this page's stylesheet may be cached from before).
 		$list = '<ul class="fh-cr-stock-list" style="margin:4px 0 8px 18px;list-style:disc">';
-		$html = '<div class="fishotel-misc-notice fishotel-misc-notice--warning fh-cr-stock-box" style="max-height:260px;overflow:auto">';
+		$html = '<div class="fishotel-misc-notice fishotel-misc-notice--warning fh-cr-stock-box" style="max-height:260px;overflow:auto;box-sizing:border-box">';
 		if ( $over ) {
 			/* translators: %d: fish kinds (products or sizes) */
 			$html .= '<p class="fh-cr-stock-head"><strong>' . esc_html( sprintf( _n( '%d fish could be sold twice: the shop has more of it for sale than stand free in the tanks.', '%d fish could be sold twice: the shop has more of them for sale than stand free in the tanks.', count( $over ), 'fishotel-misc-plugin' ), count( $over ) ) ) . '</strong></p>';
