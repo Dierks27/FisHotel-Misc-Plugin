@@ -41,7 +41,7 @@ if ( null === $fh_pull && ! $fh_lost ) {
  */
 $fh_pick_form = static function ( $op, $order, $ref, $from, array $choices, $label, $split = 0 ) {
 	if ( ! $choices ) {
-		echo '<span class="fh-cr-muted">' . esc_html__( 'No other clean tank holds this fish on the site.', 'fishotel-misc-plugin' ) . '</span>';
+		echo '<span class="fh-cr-muted">' . esc_html__( 'No other Clean Room tank has this fish.', 'fishotel-misc-plugin' ) . '</span>';
 		return;
 	}
 	?>
@@ -71,7 +71,7 @@ $fh_pick_form = static function ( $op, $order, $ref, $from, array $choices, $lab
 ?>
 <section class="fh-cr-todo-block fh-cr-pull">
 	<header class="fh-cr-todo-block__head">
-		<h2><?php esc_html_e( 'Pull today', 'fishotel-misc-plugin' ); ?></h2>
+		<h2><?php esc_html_e( 'Take out today (fish that ship today)', 'fishotel-misc-plugin' ); ?></h2>
 		<?php if ( $fh_pull && '' !== (string) ( $fh_pull['count_text'] ?? '' ) ) : ?>
 			<span class="fh-cr-building__meta"><?php echo esc_html( $fh_pull['count_text'] ); ?></span>
 		<?php endif; ?>
@@ -102,7 +102,7 @@ $fh_pick_form = static function ( $op, $order, $ref, $from, array $choices, $lab
 								<?php endif; ?>
 							</span>
 							<details class="fh-cr-pull__other">
-								<summary><?php esc_html_e( 'Pulled from a different tank', 'fishotel-misc-plugin' ); ?></summary>
+								<summary><?php esc_html_e( 'Taken from a different tank', 'fishotel-misc-plugin' ); ?></summary>
 								<?php $fh_pick_form( 'pick', (int) $fh_row['order_id'], (string) $fh_row['ref'], (int) $fh_row['stay_id'], (array) ( $fh_row['others'] ?? array() ), __( 'It came out of this one', 'fishotel-misc-plugin' ), empty( $fh_row['left'] ) ? (int) $fh_row['qty'] : 0 ); ?>
 							</details>
 						</li>

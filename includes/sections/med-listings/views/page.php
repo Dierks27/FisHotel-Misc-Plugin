@@ -180,7 +180,7 @@ $fhml_backup = wp_nonce_url( admin_url( 'admin-post.php?action=fishotel_med_list
 				<?php endforeach; ?>
 				<?php if ( $model['linking'] ) : ?>
 					<h4><?php esc_html_e( 'Pages and posts that link to these products', 'fishotel-misc-plugin' ); ?></h4>
-					<p class="fhml-muted"><?php esc_html_e( 'A page about diseases or dosing that links to a product puts the claim back on it. The Dosing Calculator, the QT Scheduler and the quarantine guides must not link to the products at all (the theme release takes the links out of its own code; these are links typed into the pages).', 'fishotel-misc-plugin' ); ?></p>
+					<p class="fhml-muted"><?php esc_html_e( 'A page about diseases or dosing that links to a product puts the claim back on it. The Dosing Calculator, the QT Scheduler and the quarantine guides must not link to the products at all (the theme update takes the links out of its own code; these are links typed into the pages).', 'fishotel-misc-plugin' ); ?></p>
 					<ul>
 						<?php foreach ( $model['linking'] as $fhml_l ) : ?>
 							<li class="fhml-flag" data-type="linking" data-product="<?php echo esc_attr( $fhml_l['title'] ); ?>" data-product-id="<?php echo (int) $fhml_l['id']; ?>" data-text="<?php echo esc_attr( ( $fhml_l['tool'] ? 'Tool or QT guide page. ' : '' ) . 'Links to: ' . implode( ', ', $fhml_l['found'] ) . ' ' . $fhml_l['url'] ); ?>">

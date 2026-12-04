@@ -37,6 +37,16 @@ namespace FisHotel\Misc\Sections\Clean_Room {
 	}
 
 	/**
+	 * Stand-in for the Clean Room's temporary tanks: what a slot behaves as
+	 * today ('spa', 'clean', or 'temp' while nothing is set up in it).
+	 */
+	class Temp_Tanks {
+		public static function effective_area( array $tank ) {
+			return (string) ( $tank['now'] ?? 'temp' );
+		}
+	}
+
+	/**
 	 * Stand-in for the Clean Room's settings.
 	 */
 	class Settings {
@@ -69,11 +79,25 @@ namespace FisHotel\Misc\Sections\Clean_Room {
 			}
 			$out = array();
 			foreach ( self::$stays as $stay ) {
+				if ( isset( $filters['product_id'] ) ) {
+					if ( 'closed' !== $stay['stored_status'] && (int) $stay['product_id'] === (int) $filters['product_id'] ) {
+						$out[] = $stay;
+					}
+					continue;
+				}
 				if ( 'closed' !== $stay['stored_status'] && false !== stripos( $stay['species'], (string) $filters['species'] ) ) {
 					$out[] = $stay;
 				}
 			}
 			return $out;
+		}
+
+		/** The tanks, as the real Store hands them out (a temporary slot knows what is set up in it). */
+		public static $tanks       = array();
+		public static $tanks_asked = 0;
+		public function tanks() {
+			self::$tanks_asked++;
+			return self::$tanks;
 		}
 
 		public function stay( $id, $today = '', array $settings = array() ) {
@@ -150,8 +174,8 @@ namespace {
 	}
 
 	Clean_Store::$stays = array(
-		stay( array( 'id' => 21, 'species' => 'Blue Test Tang', 'size_slug' => 'medium', 'size_label' => 'Medium', 'qty_live' => 5, 'tank_number' => 121, 'batch_order_ref' => '2026-3', 'order_ref' => 'old-ref', 'product_id' => 501 ) ),
-		stay( array( 'id' => 22, 'species' => 'Powder Blue Test Tang', 'qty_live' => 2, 'tank_number' => 511, 'order_ref' => '2026-1' ) ),
+		stay( array( 'id' => 21, 'species' => 'Blue Test Tang', 'size_slug' => 'medium', 'size_label' => 'Medium', 'qty_live' => 5, 'tank_number' => 121, 'batch_order_ref' => '2026-3', 'order_ref' => 'old-ref', 'product_id' => 501, 'area' => 'clean' ) ),
+		stay( array( 'id' => 22, 'species' => 'Powder Blue Test Tang', 'qty_live' => 2, 'tank_number' => 511, 'order_ref' => '2026-1', 'area' => 'spa' ) ),
 		stay( array( 'id' => 23, 'species' => '?? grey Test Tang', 'qty_live' => 1, 'needs_id' => true ) ),
 		stay( array( 'id' => 24, 'species' => 'Dead Test Tang', 'qty_live' => 0, 'tank_number' => 122 ) ),
 		stay( array( 'id' => 25, 'species' => 'Closed Test Tang', 'qty_live' => 0, 'stored_status' => 'closed', 'status' => 'closed' ) ),
@@ -170,7 +194,8 @@ namespace {
 	echo "2. Searching the tanks\n";
 	$found = $tanks->search( 'tang' );
 	check_same( 'the groups with fish alive — a group with nothing alive and a closed one are not offered', array( 21, 22, 23 ), array_column( $found, 'stay_id' ) );
-	check_same( 'a tank group: species, size, how many alive, tank, fish order, product, whether it is identified, open', array( 'stay_id' => 21, 'species' => 'Blue Test Tang', 'size_slug' => 'medium', 'size_label' => 'Medium', 'alive' => 5, 'tank' => 121, 'order_ref' => '2026-3', 'product_id' => 501, 'needs_id' => false, 'for_sale' => false, 'open' => true ), $found[0] );
+	check_same( 'a tank group: species, size, how many alive, tank, fish order, product, whether it is identified, where it stands, open', array( 'stay_id' => 21, 'species' => 'Blue Test Tang', 'size_slug' => 'medium', 'size_label' => 'Medium', 'alive' => 5, 'tank' => 121, 'order_ref' => '2026-3', 'product_id' => 501, 'needs_id' => false, 'for_sale' => false, 'where' => 'clean', 'open' => true ), $found[0] );
+	check_same( 'where its fish stand: a Spa tank is the Spa (still in quarantine: never for sale); a group of no known building says nothing', array( 'spa', '' ), array( $found[1]['where'], $found[2]['where'] ) );
 	check( 'the fish order is the batch\'s ref; without one, the stay\'s own', '2026-3' === $found[0]['order_ref'] && '2026-1' === $found[1]['order_ref'] && '' === $found[2]['order_ref'] );
 	check( 'a group in no tank, of no product, of no size, still to be identified', null === $found[2]['tank'] && null === $found[2]['product_id'] && null === $found[2]['size_slug'] && true === $found[2]['needs_id'] );
 	check_same( 'every word must be in the species, in any order', array( 22 ), array_column( $tanks->search( 'tang powder' ), 'stay_id' ) );
@@ -185,6 +210,27 @@ namespace {
 	check( 'an open group', 5 === $tanks->group_by_id( 21 )['alive'] && true === $tanks->group_by_id( 21 )['open'] );
 	check( 'a closed group is found and says it is closed', false === $tanks->group_by_id( 25 )['open'] && 0 === $tanks->group_by_id( 25 )['alive'] );
 	check( 'a group that does not exist, and no id', null === $tanks->group_by_id( 404 ) && null === $tanks->group_by_id( 0 ) );
+
+	echo "3b. A temporary tank is read as what is set up in it\n";
+	Clean_Store::$tanks   = array(
+		array( 'id' => 91, 'number' => 901, 'now' => 'spa' ),   // A temporary slot set up as quarantine.
+		array( 'id' => 93, 'number' => 903, 'now' => 'clean' ), // … as clean.
+		array( 'id' => 95, 'number' => 905, 'now' => 'temp' ),  // … with nothing set up.
+	);
+	Clean_Store::$stays[] = stay( array( 'id' => 31, 'species' => 'Slot Test Goby', 'qty_live' => 2, 'tank_number' => 901, 'tank_id' => 91, 'product_id' => 777, 'area' => 'temp' ) );
+	Clean_Store::$stays[] = stay( array( 'id' => 32, 'species' => 'Slot Test Goby', 'qty_live' => 3, 'tank_number' => 903, 'tank_id' => 93, 'product_id' => 777, 'area' => 'temp' ) );
+	Clean_Store::$stays[] = stay( array( 'id' => 33, 'species' => 'Slot Test Goby', 'qty_live' => 1, 'tank_number' => 905, 'tank_id' => 95, 'product_id' => 777, 'area' => 'temp' ) );
+	Clean_Store::$stays[] = stay( array( 'id' => 34, 'species' => 'Slot Test Goby', 'qty_live' => 4, 'tank_number' => 121, 'tank_id' => 4, 'product_id' => 777, 'area' => 'clean' ) );
+	Clean_Store::$tanks_asked = 0;
+	$slots                    = new Tanks();
+	check_same( 'one group by its id: quarantine slot → the Spa, clean slot → the Clean Room, nothing set up → not known', array( 'spa', 'clean', '' ), array( $slots->group_by_id( 31 )['where'], $slots->group_by_id( 32 )['where'], $slots->group_by_id( 33 )['where'] ) );
+	$of = array();
+	foreach ( $slots->groups_of_product( 777 ) as $group ) {
+		$of[ $group['stay_id'] ] = $group['where'];
+	}
+	check_same( 'every open group of a product: the same, and a rack tank keeps its building\'s room', array( 31 => 'spa', 32 => 'clean', 33 => '', 34 => 'clean' ), $of );
+	check_same( 'the tanks are read once per request', 1, Clean_Store::$tanks_asked );
+	check_same( 'a product nobody has in a tank: no groups', array(), $slots->groups_of_product( 778 ) );
 
 	echo "4. The species list\n";
 	check_same( 'rows whose name starts with the text, each with its id, price and product; a row without an id is dropped', array( array( 'species_id' => 31, 'name' => 'Blue Test Tang', 'sci_name' => 'Testus caeruleus', 'price' => 55.0, 'product_id' => 501 ), array( 'species_id' => 32, 'name' => 'Blue Test Chromis', 'sci_name' => '', 'price' => null, 'product_id' => null ) ), $tanks->species_search( 'blue' ) );
@@ -207,11 +253,11 @@ namespace {
 	echo "6. Nothing in the Clean Room is ever written from here\n";
 	$source = (string) file_get_contents( dirname( __DIR__ ) . '/class-tanks.php' );
 	preg_match_all( '/\$context\[0\]->(\w+)\(/', $source, $m );
-	check_same( 'the only methods called on its store are reads', array( 'open_stays', 'species_by_name', 'species_by_product', 'species_list', 'stay' ), array_values( array_unique( ( sort( $m[1] ) ? $m[1] : $m[1] ) ) ) );
+	check_same( 'the only methods called on its store are reads', array( 'open_stays', 'species_by_name', 'species_by_product', 'species_list', 'stay', 'tanks' ), array_values( array_unique( ( sort( $m[1] ) ? $m[1] : $m[1] ) ) ) );
 	check_same( 'the fish a group holds for customers\' open orders are read from the Clean Room (only the groups asked for)', array( 21 => array( 'qty' => 2, 'orders' => array( '1234' ) ) ), ( new Tanks() )->reserved( array( 21, 22 ) ) );
 	check_same( 'who a reserved count holds its fish for: the orders, or the Clean Room\'s own words (holds by hand too)', array( '#1234, #1240', '#1234; 1 for Mike S. — by hand, today', '' ), array( Tanks::reserved_for( array( 'qty' => 2, 'orders' => array( '1234', '1240' ) ) ), Tanks::reserved_for( array( 'qty' => 2, 'orders' => array( '1234' ), 'who' => '#1234; 1 for Mike S. — by hand, today' ) ), Tanks::reserved_for( null ) ) );
 	check_same( 'an unpaid invoice\'s order is counted once — as the open invoice — not again as reserved', array( 1, 3, 0 ), array( Tanks::for_orders( array( 'qty' => 3, 'invoice' => 2 ) ), Tanks::for_orders( array( 'qty' => 3 ) ), Tanks::for_orders( null ) ) );
-	check( 'its classes (the reserved counts too) are looked up without the autoloader, and every method is checked first', 4 === substr_count( $source, 'class_exists( $' ) && substr_count( $source, 'method_exists(' ) >= 7 && false === strpos( $source, 'use FisHotel\\Misc\\Sections\\Clean_Room' ) );
+	check( 'its classes (the reserved counts and the reserving switch too) are looked up without the autoloader, and every method is checked first', 6 === substr_count( $source, 'class_exists( $' ) && substr_count( $source, 'method_exists(' ) >= 9 && false === strpos( $source, 'use FisHotel\\Misc\\Sections\\Clean_Room' ) );
 
 	fh_finish();
 }

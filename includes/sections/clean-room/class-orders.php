@@ -687,7 +687,7 @@ class Orders {
 			);
 			if ( ! $stay_id ) {
 				/* translators: %s: species */
-				$result['errors'][] = sprintf( __( '%s: the stay could not be created.', 'fishotel-misc-plugin' ), (string) $line['species'] );
+				$result['errors'][] = sprintf( __( '%s: could not be checked in. Try again.', 'fishotel-misc-plugin' ), (string) $line['species'] );
 				continue;
 			}
 
@@ -808,10 +808,10 @@ class Orders {
 		sort( $tanks );
 
 		if ( 0 === $n ) {
-			$text = __( 'Nothing to check in: every line with fish already has a stay.', 'fishotel-misc-plugin' );
+			$text = __( 'Nothing to check in: every line with fish is already in a tank.', 'fishotel-misc-plugin' );
 		} else {
 			/* translators: 1: stays created, 2: tank numbers */
-			$text = sprintf( __( '%1$d stays created in Tank %2$s.', 'fishotel-misc-plugin' ), $n, implode( ', ', $tanks ) );
+			$text = sprintf( _n( '%1$d group checked in to Tank %2$s.', '%1$d groups checked in to Tank %2$s.', $n, 'fishotel-misc-plugin' ), $n, implode( ', ', $tanks ) );
 
 			$split_lines = 0;
 			$more        = array();
@@ -832,7 +832,7 @@ class Orders {
 		}
 		if ( (int) $result['skipped'] > 0 ) {
 			/* translators: %d: lines skipped */
-			$text .= ' ' . sprintf( __( '%d lines skipped (already checked in or nothing received).', 'fishotel-misc-plugin' ), (int) $result['skipped'] );
+			$text .= ' ' . sprintf( _n( '%d line skipped (already in a tank, or nothing received).', '%d lines skipped (already in a tank, or nothing received).', (int) $result['skipped'], 'fishotel-misc-plugin' ), (int) $result['skipped'] );
 		}
 		if ( ! empty( $result['errors'] ) ) {
 			$text .= ' ' . implode( ' ', array_map( 'strval', (array) $result['errors'] ) );

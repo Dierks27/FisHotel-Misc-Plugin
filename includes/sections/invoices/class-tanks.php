@@ -42,6 +42,13 @@ class Tanks {
 	private $context = null;
 
 	/**
+	 * The Systems tanks by id (where_of(); null = not read yet).
+	 *
+	 * @var array|null
+	 */
+	private $tanks_by_id = null;
+
+	/**
 	 * Why the tanks cannot be read ('' when they can).
 	 *
 	 * @var string
@@ -64,22 +71,22 @@ class Tanks {
 		$set_class     = self::CLEAN_ROOM . 'Settings';
 
 		if ( ! class_exists( $store_class, false ) || ! class_exists( $main_class, false ) || ! class_exists( $set_class, false ) ) {
-			$this->reason = __( 'The Clean Room section is switched off, so there are no tank groups and no species list to pick from. Fish can still be picked from the shop or typed.', 'fishotel-misc-plugin' );
+			$this->reason = __( 'The Systems section is switched off, so there are no tank groups and no species list to pick from. Fish can still be picked from the shop or typed.', 'fishotel-misc-plugin' );
 			return false;
 		}
 		if ( ! method_exists( $store_class, 'open_stays' ) || ! method_exists( $store_class, 'tables_exist' ) || ! method_exists( $main_class, 'today' ) || ! method_exists( $set_class, 'get' ) ) {
-			$this->reason = __( 'This version of the Clean Room section cannot be read from here.', 'fishotel-misc-plugin' );
+			$this->reason = __( 'This version of the Systems section cannot be read from here.', 'fishotel-misc-plugin' );
 			return false;
 		}
 
 		try {
 			if ( ! $store_class::tables_exist() ) {
-				$this->reason = __( 'The Clean Room tables do not exist yet.', 'fishotel-misc-plugin' );
+				$this->reason = __( 'The Systems tables do not exist yet.', 'fishotel-misc-plugin' );
 				return false;
 			}
 			$this->context = array( new $store_class(), (string) $main_class::today(), (array) $set_class::get() );
 		} catch ( \Throwable $e ) {
-			$this->reason = __( 'The Clean Room section could not be read.', 'fishotel-misc-plugin' );
+			$this->reason = __( 'The Systems section could not be read.', 'fishotel-misc-plugin' );
 		}
 
 		return $this->context;
@@ -124,8 +131,58 @@ class Tanks {
 			'product_id' => ! empty( $stay['product_id'] ) ? (int) $stay['product_id'] : null,
 			'needs_id'   => ! empty( $stay['needs_id'] ),
 			'for_sale'   => ! empty( $stay['sale_ready'] ), // Its sale date has come: its fish not reserved are "ready".
+			// Where its fish stand: 'spa' (still in quarantine: never for sale), 'clean', or '' (a temporary tank —
+			// resolved by where_of() — or not known).
+			'where'      => self::area_word( isset( $stay['area'] ) ? $stay['area'] : '' ),
 			'open'       => 'closed' !== (string) ( isset( $stay['stored_status'] ) ? $stay['stored_status'] : ( isset( $stay['status'] ) ? $stay['status'] : '' ) ),
 		);
+	}
+
+	/**
+	 * clean | spa | '' from a building's area.
+	 *
+	 * @param mixed $area Area.
+	 * @return string
+	 */
+	private static function area_word( $area ) {
+		return in_array( (string) $area, array( 'clean', 'spa' ), true ) ? (string) $area : '';
+	}
+
+	/**
+	 * A group of a temporary tank: where its fish stand is what the tank is
+	 * set up as (quarantine → spa, clean → clean), read from the Systems
+	 * tanks once per request.
+	 *
+	 * @param array $group group().
+	 * @param array $stay  The stay (tank_id).
+	 * @return array The group.
+	 */
+	private function where_of( array $group, array $stay ) {
+		if ( '' !== $group['where'] || empty( $stay['tank_id'] ) ) {
+			return $group;
+		}
+		$context = $this->context();
+		$temp    = self::CLEAN_ROOM . 'Temp_Tanks';
+		if ( ! $context || ! class_exists( $temp, false ) || ! method_exists( $context[0], 'tanks' ) ) {
+			return $group;
+		}
+		try {
+			if ( null === $this->tanks_by_id ) {
+				$this->tanks_by_id = array();
+				foreach ( (array) $context[0]->tanks() as $tank ) {
+					if ( is_array( $tank ) && isset( $tank['id'] ) ) {
+						$this->tanks_by_id[ (int) $tank['id'] ] = $tank;
+					}
+				}
+			}
+			$tank = $this->tanks_by_id[ (int) $stay['tank_id'] ] ?? null;
+			if ( is_array( $tank ) ) {
+				$group['where'] = self::area_word( isset( $tank['effective_area'] ) ? $tank['effective_area'] : $temp::effective_area( $tank ) );
+			}
+		} catch ( \Throwable $e ) {
+			unset( $e );
+		}
+		return $group;
 	}
 
 	/**
@@ -210,7 +267,7 @@ class Tanks {
 		} catch ( \Throwable $e ) {
 			return null;
 		}
-		return is_array( $stay ) ? self::group( $stay ) : null;
+		return is_array( $stay ) ? $this->where_of( self::group( $stay ), $stay ) : null;
 	}
 
 	/**
@@ -344,5 +401,54 @@ class Tanks {
 			'price'      => isset( $row['my_price'] ) && null !== $row['my_price'] ? Lines::money( (float) $row['my_price'] ) : null,
 			'species_id' => (int) $row['id'],
 		);
+	}
+
+	/**
+	 * Whether Systems reserves sold fish in their tank (its Settings tick
+	 * "Reserve sold fish…"). Off, reserved() is always empty: the fish
+	 * held for orders and by hand are not known here.
+	 *
+	 * @return bool
+	 */
+	public function reserving() {
+		$context = $this->context();
+		$class   = self::CLEAN_ROOM . 'Reserve_Shop';
+		if ( ! $context || ! class_exists( $class, false ) || ! method_exists( $class, 'enabled' ) ) {
+			return false;
+		}
+		try {
+			return (bool) $class::enabled( (array) $context[2] );
+		} catch ( \Throwable $e ) {
+			return false;
+		}
+	}
+
+	/**
+	 * Every open tank group of one shop product (group() rows) — the fish
+	 * the shop's stock of that product stands for.
+	 *
+	 * @param int $product_id Product id.
+	 * @return array[]
+	 */
+	public function groups_of_product( $product_id ) {
+		$context = $this->context();
+		if ( ! $context || (int) $product_id <= 0 || ! method_exists( $context[0], 'open_stays' ) ) {
+			return array();
+		}
+		try {
+			$stays = (array) $context[0]->open_stays( array( 'product_id' => (int) $product_id ), $context[1], $context[2] );
+		} catch ( \Throwable $e ) {
+			return array();
+		}
+		$out = array();
+		foreach ( $stays as $stay ) {
+			if ( is_array( $stay ) ) {
+				$group = self::group( $stay );
+				if ( $group['open'] ) {
+					$out[] = $this->where_of( $group, $stay );
+				}
+			}
+		}
+		return $out;
 	}
 }

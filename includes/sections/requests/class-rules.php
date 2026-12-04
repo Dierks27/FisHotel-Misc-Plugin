@@ -964,4 +964,41 @@ class Rules {
 		}
 		return '' !== $email ? $email : __( '(no name)', 'fishotel-misc-plugin' );
 	}
+
+	/**
+	 * How many of a fish the shop has for sale, for a request of a size
+	 * (pure) — from the shop's stock rows (the Clean Room's
+	 * Reserve_Shop::stock_rows(): product_id, size_slug ('' = the product
+	 * counted as a whole), stock): the row of that very size when the shop
+	 * counts sizes; else the whole product's; with no size asked, every
+	 * size together. Null when the shop counts nothing that answers it —
+	 * nothing is known then, and nothing is held back.
+	 *
+	 * @param array[] $rows Stock rows of ONE product.
+	 * @param string  $size The request's size slug ('' = any).
+	 * @return int|null
+	 */
+	public static function shop_stock( array $rows, $size ) {
+		$size  = strtolower( trim( (string) $size ) );
+		$whole = null;
+		$sized = array();
+		foreach ( $rows as $row ) {
+			if ( ! is_array( $row ) || ! isset( $row['stock'] ) ) {
+				continue;
+			}
+			$slug = strtolower( trim( (string) ( $row['size_slug'] ?? '' ) ) );
+			if ( '' === $slug ) {
+				$whole = (int) $row['stock'];
+			} else {
+				$sized[ $slug ] = (int) $row['stock'];
+			}
+		}
+		if ( '' !== $size && isset( $sized[ $size ] ) ) {
+			return $sized[ $size ];
+		}
+		if ( null !== $whole ) {
+			return $whole;
+		}
+		return '' === $size && $sized ? (int) array_sum( $sized ) : null;
+	}
 }

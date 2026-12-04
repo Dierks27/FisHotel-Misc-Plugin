@@ -990,7 +990,9 @@ td .fh-inv-entry__lines {
    900px the Shipping and Built columns step aside (both are on the
    invoice itself), and the rest scrolls inside its own box if it must. */
 @media (max-width: 900px) {
-	.fh-inv-list { display: block; overflow-x: auto; max-width: 100%; }
+	/* Both tables of the list (the invoices, and "Made by hand"): a wide table scrolls inside itself, never the page. */
+	.fh-inv-list,
+	.fh-inv-hand { display: block; overflow-x: auto; max-width: 100%; }
 	.fh-inv-list > thead > tr > th:nth-child(5),
 	.fh-inv-list > thead > tr > th:nth-child(7),
 	.fh-inv-list > tbody > tr > td:nth-child(5),

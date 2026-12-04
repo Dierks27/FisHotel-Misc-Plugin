@@ -92,7 +92,7 @@ class Products_List {
 			'oldstyle'  => __( 'Old-style description', 'fishotel-misc-plugin' ),
 			'bag'       => __( 'Live fish without a bag size', 'fishotel-misc-plugin' ),
 			'price'     => __( 'In stock with no price', 'fishotel-misc-plugin' ),
-			'cleanroom' => __( 'Clean Room drafts', 'fishotel-misc-plugin' ),
+			'cleanroom' => __( 'Systems drafts', 'fishotel-misc-plugin' ),
 		);
 	}
 

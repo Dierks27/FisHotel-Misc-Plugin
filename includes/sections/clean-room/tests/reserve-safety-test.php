@@ -375,7 +375,7 @@ Reserve_Shop::sweep( $store, $settings );
 check_same( '… and stays so when the orders are looked at again', array(), Reserve_Shop::lost() );
 
 /* ------------------------------------------------------------------ */
-echo "12. Pulled from a different tank: some of the line only\n";
+echo "12. Taken from a different tank: some of the line only\n";
 
 $s233  = place( $store, 311, 'Test Wrasse', 4, array( 'product_id' => 531, 'size_slug' => 'small', 'size_label' => 'Small' ) );
 $o4300 = fh_shop_order( new WC_Order( 4300, 'processing', array(), time() + 90 ) );

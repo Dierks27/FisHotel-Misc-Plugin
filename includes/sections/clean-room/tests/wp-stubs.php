@@ -1,6 +1,6 @@
 <?php
 /**
- * Just enough WordPress to load the Clean Room section's classes headless
+ * Just enough WordPress to load the Systems section's classes headless
  * (and to drive the admin-post / save_post handlers: capabilities per
  * user, nonces that match wp_create_nonce(), the current user; and the
  * wp_ajax handlers up to their reply: wp_send_json_*() and a failed
@@ -338,6 +338,9 @@ require_once FISHOTEL_MISC_PATH . 'includes/sections/clean-room/class-reserve-sh
 require_once FISHOTEL_MISC_PATH . 'includes/class-page-purge.php';
 require_once FISHOTEL_MISC_PATH . 'includes/sections/clean-room/class-public-facts.php';
 require_once FISHOTEL_MISC_PATH . 'includes/sections/clean-room/class-public-store.php';
+require_once FISHOTEL_MISC_PATH . 'includes/sections/clean-room/class-line-dates.php';
+require_once FISHOTEL_MISC_PATH . 'includes/sections/clean-room/class-line-dates-shop.php';
+require_once FISHOTEL_MISC_PATH . 'includes/sections/clean-room/class-past-due.php';
 require_once FISHOTEL_MISC_PATH . 'includes/sections/clean-room/class-parser.php';
 require_once FISHOTEL_MISC_PATH . 'includes/sections/clean-room/class-qr.php';
 require_once FISHOTEL_MISC_PATH . 'includes/sections/clean-room/class-costing.php';

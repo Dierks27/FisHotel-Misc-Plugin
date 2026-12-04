@@ -11,6 +11,7 @@
 /* ------------------------------------------------------------------ */
 .fh-cr-tabs {
 	display: flex;
+	flex-wrap: wrap; /* On a phone the tabs take two rows: the page never scrolls sideways. */
 	gap: 6px;
 	margin: -14px 0 20px;
 }
@@ -136,6 +137,33 @@
 	border-left: 3px solid var(--fh-accent, #00a0d2);
 }
 
+/* "What the tags mean": every tag of the cards with one plain sentence, folded under the counters. */
+.fh-cr-legend {
+	margin: -12px 0 18px;
+	font-size: 12px;
+	color: var(--fh-text-secondary, #a0a0a0);
+}
+.fh-cr-legend summary {
+	cursor: pointer;
+	color: var(--fh-accent, #00a0d2);
+}
+.fh-cr-legend ul {
+	margin: 8px 0 0;
+	padding: 0;
+	list-style: none;
+	display: grid;
+	gap: 6px;
+}
+.fh-cr-legend li .fh-cr-badge,
+.fh-cr-legend li .fh-cr-warn,
+.fh-cr-legend li .fh-cr-unrecorded {
+	margin-right: 6px;
+}
+/* "day not recorded" beside FINISHED QT: quiet, but set apart from the words around it. */
+.fh-cr-unrecorded {
+	font-style: italic;
+}
+
 .fh-cr-chip--ready {
 	border-left-color: var(--fh-success, #46b450);
 }
@@ -157,6 +185,18 @@ a.fh-cr-chip--muted {
 	font-size: 11px;
 	font-weight: 600;
 	color: #996300;
+}
+
+/* Fish promised more than once (Reserve::over_text()): the short tag on a Board line, the whole sentence elsewhere. */
+.fh-cr-overpromised {
+	white-space: normal;
+}
+
+.fh-cr-overpromised--long {
+	display: block;
+	max-width: 46em;
+	margin-top: 4px;
+	line-height: 1.4;
 }
 
 .fh-cr-wrap .fh-cr-warn {
@@ -236,6 +276,8 @@ a.fh-cr-chip--muted {
 .fh-cr-badge--cleared { background: #2d5fb8; }
 .fh-cr-badge--ready   { background: #2e9e47; }
 .fh-cr-badge--reserved { background: #8a4fbf; } /* Every fish for sale reserved (orders or by hand). */
+.fh-cr-badge--invoiced { background: #13808a; } /* Every fish on invoices the customer has not paid yet: ON INVOICE (UNPAID). */
+.fh-cr-badge--second { margin-left: 3px; padding: 0 5px; font-size: 10px; } /* Beside its own badge: some (not all) of the fish wait on an unpaid invoice. */
 .fh-cr-badge--closed  { background: #555; }
 
 .fh-cr-type--arrival { background: #2d5fb8; }
@@ -860,6 +902,7 @@ a.fh-cr-chip--muted {
 
 .fh-cr-wrap .fh-cr-import__form input[type="file"] {
 	color: var(--fh-text-primary, #e0e0e0);
+	max-width: 100%; /* A phone: the file picker never pushes the page sideways. */
 }
 
 .fh-cr-protocol .fh-cr-input--num {
@@ -2261,11 +2304,168 @@ a.fh-cr-unknown {
 	}
 }
 
-/* Reserved for an open order (Reserve): on a tank card's line and in its groups. */
+/* Reserved (Reserve::state(), one rule for every screen): a tag in the
+   RESERVED badge's purple — "1 of 2 reserved (#1234)" beside a CLEARED or
+   READY badge says the split at a glance; "all 1 reserved (#1234)" says
+   who a sold-out group is for. On a tank card's line (under it, never in
+   its columns) and under the badge in the Stays tab's State column. Light
+   lilac on a purple wash: 9:1 and more on the Board's dark cards. */
 .fh-cr-reserved {
 	display: inline-block;
-	font-size: 12px;
-	color: var(--fh-accent, #00a0d2);
+	box-sizing: border-box;
+	max-width: 100%;
+	padding: 0 7px;
+	border-radius: 9px;
+	font-size: 11px;
+	font-weight: 600;
+	line-height: 1.6;
+	color: #e6d3f8;
+	background: rgba(138, 79, 191, 0.24);
+	border: 1px solid rgba(170, 120, 220, 0.55);
+	overflow-wrap: anywhere;
+}
+
+.fh-cr-sub.fh-cr-reserved {
+	display: block; /* Its own row under the badge, as wide as its words — up to a few: the column widens, never a word a line. */
+	width: max-content;
+	max-width: 15em;
+	margin-top: 4px;
+	white-space: normal;
+}
+
+/* The product screen's box sits on wp-admin's light page: the same tag, dark
+   purple words on a pale purple ground (about 10:1), as wide as its words. */
+.fh-cr-metabox .fh-cr-reserved {
+	color: #4a1f75;
+	background: #f1e8fa;
+	border-color: #b58ddb;
+	margin: 2px 0 0 4px;
+	vertical-align: middle;
+}
+
+/* A line whose every fish is reserved: washed in the badge's purple —
+   sold-out rows stand out down a card without reading. The wash reaches
+   a little past the text; the line's columns do not move, and the
+   opening mark stays where it is on every other line, just outside it. */
+.fh-cr-cardline.is-reserved {
+	margin: 0 -6px 0 -4px;
+	padding-right: 6px;
+	padding-left: 4px;
+	border-radius: 6px;
+	background: rgba(138, 79, 191, 0.16);
+}
+
+.fh-cr-cardline.is-reserved .fh-cr-cardline__name::before {
+	left: -7px;
+}
+
+.fh-cr-cardline.is-reserved + .fh-cr-cardline {
+	border-top-color: transparent; /* No rule drawn under a washed row. */
+}
+
+.fh-cr-chip--reserved {
+	border-left-color: #8a4fbf;
+}
+
+/* On an invoice not paid yet (the Invoices section, published): a teal tag
+   that names the customer and opens the invoice — "1 held for <customer>'s
+   invoice (12/1/26), not paid yet". Light teal on a teal wash on the
+   Board's dark cards; dark teal on pale teal on the light product screen.
+   A line whose every fish waits on one is washed in the same teal. */
+.fh-cr-oninvoice {
+	display: inline-block;
+	box-sizing: border-box;
+	max-width: 100%;
+	padding: 0 7px;
+	border-radius: 9px;
+	font-size: 11px;
+	font-weight: 600;
+	line-height: 1.6;
+	color: #c8f1f3;
+	background: rgba(19, 128, 138, 0.24);
+	border: 1px solid rgba(60, 170, 180, 0.6);
+	text-decoration: none;
+	overflow-wrap: anywhere;
+}
+
+a.fh-cr-oninvoice:hover,
+a.fh-cr-oninvoice:focus {
+	color: #fff;
+	text-decoration: underline;
+}
+
+.fh-cr-sub.fh-cr-oninvoice {
+	display: block;
+	width: max-content;
+	max-width: 15em;
+	margin-top: 4px;
+	white-space: normal;
+}
+
+.fh-cr-metabox .fh-cr-oninvoice {
+	color: #0b4b51;
+	background: #e2f5f6;
+	border-color: #7cc4ca;
+	margin: 2px 0 0 4px;
+	vertical-align: middle;
+}
+
+.fh-cr-metabox a.fh-cr-oninvoice:hover,
+.fh-cr-metabox a.fh-cr-oninvoice:focus {
+	color: #062e32;
+}
+
+.fh-cr-cardline.is-invoiced {
+	margin: 0 -6px 0 -4px;
+	padding-right: 6px;
+	padding-left: 4px;
+	border-radius: 6px;
+	background: rgba(19, 128, 138, 0.18);
+}
+
+.fh-cr-cardline.is-invoiced .fh-cr-cardline__name::before {
+	left: -7px;
+}
+
+.fh-cr-cardline.is-invoiced + .fh-cr-cardline {
+	border-top-color: transparent;
+}
+
+.fh-cr-chip--invoiced {
+	border-left-color: #13808a;
+}
+
+/* In a tank card's badge column the long words take two rows ("ON INVOICE" /
+   "(UNPAID)"), so the column stays as narrow as RESERVED and the other
+   lines keep their names. */
+.fh-cr-cardline__state .fh-cr-badge--invoiced {
+	display: inline-block;
+	max-width: 7.5em;
+	white-space: normal;
+	text-align: center;
+	line-height: 1.25;
+	padding-top: 2px;
+	padding-bottom: 2px;
+}
+
+/* An opened line's group: its own tag on its own row, wrapping like any words (not a nowrap link). */
+.fh-cr-cardline__groups a.fh-cr-oninvoice {
+	display: block;
+	width: max-content;
+	max-width: 100%;
+	margin: 3px 0 2px;
+	white-space: normal;
+	color: #c8f1f3;
+}
+
+/* The product box's stock warning: the shop's number and the tanks' still
+   disagree once reserved and invoiced fish are counted — what to do. */
+.fh-cr-metabox__warn {
+	margin: 6px 0 0;
+	padding: 6px 8px;
+	border-left: 4px solid #b45309;
+	background: #fff7ed;
+	color: #7c2d12;
 }
 
 /* Board → a group → held by hand (Release) and "Reserve…". */
@@ -2329,4 +2529,177 @@ a.fh-cr-unknown {
 	margin: 0;
 	padding: 0;
 	list-style: none;
+}
+
+/* ACTION NEEDED (Past_Due): a day customers see as planned has passed and
+   the real day is not recorded. Calm dark red, never a flashing alarm: the
+   card gets a dark red border and a light red tint, the badge a small tag
+   under it, and the line what to do in light red words. White on #8e1b1b
+   is 9.9:1; #ffb4a8 on the tinted card (#2a1b1b) about 9:1, on #1a1a1a
+   10:1; on the light product screen the words are #8e1b1b on white (9.9:1). */
+.fh-cr-action {
+	display: inline-block;
+	padding: 0 6px;
+	border-radius: 9px;
+	font-size: 10px;
+	font-weight: 700;
+	line-height: 1.6;
+	letter-spacing: 0.3px;
+	text-transform: uppercase;
+	white-space: nowrap;
+	color: #ffffff;
+	background: #8e1b1b;
+	border: 1px solid #c0392b;
+}
+
+/* "day not recorded" in a tank card's badge column: under FINISHED QT, small, so the column stays as narrow as
+   the badge and every name on the card keeps its room (beside it, "Blue Test Tang" read "Blue ..."). */
+.fh-cr-cardline__state .fh-cr-unrecorded {
+	display: block;
+	margin-top: 2px;
+	font-size: 11px;
+	line-height: 1.2;
+	text-align: right;
+	white-space: nowrap;
+}
+
+/* In a tank card's badge column: under the badge, so the columns keep their width. */
+.fh-cr-cardline__state .fh-cr-action {
+	display: block;
+	width: max-content;
+	margin: 3px 0 0 auto;
+}
+
+.fh-cr-tank.is-pastdue {
+	border-color: #c0392b;
+	background: #2a1b1b;
+	box-shadow: inset 4px 0 0 #b42318;
+}
+
+.fh-cr-pastdue {
+	display: inline-block;
+	font-size: 11px;
+	font-weight: 600;
+	line-height: 1.4;
+	color: #ffb4a8;
+	white-space: normal;
+	overflow-wrap: anywhere;
+}
+
+.fh-cr-pastdue--block {
+	display: block;
+	max-width: 34em;
+	margin-top: 4px;
+}
+
+.fh-cr-chip--pastdue {
+	color: #ffb4a8;
+	font-weight: 600;
+	text-decoration: none;
+	background: #2a1b1b;
+	border-color: #c0392b;
+	border-left-color: #e5484d;
+}
+
+a.fh-cr-chip--pastdue:hover,
+a.fh-cr-chip--pastdue:focus {
+	color: #ffffff;
+}
+
+/* The dark admin look paints every link blue (body.fh-dark-admin a): the counter stays red. */
+body.fh-dark-admin a.fh-cr-chip--pastdue {
+	color: #ffb4a8;
+}
+
+body.fh-dark-admin a.fh-cr-chip--pastdue:hover,
+body.fh-dark-admin a.fh-cr-chip--pastdue:focus {
+	color: #ffffff;
+}
+
+.fh-cr-legend li .fh-cr-action {
+	margin-right: 6px;
+}
+
+/* The Fish groups tab: the row tinted, a red bar at its start. */
+.fh-cr-stays-table tr.is-pastdue > td {
+	background: #2a1b1b;
+}
+
+.fh-cr-stays-table tr.is-pastdue > td:first-child {
+	box-shadow: inset 4px 0 0 #b42318;
+}
+
+/* Systems' To do tab: the past-due groups, first. */
+.fh-cr-pastdue-list {
+	margin: 0 0 18px;
+	padding: 12px 14px;
+	border: 1px solid #c0392b;
+	border-radius: 6px;
+	background: #2a1b1b;
+}
+
+.fh-cr-pastdue-list h2 {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	margin: 0 0 8px;
+	font-size: 15px;
+	color: var(--fh-text-primary, #e0e0e0);
+}
+
+.fh-cr-pastdue-list ul {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	display: grid;
+	gap: 10px;
+}
+
+.fh-cr-pastdue-list li {
+	margin: 0;
+}
+
+.fh-cr-pastdue-list a {
+	color: var(--fh-text-primary, #e0e0e0);
+	text-decoration: none;
+}
+
+.fh-cr-pastdue-list a:hover,
+.fh-cr-pastdue-list a:focus {
+	text-decoration: underline;
+}
+
+/* The product screen's box sits on wp-admin's light page. */
+.fh-cr-metabox .fh-cr-pastdue {
+	color: #8e1b1b;
+}
+
+.fh-cr-metabox__sale.is-pastdue {
+	padding-left: 6px;
+	border-left: 3px solid #b42318;
+}
+
+.fh-cr-metabox .fh-cr-action {
+	margin-left: 4px;
+	vertical-align: middle;
+}
+
+/* … and on the same box in the dark admin look. */
+body.fh-dark-admin .fh-cr-metabox .fh-cr-pastdue {
+	color: #ffb4a8;
+}
+
+/* Systems → Settings on a phone: its wide tables (medications, the plans, box rates, the layout) scroll inside
+   their own box; the page never scrolls sideways. */
+@media (max-width: 782px) {
+	.fh-cr-wrap .fh-cr-meds,
+	.fh-cr-wrap .fh-cr-protocol,
+	.fh-cr-wrap .fh-cr-box-rates,
+	.fh-cr-wrap .fh-cr-layout-tanks,
+	.fh-cr-wrap .fh-cr-sizes__report,
+	.fh-cr-wrap .fh-cr-shares {
+		display: block;
+		max-width: 100%;
+		overflow-x: auto;
+	}
 }

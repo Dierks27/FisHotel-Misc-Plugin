@@ -142,7 +142,7 @@ $fh_table = static function ( array $rows, $label ) use ( $fh_years, $fh_labels 
 		<div class="fh-cr-grid-wrap"><?php $fh_table( $fh_compare['by_group'], __( 'Species group', 'fishotel-misc-plugin' ) ); ?></div>
 
 		<p class="fh-cr-footnote">
-			<?php esc_html_e( 'A year is the order\'s received date, else its order date. The figures are the weighted ones of the By year view (Σ ÷ Σ over every order of the year). The row under a year is its change from the year before: counts and money as the difference, with the percent where one is defined (not from zero, and not for up / down, which can cross zero); a rate changes in percentage points (80.0% → 83.2% is +3.2 pts). A dash means there is no figure: a supplier, origin or group with no order that year, survivors not known yet, or a rate with nothing to divide by — and no change is shown into or out of such a year.', 'fishotel-misc-plugin' ); ?>
+			<?php esc_html_e( 'A year is the order\'s received date, else its order date. The figures are the weighted ones of the By year view (every order of the year added up, then divided). The row under a year is its change from the year before: counts and money as the difference, with the percent where one is defined (not from zero, and not for up / down, which can cross zero); a rate changes in percentage points (80.0% → 83.2% is +3.2 pts). A dash means there is no figure: a supplier, origin or group with no order that year, survivors not known yet, or a rate with nothing to divide by — and no change is shown into or out of such a year.', 'fishotel-misc-plugin' ); ?>
 		</p>
 	<?php endif; ?>
 </div>

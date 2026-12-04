@@ -101,12 +101,12 @@ check( 'the page\'s strings are used when given', '3 OPEN' === phone.todoHeadlin
 console.log( 'A tank\'s Today strip, in one line' );
 var fedTank = { occupants: [ { stayId: 1 } ], todo: [ { key: 'feed', kind: 'feed', done: false }, { key: 'copper test #1', kind: 'test', done: true } ] };
 check( 'things to do, all done, an empty tank — as it always read', 'Today · 1 to do' === phone.stripLine( fedTank ) && 'Today · all done' === phone.stripLine( { occupants: [ {} ], todo: [ { done: true } ] } ) && 'Today · all done' === phone.stripLine( { occupants: [ {} ], todo: [] } ) && 'Today' === phone.stripLine( { occupants: [], todo: [] } ) && 'Today' === phone.stripLine( null ) );
-check( '… with a low copper reading', 'Today · 1 to do · Cu low' === phone.stripLine( { occupants: [ {} ], todo: [ { done: false } ], copper: { state: 'low' } } ) );
+check( '… with a low copper reading', 'Today · 1 to do · copper low' === phone.stripLine( { occupants: [ {} ], todo: [ { done: false } ], copper: { state: 'low' } } ) );
 var fast = { strip: 'No feeding today — fish ship from here.', fed: '' };
 check( 'fish ship from this water and nothing else is due: "no feeding", never "all done"', 'Today · no feeding' === phone.stripLine( { occupants: [ {} ], todo: [], fast: fast } ) );
 check( '… with something else still to do', 'Today · 1 to do · no feeding' === phone.stripLine( { occupants: [ {} ], todo: [ { kind: 'test', done: false } ], fast: fast } ) );
 check( '… fed before the order came in: the tick stands, and the strip still says no feeding', 'Today · all done · no feeding' === phone.stripLine( { occupants: [ {} ], todo: [ { kind: 'feed', done: true } ], fast: fast } ) );
-check( '… and a low copper reading after it', 'Today · no feeding · Cu low' === phone.stripLine( { occupants: [ {} ], todo: [], fast: fast, copper: { state: 'low' } } ) );
+check( '… and a low copper reading after it', 'Today · no feeding · copper low' === phone.stripLine( { occupants: [ {} ], todo: [], fast: fast, copper: { state: 'low' } } ) );
 check( '… in the page\'s own words', 'HEUTE · KEIN FUTTER' === phone.stripLine( { occupants: [ {} ], todo: [], fast: fast }, { today: 'HEUTE', noFeeding: 'KEIN FUTTER' } ) );
 
 console.log( '7. A move that clears' );
@@ -138,7 +138,7 @@ check( 'a temporary tank is its own place: every step is "anywhere"', steps.ever
 check( 'no rows: no steps', same( [], board.stepsFromRows( [] ) ) && same( [], board.stepsFromRows( null ) ) );
 
 console.log( 'The words on the grid and beside the day\'s headline' );
-check( 'one copper flag: "1 copper flag", two: "2 copper flags", none: nothing', '1 copper flag' === phone.flagsText( 1, {} ) && '2 copper flags' === phone.flagsText( 2, {} ) && '' === phone.flagsText( 0, {} ) );
+check( 'one copper flag: "1 copper flag", two: "2 copper flags", none: nothing', '1 copper warning' === phone.flagsText( 1, {} ) && '2 copper warnings' === phone.flagsText( 2, {} ) && '' === phone.flagsText( 0, {} ) );
 check( 'a tank tile counts fish, as the tank\'s own screen does (one group of 3 → "3 fish", not "1")', '3 fish · 20G long' === phone.tileText( { fish: 3, count: 1, empty: false, sizeLabel: '20G long' }, false, {} ) );
 check( '… an empty tank and the tank whose screen this is say so', 'empty' === phone.tileText( { fish: 0, count: 0, empty: true }, false, {} ) && 'here' === phone.tileText( { fish: 3, count: 1 }, true, {} ) );
 check( '… a temporary tank: what is set up in it, then its fish', 'Hospital A · quarantine · 2 fish' === phone.tileText( { temp: true, sub: 'Hospital A · quarantine', fish: 2, count: 1, empty: false }, false, {} ) && 'Hospital A · quarantine' === phone.tileText( { temp: true, sub: 'Hospital A · quarantine', fish: 0, count: 0, empty: true }, false, {} ) );

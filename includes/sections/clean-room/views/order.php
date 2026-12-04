@@ -136,7 +136,7 @@ $fh_line_row = static function ( $i, array $line, array $fig ) use ( $spa_tanks,
 			<span class="fh-cr-sub fh-cr-line__sci fh-cr-c-entry"><?php echo esc_html( $value( 'sci_name' ) ); ?></span>
 			<span class="fh-cr-line__read fh-cr-c-numbers"><?php echo esc_html( $value( 'species' ) ); ?><?php if ( '' !== $value( 'size_label' ) ) : ?> <span class="fh-cr-sub fh-cr-sub--inline"><?php echo esc_html( $value( 'size_label' ) ); ?></span><?php endif; ?></span>
 			<?php // The fish is not linked to a product of the shop yet — said in both views, whatever its price. Empty = no tag; a Save fills it in again. It shares the line of "stay #N", so a tagged row is no taller than the others. ?>
-			<span class="fh-cr-sub fh-cr-line__marks"><?php if ( $linked ) : ?><a href="<?php echo esc_url( Admin::page_url( 'stays', array( 's' => $value( 'species' ) ) ) ); ?>"><?php echo esc_html( sprintf( /* translators: %d: stay id */ __( 'stay #%d', 'fishotel-misc-plugin' ), (int) $line['stay_id'] ) ); ?></a> <?php endif; ?><a class="fh-cr-noproduct" data-f="no_product" href="<?php echo esc_url( $fh_np_url ); ?>" title="<?php esc_attr_e( 'This fish is not linked to a product of the shop yet. Opens "Fish with no product yet", where it can be linked to a product or get a draft product.', 'fishotel-misc-plugin' ); ?>"><?php echo esc_html( isset( $fig['no_product'] ) ? (string) $fig['no_product'] : '' ); ?></a></span>
+			<span class="fh-cr-sub fh-cr-line__marks"><?php if ( $linked ) : ?><a href="<?php echo esc_url( Admin::page_url( 'stays', array( 's' => $value( 'species' ) ) ) ); ?>"><?php echo esc_html( sprintf( /* translators: %d: stay id */ __( 'group #%d', 'fishotel-misc-plugin' ), (int) $line['stay_id'] ) ); ?></a> <?php endif; ?><a class="fh-cr-noproduct" data-f="no_product" href="<?php echo esc_url( $fh_np_url ); ?>" title="<?php esc_attr_e( 'This fish is not linked to a product of the shop yet. Opens "Fish with no product yet", where it can be linked to a product or get a draft product.', 'fishotel-misc-plugin' ); ?>"><?php echo esc_html( isset( $fig['no_product'] ) ? (string) $fig['no_product'] : '' ); ?></a></span>
 			<?php if ( $unknown ) : ?>
 				<span class="fh-cr-sub"><?php echo Admin::unknown_html( $line ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped by unknown_html(). ?></span>
 			<?php endif; ?>
@@ -148,7 +148,7 @@ $fh_line_row = static function ( $i, array $line, array $fig ) use ( $spa_tanks,
 			<?php endif; ?>
 			<?php do_action( 'fishotel_cleanroom_order_line', $line ); // Other sections add a line under the fish (Requests: "Requested by: …"). ?>
 			<?php if ( $correct ) : ?>
-				<button type="button" class="button-link fh-cr-identify-open fh-cr-c-entry" data-line="<?php echo esc_attr( $id ); ?>" data-size="<?php echo esc_attr( $value( 'size_slug' ) ); ?>" data-size-label="<?php echo esc_attr( $value( 'size_label' ) ); ?>" title="<?php esc_attr_e( 'Name the real fish and its size. The line keeps what the label said, its stays follow, and the remembered box share is written for the corrected fish.', 'fishotel-misc-plugin' ); ?>"><?php echo esc_html( $unknown ? __( 'Identify…', 'fishotel-misc-plugin' ) : __( 'Correct the fish…', 'fishotel-misc-plugin' ) ); ?></button>
+				<button type="button" class="button-link fh-cr-identify-open fh-cr-c-entry" data-line="<?php echo esc_attr( $id ); ?>" data-size="<?php echo esc_attr( $value( 'size_slug' ) ); ?>" data-size-label="<?php echo esc_attr( $value( 'size_label' ) ); ?>" title="<?php esc_attr_e( 'Name the real fish and its size. The line keeps what the label said, its groups in the tanks are corrected with it, and the remembered box share is written for the corrected fish.', 'fishotel-misc-plugin' ); ?>"><?php echo esc_html( $unknown ? __( 'Identify…', 'fishotel-misc-plugin' ) : __( 'Correct the fish…', 'fishotel-misc-plugin' ) ); ?></button>
 			<?php endif; ?>
 		</td>
 		<td class="fh-cr-c-entry fh-cr-c-sci"><input type="text" class="fh-cr-input fh-cr-input--sci" name="<?php echo esc_attr( $name( 'sci_name' ) ); ?>" value="<?php echo esc_attr( $value( 'sci_name' ) ); ?>" maxlength="120"></td>
@@ -189,7 +189,7 @@ $fh_line_row = static function ( $i, array $line, array $fig ) use ( $spa_tanks,
 					<?php endforeach; ?>
 				</select>
 				<span class="fh-cr-split-said"></span>
-				<button type="button" class="button button-small fh-cr-split-open" aria-expanded="false" title="<?php esc_attr_e( 'Lay this line out over several tanks: how many go into which tank. The check-in then puts them there.', 'fishotel-misc-plugin' ); ?>"><?php esc_html_e( 'Split', 'fishotel-misc-plugin' ); ?></button>
+				<button type="button" class="button button-small fh-cr-split-open" aria-expanded="false" title="<?php esc_attr_e( 'Lay this line out over several tanks: how many go into which tank. "Check in received fish" then puts them there.', 'fishotel-misc-plugin' ); ?>"><?php esc_html_e( 'Split', 'fishotel-misc-plugin' ); ?></button>
 			</td>
 		<?php endif; ?>
 		<td class="fh-cr-num fh-cr-c-more fh-cr-col--per-box"><input type="number" class="fh-cr-input fh-cr-input--qty" name="<?php echo esc_attr( $name( 'per_box' ) ); ?>" value="<?php echo esc_attr( $value( 'per_box' ) ); ?>" min="1" max="999" placeholder="<?php echo esc_attr( $f( 'per_box_used' ) ); ?>"></td>
@@ -221,7 +221,7 @@ $fh_line_row = static function ( $i, array $line, array $fig ) use ( $spa_tanks,
 <div class="wrap fishotel-misc-wrap fh-cr-wrap">
 
 	<div class="fishotel-misc-header">
-		<h1><?php esc_html_e( 'Clean Room', 'fishotel-misc-plugin' ); ?></h1>
+		<h1><?php esc_html_e( 'Systems', 'fishotel-misc-plugin' ); ?></h1>
 		<span class="version-badge">v<?php echo esc_html( FISHOTEL_MISC_VERSION ); ?></span>
 	</div>
 
@@ -229,7 +229,7 @@ $fh_line_row = static function ( $i, array $line, array $fig ) use ( $spa_tanks,
 
 	<?php if ( ! $tables_ok ) : ?>
 		<div class="fishotel-misc-notice fishotel-misc-notice--error">
-			<?php esc_html_e( 'The Clean Room tables do not exist. Deactivate and reactivate the plugin to create them.', 'fishotel-misc-plugin' ); ?>
+			<?php esc_html_e( 'The Systems tables do not exist. Deactivate and reactivate the plugin to create them.', 'fishotel-misc-plugin' ); ?>
 		</div>
 	<?php endif; ?>
 
@@ -259,7 +259,7 @@ $fh_line_row = static function ( $i, array $line, array $fig ) use ( $spa_tanks,
 				<span class="fh-cr-status" aria-live="polite"></span>
 				<button type="submit" class="button button-primary fh-cr-order-save"><?php esc_html_e( 'Save', 'fishotel-misc-plugin' ); ?></button>
 				<?php if ( ! $is_new ) : ?>
-					<button type="button" class="button fh-cr-checkin" <?php disabled( ! $can_checkin ); ?> title="<?php esc_attr_e( 'One stay per line with received fish, into a Spa tank; lines already checked in are skipped.', 'fishotel-misc-plugin' ); ?>"><?php esc_html_e( 'Check in received fish', 'fishotel-misc-plugin' ); ?></button>
+					<button type="button" class="button fh-cr-checkin" <?php disabled( ! $can_checkin ); ?> title="<?php esc_attr_e( 'Each line with received fish becomes a group in a Spa (quarantine) tank, received today; lines already in a tank are skipped.', 'fishotel-misc-plugin' ); ?>"><?php esc_html_e( 'Check in received fish', 'fishotel-misc-plugin' ); ?></button>
 					<?php if ( ! $fh_linked ) : ?>
 						<button type="button" class="button fh-cr-order-delete"><?php esc_html_e( 'Delete', 'fishotel-misc-plugin' ); ?></button>
 					<?php endif; ?>
@@ -271,18 +271,18 @@ $fh_line_row = static function ( $i, array $line, array $fig ) use ( $spa_tanks,
 			<div class="fishotel-misc-card fh-cr-card fh-cr-sale">
 				<div class="fishotel-misc-card-header">
 					<div class="fishotel-misc-card-icon"><span class="dashicons dashicons-calendar-alt"></span></div>
-					<h2 class="fishotel-misc-card-title"><?php esc_html_e( 'Goes on sale', 'fishotel-misc-plugin' ); ?></h2>
+					<h2 class="fishotel-misc-card-title"><?php esc_html_e( 'Ready to ship', 'fishotel-misc-plugin' ); ?></h2>
 				</div>
-				<p class="fishotel-misc-card-desc"><?php esc_html_e( 'The day every group of this batch goes on sale. A group with its own date (set in the Clean room box on its product page) keeps that one. Nothing on the shop changes by itself: stock and visibility stay yours to set.', 'fishotel-misc-plugin' ); ?></p>
+				<p class="fishotel-misc-card-desc"><?php esc_html_e( 'The day every group of this fish order is ready to ship: from then on its fish may be sold and shipped. A group with its own date (set in the Systems box on its product page) keeps that one. Nothing on the shop changes by itself: stock and visibility stay yours to set.', 'fishotel-misc-plugin' ); ?></p>
 				<div class="fh-cr-sale__row">
-					<label class="screen-reader-text" for="fh-cr-sale-date"><?php esc_html_e( 'Goes on sale', 'fishotel-misc-plugin' ); ?></label>
+					<label class="screen-reader-text" for="fh-cr-sale-date"><?php esc_html_e( 'Ready to ship', 'fishotel-misc-plugin' ); ?></label>
 					<input type="date" id="fh-cr-sale-date" class="fh-cr-input" form="fh-cr-sale-form" name="sale_date" value="<?php echo esc_attr( $batch['date'] ); ?>" min="<?php echo esc_attr( Replay::SALE_DATE_MIN ); ?>" max="<?php echo esc_attr( Replay::sale_date_max( (string) $today ) ); ?>">
 					<button type="submit" class="button button-primary" form="fh-cr-sale-form" name="op" value="save"><?php esc_html_e( 'Save', 'fishotel-misc-plugin' ); ?></button>
 					<button type="submit" class="button" form="fh-cr-sale-form" name="op" value="clear" <?php disabled( '' === $batch['date'] ); ?>><?php esc_html_e( 'Clear', 'fishotel-misc-plugin' ); ?></button>
 					<?php if ( '' !== $batch['suggested'] ) : ?>
-						<button type="button" class="button-link fh-cr-suggest-date" data-target="fh-cr-sale-date" data-date="<?php echo esc_attr( $batch['suggested'] ); ?>" title="<?php esc_attr_e( 'Check-in + the suggested days (Settings). Fills the date; Save keeps it.', 'fishotel-misc-plugin' ); ?>"><?php echo esc_html( sprintf( /* translators: %s: date */ __( 'suggested %s', 'fishotel-misc-plugin' ), Dates::us( $batch['suggested'] ) ) ); ?></button>
+						<button type="button" class="button-link fh-cr-suggest-date" data-target="fh-cr-sale-date" data-date="<?php echo esc_attr( $batch['suggested'] ); ?>" title="<?php esc_attr_e( 'The Received day + the suggested days (Settings). Fills the date; Save keeps it.', 'fishotel-misc-plugin' ); ?>"><?php echo esc_html( sprintf( /* translators: %s: date */ __( 'suggested %s', 'fishotel-misc-plugin' ), Dates::us( $batch['suggested'] ) ) ); ?></button>
 					<?php else : ?>
-						<span class="fh-cr-sub fh-cr-sub--inline"><?php esc_html_e( 'A suggestion appears once the fish are checked in.', 'fishotel-misc-plugin' ); ?></span>
+						<span class="fh-cr-sub fh-cr-sub--inline"><?php esc_html_e( 'A suggestion appears once the fish are received into a tank.', 'fishotel-misc-plugin' ); ?></span>
 					<?php endif; ?>
 				</div>
 				<p class="fh-cr-sale__status"><?php echo esc_html( Admin_Workbook::batch_sale_status( $batch, (string) $today ) ); ?></p>
@@ -303,14 +303,14 @@ $fh_line_row = static function ( $i, array $line, array $fig ) use ( $spa_tanks,
 										<?php if ( '' !== $fh_own['edit_url'] ) : ?>
 											<a href="<?php echo esc_url( $fh_own['edit_url'] ); ?>"><?php echo esc_html( '' !== $fh_own['product'] ? $fh_own['product'] : $fh_own['species'] ); ?></a>
 										<?php else : ?>
-											<?php echo esc_html( $fh_own['species'] ); ?> <span class="fh-cr-sub fh-cr-sub--inline"><?php esc_html_e( 'no product — Stays tab', 'fishotel-misc-plugin' ); ?></span>
+											<?php echo esc_html( $fh_own['species'] ); ?> <span class="fh-cr-sub fh-cr-sub--inline"><?php esc_html_e( 'no product — link it on the Fish groups tab', 'fishotel-misc-plugin' ); ?></span>
 										<?php endif; ?>
 									</td>
 									<td><?php echo esc_html( null !== $fh_own['tank'] ? (string) $fh_own['tank'] : '—' ); ?></td>
 									<td>
-										<?php echo esc_html( Dates::us( $fh_own['date'] ) ); ?><?php echo $fh_own['ready'] ? ' <span class="fh-cr-sub fh-cr-sub--inline">' . esc_html__( 'for sale', 'fishotel-misc-plugin' ) . '</span>' : ''; ?>
+										<?php echo esc_html( Dates::us( $fh_own['date'] ) ); ?><?php echo $fh_own['ready'] ? ' <span class="fh-cr-sub fh-cr-sub--inline">' . esc_html__( 'ready to ship', 'fishotel-misc-plugin' ) . '</span>' : ''; ?>
 										<?php if ( ! empty( $fh_own['in_spa'] ) ) : ?>
-											<span class="fh-cr-warn"><?php esc_html_e( 'still in the Spa', 'fishotel-misc-plugin' ); ?></span>
+											<span class="fh-cr-warn"><?php esc_html_e( 'still in QT (Spa)', 'fishotel-misc-plugin' ); ?></span>
 										<?php endif; ?>
 									</td>
 								</tr>
@@ -335,7 +335,7 @@ $fh_line_row = static function ( $i, array $line, array $fig ) use ( $spa_tanks,
 						<?php endforeach; ?>
 					</select>
 				</label>
-				<label><span><?php esc_html_e( 'Spa building', 'fishotel-misc-plugin' ); ?></span>
+				<label><span><?php esc_html_e( 'Spa (quarantine) building', 'fishotel-misc-plugin' ); ?></span>
 					<select class="fh-cr-input" name="building_id">
 						<option value=""><?php esc_html_e( 'any', 'fishotel-misc-plugin' ); ?></option>
 						<?php foreach ( $spa_buildings as $fh_b ) : ?>
@@ -382,7 +382,7 @@ $fh_line_row = static function ( $i, array $line, array $fig ) use ( $spa_tanks,
 			<div class="fh-cr-views__tools fh-cr-c-entry">
 				<button type="button" class="button fh-cr-received-all" title="<?php esc_attr_e( 'Fills every EMPTY received field with its ordered count — then correct the few that differ. Nothing is saved until Save.', 'fishotel-misc-plugin' ); ?>"><?php esc_html_e( 'Received: all as ordered', 'fishotel-misc-plugin' ); ?></button>
 				<span class="fh-cr-sub fh-cr-sub--inline fh-cr-received-all__said" aria-live="polite"></span>
-				<label class="fh-cr-more-switch" title="<?php esc_attr_e( 'The fields that are rarely typed: fish per box, the survivors of an order that was never checked in, the supplier\'s code.', 'fishotel-misc-plugin' ); ?>"><input type="checkbox" class="fh-cr-more-toggle" <?php checked( $fh_more ); ?>> <?php esc_html_e( 'More columns', 'fishotel-misc-plugin' ); ?></label>
+				<label class="fh-cr-more-switch" title="<?php esc_attr_e( 'The fields that are rarely typed: fish per box, the survivors of an order whose fish were never put in a tank here, the supplier\'s code.', 'fishotel-misc-plugin' ); ?>"><input type="checkbox" class="fh-cr-more-toggle" <?php checked( $fh_more ); ?>> <?php esc_html_e( 'More columns', 'fishotel-misc-plugin' ); ?></label>
 			</div>
 		</div>
 
@@ -416,9 +416,9 @@ $fh_line_row = static function ( $i, array $line, array $fig ) use ( $spa_tanks,
 						<th scope="col" class="fh-cr-num fh-cr-c-entry fh-cr-col--per-box fh-cr-w-qty" title="<?php esc_attr_e( 'Which box the line came out of (optional).', 'fishotel-misc-plugin' ); ?>"><?php esc_html_e( 'Box #', 'fishotel-misc-plugin' ); ?></th>
 						<th scope="col" class="fh-cr-num fh-cr-c-entry fh-cr-col--per-box fh-cr-w-pct" title="<?php esc_attr_e( 'About how much of ONE box the whole line took: 25 = a quarter of a box; above 100 when the line spans boxes. Used in place of received ÷ per box.', 'fishotel-misc-plugin' ); ?>"><?php esc_html_e( '% of box', 'fishotel-misc-plugin' ); ?></th>
 						<th scope="col" class="fh-cr-num fh-cr-c-entry fh-cr-col--bags fh-cr-w-qty"><?php esc_html_e( 'Bags', 'fishotel-misc-plugin' ); ?></th>
-						<th scope="col" class="fh-cr-c-entry fh-cr-w-tank" title="<?php esc_attr_e( 'The Spa tank the line is checked in to ("auto" picks an empty one). Split lays the line out over several tanks.', 'fishotel-misc-plugin' ); ?>"><?php esc_html_e( 'Tank', 'fishotel-misc-plugin' ); ?></th>
+						<th scope="col" class="fh-cr-c-entry fh-cr-w-tank" title="<?php esc_attr_e( 'The Spa tank the line\'s fish go into ("auto" picks an empty one). Split lays the line out over several tanks.', 'fishotel-misc-plugin' ); ?>"><?php esc_html_e( 'Tank', 'fishotel-misc-plugin' ); ?></th>
 						<th scope="col" class="fh-cr-num fh-cr-c-more fh-cr-col--per-box fh-cr-w-qty" title="<?php esc_attr_e( 'How many of this fish fill a box — used only while the line has no % of box.', 'fishotel-misc-plugin' ); ?>"><?php esc_html_e( 'Per box', 'fishotel-misc-plugin' ); ?></th>
-						<th scope="col" class="fh-cr-num fh-cr-c-more fh-cr-w-qty" title="<?php esc_attr_e( 'Survivors typed by hand, for an order that was never checked in (history). A checked-in line counts them from its tanks.', 'fishotel-misc-plugin' ); ?>"><?php esc_html_e( 'Srv\'d', 'fishotel-misc-plugin' ); ?></th>
+						<th scope="col" class="fh-cr-num fh-cr-c-more fh-cr-w-qty" title="<?php esc_attr_e( 'Survivors typed by hand, for an order whose fish were never put in a tank here (history). A line whose fish are in the tanks counts them from its tanks.', 'fishotel-misc-plugin' ); ?>"><?php esc_html_e( 'Srv\'d', 'fishotel-misc-plugin' ); ?></th>
 						<th scope="col" class="fh-cr-c-more fh-cr-w-code" title="<?php esc_attr_e( 'The supplier\'s code for this fish, as on their price list and invoice. An arrived invoice is matched by it first.', 'fishotel-misc-plugin' ); ?>"><?php esc_html_e( 'Code', 'fishotel-misc-plugin' ); ?></th>
 						<th scope="col" class="fh-cr-num fh-cr-c-numbers fh-cr-w-shop" title="<?php esc_attr_e( 'What the fish sells for: read from its product (else the species list), or typed with the pencil.', 'fishotel-misc-plugin' ); ?>"><?php esc_html_e( 'Shop price', 'fishotel-misc-plugin' ); ?></th>
 						<th scope="col" class="fh-cr-num fh-cr-c-numbers fh-cr-w-calc" title="<?php esc_attr_e( 'What one fish cost by the time it was here: its price, its share of the fees and of the tariffs.', 'fishotel-misc-plugin' ); ?>"><?php esc_html_e( 'Landed per fish', 'fishotel-misc-plugin' ); ?></th>
@@ -527,6 +527,6 @@ $fh_line_row = static function ( $i, array $line, array $fig ) use ( $spa_tanks,
 	<p class="fh-cr-footnote">
 		<?php esc_html_e( 'Box mode: each line takes a fraction of a box (its % of box ÷ 100 when one is typed, else received ÷ per box — the line\'s, else the species list\'s, else 24); the domestic flight and the import & re-ox fees are shared by box space, the tariffs by goods value. Bag mode: bags (else received) × cost, plus the flight, import fees and tariffs per bag. Landed per fish × markup, to the nearest 5, is the target price.', 'fishotel-misc-plugin' ); ?>
 		<?php echo esc_html( $fh_totals['worth_rule'] ); ?>
-		<?php esc_html_e( 'A fish with no shop price yet says so: it is not counted as a loss, and it is left out of the revenue and of "up or down". Checking in creates one stay per line with received fish (the DOA as a loss) — a line with a split goes on into its other tanks, one move per tank, as if it were done by hand — and the order becomes "received"; from then on a line\'s DOA, survived, live and sold come from its tanks, all of them, and its received count is kept as typed. A fish that is not what its label said: "Correct the fish…" on a line that received fish names the real one — the line keeps what the label said ("arrived labeled"), its stays follow, and the remembered box share is written for the corrected fish; once a line is a stay, changing its species, its ?? box or its size here does the same. A fish that still needs identifying is never remembered as a box share.', 'fishotel-misc-plugin' ); ?>
+		<?php esc_html_e( 'A fish with no shop price yet says so: it is not counted as a loss, and it is left out of the revenue and of "up or down". "Check in received fish" turns each line with received fish into a group in a Spa (quarantine) tank, with today as its Received day (the DOA — dead on arrival — counted as a loss) — a line with a split goes on into its other tanks, one move per tank, as if it were done by hand — and the order becomes "received"; from then on a line\'s DOA, survived, live and sold come from its tanks, all of them, and its received count is kept as typed. A fish that is not what its label said: "Correct the fish…" on a line that received fish names the real one — the line keeps what the label said ("arrived labeled"), its groups in the tanks are corrected with it, and the remembered box share is written for the corrected fish; once a line\'s fish are in a tank, changing its species, its ?? box or its size here does the same. A fish that still needs identifying is never remembered as a box share.', 'fishotel-misc-plugin' ); ?>
 	</p>
 </div>

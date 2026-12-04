@@ -19,6 +19,7 @@ $ready = array(
 	'id'          => 7,
 	'status'      => 'cleared',
 	'sale_ready'  => true,
+	'area'        => 'clean', // In a Clean Room tank: fish are held only there (Reserve::sellable()).
 	'qty_live'    => 5,
 	'reserved'    => 2,
 	'species'     => 'Test Tang',
@@ -34,9 +35,9 @@ echo "1. Made only from fish that are ready\n";
 $book = Holds::book( null );
 check_same( 'an empty book', array( 'next' => 1, 'holds' => array() ), $book );
 check_same( '3 of 5 alive with 2 reserved: allowed', '', Holds::refuse( $ready, 3, 'Mike S.', $book ) );
-check_contains( 'more than are ready: refused, saying how many are', 'Only 3 are ready', Holds::refuse( $ready, 4, 'Mike S.', $book ) );
+check_contains( 'more than are ready: refused, saying how many are', 'Only 3 are free to hold', Holds::refuse( $ready, 4, 'Mike S.', $book ) );
 check_contains( 'nothing ready: refused', 'every fish is reserved already', Holds::refuse( array_merge( $ready, array( 'reserved' => 5 ) ), 1, 'Mike S.', $book ) );
-check_contains( 'a group not for sale yet: nothing ready', 'not for sale yet', Holds::refuse( array_merge( $ready, array( 'sale_ready' => false ) ), 1, 'Mike S.', $book ) );
+check_contains( 'a group not for sale yet: nothing ready', 'not ready to ship yet', Holds::refuse( array_merge( $ready, array( 'sale_ready' => false ) ), 1, 'Mike S.', $book ) );
 check_contains( 'nobody named: asked who for', 'Who are they for?', Holds::refuse( $ready, 1, '  ', $book ) );
 check_contains( 'a group with no fish', 'no fish alive', Holds::refuse( null, 1, 'Mike S.', $book ) );
 
@@ -64,8 +65,8 @@ check_same( 'the counts: 5 held in all, 3 of them by hand, the holds listed', ar
 $stay = array_merge( $ready, array( 'reserved' => $counts[7]['qty'], 'reserved_orders' => $counts[7]['orders'], 'reserved_holds' => $counts[7]['holds'] ) );
 check_same( 'ready is what nothing holds: 0 of 5', 0, Reserve::ready( $stay ) );
 check_same( 'the tank card with nothing ready: "all 5 reserved (…)", never "0 ready"', 'all 5 reserved (#1234; 2 for Mike S. — by hand, today; 1 for Ann B. — by hand, today)', Reserve::stage_text( $stay, $now + 60 ) );
-check_same( '… and its badge says RESERVED (every fish for sale reserved), not READY', array( true, false, false ), array( Reserve::all_reserved( $stay ), Reserve::all_reserved( array_merge( $stay, array( 'reserved' => 4 ) ) ), Reserve::all_reserved( array_merge( $stay, array( 'sale_ready' => false ) ) ) ) );
-check_same( 'one hold alone, three days on: "5 ready · 2 reserved (Mike S. — by hand, 3 days ago)"', '5 ready · 2 reserved (Mike S. — by hand, 3 days ago)', Reserve::stage_text( array( 'qty_live' => 7, 'sale_ready' => true, 'reserved' => 2, 'reserved_holds' => array( array( 'who' => 'Mike S.', 'qty' => 2, 'at' => $now ) ) ), $now + 3 * DAY_IN_SECONDS + 5 ) );
+check_same( '… and its badge says RESERVED (every fish alive reserved), not READY — and so it does before its sale date (0.46.30: an order on a group not for sale yet is just as sold)', array( true, false, true, 'reserved', 'reserved' ), array( Reserve::all_reserved( $stay ), Reserve::all_reserved( array_merge( $stay, array( 'reserved' => 4 ) ) ), Reserve::all_reserved( array_merge( $stay, array( 'sale_ready' => false ) ) ), Reserve::state( $stay )['key'], Reserve::state( array_merge( $stay, array( 'sale_ready' => false ) ) )['key'] ) );
+check_same( 'one hold alone, three days on: "5 ready · 2 reserved (Mike S. — by hand, 3 days ago)"', '5 ready · 2 reserved (Mike S. — by hand, 3 days ago)', Reserve::stage_text( array( 'qty_live' => 7, 'sale_ready' => true, 'area' => 'clean', 'reserved' => 2, 'reserved_holds' => array( array( 'who' => 'Mike S.', 'qty' => 2, 'at' => $now ) ) ), $now + 3 * DAY_IN_SECONDS + 5 ) );
 check_same( 'how long: today, 1 day ago, 20 days ago — and 14 days or more stands out', array( 'today', '1 day ago', '20 days ago', false, true ), array( Reserve::age_text( $now, $now + 100 ), Reserve::age_text( $now, $now + DAY_IN_SECONDS ), Reserve::age_text( $now, $now + 20 * DAY_IN_SECONDS ), Holds::is_old( array( 'at' => $now ), $now + 13 * DAY_IN_SECONDS ), Holds::is_old( array( 'at' => $now ), $now + 14 * DAY_IN_SECONDS ) ) );
 
 check_same( 'the phone\'s hand "Shipped" on a group with fish held by hand: they never come off by themselves', '2 of these are held by hand for Mike S. — tick below if these are theirs, and the hold goes down by them.', Reserve::hand_note( array( array( 'who' => 'Mike S.', 'qty' => 2 ) ) ) );
@@ -133,7 +134,7 @@ $full = Holds::book( null );
 for ( $i = 0; $i < Holds::MAX_OPEN; $i++ ) {
 	$full = Holds::add( $full, array( 'stay_id' => 7, 'qty' => 1, 'who' => 'Buyer ' . $i ), $now + $i )['book'];
 }
-check_contains( 'the 301st open hold is refused, with what to do', 'release the ones no longer wanted', Holds::refuse( $ready, 1, 'One more', $full ) );
+check_contains( 'the 301st open hold is refused, with what to do', 'end the ones no longer wanted first (End hold)', Holds::refuse( $ready, 1, 'One more', $full ) );
 check_same( '… and none was dropped', Holds::MAX_OPEN, count( Holds::open( $full ) ) );
 for ( $i = 1; $i <= 150; $i++ ) {
 	$full = Holds::release( $full, $i, $now + 1000 + $i );
@@ -177,7 +178,7 @@ check_same( 'Holds::ship(): down by 1, still open', array( 1, 0 ), array( $shipp
 $shipped = Holds::ship( $shipped, 1, 5, $now + 60 );
 check_same( '… the last ones: closed "shipped by hand", never below 0', array( 0, 'shipped by hand' ), array( $shipped['holds'][1]['qty'], $shipped['holds'][1]['why'] ) );
 $ended = Holds::release( Holds::take( $book, 2, 1, '1240', $now + 10 ), 1, $now + 20 );
-check_same( 'Holds::closed_lately(): the newest first, with why', array( array( 1, 'released' ), array( 2, 'taken by order #1240' ) ), array_map( static function ( $h ) { return array( $h['id'], Holds::why_text( $h ) ); }, Holds::closed_lately( $ended, $now + 30 ) ) );
+check_same( 'Holds::closed_lately(): the newest first, with why', array( array( 1, 'hold ended by hand' ), array( 2, 'taken by order #1240' ) ), array_map( static function ( $h ) { return array( $h['id'], Holds::why_text( $h ) ); }, Holds::closed_lately( $ended, $now + 30 ) ) );
 check_same( '… a week on, no longer', array(), Holds::closed_lately( $ended, $now + 8 * DAY_IN_SECONDS ) );
 check_same( 'one full stop, never two ("Maria T.")', array( 'For Maria T.', 'For Mike', '' ), array( Holds::sentence( 'For Maria T.' ), substr( Holds::sentence( 'For Mike' ), 0, -1 ), Holds::sentence( '' ) ) );
 

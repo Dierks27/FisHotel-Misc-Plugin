@@ -321,7 +321,7 @@ check( 'one fish is left in the first tank; the line points at that stay', 1 ===
 $anthias = $result['created'][1];
 check( 'the anthias stay together: one stay of 12 in 513, no split', 12 === $anthias['qty'] && 513 === $anthias['tank'] && array() === $anthias['splits'] && array( 'arrival 12 [] ->513' ) === events_of( $store, $anthias['stay_id'] ) );
 check( 'the plan was an intent: once the line is a stay it is forgotten', null === Splits::plan( $fly ) && array() === Splits::all()['plans'] );
-check( 'the message says it', '2 stays created in Tank 513, 521. 1 line split on into Tank 511, 522, 523, 524.' === Orders::check_in_message( $result ), Orders::check_in_message( $result ) );
+check( 'the message says it', '2 groups checked in to Tank 513, 521. 1 line split on into Tank 511, 522, 523, 524.' === Orders::check_in_message( $result ), Orders::check_in_message( $result ) );
 check( 'the order is received', 'received' === $store->order( $order_id )['status'] );
 
 echo "7. The line's figures count every tank of the split\n";
@@ -365,7 +365,7 @@ echo "10. A split posted for a line that is already checked in\n";
 $rows             = $form();
 $rows[1]['split'] = plan( $store, array( array( 6, 513 ), array( 6, 512 ) ) ); // The page was loaded before the check-in.
 $r                = save( $store, $rows, $order_id, array( 'status' => 'received' ) );
-check( 'refused plainly — and the rest of the save goes on', empty( $r['error'] ) && false !== strpos( $r['message'], 'Not saved: the split of Lilac Test Anthias — that line is already checked in: split the group from its tank instead (Move, with a smaller count).' ), json_encode( $r['message'] ?? $r ) );
+check( 'refused plainly — and the rest of the save goes on', empty( $r['error'] ) && false !== strpos( $r['message'], 'Not saved: the split of Lilac Test Anthias — that line\'s fish are already in a tank: split the group from its tank instead (Move, with a smaller count).' ), json_encode( $r['message'] ?? $r ) );
 check( 'nothing is kept for it, nothing is moved', null === Splits::plan( $ant ) && $stays === count( $store->stays ) && $count === $store->event_count() && 12 === $store->stay( $anthias['stay_id'], $today, $settings )['qty_live'] );
 check( 'the line keeps its stay and its tank', $anthias['stay_id'] === $store->order( $order_id )['lines'][1]['stay_id'] && 513 === $store->order( $order_id )['lines'][1]['tank_number'] );
 $third = check_in( $store, $order_id );

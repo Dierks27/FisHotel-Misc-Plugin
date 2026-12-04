@@ -193,7 +193,7 @@ check( 'a known arrival date is the arrival\'s own (dated that day): day 41', Re
 check( 'the undo of a "cleared:unknown" clear is a clear −1; of the arrival an arrival −n', array( 'clear', -1 ) === array( Replay::compensating( $clear )['type'], Replay::compensating( $clear )['qty'] ) && -3 === Replay::compensating( $arrive )['qty'] );
 $unclear = $ev( 8, 'clear', array( 'qty' => -1 ) );
 $c       = Replay::compensating( $unclear, array( 'cleared_unknown' => true, 'cleared_date' => null ) );
-check( 'the undo of an un-clear of a "cleared: unknown" stay writes "cleared:unknown" back', 'clear' === $c['type'] && null === $c['qty'] && Replay::NOTE_CLEARED_UNKNOWN === $c['note'] );
+check( 'the undo of an un-clear of a "Finished QT: day not recorded" stay writes "cleared:unknown" back', 'clear' === $c['type'] && null === $c['qty'] && Replay::NOTE_CLEARED_UNKNOWN === $c['note'] );
 $c = Replay::compensating( $unclear, array( 'cleared_unknown' => false, 'cleared_date' => '2025-02-03' ) );
 check( '… of a dated one, its date', 'clear' === $c['type'] && null === $c['qty'] && Replay::NOTE_CLEARED . '2025-02-03' === $c['note'] );
 check( '… of one that was not cleared: nothing to give back', null === Replay::compensating( $unclear, array( 'cleared_unknown' => false, 'cleared_date' => null ) ) );
@@ -212,25 +212,25 @@ $ans = static function ( $area, array $raw ) use ( $today ) {
 	return Front_Desk::existing_answers( $area, $raw, $today );
 };
 $a = $ans( 'clean', array() );
-check( 'a clean tank, nothing answered: arrival unknown, cleared on an unknown date, origin unknown', '' === $a['arrived'] && '' === $a['cleared'] && true === $a['cleared_unknown'] && '' === $a['supplier'] && '' === $a['origin'] );
+check( 'a clean tank, nothing answered: Received day unknown, cleared on an unknown date, origin unknown', '' === $a['arrived'] && '' === $a['cleared'] && true === $a['cleared_unknown'] && '' === $a['supplier'] && '' === $a['origin'] );
 $a = $ans( 'clean', array( 'arrived' => 'unknown', 'cleared' => 'unknown', 'supplier' => 'Unknown', 'origin' => 'UNKNOWN' ) );
 check( '"unknown" said out loud is the same', '' === $a['arrived'] && $a['cleared_unknown'] && '' === $a['supplier'] && '' === $a['origin'] );
 $a = $ans( 'clean', array( 'arrived' => '2025-05-01', 'cleared' => '2025-05-20', 'supplier' => ' Test Supplier ', 'origin' => 'Testland' ) );
 check( 'a clean tank, every date known', '2025-05-01' === $a['arrived'] && '2025-05-20' === $a['cleared'] && false === $a['cleared_unknown'] && 'Test Supplier' === $a['supplier'] && 'Testland' === $a['origin'] );
 $a = $ans( 'clean', array( 'arrived' => 'unknown', 'cleared' => '2025-05-20' ) );
-check( 'a clean tank: arrival unknown, cleared date known', '' === $a['arrived'] && '2025-05-20' === $a['cleared'] && ! $a['cleared_unknown'] );
+check( 'a clean tank: Received day unknown, cleared date known', '' === $a['arrived'] && '2025-05-20' === $a['cleared'] && ! $a['cleared_unknown'] );
 $a = $ans( 'clean', array( 'arrived' => '2025-05-01', 'cleared' => 'unknown' ) );
 check( 'a clean tank: arrival known, cleared on an unknown date', '2025-05-01' === $a['arrived'] && $a['cleared_unknown'] );
 $a = $ans( 'clean', array( 'cleared' => 'no' ) );
-check( 'a clean tank: "not cleared yet" is refused — a fish there counts as cleared', isset( $a['error'] ) && false !== strpos( $a['error'], 'counts as cleared' ) );
+check( 'a clean tank: "still in QT" is refused — a fish there counts as cleared', isset( $a['error'] ) && false !== strpos( $a['error'], 'counts as finished QT' ) );
 $a = $ans( 'spa', array() );
-check( 'a quarantine tank, nothing answered: not cleared yet (the default), arrival unknown', '' === $a['arrived'] && '' === $a['cleared'] && false === $a['cleared_unknown'] );
+check( 'a quarantine tank, nothing answered: still in QT (the default), Received day unknown', '' === $a['arrived'] && '' === $a['cleared'] && false === $a['cleared_unknown'] );
 $a = $ans( 'spa', array( 'cleared' => 'no', 'arrived' => '2025-06-01' ) );
-check( 'a quarantine tank: "no" is not cleared yet', '' === $a['cleared'] && ! $a['cleared_unknown'] && '2025-06-01' === $a['arrived'] );
+check( 'a quarantine tank: "no" is still in QT', '' === $a['cleared'] && ! $a['cleared_unknown'] && '2025-06-01' === $a['arrived'] );
 $a = $ans( 'spa', array( 'cleared' => '2025-06-10' ) );
 check( 'a quarantine tank: a cleared date may be given', '2025-06-10' === $a['cleared'] && ! $a['cleared_unknown'] );
 $a = $ans( 'spa', array( 'cleared' => 'unknown' ) );
-check( 'a quarantine tank: "cleared, date unknown" is not offered — refused', isset( $a['error'] ) && false !== strpos( $a['error'], 'Not cleared yet' ) );
+check( 'a quarantine tank: "cleared, date unknown" is not offered — refused', isset( $a['error'] ) && false !== strpos( $a['error'], 'Still in QT' ) );
 foreach ( array(
 	'a date in the future'        => array( 'arrived' => Replay::add_days( $today, 1 ) ),
 	'the year 1126'               => array( 'arrived' => '1126-05-01' ),
@@ -254,11 +254,11 @@ echo "5. The act: a Clean Room tank, a Spa tank, temporary tanks\n";
 
 $store = fh_existing_store();
 $r     = act( $store, 121, 'existing', array( 'product_id' => 12, 'qty' => 4, 'size' => '1-2' ) );
-check( 'Clean Room tank 121, nothing else known: added straight in, the toast says what is known', empty( $r['error'] ) && '4 × Test Cardinalfish · 1-2" added to Tank 121 (already here) · arrived: unknown · cleared: unknown' === $r['message'] && 2 === count( $r['event_ids'] ), json_encode( $r ) );
+check( 'Clean Room tank 121, nothing else known: added straight in, the toast says what is known', empty( $r['error'] ) && '4 × Test Cardinalfish · 1-2" added to Tank 121 (already here) · Received: unknown · Finished QT: day not recorded' === $r['message'] && 2 === count( $r['event_ids'] ), json_encode( $r ) );
 $s   = stay_of( $store, $r['stay_id'] );
 $row = $store->stays[ $r['stay_id'] ];
 check( 'the stay: 4 live in 121, cleared, its dates empty (NULL in the row), source existing, product 12, size 1-2"', 4 === $s['qty_live'] && 121 === $s['tank_number'] && 'cleared' === $s['status'] && '' === $s['checkin_date'] && null === $row['checkin_date'] && null === $s['cleared_date'] && null === $row['cleared_date'] && 'existing' === $row['source'] && 12 === $s['product_id'] && '1-2' === $s['size_slug'], json_encode( $row ) );
-check( '… the screens read it: arrival unknown, cleared on an unknown date, no day, no suggested sale date', $s['checkin_unknown'] && $s['cleared_unknown'] && null === $s['day'] && '' === $s['sale_ready_suggested'] && 'cleared' === $s['state_label'] );
+check( '… the screens read it: Received day unknown, cleared on an unknown date, no day, no suggested sale date', $s['checkin_unknown'] && $s['cleared_unknown'] && null === $s['day'] && '' === $s['sale_ready_suggested'] && 'cleared' === $s['state_label'] );
 $events = $store->events( $r['stay_id'] );
 check( 'its events: an arrival noted "arrived:unknown" and a clear noted "cleared:unknown", both source existing, no Spa step', 2 === count( $events ) && 'arrival' === $events[0]['type'] && 0 === strpos( $events[0]['note'], Replay::NOTE_ARRIVED_UNKNOWN ) && 'clear' === $events[1]['type'] && Replay::NOTE_CLEARED_UNKNOWN === $events[1]['note'] && 'existing' === $events[0]['source'] && 'existing' === $events[1]['source'] && 121 === $events[0]['to_tank_number'] && null === $events[0]['from_tank_id'] );
 $first = (int) $r['stay_id'];
@@ -266,12 +266,12 @@ $first = (int) $r['stay_id'];
 $r = act( $store, 122, 'existing', array( 'species' => 'Test Clownfish', 'product_id' => 13, 'qty' => 2, 'arrived' => Replay::add_days( $today, -60 ), 'cleared' => Replay::add_days( $today, -30 ), 'supplier' => 'Test Supplier', 'origin' => 'Testland' ) );
 $s = stay_of( $store, $r['stay_id'] );
 check( 'Clean Room tank 122 with both dates: check-in 60 days ago (day 61), cleared 30 days ago, supplier kept, origin in the note', empty( $r['error'] ) && Replay::add_days( $today, -60 ) === $s['checkin_date'] && 61 === $s['day'] && Replay::add_days( $today, -30 ) === $s['cleared_date'] && ! $s['cleared_unknown'] && ! $s['checkin_unknown'] && 'Test Supplier' === $s['supplier'] && 'Origin: Testland' === $s['notes'] && null === $s['order_line_id'], json_encode( $r ) );
-check( '… the toast names the dates', false !== strpos( $r['message'], 'arrived ' . \FisHotel\Misc\Dates::us( Replay::add_days( $today, -60 ) ) ) && false !== strpos( $r['message'], 'cleared ' . \FisHotel\Misc\Dates::us( Replay::add_days( $today, -30 ) ) ) && 0 === preg_match( '/\d{4}-\d{2}-\d{2}/', $r['message'] ) );
+check( '… the toast names the dates', false !== strpos( $r['message'], 'Received ' . \FisHotel\Misc\Dates::us( Replay::add_days( $today, -60 ) ) ) && false !== strpos( $r['message'], 'Finished QT ' . \FisHotel\Misc\Dates::us( Replay::add_days( $today, -30 ) ) ) && 0 === preg_match( '/\d{4}-\d{2}-\d{2}/', $r['message'] ) );
 check( '… and its arrival is dated that day, so the replay needs nothing else', Replay::add_days( $today, -60 ) === Replay::event_date( $store->events( $r['stay_id'] )[0]['event_at'], wp_timezone() ) && 'already here' === $store->events( $r['stay_id'] )[0]['note'] );
 
 $r = act( $store, 521, 'existing', array( 'species' => 'Test Goby', 'qty' => 3 ) );
 $s = stay_of( $store, $r['stay_id'] );
-check( 'Spa tank 521, nothing known: in QT, not cleared, no clear event, an unlisted fish linked to no product', empty( $r['error'] ) && 'in_qt' === $s['status'] && null === $s['cleared_date'] && ! $s['cleared_unknown'] && 1 === count( $r['event_ids'] ) && null === $s['product_id'] && 'Test Goby' === $s['species'] && false !== strpos( $r['message'], 'not cleared yet' ), json_encode( $r ) );
+check( 'Spa tank 521, nothing known: in QT, not cleared, no clear event, an unlisted fish linked to no product', empty( $r['error'] ) && 'in_qt' === $s['status'] && null === $s['cleared_date'] && ! $s['cleared_unknown'] && 1 === count( $r['event_ids'] ) && null === $s['product_id'] && 'Test Goby' === $s['species'] && false !== strpos( $r['message'], 'still in QT' ), json_encode( $r ) );
 $spa_unknown = (int) $r['stay_id'];
 $r = act( $store, 521, 'existing', array( 'species' => 'small wrasse', 'unknown' => 1, 'qty' => 1, 'arrived' => Replay::add_days( $today, -3 ), 'cleared' => Replay::add_days( $today, -1 ) ) );
 $s = stay_of( $store, $r['stay_id'] );
@@ -301,12 +301,12 @@ $c = act( $store, 0, 'setup', array( 'name' => 'Holding', 'kind' => 'clean', 'ga
 check( 'two temporary tanks set up (901 quarantine, 902 clean)', 901 === (int) ( $q['tank'] ?? 0 ) && 902 === (int) ( $c['tank'] ?? 0 ), json_encode( array( $q, $c ) ) );
 $r = act( $store, 901, 'existing', array( 'species' => 'Test Goby', 'qty' => 1 ) );
 $s = stay_of( $store, $r['stay_id'] ?? 0 );
-check( 'a quarantine temporary tank: as the Spa — not cleared yet by default', empty( $r['error'] ) && 'in_qt' === $s['status'] && 901 === $s['tank_number'], json_encode( $r ) );
+check( 'a quarantine temporary tank: as the Spa — still in QT by default', empty( $r['error'] ) && 'in_qt' === $s['status'] && 901 === $s['tank_number'], json_encode( $r ) );
 $r = act( $store, 902, 'existing', array( 'species' => 'Test Goby', 'qty' => 1 ) );
 $s = stay_of( $store, $r['stay_id'] ?? 0 );
 check( 'a clean temporary tank: as the Clean Room — cleared, date unknown', empty( $r['error'] ) && 'cleared' === $s['status'] && $s['cleared_unknown'] && 902 === $s['tank_number'], json_encode( $r ) );
 $r = act( $store, 902, 'existing', array( 'species' => 'Test Goby', 'qty' => 1, 'cleared' => 'no' ) );
-check( 'a clean temporary tank: "not cleared yet" refused', isset( $r['error'] ) );
+check( 'a clean temporary tank: "still in QT" refused', isset( $r['error'] ) );
 $r = act( $store, 903, 'existing', array( 'species' => 'Test Goby', 'qty' => 1 ) );
 check( 'a free slot: refused, nothing written', isset( $r['error'] ) && false !== strpos( $r['error'], 'holds fish' ), json_encode( $r ) );
 
@@ -324,7 +324,7 @@ $s = stay_of( $store, $first );
 check( 'a Clean → Clean move: no "cleared today", still cleared on an unknown date', empty( $r['error'] ) && false === strpos( $r['message'], 'cleared today' ) && 123 === $s['tank_number'] && $s['cleared_unknown'] && null === $s['cleared_date'], json_encode( $r ) );
 $r = act( $store, 123, 'move', array( 'stay_id' => $first, 'to_tank' => 122, 'qty' => 1 ) );
 $sister = stay_of( $store, max( array_keys( $store->stays ) ) );
-check( 'a split: the sister has 1 in 122, its arrival unknown, cleared on an unknown date, source existing', empty( $r['error'] ) && 1 === $sister['qty_live'] && 122 === $sister['tank_number'] && $sister['checkin_unknown'] && $sister['cleared_unknown'] && 'cleared' === $sister['status'] && 'existing' === $sister['source'] && 'split from #' . $first === $sister['notes'], json_encode( $sister ) );
+check( 'a split: the sister has 1 in 122, its Received day unknown, cleared on an unknown date, source existing', empty( $r['error'] ) && 1 === $sister['qty_live'] && 122 === $sister['tank_number'] && $sister['checkin_unknown'] && $sister['cleared_unknown'] && 'cleared' === $sister['status'] && 'existing' === $sister['source'] && 'split from #' . $first === $sister['notes'], json_encode( $sister ) );
 $sister_events = $store->events( $sister['id'] );
 check( '… its arrival says "arrived:unknown", its clear "cleared:unknown" — the same past, no guessed date', 0 === strpos( $sister_events[0]['note'], Replay::NOTE_ARRIVED_UNKNOWN ) && 'existing' === $sister_events[0]['source'] && Replay::NOTE_CLEARED_UNKNOWN === $sister_events[1]['note'] && 3 === count( $r['event_ids'] ) );
 check( '… and the original keeps 2', 2 === stay_of( $store, $first )['qty_live'] );
@@ -368,7 +368,7 @@ check( 'a sale date works without a check-in: for sale today', empty( $r['error'
 
 $r  = act( $store, 521, 'move', array( 'stay_id' => $spa_unknown, 'to_tank' => 221 ) );
 $s  = stay_of( $store, $spa_unknown );
-check( 'a Spa group of unknown arrival moved into the Clean Room: cleared today, as any group', empty( $r['error'] ) && $today === $s['cleared_date'] && false !== strpos( $r['message'], 'cleared today' ), json_encode( $r ) );
+check( 'a Spa group of unknown arrival moved into the Clean Room: cleared today, as any group', empty( $r['error'] ) && $today === $s['cleared_date'] && false !== strpos( $r['message'], 'finished QT today' ), json_encode( $r ) );
 
 // Undo of the whole addition, like an Arrival's.
 $r    = act( $store, 211, 'existing', array( 'species' => 'Test Goby', 'qty' => 2 ) );
@@ -473,24 +473,24 @@ act( $store, 121, 'existing', array( 'species' => 'Test Goby', 'qty' => 2 ) );
 act( $store, 521, 'existing', array( 'species' => 'Test Wrasse', 'qty' => 1 ) );
 $screen = Front_Desk::screen_from( $store, 121, $settings, $today );
 $o      = $screen['tank']['occupants'][0];
-check( 'the occupant: arrival unknown, cleared on an unknown date, no day, added as already here', true === $o['checkinUnknown'] && true === $o['clearedUnknown'] && '' === $o['checkinDate'] && null === $o['clearedDate'] && null === $o['day'] && true === $o['existing'] && '' === $o['saleSuggested'], json_encode( $o ) );
+check( 'the occupant: Received day unknown, cleared on an unknown date, no day, added as already here', true === $o['checkinUnknown'] && true === $o['clearedUnknown'] && '' === $o['checkinDate'] && null === $o['clearedDate'] && null === $o['day'] && true === $o['existing'] && '' === $o['saleSuggested'], json_encode( $o ) );
 check( 'the sheet\'s choices: the suppliers and origins the fish orders name', array( 'Test Supplier' ) === $screen['picks']['suppliers'] && array( 'Testland' ) === $screen['picks']['origins'], json_encode( $screen['picks'] ) );
-check( 'the strings the sheet needs are there', isset( $screen ) && '' !== Front_Desk::i18n()['existingAdd'] && 'day ?' === Front_Desk::i18n()['dayUnknown'] && 'treatment day unknown — set the arrival date' === Front_Desk::i18n()['treatUnknown'] );
+check( 'the strings the sheet needs are there', isset( $screen ) && '' !== Front_Desk::i18n()['existingAdd'] && 'day ?' === Front_Desk::i18n()['dayUnknown'] && 'treatment day unknown — set the Received day' === Front_Desk::i18n()['treatUnknown'] );
 $spa = Front_Desk::screen_from( $store, 521, $settings, $today )['tank']['occupants'][0];
-check( 'a Spa group: in QT, arrival unknown', 'in_qt' === $spa['status'] && $spa['checkinUnknown'] && ! $spa['clearedUnknown'] );
+check( 'a Spa group: in QT, Received day unknown', 'in_qt' === $spa['status'] && $spa['checkinUnknown'] && ! $spa['clearedUnknown'] );
 
 $stay_spa   = stay_of( $store, 2 );
 $stay_clean = stay_of( $store, 1 );
-check( 'the Board: "day ?" (and "QT day ?" on a temporary tank\'s card)', 'day ?' === Admin::day_text( $stay_spa ) && 'QT day ?' === Admin::day_text( $stay_spa, true ) && 'day 3' === Admin::day_text( array( 'day' => 3 ) ) && '' === Admin::day_text( array( 'day' => null ) ) );
-check( 'the Stays tab: "treatment day unknown — set the arrival date" on the Spa group only', 'treatment day unknown — set the arrival date' === Admin::treatment_unknown( $stay_spa ) && '' === Admin::treatment_unknown( $stay_clean ) && '' === Admin::treatment_unknown( array( 'status' => 'in_qt', 'checkin_unknown' => false ) ) );
-check( 'the check-in in words, and the source', 'arrival unknown' === Admin::checkin_text( $stay_spa ) && '01-02-25' === Admin::checkin_text( array( 'checkin_date' => '2025-01-02' ) ) && 'already here' === Admin::source_label( 'existing' ) && 'order' === Admin::source_label( 'order' ) );
+check( 'the Board: "day ?" (and "QT day ?" on a temporary tank\'s card)', 'day ?' === Admin::day_text( $stay_spa ) && 'day ? since arrival' === Admin::day_text( $stay_spa, true ) && 'day 3' === Admin::day_text( array( 'day' => 3 ) ) && '' === Admin::day_text( array( 'day' => null ) ) );
+check( 'the Stays tab: "treatment day unknown — set the Received day" on the Spa group only', 'treatment day unknown — set the Received day' === Admin::treatment_unknown( $stay_spa ) && '' === Admin::treatment_unknown( $stay_clean ) && '' === Admin::treatment_unknown( array( 'status' => 'in_qt', 'checkin_unknown' => false ) ) );
+check( 'the check-in in words, and the source', 'Received day unknown' === Admin::checkin_text( $stay_spa ) && '01-02-25' === Admin::checkin_text( array( 'checkin_date' => '2025-01-02' ) ) && 'already here' === Admin::source_label( 'existing' ) && 'from a fish order' === Admin::source_label( 'order' ) );
 $events = $store->events( 1 );
-check( 'the Events tab: "2 added as already here in Tank 121 (arrival date unknown)" and "cleared (date unknown)"', '2 added as already here in Tank 121 (arrival date unknown)' === Admin::event_text( $events[0] ) && 'cleared (date unknown)' === Admin::event_text( $events[1] ), Admin::event_text( $events[0] ) . ' / ' . Admin::event_text( $events[1] ) );
+check( 'the Events tab: "2 added as already here in Tank 121 (Received day unknown)" and "Finished QT (day not recorded)"', '2 added as already here in Tank 121 (Received day unknown)' === Admin::event_text( $events[0] ) && 'Finished QT (day not recorded)' === Admin::event_text( $events[1] ), Admin::event_text( $events[0] ) . ' / ' . Admin::event_text( $events[1] ) );
 $half = array( 'type' => 'arrival', 'qty' => 1, 'to_tank_number' => 111, 'source' => 'existing', 'note' => Replay::NOTE_ARRIVED_UNKNOWN . ' · split from #7' );
-check( 'the Events tab: a split half of fish already here "1 arrived in Tank 111 (arrival date unknown)", never "added as already here"', '1 arrived in Tank 111 (arrival date unknown)' === Admin::event_text( $half ), Admin::event_text( $half ) );
+check( 'the Events tab: a split half of fish already here "1 received into Tank 111 (Received day unknown)", never "added as already here"', '1 received into Tank 111 (Received day unknown)' === Admin::event_text( $half ), Admin::event_text( $half ) );
 $row = Admin::csv_row( $stay_clean );
 $hdr = array_flip( Admin::csv_header() );
-check( 'the CSV: the dates and the day empty, the state "cleared", the source "existing"', '' === $row[ $hdr['checkin_date'] ] && '' === $row[ $hdr['cleared_date'] ] && '' === $row[ $hdr['day'] ] && 'cleared' === $row[ $hdr['state'] ] && 'existing' === $row[ $hdr['source'] ] );
+check( 'the CSV: the dates and the day empty, the state "finished QT (day not recorded)", the source "existing"', '' === $row[ $hdr['checkin_date'] ] && '' === $row[ $hdr['cleared_date'] ] && '' === $row[ $hdr['day'] ] && 'finished QT (day not recorded)' === $row[ $hdr['state'] ] && 'existing' === $row[ $hdr['source'] ] );
 
 /* ------------------------------------------------------------------ */
 echo "11. The Stays tab: its form and the two AJAX endpoints\n";

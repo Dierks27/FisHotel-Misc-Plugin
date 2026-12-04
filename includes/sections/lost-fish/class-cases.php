@@ -603,7 +603,7 @@ class Cases {
 					$now             = $this->refresh( $this->store->get_case( $id ) );
 					$message         = sprintf(
 						/* translators: 1: number of fish, 2: 1 × fish */
-						__( 'A loss of %1$d was undone in the Clean Room before anything was sent — this case now speaks for %2$s.', 'fishotel-misc-plugin' ),
+						__( 'A loss of %1$d was undone in Systems before anything was sent — this case now speaks for %2$s.', 'fishotel-misc-plugin' ),
 						$back,
 						Email::fish_line( $now )
 					);
@@ -625,7 +625,7 @@ class Cases {
 				);
 				if ( $closed ) {
 					$out['closed'][] = $id;
-					$message         = __( 'The loss was undone in the Clean Room before anything was sent — the case closed by itself.', 'fishotel-misc-plugin' );
+					$message         = __( 'The loss was undone in Systems before anything was sent — the case closed by itself.', 'fishotel-misc-plugin' );
 					$this->note( $case, $message, false );
 					$this->log( 'undone', $message, $id, (int) $case['order_id'], $actor );
 					$this->fire( 'fishotel_lostfish_case_closed', $this->store->get_case( $id ), 'loss_undone' );
@@ -637,11 +637,11 @@ class Cases {
 				$message = $events
 					? sprintf(
 						/* translators: 1: number of fish, 2: number of fish the e-mail spoke of */
-						__( 'A loss of %1$d of the %2$d fish of this case was undone in the Clean Room AFTER the e-mail went out. Check the tank, then reopen or close the case and tell the customer.', 'fishotel-misc-plugin' ),
+						__( 'A loss of %1$d of the %2$d fish of this case was undone in Systems AFTER the e-mail went out. Check the tank, then reopen or close the case and tell the customer.', 'fishotel-misc-plugin' ),
 						$back,
 						(int) $case['qty']
 					)
-					: __( 'The loss behind this case was undone in the Clean Room AFTER the e-mail went out. Check the tank, then reopen or close the case and tell the customer.', 'fishotel-misc-plugin' );
+					: __( 'The loss behind this case was undone in Systems AFTER the e-mail went out. Check the tank, then reopen or close the case and tell the customer.', 'fishotel-misc-plugin' );
 				$this->store->update_case(
 					$id,
 					array(
@@ -730,7 +730,7 @@ class Cases {
 					if ( $closed ) {
 						$excess         -= $back;
 						$out['closed'][] = $id;
-						$message         = __( 'A loss of this fish was undone in the Clean Room and the tanks cover it again — the case closed by itself. Nothing was sent.', 'fishotel-misc-plugin' );
+						$message         = __( 'A loss of this fish was undone in Systems and the tanks cover it again — the case closed by itself. Nothing was sent.', 'fishotel-misc-plugin' );
 						$this->note( $case, $message, false );
 						$this->log( 'undone', $message, $id, (int) $case['order_id'], $actor );
 						$this->fire( 'fishotel_lostfish_case_closed', $this->store->get_case( $id ), 'loss_undone' );
@@ -751,7 +751,7 @@ class Cases {
 					$now             = $this->refresh( $this->store->get_case( $id ) );
 					$message         = sprintf(
 						/* translators: %s: 1 × fish */
-						__( 'A loss of this fish was undone in the Clean Room and the tanks cover part of it again — this case now speaks for %s. Nothing was sent.', 'fishotel-misc-plugin' ),
+						__( 'A loss of this fish was undone in Systems and the tanks cover part of it again — this case now speaks for %s. Nothing was sent.', 'fishotel-misc-plugin' ),
 						Email::fish_line( $now )
 					);
 					$this->note( $now, $message, false );

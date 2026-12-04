@@ -119,7 +119,7 @@ namespace FisHotel\Misc\Sections\Requests {
 		public static function get_section_info() {
 			return array(
 				'name'        => __( 'Requests', 'fishotel-misc-plugin' ),
-				'description' => __( 'A request sheet for the fish people ask for: private links (nothing public), requests added by hand or by another section, approve with an optional fee that lands in the customer\'s wallet, a state that follows the fish through the Clean Room by itself, "your fish is ready" e-mails, a list grouped by fish with a "Needs you" strip, and a Demand tab.', 'fishotel-misc-plugin' ),
+				'description' => __( 'A request sheet for the fish people ask for: private links (nothing public), requests added by hand or by another section, approve with an optional fee that lands in the customer\'s wallet, a state that follows the fish through Systems by itself, "your fish is ready" e-mails, a list grouped by fish with a "Needs you" strip, and a Demand tab.', 'fishotel-misc-plugin' ),
 				'icon'        => 'dashicons-clipboard',
 			);
 		}
@@ -269,6 +269,7 @@ namespace FisHotel\Misc\Sections\Requests {
 				},
 				'match_fish'    => array( self::class, 'match_fish' ),
 				'product_url'   => array( self::class, 'product_url' ),
+				'shop_stock'    => array( self::class, 'shop_stock' ),
 				'product_title' => static function ( $product_id ) {
 					return function_exists( 'get_the_title' ) && (int) $product_id > 0 ? html_entity_decode( (string) get_the_title( (int) $product_id ), ENT_QUOTES, 'UTF-8' ) : '';
 				},
@@ -361,6 +362,29 @@ namespace FisHotel\Misc\Sections\Requests {
 			}
 			$url = get_permalink( $product_id );
 			return is_string( $url ) ? $url : '';
+		}
+
+		/**
+		 * How many of a request's fish (in its size) the shop has for sale
+		 * now, read from the shop the way Systems reads it
+		 * (Reserve_Shop::stock_rows()) — null when Systems is off, the
+		 * request has no product, or the shop does not count that fish.
+		 * Read only: the shop's stock is never written here.
+		 *
+		 * @param array $request The request.
+		 * @return int|null
+		 */
+		public static function shop_stock( array $request ) {
+			$product_id = (int) ( $request['product_id'] ?? 0 );
+			$class      = '\\FisHotel\\Misc\\Sections\\Clean_Room\\Reserve_Shop';
+			if ( $product_id <= 0 || ! class_exists( $class, false ) || ! method_exists( $class, 'stock_rows' ) ) {
+				return null;
+			}
+			try {
+				return Rules::shop_stock( (array) call_user_func( array( $class, 'stock_rows' ), array( $product_id ) ), (string) ( $request['size_slug'] ?? '' ) );
+			} catch ( \Throwable $e ) {
+				return null;
+			}
 		}
 
 		/**

@@ -399,6 +399,33 @@ a.fh-fd-todo-block__title {
 	color: var(--fd-accent, #35b8ff);
 }
 
+/* On a fish of the tank and on its own screen: a tag in the RESERVED
+   badge's purple, as on the Board — "1 of 2 reserved (#1234)" beside a
+   CLEARED or READY badge, "all 1 reserved (#1234)" beside RESERVED. */
+.fh-fd-occ__meta .fh-fd-reserved,
+.fh-fd-facts .fh-fd-reserved {
+	display: inline-block;
+	max-width: 100%;
+	padding: 1px 8px;
+	border-radius: 10px; /* A long "who" may take two lines: a soft box, never a squashed pill. */
+	font-weight: 600;
+	line-height: 1.45;
+	color: #e6d3f8;
+	background: rgba(138, 79, 191, 0.28);
+	border: 1px solid rgba(170, 120, 220, 0.6);
+	overflow-wrap: anywhere;
+}
+
+/* A fish whose every one is reserved: a purple bar at the card's edge. */
+.fh-fd-occ.is-reserved {
+	box-shadow: inset 5px 0 0 #8a4fbf;
+}
+
+/* A fish whose every one is held for invoices not paid yet: a teal bar. */
+.fh-fd-occ.is-invoiced {
+	box-shadow: inset 5px 0 0 #13808a;
+}
+
 .fh-fd-note.fh-fd-reserved {
 	margin: 10px 0 0;
 	font-size: 16px;

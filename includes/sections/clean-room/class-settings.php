@@ -86,6 +86,7 @@ class Settings {
 		'no_feed_on_ship_day'  => true, // Feeding::SETTING: a clean system is not fed on the day its fish ship.
 		'reserve_sold_fish'    => true, // Reserve::SETTING: a sold fish is reserved in its tank and taken out when it ships.
 		'public_dates'         => false, // Public_Store::SETTING: "Show real quarantine dates on fish pages" — off after the update.
+		'public_origin'        => true, // Line_Dates::ORIGIN_SETTING: "Show where fish came from (origin) to customers" — on.
 		'size_attribute'       => '',
 		'size_list'            => array(),
 		'medications'          => null,
@@ -326,6 +327,8 @@ class Settings {
 			'reserve_sold_fish'    => array_key_exists( 'reserve_sold_fish', $settings ) ? ! empty( $settings['reserve_sold_fish'] ) : self::DEFAULTS['reserve_sold_fish'],
 			// Off unless it was ticked: a settings array that never heard of it means off.
 			'public_dates'         => ! empty( $settings['public_dates'] ),
+			// On unless it was switched off (the invoice lines' origin).
+			'public_origin'        => array_key_exists( 'public_origin', $settings ) ? ! empty( $settings['public_origin'] ) : self::DEFAULTS['public_origin'],
 			'size_attribute'       => isset( $settings['size_attribute'] ) && is_scalar( $settings['size_attribute'] ) && ! is_bool( $settings['size_attribute'] ) ? substr( trim( (string) $settings['size_attribute'] ), 0, 60 ) : '',
 			'size_list'            => Sizes::labels( isset( $settings['size_list'] ) && ( is_array( $settings['size_list'] ) || is_string( $settings['size_list'] ) ) ? $settings['size_list'] : array() ),
 			// The medication list as stored (null = never edited = the seed): carried, not
@@ -437,7 +440,7 @@ class Settings {
 
 		$days = isset( $raw['sale_ready_days'] ) && is_scalar( $raw['sale_ready_days'] ) ? (int) $raw['sale_ready_days'] : self::DEFAULTS['sale_ready_days'];
 		if ( $days < self::SALE_READY_MIN || $days > self::SALE_READY_MAX ) {
-			$dropped[] = __( 'the suggested sale date (days after check-in) must be 1–120 (default 28 used)', 'fishotel-misc-plugin' );
+			$dropped[] = __( 'the suggested Ready to ship day (days after Received) must be 1–120 (default 28 used)', 'fishotel-misc-plugin' );
 			$days      = self::DEFAULTS['sale_ready_days'];
 		}
 
@@ -472,6 +475,7 @@ class Settings {
 				'no_feed_on_ship_day'  => ! empty( $raw['no_feed_on_ship_day'] ),
 				'reserve_sold_fish'    => ! empty( $raw['reserve_sold_fish'] ),
 				'public_dates'         => ! empty( $raw['public_dates'] ),
+				'public_origin'        => ! empty( $raw['public_origin'] ),
 			)
 		);
 	}
@@ -779,7 +783,7 @@ class Settings {
 
 		$store = new Store();
 		if ( ! Store::tables_exist() ) {
-			wp_send_json_error( array( 'message' => __( 'The Clean Room tables do not exist. Deactivate and reactivate the plugin to create them.', 'fishotel-misc-plugin' ) ), 500 );
+			wp_send_json_error( array( 'message' => __( 'The Systems tables do not exist. Deactivate and reactivate the plugin to create them.', 'fishotel-misc-plugin' ) ), 500 );
 		}
 
 		try {

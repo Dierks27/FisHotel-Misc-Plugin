@@ -20,6 +20,8 @@ defined( 'ABSPATH' ) || exit;
 use FisHotel\Misc\Sections\Invoices\Admin;
 use FisHotel\Misc\Sections\Invoices\Invoices;
 use FisHotel\Misc\Sections\Invoices\Lines;
+use FisHotel\Misc\Sections\Invoices\Relist;
+use FisHotel\Misc\Sections\Invoices\Relist_Site;
 use FisHotel\Misc\Sections\Invoices\Rules;
 use FisHotel\Misc\Sections\Invoices\Settings;
 
@@ -98,6 +100,50 @@ $fh_title   = '' !== $fh_inv['title'] ? $fh_inv['title'] : sprintf( /* translato
 			<?php endif; ?>
 		</p>
 	</div>
+
+	<?php
+	// Shop stock after a cancel: what was asked and answered, and the button for the dialog.
+	$fh_relist     = Relist::entry( (int) $fh_inv['id'] );
+	$fh_cancelled  = in_array( $fh_state, array( 'trashed', 'cancelled' ), true );
+	$fh_relist_log = array_reverse( (array) $fh_relist['log'] );
+	$fh_fish       = (bool) Relist::fish_lines( $fh_lines );
+	?>
+	<?php if ( $fh_fish && ( $fh_cancelled || $fh_relist_log || '' !== $fh_relist['state'] ) ) : ?>
+		<div class="fishotel-misc-card fh-inv-card fh-relist-card">
+			<h3 class="fh-inv-h3"><?php esc_html_e( 'Shop stock after cancelling', 'fishotel-misc-plugin' ); ?></h3>
+			<?php if ( 'ask' === $fh_relist['state'] ) : ?>
+				<p class="fh-relist-wait"><?php esc_html_e( 'Not answered yet: should this invoice\'s fish go back on sale? Nothing changes until someone answers.', 'fishotel-misc-plugin' ); ?></p>
+			<?php elseif ( 'restore' === $fh_relist['state'] ) : ?>
+				<p class="fh-relist-wait"><?php esc_html_e( 'This invoice is back from the Trash. Its fish put back for sale are still for sale: answer the question at the top of the page.', 'fishotel-misc-plugin' ); ?></p>
+			<?php elseif ( ! $fh_relist_log ) : ?>
+				<p class="fh-inv-sub"><?php esc_html_e( 'Nothing was put back for sale for this invoice.', 'fishotel-misc-plugin' ); ?></p>
+			<?php endif; ?>
+			<?php if ( $fh_relist_log ) : ?>
+				<ul class="fh-relist-log">
+					<?php foreach ( $fh_relist_log as $fh_note ) : ?>
+						<li>
+							<span class="fh-inv-sub"><?php echo esc_html( Relist::moment( (int) ( $fh_note['at'] ?? 0 ) ) . ( '' !== (string) ( $fh_note['who'] ?? '' ) ? ' · ' . $fh_note['who'] : '' ) ); // "12-03-26 8:30 pm", the day written as everywhere else here. ?></span>
+							<?php echo esc_html( (string) ( $fh_note['text'] ?? '' ) ); ?>
+						</li>
+					<?php endforeach; ?>
+				</ul>
+			<?php endif; ?>
+			<?php if ( $fh_cancelled && Relist::can_undo( $fh_relist ) ) : // After "Yes, list them": one explicit click takes off exactly what was added. ?>
+				<div class="fh-relist-undo">
+					<p class="fh-inv-sub"><?php esc_html_e( 'Listed by mistake? Undo takes off the shop\'s stock exactly what was added for this invoice. It is here for 15 minutes after the listing. It is refused, and nothing changes, if one of these fish was sold since.', 'fishotel-misc-plugin' ); ?></p>
+					<?php echo Relist_Site::undo_form( (int) $fh_inv['id'] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped where it is built. ?>
+				</div>
+			<?php elseif ( $fh_cancelled && Relist::undo_gone( $fh_relist ) ) : // The 15 minutes are over: say what to do instead. ?>
+				<p class="fh-inv-sub fh-relist-undo-gone"><?php esc_html_e( 'The fish put back for this invoice are for sale. The Undo was here for 15 minutes after the listing. To take one off sale now, lower the stock by hand on its product (Inventory).', 'fishotel-misc-plugin' ); ?></p>
+			<?php endif; ?>
+			<?php if ( $fh_cancelled && 'paid' !== $fh_state ) : ?>
+				<p class="fh-relist-actions">
+					<button type="button" class="button fh-relist-open" data-id="<?php echo esc_attr( $fh_inv['id'] ); ?>"><?php esc_html_e( 'Choose which fish go back on sale…', 'fishotel-misc-plugin' ); ?></button>
+					<span class="fh-relist-status" aria-live="polite"></span>
+				</p>
+			<?php endif; ?>
+		</div>
+	<?php endif; ?>
 
 	<div class="fh-inv-grid">
 		<div class="fishotel-misc-card fh-inv-card">
@@ -258,7 +304,7 @@ $fh_title   = '' !== $fh_inv['title'] ? $fh_inv['title'] : sprintf( /* translato
 				<?php foreach ( $data['orders'] as $fh_order ) : ?>
 					<li>
 						<a href="<?php echo esc_url( $fh_order['edit_url'] ); ?>"><?php echo esc_html( Rules::order_label( $fh_order ) ); ?></a>
-						<?php echo Admin::badge( $fh_order['paid'] && ! Rules::order_is_dead( $fh_order ) ? 'paid' : 'draft', $fh_order['paid'] ? __( 'PAID', 'fishotel-misc-plugin' ) : __( 'not paid', 'fishotel-misc-plugin' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped in badge(). ?>
+						<?php echo Admin::badge( $fh_order['paid'] && ! Rules::order_is_dead( $fh_order ) ? 'paid' : 'draft', $fh_order['paid'] ? ( Rules::order_is_dead( $fh_order ) ? __( 'was paid — order cancelled', 'fishotel-misc-plugin' ) : __( 'PAID', 'fishotel-misc-plugin' ) ) : __( 'not paid', 'fishotel-misc-plugin' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped in badge(). ?>
 						<?php echo esc_html( Lines::dollars( $fh_order['total'] ) ); ?>
 						<?php if ( '' !== $fh_order['billing_name'] ) : ?>
 							· <?php echo esc_html( $fh_order['billing_name'] ); ?>

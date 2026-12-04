@@ -652,6 +652,35 @@ class Fake_Store {
 	}
 
 	/**
+	 * Stays by id, open and closed (Store::stays_by_ids()): id => hydrated stay.
+	 */
+	public function stays_by_ids( array $ids, $today, array $settings ) {
+		$out = array();
+		foreach ( array_values( array_unique( array_filter( array_map( 'intval', $ids ) ) ) ) as $id ) {
+			if ( isset( $this->stays[ $id ] ) ) {
+				$out[ $id ] = Store::hydrate_stay( $this->joined_row( $this->stays[ $id ] ), $today, $settings );
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * The origin of each stay's fish order (Store::stay_origins()).
+	 */
+	public function stay_origins( array $ids ) {
+		$out = array();
+		foreach ( array_values( array_unique( array_filter( array_map( 'intval', $ids ) ) ) ) as $id ) {
+			$row   = $this->stays[ $id ] ?? null;
+			$line  = $row && ! empty( $row['order_line_id'] ) ? ( $this->lines[ (int) $row['order_line_id'] ] ?? null ) : null;
+			$order = $line ? ( $this->orders[ (int) $line['order_id'] ] ?? null ) : null;
+			if ( $order && '' !== (string) ( $order['origin'] ?? '' ) ) {
+				$out[ $id ] = (string) $order['origin'];
+			}
+		}
+		return $out;
+	}
+
+	/**
 	 * The stays of fish already here, added by hand, with their figures (Store::existing_stays()).
 	 */
 	public function existing_stays( $today, array $settings ) {
@@ -775,6 +804,16 @@ class Fake_Store {
 		foreach ( $this->events as $row ) {
 			$note = (string) $row['note'];
 			if ( 'sold' === (string) $row['type'] && in_array( (int) $row['stay_id'], array_map( 'intval', $stay_ids ), true ) && ( 0 === strpos( $note, 'order:' ) || 0 === strpos( $note, 'undo of #' ) ) ) {
+				$out[] = $this->event_row( $row );
+			}
+		}
+		return Replay::sort_events( $out );
+	}
+
+	public function sale_note_events( array $stay_ids ) {
+		$out = array();
+		foreach ( $this->events as $row ) {
+			if ( 'note' === (string) $row['type'] && 0 === strpos( (string) $row['note'], 'sale_ready:' ) && in_array( (int) $row['stay_id'], array_map( 'intval', $stay_ids ), true ) ) {
 				$out[] = $this->event_row( $row );
 			}
 		}

@@ -16,6 +16,8 @@
  * @var object $store        The store (the pull list's pickers).
  * @var array  $settings     Settings.
  * @var string $flash        What a correction just did ('' = nothing).
+ * @var array  $past_due     Past_Due::todo_list(): the groups ACTION NEEDED (each with what to do, linked to its row on the
+ *                           Fish groups tab) and the count of unrecorded Finished QT days (one line).
  */
 
 defined( 'ABSPATH' ) || exit;
@@ -24,6 +26,7 @@ use FisHotel\Misc\Dates;
 use FisHotel\Misc\Sections\Clean_Room\Admin_Temp;
 use FisHotel\Misc\Sections\Clean_Room\Clean_Room;
 use FisHotel\Misc\Sections\Clean_Room\Layout;
+use FisHotel\Misc\Sections\Clean_Room\Past_Due;
 
 $fh_left  = (int) $list['left'];
 $fh_total = (int) $list['total'];
@@ -31,7 +34,7 @@ $fh_total = (int) $list['total'];
 <div class="wrap fishotel-misc-wrap fh-cr-wrap">
 
 	<div class="fishotel-misc-header">
-		<h1><?php esc_html_e( 'Clean Room', 'fishotel-misc-plugin' ); ?></h1>
+		<h1><?php esc_html_e( 'Systems', 'fishotel-misc-plugin' ); ?></h1>
 		<span class="version-badge">v<?php echo esc_html( FISHOTEL_MISC_VERSION ); ?></span>
 	</div>
 
@@ -39,7 +42,7 @@ $fh_total = (int) $list['total'];
 
 	<?php if ( ! $tables_ok ) : ?>
 		<div class="fishotel-misc-notice fishotel-misc-notice--error">
-			<?php esc_html_e( 'The Clean Room tables do not exist. Deactivate and reactivate the plugin to create them.', 'fishotel-misc-plugin' ); ?>
+			<?php esc_html_e( 'The Systems tables do not exist. Deactivate and reactivate the plugin to create them.', 'fishotel-misc-plugin' ); ?>
 		</div>
 	<?php endif; ?>
 
@@ -72,12 +75,41 @@ $fh_total = (int) $list['total'];
 		</p>
 	<?php endif; ?>
 
+	<?php $fh_late = isset( $past_due ) && is_array( $past_due ) ? $past_due : array( 'groups' => array(), 'record' => 0, 'suggested' => 0 ); ?>
+	<?php if ( $fh_late['groups'] || (int) $fh_late['record'] > 0 || (int) ( $fh_late['suggested'] ?? 0 ) > 0 ) : // ACTION NEEDED: a planned day customers see has passed — the most overdue first. ?>
+		<section class="fh-cr-pastdue-list" aria-labelledby="fh-cr-pastdue-head">
+			<h2 id="fh-cr-pastdue-head"><span class="fh-cr-action"><?php echo esc_html( Past_Due::words()['label'] ); ?></span> <?php esc_html_e( 'Past due', 'fishotel-misc-plugin' ); ?></h2>
+			<ul>
+				<?php foreach ( $fh_late['groups'] as $fh_group ) : ?>
+					<li>
+						<a href="<?php echo esc_url( $fh_group['url'] ); ?>"><strong><?php echo esc_html( $fh_group['name'] ); ?></strong><?php echo $fh_group['tank'] > 0 ? ' · ' . esc_html( sprintf( /* translators: %d: tank number */ __( 'tank %d', 'fishotel-misc-plugin' ), (int) $fh_group['tank'] ) ) : ''; ?> &rarr;</a>
+						<?php foreach ( $fh_group['reasons'] as $fh_reason ) : ?>
+							<span class="fh-cr-pastdue fh-cr-pastdue--block"><?php echo esc_html( $fh_reason['text'] ); ?></span>
+						<?php endforeach; ?>
+					</li>
+				<?php endforeach; ?>
+				<?php if ( (int) ( $fh_late['suggested'] ?? 0 ) > 0 ) : // Old fish with no Ready to ship day, on no invoice and no order: one line. ?>
+					<li>
+						<a href="<?php echo esc_url( $fh_late['suggested_url'] ); ?>"><strong><?php echo esc_html( Past_Due::suggested_text( (int) $fh_late['suggested'] ) ); ?></strong> &rarr;</a>
+						<span class="fh-cr-pastdue fh-cr-pastdue--block"><?php echo esc_html( Past_Due::suggested_todo() ); ?></span>
+					</li>
+				<?php endif; ?>
+				<?php if ( (int) $fh_late['record'] > 0 ) : // Old fish whose Finished QT day was never written down: one line, so they never flood the list. ?>
+					<li>
+						<a href="<?php echo esc_url( $fh_late['record_url'] ); ?>"><strong><?php echo esc_html( Past_Due::record_text( (int) $fh_late['record'] ) ); ?></strong> &rarr;</a>
+						<span class="fh-cr-pastdue fh-cr-pastdue--block"><?php echo esc_html( Past_Due::record_todo() ); ?></span>
+					</li>
+				<?php endif; ?>
+			</ul>
+		</section>
+	<?php endif; ?>
+
 	<?php include Clean_Room::path() . 'views/pull-today.php'; // Reserved → Pull today → Shipped: which tank each fish of today's boxes comes out of. ?>
 
 	<?php include Clean_Room::path() . 'views/holds.php'; // Held by hand: every hold with Release, and the orders that may be one a hold was made for. ?>
 
 	<?php if ( ! $list['blocks'] ) : ?>
-		<p class="fh-cr-muted"><?php esc_html_e( 'No quarantine system and no temporary tank is in use.', 'fishotel-misc-plugin' ); ?></p>
+		<p class="fh-cr-muted"><?php esc_html_e( 'No quarantine building and no temporary tank has fish in it, so nothing is due.', 'fishotel-misc-plugin' ); ?></p>
 	<?php endif; ?>
 
 	<?php foreach ( (array) $list['blocks'] as $fh_block ) : ?>

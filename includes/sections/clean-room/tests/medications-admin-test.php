@@ -194,4 +194,16 @@ preg_match_all( "/\\bt\\('([A-Za-z0-9]+)'/", $js, $m );
 $missing = array_values( array_diff( array_unique( $m[1] ), array_keys( $config['i18n'] ) ) );
 check( 'every label the script asks for is one the server sends', array() === $missing && count( array_unique( $m[1] ) ) >= 10, implode( ', ', $missing ) );
 
+// A phone (390 wide): Systems → Settings never scrolls sideways. The medication form's grid has one column there
+// (a "wide" field spanning 2 columns would make a second, off-screen one), its dose rows wrap, and the workbook
+// import's file picker is never wider than its box.
+$med_css = (string) file_get_contents( dirname( __DIR__ ) . '/css/medications-admin.css' );
+$phone   = preg_match( '/@media\s*\(max-width:\s*782px\)\s*\{(.*)\}\s*$/s', $med_css, $mm ) ? $mm[1] : '';
+check( 'phone: the medication form is one column', 1 === preg_match( '/\.fh-cr-med-grid\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/', $phone ) );
+check( 'phone: a wide field spans no second column', 1 === preg_match( '/\.fh-cr-med-field--wide\s*\{[^}]*grid-column:\s*auto/', $phone ) );
+check( 'phone: the dose rows wrap and shrink', 1 === preg_match( '/\.fh-cr-med-dose\s*\{[^}]*min-width:\s*0[^}]*flex-wrap:\s*wrap/', $phone ) );
+check( 'phone: the inputs never push the form wider', 1 === preg_match( '/\.fh-cr-med-form \.fh-cr-input\s*\{[^}]*max-width:\s*100%/', $phone ) );
+$admin_css = (string) file_get_contents( dirname( __DIR__ ) . '/css/clean-room-admin.css' );
+check( 'the import\'s file picker is never wider than its box', 1 === preg_match( '/\.fh-cr-import__form input\[type="file"\]\s*\{[^}]*max-width:\s*100%/', $admin_css ) );
+
 fh_finish();

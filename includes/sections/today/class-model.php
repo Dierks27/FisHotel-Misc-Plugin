@@ -39,7 +39,7 @@ class Model {
 	 * The lines other sections add under the header (extra_lines()).
 	 */
 	const EXTRA_LINES_FILTER = 'fishotel_today_lines';
-	const EXTRA_LINES_MAX    = 12;
+	const EXTRA_LINES_MAX    = 24; // Room for Systems' "Action needed" lines (one per group past due, up to 8 + 2) beside every other section's.
 	const EXTRA_LINE_LENGTH  = 160;
 	const EXTRA_LINKS_MAX    = 12;
 	const EXTRA_LINK_LENGTH  = 40;

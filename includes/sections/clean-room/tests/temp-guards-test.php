@@ -389,6 +389,12 @@ $flag->setAccessible( true );
 $flag->setValue( null, true );
 $summary = fishotel_cleanroom_todo();
 check( 'once it has booted, the same call answers', Clean_Room::is_booted() && is_array( $summary ) && 0 === $summary['left'] && 'Tanks: nothing due today' === $summary['text'] && $GLOBALS['wpdb']->queries > 0, json_encode( $summary ) );
+$read_once = $GLOBALS['wpdb']->queries;
+$kept      = new ReflectionProperty( Clean_Room::class, 'today_room' );
+$kept->setAccessible( true );
+$kept->setValue( null, array( 'todo' => null, 'tanks' => array() ) ); // What this request read already (nothing due).
+check( 'C2: the room is read once per request — the To do count and the Today lines answer from what was read, without a query', null === Clean_Room::todo_summary() && array() === Clean_Room::filter_today_lines( array() ) && $read_once === $GLOBALS['wpdb']->queries, ( $GLOBALS['wpdb']->queries - $read_once ) . ' more queries' );
+$kept->setValue( null, null );
 $flag->setValue( null, false );
 
 fh_finish();

@@ -13,6 +13,8 @@
 
 require_once __DIR__ . '/wp-stubs.php';
 
+use FisHotel\Misc\Sections\Requests\Follow;
+use FisHotel\Misc\Sections\Requests\Listing;
 use FisHotel\Misc\Sections\Requests\Rules;
 use FisHotel\Misc\Sections\Requests\Service;
 use FisHotel\Misc\Sections\Requests\Tokens;
@@ -643,5 +645,57 @@ fh_take_mails();
 check_same( 'every step left a line, in order', array( 'created', 'approved', 'mail', 'paid', 'on_list', 'on_order', 'waiting', 'filled' ), $store->actions( $id ) );
 check_same( 'a hand unlink switches matching by itself off', 0, $store->get( $id )['auto_match'] );
 check( 'each line has a time and somebody behind it', array() === array_filter( $store->log, static function ( $line ) { return '' === $line['created_at'] || '' === $line['actor']; } ) );
+
+echo "\nReview: nobody is e-mailed \"You can buy it here\" for a fish the shop has none of for sale\n";
+$GLOBALS['fh_shop_stock'] = 0; // The fish is ready in its tank; the shop's stock for it (that size) is 0.
+$service = new Service(
+	fh_service()->store,
+	fh_service()->settings,
+	fh_service()->mailer,
+	array(
+		'now'         => static function () {
+			return $GLOBALS['fh_clock'];
+		},
+		'product_url' => static function ( $request ) {
+			return 'https://example.test/product/' . (int) ( $request['product_id'] ?? 0 ) . '/';
+		},
+		'shop_stock'  => static function ( $request ) {
+			return $GLOBALS['fh_shop_stock'];
+		},
+	)
+);
+$service->settings['auto_offer'] = 1;
+$id = $service->create( array( 'name' => 'Riley Sample', 'email' => 'riley@example.test', 'fish' => 'Blue Test Wrasse', 'product_id' => 501 ), fh_staff() );
+$service->store->update( $id, array( 'state' => 'ready' ) );
+fh_take_mails();
+check_same( 'ready in the tank, shop stock 0: the e-mail is held back, and why', 'not_listed', $service->offer_blocker( $service->store->get( $id ) ) );
+check_same( '… the daily job tells nobody', array( 0, array(), 'ready' ), array( Follow::offers( $service ), fh_take_mails(), $service->store->get( $id )['state'] ) );
+$said = $service->offer( $id, fh_staff() );
+check_same( '… and the button sends nothing either', array( false, array() ), array( ! empty( $said['ok'] ), fh_take_mails() ) );
+check_contains( '… it says the shop has none for sale', 'the shop has none of it for sale', (string) $said['message'] );
+check_contains( '… and what to do', 'Raise the stock on the product', (string) $said['message'] );
+check_same( '… it waits under "Needs you"', array( $id ), array_column( Listing::needs_you( $service->store->find( array( 'state' => Rules::OPEN_STATES ) ), $GLOBALS['fh_clock'], $service->settings )['tell'], 'id' ) );
+$GLOBALS['fh_shop_stock'] = 2;
+check_same( 'the owner raises the stock: nothing holds the e-mail back', '', $service->offer_blocker( $service->store->get( $id ) ) );
+check_same( '… the daily job tells them', array( 1, 1 ), array( Follow::offers( $service ), count( fh_take_mails() ) ) );
+$GLOBALS['fh_shop_stock'] = null; // The shop does not count stock for it (or there is no product): nothing is known, nothing is held back.
+$service->store->update( $id, array( 'state' => 'ready', 'offered_at' => null ) );
+check_same( 'a fish the shop does not count stock for: not held back', '', $service->offer_blocker( $service->store->get( $id ) ) );
+// Which stock is the request's: its size when the shop counts sizes, else the whole product.
+$rows = array(
+	array( 'product_id' => 501, 'size_slug' => '1-2', 'stock' => 0 ),
+	array( 'product_id' => 501, 'size_slug' => '2-3-5', 'stock' => 3 ),
+);
+check( 'Rules::shop_stock() exists', method_exists( Rules::class, 'shop_stock' ) );
+$stock_of = static function ( $rows, $size ) {
+	return method_exists( Rules::class, 'shop_stock' ) ? Rules::shop_stock( $rows, $size ) : 'missing';
+};
+check_same( 'asked for 1-2", the shop has 0 of that size (and 3 of another): 0', 0, $stock_of( $rows, '1-2' ) );
+check_same( 'asked for 2-3.5": 3', 3, $stock_of( $rows, '2-3-5' ) );
+check_same( 'no size asked: any size will do — 3', 3, $stock_of( $rows, '' ) );
+check_same( 'a size the shop does not count: not known', null, $stock_of( $rows, '4-5' ) );
+check_same( 'the fish counted as a whole: that number, whatever size was asked', 4, $stock_of( array( array( 'product_id' => 501, 'size_slug' => '', 'stock' => 4 ) ), '1-2' ) );
+check_same( 'nothing counted: not known', null, $stock_of( array(), '' ) );
+check_contains( 'the words for it', 'the shop has none of it for sale', Service::mail_words( 'not_listed', 'The "ready" e-mail', false ) );
 
 fh_finish();

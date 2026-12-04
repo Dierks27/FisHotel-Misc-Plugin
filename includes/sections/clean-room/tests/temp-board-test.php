@@ -303,7 +303,7 @@ check( 'the summary: what is left, in all, the flags, one sentence, where the li
 $line = Todo::today_line( $summary );
 check( 'the Today section\'s line: "Tanks: N things to do", linked to the To do tab', 'clean-room-todo' === $line['key'] && $summary['text'] === $line['text'] && $summary['url'] === $line['url'] && $summary['left'] === $line['count'] );
 $flagged = Todo::today_line( array( 'left' => 3, 'total' => 5, 'flags' => 1, 'text' => 'Tanks: 3 things to do', 'url' => '' ) );
-check( 'a copper flag is said beside it, and colours it', '1 copper flag' === $flagged['detail'] && 'bad' === $flagged['tone'] && '2 copper flags' === Todo::today_line( array( 'left' => 3, 'total' => 5, 'flags' => 2, 'text' => 'x', 'url' => '' ) )['detail'] );
+check( 'a copper flag is said beside it, and colours it', '1 copper warning' === $flagged['detail'] && 'bad' === $flagged['tone'] && '2 copper warnings' === Todo::today_line( array( 'left' => 3, 'total' => 5, 'flags' => 2, 'text' => 'x', 'url' => '' ) )['detail'] );
 check( 'no flag: "todo" while something is left, "done" once all is ticked', 'todo' === Todo::today_line( array( 'left' => 3, 'total' => 5, 'flags' => 0, 'text' => 'Tanks: 3 things to do', 'url' => '' ) )['tone'] && 'done' === Todo::today_line( array( 'left' => 0, 'total' => 5, 'flags' => 0, 'text' => 'Tanks: all done', 'url' => '' ) )['tone'] && '' === Todo::today_line( array( 'left' => 0, 'total' => 5, 'flags' => 0, 'text' => 'Tanks: all done', 'url' => '' ) )['detail'] );
 check( 'a day with nothing due adds no line', null === Todo::today_line( Todo::summary( ( new Fake_Store() )->room( $today, $settings, $protocols )['todo'] ) ) && null === Todo::today_line( array() ) );
 

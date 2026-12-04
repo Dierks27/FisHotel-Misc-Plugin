@@ -26,6 +26,7 @@ use FisHotel\Misc\Sections\Clean_Room\Admin_Reserve;
 use FisHotel\Misc\Sections\Clean_Room\Board_Lines;
 use FisHotel\Misc\Sections\Clean_Room\Front_Desk;
 use FisHotel\Misc\Sections\Clean_Room\Holds;
+use FisHotel\Misc\Sections\Clean_Room\Past_Due;
 use FisHotel\Misc\Sections\Clean_Room\Reserve;
 use FisHotel\Misc\Sections\Clean_Room\Reserve_Shop;
 use FisHotel\Misc\Sections\Clean_Room\Settings;
@@ -48,17 +49,25 @@ if ( ! isset( $fh_hold_on ) ) {
 		$fh_class .= Board_Lines::matches( $fh_line, $fh_species ) ? ' is-hit' : '';
 		$fh_class .= $fh_line['unknown'] ? ' is-unknown' : '';
 		$fh_class .= $fh_line['repeat'] ? ' is-repeat' : '';
+		$fh_class .= 'reserved' === $fh_line['state'] ? ' is-reserved' : ''; // Sold out: the row tinted, as its badge.
+		$fh_class .= 'invoiced' === $fh_line['state'] ? ' is-invoiced' : ''; // Every fish on invoices not paid yet: tinted in the badge's teal.
 		// Ready → Reserved → Shipped: "5 ready · 2 reserved (#1234)" — reserved fish are still in the tank until they ship.
-		$fh_reserved = Reserve::stage_text( Reserve::stage_sum( $fh_line['stays'] ) );
-		$fh_notes    = $fh_groups > 1 || $fh_line['unknown'] || ( $fh_line['size'] && ! $fh_line['size']['standard'] ) || $fh_line['in_spa'] || '' !== $fh_sale || '' !== $fh_reserved;
+		$fh_sum      = Reserve::stage_sum( $fh_line['stays'] );
+		$fh_reserved = Reserve::stage_text( $fh_sum );
+		$fh_invoices = Admin::invoice_html( $fh_sum ); // "1 held for <customer>'s invoice (12/1/26), not paid yet" → the invoice.
+		$fh_second   = Admin::second_badge_html( Board_Lines::badge_stay( $fh_line ) ); // On an invoice beside another badge: under the row, so the columns keep their width.
+		$fh_over     = Admin::over_html( $fh_line['stays'], true ); // "1 more on invoices than here": a fish promised twice (the sentence in its tooltip).
+		$fh_late     = Past_Due::of_line( $fh_line['stays'] ); // ACTION NEEDED: what is past due and what to do (red, under the row).
+		$fh_in_spa   = $fh_line['in_spa'] && ! in_array( Past_Due::READY_SPA, array_column( $fh_late, 'case' ), true ); // The red line says it instead.
+		$fh_notes    = $fh_groups > 1 || $fh_line['unknown'] || ( $fh_line['size'] && ! $fh_line['size']['standard'] ) || $fh_in_spa || '' !== $fh_sale || '' !== $fh_reserved || '' !== $fh_invoices || '' !== $fh_over || $fh_late;
 		?>
 		<li class="<?php echo esc_attr( $fh_class ); ?>">
 			<button type="button" class="fh-cr-cardline__name" aria-expanded="false" aria-controls="<?php echo esc_attr( $fh_more ); ?>"><?php echo esc_html( $fh_line['species'] ); ?></button>
 			<span class="fh-cr-cardline__size"><?php if ( $fh_line['size'] ) : ?><span class="fh-cr-size"><?php echo esc_html( $fh_line['size']['label'] ); ?></span><?php endif; ?></span>
 			<span class="fh-cr-cardline__qty">&times;&nbsp;<?php echo esc_html( $fh_line['qty'] ); ?></span>
 			<span class="fh-cr-cardline__day"><?php echo esc_html( $fh_day ); ?></span>
-			<?php $fh_sum = Reserve::stage_sum( $fh_line['stays'] ); // Every fish for sale of the line reserved: RESERVED, not READY. ?>
-			<span class="fh-cr-cardline__state"><?php echo Admin::badge_html( array_merge( $fh_first, array( 'qty_live' => $fh_sum['qty_live'], 'reserved' => $fh_sum['reserved'] ) ), false ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped by badge_html(). ?></span>
+			<?php // Every fish of the line reserved: RESERVED (Reserve::state() over the whole line). ?>
+			<span class="fh-cr-cardline__state"><?php echo Admin::badge_html( Board_Lines::badge_stay( $fh_line ), false, false ) . Admin::action_html( $fh_late ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped by badge_html() and action_html(). ACTION NEEDED under the badge, in its own cell. ?></span>
 			<?php if ( $fh_notes ) : ?>
 				<span class="fh-cr-cardline__notes">
 					<?php if ( $fh_groups > 1 ) : ?>
@@ -68,15 +77,17 @@ if ( ! isset( $fh_hold_on ) ) {
 					<?php if ( $fh_line['size'] && ! $fh_line['size']['standard'] ) : ?>
 						<span class="fh-cr-warn"><?php esc_html_e( 'not a standard size', 'fishotel-misc-plugin' ); ?></span>
 					<?php endif; ?>
-					<?php if ( $fh_line['in_spa'] ) : ?>
+					<?php echo Admin::past_due_html( $fh_late ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped by past_due_html(). ?>
+					<?php if ( $fh_in_spa ) : ?>
 						<span class="fh-cr-warn"><?php echo esc_html( Admin::sale_words( $fh_first )['warning'] ); ?></span>
 					<?php endif; ?>
 					<?php if ( '' !== $fh_sale ) : ?>
 						<span class="fh-cr-tank__sale"><?php echo esc_html( $fh_sale ); ?></span>
 					<?php endif; ?>
-					<?php if ( '' !== $fh_reserved ) : ?>
-						<span class="fh-cr-reserved"><?php echo esc_html( $fh_reserved ); ?></span>
+					<?php if ( '' !== $fh_reserved ) : // "1 of 2 reserved (#1234)": a tag of the badge's colour ("1 ready" beside an unpaid invoice: plain). ?>
+						<span class="<?php echo esc_attr( $fh_sum['reserved'] > 0 ? 'fh-cr-reserved' : 'fh-cr-muted' ); ?>"><?php echo esc_html( $fh_reserved ); ?></span>
 					<?php endif; ?>
+					<?php echo $fh_second . $fh_invoices . $fh_over; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped by second_badge_html(), invoice_html(), over_html(). ?>
 				</span>
 			<?php endif; ?>
 			<div class="fh-cr-cardline__more" id="<?php echo esc_attr( $fh_more ); ?>" hidden>
@@ -91,16 +102,19 @@ if ( ! isset( $fh_hold_on ) ) {
 						}
 						if ( 'cleared' === (string) $fh_stay['status'] && ! empty( $fh_origins[ (int) $fh_stay['id'] ] ) ) {
 							/* translators: %d: the quarantine tank the group came out of */
-							$fh_parts[] = sprintf( __( 'cleared from %d', 'fishotel-misc-plugin' ), (int) $fh_origins[ (int) $fh_stay['id'] ] );
+							$fh_parts[] = sprintf( __( 'finished QT in Spa tank %d', 'fishotel-misc-plugin' ), (int) $fh_origins[ (int) $fh_stay['id'] ] );
 						}
 						$fh_parts[] = '' !== $fh_words['date'] ? $fh_words['text'] . ' (' . $fh_words['source'] . ')' : $fh_words['text'];
-						if ( ! empty( $fh_stay['reserved'] ) ) {
+						if ( ! empty( $fh_stay['reserved'] ) || ! empty( $fh_stay['on_invoice'] ) ) {
 							$fh_parts[] = Reserve::stage_text( $fh_stay );
 						}
+						$fh_parts = array_values( array_filter( $fh_parts, 'strlen' ) );
 						?>
 						<li>
 							<?php echo esc_html( implode( ' · ', $fh_parts ) ); ?>
-							<a href="<?php echo esc_url( Admin::tank_stays_url( (int) $fh_tank['number'], false, (int) $fh_stay['id'] ) ); ?>"><?php esc_html_e( 'Stays', 'fishotel-misc-plugin' ); ?> &rarr;</a>
+							<?php echo Admin::invoice_html( $fh_stay ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped by invoice_html(). ?>
+							<?php echo Admin::over_html( array( $fh_stay ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped by over_html(). The whole sentence, under the opened line. ?>
+							<a href="<?php echo esc_url( Admin::tank_stays_url( (int) $fh_tank['number'], false, (int) $fh_stay['id'] ) ); ?>"><?php esc_html_e( 'Edit group', 'fishotel-misc-plugin' ); ?> &rarr;</a>
 							<?php if ( $fh_hold_on ) : ?>
 								<?php foreach ( (array) ( $fh_stay['reserved_holds'] ?? array() ) as $fh_hold ) : // Held by hand: who, how long (an old one stands out), the note, Release. ?>
 									<form class="fh-cr-hold__row<?php echo Holds::is_old( $fh_hold, time() ) ? ' is-old' : ''; ?>" method="post" action="<?php echo esc_url( Admin_Reserve::form_url() ); ?>">
@@ -110,7 +124,7 @@ if ( ! isset( $fh_hold_on ) ) {
 										<input type="hidden" name="back" value="board">
 										<input type="hidden" name="hold_id" value="<?php echo esc_attr( (int) $fh_hold['id'] ); ?>">
 										<span><?php echo esc_html( (int) $fh_hold['qty'] . ' × ' . Reserve::hold_label( $fh_hold, time() ) . ( '' !== (string) ( $fh_hold['note'] ?? '' ) ? ' · ' . $fh_hold['note'] : '' ) ); ?></span>
-										<button type="submit" class="button button-small"><?php esc_html_e( 'Release', 'fishotel-misc-plugin' ); ?></button>
+										<button type="submit" class="button button-small"><?php esc_html_e( 'End hold', 'fishotel-misc-plugin' ); ?></button>
 									</form>
 								<?php endforeach; ?>
 								<?php if ( Reserve::ready( $fh_stay ) > 0 ) : ?>

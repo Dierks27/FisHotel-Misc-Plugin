@@ -60,7 +60,7 @@ class Product_Checks {
 	public static function get_section_info() {
 		return array(
 			'name'        => __( 'Product checks', 'fishotel-misc-plugin' ),
-			'description' => __( 'What each product still needs, counted on the products list: live fish without a real photo, missing table facts, old-style descriptions, no bag size, in stock with no price, Clean Room drafts — a "To fix" row, a dropdown, a column, and "Copy facts from the description".', 'fishotel-misc-plugin' ),
+			'description' => __( 'What each product still needs, counted on the products list: live fish without a real photo, missing table facts, old-style descriptions, no bag size, in stock with no price, Systems drafts — a "To fix" row, a dropdown, a column, and "Copy facts from the description".', 'fishotel-misc-plugin' ),
 			'icon'        => 'dashicons-yes-alt',
 		);
 	}

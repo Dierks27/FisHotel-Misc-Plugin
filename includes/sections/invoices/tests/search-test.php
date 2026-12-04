@@ -141,7 +141,7 @@ $tanks->on = true;
 
 echo "6. The real Tanks class, with no Clean Room loaded\n";
 $real = new Tanks();
-check( 'not available, with the reason in plain words', false === $real->available() && false !== strpos( $real->reason(), 'Clean Room section is switched off' ) );
+check( 'not available, with the reason in plain words', false === $real->available() && false !== strpos( $real->reason(), 'Systems section is switched off' ) );
 check( 'every read answers "nothing" instead of failing', array() === $real->search( 'tang' ) && null === $real->group_by_id( 21 ) && array() === $real->species_search( 'tang' ) && array( 'price' => null, 'species_id' => 0 ) === $real->species_price( 5, 'Blue Test Tang' ) );
 $groups_real = Search::run( $shop, $real, $store, $settings, 'tang' );
 check( 'the search still answers: shop products and the typed name', false === group( $groups_real, 'tanks' )['available'] && 5 === count( group( $groups_real, 'products' )['items'] ) );

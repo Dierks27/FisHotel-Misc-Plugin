@@ -207,6 +207,6 @@ Shop_App::activate();
 check( 'activation installs the tables', 4 === count( $wpdb->deltas ) && Store::installed() );
 check( 'the global helper exists and says "nobody" outside a shop session', function_exists( 'fishotel_shop_app_person' ) && null === fishotel_shop_app_person() );
 check( 'the app\'s address works with any permalink setting: a query on the home address', 'https://shop.example.test/?fh_shop_app=1' === Shop_App::app_url() && 'https://shop.example.test/?fh_shop_app=1&tank=521' === Shop_App::app_url( 521 ) && 'https://shop.example.test/?fh_shop_app=state' === Shop_App::route_url( 'state' ) );
-check( 'without the Clean Room the app says plainly what is missing', false === Shop_App::front_desk()['available'] && false !== strpos( Shop_App::front_desk()['reason'], 'Clean Room section is switched off' ) && 'https://shop.example.test/?fh_front_desk=1&tank=521' === Shop_App::label_url( 521 ) );
+check( 'without the Clean Room the app says plainly what is missing', false === Shop_App::front_desk()['available'] && false !== strpos( Shop_App::front_desk()['reason'], 'Systems section is switched off' ) && 'https://shop.example.test/?fh_front_desk=1&tank=521' === Shop_App::label_url( 521 ) );
 
 fh_finish();
