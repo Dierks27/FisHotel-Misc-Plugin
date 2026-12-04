@@ -1221,6 +1221,9 @@ class Shop {
 			'stock'     => null,
 			'why'       => '',
 			'edit_url'  => '',
+			// The size this stock stands for, as size_key()s (the shop's slug and its name) — empty when the stock is
+			// the whole product's. Relist::facts() counts only tank groups of that size against it.
+			'sizes'     => array(),
 		);
 
 		$product_id   = (int) $product_id;
@@ -1284,6 +1287,7 @@ class Shop {
 			if ( '' !== (string) $child_size['label'] ) {
 				$out['label'] = $name . ' · ' . self::plain( $child_size['label'] );
 			}
+			$out['sizes'] = array_values( array_unique( array_filter( array( self::size_key( (string) ( $child_size['slug'] ?? '' ) ), self::size_key( (string) ( $child_size['label'] ?? '' ) ) ), 'strlen' ) ) );
 		}
 
 		if ( ! $target instanceof \WC_Product || ! $target->managing_stock() ) {
@@ -1301,6 +1305,7 @@ class Shop {
 		}
 		if ( $stock_id !== (int) $target->get_id() ) {
 			$out['label'] = $name; // The size counts on its parent: the whole fish.
+			$out['sizes'] = array();
 		}
 
 		$stock        = $counter->get_stock_quantity();

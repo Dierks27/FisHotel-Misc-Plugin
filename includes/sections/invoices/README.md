@@ -121,12 +121,22 @@ temporary tank set up as quarantine; `Tanks::group()`'s `where`) says
 Clean Room."* and adds nothing, even when sent ticked.
 
 **Ticked by default** only when the line's fish are still in its tank
-group, nobody else holds them (reserved for an order or by hand — known
-only while Systems' *Reserve sold fish…* is on —, or on another unpaid
-published invoice) and the shop's stock does not already count them: a
-stock can go up by at most what it is short of — the fish in the tanks of
-that product or size nobody else holds, less its stock now (two lines on
-one stock share that). Otherwise the line is unticked and says why:
+group, in a Clean Room tank, nobody else holds them (reserved for an
+order or by hand — known only while Systems' *Reserve sold fish…* is on
+—, or on another unpaid published invoice) and the shop's stock does not
+already count them: a stock can go up by at most what it is short of —
+the fish of that product or size **standing in a Clean Room tank** that
+nobody else holds, less its stock now (two lines on one stock share
+that). Fish of the same kind still in the Spa (a new shipment in
+quarantine) never make the shop "short", nor do fish of another size, a
+group with no size written when the stock is counted per size, or fish
+in a tank whose room Systems does not know — before this, such fish got
+the line ticked and one click listed a fish the shop already had for
+sale. A line whose own group stands in a tank of no known room cannot be
+ticked: *"Systems does not know which room tank 30 is in, so this fish is
+not counted as for sale and nothing is put back here. If it stands in
+the Clean Room, set the stock on the product by hand."* Otherwise the
+line is unticked and says why:
 *"1 of these died or left tank 18 — only the fish still there can go
 back"*, *"held for another invoice (…)"*, *"reserved for an order or held
 by hand"*, *"Already for sale: the shop's stock (1) already counts the
@@ -155,8 +165,29 @@ never put back twice (the memory below; a second click, a second tab,
 the notice after the dialog: nothing more). The invoice's page gets a
 *Shop stock after cancelling* card (what was done, when, by whom) and
 the fish product a short note in a **Stock changes from invoices** box
-("Stock +1 from cancelled invoice "…": Clown Tang · 2-3 (12/3/26, …)"; a
-draft has no title yet and is named "draft #12").
+("Stock +1 from cancelled invoice "…": Clown Tang · 2-3 (12-03-26, …)"; a
+draft has no title yet and is named "draft #12"). Days are written
+12-03-26, the plugin's one way (`\FisHotel\Misc\Dates`), in the site's
+own day: a click at 8 pm reads as that evening, not the next day (the
+invoice's own title keeps its slashes — that is its name).
+
+**Undo** (`Relist::undo()`, `Relist::can_undo()`): after *Yes, list them*
+(or the dialog's *Put the ticked fish back for sale*) the green line on
+the next Invoices or Today page, and the invoice's own page (*Shop stock
+after cancelling*), have one button: **Undo: take these N fish off sale
+again**. It is an explicit click with the invoice's own nonce, for
+someone who may manage the shop, and takes off each stock exactly what
+that click added, with WooCommerce's own stock function. All or nothing:
+when the stock of one of the fish is lower now than right after the
+listing (a fish sold since, or lowered by hand) nothing is changed and
+it says so — *"Not undone. Coral Goby: the shop's stock was 1 right
+after the listing and is 0 now — a fish may have been sold since.
+Nothing was changed. Check the orders for these fish, then set the stock
+by hand on the product if it is wrong."* After an Undo the question
+waits again, as before the click, and the product gets a "Stock -1: Undo
+of the listing from cancelled invoice …" note. No Undo after *No*, after
+a restore, or once it was undone. On any other admin page the green line
+has no button, only *To undo this, open the invoice*.
 
 **Every answer is checked again when it is applied** — a page left open
 is never trusted. *Put back* and *Leave* run only while the invoice is
@@ -169,14 +200,31 @@ answered, so the next cancel asks again. Within the cancel's own request
 (its hook) the answer is applied as the cancel happens; a delete is asked
 before its product goes. A Trash or Withdraw that failed asks nothing.
 
-**Every other cancel** — bulk Trash, *Delete permanently*, Empty Trash,
-no JavaScript, another plugin, WP-CLI, a forged or expired answer —
-changes nothing and leaves the question waiting: a notice at the top of
-every admin page, *"Invoice "…" was cancelled. Put its N fish back for
-sale?" [Yes, list them] [No]* and *Choose line by line* (the invoice's
-page opens the dialog), and a line on Today under Customers, until
-answered. *Yes* puts back the lines ticked by default (one fish: *"Put its
-fish back for sale?"*). What nobody can answer any more leaves the waiting
+**Every other cancel** — bulk Trash, *Delete permanently* of a live
+invoice, no JavaScript, another plugin, WP-CLI, a forged or expired
+answer — changes nothing and leaves the question waiting until answered.
+**Where it is asked** (`Relist_Site::full_page()`): the question with its
+buttons — *"Invoice "…" was cancelled. Put its N fish back for sale?"
+[Yes, list them] [No]* and *Choose line by line* (the invoice's page
+opens the dialog) — is shown at the top of the **Invoices pages and of
+Today only**. Every other admin page shows at most **one quiet line**,
+whatever the number of invoices waiting: *"1 cancelled invoice is waiting
+for your answer: do its fish go back on sale? The shop's stock stays as
+it is until you answer. Answer on the Invoices page"* — a link, no form,
+no button: a tap on a phone on the way to something else can never
+change the shop's stock. Today's own line under Customers stays. *Yes*
+puts back the lines ticked by default (one fish: *"Put its fish back for
+sale?"*).
+
+**Never asked for an invoice that was already in the Trash**: WordPress
+empties its Trash by itself 30 days after an item went in. A permanent
+delete asks only when the invoice was live just before it; one deleted
+out of the Trash (by hand or by WordPress) was cancelled the day it went
+there — what was asked that day stands, and an invoice trashed before
+this question existed asks nothing, on any day
+(`Relist::cancelled()`).
+
+What nobody can answer any more leaves the waiting
 list (`Relist::prune()`, only while something waits): an invoice paid
 after it was cancelled (its order holds the fish — its page says so), one
 that is gone, has no fish, or is live again. No notice without buttons,
@@ -209,6 +257,14 @@ two answers at the same moment run once, and one for the memory itself
 for two invoices at the same moment never lose one's record. A double
 click on a Trash link never skips the dialog (`clickAction()`); Cancel,
 Escape and a click outside cancel nothing (`answerFor()`).
+
+(These locks are taken one inside another. MySQL before 5.7.5 — 2014 —
+gives up a named lock when the same connection takes a second one;
+MariaDB 10.0.2 and later and MySQL 5.7.5 and later keep both. On such an
+old server two answers for one invoice sent in the same second could
+both run. Nothing was changed for it: look once at Tools → Site Health →
+Info → Database on the live site; anything from the last ten years is
+fine.)
 
 ## Who can find an invoice
 
@@ -375,7 +431,8 @@ to the database until Settings is saved.
 While a cancelled invoice waits for the answer above, a second line:
 **"Invoices: 1 cancelled — say whether its fish go back on sale"** (or
 "back from the Trash — say whether its fish come off sale again"),
-linked to the invoice's page. It counts only what can still be answered
+linked to the invoice's page; the question itself, with its buttons, is
+at the top of the Today page too. It counts only what can still be answered
 (an invoice paid after it was cancelled, gone or live again is dropped
 first); no query while nothing waits.
 
@@ -426,7 +483,22 @@ name, "its fish"; and the guards no test covered before — the lock, what
 can go back, the AJAX nonce, once per request, rights for the notes box
 and the script, a copied mark, an On-hold order counted once, a trashed
 fish product, a change of 0, the memory's oldest entries, a closed
-group (the fish no longer in their tank, never "reserved"), the memory read fresh, a failed Withdraw (a second Withdraw of a draft withdrawn elsewhere applies no answer), a copied mark deleted for good (never asks about the live invoice); 279 checks),
+group (the fish no longer in their tank, never "reserved"), the memory read fresh, a failed Withdraw (a second Withdraw of a draft withdrawn elsewhere applies no answer), a copied mark deleted for good (never asks about the live invoice);
+and the look-over fixes (sections 13–17): the shop is "short" only of
+fish standing in a Clean Room tank and of the same size (10 of the same
+fish in a Spa tank, five of another size, a group with no size written,
+a tank of no known room: nothing ticked, and sent ticked anyway nothing
+is added; two lines of one invoice on one stock, one of them in the
+Spa), an invoice already in the Trash never asks (emptied by WordPress
+with nobody logged in, or by hand; one trashed now keeps its one
+question; a live one deleted in one go asks), the question with its
+buttons only on the Invoices pages and Today and one quiet line with no
+form and no button elsewhere (one or three waiting), the Undo (the stock
+exactly as before, the question waits again, refused when a fish sold
+meanwhile with nothing changed, refused twice, forged, without the
+right, after "No" and after a restore; still exact after the stock was
+raised by hand), and the days written 12-03-26 in the site's own day;
+396 checks),
 `invoices-relist.test.js` (the dialog's answer on a Trash link, the
 ticks, the count, a double click, what each button answers; 21 checks)
 and

@@ -13,7 +13,8 @@
  * nothing). The answer travels with the cancel itself; the server checks
  * the capability and the invoice's own nonce again and works out what
  * each line can put back once more. Without this script every cancel
- * still works, and the question waits as a notice on the next page.
+ * still works, and the question waits: with its buttons on the Invoices
+ * pages and on Today, as one quiet line that links there elsewhere.
  *
  * The pure helpers at the top are exported for the node test.
  *

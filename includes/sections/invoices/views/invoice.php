@@ -21,6 +21,7 @@ use FisHotel\Misc\Sections\Invoices\Admin;
 use FisHotel\Misc\Sections\Invoices\Invoices;
 use FisHotel\Misc\Sections\Invoices\Lines;
 use FisHotel\Misc\Sections\Invoices\Relist;
+use FisHotel\Misc\Sections\Invoices\Relist_Site;
 use FisHotel\Misc\Sections\Invoices\Rules;
 use FisHotel\Misc\Sections\Invoices\Settings;
 
@@ -126,6 +127,12 @@ $fh_title   = '' !== $fh_inv['title'] ? $fh_inv['title'] : sprintf( /* translato
 						</li>
 					<?php endforeach; ?>
 				</ul>
+			<?php endif; ?>
+			<?php if ( $fh_cancelled && Relist::can_undo( $fh_relist ) ) : // After "Yes, list them": one explicit click takes off exactly what was added. ?>
+				<div class="fh-relist-undo">
+					<p class="fh-inv-sub"><?php esc_html_e( 'Listed by mistake? Undo takes off the shop\'s stock exactly what was added for this invoice. It is refused, and nothing changes, if one of these fish was sold since.', 'fishotel-misc-plugin' ); ?></p>
+					<?php echo Relist_Site::undo_form( (int) $fh_inv['id'] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped where it is built. ?>
+				</div>
 			<?php endif; ?>
 			<?php if ( $fh_cancelled && 'paid' !== $fh_state ) : ?>
 				<p class="fh-relist-actions">

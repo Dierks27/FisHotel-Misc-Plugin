@@ -10,11 +10,20 @@
  *     or three arguments added to WordPress's Trash link), and is applied
  *     by the WordPress hook of that very cancel — only with the invoice's
  *     nonce, for someone who may manage the shop;
- *   - every other cancel (bulk Trash, Delete permanently, Empty Trash, no
- *     JavaScript, another plugin, WP-CLI): the trash / delete hooks only
- *     leave the question waiting — a notice on every admin page ("Invoice
- *     … was cancelled. Put its N fish back for sale? [Yes, list them]
- *     [No]") and a line on Today, until it is answered;
+ *   - every other cancel (bulk Trash, Delete permanently of a live
+ *     invoice, no JavaScript, another plugin, WP-CLI): the trash / delete
+ *     hooks only leave the question waiting, until it is answered. The
+ *     question WITH ITS BUTTONS ("Invoice … was cancelled. Put its N fish
+ *     back for sale? [Yes, list them] [No]") is shown on the Invoices
+ *     pages and on Today only (full_page()); every other admin page shows
+ *     at most ONE quiet line that links there, with no button — so no tap
+ *     on a phone, on the way to something else, changes the shop's stock.
+ *     An invoice that was already in the Trash when this question came to
+ *     be never asks (Relist::cancelled()): WordPress empties its Trash by
+ *     itself;
+ *   - after "Yes, list them" an "Undo" (the green line on the next page,
+ *     and the invoice's own page) takes off exactly what the click added
+ *     — refused in plain words when a fish was sold meanwhile;
  *   - a restore from the Trash of an invoice whose fish were put back: the
  *     same notice asks "Take these N fish off sale again for this
  *     invoice?";
@@ -63,6 +72,14 @@ class Relist_Site {
 	 * @var int
 	 */
 	const NOTICE_MAX = 3;
+
+	/**
+	 * The Today page (the Today section's Today::MENU_SLUG — named here
+	 * as text, because that section may be switched off or not loaded).
+	 *
+	 * @var string
+	 */
+	const TODAY_PAGE = 'fishotel-misc-today';
 
 	/**
 	 * Store, shop and tanks to use instead of the real ones (tests).
@@ -248,7 +265,7 @@ class Relist_Site {
 				$out['ok']      = ! empty( $done['ok'] );
 				$out['message'] = (string) $done['message'];
 				$out['asked']   = isset( Relist::pending()[ $invoice_id ] );
-				self::remember_done( $out['message'] );
+				self::remember_done( $out['message'], ! empty( $done['undo'] ) ? $invoice_id : 0 );
 			}
 		} catch ( \Throwable $e ) {
 			Invoices::log( 'error', 'Relist: a cancelled invoice could not be noted: ' . $e->getMessage(), array( 'invoice_id' => $invoice_id ) );
@@ -299,19 +316,74 @@ class Relist_Site {
 	}
 
 	/**
-	 * Keep what was done for the next admin page (a Trash link redirects).
+	 * Keep what was done for the next admin page (a Trash link redirects),
+	 * with the invoice whose listing can be undone there (0 = none).
 	 *
 	 * @param string $message What was done.
+	 * @param int    $undo    The invoice an "Undo" can be offered for.
 	 */
-	private static function remember_done( $message ) {
+	private static function remember_done( $message, $undo = 0 ) {
 		$user = (int) get_current_user_id();
 		if ( $user <= 0 || '' === (string) $message ) {
 			return;
 		}
-		$was  = get_transient( self::DONE_TRANSIENT . $user );
-		$list = is_array( $was ) ? $was : array();
-		$list[] = (string) $message;
+		$was    = get_transient( self::DONE_TRANSIENT . $user );
+		$list   = is_array( $was ) ? $was : array();
+		$list[] = array(
+			'text' => (string) $message,
+			'undo' => (int) $undo,
+		);
 		set_transient( self::DONE_TRANSIENT . $user, array_slice( $list, -5 ), 600 );
+	}
+
+	/**
+	 * Keep an answer's result for the next admin page: its words and, when
+	 * it put fish back for sale, the "Undo".
+	 *
+	 * @param array $result Relist::put_back() / leave() / take_off() / keep() / undo().
+	 */
+	public static function handle_done( array $result ) {
+		self::remember_done( (string) ( $result['message'] ?? '' ), (int) ( $result['undo'] ?? 0 ) );
+	}
+
+	/**
+	 * Whether this admin page shows the question with its buttons: the
+	 * Invoices pages and Today. Every other admin page gets one quiet line
+	 * without a button (a phone's first tap on a page must never change
+	 * the shop's stock).
+	 *
+	 * @return bool
+	 */
+	public static function full_page() {
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only: which admin page this is.
+		$page = isset( $_GET['page'] ) && is_string( $_GET['page'] ) ? sanitize_key( wp_unslash( $_GET['page'] ) ) : '';
+		return in_array( $page, array( Invoices::MENU_SLUG, self::TODAY_PAGE ), true );
+	}
+
+	/**
+	 * The "Undo" form of an invoice whose fish were put back for sale —
+	 * one button, with the invoice's own nonce ('' when nothing can be
+	 * undone). Printed on the Invoices pages and Today only.
+	 *
+	 * @param int $invoice_id Invoice id.
+	 * @return string Escaped HTML.
+	 */
+	public static function undo_form( $invoice_id ) {
+		$entry = Relist::entry( (int) $invoice_id );
+		$fish  = Relist::net( $entry );
+		if ( ! Relist::can_undo( $entry ) || $fish <= 0 ) {
+			return '';
+		}
+		return self::form(
+			(int) $invoice_id,
+			array(
+				array(
+					'do'    => 'undo',
+					/* translators: %d: fish */
+					'label' => sprintf( _n( 'Undo: take this %d fish off sale again', 'Undo: take these %d fish off sale again', $fish, 'fishotel-misc-plugin' ), $fish ),
+				),
+			)
+		);
 	}
 
 	/* ============================================================== */
@@ -319,20 +391,42 @@ class Relist_Site {
 	/* ============================================================== */
 
 	/**
-	 * The notice on every admin page while an invoice waits for an answer,
-	 * and what the last answer did (once).
+	 * What the last answer did (once), and — while an invoice waits for an
+	 * answer — the question: with its buttons on the Invoices pages and on
+	 * Today, as ONE quiet line without a button on every other admin page.
 	 */
 	public static function notices() {
 		if ( ! self::may() ) {
 			return;
 		}
+		$full = self::full_page();
 		$user = (int) get_current_user_id();
 		$done = get_transient( self::DONE_TRANSIENT . $user );
 		if ( is_array( $done ) && $done ) {
 			delete_transient( self::DONE_TRANSIENT . $user );
-			foreach ( $done as $message ) {
+			foreach ( $done as $item ) {
+				$text = is_array( $item ) ? (string) ( $item['text'] ?? '' ) : (string) $item;
+				$undo = is_array( $item ) ? (int) ( $item['undo'] ?? 0 ) : 0;
+				$more = '';
+				if ( $undo > 0 ) {
+					try {
+						if ( $full ) {
+							$more = self::undo_form( $undo ); // An explicit click, only here.
+						} elseif ( Relist::can_undo( Relist::entry( $undo ) ) ) {
+							$more = ' <a href="' . esc_url(
+								Admin::page_url(
+									'invoice',
+									array( 'id' => $undo )
+								)
+							) . '">' . esc_html__( 'To undo this, open the invoice', 'fishotel-misc-plugin' ) . '</a>';
+						}
+					} catch ( \Throwable $e ) {
+						$more = '';
+					}
+				}
+				$form = 0 === strpos( $more, '<form' );
 				// Room for the dismiss button on every admin page (this file's styles are not loaded on all of them).
-				echo '<div class="notice notice-success is-dismissible fh-relist-done" style="position:relative;padding-right:38px"><p>' . esc_html( (string) $message ) . '</p></div>';
+				echo '<div class="notice notice-success is-dismissible fh-relist-done" style="position:relative;padding-right:38px"><p>' . esc_html( $text ) . ( $form ? '' : $more ) . '</p>' . ( $form ? $more : '' ) . '</div>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- $more is built from escaped parts.
 			}
 		}
 
@@ -345,6 +439,13 @@ class Relist_Site {
 			$pending = Relist::prune( $store, $shop ); // Never a notice nobody can answer (paid since, gone, live again).
 		} catch ( \Throwable $e ) {
 			unset( $e );
+		}
+		if ( ! $pending ) {
+			return;
+		}
+		if ( ! $full ) {
+			echo self::quiet_line( $pending ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped parts.
+			return;
 		}
 		$shown = 0;
 		foreach ( $pending as $invoice_id => $state ) {
@@ -371,6 +472,33 @@ class Relist_Site {
 				)
 			) . ' <a href="' . esc_url( Admin::page_url( 'list' ) ) . '">' . esc_html__( 'Open the invoices', 'fishotel-misc-plugin' ) . '</a></p></div>';
 		}
+	}
+
+	/**
+	 * The one quiet line of every admin page that is not an Invoices page
+	 * or Today: how many invoices wait, and a link to the Invoices page —
+	 * no form, no button, nothing that changes the shop's stock.
+	 *
+	 * @param array<int, string> $pending Relist::pending().
+	 * @return string Escaped HTML.
+	 */
+	private static function quiet_line( array $pending ) {
+		$ask     = count( array_keys( $pending, 'ask', true ) );
+		$restore = count( array_keys( $pending, 'restore', true ) );
+		$text    = array();
+		if ( $ask > 0 ) {
+			/* translators: %d: invoices */
+			$text[] = sprintf( _n( '%d cancelled invoice is waiting for your answer: do its fish go back on sale?', '%d cancelled invoices are waiting for your answer: do their fish go back on sale?', $ask, 'fishotel-misc-plugin' ), $ask );
+		}
+		if ( $restore > 0 ) {
+			/* translators: %d: invoices */
+			$text[] = sprintf( _n( '%d invoice back from the Trash is waiting for your answer: do its fish come off sale again?', '%d invoices back from the Trash are waiting for your answer: do their fish come off sale again?', $restore, 'fishotel-misc-plugin' ), $restore );
+		}
+		if ( ! $text ) {
+			return '';
+		}
+		return '<div class="notice notice-info fh-relist-quiet"><p>' . esc_html( implode( ' ', $text ) ) . ' ' . esc_html__( 'The shop\'s stock stays as it is until you answer.', 'fishotel-misc-plugin' )
+			. ' <a href="' . esc_url( Admin::page_url( 'list' ) ) . '">' . esc_html__( 'Answer on the Invoices page', 'fishotel-misc-plugin' ) . '</a></p></div>';
 	}
 
 	/**
@@ -516,8 +644,9 @@ class Relist_Site {
 
 	/**
 	 * Answer one waiting invoice (the notice's buttons): put (the lines
-	 * ticked by default), leave, take, keep — with the invoice's nonce, for
-	 * someone who may manage the shop.
+	 * ticked by default), leave, take, keep, undo (take off again what a
+	 * "Yes" put back) — with the invoice's nonce, for someone who may
+	 * manage the shop.
 	 *
 	 * @param array $request invoice, do, _wpnonce.
 	 * @param int   $user_id Who.
@@ -549,6 +678,8 @@ class Relist_Site {
 				return Relist::take_off( $store, $shop, $invoice_id, $user_id );
 			case 'keep':
 				return Relist::keep( $store, $invoice_id, $user_id, $shop );
+			case 'undo':
+				return Relist::undo( $store, $shop, $invoice_id, $user_id );
 		}
 		return array(
 			'ok'      => false,
@@ -563,7 +694,7 @@ class Relist_Site {
 		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- answer() checks the capability and the invoice's nonce first.
 		$request = is_array( $_POST ) ? wp_unslash( $_POST ) : array();
 		$result  = self::answer( (array) $request, get_current_user_id() );
-		self::remember_done( (string) $result['message'] );
+		self::handle_done( $result );
 		$back = wp_get_referer();
 		wp_safe_redirect( $back ? $back : admin_url() );
 		exit;
@@ -622,7 +753,7 @@ class Relist_Site {
 			'key'    => self::TODAY_KEY,
 			'group'  => Today_Line::GROUP,
 			'text'   => implode( '; ', $text ),
-			'detail' => __( 'the question is on top of every admin page until it is answered', 'fishotel-misc-plugin' ),
+			'detail' => __( 'answer at the top of this page, or on the Invoices page — the shop\'s stock stays as it is until you do', 'fishotel-misc-plugin' ),
 			'url'    => Admin::page_url(
 				'invoice',
 				array(
@@ -724,7 +855,7 @@ class Relist_Site {
 			'cancelNote'   => __( 'Cancel closes this and cancels nothing.', 'fishotel-misc-plugin' ),
 			'working'      => __( 'Working…', 'fishotel-misc-plugin' ),
 			'error'        => __( 'Something went wrong. Nothing was changed. Please try again.', 'fishotel-misc-plugin' ),
-			'fallbackTrash' => __( 'Move this invoice to the Trash? The customer\'s link stops working. The shop\'s stock is not changed now: you will be asked about it on the next page.', 'fishotel-misc-plugin' ),
+			'fallbackTrash' => __( 'Move this invoice to the Trash? The customer\'s link stops working. The shop\'s stock is not changed now: you are asked about it on the Invoices page (a line on the next page links there).', 'fishotel-misc-plugin' ),
 		);
 	}
 

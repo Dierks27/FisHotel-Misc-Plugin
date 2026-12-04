@@ -15,14 +15,18 @@
  * with a tick each (plan()), and only the click "Put the ticked fish back
  * for sale" raises the stock (put_back()), with WooCommerce's own
  * wc_update_product_stock() (Shop::stock_change()). Where the dialog did
- * not run, the question waits as a notice and a line on Today
- * (Relist_Site). Restoring an invoice whose fish were put back asks
- * whether to take them off sale again (take_off()).
+ * not run, the question waits: with its buttons on the Invoices pages
+ * and on Today, as one quiet line without buttons on every other admin
+ * page (Relist_Site). After a "Yes" an explicit Undo takes off exactly
+ * what the click added (undo()). Restoring an invoice whose fish were
+ * put back asks whether to take them off sale again (take_off()).
  *
  * The tick of a line is ticked by default only when its fish are still in
- * their tank group, nobody else holds them (an order, a hold by hand,
- * another unpaid invoice) and the shop's stock does not already count
- * them. Otherwise it says why, in words that say what to do.
+ * their tank group, in a Clean Room tank, nobody else holds them (an
+ * order, a hold by hand, another unpaid invoice) and the shop's stock
+ * does not already count them — against the fish of the same size
+ * standing in the Clean Room only: fish still in the Spa never make the
+ * shop "short". Otherwise it says why, in words that say what to do.
  *
  * Memory: one option per site, not autoloaded (OPTION): invoice id →
  * what was asked, answered and put back per line — so a line is never put
@@ -347,8 +351,8 @@ class Relist {
 	 * each fish line where its stock is counted (Shop::stock_target()) and
 	 * its tank group (alive, open, tank, the fish others hold: orders and
 	 * holds by hand while Systems reserves sold fish, and other invoices a
-	 * customer can still pay), and per stock the fish in the tanks nobody
-	 * else holds. This invoice's own fish are never counted as held: it is
+	 * customer can still pay), and per stock the fish nobody else holds
+	 * that stand in a Clean Room tank, of the same size. This invoice's own fish are never counted as held: it is
 	 * the one being cancelled.
 	 *
 	 * @param object $store   Store.
@@ -402,11 +406,18 @@ class Relist {
 			if ( ! empty( $target['ok'] ) ) {
 				$key = (int) $target['id'];
 				if ( ! isset( $targets[ $key ] ) ) {
+					// A size that counts its own stock: the size's own names (a line may name its size by the shop's
+					// size alone, with no size written on it or on its tank group) and the line's.
+					$sized           = (int) $target['id'] !== (int) $target['parent_id'];
 					$targets[ $key ] = array(
 						'parent' => (int) $target['parent_id'],
-						'size'   => (int) $target['id'] === (int) $target['parent_id'] ? '' : Shop::size_key( (string) $size ),
+						'sized'  => $sized,
+						'sizes'  => $sized ? (array) ( $target['sizes'] ?? array() ) : array(),
 						'stays'  => array(),
 					);
+				}
+				if ( ! empty( $targets[ $key ]['sized'] ) && '' !== Shop::size_key( (string) $size ) ) {
+					$targets[ $key ]['sizes'][] = Shop::size_key( (string) $size );
 				}
 				if ( is_array( $group ) ) {
 					$targets[ $key ]['stays'][] = $stay;
@@ -415,7 +426,12 @@ class Relist {
 		}
 
 		if ( $tanks_on ) {
-			// Every open group of each product whose stock a line counts on.
+			// The fish the shop's stock of each product (or size) stands for: its open groups that STAND IN A CLEAN
+			// ROOM TANK — fish still in the Spa are never for sale, so a new shipment in quarantine is not something
+			// the shop "is short of" (the look-over: it made one click list a fish twice) — and, for a size that
+			// counts its own stock, only groups of that very size (a group with no size written is not counted:
+			// which size it is, nobody knows). The line's own group is always looked at; it counts when it is in
+			// the Clean Room.
 			$of_target = array();
 			foreach ( $targets as $key => $target ) {
 				$ids = $target['stays'];
@@ -424,7 +440,11 @@ class Relist {
 						if ( ! is_array( $group ) || (int) ( $group['stay_id'] ?? 0 ) <= 0 ) {
 							continue;
 						}
-						if ( '' !== $target['size'] && Shop::size_key( (string) ( $group['size_slug'] ?? '' ) ) !== $target['size'] ) {
+						if ( 'clean' !== (string) ( $group['where'] ?? '' ) ) {
+							continue;
+						}
+						$group_size = Shop::size_key( (string) ( $group['size_slug'] ?? '' ) );
+						if ( $target['sized'] && ( '' === $group_size || ! in_array( $group_size, $target['sizes'], true ) ) ) {
 							continue;
 						}
 						$groups[ (int) $group['stay_id'] ] = $group;
@@ -490,8 +510,8 @@ class Relist {
 			foreach ( $of_target as $key => $ids ) {
 				$free = 0;
 				foreach ( $ids as $s ) {
-					if ( ! isset( $groups[ $s ] ) || empty( $groups[ $s ]['open'] ) ) {
-						continue;
+					if ( ! isset( $groups[ $s ] ) || empty( $groups[ $s ]['open'] ) || 'clean' !== (string) ( $groups[ $s ]['where'] ?? '' ) ) {
+						continue; // Only fish standing in a Clean Room tank are fish the shop can be short of.
 					}
 					$free += max( 0, (int) ( $groups[ $s ]['alive'] ?? 0 ) - $held[ $s ]['orders'] - $held[ $s ]['invoices'] );
 				}
@@ -518,8 +538,10 @@ class Relist {
 	 *   done      put back already (never twice).
 	 *
 	 * Fish in a tank group cannot go back for more than the shop is short
-	 * of: the fish in the tanks of that stock nobody else holds, less the
-	 * shop's stock now — two lines on one stock share it, in order.
+	 * of: the fish of that stock standing in a Clean Room tank (of that
+	 * size) that nobody else holds, less the shop's stock now — two lines
+	 * on one stock share it, in order. Fish still in the Spa, of another
+	 * size, or in a tank of no known room never make the shop "short".
 	 *
 	 * @param array[] $lines The invoice's lines.
 	 * @param array   $facts facts().
@@ -562,7 +584,7 @@ class Relist {
 			$put = isset( $done[ $id ] ) ? max( 0, (int) ( $done[ $id ]['net'] ?? 0 ) ) : 0;
 			if ( $put > 0 ) {
 				$row['done'] = true;
-				$when        = ! empty( $done[ $id ]['at'] ) ? gmdate( 'n/j/y', (int) $done[ $id ]['at'] ) : '';
+				$when        = ! empty( $done[ $id ]['at'] ) ? self::day( (int) $done[ $id ]['at'] ) : ''; // The site's own day: a click at 8 pm is that evening.
 				/* translators: 1: fish put back, 2: date */
 				$row['why'] = sprintf( __( 'Already put back for sale (+%1$d on %2$s) — it is never added twice.', 'fishotel-misc-plugin' ), $put, $when );
 				$rows[]     = $row;
@@ -600,6 +622,17 @@ class Relist {
 						? sprintf( __( 'Still in quarantine (tank %d) — it goes on sale when it moves to the Clean Room.', 'fishotel-misc-plugin' ), (int) $stay['tank'] )
 						: __( 'Still in quarantine — it goes on sale when it moves to the Clean Room.', 'fishotel-misc-plugin' );
 					$rows[] = $row;
+					continue;
+				}
+				if ( 'clean' !== (string) ( $stay['where'] ?? '' ) && $stay['open'] && (int) $stay['alive'] > 0 ) {
+					// Neither a Clean Room tank nor a Spa tank that Systems knows of (a temporary tank with nothing set
+					// up in it): not counted as for sale, so nothing is put back for it here.
+					$row['by_hand'] = true;
+					$row['why']     = null !== $stay['tank']
+						/* translators: %d: tank number */
+						? sprintf( __( 'Systems does not know which room tank %d is in, so this fish is not counted as for sale and nothing is put back here. If it stands in the Clean Room, set the stock on the product by hand.', 'fishotel-misc-plugin' ), (int) $stay['tank'] )
+						: __( 'Systems does not know which room its tank is in, so this fish is not counted as for sale and nothing is put back here. If it stands in the Clean Room, set the stock on the product by hand.', 'fishotel-misc-plugin' );
+					$rows[]         = $row;
 					continue;
 				}
 				$alive   = $stay['open'] ? (int) $stay['alive'] : 0;
@@ -772,8 +805,11 @@ class Relist {
 	/**
 	 * An invoice was cancelled (withdrawn, moved to the Trash, deleted)
 	 * and nobody answered yet: the question waits. Not for a paid invoice
-	 * (its order holds the fish), not for one without fish, and not again
-	 * for one already answered (a Trash, then Delete permanently).
+	 * (its order holds the fish), not for one without fish, not again
+	 * for one already answered (a Trash, then Delete permanently), and
+	 * never for one deleted out of the Trash that was not asked about the
+	 * day it went there (trashed before this question existed: WordPress
+	 * empties its Trash by itself 30 days later).
 	 *
 	 * @param object      $store      Store.
 	 * @param int         $invoice_id Invoice id.
@@ -794,12 +830,36 @@ class Relist {
 		if ( 'answered' === $entry['state'] || 'ask' === $entry['state'] ) {
 			return 'ask' === $entry['state'];
 		}
+		if ( 'delete' === (string) $how && null !== $shop && self::was_cancelled_before( $shop, $invoice ) ) {
+			// Deleted out of the Trash (by hand, or by WordPress itself 30 days after it went there): it was
+			// cancelled the day it went to the Trash. What was asked that day stands; an invoice trashed before
+			// this question existed is never asked about weeks later, on a day nobody cancelled anything.
+			return false;
+		}
 		$entry['title'] = (string) $invoice['title'];
 		$entry['state'] = 'ask';
 		$entry['how']   = (string) $how;
 		$entry['at']    = time();
 		self::save( $store, (int) $invoice_id, $entry );
 		return true;
+	}
+
+	/**
+	 * Whether an invoice about to be deleted was cancelled already: its
+	 * product stands in the Trash (asked before the product goes), or it
+	 * was withdrawn. A live invoice deleted in one go is cancelled NOW.
+	 *
+	 * @param object $shop    Shop.
+	 * @param array  $invoice The stored invoice.
+	 * @return bool
+	 */
+	private static function was_cancelled_before( $shop, array $invoice ) {
+		if ( 'cancelled' === (string) ( $invoice['state'] ?? '' ) ) {
+			return true;
+		}
+		$product_id = (int) ( $invoice['product_id'] ?? 0 );
+		$product    = $product_id > 0 && is_object( $shop ) && method_exists( $shop, 'product' ) ? $shop->product( $product_id ) : null;
+		return is_array( $product ) && 'trash' === (string) ( $product['status'] ?? '' );
 	}
 
 	/**
@@ -839,14 +899,36 @@ class Relist {
 	}
 
 	/**
-	 * The date and who, for a note: "12/3/26, Shop Keeper".
+	 * The day of a moment as a person reads it, in the site's own zone:
+	 * 12-03-26 (the plugin's one way to write a date, \FisHotel\Misc\Dates).
+	 *
+	 * @param int $timestamp UNIX time.
+	 * @return string
+	 */
+	public static function day( $timestamp ) {
+		if ( class_exists( '\\FisHotel\\Misc\\Dates' ) ) {
+			return (string) \FisHotel\Misc\Dates::day( (int) $timestamp, Invoices::timezone() );
+		}
+		try {
+			$at = new \DateTime( '@' . (int) $timestamp );
+			$at->setTimezone( Invoices::timezone() );
+			return $at->format( 'm-d-y' );
+		} catch ( \Throwable $e ) {
+			return '';
+		}
+	}
+
+	/**
+	 * The date and who, for a note: "12-03-26, Shop Keeper" — the site's
+	 * own day (the clock the owner reads).
 	 *
 	 * @param int $user_id Who.
 	 * @return string
 	 */
 	private static function stamp( $user_id ) {
 		$user = (int) $user_id > 0 && function_exists( 'get_userdata' ) ? get_userdata( (int) $user_id ) : null;
-		$date = (string) current_time( 'n/j/y' );
+		$ymd  = (string) current_time( 'Y-m-d' );
+		$date = class_exists( '\\FisHotel\\Misc\\Dates' ) ? (string) \FisHotel\Misc\Dates::us( $ymd ) : $ymd;
 		return $user && ! empty( $user->display_name ) ? $date . ', ' . $user->display_name : $date;
 	}
 
@@ -913,11 +995,12 @@ class Relist {
 					'parent' => (int) $row['parent_id'],
 					'label'  => (string) $row['target_label'],
 					'at'     => time(),
+					'after'  => (int) $change['after'], // The stock right after: undo() refuses when it is lower now (a fish sold).
 				);
 				$added += (int) $row['back'];
 				/* translators: 1: fish and size, 2: fish added, 3: stock before, 4: stock after */
 				$put[] = sprintf( __( '%1$s +%2$d (shop stock %3$d → %4$d)', 'fishotel-misc-plugin' ), $name, (int) $row['back'], (int) $change['before'], (int) $change['after'] );
-				/* translators: 1: fish added, 2: invoice title, 3: fish and size, 4: "12/3/26, who" */
+				/* translators: 1: fish added, 2: invoice title, 3: fish and size, 4: "12-03-26, who" */
 				$shop->stock_note( (int) $row['parent_id'], sprintf( __( 'Stock +%1$d from cancelled invoice "%2$s": %3$s (%4$s)', 'fishotel-misc-plugin' ), (int) $row['back'], $title, (string) $row['target_label'], self::stamp( $user_id ) ) );
 			}
 
@@ -957,6 +1040,161 @@ class Relist {
 				'ok'      => true,
 				'message' => $message,
 				'added'   => $added,
+				'undo'    => $added > 0 ? $invoice_id : 0, // An Undo can be offered (Relist_Site): undo().
+			);
+		} finally {
+			$store->unlock_relist( $invoice_id );
+		}
+	}
+
+	/**
+	 * Whether "Undo" can be offered for an invoice: the last answer put
+	 * fish back for sale and they were not taken off again.
+	 *
+	 * @param array $entry entry().
+	 * @return bool
+	 */
+	public static function can_undo( array $entry ) {
+		return 'answered' === (string) ( $entry['state'] ?? '' ) && 'put' === (string) ( $entry['answer'] ?? '' ) && self::net( $entry ) > 0;
+	}
+
+	/**
+	 * "Undo" after "Yes, list them" (or the dialog's "Put the ticked fish
+	 * back for sale"): take off the shop's stock exactly what that click
+	 * added, line by line, with WooCommerce's own stock function — an
+	 * explicit click, like the listing itself. All or nothing: when the
+	 * stock of one of the fish is lower now than right after the listing
+	 * (a fish was sold since, or the stock was lowered by hand) nothing is
+	 * changed and it says so, with what to do. Afterwards the question
+	 * waits again, as before the click.
+	 *
+	 * @param object $store      Store.
+	 * @param object $shop       Shop.
+	 * @param int    $invoice_id Invoice id.
+	 * @param int    $user_id    Who clicked.
+	 * @return array{ok: bool, message: string, added: int}
+	 */
+	public static function undo( $store, $shop, $invoice_id, $user_id ) {
+		$invoice_id = (int) $invoice_id;
+		$invoice    = $invoice_id > 0 ? $store->invoice( $invoice_id ) : null;
+		if ( ! $invoice ) {
+			return self::refuse( __( 'This invoice no longer exists.', 'fishotel-misc-plugin' ) );
+		}
+		if ( ! method_exists( $store, 'lock_relist' ) || ! $store->lock_relist( $invoice_id ) ) {
+			return self::refuse( __( 'This invoice\'s fish are being changed in another window at this very moment. Nothing was done here: reload the page to see how it stands.', 'fishotel-misc-plugin' ) );
+		}
+		try {
+			$entry = self::entry( $invoice_id );
+			if ( ! self::can_undo( $entry ) || ! self::is_cancelled( $shop, $invoice ) ) {
+				return self::refuse( __( 'There is nothing to undo for this invoice: it was undone already, answered another way, or the invoice was restored. Nothing was changed: reload the page.', 'fishotel-misc-plugin' ) );
+			}
+			$title = self::title( (string) $invoice['title'], $invoice_id, $invoice );
+			$names = array();
+			foreach ( $store->lines( $invoice_id ) as $line ) {
+				$names[ (int) $line['id'] ] = self::row_name(
+					array(
+						'name' => (string) $line['name'],
+						'size' => (string) ( $line['size_label'] ?? '' ),
+					)
+				);
+			}
+
+			// First look, change nothing: per stock, what the click added and what the stock was right after.
+			$per = array();
+			foreach ( $entry['lines'] as $line_id => $line ) {
+				$net = max( 0, (int) ( $line['net'] ?? 0 ) );
+				if ( $net <= 0 ) {
+					continue;
+				}
+				$target = (int) ( $line['target'] ?? 0 );
+				if ( ! isset( $per[ $target ] ) ) {
+					$per[ $target ] = array(
+						'net'   => 0,
+						'after' => null,
+						'names' => array(),
+					);
+				}
+				$per[ $target ]['net']    += $net;
+				$per[ $target ]['names'][] = $names[ (int) $line_id ] ?? (string) ( $line['label'] ?? '' );
+				if ( isset( $line['after'] ) ) {
+					$per[ $target ]['after'] = max( (int) $line['after'], (int) $per[ $target ]['after'] );
+				}
+			}
+			$short = array();
+			foreach ( $per as $target => $sum ) {
+				$now   = $shop->stock_now( (int) $target );
+				$floor = null === $sum['after'] ? (int) $sum['net'] : max( (int) $sum['after'], (int) $sum['net'] );
+				if ( null === $now || (int) $now < $floor ) {
+					$fish    = implode( ', ', array_values( array_unique( $sum['names'] ) ) );
+					$short[] = null === $now
+						/* translators: %s: fish and size */
+						? sprintf( __( '%s: the shop does not count its stock any more.', 'fishotel-misc-plugin' ), $fish )
+						/* translators: 1: fish and size, 2: stock right after the listing, 3: stock now */
+						: sprintf( __( '%1$s: the shop\'s stock was %2$d right after the listing and is %3$d now — a fish may have been sold since.', 'fishotel-misc-plugin' ), $fish, $floor, (int) $now );
+				}
+			}
+			if ( $short ) {
+				$message = __( 'Not undone.', 'fishotel-misc-plugin' ) . ' ' . implode( ' ', $short ) . ' ' . __( 'Nothing was changed. Check the orders for these fish, then set the stock by hand on the product if it is wrong.', 'fishotel-misc-plugin' );
+				$entry   = self::log( $entry, $user_id, $message );
+				self::save( $store, $invoice_id, $entry );
+				return self::refuse( $message );
+			}
+
+			$taken = array();
+			$not   = array();
+			$off   = 0;
+			foreach ( $entry['lines'] as $line_id => $line ) {
+				$net = max( 0, (int) ( $line['net'] ?? 0 ) );
+				if ( $net <= 0 ) {
+					continue;
+				}
+				$name   = $names[ (int) $line_id ] ?? (string) ( $line['label'] ?? '' );
+				$change = $shop->stock_change( (int) $line['target'], $net, 'decrease' );
+				if ( empty( $change['ok'] ) ) {
+					$not[] = $name . ': ' . $change['error'];
+					continue;
+				}
+				$off += $net;
+				/* translators: 1: fish and size, 2: fish taken off, 3: stock before, 4: stock after */
+				$taken[] = sprintf( __( '%1$s -%2$d (shop stock %3$d → %4$d)', 'fishotel-misc-plugin' ), $name, $net, (int) $change['before'], (int) $change['after'] );
+				/* translators: 1: fish taken off, 2: invoice title, 3: fish and size, 4: "12-03-26, who" */
+				$shop->stock_note( (int) ( $line['parent'] ?? 0 ), sprintf( __( 'Stock -%1$d: Undo of the listing from cancelled invoice "%2$s": %3$s (%4$s)', 'fishotel-misc-plugin' ), $net, $title, (string) ( $line['label'] ?? '' ), self::stamp( $user_id ) ) );
+				$entry['lines'][ $line_id ]['net'] = 0;
+				unset( $entry['lines'][ $line_id ]['after'] );
+			}
+
+			$parts = array();
+			if ( $taken ) {
+				$parts[] = __( 'Undone. Taken off sale again:', 'fishotel-misc-plugin' ) . ' ' . implode( '; ', $taken ) . '.';
+			}
+			if ( $not ) {
+				$parts[] = __( 'Not taken off:', 'fishotel-misc-plugin' ) . ' ' . implode( ' ', $not );
+			}
+			if ( 0 === self::net( $entry ) ) {
+				// As before the click: the question waits again.
+				$entry['state']  = 'ask';
+				$entry['answer'] = '';
+				$parts[]         = __( 'The question waits again: say whether this invoice\'s fish go back on sale.', 'fishotel-misc-plugin' );
+			}
+			$message     = implode( ' ', $parts );
+			$entry['at'] = time();
+			$entry       = self::log( $entry, $user_id, $message );
+			self::save( $store, $invoice_id, $entry );
+
+			Invoices::log(
+				'info',
+				sprintf( 'Invoice #%1$d (%2$s): %3$s', $invoice_id, $title, $message ),
+				array(
+					'invoice_id' => $invoice_id,
+					'user_id'    => (int) $user_id,
+					'taken'      => $off,
+				)
+			);
+
+			return array(
+				'ok'      => $off > 0,
+				'message' => $message,
+				'added'   => -$off,
 			);
 		} finally {
 			$store->unlock_relist( $invoice_id );
@@ -1053,7 +1291,7 @@ class Relist {
 					$off += $take;
 					/* translators: 1: fish and size, 2: fish taken off, 3: stock before, 4: stock after */
 					$taken[] = sprintf( __( '%1$s -%2$d (shop stock %3$d → %4$d)', 'fishotel-misc-plugin' ), $name, $take, (int) $change['before'], (int) $change['after'] );
-					/* translators: 1: fish taken off, 2: invoice title, 3: fish and size, 4: "12/3/26, who" */
+					/* translators: 1: fish taken off, 2: invoice title, 3: fish and size, 4: "12-03-26, who" */
 					$shop->stock_note( (int) ( $line['parent'] ?? 0 ), sprintf( __( 'Stock -%1$d: invoice "%2$s" was restored from the Trash: %3$s (%4$s)', 'fishotel-misc-plugin' ), $take, (string) $invoice['title'], (string) ( $line['label'] ?? '' ), self::stamp( $user_id ) ) );
 				}
 				if ( $take < $net ) {
