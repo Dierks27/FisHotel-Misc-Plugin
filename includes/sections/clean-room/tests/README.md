@@ -230,7 +230,7 @@ system temp directory (`FH_TEST_TMP` overrides).
   last) with guarded species / supplier / order ref
   and the building derived from the tank; `write_csv()`; the Board /
   Stays filters (the *For sale now* and *Needs identifying* flags) and
-  totals (for sale, for sale but still in the Spa, without a ready-to-ship date,
+  totals (for sale, for sale but still in the Spa, without a Ready to ship day,
   to identify); the Events-tab wording for every event type
   (move reasons, split markers, the `cleared:`, `checkin:` and
   `sale_ready:` notes) and
@@ -975,7 +975,7 @@ system temp directory (`FH_TEST_TMP` overrides).
   `saleSummary()` (a batch date, an own date, none with the suggestion,
   the "still in the Spa" warning, the page's strings), `sizeText()`,
   `unknownName()` against `fixtures/unknown-names.json`; `datesText()`
-  ("day ?", "Received: unknown", "Finished QT: date unknown", the treatment day
+  ("day ?", "Received: unknown", "Finished QT: day not recorded", the treatment day
   unknown only while in quarantine) and `existingFields()` (what the
   "Add fish already here" sheet posts: Unknown unless answered, "not
   cleared yet" in a quarantine tank, never a non-date as a date);
@@ -1247,6 +1247,29 @@ system temp directory (`FH_TEST_TMP` overrides).
   more", the notes of a filtered list worked out from every open
   group); two unpaid invoices on one group (the On-hold order's fish
   come off its own invoice's tag). 63 checks.
+- **old-words-test.php** — the shop's own words on the screens the
+  plain-words pass missed (0.46.30, after the look-over). History: the
+  sentences for a Finished QT day, a Ready to ship day and a Received
+  day set, removed or not known, made from the notes as they have
+  always been stored (so old entries read right); the tag
+  (`Admin::event_tag()`: Received, Moved, Lost, Shipped, Finished QT,
+  Count, Note, a day-setting note tagged with its day, an order's
+  "Shipped" / "Back in the tank", an unknown type as stored) and where
+  an entry came from (`Admin::event_source_label()`); the page prints
+  neither the stored type nor the stored source; the phone's spoken
+  "clear" reads "… finished QT today". The badge help: ON INVOICE
+  (UNPAID) says you are asked when the invoice is cancelled, READY says
+  both halves of the rule, "Ready to ship day passed, still in the
+  Spa". The phone's Move picker: a Clean Room building is never flagged
+  "in QT", a Spa building counts every group standing in it. "1 group"
+  for every Fish groups filter (`Admin::groups_count_text()`). Then the
+  search: every text of the plugin a person can read (quoted strings
+  and page HTML of every PHP file, quoted strings of every JS file,
+  tests left out) holds none of "ready-to-ship", "Ready to ship date",
+  "ready date", "cleared date", "sale date", "check-in date", "arrival
+  date", "goes on sale", "this batch", and "release / released" only in
+  the Coming Soon section. 45 checks. With `--left` it tests nothing
+  and prints the texts still worth a second look.
 - **invoice-holds-test.php** — fish on a published, unpaid invoice
   (0.46.30) are held for it, never "ready" (`Reserve::state()`'s
   `invoiced`): a fish all on an invoice reads ON INVOICE (UNPAID), not
@@ -1625,7 +1648,7 @@ system temp directory (`FH_TEST_TMP` overrides).
   mixed, an unknown and a known fish of one name never mixed, two
   unknown fish of one description never gathered (each keyed by its own
   stay), the name printed the product's before a typed one; the foot's
-  "No ready-to-ship date set yet" count and what a line says of its own dates ("on
+  "No Ready to ship day set yet" count and what a line says of its own dates ("on
   sale … · 1 not set" when a gathered line has a group without one); the
   species filter on a gathered line; then a room on the `Fake_Store`
   with a tank of eight groups moved in out of four Spa tanks — six
@@ -1855,7 +1878,7 @@ walks the new words.
 6. Move (with one group in the tank it goes straight to "Where to?") →
    chip *bullying* → Tank 121: the toast reads "… moved to Tank 121 ·
    cleared today · bullying", the Board shows it in 121 as cleared with the
-   cleared date = today and "No ready-to-ship date set yet" (no date chosen yet), and
+   cleared date = today and "No Ready to ship day set yet" (no date chosen yet), and
    the Events tab shows "moved Tank 521 → Tank 121 (bullying)". From 121,
    Arrival must offer only Spa tanks; a second Move 121 → 122 does not
    say "cleared".
@@ -1948,10 +1971,10 @@ walks the new words.
     shows the order (linked), tank, check-in, live, the picker on the
     batch's date "from the batch". Update the product without touching
     it: no new event on the Events tab. Change the date and Update: one
-    "own sale date set to …" event, the row now says "own date" with *Use
+    "Ready to ship day set to …" entry, the row now says "own date" with *Use
     the batch date (…)*; the order's card lists the group under "These
     groups have their own date". Tick *Use the batch date* and Update:
-    "own sale date removed (the batch date applies)". Quick Edit the
+    "own Ready to ship day removed (the fish order's day applies)". Quick Edit the
     product from the list: no event. The shop page of the product does
     not change by itself (stock and visibility stay as they were).
 19. Sizes. Settings → Sizes: the standard list is the terms of the
@@ -2084,7 +2107,7 @@ walks the new words.
     bar has **+ Add fish already here** under its six buttons. Pick a
     fish, 2, leave the three questions on **Unknown**, Save: the toast
     says "… added to Tank 121 (already here) · Received: unknown ·
-    Finished QT: date unknown" with Undo; the row reads *cleared*, "day ?",
+    Finished QT: day not recorded" with Undo; the row reads *cleared*, "day ?",
     "Received: unknown", and its sheet "added as already here". Dates →
     set the check-in date: the row shows its day. Undo in the status line
     takes the whole addition back. On a Spa tank the second question
@@ -2449,7 +2472,7 @@ walks the new words.
     Board and To do: today reads 11-27-26 in the summary line. Fish
     orders: Ordered, Received and On sale read 11-27-26; on an order, the
     *Goes on sale* calendar shows mm/dd/yyyy and "suggested 12-12-26".
-    Events: "own sale date set to 12-04-26", the time "11-27-26 09:14".
+    History: "Ready to ship day set to 12-04-26", the time "11-27-26 09:14".
     The phone, a tank with a group: "on sale 12-04-26", "in since
     11-14-26"; its Dates screen: three calendars, "suggested 12-12-26",
     **Use the batch date (12-12-26)** on a group with its own date (one
@@ -2461,14 +2484,14 @@ walks the new words.
     heading read **Systems**; the product screen's box is headed
     **Systems**; a notice after saving a product starts "Systems:". The
     Board: open **What the tags mean** — six tags, each with its sentence,
-    and "day not recorded" and "ready date passed, still in QT". Hover a
+    and "day not recorded" and "Ready to ship day passed, still in the Spa". Hover a
     badge: the same sentence. A group in a Spa tank reads IN QT; a group
     in a Clean Room tank reads FINISHED QT with "ready 12-08-26" beside it
     when its date is set, READY once that day comes. Add fish already
     here into a Clean Room tank with no finished-QT day: the card, the
     Fish groups tab and the phone read FINISHED QT · "day not recorded",
-    never IN QT. A group whose ready-to-ship date has come while still in
-    a Spa tank: IN QT with "ready date passed, still in QT", counted in the
+    never IN QT. A group whose Ready to ship day has come while still in
+    a Spa tank: IN QT with "Ready to ship day passed, still in the Spa", counted in the
     Board's "groups in QT" chip and in its "past their ready date, still
     in QT" chip. Nothing a person reads says "release", "sale date",
     "cleared" or "check-in date"; the Clean Room means only the room of

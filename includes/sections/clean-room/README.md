@@ -57,12 +57,47 @@ cleared, sale date, check-in) where it describes code; the screens say:
   screen (the button that puts an order's fish in a tank still says
   *Check in received fish*). The fish order's field is *Ready to ship*;
   on the Board, the Fish groups tab (once the Stays tab), the phone and
-  the product box a planned day reads "ready 12-08-26".
+  the product box a planned day reads "ready 12-08-26". In a sentence a
+  group's day is written **Received day**, **Finished QT day**, **Ready
+  to ship day** — capital R, no hyphens, "day" (never "ready-to-ship
+  date").
+- **History says the same words** (`Admin::event_text()`,
+  `event_tag()`, `event_source_label()`): "Finished QT day set to
+  11-27-26", "Finished QT (day not recorded)", "Finished QT day removed
+  (undo)", "Ready to ship day set to 12-21-26", "own Ready to ship day
+  removed (the fish order's day applies)", "Received day set to
+  04-01-26", "Received day back to the day it arrived", "10 added as
+  already here in Tank 311 (Received day unknown)". The coloured tag is
+  a word — Received, Moved, Lost, Shipped (or Back in the tank),
+  Finished QT, Count, Note; a note that sets a day is tagged Ready to
+  ship or Received; the half a split put in another tank, Split — and
+  the small line under the name says where the entry came from: "by
+  hand" (a Systems screen), "on the phone", "by voice", "from a fish
+  order", "from the workbook", "added as already here". All three are
+  made from the stored entry when the page is drawn: the stored type
+  (`arrival`, `clear` …), note (`cleared:2026-11-27`,
+  `sale_ready:…`, `checkin:…`) and source (`manual`, `order`,
+  `existing` …) are unchanged, so entries recorded long ago read in
+  today's words.
+- **"1 group", "2 groups"** above the Fish groups table
+  (`Admin::groups_count_text()`), for every filter.
+- **The phone's Move picker** flags a building "in QT N" by counting the
+  groups whose badge reads IN QT where they stand (`Reserve::state()`),
+  not the stored status: a group in a Clean Room tank with no Finished
+  QT day on record reads FINISHED QT, "day not recorded", and its
+  building is never flagged (`Front_Desk::grid()`).
+- **No old word comes back unseen**: `tests/old-words-test.php` reads
+  every text of the plugin a person can read and fails on
+  "ready-to-ship", "ready date", "cleared date", "sale date", "check-in
+  date", "arrival date", "goes on sale", "this batch", and on
+  "release / released" outside the Coming Soon section. `php
+  includes/sections/clean-room/tests/old-words-test.php --left` lists
+  what is still worth a second look.
 - **What the badges mean** (`Reserve::state()`, the one rule, and
   `Reserve::state_words()`, the words and tooltips every screen uses):
   IN QT — in a Spa tank, being treated (status `in_qt`); FINISHED QT —
-  in a Clean Room tank, its ready-to-ship date not come (status
-  `cleared`, or no date yet); READY — its ready-to-ship date has come
+  in a Clean Room tank, its Ready to ship day not come (status
+  `cleared`, or no date yet); READY — its Ready to ship day has come
   (`sale_ready`) **and** it stands in a Clean Room tank; RESERVED — every fish alive reserved by a paid order or
   by hand; ON INVOICE (UNPAID) — every fish alive on a published invoice
   not paid yet; CLOSED — no fish left. Counts of fish free to sell read
@@ -100,8 +135,8 @@ cleared, sale date, check-in) where it describes code; the screens say:
   with "day not recorded"; so does a group finished QT on an unknown day.
   On a tank card "day not recorded" sits under the badge, small, so the
   badge column stays narrow and every fish name on the card stays whole.
-  A group whose ready-to-ship date came while it still stands in a Spa
-  tank reads IN QT with "ready date passed, still in QT" (and what to do
+  A group whose Ready to ship day came while it still stands in a Spa
+  tank reads IN QT with "Ready to ship day passed, still in the Spa" (and what to do
   in its tooltip) — whether its fish are free, reserved or on an invoice
   (a smaller teal ON INVOICE badge beside IN QT then, its tooltip "1 of
   these 2 fish is …" or "Every fish of this group is …"); the same group
@@ -1041,9 +1076,9 @@ Stays tab, and from then on the stay behaves exactly as any other.
 - **The fish page** reads null for a date nobody knows, never "unknown"
   (see *What the fish page will read*). Nothing for customers changes:
   the theme does not read these facts yet.
-- The Events tab says "2 added as already here in Tank 121 (arrival date
-  unknown)" and "cleared (date unknown)" (a split half's arrival reads as
-  any split half's: "1 arrived in Tank 121 (arrival date unknown)"); the exports leave the dates
+- History says "2 added as already here in Tank 121 (Received day
+  unknown)" and "Finished QT (day not recorded)" (a split half's arrival reads as
+  any split half's: "1 arrived in Tank 121 (Received day unknown)"); the exports leave the dates
   and the day empty, with the source `existing`.
 
 ## To do — one list for the day, by water system
@@ -1416,7 +1451,10 @@ agrees:
   **Moved to the Trash** (in the Invoices section, or its product
   trashed or deleted by hand) → the fish show as ready again at once:
   holds are read each time a screen is drawn, never stored, so there is
-  nothing to clean up. The shop's stock is not changed by this (it is
+  nothing to clean up. (Since the look-over the badge's help says what a
+  person does then: "If the invoice is cancelled (moved to the Trash)
+  you are asked whether its fish go back for sale: the shop's stock
+  changes only when you say yes.") The shop's stock is not changed by this (it is
   0 on purpose while the fish are invoiced): the box then warns "The
   tanks have 1 more than the shop has for sale … raise the stock on the
   product". Only a draft can be withdrawn, and a draft holds nothing.
@@ -3786,7 +3824,7 @@ used only as a check and never printed.
   daily could work out the Clean Room day, which the owner keeps to the
   staff. It shows as before (no box) until a sale date on or after the
   cleared date comes; the product's Systems box says so ("set a new
-  ready-to-ship date on or after 11-22-26 and the box with real dates
+  Ready to ship day on or after 11-22-26 and the box with real dates
   comes on that day"). On a page that can be
   bought the theme then prints **no box** (and no "QT Complete" pill in
   the cart).
@@ -3972,7 +4010,7 @@ carries it:
 |---|---|---|
 | Received | the group's check-in day | — |
 | Finished QT (staff only, never in the answer) | the group's cleared day | check-in + the day of the plan's step that moves the fish into the Clean Room ("Move to the Clean Room", "Bath, then move to the Clean Room", "Move to CR"; the first one by day; day 1 = check-in) — a plan with no such step (Trifecta, a plan of the owner's own): the day the plan ends (its last step's last day; the daily feeding and a repeat with no end left out). The plan the group follows: a temporary tank's setup (its own steps, from its own start day — but never a day before the check-in: a setup started long before the fish came counts from the check-in), else the plan its tank's building runs (Settings → Layout, else the default plan); no tank known → the default plan. A plan that gives no day at all (feeding only) → no day, never a guess |
-| Ready to ship | the sale day, when the fish page's strict rule says so (state `ready`, below) | the group's set day (its own, else its fish order's "Ready to ship") — when it is not before the check-in — else the suggested day (check-in + the *Suggested ready-to-ship date* days); a Coming Soon fish in its observation week: its moment's day. Also a day already past when the records cannot vouch for it (the owner: no hole in the information; see *Owner question* below) |
+| Ready to ship | the sale day, when the fish page's strict rule says so (state `ready`, below) | the group's set day (its own, else its fish order's "Ready to ship") — when it is not before the check-in — else the suggested day (check-in + the *Suggested Ready to ship day* days); a Coming Soon fish in its observation week: its moment's day. Also a day already past when the records cannot vouch for it (the owner: no hole in the information; see *Owner question* below) |
 
 **A line that has left** (shipped, completed, picked up) shows the days as
 they stood on the day its fish went, never what the group did after (review

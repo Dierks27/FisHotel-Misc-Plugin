@@ -114,11 +114,15 @@ own Trash link, and is applied by that very cancel's hook
 shop.
 
 **Fish still in quarantine are never ticked, and cannot be** (the owner:
-fish go on sale only once they land in the Clean Room — no true head
+fish are for sale only once they land in the Clean Room — no true head
 count before the move): a line whose group stands in a Spa tank (or a
 temporary tank set up as quarantine; `Tanks::group()`'s `where`) says
-*"Still in quarantine (tank 521) — it goes on sale when it moves to the
-Clean Room."* and adds nothing, even when sent ticked.
+*"Still in the Spa (tank 521): not for sale yet, so nothing is put back
+here. Once it stands in a Clean Room tank, raise the stock on its
+product yourself — nothing does that for you."* and adds nothing, even
+when sent ticked. (It used to say the fish "goes on sale when it moves
+to the Clean Room"; nothing puts a fish on sale by itself — the shop's
+stock only ever changes on a click.)
 
 **Ticked by default** only when the line's fish are still in its tank
 group, in a Clean Room tank, nobody else holds them (reserved for an
