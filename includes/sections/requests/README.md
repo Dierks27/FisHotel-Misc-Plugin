@@ -175,9 +175,9 @@ now*) moves requests by itself:
   Systems' `Reserve_Shop::stock_rows()`: the size's own count, else the
   whole product's; not known = not held back) neither the daily job nor
   the button sends it; the request waits under *Needs you* with *"…the
-  fish is ready in its tank, but the shop has none of it for sale in
-  that size (stock 0) … Raise the stock on the product, then press "Tell
-  them (e-mail)"."*
+  fish is ready in its tank, but the shop has none of it for sale (its
+  stock for this fish and size is 0) … Raise the stock on the product,
+  then press "Tell them (e-mail)"."*
 - and **back to waiting** when the fish is not there after all: the order
   arrived without it, the line was removed, the line was corrected to
   another fish or size (or its fish now has to be identified), or fewer

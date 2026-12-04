@@ -1635,7 +1635,7 @@ class Service {
 				return sprintf( __( '%s was NOT e-mailed: the request has no e-mail address.', 'fishotel-misc-plugin' ), $what ) . $hint;
 			case 'not_listed':
 				/* translators: %s: which e-mail */
-				return sprintf( __( '%s was NOT e-mailed: the fish is ready in its tank, but the shop has none of it for sale in that size (stock 0), and the e-mail says "You can buy it here". Raise the stock on the product, then press "Tell them (e-mail)".', 'fishotel-misc-plugin' ), $what ) . $hint;
+				return sprintf( __( '%s was NOT e-mailed: the fish is ready in its tank, but the shop has none of it for sale (its stock for this fish and size is 0), and the e-mail says "You can buy it here". Raise the stock on the product, then press "Tell them (e-mail)".', 'fishotel-misc-plugin' ), $what ) . $hint;
 		}
 		/* translators: %s: which e-mail */
 		return sprintf( __( '%s could NOT be e-mailed (the site refused to send it).', 'fishotel-misc-plugin' ), $what ) . $hint;
