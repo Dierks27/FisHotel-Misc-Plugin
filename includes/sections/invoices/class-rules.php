@@ -332,7 +332,7 @@ class Rules {
 				$labels[] = self::order_label( $order );
 			}
 			/* translators: %s: orders, e.g. "#1234 (Cancelled), #1250 (Pending payment)" */
-			$out['trash_reason'] = sprintf( __( 'An order contains this invoice (%s), so it is not moved to the Trash here.', 'fishotel-misc-plugin' ), implode( ', ', $labels ) );
+			$out['trash_reason'] = sprintf( __( 'An order contains this invoice (%s), so it is not moved to the Trash here. To cancel it anyway, go to Products, find this invoice and press Trash there: you are then asked whether its fish go back for sale.', 'fishotel-misc-plugin' ), implode( ', ', $labels ) );
 		} elseif ( $lock_order_id > 0 ) {
 			/* translators: %d: order id */
 			$out['trash_reason'] = sprintf( __( 'The product is marked as bought by order #%d, so it is not moved to the Trash here.', 'fishotel-misc-plugin' ), $lock_order_id );

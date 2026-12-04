@@ -586,7 +586,10 @@ class Relist_Site {
 		} else {
 			/* translators: %s: invoice title */
 			$html .= esc_html( sprintf( __( 'Invoice "%s" was cancelled. None of its fish can go back on sale by themselves.', 'fishotel-misc-plugin' ), $title ) );
-			$html .= '</strong> ' . esc_html__( 'Open it to see why line by line and tick any that should, or leave the shop\'s stock as it is.', 'fishotel-misc-plugin' );
+			// "tick any that should" only when a tick can be set at all (every one may be greyed out: the line says why).
+			$html .= '</strong> ' . ( ! empty( $ask['can_tick'] )
+				? esc_html__( 'Open it to see why line by line and tick any that should, or leave the shop\'s stock as it is.', 'fishotel-misc-plugin' )
+				: esc_html__( 'Open it to see why line by line, or leave the shop\'s stock as it is.', 'fishotel-misc-plugin' ) );
 			foreach ( (array) $ask['notes'] as $note ) {
 				$html .= ' ' . esc_html( (string) $note ); // Why nothing is ticked ("Reserve sold fish…" off, a draft).
 			}
@@ -675,7 +678,19 @@ class Relist_Site {
 		list( $store, $shop, $tanks ) = self::services();
 		switch ( $do ) {
 			case 'put':
-				return Relist::put_back( $store, $shop, $tanks, $invoice_id, Relist::default_ids( Relist::ask( $store, $shop, $tanks, $invoice_id ) ), $user_id );
+				$ask = Relist::ask( $store, $shop, $tanks, $invoice_id );
+				$ids = Relist::default_ids( $ask );
+				if ( ! empty( $ask['ask'] ) && ! $ids ) {
+					// "Yes, list them" from a page left open: nothing can go back by itself any more (the shop already
+					// counts the fish, or somebody holds them now). A refusal, in red, with why — never "Nothing was
+					// ticked" for a tick nobody saw. Nothing is answered: the question still waits.
+					return array(
+						'ok'      => false,
+						'message' => self::nothing_words( $ask ),
+						'added'   => 0,
+					);
+				}
+				return Relist::put_back( $store, $shop, $tanks, $invoice_id, $ids, $user_id );
 			case 'leave':
 				return Relist::leave( $store, $invoice_id, $user_id, $shop );
 			case 'take':
@@ -688,6 +703,27 @@ class Relist_Site {
 		return array(
 			'ok'      => false,
 			'message' => __( 'Nothing was changed.', 'fishotel-misc-plugin' ),
+		);
+	}
+
+	/**
+	 * What "Yes, list them" answers when not one fish of the invoice can go
+	 * back by itself: why, line by line, and what to do.
+	 *
+	 * @param array $ask Relist::ask().
+	 * @return string
+	 */
+	public static function nothing_words( array $ask ) {
+		$why = array();
+		foreach ( (array) ( $ask['rows'] ?? array() ) as $row ) {
+			if ( empty( $row['done'] ) && '' !== (string) ( $row['why'] ?? '' ) ) {
+				$why[] = Relist::row_name( $row ) . ' — ' . $row['why'];
+			}
+		}
+		return trim(
+			__( 'Nothing was put back for sale: something changed since this page opened, and none of this invoice\'s fish can go back by themselves any more.', 'fishotel-misc-plugin' )
+			. ' ' . implode( ' ', array_slice( $why, 0, 6 ) )
+			. ' ' . __( 'The shop\'s stock was not changed. The question still waits: open the invoice to choose line by line, or leave the stock as it is.', 'fishotel-misc-plugin' )
 		);
 	}
 

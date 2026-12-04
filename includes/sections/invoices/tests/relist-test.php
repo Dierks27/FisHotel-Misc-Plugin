@@ -1399,4 +1399,324 @@ update_option( Relist::OPTION, $all, false );
 $row = rows_by_name( Relist::ask( $t['store'], $t['shop'], $t['tanks'], $t['id'] ) )['Test Coral Goby'];
 check_same( 'a click at 8:30 pm reads as that evening\'s day (not the next day), with hyphens', 'Already put back for sale (+1 on 12-03-26) — it is never added twice.', $row['why'] );
 
+/* ================================================================== */
+echo "\n18. Review of the fix step: the Undo, refusals, and lines nobody could check\n";
+/* ================================================================== */
+
+/** An invoice cancelled (Products list), its question waiting. */
+function cancelled_now() {
+	$t = fresh();
+	$GLOBALS['fh_wc']['products'][ $t['product'] ]['data']['status'] = 'trash';
+	Relist_Site::on_trashed( $t['product'] );
+	return $t;
+}
+/** Move every "put back" moment of an invoice into the past. */
+function listed_ago( $id, $seconds ) {
+	$all = get_option( Relist::OPTION );
+	foreach ( (array) $all[ $id ]['lines'] as $line_id => $line ) {
+		$all[ $id ]['lines'][ $line_id ]['at'] = time() - $seconds;
+	}
+	update_option( Relist::OPTION, $all, false );
+}
+/** A shop that can be told to refuse a stock change, or to let "another window" in first. */
+class Odd_Shop extends Shop {
+	public $refuse_decrease = false;
+	public $race            = 0; // Fish another window adds to a stock just before this one does.
+	public function stock_change( $product_id, $qty, $operation ) {
+		if ( $this->refuse_decrease && 'decrease' === $operation ) {
+			return array( 'ok' => false, 'before' => null, 'after' => null, 'error' => 'WooCommerce did not change the stock.' );
+		}
+		if ( $this->race > 0 && 'increase' === $operation ) {
+			$GLOBALS['fh_wc']['products'][ (int) $product_id ]['data']['stock_quantity'] += $this->race;
+			$this->race = 0;
+		}
+		return parent::stock_change( $product_id, $qty, $operation );
+	}
+}
+
+// (a) The Undo stays after a later "Leave the shop stock as it is": the fish are still listed.
+$t = cancelled_now();
+$w = $t['w'];
+notice_post( $t['id'], 'put' );
+$leave = Relist::leave( $t['store'], $t['id'], USER, $t['shop'] );
+check_same( 'a later "Leave the shop stock as it is": the 3 fish stay listed', array( true, 3, array( 1, 1, 1 ) ), array( ! empty( $leave['ok'] ), Relist::net( Relist::entry( $t['id'] ) ), array( stock_of( $w['tang_s'] ), stock_of( $w['goby'] ), stock_of( $w['hawk'] ) ) ) );
+check( '… and the Undo is still offered (the fish are still for sale)', Relist::can_undo( Relist::entry( $t['id'] ) ) && '' !== Relist_Site::undo_form( $t['id'] ) );
+check_contains( '… the answer says the fish put back before stay for sale', 'stay for sale', $leave['message'] );
+$undo = notice_post( $t['id'], 'undo' );
+check_same( '… and the Undo works: every stock back to 0', array( true, array( 0, 0, 0 ) ), array( ! empty( $undo['ok'] ), array( stock_of( $w['tang_s'] ), stock_of( $w['goby'] ), stock_of( $w['hawk'] ) ) ) );
+
+// (b) When the Undo is offered: answered, fish still listed, within 15 minutes of the listing.
+$mk = static function ( $state, $answer, $net, $ago = 0 ) {
+	return array( 'state' => $state, 'answer' => $answer, 'lines' => array( 5 => array( 'net' => $net, 'target' => 1, 'at' => time() - $ago ) ) );
+};
+check_same( 'can_undo: after "Yes" with fish listed', true, Relist::can_undo( $mk( 'answered', 'put', 1 ) ) );
+check_same( 'can_undo: nothing listed (a "No", or undone already): no', false, Relist::can_undo( $mk( 'answered', 'leave', 0 ) ) );
+check_same( 'can_undo: while "take them off sale again?" stands (the invoice is back from the Trash): no', false, Relist::can_undo( $mk( 'restore', 'put', 1 ) ) );
+check_same( 'can_undo: while the question waits: no', false, Relist::can_undo( $mk( 'ask', '', 1 ) ) );
+check( 'the Undo is there for 15 minutes', defined( Relist::class . '::UNDO_SECONDS' ) && 900 === constant( Relist::class . '::UNDO_SECONDS' ) );
+check_same( 'can_undo: 14 minutes after the listing: yes', true, Relist::can_undo( $mk( 'answered', 'put', 1, 14 * 60 ) ) );
+check_same( 'can_undo: 16 minutes after the listing: no', false, Relist::can_undo( $mk( 'answered', 'put', 1, 16 * 60 ) ) );
+
+$t = cancelled_now();
+$w = $t['w'];
+notice_post( $t['id'], 'put' );
+listed_ago( $t['id'], 16 * 60 );
+$calls = count( $GLOBALS['fh_wc']['stock_calls'] );
+$late  = notice_post( $t['id'], 'undo' );
+check_same( 'an Undo sent 16 minutes after the listing (a page left open): refused, no stock call', array( false, 0, 1 ), array( ! empty( $late['ok'] ), count( $GLOBALS['fh_wc']['stock_calls'] ) - $calls, stock_of( $w['goby'] ) ) );
+check_contains( '… it says how long the Undo is there', '15 minutes', (string) $late['message'] );
+check_contains( '… and what to do instead', 'by hand', (string) $late['message'] );
+check_same( '… no Undo form is printed any more', '', Relist_Site::undo_form( $t['id'] ) );
+check( '… the invoice\'s page says what to do once the Undo is gone', method_exists( Relist::class, 'undo_gone' ) && true === Relist::undo_gone( Relist::entry( $t['id'] ) ) && false === Relist::undo_gone( $mk( 'answered', 'put', 1 ) ) && false === Relist::undo_gone( $mk( 'answered', 'leave', 0, 99999 ) ) );
+
+// (c) The invoice is live again but nothing told the memory (its product published by hand): an Undo is refused.
+$t = cancelled_now();
+$w = $t['w'];
+notice_post( $t['id'], 'put' );
+$GLOBALS['fh_wc']['products'][ $t['product'] ]['data']['status'] = 'publish';
+$calls = count( $GLOBALS['fh_wc']['stock_calls'] );
+$undo  = notice_post( $t['id'], 'undo' );
+check_same( 'the invoice is live again (the memory still says "answered"): the Undo is refused, nothing changes', array( false, 0, 1 ), array( ! empty( $undo['ok'] ), count( $GLOBALS['fh_wc']['stock_calls'] ) - $calls, stock_of( $w['goby'] ) ) );
+
+// (d) "Sold since" is measured against the stock right after the listing, not against what was added.
+$t                    = fresh();
+$w                    = $t['w'];
+$t['tanks']->groups[] = grp( 50, 'Test Coral Goby', $w['goby'], null, 5, 40 ); // Five more in another Clean Room tank.
+$GLOBALS['fh_wc']['products'][ $w['goby'] ]['data']['stock_quantity'] = 4;    // The shop lists four of the six.
+$GLOBALS['fh_wc']['products'][ $t['product'] ]['data']['status']     = 'trash';
+Relist_Site::on_trashed( $t['product'] );
+$goby = line_id( $t['store'], $t['id'], 'Test Coral Goby' );
+$put  = Relist::put_back( $t['store'], $t['shop'], $t['tanks'], $t['id'], array( $goby ), USER );
+check_same( 'setup: the goby goes back, shop stock 4 → 5', array( true, 5 ), array( ! empty( $put['ok'] ), stock_of( $w['goby'] ) ) );
+check_same( 'the stock right after the listing is remembered on the line', 5, Relist::entry( $t['id'] )['lines'][ $goby ]['after'] ?? null );
+$GLOBALS['fh_wc']['products'][ $w['goby'] ]['data']['stock_quantity'] = 4; // One sold.
+$calls = count( $GLOBALS['fh_wc']['stock_calls'] );
+$undo  = notice_post( $t['id'], 'undo' );
+check_same( 'stock 5 right after the listing, 4 now (one sold): the Undo is refused, the stock stays 4', array( false, 0, 4 ), array( ! empty( $undo['ok'] ), count( $GLOBALS['fh_wc']['stock_calls'] ) - $calls, stock_of( $w['goby'] ) ) );
+check_contains( '… with both numbers', 'was 5 right after the listing and is 4 now', (string) $undo['message'] );
+$log = Relist::entry( $t['id'] )['log'];
+check_contains( '… and the refusal is written on the invoice\'s own log', 'Not undone', (string) ( end( $log )['text'] ?? '' ) );
+
+// Two lines of one invoice on ONE stock: the higher "right after" counts.
+$t                    = fresh();
+$w                    = $t['w'];
+$t['tanks']->groups[] = grp( 51, 'Test Coral Goby', $w['goby'], null, 1, 41 );
+$t['tanks']->groups[] = grp( 52, 'Test Coral Goby', $w['goby'], null, 5, 42 ); // Five more in a third Clean Room tank…
+$GLOBALS['fh_wc']['products'][ $w['goby'] ]['data']['stock_quantity'] = 3;    // …of which the shop lists three.
+$c                    = $t['publisher']->precheck( invoice_form( $w, 'Probe', array( tank_line( 'Test Coral Goby', 12, $w['goby'] ), array_merge( tank_line( 'Test Coral Goby', 51, $w['goby'] ), array( 'name' => 'Test Coral Goby (second tank)' ) ) ) ), USER, TODAY );
+$d                    = $t['publisher']->publish( $c['id'], $c['token'], array_keys( (array) ( $c['report']['dup_keys'] ?? array() ) ), USER, TODAY );
+$GLOBALS['fh_wc']['products'][ $t['product'] ]['data']['status'] = 'trash';
+$t['store']->save_invoice( $t['id'], array( 'state' => 'trashed' ), null, null, 0 );
+delete_option( Relist::OPTION );
+delete_option( Relist::PENDING_OPTION );
+$two = (int) $d['id'];
+$GLOBALS['fh_wc']['products'][ (int) $d['product_id'] ]['data']['status'] = 'trash';
+Relist_Site::forget();
+Relist_Site::on_trashed( (int) $d['product_id'] );
+$yes = notice_post( $two, 'put' );
+check_same( 'setup: two lines on one stock, both put back (3 → 4 → 5)', array( true, 5 ), array( ! empty( $yes['ok'] ), stock_of( $w['goby'] ) ) );
+$GLOBALS['fh_wc']['products'][ $w['goby'] ]['data']['stock_quantity'] = 4; // One sold.
+$undo = notice_post( $two, 'undo' );
+check_same( '… one sold since (5 → 4): the Undo is refused — measured against 5, the stock after the LAST of the two lines — and the stock stays 4', array( false, 4 ), array( ! empty( $undo['ok'] ), stock_of( $w['goby'] ) ) );
+
+// (e) A stock the shop no longer counts: refused, nothing changes.
+$t = cancelled_now();
+$w = $t['w'];
+notice_post( $t['id'], 'put' );
+$GLOBALS['fh_wc']['products'][ $w['goby'] ]['data']['manage_stock'] = false;
+$calls = count( $GLOBALS['fh_wc']['stock_calls'] );
+$undo  = notice_post( $t['id'], 'undo' );
+check_same( 'the shop stopped counting one of the stocks: the Undo is refused, no stock call', array( false, 0 ), array( ! empty( $undo['ok'] ), count( $GLOBALS['fh_wc']['stock_calls'] ) - $calls ) );
+check_contains( '… and it says so', 'does not count its stock any more', (string) $undo['message'] );
+
+// (f) Another invoice's fish listed on the same stock afterwards: this invoice's Undo is refused (it would take off the other's fish).
+$t                    = cancelled_now();
+$w                    = $t['w'];
+$goby                 = line_id( $t['store'], $t['id'], 'Test Coral Goby' );
+Relist::put_back( $t['store'], $t['shop'], $t['tanks'], $t['id'], array( $goby ), USER );                     // Invoice A: stock 0 → 1.
+$GLOBALS['fh_wc']['products'][ $w['goby'] ]['data']['stock_quantity'] = 0;                                    // A customer buys it.
+$all = get_option( Relist::OPTION );
+$all[777] = array( 'title' => 'Other Invoice (12/3/26)', 'state' => 'answered', 'answer' => 'put', 'how' => 'trash', 'at' => time(), 'log' => array(), 'lines' => array( 9001 => array( 'net' => 1, 'target' => $w['goby'], 'parent' => $w['goby'], 'label' => 'Test Coral Goby', 'at' => time(), 'after' => 1 ) ) );
+update_option( Relist::OPTION, $all, false );
+$GLOBALS['fh_wc']['products'][ $w['goby'] ]['data']['stock_quantity'] = 1;                                    // Invoice B cancelled, "Yes": 0 → 1.
+$calls = count( $GLOBALS['fh_wc']['stock_calls'] );
+$undo  = notice_post( $t['id'], 'undo' );
+check_same( 'another cancelled invoice listed a fish on the same stock afterwards: this Undo is refused, the stock stays 1', array( false, 0, 1 ), array( ! empty( $undo['ok'] ), count( $GLOBALS['fh_wc']['stock_calls'] ) - $calls, stock_of( $w['goby'] ) ) );
+check_contains( '… it names the other invoice', 'Other Invoice (12/3/26)', (string) $undo['message'] );
+check_contains( '… and says what to do', 'by hand', (string) $undo['message'] );
+
+// (g) The Undo takes the invoice's lock (two tabs at the same moment).
+$t = cancelled_now();
+$w = $t['w'];
+notice_post( $t['id'], 'put' );
+$t['store']->lock_relist( $t['id'] ); // Another window is working on this invoice right now.
+$calls = count( $GLOBALS['fh_wc']['stock_calls'] );
+$undo  = notice_post( $t['id'], 'undo' );
+$t['store']->unlock_relist( $t['id'] );
+check_same( 'an Undo while another window works on the same invoice: refused, no stock call', array( false, 0 ), array( ! empty( $undo['ok'] ), count( $GLOBALS['fh_wc']['stock_calls'] ) - $calls ) );
+check_contains( '… it says another window', 'another window', (string) $undo['message'] );
+$undo = notice_post( $t['id'], 'undo' );
+check( '… and afterwards the lock is free again: the Undo goes through', ! empty( $undo['ok'] ) && array() === $t['store']->relist_locks );
+$stored = Relist::entry( $t['id'] )['lines'][ line_id( $t['store'], $t['id'], 'Test Coral Goby' ) ];
+check( 'after an Undo the line forgets its "stock right after" (a later listing writes a new one)', 0 === (int) $stored['net'] && ! array_key_exists( 'after', $stored ), fh_test_export( $stored ) );
+
+// (h) An Undo that could take nothing off does not say "ok".
+$t    = cancelled_now();
+$odd  = new Odd_Shop();
+Relist_Site::use_services( $t['store'], $odd, $t['tanks'] );
+notice_post( $t['id'], 'put' );
+$odd->refuse_decrease = true;
+$undo                 = notice_post( $t['id'], 'undo' );
+check_same( 'WooCommerce refuses every decrease: the Undo does not answer "ok", the fish stay listed', array( false, 3 ), array( ! empty( $undo['ok'] ), Relist::net( Relist::entry( $t['id'] ) ) ) );
+check_contains( '… and names what was not taken off', 'Not taken off', (string) $undo['message'] );
+
+// (i) Nothing was added: no Undo is offered, and no Undo form is printed.
+$t   = cancelled_now();
+$w   = $t['w'];
+$put = Relist::put_back( $t['store'], $t['shop'], $t['tanks'], $t['id'], array( line_id( $t['store'], $t['id'], 'Test Royal Dottyback' ) ), USER );
+check_same( 'a click that added nothing offers no Undo', array( 0, true ), array( (int) ( $put['added'] ?? -1 ), empty( $put['undo'] ) ) );
+check_same( '… and no Undo form is printed for it', '', Relist_Site::undo_form( $t['id'] ) );
+$view = (string) file_get_contents( dirname( __DIR__ ) . '/views/invoice.php' );
+check( 'the invoice\'s page prints the Undo only for an invoice that is cancelled now', false !== strpos( $view, '$fh_cancelled && Relist::can_undo( $fh_relist )' ) );
+check( '… and says what to do once the 15 minutes are over', false !== strpos( $view, 'Relist::undo_gone( $fh_relist )' ) );
+
+// (j) A refused line is never a green "done": said in red, with the reason, and the question still waits.
+$t     = cancelled_now();
+$w     = $t['w'];
+$dotty = line_id( $t['store'], $t['id'], 'Test Royal Dottyback' ); // The shop (1) already counts it.
+$put   = Relist::put_back( $t['store'], $t['shop'], $t['tanks'], $t['id'], array( $dotty ), USER );
+check_same( 'a ticked line the shop already counts (a dialog left open): not "ok", stock unchanged', array( false, 1 ), array( ! empty( $put['ok'] ), stock_of( $w['dotty'] ) ) );
+check_contains( '… it says "Not put back" and why', 'Not put back: Test Royal Dottyback — Already for sale', (string) $put['message'] );
+check( '… with no colon after a colon', false === strpos( (string) $put['message'], 'Dottyback: Already' ), (string) $put['message'] );
+check_same( '… and the question still waits (nothing was answered)', array( $t['id'] => 'ask' ), Relist::pending() );
+Relist_Site::handle_done( $put );
+$line = notice_html( 'fishotel-misc-invoices' );
+check( '… the next page shows it in red, never green', false !== strpos( $line, 'notice-error' ) && false === strpos( $line, 'notice-success' ), $line );
+
+// The same through the cancel itself (the dialog's answer travels with the Trash): red, and a good answer keeps its Undo.
+$t     = fresh();
+$w     = $t['w'];
+$dotty = line_id( $t['store'], $t['id'], 'Test Royal Dottyback' );
+answer_request( $t['id'], 'put', array( $dotty ) );
+$GLOBALS['fh_wc']['products'][ $t['product'] ]['data']['status'] = 'trash';
+Relist_Site::on_trashed( $t['product'] );
+$_REQUEST = array();
+$line     = notice_html( 'fishotel-misc-invoices' );
+check( 'the dialog\'s answer travelling with the cancel, refused: shown in red on the next page', false !== strpos( $line, 'Not put back' ) && 1 === preg_match( '/class="notice notice-error[^"]*fh-relist-done/', $line ) && 0 === preg_match( '/class="notice notice-success[^"]*fh-relist-done/', $line ), $line );
+$t    = fresh();
+$goby = line_id( $t['store'], $t['id'], 'Test Coral Goby' );
+answer_request( $t['id'], 'put', array( $goby ) );
+$GLOBALS['fh_wc']['products'][ $t['product'] ]['data']['status'] = 'trash';
+Relist_Site::on_trashed( $t['product'] );
+$_REQUEST = array();
+$line     = notice_html( 'fishotel-misc-invoices' );
+check( 'the dialog\'s answer travelling with the cancel, done: green, with the Undo button for that invoice', 1 === preg_match( '/class="notice notice-success[^"]*fh-relist-done/', $line ) && false !== strpos( $line, 'value="undo"' ) && false !== strpos( $line, 'name="invoice" value="' . $t['id'] . '"' ), $line );
+
+// "Yes, list them" from a page left open, when nothing can go back by itself any more: red, with the reason.
+$t = cancelled_now();
+$w = $t['w'];
+foreach ( array( 'tang_s', 'goby', 'hawk' ) as $fish ) {
+	$GLOBALS['fh_wc']['products'][ $w[ $fish ] ]['data']['stock_quantity'] = 5; // Somebody listed them meanwhile.
+}
+$calls = count( $GLOBALS['fh_wc']['stock_calls'] );
+$yes   = notice_post( $t['id'], 'put' );
+check_same( '"Yes, list them" when the shop already counts every fish: not "ok", no stock call', array( false, 0 ), array( ! empty( $yes['ok'] ), count( $GLOBALS['fh_wc']['stock_calls'] ) - $calls ) );
+check( '… it does not say "Nothing was ticked" (the owner pressed Yes and saw no tick)', false === strpos( (string) $yes['message'], 'Nothing was ticked' ), (string) $yes['message'] );
+check_contains( '… it says why', 'already counts', (string) $yes['message'] );
+check_same( '… and the question still waits', array( $t['id'] => 'ask' ), Relist::pending() );
+
+// (k) The stock moved between the look and the change (two people, the same fish on two invoices, the same second).
+$t   = cancelled_now();
+$w   = $t['w'];
+$odd = new Odd_Shop();
+Relist_Site::use_services( $t['store'], $odd, $t['tanks'] );
+$goby      = line_id( $t['store'], $t['id'], 'Test Coral Goby' );
+$odd->race = 1; // Another window lists the same single goby a moment earlier: 0 → 1.
+$put       = Relist::put_back( $t['store'], $odd, $t['tanks'], $t['id'], array( $goby ), USER );
+check_same( 'another window raised the same stock a moment earlier: this click adds nothing — one goby, stock 1, not 2', array( false, 1, 0 ), array( ! empty( $put['ok'] ), stock_of( $w['goby'] ), Relist::net( Relist::entry( $t['id'] ) ) ) );
+check_contains( '… and it says the stock changed at that moment', 'changed at this very moment', (string) $put['message'] );
+
+// (l) A line that was not picked from a tank: when Systems knows that fish, a tick by hand never lists more than stand free in the Clean Room.
+$t       = cancelled_now();
+$w       = $t['w'];
+$chromis = rows_by_name( Relist::ask( $t['store'], $t['shop'], $t['tanks'], $t['id'] ) )['Test Blue Chromis'];
+check_same( 'Systems has no tank group of that fish: the person decides, as before (2 can be ticked, never ticked for you)', array( true, false, 2 ), array( $chromis['can_tick'], $chromis['ticked'], $chromis['back'] ) );
+$spa                  = grp( 60, 'Test Blue Chromis', $w['chromis'], null, 10, 5 );
+$spa['where']         = 'spa';
+$t['tanks']->groups[] = $spa;
+$chromis              = rows_by_name( Relist::ask( $t['store'], $t['shop'], $t['tanks'], $t['id'] ) )['Test Blue Chromis'];
+check_same( 'Systems knows the fish: 10 in the Spa, none in the Clean Room — the tick is not offered', array( false, false, 0 ), array( $chromis['can_tick'], $chromis['ticked'], $chromis['back'] ) );
+check_contains( '… it says why', 'Clean Room', (string) $chromis['why'] );
+check_contains( '… and what to do if that is wrong', 'by hand', (string) $chromis['why'] );
+$put = Relist::put_back( $t['store'], $t['shop'], $t['tanks'], $t['id'], array( (int) $chromis['line_id'] ), USER );
+check_same( '… and sent ticked anyway, the stock stays 0', 0, stock_of( $w['chromis'] ) );
+$t['tanks']->groups[] = grp( 61, 'Test Blue Chromis', $w['chromis'], null, 1, 22 ); // One stands in a Clean Room tank.
+$chromis              = rows_by_name( Relist::ask( $t['store'], $t['shop'], $t['tanks'], $t['id'] ) )['Test Blue Chromis'];
+check_same( 'one free in the Clean Room, shop stock 0: a tick by hand adds 1 of the 2, never 2', array( true, false, 1 ), array( $chromis['can_tick'], $chromis['ticked'], $chromis['back'] ) );
+Relist::put_back( $t['store'], $t['shop'], $t['tanks'], $t['id'], array( (int) $chromis['line_id'] ), USER );
+check_same( '… ticked: shop stock 0 → 1', 1, stock_of( $w['chromis'] ) );
+
+// (m) Words that tell the truth about a tick that cannot be set.
+$t = cancelled_now();
+$w = $t['w'];
+foreach ( array( 'tang_s', 'goby', 'hawk', 'fire', 'chromis' ) as $fish ) {
+	$GLOBALS['fh_wc']['products'][ $w[ $fish ] ]['data']['stock_quantity'] = 5;
+}
+$t['tanks']->groups[] = grp( 62, 'Test Blue Chromis', $w['chromis'], null, 1, 22 );
+$ask                  = Relist::ask( $t['store'], $t['shop'], $t['tanks'], $t['id'] );
+$tickable             = array_filter( $ask['rows'], static function ( $r ) { return ! empty( $r['can_tick'] ); } );
+check_same( 'setup: not one line of this invoice can be ticked', array(), array_column( $tickable, 'name' ) );
+$html = notice_html( 'fishotel-misc-invoices' );
+check( 'the waiting question does not ask for a tick nobody can set', false === strpos( $html, 'tick any that should' ), $html );
+check_contains( '… it says to open it to see why', 'Open it to see why line by line', $html );
+$t    = cancelled_now();
+$html = notice_html( 'fishotel-misc-invoices' );
+check( 'with lines to put back, the full question is asked as before', false !== strpos( $html, 'Put its 3 fish back for sale?' ) );
+
+// (n) A question already waiting is answered by the "Delete permanently" window's answer.
+$t    = cancelled_now();
+$w    = $t['w'];
+$goby = line_id( $t['store'], $t['id'], 'Test Coral Goby' );
+Relist_Site::forget();
+answer_request( $t['id'], 'put', array( $goby ) );
+delete_for_good( $t );
+$_REQUEST = array();
+check_same( 'in the Trash with its question waiting, then "Delete permanently" with the window\'s answer: applied (0 → 1), nothing waits', array( 1, array() ), array( stock_of( $w['goby'] ), Relist::pending() ) );
+
+// (o) The quiet line of other pages counts an invoice back from the Trash too.
+$t = cancelled_now();
+notice_post( $t['id'], 'put' );
+$GLOBALS['fh_wc']['products'][ $t['product'] ]['data']['status'] = 'publish';
+Relist_Site::on_untrashed( $t['product'] );
+notice_html( 'fishotel-misc-invoices' ); // (the green line of the "Yes" is shown once)
+$quiet = notice_html( 'fishotel-misc-clean-room' );
+check_contains( 'an invoice back from the Trash: the quiet line of other pages says so', '1 invoice back from the Trash is waiting for your answer', $quiet );
+check( '… still with no button', false === stripos( $quiet, '<button' ) && false === stripos( $quiet, '<form' ) );
+
+// (p) A line that names its size in Systems' own word, while the shop's size has another name.
+$t                    = fresh();
+$w                    = $t['w'];
+$t['tanks']->groups[] = grp( 63, 'Test Clown Tang', $w['tang'], 'small', 1, 30 );
+$t['tanks']->groups[] = grp( 64, 'Test Clown Tang', $w['tang'], 'small', 2, 31 );
+$id                   = one_fish_invoice( $t, tank_line( 'Test Clown Tang small', 63, $w['tang'], 1, 'small', $w['tang_s'] ) );
+$t['tanks']->groups[0]['alive'] = 0;
+$t['tanks']->groups[0]['open']  = false; // Group 11 (the 2-3 ones) is empty.
+$GLOBALS['fh_wc']['products'][ $w['tang_s'] ]['data']['stock_quantity'] = 1;
+$row = Relist::ask( $t['store'], $t['shop'], $t['tanks'], $id )['rows'][0];
+check_same( 'the line says "small", the shop\'s size is "2-3": the other "small" group still counts — 3 in the Clean Room, shop 1, the line is ticked', array( true, 1 ), array( $row['ticked'], $row['back'] ) );
+
+// (q) The times on the invoice's "Shop stock after cancelling" card read like every other date here.
+check( 'Relist::moment() exists', method_exists( Relist::class, 'moment' ) );
+check_same( 'a log time reads 12-03-26 8:30 pm (the site\'s own clock)', '12-03-26 8:30 pm', method_exists( Relist::class, 'moment' ) ? Relist::moment( strtotime( '2026-12-04 02:30:00 UTC' ) ) : null );
+check( '… and the card uses it', false !== strpos( $view, 'Relist::moment(' ) );
+
+// (r) Both tables of the Invoices list scroll inside themselves on a phone (the page itself never scrolls sideways).
+$css = (string) file_get_contents( dirname( __DIR__ ) . '/css/invoices-admin.css' );
+check( 'a phone: the invoices table AND the "Made by hand" table scroll inside themselves', 1 === preg_match( '/@media \(max-width: 900px\) \{[^}]*\.fh-inv-list,\s*\.fh-inv-hand \{ display: block; overflow-x: auto; max-width: 100%; \}/s', $css ) );
+
+// (s) An invoice that an order contains: the page says what to do instead of only "not here".
+$rules_src = (string) file_get_contents( dirname( __DIR__ ) . '/class-rules.php' );
+check( 'an invoice an order contains: "not moved to the Trash here" also says where it can be cancelled', false !== strpos( $rules_src, 'so it is not moved to the Trash here. To cancel it anyway, go to Products, find this invoice and press Trash there: you are then asked whether its fish go back for sale.' ) );
+check( '… and a paid order that was cancelled no longer reads PAID beside it', false !== strpos( $view, "__( 'was paid — order cancelled', 'fishotel-misc-plugin' )" ) );
+
 fh_finish();

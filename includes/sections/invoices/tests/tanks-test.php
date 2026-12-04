@@ -37,6 +37,16 @@ namespace FisHotel\Misc\Sections\Clean_Room {
 	}
 
 	/**
+	 * Stand-in for the Clean Room's temporary tanks: what a slot behaves as
+	 * today ('spa', 'clean', or 'temp' while nothing is set up in it).
+	 */
+	class Temp_Tanks {
+		public static function effective_area( array $tank ) {
+			return (string) ( $tank['now'] ?? 'temp' );
+		}
+	}
+
+	/**
 	 * Stand-in for the Clean Room's settings.
 	 */
 	class Settings {
@@ -69,11 +79,25 @@ namespace FisHotel\Misc\Sections\Clean_Room {
 			}
 			$out = array();
 			foreach ( self::$stays as $stay ) {
+				if ( isset( $filters['product_id'] ) ) {
+					if ( 'closed' !== $stay['stored_status'] && (int) $stay['product_id'] === (int) $filters['product_id'] ) {
+						$out[] = $stay;
+					}
+					continue;
+				}
 				if ( 'closed' !== $stay['stored_status'] && false !== stripos( $stay['species'], (string) $filters['species'] ) ) {
 					$out[] = $stay;
 				}
 			}
 			return $out;
+		}
+
+		/** The tanks, as the real Store hands them out (a temporary slot knows what is set up in it). */
+		public static $tanks       = array();
+		public static $tanks_asked = 0;
+		public function tanks() {
+			self::$tanks_asked++;
+			return self::$tanks;
 		}
 
 		public function stay( $id, $today = '', array $settings = array() ) {
@@ -186,6 +210,27 @@ namespace {
 	check( 'an open group', 5 === $tanks->group_by_id( 21 )['alive'] && true === $tanks->group_by_id( 21 )['open'] );
 	check( 'a closed group is found and says it is closed', false === $tanks->group_by_id( 25 )['open'] && 0 === $tanks->group_by_id( 25 )['alive'] );
 	check( 'a group that does not exist, and no id', null === $tanks->group_by_id( 404 ) && null === $tanks->group_by_id( 0 ) );
+
+	echo "3b. A temporary tank is read as what is set up in it\n";
+	Clean_Store::$tanks   = array(
+		array( 'id' => 91, 'number' => 901, 'now' => 'spa' ),   // A temporary slot set up as quarantine.
+		array( 'id' => 93, 'number' => 903, 'now' => 'clean' ), // … as clean.
+		array( 'id' => 95, 'number' => 905, 'now' => 'temp' ),  // … with nothing set up.
+	);
+	Clean_Store::$stays[] = stay( array( 'id' => 31, 'species' => 'Slot Test Goby', 'qty_live' => 2, 'tank_number' => 901, 'tank_id' => 91, 'product_id' => 777, 'area' => 'temp' ) );
+	Clean_Store::$stays[] = stay( array( 'id' => 32, 'species' => 'Slot Test Goby', 'qty_live' => 3, 'tank_number' => 903, 'tank_id' => 93, 'product_id' => 777, 'area' => 'temp' ) );
+	Clean_Store::$stays[] = stay( array( 'id' => 33, 'species' => 'Slot Test Goby', 'qty_live' => 1, 'tank_number' => 905, 'tank_id' => 95, 'product_id' => 777, 'area' => 'temp' ) );
+	Clean_Store::$stays[] = stay( array( 'id' => 34, 'species' => 'Slot Test Goby', 'qty_live' => 4, 'tank_number' => 121, 'tank_id' => 4, 'product_id' => 777, 'area' => 'clean' ) );
+	Clean_Store::$tanks_asked = 0;
+	$slots                    = new Tanks();
+	check_same( 'one group by its id: quarantine slot → the Spa, clean slot → the Clean Room, nothing set up → not known', array( 'spa', 'clean', '' ), array( $slots->group_by_id( 31 )['where'], $slots->group_by_id( 32 )['where'], $slots->group_by_id( 33 )['where'] ) );
+	$of = array();
+	foreach ( $slots->groups_of_product( 777 ) as $group ) {
+		$of[ $group['stay_id'] ] = $group['where'];
+	}
+	check_same( 'every open group of a product: the same, and a rack tank keeps its building\'s room', array( 31 => 'spa', 32 => 'clean', 33 => '', 34 => 'clean' ), $of );
+	check_same( 'the tanks are read once per request', 1, Clean_Store::$tanks_asked );
+	check_same( 'a product nobody has in a tank: no groups', array(), $slots->groups_of_product( 778 ) );
 
 	echo "4. The species list\n";
 	check_same( 'rows whose name starts with the text, each with its id, price and product; a row without an id is dropped', array( array( 'species_id' => 31, 'name' => 'Blue Test Tang', 'sci_name' => 'Testus caeruleus', 'price' => 55.0, 'product_id' => 501 ), array( 'species_id' => 32, 'name' => 'Blue Test Chromis', 'sci_name' => '', 'price' => null, 'product_id' => null ) ), $tanks->species_search( 'blue' ) );

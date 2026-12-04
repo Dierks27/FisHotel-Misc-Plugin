@@ -122,7 +122,7 @@ $fh_title   = '' !== $fh_inv['title'] ? $fh_inv['title'] : sprintf( /* translato
 				<ul class="fh-relist-log">
 					<?php foreach ( $fh_relist_log as $fh_note ) : ?>
 						<li>
-							<span class="fh-inv-sub"><?php echo esc_html( Admin::site_time( gmdate( 'Y-m-d H:i:s', (int) ( $fh_note['at'] ?? 0 ) ) ) . ( '' !== (string) ( $fh_note['who'] ?? '' ) ? ' · ' . $fh_note['who'] : '' ) ); ?></span>
+							<span class="fh-inv-sub"><?php echo esc_html( Relist::moment( (int) ( $fh_note['at'] ?? 0 ) ) . ( '' !== (string) ( $fh_note['who'] ?? '' ) ? ' · ' . $fh_note['who'] : '' ) ); // "12-03-26 8:30 pm", the day written as everywhere else here. ?></span>
 							<?php echo esc_html( (string) ( $fh_note['text'] ?? '' ) ); ?>
 						</li>
 					<?php endforeach; ?>
@@ -130,9 +130,11 @@ $fh_title   = '' !== $fh_inv['title'] ? $fh_inv['title'] : sprintf( /* translato
 			<?php endif; ?>
 			<?php if ( $fh_cancelled && Relist::can_undo( $fh_relist ) ) : // After "Yes, list them": one explicit click takes off exactly what was added. ?>
 				<div class="fh-relist-undo">
-					<p class="fh-inv-sub"><?php esc_html_e( 'Listed by mistake? Undo takes off the shop\'s stock exactly what was added for this invoice. It is refused, and nothing changes, if one of these fish was sold since.', 'fishotel-misc-plugin' ); ?></p>
+					<p class="fh-inv-sub"><?php esc_html_e( 'Listed by mistake? Undo takes off the shop\'s stock exactly what was added for this invoice. It is here for 15 minutes after the listing. It is refused, and nothing changes, if one of these fish was sold since.', 'fishotel-misc-plugin' ); ?></p>
 					<?php echo Relist_Site::undo_form( (int) $fh_inv['id'] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped where it is built. ?>
 				</div>
+			<?php elseif ( $fh_cancelled && Relist::undo_gone( $fh_relist ) ) : // The 15 minutes are over: say what to do instead. ?>
+				<p class="fh-inv-sub fh-relist-undo-gone"><?php esc_html_e( 'The fish put back for this invoice are for sale. The Undo was here for 15 minutes after the listing. To take one off sale now, lower the stock by hand on its product (Inventory).', 'fishotel-misc-plugin' ); ?></p>
 			<?php endif; ?>
 			<?php if ( $fh_cancelled && 'paid' !== $fh_state ) : ?>
 				<p class="fh-relist-actions">
@@ -302,7 +304,7 @@ $fh_title   = '' !== $fh_inv['title'] ? $fh_inv['title'] : sprintf( /* translato
 				<?php foreach ( $data['orders'] as $fh_order ) : ?>
 					<li>
 						<a href="<?php echo esc_url( $fh_order['edit_url'] ); ?>"><?php echo esc_html( Rules::order_label( $fh_order ) ); ?></a>
-						<?php echo Admin::badge( $fh_order['paid'] && ! Rules::order_is_dead( $fh_order ) ? 'paid' : 'draft', $fh_order['paid'] ? __( 'PAID', 'fishotel-misc-plugin' ) : __( 'not paid', 'fishotel-misc-plugin' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped in badge(). ?>
+						<?php echo Admin::badge( $fh_order['paid'] && ! Rules::order_is_dead( $fh_order ) ? 'paid' : 'draft', $fh_order['paid'] ? ( Rules::order_is_dead( $fh_order ) ? __( 'was paid — order cancelled', 'fishotel-misc-plugin' ) : __( 'PAID', 'fishotel-misc-plugin' ) ) : __( 'not paid', 'fishotel-misc-plugin' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped in badge(). ?>
 						<?php echo esc_html( Lines::dollars( $fh_order['total'] ) ); ?>
 						<?php if ( '' !== $fh_order['billing_name'] ) : ?>
 							· <?php echo esc_html( $fh_order['billing_name'] ); ?>
