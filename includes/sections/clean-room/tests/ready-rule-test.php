@@ -311,7 +311,7 @@ check_same( 'the notes of a filtered list: only the products listed', array( 'In
 $admin_src = (string) file_get_contents( FISHOTEL_MISC_PATH . 'includes/sections/clean-room/class-admin.php' );
 check( 'the Fish groups tab works its notes out from every open group when a filter is on', false !== strpos( $admin_src, 'Reserve::stock_notes_for( Reserve_Shop::stock_warnings( $store, $settings, $every_stay ), $stays )' ) && false !== strpos( $admin_src, '$every_stay     = array_filter( $filters ) ? self::stays_tab_rows( $store, self::filters_from_request( array() ), $today, $settings ) : $stays;' ) );
 $view = (string) file_get_contents( FISHOTEL_MISC_PATH . 'includes/sections/clean-room/views/stays.php' );
-check( 'the Fish groups tab draws its yellow box from stock_lines() (no silent cut at 12)', false !== strpos( $view, 'Reserve::stock_lines(' ) && false === strpos( $view, 'array_slice( (array) $stock_notes, 0, 12 )' ) );
+check( 'the Fish groups tab draws its yellow box from stock_lines() (no silent cut at 12)', false !== strpos( $view, 'Admin::stock_box_html(' ) && false !== strpos( $admin_src, '$lines = Reserve::stock_lines( $stock_notes, $limit );' ) && false === strpos( $view, 'array_slice( (array) $stock_notes, 0, 12 )' ) );
 
 /* ------------------------------------------------------------------ */
 echo "\n7. Two unpaid invoices on one group: each customer keeps their own tag\n";

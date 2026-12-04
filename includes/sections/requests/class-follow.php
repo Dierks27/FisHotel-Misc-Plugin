@@ -137,6 +137,42 @@ class Follow {
 	}
 
 	/**
+	 * The fish of a line's open tank groups that are held for the very
+	 * customer of a request (their own unpaid invoice, a hold by hand for
+	 * their account): found by the account, else by the e-mail address.
+	 * Never more than a group has alive.
+	 *
+	 * @param array $line    The line (stays[]: alive, held_for[] (user_id, email, qty)).
+	 * @param array $request The request (user_id, email).
+	 * @return int
+	 */
+	public static function held_for_them( array $line, array $request ) {
+		$user  = max( 0, (int) ( $request['user_id'] ?? 0 ) );
+		$email = strtolower( trim( (string) ( $request['email'] ?? '' ) ) );
+		if ( 0 === $user && '' === $email ) {
+			return 0;
+		}
+		$n = 0;
+		foreach ( (array) ( $line['stays'] ?? array() ) as $stay ) {
+			if ( empty( $stay['open'] ) ) {
+				continue;
+			}
+			$theirs = 0;
+			foreach ( (array) ( $stay['held_for'] ?? array() ) as $hold ) {
+				if ( ! is_array( $hold ) ) {
+					continue;
+				}
+				$same = ( $user > 0 && (int) ( $hold['user_id'] ?? 0 ) === $user ) || ( '' !== $email && strtolower( trim( (string) ( $hold['email'] ?? '' ) ) ) === $email );
+				if ( $same ) {
+					$theirs += max( 0, (int) ( $hold['qty'] ?? 0 ) );
+				}
+			}
+			$n += min( $theirs, max( 0, (int) ( $stay['alive'] ?? ( $stay['qty_live'] ?? 0 ) ) ) );
+		}
+		return $n;
+	}
+
+	/**
 	 * The tank group a request of a line points at: one that is on sale
 	 * (when asked), else one that still has fish, else the line's own.
 	 *
@@ -180,8 +216,9 @@ class Follow {
 	 * @param array[] $orders   The fish orders that matter: every draft and ordered one, and the
 	 *                          order of every line a request is matched to — id, ref, status, date,
 	 *                          lines[] (id, species_id, species, species_product_id, size_slug,
-	 *                          qty_ordered, needs_id, stay_id, stays[] (id, qty_live, sale_ready, open,
-	 *                          product_id, tank)).
+	 *                          qty_ordered, needs_id, stay_id, stays[] (id, qty_live (free), sale_ready,
+	 *                          alive, held_for[] (user_id, email, qty), open, product_id, tank)).
+	 *                          Each request may carry user_id and email (whose it is).
 	 * @return array[] id, to, line_id, order_id, stay_id, product_id, why, quiet (only the tank group
 	 *                 changed) — only for requests that change.
 	 */
@@ -278,6 +315,7 @@ class Follow {
 		// 2. No line carries more requests than it has fish.
 		$used   = array(); // line id → fish spoken for.
 		$frozen = array(); // line id → true: checked in, but its tank groups could not be read.
+		$own    = array(); // request id → true: its fish is held for the very customer who asked (their invoice, a hold for them).
 		foreach ( array_unique( array_values( $assigned ) ) as $line_id ) {
 			$line  = $lines[ $line_id ];
 			$order = $order_of[ $line_id ];
@@ -300,6 +338,13 @@ class Follow {
 			foreach ( $group as $request ) {
 				$id   = (int) $request['id'];
 				$qty  = max( 1, (int) ( $request['qty'] ?? 1 ) );
+				if ( 'tank' === $phase && 'offered' !== $request['state'] && self::held_for_them( $line, $request ) >= $qty ) {
+					// Its fish is held for this very customer (the owner built their invoice for it, or holds it by
+					// hand for them). The request keeps its place, its line and a match made by hand — and it takes
+					// none of the FREE fish from the others, whoever asked first.
+					$own[ $id ] = true;
+					continue;
+				}
 				$fits = $used[ $line_id ] + $qty <= $room;
 				$keep = $fits || 'offered' === $request['state'] || ( 'order' === $phase && ! empty( $request['link_manual'] ) );
 				if ( $keep ) {
@@ -308,7 +353,7 @@ class Follow {
 				}
 				unset( $assigned[ $id ] );
 				$why[ $id ] = 'tank' === $phase
-					? __( 'Fewer fish are alive and free in that tank group than were asked for (some died, or they are reserved or on an invoice for somebody else) — back to waiting (the oldest requests keep their place).', 'fishotel-misc-plugin' )
+					? __( 'Fewer fish are alive and free in that tank group than were asked for (some died, were sold, or are held for another customer) — back to waiting (the oldest requests keep their place).', 'fishotel-misc-plugin' )
 					/* translators: %s: order ref */
 					: sprintf( __( 'Fish order %s has fewer fish on that line than requests — back to waiting (the oldest requests keep their place).', 'fishotel-misc-plugin' ), (string) ( $order['ref'] ?? '' ) );
 			}
@@ -410,7 +455,7 @@ class Follow {
 					: sprintf( __( 'Its line on fish order %s is not in a tank (any more) — on order.', 'fishotel-misc-plugin' ), $ref );
 			} else {
 				$taken   = isset( $ready_used[ $line_id ] ) ? $ready_used[ $line_id ] : 0;
-				$on_sale = $taken + $qty <= self::live( $line, true );
+				$on_sale = ! isset( $own[ $id ] ) && $taken + $qty <= self::live( $line, true );
 				if ( $on_sale ) {
 					$ready_used[ $line_id ] = $taken + $qty;
 				}
@@ -424,7 +469,9 @@ class Follow {
 					$to   = 'in_quarantine';
 					$stay = self::stay_of( $line, false );
 					$said = 'ready' === $request['state']
-						? __( 'Its fish is not free and ready any more (its Ready to ship day was moved or taken away, it stands in the Spa again, or it is now held for somebody else) — back to waiting.', 'fishotel-misc-plugin' )
+						? ( isset( $own[ $id ] )
+							? __( 'Its fish is now held for this same customer (on their own invoice that is not paid yet, or held by hand for them), so nobody is told "your fish is ready" for it. The request keeps its place: when they have paid, mark it Filled.', 'fishotel-misc-plugin' )
+							: __( 'Its fish is not free and ready any more (its Ready to ship day was moved or taken away, it stands in the Spa again, or it is now held for another customer) — back to "in quarantine".', 'fishotel-misc-plugin' ) )
 						/* translators: %s: order ref */
 						: sprintf( __( 'Received from fish order %s — in quarantine.', 'fishotel-misc-plugin' ), $ref );
 				}

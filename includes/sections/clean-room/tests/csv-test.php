@@ -89,7 +89,7 @@ check( 'totals by the badge each card shows: 2 in QT (one past its ready date, s
 check( 'matches_species is case-insensitive and empty matches all', Admin::matches_species( array( 'species' => 'Pajama Cardinalfish' ), 'CARDINAL' ) && Admin::matches_species( array( 'species' => 'x' ), '' ) && ! Admin::matches_species( array( 'species' => 'Yellow Tang' ), 'cardinal' ) );
 
 echo "5. Plain words for the Events tab\n";
-check( 'arrival', '5 arrived in Tank 521' === Admin::event_text( array( 'type' => 'arrival', 'qty' => 5, 'to_tank_number' => 521 ) ) );
+check( 'arrival (the same word as its tag, Received)', '5 received into Tank 521' === Admin::event_text( array( 'type' => 'arrival', 'qty' => 5, 'to_tank_number' => 521 ) ) );
 check( 'loss with a reason', '2 lost (doa)' === Admin::event_text( array( 'type' => 'loss', 'qty' => 2, 'note' => 'doa' ) ) );
 check( 'an undone loss', '2 lost (undo)' === Admin::event_text( array( 'type' => 'loss', 'qty' => -2, 'note' => 'undo of #4' ) ) );
 check( 'shipped', '3 shipped' === Admin::event_text( array( 'type' => 'sold', 'qty' => 3 ) ) );

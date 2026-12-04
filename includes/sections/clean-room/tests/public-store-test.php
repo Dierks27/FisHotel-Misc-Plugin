@@ -327,7 +327,7 @@ check( 'save_tank() fires it on a changed building_id or status', false !== strp
 check( 'save_building() on a changed area or status', false !== strpos( $body( 'save_building' ), "array( 'area', 'status' )" ) && false !== strpos( $body( 'save_building' ), 'self::layout_changed()' ) );
 check( 'a temporary tank set up, and taken down', false !== strpos( $body( 'insert_setup' ), 'self::layout_changed()' ) && false !== strpos( $body( 'close_setup' ), 'self::layout_changed()' ) );
 check( 'update_stay_fields() fires the stay action after its try / finally, with the product read before', false !== strpos( $body( 'update_stay_fields' ), "do_action( 'fishotel_cleanroom_stay_fields_updated', (int) \$stay_id, \$old_product, \$new_product )" ) && strpos( $body( 'update_stay_fields' ), 'SELECT product_id' ) < strpos( $body( 'update_stay_fields' ), '$wpdb->update(' ) );
-check( 'the old facts code is not changed: product_facts() still reads facts_from_stays()', false !== strpos( $store_src, 'return self::facts_from_stays( $this->stays_for_product( $product_id, $today, $settings ) );' ) );
+check( 'the old facts: product_facts() still reads facts_from_stays(), over the product\'s groups placed (a temporary tank as what it is set up as)', false !== strpos( $store_src, '$stays = $this->stays_for_product( $product_id, $today, $settings );' ) && false !== strpos( $store_src, 'return self::facts_from_stays( $stays );' ) );
 
 /* ------------------------------------------------------------------ */
 echo "The theme never needs the old facts\n";

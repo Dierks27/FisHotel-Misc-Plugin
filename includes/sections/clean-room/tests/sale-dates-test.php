@@ -174,7 +174,7 @@ $facts = $fstore->product_facts( 30, $today, $settings );
 check( 'one group dated: it is next (a dated stay sorts before an undated one), with its source', '2026-11-10' === $facts['next']['sale_ready_date'] && 'own' === $facts['next']['sale_date_source'] && '2026-10-05' === $facts['next']['checkin_date'] && null === $facts['in_qt'][0]['sale_ready_date'] );
 $fstore->record_event( 1, array( 'type' => 'note', 'note' => Replay::NOTE_SALE_READY . '2026-10-19', 'event_at' => gmdate( 'Y-m-d H:i:s' ) ), $today, $settings );
 $facts = $fstore->product_facts( 30, $today, $settings );
-check( 'a group whose date is today, still in the Spa: for sale, counted in ready_total, next', 3 === $facts['ready_total'] && true === $facts['next']['sale_ready'] && '2026-10-01' === $facts['next']['checkin_date'] );
+check( 'a group whose date is today, still in the Spa: its day has come and it is next — but it is NOT ready (the one rule), so ready_total stays 0', 0 === $facts['ready_total'] && true === $facts['next']['sale_ready'] && false === $facts['next']['ready'] && '2026-10-01' === $facts['next']['checkin_date'], json_encode( $facts['next'] ) . ' ready_total ' . $facts['ready_total'] );
 check( 'facts_from_stays skips closed and empty stays; nothing left → the zeros the filter turns into null', null === Clean_Room::facts_or_null( Store::facts_from_stays( array( array( 'id' => 9, 'status' => 'closed', 'qty_live' => 0 ) ) ) ) );
 
 echo "9. The Front Desk's words\n";

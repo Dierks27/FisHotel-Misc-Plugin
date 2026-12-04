@@ -76,13 +76,15 @@ check( 'published invoices only: not drafts, not paid, not withdrawn, not in the
 check( 'and only while the invoice\'s product is published in the shop', 1 === preg_match( "/INNER JOIN wp_posts p ON p\.ID = i\.product_id/", $sql ) && false !== strpos( $sql, "p.post_status = 'publish'" ) );
 check( 'one row per group and invoice', false !== strpos( $sql, 'GROUP BY l.stay_id, l.invoice_id' ) );
 check_same(
-	'the rows: group, invoice, fish, who (name, else handle), site date, the invoice\'s page',
+	'the rows: group, invoice, fish, who (name, else handle), whose invoice (account, e-mail), site date, the invoice\'s page',
 	array(
 		array(
 			'stay_id'    => 11,
 			'invoice_id' => 501,
 			'qty'        => 1,
 			'who'        => 'Maria Testwell',
+			'customer_id' => 0,
+			'email'       => '',
 			'date'       => '2026-12-01',
 			'url'        => 'https://example.test/wp-admin/admin.php?page=fishotel-misc-invoices&view=invoice&id=501',
 		),
@@ -91,6 +93,8 @@ check_same(
 			'invoice_id' => 502,
 			'qty'        => 2,
 			'who'        => 'ottosample',
+			'customer_id' => 0,
+			'email'       => '',
 			'date'       => '2026-11-28',
 			'url'        => 'https://example.test/wp-admin/admin.php?page=fishotel-misc-invoices&view=invoice&id=502',
 		),

@@ -329,17 +329,7 @@ $fh_table  = static function ( array $rows, $open ) use ( $today, $sizes, $fh_st
 			· <a href="<?php echo esc_url( Admin::page_url( 'stays' ) ); ?>"><?php esc_html_e( 'show every tank', 'fishotel-misc-plugin' ); ?></a>
 		<?php endif; ?>
 	</p>
-	<?php if ( ! empty( $stock_notes ) ) : // Where the shop's stock and the tanks' free fish differ — a warning only, the shop's stock is never written. ?>
-		<?php $fh_stock_lines = Reserve::stock_lines( (array) $stock_notes, 12 ); // "Could be sold twice" first and never cut off; the rest while there is room; how many more, said. ?>
-		<div class="fishotel-misc-notice fishotel-misc-notice--warning">
-			<?php foreach ( $fh_stock_lines['shown'] as $fh_stock ) : ?>
-				<p><a href="<?php echo esc_url( get_edit_post_link( (int) $fh_stock['product_id'] ) ?: '#' ); ?>"><?php echo esc_html( $fh_stock['label'] ); ?></a>: <?php echo esc_html( $fh_stock['text'] ); ?></p>
-			<?php endforeach; ?>
-			<?php if ( '' !== $fh_stock_lines['more_text'] ) : ?>
-				<p class="fh-cr-stock-more"><?php echo esc_html( $fh_stock_lines['more_text'] ); ?></p>
-			<?php endif; ?>
-		</div>
-	<?php endif; ?>
+	<?php echo Admin::stock_box_html( isset( $stock_notes ) ? (array) $stock_notes : array() ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped by stock_box_html(). Where the shop's stock and the tanks' free fish differ — a warning only; "could be sold twice" first and never cut off, in a box that scrolls. ?>
 	<?php $fh_table( $stays, true ); ?>
 	<?php
 	$fh_identify_colspan = 10;
@@ -352,6 +342,6 @@ $fh_table  = static function ( array $rows, $open ) use ( $today, $sizes, $fh_st
 	<?php endif; ?>
 
 	<p class="fh-cr-footnote">
-		<?php esc_html_e( 'One row is one group: fish of one kind that arrived together and share a tank. A group\'s days, in order: Received (the day it arrived) · Finished QT (the day it moved out of the Spa into a Clean Room tank) · Ready to ship (from this day its fish may be sold and shipped). Lost / Shipped / Count / Move… are written to the group\'s history (the counts can be corrected at any time — a customer\'s order itself is edited in WooCommerce). Finished QT… sets the day the group finished QT ("Still in QT" removes it). A group is ready to ship from its own date (Ready to ship…, the product page, or Dates on the phone), or else from its fish order\'s "Ready to ship" date (Fish orders tab); "Use the fish order\'s date" in Ready to ship… goes back to that one. Identify… / Correct fish… names the real fish and its size — the group, its fish order line (which keeps what the label said, for the mislabel stats) and the remembered box share are corrected with it; a fish nobody knows yet reads "??" and is marked "needs identifying". Edit corrects the species and the size the same way (one of the standard sizes, Settings → Sizes), and the Received date and the supplier fields. Coming Soon sets the product\'s Coming Soon countdown to end on the Ready to ship day at 09:00. A mistake is undone from the History tab. The CSV guards every cell against spreadsheet formulas.', 'fishotel-misc-plugin' ); ?>
+		<?php esc_html_e( 'One row is one group: fish of one kind that arrived together and share a tank. A group\'s days, in order: Received (the day it arrived) · Finished QT (the day it moved out of the Spa into a Clean Room tank) · Ready to ship (from this day its fish may be sold and shipped, once they stand in a Clean Room tank). Lost / Shipped / Count / Move… are written to the group\'s history (the counts can be corrected at any time — a customer\'s order itself is edited in WooCommerce). Finished QT… sets the day the group finished QT ("Still in QT" removes it). A group is ready to ship from its own date (Ready to ship…, the product page, or Dates on the phone), or else from its fish order\'s "Ready to ship" date (Fish orders tab); "Use the fish order\'s date" in Ready to ship… goes back to that one. Identify… / Correct fish… names the real fish and its size — the group, its fish order line (which keeps what the label said, for the mislabel stats) and the remembered box share are corrected with it; a fish nobody knows yet reads "??" and is marked "needs identifying". Edit corrects the species and the size the same way (one of the standard sizes, Settings → Sizes), and the Received date and the supplier fields. Coming Soon sets the product\'s Coming Soon countdown to end on the Ready to ship day at 09:00. A mistake is undone from the History tab. The CSV guards every cell against spreadsheet formulas.', 'fishotel-misc-plugin' ); ?>
 	</p>
 </div>

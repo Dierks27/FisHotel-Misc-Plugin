@@ -639,7 +639,8 @@ class Admin {
 				return $service->fill( $id, $actor, $text( 'note' ) );
 
 			case 'tell':
-				return $service->offer( $id, $actor );
+				// The fish are looked at once more before the e-mail goes (Service::tell()).
+				return $service->tell( $id, $actor, isset( $ctx['cleanroom'] ) ? $ctx['cleanroom'] : null );
 
 			case 'told':
 				return $service->told( $id, $actor );

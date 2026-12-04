@@ -670,6 +670,154 @@ class Admin {
 	}
 
 	/**
+	 * The sentence under the counts of the product's Systems box (pure):
+	 * where a fish that is ready stands, or why none is — by the ONE rule
+	 * (Reserve::sellable(): the Ready to ship day has come AND the group
+	 * stands in a Clean Room tank), never by the earliest day alone. So it
+	 * never names a Spa tank as "Ready now", and never says "every fish is
+	 * on an invoice" while the rest simply stand in the Spa.
+	 *
+	 * @param array[] $stays The product's groups with what is held from them (Admin::product_stays()).
+	 * @return string '' when no fish of it is alive.
+	 */
+	public static function product_box_sentence( array $stays ) {
+		$open = array();
+		foreach ( $stays as $stay ) {
+			if ( is_array( $stay ) && 'closed' !== (string) ( $stay['status'] ?? '' ) && (int) ( $stay['qty_live'] ?? 0 ) > 0 ) {
+				$open[] = $stay;
+			}
+		}
+		if ( ! $open ) {
+			return '';
+		}
+		usort( $open, array( Store::class, 'ships_first' ) ); // Day come first, then the earliest day, then the earliest Received day.
+
+		$ready_free  = null;  // The first group that is ready and has a fish nobody holds.
+		$ready_any   = false; // Some group is ready (all of its fish may be held).
+		$on_invoice  = 0;     // Ready fish held for an unpaid invoice.
+		$spa_free    = 0;     // Fish nobody holds that still stand in the Spa.
+		$day_spa     = false; // A Ready to ship day has come for fish still in the Spa.
+		$day_unknown = false; // … or for fish in a tank whose room is not known.
+		foreach ( $open as $stay ) {
+			$state = Reserve::state( $stay );
+			$where = Reserve::where( $stay );
+			if ( Reserve::sellable( $stay ) ) {
+				$ready_any   = true;
+				$on_invoice += (int) $state['invoiced'];
+				if ( null === $ready_free && $state['free'] > 0 ) {
+					$ready_free = $stay;
+				}
+				continue;
+			}
+			if ( 'spa' === $where ) {
+				$spa_free += (int) $state['free'];
+			}
+			if ( ! empty( $stay['sale_ready'] ) ) {
+				$day_spa     = $day_spa || 'spa' === $where;
+				$day_unknown = $day_unknown || 'spa' !== $where;
+			}
+		}
+		$more = $spa_free > 0
+			/* translators: %d: fish */
+			? ' ' . sprintf( _n( '%d more is still in the Spa: not for sale until it stands in a Clean Room tank.', '%d more are still in the Spa: not for sale until they stand in a Clean Room tank.', $spa_free, 'fishotel-misc-plugin' ), $spa_free )
+			: '';
+
+		if ( null !== $ready_free ) {
+			/* translators: %s: tank path */
+			return sprintf( __( 'Ready now (%s).', 'fishotel-misc-plugin' ), (string) ( $ready_free['tank_path'] ?? '' ) ) . $more;
+		}
+		if ( $ready_any ) {
+			return ( $on_invoice > 0
+				? __( 'None left to sell now: every fish that is ready is reserved for an order or held for an invoice that is not paid yet.', 'fishotel-misc-plugin' )
+				: __( 'Every fish that is ready is reserved: they stay in their tank until their order ships.', 'fishotel-misc-plugin' ) ) . $more;
+		}
+		if ( $day_spa ) {
+			// Its Ready to ship day has come, but none stands in a Clean Room tank: not ready (the one rule).
+			return __( 'None ready yet: the Ready to ship day has come, but these fish are still in the Spa. They are ready once they stand in a Clean Room tank.', 'fishotel-misc-plugin' );
+		}
+		if ( $day_unknown ) {
+			return __( 'None ready yet: the Ready to ship day has come, but Systems does not know which room their tank is in (a temporary tank with nothing set up in it). They are ready once they stand in a Clean Room tank.', 'fishotel-misc-plugin' );
+		}
+		$next = $open[0];
+		if ( Replay::is_date( $next['sale_ready_date'] ?? null ) ) {
+			/* translators: 1: date, 2: tank path */
+			return sprintf( __( 'Next ready %1$s (%2$s).', 'fishotel-misc-plugin' ), Dates::us( (string) $next['sale_ready_date'] ), (string) ( $next['tank_path'] ?? '' ) );
+		}
+		return __( 'No Ready to ship day set yet, so none of these fish are for sale. Set it on their fish order (Systems → Fish orders → "Ready to ship"), or give one group its own day below.', 'fishotel-misc-plugin' );
+	}
+
+	/**
+	 * The yellow box above the Fish groups list (escaped HTML, '' without
+	 * notes): where the shop's stock and the tanks differ — a warning only,
+	 * the shop's stock is never written. Every "could be sold twice" line
+	 * (never cut), as a short list under a heading that counts them, in a
+	 * box that scrolls once it is long — thirty such lines never push the
+	 * groups off the screen. Then the "tanks have more" lines while there
+	 * is room, and how many more there are, in words (Reserve::stock_lines()).
+	 *
+	 * @param array[] $stock_notes Reserve::stock_warnings().
+	 * @param int     $limit       How many lines the screen has room for.
+	 * @return string
+	 */
+	public static function stock_box_html( array $stock_notes, $limit = 12 ) {
+		$lines = Reserve::stock_lines( $stock_notes, $limit );
+		if ( ! $lines['shown'] && '' === $lines['more_text'] ) {
+			return '';
+		}
+		$item = static function ( array $row ) {
+			$url = function_exists( 'get_edit_post_link' ) ? (string) get_edit_post_link( (int) ( $row['product_id'] ?? 0 ) ) : '';
+			return '<li><a href="' . esc_url( '' !== $url ? $url : '#' ) . '">' . esc_html( (string) ( $row['label'] ?? '' ) ) . '</a>: ' . esc_html( (string) ( $row['text'] ?? '' ) ) . '</li>';
+		};
+		$over  = array();
+		$under = array();
+		foreach ( $lines['shown'] as $row ) {
+			if ( 'over' === (string) ( $row['kind'] ?? '' ) ) {
+				$over[] = $item( $row );
+			} else {
+				$under[] = $item( $row );
+			}
+		}
+		// The box's own look travels with it (this page's stylesheet may be cached from before).
+		$list = '<ul class="fh-cr-stock-list" style="margin:4px 0 8px 18px;list-style:disc">';
+		$html = '<div class="fishotel-misc-notice fishotel-misc-notice--warning fh-cr-stock-box" style="max-height:260px;overflow:auto">';
+		if ( $over ) {
+			/* translators: %d: fish kinds (products or sizes) */
+			$html .= '<p class="fh-cr-stock-head"><strong>' . esc_html( sprintf( _n( '%d fish could be sold twice: the shop has more of it for sale than stand free in the tanks.', '%d fish could be sold twice: the shop has more of them for sale than stand free in the tanks.', count( $over ), 'fishotel-misc-plugin' ), count( $over ) ) ) . '</strong></p>';
+			$html .= $list . implode( '', $over ) . '</ul>';
+		}
+		if ( $under ) {
+			if ( $over ) {
+				$html .= '<p class="fh-cr-stock-head">' . esc_html__( 'The tanks have more than the shop has for sale:', 'fishotel-misc-plugin' ) . '</p>';
+			}
+			$html .= $list . implode( '', $under ) . '</ul>';
+		}
+		if ( '' !== $lines['more_text'] ) {
+			$html .= '<p class="fh-cr-stock-more">' . esc_html( $lines['more_text'] ) . '</p>';
+		}
+		return $html . '</div>';
+	}
+
+	/**
+	 * The groups the CSV export writes: the open ones (and the closed too
+	 * when asked), each placed — a temporary tank read as what it is set up
+	 * as (Past_Due::placed_from_store()), so the export's Status reads what
+	 * the Board's badge reads.
+	 *
+	 * @param object $store    Store or stand-in.
+	 * @param bool   $closed   Closed groups too.
+	 * @param string $today    Site day.
+	 * @param array  $settings Settings.
+	 * @return array[]
+	 */
+	public static function csv_stays( $store, $closed, $today, array $settings ) {
+		$stays = (array) $store->open_stays( array(), $today, $settings );
+		if ( $closed ) {
+			$stays = array_merge( $stays, (array) $store->closed_stays( $today, $settings, 2000 ) );
+		}
+		return Past_Due::placed_from_store( $store, $stays );
+	}
+
+	/**
 	 * The one line of the box that says what the fish page shows and why
 	 * (Public_Facts::admin_line()), worked out live here. Admin only: it
 	 * is never stored and never reaches a shop page. '' when it cannot be
@@ -1694,10 +1842,6 @@ class Admin {
 		$store    = new Store();
 		$settings = Settings::get();
 		$today    = Clean_Room::today();
-		$stays    = $store->open_stays( array(), $today, $settings );
-		if ( $closed ) {
-			$stays = array_merge( $stays, $store->closed_stays( $today, $settings, 2000 ) );
-		}
 
 		nocache_headers();
 		header( 'Content-Type: text/csv; charset=UTF-8' );
@@ -1708,7 +1852,7 @@ class Admin {
 			exit;
 		}
 
-		self::write_csv( $out, $stays );
+		self::write_csv( $out, self::csv_stays( $store, $closed, $today, $settings ) );
 
 		fclose( $out ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
 		exit;
@@ -2363,7 +2507,8 @@ class Admin {
 					// Added by hand: fish that were already here (a split half's arrival is not: it reads as any split's).
 					return sprintf( '%d added as already here%s%s', (int) $qty, '' !== $to ? ' in ' . $to : '', Replay::is_arrived_unknown( $event ) ? ' (Received day unknown)' : '' );
 				}
-				return sprintf( '%d arrived%s%s%s', abs( (int) $qty ), '' !== $to ? ' in ' . $to : '', Replay::is_arrived_unknown( $event ) && (int) $qty > 0 ? ' (Received day unknown)' : '', $undo );
+				// The same word as its tag ("Received"): never two words for one thing.
+				return sprintf( '%d received%s%s%s', abs( (int) $qty ), '' !== $to ? ' into ' . $to : '', Replay::is_arrived_unknown( $event ) && (int) $qty > 0 ? ' (Received day unknown)' : '', $undo );
 			case 'loss':
 				$reason = '' !== $note && 0 !== strpos( $note, 'undo' ) ? ' (' . $note . ')' : '';
 				return sprintf( '%d lost%s%s', abs( null === $qty ? 1 : $qty ), $reason, $undo );

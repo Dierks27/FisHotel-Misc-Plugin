@@ -451,7 +451,7 @@ $meta_box = static function ( $product_id, array $notes ) use ( $store, $today, 
 };
 $html = $meta_box( 951, array() );
 check( 'the box (coralfish): "0 fish ready · 1 on an unpaid invoice", the badge and the linked tag; no "For sale now"', 1 === preg_match( '/0 fish ready\s*·\s*1 fish on an unpaid invoice/', $html ) && false !== strpos( $html, 'fh-cr-badge--invoiced">on invoice (unpaid)<' ) && false !== strpos( $html, 'class="fh-cr-oninvoice"' ) && false === strpos( $html, 'For sale now' ) );
-check( '… and it says why nothing is for sale, plainly', false !== strpos( $html, 'None left to sell: every fish is reserved for an order or held for an invoice that is not paid yet.' ) );
+check( '… and it says why nothing is for sale, plainly', false !== strpos( $html, 'None left to sell now: every fish that is ready is reserved for an order or held for an invoice that is not paid yet.' ) );
 $html = $meta_box( 952, array() );
 check( 'the box (cleaner wrasse): "1 fish ready · 1 on an unpaid invoice"', 1 === preg_match( '/1 fish ready\s*·\s*1 fish on an unpaid invoice/', $html ) );
 $note = Reserve::stock_warnings( array( $row( 2, 951 ) ), array( $pbox[0] ), method_exists( Reserve_Shop::class, 'counts_with_holds' ) ? Reserve_Shop::counts_with_holds( $store, $settings, array( $ids['cf'] ) ) : array() );

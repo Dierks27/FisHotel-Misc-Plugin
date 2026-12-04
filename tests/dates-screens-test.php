@@ -62,7 +62,8 @@ echo "2. Each screen that shows a stored date uses the helper\n";
 $fh_uses = array(
 	// Clean Room, wp-admin.
 	'includes/sections/clean-room/views/stays.php'                   => array( "Dates::us( \$fh_stay['checkin_date'] )", "Dates::us( \$fh_stay['cleared_date'] )", "Dates::us( \$fh_sale['date'] )" ),
-	'includes/sections/clean-room/views/meta-box.php'                => array( "Dates::us( \$facts['next']['sale_ready_date'] )", 'Dates::us( $fh_batch )' ),
+	'includes/sections/clean-room/views/meta-box.php'                => array( 'Dates::us( $fh_batch )' ),
+	'includes/sections/clean-room/class-admin.php'                   => array( "Dates::us( (string) \$next['sale_ready_date'] )" ), // The box's "Next ready 12-08-26 (…)" (Admin::product_box_sentence()).
 	'includes/sections/clean-room/views/order.php'                   => array( "Dates::us( \$batch['suggested'] )", "Dates::us( \$fh_own['date'] )" ),
 	'includes/sections/clean-room/views/arrivals.php'                => array( "Dates::us( \$fh_order['order_date'], '—' )", "Dates::us( \$fh_order['received_date'], '—' )" ),
 	'includes/sections/clean-room/views/stats.php'                   => array( "Dates::us( \$fh_r['received_date'] )", "Dates::us( \$fh_r['order_date'] )" ),

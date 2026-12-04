@@ -569,6 +569,6 @@ echo "42. The old facts are unchanged\n";
 
 $old = Store::facts_from_stays( array( array_merge( fh_pf_group( 1 ), array( 'sale_ready' => true, 'day' => 30, 'sale_date_source' => 'own' ) ) ) );
 check_same( 'fishotel_cleanroom_product_facts() keeps its shape', array( 'live_total', 'ready_total', 'in_qt', 'cleared', 'next' ), array_keys( $old ) );
-check_same( '… its rows too', array( 'stay_id', 'qty_live', 'checkin_date', 'cleared_date', 'sale_ready_date', 'sale_date_source', 'sale_ready', 'day', 'tank' ), array_keys( $old['cleared'][0] ) );
+check_same( '… its rows too (with "ready": the one rule, day come AND in a Clean Room tank)', array( 'stay_id', 'qty_live', 'checkin_date', 'cleared_date', 'sale_ready_date', 'sale_date_source', 'sale_ready', 'ready', 'day', 'tank' ), array_keys( $old['cleared'][0] ) );
 
 fh_finish();

@@ -317,7 +317,7 @@ class Cleanroom {
 	 * The tank groups of a line, as the follower reads them.
 	 *
 	 * @param int $line_id Line id.
-	 * @return array[] id, qty_live, sale_ready, open, product_id, tank.
+	 * @return array[] id, qty_live, sale_ready, alive, held_for, open, product_id, tank — none when the Clean Room could not answer.
 	 */
 	private function stays( $line_id ) {
 		if ( ! $this->can( 'stays_for_line' ) ) {
@@ -326,6 +326,12 @@ class Cleanroom {
 		$out      = array();
 		$stays    = array_values( array_filter( (array) $this->store->stays_for_line( (int) $line_id, $this->today, $this->settings ), 'is_array' ) );
 		$offer    = $this->offer( $stays );
+		if ( false === $offer ) {
+			// The Clean Room could not say what is held: nothing is known about this line's fish. No group is handed
+			// on, so the follower leaves every request of the line as it is (Follow::plan(): "frozen") — nobody is
+			// sent back to waiting, and nobody is told "ready" for a fish that may be somebody else's.
+			return array();
+		}
 		$reserved = null === $offer ? $this->reserved( array_column( $stays, 'id' ) ) : array();
 		foreach ( $stays as $stay ) {
 			$id     = (int) ( $stay['id'] ?? 0 );
@@ -337,16 +343,24 @@ class Cleanroom {
 				// nothing.
 				$free  = max( 0, (int) ( $offer[ $id ]['free'] ?? 0 ) );
 				$ready = ! empty( $offer[ $id ]['ready'] );
+				$alive = max( $free, (int) ( $offer[ $id ]['alive'] ?? $free ) );
+				$for   = isset( $offer[ $id ]['held_for'] ) && is_array( $offer[ $id ]['held_for'] ) ? array_values( array_filter( $offer[ $id ]['held_for'], 'is_array' ) ) : array();
 			} else {
 				// An older Clean Room: alive, less the ones reserved (a customer's open order, a hold by hand).
 				$free  = max( 0, (int) ( $stay['qty_live'] ?? 0 ) - (int) ( $reserved[ $id ]['qty'] ?? 0 ) );
 				$ready = ! empty( $stay['sale_ready'] );
+				$alive = max( $free, (int) ( $stay['qty_live'] ?? 0 ) );
+				$for   = array();
 			}
 			$out[] = array(
 				'id'         => $id,
 				// The fish free to offer, and whether they are ready (see above).
 				'qty_live'   => $free,
 				'sale_ready' => $ready,
+				// Every fish alive, and whom the held ones are held for where the Clean Room knows the customer
+				// (user_id, email, qty): a fish held for the very customer who asked keeps their request in its place.
+				'alive'      => $alive,
+				'held_for'   => $for,
 				'open'       => 'closed' !== $status,
 				'product_id' => ! empty( $stay['product_id'] ) ? (int) $stay['product_id'] : null,
 				'tank'       => ! empty( $stay['tank_number'] ) ? (int) $stay['tank_number'] : null,
@@ -357,13 +371,14 @@ class Cleanroom {
 
 	/**
 	 * What the Clean Room says may be offered of some tank groups
-	 * (Reserve_Shop::offer(): stay id => free, ready) — null when the Clean
-	 * Room is older and has no such answer. Should it fail, nothing is
-	 * offered (an empty answer): better a request that waits than a
-	 * customer told "your fish is ready" for a fish somebody else holds.
+	 * (Reserve_Shop::offer(): stay id => free, ready, alive, held_for) —
+	 * null when the Clean Room is older and has no such answer, FALSE when
+	 * it has one but could not give it (the holds could not be read): then
+	 * nothing is known, and the follower changes nothing for that line —
+	 * never "every fish is free", never everybody back to waiting.
 	 *
 	 * @param array[] $stays The line's hydrated tank groups.
-	 * @return array<int, array{free: int, ready: bool}>|null
+	 * @return array<int, array{free: int, ready: bool}>|null|false
 	 */
 	private function offer( array $stays ) {
 		$class = self::NS . 'Reserve_Shop';
@@ -376,7 +391,7 @@ class Cleanroom {
 		try {
 			return (array) call_user_func( array( $class, 'offer' ), $this->store, $this->settings, $stays, $this->today );
 		} catch ( \Throwable $e ) {
-			return array();
+			return false;
 		}
 	}
 

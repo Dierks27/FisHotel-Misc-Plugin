@@ -54,6 +54,9 @@ foreach ( $stays as $fh_stay ) {
 			<?php $fh_box = Admin::product_box_counts( $stays ); // For sale = not reserved (orders, by hand): a fish sold is never counted as for sale. Groups counted by the badge they show, as on the Board. ?>
 			· <?php echo esc_html( sprintf( /* translators: %d: groups */ _n( '%d group in QT', '%d groups in QT', $fh_box['groups']['in_qt'], 'fishotel-misc-plugin' ), $fh_box['groups']['in_qt'] ) ); ?>
 			· <?php echo esc_html( sprintf( /* translators: %d: groups */ _n( '%d group finished QT', '%d groups finished QT', $fh_box['groups']['cleared'], 'fishotel-misc-plugin' ), $fh_box['groups']['cleared'] ) ); ?>
+			<?php if ( $fh_box['groups']['ready'] > 0 ) : // Groups whose badge reads READY (never left out: "0 groups finished QT" alone read as "nothing has finished"). ?>
+				· <?php echo esc_html( sprintf( /* translators: %d: groups */ _n( '%d group ready', '%d groups ready', $fh_box['groups']['ready'], 'fishotel-misc-plugin' ), $fh_box['groups']['ready'] ) ); ?>
+			<?php endif; ?>
 			· <?php echo esc_html( sprintf( /* translators: %d: fish */ __( '%d fish ready', 'fishotel-misc-plugin' ), (int) $fh_box['for_sale'] ) ); ?>
 			<?php if ( $fh_box['reserved'] > 0 ) : ?>
 				· <?php echo esc_html( sprintf( /* translators: %d: fish */ __( '%d fish reserved', 'fishotel-misc-plugin' ), (int) $fh_box['reserved'] ) ); ?>
@@ -74,27 +77,9 @@ foreach ( $stays as $fh_stay ) {
 		<?php foreach ( isset( $stock_notes ) ? (array) $stock_notes : array() as $fh_stock ) : // A warning only: the shop's stock is never written. ?>
 			<p class="fh-cr-metabox__warn"><strong><?php echo esc_html( $fh_stock['text'] . ( '' !== (string) $fh_stock['size_slug'] ? ' (' . $fh_stock['label'] . ')' : '' ) ); ?></strong></p>
 		<?php endforeach; ?>
-		<?php if ( ! empty( $facts['next'] ) ) : ?>
-			<p class="fh-cr-metabox__muted">
-				<?php
-				if ( ! empty( $facts['next']['sale_ready'] ) && 0 === $fh_box['for_sale'] && $fh_box['on_invoice'] > 0 ) {
-					esc_html_e( 'None left to sell: every fish is reserved for an order or held for an invoice that is not paid yet.', 'fishotel-misc-plugin' );
-				} elseif ( ! empty( $facts['next']['sale_ready'] ) && 0 === $fh_box['for_sale'] && $fh_box['reserved'] > 0 ) {
-					esc_html_e( 'Every fish that is ready is reserved: they stay in their tank until their order ships.', 'fishotel-misc-plugin' );
-				} elseif ( ! empty( $facts['next']['sale_ready'] ) && 0 === $fh_box['for_sale'] ) {
-					// Its Ready to ship day has come, but none stands in a Clean Room tank: not ready (the one rule).
-					esc_html_e( 'None ready yet: the Ready to ship day has come, but these fish are still in the Spa. They are ready once they stand in a Clean Room tank.', 'fishotel-misc-plugin' );
-				} elseif ( ! empty( $facts['next']['sale_ready'] ) ) {
-					/* translators: 1: tank path */
-					echo esc_html( sprintf( __( 'Ready now (%s).', 'fishotel-misc-plugin' ), $facts['next']['tank'] ) );
-				} elseif ( null !== $facts['next']['sale_ready_date'] ) {
-					/* translators: 1: date, 2: tank path */
-					echo esc_html( sprintf( __( 'Next ready %1$s (%2$s).', 'fishotel-misc-plugin' ), Dates::us( $facts['next']['sale_ready_date'] ), $facts['next']['tank'] ) );
-				} else {
-					esc_html_e( 'No Ready to ship day set yet, so none of these fish are for sale. Set it on their fish order (Systems → Fish orders → "Ready to ship"), or give one group its own day below.', 'fishotel-misc-plugin' );
-				}
-				?>
-			</p>
+		<?php $fh_sentence = Admin::product_box_sentence( $stays ); // Where a ready fish stands, or why none is — by the one rule, never by the earliest day alone. ?>
+		<?php if ( '' !== $fh_sentence ) : ?>
+			<p class="fh-cr-metabox__muted fh-cr-metabox__now"><?php echo esc_html( $fh_sentence ); ?></p>
 		<?php endif; ?>
 
 		<?php if ( $fh_open ) : ?>
@@ -172,7 +157,7 @@ foreach ( $stays as $fh_stay ) {
 					</li>
 				<?php endforeach; ?>
 			</ul>
-			<p class="fh-cr-metabox__muted"><?php esc_html_e( 'Saved when you press Update. From this date on the group counts as ready to ship here; the shop itself (stock, visibility) does not change by itself.', 'fishotel-misc-plugin' ); ?></p>
+			<p class="fh-cr-metabox__muted"><?php esc_html_e( 'Saved when you press Update. From this day on the group counts as ready to ship here once it also stands in a Clean Room tank; the shop itself (stock, visibility) does not change by itself.', 'fishotel-misc-plugin' ); ?></p>
 		<?php endif; ?>
 
 		<?php if ( $fh_closed ) : ?>

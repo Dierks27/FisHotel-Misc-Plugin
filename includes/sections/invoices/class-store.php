@@ -918,7 +918,8 @@ class Store {
 	 *
 	 * @param int[] $stay_ids Tank group (Clean Room stay) ids.
 	 * @return array[] One row per group and invoice: stay_id, invoice_id, qty, who (the customer's
-	 *                 name, else the handle), date (site date it was published, Y-m-d or ''), url (its page here).
+	 *                 name, else the handle), customer_id and email (whose invoice it is: staff code only),
+	 *                 date (site date it was published, Y-m-d or ''), url (its page here).
 	 */
 	public function stay_holds( array $stay_ids ) {
 		$ids = self::ids( $stay_ids );
@@ -930,7 +931,7 @@ class Store {
 		$posts = isset( $wpdb->posts ) ? (string) $wpdb->posts : (string) $wpdb->prefix . 'posts';
 
 		$rows = $this->rows(
-			'SELECT l.stay_id, l.invoice_id, SUM(l.qty) AS qty, i.customer_name, i.handle, i.published_at FROM ' . self::table( 'invoice_lines' ) . ' l INNER JOIN ' . self::table( 'invoices' ) . ' i ON i.id = l.invoice_id INNER JOIN ' . $posts . " p ON p.ID = i.product_id WHERE l.kind = 'fish' AND l.stay_id IN (" . implode( ',', array_fill( 0, count( $ids ), '%d' ) ) . ") AND i.state = 'published' AND p.post_status = 'publish' GROUP BY l.stay_id, l.invoice_id ORDER BY l.invoice_id ASC",
+			'SELECT l.stay_id, l.invoice_id, SUM(l.qty) AS qty, i.customer_name, i.customer_id, i.customer_email, i.handle, i.published_at FROM ' . self::table( 'invoice_lines' ) . ' l INNER JOIN ' . self::table( 'invoices' ) . ' i ON i.id = l.invoice_id INNER JOIN ' . $posts . " p ON p.ID = i.product_id WHERE l.kind = 'fish' AND l.stay_id IN (" . implode( ',', array_fill( 0, count( $ids ), '%d' ) ) . ") AND i.state = 'published' AND p.post_status = 'publish' GROUP BY l.stay_id, l.invoice_id ORDER BY l.invoice_id ASC",
 			$ids
 		);
 
@@ -942,6 +943,9 @@ class Store {
 				'invoice_id' => (int) $row['invoice_id'],
 				'qty'        => (int) $row['qty'],
 				'who'        => '' !== $name ? $name : (string) ( isset( $row['handle'] ) ? $row['handle'] : '' ),
+				// Whose invoice it is, for staff code only (Systems tells Requests "held for this same customer").
+				'customer_id' => ! empty( $row['customer_id'] ) ? (int) $row['customer_id'] : 0,
+				'email'       => strtolower( trim( (string) ( isset( $row['customer_email'] ) ? $row['customer_email'] : '' ) ) ),
 				'date'       => self::site_date( isset( $row['published_at'] ) ? (string) $row['published_at'] : '' ),
 				'url'        => add_query_arg(
 					array(

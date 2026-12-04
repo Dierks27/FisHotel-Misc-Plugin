@@ -6488,7 +6488,11 @@ class Store {
 	 * @return array{live_total: int, ready_total: int, in_qt: array[], cleared: array[], next: array|null}
 	 */
 	public function product_facts( $product_id, $today, array $settings ) {
-		return self::facts_from_stays( $this->stays_for_product( $product_id, $today, $settings ) );
+		$stays = $this->stays_for_product( $product_id, $today, $settings );
+		if ( class_exists( Past_Due::class ) ) {
+			$stays = Past_Due::placed_from_store( $this, $stays ); // A temporary tank counts as what it is set up as.
+		}
+		return self::facts_from_stays( $stays );
 	}
 
 	/**
@@ -6532,10 +6536,14 @@ class Store {
 	 * else null) and whether it is for sale today, and 'next' — the stay
 	 * that can ship first: one for sale with fish left, else the one with
 	 * the earliest sale date (a stay without a date sorts last), then the
-	 * earliest check-in (an unknown one last). ready_total counts the fish
-	 * of every stay that is for sale, cleared or still in the Spa. A date
-	 * nobody knows (fish already here, added by hand) is null, as is its
-	 * day: a customer page never reads "unknown".
+	 * earliest check-in (an unknown one last). "For sale" is the ONE rule
+	 * every Systems screen follows (Reserve::sellable()): the Ready to ship
+	 * day has come AND the group stands in a Clean Room tank. ready_total
+	 * counts the fish of the groups that pass it — never fish still in the
+	 * Spa, whatever their day says — and 'next' prefers such a group; each
+	 * entry says so in 'ready' ('sale_ready' stays "its day has come").
+	 * A date nobody knows (fish already here, added by hand) is null, as is
+	 * its day: a customer page never reads "unknown".
 	 *
 	 * @param array[] $stays Hydrated stays (any status; closed ones and empty ones are skipped).
 	 * @return array{live_total: int, ready_total: int, in_qt: array[], cleared: array[], next: array|null}
@@ -6565,11 +6573,14 @@ class Store {
 				'sale_ready_date'  => $date,
 				'sale_date_source' => null !== $date && '' !== $source ? $source : null,
 				'sale_ready'       => ! empty( $stay['sale_ready'] ),
+				// The one rule: its day has come AND it stands in a Clean Room tank (stand_area where a screen placed a
+				// temporary tank, else its building's area).
+				'ready'            => ! empty( $stay['sale_ready'] ) && 'clean' === self::stands( $stay ),
 				'day'              => $stay['day'] ?? null,
 				'tank'             => (string) ( $stay['tank_path'] ?? '' ),
 			);
 			$facts['live_total'] += (int) $stay['qty_live'];
-			if ( $entry['sale_ready'] ) {
+			if ( $entry['ready'] ) {
 				$facts['ready_total'] += (int) $stay['qty_live'];
 			}
 			if ( 'cleared' === ( $stay['status'] ?? '' ) ) {
@@ -6580,7 +6591,15 @@ class Store {
 			$candidates[] = $entry;
 		}
 
-		usort( $candidates, array( self::class, 'ships_first' ) );
+		usort(
+			$candidates,
+			static function ( array $a, array $b ) {
+				if ( $a['ready'] !== $b['ready'] ) {
+					return $a['ready'] ? -1 : 1; // A group that is ready (in the Clean Room) before one whose day came in the Spa.
+				}
+				return self::ships_first( $a, $b );
+			}
+		);
 		if ( $candidates ) {
 			$first         = $candidates[0];
 			$facts['next'] = array(
@@ -6589,6 +6608,7 @@ class Store {
 				'sale_ready_date'  => $first['sale_ready_date'],
 				'sale_date_source' => $first['sale_date_source'],
 				'sale_ready'       => $first['sale_ready'],
+				'ready'            => $first['ready'],
 				'day'              => $first['day'],
 				'tank'             => $first['tank'],
 				'qty_live'         => $first['qty_live'],
@@ -6596,6 +6616,23 @@ class Store {
 		}
 
 		return $facts;
+	}
+
+	/**
+	 * Where a group's fish stand, as Reserve::where() reads it: 'clean',
+	 * 'spa', or '' when not known (a temporary tank read without its setup).
+	 *
+	 * @param array $stay stand_area, area.
+	 * @return string
+	 */
+	private static function stands( array $stay ) {
+		foreach ( array( 'stand_area', 'area' ) as $field ) {
+			$area = (string) ( $stay[ $field ] ?? '' );
+			if ( 'clean' === $area || 'spa' === $area ) {
+				return $area;
+			}
+		}
+		return '';
 	}
 
 	/* ============================================================== */

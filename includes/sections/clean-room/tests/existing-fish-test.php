@@ -487,7 +487,7 @@ check( 'the check-in in words, and the source', 'Received day unknown' === Admin
 $events = $store->events( 1 );
 check( 'the Events tab: "2 added as already here in Tank 121 (Received day unknown)" and "Finished QT (day not recorded)"', '2 added as already here in Tank 121 (Received day unknown)' === Admin::event_text( $events[0] ) && 'Finished QT (day not recorded)' === Admin::event_text( $events[1] ), Admin::event_text( $events[0] ) . ' / ' . Admin::event_text( $events[1] ) );
 $half = array( 'type' => 'arrival', 'qty' => 1, 'to_tank_number' => 111, 'source' => 'existing', 'note' => Replay::NOTE_ARRIVED_UNKNOWN . ' · split from #7' );
-check( 'the Events tab: a split half of fish already here "1 arrived in Tank 111 (Received day unknown)", never "added as already here"', '1 arrived in Tank 111 (Received day unknown)' === Admin::event_text( $half ), Admin::event_text( $half ) );
+check( 'the Events tab: a split half of fish already here "1 received into Tank 111 (Received day unknown)", never "added as already here"', '1 received into Tank 111 (Received day unknown)' === Admin::event_text( $half ), Admin::event_text( $half ) );
 $row = Admin::csv_row( $stay_clean );
 $hdr = array_flip( Admin::csv_header() );
 check( 'the CSV: the dates and the day empty, the state "finished QT (day not recorded)", the source "existing"', '' === $row[ $hdr['checkin_date'] ] && '' === $row[ $hdr['cleared_date'] ] && '' === $row[ $hdr['day'] ] && 'finished QT (day not recorded)' === $row[ $hdr['state'] ] && 'existing' === $row[ $hdr['source'] ] );

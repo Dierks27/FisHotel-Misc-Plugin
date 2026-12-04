@@ -2036,6 +2036,10 @@ class Reserve {
 			/* translators: %d: fish that still need identifying */
 			return $text . ' ' . sprintf( _n( '%d of them still needs identifying and may be a different fish — identify it (Fish groups tab or the phone), or set the stock on the product to match.', '%d of them still need identifying and may be different fish — identify them (Fish groups tab or the phone), or set the stock on the product to match.', $unknown, 'fishotel-misc-plugin' ), $unknown );
 		}
+		if ( $stock > $tanks && $quarantine >= $stock - $tanks ) {
+			// The fish in quarantine would cover it: sold ahead (on purpose, or by mistake) — never an order to undo it.
+			return $text . ' ' . __( 'If you put this fish on sale ahead on purpose, leave it: nothing needs doing. If not, lower the stock on the product to match.', 'fishotel-misc-plugin' );
+		}
 		if ( $stock > $tanks ) {
 			return $text . ' ' . __( 'Lower the stock on the product to match, or check that every fish of this kind is logged in its tank under this product.', 'fishotel-misc-plugin' );
 		}
