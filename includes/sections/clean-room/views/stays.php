@@ -157,7 +157,7 @@ $fh_table  = static function ( array $rows, $open ) use ( $today, $sizes, $fh_st
 							<button type="button" class="button button-small fh-cr-act" data-op="ready" aria-haspopup="dialog" data-default="<?php echo esc_attr( Admin::sale_prompt_default( $fh_stay ) ); ?>" data-batch="<?php echo esc_attr( (string) $fh_stay['batch_sale_date'] ); ?>"><?php esc_html_e( 'Ready to ship…', 'fishotel-misc-plugin' ); ?></button>
 							<button type="button" class="button button-small fh-cr-act" data-op="move" data-tank="<?php echo esc_attr( (string) $fh_stay['tank_number'] ); ?>"><?php esc_html_e( 'Move…', 'fishotel-misc-plugin' ); ?></button>
 							<?php if ( $fh_stay['product_id'] && Replay::is_date( $fh_stay['sale_ready_date'] ) ) : ?>
-								<button type="button" class="button button-small fh-cr-release" title="<?php esc_attr_e( 'Set the product\'s Coming Soon countdown to end on this ready-to-ship date', 'fishotel-misc-plugin' ); ?>"><?php esc_html_e( 'Coming Soon', 'fishotel-misc-plugin' ); ?></button>
+								<button type="button" class="button button-small fh-cr-release" title="<?php esc_attr_e( 'Set the product\'s Coming Soon countdown to end on this Ready to ship day', 'fishotel-misc-plugin' ); ?>"><?php esc_html_e( 'Coming Soon', 'fishotel-misc-plugin' ); ?></button>
 							<?php endif; ?>
 							<button type="button" class="button button-small fh-cr-identify-open<?php echo ! empty( $fh_stay['needs_id'] ) ? ' button-primary' : ''; ?>" data-stay="<?php echo esc_attr( $fh_stay['id'] ); ?>" data-size="<?php echo esc_attr( (string) $fh_stay['size_slug'] ); ?>" data-size-label="<?php echo esc_attr( (string) $fh_stay['size_label'] ); ?>" title="<?php esc_attr_e( 'Name the real fish and its size: this group and its fish order line are corrected together.', 'fishotel-misc-plugin' ); ?>"><?php echo esc_html( ! empty( $fh_stay['needs_id'] ) ? __( 'Identify…', 'fishotel-misc-plugin' ) : __( 'Correct fish…', 'fishotel-misc-plugin' ) ); ?></button>
 							<button type="button" class="button button-small fh-cr-fields-toggle"><?php esc_html_e( 'Edit', 'fishotel-misc-plugin' ); ?></button>
@@ -238,7 +238,7 @@ $fh_table  = static function ( array $rows, $open ) use ( $today, $sizes, $fh_st
 			</label>
 			<label class="fh-cr-filter fh-cr-filter--check">
 				<input type="checkbox" name="no_sale" value="1" <?php checked( ! empty( $filters['no_sale'] ) ); ?>>
-				<span><?php esc_html_e( 'No ready-to-ship date', 'fishotel-misc-plugin' ); ?></span>
+				<span><?php esc_html_e( 'No Ready to ship day', 'fishotel-misc-plugin' ); ?></span>
 			</label>
 			<label class="fh-cr-filter fh-cr-filter--check">
 				<?php if ( Past_Due::FILTER_RECORD === ( $filters['past_due'] ?? '' ) ) : // From the Today page's one line: the Finished QT days to record. ?>
@@ -322,32 +322,8 @@ $fh_table  = static function ( array $rows, $open ) use ( $today, $sizes, $fh_st
 		</details>
 	<?php endif; ?>
 
-	<?php
-	if ( Past_Due::FILTER_RECORD === ( $filters['past_due'] ?? '' ) ) {
-		/* translators: %d: open stays */
-		$fh_count = __( '%d groups in Clean Room tanks with no Finished QT day recorded · earliest Received first', 'fishotel-misc-plugin' );
-	} elseif ( Past_Due::FILTER_SUGGESTED === ( $filters['past_due'] ?? '' ) ) {
-		/* translators: %d: open stays */
-		$fh_count = __( '%d groups with no Ready to ship day, their suggested day passed · earliest Received first', 'fishotel-misc-plugin' );
-	} elseif ( ! empty( $filters['past_due'] ) ) {
-		/* translators: %d: open stays */
-		$fh_count = __( '%d groups past due (action needed) · earliest Received first', 'fishotel-misc-plugin' );
-	} elseif ( ! empty( $filters['needs_id'] ) ) {
-		/* translators: %d: open stays */
-		$fh_count = __( '%d groups in the tanks that need identifying · earliest Received first', 'fishotel-misc-plugin' );
-	} elseif ( ! empty( $filters['ready'] ) ) {
-		/* translators: %d: open stays */
-		$fh_count = __( '%d groups in the tanks that are ready today · earliest Received first', 'fishotel-misc-plugin' );
-	} elseif ( ! empty( $filters['no_sale'] ) ) {
-		/* translators: %d: open stays */
-		$fh_count = __( '%d groups in the tanks without a ready-to-ship date · earliest Received first', 'fishotel-misc-plugin' );
-	} else {
-		/* translators: %d: open stays */
-		$fh_count = __( '%d groups in the tanks · earliest Received first', 'fishotel-misc-plugin' );
-	}
-	?>
 	<p class="fh-cr-count">
-		<?php echo esc_html( sprintf( $fh_count, count( $stays ) ) ); ?>
+		<?php echo esc_html( Admin::groups_count_text( (array) $filters, count( $stays ) ) ); // "1 group", "2 groups". ?>
 		<?php if ( ! empty( $filters['tank'] ) ) : ?>
 			· <?php echo esc_html( sprintf( /* translators: %d: tank number */ __( 'tank %d only', 'fishotel-misc-plugin' ), (int) $filters['tank'] ) ); ?>
 			· <a href="<?php echo esc_url( Admin::page_url( 'stays' ) ); ?>"><?php esc_html_e( 'show every tank', 'fishotel-misc-plugin' ); ?></a>
@@ -376,6 +352,6 @@ $fh_table  = static function ( array $rows, $open ) use ( $today, $sizes, $fh_st
 	<?php endif; ?>
 
 	<p class="fh-cr-footnote">
-		<?php esc_html_e( 'One row is one group: fish of one kind that arrived together and share a tank. A group\'s days, in order: Received (the day it arrived) · Finished QT (the day it moved out of the Spa into a Clean Room tank) · Ready to ship (from this day its fish may be sold and shipped). Lost / Shipped / Count / Move… are written to the group\'s history (the counts can be corrected at any time — a customer\'s order itself is edited in WooCommerce). Finished QT… sets the day the group finished QT ("Still in QT" removes it). A group is ready to ship from its own date (Ready to ship…, the product page, or Dates on the phone), or else from its fish order\'s "Ready to ship" date (Fish orders tab); "Use the fish order\'s date" in Ready to ship… goes back to that one. Identify… / Correct fish… names the real fish and its size — the group, its fish order line (which keeps what the label said, for the mislabel stats) and the remembered box share are corrected with it; a fish nobody knows yet reads "??" and is marked "needs identifying". Edit corrects the species and the size the same way (one of the standard sizes, Settings → Sizes), and the Received date and the supplier fields. Coming Soon sets the product\'s Coming Soon countdown to end on the ready-to-ship date at 09:00. A mistake is undone from the History tab. The CSV guards every cell against spreadsheet formulas.', 'fishotel-misc-plugin' ); ?>
+		<?php esc_html_e( 'One row is one group: fish of one kind that arrived together and share a tank. A group\'s days, in order: Received (the day it arrived) · Finished QT (the day it moved out of the Spa into a Clean Room tank) · Ready to ship (from this day its fish may be sold and shipped). Lost / Shipped / Count / Move… are written to the group\'s history (the counts can be corrected at any time — a customer\'s order itself is edited in WooCommerce). Finished QT… sets the day the group finished QT ("Still in QT" removes it). A group is ready to ship from its own date (Ready to ship…, the product page, or Dates on the phone), or else from its fish order\'s "Ready to ship" date (Fish orders tab); "Use the fish order\'s date" in Ready to ship… goes back to that one. Identify… / Correct fish… names the real fish and its size — the group, its fish order line (which keeps what the label said, for the mislabel stats) and the remembered box share are corrected with it; a fish nobody knows yet reads "??" and is marked "needs identifying". Edit corrects the species and the size the same way (one of the standard sizes, Settings → Sizes), and the Received date and the supplier fields. Coming Soon sets the product\'s Coming Soon countdown to end on the Ready to ship day at 09:00. A mistake is undone from the History tab. The CSV guards every cell against spreadsheet formulas.', 'fishotel-misc-plugin' ); ?>
 	</p>
 </div>

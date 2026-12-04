@@ -267,7 +267,7 @@ class Sync {
 
 		Invoices::log(
 			'info',
-			sprintf( 'Invoice #%1$d (%2$s) was released: order #%3$d no longer pays it.', (int) $invoice['id'], (string) $invoice['title'], (int) $order_id ),
+			sprintf( 'Invoice #%1$d (%2$s) is not paid any more: order #%3$d no longer pays it.', (int) $invoice['id'], (string) $invoice['title'], (int) $order_id ),
 			array(
 				'invoice_id' => (int) $invoice['id'],
 				'order_id'   => (int) $order_id,

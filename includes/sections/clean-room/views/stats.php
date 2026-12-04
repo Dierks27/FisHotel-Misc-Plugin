@@ -219,8 +219,8 @@ $fh_group_table = static function ( array $groups, $label, $labels = false ) use
 				<div><dt><?php esc_html_e( 'Alive now', 'fishotel-misc-plugin' ); ?></dt><dd><?php echo esc_html( (int) $existing['live'] ); ?> <span class="fh-cr-sub fh-cr-sub--inline"><?php echo esc_html( sprintf( /* translators: %d: groups */ __( 'in %d groups', 'fishotel-misc-plugin' ), (int) $existing['open'] ) ); ?></span></dd></div>
 				<div><dt><?php esc_html_e( 'Shipped', 'fishotel-misc-plugin' ); ?></dt><dd><?php echo esc_html( (int) $existing['sold'] ); ?></dd></div>
 				<div><dt><?php esc_html_e( 'Lost', 'fishotel-misc-plugin' ); ?></dt><dd><?php echo esc_html( (int) $existing['lost'] ); ?></dd></div>
-				<div><dt><?php esc_html_e( 'Arrival date unknown (groups in tanks)', 'fishotel-misc-plugin' ); ?></dt><dd><?php echo esc_html( (int) $existing['no_arrival'] ); ?></dd></div>
-				<div><dt><?php esc_html_e( 'Finished QT, date unknown (groups in tanks)', 'fishotel-misc-plugin' ); ?></dt><dd><?php echo esc_html( (int) $existing['cleared_unknown'] ); ?></dd></div>
+				<div><dt><?php esc_html_e( 'Received day unknown (groups in tanks)', 'fishotel-misc-plugin' ); ?></dt><dd><?php echo esc_html( (int) $existing['no_arrival'] ); ?></dd></div>
+				<div><dt><?php esc_html_e( 'Finished QT, day not recorded (groups in tanks)', 'fishotel-misc-plugin' ); ?></dt><dd><?php echo esc_html( (int) $existing['cleared_unknown'] ); ?></dd></div>
 			</dl>
 			<p class="fishotel-misc-card-desc">
 				<?php

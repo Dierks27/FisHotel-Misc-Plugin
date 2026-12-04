@@ -91,7 +91,7 @@ foreach ( $stays as $fh_stay ) {
 					/* translators: 1: date, 2: tank path */
 					echo esc_html( sprintf( __( 'Next ready %1$s (%2$s).', 'fishotel-misc-plugin' ), Dates::us( $facts['next']['sale_ready_date'] ), $facts['next']['tank'] ) );
 				} else {
-					esc_html_e( 'No ready-to-ship date set yet, so none of these fish are for sale. Set it on their fish order (Systems → Fish orders → "Ready to ship"), or give one group its own date below.', 'fishotel-misc-plugin' );
+					esc_html_e( 'No Ready to ship day set yet, so none of these fish are for sale. Set it on their fish order (Systems → Fish orders → "Ready to ship"), or give one group its own day below.', 'fishotel-misc-plugin' );
 				}
 				?>
 			</p>
@@ -99,7 +99,7 @@ foreach ( $stays as $fh_stay ) {
 
 		<?php if ( $fh_open ) : ?>
 			<?php wp_nonce_field( $nonce_action, Admin::NONCE_PRODUCT_FIELD, false ); ?>
-			<p class="fh-cr-metabox__head"><?php esc_html_e( 'Ready-to-ship dates', 'fishotel-misc-plugin' ); ?></p>
+			<p class="fh-cr-metabox__head"><?php esc_html_e( 'Ready to ship days', 'fishotel-misc-plugin' ); ?></p>
 			<ul class="fh-cr-metabox__list fh-cr-metabox__sales">
 				<?php foreach ( $fh_open as $fh_stay ) : ?>
 					<?php
@@ -122,7 +122,7 @@ foreach ( $stays as $fh_stay ) {
 							<?php if ( ! empty( $fh_stay['batch_order_id'] ) ) : ?>
 								<a href="<?php echo esc_url( Admin_Workbook::order_url( (int) $fh_stay['batch_order_id'] ) ); ?>"><?php echo esc_html( (string) $fh_stay['batch_order_ref'] ); ?></a>
 							<?php else : ?>
-								<span class="fh-cr-metabox__muted" title="<?php esc_attr_e( 'This group was not received from a fish order (it was added by hand, on the phone, or imported), so there is no fish order to open. Its ready-to-ship date is set here.', 'fishotel-misc-plugin' ); ?>"><?php echo esc_html( in_array( (string) ( $fh_stay['source'] ?? '' ), array( '', 'order' ), true ) ? __( 'not from a fish order', 'fishotel-misc-plugin' ) : sprintf( /* translators: %s: where the group came from ("added by hand") */ __( 'not from a fish order (%s)', 'fishotel-misc-plugin' ), Admin::source_label( (string) $fh_stay['source'] ) ) ); ?></span>
+								<span class="fh-cr-metabox__muted" title="<?php esc_attr_e( 'This group was not received from a fish order (it was added by hand, on the phone, or imported), so there is no fish order to open. Its Ready to ship day is set here.', 'fishotel-misc-plugin' ); ?>"><?php echo esc_html( in_array( (string) ( $fh_stay['source'] ?? '' ), array( '', 'order' ), true ) ? __( 'not from a fish order', 'fishotel-misc-plugin' ) : sprintf( /* translators: %s: where the group came from ("added by hand") */ __( 'not from a fish order (%s)', 'fishotel-misc-plugin' ), Admin::source_label( (string) $fh_stay['source'] ) ) ); ?></span>
 							<?php endif; ?>
 							<?php if ( $fh_stay['tank_number'] ) : ?>
 								· <a href="<?php echo esc_url( Clean_Room::front_desk_url( (int) $fh_stay['tank_number'] ) ); ?>" target="_blank" rel="noopener"><?php echo esc_html( sprintf( /* translators: %d: tank number */ __( 'Tank %d', 'fishotel-misc-plugin' ), (int) $fh_stay['tank_number'] ) ); ?></a>
@@ -135,7 +135,7 @@ foreach ( $stays as $fh_stay ) {
 									/* translators: 1: check-in date, 2: fish alive */
 									? sprintf( __( 'Received %1$s · %2$d alive', 'fishotel-misc-plugin' ), Admin::checkin_text( $fh_stay ), (int) $fh_stay['qty_live'] )
 									/* translators: %d: fish alive */
-									: sprintf( __( 'Received date unknown · %d alive', 'fishotel-misc-plugin' ), (int) $fh_stay['qty_live'] )
+									: sprintf( __( 'Received day unknown · %d alive', 'fishotel-misc-plugin' ), (int) $fh_stay['qty_live'] )
 							);
 							?>
 							<?php if ( '' !== Admin::day_text( $fh_stay ) ) : ?>

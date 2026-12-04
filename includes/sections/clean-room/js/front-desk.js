@@ -382,7 +382,7 @@
 		return {
 			suggest: o.saleSuggested && o.saleSuggested !== picked ? fmt(get('suggestedOn', 'suggested %s'), usDate(o.saleSuggested)) : '',
 			remove: o.saleReadyManual ? (o.batchSaleDate ? fmt(get('useBatchDate', 'Use the fish order\'s date (%s)'), usDate(o.batchSaleDate)) : get('noOwnDate', 'No date')) : '',
-			hint: o.batchSaleDate ? fmt(get('readyBatch', 'Empty = its fish order\'s ready-to-ship date (%s).'), usDate(o.batchSaleDate)) : get('readyNone', 'Empty = no ready-to-ship date: its fish order has none yet (set it on the fish order: Systems → Fish orders → "Ready to ship").')
+			hint: o.batchSaleDate ? fmt(get('readyBatch', 'Empty = its fish order\'s Ready to ship day (%s).'), usDate(o.batchSaleDate)) : get('readyNone', 'Empty = no Ready to ship day: its fish order has none yet (set it on the fish order: Systems → Fish orders → "Ready to ship").')
 		};
 	}
 
@@ -404,11 +404,11 @@
 			out.short = fmt(get('readyOn', 'ready %s'), usDate(o.saleReadyDate));
 			out.text = out.short + ' · ' + (o.saleSource === 'own' ? get('saleOwn', 'this group\'s own date') : get('saleBatch', 'from its fish order'));
 		} else {
-			out.short = get('noSaleDate', 'No ready-to-ship date set yet');
+			out.short = get('noSaleDate', 'No Ready to ship day set yet');
 			out.text = out.short + (o.saleSuggested ? ' · ' + fmt(get('suggestedOn', 'suggested %s'), usDate(o.saleSuggested)) : '');
 		}
 		if (o.readyInSpa) {
-			out.warning = get('stillInSpa', 'ready date passed, still in QT');
+			out.warning = get('stillInSpa', 'Ready to ship day passed, still in the Spa');
 		}
 		return out;
 	}
@@ -466,7 +466,7 @@
 			out.day = get('dayUnknown', 'day ?');
 			out.arrived = get('arrivedUnknown', 'Received: unknown');
 			if (o.status === 'in_qt' && !o.unrecorded) {
-				out.treatment = get('treatUnknown', 'treatment day unknown — set the Received date');
+				out.treatment = get('treatUnknown', 'treatment day unknown — set the Received day');
 			}
 		} else {
 			out.day = (o.day === null || typeof o.day === 'undefined') ? '' : fmt(get('day', 'day %d'), o.day);
@@ -475,7 +475,7 @@
 		if (o.clearedDate) {
 			out.cleared = fmt(get('clearedOn', 'Finished QT %s'), usDate(o.clearedDate));
 		} else if (o.clearedUnknown) {
-			out.cleared = get('clearedUnknown', 'Finished QT: date unknown');
+			out.cleared = get('clearedUnknown', 'Finished QT: day not recorded');
 		}
 		return out;
 	}
@@ -969,7 +969,7 @@
 	}
 
 	/*
-	 * Whether the amber "ready date passed, still in QT" is shown: not
+	 * Whether the amber "Ready to ship day passed, still in the Spa" is shown: not
 	 * where the server's past-due rule (Past_Due) already says it in red
 	 * ("Ready to ship was due … — still in the Spa. …").
 	 */
@@ -2735,7 +2735,7 @@
 					act(fields);
 				})
 			]),
-			o.clearedUnknown ? el('p', { class: 'fh-fd-muted', text: t('clearedUnknown', 'Finished QT: date unknown') }) : null,
+			o.clearedUnknown ? el('p', { class: 'fh-fd-muted', text: t('clearedUnknown', 'Finished QT: day not recorded') }) : null,
 			o.clearedDate || o.clearedUnknown ? el('button', { type: 'button', class: 'fh-fd-chip fh-fd-chip--ghost', text: t('unsetDate', 'Still in QT'), on: { click: function () { act({ act: 'clear', tank: tk.number, stay_id: o.stayId, unset: 1, via: 'qr' }); } } }) : null
 		]));
 		// The suggestion (check-in + the setting) only fills the picker on a tap; Save writes it.

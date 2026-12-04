@@ -9,7 +9,7 @@
  *   (a) still in a Spa tank after its planned Clean Room move day
  *       (Line_Dates_Shop::plan_for(); a staff day no customer reads);
  *   (b) its Ready to ship day has come while it is still in a Spa tank
- *       (what was "ready date passed, still in QT");
+ *       (what was "Ready to ship day passed, still in the Spa");
  *   (c) no Ready to ship day set, and the suggested day has passed;
  *   (d) in a Clean Room tank with no Finished QT day on record — grouped
  *       into ONE Today line with a count.
@@ -357,7 +357,7 @@ $row_of     = static function ( $id ) use ( $stays_html ) {
 	return substr( $stays_html, $start, strpos( $stays_html, '</tr>', $from ) - $start );
 };
 check( 'the goby\'s row: marked past due, the ACTION NEEDED tag and what to do', 1 === preg_match( '/^<tr[^>]*class="[^"]*is-pastdue/', $row_of( $ids['a'] ) ) && false !== strpos( $row_of( $ids['a'] ), 'class="fh-cr-action"' ) && false !== strpos( $row_of( $ids['a'] ), 'Clean Room move was due 11-28-26 — still in the Spa. Move the fish to a Clean Room tank when they are ready; that records Finished QT.' ) );
-check( 'the tang\'s row: both days, and the red line replaces the old "ready date passed, still in QT" warning', false !== strpos( $row_of( $ids['ab'] ), 'Ready to ship was due 12-01-26 — still in the Spa.' ) && false === strpos( $row_of( $ids['ab'] ), '>ready date passed, still in QT<' ) );
+check( 'the tang\'s row: both days, and the red line replaces the old "Ready to ship day passed, still in the Spa" warning', false !== strpos( $row_of( $ids['ab'] ), 'Ready to ship was due 12-01-26 — still in the Spa.' ) && false === strpos( $row_of( $ids['ab'] ), '>Ready to ship day passed, still in the Spa<' ) );
 check( 'staff still read the real Clean Room day: the cardinal\'s row shows Finished QT 11-17-26', 1 === preg_match( '/<td class="fh-cr-date">11-17-26<\/td>/', $row_of( $ids['ok'] ) ), $row_of( $ids['ok'] ) );
 check( 'the cardinal\'s row: not marked', '' !== $row_of( $ids['ok'] ) && false === strpos( $row_of( $ids['ok'] ), 'is-pastdue' ) && false === strpos( $row_of( $ids['ok'] ), 'fh-cr-action' ) );
 check( 'the filter: a "Past due (action needed)" tick', 1 === preg_match( '/<input type="checkbox" name="past_due" value="1"[^>]*>\s*<span>Past due \(action needed\)<\/span>/', $stays_html ) );
@@ -392,11 +392,11 @@ $card_of = static function ( $number ) use ( $board ) {
 	return substr( $board, $start, $end - $start );
 };
 check( 'the counter: a red "5 past due" that opens the Fish groups tab filtered to them', 1 === preg_match( '/<a class="fh-cr-chip fh-cr-chip--pastdue" href="[^"]*tab=stays[^"]*past_due=1"[^>]*><strong>5<\/strong> past due<\/a>/', $board ) );
-check( 'the old amber "past their ready date, still in QT" counter is gone (now past due, the same red)', false === strpos( $board, 'past their ready date, still in QT' ) );
+check( 'the old amber "past their Ready to ship day, still in the Spa" counter is gone (now past due, the same red)', false === strpos( $board, 'past their Ready to ship day, still in the Spa' ) );
 check( 'tank 521 (the goby): the card marked past due', 1 === preg_match( '/^<div class="fh-cr-tank[^"]*is-pastdue/', $card_of( 521 ) ) );
 check( '… the ACTION NEEDED tag beside the IN QT badge, in the badge\'s own cell', 1 === preg_match( '/<span class="fh-cr-cardline__state">\s*<span[^>]*fh-cr-badge--in_qt[^>]*>in QT<\/span>.*?<span class="fh-cr-action"[^>]*>action needed<\/span>.*?<\/span>\s*<span class="fh-cr-cardline__notes">/s', $card_of( 521 ) ) );
 check( '… and under the line, what to do', false !== strpos( $card_of( 521 ), '<span class="fh-cr-pastdue">Clean Room move was due 11-28-26 — still in the Spa. Move the fish to a Clean Room tank when they are ready; that records Finished QT.</span>' ) );
-check( 'tank 522 (the tang): no amber "ready date passed" beside the red line', false !== strpos( $card_of( 522 ), 'Ready to ship was due 12-01-26 — still in the Spa.' ) && false === strpos( $card_of( 522 ), 'ready date passed, still in QT' ) );
+check( 'tank 522 (the tang): no amber "ready date passed" beside the red line', false !== strpos( $card_of( 522 ), 'Ready to ship was due 12-01-26 — still in the Spa.' ) && false === strpos( $card_of( 522 ), 'Ready to ship day passed, still in the Spa' ) );
 check( 'tank 123 (the two old fish): marked, "Record the Finished QT day"', 1 === preg_match( '/^<div class="fh-cr-tank[^"]*is-pastdue/', $card_of( 123 ) ) && false !== strpos( $card_of( 123 ), 'Record the Finished QT day.' ) );
 check( 'tank 221 (the cardinal) and 611 (the new blenny): not marked', '' !== $card_of( 221 ) && false === strpos( $card_of( 221 ), 'is-pastdue' ) && false === strpos( $card_of( 221 ), 'fh-cr-action' ) && false === strpos( $card_of( 611 ), 'is-pastdue' ) );
 check( 'tank 621 (the puffer, no Received day): not marked', false === strpos( $card_of( 621 ), 'is-pastdue' ) );

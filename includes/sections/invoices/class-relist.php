@@ -616,11 +616,13 @@ class Relist {
 
 				if ( 'spa' === (string) ( $stay['where'] ?? '' ) && $stay['open'] && (int) $stay['alive'] > 0 ) {
 					// The owner: fish are never for sale while in QT — only once they land in the Clean Room (no true head
-					// count before the move). Never ticked, never tickable, nothing counted against the stock.
+					// count before the move). Never ticked, never tickable, nothing counted against the stock. And nothing
+					// puts the fish on sale later either (the shop's stock only ever changes on a click), so the line says
+					// what to do then.
 					$row['why'] = null !== $stay['tank']
 						/* translators: %d: tank number */
-						? sprintf( __( 'Still in quarantine (tank %d) — it goes on sale when it moves to the Clean Room.', 'fishotel-misc-plugin' ), (int) $stay['tank'] )
-						: __( 'Still in quarantine — it goes on sale when it moves to the Clean Room.', 'fishotel-misc-plugin' );
+						? sprintf( __( 'Still in the Spa (tank %d): not for sale yet, so nothing is put back here. Once it stands in a Clean Room tank, raise the stock on its product yourself — nothing does that for you.', 'fishotel-misc-plugin' ), (int) $stay['tank'] )
+						: __( 'Still in the Spa: not for sale yet, so nothing is put back here. Once it stands in a Clean Room tank, raise the stock on its product yourself — nothing does that for you.', 'fishotel-misc-plugin' );
 					$rows[] = $row;
 					continue;
 				}

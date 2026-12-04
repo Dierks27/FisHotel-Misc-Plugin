@@ -833,13 +833,18 @@ check( '… and no product note says it was restored', false === strpos( fh_test
 $keep = Relist_Site::answer( array( 'invoice' => $t['id'], 'do' => 'keep', '_wpnonce' => nonce_of( $t['id'] ) ), USER );
 check( '… an old "No, leave the stock" too', empty( $keep['ok'] ) && array( $t['id'] => 'ask' ) === Relist::pending() );
 
-// F2. Fish still in quarantine (a Spa tank) are never ticked, and cannot be: they go on sale once they move to the Clean Room.
+// F2. Fish still in quarantine (a Spa tank) are never ticked, and cannot be. Nothing puts them on sale later either: the line says what to do.
 $t                            = fresh();
 $t['tanks']->groups[1]['where'] = 'spa'; // The Coral Goby's group stands in Spa tank 14.
 $rows                         = rows_by_name( Relist::ask( $t['store'], $t['shop'], $t['tanks'], $t['id'] ) );
 $goby                         = $rows['Test Coral Goby'] ?? array();
 check_same( 'F2: a line in a Spa tank: not ticked, cannot be ticked, nothing goes back', array( false, false, 0 ), array( $goby['ticked'] ?? null, $goby['can_tick'] ?? null, $goby['back'] ?? null ) );
-check_same( '… and says why, in the owner\'s rule', 'Still in quarantine (tank 14) — it goes on sale when it moves to the Clean Room.', $goby['why'] ?? '' );
+check_same( '… and says why and what to do: nothing puts a fish on sale by itself', 'Still in the Spa (tank 14): not for sale yet, so nothing is put back here. Once it stands in a Clean Room tank, raise the stock on its product yourself — nothing does that for you.', $goby['why'] ?? '' );
+$t['tanks']->groups[1]['tank'] = null;
+$no_tank                       = rows_by_name( Relist::ask( $t['store'], $t['shop'], $t['tanks'], $t['id'] ) )['Test Coral Goby'] ?? array();
+check_same( '… the same when its tank is not known', 'Still in the Spa: not for sale yet, so nothing is put back here. Once it stands in a Clean Room tank, raise the stock on its product yourself — nothing does that for you.', $no_tank['why'] ?? '' );
+check( '… and never promises that the fish goes on sale', false === stripos( ( $goby['why'] ?? '' ) . ( $no_tank['why'] ?? '' ), 'goes on sale' ) );
+$t['tanks']->groups[1]['tank'] = 14;
 check( '… a line in a Clean Room tank is ticked as before', ! empty( $rows['Test Clown Tang 2-3"']['ticked'] ) );
 answer_request( $t['id'], 'put', array( line_id( $t['store'], $t['id'], 'Test Coral Goby' ) ) );
 $GLOBALS['fh_wc']['products'][ $t['product'] ]['data']['status'] = 'trash';

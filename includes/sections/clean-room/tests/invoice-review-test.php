@@ -206,7 +206,7 @@ namespace {
 
 	$help = Reserve::state_words( 'invoiced' )['help'];
 	check( 'ON INVOICE (UNPAID) never says trashed fish are "for sale again", nor "withdrawn"', false === stripos( $help, 'for sale again' ) && false === stripos( $help, 'withdrawn' ) );
-	check_same( '… it says what happens to the shop', 'Every fish is on an invoice the customer has not paid yet. Once it is paid they show as reserved. If the invoice is moved to the Trash they show as ready again, but the shop\'s stock is not changed: raise it on the product if they are for sale.', $help );
+	check_same( '… it says what happens when the invoice is cancelled: you are asked, and the shop\'s stock changes only on a yes', 'Every fish is on an invoice the customer has not paid yet. Once it is paid they show as RESERVED. If the invoice is cancelled (moved to the Trash) you are asked whether its fish go back for sale: the shop\'s stock changes only when you say yes.', $help );
 	$board_view = (string) file_get_contents( FISHOTEL_MISC_PATH . 'includes/sections/clean-room/views/board.php' );
 	check( 'the Board\'s counter tooltip neither', false === stripos( $board_view, 'for sale again' ) && false === stripos( $board_view, 'withdrawn' ) );
 	check( 'the legend no longer says "checked in"', false === stripos( $board_view, 'checked in)' ) );

@@ -290,7 +290,7 @@ check_same( '… its product among them', array( 503 ), Public_Store::products_o
 /* ------------------------------------------------------------------ */
 echo "72. The Coming Soon reminder on a sale-date save\n";
 
-check_contains( 'a batch date on another day than the moment: the sentence is added', 'The Coming Soon countdown of Sunset Test Wrasse still ends Sat 12-05-26 9:00 AM: press Coming Soon on the Fish groups tab (Systems) to move it. Until you do, the shop starts selling it then, before its ready-to-ship date.', $out['message'] );
+check_contains( 'a batch date on another day than the moment: the sentence is added', 'The Coming Soon countdown of Sunset Test Wrasse still ends Sat 12-05-26 9:00 AM: press Coming Soon on the Fish groups tab (Systems) to move it. Until you do, the shop starts selling it then, before its Ready to ship day.', $out['message'] );
 $out = Admin_Workbook::sale_date_request( $store, array( 'order_id' => $order_id, '_wpnonce' => wp_create_nonce( Admin_Workbook::NONCE_SALE_DATE . $order_id ), 'op' => 'save', 'sale_date' => '2026-12-05' ), '2026-11-28' );
 check( 'the same day as the moment: nothing added', $out['ok'] && false === strpos( $out['message'], 'Coming Soon' ), $out['message'] );
 $out = Admin_Workbook::sale_date_request( $store, array( 'order_id' => $order_id, '_wpnonce' => wp_create_nonce( Admin_Workbook::NONCE_SALE_DATE . $order_id ), 'op' => 'clear' ), '2026-11-28' );

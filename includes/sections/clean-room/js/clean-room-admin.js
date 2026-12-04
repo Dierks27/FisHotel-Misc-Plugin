@@ -81,8 +81,8 @@
 			return {
 				title: titled(words.saleTitle || 'Ready to ship on'),
 				help: batch
-					? (words.saleHelpBatch || 'Pick this group\'s own ready-to-ship date, or use its fish order\'s date (%s).').replace('%s', us(batch))
-					: (words.saleHelpNone || 'Pick this group\'s own ready-to-ship date, or "No date" for none — its fish order has no date yet.'),
+					? (words.saleHelpBatch || 'Pick this group\'s own Ready to ship day, or use its fish order\'s date (%s).').replace('%s', us(batch))
+					: (words.saleHelpNone || 'Pick this group\'s own Ready to ship day, or "No date" for none — its fish order has no date yet.'),
 				value: isYmd(data.value) ? data.value : '',
 				min: isYmd(data.min) ? data.min : '',
 				max: isYmd(data.max) ? data.max : '',

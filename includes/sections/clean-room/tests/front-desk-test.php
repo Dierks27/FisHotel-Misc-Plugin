@@ -151,7 +151,7 @@ check( 'set again after an unset: honoured', Replay::add_days( $today, -1 ) === 
 $r = act( $store, 521, 'clear', array( 'stay_id' => 2 ) );
 check( 'no date → today, the toast says so', empty( $r['error'] ) && 'Ocellaris Clownfish finished QT today' === $r['message'] && $today === $store->stay( 2 )['cleared_date'] );
 $r = act( $store, 521, 'checkin', array( 'stay_id' => 2, 'date' => Replay::add_days( $today, 1 ) ) );
-check( 'a check-in in the future: refused', 'The Received date cannot be in the future.' === ( $r['error'] ?? '' ) );
+check( 'a check-in in the future: refused', 'The Received day cannot be in the future.' === ( $r['error'] ?? '' ) );
 $r = act( $store, 521, 'checkin', array( 'stay_id' => 2, 'date' => 'soon' ) );
 check( 'not a date: refused', 'That is not a date.' === ( $r['error'] ?? '' ) );
 $r = act( $store, 521, 'checkin', array( 'stay_id' => 2, 'date' => Replay::add_days( $today, -10 ) ) );
@@ -160,9 +160,9 @@ check( 'a check-in corrected: the note, the date, day 11, the SUGGESTED sale dat
 $r = act( $store, 521, 'undo', array( 'event_ids' => $r['event_ids'] ) );
 check( 'undone: back to the arrival\'s date (day 5)', empty( $r['error'] ) && 5 === $store->stay( 2, $today, $settings )['day'] );
 $r = act( $store, 521, 'ready', array( 'stay_id' => 2, 'date' => Replay::add_days( $today, 3 ) ) );
-check( 'an own ready-to-ship date set: "ready <date>", the note event, not for sale yet', 'Ocellaris Clownfish ready ' . \FisHotel\Misc\Dates::us( Replay::add_days( $today, 3 ) ) === ( $r['message'] ?? '' ) && 'sale_ready:' . Replay::add_days( $today, 3 ) === $store->last_event()['note'] && 1 === preg_match( '/^sale_ready:\d{4}-\d{2}-\d{2}$/', (string) $store->last_event()['note'] ) && false === $store->stay( 2, $today, $settings )['sale_ready'], json_encode( $r ) );
+check( 'an own Ready to ship day set: "ready <date>", the note event, not for sale yet', 'Ocellaris Clownfish ready ' . \FisHotel\Misc\Dates::us( Replay::add_days( $today, 3 ) ) === ( $r['message'] ?? '' ) && 'sale_ready:' . Replay::add_days( $today, 3 ) === $store->last_event()['note'] && 1 === preg_match( '/^sale_ready:\d{4}-\d{2}-\d{2}$/', (string) $store->last_event()['note'] ) && false === $store->stay( 2, $today, $settings )['sale_ready'], json_encode( $r ) );
 $r = act( $store, 521, 'ready', array( 'stay_id' => 2, 'date' => '' ) );
-check( 'the own date removed with no batch date: the toast says there is no sale date now and where to set one', 'Ocellaris Clownfish: no ready-to-ship date now, so not for sale — set one on its fish order' === ( $r['message'] ?? '' ) && null === $store->stay( 2, $today, $settings )['sale_ready_date'], json_encode( $r ) );
+check( 'the own date removed with no batch date: the toast says there is no sale date now and where to set one', 'Ocellaris Clownfish: no Ready to ship day now, so not for sale — set one on its fish order' === ( $r['message'] ?? '' ) && null === $store->stay( 2, $today, $settings )['sale_ready_date'], json_encode( $r ) );
 $r = act( $store, 521, 'ready', array( 'stay_id' => 2, 'date' => 'soon' ) );
 check( 'a sale date that is not a date: refused', 'That is not a date.' === ( $r['error'] ?? '' ) );
 

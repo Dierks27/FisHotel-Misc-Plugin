@@ -228,7 +228,7 @@ foreach ( $temp['slots'] as $fh_slot ) {
 							</span>
 						<?php endif; ?>
 						<?php if ( $fh_card['no_sale'] > 0 ) : ?>
-							<a class="fh-cr-tank__nosale" href="<?php echo esc_url( Admin::tank_stays_url( (int) $fh_tank['number'], true ) ); ?>"><?php echo esc_html( sprintf( /* translators: %d: groups in this tank without a sale date */ __( 'No ready-to-ship date set yet: %d', 'fishotel-misc-plugin' ), $fh_card['no_sale'] ) ); ?> &rarr;</a>
+							<a class="fh-cr-tank__nosale" href="<?php echo esc_url( Admin::tank_stays_url( (int) $fh_tank['number'], true ) ); ?>"><?php echo esc_html( sprintf( /* translators: %d: groups in this tank without a sale date */ __( 'No Ready to ship day set yet: %d', 'fishotel-misc-plugin' ), $fh_card['no_sale'] ) ); ?> &rarr;</a>
 						<?php endif; ?>
 						<a class="fh-cr-tank__link" href="<?php echo esc_url( Clean_Room::front_desk_url( (int) $fh_tank['number'] ) ); ?>" target="_blank" rel="noopener"><?php esc_html_e( 'Front Desk', 'fishotel-misc-plugin' ); ?> &rarr;</a>
 					</div>

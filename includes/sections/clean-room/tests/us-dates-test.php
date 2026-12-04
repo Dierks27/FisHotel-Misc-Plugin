@@ -121,7 +121,7 @@ $words = Admin::stay_date_words();
 check_same( 'the words of the pop-up calendar', array( 'clearedTitle', 'clearedHelp', 'clearedNone', 'saleTitle', 'saleHelpBatch', 'saleHelpNone', 'saleUseBatch', 'saleNone' ), array_keys( $words ) );
 check( '… none of them names a way to type a date', 0 === preg_match( '/YYYY|MM-DD|yyyy|Leave empty/i', implode( ' ', $words ) ) );
 check( '… "Not cleared" is the "no date" of Cleared…, "Use the batch date (…)" / "No date" of Sale date…', 'Still in QT' === $words['clearedNone'] && 'Use the fish order\'s date (%s)' === $words['saleUseBatch'] && 'No date' === $words['saleNone'] );
-check( '… the helpful sentence stayed, reworded', 'Pick this group\'s own ready-to-ship date, or use its fish order\'s date (%s).' === $words['saleHelpBatch'] && false !== strpos( $words['saleHelpNone'], 'its fish order has no date yet' ) );
+check( '… the helpful sentence stayed, reworded', 'Pick this group\'s own Ready to ship day, or use its fish order\'s date (%s).' === $words['saleHelpBatch'] && false !== strpos( $words['saleHelpNone'], 'its fish order has no date yet' ) );
 
 echo "2. The server takes the stored form only\n";
 check_same( 'a US-style date in a payload is not a date to the server', false, Replay::is_date( '12-04-26' ) );
@@ -154,8 +154,8 @@ check_same( 'a check-in date picked: the toast', 'Mock Clownfish received ' . Da
 check_same( '… the note event', 'checkin:' . $checkin, $store->last_event()['note'] );
 $r = fh_usd_act( $store, 521, 'ready', array( 'stay_id' => 1, 'date' => '' ) );
 check_same( '"No date" (an empty date, as before): the own date is removed', 'sale_ready:', $store->last_event()['note'] );
-check_same( '… and the toast says so', 'Blue Test Tang: no ready-to-ship date now, so not for sale — set one on its fish order', $r['message'] ?? '' );
-check_same( 'back to the batch date: the toast reads it US-style', 'Blue Test Tang back to its fish order\'s ready-to-ship date (10-25-26)', Front_Desk::ready_message( 'Blue Test Tang', '', array( 'batch_sale_date' => '2026-10-25' ) ) );
+check_same( '… and the toast says so', 'Blue Test Tang: no Ready to ship day now, so not for sale — set one on its fish order', $r['message'] ?? '' );
+check_same( 'back to the batch date: the toast reads it US-style', 'Blue Test Tang back to its fish order\'s Ready to ship day (10-25-26)', Front_Desk::ready_message( 'Blue Test Tang', '', array( 'batch_sale_date' => '2026-10-25' ) ) );
 fh_usd_act( $store, 521, 'ready', array( 'stay_id' => 1, 'date' => $sale ) );
 
 echo "4. The phone's screen payload keeps YYYY-MM-DD\n";
@@ -195,7 +195,7 @@ check( 'the Check-in cell reads 11-27-26', false !== strpos( $row1, '<td class="
 check( 'the Cleared cell reads 11-27-26', false !== strpos( $row1, '<td class="fh-cr-date">' . Dates::us( $cleared ) . '</td>' ) );
 check( 'a date cell never breaks at a hyphen (white-space: nowrap)', 1 === preg_match( '/\.fh-cr-date\s*\{\s*white-space:\s*nowrap;/', (string) file_get_contents( $section . '/css/clean-room-admin.css' ) ) );
 check( 'the On sale cell reads 11-27-26', 1 === preg_match( '#<td>\s*<span class="fh-cr-date">' . preg_quote( Dates::us( $sale ), '#' ) . '</span>\s*<span class="fh-cr-sub">this group&\#039;s own date</span>#', $row1 ) );
-check( 'a group with no date says so, with the suggestion US-style', false !== strpos( $row2, 'No ready-to-ship date set yet' ) && false !== strpos( $row2, 'suggested ' . Dates::us( $stay2['sale_ready_suggested'] ) ) );
+check( 'a group with no date says so, with the suggestion US-style', false !== strpos( $row2, 'No Ready to ship day set yet' ) && false !== strpos( $row2, 'suggested ' . Dates::us( $stay2['sale_ready_suggested'] ) ) );
 $text = trim( (string) preg_replace( '/\s+/', ' ', strip_tags( (string) preg_replace( '#<(script|style)\b.*?</\1>#s', '', $row1 . $row2 ) ) ) );
 check( 'the note under the table tells of the calendar, not of typing', false !== strpos( $html, 'Finished QT… sets the day the group finished QT (&quot;Still in QT&quot; removes it).' ) && false === strpos( $html, 'with nothing typed' ) && false === strpos( $html, 'empty removes it' ) );
 check( 'nothing a person reads in the rows is a year-first date', 0 === preg_match( '/\d{4}-\d{2}-\d{2}/', $text ), $text );
@@ -216,9 +216,9 @@ echo "7. The sentences a person reads\n";
 $words = Admin::sale_words( $stay1 );
 check_same( 'sale_words: text for reading, date for the calendar', array( 'ready ' . Dates::us( $sale ), $sale ), array( $words['text'], $words['date'] ) );
 check_same( 'checkin_text', Dates::us( $stay1['checkin_date'] ), Admin::checkin_text( $stay1 ) );
-check_same( 'the Events tab: a sale date', 'own sale date set to 05-20-26', Admin::event_text( array( 'type' => 'note', 'note' => 'sale_ready:2026-05-20' ) ) );
-check_same( 'the Events tab: a cleared date', 'cleared date set to 04-10-26', Admin::event_text( array( 'type' => 'clear', 'note' => 'cleared:2026-04-10' ) ) );
-check_same( 'the Events tab: a check-in date', 'check-in date set to 04-01-26', Admin::event_text( array( 'type' => 'note', 'note' => 'checkin:2026-04-01' ) ) );
+check_same( 'History: a Ready to ship day', 'Ready to ship day set to 05-20-26', Admin::event_text( array( 'type' => 'note', 'note' => 'sale_ready:2026-05-20' ) ) );
+check_same( 'History: a Finished QT day', 'Finished QT day set to 04-10-26', Admin::event_text( array( 'type' => 'clear', 'note' => 'cleared:2026-04-10' ) ) );
+check_same( 'History: a Received day', 'Received day set to 04-01-26', Admin::event_text( array( 'type' => 'note', 'note' => 'checkin:2026-04-01' ) ) );
 check_same( 'the Events tab: a note that only looks like one is left as typed', 'note: seen on 2026-04-01', Admin::event_text( array( 'type' => 'note', 'note' => 'seen on 2026-04-01' ) ) );
 $cell = Admin_Workbook::on_sale_cell( array( 'sale_date' => '2026-12-04' ), array() );
 check_same( 'the Fish orders "On sale" cell: text for reading, date stored', array( '12-04-26', '2026-12-04' ), array( $cell['text'], $cell['date'] ) );

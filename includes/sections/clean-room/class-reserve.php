@@ -1762,12 +1762,12 @@ class Reserve {
 			case 'cleared':
 				return array(
 					'label' => __( 'finished QT', 'fishotel-misc-plugin' ),
-					'help'  => __( 'Finished QT (quarantine): it is in a Clean Room tank, watched until its ready-to-ship date. Not for sale before that date.', 'fishotel-misc-plugin' ),
+					'help'  => __( 'Finished QT (quarantine): it is in a Clean Room tank, watched until its Ready to ship day. Not for sale before that day.', 'fishotel-misc-plugin' ),
 				);
 			case 'ready':
 				return array(
 					'label' => __( 'ready', 'fishotel-misc-plugin' ),
-					'help'  => __( 'Ready: its ready-to-ship date has come. Its fish that nobody has bought or put on an invoice are for sale.', 'fishotel-misc-plugin' ),
+					'help'  => __( 'Ready: its Ready to ship day has come and it stands in a Clean Room tank. Its fish that nobody has bought or put on an invoice can be sold and shipped.', 'fishotel-misc-plugin' ),
 				);
 			case 'reserved':
 				return array(
@@ -1777,7 +1777,7 @@ class Reserve {
 			case 'invoiced':
 				return array(
 					'label' => self::invoice_label(),
-					'help'  => __( 'Every fish is on an invoice the customer has not paid yet. Once it is paid they show as reserved. If the invoice is moved to the Trash they show as ready again, but the shop\'s stock is not changed: raise it on the product if they are for sale.', 'fishotel-misc-plugin' ),
+					'help'  => __( 'Every fish is on an invoice the customer has not paid yet. Once it is paid they show as RESERVED. If the invoice is cancelled (moved to the Trash) you are asked whether its fish go back for sale: the shop\'s stock changes only when you say yes.', 'fishotel-misc-plugin' ),
 				);
 			case 'closed':
 				return array(
@@ -1812,8 +1812,8 @@ class Reserve {
 	 */
 	public static function late_words() {
 		return array(
-			'label' => __( 'ready date passed, still in QT', 'fishotel-misc-plugin' ),
-			'help'  => __( 'Its ready-to-ship date has come but it is still in QT (a Spa tank). Move it to a Clean Room tank once its quarantine is done, or change its ready-to-ship date.', 'fishotel-misc-plugin' ),
+			'label' => __( 'Ready to ship day passed, still in the Spa', 'fishotel-misc-plugin' ),
+			'help'  => __( 'Its Ready to ship day has come but it is still in the Spa (IN QT). Move it to a Clean Room tank once its quarantine is done, or change its Ready to ship day.', 'fishotel-misc-plugin' ),
 		);
 	}
 

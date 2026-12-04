@@ -78,7 +78,7 @@ $fh_from_attr = Sizes::SOURCE_ATTRIBUTE === $fh_standard['source'];
 			<p class="fishotel-misc-card-desc"><?php esc_html_e( 'A group\'s three days: Received (the day it arrived), Finished QT (the day it moves from the Spa into the Clean Room; it can be changed per group) and Ready to ship. A group is ready to ship from the date you choose: its fish order\'s date ("Ready to ship" on the fish order, Fish orders tab) or its own date (the Systems box on the product page, or Dates on the phone). The number below never makes anything ready to ship: it is only the suggested date (Received + this many days) shown next to the date pickers, which a tap on "suggested …" fills in.', 'fishotel-misc-plugin' ); ?></p>
 
 			<div class="fh-cr-field fh-cr-field--row">
-				<label class="fh-cr-label" for="fh-cr-days"><?php esc_html_e( 'Suggested ready-to-ship date: days after Received (1–120)', 'fishotel-misc-plugin' ); ?></label>
+				<label class="fh-cr-label" for="fh-cr-days"><?php esc_html_e( 'Suggested Ready to ship day: days after Received (1–120)', 'fishotel-misc-plugin' ); ?></label>
 				<input type="number" id="fh-cr-days" class="fh-cr-input fh-cr-input--num" name="sale_ready_days" min="<?php echo esc_attr( Settings::SALE_READY_MIN ); ?>" max="<?php echo esc_attr( Settings::SALE_READY_MAX ); ?>" step="1" required value="<?php echo esc_attr( $settings['sale_ready_days'] ); ?>">
 			</div>
 			<div class="fh-cr-field fh-cr-field--row">

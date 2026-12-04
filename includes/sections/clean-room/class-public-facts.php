@@ -859,7 +859,7 @@ class Public_Facts {
 			case 'named':
 				return __( 'a group with this name has no product (link it on the Fish groups tab)', 'fishotel-misc-plugin' );
 			case 'checkin_unknown':
-				return __( 'the Received date of a group is not known', 'fishotel-misc-plugin' );
+				return __( 'the Received day of a group is not known', 'fishotel-misc-plugin' );
 			case 'not_cleared':
 				return __( 'a group in a Clean Room tank is not marked Finished QT', 'fishotel-misc-plugin' );
 			case 'cleared_no_date':
@@ -869,35 +869,35 @@ class Public_Facts {
 				return sprintf( __( 'a group finished QT on the day it was received (%s)', 'fishotel-misc-plugin' ), $d( 'checkin' ) );
 			case 'cleared_before_checkin':
 				/* translators: 1: cleared date, 2: check-in date */
-				return sprintf( __( 'a Finished QT date (%1$s) is before its Received date (%2$s)', 'fishotel-misc-plugin' ), $d( 'cleared' ), $d( 'checkin' ) );
+				return sprintf( __( 'a Finished QT day (%1$s) is before its Received day (%2$s)', 'fishotel-misc-plugin' ), $d( 'cleared' ), $d( 'checkin' ) );
 			case 'cleared_future':
 				/* translators: %s: date */
-				return sprintf( __( 'a Finished QT date (%s) is in the future', 'fishotel-misc-plugin' ), $d( 'cleared' ) );
+				return sprintf( __( 'a Finished QT day (%s) is in the future', 'fishotel-misc-plugin' ), $d( 'cleared' ) );
 			case 'went_back':
 				return __( 'a group went back to a QT (Spa) tank after it finished QT', 'fishotel-misc-plugin' );
 			case 'relaid':
 				return __( 'a tank a group was in after it finished QT has since been switched between QT and clean, so the records cannot say which water the fish were in', 'fishotel-misc-plugin' );
 			case 'sale_before_cleared':
 				/* translators: 1: sale date, 2: cleared date */
-				return sprintf( __( 'the ready-to-ship date %1$s is before the Finished QT date (%2$s)', 'fishotel-misc-plugin' ), $d( 'sale' ), $d( 'cleared' ) );
+				return sprintf( __( 'the Ready to ship day %1$s is before the Finished QT day (%2$s)', 'fishotel-misc-plugin' ), $d( 'sale' ), $d( 'cleared' ) );
 			case 'short':
 				/* translators: 1: sale date, 2: days, 3: check-in date */
-				return sprintf( __( 'the ready-to-ship date %1$s is fewer than %2$d days after Received (%3$s)', 'fishotel-misc-plugin' ), $d( 'sale' ), (int) $days, $d( 'checkin' ) );
+				return sprintf( __( 'the Ready to ship day %1$s is fewer than %2$d days after Received (%3$s)', 'fishotel-misc-plugin' ), $d( 'sale' ), (int) $days, $d( 'checkin' ) );
 			case 'moved_late_no_sale':
 				/* translators: 1: the day it moved into the Clean Room, 2: days, 3: check-in date */
-				return sprintf( __( 'no ready-to-ship date is set and the fish moved into the Clean Room on %1$s, more than %2$d days after Received (%3$s)', 'fishotel-misc-plugin' ), $d( 'cleared' ), (int) $days, $d( 'checkin' ) );
+				return sprintf( __( 'no Ready to ship day is set and the fish moved into the Clean Room on %1$s, more than %2$d days after Received (%3$s)', 'fishotel-misc-plugin' ), $d( 'cleared' ), (int) $days, $d( 'checkin' ) );
 			case 'cs_moved_late':
 				/* translators: 1: the day it moved into the Clean Room, 2: the countdown's end */
 				return sprintf( __( 'the fish moved into the Clean Room on %1$s, after the 14 days before the countdown ends began (it ends %2$s)', 'fishotel-misc-plugin' ), $d( 'cleared' ), $d( 'moment' ) );
 			case 'no_sale_old':
 				/* translators: %d: days */
-				return sprintf( __( 'no ready-to-ship date is set and the fish were received %d days ago or more', 'fishotel-misc-plugin' ), (int) $days );
+				return sprintf( __( 'no Ready to ship day is set and the fish were received %d days ago or more', 'fishotel-misc-plugin' ), (int) $days );
 			case 'not_released':
 				/* translators: %s: sale date */
-				return sprintf( __( 'not ready to ship yet (ready-to-ship date %s)', 'fishotel-misc-plugin' ), $d( 'sale' ) );
+				return sprintf( __( 'not ready to ship yet (Ready to ship day %s)', 'fishotel-misc-plugin' ), $d( 'sale' ) );
 			case 'not_released_new':
 				/* translators: %s: check-in date */
-				return sprintf( __( 'not ready to ship yet (no ready-to-ship date, received %s)', 'fishotel-misc-plugin' ), $d( 'checkin' ) );
+				return sprintf( __( 'not ready to ship yet (no Ready to ship day, received %s)', 'fishotel-misc-plugin' ), $d( 'checkin' ) );
 			case 'stock_above':
 				return __( 'the shop\'s stock is more than the unsold fish in clean tanks', 'fishotel-misc-plugin' );
 			case 'stock_unknown':
@@ -914,7 +914,7 @@ class Public_Facts {
 				return sprintf( __( 'the Coming Soon countdown ends %1$s, fewer than %2$d days after Received (%3$s)', 'fishotel-misc-plugin' ), $d( 'moment' ), (int) $days, $d( 'checkin' ) );
 			case 'cs_differ':
 				/* translators: 1: Coming Soon release, 2: sale date */
-				return sprintf( __( 'the Coming Soon countdown ends %1$s but this group\'s ready-to-ship date is %2$s', 'fishotel-misc-plugin' ), $d( 'moment' ), $d( 'sale' ) );
+				return sprintf( __( 'the Coming Soon countdown ends %1$s but this group\'s Ready to ship day is %2$s', 'fishotel-misc-plugin' ), $d( 'moment' ), $d( 'sale' ) );
 			case 'none':
 			case 'all_held':
 				return __( 'every fish of it in the tanks is already sold or held', 'fishotel-misc-plugin' );
@@ -970,7 +970,7 @@ class Public_Facts {
 			foreach ( (array) ( $why['groups'] ?? array() ) as $sale ) {
 				if ( $sale !== $m ) {
 					/* translators: 1: Coming Soon release, 2: sale date */
-					$line .= ' ' . sprintf( __( 'The Coming Soon countdown ended %1$s but this group\'s ready-to-ship date was %2$s.', 'fishotel-misc-plugin' ), Dates::us( $m ), Dates::us( $sale ) );
+					$line .= ' ' . sprintf( __( 'The Coming Soon countdown ended %1$s but this group\'s Ready to ship day was %2$s.', 'fishotel-misc-plugin' ), Dates::us( $m ), Dates::us( $sale ) );
 					break;
 				}
 			}
@@ -1108,19 +1108,19 @@ class Public_Facts {
 			case self::OBSERVATION:
 				if ( 'not_released' === $reason ) {
 					/* translators: %s: sale date */
-					return sprintf( __( 'no quarantine box: this fish can be bought but is not ready to ship yet (ready-to-ship date %s). Coming Soon is off.', 'fishotel-misc-plugin' ), Dates::us( (string) ( $data['sale'] ?? '' ) ) );
+					return sprintf( __( 'no quarantine box: this fish can be bought but is not ready to ship yet (Ready to ship day %s). Coming Soon is off.', 'fishotel-misc-plugin' ), Dates::us( (string) ( $data['sale'] ?? '' ) ) );
 				}
 				if ( 'sale_before_cleared' === $reason ) {
 					/* translators: 1: sale date, 2: the day it moved into the Clean Room */
-					return sprintf( __( 'no quarantine box, because the ready-to-ship date %1$s is before the Finished QT date (%2$s). Customers are never shown the day it moved, so the box stays off: set a new ready-to-ship date on or after %2$s and the box with real dates comes on that day.', 'fishotel-misc-plugin' ), Dates::us( (string) ( $data['sale'] ?? '' ) ), Dates::us( (string) ( $data['cleared'] ?? '' ) ) );
+					return sprintf( __( 'no quarantine box, because the Ready to ship day %1$s is before the Finished QT day (%2$s). Customers are never shown the day it moved, so the box stays off: set a new Ready to ship day on or after %2$s and the box with real dates comes on that day.', 'fishotel-misc-plugin' ), Dates::us( (string) ( $data['sale'] ?? '' ) ), Dates::us( (string) ( $data['cleared'] ?? '' ) ) );
 				}
 				if ( 'moved_late_no_sale' === $reason ) {
 					/* translators: 1: the reason, 2: the day it moved into the Clean Room */
-					return sprintf( __( 'no quarantine box, because %1$s. Customers are never shown the day it moved, so the box stays off: set a ready-to-ship date on or after %2$s and the box with real dates comes on that day.', 'fishotel-misc-plugin' ), self::reason_words( $reason, $data, $days ), Dates::us( (string) ( $data['cleared'] ?? '' ) ) );
+					return sprintf( __( 'no quarantine box, because %1$s. Customers are never shown the day it moved, so the box stays off: set a Ready to ship day on or after %2$s and the box with real dates comes on that day.', 'fishotel-misc-plugin' ), self::reason_words( $reason, $data, $days ), Dates::us( (string) ( $data['cleared'] ?? '' ) ) );
 				}
 				if ( 'not_released_new' === $reason ) {
 					/* translators: %s: check-in date */
-					return sprintf( __( 'no quarantine box: this fish can be bought but is not ready to ship yet (no ready-to-ship date, received %s). Coming Soon is off.', 'fishotel-misc-plugin' ), Dates::us( (string) ( $data['checkin'] ?? '' ) ) );
+					return sprintf( __( 'no quarantine box: this fish can be bought but is not ready to ship yet (no Ready to ship day, received %s). Coming Soon is off.', 'fishotel-misc-plugin' ), Dates::us( (string) ( $data['checkin'] ?? '' ) ) );
 				}
 				/* translators: %s: reason */
 				return sprintf( __( 'no quarantine box: this fish can be bought but is not ready to ship yet: %s.', 'fishotel-misc-plugin' ), self::reason_words( $reason, $data, $days ) );
@@ -1159,8 +1159,8 @@ class Public_Facts {
 	public static function differ_words( array $data ) {
 		$early = self::is_day( $data['moment'] ?? null ) && self::is_day( $data['sale'] ?? null ) && strcmp( (string) $data['moment'], (string) $data['sale'] ) < 0;
 		return $early
-			? __( 'Press Coming Soon on the Fish groups tab to move it. Until you do, the shop starts selling it when the countdown ends, before its ready-to-ship date.', 'fishotel-misc-plugin' )
-			: __( 'Press Coming Soon on the Fish groups tab to move it. Until you do, it stays Coming Soon until then, after its ready-to-ship date.', 'fishotel-misc-plugin' );
+			? __( 'Press Coming Soon on the Fish groups tab to move it. Until you do, the shop starts selling it when the countdown ends, before its Ready to ship day.', 'fishotel-misc-plugin' )
+			: __( 'Press Coming Soon on the Fish groups tab to move it. Until you do, it stays Coming Soon until then, after its Ready to ship day.', 'fishotel-misc-plugin' );
 	}
 
 	/**
@@ -1210,8 +1210,8 @@ class Public_Facts {
 			/* translators: 1: product name, 2: moment */
 			$out[] = sprintf( __( 'The Coming Soon countdown of %1$s still ends %2$s: press Coming Soon on the Fish groups tab (Systems) to move it.', 'fishotel-misc-plugin' ), '' !== $title ? $title : '#' . $product_id, self::moment_words( $ts, $tz ) )
 				. ' ' . ( strcmp( self::site_day( $ts, $tz ), (string) $sale_date ) < 0
-					? __( 'Until you do, the shop starts selling it then, before its ready-to-ship date.', 'fishotel-misc-plugin' )
-					: __( 'Until you do, it stays Coming Soon until then, after its ready-to-ship date.', 'fishotel-misc-plugin' ) );
+					? __( 'Until you do, the shop starts selling it then, before its Ready to ship day.', 'fishotel-misc-plugin' )
+					: __( 'Until you do, it stays Coming Soon until then, after its Ready to ship day.', 'fishotel-misc-plugin' ) );
 		}
 		return implode( ' ', $out );
 	}

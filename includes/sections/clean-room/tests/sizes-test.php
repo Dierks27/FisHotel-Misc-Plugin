@@ -260,7 +260,7 @@ check( 'an empty size clears it', true === $r['ok'] && null === $store->stay( $s
 $r = $edit( array( 'product_id' => 999, 'size_slug' => '1-2' ) );
 check( 'the older guards still stand: an unknown product is refused before anything is written', false === $r['ok'] && 400 === $r['status'] && 'No product has that ID.' === $r['message'] && null === $store->stay( $stay_id, $today, $settings )['size_slug'] );
 $r = $edit( array( 'checkin_date' => Replay::add_days( $today, 1 ), 'size_slug' => '1-2' ) );
-check( '…and a check-in in the future', false === $r['ok'] && 'The Received date cannot be in the future.' === $r['message'] && null === $store->stay( $stay_id, $today, $settings )['size_slug'] );
+check( '…and a check-in in the future', false === $r['ok'] && 'The Received day cannot be in the future.' === $r['message'] && null === $store->stay( $stay_id, $today, $settings )['size_slug'] );
 $events = $store->event_count();
 $r      = $edit( array( 'product_id' => 21, 'checkin_date' => Replay::add_days( $today, -2 ), 'size_slug' => '1-2', 'landed_cost' => '12.5' ) );
 $s      = $store->stay( $stay_id, $today, $settings );

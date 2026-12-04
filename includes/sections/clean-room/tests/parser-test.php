@@ -119,7 +119,7 @@ check( 'an unknown tank number needs a tank', in_array( 'to_tank', $r['needs'], 
 
 echo "5. Clear, count, note, copper\n";
 $r = p( 'clear the cardinals' );
-check( 'clear stay 7', 'clear' === $r['intent'] && 7 === $r['species']['stay_id'] && 'Pajama Cardinalfish in Tank 521 cleared today' === $r['summary'] );
+check( 'clear stay 7', 'clear' === $r['intent'] && 7 === $r['species']['stay_id'] && 'Pajama Cardinalfish in Tank 521 finished QT today' === $r['summary'] );
 check( '"are done" / "graduated"', 'clear' === p( 'the clowns are done' )['intent'] && 'clear' === p( 'graduated the pajamas' )['intent'] );
 $r = p( 'count five clowns' );
 check( 'count 5, stay 8', 'count' === $r['intent'] && 5 === $r['qty'] && 8 === $r['species']['stay_id'] && 'Count: 5 × Ocellaris Clownfish in Tank 521' === $r['summary'] );

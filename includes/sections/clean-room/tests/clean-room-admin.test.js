@@ -176,7 +176,7 @@ check( '… and one found by a near spelling only says so', '#31 · similar spel
 check( 'a fish of a fish order found by a near spelling: where it comes from, and that the spelling is only similar', 'on fish order 2026-9 · similar spelling' === helpers.suggestTag( { name: 'Golden Sample Tang', match: 'near', where: 'on fish order 2026-9' }, words ) && 'in tank 512 · similar spelling' === helpers.suggestTag( { name: 'x', match: 'near', where: 'in tank 512' } ) && 'on fish order 2026-9' === helpers.suggestTag( onOrder, words ) );
 
 console.log( '12. The Stays tab\'s pop-up calendar: what "Cleared…" and "Sale date…" ask (no date is typed any more)' );
-var stayWords = { clearedTitle: 'Finished QT on', clearedHelp: 'The day this group finished QT (moved out of the Spa into a Clean Room tank). "Still in QT" removes the date.', clearedNone: 'Still in QT', saleTitle: 'Ready to ship on', saleHelpBatch: 'Pick this group\'s own ready-to-ship date, or use its fish order\'s date (%s).', saleHelpNone: 'Pick this group\'s own ready-to-ship date, or "No date" for none — its fish order has no date yet.', saleUseBatch: 'Use the fish order\'s date (%s)', saleNone: 'No date' };
+var stayWords = { clearedTitle: 'Finished QT on', clearedHelp: 'The day this group finished QT (moved out of the Spa into a Clean Room tank). "Still in QT" removes the date.', clearedNone: 'Still in QT', saleTitle: 'Ready to ship on', saleHelpBatch: 'Pick this group\'s own Ready to ship day, or use its fish order\'s date (%s).', saleHelpNone: 'Pick this group\'s own Ready to ship day, or "No date" for none — its fish order has no date yet.', saleUseBatch: 'Use the fish order\'s date (%s)', saleNone: 'No date' };
 var page = { name: ' Blue Test Tang ', today: '2026-11-27', min: '2000-01-01', max: '2028-11-27' };
 function withPage( extra ) {
 	var out = {};
@@ -186,14 +186,14 @@ function withPage( extra ) {
 }
 var ask = helpers.stayDateAsk( 'ready', withPage( { value: '2026-12-04', batch: '2026-11-27' } ), stayWords );
 check( 'Ready to ship…: named after the group', 'Ready to ship on — Blue Test Tang' === ask.title );
-check( '… the helpful sentence stayed, the batch date in it US-style', 'Pick this group\'s own ready-to-ship date, or use its fish order\'s date (11-27-26).' === ask.help );
+check( '… the helpful sentence stayed, the batch date in it US-style', 'Pick this group\'s own Ready to ship day, or use its fish order\'s date (11-27-26).' === ask.help );
 check( '… it opens with the group\'s own date, in the stored form the calendar needs', '2026-12-04' === ask.value );
 check( '… the earliest and latest day, stored form', '2000-01-01' === ask.min && '2028-11-27' === ask.max );
 check( '… the "no date" button says what an empty answer meant: the batch date, US-style', 'Use the fish order\'s date (11-27-26)' === ask.clear );
 ask = helpers.stayDateAsk( 'ready', withPage( { value: '', batch: '2026-11-27' } ), stayWords );
 check( '… a group that follows its batch opens empty (a careless Save copies nothing over the batch date)', '' === ask.value && 'Use the fish order\'s date (11-27-26)' === ask.clear );
 ask = helpers.stayDateAsk( 'ready', withPage( { value: '2026-12-10', batch: '' } ), stayWords );
-check( '… no batch date yet: the sentence says so, the button is "No date", the suggestion is filled in', 'Pick this group\'s own ready-to-ship date, or "No date" for none — its fish order has no date yet.' === ask.help && 'No date' === ask.clear && '2026-12-10' === ask.value );
+check( '… no batch date yet: the sentence says so, the button is "No date", the suggestion is filled in', 'Pick this group\'s own Ready to ship day, or "No date" for none — its fish order has no date yet.' === ask.help && 'No date' === ask.clear && '2026-12-10' === ask.value );
 ask = helpers.stayDateAsk( 'clear', withPage( { cleared: '2026-11-20' } ), stayWords );
 check( 'Finished QT…: named after the group, with its sentence', 'Finished QT on — Blue Test Tang' === ask.title && stayWords.clearedHelp === ask.help );
 check( '… it opens with the group\'s cleared date', '2026-11-20' === ask.value );

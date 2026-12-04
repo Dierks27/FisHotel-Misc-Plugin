@@ -807,8 +807,8 @@ class Admin_Workbook {
 		$date    = (string) ( $batch['date'] ?? '' );
 		if ( 0 === $applies ) {
 			return 0 === (int) ( $batch['open'] ?? 0 )
-				? __( 'No group of this batch is in a tank now.', 'fishotel-misc-plugin' )
-				: __( 'Every group of this batch still in tanks has its own date (below).', 'fishotel-misc-plugin' );
+				? __( 'No group of this fish order is in a tank now.', 'fishotel-misc-plugin' )
+				: __( 'Every group of this fish order still in tanks has its own Ready to ship day (below).', 'fishotel-misc-plugin' );
 		}
 		if ( '' === $date ) {
 			/* translators: %d: groups */
@@ -1853,7 +1853,7 @@ class Admin_Workbook {
 		);
 
 		if ( ! current_user_can( Clean_Room::CAPABILITY ) ) {
-			$out['message'] = __( 'You do not have permission to change ready-to-ship dates.', 'fishotel-misc-plugin' );
+			$out['message'] = __( 'You do not have permission to change Ready to ship days.', 'fishotel-misc-plugin' );
 			return $out;
 		}
 		$nonce = isset( $raw['_wpnonce'] ) && is_scalar( $raw['_wpnonce'] ) ? (string) $raw['_wpnonce'] : '';
@@ -1891,7 +1891,7 @@ class Admin_Workbook {
 				$out['status']  = 400;
 				if ( Dates::in_years( $date ) ) {
 					/* translators: 1: the date picked, 2: latest date */
-					$out['message'] = sprintf( __( '%1$s is too far ahead: a ready-to-ship date can be %2$s at the latest. Nothing was changed.', 'fishotel-misc-plugin' ), Dates::us( $date ), Dates::us( Replay::sale_date_max( $today ) ) );
+					$out['message'] = sprintf( __( '%1$s is too far ahead: a Ready to ship day can be %2$s at the latest. Nothing was changed.', 'fishotel-misc-plugin' ), Dates::us( $date ), Dates::us( Replay::sale_date_max( $today ) ) );
 				} else {
 					$out['message'] = Dates::why_not( $date ) . ' ' . __( 'Nothing was changed.', 'fishotel-misc-plugin' );
 				}
@@ -1908,7 +1908,7 @@ class Admin_Workbook {
 			$out['ok']      = true;
 			$out['message'] = null === $new
 				/* translators: %s: order ref */
-				? sprintf( __( 'Order %s has no ready-to-ship date; nothing changed.', 'fishotel-misc-plugin' ), $ref )
+				? sprintf( __( 'Order %s has no Ready to ship day; nothing changed.', 'fishotel-misc-plugin' ), $ref )
 				/* translators: 1: order ref, 2: date */
 				: sprintf( __( 'Order %1$s is already ready to ship %2$s; nothing changed.', 'fishotel-misc-plugin' ), $ref, Dates::us( $new ) );
 			return $out;
@@ -1916,7 +1916,7 @@ class Admin_Workbook {
 
 		if ( ! $store->update_order_fields( $order_id, array( 'sale_date' => $new ) ) ) {
 			$out['status']  = 500;
-			$out['message'] = __( 'The ready-to-ship date could not be saved. Try again.', 'fishotel-misc-plugin' );
+			$out['message'] = __( 'The Ready to ship day could not be saved. Try again.', 'fishotel-misc-plugin' );
 			return $out;
 		}
 
@@ -1927,7 +1927,7 @@ class Admin_Workbook {
 			'info',
 			'clean-room',
 			// The sentence is read by a person in FisHotel Health → Log: MM-DD-YY. The stored dates are in the context below.
-			sprintf( 'Sale date of fish order %1$s changed by %2$s: %3$s → %4$s', $ref, $login, null !== $old ? Dates::us( $old ) : 'not set', null !== $new ? Dates::us( $new ) : 'not set' ),
+			sprintf( 'Ready to ship day of fish order %1$s changed by %2$s: %3$s → %4$s', $ref, $login, null !== $old ? Dates::us( $old ) : 'not set', null !== $new ? Dates::us( $new ) : 'not set' ),
 			array(
 				'order_id'   => $order_id,
 				'order_ref'  => $ref,
@@ -1945,7 +1945,7 @@ class Admin_Workbook {
 		$out['ok']      = true;
 		$out['message'] = null === $new
 			/* translators: 1: order ref, 2: the old date */
-			? sprintf( __( 'Order %1$s: ready-to-ship date removed (was %2$s). Its groups without their own date are not ready to ship until a date is set.', 'fishotel-misc-plugin' ), $ref, Dates::us( (string) $old ) )
+			? sprintf( __( 'Order %1$s: Ready to ship day removed (was %2$s). Its groups without their own day are not ready to ship until one is set.', 'fishotel-misc-plugin' ), $ref, Dates::us( (string) $old ) )
 			/* translators: 1: order ref, 2: date, 3: the old date or "not set" */
 			: sprintf( __( 'Order %1$s is ready to ship %2$s (was %3$s).', 'fishotel-misc-plugin' ), $ref, Dates::us( $new ), null !== $old ? Dates::us( $old ) : __( 'not set', 'fishotel-misc-plugin' ) );
 		if ( null !== $new ) {

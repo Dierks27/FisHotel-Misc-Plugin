@@ -230,7 +230,7 @@ class Holds {
 		}
 		$ready = Reserve::ready( $stay );
 		if ( empty( $stay['sale_ready'] ) ) {
-			return __( 'These fish are not ready to ship yet, so none can be held. Wait for their ready-to-ship date.', 'fishotel-misc-plugin' );
+			return __( 'These fish are not ready to ship yet, so none can be held. Wait for their Ready to ship day.', 'fishotel-misc-plugin' );
 		}
 		if ( ! Reserve::sellable( $stay ) ) {
 			// The one rule: ready = its day has come AND it stands in a Clean Room tank.

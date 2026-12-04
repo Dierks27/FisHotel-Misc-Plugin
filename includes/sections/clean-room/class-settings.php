@@ -440,7 +440,7 @@ class Settings {
 
 		$days = isset( $raw['sale_ready_days'] ) && is_scalar( $raw['sale_ready_days'] ) ? (int) $raw['sale_ready_days'] : self::DEFAULTS['sale_ready_days'];
 		if ( $days < self::SALE_READY_MIN || $days > self::SALE_READY_MAX ) {
-			$dropped[] = __( 'the suggested ready-to-ship date (days after Received) must be 1–120 (default 28 used)', 'fishotel-misc-plugin' );
+			$dropped[] = __( 'the suggested Ready to ship day (days after Received) must be 1–120 (default 28 used)', 'fishotel-misc-plugin' );
 			$days      = self::DEFAULTS['sale_ready_days'];
 		}
 

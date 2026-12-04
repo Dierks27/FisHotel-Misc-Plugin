@@ -93,10 +93,10 @@ $fh_temp_done = false;
 		<?php if ( ! empty( $totals['past_due'] ) ) : // ACTION NEEDED (Past_Due): a planned day has passed — a ready day come while still in the Spa included. Opens the Fish groups tab filtered to them. ?>
 			<a class="fh-cr-chip fh-cr-chip--pastdue" href="<?php echo esc_url( Past_Due::filter_url() ); ?>" title="<?php echo esc_attr( Past_Due::words()['help'] ); ?>"><strong><?php echo esc_html( (int) $totals['past_due'] ); ?></strong> <?php esc_html_e( 'past due', 'fishotel-misc-plugin' ); ?></a>
 		<?php elseif ( $totals['ready_in_spa'] > 0 ) : // Groups read without the past-due rule (never on this page): the old warning. ?>
-			<span class="fh-cr-chip fh-cr-chip--warn" title="<?php esc_attr_e( 'Their ready-to-ship date has come but they are still in QT (a Spa tank). Move them to a Clean Room tank once their quarantine is done, or change their ready-to-ship date.', 'fishotel-misc-plugin' ); ?>"><strong><?php echo esc_html( $totals['ready_in_spa'] ); ?></strong> <?php esc_html_e( 'past their ready date, still in QT', 'fishotel-misc-plugin' ); ?></span>
+			<span class="fh-cr-chip fh-cr-chip--warn" title="<?php esc_attr_e( 'Their Ready to ship day has come but they are still in the Spa (IN QT). Move them to a Clean Room tank once their quarantine is done, or change their Ready to ship day.', 'fishotel-misc-plugin' ); ?>"><strong><?php echo esc_html( $totals['ready_in_spa'] ); ?></strong> <?php esc_html_e( 'past their Ready to ship day, still in the Spa', 'fishotel-misc-plugin' ); ?></span>
 		<?php endif; ?>
 		<?php if ( $totals['no_sale_date'] > 0 ) : ?>
-			<a class="fh-cr-chip fh-cr-chip--muted" href="<?php echo esc_url( Admin::page_url( 'arrivals' ) ); ?>" title="<?php esc_attr_e( 'These groups are not ready to ship until they have a date. Set it on their fish order (Fish orders tab → "Ready to ship"), or give a group its own date on its product page.', 'fishotel-misc-plugin' ); ?>"><strong><?php echo esc_html( $totals['no_sale_date'] ); ?></strong> <?php esc_html_e( 'without a ready-to-ship date', 'fishotel-misc-plugin' ); ?></a>
+			<a class="fh-cr-chip fh-cr-chip--muted" href="<?php echo esc_url( Admin::page_url( 'arrivals' ) ); ?>" title="<?php esc_attr_e( 'These groups are not ready to ship until they have a Ready to ship day. Set it on their fish order (Fish orders tab → "Ready to ship"), or give a group its own day on its product page.', 'fishotel-misc-plugin' ); ?>"><strong><?php echo esc_html( $totals['no_sale_date'] ); ?></strong> <?php esc_html_e( 'without a Ready to ship day', 'fishotel-misc-plugin' ); ?></a>
 		<?php endif; ?>
 		<?php if ( $totals['needs_id'] > 0 ) : ?>
 			<a class="fh-cr-chip fh-cr-chip--warn" href="<?php echo esc_url( Admin::page_url( 'stays', array( 'needs_id' => '1' ) ) ); ?>" title="<?php esc_attr_e( 'Fish nobody knows yet (their name starts with ??). Name them with Identify… on the Fish groups tab, or on the phone.', 'fishotel-misc-plugin' ); ?>"><strong><?php echo esc_html( $totals['needs_id'] ); ?></strong> <?php echo esc_html( _n( 'needs identifying', 'need identifying', (int) $totals['needs_id'], 'fishotel-misc-plugin' ) ); ?></a>
@@ -241,7 +241,7 @@ $fh_temp_done = false;
 												<?php endif; ?>
 											<?php endif; ?>
 											<?php if ( $fh_card['no_sale'] > 0 ) : ?>
-												<a class="fh-cr-tank__nosale" href="<?php echo esc_url( Admin::tank_stays_url( (int) $fh_tank['number'], true ) ); ?>"><?php echo esc_html( sprintf( /* translators: %d: groups in this tank without a sale date */ __( 'No ready-to-ship date set yet: %d', 'fishotel-misc-plugin' ), $fh_card['no_sale'] ) ); ?> &rarr;</a>
+												<a class="fh-cr-tank__nosale" href="<?php echo esc_url( Admin::tank_stays_url( (int) $fh_tank['number'], true ) ); ?>"><?php echo esc_html( sprintf( /* translators: %d: groups in this tank without a sale date */ __( 'No Ready to ship day set yet: %d', 'fishotel-misc-plugin' ), $fh_card['no_sale'] ) ); ?> &rarr;</a>
 											<?php endif; ?>
 											<a class="fh-cr-tank__link" href="<?php echo esc_url( Clean_Room::front_desk_url( (int) $fh_tank['number'] ) ); ?>" target="_blank" rel="noopener"><?php esc_html_e( 'Front Desk', 'fishotel-misc-plugin' ); ?> &rarr;</a>
 										</div>

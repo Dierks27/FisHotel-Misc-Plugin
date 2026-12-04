@@ -336,9 +336,9 @@ class Front_Desk {
 			'day'         => __( 'day %d', 'fishotel-misc-plugin' ),
 			'inSince'     => __( 'Received %s', 'fishotel-misc-plugin' ),
 			'readyOn'     => __( 'ready %s', 'fishotel-misc-plugin' ),
-			'noSaleDate'  => __( 'No ready-to-ship date set yet', 'fishotel-misc-plugin' ),
+			'noSaleDate'  => __( 'No Ready to ship day set yet', 'fishotel-misc-plugin' ),
 			'suggestedOn' => __( 'suggested %s', 'fishotel-misc-plugin' ),
-			'stillInSpa'  => __( 'ready date passed, still in QT', 'fishotel-misc-plugin' ),
+			'stillInSpa'  => __( 'Ready to ship day passed, still in the Spa', 'fishotel-misc-plugin' ),
 			'saleOwn'     => __( 'this group\'s own date', 'fishotel-misc-plugin' ),
 			'saleBatch'   => __( 'from its fish order', 'fishotel-misc-plugin' ),
 			'clearedOn'   => __( 'Finished QT %s', 'fishotel-misc-plugin' ),
@@ -368,11 +368,11 @@ class Front_Desk {
 			'clearedDate' => __( 'Finished QT on', 'fishotel-misc-plugin' ),
 			'checkinDate' => __( 'Received on', 'fishotel-misc-plugin' ),
 			'readyDate'   => __( 'Ready to ship on (this group)', 'fishotel-misc-plugin' ),
-			'readyBatch'  => __( 'Empty = its fish order\'s ready-to-ship date (%s).', 'fishotel-misc-plugin' ),
+			'readyBatch'  => __( 'Empty = its fish order\'s Ready to ship day (%s).', 'fishotel-misc-plugin' ),
 			/* translators: %s: the batch's sale date */
 			'useBatchDate' => __( 'Use the fish order\'s date (%s)', 'fishotel-misc-plugin' ),
 			'noOwnDate'   => __( 'No date', 'fishotel-misc-plugin' ),
-			'readyNone'   => __( 'Empty = no ready-to-ship date: its fish order has none yet (set it on the fish order: Systems → Fish orders → "Ready to ship").', 'fishotel-misc-plugin' ),
+			'readyNone'   => __( 'Empty = no Ready to ship day: its fish order has none yet (set it on the fish order: Systems → Fish orders → "Ready to ship").', 'fishotel-misc-plugin' ),
 			'unsetDate'   => __( 'Still in QT', 'fishotel-misc-plugin' ),
 			'dates'       => __( 'Dates', 'fishotel-misc-plugin' ),
 			'tankNote'    => __( 'Tank note', 'fishotel-misc-plugin' ),
@@ -447,9 +447,9 @@ class Front_Desk {
 			'notClearedYet'  => __( 'Still in QT', 'fishotel-misc-plugin' ),
 			'cleanCounts'    => __( 'A fish in a Clean Room tank counts as finished QT.', 'fishotel-misc-plugin' ),
 			'arrivedUnknown' => __( 'Received: unknown', 'fishotel-misc-plugin' ),
-			'clearedUnknown' => __( 'Finished QT: date unknown', 'fishotel-misc-plugin' ),
+			'clearedUnknown' => __( 'Finished QT: day not recorded', 'fishotel-misc-plugin' ),
 			'dayUnknown'     => __( 'day ?', 'fishotel-misc-plugin' ),
-			'treatUnknown'   => __( 'treatment day unknown — set the Received date', 'fishotel-misc-plugin' ),
+			'treatUnknown'   => __( 'treatment day unknown — set the Received day', 'fishotel-misc-plugin' ),
 			'alreadyHere'    => __( 'added as already here', 'fishotel-misc-plugin' ),
 		);
 	}
@@ -1016,7 +1016,8 @@ class Front_Desk {
 
 	/**
 	 * The destination grid: area → buildings → tanks, empty tanks first,
-	 * the current tank flagged, buildings with a stay in QT flagged. The
+	 * the current tank flagged, buildings with a group whose badge reads
+	 * IN QT flagged (a Spa word: never a building of the Clean Room). The
 	 * temporary tanks are a group of their own: each slot says what it is
 	 * called ('title'), what is set up in it ('sub'), whether it is free
 	 * and whether it is a clean tank — a move of a quarantine group into
@@ -1045,7 +1046,20 @@ class Front_Desk {
 					if ( 'offline' === $tank['status'] ) {
 						continue;
 					}
-					$in_qt += (int) ( $tank['in_qt'] ?? 0 );
+					// IN QT is a Spa word: count the groups whose badge reads IN QT where they stand (Reserve::state()), not
+					// the stored status — a group in a Clean Room tank with no Finished QT day on record reads FINISHED QT,
+					// "day not recorded", and its building is never flagged "in QT".
+					foreach ( (array) ( $tank['occupants'] ?? array() ) as $stay ) {
+						if ( ! is_array( $stay ) ) {
+							continue;
+						}
+						if ( '' === (string) ( $stay['stand_area'] ?? '' ) ) {
+							$stay['stand_area'] = (string) Temp_Tanks::effective_area( $tank );
+						}
+						if ( 'in_qt' === Reserve::state( $stay )['shown'] ) {
+							$in_qt++;
+						}
+					}
 					$slot   = Layout::is_slot( $tank );
 					$setup  = $slot && ! empty( $tank['setup'] ) ? (array) $tank['setup'] : null;
 					$list[] = array(
@@ -1672,7 +1686,7 @@ class Front_Desk {
 			/* translators: %s: date */
 			$bits[] = sprintf( __( 'Finished QT %s', 'fishotel-misc-plugin' ), Dates::us( $answers['cleared'] ) );
 		} elseif ( $answers['cleared_unknown'] ) {
-			$bits[] = __( 'Finished QT: date unknown', 'fishotel-misc-plugin' );
+			$bits[] = __( 'Finished QT: day not recorded', 'fishotel-misc-plugin' );
 		} else {
 			$bits[] = __( 'still in QT', 'fishotel-misc-plugin' );
 		}
@@ -1964,13 +1978,13 @@ class Front_Desk {
 			}
 		}
 		if ( ! $ids ) {
-			return array( 'error' => __( 'The Finished QT date could not be recorded. Try again.', 'fishotel-misc-plugin' ) );
+			return array( 'error' => __( 'The Finished QT day could not be recorded. Try again.', 'fishotel-misc-plugin' ) );
 		}
 
 		$what = 1 === count( $stays ) ? $stays[0]['species'] : __( 'Everything here', 'fishotel-misc-plugin' );
 		if ( $unset ) {
 			/* translators: %s: species */
-			return array( 'message' => sprintf( __( '%s: Finished QT date removed (back to in QT)', 'fishotel-misc-plugin' ), $what ), 'event_ids' => $ids );
+			return array( 'message' => sprintf( __( '%s: Finished QT day removed (back to in QT)', 'fishotel-misc-plugin' ), $what ), 'event_ids' => $ids );
 		}
 
 		return array(
@@ -1998,7 +2012,7 @@ class Front_Desk {
 			return array( 'error' => Dates::why_not( $date ) );
 		}
 		if ( strcmp( $date, (string) $ctx['today'] ) > 0 ) {
-			return array( 'error' => __( 'The Received date cannot be in the future.', 'fishotel-misc-plugin' ) );
+			return array( 'error' => __( 'The Received day cannot be in the future.', 'fishotel-misc-plugin' ) );
 		}
 
 		$written = self::write( $ctx, $stay['id'], array( 'type' => 'note', 'note' => Replay::NOTE_CHECKIN . $date, 'event_at' => gmdate( 'Y-m-d H:i:s' ) ) );
@@ -2074,10 +2088,10 @@ class Front_Desk {
 			$text = sprintf( __( '%1$s ready %2$s', 'fishotel-misc-plugin' ), $species, Dates::us( $date ) );
 		} elseif ( '' !== $batch ) {
 			/* translators: 1: species, 2: the batch's sale date */
-			$text = sprintf( __( '%1$s back to its fish order\'s ready-to-ship date (%2$s)', 'fishotel-misc-plugin' ), $species, Dates::us( $batch ) );
+			$text = sprintf( __( '%1$s back to its fish order\'s Ready to ship day (%2$s)', 'fishotel-misc-plugin' ), $species, Dates::us( $batch ) );
 		} else {
 			/* translators: %s: species */
-			$text = sprintf( __( '%s: no ready-to-ship date now, so not for sale — set one on its fish order', 'fishotel-misc-plugin' ), $species );
+			$text = sprintf( __( '%s: no Ready to ship day now, so not for sale — set one on its fish order', 'fishotel-misc-plugin' ), $species );
 		}
 		if ( ! empty( $state['ready_in_spa'] ) ) {
 			$text .= ' · ' . Reserve::late_words()['label'];

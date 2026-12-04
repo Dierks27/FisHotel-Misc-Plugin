@@ -793,29 +793,29 @@ class Admin {
 				'fishotel_log',
 				'error',
 				'clean-room',
-				sprintf( 'The sale dates of product #%1$d could not be saved: %2$s', $post_id, $e->getMessage() ),
+				sprintf( 'The Ready to ship days of product #%1$d could not be saved: %2$s', $post_id, $e->getMessage() ),
 				array( 'product_id' => $post_id )
 			);
-			self::queue_sale_notice( array( __( 'The Systems ready-to-ship dates could not be saved (see FisHotel Health). The product itself was saved.', 'fishotel-misc-plugin' ) ), 'error' );
+			self::queue_sale_notice( array( __( 'The Systems Ready to ship days could not be saved (see FisHotel Health). The product itself was saved.', 'fishotel-misc-plugin' ) ), 'error' );
 			return false;
 		}
 
 		$lines = array();
 		if ( $result['events'] > 0 ) {
 			/* translators: %d: groups */
-			$lines[] = sprintf( _n( 'Systems: the ready-to-ship date of %d group was saved.', 'Systems: the ready-to-ship dates of %d groups were saved.', $result['events'], 'fishotel-misc-plugin' ), $result['events'] );
+			$lines[] = sprintf( _n( 'Systems: the Ready to ship day of %d group was saved.', 'Systems: the Ready to ship days of %d groups were saved.', $result['events'], 'fishotel-misc-plugin' ), $result['events'] );
 		}
 		foreach ( $result['invalid'] as $label ) {
 			/* translators: 1: the group (species, tank) and what was typed, 2: latest date */
-			$lines[] = sprintf( __( 'Systems: %1$s cannot be a ready-to-ship date (the latest is %2$s), so it was not saved and that group keeps its date. Pick an earlier day.', 'fishotel-misc-plugin' ), $label, Dates::us( Replay::sale_date_max( $today ) ) );
+			$lines[] = sprintf( __( 'Systems: %1$s cannot be a Ready to ship day (the latest is %2$s), so it was not saved and that group keeps the day it had. Pick an earlier day.', 'fishotel-misc-plugin' ), $label, Dates::us( Replay::sale_date_max( $today ) ) );
 		}
 		foreach ( $result['follows_batch'] as $row ) {
 			/* translators: 1: the group, 2: the batch's sale date, 3: fish order ref */
-			$lines[] = sprintf( __( 'Systems: %1$s follows its fish order\'s ready-to-ship date (%2$s) — change or clear it on fish order %3$s (Systems → Fish orders).', 'fishotel-misc-plugin' ), $row['label'], Dates::us( $row['date'] ), $row['ref'] );
+			$lines[] = sprintf( __( 'Systems: %1$s follows its fish order\'s Ready to ship day (%2$s) — change or clear it on fish order %3$s (Systems → Fish orders).', 'fishotel-misc-plugin' ), $row['label'], Dates::us( $row['date'] ), $row['ref'] );
 		}
 		foreach ( $result['failed'] as $label ) {
 			/* translators: %s: the group */
-			$lines[] = sprintf( __( 'Systems: the ready-to-ship date of %s could not be saved. Press Update again.', 'fishotel-misc-plugin' ), $label );
+			$lines[] = sprintf( __( 'Systems: the Ready to ship day of %s could not be saved. Press Update again.', 'fishotel-misc-plugin' ), $label );
 		}
 		if ( $result['changed'] ) {
 			$reminder = self::sale_reminder( $store ? $store : new Store(), $post_id, $result['changed'], $today );
@@ -1234,7 +1234,7 @@ class Admin {
 						break;
 					}
 					$ok  = $store->record_event( $stay_id, array_merge( $base, array( 'type' => 'note', 'note' => Replay::NOTE_SALE_READY . $date ) ), $today, $settings );
-					$msg = '' !== $date ? __( 'This group\'s own ready-to-ship date is saved.', 'fishotel-misc-plugin' ) : __( 'Own date removed: the fish order\'s ready-to-ship date applies.', 'fishotel-misc-plugin' );
+					$msg = '' !== $date ? __( 'This group\'s own Ready to ship day is saved.', 'fishotel-misc-plugin' ) : __( 'Own day removed: the fish order\'s Ready to ship day applies.', 'fishotel-misc-plugin' );
 					if ( $ok && ! empty( $stay['product_id'] ) ) {
 						// The product's Coming Soon moment is a copy: say so when it is on another day now.
 						$effective = '' !== $date ? $date : ( Replay::is_date( $stay['batch_sale_date'] ?? null ) ? (string) $stay['batch_sale_date'] : '' );
@@ -1483,13 +1483,13 @@ class Admin {
 		}
 		$checkin = isset( $raw['checkin_date'] ) ? Dates::field( sanitize_text_field( (string) $raw['checkin_date'] ) ) : ''; // A year typed as "26" (0026) is 2026.
 		if ( '' !== $checkin && ! Replay::is_date( $checkin ) ) {
-			return $refuse( __( 'The Received date is not a date.', 'fishotel-misc-plugin' ) );
+			return $refuse( __( 'The Received day is not a date.', 'fishotel-misc-plugin' ) );
 		}
 		if ( '' !== $checkin && $checkin !== (string) ( $stay['checkin_date'] ?? '' ) && ! Dates::in_years( $checkin ) ) {
 			return $refuse( Dates::why_not( $checkin ) ); // A new check-in in the year 1126: refused by name.
 		}
 		if ( '' !== $checkin && strcmp( $checkin, (string) $today ) > 0 ) {
-			return $refuse( __( 'The Received date cannot be in the future.', 'fishotel-misc-plugin' ) );
+			return $refuse( __( 'The Received day cannot be in the future.', 'fishotel-misc-plugin' ) );
 		}
 
 		// Who the fish is: a changed name or size is one correction — the order line follows.
@@ -1628,7 +1628,7 @@ class Admin {
 			wp_send_json_error( array( 'message' => __( 'This group is not linked to a product yet. Link it first: Edit → Product ID.', 'fishotel-misc-plugin' ) ), 400 );
 		}
 		if ( ! Replay::is_date( $stay['sale_ready_date'] ?? null ) ) {
-			wp_send_json_error( array( 'message' => __( 'This group has no ready-to-ship date yet. Set one first: Ready to ship…, its fish order (Systems → Fish orders) or the product page.', 'fishotel-misc-plugin' ) ), 400 );
+			wp_send_json_error( array( 'message' => __( 'This group has no Ready to ship day yet. Set one first: Ready to ship…, its fish order (Systems → Fish orders) or the product page.', 'fishotel-misc-plugin' ) ), 400 );
 		}
 
 		$product_id = (int) $stay['product_id'];
@@ -1884,8 +1884,8 @@ class Admin {
 			'clearedNone'   => __( 'Still in QT', 'fishotel-misc-plugin' ),
 			'saleTitle'     => __( 'Ready to ship on', 'fishotel-misc-plugin' ),
 			/* translators: %s: the batch's sale date */
-			'saleHelpBatch' => __( 'Pick this group\'s own ready-to-ship date, or use its fish order\'s date (%s).', 'fishotel-misc-plugin' ),
-			'saleHelpNone'  => __( 'Pick this group\'s own ready-to-ship date, or "No date" for none — its fish order has no date yet.', 'fishotel-misc-plugin' ),
+			'saleHelpBatch' => __( 'Pick this group\'s own Ready to ship day, or use its fish order\'s date (%s).', 'fishotel-misc-plugin' ),
+			'saleHelpNone'  => __( 'Pick this group\'s own Ready to ship day, or "No date" for none — its fish order has no date yet.', 'fishotel-misc-plugin' ),
 			/* translators: %s: the batch's sale date */
 			'saleUseBatch'  => __( 'Use the fish order\'s date (%s)', 'fishotel-misc-plugin' ),
 			'saleNone'      => __( 'No date', 'fishotel-misc-plugin' ),
@@ -2115,7 +2115,7 @@ class Admin {
 		if ( 'in_qt' !== (string) ( $stay['status'] ?? '' ) || empty( $stay['checkin_unknown'] ) ) {
 			return '';
 		}
-		return __( 'treatment day unknown — set the Received date', 'fishotel-misc-plugin' );
+		return __( 'treatment day unknown — set the Received day', 'fishotel-misc-plugin' );
 	}
 
 	/**
@@ -2146,7 +2146,7 @@ class Admin {
 	 * @return string
 	 */
 	public static function checkin_text( array $stay ) {
-		return Replay::is_date( $stay['checkin_date'] ?? null ) ? Dates::us( (string) $stay['checkin_date'] ) : __( 'Received date unknown', 'fishotel-misc-plugin' );
+		return Replay::is_date( $stay['checkin_date'] ?? null ) ? Dates::us( (string) $stay['checkin_date'] ) : __( 'Received day unknown', 'fishotel-misc-plugin' );
 	}
 
 	/**
@@ -2198,7 +2198,7 @@ class Admin {
 		);
 
 		if ( '' === $date ) {
-			$out['text'] = __( 'No ready-to-ship date set yet', 'fishotel-misc-plugin' );
+			$out['text'] = __( 'No Ready to ship day set yet', 'fishotel-misc-plugin' );
 			$suggested   = (string) ( $stay['sale_ready_suggested'] ?? '' );
 			if ( Replay::is_date( $suggested ) ) {
 				/* translators: %s: date */
@@ -2232,7 +2232,119 @@ class Admin {
 	}
 
 	/**
-	 * An event in plain words (pure).
+	 * The word on a History entry's coloured tag (pure): Received, Moved,
+	 * Lost, Shipped, Finished QT, Count, Note — never the stored type
+	 * ("arrival", "clear"). A fish its order took out reads "Shipped" /
+	 * "Back in the tank" (Reserve::type_label()); a note that sets a day
+	 * is tagged with that day ("Ready to ship", "Received"); the half a
+	 * split put in another tank reads "Split". A type this screen does
+	 * not know is shown as stored, never blank. Made when the page is
+	 * drawn: entries recorded long ago read in the same words.
+	 *
+	 * @param array $event type, qty, note.
+	 * @return string
+	 */
+	public static function event_tag( array $event ) {
+		$type = (string) ( $event['type'] ?? '' );
+		$note = (string) ( $event['note'] ?? '' );
+		$own  = Reserve::type_label( $event );
+		if ( '' !== $own ) {
+			return $own;
+		}
+		switch ( $type ) {
+			case 'arrival':
+				return 0 !== Replay::split_from( array( $event ) ) ? __( 'Split', 'fishotel-misc-plugin' ) : __( 'Received', 'fishotel-misc-plugin' );
+			case 'move':
+				return __( 'Moved', 'fishotel-misc-plugin' );
+			case 'loss':
+				return __( 'Lost', 'fishotel-misc-plugin' );
+			case 'sold':
+				return __( 'Shipped', 'fishotel-misc-plugin' );
+			case 'clear':
+				return __( 'Finished QT', 'fishotel-misc-plugin' );
+			case 'count':
+				return __( 'Count', 'fishotel-misc-plugin' );
+			case 'note':
+				if ( 0 === strpos( $note, Replay::NOTE_SALE_READY ) ) {
+					return __( 'Ready to ship', 'fishotel-misc-plugin' );
+				}
+				if ( 0 === strpos( $note, Replay::NOTE_CHECKIN ) ) {
+					return __( 'Received', 'fishotel-misc-plugin' );
+				}
+				return __( 'Note', 'fishotel-misc-plugin' );
+		}
+		return $type;
+	}
+
+	/**
+	 * Where a History or tank log entry came from, in words (pure) — the
+	 * small line under the name: "by hand" (a Systems screen), "on the
+	 * phone", "by voice", "from a fish order" (receiving it), "from the
+	 * workbook" (an import), "added as already here". '' when nothing is
+	 * stored; anything else as it is stored.
+	 *
+	 * @param string $source The entry's stored source.
+	 * @return string
+	 */
+	public static function event_source_label( $source ) {
+		switch ( (string) $source ) {
+			case 'manual':
+				return __( 'by hand', 'fishotel-misc-plugin' );
+			case 'qr':
+				return __( 'on the phone', 'fishotel-misc-plugin' );
+			case 'voice':
+				return __( 'by voice', 'fishotel-misc-plugin' );
+			case 'order':
+				return __( 'from a fish order', 'fishotel-misc-plugin' );
+			case 'import':
+				return __( 'from the workbook', 'fishotel-misc-plugin' );
+			case Store::SOURCE_EXISTING:
+				return __( 'added as already here', 'fishotel-misc-plugin' );
+		}
+		return (string) $source;
+	}
+
+	/**
+	 * The line above the Fish groups table (pure): "1 group in the tanks ·
+	 * earliest Received first" — one group, two groups — for the filter
+	 * that is on.
+	 *
+	 * @param array $filters past_due ('record' | 'suggested' | any), needs_id, ready, no_sale.
+	 * @param int   $count   Groups listed.
+	 * @return string
+	 */
+	public static function groups_count_text( array $filters, $count ) {
+		$count    = max( 0, (int) $count );
+		$past_due = (string) ( $filters['past_due'] ?? '' );
+		if ( Past_Due::FILTER_RECORD === $past_due ) {
+			/* translators: %d: groups listed */
+			$text = _n( '%d group in a Clean Room tank with no Finished QT day recorded · earliest Received first', '%d groups in Clean Room tanks with no Finished QT day recorded · earliest Received first', $count, 'fishotel-misc-plugin' );
+		} elseif ( Past_Due::FILTER_SUGGESTED === $past_due ) {
+			/* translators: %d: groups listed */
+			$text = _n( '%d group with no Ready to ship day, its suggested day passed · earliest Received first', '%d groups with no Ready to ship day, their suggested day passed · earliest Received first', $count, 'fishotel-misc-plugin' );
+		} elseif ( ! empty( $filters['past_due'] ) ) {
+			/* translators: %d: groups listed */
+			$text = _n( '%d group past due (action needed) · earliest Received first', '%d groups past due (action needed) · earliest Received first', $count, 'fishotel-misc-plugin' );
+		} elseif ( ! empty( $filters['needs_id'] ) ) {
+			/* translators: %d: groups listed */
+			$text = _n( '%d group in the tanks that needs identifying · earliest Received first', '%d groups in the tanks that need identifying · earliest Received first', $count, 'fishotel-misc-plugin' );
+		} elseif ( ! empty( $filters['ready'] ) ) {
+			/* translators: %d: groups listed */
+			$text = _n( '%d group in the tanks that is ready today · earliest Received first', '%d groups in the tanks that are ready today · earliest Received first', $count, 'fishotel-misc-plugin' );
+		} elseif ( ! empty( $filters['no_sale'] ) ) {
+			/* translators: %d: groups listed */
+			$text = _n( '%d group in the tanks without a Ready to ship day · earliest Received first', '%d groups in the tanks without a Ready to ship day · earliest Received first', $count, 'fishotel-misc-plugin' );
+		} else {
+			/* translators: %d: groups listed */
+			$text = _n( '%d group in the tanks · earliest Received first', '%d groups in the tanks · earliest Received first', $count, 'fishotel-misc-plugin' );
+		}
+		return sprintf( $text, $count );
+	}
+
+	/**
+	 * An event in plain words (pure) — the group's days in the shop's own
+	 * words (Received day, Finished QT day, Ready to ship day). Made from
+	 * the stored note when the page is drawn, so nothing stored changes.
 	 *
 	 * @param array $event Hydrated event.
 	 * @return string
@@ -2249,9 +2361,9 @@ class Admin {
 			case 'arrival':
 				if ( Store::SOURCE_EXISTING === (string) ( $event['source'] ?? '' ) && (int) $qty > 0 && 0 === Replay::split_from( array( $event ) ) ) {
 					// Added by hand: fish that were already here (a split half's arrival is not: it reads as any split's).
-					return sprintf( '%d added as already here%s%s', (int) $qty, '' !== $to ? ' in ' . $to : '', Replay::is_arrived_unknown( $event ) ? ' (arrival date unknown)' : '' );
+					return sprintf( '%d added as already here%s%s', (int) $qty, '' !== $to ? ' in ' . $to : '', Replay::is_arrived_unknown( $event ) ? ' (Received day unknown)' : '' );
 				}
-				return sprintf( '%d arrived%s%s%s', abs( (int) $qty ), '' !== $to ? ' in ' . $to : '', Replay::is_arrived_unknown( $event ) && (int) $qty > 0 ? ' (arrival date unknown)' : '', $undo );
+				return sprintf( '%d arrived%s%s%s', abs( (int) $qty ), '' !== $to ? ' in ' . $to : '', Replay::is_arrived_unknown( $event ) && (int) $qty > 0 ? ' (Received day unknown)' : '', $undo );
 			case 'loss':
 				$reason = '' !== $note && 0 !== strpos( $note, 'undo' ) ? ' (' . $note . ')' : '';
 				return sprintf( '%d lost%s%s', abs( null === $qty ? 1 : $qty ), $reason, $undo );
@@ -2269,23 +2381,23 @@ class Admin {
 				return sprintf( 'moved %s → %s%s%s', $from, $to, $why, $undo );
 			case 'clear':
 				if ( null !== $qty && $qty < 0 ) {
-					return 'cleared date removed' . $undo;
+					return 'Finished QT day removed' . $undo;
 				}
 				if ( Replay::is_cleared_unknown( $event ) ) {
-					return 'cleared (date unknown)' . $undo;
+					return 'Finished QT (day not recorded)' . $undo;
 				}
 				$date = Replay::note_date( $note, Replay::NOTE_CLEARED );
-				return ( '' !== $date ? 'cleared date set to ' . Dates::us( $date ) : 'cleared' ) . $undo; // The note keeps its stored date; the sentence reads 11-27-26.
+				return ( '' !== $date ? 'Finished QT day set to ' . Dates::us( $date ) : 'Finished QT' ) . $undo; // The note keeps its stored date; the sentence reads 11-27-26.
 			case 'count':
 				return sprintf( 'recount: %d%s', null === $qty ? 0 : $qty, $undo );
 			case 'note':
 				if ( 0 === strpos( $note, Replay::NOTE_SALE_READY ) ) {
 					$date = trim( substr( $note, strlen( Replay::NOTE_SALE_READY ) ) );
-					return '' !== $date ? 'own sale date set to ' . Dates::us( $date ) : 'own sale date removed (the fish order\'s sale date applies)';
+					return '' !== $date ? 'Ready to ship day set to ' . Dates::us( $date ) : 'own Ready to ship day removed (the fish order\'s day applies)';
 				}
 				if ( 0 === strpos( $note, Replay::NOTE_CHECKIN ) ) {
 					$date = trim( substr( $note, strlen( Replay::NOTE_CHECKIN ) ) );
-					return '' !== $date ? 'check-in date set to ' . Dates::us( $date ) : 'check-in date back to the arrival';
+					return '' !== $date ? 'Received day set to ' . Dates::us( $date ) : 'Received day back to the day it arrived';
 				}
 				if ( Identify::is_note( $note ) ) {
 					return $note; // "identified: ?? small wrasse → Lined Wrasse" reads as it is.

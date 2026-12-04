@@ -570,9 +570,9 @@ class Admin_Import {
 		$refs = implode( ', ', array_values( array_unique( array_map( 'strval', $refs ) ) ) );
 		return $done
 			/* translators: 1: groups, 2: order refs */
-			? sprintf( _n( 'Ready-to-ship dates: %1$d group in tanks has no ready-to-ship date yet, so it is not for sale — set "Ready to ship" on its fish order (Fish orders → %2$s), or a group\'s own date on its product page.', 'Ready-to-ship dates: %1$d groups in tanks have no ready-to-ship date yet, so they are not for sale — set "Ready to ship" on their fish orders (Fish orders → %2$s), or a group\'s own date on its product page.', $groups, 'fishotel-misc-plugin' ), $groups, $refs )
+			? sprintf( _n( 'Ready to ship days: %1$d group in tanks has no Ready to ship day yet, so it is not for sale — set "Ready to ship" on its fish order (Fish orders → %2$s), or a group\'s own day on its product page.', 'Ready to ship days: %1$d groups in tanks have no Ready to ship day yet, so they are not for sale — set "Ready to ship" on their fish orders (Fish orders → %2$s), or a group\'s own day on its product page.', $groups, 'fishotel-misc-plugin' ), $groups, $refs )
 			/* translators: 1: groups, 2: order refs */
-			: sprintf( _n( '%1$d group would be in tanks with no ready-to-ship date (the workbook carries none): after the import, set "Ready to ship" on its fish order (Fish orders → %2$s).', '%1$d groups would be in tanks with no ready-to-ship date (the workbook carries none): after the import, set "Ready to ship" on their fish orders (Fish orders → %2$s).', $groups, 'fishotel-misc-plugin' ), $groups, $refs );
+			: sprintf( _n( '%1$d group would be in tanks with no Ready to ship day (the workbook carries none): after the import, set "Ready to ship" on its fish order (Fish orders → %2$s).', '%1$d groups would be in tanks with no Ready to ship day (the workbook carries none): after the import, set "Ready to ship" on their fish orders (Fish orders → %2$s).', $groups, 'fishotel-misc-plugin' ), $groups, $refs );
 	}
 
 	/**
