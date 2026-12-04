@@ -265,7 +265,7 @@ class Relist_Site {
 				$out['ok']      = ! empty( $done['ok'] );
 				$out['message'] = (string) $done['message'];
 				$out['asked']   = isset( Relist::pending()[ $invoice_id ] );
-				self::remember_done( $out['message'], ! empty( $done['undo'] ) ? $invoice_id : 0 );
+				self::remember_done( $out['message'], ! empty( $done['undo'] ) ? $invoice_id : 0, $out['ok'] );
 			}
 		} catch ( \Throwable $e ) {
 			Invoices::log( 'error', 'Relist: a cancelled invoice could not be noted: ' . $e->getMessage(), array( 'invoice_id' => $invoice_id ) );
@@ -321,8 +321,9 @@ class Relist_Site {
 	 *
 	 * @param string $message What was done.
 	 * @param int    $undo    The invoice an "Undo" can be offered for.
+	 * @param bool   $ok      Whether it was done (false = refused: shown in red, never as a green "done").
 	 */
-	private static function remember_done( $message, $undo = 0 ) {
+	private static function remember_done( $message, $undo = 0, $ok = true ) {
 		$user = (int) get_current_user_id();
 		if ( $user <= 0 || '' === (string) $message ) {
 			return;
@@ -332,6 +333,7 @@ class Relist_Site {
 		$list[] = array(
 			'text' => (string) $message,
 			'undo' => (int) $undo,
+			'ok'   => (bool) $ok,
 		);
 		set_transient( self::DONE_TRANSIENT . $user, array_slice( $list, -5 ), 600 );
 	}
@@ -343,7 +345,7 @@ class Relist_Site {
 	 * @param array $result Relist::put_back() / leave() / take_off() / keep() / undo().
 	 */
 	public static function handle_done( array $result ) {
-		self::remember_done( (string) ( $result['message'] ?? '' ), (int) ( $result['undo'] ?? 0 ) );
+		self::remember_done( (string) ( $result['message'] ?? '' ), (int) ( $result['undo'] ?? 0 ), ! empty( $result['ok'] ) );
 	}
 
 	/**
@@ -407,6 +409,7 @@ class Relist_Site {
 			foreach ( $done as $item ) {
 				$text = is_array( $item ) ? (string) ( $item['text'] ?? '' ) : (string) $item;
 				$undo = is_array( $item ) ? (int) ( $item['undo'] ?? 0 ) : 0;
+				$ok   = ! is_array( $item ) || ! array_key_exists( 'ok', $item ) || ! empty( $item['ok'] );
 				$more = '';
 				if ( $undo > 0 ) {
 					try {
@@ -426,7 +429,8 @@ class Relist_Site {
 				}
 				$form = 0 === strpos( $more, '<form' );
 				// Room for the dismiss button on every admin page (this file's styles are not loaded on all of them).
-				echo '<div class="notice notice-success is-dismissible fh-relist-done" style="position:relative;padding-right:38px"><p>' . esc_html( $text ) . ( $form ? '' : $more ) . '</p>' . ( $form ? $more : '' ) . '</div>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- $more is built from escaped parts.
+				// A refusal ("Not undone…", "This invoice was restored…") is red: it must never look like something done.
+				echo '<div class="notice ' . ( $ok ? 'notice-success' : 'notice-error' ) . ' is-dismissible fh-relist-done" style="position:relative;padding-right:38px"><p>' . esc_html( $text ) . ( $form ? '' : $more ) . '</p>' . ( $form ? $more : '' ) . '</div>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- $more is built from escaped parts.
 			}
 		}
 

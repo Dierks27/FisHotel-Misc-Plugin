@@ -187,7 +187,9 @@ by hand on the product if it is wrong."* After an Undo the question
 waits again, as before the click, and the product gets a "Stock -1: Undo
 of the listing from cancelled invoice …" note. No Undo after *No*, after
 a restore, or once it was undone. On any other admin page the green line
-has no button, only *To undo this, open the invoice*.
+has no button, only *To undo this, open the invoice*. An answer that was
+refused (*Not undone…*, *This invoice was restored…*) is shown in a red
+line, never in the green one.
 
 **Every answer is checked again when it is applied** — a page left open
 is never trusted. *Put back* and *Leave* run only while the invoice is
@@ -497,8 +499,8 @@ form and no button elsewhere (one or three waiting), the Undo (the stock
 exactly as before, the question waits again, refused when a fish sold
 meanwhile with nothing changed, refused twice, forged, without the
 right, after "No" and after a restore; still exact after the stock was
-raised by hand), and the days written 12-03-26 in the site's own day;
-396 checks),
+raised by hand; a refusal shown in red, never green), and the days
+written 12-03-26 in the site's own day; 398 checks),
 `invoices-relist.test.js` (the dialog's answer on a Trash link, the
 ticks, the count, a double click, what each button answers; 21 checks)
 and

@@ -1336,6 +1336,12 @@ check_contains( '… says it may have been sold', 'sold', $undo['message'] );
 check_contains( '… says nothing was changed', 'Nothing was changed', $undo['message'] );
 check_contains( '… and what to do', 'Check the orders', $undo['message'] );
 check_same( '… the answer stays as it was (answered, 3 fish put back)', array( 'answered', 3 ), array( Relist::entry( $t['id'] )['state'], Relist::net( Relist::entry( $t['id'] ) ) ) );
+// What the next page shows for a refusal: never the green "done" look (seen on the throwaway site: a refused Undo in a green box).
+Relist_Site::handle_done( $undo );
+$line = notice_html( 'fishotel-misc-invoices' );
+check( 'a refused Undo is shown as a red line that says "Not undone", never as a green one', false !== strpos( $line, 'Not undone.' ) && 1 === preg_match( '/class="notice notice-error[^"]*fh-relist-done[^"]*"[^>]*><p>Not undone\./', $line ) && false === strpos( $line, 'notice-success' ), $line );
+Relist_Site::handle_done( array( 'ok' => true, 'message' => 'Put back for sale: Test Coral Goby +1 (shop stock 0 → 1).', 'undo' => 0 ) );
+check( '… and what was done stays green', false !== strpos( notice_html( 'fishotel-misc-invoices' ), 'class="notice notice-success' ) );
 
 // The shop's stock raised by hand since: the Undo still takes off exactly what the click added.
 $t = fresh();
