@@ -46,6 +46,12 @@ class Model {
 	const EXTRA_LINE_TONES   = array( 'todo', 'done', 'bad' );
 
 	/**
+	 * The day's pull count (the Systems section answers it): the Pull
+	 * today block at the top of the page (pull_block()).
+	 */
+	const PULL_FILTER = 'fishotel_today_pull';
+
+	/**
 	 * The headings the lines are shown under, in this order (a line's
 	 * `group`). A line with no group, or one not listed, goes under
 	 * EXTRA_LINE_OTHER at the end.
@@ -832,6 +838,34 @@ class Model {
 	 */
 	public static function place( $city, $state ) {
 		return Note::place( $city, $state );
+	}
+
+	/**
+	 * The Pull today block, cleaned (pure): what the Systems section
+	 * answered through `fishotel_today_pull` — on a day with fish to pull,
+	 * how many fish from how many tanks for how many boxes, how many are
+	 * not shipped yet, the fish whose tank is not known, and where the list
+	 * is. Null (no block at all) for anything else.
+	 *
+	 * @param mixed $raw What the filter returned.
+	 * @return array{text: string, left_text: string, unknown_text: string, url: string, done: bool}|null
+	 */
+	public static function pull_block( $raw ) {
+		if ( ! is_array( $raw ) || (int) ( $raw['fish'] ?? 0 ) <= 0 ) {
+			return null;
+		}
+		$text = is_scalar( $raw['text'] ?? null ) ? trim( (string) $raw['text'] ) : '';
+		$url  = is_scalar( $raw['url'] ?? null ) ? trim( (string) $raw['url'] ) : '';
+		if ( '' === $text || '' === $url ) {
+			return null;
+		}
+		return array(
+			'text'         => $text,
+			'left_text'    => is_scalar( $raw['left_text'] ?? null ) ? trim( (string) $raw['left_text'] ) : '',
+			'unknown_text' => is_scalar( $raw['unknown_text'] ?? null ) ? trim( (string) $raw['unknown_text'] ) : '',
+			'url'          => $url,
+			'done'         => (int) ( $raw['left'] ?? 0 ) <= 0,
+		);
 	}
 
 	/**

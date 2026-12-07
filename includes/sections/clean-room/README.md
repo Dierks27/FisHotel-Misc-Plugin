@@ -1661,7 +1661,8 @@ Three steps for an order, nothing logged by hand:
   not-found list). Inverts in no tank are named apart, quietly.
   It is the same orders and the same fish (refunds netted, "not
   available" left out) as the Batch Manager's printed pick list for that
-  day — which does not name the tank yet (a later Batch release). **A
+  day — which names the tank beside each fish from Batch Manager 10.40.2
+  on (*Pull today up front*, below). **A
   list to work from, not a thing to tick**: nothing is written from it
   but the owner's corrections below.
 - **Shipped — by itself.** A reserved line has **left** when a
@@ -3788,6 +3789,86 @@ $facts = apply_filters( 'fishotel_cleanroom_public_facts', null, $product_id );
 // a variation's size value → its key in 'sizes':
 $key = fishotel_cleanroom_size_key( $size_value ); // Sizes::slug(): '2 - 3.5"' → '2-3-5'
 ```
+
+**`fishotel_cleanroom_stay_sizes( array $stay_ids )`** (0.46.28) — the
+product and size of tank groups by id: stay id → `product_id` (0 without
+one), `size_slug` ('' without one). One query for every id asked, read only;
+an empty array while the section is switched off or its tables are not
+there. The Packing section asks it for a fish reserved from a group
+(`_fh_stay`) whose order line has no shop product (a fish of a paid invoice),
+so the fish gets the bag of its group's size.
+
+### Pull today up front (0.46.28.1)
+
+**On the To do tab**, on a day with fish to pull (`Reserve::pull()` has
+fish), *Pull today* is the **first block** of the tab — under the tabs,
+above the count of things to do, the copper flags and every water system.
+Its words, rows and buttons are exactly as before; the block carries the
+id `fh-pull-today` (`Todo::PULL_ANCHOR`) so a link can open it directly. On
+a day with nothing to pull ("No fish ship today.", or only the fish not
+found) it stays where it always was.
+
+**For the Today page**, `Todo::summary()` (and so
+`fishotel_cleanroom_todo()`) gains `pull` on such a day only — every other
+day its shape is as before: `Reserve::pull_count()` — `fish`, `tanks`
+(the tanks they come out of), `boxes` (a combined box once: `Reserve::pull()`
+now counts `boxes` from each line's `box`, the combined box an order is
+inside — `Ship_Lines::head()['box']`; a list kept from before counts its
+orders), `left` (not shipped yet: nothing on the list is ticked by hand, a
+fish leaves it when its order ships), `unknown` (fish not shipped yet with
+no tank known) — with `text` ("8 fish from 3 tanks for 3 boxes"),
+`left_text` ("6 not shipped yet" / "All shipped"), `unknown_text` ("1 fish
+has no known tank. Open the pull list and, under "It is in a tank
+already", pick its tank." / '') and `url` (the To do tab + `#fh-pull-today`). The Today page
+reads it through `apply_filters( 'fishotel_today_pull', null )`
+(`Clean_Room::filter_today_pull()`: null for a user without the To do
+tab's capability, `manage_woocommerce`). The To do count is worked out
+once per request (`todo_summary()` keeps it): the Today page's line and
+its block share one read.
+
+**`fishotel_cleanroom_line_tanks( array $items )`** — where is this order
+line's fish? For many order lines at once (WC_Order_Item objects: their
+details are already loaded, nothing is read for them; or item ids: their
+`_fh_stay` read in ONE query of `woocommerce_order_itemmeta`, the same
+table for both ways a shop stores orders), from each line's reservation
+and the groups (`Store::stay_tanks()`: one query of stays → tanks →
+buildings for every group asked) and the number of buildings
+(`Store::building_count()`: the clean-room buildings in use — not one
+marked "coming soon" or offline, not a quarantine or temporary-tank
+building; a sold fish is only ever reserved in a clean tank). Works
+for any ship day: a line's reservation is on the line, not on today's
+list.
+
+```
+[ 'buildings' => 2,                                      // name the building only when > 1
+  'lines'     => [ 4711 => [ 'tanks' => [ [ 'building' => 'Building 1', 'building_id' => 1, 'tank' => 121, 'qty' => 2 ],
+                                          [ 'building' => 'Building 2', 'building_id' => 2, 'tank' => 204, 'qty' => 1 ] ],
+                             'fish'  => 3,                // fish of the line with a known tank
+                             'held'  => [ [ ... 'tank' => 204, 'qty' => 1 ], [ ... 'tank' => 121, 'qty' => 2 ] ] ],
+                   4712 => [ 'tanks' => [], 'fish' => 0, 'held' => [] ] ] ]   // no reservation, or its group is gone
+```
+
+`held` is the line's reservation group by group **in the order it was
+made** (`Reserve::line_held()`, pure; a group that is gone or has no tank
+is tank 0). Pull today places the fish still shipping in that order
+(`Reserve::trim()`): when a fish is refunded, the first ones in `held` are
+the ones to pull. The Batch pick list takes its fish from the top of
+`held` and prints them in the order of `tanks`, so both lists name the
+same tank.
+
+Every line asked is in `lines`; the caller knows which lines are fish and
+how many still ship (the Batch pick list prints "Tank not known" for the
+rest). Tanks are building by building, then tank by tank; two groups in
+one tank are one entry (`Reserve::line_tanks()`, pure); a group whose tank
+was removed is not listed. Kept for the request (lines, groups, the
+building count): asking again reads nothing. **Never a write.** Null while
+the section is switched off, while *Reserve sold fish in their tank* is
+off, when the tables are not there, for anything that is not a list, and
+on any error. Also `apply_filters( 'fishotel_cleanroom_line_tanks', null,
+$items )`. Not covered: the fish of an invoice kept as ONE line (their
+reservations are `_fh_stay_<n>`; the pick list lists those fish from the
+invoice's snapshot, not as lines) — they get no tank and no "Tank not
+known".
 
 **The switch.** Clean Room → Settings → **Show real quarantine dates on
 fish pages** — **off after the update**. Off, the function answers null and

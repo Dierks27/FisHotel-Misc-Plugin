@@ -171,9 +171,13 @@ What the owner can do:
 - **Close** — with a reason. "Settled with the customer directly" counts
   the fish as no longer owed, like an answer; "not a real loss" does not.
 - **Open a case** by hand — from the *Open a case* tab (type an order
-  number, pick the line and how many), or from the link under each line
-  on the WooCommerce order screen (*Lost this fish? Open a case…*). A
-  case opened by hand is never sent by itself.
+  number, pick the line and how many), or from the link under each fish
+  line on the WooCommerce order screen (*Lost this fish? Open a case…*). A
+  case opened by hand is never sent by itself. Since 0.46.28 the link is
+  shown only under lines that are fish by the Packing box's rule
+  (`fishotel_packing_is_fish_line()`) — never under a free sticker, a
+  credit or other goods. A case a line already has is shown under it
+  whatever the rule says; only the link is held back.
 
 **A page that is behind its case does nothing.** Every form of a case
 carries what the page showed of it (order line, fish, numbers, customer).

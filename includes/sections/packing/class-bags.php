@@ -13,7 +13,11 @@
  * the product gives nothing — an invoice line, an unlisted fish, a product
  * that was deleted — the size the LINE itself carries (WooCommerce copies
  * a variation's attributes onto the order line; the filter
- * fishotel_packing_item_size can name one), through the same map.
+ * fishotel_packing_item_size can name one), through the same map. A line
+ * with NO product and no size of its own (a fish of a paid invoice, a
+ * group-order fish) is looked up (Lookup): the Invoices section's record
+ * of it, the Systems tank group it is reserved from, its group-order
+ * fish's shop product, a standard size in brackets at the end of its name.
  *
  * Only what is packed in a bag has one: for_product() and for_item() —
  * the contracts — answer none for a product the Livestock rule says is not
@@ -37,8 +41,9 @@ defined( 'ABSPATH' ) || exit;
  */
 class Bags {
 
-	const SOURCE_OWN = 'own';
-	const SOURCE_MAP = 'map';
+	const SOURCE_OWN  = 'own';
+	const SOURCE_MAP  = 'map';
+	const SOURCE_HAND = 'hand'; // Chosen by hand on the order for a line that has no bag otherwise.
 
 	/**
 	 * The bag with an id, from the list.
@@ -269,13 +274,30 @@ class Bags {
 	 * The size an order line itself carries: the attribute meta WooCommerce
 	 * copied from the variation, or any other of its meta whose key says
 	 * "size" and whose value is a size of the list. The filter
-	 * fishotel_packing_item_size has the last word.
+	 * fishotel_packing_item_size has the last word. A line with no product
+	 * and no size of its own: the size the lookup found (Lookup).
 	 *
 	 * @param object $item     WC_Order_Item.
 	 * @param array  $standard Size_List::standard().
 	 * @return string The size's slug, '' without one.
 	 */
 	public static function item_size( $item, array $standard ) {
+		$size = self::line_size( $item, $standard );
+		if ( '' !== $size || ! self::without_product( $item ) ) {
+			return $size;
+		}
+
+		return (string) Lookup::for_item( $item, Settings::get(), $standard )['size'];
+	}
+
+	/**
+	 * The size among a line's own details (and the filter), nothing looked up.
+	 *
+	 * @param object $item     WC_Order_Item.
+	 * @param array  $standard Size_List::standard().
+	 * @return string
+	 */
+	public static function line_size( $item, array $standard ) {
 		$flat = array();
 		if ( is_object( $item ) && method_exists( $item, 'get_meta_data' ) ) {
 			foreach ( (array) $item->get_meta_data() as $meta ) {
@@ -291,6 +313,17 @@ class Bags {
 		$filtered = apply_filters( 'fishotel_packing_item_size', $size, $item );
 
 		return is_scalar( $filtered ) && ! is_bool( $filtered ) ? trim( (string) $filtered ) : $size;
+	}
+
+	/**
+	 * Whether an order line has no product (none was ever set, or it was
+	 * deleted).
+	 *
+	 * @param object $item WC_Order_Item.
+	 * @return bool
+	 */
+	public static function without_product( $item ) {
+		return is_object( $item ) && ! is_object( method_exists( $item, 'get_product' ) ? $item->get_product() : null );
 	}
 
 	/**
@@ -324,8 +357,8 @@ class Bags {
 
 	/**
 	 * The bag an order line gives — its product's, else the bag of the size
-	 * the line carries — without asking whether the line is bagged at all
-	 * (see product_bag()).
+	 * the line carries, else (no product, no size) what the lookup finds —
+	 * without asking whether the line is bagged at all (see product_bag()).
 	 *
 	 * @param object $item     WC_Order_Item_Product.
 	 * @param array  $settings Settings.
@@ -345,7 +378,13 @@ class Bags {
 			}
 		}
 
-		$resolved = self::resolve( '', self::item_size( $item, $standard ), $settings, $standard['sizes'] );
+		$size = self::line_size( $item, $standard );
+		if ( '' === $size && ! is_object( $product ) ) {
+			// No product and no size on the line: where the fish came from (Lookup).
+			return Lookup::for_item( $item, $settings, $standard )['bag'];
+		}
+
+		$resolved = self::resolve( '', $size, $settings, $standard['sizes'] );
 
 		return $resolved['bag'];
 	}

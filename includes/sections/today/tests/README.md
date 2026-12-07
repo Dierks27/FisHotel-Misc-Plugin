@@ -13,6 +13,7 @@ answer from. Both helpers exit 0 when CI runs them directly.
 ```
 php  includes/sections/today/tests/model-test.php
 php  includes/sections/today/tests/collector-test.php
+php  includes/sections/today/tests/pull-block-test.php   # 0.46.28.1: the Pull today block — first on the page, one button to the list, absent on a day with nothing to pull
 node includes/sections/today/tests/admin.test.js
 ```
 

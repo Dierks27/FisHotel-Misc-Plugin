@@ -57,6 +57,23 @@ if ( empty( $fh_columns['tracking'] ) ) {
 		<?php endif; ?>
 	</nav>
 
+	<?php $fh_pull = Admin::pull_block(); // On a day with fish to pull: the first block of the page. ?>
+	<?php if ( $fh_pull ) : ?>
+		<section class="fh-today-pull<?php echo $fh_pull['done'] ? ' is-done' : ''; ?>">
+			<div class="fh-today-pull__body">
+				<h2 class="fh-today-pull__title"><?php esc_html_e( 'Pull today', 'fishotel-misc-plugin' ); ?></h2>
+				<p class="fh-today-pull__count"><?php echo esc_html( $fh_pull['text'] ); ?></p>
+				<?php if ( '' !== $fh_pull['left_text'] ) : ?>
+					<p class="fh-today-pull__left"><?php echo esc_html( $fh_pull['left_text'] ); ?></p>
+				<?php endif; ?>
+				<?php if ( '' !== $fh_pull['unknown_text'] ) : ?>
+					<p class="fh-today-pull__unknown"><?php echo esc_html( $fh_pull['unknown_text'] ); ?></p>
+				<?php endif; ?>
+			</div>
+			<a class="button button-primary fh-today-pull__open" href="<?php echo esc_url( $fh_pull['url'] ); ?>"><?php esc_html_e( 'Open the pull list', 'fishotel-misc-plugin' ); ?> &rarr;</a>
+		</section>
+	<?php endif; ?>
+
 	<div class="fh-today-hero<?php echo ! empty( $data['plan']['ships_today'] ) ? ' is-ship-day' : ''; ?>">
 		<p class="fh-today-headline"><?php echo esc_html( $header ); ?></p>
 		<div class="fh-today-hero__actions">

@@ -171,7 +171,33 @@ is not used for the line itself; its bar says what kind of line it is, and
 the small links beside it keep their accent). On a phone the orders table
 scrolls inside its own box, so the page never scrolls sideways (0.46.30).
 
+## Pull today block (0.46.28.1)
+
+On a day with fish to pull out of the tanks, the **first block of the page**
+(under the tabs, above the day's headline) is **Pull today**:
+
+> **Pull today** · 8 fish from 3 tanks for 3 boxes · 6 not shipped yet ·
+> 1 fish has no known tank. Open the pull list and, under "It is in a tank
+> already", pick its tank. · [Open the pull list →]
+
+The button opens the Clean Room's To do tab at the list itself
+(`#fh-pull-today`), where Pull today is the first block too. Once every
+order has shipped the block says **All shipped** with a green edge
+(nothing on the pull list is ticked by hand: a fish leaves the count when
+its order ships, so the block says "not shipped yet", not "pulled"). On a day with
+nothing to pull — or for a user who may not open the To do tab, or with
+the Clean Room section switched off — there is **no block at all**. It is
+read on every render (never from the cached window) through
+`apply_filters( 'fishotel_today_pull', null )`, which the Clean Room
+answers; `Model::pull_block()` keeps only an answer with fish, words and a
+link, and a callback that throws shows nothing. At phone width the button
+is full width and a thumb high. Nothing is written.
+
 ## Filters
+
+- `fishotel_today_pull( null )` — the Pull today block (see above):
+  `{ fish, tanks, boxes, left, unknown, text, left_text, unknown_text, url }`
+  or null.
 
 - `fishotel_today_lines( array[] $lines )` — the one-liners under the
   header (see *Lines from other sections*). A line may also carry

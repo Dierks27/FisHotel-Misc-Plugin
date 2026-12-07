@@ -385,6 +385,12 @@ an empty array while the section is off — guard with `function_exists()`):
   `forum_user_id`, `customer_id`, `customer_name`, `customer_email`,
   `state`, `title`, `total`, `flat_total`, `shipping`, `shipping_slug`,
   `order_id`, `url`, `lines`).
+- `fishotel_invoices_fish_for_products( int[] $product_ids ): array`
+  (0.46.28) — product id → its lines (the shape above), for many invoices
+  at once: the invoices built here in ONE read of the invoices and one of
+  their lines, however many; a hand-made one from its product; a product
+  that is not an invoice is left out. What Packing reads to find the bag
+  of an invoice fish on a screen that lists many orders.
 - `fishotel_invoices_is_adjustment( $name ): bool` — whether a name is
   the one an **Adjustment** goes by. The theme knows fish, credits and
   notes only, so the line that brings an invoice up to a stated price

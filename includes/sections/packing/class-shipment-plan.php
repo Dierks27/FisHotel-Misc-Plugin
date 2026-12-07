@@ -179,6 +179,19 @@ class Shipment_Plan {
 		$folded = $wrapper > 0;
 		$packed = ! $folded && isset( $result['packed']['boxes'] ) && is_array( $result['packed']['boxes'] ) ? array_values( $result['packed']['boxes'] ) : array();
 
+		// While a fish has no bag, a SUGGESTED box was worked out without it: no box is handed on (a box the owner
+		// confirmed is theirs, and stays). The fish with no bag are named.
+		$missing = array();
+		foreach ( isset( $result['incomplete'] ) && is_array( $result['incomplete'] ) ? $result['incomplete'] : array() as $gap ) {
+			if ( is_array( $gap ) ) {
+				$missing[] = (int) ( $gap['qty'] ?? 0 ) . ' × ' . (string) ( $gap['name'] ?? '' );
+			}
+		}
+		$complete = ! $missing && ( ! isset( $result['complete'] ) || false !== $result['complete'] );
+		if ( ! $complete && Plan::FROM_CONFIRMED !== (string) ( $result['packed']['from'] ?? '' ) ) {
+			$packed = array();
+		}
+
 		$names = array();
 		foreach ( $bags as $bag ) {
 			$names[ (int) $bag['id'] ] = (string) $bag['name'];
@@ -301,6 +314,8 @@ class Shipment_Plan {
 			'boxes'       => $boxes,
 			'lines'       => $out_lines,
 			'totals'      => $totals,
+			'complete'    => $complete,
+			'missing'     => $missing,
 		);
 	}
 

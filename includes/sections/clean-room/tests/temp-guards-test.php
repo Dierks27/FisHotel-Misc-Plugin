@@ -390,6 +390,7 @@ $flag->setValue( null, true );
 $summary = fishotel_cleanroom_todo();
 check( 'once it has booted, the same call answers', Clean_Room::is_booted() && is_array( $summary ) && 0 === $summary['left'] && 'Tanks: nothing due today' === $summary['text'] && $GLOBALS['wpdb']->queries > 0, json_encode( $summary ) );
 $read_once = $GLOBALS['wpdb']->queries;
+Clean_Room::line_tanks_reset(); // What this request read is forgotten (the count kept by 0.46.28.1's memo too): the room set below is all it read.
 $kept      = new ReflectionProperty( Clean_Room::class, 'today_room' );
 $kept->setAccessible( true );
 $kept->setValue( null, array( 'todo' => null, 'tanks' => array() ) ); // What this request read already (nothing due).

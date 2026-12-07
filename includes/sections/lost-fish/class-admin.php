@@ -348,8 +348,10 @@ class Admin {
 	/* ============================================================== */
 
 	/**
-	 * Under each line of the order screen: its lost-fish case when it has
-	 * one, else the link that opens one by hand.
+	 * Under each fish line of the order screen: its lost-fish case when it
+	 * has one, else the link that opens one by hand. A line that is not a
+	 * fish by the Packing box's rule (fishotel_packing_is_fish_line(): a
+	 * free sticker, a credit, other goods) gets nothing.
 	 *
 	 * @param int    $item_id The order item id.
 	 * @param object $item    The order item.
@@ -368,6 +370,9 @@ class Admin {
 			if ( ! Store::installed() ) {
 				return;
 			}
+			// The "Open a case…" link only under a fish: the Packing section's rule (never under a sticker, a credit
+			// or other goods). A case the line already has is shown whatever the rule says.
+			$fish = ! function_exists( 'fishotel_packing_is_fish_line' ) || false !== fishotel_packing_is_fish_line( $item );
 
 			$order_id = (int) $item->get_order_id();
 			if ( $order_id <= 0 ) {
@@ -378,12 +383,19 @@ class Admin {
 				self::$order_cases[ $order_id ] = $store->cases( array( 'order_id' => $order_id ) );
 			}
 
+			$mine = array();
+			foreach ( self::$order_cases[ $order_id ] as $case ) {
+				if ( (int) $case['order_item_id'] === (int) $item_id ) {
+					$mine[] = $case;
+				}
+			}
+			if ( ! $mine && ! $fish ) {
+				return;
+			}
+
 			echo '<div class="fh-lf-order-line" style="margin-top:4px;font-size:12px;">';
 			$any = false;
-			foreach ( self::$order_cases[ $order_id ] as $case ) {
-				if ( (int) $case['order_item_id'] !== (int) $item_id ) {
-					continue;
-				}
+			foreach ( $mine as $case ) {
 				$any = true;
 				printf(
 					'<a href="%1$s">%2$s</a> ',

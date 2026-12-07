@@ -24,6 +24,7 @@ use FisHotel\Misc\Sections\Packing\Boxes;
 use FisHotel\Misc\Sections\Packing\Layers;
 use FisHotel\Misc\Sections\Packing\Settings;
 use FisHotel\Misc\Sections\Packing\Livestock;
+use FisHotel\Misc\Sections\Packing\Lookup;
 use FisHotel\Misc\Sections\Packing\Order_Packing;
 use FisHotel\Misc\Sections\Packing\Plan;
 use FisHotel\Misc\Sections\Packing\Suggest;
@@ -33,6 +34,14 @@ $fh_confirmed = $result['confirmed'];
 $fh_folded    = (int) $result['packed_with'] > 0;
 $fh_pickup    = ! empty( $pickup );
 $fh_can_use   = in_array( $result['status'], array( Suggest::STATUS_FITS, Suggest::STATUS_SPLIT ), true ) && $result['boxes'] && ! $result['unplaced'];
+// While a fish has no bag, the box is not worked out: no box is shown as so full, and none is offered to confirm.
+$fh_missing   = array();
+$fh_choosable = false;
+foreach ( (array) $result['incomplete'] as $fh_gap ) {
+	$fh_missing[] = (int) $fh_gap['qty'] . ' × ' . $fh_gap['name'];
+	$fh_choosable = $fh_choosable || ! empty( $fh_gap['choose'] );
+}
+$fh_can_use = $fh_can_use && ! $fh_missing;
 $fh_pct       = static function ( $value ) {
 	return Boxes::num_text( $value, 1 ) . '%';
 };
@@ -99,7 +108,23 @@ if ( $fh_confirmed && $fh_can_use ) {
 							<?php if ( $fh_line['bag'] ) : ?>
 								<?php
 								$fh_use_name = '' !== (string) ( $fh_line['use_name'] ?? '' ) ? (string) $fh_line['use_name'] : (string) $fh_line['bag']['name'];
-								$fh_from     = Bags::SOURCE_OWN === $fh_line['bag']['source'] ? __( 'set on the product', 'fishotel-misc-plugin' ) : __( 'from the size map', 'fishotel-misc-plugin' );
+								if ( Bags::SOURCE_HAND === $fh_line['bag']['source'] ) {
+									$fh_from = __( 'chosen by hand', 'fishotel-misc-plugin' );
+								} elseif ( Bags::SOURCE_OWN === $fh_line['bag']['source'] ) {
+									$fh_from = __( 'set on the product', 'fishotel-misc-plugin' );
+								} else {
+									$fh_from = __( 'from the size map', 'fishotel-misc-plugin' );
+								}
+								// A fish with no shop product on its line: where its bag was found.
+								$fh_found = array(
+									Lookup::FROM_INVOICE => __( 'found on the invoice', 'fishotel-misc-plugin' ),
+									Lookup::FROM_TANK    => __( 'found from its tank group in Systems', 'fishotel-misc-plugin' ),
+									Lookup::FROM_BATCH   => __( 'found from its group-order fish', 'fishotel-misc-plugin' ),
+									Lookup::FROM_NAME    => __( 'found from the size in its name', 'fishotel-misc-plugin' ),
+								);
+								if ( isset( $fh_found[ (string) ( $fh_line['bag']['found'] ?? '' ) ] ) ) {
+									$fh_from .= ', ' . $fh_found[ (string) $fh_line['bag']['found'] ];
+								}
 								?>
 								<strong class="fh-pack-box__use"><?php echo esc_html( $fh_use_name ); ?></strong>
 							<?php
@@ -152,7 +177,7 @@ if ( $fh_confirmed && $fh_can_use ) {
 										?>
 									</label>
 									<select id="fh-pack-bag-<?php echo esc_attr( $fh_line['key'] ); ?>" class="fh-pack-bag" data-line="<?php echo esc_attr( $fh_line['key'] ); ?>">
-										<option value=""<?php selected( empty( $fh_line['chosen'] ) ); ?>><?php esc_html_e( 'Auto', 'fishotel-misc-plugin' ); ?></option>
+										<option value=""<?php selected( empty( $fh_line['chosen'] ) ); ?>><?php echo esc_html( Bags::SOURCE_HAND === $fh_line['bag']['source'] ? __( 'Auto (no bag size)', 'fishotel-misc-plugin' ) : __( 'Auto', 'fishotel-misc-plugin' ) ); ?></option>
 										<?php foreach ( $settings['bags'] as $fh_bag ) : ?>
 											<option value="<?php echo esc_attr( (int) $fh_bag['id'] ); ?>"<?php selected( (int) ( $fh_line['chosen'] ?? 0 ), (int) $fh_bag['id'] ); ?>><?php echo esc_html( Bags::label( $fh_bag ) ); ?></option>
 										<?php endforeach; ?>
@@ -162,6 +187,21 @@ if ( $fh_confirmed && $fh_can_use ) {
 								<strong class="fh-pack-box__none"><?php esc_html_e( 'No bag size', 'fishotel-misc-plugin' ); ?></strong>
 								<?php if ( isset( $fh_line['reason'] ) ) : ?>
 									<span class="fh-pack-box__sub"><?php echo esc_html( $fh_line['reason'] ); ?></span>
+								<?php endif; ?>
+								<?php if ( ! $fh_folded && Order_Packing::can_choose( $fh_line ) ) : ?>
+									<span class="fh-pack-box__sub"><?php esc_html_e( 'Choose its bag here to finish the box suggestion:', 'fishotel-misc-plugin' ); ?></span>
+									<label class="screen-reader-text" for="fh-pack-bag-<?php echo esc_attr( $fh_line['key'] ); ?>">
+										<?php
+										/* translators: %s: fish name */
+										echo esc_html( sprintf( __( 'Bag for %s', 'fishotel-misc-plugin' ), $fh_line['name'] ) );
+										?>
+									</label>
+									<select id="fh-pack-bag-<?php echo esc_attr( $fh_line['key'] ); ?>" class="fh-pack-bag" data-line="<?php echo esc_attr( $fh_line['key'] ); ?>">
+										<option value="" selected="selected"><?php esc_html_e( 'Choose a bag…', 'fishotel-misc-plugin' ); ?></option>
+										<?php foreach ( $settings['bags'] as $fh_bag ) : ?>
+											<option value="<?php echo esc_attr( (int) $fh_bag['id'] ); ?>"><?php echo esc_html( Bags::label( $fh_bag ) ); ?></option>
+										<?php endforeach; ?>
+									</select>
 								<?php endif; ?>
 							<?php endif; ?>
 						</td>
@@ -275,7 +315,21 @@ if ( $fh_confirmed && $fh_can_use ) {
 <?php if ( $fh_pickup ) : ?>
 		<p class="fh-pack-box__hint fh-pack-box__pickup"><strong><?php esc_html_e( 'Local pickup — no box needed', 'fishotel-misc-plugin' ); ?></strong></p>
 <?php endif; ?>
-	<?php if ( $result['boxes'] && ! $fh_folded && ! $fh_pickup ) : ?>
+	<?php if ( $fh_missing && $result['lines'] && ! $fh_folded && ! $fh_pickup ) : ?>
+		<div class="fh-pack-box__suggest is-incomplete">
+			<span class="fh-pack-box__label">
+				<?php esc_html_e( 'Suggested box', 'fishotel-misc-plugin' ); ?>
+				<span class="fh-pack-badge fh-pack-badge--incomplete"><?php esc_html_e( 'Incomplete', 'fishotel-misc-plugin' ); ?></span>
+			</span>
+			<p class="fh-pack-box__warn">
+				<?php
+				/* translators: %s: the fish with no bag, as "1 × Name" separated by commas */
+				echo esc_html( sprintf( _n( 'Not worked out yet: %s has no bag.', 'Not worked out yet: %s have no bag.', count( $fh_missing ), 'fishotel-misc-plugin' ), implode( ', ', $fh_missing ) ) );
+				?>
+				<?php echo esc_html( $fh_choosable ? __( 'Choose the bag in the list above and the box is worked out with every fish. Or choose a box by hand below.', 'fishotel-misc-plugin' ) : __( 'Choose a box by hand below.', 'fishotel-misc-plugin' ) ); ?>
+			</p>
+		</div>
+	<?php elseif ( $result['boxes'] && ! $fh_folded && ! $fh_pickup ) : ?>
 		<div class="fh-pack-box__suggest<?php echo $result['on_the_line'] ? ' is-line' : ''; ?><?php echo $result['complete'] ? '' : ' is-incomplete'; ?>">
 			<span class="fh-pack-box__label">
 				<?php echo esc_html( $result['split'] ? __( 'Suggested boxes', 'fishotel-misc-plugin' ) : __( 'Suggested box', 'fishotel-misc-plugin' ) ); ?>
@@ -316,7 +370,7 @@ if ( $fh_confirmed && $fh_can_use ) {
 		</div>
 	<?php endif; ?>
 
-	<?php if ( ! $fh_folded && ! $fh_pickup && ! empty( $result['packed']['boxes'] ) ) : ?>
+	<?php if ( ! $fh_folded && ! $fh_pickup && ! $fh_missing && ! empty( $result['packed']['boxes'] ) ) : ?>
 		<div class="fh-pack-box__packed">
 			<span class="fh-pack-box__label">
 				<?php
@@ -432,7 +486,9 @@ if ( $fh_confirmed && $fh_can_use ) {
 						<option value=""><?php echo esc_html( $fh_confirmed ? __( 'Change to…', 'fishotel-misc-plugin' ) : __( 'Or choose a box…', 'fishotel-misc-plugin' ) ); ?></option>
 						<?php foreach ( $candidates as $fh_box ) : ?>
 							<?php
-							if ( null === $fh_box['fill'] ) {
+							if ( $fh_missing ) {
+								$fh_note = ''; // A fill worked out without some fish would mislead.
+							} elseif ( null === $fh_box['fill'] ) {
 								$fh_note = $result['bags'] ? __( 'a bag size does not go in it', 'fishotel-misc-plugin' ) : '';
 							} elseif ( ! $result['bags'] ) {
 								$fh_note = '';

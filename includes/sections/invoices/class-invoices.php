@@ -60,6 +60,7 @@
  * CONTRACTS other sections and plugins can rely on (see README.md):
  *   fishotel_invoices_lines_for_product( int $product_id ): array
  *   fishotel_invoices_for_order( int $order_id ): array
+ *   fishotel_invoices_fish_for_products( int[] $product_ids ): array
  *   do_action( 'fishotel_invoice_paid', $invoice_id, $order_id )
  *   do_action( 'fishotel_invoice_released', $invoice_id, $order_id )
  *
@@ -504,12 +505,81 @@ namespace FisHotel\Misc\Sections\Invoices {
 					return array_map( array( self::class, 'contract_line' ), $store->lines( $row['id'] ) );
 				}
 
-				$shop    = $shop ? $shop : new Shop();
-				$product = $shop->product( $product_id );
-				if ( ! $product || ! Grammar::classify_invoice( $product['category_slugs'], $product['name'], Settings::get()['category_slug'] ) ) {
-					return array();
+				return self::hand_lines( $product_id, $shop ? $shop : new Shop() );
+			} catch ( \Throwable $e ) {
+				return array();
+			}
+		}
+
+		/**
+		 * The lines of an invoice made by hand (the product is no invoice
+		 * built here): what the theme reads from it; an empty array for a
+		 * product that is not an invoice.
+		 *
+		 * @param int    $product_id Product id.
+		 * @param object $shop       Shop.
+		 * @return array[]
+		 */
+		private static function hand_lines( $product_id, $shop ) {
+			$product = $shop->product( (int) $product_id );
+			if ( ! $product || ! Grammar::classify_invoice( $product['category_slugs'], $product['name'], Settings::get()['category_slug'] ) ) {
+				return array();
+			}
+			return self::contract_hand_lines( Grammar::product_lines( $product['lines_json'], $product['description'] ) );
+		}
+
+		/**
+		 * The lines of several invoices at once, by their products (see
+		 * fishotel_invoices_fish_for_products()): the invoices built here in
+		 * ONE read of the invoices and ONE of their lines, whatever their
+		 * number; an invoice made by hand from its product (WooCommerce
+		 * keeps the product it loaded). A product that is not an invoice is
+		 * left out.
+		 *
+		 * @param int[]       $product_ids Product ids.
+		 * @param object|null $store       A store to use instead of the real one (the tests' twin).
+		 * @param object|null $shop        A shop to use instead of the real one.
+		 * @return array<int, array[]> Product id → its lines.
+		 */
+		public static function fish_for_products( $product_ids, $store = null, $shop = null ) {
+			$ids = array();
+			foreach ( is_array( $product_ids ) ? $product_ids : array() as $id ) {
+				$id = is_numeric( $id ) ? (int) $id : 0;
+				if ( $id > 0 && ! in_array( $id, $ids, true ) ) {
+					$ids[] = $id;
 				}
-				return self::contract_hand_lines( Grammar::product_lines( $product['lines_json'], $product['description'] ) );
+			}
+			if ( null === $store && null !== self::$doubles ) {
+				list( $store, $shop ) = self::$doubles;
+			}
+			if ( ! $ids || ( ! self::$booted && null === $store ) ) {
+				return array();
+			}
+
+			try {
+				self::load();
+				$store = $store ? $store : new Store();
+				$rows  = array();
+				foreach ( $store->invoices_by_products( $ids ) as $row ) {
+					if ( ! isset( $rows[ (int) $row['product_id'] ] ) ) {
+						$rows[ (int) $row['product_id'] ] = $row;
+					}
+				}
+				$lines = $rows ? $store->lines_for_invoices( array_column( $rows, 'id' ) ) : array();
+
+				$out = array();
+				foreach ( $ids as $id ) {
+					if ( isset( $rows[ $id ] ) ) {
+						$out[ $id ] = array_map( array( self::class, 'contract_line' ), isset( $lines[ $rows[ $id ]['id'] ] ) ? $lines[ $rows[ $id ]['id'] ] : array() );
+						continue;
+					}
+					$shop = $shop ? $shop : new Shop();
+					$hand = self::hand_lines( $id, $shop );
+					if ( $hand ) {
+						$out[ $id ] = $hand;
+					}
+				}
+				return $out;
 			} catch ( \Throwable $e ) {
 				return array();
 			}
@@ -651,6 +721,24 @@ namespace {
 		 */
 		function fishotel_invoices_lines_for_product( $product_id ) {
 			return \FisHotel\Misc\Sections\Invoices\Invoices::lines_for_product( (int) $product_id );
+		}
+	}
+
+	if ( ! function_exists( 'fishotel_invoices_fish_for_products' ) ) {
+		/**
+		 * The lines of several invoices at once, by their products: product
+		 * id → its lines (the shape of fishotel_invoices_lines_for_product()).
+		 * The invoices built in the Invoices section are read in one go,
+		 * however many — for a screen that lists many orders. A product that
+		 * is not an invoice is left out.
+		 *
+		 * Same availability as fishotel_invoices_lines_for_product().
+		 *
+		 * @param int[] $product_ids Product ids.
+		 * @return array<int, array[]>
+		 */
+		function fishotel_invoices_fish_for_products( $product_ids ) {
+			return \FisHotel\Misc\Sections\Invoices\Invoices::fish_for_products( $product_ids );
 		}
 	}
 

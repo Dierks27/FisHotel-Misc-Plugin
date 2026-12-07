@@ -92,7 +92,7 @@ check( 'working it out wrote nothing: not to the order, not to a line, not to a 
 echo "2. A line with no bag size\n";
 $order->items[5] = new Fh_Fake_Item( 5, 'Invented Goby - Show', 3, 100, array( 'pa_size' => 'show' ), 103 );
 $result          = fh_suggest( $order );
-check( 'it is listed by name with the reason, and the suggestion is marked incomplete', false === $result['complete'] && array( array( 'item_id' => 5, 'order_id' => 500, 'name' => 'Invented Goby - Show', 'qty' => 3, 'reason' => 'no bag for the size Show (5"+) in the size → bag map' ) ) === $result['incomplete'], fh_test_export( $result['incomplete'] ) );
+check( 'it is listed by name with the reason, and the suggestion is marked incomplete', false === $result['complete'] && array( array( 'item_id' => 5, 'order_id' => 500, 'name' => 'Invented Goby - Show', 'qty' => 3, 'reason' => 'no bag for the size Show (5"+) in the size → bag map', 'choose' => true ) ) === $result['incomplete'], fh_test_export( $result['incomplete'] ) );
 check( 'the box is still suggested for the lines that have a bag', 'Cube 12' === $result['boxes'][0]['name'] && 4 === $result['bag_total'] && null === $result['lines'][3]['bag'] && 0 === $result['lines'][3]['bags'] );
 check( 'and a person is told so', 1 === count( $result['messages'] ) && false !== strpos( $result['messages'][0], '1 fish line has no bag size, so the suggestion is incomplete: 3 × Invented Goby - Show' ), fh_test_export( $result['messages'] ) );
 unset( $order->items[5] );
