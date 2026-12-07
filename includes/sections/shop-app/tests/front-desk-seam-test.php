@@ -332,7 +332,8 @@ foreach ( $admin_only as $action => $what ) {
 echo "\n6. Nothing on the act path asks for a capability of its own\n";
 // Where the Clean Room asks for a capability outside its wp-admin screens:
 // the Front Desk's page and its guard (the one the session holds), the
-// remember-me cookie of a WordPress login, and the Today section's line —
+// remember-me cookie of a WordPress login, the Today section's line and
+// (0.46.28.1) its Pull today block — the same capability, the To do tab's —
 // and one that only NARROWS: "Reserve…" searches the shop's customers (names
 // and e-mails) and ties a hold to an account only for somebody WooCommerce
 // lets see its customers (edit_shop_orders); a tablet without it still
@@ -353,6 +354,7 @@ sort( $asks );
 check(
 	'outside the wp-admin screens only the Front Desk\'s own capability is asked for',
 	array(
+		'class-clean-room.php:self::CAPABILITY',
 		'class-clean-room.php:self::CAPABILITY',
 		'class-front-desk.php:Clean_Room::CAPABILITY',
 		'class-front-desk.php:Clean_Room::CAPABILITY',

@@ -187,6 +187,23 @@ namespace FisHotel\Misc\Sections\Clean_Room {
 		const PUBLIC_FILTER = 'fishotel_cleanroom_public_facts';
 
 		/**
+		 * The filter another plugin reads "where is this order line's fish?"
+		 * through (see fishotel_cleanroom_line_tanks()).
+		 *
+		 * @var string
+		 */
+		const LINE_TANKS_FILTER = 'fishotel_cleanroom_line_tanks';
+
+		/**
+		 * The filter the Today page reads the day's pull count through: null
+		 * on a day with nothing to pull, or for a user who may not open the
+		 * Clean Room's To do tab.
+		 *
+		 * @var string
+		 */
+		const TODAY_PULL_FILTER = 'fishotel_today_pull';
+
+		/**
 		 * The one-off cron event that deletes an uploaded workbook whose
 		 * import preview expired (Admin_Import).
 		 *
@@ -313,6 +330,10 @@ namespace FisHotel\Misc\Sections\Clean_Room {
 			// The day's to-do count for other screens: two hooks, no query until one is asked.
 			add_filter( Todo::SUMMARY_FILTER, array( self::class, 'filter_todo' ), 10, 1 );
 			add_filter( Todo::TODAY_FILTER, array( self::class, 'filter_today_lines' ), 10, 1 );
+			// Where an order line's fish is (the Batch Ship Day pick list asks) and the day's pull count (the
+			// Today page): nothing is read until one is asked.
+			add_filter( self::LINE_TANKS_FILTER, array( self::class, 'filter_line_tanks' ), 10, 2 );
+			add_filter( self::TODAY_PULL_FILTER, array( self::class, 'filter_today_pull' ), 10, 1 );
 			add_action( 'save_post_product', array( Store::class, 'clear_species_cache' ), 10, 0 );
 			// A product deleted for good, without the trash, is saved by nothing: its fish is an unlisted fish at once.
 			add_action( 'deleted_post', array( self::class, 'product_deleted' ), 10, 2 );
@@ -545,6 +566,9 @@ namespace FisHotel\Misc\Sections\Clean_Room {
 			if ( ! self::$booted ) {
 				return null; // Switched off: the room is nobody's business.
 			}
+			if ( array_key_exists( 'summary', self::$memo ) ) {
+				return self::$memo['summary']; // The Today page asks twice (its line and its Pull today block): one read.
+			}
 			try {
 				self::load();
 				if ( ! Store::tables_exist() ) {
@@ -556,7 +580,142 @@ namespace FisHotel\Misc\Sections\Clean_Room {
 				return null;
 			}
 
-			return is_array( $room['todo'] ?? null ) ? Todo::summary( $room['todo'], self::todo_url() ) : null;
+			self::$memo['summary'] = is_array( $room['todo'] ?? null ) ? Todo::summary( $room['todo'], self::todo_url() ) : null;
+			return self::$memo['summary'];
+		}
+
+		/**
+		 * What this request already read: the To do count, and the order
+		 * lines' tanks (fishotel_cleanroom_line_tanks()).
+		 *
+		 * @var array
+		 */
+		private static $memo = array();
+
+		/**
+		 * Forget what this request read (a test, or a long-running script).
+		 */
+		public static function line_tanks_reset() {
+			self::$memo = array();
+		}
+
+		/**
+		 * Filter callback: apply_filters( 'fishotel_today_pull', null ) — the
+		 * day's pull count for the Today page (Todo::summary()['pull']), for
+		 * a user who may open the To do tab; null on a day with nothing to
+		 * pull.
+		 *
+		 * @param mixed $value Incoming value (null unless something answered first).
+		 * @return array|null|mixed
+		 */
+		public static function filter_today_pull( $value = null ) {
+			if ( null !== $value ) {
+				return $value;
+			}
+			if ( ! function_exists( 'current_user_can' ) || ! current_user_can( self::CAPABILITY ) ) {
+				return null;
+			}
+			$summary = self::todo_summary();
+			return is_array( $summary ) && is_array( $summary['pull'] ?? null ) ? $summary['pull'] : null;
+		}
+
+		/**
+		 * fishotel_cleanroom_line_tanks(): where many order lines' fish are.
+		 * Null while the section is switched off, while reserving is off, when
+		 * the tables are not there, for anything that is not a list, and on
+		 * any error. Kept for the request: a line or a group read once is
+		 * never read again. Never writes.
+		 *
+		 * @param mixed $items Order lines: WC_Order_Item objects (their details are already loaded) or item ids.
+		 * @return array{buildings: int, lines: array<int, array{tanks: array[], fish: int}>}|null
+		 */
+		public static function line_tanks( $items ) {
+			if ( ! self::$booted || ! is_array( $items ) ) {
+				return null;
+			}
+			try {
+				self::load();
+				if ( ! Store::tables_exist() || ! Reserve_Shop::enabled( Settings::get() ) ) {
+					return null;
+				}
+				$store = new Store();
+				$memo  = self::$memo['lines'] ?? array();
+				$held  = array();
+				$ask   = array();
+				foreach ( $items as $item ) {
+					if ( is_object( $item ) && method_exists( $item, 'get_id' ) && method_exists( $item, 'get_meta' ) ) {
+						$id = (int) $item->get_id();
+						if ( $id > 0 && ! isset( $memo[ $id ] ) ) {
+							$held[ $id ] = Reserve::held( $item->get_meta( Reserve::META ) );
+						}
+					} elseif ( is_scalar( $item ) && is_numeric( $item ) && (int) $item > 0 && ! isset( $memo[ (int) $item ] ) ) {
+						$ask[ (int) $item ] = (int) $item;
+					}
+				}
+				$ask = array_diff_key( $ask, $held );
+				if ( $ask ) {
+					$read = $store->item_reservations( array_values( $ask ) );
+					foreach ( $ask as $id ) {
+						$held[ $id ] = $read[ $id ] ?? array();
+					}
+				}
+				$stays  = self::$memo['stays'] ?? array();
+				$wanted = array();
+				foreach ( $held as $one ) {
+					foreach ( array_keys( $one ) as $stay_id ) {
+						if ( ! array_key_exists( $stay_id, $stays ) ) {
+							$wanted[ $stay_id ] = $stay_id;
+						}
+					}
+				}
+				if ( $wanted ) {
+					$read = $store->stay_tanks( array_values( $wanted ) );
+					foreach ( $wanted as $stay_id ) {
+						$stays[ $stay_id ] = $read[ $stay_id ] ?? null; // null: the group is gone.
+					}
+				}
+				foreach ( $held as $id => $one ) {
+					$tanks       = Reserve::line_tanks( $one, array_filter( $stays ) );
+					$memo[ $id ] = array(
+						'tanks' => $tanks,
+						'fish'  => (int) array_sum( array_column( $tanks, 'qty' ) ),
+					);
+				}
+				if ( ! isset( self::$memo['buildings'] ) ) {
+					self::$memo['buildings'] = $store->building_count();
+				}
+				self::$memo['lines'] = $memo;
+				self::$memo['stays'] = $stays;
+			} catch ( \Throwable $e ) {
+				return null;
+			}
+
+			$lines = array();
+			foreach ( $items as $item ) {
+				$id = is_object( $item ) && method_exists( $item, 'get_id' ) ? (int) $item->get_id() : ( is_scalar( $item ) && is_numeric( $item ) ? (int) $item : 0 );
+				if ( $id > 0 && isset( $memo[ $id ] ) ) {
+					$lines[ $id ] = $memo[ $id ];
+				}
+			}
+			ksort( $lines );
+			return array(
+				'buildings' => (int) self::$memo['buildings'],
+				'lines'     => $lines,
+			);
+		}
+
+		/**
+		 * Filter callback: apply_filters( 'fishotel_cleanroom_line_tanks', null, $items ).
+		 *
+		 * @param mixed $value Incoming value (null unless something answered first).
+		 * @param mixed $items Order lines.
+		 * @return array|null|mixed
+		 */
+		public static function filter_line_tanks( $value, $items = array() ) {
+			if ( null !== $value ) {
+				return $value;
+			}
+			return self::line_tanks( $items );
 		}
 
 		/**
@@ -835,6 +994,44 @@ namespace {
 		 */
 		function fishotel_cleanroom_stay_sizes( $stay_ids ) {
 			return \FisHotel\Misc\Sections\Clean_Room\Clean_Room::stay_sizes( $stay_ids );
+		}
+	}
+
+	if ( ! function_exists( 'fishotel_cleanroom_line_tanks' ) ) {
+		/**
+		 * Where is this order line's fish? For many order lines at once, from
+		 * each line's reservation (`_fh_stay`, written when "Reserve sold
+		 * fish in their tank" is on) and the Systems groups. The Batch
+		 * Manager's Ship Day pick list asks it for every fish line of the
+		 * day it prints — today's or a later one.
+		 *
+		 * Pass the order lines (WC_Order_Item objects — their details are
+		 * already loaded, nothing is read for them — or item ids, read in
+		 * ONE query). Answer:
+		 *
+		 *   [ 'buildings' => int,   how many buildings the shop has (name one only when > 1)
+		 *     'lines'     => [ item id => [ 'tanks' => [ [ 'building' => 'Building 1', 'building_id' => int,
+		 *                                                  'tank' => 121, 'qty' => 2 ], ... ],
+		 *                                   'fish'  => int ] ] ]   the fish of the line with a known tank
+		 *
+		 * Every line asked is in 'lines'. A line with no reservation, or whose
+		 * group is gone, has no tanks: its fish are "tank not known" — the
+		 * caller knows which lines are fish and how many still ship. Tanks are
+		 * building by building, then tank by tank; two groups in one tank are
+		 * one entry. One query for the groups and one for the buildings,
+		 * whatever the number of orders; kept for the request; never a write.
+		 *
+		 * Null while the Systems section is switched off, while reserving is
+		 * off, when its tables are not there, for anything that is not a list,
+		 * and on any error: the caller then prints nothing. Guard it with
+		 * function_exists(), or read
+		 * apply_filters( 'fishotel_cleanroom_line_tanks', null, $items ).
+		 *
+		 * @param mixed $items Order lines (objects or ids).
+		 * @return array|null
+		 */
+		function fishotel_cleanroom_line_tanks( $items ) {
+			return \FisHotel\Misc\Sections\Clean_Room\Clean_Room::line_tanks( $items );
 		}
 	}
 

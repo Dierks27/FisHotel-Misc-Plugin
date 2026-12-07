@@ -237,6 +237,21 @@ class Admin {
 	}
 
 	/**
+	 * The Pull today block (Model::pull_block() of what the Systems
+	 * section answers): read on every render, never from the cached
+	 * window; a callback that throws shows nothing.
+	 *
+	 * @return array|null
+	 */
+	public static function pull_block() {
+		try {
+			return Model::pull_block( apply_filters( Model::PULL_FILTER, null ) );
+		} catch ( \Throwable $e ) {
+			return null;
+		}
+	}
+
+	/**
 	 * The same lines under their headings (Fish room, Customers,
 	 * Shipping, Site, Other) — Model::grouped_lines().
 	 *

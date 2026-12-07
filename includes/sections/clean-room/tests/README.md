@@ -30,6 +30,7 @@ and "what is it for" → the schedules carrying that word).
 
 ```
 php  includes/sections/clean-room/tests/layout-test.php
+php  includes/sections/clean-room/tests/pull-up-front-test.php   # 0.46.28.1: fishotel_cleanroom_line_tanks() (pure answer, the grouped read on a stand-in $wpdb, the contract: off / reserving off / one read / kept for the request / never a write), the day's pull count, Pull today first on To do
 php  includes/sections/clean-room/tests/replay-test.php
 php  includes/sections/clean-room/tests/protocol-test.php
 php  includes/sections/clean-room/tests/parser-test.php

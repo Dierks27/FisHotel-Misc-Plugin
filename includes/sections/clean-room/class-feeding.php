@@ -325,6 +325,9 @@ class Feeding {
 				'ref'          => (string) ( $row['ref'] ?? '' ),
 				'held'         => Reserve::held( $row['held'] ?? array() ),
 			);
+			if ( ! empty( $order['box'] ) ) {
+				$out[ count( $out ) - 1 ]['box'] = (int) $order['box']; // Inside a combined box: that box's order (only then).
+			}
 			if ( ! empty( $order['pickup'] ) ) {
 				$out[ count( $out ) - 1 ]['pickup'] = true; // A local pickup's fish (only then: other lines are as before).
 			}
