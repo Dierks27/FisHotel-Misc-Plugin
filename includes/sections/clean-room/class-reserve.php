@@ -1207,7 +1207,7 @@ class Reserve {
 	}
 
 	/**
-	 * "1 fish has no known tank. Open the pull list and, under "It is in a
+	 * "1 fish has no known tank. Open the list and, under "It is in a
 	 * tank already", pick its tank." — what to do with it; '' for none.
 	 *
 	 * @param array $count pull_count().
@@ -1216,8 +1216,8 @@ class Reserve {
 	public static function pull_unknown_text( array $count ) {
 		$n = (int) ( $count['unknown'] ?? 0 );
 		/* translators: %d: fish */
-		/* translators: %d: fish. "It is in a tank already" is the button on the pull list. */
-		return $n > 0 ? sprintf( _n( '%d fish has no known tank. Open the pull list and, under "It is in a tank already", pick its tank.', '%d fish have no known tank. Open the pull list and, under "It is in a tank already", pick their tanks.', $n, 'fishotel-misc-plugin' ), $n ) : '';
+		/* translators: %d: fish. "It is in a tank already" is the button on the To do tab's list of fish that ship today. */
+		return $n > 0 ? sprintf( _n( '%d fish has no known tank. Open the list and, under "It is in a tank already", pick its tank.', '%d fish have no known tank. Open the list and, under "It is in a tank already", pick their tanks.', $n, 'fishotel-misc-plugin' ), $n ) : '';
 	}
 
 	/**

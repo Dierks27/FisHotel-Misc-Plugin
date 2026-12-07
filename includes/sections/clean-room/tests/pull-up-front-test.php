@@ -328,8 +328,8 @@ if ( method_exists( Reserve::class, 'pull_count' ) ) {
 	$fh_gone = $pull;
 	$fh_gone['unknown'][] = array( 'order_id' => 1252, 'qty' => 2, 'shipped' => true );
 	check_same( 'a fish with no known tank that has already shipped is not counted as one to find', 1, Reserve::pull_count( $fh_gone )['unknown'] );
-	check_same( 'the fish with no known tank: says what to do', '1 fish has no known tank. Open the pull list and, under "It is in a tank already", pick its tank.', Reserve::pull_unknown_text( Reserve::pull_count( $pull ) ) );
-	check_same( '… two of them', '2 fish have no known tank. Open the pull list and, under "It is in a tank already", pick their tanks.', Reserve::pull_unknown_text( array( 'unknown' => 2 ) ) );
+	check_same( 'the fish with no known tank: says what to do', '1 fish has no known tank. Open the list and, under "It is in a tank already", pick its tank.', Reserve::pull_unknown_text( Reserve::pull_count( $pull ) ) );
+	check_same( '… two of them', '2 fish have no known tank. Open the list and, under "It is in a tank already", pick their tanks.', Reserve::pull_unknown_text( array( 'unknown' => 2 ) ) );
 	check_same( '… none: nothing said', '', Reserve::pull_unknown_text( array( 'unknown' => 0 ) ) );
 }
 

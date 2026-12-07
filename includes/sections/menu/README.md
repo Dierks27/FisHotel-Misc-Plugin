@@ -41,7 +41,7 @@ inside itself instead of running below the screen.
 | SHIP DAY & PICKUPS | Ship Day · Packing · Foam Cuts · Weather · Scan Combinable (combine orders) (FisHotel Theme) |
 | SHIPPING | Shipments · Analytics (shipping) · ShipTracker settings (ShipTracker) · Delivery (days, holidays, pickup) (Group Orders) |
 | CUSTOMERS & INVOICES | Invoices · Requests · Lost Fish · Sticker Giveaway · Lottery Draw · House Account (Batch's hidden `fishotel-wallets`) |
-| FISH ROOM & STOCK | Systems (the tanks page, FisHotel Tools → Clean Room today: the Spa and Clean Room tanks; on this branch its own heading still reads "Clean Room" until the page's Systems rename from the board-reserved work lands) · Coming Soon · Product checks · Product Archive · Fish for sale at $0.00 (Master Fish Library, `edit.php?post_type=fish_master`) · Medication Store (FisHotel Theme) |
+| FISH ROOM & STOCK | Systems (the tanks page: the Spa and Clean Room tanks; FisHotel Tools → Clean Room before 0.46.30, so the "Menus moved" table still lists it as old place → new place for people who knew the old name) · Coming Soon · Product checks · Product Archive · Fish for sale at $0.00 (Master Fish Library, `edit.php?post_type=fish_master`) · Medication Store (FisHotel Theme) |
 | WEBSITE | FisHotel Theme (website look) (its 12 pages open from its cards) · Announcer (announcements) · Visitor Stats · FisHotel Snippets |
 | SETTINGS & TOOLS | Health · Shop App · Theme tools (FisHotel Theme → Tools) · Med listings (clean-up) · Batch Manager (old group orders, price import) (Group Orders → Batches) |
 
