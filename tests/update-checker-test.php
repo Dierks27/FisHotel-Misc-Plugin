@@ -26,7 +26,10 @@ namespace {
 	define( 'ABSPATH', __DIR__ . '/' );
 	define( 'MINUTE_IN_SECONDS', 60 );
 	define( 'HOUR_IN_SECONDS', 3600 );
-	define( 'FISHOTEL_MISC_FILE', '/srv/wp-content/plugins/FisHotel-Misc-Plugin-main/fishotel-misc-plugin.php' );
+	// A real file in a temporary folder: the checker reads the Version header
+	// on disk (as WordPress does). No file there = the header cannot be read.
+	define( 'FH_TEST_DIR', sys_get_temp_dir() . '/fh-update-checker-test-' . getmypid() );
+	define( 'FISHOTEL_MISC_FILE', FH_TEST_DIR . '/FisHotel-Misc-Plugin-main/fishotel-misc-plugin.php' );
 	// The version of the code in memory: the OLD one while an update installs.
 	define( 'FISHOTEL_MISC_VERSION', '0.46.28' );
 
@@ -78,6 +81,36 @@ namespace {
 		unset( $GLOBALS['fh_transients'][ $key ] );
 		return true;
 	}
+	function set_site_transient( $key, $value, $ttl = 0 ) {
+		$GLOBALS['fh_site_transients'][ $key ] = $value;
+		return true;
+	}
+	function get_site_transient( $key ) {
+		return array_key_exists( $key, $GLOBALS['fh_site_transients'] ) ? $GLOBALS['fh_site_transients'][ $key ] : false;
+	}
+	/** As core's get_file_data(): the first 8 KB, one regex per header, '' when missing. */
+	function get_file_data( $file, $default_headers, $context = '' ) {
+		$data = (string) file_get_contents( $file, false, null, 0, 8192 );
+		$out  = array();
+		foreach ( $default_headers as $field => $regex ) {
+			$out[ $field ] = preg_match( '/^(?:[ \t]*<\?php)?[ \t\/*#@]*' . preg_quote( $regex, '/' ) . ':(.*)$/mi', $data, $m ) ? trim( $m[1] ) : '';
+		}
+		return $out;
+	}
+	function current_user_can( $cap ) {
+		return true;
+	}
+	function check_admin_referer( $action ) {
+		return 1;
+	}
+	function admin_url( $path = '' ) {
+		return 'https://shop.example/wp-admin/' . $path;
+	}
+	class FH_Redirect extends \Exception {}
+	/** Core exits after this; the stub throws so the test can go on. */
+	function wp_safe_redirect( $url ) {
+		throw new FH_Redirect( $url );
+	}
 	function delete_site_transient( $key ) {
 		unset( $GLOBALS['fh_site_transients'][ $key ] );
 		return true;
@@ -116,6 +149,11 @@ namespace FisHotel\Misc\Tests {
 
 	$fh_checks   = 0;
 	$fh_failures = 0;
+	$fh_warnings = array();
+	set_error_handler( function ( $no, $msg, $file, $line ) {
+		$GLOBALS['fh_warnings'][] = "$msg ($file:$line)";
+		return true;
+	} );
 
 	function check( $label, $condition, $detail = '' ) {
 		global $fh_checks, $fh_failures;
@@ -142,11 +180,36 @@ namespace FisHotel\Misc\Tests {
 		return $t;
 	}
 
-	function reset_world( $remote ) {
-		$GLOBALS['fh_transients']     = array();
-		$GLOBALS['fh_remote_version'] = $remote;
-		$GLOBALS['fh_remote_calls']   = 0;
+	/**
+	 * @param string      $remote The version GitHub answers with.
+	 * @param string|null $disk   The Version header of the plugin file on disk; null = no file.
+	 */
+	function reset_world( $remote, $disk = null ) {
+		$GLOBALS['fh_transients']      = array();
+		$GLOBALS['fh_site_transients'] = array();
+		$GLOBALS['fh_remote_version']  = $remote;
+		$GLOBALS['fh_remote_calls']    = 0;
+		if ( is_file( FISHOTEL_MISC_FILE ) ) {
+			unlink( FISHOTEL_MISC_FILE );
+		}
+		if ( null !== $disk ) {
+			if ( ! is_dir( dirname( FISHOTEL_MISC_FILE ) ) ) {
+				mkdir( dirname( FISHOTEL_MISC_FILE ), 0777, true );
+			}
+			file_put_contents( FISHOTEL_MISC_FILE, "<?php\n/**\n * Plugin Name: FisHotel Misc Plugin\n * Version:     $disk\n */\n" );
+		}
 	}
+	register_shutdown_function( function () {
+		if ( is_file( FISHOTEL_MISC_FILE ) ) {
+			unlink( FISHOTEL_MISC_FILE );
+		}
+		if ( is_dir( dirname( FISHOTEL_MISC_FILE ) ) ) {
+			rmdir( dirname( FISHOTEL_MISC_FILE ) );
+		}
+		if ( is_dir( FH_TEST_DIR ) ) {
+			rmdir( FH_TEST_DIR );
+		}
+	} );
 
 	function offered( $t ) {
 		return isset( $t->response[ BASE ] ) ? $t->response[ BASE ]->new_version : null;
@@ -156,7 +219,7 @@ namespace FisHotel\Misc\Tests {
 	$checker->init();
 
 	echo "The list WordPress rebuilds right after the install (old code still in memory)\n";
-	reset_world( '0.46.28.1' );
+	reset_world( '0.46.28.1', '0.46.28.1' );
 	$t = $checker->check_for_update( fresh_list( array( BASE => '0.46.28.1', OTHER => '10.40' ) ) );
 	check( 'just installed 0.46.28.1 (constant still 0.46.28): 0.46.28.1 is NOT offered again', null === offered( $t ), 'offered ' . var_export( offered( $t ), true ) );
 	check( '... and it is listed as up to date at the installed version', isset( $t->no_update[ BASE ] ) && '0.46.28.1' === $t->no_update[ BASE ]->new_version, var_export( $t->no_update[ BASE ] ?? null, true ) );
@@ -184,6 +247,77 @@ namespace FisHotel\Misc\Tests {
 		$t = $checker->check_for_update( fresh_list( array( BASE => trim( $installed ) ) ) );
 		check( "installed $installed, GitHub $remote: not offered", null === offered( $t ), var_export( offered( $t ), true ) );
 	}
+
+
+	echo "The plugin file on disk decides, even when the stored list is old (review finding 1)\n";
+	// wp_update_plugins() first re-saves the OLD list (old ->checked); if
+	// api.wordpress.org then fails, that old list stays stored and is re-saved
+	// on every Plugins page load (after a background update or a file deploy).
+	reset_world( '0.46.28.2', '0.46.28.2' );
+	$t = $checker->check_for_update( fresh_list( array( BASE => '0.46.28.1', OTHER => '10.40' ) ) );
+	check( 'file says 0.46.28.2, stale list says 0.46.28.1, GitHub 0.46.28.2: NOT offered', null === offered( $t ), 'offered ' . var_export( offered( $t ), true ) );
+	check( '... listed as up to date at the version on disk', isset( $t->no_update[ BASE ] ) && '0.46.28.2' === $t->no_update[ BASE ]->new_version, var_export( $t->no_update[ BASE ] ?? null, true ) );
+	$t = $checker->check_for_update( fresh_list( array( BASE => '0.46.28.1' ) ) );
+	check( '... and still not offered on the next page load (same stale list)', null === offered( $t ) );
+	reset_world( '0.46.28.3', '0.46.28.2' );
+	$t = $checker->check_for_update( fresh_list( array( BASE => '0.46.28.3' ) ) );
+	check( 'downgraded by hand to 0.46.28.2, stale list says 0.46.28.3, GitHub 0.46.28.3: offered', '0.46.28.3' === offered( $t ), var_export( offered( $t ), true ) );
+	reset_world( '0.46.28.1', '0.46.28.1' );
+	$t = $checker->check_for_update( fresh_list( array( OTHER => '10.40' ) ) );
+	check( 'no ->checked entry, file 0.46.28.1, GitHub 0.46.28.1: not offered (the file beats the constant 0.46.28)', null === offered( $t ), var_export( offered( $t ), true ) );
+	reset_world( '0.46.28.1', '' );
+	$t = $checker->check_for_update( fresh_list( array( BASE => '0.46.28.1' ) ) );
+	check( 'a file with no Version header: the ->checked entry decides', null === offered( $t ), var_export( offered( $t ), true ) );
+
+	echo "The ->checked entry, when the file cannot be read\n";
+	reset_world( '0.46.28' );
+	$t = $checker->check_for_update( fresh_list( array( BASE => '', OTHER => '10.40' ) ) );
+	check( 'an empty entry, GitHub equal to the constant: not offered', null === offered( $t ), var_export( offered( $t ), true ) );
+	reset_world( '0.46.28.1' );
+	$t = $checker->check_for_update( fresh_list( array( BASE => ' 0.46.28.1 ' ) ) );
+	check( 'an entry with spaces around 0.46.28.1, GitHub 0.46.28.1: not offered', null === offered( $t ), var_export( offered( $t ), true ) );
+	foreach ( array(
+		'an array'                 => array( '0.46.28.1' ),
+		'an object'                => new \stdClass(),
+		'the number 1'             => 1,
+		'true'                     => true,
+	) as $what => $odd ) {
+		reset_world( '0.46.28.1' );
+		$res = null;
+		try {
+			$res = offered( $checker->check_for_update( fresh_list( array( BASE => $odd ) ) ) );
+			$err = '';
+		} catch ( \Throwable $e ) {
+			$err = get_class( $e ) . ': ' . $e->getMessage();
+		}
+		check( "an entry that is $what (another plugin's doing): ignored, the constant 0.46.28 decides, GitHub 0.46.28.1 offered", '' === $err && '0.46.28.1' === $res, '' !== $err ? $err : 'offered ' . var_export( $res, true ) );
+		reset_world( '0.46.28' );
+		$res = 'x';
+		try {
+			$res = offered( $checker->check_for_update( fresh_list( array( BASE => $odd ) ) ) );
+		} catch ( \Throwable $e ) {
+			$res = 'x';
+		}
+		check( "... and with GitHub equal to the constant: not offered", null === $res, var_export( $res, true ) );
+	}
+	$odd_list          = fresh_list( array() );
+	$odd_list->checked = new \stdClass();
+	$odd_list->checked->x = '1';
+	reset_world( '0.46.28.1' );
+	try {
+		$res = offered( $checker->check_for_update( $odd_list ) );
+		$err = '';
+	} catch ( \Throwable $e ) {
+		$err = get_class( $e ) . ': ' . $e->getMessage();
+	}
+	check( 'a ->checked that is an object, not a list: no error, the constant decides', '' === $err && '0.46.28.1' === $res, '' !== $err ? $err : var_export( $res, true ) );
+
+	echo "Offering an update takes this plugin off the up-to-date list\n";
+	reset_world( '0.46.28.1', '0.46.28' );
+	$pre                    = fresh_list( array( BASE => '0.46.28' ) );
+	$pre->no_update[ BASE ] = (object) array( 'new_version' => '0.46.28' );
+	$t                      = $checker->check_for_update( $pre );
+	check( 'already listed as up to date, GitHub has 0.46.28.1: offered and no longer listed as up to date', '0.46.28.1' === offered( $t ) && ! isset( $t->no_update[ BASE ] ) );
 
 	echo "No ->checked entry for this plugin: the constant decides (as before)\n";
 	reset_world( '0.46.28.1' );
@@ -221,20 +355,30 @@ namespace FisHotel\Misc\Tests {
 		'a core update'                         => array( null, array( 'type' => 'core', 'action' => 'update' ), false ),
 		'a translation update'                  => array( null, array( 'type' => 'translation', 'action' => 'update', 'translations' => array() ), false ),
 		'odd arguments (not an array)'          => array( null, 'nonsense', false ),
+		'a theme update that names this plugin' => array( null, array( 'type' => 'theme', 'action' => 'update', 'plugin' => BASE, 'plugins' => array( BASE ) ), false ),
+		'an update of another plugin, upgrader last saw this one' => array( new \FH_Fake_Upgrader( BASE ), array( 'type' => 'plugin', 'action' => 'update', 'plugin' => OTHER ), false ),
+		'a bulk list with true / 0 in it'       => array( null, array( 'type' => 'plugin', 'action' => 'update', 'bulk' => true, 'plugins' => array( true, 0 ) ), false ),
+		'an install with no upgrader object'    => array( null, array( 'type' => 'plugin', 'action' => 'install' ), false ),
 	);
 	foreach ( $cases as $label => $case ) {
 		reset_world( '0.46.28.1' );
 		set_transient( KEY, array( 'version' => '0.46.28.1', 'download_url' => 'x' ) );
 		set_transient( 'other_plugin_cache', 'kept' );
-		if ( is_callable( $forget ) ) {
-			call_user_func( $forget, $case[0], $case[1] );
+		set_site_transient( 'update_plugins', 'core list' );
+		$err = '';
+		try {
+			if ( is_callable( $forget ) ) {
+				call_user_func( $forget, $case[0], $case[1] );
+			}
+		} catch ( \Throwable $e ) {
+			$err = get_class( $e ) . ': ' . $e->getMessage();
 		}
 		$gone = false === get_transient( KEY );
-		check( $label . ': cached answer ' . ( $case[2] ? 'dropped' : 'kept' ), $case[2] === $gone && 'kept' === get_transient( 'other_plugin_cache' ) && 0 === $GLOBALS['fh_remote_calls'] );
+		check( $label . ': cached answer ' . ( $case[2] ? 'dropped' : 'kept' ) . ', core\'s update list untouched', '' === $err && $case[2] === $gone && 'kept' === get_transient( 'other_plugin_cache' ) && 'core list' === get_site_transient( 'update_plugins' ) && 0 === $GLOBALS['fh_remote_calls'], $err );
 	}
 
 	echo "The whole install request, in order (old code in memory)\n";
-	reset_world( '0.46.28.1' );
+	reset_world( '0.46.28.1', '0.46.28.1' );
 	set_transient( KEY, array( 'version' => '0.46.28.1', 'download_url' => 'x' ) );
 	if ( is_callable( $forget ) ) {
 		call_user_func( $forget, null, array( 'type' => 'plugin', 'action' => 'update', 'plugin' => BASE ) ); // priority < 10
@@ -244,6 +388,25 @@ namespace FisHotel\Misc\Tests {
 	check( 'GitHub asked once for a fresh answer, and it is cached again', 1 === $GLOBALS['fh_remote_calls'] && is_array( get_transient( KEY ) ) );
 	$t = $checker->check_for_update( fresh_list( array( BASE => '0.46.28.1' ) ) );
 	check( 'the next check uses the cache (no second fetch)', 1 === $GLOBALS['fh_remote_calls'] && null === offered( $t ) );
+
+
+	echo "The Check for Updates link (unchanged): its notice\n";
+	foreach ( array( '0.46.28' => 'FisHotel Misc Plugin is up to date.', '0.46.27' => 'FisHotel Misc Plugin is up to date.', '0.46.28.1' => 'FisHotel Misc Plugin v0.46.28.1 is available! Update from the plugins page.' ) as $remote => $want ) {
+		reset_world( $remote, '0.46.28' );
+		$_GET['fishotel_misc_check_update'] = '1';
+		$to = '';
+		try {
+			$checker->handle_manual_check();
+		} catch ( \FH_Redirect $r ) {
+			$to = $r->getMessage();
+		}
+		unset( $_GET['fishotel_misc_check_update'] );
+		$notice = get_transient( 'fishotel_misc_update_notice' );
+		check( "loaded 0.46.28, GitHub $remote: \"$want\" and back to the Plugins screen", is_array( $notice ) && $want === $notice['message'] && 'https://shop.example/wp-admin/plugins.php' === $to, var_export( $notice, true ) );
+	}
+
+	echo "No PHP warnings or notices\n";
+	check( 'none raised by the checker in any case above', array() === $fh_warnings, implode( "\n       ", array_slice( $fh_warnings, 0, 3 ) ) );
 
 	echo "\n$fh_checks checks, $fh_failures failures\n";
 	exit( $fh_failures ? 1 : 0 );

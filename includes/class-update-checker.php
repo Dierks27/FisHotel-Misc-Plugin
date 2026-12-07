@@ -241,25 +241,58 @@ class Update_Checker {
 	}
 
 	/**
-	 * The version installed right now, as WordPress reports it.
+	 * The version installed right now.
 	 *
-	 * wp_update_plugins() fills ->checked from the plugin headers on disk
-	 * (get_plugins(), its cache cleared after every plugin install), so
-	 * right after an update it already holds the NEW version while the
-	 * constant in memory is still the old one. Falls back to the constant
-	 * when there is no entry for this plugin.
+	 * First the Version header of the plugin file on disk, read the way
+	 * WordPress reads it (get_file_data(), as get_plugins() does): right
+	 * after an update it already holds the NEW version while the constant
+	 * in memory is still the old one, and it is never stale. The update
+	 * list's ->checked entry is NOT enough on its own: wp_update_plugins()
+	 * first re-saves the OLD list, and if api.wordpress.org then fails that
+	 * old entry stays stored and is re-saved on every Plugins page load.
+	 * Only when the file cannot be read: the ->checked entry (a string),
+	 * then the constant.
 	 *
 	 * @param object $transient The update_plugins transient data.
 	 * @return string
 	 */
 	private function installed_version( $transient ) {
+		$on_disk = $this->version_on_disk();
+
+		if ( '' !== $on_disk ) {
+			return $on_disk;
+		}
+
 		if ( isset( $transient->checked ) && is_array( $transient->checked )
 			&& isset( $transient->checked[ $this->plugin_basename ] )
-			&& '' !== trim( (string) $transient->checked[ $this->plugin_basename ] ) ) {
-			return trim( (string) $transient->checked[ $this->plugin_basename ] );
+			&& is_string( $transient->checked[ $this->plugin_basename ] ) ) {
+			$checked = trim( $transient->checked[ $this->plugin_basename ] );
+
+			if ( '' !== $checked ) {
+				return $checked;
+			}
 		}
 
 		return $this->current_version;
+	}
+
+	/**
+	 * The Version header of this plugin's main file on disk, '' if unreadable.
+	 *
+	 * @return string
+	 */
+	private function version_on_disk() {
+		if ( ! function_exists( 'get_file_data' ) || ! is_readable( FISHOTEL_MISC_FILE ) ) {
+			return '';
+		}
+
+		$data = get_file_data( FISHOTEL_MISC_FILE, array( 'Version' => 'Version' ), 'plugin' );
+
+		if ( ! is_array( $data ) || ! isset( $data['Version'] ) || ! is_string( $data['Version'] ) ) {
+			return '';
+		}
+
+		return trim( $data['Version'] );
 	}
 
 	/**
