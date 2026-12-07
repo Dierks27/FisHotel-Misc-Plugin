@@ -281,9 +281,9 @@ function fh_seed_admin( array $off = array() ) {
 		$_registered_pages['fishotel-theme_page_fishotel-scan-combinable'] = true;
 	}
 
-	$menu[30] = array( 'FH Boards', 'manage_options', 'fh-boards', 'FH Boards', 'menu-top', 'toplevel_page_fh-boards', '' );
-	$admin_page_hooks['fh-boards'] = 'fh-boards';
-	$_registered_pages['toplevel_page_fh-boards'] = true;
+	$menu[30] = array( 'Other Plugin', 'manage_options', 'other-plugin', 'Other Plugin', 'menu-top', 'toplevel_page_other-plugin', '' ); // Another plugin's top menu (admins only).
+	$admin_page_hooks['other-plugin'] = 'other-plugin';
+	$_registered_pages['toplevel_page_other-plugin'] = true;
 	$submenu['options-general.php'][] = array( 'FisHotel SMTP', 'manage_options', 'fishotel-smtp', 'FisHotel SMTP' );
 	$_registered_pages['settings_page_fishotel-smtp'] = true;
 }

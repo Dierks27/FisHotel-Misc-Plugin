@@ -22,7 +22,7 @@ once. Switched off, every menu and every page is exactly as before: nothing was 
 - **Group Orders, ShipTracker and FisHotel Theme leave the sidebar** (`remove_menu_page()`); their pages
   stay where WordPress filed them. Side effect: Batch Manager's Arcade (capability `read`) no longer shows
   a lone "Group Orders" menu to shop managers.
-- WooCommerce, Products, Payments, Analytics, Marketing, FH Boards, Settings → FisHotel SMTP and Code
+- WooCommerce, Products, Payments, Analytics, Marketing, Settings → FisHotel SMTP and Code
   Snippets stay where they are (the search box finds the first three FisHotel-related ones).
 - Only people who can manage the shop (`manage_woocommerce`) get the new menu; everyone else keeps
   today's menus.

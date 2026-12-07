@@ -806,15 +806,5 @@
             "mail log",
             "failed email"
         ]
-    },
-    {
-        "l": "Forum (FH Boards)",
-        "w": [
-            "forum",
-            "boards",
-            "threads",
-            "replies",
-            "subscribers"
-        ]
     }
 ]

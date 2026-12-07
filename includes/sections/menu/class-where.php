@@ -133,7 +133,6 @@ class Where {
 			array( 'Coupons (WooCommerce)', 'edit.php?post_type=shop_coupon', 'Marketing', 'coupon, coupons, discount code, discount codes', array( 'cpt', 'shop_coupon' ) ),
 			array( 'Code Snippets', 'admin.php?page=snippets', 'Snippets', 'snippets, code snippets, snippet', array( 'page', 'snippets', 'snippets' ) ),
 			array( 'Email sending (FisHotel SMTP)', 'options-general.php?page=fishotel-smtp', 'Settings', 'smtp, email sending, mail log, failed email', array( 'page', 'fishotel-smtp', 'options-general.php' ) ),
-			array( 'Forum (FH Boards)', 'admin.php?page=fh-boards', 'FH Boards', 'forum, boards, threads, replies, subscribers', array( 'page', 'fh-boards', 'fh-boards' ) ),
 		);
 
 		$out = array();

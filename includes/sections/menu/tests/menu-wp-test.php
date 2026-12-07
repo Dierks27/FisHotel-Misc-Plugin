@@ -65,7 +65,7 @@ check( 'it asks manage_woocommerce; the palm tree icon of the picture', 'manage_
 check( 'screen ids stay: WordPress\'s page-hook names are untouched', $fh_hooks_before === $GLOBALS['admin_page_hooks'] && 'toplevel_page_fishotel-misc' === $fh_top[5] );
 check( 'Group Orders, ShipTracker and FisHotel Theme leave the sidebar', null === fh_top( 'fishotel-batch-hq' ) && null === fh_top( 'fst-dashboard' ) && null === fh_top( 'fishotel-theme' ) );
 check( '… but their pages stay where WordPress filed them', $fh_batch_sub === $GLOBALS['submenu']['fishotel-batch-hq'] && 15 === count( $GLOBALS['submenu']['fishotel-theme'] ) - 1 && 3 === count( $GLOBALS['submenu']['fst-dashboard'] ) );
-check( 'WooCommerce, FH Boards and Settings stay', null !== fh_top( 'woocommerce' ) && null !== fh_top( 'fh-boards' ) && null !== fh_top( 'options-general.php' ) );
+check( 'WooCommerce, another plugin\'s menu and Settings stay', null !== fh_top( 'woocommerce' ) && null !== fh_top( 'other-plugin' ) && null !== fh_top( 'options-general.php' ) );
 check( 'FisHotel holds the 32 entries', 32 === count( $GLOBALS['submenu']['fishotel-misc'] ) && 'fishotel-misc-today' === $GLOBALS['submenu']['fishotel-misc'][0][2] );
 $fh_home = array_values( array_filter( $GLOBALS['submenu']['fishotel-misc'], function ( $r ) { return 'fishotel-misc' === $r[2]; } ) );
 check( 'Tools home & on/off keeps manage_options', 'manage_options' === $fh_home[0][1] );
@@ -134,7 +134,7 @@ echo "\nWhich search results a person gets\n";
 fh_seed_admin();
 fh_as_shop_manager();
 Menu::rebuild();
-check( 'a page check asks the page\'s capability (FH Boards is admins only)', false === Menu::check_ok( array( 'page', 'fh-boards', 'fh-boards' ) ) && true === Menu::check_ok( array( 'page', 'fst-settings', 'fst-dashboard' ) ) );
+check( 'a page check asks the page\'s capability (another plugin\'s, admins only)', false === Menu::check_ok( array( 'page', 'other-plugin', 'other-plugin' ) ) && true === Menu::check_ok( array( 'page', 'fst-settings', 'fst-dashboard' ) ) );
 $GLOBALS['fh_post_types']['fishotel_secret'] = 'edit_secrets';
 check( 'a post type check asks the post type\'s capability', false === Menu::check_ok( array( 'cpt', 'fishotel_secret' ) ) && true === Menu::check_ok( array( 'cpt', 'product' ) ) );
 check( 'a capability check: an empty or missing capability is never enough', false === Menu::check_ok( array( 'cap', '' ) ) && false === Menu::check_ok( array( 'cap' ) ) && false === Menu::check_ok( array( 'cap', 'manage_options' ) ) && true === Menu::check_ok( array( 'cap', 'manage_woocommerce' ) ) );
@@ -208,7 +208,7 @@ $fh_urls = array_column( (array) ( isset( $fh_data['rows'] ) ? $fh_data['rows'] 
 check( 'Batch Manager before 10.41 (no FISHOTEL_VERSION here): Holidays is a text link, not an id', in_array( 'http://example.test/wp-admin/admin.php?page=fishotel-shipping#:~:text=Holidays', $fh_urls, true ) && ! in_array( 'http://example.test/wp-admin/admin.php?page=fishotel-shipping#fishotel-holidays', $fh_urls, true ) );
 define( 'FISHOTEL_VERSION', '10.41' );
 check( '… Batch Manager 10.41: the id', in_array( 'admin.php?page=fishotel-shipping#fishotel-holidays', array_column( Menu::where_rows(), 'url' ), true ) );
-check( 'it holds the pages that exist, and words other plugins add', in_array( 'Delivery > UPS holidays', $fh_l, true ) && in_array( 'Email sending (FisHotel SMTP)', $fh_l, true ) && in_array( 'Forum (FH Boards)', $fh_l, true ) && in_array( 'Gift cards', $fh_l, true ) );
+check( 'it holds the pages that exist, and words other plugins add', in_array( 'Delivery > UPS holidays', $fh_l, true ) && in_array( 'Email sending (FisHotel SMTP)', $fh_l, true ) && in_array( 'Gift cards', $fh_l, true ) );
 $fh_css = isset( $GLOBALS['fh_enqueued']['inline_style']['fishotel-menu'] ) ? $GLOBALS['fh_enqueued']['inline_style']['fishotel-menu'] : '';
 check( 'grey group headings, one per group, drawn by CSS (not links)', 7 === substr_count( $fh_css, 'content:' ) && false !== strpos( $fh_css, '"Ship Day & pickups"' ) );
 $fh_menu_css = (string) @file_get_contents( FISHOTEL_MISC_PATH . 'includes/sections/menu/assets/menu.css' );

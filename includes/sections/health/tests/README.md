@@ -14,9 +14,17 @@ php  includes/sections/health/tests/capture-test.php
 php  includes/sections/health/tests/csv-test.php
 php  includes/sections/health/tests/section-switches-test.php
 php  includes/sections/health/tests/alarm-test.php
+php  includes/sections/health/tests/gone-plugins-test.php   # 0.46.30: FH Boards and WPIT Updater are no longer expected anywhere
 node includes/sections/health/tests/admin.test.js
 ```
 
+- **gone-plugins-test.php** (0.46.30) — the shop no longer has FH Boards or WPIT Updater:
+  Health's plugin list is exactly Misc, Batch Manager,
+  ShipTracker and SMTP (each as before), no row and no scheduled job
+  belongs to the two, the GitHub refusal says to check that the site can
+  reach github.com and press *Check for Updates* again (no token needed),
+  `owner_rows()` has no special case left, the versions card lists four
+  builds and the theme, and no file of the plugin still names them.
 - **logger-test.php** — level validation (unknown → info, case/space
   insensitive); source cleaning; message truncation to ≤ 2000 bytes without
   splitting a UTF-8 character; redaction of `password` / `*_token` /
@@ -122,9 +130,12 @@ node includes/sections/health/tests/admin.test.js
    ONE row with `×2`. Remove the line.
 4. Download CSV: the file must open in a spreadsheet with the same rows and
    no formula execution.
-5. Temporarily set a wrong GitHub token in wpit-updater and click *Check
-   for Updates*: the Updates group must show the red *GitHub returned 401*
-   row and the Log tab a row with source `updater` and no token in it.
+5. Make one GitHub update check fail (for example, on a copy of the site
+   block github.com for a moment) and click *Check for Updates*: when
+   GitHub answers 401 or 403 the Updates group must show the red *GitHub
+   refused the update check* row, saying to check that the site can reach
+   github.com and try again — no token, no other plugin's settings — and
+   the Log tab a row with source `updater`.
 6. US dates. Health → Log: the time of each row reads like 11-27-26
    09:14 (site time). Download CSV: its `logged_at_utc` column is still
    year first. Settings → *Send a test alarm*: the real alarm's wording

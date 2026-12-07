@@ -143,8 +143,7 @@ class Checks {
 	 * The rows the Today page counts: every error and warning except the
 	 * ones the owner has nothing to do about — an update check that has
 	 * not run yet or is late (it runs by itself; a refused GitHub login
-	 * still counts), WPIT Updater switched off (it is meant to be off on
-	 * this site), and a scheduled job that is only late (it runs on the
+	 * still counts) and a scheduled job that is only late (it runs on the
 	 * next visit; one that is not scheduled at all still counts). The
 	 * Health page itself still lists them all.
 	 *
@@ -159,9 +158,6 @@ class Checks {
 					$id     = (string) ( $row['id'] ?? '' );
 					$status = (string) ( $row['status'] ?? '' );
 					if ( self::STATUS_WARN === $status && 0 === strpos( $id, 'update-' ) ) {
-						return false;
-					}
-					if ( 'plugin-wpit' === $id ) {
 						return false;
 					}
 					if ( self::STATUS_WARN === $status && 0 === strpos( $id, 'cron-' ) ) {
@@ -329,7 +325,7 @@ class Checks {
 				'Plugin updates from GitHub',
 				self::STATUS_ERROR,
 				trim( sprintf( 'GitHub returned %d for %s %s', $code, $host, $when ) ),
-				sprintf( 'GitHub returned %d — the token is expired or the repo is private; see wpit/updater settings', $code )
+				sprintf( 'GitHub refused the update check (code %d). The FisHotel plugins read their updates from public GitHub addresses, so no token or password is needed: check that this site can reach github.com, then press "Check for Updates" on the Plugins page again.', $code )
 			);
 		} else {
 			$rows[] = self::row( 'github-auth', self::GROUP_UPDATES, 'Plugin updates from GitHub', self::STATUS_OK, 'working (no refusal in the last 24 h)' );

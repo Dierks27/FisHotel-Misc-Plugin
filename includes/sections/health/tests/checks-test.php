@@ -76,8 +76,6 @@ function fh_healthy( $now ) {
 			'batch'       => $plugin( 'FisHotel Batch Manager', '10.27' ),
 			'shiptracker' => $plugin( 'FisHotel ShipTracker', '1.9.16' ),
 			'smtp'        => $plugin( 'FisHotel SMTP', '1.2.5' ),
-			'boards'      => $plugin( 'FH Boards', '1.8.5' ),
-			'wpit'        => $plugin( 'WPIT Updater', '1.8.0' ),
 		),
 		'theme'              => array(
 			'name'        => 'FisHotel',
@@ -186,13 +184,13 @@ $f['updates']['misc']['age']  = 24 * 3600 + 59 * 60;       // 24 h 59 min
 $f['updates']['batch']['age'] = 25 * 3600;                 // exactly 25 h
 $f['updates']['wordpress']['age'] = 25 * 3600 + 1;         // 25 h + 1 s
 $f['updates']['smtp'] = array( 'label' => 'FisHotel SMTP', 'active' => true, 'present' => false, 'checked_at' => null, 'age' => null );
-$f['updates']['wpit'] = array( 'label' => 'WPIT Updater', 'active' => false, 'present' => false, 'checked_at' => null, 'age' => null );
+$f['updates']['shiptracker'] = array( 'label' => 'FisHotel ShipTracker', 'active' => false, 'present' => false, 'checked_at' => null, 'age' => null );
 $rows = Checks::evaluate( $f, $now );
 check( '24 h 59 min → ok', 'ok' === fh_status( $rows, 'update-misc' ), fh_row( $rows, 'update-misc' )['value'] );
 check( 'exactly 25 h → still ok (rule is "older than")', 'ok' === fh_status( $rows, 'update-batch' ) );
 check( '25 h + 1 s → warn "last update check 25 h ago"', 'warn' === fh_status( $rows, 'update-wordpress' ) && 'last update check 25 h ago' === fh_row( $rows, 'update-wordpress' )['value'], fh_row( $rows, 'update-wordpress' )['value'] );
 check( 'never → warn "last update check never"', 'warn' === fh_status( $rows, 'update-smtp' ) && 'last update check never' === fh_row( $rows, 'update-smtp' )['value'] );
-check( 'an inactive plugin gets no update row', null === fh_row( $rows, 'update-wpit' ) );
+check( 'an inactive plugin gets no update row', null === fh_row( $rows, 'update-shiptracker' ) );
 $f['updates']['misc']['age'] = 3 * 86400;
 $rows = Checks::evaluate( $f, $now );
 check( 'three days → "72 h ago" (hours, not days, so the number is obvious)', 'last update check 72 h ago' === fh_row( $rows, 'update-misc' )['value'] );
@@ -204,10 +202,10 @@ $rows = Checks::evaluate( $f, $now );
 $row  = fh_row( $rows, 'github-auth' );
 check( '401 transient → error', 'error' === $row['status'] );
 check( 'value names the code, host and age', 'GitHub returned 401 for api.github.com 2 h ago' === $row['value'], $row['value'] );
-check( 'hint is the documented one', 'GitHub returned 401 — the token is expired or the repo is private; see wpit/updater settings' === $row['hint'], $row['hint'] );
+check( 'hint is the documented one', 'GitHub refused the update check (code 401). The FisHotel plugins read their updates from public GitHub addresses, so no token or password is needed: check that this site can reach github.com, then press "Check for Updates" on the Plugins page again.' === $row['hint'], $row['hint'] );
 $f['github_auth_failed']['code'] = 403;
 $rows = Checks::evaluate( $f, $now );
-check( '403 uses its own code in the hint', 0 === strpos( fh_row( $rows, 'github-auth' )['hint'], 'GitHub returned 403' ) );
+check( '403 uses its own code in the hint', 0 === strpos( fh_row( $rows, 'github-auth' )['hint'], 'GitHub refused the update check (code 403).' ) );
 
 echo "5. Paperwork group\n";
 $f = fh_healthy( $now );
@@ -275,15 +273,14 @@ $fh_rows = array(
 	array( 'id' => 'update-smtp', 'status' => 'warn' ),
 	array( 'id' => 'update-misc', 'status' => 'ok' ),
 	array( 'id' => 'github-auth', 'status' => 'error' ),
-	array( 'id' => 'plugin-wpit', 'status' => 'warn' ),
 	array( 'id' => 'plugin-shiptracker', 'status' => 'warn' ),
 	array( 'id' => 'cron-fst_poll_shipments', 'status' => 'warn' ),
 	array( 'id' => 'cron-fishotel_weather_nightly', 'status' => 'error' ),
 	array( 'id' => 'disk', 'status' => 'warn' ),
 );
 $fh_owner = Checks::summary( Checks::owner_rows( $fh_rows ) );
-check( 'owner_rows(): an update check not run yet, WPIT switched off and a late job are not counted; GitHub refusing, a plugin off, a missing job and the disk are', 2 === $fh_owner['errors'] && 2 === $fh_owner['warnings'] && array( 'update-misc', 'github-auth', 'plugin-shiptracker', 'cron-fishotel_weather_nightly', 'disk' ) === array_column( Checks::owner_rows( $fh_rows ), 'id' ), json_encode( $fh_owner ) );
-check( '… while the Health page still counts them all', 2 === Checks::summary( $fh_rows )['errors'] && 5 === Checks::summary( $fh_rows )['warnings'] );
+check( 'owner_rows(): an update check not run yet and a late job are not counted; GitHub refusing, a plugin off, a missing job and the disk are', 2 === $fh_owner['errors'] && 2 === $fh_owner['warnings'] && array( 'update-misc', 'github-auth', 'plugin-shiptracker', 'cron-fishotel_weather_nightly', 'disk' ) === array_column( Checks::owner_rows( $fh_rows ), 'id' ), json_encode( $fh_owner ) );
+check( '… while the Health page still counts them all', 2 === Checks::summary( $fh_rows )['errors'] && 4 === Checks::summary( $fh_rows )['warnings'] );
 
 echo "7. Cron group — DISABLE_WP_CRON\n";
 $f = fh_healthy( $now );

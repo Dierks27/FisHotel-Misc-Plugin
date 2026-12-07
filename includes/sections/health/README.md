@@ -68,8 +68,8 @@ widget shows the summary pill, every error/warning (max 8) and the last
 five errors with their age.
 
 **Plugins**
-- *FisHotel Batch Manager / ShipTracker / SMTP / FH Boards / WPIT Updater
-  inactive or not installed* → warning. Activate or install it if it is
+- *FisHotel Batch Manager / ShipTracker / SMTP inactive or not installed*
+  → warning. Activate or install it if it is
   meant to run here. (Misc itself can only ever be info.)
 - *Theme is not FisHotel* → error. The medication store, packing slips and
   order screens live in the theme.
@@ -80,10 +80,15 @@ five errors with their age.
   caches its GitHub check in a transient; a stale or missing one means
   WP-Cron is not running or the request is failing. Open Plugins → *Check
   for Updates* on that plugin and look at the Log tab, source `updater`.
-- *GitHub returned 401 — the token is expired or the repo is private; see
-  wpit/updater settings* → error. Put a fresh fine-grained token in
-  wp-config (`WPIT_GITHUB_TOKEN`) / the updater settings, or make the repo
-  public again. The error clears itself 24 h after the last 401/403.
+- *GitHub refused the update check (code 401)* → error. The FisHotel
+  plugins read their updates from public GitHub addresses, so no token or
+  password is needed: check that this site can reach github.com (a
+  firewall, or the host blocking outside requests), then press *Check for
+  Updates* on the Plugins page again. The error clears itself 24 h after
+  the last 401/403.
+- 0.46.30: the shop no longer has FH Boards or WPIT Updater, so Health no
+  longer expects them — no Plugins row, no Updates row, no special case on
+  the Today page, and nothing on the FisHotel versions card.
 
 **Paperwork**
 - *dompdf missing — EA packing slips send without the PDF* → error. The
@@ -184,11 +189,11 @@ option, so switching back on starts from "now".
 
 The Overview also shows the **FisHotel versions** card the FisHotel Tools
 Dashboard shows (`includes/class-versions.php`, outside this section so the
-Dashboard has it with Health off): one row per FisHotel build — FH Boards,
-FisHotel SMTP, ShipTracker, Batch Manager, Misc, the active theme, WPIT
-Updater when present — with its version, folder and on / off, and a warning
+Dashboard has it with Health off): one row per FisHotel build — FisHotel
+SMTP, ShipTracker, Batch Manager, Misc and the active theme — with its
+version, folder and on / off, and a warning
 when the same plugin is installed in two folders or a FisHotel plugin is
-switched off (WPIT Updater off is fine), when the active theme is not
+switched off, when the active theme is not
 FisHotel or a second copy of it is installed. Local reads only.
 
 ## Alert email
@@ -228,7 +233,7 @@ While this section is on, the Today page and its widget show one line
 for it under **Site** — **"Site health: 2 problems found"**, the errors
 and warnings beside it (the same checks the Health widget runs, counting
 only what the owner can act on: an update check that has not run yet or
-is late, WPIT Updater switched off, and a scheduled job that is only late
+is late and a scheduled job that is only late
 are left to the Health page — `Checks::owner_rows()`) and a link to the
 Overview. No line when every check is fine, and none for a
 user without `manage_options`. It is hooked in wp-admin only and worked

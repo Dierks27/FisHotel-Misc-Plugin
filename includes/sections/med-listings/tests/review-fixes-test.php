@@ -333,7 +333,7 @@ foreach ( $b['rows'] as $r ) {
 }
 
 echo "\n12. The page check reads real links only; the home row is for information\n";
-$links = Verify::links( '<link rel="stylesheet" href="https://shop.test/wp-content/plugins/fh-boards/boards/style.css"><a href="/boards/">Forum</a><a href="https://shop.test/wp-content/uploads/x.pdf">pdf</a><form action="/cart/"></form>' );
+$links = Verify::links( '<link rel="stylesheet" href="https://shop.test/wp-content/plugins/forum-plugin/boards/style.css"><a href="/boards/">Forum</a><a href="https://shop.test/wp-content/uploads/x.pdf">pdf</a><form action="/cart/"></form>' );
 check( 'stylesheets and /wp-content/ files are not links; <a> and forms are', array( '/boards/', '/cart/' ) === $links, implode( ', ', $links ) );
 $pages = Verify::pages( array() );
 check( 'the Home row says it is for information only', 'home' === $pages[0]['kind'] && false !== strpos( $pages[0]['label'], 'for information only' ) );
