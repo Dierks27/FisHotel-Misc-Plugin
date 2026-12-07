@@ -1738,6 +1738,131 @@ class Store {
 	}
 
 	/**
+	 * Whole ids above zero, each once, in the order given.
+	 *
+	 * @param mixed $ids Ids.
+	 * @return int[]
+	 */
+	private static function whole_ids( $ids ) {
+		$clean = array();
+		foreach ( is_array( $ids ) ? $ids : array() as $id ) {
+			$id = is_scalar( $id ) && is_numeric( $id ) ? (int) $id : 0;
+			if ( $id > 0 && ! in_array( $id, $clean, true ) ) {
+				$clean[] = $id;
+			}
+		}
+		return $clean;
+	}
+
+	/**
+	 * The reservation (`_fh_stay`: group id → fish) of many order lines —
+	 * one query of WooCommerce's order line details, read only. The same
+	 * table holds them whichever way the shop stores its orders.
+	 *
+	 * @param int[] $item_ids Order line (item) ids.
+	 * @return array<int, array<int, int>> Item id → Reserve::held(); a line with no reservation is left out.
+	 */
+	public function item_reservations( array $item_ids ) {
+		$clean = self::whole_ids( $item_ids );
+		if ( ! $clean ) {
+			return array();
+		}
+
+		global $wpdb;
+
+		try {
+			// The ids are whole numbers (above) and the key is a constant: nothing typed reaches the query.
+			$rows = $wpdb->get_results( 'SELECT order_item_id, meta_value FROM ' . $wpdb->prefix . "woocommerce_order_itemmeta WHERE meta_key = '" . Reserve::META . "' AND order_item_id IN (" . implode( ',', $clean ) . ')', ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		} catch ( \Throwable $e ) {
+			return array();
+		}
+
+		$out = array();
+		foreach ( is_array( $rows ) ? $rows : array() as $row ) {
+			$row  = (array) $row;
+			$id   = (int) ( $row['order_item_id'] ?? 0 );
+			$held = Reserve::held( $row['meta_value'] ?? '' );
+			if ( $id > 0 && $held ) {
+				$out[ $id ] = $held;
+			}
+		}
+		ksort( $out );
+
+		return $out;
+	}
+
+	/**
+	 * The tank and the building of tank groups by id — one query for all of
+	 * them, read only: where a reserved fish is to be pulled from. A group
+	 * that is not there is left out; one whose tank was removed has tank 0.
+	 *
+	 * @param int[] $stay_ids Stay ids.
+	 * @return array<int, array{tank: int, building_id: int, building_number: int, building: string}>
+	 */
+	public function stay_tanks( array $stay_ids ) {
+		$clean = self::whole_ids( $stay_ids );
+		if ( ! $clean || ! self::tables_exist() ) {
+			return array();
+		}
+
+		global $wpdb;
+
+		try {
+			// The ids are whole numbers (above): nothing typed reaches the query.
+			$rows = $wpdb->get_results( 'SELECT s.id, t.number AS tank_number, b.id AS building_id, b.number AS building_number, b.name AS building_name FROM ' . self::table( 'stays' ) . ' s LEFT JOIN ' . self::table( 'tanks' ) . ' t ON t.id = s.tank_id LEFT JOIN ' . self::table( 'buildings' ) . ' b ON b.id = t.building_id WHERE s.id IN (' . implode( ',', $clean ) . ')', ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		} catch ( \Throwable $e ) {
+			return array();
+		}
+
+		$out = array();
+		foreach ( is_array( $rows ) ? $rows : array() as $row ) {
+			$row = (array) $row;
+			$id  = (int) ( $row['id'] ?? 0 );
+			if ( $id <= 0 ) {
+				continue;
+			}
+			$tank       = (int) ( $row['tank_number'] ?? 0 );
+			$out[ $id ] = array(
+				'tank'            => max( 0, $tank ),
+				'building_id'     => $tank > 0 ? (int) ( $row['building_id'] ?? 0 ) : 0,
+				'building_number' => $tank > 0 ? (int) ( $row['building_number'] ?? 0 ) : 0,
+				'building'        => $tank > 0 ? Layout::building_label(
+					array(
+						'name'   => is_scalar( $row['building_name'] ?? null ) ? (string) $row['building_name'] : '',
+						'number' => (int) ( $row['building_number'] ?? 0 ),
+					)
+				) : '',
+			);
+		}
+		ksort( $out );
+
+		return $out;
+	}
+
+	/**
+	 * How many clean-room buildings the shop has in use (not one marked
+	 * "coming soon" or taken offline, not a quarantine or temporary-tank
+	 * building — a sold fish is only ever reserved in a clean tank): a
+	 * printed list names the building only when there is more than one.
+	 * One query, read only.
+	 *
+	 * @return int
+	 */
+	public function building_count() {
+		if ( ! self::tables_exist() ) {
+			return 0;
+		}
+
+		global $wpdb;
+
+		try {
+			return max( 0, (int) $wpdb->get_var( 'SELECT COUNT(*) FROM ' . self::table( 'buildings' ) . " WHERE status = 'active' AND area = 'clean'" ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		} catch ( \Throwable $e ) {
+			return 0;
+		}
+	}
+
+	/**
 	 * One stay with its events.
 	 *
 	 * @param int    $id       Stay id.

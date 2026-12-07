@@ -66,6 +66,12 @@ class Todo {
 	 * @var string
 	 */
 	const SUMMARY_FILTER = 'fishotel_cleanroom_todo';
+
+	/**
+	 * The id of the To do tab's Pull today block: the Today page's button
+	 * opens the list itself, not the top of the page.
+	 */
+	const PULL_ANCHOR = 'fh-pull-today';
 	const TODAY_FILTER   = 'fishotel_today_lines';
 
 	/**
@@ -1256,12 +1262,23 @@ class Todo {
 	 *
 	 * @param array  $list build().
 	 * @param string $url  The Board's To do tab.
-	 * @return array{left: int, total: int, all_done: bool, flags: int, text: string, url: string, fast: string}
+	 * @return array{left: int, total: int, all_done: bool, flags: int, text: string, url: string, fast: string, pull?: array}
 	 *         fast: "no feeding in Clean Room 2 (ship day)" on a day a clean system goes without food
 	 *         because its fish ship (those feeds are in neither left nor total), else ''.
+	 *         pull: on a day with fish to pull (0.46.28.1), Reserve::pull_count() with its words — text
+	 *         ("8 fish from 3 tanks for 3 boxes"), left_text ("6 not shipped yet" / "All shipped"),
+	 *         unknown_text ("1 fish has no known tank. Open the pull list and…" / '') — and url, the To do tab opened at Pull today;
+	 *         absent on any other day.
 	 */
 	public static function summary( array $list, $url = '' ) {
-		return array(
+		$pull = is_array( $list['pull'] ?? null ) ? Reserve::pull_count( $list['pull'] ) : null;
+		if ( is_array( $pull ) ) {
+			$pull['text']         = Reserve::pull_count_text( $pull );
+			$pull['left_text']    = Reserve::pull_left_text( $pull );
+			$pull['unknown_text'] = Reserve::pull_unknown_text( $pull );
+			$pull['url']          = '' !== (string) $url ? (string) $url . '#' . self::PULL_ANCHOR : '';
+		}
+		$out = array(
 			'left'     => (int) ( $list['left'] ?? 0 ),
 			'total'    => (int) ( $list['total'] ?? 0 ),
 			'all_done' => ! empty( $list['all_done'] ),
@@ -1270,5 +1287,9 @@ class Todo {
 			'url'      => (string) $url,
 			'fast'     => isset( $list['fast']['words'] ) ? (string) $list['fast']['words'] : '',
 		);
+		if ( is_array( $pull ) ) {
+			$out['pull'] = $pull; // Only on a day with fish to pull: the shape is otherwise as before.
+		}
+		return $out;
 	}
 }

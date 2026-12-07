@@ -874,7 +874,8 @@ class Reserve {
 	 * @return array{buildings: array[], unknown: array[], loose: array[], fish: int, shipped: int, left: int}
 	 *         buildings: [ { id, label, tanks: [ { number, rows: [ { name, size, qty, number, order_id, ref,
 	 *         stay_id, shipped } ] } ] } ]; unknown / loose: [ { qty, name, number, order_id, ref, shipped } ];
-	 *         fish: every fish on the list; shipped: the ones gone; left: the ones still here.
+	 *         fish: every fish on the list; shipped: the ones gone; left: the ones still here;
+	 *         boxes: the boxes they go in (a combined box once: a line's box, else its order).
 	 */
 	public static function pull( array $lines, array $stays, array $shipped ) {
 		$buildings = array();
@@ -882,12 +883,15 @@ class Reserve {
 		$loose     = array();
 		$fish      = 0;
 		$gone_fish = 0;
+		$boxes     = array();
 		foreach ( $lines as $line ) {
 			$qty = (int) ( $line['qty'] ?? 0 );
 			if ( $qty <= 0 ) {
 				continue;
 			}
 			$fish += $qty;
+			// The box it goes in: a combined box's own order, else its order.
+			$boxes[ ! empty( $line['box'] ) ? 'b' . (int) $line['box'] : 'o' . (int) ( $line['order_id'] ?? 0 ) ] = true;
 			$gone  = ! empty( $line['left'] );
 			$base  = array(
 				'name'     => (string) ( $line['name'] ?? '' ),
@@ -966,7 +970,169 @@ class Reserve {
 			'fish'      => $fish,
 			'shipped'   => $gone_fish,
 			'left'      => max( 0, $fish - $gone_fish ),
+			'boxes'     => count( $boxes ),
 		);
+	}
+
+	/**
+	 * Where one order line's fish are: its reservation read against the
+	 * groups' tanks — one entry per tank (two groups in the same tank are
+	 * one tank to pull from), building by building, then tank by tank. A
+	 * group that is gone, or whose tank was removed, is not listed: its
+	 * fish are "tank not known" to whoever prints the list.
+	 *
+	 * @param array $held     held(): stay id => fish.
+	 * @param array $tanks_of Stay id => { tank, building_id, building_number, building } (Store::stay_tanks()).
+	 * @return array[] [ { building: string, building_id: int, tank: int, qty: int } ].
+	 */
+	public static function line_tanks( array $held, array $tanks_of ) {
+		$by   = array();
+		$sort = array();
+		foreach ( self::held( $held ) as $stay_id => $n ) {
+			$where = $tanks_of[ $stay_id ] ?? null;
+			$tank  = is_array( $where ) ? (int) ( $where['tank'] ?? 0 ) : 0;
+			if ( $tank <= 0 ) {
+				continue;
+			}
+			if ( ! isset( $by[ $tank ] ) ) {
+				$by[ $tank ]   = array(
+					'building'    => (string) ( $where['building'] ?? '' ),
+					'building_id' => (int) ( $where['building_id'] ?? 0 ),
+					'tank'        => $tank,
+					'qty'         => 0,
+				);
+				$sort[ $tank ] = array( (int) ( $where['building_number'] ?? 0 ), $tank );
+			}
+			$by[ $tank ]['qty'] += (int) $n;
+		}
+		uksort(
+			$by,
+			static function ( $a, $b ) use ( $sort ) {
+				return $sort[ $a ] <=> $sort[ $b ];
+			}
+		);
+		return array_values( $by );
+	}
+
+	/**
+	 * One order line's reservation group by group, in the order it was made
+	 * — the order Pull today places the fish still shipping in (trim()): when
+	 * fewer ship than were reserved (a refund), the first ones listed here are
+	 * the ones to pull. A group that is gone, or whose tank was removed, is
+	 * tank 0: its fish are "tank not known".
+	 *
+	 * @param array $held     held(): stay id → fish.
+	 * @param array $tanks_of Stay id → { tank, building_id, building } (Store::stay_tanks()).
+	 * @return array[] [ { building: string, building_id: int, tank: int, qty: int } ].
+	 */
+	public static function line_held( array $held, array $tanks_of ) {
+		$out = array();
+		foreach ( self::held( $held ) as $stay_id => $n ) {
+			$where = $tanks_of[ $stay_id ] ?? null;
+			$tank  = is_array( $where ) ? max( 0, (int) ( $where['tank'] ?? 0 ) ) : 0;
+			$out[] = array(
+				'building'    => $tank > 0 ? (string) ( $where['building'] ?? '' ) : '',
+				'building_id' => $tank > 0 ? (int) ( $where['building_id'] ?? 0 ) : 0,
+				'tank'        => $tank,
+				'qty'         => (int) $n,
+			);
+		}
+		return $out;
+	}
+
+	/**
+	 * The day's pull list counted for a screen that only points to it (the
+	 * Today page): every fish, the tanks they come out of, the boxes they
+	 * go in, the fish still to pull and those whose tank is not known.
+	 * Null when there is no list or no fish on it.
+	 *
+	 * @param array $pull pull().
+	 * @return array{fish: int, tanks: int, boxes: int, left: int, unknown: int}|null
+	 */
+	public static function pull_count( array $pull ) {
+		$fish = (int) ( $pull['fish'] ?? 0 );
+		if ( $fish <= 0 ) {
+			return null;
+		}
+		$tanks  = 0;
+		$orders = array();
+		foreach ( (array) ( $pull['buildings'] ?? array() ) as $building ) {
+			foreach ( (array) ( $building['tanks'] ?? array() ) as $tank ) {
+				$tanks++;
+				foreach ( (array) ( $tank['rows'] ?? array() ) as $row ) {
+					$orders[ (int) ( $row['order_id'] ?? 0 ) ] = true;
+				}
+			}
+		}
+		$unknown = 0;
+		foreach ( array( 'unknown', 'loose' ) as $key ) {
+			foreach ( (array) ( $pull[ $key ] ?? array() ) as $row ) {
+				$orders[ (int) ( $row['order_id'] ?? 0 ) ] = true;
+				if ( 'unknown' === $key && empty( $row['shipped'] ) ) {
+					$unknown += (int) ( $row['qty'] ?? 0 );
+				}
+			}
+		}
+		unset( $orders[0] );
+		return array(
+			'fish'    => $fish,
+			'tanks'   => $tanks,
+			'boxes'   => isset( $pull['boxes'] ) ? max( 0, (int) $pull['boxes'] ) : count( $orders ), // A list kept from before 0.46.28.1: its orders.
+			'left'    => max( 0, (int) ( $pull['left'] ?? 0 ) ),
+			'unknown' => $unknown,
+		);
+	}
+
+	/**
+	 * "8 fish from 3 tanks for 3 boxes" — "2 fish for 1 box" when no tank
+	 * is known.
+	 *
+	 * @param array $count pull_count().
+	 * @return string
+	 */
+	public static function pull_count_text( array $count ) {
+		$fish  = (int) ( $count['fish'] ?? 0 );
+		$tanks = (int) ( $count['tanks'] ?? 0 );
+		$boxes = (int) ( $count['boxes'] ?? 0 );
+		/* translators: %d: fish */
+		$text = sprintf( _n( '%d fish', '%d fish', $fish, 'fishotel-misc-plugin' ), $fish );
+		if ( $tanks > 0 ) {
+			/* translators: %d: tanks */
+			$text .= ' ' . sprintf( _n( 'from %d tank', 'from %d tanks', $tanks, 'fishotel-misc-plugin' ), $tanks );
+		}
+		if ( $boxes > 0 ) {
+			/* translators: %d: boxes */
+			$text .= ' ' . sprintf( _n( 'for %d box', 'for %d boxes', $boxes, 'fishotel-misc-plugin' ), $boxes );
+		}
+		return $text;
+	}
+
+	/**
+	 * "6 not shipped yet" / "All shipped". Nothing on the pull list is
+	 * ticked by hand: a fish leaves the count when its order ships, so the
+	 * words say that, not "pulled".
+	 *
+	 * @param array $count pull_count().
+	 * @return string
+	 */
+	public static function pull_left_text( array $count ) {
+		$left = (int) ( $count['left'] ?? 0 );
+		/* translators: %d: fish */
+		return $left > 0 ? sprintf( _n( '%d not shipped yet', '%d not shipped yet', $left, 'fishotel-misc-plugin' ), $left ) : __( 'All shipped', 'fishotel-misc-plugin' );
+	}
+
+	/**
+	 * "1 fish has no known tank. Open the pull list and, under "It is in a
+	 * tank already", pick its tank." — what to do with it; '' for none.
+	 *
+	 * @param array $count pull_count().
+	 * @return string
+	 */
+	public static function pull_unknown_text( array $count ) {
+		$n = (int) ( $count['unknown'] ?? 0 );
+		/* translators: %d: fish */
+		/* translators: %d: fish. "It is in a tank already" is the button on the pull list. */
+		return $n > 0 ? sprintf( _n( '%d fish has no known tank. Open the pull list and, under "It is in a tank already", pick its tank.', '%d fish have no known tank. Open the pull list and, under "It is in a tank already", pick their tanks.', $n, 'fishotel-misc-plugin' ), $n ) : '';
 	}
 
 	/**

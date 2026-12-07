@@ -40,6 +40,68 @@
 /* ------------------------------------------------------------------ */
 /*  Hero line                                                          */
 /* ------------------------------------------------------------------ */
+/* Pull today (0.46.28.1): the first block on a day with fish to pull. */
+.fh-today-pull {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px 20px;
+	margin: 0 0 16px;
+	padding: 16px 20px;
+	background: var(--fh-bg-secondary, #2d2d2d);
+	border: 1px solid var(--fh-border, rgba(255, 255, 255, 0.1));
+	border-left: 6px solid var(--fh-accent, #f0b849);
+	border-radius: var(--fh-radius, 8px);
+}
+
+.fh-today-pull.is-done {
+	border-left-color: var(--fh-success, #46b450);
+}
+
+.fh-today-pull__body {
+	flex: 1 1 260px;
+	min-width: 0;
+}
+
+.fh-today-pull__title {
+	margin: 0 0 4px;
+	font-size: 20px;
+	color: var(--fh-text-primary, #e0e0e0);
+}
+
+.fh-today-pull__count {
+	margin: 0;
+	font-size: 16px;
+	font-weight: 600;
+	color: var(--fh-text-primary, #e0e0e0);
+}
+
+.fh-today-pull__left,
+.fh-today-pull__unknown {
+	margin: 4px 0 0;
+	font-size: 14px;
+	color: var(--fh-text-secondary, #a0a0a0);
+}
+
+.fh-today-pull__unknown {
+	color: var(--fh-warning, #f0b849);
+}
+
+.fh-today-wrap .button.fh-today-pull__open {
+	min-height: 44px;
+	line-height: 42px;
+	padding: 0 18px;
+	font-size: 15px;
+}
+
+@media (max-width: 600px) {
+	.fh-today-wrap .button.fh-today-pull__open {
+		width: 100%;
+		text-align: center;
+	}
+}
+
 .fh-today-hero {
 	display: flex;
 	flex-wrap: wrap;

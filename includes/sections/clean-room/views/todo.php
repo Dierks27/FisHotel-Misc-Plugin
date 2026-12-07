@@ -27,6 +27,8 @@ use FisHotel\Misc\Sections\Clean_Room\Layout;
 
 $fh_left  = (int) $list['left'];
 $fh_total = (int) $list['total'];
+// A day with fish to pull: Pull today is the first block of the tab, above everything else (0.46.28.1).
+$fh_pull_first = isset( $list['pull'] ) && is_array( $list['pull'] ) && (int) ( $list['pull']['fish'] ?? 0 ) > 0;
 ?>
 <div class="wrap fishotel-misc-wrap fh-cr-wrap">
 
@@ -41,6 +43,10 @@ $fh_total = (int) $list['total'];
 		<div class="fishotel-misc-notice fishotel-misc-notice--error">
 			<?php esc_html_e( 'The Clean Room tables do not exist. Deactivate and reactivate the plugin to create them.', 'fishotel-misc-plugin' ); ?>
 		</div>
+	<?php endif; ?>
+
+	<?php if ( $fh_pull_first ) : ?>
+		<?php include Clean_Room::path() . 'views/pull-today.php'; // Which tank each fish of today's boxes comes out of — first, on a day with fish to pull. ?>
 	<?php endif; ?>
 
 	<div class="fh-cr-todo-top<?php echo ! empty( $list['all_done'] ) ? ' is-done' : ''; ?>">
@@ -72,7 +78,9 @@ $fh_total = (int) $list['total'];
 		</p>
 	<?php endif; ?>
 
-	<?php include Clean_Room::path() . 'views/pull-today.php'; // Reserved → Pull today → Shipped: which tank each fish of today's boxes comes out of. ?>
+	<?php if ( ! $fh_pull_first ) : ?>
+		<?php include Clean_Room::path() . 'views/pull-today.php'; // Nothing to pull: "No fish ship today." and the fish not found, where they always were. ?>
+	<?php endif; ?>
 
 	<?php include Clean_Room::path() . 'views/holds.php'; // Held by hand: every hold with Release, and the orders that may be one a hold was made for. ?>
 

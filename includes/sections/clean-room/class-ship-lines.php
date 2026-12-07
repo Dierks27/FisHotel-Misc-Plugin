@@ -397,6 +397,7 @@ class Ship_Lines {
 			'pickup_date' => $pickup ? \FisHotel\Misc\Pickup::date( $order ) : '',
 			'wrapper'     => '1' === $meta( self::META_WRAPPER ),
 			'folded'      => is_string( $folded ) && '' !== $folded,
+			'box'         => is_scalar( $folded ) && (int) $folded > 0 ? (int) $folded : 0, // The combined box it is inside (0 = none).
 			'sources'     => array_values( $sources ),
 			'created'     => $created,
 			'rows'        => array(),
