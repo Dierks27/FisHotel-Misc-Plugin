@@ -370,6 +370,9 @@ $GLOBALS['fh_current_user'] = 5;
 // Here it is a stand-in: line 54 is "not a fish" (a free sticker, a bag of salt), line 53 is a fish.
 function fishotel_packing_is_fish_line( $item ) {
 	$GLOBALS['fh_fish_asked'][] = (int) $item->get_id();
+	if ( array_key_exists( (int) $item->get_id(), $GLOBALS['fh_fish_answer'] ?? array() ) ) {
+		return $GLOBALS['fh_fish_answer'][ (int) $item->get_id() ];
+	}
 	return 54 !== (int) $item->get_id();
 }
 $GLOBALS['fh_fish_asked'] = array();
@@ -380,6 +383,21 @@ ob_start();
 $admin->order_line_link( 53, $item, null );
 check_contains( 'a fish line still gets it', 'Lost this fish? Open a case…', ob_get_clean() );
 check_same( 'the Packing rule was asked about each line', array( 54, 53 ), $GLOBALS['fh_fish_asked'] );
+$GLOBALS['fh_fish_answer'] = array( 53 => null );
+ob_start();
+$admin->order_line_link( 53, $item, null );
+check_contains( 'when the Packing rule cannot tell (null), the link stays — it is hidden only under a line it says is not a fish', 'Lost this fish? Open a case…', ob_get_clean() );
+$GLOBALS['fh_fish_answer'] = array();
+$case_54 = $cases->open_by_hand( 502, 'i:54', 1, 5 )['case'];
+// The order screen reads the order's cases from the database once; here they are the fake store's.
+$fh_cases_prop = new ReflectionProperty( Admin::class, 'order_cases' );
+$fh_cases_prop->setAccessible( true );
+$fh_cases_prop->setValue( null, array( 502 => array( $case_54 ) ) );
+ob_start();
+$admin->order_line_link( 54, $GLOBALS['fh_orders'][502]->items[54], null );
+$html = ob_get_clean();
+check_contains( 'a line the Packing rule calls "not a fish" that already HAS a lost-fish case still shows that case', 'Lost fish case #', $html );
+check_lacks( '… but no "Open a case…" link under it', 'Open a case', $html );
 
 echo "\nThe one-time notice\n";
 Admin::flash( 'Sent to the customer.', 'success' );

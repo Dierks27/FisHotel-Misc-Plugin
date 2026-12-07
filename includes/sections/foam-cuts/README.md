@@ -91,7 +91,13 @@ error; its box list through `Packing\Boxes::current( Packing\Settings::get() )`
 (or `fishotel_packing_boxes()` should that ever exist). An answer may be
 that section's `{ boxes: [ { name, length, width, height, … } ], … }`, a
 box name, a size ("16x12x10"), a box row, `{ box: … }` or a list of those,
-with an optional `count` / `qty` beside a single box;
+with an optional `count` / `qty` beside a single box. A suggestion that
+says `complete` false (0.46.28: a fish of the order has no bag yet, so the
+box was worked out without it) is not counted — the order is one "without a
+box" until its fish has a bag or the owner confirms a box. Before the list
+is asked order by order, `fishotel_packing_prime_orders()` is handed the
+whole list (when it exists), so Packing reads what the fish need once for
+all of them;
 `fishotel_delivery_rules()->today()`.
 Order meta read (never written): `_fishotel_shipping_date`,
 `_fishotel_fulfilled_by_order`. No order meta, post meta, e-mail, HTTP

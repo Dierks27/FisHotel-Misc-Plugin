@@ -176,7 +176,8 @@ What the owner can do:
   case opened by hand is never sent by itself. Since 0.46.28 the link is
   shown only under lines that are fish by the Packing box's rule
   (`fishotel_packing_is_fish_line()`) — never under a free sticker, a
-  credit or other goods.
+  credit or other goods. A case a line already has is shown under it
+  whatever the rule says; only the link is held back.
 
 **A page that is behind its case does nothing.** Every form of a case
 carries what the page showed of it (order line, fish, numbers, customer).

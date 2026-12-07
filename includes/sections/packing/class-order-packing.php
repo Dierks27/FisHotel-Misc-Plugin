@@ -633,7 +633,9 @@ class Order_Packing {
 	/**
 	 * The bag chosen by hand for an order line that has no bag of its own,
 	 * from its order's plan (null when none was chosen) — for
-	 * fishotel_packing_bag_for_item().
+	 * fishotel_packing_bag_for_item(). The plan is worked out only when a
+	 * bag was chosen by hand for that line (on its order, or on the
+	 * combined box it went into).
 	 *
 	 * @param object $item WC_Order_Item_Product.
 	 * @return array|null Bags::describe() with source "hand".
@@ -650,7 +652,19 @@ class Order_Packing {
 		}
 		$wrapper = Lines::packed_with( $order );
 		$owner   = $wrapper > 0 ? self::load( $wrapper ) : null;
-		$result  = self::plan_of( null !== $owner ? $owner : $order, true );
+		$holder  = null !== $owner ? $owner : $order;
+
+		// Only a line a bag was chosen for by hand is worked out: the plan is not drawn for every line without a bag.
+		$prefix = $order_id . '-' . $item_id . '-';
+		$chosen = false;
+		foreach ( array_keys( self::stored_overrides( $holder ) ) as $key ) {
+			$chosen = $chosen || 0 === strpos( (string) $key, $prefix );
+		}
+		if ( ! $chosen ) {
+			return null;
+		}
+
+		$result = self::plan_of( $holder, true );
 		foreach ( $result['lines'] as $line ) {
 			if ( (int) $line['order_id'] === $order_id && (int) $line['item_id'] === $item_id && ! empty( $line['bag'] ) && Bags::SOURCE_HAND === $line['bag']['source'] ) {
 				return $line['bag'];

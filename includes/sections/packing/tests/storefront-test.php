@@ -235,8 +235,9 @@ foreach ( $code as $name => $text ) {
 	}
 }
 // And the lookup of a group-order fish (its master fish, then that master's shop product), from the cache it primes
-// for the whole order first (update_meta_cache) — never on a page a customer opens (nothing here is loaded there).
-check( 'get_post_meta only there and in the lookup of a group-order fish, which primes the cache per order first', array( 'class-lookup.php' => 2, 'class-product.php' => 1 ) === $reads && 2 === preg_match_all( '/update_meta_cache\( \'post\'/', $code['class-lookup.php'] ) && 1 === preg_match( '/function list_column_data\(.*?get_post_meta\( \(int\) \$post_id, Packing::META_LAYERS, true \)/s', $code['class-product.php'] ), var_export( $reads, true ) );
+// for every order listed first (update_meta_cache: the fish, then their masters) — never on a page a customer opens
+// (nothing here is loaded there).
+check( 'get_post_meta only there and in the lookup of a group-order fish, which primes the cache for the orders first', array( 'class-lookup.php' => 3, 'class-product.php' => 1 ) === $reads && 3 === preg_match_all( '/update_meta_cache\( \'post\'/', $code['class-lookup.php'] ) && 1 === preg_match( '/function list_column_data\(.*?get_post_meta\( \(int\) \$post_id, Packing::META_LAYERS, true \)/s', $code['class-product.php'] ), var_export( $reads, true ) );
 
 check( '$wpdb is touched by the Store and by no other file', array( 'class-store.php' ) === fh_grep( $code, '/\$wpdb/' ), implode( ', ', fh_grep( $code, '/\$wpdb/' ) ) );
 check( 'and the Store only reads: no INSERT, UPDATE, DELETE or REPLACE, no ->query(), ->insert(), ->update(), ->delete(), ->replace()', 0 === preg_match( '/\b(INSERT|UPDATE|DELETE|REPLACE|TRUNCATE)\b|->(query|insert|update|delete|replace)\s*\(/', $code['class-store.php'] ) && 1 === preg_match( '/\bSELECT\b/', $code['class-store.php'] ) );

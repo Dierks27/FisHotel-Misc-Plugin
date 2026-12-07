@@ -71,6 +71,7 @@ class Plugin {
 			add_filter( 'gettext_default', array( Dates::class, 'wordpress_format' ), 10, 3 );
 			// The order screen: the plugin's own line details (a fish's tank reservation, the free-sticker mark) are not shown.
 			add_filter( 'woocommerce_hidden_order_itemmeta', array( Hidden_Item_Meta::class, 'hide' ) );
+			add_filter( 'woocommerce_order_item_get_formatted_meta_data', array( Hidden_Item_Meta::class, 'drop_formatted' ), 10, 2 );
 		}
 	}
 

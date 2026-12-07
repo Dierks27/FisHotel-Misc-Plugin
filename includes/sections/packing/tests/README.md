@@ -33,11 +33,14 @@ php  includes/sections/packing/tests/today-line-test.php
 php  includes/sections/packing/tests/layers-test.php
 php  includes/sections/packing/tests/shipment-plan-test.php
 php  includes/sections/packing/tests/third-bag-test.php
+php  includes/sections/packing/tests/invoice-fish-test.php
+php  includes/sections/packing/tests/invoice-fish-fix-test.php
 node includes/sections/packing/tests/packing-admin.test.js
 ```
 
-Each file passes by itself and exits non-zero on a failure. The three
-helper files exit cleanly when they are run directly (the CI runs every
+Each file passes by itself and exits non-zero on a failure. The
+helper files (and `invoice-fish-fakes.php`, the invented shop the two
+invoice-fish tests share) exit cleanly when they are run directly (the CI runs every
 `tests/*.php`).
 
 - **suggest-test.php** — the pure rule: one bag size; mixed sizes (the fill

@@ -370,10 +370,9 @@ class Admin {
 			if ( ! Store::installed() ) {
 				return;
 			}
-			// Only under a fish: the Packing section's rule (never under a sticker, a credit or other goods).
-			if ( function_exists( 'fishotel_packing_is_fish_line' ) && false === fishotel_packing_is_fish_line( $item ) ) {
-				return;
-			}
+			// The "Open a case…" link only under a fish: the Packing section's rule (never under a sticker, a credit
+			// or other goods). A case the line already has is shown whatever the rule says.
+			$fish = ! function_exists( 'fishotel_packing_is_fish_line' ) || false !== fishotel_packing_is_fish_line( $item );
 
 			$order_id = (int) $item->get_order_id();
 			if ( $order_id <= 0 ) {
@@ -384,12 +383,19 @@ class Admin {
 				self::$order_cases[ $order_id ] = $store->cases( array( 'order_id' => $order_id ) );
 			}
 
+			$mine = array();
+			foreach ( self::$order_cases[ $order_id ] as $case ) {
+				if ( (int) $case['order_item_id'] === (int) $item_id ) {
+					$mine[] = $case;
+				}
+			}
+			if ( ! $mine && ! $fish ) {
+				return;
+			}
+
 			echo '<div class="fh-lf-order-line" style="margin-top:4px;font-size:12px;">';
 			$any = false;
-			foreach ( self::$order_cases[ $order_id ] as $case ) {
-				if ( (int) $case['order_item_id'] !== (int) $item_id ) {
-					continue;
-				}
+			foreach ( $mine as $case ) {
 				$any = true;
 				printf(
 					'<a href="%1$s">%2$s</a> ',

@@ -450,8 +450,8 @@ namespace FisHotel\Misc\Sections\Packing {
 				try {
 					self::load();
 					$bag = Bags::for_item( $order_item );
-					if ( ! is_array( $bag ) ) {
-						// No bag of its own: the bag the owner chose by hand on the order, if any.
+					if ( ! is_array( $bag ) && Lines::is_fish_item( $order_item, Settings::get() ) ) {
+						// A fish with no bag of its own: the bag the owner chose by hand on the order, if any.
 						$bag = Order_Packing::hand_bag( $order_item );
 					}
 					if ( is_array( $bag ) ) {
@@ -478,6 +478,26 @@ namespace FisHotel\Misc\Sections\Packing {
 			$filtered = apply_filters( 'fishotel_packing_bag_for_item', $bag, $order_item );
 
 			return is_array( $filtered ) ? $filtered : null;
+		}
+
+		/**
+		 * fishotel_packing_prime_orders(): gather what the bags of these
+		 * orders' fish need (their invoices, tank groups, group-order fish)
+		 * in one grouped read each, before a screen asks line by line.
+		 * Nothing while the section is off. Reads only; never throws.
+		 *
+		 * @param mixed $order_ids Order ids (or orders).
+		 */
+		public static function prime_orders( $order_ids ) {
+			if ( ! self::$booted || ! is_array( $order_ids ) || ! $order_ids ) {
+				return;
+			}
+			try {
+				self::load();
+				Lookup::prime( array_values( $order_ids ) );
+			} catch ( \Throwable $e ) {
+				unset( $e );
+			}
 		}
 
 		/**
@@ -598,6 +618,8 @@ namespace FisHotel\Misc\Sections\Packing {
 					'bags'   => 0,
 					'layers' => 0,
 				),
+				'complete'    => false,
+				'missing'     => array(),
 			);
 		}
 
@@ -743,6 +765,24 @@ namespace {
 		}
 	}
 
+	if ( ! function_exists( 'fishotel_packing_prime_orders' ) ) {
+		/**
+		 * Before a screen that lists many orders asks for the bag of each of
+		 * their lines (fishotel_packing_bag_for_item(), the box of each):
+		 * read what the fish with no shop product on their line need — the
+		 * invoices, the Systems tank groups, the group-order fish of ALL the
+		 * orders — in one grouped read each, instead of one per order.
+		 * Optional: without it every order reads its own. Reads only; does
+		 * nothing while the Packing section is off. Guard it with
+		 * function_exists().
+		 *
+		 * @param int[] $order_ids Order ids.
+		 */
+		function fishotel_packing_prime_orders( $order_ids ) {
+			\FisHotel\Misc\Sections\Packing\Packing::prime_orders( $order_ids );
+		}
+	}
+
 	if ( ! function_exists( 'fishotel_packing_is_fish_line' ) ) {
 		/**
 		 * Whether an order line is a fish, by the same rule the order's
@@ -838,6 +878,10 @@ namespace {
 		 *                (product | word:<word> | default | filter), boxes
 		 *                (the index of every box holding some of it)
 		 *   totals       fish, bags, layers
+		 *   complete     false while a fish of the order has no bag: then a
+		 *                SUGGESTED box would be one worked out without it, so
+		 *                `boxes` is empty (a box the owner confirmed stays)
+		 *   missing      the fish with no bag, as "2 × Name"
 		 *
 		 * @param int $order_id Order ID.
 		 * @return array

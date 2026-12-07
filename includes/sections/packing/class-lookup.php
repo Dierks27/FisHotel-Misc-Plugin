@@ -10,14 +10,18 @@
  * wins:
  *
  *   1. invoice  the Invoices section's own record of that invoice line
- *               (product, variation, size) — fishotel_invoices_for_order(),
- *               read ONCE per order; the line is matched by its invoice,
- *               its name and, for two fish of the same name, its place;
- *   2. tank     the Systems tank group the fish is reserved from
+ *               (product, variation, size) —
+ *               fishotel_invoices_fish_for_products(); the line is matched
+ *               by its invoice, its name and, for two fish of the same
+ *               name, its place. When the order's lines of that name no
+ *               longer match the records (a line deleted or added after
+ *               payment), a record answers only when every record of that
+ *               name gives the same bag;
+ *   2. tank     the Systems tank group(s) the fish is reserved from
  *               (`_fh_stay`, or `_fh_stay_<n>` for one fish of an invoice
- *               kept as one line) — its product and size,
- *               fishotel_cleanroom_stay_sizes(), read ONCE per order for
- *               every group of the order;
+ *               kept as one line) — product and size,
+ *               fishotel_cleanroom_stay_sizes(). A line from groups that
+ *               go in DIFFERENT bags gets no bag: the owner chooses;
  *   3. batch    a group-order fish (`_fishotel_fish_id`): the shop product
  *               its master fish is linked to (`_master_id` →
  *               `_wc_product_id`), when that product gives exactly one bag;
@@ -29,6 +33,15 @@
  * variation's, else the product's; else the size goes through the size →
  * bag map. A record without a product, or one whose product gives no bag,
  * lets the next one answer.
+ *
+ * Only a fish is looked up (Lines::is_fish_item()): a sticker, gift wrap
+ * or a credit with no product never gets a bag from its name or a group.
+ *
+ * What is read: prime() gathers, for every order it is handed (a screen's
+ * whole list through fishotel_packing_prime_orders(), else the line's own
+ * order), the invoices, the tank groups and the group-order fish of the
+ * lines that are looked up, and reads each kind in ONE grouped read. An
+ * order with no such line costs nothing.
  *
  * Read only: nothing is written to an order, a line or a product, and no
  * product is put on a line (so no stock moves and the customer sees
@@ -67,19 +80,44 @@ class Lookup {
 	private static $found = array();
 
 	/**
-	 * What was read once per order: `invoices` (invoice product id → its
-	 * fish lines) and `stays` (stay id → product_id, size_slug).
+	 * The orders whose lines were gathered (prime()), by id.
+	 *
+	 * @var array<int, true>
+	 */
+	private static $primed = array();
+
+	/**
+	 * The Invoices section's lines, by invoice product id — every product
+	 * asked is here (an empty list when it is no invoice).
+	 *
+	 * @var array<int, array[]>
+	 */
+	private static $invoices = array();
+
+	/**
+	 * The Systems tank groups, by stay id (product_id, size_slug), and the
+	 * ids already asked (a deleted group is asked once and not found).
 	 *
 	 * @var array<int, array>
 	 */
-	private static $orders = array();
+	private static $stays = array();
+
+	/**
+	 * Stay ids asked.
+	 *
+	 * @var array<int, true>
+	 */
+	private static $asked_stays = array();
 
 	/**
 	 * Drop what this request read.
 	 */
 	public static function forget() {
-		self::$found  = array();
-		self::$orders = array();
+		self::$found       = array();
+		self::$primed      = array();
+		self::$invoices    = array();
+		self::$stays       = array();
+		self::$asked_stays = array();
 	}
 
 	/**
@@ -190,16 +228,7 @@ class Lookup {
 	 * @return array|null
 	 */
 	public static function pick_record( array $lines, $name, $nth = 0 ) {
-		$want = self::norm( $name );
-		if ( '' === $want ) {
-			return null;
-		}
-		$same = array();
-		foreach ( $lines as $line ) {
-			if ( is_array( $line ) && 'fish' === (string) ( $line['kind'] ?? 'fish' ) && self::norm( $line['name'] ?? '' ) === $want ) {
-				$same[] = $line;
-			}
-		}
+		$same = self::same_name( $lines, $name );
 		if ( 1 === count( $same ) ) {
 			return $same[0];
 		}
@@ -209,6 +238,23 @@ class Lookup {
 	/* ============================================================== */
 	/*  An order line                                                  */
 	/* ============================================================== */
+
+	/**
+	 * Whether an order line is looked up at all: a fish (the Packing box's
+	 * rule, Lines::is_fish_item()) with no product on the line and no size
+	 * among its own details. A sticker, gift wrap or a credit never is.
+	 *
+	 * @param object $item     WC_Order_Item_Product.
+	 * @param array  $settings Settings.
+	 * @param array  $standard Size_List::standard().
+	 * @return bool
+	 */
+	public static function needs( $item, array $settings, array $standard ) {
+		return is_object( $item ) && method_exists( $item, 'get_meta' )
+			&& Bags::without_product( $item )
+			&& '' === Bags::line_size( $item, $standard )
+			&& Lines::is_fish_item( $item, $settings );
+	}
 
 	/**
 	 * The bag of a fish line that has no product and no size of its own.
@@ -231,19 +277,25 @@ class Lookup {
 		}
 
 		try {
-			$name    = method_exists( $item, 'get_name' ) ? (string) $item->get_name() : '';
-			$invoice = (int) Lines::scalar( $item->get_meta( self::META_INVOICE ) );
-			$fish_id = (int) Lines::scalar( $item->get_meta( Lines::META_FISH_ID ) );
-			$answer  = self::resolve(
-				$order_id,
-				$invoice,
-				$name,
-				$invoice > 0 ? self::place( $item, $order_id, $invoice, $name ) : 0,
-				self::stay_ids( $item->get_meta( self::META_STAY ) ),
-				$fish_id,
-				$settings,
-				$standard
-			);
+			if ( ! Lines::is_fish_item( $item, $settings ) ) {
+				$answer = self::none(); // Not a fish: no bag from its name or a tank group.
+			} else {
+				self::prime( array( $order_id ), $settings, $standard );
+				$name    = method_exists( $item, 'get_name' ) ? (string) $item->get_name() : '';
+				$invoice = (int) Lines::scalar( $item->get_meta( self::META_INVOICE ) );
+				$fish_id = (int) Lines::scalar( $item->get_meta( Lines::META_FISH_ID ) );
+				$place   = $invoice > 0 ? self::place( $item, $order_id, $invoice, $name ) : array( 0, 0 );
+				$answer  = self::resolve(
+					$invoice,
+					$name,
+					$place[0],
+					$place[1],
+					self::stay_ids( $item->get_meta( self::META_STAY ) ),
+					$fish_id,
+					$settings,
+					$standard
+				);
+			}
 		} catch ( \Throwable $e ) {
 			$answer = self::none();
 		}
@@ -279,12 +331,11 @@ class Lookup {
 		}
 
 		try {
-			$invoice = (int) Lines::scalar( $item->get_meta( self::META_INVOICE ) );
-			if ( $invoice <= 0 && method_exists( $item, 'get_product_id' ) ) {
-				$invoice = (int) $item->get_product_id();
-			}
-			$stays  = $index >= 0 ? self::stay_ids( $item->get_meta( self::META_STAY . '_' . $index ) ) : array();
-			$answer = self::resolve( $order_id, $invoice, (string) ( $row['name'] ?? '' ), (int) $nth, $stays, 0, $settings, $standard );
+			self::prime( array( $order_id ), $settings, $standard );
+			$invoice = self::kept_invoice( $item );
+			$stays   = $index >= 0 ? self::stay_ids( $item->get_meta( self::META_STAY . '_' . $index ) ) : array();
+			// The snapshot was taken at checkout and cannot change: its place among the fish of a name is sure (-1).
+			$answer = self::resolve( $invoice, (string) ( $row['name'] ?? '' ), (int) $nth, -1, $stays, 0, $settings, $standard );
 		} catch ( \Throwable $e ) {
 			$answer = self::none();
 		}
@@ -296,25 +347,76 @@ class Lookup {
 	}
 
 	/**
+	 * The invoice product of an Invoice kept as one line.
+	 *
+	 * @param object $item The line.
+	 * @return int
+	 */
+	private static function kept_invoice( $item ) {
+		$invoice = (int) Lines::scalar( $item->get_meta( self::META_INVOICE ) );
+		if ( $invoice <= 0 && method_exists( $item, 'get_product_id' ) ) {
+			$invoice = (int) $item->get_product_id();
+		}
+		return $invoice;
+	}
+
+	/**
+	 * The fish records of an invoice with a name (pure), in their order.
+	 *
+	 * @param array[] $lines The invoice's lines.
+	 * @param string  $name  The fish's name.
+	 * @return array[]
+	 */
+	public static function same_name( array $lines, $name ) {
+		$want = self::norm( $name );
+		$same = array();
+		if ( '' === $want ) {
+			return $same;
+		}
+		foreach ( $lines as $line ) {
+			if ( is_array( $line ) && 'fish' === (string) ( $line['kind'] ?? 'fish' ) && self::norm( $line['name'] ?? '' ) === $want ) {
+				$same[] = $line;
+			}
+		}
+		return $same;
+	}
+
+	/**
 	 * The four places, in order.
 	 *
-	 * @param int    $order_id The order.
 	 * @param int    $invoice  The invoice product (0 = none).
 	 * @param string $name     The fish's name.
-	 * @param int    $nth      Its place among the invoice's fish of that name.
+	 * @param int    $nth      Its place among the order's fish of that name and invoice.
+	 * @param int    $on_order How many fish lines of that name and invoice the order has now (-1 = the place is sure).
 	 * @param int[]  $stays    The tank groups it is reserved from.
 	 * @param int    $fish_id  A group-order fish (0 = none).
 	 * @param array  $settings Settings.
 	 * @param array  $standard Size_List::standard().
 	 * @return array{bag: array|null, size: string, from: string}
 	 */
-	private static function resolve( $order_id, $invoice, $name, $nth, array $stays, $fish_id, array $settings, array $standard ) {
+	private static function resolve( $invoice, $name, $nth, $on_order, array $stays, $fish_id, array $settings, array $standard ) {
 		$size = ''; // The first size met, said when no bag is found.
 
 		if ( $invoice > 0 ) {
-			$record = self::pick_record( self::invoice_lines( $order_id, $invoice ), $name, $nth );
-			if ( null !== $record ) {
-				$got  = self::of_product( (int) ( $record['product_id'] ?? 0 ), (int) ( $record['variation_id'] ?? 0 ), $record['size_slug'] ?? '', $settings, $standard );
+			$same = self::same_name( self::invoice_lines( $invoice ), $name );
+			$got  = null;
+			if ( 1 === count( $same ) || ( $same && ( $on_order < 0 || $on_order === count( $same ) ) ) ) {
+				// One record of that name, or as many lines of it as records: the line's own record, by its place.
+				$record = $same[ 1 === count( $same ) ? 0 : max( 0, (int) $nth ) ] ?? null;
+				$got    = null !== $record ? self::of_record( $record, $settings, $standard ) : null;
+			} elseif ( $same ) {
+				// The order's lines of that name were changed after payment (one deleted, one added): which record is
+				// this line's cannot be told — a record answers only when every record of that name gives the same bag.
+				$bags = array();
+				foreach ( $same as $record ) {
+					$one = self::of_record( $record, $settings, $standard );
+					$got = null === $got ? $one : $got;
+
+					$bags[ $one['bag'] ? (int) $one['bag']['id'] : 0 ] = true;
+				}
+				$got = 1 === count( $bags ) && ! isset( $bags[0] ) ? $got : null;
+			}
+			if ( null !== $got ) {
 				$size = $got['size'];
 				if ( $got['bag'] ) {
 					return self::answer( $got, self::FROM_INVOICE );
@@ -323,21 +425,31 @@ class Lookup {
 		}
 
 		if ( $stays ) {
-			$known = self::stays( $order_id, $stays );
+			$known = self::stays_for( $stays );
+			$first = null;
+			$bags  = array();
 			foreach ( $stays as $stay_id ) {
 				if ( ! isset( $known[ $stay_id ] ) ) {
-					continue;
+					continue; // A group that was deleted: nothing to go on.
 				}
 				$got  = self::of_product( (int) $known[ $stay_id ]['product_id'], 0, $known[ $stay_id ]['size_slug'], $settings, $standard );
 				$size = '' !== $size ? $size : $got['size'];
-				if ( $got['bag'] ) {
-					return self::answer( $got, self::FROM_TANK );
+				$bags[ $got['bag'] ? (int) $got['bag']['id'] : 0 ] = true;
+				if ( $got['bag'] && null === $first ) {
+					$first = $got;
 				}
+			}
+			if ( null !== $first ) {
+				if ( 1 === count( $bags ) ) {
+					return self::answer( $first, self::FROM_TANK );
+				}
+				// The line's fish came from groups that go in different bags (or one whose bag is not known):
+				// no one bag is right for all of them — the owner chooses.
+				return self::none();
 			}
 		}
 
 		if ( $fish_id > 0 ) {
-			self::prime_batch( $order_id );
 			$got = self::of_batch_fish( $fish_id, $settings, $standard );
 			if ( $got['bag'] ) {
 				return self::answer( $got, self::FROM_BATCH );
@@ -362,6 +474,18 @@ class Lookup {
 		$out         = self::none();
 		$out['size'] = $size;
 		return $out;
+	}
+
+	/**
+	 * The bag of an invoice record.
+	 *
+	 * @param array $record   The record.
+	 * @param array $settings Settings.
+	 * @param array $standard Size_List::standard().
+	 * @return array{bag: array|null, size: string}
+	 */
+	private static function of_record( array $record, array $settings, array $standard ) {
+		return self::of_product( (int) ( $record['product_id'] ?? 0 ), (int) ( $record['variation_id'] ?? 0 ), $record['size_slug'] ?? '', $settings, $standard );
 	}
 
 	/**
@@ -454,7 +578,7 @@ class Lookup {
 		if ( ! function_exists( 'get_post_meta' ) || ! function_exists( 'wc_get_product' ) ) {
 			return $none;
 		}
-		$master     = (int) Lines::scalar( get_post_meta( (int) $fish_id, self::META_MASTER, true ) ); // From the cache primed for the order (prime_batch()).
+		$master     = (int) Lines::scalar( get_post_meta( (int) $fish_id, self::META_MASTER, true ) ); // From the cache prime() filled (read_fish()).
 		if ( $master > 0 && function_exists( 'update_meta_cache' ) ) {
 			update_meta_cache( 'post', array( $master ) ); // WordPress reads nothing when it is cached already.
 		}
@@ -506,8 +630,70 @@ class Lookup {
 	}
 
 	/* ============================================================== */
-	/*  What is read once per order                                    */
+	/*  What is read: once, for every order listed                     */
 	/* ============================================================== */
+
+	/**
+	 * Gather what the lookup will need for these orders and read it in ONE
+	 * grouped read each — the invoices of all of them, the tank groups of
+	 * all of them, the group-order fish (and their masters) of all of them.
+	 * Only lines that are looked up count (needs(), and the fish of an
+	 * Invoice kept as one line that name no product and no size): an order
+	 * without one costs nothing. An order already gathered is skipped.
+	 * fishotel_packing_prime_orders() hands a screen's whole list here; a
+	 * line asked alone gathers its own order.
+	 *
+	 * @param array      $orders   Order ids or orders.
+	 * @param array|null $settings Settings (null = the stored ones).
+	 * @param array|null $standard Size_List::standard() (null = resolve it).
+	 */
+	public static function prime( array $orders, $settings = null, $standard = null ) {
+		$invoices = array();
+		$stays    = array();
+		$fish     = array();
+
+		foreach ( $orders as $one ) {
+			$order_id = is_object( $one ) && method_exists( $one, 'get_id' ) ? (int) $one->get_id() : ( is_numeric( $one ) ? (int) $one : 0 );
+			if ( $order_id <= 0 || isset( self::$primed[ $order_id ] ) ) {
+				continue;
+			}
+			self::$primed[ $order_id ] = true;
+			$order                     = is_object( $one ) && method_exists( $one, 'get_items' ) ? $one : self::order( $order_id );
+			if ( null === $order ) {
+				continue;
+			}
+			if ( ! is_array( $settings ) ) {
+				$settings = Settings::get();
+			}
+			if ( ! is_array( $standard ) ) {
+				$standard = Size_List::standard();
+			}
+
+			foreach ( (array) $order->get_items( 'line_item' ) as $line ) {
+				if ( ! is_object( $line ) || ! method_exists( $line, 'get_meta' ) ) {
+					continue;
+				}
+				if ( self::needs( $line, $settings, $standard ) ) {
+					$invoices[] = (int) Lines::scalar( $line->get_meta( self::META_INVOICE ) );
+					$stays      = array_merge( $stays, self::stay_ids( $line->get_meta( self::META_STAY ) ) );
+					$fish[]     = (int) Lines::scalar( $line->get_meta( Lines::META_FISH_ID ) );
+					continue;
+				}
+				$snapshot = $line->get_meta( Lines::META_INV_LINES );
+				$rows     = '' !== $snapshot && null !== $snapshot ? Lines::invoice_fish( $snapshot ) : null;
+				foreach ( null !== $rows ? $rows : array() as $row ) {
+					if ( (int) $row['product_id'] <= 0 && '' === (string) $row['size'] ) {
+						$invoices[] = self::kept_invoice( $line );
+						$stays      = array_merge( $stays, self::stay_ids( $line->get_meta( self::META_STAY . '_' . (int) $row['index'] ) ) );
+					}
+				}
+			}
+		}
+
+		self::read_invoices( $invoices );
+		self::stays_for( $stays );
+		self::read_fish( $fish );
+	}
 
 	/**
 	 * The order of a line, when it loads.
@@ -522,140 +708,134 @@ class Lookup {
 
 	/**
 	 * The place of a fish among the order's fish of the same invoice and
-	 * the same name (0 = the first).
+	 * the same name (0 = the first), and how many such lines the order has
+	 * — [ place, count ]; [ 0, 0 ] when the line is not on its order.
 	 *
 	 * @param object $item     The line.
 	 * @param int    $order_id Its order.
 	 * @param int    $invoice  Its invoice product.
 	 * @param string $name     Its name.
-	 * @return int
+	 * @return int[]
 	 */
 	private static function place( $item, $order_id, $invoice, $name ) {
 		$order = self::order( $order_id );
 		$id    = method_exists( $item, 'get_id' ) ? (int) $item->get_id() : 0;
 		if ( null === $order || $id <= 0 ) {
-			return 0;
+			return array( 0, 0 );
 		}
-		$want = self::norm( $name );
-		$nth  = 0;
+		$want  = self::norm( $name );
+		$nth   = 0;
+		$count = 0;
+		$found = false;
 		foreach ( (array) $order->get_items( 'line_item' ) as $key => $other ) {
 			if ( ! is_object( $other ) || ! method_exists( $other, 'get_meta' ) ) {
 				continue;
 			}
 			$other_id = method_exists( $other, 'get_id' ) ? (int) $other->get_id() : (int) $key;
 			if ( $other_id === $id ) {
-				return $nth;
+				$nth   = $count;
+				$found = true;
+				$count++;
+				continue;
 			}
 			if ( (int) Lines::scalar( $other->get_meta( self::META_INVOICE ) ) === (int) $invoice && self::norm( method_exists( $other, 'get_name' ) ? $other->get_name() : '' ) === $want ) {
-				$nth++;
+				$count++;
 			}
 		}
-		return 0;
+		return $found ? array( $nth, $count ) : array( 0, 0 );
 	}
 
 	/**
-	 * Read the details of every group-order fish of an order in one go, so
-	 * each fish then reads from WordPress's cache — once per order.
+	 * Read the details of group-order fish, and of their master fish, in
+	 * one go each, so each fish then reads from WordPress's cache.
 	 *
-	 * @param int $order_id Order id.
+	 * @param int[] $fish Fish ids.
 	 */
-	private static function prime_batch( $order_id ) {
-		$order_id = (int) $order_id;
-		if ( $order_id <= 0 || isset( self::$orders[ $order_id ]['batch'] ) || ! function_exists( 'update_meta_cache' ) ) {
+	private static function read_fish( array $fish ) {
+		$fish = array_values( array_unique( array_filter( array_map( 'intval', $fish ) ) ) );
+		if ( ! $fish || ! function_exists( 'update_meta_cache' ) || ! function_exists( 'get_post_meta' ) ) {
 			return;
 		}
-		self::$orders[ $order_id ]['batch'] = true;
-		$order                              = self::order( $order_id );
-		$ids                                = array();
-		foreach ( null !== $order ? (array) $order->get_items( 'line_item' ) : array() as $line ) {
-			$id = is_object( $line ) && method_exists( $line, 'get_meta' ) ? (int) Lines::scalar( $line->get_meta( Lines::META_FISH_ID ) ) : 0;
-			if ( $id > 0 ) {
-				$ids[] = $id;
+		update_meta_cache( 'post', $fish );
+		$masters = array();
+		foreach ( $fish as $id ) {
+			$master = (int) Lines::scalar( get_post_meta( $id, self::META_MASTER, true ) );
+			if ( $master > 0 ) {
+				$masters[] = $master;
 			}
 		}
-		if ( $ids ) {
-			update_meta_cache( 'post', array_values( array_unique( $ids ) ) );
+		if ( $masters ) {
+			update_meta_cache( 'post', array_values( array_unique( $masters ) ) );
 		}
 	}
 
 	/**
-	 * The fish lines the Invoices section keeps for an invoice of an order —
-	 * every invoice of the order read in one go, once per request.
+	 * Read the Invoices section's lines of invoice products not read yet —
+	 * all of them in one call.
 	 *
-	 * @param int $order_id Order id.
-	 * @param int $invoice  The invoice's product.
+	 * @param int[] $ids Invoice product ids.
+	 */
+	private static function read_invoices( array $ids ) {
+		$missing = array();
+		foreach ( $ids as $id ) {
+			$id = (int) $id;
+			if ( $id > 0 && ! array_key_exists( $id, self::$invoices ) && ! in_array( $id, $missing, true ) ) {
+				$missing[] = $id;
+			}
+		}
+		if ( ! $missing ) {
+			return;
+		}
+		foreach ( $missing as $id ) {
+			self::$invoices[ $id ] = array();
+		}
+		if ( ! function_exists( 'fishotel_invoices_fish_for_products' ) ) {
+			return;
+		}
+		try {
+			$found = fishotel_invoices_fish_for_products( $missing );
+		} catch ( \Throwable $e ) {
+			$found = array();
+		}
+		foreach ( is_array( $found ) ? $found : array() as $id => $lines ) {
+			if ( in_array( (int) $id, $missing, true ) && is_array( $lines ) ) {
+				self::$invoices[ (int) $id ] = array_values( $lines );
+			}
+		}
+	}
+
+	/**
+	 * The fish lines the Invoices section keeps for an invoice product.
+	 *
+	 * @param int $invoice The invoice's product.
 	 * @return array[]
 	 */
-	private static function invoice_lines( $order_id, $invoice ) {
-		$order_id = (int) $order_id;
-		if ( $order_id <= 0 || ! function_exists( 'fishotel_invoices_for_order' ) ) {
-			return array();
-		}
-		if ( ! isset( self::$orders[ $order_id ]['invoices'] ) ) {
-			$map = array();
-			try {
-				$invoices = fishotel_invoices_for_order( $order_id );
-			} catch ( \Throwable $e ) {
-				$invoices = array();
-			}
-			foreach ( is_array( $invoices ) ? $invoices : array() as $one ) {
-				$product = is_array( $one ) ? (int) ( $one['product_id'] ?? 0 ) : 0;
-				if ( $product > 0 && isset( $one['lines'] ) && is_array( $one['lines'] ) ) {
-					$map[ $product ] = array_values( $one['lines'] );
-				}
-			}
-			self::$orders[ $order_id ]['invoices'] = $map;
-		}
-		return self::$orders[ $order_id ]['invoices'][ (int) $invoice ] ?? array();
+	private static function invoice_lines( $invoice ) {
+		self::read_invoices( array( (int) $invoice ) );
+		return self::$invoices[ (int) $invoice ] ?? array();
 	}
 
 	/**
-	 * The tank groups of an order — every group any of its lines is
-	 * reserved from, read in one go, once per request.
+	 * Tank groups: those not read yet are read, in one call.
 	 *
-	 * @param int   $order_id Order id.
-	 * @param int[] $wanted   The groups needed now.
-	 * @return array<int, array{product_id: int, size_slug: string}>
+	 * @param int[] $wanted Stay ids.
+	 * @return array<int, array{product_id: int, size_slug: string}> The groups that exist.
 	 */
-	private static function stays( $order_id, array $wanted ) {
-		if ( ! function_exists( 'fishotel_cleanroom_stay_sizes' ) ) {
-			return array();
-		}
-		$order_id = (int) $order_id;
-
-		if ( ! isset( self::$orders[ $order_id ]['stays'] ) ) {
-			// Every group of the order, so the next fish asks nothing.
-			$ids   = array();
-			$order = self::order( $order_id );
-			foreach ( null !== $order ? (array) $order->get_items( 'line_item' ) : array() as $line ) {
-				if ( ! is_object( $line ) || ! method_exists( $line, 'get_meta_data' ) ) {
-					continue;
-				}
-				foreach ( (array) $line->get_meta_data() as $meta ) {
-					$key = is_object( $meta ) && isset( $meta->key ) ? (string) $meta->key : '';
-					if ( 1 === preg_match( '/^' . preg_quote( self::META_STAY, '/' ) . '(?:_\d+)?$/', $key ) ) {
-						$ids = array_merge( $ids, self::stay_ids( $meta->value ) );
-					}
-				}
+	private static function stays_for( array $wanted ) {
+		$missing = array();
+		foreach ( $wanted as $id ) {
+			$id = (int) $id;
+			if ( $id > 0 && ! isset( self::$asked_stays[ $id ] ) && ! in_array( $id, $missing, true ) ) {
+				$missing[] = $id;
 			}
-			$ids = array_values( array_unique( array_merge( $ids, $wanted ) ) );
-
-			self::$orders[ $order_id ]['stays'] = $ids ? self::read_stays( $ids ) : array();
-			self::$orders[ $order_id ]['asked'] = $ids;
 		}
-
-		// A group not read yet (a line the order did not list): read it too.
-		$missing = array_values( array_diff( $wanted, self::$orders[ $order_id ]['asked'] ) );
-		if ( $missing ) {
-			self::$orders[ $order_id ]['stays'] += self::read_stays( $missing );
-			self::$orders[ $order_id ]['asked']  = array_merge( self::$orders[ $order_id ]['asked'], $missing );
+		if ( $missing && function_exists( 'fishotel_cleanroom_stay_sizes' ) ) {
+			foreach ( $missing as $id ) {
+				self::$asked_stays[ $id ] = true;
+			}
+			self::$stays += self::read_stays( $missing );
 		}
-
-		$known = self::$orders[ $order_id ]['stays'];
-		if ( $order_id <= 0 ) {
-			unset( self::$orders[ $order_id ] ); // A line with no order is not remembered.
-		}
-		return $known;
+		return self::$stays;
 	}
 
 	/**

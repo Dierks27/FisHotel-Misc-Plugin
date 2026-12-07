@@ -16,6 +16,10 @@
  *   _fh_sticker       the free-sticker mark (the line already says
  *                     "Sticker: Free with fish order")
  *
+ * The fixed list (keys()) covers "_0" to "_59"; drop_formatted() takes
+ * out every "_<n>" whatever its number, from the details the order
+ * screen lists.
+ *
  * Hooked by the plugin itself in wp-admin, whatever section is switched
  * on — the details stay on old orders when a section is switched off.
  * Customers never saw them: WooCommerce hides "_" keys there. Nothing is
@@ -68,6 +72,47 @@ class Hidden_Item_Meta {
 			}
 		}
 		return $keys;
+	}
+
+	/**
+	 * Whether a line detail's key is one of this plugin's own: a key of
+	 * KEYS, or a reservation key with "_<n>" — for any n, so an invoice
+	 * kept as one line with any number of fish is covered.
+	 *
+	 * @param mixed $key Meta key.
+	 * @return bool
+	 */
+	public static function is_ours( $key ) {
+		if ( ! is_string( $key ) ) {
+			return false;
+		}
+		if ( in_array( $key, self::KEYS, true ) ) {
+			return true;
+		}
+		return 1 === preg_match( '/^_fh_stay(?:_seen|_was|_ignore)?_\d+$/', $key );
+	}
+
+	/**
+	 * woocommerce_order_item_get_formatted_meta_data: the details the
+	 * order screen lists, without this plugin's own — past the fixed list
+	 * keys() gives woocommerce_hidden_order_itemmeta. Customers never got
+	 * them (WooCommerce leaves "_" keys out there); nothing else changes.
+	 *
+	 * @param mixed $formatted Meta id → { key, value, display_key, display_value }.
+	 * @param mixed $item      The order line (unused).
+	 * @return mixed
+	 */
+	public static function drop_formatted( $formatted, $item = null ) {
+		unset( $item );
+		if ( ! is_array( $formatted ) ) {
+			return $formatted;
+		}
+		foreach ( $formatted as $id => $meta ) {
+			if ( is_object( $meta ) && isset( $meta->key ) && self::is_ours( $meta->key ) ) {
+				unset( $formatted[ $id ] );
+			}
+		}
+		return $formatted;
 	}
 
 	/**

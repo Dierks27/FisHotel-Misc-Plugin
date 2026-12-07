@@ -13,7 +13,10 @@
  * Which box an order goes in is the Packing section's knowledge:
  * fishotel_packing_confirmed_box( $order_id ) when a box was confirmed,
  * else fishotel_packing_suggest( $order_id ) — both are asked with the
- * order's ID. Their answers ({ boxes: [ { name, length, width, height,
+ * order's ID. A suggestion that says it is not complete (`complete`
+ * false: a fish of the order has no bag yet) is not counted — the box was
+ * worked out without that fish; the order is "without a box" until it has
+ * one. Their answers ({ boxes: [ { name, length, width, height,
  * … } ], … } as that section gives them) are read loosely — a
  * box name, a box row, { box: … }, { boxes: [ … ] } or a list of those,
  * with an optional count / qty — and can be supplied or corrected through
@@ -271,7 +274,12 @@ class Orders {
 
 		$out['ok'] = true;
 
-		foreach ( self::delivering_on( $out['delivery_date'] ) as $order ) {
+		$orders = self::delivering_on( $out['delivery_date'] );
+		if ( function_exists( 'fishotel_packing_prime_orders' ) ) {
+			// What the bags of every order's fish need, read in one go for the whole list.
+			fishotel_packing_prime_orders( $orders );
+		}
+		foreach ( $orders as $order ) {
 			$answer = self::order_boxes( $order, $boxes );
 			$id     = (int) $order->get_id();
 
@@ -327,7 +335,13 @@ class Orders {
 
 		if ( self::can_ask_packing() ) {
 			foreach ( array( 'confirmed' => 'fishotel_packing_confirmed_box', 'suggested' => 'fishotel_packing_suggest' ) as $label => $function ) {
-				$answer = self::read_answer( self::ask( $function, $order ), $boxes );
+				$raw = self::ask( $function, $order );
+				if ( 'suggested' === $label && is_array( $raw ) && array_key_exists( 'complete', $raw ) && false === $raw['complete'] ) {
+					// A fish of the order has no bag yet: the suggested box was worked out without it. Not counted —
+					// the order is one "without a box" until its fish has a bag (or the owner confirms a box).
+					continue;
+				}
+				$answer = self::read_answer( $raw, $boxes );
 				if ( $answer['boxes'] || $answer['unknown'] ) {
 					$how   = $label;
 					$found = $answer;
