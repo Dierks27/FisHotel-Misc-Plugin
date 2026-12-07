@@ -181,6 +181,8 @@ class Layout {
 				return __( 'Shares out group-order fish that more people want than there are, by a lottery anyone can check. Starts nothing by itself.', 'fishotel-misc-plugin' );
 			case 'product-archive':
 				return __( 'Hides old products from the shop and search without deleting them. Starts nothing by itself.', 'fishotel-misc-plugin' );
+			case 'menu':
+				return __( 'One "FisHotel" menu sorted by job, with a "Where is it?" search box, in place of FisHotel Tools, Group Orders, ShipTracker and FisHotel Theme. Every page keeps its address; switched off, today\'s menus come back at once. Starts nothing by itself.', 'fishotel-misc-plugin' );
 			case 'visitor-stats':
 				return __( 'Page views, who is on the site right now, and the top pages and products. Switching it on starts a daily clean-up of old page-view rows.', 'fishotel-misc-plugin' );
 		}
