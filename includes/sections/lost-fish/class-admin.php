@@ -348,8 +348,10 @@ class Admin {
 	/* ============================================================== */
 
 	/**
-	 * Under each line of the order screen: its lost-fish case when it has
-	 * one, else the link that opens one by hand.
+	 * Under each fish line of the order screen: its lost-fish case when it
+	 * has one, else the link that opens one by hand. A line that is not a
+	 * fish by the Packing box's rule (fishotel_packing_is_fish_line(): a
+	 * free sticker, a credit, other goods) gets nothing.
 	 *
 	 * @param int    $item_id The order item id.
 	 * @param object $item    The order item.
@@ -366,6 +368,10 @@ class Admin {
 				return;
 			}
 			if ( ! Store::installed() ) {
+				return;
+			}
+			// Only under a fish: the Packing section's rule (never under a sticker, a credit or other goods).
+			if ( function_exists( 'fishotel_packing_is_fish_line' ) && false === fishotel_packing_is_fish_line( $item ) ) {
 				return;
 			}
 

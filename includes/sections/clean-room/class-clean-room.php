@@ -618,6 +618,26 @@ namespace FisHotel\Misc\Sections\Clean_Room {
 		}
 
 		/**
+		 * fishotel_cleanroom_stay_sizes(): the product and size of tank
+		 * groups by id — nothing while the section is switched off.
+		 *
+		 * @param mixed $stay_ids Stay ids.
+		 * @return array<int, array{product_id: int, size_slug: string}>
+		 */
+		public static function stay_sizes( $stay_ids ) {
+			if ( ! self::$booted || ! is_array( $stay_ids ) ) {
+				return array();
+			}
+			try {
+				self::load();
+				$store = new Store();
+				return $store->stay_sizes( $stay_ids );
+			} catch ( \Throwable $e ) {
+				return array();
+			}
+		}
+
+		/**
 		 * A facts array, or null when it describes no stay at all (in_qt and
 		 * cleared both empty) — pure, so the rule is testable.
 		 *
@@ -794,6 +814,27 @@ namespace {
 		 */
 		function fishotel_cleanroom_public_facts( $product_id ) {
 			return \FisHotel\Misc\Sections\Clean_Room\Clean_Room::public_facts( (int) $product_id );
+		}
+	}
+
+	if ( ! function_exists( 'fishotel_cleanroom_stay_sizes' ) ) {
+		/**
+		 * The product and the size of tank groups (Clean Room stays) by id:
+		 * stay id → { product_id: int (0 without one), size_slug: string
+		 * ('' without one) }; a group that is not there is left out. The
+		 * Packing section asks it for a fish reserved from a group
+		 * (`_fh_stay`) that has no shop product on its order line — one
+		 * query for every id asked, read only.
+		 *
+		 * An empty array while the section is switched off, when its tables
+		 * are not there, or when anything goes wrong. Guard it with
+		 * function_exists().
+		 *
+		 * @param int[] $stay_ids Stay ids.
+		 * @return array<int, array{product_id: int, size_slug: string}>
+		 */
+		function fishotel_cleanroom_stay_sizes( $stay_ids ) {
+			return \FisHotel\Misc\Sections\Clean_Room\Clean_Room::stay_sizes( $stay_ids );
 		}
 	}
 

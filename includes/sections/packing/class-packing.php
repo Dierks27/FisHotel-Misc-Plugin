@@ -217,6 +217,7 @@ namespace FisHotel\Misc\Sections\Packing {
 			require_once __DIR__ . '/class-upsize.php';
 			require_once __DIR__ . '/class-plan.php';
 			require_once __DIR__ . '/class-bags.php';
+			require_once __DIR__ . '/class-lookup.php';
 			require_once __DIR__ . '/class-livestock.php';
 			require_once __DIR__ . '/class-lines.php';
 			require_once __DIR__ . '/class-order-packing.php';
@@ -449,6 +450,10 @@ namespace FisHotel\Misc\Sections\Packing {
 				try {
 					self::load();
 					$bag = Bags::for_item( $order_item );
+					if ( ! is_array( $bag ) ) {
+						// No bag of its own: the bag the owner chose by hand on the order, if any.
+						$bag = Order_Packing::hand_bag( $order_item );
+					}
 					if ( is_array( $bag ) ) {
 						$use = Order_Packing::bag_to_use( $order_item, $bag );
 						$bag = is_array( $use ) ? $use : $bag;
@@ -473,6 +478,27 @@ namespace FisHotel\Misc\Sections\Packing {
 			$filtered = apply_filters( 'fishotel_packing_bag_for_item', $bag, $order_item );
 
 			return is_array( $filtered ) ? $filtered : null;
+		}
+
+		/**
+		 * fishotel_packing_is_fish_line(): whether an order line is a fish
+		 * by the Packing box's rule (Lines::is_fish_item()). Answers whether
+		 * the section is switched on or not — it reads, it never writes —
+		 * and null when the answer cannot be worked out.
+		 *
+		 * @param mixed $order_item A WC_Order_Item_Product.
+		 * @return bool|null
+		 */
+		public static function is_fish_line( $order_item ) {
+			if ( ! is_object( $order_item ) ) {
+				return false;
+			}
+			try {
+				self::load();
+				return Lines::is_fish_item( $order_item, Settings::get() );
+			} catch ( \Throwable $e ) {
+				return null;
+			}
 		}
 
 		/**
@@ -701,13 +727,37 @@ namespace {
 		 * choice, not in a fish category), or the section is off: id, name,
 		 * width, length (inches, '' when not given), label ("Medium
 		 * (6 × 12 in)"), sort, source (own = set on the variation or the
-		 * product, map = from the size → bag map), size, size_label.
+		 * product, map = from the size → bag map, hand = chosen by hand on
+		 * the order for a fish that had none), size, size_label. A fish
+		 * with no shop product on its line (a fish of a paid invoice, a
+		 * group-order fish) is looked up — `found` says where: invoice (the
+		 * Invoices section's record), tank (its Systems tank group), batch
+		 * (its group-order fish's shop product), name (a size in brackets
+		 * at the end of its name).
 		 *
 		 * @param mixed $order_item A WC_Order_Item_Product.
 		 * @return array|null
 		 */
 		function fishotel_packing_bag_for_item( $order_item ): ?array {
 			return \FisHotel\Misc\Sections\Packing\Packing::bag_for_item( $order_item );
+		}
+	}
+
+	if ( ! function_exists( 'fishotel_packing_is_fish_line' ) ) {
+		/**
+		 * Whether an order line is a fish, by the same rule the order's
+		 * Packing box uses: a fish product (its "Livestock — packed in a
+		 * bag" tick, else a fish category), a fish of an invoice, an Invoice
+		 * kept as one line, a group-order fish. A free sticker, a credit, an
+		 * invoice's Adjustment and other goods are not. It answers while
+		 * the Packing section is switched off too (it only reads); null when
+		 * it cannot tell. Guard it with function_exists().
+		 *
+		 * @param mixed $order_item A WC_Order_Item_Product.
+		 * @return bool|null
+		 */
+		function fishotel_packing_is_fish_line( $order_item ): ?bool {
+			return \FisHotel\Misc\Sections\Packing\Packing::is_fish_line( $order_item );
 		}
 	}
 

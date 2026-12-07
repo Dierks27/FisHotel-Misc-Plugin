@@ -69,6 +69,8 @@ class Plugin {
 			// Dates the US way on every wp-admin page: a calendar field reads a typed "26" as 2026, and WordPress's own Date columns read month first.
 			add_action( 'admin_enqueue_scripts', array( Dates::class, 'enqueue' ) );
 			add_filter( 'gettext_default', array( Dates::class, 'wordpress_format' ), 10, 3 );
+			// The order screen: the plugin's own line details (a fish's tank reservation, the free-sticker mark) are not shown.
+			add_filter( 'woocommerce_hidden_order_itemmeta', array( Hidden_Item_Meta::class, 'hide' ) );
 		}
 	}
 

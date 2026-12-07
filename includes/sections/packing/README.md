@@ -173,6 +173,46 @@ carries (WooCommerce copies a variation's attributes
 onto the order line; the filter `fishotel_packing_item_size` can name
 one), through the same map.
 
+### A fish with no shop product on its line (0.46.28)
+
+When a customer pays an invoice, checkout puts each fish on its own order
+line with only its name, quantity and price — no shop product and no size.
+A group-order (Batch) fish is a line with only the fish's id. Such a line
+(no product, no size among its details) now finds its bag here, in this
+order; the first that gives a bag wins:
+
+1. **The invoice** — the Invoices section's own record of that line: the
+   shop product, the variation and the size picked in FisHotel Tools →
+   Invoices (a tank pick, a shop-product pick with or without "take from
+   shop stock"). Read once per order (`fishotel_invoices_for_order()`); the
+   line is matched by its invoice, its name and, for two fish of the same
+   name, their place. Only while the Invoices section is on.
+2. **The tank group in Systems** the fish is reserved from (`_fh_stay`, or
+   `_fh_stay_<n>` for one fish of an invoice kept as one line): the group's
+   shop product and size. Read once per order for every group of the order
+   (`fishotel_cleanroom_stay_sizes()`), only while Systems is on.
+3. **The group-order fish** (`_fishotel_fish_id`): the shop product its
+   master fish is linked to, when that product gives exactly one bag (its
+   own Bag size; a simple product's size; or every size of it maps to the
+   same bag). The fish of the order are read in one go.
+4. **A size in brackets at the very end of the name** — "Sample Goby
+   (2-3")" — only when it is exactly one of the standard sizes. A size
+   written without brackets ("Sample Goby 2-3"") is not guessed.
+
+Whenever a product is known (1 to 3), its own **Bag size** wins over a
+size: the variation's, else the product's; else the size goes through the
+size → bag map. The Packing box says where it was found ("smallest: Medium,
+from the size map, found on the invoice" / "… from its tank group in
+Systems" / "… from its group-order fish" / "… from the size in its name").
+
+Every reader gets it: the order's Packing box, `fishotel_packing_bag_for_item()`
+(the Batch Ship Day pick list), `fishotel_packing_shipment_plan()`, and an
+Invoice kept as one line (its snapshot's fish). Orders paid before this
+version get their bag and box the same way, with no click. **Nothing is
+written**: no product is put on the line, no stock moves, no detail is added,
+and the customer sees nothing new. A line that still has no bag is shown as
+**No bag size** with a dropdown to choose its bag (*Bags chosen by hand*).
+
 **The sizes** are the list the product variations and the Clean Room use:
 when the Clean Room section is switched on its `Sizes` class resolves them
 (the product attribute whose name or slug contains "size", the one its
@@ -561,6 +601,24 @@ and a sentence says so; nothing is refused. **Auto** removes the choice
 and works the other fish out again in the new box. A line whose order went
 into a combined box is chosen there.
 
+**A fish with no bag at all** (0.46.28) — a typed invoice fish with no size,
+an old hand-made invoice fish — has the same dropdown under **No bag size**:
+"Choose a bag…" and the bags of the list. The bag chosen there is stored the
+same way (the only write, and only on that click) and then **is that line's
+bag**: it counts in *Bags to use*, the box is worked out with it and the
+bags inside the box keep it ("smallest: Medium, chosen by hand");
+`fishotel_packing_bag_for_item()` gives it to the pick list too. *Auto (no
+bag size)* takes it away again. An Invoice whose fish cannot be read at all
+is one line for many fish and gets no dropdown (choose the box by hand).
+
+**While a fish has no bag** the box is not shown as worked out: the
+*Suggested box* reads "Not worked out yet: 1 × Typed Blenny has no bag.
+Choose the bag in the list above and the box is worked out with every fish.
+Or choose a box by hand below." — no "so many % full", no *Confirm this
+box*, no *Bags in the suggested box*, and the boxes to choose by hand show no
+fill. The message keeps "… so the suggestion is incomplete" and adds "Choose
+a bag for it in the list above to finish the suggestion."
+
 ## What is stored
 
 | Where | Key | What |
@@ -596,7 +654,15 @@ fishotel_packing_bag_for_product( int|WC_Product $product ): ?array
 fishotel_packing_bag_for_size( string $size_slug_or_label ): ?array
 fishotel_packing_shipment_plan( int $order_id ): array                 // see The shipment plan
 fishotel_packing_product_fields( ?WC_Product $product ): bool          // draws Livestock + the 3rd-bag tick in another box (Edit screens)
+fishotel_packing_is_fish_line( WC_Order_Item $item ): ?bool            // 0.46.28: a fish by the Packing box's rule — answers with the section off too
 ```
+
+`fishotel_packing_is_fish_line()` is what Lost Fish asks before it prints
+"Lost this fish? Open a case…" under an order line: a shop fish, an invoice
+fish, an Invoice kept as one line and a group-order fish are fish; a free
+sticker, a credit, an invoice's Adjustment and other goods are not. It only
+reads, so it answers while this section is switched off too (null when it
+cannot tell — the link is then shown, as before).
 
 **`fishotel_packing_suggest()`** always returns the same keys:
 

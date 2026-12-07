@@ -366,6 +366,21 @@ $admin->order_line_link( 53, $item, null );
 check_same( 'a user without the capability sees nothing', '', ob_get_clean() );
 $GLOBALS['fh_current_user'] = 5;
 
+// Only under a fish: the Packing section's rule (fishotel_packing_is_fish_line()) says which lines are.
+// Here it is a stand-in: line 54 is "not a fish" (a free sticker, a bag of salt), line 53 is a fish.
+function fishotel_packing_is_fish_line( $item ) {
+	$GLOBALS['fh_fish_asked'][] = (int) $item->get_id();
+	return 54 !== (int) $item->get_id();
+}
+$GLOBALS['fh_fish_asked'] = array();
+ob_start();
+$admin->order_line_link( 54, $GLOBALS['fh_orders'][502]->items[54], null );
+check_same( 'a line that is not a fish (a sticker, other goods) gets no "Lost this fish?" link', '', ob_get_clean() );
+ob_start();
+$admin->order_line_link( 53, $item, null );
+check_contains( 'a fish line still gets it', 'Lost this fish? Open a case…', ob_get_clean() );
+check_same( 'the Packing rule was asked about each line', array( 54, 53 ), $GLOBALS['fh_fish_asked'] );
+
 echo "\nThe one-time notice\n";
 Admin::flash( 'Sent to the customer.', 'success' );
 check_same( 'kept for the next page of the same user', array( 'message' => 'Sent to the customer.', 'type' => 'success' ), Admin::take_flash() );

@@ -82,6 +82,23 @@ class Fh_Fake_Product {
 	}
 
 	/**
+	 * A variable parent's variations (the registry's products that name it
+	 * as their parent), lowest id first.
+	 *
+	 * @return int[]
+	 */
+	public function get_children() {
+		$out = array();
+		foreach ( $GLOBALS['fh_products'] as $product ) {
+			if ( 'variation' === $product->type && $this->id === $product->parent_id ) {
+				$out[] = $product->id;
+			}
+		}
+		sort( $out );
+		return $out;
+	}
+
+	/**
 	 * A variation answers key → value; any other product answers attribute
 	 * objects, as WooCommerce does.
 	 */

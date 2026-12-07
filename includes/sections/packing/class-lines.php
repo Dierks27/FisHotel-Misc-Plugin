@@ -254,6 +254,31 @@ class Lines {
 	}
 
 	/**
+	 * Whether an order line is a fish (or an Invoice kept as one line,
+	 * which holds fish) by the same questions the Packing box asks — what
+	 * fishotel_packing_is_fish_line() answers. A sticker, a credit, the
+	 * Adjustment, other goods and a line nothing says is a fish are not.
+	 *
+	 * @param object $item     WC_Order_Item.
+	 * @param array  $settings Settings (bags).
+	 * @return bool
+	 */
+	public static function is_fish_item( $item, array $settings ) {
+		if ( ! is_object( $item ) || ! method_exists( $item, 'get_quantity' ) || ! method_exists( $item, 'get_meta' ) ) {
+			return false;
+		}
+		if ( method_exists( $item, 'is_type' ) && ! $item->is_type( 'line_item' ) ) {
+			return false;
+		}
+		$product = method_exists( $item, 'get_product' ) ? $item->get_product() : null;
+		$product = is_object( $product ) ? $product : null;
+		$name    = method_exists( $item, 'get_name' ) ? trim( (string) $item->get_name() ) : '';
+		$what    = self::classify( self::line_meta( $item ), $product, $name, $settings, self::fish_categories() );
+
+		return self::KIND_FISH === $what['kind'] || self::KIND_INVOICE === $what['kind'];
+	}
+
+	/**
 	 * The fish of an Invoice line kept whole, from its `_fh_invoice_lines`
 	 * snapshot (pure): a JSON string or an array of { name, qty, kind,
 	 * product_id, size }. Credits and notes are not fish, and neither is
@@ -261,7 +286,8 @@ class Lines {
 	 * or unreadable.
 	 *
 	 * @param mixed $json The meta value.
-	 * @return array[]|null name, qty, product_id, size.
+	 * @return array[]|null name, qty, product_id, size, index (its place in the snapshot, from 0 — the "_<n>"
+	 *                      of its Systems reservation).
 	 */
 	public static function invoice_fish( $json ) {
 		if ( is_array( $json ) ) {
@@ -280,7 +306,7 @@ class Lines {
 		}
 
 		$out = array();
-		foreach ( $data as $entry ) {
+		foreach ( array_values( $data ) as $index => $entry ) {
 			if ( ! is_array( $entry ) ) {
 				continue;
 			}
@@ -311,6 +337,7 @@ class Lines {
 				'qty'        => isset( $entry['qty'] ) && is_numeric( $entry['qty'] ) ? max( 1, (int) $entry['qty'] ) : 1,
 				'product_id' => $product_id,
 				'size'       => $size,
+				'index'      => $index,
 			);
 		}
 
@@ -551,7 +578,7 @@ class Lines {
 				if ( ( $product_id > 0 && isset( $itemised[ $product_id ] ) ) || ( $variation_id > 0 && isset( $itemised[ $variation_id ] ) ) ) {
 					continue; // Its fish are already lines of their own.
 				}
-				$out = self::open_invoice( $out, $base, $meta[ self::META_INV_LINES ], $product, $settings, $standard );
+				$out = self::open_invoice( $out, $base, $meta[ self::META_INV_LINES ], $product, $settings, $standard, $item );
 				continue;
 			}
 
@@ -588,9 +615,11 @@ class Lines {
 	 * @param object|null $product  The Invoice product.
 	 * @param array       $settings Settings.
 	 * @param array       $standard Size_List::standard().
+	 * @param object|null $item     The Invoice line itself (for a fish that names no product and no size:
+	 *                              the lookup — Lookup::for_row()).
 	 * @return array
 	 */
-	private static function open_invoice( array $out, array $base, $snapshot, $product, array $settings, array $standard ) {
+	private static function open_invoice( array $out, array $base, $snapshot, $product, array $settings, array $standard, $item = null ) {
 		$fish = self::invoice_fish( $snapshot );
 
 		if ( null === $fish && null !== $product ) {
@@ -617,8 +646,12 @@ class Lines {
 			return $out;
 		}
 
+		$names = array(); // How many fish of each name came before, to tell two of the same name apart.
 		foreach ( $fish as $row ) {
-			$qty     = max( 1, (int) $row['qty'] ) * max( 1, (int) $base['qty'] );
+			$norm           = Lookup::norm( $row['name'] );
+			$nth            = $names[ $norm ] ?? 0;
+			$names[ $norm ] = $nth + 1;
+			$qty            = max( 1, (int) $row['qty'] ) * max( 1, (int) $base['qty'] );
 			$line    = null;
 			$bag     = null;
 			$size    = '';
@@ -648,6 +681,12 @@ class Lines {
 			if ( ! $bag && '' !== $row['size'] ) {
 				$bag  = Bags::for_size( $row['size'], $settings, $standard );
 				$size = $bag ? $bag['size'] : Size_List::match_value( $row['size'], $standard['sizes'] );
+			}
+			if ( ! $bag && null === $line && '' === $row['size'] && null !== $item ) {
+				// No product and no size in the snapshot: where the fish came from.
+				$found = Lookup::for_row( $item, $row, $nth, $settings, $standard );
+				$bag   = $found['bag'];
+				$size  = $found['size'];
 			}
 			$layers = Layers::for_line( $line, $row['name'], $settings );
 
@@ -697,7 +736,7 @@ class Lines {
 		}
 
 		$out = array();
-		foreach ( $rows as $row ) {
+		foreach ( array_values( $rows ) as $index => $row ) {
 			if ( ! is_array( $row ) ) {
 				continue;
 			}
@@ -718,6 +757,7 @@ class Lines {
 				'qty'        => isset( $row['qty'] ) && is_numeric( $row['qty'] ) ? max( 1, (int) $row['qty'] ) : 1,
 				'product_id' => $product_id,
 				'size'       => '',
+				'index'      => $index,
 			);
 		}
 
