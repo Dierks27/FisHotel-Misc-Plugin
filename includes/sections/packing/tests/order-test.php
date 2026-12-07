@@ -340,7 +340,8 @@ $view = (string) file_get_contents( dirname( __DIR__ ) . '/views/order-box.php' 
 check( 'the pickup line\'s <?php if / endif ?> start in the first column (no stray tab on other orders)', 1 === preg_match( '/^<\?php if \( \$fh_pickup \) : \?>$/m', $view ) && 0 === preg_match( '/^[ \t]+<\?php if \( \$fh_pickup \) : \?>$/m', $view ) );
 // The text around the line, outside its tags, is exactly 0.46.25's: one blank line, then the suggestion's tab.
 $fh_strip = preg_replace( '/^<\?php if \( \$fh_pickup \) : \?>\n.*?^<\?php endif; \?>\n/ms', '', $view );
-check( '… so a non-pickup order\'s box is to the character 0.46.25\'s around it', false !== strpos( $fh_strip, "\t<?php endif; ?>\n\n\t<?php if ( \$result['boxes'] && ! \$fh_folded" ) );
+// 0.46.28 puts the "not worked out yet" block (a fish with no bag) first; the text around the line is unchanged.
+check( '… so a non-pickup order\'s box is to the character 0.46.25\'s around it', false !== strpos( $fh_strip, "\t<?php endif; ?>\n\n\t<?php if ( \$fh_missing && \$result['lines'] && ! \$fh_folded" ) );
 
 echo "9. The AJAX handler answers with the box drawn again\n";
 $_POST = array( 'choice' => 'suggested' ) + $post;

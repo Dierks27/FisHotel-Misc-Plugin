@@ -1692,6 +1692,52 @@ class Store {
 	}
 
 	/**
+	 * The product and the size of tank groups by id — one query for all of
+	 * them, read only: what the Packing section asks for a fish reserved
+	 * from a group that has no product of its own on its order line.
+	 *
+	 * @param int[] $ids Stay ids.
+	 * @return array<int, array{product_id: int, size_slug: string}> Stay id → its product (0 without one) and size
+	 *         slug ('' without one); a group that is not there is left out.
+	 */
+	public function stay_sizes( array $ids ) {
+		$clean = array();
+		foreach ( $ids as $id ) {
+			$id = is_scalar( $id ) && is_numeric( $id ) ? (int) $id : 0;
+			if ( $id > 0 && ! in_array( $id, $clean, true ) ) {
+				$clean[] = $id;
+			}
+		}
+		if ( ! $clean || ! self::tables_exist() ) {
+			return array();
+		}
+
+		global $wpdb;
+
+		try {
+			// The ids are whole numbers (above): nothing typed reaches the query.
+			$rows = $wpdb->get_results( 'SELECT id, product_id, size_slug FROM ' . self::table( 'stays' ) . ' WHERE id IN (' . implode( ',', $clean ) . ')', ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		} catch ( \Throwable $e ) {
+			return array();
+		}
+
+		$out = array();
+		foreach ( is_array( $rows ) ? $rows : array() as $row ) {
+			$row = (array) $row;
+			$id  = (int) ( $row['id'] ?? 0 );
+			if ( $id > 0 ) {
+				$out[ $id ] = array(
+					'product_id' => max( 0, (int) ( $row['product_id'] ?? 0 ) ),
+					'size_slug'  => is_scalar( $row['size_slug'] ?? null ) ? trim( (string) $row['size_slug'] ) : '',
+				);
+			}
+		}
+		ksort( $out );
+
+		return $out;
+	}
+
+	/**
 	 * One stay with its events.
 	 *
 	 * @param int    $id       Stay id.

@@ -23,7 +23,9 @@
  * The bag each fish goes in (Plan): its minimum bag chooses the box; inside
  * the box (the confirmed one, else the suggestion's) the fish are moved up
  * to the largest bags that still fit (Upsize); a bag chosen by hand on a
- * line is kept.
+ * line is kept. A fish line with no bag at all (a typed invoice fish with
+ * no size) can be given one by hand the same way, and that bag is then its
+ * bag: counted, boxed and planned.
  *
  * Confirming, changing and clearing go through confirm_request(), which
  * checks the capability (manage_woocommerce) and the nonce itself and
@@ -135,6 +137,9 @@ class Order_Packing {
 		$order_id = method_exists( $order, 'get_id' ) ? (int) $order->get_id() : 0;
 		$gathered = Lines::for_order( $order, $settings, $standard );
 
+		// A fish line with no bag whose bag the owner chose by hand: that bag IS its bag.
+		$gathered['lines'] = self::with_hand_bags( self::keyed( $gathered['lines'] ), self::stored_overrides( $order ), $settings, $standard );
+
 		$needs      = array();
 		$incomplete = array();
 		foreach ( $gathered['lines'] as $line ) {
@@ -157,6 +162,7 @@ class Order_Packing {
 				'name'     => (string) $line['name'],
 				'qty'      => (int) $line['qty'],
 				'reason'   => $reason,
+				'choose'   => self::can_choose( $line ),
 			);
 		}
 
@@ -169,7 +175,7 @@ class Order_Packing {
 		$plan = Suggest::suggest( $needs, $boxes, $settings['threshold'], $order_of_bags );
 
 		// The bags to use: upsized inside the confirmed box, else the suggested one.
-		$lines     = self::keyed( $gathered['lines'] );
+		$lines     = $gathered['lines'];
 		$confirmed = self::confirmed( $order );
 		$overrides = self::overrides( $order, $lines, $settings );
 		$folded    = (int) $gathered['packed_with'] > 0;
@@ -290,13 +296,19 @@ class Order_Packing {
 		}
 
 		if ( $result['incomplete'] ) {
-			$names = array();
+			$names  = array();
+			$choose = 0;
 			foreach ( $result['incomplete'] as $line ) {
 				$names[] = $line['qty'] . ' × ' . $line['name'];
+				$choose += ! empty( $line['choose'] ) ? 1 : 0;
 			}
 			$count = count( $result['incomplete'] );
 			/* translators: 1: number of lines, 2: the lines, as "2 × Name" separated by commas */
-			$out[] = sprintf( _n( '%1$d fish line has no bag size, so the suggestion is incomplete: %2$s.', '%1$d fish lines have no bag size, so the suggestion is incomplete: %2$s.', $count, 'fishotel-misc-plugin' ), $count, implode( ', ', $names ) );
+			$text = sprintf( _n( '%1$d fish line has no bag size, so the suggestion is incomplete: %2$s.', '%1$d fish lines have no bag size, so the suggestion is incomplete: %2$s.', $count, 'fishotel-misc-plugin' ), $count, implode( ', ', $names ) );
+			if ( $choose > 0 && ! $result['packed_with'] ) {
+				$text .= ' ' . ( 1 === $count ? __( 'Choose a bag for it in the list above to finish the suggestion.', 'fishotel-misc-plugin' ) : __( 'Choose a bag for each in the list above to finish the suggestion.', 'fishotel-misc-plugin' ) );
+			}
+			$out[] = $text;
 		}
 
 		switch ( $result['status'] ) {
@@ -428,6 +440,47 @@ class Order_Packing {
 			}
 		}
 		return $out;
+	}
+
+	/**
+	 * Whether the owner can choose a bag by hand for a line: every fish line
+	 * of the order, but an Invoice whose fish could not be read (it is one
+	 * line for many fish).
+	 *
+	 * @param array $line A fish line.
+	 * @return bool
+	 */
+	public static function can_choose( array $line ) {
+		return '' !== (string) ( $line['key'] ?? '' ) && ! isset( $line['reason'] );
+	}
+
+	/**
+	 * The fish lines with the bags chosen by hand for lines that have no bag
+	 * of their own (pure): such a line gets that bag as ITS bag — `bag` with
+	 * source "hand", and its bag count — so the bag count, the box and the
+	 * plan take it. A line that has a bag keeps it (a bag chosen for it is
+	 * the plan's to use, see overrides()).
+	 *
+	 * @param array[] $lines    The keyed fish lines.
+	 * @param array   $stored   stored_overrides().
+	 * @param array   $settings Settings.
+	 * @param array   $standard Size_List::standard().
+	 * @return array[]
+	 */
+	public static function with_hand_bags( array $lines, array $stored, array $settings, array $standard ) {
+		foreach ( $lines as $index => $line ) {
+			$key = (string) ( $line['key'] ?? '' );
+			if ( ! empty( $line['bag'] ) || ! isset( $stored[ $key ] ) || ! self::can_choose( $line ) ) {
+				continue;
+			}
+			$bag = Bags::find( $settings['bags'], $stored[ $key ] );
+			if ( null === $bag ) {
+				continue;
+			}
+			$lines[ $index ]['bag']  = Bags::describe( $bag, Bags::SOURCE_HAND, (string) ( $line['size'] ?? '' ), $standard['sizes'] );
+			$lines[ $index ]['bags'] = Suggest::bags_for( (int) $line['qty'], max( 1, (int) ( $line['fish_per_bag'] ?? 1 ) ) );
+		}
+		return $lines;
 	}
 
 	/**
@@ -575,6 +628,49 @@ class Order_Packing {
 	public static function packed_summary( array $packed ) {
 		unset( $packed['lines'] );
 		return $packed;
+	}
+
+	/**
+	 * The bag chosen by hand for an order line that has no bag of its own,
+	 * from its order's plan (null when none was chosen) — for
+	 * fishotel_packing_bag_for_item(). The plan is worked out only when a
+	 * bag was chosen by hand for that line (on its order, or on the
+	 * combined box it went into).
+	 *
+	 * @param object $item WC_Order_Item_Product.
+	 * @return array|null Bags::describe() with source "hand".
+	 */
+	public static function hand_bag( $item ) {
+		if ( ! is_object( $item ) || ! method_exists( $item, 'get_order_id' ) || ! method_exists( $item, 'get_id' ) ) {
+			return null;
+		}
+		$order_id = (int) $item->get_order_id();
+		$item_id  = (int) $item->get_id();
+		$order    = $order_id > 0 && $item_id > 0 ? self::load( $order_id ) : null;
+		if ( null === $order ) {
+			return null;
+		}
+		$wrapper = Lines::packed_with( $order );
+		$owner   = $wrapper > 0 ? self::load( $wrapper ) : null;
+		$holder  = null !== $owner ? $owner : $order;
+
+		// Only a line a bag was chosen for by hand is worked out: the plan is not drawn for every line without a bag.
+		$prefix = $order_id . '-' . $item_id . '-';
+		$chosen = false;
+		foreach ( array_keys( self::stored_overrides( $holder ) ) as $key ) {
+			$chosen = $chosen || 0 === strpos( (string) $key, $prefix );
+		}
+		if ( ! $chosen ) {
+			return null;
+		}
+
+		$result = self::plan_of( $holder, true );
+		foreach ( $result['lines'] as $line ) {
+			if ( (int) $line['order_id'] === $order_id && (int) $line['item_id'] === $item_id && ! empty( $line['bag'] ) && Bags::SOURCE_HAND === $line['bag']['source'] ) {
+				return $line['bag'];
+			}
+		}
+		return null;
 	}
 
 	/**
@@ -728,6 +824,9 @@ class Order_Packing {
 	 */
 	public static function forget() {
 		self::$plans = array();
+		if ( class_exists( __NAMESPACE__ . '\\Lookup', false ) ) {
+			Lookup::forget();
+		}
 		if ( class_exists( __NAMESPACE__ . '\\Shipment_Plan', false ) ) {
 			Shipment_Plan::forget();
 		}
@@ -756,8 +855,8 @@ class Order_Packing {
 		$key  = isset( $raw['line'] ) && is_scalar( $raw['line'] ) && ! is_bool( $raw['line'] ) ? trim( (string) $raw['line'] ) : '';
 		$line = null;
 		foreach ( $result['lines'] as $one ) {
-			if ( '' !== $key && $one['key'] === $key && ! empty( $one['bag'] ) ) {
-				$line = $one;
+			if ( '' !== $key && $one['key'] === $key && self::can_choose( $one ) ) {
+				$line = $one; // With a bag or without one: a fish with no bag is given one here.
 				break;
 			}
 		}

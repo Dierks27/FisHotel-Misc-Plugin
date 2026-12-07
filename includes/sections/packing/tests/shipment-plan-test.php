@@ -180,7 +180,7 @@ function fh_plan_order( $id, array $lines, array $meta = array() ) {
 	return fh_order( new Fh_Fake_Order( $id, $items, $meta ) );
 }
 
-$fh_keys     = array( 'available', 'reason', 'order_id', 'owner_id', 'packed_with', 'from', 'split', 'boxes', 'lines', 'totals' );
+$fh_keys     = array( 'available', 'reason', 'order_id', 'owner_id', 'packed_with', 'from', 'split', 'boxes', 'lines', 'totals', 'complete', 'missing' );
 $fh_box_keys = array( 'index', 'name', 'dims', 'standard', 'match', 'fish', 'bags', 'layers', 'by_bag', 'items' );
 
 $GLOBALS['fh_fst_boxes'] = fh_fst_rows();
@@ -203,6 +203,8 @@ $nothing = array(
 	'boxes'       => array(),
 	'lines'       => array(),
 	'totals'      => array( 'fish' => 0, 'bags' => 0, 'layers' => 0 ),
+	'complete'    => false,
+	'missing'     => array(),
 );
 check( 'the function is declared by the plugin whether the section is on or off', function_exists( 'fishotel_packing_shipment_plan' ) );
 check_same( 'while the section is off: every key, empty, and the reason', $nothing, fishotel_packing_shipment_plan( 5001 ) );
@@ -337,8 +339,13 @@ fh_plan_order( 5020, array( array( 7201, 'Invented Yellow Tang - Big', 2, 103, a
 wc_get_order( 5020 )->refunded = array( 7202 => 1 );
 $plan = fishotel_packing_shipment_plan( 5020 );
 check( 'a line that already left is not in the plan; a partly refunded one counts what is left', array( 7202, 7203 ) === array_column( $plan['lines'], 'item_id' ) && 2 === $plan['lines'][0]['qty'] && 2 === $plan['lines'][0]['bags'] );
-check( 'a fish with no bag size still counts its bags — in no box, as nothing can place it', 2 === $plan['lines'][1]['bags'] && 3 === $plan['lines'][1]['layers_each'] && array() === $plan['lines'][1]['boxes'] && array( '5020-7202' => 2 ) === $plan['boxes'][0]['items'] );
-check( 'so the totals are the whole of what is left, the box only what is in it', array( 'fish' => 4, 'bags' => 4, 'layers' => 10 ) === $plan['totals'] && 4 === $plan['boxes'][0]['layers'] );
+check( 'a fish with no bag size still counts its bags — in no box, as nothing can place it', 2 === $plan['lines'][1]['bags'] && 3 === $plan['lines'][1]['layers_each'] && array() === $plan['lines'][1]['boxes'] );
+check( 'while it has no bag, NO suggested box is handed on (it would be one worked out without that fish): the plan says it is not complete, and names it', array() === $plan['boxes'] && '' === $plan['from'] && false === $plan['complete'] && array( '2 × Invented Lionfish - Show' ) === $plan['missing'], fh_test_export( array( $plan['boxes'], $plan['complete'], $plan['missing'] ) ) );
+check( 'so the totals are the whole of what is left', array( 'fish' => 4, 'bags' => 4, 'layers' => 10 ) === $plan['totals'] );
+fh_plan_order( 5021, array( array( 7212, 'Invented Clown Goby - Small', 2, 101 ), array( 7213, 'Invented Lionfish - Show', 2, 104 ) ) );
+$fh_confirm( 5021, 'long 20', 1 );
+$plan = fishotel_packing_shipment_plan( 5021 );
+check( 'a box the owner confirmed by hand is theirs: it is handed on, with the fish it holds', 'confirmed' === $plan['from'] && 1 === count( $plan['boxes'] ) && false === $plan['complete'] && array( '5021-7212' => 2 ) === $plan['boxes'][0]['items'] && 4 === $plan['boxes'][0]['layers'], fh_test_export( $plan['boxes'] ) );
 
 $fh_two_per_bag = static function ( $per_bag, $product, $item ) {
 	return is_object( $item ) && 7301 === $item->get_id() ? 2 : $per_bag;

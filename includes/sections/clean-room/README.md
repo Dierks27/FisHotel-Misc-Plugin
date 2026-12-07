@@ -3349,6 +3349,14 @@ $facts = apply_filters( 'fishotel_cleanroom_public_facts', null, $product_id );
 $key = fishotel_cleanroom_size_key( $size_value ); // Sizes::slug(): '2 - 3.5"' → '2-3-5'
 ```
 
+**`fishotel_cleanroom_stay_sizes( array $stay_ids )`** (0.46.28) — the
+product and size of tank groups by id: stay id → `product_id` (0 without
+one), `size_slug` ('' without one). One query for every id asked, read only;
+an empty array while the section is switched off or its tables are not
+there. The Packing section asks it for a fish reserved from a group
+(`_fh_stay`) whose order line has no shop product (a fish of a paid invoice),
+so the fish gets the bag of its group's size.
+
 **The switch.** Clean Room → Settings → **Show real quarantine dates on
 fish pages** — **off after the update**. Off, the function answers null and
 every fish page and Coming Soon panel is exactly as before. It is also the

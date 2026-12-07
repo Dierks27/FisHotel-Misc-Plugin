@@ -113,6 +113,35 @@ check( 'a hand-made invoice whose product is gone: what the order line kept — 
 $plain = fh_wc_order( array( 'status' => 'completed', 'date_paid' => true ), array( array( 'name' => 'Test Fish Food', 'qty' => 1, 'total' => 9, 'product_id' => 3001 ) ) );
 check( 'an order without an invoice, and an order that does not exist: an empty array', array() === Invoices::for_order( $plain, $store, $shop ) && array() === Invoices::for_order( 987654, $store, $shop ) );
 
+echo "3b. fishotel_invoices_fish_for_products(): many invoices in one grouped read\n";
+/**
+ * The store, counting its reads.
+ */
+class Fh_Counting_Store extends Fake_Store {
+	public $asked = array();
+	public function invoices_by_products( array $product_ids ) {
+		$this->asked[] = 'invoices_by_products';
+		return parent::invoices_by_products( $product_ids );
+	}
+	public function invoice_by_product( $product_id ) {
+		$this->asked[] = 'invoice_by_product';
+		return parent::invoice_by_product( $product_id );
+	}
+	public function lines_for_invoices( array $invoice_ids ) {
+		$this->asked[] = 'lines_for_invoices';
+		return parent::lines_for_invoices( $invoice_ids );
+	}
+}
+check( 'the function is there, and answers nothing while the section is off', function_exists( 'fishotel_invoices_fish_for_products' ) && array() === fishotel_invoices_fish_for_products( array( $pid ) ) );
+$counting        = new Fh_Counting_Store();
+$counting->invoices = $store->invoices;
+$counting->lines    = $store->lines;
+$many            = method_exists( Invoices::class, 'fish_for_products' ) ? Invoices::fish_for_products( array( $pid, $hand, $fish, 987654, 'x', $pid ), $counting, $shop ) : null;
+check_same( 'the invoices among them, by product: the one built here and the one made by hand — not a shop product, not one that does not exist', array( $pid, $hand ), is_array( $many ) ? array_keys( $many ) : null );
+check( 'each with the lines fishotel_invoices_lines_for_product() gives', is_array( $many ) && Invoices::lines_for_product( $pid, $store, $shop ) === $many[ $pid ] && Invoices::lines_for_product( $hand, $store, $shop ) === $many[ $hand ] );
+check_same( 'ONE read of the invoices and ONE of their lines for all of them', array( 'invoices_by_products', 'lines_for_invoices' ), $counting->asked );
+check( 'nothing asked: nothing read', method_exists( Invoices::class, 'fish_for_products' ) && array() === Invoices::fish_for_products( array(), $counting, $shop ) && 2 === count( $counting->asked ) );
+
 echo "4. The actions\n";
 check_same( 'the names', array( 'fishotel_invoice_paid', 'fishotel_invoice_released' ), array( Invoices::PAID_ACTION, Invoices::RELEASED_ACTION ) );
 $heard = array();
