@@ -1015,6 +1015,32 @@ class Reserve {
 	}
 
 	/**
+	 * One order line's reservation group by group, in the order it was made
+	 * — the order Pull today places the fish still shipping in (trim()): when
+	 * fewer ship than were reserved (a refund), the first ones listed here are
+	 * the ones to pull. A group that is gone, or whose tank was removed, is
+	 * tank 0: its fish are "tank not known".
+	 *
+	 * @param array $held     held(): stay id → fish.
+	 * @param array $tanks_of Stay id → { tank, building_id, building } (Store::stay_tanks()).
+	 * @return array[] [ { building: string, building_id: int, tank: int, qty: int } ].
+	 */
+	public static function line_held( array $held, array $tanks_of ) {
+		$out = array();
+		foreach ( self::held( $held ) as $stay_id => $n ) {
+			$where = $tanks_of[ $stay_id ] ?? null;
+			$tank  = is_array( $where ) ? max( 0, (int) ( $where['tank'] ?? 0 ) ) : 0;
+			$out[] = array(
+				'building'    => $tank > 0 ? (string) ( $where['building'] ?? '' ) : '',
+				'building_id' => $tank > 0 ? (int) ( $where['building_id'] ?? 0 ) : 0,
+				'tank'        => $tank,
+				'qty'         => (int) $n,
+			);
+		}
+		return $out;
+	}
+
+	/**
 	 * The day's pull list counted for a screen that only points to it (the
 	 * Today page): every fish, the tanks they come out of, the boxes they
 	 * go in, the fish still to pull and those whose tank is not known.
@@ -1082,7 +1108,9 @@ class Reserve {
 	}
 
 	/**
-	 * "6 still to pull" / "All pulled".
+	 * "6 not shipped yet" / "All shipped". Nothing on the pull list is
+	 * ticked by hand: a fish leaves the count when its order ships, so the
+	 * words say that, not "pulled".
 	 *
 	 * @param array $count pull_count().
 	 * @return string
@@ -1090,11 +1118,12 @@ class Reserve {
 	public static function pull_left_text( array $count ) {
 		$left = (int) ( $count['left'] ?? 0 );
 		/* translators: %d: fish */
-		return $left > 0 ? sprintf( _n( '%d still to pull', '%d still to pull', $left, 'fishotel-misc-plugin' ), $left ) : __( 'All pulled', 'fishotel-misc-plugin' );
+		return $left > 0 ? sprintf( _n( '%d not shipped yet', '%d not shipped yet', $left, 'fishotel-misc-plugin' ), $left ) : __( 'All shipped', 'fishotel-misc-plugin' );
 	}
 
 	/**
-	 * "1 fish has no known tank" / "2 fish have no known tank" — '' for none.
+	 * "1 fish has no known tank. Open the pull list and, under "It is in a
+	 * tank already", pick its tank." — what to do with it; '' for none.
 	 *
 	 * @param array $count pull_count().
 	 * @return string
@@ -1102,7 +1131,8 @@ class Reserve {
 	public static function pull_unknown_text( array $count ) {
 		$n = (int) ( $count['unknown'] ?? 0 );
 		/* translators: %d: fish */
-		return $n > 0 ? sprintf( _n( '%d fish has no known tank', '%d fish have no known tank', $n, 'fishotel-misc-plugin' ), $n ) : '';
+		/* translators: %d: fish. "It is in a tank already" is the button on the pull list. */
+		return $n > 0 ? sprintf( _n( '%d fish has no known tank. Open the pull list and, under "It is in a tank already", pick its tank.', '%d fish have no known tank. Open the pull list and, under "It is in a tank already", pick their tanks.', $n, 'fishotel-misc-plugin' ), $n ) : '';
 	}
 
 	/**

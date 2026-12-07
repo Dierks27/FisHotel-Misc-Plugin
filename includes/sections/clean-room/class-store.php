@@ -1840,9 +1840,11 @@ class Store {
 	}
 
 	/**
-	 * How many buildings the shop has on Systems (not the ones taken
-	 * offline, not the temporary tanks): a printed list names the building
-	 * only when there is more than one. One query, read only.
+	 * How many clean-room buildings the shop has in use (not one marked
+	 * "coming soon" or taken offline, not a quarantine or temporary-tank
+	 * building — a sold fish is only ever reserved in a clean tank): a
+	 * printed list names the building only when there is more than one.
+	 * One query, read only.
 	 *
 	 * @return int
 	 */
@@ -1854,7 +1856,7 @@ class Store {
 		global $wpdb;
 
 		try {
-			return max( 0, (int) $wpdb->get_var( 'SELECT COUNT(*) FROM ' . self::table( 'buildings' ) . " WHERE status <> 'offline' AND area <> 'temp'" ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			return max( 0, (int) $wpdb->get_var( 'SELECT COUNT(*) FROM ' . self::table( 'buildings' ) . " WHERE status = 'active' AND area = 'clean'" ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 		} catch ( \Throwable $e ) {
 			return 0;
 		}

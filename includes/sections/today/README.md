@@ -170,12 +170,15 @@ them under their headings, and a callback that throws adds nothing.
 On a day with fish to pull out of the tanks, the **first block of the page**
 (under the tabs, above the day's headline) is **Pull today**:
 
-> **Pull today** · 8 fish from 3 tanks for 3 boxes · 6 still to pull ·
-> 1 fish has no known tank · [Open the pull list →]
+> **Pull today** · 8 fish from 3 tanks for 3 boxes · 6 not shipped yet ·
+> 1 fish has no known tank. Open the pull list and, under "It is in a tank
+> already", pick its tank. · [Open the pull list →]
 
 The button opens the Clean Room's To do tab at the list itself
 (`#fh-pull-today`), where Pull today is the first block too. Once every
-fish is out the block says **All pulled** with a green edge. On a day with
+order has shipped the block says **All shipped** with a green edge
+(nothing on the pull list is ticked by hand: a fish leaves the count when
+its order ships, so the block says "not shipped yet", not "pulled"). On a day with
 nothing to pull — or for a user who may not open the To do tab, or with
 the Clean Room section switched off — there is **no block at all**. It is
 read on every render (never from the cached window) through

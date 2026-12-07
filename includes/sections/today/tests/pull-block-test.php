@@ -45,7 +45,7 @@ $fh_answer = array(
 	'left'         => 6,
 	'unknown'      => 1,
 	'text'         => '8 fish from 3 tanks for 3 boxes',
-	'left_text'    => '6 still to pull',
+	'left_text'    => '6 not shipped yet',
 	'unknown_text' => '1 fish has no known tank',
 	'url'          => 'https://example.test/wp-admin/admin.php?page=fishotel-misc-clean-room&tab=todo#fh-pull-today',
 );
@@ -56,10 +56,10 @@ if ( method_exists( Model::class, 'pull_block' ) ) {
 	$block = Model::pull_block( $fh_answer );
 	check(
 		'a day with a pull list: the count, still to pull, the fish with no known tank, the link to the list',
-		is_array( $block ) && '8 fish from 3 tanks for 3 boxes' === $block['text'] && '6 still to pull' === $block['left_text'] && '1 fish has no known tank' === $block['unknown_text'] && $fh_answer['url'] === $block['url'] && false === $block['done'],
+		is_array( $block ) && '8 fish from 3 tanks for 3 boxes' === $block['text'] && '6 not shipped yet' === $block['left_text'] && '1 fish has no known tank' === $block['unknown_text'] && $fh_answer['url'] === $block['url'] && false === $block['done'],
 		json_encode( $block )
 	);
-	check( 'every fish pulled: marked done', true === Model::pull_block( array_merge( $fh_answer, array( 'left' => 0, 'left_text' => 'All pulled' ) ) )['done'] );
+	check( 'every fish pulled: marked done', true === Model::pull_block( array_merge( $fh_answer, array( 'left' => 0, 'left_text' => 'All shipped' ) ) )['done'] );
 	foreach ( array( 'no answer' => null, 'not a list' => 'x', 'no fish' => array_merge( $fh_answer, array( 'fish' => 0 ) ), 'no words' => array_merge( $fh_answer, array( 'text' => '' ) ), 'no link' => array_merge( $fh_answer, array( 'url' => '' ) ) ) as $why => $raw ) {
 		check( 'nothing to show (' . $why . '): no block', null === Model::pull_block( $raw ) );
 	}
@@ -106,7 +106,7 @@ check( 'the page has the Pull today block', false !== $pull_at );
 check( '… as the first block: under the tabs, above the day\'s headline and everything else', false !== $pull_at && false !== $hero_at && $tabs_at < $pull_at && $pull_at < $hero_at, 'pull ' . var_export( $pull_at, true ) . ', headline ' . var_export( $hero_at, true ) );
 check( '… titled Pull today', false !== strpos( $html, '>Pull today<' ) );
 check( '… with the count', false !== strpos( $html, '8 fish from 3 tanks for 3 boxes' ) );
-check( '… how many are still to pull', false !== strpos( $html, '6 still to pull' ) );
+check( '… how many are not shipped yet', false !== strpos( $html, '6 not shipped yet' ) );
 check( '… the fish with no known tank', false !== strpos( $html, '1 fish has no known tank' ) );
 check( '… and ONE button, straight to the list', 1 === substr_count( $html, 'fh-today-pull__open' ) && false !== strpos( $html, 'href="https://example.test/wp-admin/admin.php?page=fishotel-misc-clean-room&tab=todo#fh-pull-today"' ) );
 check( '… that says what it does', false !== strpos( $html, 'Open the pull list' ) );
@@ -116,6 +116,15 @@ $html = fh_today_page();
 check( 'a day with nothing to pull: no block, no empty box', false === strpos( $html, 'fh-today-pull' ) );
 
 $GLOBALS['fh_test_pull'] = 'not an answer';
+$html = fh_today_page();
+check( 'an answer the page cannot read: no block', false === strpos( $html, 'fh-today-pull' ) );
+
+$fh_breaks = static function ( $value ) {
+	throw new \RuntimeException( 'the Clean Room broke' );
+};
+add_filter( Model::PULL_FILTER, $fh_breaks );
+check( 'the Clean Room breaks while answering: no block, never an error for the Today page', null === Admin::pull_block() );
+$GLOBALS['fh_filters'][ Model::PULL_FILTER ] = array_slice( $GLOBALS['fh_filters'][ Model::PULL_FILTER ], 0, -1 );
 $html = fh_today_page();
 check( 'an answer the page cannot read: no block, and the page still renders', false === strpos( $html, 'fh-today-pull' ) && false !== strpos( $html, 'fh-today-hero' ) );
 

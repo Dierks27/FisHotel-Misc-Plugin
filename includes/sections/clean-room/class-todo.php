@@ -1266,8 +1266,8 @@ class Todo {
 	 *         fast: "no feeding in Clean Room 2 (ship day)" on a day a clean system goes without food
 	 *         because its fish ship (those feeds are in neither left nor total), else ''.
 	 *         pull: on a day with fish to pull (0.46.28.1), Reserve::pull_count() with its words — text
-	 *         ("8 fish from 3 tanks for 3 boxes"), left_text ("6 still to pull" / "All pulled"),
-	 *         unknown_text ("1 fish has no known tank" / '') — and url, the To do tab opened at Pull today;
+	 *         ("8 fish from 3 tanks for 3 boxes"), left_text ("6 not shipped yet" / "All shipped"),
+	 *         unknown_text ("1 fish has no known tank. Open the pull list and…" / '') — and url, the To do tab opened at Pull today;
 	 *         absent on any other day.
 	 */
 	public static function summary( array $list, $url = '' ) {

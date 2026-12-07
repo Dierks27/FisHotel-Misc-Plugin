@@ -679,6 +679,7 @@ namespace FisHotel\Misc\Sections\Clean_Room {
 					$memo[ $id ] = array(
 						'tanks' => $tanks,
 						'fish'  => (int) array_sum( array_column( $tanks, 'qty' ) ),
+						'held'  => Reserve::line_held( $one, array_filter( $stays ) ), // The order Pull today trims a refund in.
 					);
 				}
 				if ( ! isset( self::$memo['buildings'] ) ) {
@@ -1012,7 +1013,13 @@ namespace {
 		 *   [ 'buildings' => int,   how many buildings the shop has (name one only when > 1)
 		 *     'lines'     => [ item id => [ 'tanks' => [ [ 'building' => 'Building 1', 'building_id' => int,
 		 *                                                  'tank' => 121, 'qty' => 2 ], ... ],
-		 *                                   'fish'  => int ] ] ]   the fish of the line with a known tank
+		 *                                   'fish'  => int,   the fish of the line with a known tank
+		 *                                   'held'  => [ same shape, one per group, tank 0 = not known ] ] ] ]
+		 *
+		 * 'held' (0.46.28.1) is the reservation in the order it was made: when
+		 * fewer fish still ship than were reserved (a refund), the caller takes
+		 * them from the top of 'held' — the same fish the Clean Room's own Pull
+		 * today list names — and prints them in the order of 'tanks'.
 		 *
 		 * Every line asked is in 'lines'. A line with no reservation, or whose
 		 * group is gone, has no tanks: its fish are "tank not known" — the

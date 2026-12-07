@@ -844,7 +844,7 @@ class Model {
 	 * The Pull today block, cleaned (pure): what the Systems section
 	 * answered through `fishotel_today_pull` — on a day with fish to pull,
 	 * how many fish from how many tanks for how many boxes, how many are
-	 * still to pull, the fish whose tank is not known, and where the list
+	 * not shipped yet, the fish whose tank is not known, and where the list
 	 * is. Null (no block at all) for anything else.
 	 *
 	 * @param mixed $raw What the filter returned.

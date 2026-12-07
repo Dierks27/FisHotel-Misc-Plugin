@@ -3374,10 +3374,12 @@ day its shape is as before: `Reserve::pull_count()` — `fish`, `tanks`
 (the tanks they come out of), `boxes` (a combined box once: `Reserve::pull()`
 now counts `boxes` from each line's `box`, the combined box an order is
 inside — `Ship_Lines::head()['box']`; a list kept from before counts its
-orders), `left` (still to pull), `unknown` (fish still here with no tank
-known) — with `text` ("8 fish from 3 tanks for 3 boxes"), `left_text`
-("6 still to pull" / "All pulled"), `unknown_text` ("1 fish has no known
-tank" / '') and `url` (the To do tab + `#fh-pull-today`). The Today page
+orders), `left` (not shipped yet: nothing on the list is ticked by hand, a
+fish leaves it when its order ships), `unknown` (fish not shipped yet with
+no tank known) — with `text` ("8 fish from 3 tanks for 3 boxes"),
+`left_text` ("6 not shipped yet" / "All shipped"), `unknown_text` ("1 fish
+has no known tank. Open the pull list and, under "It is in a tank
+already", pick its tank." / '') and `url` (the To do tab + `#fh-pull-today`). The Today page
 reads it through `apply_filters( 'fishotel_today_pull', null )`
 (`Clean_Room::filter_today_pull()`: null for a user without the To do
 tab's capability, `manage_woocommerce`). The To do count is worked out
@@ -3391,7 +3393,9 @@ details are already loaded, nothing is read for them; or item ids: their
 table for both ways a shop stores orders), from each line's reservation
 and the groups (`Store::stay_tanks()`: one query of stays → tanks →
 buildings for every group asked) and the number of buildings
-(`Store::building_count()`: not offline, not the temporary tanks). Works
+(`Store::building_count()`: the clean-room buildings in use — not one
+marked "coming soon" or offline, not a quarantine or temporary-tank
+building; a sold fish is only ever reserved in a clean tank). Works
 for any ship day: a line's reservation is on the line, not on today's
 list.
 
@@ -3399,9 +3403,18 @@ list.
 [ 'buildings' => 2,                                      // name the building only when > 1
   'lines'     => [ 4711 => [ 'tanks' => [ [ 'building' => 'Building 1', 'building_id' => 1, 'tank' => 121, 'qty' => 2 ],
                                           [ 'building' => 'Building 2', 'building_id' => 2, 'tank' => 204, 'qty' => 1 ] ],
-                             'fish'  => 3 ],              // fish of the line with a known tank
-                   4712 => [ 'tanks' => [], 'fish' => 0 ] ] ]   // no reservation, or its group is gone
+                             'fish'  => 3,                // fish of the line with a known tank
+                             'held'  => [ [ ... 'tank' => 204, 'qty' => 1 ], [ ... 'tank' => 121, 'qty' => 2 ] ] ],
+                   4712 => [ 'tanks' => [], 'fish' => 0, 'held' => [] ] ] ]   // no reservation, or its group is gone
 ```
+
+`held` is the line's reservation group by group **in the order it was
+made** (`Reserve::line_held()`, pure; a group that is gone or has no tank
+is tank 0). Pull today places the fish still shipping in that order
+(`Reserve::trim()`): when a fish is refunded, the first ones in `held` are
+the ones to pull. The Batch pick list takes its fish from the top of
+`held` and prints them in the order of `tanks`, so both lists name the
+same tank.
 
 Every line asked is in `lines`; the caller knows which lines are fish and
 how many still ship (the Batch pick list prints "Tank not known" for the

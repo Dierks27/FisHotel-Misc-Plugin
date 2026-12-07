@@ -65,6 +65,38 @@ if ( method_exists( Reserve::class, 'line_tanks' ) ) {
 	check_same( 'a group that is gone, or has no tank: not listed (its fish are "tank not known")', array( array( 'building' => 'Building 1', 'building_id' => 1, 'tank' => 121, 'qty' => 1 ) ), Reserve::line_tanks( array( 7 => 1, 44 => 2, 10 => 1 ), $tanks_of ) );
 }
 
+echo "A1b. The reservation in the order it was made (a refunded fish must come off the same tank on both lists)\n";
+check( 'Reserve::line_held() is there', method_exists( Reserve::class, 'line_held' ) );
+if ( method_exists( Reserve::class, 'line_held' ) ) {
+	check_same(
+		'group by group, in the order the reservation lists them; a group that is gone or has no tank: tank 0 (not known)',
+		array(
+			array( 'building' => 'North room', 'building_id' => 2, 'tank' => 204, 'qty' => 2 ),
+			array( 'building' => '', 'building_id' => 0, 'tank' => 0, 'qty' => 1 ),
+			array( 'building' => 'Building 1', 'building_id' => 1, 'tank' => 121, 'qty' => 1 ),
+			array( 'building' => '', 'building_id' => 0, 'tank' => 0, 'qty' => 1 ),
+		),
+		Reserve::line_held( array( 8 => 2, 44 => 1, 7 => 1, 10 => 1 ), $tanks_of )
+	);
+	check_same( 'no reservation: nothing', array(), Reserve::line_held( array(), $tanks_of ) );
+	// Pull today places the fish still shipping in that same order: 3 reserved (2 in tank 204, then 1 in 121), 1 refunded.
+	$fh_pulled = Reserve::pull(
+		array( array( 'qty' => 2, 'held' => array( 8 => 2, 7 => 1 ), 'order_id' => 1290, 'ref' => 'r1', 'name' => 'Test Tang', 'number' => '1290' ) ),
+		array(
+			8 => array( 'building_id' => 2, 'tank_number' => 204, 'building_label' => 'North room', 'species' => 'Test Tang' ),
+			7 => array( 'building_id' => 1, 'tank_number' => 121, 'building_label' => 'Building 1', 'species' => 'Test Tang' ),
+		),
+		array()
+	);
+	$fh_where = array();
+	foreach ( $fh_pulled['buildings'] as $fh_b ) {
+		foreach ( $fh_b['tanks'] as $fh_t ) {
+			$fh_where[ $fh_t['number'] ] = array_sum( array_column( $fh_t['rows'], 'qty' ) );
+		}
+	}
+	check_same( '… Pull today: a refund leaves both fish in tank 204, none from 121 — the first fish of line_held()', array( 204 => 2 ), $fh_where );
+}
+
 /* ------------------------------------------------------------------ */
 echo "A2. The grouped read (a stand-in \$wpdb)\n";
 
@@ -154,6 +186,8 @@ if ( method_exists( $store, 'item_reservations' ) && method_exists( $store, 'sta
 	$GLOBALS['wpdb']->queries = array();
 	check_same( 'nothing asked: nothing, and no query', array( array(), array(), array() ), array( $store->item_reservations( array( 0 ) ), $store->stay_tanks( array() ), $GLOBALS['wpdb']->queries ) );
 	check_same( 'the buildings the shop has', 2, $store->building_count() );
+	$fh_count_sql = (string) end( $GLOBALS['wpdb']->queries );
+	check( '… counting only the clean-room buildings in use (not one marked "coming soon" or taken offline, not a quarantine or temporary-tank building): reserved fish are only ever in those', false !== strpos( $fh_count_sql, "status = 'active'" ) && false !== strpos( $fh_count_sql, "area = 'clean'" ), $fh_count_sql );
 }
 
 echo "A3. The contract: fishotel_cleanroom_line_tanks()\n";
@@ -190,17 +224,21 @@ if ( function_exists( 'fishotel_cleanroom_line_tanks' ) && method_exists( Clean_
 		array(
 			'buildings' => 2,
 			'lines'     => array(
-				501 => array( 'tanks' => array( array( 'building' => 'Building 1', 'building_id' => 1, 'tank' => 121, 'qty' => 2 ) ), 'fish' => 2 ),
+				501 => array( 'tanks' => array( array( 'building' => 'Building 1', 'building_id' => 1, 'tank' => 121, 'qty' => 2 ) ), 'fish' => 2, 'held' => array( array( 'building' => 'Building 1', 'building_id' => 1, 'tank' => 121, 'qty' => 2 ) ) ),
 				502 => array(
 					'tanks' => array(
 						array( 'building' => 'Building 1', 'building_id' => 1, 'tank' => 121, 'qty' => 2 ),
 						array( 'building' => 'North room', 'building_id' => 2, 'tank' => 204, 'qty' => 1 ),
 					),
 					'fish'  => 3,
+					'held'  => array(
+						array( 'building' => 'Building 1', 'building_id' => 1, 'tank' => 121, 'qty' => 2 ),
+						array( 'building' => 'North room', 'building_id' => 2, 'tank' => 204, 'qty' => 1 ),
+					),
 				),
-				503 => array( 'tanks' => array(), 'fish' => 0 ),
-				504 => array( 'tanks' => array(), 'fish' => 0 ),
-				600 => array( 'tanks' => array( array( 'building' => 'North room', 'building_id' => 2, 'tank' => 204, 'qty' => 1 ) ), 'fish' => 1 ),
+				503 => array( 'tanks' => array(), 'fish' => 0, 'held' => array() ),
+				504 => array( 'tanks' => array(), 'fish' => 0, 'held' => array( array( 'building' => '', 'building_id' => 0, 'tank' => 0, 'qty' => 1 ) ) ),
+				600 => array( 'tanks' => array( array( 'building' => 'North room', 'building_id' => 2, 'tank' => 204, 'qty' => 1 ) ), 'fish' => 1, 'held' => array( array( 'building' => 'North room', 'building_id' => 2, 'tank' => 204, 'qty' => 1 ) ) ),
 			),
 		),
 		$answer
@@ -210,6 +248,23 @@ if ( function_exists( 'fishotel_cleanroom_line_tanks' ) && method_exists( Clean_
 	$again = fishotel_cleanroom_line_tanks( array( 502, 501 ) );
 	check_same( 'asked again in the same request: the same answer, no new query', array( $answer['lines'][502], $answer['lines'][501], $count ), array( $again['lines'][502], $again['lines'][501], count( $GLOBALS['wpdb']->queries ) ) );
 	check_same( 'the filter gives the same answer', $answer['lines'][501], apply_filters( 'fishotel_cleanroom_line_tanks', null, array( 501 ) )['lines'][501] );
+	// A new line whose groups were already read this request: its groups are not read again.
+	$fh_new = new Fh_Shop_Item( 601, 'Test Tang', 2 );
+	$fh_new->set_meta( '_fh_stay', '{"8":1,"7":1}' );
+	$fh_before = count( $GLOBALS['wpdb']->queries );
+	$fh_more   = fishotel_cleanroom_line_tanks( array( $fh_new ) );
+	check_same( 'a new line in groups already read: its tanks, and no new query (a group is read once a request)', array( 2, $fh_before ), array( (int) ( $fh_more['lines'][601]['fish'] ?? -1 ), count( $GLOBALS['wpdb']->queries ) ), implode( "\n", array_slice( $GLOBALS['wpdb']->queries, $fh_before ) ) );
+	check_same( 'something else answered the filter first: its answer passes through untouched', array( 'from' => 'elsewhere' ), Clean_Room::filter_line_tanks( array( 'from' => 'elsewhere' ), array( 501 ) ) );
+	/** An order line that breaks when its details are read. */
+	class Fh_Broken_Item {
+		public function get_id() {
+			return 700;
+		}
+		public function get_meta( $key ) {
+			throw new \RuntimeException( 'broken line' );
+		}
+	}
+	check_same( 'an order line that breaks when read: null, never an error for the page that asked', null, fishotel_cleanroom_line_tanks( array( new Fh_Broken_Item() ) ) );
 	check_same( 'nothing to ask: no lines', array( 'buildings' => 2, 'lines' => array() ), fishotel_cleanroom_line_tanks( array() ) );
 	check_same( 'something that is not a list: null', null, fishotel_cleanroom_line_tanks( 'x' ) );
 	check_same( 'it never writes', 0, $GLOBALS['wpdb']->writes );
@@ -217,6 +272,15 @@ if ( function_exists( 'fishotel_cleanroom_line_tanks' ) && method_exists( Clean_
 	Clean_Room::line_tanks_reset();
 	$tables->setValue( null, false );
 	check_same( 'the tables not there: null', null, fishotel_cleanroom_line_tanks( array( 501 ) ) );
+
+	// The Today page asks for the day's count twice (its line and its Pull today block): the room is built once.
+	$fh_memo = new \ReflectionProperty( Clean_Room::class, 'memo' );
+	if ( PHP_VERSION_ID < 80100 ) {
+		$fh_memo->setAccessible( true );
+	}
+	$fh_memo->setValue( null, array( 'summary' => array( 'already' => 'read' ) ) );
+	check_same( 'the day\'s count asked twice in one request: the first answer, nothing read again', array( 'already' => 'read' ), Clean_Room::todo_summary() );
+	Clean_Room::line_tanks_reset();
 	$booted->setValue( null, $was_booted );
 	unset( $GLOBALS['fh_options']['fishotel_cleanroom_settings'] );
 	Clean_Room::line_tanks_reset();
@@ -258,8 +322,15 @@ if ( method_exists( Reserve::class, 'pull_count' ) ) {
 	check_same( 'the words: "8 fish from 3 tanks for 3 boxes"', '8 fish from 3 tanks for 3 boxes', Reserve::pull_count_text( Reserve::pull_count( $pull ) ) );
 	check_same( '… one of each', '1 fish from 1 tank for 1 box', Reserve::pull_count_text( array( 'fish' => 1, 'tanks' => 1, 'boxes' => 1, 'left' => 1, 'unknown' => 0 ) ) );
 	check_same( '… no tank known at all', '2 fish for 1 box', Reserve::pull_count_text( array( 'fish' => 2, 'tanks' => 0, 'boxes' => 1, 'left' => 2, 'unknown' => 2 ) ) );
-	check_same( 'still to pull', '6 still to pull', Reserve::pull_left_text( Reserve::pull_count( $pull ) ) );
-	check_same( '… all of them pulled', 'All pulled', Reserve::pull_left_text( array( 'fish' => 8, 'left' => 0 ) ) );
+	check_same( 'not shipped yet (nothing on the list is ticked by hand: a fish counts once its order ships)', '6 not shipped yet', Reserve::pull_left_text( Reserve::pull_count( $pull ) ) );
+	check_same( '… one of them', '1 not shipped yet', Reserve::pull_left_text( array( 'fish' => 8, 'left' => 1 ) ) );
+	check_same( '… every one shipped', 'All shipped', Reserve::pull_left_text( array( 'fish' => 8, 'left' => 0 ) ) );
+	$fh_gone = $pull;
+	$fh_gone['unknown'][] = array( 'order_id' => 1252, 'qty' => 2, 'shipped' => true );
+	check_same( 'a fish with no known tank that has already shipped is not counted as one to find', 1, Reserve::pull_count( $fh_gone )['unknown'] );
+	check_same( 'the fish with no known tank: says what to do', '1 fish has no known tank. Open the pull list and, under "It is in a tank already", pick its tank.', Reserve::pull_unknown_text( Reserve::pull_count( $pull ) ) );
+	check_same( '… two of them', '2 fish have no known tank. Open the pull list and, under "It is in a tank already", pick their tanks.', Reserve::pull_unknown_text( array( 'unknown' => 2 ) ) );
+	check_same( '… none: nothing said', '', Reserve::pull_unknown_text( array( 'unknown' => 0 ) ) );
 }
 
 /* ------------------------------------------------------------------ */
@@ -316,8 +387,21 @@ check_same(
 	array( 'fish' => 4, 'tanks' => 2, 'boxes' => 2, 'left' => 4, 'unknown' => 0 ),
 	isset( $summary['pull'] ) && is_array( $summary['pull'] ) ? array_intersect_key( $summary['pull'], array_flip( array( 'fish', 'tanks', 'boxes', 'left', 'unknown' ) ) ) : null
 );
-check_same( '… with its words and the list itself as the link (straight to it, not the top of the page)', array( '4 fish from 2 tanks for 2 boxes', '4 still to pull', 'https://example.test/wp-admin/admin.php?page=fishotel-misc-clean-room&tab=todo#fh-pull-today' ), array( $summary['pull']['text'] ?? '', $summary['pull']['left_text'] ?? '', $summary['pull']['url'] ?? '' ) );
+check_same( '… with its words and the list itself as the link (straight to it, not the top of the page)', array( '4 fish from 2 tanks for 2 boxes', '4 not shipped yet', 'https://example.test/wp-admin/admin.php?page=fishotel-misc-clean-room&tab=todo#fh-pull-today' ), array( $summary['pull']['text'] ?? '', $summary['pull']['left_text'] ?? '', $summary['pull']['url'] ?? '' ) );
 check_same( 'a day with nothing to pull: no pull count', null, Todo::summary( array( 'left' => 0, 'total' => 0 ), 'u' )['pull'] ?? null );
+
+// A combined box: two orders packed in one box are one box, not two.
+$fh_box = fh_shop_order( new WC_Order( 1310, 'fulfillment', array( '_fishotel_shipping_date' => $tomorrow, '_fishotel_is_fulfillment' => '1', '_fishotel_fulfillment_sources' => '1311,1312' ), time() - 1800 ) );
+$fh_s1  = fh_shop_order( new WC_Order( 1311, 'processing', array( '_fishotel_fulfilled_by_order' => '1310' ), time() - 5000 ) );
+$fh_s1->add_item( 'Test Tang - Medium', 1, $tang_m, array( 'pa_size' => 'medium' ) );
+$fh_s2  = fh_shop_order( new WC_Order( 1312, 'processing', array( '_fishotel_fulfilled_by_order' => '1310' ), time() - 4000 ) );
+$fh_s2->add_item( 'Test Tang - Medium', 1, $tang_m, array( 'pa_size' => 'medium' ) );
+fh_fresh();
+$fh_boxed = Todo::summary( $store->room( $today, $settings, $protocols )['todo'], 'u' );
+check_same( '… 6 fish for 3 boxes: the two orders inside the combined box are one box', array( 6, 3 ), array( (int) ( $fh_boxed['pull']['fish'] ?? 0 ), (int) ( $fh_boxed['pull']['boxes'] ?? 0 ) ), json_encode( $fh_boxed['pull'] ?? null ) );
+$fh_box->set_status( 'cancelled' );
+$fh_s1->set_status( 'cancelled' );
+$fh_s2->set_status( 'cancelled' );
 
 // The To do tab as it renders.
 if ( ! function_exists( 'esc_html_e' ) ) {
