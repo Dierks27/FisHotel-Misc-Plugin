@@ -37,7 +37,8 @@ php  includes/sections/clean-room/tests/parser-test.php
 php  includes/sections/clean-room/tests/qr-test.php
 php  includes/sections/clean-room/tests/csv-test.php
 php  includes/sections/clean-room/tests/front-desk-test.php
-php  includes/sections/clean-room/tests/loss-stock-test.php     # 0.46.31: a loss and the shop's stock (Loss_Stock): the switch, every loss path, the rule, Undo, notes, lock, sizes, check-in DOA, the stock box
+php  includes/sections/clean-room/tests/loss-stock-test.php     # 0.46.31: a loss and the shop's stock (Loss_Stock): the switch, every loss path, a recount that finds fewer, the rule, Undo, notes, lock, sizes, check-in DOA, the stock box
+php  includes/sections/clean-room/tests/loss-stock-shop-test.php # 0.46.31: the WooCommerce side (Loss_Stock_Shop): one request per lock, an old lock taken over once, the Trash, the PIN person's name
 php  includes/sections/clean-room/tests/costing-test.php
 php  includes/sections/clean-room/tests/stats-test.php
 php  includes/sections/clean-room/tests/stats-prices-test.php

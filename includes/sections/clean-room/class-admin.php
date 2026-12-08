@@ -1319,8 +1319,13 @@ class Admin {
 					if ( $qty < 0 || $qty > 999 ) {
 						wp_send_json_error( array( 'message' => __( 'How many? 0–999.', 'fishotel-misc-plugin' ) ), 400 );
 					}
-					$ok  = $store->record_event( $stay_id, array_merge( $base, array( 'type' => 'count', 'qty' => $qty ) ), $today, $settings );
-					$msg = __( 'Count set.', 'fishotel-misc-plugin' );
+					// The same rule as the phone: a recount that finds fewer fish is a loss for the shop's stock (switch on).
+					$outcome = self::stay_count( $store, $stay, $qty, $base, $today, $settings );
+					$ok      = $outcome['ok'];
+					$msg     = $outcome['message'];
+					if ( $ok && $outcome['flash'] ) {
+						Admin_Workbook::flash( $msg, true, $outcome['link'] );
+					}
 					break;
 				case 'clear':
 					if ( '' === $date ) {
@@ -1484,6 +1489,41 @@ class Admin {
 		$out['message'] = $msg;
 		$out['flash']   = (bool) $stock['parts'];
 		$out['link']    = $stock['short'] ? self::lost_fish_link() : null;
+		return $out;
+	}
+
+	/**
+	 * The Fish groups tab's Count: the recount, and — switch on, fewer fish
+	 * than on record — the missing ones lower the shop's stock as a loss
+	 * does (Loss_Stock::recount_before()); the words are shown after the
+	 * reload.
+	 *
+	 * @param object $store    Store or stand-in.
+	 * @param array  $stay     The group.
+	 * @param int    $qty      The new count.
+	 * @param array  $base     actor_id, source, event_at.
+	 * @param string $today    Site day.
+	 * @param array  $settings Settings.
+	 * @return array{ok: mixed, message: string, flash: bool, link: array|null}
+	 */
+	public static function stay_count( $store, array $stay, $qty, array $base, $today, array $settings ) {
+		$snap = Loss_Stock::recount_before( $store, $settings, $stay, (int) $qty, $today );
+		$ok   = $store->record_event( (int) $stay['id'], array_merge( $base, array( 'type' => 'count', 'qty' => (int) $qty ) ), $today, $settings );
+		$out  = array(
+			'ok'      => $ok,
+			'message' => __( 'Count set.', 'fishotel-misc-plugin' ),
+			'flash'   => false,
+			'link'    => null,
+		);
+		if ( ! $ok || ! $snap ) {
+			return $out;
+		}
+		$stock = Loss_Stock::after_loss( $store, $settings, $snap, $ok, (int) $snap['fewer'], (int) ( $base['actor_id'] ?? 0 ), $today );
+		foreach ( $stock['parts'] as $part ) {
+			$out['message'] .= ' ' . Loss_Stock::sentence( $part );
+		}
+		$out['flash'] = (bool) $stock['parts'];
+		$out['link']  = $stock['short'] ? self::lost_fish_link() : null;
 		return $out;
 	}
 

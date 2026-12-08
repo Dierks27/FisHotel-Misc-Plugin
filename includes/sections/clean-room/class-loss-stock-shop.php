@@ -171,32 +171,45 @@ class Loss_Stock_Shop {
 	}
 
 	/**
-	 * Take the product's short lock.
+	 * Take the product's short lock (target 0: the memory of what each
+	 * loss took). One row in the options table, written with one query
+	 * that only one request can win: INSERT IGNORE when there is none, and
+	 * a lock older than LOCK_SECONDS (a request that died) taken over only
+	 * if it still holds the old time — so two requests at the same moment
+	 * never both get it. Never through add_option(): that reads first and
+	 * can answer yes to both.
 	 *
-	 * @param int $target Product or variation id.
+	 * @param int $target Product or variation id (0 = the memory).
 	 * @return bool
 	 */
 	public function lock( $target ) {
-		$key = self::LOCK_PREFIX . (int) $target;
-		$now = time();
-		if ( add_option( $key, (string) $now, '', 'no' ) ) {
-			return true;
-		}
-		$held = (int) get_option( $key, 0 );
-		if ( $held > 0 && $now - $held < self::LOCK_SECONDS ) {
+		global $wpdb;
+		if ( ! is_object( $wpdb ) ) {
 			return false;
 		}
-		delete_option( $key );
-		return (bool) add_option( $key, (string) $now, '', 'no' );
+		$key   = self::LOCK_PREFIX . (int) $target;
+		$now   = (string) time();
+		$table = $wpdb->options;
+		if ( 1 === (int) $wpdb->query( $wpdb->prepare( "INSERT IGNORE INTO {$table} (option_name, option_value, autoload) VALUES (%s, %s, 'no')", $key, $now ) ) ) { // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- the table name is WordPress's own.
+			return true;
+		}
+		$held = $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$table} WHERE option_name = %s LIMIT 1", $key ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		if ( null === $held || ( (int) $held > 0 && (int) $now - (int) $held < self::LOCK_SECONDS ) ) {
+			return false; // Someone has it (or just gave it back: try again next time).
+		}
+		return 1 === (int) $wpdb->query( $wpdb->prepare( "UPDATE {$table} SET option_value = %s WHERE option_name = %s AND option_value = %s", $now, $key, (string) $held ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 	}
 
 	/**
 	 * Give it back.
 	 *
-	 * @param int $target Product or variation id.
+	 * @param int $target Product or variation id (0 = the memory).
 	 */
 	public function unlock( $target ) {
-		delete_option( self::LOCK_PREFIX . (int) $target );
+		global $wpdb;
+		if ( is_object( $wpdb ) ) {
+			$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name = %s", self::LOCK_PREFIX . (int) $target ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		}
 	}
 
 	/**
@@ -217,6 +230,12 @@ class Loss_Stock_Shop {
 	 * @return string
 	 */
 	public function who( $user_id ) {
+		// The Shop App: the person whose PIN opened it, not the account their work is recorded under
+		// (several people share the "Shop staff" account).
+		$person = function_exists( 'fishotel_shop_app_person' ) ? fishotel_shop_app_person() : null;
+		if ( is_array( $person ) && (int) $user_id > 0 && (int) ( $person['user_id'] ?? 0 ) === (int) $user_id && '' !== trim( (string) ( $person['name'] ?? '' ) ) ) {
+			return trim( (string) $person['name'] );
+		}
 		$user = (int) $user_id > 0 && function_exists( 'get_userdata' ) ? get_userdata( (int) $user_id ) : null;
 		return $user && ! empty( $user->display_name ) ? (string) $user->display_name : '';
 	}

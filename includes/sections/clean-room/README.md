@@ -49,9 +49,12 @@ fish and size — the phone's "−1 lost", "Lost…" and the voice command
 (`Front_Desk::act_loss_or_sold()`), the Fish groups tab's "Lost"
 (`Admin::stay_loss()`), and fish dead on arrival at a fish order's
 check-in (`Orders::check_in()`, the check-in button only; never the
-workbook import). Never from the event hook: an Undo is written as a loss
-with a negative number. A recount, a move and a fish shipped by hand never
-change the stock.
+workbook import). A recount that finds fewer fish than on record (the
+phone's Count and the Fish groups tab's Count, `Loss_Stock::recount_before()`)
+counts as a loss of the missing fish; a recount that finds more never
+raises the stock. Never from the event hook: an Undo is written as a loss
+with a negative number. A move and a fish shipped by hand never change
+the stock.
 
 The rule (`Loss_Stock::decide()`, pure):
 
@@ -69,19 +72,25 @@ The rule (`Loss_Stock::decide()`, pure):
 - Spa fish count only when the shop already sells more than the Clean
   Room covers (selling ahead): then Clean Room and Spa together.
 - lower = max(0, min(lost, stock, stock − cover after the loss)); worked
-  out again under a per-product lock (an option `fishotel_cr_stock_lock_<id>`,
-  30 s, never the Reserve lock) from a fresh read of the stock and the
+  out again under a per-product lock (an options row
+  `fishotel_cr_stock_lock_<id>` written by one `INSERT IGNORE` that only one
+  request can win; one older than 30 s taken over only while it still
+  holds its old time; never the Reserve lock) from a fresh read of the stock and the
   tanks. Busy: nothing, and said so. Reserving off or the holds not
   readable (`Reserve_Shop::counts_read()`): nothing, and said so.
 - Written with `wc_update_product_stock()`; noted on the product
   (`_fh_stock_notes`, the cancelled-invoice box, entries `from: loss`:
   "Stock −1 (2 → 1): 1 × Blue Test Tang lost in Tank 121 (12-08-26,
-  Pat)"); the product's page cache cleared (`Page_Purge::product()`);
+  Pat)" — on the Shop App the name of the person whose PIN opened it, not
+  the shared "Shop staff" account); the product's page cache cleared (`Page_Purge::product()`);
   remembered by the loss's event id (`fishotel_cleanroom_loss_stock`, not
-  autoloaded, the last 300).
+  autoloaded, the last 300; changed only under its own lock, row
+  `fishotel_cr_stock_lock_0`).
 - Undo (`after_undo()`, the phone's and the History tab's): gives back
-  `min(taken, cover now − stock now)`, once; says so when it gives back
-  less ("left at 2: the shop already sells as many as the tanks have").
+  `min(taken, cover now − stock now)`, once (marked given under the lock,
+  so a busy moment can be tried again); nothing for a product now in the
+  Trash; says so when it gives back less ("left at 2: the shop already
+  sells all 2 free fish — 2 more are sold, held or on an invoice").
 
 While the switch is on the stock box (Fish groups tab, product screen)
 counts the same way (`Reserve::stock_warnings( …, true )`). The Fish
@@ -91,7 +100,7 @@ The cancelled-invoice "may have been sold" words add "If a fish died, the
 product's stock changes say so." while the switch is on. Without the
 Invoices section the product gets its own "Stock changes" box.
 
-Tests: `tests/loss-stock-test.php`.
+Tests: `tests/loss-stock-test.php`, `tests/loss-stock-shop-test.php` (the lock, the Trash, the PIN name).
 
 ## The words people read (0.46.30)
 

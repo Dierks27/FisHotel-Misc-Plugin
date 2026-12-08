@@ -6,7 +6,8 @@
  *
  * With it on, every way a loss is recorded — the phone's "−1 lost",
  * "Lost…" and the voice command (Front_Desk), the Fish groups tab's
- * "Lost" (Admin::stay_loss()), and fish dead on arrival at a fish
+ * "Lost" (Admin::stay_loss()), a recount on either that finds fewer fish
+ * than on record (recount_before()), and fish dead on arrival at a fish
  * order's check-in (Orders::check_in(), never the workbook import) —
  * lowers the shop's stock of that fish and size by the lost fish that
  * were free for sale, so the shop never offers more than the tanks can
@@ -146,7 +147,7 @@ class Loss_Stock {
 	public static function setting_text() {
 		return array(
 			'label' => __( 'When a fish is recorded as lost, also lower the shop\'s stock for it', 'fishotel-misc-plugin' ),
-			'text'  => __( 'On: whoever records a loss — you, a shop manager, or staff on the phone — also lowers the shop\'s stock of that fish and size by the lost fish that were free for sale (never a fish sold, held or on an unpaid invoice, never below 0), the message says what changed, Undo puts it back, and the product\'s "Stock changes" box notes who did it.', 'fishotel-misc-plugin' ),
+			'text'  => __( 'On: whoever records a loss or a recount that finds fewer fish — you, a shop manager, or staff on the phone — also lowers the shop\'s stock of that fish and size by the missing fish that were free for sale (never a fish sold, held or on an unpaid invoice, never below 0), the message says what changed, Undo puts it back, and the product\'s "Stock changes" box notes who did it.', 'fishotel-misc-plugin' ),
 		);
 	}
 
@@ -377,6 +378,7 @@ class Loss_Stock {
 			'why'    => '',
 			'ahead'  => false,
 			'cap'    => 0,
+			'cap_qt' => 0,
 			'stock'  => null === $stock ? (int) ( $snap['row']['stock'] ?? 0 ) : (int) $stock,
 			'split'  => self::split( $own, $n ),
 			'refill' => self::refill( $after_groups, (int) ( $snap['stay_id'] ?? 0 ) ),
@@ -401,7 +403,8 @@ class Loss_Stock {
 		$before       = self::cover( $groups );
 		$out['ahead'] = $s > $before['clean'];
 		$now          = self::cover( $after_groups );
-		$out['cap']   = $out['ahead'] ? $now['clean'] + $now['quarantine'] : $now['clean'];
+		$out['cap']    = $out['ahead'] ? $now['clean'] + $now['quarantine'] : $now['clean'];
+		$out['cap_qt'] = $out['ahead'] ? $now['quarantine'] : 0;
 		$out['lower'] = $s > 0 ? max( 0, min( $n, $s, $s - $out['cap'] ) ) : 0;
 		if ( $out['lower'] > 0 ) {
 			return $out;
@@ -488,8 +491,12 @@ class Loss_Stock {
 				$why = sprintf( __( '%s does not count stock (Manage stock is off)', 'fishotel-misc-plugin' ), $name );
 				break;
 			case 'no_size':
-				/* translators: 1: product, 2: size */
-				$why = sprintf( __( '%1$s has no size "%2$s" that counts stock — change it by hand', 'fishotel-misc-plugin' ), $name, (string) ( $snap['size_label'] ?? '' ) );
+				$size = trim( (string) ( $snap['size_label'] ?? '' ) );
+				$why  = '' === $size
+					/* translators: %s: product */
+					? sprintf( __( '%s counts stock only by size, and this fish has no size — change it by hand', 'fishotel-misc-plugin' ), $name )
+					/* translators: 1: product, 2: size */
+					: sprintf( __( '%1$s has no size "%2$s" that counts stock — change it by hand', 'fishotel-misc-plugin' ), $name, $size );
 				break;
 			case 'trash':
 				/* translators: %s: product */
@@ -520,6 +527,12 @@ class Loss_Stock {
 				$why = (int) $d['stock'] < 0 ? __( 'it is already 0 or below', 'fishotel-misc-plugin' ) : __( 'it is already 0', 'fishotel-misc-plugin' );
 				break;
 			default:
+				if ( (int) ( $d['cap_qt'] ?? 0 ) > 0 ) {
+					// Selling ahead: say how many of those are still in the Spa, as the Board does ("free 0 · 2 in quarantine").
+					/* translators: 1: shop stock, 2: fish the tanks still cover, 3: of them free now, 4: of them still in quarantine */
+					$why = sprintf( __( 'the shop sells %1$d and the tanks still have %2$d — %3$d free, %4$d still in quarantine', 'fishotel-misc-plugin' ), (int) $d['stock'], (int) $d['cap'], max( 0, (int) $d['cap'] - (int) $d['cap_qt'] ), (int) $d['cap_qt'] );
+					break;
+				}
 				/* translators: 1: shop stock, 2: fish the tanks still cover */
 				$why = sprintf( __( 'the shop sells %1$d and the tanks still have %2$d free', 'fishotel-misc-plugin' ), (int) $d['stock'], (int) $d['cap'] );
 		}
@@ -786,7 +799,8 @@ class Loss_Stock {
 			$d['before'] = (int) $res['before'];
 			$d['after']  = (int) $res['after'];
 			$product     = (int) ( $snap['product']['id'] ?? 0 );
-			$shop->note( $product, self::note_text( '−', $d['lower'], $d['before'], $d['after'], '', $n, $snap['species'], $snap['tank'], $shop, $actor ) );
+			$recount     = ! empty( $snap['recount'] );
+			$shop->note( $product, self::note_text( '−', $d['lower'], $d['before'], $d['after'], '', $n, $snap['species'], $snap['tank'], $shop, $actor, $recount ) );
 			self::remember(
 				$event_id,
 				array(
@@ -799,6 +813,7 @@ class Loss_Stock {
 					'species' => (string) $snap['species'],
 					'tank'    => (int) $snap['tank'],
 					'qty'     => (int) $n,
+					'recount' => $recount,
 					'taken'   => (int) $d['lower'],
 					'ahead'   => (bool) $d['ahead'],
 					'given'   => false,
@@ -826,19 +841,61 @@ class Loss_Stock {
 	 * @param int    $tank    Tank number.
 	 * @param object $shop    Shop.
 	 * @param int    $actor   Who.
+	 * @param bool   $recount Found missing on a recount, not recorded as lost.
 	 * @return string
 	 */
-	private static function note_text( $sign, $qty, $before, $after, $undo, $n, $species, $tank, $shop, $actor ) {
+	private static function note_text( $sign, $qty, $before, $after, $undo, $n, $species, $tank, $shop, $actor, $recount = false ) {
 		$who   = trim( (string) $shop->who( (int) $actor ) );
 		$stamp = (string) $shop->stamp() . ( '' !== $who ? ', ' . $who : '' );
-		/* translators: 1: fish, 2: species, 3: tank number */
-		$what = sprintf( __( '%1$d × %2$s lost in Tank %3$d', 'fishotel-misc-plugin' ), (int) $n, (string) $species, (int) $tank );
+		$what  = $recount
+			/* translators: 1: fish, 2: species, 3: tank number */
+			? sprintf( __( '%1$d × %2$s fewer on a recount of Tank %3$d', 'fishotel-misc-plugin' ), (int) $n, (string) $species, (int) $tank )
+			/* translators: 1: fish, 2: species, 3: tank number */
+			: sprintf( __( '%1$d × %2$s lost in Tank %3$d', 'fishotel-misc-plugin' ), (int) $n, (string) $species, (int) $tank );
 		if ( 'undo' === $undo ) {
 			/* translators: %s: "1 × Blue Tang lost in Tank 121" */
 			$what = sprintf( __( 'Undo of %s', 'fishotel-misc-plugin' ), $what );
 		}
 		/* translators: 1: − or +, 2: by how many, 3: before, 4: after, 5: why, 6: date and who */
 		return sprintf( __( 'Stock %1$s%2$d (%3$d → %4$d): %5$s (%6$s)', 'fishotel-misc-plugin' ), $sign, (int) $qty, (int) $before, (int) $after, $what, $stamp );
+	}
+
+	/**
+	 * Change the memory of what each loss took, under its own short lock
+	 * (target 0), so two losses on different products at the same moment
+	 * never overwrite each other's entry. Waits up to about a second for
+	 * the lock, then writes anyway (a lost entry only means an Undo gives
+	 * nothing back).
+	 *
+	 * @param callable $change Gets the memory by reference; returns whether to save it.
+	 * @return mixed What $change returned.
+	 */
+	private static function with_memory( callable $change ) {
+		$shop = self::shop();
+		$got  = false;
+		for ( $i = 0; $i < 20; $i++ ) {
+			$got = (bool) $shop->lock( 0 );
+			if ( $got ) {
+				break;
+			}
+			usleep( 50000 );
+		}
+		try {
+			if ( function_exists( 'wp_cache_delete' ) ) {
+				wp_cache_delete( self::MEMORY_OPTION, 'options' ); // Read what another request just wrote.
+			}
+			$memory = get_option( self::MEMORY_OPTION, array() );
+			$memory = is_array( $memory ) ? $memory : array();
+			$result = $change( $memory );
+			if ( $result ) {
+				update_option( self::MEMORY_OPTION, $memory, false );
+			}
+			return $result;
+		} finally {
+			if ( $got ) {
+				$shop->unlock( 0 );
+			}
+		}
 	}
 
 	/**
@@ -851,14 +908,36 @@ class Loss_Stock {
 		if ( (int) $event_id <= 0 ) {
 			return;
 		}
-		$memory                     = get_option( self::MEMORY_OPTION, array() );
-		$memory                     = is_array( $memory ) ? $memory : array();
-		$memory[ (int) $event_id ]  = $entry;
-		if ( count( $memory ) > self::MEMORY_KEEP ) {
-			ksort( $memory );
-			$memory = array_slice( $memory, -self::MEMORY_KEEP, null, true );
-		}
-		update_option( self::MEMORY_OPTION, $memory, false );
+		self::with_memory(
+			static function ( array &$memory ) use ( $event_id, $entry ) {
+				$memory[ (int) $event_id ] = $entry;
+				if ( count( $memory ) > self::MEMORY_KEEP ) {
+					ksort( $memory );
+					$memory = array_slice( $memory, -self::MEMORY_KEEP, null, true );
+				}
+				return true;
+			}
+		);
+	}
+
+	/**
+	 * Mark a loss's stock as given back — true only for the one request
+	 * that does it first.
+	 *
+	 * @param int $event_id The loss.
+	 * @return bool
+	 */
+	private static function claim( $event_id ) {
+		return (bool) self::with_memory(
+			static function ( array &$memory ) use ( $event_id ) {
+				$id = (int) $event_id;
+				if ( ! isset( $memory[ $id ] ) || ! is_array( $memory[ $id ] ) || ! empty( $memory[ $id ]['given'] ) ) {
+					return false;
+				}
+				$memory[ $id ]['given'] = true;
+				return true;
+			}
+		);
 	}
 
 	/**
@@ -874,8 +953,9 @@ class Loss_Stock {
 	 * @return string '' when that loss took nothing.
 	 */
 	public static function after_undo( $store, array $settings, array $event, $today, $actor, $phone = false ) {
-		if ( 'loss' !== (string) ( $event['type'] ?? '' ) || (int) ( $event['qty'] ?? 0 ) <= 0 ) {
-			return '';
+		$type = (string) ( $event['type'] ?? '' );
+		if ( ! in_array( $type, array( 'loss', 'count' ), true ) || ( 'loss' === $type && (int) ( $event['qty'] ?? 0 ) <= 0 ) ) {
+			return ''; // Only a loss, or a recount that found fewer; never an undo entry (a loss of a negative number).
 		}
 		$id     = (int) ( $event['id'] ?? 0 );
 		$memory = get_option( self::MEMORY_OPTION, array() );
@@ -883,8 +963,6 @@ class Loss_Stock {
 		if ( ! $mem || ! empty( $mem['given'] ) || (int) ( $mem['taken'] ?? 0 ) <= 0 ) {
 			return '';
 		}
-		$memory[ $id ]['given'] = true; // Once, whatever happens next.
-		update_option( self::MEMORY_OPTION, $memory, false );
 
 		$shop  = self::shop();
 		$snap  = array(
@@ -897,6 +975,10 @@ class Loss_Stock {
 			if ( ! $shop->reserving( $settings ) ) {
 				return self::why_words( array( 'why' => 'reserve_off', 'stock' => 0, 'cap' => 0 ), $snap );
 			}
+			$info = $shop->product( (int) ( $mem['product'] ?? 0 ) );
+			if ( is_array( $info ) && 'trash' === (string) ( $info['status'] ?? '' ) ) {
+				return self::why_words( array( 'why' => 'trash', 'stock' => 0, 'cap' => 0 ), $snap );
+			}
 			$read = $shop->counts( $store, $settings, (array) ( $mem['ids'] ?? array() ) );
 			if ( ! empty( $read['failed'] ) ) {
 				return self::why_words( array( 'why' => 'read_failed', 'stock' => 0, 'cap' => 0 ), $snap );
@@ -905,15 +987,34 @@ class Loss_Stock {
 				return self::why_words( array( 'why' => 'busy', 'stock' => 0, 'cap' => 0 ), $snap );
 			}
 			try {
+				if ( ! self::claim( $id ) ) {
+					return ''; // Given back already (once, whoever was first).
+				}
 				$stock = $shop->stock( $target );
 				if ( null === $stock ) {
 					return self::why_words( array( 'why' => 'no_stock', 'stock' => 0, 'cap' => 0 ), $snap );
 				}
 				$groups = self::row_groups( (array) $mem['row'], (array) ( $mem['rows'] ?? array() ), self::groups_now( $store, $settings, (int) $mem['product'], (array) ( $mem['ids'] ?? array() ), (array) ( $read['counts'] ?? array() ), $today ) );
 				$cover  = self::cover( $groups );
-				$cap    = ! empty( $mem['ahead'] ) ? $cover['clean'] + $cover['quarantine'] : $cover['clean'];
+				$ahead  = ! empty( $mem['ahead'] );
+				$cap    = $ahead ? $cover['clean'] + $cover['quarantine'] : $cover['clean'];
 				$give   = self::give_back( (int) $mem['taken'], $cap, (int) $stock );
 				if ( $give <= 0 ) {
+					// The fish still standing that the shop cannot sell: sold, held or on an invoice.
+					$alive = 0;
+					foreach ( $groups as $g ) {
+						if ( $ahead || 'clean' === (string) ( $g['where'] ?? '' ) ) {
+							$alive += max( 0, (int) ( $g['alive'] ?? 0 ) );
+						}
+					}
+					$rest = max( 0, $alive - $cap );
+					if ( $rest > 0 ) {
+						return $phone
+							/* translators: 1: stock now, 2: free fish, 3: fish sold, held or on an invoice */
+							? sprintf( __( 'shop stock left at %1$d: the shop already sells all %2$d free fish — %3$d more are sold, held or on an invoice', 'fishotel-misc-plugin' ), (int) $stock, (int) $cap, $rest )
+							/* translators: 1: product (and size), 2: stock now, 3: free fish, 4: fish sold, held or on an invoice */
+							: sprintf( __( 'Shop stock for %1$s left at %2$d: the shop already sells all %3$d free fish — %4$d more are sold, held or on an invoice', 'fishotel-misc-plugin' ), $label, (int) $stock, (int) $cap, $rest );
+					}
 					return $phone
 						/* translators: %d: stock now */
 						? sprintf( __( 'shop stock left at %d: the shop already sells as many as the tanks have', 'fishotel-misc-plugin' ), (int) $stock )
@@ -924,7 +1025,7 @@ class Loss_Stock {
 				if ( empty( $res['ok'] ) ) {
 					return self::why_words( array( 'why' => 'failed', 'stock' => 0, 'cap' => 0 ), $snap );
 				}
-				$shop->note( (int) $mem['product'], self::note_text( '+', $give, (int) $res['before'], (int) $res['after'], 'undo', (int) $mem['qty'], (string) $mem['species'], (int) $mem['tank'], $shop, $actor ) );
+				$shop->note( (int) $mem['product'], self::note_text( '+', $give, (int) $res['before'], (int) $res['after'], 'undo', (int) $mem['qty'], (string) $mem['species'], (int) $mem['tank'], $shop, $actor, ! empty( $mem['recount'] ) ) );
 				$shop->purge( (int) $mem['product'] );
 				return $phone
 					/* translators: 1: stock before, 2: stock after */
@@ -937,6 +1038,30 @@ class Loss_Stock {
 		} catch ( \Throwable $e ) {
 			return self::why_words( array( 'why' => 'read_failed', 'stock' => 0, 'cap' => 0 ), $snap );
 		}
+	}
+
+	/**
+	 * Before a recount is written: when the switch is on and the count is
+	 * lower than the fish on record, the missing fish are a loss for the
+	 * shop's stock (never a raise when it is higher) — the snapshot, with
+	 * how many fewer; null otherwise.
+	 *
+	 * @param object $store    Store or stand-in.
+	 * @param array  $settings Settings.
+	 * @param array  $stay     The group (hydrated).
+	 * @param int    $count    The new count.
+	 * @param string $today    Site day.
+	 * @return array|null
+	 */
+	public static function recount_before( $store, array $settings, array $stay, $count, $today ) {
+		$fewer = max( 0, (int) ( $stay['qty_live'] ?? 0 ) ) - max( 0, (int) $count );
+		if ( ! self::on( $settings ) || $fewer <= 0 ) {
+			return null;
+		}
+		$snap            = self::before( $store, $settings, $stay, $today );
+		$snap['recount'] = true;
+		$snap['fewer']   = $fewer;
+		return $snap;
 	}
 
 	/**

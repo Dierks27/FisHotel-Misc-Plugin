@@ -44,6 +44,7 @@ class Test_Loss_Shop {
 	public $busy      = false;
 	public $locks     = 0;
 	public $lock_calls = 0;
+	public $lock_targets = array(); // Every target a lock was asked for (0 = the memory of what each loss took).
 	public $before_write = null;   // A callable run inside the lock, before the fresh read (another click, a checkout).
 
 	public function reserving( array $settings ) {
@@ -91,6 +92,7 @@ class Test_Loss_Shop {
 		$this->notes[] = array( (int) $product, (string) $text );
 	}
 	public function lock( $target ) {
+		$this->lock_targets[] = (int) $target;
 		if ( $this->busy ) {
 			return false;
 		}
@@ -246,7 +248,7 @@ check( 'lowered 2 → 1', 1 === $shop->stock[12] );
 $shop->stock[12] = 2; // The owner set it by hand.
 $event = $store->event( $r['event_ids'][0] );
 $out   = Admin::stay_undo( $store, $store->stay( $g, $today, $on ), $event, array( 'actor_id' => 1, 'source' => 'manual', 'event_at' => gmdate( 'Y-m-d H:i:s' ) ), $today, $on );
-check_same( 'the History tab\'s words', 'Undone. The history keeps both the entry and its undo. Shop stock for Blue Test Tang left at 2: the shop already sells as many as the tanks have.', $out['message'] ?? json_encode( $out ) );
+check_same( 'the History tab\'s words', 'Undone. The history keeps both the entry and its undo. Shop stock for Blue Test Tang left at 2: the shop already sells all 2 free fish — 2 more are sold, held or on an invoice.', $out['message'] ?? json_encode( $out ) );
 check( 'nothing raised', 1 === count( $shop->writes ) && 2 === $shop->stock[12] );
 check( 'shown after the reload', true === ( $out['flash'] ?? null ) );
 
@@ -300,7 +302,7 @@ list( $store, $shop ) = fh_world( 4 );
 $c = fh_group( $store, 121, 2 );
 $q = fh_group( $store, 521, 3 );
 $r = fh_lose( $store, 121, $c, $on );
-check_same( 'a Clean Room loss while selling 4 of 5 ahead: left at 4', '1 × Blue Test Tang lost · Shop stock not changed: the shop sells 4 and the tanks still have 4 free', $r['message'] ?? json_encode( $r ) );
+check_same( 'a Clean Room loss while selling 4 of 5 ahead: left at 4', '1 × Blue Test Tang lost · Shop stock not changed: the shop sells 4 and the tanks still have 4 — 1 free, 3 still in quarantine', $r['message'] ?? json_encode( $r ) );
 check( 'nothing written', array() === $shop->writes );
 list( $store, $shop ) = fh_world( 5 );
 $c = fh_group( $store, 121, 2 );
@@ -407,12 +409,36 @@ $store->append_only( $c, array( 'type' => 'loss', 'qty' => 1, 'actor_id' => 9, '
 $r = fh_lose( $store, 121, $c, $on );
 check( 'an overdrawn loss changes nothing', array() === $shop->writes && false !== strpos( $r['message'] ?? '', 'recount it' ), $r['message'] ?? '' );
 
-echo "14. A recount, a shipped fish, a move: never the shop's stock\n";
+echo "14. A recount that finds fewer fish is a loss for the shop's stock (switch on); a recount up, a shipped fish, a move never touch it\n";
+list( $store, $shop ) = fh_world( 2 );
+$c = fh_group( $store, 121, 2 );
+$r = Front_Desk::perform( 'count', fh_ctx( $store, 121, $on ), array( 'stay_id' => $c, 'count' => 1 ) );
+check_same( 'recount 2 → 1, both were free and on sale: the phone says so', 'Count: 1 × Blue Test Tang · shop stock 2 → 1', $r['message'] ?? json_encode( $r ) );
+check( 'one decrease of 1', array( array( 12, 1, 'decrease' ) ) === $shop->writes, json_encode( $shop->writes ) );
+check_same( 'the product note says it was a recount', 'Stock −1 (2 → 1): 1 × Blue Test Tang fewer on a recount of Tank 121 (12-08-26, Pat (staff))', $shop->notes[0][1] ?? '' );
+$u = fh_undo( $store, 121, $r['event_ids'], $on );
+check_same( 'its Undo gives it back', 'Undone · shop stock 1 → 2', $u['message'] ?? json_encode( $u ) );
+$r = Front_Desk::perform( 'count', fh_ctx( $store, 121, $on ), array( 'stay_id' => $c, 'count' => 5 ) );
+check( 'a recount that finds more never raises the stock', 2 === count( $shop->writes ) && 2 === $shop->stock[12], json_encode( $shop->writes ) );
+check_same( 'and its message is the plain count', 'Count: 5 × Blue Test Tang', $r['message'] ?? json_encode( $r ) );
+list( $store, $shop ) = fh_world( 2 );
+$c = fh_group( $store, 121, 2 );
+$r = Front_Desk::perform( 'count', fh_ctx( $store, 121, fh_settings( false ) ), array( 'stay_id' => $c, 'count' => 1 ) );
+check_same( 'switch off: the recount message as in 0.46.30', 'Count: 1 × Blue Test Tang', $r['message'] ?? json_encode( $r ) );
+check( 'switch off: nothing written, nothing locked', array() === $shop->writes && 0 === $shop->lock_calls );
 list( $store, $shop ) = fh_world( 2 );
 $c = fh_group( $store, 121, 3 );
-Front_Desk::perform( 'count', fh_ctx( $store, 121, $on ), array( 'stay_id' => $c, 'qty' => 1 ) );
 Front_Desk::perform( 'sold', fh_ctx( $store, 121, $on ), array( 'stay_id' => $c, 'qty' => 1 ) );
-check( 'nothing written', array() === $shop->writes );
+check( 'a shipped fish: nothing written', array() === $shop->writes );
+list( $store, $shop ) = fh_world( 2 );
+$c   = fh_group( $store, 121, 2 );
+$out = Admin::stay_count( $store, $store->stay( $c, $today, $on ), 1, array( 'actor_id' => 1, 'source' => 'manual', 'event_at' => gmdate( 'Y-m-d H:i:s' ) ), $today, $on );
+check_same( 'the Fish groups tab\'s Count: the same rule, said after the reload', 'Count set. Shop stock for Blue Test Tang went from 2 to 1.', $out['message'] ?? json_encode( $out ) );
+check( 'shown after the reload, one write', true === ( $out['flash'] ?? null ) && array( array( 12, 1, 'decrease' ) ) === $shop->writes );
+list( $store, $shop ) = fh_world( 2 );
+$c   = fh_group( $store, 121, 2 );
+$out = Admin::stay_count( $store, $store->stay( $c, $today, fh_settings( false ) ), 1, array( 'actor_id' => 1, 'source' => 'manual', 'event_at' => gmdate( 'Y-m-d H:i:s' ) ), $today, fh_settings( false ) );
+check( 'Fish groups Count, switch off: "Count set." as before, nothing written', 'Count set.' === ( $out['message'] ?? '' ) && false === $out['flash'] && array() === $shop->writes );
 
 echo "15. The Fish groups tab's Lost: the same rule, and its message is shown after the reload\n";
 list( $store, $shop ) = fh_world( 2 );
@@ -478,5 +504,59 @@ check( 'on: a size with its own count is not counted again on the product', 1 ==
 echo "19. Cancelled-invoice words: a fish may also have died (switch on only)\n";
 check( 'off: nothing added', '' === Loss_Stock::died_hint( fh_settings( false ) ) );
 check_same( 'on', ' If a fish died, the product\'s stock changes say so.', Loss_Stock::died_hint( $on ) );
+
+echo "20. A Clean Room loss in step lowers the stock even when the Spa has fish of that size (the Spa counts only when selling ahead)\n";
+list( $store, $shop ) = fh_world( 2 );
+$c = fh_group( $store, 121, 2 );
+$q = fh_group( $store, 521, 3 );
+$r = fh_lose( $store, 121, $c, $on );
+check_same( 'shop 2 in step with 2 free in the Clean Room, 3 in the Spa: 2 → 1', '1 × Blue Test Tang lost · shop stock 2 → 1', $r['message'] ?? json_encode( $r ) );
+
+echo "21. A Spa fish sold ahead, nothing given: the words say how many are still in quarantine (as the Board does)\n";
+list( $store, $shop ) = fh_world( 2 );
+$q = fh_group( $store, 521, 3 );
+$r = fh_lose( $store, 521, $q, $on );
+check_same( 'shop 2, 3 in the Spa, 1 lost', '1 × Blue Test Tang lost · Shop stock not changed: the shop sells 2 and the tanks still have 2 — 0 free, 2 still in quarantine', $r['message'] ?? json_encode( $r ) );
+
+echo "22. A product counting stock on the product AND on one size: the product's count leaves that size out\n";
+$rows2 = array(
+	array( 'target_id' => 12, 'size_slug' => '', 'label' => 'Blue Test Tang' ),
+	array( 'target_id' => 1201, 'size_slug' => '3-5-5', 'label' => 'Blue Test Tang · 3.5-5"' ),
+);
+list( $store, $shop ) = fh_world( 2, $rows2 );
+$shop->stock[1201] = 5;
+$small = fh_group( $store, 121, 2, 12, '2-3-5' );
+$large = fh_group( $store, 122, 5, 12, '3-5-5' );
+$r = fh_lose( $store, 121, $small, $on );
+check_same( 'a small one lost while 5 large stand in Tank 122: the product\'s count 2 → 1', '1 × Blue Test Tang lost · shop stock 2 → 1', $r['message'] ?? json_encode( $r ) );
+check( 'written on the product, the size untouched', array( array( 12, 1, 'decrease' ) ) === $shop->writes && 5 === $shop->stock[1201] );
+
+echo "23. Undo: once, never for an undo entry, retried when the stock was busy, never into the Trash\n";
+list( $store, $shop ) = fh_world( 2 );
+$g = fh_group( $store, 121, 4 );
+$shop->counts = array( $g => array( 'qty' => 2, 'orders' => array( '34209' ), 'holds' => array() ) );
+$r  = fh_lose( $store, 121, $g, $on );
+$ev = $store->event( $r['event_ids'][0] );
+check_same( 'an undo entry (a loss of −1) gives nothing back', '', Loss_Stock::after_undo( $store, $on, array_merge( $ev, array( 'qty' => -1 ) ), $today, 8, true ) );
+$store->undo_event( $store->stay( $g, $today, $on ), $ev, array( 'actor_id' => 8, 'source' => 'qr', 'event_at' => gmdate( 'Y-m-d H:i:s' ) ), $today, $on ); // The Undo entry itself, as the phone writes it first.
+$shop->busy = true;
+$busy = Loss_Stock::after_undo( $store, $on, $ev, $today, 8, true );
+check( 'the stock busy at that moment: said, nothing written', false !== strpos( $busy, 'someone else was changing' ) && 1 === count( $shop->writes ), $busy );
+$shop->busy = false;
+check_same( 'tried again: given back then', 'shop stock 1 → 2', Loss_Stock::after_undo( $store, $on, $ev, $today, 8, true ) );
+check_same( 'a second time: nothing', '', Loss_Stock::after_undo( $store, $on, $ev, $today, 8, true ) );
+check( 'one decrease, one increase', array( array( 12, 1, 'decrease' ), array( 12, 1, 'increase' ) ) === $shop->writes, json_encode( $shop->writes ) );
+check( 'what each loss took is written under its own lock', in_array( 0, $shop->lock_targets, true ) && 0 === $shop->locks );
+list( $store, $shop ) = fh_world( 2 );
+$g = fh_group( $store, 121, 4 );
+$shop->counts = array( $g => array( 'qty' => 2, 'orders' => array( '34209' ), 'holds' => array() ) );
+$r = fh_lose( $store, 121, $g, $on );
+$shop->products[12]['status'] = 'trash';
+$u = fh_undo( $store, 121, $r['event_ids'], $on );
+check_same( 'the product went to the Trash since: nothing raised, said', 'Undone · Shop stock not changed: Blue Test Tang is in the Trash', $u['message'] ?? json_encode( $u ) );
+check( 'no increase', 1 === count( $shop->writes ) );
+
+echo "24. A group with no size, a product that counts stock only by size: plain words\n";
+check_same( 'no size', 'Shop stock not changed: Blue Test Tang counts stock only by size, and this fish has no size — change it by hand', Loss_Stock::why_words( array( 'why' => 'no_size', 'stock' => 0, 'cap' => 0 ), array( 'product' => array( 'name' => 'Blue Test Tang' ), 'size_label' => '' ) ) );
 
 fh_finish();

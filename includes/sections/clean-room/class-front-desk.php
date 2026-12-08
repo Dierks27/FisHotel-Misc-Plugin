@@ -2122,14 +2122,23 @@ class Front_Desk {
 			return array( 'error' => __( 'How many? 0–999.', 'fishotel-misc-plugin' ) );
 		}
 
+		// Fewer fish than on record, switch on: the missing ones are a loss for the shop's stock too.
+		$snap    = Loss_Stock::recount_before( $ctx['store'], $ctx['settings'], $stay, $count, $ctx['today'] );
 		$written = self::write( $ctx, $stay['id'], array( 'type' => 'count', 'qty' => $count, 'event_at' => gmdate( 'Y-m-d H:i:s' ) ) );
 		if ( ! $written ) {
 			return array( 'error' => __( 'That could not be recorded. Try again.', 'fishotel-misc-plugin' ) );
 		}
 
+		/* translators: 1: count, 2: species */
+		$message = sprintf( __( 'Count: %1$d × %2$s', 'fishotel-misc-plugin' ), $count, $stay['species'] ) . ( 0 === $count ? ' · ' . __( 'group closed', 'fishotel-misc-plugin' ) : '' );
+		if ( $snap ) {
+			$stock = Loss_Stock::after_loss( $ctx['store'], $ctx['settings'], $snap, $written, (int) $snap['fewer'], (int) ( $ctx['base']['actor_id'] ?? 0 ), $ctx['today'], true );
+			foreach ( $stock['parts'] as $part ) {
+				$message .= ' · ' . $part;
+			}
+		}
 		return array(
-			/* translators: 1: count, 2: species */
-			'message'   => sprintf( __( 'Count: %1$d × %2$s', 'fishotel-misc-plugin' ), $count, $stay['species'] ) . ( 0 === $count ? ' · ' . __( 'group closed', 'fishotel-misc-plugin' ) : '' ),
+			'message'   => $message,
 			'event_ids' => array( $written['event_id'] ),
 		);
 	}
