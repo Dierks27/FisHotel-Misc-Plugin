@@ -534,11 +534,15 @@ class Loss_Stock {
 	 * @param int   $before Stock before.
 	 * @param int   $after  Stock after.
 	 * @param bool  $ahead  Selling ahead.
+	 * @param bool  $short  The phone's line: "shop stock 2 → 1" (the fish is named just before it).
 	 * @return string
 	 */
-	public static function changed_words( array $snap, $before, $after, $ahead ) {
-		/* translators: 1: product (and size), 2: stock before, 3: stock after */
-		$text = sprintf( __( 'Shop stock for %1$s went from %2$d to %3$d', 'fishotel-misc-plugin' ), (string) ( $snap['row']['label'] ?? '' ), (int) $before, (int) $after );
+	public static function changed_words( array $snap, $before, $after, $ahead, $short = false ) {
+		$text = $short
+			/* translators: 1: stock before, 2: stock after */
+			? sprintf( __( 'shop stock %1$d → %2$d', 'fishotel-misc-plugin' ), (int) $before, (int) $after )
+			/* translators: 1: product (and size), 2: stock before, 3: stock after */
+			: sprintf( __( 'Shop stock for %1$s went from %2$d to %3$d', 'fishotel-misc-plugin' ), (string) ( $snap['row']['label'] ?? '' ), (int) $before, (int) $after );
 		if ( $ahead && 'clean' !== (string) ( $snap['where'] ?? '' ) ) {
 			$text .= ' ' . __( '(sold ahead from the Spa)', 'fishotel-misc-plugin' );
 		}
@@ -700,9 +704,10 @@ class Loss_Stock {
 	 * @param int    $n        Fish lost.
 	 * @param int    $actor    Who recorded it.
 	 * @param string $today    Site day.
+	 * @param bool   $phone    The phone's line: the stock part kept short ("shop stock 2 → 1").
 	 * @return array{parts: string[], short: bool, changed: bool}
 	 */
-	public static function after_loss( $store, array $settings, array $snap, array $written, $n, $actor, $today ) {
+	public static function after_loss( $store, array $settings, array $snap, array $written, $n, $actor, $today, $phone = false ) {
 		$out = array(
 			'parts'   => array(),
 			'short'   => false,
@@ -722,7 +727,7 @@ class Loss_Stock {
 
 		if ( ! empty( $snap['on'] ) ) {
 			$out['parts'][] = ! empty( $d['done'] )
-				? self::changed_words( $snap, $d['before'], $d['after'], $d['ahead'] )
+				? self::changed_words( $snap, $d['before'], $d['after'], $d['ahead'], $phone )
 				: self::why_words( array_merge( $d, array( 'why' => '' === $d['why'] ? 'covered' : $d['why'] ) ), $snap );
 			$out['changed'] = ! empty( $d['done'] );
 		}
@@ -865,9 +870,10 @@ class Loss_Stock {
 	 * @param array  $event    The loss that was undone (id, type, qty).
 	 * @param string $today    Site day.
 	 * @param int    $actor    Who.
+	 * @param bool   $phone    The phone's line: kept short ("shop stock 1 → 2").
 	 * @return string '' when that loss took nothing.
 	 */
-	public static function after_undo( $store, array $settings, array $event, $today, $actor ) {
+	public static function after_undo( $store, array $settings, array $event, $today, $actor, $phone = false ) {
 		if ( 'loss' !== (string) ( $event['type'] ?? '' ) || (int) ( $event['qty'] ?? 0 ) <= 0 ) {
 			return '';
 		}
@@ -908,8 +914,11 @@ class Loss_Stock {
 				$cap    = ! empty( $mem['ahead'] ) ? $cover['clean'] + $cover['quarantine'] : $cover['clean'];
 				$give   = self::give_back( (int) $mem['taken'], $cap, (int) $stock );
 				if ( $give <= 0 ) {
-					/* translators: 1: product (and size), 2: stock now */
-					return sprintf( __( 'Shop stock for %1$s left at %2$d: the shop already sells as many as the tanks have', 'fishotel-misc-plugin' ), $label, (int) $stock );
+					return $phone
+						/* translators: %d: stock now */
+						? sprintf( __( 'shop stock left at %d: the shop already sells as many as the tanks have', 'fishotel-misc-plugin' ), (int) $stock )
+						/* translators: 1: product (and size), 2: stock now */
+						: sprintf( __( 'Shop stock for %1$s left at %2$d: the shop already sells as many as the tanks have', 'fishotel-misc-plugin' ), $label, (int) $stock );
 				}
 				$res = $shop->change( $target, $give, 'increase' );
 				if ( empty( $res['ok'] ) ) {
@@ -917,8 +926,11 @@ class Loss_Stock {
 				}
 				$shop->note( (int) $mem['product'], self::note_text( '+', $give, (int) $res['before'], (int) $res['after'], 'undo', (int) $mem['qty'], (string) $mem['species'], (int) $mem['tank'], $shop, $actor ) );
 				$shop->purge( (int) $mem['product'] );
-				/* translators: 1: product (and size), 2: stock before, 3: stock after */
-				return sprintf( __( 'Shop stock for %1$s back from %2$d to %3$d', 'fishotel-misc-plugin' ), $label, (int) $res['before'], (int) $res['after'] );
+				return $phone
+					/* translators: 1: stock before, 2: stock after */
+					? sprintf( __( 'shop stock %1$d → %2$d', 'fishotel-misc-plugin' ), (int) $res['before'], (int) $res['after'] )
+					/* translators: 1: product (and size), 2: stock before, 3: stock after */
+					: sprintf( __( 'Shop stock for %1$s back from %2$d to %3$d', 'fishotel-misc-plugin' ), $label, (int) $res['before'], (int) $res['after'] );
 			} finally {
 				$shop->unlock( $target );
 			}

@@ -1808,7 +1808,7 @@ class Front_Desk {
 		}
 		if ( $snap ) {
 			// The shop's stock (switch on), and who is now short when a promised fish died (always).
-			$stock = Loss_Stock::after_loss( $ctx['store'], $ctx['settings'], $snap, $written, $qty, (int) ( $ctx['base']['actor_id'] ?? 0 ), $ctx['today'] );
+			$stock = Loss_Stock::after_loss( $ctx['store'], $ctx['settings'], $snap, $written, $qty, (int) ( $ctx['base']['actor_id'] ?? 0 ), $ctx['today'], true );
 			foreach ( $stock['parts'] as $part ) {
 				$message .= ' · ' . $part;
 			}
@@ -2415,7 +2415,7 @@ class Front_Desk {
 			$written = $store->undo_event( $stay, $event, $ctx['base'], $ctx['today'], $ctx['settings'] );
 			if ( $written ) {
 				$written_ids[] = $written['event_id'];
-				$given         = Loss_Stock::after_undo( $store, $ctx['settings'], $event, $ctx['today'], (int) ( $ctx['base']['actor_id'] ?? 0 ) ); // What that loss took from the shop, back.
+				$given         = Loss_Stock::after_undo( $store, $ctx['settings'], $event, $ctx['today'], (int) ( $ctx['base']['actor_id'] ?? 0 ), true ); // What that loss took from the shop, back.
 				if ( '' !== $given ) {
 					$stock_words[] = $given;
 				}
