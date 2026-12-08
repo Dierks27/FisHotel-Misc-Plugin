@@ -87,6 +87,7 @@ class Settings {
 		'reserve_sold_fish'    => true, // Reserve::SETTING: a sold fish is reserved in its tank and taken out when it ships.
 		'public_dates'         => false, // Public_Store::SETTING: "Show real quarantine dates on fish pages" — off after the update.
 		'public_origin'        => true, // Line_Dates::ORIGIN_SETTING: "Show where fish came from (origin) to customers" — on.
+		'loss_lowers_stock'    => false, // Loss_Stock::SETTING: a loss also lowers the shop's stock — off after the update.
 		'size_attribute'       => '',
 		'size_list'            => array(),
 		'medications'          => null,
@@ -329,6 +330,8 @@ class Settings {
 			'public_dates'         => ! empty( $settings['public_dates'] ),
 			// On unless it was switched off (the invoice lines' origin).
 			'public_origin'        => array_key_exists( 'public_origin', $settings ) ? ! empty( $settings['public_origin'] ) : self::DEFAULTS['public_origin'],
+			// Off unless it was switched on (the owner turns it on knowing the shop's stock then changes with a loss).
+			'loss_lowers_stock'    => ! empty( $settings['loss_lowers_stock'] ),
 			'size_attribute'       => isset( $settings['size_attribute'] ) && is_scalar( $settings['size_attribute'] ) && ! is_bool( $settings['size_attribute'] ) ? substr( trim( (string) $settings['size_attribute'] ), 0, 60 ) : '',
 			'size_list'            => Sizes::labels( isset( $settings['size_list'] ) && ( is_array( $settings['size_list'] ) || is_string( $settings['size_list'] ) ) ? $settings['size_list'] : array() ),
 			// The medication list as stored (null = never edited = the seed): carried, not
@@ -476,6 +479,7 @@ class Settings {
 				'reserve_sold_fish'    => ! empty( $raw['reserve_sold_fish'] ),
 				'public_dates'         => ! empty( $raw['public_dates'] ),
 				'public_origin'        => ! empty( $raw['public_origin'] ),
+				'loss_lowers_stock'    => ! empty( $raw['loss_lowers_stock'] ),
 			)
 		);
 	}

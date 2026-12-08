@@ -914,7 +914,9 @@ class Relist_Site {
 		if ( ! is_array( $notes ) || ! $notes ) {
 			return;
 		}
-		add_meta_box( 'fh-stock-notes', __( 'Stock changes from invoices', 'fishotel-misc-plugin' ), array( self::class, 'render_meta_box' ), 'product', 'side', 'default' );
+		// Systems notes its own changes here too (a fish recorded as lost): then the box is "Stock changes".
+		$title = self::has_loss_note( $notes ) ? __( 'Stock changes', 'fishotel-misc-plugin' ) : __( 'Stock changes from invoices', 'fishotel-misc-plugin' );
+		add_meta_box( 'fh-stock-notes', $title, array( self::class, 'render_meta_box' ), 'product', 'side', 'default' );
 	}
 
 	/**
@@ -931,6 +933,24 @@ class Relist_Site {
 				echo '<li>' . esc_html( (string) $note['text'] ) . '</li>';
 			}
 		}
-		echo '</ul><p class="description">' . esc_html__( 'Changed only by a click when an invoice was cancelled or restored. The stock itself is in Inventory.', 'fishotel-misc-plugin' ) . '</p>';
+		$words = self::has_loss_note( is_array( $notes ) ? $notes : array() ) && class_exists( '\\FisHotel\\Misc\\Sections\\Clean_Room\\Loss_Stock', false )
+			? \FisHotel\Misc\Sections\Clean_Room\Loss_Stock::box_words()
+			: __( 'Changed only by a click when an invoice was cancelled or restored. The stock itself is in Inventory.', 'fishotel-misc-plugin' );
+		echo '</ul><p class="description">' . esc_html( $words ) . '</p>';
+	}
+
+	/**
+	 * Whether some notes include one Systems wrote for a fish recorded as lost.
+	 *
+	 * @param array $notes The notes.
+	 * @return bool
+	 */
+	public static function has_loss_note( array $notes ) {
+		foreach ( $notes as $note ) {
+			if ( is_array( $note ) && 'loss' === (string) ( $note['from'] ?? '' ) ) {
+				return true;
+			}
+		}
+		return false;
 	}
 }

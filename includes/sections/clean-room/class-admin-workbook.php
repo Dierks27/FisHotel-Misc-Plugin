@@ -154,9 +154,37 @@ class Admin_Workbook {
 	 *
 	 * @param string $message The notice.
 	 */
-	public static function flash( $message, $ok = false ) {
+	public static function flash( $message, $ok = false, $link = null ) {
 		// A notice of something done is kept with that word (shown green); any other stays a plain text (yellow).
-		set_transient( self::FLASH_TRANSIENT . (int) get_current_user_id(), $ok ? array( 'message' => (string) $message, 'ok' => true ) : (string) $message, 2 * MINUTE_IN_SECONDS );
+		// A link (url, text) rides along where the notice points somewhere (a loss that left an order short: Lost Fish).
+		$keep = $ok ? array( 'message' => (string) $message, 'ok' => true ) : (string) $message;
+		if ( is_array( $link ) && '' !== (string) ( $link['url'] ?? '' ) ) {
+			$keep = array(
+				'message' => (string) $message,
+				'ok'      => (bool) $ok,
+				'link'    => array(
+					'url'  => (string) $link['url'],
+					'text' => (string) ( $link['text'] ?? '' ),
+				),
+			);
+		}
+		set_transient( self::FLASH_TRANSIENT . (int) get_current_user_id(), $keep, 2 * MINUTE_IN_SECONDS );
+	}
+
+	/**
+	 * The link of the notice last taken (take_flash()), or null.
+	 *
+	 * @var array|null
+	 */
+	private static $flash_link = null;
+
+	/**
+	 * The link of the notice last taken: url, text — or null.
+	 *
+	 * @return array|null
+	 */
+	public static function flash_link() {
+		return self::$flash_link;
 	}
 
 	/**
@@ -177,7 +205,8 @@ class Admin_Workbook {
 		if ( false !== $message ) {
 			delete_transient( $key );
 		}
-		self::$flash_ok = is_array( $message ) && ! empty( $message['ok'] );
+		self::$flash_ok   = is_array( $message ) && ! empty( $message['ok'] );
+		self::$flash_link = is_array( $message ) && isset( $message['link'] ) && is_array( $message['link'] ) ? $message['link'] : null;
 		if ( is_array( $message ) ) {
 			$message = (string) ( $message['message'] ?? '' );
 		}

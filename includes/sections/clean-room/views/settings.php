@@ -38,6 +38,7 @@ use FisHotel\Misc\Sections\Clean_Room\Feeding;
 use FisHotel\Misc\Sections\Clean_Room\Layout;
 use FisHotel\Misc\Sections\Clean_Room\Line_Dates;
 use FisHotel\Misc\Sections\Clean_Room\Line_Dates_Shop;
+use FisHotel\Misc\Sections\Clean_Room\Loss_Stock;
 use FisHotel\Misc\Sections\Clean_Room\Protocol;
 use FisHotel\Misc\Sections\Clean_Room\Public_Store;
 use FisHotel\Misc\Sections\Clean_Room\Reserve;
@@ -125,6 +126,17 @@ $fh_from_attr = Sizes::SOURCE_ATTRIBUTE === $fh_standard['source'];
 				</div>
 				<label class="fishotel-misc-toggle">
 					<input type="checkbox" name="<?php echo esc_attr( Reserve::SETTING ); ?>" value="1" <?php checked( ! empty( $settings[ Reserve::SETTING ] ) ); ?>>
+					<span class="slider"></span>
+				</label>
+			</div>
+			<?php $fh_loss = Loss_Stock::setting_text(); // A loss also lowers the shop's stock: off after the update. ?>
+			<div class="fh-cr-field fh-cr-field--row">
+				<div>
+					<span class="fh-cr-label"><?php echo esc_html( $fh_loss['label'] ); ?></span>
+					<p class="fishotel-misc-card-desc"><?php echo esc_html( $fh_loss['text'] ); ?></p>
+				</div>
+				<label class="fishotel-misc-toggle">
+					<input type="checkbox" name="<?php echo esc_attr( Loss_Stock::SETTING ); ?>" value="1" <?php checked( ! empty( $settings[ Loss_Stock::SETTING ] ) ); ?>>
 					<span class="slider"></span>
 				</label>
 			</div>

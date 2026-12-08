@@ -2233,11 +2233,24 @@ class Reserve {
 	 *
 	 * @param array[] $stock  Rows: product_id, size_slug ('' = the product as a whole), label, stock (null = not tracked).
 	 * @param array[] $stays  Groups (id, product_id, size_slug, qty_live, status, sale_ready, needs_id, stand_area / area).
+	 * With $whole_row (the switch "a loss lowers the shop's stock" is on,
+	 * Loss_Stock::cover()): a promise a group holds beyond its own fish —
+	 * an order or a hold by hand whose fish died, as well as an invoice —
+	 * comes off the free fish elsewhere, and the product's own row leaves
+	 * out the groups of a size that counts its own stock.
+	 *
 	 * @param array   $counts Held: stay id => { qty, on_invoice }.
+	 * @param bool    $whole_row Count as Loss_Stock does (see above).
 	 * @return array[] The rows that differ, each with kind, free (ready + later), ready, later, quarantine and text.
 	 */
-	public static function stock_warnings( array $stock, array $stays, array $counts ) {
-		$out = array();
+	public static function stock_warnings( array $stock, array $stays, array $counts, $whole_row = false ) {
+		$out  = array();
+		$own  = array(); // product id => size slug => true: the sizes that count their own stock.
+		foreach ( $stock as $row ) {
+			if ( is_array( $row ) && '' !== (string) ( $row['size_slug'] ?? '' ) ) {
+				$own[ (int) ( $row['product_id'] ?? 0 ) ][ Sizes::slug( (string) $row['size_slug'] ) ] = true;
+			}
+		}
 		foreach ( $stock as $row ) {
 			if ( ! is_array( $row ) || null === ( $row['stock'] ?? null ) ) {
 				continue;
@@ -2254,10 +2267,18 @@ class Reserve {
 				if ( '' !== (string) ( $row['size_slug'] ?? '' ) && Sizes::slug( (string) ( $stay['size_slug'] ?? '' ) ) !== Sizes::slug( (string) $row['size_slug'] ) ) {
 					continue;
 				}
+				$slug = Sizes::slug( (string) ( $stay['size_slug'] ?? '' ) );
+				if ( $whole_row && '' === (string) ( $row['size_slug'] ?? '' ) && '' !== $slug && isset( $own[ (int) $row['product_id'] ][ $slug ] ) ) {
+					continue; // Counted on its size's own row.
+				}
 				$closed  = 'closed' === (string) ( $stay['status'] ?? '' );
 				$avail   = $closed ? 0 : self::free( $stay, $counts );
 				$on_inv  = max( 0, (int) ( $counts[ (int) ( $stay['id'] ?? 0 ) ]['on_invoice'] ?? 0 ) );
 				$extra  += max( 0, $on_inv - $avail );
+				if ( $whole_row ) {
+					// An order or a hold by hand asking for more than the group has left: from the fish free elsewhere.
+					$extra += max( 0, (int) ( $counts[ (int) ( $stay['id'] ?? 0 ) ]['qty'] ?? 0 ) - ( $closed ? 0 : max( 0, (int) ( $stay['qty_live'] ?? 0 ) ) ) );
+				}
 				if ( $closed ) {
 					continue;
 				}

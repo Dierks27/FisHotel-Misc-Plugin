@@ -994,6 +994,18 @@ class Relist {
 	}
 
 	/**
+	 * What the "may have been sold" words add while Systems lowers the
+	 * shop's stock when a fish is recorded as lost ('' otherwise).
+	 *
+	 * @return string
+	 */
+	private static function died_hint() {
+		// While Systems lowers the shop's stock when a fish is recorded as lost, a missing fish may have died, not sold.
+		$class = '\\FisHotel\\Misc\\Sections\\Clean_Room\\Loss_Stock';
+		return class_exists( $class, false ) ? (string) $class::died_hint() : '';
+	}
+
+	/**
 	 * The date and who, for a note: "12-03-26, Shop Keeper" — the site's
 	 * own day (the clock the owner reads).
 	 *
@@ -1321,7 +1333,7 @@ class Relist {
 						/* translators: %s: fish and size */
 						? sprintf( __( '%s: the shop does not count its stock any more.', 'fishotel-misc-plugin' ), $fish )
 						/* translators: 1: fish and size, 2: stock right after the listing, 3: stock now */
-						: sprintf( __( '%1$s: the shop\'s stock was %2$d right after the listing and is %3$d now — a fish may have been sold since.', 'fishotel-misc-plugin' ), $fish, $floor, (int) $now );
+						: sprintf( __( '%1$s: the shop\'s stock was %2$d right after the listing and is %3$d now — a fish may have been sold since.', 'fishotel-misc-plugin' ), $fish, $floor, (int) $now ) . self::died_hint();
 				}
 			}
 			if ( $short ) {
@@ -1498,6 +1510,7 @@ class Relist {
 						? sprintf( _n( '%1$d %2$s was no longer in the shop\'s stock (now %3$d) — it may have been sold since. The invoice is live again and still asks for it: check the orders, then edit the invoice or move it to the Trash.', '%1$d %2$s were no longer in the shop\'s stock (now %3$d) — they may have been sold since. The invoice is live again and still asks for them: check the orders, then edit the invoice or move it to the Trash.', $net - $take, 'fishotel-misc-plugin' ), $net - $take, $name, $left )
 						/* translators: 1: fish, 2: fish and size, 3: shop stock now */
 						: sprintf( _n( '%1$d %2$s was no longer in the shop\'s stock (now %3$d) — it may have been sold since: check the orders.', '%1$d %2$s were no longer in the shop\'s stock (now %3$d) — they may have been sold since: check the orders.', $net - $take, 'fishotel-misc-plugin' ), $net - $take, $name, $left );
+					$sold[ count( $sold ) - 1 ] .= self::died_hint();
 				}
 				$entry['lines'][ $line_id ]['net'] = 0;
 			}

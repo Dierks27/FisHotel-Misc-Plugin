@@ -1768,6 +1768,8 @@ class Front_Desk {
 			return array( 'error' => sprintf( __( 'How many? 1–%d.', 'fishotel-misc-plugin' ), (int) $stay['qty_live'] ) );
 		}
 
+		// A loss: whose its fish were, and the shop's stock row, read before it is written (Loss_Stock).
+		$snap    = 'loss' === $type ? Loss_Stock::before( $ctx['store'], $ctx['settings'], $stay, $ctx['today'] ) : null;
 		$written = self::write(
 			$ctx,
 			$stay['id'],
@@ -1803,6 +1805,13 @@ class Front_Desk {
 			// but the tank now shows fewer fish than were lost / shipped.
 			/* translators: %d: tank number */
 			$message .= ' · ' . sprintf( __( 'Tank %d now shows fewer fish than were taken out — recount it', 'fishotel-misc-plugin' ), (int) $ctx['tank']['number'] );
+		}
+		if ( $snap ) {
+			// The shop's stock (switch on), and who is now short when a promised fish died (always).
+			$stock = Loss_Stock::after_loss( $ctx['store'], $ctx['settings'], $snap, $written, $qty, (int) ( $ctx['base']['actor_id'] ?? 0 ), $ctx['today'] );
+			foreach ( $stock['parts'] as $part ) {
+				$message .= ' · ' . $part;
+			}
 		}
 
 		return array(
@@ -2372,6 +2381,7 @@ class Front_Desk {
 		}
 
 		$written_ids = array();
+		$stock_words = array();
 		$already     = 0;
 		$split       = 0;
 		$tank_number = 0;
@@ -2405,6 +2415,10 @@ class Front_Desk {
 			$written = $store->undo_event( $stay, $event, $ctx['base'], $ctx['today'], $ctx['settings'] );
 			if ( $written ) {
 				$written_ids[] = $written['event_id'];
+				$given         = Loss_Stock::after_undo( $store, $ctx['settings'], $event, $ctx['today'], (int) ( $ctx['base']['actor_id'] ?? 0 ) ); // What that loss took from the shop, back.
+				if ( '' !== $given ) {
+					$stock_words[] = $given;
+				}
 				if ( 'move' === $event['type'] && ! empty( $event['from_tank_number'] ) && Replay::is_whole_move( $event ) ) {
 					$tank_number = (int) $event['from_tank_number'];
 				}
@@ -2425,7 +2439,7 @@ class Front_Desk {
 		}
 
 		$out = array(
-			'message'   => __( 'Undone', 'fishotel-misc-plugin' ),
+			'message'   => __( 'Undone', 'fishotel-misc-plugin' ) . ( $stock_words ? ' · ' . implode( ' · ', $stock_words ) : '' ),
 			'event_ids' => array(),
 		);
 		if ( $tank_number > 0 ) {

@@ -99,6 +99,7 @@ class Admin {
 		add_action( 'wp_ajax_fishotel_cleanroom_release', array( $this, 'ajax_release' ) );
 		add_action( 'wp_ajax_fishotel_cleanroom_existing', array( $this, 'ajax_existing' ) );
 		add_action( 'add_meta_boxes_product', array( $this, 'add_meta_box' ) );
+		add_action( 'add_meta_boxes_product', array( self::class, 'stock_notes_box' ), 31, 1 ); // The "Stock changes" notes while the Invoices section (whose box shows them) is off.
 		add_action( 'save_post_product', array( $this, 'save_meta_box' ), 20, 3 );
 		add_action( 'admin_notices', array( $this, 'sale_date_notices' ) );
 	}
@@ -246,6 +247,7 @@ class Admin {
 		}
 
 		if ( 'events' === $tab ) {
+			$flash  = Admin_Workbook::take_flash(); // What an Undo just gave back to the shop ('' = nothing).
 			$events = $store->latest_events( self::EVENTS_LIMIT );
 			$logs   = $store->tank_logs( 0, self::LOGS_LIMIT );
 			$undone = Replay::undone_ids( $events );
@@ -1296,6 +1298,17 @@ class Admin {
 					if ( $qty < 1 || $qty > (int) $stay['qty_live'] ) {
 						wp_send_json_error( array( 'message' => __( 'How many? More than 0 and no more than are alive.', 'fishotel-misc-plugin' ) ), 400 );
 					}
+					if ( 'loss' === $op ) {
+						// The same rule as the phone: the shop's stock (switch on), who is now short — and the words are
+						// shown after the page reloads (a notice), not only "Saved. Reloading…".
+						$outcome = self::stay_loss( $store, $stay, $qty, sanitize_key( (string) ( $raw['reason'] ?? '' ) ), $base, $today, $settings );
+						$ok      = $outcome['ok'];
+						$msg     = $outcome['message'];
+						if ( $ok && $outcome['flash'] ) {
+							Admin_Workbook::flash( $msg, true, $outcome['link'] );
+						}
+						break;
+					}
 					$ok  = $store->record_event( $stay_id, array_merge( $base, array( 'type' => $op, 'qty' => $qty, 'note' => 'loss' === $op ? sanitize_key( (string) ( $raw['reason'] ?? '' ) ) : '' ) ), $today, $settings );
 					$msg = 'loss' === $op ? __( 'Loss recorded.', 'fishotel-misc-plugin' ) : __( 'Shipped recorded.', 'fishotel-misc-plugin' );
 					if ( $ok && ! empty( $ok['overdrawn'] ) ) {
@@ -1355,18 +1368,15 @@ class Admin {
 					if ( ! $event || (int) $event['stay_id'] !== (int) $stay_id ) {
 						wp_send_json_error( array( 'message' => __( 'That history entry is no longer there. Reload the page.', 'fishotel-misc-plugin' ) ), 404 );
 					}
-					if ( Replay::is_undone( (array) $stay['events'], (int) $event['id'] ) ) {
-						wp_send_json_error( array( 'message' => __( 'Already undone.', 'fishotel-misc-plugin' ) ), 400 );
+					$outcome = self::stay_undo( $store, $stay, $event, $base, $today, $settings );
+					if ( '' !== $outcome['error'] ) {
+						wp_send_json_error( array( 'message' => $outcome['error'] ), 400 );
 					}
-					$refused = self::undo_refusal( $stay, $event );
-					if ( '' !== $refused ) {
-						wp_send_json_error( array( 'message' => $refused ), 400 );
+					$ok  = $outcome['ok'];
+					$msg = $outcome['message'];
+					if ( $ok && $outcome['flash'] ) {
+						Admin_Workbook::flash( $msg, true ); // What the Undo gave back to the shop, after the reload.
 					}
-					$ok = $store->undo_event( $stay, $event, $base, $today, $settings );
-					if ( null === $ok ) {
-						wp_send_json_error( array( 'message' => __( 'Nothing to undo there.', 'fishotel-misc-plugin' ) ), 400 );
-					}
-					$msg = __( 'Undone. The history keeps both the entry and its undo.', 'fishotel-misc-plugin' );
 					break;
 				case 'ready':
 					$check = Replay::own_sale_date_check( $date, $stay['sale_ready_override'] ?? null, $today );
@@ -1434,6 +1444,159 @@ class Admin {
 		}
 
 		wp_send_json_success( array( 'message' => $msg ) );
+	}
+
+	/**
+	 * The Fish groups tab's "Lost": the loss written, then the shop's stock
+	 * (Loss_Stock, switch on) and who is now short when a promised fish
+	 * died (always). flash: whether the words are shown after the reload —
+	 * never for a free fish while the switch is off (as in 0.46.30).
+	 *
+	 * @param object $store    Store or stand-in.
+	 * @param array  $stay     The group.
+	 * @param int    $qty      Fish lost.
+	 * @param string $reason   The reason word.
+	 * @param array  $base     actor_id, source, event_at.
+	 * @param string $today    Site day.
+	 * @param array  $settings Settings.
+	 * @return array{ok: mixed, message: string, flash: bool, link: array|null}
+	 */
+	public static function stay_loss( $store, array $stay, $qty, $reason, array $base, $today, array $settings ) {
+		$snap = Loss_Stock::before( $store, $settings, $stay, $today );
+		$ok   = $store->record_event( (int) $stay['id'], array_merge( $base, array( 'type' => 'loss', 'qty' => (int) $qty, 'note' => (string) $reason ) ), $today, $settings );
+		$msg  = __( 'Loss recorded.', 'fishotel-misc-plugin' );
+		$out  = array(
+			'ok'      => $ok,
+			'message' => $msg,
+			'flash'   => false,
+			'link'    => null,
+		);
+		if ( ! $ok ) {
+			return $out;
+		}
+		if ( ! empty( $ok['overdrawn'] ) ) {
+			$msg .= ' ' . __( 'The group now shows fewer fish than were taken out — recount it.', 'fishotel-misc-plugin' );
+		}
+		$stock = Loss_Stock::after_loss( $store, $settings, $snap, $ok, (int) $qty, (int) ( $base['actor_id'] ?? 0 ), $today );
+		foreach ( $stock['parts'] as $part ) {
+			$msg .= ' ' . Loss_Stock::sentence( $part );
+		}
+		$out['message'] = $msg;
+		$out['flash']   = (bool) $stock['parts'];
+		$out['link']    = $stock['short'] ? self::lost_fish_link() : null;
+		return $out;
+	}
+
+	/**
+	 * Lost Fish's "Open a case" tab, for a person who may open it (null
+	 * otherwise). The tests set self::$lost_fish_url.
+	 *
+	 * @return array{url: string, text: string}|null
+	 */
+	public static function lost_fish_link() {
+		$url = self::$lost_fish_url;
+		if ( null === $url ) {
+			$class = '\\FisHotel\\Misc\\Sections\\Lost_Fish\\Admin';
+			$main  = '\\FisHotel\\Misc\\Sections\\Lost_Fish\\Lost_Fish';
+			$url   = class_exists( $class, false ) && class_exists( $main, false ) && current_user_can( $main::CAPABILITY ) ? (string) $class::page_url( 'new' ) : '';
+		}
+		return '' !== $url ? array(
+			'url'  => $url,
+			'text' => __( 'Open a Lost Fish case', 'fishotel-misc-plugin' ),
+		) : null;
+	}
+
+	/**
+	 * Lost Fish's address as the tests give it (null: read it).
+	 *
+	 * @var string|null
+	 */
+	public static $lost_fish_url = null;
+
+	/**
+	 * The product's "Stock changes" box (the notes of a fish recorded as
+	 * lost) while the Invoices section — whose box shows the same notes —
+	 * is not running.
+	 *
+	 * @param mixed $post The product.
+	 */
+	public static function stock_notes_box( $post = null ) {
+		if ( class_exists( '\\FisHotel\\Misc\\Sections\\Invoices\\Relist_Site', false ) ) {
+			return; // That box shows them.
+		}
+		$id = is_object( $post ) ? (int) $post->ID : 0;
+		if ( $id <= 0 || ! current_user_can( Clean_Room::CAPABILITY ) ) {
+			return;
+		}
+		$notes = get_post_meta( $id, Loss_Stock::NOTES_META, true );
+		if ( ! is_array( $notes ) || ! $notes ) {
+			return;
+		}
+		add_meta_box( 'fh-stock-notes', __( 'Stock changes', 'fishotel-misc-plugin' ), array( self::class, 'render_stock_notes_box' ), 'product', 'side', 'default' );
+	}
+
+	/**
+	 * The box itself.
+	 *
+	 * @param mixed $post The product.
+	 */
+	public static function render_stock_notes_box( $post = null ) {
+		$id    = is_object( $post ) ? (int) $post->ID : 0;
+		$notes = $id > 0 ? get_post_meta( $id, Loss_Stock::NOTES_META, true ) : array();
+		echo '<ul class="fh-stock-notes">';
+		foreach ( is_array( $notes ) ? $notes : array() as $note ) {
+			if ( is_array( $note ) && '' !== (string) ( $note['text'] ?? '' ) ) {
+				echo '<li>' . esc_html( (string) $note['text'] ) . '</li>';
+			}
+		}
+		echo '</ul><p class="description">' . esc_html( Loss_Stock::box_words() ) . '</p>';
+	}
+
+	/**
+	 * The History tab's Undo of one entry: refused when already undone or
+	 * when undoing it alone would leave fish nowhere; else the compensating
+	 * entry, and — for a loss that took stock from the shop — what it took,
+	 * back (Loss_Stock::after_undo(): never more than the tanks can cover).
+	 *
+	 * @param object $store    Store or stand-in.
+	 * @param array  $stay     The group (with its events).
+	 * @param array  $event    The entry.
+	 * @param array  $base     actor_id, source, event_at.
+	 * @param string $today    Site day.
+	 * @param array  $settings Settings.
+	 * @return array{ok: mixed, message: string, error: string, flash: bool}
+	 */
+	public static function stay_undo( $store, array $stay, array $event, array $base, $today, array $settings ) {
+		$out = array(
+			'ok'      => false,
+			'message' => '',
+			'error'   => '',
+			'flash'   => false,
+		);
+		if ( Replay::is_undone( (array) ( $stay['events'] ?? array() ), (int) $event['id'] ) ) {
+			$out['error'] = __( 'Already undone.', 'fishotel-misc-plugin' );
+			return $out;
+		}
+		$refused = self::undo_refusal( $stay, $event );
+		if ( '' !== $refused ) {
+			$out['error'] = $refused;
+			return $out;
+		}
+		$ok = $store->undo_event( $stay, $event, $base, $today, $settings );
+		if ( null === $ok ) {
+			$out['error'] = __( 'Nothing to undo there.', 'fishotel-misc-plugin' );
+			return $out;
+		}
+		$out['ok']      = $ok;
+		$out['message'] = __( 'Undone. The history keeps both the entry and its undo.', 'fishotel-misc-plugin' );
+		if ( $ok ) {
+			$given = Loss_Stock::after_undo( $store, $settings, $event, $today, (int) ( $base['actor_id'] ?? 0 ) );
+			if ( '' !== $given ) {
+				$out['message'] .= ' ' . Loss_Stock::sentence( $given );
+				$out['flash']    = true;
+			}
+		}
+		return $out;
 	}
 
 	/**

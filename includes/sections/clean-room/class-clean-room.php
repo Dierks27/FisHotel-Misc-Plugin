@@ -267,6 +267,8 @@ namespace FisHotel\Misc\Sections\Clean_Room {
 			require_once self::path() . 'class-feeding.php';
 			require_once self::path() . 'class-ship-lines.php';
 			require_once self::path() . 'class-reserve-shop.php';
+			require_once self::path() . 'class-loss-stock.php';
+			require_once self::path() . 'class-loss-stock-shop.php';
 			require_once self::path() . 'class-public-facts.php';
 			require_once self::path() . 'class-public-store.php';
 			require_once self::path() . 'class-line-dates.php';

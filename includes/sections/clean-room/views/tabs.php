@@ -33,5 +33,5 @@ if ( ! empty( $can_settings ) ) {
 	<?php endforeach; ?>
 </nav>
 <?php if ( ! empty( $flash ) ) : // Shown once, here only: green for something done, yellow otherwise. ?>
-	<div class="fishotel-misc-notice fishotel-misc-notice--<?php echo esc_attr( Admin_Workbook::flash_ok() ? 'success' : 'warning' ); ?>"><?php echo esc_html( $flash ); ?></div>
+	<div class="fishotel-misc-notice fishotel-misc-notice--<?php echo esc_attr( Admin_Workbook::flash_ok() ? 'success' : 'warning' ); ?>"><?php echo esc_html( $flash ); ?><?php $fh_flash_link = Admin_Workbook::flash_link(); if ( $fh_flash_link ) : ?> <a href="<?php echo esc_url( (string) $fh_flash_link['url'] ); ?>"><?php echo esc_html( (string) $fh_flash_link['text'] ); ?></a><?php endif; ?></div>
 <?php endif; ?>

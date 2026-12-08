@@ -36,6 +36,63 @@ the species list. The one view that is about WooCommerce — *Stats → Real
 sales* — reads its order tables when they are there and says so plainly
 when they are not.
 
+## A loss and the shop's stock (0.46.31, `Loss_Stock`)
+
+One switch in Settings, **off after the update**: *When a fish is recorded
+as lost, also lower the shop's stock for it*. While it is off every screen
+reads as in 0.46.30, except one line: a loss of a fish promised to a paid
+order now names the order that is short ("Order #34209 is now 1 fish
+short — open a Lost Fish case"), on the phone and on the Fish groups tab.
+
+With it on, every way a loss is recorded lowers the shop's stock of that
+fish and size — the phone's "−1 lost", "Lost…" and the voice command
+(`Front_Desk::act_loss_or_sold()`), the Fish groups tab's "Lost"
+(`Admin::stay_loss()`), and fish dead on arrival at a fish order's
+check-in (`Orders::check_in()`, the check-in button only; never the
+workbook import). Never from the event hook: an Undo is written as a loss
+with a negative number. A recount, a move and a fish shipped by hand never
+change the stock.
+
+The rule (`Loss_Stock::decide()`, pure):
+
+- The stock row is the size's own when the size counts its own stock,
+  else the product's (`pick_row()`); the product's row leaves out sizes
+  that count their own (`row_groups()`) — never counted twice. No row for
+  the size, no stock count, a product in the Trash, no product: nothing
+  changes, and the message says which. Not published: lowered, "(not
+  published yet)".
+- What the tanks cover (`cover()`): per group, the fish alive less what
+  is promised (orders, holds by hand, unpaid invoices), and every promise
+  a group holds beyond its fish alive taken off the free fish elsewhere —
+  over every tank of that fish and size, so a promised fish that died
+  takes a free fish elsewhere and the shop stops selling that one.
+- Spa fish count only when the shop already sells more than the Clean
+  Room covers (selling ahead): then Clean Room and Spa together.
+- lower = max(0, min(lost, stock, stock − cover after the loss)); worked
+  out again under a per-product lock (an option `fishotel_cr_stock_lock_<id>`,
+  30 s, never the Reserve lock) from a fresh read of the stock and the
+  tanks. Busy: nothing, and said so. Reserving off or the holds not
+  readable (`Reserve_Shop::counts_read()`): nothing, and said so.
+- Written with `wc_update_product_stock()`; noted on the product
+  (`_fh_stock_notes`, the cancelled-invoice box, entries `from: loss`:
+  "Stock −1 (2 → 1): 1 × Blue Test Tang lost in Tank 121 (12-08-26,
+  Pat)"); the product's page cache cleared (`Page_Purge::product()`);
+  remembered by the loss's event id (`fishotel_cleanroom_loss_stock`, not
+  autoloaded, the last 300).
+- Undo (`after_undo()`, the phone's and the History tab's): gives back
+  `min(taken, cover now − stock now)`, once; says so when it gives back
+  less ("left at 2: the shop already sells as many as the tanks have").
+
+While the switch is on the stock box (Fish groups tab, product screen)
+counts the same way (`Reserve::stock_warnings( …, true )`). The Fish
+groups tab shows the words after its reload (a notice, with a link to
+Lost Fish when an order is short); the History tab shows its Undo's.
+The cancelled-invoice "may have been sold" words add "If a fish died, the
+product's stock changes say so." while the switch is on. Without the
+Invoices section the product gets its own "Stock changes" box.
+
+Tests: `tests/loss-stock-test.php`.
+
 ## The words people read (0.46.30)
 
 Since 0.46.30 every screen says what it means in plain words, and every

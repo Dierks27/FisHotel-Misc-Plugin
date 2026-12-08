@@ -2168,6 +2168,28 @@ class Reserve_Shop {
 	}
 
 	/**
+	 * counts_with_holds(), and whether reading the holds failed (the
+	 * orders, the holds by hand or the unpaid invoices) — so a caller that
+	 * would change something can change nothing instead (offer()'s rule:
+	 * never "every fish is free" on a failed read).
+	 *
+	 * @param object $store    Store or stand-in.
+	 * @param array  $settings Settings.
+	 * @param int[]  $stay_ids The groups.
+	 * @return array{counts: array, failed: bool}
+	 */
+	public static function counts_read( $store, array $settings, array $stay_ids ) {
+		self::$read_failed = false;
+		$counts            = self::counts_with_holds( $store, $settings, array_map( 'intval', $stay_ids ) );
+		$failed            = self::$read_failed;
+		self::$read_failed = false;
+		return array(
+			'counts' => $failed ? array() : $counts,
+			'failed' => $failed,
+		);
+	}
+
+	/**
 	 * The shop's customers whose name or e-mail holds a search text (at
 	 * most 10) — what "Reserve…" offers under "For whom?".
 	 *
@@ -2758,9 +2780,10 @@ class Reserve_Shop {
 	 * variation that counts its own (by its size).
 	 *
 	 * @param int[] $product_ids Product ids (at most 200 are read).
-	 * @return array[] product_id, size_slug, label, stock.
+	 * @param bool  $with_target Also say where the stock is written (target_id: the product, or the size).
+	 * @return array[] product_id, size_slug, label, stock (and target_id).
 	 */
-	public static function stock_rows( array $product_ids ) {
+	public static function stock_rows( array $product_ids, $with_target = false ) {
 		if ( ! function_exists( 'wc_get_product' ) ) {
 			return array();
 		}
@@ -2778,7 +2801,7 @@ class Reserve_Shop {
 						'size_slug'  => '',
 						'label'      => $name,
 						'stock'      => (int) $product->get_stock_quantity(),
-					);
+					) + ( $with_target ? array( 'target_id' => $id ) : array() );
 				}
 				if ( ! method_exists( $product, 'is_type' ) || ! $product->is_type( 'variable' ) ) {
 					continue;
@@ -2805,7 +2828,7 @@ class Reserve_Shop {
 						'size_slug'  => Sizes::slug( $size ),
 						'label'      => $name . ' · ' . Ship_Lines::size_name( (string) $key, $size ),
 						'stock'      => (int) $variation->get_stock_quantity(),
-					);
+					) + ( $with_target ? array( 'target_id' => (int) $child ) : array() );
 				}
 			} catch ( \Throwable $e ) {
 				continue;
@@ -2830,7 +2853,10 @@ class Reserve_Shop {
 		}
 		try {
 			$counts = self::counts_with_holds( $store, $settings, array_column( $stays, 'id' ) );
-			return Reserve::stock_warnings( self::stock_rows( array_column( $stays, 'product_id' ) ), $stays, $counts );
+			// While "a loss lowers the shop's stock" is on, the box counts as that rule does (Loss_Stock): every
+			// promise of a fish and size over all its tanks, and a size with its own stock never counted again on
+			// the product — so the warning and the click agree. Off: as before.
+			return Reserve::stock_warnings( self::stock_rows( array_column( $stays, 'product_id' ) ), $stays, $counts, Loss_Stock::on( $settings ) );
 		} catch ( \Throwable $e ) {
 			return array();
 		}

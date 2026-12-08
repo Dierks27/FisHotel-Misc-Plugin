@@ -335,6 +335,8 @@ require_once FISHOTEL_MISC_PATH . 'includes/sections/clean-room/class-holds.php'
 require_once FISHOTEL_MISC_PATH . 'includes/sections/clean-room/class-feeding.php';
 require_once FISHOTEL_MISC_PATH . 'includes/sections/clean-room/class-ship-lines.php';
 require_once FISHOTEL_MISC_PATH . 'includes/sections/clean-room/class-reserve-shop.php';
+require_once FISHOTEL_MISC_PATH . 'includes/sections/clean-room/class-loss-stock.php';
+require_once FISHOTEL_MISC_PATH . 'includes/sections/clean-room/class-loss-stock-shop.php';
 require_once FISHOTEL_MISC_PATH . 'includes/class-page-purge.php';
 require_once FISHOTEL_MISC_PATH . 'includes/sections/clean-room/class-public-facts.php';
 require_once FISHOTEL_MISC_PATH . 'includes/sections/clean-room/class-public-store.php';
