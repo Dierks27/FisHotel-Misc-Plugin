@@ -280,6 +280,14 @@ if ( function_exists( 'fishotel_cleanroom_line_tanks' ) && method_exists( Clean_
 	}
 	$fh_memo->setValue( null, array( 'summary' => array( 'already' => 'read' ) ) );
 	check_same( 'the day\'s count asked twice in one request: the first answer, nothing read again', array( 'already' => 'read' ), Clean_Room::todo_summary() );
+	// line_tanks_reset() forgets the room it read as well, so the next count reads the room again.
+	$fh_room = new \ReflectionProperty( Clean_Room::class, 'today_room' );
+	if ( PHP_VERSION_ID < 80100 ) {
+		$fh_room->setAccessible( true );
+	}
+	$fh_room->setValue( null, array( 'read' => 'before the reset' ) );
+	Clean_Room::line_tanks_reset();
+	check_same( 'line_tanks_reset(): the stored room and the stored count are both forgotten (the next count reads the room again)', array( null, array() ), array( $fh_room->getValue(), $fh_memo->getValue() ) );
 	Clean_Room::line_tanks_reset();
 	$booted->setValue( null, $was_booted );
 	unset( $GLOBALS['fh_options']['fishotel_cleanroom_settings'] );

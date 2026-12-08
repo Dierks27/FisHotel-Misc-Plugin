@@ -122,6 +122,7 @@ fishotel-misc-plugin/
 ├── tests/layout-test.php           # The menu order and the Dashboard's headings
 ├── tests/hook-callbacks-test.php   # Every hook / menu / REST callback names a method that exists
 ├── tests/versions-test.php         # The FisHotel versions card and its warnings
+├── tests/version-header-test.php   # The header Version equals FISHOTEL_MISC_VERSION
 ├── tests/dates-test.php            # US dates: format, typed dates, impossible dates, time zones, midnight, daylight saving
 ├── tests/dates-screens-test.php    # Every screen that shows a stored date uses the helper; what programs read stays YYYY-MM-DD
 └── README.md
