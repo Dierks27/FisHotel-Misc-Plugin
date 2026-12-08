@@ -90,7 +90,7 @@ The rule (`Loss_Stock::decide()`, pure):
   `min(taken, cover now − stock now)`, once (marked given under the lock,
   so a busy moment can be tried again); nothing for a product now in the
   Trash; says so when it gives back less ("left at 2: the shop already
-  sells all 2 free fish — 2 more are sold, held or on an invoice").
+  sells the 2 free fish; the other 2 are sold, held or on an invoice").
 
 While the switch is on the stock box (Fish groups tab, product screen)
 counts the same way (`Reserve::stock_warnings( …, true )`). The Fish

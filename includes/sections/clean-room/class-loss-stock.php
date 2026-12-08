@@ -1009,11 +1009,16 @@ class Loss_Stock {
 					}
 					$rest = max( 0, $alive - $cap );
 					if ( $rest > 0 ) {
+						$why = $cap > 0
+							/* translators: 1: free fish, 2: fish sold, held or on an invoice */
+							? sprintf( _n( 'the shop already sells the %1$d free fish; the other %2$d is sold, held or on an invoice', 'the shop already sells the %1$d free fish; the other %2$d are sold, held or on an invoice', $rest, 'fishotel-misc-plugin' ), (int) $cap, $rest )
+							/* translators: %d: fish sold, held or on an invoice */
+							: sprintf( _n( 'no fish is free — the %d left is sold, held or on an invoice', 'no fish is free — the %d left are sold, held or on an invoice', $rest, 'fishotel-misc-plugin' ), $rest );
 						return $phone
-							/* translators: 1: stock now, 2: free fish, 3: fish sold, held or on an invoice */
-							? sprintf( __( 'shop stock left at %1$d: the shop already sells all %2$d free fish — %3$d more are sold, held or on an invoice', 'fishotel-misc-plugin' ), (int) $stock, (int) $cap, $rest )
-							/* translators: 1: product (and size), 2: stock now, 3: free fish, 4: fish sold, held or on an invoice */
-							: sprintf( __( 'Shop stock for %1$s left at %2$d: the shop already sells all %3$d free fish — %4$d more are sold, held or on an invoice', 'fishotel-misc-plugin' ), $label, (int) $stock, (int) $cap, $rest );
+							/* translators: 1: stock now, 2: why */
+							? sprintf( __( 'shop stock left at %1$d: %2$s', 'fishotel-misc-plugin' ), (int) $stock, $why )
+							/* translators: 1: product (and size), 2: stock now, 3: why */
+							: sprintf( __( 'Shop stock for %1$s left at %2$d: %3$s', 'fishotel-misc-plugin' ), $label, (int) $stock, $why );
 					}
 					return $phone
 						/* translators: %d: stock now */

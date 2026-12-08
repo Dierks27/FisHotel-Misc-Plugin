@@ -248,7 +248,7 @@ check( 'lowered 2 → 1', 1 === $shop->stock[12] );
 $shop->stock[12] = 2; // The owner set it by hand.
 $event = $store->event( $r['event_ids'][0] );
 $out   = Admin::stay_undo( $store, $store->stay( $g, $today, $on ), $event, array( 'actor_id' => 1, 'source' => 'manual', 'event_at' => gmdate( 'Y-m-d H:i:s' ) ), $today, $on );
-check_same( 'the History tab\'s words', 'Undone. The history keeps both the entry and its undo. Shop stock for Blue Test Tang left at 2: the shop already sells all 2 free fish — 2 more are sold, held or on an invoice.', $out['message'] ?? json_encode( $out ) );
+check_same( 'the History tab\'s words', 'Undone. The history keeps both the entry and its undo. Shop stock for Blue Test Tang left at 2: the shop already sells the 2 free fish; the other 2 are sold, held or on an invoice.', $out['message'] ?? json_encode( $out ) );
 check( 'nothing raised', 1 === count( $shop->writes ) && 2 === $shop->stock[12] );
 check( 'shown after the reload', true === ( $out['flash'] ?? null ) );
 
@@ -555,6 +555,12 @@ $shop->products[12]['status'] = 'trash';
 $u = fh_undo( $store, 121, $r['event_ids'], $on );
 check_same( 'the product went to the Trash since: nothing raised, said', 'Undone · Shop stock not changed: Blue Test Tang is in the Trash', $u['message'] ?? json_encode( $u ) );
 check( 'no increase', 1 === count( $shop->writes ) );
+list( $store, $shop ) = fh_world( 1 );
+$g = fh_group( $store, 121, 1 );
+$r = fh_lose( $store, 121, $g, $on ); // 1 → 0.
+$shop->counts = array( $g => array( 'qty' => 1, 'orders' => array( '34209' ), 'holds' => array() ) ); // An order took that fish since.
+$u = fh_undo( $store, 121, $r['event_ids'], $on );
+check_same( 'nothing free and one fish left that is sold: plain words, no "all 0 free fish"', 'Undone · shop stock left at 0: no fish is free — the 1 left is sold, held or on an invoice', $u['message'] ?? json_encode( $u ) );
 
 echo "24. A group with no size, a product that counts stock only by size: plain words\n";
 check_same( 'no size', 'Shop stock not changed: Blue Test Tang counts stock only by size, and this fish has no size — change it by hand', Loss_Stock::why_words( array( 'why' => 'no_size', 'stock' => 0, 'cap' => 0 ), array( 'product' => array( 'name' => 'Blue Test Tang' ), 'size_label' => '' ) ) );
