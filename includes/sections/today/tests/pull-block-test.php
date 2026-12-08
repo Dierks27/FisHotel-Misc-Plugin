@@ -104,7 +104,7 @@ $hero_at = strpos( $html, 'fh-today-hero' );
 $tabs_at = strpos( $html, 'fh-today-tabs' );
 check( 'the page has the Pull today block', false !== $pull_at );
 check( '… as the first block: under the tabs, above the day\'s headline and everything else', false !== $pull_at && false !== $hero_at && $tabs_at < $pull_at && $pull_at < $hero_at, 'pull ' . var_export( $pull_at, true ) . ', headline ' . var_export( $hero_at, true ) );
-check( '… titled Take out today, as the list it opens is headed on the To do tab (0.46.30\'s words)', false !== strpos( $html, '>Take out today<' ) && false === strpos( $html, 'Pull today' ) );
+check( '… titled Pull today, as the list it opens is headed on the To do tab', false !== strpos( $html, '>Pull today<' ) && false === stripos( $html, 'Take out today' ) );
 check( '… with the count', false !== strpos( $html, '8 fish from 3 tanks for 3 boxes' ) );
 check( '… how many are not shipped yet', false !== strpos( $html, '6 not shipped yet' ) );
 check( '… the fish with no known tank', false !== strpos( $html, '1 fish has no known tank' ) );

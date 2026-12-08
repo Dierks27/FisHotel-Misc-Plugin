@@ -71,7 +71,7 @@ $fh_pick_form = static function ( $op, $order, $ref, $from, array $choices, $lab
 ?>
 <section class="fh-cr-todo-block fh-cr-pull" id="<?php echo esc_attr( \FisHotel\Misc\Sections\Clean_Room\Todo::PULL_ANCHOR ); ?>">
 	<header class="fh-cr-todo-block__head">
-		<h2><?php esc_html_e( 'Take out today (fish that ship today)', 'fishotel-misc-plugin' ); ?></h2>
+		<h2><?php esc_html_e( 'Pull today (fish that ship today)', 'fishotel-misc-plugin' ); ?></h2>
 		<?php if ( $fh_pull && '' !== (string) ( $fh_pull['count_text'] ?? '' ) ) : ?>
 			<span class="fh-cr-building__meta"><?php echo esc_html( $fh_pull['count_text'] ); ?></span>
 		<?php endif; ?>

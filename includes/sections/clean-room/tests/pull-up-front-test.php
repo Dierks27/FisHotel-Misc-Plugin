@@ -445,14 +445,17 @@ function fh_render_todo( array $list ) {
 fh_fresh();
 $list = Front_Desk::todo_screen( $store->room( $today, $settings, $protocols )['todo'] );
 $html = fh_render_todo( $list );
-$pull_at = strpos( $html, '<h2>Take out today (fish that ship today)</h2>' );
+$pull_at = strpos( $html, '<h2>Pull today (fish that ship today)</h2>' );
 $top_at  = strpos( $html, 'fh-cr-todo-top' );
 $tabs_at = strpos( $html, 'fh-cr-tabs' );
 check( 'the To do tab has Pull today', false !== $pull_at );
 check( '… as its first block: above the count of things to do and every water system', false !== $pull_at && false !== $top_at && $pull_at < $top_at, 'pull at ' . var_export( $pull_at, true ) . ', count at ' . var_export( $top_at, true ) );
 check( '… under the tabs', false !== $tabs_at && false !== $pull_at && $tabs_at < $pull_at );
-check_same( '… once', 1, substr_count( $html, '<h2>Take out today (fish that ship today)</h2>' ) );
+check_same( '… once', 1, substr_count( $html, '<h2>Pull today (fish that ship today)</h2>' ) );
 check_contains( '… with the anchor the Today button opens', 'id="fh-pull-today"', $html );
+check( '… named Pull today, as on the Today page and the phone — never "Take out today"', false === stripos( $html, 'Take out today' ) );
+check_same( 'the phone\'s To do tab names the same list Pull today', 'Pull today', Front_Desk::i18n()['pullToday'] );
+check( '… and its fallback words say Pull today too', false !== strpos( (string) file_get_contents( FISHOTEL_MISC_PATH . 'includes/sections/clean-room/js/front-desk.js' ), "t('pullToday', 'Pull today')" ) );
 check_contains( '… its words and buttons as they were (0.46.30\'s words)', 'Taken from a different tank', $html );
 check_contains( '… its rows as they were', '2 × Test Tang Medium (#1301)', $html );
 
@@ -462,7 +465,7 @@ $o2->set_status( 'cancelled' );
 fh_fresh();
 $list    = Front_Desk::todo_screen( $store->room( $today, $settings, $protocols )['todo'] );
 $html    = fh_render_todo( $list );
-$pull_at = strpos( $html, '<h2>Take out today (fish that ship today)</h2>' );
+$pull_at = strpos( $html, '<h2>Pull today (fish that ship today)</h2>' );
 $top_at  = strpos( $html, 'fh-cr-todo-top' );
 check( 'a day with nothing to pull: not moved up — the count of things to do comes first', false === $pull_at || ( false !== $top_at && $top_at < $pull_at ) );
 

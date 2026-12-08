@@ -4244,7 +4244,7 @@
 	function pullBlock(pull, lostText) {
 		var node = el('div', { class: 'fh-fd-todo-block fh-fd-pull' }, [
 			el('div', { class: 'fh-fd-todo-block__head' }, [
-				el('span', { class: 'fh-fd-todo-block__title', text: t('pullToday', 'Take out today') }),
+				el('span', { class: 'fh-fd-todo-block__title', text: t('pullToday', 'Pull today') }),
 				el('small', { text: pull.count_text || '' })
 			])
 		]);

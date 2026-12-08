@@ -261,7 +261,7 @@ class Front_Desk {
 			'lostOne'     => __( '−1 lost', 'fishotel-misc-plugin' ),
 			'shipped'     => __( 'Shipped', 'fishotel-misc-plugin' ),
 			// Reserved → Pull today → Shipped (the day's list).
-			'pullToday'   => __( 'Take out today', 'fishotel-misc-plugin' ),
+			'pullToday'   => __( 'Pull today', 'fishotel-misc-plugin' ),
 			'tankCap'     => __( 'Tank %d', 'fishotel-misc-plugin' ),
 			'shippedWord' => __( 'Shipped', 'fishotel-misc-plugin' ),
 			'pullNothing' => __( 'No fish ship today.', 'fishotel-misc-plugin' ),

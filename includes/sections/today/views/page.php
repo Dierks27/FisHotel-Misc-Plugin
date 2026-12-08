@@ -63,7 +63,7 @@ if ( empty( $fh_columns['tracking'] ) ) {
 	<?php if ( $fh_pull ) : ?>
 		<section class="fh-today-pull<?php echo $fh_pull['done'] ? ' is-done' : ''; ?>">
 			<div class="fh-today-pull__body">
-				<h2 class="fh-today-pull__title"><?php esc_html_e( 'Take out today', 'fishotel-misc-plugin' ); ?></h2>
+				<h2 class="fh-today-pull__title"><?php esc_html_e( 'Pull today', 'fishotel-misc-plugin' ); ?></h2>
 				<p class="fh-today-pull__count"><?php echo esc_html( $fh_pull['text'] ); ?></p>
 				<?php if ( '' !== $fh_pull['left_text'] ) : ?>
 					<p class="fh-today-pull__left"><?php echo esc_html( $fh_pull['left_text'] ); ?></p>

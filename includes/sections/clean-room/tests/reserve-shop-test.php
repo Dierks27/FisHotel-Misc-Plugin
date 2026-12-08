@@ -402,7 +402,7 @@ $list         = Front_Desk::todo_screen( $store->room( $today, $settings, $proto
 ob_start();
 include FISHOTEL_MISC_PATH . 'includes/sections/clean-room/views/todo.php';
 $html = (string) ob_get_clean();
-check_contains( 'the To do tab has the Pull today block', '<h2>Take out today (fish that ship today)</h2>', $html );
+check_contains( 'the To do tab has the Pull today block', '<h2>Pull today (fish that ship today)</h2>', $html );
 check_contains( '… a tank with its fish and order', '2 × Test Tang Medium (#1234)', $html );
 check_contains( '… a line out of its tank reads Shipped', '<em>Shipped</em>', $html );
 check_contains( '… each row offers "Taken from a different tank"', 'Taken from a different tank', $html );

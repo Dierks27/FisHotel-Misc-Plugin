@@ -171,14 +171,14 @@ is not used for the line itself; its bar says what kind of line it is, and
 the small links beside it keep their accent). On a phone the orders table
 scrolls inside its own box, so the page never scrolls sideways (0.46.30).
 
-## Take out today block (0.46.28.1; its words since 0.46.30)
+## Pull today block (0.46.28.1)
 
 On a day with fish to take out of the tanks, the **first block of the page**
-(under the tabs, above the day's headline) is **Take out today** — the
-same name as the list it opens, which the To do tab heads "Take out today
-(fish that ship today)" (0.46.28.1 called both "Pull today"):
+(under the tabs, above the day's headline) is **Pull today** — the
+same name as the list it opens, which the To do tab heads "Pull today
+(fish that ship today)":
 
-> **Take out today** · 8 fish from 3 tanks for 3 boxes · 6 not shipped yet ·
+> **Pull today** · 8 fish from 3 tanks for 3 boxes · 6 not shipped yet ·
 > 1 fish has no known tank. Open the list and, under "It is in a tank
 > already", pick its tank. · [Open the list →]
 
@@ -197,7 +197,7 @@ is full width and a thumb high. Nothing is written.
 
 ## Filters
 
-- `fishotel_today_pull( null )` — the Take out today block (see above):
+- `fishotel_today_pull( null )` — the Pull today block (see above):
   `{ fish, tanks, boxes, left, unknown, text, left_text, unknown_text, url }`
   or null.
 

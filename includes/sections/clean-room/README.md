@@ -3801,8 +3801,7 @@ so the fish gets the bag of its group's size.
 ### Pull today up front (0.46.28.1)
 
 **On the To do tab**, on a day with fish to pull (`Reserve::pull()` has
-fish), *Pull today* — headed **Take out today (fish that ship today)** since
-0.46.30 — is the **first block** of the tab — under the tabs,
+fish), *Pull today* — headed **Pull today (fish that ship today)** — is the **first block** of the tab — under the tabs,
 above the count of things to do, the copper flags and every water system.
 Its words, rows and buttons are exactly as before; the block carries the
 id `fh-pull-today` (`Todo::PULL_ANCHOR`) so a link can open it directly. On
@@ -3823,7 +3822,7 @@ has no known tank. Open the list and, under "It is in a tank
 already", pick its tank." / '') and `url` (the To do tab + `#fh-pull-today`). The Today page
 reads it through `apply_filters( 'fishotel_today_pull', null )`
 (`Clean_Room::filter_today_pull()`: null for a user without the To do
-tab's capability, `manage_woocommerce`). The Today page heads its block **Take out today**, with one
+tab's capability, `manage_woocommerce`). The Today page heads its block **Pull today**, with one
 button, **Open the list**. The To do count is worked out
 once per request (`todo_summary()` keeps it): the Today page's line and
 its block share one read.
