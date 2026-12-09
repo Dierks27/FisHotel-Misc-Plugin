@@ -176,6 +176,7 @@ namespace FisHotel\Misc\Sections\Shop_App {
 			require_once __DIR__ . '/class-gate.php';
 			require_once __DIR__ . '/class-saves.php';
 			require_once __DIR__ . '/class-app.php';
+			require_once __DIR__ . '/class-screens.php';
 		}
 
 		/**
@@ -198,6 +199,8 @@ namespace FisHotel\Misc\Sections\Shop_App {
 			Gate::init();
 			App::init();
 			People::init();
+			// The Today and Board screens: two read-only admin-ajax actions (nothing is read until one is asked).
+			Screens::init();
 
 			if ( is_admin() ) {
 				require_once __DIR__ . '/class-admin.php';

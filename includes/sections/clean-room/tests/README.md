@@ -89,6 +89,7 @@ php  includes/sections/clean-room/tests/public-facts-test.php
 php  includes/sections/clean-room/tests/public-store-test.php
 php  includes/sections/clean-room/tests/line-dates-test.php
 php  includes/sections/clean-room/tests/past-due-test.php
+php  includes/sections/clean-room/tests/app-board-test.php
 php  includes/sections/clean-room/tests/ready-rule-test.php
 php  includes/sections/clean-room/tests/ready-review-test.php
 node includes/sections/clean-room/tests/past-due.test.js
@@ -2518,3 +2519,9 @@ walks the new words.
     in QT" chip. Nothing a person reads says "release", "sale date",
     "cleared" or "check-in date"; the Clean Room means only the room of
     observation tanks.
+
+- **app-board-test.php** — the Shop App's Board screen (0.46.31,
+  `App_Board`) against views/board.php rendered from the same room: the
+  same counts, systems, tanks, lines and badges in the same order; no
+  customer's name, order number or wp-admin address; the store asked only
+  to read.

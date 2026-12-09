@@ -54,7 +54,7 @@ $wc_cookie = 'wp_woocommerce_session_abc123';
 
 echo "1. Which requests are shop-floor requests (pure)\n";
 $rules = Gate::rules();
-check( 'by default: the Front Desk page (a tank, the day\'s list, the calculator) and its four AJAX actions, nothing else', 5 === count( $rules ) && 'page' === $rules[0]['type'] && 'fh_front_desk' === $rules[0]['query_var'] && array( 'tank', 'list', 'calc' ) === array_keys( $rules[0]['params'] ) && array( 'fishotel_cleanroom_act', 'fishotel_cleanroom_parse', 'fishotel_cleanroom_suggest', 'fishotel_cleanroom_screen' ) === array_column( array_slice( $rules, 1 ), 'action' ) );
+check( 'by default: the Front Desk page (a tank, the day\'s list, the calculator), its four AJAX actions and the app\'s read-only Board screen (the Today section is off here), nothing else', 6 === count( $rules ) && 'page' === $rules[0]['type'] && 'fh_front_desk' === $rules[0]['query_var'] && array( 'tank', 'list', 'calc' ) === array_keys( $rules[0]['params'] ) && array( 'fishotel_cleanroom_act', 'fishotel_cleanroom_parse', 'fishotel_cleanroom_suggest', 'fishotel_cleanroom_screen', 'fishotel_shopapp_board' ) === array_column( array_slice( $rules, 1 ), 'action' ) );
 
 /**
  * The facts of a request, for classify().
@@ -551,7 +551,7 @@ fh_boot_hooks(
 	}
 );
 
-check( 'the filter adds a page and an AJAX action (a malformed rule is dropped)', 7 === count( Gate::rules() ) );
+check( 'the filter adds a page and an AJAX action (a malformed rule is dropped)', 8 === count( Gate::rules() ) );
 $seen = fh_visit( array( 'uri' => '/?fh_packing=1&box=12', 'cookies' => $jar ) );
 check( 'the added page is a shop-floor request for a shop session', $seen['logged_in'] && $staff === $seen['user'] && ! current_user_can( 'fh_pack_boxes' ) );
 App::intercept();

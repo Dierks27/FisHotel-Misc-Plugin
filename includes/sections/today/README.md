@@ -9,6 +9,10 @@ paperwork or tracking — so a half-finished run can resume where it stopped.
 Nothing here writes to an order. Every column reads what another FisHotel
 plugin already stores on the order.
 
+The Shop App's **Today** screen (0.46.31) shows the same content in the same
+order on a phone, built by `class-app-screen.php` from this section's own
+code (see the Shop App's README, *Today and Board*).
+
 ## The header line
 
 | Situation | Line |

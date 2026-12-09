@@ -326,6 +326,35 @@
 		};
 	}
 
+	/**
+	 * Which overview screen an address asks for: "#today" → 'today',
+	 * "#board" → 'board', anything else → ''.
+	 *
+	 * @param {string} hash location.hash.
+	 * @return {string}
+	 */
+	function screenFromHash(hash) {
+		var m = /^#(today|board)$/.exec(String(hash || ''));
+		return m ? m[1] : '';
+	}
+
+	/**
+	 * An address of THIS site (the same scheme, host and port as the app's
+	 * own address), or '' — never another site, never a script address.
+	 *
+	 * @param {string} url  Address.
+	 * @param {string} base The app's own address.
+	 * @return {string}
+	 */
+	function ownUrl(url, base) {
+		var site = /^(https?:\/\/[^/?#]+)(?:[/?#]|$)/i.exec(String(base || ''));
+		url = String(url || '');
+		if (!site || url.indexOf(site[1] + '/') !== 0) {
+			return '';
+		}
+		return url;
+	}
+
 	var api = {
 		fmt: fmt,
 		clock: clock,
@@ -337,7 +366,9 @@
 		classifyReply: classifyReply,
 		padPress: padPress,
 		deadlineFrom: deadlineFrom,
-		waterToday: waterToday
+		waterToday: waterToday,
+		screenFromHash: screenFromHash,
+		ownUrl: ownUrl
 	};
 
 	root.fhShopAppHelpers = api;
@@ -736,6 +767,10 @@
 			if (state.frontDesk && state.frontDesk.available && urls.label) {
 				actions.push(bigLink(t('openFrontDesk', 'Open the Front Desk with a WordPress login'), urls.label, 'fh-sa-btn--quiet'));
 			}
+			var row = screensRow(); // A WordPress login that may open the Front Desk: Today and Board too.
+			if (row) {
+				actions.push(row);
+			}
 			var install = installButton();
 			if (install) {
 				actions.push(install);
@@ -815,6 +850,10 @@
 
 		function showBuildings() {
 			app.appendChild(scanButton('fh-sa-btn fh-sa-btn--primary fh-sa-btn--scan'));
+			var row = screensRow(); // Today and Board, one tap each.
+			if (row) {
+				app.appendChild(row);
+			}
 			app.appendChild(el('h2', { class: 'fh-sa-h', text: t('pickBuilding', 'Pick a building') }));
 			var any = false;
 			(state.home || []).forEach(function (area) {
@@ -864,6 +903,303 @@
 			app.appendChild(grid);
 		}
 
+		/* ------------------------------------------------------------ */
+		/*  The two overview screens: Today and Board (view only)        */
+		/* ------------------------------------------------------------ */
+
+		var drawn = '';      // Which screen is drawn, for which state: not asked again for nothing.
+		var asking = 0;      // The newest request: an older answer is never drawn over a newer screen.
+
+		function offered(key) {
+			// Only for somebody unlocked, or a WordPress login that may open the Front Desk — whatever a stale state lists.
+			if (!key || !state || !(state.session || state.wpLogin) || !(cfg.screens && cfg.screens[key])) {
+				return false;
+			}
+			return (state.screens || []).some(function (s) { return s && s.key === key; });
+		}
+
+		function own(url) {
+			return ownUrl(url, urls.app);
+		}
+
+		/* The row of big buttons on the home screen: one tap to each screen. */
+		function screensRow() {
+			var list = (state && state.screens || []).filter(function (s) { return s && offered(s.key); });
+			if (!list.length) {
+				return null;
+			}
+			return el('div', { class: 'fh-sa-screens' }, list.map(function (s) {
+				return bigButton(s.label, 'fh-sa-screens__btn fh-sa-screens__btn--' + s.key, function () { root.location.hash = s.key; });
+			}));
+		}
+
+		function goHome() {
+			root.location.hash = '';
+		}
+
+		function showScreen(key) {
+			var mark = key + '~' + signature(state);
+			if (drawn === mark && document.getElementById('fh-sa-screen')) {
+				return; // Already on screen for this state.
+			}
+			drawn = mark;
+			clear();
+			var body = el('div', { class: 'fh-sa-screen__body' }, [el('p', { class: 'fh-sa-loading', text: t('loading', 'Loading…') })]);
+			var screen = el('div', { class: 'fh-sa-screen fh-sa-screen--' + key, id: 'fh-sa-screen' }, [
+				el('div', { class: 'fh-sa-screen__bar' }, [
+					bigButton('‹ ' + t('home', 'Home'), 'fh-sa-btn--quiet fh-sa-btn--back fh-sa-screen__back', goHome),
+					el('h1', { class: 'fh-sa-screen__title', text: key === 'today' ? t('today', 'Today') : t('board', 'Board') }),
+					bigButton(t('refresh', 'Refresh'), 'fh-sa-btn--quiet fh-sa-refresh', function () { load(key, body, true); })
+				]),
+				body
+			]);
+			app.appendChild(screen);
+			load(key, body, false);
+		}
+
+		function load(key, body, fresh) {
+			var mine = ++asking;
+			var fields = { action: cfg.screens[key] };
+			if (fresh) {
+				fields.fresh = '1';
+			}
+			empty(body);
+			body.appendChild(el('p', { class: 'fh-sa-loading', text: t('loading', 'Loading…') }));
+			call(urls.ajax, 'POST', fields).then(function (reply) {
+				if (mine !== asking) {
+					return;
+				}
+				empty(body);
+				if (reply && reply.success && reply.data) {
+					body.appendChild(key === 'today' ? drawToday(reply.data) : drawBoard(reply.data));
+					return;
+				}
+				if (reply === 0) {
+					// WordPress no longer knows the device (the session ran out): the state says what to show.
+					drawn = '';
+					refresh();
+					return;
+				}
+				var words = reply && reply.data && reply.data.code === 'off' ? t('screenOff', 'This screen is not switched on.') : (reply && reply.data && reply.data.message) || t('error', 'Something went wrong. Try again.');
+				body.appendChild(el('div', { class: 'fh-sa-notice' }, [
+					el('p', { class: 'fh-sa-notice__lead', text: words }),
+					bigButton(t('retry', 'Retry'), 'fh-sa-btn--primary', function () { load(key, body, false); })
+				]));
+			}).catch(function () {
+				if (mine !== asking) {
+					return;
+				}
+				empty(body);
+				body.appendChild(el('div', { class: 'fh-sa-notice' }, [
+					el('p', { class: 'fh-sa-notice__lead', text: t('offline', 'No connection.') }),
+					bigButton(t('retry', 'Retry'), 'fh-sa-btn--primary', function () { load(key, body, false); })
+				]));
+			});
+		}
+
+		/* A link of this site, or the words alone. */
+		function linkOrText(link, text, cls) {
+			var href = link && link.url ? own(link.url) : '';
+			return href ? el('a', { class: cls, href: href, text: text }) : el('span', { class: cls, text: text });
+		}
+
+		function drawToday(data) {
+			var out = el('div', { class: 'fh-sa-today' });
+			(data.items || []).forEach(function (item) {
+				var block = null;
+				switch (item.kind) {
+					case 'pull': {
+						var go = item.link && own(item.link.url);
+						block = el('section', { class: 'fh-sa-block fh-sa-pull' + (item.done ? ' is-done' : ''), 'data-kind': 'pull' }, [
+							el('h2', { class: 'fh-sa-pull__title', text: item.title || t('pullToday', 'Pull today') }),
+							el('p', { class: 'fh-sa-pull__count', text: item.text }),
+							item.left ? el('p', { class: 'fh-sa-pull__left', text: item.left }) : null,
+							item.unknown ? el('p', { class: 'fh-sa-pull__unknown', text: item.unknown }) : null,
+							go ? el('a', { class: 'fh-sa-btn fh-sa-btn--primary fh-sa-pull__open', href: go, text: t('openList', 'Open the list') + ' ›' }) : null
+						]);
+						break;
+					}
+					case 'header':
+						block = el('section', { class: 'fh-sa-block fh-sa-hero', 'data-kind': 'header' }, [
+							el('p', { class: 'fh-sa-headline' + (item.shipDay ? ' is-ship-day' : ''), text: item.text }),
+							data.fresh ? el('p', { class: 'fh-sa-fresh', text: data.fresh }) : null
+						]);
+						break;
+					case 'group':
+						block = el('section', { class: 'fh-sa-block fh-sa-group', 'data-kind': 'group', 'data-group': item.group }, [
+							el('h2', { class: 'fh-sa-linehead', text: item.title })
+						].concat((item.lines || []).map(function (line) {
+							return el('div', { class: 'fh-sa-line' + (line.tone ? ' is-' + line.tone : '') }, [
+								linkOrText(line.link, line.text, 'fh-sa-line__text'),
+								line.detail ? el('span', { class: 'fh-sa-line__detail', text: line.detail }) : null,
+								(line.links || []).length ? el('span', { class: 'fh-sa-line__links' }, line.links.map(function (l) {
+									return own(l.url) ? el('a', { class: 'fh-sa-line__link', href: own(l.url), text: l.text }) : null;
+								})) : null
+							]);
+						})));
+						break;
+					case 'date':
+						block = drawDate(item, data.shopFloor);
+						break;
+					case 'more':
+						block = el('section', { class: 'fh-sa-block', 'data-kind': 'more' }, [el('p', { class: 'fh-sa-more', text: item.text })]);
+						break;
+					case 'empty':
+						block = el('section', { class: 'fh-sa-block', 'data-kind': 'empty' }, [el('p', { class: 'fh-sa-empty', text: item.text })]);
+						break;
+				}
+				if (block) {
+					out.appendChild(block);
+				}
+			});
+			return out;
+		}
+
+		function drawDate(item, shopFloor) {
+			var kids = [
+				el('h2', { class: 'fh-sa-date__title' }, [item.title, item.shipsToday ? el('span', { class: 'fh-sa-pill', text: t('shipsToday', 'ships today') }) : null]),
+				el('p', { class: 'fh-sa-date__sub', text: item.sub }),
+				el('div', { class: 'fh-sa-chips' }, (item.chips || []).map(function (chip) {
+					var n = parseInt(chip.n, 10) || 0;
+					return el('span', { class: 'fh-sa-chip' + (chip.tone ? ' fh-sa-chip--' + chip.tone : '') + (chip.tone && n === 0 ? ' is-zero' : '') }, [
+						el('strong', { text: String(n) }),
+						' ' + chip.label
+					]);
+				}))
+			];
+			if (!shopFloor) {
+				if ((item.attention || []).length) {
+					kids.push(el('div', { class: 'fh-sa-attention' }, [
+						el('h3', { class: 'fh-sa-attention__label', text: t('needsAttention', 'Needs attention') }),
+						el('ul', { class: 'fh-sa-attention__list' }, item.attention.map(function (a) {
+							return el('li', {}, [linkOrText(a.link, '#' + a.number, 'fh-sa-attention__order'), ' ', el('span', { text: (a.reasons || []).join(' · ') })]);
+						}))
+					]));
+				} else {
+					kids.push(el('p', { class: 'fh-sa-allclear', text: t('allClear', 'Nothing needs attention for this date.') }));
+				}
+				kids.push(el('ul', { class: 'fh-sa-orders' }, (item.orders || []).map(function (o) {
+					var bits = [];
+					bits.push(linkOrText(o.link, '#' + o.number, 'fh-sa-order__number'));
+					bits.push(el('span', { class: 'fh-sa-order__who', text: [o.customer, o.place].filter(function (x) { return !!x; }).join(' · ') }));
+					var facts = [String(o.fish) + ' ' + (o.fish === 1 ? 'fish' : 'fish')];
+					if (o.dry > 0) {
+						facts.push(fmt(t('dryGoods', '+%d dry'), o.dry));
+					}
+					if (o.status) {
+						facts.push(o.status);
+					}
+					if (o.invoice === false) {
+						facts.push(t('invoiceOpen', 'no invoice'));
+					}
+					if (o.tracking === false) {
+						facts.push(t('trackingOpen', 'no tracking'));
+					}
+					if (o.note) {
+						facts.push(t('customerNote', 'note'));
+					}
+					bits.push(el('span', { class: 'fh-sa-order__facts', text: facts.join(' · ') }));
+					if (o.weather) {
+						bits.push(el('span', { class: 'fh-sa-wx fh-sa-wx--' + o.weather.key, text: o.weather.label + (o.weather.high !== null && o.weather.high !== undefined ? ' · ' + o.weather.high + '°F' : '') + ((o.weather.alerts || []).length ? ' · ' + o.weather.alerts.join(', ') : '') }));
+					}
+					return el('li', { class: 'fh-sa-order' }, bits);
+				})));
+			}
+			return el('section', { class: 'fh-sa-block fh-sa-date' + (item.shipsToday ? ' is-ship-day' : ''), 'data-kind': 'date' }, kids);
+		}
+
+		function drawBoard(data) {
+			var out = el('div', { class: 'fh-sa-board' });
+			if (data.tablesOk === false) {
+				out.appendChild(el('p', { class: 'fh-sa-notice__lead', text: data.message || t('error', 'Something went wrong. Try again.') }));
+				return out;
+			}
+			out.appendChild(el('p', { class: 'fh-sa-board__date', text: data.date || '' }));
+			out.appendChild(el('div', { class: 'fh-sa-counts' }, (data.counts || []).map(function (c) {
+				var kids = c.n === null || c.n === undefined ? [c.label] : [el('strong', { text: String(c.n) }), ' ' + c.label];
+				var cls = 'fh-sa-count' + (c.tone ? ' fh-sa-count--' + c.tone : '');
+				var href = c.open === 'list' ? own(data.listUrl) : '';
+				return href ? el('a', { class: cls, href: href }, kids) : el('span', { class: cls }, kids);
+			})));
+
+			var areas = [];
+			var pills = [];
+			function pick(key) {
+				pills.forEach(function (p) { p.node.classList[p.key === key ? 'add' : 'remove']('is-on'); });
+				areas.forEach(function (a) { a.node.hidden = !!key && a.key !== key; });
+			}
+			var all = { key: '', node: el('button', { type: 'button', class: 'fh-sa-area-pill is-on', text: t('allAreas', 'All'), on: { click: function () { pick(''); } } }) };
+			pills.push(all);
+			(data.filters || []).forEach(function (f) {
+				pills.push({ key: f.key, node: el('button', { type: 'button', class: 'fh-sa-area-pill', text: f.label, on: { click: function () { pick(f.key); } } }) });
+			});
+			out.appendChild(el('div', { class: 'fh-sa-areafilter' }, pills.map(function (p) { return p.node; })));
+
+			(data.areas || []).forEach(function (area) {
+				var node = el('section', { class: 'fh-sa-boardarea', 'data-area': area.key }, [el('h2', { class: 'fh-sa-boardarea__title', text: area.label })]);
+				if (!(area.systems || []).length) {
+					node.appendChild(el('p', { class: 'fh-sa-sub', text: t('noTanksArea', 'Nothing set up here.') }));
+				}
+				(area.systems || []).forEach(function (system) {
+					node.appendChild(el('div', { class: 'fh-sa-system' }, [
+						el('h3', { class: 'fh-sa-system__title', text: system.label }),
+						system.meta ? el('p', { class: 'fh-sa-system__meta', text: system.meta }) : null,
+						system.fast ? el('p', { class: 'fh-sa-system__fast', text: system.fast }) : null,
+						el('div', { class: 'fh-sa-tankgrid' }, (system.tanks || []).map(drawCard))
+					]));
+				});
+				areas.push({ key: area.key, node: node });
+				out.appendChild(node);
+			});
+
+			if ((data.legend || []).length) {
+				out.appendChild(el('details', { class: 'fh-sa-legend' }, [
+					el('summary', { text: t('tagsMean', 'What the tags mean') }),
+					el('ul', {}, data.legend.map(function (l) {
+						return el('li', {}, [el('span', { class: 'fh-sa-badge fh-sa-badge--' + l.key, text: l.label }), ' ' + l.help]);
+					}))
+				]));
+			}
+			return out;
+		}
+
+		function drawCard(tank) {
+			var cls = 'fh-sa-tankcard' + (tank.pastDue ? ' is-pastdue' : '') + (tank.empty ? ' is-empty' : '') + (tank.offline ? ' is-offline' : '');
+			var kids = [
+				el('div', { class: 'fh-sa-tankcard__head' }, [
+					el('span', { class: 'fh-sa-tankcard__number', text: String(tank.number) }),
+					el('span', { class: 'fh-sa-tankcard__size', text: tank.size + (tank.offline ? ' · ' + t('offlineTank', 'offline') : '') })
+				]),
+				tank.name ? el('p', { class: 'fh-sa-tankcard__name', text: tank.name + (tank.day ? ' · ' + tank.day : '') }) : null
+			];
+			if (!(tank.lines || []).length) {
+				kids.push(el('p', { class: 'fh-sa-tankcard__empty', text: t('empty', 'empty') }));
+			} else {
+				kids.push(el('ul', { class: 'fh-sa-fishlist' }, tank.lines.map(function (line) {
+					return el('li', { class: 'fh-sa-fish' }, [
+						el('span', { class: 'fh-sa-fish__name', text: line.species }),
+						el('span', { class: 'fh-sa-fish__facts' }, [
+							line.size ? el('span', { class: 'fh-sa-fish__size', text: line.size }) : null,
+							el('span', { class: 'fh-sa-fish__qty', text: '× ' + line.qty }),
+							line.day ? el('span', { class: 'fh-sa-fish__day', text: line.day }) : null
+						]),
+						el('span', { class: 'fh-sa-fish__tags' }, [
+							el('span', { class: 'fh-sa-badge fh-sa-badge--' + line.badge, text: line.badgeLabel }),
+							line.second ? el('span', { class: 'fh-sa-tag fh-sa-tag--invoiced', text: line.second }) : null,
+							line.unrecorded ? el('span', { class: 'fh-sa-tag fh-sa-tag--muted', text: line.unrecorded }) : null,
+							line.action ? el('span', { class: 'fh-sa-tag fh-sa-tag--action', text: line.action }) : null,
+							line.unknown ? el('span', { class: 'fh-sa-tag fh-sa-tag--warn', text: t('needsId', 'needs identifying') }) : null
+						])
+					]);
+				})));
+			}
+			if (tank.todo) {
+				kids.push(el('p', { class: 'fh-sa-tankcard__todo', text: tank.todo }));
+			}
+			var href = own(tank.url);
+			return href ? el('a', { class: cls, href: href }, kids) : el('div', { class: cls }, kids);
+		}
+
 		function render(next) {
 			state = next;
 			// The open building is looked up again in what just arrived: a
@@ -884,6 +1220,12 @@
 				notice([t('needsHttps', 'The Shop App needs HTTPS.')]);
 				return;
 			}
+			var want = screenFromHash(root.location.hash);
+			if (want && !wantTank && offered(want)) {
+				showScreen(want);
+				return;
+			}
+			drawn = '';
 			if (!state.enrolled) {
 				showNotEnrolled();
 				return;
@@ -956,6 +1298,14 @@
 		root.addEventListener('pageshow', function (e) {
 			if (e.persisted) {
 				refresh();
+			}
+		});
+
+		// #today / #board: one of the two overview screens; Back on the phone (or Home) returns.
+		root.addEventListener('hashchange', function () {
+			if (state) {
+				render(state);
+				root.scrollTo(0, 0);
 			}
 		});
 

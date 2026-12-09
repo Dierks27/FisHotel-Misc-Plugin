@@ -163,6 +163,11 @@ class Gate {
 			}
 		}
 
+		// The app's own Today and Board screens: one read-only POST each, while their section is on.
+		foreach ( Screens::rules() as $rule ) {
+			$rules[] = $rule;
+		}
+
 		/**
 		 * Filters the requests a shop session is recognised on. Add a
 		 * rule for a shop-floor screen of your own; the session is then

@@ -1,0 +1,402 @@
+/**
+ * The app's two overview screens in js/app.js — Today and Board.
+ *
+ * The script is loaded into a small stand-in page (a document that can
+ * make elements, a fetch that answers as the test says, an address whose
+ * #hash the test moves) and driven:
+ *
+ *   - the home screen has two big buttons, Today and Board, near the top,
+ *     when the state offers them (and none when it does not);
+ *   - one tap opens the screen: ONE POST to admin-ajax.php with the app's
+ *     header and the screen's action, nothing in the address;
+ *   - Today draws the blocks in the order the server sent them (Pull
+ *     today, the ship-day line, the headings and their lines, the dates,
+ *     "Further out"); a line opens its link only when it is an address of
+ *     this site;
+ *   - Board draws the counts row, an Area filter, the systems and their
+ *     tank cards — each card one tap to the app's own tank screen — with
+ *     the badges as the server named them; the filter hides the other areas
+ *     without asking the server again;
+ *   - every value is drawn as text: markup in a fish's or a person's name
+ *     is shown, never run;
+ *   - Refresh asks again (fresh=1); Back goes home; with no connection the
+ *     screen says so and offers Retry; a screen the state does not offer is
+ *     never opened.
+ *
+ * Run from the plugin root:
+ *   node includes/sections/shop-app/tests/screens.test.js
+ *
+ * @package FisHotel\Misc\Sections\Shop_App
+ */
+
+'use strict';
+
+const path = require('path');
+const nodeCrypto = require('crypto');
+
+const FILE = path.join(__dirname, '..', 'js', 'app.js');
+const SCANNER = path.join(__dirname, '..', 'js', 'scanner.js');
+const SITE = 'https://shop.example.test';
+const AJAX = SITE + '/wp-admin/admin-ajax.php';
+
+let failures = 0;
+let checks = 0;
+function check(label, condition, detail) {
+	checks++;
+	if (condition) {
+		console.log('  ok   ' + label);
+		return;
+	}
+	failures++;
+	console.log('  FAIL ' + label + (detail !== undefined ? '\n       ' + (typeof detail === 'string' ? detail : JSON.stringify(detail)) : ''));
+}
+
+/* A stand-in page. */
+function makeDocument() {
+	const doc = {
+		hidden: false,
+		listeners: {},
+		byId: {},
+		createElement(tag) {
+			const node = {
+				tag: tag,
+				children: [],
+				parentNode: null,
+				attrs: {},
+				listeners: {},
+				style: {},
+				className: '',
+				textContent: '',
+				hidden: false,
+				disabled: false,
+				value: '',
+				classes: new Set(),
+				setAttribute(k, v) { this.attrs[k] = String(v); if (k === 'id') { doc.byId[v] = this; } },
+				getAttribute(k) { return Object.prototype.hasOwnProperty.call(this.attrs, k) ? this.attrs[k] : null; },
+				removeAttribute(k) { delete this.attrs[k]; },
+				addEventListener(type, fn) { (this.listeners[type] = this.listeners[type] || []).push(fn); },
+				removeEventListener() {},
+				appendChild(child) { if (child.parentNode) { child.parentNode.removeChild(child); } child.parentNode = this; this.children.push(child); return child; },
+				insertBefore(child, ref) { child.parentNode = this; if (!ref) { this.children.push(child); return child; } const i = this.children.indexOf(ref); this.children.splice(i < 0 ? 0 : i, 0, child); return child; },
+				removeChild(child) { this.children = this.children.filter((c) => c !== child); child.parentNode = null; return child; },
+				get firstChild() { return this.children[0] || null; },
+				get nextSibling() { const p = this.parentNode; return p ? (p.children[p.children.indexOf(this) + 1] || null) : null; },
+				get isConnected() { let n = this; while (n) { if (n === doc.body) { return true; } n = n.parentNode; } return false; }
+			};
+			node.classList = {
+				add(c) { node.classes.add(c); },
+				remove(c) { node.classes.delete(c); },
+				toggle(c, on) { if (on === undefined ? !node.classes.has(c) : on) { node.classes.add(c); } else { node.classes.delete(c); } },
+				contains(c) { return node.classes.has(c) || node.className.split(' ').indexOf(c) !== -1; }
+			};
+			// innerHTML is never to be used: a stand-in that remembers it was.
+			Object.defineProperty(node, 'innerHTML', { set(v) { doc.html.push(String(v)); }, get() { return ''; } });
+			return node;
+		},
+		createTextNode(text) { return { tag: '#text', textContent: String(text), children: [], parentNode: null, classes: new Set(), className: '' }; },
+		addEventListener(type, fn) { (this.listeners[type] = this.listeners[type] || []).push(fn); },
+		removeEventListener() {},
+		getElementById(id) { return this.byId[id] || null; },
+		dispatchEvent() { return true; },
+		html: []
+	};
+	doc.body = doc.createElement('body');
+	doc.head = doc.createElement('head');
+	return doc;
+}
+
+function has(node, cls) {
+	return (node.className || '').split(' ').indexOf(cls) !== -1 || (node.classes && node.classes.has(cls));
+}
+function findAll(node, cls, out) {
+	out = out || [];
+	(node.children || []).forEach((child) => {
+		if (child.tag !== '#text' && has(child, cls)) {
+			out.push(child);
+		}
+		findAll(child, cls, out);
+	});
+	return out;
+}
+function find(node, cls) {
+	return findAll(node, cls)[0] || null;
+}
+function text(node) {
+	return (node.textContent || '') + (node.children || []).map(text).join('');
+}
+function visible(node) {
+	let n = node;
+	while (n) {
+		if (n.hidden) {
+			return false;
+		}
+		n = n.parentNode;
+	}
+	return true;
+}
+function click(node) {
+	(node.listeners.click || []).forEach((fn) => fn({ preventDefault() {}, stopPropagation() {} }));
+}
+function tags(node, tag, out) {
+	out = out || [];
+	(node.children || []).forEach((child) => {
+		if (child.tag === tag) {
+			out.push(child);
+		}
+		tags(child, tag, out);
+	});
+	return out;
+}
+function reply(status, body) {
+	const res = {
+		status: status,
+		body: typeof body === 'string' ? body : JSON.stringify(body),
+		clone() { return res; },
+		text() { return Promise.resolve(res.body); },
+		json() { return new Promise((resolve) => resolve(JSON.parse(res.body))); }
+	};
+	return res;
+}
+async function settle() {
+	for (let i = 0; i < 12; i++) {
+		await new Promise((resolve) => setImmediate(resolve));
+	}
+}
+
+const URLS = {
+	app: SITE + '/?fh_shop_app=1', state: SITE + '/?fh_shop_app=state', unlock: SITE + '/?fh_shop_app=unlock', lock: SITE + '/?fh_shop_app=lock',
+	sw: SITE + '/?fh_shop_app=sw', swScope: SITE + '/?fh_shop_app=', label: SITE + '/?fh_front_desk=1', ajax: AJAX, admin: SITE + '/wp-admin/'
+};
+const I18N = {
+	title: 'FisHotel Shop', lock: 'Lock', back: 'Back', pickBuilding: 'Pick a building', scan: 'Scan a tank', empty: 'empty', tankCount: '%d tanks',
+	today: 'Today', board: 'Board', refresh: 'Refresh', home: 'Home', allAreas: 'All', loading: 'Loading…', screenOff: 'This screen is not switched on.',
+	pullToday: 'Pull today', openList: 'Open the list', offline: 'No connection.', retry: 'Retry', error: 'Something went wrong. Try again.'
+};
+const APP = { mode: 'app', urls: URLS, header: 'X-FH-Shop-App', labelVar: 'fh_front_desk', i18n: I18N, screens: { today: 'fishotel_shopapp_today', board: 'fishotel_shopapp_board' } };
+const SESSION = { person: 'Sam', account: 'aaaa', started: 1800000000, expires: 1800007200, now: 1800000000, mode: 'last_use', length: 7200 };
+const HOME = [{ label: 'Clean Room', buildings: [{ label: 'Clean Room 1', status: 'active', inQt: 0, tanks: [{ number: 121, size: '20G', empty: false, count: 2 }] }] }];
+const LIVE = { ok: true, https: true, enrolled: true, hasPeople: true, pinLength: 4, lockout: { locked: false, seconds: 0 }, device: { name: 'Shop tablet' }, session: SESSION, frontDesk: { available: true }, wpLogin: null, home: HOME, links: [], screens: [{ key: 'today', label: 'Today' }, { key: 'board', label: 'Board' }] };
+
+const EVIL = '<img src=x onerror=alert(1)>';
+const TODAY = {
+	ok: true, screen: 'today', shopFloor: true, fresh: 'Cached 2 min ago',
+	items: [
+		{ kind: 'pull', title: 'Pull today', text: '8 fish from 3 tanks for 3 boxes', left: '6 not shipped yet', unknown: '1 fish has no known tank', done: false, link: { url: SITE + '/?fh_front_desk=1&list=1', app: true } },
+		{ kind: 'header', text: 'Today, Wed Dec 9 — ship day for Thu Dec 10 delivery · 2 orders · 7 fish', shipDay: true },
+		{ kind: 'group', group: 'fish-room', title: 'Fish room', lines: [
+			{ key: 'clean-room-todo', text: 'Tanks: 3 things to do', detail: '1 copper warning', tone: 'todo', link: { url: SITE + '/?fh_front_desk=1&list=1', app: true }, links: [] },
+			{ key: 'clean-room-pastdue-41', text: 'Action needed: ' + EVIL + ', tank 521', detail: 'Move the fish.', tone: 'bad', link: { url: SITE + '/?fh_front_desk=1&tank=521', app: true }, links: [] },
+			{ key: 'clean-room-pastdue-record', text: 'Action needed: 2 groups have no Finished QT day', detail: '', tone: 'bad', link: null, links: [] },
+			{ key: 'bad-link', text: 'A line pointing away', detail: '', tone: '', link: { url: 'https://elsewhere.example/x', app: false }, links: [] },
+			{ key: 'script-link', text: 'A line with a script address', detail: '', tone: '', link: { url: 'javascript:alert(1)', app: false }, links: [] }
+		] },
+		{ kind: 'date', date: '2026-12-10', title: 'Deliver Thursday, Dec 10', sub: 'Ship Wednesday, Dec 9', shipsToday: true, chips: [{ key: 'orders', label: 'Orders', n: 2, tone: '' }, { key: 'fish', label: 'Fish', n: 7, tone: '' }, { key: 'holds', label: 'Holds', n: 0, tone: 'hold' }], attention: [], orders: [] },
+		{ kind: 'more', text: 'Further out: Mon Dec 14 · 4 orders' }
+	]
+};
+const BOARD = {
+	ok: true, screen: 'board', date: '12-09-26', listUrl: SITE + '/?fh_front_desk=1&list=1',
+	counts: [
+		{ key: 'todo', n: null, label: '3 things to do', tone: 'warn', open: 'list' },
+		{ key: 'in_qt', n: 2, label: 'groups in QT', tone: '' },
+		{ key: 'ready', n: 1, label: 'group ready', tone: 'ready' },
+		{ key: 'live', n: 9, label: 'fish alive', tone: '' }
+	],
+	filters: [{ key: 'clean', label: 'Clean Room' }, { key: 'spa', label: 'Spa' }, { key: 'temp', label: 'Temporary' }],
+	legend: [{ key: 'in_qt', label: 'in QT', help: 'In QT (quarantine)…' }],
+	areas: [
+		{ key: 'clean', label: 'Clean Room', systems: [{ label: 'Clean Room 1', meta: '120 gal system', fast: '', tanks: [
+			{ number: 121, name: '', size: '20G', empty: false, offline: false, pastDue: false, temp: false, todo: 'to do: 1 of 2 left', url: SITE + '/?fh_front_desk=1&tank=121', lines: [
+				{ species: 'Invented Ready Angel', size: '2-3"', qty: 4, day: 'day 40', badge: 'ready', badgeLabel: 'ready', second: 'on invoice (unpaid)', action: '', unrecorded: '' }
+			] },
+			{ number: 122, name: '', size: '20G', empty: true, offline: false, pastDue: false, temp: false, todo: '', url: SITE + '/?fh_front_desk=1&tank=122', lines: [] }
+		] }] },
+		{ key: 'spa', label: 'Spa', systems: [{ label: 'Spa 5', meta: '200 gal system', fast: '', tanks: [
+			{ number: 521, name: '', size: '40G', empty: false, offline: false, pastDue: true, temp: false, todo: '', url: SITE + '/?fh_front_desk=1&tank=521', lines: [
+				{ species: EVIL, size: '', qty: 2, day: 'day 21', badge: 'in_qt', badgeLabel: 'in QT', second: '', action: 'action needed', unrecorded: '' }
+			] }
+		] }] }
+	]
+};
+
+function boot(opts) {
+	opts = opts || {};
+	const doc = makeDocument();
+	const app = doc.createElement('div');
+	app.setAttribute('id', 'fh-sa-app');
+	doc.body.appendChild(app);
+	const page = { doc: doc, app: app, calls: [], listeners: {}, went: [], answer: opts.answer };
+	let hash = opts.hash || '';
+	const location = {
+		protocol: 'https:',
+		host: 'shop.example.test',
+		origin: SITE,
+		search: '',
+		reload() {},
+		replace(url) { page.went.push(url); },
+		get href() { return page.went[page.went.length - 1] || SITE + '/?fh_shop_app=1' + hash; },
+		set href(url) { page.went.push(url); },
+		get hash() { return hash; },
+		set hash(v) {
+			v = String(v);
+			hash = v === '' ? '' : (v.charAt(0) === '#' ? v : '#' + v);
+			(page.listeners.hashchange || []).forEach((fn) => fn({}));
+		}
+	};
+	const win = {
+		fhShopApp: APP,
+		document: doc,
+		location: location,
+		isSecureContext: true,
+		navigator: {},
+		crypto: nodeCrypto.webcrypto,
+		AbortController: AbortController,
+		CustomEvent: class { constructor(type, init) { this.type = type; this.detail = init && init.detail; } },
+		fetch(url, init) {
+			page.calls.push({ url: url, init: init || {} });
+			return page.answer(url, init || {});
+		},
+		setTimeout(fn) { fn(); return 1; },
+		clearTimeout() {},
+		setInterval() { return 0; },
+		clearInterval() {},
+		addEventListener(type, fn) { (page.listeners[type] = page.listeners[type] || []).push(fn); },
+		removeEventListener() {},
+		scrollTo() {}
+	};
+	global.window = win;
+	global.document = doc;
+	delete require.cache[require.resolve(SCANNER)];
+	win.fhShopScanner = require(SCANNER);
+	delete require.cache[require.resolve(FILE)];
+	require(FILE);
+	page.win = win;
+	page.location = location;
+	return page;
+}
+
+function server(state, screens) {
+	return (url, init) => {
+		if (url === URLS.state) {
+			return Promise.resolve(reply(200, state));
+		}
+		if (url === AJAX) {
+			const body = String(init.body || '');
+			if (body.indexOf('action=fishotel_shopapp_today') !== -1 && screens.today) {
+				return screens.today === 'offline' ? Promise.reject(new TypeError('Failed to fetch')) : Promise.resolve(reply(200, { success: true, data: screens.today }));
+			}
+			if (body.indexOf('action=fishotel_shopapp_board') !== -1 && screens.board) {
+				return Promise.resolve(reply(200, { success: true, data: screens.board }));
+			}
+			return Promise.resolve(reply(400, '0'));
+		}
+		return Promise.resolve(reply(400, '0'));
+	};
+}
+
+(async () => {
+	console.log('1. Home: two big buttons, near the top');
+	let page = boot({ answer: server(LIVE, { today: TODAY, board: BOARD }) });
+	await settle();
+	const buttons = () => findAll(page.app, 'fh-sa-screens__btn');
+	check('Today and Board, in that order', buttons().map(text).join() === 'Today,Board', buttons().map(text));
+	const kids = page.app.children;
+	const at = kids.indexOf(find(page.app, 'fh-sa-screens'));
+	check('… right under Scan a tank, above "Pick a building"', at > kids.indexOf(find(page.app, 'fh-sa-btn--scan')) && at < kids.indexOf(findAll(page.app, 'fh-sa-h')[0]));
+	check('… nothing asked of the server for them yet', page.calls.filter((c) => c.url === AJAX).length === 0);
+
+	let off = boot({ answer: server(Object.assign({}, LIVE, { screens: [{ key: 'board', label: 'Board' }] }), { board: BOARD }) });
+	await settle();
+	check('a screen the state does not offer has no button (Today\'s section switched off)', findAll(off.app, 'fh-sa-screens__btn').map(text).join() === 'Board');
+	off = boot({ answer: server(Object.assign({}, LIVE, { screens: [] }), {}) });
+	await settle();
+	check('none offered: no row at all', find(off.app, 'fh-sa-screens') === null);
+	off = boot({ answer: server(Object.assign({}, LIVE, { screens: [{ key: 'board', label: 'Board' }] }), { today: TODAY }), hash: '#today' });
+	await settle();
+	check('an address that asks for a screen that is not offered: home, and the server is not asked', find(off.app, 'fh-sa-who__name') !== null && off.calls.filter((c) => c.url === AJAX).length === 0);
+
+	console.log('\n2. Today');
+	click(buttons()[0]);
+	await settle();
+	const asked = page.calls.filter((c) => c.url === AJAX);
+	check('one tap: ONE POST to admin-ajax.php with the app\'s header, the action, nothing in the address', asked.length === 1 && asked[0].init.method === 'POST' && asked[0].init.headers['X-FH-Shop-App'] === '1' && asked[0].init.body === 'action=fishotel_shopapp_today' && asked[0].url === AJAX);
+	check('the address says #today (Back on the phone goes home)', page.location.hash === '#today');
+	const scr = find(page.app, 'fh-sa-screen');
+	check('the screen is drawn, with its title', scr !== null && text(find(scr, 'fh-sa-screen__title')) === 'Today');
+	const order = findAll(scr, 'fh-sa-block').map((b) => b.attrs['data-kind']);
+	check('the blocks in the order sent: Pull today, the ship-day line, Fish room, the date, Further out', order.join() === 'pull,header,group,date,more', order);
+	const pull = find(scr, 'fh-sa-pull');
+	check('Pull today: its title, count, still to pull, no known tank', /Pull today/.test(text(pull)) && /8 fish from 3 tanks for 3 boxes/.test(text(pull)) && /6 not shipped yet/.test(text(pull)) && /1 fish has no known tank/.test(text(pull)));
+	check('… one button, to the app\'s day\'s list', tags(pull, 'a').length === 1 && tags(pull, 'a')[0].attrs.href === SITE + '/?fh_front_desk=1&list=1' && /Open the list/.test(text(tags(pull, 'a')[0])));
+	check('the ship-day line, marked as a ship day', has(find(scr, 'fh-sa-headline'), 'is-ship-day') && /ship day for Thu Dec 10/.test(text(find(scr, 'fh-sa-headline'))));
+	check('how fresh it is, and a Refresh button', /Cached 2 min ago/.test(text(scr)) && find(scr, 'fh-sa-refresh') !== null);
+	const lines = findAll(scr, 'fh-sa-line');
+	check('the Fish room heading and its five lines', /Fish room/.test(text(find(scr, 'fh-sa-linehead'))) && lines.length === 5);
+	check('"Tanks: 3 things to do" opens the day\'s list; its detail under it', tags(lines[0], 'a')[0].attrs.href === SITE + '/?fh_front_desk=1&list=1' && /1 copper warning/.test(text(lines[0])) && has(lines[0], 'is-todo'));
+	check('"Action needed" opens tank 521, in red', tags(lines[1], 'a')[0].attrs.href === SITE + '/?fh_front_desk=1&tank=521' && has(lines[1], 'is-bad'));
+	check('a line with no link is plain words', tags(lines[2], 'a').length === 0 && /no Finished QT day/.test(text(lines[2])));
+	check('a link to another site, or a script address, is never drawn as a link', tags(lines[3], 'a').length === 0 && tags(lines[4], 'a').length === 0 && /pointing away/.test(text(lines[3])));
+	const date = find(scr, 'fh-sa-date');
+	check('the date: its title, "ships today", the ship day and the counts', /Deliver Thursday, Dec 10/.test(text(date)) && /ships today/.test(text(date)) && /Ship Wednesday, Dec 9/.test(text(date)) && findAll(date, 'fh-sa-chip').map(text).join('|') === '2 Orders|7 Fish|0 Holds');
+	check('… a warning chip at 0 is greyed, as on the page', has(findAll(date, 'fh-sa-chip')[2], 'is-zero'));
+	check('"Further out"', /Further out: Mon Dec 14 · 4 orders/.test(text(find(scr, 'fh-sa-more'))));
+	check('markup in a value is shown as text, never run: no element made from it, no innerHTML', text(scr).indexOf(EVIL) !== -1 && tags(scr, 'img').length === 0 && page.doc.html.length === 0);
+
+	click(find(scr, 'fh-sa-refresh'));
+	await settle();
+	const again = page.calls.filter((c) => c.url === AJAX);
+	check('Refresh asks again, saying so (fresh=1)', again.length === 2 && again[1].init.body === 'action=fishotel_shopapp_today&fresh=1');
+	click(find(page.app, 'fh-sa-screen__back'));
+	await settle();
+	check('Back: home again (the address without #today)', page.location.hash === '' && find(page.app, 'fh-sa-screens') !== null && find(page.app, 'fh-sa-screen') === null);
+
+	console.log('\n3. Board');
+	click(buttons()[1]);
+	await settle();
+	const bd = find(page.app, 'fh-sa-screen');
+	check('one POST for the Board, with the header', page.calls.filter((c) => c.url === AJAX).pop().init.body === 'action=fishotel_shopapp_board' && page.location.hash === '#board');
+	check('its title and the day', text(find(bd, 'fh-sa-screen__title')) === 'Board' && /12-09-26/.test(text(bd)));
+	const counts = findAll(bd, 'fh-sa-count');
+	check('the counts row, in the order sent', counts.map(text).join('|') === '3 things to do|2 groups in QT|1 group ready|9 fish alive', counts.map(text));
+	check('… "things to do" opens the day\'s list', tags(counts[0], 'a').length === 1 || counts[0].tag === 'a');
+	const cards = findAll(bd, 'fh-sa-tankcard');
+	check('every tank card, in the order sent (121, 122, 521)', cards.map((c) => text(find(c, 'fh-sa-tankcard__number'))).join() === '121,122,521');
+	check('each card is one tap to the app\'s tank screen', cards.every((c) => c.tag === 'a') && cards.map((c) => c.attrs.href).join() === [121, 122, 521].map((n) => SITE + '/?fh_front_desk=1&tank=' + n).join());
+	const line = find(cards[0], 'fh-sa-fish');
+	check('a line: fish, size, count, day, the badge as the server named it, and the second tag', /Invented Ready Angel/.test(text(line)) && /2-3"/.test(text(line)) && /× 4/.test(text(line)) && /day 40/.test(text(line)) && has(find(line, 'fh-sa-badge'), 'fh-sa-badge--ready') && text(find(line, 'fh-sa-badge')) === 'ready' && /on invoice \(unpaid\)/.test(text(line)));
+	check('an empty tank says "empty"', /empty/.test(text(cards[1])));
+	check('a tank past due: marked, with ACTION NEEDED', has(cards[2], 'is-pastdue') && /action needed/.test(text(cards[2])));
+	check('markup in a fish\'s name is shown as text, never run', text(cards[2]).indexOf(EVIL) !== -1 && tags(bd, 'img').length === 0 && page.doc.html.length === 0);
+	const pills = findAll(bd, 'fh-sa-area-pill');
+	check('the Area filter: All, then the Board\'s areas', pills.map(text).join() === 'All,Clean Room,Spa,Temporary');
+	const asks = page.calls.length;
+	click(pills[2]);
+	check('Spa: only the Spa\'s systems are shown — without asking the server again', findAll(bd, 'fh-sa-boardarea').filter(visible).map((a) => a.attrs['data-area']).join() === 'spa' && page.calls.length === asks);
+	click(pills[0]);
+	check('All: every area again', findAll(bd, 'fh-sa-boardarea').filter(visible).length === 2);
+
+	console.log('\n4. No connection');
+	page = boot({ answer: server(LIVE, { today: 'offline', board: BOARD }), hash: '#today' });
+	await settle();
+	check('opened at #today with no connection: it says so and offers Retry', /No connection\./.test(text(page.app)) && findAll(page.app, 'fh-sa-btn').some((b) => text(b) === 'Retry'));
+	check('… and the way home is still there', find(page.app, 'fh-sa-screen__back') !== null);
+
+	console.log('\n5. The session ends');
+	page = boot({ answer: server(Object.assign({}, LIVE, { session: null }), { today: TODAY }), hash: '#today' });
+	await settle();
+	check('nobody unlocked: the keypad, never the screen, and the server is not asked for it', find(page.app, 'fh-sa-screen') === null && page.calls.filter((c) => c.url === AJAX).length === 0);
+
+	console.log('\n6. A WordPress login on a device that is not set up');
+	page = boot({ answer: server({ ok: true, https: true, enrolled: false, session: null, frontDesk: { available: true }, wpLogin: { name: 'Olive Owner', logoutUrl: SITE + '/wp-login.php?action=logout', canManage: true }, screens: [{ key: 'today', label: 'Today' }, { key: 'board', label: 'Board' }] }, { today: Object.assign({}, TODAY, { shopFloor: false }) }) });
+	await settle();
+	check('the "not set up" screen offers Today and Board to that login', findAll(page.app, 'fh-sa-screens__btn').map(text).join() === 'Today,Board');
+	click(findAll(page.app, 'fh-sa-screens__btn')[0]);
+	await settle();
+	check('… and Today opens', find(page.app, 'fh-sa-screen') !== null && /Pull today/.test(text(page.app)));
+
+	console.log('\n' + (failures ? failures + ' of ' + checks + ' checks FAILED' : 'All ' + checks + ' checks passed'));
+	process.exit(failures ? 1 : 0);
+})().catch((e) => {
+	console.log('  FAIL the test itself broke: ' + (e && e.stack ? e.stack : e));
+	process.exit(1);
+});

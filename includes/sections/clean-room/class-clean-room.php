@@ -399,6 +399,8 @@ namespace FisHotel\Misc\Sections\Clean_Room {
 				require_once self::path() . 'class-admin-temp.php';
 				// "Fish with no product yet": the Species tab's view, the marks, the two acts.
 				require_once self::path() . 'class-admin-no-product.php';
+				// The Shop App's Board screen (its request is admin-ajax.php): the Board tab's overview as data.
+				require_once self::path() . 'class-app-board.php';
 
 				$settings = new Settings();
 				$settings->init();

@@ -21,27 +21,7 @@ use FisHotel\Misc\Sections\Today\Model;
 
 $fh_columns = (array) $data['columns'];
 $fh_blocks  = (array) $data['blocks'];
-$fh_chip_defs = array(
-	'orders'         => array( __( 'Orders', 'fishotel-misc-plugin' ), '' ),
-	'fish'           => array( __( 'Fish', 'fishotel-misc-plugin' ), '' ),
-	'dry'            => array( __( 'Dry goods', 'fishotel-misc-plugin' ), '' ),
-	'holds'          => array( __( 'Holds', 'fishotel-misc-plugin' ), 'hold' ),
-	'ups_store'      => array( __( 'UPS Store', 'fishotel-misc-plugin' ), 'ups_store' ),
-	'at_line'        => array( __( 'At the line', 'fishotel-misc-plugin' ), 'at_line' ),
-	'unavailable'    => array( __( 'Unavailable', 'fishotel-misc-plugin' ), 'unavailable' ),
-	'needs_weather'  => array( __( 'Need weather', 'fishotel-misc-plugin' ), 'need' ),
-	'needs_invoice'  => array( __( 'Need invoice', 'fishotel-misc-plugin' ), 'need' ),
-	'needs_tracking' => array( __( 'Need tracking', 'fishotel-misc-plugin' ), 'need' ),
-);
-if ( empty( $fh_columns['weather'] ) ) {
-	unset( $fh_chip_defs['holds'], $fh_chip_defs['ups_store'], $fh_chip_defs['at_line'], $fh_chip_defs['unavailable'], $fh_chip_defs['needs_weather'] );
-}
-if ( empty( $fh_columns['invoice'] ) ) {
-	unset( $fh_chip_defs['needs_invoice'] );
-}
-if ( empty( $fh_columns['tracking'] ) ) {
-	unset( $fh_chip_defs['needs_tracking'] );
-}
+$fh_chip_defs = Admin::chip_defs( $fh_columns ); // The same list the Shop App's Today screen draws.
 ?>
 <div class="wrap fishotel-misc-wrap fh-today-wrap">
 
@@ -134,20 +114,12 @@ if ( empty( $fh_columns['tracking'] ) ) {
 			<header class="fh-today-block__head">
 				<div>
 					<h2 class="fh-today-block__title">
-						<?php
-						/* translators: %s: delivery date */
-						echo esc_html( sprintf( __( 'Deliver %s', 'fishotel-misc-plugin' ), Model::date_label( $fh_ymd, $tz, 'l, M j' ) ) );
-						?>
+						<?php echo esc_html( Admin::block_title( $fh_ymd, $tz ) ); ?>
 						<?php if ( $fh_is_tomorrow ) : ?>
 							<span class="fh-today-pill"><?php esc_html_e( 'ships today', 'fishotel-misc-plugin' ); ?></span>
 						<?php endif; ?>
 					</h2>
-					<p class="fh-today-block__sub">
-						<?php
-						/* translators: %s: ship date */
-						echo esc_html( sprintf( __( 'Ship %s', 'fishotel-misc-plugin' ), Model::date_label( $fh_block['ship'], $tz, 'l, M j' ) ) );
-						?>
-					</p>
+					<p class="fh-today-block__sub"><?php echo esc_html( Admin::block_sub( $fh_block['ship'], $tz ) ); ?></p>
 				</div>
 				<div class="fh-today-chips">
 					<?php foreach ( $fh_chip_defs as $fh_key => $fh_def ) : ?>
@@ -284,20 +256,9 @@ if ( empty( $fh_columns['tracking'] ) ) {
 		</section>
 	<?php endforeach; ?>
 
-	<?php
-	$fh_more = array_diff_key( (array) $data['counts'], $fh_blocks );
-	if ( $fh_more ) :
-		?>
-		<p class="fh-today-more">
-			<?php esc_html_e( 'Further out:', 'fishotel-misc-plugin' ); ?>
-			<?php
-			$fh_bits = array();
-			foreach ( $fh_more as $fh_ymd => $fh_n ) {
-				$fh_bits[] = Model::date_label( $fh_ymd, $tz, 'D M j' ) . ' · ' . Model::plural( (int) $fh_n, __( 'order', 'fishotel-misc-plugin' ), __( 'orders', 'fishotel-misc-plugin' ) );
-			}
-			echo esc_html( implode( '  |  ', $fh_bits ) );
-			?>
-		</p>
+	<?php $fh_more = Admin::further_out( $data, $tz ); ?>
+	<?php if ( '' !== $fh_more ) : ?>
+		<p class="fh-today-more"><?php echo esc_html( $fh_more ); ?></p>
 	<?php endif; ?>
 
 	<p class="fh-today-footnote">

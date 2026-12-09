@@ -152,6 +152,8 @@ class Today {
 
 		if ( is_admin() ) {
 			require_once self::path() . 'class-admin.php';
+			// The Shop App's Today screen (its request is admin-ajax.php): the page's content as data.
+			require_once self::path() . 'class-app-screen.php';
 
 			$settings = new Settings();
 			$settings->init();

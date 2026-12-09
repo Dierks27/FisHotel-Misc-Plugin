@@ -878,7 +878,7 @@ class Model {
 	 * line gives none); at most EXTRA_LINES_MAX.
 	 *
 	 * @param mixed $raw What the filter returned.
-	 * @return array<int, array{key: string, text: string, detail: string, url: string, tone: string, group: string, count: int, links?: array}>
+	 * @return array<int, array{key: string, text: string, detail: string, url: string, tone: string, group: string, count: int, links?: array, tank?: int}>
 	 */
 	public static function extra_lines( $raw ) {
 		$out = array();
@@ -904,6 +904,11 @@ class Model {
 			$links  = self::extra_links( $line['links'] ?? null );
 			if ( $links ) {
 				$out[ count( $out ) - 1 ]['links'] = $links;
+			}
+			// The tank a line is about (the Systems section's "Action needed … tank 521"): the Shop App opens that
+			// tank's screen from it. Only when given; the page itself does not use it.
+			if ( isset( $line['tank'] ) && is_numeric( $line['tank'] ) && (int) $line['tank'] > 0 ) {
+				$out[ count( $out ) - 1 ]['tank'] = (int) $line['tank'];
 			}
 			if ( count( $out ) >= self::EXTRA_LINES_MAX ) {
 				break;

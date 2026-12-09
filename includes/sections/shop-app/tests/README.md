@@ -16,7 +16,9 @@ php includes/sections/shop-app/tests/store-test.php
 php includes/sections/shop-app/tests/app-test.php
 php includes/sections/shop-app/tests/admin-test.php
 php includes/sections/shop-app/tests/scan-codes-test.php
+php includes/sections/shop-app/tests/screens-test.php
 node includes/sections/shop-app/tests/app.test.js
+node includes/sections/shop-app/tests/screens.test.js
 node includes/sections/shop-app/tests/scanner.test.js
 node includes/sections/shop-app/tests/sw.test.js
 ```
@@ -220,3 +222,16 @@ Each helper exits 0 when CI runs it directly.
   activate; only the five listed addresses ever in the cache.
 
 Every name, tank, fish and address in these files is invented.
+
+- **screens-test.php** — the Today and Board screens (0.46.31) through the
+  real gate: offered (state, gate list) only while their section is on; one
+  read-only POST each with the app's header; with a PIN (the owner's too) the
+  Today data SENT holds no customer, place, e-mail, money, order page or
+  wp-admin address and no other section's line; a WordPress login gets what
+  the Today page shows; the links (day's list, a tank, a page of this site
+  only); opening either writes no option and no row.
+- **screens.test.js** — js/app.js draws them: two buttons under *Scan a
+  tank*, one POST per tap, Today's blocks in the order sent, Board's counts,
+  Area filter (no new request) and tank cards that open the tank; every value
+  as text (no innerHTML); Refresh (fresh=1), Home, no connection, a session
+  that ended, a WordPress login on a device that is not set up.

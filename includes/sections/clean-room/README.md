@@ -36,6 +36,17 @@ the species list. The one view that is about WooCommerce — *Stats → Real
 sales* — reads its order tables when they are there and says so plainly
 when they are not.
 
+## The Board on a phone (0.46.31, `App_Board`)
+
+The Shop App's **Board** screen: the Board tab's counts row and every system
+with its tanks as compact cards (fish, size, count, day, the badges, ACTION
+NEEDED), in the Board's order, built by `class-app-board.php` from the
+Board's own pieces (`Store::room()`, `Layout::group()`, `Admin::totals()`,
+`Board_Lines`, `Reserve::state()`, `Past_Due`). It names no customer and no
+order number; a card opens the tank's own screen. The Today page's "Action
+needed" lines now also carry their tank number (`tank`), so the app can open
+that tank. See the Shop App's README, *Today and Board*.
+
 ## A loss and the shop's stock (0.46.31, `Loss_Stock`)
 
 One switch in Settings, **off after the update**: *When a fish is recorded

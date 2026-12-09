@@ -662,6 +662,7 @@ class Past_Due {
 				'url'    => $group['url'],
 				'count'  => 1,
 				'tone'   => 'bad',
+				'tank'   => (int) $group['tank'], // The Shop App's Today screen opens this tank (0: none known).
 			);
 		}
 		$more = count( $list['groups'] ) - count( $shown );

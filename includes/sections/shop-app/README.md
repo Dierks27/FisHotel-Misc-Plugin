@@ -17,6 +17,40 @@ HTTPS (its cookies are `Secure`) and says so wherever that is missing. It
 needs the Clean Room section for the tank screens and says so when that is
 off.
 
+## Today and Board (0.46.31)
+
+Two big buttons on the app's home, right under *Scan a tank*: **Today** and
+**Board**. View only: opening them changes nothing (no stock, order,
+product, group or setting). Each has **Refresh** and **‹ Home** (the phone's
+Back works too: the screens are `#today` and `#board` on the app's address).
+
+- **Today** — the Today page, in its order and from its own code
+  (`Today\App_Screen`: `Admin::pull_block()`, `Collector::get()`,
+  `Model::header_line()`, the lines under their headings, each date's chips,
+  "Further out"). *Pull today* and the to-do line open the app's day's
+  list; an "Action needed … tank 521" line opens tank 521.
+- **Board** — the Systems Board tab's counts row and every system with its
+  tanks as compact cards (fish, size, count, day, the same badges, ACTION
+  NEEDED), in the Board's order, with an Area filter (`Clean_Room\App_Board`:
+  `Store::room()`, `Layout::group()`, `Admin::totals()`, `Board_Lines`,
+  `Reserve::state()`). A card opens that tank's screen.
+
+Who sees what (class-screens.php): **with a PIN — anybody's, the owner's
+too — the shop floor's view**, as for every other app screen: Today shows
+Pull today, the ship-day line, the Systems section's own lines and each
+date's counts — no customer, no place, no order page, no money, no other
+section's line, no wp-admin link. **With a WordPress login and no PIN**
+(a phone logged in to WordPress, as the tank labels already allow; the
+"not set up" screen offers both buttons) Today shows what the Today page
+shows that person, its links included. Board is the same for both: it
+names no customer and no order.
+
+Each is one POST to `admin-ajax.php` (`fishotel_shopapp_today`,
+`fishotel_shopapp_board`) with the app's header and nothing in the address;
+both are on the gate's list only while their section is switched on —
+Today with the Today section, Board with the Systems section — and a
+switched-off one has no button and answers "not switched on".
+
 ## Addresses
 
 They work with any permalink setting — all are queries on the home address:
