@@ -832,6 +832,10 @@
 			app.appendChild(head);
 
 			if (!state.frontDesk || !state.frontDesk.available) {
+				var only = screensRow(); // No tanks to pick (Systems switched off): Today is still one tap away.
+				if (only) {
+					app.appendChild(only);
+				}
 				app.appendChild(el('div', { class: 'fh-sa-notice' }, [
 					el('p', { class: 'fh-sa-notice__lead', text: t('noFrontDesk', 'There are no tank screens to open.') }),
 					el('p', { class: 'fh-sa-notice__more', text: (state.frontDesk && state.frontDesk.reason) || '' })

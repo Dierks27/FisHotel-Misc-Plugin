@@ -168,6 +168,7 @@ const URLS = {
 	sw: SITE + '/?fh_shop_app=sw', swScope: SITE + '/?fh_shop_app=', label: SITE + '/?fh_front_desk=1', ajax: AJAX, admin: SITE + '/wp-admin/'
 };
 const I18N = {
+	noFrontDesk: 'There are no tank screens to open.',
 	title: 'FisHotel Shop', lock: 'Lock', back: 'Back', pickBuilding: 'Pick a building', scan: 'Scan a tank', empty: 'empty', tankCount: '%d tanks',
 	today: 'Today', board: 'Board', refresh: 'Refresh', home: 'Home', allAreas: 'All', loading: 'Loading…', screenOff: 'This screen is not switched on.',
 	pullToday: 'Pull today', openList: 'Open the list', offline: 'No connection.', retry: 'Retry', error: 'Something went wrong. Try again.'
@@ -314,6 +315,10 @@ function server(state, screens) {
 	off = boot({ answer: server(Object.assign({}, LIVE, { screens: [{ key: 'board', label: 'Board' }] }), { today: TODAY }), hash: '#today' });
 	await settle();
 	check('an address that asks for a screen that is not offered: home, and the server is not asked', find(off.app, 'fh-sa-who__name') !== null && off.calls.filter((c) => c.url === AJAX).length === 0);
+
+	off = boot({ answer: server(Object.assign({}, LIVE, { frontDesk: { available: false, reason: 'The Systems section is switched off.' }, home: null, screens: [{ key: 'today', label: 'Today' }] }), { today: TODAY }) });
+	await settle();
+	check('the Systems section switched off: no tanks to pick, but Today is still one tap away', /no tank screens/.test(text(off.app)) && findAll(off.app, 'fh-sa-screens__btn').map(text).join() === 'Today');
 
 	console.log('\n2. Today');
 	click(buttons()[0]);
