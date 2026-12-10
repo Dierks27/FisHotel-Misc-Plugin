@@ -196,7 +196,13 @@ call_user_func( array( $marks, 'set' ), $olive, false );
 check( 'unticking the owner is kept (the owner\'s choice, not the default)', ! call_user_func( array( $marks, 'may_change' ), $olive ) && call_user_func( array( $marks, 'may_change' ), $sam ) );
 check( 'stored marks: no notice', ! call_user_func( array( $marks, 'owner_unknown' ) ) );
 call_user_func( array( $marks, 'set' ), $sam, false );
-check( 'nobody marked but marks stored: still no notice (the owner chose)', ! call_user_func( array( $marks, 'owner_unknown' ) ) && array() === call_user_func( array( $marks, 'ids' ) ) );
+check( 'nobody marked but marks stored, the owner known: no notice (the owner chose)', ! call_user_func( array( $marks, 'owner_unknown' ) ) && array() === call_user_func( array( $marks, 'ids' ) ) );
+fh_store()->update_person( $avery, array( 'active' => 1 ) );
+check( 'nobody marked and the owner cannot be known (two administrators): the notice stays, stored or not', call_user_func( array( $marks, 'owner_unknown' ) ) );
+call_user_func( array( $marks, 'set' ), $avery, true );
+check( '… until somebody tied to an administrator account holds the mark', ! call_user_func( array( $marks, 'owner_unknown' ) ) );
+call_user_func( array( $marks, 'set' ), $avery, false );
+fh_store()->update_person( $avery, array( 'active' => 0 ) );
 delete_option( constant( $marks . '::OPTION' ) );
 check( 'a junk value stored is read as nobody marked', ( function () use ( $marks ) {
 	update_option( constant( $marks . '::OPTION' ), 'junk', false );
@@ -250,6 +256,13 @@ check( 'the owner is known: no notice', false === strpos( $html, 'cannot tell wh
 fh_store()->update_person( $avery, array( 'active' => 1 ) );
 $html = fv_people_page();
 check( 'owner unknown (two administrators): the notice asks the owner to tick their own name', false !== strpos( $html, 'cannot tell which person is you' ) && false !== strpos( $html, 'May change things from Today and Board' ) );
+// A helper's entry saved (renamed, box left empty) while nothing is stored and the owner cannot be known.
+fv_admin_as( $owner );
+delete_option( constant( $marks . '::OPTION' ) );
+$r = Admin::person_request( array( 'person' => (string) $sam, 'name' => 'Sam', 'pin' => '', 'user_id' => '0', 'may_change_shown' => '1' ) );
+$html = fv_people_page();
+check( '… a helper\'s entry saved with the box empty does not make the notice go away while nobody holds the mark', $r['ok'] && false !== strpos( $html, 'cannot tell which person is you' ) );
+delete_option( constant( $marks . '::OPTION' ) );
 fh_store()->update_person( $avery, array( 'active' => 0 ) );
 
 // A name with markup, shown in the list: escaped.
@@ -380,6 +393,10 @@ $strip = static function ( $node ) use ( &$strip, $screens ) {
 		if ( in_array( $k, array( 'link', 'links' ), true ) ) {
 			continue;
 		}
+		// The one second line that tells the reader to open the page says, without the mark, who answers it.
+		if ( 'detail' === $k && in_array( (string) ( $node['key'] ?? '' ), (array) constant( $screens . '::VIEW_ONLY_DETAIL' ), true ) ) {
+			continue;
+		}
 		$out[ $k ] = $strip( $v );
 	}
 	return $out;
@@ -394,6 +411,7 @@ $hdate = fv_items( $helper, 'date' )[0] ?? array();
 check( 'the date: its orders, each with the customer and the town, as the page prints them', array( 'Invented Customer Person', 'Another Invented Buyer' ) === array_column( (array) ( $hdate['orders'] ?? array() ), 'customer' ) && array( 'Inventedville, ZZ', 'Madeupton, YY' ) === array_column( (array) ( $hdate['orders'] ?? array() ), 'place' ) );
 check( '… and "Needs attention" with its order numbers', array() !== (array) ( $hdate['attention'] ?? array() ) );
 check( 'the cancelled invoice line is there, as words', isset( $hl['invoices-relist'] ) && false !== strpos( $hl['invoices-relist']['text'], 'cancelled' ) );
+check( '… and it does not tell a view-only person to open it: it says who answers it', false === stripos( (string) $hl['invoices-relist']['detail'], 'open it' ) && false !== strpos( (string) $hl['invoices-relist']['detail'], 'allowed to change things' ), $hl['invoices-relist']['detail'] ?? null );
 
 // No link that opens or changes an editing page.
 $urls = fv_urls( $hd );
@@ -436,6 +454,7 @@ $odate = fv_items( $own, 'date' )[0] ?? array();
 check( 'answered, with the shop session', true === ( $own['data']['success'] ?? null ) && $own['session'] && true === ( $od['mayChange'] ?? null ) );
 check( 'the same data as the helper\'s (links aside)', $strip( $od['items'] ?? array() ) === $strip( $hd['items'] ?? array() ) );
 check( 'the lines open their pages (the cancelled invoice to its invoice)', false !== strpos( (string) ( $ol['invoices-relist']['link']['url'] ?? '' ), 'id=77' ) && 1 === count( $ol['invoices-relist']['links'] ) && false !== strpos( (string) ( $ol['health']['link']['url'] ?? '' ), 'fishotel-misc-health' ) );
+check( 'with the mark the cancelled invoice line keeps the Today page\'s own words ("open it to answer")', false !== strpos( (string) ( $ol['invoices-relist']['detail'] ?? '' ), 'open it to answer' ) );
 check( 'each order number opens the order', array( $dests[0]['edit_url'], $dests[1]['edit_url'] ) === array_map( static function ( $o ) { return $o['link']['url'] ?? ''; }, (array) $odate['orders'] ) );
 check( 'one plain line says a WordPress page needs this phone logged in to WordPress', false !== strpos( (string) ( $od['note'] ?? '' ), 'logged in to WordPress' ) );
 check( 'still: nothing of point 5 is sent', false === strpos( $own['output'], 'invented.person@example.test' ) && false === strpos( $own['output'], '555-201-3344' ) && false === strpos( $own['output'], '12 Invented Lane' ) && false === strpos( $own['output'], 'GIFT-INVENTED' ) );
@@ -533,6 +552,50 @@ if ( method_exists( ltrim( $board_class, '\\' ), 'line_notes' ) ) {
 	$ln     = $linked['areas'][0]['systems'][0]['tanks'][0]['lines'][0]['notes'];
 	check( 'WITHOUT the mark: the same notes, the invoice as words (no address)', array_column( $pn, 'text' ) === $texts && array() === array_filter( array_column( $pn, 'url' ) ) );
 	check( 'WITH the mark: the invoice opens its page', 1 === count( array_filter( array_column( $ln, 'url' ) ) ) );
+	// The card's foot: "No Ready to ship day set yet" opens the Fish groups page in wp-admin — only with the mark.
+	$foot          = $board;
+	$foot['areas'][0]['systems'][0]['tanks'][0]['noSale']    = 'No Ready to ship day set yet: 1';
+	$foot['areas'][0]['systems'][0]['tanks'][0]['noSaleUrl'] = admin_url( 'admin.php?page=fishotel-clean-room&tab=stays&tank=121&no_sale=1' );
+	$fp = call_user_func( array( $screens, 'board_for' ), $foot, false, true );
+	$fl = call_user_func( array( $screens, 'board_for' ), $foot, true, true );
+	check( 'WITHOUT the mark: "No Ready to ship day set yet: 1" as words, no address', 'No Ready to ship day set yet: 1' === $fp['areas'][0]['systems'][0]['tanks'][0]['noSale'] && '' === $fp['areas'][0]['systems'][0]['tanks'][0]['noSaleUrl'] );
+	check( 'WITH the mark: it opens the Fish groups page', false !== strpos( (string) $fl['areas'][0]['systems'][0]['tanks'][0]['noSaleUrl'], 'no_sale=1' ) );
+	$foot['areas'][0]['systems'][0]['tanks'][0]['noSaleUrl'] = 'https://elsewhere.example.org/x';
+	$fo = call_user_func( array( $screens, 'board_for' ), $foot, true, true );
+	check( '… never an address of another site', '' === $fo['areas'][0]['systems'][0]['tanks'][0]['noSaleUrl'] );
+
+	// Free text typed by staff on the Board: an e-mail address or a phone number in it never reaches a PIN.
+	$typed = array(
+		'tablesOk' => true,
+		'areas'    => array(
+			array(
+				'key'     => 'temp',
+				'label'   => 'Temporary',
+				'systems' => array(
+					array(
+						'label' => 'Temporary',
+						'doses' => 'last dose: Invented 1 ml (call 555-201-3344) 12-10-26',
+						'tanks' => array(
+							array(
+								'number'  => 901,
+								'url'     => Shop_App::label_url( 901 ),
+								'name'    => 'TEMP 1 · for invented.person@example.test',
+								'purpose' => 'ring (555) 201-3344',
+								'note'    => 'mail invented.person@example.test',
+								'clock'   => 'Invented plan · day 2',
+								'doses'   => 'last dose: Invented 1 ml (555-201-3344)',
+								'lines'   => array( array( 'species' => 'Invented Fish 555-201-3344', 'notes' => array() ) ),
+							),
+						),
+					),
+				),
+			),
+		),
+	);
+	$tp = (string) json_encode( call_user_func( array( $screens, 'board_for' ), $typed, true, true ) );
+	check( 'a PIN: no e-mail address or phone number in a temporary tank\'s name, purpose, note, last dose or a fish\'s name', false === strpos( $tp, 'invented.person@' ) && false === strpos( $tp, '201-3344' ) && false !== strpos( $tp, 'Invented plan' ), $tp );
+	$tw = (string) json_encode( call_user_func( array( $screens, 'board_for' ), $typed, true, false ) );
+	check( '… a WordPress login gets the words as the Board tab prints them', false !== strpos( $tw, '201-3344' ) );
 	check( 'both: the card still opens the app\'s tank screen', Shop_App::label_url( 121 ) === $plain['areas'][0]['systems'][0]['tanks'][0]['url'] && Shop_App::label_url( 121 ) === $linked['areas'][0]['systems'][0]['tanks'][0]['url'] );
 }
 $sam_jar = fv_unlock( '4821' );

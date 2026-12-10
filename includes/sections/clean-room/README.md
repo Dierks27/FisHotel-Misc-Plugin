@@ -52,7 +52,14 @@ standard size", the red past-due sentences, the sale words, "2 reserved
 (#1234)", "1 held for <customer>'s invoice (12/1/26), not paid yet" with
 the invoice's page, "1 more on invoices than here") — never a hold's note
 or the opened line's forms. The Shop App sends the invoice's page only to
-somebody allowed to change things. A card opens the tank's own screen. The Today page's "Action
+somebody allowed to change things. Each card's foot comes too, as the
+Board tab prints it: the copper reading, what is due, "No Ready to ship day
+set yet: N" (its Fish groups page, again only for somebody allowed to change
+things); each system its "last dose:" line or "No tanks yet."; a temporary
+tank its gallons, kind, purpose, schedule, day, start, note and last dose.
+The Board tab and the app print these through the same helpers
+(`Admin::copper_word()`, `due_text()`, `no_sale_text()`, `dose_line()`,
+`Admin_Temp::in_use_text()`). A card opens the tank's own screen. The Today page's "Action
 needed" lines now also carry their tank number (`tank`), so the app can open
 that tank. See the Shop App's README, *Today and Board*.
 

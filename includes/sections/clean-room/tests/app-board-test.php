@@ -47,6 +47,7 @@ use FisHotel\Misc\Sections\Clean_Room\Settings;
 use FisHotel\Misc\Sections\Clean_Room\Ship_Lines;
 use FisHotel\Misc\Sections\Clean_Room\Sizes;
 use FisHotel\Misc\Sections\Clean_Room\Store;
+use FisHotel\Misc\Sections\Clean_Room\Temp_Tanks;
 use FisHotel\Misc\Sections\Clean_Room\Tests\Fake_Store;
 
 if ( ! function_exists( 'esc_html_e' ) ) {
@@ -380,7 +381,7 @@ $writes = array_values( array_filter( array_unique( $watch->asked ), static func
 check_same( 'the store is asked to write nothing', array(), $writes );
 check( 'no group, event or tank changed', (string) json_encode( array( $store->stays, $store->events, $store->tanks ) ) === $before );
 check( 'no option written', $options === $GLOBALS['fh_options'] );
-check_same( 'the reads: the room, the buildings, the sizes and the fish orders for the "no product" count — no read per card', array(), array_values( array_diff( array_unique( $watch->asked ), array( 'room', 'tanks', 'open_stays', 'closed_stays', 'buildings', 'latest_copper', 'day_logs', 'orders', 'order_lines', 'size_list', 'standard_sizes', 'reservations', 'holds', 'stay_tanks', 'item_reservations', 'tank_by_number', 'products', 'aliases', 'species_list', 'sizes', 'all_lines', 'lines', 'shown_holds' ) ) ) );
+check_same( 'the reads: the room, the buildings, the sizes, the last doses and the fish orders for the "no product" count — no read per card', array(), array_values( array_diff( array_unique( $watch->asked ), array( 'room', 'latest_doses', 'setup_doses', 'tanks', 'open_stays', 'closed_stays', 'buildings', 'latest_copper', 'day_logs', 'orders', 'order_lines', 'size_list', 'standard_sizes', 'reservations', 'holds', 'stay_tanks', 'item_reservations', 'tank_by_number', 'products', 'aliases', 'species_list', 'sizes', 'all_lines', 'lines', 'shown_holds' ) ) ) );
 
 /* ------------------------------------------------------------------ */
 echo "7. The Area filter and the words\n";
@@ -453,5 +454,148 @@ foreach ( (array) ( $app['areas'] ?? array() ) as $area ) {
 	}
 }
 check_same( 'every system\'s line: the same words on the Board tab and in the app', $board_meta, $app_meta );
+
+/* ------------------------------------------------------------------ */
+echo "9. The rest of each card, as the Board tab prints it: copper, what is due, no Ready to ship day, last dose, an empty system, a temporary tank's details\n";
+
+$s9 = new Fake_Store();
+$s9_spa  = ab_place( $s9, 521, 'Invented Copper Goby', '2026-11-28', array(), 2 );          // in the Spa, no Ready to ship day
+$s9_rack = ab_place( $s9, 122, 'Invented Plain Angel', '2026-10-01', array( 'move' => array( 122, '2026-10-20' ), 'sale' => '2026-11-20' ) );
+$s9_t521 = $s9->tank_by_number( 521 );
+$s9->log_tank( (int) $s9_t521['id'], array( 'kind' => 'copper', 'value' => 2.4, 'note' => '' ) );
+$s9->log_dose( 0, (int) $s9_t521['id'], 'metro', 500, 'mg', 'invented dose' );
+// A building with no tanks yet: the Board says "No tanks yet." under it.
+$s9_seed  = Layout::seed()[0];
+$s9_next  = max( array_keys( $s9->buildings ) ) + 1;
+$s9->buildings[ $s9_next ] = Store::hydrate_building( array_merge( $s9_seed, array( 'id' => $s9_next, 'number' => 400, 'name' => 'Invented Empty Building', 'tanks' => array(), 'sort_order' => 99 ) ) );
+// A temporary tank set up in the first slot, with its details.
+$s9_slot = null;
+foreach ( Temp_Tanks::slots( $s9->tanks() ) as $fh_slot_tank ) {
+	$s9_slot = $fh_slot_tank;
+	break;
+}
+$s9_setup = $s9_slot ? $s9->insert_setup( array( 'tank_id' => (int) $s9_slot['id'], 'slot' => (int) ( $s9_slot['slot'] ?? Layout::slot_of( $s9_slot ) ), 'name' => 'Invented Hospital', 'purpose' => 'Invented purpose words', 'kind' => 'quarantine', 'gallons' => 20, 'template' => '', 'start_date' => '2026-11-29', 'note' => 'Invented tank note' ) ) : 0;
+check( 'section 9 set up: a slot and a setup', $s9_slot && $s9_setup > 0 );
+if ( $s9_slot ) {
+	$s9->log_dose( 0, (int) $s9_slot['id'], 'metro', 200, 'mg', 'invented temp dose' );
+}
+
+ab_fresh();
+$room9   = $s9->room( $today, $settings, $protocols );
+$tanks   = $room9['tanks'];
+$todo    = is_array( $room9['todo'] ) ? $room9['todo'] : array( 'left' => 0, 'total' => 0 );
+$groups  = Layout::group( $s9->buildings(), $tanks );
+$totals  = Admin::totals( $tanks );
+$doses   = Dose::board_doses( $s9->latest_doses() );
+$sizes   = Sizes::standard( $s9, $settings )['sizes'];
+$temp    = Admin_Temp::board( $s9, $tanks, $protocols, $today );
+$origins = Admin::origins( $s9, $tanks );
+$no_product = 0;
+ob_start();
+include FISHOTEL_MISC_PATH . 'includes/sections/clean-room/views/board.php';
+$board9 = (string) ob_get_clean();
+$app9   = App_Board::collect( $s9, $today );
+$json9  = (string) json_encode( $app9 );
+
+$text9 = static function ( $html ) {
+	return trim( (string) preg_replace( '/\s+/', ' ', html_entity_decode( strip_tags( (string) $html ), ENT_QUOTES, 'UTF-8' ) ) );
+};
+$card9 = static function ( $number ) use ( $board9 ) {
+	$at = strpos( $board9, '<span class="fh-cr-tank__number">' . (int) $number . '</span>' );
+	if ( false === $at ) {
+		return '';
+	}
+	return substr( $board9, $at, strpos( $board9, 'fh-cr-tank__link', $at ) - $at );
+};
+$tank9 = static function ( $number ) use ( $app9 ) {
+	foreach ( (array) ( $app9['areas'] ?? array() ) as $area ) {
+		foreach ( (array) $area['systems'] as $system ) {
+			foreach ( (array) $system['tanks'] as $tank ) {
+				if ( (int) $tank['number'] === (int) $number ) {
+					return $tank;
+				}
+			}
+		}
+	}
+	return array();
+};
+
+check( 'the Board tab prints tank 521\'s copper ("Cu 2.4")', false !== strpos( $text9( $card9( 521 ) ), 'Cu 2.4' ), $text9( $card9( 521 ) ) );
+$c521 = $tank9( 521 );
+check_same( 'the app\'s card 521 carries the same copper words', 'Cu 2.4', (string) ( $c521['copper'] ?? '' ) );
+check( '… with the Board\'s copper state (its colour)', isset( $c521['copperState'] ) && false !== strpos( $card9( 521 ), 'fh-cr-cu--' . ( $c521['copperState'] ?? 'x' ) ) );
+$due_board = array();
+if ( preg_match( '/<span class="fh-cr-todo__due">([^<]*)<\/span>/', $card9( 521 ), $fh_m ) ) {
+	$due_board = $text9( $fh_m[1] );
+}
+check( 'the Board tab names what is due on tank 521 (the schedule\'s items)', is_string( $due_board ) && '' !== $due_board, $due_board );
+check_same( '… the app\'s card the same words', $due_board, (string) ( $c521['due'] ?? '' ) );
+check( 'the Board tab prints "No Ready to ship day set yet: 1" on tank 521', false !== strpos( $text9( $card9( 521 ) ), 'No Ready to ship day set yet: 1' ) );
+check_same( '… the app\'s card the same words', 'No Ready to ship day set yet: 1', (string) ( $c521['noSale'] ?? '' ) );
+check( '… with the Fish groups page it opens (the Shop App keeps it only for somebody allowed to change things)', Admin::tank_stays_url( 521, true ) === (string) ( $c521['noSaleUrl'] ?? '' ) );
+$c122 = $tank9( 122 );
+check( 'a card with a day set and no reading: no copper, no "No Ready to ship day"', '' === (string) ( $c122['copper'] ?? 'x' ) && '' === (string) ( $c122['noSale'] ?? 'x' ) && '' === (string) ( $c122['noSaleUrl'] ?? 'x' ) );
+
+// Last dose, per system, as the Board's header prints it.
+$sys9 = array();
+foreach ( (array) ( $app9['areas'] ?? array() ) as $area ) {
+	foreach ( (array) $area['systems'] as $system ) {
+		$sys9[ $system['label'] ] = $system;
+	}
+}
+preg_match_all( '/<header class="fh-cr-building__head">\s*<h3>([^<]*)<\/h3>.*?<\/header>/s', $board9, $heads, PREG_SET_ORDER );
+$dose_board = array();
+foreach ( $heads as $fh_h ) {
+	if ( preg_match( '/<span class="fh-cr-building__doses">(.*?)<\/span>/s', $fh_h[0], $fh_d ) ) {
+		$dose_board[ html_entity_decode( $fh_h[1], ENT_QUOTES ) ] = $text9( $fh_d[1] );
+	}
+}
+check( 'the Board tab prints a "last dose:" line for the Spa system that was dosed', 1 === count( $dose_board ) && 0 === strpos( (string) reset( $dose_board ), 'last dose:' ), $dose_board );
+$dose_app = array();
+foreach ( $sys9 as $fh_label => $fh_sys ) {
+	if ( '' !== (string) ( $fh_sys['doses'] ?? '' ) && Layout::TEMP_LABEL !== $fh_label ) {
+		$dose_app[ $fh_label ] = (string) $fh_sys['doses'];
+	}
+}
+check_same( '… the app: the same system, the same words', $dose_board, $dose_app );
+
+// A system with no tanks yet.
+check( 'the Board tab says "No tanks yet." under the empty building', false !== strpos( $board9, 'No tanks yet.' ) );
+$empty_sys = $sys9['Invented Empty Building'] ?? ( function () use ( $sys9 ) {
+	foreach ( $sys9 as $fh_label => $fh_sys ) {
+		if ( false !== strpos( $fh_label, '400' ) ) {
+			return $fh_sys;
+		}
+	}
+	return array();
+} )();
+check( '… the app has that system, with no tanks and the same words', array() === (array) ( $empty_sys['tanks'] ?? array( 1 ) ) && 'No tanks yet.' === (string) ( $empty_sys['empty'] ?? '' ), $empty_sys );
+
+// The temporary tank's details.
+$temp_card_board = '';
+if ( $s9_slot && preg_match( '/<div class="fh-cr-tank fh-cr-tank--temp[^"]*" data-tank="' . (int) $s9_slot['number'] . '".*?fh-cr-tank__link/s', $board9, $fh_tc ) ) {
+	$temp_card_board = $text9( $fh_tc[0] );
+}
+check( 'the Board tab prints the temporary tank\'s card', '' !== $temp_card_board );
+$tc = $s9_slot ? $tank9( (int) $s9_slot['number'] ) : array();
+check( 'the app has the temporary tank', ! empty( $tc['temp'] ) );
+foreach ( array( 'size' => 'its number and gallons', 'kind' => 'its kind', 'purpose' => 'what it is for', 'clock' => 'its schedule, day and since when', 'note' => 'its note', 'doses' => 'its last dose' ) as $fh_key => $fh_what ) {
+	$fh_val = (string) ( $tc[ $fh_key ] ?? '' );
+	check( 'temporary tank, ' . $fh_what . ': the app says it ("' . $fh_val . '") and the Board tab prints the same words', '' !== $fh_val && false !== strpos( $temp_card_board, $fh_val ), array( 'app' => $fh_val, 'board' => $temp_card_board ) );
+}
+check( '… "20 gal" among them', false !== strpos( (string) ( $tc['size'] ?? '' ), '20 gal' ) );
+check( '… and its to-do in the Board\'s words when it has one', '' === (string) ( $tc['todo'] ?? '' ) || false !== strpos( $temp_card_board, (string) $tc['todo'] ) );
+$temp_area = array();
+foreach ( (array) ( $app9['areas'] ?? array() ) as $area ) {
+	if ( Layout::TEMP_AREA === $area['key'] ) {
+		$temp_area = $area;
+	}
+}
+check( 'the Temporary area says how many slots are in use, in the Board\'s words', '' !== (string) ( $temp_area['sub'] ?? '' ) && false !== strpos( $text9( $board9 ), (string) $temp_area['sub'] ), $temp_area['sub'] ?? null );
+foreach ( array( 'One set of rules: the Board tab' => 'views/board.php', '… and its Temporary block' => 'views/board-temp.php' ) as $fh_what => $fh_file ) {
+	$fh_src = (string) file_get_contents( FISHOTEL_MISC_PATH . 'includes/sections/clean-room/' . $fh_file );
+	check( $fh_what . ' prints copper, last dose and what is due from Admin\'s helpers (no copy of their words)', false !== strpos( $fh_src, 'Admin::copper_word(' ) && false !== strpos( $fh_src, 'Admin::dose_line(' ) && false !== strpos( $fh_src, 'Admin::due_text(' ) && false === strpos( $fh_src, "number_format( (float) \$fh_cu['value']" ) );
+}
+check( 'nothing from the stays\' own words leaks that the Board tab does not print', false === strpos( $json9, 'invented dose' ) || false !== strpos( $board9, 'invented dose' ) );
 
 fh_finish();

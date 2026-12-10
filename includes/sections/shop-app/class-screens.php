@@ -69,6 +69,13 @@ class Screens {
 	const PAST_DUE_PREFIX = 'clean-room-pastdue-';
 
 	/**
+	 * Today lines whose second line tells the reader to open the page — for
+	 * a person without the mark (no link) the words say who answers it
+	 * instead. Key: the line's key (Invoices\Relist_Site::TODAY_KEY).
+	 */
+	const VIEW_ONLY_DETAIL = array( 'invoices-relist' );
+
+	/**
 	 * The sections' classes, reached only through class_exists.
 	 */
 	const TODAY_SCREEN = '\\FisHotel\\Misc\\Sections\\Today\\App_Screen';
@@ -351,10 +358,14 @@ class Screens {
 				case 'group':
 					$lines = array();
 					foreach ( (array) $item['lines'] as $line ) {
+						$detail = $t( $line['detail'] );
+						if ( ! $may_change && in_array( (string) ( $line['key'] ?? '' ), self::VIEW_ONLY_DETAIL, true ) ) {
+							$detail = __( 'somebody allowed to change things answers it on the Invoices page — the shop\'s stock stays as it is until then', 'fishotel-misc-plugin' );
+						}
 						$lines[] = array(
 							'key'    => (string) ( $line['key'] ?? '' ),
 							'text'   => $t( $line['text'] ),
-							'detail' => $t( $line['detail'] ),
+							'detail' => $detail,
 							'tone'   => (string) $line['tone'],
 							'link'   => self::line_link( $line, $may_change, $links ),
 							'links'  => $may_change ? self::own_links( (array) ( $line['links'] ?? array() ), $t ) : array(),
@@ -453,23 +464,48 @@ class Screens {
 	 * @return array
 	 */
 	public static function board_for( array $board, $may_change, $scrub = false ) {
+		$t = static function ( $text ) use ( $scrub ) {
+			return $scrub ? self::scrub( (string) $text ) : (string) $text;
+		};
 		foreach ( (array) ( $board['areas'] ?? array() ) as $a => $area ) {
 			foreach ( (array) ( $area['systems'] ?? array() ) as $s => $system ) {
+				$here = &$board['areas'][ $a ]['systems'][ $s ];
+				// Words typed by staff (a dose's note, a temporary tank's name, purpose and note, a fish's name).
+				foreach ( array( 'label', 'meta', 'doses' ) as $field ) {
+					if ( isset( $here[ $field ] ) && is_string( $here[ $field ] ) ) {
+						$here[ $field ] = $t( $here[ $field ] );
+					}
+				}
 				foreach ( (array) ( $system['tanks'] ?? array() ) as $k => $tank ) {
+					$card = &$here['tanks'][ $k ];
+					foreach ( array( 'name', 'purpose', 'note', 'clock', 'doses' ) as $field ) {
+						if ( isset( $card[ $field ] ) && is_string( $card[ $field ] ) ) {
+							$card[ $field ] = $t( $card[ $field ] );
+						}
+					}
+					// "No Ready to ship day set yet" opens the Fish groups page (wp-admin): only with the mark.
+					if ( array_key_exists( 'noSaleUrl', $card ) ) {
+						$card['noSaleUrl'] = $may_change && self::own( (string) $card['noSaleUrl'] ) ? (string) $card['noSaleUrl'] : '';
+					}
 					foreach ( (array) ( $tank['lines'] ?? array() ) as $l => $line ) {
+						if ( isset( $line['species'] ) && is_string( $line['species'] ) ) {
+							$card['lines'][ $l ]['species'] = $t( $line['species'] );
+						}
 						$notes = array();
 						foreach ( (array) ( $line['notes'] ?? array() ) as $note ) {
 							$url     = (string) ( $note['url'] ?? '' );
 							$notes[] = array(
 								'kind' => (string) ( $note['kind'] ?? '' ),
-								'text' => $scrub ? self::scrub( (string) ( $note['text'] ?? '' ) ) : (string) ( $note['text'] ?? '' ),
+								'text' => $t( (string) ( $note['text'] ?? '' ) ),
 								'tone' => (string) ( $note['tone'] ?? '' ),
 								'url'  => $may_change && self::own( $url ) ? $url : '',
 							);
 						}
-						$board['areas'][ $a ]['systems'][ $s ]['tanks'][ $k ]['lines'][ $l ]['notes'] = $notes;
+						$card['lines'][ $l ]['notes'] = $notes;
 					}
+					unset( $card );
 				}
+				unset( $here );
 			}
 		}
 		return $board;

@@ -146,11 +146,24 @@ class Marks {
 
 	/**
 	 * Whether the People tab should ask the owner to tick their own name:
-	 * nothing stored yet and the owner cannot be known.
+	 * the owner cannot be known (owner_id() is 0) and no active person tied
+	 * to an administrator account holds the mark — whether or not anything
+	 * is stored, so saving a helper's entry never makes the question go
+	 * away unanswered.
 	 *
 	 * @return bool
 	 */
 	public static function owner_unknown() {
-		return null === self::stored() && 0 === self::owner_id();
+		$people = Access::instance()->store()->people();
+		if ( 0 !== self::owner_from( $people ) ) {
+			return false;
+		}
+		$marked = self::ids();
+		foreach ( $people as $person ) {
+			if ( in_array( (int) ( $person['id'] ?? 0 ), $marked, true ) && 0 !== self::owner_from( array( $person ) ) ) {
+				return false;
+			}
+		}
+		return true;
 	}
 }

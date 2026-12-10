@@ -1140,6 +1140,9 @@
 				var href = c.open === 'list' ? own(data.listUrl) : '';
 				return href ? el('a', { class: cls, href: href }, kids) : el('span', { class: cls }, kids);
 			})));
+			if (data.fast) {
+				out.appendChild(el('p', { class: 'fh-sa-board__fast', text: data.fast }));
+			}
 
 			var areas = [];
 			var pills = [];
@@ -1155,7 +1158,10 @@
 			out.appendChild(el('div', { class: 'fh-sa-areafilter' }, pills.map(function (p) { return p.node; })));
 
 			(data.areas || []).forEach(function (area) {
-				var node = el('section', { class: 'fh-sa-boardarea', 'data-area': area.key }, [el('h2', { class: 'fh-sa-boardarea__title', text: area.label })]);
+				var node = el('section', { class: 'fh-sa-boardarea', 'data-area': area.key }, [
+					el('h2', { class: 'fh-sa-boardarea__title', text: area.label }),
+					area.sub ? el('p', { class: 'fh-sa-system__meta', text: area.sub }) : null
+				]);
 				if (!(area.systems || []).length) {
 					node.appendChild(el('p', { class: 'fh-sa-sub', text: t('noTanksArea', 'Nothing set up here.') }));
 				}
@@ -1163,7 +1169,9 @@
 					node.appendChild(el('div', { class: 'fh-sa-system' }, [
 						el('h3', { class: 'fh-sa-system__title', text: system.label }),
 						system.meta ? el('p', { class: 'fh-sa-system__meta', text: system.meta }) : null,
+						system.doses ? el('p', { class: 'fh-sa-system__meta', text: system.doses }) : null,
 						system.fast ? el('p', { class: 'fh-sa-system__fast', text: system.fast }) : null,
+						system.empty ? el('p', { class: 'fh-sa-sub', text: system.empty }) : null,
 						el('div', { class: 'fh-sa-tankgrid' }, (system.tanks || []).map(drawCard))
 					]));
 				});
@@ -1187,9 +1195,10 @@
 			var href = own(tank.url);
 			// A note that opens a page (an invoice, sent only to those allowed to change things) cannot sit inside a
 			// card that is itself a link: such a card stays a box and its number opens the tank instead.
-			var linked = !!href && (tank.lines || []).some(function (line) {
+			var noSaleUrl = tank.noSaleUrl ? own(tank.noSaleUrl) : '';
+			var linked = !!href && (!!noSaleUrl || (tank.lines || []).some(function (line) {
 				return (line.notes || []).some(function (n) { return n && n.url && own(n.url); });
-			});
+			}));
 			var kids = [
 				el('div', { class: 'fh-sa-tankcard__head' }, [
 					linked ? el('a', { class: 'fh-sa-tankcard__number fh-sa-tankcard__open', href: href, text: String(tank.number) + ' ›' }) : el('span', { class: 'fh-sa-tankcard__number', text: String(tank.number) }),
@@ -1197,6 +1206,14 @@
 				]),
 				tank.name ? el('p', { class: 'fh-sa-tankcard__name', text: tank.name + (tank.day ? ' · ' + tank.day : '') }) : null
 			];
+			// A temporary tank's details, as the Board's Temporary block prints them.
+			if (tank.temp) {
+				[tank.purpose, tank.clock, tank.note].forEach(function (words) {
+					if (words) {
+						kids.push(el('p', { class: 'fh-sa-tankcard__detail', text: words }));
+					}
+				});
+			}
 			if (!(tank.lines || []).length) {
 				kids.push(el('p', { class: 'fh-sa-tankcard__empty', text: t('empty', 'empty') }));
 			} else {
@@ -1219,8 +1236,17 @@
 					]);
 				})));
 			}
-			if (tank.todo) {
-				kids.push(el('p', { class: 'fh-sa-tankcard__todo', text: tank.todo }));
+			// The card's foot, as the Board prints it.
+			var foot = [
+				tank.copper ? el('span', { class: 'fh-sa-cu fh-sa-cu--' + (tank.copperState || 'none'), text: tank.copper }) : null,
+				tank.todo ? el('span', { class: 'fh-sa-tankcard__todo', text: tank.todo }) : null,
+				tank.due ? el('span', { class: 'fh-sa-tankcard__due', text: tank.due }) : null,
+				tank.fast ? el('span', { class: 'fh-sa-tankcard__due', text: tank.fast }) : null,
+				tank.doses ? el('span', { class: 'fh-sa-tankcard__due', text: tank.doses }) : null,
+				tank.noSale ? (noSaleUrl ? el('a', { class: 'fh-sa-tankcard__nosale', href: noSaleUrl, text: tank.noSale + ' ›' }) : el('span', { class: 'fh-sa-tankcard__nosale', text: tank.noSale })) : null
+			].filter(function (x) { return !!x; });
+			if (foot.length) {
+				kids.push(el('p', { class: 'fh-sa-tankcard__foot' }, foot));
 			}
 			if (linked) {
 				return el('div', { class: cls + ' has-links' }, kids);

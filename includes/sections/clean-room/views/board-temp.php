@@ -49,8 +49,7 @@ foreach ( $temp['slots'] as $fh_slot ) {
 			<button type="button" class="button button-primary fh-cr-temp-open" <?php disabled( ! $fh_free || $fh_offline ); ?>><?php esc_html_e( 'Set up a temporary tank', 'fishotel-misc-plugin' ); ?></button>
 			<span class="fh-cr-building__meta">
 				<?php
-				/* translators: 1: slots in use, 2: slots */
-				echo esc_html( sprintf( __( '%1$d of %2$d slots in use', 'fishotel-misc-plugin' ), $fh_in_use, count( $temp['slots'] ) ) );
+				echo esc_html( Admin_Temp::in_use_text( $temp['slots'] ) );
 				if ( $fh_offline ) {
 					echo ' · ' . esc_html__( 'offline', 'fishotel-misc-plugin' );
 				} elseif ( ! $fh_free ) {
@@ -159,7 +158,6 @@ foreach ( $temp['slots'] as $fh_slot ) {
 				$fh_card      = Board_Lines::card( $fh_occupants, $sizes ); // In order, the same fish gathered.
 				$fh_todo      = (array) ( $fh_tank['todo'] ?? array() );
 				$fh_due       = array_values( array_filter( $fh_todo, static function ( $i ) { return empty( $i['done'] ); } ) );
-				$fh_labels    = array_values( array_unique( array_map( static function ( $i ) { return (string) $i['label']; }, $fh_due ) ) );
 				$fh_cu        = $fh_tank['copper'] ?? null;
 				$fh_state     = $fh_cu ? Protocol::copper_state( (float) $fh_cu['value'], (float) $settings['copper_floor'] ) : 'none';
 				$fh_doses     = isset( $temp['doses'][ (int) $fh_setup['id'] ] ) ? $temp['doses'][ (int) $fh_setup['id'] ] : array();
@@ -205,30 +203,22 @@ foreach ( $temp['slots'] as $fh_slot ) {
 
 					<div class="fh-cr-tank__foot">
 						<?php if ( $fh_cu ) : ?>
-							<span class="fh-cr-cu fh-cr-cu--<?php echo esc_attr( $fh_state ); ?>">Cu <?php echo esc_html( rtrim( rtrim( number_format( (float) $fh_cu['value'], 2, '.', '' ), '0' ), '.' ) ); ?></span>
+							<span class="fh-cr-cu fh-cr-cu--<?php echo esc_attr( $fh_state ); ?>"><?php echo esc_html( Admin::copper_word( $fh_cu ) ); ?></span>
 						<?php endif; ?>
 						<?php if ( $fh_todo ) : ?>
 							<span class="fh-cr-todo"><?php echo esc_html( sprintf( /* translators: 1: open items, 2: all items */ __( 'to-do %1$d/%2$d', 'fishotel-misc-plugin' ), count( $fh_due ), count( $fh_todo ) ) ); ?></span>
-							<?php if ( $fh_labels ) : ?>
-								<span class="fh-cr-todo__due"><?php echo esc_html( implode( ' · ', $fh_labels ) ); ?></span>
+							<?php if ( '' !== Admin::due_text( $fh_todo ) ) : ?>
+								<span class="fh-cr-todo__due"><?php echo esc_html( Admin::due_text( $fh_todo ) ); ?></span>
 							<?php endif; ?>
 						<?php endif; ?>
 						<?php if ( ! empty( $fh_tank['fast']['text'] ) ) : // A clean temporary tank whose fish ship today: no Feed, and why. ?>
 							<span class="fh-cr-fast fh-cr-fast--tank"><?php echo esc_html( $fh_tank['fast']['text'] ); ?></span>
 						<?php endif; ?>
-						<?php if ( $fh_doses ) : ?>
-							<span class="fh-cr-building__doses">
-								<?php
-								$fh_parts = array();
-								foreach ( $fh_doses as $fh_dose ) {
-									$fh_parts[] = $fh_dose['label'] . ' ' . Admin::site_time( $fh_dose['logged_at'] );
-								}
-								echo esc_html( __( 'last dose:', 'fishotel-misc-plugin' ) . ' ' . implode( ' · ', $fh_parts ) );
-								?>
-							</span>
+						<?php if ( '' !== Admin::dose_line( $fh_doses ) ) : ?>
+							<span class="fh-cr-building__doses"><?php echo esc_html( Admin::dose_line( $fh_doses ) ); ?></span>
 						<?php endif; ?>
 						<?php if ( $fh_card['no_sale'] > 0 ) : ?>
-							<a class="fh-cr-tank__nosale" href="<?php echo esc_url( Admin::tank_stays_url( (int) $fh_tank['number'], true ) ); ?>"><?php echo esc_html( sprintf( /* translators: %d: groups in this tank without a sale date */ __( 'No Ready to ship day set yet: %d', 'fishotel-misc-plugin' ), $fh_card['no_sale'] ) ); ?> &rarr;</a>
+							<a class="fh-cr-tank__nosale" href="<?php echo esc_url( Admin::tank_stays_url( (int) $fh_tank['number'], true ) ); ?>"><?php echo esc_html( Admin::no_sale_text( $fh_card['no_sale'] ) ); ?> &rarr;</a>
 						<?php endif; ?>
 						<a class="fh-cr-tank__link" href="<?php echo esc_url( Clean_Room::front_desk_url( (int) $fh_tank['number'] ) ); ?>" target="_blank" rel="noopener"><?php esc_html_e( 'Front Desk', 'fishotel-misc-plugin' ); ?> &rarr;</a>
 					</div>

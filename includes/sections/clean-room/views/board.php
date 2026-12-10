@@ -152,16 +152,8 @@ $fh_temp_done = false;
 					<header class="fh-cr-building__head">
 						<h3><?php echo esc_html( $fh_entry['label'] ); ?></h3>
 						<span class="fh-cr-building__meta"><?php echo esc_html( implode( ' · ', Admin::system_meta( $fh_building, $fh_entry['tanks'], $protocols ) ) ); ?></span>
-						<?php if ( $fh_doses ) : ?>
-							<span class="fh-cr-building__doses">
-								<?php
-								$fh_parts = array();
-								foreach ( $fh_doses as $fh_dose ) {
-									$fh_parts[] = $fh_dose['label'] . ' ' . Admin::site_time( $fh_dose['logged_at'] );
-								}
-								echo esc_html( __( 'last dose:', 'fishotel-misc-plugin' ) . ' ' . implode( ' · ', $fh_parts ) );
-								?>
-							</span>
+						<?php if ( '' !== Admin::dose_line( $fh_doses ) ) : ?>
+							<span class="fh-cr-building__doses"><?php echo esc_html( Admin::dose_line( $fh_doses ) ); ?></span>
 						<?php endif; ?>
 					</header>
 
@@ -196,7 +188,6 @@ $fh_temp_done = false;
 									$fh_todo   = (array) ( $fh_tank['todo'] ?? array() );
 									$fh_due    = array_values( array_filter( $fh_todo, static function ( $i ) { return empty( $i['done'] ); } ) );
 									$fh_open   = count( $fh_due );
-									$fh_labels = array_values( array_unique( array_map( static function ( $i ) { return (string) $i['label']; }, $fh_due ) ) );
 									$fh_cu     = $fh_tank['copper'] ?? null;
 									$fh_state  = $fh_cu ? Protocol::copper_state( (float) $fh_cu['value'], (float) $settings['copper_floor'] ) : 'none';
 									?>
@@ -215,16 +206,16 @@ $fh_temp_done = false;
 										<?php endif; ?>
 										<div class="fh-cr-tank__foot">
 											<?php if ( $fh_cu ) : ?>
-												<span class="fh-cr-cu fh-cr-cu--<?php echo esc_attr( $fh_state ); ?>" title="<?php esc_attr_e( 'Copper level of the tank\'s water (the newest reading in this building)', 'fishotel-misc-plugin' ); ?>">Cu <?php echo esc_html( rtrim( rtrim( number_format( (float) $fh_cu['value'], 2, '.', '' ), '0' ), '.' ) ); ?></span>
+												<span class="fh-cr-cu fh-cr-cu--<?php echo esc_attr( $fh_state ); ?>" title="<?php esc_attr_e( 'Copper level of the tank\'s water (the newest reading in this building)', 'fishotel-misc-plugin' ); ?>"><?php echo esc_html( Admin::copper_word( $fh_cu ) ); ?></span>
 											<?php endif; ?>
 											<?php if ( $fh_todo ) : ?>
 												<span class="fh-cr-todo"><?php echo esc_html( sprintf( /* translators: 1: open items, 2: all items */ __( 'to do: %1$d of %2$d left', 'fishotel-misc-plugin' ), $fh_open, count( $fh_todo ) ) ); ?></span>
-												<?php if ( $fh_labels ) : ?>
-													<span class="fh-cr-todo__due"><?php echo esc_html( implode( ' · ', $fh_labels ) ); ?></span>
+												<?php if ( '' !== Admin::due_text( $fh_todo ) ) : ?>
+													<span class="fh-cr-todo__due"><?php echo esc_html( Admin::due_text( $fh_todo ) ); ?></span>
 												<?php endif; ?>
 											<?php endif; ?>
 											<?php if ( $fh_card['no_sale'] > 0 ) : ?>
-												<a class="fh-cr-tank__nosale" href="<?php echo esc_url( Admin::tank_stays_url( (int) $fh_tank['number'], true ) ); ?>"><?php echo esc_html( sprintf( /* translators: %d: groups in this tank without a sale date */ __( 'No Ready to ship day set yet: %d', 'fishotel-misc-plugin' ), $fh_card['no_sale'] ) ); ?> &rarr;</a>
+												<a class="fh-cr-tank__nosale" href="<?php echo esc_url( Admin::tank_stays_url( (int) $fh_tank['number'], true ) ); ?>"><?php echo esc_html( Admin::no_sale_text( $fh_card['no_sale'] ) ); ?> &rarr;</a>
 											<?php endif; ?>
 											<a class="fh-cr-tank__link" href="<?php echo esc_url( Clean_Room::front_desk_url( (int) $fh_tank['number'] ) ); ?>" target="_blank" rel="noopener"><?php esc_html_e( 'Front Desk', 'fishotel-misc-plugin' ); ?> &rarr;</a>
 										</div>

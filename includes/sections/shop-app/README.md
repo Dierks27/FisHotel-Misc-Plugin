@@ -36,7 +36,14 @@ Back works too: the screens are `#today` and `#board` on the app's address).
   tanks as compact cards (fish, size, count, day, the same badges, ACTION
   NEEDED), in the Board's order, with an Area filter (`Clean_Room\App_Board`:
   `Store::room()`, `Layout::group()`, `Admin::totals()`, `Board_Lines`,
-  `Reserve::state()`). A card opens that tank's screen.
+  `Reserve::state()`). Each card also carries its foot as the Board tab
+  prints it — the copper reading ("Cu 2.4", in the Board's colour), what is
+  still due ("Feed · Copper test"), "No Ready to ship day set yet: N" — each
+  system its "last dose:" line, an empty system "No tanks yet.", and a
+  temporary tank its gallons, kind, purpose, schedule with its day and
+  start, note and last dose, from the same helpers the Board tab uses
+  (`Admin::copper_word()`, `due_text()`, `no_sale_text()`, `dose_line()`,
+  `Admin_Temp::in_use_text()`). A card opens that tank's screen.
 
 **Who sees what** (class-screens.php; the owner's rule of 12-10-26: "the
 full version seen by everyone, only edited by certain folks"):
@@ -49,7 +56,10 @@ full version seen by everyone, only edited by certain folks"):
   Today page's lines ask for (`manage_woocommerce`, `manage_options`) added
   **for that read only** (`Gate::read_as_owner()`), so a line only the
   owner's rights work out (Site health, Batch Manager's Ship Day) is there
-  too; the session holds nothing more before or after it. The Board adds
+  too; the session holds nothing more before or after it. **So a
+  `fishotel_today_lines` callback (this plugin's or another plugin's) must
+  only read** — it may run inside a PIN's read with `manage_options`; one
+  that writes, or reads `$_POST` / `$_GET`, must not be added. The Board adds
   the notes the Board tab prints under each card line ("2 reserved
   (#1234)", "1 held for <customer>'s invoice (12/1/26), not paid yet", the
   red past-due sentences …).
@@ -61,7 +71,11 @@ full version seen by everyone, only edited by certain folks"):
   server from the person who unlocked, never from anything the phone
   sends. With it the links come as on the Today page, and one line on top
   says those pages open only when the phone is logged in to WordPress as
-  someone allowed to open them (a PIN never logs anybody in). The app's own
+  someone allowed to open them (a PIN never logs anybody in). The
+  cancelled-invoice line's "open it to answer" reads, without the mark,
+  "somebody allowed to change things answers it on the Invoices page".
+  "No Ready to ship day set yet" on a Board card opens the Fish groups
+  page only with the mark. The app's own
   screens (the day's list, a tank's screen, every Board card) open for
   everybody, as they always did. Refresh only drops the Today page's own
   cache, for everybody.
@@ -69,13 +83,20 @@ full version seen by everyone, only edited by certain folks"):
   else, until the owner ticks or unticks somebody. The owner is known only
   as the ONE active person whose work is recorded under an account with
   the administrator role. With none or several the mark is OFF for
-  everyone and the People tab asks the owner to tick their own name. The
-  mark is changed only on the People form (`manage_woocommerce` + nonce,
-  never from a shop session).
+  everyone and the People tab asks the owner to tick their own name; that
+  question stays until someone tied to an administrator account holds the
+  mark (saving a helper's entry does not make it go away). Until the first
+  save of the People form the default is worked out again on every read,
+  so the owner saves their own entry once to fix it. The mark is changed
+  only on the People form (`manage_woocommerce` + nonce — anybody who may
+  open the Shop App's settings, shop managers included — never from a
+  shop session).
 - **Never sent to a PIN**, mark or no mark: e-mail addresses, phone
   numbers, streets, payment details, gift card codes, order totals — each
   field is named one by one, and e-mail addresses and phone numbers inside
-  a line's words are cut out (`Screens::scrub()`). The only money is what a
+  a line's words, and in the words staff type that the Board shows (a
+  fish's name, a dose's note, a temporary tank's name, purpose and note),
+  are cut out (`Screens::scrub()`; US phone formats). The only money is what a
   line's own words say, as the Today page prints them.
 - **A WordPress login without a PIN** (a phone logged in to WordPress, as
   the tank labels already allow; the "not set up" screen offers both

@@ -393,6 +393,64 @@ class Admin {
 	}
 
 	/**
+	 * A tank's copper reading as a Board card prints it: "Cu 2.4" ('' without one).
+	 *
+	 * @param array|null $copper The tank's 'copper' (value, logged_at), or null.
+	 * @return string
+	 */
+	public static function copper_word( $copper ) {
+		if ( ! is_array( $copper ) || null === ( $copper['value'] ?? null ) ) {
+			return '';
+		}
+		return 'Cu ' . rtrim( rtrim( number_format( (float) $copper['value'], 2, '.', '' ), '0' ), '.' );
+	}
+
+	/**
+	 * "last dose: Metronidazole 500 mg … 12-10-26 9:00" as a Board system or
+	 * temporary tank prints it ('' with no dose).
+	 *
+	 * @param array $doses Dose::board_doses() of one building or setup.
+	 * @return string
+	 */
+	public static function dose_line( array $doses ) {
+		$parts = array();
+		foreach ( $doses as $dose ) {
+			if ( is_array( $dose ) ) {
+				$parts[] = (string) ( $dose['label'] ?? '' ) . ' ' . self::site_time( (string) ( $dose['logged_at'] ?? '' ) );
+			}
+		}
+		return $parts ? __( 'last dose:', 'fishotel-misc-plugin' ) . ' ' . implode( ' · ', $parts ) : '';
+	}
+
+	/**
+	 * What is still due on a tank today, as a Board card names it: the open
+	 * items' labels, each once ("Feed · Copper test"; '' when nothing is).
+	 *
+	 * @param array $todo The tank's to-do items (label, done).
+	 * @return string
+	 */
+	public static function due_text( array $todo ) {
+		$labels = array();
+		foreach ( $todo as $item ) {
+			if ( is_array( $item ) && empty( $item['done'] ) ) {
+				$labels[] = (string) ( $item['label'] ?? '' );
+			}
+		}
+		return implode( ' · ', array_values( array_unique( $labels ) ) );
+	}
+
+	/**
+	 * "No Ready to ship day set yet: 2" under a Board card ('' for none).
+	 *
+	 * @param int $count Groups in the tank without a Ready to ship day.
+	 * @return string
+	 */
+	public static function no_sale_text( $count ) {
+		/* translators: %d: groups in this tank without a sale date */
+		return (int) $count > 0 ? sprintf( __( 'No Ready to ship day set yet: %d', 'fishotel-misc-plugin' ), (int) $count ) : '';
+	}
+
+	/**
 	 * The Stays tab filtered to one tank's groups — all of them, or those
 	 * without a sale date —, and to one group's row when $stay_id is given.
 	 *

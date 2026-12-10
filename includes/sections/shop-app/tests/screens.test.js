@@ -486,6 +486,44 @@ function server(state, screens) {
 	await settle();
 	check('… never an address of another site', tags(page.app, 'a').filter((a) => /elsewhere/.test(a.attrs.href || '')).length === 0);
 
+	console.log('\n10. Board: the rest of each card, as the Board tab prints it');
+	const FULL = JSON.parse(JSON.stringify(BOARD));
+	FULL.mayChange = false;
+	FULL.fast = 'Invented: no clean system is fed today. Invented hint.';
+	FULL.areas[1].systems[0].doses = 'last dose: Invented Med 500 mg 12-10-26 9:00';
+	Object.assign(FULL.areas[1].systems[0].tanks[0], { copper: 'Cu 2.4', copperState: 'ok', due: 'Feed · Copper test', noSale: 'No Ready to ship day set yet: 1', noSaleUrl: '' });
+	FULL.areas[0].systems.push({ label: 'Invented Building 400', meta: '', fast: '', doses: '', empty: 'No tanks yet.', tanks: [] });
+	FULL.areas.push({ key: 'temp', label: 'Temporary', sub: '1 of 3 slots in use', systems: [{ label: 'Temporary', meta: 'each its own water', fast: '', doses: '', tanks: [
+		{ number: 901, name: 'TEMP 1 · Invented Hospital · Quarantine', day: 'day 12', size: '901 · 20 gal', kind: 'Quarantine', purpose: 'Invented purpose', clock: 'no treatment · day 12 · since 11-29-26', note: 'Invented tank note', doses: 'last dose: Invented Med 200 mg 12-10-26 9:00', fast: '', empty: true, offline: false, pastDue: false, temp: true, todo: 'to-do 1/2', due: 'Feed', copper: '', noSale: '', noSaleUrl: '', url: SITE + '/?fh_front_desk=1&tank=901', lines: [] }
+	] }] });
+	page = boot({ answer: server(LIVE, { board: FULL }), hash: '#board' });
+	await settle();
+	const all = text(page.app);
+	check('the Board\'s top line when no clean system is fed today', all.indexOf('no clean system is fed today') !== -1);
+	const c521 = findAll(page.app, 'fh-sa-tankcard').filter((c) => /521/.test(text(find(c, 'fh-sa-tankcard__number'))))[0];
+	check('a card shows its copper reading, in the Board\'s colour', !!c521 && text(c521).indexOf('Cu 2.4') !== -1 && findAll(c521, 'fh-sa-cu--ok').length === 1);
+	check('… what is due on it', !!c521 && text(c521).indexOf('Feed · Copper test') !== -1);
+	check('… "No Ready to ship day set yet: 1", as words without the mark', !!c521 && text(c521).indexOf('No Ready to ship day set yet: 1') !== -1 && tags(c521, 'a').length === 0);
+	check('a system\'s "last dose:" line', all.indexOf('last dose: Invented Med 500 mg') !== -1);
+	check('a system with no tanks: "No tanks yet."', all.indexOf('No tanks yet.') !== -1);
+	check('the Temporary area: how many slots are in use', all.indexOf('1 of 3 slots in use') !== -1);
+	const c901 = findAll(page.app, 'fh-sa-tankcard').filter((c) => /901/.test(text(find(c, 'fh-sa-tankcard__number'))))[0];
+	check('a temporary tank: its gallons, kind, purpose, schedule and day, note and last dose', !!c901 && ['901 · 20 gal', 'Quarantine', 'Invented purpose', 'no treatment · day 12 · since 11-29-26', 'Invented tank note', 'last dose: Invented Med 200 mg'].every((w) => text(c901).indexOf(w) !== -1), c901 && text(c901));
+	FULL.mayChange = true;
+	FULL.areas[1].systems[0].tanks[0].noSaleUrl = SITE + '/wp-admin/admin.php?page=fishotel-clean-room&tab=stays&tank=521&no_sale=1';
+	page = boot({ answer: server(LIVE, { board: FULL }), hash: '#board' });
+	await settle();
+	check('with the mark: "No Ready to ship day set yet" opens the Fish groups page', tags(page.app, 'a').filter((a) => /no_sale=1/.test(a.attrs.href || '')).length === 1);
+	FULL.areas[1].systems[0].tanks[0].noSaleUrl = 'https://elsewhere.example/x';
+	page = boot({ answer: server(LIVE, { board: FULL }), hash: '#board' });
+	await settle();
+	check('… never an address of another site', tags(page.app, 'a').filter((a) => /elsewhere/.test(a.attrs.href || '')).length === 0);
+
+	// A Today line that opens a page is told apart from words by more than its colour: underlined, with "›".
+	const css2 = require('fs').readFileSync(path.join(__dirname, '..', 'css', 'app.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+	const lineLink = /\.fh-sa-line a\.fh-sa-line__text\s*\{([^}]*)\}/.exec(css2);
+	check('a line that is a link is underlined (a line that is words is not)', !!lineLink && /text-decoration:\s*underline/.test(lineLink[1]) && !/\.fh-sa-line__text\s*\{[^}]*underline/.test(css2.replace(/\.fh-sa-line a\.fh-sa-line__text\s*\{[^}]*\}/g, '')));
+
 	console.log('\n' + (failures ? failures + ' of ' + checks + ' checks FAILED' : 'All ' + checks + ' checks passed'));
 	process.exit(failures ? 1 : 0);
 })().catch((e) => {

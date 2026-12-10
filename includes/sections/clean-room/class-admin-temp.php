@@ -232,6 +232,23 @@ class Admin_Temp {
 		);
 	}
 
+	/**
+	 * "1 of 3 slots in use" for the Temporary area (pure).
+	 *
+	 * @param array[] $slots Temp_Tanks::slots() (with 'setup').
+	 * @return string
+	 */
+	public static function in_use_text( array $slots ) {
+		$in_use = 0;
+		foreach ( $slots as $slot ) {
+			if ( ! empty( $slot['setup'] ) ) {
+				$in_use++;
+			}
+		}
+		/* translators: 1: slots in use, 2: slots */
+		return sprintf( __( '%1$d of %2$d slots in use', 'fishotel-misc-plugin' ), $in_use, count( $slots ) );
+	}
+
 	/* ============================================================== */
 	/*  Pages                                                          */
 	/* ============================================================== */

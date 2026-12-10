@@ -998,7 +998,8 @@ body.fh-sa *,
 
 .fh-sa-line a.fh-sa-line__text {
 	color: var(--sa-accent);
-	text-decoration: none;
+	text-decoration: underline;
+	text-underline-offset: 3px;
 }
 
 .fh-sa-line a.fh-sa-line__text::after {
@@ -1445,4 +1446,53 @@ a.fh-sa-tankcard__open {
 
 a.fh-sa-tankcard__open {
 	text-decoration: none;
+}
+
+/* The Board card's foot: copper, what is due, no Ready to ship day; a temporary tank's details. */
+.fh-sa-board__fast {
+	margin: 8px 0;
+	color: var(--sa-warn);
+	font-weight: 700;
+}
+
+.fh-sa-tankcard__detail {
+	margin: 2px 0 0;
+	color: var(--sa-muted);
+	font-size: 14px;
+}
+
+.fh-sa-tankcard__foot {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px 10px;
+	margin: 6px 0 0;
+	font-size: 14px;
+}
+
+.fh-sa-tankcard__due {
+	color: var(--sa-muted);
+}
+
+.fh-sa-tankcard__nosale {
+	color: var(--sa-warn);
+}
+
+a.fh-sa-tankcard__nosale {
+	color: var(--sa-accent);
+}
+
+.fh-sa-cu {
+	font-weight: 700;
+}
+
+.fh-sa-cu--low {
+	color: var(--sa-danger);
+}
+
+.fh-sa-cu--dosed {
+	color: var(--sa-warn);
+}
+
+.fh-sa-cu--ok {
+	color: var(--sa-ok);
 }

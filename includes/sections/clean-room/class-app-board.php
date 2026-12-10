@@ -76,14 +76,46 @@ class App_Board {
 				'protocols'  => $protocols,
 				'today'      => $today,
 				'no_product' => class_exists( Admin_No_Product::class ) ? Admin_No_Product::board_count( $store, $tanks ) : 0,
+				'doses'      => self::doses( $store, $tanks ),
 			)
 		);
 	}
 
 	/**
+	 * The "last dose" of every system and every temporary setup, read as the
+	 * Board reads them (Dose::board_doses() of the store's latest doses).
+	 *
+	 * @param object  $store Store or a stand-in.
+	 * @param array[] $tanks The room's tanks.
+	 * @return array{buildings: array, setups: array}
+	 */
+	private static function doses( $store, array $tanks ) {
+		$out = array(
+			'buildings' => array(),
+			'setups'    => array(),
+		);
+		if ( ! class_exists( Dose::class ) ) {
+			return $out;
+		}
+		if ( is_callable( array( $store, 'latest_doses' ) ) ) {
+			$out['buildings'] = Dose::board_doses( (array) $store->latest_doses() );
+		}
+		$ids = array();
+		foreach ( Temp_Tanks::slots( $tanks ) as $tank ) {
+			if ( ! empty( $tank['setup'] ) ) {
+				$ids[] = (int) $tank['setup']['id'];
+			}
+		}
+		if ( $ids && is_callable( array( $store, 'setup_doses' ) ) ) {
+			$out['setups'] = Dose::board_doses( (array) $store->setup_doses( $ids ) );
+		}
+		return $out;
+	}
+
+	/**
 	 * The screen from what the Board is drawn from.
 	 *
-	 * @param array $in tanks, buildings, todo, sizes, settings, protocols, today, no_product.
+	 * @param array $in tanks, buildings, todo, sizes, settings, protocols, today, no_product, doses (doses()).
 	 * @return array{tablesOk: bool, date: string, counts: array[], filters: array[], legend: array[], areas: array[]}
 	 */
 	public static function build( array $in ) {
@@ -92,16 +124,19 @@ class App_Board {
 		$sizes     = (array) ( $in['sizes'] ?? array() );
 		$protocols = (array) ( $in['protocols'] ?? array() );
 		$today     = (string) ( $in['today'] ?? '' );
+		$settings  = (array) ( $in['settings'] ?? array() );
+		$doses     = (array) ( $in['doses'] ?? array() );
+		$floor     = (float) ( $settings['copper_floor'] ?? 0 );
 
 		$areas = array();
 		foreach ( Layout::group( (array) ( $in['buildings'] ?? array() ), $tanks ) as $area => $group ) {
 			if ( Layout::TEMP_AREA === $area ) {
-				$areas[] = self::temp_area( $tanks, $sizes, $today );
+				$areas[] = self::temp_area( $tanks, $sizes, $today, (array) ( $doses['setups'] ?? array() ), $floor );
 				continue;
 			}
 			$systems = array();
 			foreach ( (array) $group['buildings'] as $entry ) {
-				$systems[] = self::system( $entry, $todo, $sizes, $protocols );
+				$systems[] = self::system( $entry, $todo, $sizes, $protocols, (array) ( $doses['buildings'] ?? array() ), $floor );
 			}
 			$areas[] = array(
 				'key'     => (string) $area,
@@ -141,6 +176,8 @@ class App_Board {
 			'tablesOk' => true,
 			'date'     => Dates::us( $today ),
 			'counts'   => self::counts( Admin::totals( $tanks ), $todo, (int) ( $in['no_product'] ?? 0 ) ),
+			// A fish ships today and no tank group answers for it: no clean system is fed (the Board's top line).
+			'fast'     => ! empty( $todo['fast']['text'] ) ? trim( (string) $todo['fast']['text'] . ' ' . (string) ( $todo['fast']['hint'] ?? '' ) ) : '',
 			'filters'  => $filters,
 			'legend'   => $legend,
 			'areas'    => $areas,
@@ -173,16 +210,18 @@ class App_Board {
 	 * @param array   $todo      The day's list.
 	 * @param array[] $sizes     The standard sizes.
 	 * @param array   $protocols Settings::protocols().
+	 * @param array   $doses     Dose::board_doses() by building id.
+	 * @param float   $floor     The copper floor (Settings).
 	 * @return array
 	 */
-	private static function system( array $entry, array $todo, array $sizes, array $protocols ) {
+	private static function system( array $entry, array $todo, array $sizes, array $protocols, array $doses, $floor ) {
 		$building = (array) $entry['building'];
 		$status   = (string) ( $building['status'] ?? 'active' );
 
 		$tanks = array();
 		foreach ( array( 2, 1 ) as $level ) {
 			foreach ( (array) ( $entry['levels'][ $level ] ?? array() ) as $tank ) {
-				$tanks[] = self::card( (array) $tank, $sizes, false );
+				$tanks[] = self::card( (array) $tank, $sizes, false, $floor );
 			}
 		}
 
@@ -191,6 +230,8 @@ class App_Board {
 			'meta'   => implode( ' · ', Admin::system_meta( $building, (array) $entry['tanks'], $protocols ) ),
 			'status' => $status,
 			'fast'   => Todo::fast_text( $todo, (int) ( $building['id'] ?? 0 ) ),
+			'doses'  => Admin::dose_line( (array) ( $doses[ (int) ( $building['id'] ?? 0 ) ] ?? array() ) ),
+			'empty'  => ! (array) $entry['tanks'] ? __( 'No tanks yet.', 'fishotel-misc-plugin' ) : '',
 			'tanks'  => $tanks,
 		);
 	}
@@ -202,24 +243,60 @@ class App_Board {
 	 * @param array[] $tanks Every tank of the room.
 	 * @param array[] $sizes The standard sizes.
 	 * @param string  $today Site date.
+	 * @param array   $doses Dose::board_doses() by setup id.
+	 * @param float   $floor The copper floor (Settings).
 	 * @return array
 	 */
-	private static function temp_area( array $tanks, array $sizes, $today ) {
+	private static function temp_area( array $tanks, array $sizes, $today, array $doses, $floor ) {
 		$cards = array();
-		foreach ( Temp_Tanks::slots( $tanks ) as $tank ) {
+		$slots = Temp_Tanks::slots( $tanks );
+		foreach ( $slots as $tank ) {
 			if ( empty( $tank['setup'] ) ) {
 				continue;
 			}
 			$setup   = (array) $tank['setup'];
-			$card    = self::card( (array) $tank, $sizes, true );
+			$card    = self::card( (array) $tank, $sizes, true, $floor );
 			$name    = trim( (string) ( $setup['name'] ?? '' ) );
 			$card['name'] = Layout::slot_name( (int) ( $tank['slot'] ?? Layout::slot_of( $tank ) ) ) . ( '' !== $name ? ' · ' . $name : '' ) . ' · ' . Temp_Tanks::kind_label( $setup['kind'] ?? '' );
 			$card['day']  = Temp_Tanks::day_text( $setup, $today );
-			$cards[]      = $card;
+			// What the Temporary block prints on the card (views/board-temp.php), in its words.
+			$card['size']    = (string) (int) $tank['number'] . ( (int) ( $setup['gallons'] ?? 0 ) > 0 ? ' · ' . (int) $setup['gallons'] . ' gal' : '' );
+			$card['kind']    = (string) Temp_Tanks::kind_label( $setup['kind'] ?? '' );
+			$card['purpose'] = trim( (string) ( $setup['purpose'] ?? '' ) );
+			$card['clock']   = implode(
+				' · ',
+				array_filter(
+					array(
+						(string) Temp_Tanks::schedule_label( $setup ),
+						(string) $card['day'],
+						/* translators: %s: date */
+						sprintf( __( 'since %s', 'fishotel-misc-plugin' ), Dates::us( (string) ( $setup['start_date'] ?? '' ) ) ),
+					),
+					'strlen'
+				)
+			);
+			$card['note']  = trim( (string) ( $setup['note'] ?? '' ) );
+			$card['doses'] = Admin::dose_line( (array) ( $doses[ (int) $setup['id'] ] ?? array() ) );
+			$card['fast']  = ! empty( $tank['fast']['text'] ) ? (string) $tank['fast']['text'] : '';
+			$todo          = (array) ( $tank['todo'] ?? array() );
+			if ( $todo ) {
+				$open = count(
+					array_filter(
+						$todo,
+						static function ( $item ) {
+							return empty( $item['done'] );
+						}
+					)
+				);
+				/* translators: 1: open items, 2: all items */
+				$card['todo'] = sprintf( __( 'to-do %1$d/%2$d', 'fishotel-misc-plugin' ), $open, count( $todo ) );
+			}
+			$cards[] = $card;
 		}
 		return array(
 			'key'     => Layout::TEMP_AREA,
 			'label'   => Layout::TEMP_LABEL,
+			'sub'     => $slots ? Admin_Temp::in_use_text( $slots ) : '',
 			'systems' => $cards ? array(
 				array(
 					'label'  => Layout::TEMP_LABEL,
@@ -238,12 +315,14 @@ class App_Board {
 	 * @param array   $tank  A tank with its occupants and its to-do.
 	 * @param array[] $sizes The standard sizes.
 	 * @param bool    $qt    A temporary tank: "day N since arrival".
+	 * @param float   $floor The copper floor (Settings): the reading's colour.
 	 * @return array
 	 */
-	private static function card( array $tank, array $sizes, $qt ) {
+	private static function card( array $tank, array $sizes, $qt, $floor = 0.0 ) {
 		$occupants = (array) ( $tank['occupants'] ?? array() );
 		$lines     = array();
-		foreach ( Board_Lines::card( $occupants, $sizes )['lines'] as $line ) {
+		$gathered  = Board_Lines::card( $occupants, $sizes );
+		foreach ( $gathered['lines'] as $line ) {
 			$stay    = Board_Lines::badge_stay( $line );
 			$state   = Reserve::state( $stay );
 			$late    = Past_Due::of_line( (array) $line['stays'] );
@@ -272,6 +351,9 @@ class App_Board {
 			)
 		);
 
+		$copper  = $tank['copper'] ?? null;
+		$no_sale = (int) ( $gathered['no_sale'] ?? 0 );
+
 		return array(
 			'number'  => (int) $tank['number'],
 			'name'    => '',
@@ -284,6 +366,13 @@ class App_Board {
 			/* translators: 1: open items, 2: all items */
 			'todo'    => $todo ? sprintf( __( 'to do: %1$d of %2$d left', 'fishotel-misc-plugin' ), $open, count( $todo ) ) : '',
 			'url'     => Clean_Room::front_desk_url( (int) $tank['number'] ),
+			// The card's foot, as the Board prints it: the copper reading, what is due, the groups with no Ready to ship
+			// day (with the Fish groups page it opens — the Shop App keeps that only for somebody allowed to change things).
+			'copper'      => Admin::copper_word( $copper ),
+			'copperState' => is_array( $copper ) && null !== ( $copper['value'] ?? null ) ? (string) Protocol::copper_state( (float) $copper['value'], (float) $floor ) : '',
+			'due'         => Admin::due_text( $todo ),
+			'noSale'      => Admin::no_sale_text( $no_sale ),
+			'noSaleUrl'   => $no_sale > 0 ? (string) Admin::tank_stays_url( (int) $tank['number'], true ) : '',
 			'lines'   => $lines,
 		);
 	}
