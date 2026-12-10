@@ -1117,8 +1117,14 @@ a.fh-sa-count::after {
 
 .fh-sa-attention__order,
 .fh-sa-order__number {
-	color: var(--sa-accent);
+	color: var(--sa-text);
 	font-weight: 800;
+}
+
+/* Blue only where it opens something (a person allowed to change things); otherwise the number is words. */
+a.fh-sa-attention__order,
+a.fh-sa-order__number {
+	color: var(--sa-accent);
 }
 
 .fh-sa-order {

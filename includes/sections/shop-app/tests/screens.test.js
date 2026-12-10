@@ -453,6 +453,14 @@ function server(state, screens) {
 	check('a person with the mark: the order and the cancelled invoice open their pages', tags(mscr, 'a').map((a) => a.attrs.href).sort().join() === [SITE + '/wp-admin/admin.php?page=fishotel-misc-invoices&view=invoice&id=77', SITE + '/wp-admin/post.php?post=501&action=edit'].sort().join(), tags(mscr, 'a').map((a) => a.attrs.href));
 	check('… and the line about being logged in to WordPress', /logged in to WordPress/.test(text(find(mscr, 'fh-sa-screen__note'))));
 
+	const css = require('fs').readFileSync(path.join(__dirname, '..', 'css', 'app.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+	const accentRule = /([^{}]*)\{[^{}]*color:\s*var\(--sa-accent\)[^{}]*\}/g;
+	let plainBlue = [];
+	for (const m of css.matchAll(accentRule)) {
+		plainBlue = plainBlue.concat(m[1].split(',').map((x) => x.trim()).filter((sel) => /fh-sa-(attention__order|order__number)/.test(sel) && !/^a\./.test(sel)));
+	}
+	check('an order number that is not a link is not drawn in the link colour (only a.… is blue)', plainBlue.length === 0, plainBlue);
+
 	console.log('\n9. Board: the notes under a line; an invoice linked only when the server sends its page');
 	const NOTED = JSON.parse(JSON.stringify(BOARD));
 	NOTED.mayChange = false;
