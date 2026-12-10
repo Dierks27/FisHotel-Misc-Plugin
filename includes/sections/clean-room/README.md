@@ -45,10 +45,14 @@ Board's own pieces (`Store::room()`, `Layout::group()`, `Admin::totals()`,
 `Board_Lines`, `Reserve::state()`, `Past_Due`). The counts row and each
 system's line ("120 gal system · … · 1 group ready") come from
 `Admin::summary_counts()` and `Admin::system_meta()`, which the Board tab
-itself now draws too, so the two lists cannot drift apart. It names no
-customer; the only order numbers on it are those of a system's "no feeding
-today" line (the orders that ship today, as the day's list shows them); a
-card opens the tank's own screen. The Today page's "Action
+itself now draws too, so the two lists cannot drift apart. Under each line
+come the notes the Board tab prints beside it (`App_Board::line_notes()`,
+from the same helpers as `views/board-lines.php`: "2 groups", "not a
+standard size", the red past-due sentences, the sale words, "2 reserved
+(#1234)", "1 held for <customer>'s invoice (12/1/26), not paid yet" with
+the invoice's page, "1 more on invoices than here") — never a hold's note
+or the opened line's forms. The Shop App sends the invoice's page only to
+somebody allowed to change things. A card opens the tank's own screen. The Today page's "Action
 needed" lines now also carry their tank number (`tank`), so the app can open
 that tank. See the Shop App's README, *Today and Board*.
 

@@ -330,7 +330,9 @@ class Admin {
 	/**
 	 * Add or change a person.
 	 *
-	 * @param array $post The unslashed form: person (id, 0 = new), name, pin, user_id, active.
+	 * @param array $post The unslashed form: person (id, 0 = new), name, pin, user_id, active, and
+	 *                    may_change (the box) with may_change_shown (the form showed it; without it
+	 *                    the mark is left as it is).
 	 * @return array{ok: bool, id: int, errors: string[], input: array}
 	 */
 	public static function person_request( array $post ) {
@@ -348,6 +350,11 @@ class Admin {
 			'name'    => $input['name'],
 			'user_id' => $input['user_id'],
 		);
+		// The mark "May change things from Today and Board": only when the form showed its box.
+		$mark = isset( $post['may_change_shown'] ) ? ! empty( $post['may_change'] ) : null;
+		if ( null !== $mark ) {
+			$kept['may_change'] = $mark ? 1 : 0;
+		}
 
 		if ( $id > 0 && ! $current ) {
 			return array(
@@ -414,6 +421,15 @@ class Admin {
 			if ( $access->end_sessions_of( $id ) > 0 ) {
 				$note[] = __( 'their session ended', 'fishotel-misc-plugin' );
 			}
+		}
+
+		// The first save of the box stores the marks as they stand (the owner's default included), so a
+		// second administrator's entry added later never takes the mark away from the owner unasked.
+		if ( null !== $mark && ( null === Marks::stored() || Marks::may_change( $id ) !== $mark ) ) {
+			if ( Marks::may_change( $id ) !== $mark ) {
+				$note[] = $mark ? __( 'may change things from Today and Board', 'fishotel-misc-plugin' ) : __( 'Today and Board: view only', 'fishotel-misc-plugin' );
+			}
+			Marks::set( $id, $mark );
 		}
 
 		// The shared account is made the moment somebody needs it.

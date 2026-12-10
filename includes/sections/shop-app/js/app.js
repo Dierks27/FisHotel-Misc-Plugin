@@ -975,6 +975,10 @@
 				}
 				empty(body);
 				if (reply && reply.success && reply.data) {
+					// The server's one line for a PIN: view only, or what a WordPress page still needs.
+					if (reply.data.note) {
+						body.appendChild(el('p', { class: 'fh-sa-screen__note' + (reply.data.mayChange ? '' : ' is-view-only'), text: reply.data.note }));
+					}
 					body.appendChild(key === 'today' ? drawToday(reply.data) : drawBoard(reply.data));
 					return;
 				}
@@ -1043,7 +1047,7 @@
 						})));
 						break;
 					case 'date':
-						block = drawDate(item, data.shopFloor);
+						block = drawDate(item);
 						break;
 					case 'more':
 						block = el('section', { class: 'fh-sa-block', 'data-kind': 'more' }, [el('p', { class: 'fh-sa-more', text: item.text })]);
@@ -1059,7 +1063,9 @@
 			return out;
 		}
 
-		function drawDate(item, shopFloor) {
+		// Every date in full — the orders, customers and towns — for everybody the server answers;
+		// a number or a line is a link only when the server sent its page (only to those allowed to change things).
+		function drawDate(item) {
 			var kids = [
 				el('h2', { class: 'fh-sa-date__title' }, [item.title, item.shipsToday ? el('span', { class: 'fh-sa-pill', text: t('shipsToday', 'ships today') }) : null]),
 				el('p', { class: 'fh-sa-date__sub', text: item.sub }),
@@ -1071,54 +1077,52 @@
 					]);
 				}))
 			];
-			if (!shopFloor) {
-				if ((item.attention || []).length) {
-					kids.push(el('div', { class: 'fh-sa-attention' }, [
-						el('h3', { class: 'fh-sa-attention__label', text: t('needsAttention', 'Needs attention') }),
-						el('ul', { class: 'fh-sa-attention__list' }, item.attention.map(function (a) {
-							return el('li', {}, [linkOrText(a.link, '#' + a.number, 'fh-sa-attention__order'), ' ', el('span', { text: (a.reasons || []).join(' · ') })]);
-						}))
-					]));
-				} else {
-					kids.push(el('p', { class: 'fh-sa-allclear', text: t('allClear', 'Nothing needs attention for this date.') }));
+			if ((item.attention || []).length) {
+				kids.push(el('div', { class: 'fh-sa-attention' }, [
+					el('h3', { class: 'fh-sa-attention__label', text: t('needsAttention', 'Needs attention') }),
+					el('ul', { class: 'fh-sa-attention__list' }, item.attention.map(function (a) {
+						return el('li', {}, [linkOrText(a.link, '#' + a.number, 'fh-sa-attention__order'), ' ', el('span', { text: (a.reasons || []).join(' · ') })]);
+					}))
+				]));
+			} else {
+				kids.push(el('p', { class: 'fh-sa-allclear', text: t('allClear', 'Nothing needs attention for this date.') }));
+			}
+			kids.push(el('ul', { class: 'fh-sa-orders' }, (item.orders || []).map(function (o) {
+				var bits = [];
+				bits.push(linkOrText(o.link, '#' + o.number, 'fh-sa-order__number'));
+				if (o.combined) {
+					// A combined box: its source orders, as the Today page lists them.
+					bits.push(el('span', { class: 'fh-sa-order__sources', text: (o.sources || []).length ? fmt(t('combinedFrom', 'combined: #%s'), o.sources.join(', #')) : t('combinedNone', 'combined box — no live source orders') }));
 				}
-				kids.push(el('ul', { class: 'fh-sa-orders' }, (item.orders || []).map(function (o) {
-					var bits = [];
-					bits.push(linkOrText(o.link, '#' + o.number, 'fh-sa-order__number'));
-					if (o.combined) {
-						// A combined box: its source orders, as the Today page lists them.
-						bits.push(el('span', { class: 'fh-sa-order__sources', text: (o.sources || []).length ? fmt(t('combinedFrom', 'combined: #%s'), o.sources.join(', #')) : t('combinedNone', 'combined box — no live source orders') }));
-					}
-					bits.push(el('span', { class: 'fh-sa-order__who', text: [o.customer, o.place].filter(function (x) { return !!x; }).join(' · ') }));
-					var facts = [fmt(t('fishN', '%d fish'), parseInt(o.fish, 10) || 0)];
-					if (o.dry > 0) {
-						facts.push(fmt(t('dryGoods', '+%d dry'), o.dry));
-					}
-					if (o.status) {
-						facts.push(o.status);
-					}
-					if (o.invoice === false) {
-						facts.push(t('invoiceOpen', 'no invoice'));
-					}
-					if (o.tracking === false) {
-						facts.push(t('trackingOpen', 'no tracking'));
-					}
-					if (o.note) {
-						facts.push(t('customerNote', 'note'));
-					}
-					bits.push(el('span', { class: 'fh-sa-order__facts', text: facts.join(' · ') }));
-					if (o.weather) {
-						bits.push(el('span', { class: 'fh-sa-wx fh-sa-wx--' + o.weather.key, text: o.weather.label + (o.weather.high !== null && o.weather.high !== undefined ? ' · ' + o.weather.high + '°F' : '') + ((o.weather.alerts || []).length ? ' · ' + o.weather.alerts.join(', ') : '') }));
-					}
-					return el('li', { class: 'fh-sa-order' }, bits);
+				bits.push(el('span', { class: 'fh-sa-order__who', text: [o.customer, o.place].filter(function (x) { return !!x; }).join(' · ') }));
+				var facts = [fmt(t('fishN', '%d fish'), parseInt(o.fish, 10) || 0)];
+				if (o.dry > 0) {
+					facts.push(fmt(t('dryGoods', '+%d dry'), o.dry));
+				}
+				if (o.status) {
+					facts.push(o.status);
+				}
+				if (o.invoice === false) {
+					facts.push(t('invoiceOpen', 'no invoice'));
+				}
+				if (o.tracking === false) {
+					facts.push(t('trackingOpen', 'no tracking'));
+				}
+				if (o.note) {
+					facts.push(t('customerNote', 'note'));
+				}
+				bits.push(el('span', { class: 'fh-sa-order__facts', text: facts.join(' · ') }));
+				if (o.weather) {
+					bits.push(el('span', { class: 'fh-sa-wx fh-sa-wx--' + o.weather.key, text: o.weather.label + (o.weather.high !== null && o.weather.high !== undefined ? ' · ' + o.weather.high + '°F' : '') + ((o.weather.alerts || []).length ? ' · ' + o.weather.alerts.join(', ') : '') }));
+				}
+				return el('li', { class: 'fh-sa-order' }, bits);
+			})));
+			// The date's links (Weather overview for this date, Ship Day pick list) — this site's only.
+			var dateLinks = (item.links || []).filter(function (l) { return l && own(l.url); });
+			if (dateLinks.length) {
+				kids.push(el('p', { class: 'fh-sa-date__links' }, dateLinks.map(function (l) {
+					return el('a', { class: 'fh-sa-date__link', href: own(l.url), text: l.text + ' ›' });
 				})));
-				// The date's links (Weather overview for this date, Ship Day pick list) — this site's only.
-				var dateLinks = (item.links || []).filter(function (l) { return l && own(l.url); });
-				if (dateLinks.length) {
-					kids.push(el('p', { class: 'fh-sa-date__links' }, dateLinks.map(function (l) {
-						return el('a', { class: 'fh-sa-date__link', href: own(l.url), text: l.text + ' ›' });
-					})));
-				}
 			}
 			return el('section', { class: 'fh-sa-block fh-sa-date' + (item.shipsToday ? ' is-ship-day' : ''), 'data-kind': 'date' }, kids);
 		}
@@ -1180,9 +1184,15 @@
 
 		function drawCard(tank) {
 			var cls = 'fh-sa-tankcard' + (tank.pastDue ? ' is-pastdue' : '') + (tank.empty ? ' is-empty' : '') + (tank.offline ? ' is-offline' : '');
+			var href = own(tank.url);
+			// A note that opens a page (an invoice, sent only to those allowed to change things) cannot sit inside a
+			// card that is itself a link: such a card stays a box and its number opens the tank instead.
+			var linked = !!href && (tank.lines || []).some(function (line) {
+				return (line.notes || []).some(function (n) { return n && n.url && own(n.url); });
+			});
 			var kids = [
 				el('div', { class: 'fh-sa-tankcard__head' }, [
-					el('span', { class: 'fh-sa-tankcard__number', text: String(tank.number) }),
+					linked ? el('a', { class: 'fh-sa-tankcard__number fh-sa-tankcard__open', href: href, text: String(tank.number) + ' ›' }) : el('span', { class: 'fh-sa-tankcard__number', text: String(tank.number) }),
 					el('span', { class: 'fh-sa-tankcard__size', text: tank.size + (tank.offline ? ' · ' + t('offlineTank', 'offline') : '') })
 				]),
 				tank.name ? el('p', { class: 'fh-sa-tankcard__name', text: tank.name + (tank.day ? ' · ' + tank.day : '') }) : null
@@ -1204,15 +1214,31 @@
 							line.unrecorded ? el('span', { class: 'fh-sa-tag fh-sa-tag--muted', text: line.unrecorded }) : null,
 							line.action ? el('span', { class: 'fh-sa-tag fh-sa-tag--action', text: line.action }) : null,
 							line.unknown ? el('span', { class: 'fh-sa-tag fh-sa-tag--warn', text: t('needsId', 'needs identifying') }) : null
-						])
+						]),
+						notesOf(line)
 					]);
 				})));
 			}
 			if (tank.todo) {
 				kids.push(el('p', { class: 'fh-sa-tankcard__todo', text: tank.todo }));
 			}
-			var href = own(tank.url);
+			if (linked) {
+				return el('div', { class: cls + ' has-links' }, kids);
+			}
 			return href ? el('a', { class: cls, href: href }, kids) : el('div', { class: cls }, kids);
+		}
+
+		/* The notes under a Board line, as the Board tab prints them; "needs identifying" is already a tag. */
+		function notesOf(line) {
+			var notes = (line.notes || []).filter(function (n) { return n && n.text && n.kind !== 'unknown'; });
+			if (!notes.length) {
+				return null;
+			}
+			return el('span', { class: 'fh-sa-fish__notes' }, notes.map(function (n) {
+				var cls = 'fh-sa-fish__note' + (n.tone ? ' fh-sa-fish__note--' + n.tone : '');
+				var go = n.url ? own(n.url) : '';
+				return go ? el('a', { class: cls, href: go, text: n.text }) : el('span', { class: cls, text: n.text });
+			}));
 		}
 
 		function render(next) {

@@ -14,11 +14,12 @@
  * Admin::second_badge_html(), Past_Due::of_line(), Temp_Tanks::slots() —
  * never a second copy of their rules, so the two can never disagree.
  *
- * Only the shop floor's facts: no customer's name (an unpaid invoice's,
- * a hold by hand's), no link into wp-admin, no order number but those a
- * system's "no feeding today" line names (Todo::fast_text(): the orders
- * shipping today, as the day's list shows them). A card links
- * to the tank's own screen (its label address). Reads what the Board
+ * With the notes the Board tab prints under each line (line_notes()):
+ * who the fish are reserved for, whose unpaid invoice holds them (with the
+ * invoice's page — the Shop App keeps it only for somebody allowed to
+ * change things), the past-due sentences. Never a hold's note or the
+ * opened line's forms. A card links to the tank's own screen (its label
+ * address). Reads what the Board
  * reads for these (the room, the buildings, the sizes, the fish orders for
  * the "no product yet" count); writes nothing. Loaded on the admin side
  * (admin-ajax.php), beside Admin.
@@ -257,6 +258,7 @@ class App_Board {
 				'action'     => $late ? (string) Past_Due::words()['label'] : '',
 				'unrecorded' => ! empty( $state['unrecorded'] ) ? (string) Reserve::unrecorded_words()['label'] : '',
 				'unknown'    => ! empty( $line['unknown'] ),
+				'notes'      => self::line_notes( $line, $qt ),
 			);
 		}
 
@@ -284,5 +286,70 @@ class App_Board {
 			'url'     => Clean_Room::front_desk_url( (int) $tank['number'] ),
 			'lines'   => $lines,
 		);
+	}
+
+	/**
+	 * The notes under a card line, as the Board tab prints them beside the
+	 * line (views/board-lines.php), in its order and from the same helpers:
+	 * "N groups", "needs identifying", "not a standard size", the red
+	 * past-due sentences, the Spa warning, the sale words, who the fish are
+	 * reserved for ("2 reserved (#1234)"), whose unpaid invoice holds them
+	 * ("1 held for <customer>'s invoice (12/1/26), not paid yet" — with the
+	 * invoice's page, which the Shop App sends only to somebody allowed to
+	 * change things) and "1 more on invoices than here". The opened line's
+	 * per-group details and its hold forms are not here (they change
+	 * things).
+	 *
+	 * @param array $line A line of Board_Lines::card().
+	 * @param bool  $qt   A temporary tank's card.
+	 * @return array[] kind, text, tone, url.
+	 */
+	public static function line_notes( array $line, $qt = false ) {
+		$stays = array_values( array_filter( (array) ( $line['stays'] ?? array() ), 'is_array' ) );
+		$notes = array();
+		$add   = static function ( $kind, $text, $tone = '', $url = '' ) use ( &$notes ) {
+			if ( '' !== (string) $text ) {
+				$notes[] = array(
+					'kind' => (string) $kind,
+					'text' => (string) $text,
+					'tone' => (string) $tone,
+					'url'  => (string) $url,
+				);
+			}
+		};
+
+		if ( count( $stays ) > 1 ) {
+			/* translators: %d: groups gathered in this line */
+			$add( 'groups', sprintf( __( '%d groups', 'fishotel-misc-plugin' ), count( $stays ) ) );
+		}
+		if ( ! empty( $line['unknown'] ) ) {
+			$add( 'unknown', __( 'needs identifying', 'fishotel-misc-plugin' ), 'warn' );
+		}
+		$size = $line['size'] ?? null;
+		if ( is_array( $size ) && empty( $size['standard'] ) ) {
+			$add( 'size', __( 'not a standard size', 'fishotel-misc-plugin' ), 'warn' );
+		}
+		$late = Past_Due::of_line( $stays );
+		foreach ( $late as $reason ) {
+			$add( 'pastdue', (string) ( $reason['text'] ?? '' ), 'bad' );
+		}
+		if ( ! empty( $line['in_spa'] ) && $stays && ! in_array( Past_Due::READY_SPA, array_column( $late, 'case' ), true ) ) {
+			$add( 'spa', (string) Admin::sale_words( $stays[0] )['warning'], 'warn' );
+		}
+		$add( 'sale', Board_Lines::sale_text( $line ) );
+		$sum = Reserve::stage_sum( $stays );
+		$add( 'reserved', Reserve::stage_text( $sum ), $sum['reserved'] > 0 ? 'reserved' : '' );
+		foreach ( Reserve::invoice_texts( $sum ) as $tag ) {
+			$add( 'invoice', (string) $tag['text'], 'invoice', (string) $tag['url'] );
+		}
+		if ( '' !== Reserve::over_text( $stays ) ) {
+			$over = 0;
+			foreach ( $stays as $stay ) {
+				$over += Reserve::over_promised( $stay );
+			}
+			$add( 'over', Reserve::over_label( $over ), 'warn' );
+		}
+		unset( $qt );
+		return $notes;
 	}
 }

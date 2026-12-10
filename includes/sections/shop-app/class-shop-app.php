@@ -176,6 +176,7 @@ namespace FisHotel\Misc\Sections\Shop_App {
 			require_once __DIR__ . '/class-gate.php';
 			require_once __DIR__ . '/class-saves.php';
 			require_once __DIR__ . '/class-app.php';
+			require_once __DIR__ . '/class-marks.php';
 			require_once __DIR__ . '/class-screens.php';
 		}
 

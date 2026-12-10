@@ -14,8 +14,11 @@
  *   - each tank's lines: the same fish, sizes, counts, day numbers and the
  *     same badges (IN QT / FINISHED QT / READY / RESERVED / ON INVOICE
  *     (UNPAID)), ACTION NEEDED, "day not recorded";
- *   - nothing about a customer: no customer's name (an unpaid invoice's, a
- *     hold by hand's), no reservation's order number, no link into wp-admin;
+ *   - the notes under each line as the Board tab prints them beside the
+ *     line (who the fish are reserved for, whose unpaid invoice holds them,
+ *     with the invoice's page — the Shop App sends that page only to
+ *     somebody allowed to change things); never a hold's note, an e-mail
+ *     address or anything only the opened line shows;
  *   - one set of rules: the Board tab and the app both draw the counts row
  *     and each system's line from Admin::summary_counts() / system_meta();
  *   - opening it writes nothing: the store is asked only to read.
@@ -315,13 +318,41 @@ check( 'the Today page\'s "Action needed" line for the goby names its tank (521)
 check( 'a card opens the app\'s own tank screen (the label address), nothing in wp-admin', Clean_Room::front_desk_url( 521 ) === ( $goby['url'] ?? '' ) );
 
 /* ------------------------------------------------------------------ */
-echo "5. Nothing about a customer\n";
+echo "5. The notes under each line, as the Board tab prints them\n";
 
-$json = (string) json_encode( $app );
-foreach ( array( 'Invented Holder Person', 'Invented Buyer Person', 'Invented Second Buyer', 'buyer@example.test', '98765', 'paying Friday', 'wp-admin', 'post.php' ) as $secret ) {
-	check( 'the screen\'s data never holds "' . $secret . '"', false === strpos( $json, $secret ) );
+$json      = (string) json_encode( $app );
+$all_notes = array();
+foreach ( $app['areas'] as $fh_area ) {
+	foreach ( $fh_area['systems'] as $fh_system ) {
+		foreach ( $fh_system['tanks'] as $fh_tank ) {
+			foreach ( $fh_tank['lines'] as $fh_line ) {
+				foreach ( (array) ( $fh_line['notes'] ?? array() ) as $fh_note ) {
+					$all_notes[] = array( (int) $fh_tank['number'], $fh_note );
+				}
+			}
+		}
+	}
 }
-check( '… while the Board tab itself does show them (so the test would see them)', false !== strpos( $board, 'Invented Buyer Person' ) );
+check( 'the lines carry notes', count( $all_notes ) > 0 );
+$missing = array();
+foreach ( $all_notes as $fh_pair ) {
+	if ( false === strpos( $card_of( $fh_pair[0] ), esc_html( $fh_pair[1]['text'] ) ) ) {
+		$missing[] = $fh_pair[0] . ': ' . $fh_pair[1]['text'];
+	}
+}
+check( 'every note is printed on that tank\'s card on the Board tab, word for word', array() === $missing, $missing );
+check( 'whose unpaid invoice holds the fish, as on the Board ("Invented Buyer Person")', false !== strpos( $json, 'Invented Buyer Person' ) && false !== strpos( $board, 'Invented Buyer Person' ) );
+check( 'who they are reserved for ("#98765"), as on the Board', false !== strpos( $json, '98765' ) && false !== strpos( $board, '98765' ) );
+$inv_urls = array();
+foreach ( $all_notes as $fh_pair ) {
+	if ( '' !== (string) ( $fh_pair[1]['url'] ?? '' ) ) {
+		$inv_urls[] = $fh_pair[1]['url'];
+	}
+}
+check( 'an invoice note carries its page (the Shop App keeps it only for somebody allowed to change things)', in_array( 'https://example.test/wp-admin/post.php?post=55&action=edit', $inv_urls, true ) );
+foreach ( array( 'buyer@example.test', 'paying Friday' ) as $secret ) {
+	check( 'never in the screen\'s data: "' . $secret . '" (only the opened line shows a hold\'s note; no e-mail at all)', false === strpos( $json, $secret ) );
+}
 
 /* ------------------------------------------------------------------ */
 echo "6. Opening it writes nothing\n";

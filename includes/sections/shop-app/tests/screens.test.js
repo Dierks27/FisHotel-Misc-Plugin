@@ -419,6 +419,65 @@ function server(state, screens) {
 	const src = require('fs').readFileSync(FILE, 'utf8');
 	check('no word of the screen outside the app\'s word list ("fish" goes through t())', src.indexOf("'fish' : 'fish'") === -1);
 
+	console.log('\n8. With a PIN: the full Today for everybody; links only as the server sends them');
+	const FULL_ITEMS = [
+		{ kind: 'header', text: 'Today, Wed Dec 9 — ship day', shipDay: true },
+		{ kind: 'group', group: 'customers', title: 'Customers', lines: [
+			{ key: 'invoices-relist', text: 'Invoices: 1 cancelled — say whether its fish go back on sale', detail: 'open it to answer', tone: 'todo', link: null, links: [] }
+		] },
+		{ kind: 'date', date: '2026-12-10', title: 'Deliver Thursday, Dec 10', sub: 'Ship Wednesday, Dec 9', shipsToday: true, chips: [{ key: 'orders', label: 'Orders', n: 1, tone: '' }],
+			attention: [{ number: '1201', reasons: ['no invoice PDF yet'], link: null }],
+			orders: [{ number: '1201', sources: [], combined: false, customer: 'Invented ' + EVIL + ' Person', place: 'Inventedville, ZZ', status: 'Processing', fish: 4, dry: 0, weather: null, invoice: false, tracking: false, note: false, link: null }],
+			links: [] }
+	];
+	const HELPER_TODAY = { ok: true, screen: 'today', shopFloor: true, mayChange: false, note: 'View only: the lines are not links.', fresh: '', items: FULL_ITEMS };
+	page = boot({ answer: server(LIVE, { today: HELPER_TODAY }), hash: '#today' });
+	await settle();
+	const hscr = find(page.app, 'fh-sa-screen');
+	const horders = findAll(hscr, 'fh-sa-order');
+	check('a helper with a PIN sees the orders, each with the customer and the town', horders.length === 1 && /Inventedville, ZZ/.test(text(horders[0])) && /#1201/.test(text(horders[0])));
+	check('… and "Needs attention"', /Needs attention/.test(text(hscr)) && /no invoice PDF yet/.test(text(hscr)));
+	check('… the Customers heading and its line, as words', /Customers/.test(text(hscr)) && /cancelled/.test(text(hscr)));
+	check('… no link at all on the screen but the app\'s own (none sent here)', tags(hscr, 'a').length === 0, tags(hscr, 'a').map((a) => a.attrs.href));
+	check('… the server\'s one line about it is shown', find(hscr, 'fh-sa-screen__note') !== null && /View only/.test(text(find(hscr, 'fh-sa-screen__note'))));
+	check('… a customer\'s name with markup is shown as text, never run', text(hscr).indexOf(EVIL) !== -1 && tags(hscr, 'img').length === 0 && page.doc.html.length === 0);
+
+	const MARKED = JSON.parse(JSON.stringify(HELPER_TODAY));
+	MARKED.mayChange = true;
+	MARKED.note = 'Order, invoice and settings pages open in WordPress: this phone must be logged in to WordPress as someone allowed to open them.';
+	MARKED.items[1].lines[0].link = { url: SITE + '/wp-admin/admin.php?page=fishotel-misc-invoices&view=invoice&id=77', app: false };
+	MARKED.items[2].orders[0].link = { url: SITE + '/wp-admin/post.php?post=501&action=edit', app: false };
+	page = boot({ answer: server(LIVE, { today: MARKED }), hash: '#today' });
+	await settle();
+	const mscr = find(page.app, 'fh-sa-screen');
+	check('a person with the mark: the order and the cancelled invoice open their pages', tags(mscr, 'a').map((a) => a.attrs.href).sort().join() === [SITE + '/wp-admin/admin.php?page=fishotel-misc-invoices&view=invoice&id=77', SITE + '/wp-admin/post.php?post=501&action=edit'].sort().join(), tags(mscr, 'a').map((a) => a.attrs.href));
+	check('… and the line about being logged in to WordPress', /logged in to WordPress/.test(text(find(mscr, 'fh-sa-screen__note'))));
+
+	console.log('\n9. Board: the notes under a line; an invoice linked only when the server sends its page');
+	const NOTED = JSON.parse(JSON.stringify(BOARD));
+	NOTED.mayChange = false;
+	NOTED.areas[0].systems[0].tanks[0].lines[0].notes = [
+		{ kind: 'reserved', text: '1 of 3 reserved (#1234)', tone: 'reserved', url: '' },
+		{ kind: 'invoice', text: '1 held for Invented ' + EVIL + '\'s invoice (12/1/26), not paid yet', tone: 'invoice', url: '' }
+	];
+	page = boot({ answer: server(LIVE, { board: NOTED }), hash: '#board' });
+	await settle();
+	let bcard = findAll(page.app, 'fh-sa-tankcard')[0];
+	check('the notes are drawn under the line, as words', /1 of 3 reserved \(#1234\)/.test(text(bcard)) && /held for Invented/.test(text(bcard)) && findAll(bcard, 'fh-sa-fish__note').length === 2);
+	check('… markup in a customer\'s name shown as text, never run', text(bcard).indexOf(EVIL) !== -1 && tags(page.app, 'img').length === 0 && page.doc.html.length === 0);
+	check('… no link inside the card (the card itself opens the tank)', tags(bcard, 'a').length === 0);
+	NOTED.mayChange = true;
+	NOTED.areas[0].systems[0].tanks[0].lines[0].notes[1].url = SITE + '/wp-admin/admin.php?page=fishotel-misc-invoices&view=invoice&id=77';
+	page = boot({ answer: server(LIVE, { board: NOTED }), hash: '#board' });
+	await settle();
+	bcard = findAll(page.app, 'fh-sa-tankcard')[0];
+	const invLink = tags(page.app, 'a').filter((a) => /id=77/.test(a.attrs.href || ''));
+	check('with the mark: the invoice note opens the invoice', invLink.length === 1);
+	NOTED.areas[0].systems[0].tanks[0].lines[0].notes[1].url = 'https://elsewhere.example/x';
+	page = boot({ answer: server(LIVE, { board: NOTED }), hash: '#board' });
+	await settle();
+	check('… never an address of another site', tags(page.app, 'a').filter((a) => /elsewhere/.test(a.attrs.href || '')).length === 0);
+
 	console.log('\n' + (failures ? failures + ' of ' + checks + ' checks FAILED' : 'All ' + checks + ' checks passed'));
 	process.exit(failures ? 1 : 0);
 })().catch((e) => {

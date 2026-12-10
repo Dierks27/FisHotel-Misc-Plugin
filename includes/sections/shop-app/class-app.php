@@ -514,7 +514,7 @@ class App {
 		$state['session'] = self::session_public( $ctx['session'], $now );
 		$state['home']    = $desk['available'] ? self::home() : null;
 		$state['links']   = self::home_links();
-		$state['screens'] = Screens::listed(); // Today and Board, one tap from home (the shop floor's view).
+		$state['screens'] = Screens::listed(); // Today and Board, one tap from home (the full screens; links per the mark).
 
 		if ( $desk['available'] && null === $state['home'] ) {
 			$state['frontDesk'] = array(

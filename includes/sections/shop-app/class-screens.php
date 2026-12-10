@@ -12,22 +12,33 @@
  * Clean_Room\App_Board (the Board's pieces); nothing here decides what a
  * line, a count or a badge says.
  *
- * What this class decides is WHO SEES WHAT, by the app's own rule: a PIN
- * opens the shop floor and nothing else (class-gate.php) — whoever's PIN
- * it is. So with a live shop session (Gate::is_shop_session()) Today
- * holds Pull today, the ship-day line, the Systems section's own lines (the
- * day's to-do, "Action needed") and each delivery date's counts; never a
- * customer, a place, an order's page, money or another section's line —
- * those are wp-admin's. A WordPress login without a PIN (the owner on a
- * phone that is logged in, as the tank labels already allow) gets what the
- * Today page shows that person. Board shows the shop floor's facts only,
- * to both.
+ * What this class decides is WHO SEES WHAT (the owner's rule of
+ * 12-10-26: "the full version seen by everyone, only edited by certain
+ * folks"):
  *
- * Links: the app's own screen where there is one (the day's list for Pull
- * today and the to-do line, a tank's screen for "Action needed … tank N"
- * and for every Board card); otherwise, for a WordPress login only, the
- * page the line already links to on the Today page; never an address
- * outside this site.
+ *   - EVERYBODY who may open the screens — anybody who unlocked the app
+ *     with a PIN, or a WordPress login that may open the Today page — gets
+ *     the full Today: Pull today, the ship-day line, Fish room, Customers,
+ *     Shipping, Site, each delivery date with its orders, customers and
+ *     towns, "Further out" — the same as the Today page shows the owner.
+ *     With a PIN it is read with the capabilities the page's lines ask for
+ *     (Gate::read_as_owner(), for that read only). The Board, with the
+ *     notes under each card line, likewise.
+ *   - The LINKS that open a page (an order, an invoice, a settings page —
+ *     every wp-admin page) only for somebody allowed to change things: a
+ *     PIN whose person the owner marked (Marks, "May change things from
+ *     Today and Board"), or a WordPress login. Without the mark the lines
+ *     are words. Decided here, on the server, from who unlocked — never
+ *     from anything the phone sends. The app's own screens (the day's
+ *     list, a tank's screen, every Board card) open for everybody: every
+ *     PIN already opens them.
+ *   - Never sent, mark or no mark: an e-mail address, a phone number, a
+ *     street, a payment, a gift card or an order's money (the fields are
+ *     named one by one; e-mail addresses and phone numbers inside a line's
+ *     words are cut out for a PIN — scrub()). The only money is what a
+ *     line's own words say, as the Today page prints them.
+ *
+ * Links are never an address outside this site.
  *
  * A screen whose section is switched off is not offered: no button, not on
  * the gate's list, and asked anyway it answers "not switched on".
@@ -51,10 +62,9 @@ class Screens {
 	const BOARD = 'fishotel_shopapp_board';
 
 	/**
-	 * The Systems section's Today lines (Todo::TODAY_LINE_KEY,
-	 * Past_Due::TODAY_KEY): the only lines the shop floor sees.
+	 * The Systems section's Today lines that open an app screen
+	 * (Todo::TODAY_LINE_KEY: the day's list; Past_Due::TODAY_KEY …: a tank).
 	 */
-	const SYSTEMS_PREFIX  = 'clean-room-';
 	const TODO_LINE       = 'clean-room-todo';
 	const PAST_DUE_PREFIX = 'clean-room-pastdue-';
 
@@ -64,7 +74,6 @@ class Screens {
 	const TODAY_SCREEN = '\\FisHotel\\Misc\\Sections\\Today\\App_Screen';
 	const TODAY_CACHE  = '\\FisHotel\\Misc\\Sections\\Today\\Collector';
 	const BOARD_SCREEN = '\\FisHotel\\Misc\\Sections\\Clean_Room\\App_Board';
-	const CLEAN_ROOM   = '\\FisHotel\\Misc\\Sections\\Clean_Room\\Clean_Room';
 
 	/**
 	 * Register the two handlers (for a logged-in user; a shop session gets
@@ -146,19 +155,29 @@ class Screens {
 	/* ============================================================== */
 
 	/**
-	 * Today.
+	 * Today: the full Today for everybody who may open it — the same
+	 * blocks, lines, orders, customers and towns as the Today page shows
+	 * the owner. With a PIN it is read with the owner's read capabilities
+	 * (Gate::read_as_owner()), so a line only the owner's rights work out
+	 * is there too. The links come only for those allowed to change
+	 * things (may_change()).
 	 */
 	public static function ajax_today() {
 		self::guard( 'today', self::TODAY_SCREEN );
 
 		$shop_floor = Gate::is_shop_session();
+		$may_change = self::may_change();
 		// Refresh: drop the window the Today page keeps (its own Refresh does the same), then read it afresh.
 		if ( isset( $_POST['fresh'] ) && '1' === $_POST['fresh'] && class_exists( self::TODAY_CACHE, false ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing -- guarded by the app's header; drops a cache only.
 			call_user_func( array( self::TODAY_CACHE, 'clear_cache' ) );
 		}
 
 		try {
-			$screen = call_user_func( array( self::TODAY_SCREEN, 'collect' ), $shop_floor ? self::systems_lines() : null );
+			$screen = Gate::read_as_owner(
+				static function () {
+					return call_user_func( array( self::TODAY_SCREEN, 'collect' ) );
+				}
+			);
 		} catch ( \Throwable $e ) {
 			wp_send_json_error(
 				array(
@@ -169,14 +188,17 @@ class Screens {
 			);
 		}
 
-		$out              = self::today_for( (array) $screen, $shop_floor, self::links() );
+		$out              = self::today_for( (array) $screen, $may_change, self::links(), $shop_floor );
 		$out['screen']    = 'today';
 		$out['shopFloor'] = $shop_floor;
+		$out['mayChange'] = $may_change;
+		$out['note']      = self::note( $shop_floor, $may_change );
 		wp_send_json_success( $out );
 	}
 
 	/**
-	 * Board.
+	 * Board: the Board tab's overview for everybody who may open it; an
+	 * invoice's page only for those allowed to change things.
 	 */
 	public static function ajax_board() {
 		self::guard( 'board', self::BOARD_SCREEN );
@@ -193,11 +215,47 @@ class Screens {
 			);
 		}
 
-		$out              = (array) $board;
+		$shop_floor       = Gate::is_shop_session();
+		$may_change       = self::may_change();
+		$out              = self::board_for( (array) $board, $may_change, $shop_floor );
 		$out['screen']    = 'board';
-		$out['shopFloor'] = Gate::is_shop_session();
+		$out['shopFloor'] = $shop_floor;
+		$out['mayChange'] = $may_change;
+		$out['note']      = self::note( $shop_floor, $may_change );
 		$out['listUrl']   = self::links()['list'];
 		wp_send_json_success( $out );
+	}
+
+	/**
+	 * Whether the person asking may change things from Today and Board:
+	 * with a PIN, the mark the owner ticked for that person (Marks) — never
+	 * anything the phone sent; a WordPress login without a PIN is the
+	 * desktop's own user, who gets what the Today page gives them.
+	 *
+	 * @return bool
+	 */
+	public static function may_change() {
+		if ( ! Gate::is_shop_session() ) {
+			return true;
+		}
+		$person = Gate::person();
+		return is_array( $person ) && Marks::may_change( (int) ( $person['id'] ?? 0 ) );
+	}
+
+	/**
+	 * The one plain line above the screen for a PIN: what the links are.
+	 *
+	 * @param bool $shop_floor A shop session.
+	 * @param bool $may_change May change things.
+	 * @return string
+	 */
+	public static function note( $shop_floor, $may_change ) {
+		if ( ! $shop_floor ) {
+			return '';
+		}
+		return $may_change
+			? __( 'Order, invoice and settings pages open in WordPress: this phone must be logged in to WordPress as someone allowed to open them.', 'fishotel-misc-plugin' )
+			: __( 'View only: the lines are not links. The app\'s own screens (the day\'s list, a tank) still open.', 'fishotel-misc-plugin' );
 	}
 
 	/**
@@ -227,25 +285,6 @@ class Screens {
 	}
 
 	/**
-	 * The Systems section's own Today lines (the day's to-do and "Action
-	 * needed"), asked of it directly: on the shop floor no other section's
-	 * line is even worked out.
-	 *
-	 * @return array[]
-	 */
-	public static function systems_lines() {
-		$room = self::CLEAN_ROOM;
-		if ( ! class_exists( $room, false ) || ! method_exists( $room, 'filter_today_lines' ) ) {
-			return array();
-		}
-		try {
-			return (array) call_user_func( array( $room, 'filter_today_lines' ), array() );
-		} catch ( \Throwable $e ) {
-			return array();
-		}
-	}
-
-	/**
 	 * The app's own screens a line can open.
 	 *
 	 * @return array{list: string, tank: string}
@@ -258,21 +297,29 @@ class Screens {
 	}
 
 	/* ============================================================== */
-	/*  Who sees what (pure)                                           */
+	/*  What is sent (pure)                                            */
 	/* ============================================================== */
 
 	/**
 	 * Today's screen for the person asking (pure): the items rebuilt one
 	 * field at a time — nothing the caller handed in reaches the phone
-	 * unless it is named here.
+	 * unless it is named here (so an order's e-mail, phone, street, total,
+	 * payment or gift card never does). Everybody gets every block, line,
+	 * order, customer and town; the links that open a page (anything but
+	 * the app's own day's list and tank screens) only when $may_change.
 	 *
 	 * @param array $screen     Today\App_Screen::collect().
-	 * @param bool  $shop_floor A shop session (a PIN): the shop floor's view.
+	 * @param bool  $may_change Allowed to change things: the pages' links.
 	 * @param array $links      links().
+	 * @param bool  $scrub      A shop session: e-mail addresses and phone
+	 *                          numbers inside any text are cut out.
 	 * @return array{fresh: string, items: array[]}
 	 */
-	public static function today_for( array $screen, $shop_floor, array $links ) {
+	public static function today_for( array $screen, $may_change, array $links, $scrub = false ) {
 		$items = array();
+		$t     = static function ( $text ) use ( $scrub ) {
+			return $scrub ? self::scrub( (string) $text ) : (string) $text;
+		};
 		$list  = array(
 			'url' => (string) $links['list'],
 			'app' => true,
@@ -284,10 +331,10 @@ class Screens {
 				case 'pull':
 					$items[] = array(
 						'kind'    => 'pull',
-						'title'   => (string) $item['title'],
-						'text'    => (string) $item['text'],
-						'left'    => (string) $item['left'],
-						'unknown' => (string) $item['unknown'],
+						'title'   => $t( $item['title'] ),
+						'text'    => $t( $item['text'] ),
+						'left'    => $t( $item['left'] ),
+						'unknown' => $t( $item['unknown'] ),
 						'done'    => ! empty( $item['done'] ),
 						'link'    => $list,
 					);
@@ -296,7 +343,7 @@ class Screens {
 				case 'header':
 					$items[] = array(
 						'kind'    => 'header',
-						'text'    => (string) $item['text'],
+						'text'    => $t( $item['text'] ),
 						'shipDay' => ! empty( $item['shipDay'] ),
 					);
 					break;
@@ -304,24 +351,20 @@ class Screens {
 				case 'group':
 					$lines = array();
 					foreach ( (array) $item['lines'] as $line ) {
-						$key = (string) ( $line['key'] ?? '' );
-						if ( $shop_floor && 0 !== strpos( $key, self::SYSTEMS_PREFIX ) ) {
-							continue; // Another section's line: wp-admin's business.
-						}
 						$lines[] = array(
-							'key'    => $key,
-							'text'   => (string) $line['text'],
-							'detail' => (string) $line['detail'],
+							'key'    => (string) ( $line['key'] ?? '' ),
+							'text'   => $t( $line['text'] ),
+							'detail' => $t( $line['detail'] ),
 							'tone'   => (string) $line['tone'],
-							'link'   => self::line_link( $line, $shop_floor, $links ),
-							'links'  => $shop_floor ? array() : self::own_links( (array) ( $line['links'] ?? array() ) ),
+							'link'   => self::line_link( $line, $may_change, $links ),
+							'links'  => $may_change ? self::own_links( (array) ( $line['links'] ?? array() ), $t ) : array(),
 						);
 					}
 					if ( $lines ) {
 						$items[] = array(
 							'kind'  => 'group',
 							'group' => (string) $item['group'],
-							'title' => (string) $item['title'],
+							'title' => $t( $item['title'] ),
 							'lines' => $lines,
 						);
 					}
@@ -332,55 +375,53 @@ class Screens {
 					foreach ( (array) $item['chips'] as $chip ) {
 						$chips[] = array(
 							'key'   => (string) $chip['key'],
-							'label' => (string) $chip['label'],
+							'label' => $t( $chip['label'] ),
 							'n'     => (int) $chip['n'],
 							'tone'  => (string) $chip['tone'],
 						);
 					}
 					$attention = array();
-					$orders    = array();
-					if ( ! $shop_floor ) {
-						foreach ( (array) $item['attention'] as $a ) {
-							$attention[] = array(
-								'number'  => (string) $a['number'],
-								'reasons' => array_values( array_map( 'strval', (array) $a['reasons'] ) ),
-								'link'    => self::page_link( (string) ( $a['url'] ?? '' ) ),
-							);
-						}
-						foreach ( (array) $item['orders'] as $o ) {
-							$orders[] = array(
-								'number'   => (string) $o['number'],
-								'sources'  => array_values( array_map( 'strval', (array) ( $o['sources'] ?? array() ) ) ),
-								'combined' => ! empty( $o['combined'] ),
-								'customer' => (string) ( $o['customer'] ?? '' ),
-								'place'    => (string) ( $o['place'] ?? '' ),
-								'status'   => (string) ( $o['status'] ?? '' ),
-								'fish'     => (int) ( $o['fish'] ?? 0 ),
-								'dry'      => (int) ( $o['dry'] ?? 0 ),
-								'weather'  => isset( $o['weather'] ) && is_array( $o['weather'] ) ? array(
-									'key'    => (string) $o['weather']['key'],
-									'label'  => (string) $o['weather']['label'],
-									'high'   => null !== ( $o['weather']['high'] ?? null ) ? (int) $o['weather']['high'] : null,
-									'alerts' => array_values( array_map( 'strval', (array) ( $o['weather']['alerts'] ?? array() ) ) ),
-								) : null,
-								'invoice'  => isset( $o['invoice'] ) ? (bool) $o['invoice'] : null,
-								'tracking' => isset( $o['tracking'] ) ? (bool) $o['tracking'] : null,
-								'note'     => ! empty( $o['note'] ),
-								'link'     => self::page_link( (string) ( $o['url'] ?? '' ) ),
-							);
-						}
+					foreach ( (array) $item['attention'] as $a ) {
+						$attention[] = array(
+							'number'  => (string) $a['number'],
+							'reasons' => array_values( array_map( $t, (array) $a['reasons'] ) ),
+							'link'    => $may_change ? self::page_link( (string) ( $a['url'] ?? '' ) ) : null,
+						);
+					}
+					$orders = array();
+					foreach ( (array) $item['orders'] as $o ) {
+						$orders[] = array(
+							'number'   => (string) $o['number'],
+							'sources'  => array_values( array_map( 'strval', (array) ( $o['sources'] ?? array() ) ) ),
+							'combined' => ! empty( $o['combined'] ),
+							'customer' => $t( $o['customer'] ?? '' ),
+							'place'    => $t( $o['place'] ?? '' ),
+							'status'   => $t( $o['status'] ?? '' ),
+							'fish'     => (int) ( $o['fish'] ?? 0 ),
+							'dry'      => (int) ( $o['dry'] ?? 0 ),
+							'weather'  => isset( $o['weather'] ) && is_array( $o['weather'] ) ? array(
+								'key'    => (string) $o['weather']['key'],
+								'label'  => $t( $o['weather']['label'] ),
+								'high'   => null !== ( $o['weather']['high'] ?? null ) ? (int) $o['weather']['high'] : null,
+								'alerts' => array_values( array_map( $t, (array) ( $o['weather']['alerts'] ?? array() ) ) ),
+							) : null,
+							'invoice'  => isset( $o['invoice'] ) ? (bool) $o['invoice'] : null,
+							'tracking' => isset( $o['tracking'] ) ? (bool) $o['tracking'] : null,
+							'note'     => ! empty( $o['note'] ),
+							'link'     => $may_change ? self::page_link( (string) ( $o['url'] ?? '' ) ) : null,
+						);
 					}
 					$items[] = array(
 						'kind'       => 'date',
 						'date'       => (string) $item['date'],
-						'title'      => (string) $item['title'],
-						'sub'        => (string) $item['sub'],
+						'title'      => $t( $item['title'] ),
+						'sub'        => $t( $item['sub'] ),
 						'shipsToday' => ! empty( $item['shipsToday'] ),
 						'chips'      => $chips,
 						'attention'  => $attention,
 						'orders'     => $orders,
-						// The date's links (Weather overview, Ship Day pick list): wp-admin pages, so a WordPress login's only.
-						'links'      => $shop_floor ? array() : self::own_links( (array) ( $item['links'] ?? array() ) ),
+						// The date's links (Weather overview, Ship Day pick list): wp-admin pages.
+						'links'      => $may_change ? self::own_links( (array) ( $item['links'] ?? array() ), $t ) : array(),
 					);
 					break;
 
@@ -388,7 +429,7 @@ class Screens {
 				case 'more':
 					$items[] = array(
 						'kind' => $kind,
-						'text' => (string) $item['text'],
+						'text' => $t( $item['text'] ),
 					);
 					break;
 			}
@@ -401,16 +442,69 @@ class Screens {
 	}
 
 	/**
+	 * The Board for the person asking (pure): App_Board's screen as it is,
+	 * the notes under a card line rebuilt one field at a time, an
+	 * invoice's page kept only when $may_change (and only this site's).
+	 * A card's own address is the app's tank screen: kept for everybody.
+	 *
+	 * @param array $board      Clean_Room\App_Board::collect().
+	 * @param bool  $may_change Allowed to change things.
+	 * @param bool  $scrub      A shop session: e-mail addresses and phone numbers cut out of the notes.
+	 * @return array
+	 */
+	public static function board_for( array $board, $may_change, $scrub = false ) {
+		foreach ( (array) ( $board['areas'] ?? array() ) as $a => $area ) {
+			foreach ( (array) ( $area['systems'] ?? array() ) as $s => $system ) {
+				foreach ( (array) ( $system['tanks'] ?? array() ) as $k => $tank ) {
+					foreach ( (array) ( $tank['lines'] ?? array() ) as $l => $line ) {
+						$notes = array();
+						foreach ( (array) ( $line['notes'] ?? array() ) as $note ) {
+							$url     = (string) ( $note['url'] ?? '' );
+							$notes[] = array(
+								'kind' => (string) ( $note['kind'] ?? '' ),
+								'text' => $scrub ? self::scrub( (string) ( $note['text'] ?? '' ) ) : (string) ( $note['text'] ?? '' ),
+								'tone' => (string) ( $note['tone'] ?? '' ),
+								'url'  => $may_change && self::own( $url ) ? $url : '',
+							);
+						}
+						$board['areas'][ $a ]['systems'][ $s ]['tanks'][ $k ]['lines'][ $l ]['notes'] = $notes;
+					}
+				}
+			}
+		}
+		return $board;
+	}
+
+	/**
+	 * Text with any e-mail address or phone number cut out (pure): a line
+	 * another section wrote, or a hold typed by hand ("a customer (name or
+	 * e-mail)"), never carries one to a PIN.
+	 *
+	 * @param string $text Text.
+	 * @return string
+	 */
+	public static function scrub( $text ) {
+		$text = (string) $text;
+		if ( '' === $text ) {
+			return '';
+		}
+		$text = (string) preg_replace( '/[^\s<>()"\',;:]+@[^\s<>()"\',;:]+\.[A-Za-z]{2,}/u', '…', $text );
+		$text = (string) preg_replace( '/(?<![\w-])(?:\+?1[\s.-]?)?(?:\(\d{3}\)\s?|\d{3}[\s.-])\d{3}[\s.-]\d{4}(?![\w-])/', '…', $text );
+		return $text;
+	}
+
+	/**
 	 * Where a line leads: the app's day's list (the to-do line), a tank's
-	 * screen ("Action needed … tank N"), else — for a WordPress login only
-	 * — the page the Today page links it to; null for none.
+	 * screen ("Action needed … tank N") — for everybody; else, only for
+	 * those allowed to change things, the page the Today page links it
+	 * to; null for none.
 	 *
 	 * @param array $line       A line of App_Screen.
-	 * @param bool  $shop_floor A shop session.
+	 * @param bool  $may_change Allowed to change things.
 	 * @param array $links      links().
 	 * @return array{url: string, app: bool}|null
 	 */
-	public static function line_link( array $line, $shop_floor, array $links ) {
+	public static function line_link( array $line, $may_change, array $links ) {
 		$key = (string) ( $line['key'] ?? '' );
 		if ( self::TODO_LINE === $key ) {
 			return array(
@@ -425,7 +519,7 @@ class Screens {
 				'app' => true,
 			);
 		}
-		return $shop_floor ? null : self::page_link( (string) ( $line['url'] ?? '' ) );
+		return $may_change ? self::page_link( (string) ( $line['url'] ?? '' ) ) : null;
 	}
 
 	/**
@@ -445,15 +539,16 @@ class Screens {
 	/**
 	 * A line's small links that are this site's.
 	 *
-	 * @param array[] $links Model::extra_links().
+	 * @param array[]         $links Model::extra_links().
+	 * @param callable|string $t     The text filter (scrub() for a PIN).
 	 * @return array[] text, url.
 	 */
-	private static function own_links( array $links ) {
+	private static function own_links( array $links, $t = 'strval' ) {
 		$out = array();
 		foreach ( $links as $link ) {
 			if ( is_array( $link ) && isset( $link['text'], $link['url'] ) && self::own( (string) $link['url'] ) ) {
 				$out[] = array(
-					'text' => (string) $link['text'],
+					'text' => (string) call_user_func( $t, $link['text'] ),
 					'url'  => (string) $link['url'],
 				);
 			}

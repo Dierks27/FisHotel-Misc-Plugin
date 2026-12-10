@@ -10,7 +10,10 @@ it its own icon and a full-screen window with no address bar; on an iPhone
 or iPad *Add to Home Screen* does the same. It updates with the site.
 
 A shop session is **not a WordPress login**. It opens the shop-floor
-screens and nothing else — never wp-admin, orders, customers or money.
+screens and nothing else — never wp-admin. Its **Today** and **Board**
+show everybody the full screens (customers and towns included, as the
+Today page shows the owner); only the people the owner marks get their
+links into wp-admin (see *Today and Board*).
 
 The section is off until switched on (FisHotel Tools → Dashboard). It needs
 HTTPS (its cookies are `Secure`) and says so wherever that is missing. It
@@ -35,20 +38,51 @@ Back works too: the screens are `#today` and `#board` on the app's address).
   `Store::room()`, `Layout::group()`, `Admin::totals()`, `Board_Lines`,
   `Reserve::state()`). A card opens that tank's screen.
 
-Who sees what (class-screens.php): **with a PIN — anybody's, the owner's
-too — the shop floor's view**, as for every other app screen: Today shows
-Pull today, the ship-day line, the Systems section's own lines and each
-date's counts — no customer, no place, no order page, no money, no other
-section's line, no wp-admin link. **With a WordPress login and no PIN**
-(a phone logged in to WordPress, as the tank labels already allow; the
-"not set up" screen offers both buttons) Today shows what the Today page
-shows that person, its links included (each date's Weather overview and
-Ship Day pick list too, and a combined box's source orders). Board is the
-same for both: it names no customer; the only order numbers on it are a
-system's "no feeding today" line (the orders shipping today, as the day's
-list already shows a PIN). On a set-up phone where nobody is unlocked the
-keypad shows, without the two buttons; a WordPress login there still opens
-them at `#today` / `#board`.
+**Who sees what** (class-screens.php; the owner's rule of 12-10-26: "the
+full version seen by everyone, only edited by certain folks"):
+
+- **Everybody who unlocked the app with a PIN sees the full Today and
+  Board** — one version: Pull today, the ship-day line, Fish room,
+  Customers, Shipping, Site, each delivery date with its orders, customers
+  and towns, "Needs attention", "Further out", exactly as the Today page
+  shows the owner. The PIN session reads it with the two capabilities the
+  Today page's lines ask for (`manage_woocommerce`, `manage_options`) added
+  **for that read only** (`Gate::read_as_owner()`), so a line only the
+  owner's rights work out (Site health, Batch Manager's Ship Day) is there
+  too; the session holds nothing more before or after it. The Board adds
+  the notes the Board tab prints under each card line ("2 reserved
+  (#1234)", "1 held for <customer>'s invoice (12/1/26), not paid yet", the
+  red past-due sentences …).
+- **Changing things needs the mark "May change things from Today and
+  Board"** (People tab; class-marks.php, option `fishotel_shopapp_may_change`).
+  Without it the lines, order numbers and notes are words: no link to an
+  order, an invoice, a settings page or any other wp-admin page, and no
+  date links (Weather overview, Ship Day pick list) — decided on the
+  server from the person who unlocked, never from anything the phone
+  sends. With it the links come as on the Today page, and one line on top
+  says those pages open only when the phone is logged in to WordPress as
+  someone allowed to open them (a PIN never logs anybody in). The app's own
+  screens (the day's list, a tank's screen, every Board card) open for
+  everybody, as they always did. Refresh only drops the Today page's own
+  cache, for everybody.
+- **The mark's default:** ON for the owner's own entry, OFF for everybody
+  else, until the owner ticks or unticks somebody. The owner is known only
+  as the ONE active person whose work is recorded under an account with
+  the administrator role. With none or several the mark is OFF for
+  everyone and the People tab asks the owner to tick their own name. The
+  mark is changed only on the People form (`manage_woocommerce` + nonce,
+  never from a shop session).
+- **Never sent to a PIN**, mark or no mark: e-mail addresses, phone
+  numbers, streets, payment details, gift card codes, order totals — each
+  field is named one by one, and e-mail addresses and phone numbers inside
+  a line's words are cut out (`Screens::scrub()`). The only money is what a
+  line's own words say, as the Today page prints them.
+- **A WordPress login without a PIN** (a phone logged in to WordPress, as
+  the tank labels already allow; the "not set up" screen offers both
+  buttons) gets what the Today page shows that person, links included. On
+  a set-up phone where nobody is unlocked the keypad shows, without the
+  two buttons; a WordPress login there still opens them at `#today` /
+  `#board`.
 
 Each is one POST to `admin-ajax.php` (`fishotel_shopapp_today`,
 `fishotel_shopapp_board`) with the app's header and nothing in the address;
@@ -89,7 +123,8 @@ every write; a shop session is refused outright.
   up. The list: name, enrolled by, last used, who is unlocked, locked out
   or not, with *Revoke* and *Clear lockout*.
 - **People** — a name, a PIN, the WordPress account their work is recorded
-  under, on or off.
+  under, whether they **may change things from Today and Board** (a column
+  in the list says "may change things" / "view only"), on or off.
 - **Settings** — how long a PIN unlocks for (30 minutes – 12 hours, default
   2 hours), counted from the last use (default) or from the unlock; how
   many digits a PIN has (4–6, default 4).
@@ -395,7 +430,9 @@ Stored: tables `{prefix}fh_shopapp_devices`, `_people`, `_log`, `_saves`
 (schema 1.1: `devices.fail_since`; the version option is written only once
 the tables and that column exist);
 options `fishotel_shopapp_db_version` (autoloaded), `fishotel_shopapp_settings`,
-`fishotel_shopapp_secret`, `fishotel_shopapp_staff_user` (not autoloaded);
+`fishotel_shopapp_secret`, `fishotel_shopapp_staff_user`,
+`fishotel_shopapp_may_change` (not autoloaded; written only when the owner
+saves a person's mark);
 the role `fishotel_shop_staff`; the user `fishotel-shop-staff`. No post or
 user meta, no REST route, no cron. Deactivating keeps everything.
 
@@ -408,6 +445,8 @@ user meta, no REST route, no cron. Deactivating keeps everything.
 | `class-pins.php`, `class-lockout.php`, `class-session.php` | pure: PINs and tokens, the lockout rule, the signed cookie |
 | `class-settings.php`, `class-http.php` | options and the secret; cookies and headers |
 | `class-people.php`, `class-access.php` | the person form's rules and the accounts; devices, unlock, lock, the log |
+| `class-marks.php` | who may change things from Today and Board: the mark, its default (the owner) |
+| `class-screens.php` | Today and Board: what is sent to whom |
 | `class-gate.php` | where a shop session counts, and for how much |
 | `class-saves.php` | a save sent twice is written once |
 | `class-app.php` | the app's address, the label address, the bar |

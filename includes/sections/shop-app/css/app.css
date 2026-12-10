@@ -1394,3 +1394,49 @@ a.fh-sa-count::after {
 .fh-sa-legend li {
 	padding: 4px 0;
 }
+
+/* Today and Board for a PIN: the one line on top (view only / what a WordPress page still needs). */
+.fh-sa-screen__note {
+	margin: 0 0 12px;
+	padding: 10px 12px;
+	border: 1px solid var(--sa-border);
+	border-radius: 10px;
+	background: var(--sa-card-2);
+	color: var(--sa-muted);
+	font-size: 14px;
+	line-height: 1.4;
+}
+
+/* Board: the notes under a line, as the Board tab prints them. */
+.fh-sa-fish__notes {
+	grid-column: 1 / -1;
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	font-size: 13px;
+	line-height: 1.35;
+	color: var(--sa-muted);
+}
+
+.fh-sa-fish__note--bad {
+	color: var(--sa-danger);
+}
+
+.fh-sa-fish__note--warn {
+	color: var(--sa-warn);
+}
+
+.fh-sa-fish__note--reserved,
+.fh-sa-fish__note--invoice {
+	color: #7fe3d8;
+}
+
+a.fh-sa-fish__note,
+a.fh-sa-tankcard__open {
+	color: var(--sa-accent);
+	text-decoration: underline;
+}
+
+a.fh-sa-tankcard__open {
+	text-decoration: none;
+}

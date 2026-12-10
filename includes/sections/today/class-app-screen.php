@@ -35,9 +35,8 @@ class App_Screen {
 	 * The screen for this moment.
 	 *
 	 * @param array[]|null $lines The lines to show instead of every section's
-	 *                            (apply_filters( 'fishotel_today_lines' )): the
-	 *                            Shop App hands in the Systems section's own on
-	 *                            the shop floor. Null = the page's.
+	 *                            (apply_filters( 'fishotel_today_lines' )).
+	 *                            Null = the page's (what the Shop App asks for).
 	 * @return array{fresh: string, generatedAt: int, cached: bool, items: array[]}
 	 */
 	public static function collect( $lines = null ) {

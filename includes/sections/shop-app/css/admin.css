@@ -342,3 +342,22 @@
 	font-family: Menlo, Consolas, monospace;
 	font-size: 12px;
 }
+
+/* People: the tick box "May change things from Today and Board", and the notice when the owner cannot be known. */
+.fh-sa-form label.fh-sa-check {
+	flex-direction: row;
+	align-items: center;
+	gap: 8px;
+	color: var(--fh-text, #e0e0e0);
+	font-size: 13px;
+}
+
+.fh-sa-form label.fh-sa-check input {
+	margin: 0;
+}
+
+.fh-sa-wrap .fishotel-misc-notice--warning {
+	background: rgba(230, 160, 40, 0.12);
+	color: var(--fh-warning, #f0b849);
+	border-color: rgba(230, 160, 40, 0.3);
+}

@@ -9,15 +9,15 @@
  *     switched-off one is simply not there (no error);
  *   - each is one read-only POST to admin-ajax.php carrying the app's
  *     header, with nothing in the address;
- *   - with a PIN (anybody's PIN — the shop floor) the Today data holds
- *     Pull today, the ship-day line, the Systems section's own lines and
- *     each date's counts; never a customer's name, a city, an e-mail, a
- *     money total, an order's page or any wp-admin address — checked on
- *     the data SENT, not on what is drawn;
+ *   - with a PIN (anybody's) the Today data holds the full Today, as the
+ *     Today page shows the owner — customers and towns included; the
+ *     pages' links (wp-admin) only for a person the owner marked
+ *     (full-view-test.php covers the mark) — checked on the data SENT, not
+ *     on what is drawn; never an e-mail address;
  *   - with a WordPress login (no PIN) it holds what the Today page shows
- *     that person;
+ *     that person, links included;
  *   - each line opens the matching app screen where there is one (the
- *     day's list, a tank), else — for a WordPress login only — its page;
+ *     day's list, a tank), else — with the links — its page;
  *   - opening either writes nothing.
  *
  * Invented people and places only.
@@ -214,11 +214,14 @@ $r = sc_ajax( $jar, 'fishotel_shopapp_today' );
 check( 'answered as JSON through the gate, with the shop session', 'json' === $r['kind'] && true === ( $r['data']['success'] ?? null ) && $r['session'], $r['kind'] . ' ' . $r['status'] . ' ' . substr( $r['output'], 0, 200 ) );
 $sent = (string) $r['output'];
 $d    = $r['data']['data'] ?? array();
-check( '… said to be the shop floor\'s view', true === ( $d['shopFloor'] ?? null ) && 'today' === ( $d['screen'] ?? '' ) );
+check( '… said to be a shop session, and Sam (not marked) may not change things', true === ( $d['shopFloor'] ?? null ) && false === ( $d['mayChange'] ?? null ) && 'today' === ( $d['screen'] ?? '' ) );
 $kinds = array_column( (array) ( $d['items'] ?? array() ), 'kind' );
 check( '… the ship-day line and the date are there', in_array( 'header', $kinds, true ) && in_array( 'date', $kinds, true ) );
-foreach ( array( 'Invented Customer Person', 'Inventedville', '$120', 'owes', '@', 'wp-admin', 'post.php', 'edit.php' ) as $secret ) {
-	check( 'never sent with a PIN: "' . $secret . '"', false === strpos( $sent, $secret ) );
+foreach ( array( 'Invented Customer Person', 'Inventedville, ZZ', 'Invoices: Invented Customer Person owes $120.00' ) as $shown ) {
+	check( 'sent with a PIN, as the Today page prints it: "' . $shown . '"', false !== strpos( $sent, $shown ) );
+}
+foreach ( array( '@', 'wp-admin', 'post.php', 'edit.php' ) as $secret ) {
+	check( 'never sent to a PIN without the mark: "' . $secret . '"', false === strpos( $sent, $secret ) );
 }
 $date = null;
 foreach ( (array) ( $d['items'] ?? array() ) as $item ) {
@@ -226,8 +229,8 @@ foreach ( (array) ( $d['items'] ?? array() ) as $item ) {
 		$date = $item;
 	}
 }
-check( 'a date: its title and its counts (orders, fish), no orders list and no "Needs attention"', $date && ! empty( $date['chips'] ) && empty( $date['orders'] ) && empty( $date['attention'] ) );
-check( 'no line from another section (Customers, Shipping, Site): those need wp-admin', ! in_array( 'group', $kinds, true ) || array( 'fish-room' ) === array_values( array_unique( array_column( array_filter( (array) $d['items'], static function ( $i ) { return 'group' === $i['kind']; } ), 'group' ) ) ) );
+check( 'a date: its title, its counts, "Needs attention" and the orders (as words)', $date && ! empty( $date['chips'] ) && ! empty( $date['orders'] ) && ! empty( $date['attention'] ) && null === $date['orders'][0]['link'] );
+check( 'the other sections\' lines are there too (Customers)', in_array( 'customers', array_column( array_filter( (array) $d['items'], static function ( $i ) { return 'group' === $i['kind']; } ), 'group' ), true ) );
 check( 'opening it wrote nothing: no option, no row', array() === $r['writes'] && array() === $r['sql'], array( $r['writes'], $r['sql'] ) );
 
 $owner_pin = $jar;
@@ -238,7 +241,7 @@ fh_request( array( 'cookies' => $owner_pin ) );
 Access::instance()->unlock( '7007' );
 $owner_pin = fh_jar( $owner_pin );
 $r = sc_ajax( array_merge( $owner_pin, $login ), 'fishotel_shopapp_today' );
-check( 'the owner\'s OWN PIN is the shop floor too (the app\'s rule: a PIN opens the shop floor and nothing else)', true === ( $r['data']['data']['shopFloor'] ?? null ) && false === strpos( (string) $r['output'], 'Invented Customer Person' ) );
+check( 'the owner\'s OWN PIN: the full Today with the links (the owner is marked by default)', true === ( $r['data']['data']['shopFloor'] ?? null ) && true === ( $r['data']['data']['mayChange'] ?? null ) && false !== strpos( (string) $r['output'], 'Invented Customer Person' ) && false !== strpos( (string) $r['output'], 'post.php' ) );
 
 /* ------------------------------------------------------------------ */
 echo "3. Today with a WordPress login (no PIN): what the Today page shows that person\n";
@@ -298,8 +301,8 @@ $screen = array(
 		array( 'kind' => 'more', 'text' => 'Further out: Mon Dec 14 · 4 orders' ),
 	),
 );
-$floor = call_user_func( array( $screens, 'today_for' ), $screen, true, $links );
-$desk  = call_user_func( array( $screens, 'today_for' ), $screen, false, $links );
+$floor = call_user_func( array( $screens, 'today_for' ), $screen, false, $links, true ); // A PIN without the mark.
+$desk  = call_user_func( array( $screens, 'today_for' ), $screen, true, $links );       // The links (the mark, or a WordPress login).
 $by    = static function ( array $out ) {
 	$lines = array();
 	foreach ( $out['items'] as $item ) {
@@ -316,18 +319,18 @@ $dl = $by( $desk );
 check( 'Pull today opens the app\'s day\'s list (both)', $links['list'] === ( $floor['items'][0]['link']['url'] ?? '' ) && true === $floor['items'][0]['link']['app'] && $links['list'] === ( $desk['items'][0]['link']['url'] ?? '' ) );
 check( '"Tanks: 3 things to do" opens the app\'s day\'s list (both)', $links['list'] === ( $fl['clean-room-todo']['link']['url'] ?? '' ) && $links['list'] === ( $dl['clean-room-todo']['link']['url'] ?? '' ) );
 check( '"Action needed … tank 521" opens tank 521 in the app (both)', Shop_App::label_url( 521 ) === ( $fl['clean-room-pastdue-41']['link']['url'] ?? '' ) && true === $fl['clean-room-pastdue-41']['link']['app'] && Shop_App::label_url( 521 ) === ( $dl['clean-room-pastdue-41']['link']['url'] ?? '' ) );
-check( 'a Systems line with no app screen: no link with a PIN, its page for a WordPress login', null === ( $fl['clean-room-pastdue-record']['link'] ?? null ) && array_key_exists( 'clean-room-pastdue-record', $fl ) && false !== strpos( (string) ( $dl['clean-room-pastdue-record']['link']['url'] ?? '' ), 'past_due=record' ) && false === $dl['clean-room-pastdue-record']['link']['app'] );
-check( 'with a PIN only the Systems section\'s own lines are kept, whatever reached the screen', array( 'clean-room-todo', 'clean-room-pastdue-41', 'clean-room-pastdue-record' ) === array_keys( $fl ) );
-check( '… so no Customers heading at all', array( 'pull', 'header', 'group', 'date', 'more' ) === array_column( $floor['items'], 'kind' ) );
-check( 'a WordPress login keeps every line and its small links', isset( $dl['lost-fish'], $dl['requests'] ) && 1 === count( $dl['requests']['links'] ) );
+check( 'a Systems line with no app screen: no link without the mark, its page with it', null === ( $fl['clean-room-pastdue-record']['link'] ?? null ) && array_key_exists( 'clean-room-pastdue-record', $fl ) && false !== strpos( (string) ( $dl['clean-room-pastdue-record']['link']['url'] ?? '' ), 'past_due=record' ) && false === $dl['clean-room-pastdue-record']['link']['app'] );
+check( 'without the mark every line is kept, as words', array_keys( $dl ) === array_keys( $fl ) && null === $fl['lost-fish']['link'] && null === $fl['requests']['link'] && array() === $fl['requests']['links'] );
+check( '… so the Customers heading is there too', array( 'pull', 'header', 'group', 'group', 'date', 'more' ) === array_column( $floor['items'], 'kind' ) );
+check( 'with the links every line keeps its page and its small links', isset( $dl['lost-fish'], $dl['requests'] ) && 1 === count( $dl['requests']['links'] ) && null !== $dl['lost-fish']['link'] );
 check( 'an address outside this site, or a script address, is never a link', null === ( $dl['outside']['link'] ?? null ) && null === ( $dl['script']['link'] ?? null ) );
 $fd = array_values( array_filter( $floor['items'], static function ( $i ) { return 'date' === $i['kind']; } ) )[0];
 $dd = array_values( array_filter( $desk['items'], static function ( $i ) { return 'date' === $i['kind']; } ) )[0];
-check( 'a date with a PIN: title, ship day and counts only', array() === $fd['attention'] && array() === $fd['orders'] && 1 === count( $fd['chips'] ) && 'Deliver Thursday' === $fd['title'] );
-check( 'a date with a WordPress login: "Needs attention" and the orders, each to its order page', '1201' === $dd['attention'][0]['number'] && $dest['edit_url'] === $dd['attention'][0]['link']['url'] && 'Invented Customer Person' === $dd['orders'][0]['customer'] && $dest['edit_url'] === $dd['orders'][0]['link']['url'] );
-check( 'a date\'s links (Weather overview, Ship Day pick list): none with a PIN', array() === ( $fd['links'] ?? null ) );
-check( '… a WordPress login gets those of this site, as on the page (never one that points away)', array( array( 'text' => 'Weather overview for this date', 'url' => admin_url( 'admin.php?page=fishotel-misc-weather&date=' . $tomorrow ) ) ) === ( $dd['links'] ?? null ), $dd['links'] ?? null );
-check( 'the floor\'s data, end to end: no customer, no wp-admin', false === strpos( (string) json_encode( $floor ), 'Invented Customer Person' ) && false === strpos( (string) json_encode( $floor ), 'wp-admin' ) );
+check( 'a date without the mark: title, counts, "Needs attention" and the orders, the numbers as words', '1201' === $fd['attention'][0]['number'] && null === $fd['attention'][0]['link'] && 'Invented Customer Person' === $fd['orders'][0]['customer'] && null === $fd['orders'][0]['link'] && 1 === count( $fd['chips'] ) && 'Deliver Thursday' === $fd['title'] );
+check( 'a date with the links: "Needs attention" and the orders, each to its order page', '1201' === $dd['attention'][0]['number'] && $dest['edit_url'] === $dd['attention'][0]['link']['url'] && 'Invented Customer Person' === $dd['orders'][0]['customer'] && $dest['edit_url'] === $dd['orders'][0]['link']['url'] );
+check( 'a date\'s links (Weather overview, Ship Day pick list): none without the mark', array() === ( $fd['links'] ?? null ) );
+check( '… with the links, those of this site, as on the page (never one that points away)', array( array( 'text' => 'Weather overview for this date', 'url' => admin_url( 'admin.php?page=fishotel-misc-weather&date=' . $tomorrow ) ) ) === ( $dd['links'] ?? null ), $dd['links'] ?? null );
+check( 'without the mark, end to end: the customer as words, nothing of wp-admin', false !== strpos( (string) json_encode( $floor ), 'Invented Customer Person' ) && false === strpos( (string) json_encode( $floor ), 'wp-admin' ) );
 
 /* ------------------------------------------------------------------ */
 echo "5. Board\n";
@@ -370,10 +373,10 @@ fh_boot_hooks(
 );
 sc_seed_today();
 $r = sc_ajax( $owner_pin, 'fishotel_shopapp_today' );
-check( 'with a PIN, no other section\'s Today line is even worked out (their filters never run)', true === ( $r['data']['success'] ?? null ) && true === ( $r['data']['data']['shopFloor'] ?? null ) && 0 === $GLOBALS['sc_other_asked'], $GLOBALS['sc_other_asked'] );
+check( 'with a PIN every section\'s Today line is worked out, as on the Today page', true === ( $r['data']['success'] ?? null ) && true === ( $r['data']['data']['shopFloor'] ?? null ) && $GLOBALS['sc_other_asked'] > 0, $GLOBALS['sc_other_asked'] );
 sc_seed_today();
 $r = sc_ajax( $login, 'fishotel_shopapp_today' );
-check( '… while a WordPress login gets them, as on the Today page (so this test would see them run)', true === ( $r['data']['success'] ?? null ) && $GLOBALS['sc_other_asked'] > 0 );
+check( '… and for a WordPress login too', true === ( $r['data']['success'] ?? null ) && $GLOBALS['sc_other_asked'] > 0 );
 
 /* ------------------------------------------------------------------ */
 echo "6. The app's words\n";

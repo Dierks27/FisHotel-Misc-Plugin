@@ -107,6 +107,23 @@ class Gate {
 	private static $caps = null;
 
 	/**
+	 * Whether the session is reading the owner's view of Today right now
+	 * (read_as_owner()): the read capabilities are added for that call only.
+	 *
+	 * @var bool
+	 */
+	private static $reading = false;
+
+	/**
+	 * The capabilities the Today page's lines and links ask for (the
+	 * sections' own: manage_woocommerce; Health, Batch Manager's Ship Day
+	 * and the Ship Day pick list: manage_options). A shop session holds
+	 * them only inside read_as_owner(), so its Today shows what the page
+	 * shows the owner. Never while anything else runs.
+	 */
+	const READ_CAPS = array( 'manage_woocommerce', 'manage_options' );
+
+	/**
 	 * Register the two hooks. Neither costs a query unless the request
 	 * carries both of this section's cookies AND is a shop-floor request.
 	 */
@@ -124,6 +141,7 @@ class Gate {
 		self::$granted   = false;
 		self::$entered   = false;
 		self::$caps      = null;
+		self::$reading   = false;
 	}
 
 	/* ============================================================== */
@@ -613,6 +631,38 @@ class Gate {
 	}
 
 	/**
+	 * Run a READ (the Today screen's collect) with the capabilities the
+	 * Today page's lines ask for added to the session's own, then take them
+	 * back — whatever the read does, even when it throws. Only inside a
+	 * shop-floor handler that has started; elsewhere it adds nothing.
+	 *
+	 * @param callable $read What to run.
+	 * @return mixed What it returns.
+	 */
+	public static function read_as_owner( callable $read ) {
+		if ( ! self::$granted ) {
+			return $read();
+		}
+		$was           = self::$reading;
+		self::$reading = true;
+		try {
+			return $read();
+		} finally {
+			self::$reading = $was;
+		}
+	}
+
+	/**
+	 * The capabilities the session holds right now: the shop-floor ones,
+	 * plus READ_CAPS inside read_as_owner().
+	 *
+	 * @return string[]
+	 */
+	private static function held() {
+		return self::$reading ? array_values( array_unique( array_merge( self::capabilities(), self::READ_CAPS ) ) ) : self::capabilities();
+	}
+
+	/**
 	 * Whether the capabilities are granted yet.
 	 *
 	 * @return bool
@@ -645,7 +695,7 @@ class Gate {
 		if ( ! self::is_session_user( $user_id ) ) {
 			return $caps;
 		}
-		if ( self::$granted && in_array( (string) $cap, self::capabilities(), true ) ) {
+		if ( self::$granted && in_array( (string) $cap, self::held(), true ) ) {
 			return array( (string) $cap );
 		}
 		return array( 'do_not_allow' );
@@ -669,7 +719,7 @@ class Gate {
 
 		$out = array();
 		if ( self::$granted ) {
-			foreach ( self::capabilities() as $cap ) {
+			foreach ( self::held() as $cap ) {
 				$out[ $cap ] = true;
 			}
 		}
