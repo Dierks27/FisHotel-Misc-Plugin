@@ -1135,6 +1135,22 @@ a.fh-sa-count::after {
 	color: var(--sa-muted);
 }
 
+.fh-sa-order__sources {
+	color: var(--sa-muted);
+	font-size: 14px;
+}
+
+.fh-sa-date__links {
+	margin: 10px 0 0;
+}
+
+.fh-sa-date__links a {
+	display: inline-block;
+	margin: 0 14px 6px 0;
+	color: var(--sa-accent);
+	font-size: 15px;
+}
+
 .fh-sa-wx {
 	padding: 1px 8px;
 	border-radius: 999px;

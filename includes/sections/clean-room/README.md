@@ -42,8 +42,13 @@ The Shop App's **Board** screen: the Board tab's counts row and every system
 with its tanks as compact cards (fish, size, count, day, the badges, ACTION
 NEEDED), in the Board's order, built by `class-app-board.php` from the
 Board's own pieces (`Store::room()`, `Layout::group()`, `Admin::totals()`,
-`Board_Lines`, `Reserve::state()`, `Past_Due`). It names no customer and no
-order number; a card opens the tank's own screen. The Today page's "Action
+`Board_Lines`, `Reserve::state()`, `Past_Due`). The counts row and each
+system's line ("120 gal system · … · 1 group ready") come from
+`Admin::summary_counts()` and `Admin::system_meta()`, which the Board tab
+itself now draws too, so the two lists cannot drift apart. It names no
+customer; the only order numbers on it are those of a system's "no feeding
+today" line (the orders that ship today, as the day's list shows them); a
+card opens the tank's own screen. The Today page's "Action
 needed" lines now also carry their tank number (`tank`), so the app can open
 that tank. See the Shop App's README, *Today and Board*.
 

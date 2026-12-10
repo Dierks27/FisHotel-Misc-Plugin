@@ -793,7 +793,7 @@ class Relist_Site {
 			'key'    => self::TODAY_KEY,
 			'group'  => Today_Line::GROUP,
 			'text'   => implode( '; ', $text ),
-			'detail' => __( 'answer at the top of this page, or on the Invoices page — the shop\'s stock stays as it is until you do', 'fishotel-misc-plugin' ),
+			'detail' => __( 'open it to answer, or answer on the Invoices page — the shop\'s stock stays as it is until you do', 'fishotel-misc-plugin' ),
 			'url'    => Admin::page_url(
 				'invoice',
 				array(

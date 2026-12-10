@@ -320,6 +320,58 @@ class Admin {
 	}
 
 	/**
+	 * Whether a date block is the one that ships today (its "ships today"
+	 * pill): on a ship day, the delivery date it ships for.
+	 *
+	 * @param array  $data Collector data (plan).
+	 * @param string $ymd  Delivery date of the block.
+	 * @return bool
+	 */
+	public static function ships_today( array $data, $ymd ) {
+		return ! empty( $data['plan']['ships_today'] ) && (string) ( $data['plan']['delivery'] ?? '' ) === (string) $ymd;
+	}
+
+	/**
+	 * What the page says when no date has a block: "No open orders deliver
+	 * in the next 21 days."
+	 *
+	 * @param array $data Collector data (lookahead).
+	 * @return string
+	 */
+	public static function no_orders_text( array $data ) {
+		/* translators: %d: lookahead days */
+		return sprintf( __( 'No open orders deliver in the next %d days.', 'fishotel-misc-plugin' ), (int) ( $data['lookahead'] ?? 0 ) );
+	}
+
+	/**
+	 * A date block's links under its table: the Weather overview for that
+	 * date (while the Weather section is on) and the Ship Day pick list
+	 * (when the person may open it).
+	 *
+	 * @param string $ymd          Delivery date.
+	 * @param bool   $weather_on   Whether the Weather section is on.
+	 * @param string $ship_day_url self::ship_day_url() ('' = none).
+	 * @return array[] text, url.
+	 */
+	public static function date_links( $ymd, $weather_on, $ship_day_url ) {
+		$out     = array();
+		$weather = $weather_on ? self::weather_url( (string) $ymd ) : '';
+		if ( '' !== $weather ) {
+			$out[] = array(
+				'text' => __( 'Weather overview for this date', 'fishotel-misc-plugin' ),
+				'url'  => $weather,
+			);
+		}
+		if ( '' !== (string) $ship_day_url ) {
+			$out[] = array(
+				'text' => __( 'Ship Day pick list', 'fishotel-misc-plugin' ),
+				'url'  => (string) $ship_day_url,
+			);
+		}
+		return $out;
+	}
+
+	/**
 	 * The dates past the blocks, in one line: "Further out: Mon Dec 14 ·
 	 * 4 orders  |  …" — '' when every date with orders has its block.
 	 *

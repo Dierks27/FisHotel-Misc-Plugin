@@ -2523,5 +2523,7 @@ walks the new words.
 - **app-board-test.php** — the Shop App's Board screen (0.46.31,
   `App_Board`) against views/board.php rendered from the same room: the
   same counts, systems, tanks, lines and badges in the same order; no
-  customer's name, order number or wp-admin address; the store asked only
-  to read.
+  customer's name, reservation's order number or wp-admin address; the store
+  asked only to read; the counts row and each system's line drawn by both
+  from `Admin::summary_counts()` / `Admin::system_meta()` (which chip shows
+  when, "N groups ready" on a system's line).

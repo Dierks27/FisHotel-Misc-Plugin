@@ -229,9 +229,15 @@ Every name, tank, fish and address in these files is invented.
   Today data SENT holds no customer, place, e-mail, money, order page or
   wp-admin address and no other section's line; a WordPress login gets what
   the Today page shows; the links (day's list, a tank, a page of this site
-  only); opening either writes no option and no row.
+  only; a date's Weather / Ship Day links for a WordPress login only);
+  opening either writes no option and no row; the guards: a WordPress login
+  without the app's header is refused, a switched-off Today refuses even
+  with its code loaded, and with a PIN no other section's Today line is
+  worked out at all.
 - **screens.test.js** — js/app.js draws them: two buttons under *Scan a
   tank*, one POST per tap, Today's blocks in the order sent, Board's counts,
   Area filter (no new request) and tank cards that open the tank; every value
   as text (no innerHTML); Refresh (fresh=1), Home, no connection, a session
-  that ended, a WordPress login on a device that is not set up.
+  that ended, a WordPress login on a device that is not set up; for that
+  login a combined box's source orders, "N fish" through the app's words and
+  a date's links (this site's only).

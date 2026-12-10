@@ -1274,6 +1274,9 @@ check_same( 'on the Invoices page all three are asked, each with its own buttons
 // The Today line no longer says "on top of every admin page".
 $line = Relist_Site::today_filter( array() );
 check( 'the Today line says where to answer (not "every admin page")', isset( $line[0]['detail'] ) && false === strpos( $line[0]['detail'], 'every admin page' ) && false !== strpos( $line[0]['detail'], 'Invoices' ), fh_test_export( $line ) );
+// The same line is on the Shop App's Today screen, where no question sits at the top: it points to where the answer
+// is everywhere — the invoice the line opens, or the Invoices page — never "the top of this page".
+check( 'the Today line never sends the reader to "the top of this page" (the app shows the line without the question)', isset( $line[0]['detail'] ) && false === stripos( $line[0]['detail'], 'this page' ) && false === stripos( $line[0]['detail'], 'top of' ) && false !== strpos( $line[0]['detail'], 'open it to answer' ), fh_test_export( $line ) );
 
 /* ================================================================== */
 echo "\n16. Look-over: after \"Yes, list them\" an Undo puts the stock back exactly\n";

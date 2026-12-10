@@ -14,7 +14,7 @@ answer from. Both helpers exit 0 when CI runs them directly.
 php  includes/sections/today/tests/model-test.php
 php  includes/sections/today/tests/collector-test.php
 php  includes/sections/today/tests/pull-block-test.php   # 0.46.28.1: the Pull today block — first on the page, one button to the list, absent on a day with nothing to pull
-php  includes/sections/today/tests/app-screen-test.php   # 0.46.31: the Shop App's Today screen — the same blocks, order and words as the page
+php  includes/sections/today/tests/app-screen-test.php   # 0.46.31: the Shop App's Today screen — the same blocks, order and words as the page; "ships today", the empty-day sentence and a date's links from the same helpers
 node includes/sections/today/tests/admin.test.js
 ```
 

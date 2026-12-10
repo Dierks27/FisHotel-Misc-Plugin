@@ -15,7 +15,9 @@
  *     same badges (IN QT / FINISHED QT / READY / RESERVED / ON INVOICE
  *     (UNPAID)), ACTION NEEDED, "day not recorded";
  *   - nothing about a customer: no customer's name (an unpaid invoice's, a
- *     hold by hand's), no order number, no link into wp-admin;
+ *     hold by hand's), no reservation's order number, no link into wp-admin;
+ *   - one set of rules: the Board tab and the app both draw the counts row
+ *     and each system's line from Admin::summary_counts() / system_meta();
  *   - opening it writes nothing: the store is asked only to read.
  *
  * Invented fish and people only. No WordPress, no database: the in-memory store.
@@ -355,5 +357,70 @@ echo "7. The Area filter and the words\n";
 check_same( 'the Area filter: every area of the Board (Clean Room, Spa, Temporary)', array( 'Clean Room', 'Spa', 'Temporary' ), array_column( (array) ( $app['filters'] ?? array() ), 'label' ) );
 check( 'the legend says what each tag means, in the Board\'s words', in_array( 'on invoice (unpaid)', array_column( (array) ( $app['legend'] ?? array() ), 'label' ), true ) && in_array( 'action needed', array_column( (array) ( $app['legend'] ?? array() ), 'label' ), true ) );
 check( 'no "release" anywhere in its words', ! preg_match( '/releas/i', $json ) );
+
+/* ------------------------------------------------------------------ */
+echo "8. One set of rules: the Board tab and the app draw the counts row and each system's line from the same functions\n";
+
+$view_src = (string) file_get_contents( FISHOTEL_MISC_PATH . 'includes/sections/clean-room/views/board.php' );
+$app_src  = (string) file_get_contents( FISHOTEL_MISC_PATH . 'includes/sections/clean-room/class-app-board.php' );
+check( 'the Board tab takes its counts row from Admin::summary_counts() (no list of its own)', false !== strpos( $view_src, 'Admin::summary_counts(' ) && false === strpos( $view_src, "_n( 'group in QT'" ) && false === strpos( $view_src, "'without a Ready to ship day'" ) );
+check( '… and each system\'s line from Admin::system_meta()', false !== strpos( $view_src, 'Admin::system_meta(' ) && false === strpos( $view_src, "'%d group ready'" ) && false === strpos( $view_src, "'shared water (sump + skimmer)'" ) );
+check( 'the app takes both from there too (no list of its own)', false !== strpos( $app_src, 'Admin::summary_counts(' ) && false !== strpos( $app_src, 'Admin::system_meta(' ) && false === strpos( $app_src, "_n( 'group in QT'" ) && false === strpos( $app_src, "'%d group ready'" ) );
+
+$fh_quiet = array( 'in_qt' => 2, 'cleared' => 1, 'ready' => 0, 'reserved' => 0, 'on_invoice' => 0, 'past_due' => 0, 'ready_in_spa' => 1, 'no_sale_date' => 0, 'needs_id' => 0, 'live' => 9, 'empty' => 3, 'tanks' => 8 );
+$fh_keys  = static function ( array $rows ) {
+	return array_column( $rows, 'key' );
+};
+if ( method_exists( Admin::class, 'summary_counts' ) ) {
+	$quiet = Admin::summary_counts( $fh_quiet, array( 'left' => 0, 'total' => 0 ), 0 );
+	check_same( 'nothing reserved, on an invoice, past due, without a day, to identify or without a product: those chips are left out', array( 'todo', 'in_qt', 'cleared', 'ready', 'ready_in_spa', 'live', 'empty' ), $fh_keys( $quiet ) );
+	$busy = Admin::summary_counts( array_merge( $fh_quiet, array( 'reserved' => 2, 'on_invoice' => 1, 'past_due' => 3, 'no_sale_date' => 4, 'needs_id' => 1 ) ), array( 'left' => 2, 'total' => 5 ), 5 );
+	check_same( 'each one there when it counts something; past due takes the place of "still in the Spa"', array( 'todo', 'in_qt', 'cleared', 'ready', 'reserved', 'on_invoice', 'past_due', 'no_sale_date', 'needs_id', 'no_product', 'live', 'empty' ), $fh_keys( $busy ) );
+	$busy_by = array_column( $busy, null, 'key' );
+	check_same( '… with the Board\'s words', array( '2 groups reserved', '1 group on invoice (unpaid)', '3 past due', '4 without a Ready to ship day', '1 needs identifying', '5 fish with no product yet', '9 fish alive', '3 / 8 tanks empty' ), array_map( static function ( $k ) use ( $busy_by ) { return $busy_by[ $k ]['n'] . ' ' . $busy_by[ $k ]['label']; }, array( 'reserved', 'on_invoice', 'past_due', 'no_sale_date', 'needs_id', 'no_product', 'live', 'empty' ) ) );
+} else {
+	check( 'Admin::summary_counts() is there', false );
+}
+
+if ( method_exists( Admin::class, 'system_meta' ) ) {
+	$fh_sys = array( 'id' => 0, 'system_gallons' => 120, 'status' => 'active' );
+	$no_ready = Admin::system_meta( $fh_sys, array(), $protocols );
+	check( 'a running system with nothing ready: its size, its plan and "0 groups in QT", no "ready"', false !== strpos( implode( ' · ', $no_ready ), '120 gal system' ) && in_array( '0 groups in QT', $no_ready, true ) && false === strpos( implode( ' · ', $no_ready ), 'ready' ), $no_ready );
+	$angel_building = null;
+	foreach ( $groups as $fh_area_group ) {
+		foreach ( (array) $fh_area_group['buildings'] as $fh_entry ) {
+			foreach ( (array) $fh_entry['tanks'] as $fh_t ) {
+				if ( 122 === (int) $fh_t['number'] ) {
+					$angel_building = $fh_entry;
+				}
+			}
+		}
+	}
+	$with_ready = $angel_building ? Admin::system_meta( (array) $angel_building['building'], (array) $angel_building['tanks'], $protocols ) : array();
+	check( 'the system of tank 122 (the angel is ready): "1 group ready" on its line', in_array( '1 group ready', $with_ready, true ), $with_ready );
+	$soon = Admin::system_meta( array_merge( $fh_sys, array( 'status' => 'coming_soon' ) ), array(), $protocols );
+	check( 'a system coming soon says so, and counts no groups', in_array( 'coming soon', $soon, true ) && false === strpos( implode( ' · ', $soon ), 'groups in QT' ) );
+	$off = Admin::system_meta( array_merge( $fh_sys, array( 'status' => 'offline', 'system_gallons' => 0 ) ), array(), $protocols );
+	check( 'an offline system with no gallons: "shared water (sump + skimmer)" and "offline"', 'shared water (sump + skimmer)' === ( $off[0] ?? '' ) && in_array( 'offline', $off, true ) );
+} else {
+	check( 'Admin::system_meta() is there', false );
+}
+
+preg_match_all( '/<header class="fh-cr-building__head">\s*<h3>[^<]*<\/h3>\s*<span class="fh-cr-building__meta">(.*?)<\/span>/s', $board, $bm );
+$board_meta = array_map(
+	static function ( $text ) {
+		return trim( (string) preg_replace( '/\s+/', ' ', html_entity_decode( strip_tags( $text ), ENT_QUOTES, 'UTF-8' ) ) );
+	},
+	$bm[1]
+);
+$app_meta = array();
+foreach ( (array) ( $app['areas'] ?? array() ) as $area ) {
+	foreach ( (array) $area['systems'] as $system ) {
+		if ( Layout::TEMP_LABEL !== $system['label'] ) {
+			$app_meta[] = (string) $system['meta'];
+		}
+	}
+}
+check_same( 'every system\'s line: the same words on the Board tab and in the app', $board_meta, $app_meta );
 
 fh_finish();

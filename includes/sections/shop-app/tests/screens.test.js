@@ -399,6 +399,26 @@ function server(state, screens) {
 	await settle();
 	check('… and Today opens', find(page.app, 'fh-sa-screen') !== null && /Pull today/.test(text(page.app)));
 
+	console.log('\n7. Today for a WordPress login: the orders as the page lists them, and each date\'s links');
+	const OWNER_TODAY = Object.assign({}, TODAY, { shopFloor: false, items: [
+		{ kind: 'date', date: '2026-12-10', title: 'Deliver Thursday, Dec 10', sub: 'Ship Wednesday, Dec 9', shipsToday: true, chips: [], attention: [],
+			orders: [
+				{ number: '1301', sources: ['1201', '1202'], combined: true, customer: 'Invented Box Person', place: 'Inventedville, ZZ', status: 'Fulfillment', fish: 1, dry: 0, weather: null, invoice: null, tracking: null, note: false, link: null },
+				{ number: '1302', sources: [], combined: true, customer: 'Invented Other Person', place: '', status: 'Fulfillment', fish: 3, dry: 0, weather: null, invoice: null, tracking: null, note: false, link: null }
+			],
+			links: [{ text: 'Weather overview for this date', url: SITE + '/wp-admin/admin.php?page=fishotel-misc-weather&date=2026-12-10' }, { text: 'Away', url: 'https://elsewhere.example/x' }] }
+	] });
+	page = boot({ answer: server({ ok: true, https: true, enrolled: false, session: null, frontDesk: { available: true }, wpLogin: { name: 'Olive Owner', logoutUrl: SITE + '/wp-login.php?action=logout', canManage: true }, screens: [{ key: 'today', label: 'Today' }] }, { today: OWNER_TODAY }), hash: '#today' });
+	await settle();
+	const owned = findAll(page.app, 'fh-sa-order');
+	check('a combined box names its source orders, as the page does ("combined: #1201, #1202")', owned.length === 2 && /combined: #1201, #1202/.test(text(owned[0])), owned.map(text));
+	check('… and says so when it has none left ("combined box — no live source orders")', /combined box — no live source orders/.test(text(owned[1])));
+	check('"1 fish" and "3 fish" through the app\'s words', /^1 fish/.test(text(find(owned[0], 'fh-sa-order__facts'))) && /^3 fish/.test(text(find(owned[1], 'fh-sa-order__facts'))));
+	const dlinks = tags(find(page.app, 'fh-sa-date'), 'a').filter((a) => /Weather overview|Away/.test(text(a)));
+	check('the date\'s links: Weather overview for this date (this site), never one that points away', dlinks.length === 1 && dlinks[0].attrs.href === SITE + '/wp-admin/admin.php?page=fishotel-misc-weather&date=2026-12-10', dlinks.map((a) => a.attrs.href));
+	const src = require('fs').readFileSync(FILE, 'utf8');
+	check('no word of the screen outside the app\'s word list ("fish" goes through t())', src.indexOf("'fish' : 'fish'") === -1);
+
 	console.log('\n' + (failures ? failures + ' of ' + checks + ' checks FAILED' : 'All ' + checks + ' checks passed'));
 	process.exit(failures ? 1 : 0);
 })().catch((e) => {

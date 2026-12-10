@@ -479,7 +479,8 @@ class App {
 				'canManage' => current_user_can( Shop_App::CAPABILITY ),
 			);
 		}
-		// The Today and Board screens a WordPress login may open here (a device not set up, or nobody unlocked).
+		// The Today and Board screens a WordPress login may open here: buttons on a device not set up; on a set-up device
+		// with nobody unlocked the keypad shows (no buttons), and the address #today / #board still opens them.
 		if ( $state['wpLogin'] ) {
 			$state['screens'] = Screens::listed();
 		}
@@ -1058,6 +1059,11 @@ class App {
 			'customerNote'  => __( 'note', 'fishotel-misc-plugin' ),
 			/* translators: %d: dry goods in the box */
 			'dryGoods'      => __( '+%d dry', 'fishotel-misc-plugin' ),
+			/* translators: %d: fish in the order */
+			'fishN'         => __( '%d fish', 'fishotel-misc-plugin' ),
+			/* translators: %s: the source order numbers, joined with ", #" */
+			'combinedFrom'  => __( 'combined: #%s', 'fishotel-misc-plugin' ),
+			'combinedNone'  => __( 'combined box — no live source orders', 'fishotel-misc-plugin' ),
 			'invoiceOpen'   => __( 'no invoice', 'fishotel-misc-plugin' ),
 			'trackingOpen'  => __( 'no tracking', 'fishotel-misc-plugin' ),
 			'tagsMean'      => __( 'What the tags mean', 'fishotel-misc-plugin' ),

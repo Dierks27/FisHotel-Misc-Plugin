@@ -11,7 +11,9 @@ plugin already stores on the order.
 
 The Shop App's **Today** screen (0.46.31) shows the same content in the same
 order on a phone, built by `class-app-screen.php` from this section's own
-code (see the Shop App's README, *Today and Board*).
+code — `Admin::ships_today()` (the "ships today" pill), `Admin::no_orders_text()`
+and `Admin::date_links()` (Weather overview, Ship Day pick list) are shared
+by the page and the app (see the Shop App's README, *Today and Board*).
 
 ## The header line
 

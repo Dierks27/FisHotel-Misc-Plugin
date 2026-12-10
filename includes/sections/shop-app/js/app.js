@@ -1085,8 +1085,12 @@
 				kids.push(el('ul', { class: 'fh-sa-orders' }, (item.orders || []).map(function (o) {
 					var bits = [];
 					bits.push(linkOrText(o.link, '#' + o.number, 'fh-sa-order__number'));
+					if (o.combined) {
+						// A combined box: its source orders, as the Today page lists them.
+						bits.push(el('span', { class: 'fh-sa-order__sources', text: (o.sources || []).length ? fmt(t('combinedFrom', 'combined: #%s'), o.sources.join(', #')) : t('combinedNone', 'combined box — no live source orders') }));
+					}
 					bits.push(el('span', { class: 'fh-sa-order__who', text: [o.customer, o.place].filter(function (x) { return !!x; }).join(' · ') }));
-					var facts = [String(o.fish) + ' ' + (o.fish === 1 ? 'fish' : 'fish')];
+					var facts = [fmt(t('fishN', '%d fish'), parseInt(o.fish, 10) || 0)];
 					if (o.dry > 0) {
 						facts.push(fmt(t('dryGoods', '+%d dry'), o.dry));
 					}
@@ -1108,6 +1112,13 @@
 					}
 					return el('li', { class: 'fh-sa-order' }, bits);
 				})));
+				// The date's links (Weather overview for this date, Ship Day pick list) — this site's only.
+				var dateLinks = (item.links || []).filter(function (l) { return l && own(l.url); });
+				if (dateLinks.length) {
+					kids.push(el('p', { class: 'fh-sa-date__links' }, dateLinks.map(function (l) {
+						return el('a', { class: 'fh-sa-date__link', href: own(l.url), text: l.text + ' ›' });
+					})));
+				}
 			}
 			return el('section', { class: 'fh-sa-block fh-sa-date' + (item.shipsToday ? ' is-ship-day' : ''), 'data-kind': 'date' }, kids);
 		}

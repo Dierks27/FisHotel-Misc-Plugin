@@ -18,6 +18,7 @@
 
 require_once __DIR__ . '/wp-stubs.php';
 require_once FISHOTEL_MISC_PATH . 'includes/sections/today/class-admin.php';
+require_once FISHOTEL_MISC_PATH . 'includes/class-section-manager.php'; // Loaded by the plugin itself on every request.
 if ( is_file( FISHOTEL_MISC_PATH . 'includes/sections/today/class-app-screen.php' ) ) {
 	require_once FISHOTEL_MISC_PATH . 'includes/sections/today/class-app-screen.php';
 }
@@ -332,5 +333,61 @@ echo "5. The page itself is unchanged by the shared helpers\n";
 
 check( 'the page still shows its chips, its table and its footnote', false !== strpos( $html, 'fh-today-chip' ) && false !== strpos( $html, 'fh-today-table' ) && false !== strpos( $html, 'fh-today-footnote' ) );
 check( 'Admin::chip_defs(): the chips the page shows for these columns', array( 'orders', 'fish', 'dry', 'holds', 'ups_store', 'at_line', 'unavailable', 'needs_weather', 'needs_invoice', 'needs_tracking' ) === array_keys( Admin::chip_defs( $columns ) ) && array( 'orders', 'fish', 'dry' ) === array_keys( Admin::chip_defs( array() ) ) );
+
+/* ------------------------------------------------------------------ */
+echo "6. One rule each for a date's \"ships today\", the empty-day sentence and a date's links\n";
+
+$page_src = (string) file_get_contents( FISHOTEL_MISC_PATH . 'includes/sections/today/views/page.php' );
+$app_src  = (string) file_get_contents( FISHOTEL_MISC_PATH . 'includes/sections/today/class-app-screen.php' );
+check( 'the page and the app both ask Admin::ships_today() whether a date ships today (no rule of their own)', false !== strpos( $page_src, 'Admin::ships_today(' ) && false !== strpos( $app_src, 'Admin::ships_today(' ) && false === strpos( $page_src, "['delivery']" ) && false === strpos( $app_src, "['delivery']" ) );
+check( 'both take the "No open orders …" sentence from Admin::no_orders_text()', false !== strpos( $page_src, 'Admin::no_orders_text(' ) && false !== strpos( $app_src, 'Admin::no_orders_text(' ) && false === strpos( $page_src, 'No open orders deliver' ) && false === strpos( $app_src, 'No open orders deliver' ) );
+check( 'both take a date\'s links (Weather overview, Ship Day pick list) from Admin::date_links()', false !== strpos( $page_src, 'Admin::date_links(' ) && false !== strpos( $app_src, 'Admin::date_links(' ) );
+
+if ( method_exists( Admin::class, 'ships_today' ) && method_exists( Admin::class, 'no_orders_text' ) && method_exists( Admin::class, 'date_links' ) ) {
+	check( 'Admin::ships_today(): on a ship day only the date it ships for', true === Admin::ships_today( $data, '2026-12-10' ) && false === Admin::ships_today( $data, '2026-12-11' ) && false === Admin::ships_today( $data, '2026-12-14' ) );
+	check( '… and no date at all on a day nothing ships', false === Admin::ships_today( array_merge( $data, array( 'plan' => array( 'ships_today' => false, 'delivery' => '2026-12-10' ) ) ), '2026-12-10' ) );
+	check_same( 'Admin::no_orders_text(): the page\'s sentence', 'No open orders deliver in the next 21 days.', Admin::no_orders_text( array( 'lookahead' => 21 ) ) );
+	check_same( 'Admin::date_links(): nothing with the Weather section off and no Ship Day page', array(), Admin::date_links( '2026-12-10', false, '' ) );
+
+	// The page and the app, for the same moment, with both links on.
+	$GLOBALS['fh_transients'] = array();
+	set_transient( Collector::TRANSIENT, array( 'key' => Model::cache_key( Collector::today(), $settings ), 'data' => $data ), 300 );
+	$GLOBALS['fh_options']['fishotel_misc_enabled_sections'] = array( 'today', 'weather' );
+	$ship_url = 'https://example.test/wp-admin/admin.php?page=fishotel-ship-day';
+	$page6    = ( static function () use ( $ship_url ) {
+		$settings     = Settings::get();
+		$tz           = Collector::timezone();
+		$data         = Collector::get( $settings );
+		$header       = Model::header_line( $data['today'], $data['plan'], $data['chips'], $data['lookahead'], $tz );
+		$weather_on   = true;
+		$ship_day_url = $ship_url;
+		$can_settings = true;
+		ob_start();
+		include FISHOTEL_MISC_PATH . 'includes/sections/today/views/page.php';
+		return (string) ob_get_clean();
+	} )();
+	$data6   = Collector::get( Settings::get() );
+	$screen6 = App_Screen::build( Admin::pull_block(), $data6, 'x', array(), Collector::timezone(), array( 'weather_on' => true, 'ship_day_url' => $ship_url ) );
+	$dates6  = array_values( array_filter( $screen6['items'], static function ( $item ) { return 'date' === $item['kind']; } ) );
+	preg_match_all( '/<section class="fh-today-block[^"]*" data-date="([0-9-]+)">(.*?)<\/section>/s', $page6, $secs6, PREG_SET_ORDER );
+	check( 'two dates on the page and in the app', 2 === count( $secs6 ) && 2 === count( $dates6 ) );
+	foreach ( $secs6 as $i => $sec ) {
+		check( 'date ' . $sec[1] . ': "ships today" on the page exactly when the app says so', ( false !== strpos( $sec[2], 'fh-today-pill' ) ) === ( true === ( $dates6[ $i ]['shipsToday'] ?? null ) ) );
+		preg_match( '/<p class="fh-today-links">(.*?)<\/p>/s', $sec[2], $lp );
+		preg_match_all( '/<a href="([^"]*)">([^<]*?)\s*(?:&rarr;)?<\/a>/', $lp[1] ?? '', $la, PREG_SET_ORDER );
+		$page_links = array();
+		foreach ( $la as $a ) {
+			$page_links[] = array( 'text' => trim( html_entity_decode( $a[2], ENT_QUOTES, 'UTF-8' ) ), 'url' => html_entity_decode( $a[1], ENT_QUOTES, 'UTF-8' ) );
+		}
+		check_same( 'date ' . $sec[1] . ': the same links (Weather overview for this date, Ship Day pick list)', $page_links, (array) ( $dates6[ $i ]['links'] ?? null ) );
+	}
+	check( '… the weather link is the date\'s own', false !== strpos( (string) ( $dates6[1]['links'][0]['url'] ?? '' ), 'date=2026-12-11' ) && 'Weather overview for this date' === ( $dates6[1]['links'][0]['text'] ?? '' ) );
+	$collected6 = App_Screen::collect();
+	$cdates     = array_values( array_filter( $collected6['items'], static function ( $item ) { return 'date' === $item['kind']; } ) );
+	check( 'App_Screen::collect() finds the links the page would show this person (Weather on; no Ship Day page here)', 1 === count( (array) ( $cdates[0]['links'] ?? array() ) ) && 'Weather overview for this date' === ( $cdates[0]['links'][0]['text'] ?? '' ) );
+	$GLOBALS['fh_options']['fishotel_misc_enabled_sections'] = array( 'today' );
+} else {
+	check( 'Admin::ships_today(), Admin::no_orders_text() and Admin::date_links() are there', false );
+}
 
 fh_finish();

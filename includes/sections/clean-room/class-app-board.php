@@ -8,13 +8,16 @@
  * in the Board's own order.
  *
  * Built from the Board's own pieces — Store::room(), Layout::group(),
- * Admin::totals(), Todo::headline(), Board_Lines::card() / day_text() /
+ * Admin::totals(), Admin::summary_counts(), Admin::system_meta(),
+ * Todo::headline(), Board_Lines::card() / day_text() /
  * badge_stay(), Reserve::state() / state_words(),
  * Admin::second_badge_html(), Past_Due::of_line(), Temp_Tanks::slots() —
  * never a second copy of their rules, so the two can never disagree.
  *
  * Only the shop floor's facts: no customer's name (an unpaid invoice's,
- * a hold by hand's), no order number, no link into wp-admin. A card links
+ * a hold by hand's), no link into wp-admin, no order number but those a
+ * system's "no feeding today" line names (Todo::fast_text(): the orders
+ * shipping today, as the day's list shows them). A card links
  * to the tank's own screen (its label address). Reads what the Board
  * reads for these (the room, the buildings, the sizes, the fish orders for
  * the "no product yet" count); writes nothing. Loaded on the admin side
@@ -144,7 +147,8 @@ class App_Board {
 	}
 
 	/**
-	 * The counts row, in the Board's order and with its words (views/board.php's summary).
+	 * The counts row: the Board's own list (Admin::summary_counts()), the
+	 * to-do count opening the app's day's list.
 	 *
 	 * @param array $totals     Admin::totals().
 	 * @param array $todo       The day's list (left, total).
@@ -152,49 +156,11 @@ class App_Board {
 	 * @return array[] key, n (null = the words carry the number), label, tone, open ('list' = the day's list).
 	 */
 	public static function counts( array $totals, array $todo, $no_product ) {
-		$out   = array();
-		$out[] = array(
-			'key'   => 'todo',
-			'n'     => null,
-			'label' => ucfirst( (string) preg_replace( '/^[^:]+:\s*/', '', Todo::headline( $todo ) ) ),
-			'tone'  => (int) ( $todo['left'] ?? 0 ) > 0 ? 'warn' : 'ready',
-			'open'  => 'list',
-		);
-		$add = static function ( $key, $n, $label, $tone = '' ) use ( &$out ) {
-			$out[] = array(
-				'key'   => $key,
-				'n'     => (int) $n,
-				'label' => (string) $label,
-				'tone'  => $tone,
-				'open'  => '',
-			);
-		};
-		$add( 'in_qt', $totals['in_qt'], _n( 'group in QT', 'groups in QT', (int) $totals['in_qt'], 'fishotel-misc-plugin' ) );
-		$add( 'cleared', $totals['cleared'], _n( 'group finished QT', 'groups finished QT', (int) $totals['cleared'], 'fishotel-misc-plugin' ) );
-		$add( 'ready', $totals['ready'], _n( 'group ready', 'groups ready', (int) $totals['ready'], 'fishotel-misc-plugin' ), 'ready' );
-		if ( ! empty( $totals['reserved'] ) ) {
-			$add( 'reserved', $totals['reserved'], _n( 'group reserved', 'groups reserved', (int) $totals['reserved'], 'fishotel-misc-plugin' ), 'reserved' );
+		$out = array();
+		foreach ( Admin::summary_counts( $totals, $todo, $no_product ) as $row ) {
+			$row['open'] = 'todo' === $row['key'] ? 'list' : '';
+			$out[]       = $row;
 		}
-		if ( ! empty( $totals['on_invoice'] ) ) {
-			$add( 'on_invoice', $totals['on_invoice'], _n( 'group on invoice (unpaid)', 'groups on invoice (unpaid)', (int) $totals['on_invoice'], 'fishotel-misc-plugin' ), 'invoiced' );
-		}
-		if ( ! empty( $totals['past_due'] ) ) {
-			$add( 'past_due', $totals['past_due'], __( 'past due', 'fishotel-misc-plugin' ), 'pastdue' );
-		} elseif ( (int) $totals['ready_in_spa'] > 0 ) {
-			$add( 'ready_in_spa', $totals['ready_in_spa'], __( 'past their Ready to ship day, still in the Spa', 'fishotel-misc-plugin' ), 'warn' );
-		}
-		if ( (int) $totals['no_sale_date'] > 0 ) {
-			$add( 'no_sale_date', $totals['no_sale_date'], __( 'without a Ready to ship day', 'fishotel-misc-plugin' ), 'muted' );
-		}
-		if ( (int) $totals['needs_id'] > 0 ) {
-			$add( 'needs_id', $totals['needs_id'], _n( 'needs identifying', 'need identifying', (int) $totals['needs_id'], 'fishotel-misc-plugin' ), 'warn' );
-		}
-		if ( (int) $no_product > 0 ) {
-			$add( 'no_product', $no_product, _n( 'fish with no product yet', 'fish with no product yet', (int) $no_product, 'fishotel-misc-plugin' ), 'warn' );
-		}
-		$add( 'live', $totals['live'], __( 'fish alive', 'fishotel-misc-plugin' ) );
-		/* translators: %d: tanks in use */
-		$add( 'empty', $totals['empty'], sprintf( __( '/ %d tanks empty', 'fishotel-misc-plugin' ), (int) $totals['tanks'] ) );
 		return $out;
 	}
 
@@ -210,25 +176,7 @@ class App_Board {
 	 */
 	private static function system( array $entry, array $todo, array $sizes, array $protocols ) {
 		$building = (array) $entry['building'];
-		$counts   = Admin::totals( (array) $entry['tanks'] );
-		$gallons  = Layout::system_gallons( $building, (array) $entry['tanks'] );
-		$meta     = array(
-			$gallons > 0 ? Layout::system_label( $gallons ) : __( 'shared water (sump + skimmer)', 'fishotel-misc-plugin' ),
-			Protocol::template_for( $building, $protocols ),
-		);
 		$status   = (string) ( $building['status'] ?? 'active' );
-		if ( 'coming_soon' === $status ) {
-			$meta[] = __( 'coming soon', 'fishotel-misc-plugin' );
-		} elseif ( 'offline' === $status ) {
-			$meta[] = __( 'offline', 'fishotel-misc-plugin' );
-		} else {
-			/* translators: %d: groups in quarantine */
-			$meta[] = sprintf( _n( '%d group in QT', '%d groups in QT', (int) $counts['in_qt'], 'fishotel-misc-plugin' ), (int) $counts['in_qt'] );
-			if ( (int) $counts['ready'] > 0 ) {
-				/* translators: %d: groups for sale */
-				$meta[] = sprintf( _n( '%d group ready', '%d groups ready', (int) $counts['ready'], 'fishotel-misc-plugin' ), (int) $counts['ready'] );
-			}
-		}
 
 		$tanks = array();
 		foreach ( array( 2, 1 ) as $level ) {
@@ -239,7 +187,7 @@ class App_Board {
 
 		return array(
 			'label'  => (string) $entry['label'],
-			'meta'   => implode( ' · ', array_filter( array_map( 'strval', $meta ), 'strlen' ) ),
+			'meta'   => implode( ' · ', Admin::system_meta( $building, (array) $entry['tanks'], $protocols ) ),
 			'status' => $status,
 			'fast'   => Todo::fast_text( $todo, (int) ( $building['id'] ?? 0 ) ),
 			'tanks'  => $tanks,

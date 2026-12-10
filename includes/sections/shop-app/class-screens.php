@@ -379,6 +379,8 @@ class Screens {
 						'chips'      => $chips,
 						'attention'  => $attention,
 						'orders'     => $orders,
+						// The date's links (Weather overview, Ship Day pick list): wp-admin pages, so a WordPress login's only.
+						'links'      => $shop_floor ? array() : self::own_links( (array) ( $item['links'] ?? array() ) ),
 					);
 					break;
 

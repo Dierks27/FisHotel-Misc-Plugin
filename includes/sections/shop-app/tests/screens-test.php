@@ -294,7 +294,7 @@ $screen = array(
 				array( 'key' => 'script', 'text' => 'A line with a script address', 'detail' => '', 'tone' => '', 'url' => 'javascript:alert(1)', 'tank' => 0, 'links' => array() ),
 			),
 		),
-		array( 'kind' => 'date', 'date' => $tomorrow, 'title' => 'Deliver Thursday', 'sub' => 'Ship Wednesday', 'shipsToday' => true, 'chips' => array( array( 'key' => 'orders', 'label' => 'Orders', 'n' => 1, 'tone' => '' ) ), 'attention' => array( array( 'number' => '1201', 'reasons' => array( 'UPS Store pickup — customer email' ), 'url' => $dest['edit_url'] ) ), 'orders' => array( array( 'id' => 501, 'number' => '1201', 'customer' => 'Invented Customer Person', 'place' => 'Inventedville, ZZ', 'url' => $dest['edit_url'] ) ) ),
+		array( 'kind' => 'date', 'date' => $tomorrow, 'title' => 'Deliver Thursday', 'sub' => 'Ship Wednesday', 'shipsToday' => true, 'chips' => array( array( 'key' => 'orders', 'label' => 'Orders', 'n' => 1, 'tone' => '' ) ), 'attention' => array( array( 'number' => '1201', 'reasons' => array( 'UPS Store pickup — customer email' ), 'url' => $dest['edit_url'] ) ), 'orders' => array( array( 'id' => 501, 'number' => '1201', 'customer' => 'Invented Customer Person', 'place' => 'Inventedville, ZZ', 'url' => $dest['edit_url'] ) ), 'links' => array( array( 'text' => 'Weather overview for this date', 'url' => admin_url( 'admin.php?page=fishotel-misc-weather&date=' . $tomorrow ) ), array( 'text' => 'Ship Day pick list', 'url' => 'https://elsewhere.example/ship-day' ) ) ),
 		array( 'kind' => 'more', 'text' => 'Further out: Mon Dec 14 · 4 orders' ),
 	),
 );
@@ -325,6 +325,8 @@ $fd = array_values( array_filter( $floor['items'], static function ( $i ) { retu
 $dd = array_values( array_filter( $desk['items'], static function ( $i ) { return 'date' === $i['kind']; } ) )[0];
 check( 'a date with a PIN: title, ship day and counts only', array() === $fd['attention'] && array() === $fd['orders'] && 1 === count( $fd['chips'] ) && 'Deliver Thursday' === $fd['title'] );
 check( 'a date with a WordPress login: "Needs attention" and the orders, each to its order page', '1201' === $dd['attention'][0]['number'] && $dest['edit_url'] === $dd['attention'][0]['link']['url'] && 'Invented Customer Person' === $dd['orders'][0]['customer'] && $dest['edit_url'] === $dd['orders'][0]['link']['url'] );
+check( 'a date\'s links (Weather overview, Ship Day pick list): none with a PIN', array() === ( $fd['links'] ?? null ) );
+check( '… a WordPress login gets those of this site, as on the page (never one that points away)', array( array( 'text' => 'Weather overview for this date', 'url' => admin_url( 'admin.php?page=fishotel-misc-weather&date=' . $tomorrow ) ) ) === ( $dd['links'] ?? null ), $dd['links'] ?? null );
 check( 'the floor\'s data, end to end: no customer, no wp-admin', false === strpos( (string) json_encode( $floor ), 'Invented Customer Person' ) && false === strpos( (string) json_encode( $floor ), 'wp-admin' ) );
 
 /* ------------------------------------------------------------------ */
@@ -337,6 +339,41 @@ check( '… the Board\'s screen (here: no tables, said plainly)', 'board' === ( 
 check( '… opening it wrote nothing', array() === $r['writes'] && array() === $r['sql'], array( $r['writes'], $r['sql'] ) );
 $r = sc_ajax( $jar, 'fishotel_shopapp_board', array( 'uri' => '/wp-admin/admin-ajax.php?area=spa' ) );
 check( 'with anything in the address: not a shop-floor request', '0' === $r['data'] && false === $r['session'] );
+
+/* ------------------------------------------------------------------ */
+echo "5b. The guards in front of the two requests\n";
+
+foreach ( array( 'fishotel_shopapp_today', 'fishotel_shopapp_board' ) as $fh_action ) {
+	sc_seed_today();
+	$r = sc_ajax( $login, $fh_action, array( 'app_header' => false ) );
+	check( $fh_action . ': a WordPress login WITHOUT the app\'s header (a page of another site posting with the owner\'s cookie) is refused, nothing sent', 'json' === $r['kind'] && 400 === $r['status'] && false === ( $r['data']['success'] ?? null ) && 'bad_request' === ( $r['data']['data']['code'] ?? '' ) && false === strpos( (string) $r['output'], 'items' ) && false === strpos( (string) $r['output'], 'areas' ), $r['kind'] . ' ' . $r['status'] . ' ' . substr( (string) $r['output'], 0, 200 ) );
+}
+
+sc_sections( array( 'shop-app', 'clean-room' ) );
+sc_seed_today();
+$r = sc_ajax( $login, 'fishotel_shopapp_today' );
+check( 'Today switched off, its code still loaded: a WordPress login asking anyway is told "not switched on", nothing sent', 'json' === $r['kind'] && 404 === $r['status'] && 'off' === ( $r['data']['data']['code'] ?? '' ) && false === strpos( (string) $r['output'], 'items' ), $r['kind'] . ' ' . $r['status'] . ' ' . substr( (string) $r['output'], 0, 200 ) );
+sc_sections( array( 'shop-app', 'clean-room', 'today' ) );
+
+// Another section's Today line that counts how often it is worked out.
+$GLOBALS['sc_other_asked'] = 0;
+fh_boot_hooks(
+	static function () {
+		add_filter(
+			'fishotel_today_lines',
+			static function ( $lines ) {
+				++$GLOBALS['sc_other_asked'];
+				return $lines;
+			}
+		);
+	}
+);
+sc_seed_today();
+$r = sc_ajax( $owner_pin, 'fishotel_shopapp_today' );
+check( 'with a PIN, no other section\'s Today line is even worked out (their filters never run)', true === ( $r['data']['success'] ?? null ) && true === ( $r['data']['data']['shopFloor'] ?? null ) && 0 === $GLOBALS['sc_other_asked'], $GLOBALS['sc_other_asked'] );
+sc_seed_today();
+$r = sc_ajax( $login, 'fishotel_shopapp_today' );
+check( '… while a WordPress login gets them, as on the Today page (so this test would see them run)', true === ( $r['data']['success'] ?? null ) && $GLOBALS['sc_other_asked'] > 0 );
 
 /* ------------------------------------------------------------------ */
 echo "6. The app's words\n";

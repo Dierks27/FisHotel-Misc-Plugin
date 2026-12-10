@@ -9,6 +9,7 @@
  * Built from the very code the page uses — Admin::pull_block(),
  * Collector::get(), Model::header_line(), Admin::extra_groups(),
  * Admin::chip_defs(), Admin::block_title() / block_sub(),
+ * Admin::ships_today(), Admin::no_orders_text(), Admin::date_links(),
  * Admin::further_out(), Model::badge() — so the two can never disagree.
  * Who may see what is the caller's business (the Shop App's Screens
  * class): this answers what the page would show.
@@ -45,8 +46,12 @@ class App_Screen {
 		$data     = Collector::get( $settings );
 		$header   = Model::header_line( $data['today'], $data['plan'], $data['chips'], $data['lookahead'], $tz );
 		$groups   = is_array( $lines ) ? Model::grouped_lines( Model::extra_lines( $lines ) ) : Admin::extra_groups();
+		$links    = array(
+			'weather_on'   => Admin::weather_enabled(),
+			'ship_day_url' => Admin::ship_day_url(),
+		);
 
-		return self::build( Admin::pull_block(), $data, $header, $groups, $tz );
+		return self::build( Admin::pull_block(), $data, $header, $groups, $tz, $links );
 	}
 
 	/**
@@ -58,9 +63,11 @@ class App_Screen {
 	 * @param string        $header Model::header_line().
 	 * @param array[]       $groups Admin::extra_groups().
 	 * @param \DateTimeZone $tz     Site zone.
+	 * @param array         $links  What a date's links need, as the page has it:
+	 *                              weather_on (bool), ship_day_url (string).
 	 * @return array{fresh: string, generatedAt: int, cached: bool, items: array[]}
 	 */
-	public static function build( $pull, array $data, $header, array $groups, $tz ) {
+	public static function build( $pull, array $data, $header, array $groups, $tz, array $links = array() ) {
 		$items = array();
 
 		if ( is_array( $pull ) ) {
@@ -105,10 +112,9 @@ class App_Screen {
 		$blocks  = (array) ( $data['blocks'] ?? array() );
 		$columns = (array) ( $data['columns'] ?? array() );
 		if ( ! $blocks ) {
-			/* translators: %d: lookahead days */
 			$items[] = array(
 				'kind' => 'empty',
-				'text' => sprintf( __( 'No open orders deliver in the next %d days.', 'fishotel-misc-plugin' ), (int) ( $data['lookahead'] ?? 0 ) ),
+				'text' => Admin::no_orders_text( $data ),
 			);
 		}
 
@@ -166,10 +172,11 @@ class App_Screen {
 				'date'       => (string) $ymd,
 				'title'      => Admin::block_title( (string) $ymd, $tz ),
 				'sub'        => Admin::block_sub( (string) ( $block['ship'] ?? '' ), $tz ),
-				'shipsToday' => ! empty( $data['plan']['ships_today'] ) && (string) ( $data['plan']['delivery'] ?? '' ) === (string) $ymd,
+				'shipsToday' => Admin::ships_today( $data, (string) $ymd ),
 				'chips'      => $chips,
 				'attention'  => $attention,
 				'orders'     => $orders,
+				'links'      => Admin::date_links( (string) $ymd, ! empty( $links['weather_on'] ), (string) ( $links['ship_day_url'] ?? '' ) ),
 			);
 		}
 

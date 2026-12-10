@@ -42,8 +42,13 @@ date's counts — no customer, no place, no order page, no money, no other
 section's line, no wp-admin link. **With a WordPress login and no PIN**
 (a phone logged in to WordPress, as the tank labels already allow; the
 "not set up" screen offers both buttons) Today shows what the Today page
-shows that person, its links included. Board is the same for both: it
-names no customer and no order.
+shows that person, its links included (each date's Weather overview and
+Ship Day pick list too, and a combined box's source orders). Board is the
+same for both: it names no customer; the only order numbers on it are a
+system's "no feeding today" line (the orders shipping today, as the day's
+list already shows a PIN). On a set-up phone where nobody is unlocked the
+keypad shows, without the two buttons; a WordPress login there still opens
+them at `#today` / `#board`.
 
 Each is one POST to `admin-ajax.php` (`fishotel_shopapp_today`,
 `fishotel_shopapp_board`) with the app's header and nothing in the address;

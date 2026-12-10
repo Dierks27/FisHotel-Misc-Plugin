@@ -210,7 +210,10 @@ namespace {
 	$board_view = (string) file_get_contents( FISHOTEL_MISC_PATH . 'includes/sections/clean-room/views/board.php' );
 	check( 'the Board\'s counter tooltip neither', false === stripos( $board_view, 'for sale again' ) && false === stripos( $board_view, 'withdrawn' ) );
 	check( 'the legend no longer says "checked in"', false === stripos( $board_view, 'checked in)' ) );
-	check( 'the counters say "1 group", "2 groups" (never "1 groups")', false === strpos( $board_view, "esc_html_e( 'groups in QT'" ) && false === strpos( $board_view, "esc_html_e( 'groups reserved'" ) && false === strpos( $board_view, "esc_html_e( 'groups on invoice (unpaid)'" ) && 5 <= preg_match_all( "/_n\( 'group [^']*', 'groups /", $board_view ) );
+	// The counters' words live in Admin::summary_counts() (the one list the Board tab and the Shop App draw).
+	$fh_rm       = new ReflectionMethod( Admin::class, 'summary_counts' );
+	$fh_counters = implode( '', array_slice( file( $fh_rm->getFileName() ), $fh_rm->getStartLine() - 1, $fh_rm->getEndLine() - $fh_rm->getStartLine() + 1 ) );
+	check( 'the counters say "1 group", "2 groups" (never "1 groups")', false === strpos( $board_view . $fh_counters, "esc_html_e( 'groups in QT'" ) && false === strpos( $board_view . $fh_counters, "esc_html_e( 'groups reserved'" ) && false === strpos( $board_view . $fh_counters, "esc_html_e( 'groups on invoice (unpaid)'" ) && false === strpos( $fh_counters, "__( 'groups" ) && 5 <= preg_match_all( "/_n\( 'group [^']*', 'groups /", $fh_counters ) );
 	check_same( 'where a group came from, in words: added by hand, imported, on the phone, by voice, from a fish order, already here', array( 'added by hand', 'imported from the workbook', 'added on the phone', 'added by voice', 'from a fish order', 'already here' ), array( Admin::source_label( 'manual' ), Admin::source_label( 'import' ), Admin::source_label( 'qr' ), Admin::source_label( 'voice' ), Admin::source_label( 'order' ), Admin::source_label( 'existing' ) ) );
 	$req = '';
 	foreach ( array( 'requests/class-follow.php', 'requests/class-settings.php', 'requests/views/admin-settings.php' ) as $f ) {

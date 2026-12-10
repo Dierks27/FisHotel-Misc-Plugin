@@ -94,10 +94,7 @@ $fh_chip_defs = Admin::chip_defs( $fh_columns ); // The same list the Shop App's
 		<div class="fishotel-misc-empty">
 			<span class="dashicons dashicons-calendar-alt"></span>
 			<p>
-				<?php
-				/* translators: %d: lookahead days */
-				echo esc_html( sprintf( __( 'No open orders deliver in the next %d days.', 'fishotel-misc-plugin' ), (int) $data['lookahead'] ) );
-				?>
+				<?php echo esc_html( Admin::no_orders_text( $data ) ); ?>
 			</p>
 		</div>
 	<?php endif; ?>
@@ -106,8 +103,7 @@ $fh_chip_defs = Admin::chip_defs( $fh_columns ); // The same list the Shop App's
 		<?php
 		$fh_chips       = (array) $fh_block['chips'];
 		$fh_attention   = (array) $fh_block['attention'];
-		$fh_weather_url = $weather_on ? Admin::weather_url( $fh_ymd ) : '';
-		$fh_is_tomorrow = ! empty( $data['plan']['ships_today'] ) && $data['plan']['delivery'] === $fh_ymd;
+		$fh_is_tomorrow = Admin::ships_today( $data, $fh_ymd ); // The same rule as the Shop App's Today screen.
 		?>
 		<section class="fh-today-block<?php echo $fh_is_tomorrow ? ' is-tomorrow' : ''; ?>" data-date="<?php echo esc_attr( $fh_ymd ); ?>">
 
@@ -246,12 +242,9 @@ $fh_chip_defs = Admin::chip_defs( $fh_columns ); // The same list the Shop App's
 			</table>
 
 			<p class="fh-today-links">
-				<?php if ( '' !== $fh_weather_url ) : ?>
-					<a href="<?php echo esc_url( $fh_weather_url ); ?>"><?php esc_html_e( 'Weather overview for this date', 'fishotel-misc-plugin' ); ?> &rarr;</a>
-				<?php endif; ?>
-				<?php if ( '' !== $ship_day_url ) : ?>
-					<a href="<?php echo esc_url( $ship_day_url ); ?>"><?php esc_html_e( 'Ship Day pick list', 'fishotel-misc-plugin' ); ?> &rarr;</a>
-				<?php endif; ?>
+				<?php foreach ( Admin::date_links( $fh_ymd, $weather_on, $ship_day_url ) as $fh_link ) : // The same links the Shop App's Today screen offers a WordPress login. ?>
+					<a href="<?php echo esc_url( $fh_link['url'] ); ?>"><?php echo esc_html( $fh_link['text'] ); ?> &rarr;</a>
+				<?php endforeach; ?>
 			</p>
 		</section>
 	<?php endforeach; ?>

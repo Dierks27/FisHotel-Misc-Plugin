@@ -434,6 +434,97 @@ class Admin {
 	}
 
 	/**
+	 * The Board's counts row: which counts it shows, in its order and with
+	 * its words — the ONE list the Board tab (views/board.php) and the Shop
+	 * App's Board screen (App_Board) both draw. Reserved, on invoice, past
+	 * due, without a Ready to ship day, needs identifying and "no product
+	 * yet" only when they count something; past due takes the place of the
+	 * old "still in the Spa" warning.
+	 *
+	 * @param array $totals     self::totals().
+	 * @param array $todo       The day's list (left, total).
+	 * @param int   $no_product Admin_No_Product::board_count().
+	 * @return array[] key, n (null = the words carry the number), label, tone ('' or the chip's colour).
+	 */
+	public static function summary_counts( array $totals, array $todo, $no_product ) {
+		$out   = array();
+		$out[] = array(
+			'key'   => 'todo',
+			'n'     => null,
+			'label' => ucfirst( (string) preg_replace( '/^[^:]+:\s*/', '', Todo::headline( $todo ) ) ),
+			'tone'  => (int) ( $todo['left'] ?? 0 ) > 0 ? 'warn' : 'ready',
+		);
+		$add = static function ( $key, $n, $label, $tone = '' ) use ( &$out ) {
+			$out[] = array(
+				'key'   => $key,
+				'n'     => (int) $n,
+				'label' => (string) $label,
+				'tone'  => $tone,
+			);
+		};
+		$add( 'in_qt', $totals['in_qt'], _n( 'group in QT', 'groups in QT', (int) $totals['in_qt'], 'fishotel-misc-plugin' ) );
+		$add( 'cleared', $totals['cleared'], _n( 'group finished QT', 'groups finished QT', (int) $totals['cleared'], 'fishotel-misc-plugin' ) );
+		$add( 'ready', $totals['ready'], _n( 'group ready', 'groups ready', (int) $totals['ready'], 'fishotel-misc-plugin' ), 'ready' );
+		if ( ! empty( $totals['reserved'] ) ) { // Groups sold out (orders, by hand): never counted as cleared or for sale.
+			$add( 'reserved', $totals['reserved'], _n( 'group reserved', 'groups reserved', (int) $totals['reserved'], 'fishotel-misc-plugin' ), 'reserved' );
+		}
+		if ( ! empty( $totals['on_invoice'] ) ) { // Every fish waits on an invoice not paid yet: never counted as cleared or for sale.
+			$add( 'on_invoice', $totals['on_invoice'], _n( 'group on invoice (unpaid)', 'groups on invoice (unpaid)', (int) $totals['on_invoice'], 'fishotel-misc-plugin' ), 'invoiced' );
+		}
+		if ( ! empty( $totals['past_due'] ) ) { // ACTION NEEDED (Past_Due): a planned day has passed.
+			$add( 'past_due', $totals['past_due'], __( 'past due', 'fishotel-misc-plugin' ), 'pastdue' );
+		} elseif ( (int) $totals['ready_in_spa'] > 0 ) { // Groups read without the past-due rule: the old warning.
+			$add( 'ready_in_spa', $totals['ready_in_spa'], __( 'past their Ready to ship day, still in the Spa', 'fishotel-misc-plugin' ), 'warn' );
+		}
+		if ( (int) $totals['no_sale_date'] > 0 ) {
+			$add( 'no_sale_date', $totals['no_sale_date'], __( 'without a Ready to ship day', 'fishotel-misc-plugin' ), 'muted' );
+		}
+		if ( (int) $totals['needs_id'] > 0 ) {
+			$add( 'needs_id', $totals['needs_id'], _n( 'needs identifying', 'need identifying', (int) $totals['needs_id'], 'fishotel-misc-plugin' ), 'warn' );
+		}
+		if ( (int) $no_product > 0 ) {
+			$add( 'no_product', $no_product, _n( 'fish with no product yet', 'fish with no product yet', (int) $no_product, 'fishotel-misc-plugin' ), 'warn' );
+		}
+		$add( 'live', $totals['live'], __( 'fish alive', 'fishotel-misc-plugin' ) );
+		/* translators: %d: tanks in use */
+		$add( 'empty', $totals['empty'], sprintf( __( '/ %d tanks empty', 'fishotel-misc-plugin' ), (int) $totals['tanks'] ) );
+		return $out;
+	}
+
+	/**
+	 * A system's line under its name on the Board: its water, its plan,
+	 * then "coming soon" / "offline", or how many groups are in QT and (when
+	 * any) ready — the ONE rule the Board tab and the Shop App's Board use.
+	 *
+	 * @param array   $building  The building row.
+	 * @param array[] $tanks     Its tanks, with their occupants.
+	 * @param array   $protocols Settings::protocols().
+	 * @return string[] The parts, in order (shown joined with " · ").
+	 */
+	public static function system_meta( array $building, array $tanks, $protocols ) {
+		$counts  = self::totals( $tanks ); // The summary's rule: a group for sale counts as for sale, not in QT.
+		$gallons = Layout::system_gallons( $building, $tanks );
+		$meta    = array(
+			$gallons > 0 ? Layout::system_label( $gallons ) : __( 'shared water (sump + skimmer)', 'fishotel-misc-plugin' ),
+			Protocol::template_for( $building, $protocols ),
+		);
+		$status = (string) ( $building['status'] ?? 'active' );
+		if ( 'coming_soon' === $status ) {
+			$meta[] = __( 'coming soon', 'fishotel-misc-plugin' );
+		} elseif ( 'offline' === $status ) {
+			$meta[] = __( 'offline', 'fishotel-misc-plugin' );
+		} else {
+			/* translators: %d: groups in quarantine */
+			$meta[] = sprintf( _n( '%d group in QT', '%d groups in QT', (int) $counts['in_qt'], 'fishotel-misc-plugin' ), (int) $counts['in_qt'] );
+			if ( (int) $counts['ready'] > 0 ) {
+				/* translators: %d: groups for sale */
+				$meta[] = sprintf( _n( '%d group ready', '%d groups ready', (int) $counts['ready'], 'fishotel-misc-plugin' ), (int) $counts['ready'] );
+			}
+		}
+		return array_values( array_filter( array_map( 'strval', $meta ), 'strlen' ) );
+	}
+
+	/**
 	 * Counts across the room (pure): groups in QT / cleared / for sale
 	 * (a group for sale counts as ready, wherever it is) / reserved (every
 	 * fish alive reserved, out of quarantine: Reserve::state() — never
