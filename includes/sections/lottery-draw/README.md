@@ -155,11 +155,38 @@ result. Red means it did not, and the diff is shown — never suppressed. A
 tampered result rendered green would be worse than no verification at all,
 because it would launder a rigged draw as a fair one.
 
+## Draw checker
+
+Shortcode `[fishotel_draw_check]`, for a page of its own (suggested:
+*Draw Check* at `/draw-check/`). For quick draws that need no record on the
+site (a forum contest, one fish) and for members re-running any draw posted
+in a thread.
+
+- Fields: seed, draw name, how many winners, *Each person can win only
+  once*, and the entries one per line in posting order.
+- Reading the list: a name on two lines (any capitals) or written
+  `Name (2)` gets two entries, kept at the place it first appears; numbers
+  (`1.`, `2)`), bullets (`-`, `*`, `•`) and a leading `@` are dropped.
+- **It is not a second draw.** `js/draw-check.js` turns the form into one
+  fish — `{ name: draw name, stock: winners, groupSize: 1, entrants }` —
+  and calls `draw.js`'s `drawFish()`. Same seed, name and entries give the
+  same result here as on the admin screen. The draw name is part of the
+  shuffle (the per-fish seeding), so it must be copied as posted.
+- *Each person can win only once* walks the same shuffled tickets and skips
+  a name already placed, so a two-entry person cannot take two prizes.
+  Off, it is the group-order rule: two tickets can win twice.
+- **New seed** makes `FH-YYYY-MM-DD-XXXXX` with the browser's crypto
+  generator, for posting before entries close. **Copy results for the
+  forum** gives plain text with the seed, the entries, winners, waitlist and
+  a check link (`?seed=&draw=&n=&once=&e=`) that fills the form in.
+- Read-only and private: nothing is sent to the site or stored.
+
 ## Tests
 
 ```
 node includes/sections/lottery-draw/tests/draw.test.js
 node includes/sections/lottery-draw/tests/banner.test.js
+node includes/sections/lottery-draw/tests/check.test.js
 php  includes/sections/lottery-draw/tests/importer-test.php
 ```
 
