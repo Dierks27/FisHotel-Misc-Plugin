@@ -715,14 +715,14 @@ body[class*="page_fishotel-misc"] .fishotel-misc-native textarea::placeholder {
 	opacity: 1;
 }
 
-/* A field with no type: WordPress shapes only typed fields, so it gets their shape here. */
+/* A field with no type: WordPress shapes only typed fields, so it gets their shape here (as forms.css draws a text field). */
 body[class*="page_fishotel-misc"] .fishotel-misc-native input:not([type]) {
-	padding: 0 8px;
-	line-height: 2;
-	min-height: 30px;
+	padding: 0 12px;
+	min-height: 40px;
+	font-size: 14px;
 	border-width: 1px;
 	border-style: solid;
-	border-radius: 4px;
+	border-radius: 2px;
 	vertical-align: middle;
 }
 
