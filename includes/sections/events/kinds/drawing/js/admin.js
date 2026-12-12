@@ -206,6 +206,8 @@
 		}
 		var table = doc.createElement( 'table' );
 		table.setAttribute( 'class', 'fhe-drawing-readback__table' );
+		table.style.overflowWrap = 'anywhere';
+		table.style.maxWidth     = '100%';
 		var head = doc.createElement( 'tr' );
 		[ 'Line', 'Name', 'Tickets', 'Note' ].forEach( function ( h ) {
 			var th = doc.createElement( 'th' );

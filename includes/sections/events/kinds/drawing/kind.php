@@ -626,7 +626,7 @@ class Kind extends Core\Kind_Base {
 		$str  = function ( $k ) use ( $p ) {
 			return isset( $p[ $k ] ) && is_scalar( $p[ $k ] ) ? (string) $p[ $k ] : '';
 		};
-		$html = '<div class="fhe-record fhe-record--drawing">';
+		$html = '<div class="fhe-record fhe-record--drawing" style="overflow-wrap:break-word;max-width:100%">'; // Long seeds, links and names wrap at phone width.
 		$html .= '<p class="fhe-record__winner">' . esc_html__( 'Winner:', 'fishotel-misc-plugin' ) . ' <strong>' . esc_html( implode( ', ', (array) $r['winners'] ) ) . '</strong></p>';
 		if ( '' !== (string) ( $r['label'] ?? '' ) ) {
 			$html .= '<p class="fhe-record__how">' . esc_html( $r['label'] ) . '</p>';
@@ -654,7 +654,7 @@ class Kind extends Core\Kind_Base {
 		}
 		$pieces = is_array( $p['pieces'] ?? null ) ? $p['pieces'] : array();
 		if ( 'pieces' === $str( 'seed_from' ) && $pieces ) {
-			$html .= '<dt>' . esc_html__( 'The pieces', 'fishotel-misc-plugin' ) . '</dt><dd><table class="fhe-record__pieces"><thead><tr><th scope="col">' . esc_html__( 'Who gave it', 'fishotel-misc-plugin' ) . '</th><th scope="col">' . esc_html__( 'What they gave', 'fishotel-misc-plugin' ) . '</th></tr></thead><tbody>';
+			$html .= '<dt>' . esc_html__( 'The pieces', 'fishotel-misc-plugin' ) . '</dt><dd><table class="fhe-record__pieces" style="table-layout:fixed;width:100%"><thead><tr><th scope="col">' . esc_html__( 'Who gave it', 'fishotel-misc-plugin' ) . '</th><th scope="col">' . esc_html__( 'What they gave', 'fishotel-misc-plugin' ) . '</th></tr></thead><tbody>';
 			foreach ( $pieces as $piece ) {
 				$from  = is_array( $piece ) ? (string) ( $piece['from'] ?? '' ) : '';
 				$gave  = is_array( $piece ) ? (string) ( $piece['gave'] ?? '' ) : '';

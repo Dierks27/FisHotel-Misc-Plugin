@@ -185,7 +185,13 @@
 			var wrap = el( doc, 'div', 'fhe-proof-yourself__row' );
 			wrap.appendChild( el( doc, 'strong', null, row[ 0 ] + ' ' ) );
 			wrap.appendChild( copyButton( doc, win, row[ 1 ], row[ 2 ] ) );
-			wrap.appendChild( el( doc, 'list of entries' === row[ 1 ] ? 'pre' : 'code', 'fhe-proof-yourself__value', row[ 2 ] ) );
+			var value = el( doc, 'list of entries' === row[ 1 ] ? 'pre' : 'code', 'fhe-proof-yourself__value', row[ 2 ] );
+			value.style.whiteSpace   = 'pre-wrap';
+			value.style.overflowWrap = 'anywhere';
+			value.style.display      = 'block';
+			value.style.maxHeight    = '16em';
+			value.style.overflow     = 'auto';
+			wrap.appendChild( value );
 			box.appendChild( wrap );
 		} );
 	}

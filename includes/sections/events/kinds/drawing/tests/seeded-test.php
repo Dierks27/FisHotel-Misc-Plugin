@@ -175,8 +175,9 @@ check( 'n other than the commit\'s is refused ("1" as text too)', '' !== Seeded:
 check( 'an order that is not a rearrangement of the tickets is refused (one ticket dropped)', '' !== Seeded::check_finish( $fh_cm, $fh_bad( 'order', array( 'Bob', 'Dee', 'Ann', 'Cy' ) ) ) );
 check( '… one ticket changed', '' !== Seeded::check_finish( $fh_cm, $fh_bad( 'order', array( 'Bob', 'Dee', 'Bob', 'Ann', 'Ann' ) ) ) );
 check( '… a capital changed (exact strings)', '' !== Seeded::check_finish( $fh_cm, array_merge( $fh_pay, array( 'order' => array( 'bob', 'Dee', 'Bob', 'Ann', 'Cy' ), 'ranked' => array( 'bob', 'Dee', 'Ann', 'Cy' ) ) ) ) );
-check( 'a duplicate in ranked is refused', '' !== Seeded::check_finish( $fh_cm, $fh_bad( 'ranked', array( 'Bob', 'Dee', 'Bob', 'Ann', 'Cy' ) ) ) );
-check( 'a ranked[0] that is not order[0] is refused', '' !== Seeded::check_finish( $fh_cm, $fh_bad( 'ranked', array( 'Dee', 'Bob', 'Ann', 'Cy' ) ) ) );
+check( 'a duplicate in ranked is refused, saying so', false !== strpos( Seeded::check_finish( $fh_cm, $fh_bad( 'ranked', array( 'Bob', 'Dee', 'Bob', 'Ann', 'Cy' ) ) ), 'twice' ) );
+check( 'a ranked[0] that is not order[0] is refused (Bob skipped, the rest in order)', false !== strpos( Seeded::check_finish( $fh_cm, $fh_bad( 'ranked', array( 'Dee', 'Ann', 'Cy' ) ) ), 'first ticket' ) );
+check( '… and with Bob later', '' !== Seeded::check_finish( $fh_cm, $fh_bad( 'ranked', array( 'Dee', 'Bob', 'Ann', 'Cy' ) ) ) );
 check( 'ranked out of the order of first appearance is refused', '' !== Seeded::check_finish( $fh_cm, $fh_bad( 'ranked', array( 'Bob', 'Ann', 'Dee', 'Cy' ) ) ) );
 check( 'a ranked name that is not in the order is refused', '' !== Seeded::check_finish( $fh_cm, $fh_bad( 'ranked', array( 'Bob', 'Dee', 'Ann', 'Cy', 'Eve' ) ) ) );
 check( 'an empty ranked is refused', '' !== Seeded::check_finish( $fh_cm, $fh_bad( 'ranked', array() ) ) );
