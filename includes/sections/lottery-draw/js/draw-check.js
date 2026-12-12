@@ -7,15 +7,17 @@
  * (a forum contest, one fish) and for members re-running a draw posted
  * in a thread.
  *
- * The draw itself is NOT implemented here. This file only turns the
- * pasted text into the same input the Lottery Draw admin uses for one
- * fish ({ name, stock, groupSize: 1, entrants }) and hands it to
- * draw.js's drawFish(). So a quick draw run here and the same draw set
- * up as one fish on the admin screen give the same result, and nothing
- * here can drift from the algorithm members already verify against.
+ * The draw itself is NOT implemented here. This file reads the seed, the
+ * name and the list exactly as the Lottery Draw admin screen saves them
+ * (Store::parse_entrants() and WordPress's sanitize_text_field(), twinned
+ * below and held to the same fixture as the PHP: tests/entry-lists.json),
+ * turns them into one fish ({ name, stock, groupSize: 1, entrants }) and
+ * hands it to draw.js's drawFish(). So a quick draw run here and the same
+ * list typed into the admin screen as one fish give the same result.
  *
  * Everything pasted is untrusted: it only ever reaches the page through
- * textContent, never innerHTML.
+ * textContent, never as HTML. Nothing is sent anywhere: a check link
+ * keeps its data after the "#", which browsers never send to the site.
  *
  * @package FisHotel\Misc\Sections\Lottery_Draw
  */
@@ -42,47 +44,139 @@
 }( typeof globalThis !== 'undefined' ? globalThis : this, function ( draw ) {
 	'use strict';
 
-	/** Most lines a pasted list may have. Keeps a runaway paste from hanging a phone. */
+	/** Most lines a pasted list may have. More is refused, never cut. */
 	var MAX_LINES = 5000;
 
-	/** Most entries one line may ask for with "(N)". */
-	var MAX_WANT = 100;
+	/** Most entries (tickets) a list may add up to. More is refused, never cut. */
+	var MAX_TICKETS = 10000;
+
+	/** Most winners. */
+	var MAX_WINNERS = 1000;
+
+	/** A check link longer than this gets a warning: some forums cut long links. */
+	var LONG_LINK = 2000;
+
+	/** How long typing must pause before the result is worked out again (ms). */
+	var PAUSE = 300;
 
 	/** Seed alphabet: no O/0, no I/1, so a seed read off a forum post cannot be mistyped. */
 	var SEED_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
 	/**
-	 * Turn one pasted line into an entrant, or null for a blank line.
+	 * What PHP's preg "\s" matches with the /u modifier (Unicode white
+	 * space). JavaScript's own \s differs by two characters (U+0085, U+FEFF).
+	 */
+	var PHP_SPACE = '[\\t\\n\\u000b\\f\\r \\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]';
+
+	/**
+	 * The admin screen's "Name x2" rule, as PHP runs it
+	 * (`/^(.*?)\s*[x×]\s*(\d+)\s*$/iu`; PHP's "." is any character but a
+	 * line feed, and lines never hold one).
+	 */
+	var COUNT_RE = new RegExp( '^([\\s\\S]*?)' + PHP_SPACE + '*[x\\u00d7]' + PHP_SPACE + '*(\\p{Nd}+)' + PHP_SPACE + '*$', 'iu' );
+
+	/* --- Reading text exactly as the admin screen does ---------------- */
+
+	/** PHP's trim(): only these six characters. */
+	function phpTrim( text ) {
+		return String( text ).replace( /^[ \t\n\r\0\u000b]+|[ \t\n\r\0\u000b]+$/g, '' );
+	}
+
+	/** PHP's (int) on a run of digits: only leading ASCII digits count. */
+	function phpInt( digits ) {
+		var lead = /^[0-9]+/.exec( String( digits ) );
+		return lead ? parseInt( lead[ 0 ], 10 ) : 0;
+	}
+
+	/** WordPress's esc_html() on a stray "<…" (no double encoding). */
+	function escStray( text ) {
+		return text
+			.replace( /&(?!(?:[A-Za-z][A-Za-z0-9]*|#[0-9]+|#[xX][0-9A-Fa-f]+);)/g, '&amp;' )
+			.replace( /</g, '&lt;' )
+			.replace( />/g, '&gt;' )
+			.replace( /"/g, '&quot;' )
+			.replace( /'/g, '&#039;' );
+	}
+
+	/**
+	 * WordPress's sanitize_text_field(), which the admin screen runs on the
+	 * seed, the fish name and every entry line. A stray "<" becomes "&lt;",
+	 * tags are removed, runs of spaces, tabs and line breaks become one
+	 * space, the ends are trimmed, and "%" followed by two hex digits is
+	 * removed. Held to WordPress's own output in tests/entry-lists.json.
 	 *
-	 * Accepted, so a list copied back out of a forum post reads the same:
+	 * @param {*} value Raw text.
+	 * @return {string}
+	 */
+	function sanitizeText( value ) {
+		var text = String( value === undefined || value === null ? '' : value );
+
+		if ( -1 !== text.indexOf( '<' ) ) {
+			// wp_pre_kses_less_than(): a "<" with no ">" before the next "<" is text.
+			text = text.replace( /<[^>]*?(?:(?=<)|>|$)/g, function ( m ) {
+				return -1 === m.indexOf( '>' ) ? escStray( m ) : m;
+			} );
+			// wp_strip_all_tags(): script and style go with their contents, then every tag.
+			text = text.replace( /<(script|style)[^>]*?>[\s\S]*?<\/\1>/gi, '' );
+			text = text.replace( /<!--[\s\S]*?-->/g, '' );
+			text = text.replace( /<(?![ \t\n\r\f\u000b])[^>]*>/g, '' );
+			text = phpTrim( text );
+		}
+
+		text = phpTrim( text.replace( /[\r\n\t ]+/g, ' ' ) );
+
+		var found = false;
+		var match;
+		while ( ( match = /%[a-f0-9]{2}/i.exec( text ) ) ) {
+			text  = text.split( match[ 0 ] ).join( '' );
+			found = true;
+		}
+		if ( found ) {
+			text = phpTrim( text.replace( / +/g, ' ' ) );
+		}
+
+		return text;
+	}
+
+	/**
+	 * Turn one pasted line into an entrant, or null for a blank line —
+	 * Store::parse_entrants() for one line:
 	 *   Sashaka            one entry
-	 *   Sashaka (2)        two entries (the way results print a double)
-	 *   1. Sashaka         a numbered line; the number is dropped
-	 *   - Sashaka          a bullet (-, *, •); the bullet is dropped
-	 *   @Sashaka           a forum mention; the @ is dropped
+	 *   Sashaka x2         two entries (also "X2", "×2", "x 2")
+	 * Everything else is part of the name, "@", "1." and "(2)" included.
 	 *
 	 * @param {string} line One line of the pasted list.
 	 * @return {{name: string, want: number}|null}
 	 */
 	function parseLine( line ) {
-		var text = String( line ).replace( / /g, ' ' ).trim();
+		var text = phpTrim( line );
+		var want = 1;
 
-		text = text.replace( /^(?:\d{1,4}[.)]\s+|[-*•]\s+)/, '' ).trim();
-		text = text.replace( /^@+/, '' ).trim();
-
-		if ( ! text ) {
+		if ( '' === text ) {
 			return null;
 		}
 
-		var want  = 1;
-		var count = /^(.*\S)\s*\((\d{1,3})\)$/.exec( text );
-
+		var count = COUNT_RE.exec( text );
 		if ( count ) {
-			text = count[ 1 ];
-			want = Math.min( MAX_WANT, Math.max( 0, parseInt( count[ 2 ], 10 ) ) );
+			text = phpTrim( count[ 1 ] );
+			want = phpInt( count[ 2 ] );
 		}
 
-		return { name: text, want: want };
+		if ( '' === text ) {
+			return null;
+		}
+
+		return { name: sanitizeText( text ), want: Math.max( 0, want ) };
+	}
+
+	/**
+	 * Split the pasted text into lines (as the admin screen does).
+	 *
+	 * @param {string} text The pasted list.
+	 * @return {Array<string>}
+	 */
+	function splitLines( text ) {
+		return String( text || '' ).split( /\r\n|\r|\n/ );
 	}
 
 	/**
@@ -90,16 +184,15 @@
 	 *
 	 * The same name on two lines (any capitals) is one person with two
 	 * entries, kept at the place they first appear — exactly how the
-	 * admin screen merges a fish's entrant list (draw.normalizeEntrants).
+	 * admin draw merges a fish's entrant list (draw.normalizeEntrants).
 	 *
 	 * @param {string} text The pasted list, one name per line.
 	 * @return {Array<{name: string, want: number}>}
 	 */
 	function parseEntries( text ) {
-		var lines = String( text || '' ).split( /\r\n|\r|\n/ ).slice( 0, MAX_LINES );
-		var raw   = [];
+		var raw = [];
 
-		lines.forEach( function ( line ) {
+		splitLines( text ).forEach( function ( line ) {
 			var entry = parseLine( line );
 			if ( entry ) {
 				raw.push( entry );
@@ -110,7 +203,8 @@
 	}
 
 	/**
-	 * Clamp the number of winners to a whole number from 1 to 1000.
+	 * Clamp a number of winners to a whole number from 1 to 1000 (for a
+	 * number read from a link; the form itself refuses a bad number).
 	 *
 	 * @param {*} value Raw value.
 	 * @return {number}
@@ -120,7 +214,38 @@
 		if ( ! isFinite( n ) || n < 1 ) {
 			return 1;
 		}
-		return Math.min( n, 1000 );
+		return Math.min( n, MAX_WINNERS );
+	}
+
+	/**
+	 * A number of winners as typed, or null when it is not a whole number
+	 * from 1 to 1000.
+	 *
+	 * @param {*} value Raw value.
+	 * @return {number|null}
+	 */
+	function readWinners( value ) {
+		var text = String( value === undefined || value === null ? '' : value ).trim();
+		if ( ! /^[0-9]+$/.test( text ) ) {
+			return null;
+		}
+		var n = parseInt( text, 10 );
+		return n >= 1 && n <= MAX_WINNERS ? n : null;
+	}
+
+	/**
+	 * Who counts as the same person for "each person can win only once":
+	 * capitals, accents typed two ways and odd spaces do not make two people.
+	 *
+	 * @param {string} name Entrant name.
+	 * @return {string}
+	 */
+	function personKey( name ) {
+		var text = String( name );
+		if ( text.normalize ) {
+			text = text.normalize( 'NFC' );
+		}
+		return text.replace( /\s+/g, ' ' ).trim().toLowerCase();
 	}
 
 	/**
@@ -128,49 +253,79 @@
 	 *
 	 * Normal rule (the group-order rule): every entry is a ticket, and
 	 * someone with two tickets can win twice. With onePerPerson, the
-	 * tickets come out in the same shuffled order, but a name that has
+	 * tickets come out in the same shuffled order, but a person who has
 	 * already won (or is already on the waitlist) is skipped — for a
 	 * contest with several prizes where nobody should take two.
 	 *
+	 * A list or a number the page will not draw is never cut or changed:
+	 * the result carries `problem` ('winners', 'too-many-lines',
+	 * 'too-many-entries') and no winners.
+	 *
 	 * @param {Object}  input
-	 * @param {string}  input.seed         The seed, exactly as posted.
-	 * @param {string}  input.drawName     The draw's name, exactly as posted. Part of the shuffle.
+	 * @param {string}  input.seed         The seed as posted.
+	 * @param {string}  input.drawName     The fish (or draw) name as posted. Part of the shuffle.
 	 * @param {number}  input.winners      How many winners.
 	 * @param {string}  input.entries      The pasted list.
 	 * @param {boolean} input.onePerPerson Each person can win only once.
-	 * @return {{entrants: Array, tickets: number, people: number, order: Array<string>, winners: Array<string>, waitlist: Array<string>}}
+	 * @return {Object} { seed, drawName, asked, lines, entrants, tickets, people, order, winners, waitlist, problem }
 	 */
 	function run( input ) {
-		var winners  = cleanWinners( input && input.winners );
-		var entrants = parseEntries( input && input.entries );
-		var fish     = {
-			name: String( ( input && input.drawName ) || '' ).trim(),
-			stock: winners,
-			groupSize: 1,
-			entrants: entrants
+		input = input || {};
+
+		var lines  = splitLines( input.entries ).length;
+		var result = {
+			seed: sanitizeText( input.seed ),
+			drawName: sanitizeText( input.drawName ),
+			asked: readWinners( input.winners ),
+			lines: lines,
+			entrants: [],
+			tickets: 0,
+			people: 0,
+			order: [],
+			winners: [],
+			waitlist: [],
+			problem: ''
 		};
+
+		if ( lines > MAX_LINES ) {
+			result.problem = 'too-many-lines';
+			return result;
+		}
+
+		result.entrants = parseEntries( input.entries );
+		result.entrants.forEach( function ( e ) {
+			result.tickets += e.want;
+			if ( e.want > 0 ) {
+				result.people++;
+			}
+		} );
+
+		if ( result.tickets > MAX_TICKETS ) {
+			result.problem = 'too-many-entries';
+			return result;
+		}
+		if ( null === result.asked ) {
+			result.problem = 'winners';
+			return result;
+		}
 
 		// Every ticket, shuffled. The slot count is applied below, so
 		// ask drawFish for zero slots and take its whole list as order.
-		var shuffled = draw.drawFish( String( ( input && input.seed ) || '' ), {
-			name: fish.name,
+		result.order = draw.drawFish( result.seed, {
+			name: result.drawName,
 			stock: 0,
 			groupSize: 1,
-			entrants: entrants
+			entrants: result.entrants
 		} ).waitlist;
 
-		var result = {
-			entrants: entrants,
-			tickets: shuffled.length,
-			people: entrants.filter( function ( e ) { return e.want > 0; } ).length,
-			order: shuffled,
-			winners: [],
-			waitlist: []
-		};
-
-		if ( ! ( input && input.onePerPerson ) ) {
+		if ( ! input.onePerPerson ) {
 			// Identical to the admin draw for this one fish.
-			var same = draw.drawFish( String( ( input && input.seed ) || '' ), fish );
+			var same = draw.drawFish( result.seed, {
+				name: result.drawName,
+				stock: result.asked,
+				groupSize: 1,
+				entrants: result.entrants
+			} );
 			result.winners  = same.winners;
 			result.waitlist = same.waitlist;
 			return result;
@@ -178,13 +333,13 @@
 
 		var seen = Object.create( null );
 
-		shuffled.forEach( function ( name ) {
-			var key = name.toLowerCase();
+		result.order.forEach( function ( name ) {
+			var key = personKey( name );
 			if ( seen[ key ] ) {
 				return;
 			}
 			seen[ key ] = true;
-			if ( result.winners.length < winners ) {
+			if ( result.winners.length < result.asked ) {
 				result.winners.push( name );
 			} else {
 				result.waitlist.push( name );
@@ -195,10 +350,10 @@
 	}
 
 	/**
-	 * Make a fresh seed of the form FH-YYYY-MM-DD-XXXXX.
-	 *
-	 * Uses the browser's cryptographic generator. Only for making a seed
-	 * to post BEFORE entries close; it plays no part in the draw.
+	 * Make a fresh seed of the form FH-YYYY-MM-DD-XXXXX with the browser's
+	 * cryptographic generator. For practice and private draws; a public
+	 * draw should take its seed from a public number nobody knows until
+	 * entries close (see the page's "A fair seed").
 	 *
 	 * @param {Object} cryptoObj window.crypto (or a stand-in in tests).
 	 * @param {Date}   now       Today.
@@ -221,30 +376,36 @@
 
 	/**
 	 * The entry list as it should be posted: one name per line, posting
-	 * order, a double written "Name (2)". Pasting this back in gives the
-	 * same draw.
+	 * order, a double written "Name x2" (the admin screen's way). Reading
+	 * this back gives the same entries; a name that itself ends like a
+	 * count is written with " x1" so it is not read as one.
 	 *
 	 * @param {Array} entrants Parsed entrants.
 	 * @return {string}
 	 */
 	function entriesText( entrants ) {
 		return entrants.filter( function ( e ) { return e.want > 0; } ).map( function ( e ) {
-			return e.want > 1 ? e.name + ' (' + e.want + ')' : e.name;
+			if ( e.want > 1 || COUNT_RE.test( e.name ) ) {
+				return e.name + ' x' + e.want;
+			}
+			return e.name;
 		} ).join( '\n' );
 	}
 
 	/**
-	 * Build a link that opens this page with everything filled in.
+	 * Build a link that opens this page with everything filled in. The data
+	 * goes after the "#": browsers never send that part to the site, so it
+	 * is not in the shop's logs and has no server length limit.
 	 *
-	 * @param {string} base  The page address, without a query.
-	 * @param {Object} input Same shape as run()'s input.
+	 * @param {string} base     The page address (any "#…" is dropped; "?page_id=" is kept).
+	 * @param {Object} input    Same shape as run()'s input.
 	 * @param {Array}  entrants Parsed entrants.
 	 * @return {string}
 	 */
 	function checkLink( base, input, entrants ) {
 		var parts = [
-			'seed=' + encodeURIComponent( String( input.seed || '' ) ),
-			'draw=' + encodeURIComponent( String( input.drawName || '' ).trim() ),
+			'seed=' + encodeURIComponent( sanitizeText( input.seed ) ),
+			'draw=' + encodeURIComponent( sanitizeText( input.drawName ) ),
 			'n=' + cleanWinners( input.winners )
 		];
 		if ( input.onePerPerson ) {
@@ -252,11 +413,61 @@
 		}
 		parts.push( 'e=' + encodeURIComponent( entriesText( entrants ) ) );
 
-		return base + '?' + parts.join( '&' );
+		return String( base ).split( '#' )[ 0 ] + '#' + parts.join( '&' );
 	}
 
 	/**
-	 * The results as plain text for a forum post.
+	 * Read a check link's part after the "#".
+	 *
+	 * @param {string} hash location.hash ("#seed=…&…").
+	 * @return {Object|null} run()'s input, or null when it is not a check link.
+	 */
+	function readLink( hash ) {
+		var text   = String( hash || '' ).replace( /^#/, '' );
+		var values = Object.create( null );
+
+		if ( ! text ) {
+			return null;
+		}
+
+		text.split( '&' ).forEach( function ( pair ) {
+			var at  = pair.indexOf( '=' );
+			var key = at < 0 ? pair : pair.slice( 0, at );
+			var val = at < 0 ? '' : pair.slice( at + 1 );
+			try {
+				values[ decodeURIComponent( key ) ] = decodeURIComponent( val );
+			} catch ( e ) {
+				values[ key ] = ''; // A broken % code: that box stays empty.
+			}
+		} );
+
+		if ( ! ( 'seed' in values ) && ! ( 'e' in values ) ) {
+			return null;
+		}
+
+		return {
+			seed: values.seed || '',
+			drawName: values.draw || '',
+			winners: cleanWinners( values.n ),
+			onePerPerson: '1' === values.once,
+			entries: values.e || ''
+		};
+	}
+
+	/**
+	 * Whether a check link is long enough that a forum may cut it.
+	 *
+	 * @param {string} link The link.
+	 * @return {boolean}
+	 */
+	function isLongLink( link ) {
+		return String( link ).length > LONG_LINK;
+	}
+
+	/**
+	 * The results as plain text for a forum post. The seed, the winners,
+	 * the waitlist and the check link come first and the pasted entries
+	 * last, so an entry cannot pose as a result line or as the link.
 	 *
 	 * @param {Object} input  run()'s input.
 	 * @param {Object} result run()'s result.
@@ -265,16 +476,21 @@
 	 */
 	function forumText( input, result, link ) {
 		var lines = [];
-		var name  = String( input.drawName || '' ).trim();
+		var asked = null === result.asked ? cleanWinners( input.winners ) : result.asked;
+		var drawn = 'Winners drawn: ' + result.winners.length;
 
-		if ( name ) {
-			lines.push( 'Draw: ' + name );
+		if ( result.winners.length < asked ) {
+			drawn += ' (' + asked + ' asked for; everyone in the hat won)';
 		}
-		lines.push( 'Seed: ' + String( input.seed || '' ) );
-		lines.push( 'Winners drawn: ' + cleanWinners( input.winners ) + ( input.onePerPerson ? ' (one win per person)' : '' ) );
-		lines.push( '' );
-		lines.push( 'Entries, in posting order (' + result.tickets + ( 1 === result.tickets ? ' entry' : ' entries' ) + '):' );
-		lines.push( entriesText( result.entrants ) );
+		if ( input.onePerPerson ) {
+			drawn += ' (one win per person)';
+		}
+
+		if ( result.drawName ) {
+			lines.push( 'Draw: ' + result.drawName );
+		}
+		lines.push( 'Seed: ' + result.seed );
+		lines.push( drawn );
 		lines.push( '' );
 		lines.push( 1 === result.winners.length ? 'Winner:' : 'Winners:' );
 		result.winners.forEach( function ( w, i ) {
@@ -289,8 +505,16 @@
 		}
 		lines.push( '' );
 		lines.push( 'Check it yourself: ' + link );
+		lines.push( '' );
+		lines.push( 'Entries, in posting order (' + result.tickets + ( 1 === result.tickets ? ' entry' : ' entries' ) + '):' );
+		lines.push( entriesText( result.entrants ) );
 
 		return lines.join( '\n' );
+	}
+
+	/** 5000 → "5,000". */
+	function count( n ) {
+		return String( n ).replace( /\B(?=(\d{3})+(?!\d))/g, ',' );
 	}
 
 	/* --- Page ---------------------------------------------------------- */
@@ -330,90 +554,165 @@
 		var once     = q( 'once' );
 		var entries  = q( 'entries' );
 		var out      = q( 'result' );
+		var live     = q( 'live' );
 		var newBtn   = q( 'new-seed' );
 
 		if ( ! form || ! seed || ! entries || ! out ) {
 			return;
 		}
 
-		// Prefill from a check link.
-		try {
-			var params = new win.URLSearchParams( win.location.search );
-			if ( params.has( 'seed' ) ) { seed.value = params.get( 'seed' ); }
-			if ( params.has( 'draw' ) ) { drawName.value = params.get( 'draw' ); }
-			if ( params.has( 'n' ) ) { winners.value = cleanWinners( params.get( 'n' ) ); }
-			if ( params.has( 'once' ) ) { once.checked = '1' === params.get( 'once' ); }
-			if ( params.has( 'e' ) ) { entries.value = params.get( 'e' ); }
-		} catch ( e ) {
-			// An old browser without URLSearchParams just starts empty.
+		// Prefill from a check link (the part after the "#").
+		var fromLink = readLink( win.location && win.location.hash );
+		if ( fromLink ) {
+			seed.value     = fromLink.seed;
+			drawName.value = fromLink.drawName;
+			winners.value  = String( fromLink.winners );
+			once.checked   = fromLink.onePerPerson;
+			entries.value  = fromLink.entries;
 		}
 
-		function render() {
-			var input = {
+		// Built once and kept: re-working the result never replaces the
+		// buttons, so a click or a Tab that arrives while a box is being
+		// left is not lost. They act on the latest result.
+		var body     = el( doc, 'div', 'fh-draw-check-body' );
+		var actions  = el( doc, 'p', 'fh-draw-check-actions' );
+		var copyPost = el( doc, 'button', 'fh-draw-check-button', 'Copy results for the forum' );
+		var copyLink = el( doc, 'button', 'fh-draw-check-button', 'Copy a check link' );
+		var longNote = el( doc, 'p', 'fh-draw-note fh-draw-check-long' );
+		var post     = el( doc, 'textarea', 'fh-draw-check-post' );
+
+		copyPost.type = 'button';
+		copyLink.type = 'button';
+		post.readOnly = true;
+		post.rows     = 8;
+		post.setAttribute( 'aria-label', 'Results as text for the forum' );
+		actions.appendChild( copyPost );
+		actions.appendChild( copyLink );
+		out.textContent = '';
+		out.appendChild( body );
+		out.appendChild( actions );
+		out.appendChild( longNote );
+		out.appendChild( post );
+
+		var latest = { text: '', link: '' };
+		var shown  = null;
+		var timer  = null;
+
+		copyPost.addEventListener( 'click', function () { flush(); copy( win, latest.text, copyPost, 'Copied' ); } );
+		copyLink.addEventListener( 'click', function () { flush(); copy( win, latest.link, copyLink, 'Copied' ); } );
+
+		function readForm() {
+			return {
 				seed: seed.value,
 				drawName: drawName.value,
 				winners: winners.value,
 				onePerPerson: !! once.checked,
 				entries: entries.value
 			};
+		}
 
-			out.textContent = '';
-
-			if ( ! String( input.seed ).length ) {
-				out.appendChild( el( doc, 'p', 'fh-draw-empty', 'Enter the seed to run the draw.' ) );
-				return;
+		function say( message ) {
+			body.appendChild( el( doc, 'p', 'fh-draw-empty', message ) );
+			if ( live ) {
+				live.textContent = message;
 			}
+		}
+
+		function render() {
+			var input = readForm();
+			var key   = JSON.stringify( input );
+
+			if ( key === shown ) {
+				return; // Nothing changed since the result on screen.
+			}
+			shown = key;
+
+			body.textContent       = '';
+			actions.hidden         = true;
+			longNote.hidden        = true;
+			post.hidden            = true;
 
 			var result = run( input );
 
+			if ( ! result.seed ) {
+				say( 'Enter the seed to run the draw.' );
+				return;
+			}
+			if ( 'too-many-lines' === result.problem ) {
+				say( 'This list has ' + count( result.lines ) + ' lines. The checker takes up to ' + count( MAX_LINES ) + ' lines, so nothing was drawn.' );
+				return;
+			}
+			if ( 'too-many-entries' === result.problem ) {
+				say( 'This list adds up to ' + count( result.tickets ) + ' entries. The checker takes up to ' + count( MAX_TICKETS ) + ' entries, so nothing was drawn.' );
+				return;
+			}
 			if ( ! result.tickets ) {
-				out.appendChild( el( doc, 'p', 'fh-draw-empty', 'Paste the names, one per line, to run the draw.' ) );
+				say( 'Paste the names, one per line, to run the draw.' );
+				return;
+			}
+			if ( 'winners' === result.problem ) {
+				say( 'How many winners must be a whole number from 1 to ' + count( MAX_WINNERS ) + '. Nothing was drawn.' );
 				return;
 			}
 
-			var base = win.location.origin + win.location.pathname;
-			var link = checkLink( base, input, result.entrants );
+			var link = checkLink( win.location.href, input, result.entrants );
 
-			out.appendChild( el( doc, 'p', 'fh-draw-stock',
+			latest.text = forumText( input, result, link );
+			latest.link = link;
+
+			body.appendChild( el( doc, 'p', 'fh-draw-stock',
 				result.people + ( 1 === result.people ? ' person, ' : ' people, ' ) +
 				result.tickets + ( 1 === result.tickets ? ' entry' : ' entries' ) + ' in the hat.' ) );
 
-			out.appendChild( el( doc, 'h4', 'fh-draw-subhead', 1 === result.winners.length ? 'Winner' : 'Winners' ) );
+			body.appendChild( el( doc, 'h4', 'fh-draw-subhead', 1 === result.winners.length ? 'Winner' : 'Winners' ) );
 			var wl = el( doc, 'ol', 'fh-draw-winners' );
 			result.winners.forEach( function ( name ) { wl.appendChild( el( doc, 'li', null, name ) ); } );
-			out.appendChild( wl );
+			body.appendChild( wl );
 
-			out.appendChild( el( doc, 'h4', 'fh-draw-subhead', 'Waitlist' ) );
+			body.appendChild( el( doc, 'h4', 'fh-draw-subhead', 'Waitlist' ) );
 			if ( result.waitlist.length ) {
 				var ol = el( doc, 'ol', 'fh-draw-waitlist' );
 				result.waitlist.forEach( function ( name ) { ol.appendChild( el( doc, 'li', null, name ) ); } );
-				out.appendChild( ol );
+				body.appendChild( ol );
 			} else {
-				out.appendChild( el( doc, 'p', 'fh-draw-empty', 'Empty: everyone in the hat won.' ) );
+				body.appendChild( el( doc, 'p', 'fh-draw-empty', 'Empty: everyone in the hat won.' ) );
 			}
 
-			var actions = el( doc, 'p', 'fh-draw-check-actions' );
-			var copyPost = el( doc, 'button', 'fh-draw-check-button', 'Copy results for the forum' );
-			var copyLink = el( doc, 'button', 'fh-draw-check-button', 'Copy a check link' );
-			copyPost.type = 'button';
-			copyLink.type = 'button';
-			copyPost.addEventListener( 'click', function () { copy( win, forumText( input, result, link ), copyPost, 'Copied' ); } );
-			copyLink.addEventListener( 'click', function () { copy( win, link, copyLink, 'Copied' ); } );
-			actions.appendChild( copyPost );
-			actions.appendChild( copyLink );
-			out.appendChild( actions );
+			actions.hidden = false;
+			post.hidden    = false;
+			post.value     = latest.text;
 
-			var pre = el( doc, 'textarea', 'fh-draw-check-post', forumText( input, result, link ) );
-			pre.readOnly = true;
-			pre.rows = 8;
-			pre.setAttribute( 'aria-label', 'Results as text for the forum' );
-			out.appendChild( pre );
+			if ( isLongLink( link ) ) {
+				longNote.textContent = 'This check link is ' + count( link.length ) + ' characters long. Some forums cut long links; the copied results also list every entry, so anyone can paste them in by hand.';
+				longNote.hidden      = false;
+			}
+
+			if ( live ) {
+				var shownNames = result.winners.slice( 0, 10 ).join( ', ' ) + ( result.winners.length > 10 ? ' and ' + ( result.winners.length - 10 ) + ' more' : '' );
+				live.textContent = ( 1 === result.winners.length ? 'Winner: ' : 'Winners: ' ) + shownNames + '. ' +
+					result.waitlist.length + ' on the waitlist.';
+			}
 		}
 
-		form.addEventListener( 'submit', function ( e ) { e.preventDefault(); render(); } );
+		function flush() {
+			if ( null !== timer ) {
+				win.clearTimeout( timer );
+				timer = null;
+			}
+			render();
+		}
+
+		function later() {
+			if ( null !== timer ) {
+				win.clearTimeout( timer );
+			}
+			timer = win.setTimeout( function () { timer = null; render(); }, PAUSE );
+		}
+
+		form.addEventListener( 'submit', function ( e ) { e.preventDefault(); flush(); } );
 		[ seed, drawName, winners, once, entries ].forEach( function ( field ) {
-			field.addEventListener( 'input', render );
-			field.addEventListener( 'change', render );
+			field.addEventListener( 'input', later );
+			field.addEventListener( 'change', flush );
 		} );
 
 		if ( newBtn ) {
@@ -422,7 +721,7 @@
 					return;
 				}
 				seed.value = newSeed( win.crypto, new Date() );
-				render();
+				flush();
 			} );
 		}
 
@@ -445,13 +744,20 @@
 	}
 
 	return {
+		MAX_LINES: MAX_LINES,
+		MAX_TICKETS: MAX_TICKETS,
+		sanitizeText: sanitizeText,
 		parseLine: parseLine,
 		parseEntries: parseEntries,
 		cleanWinners: cleanWinners,
+		readWinners: readWinners,
+		personKey: personKey,
 		run: run,
 		newSeed: newSeed,
 		entriesText: entriesText,
 		checkLink: checkLink,
+		readLink: readLink,
+		isLongLink: isLongLink,
 		forumText: forumText,
 		boot: boot
 	};

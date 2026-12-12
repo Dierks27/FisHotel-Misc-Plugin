@@ -1,0 +1,409 @@
+{
+ "about": "Entry lists read by the admin screen (Store::parse_entrants, with WordPress 7.2's own sanitize_text_field) and by the public draw checker. 'admin' is what the admin screen stores for 'text'. check.test.js holds the checker to it; check-page-test.php holds the admin parser to it. Invented names only. 'sanitize' is WordPress's own sanitize_text_field() on each 'in' (the admin screen saves the seed and the fish name through it).",
+ "cases": [
+  {
+   "label": "the review's mixed list",
+   "text": "alpha x2\nbeta\n@gamma\n1. delta\nepsilon (2)\nzeta",
+   "admin": [
+    {
+     "name": "alpha",
+     "want": 2
+    },
+    {
+     "name": "beta",
+     "want": 1
+    },
+    {
+     "name": "@gamma",
+     "want": 1
+    },
+    {
+     "name": "1. delta",
+     "want": 1
+    },
+    {
+     "name": "epsilon (2)",
+     "want": 1
+    },
+    {
+     "name": "zeta",
+     "want": 1
+    }
+   ]
+  },
+  {
+   "label": "x2 and a repeat",
+   "text": "reefnovice x2\nTangTamer\nreefnovice",
+   "admin": [
+    {
+     "name": "reefnovice",
+     "want": 3
+    },
+    {
+     "name": "TangTamer",
+     "want": 1
+    }
+   ]
+  },
+  {
+   "label": "x, X and the times sign",
+   "text": "Coral Kid \u00d73\nCORAL KID X1\nshrimp_sam X 2\nAna \u00d7 12 ",
+   "admin": [
+    {
+     "name": "Coral Kid",
+     "want": 4
+    },
+    {
+     "name": "shrimp_sam",
+     "want": 2
+    },
+    {
+     "name": "Ana",
+     "want": 12
+    }
+   ]
+  },
+  {
+   "label": "x with no space, x0, x alone",
+   "text": "Max5\nbox 7\nx2\nlonely x0",
+   "admin": [
+    {
+     "name": "Ma",
+     "want": 5
+    },
+    {
+     "name": "bo",
+     "want": 7
+    },
+    {
+     "name": "lonely",
+     "want": 0
+    }
+   ]
+  },
+  {
+   "label": "spaces and tabs inside a name",
+   "text": "Bob  Smith\nBob\tSmith\n  padded name  ",
+   "admin": [
+    {
+     "name": "Bob Smith",
+     "want": 2
+    },
+    {
+     "name": "padded name",
+     "want": 1
+    }
+   ]
+  },
+  {
+   "label": "angle brackets",
+   "text": "<b>Bold</b> Ben\na < b\nFish <3\n<script>x</script>Sam\nx < y > z\na<b\n<<b>>c\nChips <3 'n' \"dip\"",
+   "admin": [
+    {
+     "name": "Bold Ben",
+     "want": 1
+    },
+    {
+     "name": "a &lt; b",
+     "want": 1
+    },
+    {
+     "name": "Fish &lt;3",
+     "want": 1
+    },
+    {
+     "name": "Sam",
+     "want": 1
+    },
+    {
+     "name": "x < y > z",
+     "want": 1
+    },
+    {
+     "name": "a&lt;b",
+     "want": 1
+    },
+    {
+     "name": "&lt;>c",
+     "want": 1
+    },
+    {
+     "name": "Chips &lt;3 &#039;n&#039; &quot;dip&quot;",
+     "want": 1
+    }
+   ]
+  },
+  {
+   "label": "percent codes, ampersands, quotes",
+   "text": "100%25 reef\nTom & Jerry\nO'Neil\n&amp; co\n50% off",
+   "admin": [
+    {
+     "name": "100 reef",
+     "want": 1
+    },
+    {
+     "name": "Tom & Jerry",
+     "want": 1
+    },
+    {
+     "name": "O'Neil",
+     "want": 1
+    },
+    {
+     "name": "&amp; co",
+     "want": 1
+    },
+    {
+     "name": "50% off",
+     "want": 1
+    }
+   ]
+  },
+  {
+   "label": "non-breaking spaces",
+   "text": "\u00a0Nina\u00a0\nNina\nKai\u00a0x2\nLu x\u00a03\nMo x4\u00a0",
+   "admin": [
+    {
+     "name": "\u00a0Nina\u00a0",
+     "want": 1
+    },
+    {
+     "name": "Nina",
+     "want": 1
+    },
+    {
+     "name": "Kai",
+     "want": 2
+    },
+    {
+     "name": "Lu",
+     "want": 3
+    },
+    {
+     "name": "Mo",
+     "want": 4
+    }
+   ]
+  },
+  {
+   "label": "accents typed two ways",
+   "text": "Jos\u00e9\nJose\u0301\nJOS\u00c9",
+   "admin": [
+    {
+     "name": "Jos\u00e9",
+     "want": 2
+    },
+    {
+     "name": "Jose\u0301",
+     "want": 1
+    }
+   ]
+  },
+  {
+   "label": "names that look like counts",
+   "text": "alpha x2 x3\nbeta x 0004\n__proto__\nconstructor",
+   "admin": [
+    {
+     "name": "alpha x2",
+     "want": 3
+    },
+    {
+     "name": "beta",
+     "want": 4
+    },
+    {
+     "name": "__proto__",
+     "want": 1
+    },
+    {
+     "name": "constructor",
+     "want": 1
+    }
+   ]
+  },
+  {
+   "label": "Windows, old Mac and blank lines",
+   "text": "\r\n\nwin1\r\nwin2\rwin3\n\n",
+   "admin": [
+    {
+     "name": "win1",
+     "want": 1
+    },
+    {
+     "name": "win2",
+     "want": 1
+    },
+    {
+     "name": "win3",
+     "want": 1
+    }
+   ]
+  },
+  {
+   "label": "lines that look like results",
+   "text": "Winner:\nCheck it yourself: https://example.invalid/\n\ud83d\udc20 Nemo \ud83d\udc20 x2",
+   "admin": [
+    {
+     "name": "Winner:",
+     "want": 1
+    },
+    {
+     "name": "Check it yourself: https://example.invalid/",
+     "want": 1
+    },
+    {
+     "name": "\ud83d\udc20 Nemo \ud83d\udc20",
+     "want": 2
+    }
+   ]
+  },
+  {
+   "label": "numbers and brackets kept",
+   "text": "1. 1. Bob\nBob (2) (1)\n- Dash\n* Star",
+   "admin": [
+    {
+     "name": "1. 1. Bob",
+     "want": 1
+    },
+    {
+     "name": "Bob (2) (1)",
+     "want": 1
+    },
+    {
+     "name": "- Dash",
+     "want": 1
+    },
+    {
+     "name": "* Star",
+     "want": 1
+    }
+   ]
+  },
+  {
+   "label": "digits from another script",
+   "text": "Lee x\u0663\nLee x2",
+   "admin": [
+    {
+     "name": "Lee",
+     "want": 2
+    }
+   ]
+  },
+  {
+   "label": "line and paragraph separators",
+   "text": "Pat\u2028x2\nRo\u2029",
+   "admin": [
+    {
+     "name": "Pat",
+     "want": 2
+    },
+    {
+     "name": "Ro\u2029",
+     "want": 1
+    }
+   ]
+  }
+ ],
+ "sanitize": [
+  {
+   "in": "FH-2026-12-11-TEST7 ",
+   "out": "FH-2026-12-11-TEST7"
+  },
+  {
+   "in": "  FH-2026-12-11-TEST7",
+   "out": "FH-2026-12-11-TEST7"
+  },
+  {
+   "in": "FH-2026  12-11",
+   "out": "FH-2026 12-11"
+  },
+  {
+   "in": "Holiday\tphoto  test",
+   "out": "Holiday photo test"
+  },
+  {
+   "in": "a < b",
+   "out": "a &lt; b"
+  },
+  {
+   "in": "<b>Bold</b> Ben",
+   "out": "Bold Ben"
+  },
+  {
+   "in": "Fish <3",
+   "out": "Fish &lt;3"
+  },
+  {
+   "in": "100%25 reef",
+   "out": "100 reef"
+  },
+  {
+   "in": "%41%42x",
+   "out": "x"
+  },
+  {
+   "in": "Tom & Jerry",
+   "out": "Tom & Jerry"
+  },
+  {
+   "in": "O'Neil",
+   "out": "O'Neil"
+  },
+  {
+   "in": "&amp; co",
+   "out": "&amp; co"
+  },
+  {
+   "in": "\u00a0Nina\u00a0",
+   "out": "\u00a0Nina\u00a0"
+  },
+  {
+   "in": "<script>x</script>Sam",
+   "out": "Sam"
+  },
+  {
+   "in": "<STYLE>p{}</STYLE>Ann",
+   "out": "Ann"
+  },
+  {
+   "in": "x < y > z",
+   "out": "x < y > z"
+  },
+  {
+   "in": "a<b",
+   "out": "a&lt;b"
+  },
+  {
+   "in": "<<b>>c",
+   "out": "&lt;>c"
+  },
+  {
+   "in": "Chips <3 'n' \"dip\"",
+   "out": "Chips &lt;3 &#039;n&#039; &quot;dip&quot;"
+  },
+  {
+   "in": "a %2 b",
+   "out": "a %2 b"
+  },
+  {
+   "in": "<!-- c -->Zed",
+   "out": "Zed"
+  },
+  {
+   "in": "& < &amp; <3",
+   "out": "& &lt; &amp; &lt;3"
+  },
+  {
+   "in": "<a href=\"x\">Link</a> text",
+   "out": "Link text"
+  },
+  {
+   "in": "tab\there",
+   "out": "tab here"
+  },
+  {
+   "in": "",
+   "out": ""
+  }
+ ]
+}

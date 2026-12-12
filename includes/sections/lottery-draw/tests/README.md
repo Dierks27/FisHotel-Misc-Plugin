@@ -6,12 +6,24 @@
 node includes/sections/lottery-draw/tests/draw.test.js
 node includes/sections/lottery-draw/tests/banner.test.js
 php  includes/sections/lottery-draw/tests/importer-test.php
+node includes/sections/lottery-draw/tests/check.test.js
+php  includes/sections/lottery-draw/tests/check-page-test.php
 ```
 
 `draw.test.js` covers acceptance tests 1–7 and 9 against `js/draw.js`
 directly: determinism, seed sensitivity, per-fish RNG independence, ticket
 counts, group slots, uncontested fish, oversubscription, and tamper
 detection.
+
+`check.test.js` covers the public draw checker (`js/draw-check.js`): the
+pinned order, same result as `drawFish()`, every list in `entry-lists.json`
+read and drawn as the admin screen does, limits refused with a sentence,
+the check link after the `#`, the forum text, and the page itself on a
+small fake DOM (text only, buttons kept while a box is left, prefill).
+`check-page-test.php` holds `Store::parse_entrants()` (and the test copy of
+`sanitize_text_field()`) to the same `entry-lists.json`, and checks the
+shortcode, where its files load and the page it prints. The fixture's
+`admin` answers were made with WordPress 7.2's own `sanitize_text_field()`.
 
 `banner.test.js` covers the visible half of acceptance test 9 — it runs
 `js/lottery-public.js` against a minimal DOM shim and asserts that a
