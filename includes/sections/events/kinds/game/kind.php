@@ -544,7 +544,7 @@ class Kind extends Core\Kind_Base {
 		}
 		if ( 'closed' === $phase ) {
 			$standings = is_array( $in['standings'] ?? null ) ? array_values( $in['standings'] ) : array();
-			if ( empty( $in['auto_closed_at'] ) ) {
+			if ( empty( $in['auto_closed_at'] ) && '' !== $game ) { // With no game chosen there is nothing to close (the owner's note says to choose it).
 				$out[] = array(
 					'do'      => 'close_now',
 					'label'   => __( 'Close the game now and keep its standings', 'fishotel-misc-plugin' ),

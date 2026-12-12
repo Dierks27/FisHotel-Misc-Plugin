@@ -616,7 +616,7 @@ class Kind extends Core\Kind_Base {
 	 */
 	private static function guess_li( array $row, $win, $reason ) {
 		$cls  = 'fhe-record__guess' . ( $win ? ' is-winner' : '' ) . ( null !== $reason ? ' is-set-aside' : '' );
-		$html = '<li class="' . $cls . '"><span class="fhe-record__name">' . esc_html( (string) ( $row['name'] ?? '' ) ) . '</span>';
+		$html = '<li class="' . $cls . '"><span class="fhe-record__name">' . Core\Event_Pages::h( (string) ( $row['name'] ?? '' ) ) . '</span>';
 		if ( '' !== (string) ( $row['note'] ?? '' ) ) {
 			$html .= ' — <span class="fhe-record__note">' . esc_html( (string) $row['note'] ) . '</span>';
 		}
@@ -624,7 +624,7 @@ class Kind extends Core\Kind_Base {
 			$html .= ' <span class="fhe-record__mark">(' . esc_html__( 'winner', 'fishotel-misc-plugin' ) . ')</span>';
 		}
 		if ( null !== $reason ) {
-			$html .= ' <span class="fhe-record__reason">' . esc_html__( 'set aside:', 'fishotel-misc-plugin' ) . ' ' . esc_html( $reason ) . '</span>';
+			$html .= ' <span class="fhe-record__reason">' . esc_html__( 'set aside:', 'fishotel-misc-plugin' ) . ' ' . Core\Event_Pages::h( $reason ) . '</span>';
 		}
 		return $html . '</li>';
 	}
@@ -653,7 +653,7 @@ class Kind extends Core\Kind_Base {
 			$html .= '<p class="fhe-record__truth">' . esc_html__( 'The true weight:', 'fishotel-misc-plugin' ) . ' <strong>' . esc_html( Reader::mg_text( $truth ) ) . '</strong></p>';
 		}
 		foreach ( array_keys( $places['standing'] ) as $i ) {
-			$html .= '<p class="fhe-record__winner">' . esc_html__( 'Winner:', 'fishotel-misc-plugin' ) . ' <strong>' . esc_html( (string) $ranked[ $i ]['name'] ) . '</strong>';
+			$html .= '<p class="fhe-record__winner">' . esc_html__( 'Winner:', 'fishotel-misc-plugin' ) . ' <strong>' . Core\Event_Pages::h( (string) $ranked[ $i ]['name'] ) . '</strong>';
 			if ( '' !== (string) ( $ranked[ $i ]['note'] ?? '' ) ) {
 				$html .= ' — ' . esc_html__( 'guessed', 'fishotel-misc-plugin' ) . ' ' . esc_html( (string) $ranked[ $i ]['note'] );
 			}
@@ -661,11 +661,11 @@ class Kind extends Core\Kind_Base {
 			$tied  = self::tied_after( $ranked, $i );
 			if ( $tied ) {
 				/* translators: %s: names */
-				$html .= '<p class="fhe-record__tie">' . esc_html( sprintf( _n( '%s was just as close; a tie goes to the earlier post.', '%s were just as close; a tie goes to the earlier post.', count( $tied ), 'fishotel-misc-plugin' ), implode( ', ', $tied ) ) ) . '</p>';
+				$html .= '<p class="fhe-record__tie">' . Core\Event_Pages::h( sprintf( _n( '%s was just as close; a tie goes to the earlier post.', '%s were just as close; a tie goes to the earlier post.', count( $tied ), 'fishotel-misc-plugin' ), implode( ', ', $tied ) ) ) . '</p>';
 			}
 		}
 		if ( ! $places['standing'] && ! empty( $r['winners'] ) ) {
-			$html .= '<p class="fhe-record__winner">' . esc_html__( 'Winner:', 'fishotel-misc-plugin' ) . ' <strong>' . esc_html( implode( ', ', (array) $r['winners'] ) ) . '</strong></p>';
+			$html .= '<p class="fhe-record__winner">' . esc_html__( 'Winner:', 'fishotel-misc-plugin' ) . ' <strong>' . Core\Event_Pages::h( implode( ', ', (array) $r['winners'] ) ) . '</strong></p>';
 		}
 		if ( '' !== (string) ( $r['label'] ?? '' ) ) {
 			$html .= '<p class="fhe-record__how">' . esc_html( (string) $r['label'] ) . '</p>';
@@ -700,7 +700,7 @@ class Kind extends Core\Kind_Base {
 					$bits[] = (string) $l['why'];
 				}
 				/* translators: %d: line number */
-				$html .= '<li>' . esc_html( sprintf( __( 'Line %d:', 'fishotel-misc-plugin' ), (int) ( $l['line'] ?? 0 ) ) ) . ' <span class="fhe-record__name">' . esc_html( (string) ( $l['name'] ?? '' ) ) . '</span>' . ( $bits ? ' — ' . esc_html( implode( ', ', $bits ) ) : '' ) . '</li>';
+				$html .= '<li>' . esc_html( sprintf( __( 'Line %d:', 'fishotel-misc-plugin' ), (int) ( $l['line'] ?? 0 ) ) ) . ' <span class="fhe-record__name">' . Core\Event_Pages::h( (string) ( $l['name'] ?? '' ) ) . '</span>' . ( $bits ? ' — ' . esc_html( implode( ', ', $bits ) ) : '' ) . '</li>';
 			}
 			$html .= '</ul>';
 		}

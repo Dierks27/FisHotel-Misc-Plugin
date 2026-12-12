@@ -632,16 +632,16 @@ class Kind extends Core\Kind_Base {
 			return isset( $p[ $k ] ) && is_scalar( $p[ $k ] ) ? (string) $p[ $k ] : '';
 		};
 		$html = '<div class="fhe-record fhe-record--drawing" style="overflow-wrap:break-word;max-width:100%">'; // Long seeds, links and names wrap at phone width.
-		$html .= '<p class="fhe-record__winner">' . esc_html__( 'Winner:', 'fishotel-misc-plugin' ) . ' <strong>' . esc_html( implode( ', ', (array) $r['winners'] ) ) . '</strong></p>';
+		$html .= '<p class="fhe-record__winner">' . esc_html__( 'Winner:', 'fishotel-misc-plugin' ) . ' <strong>' . Core\Event_Pages::h( implode( ', ', (array) $r['winners'] ) ) . '</strong></p>';
 		if ( '' !== (string) ( $r['label'] ?? '' ) ) {
 			$html .= '<p class="fhe-record__how">' . esc_html( $r['label'] ) . '</p>';
 		}
 		$html .= '<p class="fhe-proof-check" aria-live="polite"></p>';
 		$html .= '<ol class="fhe-record__lines">';
 		foreach ( (array) $r['lines'] as $line ) {
-			$html .= '<li><span class="fhe-record__name">' . esc_html( (string) ( $line['name'] ?? '' ) ) . '</span>';
+			$html .= '<li><span class="fhe-record__name">' . Core\Event_Pages::h( (string) ( $line['name'] ?? '' ) ) . '</span>';
 			if ( '' !== trim( (string) ( $line['reason'] ?? '' ) ) ) {
-				$html .= ' <span class="fhe-record__reason">' . esc_html__( 'set aside:', 'fishotel-misc-plugin' ) . ' ' . esc_html( $line['reason'] ) . '</span>';
+				$html .= ' <span class="fhe-record__reason">' . esc_html__( 'set aside:', 'fishotel-misc-plugin' ) . ' ' . Core\Event_Pages::h( $line['reason'] ) . '</span>';
 			}
 			$html .= ' <span class="fhe-record__at">' . esc_html( (string) ( $line['at'] ?? '' ) ) . '</span></li>';
 		}
@@ -663,7 +663,7 @@ class Kind extends Core\Kind_Base {
 			foreach ( $pieces as $piece ) {
 				$from  = is_array( $piece ) ? (string) ( $piece['from'] ?? '' ) : '';
 				$gave  = is_array( $piece ) ? (string) ( $piece['gave'] ?? '' ) : '';
-				$html .= '<tr><td>' . ( '' === $from ? esc_html__( '(not named)', 'fishotel-misc-plugin' ) : esc_html( $from ) ) . '</td><td><code>' . esc_html( $gave ) . '</code></td></tr>';
+				$html .= '<tr><td>' . ( '' === $from ? esc_html__( '(not named)', 'fishotel-misc-plugin' ) : Core\Event_Pages::h( $from ) ) . '</td><td><code>' . Core\Event_Pages::h( $gave ) . '</code></td></tr>';
 			}
 			$html .= '</tbody></table><small>' . esc_html__( 'How they make the seed:', 'fishotel-misc-plugin' ) . ' ' . esc_html( strtolower( substr( Seeded::JOIN_RULE, 0, 1 ) ) . substr( Seeded::JOIN_RULE, 1 ) ) . '</small></dd>';
 		}
@@ -714,10 +714,10 @@ class Kind extends Core\Kind_Base {
 		/* translators: %s: how many */
 		$html .= '<details class="fhe-record__order"><summary>' . esc_html( sprintf( __( 'The full order: winner first, then everyone else in turn (%s names)', 'fishotel-misc-plugin' ), number_format( count( $ranked ) ) ) ) . '</summary><ol>';
 		foreach ( $ranked as $row ) {
-			$html .= '<li>' . esc_html( is_array( $row ) ? (string) ( $row['name'] ?? '' ) : (string) $row ) . '</li>';
+			$html .= '<li>' . Core\Event_Pages::h( is_array( $row ) ? (string) ( $row['name'] ?? '' ) : (string) $row ) . '</li>';
 		}
 		$html .= '</ol></details>';
-		$html .= '<details class="fhe-record__list"><summary>' . esc_html__( 'The list of entries, as drawn', 'fishotel-misc-plugin' ) . '</summary><pre class="fhe-record__entries">' . esc_html( $str( 'entries_text' ) ) . '</pre></details>';
+		$html .= '<details class="fhe-record__list"><summary>' . esc_html__( 'The list of entries, as drawn', 'fishotel-misc-plugin' ) . '</summary><pre class="fhe-record__entries">' . Core\Event_Pages::h( $str( 'entries_text' ) ) . '</pre></details>';
 		$html .= '<div class="fhe-proof-yourself"></div>';
 		$html .= '</div>';
 		return $html;

@@ -154,6 +154,10 @@ check( 'a Save with no game chosen is refused in plain words', array( 'Choose th
 check( 'the note for a contest with no game says to pick one', false !== strpos( $fh_k->owner_note( array( 'settings' => array() ), array( 'phase' => 'open' ) ), 'No game is chosen yet' ) );
 $fh_cl = $fh_k->clean( array( 'entries' => 'x', 'how' => 'y' ), array(), false );
 check( 'the fields of another kind posted on the switch pick no game either', '' === $fh_cl['settings']['game'], json_encode( $fh_cl ) );
+fh_gg_at( '2031-01-13 10:00' );
+$fh_e0  = fh_gg_event( 'no-game', '2031-01-01', '2031-01-12' );
+$fh_c0  = fh_gg_contest( $fh_e0, array( 'from' => '2031-01-10', 'to' => '2031-01-12', 'closes_at' => '2031-01-12 21:00', 'settings' => array( 'game' => '', 'how' => '' ) ) );
+check( 'closed with no game chosen: "Close the game now" is not offered (it could only be refused)', array() === fh_gg_dos( $fh_c0 ), json_encode( fh_gg_dos( $fh_c0 ) ) );
 
 echo "2. A contest saved after its closing time never closes the game by itself\n";
 fh_gg_at( '2031-01-09 10:00' ); // The event is entered mid-run: contest 5 closed last night.
