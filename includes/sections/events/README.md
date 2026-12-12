@@ -24,7 +24,8 @@ old plugin's data in place.
 3. On the Plugins page press **Deactivate** on "FisHotel Events". WordPress
    sends you back to the Plugins page; that page load is an admin load, and
    the section flushes the rewrite rules once (stored marker
-   `fishotel_events_rules` = `events-1`), so `/play/…` and `/giveaways/`
+   `fishotel_events_rules` = `events-2`; it was `events-1` before the
+   contest pages), so `/play/…` and `/giveaways/`
    answer at once. Every score, entrant and winner is still there.
 4. You may **delete** the old plugin afterwards. It has no uninstall step
    (no `register_uninstall_hook`, no `uninstall.php` — checked in its 1.2.0
@@ -161,5 +162,54 @@ pressed Spin.
 | `class-admin.php` | The screen and its buttons (admin-post `fishotel_events_action`, nonce + `manage_options`) |
 | `games/` | `frenzy.html` (unchanged), `wheel.html` (+ the history block) |
 | `css/` | `giveaways.css`, `events-admin.css` |
+| `core/` | Events as modules (below): the kind interface, the record, the writes, the registry, the public view, the clock, `js/stage.js` |
 
 Tests: see `tests/README.md`.
+
+## Events as modules
+
+An **event** is a run of days with one theme and an ordered list of
+**contests**. Each contest has one **kind** ("How the winner is picked")
+and one reveal **style** ("How the reveal looks"); each event wears one
+**theme**. Each kind, style and theme is ONE folder, found by its folder
+name — there is no list to edit, and a new folder's tests run in CI by
+themselves (`tests/modules-test.php`, `tests/modules.test.js`).
+
+| Folder | Holds | Contract |
+|---|---|---|
+| `kinds/<id>/` | `kind.php` (namespace `…\Events\Kinds\<Ns>`, `class Kind extends Core\Kind_Base`, ends `return new Kind();`), optional `class-*.php`, `js/admin.js`, `js/public.js`, `tests/`, `README.md` | `core/interface-kind.php` |
+| `styles/<id>/` | `style.json` (`id`, `label`, `fits`, `js`, `css`), `style.js` (`FHEStage.register( '<id>', { play, still } )`), `style.css` (every rule under `.fhe-style-<id>`), `tests/`, `README.md` | `core/js/stage.js` |
+| `themes/<id>/` | `theme.json` (`id`, `label`, `places`, `pairs`), `theme.css` (under `.fhe-theme-<id>`, sets core's `--fhe-*` variables), optional `theme.js`, `art.js`, `dress/<style>.css`, `tests/`, `README.md` | ARCHITECTURE §6 |
+
+`<id>` is lower-case letters, digits and dashes; `<Ns>` is its dash parts
+with a capital first letter joined by `_` (`top-score` → `Top_Score`). A
+folder that breaks a rule is skipped and named (`Core\Registry::skipped()`),
+and `tests/contract-test.php` / `contract.test.js` fail on it.
+
+**How a result is written.** Every new row goes through
+`Core\Contest_Store` and its three primitives — `raw()` (past every
+cache), `insert_once()` (INSERT IGNORE) and `swap()` (compare and swap on
+the stored bytes) — never `update_option()`. A kind never writes: its
+`act()` answers what to write and `Contest_Store::run_act()` writes it
+inside the contest's lock (`GET_LOCK( 'fhe_c_' . prefix . cid )`: `'0'`
+refuses, NULL goes ahead), in the order commit, record, record_update,
+input, stopping at the first that fails. A record is written once and is
+only ever added to (`Core\Record::only_adds()`: a reason and the next
+winner). Rows, none autoloaded: `fishotel_events_defs`,
+`fishotel_events_in_<cid>`, `fishotel_events_commit_<cid>`,
+`fishotel_events_record_<cid>`, `fishotel_events_sum_<cid>`, and the
+owner's `fishotel_events_settings`.
+
+**What a page gets.** Only `Core\View::build()`: `result` is null until
+the record exists, proof keeps the kind's `PUBLIC_PROOF_KEYS`, and `by`,
+`who`, `set_aside_by`, `ip`, `ip_hash`, `email` are dropped at any depth.
+
+**Phases** (`Contest_Store::phase()`), in the shop's zone (`Core\Clock`):
+upcoming before `from` 00:00, open until `closes_at`, closed, started (a
+commit, no record), decided (a record).
+
+**Stand-down.** While the old plugin is loaded nothing of this registers:
+no folder is looked for, no kind's `boot()` runs
+(`tests/standdown-core-test.php`). Old addresses, the score table, the
+wheel options and the archive are unchanged (`tests/snapshot-test.php`
+holds their HTML to the commit before the modules).

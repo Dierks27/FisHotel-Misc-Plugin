@@ -94,6 +94,7 @@ class Fh_Wpdb {
 		$this->pdo = new PDO( 'sqlite::memory:' );
 		$this->pdo->setAttribute( PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION );
 		$this->pdo->exec( 'CREATE TABLE wp_options (option_id INTEGER PRIMARY KEY AUTOINCREMENT, option_name TEXT UNIQUE, option_value TEXT, autoload TEXT)' );
+		$this->pdo->sqliteCreateFunction( 'MD5', 'md5', 1 );
 	}
 	public function create_scores_table() {
 		$this->pdo->exec( 'CREATE TABLE wp_fhe_scores (id INTEGER PRIMARY KEY AUTOINCREMENT, event TEXT NOT NULL, name TEXT NOT NULL, score INTEGER NOT NULL DEFAULT 0, ip_hash TEXT NOT NULL DEFAULT \'\', created TEXT NOT NULL)' );
@@ -121,12 +122,21 @@ class Fh_Wpdb {
 	}
 	private function run( $sql ) {
 		$this->queries[] = $sql;
+		// MySQL spellings SQLite reads otherwise (Events core: insert_once / swap).
+		$sql = preg_replace( '/^INSERT IGNORE INTO/', 'INSERT OR IGNORE INTO', $sql );
+		$sql = str_replace( 'CAST(option_value AS BINARY)', 'option_value', $sql );
 		if ( preg_match( "/^SHOW TABLES LIKE '([^']+)'$/", $sql, $m ) ) {
 			$r = $this->pdo->query( "SELECT name FROM sqlite_master WHERE type='table' AND name=" . $this->pdo->quote( stripslashes( $m[1] ) ) );
 			return $r;
 		}
 		if ( preg_match( '/^SELECT (GET|RELEASE)_LOCK/', $sql, $m ) ) {
-			$GLOBALS['fh_lock_held'] = 'GET' === $m[1];
+			// GET_LOCK answers $GLOBALS['fh_lock_answer']: '1' (default), '0' (held elsewhere) or null (not supported).
+			$answer = array_key_exists( 'fh_lock_answer', $GLOBALS ) ? $GLOBALS['fh_lock_answer'] : '1';
+			if ( 'GET' === $m[1] ) {
+				$GLOBALS['fh_lock_held'] = '1' === $answer;
+				return $this->pdo->query( null === $answer ? 'SELECT NULL' : 'SELECT ' . $this->pdo->quote( (string) $answer ) );
+			}
+			$GLOBALS['fh_lock_held'] = false;
 			return $this->pdo->query( "SELECT '1'" );
 		}
 		return $this->pdo->query( $sql );
@@ -143,8 +153,7 @@ class Fh_Wpdb {
 		return $this->run( $sql )->fetchAll( PDO::FETCH_COLUMN, 0 );
 	}
 	public function query( $sql ) {
-		$this->run( $sql );
-		return 1;
+		return $this->run( $sql )->rowCount(); // Rows affected, as wpdb answers for INSERT / UPDATE / DELETE.
 	}
 	public function insert( $table, $data, $format = null ) {
 		$cols = array_keys( $data );
@@ -215,6 +224,56 @@ function delete_transient( $k ) {
 	}
 	unset( $GLOBALS['fh_transients'][ $k ] );
 	return true;
+}
+
+/* ---- the object cache, the time zone, serialising (Events core) ------- */
+$GLOBALS['fh_cache'] = array();
+function wp_cache_get( $key, $group = '' ) {
+	return isset( $GLOBALS['fh_cache'][ $group ][ $key ] ) ? $GLOBALS['fh_cache'][ $group ][ $key ] : false;
+}
+function wp_cache_set( $key, $value, $group = '', $ttl = 0 ) {
+	$GLOBALS['fh_cache'][ $group ][ $key ] = $value;
+	return true;
+}
+function wp_cache_delete( $key, $group = '' ) {
+	$had = isset( $GLOBALS['fh_cache'][ $group ][ $key ] );
+	unset( $GLOBALS['fh_cache'][ $group ][ $key ] );
+	return $had;
+}
+/** As WordPress: timezone_string, else gmt_offset as ±HH:MM. */
+function wp_timezone() {
+	$name = (string) get_option( 'timezone_string', '' );
+	if ( '' !== $name ) {
+		return new DateTimeZone( $name );
+	}
+	$offset = (float) get_option( 'gmt_offset', 0 );
+	$hours  = (int) $offset;
+	$mins   = abs( $offset - $hours ) * 60;
+	return new DateTimeZone( sprintf( '%s%02d:%02d', $offset < 0 ? '-' : '+', abs( $hours ), $mins ) );
+}
+function maybe_serialize( $data ) {
+	return ( is_array( $data ) || is_object( $data ) ) ? serialize( $data ) : $data;
+}
+function maybe_unserialize( $data ) {
+	if ( ! is_string( $data ) ) {
+		return $data;
+	}
+	$t = trim( $data );
+	if ( 'N;' === $t || preg_match( '/^([adObis]):/', $t ) ) {
+		$u = @unserialize( $t ); // phpcs:ignore
+		return false === $u && 'b:0;' !== $t ? $data : $u;
+	}
+	return $data;
+}
+$GLOBALS['fh_users'] = array();
+function get_userdata( $id ) {
+	return isset( $GLOBALS['fh_users'][ $id ] ) ? $GLOBALS['fh_users'][ $id ] : false;
+}
+function wp_json_encode( $data, $options = 0, $depth = 512 ) {
+	return json_encode( $data, $options, $depth );
+}
+function get_body_class_list( array $extra = array() ) {
+	return apply_filters( 'body_class', $extra, array() );
 }
 
 /* ---- the rest -------------------------------------------------------- */

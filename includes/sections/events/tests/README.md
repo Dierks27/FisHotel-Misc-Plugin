@@ -1,10 +1,30 @@
 # Events tests
 
 Plain PHP, no WordPress: `tests/wp-stubs.php` gives hooks, options,
-transients, the REST classes and a `$wpdb` over an in-memory SQLite
-database (PDO), so the section's own SQL runs. Run from the plugin root:
+transients, the object cache, `wp_timezone()`, the REST classes and a
+`$wpdb` over an in-memory SQLite database (PDO), so the section's own SQL
+runs (`INSERT IGNORE` is read as SQLite's `INSERT OR IGNORE`, `query()`
+answers the rows affected, and `GET_LOCK` answers `$GLOBALS['fh_lock_answer']`:
+`'1'` by default, `'0'` or `null` in a test). Node tests use
+`tests/dom-stub.js`, a small fake page with fake timers. Run from the
+plugin root:
 
     for t in includes/sections/events/tests/*-test.php; do php "$t" || break; done
+    for t in includes/sections/events/tests/*.test.js; do node "$t" || break; done
+
+The two module runners (`modules-test.php`, `modules.test.js`) run every
+`kinds/*/tests`, `styles/*/tests` and `themes/*/tests` file as its own
+process, so a folder's own tests need no line here. CI also runs those
+files directly (its pattern reaches into sub-folders), so each must run on
+its own from the plugin root.
+
+Helpers (not tests; run alone they do nothing): `wp-stubs.php`,
+`core-fixtures.php` (the section loaded, the fixture folders added, an
+invented 2031 event), `dom-stub.js`. Fixtures: `fixtures/kinds/fixture`,
+`fixtures/styles/fixture`, `fixtures/themes/fixture` — found only when a
+test adds `tests/fixtures/` through `fishotel_events_module_dirs`.
+
+## The section before events as modules
 
 | Test | Covers |
 |---|---|
@@ -15,6 +35,40 @@ database (PDO), so the section's own SQL runs. Run from the plugin root:
 | `giveaways-test.php` | Adding a drawing (slug rules), `fhe_events` still filters; a closed game's record and winners; the three groups and their order; pages escape every name, never print an IP hash, IP, e-mail or who spun; unknown record = null (404); shortcode = list |
 | `record-guards-test.php` | Clear all scores after close → reopen → play archives the later rounds too; Remove after closing takes the name off the record and its winners; every drawing write holds the lock; a token whose delete removed nothing loses (two posts racing); names cut to 24; admin buttons need the capability and the nonce; a winner the history missed (the old plugin spun) becomes the next line and no earlier reason is rewritten; an added drawing shows its own words, the built-in one keeps its holiday words; titles escaped on both game pages; a slug stored data uses cannot be taken; names in other capitals are one person; an empty wheel is not listed; game cards count players; `/giveaways/` and a page with the shortcode send no-cache headers; switched off = rules flushed away once; old plugin back = rules flushed once without ours; an ordinary admin load runs no `SHOW TABLES`; "1 entry" in words |
 | `pages-test.php` | frenzy.html byte for byte (sha256); wheel.html history written as text; placeholders filled and escaped; nonce only for the owner; files only from `games/` |
+
+## Core (events as modules)
+
+| Test | Covers |
+|---|---|
+| `record-test.php` | `Record::make()` shape; `check()`; `current_winners()`; `next_candidate()` by position; `set_aside()` (a reason needed, nobody left, no line standing, the by-hand path that types the next name); `only_adds()` refuses every change but a filled reason and appended lines / ranked rows |
+| `store-write-test.php` | `insert_once()` twice = true, false; `raw()` past the cache, the option caches cleared after a write; a stale `swap()` fails, a swap to the same value does not, the compare is BINARY; `change_defs()`: two racing adds get two ids, a sentence writes nothing, five lost races give up; `with_lock()`: `'0'` refuses, NULL proceeds, `'1'` proceeds and releases (also on a throw); `run_act()` reads inside the lock, writes commit → record → input in order, stops at the first failed write, refuses an unknown contest / kind and a winnerless record; a record row is never overwritten by any primitive; the summary rebuilt and the page purged after a record; `Store::is_open()` asks `fishotel_events_is_open`; `list` / `contest` / event words refused for a new drawing |
+| `phase-test.php` | 8:59 / 9:00 / 9:01 PM in America/Chicago and in a UTC−6 offset; the same instant given in UTC; across the change to daylight saving time; upcoming before `from` 00:00; started / decided; `Clock::at()`, `shown()`, `utc()`, `from_utc()`, `zone_words()` (CST, UTC−6, UTC+5:30), `is_utc_zero()` |
+| `registry-test.php` | The fixture kind, style and theme found with their keys and addresses; `boot()` adds one init action that boots each kind once; `style_for()` falls back to plain (missing, not fitting), `theme_for()` to fishotel; every bad folder (id, no manifest, not a kind, wrong id / namespace, parse error, throw, unknown shows / fits / places, missing files, a second folder with a taken id, `plain`) skipped and named |
+| `view-test.php` | `View::build()` keys exactly as ARCHITECTURE §1.2; `result` null before the record; no seed or list in `started`; no truth in `closed`; no `by` / `who` / e-mail / IP at any depth; proof keys limited; plain and pretty links; the default `record_html()` escapes names once; the default forum text; a contest whose kind is gone |
+| `contract-test.php` | Over every folder on disk (and the fixtures): found and not skipped; the kind manifest rules, field types, `public_proof()` of a sample, no truth / seed in `facts()` or the view before a record, no private key in the view of a record, `record_html()` escapes, forum text names nobody who pressed, actions well formed, assets inside the folder, a README; style and theme manifests |
+| `contract.test.js` | `stage.js` API (`register`, `get`, `moment`, `reduced`, `places`, `shows`); every style (plain and each folder): manifest, no request / outside address / copy of the draw, CSS scoped, BEHAVIOUR (three `Math.random` stubs, skip, played to the end, still: lands on `view.result.winners`; a winner moment; ≤ 200 name nodes with 3,000 entrants; names never as HTML); every theme: places, pairs ≥ 4.5 : 1 from `theme.css`, CSS scoped, no outside address but the SVG namespace, no `piles`; no copy of the draw in the section; the real event's words from `$FHE_FORBIDDEN_WORDS_FILE` (SKIPPED without it) |
+| `modules-test.php` | Runs every `{kinds,styles,themes}/*/tests/*-test.php` as its own process; proves first it fails on a planted failing test |
+| `modules.test.js` | The same for `*.test.js` |
+| `standdown-core-test.php` | Old plugin loaded: no folder looked for, no kind booted, nothing on init, no `fishotel_events_is_open` filter, no route / rule / query var / shortcode / admin-post; without it (child process) the registry boots |
+| `snapshot-test.php` | With the new rows empty: `/giveaways/`, `/giveaways/finale/`, `/giveaways/frenzy/`, an archived `record-1`, `[fishotel_giveaways]`, the board and wheel answers and both game files are byte for byte the base commit's (sha256); no new row written by showing them |
+
+## Lands with the other tracks (one line each, written here once)
+
+| Test | Covers |
+|---|---|
+| `event-pages-test.php` | (public pages) a fixture event on its event and contest pages, pretty and plain; not public = 404 for a visitor, a banner for the owner; places present and empty, keepout on the card and bar; no-cache headers; the REST view; `replaces`; reserved words; the rule flushed once (`events-2`); stand-down; names escaped once |
+| `stage.test.js` | (public pages) plain lands on the winner; Skip at once; reduced motion → still; the poll stops when hidden and once a result appears; 3,000 names → at most 200 name elements; `fh:moment` start / done / clear sent by core |
+| `event-admin-test.php` | (owner screen) capability and nonce; split 4 × 3; the UTC tick; locked fields refused; remove refused when held; event words clashing with drawings or reserved words; the `payload` field whole; messages escaped; the Games tab unchanged but two lines; the game note escaped |
+| `kinds/byhand/tests/byhand-test.php` | (kind byhand) record once; an empty name refused; pick another needs a reason and a name and keeps the earlier line; public proof only how / link; no `by` in the view; forum text |
+| `kinds/closest/tests/reader-test.php` | (kind closest) the guess reader: units, commas, decimals, limits, first guess counts, e-mail-looking names |
+| `kinds/closest/tests/closest-test.php` | (kind closest) ranking and ties; the truth only after closing, locking the guesses, never shown before the record; pick another = next closest; forum text |
+| `kinds/drawing/tests/seeded-test.php` | (kind drawing) the site seed; the pieces rule; every refusal before a commit; `check_finish()`; NFC / NFD names |
+| `kinds/drawing/tests/drawing-test.php` | (kind drawing) one seed for two Draws; entries locked by the commit; the commit kept after a refused finish; pick another by position with no randomness; no seed or list in `started`; labels |
+| `kinds/drawing/tests/admin.test.js` | (kind drawing) the payload the admin script builds passes the server's rules, with the real draw files |
+| `kinds/drawing/tests/public.test.js` | (kind drawing) the browser check: green for a true record, red naming the difference; the check link round-trips |
+| `kinds/game/tests/game-test.php` | (kind game) the score window; the 9 PM close once; Reopen afterwards; Start fresh; confirming another needs a reason; stand-down |
+| `themes/winter-lights/tests/theme.test.js` | (theme winter-lights) contrast, no outside address, no `piles`, places, reduced motion, the moment layer clear of `[data-ht-keepout]`, the words check |
+| `styles/lobby-board/tests/lobby.test.js` | (style lobby-board) the behaviour test, Skip, reduced motion, names as text, no network |
 
 Also touched by this section: `tests/layout-test.php` (menu order, group,
 card), `includes/sections/menu/tests/*` (33 entries, "Where is it?" row and

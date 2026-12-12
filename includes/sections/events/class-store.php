@@ -315,7 +315,7 @@ class Store {
 	 */
 	public static function is_open( $slug ) {
 		$closed = (array) get_option( 'fhe_closed', array() );
-		return empty( $closed[ $slug ] );
+		return (bool) apply_filters( 'fishotel_events_is_open', empty( $closed[ $slug ] ), $slug );
 	}
 
 	/**

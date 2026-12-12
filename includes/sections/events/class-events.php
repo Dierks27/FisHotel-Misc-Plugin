@@ -25,6 +25,9 @@
  *   class-pages.php      /play/<slug>/, /giveaways/, [fishotel_giveaways]
  *   class-admin.php      FisHotel Tools → Events
  *   games/               the two game pages, moved in as they were
+ *   core/                events as modules: the kind interface, the record,
+ *                        the writes (Contest_Store), the registry of the
+ *                        kinds/, styles/ and themes/ folders, the public view
  *
  * @package FisHotel\Misc\Sections\Events
  */
@@ -71,7 +74,7 @@ class Events {
 	 *
 	 * @var string
 	 */
-	const RULES_VERSION = 'events-1';
+	const RULES_VERSION = 'events-2';
 
 	/**
 	 * Section path.
@@ -111,6 +114,14 @@ class Events {
 		foreach ( array( 'catalog', 'wheel', 'store', 'giveaways', 'api', 'pages' ) as $f ) {
 			require_once self::path() . 'class-' . $f . '.php';
 		}
+		// The core of events as modules (no hooks): the kind interface first.
+		require_once self::path() . 'core/interface-kind.php';
+		$core = glob( self::path() . 'core/*.php' );
+		$core = is_array( $core ) ? $core : array();
+		sort( $core );
+		foreach ( $core as $file ) {
+			require_once $file;
+		}
 	}
 
 	/**
@@ -147,6 +158,7 @@ class Events {
 		self::load();
 		Api::init();
 		Pages::init();
+		Core\Registry::boot();
 
 		if ( is_admin() ) {
 			add_action( 'admin_init', array( self::class, 'admin_init' ) );

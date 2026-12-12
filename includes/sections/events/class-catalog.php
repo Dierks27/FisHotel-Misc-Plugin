@@ -32,7 +32,7 @@ class Catalog {
 	 *
 	 * @var string[]
 	 */
-	const RESERVED = array( 'fishmas', 'giveaways', 'play', 'wp-admin', 'wp-json', 'admin', 'login', 'feed' );
+	const RESERVED = array( 'fishmas', 'giveaways', 'play', 'wp-admin', 'wp-json', 'admin', 'login', 'feed', 'list', 'contest' );
 
 	/**
 	 * The series name on every game page (filter fhe_series, as before).
@@ -195,6 +195,10 @@ class Catalog {
 			return array( 'error' => 'fhe_slug', 'slug' => $slug );
 		}
 		if ( in_array( $slug, self::RESERVED, true ) || in_array( $slug, self::claimed(), true ) || 0 === strpos( $slug, 'record-' ) ) {
+			return array( 'error' => 'fhe_slug_taken', 'slug' => $slug );
+		}
+		// An event's web address word shares /giveaways/<word>/ with drawings.
+		if ( class_exists( Core\Contest_Store::class ) && in_array( $slug, Core\Contest_Store::event_shorts(), true ) ) {
 			return array( 'error' => 'fhe_slug_taken', 'slug' => $slug );
 		}
 		// Stored data no event uses keeps its name, so it stays listed
