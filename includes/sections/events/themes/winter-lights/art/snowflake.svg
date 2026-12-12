@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-24 -24 48 48" width="48" height="48">
+<!-- A snowflake. -->
+<g stroke="#eef7ff" stroke-width="2.6" stroke-linecap="round" fill="none">
+<g><path d="M0 0 V-21 M0 -11 l-5 -5 M0 -11 l5 -5 M0 -17 l-3 -3 M0 -17 l3 -3"/></g>
+<g transform="rotate(60)"><path d="M0 0 V-21 M0 -11 l-5 -5 M0 -11 l5 -5 M0 -17 l-3 -3 M0 -17 l3 -3"/></g>
+<g transform="rotate(120)"><path d="M0 0 V-21 M0 -11 l-5 -5 M0 -11 l5 -5 M0 -17 l-3 -3 M0 -17 l3 -3"/></g>
+<g transform="rotate(180)"><path d="M0 0 V-21 M0 -11 l-5 -5 M0 -11 l5 -5 M0 -17 l-3 -3 M0 -17 l3 -3"/></g>
+<g transform="rotate(240)"><path d="M0 0 V-21 M0 -11 l-5 -5 M0 -11 l5 -5 M0 -17 l-3 -3 M0 -17 l3 -3"/></g>
+<g transform="rotate(300)"><path d="M0 0 V-21 M0 -11 l-5 -5 M0 -11 l5 -5 M0 -17 l-3 -3 M0 -17 l3 -3"/></g>
+</g><circle r="3" fill="#ffffff"/>
+</svg>

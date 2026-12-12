@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 130" width="220" height="130">
+<!-- Toy train: the engine, facing left. Every train piece is 130 high and its wheels touch y 124, so pieces line up on one track. -->
+<defs><linearGradient id="red" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff5a6b"/><stop offset=".5" stop-color="#d4243a"/><stop offset="1" stop-color="#8c1022"/></linearGradient>
+<linearGradient id="gold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff1c4"/><stop offset=".45" stop-color="#f2c14e"/><stop offset="1" stop-color="#a87a22"/></linearGradient>
+<linearGradient id="green" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4cc07e"/><stop offset=".55" stop-color="#1f8a52"/><stop offset="1" stop-color="#0d4f2e"/></linearGradient>
+<linearGradient id="blue" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7cc4ff"/><stop offset=".5" stop-color="#2f7fd6"/><stop offset="1" stop-color="#174a8a"/></linearGradient>
+<linearGradient id="iron" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4a5468"/><stop offset="1" stop-color="#161b26"/></linearGradient>
+<linearGradient id="boiler" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff6b7a"/><stop offset=".45" stop-color="#d4243a"/><stop offset="1" stop-color="#7a0c1b"/></linearGradient>
+<linearGradient id="snowg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#cfe0f2"/></linearGradient>
+<radialGradient id="wheel" cx=".4" cy=".35" r=".7"><stop offset="0" stop-color="#5a6478"/><stop offset="1" stop-color="#11151e"/></radialGradient>
+<radialGradient id="lamp" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#fffbe0"/><stop offset=".4" stop-color="#ffe08a" stop-opacity=".8"/><stop offset="1" stop-color="#ffe08a" stop-opacity="0"/></radialGradient></defs>
+<ellipse cx="34" cy="76" rx="34" ry="24" fill="url(#lamp)"/>
+<path d="M14 100 L4 116 H40 L34 100 Z" fill="url(#iron)"/>
+<rect x="20" y="96" width="186" height="14" rx="4" fill="url(#iron)"/>
+<rect x="34" y="58" width="104" height="42" rx="21" fill="url(#boiler)"/>
+<rect x="44" y="58" width="6" height="42" fill="url(#gold)"/><rect x="86" y="58" width="6" height="42" fill="url(#gold)"/>
+<path d="M44 62 H130" stroke="#ffffff" stroke-opacity=".35" stroke-width="5" stroke-linecap="round"/>
+<circle cx="34" cy="79" r="10" fill="url(#gold)"/><circle cx="34" cy="79" r="6" fill="#fffbe0"/>
+<rect x="54" y="30" width="20" height="30" rx="3" fill="url(#iron)"/><rect x="48" y="24" width="32" height="10" rx="4" fill="url(#iron)"/><rect x="48" y="22" width="32" height="5" rx="2.5" fill="url(#snowg)"/>
+<circle cx="108" cy="54" r="10" fill="url(#gold)"/>
+<rect x="134" y="34" width="64" height="66" rx="5" fill="url(#green)"/>
+<rect x="128" y="26" width="76" height="12" rx="5" fill="url(#red)"/><rect x="128" y="22" width="76" height="7" rx="3.5" fill="url(#snowg)"/>
+<rect x="146" y="46" width="40" height="26" rx="4" fill="#ffe08a"/><rect x="146" y="46" width="40" height="26" rx="4" fill="#ffffff" opacity=".35"/><path d="M166 46 V72" stroke="#0d4f2e" stroke-width="3"/>
+<rect x="140" y="80" width="52" height="6" rx="3" fill="url(#gold)"/>
+<g transform="translate(56 112)"><circle r="13" fill="url(#wheel)"/><circle r="9" fill="none" stroke="url(#gold)" stroke-width="2.5"/><circle r="3.5" fill="url(#gold)"/><path d="M0 -8 V8 M-8 0 H8" stroke="url(#gold)" stroke-width="2"/></g><g transform="translate(98 112)"><circle r="13" fill="url(#wheel)"/><circle r="9" fill="none" stroke="url(#gold)" stroke-width="2.5"/><circle r="3.5" fill="url(#gold)"/><path d="M0 -8 V8 M-8 0 H8" stroke="url(#gold)" stroke-width="2"/></g><g transform="translate(162 112)"><circle r="15" fill="url(#wheel)"/><circle r="11" fill="none" stroke="url(#gold)" stroke-width="2.5"/><circle r="3.5" fill="url(#gold)"/><path d="M0 -10 V10 M-10 0 H10" stroke="url(#gold)" stroke-width="2"/></g>
+<rect x="54" y="108" width="110" height="5" rx="2.5" fill="url(#gold)"/>
+<rect x="204" y="100" width="12" height="6" rx="2" fill="#2a303c"/>
+</svg>

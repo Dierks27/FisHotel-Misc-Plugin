@@ -1,0 +1,584 @@
+/**
+ * The theme "Winter lights" (themes/winter-lights/), on its own:
+ *
+ *   1. the manifest: the six places of the brief, each one of core's seven;
+ *   2. every text / background pair in theme.json at least 4.5 : 1,
+ *      computed from theme.css (hex / rgb() only), and the pairs the pages
+ *      use are all listed;
+ *   3. no address but the SVG namespace, no @import, no copy of the draw,
+ *      not the one dropped picture's name; every art piece one file in art/
+ *      at its stated size, named once in theme.css's art list and in the
+ *      README; no layer of the theme above z-index 50;
+ *   4. in a fake browser (tests/dom-stub.js): the places filled from the
+ *      page's own data as text (garland, tree of days, mantel with one
+ *      stocking per contest, train), nothing written as HTML;
+ *   5. reduced motion (and ?rm=1): no snow, no show, no timer left running;
+ *   6. the winner show never covers the name card or [data-ht-keepout]:
+ *      geometry in the fake browser, and in real Chromium when Playwright
+ *      is installed (SKIPPED otherwise);
+ *   7. the real event's words, read from $FHE_FORBIDDEN_WORDS_FILE (kept
+ *      outside the repository): none in the folder (SKIPPED without it).
+ *
+ * Run from the plugin root:
+ *   node includes/sections/events/themes/winter-lights/tests/theme.test.js
+ */
+'use strict';
+
+var fs   = require( 'fs' );
+var os   = require( 'os' );
+var path = require( 'path' );
+
+var DIR    = path.join( __dirname, '..' );
+var EVENTS = path.join( DIR, '..', '..' );
+var dom    = require( path.join( EVENTS, 'tests', 'dom-stub.js' ) );
+var PLACES = [ 'head', 'foot', 'stage-frame', 'card-corner', 'contests', 'days', 'aside' ];
+var DROPPED = 'pi' + 'les';
+var DRAW   = [ 'cyrb' + '128', 'mulberry' + '32' ];
+
+// The art: one file per piece, at this size (the README and theme.css say the same).
+var ART = {
+	'tree': [ 360, 440 ],
+	'fireplace': [ 640, 320 ],
+	'stocking-empty': [ 110, 170 ],
+	'stocking-full': [ 110, 170 ],
+	'snowman': [ 180, 240 ],
+	'santa-hat': [ 120, 96 ],
+	'fish': [ 200, 160 ],
+	'present': [ 140, 110 ],
+	'present-lid': [ 140, 64 ],
+	'train-engine': [ 220, 130 ],
+	'train-car': [ 180, 130 ],
+	'train-gifts': [ 180, 130 ],
+	'train-caboose': [ 170, 130 ],
+	'garland': [ 240, 92 ],
+	'icicles': [ 120, 40 ],
+	'snowflake': [ 48, 48 ],
+	'frost': [ 800, 600 ]
+};
+
+var failures = 0;
+var checks   = 0;
+function ok( label, cond, detail ) {
+	checks++;
+	if ( cond ) {
+		console.log( '  ok   ' + label );
+		return;
+	}
+	failures++;
+	console.log( '  FAIL ' + label + ( detail ? '\n       ' + detail : '' ) );
+}
+function read( f ) {
+	try {
+		return fs.readFileSync( path.join( DIR, f ), 'utf8' );
+	} catch ( e ) {
+		return '';
+	}
+}
+function filesIn( dir, skipTests ) {
+	var out = [];
+	if ( ! fs.existsSync( dir ) ) {
+		return out;
+	}
+	fs.readdirSync( dir ).forEach( function ( name ) {
+		var p = path.join( dir, name );
+		if ( fs.statSync( p ).isDirectory() ) {
+			if ( ! ( skipTests && name === 'tests' ) ) {
+				out = out.concat( filesIn( p, skipTests ) );
+			}
+		} else {
+			out.push( p );
+		}
+	} );
+	return out;
+}
+
+/* ---- colours (the contract's own reading: hex, rgb(), var() chains) ---- */
+function cssVars( css ) {
+	var vars = {};
+	var re   = /(--[\w-]+)\s*:\s*([^;}]+)/g;
+	var m;
+	css = css.replace( /\/\*[\s\S]*?\*\//g, '' );
+	while ( ( m = re.exec( css ) ) ) {
+		vars[ m[ 1 ] ] = m[ 2 ].trim();
+	}
+	return vars;
+}
+function colour( value, vars, depth ) {
+	depth = depth || 0;
+	value = String( value || '' ).trim();
+	var v = /^var\(\s*(--[\w-]+)\s*(?:,\s*(.+))?\)$/.exec( value );
+	if ( v && depth < 10 ) {
+		return vars[ v[ 1 ] ] !== undefined ? colour( vars[ v[ 1 ] ], vars, depth + 1 ) : ( v[ 2 ] ? colour( v[ 2 ], vars, depth + 1 ) : null );
+	}
+	var h = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec( value );
+	if ( h ) {
+		var s = h[ 1 ].length === 3 ? h[ 1 ].replace( /./g, '$&$&' ) : h[ 1 ];
+		return [ parseInt( s.slice( 0, 2 ), 16 ), parseInt( s.slice( 2, 4 ), 16 ), parseInt( s.slice( 4, 6 ), 16 ) ];
+	}
+	var r = /^rgba?\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)\s*(?:[,/]\s*([\d.]+%?))?\s*\)$/i.exec( value );
+	if ( r && ( r[ 4 ] === undefined || parseFloat( r[ 4 ] ) >= ( /%$/.test( r[ 4 ] ) ? 100 : 1 ) ) ) {
+		return [ +r[ 1 ], +r[ 2 ], +r[ 3 ] ];
+	}
+	if ( /^white$/i.test( value ) ) {
+		return [ 255, 255, 255 ];
+	}
+	if ( /^black$/i.test( value ) ) {
+		return [ 0, 0, 0 ];
+	}
+	return null;
+}
+function contrast( a, b ) {
+	function lum( c ) {
+		var l = c.map( function ( x ) {
+			x /= 255;
+			return x <= 0.03928 ? x / 12.92 : Math.pow( ( x + 0.055 ) / 1.055, 2.4 );
+		} );
+		return 0.2126 * l[ 0 ] + 0.7152 * l[ 1 ] + 0.0722 * l[ 2 ];
+	}
+	var x = lum( a );
+	var y = lum( b );
+	return ( Math.max( x, y ) + 0.05 ) / ( Math.min( x, y ) + 0.05 );
+}
+
+/* ---- a page in the fake browser ------------------------------------------ */
+var EVENT = {
+	title: 'Winter Fun',
+	days: [],
+	contests: [
+		{ n: 1, title: 'Photo', url: 'https://shop.test/giveaways/winter-fun/photo/', state: 'decided', from: 1, to: 3, winners: [ '<b>BoldBo</b>' ] },
+		{ n: 2, title: 'Weigh-in', url: 'https://shop.test/giveaways/winter-fun/weigh-in/', state: 'open', from: 4, to: 6, winners: [] },
+		{ n: 3, title: 'Frenzy week', url: 'javascript:alert(1)', state: 'upcoming', from: 7, to: 9, winners: [] },
+		{ n: 4, title: 'Thank-you draw', url: 'https://shop.test/giveaways/winter-fun/thank-you/', state: 'upcoming', from: 10, to: 12, winners: [] }
+	]
+};
+for ( var d = 1; d <= 12; d++ ) {
+	EVENT.days.push( { day: '2031-01-' + ( d < 10 ? '0' : '' ) + d, state: d < 5 ? 'past' : ( 5 === d ? 'today' : 'future' ) } );
+}
+function place( doc, parent, name, n ) {
+	var p = doc.createElement( 'div' );
+	p.className = 'fhe-place';
+	p.setAttribute( 'data-ht-place', name );
+	if ( n !== undefined ) {
+		p.setAttribute( 'data-ht-n', String( n ) );
+	}
+	parent.appendChild( p );
+	return p;
+}
+function page( opts ) {
+	opts = opts || {};
+	var dm  = dom.makeDom( { reduced: !! opts.reduced, width: opts.width || 1280 } );
+	var doc = dm.document;
+	if ( opts.search ) {
+		dm.window.location.search = opts.search;
+	}
+	doc.body.className = 'fhe-theme-winter-lights fhe-ev-page';
+	var ev = doc.createElement( 'div' );
+	ev.className = 'fhe-ev fhe-ev--event';
+	ev.setAttribute( 'data-fhe-event', JSON.stringify( EVENT ) );
+	doc.body.appendChild( ev );
+	var p = {
+		head: place( doc, ev, 'head' ),
+		days: place( doc, ev, 'days', 12 ),
+		contests: place( doc, ev, 'contests', 4 )
+	};
+	var stage = doc.createElement( 'section' );
+	stage.className = 'fhe-stage';
+	ev.appendChild( stage );
+	p[ 'stage-frame' ] = place( doc, stage, 'stage-frame' );
+	var card = doc.createElement( 'div' );
+	card.className = 'fhe-stage__card';
+	card.setAttribute( 'data-ht-keepout', '' );
+	stage.appendChild( card );
+	p[ 'card-corner' ] = place( doc, card, 'card-corner' );
+	var name = doc.createElement( 'p' );
+	name.className = 'fhe-plain__winner';
+	name.setAttribute( 'data-fhe-landed', '' );
+	name.textContent = 'KelpBo';
+	card.appendChild( name );
+	var bar = doc.createElement( 'div' );
+	bar.className = 'fhe-stage__bar';
+	bar.setAttribute( 'data-ht-keepout', '' );
+	stage.appendChild( bar );
+	p.aside = place( doc, ev, 'aside' );
+	p.foot  = place( doc, ev, 'foot' );
+	var m   = JSON.parse( read( 'theme.json' ) || '{}' );
+	dm.window.FHETheme = { id: 'winter-lights', places: m.places || {}, reduced: !! opts.reduced };
+	return { dom: dm, doc: doc, places: p, card: card, name: name, bar: bar };
+}
+function count( root, cls ) {
+	var n = 0;
+	( function walk( e ) {
+		e.childNodes.forEach( function ( c ) {
+			if ( c.nodeType === 1 ) {
+				if ( c.classList.contains( cls ) ) {
+					n++;
+				}
+				walk( c );
+			}
+		} );
+	}( root ) );
+	return n;
+}
+function allText( root ) {
+	var s = '';
+	( function walk( e ) {
+		e.childNodes.forEach( function ( c ) {
+			if ( c.nodeType === 3 ) {
+				s += c.data + '|';
+			} else if ( c.nodeType === 1 ) {
+				walk( c );
+			}
+		} );
+	}( root ) );
+	return s;
+}
+
+async function main() {
+	console.log( '1. the manifest' );
+	var m = null;
+	try {
+		m = JSON.parse( read( 'theme.json' ) );
+	} catch ( e ) {
+		m = null;
+	}
+	ok( 'theme.json reads, id winter-lights, a label', !! m && 'winter-lights' === m.id && typeof m.label === 'string' && '' !== m.label.trim() );
+	m = m || { places: {}, pairs: [] };
+	var want = { head: 'garland', foot: 'train', contests: 'mantel', days: 'day-tree', 'stage-frame': 'window', 'card-corner': 'corner-hats' };
+	var places = m.places || {};
+	ok( 'the six places of the brief', Object.keys( want ).every( function ( k ) { return places[ k ] === want[ k ]; } ), JSON.stringify( places ) );
+	ok( 'every mapped place is one of core\'s seven, and aside stays empty', Object.keys( places ).every( function ( k ) { return PLACES.indexOf( k ) >= 0; } ) && ! places.aside );
+
+	console.log( '2. contrast, from theme.css' );
+	var css  = read( 'theme.css' );
+	var vars = cssVars( css );
+	var pairs = Array.isArray( m.pairs ) ? m.pairs : [];
+	[
+		[ '--fhe-text', '--fhe-bg' ], [ '--fhe-text', '--fhe-panel' ], [ '--fhe-text-2', '--fhe-panel' ], [ '--fhe-text-2', '--fhe-bg' ],
+		[ '--fhe-accent-text', '--fhe-accent' ], [ '--fhe-accent-text', '--fhe-winner' ], [ '--fhe-winner', '--fhe-panel' ], [ '--fhe-winner', '--fhe-panel-2' ],
+		[ '--fhe-winner', '--fhe-bg' ], [ '--fhe-accent', '--fhe-panel' ], [ '--fhe-accent', '--fhe-panel-2' ], [ '--fhe-open', '--fhe-panel' ],
+		[ '--fhe-winner', '--fhe-wl-plate' ], [ '--fhe-accent', '--fhe-wl-plate' ],
+		[ '--fhe-wl-bulb-ink', '--fhe-wl-light-1' ], [ '--fhe-wl-bulb-ink', '--fhe-wl-light-2' ], [ '--fhe-wl-bulb-ink', '--fhe-wl-light-3' ],
+		[ '--fhe-wl-bulb-ink', '--fhe-wl-light-4' ], [ '--fhe-wl-bulb-ink', '--fhe-wl-light-5' ], [ '--fhe-wl-bulb-ink', '--fhe-wl-light-6' ],
+		[ '--fhe-text', '--fhe-wl-glass' ], [ '--fhe-wl-tag-ink', '--fhe-wl-tag' ], [ '--fhe-wl-tag-win', '--fhe-wl-tag' ],
+		[ '--fhe-wl-on-ink', '--fhe-wl-on' ], [ '--fhe-wl-sign-ink', '--fhe-wl-sign' ]
+	].forEach( function ( p ) {
+		ok( 'pairs list ' + p[ 0 ] + ' on ' + p[ 1 ], pairs.some( function ( q ) { return q[ 0 ] === p[ 0 ] && q[ 1 ] === p[ 1 ]; } ) );
+	} );
+	pairs.forEach( function ( p ) {
+		var a = colour( vars[ p[ 0 ] ], vars );
+		var b = colour( vars[ p[ 1 ] ], vars );
+		var r = a && b ? contrast( a, b ) : 0;
+		ok( p[ 0 ] + ' on ' + p[ 1 ] + ' at least 4.5 : 1 (' + r.toFixed( 2 ) + ')', r >= 4.5, ( vars[ p[ 0 ] ] || 'unset' ) + ' / ' + ( vars[ p[ 1 ] ] || 'unset' ) );
+	} );
+
+	console.log( '3. files, art, layers' );
+	var files = filesIn( DIR, true );
+	files.forEach( function ( f ) {
+		var t    = fs.readFileSync( f, 'utf8' );
+		var urls = ( t.match( /https?:\/\/[^\s'")]+/g ) || [] ).filter( function ( u ) { return u !== 'http://www.w3.org/2000/svg'; } );
+		var rel  = path.relative( DIR, f );
+		ok( rel + ': no address but the SVG namespace, no @import, no copy of the draw', 0 === urls.length && t.indexOf( '@import' ) < 0 && ! DRAW.some( function ( w ) { return t.indexOf( w ) >= 0; } ), urls.join( ' ' ) );
+		ok( rel + ': not the dropped picture', t.toLowerCase().indexOf( DROPPED ) < 0 );
+	} );
+	var readme = read( 'README.md' );
+	var svgs   = fs.existsSync( path.join( DIR, 'art' ) ) ? fs.readdirSync( path.join( DIR, 'art' ) ) : [];
+	ok( 'art/ holds exactly the ' + Object.keys( ART ).length + ' pieces, one .svg each', svgs.length === Object.keys( ART ).length && Object.keys( ART ).every( function ( k ) { return svgs.indexOf( k + '.svg' ) >= 0; } ), svgs.join( ' ' ) );
+	Object.keys( ART ).forEach( function ( k ) {
+		var s  = read( 'art/' + k + '.svg' );
+		var wh = ART[ k ];
+		var head = ( /<svg[^>]*>/.exec( s ) || [ '' ] )[ 0 ];
+		ok( 'art/' + k + '.svg is ' + wh[ 0 ] + ' x ' + wh[ 1 ], head.indexOf( 'width="' + wh[ 0 ] + '"' ) >= 0 && head.indexOf( 'height="' + wh[ 1 ] + '"' ) >= 0 && /xmlns="http:\/\/www\.w3\.org\/2000\/svg"/.test( head ) );
+		var lines = css.split( '\n' ).filter( function ( l ) { return l.indexOf( 'url(art/' + k + '.svg)' ) >= 0; } );
+		ok( 'theme.css names art/' + k + '.svg once, with its shape', 1 === lines.length && lines[ 0 ].indexOf( 'aspect-ratio: ' + wh[ 0 ] + ' / ' + wh[ 1 ] ) >= 0, lines.join( ' // ' ) );
+		ok( 'the README lists art/' + k + '.svg at ' + wh[ 0 ] + ' × ' + wh[ 1 ], new RegExp( '`art/' + k + '\\.svg`\\s*\\|\\s*' + wh[ 0 ] + ' × ' + wh[ 1 ] ).test( readme ) );
+	} );
+	var dressCss = filesIn( path.join( DIR, 'dress' ), false ).map( function ( f ) { return fs.readFileSync( f, 'utf8' ); } ).join( '\n' );
+	var zs = ( ( css + '\n' + dressCss ).match( /z-index\s*:\s*-?\d+/g ) || [] ).map( function ( z ) { return parseInt( z.replace( /\D+(-?\d+)$/, '$1' ), 10 ); } );
+	ok( 'no layer of the theme above z-index 50 (' + zs.join( ', ' ) + ')', zs.length > 0 && zs.every( function ( z ) { return z <= 50; } ) );
+	ok( 'the dress for the Lobby Board is in place', fs.existsSync( path.join( DIR, 'dress', 'lobby-board.css' ) ) );
+	ok( 'reduced motion in the CSS: a prefers-reduced-motion block and the ?rm=1 class', /@media\s*\(prefers-reduced-motion:\s*reduce\)/.test( css ) && css.indexOf( '.fhe-wl-calm' ) >= 0 );
+	var js = read( 'theme.js' );
+	ok( 'theme.js never watches the whole page (no observer on body or document)', ! /\.observe\(\s*(document|doc\b|doc\.body|document\.body|doc\.documentElement)/.test( js ) );
+	ok( 'theme.js writes no HTML (no innerHTML / insertAdjacentHTML / outerHTML)', js !== '' && ! /innerHTML|insertAdjacentHTML|outerHTML|document\.write/.test( js ) );
+	ok( 'theme.js reads no record and makes no request', js !== '' && ! /fetch\(|XMLHttpRequest|sendBeacon|WebSocket|EventSource|import\(/.test( js ) );
+
+	console.log( '4. the places, filled from the page\'s own data, as text' );
+	var A = page();
+	try {
+		A.dom.load( path.join( DIR, 'theme.js' ) );
+	} catch ( e ) {
+		ok( 'theme.js runs in the fake browser', false, e && e.stack );
+	}
+	var api = A.dom.window.FHEWinterLights;
+	ok( 'theme.js runs and gives its small API', !! api && typeof api.keepAlpha === 'function' );
+	ok( 'head: a garland with lights', count( A.places.head, 'fhe-wl-bulb' ) >= 6 );
+	ok( 'days: the tree holds one ornament per day (12)', 12 === count( A.places.days, 'fhe-wl-orn' ) && 1 === count( A.places.days, 'fhe-wl-art--tree' ) );
+	ok( 'days: today\'s ornament is marked, the past lit, the future glass', 1 === count( A.places.days, 'is-today' ) && 4 === count( A.places.days, 'is-past' ) && 7 === count( A.places.days, 'is-future' ) );
+	ok( 'contests: the mantel holds one stocking per contest (4)', 4 === count( A.places.contests, 'fhe-wl-sock' ) && 1 === count( A.places.contests, 'fhe-wl-art--fireplace' ) );
+	var ct = allText( A.places.contests );
+	ok( 'contests: the tags name each contest and the winner, as text', [ 'Photo', 'Weigh-in', 'Frenzy week', 'Thank-you draw', '<b>BoldBo</b>' ].every( function ( s ) { return ct.indexOf( s ) >= 0; } ), ct );
+	var links = A.dom.elementsByTag( A.places.contests, 'a' );
+	ok( 'contests: a tag links to its contest, never to a script address', links.length === 3 && links.every( function ( a ) { return /^https:\/\/shop\.test\//.test( a.getAttribute( 'href' ) ); } ), links.map( function ( a ) { return a.getAttribute( 'href' ); } ).join( ' ' ) );
+	ok( 'contests: the full one is the finished contest, the one on now glows', 1 === count( A.places.contests, 'is-decided' ) && 1 === count( A.places.contests, 'is-open' ) );
+	ok( 'foot: a toy train', count( A.places.foot, 'fhe-wl-art--train-engine' ) === 1 );
+	ok( 'stage-frame: the window (frost and icicles)', count( A.places[ 'stage-frame' ], 'fhe-wl-art--frost' ) >= 1 && count( A.places[ 'stage-frame' ], 'fhe-wl-art--icicles' ) === 1 );
+	ok( 'card-corner: a Santa hat', 1 === count( A.places[ 'card-corner' ], 'fhe-wl-art--santa-hat' ) );
+	ok( 'aside stays empty', 0 === A.places.aside.childNodes.length );
+	ok( 'nothing written as HTML', 0 === A.dom.innerHTMLWrites.length, A.dom.innerHTMLWrites.join( ' | ' ) );
+	ok( 'the snow is falling (a canvas, a frame queued)', 1 === count( A.doc.body, 'fhe-wl-snow' ) && A.dom.pending() > 0 );
+	ok( 'the snow sits under the page (z-index below 0 in theme.css)', /\.fhe-wl-snow\s*\{[^}]*z-index:\s*-1/.test( css ) );
+
+	console.log( '5. reduced motion and ?rm=1: nothing moves' );
+	[ { reduced: true, label: 'prefers-reduced-motion' }, { search: '?rm=1', label: '?rm=1' } ].forEach( function ( o ) {
+		var R = page( o );
+		R.dom.load( path.join( DIR, 'theme.js' ) );
+		ok( o.label + ': the page is marked calm', R.doc.body.classList.contains( 'fhe-wl-calm' ) );
+		ok( o.label + ': no snow', 0 === count( R.doc.body, 'fhe-wl-snow' ) );
+		ok( o.label + ': the places are still dressed', 12 === count( R.places.days, 'fhe-wl-orn' ) && 4 === count( R.places.contests, 'fhe-wl-sock' ) );
+		R.dom.window.FHEStage = undefined;
+		R.doc.dispatchEvent( new R.dom.window.CustomEvent( 'fh:moment', { detail: { kind: 'winner', name: 'KelpBo', card: R.name, big: true } } ) );
+		ok( o.label + ': a winner moment plays no show', 0 === count( R.doc.body, 'fhe-wl-show' ) );
+		ok( o.label + ': no timer or frame left running', 0 === R.dom.pending(), 'pending ' + R.dom.pending() );
+	} );
+
+	console.log( '6. the winner show keeps out of the name card and the controls' );
+	var G = page( { width: 1280 } );
+	G.dom.load( path.join( DIR, 'theme.js' ) );
+	var win = G.dom.window;
+	win.innerWidth  = 1280;
+	win.innerHeight = 800;
+	var R1 = { left: 340, top: 200, right: 940, bottom: 520, width: 600, height: 320, x: 340, y: 200 };
+	var R2 = { left: 500, top: 540, right: 780, bottom: 590, width: 280, height: 50, x: 500, y: 540 };
+	G.card.getBoundingClientRect = function () { return R1; };
+	G.name.getBoundingClientRect = function () { return { left: 400, top: 320, right: 880, bottom: 380, width: 480, height: 60, x: 400, y: 320 }; };
+	G.bar.getBoundingClientRect  = function () { return R2; };
+	var before = G.name.textContent;
+	G.doc.dispatchEvent( new win.CustomEvent( 'fh:moment', { detail: { kind: 'winner', name: 'KelpBo', card: G.name, big: true } } ) );
+	var layer = null;
+	G.doc.body.children.forEach( function ( c ) {
+		if ( c.classList.contains( 'fhe-wl-show' ) ) {
+			layer = c;
+		}
+	} );
+	ok( 'a winner moment plays the show on one layer', !! layer );
+	ok( 'the show copies the name as text only', allText( layer || G.doc.body ).indexOf( 'KelpBo' ) >= 0 && 0 === G.dom.innerHTMLWrites.length );
+	var gapi   = win.FHEWinterLights;
+	var guards = gapi ? gapi.guarded( G.name ) : [];
+	ok( 'the guarded places: the whole card around the name and the bar', guards.length === 2 );
+	var inside = 0;
+	var tried  = 0;
+	for ( var i = 0; i < 400; i++ ) {
+		var gr = guards[ i % Math.max( 1, guards.length ) ] || R1;
+		var x  = gr.left + ( ( i * 37 ) % 100 ) / 100 * gr.width;
+		var y  = gr.top + ( ( i * 53 ) % 100 ) / 100 * gr.height;
+		tried++;
+		if ( gapi && gapi.keepAlpha( x, y, guards, 10 ) > 0 ) {
+			inside++;
+		}
+	}
+	ok( 'a spark is never drawn on a guarded place (' + tried + ' points inside: ' + inside + ' would draw)', !! gapi && 0 === inside );
+	ok( 'nor so close that its own size reaches one (a 10 px flake 9 px away is not drawn)', !! gapi && 0 === gapi.keepAlpha( R1.left - 9, R1.top + 50, guards, 10 ) );
+	ok( 'a spark well away from them is drawn', !! gapi && gapi.keepAlpha( 40, 40, guards, 10 ) > 0 );
+	// Every piece of the show over a guarded place is hidden; one clear of them is not.
+	var pieces = [];
+	( function walk( e ) {
+		e.children.forEach( function ( c ) {
+			if ( /fhe-wl-(toss|cheer)\b/.test( c.className ) ) {
+				pieces.push( c );
+			}
+			walk( c );
+		} );
+	}( layer || G.doc.body ) );
+	ok( 'the show has hats, the snowman, the present and the train', pieces.length >= 7, pieces.length + ' pieces' );
+	pieces.forEach( function ( p, k ) {
+		var over = 0 === k % 2;
+		p.getBoundingClientRect = over ? function () { return { left: 600, top: 400, right: 700, bottom: 480, width: 100, height: 80 }; } : function () { return { left: 10, top: 700, right: 110, bottom: 790, width: 100, height: 90 }; };
+	} );
+	await G.dom.run( 200 );
+	var wrong = pieces.filter( function ( p, k ) { return ( 0 === k % 2 ) !== p.classList.contains( 'is-hidden' ); } );
+	ok( 'each piece over the card or the bar fades out, each clear one stays', 0 === wrong.length && pieces.length > 0, wrong.length + ' wrong' );
+	ok( 'the name card is untouched', G.name.textContent === before && 1 === G.dom.moments.length );
+	await G.dom.run( 6000 );
+	ok( 'the show ends by itself', 0 === count( G.doc.body, 'fhe-wl-show' ) );
+	G.doc.dispatchEvent( new win.CustomEvent( 'fh:moment', { detail: { kind: 'winner', name: 'KelpBo', card: G.name, big: false } } ) );
+	G.doc.dispatchEvent( new win.CustomEvent( 'fh:moment', { detail: { kind: 'clear' } } ) );
+	ok( 'clear stops a show at once', 0 === count( G.doc.body, 'fhe-wl-show' ) );
+
+	await chromium();
+
+	console.log( '7. the real event\'s words' );
+	var wordsFile = process.env.FHE_FORBIDDEN_WORDS_FILE || '';
+	if ( ! wordsFile || ! fs.existsSync( wordsFile ) ) {
+		console.log( '  SKIPPED (set FHE_FORBIDDEN_WORDS_FILE to the words file kept outside the repository)' );
+	} else {
+		var words = fs.readFileSync( wordsFile, 'utf8' ).split( /\r?\n/ ).map( function ( w ) { return w.trim(); } ).filter( Boolean );
+		var found = [];
+		filesIn( DIR, false ).forEach( function ( f ) {
+			var t = fs.readFileSync( f, 'utf8' ).toLowerCase();
+			words.forEach( function ( w ) {
+				if ( t.indexOf( w.toLowerCase() ) >= 0 ) {
+					found.push( path.relative( DIR, f ) + ': ' + w );
+				}
+			} );
+		} );
+		ok( 'none in the ' + filesIn( DIR, false ).length + ' files of the folder', 0 === found.length, found.join( '; ' ) );
+	}
+
+	console.log( '\n' + ( failures ? failures + ' of ' + checks + ' checks FAILED' : 'All ' + checks + ' checks passed' ) );
+	process.exit( failures ? 1 : 0 );
+}
+
+/* ---- real Chromium: the show over a real page, frame by frame ------------ */
+async function chromium() {
+	console.log( '6b. in real Chromium (Playwright)' );
+	var pw = null;
+	try {
+		pw = require( 'playwright' );
+	} catch ( e ) {
+		pw = null;
+	}
+	if ( ! pw ) {
+		console.log( '  SKIPPED (Playwright is not installed)' );
+		return;
+	}
+	var browser = null;
+	try {
+		browser = await pw.chromium.launch();
+	} catch ( e ) {
+		console.log( '  SKIPPED (Chromium would not start: ' + String( e && e.message ).split( '\n' )[ 0 ] + ')' );
+		return;
+	}
+	var tmp  = fs.mkdtempSync( path.join( os.tmpdir(), 'fhe-wl-' ) );
+	var html = path.join( tmp, 'page.html' );
+	var u    = function ( f ) { return 'file://' + f; };
+	var m    = JSON.parse( read( 'theme.json' ) );
+	fs.writeFileSync( html, '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
+		+ '<link rel="stylesheet" href="' + u( path.join( EVENTS, 'core', 'css', 'event.css' ) ) + '">'
+		+ '<link rel="stylesheet" href="' + u( path.join( EVENTS, 'core', 'css', 'stage.css' ) ) + '">'
+		+ '<link rel="stylesheet" href="' + u( path.join( DIR, 'theme.css' ) ) + '"></head>'
+		+ '<body class="fhe-theme-winter-lights fhe-ev-page"><main class="fhe-ev-main"><div class="fhe-ev fhe-ev--contest"><div class="fhe-place" data-ht-place="head"></div>'
+		+ '<header class="fhe-ev-panel"><h1 class="fhe-ev-title">Thank-you draw</h1></header>'
+		+ '<section class="fhe-stage" id="watch"><div class="fhe-place" data-ht-place="stage-frame"></div><div class="fhe-stage__card" data-ht-keepout><div class="fhe-place" data-ht-place="card-corner"></div>'
+		+ '<div class="fhe-stage__show fhe-style-plain"><p class="fhe-plain__title">The winner</p><p class="fhe-plain__winner" data-fhe-landed>KelpBo the Great</p></div></div>'
+		+ '<p class="fhe-stage__status">Drawn on 01-10-31.</p><div class="fhe-stage__bar" data-ht-keepout><button class="fhe-btn">Watch the reveal again</button></div></section>'
+		+ '<div class="fhe-place" data-ht-place="foot"></div></div></main>'
+		+ '<script>window.FHETheme={"id":"winter-lights","places":' + JSON.stringify( m.places ) + ',"reduced":false};</script>'
+		+ '<script src="' + u( path.join( DIR, 'theme.js' ) ) + '"></script></body></html>' );
+	var outside = 0;
+	var results = [];
+	try {
+		var sizes = [ { width: 1280, height: 800, label: 'desktop' }, { width: 390, height: 844, label: 'phone 390' } ];
+		for ( var s = 0; s < sizes.length; s++ ) {
+			var ctx  = await browser.newContext( { viewport: { width: sizes[ s ].width, height: sizes[ s ].height } } );
+			var pg   = await ctx.newPage();
+			var errs = [];
+			pg.on( 'pageerror', function ( e ) { errs.push( String( e ) ); } );
+			await pg.route( '**/*', function ( route ) {
+				if ( /^file:\/\//.test( route.request().url() ) ) {
+					return route.continue();
+				}
+				outside++;
+				return route.abort();
+			} );
+			await pg.goto( u( html ) );
+			await pg.waitForTimeout( 150 );
+			var r = await pg.evaluate( function () {
+				return new Promise( function ( done ) {
+					var name = document.querySelector( '.fhe-plain__winner' );
+					document.dispatchEvent( new CustomEvent( 'fh:moment', { detail: { kind: 'winner', name: name.textContent, card: name, big: true } } ) );
+					var frames = 0;
+					var bad    = [];
+					var shown  = 0;
+					function guards() {
+						var out = [];
+						document.querySelectorAll( '[data-ht-keepout]' ).forEach( function ( k ) { out.push( k.getBoundingClientRect() ); } );
+						return out;
+					}
+					function over( a, b ) {
+						return a.right > b.left && a.left < b.right && a.bottom > b.top && a.top < b.bottom;
+					}
+					function step() {
+						frames++;
+						var layer = document.querySelector( '.fhe-wl-show' );
+						if ( layer ) {
+							shown++;
+							var g = guards();
+							layer.querySelectorAll( '.fhe-wl-toss, .fhe-wl-cheer' ).forEach( function ( p ) {
+								var o = parseFloat( getComputedStyle( p ).opacity );
+								if ( o > 0.05 && ! p.classList.contains( 'is-hidden' ) && g.some( function ( b ) { return over( p.getBoundingClientRect(), b ); } ) ) {
+									bad.push( 'piece ' + p.className + ' over a guarded place at frame ' + frames );
+								}
+							} );
+							var cv = layer.querySelector( 'canvas' );
+							if ( cv && 0 === frames % 4 ) {
+								var cx  = cv.getContext( '2d' );
+								var res = cv.width / window.innerWidth;
+								g.forEach( function ( b ) {
+									var x0 = Math.max( 0, Math.floor( b.left * res ) ), y0 = Math.max( 0, Math.floor( b.top * res ) );
+									var x1 = Math.min( cv.width, Math.ceil( b.right * res ) ), y1 = Math.min( cv.height, Math.ceil( b.bottom * res ) );
+									if ( x1 <= x0 || y1 <= y0 ) {
+										return;
+									}
+									var px = cx.getImageData( x0, y0, x1 - x0, y1 - y0 ).data;
+									for ( var i = 3; i < px.length; i += 4 ) {
+										if ( px[ i ] > 0 ) {
+											bad.push( 'a spark drawn on a guarded place at frame ' + frames );
+											break;
+										}
+									}
+								} );
+							}
+						}
+						var z = layer ? parseInt( getComputedStyle( layer ).zIndex, 10 ) : 0;
+						if ( z > 50 ) {
+							bad.push( 'layer z-index ' + z );
+						}
+						if ( frames < 200 ) {
+							requestAnimationFrame( step );
+						} else {
+							done( { frames: frames, shown: shown, bad: bad.slice( 0, 5 ), nbad: bad.length } );
+						}
+					}
+					requestAnimationFrame( step );
+				} );
+			} );
+			r.errs = errs;
+			results.push( [ sizes[ s ].label, r ] );
+			await ctx.close();
+		}
+		var rctx = await browser.newContext( { viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' } );
+		var rp   = await rctx.newPage();
+		await rp.route( '**/*', function ( route ) {
+			if ( /^file:\/\//.test( route.request().url() ) ) {
+				return route.continue();
+			}
+			outside++;
+			return route.abort();
+		} );
+		await rp.goto( u( html ) );
+		await rp.waitForTimeout( 150 );
+		var still = await rp.evaluate( function () {
+			var name = document.querySelector( '.fhe-plain__winner' );
+			document.dispatchEvent( new CustomEvent( 'fh:moment', { detail: { kind: 'winner', name: name.textContent, card: name, big: true } } ) );
+			var moving = document.getAnimations().filter( function ( a ) { return 'running' === a.playState; } ).length;
+			return { snow: document.querySelectorAll( '.fhe-wl-snow' ).length, show: document.querySelectorAll( '.fhe-wl-show' ).length, moving: moving };
+		} );
+		await rctx.close();
+		results.forEach( function ( x ) {
+			ok( 'Chromium ' + x[ 0 ] + ': the show played (' + x[ 1 ].shown + ' of ' + x[ 1 ].frames + ' frames) and never covered a guarded place', x[ 1 ].shown > 20 && 0 === x[ 1 ].nbad, x[ 1 ].bad.join( '; ' ) );
+			ok( 'Chromium ' + x[ 0 ] + ': no page error', 0 === x[ 1 ].errs.length, x[ 1 ].errs.join( '; ' ) );
+		} );
+		ok( 'Chromium reduced motion: no snow, no show, nothing animating', 0 === still.snow && 0 === still.show && 0 === still.moving, JSON.stringify( still ) );
+		ok( 'Chromium: no request left the machine (' + outside + ' blocked)', 0 === outside );
+	} catch ( e ) {
+		ok( 'Chromium run', false, e && e.stack );
+	} finally {
+		await browser.close();
+		fs.rmSync( tmp, { recursive: true, force: true } );
+	}
+}
+
+main().catch( function ( e ) {
+	console.log( '  FAIL the test itself threw: ' + ( e && e.stack ? e.stack : e ) );
+	process.exit( 1 );
+} );

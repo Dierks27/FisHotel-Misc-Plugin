@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 240" width="180" height="240">
+<!-- Snowman in a Santa hat and a scarf. House style: no outlines, light from the top left, soft shading, one highlight per part. -->
+<defs>
+<radialGradient id="snow" cx=".34" cy=".3" r=".78"><stop offset="0" stop-color="#ffffff"/><stop offset=".55" stop-color="#eef5fd"/><stop offset=".85" stop-color="#cfe0f2"/><stop offset="1" stop-color="#a9c3df"/></radialGradient>
+<linearGradient id="red" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff5a6b"/><stop offset=".5" stop-color="#d4243a"/><stop offset="1" stop-color="#8c1022"/></linearGradient>
+<linearGradient id="green" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4cc07e"/><stop offset=".55" stop-color="#1f8a52"/><stop offset="1" stop-color="#0d4f2e"/></linearGradient>
+<radialGradient id="fur" cx=".32" cy=".28" r=".85"><stop offset="0" stop-color="#ffffff"/><stop offset=".6" stop-color="#eef4fb"/><stop offset="1" stop-color="#bccfe4"/></radialGradient>
+<linearGradient id="carrot" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffb25c"/><stop offset="1" stop-color="#e5671a"/></linearGradient>
+<radialGradient id="coal" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#5a6478"/><stop offset="1" stop-color="#151a24"/></radialGradient>
+</defs>
+<ellipse cx="90" cy="228" rx="66" ry="9" fill="#0a1630" opacity=".28"/>
+<!-- arms -->
+<path d="M50 132 L16 104 M28 114 L16 120 M24 110 L20 96" stroke="#6b4428" stroke-width="5" stroke-linecap="round" fill="none"/>
+<path d="M130 132 L164 104 M152 114 L164 120 M156 110 L160 96" stroke="#6b4428" stroke-width="5" stroke-linecap="round" fill="none"/>
+<g transform="translate(12 96) rotate(-28)"><path d="M-8 10 C-11 -3 -8 -13 0 -13 C7 -13 9 -6 8 1 L12 -3 C15 -5 17 -1 14 3 L9 10 Z" fill="url(#red)"/><rect x="-9" y="8" width="19" height="7" rx="3" fill="url(#fur)"/></g>
+<g transform="translate(168 96) rotate(28) scale(-1 1)"><path d="M-8 10 C-11 -3 -8 -13 0 -13 C7 -13 9 -6 8 1 L12 -3 C15 -5 17 -1 14 3 L9 10 Z" fill="url(#green)"/><rect x="-9" y="8" width="19" height="7" rx="3" fill="url(#fur)"/></g>
+<!-- body -->
+<circle cx="90" cy="180" r="48" fill="url(#snow)"/>
+<circle cx="90" cy="122" r="35" fill="url(#snow)"/>
+<circle cx="90" cy="70" r="29" fill="url(#snow)"/>
+<ellipse cx="76" cy="160" rx="13" ry="8" fill="#ffffff" opacity=".85"/>
+<ellipse cx="79" cy="108" rx="9" ry="6" fill="#ffffff" opacity=".85"/>
+<!-- buttons -->
+<circle cx="90" cy="116" r="4" fill="url(#coal)"/><circle cx="90" cy="132" r="4" fill="url(#coal)"/><circle cx="90" cy="168" r="4.5" fill="url(#coal)"/><circle cx="90" cy="186" r="4.5" fill="url(#coal)"/>
+<!-- face -->
+<circle cx="80" cy="65" r="3.8" fill="url(#coal)"/><circle cx="100" cy="65" r="3.8" fill="url(#coal)"/>
+<circle cx="79" cy="63.8" r="1.1" fill="#fff"/><circle cx="99" cy="63.8" r="1.1" fill="#fff"/>
+<path d="M90 72 L114 78 L90 79 Z" fill="url(#carrot)"/>
+<path d="M79 82 Q90 91 101 82" stroke="#1d2633" stroke-width="3" fill="none" stroke-linecap="round"/>
+<circle cx="73" cy="76" r="4.5" fill="#ff7a8a" opacity=".45"/><circle cx="107" cy="76" r="4.5" fill="#ff7a8a" opacity=".45"/>
+<!-- scarf -->
+<path d="M62 94 C78 103 102 103 118 94 L120 105 C102 114 78 114 60 105 Z" fill="url(#red)"/>
+<path d="M68 99 l3 10 M80 102 l2 10 M96 102 l-1 10 M108 99 l-2 10" stroke="#ffffff" stroke-width="3" opacity=".9"/>
+<path d="M100 106 L110 142 L96 141 L92 108 Z" fill="url(#red)"/>
+<path d="M98 122 l10 -1 M100 132 l10 -1" stroke="#ffffff" stroke-width="3" opacity=".9"/>
+<!-- Santa hat -->
+<g transform="translate(50 6) scale(.72)">
+<path d="M14 74 C16 46 32 20 60 12 C80 7 97 14 104 30 C107 38 106 48 101 58 C97 47 90 41 82 41 C71 41 68 56 72 74 Z" fill="url(#red)"/>
+<path d="M27 64 C31 44 43 27 59 20 C50 31 43 46 41 64 Z" fill="#ffffff" opacity=".24"/>
+<circle cx="101" cy="62" r="12.5" fill="url(#fur)"/>
+<rect x="5" y="66" width="80" height="22" rx="11" fill="url(#fur)"/>
+</g>
+</svg>
