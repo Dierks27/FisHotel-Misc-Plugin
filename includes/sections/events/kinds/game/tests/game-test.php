@@ -141,7 +141,7 @@ check( 'clean(): a game of the list, the how line one line', array() === $fh_cl[
 $fh_cl = $fh_k->clean( array( 'game' => 'finale', 'how' => '' ), array(), false );
 check( 'clean(): a drawing is not a game (refused in words); an empty how line takes the default', 1 === count( $fh_cl['errors'] ) && '' === $fh_cl['settings']['game'] && 'Top score, checked against a forum screenshot' === $fh_cl['settings']['how'], json_encode( $fh_cl ) );
 $fh_cl = $fh_k->clean( array(), array(), false );
-check( 'clean() with nothing posted: the first game and the default how line', array() === $fh_cl['errors'] && 'frenzy' === $fh_cl['settings']['game'] && 'Top score, checked against a forum screenshot' === $fh_cl['settings']['how'], json_encode( $fh_cl ) );
+check( 'clean() with nothing posted: no game (never a default) and the default how line', array() === $fh_cl['errors'] && '' === $fh_cl['settings']['game'] && 'Top score, checked against a forum screenshot' === $fh_cl['settings']['how'], json_encode( $fh_cl ) );
 add_filter(
 	'fhe_events',
 	function ( $all ) {
@@ -167,8 +167,9 @@ $fh_cid = fh_add_contest(
 		'closes_at'    => '2031-01-07 21:00',
 		'announce_on'  => '2031-01-08',
 		'settings'     => array(
-			'game' => 'frenzy',
-			'how'  => 'Top score, checked against a forum screenshot',
+			'game'     => 'frenzy',
+			'how'      => 'Top score, checked against a forum screenshot',
+			'saved_at' => '2030-12-20T18:00:00Z', // Saved before the closing time (the guard-test covers the other case).
 		),
 	)
 );
@@ -266,7 +267,7 @@ $fh_cid_open = fh_add_contest(
 		'short'     => 'later-race',
 		'from'      => '2031-03-01',
 		'closes_at' => '2031-03-03 21:00',
-		'settings'  => array( 'game' => 'reef-race', 'how' => 'x' ),
+		'settings'  => array( 'game' => 'reef-race', 'how' => 'x', 'saved_at' => '2030-12-20T18:00:00Z' ),
 	)
 );
 Store::set_open( 'reef-race', false );
@@ -326,7 +327,7 @@ $fh_cid2 = fh_add_contest(
 		'short'     => 'tank-dash',
 		'from'      => '2031-01-05',
 		'closes_at' => '2031-01-07 21:00',
-		'settings'  => array( 'game' => 'tank-dash', 'how' => 'Top score' ),
+		'settings'  => array( 'game' => 'tank-dash', 'how' => 'Top score', 'saved_at' => '2030-12-20T18:00:00Z' ),
 	)
 );
 foreach ( array( 'Ana' => 10, 'Ben' => 20, 'Cy' => 30, 'Di' => 40, 'Ed' => 50, 'Flo' => 60 ) as $fh_n => $fh_s ) {
@@ -369,7 +370,7 @@ $fh_cid3 = fh_add_contest(
 		'short'     => 'frenzy-rematch',
 		'from'      => '2031-02-01',
 		'closes_at' => '2031-02-03 21:00',
-		'settings'  => array( 'game' => 'frenzy', 'how' => 'Top score' ),
+		'settings'  => array( 'game' => 'frenzy', 'how' => 'Top score', 'saved_at' => '2030-12-20T18:00:00Z' ),
 	)
 );
 $fh_c3    = Contest_Store::contest( $fh_cid3 );
@@ -389,7 +390,7 @@ fh_g_score( 'frenzy', 'Practice', 10, '2031-01-21 10:00:00' );
 fh_g_score( 'frenzy', 'Racer', 50, '2031-02-01 10:00:00' );
 $fh_st3 = Contest_Store::state( $fh_cid3, Clock::at( '2031-02-02 10:00' ) );
 $fh_sf  = fh_g_act( $fh_k->actions( $fh_c3, $fh_st3, fh_g_ctx( '2031-02-02 10:00' ) ), 'start_fresh' );
-check( 'while open, Start fresh says that rounds of the contest go too', 'open' === $fh_st3['phase'] && is_array( $fh_sf ) && false !== strpos( $fh_sf['confirm'], '1 played since the contest opened' ), json_encode( $fh_sf ) );
+check( 'while open, after a round inside the contest\'s time: no Start fresh (those rounds count)', 'open' === $fh_st3['phase'] && null === $fh_sf, json_encode( $fh_sf ) );
 $fh_r = Contest_Store::run_act( $fh_cid3, 'start_fresh', array(), fh_g_ctx( '2031-02-04 10:00' ) );
 check( 'Start fresh after the closing time is refused', '' !== $fh_r['error'] && 2 === (int) $wpdb->get_var( "SELECT COUNT(*) FROM wp_fhe_scores WHERE event = 'frenzy'" ) );
 
@@ -414,7 +415,7 @@ $fh_cid4 = fh_add_contest(
 		'short'     => 'big-game',
 		'from'      => '2031-01-05',
 		'closes_at' => '2031-01-07 21:00',
-		'settings'  => array( 'game' => 'big-game', 'how' => 'Top score' ),
+		'settings'  => array( 'game' => 'big-game', 'how' => 'Top score', 'saved_at' => '2030-12-20T18:00:00Z' ),
 	)
 );
 $fh_t0 = microtime( true );
