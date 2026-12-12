@@ -4256,8 +4256,9 @@ saved — try again"; the others still go through, and a write that went
 in before the failure is read again and counted as set). A group set to
 a day after today that holds fish for customers' orders (while reserving
 is on, `Reserve_Shop::counts_with_holds()`) is set and named under "Look
-again: Invented Wrasse, tank 221 holds fish for order #4501, #4502, which
-now wait for 12-16-26 — Undo it from History if that was not meant."
+again — these hold fish for customers' orders, which now wait for
+12-16-26: Invented Wrasse, tank 221 (order #4501, #4502). Undo one from
+History if that was not meant."
 Each list names 20 groups (`Admin::BULK_LIST`), then "… and N more"; with
 nothing set the message starts "Nothing changed:". Over 500 ticked the
 bar says "501 ticked — at most 500 at a time" and Set stays off. When a

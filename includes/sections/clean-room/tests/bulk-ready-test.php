@@ -474,7 +474,7 @@ $held = array(
 	$c3 => array( 'qty' => 0, 'orders' => array() ),
 );
 $hd = Admin::stays_ready( $c, array( $c2, $c3 ), '2026-12-16', $base, $today, $on, $held );
-check_same( 'a group holding fish for orders, its day moved after today: set, and named under "Look again" with the orders', array( 2, 'Ready to ship day 12-16-26 set for 2 fish groups. Look again: Invented Fix Wrasse, tank 221 holds fish for order #4501, #4502, which now wait for 12-16-26 — Undo it from History if that was not meant.' ), array( $hd['set'], $hd['message'] ) );
+check_same( 'a group holding fish for orders, its day moved after today: set, and named under "Look again" with the orders', array( 2, 'Ready to ship day 12-16-26 set for 2 fish groups. Look again — these hold fish for customers\' orders, which now wait for 12-16-26: Invented Fix Wrasse, tank 221 (order #4501, #4502). Undo one from History if that was not meant.' ), array( $hd['set'], $hd['message'] ) );
 $hd2 = Admin::stays_ready( $c, array( $c2 ), '2026-12-03', $base, $today, $on, $held );
 check( '… a day of today or earlier: no "Look again"', 1 === $hd2['set'] && false === strpos( $hd2['message'], 'Look again' ), $hd2['message'] );
 

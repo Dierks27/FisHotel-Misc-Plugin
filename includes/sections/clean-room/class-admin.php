@@ -1849,17 +1849,17 @@ class Admin {
 			}
 		}
 		if ( $watch ) {
-			$us       = Dates::us( $date );
-			$message .= ' ' . __( 'Look again:', 'fishotel-misc-plugin' ) . ' ' . rtrim(
+			/* translators: %s: the Ready to ship day (12-16-26) */
+			$message .= ' ' . sprintf( __( 'Look again — these hold fish for customers\' orders, which now wait for %s:', 'fishotel-misc-plugin' ), Dates::us( $date ) ) . ' ' . rtrim(
 				$list(
 					$watch,
-					static function ( array $row ) use ( $us ) {
-						/* translators: 1: fish, size and tank, 2: order numbers (#4501, #4502), 3: the Ready to ship day */
-						return sprintf( __( '%1$s holds fish for order %2$s, which now wait for %3$s', 'fishotel-misc-plugin' ), $row['name'], '#' . implode( ', #', $row['orders'] ), $us );
+					static function ( array $row ) {
+						/* translators: 1: fish, size and tank, 2: order numbers (#4501, #4502) */
+						return sprintf( __( '%1$s (order %2$s)', 'fishotel-misc-plugin' ), $row['name'], '#' . implode( ', #', $row['orders'] ) );
 					}
 				),
 				'.'
-			) . ' — ' . __( 'Undo it from History if that was not meant.', 'fishotel-misc-plugin' );
+			) . '. ' . __( 'Undo one from History if that was not meant.', 'fishotel-misc-plugin' );
 		}
 		foreach ( array_keys( $reminders ) as $reminder ) {
 			$message .= ' ' . $reminder;
