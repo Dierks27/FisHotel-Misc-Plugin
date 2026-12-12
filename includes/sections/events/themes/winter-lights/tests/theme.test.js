@@ -671,6 +671,7 @@ async function chromium() {
 		ok( 'Chromium reduced motion: no snow, no show, nothing animating', 0 === still.snow && 0 === still.show && 0 === still.moving, JSON.stringify( still ) );
 		ok( 'Chromium: no request left the machine (' + outside + ' blocked)', 0 === outside );
 		await mantelChromium( browser, tmp, u, m );
+		await mantelWinnerChromium( browser, tmp, u, m );
 		await cornerHatChromium( browser, tmp, u, m );
 	} catch ( e ) {
 		ok( 'Chromium run', false, e && e.stack );
@@ -800,6 +801,207 @@ async function mantelChromium( browser, tmp, u, m ) {
 		}
 	}
 	ok( 'Chromium mantel: no request left the machine (' + outside + ' blocked)', 0 === outside );
+}
+
+/* ---- real Chromium: the winner's name on the mantel tags ----------------- */
+// The winner line takes up to two lines ("Winner:" then the name, or both on
+// one line when they fit); only a name wider than a whole tag line by itself
+// is cut with "…". Invented names of 9, 16, 24 and 40 characters, with and
+// without spaces or underscores.
+async function mantelWinnerChromium( browser, tmp, u, m ) {
+	var outside = 0;
+	var widths  = [ { width: 1280, height: 900, label: 'desktop' }, { width: 1000, height: 800, label: 'desktop 1000' }, { width: 390, height: 844, label: 'phone 390' } ];
+	var NAMES   = [ 'DamselDee', 'TangTwinsForever', 'Blue Tang Lover2', 'SaltyReefDiver_from_Lake', 'Captain of the Kelp Deep', 'TheVeryPatientClownfishWatcherOfTheNorth', 'the_reef_keeper_who_never_sleeps_at_all1', 'A Quiet Hobbyist From Up North Who Waits' ];
+	var TITLES  = [ 'Winter Photo', 'Weigh the Pile', 'Evening Feeding Frenzy', 'Thank-you draw (final)' ];
+	var runs    = [];
+	[ 2, 4, 5, 8 ].forEach( function ( k ) {
+		for ( var s = 0; s < NAMES.length; s += k > 2 ? 3 : 2 ) {
+			runs.push( { k: k, from: s } );
+		}
+	} );
+	for ( var r0 = 0; r0 < runs.length; r0++ ) {
+		var k  = runs[ r0 ].k;
+		var ev = eventWith( k );
+		ev.contests.forEach( function ( c, i ) {
+			c.title = TITLES[ i % TITLES.length ];
+			// The last contest is on now, the one before it to come; the rest have a winner.
+			if ( i === k - 1 ) {
+				c.state   = 'open';
+				c.winners = [];
+			} else if ( i === k - 2 && k > 2 ) {
+				c.state   = 'upcoming';
+				c.winners = [];
+				c.from    = 7;
+				c.to      = 9;
+			} else {
+				c.state   = 'decided';
+				c.winners = [ NAMES[ ( runs[ r0 ].from + i ) % NAMES.length ] ];
+			}
+		} );
+		var html = path.join( tmp, 'mantel-winner-' + r0 + '.html' );
+		fs.writeFileSync( html, '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
+			+ '<link rel="stylesheet" href="' + u( path.join( EVENTS, 'core', 'css', 'event.css' ) ) + '">'
+			+ '<link rel="stylesheet" href="' + u( path.join( DIR, 'theme.css' ) ) + '"></head>'
+			+ '<body class="fhe-theme-winter-lights fhe-ev-page"><main class="fhe-ev-main"><div class="fhe-ev fhe-ev--event" data-fhe-event="' + JSON.stringify( ev ).replace( /&/g, '&amp;' ).replace( /"/g, '&quot;' ) + '">'
+			+ '<header class="fhe-ev-panel fhe-ev-hero"><div class="fhe-ev-hero__text"><h1 class="fhe-ev-title">Winter Fun</h1></div>'
+			+ '<div class="fhe-ev-scene"><div class="fhe-place" data-ht-place="days" data-ht-n="12"></div><div class="fhe-place" data-ht-place="contests" data-ht-n="' + k + '"></div></div></header>'
+			+ '</div></main><script>window.FHETheme={"id":"winter-lights","places":' + JSON.stringify( m.places ) + ',"reduced":true};</script>'
+			+ '<script src="' + u( path.join( DIR, 'theme.js' ) ) + '"></script></body></html>' );
+		for ( var w = 0; w < widths.length; w++ ) {
+			var ctx = await browser.newContext( { viewport: { width: widths[ w ].width, height: widths[ w ].height }, reducedMotion: 'reduce' } );
+			var pg  = await ctx.newPage();
+			await pg.route( '**/*', function ( route ) {
+				if ( /^file:\/\//.test( route.request().url() ) ) {
+					return route.continue();
+				}
+				outside++;
+				return route.abort();
+			} );
+			await pg.goto( u( html ) );
+			await pg.waitForTimeout( 60 );
+			var r = await pg.evaluate( function ( contests ) {
+				function box( e ) {
+					var b = e.getBoundingClientRect();
+					return { l: b.left, t: b.top, r: b.right, b: b.bottom, w: b.width, h: b.height };
+				}
+				function over( a, b ) {
+					return a.r > b.l + 0.5 && a.l < b.r - 0.5 && a.b > b.t + 0.5 && a.t < b.b - 0.5;
+				}
+				// How wide a text is on one line, in the winner line's own font.
+				function natural( ln, s ) {
+					var p = document.createElement( 'span' );
+					var c = getComputedStyle( ln );
+					p.style.cssText = 'position:absolute;left:-9999px;top:0;white-space:nowrap;font:' + c.font + ';letter-spacing:' + c.letterSpacing;
+					p.textContent = s;
+					document.body.appendChild( p );
+					var x = p.getBoundingClientRect().width;
+					p.remove();
+					return x;
+				}
+				// Every element of the line that hides some of its text.
+				function cuts( ln ) {
+					var out = [];
+					[ ln ].concat( Array.prototype.slice.call( ln.querySelectorAll( '*' ) ) ).forEach( function ( e ) {
+						if ( e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1 ) {
+							out.push( e );
+						}
+					} );
+					return out;
+				}
+				var phone = document.documentElement.clientWidth < 600;
+				var fire  = document.querySelector( '.fhe-wl-mantel .fhe-wl-art--fireplace' );
+				var scene = document.querySelector( '.fhe-ev-scene' );
+				var tags  = Array.prototype.slice.call( document.querySelectorAll( '.fhe-wl-sock__tag' ) );
+				var bad   = [];
+				var seen  = { whole: 0, cut: 0, one: 0 };
+				if ( ! fire || tags.length !== contests.length ) {
+					return { bad: [ 'no mantel' ], seen: seen };
+				}
+				var f  = box( fire );
+				var sc = box( scene );
+				tags.forEach( function ( t, i ) {
+					var c  = contests[ i ];
+					var b  = box( t );
+					var ln = t.querySelector( '.fhe-wl-sock__line' );
+					var ti = t.querySelector( '.fhe-wl-sock__title' );
+					if ( over( b, f ) ) {
+						bad.push( 'tag ' + ( i + 1 ) + ' over the fireplace' );
+					}
+					tags.forEach( function ( o, j ) {
+						if ( j > i && over( b, box( o ) ) ) {
+							bad.push( 'tags ' + ( i + 1 ) + ' and ' + ( j + 1 ) + ' overlap' );
+						}
+					} );
+					if ( Math.abs( b.w - box( tags[ 0 ] ).w ) > 1 || Math.abs( b.h - box( tags[ 0 ] ).h ) > 1 ) {
+						bad.push( 'tag ' + ( i + 1 ) + ' is ' + Math.round( b.w ) + ' x ' + Math.round( b.h ) + ', tag 1 ' + Math.round( box( tags[ 0 ] ).w ) + ' x ' + Math.round( box( tags[ 0 ] ).h ) );
+					}
+					if ( b.l < sc.l - 0.5 || b.r > sc.r + 0.5 || b.b > sc.b + 0.5 ) {
+						bad.push( 'tag ' + ( i + 1 ) + ' outside the scene' );
+					}
+					if ( ti.scrollWidth > ti.clientWidth + 1 || ti.scrollHeight > ti.clientHeight + 1 ) {
+						bad.push( 'title ' + ( i + 1 ) + ' "' + ti.textContent + '" is cut (' + ti.scrollWidth + ' x ' + ti.scrollHeight + ' in ' + ti.clientWidth + ' x ' + ti.clientHeight + ')' );
+					}
+					if ( ! ln || box( ln ).b > b.b + 0.5 || box( ln ).h < 1 ) {
+						bad.push( 'tag ' + ( i + 1 ) + ' lost its last line' );
+						return;
+					}
+					var cl = getComputedStyle( ln );
+					var lh = parseFloat( cl.lineHeight ) || parseFloat( cl.fontSize ) * 1.3;
+					if ( 'decided' !== c.state ) {
+						var want = 'open' === c.state ? 'On now' : 'Days 7 to 9';
+						if ( ln.textContent !== want || box( ln ).h > lh * 1.5 || cuts( ln ).length ) {
+							bad.push( 'tag ' + ( i + 1 ) + ' says "' + ln.textContent + '" (' + Math.round( box( ln ).h ) + ' px high), not "' + want + '" on one line' );
+						}
+						return;
+					}
+					var name  = c.winners[ 0 ];
+					var label = 'Winner:';
+					if ( ln.textContent.replace( /\s+/g, ' ' ).trim() !== label + ' ' + name ) {
+						bad.push( 'tag ' + ( i + 1 ) + ' says "' + ln.textContent + '"' );
+					}
+					if ( String( t.getAttribute( 'title' ) || '' ).indexOf( label + ' ' + name ) < 0 ) {
+						bad.push( 'tag ' + ( i + 1 ) + ' has not "' + label + ' ' + name + '" in its title text' );
+					}
+					// A whole tag line: the tag's inside, less the number on a phone.
+					var cs   = getComputedStyle( t );
+					var room = t.clientWidth - parseFloat( cs.paddingLeft ) - parseFloat( cs.paddingRight );
+					if ( phone ) {
+						room = b.r - parseFloat( cs.paddingRight ) - parseFloat( cs.borderRightWidth ) - box( t.querySelector( '.fhe-wl-sock__n' ) ).r - parseFloat( cs.columnGap || 0 );
+					}
+					var nw   = natural( ln, name );
+					var both = natural( ln, label + ' ' + name );
+					var cut  = cuts( ln );
+					var hgt  = box( ln ).h;
+
+					if ( hgt > lh * 2.5 ) {
+						bad.push( 'winner line ' + ( i + 1 ) + ' on more than two lines' );
+					}
+					if ( Math.abs( nw - room ) < 1 ) {
+						return; // on the edge: either is right
+					}
+					if ( nw < room ) {
+						seen.whole++;
+						if ( cut.length ) {
+							bad.push( 'winner ' + ( i + 1 ) + ' "' + name + '" is cut (' + Math.round( nw ) + ' px of name, ' + Math.round( room ) + ' px of tag line)' );
+						}
+						if ( both < room - 1 ) {
+							seen.one++;
+							if ( hgt > lh * 1.5 ) {
+								bad.push( 'winner line ' + ( i + 1 ) + ' "' + label + ' ' + name + '" fits one line but takes two' );
+							}
+						}
+					} else {
+						seen.cut++;
+						if ( ! cut.length ) {
+							bad.push( 'winner ' + ( i + 1 ) + ' "' + name + '" wider than the tag but not cut' );
+						}
+						cut.forEach( function ( e ) {
+							if ( 'ellipsis' !== getComputedStyle( e ).textOverflow || e.textContent.indexOf( label ) >= 0 ) {
+								bad.push( 'winner ' + ( i + 1 ) + ' cut without an ellipsis on the name alone' );
+							}
+						} );
+					}
+				} );
+				return { bad: bad, seen: seen, sideways: document.documentElement.scrollWidth > document.documentElement.clientWidth };
+			}, ev.contests );
+			var names = ev.contests.filter( function ( c ) { return 'decided' === c.state; } ).map( function ( c ) { return c.winners[ 0 ].length; } ).join( '/' );
+			ok( 'Chromium mantel winners, ' + k + ' contests, ' + widths[ w ].label + ', names of ' + names + ' characters: the name whole on up to two lines (only one wider than a tag line cut with "…"), "On now" / "Days 7 to 9" as they were, tags one size, clear of the fire and of each other, inside the scene', 0 === r.bad.length && ! r.sideways, r.bad.slice( 0, 4 ).join( '; ' ) + ( r.sideways ? '; sideways scroll' : '' ) );
+			runs[ r0 ][ widths[ w ].label ] = r.seen;
+			await ctx.close();
+		}
+	}
+	// The cases above must hold names that fit whole, names that fit with "Winner:" on one line, and names cut.
+	var tally = { whole: 0, cut: 0, one: 0 };
+	runs.forEach( function ( x ) {
+		widths.forEach( function ( wd ) {
+			var s = x[ wd.label ] || {};
+			tally.whole += s.whole || 0;
+			tally.cut   += s.cut || 0;
+			tally.one   += s.one || 0;
+		} );
+	} );
+	ok( 'Chromium mantel winners: the cases hold whole names (' + tally.whole + '), names beside "Winner:" (' + tally.one + ') and names too wide for a tag (' + tally.cut + ')', tally.whole > 10 && tally.cut > 2 && tally.one > 2 );
+	ok( 'Chromium mantel winners: no request left the machine (' + outside + ' blocked)', 0 === outside );
 }
 
 /* ---- real Chromium: the corner hat in front of the Lobby Board ----------- */

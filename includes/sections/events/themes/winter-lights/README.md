@@ -34,7 +34,7 @@ no code change.
 |---|---|---|
 | `head` | `garland` | An evergreen garland under the header, with glass bulbs that twinkle (and chase during a winner moment). |
 | `days` | `day-tree` | The event page's scene, left: the tree; each day is an ornament on it (lit once past, today's outlined and swinging, the rest dark glass). From the event's data on `.fhe-ev[data-fhe-event]`. |
-| `contests` | `mantel` | The scene, right: the mantel with one stocking per contest (2 to 8 hang in one row, sized to end above the hearth), its number on the cuff; a stocking is full once its contest has a winner, the one on now glows red, the ones to come hang empty. Under the fireplace, never over the fire, the tags as a list of their own, all one size: number, title whole on up to two lines (a size smaller; only a title too long for two lines is cut with "…"; the whole title is the tag's title text) and "Winner: …" / "On now" / "Winner soon" / "Days 7 to 9", each linking to its contest. Up to 4 tags side by side, 5 to 8 in two rows; on a phone one under the other. Names are text only. |
+| `contests` | `mantel` | The scene, right: the mantel with one stocking per contest (2 to 8 hang in one row, sized to end above the hearth), its number on the cuff; a stocking is full once its contest has a winner, the one on now glows red, the ones to come hang empty. Under the fireplace, never over the fire, the tags as a list of their own, all one size: number, title whole on up to two lines (a size smaller; only a title too long for two lines is cut with "…"; the whole title is the tag's title text) and "Winner: …" (the name whole on up to two lines: "Winner:" then the name, or both on one line when they fit; only a name wider than a whole tag line is cut with "…") / "On now" / "Winner soon" / "Days 7 to 9", each linking to its contest. Up to 4 tags side by side, 5 to 8 in two rows; on a phone one under the other. Names are text only. |
 | `stage-frame` | `window` | Frost growing in from the window's top corners and icicles along its top edge; the stage gets a cream window frame. |
 | `card-corner` | `corner-hats` | A Santa hat resting on the top-right corner of the winner card, in front of the reveal style's own layers (z-index 5: the Lobby Board's veil, rays, confetti and words go to 4) and under its name plate (60). |
 | `foot` | `train` | A toy train with a "Happy Holidays" sign running along a track. |
@@ -185,7 +185,11 @@ at five widths, with titles of real lengths ("Winter Photo", "Weigh the
 Pile", "Evening Feeding Frenzy", "Thank-you draw (final)"): tags clear of the
 fireplace, one size, every such title whole on two lines at most, only a
 title too long for two cut with "…", the third line kept, the full title as
-title text, a list on a phone; reduced motion and `?rm=1` stop the snow and the show with no
+title text, a list on a phone; winners' names of 9, 16, 24 and 40
+characters (with and without spaces or underscores) with 2, 4, 5 and 8
+contests at 1280, 1000 and 390: the name whole on up to two lines, only one
+wider than a whole tag line cut with "…", "On now" / "Days 7 to 9" as they
+were, the tags one size and inside the scene; reduced motion and `?rm=1` stop the snow and the show with no
 timer left; the show never covers the card or the bar (geometry in the fake
 browser, and frame by frame in real Chromium when Playwright is installed,
 SKIPPED otherwise); the real event's words (read from

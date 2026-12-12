@@ -199,7 +199,7 @@
 	// cuff. The tags are a list of their own under the fireplace (never over
 	// the fire), all one size: number, title on up to two lines (only a title
 	// too long for two is cut with "…"; the whole title is the tag's title
-	// text) and the state.
+	// text) and the state; a winner's name also on up to two lines.
 	function mantel( n, data ) {
 		var cs = data && Array.isArray( data.contests ) ? data.contests : [];
 		if ( ! cs.length ) {
@@ -235,8 +235,10 @@
 			var title = String( c.title || '' );
 			var w     = Array.isArray( c.winners ) ? c.winners.map( String ) : [];
 			var line  = '';
+			var who   = '';
 			if ( 'decided' === state && w.length ) {
-				line = ( w.length > 1 ? 'Winners: ' : 'Winner: ' ) + w.join( ', ' );
+				who  = w.join( ', ' );
+				line = ( w.length > 1 ? 'Winners: ' : 'Winner: ' ) + who;
 			} else if ( 'open' === state ) {
 				line = 'On now';
 			} else if ( 'closed' === state || 'started' === state ) {
@@ -249,7 +251,16 @@
 			tag.setAttribute( 'title', title + ( line ? ' — ' + line : '' ) );
 			tag.appendChild( text( 'span', 'fhe-wl-sock__n', num ) );
 			tag.appendChild( text( 'span', 'fhe-wl-sock__title', title ) );
-			tag.appendChild( text( 'span', 'fhe-wl-sock__line', line ) );
+			if ( who ) {
+				// "Winner:" then the name, on one line when both fit, else the
+				// name on a line of its own (cut with "…" only when it is wider
+				// than a whole tag line; the title text holds all of it).
+				var ln = text( 'span', 'fhe-wl-sock__line fhe-wl-sock__line--won', line.slice( 0, line.length - who.length ) );
+				ln.appendChild( text( 'span', 'fhe-wl-sock__who', who ) );
+				tag.appendChild( ln );
+			} else {
+				tag.appendChild( text( 'span', 'fhe-wl-sock__line', line ) );
+			}
 			row.appendChild( tag );
 			tags.appendChild( row );
 		} );
