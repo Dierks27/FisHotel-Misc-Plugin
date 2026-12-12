@@ -189,6 +189,8 @@ body.fhe-theme-winter-lights.fhe-wl-chasing .fhe-wl-bulb { animation: fhe-wl-cha
 	.fhe-theme-winter-lights .fhe-wl-at-train { height: 76px; }
 	.fhe-theme-winter-lights .fhe-wl-train > .fhe-wl-art { height: 54px; }
 	.fhe-theme-winter-lights .fhe-wl-at-train .fhe-wl-train { animation-duration: 20s; }
+	/* the foot's small car: its words on two lines rather than cut off */
+	.fhe-theme-winter-lights .fhe-wl-at-train .fhe-wl-car__name { white-space: normal; line-height: 1; text-overflow: clip; }
 }
 
 /* ---- 6. the event page's scene: through a frosted window into a warm room */
@@ -202,7 +204,7 @@ body.fhe-theme-winter-lights.fhe-wl-chasing .fhe-wl-bulb { animation: fhe-wl-cha
 	background-image: radial-gradient(ellipse at center, transparent 50%, rgba(233, 244, 255, 0.35) 100%), radial-gradient(ellipse at 62% 60%, #ffcf7a, #d9823a 45%, #5a2a14 100%);
 	align-items: end;
 }
-.fhe-theme-winter-lights .fhe-ev-scene::after { content: ''; position: absolute; inset: 0; z-index: 0; opacity: 0.75; background-size: 100% 100%; background-repeat: no-repeat; pointer-events: none; }
+.fhe-theme-winter-lights .fhe-ev-scene::after { content: ''; position: absolute; inset: 0; z-index: 0; opacity: 0.6; background-size: 100% 100%; background-repeat: no-repeat; pointer-events: none; }
 .fhe-theme-winter-lights .fhe-ev-scene > .fhe-wl-place { position: relative; z-index: 1; min-width: 0; }
 @media (max-width: 599px) {
 	.fhe-theme-winter-lights .fhe-ev-scene:has(.fhe-wl-place) { border-width: 8px; padding: 10px 6px 12px; }
@@ -254,7 +256,7 @@ body.fhe-theme-winter-lights.fhe-wl-chasing .fhe-wl-bulb { animation: fhe-wl-cha
 	gap: 0 4px;
 	align-self: start;
 	margin: 0;
-	padding: 13.4cqw 6% 0;
+	padding: 13.4cqw 10% 0; /* the brick wall's width, so the outer stockings of 8 hang on the wall */
 	list-style: none;
 }
 .fhe-theme-winter-lights .fhe-wl-sock { display: flex; justify-content: center; min-width: 0; }
@@ -366,7 +368,7 @@ body.fhe-theme-winter-lights.fhe-wl-chasing .fhe-wl-bulb { animation: fhe-wl-cha
 .fhe-theme-winter-lights .fhe-wl-frost {
 	position: absolute;
 	inset: 0;
-	opacity: 0.6;
+	opacity: 0.5;
 	background-size: 100% 100%;
 	-webkit-mask-image: linear-gradient(180deg, #000 0, #000 50%, transparent 72%);
 	mask-image: linear-gradient(180deg, #000 0, #000 50%, transparent 72%);
@@ -374,10 +376,11 @@ body.fhe-theme-winter-lights.fhe-wl-chasing .fhe-wl-bulb { animation: fhe-wl-cha
 .fhe-theme-winter-lights .fhe-wl-icicles { position: absolute; left: 0; right: 0; top: 0; height: 22px; background-repeat: repeat-x; background-size: auto 100%; background-position: 0 0; }
 .fhe-theme-winter-lights .fhe-stage__card { border-color: var(--fhe-accent); box-shadow: 0 0 0 4px rgba(242, 193, 78, 0.18), 0 0 40px rgba(255, 215, 120, 0.12); }
 .fhe-theme-winter-lights .fhe-wl-at-corner-hats { z-index: 1; }
-.fhe-theme-winter-lights .fhe-wl-hat { width: 56px; transform: translate(14px, -12px) rotate(24deg); }
+/* the card clips at its edge: the hat sits inside the corner, its tip and pompom in view */
+.fhe-theme-winter-lights .fhe-wl-hat { width: 50px; transform: translate(2px, 2px) rotate(16deg); }
 @media (max-width: 599px) {
 	.fhe-theme-winter-lights .fhe-stage { border-width: 7px; }
-	.fhe-theme-winter-lights .fhe-wl-hat { width: 40px; transform: translate(10px, -9px) rotate(24deg); }
+	.fhe-theme-winter-lights .fhe-wl-hat { width: 38px; transform: translate(1px, 1px) rotate(16deg); }
 }
 
 /* ---- 10. the winner show: one fixed layer at z-index 46, under the card and the bar (60) */

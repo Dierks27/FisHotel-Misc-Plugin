@@ -100,7 +100,9 @@ evergreen, gold, ice blue, snow white, wood brown). Every picture has a
 see-through background.
 
 The pictures in use are WebP files with a see-through background, each made
-at twice the largest size a page shows it at and fitted to its place: the
+at most at twice the largest size a page shows it at (the tree at 1.6 times,
+the fireplace and the frost a little under twice, to keep the event page
+light) and fitted to its place: the
 anchor points below (where the page hangs, writes or sets something on a
 picture) are the same as the drawn version's, except where its line says
 otherwise. The drawn version of every piece is kept, unused, in
@@ -108,13 +110,13 @@ otherwise. The drawn version of every piece is kept, unused, in
 
 | File | Shape (its line) | Pixels | Where it is used | Drawn version |
 |---|---|---|---|---|
-| `art/tree.webp` | 360 × 440 | 720 × 880 | The tree that holds the days (snowflake and bow on top, presents under it). It has no ornaments of its own: the page hangs them, in rows centred at x 180 from y 128 to y 354, so the tree's middle (trunk and top) is at x 180, it stands 434 high on the frame's floor, and its branches reach past every ornament for 5, 12 and 20 days. | `art/drawn/tree.svg` |
-| `art/fireplace.webp` | 640 × 320 | 1280 × 640 | The mantel with garland and fire, 576 wide in the middle; the shelf's top at y 32 (the fish sits there), the garland y 62 to 99. The stockings hang 26.8 % down (y 86): their loops lie on the garland. | `art/drawn/fireplace.svg` |
+| `art/tree.webp` | 360 × 440 | 576 × 704 | The tree that holds the days (snowflake and bow on top, presents under it). It has no ornaments of its own: the page hangs them, in rows centred at x 180 from y 128 to y 354, so the tree's middle (trunk and top) is at x 180, it stands 434 high on the frame's floor, and its branches reach past every ornament for 5, 12 and 20 days. | `art/drawn/tree.svg` |
+| `art/fireplace.webp` | 640 × 320 | 1000 × 500 | The mantel with garland and fire, 576 wide in the middle; the shelf's top at y 32 (the fish sits there), the garland y 62 to 99. The stockings hang 26.8 % down (y 86): their loops lie on the garland. | `art/drawn/fireplace.svg` |
 | `art/stocking-empty.webp` | 110 × 170 | 220 × 340 | A contest to come, or on now; the loop's top (y 0) hangs from the shelf. The number on the cuff: x 46 %, y 34 % (on its line). | `art/drawn/stocking-empty.svg` |
 | `art/stocking-full.webp` | 110 × 170 | 220 × 340 | A contest with its winner: a candy cane, a present and an ornament poke out. The same frame and scale as the empty one (from the cuff down they are the same picture). | `art/drawn/stocking-full.svg` |
 | `art/snowman.webp` | 180 × 240 | 360 × 480 | Pops up and cheers in the winner show; stands on the frame's bottom edge. | `art/drawn/snowman.svg` |
 | `art/santa-hat.webp` | 120 × 96 | 240 × 192 | The winner card's corner, the winner plates, the event card's corner, tossed in the show; the brim 3 above the bottom. | `art/drawn/santa-hat.svg` |
-| `art/fish.webp` | 200 × 160 | 180 × 144 | The shop's fish in a Santa hat and scarf, sitting on the mantel: its belly at y 141, on the shelf's top. | `art/drawn/fish.svg` |
+| `art/fish.webp` | 200 × 160 | 180 × 144 | The shop's fish in a Santa hat and scarf, sitting on the mantel: its belly at y 141, on the shelf's top; centred at x 90, so its tail ends on the shelf. | `art/drawn/fish.svg` |
 | `art/present.webp` | 140 × 110 | 280 × 220 | A present's box without its lid (the show); its top edge at y 48, its bottom at y 101. | `art/drawn/present.svg` |
 | `art/present-lid.webp` | 140 × 64 | 280 × 128 | Its lid with the bow, cut from the same closed present: resting at top -14 % it sits exactly on the box, and flies off. | `art/drawn/present-lid.svg` |
 | `art/train-engine.webp` | 220 × 130 | 325 × 192 | The toy train's engine; every train piece is at one scale and its wheels touch y 124. | `art/drawn/train-engine.svg` |
@@ -124,7 +126,7 @@ otherwise. The drawn version of every piece is kept, unused, in
 | `art/garland.webp` | 240 × 92 | 438 × 168 | One swag of garland, repeated across; it is the same both ways round, so each join is a mirror join. The bulbs are CSS, hung on its wire (M0 16 Q120 80 240 16). | `art/drawn/garland.svg` |
 | `art/icicles.webp` | 480 × 40 | 528 × 44 | Snow and icicles along the stage's top edge, repeated across: one strip and its mirror image, so every join meets itself. | `art/drawn/icicles.svg` |
 | `art/snowflake.webp` | 48 × 48 | 96 × 96 | Beside the event page's small heading. | `art/drawn/snowflake.svg` |
-| `art/frost.webp` | 800 × 600 | 1600 × 1200 | Frost in the two top corners of a pane (the rest see-through), stretched over the scene and the stage. | `art/drawn/frost.svg` |
+| `art/frost.webp` | 800 × 600 | 1200 × 900 | Light frost in the two top corners of a pane (the rest see-through), stretched over the scene (at 60 %) and the stage (at 50 %). | `art/drawn/frost.svg` |
 
 **To switch a piece back to its drawn version**, put its line below in place
 of its line in `theme.css` (section 2, "the art list"); nothing else changes.
