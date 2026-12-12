@@ -1,0 +1,22 @@
+/*
+ * The FisHotel theme: today's look of the Giveaways page (css/giveaways.css),
+ * dark with gold. It only sets core's variables, from the shop theme's own
+ * (--fh-*) with the same values as fall-backs, so the pages read the same
+ * with or without the shop theme. No places are filled; no script.
+ */
+.fhe-theme-fishotel {
+	--fhe-bg: var(--fh-bg, #252525);
+	--fhe-panel: var(--fh-bg-lt, #2e2e2e);
+	--fhe-panel-2: var(--fh-bg-dk, #1c1c1c);
+	--fhe-text: var(--fh-text-1, #e8e4dc);
+	--fhe-text-2: var(--fh-text-2, #a09890);
+	--fhe-accent: var(--fh-gold, #c9963a);
+	--fhe-accent-text: var(--fh-bg-dkr, #151515);
+	--fhe-winner: var(--fh-gold-lt, #deb96a);
+	--fhe-line: var(--fh-border-gold, rgba(201, 150, 58, 0.25));
+	--fhe-font-display: var(--fh-serif, 'Roboto Slab', serif);
+	--fhe-font-body: var(--fh-font, 'Montserrat', sans-serif);
+	--fhe-open: var(--fh-green, #5aaa78);
+	--fhe-ok: #6cc08a;
+	--fhe-bad: #ff8a80;
+}

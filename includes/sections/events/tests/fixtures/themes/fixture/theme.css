@@ -1,0 +1,22 @@
+/* The fixture theme: core's variables, every rule under .fhe-theme-fixture. */
+.fhe-theme-fixture {
+	--fhe-bg: #ffffff;
+	--fhe-panel: #f4f6f8;
+	--fhe-panel-2: #e9edf1;
+	--fhe-text: #1d2327;
+	--fhe-text-2: #50575e;
+	--fhe-accent: #135e96;
+	--fhe-accent-text: #ffffff;
+	--fhe-winner: #8a4b00;
+	--fhe-line: #c3c4c7;
+	--fhe-ok: #1a6b36;
+	--fhe-bad: #a3140b;
+	--fhe-font-display: inherit;
+	--fhe-font-body: inherit;
+}
+body.fhe-theme-fixture .fhe-place[data-ht-place="head"] {
+	min-height: 0;
+}
+.fhe-ev-card.fhe-theme-fixture {
+	border-color: var(--fhe-line);
+}

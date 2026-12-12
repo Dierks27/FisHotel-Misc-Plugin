@@ -1,0 +1,61 @@
+/* FisHotel Tools → Events, the Events tab (handle fhe-event-admin). Works at 390 px. */
+.fhe-events-tab .fhe-tabs { margin-bottom: 12px; }
+.fhe-ev { max-width: 880px; }
+.fhe-ev .card { max-width: none; padding: 14px 18px; margin: 14px 0; box-sizing: border-box; }
+.fhe-ev h2 { margin: 16px 0 8px; }
+.fhe-ev h3 { margin-top: 0; }
+.fhe-ev-head { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; }
+.fhe-ev-head h2 { margin: 8px 0; }
+.fhe-crumbs { margin: 8px 0 4px; font-size: 14px; }
+.fhe-crumbs a { text-decoration: none; }
+.fhe-next { margin: 10px 0; padding: 10px 12px; border-left: 4px solid #2271b1; background: rgba(34, 113, 177, .08); font-size: 14px; }
+.fhe-ev-msg p { font-size: 14px; }
+.fhe-ev-list { list-style: none; margin: 0; padding: 0; }
+.fhe-ev-list .card h3 { margin: 0 0 6px; }
+.fhe-ev-list--past .card { opacity: .85; }
+.fhe-ev-now { font-weight: 600; }
+.fhe-public { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; margin: 8px 0; }
+.fhe-public p { margin: 0; }
+.fhe-public form { display: inline; }
+.fhe-ev-contests { margin: 0 0 12px 0; padding: 0; list-style: none; }
+.fhe-ev-contest { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; padding: 10px 0; border-bottom: 1px solid rgba(128, 128, 128, .3); }
+.fhe-ev-contest__name { font-weight: 600; flex: 1 1 220px; }
+.fhe-ev-contest__state { flex: 1 1 220px; }
+.fhe-ev-contest__how { flex: 1 1 100%; opacity: .8; font-size: 12px; }
+.fhe-ev-contest.is-closed .fhe-ev-contest__state, .fhe-ev-contest.is-started .fhe-ev-contest__state { color: #b26200; font-weight: 600; }
+.fhe-ev-contest.is-decided .fhe-ev-contest__state { color: #2e7d32; font-weight: 600; }
+.fhe-ev details > summary { cursor: pointer; font-weight: 600; font-size: 14px; padding: 4px 0; }
+.fhe-field { margin: 10px 0; }
+.fhe-field > label { display: block; }
+.fhe-field__label { display: block; font-weight: 600; margin-bottom: 3px; }
+.fhe-field__help { display: block; margin-top: 3px; }
+fieldset.fhe-field { border: 0; padding: 0; }
+.fhe-radio { display: block; margin: 3px 0; }
+.fhe-two { display: flex; flex-wrap: wrap; gap: 0 18px; }
+.fhe-two > .fhe-field { flex: 1 1 180px; }
+.fhe-split { border: 1px solid rgba(128, 128, 128, .35); padding: 8px 12px; margin: 12px 0; }
+.fhe-split legend { font-weight: 600; padding: 0 4px; }
+.fhe-split__row input { width: 4.5em; }
+.fhe-zone { font-size: 13px; }
+.fhe-utc { padding: 8px 12px; }
+.fhe-state { font-size: 15px; }
+.fhe-contest .fhe-act { margin: 8px 0 14px; padding-bottom: 8px; border-bottom: 1px dashed rgba(128, 128, 128, .3); }
+.fhe-contest .fhe-act:last-child { border-bottom: 0; }
+.fhe-hidden-until { border-left: 3px solid rgba(128, 128, 128, .4); padding-left: 10px; }
+.fhe-reveal-wrap { margin: 6px 0; }
+.fhe-kind-fields { border: 1px solid rgba(128, 128, 128, .35); padding: 6px 12px; margin: 12px 0; }
+.fhe-kind-fields legend { font-weight: 600; padding: 0 4px; }
+.fhe-copy { font-family: monospace; width: 100%; }
+.fhe-problems { color: #b32d2e; }
+.fhe-locked { padding: 8px 12px; }
+.fhe-ev-settings { margin-top: 28px; }
+.fhe-ev input[type="text"], .fhe-ev input[type="url"], .fhe-ev textarea, .fhe-ev select { max-width: 100%; }
+@media (max-width: 600px) {
+	.fhe-ev .card { padding: 12px; }
+	.fhe-ev .regular-text, .fhe-ev select, .fhe-ev input[type="datetime-local"] { width: 100%; }
+	.fhe-ev .button { min-height: 40px; line-height: 2.4; }
+	.fhe-ev-contest .button { margin-left: auto; }
+}
+@media (prefers-reduced-motion: reduce) {
+	.fhe-ev * { transition: none !important; animation: none !important; }
+}

@@ -9,7 +9,8 @@
  *
  *   Menu       Dashboard, Today, then Fish room (Clean Room), Customers
  *              (Invoices, Requests, Lost Fish, Sticker Giveaway — a
- *              checkout choice for customers), Shipping (Packing, Foam
+ *              checkout choice for customers — and Events, the forum
+ *              games and giveaways), Shipping (Packing, Foam
  *              Cuts, Weather), Site (Health, Snippets, Shop App, then
  *              every other section in folder order). The sections that
  *              were live before 0.46 — Announcer, Coming Soon, Lottery
@@ -39,7 +40,7 @@ class Layout {
 	 *
 	 * @var string[]
 	 */
-	const MENU_FIRST = array( 'today', 'clean-room', 'invoices', 'requests', 'lost-fish', 'sticker-giveaway', 'packing', 'foam-cuts', 'weather', 'health', 'site-snippets', 'shop-app' );
+	const MENU_FIRST = array( 'today', 'clean-room', 'invoices', 'requests', 'lost-fish', 'sticker-giveaway', 'events', 'packing', 'foam-cuts', 'weather', 'health', 'site-snippets', 'shop-app' );
 
 	/**
 	 * The Dashboard's headings and the sections under each. A section
@@ -50,7 +51,7 @@ class Layout {
 	const GROUPS = array(
 		'today'     => array( 'today' ),
 		'fish-room' => array( 'clean-room' ),
-		'customers' => array( 'invoices', 'requests', 'lost-fish', 'sticker-giveaway' ),
+		'customers' => array( 'invoices', 'requests', 'lost-fish', 'sticker-giveaway', 'events' ),
 		'shipping'  => array( 'packing', 'foam-cuts', 'weather' ),
 		'site'      => array( 'health', 'site-snippets', 'shop-app' ),
 	);
@@ -177,6 +178,8 @@ class Layout {
 				return __( 'Notice bars and banners across the site. Starts nothing by itself.', 'fishotel-misc-plugin' );
 			case 'coming-soon':
 				return __( 'Products marked "Coming Soon" with a release time and a countdown; they cannot be bought before it. Starts nothing by itself.', 'fishotel-misc-plugin' );
+			case 'events':
+				return __( 'Forum games with a leaderboard, prize drawings on a wheel and a public Giveaways page (/giveaways/) that keeps every winner on record. Starts nothing by itself and sends no e-mail. While the old FisHotel Events plugin is on, it waits and does nothing.', 'fishotel-misc-plugin' );
 			case 'lottery-draw':
 				return __( 'Shares out group-order fish that more people want than there are, by a lottery anyone can check. Starts nothing by itself.', 'fishotel-misc-plugin' );
 			case 'product-archive':

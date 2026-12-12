@@ -2703,3 +2703,130 @@ body.fh-dark-admin .fh-cr-metabox .fh-cr-pastdue {
 		overflow-x: auto;
 	}
 }
+
+/* A Ready to ship day earlier than the customers' 28 days: the owner's choice — a quiet grey line under that day,
+   nothing red (Past_Due::notes(), Admin::ready_note_html()). */
+.fh-cr-choice {
+	font-style: italic;
+	color: var(--fh-text-secondary, #a0a0a0);
+}
+
+/* A note made short for a narrow place (Admin::short_html()): the head looks like the words it replaces — red on a
+   past-due line, grey on the early note — and is a button: hover shows the whole sentence (its title), a click, a tap,
+   Enter or Space opens the rest under it. A dotted underline says there is more. */
+.fh-cr-short__head {
+	display: inline;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+	line-height: inherit;
+	text-align: left;
+	white-space: nowrap;
+	text-decoration: underline dotted;
+	text-underline-offset: 2px;
+	cursor: help;
+}
+
+.fh-cr-pastdue .fh-cr-short__head {
+	white-space: normal;
+}
+
+.fh-cr-short__head:hover,
+.fh-cr-short__head[aria-expanded="true"] {
+	text-decoration-style: solid;
+}
+
+.fh-cr-short__head:focus-visible {
+	outline: 2px solid var(--fh-accent, #2271b1);
+	outline-offset: 2px;
+	border-radius: 2px;
+}
+
+.fh-cr-short__more {
+	display: block;
+	max-width: 24em;
+	margin-top: 2px;
+	font-weight: 400;
+	white-space: normal;
+}
+
+.fh-cr-short__more[hidden] {
+	display: none;
+}
+
+/* "own date" / "from its order" under a Ready to ship day: one line. */
+.fh-cr-nowrap {
+	white-space: nowrap;
+}
+
+/* The Fish groups tab's bulk edit: a tick box on each open group's row, and one bar above the table. */
+.fh-cr-tick {
+	display: inline-block;
+	margin-right: 6px;
+	vertical-align: middle;
+}
+
+.fh-cr-tick__box {
+	margin: 0;
+}
+
+.fh-cr-bulk {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px 12px;
+	margin: 8px 0 12px;
+	padding: 8px 12px;
+	color: var(--fh-text-primary, #e0e0e0);
+	background: var(--fh-bg-secondary, #2d2d2d);
+	border: 1px solid var(--fh-border, rgba(255, 255, 255, 0.1));
+	border-radius: 6px;
+}
+
+.fh-cr-bulk__day {
+	display: inline-flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px;
+}
+
+.fh-cr-bulk__status {
+	flex-basis: 100%;
+}
+
+.fh-cr-bulk__status.is-error,
+.fh-cr-bulk__count.is-error {
+	color: var(--fh-danger, #dc3232);
+}
+
+.fh-cr-bulk__status:empty {
+	display: none;
+}
+
+/* At phone width (390px) the bar stacks: each part on its own line, the date and Set full width and easy to tap. */
+@media (max-width: 600px) {
+	.fh-cr-bulk {
+		flex-direction: column;
+		align-items: stretch;
+	}
+
+	.fh-cr-bulk__day,
+	.fh-cr-bulk__date,
+	.fh-cr-bulk__set {
+		width: 100%;
+		max-width: 100%;
+		box-sizing: border-box;
+	}
+
+	.fh-cr-bulk__set {
+		min-height: 40px;
+	}
+
+	.fh-cr-tick__box {
+		width: 22px;
+		height: 22px;
+	}
+}

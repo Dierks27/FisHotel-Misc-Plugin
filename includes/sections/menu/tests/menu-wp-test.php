@@ -66,7 +66,7 @@ check( 'screen ids stay: WordPress\'s page-hook names are untouched', $fh_hooks_
 check( 'Group Orders, ShipTracker and FisHotel Theme leave the sidebar', null === fh_top( 'fishotel-batch-hq' ) && null === fh_top( 'fst-dashboard' ) && null === fh_top( 'fishotel-theme' ) );
 check( '… but their pages stay where WordPress filed them', $fh_batch_sub === $GLOBALS['submenu']['fishotel-batch-hq'] && 15 === count( $GLOBALS['submenu']['fishotel-theme'] ) - 1 && 3 === count( $GLOBALS['submenu']['fst-dashboard'] ) );
 check( 'WooCommerce, another plugin\'s menu and Settings stay', null !== fh_top( 'woocommerce' ) && null !== fh_top( 'other-plugin' ) && null !== fh_top( 'options-general.php' ) );
-check( 'FisHotel holds the 32 entries', 32 === count( $GLOBALS['submenu']['fishotel-misc'] ) && 'fishotel-misc-today' === $GLOBALS['submenu']['fishotel-misc'][0][2] );
+check( 'FisHotel holds the 33 entries', 33 === count( $GLOBALS['submenu']['fishotel-misc'] ) && 'fishotel-misc-today' === $GLOBALS['submenu']['fishotel-misc'][0][2] );
 $fh_home = array_values( array_filter( $GLOBALS['submenu']['fishotel-misc'], function ( $r ) { return 'fishotel-misc' === $r[2]; } ) );
 check( 'Tools home & on/off keeps manage_options', 'manage_options' === $fh_home[0][1] );
 

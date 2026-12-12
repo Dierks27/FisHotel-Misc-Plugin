@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 140 64" width="140" height="64">
+<!-- The present's lid with its bow. Drawn to sit on present.svg: same width; its bottom edge (y 64) meets the box's top (y 22 of present.svg). -->
+<defs><linearGradient id="red" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff5a6b"/><stop offset=".5" stop-color="#d4243a"/><stop offset="1" stop-color="#8c1022"/></linearGradient>
+<linearGradient id="gold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff1c4"/><stop offset=".45" stop-color="#f2c14e"/><stop offset="1" stop-color="#a87a22"/></linearGradient>
+<linearGradient id="green" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4cc07e"/><stop offset=".55" stop-color="#1f8a52"/><stop offset="1" stop-color="#0d4f2e"/></linearGradient>
+<linearGradient id="blue" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7cc4ff"/><stop offset=".5" stop-color="#2f7fd6"/><stop offset="1" stop-color="#174a8a"/></linearGradient>
+<radialGradient id="fur" cx=".32" cy=".28" r=".9"><stop offset="0" stop-color="#ffffff"/><stop offset=".6" stop-color="#eef4fb"/><stop offset="1" stop-color="#bccfe4"/></radialGradient>
+<linearGradient id="snowg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#cfe0f2"/></linearGradient></defs>
+<rect x="10" y="44" width="120" height="20" rx="4" fill="url(#red)"/>
+<rect x="10" y="44" width="26" height="20" rx="4" fill="#ffffff" opacity=".16"/>
+<rect x="62" y="44" width="16" height="20" fill="url(#gold)"/>
+<g transform="translate(70 44)"><path d="M0 0 C-16 -22 -40 -14 -30 2 C-24 10 -8 6 0 0 Z" fill="url(#gold)"/><path d="M0 0 C16 -22 40 -14 30 2 C24 10 8 6 0 0 Z" fill="url(#gold)"/><path d="M-22 -6 C-16 -12 -8 -10 -4 -4" stroke="#fff" stroke-opacity=".6" stroke-width="2.4" fill="none" stroke-linecap="round"/><circle r="7" fill="url(#gold)"/></g>
+</svg>

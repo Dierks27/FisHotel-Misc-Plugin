@@ -467,4 +467,16 @@ check( 'kb rounds up', '12 KB' === Checks::kb( 12 * 1024 - 100 ) && '0 KB' === C
 check( 'bytes', '1.5 GB' === Checks::bytes( 1536 * 1024 * 1024 ) && '400 MB' === Checks::bytes( 400 * 1024 * 1024 ) && '3 KB' === Checks::bytes( 3000 ) );
 check( 'evaluate() tolerates empty facts', is_array( Checks::evaluate( array(), $now ) ) && count( Checks::evaluate( array(), $now ) ) > 0 );
 
+echo "12. Events: the old FisHotel Events plugin still on\n";
+$fh_ev = Checks::evaluate( array( 'sections' => array( 'enabled' => array( 'events' ), 'events_waiting' => true ) ), $now );
+$fh_ev_row = fh_row( $fh_ev, 'events-old-plugin' );
+check( 'Events on and the old plugin still active: a warning that says what to press', null !== $fh_ev_row && 'warn' === $fh_ev_row['status'] && false !== strpos( $fh_ev_row['hint'], 'Deactivate' ) && false !== strpos( $fh_ev_row['hint'], 'kept' ) );
+check( '… not once the old plugin is off', null === fh_row( Checks::evaluate( array( 'sections' => array( 'enabled' => array( 'events' ), 'events_waiting' => false ) ), $now ), 'events-old-plugin' ) );
+$GLOBALS['fh_options']['fishotel_misc_enabled_sections'] = array( 'events' );
+$GLOBALS['fh_options']['active_plugins']                 = array( 'fishotel-events/fishotel-events.php' );
+check( 'Facts::sections(): the section on and the old plugin\'s file active reads as waiting', true === Facts::sections()['events_waiting'] );
+$GLOBALS['fh_options']['active_plugins'] = array();
+check( 'Facts::sections(): the old plugin off reads as not waiting', false === Facts::sections()['events_waiting'] );
+$GLOBALS['fh_options']['fishotel_misc_enabled_sections'] = array();
+
 fh_finish();

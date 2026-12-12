@@ -59,7 +59,7 @@ $fh_plan = array(
 	'Today', 'Tools home & on/off',
 	'Ship Day', 'Packing', 'Foam Cuts', 'Weather', 'Scan Combinable (combine orders)',
 	'Shipments', 'Delivery (days, holidays, pickup)', 'Analytics (shipping)', 'ShipTracker settings',
-	'Invoices', 'Requests', 'Lost Fish', 'Sticker Giveaway', 'Lottery Draw', 'House Account',
+	'Invoices', 'Requests', 'Lost Fish', 'Sticker Giveaway', 'Lottery Draw', 'Events (games, drawings, giveaways)', 'House Account',
 	'Systems', 'Coming Soon', 'Product checks', 'Product Archive', 'Fish for sale at $0.00 (Master Fish Library)', 'Medication Store',
 	'FisHotel Theme (website look)', 'Announcer (announcements)', 'Visitor Stats', 'FisHotel Snippets',
 	'Health', 'Shop App', 'Theme tools', 'Med listings (clean-up)', 'Batch Manager (old group orders, price import)',
@@ -69,7 +69,7 @@ echo "The map (plan part 2)\n";
 $fh_groups  = Map::groups();
 $fh_entries = Map::entries();
 check( 'seven groups in job order, START first (still fits with Today off)', array( 'start', 'shipday', 'shipping', 'customers', 'fish', 'website', 'tools' ) === array_keys( $fh_groups ) && 'Start' === $fh_groups['start'] && 'Ship Day & pickups' === $fh_groups['shipday'] && 'Settings & tools' === $fh_groups['tools'] );
-check( '32 entries, each label as the plan gives it, in that order', $fh_plan === array_column( $fh_entries, 'label' ), implode( ' | ', array_column( $fh_entries, 'label' ) ) );
+check( '33 entries, each label as the plan gives it, in that order', $fh_plan === array_column( $fh_entries, 'label' ), implode( ' | ', array_column( $fh_entries, 'label' ) ) );
 check( 'every entry key once', count( $fh_entries ) === count( array_unique( array_column( $fh_entries, 'key' ) ) ) );
 $fh_bad = array();
 foreach ( $fh_entries as $e ) {
@@ -118,7 +118,7 @@ check( 'a parent that is not there', 'admin_page_fst-analytics' === Map::hook_na
 echo "\nThe menu, every project live\n";
 fh_seed_admin();
 $fh_out = fh_build();
-check( 'the 32 entries in plan order', $fh_plan === fh_labels( $fh_out['rows'] ), implode( ' | ', fh_labels( $fh_out['rows'] ) ) );
+check( 'the 33 entries in plan order', $fh_plan === fh_labels( $fh_out['rows'] ), implode( ' | ', fh_labels( $fh_out['rows'] ) ) );
 $fh_rows = array_column( $fh_out['rows'], null, 2 );
 check( 'Misc\'s own rows keep slug, capability and page title (only the label changes)', 'manage_options' === $fh_rows['fishotel-misc'][1] && 'Dashboard' === $fh_rows['fishotel-misc'][3] && 'Tools home &amp; on/off' === $fh_rows['fishotel-misc'][0] && 'manage_options' === $fh_rows['fishotel-ship-day'][1] && 'Med listings' === $fh_rows['fishotel-misc-med-listings'][3] );
 check( 'Lost Fish keeps its red count', 'Lost Fish <span class="awaiting-mod">3</span>' === $fh_rows['fishotel-misc-lost-fish'][0] );
@@ -133,21 +133,21 @@ foreach ( $fh_out['rows'] as $r ) {
 	}
 }
 check( 'a group heading on the first entry of each group', array( 'start:Today', 'shipday:Ship Day', 'shipping:Shipments', 'customers:Invoices', 'fish:Systems', 'website:FisHotel Theme (website look)', 'tools:Health' ) === $fh_starts, implode( ', ', $fh_starts ) );
-check( 'shown: every entry with the address WordPress lights', 32 === count( $fh_out['shown'] ) && 'admin.php?page=fst-settings' === $fh_out['shown']['st-settings'] && 'fishotel-misc-today' === $fh_out['shown']['today'] );
+check( 'shown: every entry with the address WordPress lights', 33 === count( $fh_out['shown'] ) && 'admin.php?page=fst-settings' === $fh_out['shown']['st-settings'] && 'fishotel-misc-today' === $fh_out['shown']['today'] );
 check( 'never delete a Misc row: all 21 are still there', count( fh_misc_rows() ) === count( array_filter( $fh_out['rows'], function ( $r ) { return false === strpos( $r[2], '?page=' ) && 0 !== strpos( $r[2], 'edit.php?post_type=fish_' ); } ) ) );
 
 echo "\nThe existence filter: no dead links\n";
 fh_seed_admin( array( 'batch' ) );
 $fh_out = fh_build();
 $fh_l   = fh_labels( $fh_out['rows'] );
-check( 'Batch Manager off: no Ship Day, Delivery, House Account, $0.00 list or Batch Manager entry', ! array_intersect( array( 'Ship Day', 'Delivery (days, holidays, pickup)', 'House Account', 'Fish for sale at $0.00 (Master Fish Library)', 'Batch Manager (old group orders, price import)' ), $fh_l ) && 27 === count( $fh_l ), implode( ' | ', $fh_l ) );
+check( 'Batch Manager off: no Ship Day, Delivery, House Account, $0.00 list or Batch Manager entry', ! array_intersect( array( 'Ship Day', 'Delivery (days, holidays, pickup)', 'House Account', 'Fish for sale at $0.00 (Master Fish Library)', 'Batch Manager (old group orders, price import)' ), $fh_l ) && 28 === count( $fh_l ), implode( ' | ', $fh_l ) );
 check( '… and the Ship Day & pickups group starts at Packing', in_array( 'shipday:Packing', array_map( function ( $r ) { return preg_match( '#fh-g-first#', $r[4] ) && preg_match( '#fh-g-shipday#', $r[4] ) ? 'shipday:' . $r[0] : ''; }, $fh_out['rows'] ), true ) );
 fh_seed_admin( array( 'st' ) );
 $fh_l = fh_labels( fh_build()['rows'] );
 check( 'ShipTracker off: Shipping shows only Delivery', array( 'Delivery (days, holidays, pickup)' ) === array_values( array_intersect( $fh_l, array( 'Shipments', 'Delivery (days, holidays, pickup)', 'Analytics (shipping)', 'ShipTracker settings' ) ) ) );
 fh_seed_admin( array( 'theme' ) );
 $fh_l = fh_labels( fh_build()['rows'] );
-check( 'another theme: no Scan Combinable, Medication Store, FisHotel Theme or Theme tools', ! array_intersect( array( 'Scan Combinable (combine orders)', 'Medication Store', 'FisHotel Theme (website look)', 'Theme tools' ), $fh_l ) && 28 === count( $fh_l ) );
+check( 'another theme: no Scan Combinable, Medication Store, FisHotel Theme or Theme tools', ! array_intersect( array( 'Scan Combinable (combine orders)', 'Medication Store', 'FisHotel Theme (website look)', 'Theme tools' ), $fh_l ) && 29 === count( $fh_l ) );
 fh_seed_admin( array( 'batch', 'st', 'theme' ) );
 $GLOBALS['submenu']['fishotel-misc'] = array_values( array_filter( $GLOBALS['submenu']['fishotel-misc'], function ( $r ) { return 'fishotel-misc-today' !== $r[2]; } ) );
 $fh_out = fh_build();
@@ -160,7 +160,7 @@ $fh_own = $GLOBALS['submenu']['fishotel-misc'];
 array_splice( $fh_own, 3, 0, array( array( 'Ship Day', 'manage_options', 'admin.php?page=fishotel-invoicing&tab=ship-day', 'Ship Day' ) ) );
 $fh_out = fh_build( $fh_own );
 $fh_hidden = array_values( array_filter( $fh_out['rows'], function ( $r ) { return false !== strpos( isset( $r[4] ) ? $r[4] : '', 'fh-menu-hidden' ); } ) );
-check( 'a second Ship Day row (Misc\'s old link beside Batch\'s own page) is kept, hidden', 1 === count( $fh_hidden ) && 'admin.php?page=fishotel-invoicing&tab=ship-day' === $fh_hidden[0][2] && 32 === count( fh_labels( $fh_out['rows'] ) ) );
+check( 'a second Ship Day row (Misc\'s old link beside Batch\'s own page) is kept, hidden', 1 === count( $fh_hidden ) && 'admin.php?page=fishotel-invoicing&tab=ship-day' === $fh_hidden[0][2] && 33 === count( fh_labels( $fh_out['rows'] ) ) );
 check( 'no row dropped: every row that came in goes out', count( $fh_own ) === count( array_filter( $fh_out['rows'], function ( $r ) use ( $fh_own ) { return in_array( $r[2], array_column( $fh_own, 2 ), true ); } ) ) );
 $fh_old = array_values( array_filter( fh_misc_rows(), function ( $r ) { return 'fishotel-ship-day' !== $r[2]; } ) );
 array_splice( $fh_old, 2, 0, array( array( 'Ship Day', 'manage_options', 'admin.php?page=fishotel-invoicing&tab=ship-day', 'Ship Day' ) ) );
@@ -192,7 +192,7 @@ $GLOBALS['fh_caps'] = array( 'manage_options' => true, 'manage_woocommerce' => t
 fh_seed_admin();
 $GLOBALS['fh_post_types']['fish_master'] = 'edit_fish_masters';
 $fh_l = fh_labels( fh_build()['rows'] );
-check( 'a post type whose list the person may not edit is left out', ! in_array( 'Fish for sale at $0.00 (Master Fish Library)', $fh_l, true ) && 31 === count( $fh_l ) );
+check( 'a post type whose list the person may not edit is left out', ! in_array( 'Fish for sale at $0.00 (Master Fish Library)', $fh_l, true ) && 32 === count( $fh_l ) );
 $GLOBALS['fh_caps'] = fh_admin_caps();
 
 echo "\nA page a later release adds under a hidden menu\n";

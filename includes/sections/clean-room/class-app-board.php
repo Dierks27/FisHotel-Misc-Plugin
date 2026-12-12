@@ -381,13 +381,13 @@ class App_Board {
 	 * The notes under a card line, as the Board tab prints them beside the
 	 * line (views/board-lines.php), in its order and from the same helpers:
 	 * "N groups", "needs identifying", "not a standard size", the red
-	 * past-due sentences, the Spa warning, the sale words, who the fish are
-	 * reserved for ("2 reserved (#1234)"), whose unpaid invoice holds them
-	 * ("1 held for <customer>'s invoice (12/1/26), not paid yet" — with the
-	 * invoice's page, which the Shop App sends only to somebody allowed to
-	 * change things) and "1 more on invoices than here". The opened line's
-	 * per-group details and its hold forms are not here (they change
-	 * things).
+	 * past-due heads (the whole sentence in 'full'), the Spa warning, the
+	 * sale words, who the fish are reserved for ("2 reserved (#1234)"),
+	 * whose unpaid invoice holds them ("1 held for <customer>'s invoice
+	 * (12/1/26), not paid yet" — with the invoice's page, which the Shop
+	 * App sends only to somebody allowed to change things) and "1 more on
+	 * invoices than here". The opened line's per-group details and its
+	 * hold forms are not here (they change things).
 	 *
 	 * @param array $line A line of Board_Lines::card().
 	 * @param bool  $qt   A temporary tank's card.
@@ -396,14 +396,18 @@ class App_Board {
 	public static function line_notes( array $line, $qt = false ) {
 		$stays = array_values( array_filter( (array) ( $line['stays'] ?? array() ), 'is_array' ) );
 		$notes = array();
-		$add   = static function ( $kind, $text, $tone = '', $url = '' ) use ( &$notes ) {
+		$add   = static function ( $kind, $text, $tone = '', $url = '', $full = '' ) use ( &$notes ) {
 			if ( '' !== (string) $text ) {
-				$notes[] = array(
+				$note = array(
 					'kind' => (string) $kind,
 					'text' => (string) $text,
 					'tone' => (string) $tone,
 					'url'  => (string) $url,
 				);
+				if ( '' !== (string) $full ) {
+					$note['full'] = (string) $full; // The whole sentence behind a short note (its title on the phone).
+				}
+				$notes[] = $note;
 			}
 		};
 
@@ -420,7 +424,9 @@ class App_Board {
 		}
 		$late = Past_Due::of_line( $stays );
 		foreach ( $late as $reason ) {
-			$add( 'pastdue', (string) ( $reason['text'] ?? '' ), 'bad' );
+			// Short on the card: what is late and since when; the whole sentence rides along (the card opens the tank).
+			$head = (string) ( $reason['head'] ?? '' );
+			$add( 'pastdue', '' !== $head ? $head : (string) ( $reason['text'] ?? '' ), 'bad', '', '' !== $head ? (string) ( $reason['text'] ?? '' ) : '' );
 		}
 		if ( ! empty( $line['in_spa'] ) && $stays && ! in_array( Past_Due::READY_SPA, array_column( $late, 'case' ), true ) ) {
 			$add( 'spa', (string) Admin::sale_words( $stays[0] )['warning'], 'warn' );
