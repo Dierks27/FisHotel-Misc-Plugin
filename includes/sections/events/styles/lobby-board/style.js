@@ -79,6 +79,21 @@
 		return r.map( function ( row ) { return row && typeof row === 'object' ? String( row.name || '' ) : String( row || '' ); } ).filter( function ( n ) { return n !== ''; } );
 	}
 
+	/**
+	 * The note each name carries in the ranked order, when the contest gives
+	 * one (a drawing: "2 tickets"), by name; a name without a note is left out.
+	 */
+	function notesOf( view ) {
+		var r   = view && view.result && Array.isArray( view.result.ranked ) ? view.result.ranked : [];
+		var out = {};
+		r.forEach( function ( row ) {
+			if ( row && typeof row === 'object' && typeof row.note === 'string' && row.note.trim() !== '' && ! Object.prototype.hasOwnProperty.call( out, String( row.name || '' ) ) ) {
+				out[ String( row.name || '' ) ] = row.note.trim();
+			}
+		} );
+		return out;
+	}
+
 	/** A small number from a name (FNV-1a), so the sample is the same every time for one record. */
 	function nameNumber( s ) {
 		var h = 2166136261;
@@ -167,6 +182,7 @@
 	function build( box, view ) {
 		var winners = winnersOf( view );
 		var board   = boardKeys( rankedNames( view ), winners );
+		var notes   = notesOf( view );
 		var m       = { view: view, winners: winners, plates: [], names: [], keys: [] };
 
 		clear( box );
@@ -216,6 +232,10 @@
 			li.appendChild( deco( el( 'span', 'fhe-lobby__hole' ) ) );
 			li.appendChild( el( 'span', 'fhe-lobby__keyno', 'No. ' + thousands( k.no ) ) );
 			li.appendChild( el( 'span', 'fhe-lobby__keyname', k.name ) );
+			if ( Object.prototype.hasOwnProperty.call( notes, k.name ) ) {
+				// Small, under the name, and only on the keys that have one (e.g. "2 tickets").
+				li.appendChild( el( 'span', 'fhe-lobby__keynote', notes[ k.name ] ) );
+			}
 			ol.appendChild( li );
 			m.keys.push( { name: k.name, li: li } );
 		} );

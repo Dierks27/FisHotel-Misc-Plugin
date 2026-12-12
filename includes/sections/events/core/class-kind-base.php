@@ -86,11 +86,17 @@ abstract class Kind_Base implements Kind {
 		}
 		$html .= '<ol class="fhe-record__lines">';
 		foreach ( (array) $r['lines'] as $line ) {
+			// "Name — picked <time>", then on a set-aside line "Set aside: <reason>." on its own, so
+			// the reason never runs into the time (which is when the line was picked).
 			$html .= '<li><span class="fhe-record__name">' . Event_Pages::h( $line['name'] ) . '</span>';
-			if ( '' !== (string) $line['reason'] ) {
-				$html .= ' <span class="fhe-record__reason">' . esc_html__( 'set aside:', 'fishotel-misc-plugin' ) . ' ' . Event_Pages::h( $line['reason'] ) . '</span>';
+			if ( '' !== (string) $line['at'] ) {
+				/* translators: %s: date and time */
+				$html .= ' <span class="fhe-record__at">' . esc_html( sprintf( __( '— picked %s', 'fishotel-misc-plugin' ), $line['at'] ) ) . '</span>';
 			}
-			$html .= ' <span class="fhe-record__at">' . esc_html( $line['at'] ) . '</span></li>';
+			if ( '' !== trim( (string) $line['reason'] ) ) {
+				$html .= ' <span class="fhe-record__reason">' . esc_html__( 'Set aside:', 'fishotel-misc-plugin' ) . ' ' . Event_Pages::h( rtrim( trim( (string) $line['reason'] ), '.' ) ) . '.</span>';
+			}
+			$html .= '</li>';
 		}
 		$html .= '</ol></div>';
 		return $html;
@@ -132,9 +138,23 @@ abstract class Kind_Base implements Kind {
 			if ( '' !== (string) ( $vc['closes'] ?? '' ) ) {
 				$lines[] = sprintf( __( 'Closes %s.', 'fishotel-misc-plugin' ), $vc['closes'] );
 			}
+			$lines[] = self::announce_line( $view );
 		}
 		$lines[] = (string) ( $urls['contest'] ?? '' );
 		return implode( "\n", array_filter( $lines, 'strlen' ) );
+	}
+
+	/**
+	 * "The winner is announced Monday, January 6." for an opening post, when the
+	 * contest has that day set ('' when not).
+	 *
+	 * @param array $view View::build().
+	 * @return string
+	 */
+	public static function announce_line( array $view ) {
+		$day = isset( $view['contest']['announce'] ) && is_scalar( $view['contest']['announce'] ) ? trim( (string) $view['contest']['announce'] ) : '';
+		/* translators: %s: day, like Monday, January 6 */
+		return '' !== $day ? sprintf( __( 'The winner is announced %s.', 'fishotel-misc-plugin' ), $day ) : '';
 	}
 
 	/** @inheritDoc */

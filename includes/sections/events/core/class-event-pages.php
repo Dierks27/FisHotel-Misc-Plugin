@@ -911,6 +911,14 @@ final class Event_Pages {
 		if ( self::owner() ) {
 			$out .= ' data-fhe-nonce="' . self::h( wp_create_nonce( 'wp_rest' ) ) . '"';
 		}
+		if ( in_array( (string) $view['phase'], array( 'upcoming', 'open' ), true ) ) {
+			// Seconds until the contest closes (worked out here, so the visitor's own clock does not
+			// matter): a page left open starts asking for the result then.
+			$at = Clock::at( (string) ( $c['closes_at'] ?? '' ) );
+			if ( $at ) {
+				$out .= ' data-fhe-closes-in="' . max( 0, $at->getTimestamp() - Clock::now()->getTimestamp() ) . '"';
+			}
+		}
 		$out .= ' aria-label="' . self::h( __( 'The reveal', 'fishotel-misc-plugin' ) ) . '">';
 		$out .= self::place( 'stage-frame' );
 		$out .= '<div class="fhe-stage__card" data-ht-keepout>' . self::place( 'card-corner' ) . '<div class="fhe-stage__show fhe-style-' . self::h( $view['style'] ) . '" aria-live="polite">';
@@ -926,7 +934,8 @@ final class Event_Pages {
 		$out .= '</div></div>';
 		$out .= '<p class="fhe-stage__status">' . self::h( self::status_line( $view, $c ) ) . '</p>';
 		$out .= '<div class="fhe-stage__bar" data-ht-keepout>';
-		$out .= '<button type="button" class="fhe-btn" data-fhe-act="watch"' . ( $r ? '' : ' hidden' ) . '>' . self::h( __( 'Watch the reveal again', 'fishotel-misc-plugin' ) ) . '</button>';
+		// Hidden until the stage script runs (it shows it when there is a result): without script it would do nothing.
+		$out .= '<button type="button" class="fhe-btn" data-fhe-act="watch" hidden>' . self::h( __( 'Watch the reveal again', 'fishotel-misc-plugin' ) ) . '</button>';
 		$out .= '<button type="button" class="fhe-btn fhe-btn--quiet" data-fhe-act="skip" hidden>' . self::h( __( 'Skip to the winner', 'fishotel-misc-plugin' ) ) . '</button>';
 		return $out . '</div></section>';
 	}

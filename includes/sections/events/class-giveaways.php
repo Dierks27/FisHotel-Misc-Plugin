@@ -81,6 +81,9 @@ class Giveaways {
 			$out[] = $base;
 		}
 		foreach ( Store::archive_items() as $item ) {
+			if ( ! empty( $item['unlisted'] ) ) {
+				continue; // Rounds cleared while the game was open: their page stays, the list leaves them out.
+			}
 			$winners = array();
 			if ( 'drawing' === ( $item['kind'] ?? '' ) ) {
 				if ( '' !== (string) ( $item['winner'] ?? '' ) ) {

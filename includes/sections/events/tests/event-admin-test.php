@@ -235,7 +235,7 @@ check( 'consecutive days, 3 each', array( '2031-01-01', '2031-01-04', '2031-01-0
 check( 'closes at the last day + the closing time', array( '2031-01-03 21:00', '2031-01-06 21:00', '2031-01-09 21:00', '2031-01-12 21:00' ) === array_column( $fh_cs, 'closes_at' ) );
 check( 'winner announced the next day', array( '2031-01-04', '2031-01-07', '2031-01-10', '2031-01-13' ) === array_column( $fh_cs, 'announce_on' ) );
 check( 'the plain reveal; web address words contest-1 …', array( 'plain', 'plain', 'plain', 'plain' ) === array_column( $fh_cs, 'style' ) && 'contest-1' === $fh_cs[0]['short'] );
-check( 'how the winner is picked: "I already know the winner" when installed, else the first installed', ( isset( Registry::kinds()['byhand'] ) ? 'byhand' : array_keys( Registry::kinds() )[0] ) === $fh_cs[0]['kind'], $fh_cs[0]['kind'] );
+check( 'how the winner is picked: not chosen yet (each contest\'s screen asks for it first)', array( '', '', '', '' ) === array_map( 'strval', array_column( $fh_cs, 'kind' ) ), json_encode( array_column( $fh_cs, 'kind' ) ) );
 check( 'every closing time reads back through Clock::at()', 4 === count( array_filter( array_map( array( Clock::class, 'at' ), array_column( $fh_cs, 'closes_at' ) ) ) ) );
 check( 'the defs were written through change_defs (never autoloaded)', 'no' === $wpdb->get_var( "SELECT autoload FROM wp_options WHERE option_name = 'fishotel_events_defs'" ) );
 $r = fh_admin_post( array_merge( $fh_new, array( 'short' => 'winter-two', 'split_n' => '5', 'split_d' => '3' ) ) );
@@ -496,6 +496,8 @@ $fh_hint  = '<p class="description fhe-events-hint">For a drawing anyone can che
 check( 'the tab bar: Events first, then Games and drawings', 1 === preg_match( '#<nav class="nav-tab-wrapper fhe-tabs"[^>]*>.*?</nav>#s', $fh_games, $fh_m ) && strpos( $fh_m[0], 'tab=events' ) < strpos( $fh_m[0], 'tab=games' ) && false !== strpos( $fh_m[0], 'Games and drawings' ) && false !== strpos( $fh_m[0], 'nav-tab-active" href="https://shop.test/wp-admin/admin.php?page=fishotel-misc-events&amp;tab=games"' ), $fh_m[0] ?? '' );
 check( 'each wheel card has the line about the Events tab', 2 === substr_count( $fh_games, $fh_hint ) );
 $fh_base = str_replace( $fh_hint, '', (string) preg_replace( '#<nav class="nav-tab-wrapper fhe-tabs"[^>]*>.*?</nav>#s', '', $fh_games ) );
+// One label changed on purpose (the owner's walk): "Web address word", as on the Events tab.
+$fh_base = str_replace( 'Web address word (small letters, numbers, dashes)', 'Short name for the address (small letters, numbers, dashes)', $fh_base );
 check( 'everything else byte for byte the base commit\'s render (7e9b573)', '8e6eab4ca18f832c999c33926e12649eeaf2bfbf8cd2491ca56db460919bb52c' === hash( 'sha256', $fh_base ), hash( 'sha256', $fh_base ) );
 check( 'no tab given: the Events tab', false !== strpos( fh_screen( array() ), 'New event' ) );
 add_filter(

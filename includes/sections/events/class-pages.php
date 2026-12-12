@@ -369,6 +369,10 @@ class Pages {
 			'past'  => __( 'Nothing on record yet.', 'fishotel-misc-plugin' ),
 		);
 		$events = Core\Event_Pages::list_cards(); // Public events' cards, first in their group (none: today's HTML).
+		if ( $events['open'] || $events['drawn'] || $events['past'] ) {
+			// An event's winners are on its own card, which may sit under "Open now".
+			$empty['drawn'] = __( 'No other drawing is drawn yet. Each event\'s winners are on its card.', 'fishotel-misc-plugin' );
+		}
 		$out    = '<div class="fhe-gw">';
 		$out   .= '<header class="fhe-gw-head"><p class="fhe-gw-kicker">' . esc_html__( 'The FisHotel', 'fishotel-misc-plugin' ) . '</p><h1>' . esc_html__( 'Giveaways', 'fishotel-misc-plugin' ) . '</h1><p class="fhe-gw-lede">' . esc_html__( 'Every game, drawing and winner, kept here for good.', 'fishotel-misc-plugin' ) . '</p></header>';
 		foreach ( $groups as $g => $cards ) {

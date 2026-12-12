@@ -215,14 +215,21 @@
 	 * With a result: still() by default; play() on Watch, on #watch, or when
 	 * the poll turns the result up. Reduced motion: still() only. The poll
 	 * asks every 10 s while the contest is closed or its drawing started and
-	 * the tab is visible; it stops once a result is in. The view's style, or
-	 * plain when it has not registered within 3 s. Core sends start before
-	 * play(), done when it is done, clear on skip and on a replay. Text only.
+	 * the tab is visible; it stops once a result is in. A page opened before
+	 * the closing time (data-fhe-closes-in="<seconds>") sets one timer for
+	 * it, then asks and polls the same way. The view's style, or plain when
+	 * it has not registered within 3 s. Core sends start before play(), done
+	 * when it is done, clear on skip and on a replay. When a poll brings a
+	 * new phase, the rest of the page is made true too: the stage's class,
+	 * this contest's band in the days strip, and — once there is a result —
+	 * a link to reload for the record (built by the server). Text only.
 	 */
 
-	var POLL_MS  = 10000;
-	var WAIT_MS  = 3000;
-	var WAIT_TRY = 100;
+	var POLL_MS     = 10000;
+	var WAIT_MS     = 3000;
+	var WAIT_TRY    = 100;
+	var CLOSE_SLACK = 2000;               // Ask this long after the closing time.
+	var CLOSE_MAX   = 20 * 24 * 3600;     // A timer longer than this is not set (setTimeout's limit is about 24 days).
 
 	/** The words under the card for a phase a poll can bring (PHP writes the same: Event_Pages::status_line()). */
 	function statusText( view ) {
@@ -236,6 +243,31 @@
 				return 'Winner picked' + ( view.result && view.result.decided ? ' ' + view.result.decided : '' ) + '.';
 		}
 		return null;
+	}
+
+	/** The words of a contest's band in the days strip (PHP writes the same: Event_Pages::strip()). */
+	function bandText( view ) {
+		switch ( view && view.phase ) {
+			case 'closed':
+				return 'Closed — winner to be announced';
+			case 'started':
+				return 'Drawing started';
+			case 'decided':
+				return view.result && view.result.winners ? 'Winner: ' + view.result.winners.join( ', ' ) : 'Winner';
+		}
+		return null;
+	}
+
+	/** A class list with one "<prefix><phase>" class swapped for another. */
+	function swapPhase( el, prefix, phase ) {
+		if ( ! el ) {
+			return;
+		}
+		var keep = ( el.getAttribute( 'class' ) || '' ).split( /\s+/ ).filter( function ( c ) {
+			return c && ! ( c.indexOf( prefix ) === 0 && /^(upcoming|open|closed|started|decided)$/.test( c.slice( prefix.length ) ) );
+		} );
+		keep.push( prefix + phase );
+		el.setAttribute( 'class', keep.join( ' ' ) );
 	}
 
 	function Stage( sec ) {
@@ -259,6 +291,8 @@
 		var pollT   = null;
 		var asking  = false;
 		var waited  = false;
+		var armed   = false;               // the closing time has passed while this page was open
+		var closeIn = parseInt( sec.getAttribute( 'data-fhe-closes-in' ) || '', 10 );
 		if ( ! show ) {
 			return;
 		}
@@ -383,7 +417,32 @@
 		}
 
 		function wantsPoll() {
-			return ! view.result && ( view.phase === 'closed' || view.phase === 'started' ) && !! sec.getAttribute( 'data-fhe-poll' );
+			var waiting = view.phase === 'closed' || view.phase === 'started' || ( armed && ( view.phase === 'open' || view.phase === 'upcoming' ) );
+			return ! view.result && waiting && !! sec.getAttribute( 'data-fhe-poll' );
+		}
+
+		/** The rest of the page, made true for the view a poll brought (no reload). */
+		function refreshPage() {
+			swapPhase( sec, 'fhe-stage--', view.phase );
+			var band = doc.querySelector( '.fhe-bands__band.is-here' );
+			var said = bandText( view );
+			if ( band && said !== null ) {
+				swapPhase( band, 'is-', view.phase );
+				var sub = band.querySelector( '.fhe-bands__sub' );
+				if ( sub ) {
+					sub.textContent = said;
+				}
+			}
+			if ( view.result && ! doc.querySelector( '.fhe-ev-record, .fhe-stage__reload' ) && sec.parentNode ) {
+				// The record (how the winner was picked, and the check) is built by the server.
+				var p = doc.createElement( 'p' );
+				p.className = 'fhe-ev-panel fhe-stage__reload';
+				var a = doc.createElement( 'a' );
+				a.setAttribute( 'href', view.contest && view.contest.url ? String( view.contest.url ) : '' );
+				a.textContent = 'Reload this page to see how the winner was picked.';
+				p.appendChild( a );
+				sec.parentNode.insertBefore( p, sec.nextSibling );
+			}
 		}
 
 		function schedule() {
@@ -400,9 +459,13 @@
 			if ( ! next || typeof next !== 'object' || ! next.contest ) {
 				return;
 			}
-			var had = !! view.result;
-			view    = next;
+			var had   = !! view.result;
+			var phase = view.phase;
+			view      = next;
 			setStatus();
+			if ( phase !== view.phase || ( ! had && view.result ) ) {
+				refreshPage();
+			}
 			if ( ! had && view.result ) {
 				play();
 			}
@@ -462,6 +525,15 @@
 				still();
 			}
 		}
+		if ( ( view.phase === 'open' || view.phase === 'upcoming' ) && closeIn >= 0 && closeIn <= CLOSE_MAX ) {
+			// One timer for the closing time; from then on the page asks as a closed one does.
+			root.setTimeout( function () {
+				armed = true;
+				if ( ! pollT ) {
+					ask();
+				}
+			}, closeIn * 1000 + CLOSE_SLACK );
+		}
 		schedule();
 		self.play = play;
 		self.skip = skip;
@@ -478,9 +550,16 @@
 			if ( ! ta ) {
 				return;
 			}
-			var text = String( ta.value || '' );
+			var text  = String( ta.value || '' );
+			var label = b.getAttribute( 'data-fhe-label' ) || b.textContent;
+			b.setAttribute( 'data-fhe-label', label );
 			function said( ok2 ) {
+				// "Copied" for a moment, then the button reads as before.
 				b.textContent = ok2 ? 'Copied' : 'Select the text and copy it';
+				root.clearTimeout( b.fheCopyT );
+				b.fheCopyT = root.setTimeout( function () {
+					b.textContent = label;
+				}, ok2 ? 2000 : 6000 );
 			}
 			if ( root.navigator && root.navigator.clipboard && root.navigator.clipboard.writeText ) {
 				root.navigator.clipboard.writeText( text ).then( function () { said( true ); }, function () { said( false ); } );

@@ -369,6 +369,28 @@ async function main() {
 	ok( 'a very long name lands whole', JSON.stringify( landed( plong.root ) ) === JSON.stringify( vlong.result.winners ) );
 	rlong.destroy();
 
+	console.log( '9b. A person\'s tickets on their key' );
+	var pt = page();
+	var vt = view( 9, { entries: 12 } );
+	vt.result.ranked[ 2 ].note = '2 tickets';
+	vt.result.ranked[ 5 ].note = '3 tickets';
+	pt.api.still( pt.root, vt );
+	var notes = pt.root.querySelectorAll( '.fhe-lobby__key .fhe-lobby__keynote' );
+	var keyOf = function ( n ) { return n.parentNode.querySelector( '.fhe-lobby__keyname' ).textContent; };
+	ok( 'the keys whose row has a note show it under the name, as text', 2 === notes.length && notes.map( function ( n ) { return keyOf( n ) + ': ' + n.textContent; } ).sort().join( ' | ' ) === [ vt.result.ranked[ 2 ].name + ': 2 tickets', vt.result.ranked[ 5 ].name + ': 3 tickets' ].sort().join( ' | ' ), notes.map( function ( n ) { return n.textContent; } ).join( ',' ) );
+	ok( 'a key without a note gets no note line (nothing added to the other 7)', 9 === pt.root.querySelectorAll( '.fhe-lobby__key' ).length && 2 === notes.length );
+	var pt2 = page();
+	pt2.api.still( pt2.root, view( 9 ) );
+	ok( 'no notes in the record: the board is as before', 0 === pt2.root.querySelectorAll( '.fhe-lobby__keynote' ).length );
+	ok( 'the note line is small and cut with … when long (CSS)', /\.fhe-lobby__keynote\s*\{[^}]*font-size:\s*1[01]px[^}]*text-overflow:\s*ellipsis/.test( css ) );
+	ok( 'the key hole sits above the key number: room above the number (padding-top) is more than the hole\'s bottom edge', ( function () {
+		var key  = /\.fhe-lobby__key\s*\{[^}]*padding:\s*(\d+)px/.exec( css );
+		var hole = /\.fhe-lobby__hole\s*\{[^}]*top:\s*(\d+)px[^}]*height:\s*(\d+)px/.exec( css );
+		var pk   = /\.fhe-style-lobby-board \.fhe-lobby__key \{ padding: (\d+)px/.exec( css );
+		var ph   = /\.fhe-style-lobby-board \.fhe-lobby__hole \{ top: (\d+)px; width: \d+px; height: (\d+)px/.exec( css );
+		return key && hole && pk && ph && +key[ 1 ] >= +hole[ 1 ] + +hole[ 2 ] + 4 && +pk[ 1 ] >= +ph[ 1 ] + +ph[ 2 ] + 4;
+	}() ) );
+
 	console.log( '10. No request, nothing outside root, Sound read each time' );
 	var pq = page();
 	var before = pq.document.body.childNodes.length;

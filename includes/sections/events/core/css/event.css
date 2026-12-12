@@ -218,6 +218,21 @@
 .fhe-ev-record summary { color: var(--fhe-winner); cursor: pointer; }
 .fhe-ev-record table { width: 100%; border-collapse: collapse; font-size: 14px; }
 .fhe-ev-record td, .fhe-ev-record th { padding: 4px 6px; border-bottom: 1px solid var(--fhe-line); text-align: left; }
+/* The record's parts kept apart: each line of the winners on its own, headings with room above. */
+.fhe-ev-record h3, .fhe-ev-record h4 { margin: 18px 0 8px; color: var(--fhe-text); font-family: var(--fhe-font-display); font-size: 16px; line-height: 1.3; }
+.fhe-ev-record .fhe-record__lines { margin: 8px 0 14px; }
+.fhe-ev-record .fhe-record__lines li { margin: 0 0 6px; overflow-wrap: anywhere; }
+.fhe-ev-record .fhe-record__at { color: var(--fhe-text-2); font-size: 14px; }
+.fhe-ev-record .fhe-record__reason { display: block; color: var(--fhe-text-2); font-size: 14px; }
+.fhe-ev-record dl { margin: 8px 0 14px; }
+.fhe-ev-record dt { margin-top: 8px; color: var(--fhe-text); font-weight: 700; }
+.fhe-ev-record dd { margin: 2px 0 0; overflow-wrap: anywhere; }
+.fhe-ev-record pre, .fhe-ev-record code { overflow-wrap: anywhere; white-space: pre-wrap; }
+/* Buttons a kind's script adds to the record (Copy …): the quiet button look, not the browser's. */
+.fhe-ev-record button { min-height: 36px; margin: 4px 0; padding: 6px 14px; background: transparent; color: var(--fhe-winner); border: 1px solid var(--fhe-accent); border-radius: 999px; font: 700 13px/1.2 var(--fhe-font-body); cursor: pointer; }
+.fhe-ev-record button:hover { background: var(--fhe-panel-2); color: var(--fhe-text); }
+.fhe-stage__reload { margin: 14px 0 0; text-align: center; }
+.fhe-stage__reload a { color: var(--fhe-winner); font-weight: 700; }
 .fhe-ev-forum__row { display: grid; gap: 6px; margin-bottom: 14px !important; }
 .fhe-ev-forum__row label { color: var(--fhe-text); font-weight: 700; }
 .fhe-ev-forum textarea { width: 100%; padding: 8px; background: var(--fhe-panel-2); color: var(--fhe-text); border: 1px solid var(--fhe-line); border-radius: 6px; font: 14px/1.5 var(--fhe-font-body); }

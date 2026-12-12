@@ -649,21 +649,97 @@ final class Registry {
 			}
 		}
 		sort( $files );
-		// The answer for these exact files is kept in the object cache (which lasts past the
-		// request only when the site has a persistent one); a changed file is read again.
-		$sig = $want . '|' . __FILE__ . '|' . filemtime( __FILE__ );
-		foreach ( $files as $file ) {
-			$sig .= '|' . $file . '|' . md5_file( $file );
+		// The answer is remembered per folder in one small autoloaded option (so a normal request
+		// reads no file and runs no extra query, with or without a persistent object cache), under
+		// what the files are now: each one's path, size, change times and inode. Any edit, added or
+		// removed file changes that, and the folder is read again; core's own kind files count too.
+		self::$newest = 0;
+		$sig          = md5( $want . '|' . ( function_exists( 'determine_locale' ) ? determine_locale() : '' ) . '|' . self::files_sig( array_merge( self::core_files(), $files ) ) );
+		$key          = md5( $dir );
+		$all          = get_option( self::SRC_OPTION, array() );
+		$all          = is_array( $all ) ? $all : array();
+		$hit          = isset( $all[ $key ] ) && is_array( $all[ $key ] ) ? $all[ $key ] : null;
+		if ( $hit && ( $hit['sig'] ?? null ) === $sig && is_string( $hit['why'] ?? null ) && ( $hit['deps_sig'] ?? null ) === self::files_sig( (array) ( $hit['deps'] ?? array() ) ) ) {
+			return $hit['why'];
 		}
-		$cache_key = 'src_' . md5( $sig );
-		$cached    = wp_cache_get( $cache_key, 'fishotel_events' );
-		if ( is_string( $cached ) ) {
-			return $cached;
+		self::$deps = array();
+		$why        = self::files_problem( $dir, $want, $files );
+		$deps       = array_values( array_unique( self::$deps ) );
+		$deps_sig   = self::files_sig( $deps );
+		if ( self::$newest >= time() - 2 ) {
+			// A file changed within the last seconds: a second edit in that same second could keep
+			// every detail above, so this answer is not remembered until the files have settled.
+			return $why;
 		}
-		$why = self::files_problem( $dir, $want, $files );
-		wp_cache_set( $cache_key, $why, 'fishotel_events', DAY_IN_SECONDS );
+		foreach ( $all as $k => $row ) {
+			if ( ! is_array( $row ) || ! isset( $row['dir'] ) || ! is_dir( (string) $row['dir'] ) ) {
+				unset( $all[ $k ] ); // A folder that is gone.
+			}
+		}
+		$all[ $key ] = array(
+			'dir'      => $dir,
+			'sig'      => $sig,
+			'why'      => $why,
+			'deps'     => $deps,
+			'deps_sig' => $deps_sig,
+		);
+		update_option( self::SRC_OPTION, $all, true );
 		return $why;
 	}
+
+	/**
+	 * Option holding source_problem()'s answers: folder => sig, why, deps.
+	 *
+	 * @var string
+	 */
+	const SRC_OPTION = 'fishotel_events_src_checks';
+
+	/**
+	 * Files outside the folder that its answer was worked out from (the
+	 * loaded class a kind builds on, and that class's parents).
+	 *
+	 * @var string[]
+	 */
+	private static $deps = array();
+
+	/**
+	 * Core's files every kind's answer depends on.
+	 *
+	 * @return string[]
+	 */
+	private static function core_files() {
+		return array( __FILE__, __DIR__ . '/class-kind-base.php', __DIR__ . '/interface-kind.php' );
+	}
+
+	/**
+	 * What a list of files is now: path, size, modified and changed times
+	 * and inode of each ("gone" for a file that is not there). The changed
+	 * time moves on every write, even one that keeps the size and puts the
+	 * modified time back.
+	 *
+	 * @param string[] $files Paths.
+	 * @return string
+	 */
+	private static function files_sig( array $files ) {
+		$out = '';
+		clearstatcache();
+		foreach ( $files as $f ) {
+			$f  = (string) $f;
+			$st = @stat( $f ); // phpcs:ignore WordPress.PHP.NoSilencedErrors -- a missing file is an answer, not an error.
+			$out .= '|' . $f . '|' . ( $st ? $st['size'] . ':' . $st['mtime'] . ':' . $st['ctime'] . ':' . $st['ino'] : 'gone' );
+			if ( $st ) {
+				self::$newest = max( self::$newest, (int) $st['mtime'], (int) $st['ctime'] );
+			}
+		}
+		return md5( $out );
+	}
+
+	/**
+	 * The latest modified or changed time files_sig() saw.
+	 *
+	 * @var int
+	 */
+	private static $newest = 0;
 
 	/**
 	 * source_problem() for a list of files, read now.
@@ -729,6 +805,11 @@ final class Registry {
 			return $no_kind;
 		}
 		$base = new \ReflectionClass( $key );
+		for ( $r = $base; $r; $r = $r->getParentClass() ) {
+			if ( false !== $r->getFileName() ) {
+				self::$deps[] = (string) $r->getFileName();
+			}
+		}
 		if ( ! $base->isSubclassOf( Kind_Base::class ) && Kind_Base::class !== $base->getName() ) {
 			return $no_kind;
 		}

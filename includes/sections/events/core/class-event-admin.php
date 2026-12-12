@@ -320,7 +320,10 @@ final class Event_Admin {
 	 * @param bool   $installed Whether its kind is installed.
 	 * @return string
 	 */
-	private static function next_step_contest( $phase, $installed, array $offered = array() ) {
+	private static function next_step_contest( $phase, $installed, array $offered = array(), $unchosen = false, $note = '' ) {
+		if ( $unchosen ) {
+			return __( 'Next step: choose how the winner is picked (under "Contest details" below), then press Save. Its own settings and buttons appear after that.', 'fishotel-misc-plugin' );
+		}
 		if ( ! $installed ) {
 			return __( 'Next step: none here — how the winner is picked for this contest is not installed on this site.', 'fishotel-misc-plugin' );
 		}
@@ -334,6 +337,10 @@ final class Event_Admin {
 				}
 				if ( in_array( 'save_entries', $offered, true ) ) {
 					return __( 'Next step: save the list of entries (under "Entries"). The button to pick the winner appears after that.', 'fishotel-misc-plugin' );
+				}
+				if ( '' !== (string) $note ) {
+					// The kind says what is missing (for example: no game chosen yet); that is the way on.
+					return __( 'Next step: do what the note below says. The button to pick the winner appears after that.', 'fishotel-misc-plugin' );
 				}
 				return self::dead_end_words();
 			case 'started':
@@ -458,17 +465,24 @@ final class Event_Admin {
 	}
 
 	/**
-	 * The kind a split or a new contest takes when none is chosen:
-	 * "I already know the winner" when installed, else the first installed.
+	 * Whether a contest still has no way of picking its winner chosen (a
+	 * contest made by "Split into contests" starts so): it offers no
+	 * button, and its screen asks for that choice first.
+	 *
+	 * @param array $c Contest.
+	 * @return bool
+	 */
+	public static function kind_unchosen( array $c ) {
+		return '' === (string) ( $c['kind'] ?? '' );
+	}
+
+	/**
+	 * The refusal for a button of a contest with no way of picking chosen.
 	 *
 	 * @return string
 	 */
-	private static function default_kind() {
-		$kinds = Registry::kinds();
-		if ( isset( $kinds['byhand'] ) || ! $kinds ) {
-			return 'byhand';
-		}
-		return (string) array_keys( $kinds )[0];
+	private static function choose_kind_words() {
+		return __( 'Choose how the winner is picked first (under "Contest details") and press Save. Nothing was done.', 'fishotel-misc-plugin' );
 	}
 
 	/* ---- handle ---------------------------------------------------------- */
@@ -478,7 +492,7 @@ final class Event_Admin {
 	 */
 	public static function handle() {
 		if ( ! current_user_can( Events::CAP ) ) {
-			wp_die( esc_html__( 'Not allowed.', 'fishotel-misc-plugin' ) );
+			wp_die( esc_html__( 'Not allowed.', 'fishotel-misc-plugin' ), '', array( 'response' => 403 ) );
 		}
 		check_admin_referer( self::ACTION );
 		$todo = sanitize_key( self::posted( 'todo' ) );
@@ -500,6 +514,16 @@ final class Event_Admin {
 				'event'   => $eid,
 				'contest' => $cid,
 				'fields'  => self::unslash_deep( $_POST ), // phpcs:ignore WordPress.Security.NonceVerification.Missing,WordPress.Security.ValidatedSanitizedInput -- checked above; only shown again, escaped, in the same form.
+			);
+		}
+		if ( '' !== $r['error'] && 'act' === $todo && ! empty( $r['typed'] ) && is_array( $r['typed'] ) ) {
+			// A refused button: what was typed or pasted in its boxes comes back in them (this owner only, for one minute, escaped).
+			$form = array(
+				'todo'    => 'act',
+				'event'   => $eid,
+				'contest' => $cid,
+				'do'      => sanitize_key( self::posted( 'do' ) ),
+				'fields'  => $r['typed'],
 			);
 		}
 		set_transient(
@@ -684,7 +708,7 @@ final class Event_Admin {
 			return self::answer( implode( ' ', $errors ) );
 		}
 		$eid  = '';
-		$kind = self::default_kind();
+		$kind = ''; // Not chosen yet: each contest's screen asks for it first, and offers no button before that.
 		$r    = Contest_Store::change_defs(
 			function ( array $defs ) use ( $f, $plan, $kind, &$eid ) {
 				$why = self::short_taken( $f['short'], $defs, '' );
@@ -1103,7 +1127,9 @@ final class Event_Admin {
 		}
 		if ( array_key_exists( 'kind', $p ) ) {
 			$new['kind'] = sanitize_key( $p['kind'] );
-			if ( ! isset( $kinds[ $new['kind'] ] ) && $new['kind'] !== (string) $old['kind'] ) {
+			if ( '' === $new['kind'] && '' !== (string) $old['kind'] ) {
+				$errors[] = __( 'Choose how the winner is picked from the list.', 'fishotel-misc-plugin' );
+			} elseif ( ! isset( $kinds[ $new['kind'] ] ) && $new['kind'] !== (string) $old['kind'] ) {
 				$errors[] = __( 'That way of picking the winner is not installed on this site. Choose how the winner is picked from the list.', 'fishotel-misc-plugin' );
 			}
 		}
@@ -1256,6 +1282,9 @@ final class Event_Admin {
 			return self::answer( __( 'That contest is not there any more.', 'fishotel-misc-plugin' ), '', array( 'contest' => '' ) );
 		}
 		$kinds = Registry::kinds();
+		if ( self::kind_unchosen( $c ) ) {
+			return self::answer( self::choose_kind_words() );
+		}
 		if ( ! isset( $kinds[ (string) $c['kind'] ] ) ) {
 			return self::answer( __( 'How the winner is picked for this contest is not installed on this site, so nothing can be done to it.', 'fishotel-misc-plugin' ) );
 		}
@@ -1285,15 +1314,24 @@ final class Event_Admin {
 		if ( self::has( 'payload' ) ) {
 			$input['payload'] = self::posted( 'payload' );
 		}
+		// What the owner typed in the button's boxes, kept for the screen if the press is refused
+		// (core's payload is the page's own, filled again when the button is pressed).
+		$typed = array_diff_key( $input, array( 'payload' => true ) );
+		$more  = array( 'typed' => $typed );
 		if ( 'pick_another' === $do && isset( $act['fields']['reason'] ) && '' === trim( (string) ( $input['reason'] ?? '' ) ) ) {
-			return self::answer( __( 'Nothing changed: write a short reason first (for example "did not claim by 01-10-31"). It stays on the record beside the earlier winner.', 'fishotel-misc-plugin' ) );
+			return self::answer( __( 'Nothing changed: write a short reason first (for example "did not claim by 01-10-31"). It stays on the record beside the earlier winner.', 'fishotel-misc-plugin' ), '', $more );
 		}
 		if ( ! self::has( 'seen' ) ) {
 			// Every button on the contest screen says what its page showed; a press without it cannot be checked.
-			return self::answer( __( 'This page does not say what it showed when it was opened, so nothing was done. Reload the page and press the button again.', 'fishotel-misc-plugin' ) );
+			return self::answer( __( 'This page does not say what it showed when it was opened, so nothing was done. Reload the page and press the button again.', 'fishotel-misc-plugin' ), '', $more );
 		}
 		$r = Contest_Store::run_act( $cid, $do, $input, $ctx, self::posted( 'seen' ) );
-		return self::answer( (string) $r['error'], '' !== (string) $r['notice'] ? (string) $r['notice'] : __( 'Done.', 'fishotel-misc-plugin' ) );
+		if ( '' !== (string) $r['error'] && Contest_Store::seen( $cid ) !== self::posted( 'seen' ) ) {
+			// Refused because the contest changed since the page was opened: the page shows what is
+			// stored now, never the older typing over it (as a stale Save).
+			$more = array();
+		}
+		return self::answer( (string) $r['error'], '' !== (string) $r['notice'] ? (string) $r['notice'] : __( 'Done.', 'fishotel-misc-plugin' ), $more );
 	}
 
 	/* ---- scripts --------------------------------------------------------- */
@@ -1828,7 +1866,7 @@ final class Event_Admin {
 			$opts .= '<option value="' . esc_attr( (string) $tid ) . '"' . ( (string) $tid === $theme ? ' selected' : '' ) . '>' . esc_html( (string) $t['label'] ) . '</option>';
 		}
 		$html  = self::row( __( 'Title', 'fishotel-misc-plugin' ), '<input type="text" name="title" required maxlength="80" class="regular-text" value="' . esc_attr( $v( 'title', '' ) ) . '" placeholder="' . esc_attr__( 'Winter Fun', 'fishotel-misc-plugin' ) . '">' );
-		$html .= self::row( __( 'Web address word', 'fishotel-misc-plugin' ), '<input type="text" name="short" required maxlength="40" pattern="[a-z0-9][a-z0-9\-]{1,39}" class="regular-text" value="' . esc_attr( $v( 'short', '' ) ) . '" placeholder="winter-fun">', __( 'Small letters, numbers and dashes. The event\'s page will be /giveaways/<this word>/.', 'fishotel-misc-plugin' ) );
+		$html .= self::row( __( 'Web address word', 'fishotel-misc-plugin' ), '<input type="text" name="short" required maxlength="40" pattern="[a-z0-9][a-z0-9\-]{1,39}" class="regular-text" value="' . esc_attr( $v( 'short', '' ) ) . '" placeholder="winter-fun"' . ( 'event_new' === $todo ? ' data-fhe-from-title' : '' ) . '>', __( 'Small letters, numbers and dashes. The event\'s page will be /giveaways/<this word>/.', 'fishotel-misc-plugin' ) );
 		$html .= self::row( __( 'One line under the title (optional)', 'fishotel-misc-plugin' ), '<input type="text" name="tagline" maxlength="160" class="regular-text" value="' . esc_attr( $v( 'tagline', '' ) ) . '">' );
 		$html .= self::row( __( 'Look', 'fishotel-misc-plugin' ), '<select name="theme">' . $opts . '</select>', __( 'How the event\'s pages and its card on the Giveaways page are dressed.', 'fishotel-misc-plugin' ) );
 		$html .= '<div class="fhe-two">' . self::row( __( 'First day', 'fishotel-misc-plugin' ), '<input type="date" name="first_day" required value="' . esc_attr( $v( 'first_day', '' ) ) . '">' ) . self::row( __( 'Last day', 'fishotel-misc-plugin' ), '<input type="date" name="last_day" required value="' . esc_attr( $v( 'last_day', '' ) ) . '">' ) . '</div>';
@@ -1907,7 +1945,7 @@ final class Event_Admin {
 			echo self::button_form( 'event_save', $eid, '', $public ? __( 'Take it off the Giveaways page', 'fishotel-misc-plugin' ) : __( 'Show it on the Giveaways page', 'fishotel-misc-plugin' ), '', '<input type="hidden" name="public_only" value="1"><input type="hidden" name="public" value="' . ( $public ? '0' : '1' ) . '">', $public ? 'button' : 'button button-primary' ) . '</div>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped values.
 		}
 
-		$step = $list ? __( 'Next step: open a contest to choose how its winner is picked and fill in its prize.', 'fishotel-misc-plugin' ) : __( 'Next step: add the first contest below.', 'fishotel-misc-plugin' );
+		$step = $list ? '' : __( 'Next step: add the first contest below.', 'fishotel-misc-plugin' );
 		$sums = array();
 		foreach ( $list as $c ) {
 			$sums[ $c['id'] ] = Contest_Store::summary( (string) $c['id'] );
@@ -1915,12 +1953,29 @@ final class Event_Admin {
 		foreach ( $list as $c ) {
 			if ( in_array( $sums[ $c['id'] ]['phase'], array( 'closed', 'started' ), true ) ) {
 				/* translators: %s: contest */
-				$step = sprintf( __( 'Next step: %s has closed — open it and pick the winner.', 'fishotel-misc-plugin' ), self::contest_name( $c ) );
+				$step = self::kind_unchosen( $c ) ? sprintf( __( 'Next step: %s has closed — open it, choose how its winner is picked and press Save.', 'fishotel-misc-plugin' ), self::contest_name( $c ) ) : sprintf( __( 'Next step: %s has closed — open it and pick the winner.', 'fishotel-misc-plugin' ), self::contest_name( $c ) );
 				break;
 			}
 		}
-		if ( $list && ! $public && $step === __( 'Next step: open a contest to choose how its winner is picked and fill in its prize.', 'fishotel-misc-plugin' ) ) {
-			$step = __( 'Next step: open each contest to check it, then press "Show it on the Giveaways page".', 'fishotel-misc-plugin' );
+		if ( '' === $step ) {
+			// The first contest still missing how its winner is picked, or its prize.
+			foreach ( $list as $c ) {
+				if ( self::kind_unchosen( $c ) ) {
+					/* translators: %s: contest */
+					$step = sprintf( __( 'Next step: open %s to choose how its winner is picked.', 'fishotel-misc-plugin' ), self::contest_name( $c ) );
+					break;
+				}
+				if ( '' === trim( (string) ( $c['prize'] ?? '' ) ) && 'decided' !== $sums[ $c['id'] ]['phase'] ) {
+					/* translators: %s: contest */
+					$step = sprintf( __( 'Next step: open %s to fill in its prize.', 'fishotel-misc-plugin' ), self::contest_name( $c ) );
+					break;
+				}
+			}
+		}
+		if ( '' === $step ) {
+			$step = $public
+				? __( 'Next step: nothing needed now. Each contest\'s screen asks for the winner once it closes; the event post to copy for the forum is below.', 'fishotel-misc-plugin' )
+				: __( 'Next step: open each contest to check it, then press "Show it on the Giveaways page".', 'fishotel-misc-plugin' );
 		}
 		self::next_step( $step );
 
@@ -1929,7 +1984,7 @@ final class Event_Admin {
 			echo '<ol class="fhe-ev-contests">';
 			foreach ( $list as $c ) {
 				$s     = $sums[ $c['id'] ];
-				$kl    = isset( $kinds[ (string) $c['kind'] ] ) ? (string) $kinds[ (string) $c['kind'] ]->label() : __( '(not installed on this site)', 'fishotel-misc-plugin' );
+				$kl    = isset( $kinds[ (string) $c['kind'] ] ) ? (string) $kinds[ (string) $c['kind'] ]->label() : ( self::kind_unchosen( $c ) ? __( 'How the winner is picked: not chosen yet', 'fishotel-misc-plugin' ) : __( '(not installed on this site)', 'fishotel-misc-plugin' ) );
 				$curl  = self::url(
 					array(
 						'event'   => $eid,
@@ -1958,8 +2013,8 @@ final class Event_Admin {
 		if ( $from > (string) $e['last_day'] ) {
 			$from = (string) $e['last_day'];
 		}
-		$opts = '';
-		$kind = (string) self::val( 'contest_new', 'kind', self::default_kind(), $eid );
+		$kind = (string) self::val( 'contest_new', 'kind', '', $eid );
+		$opts = '<option value=""' . ( '' === $kind ? ' selected' : '' ) . '>' . esc_html__( 'Choose…', 'fishotel-misc-plugin' ) . '</option>';
 		foreach ( $kinds as $kid => $k ) {
 			$opts .= '<option value="' . esc_attr( (string) $kid ) . '"' . ( (string) $kid === $kind ? ' selected' : '' ) . '>' . esc_html( (string) $k->label() ) . '</option>';
 		}
@@ -2047,10 +2102,22 @@ final class Event_Admin {
 			function ( $name ) {
 				return $name;
 			},
-			function ( $name, $f ) use ( $do, $state ) {
-				if ( 'save_entries' === $do && 'entries' === $name ) {
-					return (string) ( $state['input']['entries_text'] ?? '' );
+			function ( $name, $f ) use ( $do, $state, $cid ) {
+				$t = self::$typed;
+				if ( $t && 'act' === ( $t['todo'] ?? '' ) && $cid === ( $t['contest'] ?? '' ) && $do === ( $t['do'] ?? '' ) && 'hidden' !== ( $f['type'] ?? '' ) ) {
+					// This button was just refused: its boxes hold what was typed (an unticked box was not posted).
+					$typed = (array) ( $t['fields'] ?? array() );
+					if ( array_key_exists( $name, $typed ) ) {
+						return is_scalar( $typed[ $name ] ) ? (string) $typed[ $name ] : '';
+					}
+					if ( 'checkbox' === ( $f['type'] ?? '' ) ) {
+						return '';
+					}
 				}
+				if ( 'save_entries' === $do && 'entries' === $name && is_array( $state['input'] ) && array_key_exists( 'entries_text', $state['input'] ) ) {
+					return (string) $state['input']['entries_text'];
+				}
+				// Otherwise the kind's own default: a kind that keeps its saved list elsewhere gives it here.
 				return isset( $f['default'] ) && is_scalar( $f['default'] ) ? (string) $f['default'] : '';
 			},
 			'fhe-' . $cid . '-' . $do
@@ -2111,8 +2178,9 @@ final class Event_Admin {
 		if ( empty( $e['public'] ) ) {
 			echo '<p class="description">' . esc_html__( 'The event is not on the Giveaways page yet, so only you can open its pages.', 'fishotel-misc-plugin' ) . '</p>';
 		}
-		$actions = array();
-		$no_btns = false;
+		$unchosen = self::kind_unchosen( $c );
+		$actions  = array();
+		$no_btns  = false;
 		if ( $k ) {
 			try {
 				$actions = (array) $k->actions( $c, $state, $ctx );
@@ -2127,11 +2195,23 @@ final class Event_Admin {
 				$offered[] = (string) $a['do'];
 			}
 		}
-		self::next_step( self::next_step_contest( $phase, null !== $k, $offered ) );
+		// What the kind wants the owner to know about this contest (optional, not in the interface).
+		$note = '';
+		if ( $k && method_exists( $k, 'owner_note' ) ) {
+			try {
+				$note = (string) $k->owner_note( $c, $state );
+			} catch ( \Throwable $ex ) {
+				$note = '';
+				Registry::fault( (string) $c['kind'], 'owner_note' );
+			}
+		}
+		self::next_step( self::next_step_contest( $phase, null !== $k, $offered, $unchosen, $note ) );
 		if ( $no_btns ) {
 			echo '<div class="notice notice-error inline"><p>' . esc_html__( 'The buttons of this contest could not be worked out. Nothing was changed.', 'fishotel-misc-plugin' ) . '</p></div>';
 		}
-		if ( ! $k ) {
+		if ( $unchosen ) {
+			echo '<div class="notice notice-warning inline fhe-unchosen"><p>' . esc_html__( 'How the winner is picked is not chosen yet, so this contest has no buttons and no winner can be recorded. Choose it under "Contest details" and press Save.', 'fishotel-misc-plugin' ) . '</p></div>';
+		} elseif ( ! $k ) {
 			/* translators: %s: folder name */
 			echo '<div class="notice notice-warning inline"><p>' . esc_html( sprintf( __( 'How the winner is picked for this contest ("%s") is not installed on this site, so there are no buttons. Its details can still be read below.', 'fishotel-misc-plugin' ), (string) $c['kind'] ) ) . '</p></div>';
 		}
@@ -2200,17 +2280,8 @@ final class Event_Admin {
 			unset( $by_do['save_entries'] );
 		}
 
-		// What the kind wants the owner to know about this contest (optional, not in the interface).
-		if ( $k && method_exists( $k, 'owner_note' ) ) {
-			try {
-				$note = (string) $k->owner_note( $c, $state );
-			} catch ( \Throwable $ex ) {
-				$note = '';
-				Registry::fault( (string) $c['kind'], 'owner_note' );
-			}
-			if ( '' !== $note ) {
-				echo '<p class="notice notice-info inline fhe-kind-note">' . esc_html( $note ) . '</p>';
-			}
+		if ( '' !== $note ) {
+			echo '<p class="notice notice-info inline fhe-kind-note">' . esc_html( $note ) . '</p>';
 		}
 
 		// The buttons.
@@ -2316,7 +2387,9 @@ final class Event_Admin {
 
 		$kind = $v( 'kind', (string) $c['kind'] );
 		$o    = '';
-		if ( ! isset( $kinds[ (string) $c['kind'] ] ) ) {
+		if ( self::kind_unchosen( $c ) ) {
+			$o .= '<option value=""' . ( '' === $kind ? ' selected' : '' ) . '>' . esc_html__( 'Choose…', 'fishotel-misc-plugin' ) . '</option>';
+		} elseif ( ! isset( $kinds[ (string) $c['kind'] ] ) ) {
 			$o .= '<option value="' . esc_attr( (string) $c['kind'] ) . '" selected>' . esc_html__( '(not installed on this site)', 'fishotel-misc-plugin' ) . '</option>';
 		}
 		foreach ( $kinds as $kid => $kk ) {
@@ -2333,7 +2406,7 @@ final class Event_Admin {
 			}
 		}
 		echo self::row( __( 'How the reveal looks', 'fishotel-misc-plugin' ), '<select name="style">' . $o . '</select>', __( 'Only the looks that fit how this winner is picked are listed.', 'fishotel-misc-plugin' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped values.
-		echo self::row( __( 'Prize', 'fishotel-misc-plugin' ), '<input type="text" name="prize" maxlength="120" class="regular-text" value="' . esc_attr( $v( 'prize', (string) $c['prize'] ) ) . '" placeholder="' . esc_attr__( 'A test prize', 'fishotel-misc-plugin' ) . '">' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped values.
+		echo self::row( __( 'Prize', 'fishotel-misc-plugin' ), '<input type="text" name="prize" maxlength="120" class="regular-text" value="' . esc_attr( $v( 'prize', (string) $c['prize'] ) ) . '" placeholder="' . esc_attr__( 'What the winner gets', 'fishotel-misc-plugin' ) . '">' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped values.
 		echo self::row( __( 'How to enter', 'fishotel-misc-plugin' ), '<textarea name="how_to_enter" rows="3" class="large-text">' . esc_textarea( $v( 'how_to_enter', (string) $c['how_to_enter'] ) ) . '</textarea>', __( 'Shown on the contest\'s page and in the opening post.', 'fishotel-misc-plugin' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped values.
 		/* translators: 1: first day, 2: last day */
 		$inside = sprintf( __( 'Inside the event\'s days, %1$s to %2$s.', 'fishotel-misc-plugin' ), Dates::us( (string) $e['first_day'] ), Dates::us( (string) $e['last_day'] ) );
@@ -2366,6 +2439,10 @@ final class Event_Admin {
 					},
 					function ( $name, $f ) use ( $set, $cid ) {
 						$d = array_key_exists( $name, $set ) ? $set[ $name ] : ( $f['default'] ?? '' );
+						$t = self::$typed;
+						if ( 'checkbox' === ( $f['type'] ?? '' ) && $t && 'contest_save' === ( $t['todo'] ?? '' ) && $cid === ( $t['contest'] ?? '' ) && isset( $t['fields']['k'] ) && is_array( $t['fields']['k'] ) && ! isset( $t['fields']['k'][ $name ] ) ) {
+							return ''; // Refused with the box unticked: it comes back unticked.
+						}
 						$x = self::val( 'contest_save', 'k[' . $name . ']', $d, $cid );
 						return is_scalar( $x ) ? (string) $x : '';
 					},

@@ -71,7 +71,7 @@ class Admin {
 	 */
 	public static function handle() {
 		if ( ! current_user_can( Events::CAP ) ) {
-			wp_die( esc_html__( 'Not allowed.', 'fishotel-misc-plugin' ) );
+			wp_die( esc_html__( 'Not allowed.', 'fishotel-misc-plugin' ), '', array( 'response' => 403 ) );
 		}
 		check_admin_referer( self::ACTION );
 		$slug = sanitize_key( self::posted( 'event' ) );
@@ -364,7 +364,7 @@ class Admin {
 		echo '<div class="card fhe-card"><h2>' . esc_html__( 'Add a drawing', 'fishotel-misc-plugin' ) . '</h2><p>' . esc_html__( 'A new prize drawing uses the same wheel page and needs no code. Its page will be /play/<short name>/.', 'fishotel-misc-plugin' ) . '</p>';
 		$fields  = '<p><label>' . esc_html__( 'Title', 'fishotel-misc-plugin' ) . '<br><input type="text" name="title" required maxlength="80" class="regular-text" placeholder="' . esc_attr__( 'Spring Reef Drawing', 'fishotel-misc-plugin' ) . '"></label></p>';
 		$fields .= '<p><label>' . esc_html__( 'Prize', 'fishotel-misc-plugin' ) . '<br><input type="text" name="prize" maxlength="80" class="regular-text" placeholder="' . esc_attr__( '$25 FisHotel gift card', 'fishotel-misc-plugin' ) . '"></label></p>';
-		$fields .= '<p><label>' . esc_html__( 'Short name for the address (small letters, numbers, dashes)', 'fishotel-misc-plugin' ) . '<br><input type="text" name="slug" required maxlength="40" pattern="[a-z0-9][a-z0-9-]{1,39}" placeholder="spring-drawing"></label></p>';
+		$fields .= '<p><label>' . esc_html__( 'Web address word (small letters, numbers, dashes)', 'fishotel-misc-plugin' ) . '<br><input type="text" name="slug" required maxlength="40" pattern="[a-z0-9][a-z0-9-]{1,39}" placeholder="spring-drawing"></label></p>';
 		self::form( '', 'add_drawing', __( 'Add the drawing', 'fishotel-misc-plugin' ), $fields, 'button button-primary' );
 		echo '<p class="description">' . esc_html__( 'A new game (like the Feeding Frenzy) still needs its own game file added to the plugin: ask for it to be built.', 'fishotel-misc-plugin' ) . '</p></div>';
 	}
