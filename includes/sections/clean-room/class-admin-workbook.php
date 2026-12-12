@@ -154,9 +154,37 @@ class Admin_Workbook {
 	 *
 	 * @param string $message The notice.
 	 */
-	public static function flash( $message, $ok = false ) {
+	public static function flash( $message, $ok = false, $link = null ) {
 		// A notice of something done is kept with that word (shown green); any other stays a plain text (yellow).
-		set_transient( self::FLASH_TRANSIENT . (int) get_current_user_id(), $ok ? array( 'message' => (string) $message, 'ok' => true ) : (string) $message, 2 * MINUTE_IN_SECONDS );
+		// A link (url, text) rides along where the notice points somewhere (a loss that left an order short: Lost Fish).
+		$keep = $ok ? array( 'message' => (string) $message, 'ok' => true ) : (string) $message;
+		if ( is_array( $link ) && '' !== (string) ( $link['url'] ?? '' ) ) {
+			$keep = array(
+				'message' => (string) $message,
+				'ok'      => (bool) $ok,
+				'link'    => array(
+					'url'  => (string) $link['url'],
+					'text' => (string) ( $link['text'] ?? '' ),
+				),
+			);
+		}
+		set_transient( self::FLASH_TRANSIENT . (int) get_current_user_id(), $keep, 2 * MINUTE_IN_SECONDS );
+	}
+
+	/**
+	 * The link of the notice last taken (take_flash()), or null.
+	 *
+	 * @var array|null
+	 */
+	private static $flash_link = null;
+
+	/**
+	 * The link of the notice last taken: url, text — or null.
+	 *
+	 * @return array|null
+	 */
+	public static function flash_link() {
+		return self::$flash_link;
 	}
 
 	/**
@@ -177,7 +205,8 @@ class Admin_Workbook {
 		if ( false !== $message ) {
 			delete_transient( $key );
 		}
-		self::$flash_ok = is_array( $message ) && ! empty( $message['ok'] );
+		self::$flash_ok   = is_array( $message ) && ! empty( $message['ok'] );
+		self::$flash_link = is_array( $message ) && isset( $message['link'] ) && is_array( $message['link'] ) ? $message['link'] : null;
 		if ( is_array( $message ) ) {
 			$message = (string) ( $message['message'] ?? '' );
 		}
@@ -807,20 +836,20 @@ class Admin_Workbook {
 		$date    = (string) ( $batch['date'] ?? '' );
 		if ( 0 === $applies ) {
 			return 0 === (int) ( $batch['open'] ?? 0 )
-				? __( 'No group of this batch is in a tank now.', 'fishotel-misc-plugin' )
-				: __( 'Every group of this batch still in tanks has its own date (below).', 'fishotel-misc-plugin' );
+				? __( 'No group of this fish order is in a tank now.', 'fishotel-misc-plugin' )
+				: __( 'Every group of this fish order still in tanks has its own Ready to ship day (below).', 'fishotel-misc-plugin' );
 		}
 		if ( '' === $date ) {
 			/* translators: %d: groups */
-			return sprintf( _n( 'Not set: %d group of this batch still in tanks is not for sale until a date is chosen.', 'Not set: %d groups of this batch still in tanks are not for sale until a date is chosen.', $applies, 'fishotel-misc-plugin' ), $applies );
+			return sprintf( _n( 'Not set: %d group of this fish order still in tanks is not ready to ship until a date is chosen.', 'Not set: %d groups of this fish order still in tanks are not ready to ship until a date is chosen.', $applies, 'fishotel-misc-plugin' ), $applies );
 		}
 		if ( Replay::is_sale_ready( $date, $today, 'cleared' ) ) {
 			/* translators: 1: groups, 2: date */
-			$line   = sprintf( _n( 'Applies to %1$d group still in tanks — for sale since %2$s.', 'Applies to %1$d groups still in tanks — for sale since %2$s.', $applies, 'fishotel-misc-plugin' ), $applies, Dates::us( $date ) );
+			$line   = sprintf( _n( 'Applies to %1$d group still in tanks — ready to ship since %2$s.', 'Applies to %1$d groups still in tanks — ready to ship since %2$s.', $applies, 'fishotel-misc-plugin' ), $applies, Dates::us( $date ) );
 			$in_spa = (int) ( $batch['in_spa'] ?? 0 );
 			if ( $in_spa > 0 ) {
 				/* translators: %d: groups */
-				$line .= ' ' . sprintf( _n( '%d of them is still in the Spa.', '%d of them are still in the Spa.', $in_spa, 'fishotel-misc-plugin' ), $in_spa );
+				$line .= ' ' . sprintf( _n( '%d of them is still in QT (Spa).', '%d of them are still in QT (Spa).', $in_spa, 'fishotel-misc-plugin' ), $in_spa );
 			}
 			return $line;
 		}
@@ -1103,7 +1132,7 @@ class Admin_Workbook {
 		}
 		check_ajax_referer( Admin::NONCE_AJAX, 'nonce' );
 		if ( ! Store::tables_exist() ) {
-			wp_send_json_error( array( 'message' => __( 'The Clean Room tables do not exist. Deactivate and reactivate the plugin to create them.', 'fishotel-misc-plugin' ) ), 500 );
+			wp_send_json_error( array( 'message' => __( 'The Systems tables do not exist. Deactivate and reactivate the plugin to create them.', 'fishotel-misc-plugin' ) ), 500 );
 		}
 	}
 
@@ -1156,7 +1185,7 @@ class Admin_Workbook {
 					}
 					$deleted = $store->delete_order( $id );
 					if ( 'referenced' === $deleted ) {
-						wp_send_json_error( array( 'message' => __( 'This order has lines that became stays; it cannot be deleted. Close it instead.', 'fishotel-misc-plugin' ) ), 400 );
+						wp_send_json_error( array( 'message' => __( 'This order has lines whose fish are in tanks; it cannot be deleted. Close it instead.', 'fishotel-misc-plugin' ) ), 400 );
 					}
 					if ( ! $deleted ) {
 						wp_send_json_error( array( 'message' => __( 'The order could not be deleted.', 'fishotel-misc-plugin' ) ), 500 );
@@ -1537,7 +1566,7 @@ class Admin_Workbook {
 		$message = __( 'Fish order saved.', 'fishotel-misc-plugin' );
 		if ( $followed > 0 ) {
 			/* translators: %d: stays */
-			$message .= ' ' . sprintf( _n( '%d stay follows its corrected line.', '%d stays follow their corrected lines.', $followed, 'fishotel-misc-plugin' ), $followed );
+			$message .= ' ' . sprintf( _n( '%d group in the tanks is corrected with its line.', '%d groups in the tanks are corrected with their lines.', $followed, 'fishotel-misc-plugin' ), $followed );
 		}
 		if ( $kept ) {
 			/* translators: %d: order lines */
@@ -1610,7 +1639,7 @@ class Admin_Workbook {
 			if ( $linked ) {
 				if ( is_array( $plan ) && Splits::is_split( $plan ) ) {
 					/* translators: %s: species */
-					$warnings[] = sprintf( __( 'the split of %s — that line is already checked in: split the group from its tank instead (Move, with a smaller count)', 'fishotel-misc-plugin' ), $posted['species'] );
+					$warnings[] = sprintf( __( 'the split of %s — that line\'s fish are already in a tank: split the group from its tank instead (Move, with a smaller count)', 'fishotel-misc-plugin' ), $posted['species'] );
 				}
 				$out['plans'][ $index ] = null;
 				continue;
@@ -1853,7 +1882,7 @@ class Admin_Workbook {
 		);
 
 		if ( ! current_user_can( Clean_Room::CAPABILITY ) ) {
-			$out['message'] = __( 'You do not have permission to change sale dates.', 'fishotel-misc-plugin' );
+			$out['message'] = __( 'You do not have permission to change Ready to ship days.', 'fishotel-misc-plugin' );
 			return $out;
 		}
 		$nonce = isset( $raw['_wpnonce'] ) && is_scalar( $raw['_wpnonce'] ) ? (string) $raw['_wpnonce'] : '';
@@ -1891,7 +1920,7 @@ class Admin_Workbook {
 				$out['status']  = 400;
 				if ( Dates::in_years( $date ) ) {
 					/* translators: 1: the date picked, 2: latest date */
-					$out['message'] = sprintf( __( '%1$s is too far ahead: a sale date can be %2$s at the latest. Nothing was changed.', 'fishotel-misc-plugin' ), Dates::us( $date ), Dates::us( Replay::sale_date_max( $today ) ) );
+					$out['message'] = sprintf( __( '%1$s is too far ahead: a Ready to ship day can be %2$s at the latest. Nothing was changed.', 'fishotel-misc-plugin' ), Dates::us( $date ), Dates::us( Replay::sale_date_max( $today ) ) );
 				} else {
 					$out['message'] = Dates::why_not( $date ) . ' ' . __( 'Nothing was changed.', 'fishotel-misc-plugin' );
 				}
@@ -1908,15 +1937,15 @@ class Admin_Workbook {
 			$out['ok']      = true;
 			$out['message'] = null === $new
 				/* translators: %s: order ref */
-				? sprintf( __( 'Order %s has no sale date; nothing changed.', 'fishotel-misc-plugin' ), $ref )
+				? sprintf( __( 'Order %s has no Ready to ship day; nothing changed.', 'fishotel-misc-plugin' ), $ref )
 				/* translators: 1: order ref, 2: date */
-				: sprintf( __( 'Order %1$s already goes on sale %2$s; nothing changed.', 'fishotel-misc-plugin' ), $ref, Dates::us( $new ) );
+				: sprintf( __( 'Order %1$s is already ready to ship %2$s; nothing changed.', 'fishotel-misc-plugin' ), $ref, Dates::us( $new ) );
 			return $out;
 		}
 
 		if ( ! $store->update_order_fields( $order_id, array( 'sale_date' => $new ) ) ) {
 			$out['status']  = 500;
-			$out['message'] = __( 'The sale date could not be saved.', 'fishotel-misc-plugin' );
+			$out['message'] = __( 'The Ready to ship day could not be saved. Try again.', 'fishotel-misc-plugin' );
 			return $out;
 		}
 
@@ -1927,7 +1956,7 @@ class Admin_Workbook {
 			'info',
 			'clean-room',
 			// The sentence is read by a person in FisHotel Health → Log: MM-DD-YY. The stored dates are in the context below.
-			sprintf( 'Sale date of fish order %1$s changed by %2$s: %3$s → %4$s', $ref, $login, null !== $old ? Dates::us( $old ) : 'not set', null !== $new ? Dates::us( $new ) : 'not set' ),
+			sprintf( 'Ready to ship day of fish order %1$s changed by %2$s: %3$s → %4$s', $ref, $login, null !== $old ? Dates::us( $old ) : 'not set', null !== $new ? Dates::us( $new ) : 'not set' ),
 			array(
 				'order_id'   => $order_id,
 				'order_ref'  => $ref,
@@ -1945,9 +1974,9 @@ class Admin_Workbook {
 		$out['ok']      = true;
 		$out['message'] = null === $new
 			/* translators: 1: order ref, 2: the old date */
-			? sprintf( __( 'Order %1$s: sale date cleared (was %2$s). Its groups without their own date are not for sale until a date is set.', 'fishotel-misc-plugin' ), $ref, Dates::us( (string) $old ) )
+			? sprintf( __( 'Order %1$s: Ready to ship day removed (was %2$s). Its groups without their own day are not ready to ship until one is set.', 'fishotel-misc-plugin' ), $ref, Dates::us( (string) $old ) )
 			/* translators: 1: order ref, 2: date, 3: the old date or "not set" */
-			: sprintf( __( 'Order %1$s goes on sale %2$s (was %3$s).', 'fishotel-misc-plugin' ), $ref, Dates::us( $new ), null !== $old ? Dates::us( $old ) : __( 'not set', 'fishotel-misc-plugin' ) );
+			: sprintf( __( 'Order %1$s is ready to ship %2$s (was %3$s).', 'fishotel-misc-plugin' ), $ref, Dates::us( $new ), null !== $old ? Dates::us( $old ) : __( 'not set', 'fishotel-misc-plugin' ) );
 		if ( null !== $new ) {
 			$reminder = Public_Facts::moment_mismatch_note( self::batch_products( $store, $order_id, Replay::is_date( $today ) ? (string) $today : Clean_Room::today() ), $new );
 			if ( '' !== $reminder ) {

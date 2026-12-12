@@ -142,7 +142,7 @@ console.log( '8. The Stays tab\'s "Add fish already here"' );
 var ep = helpers.existingPost( { tank: '121', area: 'clean', text: ' Test Goby ', qty: '' } );
 check( 'a clean tank, nothing else known: Unknown everywhere, one fish, its own action', 'fishotel_cleanroom_existing' === ep.action && 121 === ep.tank && 'Test Goby' === ep.species && 1 === ep.qty && 'unknown' === ep.arrived && 'unknown' === ep.cleared && 'unknown' === ep.supplier && 'unknown' === ep.origin && 0 === ep.product_id, JSON.stringify( ep ) );
 ep = helpers.existingPost( { tank: 521, area: 'spa', text: 'Test Goby', picked: { name: 'Test Goby', product_id: 12 }, qty: '4', arrived: '2025-05-01' } );
-check( 'a quarantine tank: not cleared yet; a picked product carried', 'no' === ep.cleared && '2025-05-01' === ep.arrived && 12 === ep.product_id && 4 === ep.qty );
+check( 'a quarantine tank: still in QT; a picked product carried', 'no' === ep.cleared && '2025-05-01' === ep.arrived && 12 === ep.product_id && 4 === ep.qty );
 ep = helpers.existingPost( { tank: 521, area: 'spa', text: 'Test Gobyx', picked: { name: 'Test Goby', product_id: 12 } } );
 check( 'typing after the pick drops the product', 0 === ep.product_id );
 ep = helpers.existingPost( { tank: 122, area: 'clean', text: 'small wrasse', unknown: true, picked: { name: 'small wrasse', product_id: 5 }, cleared: '2025-06-01', supplier: 'Test Supplier' } );
@@ -176,7 +176,7 @@ check( '… and one found by a near spelling only says so', '#31 · similar spel
 check( 'a fish of a fish order found by a near spelling: where it comes from, and that the spelling is only similar', 'on fish order 2026-9 · similar spelling' === helpers.suggestTag( { name: 'Golden Sample Tang', match: 'near', where: 'on fish order 2026-9' }, words ) && 'in tank 512 · similar spelling' === helpers.suggestTag( { name: 'x', match: 'near', where: 'in tank 512' } ) && 'on fish order 2026-9' === helpers.suggestTag( onOrder, words ) );
 
 console.log( '12. The Stays tab\'s pop-up calendar: what "Cleared…" and "Sale date…" ask (no date is typed any more)' );
-var stayWords = { clearedTitle: 'Cleared date', clearedHelp: 'The day this group was cleared. "Not cleared" takes its cleared date away.', clearedNone: 'Not cleared', saleTitle: 'Sale date', saleHelpBatch: 'Pick this group\'s own sale date, or use the batch date (%s).', saleHelpNone: 'Pick this group\'s own sale date, or "No date" for none — the batch has no date yet.', saleUseBatch: 'Use the batch date (%s)', saleNone: 'No date' };
+var stayWords = { clearedTitle: 'Finished QT on', clearedHelp: 'The day this group finished QT (moved out of the Spa into a Clean Room tank). "Still in QT" removes the date.', clearedNone: 'Still in QT', saleTitle: 'Ready to ship on', saleHelpBatch: 'Pick this group\'s own Ready to ship day, or use its fish order\'s date (%s).', saleHelpNone: 'Pick this group\'s own Ready to ship day, or "No date" for none — its fish order has no date yet.', saleUseBatch: 'Use the fish order\'s date (%s)', saleNone: 'No date' };
 var page = { name: ' Blue Test Tang ', today: '2026-11-27', min: '2000-01-01', max: '2028-11-27' };
 function withPage( extra ) {
 	var out = {};
@@ -185,26 +185,26 @@ function withPage( extra ) {
 	return out;
 }
 var ask = helpers.stayDateAsk( 'ready', withPage( { value: '2026-12-04', batch: '2026-11-27' } ), stayWords );
-check( 'Sale date…: named after the group', 'Sale date — Blue Test Tang' === ask.title );
-check( '… the helpful sentence stayed, the batch date in it US-style', 'Pick this group\'s own sale date, or use the batch date (11-27-26).' === ask.help );
+check( 'Ready to ship…: named after the group', 'Ready to ship on — Blue Test Tang' === ask.title );
+check( '… the helpful sentence stayed, the batch date in it US-style', 'Pick this group\'s own Ready to ship day, or use its fish order\'s date (11-27-26).' === ask.help );
 check( '… it opens with the group\'s own date, in the stored form the calendar needs', '2026-12-04' === ask.value );
 check( '… the earliest and latest day, stored form', '2000-01-01' === ask.min && '2028-11-27' === ask.max );
-check( '… the "no date" button says what an empty answer meant: the batch date, US-style', 'Use the batch date (11-27-26)' === ask.clear );
+check( '… the "no date" button says what an empty answer meant: the batch date, US-style', 'Use the fish order\'s date (11-27-26)' === ask.clear );
 ask = helpers.stayDateAsk( 'ready', withPage( { value: '', batch: '2026-11-27' } ), stayWords );
-check( '… a group that follows its batch opens empty (a careless Save copies nothing over the batch date)', '' === ask.value && 'Use the batch date (11-27-26)' === ask.clear );
+check( '… a group that follows its batch opens empty (a careless Save copies nothing over the batch date)', '' === ask.value && 'Use the fish order\'s date (11-27-26)' === ask.clear );
 ask = helpers.stayDateAsk( 'ready', withPage( { value: '2026-12-10', batch: '' } ), stayWords );
-check( '… no batch date yet: the sentence says so, the button is "No date", the suggestion is filled in', 'Pick this group\'s own sale date, or "No date" for none — the batch has no date yet.' === ask.help && 'No date' === ask.clear && '2026-12-10' === ask.value );
+check( '… no batch date yet: the sentence says so, the button is "No date", the suggestion is filled in', 'Pick this group\'s own Ready to ship day, or "No date" for none — its fish order has no date yet.' === ask.help && 'No date' === ask.clear && '2026-12-10' === ask.value );
 ask = helpers.stayDateAsk( 'clear', withPage( { cleared: '2026-11-20' } ), stayWords );
-check( 'Cleared…: named after the group, with its sentence', 'Cleared date — Blue Test Tang' === ask.title && stayWords.clearedHelp === ask.help );
+check( 'Finished QT…: named after the group, with its sentence', 'Finished QT on — Blue Test Tang' === ask.title && stayWords.clearedHelp === ask.help );
 check( '… it opens with the group\'s cleared date', '2026-11-20' === ask.value );
-check( '… its "no date" button is "Not cleared" — what an empty answer meant', 'Not cleared' === ask.clear );
+check( '… its "no date" button is "Still in QT" — what an empty answer meant', 'Still in QT' === ask.clear );
 check( '… the latest day is today (a group is not cleared in the future), the earliest the shop\'s first day — as the server allows', page.min === ask.min && '2026-11-27' === ask.max && page.today === ask.max );
 ask = helpers.stayDateAsk( 'clear', withPage( { cleared: '' } ), stayWords );
-check( '… a group not cleared yet opens on today', '2026-11-27' === ask.value );
+check( '… a group still in QT opens on today', '2026-11-27' === ask.value );
 var said = [ helpers.stayDateAsk( 'ready', withPage( { value: '2026-12-04', batch: '2026-11-27' } ), stayWords ), helpers.stayDateAsk( 'ready', withPage( { batch: '' } ), stayWords ), helpers.stayDateAsk( 'clear', withPage( {} ), stayWords ) ].map( function ( a ) { return a.title + ' ' + a.help + ' ' + a.clear; } ).join( ' ' );
 check( 'nothing a person reads says YYYY-MM-DD or carries a year-first date', ! /YYYY|\d{4}-\d{2}-\d{2}|Leave empty/.test( said ), said );
 check( 'junk in the page\'s data is not put into the calendar', '' === helpers.stayDateAsk( 'ready', { value: '12-04-26', batch: 'soon', min: 'x', max: 'y' }, stayWords ).value && 'No date' === helpers.stayDateAsk( 'ready', { value: '12-04-26', batch: 'soon' }, stayWords ).clear && '' === helpers.stayDateAsk( 'ready', { min: 'x' }, stayWords ).min );
-check( 'without the page\'s words it still speaks plainly', 'Sale date' === helpers.stayDateAsk( 'ready', {} ).title && 'Not cleared' === helpers.stayDateAsk( 'clear', {} ).clear && 'Use the batch date (11-27-26)' === helpers.stayDateAsk( 'ready', { batch: '2026-11-27' } ).clear );
+check( 'without the page\'s words it still speaks plainly', 'Ready to ship on' === helpers.stayDateAsk( 'ready', {} ).title && 'Still in QT' === helpers.stayDateAsk( 'clear', {} ).clear && 'Use the fish order\'s date (11-27-26)' === helpers.stayDateAsk( 'ready', { batch: '2026-11-27' } ).clear );
 check( 'any other button has no calendar', null === helpers.stayDateAsk( 'move', {}, stayWords ) );
 var adminSource = fs.readFileSync( path.join( __dirname, '..', 'js', 'clean-room-admin.js' ), 'utf8' ).replace( /^\s*(\/\/|\*|\/\*).*$/gm, '' );
 check( 'no prompt() asks for a date', ! /prompt\([^\n]*(date|YYYY)/i.test( adminSource ) );

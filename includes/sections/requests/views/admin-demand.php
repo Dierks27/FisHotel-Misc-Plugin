@@ -33,14 +33,14 @@ use FisHotel\Misc\Sections\Requests\Rules;
 			<?php
 			echo esc_html(
 				$ctx['cleanroom']
-					? __( 'Requests taken here, beside how many of the same fish you ordered from suppliers each year (Clean Room → Fish orders). Those orders were all customer requests, so what was ordered is what was asked for.', 'fishotel-misc-plugin' )
-					: __( 'Requests taken here. The quantities ordered from suppliers on past fish orders would stand beside them, but the Clean Room section is switched off.', 'fishotel-misc-plugin' )
+					? __( 'Requests taken here, beside how many of the same fish you ordered from suppliers each year (Systems → Fish orders). Those orders were all customer requests, so what was ordered is what was asked for.', 'fishotel-misc-plugin' )
+					: __( 'Requests taken here. The quantities ordered from suppliers on past fish orders would stand beside them, but the Systems section is switched off.', 'fishotel-misc-plugin' )
 			);
 			?>
 		</p>
 
 		<?php if ( ! $demand['rows'] ) : ?>
-			<p class="fh-rq-sub"><?php esc_html_e( 'Nothing was requested yet, and no fish order (Clean Room → Fish orders) has a line.', 'fishotel-misc-plugin' ); ?></p>
+			<p class="fh-rq-sub"><?php esc_html_e( 'Nothing was requested yet, and no fish order (Systems → Fish orders) has a line.', 'fishotel-misc-plugin' ); ?></p>
 		<?php else : ?>
 			<div class="fh-rq-scroll">
 				<table class="widefat fh-rq-table fh-rq-demand">

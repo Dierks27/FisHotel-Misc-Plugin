@@ -57,7 +57,10 @@ class Update_Checker {
 	private $plugin_slug = 'fishotel-misc-plugin';
 
 	/**
-	 * Current plugin version.
+	 * Plugin version of the code in memory (FISHOTEL_MISC_VERSION).
+	 *
+	 * In the request that installs an update this is still the OLD number;
+	 * check_for_update() prefers the version WordPress reports as installed.
 	 *
 	 * @var string
 	 */
@@ -95,6 +98,8 @@ class Update_Checker {
 		// this core installs that folder, deletes ours and deactivates the plugin.
 		add_filter( 'upgrader_source_selection', array( $this, 'fix_source_dir' ), 10, 4 );
 		add_filter( 'plugin_row_meta', array( $this, 'add_check_update_link' ), 10, 2 );
+		// Before core rebuilds the update list at priority 10 (wp_update_plugins).
+		add_action( 'upgrader_process_complete', array( $this, 'forget_remote_after_upgrade' ), 9, 2 );
 		add_action( 'admin_init', array( $this, 'handle_manual_check' ) );
 		add_action( 'admin_notices', array( $this, 'show_update_notice' ) );
 	}
@@ -208,7 +213,9 @@ class Update_Checker {
 			return $transient;
 		}
 
-		if ( version_compare( $remote['version'], $this->current_version, '>' ) ) {
+		$installed = $this->installed_version( $transient );
+
+		if ( version_compare( $remote['version'], $installed, '>' ) ) {
 			$transient->response[ $this->plugin_basename ] = (object) array(
 				'slug'        => $this->plugin_slug,
 				'plugin'      => $this->plugin_basename,
@@ -218,17 +225,110 @@ class Update_Checker {
 				'tested'      => '',
 				'icons'       => array(),
 			);
+			unset( $transient->no_update[ $this->plugin_basename ] );
 		} else {
+			unset( $transient->response[ $this->plugin_basename ] );
 			$transient->no_update[ $this->plugin_basename ] = (object) array(
 				'slug'        => $this->plugin_slug,
 				'plugin'      => $this->plugin_basename,
-				'new_version' => $this->current_version,
+				'new_version' => $installed,
 				'url'         => '',
 				'package'     => '',
 			);
 		}
 
 		return $transient;
+	}
+
+	/**
+	 * The version installed right now.
+	 *
+	 * First the Version header of the plugin file on disk, read the way
+	 * WordPress reads it (get_file_data(), as get_plugins() does): right
+	 * after an update it already holds the NEW version while the constant
+	 * in memory is still the old one, and it is never stale. The update
+	 * list's ->checked entry is NOT enough on its own: wp_update_plugins()
+	 * first re-saves the OLD list, and if api.wordpress.org then fails that
+	 * old entry stays stored and is re-saved on every Plugins page load.
+	 * Only when the file cannot be read: the ->checked entry (a string),
+	 * then the constant.
+	 *
+	 * @param object $transient The update_plugins transient data.
+	 * @return string
+	 */
+	private function installed_version( $transient ) {
+		$on_disk = $this->version_on_disk();
+
+		if ( '' !== $on_disk ) {
+			return $on_disk;
+		}
+
+		if ( isset( $transient->checked ) && is_array( $transient->checked )
+			&& isset( $transient->checked[ $this->plugin_basename ] )
+			&& is_string( $transient->checked[ $this->plugin_basename ] ) ) {
+			$checked = trim( $transient->checked[ $this->plugin_basename ] );
+
+			if ( '' !== $checked ) {
+				return $checked;
+			}
+		}
+
+		return $this->current_version;
+	}
+
+	/**
+	 * The Version header of this plugin's main file on disk, '' if unreadable.
+	 *
+	 * @return string
+	 */
+	private function version_on_disk() {
+		if ( ! function_exists( 'get_file_data' ) || ! is_readable( FISHOTEL_MISC_FILE ) ) {
+			return '';
+		}
+
+		$data = get_file_data( FISHOTEL_MISC_FILE, array( 'Version' => 'Version' ), 'plugin' );
+
+		if ( ! is_array( $data ) || ! isset( $data['Version'] ) || ! is_string( $data['Version'] ) ) {
+			return '';
+		}
+
+		return trim( $data['Version'] );
+	}
+
+	/**
+	 * Drop the cached GitHub answer once THIS plugin was installed or updated.
+	 *
+	 * Runs on upgrader_process_complete before core rebuilds the update
+	 * list, for a single update, a bulk update that includes this plugin
+	 * and a zip upload that replaced it. Another plugin's, a theme's, core's
+	 * or a translation's update leaves the cache alone.
+	 *
+	 * @param \WP_Upgrader|null $upgrader   Upgrader instance.
+	 * @param array             $hook_extra Extra args: type, action, plugin / plugins.
+	 */
+	public function forget_remote_after_upgrade( $upgrader, $hook_extra ) {
+		if ( ! is_array( $hook_extra ) || ! isset( $hook_extra['type'] ) || 'plugin' !== $hook_extra['type'] ) {
+			return;
+		}
+
+		$plugins = array();
+
+		if ( isset( $hook_extra['plugins'] ) && is_array( $hook_extra['plugins'] ) ) {
+			$plugins = $hook_extra['plugins'];
+		}
+
+		if ( isset( $hook_extra['plugin'] ) ) {
+			$plugins[] = $hook_extra['plugin'];
+		}
+
+		if ( isset( $hook_extra['action'] ) && 'install' === $hook_extra['action']
+			&& is_object( $upgrader ) && method_exists( $upgrader, 'plugin_info' ) ) {
+			$plugins[] = $upgrader->plugin_info();
+		}
+
+		if ( in_array( $this->plugin_basename, $plugins, true ) ) {
+			delete_transient( self::TRANSIENT_KEY );
+		}
 	}
 
 	/**

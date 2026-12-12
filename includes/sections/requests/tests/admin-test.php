@@ -182,7 +182,7 @@ check_same( 'tell them: the e-mail goes out', array( 'offered', 1 ), array( Admi
 
 echo "\nMatching by hand\n";
 $result = Admin::perform( 'link', array( 'id' => $sheet[0], 'line' => '3:9' ), fh_ctx( $service ) );
-check( 'without the Clean Room there is nothing to match to, and it says so', ! $result['ok'] && false !== strpos( $result['message'], 'Clean Room' ) );
+check( 'without the Clean Room there is nothing to match to, and it says so', ! $result['ok'] && false !== strpos( $result['message'], 'Systems is not switched on' ) );
 check_same( 'switching "match by itself" off and on', array( 0, 1 ), array( Admin::perform( 'auto', array( 'id' => $sheet[0] ), fh_ctx( $service ) )['ok'] ? $store->get( $sheet[0] )['auto_match'] : -1, Admin::perform( 'auto', array( 'id' => $sheet[0], 'on' => '1' ), fh_ctx( $service ) )['ok'] ? $store->get( $sheet[0] )['auto_match'] : -1 ) );
 check( 'a request that is not on a fish order cannot be taken off one', ! Admin::perform( 'unlink', array( 'id' => $sheet[0] ), fh_ctx( $service ) )['ok'] );
 
@@ -201,7 +201,7 @@ check( 'a link that does not exist cannot be switched', ! Admin::perform( 'link_
 echo "\nThe daily check and the settings\n";
 $result = Admin::perform( 'run', array(), fh_ctx( $service ) );
 check( 'the daily check runs from the page', $result['ok'] );
-check_contains( 'and says what it did', 'Clean Room is off', $result['message'] );
+check_contains( 'and says what it did', 'Systems is off', $result['message'] );
 check( 'and leaves its summary for the next page', is_array( get_option( Cron::LAST_RUN_OPTION ) ) && ! empty( get_option( Cron::LAST_RUN_OPTION )['at'] ) );
 
 $post   = array( 'settings' => array( 'auto_offer' => '', 'reminder_days' => '2', 'expire_days' => '5', 'ask_months' => '6', 'came_from' => "club\nshow", 'mail' => array( 'invoice' => array( 'on' => '1', 'subject' => 'Pay', 'body' => 'Body {pay_url}' ) ) ) );
@@ -377,7 +377,7 @@ $html = fh_admin_view( 'admin-request.php', array_merge( $base, array( 'tab' => 
 check_contains( 'while fees are unavailable the screen says why', 'Fees are unavailable: Batch Manager is not active', $html );
 check_contains( 'the "Correct it" form carries what it showed, so a stale page cannot undo a newer correction', 'name="seen" value="' . Rules::seen( $store->get( $fresh ) ) . '"', $html );
 check_contains( 'and the fee field is switched off', 'name="fee" value="" placeholder="0.00" inputmode="decimal"  disabled="disabled"', $html );
-check_contains( 'and it says the Clean Room is off', 'Clean Room section is switched off', $html );
+check_contains( 'and it says the Clean Room is off', 'Systems section is switched off', $html );
 
 $html = fh_admin_view( 'admin-add.php', array_merge( $base, array( 'tab' => 'add', 'keep' => array( 'name' => 'Kept "Name"', 'owed' => 1, 'user_id' => 7 ), 'came_froms' => $service->settings['came_from'] ) ) );
 check_contains( 'Add: a refused form comes back as typed', 'value="Kept &quot;Name&quot;"', $html );

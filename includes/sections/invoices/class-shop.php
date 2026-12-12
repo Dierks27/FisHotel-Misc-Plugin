@@ -24,10 +24,19 @@
  *                             a product draft, when it did not come out as
  *                             written.
  *   trash_product()           a product this section created, to the Trash.
+ *   stock_change()            the stock of a FISH product or size, up or
+ *                             down by a number, with WooCommerce's own
+ *                             wc_update_product_stock() — called only by
+ *                             Relist, after the explicit "Put the ticked
+ *                             fish back for sale" (or "Take them off sale
+ *                             again") click of someone who may manage the
+ *                             shop.
+ *   stock_note()              a short note on that fish product, shown in
+ *                             its "Stock changes from invoices" box.
  *
- * Every one but the first refuses a product that does not carry this
- * section's marker for that very invoice. A sale price is never set and
- * never cleared: no method here writes one. No order is ever written.
+ * Every invoice write but the first refuses a product that does not carry
+ * this section's marker for that very invoice. A sale price is never set
+ * and never cleared: no method here writes one. No order is ever written.
  *
  * @package FisHotel\Misc\Sections\Invoices
  */
@@ -1171,5 +1180,221 @@ class Shop {
 			}
 		}
 		return $out;
+	}
+
+	/* ============================================================== */
+	/*  The stock of a fish (Relist)                                   */
+	/* ============================================================== */
+
+	/**
+	 * A size as a key to compare by: lower-case, every run of other
+	 * characters one dash — what the Systems section's Sizes::slug() does,
+	 * so '2-3"', '2-3' and '2 - 3' are one size.
+	 *
+	 * @param mixed $size Size slug or label.
+	 * @return string
+	 */
+	public static function size_key( $size ) {
+		$key = strtolower( trim( html_entity_decode( (string) $size, ENT_QUOTES | ENT_HTML5, 'UTF-8' ) ) );
+		return trim( (string) preg_replace( '/[^a-z0-9]+/', '-', $key ), '-' );
+	}
+
+	/**
+	 * Where the shop counts the stock of an invoice line's fish — the
+	 * product WooCommerce changes when that fish is sold, the same rule
+	 * Systems' product box reads (Reserve_Shop::stock_rows()): a size that
+	 * counts its own stock, else its parent when the parent counts it, else
+	 * a simple product that counts its stock. A line that cannot be put on
+	 * ONE such product says why, in words that say what to do.
+	 *
+	 * @param int         $product_id   The line's shop product (a variation id is taken as its size).
+	 * @param int         $variation_id The line's size (0 = find it by the size).
+	 * @param string|null $size         The line's size slug.
+	 * @return array{ok: bool, id: int, parent_id: int, label: string, stock: int|null, why: string, edit_url: string}
+	 */
+	public function stock_target( $product_id, $variation_id = 0, $size = null ) {
+		$out = array(
+			'ok'        => false,
+			'id'        => 0,
+			'parent_id' => 0,
+			'label'     => '',
+			'stock'     => null,
+			'why'       => '',
+			'edit_url'  => '',
+			// The size this stock stands for, as size_key()s (the shop's slug and its name) — empty when the stock is
+			// the whole product's. Relist::facts() counts only tank groups of that size against it.
+			'sizes'     => array(),
+		);
+
+		$product_id   = (int) $product_id;
+		$variation_id = (int) $variation_id;
+		if ( $product_id <= 0 ) {
+			$out['why'] = __( 'Not linked to a shop product — set the stock on the product that sells it by hand.', 'fishotel-misc-plugin' );
+			return $out;
+		}
+
+		$product = $this->available() ? wc_get_product( $product_id ) : null;
+		if ( $product instanceof \WC_Product && $product->is_type( 'variation' ) ) {
+			$variation_id = $product_id;
+			$product_id   = (int) $product->get_parent_id();
+			$product      = wc_get_product( $product_id );
+		}
+		if ( ! $product instanceof \WC_Product || 'trash' === (string) $product->get_status() ) {
+			$out['why'] = __( 'Its shop product no longer exists — set the stock by hand on the product that sells this fish now.', 'fishotel-misc-plugin' );
+			return $out;
+		}
+
+		$name               = self::plain( $product->get_name() );
+		$out['parent_id']   = $product_id;
+		$out['edit_url']    = admin_url( 'post.php?post=' . $product_id . '&action=edit' );
+		$out['label']       = $name;
+		$target             = $product;
+		$size_key           = self::size_key( null === $size ? '' : $size );
+		$children           = $product->is_type( 'variable' ) ? array_map( 'intval', (array) $product->get_children() ) : array();
+
+		if ( $product->is_type( 'variable' ) ) {
+			$found = array();
+			if ( $variation_id > 0 && in_array( $variation_id, $children, true ) ) {
+				$found = array( $variation_id );
+			} elseif ( '' === $size_key ) {
+				/* translators: %s: product name */
+				$out['why'] = sprintf( __( '%s has sizes, and this line has none — set the stock on the right size by hand.', 'fishotel-misc-plugin' ), $name );
+				return $out;
+			} else {
+				foreach ( $children as $child_id ) {
+					$child = wc_get_product( $child_id );
+					if ( ! $child instanceof \WC_Product || 'trash' === (string) $child->get_status() ) {
+						continue;
+					}
+					$child_size = $this->variation_size( $child );
+					if ( $size_key === self::size_key( (string) $child_size['slug'] ) || $size_key === self::size_key( (string) $child_size['label'] ) ) {
+						$found[] = $child_id;
+					}
+				}
+			}
+			if ( ! $found ) {
+				/* translators: 1: product name, 2: size */
+				$out['why'] = sprintf( __( '%1$s has no size %2$s — set the stock on the right size by hand.', 'fishotel-misc-plugin' ), $name, (string) $size );
+				return $out;
+			}
+			if ( count( $found ) > 1 ) {
+				/* translators: 1: product name, 2: size */
+				$out['why'] = sprintf( __( '%1$s has more than one size %2$s — set the stock on the right one by hand.', 'fishotel-misc-plugin' ), $name, (string) $size );
+				return $out;
+			}
+			$target     = wc_get_product( $found[0] );
+			$child_size = $target instanceof \WC_Product ? $this->variation_size( $target ) : array( 'label' => '' );
+			if ( '' !== (string) $child_size['label'] ) {
+				$out['label'] = $name . ' · ' . self::plain( $child_size['label'] );
+			}
+			$out['sizes'] = array_values( array_unique( array_filter( array( self::size_key( (string) ( $child_size['slug'] ?? '' ) ), self::size_key( (string) ( $child_size['label'] ?? '' ) ) ), 'strlen' ) ) );
+		}
+
+		if ( ! $target instanceof \WC_Product || ! $target->managing_stock() ) {
+			/* translators: %s: product (and size) name */
+			$out['why'] = sprintf( __( 'The shop does not count stock for %s — set it on the product by hand.', 'fishotel-misc-plugin' ), $out['label'] );
+			return $out;
+		}
+
+		$stock_id = method_exists( $target, 'get_stock_managed_by_id' ) ? (int) $target->get_stock_managed_by_id() : (int) $target->get_id();
+		$counter  = $stock_id === (int) $target->get_id() ? $target : wc_get_product( $stock_id );
+		if ( ! $counter instanceof \WC_Product ) {
+			/* translators: %s: product (and size) name */
+			$out['why'] = sprintf( __( 'The shop does not count stock for %s — set it on the product by hand.', 'fishotel-misc-plugin' ), $out['label'] );
+			return $out;
+		}
+		if ( $stock_id !== (int) $target->get_id() ) {
+			$out['label'] = $name; // The size counts on its parent: the whole fish.
+			$out['sizes'] = array();
+		}
+
+		$stock        = $counter->get_stock_quantity();
+		$out['ok']    = true;
+		$out['id']    = $stock_id;
+		$out['stock'] = null === $stock ? 0 : (int) $stock;
+		return $out;
+	}
+
+	/**
+	 * The stock a product counts now (null when it does not count it).
+	 *
+	 * @param int $product_id Product (or size) id.
+	 * @return int|null
+	 */
+	public function stock_now( $product_id ) {
+		$product = $this->available() && (int) $product_id > 0 ? wc_get_product( (int) $product_id ) : null;
+		if ( ! $product instanceof \WC_Product || ! $product->managing_stock() ) {
+			return null;
+		}
+		$stock = $product->get_stock_quantity();
+		return null === $stock ? 0 : (int) $stock;
+	}
+
+	/**
+	 * Change the stock of one fish product or size by a number, with
+	 * WooCommerce's own wc_update_product_stock() — so its stock status,
+	 * its product lookup table, its caches and the hooks other plugins
+	 * listen to all follow, exactly as when an order changes it.
+	 *
+	 * @param int    $product_id The product or size that counts the stock (stock_target()'s id).
+	 * @param int    $qty        How many (above 0).
+	 * @param string $operation  increase|decrease.
+	 * @return array{ok: bool, before: int|null, after: int|null, error: string}
+	 */
+	public function stock_change( $product_id, $qty, $operation ) {
+		$fail = static function ( $error ) {
+			return array(
+				'ok'     => false,
+				'before' => null,
+				'after'  => null,
+				'error'  => (string) $error,
+			);
+		};
+		$qty  = (int) $qty;
+		if ( $qty <= 0 || ! in_array( $operation, array( 'increase', 'decrease' ), true ) || ! function_exists( 'wc_update_product_stock' ) ) {
+			return $fail( __( 'Nothing to change.', 'fishotel-misc-plugin' ) );
+		}
+		$before = $this->stock_now( $product_id );
+		if ( null === $before ) {
+			return $fail( __( 'The shop does not count stock for this product.', 'fishotel-misc-plugin' ) );
+		}
+		try {
+			$after = wc_update_product_stock( (int) $product_id, $qty, $operation );
+		} catch ( \Throwable $e ) {
+			return $fail( $e->getMessage() );
+		}
+		if ( false === $after || null === $after ) {
+			return $fail( __( 'WooCommerce did not change the stock.', 'fishotel-misc-plugin' ) );
+		}
+		return array(
+			'ok'     => true,
+			'before' => $before,
+			'after'  => (int) $after,
+			'error'  => '',
+		);
+	}
+
+	/**
+	 * Add a short note to a fish product's "Stock changes from invoices"
+	 * box (the newest first, the last 10 kept).
+	 *
+	 * @param int    $product_id The product (a size's parent).
+	 * @param string $text       The note.
+	 * @param int    $keep       How many notes are kept.
+	 */
+	public function stock_note( $product_id, $text, $keep = 10 ) {
+		if ( (int) $product_id <= 0 || '' === trim( (string) $text ) ) {
+			return;
+		}
+		$notes = get_post_meta( (int) $product_id, Relist::PRODUCT_NOTES_META, true );
+		$notes = is_array( $notes ) ? array_values( array_filter( $notes, 'is_array' ) ) : array();
+		array_unshift(
+			$notes,
+			array(
+				'at'   => time(),
+				'text' => (string) $text,
+			)
+		);
+		update_post_meta( (int) $product_id, Relist::PRODUCT_NOTES_META, array_slice( $notes, 0, max( 1, (int) $keep ) ) );
 	}
 }

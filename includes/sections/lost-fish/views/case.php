@@ -87,7 +87,7 @@ $fh_matches = array(
 				/* translators: 1: date, 2: how the case was opened */
 				__( 'Opened %1$s %2$s', 'fishotel-misc-plugin' ),
 				Lost_Fish::site_time( $fh_case['created_at'] ),
-				'manual' === $fh_case['origin'] ? __( 'by hand', 'fishotel-misc-plugin' ) : __( 'by a loss in the Clean Room', 'fishotel-misc-plugin' )
+				'manual' === $fh_case['origin'] ? __( 'by hand', 'fishotel-misc-plugin' ) : __( 'by a loss logged in Systems', 'fishotel-misc-plugin' )
 			)
 		);
 		$fh_losses = count( Cases::loss_events( $fh_case['loss_events'] ) );

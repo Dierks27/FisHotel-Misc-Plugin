@@ -21,27 +21,7 @@ use FisHotel\Misc\Sections\Today\Model;
 
 $fh_columns = (array) $data['columns'];
 $fh_blocks  = (array) $data['blocks'];
-$fh_chip_defs = array(
-	'orders'         => array( __( 'Orders', 'fishotel-misc-plugin' ), '' ),
-	'fish'           => array( __( 'Fish', 'fishotel-misc-plugin' ), '' ),
-	'dry'            => array( __( 'Dry goods', 'fishotel-misc-plugin' ), '' ),
-	'holds'          => array( __( 'Holds', 'fishotel-misc-plugin' ), 'hold' ),
-	'ups_store'      => array( __( 'UPS Store', 'fishotel-misc-plugin' ), 'ups_store' ),
-	'at_line'        => array( __( 'At the line', 'fishotel-misc-plugin' ), 'at_line' ),
-	'unavailable'    => array( __( 'Unavailable', 'fishotel-misc-plugin' ), 'unavailable' ),
-	'needs_weather'  => array( __( 'Need weather', 'fishotel-misc-plugin' ), 'need' ),
-	'needs_invoice'  => array( __( 'Need invoice', 'fishotel-misc-plugin' ), 'need' ),
-	'needs_tracking' => array( __( 'Need tracking', 'fishotel-misc-plugin' ), 'need' ),
-);
-if ( empty( $fh_columns['weather'] ) ) {
-	unset( $fh_chip_defs['holds'], $fh_chip_defs['ups_store'], $fh_chip_defs['at_line'], $fh_chip_defs['unavailable'], $fh_chip_defs['needs_weather'] );
-}
-if ( empty( $fh_columns['invoice'] ) ) {
-	unset( $fh_chip_defs['needs_invoice'] );
-}
-if ( empty( $fh_columns['tracking'] ) ) {
-	unset( $fh_chip_defs['needs_tracking'] );
-}
+$fh_chip_defs = Admin::chip_defs( $fh_columns ); // The same list the Shop App's Today screen draws.
 ?>
 <div class="wrap fishotel-misc-wrap fh-today-wrap">
 
@@ -49,6 +29,8 @@ if ( empty( $fh_columns['tracking'] ) ) {
 		<h1><?php esc_html_e( 'Today at FisHotel', 'fishotel-misc-plugin' ); ?></h1>
 		<span class="version-badge">v<?php echo esc_html( FISHOTEL_MISC_VERSION ); ?></span>
 	</div>
+
+	<?php do_action( 'fishotel_today_after_header' ); // The "Where is it?" box (One FisHotel menu section); nothing while it is off. ?>
 
 	<nav class="fh-today-tabs">
 		<a class="fh-today-tab is-active" href="<?php echo esc_url( Admin::page_url() ); ?>"><?php esc_html_e( 'Today', 'fishotel-misc-plugin' ); ?></a>
@@ -70,7 +52,7 @@ if ( empty( $fh_columns['tracking'] ) ) {
 					<p class="fh-today-pull__unknown"><?php echo esc_html( $fh_pull['unknown_text'] ); ?></p>
 				<?php endif; ?>
 			</div>
-			<a class="button button-primary fh-today-pull__open" href="<?php echo esc_url( $fh_pull['url'] ); ?>"><?php esc_html_e( 'Open the pull list', 'fishotel-misc-plugin' ); ?> &rarr;</a>
+			<a class="button button-primary fh-today-pull__open" href="<?php echo esc_url( $fh_pull['url'] ); ?>"><?php esc_html_e( 'Open the list', 'fishotel-misc-plugin' ); ?> &rarr;</a>
 		</section>
 	<?php endif; ?>
 
@@ -112,10 +94,7 @@ if ( empty( $fh_columns['tracking'] ) ) {
 		<div class="fishotel-misc-empty">
 			<span class="dashicons dashicons-calendar-alt"></span>
 			<p>
-				<?php
-				/* translators: %d: lookahead days */
-				echo esc_html( sprintf( __( 'No open orders deliver in the next %d days.', 'fishotel-misc-plugin' ), (int) $data['lookahead'] ) );
-				?>
+				<?php echo esc_html( Admin::no_orders_text( $data ) ); ?>
 			</p>
 		</div>
 	<?php endif; ?>
@@ -124,28 +103,19 @@ if ( empty( $fh_columns['tracking'] ) ) {
 		<?php
 		$fh_chips       = (array) $fh_block['chips'];
 		$fh_attention   = (array) $fh_block['attention'];
-		$fh_weather_url = $weather_on ? Admin::weather_url( $fh_ymd ) : '';
-		$fh_is_tomorrow = ! empty( $data['plan']['ships_today'] ) && $data['plan']['delivery'] === $fh_ymd;
+		$fh_is_tomorrow = Admin::ships_today( $data, $fh_ymd ); // The same rule as the Shop App's Today screen.
 		?>
 		<section class="fh-today-block<?php echo $fh_is_tomorrow ? ' is-tomorrow' : ''; ?>" data-date="<?php echo esc_attr( $fh_ymd ); ?>">
 
 			<header class="fh-today-block__head">
 				<div>
 					<h2 class="fh-today-block__title">
-						<?php
-						/* translators: %s: delivery date */
-						echo esc_html( sprintf( __( 'Deliver %s', 'fishotel-misc-plugin' ), Model::date_label( $fh_ymd, $tz, 'l, M j' ) ) );
-						?>
+						<?php echo esc_html( Admin::block_title( $fh_ymd, $tz ) ); ?>
 						<?php if ( $fh_is_tomorrow ) : ?>
 							<span class="fh-today-pill"><?php esc_html_e( 'ships today', 'fishotel-misc-plugin' ); ?></span>
 						<?php endif; ?>
 					</h2>
-					<p class="fh-today-block__sub">
-						<?php
-						/* translators: %s: ship date */
-						echo esc_html( sprintf( __( 'Ship %s', 'fishotel-misc-plugin' ), Model::date_label( $fh_block['ship'], $tz, 'l, M j' ) ) );
-						?>
-					</p>
+					<p class="fh-today-block__sub"><?php echo esc_html( Admin::block_sub( $fh_block['ship'], $tz ) ); ?></p>
 				</div>
 				<div class="fh-today-chips">
 					<?php foreach ( $fh_chip_defs as $fh_key => $fh_def ) : ?>
@@ -272,30 +242,16 @@ if ( empty( $fh_columns['tracking'] ) ) {
 			</table>
 
 			<p class="fh-today-links">
-				<?php if ( '' !== $fh_weather_url ) : ?>
-					<a href="<?php echo esc_url( $fh_weather_url ); ?>"><?php esc_html_e( 'Weather overview for this date', 'fishotel-misc-plugin' ); ?> &rarr;</a>
-				<?php endif; ?>
-				<?php if ( '' !== $ship_day_url ) : ?>
-					<a href="<?php echo esc_url( $ship_day_url ); ?>"><?php esc_html_e( 'Ship Day pick list', 'fishotel-misc-plugin' ); ?> &rarr;</a>
-				<?php endif; ?>
+				<?php foreach ( Admin::date_links( $fh_ymd, $weather_on, $ship_day_url ) as $fh_link ) : // The same links the Shop App's Today screen offers a WordPress login. ?>
+					<a href="<?php echo esc_url( $fh_link['url'] ); ?>"><?php echo esc_html( $fh_link['text'] ); ?> &rarr;</a>
+				<?php endforeach; ?>
 			</p>
 		</section>
 	<?php endforeach; ?>
 
-	<?php
-	$fh_more = array_diff_key( (array) $data['counts'], $fh_blocks );
-	if ( $fh_more ) :
-		?>
-		<p class="fh-today-more">
-			<?php esc_html_e( 'Further out:', 'fishotel-misc-plugin' ); ?>
-			<?php
-			$fh_bits = array();
-			foreach ( $fh_more as $fh_ymd => $fh_n ) {
-				$fh_bits[] = Model::date_label( $fh_ymd, $tz, 'D M j' ) . ' · ' . Model::plural( (int) $fh_n, __( 'order', 'fishotel-misc-plugin' ), __( 'orders', 'fishotel-misc-plugin' ) );
-			}
-			echo esc_html( implode( '  |  ', $fh_bits ) );
-			?>
-		</p>
+	<?php $fh_more = Admin::further_out( $data, $tz ); ?>
+	<?php if ( '' !== $fh_more ) : ?>
+		<p class="fh-today-more"><?php echo esc_html( $fh_more ); ?></p>
 	<?php endif; ?>
 
 	<p class="fh-today-footnote">

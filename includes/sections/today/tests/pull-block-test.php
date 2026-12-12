@@ -104,12 +104,13 @@ $hero_at = strpos( $html, 'fh-today-hero' );
 $tabs_at = strpos( $html, 'fh-today-tabs' );
 check( 'the page has the Pull today block', false !== $pull_at );
 check( '… as the first block: under the tabs, above the day\'s headline and everything else', false !== $pull_at && false !== $hero_at && $tabs_at < $pull_at && $pull_at < $hero_at, 'pull ' . var_export( $pull_at, true ) . ', headline ' . var_export( $hero_at, true ) );
-check( '… titled Pull today', false !== strpos( $html, '>Pull today<' ) );
+check( '… titled Pull today, as the list it opens is headed on the To do tab', false !== strpos( $html, '>Pull today<' ) && false === stripos( $html, 'Take out today' ) );
 check( '… with the count', false !== strpos( $html, '8 fish from 3 tanks for 3 boxes' ) );
 check( '… how many are not shipped yet', false !== strpos( $html, '6 not shipped yet' ) );
 check( '… the fish with no known tank', false !== strpos( $html, '1 fish has no known tank' ) );
 check( '… and ONE button, straight to the list', 1 === substr_count( $html, 'fh-today-pull__open' ) && false !== strpos( $html, 'href="https://example.test/wp-admin/admin.php?page=fishotel-misc-clean-room&tab=todo#fh-pull-today"' ) );
-check( '… that says what it does', false !== strpos( $html, 'Open the pull list' ) );
+check( '… that says what it does', false !== strpos( $html, 'Open the list' ) );
+check( '… its words name no "pull list", no Clean Room and no "release"', ! preg_match( '/pull list|Clean Room|releas/i', (string) substr( $html, (int) $pull_at, (int) strpos( $html, '</section>', (int) $pull_at ) - (int) $pull_at ) ) );
 
 $GLOBALS['fh_test_pull'] = null;
 $html = fh_today_page();

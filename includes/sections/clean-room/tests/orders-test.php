@@ -101,14 +101,14 @@ check( 'the yellow goby (no species row): 4 live, no product, the next empty tan
 $o = $store->order( 1 );
 check( 'the lines point at their stays and tanks; the order is received, dated today', $first['stay_id'] === $o['lines'][0]['stay_id'] && 511 === $o['lines'][0]['tank_number'] && $second['stay_id'] === $o['lines'][2]['stay_id'] && null === $o['lines'][1]['stay_id'] && 'received' === $o['status'] && $today === $o['received_date'] );
 $text = Orders::check_in_message( $r );
-check( 'the message', '2 stays created in Tank 511, 512. 1 lines skipped (already checked in or nothing received).' === $text, $text );
+check( 'the message', '2 groups checked in to Tank 511, 512. 1 line skipped (already in a tank, or nothing received).' === $text, $text );
 
 echo "5. A second check-in creates nothing\n";
 $n = count( $store->stays );
 $e = $store->event_count();
 $r = Orders::check_in( $store, $store->order( 1 ), $today, $settings, $base );
 check( 'every line skipped, no stay, no event', 0 === count( $r['created'] ) && 3 === $r['skipped'] && $n === count( $store->stays ) && $e === $store->event_count() );
-check( 'the message says so', 'Nothing to check in: every line with fish already has a stay. 3 lines skipped (already checked in or nothing received).' === Orders::check_in_message( $r ) );
+check( 'the message says so', 'Nothing to check in: every line with fish is already in a tank. 3 lines skipped (already in a tank, or nothing received).' === Orders::check_in_message( $r ) );
 
 echo "6. Live figures from the stay\n";
 $store->record_event( $first['stay_id'], array_merge( $base, array( 'type' => 'loss', 'qty' => 1, 'note' => 'jumped', 'event_at' => gmdate( 'Y-m-d H:i:s' ) ) ), $today, $settings );

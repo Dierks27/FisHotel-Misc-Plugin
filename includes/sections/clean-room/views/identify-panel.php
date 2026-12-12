@@ -36,7 +36,7 @@ defined( 'ABSPATH' ) || exit;
 				<button type="button" class="button button-primary fh-cr-identify-save"><?php esc_html_e( 'Save', 'fishotel-misc-plugin' ); ?></button>
 				<button type="button" class="button fh-cr-identify-cancel"><?php esc_html_e( 'Cancel', 'fishotel-misc-plugin' ); ?></button>
 			</div>
-			<p class="fh-cr-sub fh-cr-identify__hint"><?php esc_html_e( 'One correction: the stay, its fish order line (which keeps what the label said) and the remembered box share follow. While a group that was split still has another fish in a sister stay, only this stay changes and the order line gets a note; to correct a whole split group at once, correct its line on the order.', 'fishotel-misc-plugin' ); ?></p>
+			<p class="fh-cr-sub fh-cr-identify__hint"><?php esc_html_e( 'One correction: this group, its fish order line (which keeps what the label said) and the remembered box share are corrected together. If this group was split off from another one that is still a different fish, only this group changes and the order line gets a note; to correct every part of a split group at once, correct its line on the fish order.', 'fishotel-misc-plugin' ); ?></p>
 		</td>
 	</tr>
 </template>

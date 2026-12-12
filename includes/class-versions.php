@@ -1,8 +1,9 @@
 <?php
 /**
  * FisHotel versions — one row per FisHotel build installed on this site:
- * FH Boards, FisHotel SMTP, ShipTracker, Batch Manager, Misc, the active
- * theme (and WPIT Updater when it is there): its version, its folder,
+ * FisHotel SMTP, ShipTracker, Batch Manager, Misc and the active theme
+ * (0.46.30: the shop no longer has FH Boards or WPIT Updater, so they are
+ * not listed, even when a copy is left in the plugins folder): its version, its folder,
  * whether it is switched on, and a warning when the same plugin sits in
  * two folders (the classic bad upload: a zip that unpacked as
  * "fishotel-batch-plugin-main" next to "fishotel-batch-manager") or when
@@ -35,10 +36,6 @@ class Versions {
 	 * @var array<string, array>
 	 */
 	const PLUGINS = array(
-		'boards'      => array(
-			'label' => 'FH Boards',
-			'file'  => 'fh-boards.php',
-		),
 		'smtp'        => array(
 			'label' => 'FisHotel SMTP',
 			'file'  => 'fishotel-smtp.php',
@@ -55,11 +52,6 @@ class Versions {
 			'label' => 'FisHotel Misc Plugin',
 			'file'  => 'fishotel-misc-plugin.php',
 		),
-		'wpit'        => array(
-			'label'    => 'WPIT Updater',
-			'file'     => 'wpit-updater.php',
-			'optional' => true, // A row only when it is there; switched off is fine.
-		),
 	);
 
 	/**
@@ -69,7 +61,7 @@ class Versions {
 	 * @param array $active  Active plugin files ("folder/file.php").
 	 * @param array $theme   The active theme: name, version, folder.
 	 * @param array $themes  Installed themes: folder => name.
-	 * @return array[] key, label, version, folder, active, status (ok|warn|off|missing), notes[].
+	 * @return array[] key, label, version, folder, active, status (ok|warn|missing), notes[].
 	 */
 	public static function rows( array $plugins, array $active, array $theme, array $themes = array() ) {
 		$rows = array();
@@ -89,19 +81,16 @@ class Versions {
 				}
 			}
 
-			$optional = ! empty( $def['optional'] );
 			if ( ! $copies ) {
-				if ( ! $optional ) {
-					$rows[] = array(
-						'key'     => $key,
-						'label'   => $def['label'],
-						'version' => '',
-						'folder'  => '',
-						'active'  => false,
-						'status'  => 'missing',
-						'notes'   => array( __( 'Not installed.', 'fishotel-misc-plugin' ) ),
-					);
-				}
+				$rows[] = array(
+					'key'     => $key,
+					'label'   => $def['label'],
+					'version' => '',
+					'folder'  => '',
+					'active'  => false,
+					'status'  => 'missing',
+					'notes'   => array( __( 'Not installed.', 'fishotel-misc-plugin' ) ),
+				);
 				continue;
 			}
 
@@ -134,12 +123,8 @@ class Versions {
 			}
 
 			if ( ! $is_active ) {
-				if ( $optional ) {
-					$status = 'ok' === $status ? 'off' : $status;
-				} else {
-					$status  = 'warn';
-					$notes[] = __( 'Installed but switched off. Switch it on under Plugins if this site should run it.', 'fishotel-misc-plugin' );
-				}
+				$status  = 'warn';
+				$notes[] = __( 'Installed but switched off. Switch it on under Plugins if this site should run it.', 'fishotel-misc-plugin' );
 			}
 
 			$rows[] = array(

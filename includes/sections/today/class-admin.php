@@ -261,6 +261,136 @@ class Admin {
 		return Model::grouped_lines( self::extra_lines() );
 	}
 
+	/**
+	 * The chips a date block shows, for the columns that are on: key =>
+	 * array( label, tone ) — the tone is '' for a plain count, else the
+	 * kind of trouble it counts (greyed at 0). The page and the Shop App's
+	 * Today screen both draw from this list.
+	 *
+	 * @param array $columns Collector::columns() (weather / invoice / tracking => bool).
+	 * @return array<string, array{0: string, 1: string}>
+	 */
+	public static function chip_defs( array $columns ) {
+		$defs = array(
+			'orders'         => array( __( 'Orders', 'fishotel-misc-plugin' ), '' ),
+			'fish'           => array( __( 'Fish', 'fishotel-misc-plugin' ), '' ),
+			'dry'            => array( __( 'Dry goods', 'fishotel-misc-plugin' ), '' ),
+			'holds'          => array( __( 'Holds', 'fishotel-misc-plugin' ), 'hold' ),
+			'ups_store'      => array( __( 'UPS Store', 'fishotel-misc-plugin' ), 'ups_store' ),
+			'at_line'        => array( __( 'At the line', 'fishotel-misc-plugin' ), 'at_line' ),
+			'unavailable'    => array( __( 'Unavailable', 'fishotel-misc-plugin' ), 'unavailable' ),
+			'needs_weather'  => array( __( 'Need weather', 'fishotel-misc-plugin' ), 'need' ),
+			'needs_invoice'  => array( __( 'Need invoice', 'fishotel-misc-plugin' ), 'need' ),
+			'needs_tracking' => array( __( 'Need tracking', 'fishotel-misc-plugin' ), 'need' ),
+		);
+		if ( empty( $columns['weather'] ) ) {
+			unset( $defs['holds'], $defs['ups_store'], $defs['at_line'], $defs['unavailable'], $defs['needs_weather'] );
+		}
+		if ( empty( $columns['invoice'] ) ) {
+			unset( $defs['needs_invoice'] );
+		}
+		if ( empty( $columns['tracking'] ) ) {
+			unset( $defs['needs_tracking'] );
+		}
+		return $defs;
+	}
+
+	/**
+	 * A date block's title: "Deliver Thursday, Dec 10".
+	 *
+	 * @param string        $ymd Delivery date.
+	 * @param \DateTimeZone $tz  Site zone.
+	 * @return string
+	 */
+	public static function block_title( $ymd, $tz ) {
+		/* translators: %s: delivery date */
+		return sprintf( __( 'Deliver %s', 'fishotel-misc-plugin' ), Model::date_label( $ymd, $tz, 'l, M j' ) );
+	}
+
+	/**
+	 * A date block's ship day: "Ship Wednesday, Dec 9".
+	 *
+	 * @param string        $ymd Ship date.
+	 * @param \DateTimeZone $tz  Site zone.
+	 * @return string
+	 */
+	public static function block_sub( $ymd, $tz ) {
+		/* translators: %s: ship date */
+		return sprintf( __( 'Ship %s', 'fishotel-misc-plugin' ), Model::date_label( $ymd, $tz, 'l, M j' ) );
+	}
+
+	/**
+	 * Whether a date block is the one that ships today (its "ships today"
+	 * pill): on a ship day, the delivery date it ships for.
+	 *
+	 * @param array  $data Collector data (plan).
+	 * @param string $ymd  Delivery date of the block.
+	 * @return bool
+	 */
+	public static function ships_today( array $data, $ymd ) {
+		return ! empty( $data['plan']['ships_today'] ) && (string) ( $data['plan']['delivery'] ?? '' ) === (string) $ymd;
+	}
+
+	/**
+	 * What the page says when no date has a block: "No open orders deliver
+	 * in the next 21 days."
+	 *
+	 * @param array $data Collector data (lookahead).
+	 * @return string
+	 */
+	public static function no_orders_text( array $data ) {
+		/* translators: %d: lookahead days */
+		return sprintf( __( 'No open orders deliver in the next %d days.', 'fishotel-misc-plugin' ), (int) ( $data['lookahead'] ?? 0 ) );
+	}
+
+	/**
+	 * A date block's links under its table: the Weather overview for that
+	 * date (while the Weather section is on) and the Ship Day pick list
+	 * (when the person may open it).
+	 *
+	 * @param string $ymd          Delivery date.
+	 * @param bool   $weather_on   Whether the Weather section is on.
+	 * @param string $ship_day_url self::ship_day_url() ('' = none).
+	 * @return array[] text, url.
+	 */
+	public static function date_links( $ymd, $weather_on, $ship_day_url ) {
+		$out     = array();
+		$weather = $weather_on ? self::weather_url( (string) $ymd ) : '';
+		if ( '' !== $weather ) {
+			$out[] = array(
+				'text' => __( 'Weather overview for this date', 'fishotel-misc-plugin' ),
+				'url'  => $weather,
+			);
+		}
+		if ( '' !== (string) $ship_day_url ) {
+			$out[] = array(
+				'text' => __( 'Ship Day pick list', 'fishotel-misc-plugin' ),
+				'url'  => (string) $ship_day_url,
+			);
+		}
+		return $out;
+	}
+
+	/**
+	 * The dates past the blocks, in one line: "Further out: Mon Dec 14 ·
+	 * 4 orders  |  …" — '' when every date with orders has its block.
+	 *
+	 * @param array         $data Collector data (counts, blocks).
+	 * @param \DateTimeZone $tz   Site zone.
+	 * @return string
+	 */
+	public static function further_out( array $data, $tz ) {
+		$more = array_diff_key( (array) ( $data['counts'] ?? array() ), (array) ( $data['blocks'] ?? array() ) );
+		if ( ! $more ) {
+			return '';
+		}
+		$bits = array();
+		foreach ( $more as $ymd => $n ) {
+			$bits[] = Model::date_label( $ymd, $tz, 'D M j' ) . ' · ' . Model::plural( (int) $n, __( 'order', 'fishotel-misc-plugin' ), __( 'orders', 'fishotel-misc-plugin' ) );
+		}
+		return __( 'Further out:', 'fishotel-misc-plugin' ) . ' ' . implode( '  |  ', $bits );
+	}
+
 	/* ============================================================== */
 	/*  Dashboard widget                                               */
 	/* ============================================================== */

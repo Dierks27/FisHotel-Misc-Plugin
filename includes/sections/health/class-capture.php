@@ -444,7 +444,7 @@ namespace FisHotel\Misc\Sections\Health {
 				return null;
 			}
 
-			// Only GitHub's own 401/403 means "the updater token is bad"; an
+			// Only GitHub's own 401/403 means "GitHub refused the update check"; an
 			// extra watched host (EasyPost, worldpressit…) gets its row and
 			// nothing more.
 			$auth_failed = self::is_github_host( $host ) && ( 401 === $code || 403 === $code );

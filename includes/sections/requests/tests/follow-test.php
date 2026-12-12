@@ -234,7 +234,7 @@ $service = fh_service();
 $id      = $service->create( array( 'name' => 'Lee Local', 'fish' => 'Blue Test Wrasse' ), fh_staff() );
 $run     = Follow::run( $service, null );
 check_same( 'nothing follows, and it says the Clean Room is not there', array( false, 'waiting' ), array( $run['available'], $service->store->get( $id )['state'] ) );
-check_contains( 'the last-check line says so too', 'Clean Room is off', Cron::summary_words( Cron::daily( $service, null ) ) );
+check_contains( 'the last-check line says so too', 'Systems is off', Cron::summary_words( Cron::daily( $service, null ) ) );
 check( 'the adapter is not made while the Clean Room is not loaded', null === Cleanroom::make() );
 
 /* ================================================================== */
@@ -272,7 +272,7 @@ echo "\nThe run against the Clean Room's own classes\n";
 
 $room = FISHOTEL_MISC_PATH . 'includes/sections/clean-room/';
 if ( ! is_readable( $room . 'tests/fake-store.php' ) ) {
-	echo "  (the Clean Room section is not in this tree — skipped)\n";
+	echo "  (the Systems section is not in this tree — skipped)\n";
 	fh_finish();
 }
 
@@ -375,7 +375,7 @@ $stay_id = (int) $checked['created'][0]['stay_id'];
 $run = Follow::run( $service, $adapter );
 check_same( 'both requests are in quarantine', array( 2, 'in_quarantine', 'in_quarantine' ), array( $run['in_quarantine'], $store->get( $pat )['state'], $store->get( $sam )['state'] ) );
 check_same( 'on that tank group', $stay_id, $store->get( $pat )['stay_id'] );
-check_contains( 'the log says checked in', 'Checked in from fish order 2026-9', implode( ' | ', $store->notes( $pat ) ) );
+check_contains( 'the log says received', 'Received from fish order 2026-9', implode( ' | ', $store->notes( $pat ) ) );
 check_same( 'the request waiting for room still waits (the order is received now)', 'waiting', $store->get( $lee )['state'] );
 check_same( 'nobody is e-mailed for a fish in quarantine', array(), fh_take_mails() );
 
@@ -486,21 +486,130 @@ check( 'no standard size is set up in this store: the size is free text (null), 
 $sized = new Cleanroom( $room_store, $today, array_merge( $room_settings, array( 'size_list' => array( '1 - 2"', '2 - 3.5"' ) ) ) );
 check_same( 'the standard sizes come as slug and label', array( array( 'slug' => '1-2', 'label' => '1 - 2"' ), array( 'slug' => '2-3-5', 'label' => '2 - 3.5"' ) ), $sized->sizes() );
 
-echo "\nOffering: the fish a customer's open order already holds are not offered again\n";
+echo "\nOffering: only fish that are free and ready by the Clean Room's one rule\n";
 if ( ! class_exists( '\\FisHotel\\Misc\\Sections\\Clean_Room\\Reserve_Shop', false ) ) {
-	// The Clean Room's reserved counts (Reserved → Pull today → Shipped), as a stand-in: group 81 holds 2 for an order.
-	eval( 'namespace FisHotel\\Misc\\Sections\\Clean_Room; class Reserve_Shop { public static function counts_for( array $ids = array() ) { return array_intersect_key( array( 81 => array( "qty" => 2, "orders" => array( "1234" ) ) ), array_flip( $ids ) ); } }' ); // phpcs:ignore Squiz.PHP.Eval.Discouraged -- a one-method stand-in in another namespace.
+	// The Clean Room's own answer (Reserve_Shop::offer(), tested with the real classes in clean-room/tests/ready-rule-test.php),
+	// as a stand-in: group 81 holds 2 for order #1234; group 83's fish is ON INVOICE (UNPAID) for somebody else; group 84
+	// still stands in a Spa tank although its Ready to ship day has passed.
+	eval( 'namespace FisHotel\\Misc\\Sections\\Clean_Room; class Reserve_Shop { public static $asked = array(); public static $throw = false; public static function counts_for( array $ids = array() ) { return array_intersect_key( array( 81 => array( "qty" => 2, "orders" => array( "1234" ) ) ), array_flip( $ids ) ); } public static function offer( $store, array $settings, array $stays, $today = "" ) { self::$asked[] = array_column( $stays, "id" ); if ( self::$throw ) { throw new \\RuntimeException( "the holds could not be read" ); } $all = array( 81 => array( "free" => 1, "ready" => true, "alive" => 3, "held_for" => array() ), 82 => array( "free" => 2, "ready" => true, "alive" => 2, "held_for" => array() ), 83 => array( "free" => 0, "ready" => true, "alive" => 1, "held_for" => array( array( "user_id" => 9, "email" => "other@example.test", "qty" => 1 ) ) ), 84 => array( "free" => 4, "ready" => false, "alive" => 4, "held_for" => array() ) ); return array_intersect_key( $all, array_flip( array_column( $stays, "id" ) ) ); } }' ); // phpcs:ignore Squiz.PHP.Eval.Discouraged -- a two-method stand-in in another namespace.
 }
 $fh_line_store = new class() {
 	public function stays_for_line( $line_id, $today, array $settings ) {
 		return array(
 			array( 'id' => 81, 'qty_live' => 3, 'sale_ready' => true, 'status' => 'cleared', 'product_id' => 501, 'tank_number' => 121 ),
 			array( 'id' => 82, 'qty_live' => 2, 'sale_ready' => true, 'status' => 'cleared', 'product_id' => 501, 'tank_number' => 122 ),
+			array( 'id' => 83, 'qty_live' => 1, 'sale_ready' => true, 'status' => 'cleared', 'product_id' => 501, 'tank_number' => 123 ),
+			array( 'id' => 84, 'qty_live' => 4, 'sale_ready' => true, 'status' => 'in_qt', 'product_id' => 501, 'tank_number' => 521 ),
 		);
 	}
 };
 $fh_stays = new ReflectionMethod( Cleanroom::class, 'stays' );
 $fh_stays->setAccessible( true );
-check_same( 'a group of 3 with 2 reserved for #1234 offers 1; the other group all of its 2', array( 1, 2 ), array_column( $fh_stays->invoke( new Cleanroom( $fh_line_store, $today, $room_settings ), 11 ), 'qty_live' ) );
+$fh_read  = $fh_stays->invoke( new Cleanroom( $fh_line_store, $today, $room_settings ), 11 );
+check_same( 'a group of 3 with 2 reserved for #1234 offers 1; the other group all of its 2', array( 1, 2 ), array_slice( array_column( $fh_read, 'qty_live' ), 0, 2 ) );
+check_same( 'a fish ON INVOICE (UNPAID) for somebody else is not free to offer', 0, $fh_read[2]['qty_live'] ?? null );
+check_same( 'fish still in a Spa tank are not "ready", whatever their Ready to ship day says', false, $fh_read[3]['sale_ready'] ?? null );
+check_same( 'the Clean Room is asked once, for all four groups', array( array( 81, 82, 83, 84 ) ), \FisHotel\Misc\Sections\Clean_Room\Reserve_Shop::$asked ?? null );
+
+// The follower with those groups: nobody is told "your fish is ready" for the invoiced fish or the fish in the Spa.
+$fh_line  = static function ( array $stays ) {
+	return fh_line( 11, array( 'stay_id' => (int) $stays[0]['id'], 'stays' => $stays ) );
+};
+$fh_steps = fh_steps( array( fh_req( 1, 'in_quarantine', array( 'line_id' => 11, 'stay_id' => 83 ) ) ), array( fh_order( 1, 'received', array( $fh_line( array( $fh_read[2] ) ) ) ) ) );
+check( 'a request matched to the fish on somebody else\'s unpaid invoice is NOT moved to "ready"', array() === array_filter( $fh_steps, static function ( $s ) { return 'ready' === ( $s['to'] ?? '' ); } ), wp_json_encode( $fh_steps ) );
+$fh_steps = fh_steps( array( fh_req( 1, 'in_quarantine', array( 'line_id' => 11, 'stay_id' => 84 ) ) ), array( fh_order( 1, 'received', array( $fh_line( array( $fh_read[3] ) ) ) ) ) );
+check( 'a request matched to fish still in the Spa is NOT moved to "ready"', array() === array_filter( $fh_steps, static function ( $s ) { return 'ready' === ( $s['to'] ?? '' ); } ), wp_json_encode( $fh_steps ) );
+$fh_steps = fh_steps( array( fh_req( 1, 'ready', array( 'line_id' => 11, 'stay_id' => 83 ) ) ), array( fh_order( 1, 'received', array( $fh_line( array( $fh_read[2] ) ) ) ) ) );
+check( 'a request already "ready" whose fish went on somebody else\'s invoice goes back to waiting, saying why', 1 === count( $fh_steps ) && 'waiting' === ( $fh_steps[1]['to'] ?? '' ) && false !== strpos( (string) ( $fh_steps[1]['why'] ?? '' ), 'held for another customer' ), wp_json_encode( $fh_steps ) );
+$fh_steps = fh_steps( array( fh_req( 1, 'ready', array( 'line_id' => 11, 'stay_id' => 84 ) ) ), array( fh_order( 1, 'received', array( $fh_line( array( $fh_read[3] ) ) ) ) ) );
+check( 'a request already "ready" whose fish stand in the Spa again goes back to "in quarantine", saying why', 1 === count( $fh_steps ) && 'in_quarantine' === ( $fh_steps[1]['to'] ?? '' ) && false !== strpos( (string) ( $fh_steps[1]['why'] ?? '' ), 'in the Spa again' ), wp_json_encode( $fh_steps ) );
+$fh_steps = fh_steps( array( fh_req( 1, 'in_quarantine', array( 'line_id' => 11, 'stay_id' => 81 ) ) ), array( fh_order( 1, 'received', array( $fh_line( array( $fh_read[0] ) ) ) ) ) );
+check( 'a request matched to a free fish in the Clean Room is moved to "ready", as before', 1 === count( $fh_steps ) && 'ready' === ( $fh_steps[1]['to'] ?? '' ), wp_json_encode( $fh_steps ) );
+
+echo "\nReview: a fish held for the very customer who asked keeps their request in its place\n";
+check_same( 'the adapter hands on how many fish are alive and who the held ones are held for', array( 1, array( array( 'user_id' => 9, 'email' => 'other@example.test', 'qty' => 1 ) ) ), array( $fh_read[2]['alive'] ?? null, $fh_read[2]['held_for'] ?? null ) );
+// One fish, matched by hand to Pat's request (account 7); the owner then builds Pat's invoice for that very fish.
+$fh_own    = array( 'id' => 90, 'qty_live' => 0, 'alive' => 1, 'held_for' => array( array( 'user_id' => 7, 'email' => 'pat@example.test', 'qty' => 1 ) ), 'sale_ready' => true, 'open' => true, 'product_id' => 501, 'tank' => 121 );
+$fh_pat    = array( 'line_id' => 11, 'stay_id' => 90, 'link_manual' => 1, 'user_id' => 7, 'email' => 'pat@example.test' );
+$fh_orders = array( fh_order( 1, 'received', array( $fh_line( array( $fh_own ) ) ) ) );
+$fh_steps  = fh_steps( array( fh_req( 1, 'in_quarantine', $fh_pat ) ), $fh_orders );
+check_same( 'in quarantine, its fish now on the requester\'s OWN unpaid invoice: nothing changes — not back to waiting, the hand match stays', array(), $fh_steps );
+$fh_steps = fh_steps( array( fh_req( 1, 'ready', $fh_pat ) ), $fh_orders );
+check( '"ready", its fish now on the requester\'s own invoice: it leaves "ready" (nobody is told to buy a fish they are invoiced for) but keeps its line', 1 === count( $fh_steps ) && 'in_quarantine' === ( $fh_steps[1]['to'] ?? '' ) && 11 === ( $fh_steps[1]['line_id'] ?? null ), wp_json_encode( $fh_steps ) );
+check_contains( '… and its History says it is held for this same customer', 'for this same customer', (string) ( $fh_steps[1]['why'] ?? '' ) );
+check( '… never "for somebody else"', false === strpos( (string) ( $fh_steps[1]['why'] ?? '' ), 'somebody else' ) );
+check_contains( '… and what to do', 'Filled', (string) ( $fh_steps[1]['why'] ?? '' ) );
+// Found by the e-mail address alone (no account on the request), whatever the capitals.
+$fh_steps = fh_steps( array( fh_req( 1, 'in_quarantine', array( 'line_id' => 11, 'stay_id' => 90, 'user_id' => 0, 'email' => 'PAT@example.test' ) ) ), array( fh_order( 1, 'received', array( $fh_line( array( array_merge( $fh_own, array( 'held_for' => array( array( 'user_id' => 0, 'email' => 'pat@example.test', 'qty' => 1 ) ) ) ) ) ) ) ) ) );
+check_same( 'the same when only the e-mail address matches', array(), $fh_steps );
+// Held for ANOTHER customer: back to waiting, as before, with words that are true.
+$fh_steps = fh_steps( array( fh_req( 1, 'in_quarantine', array( 'line_id' => 11, 'stay_id' => 90, 'user_id' => 8, 'email' => 'sam@example.test' ) ) ), $fh_orders );
+check( 'held for another customer: back to waiting', 1 === count( $fh_steps ) && 'waiting' === ( $fh_steps[1]['to'] ?? '' ), wp_json_encode( $fh_steps ) );
+check_contains( '… saying so', 'held for another customer', (string) ( $fh_steps[1]['why'] ?? '' ) );
+// Two requests, one fish held for the first one's customer: that one keeps its place, the other waits.
+$fh_steps = fh_steps( array( fh_req( 1, 'in_quarantine', $fh_pat ), fh_req( 2, 'in_quarantine', array( 'line_id' => 11, 'stay_id' => 90, 'user_id' => 8, 'email' => 'sam@example.test' ) ) ), $fh_orders );
+check_same( 'two requests on that one fish: the requester it is held for keeps their place, the other goes back to waiting', array( 2 => 'waiting' ), array_map( static function ( $s ) { return $s['to']; }, $fh_steps ) );
+// Two fish: one held for Pat (who asked first), one free. Pat keeps their place without taking the free fish; Sam gets it.
+$fh_two   = array_merge( $fh_own, array( 'qty_live' => 1, 'alive' => 2 ) );
+$fh_steps = fh_steps( array( fh_req( 1, 'in_quarantine', $fh_pat ), fh_req( 2, 'in_quarantine', array( 'line_id' => 11, 'stay_id' => 90, 'user_id' => 8, 'email' => 'sam@example.test' ) ) ), array( fh_order( 1, 'received', array( $fh_line( array( $fh_two ) ) ) ) ) );
+check_same( 'two fish, one held for the older request\'s customer, one free: the other request gets the free one ("ready"); the first keeps its place and is not told', array( 2 => 'ready' ), array_map( static function ( $s ) { return $s['to']; }, $fh_steps ) );
+// A fish held for them never counts twice: one held, two asked.
+$fh_steps = fh_steps( array( fh_req( 1, 'in_quarantine', array_merge( $fh_pat, array( 'qty' => 2 ) ) ) ), $fh_orders );
+check( 'asked for 2, 1 held for them: not enough — back to waiting', 'waiting' === ( $fh_steps[1]['to'] ?? '' ), wp_json_encode( $fh_steps ) );
+
+echo "\nReview: when the Clean Room cannot say what is held, nothing changes\n";
+\FisHotel\Misc\Sections\Clean_Room\Reserve_Shop::$throw = true;
+$fh_frozen = $fh_stays->invoke( new Cleanroom( $fh_line_store, $today, $room_settings ), 11 );
+\FisHotel\Misc\Sections\Clean_Room\Reserve_Shop::$throw = false;
+check_same( 'the Clean Room fails to answer: the line\'s groups are handed on as "not known" (none), never as "every fish free"', array(), $fh_frozen );
+$fh_steps = fh_steps( array( fh_req( 1, 'in_quarantine', array( 'line_id' => 11, 'stay_id' => 81 ) ), fh_req( 2, 'ready', array( 'line_id' => 11, 'stay_id' => 82 ) ) ), array( fh_order( 1, 'received', array( fh_line( 11, array( 'stay_id' => 81, 'stays' => $fh_frozen ) ) ) ) ) );
+check_same( '… and the follower leaves every request of that line as it is (nobody sent back to waiting, nobody told)', array(), $fh_steps );
+// A group the Clean Room does not answer for offers nothing (it is never offered whole).
+$fh_five = new class() {
+	public function stays_for_line( $line_id, $today, array $settings ) {
+		return array(
+			array( 'id' => 81, 'qty_live' => 3, 'sale_ready' => true, 'status' => 'cleared', 'product_id' => 501, 'tank_number' => 121 ),
+			array( 'id' => 85, 'qty_live' => 6, 'sale_ready' => true, 'status' => 'cleared', 'product_id' => 501, 'tank_number' => 124 ),
+		);
+	}
+};
+$fh_read5 = $fh_stays->invoke( new Cleanroom( $fh_five, $today, $room_settings ), 11 );
+check_same( 'a group the Clean Room gives no answer for: 0 to offer, not ready', array( 0, false ), array( $fh_read5[1]['qty_live'] ?? null, $fh_read5[1]['sale_ready'] ?? null ) );
+
+echo "\nReview: \"Tell them (e-mail)\" looks at the fish again before it sends\n";
+$service = fh_service();
+$fake    = new Fh_Fake_Room();
+$ready   = array( 'id' => 71, 'qty_live' => 1, 'alive' => 1, 'held_for' => array(), 'sale_ready' => true, 'open' => true, 'product_id' => 501, 'tank' => 121 );
+$tell    = $service->create( array( 'name' => 'Bea Buyer', 'email' => 'bea@example.test', 'fish' => 'Blue Test Wrasse' ), fh_staff() );
+$fake->orders = array( fh_order( 1, 'ordered', array( fh_line( 11 ) ) ) );
+Follow::run( $service, $fake );
+$fake->orders = array( fh_order( 1, 'received', array( fh_line( 11, array( 'stay_id' => 71, 'stays' => array( $ready ) ) ) ) ) );
+Follow::run( $service, $fake );
+check_same( 'setup: the 9:00 run marked the request "ready"', 'ready', $service->store->get( $tell )['state'] );
+fh_take_mails();
+// 11:00 — the fish goes on another customer's invoice (or is bought, or moves back to the Spa). 14:00 — the owner presses the button.
+$fake->orders = array( fh_order( 1, 'received', array( fh_line( 11, array( 'stay_id' => 71, 'stays' => array( array_merge( $ready, array( 'qty_live' => 0, 'held_for' => array( array( 'user_id' => 9, 'email' => 'other@example.test', 'qty' => 1 ) ) ) ) ) ) ) ) ) );
+check( 'Service::tell() exists', method_exists( $service, 'tell' ) );
+$said         = method_exists( $service, 'tell' ) ? $service->tell( $tell, fh_staff(), $fake ) : $service->offer( $tell, fh_staff() );
+check_same( 'the fish is held for another customer since the last daily run: the button sends nothing', array( false, array() ), array( ! empty( $said['ok'] ), fh_take_mails() ) );
+check_contains( '… it says why, in plain words', 'not free and ready any more', (string) $said['message'] );
+check_contains( '… and that nothing was sent', 'Nothing was sent', (string) $said['message'] );
+check( '… the request is not marked as told', 'offered' !== $service->store->get( $tell )['state'] );
+// Still free and ready: the button sends, as before.
+$service2 = fh_service();
+$tell2    = $service2->create( array( 'name' => 'Cal Customer', 'email' => 'cal@example.test', 'fish' => 'Blue Test Wrasse' ), fh_staff() );
+$fake2    = new Fh_Fake_Room();
+$fake2->orders = array( fh_order( 1, 'ordered', array( fh_line( 11 ) ) ) );
+Follow::run( $service2, $fake2 );
+$fake2->orders = array( fh_order( 1, 'received', array( fh_line( 11, array( 'stay_id' => 71, 'stays' => array( $ready ) ) ) ) ) );
+Follow::run( $service2, $fake2 );
+fh_take_mails();
+$said = method_exists( $service2, 'tell' ) ? $service2->tell( $tell2, fh_staff(), $fake2 ) : array();
+check_same( 'still free and ready: the e-mail goes out', array( true, 1, 'offered' ), array( ! empty( $said['ok'] ), count( fh_take_mails() ), $service2->store->get( $tell2 )['state'] ) );
+// Systems switched off: the button works from the stored state, as before.
+$service2->store->update( $tell2, array( 'state' => 'ready', 'offered_at' => null ) );
+$said = method_exists( $service2, 'tell' ) ? $service2->tell( $tell2, fh_staff(), null ) : array();
+check_same( 'Systems switched off: the button sends from the stored state, as before', array( true, 1 ), array( ! empty( $said['ok'] ), count( fh_take_mails() ) ) );
+check( 'the Requests page\'s "Tell them (e-mail)" button goes through tell()', false !== strpos( (string) file_get_contents( FISHOTEL_MISC_PATH . 'includes/sections/requests/class-admin.php' ), "return \$service->tell( \$id, \$actor, isset( \$ctx['cleanroom'] ) ? \$ctx['cleanroom'] : null );" ) );
 
 fh_finish();

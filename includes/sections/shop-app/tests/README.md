@@ -16,7 +16,10 @@ php includes/sections/shop-app/tests/store-test.php
 php includes/sections/shop-app/tests/app-test.php
 php includes/sections/shop-app/tests/admin-test.php
 php includes/sections/shop-app/tests/scan-codes-test.php
+php includes/sections/shop-app/tests/screens-test.php
+php includes/sections/shop-app/tests/full-view-test.php
 node includes/sections/shop-app/tests/app.test.js
+node includes/sections/shop-app/tests/screens.test.js
 node includes/sections/shop-app/tests/scanner.test.js
 node includes/sections/shop-app/tests/sw.test.js
 ```
@@ -220,3 +223,38 @@ Each helper exits 0 when CI runs it directly.
   activate; only the five listed addresses ever in the cache.
 
 Every name, tank, fish and address in these files is invented.
+
+- **screens-test.php** — the Today and Board screens (0.46.31) through the
+  real gate: offered (state, gate list) only while their section is on; one
+  read-only POST each with the app's header; with a PIN the Today data SENT
+  is the full Today (customers and towns, every section's line) and, for a
+  person without the mark, no e-mail, no order page and no wp-admin
+  address; the owner's own PIN gets the links; a WordPress login gets what
+  the Today page shows; the links (day's list, a tank, a page of this site
+  only; a date's Weather / Ship Day links only with the links); opening
+  either writes no option and no row; the guards: a WordPress login without
+  the app's header is refused, a switched-off Today refuses even with its
+  code loaded.
+- **full-view-test.php** — the owner's rule of 12-10-26: the mark "May
+  change things from Today and Board" (stored per person; ON by default for
+  the one active person tied to an administrator account, OFF for everyone
+  else; OFF for everyone and a notice on the People tab when the owner
+  cannot be known; the People form's tick box, column and save, refused for
+  a customer); with a PIN WITHOUT the mark the same blocks, words and
+  numbers as the owner's Today (a line only the owner's rights work out
+  included, read with those rights for the read only) and no address but
+  the app's own screens; WITH the mark the pages' links and the line about
+  being logged in to WordPress; the mark decided on the server (a posted
+  field changes nothing, unticking takes the links away at the next
+  request); never sent: e-mail, phone, street, total, payment, gift card;
+  nothing for no session, a forged or locked session, a customer, a
+  missing header, a switched-off screen; the Board's notes and the invoice
+  link only with the mark; the gate's list and the shop-floor capability
+  unchanged.
+- **screens.test.js** — js/app.js draws them: two buttons under *Scan a
+  tank*, one POST per tap, Today's blocks in the order sent, Board's counts,
+  Area filter (no new request) and tank cards that open the tank; every value
+  as text (no innerHTML); Refresh (fresh=1), Home, no connection, a session
+  that ended, a WordPress login on a device that is not set up; for that
+  login a combined box's source orders, "N fish" through the app's words and
+  a date's links (this site's only).

@@ -36,6 +36,324 @@ the species list. The one view that is about WooCommerce — *Stats → Real
 sales* — reads its order tables when they are there and says so plainly
 when they are not.
 
+## The Board on a phone (0.46.31, `App_Board`)
+
+The Shop App's **Board** screen: the Board tab's counts row and every system
+with its tanks as compact cards (fish, size, count, day, the badges, ACTION
+NEEDED), in the Board's order, built by `class-app-board.php` from the
+Board's own pieces (`Store::room()`, `Layout::group()`, `Admin::totals()`,
+`Board_Lines`, `Reserve::state()`, `Past_Due`). The counts row and each
+system's line ("120 gal system · … · 1 group ready") come from
+`Admin::summary_counts()` and `Admin::system_meta()`, which the Board tab
+itself now draws too, so the two lists cannot drift apart. Under each line
+come the notes the Board tab prints beside it (`App_Board::line_notes()`,
+from the same helpers as `views/board-lines.php`: "2 groups", "not a
+standard size", the red past-due sentences, the sale words, "2 reserved
+(#1234)", "1 held for <customer>'s invoice (12/1/26), not paid yet" with
+the invoice's page, "1 more on invoices than here") — never a hold's note
+or the opened line's forms. The Shop App sends the invoice's page only to
+somebody allowed to change things. Each card's foot comes too, as the
+Board tab prints it: the copper reading, what is due, "No Ready to ship day
+set yet: N" (its Fish groups page, again only for somebody allowed to change
+things); each system its "last dose:" line or "No tanks yet."; a temporary
+tank its gallons, kind, purpose, schedule, day, start, note and last dose.
+The Board tab and the app print these through the same helpers
+(`Admin::copper_word()`, `due_text()`, `no_sale_text()`, `dose_line()`,
+`Admin_Temp::in_use_text()`). A card opens the tank's own screen. The Today page's "Action
+needed" lines now also carry their tank number (`tank`), so the app can open
+that tank. See the Shop App's README, *Today and Board*.
+
+## A loss and the shop's stock (0.46.31, `Loss_Stock`)
+
+One switch in Settings, **off after the update**: *When a fish is recorded
+as lost, also lower the shop's stock for it*. While it is off every screen
+reads as in 0.46.30, except one line: a loss of a fish promised to a paid
+order now names the order that is short ("Order #34209 is now 1 fish
+short — open a Lost Fish case"), on the phone and on the Fish groups tab.
+
+With it on, every way a loss is recorded lowers the shop's stock of that
+fish and size — the phone's "−1 lost", "Lost…" and the voice command
+(`Front_Desk::act_loss_or_sold()`), the Fish groups tab's "Lost"
+(`Admin::stay_loss()`), and fish dead on arrival at a fish order's
+check-in (`Orders::check_in()`, the check-in button only; never the
+workbook import). A recount that finds fewer fish than on record (the
+phone's Count and the Fish groups tab's Count, `Loss_Stock::recount_before()`)
+counts as a loss of the missing fish; a recount that finds more never
+raises the stock. Never from the event hook: an Undo is written as a loss
+with a negative number. A move and a fish shipped by hand never change
+the stock.
+
+The rule (`Loss_Stock::decide()`, pure):
+
+- The stock row is the size's own when the size counts its own stock,
+  else the product's (`pick_row()`); the product's row leaves out sizes
+  that count their own (`row_groups()`) — never counted twice. No row for
+  the size, no stock count, a product in the Trash, no product: nothing
+  changes, and the message says which. Not published: lowered, "(not
+  published yet)".
+- What the tanks cover (`cover()`): per group, the fish alive less what
+  is promised (orders, holds by hand, unpaid invoices), and every promise
+  a group holds beyond its fish alive taken off the free fish elsewhere —
+  over every tank of that fish and size, so a promised fish that died
+  takes a free fish elsewhere and the shop stops selling that one.
+- Spa fish count only when the shop already sells more than the Clean
+  Room covers (selling ahead): then Clean Room and Spa together.
+- lower = max(0, min(lost, stock, stock − cover after the loss)); worked
+  out again under a per-product lock (an options row
+  `fishotel_cr_stock_lock_<id>` written by one `INSERT IGNORE` that only one
+  request can win; one older than 30 s taken over only while it still
+  holds its old time; never the Reserve lock) from a fresh read of the stock and the
+  tanks. Busy: nothing, and said so. Reserving off or the holds not
+  readable (`Reserve_Shop::counts_read()`): nothing, and said so.
+- Written with `wc_update_product_stock()`; noted on the product
+  (`_fh_stock_notes`, the cancelled-invoice box, entries `from: loss`:
+  "Stock −1 (2 → 1): 1 × Blue Test Tang lost in Tank 121 (12-08-26,
+  Pat)" — on the Shop App the name of the person whose PIN opened it, not
+  the shared "Shop staff" account); the product's page cache cleared (`Page_Purge::product()`);
+  remembered by the loss's event id (`fishotel_cleanroom_loss_stock`, not
+  autoloaded, the last 300; changed only under its own lock, row
+  `fishotel_cr_stock_lock_0`).
+- Undo (`after_undo()`, the phone's and the History tab's): gives back
+  `min(taken, cover now − stock now)`, once (marked given under the lock,
+  so a busy moment can be tried again); nothing for a product now in the
+  Trash; says so when it gives back less ("left at 2: the shop already
+  sells the 2 free fish; the other 2 are sold, held or on an invoice").
+
+While the switch is on the stock box (Fish groups tab, product screen)
+counts the same way (`Reserve::stock_warnings( …, true )`). The Fish
+groups tab shows the words after its reload (a notice, with a link to
+Lost Fish when an order is short); the History tab shows its Undo's.
+The cancelled-invoice "may have been sold" words add "If a fish died, the
+product's stock changes say so." while the switch is on. Without the
+Invoices section the product gets its own "Stock changes" box.
+
+Tests: `tests/loss-stock-test.php`, `tests/loss-stock-shop-test.php` (the lock, the Trash, the PIN name).
+
+## The words people read (0.46.30)
+
+Since 0.46.30 every screen says what it means in plain words, and every
+warning says what to do. This README keeps the code's own names (stay,
+cleared, sale date, check-in) where it describes code; the screens say:
+
+- **Systems** is the page's name (its wp-admin menu entry, headings, the
+  product screen's box, every "Systems → Fish orders" style path, notices
+  that start "Systems:", the Tools home's on/off list, the phone's
+  "Systems board" link). It covers the Spa and the Clean Room. The page
+  slug (`admin.php?page=fishotel-misc-clean-room`), option keys, classes
+  and folders are unchanged, so bookmarks and settings keep working.
+  "Clean Room" on a screen now always means the room of observation
+  tanks (area `clean`).
+- **A group's three days, in this order: Received · Finished QT · Ready
+  to ship.** Received is `checkin_date`; Finished QT is `cleared_date`
+  (status `cleared`); Ready to ship is `sale_ready_date`. "Release",
+  "sale date", "cleared" and "check-in" are not used for a day on any
+  screen (the button that puts an order's fish in a tank still says
+  *Check in received fish*). The fish order's field is *Ready to ship*;
+  on the Board, the Fish groups tab (once the Stays tab), the phone and
+  the product box a planned day reads "ready 12-08-26". In a sentence a
+  group's day is written **Received day**, **Finished QT day**, **Ready
+  to ship day** — capital R, no hyphens, "day" (never "ready-to-ship
+  date").
+- **History says the same words** (`Admin::event_text()`,
+  `event_tag()`, `event_source_label()`): "Finished QT day set to
+  11-27-26", "Finished QT (day not recorded)", "Finished QT day removed
+  (undo)", "Ready to ship day set to 12-21-26", "own Ready to ship day
+  removed (the fish order's day applies)", "Received day set to
+  04-01-26", "Received day back to the day it arrived", "10 added as
+  already here in Tank 311 (Received day unknown)". The coloured tag is
+  a word — Received, Moved, Lost, Shipped (or Back in the tank),
+  Finished QT, Count, Note; a note that sets a day is tagged Ready to
+  ship or Received; the half a split put in another tank, Split — and
+  the small line under the name says where the entry came from: "by
+  hand" (a Systems screen), "on the phone", "by voice", "from a fish
+  order", "from the workbook", "added as already here". All three are
+  made from the stored entry when the page is drawn: the stored type
+  (`arrival`, `clear` …), note (`cleared:2026-11-27`,
+  `sale_ready:…`, `checkin:…`) and source (`manual`, `order`,
+  `existing` …) are unchanged, so entries recorded long ago read in
+  today's words.
+- **"1 group", "2 groups"** above the Fish groups table
+  (`Admin::groups_count_text()`), for every filter.
+- **The phone's Move picker** flags a building "in QT N" by counting the
+  groups whose badge reads IN QT where they stand (`Reserve::state()`),
+  not the stored status: a group in a Clean Room tank with no Finished
+  QT day on record reads FINISHED QT, "day not recorded", and its
+  building is never flagged (`Front_Desk::grid()`).
+- **No old word comes back unseen**: `tests/old-words-test.php` reads
+  every text of the plugin a person can read and fails on
+  "ready-to-ship", "ready date", "cleared date", "sale date", "check-in
+  date", "arrival date", "goes on sale", "this batch", and on
+  "release / released" outside the Coming Soon section. `php
+  includes/sections/clean-room/tests/old-words-test.php --left` lists
+  what is still worth a second look.
+- **What the badges mean** (`Reserve::state()`, the one rule, and
+  `Reserve::state_words()`, the words and tooltips every screen uses):
+  IN QT — in a Spa tank, being treated (status `in_qt`); FINISHED QT —
+  in a Clean Room tank, its Ready to ship day not come (status
+  `cleared`, or no date yet); READY — its Ready to ship day has come
+  (`sale_ready`) **and** it stands in a Clean Room tank; RESERVED — every fish alive reserved by a paid order or
+  by hand; ON INVOICE (UNPAID) — every fish alive on a published invoice
+  not paid yet; CLOSED — no fish left. Counts of fish free to sell read
+  "N ready" ("5 ready · 2 reserved (#1234)"; the product box "0 fish
+  ready · 1 fish on an unpaid invoice").
+- **One rule for "ready", everywhere** (`Reserve::sellable()`): a fish
+  is ready only when its Ready to ship day has come **AND** it stands in
+  a Clean Room tank. The owner: fish are never for sale while in
+  quarantine — only once they land in the Clean Room. The badge already
+  said IN QT for a group in a Spa tank whose day had passed; now every
+  count agrees with it: `Reserve::ready()` and the words under a badge
+  (never "N ready" in the Spa), the product's box ("N fish ready"; when
+  the day has come but none stands in the Clean Room it says "None ready
+  yet: the Ready to ship day has come, but these fish are still in the
+  Spa. They are ready once they stand in a Clean Room tank."), the
+  **Ready now** filter of Fish groups, a hold by hand (refused: "These
+  fish are still in quarantine (a Spa tank), so none can be held yet.
+  Move them to a Clean Room tank first: fish are held only once they
+  stand there."), the phone's *Reserve…* (off while 0 are ready), the
+  stock notes, and what the Requests section may offer
+  (`Reserve_Shop::offer()`). After the second review the last places
+  follow it too: the **sentence under the box's counts**
+  (`Admin::product_box_sentence()`) names the tank of a group that is
+  ready with a fish nobody holds — "Ready now (Clean Room · Building
+  200 · Tank 221). 4 more are still in the Spa: not for sale until they
+  stand in a Clean Room tank." — never a Spa tank, and never "every fish
+  is … on an invoice" while the rest simply stand in the Spa; the box's
+  counts name the groups that are READY ("2 groups ready"); the answer
+  other code can ask for (`fishotel_cleanroom_product_facts()`:
+  `ready_total`, and `next`, which now carries `ready`; `sale_ready`
+  stays "its day has come"); and the **CSV export**
+  (`Admin::csv_stays()`), which reads a temporary tank as what is set up
+  in it, like the Board. A temporary tank counts as what is set up
+  in it, quarantine or clean, on every screen: the screens that read
+  their groups without the room (Fish groups, the product's box, a hold
+  by hand, Requests) fill in where each group stands first
+  (`Past_Due::placed()`, `stand_area`). A tank whose room is not known
+  (a temporary slot with nothing set up) is never "ready" either; its
+  badge then follows what is on record (FINISHED QT or IN QT), never
+  READY, and a hold says "Systems does not know which room this tank is
+  in…".
+- **A badge is true for where the fish stand** (`state()['shown']`,
+  `Reserve::where()`, `Reserve::late_in_spa()`): IN QT only in a Spa tank
+  (or a temporary tank set up as quarantine). A group in a Clean Room
+  tank whose status is still `in_qt` (added with *Add fish already here*
+  with no finished-QT day, or its day unset by hand) reads FINISHED QT
+  with "day not recorded"; so does a group finished QT on an unknown day.
+  On a tank card "day not recorded" sits under the badge, small, so the
+  badge column stays narrow and every fish name on the card stays whole.
+  A group whose Ready to ship day came while it still stands in a Spa
+  tank reads IN QT with "Ready to ship day passed, still in the Spa" (and what to do
+  in its tooltip) — whether its fish are free, reserved or on an invoice
+  (a smaller teal ON INVOICE badge beside IN QT then, its tooltip "1 of
+  these 2 fish is …" or "Every fish of this group is …"); the same group
+  in a Clean Room tank reads READY and is never warned. "day not
+  recorded" is said beside FINISHED QT only: once a group is READY its
+  finished-QT day changes nothing anybody does. The Board's counters and
+  the product box's group counts both count the badge shown ("1 group
+  in QT", "2 groups finished QT": one vs many said right). No status, date or fish count changes: `state()['key']`
+  is what every filter and count of fish reads; the Board's chips count
+  groups by the badge they show, so a group late in the Spa is counted
+  in QT (and flagged), not ready. A screen that does not know the tank (a
+  temporary tank read without its setup) follows the status, as before.
+- The Board has a fold-out **What the tags mean** with each badge and its
+  sentence, and every badge carries the same sentence as its tooltip.
+- **ACTION NEEDED — a day is past due** (0.46.30, `Past_Due`, staff
+  screens only — what customers see is not touched). A group is past
+  due when a planned day has passed and the real day is not recorded —
+  above all the **Ready to ship** day, which customers read on their
+  invoice line under the word "Finished QT" (theme 1.35.0, two days):
+  (a) `finish` — still in a Spa tank, not finished QT (status in QT, no
+  Finished QT day), after the day its quarantine plan moves it
+  (`Line_Dates_Shop::plan_for()`: Received + the "Move to the Clean
+  Room" step of the plan its tank runs). It stays a red ACTION NEEDED
+  for staff. A staff day only: customers never see the Clean Room day,
+  real or planned (their "Finished QT" is the Ready to ship day), so a
+  late move shows them nothing. Its words never use "Finished QT was due": "Clean Room
+  move was due 11-28-26 — still in the Spa. Move the fish to a Clean
+  Room tank when they are ready; that records Finished QT." It never
+  tells anyone to type a Finished QT day for fish still in the Spa;
+  (b) `ready_spa` — its Ready to ship day has come while it stands in a
+  Spa tank, **whatever its status** (a finished group moved back for
+  treatment, or one whose Finished QT day was typed while it stayed —
+  its customers still read the day as planned): "Ready to ship was due
+  12-01-26 — still in the Spa. Move the fish to a Clean Room tank, or
+  change the Ready to ship day." (what was the amber "ready date passed,
+  still in QT"). A set day before Received counts as none;
+  (e) `early` — in a Clean Room tank, finished QT, its Ready to ship day
+  has passed but is too early for the customers' rule to count it
+  (fewer than `Public_Facts::days()` — 28 — after Received, or before
+  the Finished QT day), so their invoices still show that day, as a
+  planned one, while the fish page does not count it as ready: "Ready to
+  ship 11-30-26 is too early to count. Customers'
+  invoices still show this day. Change the Ready to ship day
+  to 12-11-26 or later.";
+  (c) `suggested` — no Ready to ship day set (or one before its Received
+  day, which the customer pill ignores too) and the suggested day has
+  passed: "Ready to ship was due 12-01-26 (suggested) — set the real
+  Ready to ship day.";
+  (d) `record` — in a Clean Room tank with no Finished QT day on record
+  (added as already here, or finished QT on an unknown day — READY ones
+  too): "In a Clean Room tank with no Finished QT day on record. Record
+  the Finished QT day."
+  "Passed" means before today: on the due day itself nothing is late yet
+  ((b) keeps its rule: from the Ready to ship day on). Never past due: a
+  closed group, a group with no fish left, a group with no Received day.
+  Worked out each time a screen is drawn (`Store::assemble_room()` for
+  the Board, the To do tab, the phone and the Today page, with each
+  building's own plan; `Past_Due::annotate_from_store()` for the Fish
+  groups tab and the product box) — nothing is stored, so it goes away
+  the moment the real day is recorded (moving the fish into a Clean Room
+  tank records Finished QT, as before) or the day is changed. Where it
+  shows: the tank card gets a dark red border and tint and a small
+  **ACTION NEEDED** tag under the line's badge, with the red sentence
+  under the line; the counters a red **N past due** (groups in offline
+  tanks counted too, as the list it opens counts them) that opens the
+  Fish groups tab filtered to them (`?past_due=1`; `?past_due=record`
+  for the (d) ones; `?past_due=suggested` for the (c) ones); the Fish
+  groups tab's row is tinted, with the tag and the sentence, and a *Past
+  due (action needed)* tick; Systems' To do tab starts with an *Action
+  needed* block; the phone's tank screen marks the row and adds the tag
+  and the sentence; the product screen's Systems box adds them beside
+  the group; *What the tags mean* explains the tag and says which day
+  customers call "Finished QT"; and the **Today** page gets, under Fish
+  room, a red "Action needed: <fish>, tank 522: Clean Room move was due
+  11-16-26 — still in the Spa; Ready to ship was due 12-01-26 — still in
+  the Spa" line per group (linked to its row on the Fish groups tab; the
+  most overdue first, eight at most, then "N more"). Old fish never flood
+  the list or the To do tab: a group whose only reason is (c) and whose
+  fish are on no invoice and no order is counted in ONE line ("Action
+  needed: 3 fish groups have no Ready to ship day, and their suggested
+  day has passed"), and the (d) groups in another ("… have no Finished QT
+  day recorded"); a (c) group with fish on an invoice or an order keeps
+  its own line (the Today page takes up to 24 lines from all sections).
+  Dark red, calm, and readable: the tag is white on #8e1b1b (9.9:1), the
+  sentence #ffb4a8 on the dark pages (about 9:1) and #8e1b1b on the
+  light product screen; in the dark admin look the counter stays
+  #ffb4a8 and the Today lines keep their own colour (never link blue).
+- **The badge in a Spa tank is IN QT, whatever the status** (0.46.30): a
+  group standing in a Spa tank reads IN QT even when it has a Finished
+  QT day (moved back for treatment, or the day typed while it stayed) —
+  fish in the Spa are never for sale; the owner: they go on sale only
+  once they land in the Clean Room. A Clean Room group with no Finished
+  QT day whose fish are all sold reads RESERVED (or ON INVOICE (UNPAID)),
+  still "day not recorded".
+- **What a customer reads on an invoice line** (website only, never an
+  e-mail or the PDF; see *Invoice dates* below). Misc hands the theme
+  two days — `checked_in` (Received) and `ready` / `ready_planned`
+  (Ready to ship: by the fish page's strict rule, or the set day, else
+  the suggested day) — and the origin. **Never the Clean Room day**: the
+  day a group moved from a Spa tank into a Clean Room tank, and its
+  planned day (Received + the plan's "Move to the Clean Room" step), stay
+  on these staff screens and are in no key of the answer — the owner's
+  "wiggle room" for fish that come out of the Spa late. The theme
+  (1.35.0, two days) shows three capsules that always look the same:
+  **Received**, **Finished QT** — which there is the Ready to ship day —
+  and where the fish came from. On these staff screens "Finished QT"
+  still means the move into a Clean Room tank. The switch is *Show real
+  quarantine dates on fish pages*; the origin has its own, *Show where
+  fish came from (origin) to customers*, both under **Systems →
+  Settings**. The answer's keys keep the code's names (`checked_in`,
+  `ready`, `ready_planned`); none says "release".
+
 ## How Jeff runs the room (the rules the code follows)
 
 - **Every arrival goes into a Spa tank** (buildings 500 and 600). Nothing
@@ -538,7 +856,11 @@ statuses count as a sale on *Stats → Real sales*), the learned aliases,
 ## Medications and the dose sum
 
 **The list** (Settings → Medications) is what the Dose sheet, the
-Calculator and the dose phrases offer. It is seeded from the fixed list
+Calculator and the dose phrases offer. On a phone (390 wide) Systems →
+Settings never scrolls sideways (0.46.30): the medications table and the
+other wide tables (the plans, box rates, the layout) scroll inside their
+own box, the Add / Edit medication form is one column with its dose rows
+wrapping, and the workbook import's file picker fits its box. It is seeded from the fixed list
 the section had — the same keys, names and rates — so nothing changes
 until somebody edits it. Each medication has a name, a chip for the
 phone, other names (for speech, for log notes and for matching the steps
@@ -859,9 +1181,9 @@ Stays tab, and from then on the stay behaves exactly as any other.
 - **The fish page** reads null for a date nobody knows, never "unknown"
   (see *What the fish page will read*). Nothing for customers changes:
   the theme does not read these facts yet.
-- The Events tab says "2 added as already here in Tank 121 (arrival date
-  unknown)" and "cleared (date unknown)" (a split half's arrival reads as
-  any split half's: "1 arrived in Tank 121 (arrival date unknown)"); the exports leave the dates
+- History says "2 added as already here in Tank 121 (Received day
+  unknown)" and "Finished QT (day not recorded)" (a split half's arrival reads as
+  any split half's: "1 arrived in Tank 121 (Received day unknown)"); the exports leave the dates
   and the day empty, with the source `existing`.
 
 ## To do — one list for the day, by water system
@@ -1132,10 +1454,10 @@ order, it 'Reserves' the fish — then shipping day the fish is actually
 removed from the tank." And, after: "Wouldn't the stages be — Ready >
 Reserved > Shipped". The owner's three words, on every screen of it:
 
-- **Ready** — alive in its tank, **for sale** (its sale date has come:
-  the section's own "for sale", `ready_total`) and **not reserved**. A
-  group not for sale yet has no fish ready; it keeps saying "on sale …"
-  as before.
+- **Ready** — alive in its tank, **for sale** (its sale date has come
+  AND it stands in a Clean Room tank: `Reserve::sellable()`, the one
+  rule) and **not reserved**. A group not for sale yet, or still in the
+  Spa, has no fish ready; it keeps saying "on sale …" as before.
 - **Reserved** — held for a customer's open order (below), or **by
   hand** for somebody (*Reserve by hand*). Still in the tank: not an
   event, the count alive is unchanged.
@@ -1149,11 +1471,191 @@ The tank card on the Board, the phone's tank screen and the Stays tab
 say it as "5 ready · 2 reserved (#1234)" ("4 ready · 3 reserved (#1234,
 #1240)"; "2 reserved (Mike S. — by hand, 3 days ago)"; for an order and
 a hold together "3 reserved (#1234; 1 for Mike S. — by hand, 3 days
-ago)"); a group not for sale yet "2 reserved (#1234)" only; nothing when
-nothing is reserved (every fish alive is then ready, or waiting for its
-sale date — the badge says which). Pure: `Reserve::ready()`,
-`stage_text()`, `stage_sum()` (a card line of several groups),
-`reserved_text()` / `reserved_who()`.
+ago)"); a group not for sale yet says the split, "1 of 2 reserved
+(#1234)"; a group every fish of which is reserved "all 2 reserved
+(#1234)"; nothing when nothing is reserved (every fish alive is then
+ready, or waiting for its sale date — the badge says which). Pure:
+`Reserve::ready()`, `stage_text()`, `stage_sum()` (a card line of
+several groups), `reserved_text()` / `reserved_who()`.
+
+**One rule for the badge — `Reserve::state()` (0.46.30).** Every screen
+that shows a group's state reads it: the Board's tank cards (and how
+their lines gather: `Board_Lines::state_key()`), the Board's counters
+(`Admin::totals()`), the Stays tab's State column and its **For sale
+now** filter (`Admin::badge_html()`, `Admin::stays_tab_rows()`), the
+product screen's box (`Admin::product_stays()`), and the Front Desk /
+Shop App phone (`Front_Desk::occupant()`). Each group is handed what is
+held from it the same way everywhere (`Reserve::with_counts()`).
+
+- **RESERVED** — every fish alive is reserved: by open orders (paid and
+  Processing, On hold — a cheque —, a fulfillment box), by hand, or a
+  mix; out of quarantine, **whether its sale date has come or not** (an
+  invoice from the Invoices section is usually paid before the group's
+  sale date: until 0.46.27 such a group stayed CLEARED, because the
+  badge asked "for sale and nothing ready", and only a hold by hand —
+  which needs a group for sale — ever showed RESERVED). On the Board the
+  line is washed in the badge's purple (a soft tint behind the whole
+  row); on the phone the fish's card gets a purple bar at its left edge.
+- **CLEARED / READY, partly reserved** — the badge is the group's own,
+  and a purple tag beside it says the split: "1 of 2 reserved (#1234)"
+  (not for sale yet), "2 ready · 1 reserved (#1234)" (for sale). A
+  sold-out group and an unsold group of the same fish and size are two
+  lines on a card ("× 1 RESERVED", "× 2 CLEARED").
+- **IN QT** stays IN QT even when every fish is sold (the treatment is
+  what the room works on); its tag says "all 1 reserved (#1234)".
+- **The counters**: a group sold out counts as **reserved** (its own chip,
+  shown when there is one) and never as "cleared" or "for sale"; a
+  group partly reserved still counts where it is — it has fish to sell.
+- **A line of several groups** (the same fish, size and state gathered)
+  adds each group's reserved fish **up to its own fish alive**
+  (`stage_sum()`): two quarantine groups of 1, one with 2 held after a
+  loss, the other with none, say "1 of 2 reserved", never "all 2
+  reserved". The line's badge reads the whole line
+  (`Board_Lines::badge_stay()`).
+- **The Stays tab's "For sale now"** (*Ready now*) lists a group that
+  can be sold now — its day has come and it stands in a Clean Room tank
+  (`Reserve::sellable()`) — **with a fish left to sell**; a sold-out
+  group (RESERVED), one on an unpaid invoice and one still in the Spa
+  are left out, a partly sold one stays ("2 ready · 1 reserved").
+- **The product screen's box** wears the same badge and tag, and its
+  line of facts counts "2 for sale · 1 reserved" — fish reserved are
+  never counted as for sale there; when every fish for sale is
+  reserved it says so instead of "For sale now from …". (The facts the
+  fish page is built from are not touched.)
+
+**Held for an unpaid invoice — ON INVOICE (UNPAID) (0.46.30).** A fish
+on an invoice from the Invoices section that is **published and not
+paid yet** is held for that invoice, never "ready": it is the same fish
+the invoice builder counts as "N on other open invoices", except
+drafts (not sent to anybody yet) and an invoice whose product is no
+longer published in the shop. Exactly: the fish lines of invoices in
+the *published* state (`Invoices\Store::stay_holds()`); *paid*,
+*withdrawn* and trashed invoices hold nothing. The same one rule reads
+it (`Reserve::state()`: `on_invoice` beside `reserved`), so every screen
+agrees:
+
+- **ON INVOICE (UNPAID)** — a teal badge when every fish alive is on
+  unpaid invoices (with some reserved by orders and the rest on
+  invoices, nothing left to sell: RESERVED). Some, not all: the group's
+  own badge with a smaller teal "on invoice (unpaid)" badge beside it.
+- **A tag that says who and links the invoice**: "1 held for Maria
+  Testwell's invoice (12/1/26), not paid yet" (the customer's name, else
+  the handle; the day it was published) — on the Board's tank card
+  line (the line washed teal when every fish is on an invoice), the
+  Stays tab's State column, the product screen's box and the phone.
+- **Counted as held, not ready**: "1 ready" on a line means the fish
+  nothing holds; the Board's counters have an **on invoice (unpaid)**
+  chip (never "cleared" or "for sale"); the box says "0 for sale · 1 on
+  an unpaid invoice" and "None left to sell: …"; the Stays tab's
+  **For sale now** leaves such a group out.
+- **Paid** → the invoice's order reserves the fish as before (RESERVED,
+  taken off the tank when it ships). An order **On hold** for an
+  invoice (a cheque) already reserves its fish: they are not counted a
+  second time. An order **Pending payment, Failed or Cancelled** leaves
+  the invoice published (it can still be paid), so it still holds.
+  **Moved to the Trash** (in the Invoices section, or its product
+  trashed or deleted by hand) → the fish show as ready again at once:
+  holds are read each time a screen is drawn, never stored, so there is
+  nothing to clean up. (Since the look-over the badge's help says what a
+  person does then: "If the invoice is cancelled (moved to the Trash)
+  you are asked whether its fish go back for sale: the shop's stock
+  changes only when you say yes.") The shop's stock is not changed by this (it is
+  0 on purpose while the fish are invoiced): the box then warns "The
+  tanks have 1 more than the shop has for sale … raise the stock on the
+  product". Only a draft can be withdrawn, and a draft holds nothing.
+- **Promised more than once — never hidden** (`Reserve::over_promised()`,
+  `Reserve::over_text()`). Every invoice keeps its own tag with its own
+  count, even when the invoices hold more fish than the group has free:
+  one fish on two customers' invoices, an invoice for 2 when a split
+  left 1 in the group, an invoiced fish logged as lost (its group
+  closed), a fish a paid order took that is on an invoice too. Then a
+  warning says it and what to do: "More fish on invoices than are here:
+  unpaid invoices hold 2 of these fish, and only 1 here is not sold. If
+  a fish moved to another tank, change its invoice line to that tank's
+  group. If it died or was sold, take it off one invoice and tell that
+  customer." — on the Board line as a short tag ("1 more on invoices
+  than here", the sentence as its tooltip, the whole sentence under the
+  opened line), the Fish groups tab, the product box (closed groups
+  too) and the phone. The badge and the counters still count each fish
+  alive once. The stock warning takes the fish an invoice holds beyond
+  its own group off the fish free in the product's other groups, so the
+  box never says "raise the stock" over a fish that another customer's
+  invoice holds (after a split, the fish moved with the other group).
+  Not changed: which group a paid order reserves its fish in (an order
+  bought in the shop does not skip a group whose fish are invoiced; if
+  that happens, this warning shows on that group).
+- **The stock warning counts Clean Room fish only**
+  (`Reserve::stock_warnings()`, `Reserve::stock_lines()`). Fish still in
+  quarantine (a Spa tank, a temporary quarantine tank, a tank of no
+  known room) are left out of the comparison: they are not for sale, so
+  no line ever says "raise the stock" for them — a product whose only
+  fish are 10 received three days ago, with shop stock 0, gets no line
+  at all. When the shop sells more than the Clean Room tanks can cover,
+  the line says so and names the fish in quarantine as not counted:
+  "The shop has 1 more for sale than the tanks can cover (shop stock 2;
+  fish in the tanks that are neither reserved nor on an invoice: 1; 10
+  more are still in quarantine and are not counted — fish in quarantine
+  are not for sale). Lower the stock…". On the Fish groups tab these
+  **"could be sold twice" lines come first and are never cut off**; the
+  other lines ("the tanks have more") fill what is left of 12, and the
+  box says how many more there are: "And 4 more lines like these are
+  not shown: … Open a fish's product to read its line (its Systems
+  box)." The box (`Admin::stock_box_html()`) is a short list under a
+  heading that counts it — "30 fish could be sold twice: the shop has
+  more of them for sale than stand free in the tanks." — and scrolls
+  once it is long, so thirty such lines never push the groups off the
+  screen. When the fish in quarantine would cover what the shop sells
+  (a fish put on sale ahead), the line ends "If you put this fish on
+  sale ahead on purpose, leave it: nothing needs doing. If not, lower
+  the stock on the product to match." With a filter on (one tank, *Ready now*, past due…) the notes
+  are still worked out from every open group of the products listed, so
+  a filter never makes the shop look over-stocked.
+- **The stock warning** (the product box) only shows when the shop's
+  stock and the fish nothing holds — not reserved, not on an unpaid
+  invoice — still disagree, in plain words with what to do: "The shop
+  has 2 more for sale than the tanks can cover (shop stock 5; fish in
+  the tanks that are neither reserved nor on an invoice: 3). Lower the
+  stock on the product to match, or check that every fish of this kind
+  is logged in its tank under this product." When the tanks have more
+  and a fish still needs identifying (a juvenile logged as this fish),
+  the warning says so: "… 1 of them still needs identifying and may be
+  a different fish — identify it (Fish groups tab or the phone), or set
+  the stock on the product to match." (Never when the shop has more:
+  an unknown fish cannot explain that.)
+
+**Two unpaid invoices on one group: each customer keeps their own tag.**
+When one of them has an order On hold (a cheque), that order's fish come
+off the tag of the invoice *that order pays*
+(`Reserve_Shop::with_invoices()` notes it as `invoice_of`, from the
+invoice id the line carries; `Reserve::with_invoice_holds()`), so the
+tag that stays names the customer who is still only on an invoice.
+Before, the fish came off the oldest invoice first, which could leave
+the wrong name. An order whose invoice is not known is counted as
+before.
+
+Only while *Reserve sold fish in their tank* is on, like every count
+above. What it does not change: the shop's stock (never written), which
+orders reserve fish, the automatic take-out when an order ships, the
+Invoices section's tank picker, and the fish pages. Requests now reads
+the same count as the screens (`Reserve_Shop::offer()`): a fish ON
+INVOICE (UNPAID) or RESERVED for someone else is not free to offer, and
+a fish still in the Spa is not "ready". `offer()` also says how many
+fish are `alive` and, in `held_for`, whom the held ones are held for
+where the site knows the customer (the invoice's customer, the account
+of a hold by hand: user id, e-mail, how many) — staff code only, so a
+request of that very customer keeps its place. When the holds cannot
+be read it gives no answer (it throws): never "every fish is free" on a
+failed read.
+
+Not changed: which orders hold fish (open = processing, on-hold,
+fulfillment; an order Pending payment holds none of its own, but when
+a Batch combined-box order (*fulfillment*) lists it among its orders,
+that box holds its fish; Completed / Shipped take the
+fish out by themselves; Cancelled / Refunded / Failed release them),
+Ship Day's list and the To do tab, and the shop's stock (invoiced fish
+stay at 0 on purpose). The fish pages and Coming Soon already counted
+reserved fish as gone (`Reserve::free()`), and the Invoices picker
+lists them as reserved.
 
 Three steps for an order, nothing logged by hand:
 
@@ -1170,12 +1672,39 @@ Three steps for an order, nothing logged by hand:
   bought now); the same shop product
   **and** the same size; the same name, word for word, **and** the size.
   Only groups in **clean water** with **free fish** (alive less what
-  other open orders already hold); among several, the one that **ships
+  other open orders already hold, and less what customers' **unpaid
+  invoices** promise — see below); among several, the one that **ships
   first** — for sale first, then the earliest sale date, then the
   earliest check-in (the product page's own order), so the fish for sale
   longest goes first. A fish matched **only by its product or its name,
   with a size one side leaves open, is never reserved by itself**: it is
-  "tank not known". So is a fish in no clean tank. Such a line is asked
+  "tank not known". A fish sold in **one size** is no guess (0.46.30): a
+  line of a product WooCommerce calls *simple* (no sizes to choose from),
+  bought with no variation and no size, is reserved in a group of that
+  very product that has no size written down either — before this a paid
+  order for such a fish was never reserved and its group never read
+  RESERVED (`Sold_Line::exact()`, `Ship_Lines::item_facts()` `one_size`;
+  `tests/reserve-one-size-test.php`). A sized fish, a name alone, or a
+  group with a size written down while the product is simple stay "tank
+  not known". So is a fish in no clean tank. **Fish promised on another
+  customer's unpaid invoice are never taken** (after review, 0.46.30):
+  the fish of a PUBLISHED invoice not paid yet (the same lookup that
+  makes the badge ON INVOICE (UNPAID), `Reserve_Shop::invoice_holds()`)
+  are not free for any rung but the invoice's own line (its Invoices
+  link) — whatever size the fish comes in. A paid shop order takes free
+  fish of another group of that fish instead, else its line waits on
+  "tank not known" and the group keeps ON INVOICE (UNPAID). Once the
+  invoice's own order (On hold) holds them they are counted once, not
+  twice (`Reserve::promised()`, `promised_left()`, `plan()`'s last
+  argument). An invoice withdrawn or trashed frees them: the shop order
+  takes them on the next read (the reservations are worked out again at
+  least hourly, and at once when an order, a fish or a tank changes).
+  Until this, a paid order could take them (a sized fish always could;
+  the one-size change let a one-size fish too) and the invoice was left
+  "more fish on invoices than are here". Holds by hand follow the same
+  one-size rule as orders: an account's own paid one-size order takes its
+  hold, and a typed-name hold is suggested to a one-size order of that
+  very fish (never another product). Such a line is asked
   again on every later read until its order leaves — logging the fish
   (or correcting its group's name) fixes it by itself. **A reservation
   never moves by itself** — stock must not drift; only the owner's
@@ -1384,7 +1913,7 @@ Friday.
 - **Shown wherever reserved counts show**: "5 ready · 2 reserved (Mike S.
   — by hand, 3 days ago)"; with nothing ready, "all 4 reserved (…)" and
   the group's badge says **RESERVED**, never READY (Board, phone, Stays,
-  the Invoices picker). The held fish are **not ready**: no order, no
+  the Invoices picker) — the same rule as for orders (`Reserve::state()`). The held fish are **not ready**: no order, no
   invoice of the Invoices picker, no request of the Requests job and no
   "not reserved" count of the Move sheet counts them. A **move of part
   of a group** never takes held fish along: at most the fish nothing
@@ -1471,6 +2000,10 @@ ignore_all, hold, release, give, not). Other sections read the counts
 through `Reserve_Shop::counts_for( $stay_ids )` (stay id → `{ qty,
 orders, hand, holds, who }` — qty counts the holds by hand too; who is
 "#1234; 1 for Mike S. — by hand, 3 days ago" —, empty while it is off).
+The Requests section reads `Reserve_Shop::offer( $store, $settings,
+$stays )` instead (stay id → `{ free, ready }`): the fish nobody holds —
+no open order, no hold by hand, no unpaid invoice — and whether they are
+ready by the one rule (`Reserve::sellable()`).
 
 ## Fish orders (the tab once called Supplier orders, and Arrivals before that)
 
@@ -3303,8 +3836,8 @@ otherwise:
 
 ```
 live_total   fish alive across every open stay of the product
-ready_total  of those, in stays that are for sale today (their sale date has come —
-             cleared or still in the Spa)
+ready_total  of those, in stays that are READY today by the one rule: their Ready to ship
+             day has come AND they stand in a Clean Room tank (never fish still in the Spa)
 in_qt[]      stays still in the Spa: stay_id, qty_live, checkin_date, cleared_date, day,
              sale_ready_date, sale_date_source, sale_ready (bool), tank
 cleared[]    stays in the Clean Room: the same fields
@@ -3361,7 +3894,7 @@ so the fish gets the bag of its group's size.
 ### Pull today up front (0.46.28.1)
 
 **On the To do tab**, on a day with fish to pull (`Reserve::pull()` has
-fish), *Pull today* is the **first block** of the tab — under the tabs,
+fish), *Pull today* — headed **Pull today (fish that ship today)** — is the **first block** of the tab — under the tabs,
 above the count of things to do, the copper flags and every water system.
 Its words, rows and buttons are exactly as before; the block carries the
 id `fh-pull-today` (`Todo::PULL_ANCHOR`) so a link can open it directly. On
@@ -3378,11 +3911,12 @@ orders), `left` (not shipped yet: nothing on the list is ticked by hand, a
 fish leaves it when its order ships), `unknown` (fish not shipped yet with
 no tank known) — with `text` ("8 fish from 3 tanks for 3 boxes"),
 `left_text` ("6 not shipped yet" / "All shipped"), `unknown_text` ("1 fish
-has no known tank. Open the pull list and, under "It is in a tank
+has no known tank. Open the list and, under "It is in a tank
 already", pick its tank." / '') and `url` (the To do tab + `#fh-pull-today`). The Today page
 reads it through `apply_filters( 'fishotel_today_pull', null )`
 (`Clean_Room::filter_today_pull()`: null for a user without the To do
-tab's capability, `manage_woocommerce`). The To do count is worked out
+tab's capability, `manage_woocommerce`). The Today page heads its block **Pull today**, with one
+button, **Open the list**. The To do count is worked out
 once per request (`todo_summary()` keeps it): the Today page's line and
 its block share one read.
 
@@ -3468,7 +4002,10 @@ used only as a check and never printed.
   ahead: every counted group moved into observation as above, its sale
   date is the moment's site day (or it has none and the moment stands in),
   that day is at most 14 days away and at least 28 days after every
-  check-in, and the stock is covered. `release_from` = `release_to` = the
+  check-in, the group was in the Clean Room by the day the 14-day window
+  opens (the moment's day less 14: the panel switches on that day, one a
+  customer can work out from the countdown, never on the move day), and
+  the stock is covered. `release_from` = `release_to` = the
   moment's day. The theme prints "In Observation" in the Coming Soon panel
   only — never on a page that can be bought.
 - **in_quarantine** — every counted group is in a QT tank now.
@@ -3477,12 +4014,24 @@ used only as a check and never printed.
   days ago — whatever else is wrong with it; on a Coming Soon product,
   anything short of observation (a group in a QT tank beside others, the
   sale date and the moment on different days, the moment more than 14 days
-  away or short of 28 days, the stock not covered). On a page that can be
+  away or short of 28 days, a group that moved into the Clean Room after
+  the window opened, the stock not covered). Also a group that moved into
+  the Clean Room **after the day customers were told**: its sale date
+  passed while it was still in a QT tank (the sale date is before its
+  cleared date), or it has no sale date and moved more than 28 days after
+  check-in. In the Spa it was `in_quarantine` (no box); were it `mixed`
+  once moved, a box would appear on the move day and anyone who looks
+  daily could work out the Clean Room day, which the owner keeps to the
+  staff. It shows as before (no box) until a sale date on or after the
+  cleared date comes; the product's Systems box says so ("set a new
+  Ready to ship day on or after 11-22-26 and the box with real dates
+  comes on that day"). On a page that can be
   bought the theme then prints **no box** (and no "QT Complete" pill in
   the cart).
 - **mixed** — anything the records cannot vouch for (the sale date short
   of 28 days, cleared on the check-in day or with no date, moved back to a
-  QT tank, check-in not known, no sale date and 28 days or more, the stock
+  QT tank, check-in not known, no sale date and 28 days or more — moved on
+  time, before day 28, so the box comes on day 28 —, the stock
   above the free fish or not counted). The theme prints today's box.
 
 A **counted group** is an open group of the product with at least one fish
@@ -3563,7 +4112,7 @@ moments already typed get their event at once.
 
 **What the owner sees.** The product's Clean room box gets one line saying
 what the fish page shows and why, worked out live there and never stored:
-"Fish page: real dates (checked in 10-30-26, released 11-27-26).", "…
+"Fish page: real dates (received 10-30-26, ready to ship 11-27-26).", "…
 Coming Soon panel says "In Observation", checked in 11-07-26, release
 12-05-26 9:00 AM.", "… the usual Coming Soon panel (no "In Observation"),
 because the Coming Soon release (12-05-26) and this group's sale date
@@ -3580,13 +4129,204 @@ on; with the switch off it says so and what the page would show. Every sale-date
 **On sale**, Stays **Sale date…**, the phone's **Dates**, a fish order's
 **Goes on sale**) whose new date is on another day than a linked product's
 Coming Soon moment ahead adds: "The Coming Soon release of Moonlit Chromis
-is still Sat 12-05-26 9:00 AM: press Coming Soon on the Clean Room's Stays
-tab to move it. Until you do, the shop starts selling it then, before its
+still ends Sat 12-05-26 9:00 AM: press Coming Soon on the Fish groups tab
+(Systems) to move it. Until you do, the shop starts selling it then, before its
 sale date." (or "… it stays Coming Soon until then, after its sale date."
 when the sale date moved earlier). The switch's own text says to leave it
 off until the page-cache check is done. The
 moment is a copy made once by the button; it does not follow a sale date
 by itself.
+
+### Invoice dates (0.46.30; built as 0.46.28): `fishotel_cleanroom_order_dates()` / `fishotel_cleanroom_invoice_dates()`
+
+Customers who bought a fish ahead look at their invoice, not the shop. The
+theme (1.35.0 and later) prints beside each fish line of an invoice, on the
+website only (never in an e-mail or the PDF), that customer's OWN fish's
+days — **Received** and **Finished QT**, which for a customer is the
+**Ready to ship** day — and, when the owner shows it, where the fish came
+from. The word "release" is in nothing a customer reads, the answer
+included. **The Clean Room day — the day the group moved from the Spa into
+a Clean Room tank — and its planned day are never in the answer** (the
+owner's "wiggle room": a group that comes out of the Spa late shows
+nothing of it to the customer). They stay on the staff screens (the Fish
+groups tab's Finished QT column, the badges, the phone's Dates, ACTION
+NEEDED (a)). Until this was decided the answer also carried them, as
+`finished_qt` / `finished_qt_planned`, which the theme then dropped; now
+they never leave Misc (`Line_Dates::ANSWER_KEYS`, `group()`, `combine()`,
+tests: `line-dates-test.php` section 18).
+It does **not** read the fish page's answer above for this: that answer
+counts only fish nobody holds, so once the customer's fish were reserved
+a line showed ANOTHER group's days, or nothing (theme 1.34.0 parked it for
+that reason).
+
+```php
+$dates = function_exists( 'fishotel_cleanroom_order_dates' ) ? fishotel_cleanroom_order_dates( $order_id ) : null;
+$dates = function_exists( 'fishotel_cleanroom_invoice_dates' ) ? fishotel_cleanroom_invoice_dates( $invoice_product_id ) : null;
+```
+
+**Null = say nothing anywhere**: "Show real quarantine dates on fish pages"
+is off (the same one switch as the fish pages), the Systems section is
+off, or anything went wrong. Decided from the settings before any query:
+with the switch off nothing is read at all. Ask once per order / invoice
+and request (the answer is kept for the rest of the request).
+
+Otherwise an array, often empty, of key => line answer. A line with no
+entry gets nothing.
+
+| Asked for | Keys |
+|---|---|
+| an order | `"<item id>"` for an invoice fish line of its own (`_fh_invoice_fish`); `"<item id>:<n>"` for a fish of an invoice kept as ONE line (n = its row's index in that item's `_fh_invoice_lines` JSON, a credit or note before it counted) |
+| an invoice product | `"<n>"` = the row's index in the product's `_fh_invoice_lines` JSON |
+
+PHP keeps a key of digits only as an integer: look it up as
+`$dates[ (string) $key ]`. Never keyed: ordinary shop lines, the
+"Adjustment", credits, notes. `[]` for a cancelled, refunded, failed or
+draft order, a combined box (`_fishotel_is_fulfillment`), a hand-made
+invoice's own page before it is bought, an invoice while the Invoices
+section is off and nobody has bought it.
+
+A line answer — exactly these keys, in this order, nothing else (no group,
+tank, batch, supplier, cost, count, order or customer, and no Clean Room
+day, real or planned):
+
+```
+name           the line's own name as it stands on the invoice / order (tags dropped,
+               entities decoded): the theme prints the answer only when it is its line's
+state          ready | in_quarantine | checked_in   (the strict rule below; "ready" = was "released")
+checked_in     [ Y-m-d, … ]  Received: every check-in day of the line's groups, oldest first (>= 1)
+ready          Y-m-d | null  Ready to ship: the sale day, state "ready" only — or
+ready_planned  Y-m-d | null  the planned day, every other state (never both). Customers read
+                             either one as "Finished QT" (theme 1.35.0)
+origin         [ string, … ] where the fish came from, distinct, cleaned; [] = nothing to say
+```
+
+**The days** (a planned day is shown while it has not come; the theme draws
+both the same — only its title says "(planned)"). The Finished QT row is the
+STAFF's day: it is in this table only so the staff know what the past-due
+rule (a) counts from (`Line_Dates_Shop::plan_for()`); no customer answer
+carries it:
+
+| Day | Came (by the records) | Still to come: the planned day |
+|---|---|---|
+| Received | the group's check-in day | — |
+| Finished QT (staff only, never in the answer) | the group's cleared day | check-in + the day of the plan's step that moves the fish into the Clean Room ("Move to the Clean Room", "Bath, then move to the Clean Room", "Move to CR"; the first one by day; day 1 = check-in) — a plan with no such step (Trifecta, a plan of the owner's own): the day the plan ends (its last step's last day; the daily feeding and a repeat with no end left out). The plan the group follows: a temporary tank's setup (its own steps, from its own start day — but never a day before the check-in: a setup started long before the fish came counts from the check-in), else the plan its tank's building runs (Settings → Layout, else the default plan); no tank known → the default plan. A plan that gives no day at all (feeding only) → no day, never a guess |
+| Ready to ship | the sale day, when the fish page's strict rule says so (state `ready`, below) | the group's set day (its own, else its fish order's "Ready to ship") — when it is not before the check-in — else the suggested day (check-in + the *Suggested Ready to ship day* days); a Coming Soon fish in its observation week: its moment's day. Also a day already past when the records cannot vouch for it (the owner: no hole in the information; see *Owner question* below) |
+
+**A line that has left** (shipped, completed, picked up) shows the days as
+they stood on the day its fish went, never what the group did after (review
+of the three days, finding 1): Ready to ship is the sale day only when the
+strict rule said ready that day, else the planned day from the sale-day
+notes written by that day (`Store::sale_note_events()`, read in one query
+and only when a line has left; the fish order's own "Ready to ship" keeps no
+history, so a change there after the fish went does show). A shipped line
+from a QT tank therefore shows its planned day, in the same look as every
+day (the theme then leaves a planned day out once the order has left).
+
+**A planned day that has passed** (owner's decision: shown as it is). The
+theme (1.35.0, two days) shows customers only the Ready to ship day, under
+the word "Finished QT"; a planned one that has passed while the fish are
+still here keeps showing, its title alone saying "(planned)". Staff are told
+instead: ACTION NEEDED (above) flags every such group — still in a Spa tank
+on or after its Ready to ship day (b), a Ready to ship day too early to
+count (e), no Ready to ship day and the suggested one passed (c) — so the
+day can be changed before a customer asks.
+
+**Where the fish came from** (`origin`): the "Origin" of the fish order the
+group was checked in from (stays → order line → Fish orders), read by
+`Store::stay_origins()` — one query, that one column only. Shown while the
+setting **Show where fish came from (origin) to customers** is on (on by
+default; under it the Settings tab lists every origin customers would
+read, and under that the values it never shows). Cleaned by
+`Line_Dates::origin()`: a script's or style's text dropped with its tags,
+tags dropped, spaces folded; a **box or section label is never shown**
+("BOX NO 3", "Box 12", "Section B", "box/section 4", "#7", a bare number —
+`Line_Dates::ORIGIN_LABEL`); cut at a word with "…" to at most 40
+characters (the theme cuts the same way, so it never cuts again). A group
+with no fish order, or an order with no origin: nothing. A line's places
+are listed in the order its groups were received. What the field really holds: the owner types it on the fish order,
+and the order import (Import lines) fills it from a sheet's `origin`,
+`section`, `country`, `origin / section` or `box/section` column, or a box
+heading such as "BOX NO 3 — <origin>"; box rates and remembered box shares
+are keyed by supplier + origin. So it is usually a place (a country,
+station or island), but it can be a box or section label: those are never
+shown, and the Settings tab names them under the setting (*Never shown (a
+box or section, not a place)*) so the owner can put a place on that fish
+order.
+
+**Which group a line is** (`Line_Dates::groups()`): its reservation
+(`_fh_stay`, or `_fh_stay_<n>` for a fish of a kept-whole invoice) when it
+places every fish the line still has — also over a different Invoices
+link, because the owner's correction on the Board or a hold by hand is the
+truth; else the group the invoice was built from in the Invoices section
+(an order still Pending payment, a storefront checkout before the next
+back-office read); else **nothing** — never "the earliest free group" and
+never a match by name: that would be a guess at somebody else's fish. A
+hand-made invoice names no group, so its lines get days only once paid and
+placed in their tanks. On the invoice's own page before it is bought,
+only the Invoices link counts: a JSON row is paired with the Invoices line
+it was written from (the same place in the list, as `Lines::theme_rows()`
+writes them — a discount is a row too — and the same name), else no entry;
+and a line only linked to a group that has fewer fish than the line (a
+link of 2 to a group of 1) gets nothing. A group re-identified as another
+fish after the line was linked to it (the line's link names one shop
+product, the group now another) says nothing for that line — never another
+fish's days (`Line_Dates::same_fish()`).
+
+**Once the invoice is bought** (the theme's `_fh_invoice_order_id`, else
+`_fh_invoice_pending_order_id`, names an order that is not cancelled or
+failed), its own page answers from THAT order: the k-th fish row of the
+invoice's JSON is the k-th fish line the theme wrote onto the order for it
+(`_fh_invoice_product_id`; a kept-whole line's own JSON rows), with the
+same name — so the owner's picks, splits and shipments show on the invoice
+page exactly as on the order page. When the order has not as many fish
+lines as the invoice has fish rows: nothing (never a guess). A refunded
+order: nothing. Cancelled or failed: the invoice is for sale again and
+goes back to the groups it was built from. (0.46.28 review fix: before
+this, the invoice page kept the Invoices link's group after payment.)
+
+**One group** (`Line_Dates::group()`; check-in unknown → nothing):
+
+| The group | The line says |
+|---|---|
+| the fish page's strict "released" rule (moved into clean water on a day after check-in, stayed there, sale date come, at least 28 days after check-in) | ready, on the sale date |
+| a Coming Soon fish in its observation week | in quarantine, expected the Coming Soon day |
+| in a QT tank, or in clean water and not released yet | in quarantine, expected the sale date — or, with none chosen, check-in + Sale-ready days — when that day is at least 28 days after check-in and not past; else no expected day |
+| anything the records cannot vouch for (went back to a QT tank, a short stay, no sale date after 28 days, …) | checked in only |
+| closed or no fish alive, the line not gone (the fish died) | nothing |
+| the line has LEFT (shipped, completed, picked up, in another box) and the `sold` event of its fish is written | history: released on the sale date only when the group was **cleared** out of quarantine on or before the day its fish came out (the event's day), the sale date is on or after the clearing, at least 28 days after check-in and not after that day; else checked in only — never "expected" |
+| the line has LEFT but the `sold` event is not written yet (WooCommerce sends the "completed" e-mail before the fish are taken out) | the group closed or empty: nothing (the fish died); else the fish page's strict rule above, as of the day the fish go — the ship day the event will carry (the day before the delivery date, when that is today or up to two days back, as `Reserve::shipped_at()`), else today: released only when that rule says released and the sale date is not after that day; else checked in only. A fish still in a QT tank is never "released" in an e-mail |
+
+**A line over two or more groups** is one line (it ships together, so its
+latest fish governs): every check-in day; all ready → ready on the
+latest; every other one in quarantine → in quarantine; else checked in; any
+group with nothing → nothing. Finished QT: the latest day of all, reached
+only when every group was cleared, none when any group has no day. Ready
+to ship (planned): the latest of every group's day. The origins: each
+group's, distinct.
+
+It is worked out at every call (once per request), so a changed check-in /
+sale / cleared date, a swap on the Board, a death, a refund and a move
+into clean water show on the next page view — nothing is stored that could
+go stale. If only some fish of a shared group die, the Clean Room cannot
+tell whose they were: the line keeps its days until the owner refunds or
+swaps it. It never writes and never reserves (no reservation pass from a
+customer's page).
+
+Cost, switch on: an order is read as the reservation reads it (its lines,
+the Invoices link, ShipTracker's shipments — read once, not twice), then
+ONE read of its groups (`Store::stays_by_ids()`, which trusts the
+installed table version instead of eleven `SHOW TABLES`), the tanks, the
+groups' moves, the buildings (only when a group is not cleared yet: its
+plan), the origins (`Store::stay_origins()`, only while the setting is
+on), the fish products' meta in one `update_meta_cache()` and —
+only when a line has left — the events that took its fish out. An invoice
+not bought yet: the Invoices section's lines, then the same group reads; a
+bought one: its order's reads.
+
+Files: `class-line-dates.php` (pure), `class-line-dates-shop.php` (the
+edge), `Clean_Room::order_dates()` / `invoice_dates()` and the two
+functions at the foot of `class-clean-room.php`. Test:
+`tests/line-dates-test.php`.
 
 ## How an order becomes stays
 
@@ -3694,12 +4434,21 @@ clean-room/
 │                           fishotel_cleanroom_todo() + the fishotel_cleanroom_todo filter, the
 │                           line the Today section shows (fishotel_today_lines), and
 │                           fishotel_cleanroom_public_facts() + its filter and
-│                           fishotel_cleanroom_size_key() (the fish page's stored answer)
+│                           fishotel_cleanroom_size_key() (the fish page's stored answer), and
+│                           fishotel_cleanroom_order_dates() / _invoice_dates() (0.46.28)
 ├── class-public-facts.php  PURE: a product's public answer per size (released / observation /
 │                           in_quarantine / waiting / mixed and four dates, nothing else), the
 │                           admin line of the product box, the Coming Soon reminder of a sale-date save
 ├── class-public-store.php  its edge: the inputs, the stored option, the re-work at shutdown / hourly /
 │                           daily 00:10, the waiting list, the hooks, the purge of a changed answer
+├── class-line-dates.php    PURE: an invoice line's own quarantine days — its group(s) (reservation,
+│                           else the Invoices link, else none), one group judged, a line over several
+│                           groups, the answer's allow-list, the invoice JSON rows paired with their lines
+├── class-line-dates-shop.php  its edge: one order / one invoice read at a time (behind the switch),
+│                           the groups in one read, kept for the request
+├── class-past-due.php      PURE: ACTION NEEDED — which groups are past due (a planned day customers see has
+│                           passed: Finished QT in the Spa, Ready to ship in the Spa, the suggested day, a
+│                           Finished QT day not recorded), in words, for the staff screens and the Today page
 ├── class-store.php         the ONLY $wpdb file: eleven tables, seed, stays / events / logs, record_event
 │                           (append + replay), splits, species search + candidates, aliases, facts,
 │                           the species master, the orders and their lines, stay figures, the box

@@ -355,7 +355,7 @@ $r      = Admin_Workbook::identify_line( $store, $store->order( $order_id ), arr
 $line   = fh_line( $store, $order_id, 0 );
 $stay   = $store->stay( $tang, $today, $settings );
 check( 'a checked-in line corrected on the order page: the line, and the stay that still carried its old name', empty( $r['error'] ) && array( $tang ) === $r['stays'] && 'Powder Test Tang' === $line['species'] && 3 === $line['species_id'] && '2-3' === $line['size_slug'] && 'Blue Test Tang' === $line['label_name'] && 'Powder Test Tang' === $stay['species'] && 22 === $stay['product_id'] && '2-3' === $stay['size_slug'] );
-check( 'its reply counts the stays that followed', 'Identified: Blue Test Tang → Powder Test Tang · 2-3" · 1 stay follows · arrived labeled: Blue Test Tang.' === $r['message'], $r['message'] );
+check( 'its reply counts the stays that followed', 'Identified: Blue Test Tang → Powder Test Tang · 2-3" · 1 group is corrected with it · arrived labeled: Blue Test Tang.' === $r['message'], $r['message'] );
 check( 'that stay gets the event; the sister already identified as something else keeps its own and stays noted on the line', $events + 1 === $store->event_count() && 'identified: Blue Test Tang → Powder Test Tang · 2-3"' === $store->last_event()['note'] && $tang === $store->last_event()['stay_id'] && 'Green Test Blenny' === $store->stay( $part, $today, $settings )['species'] && '[part of this line is Green Test Blenny — stay #' . $part . ']' === $line['notes'] );
 
 $closed_store = fh_identify_store();
@@ -389,7 +389,7 @@ check( 'a save that changes no fish corrects nothing: no event, no stay touched,
 $saved = $post( $store, $order_id, array( 0 => array( 'species' => 'Lined Test Wrasse', 'species_id' => '1', 'size_slug' => '1-2' ) ) );
 $line  = fh_line( $store, $order_id, 0 );
 $stay  = $store->stay( $tang, $today, $settings );
-check( 'a line that became a stay, its species and size changed in the grid: one correction — the stay follows, with its event', empty( $saved['error'] ) && 1 === $saved['followed'] && 'Fish order saved. 1 stay follows its corrected line.' === $saved['message'] && 'Lined Test Wrasse' === $stay['species'] && 21 === $stay['product_id'] && '1-2' === $stay['size_slug'] && 'identified: Powder Test Tang → Lined Test Wrasse · 1-2"' === $store->last_event()['note'] && 'Lined Test Wrasse' === $line['species'] && 1 === $line['species_id'], $saved['message'] );
+check( 'a line that became a stay, its species and size changed in the grid: one correction — the stay follows, with its event', empty( $saved['error'] ) && 1 === $saved['followed'] && 'Fish order saved. 1 group in the tanks is corrected with its line.' === $saved['message'] && 'Lined Test Wrasse' === $stay['species'] && 21 === $stay['product_id'] && '1-2' === $stay['size_slug'] && 'identified: Powder Test Tang → Lined Test Wrasse · 1-2"' === $store->last_event()['note'] && 'Lined Test Wrasse' === $line['species'] && 1 === $line['species_id'], $saved['message'] );
 check( '…the label still the first one, the other sister still its own', 'Blue Test Tang' === $line['label_name'] && 'Green Test Blenny' === $store->stay( $part, $today, $settings )['species'] );
 $events = $store->event_count();
 $saved  = $post( $store, $order_id, array( 0 => array( 'size_slug' => '3-4' ) ) );
@@ -433,15 +433,15 @@ $edit = static function ( array $raw ) use ( $store, $sid, $base, $today, $setti
 	return Admin::edit_stay_fields( $store, $store->stay( $sid, $today, $settings ), $raw, $base, $today, $settings );
 };
 $r    = $edit( array( 'species' => 'Blue Test Tang', 'supplier' => 'Test Supplier One', 'order_ref' => 'T-1', 'size_slug' => '2-3' ) );
-check( 'an Edit that changes no fish writes no event and touches no line', true === $r['ok'] && 'Stay saved.' === $r['message'] && $events === $store->event_count() && null === fh_line( $store, $order_id, 0 )['label_name'] && 'T-1' === $store->stay( $sid, $today, $settings )['order_ref'] );
+check( 'an Edit that changes no fish writes no event and touches no line', true === $r['ok'] && 'Saved.' === $r['message'] && $events === $store->event_count() && null === fh_line( $store, $order_id, 0 )['label_name'] && 'T-1' === $store->stay( $sid, $today, $settings )['order_ref'] );
 $r    = $edit( array( 'species' => 'Blue Test Tang', 'supplier' => 'Test Supplier One', 'size_slug' => '3-4' ) );
 $line = fh_line( $store, $order_id, 0 );
-check( 'the size changed in Edit: the stay and its order line follow (the share re-keyed to that size), no event', true === $r['ok'] && 'Stay saved. The fish order line follows.' === $r['message'] && '3-4' === $store->stay( $sid, $today, $settings )['size_slug'] && '3-4' === $line['size_slug'] && '3-4"' === $line['size_label'] && 2 === $line['species_id'] && 'Testus caeruleus' === $line['sci_name'] && null === $line['label_name'] && $events === $store->event_count() && '3-4' === $store->box_share_by_key( (string) $line['share_key'] )['size_slug'] && 1 === count( $store->box_shares ), $r['message'] );
+check( 'the size changed in Edit: the stay and its order line follow (the share re-keyed to that size), no event', true === $r['ok'] && 'Saved. The fish order line follows.' === $r['message'] && '3-4' === $store->stay( $sid, $today, $settings )['size_slug'] && '3-4' === $line['size_slug'] && '3-4"' === $line['size_label'] && 2 === $line['species_id'] && 'Testus caeruleus' === $line['sci_name'] && null === $line['label_name'] && $events === $store->event_count() && '3-4' === $store->box_share_by_key( (string) $line['share_key'] )['size_slug'] && 1 === count( $store->box_shares ), $r['message'] );
 $r    = $edit( array( 'species' => 'Powder Test Tang', 'product_id' => '22', 'supplier' => 'Test Supplier One', 'size_slug' => '3-4' ) );
 $line = fh_line( $store, $order_id, 0 );
 $stay = $store->stay( $sid, $today, $settings );
 check( 'the species changed in Edit is the same correction: the line follows and keeps what the label said, the event is written', true === $r['ok'] && 'Powder Test Tang' === $stay['species'] && 22 === $stay['product_id'] && 'Powder Test Tang' === $line['species'] && 3 === $line['species_id'] && 'Testus pulvis' === $line['sci_name'] && 'Blue Test Tang' === $line['label_name'] && $events + 1 === $store->event_count() && 'identified: Blue Test Tang → Powder Test Tang · 3-4"' === $store->last_event()['note'] && 's:3' === $store->box_share_by_key( (string) $line['share_key'] )['fish_key'] );
-check( 'its reply', 'Stay saved. Identified: Blue Test Tang → Powder Test Tang · 3-4" · the fish order line follows · arrived labeled: Blue Test Tang.' === $r['message'], $r['message'] );
+check( 'its reply', 'Saved. Identified: Blue Test Tang → Powder Test Tang · 3-4" · the fish order line follows · arrived labeled: Blue Test Tang.' === $r['message'], $r['message'] );
 $r    = $edit( array( 'species' => 'Powder Test Tang', 'supplier' => 'Test Supplier One', 'size_slug' => '3-4' ) );
 check( 'the product link is exactly the Product ID typed in Edit (none: unlinked) — not a fish correction: no event', true === $r['ok'] && null === $store->stay( $sid, $today, $settings )['product_id'] && $events + 1 === $store->event_count() );
 $r    = $edit( array( 'species' => '?? looks like a tang', 'supplier' => 'Test Supplier One', 'size_slug' => '3-4' ) );
@@ -746,7 +746,7 @@ $phone( $store, $a, array( 'species' => 'Powder Test Tang', 'product_id' => 22, 
 $events = $store->event_count();
 $r      = Admin::edit_stay_fields( $store, $store->stay( $a, $today, $settings ), $form, $base, $today, $settings );
 $stay   = $store->stay( $a, $today, $settings );
-check( 'the Stays tab\'s Edit on a row loaded before the correction, only the landed cost changed: the cost is saved, the fish, its size and its product stay as corrected', true === $r['ok'] && 12.5 === (float) $stay['landed_cost'] && 'Powder Test Tang' === $stay['species'] && '3-4' === $stay['size_slug'] && 22 === $stay['product_id'] && $events === $store->event_count() && 'Powder Test Tang' === fh_line( $store, $order_id, 0 )['species'] && 'Stay saved. Its fish was corrected after this page was loaded and stays Powder Test Tang.' === $r['message'] && true === $r['kept'], json_encode( $r ) );
+check( 'the Stays tab\'s Edit on a row loaded before the correction, only the landed cost changed: the cost is saved, the fish, its size and its product stay as corrected', true === $r['ok'] && 12.5 === (float) $stay['landed_cost'] && 'Powder Test Tang' === $stay['species'] && '3-4' === $stay['size_slug'] && 22 === $stay['product_id'] && $events === $store->event_count() && 'Powder Test Tang' === fh_line( $store, $order_id, 0 )['species'] && 'Saved. Its fish was corrected after this page was loaded and stays Powder Test Tang.' === $r['message'] && true === $r['kept'], json_encode( $r ) );
 $phone( $store, $a, array( 'species' => 'Blue Test Tang', 'size' => '2-3' ) );
 $events = $store->event_count();
 $r      = Admin::edit_stay_fields( $store, $store->stay( $a, $today, $settings ), array_merge( $form, array( 'species' => 'Red Test Goby', 'landed_cost' => '13.00' ) ), $base, $today, $settings );

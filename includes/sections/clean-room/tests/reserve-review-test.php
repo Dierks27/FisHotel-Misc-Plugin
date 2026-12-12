@@ -248,7 +248,7 @@ namespace {
 	\FisHotel\Misc\Sections\Invoices\Store::$open = array( $s171 => 2 );
 	rv_fresh();
 	$r = Front_Desk::perform( 'hold', rv_ctx( $store, 321 ), array( 'stay_id' => $s171, 'qty' => 4, 'who' => 'Phone caller' ) );
-	check_contains( '5 alive, 2 on an open invoice: 4 by hand refused — only 3 are ready', 'Only 3 are ready', (string) ( $r['error'] ?? '' ) );
+	check_contains( '5 alive, 2 on an open invoice: 4 by hand refused — only 3 are ready', 'Only 3 are free to hold', (string) ( $r['error'] ?? '' ) );
 	rv_fresh();
 	$r = Front_Desk::perform( 'hold', rv_ctx( $store, 321 ), array( 'stay_id' => $s171, 'qty' => 3, 'who' => 'Phone caller' ) );
 	check_same( '… 3 may be', '', (string) ( $r['error'] ?? '' ) );
@@ -327,7 +327,7 @@ namespace {
 	$todo = $store->room( $today, $settings, $protocols )['todo'];
 	check_same( '… nor on the next (from the cache)', array(), array_values( array_filter( $todo['holds'], static function ( $h ) { return 'Ann B.' === $h['who']; } ) ) );
 	check_same( '… listed under "Ended lately" with why: taken by order #2700', array( 'Ann B.', 2, 221, 'taken by order #2700' ), array( $todo['closed'][0]['who'], $todo['closed'][0]['qty'], $todo['closed'][0]['tank'], $todo['closed'][0]['why'] ) );
-	check_contains( '… and the order has a note: whose held fish it took, from which tank', 'Clean Room: 2 × Test Tang Medium in tank 221, held by hand for Ann B.', implode( ' | ', $GLOBALS['fh_order_notes'][2700] ?? array() ) );
+	check_contains( '… and the order has a note: whose held fish it took, from which tank', 'Systems: 2 × Test Tang Medium in tank 221, held by hand for Ann B.', implode( ' | ', $GLOBALS['fh_order_notes'][2700] ?? array() ) );
 	check_same( 'the line holds them', array( $s211 => 2 ), rv_held( $i2700 ) );
 
 	/* ------------------------------------------------------------------ */
@@ -346,7 +346,7 @@ namespace {
 	$r = Front_Desk::perform( 'hold', rv_ctx( $store, 112 ), array( 'stay_id' => $s231, 'qty' => 1, 'who' => 'Maria T.' ) );
 	check_same( 'a name ending in a full stop: one full stop, not two', '1 × Test Tang in tank 112 reserved for Maria T.', (string) ( $r['message'] ?? '' ) );
 	check_same( 'Holds::sentence()', array( 'For Mike S.', 'For Mike S.', '' ), array( Holds::sentence( 'For Mike S.' ), Holds::sentence( 'For Mike S' ), Holds::sentence( '' ) ) );
-	check_same( 'a hold whose fish all died: said plainly', 'none of its fish is left in the tank — release it', Holds::short_text( 0 ) );
+	check_same( 'a hold whose fish all died: said plainly', 'none of its fish is left in the tank — end the hold', Holds::short_text( 0 ) );
 	$js = (string) file_get_contents( FISHOTEL_MISC_PATH . 'includes/sections/clean-room/js/front-desk.js' );
 	check( 'the phone\'s Reserve… label: "How many (1 ready)" — not "HOW MANY? OF 1 READY"', false !== strpos( $js, "fmt(t('holdHowMany', 'How many (%d ready)'), o.ready)" ) && false === strpos( $js, "t('howMany', 'How many?') + ' ' + fmt(t('readyOf'" ) );
 	check( '… and under the name, always: tied to an account, or a name typed (picking then editing says so)', false !== strpos( $js, 'showTie()' ) && false !== strpos( (string) file_get_contents( FISHOTEL_MISC_PATH . 'includes/sections/clean-room/js/clean-room-admin.js' ), 'holdTie($form)' ) );

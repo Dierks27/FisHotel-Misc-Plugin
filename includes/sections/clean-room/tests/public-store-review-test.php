@@ -299,10 +299,10 @@ echo "R7. The owner's line: sold out, backorders, no record, every fish held, di
 
 $opts     = array( 'on' => true, 'tz' => $tz, 'now' => $now );
 $released = Public_Store::work( $store, 502, $settings, $today, $now, $shops[502] );
-check_same( 'released', 'Fish page: real dates (checked in 10-30-26, released 11-27-26).', Public_Facts::admin_line( $released, $opts ) );
+check_same( 'released', 'Fish page: real dates (received 10-30-26, ready to ship 11-27-26).', Public_Facts::admin_line( $released, $opts ) );
 check_same( 'sold out: the usual box', 'Fish page: the usual box (Quarantine Complete, no dates), because it is sold out or cannot be bought right now.', Public_Facts::admin_line( $released, array_merge( $opts, array( 'sold_out' => true ) ) ) );
 check_same( 'backorders on: the usual box', 'Fish page: the usual box (Quarantine Complete, no dates), because backorders are on, so the shop may sell fish that are not in the tanks yet.', Public_Facts::admin_line( $released, array_merge( $opts, array( 'backorders' => true ) ) ) );
-check_same( 'no Clean Room record', 'Fish page: the usual box (Quarantine Complete, no dates), because the Clean Room has no group for this fish.', Public_Facts::admin_line( Public_Store::work( $store, 999, $settings, $today, $now, $one( 3 ) ), $opts ) );
+check_same( 'no Clean Room record', 'Fish page: the usual box (Quarantine Complete, no dates), because Systems has no fish group for this fish.', Public_Facts::admin_line( Public_Store::work( $store, 999, $settings, $today, $now, $one( 3 ) ), $opts ) );
 $held_in = array(
 	'today'     => $today,
 	'now'       => $now,
@@ -319,13 +319,13 @@ for ( $i = 1; $i <= 200; $i++ ) {
 }
 $many = Public_Facts::build( array_merge( $held_in, array( 'stays' => $lots, 'counts' => array(), 'clean_ids' => range( 1, 200 ) ) ) );
 check_same( 'exactly 200 open groups (the most the store reads): no answer, and the line says why', array( null, 'Fish page: the usual box (Quarantine Complete, no dates), because it has 200 or more open groups, too many to check.' ), array( $many['facts'], Public_Facts::admin_line( $many, $opts ) ) );
-check_same( 'the Coming Soon release before the sale date: the shop sells it early', 'Press Coming Soon on the Stays tab to move it. Until you do, the shop starts selling it at the Coming Soon release, before its sale date.', Public_Facts::differ_words( array( 'moment' => '2026-12-05', 'sale' => '2026-12-08' ) ) );
-check_same( '… after it: it stays Coming Soon past its sale date', 'Press Coming Soon on the Stays tab to move it. Until you do, it stays Coming Soon until then, after its sale date.', Public_Facts::differ_words( array( 'moment' => '2026-12-08', 'sale' => '2026-12-05' ) ) );
+check_same( 'the Coming Soon release before the sale date: the shop sells it early', 'Press Coming Soon on the Fish groups tab to move it. Until you do, the shop starts selling it when the countdown ends, before its Ready to ship day.', Public_Facts::differ_words( array( 'moment' => '2026-12-05', 'sale' => '2026-12-08' ) ) );
+check_same( '… after it: it stays Coming Soon past its sale date', 'Press Coming Soon on the Fish groups tab to move it. Until you do, it stays Coming Soon until then, after its Ready to ship day.', Public_Facts::differ_words( array( 'moment' => '2026-12-08', 'sale' => '2026-12-05' ) ) );
 $GLOBALS['fh_meta'][503][ Public_Facts::RELEASE_META ] = ( new DateTimeImmutable( '2026-12-05 09:00:00', $tz ) )->getTimestamp();
-check_contains( 'the save message when the sale date moved later', 'Until you do, the shop starts selling it then, before its sale date.', Public_Facts::moment_mismatch_note( array( 503 ), '2026-12-08', $now ) );
-check_contains( '… when it moved earlier', 'Until you do, it stays Coming Soon until then, after its sale date.', Public_Facts::moment_mismatch_note( array( 503 ), '2026-12-01', $now ) );
+check_contains( 'the save message when the sale date moved later', 'Until you do, the shop starts selling it then, before its Ready to ship day.', Public_Facts::moment_mismatch_note( array( 503 ), '2026-12-08', $now ) );
+check_contains( '… when it moved earlier', 'Until you do, it stays Coming Soon until then, after its Ready to ship day.', Public_Facts::moment_mismatch_note( array( 503 ), '2026-12-01', $now ) );
 $views = file_get_contents( FISHOTEL_MISC_PATH . 'includes/sections/clean-room/views/meta-box.php' ) . file_get_contents( FISHOTEL_MISC_PATH . 'includes/sections/clean-room/views/settings.php' );
 check( 'the product box names no function; the switch says to wait for the page-cache check', false === strpos( $views, 'fishotel_cleanroom_public_facts()' ) && false !== strpos( $views, 'Leave this off until the page-cache check is done.' ) );
-check( 'the product box links to the Stays tab when Coming Soon must be pressed again', false !== strpos( $views, 'Open the Stays tab to press Coming Soon' ) );
+check( 'the product box links to the Stays tab when Coming Soon must be pressed again', false !== strpos( $views, 'Open the Fish groups tab to press Coming Soon' ) );
 
 fh_finish();

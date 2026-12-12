@@ -847,6 +847,20 @@ class Store {
 	}
 
 	/**
+	 * The storefront's shortcut for tables_exist(): when the installed
+	 * version (autoloaded, no query) is this one, the tables are there —
+	 * install() writes it only once it has seen every table and column.
+	 * Spares the eleven SHOW TABLES queries on a customer's page (the
+	 * invoice dates, stays_by_ids()). Anything else: tables_exist() checks
+	 * as before.
+	 */
+	public static function trust_installed() {
+		if ( null === self::$tables_exist && function_exists( 'get_option' ) && self::DB_VERSION === get_option( self::DB_VERSION_OPTION ) ) {
+			self::$tables_exist = true;
+		}
+	}
+
+	/**
 	 * Whether every table exists (memoised). A false answer makes every
 	 * other method a no-op.
 	 *
@@ -1377,11 +1391,9 @@ class Store {
 		$counts       = isset( $reserve['counts'] ) && is_array( $reserve['counts'] ) ? $reserve['counts'] : array();
 
 		$by_tank = array();
-		foreach ( $stays as $stay ) {
-			// Reserved for open orders: not an event, the count alive is unchanged.
-			$stay['reserved']        = (int) ( $counts[ (int) $stay['id'] ]['qty'] ?? 0 );
-			$stay['reserved_orders'] = (array) ( $counts[ (int) $stay['id'] ]['orders'] ?? array() );
-			$stay['reserved_holds']  = (array) ( $counts[ (int) $stay['id'] ]['holds'] ?? array() ); // Held by hand (who, qty, at).
+		// Reserved for open orders, held by hand, waiting on an unpaid invoice — not events, the count
+		// alive is unchanged (Reserve::with_counts(), as every screen gives them).
+		foreach ( Reserve::with_counts( $stays, $counts ) as $stay ) {
 			$by_tank[ (int) $stay['tank_id'] ][] = $stay;
 		}
 
@@ -1392,10 +1404,32 @@ class Store {
 			$by_id[ (int) $building['id'] ] = $building;
 		}
 
+		// ACTION NEEDED (Past_Due): each group's planned Clean Room day (a staff day; no customer sees it), from the plan
+		// its tank runs — worked out here, where the tanks and buildings are read, never stored.
+		$plans = null;
+		if ( $per_building ) {
+			try {
+				$plans = Past_Due::context( $protocol, $tanks, $buildings );
+			} catch ( \Throwable $e ) {
+				$plans = null;
+			}
+		}
+
 		$out = array();
 		foreach ( $tanks as $tank ) {
 			$id                  = (int) $tank['id'];
 			$tank['occupants']   = isset( $by_tank[ $id ] ) ? $by_tank[ $id ] : array();
+			foreach ( $tank['occupants'] as $at => $stay ) {
+				// Where its fish stand — a temporary tank as what it is set up as — for the badge (Reserve::where()).
+				$tank['occupants'][ $at ]['stand_area'] = (string) ( $tank['effective_area'] ?? ( $tank['building']['area'] ?? '' ) );
+			}
+			if ( null !== $plans && $tank['occupants'] ) {
+				try {
+					$tank['occupants'] = Past_Due::annotate( $tank['occupants'], $plans, $today );
+				} catch ( \Throwable $e ) {
+					unset( $e ); // The room draws without the marks rather than not at all.
+				}
+			}
 			$tank['shares_with'] = Layout::shares_water( $tank, $tanks );
 			$tank['in_qt']       = 0;
 			$tank['ready']       = 0;
@@ -1686,6 +1720,53 @@ class Store {
 		$out = array();
 		foreach ( is_array( $rows ) ? $rows : array() as $row ) {
 			$out[] = self::hydrate_stay( $row, $today, $settings );
+		}
+
+		return $out;
+	}
+
+	/**
+	 * Stays by their ids, open and closed, in ONE query on the primary
+	 * key — what an invoice line's quarantine dates read (Line_Dates_Shop):
+	 * the groups the lines of one order or invoice are in.
+	 *
+	 * @param int[]  $ids      Stay ids.
+	 * @param string $today    Site date.
+	 * @param array  $settings Settings.
+	 * @return array<int, array> Stay id => hydrated stay (ids that are no stay are left out).
+	 */
+	public function stays_by_ids( array $ids, $today, array $settings ) {
+		$ids = array_values(
+			array_unique(
+				array_filter(
+					array_map( 'intval', $ids ),
+					static function ( $id ) {
+						return $id > 0;
+					}
+				)
+			)
+		);
+		$ids = array_slice( $ids, 0, 500 );
+		if ( ! $ids ) {
+			return array();
+		}
+		self::trust_installed();
+		if ( ! self::tables_exist() ) {
+			return array();
+		}
+
+		global $wpdb;
+
+		try {
+			$rows = $wpdb->get_results( self::stay_select() . ' WHERE s.id IN (' . implode( ',', $ids ) . ')', ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- integers only.
+		} catch ( \Throwable $e ) {
+			return array();
+		}
+
+		$out = array();
+		foreach ( is_array( $rows ) ? $rows : array() as $row ) {
+			$stay                     = self::hydrate_stay( $row, $today, $settings );
+			$out[ (int) $stay['id'] ] = $stay;
 		}
 
 		return $out;
@@ -2101,6 +2182,37 @@ class Store {
 		try {
 			$rows = $wpdb->get_results(
 				self::event_select() . " WHERE e.type = 'move' AND e.stay_id IN (" . implode( ',', $stay_ids ) . ') ORDER BY e.event_at ASC, e.id ASC LIMIT 10000', // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- integers only.
+				ARRAY_A
+			);
+		} catch ( \Throwable $e ) {
+			return array();
+		}
+
+		return array_map( array( self::class, 'hydrate_event' ), is_array( $rows ) ? $rows : array() );
+	}
+
+	/**
+	 * The sale-day notes ("sale_ready:YYYY-MM-DD", "sale_ready:" = cleared)
+	 * of a set of stays, oldest first — what an invoice line that has left
+	 * reads to show the sale day as it stood on the day its fish went
+	 * (Line_Dates_Shop). One query on the stay_id key, at most 500 stays.
+	 *
+	 * @param int[] $stay_ids Stay ids.
+	 * @return array[] Hydrated events.
+	 */
+	public function sale_note_events( array $stay_ids ) {
+		$stay_ids = array_slice( array_values( array_unique( array_filter( array_map( 'intval', $stay_ids ), static function ( $id ) {
+			return $id > 0;
+		} ) ) ), 0, 500 );
+		if ( ! self::tables_exist() || ! $stay_ids ) {
+			return array();
+		}
+
+		global $wpdb;
+
+		try {
+			$rows = $wpdb->get_results(
+				self::event_select() . " WHERE e.stay_id IN (" . implode( ',', $stay_ids ) . ") AND e.type = 'note' AND e.note LIKE 'sale_ready:%' ORDER BY e.event_at ASC, e.id ASC LIMIT 10000", // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- integers only.
 				ARRAY_A
 			);
 		} catch ( \Throwable $e ) {
@@ -5016,6 +5128,38 @@ class Store {
 	}
 
 	/**
+	 * The "Origin" of each group's fish order (stays → its order line → the
+	 * order), for the invoice line dates. ONE query, and only that one
+	 * column: never the supplier, the ref, a cost or a note. A group with no
+	 * fish order, or an order with no origin, is left out.
+	 *
+	 * @param int[] $ids Stay ids.
+	 * @return array<int, string> Stay id => origin as stored.
+	 */
+	public function stay_origins( array $ids ) {
+		$ids = array_values( array_unique( array_filter( array_map( 'intval', $ids ), static function ( $id ) {
+			return $id > 0;
+		} ) ) );
+		if ( ! $ids ) {
+			return array();
+		}
+		$ids = array_slice( $ids, 0, 500 );
+
+		global $wpdb;
+
+		try {
+			$rows = $wpdb->get_results( 'SELECT s.id AS stay_id, o.origin AS origin FROM ' . self::table( 'stays' ) . ' s INNER JOIN ' . self::table( 'order_lines' ) . ' ol ON ol.id = s.order_line_id INNER JOIN ' . self::table( 'orders' ) . " o ON o.id = ol.order_id WHERE o.origin <> '' AND s.id IN (" . implode( ',', $ids ) . ')', ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- ints only.
+		} catch ( \Throwable $e ) {
+			return array();
+		}
+		$out = array();
+		foreach ( is_array( $rows ) ? $rows : array() as $row ) {
+			$out[ (int) $row['stay_id'] ] = (string) $row['origin'];
+		}
+		return $out;
+	}
+
+	/**
 	 * The distinct suppliers and origins already used.
 	 *
 	 * @return array{suppliers: string[], origins: string[]}
@@ -6515,7 +6659,11 @@ class Store {
 	 * @return array{live_total: int, ready_total: int, in_qt: array[], cleared: array[], next: array|null}
 	 */
 	public function product_facts( $product_id, $today, array $settings ) {
-		return self::facts_from_stays( $this->stays_for_product( $product_id, $today, $settings ) );
+		$stays = $this->stays_for_product( $product_id, $today, $settings );
+		if ( class_exists( Past_Due::class ) ) {
+			$stays = Past_Due::placed_from_store( $this, $stays ); // A temporary tank counts as what it is set up as.
+		}
+		return self::facts_from_stays( $stays );
 	}
 
 	/**
@@ -6559,10 +6707,14 @@ class Store {
 	 * else null) and whether it is for sale today, and 'next' — the stay
 	 * that can ship first: one for sale with fish left, else the one with
 	 * the earliest sale date (a stay without a date sorts last), then the
-	 * earliest check-in (an unknown one last). ready_total counts the fish
-	 * of every stay that is for sale, cleared or still in the Spa. A date
-	 * nobody knows (fish already here, added by hand) is null, as is its
-	 * day: a customer page never reads "unknown".
+	 * earliest check-in (an unknown one last). "For sale" is the ONE rule
+	 * every Systems screen follows (Reserve::sellable()): the Ready to ship
+	 * day has come AND the group stands in a Clean Room tank. ready_total
+	 * counts the fish of the groups that pass it — never fish still in the
+	 * Spa, whatever their day says — and 'next' prefers such a group; each
+	 * entry says so in 'ready' ('sale_ready' stays "its day has come").
+	 * A date nobody knows (fish already here, added by hand) is null, as is
+	 * its day: a customer page never reads "unknown".
 	 *
 	 * @param array[] $stays Hydrated stays (any status; closed ones and empty ones are skipped).
 	 * @return array{live_total: int, ready_total: int, in_qt: array[], cleared: array[], next: array|null}
@@ -6592,11 +6744,14 @@ class Store {
 				'sale_ready_date'  => $date,
 				'sale_date_source' => null !== $date && '' !== $source ? $source : null,
 				'sale_ready'       => ! empty( $stay['sale_ready'] ),
+				// The one rule: its day has come AND it stands in a Clean Room tank (stand_area where a screen placed a
+				// temporary tank, else its building's area).
+				'ready'            => ! empty( $stay['sale_ready'] ) && 'clean' === self::stands( $stay ),
 				'day'              => $stay['day'] ?? null,
 				'tank'             => (string) ( $stay['tank_path'] ?? '' ),
 			);
 			$facts['live_total'] += (int) $stay['qty_live'];
-			if ( $entry['sale_ready'] ) {
+			if ( $entry['ready'] ) {
 				$facts['ready_total'] += (int) $stay['qty_live'];
 			}
 			if ( 'cleared' === ( $stay['status'] ?? '' ) ) {
@@ -6607,7 +6762,15 @@ class Store {
 			$candidates[] = $entry;
 		}
 
-		usort( $candidates, array( self::class, 'ships_first' ) );
+		usort(
+			$candidates,
+			static function ( array $a, array $b ) {
+				if ( $a['ready'] !== $b['ready'] ) {
+					return $a['ready'] ? -1 : 1; // A group that is ready (in the Clean Room) before one whose day came in the Spa.
+				}
+				return self::ships_first( $a, $b );
+			}
+		);
 		if ( $candidates ) {
 			$first         = $candidates[0];
 			$facts['next'] = array(
@@ -6616,6 +6779,7 @@ class Store {
 				'sale_ready_date'  => $first['sale_ready_date'],
 				'sale_date_source' => $first['sale_date_source'],
 				'sale_ready'       => $first['sale_ready'],
+				'ready'            => $first['ready'],
 				'day'              => $first['day'],
 				'tank'             => $first['tank'],
 				'qty_live'         => $first['qty_live'],
@@ -6623,6 +6787,23 @@ class Store {
 		}
 
 		return $facts;
+	}
+
+	/**
+	 * Where a group's fish stand, as Reserve::where() reads it: 'clean',
+	 * 'spa', or '' when not known (a temporary tank read without its setup).
+	 *
+	 * @param array $stay stand_area, area.
+	 * @return string
+	 */
+	private static function stands( array $stay ) {
+		foreach ( array( 'stand_area', 'area' ) as $field ) {
+			$area = (string) ( $stay[ $field ] ?? '' );
+			if ( 'clean' === $area || 'spa' === $area ) {
+				return $area;
+			}
+		}
+		return '';
 	}
 
 	/* ============================================================== */

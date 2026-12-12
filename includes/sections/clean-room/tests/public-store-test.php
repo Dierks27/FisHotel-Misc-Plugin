@@ -292,14 +292,14 @@ check_same( '… its product among them', array( 503 ), Public_Store::products_o
 /* ------------------------------------------------------------------ */
 echo "72. The Coming Soon reminder on a sale-date save\n";
 
-check_contains( 'a batch date on another day than the moment: the sentence is added', 'The Coming Soon release of Sunset Test Wrasse is still Sat 12-05-37 9:00 AM: press Coming Soon on the Clean Room\'s Stays tab to move it. Until you do, the shop starts selling it then, before its sale date.', $out['message'] );
+check_contains( 'a batch date on another day than the moment: the sentence is added', 'The Coming Soon countdown of Sunset Test Wrasse still ends Sat 12-05-37 9:00 AM: press Coming Soon on the Fish groups tab (Systems) to move it. Until you do, the shop starts selling it then, before its Ready to ship day.', $out['message'] );
 $out = Admin_Workbook::sale_date_request( $store, array( 'order_id' => $order_id, '_wpnonce' => wp_create_nonce( Admin_Workbook::NONCE_SALE_DATE . $order_id ), 'op' => 'save', 'sale_date' => '2037-12-05' ), '2037-11-28' );
 check( 'the same day as the moment: nothing added', $out['ok'] && false === strpos( $out['message'], 'Coming Soon' ), $out['message'] );
 $out = Admin_Workbook::sale_date_request( $store, array( 'order_id' => $order_id, '_wpnonce' => wp_create_nonce( Admin_Workbook::NONCE_SALE_DATE . $order_id ), 'op' => 'clear' ), '2037-11-28' );
 check( 'cleared: nothing added', $out['ok'] && false === strpos( $out['message'], 'Coming Soon' ), $out['message'] );
 $own = array_column( $checked['created'], 'stay_id' )[0];
 $store->record_event( $own, array( 'type' => 'note', 'note' => Replay::NOTE_SALE_READY . '2037-12-09', 'event_at' => gmdate( 'Y-m-d H:i:s' ) ), $today, $settings );
-check_contains( 'the product box\'s save: a group\'s own date on another day adds it', 'is still Sat 12-05-37 9:00 AM', Admin::sale_reminder( $store, 503, array( $own ), $today ) );
+check_contains( 'the product box\'s save: a group\'s own date on another day adds it', 'still ends Sat 12-05-37 9:00 AM', Admin::sale_reminder( $store, 503, array( $own ), $today ) );
 $store->record_event( $own, array( 'type' => 'note', 'note' => Replay::NOTE_SALE_READY . '2037-12-05', 'event_at' => gmdate( 'Y-m-d H:i:s' ) ), $today, $settings );
 check_same( '… the same day: nothing', '', Admin::sale_reminder( $store, 503, array( $own ), $today ) );
 check_same( 'a moment that passed: nothing to remind', '', Public_Facts::moment_mismatch_note( array( 503 ), '2037-12-08', ( new DateTimeImmutable( '2037-12-06 09:00:00', new DateTimeZone( 'America/Chicago' ) ) )->getTimestamp() ) );
@@ -329,7 +329,7 @@ check( 'save_tank() fires it on a changed building_id or status', false !== strp
 check( 'save_building() on a changed area or status', false !== strpos( $body( 'save_building' ), "array( 'area', 'status' )" ) && false !== strpos( $body( 'save_building' ), 'self::layout_changed()' ) );
 check( 'a temporary tank set up, and taken down', false !== strpos( $body( 'insert_setup' ), 'self::layout_changed()' ) && false !== strpos( $body( 'close_setup' ), 'self::layout_changed()' ) );
 check( 'update_stay_fields() fires the stay action after its try / finally, with the product read before', false !== strpos( $body( 'update_stay_fields' ), "do_action( 'fishotel_cleanroom_stay_fields_updated', (int) \$stay_id, \$old_product, \$new_product )" ) && strpos( $body( 'update_stay_fields' ), 'SELECT product_id' ) < strpos( $body( 'update_stay_fields' ), '$wpdb->update(' ) );
-check( 'the old facts code is not changed: product_facts() still reads facts_from_stays()', false !== strpos( $store_src, 'return self::facts_from_stays( $this->stays_for_product( $product_id, $today, $settings ) );' ) );
+check( 'the old facts: product_facts() still reads facts_from_stays(), over the product\'s groups placed (a temporary tank as what it is set up as)', false !== strpos( $store_src, '$stays = $this->stays_for_product( $product_id, $today, $settings );' ) && false !== strpos( $store_src, 'return self::facts_from_stays( $stays );' ) );
 
 /* ------------------------------------------------------------------ */
 echo "The theme never needs the old facts\n";

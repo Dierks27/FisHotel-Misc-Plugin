@@ -39,17 +39,17 @@ class Model {
 	 * The lines other sections add under the header (extra_lines()).
 	 */
 	const EXTRA_LINES_FILTER = 'fishotel_today_lines';
+	const EXTRA_LINES_MAX    = 24; // Room for Systems' "Action needed" lines (one per group past due, up to 8 + 2) beside every other section's.
+	const EXTRA_LINE_LENGTH  = 160;
+	const EXTRA_LINKS_MAX    = 12;
+	const EXTRA_LINK_LENGTH  = 40;
+	const EXTRA_LINE_TONES   = array( 'todo', 'done', 'bad' );
 
 	/**
 	 * The day's pull count (the Systems section answers it): the Pull
 	 * today block at the top of the page (pull_block()).
 	 */
 	const PULL_FILTER = 'fishotel_today_pull';
-	const EXTRA_LINES_MAX    = 12;
-	const EXTRA_LINE_LENGTH  = 160;
-	const EXTRA_LINKS_MAX    = 12;
-	const EXTRA_LINK_LENGTH  = 40;
-	const EXTRA_LINE_TONES   = array( 'todo', 'done', 'bad' );
 
 	/**
 	 * The headings the lines are shown under, in this order (a line's
@@ -878,7 +878,7 @@ class Model {
 	 * line gives none); at most EXTRA_LINES_MAX.
 	 *
 	 * @param mixed $raw What the filter returned.
-	 * @return array<int, array{key: string, text: string, detail: string, url: string, tone: string, group: string, count: int, links?: array}>
+	 * @return array<int, array{key: string, text: string, detail: string, url: string, tone: string, group: string, count: int, links?: array, tank?: int}>
 	 */
 	public static function extra_lines( $raw ) {
 		$out = array();
@@ -904,6 +904,11 @@ class Model {
 			$links  = self::extra_links( $line['links'] ?? null );
 			if ( $links ) {
 				$out[ count( $out ) - 1 ]['links'] = $links;
+			}
+			// The tank a line is about (the Systems section's "Action needed … tank 521"): the Shop App opens that
+			// tank's screen from it. Only when given; the page itself does not use it.
+			if ( isset( $line['tank'] ) && is_numeric( $line['tank'] ) && (int) $line['tank'] > 0 ) {
+				$out[ count( $out ) - 1 ]['tank'] = (int) $line['tank'];
 			}
 			if ( count( $out ) >= self::EXTRA_LINES_MAX ) {
 				break;

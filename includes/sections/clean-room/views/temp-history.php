@@ -36,7 +36,7 @@ $fh_num  = static function ( $value ) {
 <div class="wrap fishotel-misc-wrap fh-cr-wrap">
 
 	<div class="fishotel-misc-header">
-		<h1><?php esc_html_e( 'Clean Room', 'fishotel-misc-plugin' ); ?></h1>
+		<h1><?php esc_html_e( 'Systems', 'fishotel-misc-plugin' ); ?></h1>
 		<span class="version-badge">v<?php echo esc_html( FISHOTEL_MISC_VERSION ); ?></span>
 	</div>
 
@@ -197,7 +197,7 @@ $fh_num  = static function ( $value ) {
 				<tbody>
 					<?php foreach ( $history['groups'] as $fh_group ) : ?>
 						<tr>
-							<td><strong><?php echo esc_html( $fh_group['species'] ); ?></strong> <span class="fh-cr-sub fh-cr-sub--inline">#<?php echo esc_html( $fh_group['stay_id'] ); ?><?php echo null !== $fh_group['qty'] ? ' · ' . esc_html( sprintf( /* translators: %d: fish */ __( '%d checked in here', 'fishotel-misc-plugin' ), (int) $fh_group['qty'] ) ) : ''; ?></span></td>
+							<td><strong><?php echo esc_html( $fh_group['species'] ); ?></strong> <span class="fh-cr-sub fh-cr-sub--inline">#<?php echo esc_html( $fh_group['stay_id'] ); ?><?php echo null !== $fh_group['qty'] ? ' · ' . esc_html( sprintf( /* translators: %d: fish */ __( '%d received here', 'fishotel-misc-plugin' ), (int) $fh_group['qty'] ) ) : ''; ?></span></td>
 							<td><?php echo esc_html( Dates::us( $fh_group['in'] ) ); ?></td>
 							<td>
 								<?php

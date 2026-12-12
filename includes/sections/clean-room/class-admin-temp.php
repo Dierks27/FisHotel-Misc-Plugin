@@ -232,6 +232,23 @@ class Admin_Temp {
 		);
 	}
 
+	/**
+	 * "1 of 3 slots in use" for the Temporary area (pure).
+	 *
+	 * @param array[] $slots Temp_Tanks::slots() (with 'setup').
+	 * @return string
+	 */
+	public static function in_use_text( array $slots ) {
+		$in_use = 0;
+		foreach ( $slots as $slot ) {
+			if ( ! empty( $slot['setup'] ) ) {
+				$in_use++;
+			}
+		}
+		/* translators: 1: slots in use, 2: slots */
+		return sprintf( __( '%1$d of %2$d slots in use', 'fishotel-misc-plugin' ), $in_use, count( $slots ) );
+	}
+
 	/* ============================================================== */
 	/*  Pages                                                          */
 	/* ============================================================== */
@@ -251,6 +268,8 @@ class Admin_Temp {
 
 		$room = $tables_ok ? $store->room( $today, $settings, Settings::protocols() ) : array( 'todo' => null );
 		$list  = Front_Desk::todo_screen( is_array( $room['todo'] ) ? $room['todo'] : Todo::build( array(), array(), array(), array(), $today, $settings ) );
+		// ACTION NEEDED: every group past due on a planned day, and the unrecorded Finished QT days as one line.
+		$past_due = Past_Due::todo_list( (array) ( $room['tanks'] ?? array() ) );
 		$flash = class_exists( Admin_Workbook::class, false ) ? Admin_Workbook::take_flash() : ''; // What a Pull today correction just did.
 
 		include Clean_Room::path() . 'views/todo.php';
@@ -356,7 +375,7 @@ class Admin_Temp {
 		$bits  = array( (string) $flag['where'] );
 		if ( ! empty( $flag['low'] ) ) {
 			/* translators: %s: reading */
-			$bits[] = sprintf( __( 'Cu %s — below the floor', 'fishotel-misc-plugin' ), $value );
+			$bits[] = sprintf( __( 'Copper %s — too low: dose to bring it up', 'fishotel-misc-plugin' ), $value );
 		}
 		if ( ! empty( $flag['due'] ) ) {
 			$what = ! empty( $flag['overdue'] ) ? __( 'copper reading overdue', 'fishotel-misc-plugin' ) : __( 'copper reading due', 'fishotel-misc-plugin' );

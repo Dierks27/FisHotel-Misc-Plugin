@@ -51,7 +51,7 @@ $fh_hold_button = static function ( $op, array $fields, $label, $class = '' ) {
 <section class="fh-cr-todo-block fh-cr-holds">
 	<header class="fh-cr-todo-block__head">
 		<h2><?php esc_html_e( 'Held by hand', 'fishotel-misc-plugin' ); ?></h2>
-		<span class="fh-cr-building__meta"><?php echo esc_html( $fh_holds ? sprintf( /* translators: %d: holds */ _n( '%d hold — released by hand only', '%d holds — released by hand only', count( $fh_holds ), 'fishotel-misc-plugin' ), count( $fh_holds ) ) : __( 'none held now', 'fishotel-misc-plugin' ) ); ?></span>
+		<span class="fh-cr-building__meta"><?php echo esc_html( $fh_holds ? sprintf( /* translators: %d: holds */ _n( '%d hold — it lasts until somebody presses End hold', '%d holds — each lasts until somebody presses End hold', count( $fh_holds ), 'fishotel-misc-plugin' ), count( $fh_holds ) ) : __( 'none held now', 'fishotel-misc-plugin' ) ); ?></span>
 	</header>
 
 	<?php foreach ( $fh_suggest as $fh_s ) : ?>
@@ -69,13 +69,13 @@ $fh_hold_button = static function ( $op, array $fields, $label, $class = '' ) {
 		<div class="fh-cr-pull__row<?php echo ! empty( $fh_h['old'] ) ? ' fh-cr-holds--old' : ''; ?>">
 			<span>
 				<?php if ( ! empty( $fh_h['gone'] ) ) : ?>
-					<span class="fh-cr-warn"><?php esc_html_e( 'its tank group is gone', 'fishotel-misc-plugin' ); ?></span>
+					<span class="fh-cr-warn"><?php esc_html_e( 'its group is no longer in a tank', 'fishotel-misc-plugin' ); ?></span>
 				<?php else : ?>
 					<?php echo esc_html( sprintf( /* translators: 1: tank, 2: fish */ __( 'Tank %1$d — %2$s', 'fishotel-misc-plugin' ), (int) $fh_h['tank'], (string) $fh_h['fish'] ) ); ?>
 				<?php endif; ?>
 				· <strong><?php echo esc_html( (int) $fh_h['asked'] . ' × ' . (string) $fh_h['who'] ); ?></strong>
 				<?php if ( ! empty( $fh_h['account'] ) ) : ?>
-					<span class="fh-cr-muted"><?php esc_html_e( '(customer — their own order takes them)', 'fishotel-misc-plugin' ); ?></span>
+					<span class="fh-cr-muted"><?php esc_html_e( '(a customer account — their own paid order takes these fish by itself)', 'fishotel-misc-plugin' ); ?></span>
 				<?php endif; ?>
 				· <span class="<?php echo ! empty( $fh_h['old'] ) ? 'fh-cr-warn' : 'fh-cr-muted'; ?>"><?php echo esc_html( sprintf( /* translators: %s: "3 days ago" */ __( 'held %s', 'fishotel-misc-plugin' ), (string) $fh_h['age'] ) ); ?></span>
 				<?php if ( (int) $fh_h['qty'] < (int) $fh_h['asked'] ) : // Fish died: the orders keep theirs, the hold shrinks. ?>
@@ -85,12 +85,12 @@ $fh_hold_button = static function ( $op, array $fields, $label, $class = '' ) {
 					· <em><?php echo esc_html( (string) $fh_h['note'] ); ?></em>
 				<?php endif; ?>
 			</span>
-			<?php $fh_hold_button( 'release', array( 'hold_id' => (int) $fh_h['id'] ), __( 'Release', 'fishotel-misc-plugin' ) ); ?>
+			<?php $fh_hold_button( 'release', array( 'hold_id' => (int) $fh_h['id'] ), __( 'End hold', 'fishotel-misc-plugin' ) ); ?>
 		</div>
 	<?php endforeach; ?>
 
 	<?php if ( $fh_closed ) : // A hold never just vanishes: what ended it, for a week. ?>
-		<h3 class="fh-cr-holds__closed-head"><?php esc_html_e( 'Ended lately', 'fishotel-misc-plugin' ); ?></h3>
+		<h3 class="fh-cr-holds__closed-head"><?php esc_html_e( 'Ended recently', 'fishotel-misc-plugin' ); ?></h3>
 		<?php foreach ( $fh_closed as $fh_c ) : ?>
 			<div class="fh-cr-pull__row fh-cr-holds__closed">
 				<span>

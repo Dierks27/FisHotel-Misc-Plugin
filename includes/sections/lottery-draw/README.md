@@ -155,12 +155,56 @@ result. Red means it did not, and the diff is shown — never suppressed. A
 tampered result rendered green would be worse than no verification at all,
 because it would launder a rigged draw as a fair one.
 
+## Draw checker
+
+Since 0.46.31. Shortcode `[fishotel_draw_check]`, for a page of its own (suggested:
+*Draw Check* at `/draw-check/`). For quick draws that need no record on the
+site (a forum contest, one fish) and for members re-running any draw posted
+in a thread.
+
+- Fields: seed, fish or draw name, how many winners, *Each person can win
+  only once*, and the entries one per line in posting order.
+- **It reads a list exactly as the admin screen does.** `js/draw-check.js`
+  twins `Store::parse_entrants()` and WordPress's `sanitize_text_field()`
+  (which the admin screen runs on the seed, the fish name and every line):
+  `Name x2` / `×2` is two entries, a name on two lines (any capitals) adds
+  up at its first place, and everything else — `@`, `1.`, `(2)` — is part
+  of the name. Spaces at the ends of the seed do not count. The shared
+  fixture `tests/entry-lists.json` (made with WordPress 7.2's own
+  `sanitize_text_field()`) holds both readers to the same answers:
+  `check.test.js` the browser one, `check-page-test.php` the PHP one.
+- **It is not a second draw.** It turns the form into one fish —
+  `{ name, stock: winners, groupSize: 1, entrants }` — and calls `draw.js`'s
+  `drawFish()`. Same seed, name and list give the same result here as on
+  the admin screen. For a group-order draw the name is the fish's name, not
+  the draw's title.
+- *Each person can win only once* walks the same shuffled tickets and skips
+  a person already placed (capitals, accents typed two ways and odd spaces
+  are one person). Off, it is the group-order rule: two tickets can win twice.
+- Limits are said, never applied quietly: over 5,000 lines, over 10,000
+  entries, or a number of winners that is not 1 to 1,000 draws nothing and
+  says why.
+- **Copy results for the forum** gives plain text: seed, winners, waitlist
+  and a check link first, the entries last (so an entry cannot pose as a
+  result line). The check link keeps its data after the `#`
+  (`#seed=&draw=&n=&once=&e=`): browsers never send that part to the site,
+  so it is in no server log and has no server length limit. A link over
+  2,000 characters gets a note that some forums cut long links.
+- **New seed** makes `FH-YYYY-MM-DD-XXXXX` with the browser's crypto
+  generator — for practice and private draws. A seed posted while entries
+  are open lets anyone see who would win the list as it stands; for a fair
+  public draw use the *External randomness* method above, which the page
+  explains under "A fair seed".
+- Read-only and private: nothing is sent to the site or stored.
+
 ## Tests
 
 ```
 node includes/sections/lottery-draw/tests/draw.test.js
 node includes/sections/lottery-draw/tests/banner.test.js
+node includes/sections/lottery-draw/tests/check.test.js
 php  includes/sections/lottery-draw/tests/importer-test.php
+php  includes/sections/lottery-draw/tests/check-page-test.php
 ```
 
 See `tests/README.md` for the two acceptance tests that need a running site.

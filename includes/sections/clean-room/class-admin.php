@@ -99,6 +99,7 @@ class Admin {
 		add_action( 'wp_ajax_fishotel_cleanroom_release', array( $this, 'ajax_release' ) );
 		add_action( 'wp_ajax_fishotel_cleanroom_existing', array( $this, 'ajax_existing' ) );
 		add_action( 'add_meta_boxes_product', array( $this, 'add_meta_box' ) );
+		add_action( 'add_meta_boxes_product', array( self::class, 'stock_notes_box' ), 31, 1 ); // The "Stock changes" notes while the Invoices section (whose box shows them) is off.
 		add_action( 'save_post_product', array( $this, 'save_meta_box' ), 20, 3 );
 		add_action( 'admin_notices', array( $this, 'sale_date_notices' ) );
 	}
@@ -225,7 +226,7 @@ class Admin {
 		if ( 'stays' === $tab ) {
 			$show_closed  = isset( $_GET['closed'] ) && '1' === (string) wp_unslash( $_GET['closed'] ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 			$filters      = self::filters_from_request( $_GET ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-			$stays        = self::narrow_stays( $store->open_stays( $filters, $today, $settings ), $filters );
+			$stays        = self::stays_tab_rows( $store, $filters, $today, $settings );
 			$closed_stays = $show_closed ? $store->closed_stays( $today, $settings ) : array();
 			$csv_url      = self::csv_url( $show_closed );
 			$xlsx_url     = Admin_Workbook::export_url( 'stays', 'xlsx', $show_closed ? array( 'closed' => '1' ) : array() );
@@ -234,19 +235,19 @@ class Admin {
 			$fish_tanks   = $tables_ok ? self::existing_tanks( $store->tanks( false ) ) : array();
 			$picks        = $tables_ok ? Front_Desk::picks( $store ) : array( 'suppliers' => array(), 'origins' => array() );
 			$product_states = Admin_No_Product::stay_states( $store, array_merge( $stays, $closed_stays ) ); // One read: which stays have no product yet.
-			$reserved       = Reserve_Shop::enabled( $settings ) ? Reserve_Shop::ensure( $store, $settings )['counts'] : array(); // Fish held for open orders.
-			foreach ( $stays as $fh_i => $fh_open ) {
-				$stays[ $fh_i ]['reserved']        = (int) ( $reserved[ (int) $fh_open['id'] ]['qty'] ?? 0 );
-				$stays[ $fh_i ]['reserved_orders'] = (array) ( $reserved[ (int) $fh_open['id'] ]['orders'] ?? array() );
-				$stays[ $fh_i ]['reserved_holds']  = (array) ( $reserved[ (int) $fh_open['id'] ]['holds'] ?? array() );
-			}
-			$stock_notes    = Reserve_Shop::stock_warnings( $store, $settings, $stays ); // Where the shop's stock and the tanks differ.
+			// Where the shop's stock and the tanks differ. Always worked out from EVERY open group of the products
+			// listed — a filter (one tank, "Ready now", past due…) hides groups, and the shop's stock stands for
+			// all of them: counted from the filtered list alone it would say "the shop has more than the tanks can
+			// cover" when it does not.
+			$every_stay     = array_filter( $filters ) ? self::stays_tab_rows( $store, self::filters_from_request( array() ), $today, $settings ) : $stays;
+			$stock_notes    = Reserve::stock_notes_for( Reserve_Shop::stock_warnings( $store, $settings, $every_stay ), $stays );
 
 			include Clean_Room::path() . 'views/stays.php';
 			return;
 		}
 
 		if ( 'events' === $tab ) {
+			$flash  = Admin_Workbook::take_flash(); // What an Undo just gave back to the shop ('' = nothing).
 			$events = $store->latest_events( self::EVENTS_LIMIT );
 			$logs   = $store->tank_logs( 0, self::LOGS_LIMIT );
 			$undone = Replay::undone_ids( $events );
@@ -275,11 +276,13 @@ class Admin {
 	/**
 	 * area / species / ready (for sale today) / needs_id (the fish still to
 	 * identify) / no_sale (the groups without a sale date) / tank (one
-	 * tank's groups, by its number — what a Board card links with) from a
-	 * request array.
+	 * tank's groups, by its number — what a Board card links with) /
+	 * past_due ('all' for ?past_due=1: every group ACTION NEEDED; 'record'
+	 * for ?past_due=record: those whose Finished QT day is to be recorded;
+	 * '' = no filter) from a request array.
 	 *
 	 * @param array $request $_GET-like.
-	 * @return array{area: string, species: string, ready: bool, needs_id: bool, no_sale: bool, tank: int}
+	 * @return array{area: string, species: string, ready: bool, needs_id: bool, no_sale: bool, tank: int, past_due: string}
 	 */
 	public static function filters_from_request( $request ) {
 		$request = is_array( $request ) ? $request : array();
@@ -297,22 +300,69 @@ class Admin {
 			'needs_id' => isset( $request['needs_id'] ) && is_scalar( $request['needs_id'] ) && '1' === (string) wp_unslash( $request['needs_id'] ),
 			'no_sale'  => isset( $request['no_sale'] ) && is_scalar( $request['no_sale'] ) && '1' === (string) wp_unslash( $request['no_sale'] ),
 			'tank'     => isset( $request['tank'] ) && is_scalar( $request['tank'] ) ? min( 99999, absint( wp_unslash( $request['tank'] ) ) ) : 0,
+			'past_due' => self::past_due_filter( $request['past_due'] ?? '' ),
 		);
 	}
 
 	/**
-	 * The Stays tab's two filters a Board card links with, over stays
-	 * already read (pure): one tank's groups, and the groups without a
-	 * sale date — the same test the Board counts them with.
+	 * The past_due filter's value from a request: 'all', 'record',
+	 * 'suggested' or ''.
 	 *
-	 * @param array[] $stays   Hydrated stays.
-	 * @param array   $filters tank (number), no_sale.
+	 * @param mixed $raw ?past_due=.
+	 * @return string
+	 */
+	public static function past_due_filter( $raw ) {
+		$raw = is_scalar( $raw ) ? (string) wp_unslash( $raw ) : '';
+		if ( '1' === $raw || Past_Due::FILTER_ALL === $raw ) {
+			return Past_Due::FILTER_ALL;
+		}
+		return in_array( $raw, array( Past_Due::FILTER_RECORD, Past_Due::FILTER_SUGGESTED ), true ) ? $raw : '';
+	}
+
+	/**
+	 * The Stays tab's open groups: read with its filters, each given what
+	 * is held from it (Reserve::with_counts() — orders, by hand and unpaid
+	 * invoices, while reserving is on: Reserve_Shop::counts_with_holds()),
+	 * then narrowed (narrow_stays()) — so "For sale now" leaves out a group
+	 * with nothing left to sell.
+	 *
+	 * @param object $store    Store (or stand-in) with open_stays().
+	 * @param array  $filters  filters_from_request().
+	 * @param string $today    Site date.
+	 * @param array  $settings Settings::get().
+	 * @return array[]
+	 */
+	public static function stays_tab_rows( $store, array $filters, $today, array $settings ) {
+		$stays  = (array) $store->open_stays( $filters, $today, $settings );
+		$counts = Reserve_Shop::counts_with_holds( $store, $settings, array_column( $stays, 'id' ) ); // Held for open orders, by hand, and for unpaid invoices.
+		$stays  = Past_Due::annotate_from_store( $store, Reserve::with_counts( $stays, $counts ), $today ); // ACTION NEEDED: worked out now, never stored.
+		return self::narrow_stays( $stays, $filters );
+	}
+
+	/**
+	 * The Stays tab's filters over stays already read (pure): one tank's
+	 * groups and the groups without a sale date (what a Board card links
+	 * with — the same test the Board counts them with), and "Ready now"
+	 * — a group that can be sold now (Reserve::sellable(): its Ready to
+	 * ship day has come AND it stands in a Clean Room tank) with a fish
+	 * left to sell (a group sold out is RESERVED, never for sale; the
+	 * stays must carry their reserved fish and where they stand,
+	 * stays_tab_rows()).
+	 *
+	 * "Past due": the groups ACTION NEEDED (Past_Due, worked out by
+	 * stays_tab_rows()), or only those whose Finished QT day is to be
+	 * recorded.
+	 *
+	 * @param array[] $stays   Hydrated stays (reserved: Reserve::with_counts(); past_due: Past_Due::annotate()).
+	 * @param array   $filters tank (number), no_sale, ready, past_due.
 	 * @return array[]
 	 */
 	public static function narrow_stays( array $stays, array $filters ) {
-		$tank    = (int) ( $filters['tank'] ?? 0 );
-		$no_sale = ! empty( $filters['no_sale'] );
-		if ( $tank <= 0 && ! $no_sale ) {
+		$tank     = (int) ( $filters['tank'] ?? 0 );
+		$no_sale  = ! empty( $filters['no_sale'] );
+		$ready    = ! empty( $filters['ready'] );
+		$past_due = (string) ( $filters['past_due'] ?? '' );
+		if ( $tank <= 0 && ! $no_sale && ! $ready && '' === $past_due ) {
 			return $stays;
 		}
 		$out = array();
@@ -323,9 +373,81 @@ class Admin {
 			if ( $no_sale && ! empty( $stay['sale_ready_date'] ) ) {
 				continue;
 			}
+			if ( $ready && ( ! Reserve::sellable( $stay ) || Reserve::state( $stay )['free'] <= 0 ) ) {
+				// "Ready now": the one rule (its Ready to ship day has come AND it stands in a Clean Room tank) with a
+				// fish left to sell — a group sold out (orders, by hand, unpaid invoices) is not; nor one still in the Spa.
+				continue;
+			}
+			if ( Past_Due::FILTER_ALL === $past_due && ! Past_Due::is( $stay ) ) {
+				continue;
+			}
+			if ( Past_Due::FILTER_RECORD === $past_due && ! Past_Due::has( $stay, Past_Due::RECORD ) ) {
+				continue;
+			}
+			if ( Past_Due::FILTER_SUGGESTED === $past_due && ! Past_Due::has( $stay, Past_Due::SUGGESTED ) ) {
+				continue;
+			}
 			$out[] = $stay;
 		}
 		return $out;
+	}
+
+	/**
+	 * A tank's copper reading as a Board card prints it: "Cu 2.4" ('' without one).
+	 *
+	 * @param array|null $copper The tank's 'copper' (value, logged_at), or null.
+	 * @return string
+	 */
+	public static function copper_word( $copper ) {
+		if ( ! is_array( $copper ) || null === ( $copper['value'] ?? null ) ) {
+			return '';
+		}
+		return 'Cu ' . rtrim( rtrim( number_format( (float) $copper['value'], 2, '.', '' ), '0' ), '.' );
+	}
+
+	/**
+	 * "last dose: Metronidazole 500 mg … 12-10-26 9:00" as a Board system or
+	 * temporary tank prints it ('' with no dose).
+	 *
+	 * @param array $doses Dose::board_doses() of one building or setup.
+	 * @return string
+	 */
+	public static function dose_line( array $doses ) {
+		$parts = array();
+		foreach ( $doses as $dose ) {
+			if ( is_array( $dose ) ) {
+				$parts[] = (string) ( $dose['label'] ?? '' ) . ' ' . self::site_time( (string) ( $dose['logged_at'] ?? '' ) );
+			}
+		}
+		return $parts ? __( 'last dose:', 'fishotel-misc-plugin' ) . ' ' . implode( ' · ', $parts ) : '';
+	}
+
+	/**
+	 * What is still due on a tank today, as a Board card names it: the open
+	 * items' labels, each once ("Feed · Copper test"; '' when nothing is).
+	 *
+	 * @param array $todo The tank's to-do items (label, done).
+	 * @return string
+	 */
+	public static function due_text( array $todo ) {
+		$labels = array();
+		foreach ( $todo as $item ) {
+			if ( is_array( $item ) && empty( $item['done'] ) ) {
+				$labels[] = (string) ( $item['label'] ?? '' );
+			}
+		}
+		return implode( ' · ', array_values( array_unique( $labels ) ) );
+	}
+
+	/**
+	 * "No Ready to ship day set yet: 2" under a Board card ('' for none).
+	 *
+	 * @param int $count Groups in the tank without a Ready to ship day.
+	 * @return string
+	 */
+	public static function no_sale_text( $count ) {
+		/* translators: %d: groups in this tank without a sale date */
+		return (int) $count > 0 ? sprintf( __( 'No Ready to ship day set yet: %d', 'fishotel-misc-plugin' ), (int) $count ) : '';
 	}
 
 	/**
@@ -370,30 +492,135 @@ class Admin {
 	}
 
 	/**
+	 * The Board's counts row: which counts it shows, in its order and with
+	 * its words — the ONE list the Board tab (views/board.php) and the Shop
+	 * App's Board screen (App_Board) both draw. Reserved, on invoice, past
+	 * due, without a Ready to ship day, needs identifying and "no product
+	 * yet" only when they count something; past due takes the place of the
+	 * old "still in the Spa" warning.
+	 *
+	 * @param array $totals     self::totals().
+	 * @param array $todo       The day's list (left, total).
+	 * @param int   $no_product Admin_No_Product::board_count().
+	 * @return array[] key, n (null = the words carry the number), label, tone ('' or the chip's colour).
+	 */
+	public static function summary_counts( array $totals, array $todo, $no_product ) {
+		$out   = array();
+		$out[] = array(
+			'key'   => 'todo',
+			'n'     => null,
+			'label' => ucfirst( (string) preg_replace( '/^[^:]+:\s*/', '', Todo::headline( $todo ) ) ),
+			'tone'  => (int) ( $todo['left'] ?? 0 ) > 0 ? 'warn' : 'ready',
+		);
+		$add = static function ( $key, $n, $label, $tone = '' ) use ( &$out ) {
+			$out[] = array(
+				'key'   => $key,
+				'n'     => (int) $n,
+				'label' => (string) $label,
+				'tone'  => $tone,
+			);
+		};
+		$add( 'in_qt', $totals['in_qt'], _n( 'group in QT', 'groups in QT', (int) $totals['in_qt'], 'fishotel-misc-plugin' ) );
+		$add( 'cleared', $totals['cleared'], _n( 'group finished QT', 'groups finished QT', (int) $totals['cleared'], 'fishotel-misc-plugin' ) );
+		$add( 'ready', $totals['ready'], _n( 'group ready', 'groups ready', (int) $totals['ready'], 'fishotel-misc-plugin' ), 'ready' );
+		if ( ! empty( $totals['reserved'] ) ) { // Groups sold out (orders, by hand): never counted as cleared or for sale.
+			$add( 'reserved', $totals['reserved'], _n( 'group reserved', 'groups reserved', (int) $totals['reserved'], 'fishotel-misc-plugin' ), 'reserved' );
+		}
+		if ( ! empty( $totals['on_invoice'] ) ) { // Every fish waits on an invoice not paid yet: never counted as cleared or for sale.
+			$add( 'on_invoice', $totals['on_invoice'], _n( 'group on invoice (unpaid)', 'groups on invoice (unpaid)', (int) $totals['on_invoice'], 'fishotel-misc-plugin' ), 'invoiced' );
+		}
+		if ( ! empty( $totals['past_due'] ) ) { // ACTION NEEDED (Past_Due): a planned day has passed.
+			$add( 'past_due', $totals['past_due'], __( 'past due', 'fishotel-misc-plugin' ), 'pastdue' );
+		} elseif ( (int) $totals['ready_in_spa'] > 0 ) { // Groups read without the past-due rule: the old warning.
+			$add( 'ready_in_spa', $totals['ready_in_spa'], __( 'past their Ready to ship day, still in the Spa', 'fishotel-misc-plugin' ), 'warn' );
+		}
+		if ( (int) $totals['no_sale_date'] > 0 ) {
+			$add( 'no_sale_date', $totals['no_sale_date'], __( 'without a Ready to ship day', 'fishotel-misc-plugin' ), 'muted' );
+		}
+		if ( (int) $totals['needs_id'] > 0 ) {
+			$add( 'needs_id', $totals['needs_id'], _n( 'needs identifying', 'need identifying', (int) $totals['needs_id'], 'fishotel-misc-plugin' ), 'warn' );
+		}
+		if ( (int) $no_product > 0 ) {
+			$add( 'no_product', $no_product, _n( 'fish with no product yet', 'fish with no product yet', (int) $no_product, 'fishotel-misc-plugin' ), 'warn' );
+		}
+		$add( 'live', $totals['live'], __( 'fish alive', 'fishotel-misc-plugin' ) );
+		/* translators: %d: tanks in use */
+		$add( 'empty', $totals['empty'], sprintf( __( '/ %d tanks empty', 'fishotel-misc-plugin' ), (int) $totals['tanks'] ) );
+		return $out;
+	}
+
+	/**
+	 * A system's line under its name on the Board: its water, its plan,
+	 * then "coming soon" / "offline", or how many groups are in QT and (when
+	 * any) ready — the ONE rule the Board tab and the Shop App's Board use.
+	 *
+	 * @param array   $building  The building row.
+	 * @param array[] $tanks     Its tanks, with their occupants.
+	 * @param array   $protocols Settings::protocols().
+	 * @return string[] The parts, in order (shown joined with " · ").
+	 */
+	public static function system_meta( array $building, array $tanks, $protocols ) {
+		$counts  = self::totals( $tanks ); // The summary's rule: a group for sale counts as for sale, not in QT.
+		$gallons = Layout::system_gallons( $building, $tanks );
+		$meta    = array(
+			$gallons > 0 ? Layout::system_label( $gallons ) : __( 'shared water (sump + skimmer)', 'fishotel-misc-plugin' ),
+			Protocol::template_for( $building, $protocols ),
+		);
+		$status = (string) ( $building['status'] ?? 'active' );
+		if ( 'coming_soon' === $status ) {
+			$meta[] = __( 'coming soon', 'fishotel-misc-plugin' );
+		} elseif ( 'offline' === $status ) {
+			$meta[] = __( 'offline', 'fishotel-misc-plugin' );
+		} else {
+			/* translators: %d: groups in quarantine */
+			$meta[] = sprintf( _n( '%d group in QT', '%d groups in QT', (int) $counts['in_qt'], 'fishotel-misc-plugin' ), (int) $counts['in_qt'] );
+			if ( (int) $counts['ready'] > 0 ) {
+				/* translators: %d: groups for sale */
+				$meta[] = sprintf( _n( '%d group ready', '%d groups ready', (int) $counts['ready'], 'fishotel-misc-plugin' ), (int) $counts['ready'] );
+			}
+		}
+		return array_values( array_filter( array_map( 'strval', $meta ), 'strlen' ) );
+	}
+
+	/**
 	 * Counts across the room (pure): groups in QT / cleared / for sale
-	 * (a group for sale counts as ready, wherever it is), fish alive,
+	 * (a group for sale counts as ready, wherever it is) / reserved (every
+	 * fish alive reserved, out of quarantine: Reserve::state() — never
+	 * counted as cleared or for sale; a group partly reserved stays where
+	 * it is, it still has fish to sell) / on invoice (every fish alive held
+	 * for invoices not paid yet, the same way), fish alive,
 	 * tanks; and the warnings — groups for sale while still in the Spa,
 	 * groups without a sale date, and groups whose fish still has to be
 	 * identified. A temporary slot counts as a tank only while something
 	 * is set up in it.
 	 *
 	 * @param array[] $tanks Tanks with occupants.
-	 * @return array{in_qt: int, cleared: int, ready: int, live: int, tanks: int, empty: int, ready_in_spa: int, no_sale_date: int, needs_id: int}
+	 * past_due: the groups ACTION NEEDED (Past_Due, as the room worked them
+	 * out; 0 for groups read without it).
+	 *
+	 * @return array{in_qt: int, cleared: int, ready: int, reserved: int, on_invoice: int, live: int, tanks: int, empty: int, ready_in_spa: int, no_sale_date: int, needs_id: int, past_due: int}
 	 */
 	public static function totals( array $tanks ) {
 		$out = array(
 			'in_qt'        => 0,
 			'cleared'      => 0,
 			'ready'        => 0,
+			'reserved'     => 0,
+			'on_invoice'   => 0,
 			'live'         => 0,
 			'tanks'        => 0,
 			'empty'        => 0,
 			'ready_in_spa' => 0,
 			'no_sale_date' => 0,
 			'needs_id'     => 0,
+			'past_due'     => 0,
 		);
 		foreach ( $tanks as $tank ) {
 			if ( 'offline' === (string) ( $tank['status'] ?? '' ) ) {
+				// Not a tank in use — but fish past due in it are counted, as the lists the counter opens count them.
+				foreach ( (array) ( $tank['occupants'] ?? array() ) as $stay ) {
+					$out['past_due'] += Past_Due::is( (array) $stay ) ? 1 : 0;
+				}
 				continue;
 			}
 			if ( Temp_Tanks::is_free( $tank ) ) {
@@ -406,14 +633,19 @@ class Admin {
 			}
 			foreach ( $occupants as $stay ) {
 				$out['live'] += (int) ( $stay['qty_live'] ?? 0 );
-				if ( ! empty( $stay['sale_ready'] ) ) {
+				$key          = Reserve::state( $stay )['shown']; // The badge each card shows: a group sold out is never "finished QT" or "ready"; never IN QT in a Clean Room tank.
+				if ( 'reserved' === $key ) {
+					$out['reserved']++;
+				} elseif ( 'invoiced' === $key ) {
+					$out['on_invoice']++;
+				} elseif ( 'ready' === $key ) {
 					$out['ready']++;
-				} elseif ( 'cleared' === (string) ( $stay['status'] ?? '' ) ) {
+				} elseif ( 'cleared' === $key ) {
 					$out['cleared']++;
 				} else {
 					$out['in_qt']++;
 				}
-				if ( ! empty( $stay['ready_in_spa'] ) ) {
+				if ( Reserve::late_in_spa( $stay ) ) {
 					$out['ready_in_spa']++;
 				}
 				if ( empty( $stay['sale_ready_date'] ) ) {
@@ -421,6 +653,9 @@ class Admin {
 				}
 				if ( ! empty( $stay['needs_id'] ) ) {
 					$out['needs_id']++;
+				}
+				if ( Past_Due::is( (array) $stay ) ) {
+					$out['past_due']++;
 				}
 			}
 		}
@@ -472,7 +707,7 @@ class Admin {
 	public function add_meta_box() {
 		add_meta_box(
 			'fishotel_cleanroom',
-			__( 'Clean room', 'fishotel-misc-plugin' ),
+			__( 'Systems', 'fishotel-misc-plugin' ),
 			array( $this, 'render_meta_box' ),
 			'product',
 			'side',
@@ -499,7 +734,7 @@ class Admin {
 		$store      = new Store();
 
 		try {
-			$stays = $store->stays_for_product( $product_id, $today, $settings );
+			$stays = self::product_stays( $store, $product_id, $today, $settings );
 			$facts = $store->product_facts( $product_id, $today, $settings );
 		} catch ( \Throwable $e ) {
 			echo '<p>' . esc_html( $e->getMessage() ) . '</p>';
@@ -507,13 +742,230 @@ class Admin {
 		}
 
 		$board_url    = self::page_url( 'stays' );
-		$stock_notes  = Reserve_Shop::stock_warnings( $store, $settings, $stays ); // "Shop says 5 in stock, tanks have 3 ready" — a warning only.
+		$stock_notes  = Reserve_Shop::stock_warnings( $store, $settings, $stays ); // "The shop has 2 more for sale than the tanks can cover (…)" — a warning only, after reserved and invoiced fish.
 		$release_ts   = (int) get_post_meta( $product_id, self::RELEASE_META, true );
 		$release_url  = '';
 		$nonce_action = self::NONCE_PRODUCT . $product_id;
 		$fish_page    = self::fish_page_line( $store, $product_id, $settings, $release_ts );
 
 		include Clean_Room::path() . 'views/meta-box.php';
+	}
+
+	/**
+	 * The product screen's box: every stay of the product (open first),
+	 * each given what is held from it while reserving is on
+	 * (Reserve::with_counts()), so its badge reads the one rule
+	 * (Reserve::state()) — RESERVED when every fish alive is reserved —
+	 * as the Board, the Stays tab and the phone do. Should the counts fail
+	 * to be read, the stays are shown as they are (nothing held).
+	 *
+	 * @param object $store      Store (or stand-in) with stays_for_product().
+	 * @param int    $product_id Product id.
+	 * @param string $today      Site date.
+	 * @param array  $settings   Settings::get().
+	 * @return array[]
+	 */
+	public static function product_stays( $store, $product_id, $today, array $settings ) {
+		$stays = (array) $store->stays_for_product( (int) $product_id, $today, $settings );
+		try {
+			$counts = Reserve_Shop::counts_with_holds( $store, $settings, array_column( $stays, 'id' ) ); // Orders, by hand, unpaid invoices.
+		} catch ( \Throwable $e ) {
+			$counts = array();
+		}
+		return Past_Due::annotate_from_store( $store, Reserve::with_counts( $stays, (array) $counts ), $today ); // ACTION NEEDED beside a group: worked out now.
+	}
+
+	/**
+	 * The box's own count of the product's open groups (pure): fish for
+	 * sale — alive in a group whose Ready to ship day has come AND that
+	 * stands in a Clean Room tank (Reserve::sellable()), not reserved and
+	 * not on an unpaid invoice —, fish reserved (orders and by hand, each
+	 * group capped at its fish alive; Reserve::state()) and fish held for
+	 * invoices not paid yet. With nothing held, for_sale is the facts'
+	 * ready_total.
+	 *
+	 * The groups are counted by the badge each shows (Reserve::state()
+	 * 'shown'), as the Board's counters count them: a group in a Clean
+	 * Room tank is never "in QT", and a READY group is not "finished QT".
+	 *
+	 * @param array[] $stays product_stays().
+	 * @return array{for_sale: int, reserved: int, on_invoice: int, groups: array<string, int>}
+	 */
+	public static function product_box_counts( array $stays ) {
+		$out = array(
+			'for_sale'   => 0,
+			'reserved'   => 0,
+			'on_invoice' => 0,
+			'groups'     => array(
+				'in_qt'    => 0,
+				'cleared'  => 0,
+				'ready'    => 0,
+				'reserved' => 0,
+				'invoiced' => 0,
+			),
+		);
+		foreach ( $stays as $stay ) {
+			if ( 'closed' === (string) ( $stay['status'] ?? '' ) || (int) ( $stay['qty_live'] ?? 0 ) <= 0 ) {
+				continue;
+			}
+			$state = Reserve::state( $stay );
+			$shown = isset( $out['groups'][ $state['shown'] ] ) ? $state['shown'] : 'in_qt';
+			$out['groups'][ $shown ]++;
+			$out['reserved']   += $state['reserved'];
+			$out['on_invoice'] += $state['invoiced'];
+			if ( Reserve::sellable( $stay ) ) {
+				$out['for_sale'] += $state['free']; // The one rule: day come AND in a Clean Room tank.
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * The sentence under the counts of the product's Systems box (pure):
+	 * where a fish that is ready stands, or why none is — by the ONE rule
+	 * (Reserve::sellable(): the Ready to ship day has come AND the group
+	 * stands in a Clean Room tank), never by the earliest day alone. So it
+	 * never names a Spa tank as "Ready now", and never says "every fish is
+	 * on an invoice" while the rest simply stand in the Spa.
+	 *
+	 * @param array[] $stays The product's groups with what is held from them (Admin::product_stays()).
+	 * @return string '' when no fish of it is alive.
+	 */
+	public static function product_box_sentence( array $stays ) {
+		$open = array();
+		foreach ( $stays as $stay ) {
+			if ( is_array( $stay ) && 'closed' !== (string) ( $stay['status'] ?? '' ) && (int) ( $stay['qty_live'] ?? 0 ) > 0 ) {
+				$open[] = $stay;
+			}
+		}
+		if ( ! $open ) {
+			return '';
+		}
+		usort( $open, array( Store::class, 'ships_first' ) ); // Day come first, then the earliest day, then the earliest Received day.
+
+		$ready_free  = null;  // The first group that is ready and has a fish nobody holds.
+		$ready_any   = false; // Some group is ready (all of its fish may be held).
+		$on_invoice  = 0;     // Ready fish held for an unpaid invoice.
+		$spa_free    = 0;     // Fish nobody holds that still stand in the Spa.
+		$day_spa     = false; // A Ready to ship day has come for fish still in the Spa.
+		$day_unknown = false; // … or for fish in a tank whose room is not known.
+		foreach ( $open as $stay ) {
+			$state = Reserve::state( $stay );
+			$where = Reserve::where( $stay );
+			if ( Reserve::sellable( $stay ) ) {
+				$ready_any   = true;
+				$on_invoice += (int) $state['invoiced'];
+				if ( null === $ready_free && $state['free'] > 0 ) {
+					$ready_free = $stay;
+				}
+				continue;
+			}
+			if ( 'spa' === $where ) {
+				$spa_free += (int) $state['free'];
+			}
+			if ( ! empty( $stay['sale_ready'] ) ) {
+				$day_spa     = $day_spa || 'spa' === $where;
+				$day_unknown = $day_unknown || 'spa' !== $where;
+			}
+		}
+		$more = $spa_free > 0
+			/* translators: %d: fish */
+			? ' ' . sprintf( _n( '%d more is still in the Spa: not for sale until it stands in a Clean Room tank.', '%d more are still in the Spa: not for sale until they stand in a Clean Room tank.', $spa_free, 'fishotel-misc-plugin' ), $spa_free )
+			: '';
+
+		if ( null !== $ready_free ) {
+			/* translators: %s: tank path */
+			return sprintf( __( 'Ready now (%s).', 'fishotel-misc-plugin' ), (string) ( $ready_free['tank_path'] ?? '' ) ) . $more;
+		}
+		if ( $ready_any ) {
+			return ( $on_invoice > 0
+				? __( 'None left to sell now: every fish that is ready is reserved for an order or held for an invoice that is not paid yet.', 'fishotel-misc-plugin' )
+				: __( 'Every fish that is ready is reserved: they stay in their tank until their order ships.', 'fishotel-misc-plugin' ) ) . $more;
+		}
+		if ( $day_spa ) {
+			// Its Ready to ship day has come, but none stands in a Clean Room tank: not ready (the one rule).
+			return __( 'None ready yet: the Ready to ship day has come, but these fish are still in the Spa. They are ready once they stand in a Clean Room tank.', 'fishotel-misc-plugin' );
+		}
+		if ( $day_unknown ) {
+			return __( 'None ready yet: the Ready to ship day has come, but Systems does not know which room their tank is in (a temporary tank with nothing set up in it). They are ready once they stand in a Clean Room tank.', 'fishotel-misc-plugin' );
+		}
+		$next = $open[0];
+		if ( Replay::is_date( $next['sale_ready_date'] ?? null ) ) {
+			/* translators: 1: date, 2: tank path */
+			return sprintf( __( 'Next ready %1$s (%2$s).', 'fishotel-misc-plugin' ), Dates::us( (string) $next['sale_ready_date'] ), (string) ( $next['tank_path'] ?? '' ) );
+		}
+		return __( 'No Ready to ship day set yet, so none of these fish are for sale. Set it on their fish order (Systems → Fish orders → "Ready to ship"), or give one group its own day below.', 'fishotel-misc-plugin' );
+	}
+
+	/**
+	 * The yellow box above the Fish groups list (escaped HTML, '' without
+	 * notes): where the shop's stock and the tanks differ — a warning only,
+	 * the shop's stock is never written. Every "could be sold twice" line
+	 * (never cut), as a short list under a heading that counts them, in a
+	 * box that scrolls once it is long — thirty such lines never push the
+	 * groups off the screen. Then the "tanks have more" lines while there
+	 * is room, and how many more there are, in words (Reserve::stock_lines()).
+	 *
+	 * @param array[] $stock_notes Reserve::stock_warnings().
+	 * @param int     $limit       How many lines the screen has room for.
+	 * @return string
+	 */
+	public static function stock_box_html( array $stock_notes, $limit = 12 ) {
+		$lines = Reserve::stock_lines( $stock_notes, $limit );
+		if ( ! $lines['shown'] && '' === $lines['more_text'] ) {
+			return '';
+		}
+		$item = static function ( array $row ) {
+			$url = function_exists( 'get_edit_post_link' ) ? (string) get_edit_post_link( (int) ( $row['product_id'] ?? 0 ) ) : '';
+			return '<li><a href="' . esc_url( '' !== $url ? $url : '#' ) . '">' . esc_html( (string) ( $row['label'] ?? '' ) ) . '</a>: ' . esc_html( (string) ( $row['text'] ?? '' ) ) . '</li>';
+		};
+		$over  = array();
+		$under = array();
+		foreach ( $lines['shown'] as $row ) {
+			if ( 'over' === (string) ( $row['kind'] ?? '' ) ) {
+				$over[] = $item( $row );
+			} else {
+				$under[] = $item( $row );
+			}
+		}
+		// The box's own look travels with it (this page's stylesheet may be cached from before).
+		$list = '<ul class="fh-cr-stock-list" style="margin:4px 0 8px 18px;list-style:disc">';
+		$html = '<div class="fishotel-misc-notice fishotel-misc-notice--warning fh-cr-stock-box" style="max-height:260px;overflow:auto;box-sizing:border-box">';
+		if ( $over ) {
+			/* translators: %d: fish kinds (products or sizes) */
+			$html .= '<p class="fh-cr-stock-head"><strong>' . esc_html( sprintf( _n( '%d fish could be sold twice: the shop has more of it for sale than stand free in the tanks.', '%d fish could be sold twice: the shop has more of them for sale than stand free in the tanks.', count( $over ), 'fishotel-misc-plugin' ), count( $over ) ) ) . '</strong></p>';
+			$html .= $list . implode( '', $over ) . '</ul>';
+		}
+		if ( $under ) {
+			if ( $over ) {
+				$html .= '<p class="fh-cr-stock-head">' . esc_html__( 'The tanks have more than the shop has for sale:', 'fishotel-misc-plugin' ) . '</p>';
+			}
+			$html .= $list . implode( '', $under ) . '</ul>';
+		}
+		if ( '' !== $lines['more_text'] ) {
+			$html .= '<p class="fh-cr-stock-more">' . esc_html( $lines['more_text'] ) . '</p>';
+		}
+		return $html . '</div>';
+	}
+
+	/**
+	 * The groups the CSV export writes: the open ones (and the closed too
+	 * when asked), each placed — a temporary tank read as what it is set up
+	 * as (Past_Due::placed_from_store()), so the export's Status reads what
+	 * the Board's badge reads.
+	 *
+	 * @param object $store    Store or stand-in.
+	 * @param bool   $closed   Closed groups too.
+	 * @param string $today    Site day.
+	 * @param array  $settings Settings.
+	 * @return array[]
+	 */
+	public static function csv_stays( $store, $closed, $today, array $settings ) {
+		$stays = (array) $store->open_stays( array(), $today, $settings );
+		if ( $closed ) {
+			$stays = array_merge( $stays, (array) $store->closed_stays( $today, $settings, 2000 ) );
+		}
+		return Past_Due::placed_from_store( $store, $stays );
 	}
 
 	/**
@@ -640,29 +1092,29 @@ class Admin {
 				'fishotel_log',
 				'error',
 				'clean-room',
-				sprintf( 'The sale dates of product #%1$d could not be saved: %2$s', $post_id, $e->getMessage() ),
+				sprintf( 'The Ready to ship days of product #%1$d could not be saved: %2$s', $post_id, $e->getMessage() ),
 				array( 'product_id' => $post_id )
 			);
-			self::queue_sale_notice( array( __( 'The Clean room sale dates could not be saved (see FisHotel Health). The product itself was saved.', 'fishotel-misc-plugin' ) ), 'error' );
+			self::queue_sale_notice( array( __( 'The Systems Ready to ship days could not be saved (see FisHotel Health). The product itself was saved.', 'fishotel-misc-plugin' ) ), 'error' );
 			return false;
 		}
 
 		$lines = array();
 		if ( $result['events'] > 0 ) {
 			/* translators: %d: groups */
-			$lines[] = sprintf( _n( 'Clean room: the sale date of %d group was saved.', 'Clean room: the sale dates of %d groups were saved.', $result['events'], 'fishotel-misc-plugin' ), $result['events'] );
+			$lines[] = sprintf( _n( 'Systems: the Ready to ship day of %d group was saved.', 'Systems: the Ready to ship days of %d groups were saved.', $result['events'], 'fishotel-misc-plugin' ), $result['events'] );
 		}
 		foreach ( $result['invalid'] as $label ) {
 			/* translators: 1: the group (species, tank) and what was typed, 2: latest date */
-			$lines[] = sprintf( __( 'Clean room: %1$s is not a date a sale can be set to (the latest is %2$s) — ignored, that group keeps its sale date.', 'fishotel-misc-plugin' ), $label, Dates::us( Replay::sale_date_max( $today ) ) );
+			$lines[] = sprintf( __( 'Systems: %1$s cannot be a Ready to ship day (the latest is %2$s), so it was not saved and that group keeps the day it had. Pick an earlier day.', 'fishotel-misc-plugin' ), $label, Dates::us( Replay::sale_date_max( $today ) ) );
 		}
 		foreach ( $result['follows_batch'] as $row ) {
 			/* translators: 1: the group, 2: the batch's sale date, 3: fish order ref */
-			$lines[] = sprintf( __( 'Clean room: %1$s follows the batch date (%2$s) — change or clear it on fish order %3$s (Clean Room → Fish orders).', 'fishotel-misc-plugin' ), $row['label'], Dates::us( $row['date'] ), $row['ref'] );
+			$lines[] = sprintf( __( 'Systems: %1$s follows its fish order\'s Ready to ship day (%2$s) — change or clear it on fish order %3$s (Systems → Fish orders).', 'fishotel-misc-plugin' ), $row['label'], Dates::us( $row['date'] ), $row['ref'] );
 		}
 		foreach ( $result['failed'] as $label ) {
 			/* translators: %s: the group */
-			$lines[] = sprintf( __( 'Clean room: the sale date of %s could not be saved.', 'fishotel-misc-plugin' ), $label );
+			$lines[] = sprintf( __( 'Systems: the Ready to ship day of %s could not be saved. Press Update again.', 'fishotel-misc-plugin' ), $label );
 		}
 		if ( $result['changed'] ) {
 			$reminder = self::sale_reminder( $store ? $store : new Store(), $post_id, $result['changed'], $today );
@@ -890,12 +1342,12 @@ class Admin {
 					'templateName'   => __( 'Name of the new template? (A seeded name — 14 Day CF, Xtra 14 Day CF, CQ, Trifecta — brings its schedule back.)', 'fishotel-misc-plugin' ),
 					'templateRename' => __( 'New name for this template?', 'fishotel-misc-plugin' ),
 					'confirmZero'    => __( 'Set the count to 0 and close this group?', 'fishotel-misc-plugin' ),
-					'confirmUndo'    => __( 'Undo this event? (A compensating event is written; nothing is deleted.)', 'fishotel-misc-plugin' ),
+					'confirmUndo'    => __( 'Undo this? The history keeps both the entry and its undo — nothing is deleted.', 'fishotel-misc-plugin' ),
 					'reloading'      => __( 'Saved. Reloading…', 'fishotel-misc-plugin' ),
 					'howMany'        => __( 'How many?', 'fishotel-misc-plugin' ),
 					'whichTank'      => __( 'Move to which tank number?', 'fishotel-misc-plugin' ),
 					'whyMove'        => __( 'Why? (optional: clear building / bullying / pairing / hospital / other)', 'fishotel-misc-plugin' ),
-					'confirmCheckin' => __( 'Check the received fish in? One stay per line with fish (lines already checked in are skipped). The order becomes "received".', 'fishotel-misc-plugin' ),
+					'confirmCheckin' => __( 'Check the received fish in? Each line with fish becomes a group in a Spa (quarantine) tank, received today; lines already in a tank are skipped. The order becomes "received".', 'fishotel-misc-plugin' ),
 					'confirmDelete'  => __( 'Delete this fish order and its lines?', 'fishotel-misc-plugin' ),
 					'confirmSpecies' => __( 'Remove this species from the list?', 'fishotel-misc-plugin' ),
 					'unsavedLines'   => __( 'Save the order first.', 'fishotel-misc-plugin' ),
@@ -975,7 +1427,7 @@ class Admin {
 		$stay     = $store->stay( $stay_id, $today, $settings );
 
 		if ( ! $stay ) {
-			wp_send_json_error( array( 'message' => __( 'That stay no longer exists.', 'fishotel-misc-plugin' ) ), 404 );
+			wp_send_json_error( array( 'message' => __( 'That group is no longer there. Reload the page.', 'fishotel-misc-plugin' ) ), 404 );
 		}
 
 		$base = array(
@@ -995,6 +1447,17 @@ class Admin {
 					if ( $qty < 1 || $qty > (int) $stay['qty_live'] ) {
 						wp_send_json_error( array( 'message' => __( 'How many? More than 0 and no more than are alive.', 'fishotel-misc-plugin' ) ), 400 );
 					}
+					if ( 'loss' === $op ) {
+						// The same rule as the phone: the shop's stock (switch on), who is now short — and the words are
+						// shown after the page reloads (a notice), not only "Saved. Reloading…".
+						$outcome = self::stay_loss( $store, $stay, $qty, sanitize_key( (string) ( $raw['reason'] ?? '' ) ), $base, $today, $settings );
+						$ok      = $outcome['ok'];
+						$msg     = $outcome['message'];
+						if ( $ok && $outcome['flash'] ) {
+							Admin_Workbook::flash( $msg, true, $outcome['link'] );
+						}
+						break;
+					}
 					$ok  = $store->record_event( $stay_id, array_merge( $base, array( 'type' => $op, 'qty' => $qty, 'note' => 'loss' === $op ? sanitize_key( (string) ( $raw['reason'] ?? '' ) ) : '' ) ), $today, $settings );
 					$msg = 'loss' === $op ? __( 'Loss recorded.', 'fishotel-misc-plugin' ) : __( 'Shipped recorded.', 'fishotel-misc-plugin' );
 					if ( $ok && ! empty( $ok['overdrawn'] ) ) {
@@ -1005,8 +1468,13 @@ class Admin {
 					if ( $qty < 0 || $qty > 999 ) {
 						wp_send_json_error( array( 'message' => __( 'How many? 0–999.', 'fishotel-misc-plugin' ) ), 400 );
 					}
-					$ok  = $store->record_event( $stay_id, array_merge( $base, array( 'type' => 'count', 'qty' => $qty ) ), $today, $settings );
-					$msg = __( 'Count set.', 'fishotel-misc-plugin' );
+					// The same rule as the phone: a recount that finds fewer fish is a loss for the shop's stock (switch on).
+					$outcome = self::stay_count( $store, $stay, $qty, $base, $today, $settings );
+					$ok      = $outcome['ok'];
+					$msg     = $outcome['message'];
+					if ( $ok && $outcome['flash'] ) {
+						Admin_Workbook::flash( $msg, true, $outcome['link'] );
+					}
 					break;
 				case 'clear':
 					if ( '' === $date ) {
@@ -1022,7 +1490,7 @@ class Admin {
 					} else {
 						wp_send_json_error( array( 'message' => __( 'That is not a date.', 'fishotel-misc-plugin' ) ), 400 );
 					}
-					$msg = __( 'Cleared date saved.', 'fishotel-misc-plugin' );
+					$msg = __( 'Finished-QT date saved.', 'fishotel-misc-plugin' );
 					break;
 				case 'move':
 					$to = $store->tank_by_number( isset( $raw['to_tank'] ) ? absint( $raw['to_tank'] ) : 0 );
@@ -1046,26 +1514,23 @@ class Admin {
 					$msg = sprintf( __( 'Moved to Tank %d.', 'fishotel-misc-plugin' ), (int) $to['number'] );
 					if ( $ok && empty( $stay['cleared_date'] ) && ! empty( $ok['state']['cleared_date'] ) ) {
 						// Into a clean tank — the Clean Room or a clean temporary tank: say what the move did.
-						$msg .= ' ' . __( 'The group is cleared today — out of quarantine.', 'fishotel-misc-plugin' );
+						$msg .= ' ' . __( 'The group finished QT today: it is out of quarantine.', 'fishotel-misc-plugin' );
 					}
 					break;
 				case 'undo':
 					$event = $store->event( isset( $raw['event_id'] ) ? absint( $raw['event_id'] ) : 0 );
 					if ( ! $event || (int) $event['stay_id'] !== (int) $stay_id ) {
-						wp_send_json_error( array( 'message' => __( 'That event no longer exists.', 'fishotel-misc-plugin' ) ), 404 );
+						wp_send_json_error( array( 'message' => __( 'That history entry is no longer there. Reload the page.', 'fishotel-misc-plugin' ) ), 404 );
 					}
-					if ( Replay::is_undone( (array) $stay['events'], (int) $event['id'] ) ) {
-						wp_send_json_error( array( 'message' => __( 'Already undone.', 'fishotel-misc-plugin' ) ), 400 );
+					$outcome = self::stay_undo( $store, $stay, $event, $base, $today, $settings );
+					if ( '' !== $outcome['error'] ) {
+						wp_send_json_error( array( 'message' => $outcome['error'] ), 400 );
 					}
-					$refused = self::undo_refusal( $stay, $event );
-					if ( '' !== $refused ) {
-						wp_send_json_error( array( 'message' => $refused ), 400 );
+					$ok  = $outcome['ok'];
+					$msg = $outcome['message'];
+					if ( $ok && $outcome['flash'] ) {
+						Admin_Workbook::flash( $msg, true ); // What the Undo gave back to the shop, after the reload.
 					}
-					$ok = $store->undo_event( $stay, $event, $base, $today, $settings );
-					if ( null === $ok ) {
-						wp_send_json_error( array( 'message' => __( 'Nothing to undo there.', 'fishotel-misc-plugin' ) ), 400 );
-					}
-					$msg = __( 'Undone (a compensating event was written).', 'fishotel-misc-plugin' );
 					break;
 				case 'ready':
 					$check = Replay::own_sale_date_check( $date, $stay['sale_ready_override'] ?? null, $today );
@@ -1081,7 +1546,7 @@ class Admin {
 						break;
 					}
 					$ok  = $store->record_event( $stay_id, array_merge( $base, array( 'type' => 'note', 'note' => Replay::NOTE_SALE_READY . $date ) ), $today, $settings );
-					$msg = '' !== $date ? __( 'Own sale date saved.', 'fishotel-misc-plugin' ) : __( 'Own sale date removed: the batch date applies.', 'fishotel-misc-plugin' );
+					$msg = '' !== $date ? __( 'This group\'s own Ready to ship day is saved.', 'fishotel-misc-plugin' ) : __( 'Own day removed: the fish order\'s Ready to ship day applies.', 'fishotel-misc-plugin' );
 					if ( $ok && ! empty( $stay['product_id'] ) ) {
 						// The product's Coming Soon moment is a copy: say so when it is on another day now.
 						$effective = '' !== $date ? $date : ( Replay::is_date( $stay['batch_sale_date'] ?? null ) ? (string) $stay['batch_sale_date'] : '' );
@@ -1129,10 +1594,198 @@ class Admin {
 			if ( '' !== $why ) {
 				wp_send_json_error( array( 'message' => $why ), 409 );
 			}
-			wp_send_json_error( array( 'message' => __( 'That could not be saved.', 'fishotel-misc-plugin' ) ), 500 );
+			wp_send_json_error( array( 'message' => __( 'That could not be saved. Try again.', 'fishotel-misc-plugin' ) ), 500 );
 		}
 
 		wp_send_json_success( array( 'message' => $msg ) );
+	}
+
+	/**
+	 * The Fish groups tab's "Lost": the loss written, then the shop's stock
+	 * (Loss_Stock, switch on) and who is now short when a promised fish
+	 * died (always). flash: whether the words are shown after the reload —
+	 * never for a free fish while the switch is off (as in 0.46.30).
+	 *
+	 * @param object $store    Store or stand-in.
+	 * @param array  $stay     The group.
+	 * @param int    $qty      Fish lost.
+	 * @param string $reason   The reason word.
+	 * @param array  $base     actor_id, source, event_at.
+	 * @param string $today    Site day.
+	 * @param array  $settings Settings.
+	 * @return array{ok: mixed, message: string, flash: bool, link: array|null}
+	 */
+	public static function stay_loss( $store, array $stay, $qty, $reason, array $base, $today, array $settings ) {
+		$snap = Loss_Stock::before( $store, $settings, $stay, $today );
+		$ok   = $store->record_event( (int) $stay['id'], array_merge( $base, array( 'type' => 'loss', 'qty' => (int) $qty, 'note' => (string) $reason ) ), $today, $settings );
+		$msg  = __( 'Loss recorded.', 'fishotel-misc-plugin' );
+		$out  = array(
+			'ok'      => $ok,
+			'message' => $msg,
+			'flash'   => false,
+			'link'    => null,
+		);
+		if ( ! $ok ) {
+			return $out;
+		}
+		if ( ! empty( $ok['overdrawn'] ) ) {
+			$msg .= ' ' . __( 'The group now shows fewer fish than were taken out — recount it.', 'fishotel-misc-plugin' );
+		}
+		$stock = Loss_Stock::after_loss( $store, $settings, $snap, $ok, (int) $qty, (int) ( $base['actor_id'] ?? 0 ), $today );
+		foreach ( $stock['parts'] as $part ) {
+			$msg .= ' ' . Loss_Stock::sentence( $part );
+		}
+		$out['message'] = $msg;
+		$out['flash']   = (bool) $stock['parts'];
+		$out['link']    = $stock['short'] ? self::lost_fish_link() : null;
+		return $out;
+	}
+
+	/**
+	 * The Fish groups tab's Count: the recount, and — switch on, fewer fish
+	 * than on record — the missing ones lower the shop's stock as a loss
+	 * does (Loss_Stock::recount_before()); the words are shown after the
+	 * reload.
+	 *
+	 * @param object $store    Store or stand-in.
+	 * @param array  $stay     The group.
+	 * @param int    $qty      The new count.
+	 * @param array  $base     actor_id, source, event_at.
+	 * @param string $today    Site day.
+	 * @param array  $settings Settings.
+	 * @return array{ok: mixed, message: string, flash: bool, link: array|null}
+	 */
+	public static function stay_count( $store, array $stay, $qty, array $base, $today, array $settings ) {
+		$snap = Loss_Stock::recount_before( $store, $settings, $stay, (int) $qty, $today );
+		$ok   = $store->record_event( (int) $stay['id'], array_merge( $base, array( 'type' => 'count', 'qty' => (int) $qty ) ), $today, $settings );
+		$out  = array(
+			'ok'      => $ok,
+			'message' => __( 'Count set.', 'fishotel-misc-plugin' ),
+			'flash'   => false,
+			'link'    => null,
+		);
+		if ( ! $ok || ! $snap ) {
+			return $out;
+		}
+		$stock = Loss_Stock::after_loss( $store, $settings, $snap, $ok, (int) $snap['fewer'], (int) ( $base['actor_id'] ?? 0 ), $today );
+		foreach ( $stock['parts'] as $part ) {
+			$out['message'] .= ' ' . Loss_Stock::sentence( $part );
+		}
+		$out['flash'] = (bool) $stock['parts'];
+		$out['link']  = $stock['short'] ? self::lost_fish_link() : null;
+		return $out;
+	}
+
+	/**
+	 * Lost Fish's "Open a case" tab, for a person who may open it (null
+	 * otherwise). The tests set self::$lost_fish_url.
+	 *
+	 * @return array{url: string, text: string}|null
+	 */
+	public static function lost_fish_link() {
+		$url = self::$lost_fish_url;
+		if ( null === $url ) {
+			$class = '\\FisHotel\\Misc\\Sections\\Lost_Fish\\Admin';
+			$main  = '\\FisHotel\\Misc\\Sections\\Lost_Fish\\Lost_Fish';
+			$url   = class_exists( $class, false ) && class_exists( $main, false ) && current_user_can( $main::CAPABILITY ) ? (string) $class::page_url( 'new' ) : '';
+		}
+		return '' !== $url ? array(
+			'url'  => $url,
+			'text' => __( 'Open a Lost Fish case', 'fishotel-misc-plugin' ),
+		) : null;
+	}
+
+	/**
+	 * Lost Fish's address as the tests give it (null: read it).
+	 *
+	 * @var string|null
+	 */
+	public static $lost_fish_url = null;
+
+	/**
+	 * The product's "Stock changes" box (the notes of a fish recorded as
+	 * lost) while the Invoices section — whose box shows the same notes —
+	 * is not running.
+	 *
+	 * @param mixed $post The product.
+	 */
+	public static function stock_notes_box( $post = null ) {
+		if ( class_exists( '\\FisHotel\\Misc\\Sections\\Invoices\\Relist_Site', false ) ) {
+			return; // That box shows them.
+		}
+		$id = is_object( $post ) ? (int) $post->ID : 0;
+		if ( $id <= 0 || ! current_user_can( Clean_Room::CAPABILITY ) ) {
+			return;
+		}
+		$notes = get_post_meta( $id, Loss_Stock::NOTES_META, true );
+		if ( ! is_array( $notes ) || ! $notes ) {
+			return;
+		}
+		add_meta_box( 'fh-stock-notes', __( 'Stock changes', 'fishotel-misc-plugin' ), array( self::class, 'render_stock_notes_box' ), 'product', 'side', 'default' );
+	}
+
+	/**
+	 * The box itself.
+	 *
+	 * @param mixed $post The product.
+	 */
+	public static function render_stock_notes_box( $post = null ) {
+		$id    = is_object( $post ) ? (int) $post->ID : 0;
+		$notes = $id > 0 ? get_post_meta( $id, Loss_Stock::NOTES_META, true ) : array();
+		echo '<ul class="fh-stock-notes">';
+		foreach ( is_array( $notes ) ? $notes : array() as $note ) {
+			if ( is_array( $note ) && '' !== (string) ( $note['text'] ?? '' ) ) {
+				echo '<li>' . esc_html( (string) $note['text'] ) . '</li>';
+			}
+		}
+		echo '</ul><p class="description">' . esc_html( Loss_Stock::box_words() ) . '</p>';
+	}
+
+	/**
+	 * The History tab's Undo of one entry: refused when already undone or
+	 * when undoing it alone would leave fish nowhere; else the compensating
+	 * entry, and — for a loss that took stock from the shop — what it took,
+	 * back (Loss_Stock::after_undo(): never more than the tanks can cover).
+	 *
+	 * @param object $store    Store or stand-in.
+	 * @param array  $stay     The group (with its events).
+	 * @param array  $event    The entry.
+	 * @param array  $base     actor_id, source, event_at.
+	 * @param string $today    Site day.
+	 * @param array  $settings Settings.
+	 * @return array{ok: mixed, message: string, error: string, flash: bool}
+	 */
+	public static function stay_undo( $store, array $stay, array $event, array $base, $today, array $settings ) {
+		$out = array(
+			'ok'      => false,
+			'message' => '',
+			'error'   => '',
+			'flash'   => false,
+		);
+		if ( Replay::is_undone( (array) ( $stay['events'] ?? array() ), (int) $event['id'] ) ) {
+			$out['error'] = __( 'Already undone.', 'fishotel-misc-plugin' );
+			return $out;
+		}
+		$refused = self::undo_refusal( $stay, $event );
+		if ( '' !== $refused ) {
+			$out['error'] = $refused;
+			return $out;
+		}
+		$ok = $store->undo_event( $stay, $event, $base, $today, $settings );
+		if ( null === $ok ) {
+			$out['error'] = __( 'Nothing to undo there.', 'fishotel-misc-plugin' );
+			return $out;
+		}
+		$out['ok']      = $ok;
+		$out['message'] = __( 'Undone. The history keeps both the entry and its undo.', 'fishotel-misc-plugin' );
+		if ( $ok ) {
+			$given = Loss_Stock::after_undo( $store, $settings, $event, $today, (int) ( $base['actor_id'] ?? 0 ) );
+			if ( '' !== $given ) {
+				$out['message'] .= ' ' . Loss_Stock::sentence( $given );
+				$out['flash']    = true;
+			}
+		}
+		return $out;
 	}
 
 	/**
@@ -1166,10 +1819,10 @@ class Admin {
 		check_ajax_referer( self::NONCE_AJAX, 'nonce' );
 
 		if ( ! Store::tables_exist() ) {
-			wp_send_json_error( array( 'message' => __( 'The Clean Room tables are missing — deactivate and reactivate the plugin.', 'fishotel-misc-plugin' ) ), 500 );
+			wp_send_json_error( array( 'message' => __( 'The Systems tables are missing — deactivate and reactivate the plugin.', 'fishotel-misc-plugin' ) ), 500 );
 		}
 		if ( ! Store::schema_current() ) {
-			wp_send_json_error( array( 'message' => __( 'The Clean Room tables are being upgraded — reload the page and try again.', 'fishotel-misc-plugin' ) ), 503 );
+			wp_send_json_error( array( 'message' => __( 'The Systems tables are being upgraded — reload the page and try again.', 'fishotel-misc-plugin' ) ), 503 );
 		}
 
 		$raw    = wp_unslash( $_POST ); // phpcs:ignore WordPress.Security.NonceVerification.Missing -- verified above.
@@ -1330,13 +1983,13 @@ class Admin {
 		}
 		$checkin = isset( $raw['checkin_date'] ) ? Dates::field( sanitize_text_field( (string) $raw['checkin_date'] ) ) : ''; // A year typed as "26" (0026) is 2026.
 		if ( '' !== $checkin && ! Replay::is_date( $checkin ) ) {
-			return $refuse( __( 'The check-in date is not a date.', 'fishotel-misc-plugin' ) );
+			return $refuse( __( 'The Received day is not a date.', 'fishotel-misc-plugin' ) );
 		}
 		if ( '' !== $checkin && $checkin !== (string) ( $stay['checkin_date'] ?? '' ) && ! Dates::in_years( $checkin ) ) {
 			return $refuse( Dates::why_not( $checkin ) ); // A new check-in in the year 1126: refused by name.
 		}
 		if ( '' !== $checkin && strcmp( $checkin, (string) $today ) > 0 ) {
-			return $refuse( __( 'A check-in cannot be in the future.', 'fishotel-misc-plugin' ) );
+			return $refuse( __( 'The Received day cannot be in the future.', 'fishotel-misc-plugin' ) );
 		}
 
 		// Who the fish is: a changed name or size is one correction — the order line follows.
@@ -1381,7 +2034,7 @@ class Admin {
 			$ok = $store->record_event( $stay_id, array_merge( $base, array( 'type' => 'note', 'note' => Replay::NOTE_CHECKIN . $checkin ) ), $today, $settings ) && $ok;
 		}
 		if ( ! $ok ) {
-			return $refuse( __( 'That could not be saved.', 'fishotel-misc-plugin' ), 500 );
+			return $refuse( __( 'That could not be saved. Try again.', 'fishotel-misc-plugin' ), 500 );
 		}
 
 		if ( $stale ) {
@@ -1392,7 +2045,7 @@ class Admin {
 		return array(
 			'ok'      => true,
 			'status'  => 200,
-			'message' => __( 'Stay saved.', 'fishotel-misc-plugin' ) . ( '' !== $extra ? ' ' . $extra . '.' : '' ),
+			'message' => __( 'Saved.', 'fishotel-misc-plugin' ) . ( '' !== $extra ? ' ' . $extra . '.' : '' ),
 			'kept'    => $stale,
 		);
 	}
@@ -1447,7 +2100,7 @@ class Admin {
 		return array(
 			'ok'      => true,
 			'status'  => 200,
-			'message' => '' !== $done['message'] ? $done['message'] . '.' : ( $done['changed'] ? __( 'Stay saved.', 'fishotel-misc-plugin' ) : __( 'Nothing changed.', 'fishotel-misc-plugin' ) ),
+			'message' => '' !== $done['message'] ? $done['message'] . '.' : ( $done['changed'] ? __( 'Saved.', 'fishotel-misc-plugin' ) : __( 'Nothing changed.', 'fishotel-misc-plugin' ) ),
 			'result'  => $done,
 		);
 	}
@@ -1472,10 +2125,10 @@ class Admin {
 		$stay     = $store->stay( $stay_id, $today, $settings );
 
 		if ( ! $stay || empty( $stay['product_id'] ) ) {
-			wp_send_json_error( array( 'message' => __( 'This stay is not linked to a product.', 'fishotel-misc-plugin' ) ), 400 );
+			wp_send_json_error( array( 'message' => __( 'This group is not linked to a product yet. Link it first: Edit → Product ID.', 'fishotel-misc-plugin' ) ), 400 );
 		}
 		if ( ! Replay::is_date( $stay['sale_ready_date'] ?? null ) ) {
-			wp_send_json_error( array( 'message' => __( 'This stay has no sale date yet — set one on its fish order (Clean Room → Fish orders) or on the product page.', 'fishotel-misc-plugin' ) ), 400 );
+			wp_send_json_error( array( 'message' => __( 'This group has no Ready to ship day yet. Set one first: Ready to ship…, its fish order (Systems → Fish orders) or the product page.', 'fishotel-misc-plugin' ) ), 400 );
 		}
 
 		$product_id = (int) $stay['product_id'];
@@ -1532,7 +2185,7 @@ class Admin {
 	 */
 	public function download_csv() {
 		if ( ! current_user_can( Clean_Room::CAPABILITY ) ) {
-			wp_die( esc_html__( 'You do not have permission to download the stays.', 'fishotel-misc-plugin' ), '', array( 'response' => 403 ) );
+			wp_die( esc_html__( 'You do not have permission to download the fish groups.', 'fishotel-misc-plugin' ), '', array( 'response' => 403 ) );
 		}
 
 		check_admin_referer( self::NONCE_CSV );
@@ -1541,10 +2194,6 @@ class Admin {
 		$store    = new Store();
 		$settings = Settings::get();
 		$today    = Clean_Room::today();
-		$stays    = $store->open_stays( array(), $today, $settings );
-		if ( $closed ) {
-			$stays = array_merge( $stays, $store->closed_stays( $today, $settings, 2000 ) );
-		}
 
 		nocache_headers();
 		header( 'Content-Type: text/csv; charset=UTF-8' );
@@ -1555,7 +2204,7 @@ class Admin {
 			exit;
 		}
 
-		self::write_csv( $out, $stays );
+		self::write_csv( $out, self::csv_stays( $store, $closed, $today, $settings ) );
 
 		fclose( $out ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
 		exit;
@@ -1627,17 +2276,22 @@ class Admin {
 	}
 
 	/**
-	 * The state column of the stays exports (pure): the state label, with
-	 * " (still in the Spa)" when the group is for sale but not cleared.
+	 * The state column of the stays exports (pure): the badge's own word
+	 * (Reserve::state() 'shown', Reserve::state_words()), with "(day not
+	 * recorded)" or "(ready day passed, still in QT)" when the badge says
+	 * so too.
 	 *
 	 * @param array $stay Hydrated stay.
 	 * @return string
 	 */
 	public static function state_cell( array $stay ) {
-		$label = (string) ( $stay['state_label'] ?? $stay['status'] ?? '' );
-		if ( ! empty( $stay['ready_in_spa'] ) ) {
-			/* translators: %s: state (ready) */
-			$label = sprintf( __( '%s (still in the Spa)', 'fishotel-misc-plugin' ), $label );
+		$state = Reserve::state( $stay );
+		$label = Reserve::state_words( $state['shown'] )['label'];
+		if ( $state['unrecorded'] ) {
+			$label .= ' (' . Reserve::unrecorded_words()['label'] . ')';
+		}
+		if ( Reserve::late_in_spa( $stay ) ) {
+			$label .= ' (' . Reserve::late_words()['label'] . ')';
 		}
 		return $label;
 	}
@@ -1721,15 +2375,15 @@ class Admin {
 	 */
 	public static function stay_date_words() {
 		return array(
-			'clearedTitle'  => __( 'Cleared date', 'fishotel-misc-plugin' ),
-			'clearedHelp'   => __( 'The day this group was cleared. "Not cleared" takes its cleared date away.', 'fishotel-misc-plugin' ),
-			'clearedNone'   => __( 'Not cleared', 'fishotel-misc-plugin' ),
-			'saleTitle'     => __( 'Sale date', 'fishotel-misc-plugin' ),
+			'clearedTitle'  => __( 'Finished QT on', 'fishotel-misc-plugin' ),
+			'clearedHelp'   => __( 'The day this group finished QT (moved out of the Spa into a Clean Room tank). "Still in QT" removes the date.', 'fishotel-misc-plugin' ),
+			'clearedNone'   => __( 'Still in QT', 'fishotel-misc-plugin' ),
+			'saleTitle'     => __( 'Ready to ship on', 'fishotel-misc-plugin' ),
 			/* translators: %s: the batch's sale date */
-			'saleHelpBatch' => __( 'Pick this group\'s own sale date, or use the batch date (%s).', 'fishotel-misc-plugin' ),
-			'saleHelpNone'  => __( 'Pick this group\'s own sale date, or "No date" for none — the batch has no date yet.', 'fishotel-misc-plugin' ),
+			'saleHelpBatch' => __( 'Pick this group\'s own Ready to ship day, or use its fish order\'s date (%s).', 'fishotel-misc-plugin' ),
+			'saleHelpNone'  => __( 'Pick this group\'s own Ready to ship day, or "No date" for none — its fish order has no date yet.', 'fishotel-misc-plugin' ),
 			/* translators: %s: the batch's sale date */
-			'saleUseBatch'  => __( 'Use the batch date (%s)', 'fishotel-misc-plugin' ),
+			'saleUseBatch'  => __( 'Use the fish order\'s date (%s)', 'fishotel-misc-plugin' ),
 			'saleNone'      => __( 'No date', 'fishotel-misc-plugin' ),
 		);
 	}
@@ -1785,32 +2439,160 @@ class Admin {
 		if ( empty( $row['needs_id'] ) ) {
 			return '';
 		}
-		return '<span class="fh-cr-warn fh-cr-unknown" title="' . esc_attr__( 'Nobody knows yet what this fish is. Name it with Identify… — its fish order line and the remembered box share follow.', 'fishotel-misc-plugin' ) . '">' . esc_html__( 'needs identifying', 'fishotel-misc-plugin' ) . '</span>';
+		return '<span class="fh-cr-warn fh-cr-unknown" title="' . esc_attr__( 'Nobody knows yet what this fish is. Name it with Identify… on the Fish groups tab or the phone — its fish order line and the remembered box share are corrected with it.', 'fishotel-misc-plugin' ) . '">' . esc_html__( 'needs identifying', 'fishotel-misc-plugin' ) . '</span>';
 	}
 
 	/**
-	 * The state badge of a stay, with the "still in the Spa" warning when
-	 * it is for sale but not cleared yet.
+	 * The state badge of a stay, with "day not recorded" beside FINISHED
+	 * QT when its day is not on record, and the "ready day passed, still
+	 * in QT" warning when its ready day has come in a Spa tank.
 	 *
 	 * @param array $stay    Hydrated stay.
 	 * @param bool  $warning Add the warning (a Board line prints it under the badge's row instead).
+	 * @param bool  $second  Add the second, smaller ON INVOICE (UNPAID) badge (a Board line prints it
+	 *                       under the badge's row instead: second_badge_html(), so its columns keep their width).
 	 * @return string Escaped HTML.
 	 */
-	public static function badge_html( array $stay, $warning = true ) {
-		$status = (string) ( $stay['status'] ?? 'in_qt' );
-		$key    = ! empty( $stay['sale_ready'] ) ? 'ready' : $status;
-		$key    = in_array( $key, array( 'in_qt', 'cleared', 'ready', 'closed' ), true ) ? $key : 'in_qt';
-		$words  = self::sale_words( $stay );
-		$label  = (string) ( $stay['state_label'] ?? $status );
-		if ( Reserve::all_reserved( $stay ) ) {
-			// Ready → Reserved → Shipped: every fish for sale is reserved — RESERVED, never READY beside "all 4 reserved".
-			$key   = 'reserved';
-			$label = __( 'reserved', 'fishotel-misc-plugin' );
+	public static function badge_html( array $stay, $warning = true, $second = true ) {
+		$state = Reserve::state( $stay ); // The one rule (orders, by hand, unpaid invoices; for sale or not).
+		$key   = $state['shown']; // True for where the fish stand: never IN QT in a Clean Room tank.
+		$words = self::sale_words( $stay );
+		// Ready → Reserved → Shipped: every fish alive reserved is RESERVED (never READY or CLEARED beside "all 4 reserved"),
+		// every fish alive on an invoice not paid yet is ON INVOICE (UNPAID); the word and its plain meaning: Reserve::state_words().
+		$words_of = Reserve::state_words( $key );
+		$html     = '<span title="' . esc_attr( $words_of['help'] ) . '" class="fh-cr-badge fh-cr-badge--' . esc_attr( $key ) . '">' . esc_html( $words_of['label'] ) . '</span>';
+		if ( $state['unrecorded'] ) {
+			$html .= ' ' . self::unrecorded_html();
 		}
+		if ( $second && '' !== self::second_badge_html( $stay ) ) {
+			$html .= ' ' . self::second_badge_html( $stay );
+		}
+		if ( $warning && '' !== $words['warning'] && ! Past_Due::has( $stay, Past_Due::READY_SPA ) ) {
+			// Where the group was worked out as past due, the red line says it (past_due_html()); the amber words only elsewhere.
+			$html .= ' <span class="fh-cr-warn" title="' . esc_attr( Reserve::late_words()['help'] ) . '">' . esc_html( $words['warning'] ) . '</span>';
+		}
+		return $html;
+	}
 
-		$html = '<span class="fh-cr-badge fh-cr-badge--' . esc_attr( $key ) . '">' . esc_html( $label ) . '</span>';
-		if ( $warning && '' !== $words['warning'] ) {
-			$html .= ' <span class="fh-cr-warn" title="' . esc_attr__( 'Its sale date has come but it has not moved to the Clean Room yet.', 'fishotel-misc-plugin' ) . '">' . esc_html( $words['warning'] ) . '</span>';
+	/**
+	 * The small ACTION NEEDED tag beside a badge (Past_Due), what it means
+	 * in its tooltip; '' when nothing is past due.
+	 *
+	 * @param array[] $reasons Past_Due::of() / of_line().
+	 * @return string Escaped HTML.
+	 */
+	public static function action_html( array $reasons ) {
+		if ( ! $reasons ) {
+			return '';
+		}
+		$words = Past_Due::words();
+		return '<span class="fh-cr-action" title="' . esc_attr( $words['help'] ) . '">' . esc_html( $words['label'] ) . '</span>';
+	}
+
+	/**
+	 * What is past due and what to do, one red line per reason
+	 * ("Finished QT was due 11-28-26 — still in the Spa. Move the fish to
+	 * a Clean Room tank, or record the real Finished QT day."); '' when
+	 * nothing is.
+	 *
+	 * @param array[] $reasons Past_Due::of() / of_line().
+	 * @param bool    $block   Each on its own row (the Fish groups tab, the product box).
+	 * @return string Escaped HTML.
+	 */
+	public static function past_due_html( array $reasons, $block = false ) {
+		$html = '';
+		foreach ( $reasons as $reason ) {
+			$html .= '<span class="fh-cr-pastdue' . ( $block ? ' fh-cr-pastdue--block' : '' ) . '">' . esc_html( (string) $reason['text'] ) . '</span>';
+		}
+		return $html;
+	}
+
+	/**
+	 * "day not recorded" beside a FINISHED QT badge whose day is not on
+	 * record (Reserve::state() 'unrecorded'), what to do in its tooltip.
+	 *
+	 * @return string Escaped HTML.
+	 */
+	public static function unrecorded_html() {
+		$words = Reserve::unrecorded_words();
+		return '<span class="fh-cr-muted fh-cr-unrecorded" title="' . esc_attr( $words['help'] ) . '">' . esc_html( $words['label'] ) . '</span>';
+	}
+
+	/**
+	 * Fish of a group wait on an unpaid invoice while its own badge says
+	 * something else (READY or FINISHED QT with some of them, IN QT with
+	 * some or all, RESERVED beside a sold one): a second, smaller ON
+	 * INVOICE (UNPAID) badge beside it, its tooltip true for the group —
+	 * "1 of these 2 fish is …" or "Every fish of this group is …". '' when
+	 * none, when the badge shown is ON INVOICE (UNPAID) itself, and for a
+	 * closed group.
+	 *
+	 * @param array $stay A group (or Board_Lines::badge_stay()).
+	 * @return string Escaped HTML.
+	 */
+	public static function second_badge_html( array $stay ) {
+		$state = Reserve::state( $stay );
+		if ( 'invoiced' === $state['shown'] || 'closed' === $state['key'] || $state['invoiced'] <= 0 ) {
+			return '';
+		}
+		$help = $state['invoiced'] >= $state['live']
+			? __( 'Every fish of this group is on an invoice the customer has not paid yet. The tag beside it says whose.', 'fishotel-misc-plugin' )
+			/* translators: 1: fish on an unpaid invoice, 2: fish alive in the group */
+			: sprintf( _n( '%1$d of these %2$d fish is on an invoice the customer has not paid yet. The tag beside it says whose.', '%1$d of these %2$d fish are on an invoice the customer has not paid yet. The tag beside it says whose.', $state['invoiced'], 'fishotel-misc-plugin' ), $state['invoiced'], $state['live'] );
+		return '<span title="' . esc_attr( $help ) . '" class="fh-cr-badge fh-cr-badge--invoiced fh-cr-badge--second">' . esc_html( self::invoice_label() ) . '</span>';
+	}
+
+	/**
+	 * The warning for fish promised more than once (Reserve::over_text()):
+	 * the whole sentence (the Fish groups tab, the product box, an opened
+	 * Board line), or — $short, a Board line's notes — "1 more on invoices
+	 * than here" with the sentence as its tooltip. '' when the invoices
+	 * fit.
+	 *
+	 * @param array[] $stays A group, or a Board line's groups.
+	 * @param bool    $short The short tag.
+	 * @return string Escaped HTML.
+	 */
+	public static function over_html( array $stays, $short = false ) {
+		$text = Reserve::over_text( $stays );
+		if ( '' === $text ) {
+			return '';
+		}
+		if ( $short ) {
+			$over = 0;
+			foreach ( $stays as $stay ) {
+				$over += is_array( $stay ) ? Reserve::over_promised( $stay ) : 0;
+			}
+			return '<span class="fh-cr-warn fh-cr-overpromised" title="' . esc_attr( $text ) . '">' . esc_html( Reserve::over_label( $over ) ) . '</span>';
+		}
+		return '<span class="fh-cr-warn fh-cr-overpromised fh-cr-overpromised--long">' . esc_html( $text ) . '</span>';
+	}
+
+	/**
+	 * The words of the ON INVOICE (UNPAID) badge.
+	 *
+	 * @return string
+	 */
+	public static function invoice_label() {
+		return Reserve::invoice_label();
+	}
+
+	/**
+	 * A group's (or a line's) fish held for invoices not paid yet, one
+	 * linked tag per invoice: "1 held for Maria Testwell's invoice
+	 * (12/1/26), not paid yet" → the invoice's page. '' when none.
+	 *
+	 * @param array $stay A group with on_invoices (Reserve::with_counts()), or Reserve::stage_sum().
+	 * @param bool  $block Each tag on its own row (the Stays tab's State column).
+	 * @return string Escaped HTML.
+	 */
+	public static function invoice_html( array $stay, $block = false ) {
+		$html = '';
+		foreach ( Reserve::invoice_texts( $stay ) as $tag ) {
+			$class = 'fh-cr-oninvoice' . ( $block ? ' fh-cr-sub' : '' );
+			$html .= '' !== $tag['url']
+				? '<a class="' . esc_attr( $class ) . '" href="' . esc_url( $tag['url'] ) . '">' . esc_html( $tag['text'] ) . '</a>'
+				: '<span class="' . esc_attr( $class ) . '">' . esc_html( $tag['text'] ) . '</span>';
 		}
 		return $html;
 	}
@@ -1829,7 +2611,7 @@ class Admin {
 		if ( 'in_qt' !== (string) ( $stay['status'] ?? '' ) || empty( $stay['checkin_unknown'] ) ) {
 			return '';
 		}
-		return __( 'treatment day unknown — set the arrival date', 'fishotel-misc-plugin' );
+		return __( 'treatment day unknown — set the Received day', 'fishotel-misc-plugin' );
 	}
 
 	/**
@@ -1844,10 +2626,10 @@ class Admin {
 	public static function day_text( array $stay, $qt = false ) {
 		if ( isset( $stay['day'] ) && null !== $stay['day'] ) {
 			/* translators: %d: day number */
-			return sprintf( $qt ? __( 'QT day %d', 'fishotel-misc-plugin' ) : __( 'day %d', 'fishotel-misc-plugin' ), (int) $stay['day'] );
+			return sprintf( $qt ? __( 'day %d since arrival', 'fishotel-misc-plugin' ) : __( 'day %d', 'fishotel-misc-plugin' ), (int) $stay['day'] );
 		}
 		if ( ! empty( $stay['checkin_unknown'] ) ) {
-			return $qt ? __( 'QT day ?', 'fishotel-misc-plugin' ) : __( 'day ?', 'fishotel-misc-plugin' );
+			return $qt ? __( 'day ? since arrival', 'fishotel-misc-plugin' ) : __( 'day ?', 'fishotel-misc-plugin' );
 		}
 		return '';
 	}
@@ -1860,19 +2642,34 @@ class Admin {
 	 * @return string
 	 */
 	public static function checkin_text( array $stay ) {
-		return Replay::is_date( $stay['checkin_date'] ?? null ) ? Dates::us( (string) $stay['checkin_date'] ) : __( 'arrival unknown', 'fishotel-misc-plugin' );
+		return Replay::is_date( $stay['checkin_date'] ?? null ) ? Dates::us( (string) $stay['checkin_date'] ) : __( 'Received day unknown', 'fishotel-misc-plugin' );
 	}
 
 	/**
-	 * Where a stay came from, in words (pure): "already here" for fish
-	 * added by hand ("Add fish already here"), else the stored source as
-	 * it always read (order, import, qr, voice, manual).
+	 * Where a stay came from, in words (pure): "from a fish order",
+	 * "imported from the workbook", "added on the phone", "added by
+	 * voice", "added by hand", "already here" (Add fish already here) —
+	 * anything else as it is stored.
 	 *
 	 * @param string $source The stay's source.
 	 * @return string
 	 */
 	public static function source_label( $source ) {
-		return Store::SOURCE_EXISTING === (string) $source ? __( 'already here', 'fishotel-misc-plugin' ) : (string) $source;
+		switch ( (string) $source ) {
+			case Store::SOURCE_EXISTING:
+				return __( 'already here', 'fishotel-misc-plugin' );
+			case 'order':
+				return __( 'from a fish order', 'fishotel-misc-plugin' );
+			case 'import':
+				return __( 'imported from the workbook', 'fishotel-misc-plugin' );
+			case 'qr':
+				return __( 'added on the phone', 'fishotel-misc-plugin' );
+			case 'voice':
+				return __( 'added by voice', 'fishotel-misc-plugin' );
+			case 'manual':
+				return __( 'added by hand', 'fishotel-misc-plugin' );
+		}
+		return (string) $source;
 	}
 
 	/**
@@ -1897,7 +2694,7 @@ class Admin {
 		);
 
 		if ( '' === $date ) {
-			$out['text'] = __( 'Sale date not set', 'fishotel-misc-plugin' );
+			$out['text'] = __( 'No Ready to ship day set yet', 'fishotel-misc-plugin' );
 			$suggested   = (string) ( $stay['sale_ready_suggested'] ?? '' );
 			if ( Replay::is_date( $suggested ) ) {
 				/* translators: %s: date */
@@ -1905,11 +2702,11 @@ class Admin {
 			}
 		} else {
 			/* translators: %s: date */
-			$out['text']   = sprintf( __( 'on sale %s', 'fishotel-misc-plugin' ), Dates::us( $date ) );
-			$out['source'] = Replay::SALE_OWN === (string) ( $stay['sale_date_source'] ?? '' ) ? __( 'own date', 'fishotel-misc-plugin' ) : __( 'from the batch', 'fishotel-misc-plugin' );
+			$out['text']   = sprintf( __( 'ready %s', 'fishotel-misc-plugin' ), Dates::us( $date ) );
+			$out['source'] = Replay::SALE_OWN === (string) ( $stay['sale_date_source'] ?? '' ) ? __( 'this group\'s own date', 'fishotel-misc-plugin' ) : __( 'from its fish order', 'fishotel-misc-plugin' );
 		}
-		if ( ! empty( $stay['ready_in_spa'] ) ) {
-			$out['warning'] = __( 'still in the Spa', 'fishotel-misc-plugin' );
+		if ( Reserve::late_in_spa( $stay ) ) {
+			$out['warning'] = Reserve::late_words()['label'];
 		}
 
 		return $out;
@@ -1931,7 +2728,119 @@ class Admin {
 	}
 
 	/**
-	 * An event in plain words (pure).
+	 * The word on a History entry's coloured tag (pure): Received, Moved,
+	 * Lost, Shipped, Finished QT, Count, Note — never the stored type
+	 * ("arrival", "clear"). A fish its order took out reads "Shipped" /
+	 * "Back in the tank" (Reserve::type_label()); a note that sets a day
+	 * is tagged with that day ("Ready to ship", "Received"); the half a
+	 * split put in another tank reads "Split". A type this screen does
+	 * not know is shown as stored, never blank. Made when the page is
+	 * drawn: entries recorded long ago read in the same words.
+	 *
+	 * @param array $event type, qty, note.
+	 * @return string
+	 */
+	public static function event_tag( array $event ) {
+		$type = (string) ( $event['type'] ?? '' );
+		$note = (string) ( $event['note'] ?? '' );
+		$own  = Reserve::type_label( $event );
+		if ( '' !== $own ) {
+			return $own;
+		}
+		switch ( $type ) {
+			case 'arrival':
+				return 0 !== Replay::split_from( array( $event ) ) ? __( 'Split', 'fishotel-misc-plugin' ) : __( 'Received', 'fishotel-misc-plugin' );
+			case 'move':
+				return __( 'Moved', 'fishotel-misc-plugin' );
+			case 'loss':
+				return __( 'Lost', 'fishotel-misc-plugin' );
+			case 'sold':
+				return __( 'Shipped', 'fishotel-misc-plugin' );
+			case 'clear':
+				return __( 'Finished QT', 'fishotel-misc-plugin' );
+			case 'count':
+				return __( 'Count', 'fishotel-misc-plugin' );
+			case 'note':
+				if ( 0 === strpos( $note, Replay::NOTE_SALE_READY ) ) {
+					return __( 'Ready to ship', 'fishotel-misc-plugin' );
+				}
+				if ( 0 === strpos( $note, Replay::NOTE_CHECKIN ) ) {
+					return __( 'Received', 'fishotel-misc-plugin' );
+				}
+				return __( 'Note', 'fishotel-misc-plugin' );
+		}
+		return $type;
+	}
+
+	/**
+	 * Where a History or tank log entry came from, in words (pure) — the
+	 * small line under the name: "by hand" (a Systems screen), "on the
+	 * phone", "by voice", "from a fish order" (receiving it), "from the
+	 * workbook" (an import), "added as already here". '' when nothing is
+	 * stored; anything else as it is stored.
+	 *
+	 * @param string $source The entry's stored source.
+	 * @return string
+	 */
+	public static function event_source_label( $source ) {
+		switch ( (string) $source ) {
+			case 'manual':
+				return __( 'by hand', 'fishotel-misc-plugin' );
+			case 'qr':
+				return __( 'on the phone', 'fishotel-misc-plugin' );
+			case 'voice':
+				return __( 'by voice', 'fishotel-misc-plugin' );
+			case 'order':
+				return __( 'from a fish order', 'fishotel-misc-plugin' );
+			case 'import':
+				return __( 'from the workbook', 'fishotel-misc-plugin' );
+			case Store::SOURCE_EXISTING:
+				return __( 'added as already here', 'fishotel-misc-plugin' );
+		}
+		return (string) $source;
+	}
+
+	/**
+	 * The line above the Fish groups table (pure): "1 group in the tanks ·
+	 * earliest Received first" — one group, two groups — for the filter
+	 * that is on.
+	 *
+	 * @param array $filters past_due ('record' | 'suggested' | any), needs_id, ready, no_sale.
+	 * @param int   $count   Groups listed.
+	 * @return string
+	 */
+	public static function groups_count_text( array $filters, $count ) {
+		$count    = max( 0, (int) $count );
+		$past_due = (string) ( $filters['past_due'] ?? '' );
+		if ( Past_Due::FILTER_RECORD === $past_due ) {
+			/* translators: %d: groups listed */
+			$text = _n( '%d group in a Clean Room tank with no Finished QT day recorded · earliest Received first', '%d groups in Clean Room tanks with no Finished QT day recorded · earliest Received first', $count, 'fishotel-misc-plugin' );
+		} elseif ( Past_Due::FILTER_SUGGESTED === $past_due ) {
+			/* translators: %d: groups listed */
+			$text = _n( '%d group with no Ready to ship day, its suggested day passed · earliest Received first', '%d groups with no Ready to ship day, their suggested day passed · earliest Received first', $count, 'fishotel-misc-plugin' );
+		} elseif ( ! empty( $filters['past_due'] ) ) {
+			/* translators: %d: groups listed */
+			$text = _n( '%d group past due (action needed) · earliest Received first', '%d groups past due (action needed) · earliest Received first', $count, 'fishotel-misc-plugin' );
+		} elseif ( ! empty( $filters['needs_id'] ) ) {
+			/* translators: %d: groups listed */
+			$text = _n( '%d group in the tanks that needs identifying · earliest Received first', '%d groups in the tanks that need identifying · earliest Received first', $count, 'fishotel-misc-plugin' );
+		} elseif ( ! empty( $filters['ready'] ) ) {
+			/* translators: %d: groups listed */
+			$text = _n( '%d group in the tanks that is ready today · earliest Received first', '%d groups in the tanks that are ready today · earliest Received first', $count, 'fishotel-misc-plugin' );
+		} elseif ( ! empty( $filters['no_sale'] ) ) {
+			/* translators: %d: groups listed */
+			$text = _n( '%d group in the tanks without a Ready to ship day · earliest Received first', '%d groups in the tanks without a Ready to ship day · earliest Received first', $count, 'fishotel-misc-plugin' );
+		} else {
+			/* translators: %d: groups listed */
+			$text = _n( '%d group in the tanks · earliest Received first', '%d groups in the tanks · earliest Received first', $count, 'fishotel-misc-plugin' );
+		}
+		return sprintf( $text, $count );
+	}
+
+	/**
+	 * An event in plain words (pure) — the group's days in the shop's own
+	 * words (Received day, Finished QT day, Ready to ship day). Made from
+	 * the stored note when the page is drawn, so nothing stored changes.
 	 *
 	 * @param array $event Hydrated event.
 	 * @return string
@@ -1948,9 +2857,10 @@ class Admin {
 			case 'arrival':
 				if ( Store::SOURCE_EXISTING === (string) ( $event['source'] ?? '' ) && (int) $qty > 0 && 0 === Replay::split_from( array( $event ) ) ) {
 					// Added by hand: fish that were already here (a split half's arrival is not: it reads as any split's).
-					return sprintf( '%d added as already here%s%s', (int) $qty, '' !== $to ? ' in ' . $to : '', Replay::is_arrived_unknown( $event ) ? ' (arrival date unknown)' : '' );
+					return sprintf( '%d added as already here%s%s', (int) $qty, '' !== $to ? ' in ' . $to : '', Replay::is_arrived_unknown( $event ) ? ' (Received day unknown)' : '' );
 				}
-				return sprintf( '%d arrived%s%s%s', abs( (int) $qty ), '' !== $to ? ' in ' . $to : '', Replay::is_arrived_unknown( $event ) && (int) $qty > 0 ? ' (arrival date unknown)' : '', $undo );
+				// The same word as its tag ("Received"): never two words for one thing.
+				return sprintf( '%d received%s%s%s', abs( (int) $qty ), '' !== $to ? ' into ' . $to : '', Replay::is_arrived_unknown( $event ) && (int) $qty > 0 ? ' (Received day unknown)' : '', $undo );
 			case 'loss':
 				$reason = '' !== $note && 0 !== strpos( $note, 'undo' ) ? ' (' . $note . ')' : '';
 				return sprintf( '%d lost%s%s', abs( null === $qty ? 1 : $qty ), $reason, $undo );
@@ -1968,23 +2878,23 @@ class Admin {
 				return sprintf( 'moved %s → %s%s%s', $from, $to, $why, $undo );
 			case 'clear':
 				if ( null !== $qty && $qty < 0 ) {
-					return 'cleared date removed' . $undo;
+					return 'Finished QT day removed' . $undo;
 				}
 				if ( Replay::is_cleared_unknown( $event ) ) {
-					return 'cleared (date unknown)' . $undo;
+					return 'Finished QT (day not recorded)' . $undo;
 				}
 				$date = Replay::note_date( $note, Replay::NOTE_CLEARED );
-				return ( '' !== $date ? 'cleared date set to ' . Dates::us( $date ) : 'cleared' ) . $undo; // The note keeps its stored date; the sentence reads 11-27-26.
+				return ( '' !== $date ? 'Finished QT day set to ' . Dates::us( $date ) : 'Finished QT' ) . $undo; // The note keeps its stored date; the sentence reads 11-27-26.
 			case 'count':
 				return sprintf( 'recount: %d%s', null === $qty ? 0 : $qty, $undo );
 			case 'note':
 				if ( 0 === strpos( $note, Replay::NOTE_SALE_READY ) ) {
 					$date = trim( substr( $note, strlen( Replay::NOTE_SALE_READY ) ) );
-					return '' !== $date ? 'own sale date set to ' . Dates::us( $date ) : 'own sale date removed (the batch date applies)';
+					return '' !== $date ? 'Ready to ship day set to ' . Dates::us( $date ) : 'own Ready to ship day removed (the fish order\'s day applies)';
 				}
 				if ( 0 === strpos( $note, Replay::NOTE_CHECKIN ) ) {
 					$date = trim( substr( $note, strlen( Replay::NOTE_CHECKIN ) ) );
-					return '' !== $date ? 'check-in date set to ' . Dates::us( $date ) : 'check-in date back to the arrival';
+					return '' !== $date ? 'Received day set to ' . Dates::us( $date ) : 'Received day back to the day it arrived';
 				}
 				if ( Identify::is_note( $note ) ) {
 					return $note; // "identified: ?? small wrasse → Lined Wrasse" reads as it is.

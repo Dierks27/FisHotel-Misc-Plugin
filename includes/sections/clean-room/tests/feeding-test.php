@@ -291,7 +291,7 @@ $lines = Feeding::fish_lines(
 );
 check_same( 'a product in a fish category, a fish out of an invoice in each shape — and nothing else', array( 'Test Tang - Medium', 'Test Snail', 'Invoice fish', 'Fish of an invoice kept whole', 'Fish the Invoices section lists', 'Half refunded Tang', 'Tang already in the box' ), array_column( $lines, 'name' ) );
 check_same( 'a refund is taken off; a line marked "not available" and a fully refunded one are no fish to bag', array( 2, 3, 1, 2, 1, 2, 1 ), array_column( $lines, 'qty' ) );
-check_same( 'a line carries its order, its product, its size and what the Invoices section linked', array( 'order_id' => 1234, 'number' => '1234', 'created' => 1700000000, 'name' => 'Test Tang - Medium', 'qty' => 2, 'product_id' => 501, 'variation_id' => 502, 'size_slug' => 'medium', 'size_label' => 'medium', 'names' => array( 'Test Tang' ), 'link' => array(), 'loose' => false, 'item_id' => 0, 'ref' => '', 'held' => array() ), $lines[0] );
+check_same( 'a line carries its order, its product, its size and what the Invoices section linked', array( 'order_id' => 1234, 'number' => '1234', 'created' => 1700000000, 'name' => 'Test Tang - Medium', 'qty' => 2, 'product_id' => 501, 'variation_id' => 502, 'size_slug' => 'medium', 'size_label' => 'medium', 'one_size' => false, 'names' => array( 'Test Tang' ), 'link' => array(), 'loose' => false, 'item_id' => 0, 'ref' => '', 'held' => array() ), $lines[0] );
 check_same( '… the link', array( 'stay_id' => 12 ), $lines[4]['link'] );
 check_same( 'with no fish category at all, only invoice fish are fish', array( 'Invoice fish', 'Fish of an invoice kept whole', 'Fish the Invoices section lists' ), array_column( Feeding::fish_lines( order( 1, array( row( 'Test Tang', 1 ), row( 'Invoice fish', 1, array( 'type' => 'invoice_fish' ) ), row( 'Fish of an invoice kept whole', 1, array( 'type' => 'invoice_line' ) ), row( 'Fish the Invoices section lists', 1, array( 'type' => 'invoice' ) ) ) ), array() ), 'name' ) );
 
@@ -615,7 +615,7 @@ $summary = Todo::summary( $fast['todo'], 'u' );
 check_same( 'the summary: the fasting system\'s feeds are in neither number, and the words ride along', array( 'left' => 2, 'total' => 2, 'all_done' => false, 'flags' => 0, 'text' => 'Tanks: 2 things to do', 'url' => 'u', 'fast' => 'no feeding in Building 100 (ship day)' ), $summary );
 $line = Todo::today_line( $summary );
 check_same( 'the Today line: the count, and the few words beside it', array( 'Tanks: 2 things to do', 'no feeding in Building 100 (ship day)', 2, 'todo' ), array( $line['text'], $line['detail'], $line['count'], $line['tone'] ) );
-check_same( '… beside a copper flag', '2 copper flags · no feeding in Building 100 (ship day)', Todo::today_line( array_merge( $summary, array( 'flags' => 2 ) ) )['detail'] );
+check_same( '… beside a copper flag', '2 copper warnings · no feeding in Building 100 (ship day)', Todo::today_line( array_merge( $summary, array( 'flags' => 2 ) ) )['detail'] );
 check_same( '… on an ordinary day the line is as it was', array( 'Tanks: 3 things to do', '' ), array( Todo::today_line( Todo::summary( $plain['todo'], 'u' ) )['text'], Todo::today_line( Todo::summary( $plain['todo'], 'u' ) )['detail'] ) );
 
 $lone       = new Fake_Store();

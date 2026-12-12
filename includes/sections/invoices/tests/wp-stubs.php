@@ -337,6 +337,7 @@ function fh_fired( $hook, $args = null ) {
 
 require_once __DIR__ . '/wc-stubs.php';
 
+require_once FISHOTEL_MISC_PATH . 'includes/class-dates.php'; // The plugin's dates: 12-03-26 for a person (autoloaded on the site).
 require_once FISHOTEL_MISC_PATH . 'includes/sections/invoices/class-invoices.php';
 
 \FisHotel\Misc\Sections\Invoices\Invoices::load_admin();

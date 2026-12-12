@@ -63,6 +63,6 @@ if ( ! empty( $ctx['can_settings'] ) ) {
 
 <?php if ( ! $ctx['cleanroom'] ) : ?>
 	<div class="fishotel-misc-notice fishotel-misc-notice--warning">
-		<?php esc_html_e( 'The Clean Room section is switched off, so a request cannot follow its fish by itself (on order → in quarantine → ready), sizes are typed freely, and there is no past demand to show. Everything else works; mark requests as filled by hand.', 'fishotel-misc-plugin' ); ?>
+		<?php esc_html_e( 'The Systems section is switched off, so a request cannot follow its fish by itself (on order → in quarantine → ready), sizes are typed freely, and there is no past demand to show. Everything else works; mark requests as filled by hand.', 'fishotel-misc-plugin' ); ?>
 	</div>
 <?php endif; ?>

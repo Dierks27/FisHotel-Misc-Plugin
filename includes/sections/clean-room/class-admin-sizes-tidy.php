@@ -350,7 +350,7 @@ class Admin_Sizes_Tidy {
 		switch ( (string) $store ) {
 			case 'stays':
 				/* translators: %d: count */
-				return sprintf( _n( '%d stay', '%d stays', $count, 'fishotel-misc-plugin' ), $count );
+				return sprintf( _n( '%d fish group', '%d fish groups', $count, 'fishotel-misc-plugin' ), $count );
 			case 'order_lines':
 				/* translators: %d: count */
 				return sprintf( _n( '%d line on fish orders', '%d lines on fish orders', $count, 'fishotel-misc-plugin' ), $count );

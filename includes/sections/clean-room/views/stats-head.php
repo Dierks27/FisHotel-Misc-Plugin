@@ -17,7 +17,7 @@ defined( 'ABSPATH' ) || exit;
 use FisHotel\Misc\Sections\Clean_Room\Clean_Room;
 ?>
 <div class="fishotel-misc-header">
-	<h1><?php esc_html_e( 'Clean Room', 'fishotel-misc-plugin' ); ?></h1>
+	<h1><?php esc_html_e( 'Systems', 'fishotel-misc-plugin' ); ?></h1>
 	<span class="version-badge">v<?php echo esc_html( FISHOTEL_MISC_VERSION ); ?></span>
 </div>
 
@@ -25,7 +25,7 @@ use FisHotel\Misc\Sections\Clean_Room\Clean_Room;
 
 <?php if ( ! $tables_ok ) : ?>
 	<div class="fishotel-misc-notice fishotel-misc-notice--error">
-		<?php esc_html_e( 'The Clean Room tables do not exist. Deactivate and reactivate the plugin to create them.', 'fishotel-misc-plugin' ); ?>
+		<?php esc_html_e( 'The Systems tables do not exist. Deactivate and reactivate the plugin to create them.', 'fishotel-misc-plugin' ); ?>
 	</div>
 <?php endif; ?>
 

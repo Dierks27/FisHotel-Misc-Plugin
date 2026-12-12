@@ -419,7 +419,7 @@ $pf                    = fh_ask( $s, $form_a, 'preview', $chosen );
 check( 'the order already has an import fee typed: the preview says a typed amount is kept unless replaced', true === $pf['arrived']['fees']['typed'] && 1 === count( preg_grep( '/already says: tariffs 0.00 · import & re-ox fees 50.00/', $pf['arrived']['fees']['notes'] ) ) );
 $da = fh_ask( $s, $form_a, 'confirm', array_merge( $chosen, array( 'token' => $pf['token'], 'fees' => 1 ) ) );
 $oa = $s->order( $id );
-check( 'confirmed: the message is the foot, with what was added and what was left alone — and nothing was checked in', empty( $da['error'] ) && 0 === strpos( $da['message'], 'Ordered 20 · arrived 24 · 120% filled · 2 kinds did not come. 2 extra lines added. 1 line is already checked in and was left as it is. Nothing was checked in.' ) && $stays_before === count( $s->stays ) && 'ordered' === $oa['status'], $da['message'] ?? $da['error'] );
+check( 'confirmed: the message is the foot, with what was added and what was left alone — and nothing was checked in', empty( $da['error'] ) && 0 === strpos( $da['message'], 'Ordered 20 · arrived 24 · 120% filled · 2 kinds did not come. 2 extra lines added. 1 line\'s fish are already in a tank; it was left as it is. Nothing was put in a tank.' ) && $stays_before === count( $s->stays ) && 'ordered' === $oa['status'], $da['message'] ?? $da['error'] );
 $l = static function ( $species ) use ( $s, $id ) {
 	return fh_line( $s, $id, $species );
 };

@@ -319,7 +319,7 @@ class Search {
 			'key'       => 'species',
 			'label'     => __( 'Species list', 'fishotel-misc-plugin' ),
 			'available' => $tanks->available(),
-			'note'      => $tanks->available() ? '' : __( 'The species list belongs to the Clean Room section, which cannot be read.', 'fishotel-misc-plugin' ),
+			'note'      => $tanks->available() ? '' : __( 'The species list belongs to the Systems section, which cannot be read.', 'fishotel-misc-plugin' ),
 			'items'     => $species,
 		);
 

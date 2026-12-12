@@ -639,7 +639,8 @@ class Admin {
 				return $service->fill( $id, $actor, $text( 'note' ) );
 
 			case 'tell':
-				return $service->offer( $id, $actor );
+				// The fish are looked at once more before the e-mail goes (Service::tell()).
+				return $service->tell( $id, $actor, isset( $ctx['cleanroom'] ) ? $ctx['cleanroom'] : null );
 
 			case 'told':
 				return $service->told( $id, $actor );
@@ -665,12 +666,12 @@ class Admin {
 
 			case 'link':
 				if ( empty( $ctx['cleanroom'] ) ) {
-					return $fail( __( 'The Clean Room is not switched on, so there is no fish order to match to.', 'fishotel-misc-plugin' ) );
+					return $fail( __( 'Systems is not switched on, so there is no fish order to match to.', 'fishotel-misc-plugin' ) );
 				}
 				$parts = array_map( 'absint', explode( ':', $text( 'line' ) ) + array( 0, 0 ) );
 				$line  = $parts[0] > 0 && $parts[1] > 0 ? $ctx['cleanroom']->line( $parts[0], $parts[1] ) : null;
 				if ( ! $line ) {
-					return $fail( __( 'Pick a line of a fish order (Clean Room → Fish orders) to match to.', 'fishotel-misc-plugin' ) );
+					return $fail( __( 'Pick a line of a fish order (Systems → Fish orders) to match to.', 'fishotel-misc-plugin' ) );
 				}
 				$result = $service->link( $id, $line, true, $actor );
 				if ( $result['ok'] ) {

@@ -287,6 +287,11 @@ class App {
 			'urls'     => self::urls(),
 			'header'   => Shop_App::HEADER,
 			'labelVar' => $desk['query_var'],
+			// The two overview screens' requests (admin-ajax.php actions): the same for everybody.
+			'screens'  => array(
+				'today' => Screens::TODAY,
+				'board' => Screens::BOARD,
+			),
 			'i18n'     => self::i18n(),
 		);
 	}
@@ -474,6 +479,11 @@ class App {
 				'canManage' => current_user_can( Shop_App::CAPABILITY ),
 			);
 		}
+		// The Today and Board screens a WordPress login may open here: buttons on a device not set up; on a set-up device
+		// with nobody unlocked the keypad shows (no buttons), and the address #today / #board still opens them.
+		if ( $state['wpLogin'] ) {
+			$state['screens'] = Screens::listed();
+		}
 
 		// A device that is not enrolled is told nothing more — not even how
 		// many digits a PIN has — and costs no query.
@@ -504,11 +514,12 @@ class App {
 		$state['session'] = self::session_public( $ctx['session'], $now );
 		$state['home']    = $desk['available'] ? self::home() : null;
 		$state['links']   = self::home_links();
+		$state['screens'] = Screens::listed(); // Today and Board, one tap from home (the full screens; links per the mark).
 
 		if ( $desk['available'] && null === $state['home'] ) {
 			$state['frontDesk'] = array(
 				'available' => false,
-				'reason'    => __( 'The Clean Room tables are missing — deactivate and reactivate the plugin.', 'fishotel-misc-plugin' ),
+				'reason'    => __( 'The Systems tables are missing — deactivate and reactivate the plugin.', 'fishotel-misc-plugin' ),
 			);
 		}
 
@@ -1011,7 +1022,7 @@ class App {
 			'retry'         => __( 'Retry', 'fishotel-misc-plugin' ),
 			'error'         => __( 'Something went wrong. Try again.', 'fishotel-misc-plugin' ),
 			'noFrontDesk'   => __( 'There are no tank screens to open.', 'fishotel-misc-plugin' ),
-			'noTanks'       => __( 'No buildings or tanks yet. The layout is set under FisHotel Tools → Clean Room → Settings.', 'fishotel-misc-plugin' ),
+			'noTanks'       => __( 'No buildings or tanks yet. The layout is set under FisHotel Tools → Systems → Settings.', 'fishotel-misc-plugin' ),
 			'notSaved'      => __( 'MAY NOT BE SAVED', 'fishotel-misc-plugin' ),
 			'notSavedWhy'   => __( 'No answer came back — the connection may be down — so it may not have been saved. What you entered is still here. Retry sends the same entry again; it is written once.', 'fishotel-misc-plugin' ),
 			'notSavedServer' => __( 'The site had a problem and may not have saved it. What you entered is still here. Retry sends the same entry again; it is written once.', 'fishotel-misc-plugin' ),
@@ -1032,6 +1043,33 @@ class App {
 			'waterAll'      => __( 'Full list for today ›', 'fishotel-misc-plugin' ),
 			/* translators: %s: the person whose entry is waiting */
 			'sessionEndedSave' => __( 'Locked before it was saved. %s: enter your PIN and it is saved.', 'fishotel-misc-plugin' ),
+			// The Today and Board screens.
+			'today'         => __( 'Today', 'fishotel-misc-plugin' ),
+			'board'         => __( 'Board', 'fishotel-misc-plugin' ),
+			'refresh'       => __( 'Refresh', 'fishotel-misc-plugin' ),
+			'home'          => __( 'Home', 'fishotel-misc-plugin' ),
+			'allAreas'      => __( 'All', 'fishotel-misc-plugin' ),
+			'loading'       => __( 'Loading…', 'fishotel-misc-plugin' ),
+			'screenOff'     => __( 'This screen is not switched on.', 'fishotel-misc-plugin' ),
+			'pullToday'     => __( 'Pull today', 'fishotel-misc-plugin' ),
+			'openList'      => __( 'Open the list', 'fishotel-misc-plugin' ),
+			'shipsToday'    => __( 'ships today', 'fishotel-misc-plugin' ),
+			'needsAttention' => __( 'Needs attention', 'fishotel-misc-plugin' ),
+			'allClear'      => __( 'Nothing needs attention for this date.', 'fishotel-misc-plugin' ),
+			'customerNote'  => __( 'note', 'fishotel-misc-plugin' ),
+			/* translators: %d: dry goods in the box */
+			'dryGoods'      => __( '+%d dry', 'fishotel-misc-plugin' ),
+			/* translators: %d: fish in the order */
+			'fishN'         => __( '%d fish', 'fishotel-misc-plugin' ),
+			/* translators: %s: the source order numbers, joined with ", #" */
+			'combinedFrom'  => __( 'combined: #%s', 'fishotel-misc-plugin' ),
+			'combinedNone'  => __( 'combined box — no live source orders', 'fishotel-misc-plugin' ),
+			'invoiceOpen'   => __( 'no invoice', 'fishotel-misc-plugin' ),
+			'trackingOpen'  => __( 'no tracking', 'fishotel-misc-plugin' ),
+			'tagsMean'      => __( 'What the tags mean', 'fishotel-misc-plugin' ),
+			'noTanksArea'   => __( 'Nothing set up here.', 'fishotel-misc-plugin' ),
+			'offlineTank'   => __( 'offline', 'fishotel-misc-plugin' ),
+			'needsId'       => __( 'needs identifying', 'fishotel-misc-plugin' ),
 		);
 	}
 }

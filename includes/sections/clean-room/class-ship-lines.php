@@ -439,6 +439,7 @@ class Ship_Lines {
 					'line_status' => '',
 					'size_slug'   => '',
 					'size_label'  => '',
+					'one_size'    => false,
 				);
 			}
 			$mine = $facts[ $item_id ];
@@ -489,7 +490,11 @@ class Ship_Lines {
 	 * What an order item knows about its fish.
 	 *
 	 * @param object $item Order item.
-	 * @return array{categories: string[], title: string, line_status: string, size_slug: string, size_label: string}
+	 * one_size: the product is a simple one (WooCommerce type "simple": no
+	 * sizes to choose from) — Sold_Line::exact() then needs no size to be
+	 * sure of the fish.
+	 *
+	 * @return array{categories: string[], title: string, line_status: string, size_slug: string, size_label: string, one_size: bool}
 	 */
 	public static function item_facts( $item ) {
 		$out = array(
@@ -498,6 +503,7 @@ class Ship_Lines {
 			'line_status' => '',
 			'size_slug'   => '',
 			'size_label'  => '',
+			'one_size'    => false,
 		);
 
 		try {
@@ -510,6 +516,7 @@ class Ship_Lines {
 			if ( is_object( $product ) ) {
 				$out['categories'] = \FisHotel\Misc\Sections\Today\Collector::product_category_slugs( $product );
 				$out['title']      = self::product_title( $product );
+				$out['one_size']   = method_exists( $product, 'get_type' ) && 'simple' === (string) $product->get_type();
 			}
 
 			// The size: what the line was bought as (WooCommerce keeps the chosen size on the item), else

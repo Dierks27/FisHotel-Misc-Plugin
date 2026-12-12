@@ -166,7 +166,7 @@ class Cron {
 		$parts  = array();
 
 		if ( empty( $follow['available'] ) ) {
-			$parts[] = __( 'the Clean Room is off, so no state followed a fish', 'fishotel-misc-plugin' );
+			$parts[] = __( 'Systems is off, so no state followed a fish', 'fishotel-misc-plugin' );
 		} else {
 			/* translators: %d: requests */
 			$parts[] = sprintf( _n( '%d request moved with its fish', '%d requests moved with their fish', $moved, 'fishotel-misc-plugin' ), $moved );

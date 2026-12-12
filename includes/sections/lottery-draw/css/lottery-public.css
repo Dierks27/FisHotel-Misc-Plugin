@@ -275,3 +275,130 @@
 	margin: 0 0 16px;
 	font-size: 0.95em;
 }
+
+/* --- Draw checker ([fishotel_draw_check]) ------------------------- */
+
+.fh-draw-check-field {
+	margin: 0 0 14px;
+}
+
+.fh-draw-check-field label {
+	display: block;
+	font-weight: 700;
+	margin-bottom: 4px;
+}
+
+.fh-draw-check-field .fh-draw-note {
+	display: block;
+	margin-top: 4px;
+}
+
+.fh-draw-check-inline {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+}
+
+.fh-draw-check-inline label {
+	display: inline;
+	margin: 0;
+}
+
+.fh-draw-check-input {
+	width: 100%;
+	box-sizing: border-box;
+	font: inherit;
+	padding: 8px 10px;
+	border: 1px solid rgba(127, 127, 127, 0.5);
+	border-radius: 6px;
+	background: transparent;
+	color: inherit;
+}
+
+textarea.fh-draw-check-input,
+.fh-draw-check-post {
+	font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+.fh-draw-check-number {
+	width: 6em;
+}
+
+.fh-draw-check-seedrow {
+	display: flex;
+	gap: 8px;
+	margin: 4px 0 6px;
+}
+
+.fh-draw-check-seedrow .fh-draw-seed {
+	margin: 0;
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+.fh-draw-check-button {
+	font: inherit;
+	padding: 8px 14px;
+	border-radius: 6px;
+	border: 1px solid rgba(127, 127, 127, 0.5);
+	background: transparent;
+	color: inherit;
+	cursor: pointer;
+	white-space: nowrap;
+}
+
+.fh-draw-check-button:hover,
+.fh-draw-check-button:focus {
+	border-color: currentColor;
+}
+
+.fh-draw-check-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	margin: 14px 0 8px;
+}
+
+.fh-draw-check-post {
+	width: 100%;
+	box-sizing: border-box;
+	font-size: 0.85em;
+	padding: 8px 10px;
+	border: 1px solid rgba(127, 127, 127, 0.35);
+	border-radius: 6px;
+	background: transparent;
+	color: inherit;
+}
+
+.fh-draw-check .fh-draw-winners {
+	counter-reset: fh-draw-winner;
+	margin-bottom: 6px;
+}
+
+.fh-draw-check .fh-draw-winners li::before {
+	counter-increment: fh-draw-winner;
+	content: counter(fh-draw-winner) ". ";
+	opacity: 0.7;
+}
+
+/* Kept hidden even where a class sets display (the actions row is flex). */
+.fh-draw-check [hidden] {
+	display: none !important;
+}
+
+/* The short spoken line: read out by screen readers, not shown. */
+.fh-draw-check-live {
+	position: absolute !important;
+	width: 1px;
+	height: 1px;
+	margin: -1px;
+	padding: 0;
+	overflow: hidden;
+	clip: rect(0 0 0 0);
+	white-space: nowrap;
+	border: 0;
+}
+
+.fh-draw-check-long {
+	margin: 0 0 8px;
+}

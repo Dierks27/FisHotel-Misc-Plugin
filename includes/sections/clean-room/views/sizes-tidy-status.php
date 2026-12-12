@@ -65,7 +65,7 @@ $fh_runs = $status['runs'];
 <?php if ( $status['retiring'] || $status['waiting'] ) : ?>
 	<div class="fh-tidy__box">
 		<h3 class="fh-cr-h3"><?php esc_html_e( 'Sizes on their way out', 'fishotel-misc-plugin' ); ?></h3>
-		<p class="fh-cr-sub"><?php esc_html_e( 'Still in the shop because something still uses them. They are no longer offered when you pick a size in the Clean Room.', 'fishotel-misc-plugin' ); ?></p>
+		<p class="fh-cr-sub"><?php esc_html_e( 'Still in the shop because something still uses them. They are no longer offered when you pick a size in Systems.', 'fishotel-misc-plugin' ); ?></p>
 		<ul class="fh-tidy__list">
 			<?php foreach ( $status['retiring'] as $fh_size ) : ?>
 				<li>

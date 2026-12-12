@@ -280,6 +280,14 @@ if ( function_exists( 'fishotel_cleanroom_line_tanks' ) && method_exists( Clean_
 	}
 	$fh_memo->setValue( null, array( 'summary' => array( 'already' => 'read' ) ) );
 	check_same( 'the day\'s count asked twice in one request: the first answer, nothing read again', array( 'already' => 'read' ), Clean_Room::todo_summary() );
+	// line_tanks_reset() forgets the room it read as well, so the next count reads the room again.
+	$fh_room = new \ReflectionProperty( Clean_Room::class, 'today_room' );
+	if ( PHP_VERSION_ID < 80100 ) {
+		$fh_room->setAccessible( true );
+	}
+	$fh_room->setValue( null, array( 'read' => 'before the reset' ) );
+	Clean_Room::line_tanks_reset();
+	check_same( 'line_tanks_reset(): the stored room and the stored count are both forgotten (the next count reads the room again)', array( null, array() ), array( $fh_room->getValue(), $fh_memo->getValue() ) );
 	Clean_Room::line_tanks_reset();
 	$booted->setValue( null, $was_booted );
 	unset( $GLOBALS['fh_options']['fishotel_cleanroom_settings'] );
@@ -328,8 +336,8 @@ if ( method_exists( Reserve::class, 'pull_count' ) ) {
 	$fh_gone = $pull;
 	$fh_gone['unknown'][] = array( 'order_id' => 1252, 'qty' => 2, 'shipped' => true );
 	check_same( 'a fish with no known tank that has already shipped is not counted as one to find', 1, Reserve::pull_count( $fh_gone )['unknown'] );
-	check_same( 'the fish with no known tank: says what to do', '1 fish has no known tank. Open the pull list and, under "It is in a tank already", pick its tank.', Reserve::pull_unknown_text( Reserve::pull_count( $pull ) ) );
-	check_same( '… two of them', '2 fish have no known tank. Open the pull list and, under "It is in a tank already", pick their tanks.', Reserve::pull_unknown_text( array( 'unknown' => 2 ) ) );
+	check_same( 'the fish with no known tank: says what to do', '1 fish has no known tank. Open the list and, under "It is in a tank already", pick its tank.', Reserve::pull_unknown_text( Reserve::pull_count( $pull ) ) );
+	check_same( '… two of them', '2 fish have no known tank. Open the list and, under "It is in a tank already", pick their tanks.', Reserve::pull_unknown_text( array( 'unknown' => 2 ) ) );
 	check_same( '… none: nothing said', '', Reserve::pull_unknown_text( array( 'unknown' => 0 ) ) );
 }
 
@@ -437,15 +445,18 @@ function fh_render_todo( array $list ) {
 fh_fresh();
 $list = Front_Desk::todo_screen( $store->room( $today, $settings, $protocols )['todo'] );
 $html = fh_render_todo( $list );
-$pull_at = strpos( $html, '<h2>Pull today</h2>' );
+$pull_at = strpos( $html, '<h2>Pull today (fish that ship today)</h2>' );
 $top_at  = strpos( $html, 'fh-cr-todo-top' );
 $tabs_at = strpos( $html, 'fh-cr-tabs' );
 check( 'the To do tab has Pull today', false !== $pull_at );
 check( '… as its first block: above the count of things to do and every water system', false !== $pull_at && false !== $top_at && $pull_at < $top_at, 'pull at ' . var_export( $pull_at, true ) . ', count at ' . var_export( $top_at, true ) );
 check( '… under the tabs', false !== $tabs_at && false !== $pull_at && $tabs_at < $pull_at );
-check_same( '… once', 1, substr_count( $html, '<h2>Pull today</h2>' ) );
+check_same( '… once', 1, substr_count( $html, '<h2>Pull today (fish that ship today)</h2>' ) );
 check_contains( '… with the anchor the Today button opens', 'id="fh-pull-today"', $html );
-check_contains( '… its words and buttons as they were', 'Pulled from a different tank', $html );
+check( '… named Pull today, as on the Today page and the phone — never "Take out today"', false === stripos( $html, 'Take out today' ) );
+check_same( 'the phone\'s To do tab names the same list Pull today', 'Pull today', Front_Desk::i18n()['pullToday'] );
+check( '… and its fallback words say Pull today too', false !== strpos( (string) file_get_contents( FISHOTEL_MISC_PATH . 'includes/sections/clean-room/js/front-desk.js' ), "t('pullToday', 'Pull today')" ) );
+check_contains( '… its words and buttons as they were (0.46.30\'s words)', 'Taken from a different tank', $html );
 check_contains( '… its rows as they were', '2 × Test Tang Medium (#1301)', $html );
 
 // A day with nothing to pull: where it always was (after the count), with its own words.
@@ -454,7 +465,7 @@ $o2->set_status( 'cancelled' );
 fh_fresh();
 $list    = Front_Desk::todo_screen( $store->room( $today, $settings, $protocols )['todo'] );
 $html    = fh_render_todo( $list );
-$pull_at = strpos( $html, '<h2>Pull today</h2>' );
+$pull_at = strpos( $html, '<h2>Pull today (fish that ship today)</h2>' );
 $top_at  = strpos( $html, 'fh-cr-todo-top' );
 check( 'a day with nothing to pull: not moved up — the count of things to do comes first', false === $pull_at || ( false !== $top_at && $top_at < $pull_at ) );
 

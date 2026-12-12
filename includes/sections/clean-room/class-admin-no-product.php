@@ -764,7 +764,7 @@ class Admin_No_Product {
 			check_ajax_referer( Admin::NONCE_AJAX, 'nonce' ); // The draft's own nonce is checked in draft_request().
 		}
 		if ( ! Store::tables_exist() ) {
-			wp_send_json_error( array( 'message' => __( 'The Clean Room tables do not exist. Deactivate and reactivate the plugin to create them.', 'fishotel-misc-plugin' ) ), 500 );
+			wp_send_json_error( array( 'message' => __( 'The Systems tables do not exist. Deactivate and reactivate the plugin to create them.', 'fishotel-misc-plugin' ) ), 500 );
 		}
 
 		$store    = new Store();

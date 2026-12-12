@@ -770,12 +770,12 @@ class Identify {
 			$stays = count( (array) $out['stays'] );
 			if ( $stays > 0 ) {
 				/* translators: %d: stays */
-				$parts[] = sprintf( _n( '%d stay follows', '%d stays follow', $stays, 'fishotel-misc-plugin' ), $stays );
+				$parts[] = sprintf( _n( '%d group is corrected with it', '%d groups are corrected with it', $stays, 'fishotel-misc-plugin' ), $stays );
 			}
 		} elseif ( 'followed' === $out['line'] ) {
 			$parts[] = __( 'the fish order line follows', 'fishotel-misc-plugin' );
 		} elseif ( 'part' === $out['line'] ) {
-			$parts[] = __( 'its fish order line keeps its name: the group was split and another stay of that line is a different fish — correct that one too, or the whole line on its fish order', 'fishotel-misc-plugin' );
+			$parts[] = __( 'its fish order line keeps its name: the group was split and another group of that line is a different fish — correct that one too, or the whole line on its fish order', 'fishotel-misc-plugin' );
 		}
 		if ( null !== $out['label'] ) {
 			/* translators: %s: what the supplier's label called the fish */

@@ -38,7 +38,9 @@
  * API has no "which orders contain this product" query:
  * order_ids_for_products() and order_ids_for_invoice_title(). Those
  * tables hold the order lines with HPOS on or off; the orders themselves
- * are then read through wc_get_order() by the Shop.
+ * are then read through wc_get_order() by the Shop. One read joins the
+ * posts table: stay_holds() (for the Clean Room) counts an invoice only
+ * while its product is published.
  *
  * Every method is wrapped: before the tables exist, or on a database
  * error, a read answers an empty list (or null where "unknown" must not
@@ -498,6 +500,90 @@ class Store {
 		}
 	}
 
+	/**
+	 * The lock of an invoice's "put its fish back for sale" (Relist): a
+	 * lock of its own, so it can be taken while the invoice's lock is held
+	 * (a Trash in this section runs WordPress's trash hooks inside it).
+	 * Without waiting: of two answers sent at the same moment (two tabs)
+	 * exactly one runs.
+	 *
+	 * @param int $id Invoice id.
+	 * @return bool
+	 */
+	public function lock_relist( $id ) {
+		if ( (int) $id <= 0 || ! self::ready() ) {
+			return false;
+		}
+
+		global $wpdb;
+		try {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- a named lock, not a table.
+			$got = $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s, 0)', 'r' . self::lock_name( $id ) ) );
+		} catch ( \Throwable $e ) {
+			return false;
+		}
+
+		return '1' === (string) $got;
+	}
+
+	/**
+	 * Give the relist lock back.
+	 *
+	 * @param int $id Invoice id.
+	 */
+	public function unlock_relist( $id ) {
+		if ( (int) $id <= 0 || ! self::ready() ) {
+			return;
+		}
+
+		global $wpdb;
+		try {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- a named lock, not a table.
+			$wpdb->get_var( $wpdb->prepare( 'SELECT RELEASE_LOCK(%s)', 'r' . self::lock_name( $id ) ) );
+		} catch ( \Throwable $e ) {
+			unset( $e );
+		}
+	}
+
+	/**
+	 * Take the lock of the relist memory (Relist::save()), waiting up to a
+	 * few seconds for another answer to finish writing it.
+	 *
+	 * @return bool
+	 */
+	public function lock_relist_memory() {
+		if ( ! self::ready() ) {
+			return false;
+		}
+
+		global $wpdb;
+		try {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- a named lock, not a table.
+			$got = $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s, 5)', 'm' . self::lock_name( 0 ) ) );
+		} catch ( \Throwable $e ) {
+			return false;
+		}
+
+		return '1' === (string) $got;
+	}
+
+	/**
+	 * Give the relist memory's lock back.
+	 */
+	public function unlock_relist_memory() {
+		if ( ! self::ready() ) {
+			return;
+		}
+
+		global $wpdb;
+		try {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- a named lock, not a table.
+			$wpdb->get_var( $wpdb->prepare( 'SELECT RELEASE_LOCK(%s)', 'm' . self::lock_name( 0 ) ) );
+		} catch ( \Throwable $e ) {
+			unset( $e );
+		}
+	}
+
 	/* ============================================================== */
 	/*  Invoices: reads                                                */
 	/* ============================================================== */
@@ -817,6 +903,80 @@ class Store {
 			$out[ (int) $row['stay_id'] ] = (int) $row['qty'];
 		}
 		return $out;
+	}
+
+	/**
+	 * The fish of some tank groups that wait on an invoice a customer can
+	 * pay — what the Clean Room counts as "held for an invoice, not paid
+	 * yet". The same lookup as stay_reservations() (fish lines of these
+	 * groups), narrowed to invoices that are PUBLISHED (not a draft, not
+	 * paid, not withdrawn, not in the Trash) and whose product is published
+	 * in the shop, so a product put in the Trash by hand frees its fish at
+	 * once. A paid invoice drops out the moment its order is paid (Sync);
+	 * one whose order is cancelled or failed is published again, and so
+	 * counts again. There is no expiry.
+	 *
+	 * @param int[] $stay_ids Tank group (Clean Room stay) ids.
+	 * @return array[] One row per group and invoice: stay_id, invoice_id, qty, who (the customer's
+	 *                 name, else the handle), customer_id and email (whose invoice it is: staff code only),
+	 *                 date (site date it was published, Y-m-d or ''), url (its page here).
+	 */
+	public function stay_holds( array $stay_ids ) {
+		$ids = self::ids( $stay_ids );
+		if ( ! $ids ) {
+			return array();
+		}
+
+		global $wpdb;
+		$posts = isset( $wpdb->posts ) ? (string) $wpdb->posts : (string) $wpdb->prefix . 'posts';
+
+		$rows = $this->rows(
+			'SELECT l.stay_id, l.invoice_id, SUM(l.qty) AS qty, i.customer_name, i.customer_id, i.customer_email, i.handle, i.published_at FROM ' . self::table( 'invoice_lines' ) . ' l INNER JOIN ' . self::table( 'invoices' ) . ' i ON i.id = l.invoice_id INNER JOIN ' . $posts . " p ON p.ID = i.product_id WHERE l.kind = 'fish' AND l.stay_id IN (" . implode( ',', array_fill( 0, count( $ids ), '%d' ) ) . ") AND i.state = 'published' AND p.post_status = 'publish' GROUP BY l.stay_id, l.invoice_id ORDER BY l.invoice_id ASC",
+			$ids
+		);
+
+		$out = array();
+		foreach ( $rows ? $rows : array() as $row ) {
+			$name  = trim( (string) ( isset( $row['customer_name'] ) ? $row['customer_name'] : '' ) );
+			$out[] = array(
+				'stay_id'    => (int) $row['stay_id'],
+				'invoice_id' => (int) $row['invoice_id'],
+				'qty'        => (int) $row['qty'],
+				'who'        => '' !== $name ? $name : (string) ( isset( $row['handle'] ) ? $row['handle'] : '' ),
+				// Whose invoice it is, for staff code only (Systems tells Requests "held for this same customer").
+				'customer_id' => ! empty( $row['customer_id'] ) ? (int) $row['customer_id'] : 0,
+				'email'       => strtolower( trim( (string) ( isset( $row['customer_email'] ) ? $row['customer_email'] : '' ) ) ),
+				'date'       => self::site_date( isset( $row['published_at'] ) ? (string) $row['published_at'] : '' ),
+				'url'        => add_query_arg(
+					array(
+						'page' => Invoices::MENU_SLUG,
+						'view' => 'invoice',
+						'id'   => (int) $row['invoice_id'],
+					),
+					admin_url( 'admin.php' )
+				),
+			);
+		}
+		return $out;
+	}
+
+	/**
+	 * A stored UTC moment as the site's date (Y-m-d), '' when there is none.
+	 *
+	 * @param string $utc 'Y-m-d H:i:s' in UTC.
+	 * @return string
+	 */
+	private static function site_date( $utc ) {
+		if ( ! preg_match( '/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/', (string) $utc ) ) {
+			return '';
+		}
+		try {
+			$at = new \DateTime( (string) $utc, new \DateTimeZone( 'UTC' ) );
+			$at->setTimezone( Invoices::timezone() );
+			return $at->format( 'Y-m-d' );
+		} catch ( \Throwable $e ) {
+			return '';
+		}
 	}
 
 	/* ============================================================== */

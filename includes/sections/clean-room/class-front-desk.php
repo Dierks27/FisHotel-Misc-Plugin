@@ -271,7 +271,7 @@ class Front_Desk {
 			'reserveTitle' => __( 'Reserve by hand', 'fishotel-misc-plugin' ),
 			'reserveWho'   => __( 'For whom? A customer of the shop (name or e-mail) — or type any name', 'fishotel-misc-plugin' ),
 			'reserveNote'  => __( 'Note (optional), e.g. paying Friday', 'fishotel-misc-plugin' ),
-			'reserveHint'  => __( 'Held fish stay in the tank and are not ready for anybody else until you release them. A customer\'s own order takes them by itself.', 'fishotel-misc-plugin' ),
+			'reserveHint'  => __( 'Held fish stay in the tank and are not for sale to anybody else until you press End hold. The customer\'s own paid order takes them by itself.', 'fishotel-misc-plugin' ),
 			'readyOf'      => __( 'of %d ready', 'fishotel-misc-plugin' ),
 			'holdHowMany'  => __( 'How many (%d ready)', 'fishotel-misc-plugin' ),
 			'holdAccount'  => __( 'Tied to the customer account of %s — their own paid order takes these fish.', 'fishotel-misc-plugin' ),
@@ -279,10 +279,10 @@ class Front_Desk {
 			'holdShipped'  => __( 'These were held for %s (the hold goes down by them)', 'fishotel-misc-plugin' ),
 			'reservedBadge' => __( 'reserved', 'fishotel-misc-plugin' ),
 			'heldByHand'   => __( 'Held by hand', 'fishotel-misc-plugin' ),
-			'release'      => __( 'Release', 'fishotel-misc-plugin' ),
+			'release'      => __( 'End hold', 'fishotel-misc-plugin' ),
 			'customerAcct' => __( 'customer', 'fishotel-misc-plugin' ),
 			'moveReserved' => __( '%d not reserved: they move without touching an order or a hold; the reserved fish stay with this group if only part of it moves (fish held by hand cannot be moved off in part — move the whole group, its hold goes along).', 'fishotel-misc-plugin' ),
-			'cleared'     => __( 'Cleared', 'fishotel-misc-plugin' ),
+			'cleared'     => __( 'Finished QT', 'fishotel-misc-plugin' ),
 			'note'        => __( 'Note', 'fishotel-misc-plugin' ),
 			'mic'         => __( 'Mic', 'fishotel-misc-plugin' ),
 			'copper'      => __( 'Copper', 'fishotel-misc-plugin' ),
@@ -334,27 +334,27 @@ class Front_Desk {
 			'sharesWater' => __( 'shares water with', 'fishotel-misc-plugin' ),
 			'ownWater'    => __( 'its own water', 'fishotel-misc-plugin' ),
 			'day'         => __( 'day %d', 'fishotel-misc-plugin' ),
-			'inSince'     => __( 'in since %s', 'fishotel-misc-plugin' ),
-			'readyOn'     => __( 'on sale %s', 'fishotel-misc-plugin' ),
-			'noSaleDate'  => __( 'Sale date not set', 'fishotel-misc-plugin' ),
+			'inSince'     => __( 'Received %s', 'fishotel-misc-plugin' ),
+			'readyOn'     => __( 'ready %s', 'fishotel-misc-plugin' ),
+			'noSaleDate'  => __( 'No Ready to ship day set yet', 'fishotel-misc-plugin' ),
 			'suggestedOn' => __( 'suggested %s', 'fishotel-misc-plugin' ),
-			'stillInSpa'  => __( 'still in the Spa', 'fishotel-misc-plugin' ),
-			'saleOwn'     => __( 'own date', 'fishotel-misc-plugin' ),
-			'saleBatch'   => __( 'from the batch', 'fishotel-misc-plugin' ),
-			'clearedOn'   => __( 'cleared %s', 'fishotel-misc-plugin' ),
+			'stillInSpa'  => __( 'Ready to ship day passed, still in the Spa', 'fishotel-misc-plugin' ),
+			'saleOwn'     => __( 'this group\'s own date', 'fishotel-misc-plugin' ),
+			'saleBatch'   => __( 'from its fish order', 'fishotel-misc-plugin' ),
+			'clearedOn'   => __( 'Finished QT %s', 'fishotel-misc-plugin' ),
 			'live'        => __( 'live', 'fishotel-misc-plugin' ),
 			'pickTank'    => __( 'Pick a tank', 'fishotel-misc-plugin' ),
 			'spaTank'     => __( 'Check in to which Spa tank?', 'fishotel-misc-plugin' ),
 			'allTanks'    => __( 'All tanks', 'fishotel-misc-plugin' ),
-			'board'       => __( 'Room board', 'fishotel-misc-plugin' ),
-			'qtHere'      => __( 'QT', 'fishotel-misc-plugin' ),
+			'board'       => __( 'Systems board', 'fishotel-misc-plugin' ),
+			'qtHere'      => __( 'in QT', 'fishotel-misc-plugin' ),
 			'comingSoon'  => __( 'coming soon', 'fishotel-misc-plugin' ),
 			'here'        => __( 'here', 'fishotel-misc-plugin' ),
 			'emptyTank'   => __( 'empty', 'fishotel-misc-plugin' ),
-			'noTables'    => __( 'The Clean Room tables are missing — deactivate and reactivate the plugin.', 'fishotel-misc-plugin' ),
+			'noTables'    => __( 'The Systems tables are missing — deactivate and reactivate the plugin.', 'fishotel-misc-plugin' ),
 			'today'       => __( 'Today', 'fishotel-misc-plugin' ),
 			'todayDone'   => __( 'All done for today', 'fishotel-misc-plugin' ),
-			'doa'         => __( 'DOA', 'fishotel-misc-plugin' ),
+			'doa'         => __( 'Dead on arrival', 'fishotel-misc-plugin' ),
 			'disease'     => __( 'Disease', 'fishotel-misc-plugin' ),
 			'jumped'      => __( 'Jumped', 'fishotel-misc-plugin' ),
 			'unknown'     => __( 'Unknown', 'fishotel-misc-plugin' ),
@@ -362,18 +362,18 @@ class Front_Desk {
 			'refresh'     => __( 'Refresh', 'fishotel-misc-plugin' ),
 			'copperLast'  => __( 'Cu %s', 'fishotel-misc-plugin' ),
 			'copperNone'  => __( 'no copper reading yet', 'fishotel-misc-plugin' ),
-			'copperLow'   => __( 'below the floor', 'fishotel-misc-plugin' ),
+			'copperLow'   => __( 'too low', 'fishotel-misc-plugin' ),
 			'copperHint'  => __( 'Reading (target %s, hold at %s or higher)', 'fishotel-misc-plugin' ),
 			'ago'         => __( '%s ago', 'fishotel-misc-plugin' ),
-			'clearedDate' => __( 'Cleared date', 'fishotel-misc-plugin' ),
-			'checkinDate' => __( 'Check-in date', 'fishotel-misc-plugin' ),
-			'readyDate'   => __( 'Sale date (this group)', 'fishotel-misc-plugin' ),
-			'readyBatch'  => __( 'Empty = the batch date (%s).', 'fishotel-misc-plugin' ),
+			'clearedDate' => __( 'Finished QT on', 'fishotel-misc-plugin' ),
+			'checkinDate' => __( 'Received on', 'fishotel-misc-plugin' ),
+			'readyDate'   => __( 'Ready to ship on (this group)', 'fishotel-misc-plugin' ),
+			'readyBatch'  => __( 'Empty = its fish order\'s Ready to ship day (%s).', 'fishotel-misc-plugin' ),
 			/* translators: %s: the batch's sale date */
-			'useBatchDate' => __( 'Use the batch date (%s)', 'fishotel-misc-plugin' ),
+			'useBatchDate' => __( 'Use the fish order\'s date (%s)', 'fishotel-misc-plugin' ),
 			'noOwnDate'   => __( 'No date', 'fishotel-misc-plugin' ),
-			'readyNone'   => __( 'Empty = no sale date: the batch has none yet (set it on its fish order: Clean Room → Fish orders).', 'fishotel-misc-plugin' ),
-			'unsetDate'   => __( 'Not cleared', 'fishotel-misc-plugin' ),
+			'readyNone'   => __( 'Empty = no Ready to ship day: its fish order has none yet (set it on the fish order: Systems → Fish orders → "Ready to ship").', 'fishotel-misc-plugin' ),
+			'unsetDate'   => __( 'Still in QT', 'fishotel-misc-plugin' ),
 			'dates'       => __( 'Dates', 'fishotel-misc-plugin' ),
 			'tankNote'    => __( 'Tank note', 'fishotel-misc-plugin' ),
 			'forFish'     => __( 'For one fish group', 'fishotel-misc-plugin' ),
@@ -381,7 +381,7 @@ class Front_Desk {
 			'todayToDo'   => __( 'Today · %d to do', 'fishotel-misc-plugin' ),
 			'todayNone'   => __( 'Today · all done', 'fishotel-misc-plugin' ),
 			'noFeeding'   => __( 'no feeding', 'fishotel-misc-plugin' ),
-			'cuLow'       => __( 'Cu low', 'fishotel-misc-plugin' ),
+			'cuLow'       => __( 'copper low', 'fishotel-misc-plugin' ),
 			'copperDosed' => __( 'dosed since — test again tomorrow', 'fishotel-misc-plugin' ),
 			'whyMove'     => __( 'Why? (optional)', 'fishotel-misc-plugin' ),
 			'clearBuilding' => __( 'Clear building', 'fishotel-misc-plugin' ),
@@ -415,7 +415,7 @@ class Front_Desk {
 			'onlyReading' => __( 'Save logs the copper reading %s (once) — there is nothing to add.', 'fishotel-misc-plugin' ),
 			'dosedToday'  => __( 'Already logged today: %1$s, at %2$s.', 'fishotel-misc-plugin' ),
 			'dosedAfter'  => __( 'That went in after the reading — read the level again before adding more.', 'fishotel-misc-plugin' ),
-			'noMeds'      => __( 'No medication is offered — add or bring one back in Settings → Medications (Room board).', 'fishotel-misc-plugin' ),
+			'noMeds'      => __( 'No medication is offered — add or bring one back in Systems → Settings → Medications.', 'fishotel-misc-plugin' ),
 			'calculator'  => __( 'Calculator', 'fishotel-misc-plugin' ),
 			'calcHint'    => __( 'Any water — a bucket, a tub, a tank that is not set up. Nothing is saved.', 'fishotel-misc-plugin' ),
 			'gallons'     => __( 'Gallons', 'fishotel-misc-plugin' ),
@@ -436,20 +436,20 @@ class Front_Desk {
 			'existingAdd'    => __( 'Add fish already here', 'fishotel-misc-plugin' ),
 			'existingShort'  => __( 'Already here', 'fishotel-misc-plugin' ),
 			/* translators: %d: tank number */
-			'existingSub'    => __( 'Fish that are already in Tank %d — straight in, no Spa step. Anything not known stays Unknown.', 'fishotel-misc-plugin' ),
-			'arrivedOn'      => __( 'Arrived on', 'fishotel-misc-plugin' ),
-			'clearedOnQ'     => __( 'Cleared on', 'fishotel-misc-plugin' ),
+			'existingSub'    => __( 'Fish that are already in Tank %d — straight in, without the quarantine step in the Spa. Anything not known stays Unknown.', 'fishotel-misc-plugin' ),
+			'arrivedOn'      => __( 'Received on', 'fishotel-misc-plugin' ),
+			'clearedOnQ'     => __( 'Finished QT on', 'fishotel-misc-plugin' ),
 			'cameFrom'       => __( 'Where it came from', 'fishotel-misc-plugin' ),
 			'supplier'       => __( 'Supplier', 'fishotel-misc-plugin' ),
 			'origin'         => __( 'Origin', 'fishotel-misc-plugin' ),
 			'unknownChoice'  => __( 'Unknown', 'fishotel-misc-plugin' ),
 			'aDate'          => __( 'A date', 'fishotel-misc-plugin' ),
-			'notClearedYet'  => __( 'Not cleared yet', 'fishotel-misc-plugin' ),
-			'cleanCounts'    => __( 'A fish in a clean tank counts as cleared.', 'fishotel-misc-plugin' ),
-			'arrivedUnknown' => __( 'arrived: unknown', 'fishotel-misc-plugin' ),
-			'clearedUnknown' => __( 'cleared: unknown', 'fishotel-misc-plugin' ),
+			'notClearedYet'  => __( 'Still in QT', 'fishotel-misc-plugin' ),
+			'cleanCounts'    => __( 'A fish in a Clean Room tank counts as finished QT.', 'fishotel-misc-plugin' ),
+			'arrivedUnknown' => __( 'Received: unknown', 'fishotel-misc-plugin' ),
+			'clearedUnknown' => __( 'Finished QT: day not recorded', 'fishotel-misc-plugin' ),
 			'dayUnknown'     => __( 'day ?', 'fishotel-misc-plugin' ),
-			'treatUnknown'   => __( 'treatment day unknown — set the arrival date', 'fishotel-misc-plugin' ),
+			'treatUnknown'   => __( 'treatment day unknown — set the Received day', 'fishotel-misc-plugin' ),
 			'alreadyHere'    => __( 'added as already here', 'fishotel-misc-plugin' ),
 		);
 	}
@@ -475,9 +475,9 @@ class Front_Desk {
 			'whatForHint'        => __( 'in a few words', 'fishotel-misc-plugin' ),
 			'tempKind'           => __( 'What kind of tank?', 'fishotel-misc-plugin' ),
 			'kindQuarantine'     => __( 'Quarantine', 'fishotel-misc-plugin' ),
-			'kindQuarantineHint' => __( 'for fish still in quarantine or under treatment', 'fishotel-misc-plugin' ),
+			'kindQuarantineHint' => __( 'for fish still in QT or under treatment', 'fishotel-misc-plugin' ),
 			'kindClean'          => __( 'Clean', 'fishotel-misc-plugin' ),
-			'kindCleanHint'      => __( 'for fish that are already cleared', 'fishotel-misc-plugin' ),
+			'kindCleanHint'      => __( 'for fish that finished QT', 'fishotel-misc-plugin' ),
 			'gallons'            => __( 'Gallons', 'fishotel-misc-plugin' ),
 			'treatment'          => __( 'Treatment', 'fishotel-misc-plugin' ),
 			'noTreatment'        => __( 'No treatment, just watching', 'fishotel-misc-plugin' ),
@@ -494,7 +494,7 @@ class Front_Desk {
 			'takeDownAsk'        => __( 'Take %s down? The slot is free again; its history is kept.', 'fishotel-misc-plugin' ),
 			'takeDownFish'       => __( 'Move the fish out first — then it can be taken down.', 'fishotel-misc-plugin' ),
 			'scheduleEdit'       => __( 'Schedule', 'fishotel-misc-plugin' ),
-			'thisTankOnly'       => __( 'This tank\'s own schedule: changes here are for this tank only — the template stays as it is. Day 1 is the treatment start.', 'fishotel-misc-plugin' ),
+			'thisTankOnly'       => __( 'This tank\'s own schedule: changes here are for this tank only — the saved schedule it was copied from does not change. Day 1 is the day treatment starts.', 'fishotel-misc-plugin' ),
 			'addStep'            => __( 'Add a step', 'fishotel-misc-plugin' ),
 			'stepName'           => __( 'Step', 'fishotel-misc-plugin' ),
 			'stepDay'            => __( 'Day', 'fishotel-misc-plugin' ),
@@ -506,10 +506,10 @@ class Front_Desk {
 			'kindWater'          => __( 'water change', 'fishotel-misc-plugin' ),
 			'kindOther'          => __( 'other', 'fishotel-misc-plugin' ),
 			'hospital'           => __( 'Hospital', 'fishotel-misc-plugin' ),
-			'moveClearsHint'     => __( 'Still in quarantine: a move into the Clean Room — or into a clean temporary tank — clears the group today.', 'fishotel-misc-plugin' ),
+			'moveClearsHint'     => __( 'Still in QT: a move into the Clean Room — or into a clean temporary tank — marks the group Finished QT today.', 'fishotel-misc-plugin' ),
 			/* translators: 1: the temporary tank, 2: the group(s) */
-			'moveClearAsk'       => __( '%1$s is a CLEAN temporary tank. Moving %2$s into it clears it today — out of quarantine.', 'fishotel-misc-plugin' ),
-			'moveAndClear'       => __( 'Move and clear', 'fishotel-misc-plugin' ),
+			'moveClearAsk'       => __( '%1$s is a CLEAN temporary tank. Moving %2$s into it marks it Finished QT today.', 'fishotel-misc-plugin' ),
+			'moveAndClear'       => __( 'Move and finish QT', 'fishotel-misc-plugin' ),
 			'todayList'          => __( 'Today\'s list', 'fishotel-misc-plugin' ),
 			/* translators: %d: things left */
 			'todoLeft'           => __( '%d things left to do', 'fishotel-misc-plugin' ),
@@ -527,16 +527,16 @@ class Front_Desk {
 			/* translators: %s: "day 2 group" */
 			'forThe'             => __( 'for the %s', 'fishotel-misc-plugin' ),
 			/* translators: %s: reading */
-			'flagLow'            => __( 'Cu %s — below the floor', 'fishotel-misc-plugin' ),
+			'flagLow'            => __( 'Copper %s — too low: dose to bring it up', 'fishotel-misc-plugin' ),
 			'flagDue'            => __( 'copper reading due', 'fishotel-misc-plugin' ),
 			'flagOverdue'        => __( 'copper reading overdue', 'fishotel-misc-plugin' ),
 			'flagNone'           => __( 'no reading yet', 'fishotel-misc-plugin' ),
 			/* translators: 1: reading, 2: age */
 			'flagLast'           => __( 'last one %1$s, %2$s ago', 'fishotel-misc-plugin' ),
 			/* translators: %d: copper flags */
-			'flagsN'             => __( '%d copper flags', 'fishotel-misc-plugin' ),
+			'flagsN'             => __( '%d copper warnings', 'fishotel-misc-plugin' ),
 			/* translators: %d: copper flags (one) */
-			'flagsOne'           => __( '%d copper flag', 'fishotel-misc-plugin' ),
+			'flagsOne'           => __( '%d copper warning', 'fishotel-misc-plugin' ),
 			'copperDosedShort'   => __( 'dosed since, test again tomorrow', 'fishotel-misc-plugin' ),
 			'temporary'          => __( 'Temporary', 'fishotel-misc-plugin' ),
 			/* translators: %d: fish */
@@ -915,7 +915,8 @@ class Front_Desk {
 	 * @return array
 	 */
 	public static function occupant( array $stay, $sizes = null ) {
-		$size = Sizes::of( $stay, $sizes );
+		$size  = Sizes::of( $stay, $sizes );
+		$state = Reserve::state( $stay ); // The one rule the Board and the Stays tab read too.
 		return array(
 			'stayId'          => (int) $stay['id'],
 			'species'         => (string) $stay['species'],
@@ -927,8 +928,9 @@ class Front_Desk {
 			'qtyArrived'      => (int) $stay['qty_arrived'],
 			'day'             => $stay['day'],
 			'status'          => (string) $stay['status'],
-			'stateLabel'      => Reserve::all_reserved( $stay ) ? __( 'reserved', 'fishotel-misc-plugin' ) : (string) $stay['state_label'],
-			'badge'           => Reserve::all_reserved( $stay ) ? 'reserved' : ( ! empty( $stay['sale_ready'] ) ? 'ready' : (string) $stay['status'] ), // Every fish for sale reserved: RESERVED, never READY.
+			'stateLabel'      => Reserve::state_words( $state['shown'] )['label'], // The Board's word for the same state, true for where the fish stand.
+			'badge'           => $state['shown'], // Every fish alive reserved (orders, by hand) or on an unpaid invoice, for sale or not: never READY or FINISHED QT; never IN QT in a Clean Room tank.
+			'unrecorded'      => $state['unrecorded'] ? Reserve::unrecorded_words()['label'] : '', // FINISHED QT with no day on record: "day not recorded".
 			'checkinDate'     => (string) $stay['checkin_date'],
 			'checkinUnknown'  => ! empty( $stay['checkin_unknown'] ),
 			'clearedDate'     => $stay['cleared_date'],
@@ -940,13 +942,23 @@ class Front_Desk {
 			'batchSaleDate'   => $stay['batch_sale_date'] ?? null,
 			'saleSuggested'   => (string) ( $stay['sale_ready_suggested'] ?? '' ),
 			'saleReady'       => ! empty( $stay['sale_ready'] ),
-			'readyInSpa'      => ! empty( $stay['ready_in_spa'] ),
+			'readyInSpa'      => Reserve::late_in_spa( $stay ), // Never "still in QT" for a group standing in a Clean Room tank.
+			// ACTION NEEDED (Past_Due, worked out by the room): the tag, and one red line per day that is past due.
+			'actionLabel'     => Past_Due::is( $stay ) ? Past_Due::words()['label'] : '',
+			'pastDue'         => array_column( Past_Due::of( $stay ), 'text' ),
+			'pastDueCases'    => Past_Due::cases( $stay ),
 			'needsId'         => ! empty( $stay['needs_id'] ),
 			// Ready → Reserved → Shipped: "5 ready · 2 reserved (#1234)", and what the hand "Shipped" says.
 			'reserved'        => (int) ( $stay['reserved'] ?? 0 ),
 			'ready'           => Reserve::ready( $stay ),
 			'reservedFor'     => ! empty( $stay['reserved_orders'] ) ? '#' . implode( ', #', array_map( 'strval', (array) $stay['reserved_orders'] ) ) : '',
 			'reservedText'    => Reserve::stage_text( $stay ),
+			// Held for invoices not paid yet: "1 held for Maria Testwell's invoice (12/1/26), not paid yet" ('' when none).
+			'onInvoice'       => (int) $state['invoiced'],
+			'invoiceText'     => implode( ' · ', array_column( Reserve::invoice_texts( $stay ), 'text' ) ),
+			'invoiceTexts'    => array_column( Reserve::invoice_texts( $stay ), 'text' ), // One tag per invoice (never joined into one pill).
+			// More fish on invoices than are here (one fish on two invoices, a split, a loss): what is wrong and what to do.
+			'overText'        => Reserve::over_text( array( $stay ) ),
 			// Held by hand: who for, how long (an old one stands out), the note — each with Release.
 			'holds'           => self::holds_shown( (array) ( $stay['reserved_holds'] ?? array() ) ),
 			'soldNote'        => trim( Reserve::sold_note( max( 0, (int) ( $stay['reserved'] ?? 0 ) - Reserve::hand_total( (array) ( $stay['reserved_holds'] ?? array() ) ) ), (array) ( $stay['reserved_orders'] ?? array() ) ) . ' ' . Reserve::hand_note( (array) ( $stay['reserved_holds'] ?? array() ) ) ),
@@ -1004,7 +1016,8 @@ class Front_Desk {
 
 	/**
 	 * The destination grid: area → buildings → tanks, empty tanks first,
-	 * the current tank flagged, buildings with a stay in QT flagged. The
+	 * the current tank flagged, buildings with a group whose badge reads
+	 * IN QT flagged (a Spa word: never a building of the Clean Room). The
 	 * temporary tanks are a group of their own: each slot says what it is
 	 * called ('title'), what is set up in it ('sub'), whether it is free
 	 * and whether it is a clean tank — a move of a quarantine group into
@@ -1033,7 +1046,20 @@ class Front_Desk {
 					if ( 'offline' === $tank['status'] ) {
 						continue;
 					}
-					$in_qt += (int) ( $tank['in_qt'] ?? 0 );
+					// IN QT is a Spa word: count the groups whose badge reads IN QT where they stand (Reserve::state()), not
+					// the stored status — a group in a Clean Room tank with no Finished QT day on record reads FINISHED QT,
+					// "day not recorded", and its building is never flagged "in QT".
+					foreach ( (array) ( $tank['occupants'] ?? array() ) as $stay ) {
+						if ( ! is_array( $stay ) ) {
+							continue;
+						}
+						if ( '' === (string) ( $stay['stand_area'] ?? '' ) ) {
+							$stay['stand_area'] = (string) Temp_Tanks::effective_area( $tank );
+						}
+						if ( 'in_qt' === Reserve::state( $stay )['shown'] ) {
+							$in_qt++;
+						}
+					}
 					$slot   = Layout::is_slot( $tank );
 					$setup  = $slot && ! empty( $tank['setup'] ) ? (array) $tank['setup'] : null;
 					$list[] = array(
@@ -1178,12 +1204,12 @@ class Front_Desk {
 		$tankn = self::int( $raw, 'tank' );
 
 		if ( ! Store::tables_exist() ) {
-			wp_send_json_error( array( 'message' => __( 'The Clean Room tables are missing — deactivate and reactivate the plugin.', 'fishotel-misc-plugin' ) ), 500 );
+			wp_send_json_error( array( 'message' => __( 'The Systems tables are missing — deactivate and reactivate the plugin.', 'fishotel-misc-plugin' ) ), 500 );
 		}
 
 		if ( 'existing' === $act && ! Store::schema_current() ) {
 			// An unknown check-in needs the 1.7 tables; the upgrade runs on the next page load.
-			wp_send_json_error( array( 'message' => __( 'The Clean Room tables are being upgraded — reload the page and try again.', 'fishotel-misc-plugin' ) ), 503 );
+			wp_send_json_error( array( 'message' => __( 'The Systems tables are being upgraded — reload the page and try again.', 'fishotel-misc-plugin' ) ), 503 );
 		}
 
 		$store    = new Store();
@@ -1403,7 +1429,7 @@ class Front_Desk {
 			)
 		);
 		if ( ! $stay_id ) {
-			return array( 'error' => __( 'The stay could not be created.', 'fishotel-misc-plugin' ) );
+			return array( 'error' => __( 'The fish could not be added. Try again.', 'fishotel-misc-plugin' ) );
 		}
 
 		$written = self::write(
@@ -1417,7 +1443,7 @@ class Front_Desk {
 			)
 		);
 		if ( ! $written ) {
-			return array( 'error' => __( 'The arrival could not be recorded.', 'fishotel-misc-plugin' ) );
+			return array( 'error' => __( 'The arrival could not be recorded. Try again.', 'fishotel-misc-plugin' ) );
 		}
 
 		return array(
@@ -1520,13 +1546,13 @@ class Front_Desk {
 			$arrived = '';
 		}
 		if ( '' !== $arrived && ! $in_range( $arrived ) ) {
-			return array( 'error' => __( 'Arrived on: a date up to today — or Unknown.', 'fishotel-misc-plugin' ) . ( Replay::is_date( $arrived ) && ! Dates::in_years( $arrived ) ? ' ' . Dates::why_not( $arrived ) : '' ) );
+			return array( 'error' => __( 'Received on: a date up to today — or Unknown.', 'fishotel-misc-plugin' ) . ( Replay::is_date( $arrived ) && ! Dates::in_years( $arrived ) ? ' ' . Dates::why_not( $arrived ) : '' ) );
 		}
 
 		$cleared_unknown = false;
 		if ( $clean ) {
 			if ( 'no' === $cleared ) {
-				return array( 'error' => __( 'A fish in a clean tank counts as cleared. Give the date it was cleared, or Unknown.', 'fishotel-misc-plugin' ) );
+				return array( 'error' => __( 'A fish in a Clean Room tank counts as finished QT. Give the day it finished QT, or Unknown.', 'fishotel-misc-plugin' ) );
 			}
 			if ( '' === $cleared || 'unknown' === $cleared ) {
 				$cleared         = '';
@@ -1534,17 +1560,17 @@ class Front_Desk {
 			}
 		} else {
 			if ( 'unknown' === $cleared ) {
-				return array( 'error' => __( 'In quarantine: Not cleared yet — or the date it was cleared.', 'fishotel-misc-plugin' ) );
+				return array( 'error' => __( 'In QT: Still in QT — or the day it finished QT.', 'fishotel-misc-plugin' ) );
 			}
 			if ( 'no' === $cleared ) {
 				$cleared = '';
 			}
 		}
 		if ( '' !== $cleared && ! $in_range( $cleared ) ) {
-			return array( 'error' => __( 'Cleared on: a date up to today — or Unknown.', 'fishotel-misc-plugin' ) . ( Replay::is_date( $cleared ) && ! Dates::in_years( $cleared ) ? ' ' . Dates::why_not( $cleared ) : '' ) );
+			return array( 'error' => __( 'Finished QT on: a date up to today — or Unknown.', 'fishotel-misc-plugin' ) . ( Replay::is_date( $cleared ) && ! Dates::in_years( $cleared ) ? ' ' . Dates::why_not( $cleared ) : '' ) );
 		}
 		if ( '' !== $cleared && '' !== $arrived && strcmp( $cleared, $arrived ) < 0 ) {
-			return array( 'error' => __( 'Cleared before it arrived? Check the two dates.', 'fishotel-misc-plugin' ) );
+			return array( 'error' => __( 'Finished QT before it was received? Check the two dates.', 'fishotel-misc-plugin' ) );
 		}
 
 		$supplier = $word( 'supplier' );
@@ -1607,7 +1633,7 @@ class Front_Desk {
 			)
 		);
 		if ( ! $stay_id ) {
-			return array( 'error' => __( 'The stay could not be created.', 'fishotel-misc-plugin' ) );
+			return array( 'error' => __( 'The fish could not be added. Try again.', 'fishotel-misc-plugin' ) );
 		}
 
 		$base    = array_merge( $ctx['base'], array( 'source' => Store::SOURCE_EXISTING ) );
@@ -1628,7 +1654,7 @@ class Front_Desk {
 			$ctx['settings']
 		);
 		if ( ! $written ) {
-			return array( 'error' => __( 'The fish could not be recorded.', 'fishotel-misc-plugin' ) );
+			return array( 'error' => __( 'The fish could not be recorded. Try again.', 'fishotel-misc-plugin' ) );
 		}
 		$ids[] = $written['event_id'];
 
@@ -1654,15 +1680,15 @@ class Front_Desk {
 		$what = $fish['species'] . ( null !== $fish['size']['label'] ? ' · ' . $fish['size']['label'] : '' );
 		$bits = array(
 			/* translators: %s: date */
-			'' !== $answers['arrived'] ? sprintf( __( 'arrived %s', 'fishotel-misc-plugin' ), Dates::us( $answers['arrived'] ) ) : __( 'arrived: unknown', 'fishotel-misc-plugin' ),
+			'' !== $answers['arrived'] ? sprintf( __( 'Received %s', 'fishotel-misc-plugin' ), Dates::us( $answers['arrived'] ) ) : __( 'Received: unknown', 'fishotel-misc-plugin' ),
 		);
 		if ( '' !== $answers['cleared'] ) {
 			/* translators: %s: date */
-			$bits[] = sprintf( __( 'cleared %s', 'fishotel-misc-plugin' ), Dates::us( $answers['cleared'] ) );
+			$bits[] = sprintf( __( 'Finished QT %s', 'fishotel-misc-plugin' ), Dates::us( $answers['cleared'] ) );
 		} elseif ( $answers['cleared_unknown'] ) {
-			$bits[] = __( 'cleared: unknown', 'fishotel-misc-plugin' );
+			$bits[] = __( 'Finished QT: day not recorded', 'fishotel-misc-plugin' );
 		} else {
-			$bits[] = __( 'not cleared yet', 'fishotel-misc-plugin' );
+			$bits[] = __( 'still in QT', 'fishotel-misc-plugin' );
 		}
 
 		return array(
@@ -1742,6 +1768,8 @@ class Front_Desk {
 			return array( 'error' => sprintf( __( 'How many? 1–%d.', 'fishotel-misc-plugin' ), (int) $stay['qty_live'] ) );
 		}
 
+		// A loss: whose its fish were, and the shop's stock row, read before it is written (Loss_Stock).
+		$snap    = 'loss' === $type ? Loss_Stock::before( $ctx['store'], $ctx['settings'], $stay, $ctx['today'] ) : null;
 		$written = self::write(
 			$ctx,
 			$stay['id'],
@@ -1753,14 +1781,14 @@ class Front_Desk {
 			)
 		);
 		if ( ! $written ) {
-			return array( 'error' => __( 'That could not be recorded.', 'fishotel-misc-plugin' ) );
+			return array( 'error' => __( 'That could not be recorded. Try again.', 'fishotel-misc-plugin' ) );
 		}
 		// Shipped by hand, and they were somebody's held fish (ticked): that hold goes down by them — one step.
 		$off = 'sold' === $type && isset( $raw['hold_ids'] ) ? Reserve_Shop::hold_shipped( (int) $stay['id'], array_map( 'intval', (array) $raw['hold_ids'] ), $qty ) : 0;
 
 		if ( 'loss' === $type ) {
 			/* translators: 1: quantity, 2: species */
-			$message = sprintf( __( '%1$d × %2$s lost', 'fishotel-misc-plugin' ), $qty, $stay['species'] ) . ( '' !== $reason ? ' (' . ( 'doa' === $reason ? 'DOA' : $reason ) . ')' : '' );
+			$message = sprintf( __( '%1$d × %2$s lost', 'fishotel-misc-plugin' ), $qty, $stay['species'] ) . ( '' !== $reason ? ' (' . ( 'doa' === $reason ? __( 'dead on arrival', 'fishotel-misc-plugin' ) : $reason ) . ')' : '' );
 		} else {
 			/* translators: 1: quantity, 2: species */
 			$message = sprintf( __( '%1$d × %2$s shipped', 'fishotel-misc-plugin' ), $qty, $stay['species'] );
@@ -1777,6 +1805,13 @@ class Front_Desk {
 			// but the tank now shows fewer fish than were lost / shipped.
 			/* translators: %d: tank number */
 			$message .= ' · ' . sprintf( __( 'Tank %d now shows fewer fish than were taken out — recount it', 'fishotel-misc-plugin' ), (int) $ctx['tank']['number'] );
+		}
+		if ( $snap ) {
+			// The shop's stock (switch on), and who is now short when a promised fish died (always).
+			$stock = Loss_Stock::after_loss( $ctx['store'], $ctx['settings'], $snap, $written, $qty, (int) ( $ctx['base']['actor_id'] ?? 0 ), $ctx['today'], true );
+			foreach ( $stock['parts'] as $part ) {
+				$message .= ' · ' . $part;
+			}
 		}
 
 		return array(
@@ -1863,7 +1898,7 @@ class Front_Desk {
 			}
 			$split = $store->split_stay( $stays[0], $qty, $to, $ctx['base'], $ctx['today'], $ctx['settings'], $reason );
 			if ( ! $split ) {
-				return array( 'error' => __( 'The split could not be recorded.', 'fishotel-misc-plugin' ) );
+				return array( 'error' => __( 'The split could not be recorded. Try again.', 'fishotel-misc-plugin' ) );
 			}
 			return array(
 				/* translators: 1: quantity, 2: species, 3: destination tank number */
@@ -1899,7 +1934,7 @@ class Front_Desk {
 			}
 		}
 		if ( ! $ids ) {
-			return array( 'error' => __( 'The move could not be recorded.', 'fishotel-misc-plugin' ) );
+			return array( 'error' => __( 'The move could not be recorded. Try again.', 'fishotel-misc-plugin' ) );
 		}
 
 		/* translators: %d: number of groups */
@@ -1907,7 +1942,7 @@ class Front_Desk {
 
 		return array(
 			/* translators: 1: species or count, 2: destination tank number */
-			'message'   => sprintf( __( '%1$s moved to Tank %2$d', 'fishotel-misc-plugin' ), $what, (int) $to['number'] ) . ( $cleared ? ' · ' . __( 'cleared today', 'fishotel-misc-plugin' ) : '' ) . $why,
+			'message'   => sprintf( __( '%1$s moved to Tank %2$d', 'fishotel-misc-plugin' ), $what, (int) $to['number'] ) . ( $cleared ? ' · ' . __( 'finished QT today', 'fishotel-misc-plugin' ) : '' ) . $why,
 			'event_ids' => $ids,
 		);
 	}
@@ -1952,18 +1987,18 @@ class Front_Desk {
 			}
 		}
 		if ( ! $ids ) {
-			return array( 'error' => __( 'The clearing could not be recorded.', 'fishotel-misc-plugin' ) );
+			return array( 'error' => __( 'The Finished QT day could not be recorded. Try again.', 'fishotel-misc-plugin' ) );
 		}
 
 		$what = 1 === count( $stays ) ? $stays[0]['species'] : __( 'Everything here', 'fishotel-misc-plugin' );
 		if ( $unset ) {
 			/* translators: %s: species */
-			return array( 'message' => sprintf( __( '%s: cleared date removed', 'fishotel-misc-plugin' ), $what ), 'event_ids' => $ids );
+			return array( 'message' => sprintf( __( '%s: Finished QT day removed (back to in QT)', 'fishotel-misc-plugin' ), $what ), 'event_ids' => $ids );
 		}
 
 		return array(
 			/* translators: 1: species, 2: date */
-			'message'   => sprintf( __( '%1$s cleared %2$s', 'fishotel-misc-plugin' ), $what, $date === $ctx['today'] ? __( 'today', 'fishotel-misc-plugin' ) : Dates::us( $date ) ),
+			'message'   => sprintf( __( '%1$s finished QT %2$s', 'fishotel-misc-plugin' ), $what, $date === $ctx['today'] ? __( 'today', 'fishotel-misc-plugin' ) : Dates::us( $date ) ),
 			'event_ids' => $ids,
 		);
 	}
@@ -1986,17 +2021,17 @@ class Front_Desk {
 			return array( 'error' => Dates::why_not( $date ) );
 		}
 		if ( strcmp( $date, (string) $ctx['today'] ) > 0 ) {
-			return array( 'error' => __( 'A check-in cannot be in the future.', 'fishotel-misc-plugin' ) );
+			return array( 'error' => __( 'The Received day cannot be in the future.', 'fishotel-misc-plugin' ) );
 		}
 
 		$written = self::write( $ctx, $stay['id'], array( 'type' => 'note', 'note' => Replay::NOTE_CHECKIN . $date, 'event_at' => gmdate( 'Y-m-d H:i:s' ) ) );
 		if ( ! $written ) {
-			return array( 'error' => __( 'That could not be recorded.', 'fishotel-misc-plugin' ) );
+			return array( 'error' => __( 'That could not be recorded. Try again.', 'fishotel-misc-plugin' ) );
 		}
 
 		return array(
 			/* translators: 1: species, 2: date */
-			'message'   => sprintf( __( '%1$s checked in %2$s', 'fishotel-misc-plugin' ), $stay['species'], Dates::us( $date ) ),
+			'message'   => sprintf( __( '%1$s received %2$s', 'fishotel-misc-plugin' ), $stay['species'], Dates::us( $date ) ),
 			'event_ids' => array( $written['event_id'] ),
 		);
 	}
@@ -2031,7 +2066,7 @@ class Front_Desk {
 
 		$written = self::write( $ctx, $stay['id'], array( 'type' => 'note', 'note' => Replay::NOTE_SALE_READY . $date, 'event_at' => gmdate( 'Y-m-d H:i:s' ) ) );
 		if ( ! $written ) {
-			return array( 'error' => __( 'That could not be recorded.', 'fishotel-misc-plugin' ) );
+			return array( 'error' => __( 'That could not be recorded. Try again.', 'fishotel-misc-plugin' ) );
 		}
 
 		$state     = (array) ( $written['state'] ?? array() );
@@ -2059,16 +2094,16 @@ class Front_Desk {
 		$batch = isset( $state['batch_sale_date'] ) && Replay::is_date( $state['batch_sale_date'] ) ? (string) $state['batch_sale_date'] : '';
 		if ( '' !== $date ) {
 			/* translators: 1: species, 2: date */
-			$text = sprintf( __( '%1$s on sale %2$s', 'fishotel-misc-plugin' ), $species, Dates::us( $date ) );
+			$text = sprintf( __( '%1$s ready %2$s', 'fishotel-misc-plugin' ), $species, Dates::us( $date ) );
 		} elseif ( '' !== $batch ) {
 			/* translators: 1: species, 2: the batch's sale date */
-			$text = sprintf( __( '%1$s back to the batch date (%2$s)', 'fishotel-misc-plugin' ), $species, Dates::us( $batch ) );
+			$text = sprintf( __( '%1$s back to its fish order\'s Ready to ship day (%2$s)', 'fishotel-misc-plugin' ), $species, Dates::us( $batch ) );
 		} else {
 			/* translators: %s: species */
-			$text = sprintf( __( '%s: no sale date now — set one on its fish order', 'fishotel-misc-plugin' ), $species );
+			$text = sprintf( __( '%s: no Ready to ship day now, so not for sale — set one on its fish order', 'fishotel-misc-plugin' ), $species );
 		}
 		if ( ! empty( $state['ready_in_spa'] ) ) {
-			$text .= ' · ' . __( 'still in the Spa', 'fishotel-misc-plugin' );
+			$text .= ' · ' . Reserve::late_words()['label'];
 		}
 		return $text;
 	}
@@ -2087,14 +2122,23 @@ class Front_Desk {
 			return array( 'error' => __( 'How many? 0–999.', 'fishotel-misc-plugin' ) );
 		}
 
+		// Fewer fish than on record, switch on: the missing ones are a loss for the shop's stock too.
+		$snap    = Loss_Stock::recount_before( $ctx['store'], $ctx['settings'], $stay, $count, $ctx['today'] );
 		$written = self::write( $ctx, $stay['id'], array( 'type' => 'count', 'qty' => $count, 'event_at' => gmdate( 'Y-m-d H:i:s' ) ) );
 		if ( ! $written ) {
-			return array( 'error' => __( 'That could not be recorded.', 'fishotel-misc-plugin' ) );
+			return array( 'error' => __( 'That could not be recorded. Try again.', 'fishotel-misc-plugin' ) );
 		}
 
+		/* translators: 1: count, 2: species */
+		$message = sprintf( __( 'Count: %1$d × %2$s', 'fishotel-misc-plugin' ), $count, $stay['species'] ) . ( 0 === $count ? ' · ' . __( 'group closed', 'fishotel-misc-plugin' ) : '' );
+		if ( $snap ) {
+			$stock = Loss_Stock::after_loss( $ctx['store'], $ctx['settings'], $snap, $written, (int) $snap['fewer'], (int) ( $ctx['base']['actor_id'] ?? 0 ), $ctx['today'], true );
+			foreach ( $stock['parts'] as $part ) {
+				$message .= ' · ' . $part;
+			}
+		}
 		return array(
-			/* translators: 1: count, 2: species */
-			'message'   => sprintf( __( 'Count: %1$d × %2$s', 'fishotel-misc-plugin' ), $count, $stay['species'] ) . ( 0 === $count ? ' · ' . __( 'group closed', 'fishotel-misc-plugin' ) : '' ),
+			'message'   => $message,
 			'event_ids' => array( $written['event_id'] ),
 		);
 	}
@@ -2115,7 +2159,7 @@ class Front_Desk {
 			}
 			$written = self::write( $ctx, $stays[0]['id'], array( 'type' => 'note', 'note' => $note, 'event_at' => gmdate( 'Y-m-d H:i:s' ) ) );
 			if ( ! $written ) {
-				return array( 'error' => __( 'The note could not be saved.', 'fishotel-misc-plugin' ) );
+				return array( 'error' => __( 'The note could not be saved. Try again.', 'fishotel-misc-plugin' ) );
 			}
 			return array(
 				/* translators: %s: species */
@@ -2126,7 +2170,7 @@ class Front_Desk {
 
 		$id = $ctx['store']->log_tank( (int) $ctx['tank']['id'], array_merge( $ctx['base'], array( 'kind' => 'note', 'note' => $note ) ) );
 		if ( ! $id ) {
-			return array( 'error' => __( 'The note could not be saved.', 'fishotel-misc-plugin' ) );
+			return array( 'error' => __( 'The note could not be saved. Try again.', 'fishotel-misc-plugin' ) );
 		}
 
 		return array(
@@ -2147,7 +2191,7 @@ class Front_Desk {
 
 		$id = $ctx['store']->log_tank( (int) $ctx['tank']['id'], array_merge( $ctx['base'], array( 'kind' => 'copper', 'value' => $value ) ) );
 		if ( ! $id ) {
-			return array( 'error' => __( 'The reading could not be saved.', 'fishotel-misc-plugin' ) );
+			return array( 'error' => __( 'The reading could not be saved. Try again.', 'fishotel-misc-plugin' ) );
 		}
 
 		$state = Protocol::copper_state( $value, (float) $ctx['settings']['copper_floor'] );
@@ -2155,7 +2199,7 @@ class Front_Desk {
 
 		return array(
 			/* translators: 1: reading, 2: tank number */
-			'message'   => sprintf( __( 'Copper %1$s in Tank %2$d', 'fishotel-misc-plugin' ), $text, (int) $ctx['tank']['number'] ) . ( 'low' === $state ? ' · ' . __( 'below the floor', 'fishotel-misc-plugin' ) : '' ),
+			'message'   => sprintf( __( 'Copper %1$s in Tank %2$d', 'fishotel-misc-plugin' ), $text, (int) $ctx['tank']['number'] ) . ( 'low' === $state ? ' · ' . __( 'too low', 'fishotel-misc-plugin' ) : '' ),
 			'event_ids' => array(),
 		);
 	}
@@ -2238,7 +2282,7 @@ class Front_Desk {
 				}
 				$reading = Dose::save_reading( $store, $tank, $whole, $now, $waters['tank']['reading'], $ctx['base'] );
 				if ( 'failed' === $reading ) {
-					return array( 'error' => __( 'The reading could not be saved.', 'fishotel-misc-plugin' ) );
+					return array( 'error' => __( 'The reading could not be saved. Try again.', 'fishotel-misc-plugin' ) );
 				}
 				return array(
 					'message'   => sprintf(
@@ -2322,7 +2366,7 @@ class Front_Desk {
 
 		$id = $ctx['store']->log_tank( (int) $ctx['tank']['id'], array_merge( $ctx['base'], array( 'kind' => $kind, 'note' => $key ) ) );
 		if ( ! $id ) {
-			return array( 'error' => __( 'That could not be saved.', 'fishotel-misc-plugin' ) );
+			return array( 'error' => __( 'That could not be saved. Try again.', 'fishotel-misc-plugin' ) );
 		}
 
 		return array(
@@ -2346,6 +2390,7 @@ class Front_Desk {
 		}
 
 		$written_ids = array();
+		$stock_words = array();
 		$already     = 0;
 		$split       = 0;
 		$tank_number = 0;
@@ -2379,6 +2424,10 @@ class Front_Desk {
 			$written = $store->undo_event( $stay, $event, $ctx['base'], $ctx['today'], $ctx['settings'] );
 			if ( $written ) {
 				$written_ids[] = $written['event_id'];
+				$given         = Loss_Stock::after_undo( $store, $ctx['settings'], $event, $ctx['today'], (int) ( $ctx['base']['actor_id'] ?? 0 ), true ); // What that loss took from the shop, back.
+				if ( '' !== $given ) {
+					$stock_words[] = $given;
+				}
 				if ( 'move' === $event['type'] && ! empty( $event['from_tank_number'] ) && Replay::is_whole_move( $event ) ) {
 					$tank_number = (int) $event['from_tank_number'];
 				}
@@ -2399,7 +2448,7 @@ class Front_Desk {
 		}
 
 		$out = array(
-			'message'   => __( 'Undone', 'fishotel-misc-plugin' ),
+			'message'   => __( 'Undone', 'fishotel-misc-plugin' ) . ( $stock_words ? ' · ' . implode( ' · ', $stock_words ) : '' ),
 			'event_ids' => array(),
 		);
 		if ( $tank_number > 0 ) {
@@ -2440,7 +2489,7 @@ class Front_Desk {
 			$species = $store->product_title( $product_id );
 		}
 		if ( ! $store->add_alias( $alias, $product_id, $species ) ) {
-			return array( 'error' => __( 'The alias could not be saved.', 'fishotel-misc-plugin' ) );
+			return array( 'error' => __( 'The alias could not be saved. Try again.', 'fishotel-misc-plugin' ) );
 		}
 
 		return array(

@@ -261,7 +261,7 @@ $GLOBALS['fh_options']['home'] = 'https://shop.example.test';
 $GLOBALS['fh_options']['fishotel_misc_enabled_sections'] = array( 'shop-app' );
 fh_admin_as( $owner, array(), '/wp-admin/admin.php?page=fishotel-misc-shop-app' );
 $run = fh_run( array( $admin, 'render_page' ) );
-check( 'with the Clean Room switched off: it says there are no tank screens to open', false !== strpos( $run['output'], 'The Clean Room section is switched off' ) );
+check( 'with the Clean Room switched off: it says there are no tank screens to open', false !== strpos( $run['output'], 'The Systems section is switched off' ) );
 $GLOBALS['fh_options']['fishotel_misc_enabled_sections'] = array( 'shop-app', 'clean-room' );
 
 $GLOBALS['wpdb']->tables = array();

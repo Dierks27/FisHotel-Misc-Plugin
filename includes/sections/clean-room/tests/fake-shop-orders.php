@@ -45,6 +45,9 @@ class Fh_Shop_Product {
 			'title'      => $this->title,
 			'categories' => $categories,
 		);
+		if ( $this->parent_id > 0 ) {
+			$GLOBALS['fh_shop_parents'][ $this->id ] = $this->parent_id;
+		}
 	}
 
 	public function get_id() {
@@ -65,6 +68,22 @@ class Fh_Shop_Product {
 
 	public function get_attributes() {
 		return $this->attributes;
+	}
+
+	/**
+	 * WooCommerce's type: a variation (it has a parent), variable (another stand-in names it as its
+	 * parent) or simple.
+	 */
+	public function get_type() {
+		if ( $this->parent_id > 0 ) {
+			return 'variation';
+		}
+		foreach ( (array) ( $GLOBALS['fh_shop_parents'] ?? array() ) as $parent ) {
+			if ( (int) $parent === $this->id ) {
+				return 'variable';
+			}
+		}
+		return 'simple';
 	}
 }
 
@@ -93,6 +112,10 @@ class Fh_Shop_Item {
 
 	public function get_name() {
 		return $this->name;
+	}
+
+	public function set_name( $name ) {
+		$this->name = (string) $name;
 	}
 
 	public function get_quantity() {

@@ -53,7 +53,7 @@ $fh_holder = array(
 				<input type="checkbox" name="settings[auto_offer]" value="1" <?php checked( ! empty( $fh_s['auto_offer'] ) ); ?>>
 				<strong><?php esc_html_e( 'Tell people by themselves when their fish is ready', 'fishotel-misc-plugin' ); ?></strong>
 			</label>
-			<p class="fh-rq-sub"><?php esc_html_e( 'On: the daily check e-mails the person the morning their tank group goes on sale. Off: the request waits under "Needs you" for one click.', 'fishotel-misc-plugin' ); ?></p>
+			<p class="fh-rq-sub"><?php esc_html_e( 'On: the daily check e-mails the person the morning their tank group is ready to ship. Off: the request waits under "Needs you" for one click.', 'fishotel-misc-plugin' ); ?></p>
 
 			<div class="fh-rq-grid">
 				<label><span><?php esc_html_e( 'Fee reminder after (days)', 'fishotel-misc-plugin' ); ?></span><input type="number" class="fh-rq-input" name="settings[reminder_days]" value="<?php echo esc_attr( (string) $fh_s['reminder_days'] ); ?>" min="1" max="60"></label>

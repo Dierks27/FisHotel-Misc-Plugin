@@ -17,11 +17,11 @@ use FisHotel\Misc\Sections\Clean_Room\Admin_Workbook;
 $fh_tabs = array(
 	'board'    => __( 'Board', 'fishotel-misc-plugin' ),
 	'todo'     => __( 'To do', 'fishotel-misc-plugin' ),
-	'stays'    => __( 'Stays', 'fishotel-misc-plugin' ),
+	'stays'    => __( 'Fish groups', 'fishotel-misc-plugin' ),
 	'arrivals' => __( 'Fish orders', 'fishotel-misc-plugin' ),
 	'species'  => __( 'Species', 'fishotel-misc-plugin' ),
 	'stats'    => __( 'Stats', 'fishotel-misc-plugin' ),
-	'events'   => __( 'Events', 'fishotel-misc-plugin' ),
+	'events'   => __( 'History', 'fishotel-misc-plugin' ),
 );
 if ( ! empty( $can_settings ) ) {
 	$fh_tabs['settings'] = __( 'Settings', 'fishotel-misc-plugin' );
@@ -33,5 +33,5 @@ if ( ! empty( $can_settings ) ) {
 	<?php endforeach; ?>
 </nav>
 <?php if ( ! empty( $flash ) ) : // Shown once, here only: green for something done, yellow otherwise. ?>
-	<div class="fishotel-misc-notice fishotel-misc-notice--<?php echo esc_attr( Admin_Workbook::flash_ok() ? 'success' : 'warning' ); ?>"><?php echo esc_html( $flash ); ?></div>
+	<div class="fishotel-misc-notice fishotel-misc-notice--<?php echo esc_attr( Admin_Workbook::flash_ok() ? 'success' : 'warning' ); ?>"><?php echo esc_html( $flash ); ?><?php $fh_flash_link = Admin_Workbook::flash_link(); if ( $fh_flash_link ) : ?> <a href="<?php echo esc_url( (string) $fh_flash_link['url'] ); ?>"><?php echo esc_html( (string) $fh_flash_link['text'] ); ?></a><?php endif; ?></div>
 <?php endif; ?>

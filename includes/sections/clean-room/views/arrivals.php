@@ -29,7 +29,7 @@ $tab = 'arrivals';
 <div class="wrap fishotel-misc-wrap fh-cr-wrap">
 
 	<div class="fishotel-misc-header">
-		<h1><?php esc_html_e( 'Clean Room', 'fishotel-misc-plugin' ); ?></h1>
+		<h1><?php esc_html_e( 'Systems', 'fishotel-misc-plugin' ); ?></h1>
 		<span class="version-badge">v<?php echo esc_html( FISHOTEL_MISC_VERSION ); ?></span>
 	</div>
 
@@ -37,7 +37,7 @@ $tab = 'arrivals';
 
 	<?php if ( ! $tables_ok ) : ?>
 		<div class="fishotel-misc-notice fishotel-misc-notice--error">
-			<?php esc_html_e( 'The Clean Room tables do not exist. Deactivate and reactivate the plugin to create them.', 'fishotel-misc-plugin' ); ?>
+			<?php esc_html_e( 'The Systems tables do not exist. Deactivate and reactivate the plugin to create them.', 'fishotel-misc-plugin' ); ?>
 		</div>
 	<?php endif; ?>
 
@@ -65,7 +65,7 @@ $tab = 'arrivals';
 	</div>
 
 	<?php if ( ! $rows ) : ?>
-		<div class="fishotel-misc-empty"><span class="dashicons dashicons-cart"></span><p><?php esc_html_e( 'No fish orders yet. "New fish order" starts one; the lines take the species, the counts and the prices, and "Check in received fish" turns them into stays.', 'fishotel-misc-plugin' ); ?></p></div>
+		<div class="fishotel-misc-empty"><span class="dashicons dashicons-cart"></span><p><?php esc_html_e( 'No fish orders yet. "New fish order" starts one; the lines take the species, the counts and the prices, and "Check in received fish" turns each line into a group in a Spa (quarantine) tank.', 'fishotel-misc-plugin' ); ?></p></div>
 	<?php else : ?>
 		<p class="fh-cr-count"><?php echo esc_html( sprintf( /* translators: %d: fish orders */ _n( '%d fish order', '%d fish orders · newest first', count( $rows ), 'fishotel-misc-plugin' ), count( $rows ) ) ); ?></p>
 		<div class="fh-cr-grid-wrap">
@@ -78,7 +78,7 @@ $tab = 'arrivals';
 						<th scope="col"><?php esc_html_e( 'Ordered', 'fishotel-misc-plugin' ); ?></th>
 						<th scope="col"><?php esc_html_e( 'Received', 'fishotel-misc-plugin' ); ?></th>
 						<th scope="col"><?php esc_html_e( 'Status', 'fishotel-misc-plugin' ); ?></th>
-						<th scope="col"><?php esc_html_e( 'On sale', 'fishotel-misc-plugin' ); ?></th>
+						<th scope="col"><?php esc_html_e( 'Ready to ship', 'fishotel-misc-plugin' ); ?></th>
 						<th scope="col" class="fh-cr-num"><?php esc_html_e( 'Lines', 'fishotel-misc-plugin' ); ?></th>
 						<th scope="col" class="fh-cr-num"><?php esc_html_e( 'Ordered / received', 'fishotel-misc-plugin' ); ?></th>
 						<th scope="col" class="fh-cr-num"><?php esc_html_e( 'Fill', 'fishotel-misc-plugin' ); ?></th>
@@ -129,6 +129,6 @@ $tab = 'arrivals';
 	<?php endif; ?>
 
 	<p class="fh-cr-footnote">
-		<?php esc_html_e( '"?? N to identify" = lines of that order whose fish nobody knows yet (identify them on the order, the Stays tab or the phone). On sale = the batch\'s "Goes on sale" date (set on the order): every group checked in from it goes on sale that day, unless it has its own date on its product page. Landed = what the fish cost once tariffs, the domestic flight and the import & re-ox fees are spread over them (the workbook\'s order sheet, in box or bag mode). Revenue = every survivor at FisHotel\'s price; up / down = revenue minus the grand total. Survival is counted over the fish that did not arrive dead; a line that became a stay reads its survivors live from the stay.', 'fishotel-misc-plugin' ); ?>
+		<?php esc_html_e( 'DOA = dead on arrival. "?? N to identify" = lines of that order whose fish nobody knows yet (identify them on the order, the Fish groups tab or the phone). Ready to ship = the order\'s "Ready to ship" date (set on the order): every group received from it is ready to ship that day, unless it has its own day on its product page. Landed = what the fish cost once tariffs, the domestic flight and the import & re-ox fees are spread over them (the workbook\'s order sheet, in box or bag mode). Revenue = every survivor at FisHotel\'s price; up / down = revenue minus the grand total. Survival is counted over the fish that did not arrive dead; a line whose fish are in the tanks reads its survivors live from its groups there.', 'fishotel-misc-plugin' ); ?>
 	</p>
 </div>

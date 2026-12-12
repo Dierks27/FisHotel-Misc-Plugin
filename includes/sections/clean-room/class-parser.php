@@ -1909,7 +1909,7 @@ class Parser {
 				$value = isset( $r['value'] ) && null !== $r['value'] ? rtrim( rtrim( number_format( (float) $r['value'], 2, '.', '' ), '0' ), '.' ) : 'how much?';
 				return 'Copper ' . $value . ' in ' . $tank;
 			case 'clear':
-				return $prefix . ( $ask ? 'cleared' : $name . ' in ' . $tank . ' cleared today' );
+				return $prefix . ( $ask ? 'finished QT' : $name . ' in ' . $tank . ' finished QT today' ); // The phone's own sentence (front-desk.js).
 			case 'count':
 				return $prefix . 'Count: ' . ( null === $qty ? 'how many? ' : $qty . ' × ' ) . ( $ask ? '' : $name ) . ' in ' . $tank;
 			case 'note':

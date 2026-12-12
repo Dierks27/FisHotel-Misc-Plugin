@@ -256,7 +256,7 @@ function openOne( extra ) {
 		value: '2026-12-04',
 		min: '2021-01-01',
 		max: '2028-11-27',
-		clear: 'Use the batch date (11-27-26)',
+		clear: 'Use the fish order\'s date (11-27-26)',
 		onSave: function ( iso ) { log.saved.push( iso ); },
 		onClear: function () { log.cleared++; },
 		onCancel: function () { log.cancelled++; }
@@ -275,7 +275,7 @@ check( 'it opens with the date it was given, in the stored form the calendar nee
 check( 'the earliest and latest day are on the calendar (stored form)', one.input.getAttribute( 'min' ) === '2021-01-01' && one.input.getAttribute( 'max' ) === '2028-11-27' );
 check( 'the field has a label', !! one.box.find( 'fh-dates-field' ) && one.box.find( 'fh-dates-field' ).getAttribute( 'for' ) === one.input.getAttribute( 'id' ) );
 check( 'Save, Cancel and the "no date" button, each a real button', [ 'fh-dates-save', 'fh-dates-cancel', 'fh-dates-clear' ].every( function ( cls ) { var b = one.box.find( cls ); return b && b.tagName === 'BUTTON' && b.getAttribute( 'type' ) === 'button'; } ) );
-check( 'the "no date" button says what it will do', one.box.find( 'fh-dates-clear' ).textContent === 'Use the batch date (11-27-26)' );
+check( 'the "no date" button says what it will do', one.box.find( 'fh-dates-clear' ).textContent === 'Use the fish order\'s date (11-27-26)' );
 check( 'focus is in the date field', one.doc.activeElement === one.input );
 check( 'its look comes with it: one style block, added once', !! one.doc.getElementById( 'fh-dates-style' ) && one.doc.head.children.length === 1 );
 check( 'nowhere a year-first hint for the person', ! /YYYY|yyyy-mm-dd/i.test( one.box.textContent ) );
@@ -332,7 +332,7 @@ one = openOne();
 one.input.value = '';
 one.box.find( 'fh-dates-save' ).fire( 'click' );
 check( 'Save with no date: nothing saved, nothing cleared — an empty field is never taken for "no date"', one.log.saved.length === 0 && one.log.cleared === 0 && one.doc.inDoc( one.box ) );
-check( 'it says what to do, naming the "no date" button', one.box.find( 'fh-dates-error' ).textContent === 'Pick a date first, or choose "Use the batch date (11-27-26)".' && one.box.find( 'fh-dates-error' ).getAttribute( 'hidden' ) === null );
+check( 'it says what to do, naming the "no date" button', one.box.find( 'fh-dates-error' ).textContent === 'Pick a date first, or choose "Use the fish order\'s date (11-27-26)".' && one.box.find( 'fh-dates-error' ).getAttribute( 'hidden' ) === null );
 check( 'the message is announced (role="alert") and the field marked', one.box.find( 'fh-dates-error' ).getAttribute( 'role' ) === 'alert' && one.input.getAttribute( 'aria-invalid' ) === 'true' );
 one.input.value = '2029-01-01';
 one.input.fire( 'input' );
@@ -520,7 +520,7 @@ console.log( '20. ask(): on a phone whose page is wider than the screen, the pop
 globalThis.visualViewport = { offsetLeft: 100, offsetTop: 50, width: 390, height: 700, listeners: {}, addEventListener: function ( type, fn ) { this.listeners[ type ] = fn; }, removeEventListener: function ( type ) { delete this.listeners[ type ]; } };
 var wide = makeDoc();
 wide.layout = { width: 619, height: 1300 }; // What Chromium lays a fixed layer out on when a row of tabs does not wrap.
-var phone = dates.ask( { document: wide, title: 'Sale date — Blue Test Tang', clear: 'Use the batch date (12-12-26)' } );
+var phone = dates.ask( { document: wide, title: 'Sale date — Blue Test Tang', clear: 'Use the fish order\'s date (12-12-26)' } );
 same( 'the layer\'s padding moves the box into the 390 px the person sees (top right bottom left)', '50px 129px 550px 100px', phone.layer.style.padding );
 check( 'it follows the screen when the person pans or the keyboard opens', typeof globalThis.visualViewport.listeners.resize === 'function' && typeof globalThis.visualViewport.listeners.scroll === 'function' );
 globalThis.visualViewport.offsetLeft = 229;

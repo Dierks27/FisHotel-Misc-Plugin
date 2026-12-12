@@ -196,7 +196,7 @@ class Admin_Order_Import {
 		}
 		check_ajax_referer( Admin::NONCE_AJAX, 'nonce' );
 		if ( ! Store::tables_exist() ) {
-			wp_send_json_error( array( 'message' => __( 'The Clean Room tables do not exist. Deactivate and reactivate the plugin to create them.', 'fishotel-misc-plugin' ) ), 500 );
+			wp_send_json_error( array( 'message' => __( 'The Systems tables do not exist. Deactivate and reactivate the plugin to create them.', 'fishotel-misc-plugin' ) ), 500 );
 		}
 
 		$raw  = wp_unslash( $_POST ); // phpcs:ignore WordPress.Security.NonceVerification.Missing -- verified above.
@@ -1307,12 +1307,12 @@ class Admin_Order_Import {
 			'diff'    => __( 'Came short / over', 'fishotel-misc-plugin' ),
 			'missing' => __( 'Did not come', 'fishotel-misc-plugin' ),
 			'extra'   => __( 'Extra / substituted', 'fishotel-misc-plugin' ),
-			'stay'    => __( 'Already checked in — left as they are', 'fishotel-misc-plugin' ),
+			'stay'    => __( 'Already in a tank — left as they are', 'fishotel-misc-plugin' ),
 		);
 		$hints  = array(
 			'missing' => __( 'Received becomes 0 and the line stays on the order, so the fill rate and the supplier\'s record are true. A line that already holds a received count is left as it is unless you say otherwise.', 'fishotel-misc-plugin' ),
 			'extra'   => __( 'Nothing on the order matches these rows. Each becomes a new line with ordered 0 — or say which ordered line it came instead of: that line stays at 0 received and both are noted.', 'fishotel-misc-plugin' ),
-			'stay'    => __( 'These lines already became stays: an import never changes them. Correct their counts on the stay.', 'fishotel-misc-plugin' ),
+			'stay'    => __( 'These lines\' fish are already in a tank: an import never changes them. Correct their counts on the Fish groups tab.', 'fishotel-misc-plugin' ),
 		);
 		$differs = false;
 		foreach ( array( 'same', 'diff', 'missing', 'stay' ) as $key ) {
@@ -1669,9 +1669,9 @@ class Admin_Order_Import {
 			}
 			if ( $stays > 0 ) {
 				/* translators: %d: lines */
-				$message .= ' ' . sprintf( _n( '%d line is already checked in and was left as it is.', '%d lines are already checked in and were left as they are.', $stays, 'fishotel-misc-plugin' ), $stays );
+				$message .= ' ' . sprintf( _n( '%d line\'s fish are already in a tank; it was left as it is.', '%d lines\' fish are already in a tank; they were left as they are.', $stays, 'fishotel-misc-plugin' ), $stays );
 			}
-			$message .= ' ' . __( 'Nothing was checked in.', 'fishotel-misc-plugin' );
+			$message .= ' ' . __( 'Nothing was put in a tank.', 'fishotel-misc-plugin' );
 		} else {
 			/* translators: %d: lines */
 			$message = sprintf( _n( '%d line imported.', '%d lines imported.', count( $added ), 'fishotel-misc-plugin' ), count( $added ) );

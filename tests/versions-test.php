@@ -58,7 +58,6 @@ function fh_row( array $rows, $key ) {
 
 // A site as the final set leaves it (invented versions).
 $fh_plugins = array(
-	'fh-boards/fh-boards.php'                            => array( 'Name' => 'FH Boards', 'Version' => '9.1.1' ),
 	'fishotel-smtp/fishotel-smtp.php'                    => array( 'Name' => 'FisHotel SMTP', 'Version' => '9.2.2' ),
 	'fishotel-shiptracker/fishotel-shiptracker.php'      => array( 'Name' => 'FisHotel ShipTracker', 'Version' => '9.3.3' ),
 	'fishotel-batch-manager/fishotel-batch-manager.php'  => array( 'Name' => 'FisHotel Batch Manager', 'Version' => '9.4' ),
@@ -71,7 +70,7 @@ $fh_themes = array( 'fishotel-theme' => 'FisHotel', 'twentytwentyfive' => 'Twent
 
 echo "1. All well\n";
 $fh_rows = Versions::rows( $fh_plugins, $fh_active, $fh_theme, $fh_themes );
-check( 'one row per FisHotel build, in a fixed order, the theme last; no WPIT row when it is not there; WooCommerce is not listed', array( 'boards', 'smtp', 'shiptracker', 'batch', 'misc', 'theme' ) === array_column( $fh_rows, 'key' ) );
+check( 'one row per FisHotel build, in a fixed order, the theme last; WooCommerce is not listed', array( 'smtp', 'shiptracker', 'batch', 'misc', 'theme' ) === array_column( $fh_rows, 'key' ) );
 $fh_misc = fh_row( $fh_rows, 'misc' );
 check( 'each row: version, folder, on', '9.5' === $fh_misc['version'] && 'FisHotel-Misc-Plugin-main' === $fh_misc['folder'] && true === $fh_misc['active'] && 'ok' === $fh_misc['status'] && array() === $fh_misc['notes'] );
 check( 'the theme row: name, version, folder', 'Theme: FisHotel' === fh_row( $fh_rows, 'theme' )['label'] && '9.6.0' === fh_row( $fh_rows, 'theme' )['version'] && 'fishotel-theme' === fh_row( $fh_rows, 'theme' )['folder'] && 'ok' === fh_row( $fh_rows, 'theme' )['status'] );
@@ -83,20 +82,19 @@ $fh_rows = Versions::rows( $fh_p2, $fh_active, $fh_theme, $fh_themes );
 $fh_b    = fh_row( $fh_rows, 'batch' );
 check( 'one row, showing the copy that is on', 1 === count( array_keys( array_column( $fh_rows, 'key' ), 'batch', true ) ) && 'fishotel-batch-manager' === $fh_b['folder'] && '9.4' === $fh_b['version'] && $fh_b['active'] );
 check( 'a warning naming both folders, their versions and which is on, and what to do', 'warn' === $fh_b['status'] && false !== strpos( $fh_b['notes'][0], 'Installed 2 times: fishotel-batch-manager 9.4 — on; fishotel-batch-plugin-main 9.5 — off.' ) && false !== strpos( $fh_b['notes'][0], 'Keep the one that is on' ) );
-$fh_p3 = $fh_plugins + array( 'fh-boards-renamed/boards.php' => array( 'Name' => 'FH Boards', 'Version' => '9.0' ) );
-check( 'a copy whose main file has another name is still found by its plugin name', 'warn' === fh_row( Versions::rows( $fh_p3, $fh_active, $fh_theme ), 'boards' )['status'] );
+$fh_p3 = $fh_plugins + array( 'fishotel-smtp-renamed/smtp.php' => array( 'Name' => 'FisHotel SMTP', 'Version' => '9.0' ) );
+check( 'a copy whose main file has another name is still found by its plugin name', 'warn' === fh_row( Versions::rows( $fh_p3, $fh_active, $fh_theme ), 'smtp' )['status'] );
 
 echo "3. Switched off, missing\n";
 $fh_rows = Versions::rows( $fh_plugins, array_diff( $fh_active, array( 'fishotel-smtp/fishotel-smtp.php' ) ), $fh_theme );
 $fh_s    = fh_row( $fh_rows, 'smtp' );
 check( 'a FisHotel plugin switched off: a warning that says what to do', 'warn' === $fh_s['status'] && false === $fh_s['active'] && 'Installed but switched off. Switch it on under Plugins if this site should run it.' === $fh_s['notes'][0] );
 $fh_p4 = $fh_plugins;
-unset( $fh_p4['fh-boards/fh-boards.php'] );
-check( 'a FisHotel plugin not installed: a "Not installed" row', 'missing' === fh_row( Versions::rows( $fh_p4, $fh_active, $fh_theme ), 'boards' )['status'] );
-$fh_p5   = $fh_plugins + array( 'wpit-updater/wpit-updater.php' => array( 'Name' => 'WPIT Updater', 'Version' => '9.7.1' ) );
+unset( $fh_p4['fishotel-smtp/fishotel-smtp.php'] );
+check( 'a FisHotel plugin not installed: a "Not installed" row', 'missing' === fh_row( Versions::rows( $fh_p4, $fh_active, $fh_theme ), 'smtp' )['status'] );
+$fh_p5   = $fh_plugins + array( 'other-plugin/other-plugin.php' => array( 'Name' => 'Other Plugin', 'Version' => '9.7.1' ) );
 $fh_rows = Versions::rows( $fh_p5, $fh_active, $fh_theme );
-$fh_w    = fh_row( $fh_rows, 'wpit' );
-check( 'WPIT Updater when it is there: a row; switched off is no warning (live keeps it off)', null !== $fh_w && 'off' === $fh_w['status'] && array() === $fh_w['notes'] && 0 === Versions::warnings( $fh_rows ) );
+check( 'a plugin that is not a FisHotel build, switched off: no row, no warning (the shop no longer has FH-named extras to list)', array( 'smtp', 'shiptracker', 'batch', 'misc', 'theme' ) === array_column( $fh_rows, 'key' ) && 0 === Versions::warnings( $fh_rows ) );
 
 echo "4. The theme\n";
 $fh_rows = Versions::rows( $fh_plugins, $fh_active, array( 'name' => 'Twenty Twenty-Five', 'version' => '1.0', 'folder' => 'twentytwentyfive' ), $fh_themes );
@@ -108,7 +106,7 @@ echo "5. The card\n";
 $fh_html = Versions::card_html( Versions::rows( $fh_p2, $fh_active, $fh_theme, $fh_themes ) );
 check( 'titled "FisHotel versions", with a count of lines that need a look', false !== strpos( $fh_html, 'FisHotel versions' ) && false !== strpos( $fh_html, '1 line needs a look.' ) );
 check( 'a column for the build, the version, the folder and the state', false !== strpos( $fh_html, '<th>Build</th><th>Version</th><th>Folder</th><th>State</th>' ) );
-$fh_html = Versions::card_html( Versions::rows( array( 'x/fh-boards.php' => array( 'Name' => '<b>FH Boards</b>', 'Version' => '<script>1</script>' ) ), array(), $fh_theme ) );
+$fh_html = Versions::card_html( Versions::rows( array( 'x/fishotel-smtp.php' => array( 'Name' => '<b>FisHotel SMTP</b>', 'Version' => '<script>1</script>' ) ), array(), $fh_theme ) );
 check( 'what a plugin header says is escaped', false === strpos( $fh_html, '<script>' ) && false !== strpos( $fh_html, '&lt;script&gt;' ) );
 check( 'all well: one plain sentence', false !== strpos( Versions::card_html( Versions::rows( $fh_plugins, $fh_active, $fh_theme, $fh_themes ) ), 'Every FisHotel build is installed once and switched on.' ) );
 

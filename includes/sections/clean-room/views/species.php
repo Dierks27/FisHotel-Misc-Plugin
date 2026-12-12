@@ -89,7 +89,7 @@ $fh_page_url = static function ( $page ) use ( $filters ) {
 <div class="wrap fishotel-misc-wrap fh-cr-wrap">
 
 	<div class="fishotel-misc-header">
-		<h1><?php esc_html_e( 'Clean Room', 'fishotel-misc-plugin' ); ?></h1>
+		<h1><?php esc_html_e( 'Systems', 'fishotel-misc-plugin' ); ?></h1>
 		<span class="version-badge">v<?php echo esc_html( FISHOTEL_MISC_VERSION ); ?></span>
 	</div>
 
@@ -98,7 +98,7 @@ $fh_page_url = static function ( $page ) use ( $filters ) {
 
 	<?php if ( ! $tables_ok ) : ?>
 		<div class="fishotel-misc-notice fishotel-misc-notice--error">
-			<?php esc_html_e( 'The Clean Room tables do not exist. Deactivate and reactivate the plugin to create them.', 'fishotel-misc-plugin' ); ?>
+			<?php esc_html_e( 'The Systems tables do not exist. Deactivate and reactivate the plugin to create them.', 'fishotel-misc-plugin' ); ?>
 		</div>
 	<?php endif; ?>
 
@@ -155,7 +155,7 @@ $fh_page_url = static function ( $page ) use ( $filters ) {
 					<th scope="col"><?php esc_html_e( 'Online price', 'fishotel-misc-plugin' ); ?></th>
 					<th scope="col"><?php esc_html_e( 'Reef safe', 'fishotel-misc-plugin' ); ?></th>
 					<th scope="col"><?php esc_html_e( 'Product', 'fishotel-misc-plugin' ); ?></th>
-					<th scope="col" class="fh-cr-num"><?php esc_html_e( 'Open stays', 'fishotel-misc-plugin' ); ?></th>
+					<th scope="col" class="fh-cr-num"><?php esc_html_e( 'Groups in the tanks', 'fishotel-misc-plugin' ); ?></th>
 					<th scope="col"></th>
 				</tr>
 			</thead>

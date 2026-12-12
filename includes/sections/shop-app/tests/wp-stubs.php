@@ -1021,7 +1021,7 @@ function fh_store() {
  * core's auth-cookie stand-in in place, and remember the hooks so every
  * pretend request starts from them.
  *
- * @param bool $clean_room Whether the Clean Room section is enabled (its real classes are then loaded).
+ * @param bool $clean_room Whether the Systems section is enabled (its real classes are then loaded).
  * @param bool $shop_app   Whether the Shop App section is switched on (false = the site as it was before it).
  */
 function fh_boot_section( $clean_room = true, $shop_app = true ) {

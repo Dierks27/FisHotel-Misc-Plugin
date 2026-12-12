@@ -329,7 +329,7 @@
 				var value = (p.value === null || typeof p.value === 'undefined') ? 'how much?' : String(parseFloat(Number(p.value).toFixed(2)));
 				return 'Copper ' + value + ' in ' + tank;
 			case 'clear':
-				return prefix + (ask ? 'cleared' : name + ' in ' + tank + ' cleared today');
+				return prefix + (ask ? 'finished QT' : name + ' in ' + tank + ' finished QT today');
 			case 'count':
 				return prefix + 'Count: ' + (qty === null ? 'how many? ' : qty + ' × ') + (ask ? '' : name) + ' in ' + tank;
 			case 'note':
@@ -381,8 +381,8 @@
 		o = o || {};
 		return {
 			suggest: o.saleSuggested && o.saleSuggested !== picked ? fmt(get('suggestedOn', 'suggested %s'), usDate(o.saleSuggested)) : '',
-			remove: o.saleReadyManual ? (o.batchSaleDate ? fmt(get('useBatchDate', 'Use the batch date (%s)'), usDate(o.batchSaleDate)) : get('noOwnDate', 'No date')) : '',
-			hint: o.batchSaleDate ? fmt(get('readyBatch', 'Empty = the batch date (%s).'), usDate(o.batchSaleDate)) : get('readyNone', 'Empty = no sale date: the batch has none yet (set it on its fish order: Clean Room → Fish orders).')
+			remove: o.saleReadyManual ? (o.batchSaleDate ? fmt(get('useBatchDate', 'Use the fish order\'s date (%s)'), usDate(o.batchSaleDate)) : get('noOwnDate', 'No date')) : '',
+			hint: o.batchSaleDate ? fmt(get('readyBatch', 'Empty = its fish order\'s Ready to ship day (%s).'), usDate(o.batchSaleDate)) : get('readyNone', 'Empty = no Ready to ship day: its fish order has none yet (set it on the fish order: Systems → Fish orders → "Ready to ship").')
 		};
 	}
 
@@ -401,14 +401,14 @@
 		o = o || {};
 		var out = { text: '', short: '', warning: '' };
 		if (o.saleReadyDate) {
-			out.short = fmt(get('readyOn', 'on sale %s'), usDate(o.saleReadyDate));
-			out.text = out.short + ' · ' + (o.saleSource === 'own' ? get('saleOwn', 'own date') : get('saleBatch', 'from the batch'));
+			out.short = fmt(get('readyOn', 'ready %s'), usDate(o.saleReadyDate));
+			out.text = out.short + ' · ' + (o.saleSource === 'own' ? get('saleOwn', 'this group\'s own date') : get('saleBatch', 'from its fish order'));
 		} else {
-			out.short = get('noSaleDate', 'Sale date not set');
+			out.short = get('noSaleDate', 'No Ready to ship day set yet');
 			out.text = out.short + (o.saleSuggested ? ' · ' + fmt(get('suggestedOn', 'suggested %s'), usDate(o.saleSuggested)) : '');
 		}
 		if (o.readyInSpa) {
-			out.warning = get('stillInSpa', 'still in the Spa');
+			out.warning = get('stillInSpa', 'Ready to ship day passed, still in the Spa');
 		}
 		return out;
 	}
@@ -464,18 +464,18 @@
 		var out = { day: '', arrived: '', cleared: '', treatment: '' };
 		if (o.checkinUnknown) {
 			out.day = get('dayUnknown', 'day ?');
-			out.arrived = get('arrivedUnknown', 'arrived: unknown');
-			if (o.status === 'in_qt') {
-				out.treatment = get('treatUnknown', 'treatment day unknown — set the arrival date');
+			out.arrived = get('arrivedUnknown', 'Received: unknown');
+			if (o.status === 'in_qt' && !o.unrecorded) {
+				out.treatment = get('treatUnknown', 'treatment day unknown — set the Received day');
 			}
 		} else {
 			out.day = (o.day === null || typeof o.day === 'undefined') ? '' : fmt(get('day', 'day %d'), o.day);
-			out.arrived = o.checkinDate ? fmt(get('inSince', 'in since %s'), usDate(o.checkinDate)) : '';
+			out.arrived = o.checkinDate ? fmt(get('inSince', 'Received %s'), usDate(o.checkinDate)) : '';
 		}
 		if (o.clearedDate) {
-			out.cleared = fmt(get('clearedOn', 'cleared %s'), usDate(o.clearedDate));
+			out.cleared = fmt(get('clearedOn', 'Finished QT %s'), usDate(o.clearedDate));
 		} else if (o.clearedUnknown) {
-			out.cleared = get('clearedUnknown', 'cleared: unknown');
+			out.cleared = get('clearedUnknown', 'Finished QT: day not recorded');
 		}
 		return out;
 	}
@@ -776,7 +776,7 @@
 		var value = (!flag || flag.value === null || typeof flag.value === 'undefined') ? '' : plainNumber(flag.value);
 		var bits = [String(flag ? flag.where : '')];
 		if (flag && flag.low) {
-			bits.push(fmt(s.flagLow || 'Cu %s — below the floor', value));
+			bits.push(fmt(s.flagLow || 'Copper %s — too low: dose to bring it up', value));
 		}
 		if (flag && flag.due) {
 			var what = flag.overdue ? (s.flagOverdue || 'copper reading overdue') : (s.flagDue || 'copper reading due');
@@ -828,7 +828,7 @@
 			line += ' · ' + (s.noFeeding || 'no feeding');
 		}
 		if (tk && tk.copper && tk.copper.state === 'low') {
-			line += ' · ' + (s.cuLow || 'Cu low');
+			line += ' · ' + (s.cuLow || 'copper low');
 		}
 		return line;
 	}
@@ -883,7 +883,7 @@
 		if (!n) {
 			return '';
 		}
-		return fmt(n === 1 ? (s.flagsOne || '%d copper flag') : (s.flagsN || '%d copper flags'), n);
+		return fmt(n === 1 ? (s.flagsOne || '%d copper warning') : (s.flagsN || '%d copper warnings'), n);
 	}
 
 	/**
@@ -958,7 +958,38 @@
 		return { species: String(item.name || ''), productId: parseInt(item.product_id, 10) || 0, unknown: !!item.unknown, orderRef: item.ref ? String(item.ref) : '' };
 	}
 
+	/*
+	 * An occupant row's class: every fish of it reserved (orders, by hand —
+	 * the server's one rule, Reserve::state(), sent as its badge) gives it
+	 * a purple bar, as the Board's washed row; anything else the plain row.
+	 */
+	function occupantClass(o) {
+		return 'fh-fd-occ' + (o && o.badge === 'reserved' ? ' is-reserved' : '') + (o && o.badge === 'invoiced' ? ' is-invoiced' : '') +
+			(o && o.pastDue && o.pastDue.length ? ' is-pastdue' : '');
+	}
+
+	/*
+	 * Whether the amber "Ready to ship day passed, still in the Spa" is shown: not
+	 * where the server's past-due rule (Past_Due) already says it in red
+	 * ("Ready to ship was due … — still in the Spa. …").
+	 */
+	function lateShown(o) {
+		return !!(o && o.readyInSpa) && (o.pastDueCases || []).indexOf('ready_spa') === -1;
+	}
+
+	/* ACTION NEEDED: the tag beside the badge, then one red line per day that is past due (what to do). */
+	function actionNodes(o) {
+		if (!o || !o.pastDue || !o.pastDue.length) {
+			return [];
+		}
+		return [el('span', { class: 'fh-fd-action', text: o.actionLabel || 'action needed' })].concat(o.pastDue.map(function (text) {
+			return el('span', { class: 'fh-fd-pastdue', text: text });
+		}));
+	}
+
 	var api = {
+		occupantClass: occupantClass,
+		lateShown: lateShown,
 		suggestSub: suggestSub,
 		pickedFish: pickedFish,
 		normalizeNumberWords: normalizeNumberWords,
@@ -1679,7 +1710,7 @@
 		barInner = null;
 
 		if (!state.screen.tablesOk) {
-			app.appendChild(el('div', { class: 'fh-fd-empty', text: t('noTables', 'The Clean Room tables are missing.') }));
+			app.appendChild(el('div', { class: 'fh-fd-empty', text: t('noTables', 'The Systems tables are missing.') }));
 			return;
 		}
 		if (!tank()) {
@@ -1754,7 +1785,7 @@
 	/* An occupant row; onClick opens it, quick adds a "−1 lost" button. */
 	function occupantNode(o, onClick, quick) {
 		var tag = onClick ? 'button' : 'div';
-		var attrs = { class: 'fh-fd-occ' };
+		var attrs = { class: occupantClass(o) };
 		if (onClick) {
 			attrs.type = 'button';
 			attrs.on = { click: onClick };
@@ -1762,18 +1793,26 @@
 		var sale = saleSummary(o, i18n);
 		var dates = datesText(o, i18n);
 		var meta = [
-			el('span', { class: 'fh-fd-badge fh-fd-badge--' + (o.badge || (o.saleReady ? 'ready' : o.status)), text: o.stateLabel }),
-			sale.warning ? el('span', { class: 'fh-fd-warn', text: sale.warning }) : null,
+			el('span', { class: 'fh-fd-badge fh-fd-badge--' + (o.badge || (o.saleReady ? 'ready' : o.status)), text: o.stateLabel })
+		].concat(actionNodes(o), [
+			sale.warning && lateShown(o) ? el('span', { class: 'fh-fd-warn', text: sale.warning }) : null,
 			o.needsId ? el('span', { class: 'fh-fd-warn', text: t('needsId', 'needs identifying') }) : null,
 			dates.treatment ? el('span', { class: 'fh-fd-warn', text: dates.treatment }) : null,
 			dates.day ? el('span', { text: dates.day }) : null,
 			(o.status === 'in_qt' || o.checkinUnknown) && dates.arrived ? el('span', { text: dates.arrived }) : null,
 			o.status === 'cleared' && o.clearedUnknown ? el('span', { text: dates.cleared }) : null,
+			// In a Clean Room tank with no finished-QT day on record: FINISHED QT, "day not recorded" (never IN QT there).
+			o.unrecorded && !(o.status === 'cleared' && o.clearedUnknown) ? el('span', { text: o.unrecorded }) : null,
 			!o.saleReady ? el('span', { text: sale.short }) : null,
 			o.qtyArrived !== o.qtyLive ? el('span', { text: o.qtyLive + '/' + o.qtyArrived }) : null,
 			// Ready → Reserved → Shipped: "5 ready · 2 reserved (#1234)" — reserved fish stay in the tank until they ship.
-			o.reservedText ? el('span', { class: 'fh-fd-reserved', text: o.reservedText }) : null
-		];
+			// "1 ready" beside an unpaid invoice (nothing reserved): plain words, not the purple tag.
+			o.reservedText ? el('span', { class: o.reserved > 0 ? 'fh-fd-reserved' : 'fh-fd-plain', text: o.reservedText }) : null
+			// Held for an invoice not paid yet: "1 held for Maria Testwell's invoice (12/1/26), not paid yet" — one tag per invoice.
+		]).concat((o.invoiceTexts || []).map(function (text) { return el('span', { class: 'fh-fd-oninvoice', text: text }); }), [
+			// More fish on invoices than are here: what is wrong and what to do.
+			o.overText ? el('span', { class: 'fh-fd-warn', text: o.overText }) : null
+		]);
 		var node = el(tag, attrs, [
 			el('span', { class: 'fh-fd-occ__qty' }, [String(o.qtyLive), el('small', { text: t('live', 'live') })]),
 			el('span', { class: 'fh-fd-occ__body' }, [
@@ -1851,7 +1890,7 @@
 		app.appendChild(el('div', { class: 'fh-fd-links' }, [
 			el('a', { href: cfg.baseUrl, text: t('allTanks', 'All tanks') }),
 			el('button', { type: 'button', text: t('todayList', 'Today\'s list'), on: { click: function () { go('today'); } } }),
-			el('a', { href: cfg.boardUrl, text: t('board', 'Room board') }),
+			el('a', { href: cfg.boardUrl, text: t('board', 'Systems board') }),
 			el('button', { type: 'button', text: t('calculator', 'Calculator'), on: { click: function () { go('calc'); } } }),
 			el('button', { type: 'button', text: t('refresh', 'Refresh'), on: { click: refresh } })
 		]));
@@ -1934,7 +1973,7 @@
 		var c = tk.copper;
 		var text = c ? fmt(t('copperLast', 'Cu %s'), String(parseFloat(Number(c.value).toFixed(2)))) + ' · ' + fmt(t('ago', '%s ago'), c.ago) : t('copperNone', 'no copper reading yet');
 		if (c && c.state === 'low') {
-			text += ' · ' + t('copperLow', 'below the floor');
+			text += ' · ' + t('copperLow', 'too low');
 		} else if (c && c.state === 'dosed') {
 			text += ' · ' + t('copperDosed', 'dosed since — test again tomorrow');
 		}
@@ -1962,7 +2001,7 @@
 		app.appendChild(todayEntry());
 		renderGrid(app, function (tk) { root.location.href = tk.url; }, 0, { setUp: function () { go('setup', {}); } });
 		app.appendChild(el('div', { class: 'fh-fd-links' }, [
-			el('a', { href: cfg.boardUrl, text: t('board', 'Room board') }),
+			el('a', { href: cfg.boardUrl, text: t('board', 'Systems board') }),
 			el('button', { type: 'button', text: t('calculator', 'Calculator'), on: { click: function () { go('calc'); } } })
 		]));
 	}
@@ -1989,7 +2028,7 @@
 				var sameName = String(b.label) === String(area.label);
 				var head = el('div', { class: 'fh-fd-building__head' }, [
 					el('span', {}, [sameName ? '' : b.label, coming ? el('small', { text: ' · ' + t('comingSoon', 'coming soon') }) : null]),
-					b.inQt > 0 ? el('span', { class: 'fh-fd-badge fh-fd-badge--qt', text: t('qtHere', 'QT') + ' ' + b.inQt }) : null
+					b.inQt > 0 ? el('span', { class: 'fh-fd-badge fh-fd-badge--qt', text: t('qtHere', 'in QT') + ' ' + b.inQt }) : null
 				]);
 				var tanks = el('div', { class: 'fh-fd-tanks' }, list.map(function (tk) {
 					var isCurrent = tk.number === currentNumber;
@@ -2158,7 +2197,7 @@
 		if (typeof f.qty === 'undefined') {
 			f.qty = 1;
 		}
-		app.appendChild(header(t('existingAdd', 'Add fish already here'), [fmt(t('existingSub', 'Fish that are already in Tank %d — straight in, no Spa step. Anything not known stays Unknown.'), tk.number)]));
+		app.appendChild(header(t('existingAdd', 'Add fish already here'), [fmt(t('existingSub', 'Fish that are already in Tank %d — straight in, without the quarantine step in the Spa. Anything not known stays Unknown.'), tk.number)]));
 
 		var screen = el('div', { class: 'fh-fd-screen' });
 		screen.appendChild(speciesField(f, function () { render(); }, { unknown: true }));
@@ -2167,13 +2206,13 @@
 		if (sizes) {
 			screen.appendChild(sizes);
 		}
-		screen.appendChild(dateQuestion(f, 'arrived', t('arrivedOn', 'Arrived on'), { value: 'first', label: t('unknownChoice', 'Unknown') }, ''));
+		screen.appendChild(dateQuestion(f, 'arrived', t('arrivedOn', 'Received on'), { value: 'first', label: t('unknownChoice', 'Unknown') }, ''));
 		screen.appendChild(dateQuestion(
 			f,
 			'cleared',
-			t('clearedOnQ', 'Cleared on'),
-			clean ? { value: 'first', label: t('unknownChoice', 'Unknown') } : { value: 'first', label: t('notClearedYet', 'Not cleared yet') },
-			clean ? t('cleanCounts', 'A fish in a clean tank counts as cleared.') : ''
+			t('clearedOnQ', 'Finished QT on'),
+			clean ? { value: 'first', label: t('unknownChoice', 'Unknown') } : { value: 'first', label: t('notClearedYet', 'Still in QT') },
+			clean ? t('cleanCounts', 'A fish in a Clean Room tank counts as finished QT.') : ''
 		));
 		var picks = state.screen.picks || {};
 		var from = el('div', { class: 'fh-fd-field' }, [el('label', { class: 'fh-fd-label', text: t('cameFrom', 'Where it came from') })]);
@@ -2377,24 +2416,28 @@
 		var screen = el('div', { class: 'fh-fd-screen' });
 		var sale = saleSummary(o, i18n);
 		var dates = datesText(o, i18n);
-		screen.appendChild(el('div', { class: 'fh-fd-facts' }, [
-			el('span', { class: 'fh-fd-badge fh-fd-badge--' + (o.badge || (o.saleReady ? 'ready' : o.status)), text: o.stateLabel }),
-			sale.warning ? el('span', { class: 'fh-fd-warn', text: sale.warning }) : null,
+		screen.appendChild(el('div', { class: 'fh-fd-facts' + (o.pastDue && o.pastDue.length ? ' is-pastdue' : '') }, [
+			el('span', { class: 'fh-fd-badge fh-fd-badge--' + (o.badge || (o.saleReady ? 'ready' : o.status)), text: o.stateLabel })
+		].concat(actionNodes(o), [
+			sale.warning && lateShown(o) ? el('span', { class: 'fh-fd-warn', text: sale.warning }) : null,
 			dates.treatment ? el('span', { class: 'fh-fd-warn', text: dates.treatment }) : null,
 			dates.day ? el('span', { text: dates.day }) : null,
 			dates.arrived ? el('span', { text: dates.arrived }) : null,
 			dates.cleared ? el('span', { text: dates.cleared }) : null,
+			o.unrecorded && !o.clearedUnknown ? el('span', { text: o.unrecorded }) : null,
 			o.existing ? el('span', { text: t('alreadyHere', 'added as already here') }) : null,
 			el('span', { text: sale.text }),
-			o.reservedText ? el('span', { class: 'fh-fd-reserved', text: o.reservedText }) : null
-		]));
+			o.reservedText ? el('span', { class: o.reserved > 0 ? 'fh-fd-reserved' : 'fh-fd-plain', text: o.reservedText }) : null
+		]).concat((o.invoiceTexts || []).map(function (text) { return el('span', { class: 'fh-fd-oninvoice', text: text }); }), [
+			o.overText ? el('span', { class: 'fh-fd-warn', text: o.overText }) : null
+		])));
 		if (settings().reserveOn && (o.holds || []).length) {
 			// Held by hand: who for, how long (an old one stands out), the note — each with Release.
 			screen.appendChild(el('h3', { text: t('heldByHand', 'Held by hand') }));
 			o.holds.forEach(function (h) {
 				screen.appendChild(el('div', { class: 'fh-fd-hold' + (h.old ? ' is-old' : '') }, [
 					el('span', { text: h.text + (h.note ? ' · ' + h.note : '') }),
-					button(t('release', 'Release'), 'fh-fd-btn--quiet', function () { act({ act: 'release', tank: tk.number, hold_id: h.id, via: 'qr' }); })
+					button(t('release', 'End hold'), 'fh-fd-btn--quiet', function () { act({ act: 'release', tank: tk.number, hold_id: h.id, via: 'qr' }); })
 				]));
 			});
 		}
@@ -2475,7 +2518,7 @@
 		var note = el('input', { id: 'fh-fd-hold-note', class: 'fh-fd-input', type: 'text', maxlength: '120', value: f.note || '' });
 		note.addEventListener('input', function () { f.note = note.value; });
 		screen.appendChild(el('div', { class: 'fh-fd-field' }, [el('label', { class: 'fh-fd-label', for: 'fh-fd-hold-note', text: t('reserveNote', 'Note (optional), e.g. paying Friday') }), note]));
-		screen.appendChild(el('p', { class: 'fh-fd-muted', text: t('reserveHint', 'Held fish stay in the tank and are not ready for anybody else until you release them. A customer\'s own order takes them by itself.') }));
+		screen.appendChild(el('p', { class: 'fh-fd-muted', text: t('reserveHint', 'Held fish stay in the tank and are not for sale to anybody else until you press End hold. The customer\'s own paid order takes them by itself.') }));
 		app.appendChild(screen);
 		bar([
 			button(t('cancel', 'Cancel'), 'fh-fd-btn--quiet', function () { go('occupant', { stay: o }); }),
@@ -2615,7 +2658,7 @@
 		// Said before the tap: what a move into a clean tank does to a group still in quarantine.
 		var moving = p.all ? (tk.occupants || []) : (o ? [o] : []);
 		if (moveClears({ clean: true }, moving)) {
-			screen.appendChild(el('p', { class: 'fh-fd-muted fh-fd-move-hint', text: t('moveClearsHint', 'Still in quarantine: a move into the Clean Room — or into a clean temporary tank — clears the group today.') }));
+			screen.appendChild(el('p', { class: 'fh-fd-muted fh-fd-move-hint', text: t('moveClearsHint', 'Still in QT: a move into the Clean Room — or into a clean temporary tank — marks the group Finished QT today.') }));
 		}
 		// Fish reserved for an order: the whole group takes them along; a part moved off leaves them here.
 		moving.forEach(function (m) {
@@ -2667,7 +2710,7 @@
 		app.appendChild(header(t('dates', 'Dates'), [o.species]));
 		var screen = el('div', { class: 'fh-fd-screen' });
 		screen.appendChild(el('div', { class: 'fh-fd-field' }, [
-			el('label', { class: 'fh-fd-label', for: 'fh-fd-idate', text: t('checkinDate', 'Check-in date') + (o.checkinUnknown ? ' · ' + t('arrivedUnknown', 'arrived: unknown') : '') }),
+			el('label', { class: 'fh-fd-label', for: 'fh-fd-idate', text: t('checkinDate', 'Received on') + (o.checkinUnknown ? ' · ' + t('arrivedUnknown', 'Received: unknown') : '') }),
 			el('div', { class: 'fh-fd-row' }, [
 				el('input', { id: 'fh-fd-idate', class: 'fh-fd-input', type: 'date', value: f.checkin, max: state.screen.today, on: { change: function (e) { f.checkin = e.target.value; } } }),
 				button(t('save', 'Save'), 'fh-fd-btn--ok', function () {
@@ -2680,7 +2723,7 @@
 			])
 		]));
 		screen.appendChild(el('div', { class: 'fh-fd-field' }, [
-			el('label', { class: 'fh-fd-label', for: 'fh-fd-cdate', text: t('clearedDate', 'Cleared date') }),
+			el('label', { class: 'fh-fd-label', for: 'fh-fd-cdate', text: t('clearedDate', 'Finished QT on') }),
 			el('div', { class: 'fh-fd-row' }, [
 				el('input', { id: 'fh-fd-cdate', class: 'fh-fd-input', type: 'date', value: f.cleared, max: state.screen.today, on: { change: function (e) { f.cleared = e.target.value; } } }),
 				button(t('save', 'Save'), 'fh-fd-btn--ok', function () {
@@ -2692,14 +2735,14 @@
 					act(fields);
 				})
 			]),
-			o.clearedUnknown ? el('p', { class: 'fh-fd-muted', text: t('clearedUnknown', 'cleared: unknown') }) : null,
-			o.clearedDate || o.clearedUnknown ? el('button', { type: 'button', class: 'fh-fd-chip fh-fd-chip--ghost', text: t('unsetDate', 'Not cleared'), on: { click: function () { act({ act: 'clear', tank: tk.number, stay_id: o.stayId, unset: 1, via: 'qr' }); } } }) : null
+			o.clearedUnknown ? el('p', { class: 'fh-fd-muted', text: t('clearedUnknown', 'Finished QT: day not recorded') }) : null,
+			o.clearedDate || o.clearedUnknown ? el('button', { type: 'button', class: 'fh-fd-chip fh-fd-chip--ghost', text: t('unsetDate', 'Still in QT'), on: { click: function () { act({ act: 'clear', tank: tk.number, stay_id: o.stayId, unset: 1, via: 'qr' }); } } }) : null
 		]));
 		// The suggestion (check-in + the setting) only fills the picker on a tap; Save writes it.
 		var saleWords = saleDateWords(o, f.ready, i18n);
 		var readyInput = el('input', { id: 'fh-fd-rdate', class: 'fh-fd-input', type: 'date', value: f.ready, min: state.screen.saleDateMin || null, max: state.screen.saleDateMax || null, on: { change: function (e) { f.ready = e.target.value; } } });
 		screen.appendChild(el('div', { class: 'fh-fd-field' }, [
-			el('label', { class: 'fh-fd-label', for: 'fh-fd-rdate', text: t('readyDate', 'Sale date (this group)') }),
+			el('label', { class: 'fh-fd-label', for: 'fh-fd-rdate', text: t('readyDate', 'Ready to ship on (this group)') }),
 			el('div', { class: 'fh-fd-row' }, [
 				readyInput,
 				button(t('save', 'Save'), 'fh-fd-btn--primary', function () { act({ act: 'ready', tank: tk.number, stay_id: o.stayId, date: f.ready || '', via: 'qr' }); })
@@ -2819,7 +2862,7 @@
 	function medField(current, onPick) {
 		var list = meds();
 		if (!list.length) {
-			return el('p', { class: 'fh-fd-muted', text: t('noMeds', 'No medication is offered — add or bring one back in Settings → Medications (Room board).') });
+			return el('p', { class: 'fh-fd-muted', text: t('noMeds', 'No medication is offered — add or bring one back in Systems → Settings → Medications.') });
 		}
 		return el('div', { class: 'fh-fd-field' }, [
 			el('label', { class: 'fh-fd-label', text: t('medication', 'Medication') }),
@@ -3795,7 +3838,7 @@
 		]));
 		app.appendChild(el('div', { class: 'fh-fd-links' }, [
 			el('a', { href: cfg.baseUrl, text: t('allTanks', 'All tanks') }),
-			el('a', { href: cfg.boardUrl, text: t('board', 'Room board') }),
+			el('a', { href: cfg.boardUrl, text: t('board', 'Systems board') }),
 			el('button', { type: 'button', text: t('refresh', 'Refresh'), on: { click: refresh } })
 		]));
 	}
@@ -3913,11 +3956,11 @@
 			el('div', { class: 'fh-fd-kinds' }, [
 				el('button', { type: 'button', class: 'fh-fd-kind' + (f.kind === 'quarantine' ? ' is-on' : ''), on: { click: function () { f.kind = 'quarantine'; render(); } } }, [
 					el('strong', { text: t('kindQuarantine', 'Quarantine') }),
-					el('small', { text: t('kindQuarantineHint', 'for fish still in quarantine or under treatment') })
+					el('small', { text: t('kindQuarantineHint', 'for fish still in QT or under treatment') })
 				]),
 				el('button', { type: 'button', class: 'fh-fd-kind' + (f.kind === 'clean' ? ' is-on' : ''), on: { click: function () { f.kind = 'clean'; render(); } } }, [
 					el('strong', { text: t('kindClean', 'Clean') }),
-					el('small', { text: t('kindCleanHint', 'for fish that are already cleared') })
+					el('small', { text: t('kindCleanHint', 'for fish that finished QT') })
 				])
 			])
 		]));
@@ -4092,11 +4135,11 @@
 		if (p.kind === 'moveClear' && p.fields && p.dest) {
 			var names = (p.moving || []).filter(function (o) { return o.status === 'in_qt'; }).map(function (o) { return o.species; });
 			app.appendChild(header(t('move', 'Move'), [(p.dest.title || p.dest.number) + ' · ' + (p.dest.sub || '')]));
-			screen.appendChild(el('p', { class: 'fh-fd-ask', text: fmt(t('moveClearAsk', '%1$s is a CLEAN temporary tank. Moving %2$s into it clears it today — out of quarantine.'), (p.dest.title || '') + ' · ' + p.dest.number, names.join(', ')) }));
+			screen.appendChild(el('p', { class: 'fh-fd-ask', text: fmt(t('moveClearAsk', '%1$s is a CLEAN temporary tank. Moving %2$s into it marks it Finished QT today.'), (p.dest.title || '') + ' · ' + p.dest.number, names.join(', ')) }));
 			app.appendChild(screen);
 			bar([
 				button(t('back', 'Back'), 'fh-fd-btn--quiet', function () { go('move', p.back || null); }),
-				button(t('moveAndClear', 'Move and clear'), 'fh-fd-btn--primary', function () { act(p.fields); })
+				button(t('moveAndClear', 'Move and finish QT'), 'fh-fd-btn--primary', function () { act(p.fields); })
 			]);
 			return;
 		}
@@ -4179,7 +4222,7 @@
 		app.appendChild(el('div', { class: 'fh-fd-links' }, [
 			tk ? el('button', { type: 'button', text: tankHeading(tk), on: { click: function () { go('tank'); } } }) : null,
 			tk ? el('a', { href: cfg.baseUrl, text: t('allTanks', 'All tanks') }) : el('button', { type: 'button', text: t('allTanks', 'All tanks'), on: { click: function () { go('picker'); } } }),
-			el('a', { href: cfg.boardUrl, text: t('board', 'Room board') }),
+			el('a', { href: cfg.boardUrl, text: t('board', 'Systems board') }),
 			el('button', { type: 'button', text: t('refresh', 'Refresh'), on: { click: function () {
 				busy(true);
 				post('fishotel_cleanroom_screen', { tank: tk ? tk.number : 0 }).then(function (data) {

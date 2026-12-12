@@ -183,8 +183,8 @@ class Admin {
 			),
 			'cleanroom'   => array(
 				'ok'    => $rooms,
-				'label' => __( 'Clean Room', 'fishotel-misc-plugin' ),
-				'note'  => __( 'The Clean Room section is off (or its tables are missing): a loss cannot open a case by itself. Cases opened by hand still work.', 'fishotel-misc-plugin' ),
+				'label' => __( 'Systems', 'fishotel-misc-plugin' ),
+				'note'  => __( 'The Systems section is off (or its tables are missing): a loss cannot open a case by itself. Cases opened by hand still work.', 'fishotel-misc-plugin' ),
 			),
 			'shiptracker' => array(
 				'ok'    => Orders::shipments_available(),

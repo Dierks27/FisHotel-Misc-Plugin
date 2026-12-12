@@ -33,6 +33,7 @@ class Frontend {
 	 */
 	public function init() {
 		add_shortcode( 'fishotel_draw', array( $this, 'render_shortcode' ) );
+		add_shortcode( 'fishotel_draw_check', array( $this, 'render_check' ) );
 
 		add_filter( 'query_vars', array( $this, 'register_query_var' ) );
 		add_action( 'template_redirect', array( $this, 'maybe_serve_json' ) );
@@ -109,6 +110,10 @@ class Frontend {
 			if ( $post && has_shortcode( (string) $post->post_content, 'fishotel_draw' ) ) {
 				$this->enqueue_assets();
 			}
+
+			if ( $post && has_shortcode( (string) $post->post_content, 'fishotel_draw_check' ) ) {
+				$this->enqueue_check_assets();
+			}
 		}
 	}
 
@@ -140,6 +145,57 @@ class Frontend {
 			FISHOTEL_MISC_VERSION,
 			true
 		);
+	}
+
+	/**
+	 * Enqueue the draw engine, the checker and the stylesheet.
+	 *
+	 * The checker runs draw.js — the same file, the same bytes, as every
+	 * published draw — so a quick draw and an admin draw never disagree.
+	 */
+	private function enqueue_check_assets() {
+		wp_enqueue_style(
+			'fishotel-lottery-public',
+			Lottery_Draw::url() . 'css/lottery-public.css',
+			array(),
+			FISHOTEL_MISC_VERSION
+		);
+
+		wp_enqueue_script(
+			'fishotel-draw-core',
+			Lottery_Draw::url() . 'js/draw.js',
+			array(),
+			FISHOTEL_MISC_VERSION,
+			true
+		);
+
+		wp_enqueue_script(
+			'fishotel-draw-check',
+			Lottery_Draw::url() . 'js/draw-check.js',
+			array( 'fishotel-draw-core' ),
+			FISHOTEL_MISC_VERSION,
+			true
+		);
+	}
+
+	/**
+	 * Shortcode handler: `[fishotel_draw_check]` — the public draw checker.
+	 *
+	 * Anyone can paste a seed and a list of names and get the winners and
+	 * the waitlist. Nothing is read from or written to the database.
+	 *
+	 * @return string HTML.
+	 */
+	public function render_check() {
+		$this->enqueue_check_assets();
+		$this->instances++;
+
+		$instance = 'fh-draw-check-' . $this->instances;
+
+		ob_start();
+		include Lottery_Draw::path() . 'views/check.php';
+
+		return (string) ob_get_clean();
 	}
 
 	/**

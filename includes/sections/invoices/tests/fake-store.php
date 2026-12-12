@@ -124,6 +124,46 @@ class Fake_Store {
 	}
 
 	/**
+	 * The relist lock (Store::lock_relist()): a lock of its own, so it can
+	 * be taken while the invoice's lock is held (a Trash in this section).
+	 *
+	 * @var array<int, bool>
+	 */
+	public $relist_locks = array();
+
+	public function lock_relist( $id ) {
+		if ( (int) $id <= 0 || isset( $this->relist_locks[ (int) $id ] ) ) {
+			return false;
+		}
+		$this->relist_locks[ (int) $id ] = true;
+		return true;
+	}
+
+	public function unlock_relist( $id ) {
+		unset( $this->relist_locks[ (int) $id ] );
+	}
+
+	/**
+	 * The relist memory's own lock (Store::lock_relist_memory()): how
+	 * often it was taken, and whether it is held now.
+	 */
+	public $memory_locks  = 0;
+	public $memory_locked = false;
+
+	public function lock_relist_memory() {
+		if ( $this->memory_locked ) {
+			return false;
+		}
+		$this->memory_locked = true;
+		$this->memory_locks++;
+		return true;
+	}
+
+	public function unlock_relist_memory() {
+		$this->memory_locked = false;
+	}
+
+	/**
 	 * The "now" the rows are stamped with (UTC).
 	 *
 	 * @var string
@@ -329,6 +369,39 @@ class Fake_Store {
 		return $out;
 	}
 
+	/**
+	 * Store::stay_holds(): fish lines of PUBLISHED invoices whose product
+	 * is published in the (in-memory) shop, one row per group and invoice.
+	 */
+	public function stay_holds( array $stay_ids ) {
+		$this->reads++;
+		$ids = Store::ids( $stay_ids );
+		$by  = array();
+		foreach ( $this->lines as $row ) {
+			$invoice = isset( $this->invoices[ (int) $row['invoice_id'] ] ) ? $this->invoices[ (int) $row['invoice_id'] ] : null;
+			if ( ! $invoice || 'published' !== $invoice['state'] || 'fish' !== $row['kind'] || empty( $row['stay_id'] ) || ! in_array( (int) $row['stay_id'], $ids, true ) ) {
+				continue;
+			}
+			$pid = (int) $invoice['product_id'];
+			if ( ! isset( $GLOBALS['fh_wc']['products'][ $pid ] ) || 'publish' !== $GLOBALS['fh_wc']['products'][ $pid ]['data']['status'] ) {
+				continue;
+			}
+			$key = (int) $row['stay_id'] . ':' . (int) $invoice['id'];
+			if ( ! isset( $by[ $key ] ) ) {
+				$by[ $key ] = array(
+					'stay_id'    => (int) $row['stay_id'],
+					'invoice_id' => (int) $invoice['id'],
+					'qty'        => 0,
+					'who'        => '' !== (string) $invoice['customer_name'] ? (string) $invoice['customer_name'] : (string) $invoice['handle'],
+					'date'       => '',
+					'url'        => 'https://example.test/wp-admin/admin.php?page=fishotel-misc-invoices&view=invoice&id=' . (int) $invoice['id'],
+				);
+			}
+			$by[ $key ]['qty'] += (int) $row['qty'];
+		}
+		return array_values( $by );
+	}
+
 	/* ---------------------------------------------------------- */
 	/*  Writes                                                     */
 	/* ---------------------------------------------------------- */
@@ -523,7 +596,7 @@ class Fake_Tanks {
 	}
 
 	public function reason() {
-		return $this->on ? '' : 'The Clean Room section is switched off.';
+		return $this->on ? '' : 'The Systems section is switched off.';
 	}
 
 	public function search( $term, $limit = 12 ) {
@@ -543,6 +616,36 @@ class Fake_Tanks {
 			}
 		}
 		return null;
+	}
+
+	/**
+	 * Reserved fish per group (Tanks::reserved(): qty, orders, invoice) and
+	 * whether Systems reserves sold fish at all (Tanks::reserving()).
+	 *
+	 * @var array
+	 */
+	public $counts    = array();
+	public $reserving = true;
+
+	public function reserved( array $stay_ids ) {
+		if ( ! $this->on || ! $this->reserving ) {
+			return array();
+		}
+		return array_intersect_key( $this->counts, array_flip( array_map( 'intval', $stay_ids ) ) );
+	}
+
+	public function reserving() {
+		return $this->on && $this->reserving;
+	}
+
+	public function groups_of_product( $product_id ) {
+		$out = array();
+		foreach ( $this->on ? $this->groups : array() as $group ) {
+			if ( (int) $group['product_id'] === (int) $product_id && ! empty( $group['open'] ) ) {
+				$out[] = $group;
+			}
+		}
+		return $out;
 	}
 
 	public function species_search( $term, $limit = 12 ) {

@@ -881,7 +881,7 @@ check( '… and the page says which it shows', false !== strpos( $shut_html, 'is
 echo "17. A tagged order line is no taller than its neighbours; the count never widens the list\n";
 
 $order_src = (string) file_get_contents( Clean_Room::path() . 'views/order.php' );
-check( 'the tag stands on the line of "stay #N", in one span', 1 === preg_match( '/<span class="fh-cr-sub fh-cr-line__marks"><\?php if \( \$linked \) : \?><a href=[^\n]*stay #%d[^\n]*<\?php endif; \?><a class="fh-cr-noproduct" data-f="no_product"/', $order_src ) && 1 === substr_count( $order_src, "__( 'stay #%d'" ) );
+check( 'the tag stands on the line of "stay #N", in one span', 1 === preg_match( '/<span class="fh-cr-sub fh-cr-line__marks"><\?php if \( \$linked \) : \?><a href=[^\n]*group #%d[^\n]*<\?php endif; \?><a class="fh-cr-noproduct" data-f="no_product"/', $order_src ) && 1 === substr_count( $order_src, "__( 'group #%d'" ) );
 check( '… and the count beside a fish order may break onto a second line', false !== strpos( (string) file_get_contents( Clean_Room::path() . 'views/arrivals.php' ), 'fh-cr-noproduct fh-cr-noproduct--count' ) && 1 === preg_match( '/\.fh-cr-wrap a\.fh-cr-noproduct--count \{\s*max-width: 100%;\s*white-space: normal;/', $css ) );
 
 fh_finish();

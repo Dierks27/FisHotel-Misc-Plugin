@@ -687,7 +687,7 @@ class Orders {
 			);
 			if ( ! $stay_id ) {
 				/* translators: %s: species */
-				$result['errors'][] = sprintf( __( '%s: the stay could not be created.', 'fishotel-misc-plugin' ), (string) $line['species'] );
+				$result['errors'][] = sprintf( __( '%s: could not be checked in. Try again.', 'fishotel-misc-plugin' ), (string) $line['species'] );
 				continue;
 			}
 
@@ -712,9 +712,14 @@ class Orders {
 				continue;
 			}
 
-			$doa = (int) ( $line['qty_doa'] ?? 0 );
+			$doa   = (int) ( $line['qty_doa'] ?? 0 );
+			$stock = '';
 			if ( $doa > 0 ) {
-				$store->record_event(
+				// Fish dead on arrival are a loss: with "a loss lowers the shop's stock" on, the same rule as any
+				// loss (fish listed ahead from the supplier's list come off the shop). The check-in button only —
+				// never the workbook import, whose losses are history.
+				$snap = 'order' === $source && Loss_Stock::on( $settings ) ? Loss_Stock::before( $store, $settings, (array) $store->stay( $stay_id, $today, $settings ), $today ) : null;
+				$lost = $store->record_event(
 					$stay_id,
 					array_merge(
 						$base,
@@ -728,6 +733,9 @@ class Orders {
 					$today,
 					$settings
 				);
+				if ( $snap && is_array( $lost ) ) {
+					$stock = implode( ' · ', Loss_Stock::after_loss( $store, $settings, $snap, $lost, min( $doa, $qty ), (int) ( $base['actor_id'] ?? 0 ), $today )['parts'] );
+				}
 			}
 
 			$store->set_line_stay( (int) $line['id'], $stay_id, (int) $tank['id'] );
@@ -774,7 +782,7 @@ class Orders {
 				'tank_id'  => (int) $tank['id'],
 				'event_id' => (int) $written['event_id'],
 				'splits'   => $split['made'],
-			);
+			) + ( '' !== $stock ? array( 'stock' => $stock ) : array() );
 		}
 
 		if ( $plans ) {
@@ -808,10 +816,10 @@ class Orders {
 		sort( $tanks );
 
 		if ( 0 === $n ) {
-			$text = __( 'Nothing to check in: every line with fish already has a stay.', 'fishotel-misc-plugin' );
+			$text = __( 'Nothing to check in: every line with fish is already in a tank.', 'fishotel-misc-plugin' );
 		} else {
 			/* translators: 1: stays created, 2: tank numbers */
-			$text = sprintf( __( '%1$d stays created in Tank %2$s.', 'fishotel-misc-plugin' ), $n, implode( ', ', $tanks ) );
+			$text = sprintf( _n( '%1$d group checked in to Tank %2$s.', '%1$d groups checked in to Tank %2$s.', $n, 'fishotel-misc-plugin' ), $n, implode( ', ', $tanks ) );
 
 			$split_lines = 0;
 			$more        = array();
@@ -832,7 +840,13 @@ class Orders {
 		}
 		if ( (int) $result['skipped'] > 0 ) {
 			/* translators: %d: lines skipped */
-			$text .= ' ' . sprintf( __( '%d lines skipped (already checked in or nothing received).', 'fishotel-misc-plugin' ), (int) $result['skipped'] );
+			$text .= ' ' . sprintf( _n( '%d line skipped (already in a tank, or nothing received).', '%d lines skipped (already in a tank, or nothing received).', (int) $result['skipped'], 'fishotel-misc-plugin' ), (int) $result['skipped'] );
+		}
+		foreach ( (array) $result['created'] as $row ) {
+			if ( '' !== (string) ( $row['stock'] ?? '' ) ) {
+				// Fish dead on arrival and the shop's stock (Loss_Stock).
+				$text .= ' ' . Loss_Stock::sentence( (string) $row['species'] . ': ' . (string) $row['stock'] );
+			}
 		}
 		if ( ! empty( $result['errors'] ) ) {
 			$text .= ' ' . implode( ' ', array_map( 'strval', (array) $result['errors'] ) );

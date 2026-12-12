@@ -81,8 +81,8 @@ class Sold_Line {
 	 * @param array $raw name, names (other names the line goes by: the product's title, the invoice's
 	 *                   name), product_id, variation_id, size_slug, size_label, link (the Invoices
 	 *                   section's: product_id, variation_id, species, size_slug, stay_id), held (the
-	 *                   reservation: stay id => fish, Reserve::held()).
-	 * @return array{name: string, names: string[], product_ids: int[], size_slug: string, size_label: string, stay_id: int, held: int[]}
+	 *                   reservation: stay id => fish, Reserve::held()), one_size (the shop: a simple product).
+	 * @return array{name: string, names: string[], product_ids: int[], size_slug: string, size_label: string, stay_id: int, held: int[], one_size: bool}
 	 */
 	public static function line( array $raw ) {
 		$link = isset( $raw['link'] ) && is_array( $raw['link'] ) ? $raw['link'] : array();
@@ -99,6 +99,7 @@ class Sold_Line {
 				$products[ $int( $id ) ] = true;
 			}
 		}
+		$variation = $int( $raw['variation_id'] ?? 0 ) > 0 || $int( $link['variation_id'] ?? 0 ) > 0;
 
 		$names = array();
 		foreach ( array_merge( array( $raw['name'] ?? '', $link['species'] ?? '' ), isset( $raw['names'] ) && is_array( $raw['names'] ) ? $raw['names'] : array() ) as $name ) {
@@ -131,6 +132,9 @@ class Sold_Line {
 			'size_label'  => $text( $raw['size_label'] ?? '' ),
 			'stay_id'     => $int( $link['stay_id'] ?? 0 ),
 			'held'        => array_keys( Reserve::held( $raw['held'] ?? array() ) ),
+			// A fish sold in one size: the shop says its product is a simple one (raw one_size,
+			// Ship_Lines::item_facts()), bought with no variation and no size at all.
+			'one_size'    => ! empty( $raw['one_size'] ) && $products && ! $variation && '' === $size && '' === $text( $raw['size_label'] ?? '' ),
 		);
 	}
 
@@ -141,6 +145,13 @@ class Sold_Line {
 	 * label). A fish matched only by product or name, with a size one of
 	 * them leaves open, is a guess — good enough to skip a feed, never to
 	 * take a fish out of a tank by itself.
+	 *
+	 * A fish sold in ONE size is no guess: a line of a shop product the
+	 * shop calls simple (one_size), bought with no variation and no size, and
+	 * a group of that very product with no size written down either —
+	 * nothing about a size is left open, so the paid order holds it (the
+	 * owner's rule). A name alone, a variation, or a size on either side
+	 * stays as above.
 	 *
 	 * @param array $line A line (raw, as stays() takes it).
 	 * @param array $stay A stay (product_id, species, size_slug, size_label).
@@ -153,6 +164,9 @@ class Sold_Line {
 		$label   = self::norm( $stay['size_label'] ?? '' );
 		if ( '' !== $species && '' !== $label && in_array( $species . ' ' . $label, $line['names'], true ) ) {
 			return true; // "Yellow Tang Medium" names the group's size itself.
+		}
+		if ( $line['one_size'] && '' === $size && '' === $label && in_array( (int) ( $stay['product_id'] ?? 0 ), $line['product_ids'], true ) ) {
+			return true; // One size: the same product, and no size on either side to disagree.
 		}
 		if ( '' === $line['size_slug'] || $size !== $line['size_slug'] ) {
 			return false;

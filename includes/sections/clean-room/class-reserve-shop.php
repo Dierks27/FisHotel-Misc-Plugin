@@ -167,6 +167,14 @@ class Reserve_Shop {
 	private static $memo = array();
 
 	/**
+	 * Whether a read of what is held failed during this call
+	 * (counts_with_holds(), invoice_holds()): offer() then gives no answer.
+	 *
+	 * @var bool
+	 */
+	private static $read_failed = false;
+
+	/**
 	 * The orders whose shipments this class primed (Lost Fish's reader),
 	 * forgotten when the read is done.
 	 *
@@ -641,6 +649,9 @@ class Reserve_Shop {
 					'seen'    => (int) ( $row['seen'] ?? 0 ),
 					'was'     => (array) ( $row['was'] ?? array() ),
 					'ignored' => ! empty( $row['ignored'] ),
+					// What kind of line it is (product / invoice_fish / invoice_line / invoice): the
+					// invoice dates (Line_Dates_Shop) answer for an invoice's own fish lines only.
+					'type'    => (string) ( $row['type'] ?? '' ),
 				)
 			);
 		}
@@ -1075,7 +1086,7 @@ class Reserve_Shop {
 		// The holds by hand: what each holds now (the orders first, never more than alive), counted with them.
 		$base  = self::gone_counts( $store, $gone );
 		$holds = Holds::effective( Holds::open( self::book() ), self::alive( $stays['all'] ), Reserve::counted( $list, $base ) );
-		$plan  = Reserve::plan( $list, $stays['clean'], $stays['all'], Holds::add_to( $base, $holds ), $holds );
+		$plan  = Reserve::plan( $list, $stays['clean'], $stays['all'], Holds::add_to( $base, $holds ), $holds, self::promised( $stays, $list ) );
 		if ( $write ) {
 			// The holds first: a request that dies between the two leaves a hold closed and its order's line
 			// short — reserved anew on the next read — never the same fish counted for the hold and the order.
@@ -1088,6 +1099,33 @@ class Reserve_Shop {
 			'holds'   => $plan['holds'],
 			'suggest' => Holds::suggestions( $list, $plan['holds'], self::by_id( $stays['all'] ) ),
 		);
+	}
+
+	/**
+	 * The fish of the clean groups promised on customers' unpaid invoices
+	 * (Reserve::promised()): a paid shop order never takes them. Asked only
+	 * when a line still has fish to place (the lookup is one query).
+	 *
+	 * @param array   $stays stays().
+	 * @param array[] $list  The orders being planned (lines: qty, held).
+	 * @param array   $other Stay id => fish orders NOT in $list already hold for their invoice (taken off).
+	 * @return array<int, int>
+	 */
+	private static function promised( array $stays, array $list, array $other = array() ) {
+		$short = false;
+		foreach ( $list as $order ) {
+			foreach ( (array) ( $order['lines'] ?? array() ) as $line ) {
+				if ( (int) ( $line['qty'] ?? 0 ) > Reserve::total( Reserve::trim( (array) ( $line['held'] ?? array() ), (int) ( $line['qty'] ?? 0 ) ) ) ) {
+					$short = true;
+					break 2;
+				}
+			}
+		}
+		if ( ! $short || ! $stays['clean'] ) {
+			return array();
+		}
+		$out = Reserve::promised_left( Reserve::promised( self::invoice_holds( array_column( $stays['clean'], 'id' ) ) ), $other );
+		return $out;
 	}
 
 	/**
@@ -1174,7 +1212,8 @@ class Reserve_Shop {
 	 */
 	public static function with_invoices( array $counts, array $list, array $adds ) {
 		foreach ( $counts as $stay => $count ) {
-			$counts[ $stay ]['invoice'] = 0;
+			$counts[ $stay ]['invoice']    = 0;
+			$counts[ $stay ]['invoice_of'] = array(); // Invoice id => fish of it held by its own On-hold order (when the line names its invoice).
 		}
 		foreach ( $list as $order ) {
 			if ( ! empty( $order['paid'] ) ) {
@@ -1188,6 +1227,11 @@ class Reserve_Shop {
 				$held = Reserve::trim( Reserve::merge( $line['held'], $adds[ (int) $order['id'] ][ $line['ref'] ] ?? array() ), (int) $line['qty'] );
 				if ( isset( $held[ $link ], $counts[ $link ] ) ) {
 					$counts[ $link ]['invoice'] += $held[ $link ];
+					$invoice                     = (int) ( $line['link']['invoice_id'] ?? 0 );
+					if ( $invoice > 0 ) {
+						// Which invoice this order pays: its fish come off THAT invoice's tag (Reserve::with_invoice_holds()).
+						$counts[ $link ]['invoice_of'][ $invoice ] = (int) ( $counts[ $link ]['invoice_of'][ $invoice ] ?? 0 ) + (int) $held[ $link ];
+					}
 				}
 			}
 		}
@@ -1420,7 +1464,22 @@ class Reserve_Shop {
 			'lines'    => $lines,
 		);
 		$stays = self::stays( $store, $settings );
-		$plan  = Reserve::plan( array( $order ), $stays['clean'], $stays['all'], $counts, (array) ( self::ensure( $store, $settings )['holds'] ?? array() ) );
+		// What other unpaid orders already hold for their own invoice (with_invoices()' count), less this
+		// order's own (Reserve::plan() counts that itself).
+		$other = array();
+		foreach ( $counts as $stay => $count ) {
+			$other[ (int) $stay ] = max( 0, (int) ( $count['invoice'] ?? 0 ) );
+		}
+		if ( $open && empty( $facts['paid'] ) ) {
+			foreach ( $lines as $line ) {
+				$link = isset( $line['link'] ) && is_array( $line['link'] ) ? (int) ( $line['link']['stay_id'] ?? 0 ) : 0;
+				$held = Reserve::trim( (array) $line['held'], (int) $line['qty'] );
+				if ( $link > 0 && isset( $held[ $link ], $other[ $link ] ) ) {
+					$other[ $link ] = max( 0, $other[ $link ] - (int) $held[ $link ] );
+				}
+			}
+		}
+		$plan = Reserve::plan( array( $order ), $stays['clean'], $stays['all'], $counts, (array) ( self::ensure( $store, $settings )['holds'] ?? array() ), self::promised( $stays, array( $order ), $other ) );
 		self::apply_takes( $plan['takes'] ); // The holds first (as in pass()).
 		self::write_plan( array( $order ), $plan['adds'] );
 		if ( isset( self::$memo['ensure'] ) && $open ) {
@@ -1968,7 +2027,7 @@ class Reserve_Shop {
 		$tank = is_array( $stay ) ? (int) ( $stay['tank_number'] ?? 0 ) : 0;
 		$when = Dates::day( (int) ( $hold['at'] ?? 0 ) ); // The site's day, read 11-20-26. A note already written keeps its words.
 		/* translators: 1: fish, 2: the fish, 3: tank, 4: who they were held for, 5: since when, 6: how */
-		return sprintf( __( 'Clean Room: %1$d × %2$s in tank %3$d, held by hand for %4$s since %5$s — %6$s.', 'fishotel-misc-plugin' ), (int) $n, '' !== $fish ? $fish : __( 'fish', 'fishotel-misc-plugin' ), $tank, (string) ( $hold['who'] ?? '' ), '' !== $when ? $when : '?', $how );
+		return sprintf( __( 'Systems: %1$d × %2$s in tank %3$d, held by hand for %4$s since %5$s — %6$s.', 'fishotel-misc-plugin' ), (int) $n, '' !== $fish ? $fish : __( 'fish', 'fishotel-misc-plugin' ), $tank, (string) ( $hold['who'] ?? '' ), '' !== $when ? $when : '?', $how );
 	}
 
 	/**
@@ -2045,6 +2104,89 @@ class Reserve_Shop {
 			return array();
 		}
 		return is_array( $out ) ? array_map( 'intval', $out ) : array();
+	}
+
+	/**
+	 * The fish of some groups on invoices a customer can pay but has not
+	 * paid yet — the Invoices section's own lookup (the one its builder
+	 * says "N on other open invoices" with), narrowed to PUBLISHED invoices
+	 * whose product is in the shop (Invoices\Store::stay_holds()): no
+	 * drafts, nothing paid, withdrawn or in the Trash. Read once per
+	 * request (one query), never stored. Empty when that section is not
+	 * there. The filter `fishotel_cleanroom_invoice_holds` sees the rows.
+	 *
+	 * @param int[] $stay_ids Stay ids.
+	 * @return array[] stay_id, invoice_id, qty, who, date, url.
+	 */
+	public static function invoice_holds( array $stay_ids ) {
+		$ids = array_values( array_unique( array_filter( array_map( 'intval', $stay_ids ) ) ) );
+		sort( $ids );
+		$key = implode( ',', $ids );
+		if ( isset( self::$memo['invoice_holds'][ $key ] ) ) {
+			return self::$memo['invoice_holds'][ $key ];
+		}
+		$rows  = array();
+		$class = '\\FisHotel\\Misc\\Sections\\Invoices\\Store';
+		if ( $ids && class_exists( $class, false ) && method_exists( $class, 'stay_holds' ) && ( ! method_exists( $class, 'ready' ) || $class::ready() ) ) {
+			try {
+				$rows = ( new $class() )->stay_holds( $ids );
+			} catch ( \Throwable $e ) {
+				$rows              = array();
+				self::$read_failed = true; // offer() then gives no answer: never "every fish is free" on a failed read.
+				return $rows;              // Not remembered: the next read asks again.
+			}
+		}
+		$rows = function_exists( 'apply_filters' ) ? apply_filters( 'fishotel_cleanroom_invoice_holds', is_array( $rows ) ? $rows : array(), $ids ) : $rows;
+		$rows = is_array( $rows ) ? array_values( array_filter( $rows, 'is_array' ) ) : array();
+
+		self::$memo['invoice_holds'][ $key ] = $rows;
+		return $rows;
+	}
+
+	/**
+	 * Every fish held from some groups, as every Clean Room screen counts
+	 * them: the reservations (open orders and holds by hand: ensure()) with
+	 * the fish waiting on an unpaid invoice laid over them
+	 * (Reserve::with_invoice_holds()). Empty while reserving is off.
+	 *
+	 * @param object $store    Store or stand-in.
+	 * @param array  $settings Settings.
+	 * @param int[]  $stay_ids The groups shown.
+	 * @return array stay id => { qty, orders, holds, invoice, on_invoice, on_invoices }.
+	 */
+	public static function counts_with_holds( $store, array $settings, array $stay_ids ) {
+		if ( ! self::enabled( $settings ) ) {
+			return array();
+		}
+		try {
+			$counts = (array) ( self::ensure( $store, $settings )['counts'] ?? array() );
+		} catch ( \Throwable $e ) {
+			$counts            = array();
+			self::$read_failed = true; // offer() then gives no answer (see there).
+		}
+		return Reserve::with_invoice_holds( $counts, self::invoice_holds( $stay_ids ) );
+	}
+
+	/**
+	 * counts_with_holds(), and whether reading the holds failed (the
+	 * orders, the holds by hand or the unpaid invoices) — so a caller that
+	 * would change something can change nothing instead (offer()'s rule:
+	 * never "every fish is free" on a failed read).
+	 *
+	 * @param object $store    Store or stand-in.
+	 * @param array  $settings Settings.
+	 * @param int[]  $stay_ids The groups.
+	 * @return array{counts: array, failed: bool}
+	 */
+	public static function counts_read( $store, array $settings, array $stay_ids ) {
+		self::$read_failed = false;
+		$counts            = self::counts_with_holds( $store, $settings, array_map( 'intval', $stay_ids ) );
+		$failed            = self::$read_failed;
+		self::$read_failed = false;
+		return array(
+			'counts' => $failed ? array() : $counts,
+			'failed' => $failed,
+		);
 	}
 
 	/**
@@ -2128,6 +2270,9 @@ class Reserve_Shop {
 			}
 			$who = $account ? $account['who'] : (string) ( $raw['who'] ?? '' );
 			if ( is_array( $stay ) ) {
+				// Where it stands, a temporary tank as what it is set up as: fish in quarantine are never held (the one
+				// "ready" rule, Reserve::sellable()).
+				$stay = Past_Due::placed_from_store( $store, array( $stay ) )[0];
 				// Everything held there now: the orders and the other holds.
 				self::$memo = array( 'book' => self::$memo['book'] ?? self::book() );
 				$counts = self::ensure( $store, $settings, true )['counts'];
@@ -2196,7 +2341,7 @@ class Reserve_Shop {
 			return array(
 				'ok'      => true,
 				/* translators: 1: who the fish were held for, 2: fish */
-				'message' => sprintf( _n( 'Released: the fish held for %1$s is ready again.', 'Released: the %2$d fish held for %1$s are ready again.', (int) $hold['qty'], 'fishotel-misc-plugin' ), $hold['who'], (int) $hold['qty'] ),
+				'message' => sprintf( _n( 'Hold ended: the fish held for %1$s is for sale again.', 'Hold ended: the %2$d fish held for %1$s are for sale again.', (int) $hold['qty'], 'fishotel-misc-plugin' ), $hold['who'], (int) $hold['qty'] ),
 			);
 		} finally {
 			self::unlock();
@@ -2468,7 +2613,8 @@ class Reserve_Shop {
 				);
 			}
 			$ensure = self::ensure( $store, $settings );
-			$out    = array( 'counts' => $ensure['counts'] );
+			// Held for orders and by hand, and waiting on an unpaid invoice (Reserve::with_invoice_holds()).
+			$out = array( 'counts' => Reserve::with_invoice_holds( $ensure['counts'], self::invoice_holds( array_column( $stays, 'id' ) ) ) );
 			if ( $lists ) {
 				$out['pull']    = self::pull( $store, $today, $settings, $tanks );
 				$out['lost']    = array_values( self::lost() );
@@ -2634,9 +2780,10 @@ class Reserve_Shop {
 	 * variation that counts its own (by its size).
 	 *
 	 * @param int[] $product_ids Product ids (at most 200 are read).
-	 * @return array[] product_id, size_slug, label, stock.
+	 * @param bool  $with_target Also say where the stock is written (target_id: the product, or the size).
+	 * @return array[] product_id, size_slug, label, stock (and target_id).
 	 */
-	public static function stock_rows( array $product_ids ) {
+	public static function stock_rows( array $product_ids, $with_target = false ) {
 		if ( ! function_exists( 'wc_get_product' ) ) {
 			return array();
 		}
@@ -2654,7 +2801,7 @@ class Reserve_Shop {
 						'size_slug'  => '',
 						'label'      => $name,
 						'stock'      => (int) $product->get_stock_quantity(),
-					);
+					) + ( $with_target ? array( 'target_id' => $id ) : array() );
 				}
 				if ( ! method_exists( $product, 'is_type' ) || ! $product->is_type( 'variable' ) ) {
 					continue;
@@ -2681,7 +2828,7 @@ class Reserve_Shop {
 						'size_slug'  => Sizes::slug( $size ),
 						'label'      => $name . ' · ' . Ship_Lines::size_name( (string) $key, $size ),
 						'stock'      => (int) $variation->get_stock_quantity(),
-					);
+					) + ( $with_target ? array( 'target_id' => (int) $child ) : array() );
 				}
 			} catch ( \Throwable $e ) {
 				continue;
@@ -2691,8 +2838,9 @@ class Reserve_Shop {
 	}
 
 	/**
-	 * "Shop says 5 in stock, tanks have 3 ready" for the products of some
-	 * groups — empty while the feature is off.
+	 * The stock warnings (Reserve::stock_text()) for the products of some
+	 * groups, counting the fish held for orders, by hand and for unpaid
+	 * invoices — empty while the feature is off.
 	 *
 	 * @param object  $store    Store or stand-in.
 	 * @param array   $settings Settings.
@@ -2704,17 +2852,120 @@ class Reserve_Shop {
 			return array();
 		}
 		try {
-			$counts = self::ensure( $store, $settings )['counts'];
-			return Reserve::stock_warnings( self::stock_rows( array_column( $stays, 'product_id' ) ), $stays, $counts );
+			$counts = self::counts_with_holds( $store, $settings, array_column( $stays, 'id' ) );
+			// While "a loss lowers the shop's stock" is on, the box counts as that rule does (Loss_Stock): every
+			// promise of a fish and size over all its tanks, and a size with its own stock never counted again on
+			// the product — so the warning and the click agree. Off: as before.
+			return Reserve::stock_warnings( self::stock_rows( array_column( $stays, 'product_id' ) ), $stays, $counts, Loss_Stock::on( $settings ) );
 		} catch ( \Throwable $e ) {
 			return array();
 		}
 	}
 
 	/**
+	 * What another section (Requests) may offer of some groups — the same
+	 * answer every Systems screen gives: per group the fish NOBODY holds
+	 * (alive, less the fish reserved for open orders, held by hand and
+	 * waiting on an invoice that is not paid yet: counts_with_holds()) and
+	 * whether they are ready by the one rule (Reserve::sellable(): the
+	 * Ready to ship day has come AND the group stands in a Clean Room
+	 * tank, a temporary tank read as what it is set up as). So nobody is
+	 * told "your fish is ready" for a fish that is ON INVOICE (UNPAID) or
+	 * RESERVED for someone else, or that is still in the Spa.
+	 *
+	 * While "Reserve sold fish…" is off the holds are not known: every
+	 * fish alive counts as free, as on the screens.
+	 *
+	 * Each group also says how many of its fish are 'alive' and, in
+	 * 'held_for', WHOM the held ones are held for where that is a
+	 * customer the site knows: the customer of an unpaid invoice, the
+	 * account of a hold by hand (user_id, e-mail in small letters, qty) —
+	 * so Requests can keep a request in its place when the fish is held
+	 * for the very customer who asked. Staff-only data: it never reaches a
+	 * customer page.
+	 *
+	 * When the holds CANNOT BE READ (the orders, the holds by hand or the
+	 * unpaid invoices fail) there is no answer: this throws, and the
+	 * caller changes nothing — never "every fish is free" on a failed read.
+	 *
+	 * @param object  $store    Store or stand-in.
+	 * @param array   $settings Settings.
+	 * @param array[] $stays    Hydrated groups (id, qty_live, status, sale_ready, tank_id, area).
+	 * @param string  $today    Site day (not used to decide: the groups carry sale_ready).
+	 * @return array<int, array{free: int, ready: bool, alive: int, held_for: array[]}> By stay id.
+	 * @throws \RuntimeException When the holds could not be read.
+	 */
+	public static function offer( $store, array $settings, array $stays, $today = '' ) {
+		$stays = array_values( array_filter( $stays, 'is_array' ) );
+		if ( ! $stays ) {
+			return array();
+		}
+		unset( $today );
+		$ids               = array_map( 'intval', array_column( $stays, 'id' ) );
+		$stays             = Past_Due::placed_from_store( $store, $stays );
+		self::$read_failed = false;
+		$counts            = self::counts_with_holds( $store, $settings, $ids );
+		if ( self::$read_failed ) {
+			self::$read_failed = false;
+			throw new \RuntimeException( 'The fish held for orders, by hand or for unpaid invoices could not be read.' );
+		}
+
+		// Whom the held fish are held for, where a customer is known.
+		$for = array();
+		if ( self::enabled( $settings ) ) {
+			foreach ( self::invoice_holds( $ids ) as $row ) {
+				$stay = (int) ( $row['stay_id'] ?? 0 );
+				$qty  = (int) ( $row['qty'] ?? 0 );
+				$user = (int) ( $row['customer_id'] ?? 0 );
+				$mail = strtolower( trim( (string) ( $row['email'] ?? '' ) ) );
+				if ( $stay > 0 && $qty > 0 && ( $user > 0 || '' !== $mail ) ) {
+					$for[ $stay ][] = array(
+						'user_id' => $user,
+						'email'   => $mail,
+						'qty'     => $qty,
+					);
+				}
+			}
+			try {
+				$holds = (array) ( self::ensure( $store, $settings )['holds'] ?? array() );
+			} catch ( \Throwable $e ) {
+				$holds = array();
+			}
+			foreach ( $holds as $hold ) {
+				$stay = is_array( $hold ) ? (int) ( $hold['stay_id'] ?? 0 ) : 0;
+				$qty  = is_array( $hold ) && empty( $hold['closed'] ) ? (int) ( $hold['qty'] ?? 0 ) : 0;
+				$user = is_array( $hold ) ? (int) ( $hold['user_id'] ?? 0 ) : 0;
+				$mail = is_array( $hold ) ? strtolower( trim( (string) ( $hold['email'] ?? '' ) ) ) : '';
+				if ( $stay > 0 && $qty > 0 && ( $user > 0 || '' !== $mail ) ) {
+					$for[ $stay ][] = array(
+						'user_id' => $user,
+						'email'   => $mail,
+						'qty'     => $qty,
+					);
+				}
+			}
+		}
+
+		$out = array();
+		foreach ( Reserve::with_counts( $stays, (array) $counts ) as $stay ) {
+			$id         = (int) ( $stay['id'] ?? 0 );
+			$state      = Reserve::state( $stay );
+			$out[ $id ] = array(
+				'free'     => (int) $state['free'],
+				'ready'    => Reserve::sellable( $stay ),
+				'alive'    => (int) $state['live'],
+				'held_for' => isset( $for[ $id ] ) ? $for[ $id ] : array(),
+			);
+		}
+		return $out;
+	}
+
+	/**
 	 * Every group's reserved fish for other sections (the Invoices picker,
-	 * the Requests job): stay id => { qty, orders }. Empty while the
-	 * feature (or the Clean Room) is off.
+	 * the Requests job on an older Clean Room): stay id => { qty, orders }.
+	 * Empty while the feature (or the Clean Room) is off. Requests reads
+	 * offer() instead, which also counts the unpaid invoices and where the
+	 * fish stand.
 	 *
 	 * @param int[] $stay_ids Only these (empty = all).
 	 * @return array<int, array{qty: int, orders: string[]}>

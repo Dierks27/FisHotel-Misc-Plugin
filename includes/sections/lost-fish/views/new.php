@@ -27,7 +27,7 @@ $fh_facts = $lookup['facts'];
 
 	<?php include Lost_Fish::path() . 'views/top.php'; ?>
 
-	<p class="fh-lf-lead"><?php esc_html_e( 'For a loss the Clean Room did not open a case for — a recount that came up short, a fish that is not in a tank group, or the Clean Room being off. Pick the order, then the line. Opening a case sends nothing.', 'fishotel-misc-plugin' ); ?></p>
+	<p class="fh-lf-lead"><?php esc_html_e( 'For a loss Systems did not open a case for — a recount that came up short, a fish that is not in a tank group, or Systems being switched off. Pick the order, then the line. Opening a case sends nothing.', 'fishotel-misc-plugin' ); ?></p>
 
 	<form method="get" action="<?php echo esc_url( admin_url( 'admin.php' ) ); ?>" class="fh-lf-toolbar">
 		<input type="hidden" name="page" value="<?php echo esc_attr( Lost_Fish::MENU_SLUG ); ?>">

@@ -673,21 +673,56 @@
 		}
 	});
 
+	/**
+	 * Before a Withdraw or a Trash: the cancel dialog (invoices-relist.js)
+	 * asks whether the invoice's fish go back on sale, and its answer goes
+	 * with the cancel. Without the dialog (or when the server cannot be
+	 * asked) the old confirm runs, and the question waits as a notice.
+	 *
+	 * @param {string} mode    trash|withdraw.
+	 * @param {number} id      Invoice id.
+	 * @param {string} confirm The confirm text without the dialog.
+	 * @param {Function} go    Runs the cancel with the extra fields.
+	 */
+	function askRelist(mode, id, confirm, go) {
+		if (typeof root.fhRelistAsk !== 'function') {
+			if (root.confirm(confirm)) {
+				go({});
+			}
+			return;
+		}
+		root.fhRelistAsk({ mode: mode, id: id }).done(function (answer) {
+			if (answer.cancel) {
+				return;
+			}
+			if (answer.skip) {
+				if (root.confirm(confirm)) {
+					go({});
+				}
+				return;
+			}
+			go({ fh_relist: answer.choice, fh_relist_lines: answer.ids.join(','), fh_relist_nonce: answer.nonce });
+		}).fail(function () {
+			if (root.confirm(confirm)) {
+				go({});
+			}
+		});
+	}
+
 	$(document).on('click', '.fh-inv-view .fh-inv-discard, .fh-inv-view .fh-inv-trash', function () {
 		var $button = $(this);
 		var trash = $button.hasClass('fh-inv-trash');
 		var $status = $button.siblings('.fh-inv-status');
-		if (!root.confirm(trash ? t('confirmTrash') : t('confirmDiscard'))) {
-			return;
-		}
-		$button.prop('disabled', true);
-		setStatus($status, t('saving'));
-		post(trash ? 'trash' : 'discard', { id: $button.attr('data-id') }).done(function (reply) {
-			setStatus($status, replyMessage(reply), 'ok');
-			root.location.reload();
-		}).fail(function (xhr) {
-			$button.prop('disabled', false);
-			setStatus($status, replyMessage(xhr), 'error');
+		askRelist(trash ? 'trash' : 'withdraw', $button.attr('data-id'), trash ? t('confirmTrash') : t('confirmDiscard'), function (extra) {
+			$button.prop('disabled', true);
+			setStatus($status, t('saving'));
+			post(trash ? 'trash' : 'discard', $.extend({ id: $button.attr('data-id') }, extra)).done(function (reply) {
+				setStatus($status, replyMessage(reply), 'ok');
+				root.setTimeout(function () { root.location.reload(); }, 1200);
+			}).fail(function (xhr) {
+				$button.prop('disabled', false);
+				setStatus($status, replyMessage(xhr), 'error');
+			});
 		});
 	});
 
@@ -1517,16 +1552,18 @@
 		});
 
 		$('#fh-inv-discard').on('click', function () {
-			if (busy || !state.id || !root.confirm(t('confirmDiscard'))) {
+			if (busy || !state.id) {
 				return;
 			}
-			lock(true);
-			post('discard', { id: state.id }).done(function () {
-				dirty = false;
-				root.location.href = fhInvoices.listUrl;
-			}).fail(function (xhr) {
-				lock(false);
-				setStatus($status, replyMessage(xhr), 'error');
+			askRelist('withdraw', state.id, t('confirmDiscard'), function (extra) {
+				lock(true);
+				post('discard', $.extend({ id: state.id }, extra)).done(function () {
+					dirty = false;
+					root.location.href = fhInvoices.listUrl;
+				}).fail(function (xhr) {
+					lock(false);
+					setStatus($status, replyMessage(xhr), 'error');
+				});
 			});
 		});
 

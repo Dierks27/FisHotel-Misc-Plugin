@@ -66,6 +66,8 @@ class Facts {
 	/**
 	 * The FisHotel plugins: key => constant, label, main file (relative to
 	 * the plugins dir), update transient and that updater's cache TTL.
+	 * Only the plugins the shop runs (0.46.30: the shop no longer has FH
+	 * Boards or WPIT Updater, so they are no longer expected here).
 	 *
 	 * @return array[]
 	 */
@@ -97,20 +99,6 @@ class Facts {
 				'constant'   => 'FHSMTP_VERSION',
 				'file'       => 'fishotel-smtp/fishotel-smtp.php',
 				'transient'  => 'fhsmtp_update_check',
-				'ttl'        => 43200,
-			),
-			'boards'      => array(
-				'label'      => 'FH Boards',
-				'constant'   => 'FHB_VERSION',
-				'file'       => 'fh-boards/fh-boards.php',
-				'transient'  => 'fhb_github_update',
-				'ttl'        => 21600,
-			),
-			'wpit'        => array(
-				'label'      => 'WPIT Updater',
-				'constant'   => 'WPIT_VERSION',
-				'file'       => 'wpit-updater/wpit-updater.php',
-				'transient'  => 'wpit_github_version',
 				'ttl'        => 43200,
 			),
 		);

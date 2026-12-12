@@ -59,6 +59,8 @@ class Service {
 	 *   match_fish( fish )          array{species_id, product_id} for a name that is in the
 	 *                               species list or is a product's title
 	 *   product_url( request )      the product's public link ('' = none)
+	 *   shop_stock( request )       how many of that fish (in that size) the shop has for sale now —
+	 *                               null when the shop does not count it, or it is not known
 	 *   product_title( product id ) its title ('' = none)
 	 *
 	 * @var array<string, callable>
@@ -140,6 +142,21 @@ class Service {
 
 	private function product_url( array $request ) {
 		return isset( $this->world['product_url'] ) ? (string) call_user_func( $this->world['product_url'], $request ) : '';
+	}
+
+	/**
+	 * How many of a request's fish (in its size) the shop has for sale now:
+	 * null when it is not known or the shop does not count it.
+	 *
+	 * @param array $request The request.
+	 * @return int|null
+	 */
+	private function shop_stock( array $request ) {
+		if ( ! isset( $this->world['shop_stock'] ) ) {
+			return null;
+		}
+		$stock = call_user_func( $this->world['shop_stock'], $request );
+		return null === $stock ? null : (int) $stock;
 	}
 
 	/* ============================================================== */
@@ -1081,10 +1098,10 @@ class Service {
 		$request = $this->store->get( (int) $id );
 		$from    = array( 'waiting', 'on_order', 'in_quarantine', 'ready' );
 		if ( ! $request || ! in_array( $request['state'], $from, true ) ) {
-			return self::fail( __( 'Only a request that is on the list can be matched to a fish order (Clean Room → Fish orders).', 'fishotel-misc-plugin' ) );
+			return self::fail( __( 'Only a request that is on the list can be matched to a fish order (Systems → Fish orders).', 'fishotel-misc-plugin' ) );
 		}
 		if ( (int) ( $line['id'] ?? 0 ) <= 0 ) {
-			return self::fail( __( 'That line of a fish order (Clean Room → Fish orders) does not exist.', 'fishotel-misc-plugin' ) );
+			return self::fail( __( 'That line of a fish order (Systems → Fish orders) does not exist.', 'fishotel-misc-plugin' ) );
 		}
 
 		$fields = array(
@@ -1122,7 +1139,7 @@ class Service {
 		$request = $this->store->get( (int) $id );
 		$from    = array( 'on_order', 'in_quarantine', 'ready' );
 		if ( ! $request || ! in_array( $request['state'], $from, true ) ) {
-			return self::fail( __( 'That request is not matched to a fish order (Clean Room → Fish orders).', 'fishotel-misc-plugin' ) );
+			return self::fail( __( 'That request is not matched to a fish order (Systems → Fish orders).', 'fishotel-misc-plugin' ) );
 		}
 
 		$fields = array(
@@ -1211,16 +1228,47 @@ class Service {
 
 	/**
 	 * Why the "ready" e-mail of a request cannot go out ('' when it can):
-	 * the e-mail is switched off, or the request has no address.
+	 * the e-mail is switched off, the request has no address, or the shop
+	 * has none of that fish (in that size) for sale — the e-mail says "You
+	 * can buy it here", and the shop's stock never changes by itself, so a
+	 * fish ready in its tank but not listed would send the customer to a
+	 * page that does not sell it. The request then waits under "Needs you".
 	 *
 	 * @param array $request The request.
-	 * @return string off|no_email|''.
+	 * @return string off|no_email|not_listed|''.
 	 */
 	public function offer_blocker( array $request ) {
 		if ( ! $this->mailer->is_on( 'ready' ) ) {
 			return 'off';
 		}
-		return '' === Rules::email( $request['email'] ?? '' ) ? 'no_email' : '';
+		if ( '' === Rules::email( $request['email'] ?? '' ) ) {
+			return 'no_email';
+		}
+		$stock = $this->shop_stock( $request );
+		return null !== $stock && $stock <= 0 ? 'not_listed' : '';
+	}
+
+	/**
+	 * The "Tell them (e-mail)" button: the fish are followed once more
+	 * first (the daily job last looked this morning — the fish may be on
+	 * somebody's invoice, reserved or back in the Spa since), and the
+	 * e-mail goes out only if the request is still "ready" afterwards.
+	 *
+	 * @param int         $id        Request id.
+	 * @param array       $actor     Who.
+	 * @param object|null $cleanroom The Clean Room adapter (snapshot()), or null when Systems is off.
+	 * @return array{ok: bool, message: string, mail: string}
+	 */
+	public function tell( $id, array $actor, $cleanroom = null ) {
+		$before = $this->store->get( (int) $id );
+		if ( $before && 'ready' === $before['state'] && is_object( $cleanroom ) && method_exists( $cleanroom, 'snapshot' ) ) {
+			Follow::run( $this, $cleanroom );
+			$after = $this->store->get( (int) $id );
+			if ( ! $after || 'ready' !== $after['state'] ) {
+				return self::fail( __( 'This fish is not free and ready any more (it is reserved, on an invoice, or back in the Spa). Nothing was sent. The request\'s History says what changed.', 'fishotel-misc-plugin' ), array( 'mail' => '' ) );
+			}
+		}
+		return $this->offer( $id, $actor );
 	}
 
 	/**
@@ -1585,6 +1633,9 @@ class Service {
 			case 'no_email':
 				/* translators: %s: which e-mail */
 				return sprintf( __( '%s was NOT e-mailed: the request has no e-mail address.', 'fishotel-misc-plugin' ), $what ) . $hint;
+			case 'not_listed':
+				/* translators: %s: which e-mail */
+				return sprintf( __( '%s was NOT e-mailed: the fish is ready in its tank, but the shop has none of it for sale (its stock for this fish and size is 0), and the e-mail says "You can buy it here". Raise the stock on the product, then press "Tell them (e-mail)".', 'fishotel-misc-plugin' ), $what ) . $hint;
 		}
 		/* translators: %s: which e-mail */
 		return sprintf( __( '%s could NOT be e-mailed (the site refused to send it).', 'fishotel-misc-plugin' ), $what ) . $hint;

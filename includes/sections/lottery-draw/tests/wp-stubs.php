@@ -27,8 +27,38 @@ function esc_html( $text ) {
 	return htmlspecialchars( (string) $text, ENT_QUOTES, 'UTF-8' );
 }
 
+/**
+ * WordPress's _sanitize_text_fields() without newlines kept, step for
+ * step (wp_pre_kses_less_than, wp_strip_all_tags, whitespace, % codes).
+ * check-page-test.php holds it to WordPress's own output (entry-lists.json).
+ */
 function sanitize_text_field( $text ) {
-	return trim( strip_tags( (string) $text ) );
+	$filtered = (string) $text;
+
+	if ( false !== strpos( $filtered, '<' ) ) {
+		$filtered = preg_replace_callback(
+			'%<[^>]*?((?=<)|>|$)%',
+			function ( $m ) {
+				return false === strpos( $m[0], '>' ) ? htmlspecialchars( $m[0], ENT_QUOTES, 'UTF-8', false ) : $m[0];
+			},
+			$filtered
+		);
+		$filtered = preg_replace( '@<(script|style)[^>]*?>.*?</\\1>@si', '', $filtered );
+		$filtered = trim( strip_tags( $filtered ) );
+	}
+
+	$filtered = trim( preg_replace( '/[\r\n\t ]+/', ' ', $filtered ) );
+
+	$found = false;
+	while ( preg_match( '/%[a-f0-9]{2}/i', $filtered, $match ) ) {
+		$filtered = str_replace( $match[0], '', $filtered );
+		$found    = true;
+	}
+	if ( $found ) {
+		$filtered = trim( preg_replace( '/ +/', ' ', $filtered ) );
+	}
+
+	return $filtered;
 }
 
 function sanitize_title( $text ) {

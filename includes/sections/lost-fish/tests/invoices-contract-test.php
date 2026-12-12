@@ -217,7 +217,7 @@ $store->prefilter = null;
 
 echo "\nThe shapes the functions answer in\n";
 $line     = fh_inv_line( array( 'id' => 4, 'invoice_id' => 9, 'name' => 'Lagoon Goby', 'qty' => 2, 'unit_price' => 45.0, 'product_id' => 812, 'variation_id' => 8121, 'stay_id' => 3, 'size_slug' => 'M' ) );
-$expected = array( 'inv:9:4', 77, 'Lagoon Goby', 2, 4500, true, array( 'product_id' => 812, 'variation_id' => 8121, 'species' => 'Lagoon Goby', 'size_slug' => 'm', 'stay_id' => 3 ) );
+$expected = array( 'inv:9:4', 77, 'Lagoon Goby', 2, 4500, true, array( 'product_id' => 812, 'variation_id' => 8121, 'species' => 'Lagoon Goby', 'size_slug' => 'm', 'stay_id' => 3, 'invoice_id' => 9 ) ); // invoice_id: which invoice the line is of (Systems takes an On-hold order's fish off THAT invoice's tag).
 foreach ( array(
 	'the invoices of an order'        => array( array( fh_invoice( 9, 7010, array( $line ) ) ), 0 ),
 	'one invoice'                     => array( fh_invoice( 9, 7010, array( $line ) ), 0 ),
