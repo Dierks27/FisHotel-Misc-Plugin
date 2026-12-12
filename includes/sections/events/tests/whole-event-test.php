@@ -20,7 +20,8 @@
  *     of this registers
  *   - contest 3 a closest guess (when merged): guesses saved, the true
  *     weight entered, Pick another
- * Kind "game" is not merged yet: it is added here when it is.
+ *   - contest 4 a top score in a game (when merged): rounds inside and
+ *     outside the window, the game closing by itself, Confirm, Pick another
  *
  * Run from the plugin root:  php includes/sections/events/tests/whole-event-test.php
  */
@@ -416,7 +417,43 @@ if ( ! isset( Registry::kinds()['closest'] ) ) {
 	$fh_t = preg_match( '#<textarea[^>]*id="fhe-copy-' . $c3 . '-result"[^>]*>(.*?)</textarea>#s', $fh_s, $fh_m ) ? html_entity_decode( $fh_m[1], ENT_QUOTES, 'UTF-8' ) : '';
 	check( 'Copy for the forum: the winner and the true weight', false !== strpos( $fh_t, $fh_r3b['lines'][1]['name'] ) && false !== strpos( $fh_t, '1,234' ), $fh_t );
 }
-echo "6c. Contest 4 \"game\": the kind is not merged yet (skipped)\n";
+echo "6c. Contest 4: top score in a game\n";
+if ( ! isset( Registry::kinds()['game'] ) ) {
+	echo "  (kind game not merged: skipped)\n";
+} else {
+	$r = fh_press( array_merge( $fh_base, array( 'contest' => $c4, 'n' => '4', 'title' => 'Frenzy week', 'short' => 'frenzy-week', 'kind' => 'game', 'style' => 'plain', 'from' => '2031-01-10', 'to' => '2031-01-12', 'closes_at' => '2031-01-12T21:00', 'announce_on' => '2031-01-13', 'k' => array( 'game' => 'frenzy', 'how' => '' ) ) ) );
+	check( 'contest 4 made a game contest on frenzy', $r['ok'] && 'game' === Contest_Store::contest( $c4 )['kind'], $r['text'] );
+	// Rounds (UTC, as the score table keeps them): one before the contest, three inside, one after it closed.
+	foreach ( array( array( 'EarlyEd', 9999, '2031-01-09 12:00:00' ), array( 'Reef<b>Dad</b>', 990, '2031-01-11 01:00:00' ), array( 'GobyGal', 1200, '2031-01-12 18:00:00' ), array( 'SumpThing', 800, '2031-01-12 19:00:00' ), array( 'LateLou', 5000, '2031-01-13 03:00:01' ) ) as $fh_r ) {
+		$wpdb->insert( 'wp_fhe_scores', array( 'event' => 'frenzy', 'name' => $fh_r[0], 'score' => $fh_r[1], 'ip_hash' => 'x', 'created' => $fh_r[2] ) );
+	}
+	Clock::freeze( new DateTimeImmutable( '2031-01-12 22:00', new DateTimeZone( 'America/Chicago' ) ) );
+	check( 'past the closing time the game is closed, by itself, once', false === \FisHotel\Misc\Sections\Events\Store::is_open( 'frenzy' ) && '' !== (string) ( Contest_Store::state( $c4, Clock::now() )['input']['auto_closed_at'] ?? '' ) );
+	check( '… no winner public yet', null === fh_view( $c4 )['result'] );
+	$fh_s = fh_screen( array( 'tab' => 'events', 'event' => $fh_eid, 'contest' => $c4 ) );
+	$fh_f = fh_forms( (string) ( fh_row( $fh_s, $c4 )['html'] ?? '' ) );
+	check( 'the screen offers Confirm the winner with the standings of the contest\'s rounds only', isset( $fh_f['confirm'] ) && false !== strpos( $fh_f['confirm'], 'GobyGal' ) && false === strpos( $fh_f['confirm'], 'EarlyEd' ) && false === strpos( $fh_f['confirm'], 'LateLou' ) && false === strpos( $fh_f['confirm'], '<b>Dad' ) );
+	$r     = fh_press( array( 'todo' => 'act', 'event' => $fh_eid, 'contest' => $c4, 'do' => 'confirm', 'pick' => '0', 'reason' => '', 'payload' => '' ) );
+	$fh_r4 = Contest_Store::state( $c4, Clock::now() )['record'];
+	$fh_rw = Contest_Store::raw( Contest_Store::RECORD . $c4 );
+	check( 'confirmed: the top score inside the window', $r['ok'] && is_array( $fh_r4 ) && 'GobyGal' === $fh_r4['lines'][0]['name'] && '' === Record::check( $fh_r4 ), $r['text'] );
+	$r = fh_press( array( 'todo' => 'act', 'event' => $fh_eid, 'contest' => $c4, 'do' => 'confirm', 'pick' => '1', 'reason' => 'x', 'payload' => '' ) );
+	check( 'confirm again: refused, the record as it was', ! $r['ok'] && $fh_rw === Contest_Store::raw( Contest_Store::RECORD . $c4 ) );
+	$r      = fh_press( array( 'todo' => 'act', 'event' => $fh_eid, 'contest' => $c4, 'do' => 'pick_another', 'reason' => 'Screenshot did not match', 'payload' => '' ) );
+	$fh_r4b = Contest_Store::state( $c4, Clock::now() )['record'];
+	check( 'Pick another: the next line of the standings, with the reason', $r['ok'] && 2 === count( $fh_r4b['lines'] ) && 'Screenshot did not match' === $fh_r4b['lines'][0]['reason'] && Record::only_adds( $fh_r4, $fh_r4b ), $r['text'] );
+	$fh_v = fh_view( $c4 );
+	$fh_j = json_encode( $fh_v );
+	check( 'the view: the winner standing, nothing private', array( $fh_r4b['lines'][1]['name'] ) === $fh_v['result']['winners'] && false === strpos( $fh_j, 'Shop Owner' ) && false === strpos( $fh_j, 'ip_hash' ) && false === strpos( $fh_j, 'EarlyEd' ) );
+	check( 'the REST view is the same view', $fh_v === fh_rest( $c4 )['data'] );
+	$fh_p = (string) fh_page( 'winter-fun', 'frenzy-week' );
+	check( 'the contest page shows the winner, names as text', false !== strpos( $fh_p, Event_Pages::h( $fh_r4b['lines'][1]['name'] ) ) && false === strpos( $fh_p, '<b>Dad' ) && false === strpos( $fh_p, 'Shop Owner' ) );
+	$fh_ev = (string) fh_page( 'winter-fun', '' );
+	check( 'the event page: every contest decided, one card on the list', false !== strpos( $fh_ev, Event_Pages::h( $fh_r4b['lines'][1]['name'] ) ) && 1 === substr_count( Pages::list_html(), '<article class="fhe-ev-card' ) );
+	$fh_s = fh_screen( array( 'tab' => 'events', 'event' => $fh_eid, 'contest' => $c4 ) );
+	$fh_t = preg_match( '#<textarea[^>]*id="fhe-copy-' . $c4 . '-result"[^>]*>(.*?)</textarea>#s', $fh_s, $fh_m ) ? html_entity_decode( $fh_m[1], ENT_QUOTES, 'UTF-8' ) : '';
+	check( 'Copy for the forum names the winner', false !== strpos( $fh_t, $fh_r4b['lines'][1]['name'] ), $fh_t );
+}
 
 /* ---- the confirm question's {field} ------------------------------------- */
 echo "7. The confirm question names what was typed\n";
