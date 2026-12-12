@@ -138,23 +138,9 @@ abstract class Kind_Base implements Kind {
 			if ( '' !== (string) ( $vc['closes'] ?? '' ) ) {
 				$lines[] = sprintf( __( 'Closes %s.', 'fishotel-misc-plugin' ), $vc['closes'] );
 			}
-			$lines[] = self::announce_line( $view );
 		}
 		$lines[] = (string) ( $urls['contest'] ?? '' );
 		return implode( "\n", array_filter( $lines, 'strlen' ) );
-	}
-
-	/**
-	 * "The winner is announced Monday, January 6." for an opening post, when the
-	 * contest has that day set ('' when not).
-	 *
-	 * @param array $view View::build().
-	 * @return string
-	 */
-	public static function announce_line( array $view ) {
-		$day = isset( $view['contest']['announce'] ) && is_scalar( $view['contest']['announce'] ) ? trim( (string) $view['contest']['announce'] ) : '';
-		/* translators: %s: day, like Monday, January 6 */
-		return '' !== $day ? sprintf( __( 'The winner is announced %s.', 'fishotel-misc-plugin' ), $day ) : '';
 	}
 
 	/** @inheritDoc */
