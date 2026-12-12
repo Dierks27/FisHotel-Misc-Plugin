@@ -203,6 +203,7 @@ README says the rest):
 - `kinds/game/` — "Top score in a game": only rounds played between the first day and the closing time count, the game closes itself at the closing time, the owner confirms the winner against the forum screenshot.
 - `styles/lobby-board/` — Lobby Board: every entry a key on a board, the light runs over them and lands on the winner's plate.
 - `themes/fishotel/` — the shop's own look for event pages (the default).
+- `themes/winter-lights/` — "Winter lights": snow, a string of lights, a tree holding the event's days, a mantel with one stocking per contest and its tags under the fireplace, a frosted window round the reveal; dresses only, every picture a file in `art/`, less motion when the visitor asks for it.
 - Screen and pages: `core/class-event-admin.php` (the owner's Events tab, `core/js/event-admin.js`; a confirm sentence may name a field of its form in braces, `{winner}`, filled with what is typed there, as text) and `core/class-event-pages.php` (the event page, the contest page with the stage, the REST view, the event cards).
 - `tests/whole-event-test.php` runs one invented event with these kinds through the owner's buttons and the public pages.
 

@@ -546,9 +546,11 @@ final class Seeded {
 	}
 
 	/**
-	 * The record from a checked finish: ranked rows { name, note: '' },
-	 * counts from the commit, and the proof copied from the commit without
-	 * its ticket list and without who pressed.
+	 * The record from a checked finish: ranked rows { name, note } (note
+	 * "2 tickets" for a person with more than one ticket, the read-back's
+	 * words, shown on the Lobby Board's key; '' otherwise), counts from the
+	 * commit, and the proof copied from the commit without its ticket list
+	 * and without who pressed.
 	 *
 	 * @param array    $commit The commit.
 	 * @param string[] $ranked Names, best first (check_finish() passed).
@@ -557,11 +559,18 @@ final class Seeded {
 	 * @return array
 	 */
 	public static function record_from( array $commit, array $ranked, $at, $by ) {
+		$per = array();
+		foreach ( (array) ( $commit['tickets'] ?? array() ) as $t ) {
+			$t         = (string) $t;
+			$per[ $t ] = ( $per[ $t ] ?? 0 ) + 1;
+		}
 		$rows = array();
 		foreach ( $ranked as $name ) {
+			$want   = (int) ( $per[ (string) $name ] ?? 1 );
 			$rows[] = array(
 				'name' => (string) $name,
-				'note' => '',
+				/* translators: %d: tickets */
+				'note' => $want > 1 ? sprintf( __( '%d tickets', 'fishotel-misc-plugin' ), $want ) : '',
 			);
 		}
 		$tickets = count( (array) ( $commit['tickets'] ?? array() ) );

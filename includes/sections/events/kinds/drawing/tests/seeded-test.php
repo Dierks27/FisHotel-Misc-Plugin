@@ -203,7 +203,9 @@ check( 'an NFC / NFD pair the browser counted as one person is accepted', '' ===
 echo "7. The record\n";
 $fh_rec = Seeded::record_from( $fh_cm, $fh_pay['ranked'], '2031-01-08T15:03:00Z', 'Shop Owner' );
 check( 'a valid record of this contest and kind', '' === \FisHotel\Misc\Sections\Events\Core\Record::check( $fh_rec ) && 'c4' === $fh_rec['contest'] && 'drawing' === $fh_rec['kind'] );
-check( 'ranked rows { name, note: "" } in the order sent', array( array( 'name' => 'Bob', 'note' => '' ), array( 'name' => 'Dee', 'note' => '' ), array( 'name' => 'Ann', 'note' => '' ), array( 'name' => 'Cy', 'note' => '' ) ) === $fh_rec['ranked'] );
+check( 'ranked rows { name, note } in the order sent; a person with more than one ticket carries "2 tickets" (the read-back\'s words, for the Lobby Board), one ticket no note', array( array( 'name' => 'Bob', 'note' => '2 tickets' ), array( 'name' => 'Dee', 'note' => '' ), array( 'name' => 'Ann', 'note' => '' ), array( 'name' => 'Cy', 'note' => '' ) ) === $fh_rec['ranked'], json_encode( $fh_rec['ranked'] ) );
+$fh_rec3 = Seeded::record_from( array_merge( $fh_cm, array( 'tickets' => array( 'Ann', 'Bob', 'Ann', 'Ann', 'Cy' ) ) ), array( 'Ann', 'Bob', 'Cy' ), '2031-01-08T15:03:00Z', 'Shop Owner' );
+check( 'three tickets read "3 tickets"; the note never names who pressed', '3 tickets' === $fh_rec3['ranked'][0]['note'] && '' === $fh_rec3['ranked'][1]['note'] && false === strpos( json_encode( $fh_rec3['ranked'] ), 'Shop Owner' ), json_encode( $fh_rec3['ranked'] ) );
 check( 'counts from the commit: 4 people, 5 tickets', array( 'people' => 4, 'entries' => 5 ) === $fh_rec['counts'] );
 check( 'proof: method seeded, the commit without its ticket list and without who', 'seeded' === $fh_rec['proof']['method'] && $fh_cm['seed'] === $fh_rec['proof']['seed'] && 5 === $fh_rec['proof']['tickets'] && ! isset( $fh_rec['proof']['who'] ) && false === strpos( json_encode( $fh_rec['proof'] ), 'Shop Owner' ) && $fh_cm['entries_text'] === $fh_rec['proof']['entries_text'] && $fh_cm['started_at'] === $fh_rec['proof']['started_at'] );
 

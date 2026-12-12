@@ -30,7 +30,7 @@ section switched off. The list is read on the server by
 |---|---|---|
 | Save the list | owner (`do=save_entries`, fields `entries` + hidden `browser_tickets`) | input: `entries_text` (as pasted, `\n` line endings), `tickets_json`, `entries_saved_at`, `entries_by` (private) |
 | Draw | owner, once closed (`do=draw`, hidden `browser_tickets`; confirm "The winner shows on the public page the moment you press Draw…") | the commit, once (`insert_once`): seed, `seed_from`, `pieces` `[ { from, gave } ]`, `seed_how`, `seed_link`, `seed_set_at`, `draw_name` (the title now, cleaned), `entries_text`, `tickets`, `people`, `entries_saved_at`, `n` 1, `once`, `started_at`, `contest`, `who` (private) |
-| Finish | `js/admin.js` by itself (once per tab), or the "Finish the drawing" button (`do=finish`; core's one `payload` field, filled by the script) | the record, once; proof = the commit without `tickets` (its count instead), `who` and `contest`, plus `method: 'seeded'` and `check_base` |
+| Finish | `js/admin.js` by itself (once per tab), or the "Finish the drawing" button (`do=finish`; core's one `payload` field, filled by the script) | the record, once; ranked rows carry `note` "2 tickets" for a person with more than one ticket (the Lobby Board shows it on the key), '' otherwise; proof = the commit without `tickets` (its count instead), `who` and `contest`, plus `method: 'seeded'` and `check_base` |
 | Pick another winner | owner (`do=pick_another`, `reason`: one line, at most 200 characters) | `record_update`: the next person in the SAME recorded order, by position (`Record::set_aside()`); never a new drawing, no randomness |
 
 Every refusal at Save and at Draw runs before anything is written (no commit is
