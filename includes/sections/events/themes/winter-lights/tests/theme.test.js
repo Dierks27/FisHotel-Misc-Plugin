@@ -684,8 +684,15 @@ async function chromium() {
 async function mantelChromium( browser, tmp, u, m ) {
 	var outside = 0;
 	var widths  = [ { width: 1280, height: 900, label: 'desktop' }, { width: 1000, height: 800, label: 'desktop 1000' }, { width: 700, height: 900, label: 'tablet 700' }, { width: 390, height: 844, label: 'phone 390' }, { width: 320, height: 700, label: 'phone 320' } ];
+	// Titles of the lengths a real event uses (invented): each must be read whole
+	// on its tag, on two lines when it needs them. Contest 1 keeps a title too
+	// long for two lines, which alone is cut with "…".
+	var TITLES = [ 'Winter Photo', 'Weigh the Pile', 'Evening Feeding Frenzy', 'Thank-you draw (final)' ];
 	for ( var k = 2; k <= 8; k++ ) {
 		var ev   = eventWith( k );
+		ev.contests.forEach( function ( c, i ) {
+			c.title = 0 === i ? 'Contest 1 with a long title that keeps going on and on past the two lines of any tag at all, even the widest tag on the widest screen there is' : TITLES[ i % TITLES.length ];
+		} );
 		var html = path.join( tmp, 'mantel-' + k + '.html' );
 		// The event page's hero as core prints it (core/class-event-pages.php): the scene holds the days and the contests.
 		fs.writeFileSync( html, '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
@@ -740,11 +747,19 @@ async function mantelChromium( browser, tmp, u, m ) {
 					var ti = t.querySelector( '.fhe-wl-sock__title' );
 					var cs = getComputedStyle( ti );
 					var lh = parseFloat( cs.lineHeight ) || parseFloat( cs.fontSize ) * 1.3;
-					if ( ti.getBoundingClientRect().height > lh * 1.5 ) {
-						bad.push( 'title ' + ( i + 1 ) + ' on more than one line' );
+					var cut = ti.scrollWidth > ti.clientWidth + 1 || ti.scrollHeight > ti.clientHeight + 1;
+					if ( ti.getBoundingClientRect().height > lh * 2.5 ) {
+						bad.push( 'title ' + ( i + 1 ) + ' on more than two lines' );
 					}
-					if ( ti.scrollWidth > ti.clientWidth + 1 && 'ellipsis' !== cs.textOverflow ) {
+					if ( i > 0 && cut ) {
+						bad.push( 'title ' + ( i + 1 ) + ' "' + ti.textContent + '" is cut (' + Math.round( ti.clientWidth ) + ' px wide)' );
+					}
+					if ( cut && 'ellipsis' !== cs.textOverflow ) {
 						bad.push( 'title ' + ( i + 1 ) + ' cut without an ellipsis' );
+					}
+					var ln = t.querySelector( '.fhe-wl-sock__line' );
+					if ( ! ln || ! ln.textContent || ln.getBoundingClientRect().height < 1 || ln.getBoundingClientRect().bottom > b.b + 0.5 ) {
+						bad.push( 'tag ' + ( i + 1 ) + ' lost its third line' );
 					}
 					if ( 0 !== String( t.getAttribute( 'title' ) || '' ).indexOf( ti.textContent ) ) {
 						bad.push( 'tag ' + ( i + 1 ) + ' has not its full title as title text' );
@@ -767,17 +782,17 @@ async function mantelChromium( browser, tmp, u, m ) {
 				var long = document.querySelector( '.fhe-wl-sock__tag[title^="Contest 1 with"] .fhe-wl-sock__title' );
 				return {
 					bad: bad,
-					cut: !! long && long.scrollWidth > long.clientWidth,
+					cut: !! long && ( long.scrollWidth > long.clientWidth + 1 || long.scrollHeight > long.clientHeight + 1 ),
 					list: tags.every( function ( t ) { return Math.abs( box( t ).l - box( tags[ 0 ] ).l ) < 1; } ),
 					sideways: document.documentElement.scrollWidth > document.documentElement.clientWidth
 				};
 			} );
-			ok( 'Chromium mantel, ' + k + ' contests, ' + widths[ w ].label + ': tags clear of the fireplace, one size, one line each, the full title as title text', 0 === r.bad.length, r.bad.slice( 0, 4 ).join( '; ' ) );
+			ok( 'Chromium mantel, ' + k + ' contests, ' + widths[ w ].label + ': tags clear of the fireplace, one size, every title of a real length whole (two lines at most), the third line kept, the full title as title text', 0 === r.bad.length, r.bad.slice( 0, 4 ).join( '; ' ) );
 			if ( r.bad.length ) {
 				await ctx.close();
 				continue;
 			}
-			ok( 'Chromium mantel, ' + k + ' contests, ' + widths[ w ].label + ': a long title is cut with an ellipsis, no sideways scroll', r.cut && ! r.sideways );
+			ok( 'Chromium mantel, ' + k + ' contests, ' + widths[ w ].label + ': only a title too long for two lines is cut with an ellipsis, no sideways scroll', r.cut && ! r.sideways );
 			if ( widths[ w ].width < 600 ) {
 				ok( 'Chromium mantel, ' + k + ' contests, ' + widths[ w ].label + ': the tags are a neat list (one under the other)', r.list );
 			}

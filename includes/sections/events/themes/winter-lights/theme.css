@@ -311,14 +311,27 @@ body.fhe-theme-winter-lights.fhe-wl-chasing .fhe-wl-bulb { animation: fhe-wl-cha
 .fhe-theme-winter-lights a.fhe-wl-sock__tag:focus-visible { outline: 3px solid var(--fhe-accent); outline-offset: 2px; }
 .fhe-theme-winter-lights .fhe-wl-sock__tag > .fhe-wl-sock__n { font-weight: 800; font-size: 11px; letter-spacing: 0.08em; }
 .fhe-theme-winter-lights .fhe-wl-sock__title { font-weight: 700; }
+/* The title takes up to two lines (a size smaller), and only one too long for
+ * two is cut with "…"; the tag's title text holds the whole of it. */
+.fhe-theme-winter-lights .fhe-wl-sock__tag > .fhe-wl-sock__title {
+	display: -webkit-box;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+	line-clamp: 2;
+	white-space: normal;
+	overflow-wrap: anywhere;
+	font-size: 11.5px;
+	line-height: 1.25;
+}
 .fhe-theme-winter-lights .fhe-wl-sock__line { font-size: 11.5px; }
 .fhe-theme-winter-lights .fhe-wl-tagrow--decided .fhe-wl-sock__line { color: var(--fhe-wl-tag-win); font-weight: 800; }
 .fhe-theme-winter-lights .fhe-wl-tagrow--open .fhe-wl-sock__tag, .fhe-theme-winter-lights .fhe-ev .fhe-wl-tagrow--open a.fhe-wl-sock__tag { background: var(--fhe-wl-on); color: var(--fhe-wl-on-ink); }
 @media (max-width: 599px) {
 	/* A phone: the tags become a list under the mantel, one per line. */
-	.fhe-theme-winter-lights .fhe-wl-tags { grid-template-columns: minmax(0, 1fr); grid-auto-rows: auto; gap: 5px; }
-	.fhe-theme-winter-lights .fhe-wl-sock__tag { display: grid; grid-template-columns: 1.6em minmax(0, 1fr) auto; align-items: baseline; gap: 8px; padding: 6px 10px; text-align: left; font-size: 13px; }
+	.fhe-theme-winter-lights .fhe-wl-tags { grid-template-columns: minmax(0, 1fr); grid-auto-rows: 1fr; gap: 5px; }
+	.fhe-theme-winter-lights .fhe-wl-sock__tag { display: grid; grid-template-columns: 1.6em minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 6px 10px; text-align: left; font-size: 13px; }
 	.fhe-theme-winter-lights .fhe-wl-sock__tag > .fhe-wl-sock__line { max-width: 11em; font-size: 12px; text-align: right; }
+	.fhe-theme-winter-lights .fhe-wl-sock__tag > .fhe-wl-sock__title { font-size: 13px; }
 }
 
 /* ---- 7. the days strip: a string of glass bulbs on a wire */

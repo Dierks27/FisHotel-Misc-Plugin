@@ -197,8 +197,9 @@
 	// The mantel: one stocking per contest, full once it has its winner, the
 	// one on now glowing, the ones to come empty, each with its number on the
 	// cuff. The tags are a list of their own under the fireplace (never over
-	// the fire), all one size: number, title on one line (cut with "…", the
-	// whole title is the tag's title text) and the state.
+	// the fire), all one size: number, title on up to two lines (only a title
+	// too long for two is cut with "…"; the whole title is the tag's title
+	// text) and the state.
 	function mantel( n, data ) {
 		var cs = data && Array.isArray( data.contests ) ? data.contests : [];
 		if ( ! cs.length ) {
