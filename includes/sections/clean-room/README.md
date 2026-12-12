@@ -278,14 +278,22 @@ cleared, sale date, check-in) where it describes code; the screens say:
   12-01-26 — still in the Spa. Move the fish to a Clean Room tank, or
   change the Ready to ship day." (what was the amber "ready date passed,
   still in QT"). A set day before Received counts as none;
-  (e) `early` — in a Clean Room tank, finished QT, its Ready to ship day
-  has passed but is too early for the customers' rule to count it
-  (fewer than `Public_Facts::days()` — 28 — after Received, or before
-  the Finished QT day), so their invoices still show that day, as a
-  planned one, while the fish page does not count it as ready: "Ready to
-  ship 11-30-26 is too early to count. Customers'
-  invoices still show this day. Change the Ready to ship day
-  to 12-11-26 or later.";
+  (e) `early` — **not a reason since 0.46.32** (the owner: "The 28 days
+  isn't a hard rule. Some folks want their fish early"). A group in a
+  Clean Room tank, finished QT, whose Ready to ship day has passed and is
+  earlier than the customers' rule counts (fewer than
+  `Public_Facts::days()` — 28 — after Received, or before the Finished QT
+  day) is the owner's choice: never red, never on the Today page, in "N
+  more", on the board, the Fish groups rows, the phone, the Shop App or
+  the counters. It is a quiet grey note on the group instead
+  (`Past_Due::notes()`, kept as `ready_notes` by `annotate()`, drawn by
+  `Admin::ready_note_html()` under the Ready to ship day on the Fish
+  groups tab and in the product screen's box): "Ready to ship 12-02-26 is
+  earlier than 28 days after Received (your choice)" / "Ready to ship
+  11-20-26 is before its Finished QT day 11-25-26 (your choice)" — with
+  no instruction. What customers read is unchanged (`Public_Facts`,
+  `Line_Dates`: their invoices show that day as planned, the fish page
+  does not count it as ready);
   (c) `suggested` — no Ready to ship day set (or one before its Received
   day, which the customer pill ignores too) and the suggested day has
   passed: "Ready to ship was due 12-01-26 (suggested) — set the real
@@ -4222,14 +4230,36 @@ history, so a change there after the fish went does show). A shipped line
 from a QT tank therefore shows its planned day, in the same look as every
 day (the theme then leaves a planned day out once the order has left).
 
+**Bulk edit of the Ready to ship day** (0.46.32, Fish groups tab). Each
+open group's row has a tick box (beside its name); above the table one
+bar: *Tick all shown* (every row the filters show), "N ticked", **For the
+ticked groups: Ready to ship day** [a native date input, the shop's range]
+**Set**. One press sends `fishotel_cleanroom_stays_ready` (the single
+edit's capability and nonce, `Admin::ajax_stays_ready()`) →
+`Admin::stays_ready()`: the day is checked once with the single edit's
+words (not a date / out of range; no day = "Pick a Ready to ship day." —
+removing a group's own day stays the one-group Ready to ship…'s "Use the
+fish order's date"); no group, or more than `Admin::BULK_MAX` (500), is
+refused whole. Then each ticked group goes through `Admin::stay_ready()`
+— the same function the one-group Ready to ship… uses now — so each gets
+exactly one History entry `sale_ready:<day>` with its own Undo, and a
+group already on that day gets nothing. The answer is one message:
+"Ready to ship day 12-08-26 set for 2 fish groups. Not changed: Invented
+Goby, tank 521 — it already has that day; group #99 — that group is no
+longer there." plus, once per product, the Coming Soon countdown
+reminder. When a group was set the message is also kept for the reloaded
+tab. Only the Ready to ship day is bulk-editable; no stock, order or
+product is touched (it never was by this edit).
+
 **A planned day that has passed** (owner's decision: shown as it is). The
 theme (1.35.0, two days) shows customers only the Ready to ship day, under
 the word "Finished QT"; a planned one that has passed while the fish are
 still here keeps showing, its title alone saying "(planned)". Staff are told
 instead: ACTION NEEDED (above) flags every such group — still in a Spa tank
-on or after its Ready to ship day (b), a Ready to ship day too early to
-count (e), no Ready to ship day and the suggested one passed (c) — so the
-day can be changed before a customer asks.
+on or after its Ready to ship day (b), no Ready to ship day and the
+suggested one passed (c) — so the day can be changed before a customer
+asks. A Ready to ship day earlier than 28 days after Received is the
+owner's choice (0.46.32): a grey note only, nothing to do.
 
 **Where the fish came from** (`origin`): the "Origin" of the fish order the
 group was checked in from (stays → order line → Fish orders), read by

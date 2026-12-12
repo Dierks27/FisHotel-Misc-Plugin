@@ -95,6 +95,53 @@
 	}
 
 	/**
+	 * What the Fish groups tab's bulk "Set" posts (pure): the ticked group
+	 * ids once each (whole numbers above 0 only) and the day as the server
+	 * stores it (YYYY-MM-DD, from the native date input). null when nothing
+	 * is ticked or no day is picked: nothing is posted then.
+	 *
+	 * @param {Array}  ids   The ticked boxes' values.
+	 * @param {string} ymd   The date input's value.
+	 * @param {string} nonce The page's nonce.
+	 * @return {Object|null}
+	 */
+	function bulkReadyFields(ids, ymd, nonce) {
+		var seen = {};
+		var out = [];
+		(ids || []).forEach(function (raw) {
+			var text = String(raw);
+			if (!/^\d+$/.test(text)) {
+				return;
+			}
+			var id = parseInt(text, 10);
+			if (id > 0 && !seen[id]) {
+				seen[id] = true;
+				out.push(id);
+			}
+		});
+		var day = String(ymd || '');
+		if (!out.length || !/^\d{4}-\d{2}-\d{2}$/.test(day)) {
+			return null;
+		}
+		return { action: 'fishotel_cleanroom_stays_ready', nonce: nonce, stay_ids: out, date: day };
+	}
+
+	/**
+	 * "3 ticked" beside "Tick all shown" (pure); '' when none is.
+	 *
+	 * @param {number} n     Ticked groups.
+	 * @param {Object} words The page's i18n (ticked: "%d ticked").
+	 * @return {string}
+	 */
+	function bulkCountText(n, words) {
+		n = parseInt(n, 10) || 0;
+		if (n <= 0) {
+			return '';
+		}
+		return ((words && words.ticked) || '%d ticked').replace('%d', String(n));
+	}
+
+	/**
 	 * Renumber the prefix[n][…] names of a table so the posted array is
 	 * dense after rows were removed (or a template row's __i__ was added).
 	 *
@@ -725,6 +772,8 @@
 		packLines: packLines,
 		wellFormed: wellFormed,
 		renumber: renumber,
+		bulkReadyFields: bulkReadyFields,
+		bulkCountText: bulkCountText,
 		suggestImportFees: suggestImportFees,
 		unknownName: unknownName,
 		knownName: knownName,
@@ -1310,6 +1359,60 @@
 			}
 			stayPost(fields, $status);
 		});
+
+		// Fish groups tab: bulk edit of the Ready to ship day. Tick the groups (or "Tick all shown"), pick the day on
+		// the native date input, Set: one request, one message (how many were set, which were not and why). Each
+		// group gets exactly what Ready to ship… gives one group, with its own History entry and Undo.
+		function bulkTicked() {
+			return $('.fh-cr-tick__box:checked').map(function () { return this.value; }).get();
+		}
+		function bulkRefresh() {
+			var $boxes = $('.fh-cr-tick__box');
+			var ticked = $boxes.filter(':checked').length;
+			$('.fh-cr-bulk__count').text(bulkCountText(ticked, i18n));
+			$('.fh-cr-bulk__all').prop('checked', $boxes.length > 0 && ticked === $boxes.length).prop('indeterminate', ticked > 0 && ticked < $boxes.length);
+			$('.fh-cr-bulk__set').prop('disabled', stayBusy || !bulkReadyFields(bulkTicked(), $('.fh-cr-bulk__date').val(), cfg.nonce));
+		}
+		$(document).on('change', '.fh-cr-bulk__all', function () {
+			$('.fh-cr-tick__box').prop('checked', this.checked);
+			bulkRefresh();
+		});
+		$(document).on('change', '.fh-cr-tick__box', bulkRefresh);
+		$(document).on('change input', '.fh-cr-bulk__date', bulkRefresh);
+		$(document).on('click', '.fh-cr-bulk__set', function () {
+			var $status = $('.fh-cr-bulk__status');
+			var fields = bulkReadyFields(bulkTicked(), $('.fh-cr-bulk__date').val(), cfg.nonce);
+			if (stayBusy || !fields) {
+				return;
+			}
+			stayBusy = true;
+			$(this).prop('disabled', true);
+			$status.removeClass('is-error is-ok').text(i18n.bulkSaving || 'Setting…');
+			$.post(ajaxUrl(), fields)
+				.done(function (res) {
+					var data = (res && res.data) || {};
+					if (!res || !res.success) {
+						stayBusy = false;
+						$status.addClass('is-error').text(data.message || (i18n.error || 'Something went wrong.'));
+						bulkRefresh();
+						return;
+					}
+					$status.addClass('is-ok').text(data.message || (i18n.saved || 'Saved.'));
+					if ((parseInt(data.set, 10) || 0) > 0) {
+						// The same words come back as the reloaded tab's notice.
+						root.setTimeout(function () { root.location.reload(); }, 1500);
+						return;
+					}
+					stayBusy = false;
+					bulkRefresh();
+				})
+				.fail(function (res) {
+					stayBusy = false;
+					$status.addClass('is-error').text((res && res.responseJSON && res.responseJSON.data && res.responseJSON.data.message) || (i18n.error || 'Something went wrong.'));
+					bulkRefresh();
+				});
+		});
+		bulkRefresh();
 
 		// Events tab: undo one event (a compensating event; refused a second time).
 		$(document).on('click', '.fh-cr-undo', function () {

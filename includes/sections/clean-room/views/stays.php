@@ -16,7 +16,13 @@
  * @var array   $filters      area, species, ready, needs_id, no_sale, tank (what a Board card links with), past_due ('all' / 'record' / 'suggested' / '').
  *
  * A group past due (Past_Due: a planned day its customers see has passed) has its row marked in dark red, the
- * ACTION NEEDED tag beside its badge and one red line per day with what to do.
+ * ACTION NEEDED tag beside its badge and one red line per day with what to do. A Ready to ship day earlier than
+ * the customers' 28 days is the owner's choice: a grey note under that day (Past_Due::notes()), nothing red.
+ *
+ * Bulk edit: each open group's row has a tick box; the bar above the table ("Tick all shown", a native date
+ * input, Set) sets that Ready to ship day on every ticked group at once (Admin::stays_ready(): for each group
+ * exactly what Ready to ship… does, with its own History entry and Undo), and says in one message how many were
+ * set and why any was not.
  * @var array[] $sizes        The standard sizes (slug, label).
  * @var array[] $fish_tanks   The tanks "Add fish already here" offers (Admin::existing_tanks()).
  * @var array   $picks        suppliers, origins the fish orders already name.
@@ -82,6 +88,9 @@ $fh_table  = static function ( array $rows, $open ) use ( $today, $sizes, $fh_st
 				<?php $fh_late = Past_Due::of( $fh_stay ); ?>
 				<tr<?php echo $fh_late ? ' class="is-pastdue"' : ''; ?> id="fh-cr-stay-<?php echo esc_attr( $fh_stay['id'] ); ?>" data-stay="<?php echo esc_attr( $fh_stay['id'] ); ?>" data-live="<?php echo esc_attr( $fh_stay['qty_live'] ); ?>">
 					<td>
+						<?php if ( $open ) : // Bulk edit: tick the groups, then the bar above the table. ?>
+							<label class="fh-cr-tick"><input type="checkbox" class="fh-cr-tick__box" value="<?php echo esc_attr( (string) (int) $fh_stay['id'] ); ?>" aria-label="<?php echo esc_attr( sprintf( /* translators: %s: fish and size */ __( 'Tick %s', 'fishotel-misc-plugin' ), Past_Due::name( $fh_stay ) ) ); ?>"></label>
+						<?php endif; ?>
 						<strong><?php echo esc_html( $fh_stay['species'] ); ?></strong>
 						<?php echo Admin::size_html( $fh_stay, $sizes ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped by size_html(). ?>
 						<?php echo Admin::unknown_html( $fh_stay ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped by unknown_html(). ?>
@@ -121,6 +130,7 @@ $fh_table  = static function ( array $rows, $open ) use ( $today, $sizes, $fh_st
 						<?php if ( '' !== $fh_sale['date'] ) : ?>
 							<span class="fh-cr-date"><?php echo esc_html( Dates::us( $fh_sale['date'] ) ); ?></span>
 							<span class="fh-cr-sub"><?php echo esc_html( $fh_sale['source'] ); ?></span>
+							<?php echo Admin::ready_note_html( Past_Due::notes_of( $fh_stay ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped by ready_note_html(). Earlier than the customers' 28 days: the owner's choice, grey, nothing to do. ?>
 						<?php else : ?>
 							<span class="fh-cr-muted"><?php echo esc_html( $fh_sale['text'] ); ?></span>
 							<?php if ( '' !== $fh_sale['hint'] ) : ?>
@@ -329,6 +339,17 @@ $fh_table  = static function ( array $rows, $open ) use ( $today, $sizes, $fh_st
 			· <a href="<?php echo esc_url( Admin::page_url( 'stays' ) ); ?>"><?php esc_html_e( 'show every tank', 'fishotel-misc-plugin' ); ?></a>
 		<?php endif; ?>
 	</p>
+	<?php if ( $tables_ok && $stays ) : // Bulk edit: the Ready to ship day of every ticked group (Admin::stays_ready()). ?>
+		<div class="fh-cr-bulk" role="group" aria-label="<?php esc_attr_e( 'Bulk edit of the ticked groups', 'fishotel-misc-plugin' ); ?>">
+			<label class="fh-cr-bulk__pick"><input type="checkbox" class="fh-cr-bulk__all"> <?php esc_html_e( 'Tick all shown', 'fishotel-misc-plugin' ); ?></label>
+			<span class="fh-cr-bulk__count fh-cr-muted" aria-live="polite"></span>
+			<label class="fh-cr-bulk__day"><span><?php esc_html_e( 'For the ticked groups: Ready to ship day', 'fishotel-misc-plugin' ); ?></span>
+				<input type="date" class="fh-cr-input fh-cr-bulk__date" min="<?php echo esc_attr( Replay::SALE_DATE_MIN ); ?>" max="<?php echo esc_attr( Replay::sale_date_max( $today ) ); ?>">
+			</label>
+			<button type="button" class="button button-primary fh-cr-bulk__set" disabled><?php esc_html_e( 'Set', 'fishotel-misc-plugin' ); ?></button>
+			<span class="fh-cr-bulk__status" aria-live="polite"></span>
+		</div>
+	<?php endif; ?>
 	<?php echo Admin::stock_box_html( isset( $stock_notes ) ? (array) $stock_notes : array() ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped by stock_box_html(). Where the shop's stock and the tanks' free fish differ — a warning only; "could be sold twice" first and never cut off, in a box that scrolls. ?>
 	<?php $fh_table( $stays, true ); ?>
 	<?php
@@ -342,6 +363,6 @@ $fh_table  = static function ( array $rows, $open ) use ( $today, $sizes, $fh_st
 	<?php endif; ?>
 
 	<p class="fh-cr-footnote">
-		<?php esc_html_e( 'One row is one group: fish of one kind that arrived together and share a tank. A group\'s days, in order: Received (the day it arrived) · Finished QT (the day it moved out of the Spa into a Clean Room tank) · Ready to ship (from this day its fish may be sold and shipped, once they stand in a Clean Room tank). Lost / Shipped / Count / Move… are written to the group\'s history (the counts can be corrected at any time — a customer\'s order itself is edited in WooCommerce). Finished QT… sets the day the group finished QT ("Still in QT" removes it). A group is ready to ship from its own date (Ready to ship…, the product page, or Dates on the phone), or else from its fish order\'s "Ready to ship" date (Fish orders tab); "Use the fish order\'s date" in Ready to ship… goes back to that one. Identify… / Correct fish… names the real fish and its size — the group, its fish order line (which keeps what the label said, for the mislabel stats) and the remembered box share are corrected with it; a fish nobody knows yet reads "??" and is marked "needs identifying". Edit corrects the species and the size the same way (one of the standard sizes, Settings → Sizes), and the Received date and the supplier fields. Coming Soon sets the product\'s Coming Soon countdown to end on the Ready to ship day at 09:00. A mistake is undone from the History tab. The CSV guards every cell against spreadsheet formulas.', 'fishotel-misc-plugin' ); ?>
+		<?php esc_html_e( 'One row is one group: fish of one kind that arrived together and share a tank. A group\'s days, in order: Received (the day it arrived) · Finished QT (the day it moved out of the Spa into a Clean Room tank) · Ready to ship (from this day its fish may be sold and shipped, once they stand in a Clean Room tank). Lost / Shipped / Count / Move… are written to the group\'s history (the counts can be corrected at any time — a customer\'s order itself is edited in WooCommerce). Finished QT… sets the day the group finished QT ("Still in QT" removes it). A group is ready to ship from its own date (Ready to ship…, the product page, or Dates on the phone), or else from its fish order\'s "Ready to ship" date (Fish orders tab); "Use the fish order\'s date" in Ready to ship… goes back to that one. To give many groups the same Ready to ship day at once, tick them (or "Tick all shown") and use the bar above the table: each one gets exactly what Ready to ship… gives one group, with its own History entry and Undo. Identify… / Correct fish… names the real fish and its size — the group, its fish order line (which keeps what the label said, for the mislabel stats) and the remembered box share are corrected with it; a fish nobody knows yet reads "??" and is marked "needs identifying". Edit corrects the species and the size the same way (one of the standard sizes, Settings → Sizes), and the Received date and the supplier fields. Coming Soon sets the product\'s Coming Soon countdown to end on the Ready to ship day at 09:00. A mistake is undone from the History tab. The CSV guards every cell against spreadsheet formulas.', 'fishotel-misc-plugin' ); ?>
 	</p>
 </div>

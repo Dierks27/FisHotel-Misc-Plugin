@@ -22,10 +22,14 @@
  *              tank — whatever its status: a finished group moved back for
  *              treatment, or one whose Finished QT day was typed while it
  *              stayed, is not ready for its customers either;
- *   early      (e) in a Clean Room tank, finished QT, its Ready to ship day
- *              passed — but too early for the customers' rule to count it
- *              (fewer than Public_Facts::days() after Received, or before
- *              the Finished QT day): their invoices still show that day (as planned);
+ *   (e) "early" is NOT a case any more (0.46.32): a Ready to ship day
+ *              earlier than Public_Facts::days() after Received, or before
+ *              the Finished QT day, is the owner's choice (some customers
+ *              want their fish early). It is a quiet grey note on the group
+ *              (notes()), never "action needed": not on the Today page, not
+ *              in "N more", not on the board, the rows, the phone or the
+ *              counters. What customers read is decided by Public_Facts,
+ *              which this class never touches;
  *   suggested  (c) no Ready to ship day set (or one before its Received
  *              day, which the customer pill ignores too), and the
  *              suggested day (Received + the setting's days) has passed.
@@ -66,7 +70,13 @@ class Past_Due {
 	const EARLY     = 'early';
 	const SUGGESTED = 'suggested';
 	const RECORD    = 'record';
-	const CASES     = array( self::FINISH, self::READY_SPA, self::EARLY, self::SUGGESTED, self::RECORD );
+	const CASES     = array( self::FINISH, self::READY_SPA, self::SUGGESTED, self::RECORD );
+
+	/**
+	 * The notes (notes()): what the screens show grey beside a group — the
+	 * owner's choice, nothing to do.
+	 */
+	const NOTE_CASES = array( self::EARLY );
 
 	/**
 	 * The Today page: the key every line of this rule starts with, and how
@@ -101,10 +111,10 @@ class Past_Due {
 	 * @param string      $today          Site day (Y-m-d).
 	 * @param string      $finish_planned The planned move to the Clean Room (finish_planned(); '' = no plan gives one).
 	 * @param string|null $where          Where its fish stand (clean|spa|''); null = Reserve::where( $stay ).
-	 * @param int|null    $days           The customers' rule's days after Received (Public_Facts::days()); null = that.
+	 * @param int|null    $days           Kept for the callers of 0.46.31; the early day is a note now (notes()).
 	 * @return array[]
 	 */
-	public static function reasons( array $stay, $today, $finish_planned = '', $where = null, $days = null ) {
+	public static function reasons( array $stay, $today, $finish_planned = '', $where = null, $days = null ) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.FoundAfterLastUsed -- kept for callers.
 		$today = (string) $today;
 		if ( ! Replay::is_date( $today ) || 'closed' === (string) ( $stay['status'] ?? '' ) || (int) ( $stay['qty_live'] ?? 0 ) <= 0 ) {
 			return array();
@@ -133,16 +143,7 @@ class Past_Due {
 			$out[] = self::reason( self::READY_SPA, $set );
 		}
 
-		// (e) In a Clean Room tank, finished QT, its Ready to ship day passed — too early for the customers' rule to
-		// count it (Public_Facts::judge(): at least $days after Received, not before the Finished QT day).
-		if ( 'clean' === $where && 'cleared' === $status && '' !== $cleared && strcmp( $cleared, $checkin ) > 0 && '' !== $set && strcmp( $set, $today ) < 0 ) {
-			$days     = max( 1, null === $days ? Public_Facts::days() : (int) $days );
-			$earliest = Public_Facts::add_days( $checkin, $days );
-			$earliest = strcmp( $cleared, $earliest ) > 0 ? $cleared : $earliest;
-			if ( strcmp( $set, $earliest ) < 0 ) {
-				$out[] = self::reason( self::EARLY, $set, $earliest );
-			}
-		}
+		// (e) A Ready to ship day earlier than the customers' rule counts is the owner's choice: a note (notes()), never here.
 
 		// (c) No Ready to ship day (one before the Received day counts as none, as on the customer pill), the
 		// suggested day passed.
@@ -161,12 +162,11 @@ class Past_Due {
 	/**
 	 * One reason in words.
 	 *
-	 * @param string $case     One of CASES.
-	 * @param string $due      Y-m-d ('' for record).
-	 * @param string $earliest Y-m-d: the first Ready to ship day the customers' rule counts (early only).
+	 * @param string $case One of CASES.
+	 * @param string $due  Y-m-d ('' for record).
 	 * @return array{case: string, due: string, head: string, todo: string, text: string}
 	 */
-	private static function reason( $case, $due, $earliest = '' ) {
+	private static function reason( $case, $due ) {
 		$day = '' !== $due ? \FisHotel\Misc\Dates::us( $due ) : '';
 		switch ( $case ) {
 			case self::FINISH:
@@ -174,13 +174,6 @@ class Past_Due {
 				$head = sprintf( __( 'Clean Room move was due %s — still in the Spa', 'fishotel-misc-plugin' ), $day );
 				$todo = __( 'Move the fish to a Clean Room tank when they are ready; that records Finished QT.', 'fishotel-misc-plugin' );
 				$text = $head . '. ' . $todo;
-				break;
-			case self::EARLY:
-				/* translators: %s: the Ready to ship day (11-30-26) */
-				$head = sprintf( __( 'Ready to ship %s is too early to count', 'fishotel-misc-plugin' ), $day );
-				/* translators: %s: the first Ready to ship day that counts (12-11-26) */
-				$todo = sprintf( __( 'Change the Ready to ship day to %s or later.', 'fishotel-misc-plugin' ), \FisHotel\Misc\Dates::us( $earliest ) );
-				$text = $head . '. ' . __( 'Customers\' invoices still show this day.', 'fishotel-misc-plugin' ) . ' ' . $todo;
 				break;
 			case self::READY_SPA:
 				/* translators: %s: the Ready to ship day (12-01-26) */
@@ -207,6 +200,78 @@ class Past_Due {
 			'todo' => $todo,
 			'text' => $text,
 		);
+	}
+
+	/* ============================================================== */
+	/*  The notes: the owner's choice, shown grey, nothing to do       */
+	/* ============================================================== */
+
+	/**
+	 * A group's notes: a Ready to ship day earlier than the customers' rule
+	 * counts (fewer than Public_Facts::days() after Received, or before the
+	 * Finished QT day) on a group in a Clean Room tank that finished QT —
+	 * exactly the groups the old "early" case flagged, once that day has
+	 * passed. The owner's choice: each { case: early, due (the Ready to ship
+	 * day), text } is shown grey beside the group, with nothing to do. What
+	 * customers read is Public_Facts' alone and does not change with it.
+	 *
+	 * @param array       $stay  Hydrated group (as reasons()).
+	 * @param string      $today Site day (Y-m-d).
+	 * @param string|null $where Where its fish stand (clean|spa|''); null = Reserve::where( $stay ).
+	 * @param int|null    $days  The customers' rule's days after Received; null = Public_Facts::days().
+	 * @return array[]
+	 */
+	public static function notes( array $stay, $today, $where = null, $days = null ) {
+		$today = (string) $today;
+		if ( ! Replay::is_date( $today ) || 'closed' === (string) ( $stay['status'] ?? '' ) || (int) ( $stay['qty_live'] ?? 0 ) <= 0 ) {
+			return array();
+		}
+		$checkin = Replay::is_date( $stay['checkin_date'] ?? null ) && empty( $stay['checkin_unknown'] ) ? (string) $stay['checkin_date'] : '';
+		if ( '' === $checkin ) {
+			return array();
+		}
+		$where   = null === $where ? Reserve::where( $stay ) : (string) $where;
+		$cleared = Replay::is_date( $stay['cleared_date'] ?? null ) ? (string) $stay['cleared_date'] : '';
+		$sale    = Replay::is_date( $stay['sale_ready_date'] ?? null ) ? (string) $stay['sale_ready_date'] : '';
+		$set     = '' !== $sale && strcmp( $sale, $checkin ) >= 0 ? $sale : '';
+		if ( 'clean' !== $where || 'cleared' !== (string) ( $stay['status'] ?? '' ) || '' === $cleared || strcmp( $cleared, $checkin ) <= 0 || '' === $set || strcmp( $set, $today ) >= 0 ) {
+			return array();
+		}
+		$days = max( 1, null === $days ? Public_Facts::days() : (int) $days );
+		$full = Public_Facts::add_days( $checkin, $days );
+		if ( strcmp( $set, $full ) < 0 ) {
+			/* translators: 1: the Ready to ship day (12-02-26), 2: days (28) */
+			$text = sprintf( __( 'Ready to ship %1$s is earlier than %2$d days after Received (your choice)', 'fishotel-misc-plugin' ), \FisHotel\Misc\Dates::us( $set ), $days );
+		} elseif ( strcmp( $set, $cleared ) < 0 ) {
+			/* translators: 1: the Ready to ship day (11-20-26), 2: the Finished QT day (11-25-26) */
+			$text = sprintf( __( 'Ready to ship %1$s is before its Finished QT day %2$s (your choice)', 'fishotel-misc-plugin' ), \FisHotel\Misc\Dates::us( $set ), \FisHotel\Misc\Dates::us( $cleared ) );
+		} else {
+			return array();
+		}
+		return array(
+			array(
+				'case' => self::EARLY,
+				'due'  => $set,
+				'text' => $text,
+			),
+		);
+	}
+
+	/**
+	 * A group's notes as annotate() left them (none when it was not worked
+	 * out for this screen).
+	 *
+	 * @param array $stay A group.
+	 * @return array[]
+	 */
+	public static function notes_of( array $stay ) {
+		$out = array();
+		foreach ( (array) ( $stay['ready_notes'] ?? array() ) as $note ) {
+			if ( is_array( $note ) && in_array( (string) ( $note['case'] ?? '' ), self::NOTE_CASES, true ) && '' !== (string) ( $note['text'] ?? '' ) ) {
+				$out[] = $note;
+			}
+		}
+		return $out;
 	}
 
 	/* ============================================================== */
@@ -266,8 +331,9 @@ class Past_Due {
 	}
 
 	/**
-	 * Every group with its reasons (past_due) and its planned Clean Room
-	 * day (finish_planned), in the same order and with the same keys.
+	 * Every group with its reasons (past_due), its notes (ready_notes:
+	 * notes()) and its planned Clean Room day (finish_planned), in the same
+	 * order and with the same keys.
 	 *
 	 * @param array[] $stays Hydrated groups.
 	 * @param array   $ctx   context().
@@ -280,9 +346,11 @@ class Past_Due {
 			if ( ! is_array( $stay ) ) {
 				continue;
 			}
-			$planned                     = self::finish_planned( $ctx, $stay );
+			$planned                       = self::finish_planned( $ctx, $stay );
+			$where                         = self::where_of( $ctx, $stay );
 			$stays[ $i ]['finish_planned'] = $planned;
-			$stays[ $i ]['past_due']       = self::reasons( $stay, $today, $planned, self::where_of( $ctx, $stay ) );
+			$stays[ $i ]['past_due']       = self::reasons( $stay, $today, $planned, $where );
+			$stays[ $i ]['ready_notes']    = self::notes( $stay, $today, $where );
 		}
 		return $stays;
 	}
