@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 160" width="200" height="160">
+<!-- A yellow tang in a Santa hat and a red scarf (the shop's mascot for the season). -->
+<defs><linearGradient id="red" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff5a6b"/><stop offset=".5" stop-color="#d4243a"/><stop offset="1" stop-color="#8c1022"/></linearGradient>
+<linearGradient id="gold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff1c4"/><stop offset=".45" stop-color="#f2c14e"/><stop offset="1" stop-color="#a87a22"/></linearGradient>
+<linearGradient id="green" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4cc07e"/><stop offset=".55" stop-color="#1f8a52"/><stop offset="1" stop-color="#0d4f2e"/></linearGradient>
+<linearGradient id="blue" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7cc4ff"/><stop offset=".5" stop-color="#2f7fd6"/><stop offset="1" stop-color="#174a8a"/></linearGradient>
+<radialGradient id="fur" cx=".32" cy=".28" r=".9"><stop offset="0" stop-color="#ffffff"/><stop offset=".6" stop-color="#eef4fb"/><stop offset="1" stop-color="#bccfe4"/></radialGradient>
+<linearGradient id="snowg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#cfe0f2"/></linearGradient>
+<radialGradient id="tang" cx=".38" cy=".32" r=".8"><stop offset="0" stop-color="#fff3a0"/><stop offset=".45" stop-color="#ffd21f"/><stop offset="1" stop-color="#d99a00"/></radialGradient>
+<linearGradient id="fin" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffe35a"/><stop offset="1" stop-color="#d99a00"/></linearGradient></defs>
+<ellipse cx="96" cy="150" rx="58" ry="5" fill="#0a1630" opacity=".25"/>
+<path d="M150 92 L188 62 C192 74 192 112 188 124 Z" fill="url(#fin)"/>
+<path d="M70 44 C86 26 120 26 138 50 L124 56 Z" fill="url(#fin)"/>
+<path d="M74 136 C92 150 124 146 138 128 L122 122 Z" fill="url(#fin)"/>
+<path d="M30 92 C34 60 64 40 100 40 C136 40 156 66 156 92 C156 120 132 140 98 140 C62 140 32 122 30 92 Z" fill="url(#tang)"/>
+<path d="M30 92 C26 90 20 92 16 96 C22 98 28 98 32 96 Z" fill="#e0a800"/>
+<path d="M146 92 L156 92" stroke="#ffffff" stroke-width="4" stroke-linecap="round"/>
+<ellipse cx="78" cy="62" rx="22" ry="9" fill="#ffffff" opacity=".45" transform="rotate(-18 78 62)"/>
+<circle cx="56" cy="82" r="9" fill="#ffffff"/><circle cx="54" cy="83" r="5.4" fill="#1a1d26"/><circle cx="52.5" cy="81" r="1.8" fill="#ffffff"/>
+<path d="M36 102 Q44 108 50 102" stroke="#8a5a00" stroke-width="2.4" fill="none" stroke-linecap="round"/>
+<path d="M58 112 C76 124 108 124 124 112 L126 124 C108 136 74 136 56 124 Z" fill="url(#red)"/>
+<path d="M66 118 l2 10 M80 121 l1 10 M96 121 l-1 10 M110 118 l-2 10" stroke="#ffffff" stroke-width="3" opacity=".9"/>
+<path d="M104 124 L114 154 L102 154 L96 126 Z" fill="url(#red)"/>
+<g transform="translate(28 -4) rotate(-14 50 60) scale(.78)">
+<path d="M14 74 C16 46 32 20 60 12 C80 7 97 14 104 30 C107 38 106 48 101 58 C97 47 90 41 82 41 C71 41 68 56 72 74 Z" fill="url(#red)"/>
+<path d="M27 64 C31 44 43 27 59 20 C50 31 43 46 41 64 Z" fill="#ffffff" opacity=".24"/>
+<circle cx="101" cy="62" r="12.5" fill="url(#fur)"/>
+<rect x="5" y="66" width="80" height="22" rx="11" fill="url(#fur)"/>
+</g>
+</svg>

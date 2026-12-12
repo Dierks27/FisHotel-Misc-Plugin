@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 140 110" width="140" height="110">
+<!-- A present WITHOUT its lid (present-lid.svg sits on top; in the winner show the lid pops off). -->
+<defs><linearGradient id="red" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff5a6b"/><stop offset=".5" stop-color="#d4243a"/><stop offset="1" stop-color="#8c1022"/></linearGradient>
+<linearGradient id="gold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff1c4"/><stop offset=".45" stop-color="#f2c14e"/><stop offset="1" stop-color="#a87a22"/></linearGradient>
+<linearGradient id="green" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4cc07e"/><stop offset=".55" stop-color="#1f8a52"/><stop offset="1" stop-color="#0d4f2e"/></linearGradient>
+<linearGradient id="blue" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7cc4ff"/><stop offset=".5" stop-color="#2f7fd6"/><stop offset="1" stop-color="#174a8a"/></linearGradient>
+<radialGradient id="fur" cx=".32" cy=".28" r=".9"><stop offset="0" stop-color="#ffffff"/><stop offset=".6" stop-color="#eef4fb"/><stop offset="1" stop-color="#bccfe4"/></radialGradient>
+<linearGradient id="snowg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#cfe0f2"/></linearGradient></defs>
+<ellipse cx="70" cy="104" rx="62" ry="5" fill="#000" opacity=".25"/>
+<rect x="16" y="22" width="108" height="82" rx="4" fill="url(#red)"/>
+<rect x="16" y="22" width="24" height="82" rx="4" fill="#ffffff" opacity=".14"/>
+<rect x="62" y="22" width="16" height="82" fill="url(#gold)"/>
+<rect x="16" y="22" width="108" height="6" fill="#000" opacity=".2"/>
+</svg>
