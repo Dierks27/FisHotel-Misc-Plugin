@@ -375,7 +375,8 @@ body.fhe-theme-winter-lights.fhe-wl-chasing .fhe-wl-bulb { animation: fhe-wl-cha
 }
 .fhe-theme-winter-lights .fhe-wl-icicles { position: absolute; left: 0; right: 0; top: 0; height: 22px; background-repeat: repeat-x; background-size: auto 100%; background-position: 0 0; }
 .fhe-theme-winter-lights .fhe-stage__card { border-color: var(--fhe-accent); box-shadow: 0 0 0 4px rgba(242, 193, 78, 0.18), 0 0 40px rgba(255, 215, 120, 0.12); }
-.fhe-theme-winter-lights .fhe-wl-at-corner-hats { z-index: 1; }
+/* the hat sits in front of a style's own layers (the Lobby Board's veil, rays, confetti and words go to 4), under the name plate (60) */
+.fhe-theme-winter-lights .fhe-wl-at-corner-hats { z-index: 5; }
 /* the card clips at its edge: the hat sits inside the corner, its tip and pompom in view */
 .fhe-theme-winter-lights .fhe-wl-hat { width: 50px; transform: translate(2px, 2px) rotate(16deg); }
 @media (max-width: 599px) {

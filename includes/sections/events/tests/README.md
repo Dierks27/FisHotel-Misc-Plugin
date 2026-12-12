@@ -79,7 +79,7 @@ test adds `tests/fixtures/` through `fishotel_events_module_dirs`.
 | `kinds/drawing/tests/admin.test.js` | (kind drawing) the payload the admin script builds passes the server's rules, with the real draw files |
 | `kinds/drawing/tests/public.test.js` | (kind drawing) the browser check: green for a true record, red naming the difference; the check link round-trips |
 | `kinds/game/tests/game-test.php` | (kind game) the score window; the 9 PM close once; Reopen afterwards; Start fresh; confirming another needs a reason; stand-down |
-| `themes/winter-lights/tests/theme.test.js` | (theme winter-lights) contrast, no outside address, no `piles`, places, reduced motion, the moment layer clear of `[data-ht-keepout]`, the words check |
+| `themes/winter-lights/tests/theme.test.js` | (theme winter-lights) contrast, no outside address, no `piles`, places, reduced motion, the moment layer clear of `[data-ht-keepout]`, the corner hat in front of the Lobby Board (whole, over no letter or button; Chromium, desktop and phone 390), the words check |
 | `styles/lobby-board/tests/lobby.test.js` | (style lobby-board) the behaviour test, Skip, reduced motion, names as text, no network |
 
 Also touched by this section: `tests/layout-test.php` (menu order, group,

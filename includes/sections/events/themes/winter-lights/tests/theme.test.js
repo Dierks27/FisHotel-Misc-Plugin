@@ -17,7 +17,10 @@
  *   5. reduced motion (and ?rm=1): no snow, no show, no timer left running;
  *   6. the winner show never covers the name card or [data-ht-keepout]:
  *      geometry in the fake browser, and in real Chromium when Playwright
- *      is installed (SKIPPED otherwise);
+ *      is installed (SKIPPED otherwise); in Chromium too, the Santa hat on
+ *      the card's corner sits in front of the Lobby Board while its lights
+ *      are down (nothing of the board painted over it, none of it cut off)
+ *      and covers no letter, plate or button, at desktop and phone 390;
  *   7. the real event's words, read from $FHE_FORBIDDEN_WORDS_FILE (kept
  *      outside the repository): none in the folder (SKIPPED without it).
  *
@@ -668,6 +671,7 @@ async function chromium() {
 		ok( 'Chromium reduced motion: no snow, no show, nothing animating', 0 === still.snow && 0 === still.show && 0 === still.moving, JSON.stringify( still ) );
 		ok( 'Chromium: no request left the machine (' + outside + ' blocked)', 0 === outside );
 		await mantelChromium( browser, tmp, u, m );
+		await cornerHatChromium( browser, tmp, u, m );
 	} catch ( e ) {
 		ok( 'Chromium run', false, e && e.stack );
 	} finally {
@@ -781,6 +785,131 @@ async function mantelChromium( browser, tmp, u, m ) {
 		}
 	}
 	ok( 'Chromium mantel: no request left the machine (' + outside + ' blocked)', 0 === outside );
+}
+
+/* ---- real Chromium: the corner hat in front of the Lobby Board ----------- */
+// The board as the Lobby Board draws it while it calls the winner (lights
+// down: the veil over the board, the rays, the confetti layer, the plate).
+// The hat is in front when raising it to the very top of the card changes
+// no pixel, and whole when letting the card overflow changes no pixel.
+async function cornerHatChromium( browser, tmp, u, m ) {
+	var outside = 0;
+	var html    = path.join( tmp, 'corner-hat.html' );
+	fs.writeFileSync( html, '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
+		+ '<link rel="stylesheet" href="' + u( path.join( EVENTS, 'core', 'css', 'event.css' ) ) + '">'
+		+ '<link rel="stylesheet" href="' + u( path.join( EVENTS, 'core', 'css', 'stage.css' ) ) + '">'
+		+ '<link rel="stylesheet" href="' + u( path.join( EVENTS, 'styles', 'lobby-board', 'style.css' ) ) + '">'
+		+ '<link rel="stylesheet" href="' + u( path.join( DIR, 'theme.css' ) ) + '">'
+		+ '<link rel="stylesheet" href="' + u( path.join( DIR, 'dress', 'lobby-board.css' ) ) + '">'
+		+ '<style>*,*::before,*::after{animation:none!important;transition:none!important}</style></head>'
+		+ '<body class="fhe-theme-winter-lights fhe-ev-page"><main class="fhe-ev-main"><div class="fhe-ev fhe-ev--contest">'
+		+ '<section class="fhe-stage" id="watch"><div class="fhe-place" data-ht-place="stage-frame"></div><div class="fhe-stage__card" data-ht-keepout><div class="fhe-place" data-ht-place="card-corner"></div>'
+		+ '<div class="fhe-stage__show fhe-style-lobby-board"><div class="fhe-lobby is-running is-dark is-calling"><div class="fhe-lobby__rays"></div><div class="fhe-lobby__veil"></div>'
+		+ '<div class="fhe-lobby__head"><p class="fhe-lobby__eyebrow">Thank-you draw</p><p class="fhe-lobby__title">And the winner is</p><p class="fhe-lobby__status">The winner: KelpBo.</p></div>'
+		+ '<ol class="fhe-lobby__plates"><li class="fhe-lobby__plate is-calling is-landed is-lit"><span class="fhe-lobby__plateno">The winner</span><span data-fhe-landed>KelpBo the Great</span></li></ol>'
+		+ '<div class="fhe-lobby__boardwrap"><p class="fhe-lobby__boardhead">Every entry, a key on the board</p></div><canvas class="fhe-lobby__confetti"></canvas></div></div></div>'
+		+ '<p class="fhe-stage__status">Drawn on 01-10-31.</p><div class="fhe-stage__bar" data-ht-keepout><button class="fhe-btn">Watch the reveal again</button> <button class="fhe-btn">Skip to the winner</button></div></section>'
+		+ '</div></main><script>window.FHETheme={"id":"winter-lights","places":' + JSON.stringify( m.places ) + ',"reduced":true};</script>'
+		+ '<script src="' + u( path.join( DIR, 'theme.js' ) ) + '"></script></body></html>' );
+	var sizes = [ { width: 1280, height: 900, label: 'desktop' }, { width: 390, height: 844, label: 'phone 390' } ];
+	for ( var s = 0; s < sizes.length; s++ ) {
+		var ctx = await browser.newContext( { viewport: { width: sizes[ s ].width, height: sizes[ s ].height }, deviceScaleFactor: 2 } );
+		var pg  = await ctx.newPage();
+		await pg.route( '**/*', function ( route ) {
+			if ( /^file:\/\//.test( route.request().url() ) ) {
+				return route.continue();
+			}
+			outside++;
+			return route.abort();
+		} );
+		await pg.goto( u( html ) );
+		await pg.waitForTimeout( 150 );
+		var g = await pg.evaluate( function () {
+			var hat  = document.querySelector( '.fhe-stage__card .fhe-wl-hat' );
+			var card = document.querySelector( '.fhe-stage__card' );
+			if ( ! hat || ! card ) {
+				return { err: 'no hat on the card' };
+			}
+			var h = hat.getBoundingClientRect();
+			function over( a ) {
+				return a.width > 0.5 && a.right > h.left && a.left < h.right && a.bottom > h.top && a.top < h.bottom;
+			}
+			var hit = [];
+			var w   = document.createTreeWalker( card, NodeFilter.SHOW_TEXT );
+			var t;
+			while ( ( t = w.nextNode() ) ) {
+				var rg = document.createRange();
+				rg.selectNodeContents( t );
+				Array.prototype.forEach.call( rg.getClientRects(), function ( q ) {
+					if ( t.data.trim() && over( q ) ) {
+						hit.push( '"' + t.data.trim().slice( 0, 24 ) + '"' );
+					}
+				} );
+			}
+			document.querySelectorAll( '.fhe-lobby__plate, .fhe-stage__bar button' ).forEach( function ( b ) {
+				if ( over( b.getBoundingClientRect() ) ) {
+					hit.push( b.className || b.tagName );
+				}
+			} );
+			var veil = document.querySelector( '.fhe-lobby__veil' );
+			return {
+				box: { x: Math.max( 0, h.left - 6 ), y: Math.max( 0, h.top - 6 ), width: h.width + 12, height: h.height + 12 },
+				hit: hit,
+				veil: parseFloat( getComputedStyle( veil ).opacity ),
+				onBoard: over( document.querySelector( '.fhe-lobby' ).getBoundingClientRect() )
+			};
+		} );
+		if ( g.err ) {
+			ok( 'Chromium corner hat, ' + sizes[ s ].label, false, g.err );
+			await ctx.close();
+			continue;
+		}
+		var asIs = await pg.screenshot( { clip: g.box } );
+		var top  = await pg.addStyleTag( { content: '.fhe-stage__card > .fhe-place[data-ht-place="card-corner"]{z-index:2147483647!important}' } );
+		var atTop = await pg.screenshot( { clip: g.box } );
+		await top.evaluate( function ( e ) { e.remove(); } );
+		await pg.addStyleTag( { content: '.fhe-stage__card{overflow:visible!important}' } );
+		var free = await pg.screenshot( { clip: g.box } );
+		ok( 'Chromium corner hat, ' + sizes[ s ].label + ': the hat sits on the Lobby Board\'s corner with the lights down (veil ' + g.veil + ')', g.onBoard && g.veil > 0.9 );
+		var moved = await pixelsApart( pg, asIs, [ atTop, free ] );
+		ok( 'Chromium corner hat, ' + sizes[ s ].label + ': in front of the board (raised to the top of the card, not one pixel changes)', 0 === moved[ 0 ], moved[ 0 ] + ' pixels changed' );
+		ok( 'Chromium corner hat, ' + sizes[ s ].label + ': the whole hat shows (the card cuts none of it off)', 0 === moved[ 1 ], moved[ 1 ] + ' pixels changed' );
+		ok( 'Chromium corner hat, ' + sizes[ s ].label + ': covers no letter, plate or button', 0 === g.hit.length, g.hit.join( ', ' ) );
+		await ctx.close();
+	}
+	ok( 'Chromium corner hat: no request left the machine (' + outside + ' blocked)', 0 === outside );
+}
+
+// How many pixels of each picture differ from the first by more than 8 in a
+// channel (the compositor may round a colour by 1 when a layer is raised).
+async function pixelsApart( pg, first, others ) {
+	return pg.evaluate( async function ( a ) {
+		function load( b64 ) {
+			var img = new Image();
+			img.src = 'data:image/png;base64,' + b64;
+			return img.decode().then( function () {
+				var cv = document.createElement( 'canvas' );
+				cv.width = img.width;
+				cv.height = img.height;
+				var cx = cv.getContext( '2d' );
+				cx.drawImage( img, 0, 0 );
+				return cx.getImageData( 0, 0, img.width, img.height ).data;
+			} );
+		}
+		var base = await load( a.first );
+		var out  = [];
+		for ( var k = 0; k < a.others.length; k++ ) {
+			var d = await load( a.others[ k ] );
+			var n = d.length === base.length ? 0 : -1;
+			for ( var i = 0; n >= 0 && i < d.length; i += 4 ) {
+				if ( Math.abs( d[ i ] - base[ i ] ) > 8 || Math.abs( d[ i + 1 ] - base[ i + 1 ] ) > 8 || Math.abs( d[ i + 2 ] - base[ i + 2 ] ) > 8 ) {
+					n++;
+				}
+			}
+			out.push( n );
+		}
+		return out;
+	}, { first: first.toString( 'base64' ), others: others.map( function ( b ) { return b.toString( 'base64' ); } ) } );
 }
 
 main().catch( function ( e ) {

@@ -36,7 +36,7 @@ no code change.
 | `days` | `day-tree` | The event page's scene, left: the tree; each day is an ornament on it (lit once past, today's outlined and swinging, the rest dark glass). From the event's data on `.fhe-ev[data-fhe-event]`. |
 | `contests` | `mantel` | The scene, right: the mantel with one stocking per contest (2 to 8 hang in one row, sized to end above the hearth), its number on the cuff; a stocking is full once its contest has a winner, the one on now glows red, the ones to come hang empty. Under the fireplace, never over the fire, the tags as a list of their own, all one size: number, title on one line (a long one cut with "…"; the whole title is the tag's title text) and "Winner: …" / "On now" / "Winner soon" / "Days 7 to 9", each linking to its contest. Up to 4 tags side by side, 5 to 8 in two rows; on a phone one under the other. Names are text only. |
 | `stage-frame` | `window` | Frost growing in from the window's top corners and icicles along its top edge; the stage gets a cream window frame. |
-| `card-corner` | `corner-hats` | A Santa hat resting on the top-right corner of the winner card. |
+| `card-corner` | `corner-hats` | A Santa hat resting on the top-right corner of the winner card, in front of the reveal style's own layers (z-index 5: the Lobby Board's veil, rays, confetti and words go to 4) and under its name plate (60). |
 | `foot` | `train` | A toy train with a "Happy Holidays" sign running along a track. |
 | `aside` | (none) | Left empty. |
 
