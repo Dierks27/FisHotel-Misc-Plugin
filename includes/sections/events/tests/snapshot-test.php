@@ -35,6 +35,9 @@ const FH_BASE = array(
 	'wheel.html'  => '3bebfa84bcb3843fe7fab6b6ea1ec932abeb9f24df0264c84b9e40e55e2e7b18',
 );
 
+/** The list with one public event (its card, the finale card left out), pinned when it was built (Track P). */
+const FH_EVENT_LIST = '892dea3322b4298d287cb92299bbeda45dd84e817a825567afe548d8f7b5fe5b';
+
 global $wpdb;
 $wpdb->create_scores_table();
 update_option( 'permalink_structure', '/%postname%/' );
@@ -99,5 +102,50 @@ check( 'the list names the stored winners (the scenario is not empty)', false !=
 echo "2. No new option was written by showing them\n";
 $fh_new = $wpdb->get_col( "SELECT option_name FROM wp_options WHERE option_name LIKE 'fishotel\\_events\\_in\\_%' ESCAPE '\\' OR option_name LIKE 'fishotel\\_events\\_defs' ESCAPE '\\' OR option_name LIKE 'fishotel\\_events\\_record\\_%' ESCAPE '\\' OR option_name LIKE 'fishotel\\_events\\_sum\\_%' ESCAPE '\\'" );
 check( 'none of the new rows exist', array() === $fh_new, json_encode( $fh_new ) );
+
+// The event cards (public pages): an invented event whose contest names the
+// finale card in `replaces`. Not public: every old page is still the base
+// commit's. Public: the record pages and answers still are; the list gains
+// the event card and leaves out the card it replaces.
+require_once __DIR__ . '/core-fixtures.php';
+fh_core_fixtures();
+fh_zone( 'America/Chicago' );
+\FisHotel\Misc\Sections\Events\Core\Clock::freeze( new DateTimeImmutable( '2031-01-11 12:00', new DateTimeZone( 'America/Chicago' ) ) );
+fh_add_contest( array( 'title' => 'Thank-you draw', 'short' => 'thank-you', 'from' => '2031-01-10', 'to' => '2031-01-12', 'closes_at' => '2031-01-12 21:00', 'replaces' => 'finale' ), array( 'theme' => 'fishotel', 'public' => false ) );
+$fh_pages = function () {
+	return array(
+		'list'      => Pages::list_html(),
+		'finale'    => Pages::record_html( 'finale' ),
+		'frenzy'    => Pages::record_html( 'frenzy' ),
+		'record-1'  => Pages::record_html( 'record-1' ),
+		'shortcode' => Pages::shortcode(),
+		'board'     => json_encode( Api::board( fh_req( 'frenzy' ) )->get_data() ),
+		'wheel'     => json_encode( Api::wheel( fh_req( 'finale' ) )->get_data() ),
+	);
+};
+
+echo "3. An event that is not public changes nothing on the old pages\n";
+foreach ( $fh_pages() as $k => $v ) {
+	check( $k . ' unchanged', FH_BASE[ $k ] === hash( 'sha256', (string) $v ) );
+}
+
+echo "4. A public event: its card first, the card it replaces left out, every record page as before\n";
+\FisHotel\Misc\Sections\Events\Core\Contest_Store::change_defs(
+	function ( $d ) {
+		foreach ( $d['events'] as $id => $e ) {
+			$d['events'][ $id ]['public'] = true;
+		}
+		return $d;
+	}
+);
+$fh_now = $fh_pages();
+foreach ( array( 'finale', 'frenzy', 'record-1', 'board', 'wheel' ) as $k ) {
+	check( $k . ' unchanged', FH_BASE[ $k ] === hash( 'sha256', (string) $fh_now[ $k ] ) );
+}
+check( 'the list starts Open now with the event card', 1 === preg_match( '#<section class="fhe-gw-group fhe-gw-open"><h2>Open now</h2><div class="fhe-gw-cards"><article class="fhe-ev-card fhe-theme-fishotel">#', $fh_now['list'] ) );
+check( 'the finale card is left out of the list', false === strpos( $fh_now['list'], 'fhe_event=finale' ) && false === strpos( $fh_now['list'], '/play/finale/' ) && false === strpos( $fh_now['list'], '/giveaways/finale/' ) );
+check( 'the other old cards are as before (the list without the event card and the finale card)', false !== strpos( $fh_now['list'], 'Reef&lt;b&gt;Dad&lt;/b&gt;' ) && false !== strpos( $fh_now['list'], '/giveaways/record-1/' ) );
+check( 'the list with the event card is the pinned one', FH_EVENT_LIST === hash( 'sha256', $fh_now['list'] ), getenv( 'FHE_SNAPSHOT_PRINT_EVENT' ) ? hash( 'sha256', $fh_now['list'] ) : '' );
+check( 'the shortcode is the same list', $fh_now['list'] === $fh_now['shortcode'] );
 
 fh_finish();

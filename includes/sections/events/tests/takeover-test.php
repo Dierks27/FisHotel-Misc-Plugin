@@ -33,7 +33,7 @@ $GLOBALS['fh_is_admin'] = true;
 do_action( 'admin_init' );
 
 $fh_ns = 'fishotel-events/v1/(?P<event>[a-z0-9-]+)';
-check( 'the same five REST routes, in the same namespace', array( $fh_ns . '/board', $fh_ns . '/start', $fh_ns . '/submit', $fh_ns . '/wheel', $fh_ns . '/spin' ) === array_keys( $GLOBALS['fh_routes'] ), implode( ', ', array_keys( $GLOBALS['fh_routes'] ) ) );
+check( 'the same five REST routes, in the same namespace (and the contest view of events as modules)', array( $fh_ns . '/board', $fh_ns . '/start', $fh_ns . '/submit', $fh_ns . '/wheel', $fh_ns . '/spin', 'fishotel-events/v1/contest/(?P<id>c\\d+)/view' ) === array_keys( $GLOBALS['fh_routes'] ), implode( ', ', array_keys( $GLOBALS['fh_routes'] ) ) );
 check( 'board, start, submit and wheel are open to everyone; spin is not', '__return_true' === $GLOBALS['fh_routes'][ $fh_ns . '/board' ]['permission_callback'] && '__return_true' === $GLOBALS['fh_routes'][ $fh_ns . '/submit' ]['permission_callback'] && '__return_true' !== $GLOBALS['fh_routes'][ $fh_ns . '/spin' ]['permission_callback'] );
 $GLOBALS['fh_caps'] = array();
 check( '… spin asks for manage_options (nobody logged in: refused)', false === call_user_func( $GLOBALS['fh_routes'][ $fh_ns . '/spin' ]['permission_callback'] ) );

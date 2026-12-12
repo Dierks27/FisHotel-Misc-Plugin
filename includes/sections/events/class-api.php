@@ -12,6 +12,9 @@
  *                       refused while the scores are closed
  *   GET  <slug>/wheel   who can still win, the winner, the history
  *   POST <slug>/spin    the owner only (manage_options; the REST nonce)
+ *   GET  contest/<cid>/view  a contest's public view (Core\View::build()),
+ *                       never cached, 600 an hour per visitor; a contest of
+ *                       an event that is not public is a 404 but for the owner
  *
  * Added where there was a hole: the token is claimed by deleting it and
  * only the request whose delete succeeded may save (two posts of the same
@@ -40,7 +43,7 @@ class Api {
 	}
 
 	/**
-	 * The five routes.
+	 * The five routes, and the contest view.
 	 */
 	public static function register() {
 		$ev = '/(?P<event>[a-z0-9-]+)';
@@ -49,6 +52,7 @@ class Api {
 		register_rest_route( self::NS, $ev . '/submit', array( 'methods' => 'POST', 'callback' => array( self::class, 'submit' ), 'permission_callback' => '__return_true' ) );
 		register_rest_route( self::NS, $ev . '/wheel', array( 'methods' => 'GET', 'callback' => array( self::class, 'wheel' ), 'permission_callback' => '__return_true' ) );
 		register_rest_route( self::NS, $ev . '/spin', array( 'methods' => 'POST', 'callback' => array( self::class, 'spin' ), 'permission_callback' => array( self::class, 'can_spin' ) ) );
+		register_rest_route( self::NS, '/contest/(?P<id>c\\d+)/view', array( 'methods' => 'GET', 'callback' => array( self::class, 'contest_view' ), 'permission_callback' => '__return_true' ) );
 	}
 
 	/**
@@ -241,6 +245,23 @@ class Api {
 			return self::err( 'fhe_unknown', 'Unknown event.', 404 );
 		}
 		return self::fresh( Wheel::public_view( Store::wheel( $slug ) ) );
+	}
+
+	/**
+	 * GET contest/<cid>/view: the public view the contest page carries.
+	 *
+	 * @param \WP_REST_Request $req Request.
+	 * @return \WP_REST_Response|\WP_Error
+	 */
+	public static function contest_view( $req ) {
+		$view = Core\Event_Pages::rest_view( (string) $req['id'] );
+		if ( null === $view ) {
+			return self::err( 'fhe_unknown', 'Unknown contest.', 404 );
+		}
+		if ( ! self::rate_ok( 'view', 600 ) ) {
+			return self::err( 'fhe_slow', 'Too many requests. The page tries again by itself in a minute.', 429 );
+		}
+		return self::fresh( $view );
 	}
 
 	/**
