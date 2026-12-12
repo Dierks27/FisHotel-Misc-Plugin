@@ -18,8 +18,9 @@
  *   - the stage: a theme layer can never pass over the winner's name
  *   - not public: a visitor gets nothing; the old plugin loaded: nothing
  *     of this registers
- * Kinds "closest" and "game" are not merged yet: they are added here when
- * they are.
+ *   - contest 3 a closest guess (when merged): guesses saved, the true
+ *     weight entered, Pick another
+ * Kind "game" is not merged yet: it is added here when it is.
  *
  * Run from the plugin root:  php includes/sections/events/tests/whole-event-test.php
  */
@@ -378,11 +379,51 @@ check( 'the by-hand result post names the winner as typed', false !== strpos( $f
 $fh_post = Event_Admin::event_post( $fh_eid );
 check( 'the event post: one line per contest and the event\'s link', 4 <= substr_count( $fh_post, "\n" ) && false !== strpos( $fh_post, 'https://shop.test/giveaways/winter-fun/' ), $fh_post );
 
+/* ---- contest 3: closest guess (when merged) ---------------------------- */
+echo "6b. Contest 3: the closest guess\n";
+if ( ! isset( Registry::kinds()['closest'] ) ) {
+	echo "  (kind closest not merged: skipped)\n";
+} else {
+	$r = fh_press( array_merge( $fh_base, array( 'contest' => $c3, 'n' => '3', 'title' => 'Weigh-in', 'short' => 'weigh-in', 'kind' => 'closest', 'style' => 'plain', 'from' => '2031-01-07', 'to' => '2031-01-09', 'closes_at' => '2031-01-09T21:00', 'announce_on' => '2031-01-10', 'k' => array( 'what' => 'The weight of the pile', 'unit' => 'mg' ) ) ) );
+	check( 'contest 3 made a closest guess', $r['ok'] && 'closest' === Contest_Store::contest( $c3 )['kind'], $r['text'] );
+	$r = fh_press( array( 'todo' => 'act', 'event' => $fh_eid, 'contest' => $c3, 'do' => 'save_entries', 'entries' => "GobyGal, 1240\nSumpThing 1,228 mg\nReef Rat: 1.2 g\nTang<b>Tamer</b> 1300", 'payload' => '' ) );
+	check( 'the guesses saved while open', $r['ok'], $r['text'] );
+	$fh_v = fh_view( $c3 );
+	check( 'open: no guess, no truth in the public view', null === $fh_v['result'] && false === strpos( json_encode( $fh_v ), '1240' ) );
+	Clock::freeze( new DateTimeImmutable( '2031-01-10 10:00', new DateTimeZone( 'America/Chicago' ) ) );
+	$fh_s = fh_screen( array( 'tab' => 'events', 'event' => $fh_eid, 'contest' => $c3 ) );
+	$fh_f = fh_forms( (string) ( fh_row( $fh_s, $c3 )['html'] ?? '' ) );
+	check( 'closed: the screen offers Save and Enter the true weight (one entries box)', isset( $fh_f['save_entries'], $fh_f['decide'] ) && 1 === substr_count( $fh_f['save_entries'], 'name="entries"' ) && false !== strpos( $fh_f['decide'], 'name="truth"' ) );
+	$r     = fh_press( array( 'todo' => 'act', 'event' => $fh_eid, 'contest' => $c3, 'do' => 'decide', 'truth' => '1,234 mg', 'payload' => '' ) );
+	$fh_r3 = Contest_Store::state( $c3, Clock::now() )['record'];
+	$fh_rw = Contest_Store::raw( Contest_Store::RECORD . $c3 );
+	check( 'decided: 1,240 and 1,228 both 6 off, the tie to the earlier post', $r['ok'] && is_array( $fh_r3 ) && 'GobyGal' === $fh_r3['lines'][0]['name'] && '' === Record::check( $fh_r3 ), $r['text'] );
+	$r = fh_press( array( 'todo' => 'act', 'event' => $fh_eid, 'contest' => $c3, 'do' => 'decide', 'truth' => '1300', 'payload' => '' ) );
+	check( 'decide again: refused, the record as it was', ! $r['ok'] && $fh_rw === Contest_Store::raw( Contest_Store::RECORD . $c3 ) );
+	$r     = fh_press( array( 'todo' => 'act', 'event' => $fh_eid, 'contest' => $c3, 'do' => 'pick_another', 'reason' => 'Did not answer', 'payload' => '' ) );
+	$fh_r3b = Contest_Store::state( $c3, Clock::now() )['record'];
+	check( 'Pick another: the next closest, with the reason', $r['ok'] && 2 === count( $fh_r3b['lines'] ) && 'Did not answer' === $fh_r3b['lines'][0]['reason'] && Record::only_adds( $fh_r3, $fh_r3b ), $r['text'] );
+	$fh_v = fh_view( $c3 );
+	$fh_j = json_encode( $fh_v );
+	check( 'the view: the winner standing, the truth now public, nothing private', array( $fh_r3b['lines'][1]['name'] ) === $fh_v['result']['winners'] && 1234 === ( $fh_v['result']['proof']['truth'] ?? null ) && false === strpos( $fh_j, 'Shop Owner' ) && false === strpos( $fh_j, 'guesses_text' ) );
+	check( 'the REST view is the same view', $fh_v === fh_rest( $c3 )['data'] );
+	$fh_p = (string) fh_page( 'winter-fun', 'weigh-in' );
+	check( 'the contest page shows the winner and the record, names as text', false !== strpos( $fh_p, Event_Pages::h( $fh_r3b['lines'][1]['name'] ) ) && false !== strpos( $fh_p, 'fhe-record' ) && false === strpos( $fh_p, '<b>Tamer' ) && false === strpos( $fh_p, 'Shop Owner' ) );
+	$fh_ev = (string) fh_page( 'winter-fun', '' );
+	check( 'the event page: three winners', false !== strpos( $fh_ev, Event_Pages::h( $fh_r3b['lines'][1]['name'] ) ) && false !== strpos( $fh_ev, Event_Pages::h( $fh_nx ) ) && false !== strpos( $fh_ev, 'Goby &amp; Gal' ) );
+	check( '… still one event card on the Giveaways list', 1 === substr_count( Pages::list_html(), '<article class="fhe-ev-card' ) );
+	$fh_s = fh_screen( array( 'tab' => 'events', 'event' => $fh_eid, 'contest' => $c3 ) );
+	$fh_t = preg_match( '#<textarea[^>]*id="fhe-copy-' . $c3 . '-result"[^>]*>(.*?)</textarea>#s', $fh_s, $fh_m ) ? html_entity_decode( $fh_m[1], ENT_QUOTES, 'UTF-8' ) : '';
+	check( 'Copy for the forum: the winner and the true weight', false !== strpos( $fh_t, $fh_r3b['lines'][1]['name'] ) && false !== strpos( $fh_t, '1,234' ), $fh_t );
+}
+echo "6c. Contest 4 \"game\": the kind is not merged yet (skipped)\n";
+
 /* ---- the confirm question's {field} ------------------------------------- */
 echo "7. The confirm question names what was typed\n";
-$fh_s = fh_screen( array( 'tab' => 'events', 'event' => $fh_eid, 'contest' => $c3 ) );
-$fh_f = fh_forms( (string) ( fh_row( $fh_s, $c3 )['html'] ?? '' ) );
-check( 'contest 3 (by hand, open): its confirm asks about {winner}', isset( $fh_f['record'] ) && false !== strpos( $fh_f['record'], 'data-fhe-confirm="The contest has not closed yet. Record &quot;{winner}&quot; as the winner? A recorded result is kept for good."' ), $fh_f['record'] ?? '' );
+$fh_s = fh_screen( array( 'tab' => 'events', 'event' => $fh_eid, 'contest' => $c1 ) );
+$fh_f = fh_forms( (string) ( fh_row( $fh_s, $c1 )['html'] ?? '' ) );
+check( 'contest 1 (by hand, decided): Pick another asks about {winner}', isset( $fh_f['pick_another'] ) && false !== strpos( $fh_f['pick_another'], 'data-fhe-confirm="Set the winner aside and record &quot;{winner}&quot; instead? Both stay on the record for good."' ), $fh_f['pick_another'] ?? '' );
+check( 'the by-hand Record question names {winner} too', false !== strpos( json_encode( $fh_kinds['byhand']->actions( Contest_Store::contest( $c1 ), array( 'phase' => 'open', 'record' => null, 'commit' => null, 'input' => array() ), \FisHotel\Misc\Sections\Events\Core\Ctx::live() ) ), 'Record \\"{winner}\\" as the winner?' ) );
 $fh_js = sys_get_temp_dir() . '/fhe-whole-confirm-' . getmypid() . '.js';
 file_put_contents(
 	$fh_js,

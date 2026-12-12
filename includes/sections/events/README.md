@@ -194,6 +194,17 @@ own test gets the kind from `Registry::kinds()['<id>']` after requiring
 `tests/core-fixtures.php` (requiring its `kind.php` first is fine, never
 twice).
 
+**The folders in the plugin now** (one line each; each folder's own
+README says the rest):
+
+- `kinds/byhand/` — "I already know the winner": the owner types the name and records it; Pick another takes a typed name and a reason.
+- `kinds/drawing/` — "Random drawing (anyone can check it)": the list saved and locked at Draw, a seed (the site's, members' pieces or one typed), the order worked out in the owner's browser with the Lottery Draw's `draw.js` and checked on the server; Pick another takes the next in the recorded order.
+- `kinds/closest/` — "Closest guess": the guesses pasted in post order, the true weight entered at the end, the closest wins (a tie to the earlier post).
+- `styles/lobby-board/` — Lobby Board: every entry a key on a board, the light runs over them and lands on the winner's plate.
+- `themes/fishotel/` — the shop's own look for event pages (the default).
+- Screen and pages: `core/class-event-admin.php` (the owner's Events tab, `core/js/event-admin.js`; a confirm sentence may name a field of its form in braces, `{winner}`, filled with what is typed there, as text) and `core/class-event-pages.php` (the event page, the contest page with the stage, the REST view, the event cards).
+- `tests/whole-event-test.php` runs one invented event with these kinds through the owner's buttons and the public pages.
+
 **How a result is written.** Every new row goes through
 `Core\Contest_Store` and its three primitives — `raw()` (past every
 cache), `insert_once()` (INSERT IGNORE) and `swap()` (compare and swap on
