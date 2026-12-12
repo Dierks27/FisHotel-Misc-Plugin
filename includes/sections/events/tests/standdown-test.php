@@ -37,7 +37,9 @@ check( 'no query var', array() === apply_filters( 'query_vars', array() ) );
 check( 'nothing on template_redirect', ! has_hook_named( 'template_redirect' ) );
 check( 'no shortcode', empty( $GLOBALS['fh_shortcodes'] ) );
 check( 'no admin-post action', ! has_hook_named( 'admin_post_fishotel_events_action' ) );
-check( 'the rules are not flushed now', 0 === $GLOBALS['fh_flushes'] );
+check( 'the rules are flushed once, without the section\'s (the old plugin\'s own are saved)', 1 === $GLOBALS['fh_flushes'] );
+do_action( 'admin_init' );
+check( '… not again on the next admin load', 1 === $GLOBALS['fh_flushes'] );
 check( 'the marker is cleared, so the next admin load after the switch flushes once', Events::RULES_VERSION !== get_option( Events::RULES_OPTION ) );
 
 echo "2. One plain notice\n";

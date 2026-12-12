@@ -58,11 +58,13 @@ $fh_d = Wheel::draw( Store::wheel( 'reef-light' ), function () { return 1; }, $G
 Store::save_wheel( 'reef-light', $fh_d['wheel'] );
 $GLOBALS['fh_now'] = '2026-12-02 09:00:00';
 $fh_arch = Store::start_new_drawing( 'reef-light' );
+check( 'the emptied wheel is not listed at all', ! in_array( 'reef-light', array_column( Giveaways::cards(), 'key' ), true ) );
+Store::save_entries( 'reef-light', "CoralCathy\nTangTamer, 2" );
 
 echo "4. The groups and their order\n";
 $fh_g = Giveaways::groups( Giveaways::cards() );
 check( 'three groups, in order: Open now, Drawn, Past', array( 'open', 'drawn', 'past' ) === array_keys( $fh_g ) );
-check( 'Open now: the emptied Reef Light wheel', array( 'reef-light' ) === array_column( $fh_g['open'], 'key' ), json_encode( array_column( $fh_g['open'], 'key' ) ) );
+check( 'Open now: the Reef Light wheel with its next entrants', array( 'reef-light' ) === array_column( $fh_g['open'], 'key' ), json_encode( array_column( $fh_g['open'], 'key' ) ) );
 check( 'Drawn: the finale (winner standing) and the closed game with its winner, newest first', array( 'finale', 'frenzy' ) === array_column( $fh_g['drawn'], 'key' ), json_encode( array_column( $fh_g['drawn'], 'key' ) ) );
 check( 'Past: the archived drawing', array( $fh_arch ) === array_column( $fh_g['past'], 'key' ) );
 $fh_cards = array(

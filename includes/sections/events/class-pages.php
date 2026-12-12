@@ -99,6 +99,12 @@ class Pages {
 		$key = get_query_var( 'fhe_giveaways' );
 		if ( $key ) {
 			self::serve_giveaways( (string) $key );
+			return;
+		}
+		// A page holding [fishotel_giveaways] shows winners: never cached.
+		$post = is_singular() ? get_post() : null;
+		if ( $post && has_shortcode( (string) $post->post_content, 'fishotel_giveaways' ) ) {
+			nocache_headers();
 		}
 	}
 
@@ -155,6 +161,13 @@ class Pages {
 		$html = str_replace( '__FHE_TITLE__', esc_html( (string) $ev['title'] ), $html );
 		$html = str_replace( '__FHE_PRIZE__', esc_html( (string) ( $ev['prize'] ?? '' ) ), $html );
 		$html = str_replace( '__FHE_GIVEAWAYS__', esc_url( self::record_url() ), $html );
+		if ( 'wheel' === Catalog::type( $ev ) ) {
+			$words = Catalog::wheel_words( $ev );
+			$html  = str_replace( '__FHE_KICKER__', esc_html( $words['kicker'] ), $html );
+			$html  = str_replace( '__FHE_TAG__', esc_html( $words['tag'] ), $html );
+			$html  = str_replace( '__FHE_CHEER__', esc_html( $words['cheer'] ), $html );
+			$html  = str_replace( '__FHE_WHEN__', esc_js( $words['when'] ), $html );
+		}
 		return $html;
 	}
 
@@ -287,7 +300,11 @@ class Pages {
 			$meta[] = esc_html( \FisHotel\Misc\Dates::us( substr( $c['time'], 0, 10 ) ) );
 		}
 		if ( $c['people'] > 0 ) {
-			$meta[] = esc_html( self::count( $c['people'], __( 'person entered', 'fishotel-misc-plugin' ), __( 'people entered', 'fishotel-misc-plugin' ) ) );
+			$meta[] = esc_html(
+				'drawing' === $c['kind']
+					? self::count( $c['people'], __( 'person entered', 'fishotel-misc-plugin' ), __( 'people entered', 'fishotel-misc-plugin' ) )
+					: self::count( $c['people'], __( 'player', 'fishotel-misc-plugin' ), __( 'players', 'fishotel-misc-plugin' ) )
+			);
 		}
 		if ( $meta ) {
 			$out .= '<p class="fhe-gw-meta">' . implode( ' · ', $meta ) . '</p>';

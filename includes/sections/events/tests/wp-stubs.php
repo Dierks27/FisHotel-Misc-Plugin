@@ -125,7 +125,8 @@ class Fh_Wpdb {
 			$r = $this->pdo->query( "SELECT name FROM sqlite_master WHERE type='table' AND name=" . $this->pdo->quote( stripslashes( $m[1] ) ) );
 			return $r;
 		}
-		if ( preg_match( '/^SELECT (GET|RELEASE)_LOCK/', $sql ) ) {
+		if ( preg_match( '/^SELECT (GET|RELEASE)_LOCK/', $sql, $m ) ) {
+			$GLOBALS['fh_lock_held'] = 'GET' === $m[1];
 			return $this->pdo->query( "SELECT '1'" );
 		}
 		return $this->pdo->query( $sql );
@@ -181,6 +182,9 @@ function update_option( $key, $value, $autoload = null ) {
 		return false;
 	}
 	$GLOBALS['fh_option_writes'][] = $key;
+	if ( 0 === strpos( $key, 'fhe_wheel_' ) ) {
+		$GLOBALS['fh_wheel_writes'][] = ! empty( $GLOBALS['fh_lock_held'] ); // Written while the drawing's lock was held?
+	}
 	$st = $GLOBALS['wpdb']->pdo->prepare( 'INSERT INTO wp_options (option_name, option_value, autoload) VALUES (?, ?, ?) ON CONFLICT(option_name) DO UPDATE SET option_value = excluded.option_value' );
 	$st->execute( array( $key, serialize( $value ), false === $autoload ? 'no' : 'yes' ) );
 	return true;
@@ -205,7 +209,8 @@ function set_transient( $k, $v, $ttl = 0 ) {
 	return true;
 }
 function delete_transient( $k ) {
-	if ( ! array_key_exists( $k, $GLOBALS['fh_transients'] ) ) {
+	// A key in fh_transient_race was deleted by another request in between: this delete removes nothing.
+	if ( ! array_key_exists( $k, $GLOBALS['fh_transients'] ) || ! empty( $GLOBALS['fh_transient_race'][ $k ] ) ) {
 		return false;
 	}
 	unset( $GLOBALS['fh_transients'][ $k ] );
@@ -404,6 +409,38 @@ class WP_REST_Request implements ArrayAccess {
 	public function offsetUnset( $k ) {
 		unset( $this->params[ $k ] );
 	}
+}
+
+/* ---- what the admin-post handler and the pages call ------------------ */
+class Fh_Stop extends Exception {}
+function wp_die( $m = '' ) {
+	throw new Fh_Stop( 'die: ' . $m );
+}
+function check_admin_referer( $action = -1, $name = '_wpnonce' ) {
+	if ( ! isset( $_REQUEST[ $name ] ) || 'nonce-' . $action !== $_REQUEST[ $name ] ) {
+		throw new Fh_Stop( 'die: bad nonce' );
+	}
+	return 1;
+}
+function wp_safe_redirect( $url, $status = 302 ) {
+	throw new Fh_Stop( 'redirect: ' . $url );
+}
+$GLOBALS['fh_nocache'] = 0;
+function nocache_headers() {
+	$GLOBALS['fh_nocache']++;
+}
+function status_header( $c ) {}
+function esc_js( $t ) {
+	return str_replace( array( '\\', "'", '"', "\n", '<', '>' ), array( '\\\\', "\\'", '&quot;', '\\n', '&lt;', '&gt;' ), (string) $t );
+}
+function is_singular() {
+	return ! empty( $GLOBALS['fh_post'] );
+}
+function get_post() {
+	return isset( $GLOBALS['fh_post'] ) ? $GLOBALS['fh_post'] : null;
+}
+function has_shortcode( $content, $tag ) {
+	return false !== strpos( (string) $content, '[' . $tag );
 }
 
 /** A request to a route, as the REST server would make it. */

@@ -62,7 +62,31 @@ class Catalog {
 				'type'  => 'wheel',
 				'file'  => 'wheel.html',
 				'prize' => '$50 FisHotel gift card',
+				'words' => array(
+					'kicker' => self::series() . ' · Grand Finale',
+					'tag'    => self::series() . ' winner',
+					'cheer'  => 'Happy holidays!',
+					'when'   => 'The wheel spins live on Dec 22.',
+				),
 			),
+		);
+	}
+
+	/**
+	 * The words a wheel page shows around its title: the built-in drawing
+	 * keeps its holiday words; a drawing the owner adds shows its own title
+	 * and plain words.
+	 *
+	 * @param array $ev Event.
+	 * @return array{kicker: string, tag: string, cheer: string, when: string}
+	 */
+	public static function wheel_words( array $ev ) {
+		$w = isset( $ev['words'] ) && is_array( $ev['words'] ) ? $ev['words'] : array();
+		return array(
+			'kicker' => (string) ( $w['kicker'] ?? ( $ev['title'] ?? '' ) ),
+			'tag'    => (string) ( $w['tag'] ?? 'Winner' ),
+			'cheer'  => (string) ( $w['cheer'] ?? 'Congratulations!' ),
+			'when'   => (string) ( $w['when'] ?? 'The wheel spins live on this page.' ),
 		);
 	}
 
@@ -171,6 +195,11 @@ class Catalog {
 			return array( 'error' => 'fhe_slug', 'slug' => $slug );
 		}
 		if ( in_array( $slug, self::RESERVED, true ) || in_array( $slug, self::claimed(), true ) || 0 === strpos( $slug, 'record-' ) ) {
+			return array( 'error' => 'fhe_slug_taken', 'slug' => $slug );
+		}
+		// Stored data no event uses keeps its name, so it stays listed
+		// (and is never taken over by a new drawing).
+		if ( in_array( $slug, array_map( 'strval', array_column( Store::table_slugs(), 'event' ) ), true ) || false !== get_option( 'fhe_wheel_' . $slug, false ) ) {
 			return array( 'error' => 'fhe_slug_taken', 'slug' => $slug );
 		}
 		$stored = get_option( self::CUSTOM_OPTION, array() );

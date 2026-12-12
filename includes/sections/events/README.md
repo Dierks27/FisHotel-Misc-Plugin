@@ -35,9 +35,16 @@ How the old plugin is recognised: its function `fhe_events()` exists, or
 any active plugin's main file is named `fishotel-events.php` (whatever the
 folder). The section never defines a `fhe_*` function itself.
 
-When the section is switched off again, its addresses stop answering (the
-old plugin can be reactivated: it reads the same table and options; the new
-`history` key in a wheel option is simply ignored by it).
+When the section is switched off again, its addresses stop answering: the
+next admin load flushes the rewrite rules without them and removes the
+marker (`boot_disabled()`), so `/play/…` and `/giveaways/…` are an ordinary
+404 and switching it on flushes again. The old plugin can be reactivated:
+it reads the same table and options (the new `history` key in a wheel
+option is ignored by it). The first admin load with it back flushes the
+rules once without the section's (its own activation may have saved ours).
+A winner its wheel draws then is added to the history as the next line when
+the section reads the wheel again, so it is on record and not drawn again;
+"Pick another winner" only ever marks a line that has no reason yet.
 
 ## Addresses (unchanged)
 
@@ -72,8 +79,10 @@ A visitor is counted by `hash_hmac( sha256, REMOTE_ADDR, wp_salt )`, stored
 in `ip_hash`, never printed. **Two holes closed** (the rest is as it was):
 the token is claimed by deleting it and only the request whose delete
 succeeded may save (two posts of one round at the same moment could both
-save); a spin or "Pick another winner" holds a database lock (`GET_LOCK`)
-so a double press cannot draw two winners.
+save); every write of a drawing (Spin, Pick another winner, Save
+entrants, Start a new drawing) holds a database lock (`GET_LOCK`) and
+reads the drawing again under it, so a double press cannot draw two
+winners and a save in another tab cannot erase a winner just drawn.
 
 ## What is stored
 
@@ -106,7 +115,8 @@ standing winner's line with that reason, and clears the winner; the next
 spin draws among the people who have not won yet with `random_int` over
 their entries — every remaining entry one equal chance; a winner with three
 entries is taken out whole. It is refused when nobody is left. Saving the
-entrant list never touches the history. An old option (one `result`, no
+entrant list never touches the history. The same name typed twice, in any
+capitals, is one person (entries added up, at most 10). An old option (one `result`, no
 `history`) reads with that result as history line 1. **Start a new
 drawing** (a tick box to confirm) archives the drawing — title, prize,
 people, entries, entrants, history, winner — and empties the wheel. It is

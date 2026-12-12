@@ -44,7 +44,10 @@ class Giveaways {
 				'tries'   => 0,
 			);
 			if ( 'drawing' === $base['kind'] ) {
-				$w              = Store::wheel( $slug );
+				$w = Store::wheel( $slug );
+				if ( ! $w['entries'] && ! $w['history'] ) {
+					continue; // An empty wheel: nothing to show yet.
+				}
 				$base['people'] = count( $w['entries'] );
 				$base['tries']  = count( $w['history'] );
 				if ( $w['history'] ) {

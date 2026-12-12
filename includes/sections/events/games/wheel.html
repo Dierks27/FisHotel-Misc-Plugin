@@ -63,7 +63,7 @@ main{display:grid;gap:24px;padding:24px max(16px,env(safe-area-inset-right,0px))
 </head>
 <body>
 <header>
-  <a class="brand" href="/">FisHotel<small>__FHE_SERIES__ · Grand Finale</small></a>
+  <a class="brand" href="/">FisHotel<small>__FHE_KICKER__</small></a>
   <div class="prize">One winner<b>__FHE_PRIZE__</b></div>
 </header>
 
@@ -84,9 +84,9 @@ main{display:grid;gap:24px;padding:24px max(16px,env(safe-area-inset-right,0px))
 
 <div class="banner" id="banner" hidden>
   <div class="card">
-    <span class="tag">__FHE_SERIES__ winner</span>
+    <span class="tag">__FHE_TAG__</span>
     <div class="who" id="who"></div>
-    <p>wins the __FHE_PRIZE__! Happy holidays!</p>
+    <p>wins the __FHE_PRIZE__! __FHE_CHEER__</p>
     <button class="link" id="closeB">Close</button>
   </div>
 </div>
@@ -206,7 +206,7 @@ async function load(first) {
     } else if (!spinning) { draw(); renderList(); }
     if (!spinning) renderHist();
     const again = d.history && d.history.length;
-    if (!win && !spinning) $('status').textContent = d.entries.length ? (ADMIN ? (again ? 'Ready when you are. Only people who have not won are on the wheel.' : 'Ready when you are.') : (again ? 'Another winner will be drawn here. Stay on this page to watch.' : 'The wheel spins live on Dec 22. Stay on this page to watch.')) : (again ? 'Everyone on the wheel has already won.' : 'Entrants will be added soon.');
+    if (!win && !spinning) $('status').textContent = d.entries.length ? (ADMIN ? (again ? 'Ready when you are. Only people who have not won are on the wheel.' : 'Ready when you are.') : (again ? 'Another winner will be drawn here. Stay on this page to watch.' : '__FHE_WHEN__ Stay on this page to watch.')) : (again ? 'Everyone on the wheel has already won.' : 'Entrants will be added soon.');
     $('spin').hidden = !ADMIN || !!win || !d.entries.length;
     if (ADMIN && win) $('status').textContent = 'Winner: ' + win + '. To draw again, use "Pick another winner" in FisHotel Tools → Events.';
   } catch (e) { if (first) $('status').textContent = 'Could not load the wheel. Try refreshing.'; }

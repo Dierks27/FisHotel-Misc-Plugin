@@ -272,7 +272,7 @@ class Admin {
 		echo '<p>' . esc_html__( 'Wheel page:', 'fishotel-misc-plugin' ) . ' <a href="' . esc_url( $url ) . '" target="_blank" rel="noopener"><strong>' . esc_html( $url ) . '</strong></a><br>' . esc_html__( 'Anyone can watch it. Only you see the Spin button while logged in here.', 'fishotel-misc-plugin' ) . '</p>';
 
 		if ( $w['result'] ) {
-			echo '<div class="notice notice-info inline"><p><strong>' . esc_html__( 'Winner:', 'fishotel-misc-plugin' ) . ' ' . esc_html( $w['result']['winner'] ) . '</strong> (' . esc_html( sprintf( /* translators: 1: date, 2: entries */ __( 'drawn %1$s from %2$d entries', 'fishotel-misc-plugin' ), Wheel::shown_time( $w['result']['time'] ), (int) $w['result']['total'] ) ) . ')</p></div>';
+			echo '<div class="notice notice-info inline"><p><strong>' . esc_html__( 'Winner:', 'fishotel-misc-plugin' ) . ' ' . esc_html( $w['result']['winner'] ) . '</strong> (' . esc_html( sprintf( /* translators: 1: date, 2: entries */ _n( 'drawn %1$s from %2$d entry', 'drawn %1$s from %2$d entries', (int) $w['result']['total'], 'fishotel-misc-plugin' ), Wheel::shown_time( $w['result']['time'] ), (int) $w['result']['total'] ) ) . ')</p></div>';
 			echo '<div class="fhe-pick"><h3>' . esc_html__( 'Pick another winner', 'fishotel-misc-plugin' ) . '</h3><p>' . esc_html__( 'If this winner does not claim the prize: write why, then spin again on the wheel page. This winner stays on the record with your reason, and only people who have not won are on the wheel.', 'fishotel-misc-plugin' ) . '</p>';
 			if ( Wheel::total( $left ) < 1 ) {
 				echo '<p><em>' . esc_html__( 'Everyone on the wheel has already won: add entrants below first.', 'fishotel-misc-plugin' ) . '</em></p>';
@@ -294,7 +294,7 @@ class Admin {
 		}
 
 		/* translators: 1: people, 2: entries, 3: still able to win */
-		echo '<h3>' . esc_html( sprintf( __( 'Entrants (%1$d people, %2$d entries; %3$d can still win)', 'fishotel-misc-plugin' ), count( $w['entries'] ), $total, count( $left ) ) ) . '</h3>';
+		echo '<h3>' . esc_html( sprintf( __( 'Entrants (%1$s, %2$s; %3$d can still win)', 'fishotel-misc-plugin' ), sprintf( _n( '%d person', '%d people', count( $w['entries'] ), 'fishotel-misc-plugin' ), count( $w['entries'] ) ), sprintf( _n( '%d entry', '%d entries', $total, 'fishotel-misc-plugin' ), $total ), count( $left ) ) ) . '</h3>';
 		echo '<p>' . esc_html__( 'One person per line. Add a comma and a number for extra entries, like ReefDad42, 2. No number means 1 entry. Saving the list never changes a winner already drawn.', 'fishotel-misc-plugin' ) . '</p>';
 		self::form( $slug, 'wheel_save', __( 'Save entrants', 'fishotel-misc-plugin' ), '<textarea name="entries" rows="10" class="fhe-entries">' . esc_textarea( Wheel::entries_text( $w['entries'] ) ) . '</textarea>', 'button button-primary' );
 

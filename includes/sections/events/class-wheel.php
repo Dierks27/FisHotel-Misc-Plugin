@@ -50,13 +50,16 @@ class Wheel {
 	}
 
 	/**
-	 * "Name, 2" lines → entrants (1 by default, at most 10), as before.
+	 * "Name, 2" lines → entrants (1 by default, at most 10), as before. The
+	 * same name typed twice (in any capitals) is one person: the entries
+	 * are added up under the first spelling, still at most 10.
 	 *
 	 * @param string $text Lines.
 	 * @return array
 	 */
 	public static function parse_entries( $text ) {
 		$out = array();
+		$at  = array();
 		foreach ( preg_split( '/\r\n|\r|\n/', (string) $text ) as $line ) {
 			$line = trim( $line );
 			if ( '' === $line ) {
@@ -71,9 +74,16 @@ class Wheel {
 			if ( '' === $name ) {
 				continue;
 			}
-			$out[] = array(
+			$n = max( 1, min( 10, $n ) );
+			$k = self::key( $name );
+			if ( isset( $at[ $k ] ) ) {
+				$out[ $at[ $k ] ]['entries'] = min( 10, $out[ $at[ $k ] ]['entries'] + $n );
+				continue;
+			}
+			$at[ $k ] = count( $out );
+			$out[]    = array(
 				'name'    => $name,
-				'entries' => max( 1, min( 10, $n ) ),
+				'entries' => $n,
 			);
 		}
 		return $out;
@@ -140,9 +150,15 @@ class Wheel {
 				}
 			}
 		} else {
-			// The old plugin kept one result: it is the first line.
 			$history = array();
-			if ( $result ) {
+		}
+		// A winner standing that the history never got becomes the next
+		// line, so it is on record and is not drawn again: the old plugin's
+		// single result (its line 1), or a spin the old plugin made while it
+		// was switched back on.
+		if ( $result ) {
+			$last = $history ? $history[ count( $history ) - 1 ] : null;
+			if ( ! $last || '' !== $last['reason'] || self::key( $last['winner'] ) !== self::key( $result['winner'] ) ) {
 				$history[] = self::line(
 					array(
 						'winner'   => $result['winner'],
@@ -282,7 +298,7 @@ class Wheel {
 			return array( 'error' => 'fhe_none_left', 'wheel' => $w );
 		}
 		$last = count( $w['history'] ) - 1;
-		if ( self::key( $w['history'][ $last ]['winner'] ) !== self::key( $w['result']['winner'] ) ) {
+		if ( '' !== (string) ( $w['history'][ $last ]['reason'] ?? '' ) || self::key( $w['history'][ $last ]['winner'] ) !== self::key( $w['result']['winner'] ) ) {
 			return array( 'error' => 'fhe_no_winner', 'wheel' => $w );
 		}
 		$w['history'][ $last ]['reason']       = $reason;

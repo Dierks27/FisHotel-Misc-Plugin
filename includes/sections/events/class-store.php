@@ -213,6 +213,34 @@ class Store {
 		foreach ( Catalog::reads( $slug ) as $s ) {
 			$wpdb->delete( self::table(), array( 'event' => $s, 'name' => (string) $name ), array( '%s', '%s' ) );
 		}
+		// A closed game's record follows: the name leaves its final
+		// standings and its winners (the date closed and the how-line stay).
+		$records = self::records();
+		if ( ! isset( $records[ $slug ] ) || ! is_array( $records[ $slug ] ) ) {
+			return;
+		}
+		$rec            = $records[ $slug ];
+		$rec['winners'] = array_values(
+			array_filter(
+				(array) ( $rec['winners'] ?? array() ),
+				function ( $w ) use ( $name ) {
+					return (string) $w !== (string) $name;
+				}
+			)
+		);
+		if ( ! self::is_open( $slug ) ) {
+			$top = array();
+			foreach ( self::standings( $slug, self::RECORD_TOP ) as $r ) {
+				$top[] = array(
+					'name'  => $r['name'],
+					'score' => $r['score'],
+				);
+			}
+			$rec['standings'] = $top;
+			$rec['players']   = self::players( $slug );
+		}
+		$records[ $slug ] = $rec;
+		update_option( self::RECORDS_OPTION, $records, false );
 	}
 
 	/**
@@ -419,9 +447,26 @@ class Store {
 	 * @param string $text "Name, 2" lines.
 	 */
 	public static function save_entries( $slug, $text ) {
-		$w            = self::wheel( $slug );
+		$locked       = self::lock( $slug );
+		$w            = self::fresh_wheel( $slug );
 		$w['entries'] = Wheel::parse_entries( $text );
 		self::save_wheel( $slug, $w );
+		if ( $locked ) {
+			self::unlock( $slug );
+		}
+	}
+
+	/**
+	 * The drawing as stored now (read again under the lock, past the cache).
+	 *
+	 * @param string $slug Slug.
+	 * @return array
+	 */
+	private static function fresh_wheel( $slug ) {
+		if ( function_exists( 'wp_cache_delete' ) ) {
+			wp_cache_delete( 'fhe_wheel_' . $slug, 'options' );
+		}
+		return self::wheel( $slug );
 	}
 
 	/**
@@ -464,10 +509,7 @@ class Store {
 	 */
 	public static function spin( $slug ) {
 		$locked = self::lock( $slug );
-		if ( function_exists( 'wp_cache_delete' ) ) {
-			wp_cache_delete( 'fhe_wheel_' . $slug, 'options' );
-		}
-		$r = Wheel::draw( self::wheel( $slug ), 'random_int', current_time( 'mysql' ), self::who() );
+		$r      = Wheel::draw( self::fresh_wheel( $slug ), 'random_int', current_time( 'mysql' ), self::who() );
 		if ( '' === $r['error'] ) {
 			self::save_wheel( $slug, $r['wheel'] );
 		}
@@ -486,7 +528,7 @@ class Store {
 	 */
 	public static function pick_another( $slug, $reason ) {
 		$locked = self::lock( $slug );
-		$r      = Wheel::set_aside( self::wheel( $slug ), $reason, current_time( 'mysql' ), self::who() );
+		$r      = Wheel::set_aside( self::fresh_wheel( $slug ), $reason, current_time( 'mysql' ), self::who() );
 		if ( '' === $r['error'] ) {
 			self::save_wheel( $slug, $r['wheel'] );
 		}
@@ -504,7 +546,22 @@ class Store {
 	 * @return string|null The archive id (null when there was nothing to keep).
 	 */
 	public static function start_new_drawing( $slug ) {
-		$w  = self::wheel( $slug );
+		$locked = self::lock( $slug );
+		$id     = self::archive_drawing( $slug );
+		if ( $locked ) {
+			self::unlock( $slug );
+		}
+		return $id;
+	}
+
+	/**
+	 * Start a new drawing, the lock held.
+	 *
+	 * @param string $slug Slug.
+	 * @return string|null
+	 */
+	private static function archive_drawing( $slug ) {
+		$w  = self::fresh_wheel( $slug );
 		$ev = Catalog::get( $slug );
 		if ( ! $w['entries'] && ! $w['history'] ) {
 			return null;
@@ -544,7 +601,9 @@ class Store {
 	 */
 	public static function archive_game( $slug ) {
 		$ev  = Catalog::get( $slug );
-		$rec = self::record( $slug );
+		// The closed record only while the game is closed: after a reopen
+		// the rounds played since then belong in the archive too.
+		$rec = self::is_open( $slug ) ? null : self::record( $slug );
 		$top = $rec ? (array) $rec['standings'] : array();
 		if ( ! $rec ) {
 			foreach ( self::standings( $slug, self::RECORD_TOP ) as $r ) {

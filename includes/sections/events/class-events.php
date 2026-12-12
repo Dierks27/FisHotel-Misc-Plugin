@@ -156,22 +156,50 @@ class Events {
 	}
 
 	/**
-	 * Admin load with the section in charge: the table if it is missing,
-	 * and the rules flushed once (rules are added on init, before this).
+	 * Switched off: the section's rules are flushed away once on the next
+	 * admin load (so /play/ and /giveaways/ are an ordinary 404, not the
+	 * front page) and the marker removed, so switching it on flushes again.
 	 */
-	public static function admin_init() {
-		Store::ensure_table();
-		if ( self::RULES_VERSION !== get_option( self::RULES_OPTION ) ) {
-			flush_rewrite_rules( false );
-			update_option( self::RULES_OPTION, self::RULES_VERSION, true );
+	public static function boot_disabled() {
+		if ( is_admin() && false !== get_option( self::RULES_OPTION, false ) ) {
+			add_action( 'admin_init', array( self::class, 'drop_rules' ) );
 		}
 	}
 
 	/**
+	 * Flush without the section's rules, once.
+	 */
+	public static function drop_rules() {
+		if ( false === get_option( self::RULES_OPTION, false ) ) {
+			return;
+		}
+		flush_rewrite_rules( false );
+		delete_option( self::RULES_OPTION );
+	}
+
+	/**
+	 * Admin load with the section in charge: the table if it is missing,
+	 * and the rules flushed once (rules are added on init, before this).
+	 * Both only while the marker is not current, so an ordinary admin
+	 * load asks the database nothing.
+	 */
+	public static function admin_init() {
+		if ( self::RULES_VERSION === get_option( self::RULES_OPTION ) ) {
+			return;
+		}
+		Store::ensure_table();
+		flush_rewrite_rules( false );
+		update_option( self::RULES_OPTION, self::RULES_VERSION, true );
+	}
+
+	/**
 	 * While the old plugin runs, the marker says the rules are not ours.
+	 * The rules are flushed once then too, so the old plugin's own rules
+	 * are saved without the section's (its activation may have saved ours).
 	 */
 	public static function forget_rules() {
 		if ( 'old' !== get_option( self::RULES_OPTION ) ) {
+			flush_rewrite_rules( false );
 			update_option( self::RULES_OPTION, 'old', true );
 		}
 	}
