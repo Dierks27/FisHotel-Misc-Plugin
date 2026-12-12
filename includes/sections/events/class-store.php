@@ -631,9 +631,11 @@ class Store {
 				'standings'   => $top,
 				'winners'     => $rec ? (array) $rec['winners'] : array(),
 				'how'         => $rec ? (string) $rec['how'] : '',
-				// Cleared while the game was open, or practice rounds a contest's "Start fresh" clears: kept, not listed.
-				'unlisted'    => ! $rec || ! empty( $opts['practice'] ),
-			) + ( isset( $opts['practice_for'] ) && is_scalar( $opts['practice_for'] ) ? array( 'practice_for' => (string) $opts['practice_for'] ) : array() )
+			) + ( empty( $opts['practice'] ) ? array() : array(
+				// Practice rounds a contest's "Start fresh" clears: kept, but not listed on the Giveaways page.
+				'practice'     => true,
+				'practice_for' => isset( $opts['practice_for'] ) && is_scalar( $opts['practice_for'] ) ? (string) $opts['practice_for'] : '',
+			) )
 		);
 	}
 

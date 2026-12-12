@@ -223,7 +223,7 @@
 .fhe-ev-record .fhe-record__lines { margin: 8px 0 14px; }
 .fhe-ev-record .fhe-record__lines li { margin: 0 0 6px; overflow-wrap: anywhere; }
 .fhe-ev-record .fhe-record__at { color: var(--fhe-text-2); font-size: 14px; }
-.fhe-ev-record .fhe-record__reason { display: block; color: var(--fhe-text-2); font-size: 14px; }
+.fhe-ev-record .fhe-record__reason { color: var(--fhe-text-2); font-size: 14px; }
 .fhe-ev-record dl { margin: 8px 0 14px; }
 .fhe-ev-record dt { margin-top: 8px; color: var(--fhe-text); font-weight: 700; }
 .fhe-ev-record dd { margin: 2px 0 0; overflow-wrap: anywhere; }

@@ -24,8 +24,9 @@
  *   7. the opening post gives the day the winner is announced; a set-aside
  *      reason does not run into the time
  *   8. the Giveaways list: "No winners drawn yet" is not said beside event
- *      cards with winners; rounds cleared while a game was open are kept
- *      but not listed; the Games tab says "Web address word"
+ *      cards with winners; practice rounds a contest's Start fresh
+ *      clears are kept but not listed; while a contest uses a game, the
+ *      Games tab offers no second "Save the winner"; the Games tab says "Web address word"
  *
  * Run from the plugin root:  php includes/sections/events/tests/walk-fixes-test.php
  */
@@ -355,24 +356,44 @@ $rec_html = ( new class() extends Kind_Base {
 	)
 );
 $rec_words = fh_words( $rec_html );
-check( 'the set-aside reason does not run into the time: name — picked time, then "Set aside: reason."', false !== strpos( $rec_words, 'TangTamer — picked 01-08-31 9:02 PM CST Set aside: did not claim by 01-10-31.' ) && 1 === preg_match( '#<span class="fhe-record__reason">Set aside: did not claim by 01-10-31\.</span>#', $rec_html ), $rec_words );
+check( 'the set-aside reason does not run into the time: "Name (winner from time) — set aside: reason", as the drawing writes it', false !== strpos( $rec_words, 'TangTamer (winner from 01-08-31 9:02 PM CST) — set aside: did not claim by 01-10-31' ) && false !== strpos( $rec_words, 'TangTina (winner from 01-11-31 10:00 AM CST)' ) && 1 === preg_match( '#<span class="fhe-record__reason">set aside: did not claim by 01-10-31</span>#', $rec_html ), $rec_words );
 
 echo "7. The Giveaways list and the Games tab\n";
 $GLOBALS['fh_caps'] = array();
 $list = Pages::list_html();
 check( 'beside event cards, the empty "Drawn" line does not say no winners were drawn', false === strpos( $list, 'No winners drawn yet.' ) && false !== strpos( $list, 'Each event&#039;s winners are on its card.' ), substr( fh_words( $list ), 0, 400 ) );
 $wpdb->insert( 'wp_fhe_scores', array( 'event' => 'frenzy', 'name' => 'PracticePam', 'score' => 10, 'ip_hash' => 'x', 'created' => '2031-01-08 15:00:00' ) );
-$aid = Store::archive_game( 'frenzy' );
-check( 'rounds cleared while the game was open: archived, marked, their page kept', null !== $aid && ! empty( Store::archive_item( (string) $aid )['unlisted'] ) && null !== Pages::record_html( (string) $aid ) );
-check( '… but not listed under Past', ! in_array( (string) $aid, array_column( Giveaways::cards(), 'key' ), true ) );
-Store::close_game( 'frenzy' );
-$wpdb->insert( 'wp_fhe_scores', array( 'event' => 'frenzy', 'name' => 'PracticePam', 'score' => 20, 'ip_hash' => 'x', 'created' => '2031-01-08 15:10:00' ) );
 $pid = Store::start_over_game( 'frenzy', array( 'practice' => true, 'practice_for' => 'c9' ) );
-check( 'a contest\'s Start fresh (practice), even while the game is closed: archived, not listed', null !== $pid && 'c9' === ( Store::archive_item( (string) $pid )['practice_for'] ?? '' ) && ! in_array( (string) $pid, array_column( Giveaways::cards(), 'key' ), true ) );
+check( 'a contest\'s Start fresh (practice rounds): archived and marked, its page kept', null !== $pid && ! empty( Store::archive_item( (string) $pid )['practice'] ) && 'c9' === Store::archive_item( (string) $pid )['practice_for'] && null !== Pages::record_html( (string) $pid ) );
+check( '… but not listed under Past', ! in_array( (string) $pid, array_column( Giveaways::cards(), 'key' ), true ) );
 $wpdb->insert( 'wp_fhe_scores', array( 'event' => 'frenzy', 'name' => 'RealRita', 'score' => 30, 'ip_hash' => 'x', 'created' => '2031-01-08 15:20:00' ) );
+$oid = Store::start_over_game( 'frenzy' );
+check( 'scores cleared on the Games tab: listed under Past, as before (its message says so)', null !== $oid && empty( Store::archive_item( (string) $oid )['practice'] ) && in_array( (string) $oid, array_column( Giveaways::cards(), 'key' ), true ) );
+$wpdb->insert( 'wp_fhe_scores', array( 'event' => 'frenzy', 'name' => 'RealRita', 'score' => 40, 'ip_hash' => 'x', 'created' => '2031-01-08 15:30:00' ) );
 Store::close_game( 'frenzy' );
-$cid2 = Store::start_over_game( 'frenzy' );
-check( 'a closed game cleared from the Games tab: listed under Past, as before', null !== $cid2 && in_array( (string) $cid2, array_column( Giveaways::cards(), 'key' ), true ) );
+$fh_games = fh_screen( array( 'tab' => 'games' ) );
+check( 'a closed game no contest uses: the Games tab offers "Save the winner" as before', false !== strpos( $fh_games, 'Save the winner' ) );
+add_filter(
+	'fishotel_events_game_note',
+	function ( $note, $slug ) {
+		return 'frenzy' === $slug ? 'Used by Winter Fun, contest 4 (Top score).' : $note;
+	},
+	10,
+	2
+);
+$fh_games = fh_screen( array( 'tab' => 'games' ) );
+check( 'while a contest uses the game: no second "Save the winner", a sentence instead', false === strpos( $fh_games, 'Save the winner' ) && false !== strpos( fh_words( $fh_games ), 'The winner is recorded on the contest\'s own screen (Events tab)' ) );
+$_POST                  = array( 'action' => 'fishotel_events_action', 'event' => 'frenzy', 'do' => 'winners', 'winners' => array( 'RealRita' ), 'how' => 'x' );
+$_REQUEST               = $_POST + array( '_wpnonce' => 'nonce-fishotel_events_action' );
+$GLOBALS['fh_caps']     = array( 'manage_options' );
+$fh_stop                = '';
+try {
+	Admin::handle();
+} catch ( Fh_Stop $e ) {
+	$fh_stop = $e->getMessage();
+}
+check( '… and a forged one is refused, nothing marked', false !== strpos( $fh_stop, 'fhe_msg=fhe_game_owned' ) && array() === (array) Store::record( 'frenzy' )['winners'], $fh_stop );
+$GLOBALS['fh_caps'] = array();
 $fh_games = fh_screen( array( 'tab' => 'games' ) );
 check( 'the Games tab says "Web address word", as the Events tab does', false !== strpos( $fh_games, 'Web address word (small letters, numbers, dashes)' ) && false === strpos( $fh_games, 'Short name for the address' ) );
 
