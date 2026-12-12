@@ -154,6 +154,29 @@ var EVENT = {
 for ( var d = 1; d <= 12; d++ ) {
 	EVENT.days.push( { day: '2031-01-' + ( d < 10 ? '0' : '' ) + d, state: d < 5 ? 'past' : ( 5 === d ? 'today' : 'future' ) } );
 }
+/** The event with k contests (2 to 8), the later ones with long titles. */
+function eventWith( k ) {
+	var e = JSON.parse( JSON.stringify( EVENT ) );
+	e.contests = [];
+	for ( var i = 1; i <= k; i++ ) {
+		e.contests.push( { n: i, title: i % 2 ? 'Contest ' + i + ' with a long title that keeps going on' : 'Draw ' + i, url: 'https://shop.test/giveaways/winter-fun/c' + i + '/', state: i < 2 ? 'decided' : ( 2 === i ? 'open' : 'upcoming' ), from: i, to: i, winners: i < 2 ? [ 'ReefKeeperFromMinnesota_Alpha' ] : [] } );
+	}
+	return e;
+}
+function byClass( root, cls ) {
+	var out = [];
+	( function walk( e ) {
+		e.childNodes.forEach( function ( c ) {
+			if ( c.nodeType === 1 ) {
+				if ( c.classList.contains( cls ) ) {
+					out.push( c );
+				}
+				walk( c );
+			}
+		} );
+	}( root ) );
+	return out;
+}
 function place( doc, parent, name, n ) {
 	var p = doc.createElement( 'div' );
 	p.className = 'fhe-place';
@@ -174,7 +197,7 @@ function page( opts ) {
 	doc.body.className = 'fhe-theme-winter-lights fhe-ev-page';
 	var ev = doc.createElement( 'div' );
 	ev.className = 'fhe-ev fhe-ev--event';
-	ev.setAttribute( 'data-fhe-event', JSON.stringify( EVENT ) );
+	ev.setAttribute( 'data-fhe-event', JSON.stringify( opts.contests ? eventWith( opts.contests ) : EVENT ) );
 	doc.body.appendChild( ev );
 	var p = {
 		head: place( doc, ev, 'head' ),
@@ -260,7 +283,8 @@ async function main() {
 		[ '--fhe-wl-bulb-ink', '--fhe-wl-light-1' ], [ '--fhe-wl-bulb-ink', '--fhe-wl-light-2' ], [ '--fhe-wl-bulb-ink', '--fhe-wl-light-3' ],
 		[ '--fhe-wl-bulb-ink', '--fhe-wl-light-4' ], [ '--fhe-wl-bulb-ink', '--fhe-wl-light-5' ], [ '--fhe-wl-bulb-ink', '--fhe-wl-light-6' ],
 		[ '--fhe-text', '--fhe-wl-glass' ], [ '--fhe-wl-tag-ink', '--fhe-wl-tag' ], [ '--fhe-wl-tag-win', '--fhe-wl-tag' ],
-		[ '--fhe-wl-on-ink', '--fhe-wl-on' ], [ '--fhe-wl-sign-ink', '--fhe-wl-sign' ]
+		[ '--fhe-wl-on-ink', '--fhe-wl-on' ], [ '--fhe-wl-sign-ink', '--fhe-wl-sign' ],
+		[ '--fhe-ok', '--fhe-panel' ], [ '--fhe-ok', '--fhe-panel-2' ], [ '--fhe-bad', '--fhe-panel' ], [ '--fhe-bad', '--fhe-panel-2' ]
 	].forEach( function ( p ) {
 		ok( 'pairs list ' + p[ 0 ] + ' on ' + p[ 1 ], pairs.some( function ( q ) { return q[ 0 ] === p[ 0 ] && q[ 1 ] === p[ 1 ]; } ) );
 	} );
@@ -270,6 +294,13 @@ async function main() {
 		var r = a && b ? contrast( a, b ) : 0;
 		ok( p[ 0 ] + ' on ' + p[ 1 ] + ' at least 4.5 : 1 (' + r.toFixed( 2 ) + ')', r >= 4.5, ( vars[ p[ 0 ] ] || 'unset' ) + ' / ' + ( vars[ p[ 1 ] ] || 'unset' ) );
 	} );
+
+	// The check line under a drawing ("Checked in your browser …"): core paints it from the
+	// classes is-ok / is-bad with --fhe-ok / --fhe-bad; the theme gives the two colours, never a rule of its own.
+	ok( 'theme.css sets its own --fhe-ok and --fhe-bad (the check line\'s two colours)', vars[ '--fhe-ok' ] !== undefined && vars[ '--fhe-bad' ] !== undefined );
+	var noComments = css.replace( /\/\*[\s\S]*?\*\//g, '' );
+	ok( 'the check line keeps core\'s rule: no rule of the theme paints .fhe-proof-check', noComments.indexOf( 'fhe-proof-check' ) < 0 );
+	ok( 'no colour forced with !important (core\'s classes win as they are)', ! /(^|[;{\s])color\s*:[^;}]*!important/.test( noComments ) );
 
 	console.log( '3. files, art, layers' );
 	var files = filesIn( DIR, true );
@@ -320,6 +351,17 @@ async function main() {
 	var links = A.dom.elementsByTag( A.places.contests, 'a' );
 	ok( 'contests: a tag links to its contest, never to a script address', links.length === 3 && links.every( function ( a ) { return /^https:\/\/shop\.test\//.test( a.getAttribute( 'href' ) ); } ), links.map( function ( a ) { return a.getAttribute( 'href' ); } ).join( ' ' ) );
 	ok( 'contests: the full one is the finished contest, the one on now glows', 1 === count( A.places.contests, 'is-decided' ) && 1 === count( A.places.contests, 'is-open' ) );
+	var socks = byClass( A.places.contests, 'fhe-wl-socks' )[ 0 ];
+	var tagsL = byClass( A.places.contests, 'fhe-wl-tags' )[ 0 ];
+	ok( 'contests: the tags are a list of their own under the fireplace, none hangs from a stocking (so none sits over the fire)', !! tagsL && !! socks && 0 === count( socks, 'fhe-wl-sock__tag' ) && 4 === count( tagsL, 'fhe-wl-sock__tag' ) );
+	ok( 'contests: each stocking shows its contest\'s number, the same as its tag', !! socks && '1|2|3|4|' === byClass( socks, 'fhe-wl-sock__n' ).map( function ( e ) { return e.textContent; } ).join( '|' ) + '|' && !! tagsL && '1|2|3|4|' === byClass( tagsL, 'fhe-wl-sock__n' ).map( function ( e ) { return e.textContent; } ).join( '|' ) + '|' );
+	ok( 'contests: every tag carries its full title as its title text', A.dom.elementsByTag( A.places.contests, 'a' ).concat( byClass( A.places.contests, 'fhe-wl-sock__tag' ).filter( function ( t ) { return 'SPAN' === String( t.tagName ).toUpperCase(); } ) ).every( function ( t ) { return 0 === String( t.getAttribute( 'title' ) || '' ).indexOf( EVENT.contests[ parseInt( byClass( t, 'fhe-wl-sock__n' )[ 0 ].textContent, 10 ) - 1 ].title ); } ) );
+	[ 2, 3, 5, 6, 7, 8 ].forEach( function ( k ) {
+		var M = page( { contests: k } );
+		M.dom.load( path.join( DIR, 'theme.js' ) );
+		var so = byClass( M.places.contests, 'fhe-wl-socks' )[ 0 ];
+		ok( 'contests: with ' + k + ' contests, ' + k + ' stockings in one row and ' + k + ' tags', !! so && k === count( so, 'fhe-wl-sock' ) && String( k ) === so.style.getPropertyValue( '--fhe-wl-cols' ) && k === count( M.places.contests, 'fhe-wl-sock__tag' ) );
+	} );
 	ok( 'foot: a toy train', count( A.places.foot, 'fhe-wl-art--train-engine' ) === 1 );
 	ok( 'stage-frame: the window (frost and icicles)', count( A.places[ 'stage-frame' ], 'fhe-wl-art--frost' ) >= 1 && count( A.places[ 'stage-frame' ], 'fhe-wl-art--icicles' ) === 1 );
 	ok( 'card-corner: a Santa hat', 1 === count( A.places[ 'card-corner' ], 'fhe-wl-art--santa-hat' ) );
@@ -570,12 +612,120 @@ async function chromium() {
 		} );
 		ok( 'Chromium reduced motion: no snow, no show, nothing animating', 0 === still.snow && 0 === still.show && 0 === still.moving, JSON.stringify( still ) );
 		ok( 'Chromium: no request left the machine (' + outside + ' blocked)', 0 === outside );
+		await mantelChromium( browser, tmp, u, m );
 	} catch ( e ) {
 		ok( 'Chromium run', false, e && e.stack );
 	} finally {
 		await browser.close();
 		fs.rmSync( tmp, { recursive: true, force: true } );
 	}
+}
+
+/* ---- real Chromium: the mantel with 2 to 8 contests and long titles ------- */
+async function mantelChromium( browser, tmp, u, m ) {
+	var outside = 0;
+	var widths  = [ { width: 1280, height: 900, label: 'desktop' }, { width: 1000, height: 800, label: 'desktop 1000' }, { width: 700, height: 900, label: 'tablet 700' }, { width: 390, height: 844, label: 'phone 390' }, { width: 320, height: 700, label: 'phone 320' } ];
+	for ( var k = 2; k <= 8; k++ ) {
+		var ev   = eventWith( k );
+		var html = path.join( tmp, 'mantel-' + k + '.html' );
+		// The event page's hero as core prints it (core/class-event-pages.php): the scene holds the days and the contests.
+		fs.writeFileSync( html, '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
+			+ '<link rel="stylesheet" href="' + u( path.join( EVENTS, 'core', 'css', 'event.css' ) ) + '">'
+			+ '<link rel="stylesheet" href="' + u( path.join( DIR, 'theme.css' ) ) + '"></head>'
+			+ '<body class="fhe-theme-winter-lights fhe-ev-page"><main class="fhe-ev-main"><div class="fhe-ev fhe-ev--event" data-fhe-event="' + JSON.stringify( ev ).replace( /&/g, '&amp;' ).replace( /"/g, '&quot;' ) + '">'
+			+ '<header class="fhe-ev-panel fhe-ev-hero"><div class="fhe-ev-hero__text"><h1 class="fhe-ev-title">Winter Fun</h1></div>'
+			+ '<div class="fhe-ev-scene"><div class="fhe-place" data-ht-place="days" data-ht-n="12"></div><div class="fhe-place" data-ht-place="contests" data-ht-n="' + k + '"></div></div></header>'
+			+ '</div></main><script>window.FHETheme={"id":"winter-lights","places":' + JSON.stringify( m.places ) + ',"reduced":true};</script>'
+			+ '<script src="' + u( path.join( DIR, 'theme.js' ) ) + '"></script></body></html>' );
+		for ( var w = 0; w < widths.length; w++ ) {
+			var ctx = await browser.newContext( { viewport: { width: widths[ w ].width, height: widths[ w ].height }, reducedMotion: 'reduce' } );
+			var pg  = await ctx.newPage();
+			await pg.route( '**/*', function ( route ) {
+				if ( /^file:\/\//.test( route.request().url() ) ) {
+					return route.continue();
+				}
+				outside++;
+				return route.abort();
+			} );
+			await pg.goto( u( html ) );
+			await pg.waitForTimeout( 60 );
+			var r = await pg.evaluate( function () {
+				function box( e ) {
+					var b = e.getBoundingClientRect();
+					return { l: b.left, t: b.top, r: b.right, b: b.bottom, w: b.width, h: b.height };
+				}
+				function over( a, b ) {
+					return a.r > b.l + 0.5 && a.l < b.r - 0.5 && a.b > b.t + 0.5 && a.t < b.b - 0.5;
+				}
+				var fire  = document.querySelector( '.fhe-wl-mantel .fhe-wl-art--fireplace' );
+				var tags  = Array.prototype.slice.call( document.querySelectorAll( '.fhe-wl-sock__tag' ) );
+				var socks = Array.prototype.slice.call( document.querySelectorAll( '.fhe-wl-sock__art' ) );
+				var bad   = [];
+				if ( ! fire || ! tags.length ) {
+					return { bad: [ 'no mantel' ] };
+				}
+				var f = box( fire );
+				tags.forEach( function ( t, i ) {
+					var b = box( t );
+					if ( over( b, f ) ) {
+						bad.push( 'tag ' + ( i + 1 ) + ' over the fireplace' );
+					}
+					tags.forEach( function ( o, j ) {
+						if ( j > i && over( b, box( o ) ) ) {
+							bad.push( 'tags ' + ( i + 1 ) + ' and ' + ( j + 1 ) + ' overlap' );
+						}
+					} );
+					if ( Math.abs( b.w - box( tags[ 0 ] ).w ) > 1 || Math.abs( b.h - box( tags[ 0 ] ).h ) > 1 ) {
+						bad.push( 'tag ' + ( i + 1 ) + ' is ' + Math.round( b.w ) + ' x ' + Math.round( b.h ) + ', tag 1 ' + Math.round( box( tags[ 0 ] ).w ) + ' x ' + Math.round( box( tags[ 0 ] ).h ) );
+					}
+					var ti = t.querySelector( '.fhe-wl-sock__title' );
+					var cs = getComputedStyle( ti );
+					var lh = parseFloat( cs.lineHeight ) || parseFloat( cs.fontSize ) * 1.3;
+					if ( ti.getBoundingClientRect().height > lh * 1.5 ) {
+						bad.push( 'title ' + ( i + 1 ) + ' on more than one line' );
+					}
+					if ( ti.scrollWidth > ti.clientWidth + 1 && 'ellipsis' !== cs.textOverflow ) {
+						bad.push( 'title ' + ( i + 1 ) + ' cut without an ellipsis' );
+					}
+					if ( 0 !== String( t.getAttribute( 'title' ) || '' ).indexOf( ti.textContent ) ) {
+						bad.push( 'tag ' + ( i + 1 ) + ' has not its full title as title text' );
+					}
+					if ( b.r > document.documentElement.clientWidth + 0.5 || b.l < -0.5 ) {
+						bad.push( 'tag ' + ( i + 1 ) + ' off the screen' );
+					}
+				} );
+				socks.forEach( function ( s, i ) {
+					var b = box( s );
+					if ( b.b > f.b + 0.5 || b.t < f.t ) {
+						bad.push( 'stocking ' + ( i + 1 ) + ' hangs outside the fireplace' );
+					}
+					socks.forEach( function ( o, j ) {
+						if ( j > i && over( b, box( o ) ) ) {
+							bad.push( 'stockings ' + ( i + 1 ) + ' and ' + ( j + 1 ) + ' overlap' );
+						}
+					} );
+				} );
+				var long = document.querySelector( '.fhe-wl-sock__tag[title^="Contest 1 with"] .fhe-wl-sock__title' );
+				return {
+					bad: bad,
+					cut: !! long && long.scrollWidth > long.clientWidth,
+					list: tags.every( function ( t ) { return Math.abs( box( t ).l - box( tags[ 0 ] ).l ) < 1; } ),
+					sideways: document.documentElement.scrollWidth > document.documentElement.clientWidth
+				};
+			} );
+			ok( 'Chromium mantel, ' + k + ' contests, ' + widths[ w ].label + ': tags clear of the fireplace, one size, one line each, the full title as title text', 0 === r.bad.length, r.bad.slice( 0, 4 ).join( '; ' ) );
+			if ( r.bad.length ) {
+				await ctx.close();
+				continue;
+			}
+			ok( 'Chromium mantel, ' + k + ' contests, ' + widths[ w ].label + ': a long title is cut with an ellipsis, no sideways scroll', r.cut && ! r.sideways );
+			if ( widths[ w ].width < 600 ) {
+				ok( 'Chromium mantel, ' + k + ' contests, ' + widths[ w ].label + ': the tags are a neat list (one under the other)', r.list );
+			}
+			await ctx.close();
+		}
+	}
+	ok( 'Chromium mantel: no request left the machine (' + outside + ' blocked)', 0 === outside );
 }
 
 main().catch( function ( e ) {

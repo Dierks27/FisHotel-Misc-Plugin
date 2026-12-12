@@ -195,33 +195,45 @@
 	}
 
 	// The mantel: one stocking per contest, full once it has its winner, the
-	// one on now glowing, the ones to come empty; its tag under it.
+	// one on now glowing, the ones to come empty, each with its number on the
+	// cuff. The tags are a list of their own under the fireplace (never over
+	// the fire), all one size: number, title on one line (cut with "…", the
+	// whole title is the tag's title text) and the state.
 	function mantel( n, data ) {
 		var cs = data && Array.isArray( data.contests ) ? data.contests : [];
 		if ( ! cs.length ) {
 			return;
 		}
 		var wrap = el( 'div', 'fhe-wl-mantel' );
-		wrap.appendChild( art( 'fireplace' ) );
-		wrap.appendChild( art( 'fish', 'fhe-wl-mantel__fish' ) );
+		var room = el( 'div', 'fhe-wl-mantel__room' );
+		room.appendChild( art( 'fireplace' ) );
+		room.appendChild( art( 'fish', 'fhe-wl-mantel__fish' ) );
 		var ol = el( 'ol', 'fhe-wl-socks' );
-		ol.setAttribute( 'aria-label', 'The contests' );
+		ol.setAttribute( 'aria-hidden', 'true' );
 		ol.style.setProperty( '--fhe-wl-n', String( cs.length ) );
-		ol.style.setProperty( '--fhe-wl-cols', String( Math.min( cs.length, 6 ) ) );
+		ol.style.setProperty( '--fhe-wl-cols', String( cs.length ) );
+		var tags = el( 'ol', 'fhe-wl-tags' );
+		tags.setAttribute( 'aria-label', 'The contests' );
+		tags.style.setProperty( '--fhe-wl-tcols', String( cs.length <= 4 ? cs.length : Math.ceil( cs.length / 2 ) ) );
 		cs.forEach( function ( c ) {
 			c = c && 'object' === typeof c ? c : {};
 			var state = /^(upcoming|open|closed|started|decided)$/.test( c.state ) ? c.state : 'upcoming';
+			var num   = String( parseInt( c.n, 10 ) || '' );
 			var li    = el( 'li', 'fhe-wl-sock is-' + state );
-			li.appendChild( art( 'decided' === state ? 'stocking-full' : 'stocking-empty', 'fhe-wl-sock__art' ) );
+			var sock  = art( 'decided' === state ? 'stocking-full' : 'stocking-empty', 'fhe-wl-sock__art' );
+			sock.appendChild( text( 'span', 'fhe-wl-sock__n', num ) );
+			li.appendChild( sock );
+			ol.appendChild( li );
+
 			var url = safeUrl( c.url );
+			var row = el( 'li', 'fhe-wl-tagrow fhe-wl-tagrow--' + state );
 			var tag = el( url ? 'a' : 'span', 'fhe-wl-sock__tag' );
 			if ( url ) {
 				tag.setAttribute( 'href', url );
 			}
-			tag.appendChild( text( 'span', 'fhe-wl-sock__n', String( parseInt( c.n, 10 ) || '' ) ) );
-			tag.appendChild( text( 'span', 'fhe-wl-sock__title', c.title || '' ) );
-			var w    = Array.isArray( c.winners ) ? c.winners.map( String ) : [];
-			var line = '';
+			var title = String( c.title || '' );
+			var w     = Array.isArray( c.winners ) ? c.winners.map( String ) : [];
+			var line  = '';
 			if ( 'decided' === state && w.length ) {
 				line = ( w.length > 1 ? 'Winners: ' : 'Winner: ' ) + w.join( ', ' );
 			} else if ( 'open' === state ) {
@@ -233,11 +245,16 @@
 			} else {
 				line = 'Coming soon';
 			}
+			tag.setAttribute( 'title', title + ( line ? ' — ' + line : '' ) );
+			tag.appendChild( text( 'span', 'fhe-wl-sock__n', num ) );
+			tag.appendChild( text( 'span', 'fhe-wl-sock__title', title ) );
 			tag.appendChild( text( 'span', 'fhe-wl-sock__line', line ) );
-			li.appendChild( tag );
-			ol.appendChild( li );
+			row.appendChild( tag );
+			tags.appendChild( row );
 		} );
-		wrap.appendChild( ol );
+		room.appendChild( ol );
+		wrap.appendChild( room );
+		wrap.appendChild( tags );
 		n.appendChild( wrap );
 	}
 

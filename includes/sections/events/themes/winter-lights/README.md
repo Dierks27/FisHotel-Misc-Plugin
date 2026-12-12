@@ -33,7 +33,7 @@ There is no `art.js`: every picture is a file in `art/`, named once in
 |---|---|---|
 | `head` | `garland` | An evergreen garland under the header, with glass bulbs that twinkle (and chase during a winner moment). |
 | `days` | `day-tree` | The event page's scene, left: the tree; each day is an ornament on it (lit once past, today's outlined and swinging, the rest dark glass). From the event's data on `.fhe-ev[data-fhe-event]`. |
-| `contests` | `mantel` | The scene, right: the mantel with one stocking per contest; a stocking is full once its contest has a winner, the one on now glows red, the ones to come hang empty; under each a tag with the contest's number, title and "Winner: …" / "On now" / "Winner soon" / "Days 7 to 9", linking to its page. Names are text only. |
+| `contests` | `mantel` | The scene, right: the mantel with one stocking per contest (2 to 8 hang in one row, sized to end above the hearth), its number on the cuff; a stocking is full once its contest has a winner, the one on now glows red, the ones to come hang empty. Under the fireplace, never over the fire, the tags as a list of their own, all one size: number, title on one line (a long one cut with "…"; the whole title is the tag's title text) and "Winner: …" / "On now" / "Winner soon" / "Days 7 to 9", each linking to its contest. Up to 4 tags side by side, 5 to 8 in two rows; on a phone one under the other. Names are text only. |
 | `stage-frame` | `window` | Frost growing in from the window's top corners and icicles along its top edge; the stage gets a cream window frame. |
 | `card-corner` | `corner-hats` | A Santa hat resting on the top-right corner of the winner card. |
 | `foot` | `train` | A toy train with a "Happy Holidays" sign running along a track. |
@@ -124,7 +124,11 @@ line in `theme.css` (section 2, "the art list").
 
 Core's variables: page `--fhe-bg` #0a1630, panels `--fhe-panel` #102347,
 wells `--fhe-panel-2` #07112a, text #f3f6fb and #c4d1e6, gold accent
-#f2c14e (dark ink #2a1a00 on it), winner gold #f6d27a, open green #3ddc84.
+#f2c14e (dark ink #2a1a00 on it), winner gold #f6d27a, open green #3ddc84,
+and the two colours of a drawing's "Checked in your browser" line, `--fhe-ok`
+#3ddc84 and `--fhe-bad` #ff9aa5 (core's rule paints the line from its class
+`is-ok` / `is-bad`; the theme sets only the colours, at least 7.7 : 1 on both
+panels).
 The theme's own: the plate `--fhe-wl-plate`, the six light colours
 `--fhe-wl-light-1` to `-6` with dark ink `--fhe-wl-bulb-ink`, dark glass
 `--fhe-wl-glass`, the stocking tags (`--fhe-wl-tag`, `-tag-ink`,
@@ -139,7 +143,9 @@ used for text is in `theme.json`'s `pairs`.
 `theme.css`; no address but the SVG namespace; every picture one file at
 its stated size, named once in `theme.css` and in this README; no layer
 above z-index 50; the places filled from the page's data as text in a fake
-browser; reduced motion and `?rm=1` stop the snow and the show with no
+browser; the mantel with 2 to 8 contests and long titles in real Chromium
+at five widths (tags clear of the fireplace, one size, one line each, the
+full title as title text, a list on a phone); reduced motion and `?rm=1` stop the snow and the show with no
 timer left; the show never covers the card or the bar (geometry in the fake
 browser, and frame by frame in real Chromium when Playwright is installed,
 SKIPPED otherwise); the real event's words (read from
