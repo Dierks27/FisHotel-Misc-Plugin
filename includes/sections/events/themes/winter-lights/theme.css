@@ -52,26 +52,28 @@
 }
 
 /* ---- 2. the art list: one line per picture, one file each (sizes in the README).
- * Better art: replace the file with one of the same shape. A PNG or WebP:
- * change only the file name on its line. Nothing else names a file. */
+ * A line holds the file, its shape and, for the stockings and the sign car, where
+ * the page writes on it. art/drawn/ keeps the drawn version of every piece: to
+ * switch a piece back, put its drawn line from the README's art table in place
+ * of its line. Nothing else names a file. */
 .fhe-theme-winter-lights .fhe-wl-art { display: block; background-position: center; background-size: contain; background-repeat: no-repeat; pointer-events: none; }
-.fhe-theme-winter-lights .fhe-wl-art--tree { background-image: url(art/tree.svg); aspect-ratio: 360 / 440; }
-.fhe-theme-winter-lights .fhe-wl-art--fireplace { background-image: url(art/fireplace.svg); aspect-ratio: 640 / 320; }
-.fhe-theme-winter-lights .fhe-wl-art--stocking-empty { background-image: url(art/stocking-empty.svg); aspect-ratio: 110 / 170; }
-.fhe-theme-winter-lights .fhe-wl-art--stocking-full { background-image: url(art/stocking-full.svg); aspect-ratio: 110 / 170; }
-.fhe-theme-winter-lights .fhe-wl-art--snowman { background-image: url(art/snowman.svg); aspect-ratio: 180 / 240; }
-.fhe-theme-winter-lights .fhe-wl-art--santa-hat, .fhe-theme-winter-lights .fhe-plate::after, .fhe-ev-card.fhe-theme-winter-lights::after { background-image: url(art/santa-hat.svg); aspect-ratio: 120 / 96; }
-.fhe-theme-winter-lights .fhe-wl-art--fish { background-image: url(art/fish.svg); aspect-ratio: 200 / 160; }
-.fhe-theme-winter-lights .fhe-wl-art--present { background-image: url(art/present.svg); aspect-ratio: 140 / 110; }
-.fhe-theme-winter-lights .fhe-wl-art--present-lid { background-image: url(art/present-lid.svg); aspect-ratio: 140 / 64; }
-.fhe-theme-winter-lights .fhe-wl-art--train-engine { background-image: url(art/train-engine.svg); aspect-ratio: 220 / 130; }
-.fhe-theme-winter-lights .fhe-wl-art--train-car { background-image: url(art/train-car.svg); aspect-ratio: 180 / 130; }
-.fhe-theme-winter-lights .fhe-wl-art--train-gifts { background-image: url(art/train-gifts.svg); aspect-ratio: 180 / 130; }
-.fhe-theme-winter-lights .fhe-wl-art--train-caboose { background-image: url(art/train-caboose.svg); aspect-ratio: 170 / 130; }
-.fhe-theme-winter-lights .fhe-wl-art--garland { background-image: url(art/garland.svg); aspect-ratio: 240 / 92; }
-.fhe-theme-winter-lights .fhe-wl-art--icicles { background-image: url(art/icicles.svg); aspect-ratio: 120 / 40; }
-.fhe-theme-winter-lights .fhe-wl-art--snowflake, .fhe-theme-winter-lights .fhe-ev-kicker::before { background-image: url(art/snowflake.svg); aspect-ratio: 48 / 48; }
-.fhe-theme-winter-lights .fhe-wl-art--frost, .fhe-theme-winter-lights .fhe-ev-scene::after { background-image: url(art/frost.svg); aspect-ratio: 800 / 600; }
+.fhe-theme-winter-lights .fhe-wl-art--tree { background-image: url(art/tree.webp); aspect-ratio: 360 / 440; }
+.fhe-theme-winter-lights .fhe-wl-art--fireplace { background-image: url(art/fireplace.webp); aspect-ratio: 640 / 320; }
+.fhe-theme-winter-lights .fhe-wl-art--stocking-empty { background-image: url(art/stocking-empty.webp); aspect-ratio: 110 / 170; --fhe-wl-cuff-x: 46%; --fhe-wl-cuff-y: 34%; }
+.fhe-theme-winter-lights .fhe-wl-art--stocking-full { background-image: url(art/stocking-full.webp); aspect-ratio: 110 / 170; --fhe-wl-cuff-x: 46%; --fhe-wl-cuff-y: 34%; }
+.fhe-theme-winter-lights .fhe-wl-art--snowman { background-image: url(art/snowman.webp); aspect-ratio: 180 / 240; }
+.fhe-theme-winter-lights .fhe-wl-art--santa-hat, .fhe-theme-winter-lights .fhe-plate::after, .fhe-ev-card.fhe-theme-winter-lights::after { background-image: url(art/santa-hat.webp); aspect-ratio: 120 / 96; }
+.fhe-theme-winter-lights .fhe-wl-art--fish { background-image: url(art/fish.webp); aspect-ratio: 200 / 160; }
+.fhe-theme-winter-lights .fhe-wl-art--present { background-image: url(art/present.webp); aspect-ratio: 140 / 110; }
+.fhe-theme-winter-lights .fhe-wl-art--present-lid { background-image: url(art/present-lid.webp); aspect-ratio: 140 / 64; }
+.fhe-theme-winter-lights .fhe-wl-art--train-engine { background-image: url(art/train-engine.webp); aspect-ratio: 220 / 130; }
+.fhe-theme-winter-lights .fhe-wl-art--train-car { background-image: url(art/train-car.webp); aspect-ratio: 168 / 130; --fhe-wl-sign-l: 14.5%; --fhe-wl-sign-r: 13.3%; --fhe-wl-sign-t: 11.5%; --fhe-wl-sign-h: 38.5%; }
+.fhe-theme-winter-lights .fhe-wl-art--train-gifts { background-image: url(art/train-gifts.webp); aspect-ratio: 168 / 130; }
+.fhe-theme-winter-lights .fhe-wl-art--train-caboose { background-image: url(art/train-caboose.webp); aspect-ratio: 156 / 130; }
+.fhe-theme-winter-lights .fhe-wl-art--garland { background-image: url(art/garland.webp); aspect-ratio: 240 / 92; }
+.fhe-theme-winter-lights .fhe-wl-art--icicles { background-image: url(art/icicles.webp); aspect-ratio: 480 / 40; }
+.fhe-theme-winter-lights .fhe-wl-art--snowflake, .fhe-theme-winter-lights .fhe-ev-kicker::before { background-image: url(art/snowflake.webp); aspect-ratio: 48 / 48; }
+.fhe-theme-winter-lights .fhe-wl-art--frost, .fhe-theme-winter-lights .fhe-ev-scene::after { background-image: url(art/frost.webp); aspect-ratio: 800 / 600; }
 
 /* The light colours, by place in a string. */
 .fhe-theme-winter-lights .fhe-wl-l1, .fhe-theme-winter-lights .fhe-days__day:nth-child(6n+1) { --fhe-wl-c: var(--fhe-wl-light-1); }
@@ -165,12 +167,12 @@ body.fhe-theme-winter-lights.fhe-wl-chasing .fhe-wl-bulb { animation: fhe-wl-cha
 @keyframes fhe-wl-run { from { transform: translateX(0); } to { transform: translateX(calc(-100vw - 100%)); } }
 .fhe-theme-winter-lights .fhe-wl-car { position: relative; container-type: inline-size; }
 .fhe-theme-winter-lights .fhe-wl-car__name {
-	/* the sign board of train-car.svg: x 22 to 158 of 180, y 26 to 70 of 130 */
+	/* the car's sign board: the art line says where (the drawn car: x 22 to 158 of 180, y 26 to 70 of 130) */
 	position: absolute;
-	left: 13.5%;
-	right: 13.5%;
-	top: 21%;
-	height: 33%;
+	left: var(--fhe-wl-sign-l, 13.5%);
+	right: var(--fhe-wl-sign-r, 13.5%);
+	top: var(--fhe-wl-sign-t, 21%);
+	height: var(--fhe-wl-sign-h, 33%);
 	display: grid;
 	place-items: center;
 	padding: 0 4px;
@@ -258,10 +260,10 @@ body.fhe-theme-winter-lights.fhe-wl-chasing .fhe-wl-bulb { animation: fhe-wl-cha
 .fhe-theme-winter-lights .fhe-wl-sock { display: flex; justify-content: center; min-width: 0; }
 .fhe-theme-winter-lights .fhe-wl-sock__art { position: relative; width: min(80%, 14cqw); flex: none; background-position: center top; container-type: inline-size; }
 .fhe-theme-winter-lights .fhe-wl-sock__art > .fhe-wl-sock__n {
-	/* on the cuff of stocking-*.svg: about x 35 %, y 22 % */
+	/* on the cuff: the art line says where (the drawn stockings: x 35 %, y 22 %) */
 	position: absolute;
-	left: 35%;
-	top: 22%;
+	left: var(--fhe-wl-cuff-x, 35%);
+	top: var(--fhe-wl-cuff-y, 22%);
 	transform: translate(-50%, -50%);
 	min-width: 1.6em;
 	padding: 0 0.2em;

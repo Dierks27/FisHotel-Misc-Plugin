@@ -7,8 +7,10 @@
  *      use are all listed;
  *   3. no address but the SVG namespace, no @import, no copy of the draw,
  *      not the one dropped picture's name; every art piece one file in art/
- *      at its stated size, named once in theme.css's art list and in the
- *      README; no layer of the theme above z-index 50;
+ *      (SVG, WebP or PNG) at the shape its line in theme.css's art list
+ *      says, named once there and in the README; the drawn SVG of every
+ *      piece kept in art/drawn/ at its size, with the README's line that
+ *      switches it back; no layer of the theme above z-index 50;
  *   4. in a fake browser (tests/dom-stub.js): the places filled from the
  *      page's own data as text (garland, tree of days, mantel with one
  *      stocking per contest, train), nothing written as HTML;
@@ -35,7 +37,7 @@ var PLACES = [ 'head', 'foot', 'stage-frame', 'card-corner', 'contests', 'days',
 var DROPPED = 'pi' + 'les';
 var DRAW   = [ 'cyrb' + '128', 'mulberry' + '32' ];
 
-// The art: one file per piece, at this size (the README and theme.css say the same).
+// The drawn art (art/drawn/): one file per piece, at this size (the README says the same).
 var ART = {
 	'tree': [ 360, 440 ],
 	'fireplace': [ 640, 320 ],
@@ -312,17 +314,70 @@ async function main() {
 		ok( rel + ': not the dropped picture', t.toLowerCase().indexOf( DROPPED ) < 0 );
 	} );
 	var readme = read( 'README.md' );
-	var svgs   = fs.existsSync( path.join( DIR, 'art' ) ) ? fs.readdirSync( path.join( DIR, 'art' ) ) : [];
-	ok( 'art/ holds exactly the ' + Object.keys( ART ).length + ' pieces, one .svg each', svgs.length === Object.keys( ART ).length && Object.keys( ART ).every( function ( k ) { return svgs.indexOf( k + '.svg' ) >= 0; } ), svgs.join( ' ' ) );
+	// art/drawn/: the drawn version of every piece, kept so one line switches a piece back.
+	var drawn = fs.existsSync( path.join( DIR, 'art', 'drawn' ) ) ? fs.readdirSync( path.join( DIR, 'art', 'drawn' ) ) : [];
+	ok( 'art/drawn/ keeps the ' + Object.keys( ART ).length + ' drawn pieces, one .svg each', drawn.length === Object.keys( ART ).length && Object.keys( ART ).every( function ( k ) { return drawn.indexOf( k + '.svg' ) >= 0; } ), drawn.join( ' ' ) );
+	var inArt = fs.existsSync( path.join( DIR, 'art' ) ) ? fs.readdirSync( path.join( DIR, 'art' ) ).filter( function ( n ) { return 'drawn' !== n; } ) : [];
+	ok( 'art/ holds exactly one file per piece (' + Object.keys( ART ).length + ') besides drawn/', inArt.length === Object.keys( ART ).length && Object.keys( ART ).every( function ( k ) { return inArt.some( function ( n ) { return new RegExp( '^' + k + '\\.(svg|webp|png)$' ).test( n ); } ); } ), inArt.join( ' ' ) );
+	// The size of a WebP (VP8X / VP8 / VP8L) or PNG, and whether a WebP carries EXIF / XMP.
+	function rasterInfo( f ) {
+		var b = fs.readFileSync( f );
+		if ( b.slice( 0, 8 ).toString( 'hex' ) === '89504e470d0a1a0a' ) {
+			return { w: b.readUInt32BE( 16 ), h: b.readUInt32BE( 20 ), meta: /tEXt|iTXt|zTXt|eXIf/.test( b.toString( 'latin1' ) ) };
+		}
+		if ( b.toString( 'ascii', 0, 4 ) !== 'RIFF' || b.toString( 'ascii', 8, 12 ) !== 'WEBP' ) {
+			return null;
+		}
+		var info = { w: 0, h: 0, meta: false, alpha: false };
+		for ( var o = 12; o + 8 <= b.length; ) {
+			var id = b.toString( 'ascii', o, o + 4 ), n = b.readUInt32LE( o + 4 ), d = o + 8;
+			if ( 'VP8X' === id ) {
+				info.alpha = !! ( b[ d ] & 0x10 );
+				info.w = 1 + b.readUIntLE( d + 4, 3 );
+				info.h = 1 + b.readUIntLE( d + 7, 3 );
+			} else if ( 'VP8 ' === id && ! info.w ) {
+				info.w = b.readUInt16LE( d + 6 ) & 0x3fff;
+				info.h = b.readUInt16LE( d + 8 ) & 0x3fff;
+			} else if ( 'VP8L' === id && ! info.w ) {
+				var v = b.readUInt32LE( d + 1 );
+				info.w = 1 + ( v & 0x3fff );
+				info.h = 1 + ( ( v >> 14 ) & 0x3fff );
+				info.alpha = true;
+			} else if ( 'EXIF' === id || 'XMP ' === id ) {
+				info.meta = true;
+			}
+			o = d + n + ( n & 1 );
+		}
+		return info;
+	}
 	Object.keys( ART ).forEach( function ( k ) {
-		var s  = read( 'art/' + k + '.svg' );
 		var wh = ART[ k ];
+		var s  = read( 'art/drawn/' + k + '.svg' );
 		var head = ( /<svg[^>]*>/.exec( s ) || [ '' ] )[ 0 ];
-		ok( 'art/' + k + '.svg is ' + wh[ 0 ] + ' x ' + wh[ 1 ], head.indexOf( 'width="' + wh[ 0 ] + '"' ) >= 0 && head.indexOf( 'height="' + wh[ 1 ] + '"' ) >= 0 && /xmlns="http:\/\/www\.w3\.org\/2000\/svg"/.test( head ) );
-		var lines = css.split( '\n' ).filter( function ( l ) { return l.indexOf( 'url(art/' + k + '.svg)' ) >= 0; } );
-		ok( 'theme.css names art/' + k + '.svg once, with its shape', 1 === lines.length && lines[ 0 ].indexOf( 'aspect-ratio: ' + wh[ 0 ] + ' / ' + wh[ 1 ] ) >= 0, lines.join( ' // ' ) );
-		ok( 'the README lists art/' + k + '.svg at ' + wh[ 0 ] + ' × ' + wh[ 1 ], new RegExp( '`art/' + k + '\\.svg`\\s*\\|\\s*' + wh[ 0 ] + ' × ' + wh[ 1 ] ).test( readme ) );
+		ok( 'art/drawn/' + k + '.svg is ' + wh[ 0 ] + ' x ' + wh[ 1 ], head.indexOf( 'width="' + wh[ 0 ] + '"' ) >= 0 && head.indexOf( 'height="' + wh[ 1 ] + '"' ) >= 0 && /xmlns="http:\/\/www\.w3\.org\/2000\/svg"/.test( head ) );
+		// The line in use: one file of this piece, named once, with its shape.
+		var named = css.match( new RegExp( 'url\\(art/(?:drawn/)?' + k + '\\.(?:svg|webp|png)\\)', 'g' ) ) || [];
+		var lines = css.split( '\n' ).filter( function ( l ) { return new RegExp( 'url\\(art/(?:drawn/)?' + k + '\\.(?:svg|webp|png)\\)' ).test( l ); } );
+		var m     = lines.length ? /url\(art\/((?:drawn\/)?[\w-]+\.(svg|webp|png))\);\s*aspect-ratio:\s*(\d+)\s*\/\s*(\d+);/.exec( lines[ 0 ] ) : null;
+		ok( 'theme.css names one file of ' + k + ' once, with its shape', 1 === named.length && 1 === lines.length && !! m && fs.existsSync( path.join( DIR, 'art', m[ 1 ] ) ), lines.join( ' // ' ) );
+		if ( ! m ) {
+			return;
+		}
+		var file = m[ 1 ], ar = [ +m[ 3 ], +m[ 4 ] ];
+		if ( 'svg' === m[ 2 ] ) {
+			var sv = read( 'art/' + file );
+			var hd = ( /<svg[^>]*>/.exec( sv ) || [ '' ] )[ 0 ];
+			ok( 'art/' + file + ' is the shape its line says (' + ar.join( ' x ' ) + ')', hd.indexOf( 'width="' + ar[ 0 ] + '"' ) >= 0 && hd.indexOf( 'height="' + ar[ 1 ] + '"' ) >= 0 );
+		} else {
+			var ri = rasterInfo( path.join( DIR, 'art', file ) );
+			ok( 'art/' + file + ' (' + ( ri ? ri.w + ' x ' + ri.h : '?' ) + ') has the shape its line says (' + ar.join( ' / ' ) + '), at most twice that size, see-through, no EXIF / XMP', !! ri && Math.abs( ri.w / ri.h - ar[ 0 ] / ar[ 1 ] ) / ( ar[ 0 ] / ar[ 1 ] ) < 0.015 && ri.w <= 2 * ar[ 0 ] && ri.h <= 2 * ar[ 1 ] && false !== ri.alpha && ! ri.meta, JSON.stringify( ri ) );
+		}
+		ok( 'the README lists art/' + file + ' at ' + ar[ 0 ] + ' × ' + ar[ 1 ], new RegExp( '`art/' + file.replace( /[.]/g, '\\.' ) + '`\\s*\\|\\s*' + ar[ 0 ] + ' × ' + ar[ 1 ] ).test( readme ) );
+		// One line switches the piece back to the drawn one: the README gives it.
+		ok( 'the README gives the drawn line of ' + k + ' (art/drawn/' + k + '.svg, ' + wh[ 0 ] + ' / ' + wh[ 1 ] + ')', readme.indexOf( 'url(art/drawn/' + k + '.svg); aspect-ratio: ' + wh[ 0 ] + ' / ' + wh[ 1 ] + ';' ) >= 0 );
 	} );
+	// Where the page writes on a picture comes from the picture's own line (the drawn values otherwise).
+	ok( 'the cuff number and the sign board are placed from the art line (var() with the drawn values as fallbacks)', /left:\s*var\(--fhe-wl-cuff-x,\s*35%\)/.test( css ) && /top:\s*var\(--fhe-wl-cuff-y,\s*22%\)/.test( css ) && /left:\s*var\(--fhe-wl-sign-l,\s*13\.5%\)/.test( css ) && /top:\s*var\(--fhe-wl-sign-t,\s*21%\)/.test( css ) );
 	var dressCss = filesIn( path.join( DIR, 'dress' ), false ).map( function ( f ) { return fs.readFileSync( f, 'utf8' ); } ).join( '\n' );
 	var zs = ( ( css + '\n' + dressCss ).match( /z-index\s*:\s*-?\d+/g ) || [] ).map( function ( z ) { return parseInt( z.replace( /\D+(-?\d+)$/, '$1' ), 10 ); } );
 	ok( 'no layer of the theme above z-index 50 (' + zs.join( ', ' ) + ')', zs.length > 0 && zs.every( function ( z ) { return z <= 50; } ) );
