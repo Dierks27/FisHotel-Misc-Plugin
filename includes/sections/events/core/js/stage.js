@@ -22,7 +22,9 @@
  * on view.result.winners, each landed winner in an element carrying
  * data-fhe-landed, in page order; sends a 'winner' moment for each landed
  * name (big for the last); after skip() `done` settles at once with the
- * result shown; Math.random for looks only; no request of any kind.
+ * result shown; destroy() before landing stops, lands nothing and sends
+ * no winner moment; still() / play() of a view without a result draw
+ * nothing; Math.random for looks only; no request of any kind.
  */
 ( function ( root ) {
 	'use strict';
@@ -92,12 +94,15 @@
 		return 'Picked from ' + c.people + ( c.people === 1 ? ' person' : ' people' ) + ( c.entries && c.entries !== c.people ? ' (' + c.entries + ' entries)' : '' ) + '.';
 	}
 
-	/** The finished result, no motion: the winners, each in a [data-fhe-landed] card. */
+	/** The finished result, no motion: the winners, each in a [data-fhe-landed] card (nothing without a result). */
 	function landPlain( box, view ) {
 		empty( box );
-		box.appendChild( el( 'p', 'fhe-plain__title', view.result.winners.length > 1 ? 'The winners' : 'The winner' ) );
+		var winners = view && view.result && view.result.winners ? view.result.winners : [];
 		var cards   = [];
-		var winners = view.result.winners;
+		if ( ! winners.length ) {
+			return cards;
+		}
+		box.appendChild( el( 'p', 'fhe-plain__title', winners.length > 1 ? 'The winners' : 'The winner' ) );
 		for ( var i = 0; i < winners.length; i++ ) {
 			var card = el( 'p', 'fhe-plain__winner', winners[ i ] );
 			card.setAttribute( 'data-fhe-landed', '' );
@@ -125,7 +130,7 @@
 		var settled = false;
 		var resolveDone;
 		var done    = new Promise( function ( r ) { resolveDone = r; } );
-		var ranked  = view.result.ranked || [];
+		var ranked  = view && view.result && view.result.ranked ? view.result.ranked : [];
 		var sample  = ranked.slice( 0, 40 ).map( function ( r ) { return r.name; } );
 		var steps   = 0;
 		var spin;
@@ -141,9 +146,18 @@
 			}
 			var cards = landPlain( box, view );
 			for ( var i = 0; i < cards.length; i++ ) {
-				moment( 'winner', { name: view.result.winners[ i ], card: cards[ i ], big: i === cards.length - 1 } );
+				moment( 'winner', { name: cards[ i ].textContent, card: cards[ i ], big: i === cards.length - 1 } );
 			}
 			resolveDone();
+		}
+
+		/** Torn down before it landed: stop, land nothing, send no winner moment (done stays unsettled). */
+		function stop() {
+			settled = true;
+			if ( timer ) {
+				root.clearTimeout( timer );
+				timer = null;
+			}
 		}
 
 		if ( ( opts && opts.reduced ) || ! sample.length ) {
@@ -168,7 +182,7 @@
 			done: done,
 			skip: finish,
 			destroy: function () {
-				finish();
+				stop();
 				empty( box );
 			}
 		};

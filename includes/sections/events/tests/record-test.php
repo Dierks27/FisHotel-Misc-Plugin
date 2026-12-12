@@ -127,4 +127,49 @@ foreach ( $fh_bad as $label => $new ) {
 check( 'no change at all is allowed (nothing to refuse)', Record::only_adds( $fh_base, $fh_base ) );
 check( 'not an array record: refused', false === Record::only_adds( $fh_base, array() ) );
 
+echo "6. A record_update can never add or remove a winner (exactly one standing, every time)\n";
+$fh_line = function ( $n, $name, $rank, $reason = '' ) use ( $fh_at ) {
+	return array(
+		'n'            => $n,
+		'name'         => $name,
+		'rank'         => $rank,
+		'at'           => $fh_at,
+		'by'           => 'x',
+		'reason'       => $reason,
+		'set_aside_at' => '' === $reason ? '' : $fh_at,
+		'set_aside_by' => '' === $reason ? '' : 'x',
+	);
+};
+$x            = $fh_base;
+$x['lines'][] = $fh_line( 3, 'TangTamer', 2 );
+check( 'refused: a second winner appended while the first still stands', false === Record::only_adds( $fh_base, $x ) );
+$x                             = $fh_base;
+$x['lines'][1]['reason']       = 'Gone';
+$x['lines'][1]['set_aside_at'] = $fh_at;
+$x['lines'][1]['set_aside_by'] = 'x';
+check( 'refused: the winner set aside with nobody after (no winner left)', false === Record::only_adds( $fh_base, $x ) );
+$x                             = $fh_base;
+$x['lines'][1]['reason']       = ' ';
+$x['lines'][1]['set_aside_at'] = $fh_at;
+$x['lines'][1]['set_aside_by'] = 'x';
+$x['lines'][]                  = $fh_line( 3, 'TangTamer', 2 );
+check( 'refused: a reason of spaces only', false === Record::only_adds( $fh_base, $x ) );
+$x                             = $fh_base;
+$x['lines'][1]['reason']       = 'Gone';
+$x['lines'][1]['set_aside_at'] = $fh_at;
+$x['lines'][1]['set_aside_by'] = 'x';
+$x['lines'][]                  = $fh_line( 3, 'GobyGal', 0 );
+check( 'refused: an appended line re-picks a row already used (rank 0, the one set aside first)', false === Record::only_adds( $fh_base, $x ) );
+$x                             = $fh_base;
+$x['lines'][1]['reason']       = 'Gone';
+$x['lines'][1]['set_aside_at'] = $fh_at;
+$x['lines'][1]['set_aside_by'] = 'x';
+$x['lines'][]                  = $fh_line( 3, 'TangTamer', 2, 'Also gone' );
+$x['lines'][]                  = $fh_line( 4, 'GobyGal', 3 );
+check( 'two set asides in one update, each with its next line: allowed', true === Record::only_adds( $fh_base, $x ) && array( 'GobyGal' ) === Record::current_winners( $x ) );
+check( 'check() refuses a new record with two winners standing', '' !== Record::check( array_merge( $fh_r, array( 'lines' => array( $fh_r['lines'][0], $fh_line( 2, 'SumpThing', 1 ) ) ) ) ) );
+check( 'check() refuses a new record whose line names another row', '' !== Record::check( array_merge( $fh_r, array( 'lines' => array( $fh_line( 1, 'Someone', 0 ) ) ) ) ) );
+check( 'check() refuses a new record with nobody standing', '' !== Record::check( array_merge( $fh_r, array( 'lines' => array( $fh_line( 1, 'GobyGal', 0, 'Gone' ) ) ) ) ) );
+check( 'current_winners() reads a reason of spaces as no reason', array( 'GobyGal' ) === Record::current_winners( array( 'lines' => array( $fh_line( 1, 'GobyGal', 0, '  ' ) ) ) ) );
+
 fh_finish();

@@ -113,6 +113,56 @@ final class Record {
 	}
 
 	/**
+	 * Whether a line was set aside: a reason that is not only spaces.
+	 *
+	 * @param mixed $l Line.
+	 * @return bool
+	 */
+	private static function aside( $l ) {
+		return is_array( $l ) && '' !== trim( (string) ( $l['reason'] ?? '' ) );
+	}
+
+	/**
+	 * Whether the lines keep the rules against ranked: a list of lines in
+	 * the LINE_KEYS shape, numbered on from 1, each naming its own ranked
+	 * row (rank used once), set_aside_* only with a reason, and EXACTLY one
+	 * line standing (the winner).
+	 *
+	 * @param mixed $ranked Ranked rows.
+	 * @param mixed $lines  Lines.
+	 * @return bool
+	 */
+	private static function lines_ok( $ranked, $lines ) {
+		if ( ! is_array( $ranked ) || ! is_array( $lines ) || array_values( $lines ) !== $lines || ! $lines ) {
+			return false;
+		}
+		$used     = array();
+		$standing = 0;
+		foreach ( $lines as $i => $l ) {
+			if ( ! is_array( $l ) || self::LINE_KEYS !== array_keys( $l ) || $i + 1 !== $l['n'] || ! is_int( $l['rank'] ) || isset( $used[ $l['rank'] ] ) ) {
+				return false;
+			}
+			if ( ! isset( $ranked[ $l['rank'] ] ) || ! is_array( $ranked[ $l['rank'] ] ) || ( $ranked[ $l['rank'] ]['name'] ?? null ) !== $l['name'] ) {
+				return false;
+			}
+			foreach ( array( 'reason', 'set_aside_at', 'set_aside_by' ) as $k ) {
+				if ( ! is_string( $l[ $k ] ) ) {
+					return false;
+				}
+			}
+			$used[ $l['rank'] ] = true;
+			if ( self::aside( $l ) ) {
+				continue;
+			}
+			if ( '' !== $l['reason'] || '' !== $l['set_aside_at'] || '' !== $l['set_aside_by'] ) {
+				return false;
+			}
+			$standing++;
+		}
+		return 1 === $standing;
+	}
+
+	/**
 	 * Whether a record can be written: '' or the sentence.
 	 *
 	 * @param mixed $r Record.
@@ -125,10 +175,13 @@ final class Record {
 		if ( ! $r['ranked'] || ! $r['lines'] ) {
 			return __( 'A result needs a winner; nothing was saved.', 'fishotel-misc-plugin' );
 		}
-		foreach ( $r['ranked'] as $row ) {
-			if ( '' === trim( (string) ( $row['name'] ?? '' ) ) ) {
+		foreach ( (array) $r['ranked'] as $row ) {
+			if ( ! is_array( $row ) || '' === trim( (string) ( $row['name'] ?? '' ) ) ) {
 				return __( 'A name in the result is empty; nothing was saved.', 'fishotel-misc-plugin' );
 			}
+		}
+		if ( ! self::lines_ok( $r['ranked'], $r['lines'] ) ) {
+			return __( 'A result needs exactly one winner standing, on a line of its own; nothing was saved.', 'fishotel-misc-plugin' );
 		}
 		if ( ! is_array( $r['proof'] ) || '' === (string) ( $r['proof']['method'] ?? '' ) ) {
 			return __( 'The result does not say how it was decided; nothing was saved.', 'fishotel-misc-plugin' );
@@ -138,6 +191,7 @@ final class Record {
 
 	/**
 	 * The names of the lines that have no reason (the winners standing).
+	 * A reason of spaces only is no reason.
 	 *
 	 * @param array $r Record.
 	 * @return string[]
@@ -145,7 +199,7 @@ final class Record {
 	public static function current_winners( array $r ) {
 		$out = array();
 		foreach ( (array) ( $r['lines'] ?? array() ) as $l ) {
-			if ( '' === (string) ( $l['reason'] ?? '' ) ) {
+			if ( is_array( $l ) && ! self::aside( $l ) ) {
 				$out[] = (string) $l['name'];
 			}
 		}
@@ -197,7 +251,7 @@ final class Record {
 		}
 		$standing = null;
 		foreach ( (array) ( $r['lines'] ?? array() ) as $i => $l ) {
-			if ( '' === (string) ( $l['reason'] ?? '' ) ) {
+			if ( ! self::aside( $l ) ) {
 				$standing = $i;
 			}
 		}
@@ -232,10 +286,13 @@ final class Record {
 
 	/**
 	 * Whether $new only adds to $old: v, contest, kind, decided_at, by,
-	 * proof and counts identical; old ranked a prefix of new ranked; every
-	 * old line unchanged except reason / set_aside_at / set_aside_by going
-	 * from '' to filled (together); new lines only appended, numbered on,
-	 * each naming its own ranked row.
+	 * proof and counts identical; old ranked a prefix of new ranked (an
+	 * appended row is { name, note } with a name); every old line unchanged
+	 * except an empty reason filled (not spaces only) with set_aside_at /
+	 * set_aside_by; new lines only appended, numbered on, each naming its
+	 * own ranked row, no row picked twice; and after the change EXACTLY one
+	 * line standing — so an update can never add a second winner, nor
+	 * set the winner aside without the next one, nor re-pick a row.
 	 *
 	 * @param array $old Stored record.
 	 * @param mixed $new Proposed record.
@@ -263,14 +320,14 @@ final class Record {
 			}
 		}
 		foreach ( array_slice( $nr, count( $or ) ) as $row ) {
-			if ( ! is_array( $row ) || array( 'name', 'note' ) !== array_keys( $row ) || ! is_string( $row['name'] ) || '' === trim( $row['name'] ) ) {
+			if ( ! is_array( $row ) || array( 'name', 'note' ) !== array_keys( $row ) || ! is_string( $row['name'] ) || ! is_string( $row['note'] ) || '' === trim( $row['name'] ) ) {
 				return false;
 			}
 		}
 		$filled = array( 'reason', 'set_aside_at', 'set_aside_by' );
 		foreach ( $ol as $i => $line ) {
 			$n = $nl[ $i ];
-			if ( ! is_array( $n ) || array_keys( $line ) !== array_keys( $n ) ) {
+			if ( ! is_array( $line ) || ! is_array( $n ) || array_keys( $line ) !== array_keys( $n ) ) {
 				return false;
 			}
 			foreach ( $line as $k => $v ) {
@@ -278,36 +335,15 @@ final class Record {
 					return false;
 				}
 			}
-			if ( '' !== (string) $line['reason'] ) {
+			if ( self::aside( $line ) || ! self::aside( $n ) ) {
+				// Already set aside, or still standing: nothing of it may change.
 				foreach ( $filled as $k ) {
 					if ( $line[ $k ] !== $n[ $k ] ) {
 						return false;
 					}
 				}
-			} elseif ( '' === (string) $n['reason'] && ( $line['set_aside_at'] !== $n['set_aside_at'] || $line['set_aside_by'] !== $n['set_aside_by'] ) ) {
-				return false;
-			} elseif ( '' !== (string) $n['reason'] && ! is_string( $n['reason'] ) ) {
-				return false;
 			}
 		}
-		$used = array();
-		foreach ( $nl as $i => $line ) {
-			if ( ! is_array( $line ) ) {
-				return false;
-			}
-			$used[ (int) ( $line['rank'] ?? -1 ) ] = isset( $used[ (int) ( $line['rank'] ?? -1 ) ] ) ? $used[ (int) ( $line['rank'] ?? -1 ) ] + 1 : 1;
-			if ( $i < count( $ol ) ) {
-				continue;
-			}
-			if ( self::LINE_KEYS !== array_keys( $line ) || $i + 1 !== $line['n'] || ! is_int( $line['rank'] ) || ! isset( $nr[ $line['rank'] ] ) || $nr[ $line['rank'] ]['name'] !== $line['name'] || '' !== $line['set_aside_by'] && '' === $line['reason'] ) {
-				return false;
-			}
-		}
-		foreach ( $used as $count ) {
-			if ( $count > 1 ) {
-				return false;
-			}
-		}
-		return true;
+		return self::lines_ok( $nr, $nl );
 	}
 }

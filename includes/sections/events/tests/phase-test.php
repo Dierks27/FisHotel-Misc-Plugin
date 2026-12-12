@@ -78,8 +78,17 @@ fh_zone( 'UTC' );
 check( 'the named zone UTC: is_utc_zero() yes', true === Clock::is_utc_zero() );
 fh_zone( 'Europe/London' );
 check( 'a named zone that is at +0 in winter is a real choice: not UTC zero', false === Clock::is_utc_zero() );
+foreach ( array( 'UCT', 'Etc/UCT', 'Etc/GMT+0', 'Etc/GMT-0', 'Etc/GMT0', 'Etc/Greenwich', 'Etc/Universal', 'Etc/Zulu' ) as $fh_z ) {
+	fh_zone( $fh_z );
+	check( "the zone $fh_z (another name for UTC): is_utc_zero() yes", true === Clock::is_utc_zero() );
+}
 Clock::freeze( null );
 fh_zone( 'America/Chicago' );
+
+echo "5. at() reads what a browser sends\n";
+check( 'a datetime-local value with seconds (2031-01-07T21:00:00)', '2031-01-07T21:00:00-06:00' === ( Clock::at( '2031-01-07T21:00:00' ) ? Clock::at( '2031-01-07T21:00:00' )->format( 'c' ) : '' ) && '2031-01-07T21:00:30-06:00' === ( Clock::at( '2031-01-07 21:00:30' ) ? Clock::at( '2031-01-07 21:00:30' )->format( 'c' ) : '' ) );
+check( 'a one-digit hour (2031-01-07 9:00)', '2031-01-07T09:00:00-06:00' === ( Clock::at( '2031-01-07 9:00' ) ? Clock::at( '2031-01-07 9:00' )->format( 'c' ) : '' ) );
+check( 'still refused: 24:00, 21:60, seconds of 60, a missing minute', null === Clock::at( '2031-01-07 24:00' ) && null === Clock::at( '2031-01-07 21:60' ) && null === Clock::at( '2031-01-07 21:00:60' ) && null === Clock::at( '2031-01-07 21' ) );
 check( 'unfrozen: now() is the real time', abs( Clock::now()->getTimestamp() - time() ) < 5 );
 
 fh_finish();

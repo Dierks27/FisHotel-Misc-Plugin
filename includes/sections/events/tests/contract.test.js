@@ -199,6 +199,18 @@ function sampleView( count, winnerName ) {
 	};
 }
 
+/** A record where the first winner was set aside (Pick another): the winner is ranked[ 1 ], not ranked[ 0 ]. */
+function setAsideView( count ) {
+	var v  = sampleView( count );
+	var r  = v.result;
+	r.winners = [ r.ranked[ 1 ].name ];
+	r.lines   = [
+		{ n: 1, name: r.ranked[ 0 ].name, at: '01-13-31 9:02 AM CST', reason: 'Did not answer' },
+		{ n: 2, name: r.ranked[ 1 ].name, at: '01-14-31 9:00 AM CST', reason: '' }
+	];
+	return v;
+}
+
 function landed( root ) {
 	return root.querySelectorAll( '[data-fhe-landed]' ).map( function ( e ) { return e.textContent; } );
 }
@@ -254,6 +266,25 @@ async function behaviour( style ) {
 		full.destroy();
 	}
 
+	var aside = setAsideView( 6 );
+	var pa    = makePage( style );
+	var ra    = pa.page.window.FHEStage.get( style.id ).play( pa.root, aside, { reduced: false, sound: { on: false } } );
+	ra.skip();
+	ok( style.id + ': after Pick another, skip() lands on view.result.winners (ranked[ 1 ]), never ranked[ 0 ]', JSON.stringify( landed( pa.root ) ) === JSON.stringify( aside.result.winners ), JSON.stringify( landed( pa.root ) ) );
+	var pb2   = makePage( style );
+	var rb    = pb2.page.window.FHEStage.get( style.id ).play( pb2.root, aside, { reduced: false, sound: { on: false } } );
+	await pb2.page.run( 120000 );
+	ok( style.id + ': … and so does a play to its end', JSON.stringify( landed( pb2.root ) ) === JSON.stringify( aside.result.winners ), JSON.stringify( landed( pb2.root ) ) );
+	rb.destroy();
+	var pc    = makePage( style );
+	pc.page.window.FHEStage.get( style.id ).still( pc.root, aside );
+	ok( style.id + ': … and so does still()', JSON.stringify( landed( pc.root ) ) === JSON.stringify( aside.result.winners ), JSON.stringify( landed( pc.root ) ) );
+	var pr    = makePage( style );
+	var rr    = pr.page.window.FHEStage.get( style.id ).play( pr.root, aside, { reduced: true, sound: { on: false } } );
+	await pr.page.run( 10 );
+	ok( style.id + ': … and so does a play with reduced motion', JSON.stringify( landed( pr.root ) ) === JSON.stringify( aside.result.winners ), JSON.stringify( landed( pr.root ) ) );
+	rr.destroy();
+
 	var big  = makePage( style );
 	var view3000 = sampleView( 3000 );
 	var r3   = big.page.window.FHEStage.get( style.id ).play( big.root, view3000, { reduced: false, sound: { on: false } } );
@@ -298,6 +329,42 @@ async function main() {
 	var reduced = dom.makeDom( { reduced: true } );
 	reduced.load( STAGE );
 	ok( 'reduced() reads prefers-reduced-motion', reduced.window.FHEStage.reduced() === true && api.reduced() === false );
+
+	console.log( '1b. the built-in plain style\'s own promises' );
+	var pp   = dom.makeDom();
+	pp.load( STAGE );
+	pp.eval( 'Math.random = function () { return 0.9999999; };' );
+	var box  = pp.document.createElement( 'div' );
+	pp.document.body.appendChild( box );
+	var v3k  = sampleView( 3000 );
+	var seen = {};
+	var run  = pp.window.FHEStage.get( 'plain' ).play( box, v3k, { reduced: false, sound: { on: false } } );
+	for ( var st = 0; st < 400; st++ ) {
+		await pp.run( 20 );
+		var spin = box.querySelectorAll( '.fhe-plain__spin' );
+		if ( spin.length ) {
+			seen[ spin[ 0 ].textContent ] = true;
+		}
+	}
+	var past = Object.keys( seen ).filter( function ( n ) { return /^Entrant\d+$/.test( n ) && parseInt( n.slice( 7 ), 10 ) > 40; } );
+	ok( 'plain rolls a sample of at most the first 40 ranked names (Math.random near 1 never shows a later one)', Object.keys( seen ).length > 0 && past.length === 0, past.slice( 0, 3 ).join( ' ' ) );
+	run.destroy();
+	var pd   = dom.makeDom();
+	pd.load( STAGE );
+	var box2 = pd.document.createElement( 'div' );
+	pd.document.body.appendChild( box2 );
+	var rd   = pd.window.FHEStage.get( 'plain' ).play( box2, sampleView( 6 ), { reduced: false, sound: { on: false } } );
+	await pd.run( 100 );
+	rd.destroy();
+	await pd.run( 5000 );
+	ok( 'plain: destroy() before landing sends no winner moment and leaves the box empty', pd.moments.filter( function ( m ) { return m && m.kind === 'winner'; } ).length === 0 && box2.childNodes.length === 0 );
+	var threw = '';
+	try {
+		pd.window.FHEStage.get( 'plain' ).still( box2, { result: null } );
+	} catch ( e ) {
+		threw = String( e );
+	}
+	ok( 'plain: still() with no result draws nothing and does not throw', threw === '' && box2.childNodes.length === 0, threw );
 
 	console.log( '2. styles (the built-in plain one and every folder)' );
 	var styles = [ { id: 'plain', js: null, dir: null } ];
@@ -368,6 +435,14 @@ async function main() {
 			return t.indexOf( scope ) !== 0 || /^(:root|html|\*)/.test( s );
 		} );
 		ok( 'themes/' + f.id + ': every CSS rule under ' + scope + ' (body' + scope + ' and .fhe-ev-card' + scope + ' too)', sel.length > 0 && loose.length === 0, loose.join( ' | ' ) );
+		var dressDir = path.join( f.dir, 'dress' );
+		if ( fs.existsSync( dressDir ) ) {
+			fs.readdirSync( dressDir ).filter( function ( n ) { return /\.css$/.test( n ); } ).forEach( function ( n ) {
+				var dsel   = selectors( fs.readFileSync( path.join( dressDir, n ), 'utf8' ) );
+				var dloose = dsel.filter( function ( s2 ) { return s2.replace( /^body(?=\.)/, '' ).indexOf( scope ) !== 0; } );
+				ok( 'themes/' + f.id + '/dress/' + n + ': every CSS rule under ' + scope, dloose.length === 0, dloose.join( ' | ' ) );
+			} );
+		}
 		filesIn( f.dir, true ).forEach( function ( file ) {
 			var text = fs.readFileSync( file, 'utf8' );
 			var urls = ( text.match( /https?:\/\/[^\s'")]+/g ) || [] ).filter( function ( u ) { return u !== 'http://www.w3.org/2000/svg'; } );

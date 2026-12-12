@@ -58,8 +58,10 @@ interface Kind {
 
 	/**
 	 * The owner's fields: name => [ 'label', 'type' => text|number|select|radio|
-	 * textarea|date|datetime-local|checkbox|url, 'help', 'options' => [ value => label ],
-	 * 'default', 'hidden_until' => '<link text>' ].
+	 * textarea|date|datetime-local|checkbox|url|hidden, 'help', 'options' => [ value => label ],
+	 * 'default', 'hidden_until' => '<link text>' ]. Names: ^[a-z][a-z0-9_]*$, never
+	 * todo / event / contest / do / payload / _wpnonce / action (the screen posts
+	 * those itself). 'hidden' is a field the kind's admin script fills, never shown.
 	 *
 	 * @return array
 	 */
@@ -104,8 +106,10 @@ interface Kind {
 	 *
 	 * @param array $c     The contest.
 	 * @param array $state Contest_Store::state().
-	 * @param Ctx   $ctx   Now, who, rng.
-	 * @return array[] [ 'do', 'label', 'fields' => [...], 'confirm' => sentence, 'primary' => bool ].
+	 * @param Ctx   $ctx   Now, who, rng, source.
+	 * @return array[] [ 'do', 'label', 'fields' => [ name => field, as fields() ], 'confirm' => sentence, 'primary' => bool ].
+	 *                 Never a field named payload: every act form posts core's one JSON
+	 *                 field `payload` itself (the kind's admin script fills it).
 	 */
 	public function actions( array $c, array $state, Ctx $ctx );
 
@@ -116,7 +120,8 @@ interface Kind {
 	 * @param array  $c     The contest.
 	 * @param array  $state Contest_Store::state(), read inside the lock.
 	 * @param array  $input The posted fields (unslashed).
-	 * @param Ctx    $ctx   Now, who, rng.
+	 * @param Ctx    $ctx   Now, who, rng, source ('screen' when the owner pressed; 'core'
+	 *                      when the site runs it itself: refuse a site-only action otherwise).
 	 * @return array Act_Result.
 	 */
 	public function act( $do, array $c, array $state, array $input, Ctx $ctx );

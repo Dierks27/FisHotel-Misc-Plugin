@@ -94,6 +94,18 @@ check( 'never a ticket order or the seed in the view', false === strpos( $fh_jso
 echo "3. strip(): core drops private keys at any depth, whatever a kind lets through\n";
 $fh_s = View::strip( array( 'a' => array( 'b' => array( 'who' => 'x', 'name' => 'y', 'email' => 'e' ), 'ip_hash' => 'h' ), 'by' => 'z', 'list' => array( array( 'set_aside_by' => 'q', 'ip' => '1' ) ) ) );
 check( 'by / who / set_aside_by / ip / ip_hash / email gone; the rest kept', array( 'a' => array( 'b' => array( 'name' => 'y' ) ), 'list' => array( array() ) ) === $fh_s, json_encode( $fh_s ) );
+$fh_pieces = array(
+	array(
+		'from' => 'GobyGal',
+		'gave' => '7Q',
+	),
+	array(
+		'from' => '',
+		'gave' => 'REEF',
+	),
+);
+check( 'seed pieces are stored as { from, gave } (never "who"): the givers\' names reach the public view', array( 'pieces' => $fh_pieces ) === View::strip( array( 'pieces' => $fh_pieces ) ) );
+check( '… View::PIECE_KEYS pins that shape', array( 'from', 'gave' ) === View::PIECE_KEYS && array() === array_intersect( View::PIECE_KEYS, View::PRIVATE_KEYS ) );
 
 echo "4. The default record_html() and forum_text()\n";
 $fh_kind = Registry::kinds()['fixture'];

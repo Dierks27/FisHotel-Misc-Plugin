@@ -56,7 +56,12 @@ final class Clock {
 	}
 
 	/**
-	 * 'Y-m-d H:i' (or 'Y-m-d' = midnight) in the shop's zone; null when it is not a real time.
+	 * 'Y-m-d H:i' in the shop's zone — also 'Y-m-d' (midnight), a
+	 * datetime-local value ('Y-m-dTH:i', with or without ':s'), and a
+	 * one-digit hour ('9:00'); null when it is not a real time (24:00,
+	 * 21:60, 2031-02-30 …). A time in the hour skipped when the clocks go
+	 * forward reads as the hour after; one in the hour repeated when they
+	 * go back reads as the first (daylight) one — PHP's own rule.
 	 *
 	 * @param string $ymd_hi Text.
 	 * @return \DateTimeImmutable|null
@@ -66,11 +71,11 @@ final class Clock {
 		if ( preg_match( '/^\d{4}-\d{2}-\d{2}$/', $s ) ) {
 			$s .= ' 00:00';
 		}
-		if ( ! preg_match( '/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}$/', $s ) ) {
+		if ( ! preg_match( '/^(\d{4}-\d{2}-\d{2})[ T](\d{1,2}):(\d{2})(?::(\d{2}))?$/', $s, $m ) ) {
 			return null;
 		}
-		$s = str_replace( 'T', ' ', $s );
-		$t = \DateTimeImmutable::createFromFormat( '!Y-m-d H:i', $s, self::zone() );
+		$s = sprintf( '%s %02d:%s:%s', $m[1], (int) $m[2], $m[3], isset( $m[4] ) && '' !== $m[4] ? $m[4] : '00' );
+		$t = \DateTimeImmutable::createFromFormat( '!Y-m-d H:i:s', $s, self::zone() );
 		$e = \DateTimeImmutable::getLastErrors();
 		if ( ! $t || ( is_array( $e ) && ( $e['warning_count'] || $e['error_count'] ) ) ) {
 			return null;
@@ -147,7 +152,8 @@ final class Clock {
 	 */
 	public static function is_utc_zero() {
 		$name = self::zone()->getName();
-		if ( in_array( $name, array( 'UTC', 'Etc/UTC', 'Etc/GMT', 'GMT', 'Etc/Universal', 'Universal', 'Etc/Zulu', 'Zulu', 'Z' ), true ) ) {
+		$utc = array( 'UTC', 'Etc/UTC', 'UCT', 'Etc/UCT', 'GMT', 'Etc/GMT', 'GMT0', 'Etc/GMT0', 'GMT+0', 'Etc/GMT+0', 'GMT-0', 'Etc/GMT-0', 'Greenwich', 'Etc/Greenwich', 'Universal', 'Etc/Universal', 'Zulu', 'Etc/Zulu', 'Z' );
+		if ( in_array( $name, $utc, true ) ) {
 			return true;
 		}
 		return (bool) preg_match( '/^[+-]00:00$/', $name );

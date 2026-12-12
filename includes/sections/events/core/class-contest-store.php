@@ -494,7 +494,11 @@ final class Contest_Store {
 		$in_raw  = self::raw( self::IN . $cid );
 		$rec_raw = self::raw( self::RECORD . $cid );
 		$state   = self::state_of( $c, $in_raw, self::raw( self::COMMIT . $cid ), $rec_raw, $ctx->now );
-		$res     = $k->act( $do, $c, $state, $input, $ctx );
+		try {
+			$res = $k->act( $do, $c, $state, $input, $ctx );
+		} catch ( \Throwable $e ) {
+			return self::answer( __( 'The contest could not do that; nothing was saved.', 'fishotel-misc-plugin' ) );
+		}
 		if ( ! is_array( $res ) ) {
 			return self::answer( __( 'The contest gave no answer; nothing was saved.', 'fishotel-misc-plugin' ) );
 		}
@@ -546,24 +550,30 @@ final class Contest_Store {
 			}
 			$changed = true;
 		}
+		$error = '';
 		if ( null !== $res['input'] ) {
 			if ( ! is_array( $res['input'] ) || ! self::swap( self::IN . $cid, $in_raw, $res['input'] ) ) {
-				return self::answer( $race );
+				$error = $changed
+					? __( 'The result was saved, but someone else saved this contest at the same moment, so the rest was not. Look again.', 'fishotel-misc-plugin' )
+					: $race;
 			}
 		}
 		if ( $changed ) {
+			// A record or record_update is stored: the lists and every cached page must follow it, whatever came after.
 			self::rebuild_summary( $cid );
 			if ( class_exists( '\FisHotel\Misc\Page_Purge' ) ) {
 				\FisHotel\Misc\Page_Purge::clear_all( true );
 			}
 		}
-		return self::answer( '', $res['notice'] );
+		return '' !== $error ? self::answer( $error ) : self::answer( '', $res['notice'] );
 	}
 
 	/* ---- the summary ------------------------------------------------------ */
 
 	/**
 	 * The record's bytes hashed by the database ('' when there is no record).
+	 * The stored summary keeps this same database hash (never PHP's md5()),
+	 * so the two compare equal whatever the column's character set is.
 	 *
 	 * @param string $cid Contest id.
 	 * @return string
@@ -586,7 +596,7 @@ final class Contest_Store {
 			'phase'       => is_array( $rec ) ? 'decided' : '',
 			'winners'     => is_array( $rec ) ? Record::current_winners( $rec ) : array(),
 			'decided'     => is_array( $rec ) ? (string) $rec['decided_at'] : '',
-			'record_hash' => null === $raw ? '' : md5( $raw ),
+			'record_hash' => null === $raw ? '' : self::record_hash( $cid ),
 		);
 		self::swap( self::SUM . $cid, self::raw( self::SUM . $cid ), $sum );
 		return $sum;

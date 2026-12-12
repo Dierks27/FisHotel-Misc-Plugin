@@ -73,7 +73,33 @@ foreach ( $fh_disk as $fh_what => $fh_dirs ) {
 }
 check( 'the fixtures are among them (so the checks below really run)', isset( $fh_found['kinds']['fixture'], $fh_found['styles']['fixture'], $fh_found['themes']['fixture'] ) );
 
-$fh_types = array( 'text', 'number', 'select', 'radio', 'textarea', 'date', 'datetime-local', 'checkbox', 'url' );
+$fh_types    = array( 'text', 'number', 'select', 'radio', 'textarea', 'date', 'datetime-local', 'checkbox', 'url', 'hidden' );
+$fh_reserved = array( 'todo', 'event', 'contest', 'do', 'payload', '_wpnonce', 'action' );
+check( 'Registry::FIELD_TYPES is this list (hidden included: a field the page fills, never shown)', $fh_types === Registry::FIELD_TYPES );
+
+/**
+ * Whether a list of fields keeps the rules: keyed by a field name (lower
+ * case, never one core posts itself), each with a label and a known type,
+ * options when it chooses, hidden_until as link text.
+ */
+function fh_fields_ok( $fields, array $types, array $reserved ) {
+	if ( ! is_array( $fields ) ) {
+		return false;
+	}
+	foreach ( $fields as $name => $f ) {
+		if ( ! is_string( $name ) || 1 !== preg_match( '/^[a-z][a-z0-9_]*$/', $name ) || in_array( $name, $reserved, true ) || ! is_array( $f ) || ! isset( $f['label'], $f['type'] ) || ! in_array( $f['type'], $types, true ) ) {
+			return false;
+		}
+		if ( in_array( $f['type'], array( 'select', 'radio' ), true ) && ( empty( $f['options'] ) || ! is_array( $f['options'] ) ) ) {
+			return false;
+		}
+		if ( isset( $f['hidden_until'] ) && ( ! is_string( $f['hidden_until'] ) || '' === $f['hidden_until'] ) ) {
+			return false;
+		}
+	}
+	return true;
+}
+check( 'the field rules refuse a field named payload, a list without names and an unknown type', ! fh_fields_ok( array( 'payload' => array( 'label' => 'x', 'type' => 'hidden' ) ), $fh_types, $fh_reserved ) && ! fh_fields_ok( array( array( 'label' => 'x', 'type' => 'text' ) ), $fh_types, $fh_reserved ) && ! fh_fields_ok( array( 'a' => array( 'label' => 'x', 'type' => 'colour' ) ), $fh_types, $fh_reserved ) && fh_fields_ok( array( 'a' => array( 'label' => 'x', 'type' => 'hidden' ) ), $fh_types, $fh_reserved ) );
 $fh_c     = array(
 	'id'           => 'c9',
 	'event'        => 'e9',
@@ -114,14 +140,7 @@ foreach ( $fh_found['kinds'] as $fh_id => $fh_k ) {
 	check( 'ranked_grows() is a bool', is_bool( $fh_k->ranked_grows() ) );
 	$fh_keys = constant( get_class( $fh_k ) . '::PUBLIC_PROOF_KEYS' );
 	check( 'PUBLIC_PROOF_KEYS: strings, with method, without by / who / e-mail / IP', is_array( $fh_keys ) && in_array( 'method', $fh_keys, true ) && array() === array_filter( $fh_keys, function ( $k ) { return ! is_string( $k ) || in_array( $k, array( 'by', 'who', 'set_aside_by', 'ip', 'ip_hash', 'email' ), true ); } ) );
-	$fh_ok = true;
-	foreach ( (array) $fh_k->fields() as $fh_name => $fh_f ) {
-		$fh_ok = $fh_ok && is_string( $fh_name ) && 1 === preg_match( '/^[a-z][a-z0-9_]*$/', $fh_name ) && is_array( $fh_f ) && isset( $fh_f['label'], $fh_f['type'] ) && in_array( $fh_f['type'], $fh_types, true )
-			&& ( ! in_array( $fh_f['type'], array( 'select', 'radio' ), true ) || ( ! empty( $fh_f['options'] ) && is_array( $fh_f['options'] ) ) )
-			&& ( ! isset( $fh_f['hidden_until'] ) || ( is_string( $fh_f['hidden_until'] ) && '' !== $fh_f['hidden_until'] ) )
-			&& ! in_array( $fh_name, array( 'todo', 'event', 'contest', 'do', 'payload', '_wpnonce', 'action' ), true );
-	}
-	check( 'every field: a known type, a label, options when it chooses, a name core does not use', $fh_ok, json_encode( $fh_k->fields() ) );
+	check( 'every field: a known type, a label, options when it chooses, a name core does not use', fh_fields_ok( $fh_k->fields(), $fh_types, $fh_reserved ), json_encode( $fh_k->fields() ) );
 	$fh_clean = $fh_k->clean( array(), array(), false );
 	check( 'clean() answers settings and errors', is_array( $fh_clean ) && array_key_exists( 'settings', $fh_clean ) && array_key_exists( 'errors', $fh_clean ) && is_array( $fh_clean['settings'] ) && is_array( $fh_clean['errors'] ) );
 	$fh_read = $fh_k->read_entries( "Line one\nLine two", array() );
@@ -146,18 +165,21 @@ foreach ( $fh_found['kinds'] as $fh_id => $fh_k ) {
 		$fh_acts = $fh_k->actions( $fh_c, $fh_st, $fh_ctx );
 		$fh_ok   = is_array( $fh_acts );
 		foreach ( (array) $fh_acts as $fh_a ) {
-			$fh_ok = $fh_ok && is_array( $fh_a ) && isset( $fh_a['do'], $fh_a['label'] ) && 1 === preg_match( '/^[a-z][a-z0-9_]*$/', $fh_a['do'] ) && '' !== trim( (string) $fh_a['label'] );
-			foreach ( (array) ( $fh_a['fields'] ?? array() ) as $fh_f ) {
-				$fh_ok = $fh_ok && is_array( $fh_f ) && isset( $fh_f['type'] ) && in_array( $fh_f['type'], $fh_types, true );
-			}
+			$fh_ok = $fh_ok && is_array( $fh_a ) && isset( $fh_a['do'], $fh_a['label'] ) && 1 === preg_match( '/^[a-z][a-z0-9_]*$/', $fh_a['do'] ) && '' !== trim( (string) $fh_a['label'] )
+				&& fh_fields_ok( $fh_a['fields'] ?? array(), $fh_types, $fh_reserved );
 		}
-		check( "actions() in $fh_ph: each has do, label, known field types", $fh_ok, json_encode( $fh_acts ) );
+		check( "actions() in $fh_ph: each has do and label; its fields keyed by name, with the rules of fields() (no payload: core posts that)", $fh_ok, json_encode( $fh_acts ) );
 	}
 
 	$fh_rec = Record::make( 'c9', $fh_id, array( '<b>BoldBo</b>', 'SumpThing', 'person@example.test' ), array_merge( $fh_sample, array( 'method' => 'contract' ) ), array( 'people' => 3, 'entries' => 3 ), '2031-01-08T15:00:00Z', 'Secret Presser <owner@shop.test>' );
 	$fh_rec = Record::set_aside( $fh_rec, 'Did not answer', '2031-01-09T15:00:00Z', 'Secret Presser', $fh_k->ranked_grows() ? 'SumpThing' : null )['record'];
 	$fh_dec = array( 'input' => array(), 'commit' => array( 'seed' => $fh_secret_seed, 'who' => 'Secret Presser' ), 'record' => $fh_rec, 'phase' => 'decided' );
 	$fh_v   = View::build( $fh_c, $fh_e, $fh_dec, $fh_now );
+	$fh_ok  = is_array( $fh_k->actions( $fh_c, $fh_dec, $fh_ctx ) );
+	foreach ( (array) $fh_k->actions( $fh_c, $fh_dec, $fh_ctx ) as $fh_a ) {
+		$fh_ok = $fh_ok && is_array( $fh_a ) && isset( $fh_a['do'], $fh_a['label'] ) && fh_fields_ok( $fh_a['fields'] ?? array(), $fh_types, $fh_reserved );
+	}
+	check( 'actions() in decided: well formed too', $fh_ok );
 	$fh_deep = fh_keys_deep( $fh_v );
 	check( 'the view of a record: no by / who / set_aside_by / ip / ip_hash / email key at any depth', array() === array_intersect( array( 'by', 'who', 'set_aside_by', 'ip', 'ip_hash', 'email' ), $fh_deep ) );
 	check( '… nobody who pressed, no owner e-mail', false === strpos( json_encode( $fh_v ), 'Secret Presser' ) && false === strpos( json_encode( $fh_v ), 'owner@shop.test' ) );

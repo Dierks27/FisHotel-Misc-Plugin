@@ -181,10 +181,18 @@ themselves (`tests/modules-test.php`, `tests/modules.test.js`).
 | `styles/<id>/` | `style.json` (`id`, `label`, `fits`, `js`, `css`), `style.js` (`FHEStage.register( '<id>', { play, still } )`), `style.css` (every rule under `.fhe-style-<id>`), `tests/`, `README.md` | `core/js/stage.js` |
 | `themes/<id>/` | `theme.json` (`id`, `label`, `places`, `pairs`), `theme.css` (under `.fhe-theme-<id>`, sets core's `--fhe-*` variables), optional `theme.js`, `art.js`, `dress/<style>.css`, `tests/`, `README.md` | ARCHITECTURE §6 |
 
-`<id>` is lower-case letters, digits and dashes; `<Ns>` is its dash parts
-with a capital first letter joined by `_` (`top-score` → `Top_Score`). A
-folder that breaks a rule is skipped and named (`Core\Registry::skipped()`),
-and `tests/contract-test.php` / `contract.test.js` fail on it.
+`<id>` is lower-case letters and digits, parts joined by single dashes,
+starting with a letter (`top-score`; never `a-` or `a--b`); `<Ns>` is its
+dash parts with a capital first letter joined by `_` (`top-score` →
+`Top_Score`). A folder that breaks a rule is skipped and named
+(`Core\Registry::skipped()`), and `tests/contract-test.php` /
+`contract.test.js` fail on it; so is a kind whose `id()`, `label()`,
+`shows()` or `ranked_grows()` throws, and a kind whose `boot()` throws is
+no longer offered. A kind's folder and address: `Registry::kind_dir( $id )`
+/ `kind_url( $id )` (its `assets()` files are relative to them). A kind's
+own test gets the kind from `Registry::kinds()['<id>']` after requiring
+`tests/core-fixtures.php` (requiring its `kind.php` first is fine, never
+twice).
 
 **How a result is written.** Every new row goes through
 `Core\Contest_Store` and its three primitives — `raw()` (past every
@@ -202,11 +210,22 @@ owner's `fishotel_events_settings`.
 
 **What a page gets.** Only `Core\View::build()`: `result` is null until
 the record exists, proof keeps the kind's `PUBLIC_PROOF_KEYS`, and `by`,
-`who`, `set_aside_by`, `ip`, `ip_hash`, `email` are dropped at any depth.
+`who`, `set_aside_by`, `ip`, `ip_hash`, `email` are dropped at any depth
+(so a drawing's seed pieces are `{ from, gave }`, `View::PIECE_KEYS`).
+
+**Who asks.** `Core\Ctx::$source` is `'screen'` when the owner pressed a
+button (`Ctx::live()`) and `'core'` when the site runs an action itself
+(`Ctx::live( 'core' )`); a kind refuses a site-only action from the screen.
 
 **Phases** (`Contest_Store::phase()`), in the shop's zone (`Core\Clock`):
 upcoming before `from` 00:00, open until `closes_at`, closed, started (a
-commit, no record), decided (a record).
+commit, no record), decided (a record). A `closes_at` that `Clock::at()`
+cannot read counts as closed, so the screen stores one only after
+`Clock::at()` reads it (`Y-m-d H:i`; a `datetime-local` value with or
+without seconds is read too). A closing time in the hour skipped when the
+clocks go forward reads as the hour after, and one in the hour repeated
+when they go back as the first of the two: harmless for the 9 PM
+closings, worth knowing for a closing between 1 and 3 AM.
 
 **Stand-down.** While the old plugin is loaded nothing of this registers:
 no folder is looked for, no kind's `boot()` runs

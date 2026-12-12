@@ -5,7 +5,10 @@
  * must never show before the record), records the first name (or a typed
  * one), and picks another by position. A few test-only actions prove how
  * core writes: all_at_once (commit, record and input in one answer),
- * error_only, record_empty and bad_update.
+ * error_only, record_empty, bad_update, record_as (a record naming
+ * another contest / kind) and core_only (refused unless core runs it,
+ * Ctx::$source 'core'). A test may set $GLOBALS['fhe_fixture_during_act']
+ * to a callable run at the start of act() (another writer, a throw).
  *
  * It is found only when a test adds tests/fixtures/ to the module search
  * (filter fishotel_events_module_dirs); the site never sees it.
@@ -136,9 +139,13 @@ class Kind extends Core\Kind_Base {
 				'do'     => 'save_entries',
 				'label'  => 'Save the list',
 				'fields' => array(
-					'entries' => array(
+					'entries'       => array(
 						'label' => 'The list',
 						'type'  => 'textarea',
+					),
+					'browser_check' => array(
+						'label' => 'Filled by the page',
+						'type'  => 'hidden',
 					),
 				),
 			);
@@ -169,6 +176,9 @@ class Kind extends Core\Kind_Base {
 	/** @inheritDoc */
 	public function act( $do, array $c, array $state, array $input, Core\Ctx $ctx ) {
 		$GLOBALS['fhe_fixture_seen_phase'] = $state['phase'];
+		if ( isset( $GLOBALS['fhe_fixture_during_act'] ) && is_callable( $GLOBALS['fhe_fixture_during_act'] ) ) {
+			call_user_func( $GLOBALS['fhe_fixture_during_act'], $do, $c, $ctx );
+		}
 		$at                                = Clock::utc( $ctx->now );
 		$in                                = (array) $state['input'];
 		$names                             = array_values( array_filter( array_map( 'trim', preg_split( '/\r\n|\r|\n/', (string) ( $in['entries_text'] ?? '' ) ) ), 'strlen' ) );
@@ -221,6 +231,17 @@ class Kind extends Core\Kind_Base {
 				);
 			case 'record_empty':
 				return array( 'record' => $record( array() ) );
+			case 'record_as':
+				$r            = $record( $names ? $names : array( 'GobyGal' ) );
+				$r['contest'] = (string) ( $input['cid'] ?? $r['contest'] );
+				$r['kind']    = (string) ( $input['kid'] ?? $r['kind'] );
+				return array( 'record' => $r );
+			case 'core_only':
+				if ( 'core' !== $ctx->source ) {
+					return array( 'error' => 'Only the site does that by itself.' );
+				}
+				$in['core_ran'] = $at;
+				return array( 'input' => $in );
 			case 'bad_update':
 				$r                      = (array) $state['record'];
 				$r['ranked'][0]['name'] = 'Someone else';

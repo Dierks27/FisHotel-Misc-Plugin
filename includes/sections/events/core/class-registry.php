@@ -43,7 +43,15 @@ final class Registry {
 	 *
 	 * @var string[]
 	 */
-	const FIELD_TYPES = array( 'text', 'number', 'select', 'radio', 'textarea', 'date', 'datetime-local', 'checkbox', 'url' );
+	const FIELD_TYPES = array( 'text', 'number', 'select', 'radio', 'textarea', 'date', 'datetime-local', 'checkbox', 'url', 'hidden' );
+
+	/**
+	 * A folder name (= id): lower-case letters and digits, parts joined by
+	 * single dashes, starting with a letter ('top-score'; never 'a-' or 'a--b').
+	 *
+	 * @var string
+	 */
+	const ID_RULE = '/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/';
 
 	/**
 	 * The namespace kinds live under.
@@ -58,6 +66,37 @@ final class Registry {
 	 * @var array|null
 	 */
 	private static $kinds = null;
+
+	/**
+	 * The folder of each kind found: id => [ dir, url ].
+	 *
+	 * @var array
+	 */
+	private static $kind_dirs = array();
+
+	/**
+	 * Kinds whose boot() threw: id => reason. Kept across reset(): the
+	 * object (and whatever hooks it added) stays for the request.
+	 *
+	 * @var array
+	 */
+	private static $boot_failed = array();
+
+	/**
+	 * The kind.php of each kind whose boot() threw (id => file), so only that
+	 * folder is held back, not a later one with the same id.
+	 *
+	 * @var array
+	 */
+	private static $kind_dirs_failed = array();
+
+	/**
+	 * Kind objects whose boot() ran (spl_object_hash => true), so no kind
+	 * boots twice in a request.
+	 *
+	 * @var array
+	 */
+	private static $boot_done = array();
 
 	/**
 	 * Found this request.
@@ -96,10 +135,35 @@ final class Registry {
 	private static $booted = false;
 
 	/**
+	 * The folder a kind was found in ('' when it is not found): its
+	 * assets() files are relative to it.
+	 *
+	 * @param string $id Kind id.
+	 * @return string Folder ending in '/'.
+	 */
+	public static function kind_dir( $id ) {
+		self::kinds();
+		return isset( self::$kind_dirs[ $id ] ) ? self::$kind_dirs[ $id ][0] : '';
+	}
+
+	/**
+	 * The web address of a kind's folder, ending in '/' ('' when it is not
+	 * found or lies outside the plugin): enqueue kind_url( $id ) . 'js/admin.js'.
+	 *
+	 * @param string $id Kind id.
+	 * @return string
+	 */
+	public static function kind_url( $id ) {
+		self::kinds();
+		return isset( self::$kind_dirs[ $id ] ) ? self::$kind_dirs[ $id ][1] : '';
+	}
+
+	/**
 	 * Forget what was found (tests; a later call looks again).
 	 */
 	public static function reset() {
-		self::$kinds   = null;
+		self::$kinds     = null;
+		self::$kind_dirs = array();
 		self::$styles  = null;
 		self::$themes  = null;
 		self::$skipped = array();
@@ -197,8 +261,8 @@ final class Registry {
 			$key              = 'kinds/' . $id;
 			$file             = $dir . 'kind.php';
 			$class            = self::KINDS_NS . self::ns_for( $id ) . '\\Kind';
-			if ( ! preg_match( '/^[a-z][a-z0-9-]*$/', $id ) ) {
-				self::skip( $key, __( 'The folder name must be lower-case letters, digits and dashes, starting with a letter.', 'fishotel-misc-plugin' ) );
+			if ( ! preg_match( self::ID_RULE, $id ) ) {
+				self::skip( $key, __( 'The folder name must be lower-case letters and digits, starting with a letter, with single dashes between parts.', 'fishotel-misc-plugin' ) );
 				continue;
 			}
 			if ( ! is_file( $file ) ) {
@@ -209,18 +273,33 @@ final class Registry {
 				self::skip( $key, __( 'Another folder already has this name; only the first one is used.', 'fishotel-misc-plugin' ) );
 				continue;
 			}
+			if ( isset( self::$boot_failed[ $id ] ) && isset( self::$kind_dirs_failed[ $id ] ) && self::$kind_dirs_failed[ $id ] === $file ) {
+				self::skip( $key, self::$boot_failed[ $id ] );
+				continue;
+			}
 			if ( ! array_key_exists( $file, self::$loaded ) ) {
 				if ( class_exists( $class, false ) ) {
-					self::skip( $key, __( 'Another folder already has this name; only the first one is used.', 'fishotel-misc-plugin' ) );
-					continue;
-				}
-				try {
-					self::$loaded[ $file ] = self::load_file( $file );
-				} catch ( \Throwable $e ) {
-					self::$loaded[ $file ] = null;
-					/* translators: %d: line number */
-					self::skip( $key, sprintf( __( 'Its kind.php has an error on line %d, so it was not loaded.', 'fishotel-misc-plugin' ), $e->getLine() ) );
-					continue;
+					// Its own test may have required this very kind.php first: use that class. A class of
+					// this name from any other file is another folder's (or another plugin's): skipped.
+					$from = ( new \ReflectionClass( $class ) )->getFileName();
+					if ( false === $from || realpath( $from ) !== realpath( $file ) ) {
+						self::skip( $key, __( 'Another folder already has this name; only the first one is used.', 'fishotel-misc-plugin' ) );
+						continue;
+					}
+					try {
+						self::$loaded[ $file ] = new $class();
+					} catch ( \Throwable $e ) {
+						self::$loaded[ $file ] = null;
+					}
+				} else {
+					try {
+						self::$loaded[ $file ] = self::load_file( $file );
+					} catch ( \Throwable $e ) {
+						self::$loaded[ $file ] = null;
+						/* translators: %d: line number */
+						self::skip( $key, sprintf( __( 'Its kind.php has an error on line %d, so it was not loaded.', 'fishotel-misc-plugin' ), $e->getLine() ) );
+						continue;
+					}
 				}
 			}
 			$obj = self::$loaded[ $file ];
@@ -233,22 +312,47 @@ final class Registry {
 				self::skip( $key, sprintf( __( 'Its class must be %s.', 'fishotel-misc-plugin' ), $class ) );
 				continue;
 			}
-			if ( $obj->id() !== $id ) {
-				self::skip( $key, __( 'Its id() must be the folder name.', 'fishotel-misc-plugin' ) );
+			$why = self::kind_problem( $obj, $id );
+			if ( '' !== $why ) {
+				self::skip( $key, $why );
 				continue;
 			}
-			if ( ! is_string( $obj->label() ) || '' === trim( $obj->label() ) ) {
-				self::skip( $key, __( 'Its label() is empty.', 'fishotel-misc-plugin' ) );
-				continue;
-			}
-			if ( ! in_array( $obj->shows(), self::SHOWS, true ) ) {
-				self::skip( $key, __( 'Its shows() must be names, guesses or scores.', 'fishotel-misc-plugin' ) );
-				continue;
-			}
-			$out[ $id ] = $obj;
+			$out[ $id ]              = $obj;
+			self::$kind_dirs[ $id ] = array( $dir, self::url_for( $dir ) );
 		}
 		self::$kinds = $out;
 		return $out;
+	}
+
+	/**
+	 * What is wrong with a loaded kind's manifest ('' when nothing): its
+	 * id(), label(), shows() and ranked_grows() are asked inside a catch, so
+	 * a kind that throws is skipped instead of taking every page down.
+	 *
+	 * @param Kind   $obj Kind.
+	 * @param string $id  Folder name.
+	 * @return string
+	 */
+	private static function kind_problem( Kind $obj, $id ) {
+		try {
+			if ( $obj->id() !== $id ) {
+				return __( 'Its id() must be the folder name.', 'fishotel-misc-plugin' );
+			}
+			$label = $obj->label();
+			if ( ! is_string( $label ) || '' === trim( $label ) ) {
+				return __( 'Its label() is empty.', 'fishotel-misc-plugin' );
+			}
+			if ( ! in_array( $obj->shows(), self::SHOWS, true ) ) {
+				return __( 'Its shows() must be names, guesses or scores.', 'fishotel-misc-plugin' );
+			}
+			if ( ! is_bool( $obj->ranked_grows() ) ) {
+				return __( 'Its ranked_grows() must be true or false.', 'fishotel-misc-plugin' );
+			}
+		} catch ( \Throwable $e ) {
+			/* translators: %d: line number */
+			return sprintf( __( 'Asking it its name stopped with an error on line %d, so it was not loaded.', 'fishotel-misc-plugin' ), $e->getLine() );
+		}
+		return '';
 	}
 
 	/**
@@ -279,8 +383,8 @@ final class Registry {
 		foreach ( self::folders( 'styles' ) as $f ) {
 			list( $id, $dir ) = $f;
 			$key              = 'styles/' . $id;
-			if ( ! preg_match( '/^[a-z][a-z0-9-]*$/', $id ) ) {
-				self::skip( $key, __( 'The folder name must be lower-case letters, digits and dashes, starting with a letter.', 'fishotel-misc-plugin' ) );
+			if ( ! preg_match( self::ID_RULE, $id ) ) {
+				self::skip( $key, __( 'The folder name must be lower-case letters and digits, starting with a letter, with single dashes between parts.', 'fishotel-misc-plugin' ) );
 				continue;
 			}
 			if ( 'plain' === $id ) {
@@ -350,8 +454,8 @@ final class Registry {
 		foreach ( self::folders( 'themes' ) as $f ) {
 			list( $id, $dir ) = $f;
 			$key              = 'themes/' . $id;
-			if ( ! preg_match( '/^[a-z][a-z0-9-]*$/', $id ) ) {
-				self::skip( $key, __( 'The folder name must be lower-case letters, digits and dashes, starting with a letter.', 'fishotel-misc-plugin' ) );
+			if ( ! preg_match( self::ID_RULE, $id ) ) {
+				self::skip( $key, __( 'The folder name must be lower-case letters and digits, starting with a letter, with single dashes between parts.', 'fishotel-misc-plugin' ) );
 				continue;
 			}
 			if ( isset( $out[ $id ] ) ) {
@@ -434,18 +538,26 @@ final class Registry {
 	 * in skipped() and the others still boot.
 	 */
 	public static function boot_kinds() {
-		static $done = false;
-		if ( $done ) {
-			return;
-		}
-		$done = true;
+		$failed = false;
 		foreach ( self::kinds() as $id => $k ) {
+			$h = spl_object_hash( $k );
+			if ( isset( self::$boot_done[ $h ] ) ) {
+				continue;
+			}
+			self::$boot_done[ $h ] = true;
 			try {
 				$k->boot();
 			} catch ( \Throwable $e ) {
 				/* translators: %d: line number */
-				self::skip( 'kinds/' . $id, sprintf( __( 'Its boot() stopped with an error on line %d.', 'fishotel-misc-plugin' ), $e->getLine() ) );
+				self::$boot_failed[ $id ]      = sprintf( __( 'Its boot() stopped with an error on line %d, so it is not offered.', 'fishotel-misc-plugin' ), $e->getLine() );
+				self::$kind_dirs_failed[ $id ] = self::$kind_dirs[ $id ][0] . 'kind.php';
+				self::skip( 'kinds/' . $id, self::$boot_failed[ $id ] );
+				$failed = true;
 			}
+		}
+		if ( $failed ) {
+			// A kind whose boot() failed is no longer offered (its hooks may be half added).
+			self::$kinds = array_diff_key( self::$kinds, self::$boot_failed );
 		}
 	}
 

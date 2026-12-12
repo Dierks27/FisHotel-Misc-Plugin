@@ -252,4 +252,89 @@ check( '"list" and "contest" are reserved', 'fhe_slug_taken' === Catalog::add_dr
 check( 'an event\'s web address word cannot be a new drawing', 'fhe_slug_taken' === Catalog::add_drawing( 'X', 'Y', 'winter-fun' )['error'] );
 check( 'any other word still can', '' === Catalog::add_drawing( 'X', 'Y', 'spring-thing' )['error'] );
 
+echo "11. What the review found\n";
+$fh_c6 = fh_add_contest( array( 'title' => 'Record as' ) );
+Contest_Store::run_act( $fh_c6, 'save_entries', array( 'entries' => "GobyGal\nSumpThing" ), $fh_ctx );
+$fh_a = Contest_Store::run_act( $fh_c6, 'record_as', array( 'cid' => 'c999' ), $fh_ctx );
+check( 'a record naming another contest: refused, nothing written', '' !== $fh_a['error'] && null === Contest_Store::raw( 'fishotel_events_record_' . $fh_c6 ), $fh_a['error'] );
+$fh_a = Contest_Store::run_act( $fh_c6, 'record_as', array( 'kid' => 'byhand' ), $fh_ctx );
+check( 'a record naming another kind: refused, nothing written', '' !== $fh_a['error'] && null === Contest_Store::raw( 'fishotel_events_record_' . $fh_c6 ), $fh_a['error'] );
+check( '… its own contest and kind: written', '' === Contest_Store::run_act( $fh_c6, 'record_as', array(), $fh_ctx )['error'] && null !== Contest_Store::raw( 'fishotel_events_record_' . $fh_c6 ) );
+
+// Another writer changes the input row while the kind works (a host without GET_LOCK).
+$fh_c7 = fh_add_contest( array( 'title' => 'Race' ) );
+Contest_Store::run_act( $fh_c7, 'save_entries', array( 'entries' => 'GobyGal' ), $fh_ctx );
+$GLOBALS['fh_lock_answer']          = null;
+$GLOBALS['fhe_fixture_during_act'] = function () use ( $fh_c7 ) {
+	Contest_Store::swap( 'fishotel_events_in_' . $fh_c7, Contest_Store::raw( 'fishotel_events_in_' . $fh_c7 ), array( 'entries_text' => 'Other writer' ) );
+};
+$fh_a = Contest_Store::run_act( $fh_c7, 'save_entries', array( 'entries' => 'Mine' ), $fh_ctx );
+check( 'the input changed by someone else meanwhile: refused (compared with the text read before act())', '' !== $fh_a['error'] && 'Other writer' === Contest_Store::read( 'fishotel_events_in_' . $fh_c7 )['entries_text'], json_encode( $fh_a ) );
+
+// A record written, then the input write lost to the other writer: the purge and the summary still happen.
+$fh_c8                = fh_add_contest( array( 'title' => 'Race two' ) );
+Contest_Store::run_act( $fh_c8, 'save_entries', array( 'entries' => "GobyGal\nSumpThing" ), $fh_ctx );
+$GLOBALS['fh_purges'] = array();
+$GLOBALS['fhe_fixture_during_act'] = function () use ( $fh_c8 ) {
+	Contest_Store::swap( 'fishotel_events_in_' . $fh_c8, Contest_Store::raw( 'fishotel_events_in_' . $fh_c8 ), array( 'entries_text' => "GobyGal\nOther writer" ) );
+};
+$fh_a = Contest_Store::run_act( $fh_c8, 'all_at_once', array(), $fh_ctx );
+unset( $GLOBALS['fhe_fixture_during_act'] );
+$GLOBALS['fh_lock_answer'] = '1';
+check( '… the record is kept and the answer says the result was saved', null !== Contest_Store::raw( 'fishotel_events_record_' . $fh_c8 ) && false !== strpos( $fh_a['error'], 'result was saved' ), json_encode( $fh_a ) );
+check( '… the page cache was purged and the summary written all the same', array( true ) === $GLOBALS['fh_purges'] && null !== Contest_Store::raw( 'fishotel_events_sum_' . $fh_c8 ) );
+
+// A kind that throws: a sentence, not a fatal error, and the lock given back.
+$fh_c9                             = fh_add_contest( array( 'title' => 'Throws' ) );
+$GLOBALS['fhe_fixture_during_act'] = function () {
+	throw new RuntimeException( 'kind broke' );
+};
+$wpdb->queries = array();
+$fh_a          = null;
+try {
+	$fh_a = Contest_Store::run_act( $fh_c9, 'save_entries', array( 'entries' => 'A' ), $fh_ctx );
+} catch ( \Throwable $e ) {
+	$fh_a = array( 'error' => 'THREW: ' . $e->getMessage() );
+}
+unset( $GLOBALS['fhe_fixture_during_act'] );
+check( 'an error inside the kind\'s act(): answered in words, nothing written', is_array( $fh_a ) && 'The contest could not do that; nothing was saved.' === $fh_a['error'] && null === Contest_Store::raw( 'fishotel_events_in_' . $fh_c9 ), json_encode( $fh_a ) );
+check( '… and the lock given back', false !== strpos( implode( "\n", $wpdb->queries ), 'RELEASE_LOCK' ) );
+
+echo "12. Who runs an action: the owner's screen or the site itself (Ctx::\$source)\n";
+check( 'a Ctx made with three arguments is the screen\'s', 'screen' === $fh_ctx->source );
+$fh_core = new Ctx( Clock::at( '2031-01-08 09:00' ), '', function ( $a, $b ) { return $a; }, 'core' );
+check( '… a fourth argument "core" is the site\'s; anything else is the screen\'s', 'core' === $fh_core->source && 'screen' === ( new Ctx( Clock::at( '2031-01-08 09:00' ), '', 'random_int', 'robot' ) )->source );
+check( 'Ctx::live() is the screen\'s, Ctx::live( "core" ) the site\'s', 'screen' === Ctx::live()->source && 'core' === Ctx::live( 'core' )->source );
+$fh_c10 = fh_add_contest( array( 'title' => 'Core only' ) );
+check( 'an action only the site may run: refused from the screen', 'Only the site does that by itself.' === Contest_Store::run_act( $fh_c10, 'core_only', array(), $fh_ctx )['error'] && null === Contest_Store::raw( 'fishotel_events_in_' . $fh_c10 ) );
+check( '… done when the site runs it', '' === Contest_Store::run_act( $fh_c10, 'core_only', array(), $fh_core )['error'] && null !== Contest_Store::raw( 'fishotel_events_in_' . $fh_c10 ) );
+
+echo "13. Locks, ids and the summary\n";
+$fh_open = array( 'commit' => null, 'record' => null, 'phase' => 'closed' );
+check( 'a truth of 0 locks (a real answer), so does "0"', '' !== Contest_Store::locked( $fh_open + array( 'input' => array( 'truth' => 0 ) ), $fh_k ) && '' !== Contest_Store::locked( $fh_open + array( 'input' => array( 'truth' => '0' ) ), $fh_k ) );
+check( '… an empty truth does not', '' === Contest_Store::locked( $fh_open + array( 'input' => array( 'truth' => '' ) ), $fh_k ) );
+$fh_d = array(
+	'v'        => 1,
+	'next_e'   => 1,
+	'next_c'   => 2,
+	'events'   => array( 'e1' => array() ),
+	'contests' => array(
+		'c2' => array(),
+		'c3' => array(),
+	),
+);
+check( 'take_id() never gives an id already in use (a hand-edited row)', 'c4' === Contest_Store::take_id( $fh_d, 'c' ) && 5 === $fh_d['next_c'] && 'e2' === Contest_Store::take_id( $fh_d, 'e' ) && 3 === $fh_d['next_e'] );
+// A database whose MD5 of the record is not PHP's (column and connection character sets differ).
+$GLOBALS['fh_sql_md5'] = function ( $s ) {
+	return md5( 'latin1:' . $s );
+};
+Contest_Store::summary( $fh_cid );
+$wpdb->queries = array();
+Contest_Store::summary( $fh_cid );
+Contest_Store::summary( $fh_cid );
+$fh_reads = preg_grep( "/^SELECT option_value FROM wp_options WHERE option_name = 'fishotel_events_record_/", $wpdb->queries );
+unset( $GLOBALS['fh_sql_md5'] );
+check( 'where the database hashes the record differently from PHP, a list read does not rebuild the summary every time (the record is not read)', array() === $fh_reads, json_encode( array_values( $fh_reads ) ) );
+check( '… and still follows the record', array( 'SumpThing' ) === Contest_Store::summary( $fh_cid )['winners'] );
+
 fh_finish();

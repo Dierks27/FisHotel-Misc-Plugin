@@ -29,6 +29,16 @@ final class View {
 	const PRIVATE_KEYS = array( 'by', 'who', 'set_aside_by', 'ip', 'ip_hash', 'email' );
 
 	/**
+	 * The keys of one seed piece in a drawing's commit and proof:
+	 * [ { from: the member who gave it ('' for a typed seed), gave: what
+	 * they gave } ]. Never 'who' — that key is private at any depth, and
+	 * the givers' names are shown on the record.
+	 *
+	 * @var string[]
+	 */
+	const PIECE_KEYS = array( 'from', 'gave' );
+
+	/**
 	 * Drop PRIVATE_KEYS at any depth.
 	 *
 	 * @param mixed $a Value.

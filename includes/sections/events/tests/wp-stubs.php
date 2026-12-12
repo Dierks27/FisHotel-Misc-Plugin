@@ -94,7 +94,15 @@ class Fh_Wpdb {
 		$this->pdo = new PDO( 'sqlite::memory:' );
 		$this->pdo->setAttribute( PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION );
 		$this->pdo->exec( 'CREATE TABLE wp_options (option_id INTEGER PRIMARY KEY AUTOINCREMENT, option_name TEXT UNIQUE, option_value TEXT, autoload TEXT)' );
-		$this->pdo->sqliteCreateFunction( 'MD5', 'md5', 1 );
+		// SQL MD5(): PHP's md5(), unless a test sets $GLOBALS['fh_sql_md5'] (a callable) to stand for a
+		// database whose column and connection character sets differ (its MD5 of a text is not PHP's).
+		$this->pdo->sqliteCreateFunction(
+			'MD5',
+			function ( $s ) {
+				return isset( $GLOBALS['fh_sql_md5'] ) && is_callable( $GLOBALS['fh_sql_md5'] ) ? call_user_func( $GLOBALS['fh_sql_md5'], $s ) : md5( (string) $s );
+			},
+			1
+		);
 	}
 	public function create_scores_table() {
 		$this->pdo->exec( 'CREATE TABLE wp_fhe_scores (id INTEGER PRIMARY KEY AUTOINCREMENT, event TEXT NOT NULL, name TEXT NOT NULL, score INTEGER NOT NULL DEFAULT 0, ip_hash TEXT NOT NULL DEFAULT \'\', created TEXT NOT NULL)' );

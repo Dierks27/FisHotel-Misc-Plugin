@@ -135,6 +135,60 @@ foreach ( array( 'no-css', 'bad-place', 'bad-pairs', 'pairs-not-vars', 'bad-json
 }
 check( 'the reasons are plain sentences', false === strpos( implode( ' ', $fh_x ), 'Exception' ) && false === strpos( implode( ' ', $fh_x ), 'Stack' ) );
 
+echo "5. What the review found\n";
+check( 'kind_dir() / kind_url(): the folder and address a kind was found in (its assets() are relative to it)', __DIR__ . '/fixtures/kinds/fixture/' === Registry::kind_dir( 'fixture' ) && FISHOTEL_MISC_URL . 'includes/sections/events/tests/fixtures/kinds/fixture/' === Registry::kind_url( 'fixture' ) );
+check( '… a kind outside the plugin: its folder, no address; an unknown kind: empty', $fh_tmp . 'kinds/good-two/' === Registry::kind_dir( 'good-two' ) && '' === Registry::kind_url( 'good-two' ) && '' === Registry::kind_dir( 'nope' ) && '' === Registry::kind_url( 'nope' ) );
+foreach ( array( 'label' => 'label', 'shows' => 'shows', 'ranked' => 'ranked_grows' ) as $fh_n => $fh_m ) {
+	$fh_put( 'kinds/throws-' . $fh_n . '/kind.php', $fh_kind( 'Throws_' . ucfirst( $fh_n ), 'throws-' . $fh_n, "\tpublic function $fh_m() { throw new \\RuntimeException( 'no' ); }\n" ) );
+}
+$fh_put( 'kinds/throws-id/kind.php', str_replace( "return 'throws-id';", "throw new \\RuntimeException( 'no' );", $fh_kind( 'Throws_Id', 'throws-id' ) ) );
+$fh_put( 'kinds/boot-throws/kind.php', $fh_kind( 'Boot_Throws', 'boot-throws', "\tpublic function boot() { throw new \\RuntimeException( 'no' ); }\n" ) );
+$fh_put( 'kinds/trail-/kind.php', $fh_kind( 'Trail_', 'trail-' ) );
+$fh_put( 'kinds/two--dashes/kind.php', $fh_kind( 'Two__Dashes', 'two--dashes' ) );
+$fh_put( 'kinds/evald/kind.php', $fh_kind( 'Evald', 'evald' ) );
+eval( 'namespace FisHotel\\Misc\\Sections\\Events\\Kinds\\Evald; class Kind extends \\FisHotel\\Misc\\Sections\\Events\\Kinds\\Fixture\\Kind { public function id() { return "evald"; } }' );
+$fh_put( 'kinds/pre-loaded/kind.php', $fh_kind( 'Pre_Loaded', 'pre-loaded' ) );
+$fh_pre = require $fh_tmp . 'kinds/pre-loaded/kind.php'; // what a kind's own test may do first
+$fh_put( 'themes/fixture/theme.json', $fh_theme( 'fixture' ) );
+$fh_put( 'themes/fixture/theme.css', '.fhe-theme-fixture { --fhe-text: #000; --fhe-bg: #fff; }' );
+$fh_put( 'themes/end-/theme.json', $fh_theme( 'end-' ) );
+$fh_put( 'themes/end-/theme.css', '.fhe-theme-end- { --fhe-text: #000; --fhe-bg: #fff; }' );
+$fh_put( 'styles/b--c/style.json', $fh_style( 'b--c' ) );
+$fh_put( 'styles/b--c/style.js', '// x' );
+Registry::reset();
+$fh_k = null;
+$fh_e = '';
+try {
+	$fh_k = Registry::kinds();
+	$fh_x = Registry::skipped();
+} catch ( \Throwable $e ) {
+	$fh_e = $e->getMessage();
+}
+check( 'a kind whose id(), label(), shows() or ranked_grows() throws does not take the registry (and so every page) down', '' === $fh_e && is_array( $fh_k ), $fh_e );
+foreach ( array( 'label', 'id', 'shows', 'ranked' ) as $fh_n ) {
+	check( '… kinds/throws-' . $fh_n . ': skipped, with a reason', is_array( $fh_k ) && ! isset( $fh_k[ 'throws-' . $fh_n ] ) && ! empty( $fh_x[ 'kinds/throws-' . $fh_n ] ) );
+}
+check( '… the others still found', is_array( $fh_k ) && isset( $fh_k['fixture'], $fh_k['good-two'] ) );
+check( 'a kind.php its own test required first: the registry uses it (not "another folder has this name")', is_array( $fh_k ) && isset( $fh_k['pre-loaded'] ) && $fh_pre instanceof Kind && empty( $fh_x['kinds/pre-loaded'] ), json_encode( $fh_x['kinds/pre-loaded'] ?? '' ) );
+check( '… a class of that name declared elsewhere is still refused', is_array( $fh_k ) && ! isset( $fh_k['evald'] ) && ! empty( $fh_x['kinds/evald'] ) );
+check( 'an id ending in a dash or with two dashes together: skipped', is_array( $fh_k ) && ! isset( $fh_k['trail-'] ) && ! isset( $fh_k['two--dashes'] ) && ! empty( $fh_x['kinds/trail-'] ) && ! empty( $fh_x['kinds/two--dashes'] ) && ! empty( $fh_x['styles/b--c'] ) && ! empty( $fh_x['themes/end-'] ) );
+$fh_t = Registry::themes();
+check( 'themes: the earlier folder with an id wins, the later one is skipped and named', __DIR__ . '/fixtures/themes/fixture/' === $fh_t['fixture']['dir'] && ! empty( Registry::skipped()['themes/fixture'] ) );
+check( 'styles: the same', __DIR__ . '/fixtures/styles/fixture/' === Registry::styles()['fixture']['dir'] && ! empty( Registry::skipped()['styles/fixture'] ) );
+$fh_e = '';
+try {
+	Registry::boot_kinds();
+} catch ( \Throwable $e ) {
+	$fh_e = $e->getMessage();
+}
+check( 'a kind whose boot() throws: the others boot, it is named in skipped()', '' === $fh_e && ! empty( Registry::skipped()['kinds/boot-throws'] ) );
+check( '… and it is no longer offered in kinds() (its hooks may be half added)', ! isset( Registry::kinds()['boot-throws'] ) && isset( Registry::kinds()['fixture'] ) );
+Registry::reset();
+check( '… not even after reset()', ! isset( Registry::kinds()['boot-throws'] ) && ! empty( Registry::skipped()['kinds/boot-throws'] ) );
+$GLOBALS['fhe_fixture_boots'] = 0;
+Registry::boot_kinds();
+check( 'boot_kinds() again boots no kind twice', 0 === $GLOBALS['fhe_fixture_boots'] );
+
 // Tidy up the temporary folders.
 $fh_it = new RecursiveIteratorIterator( new RecursiveDirectoryIterator( $fh_tmp, FilesystemIterator::SKIP_DOTS ), RecursiveIteratorIterator::CHILD_FIRST );
 foreach ( $fh_it as $fh_f ) {
