@@ -497,6 +497,7 @@ class Screens {
 							$notes[] = array(
 								'kind' => (string) ( $note['kind'] ?? '' ),
 								'text' => $t( (string) ( $note['text'] ?? '' ) ),
+								'full' => $t( (string) ( $note['full'] ?? '' ) ), // The whole sentence behind a short past-due head ('' for the rest).
 								'tone' => (string) ( $note['tone'] ?? '' ),
 								'url'  => $may_change && self::own( $url ) ? $url : '',
 							);

@@ -100,6 +100,7 @@ foreach ( $stays as $fh_stay ) {
 						<div>
 							<?php echo Admin::badge_html( $fh_stay ) . ( $fh_late ? ' ' . Admin::action_html( $fh_late ) : '' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped by badge_html() and action_html(). ?>
 							<?php echo Admin::past_due_html( $fh_late, true ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped by past_due_html(). What is past due and what to do. ?>
+							<?php echo Admin::ready_note_html( Past_Due::notes_of( $fh_stay ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped by ready_note_html(). An early Ready to ship day: the owner's choice, grey. ?>
 							<?php if ( ! empty( $fh_stay['reserved'] ) ) : // "1 of 2 reserved (#1234)": the Board's and the Stays tab's tag. ?>
 								<span class="fh-cr-reserved"><?php echo esc_html( Reserve::stage_text( $fh_stay ) ); ?></span>
 							<?php endif; ?>

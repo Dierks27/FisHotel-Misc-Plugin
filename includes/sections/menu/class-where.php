@@ -81,6 +81,7 @@ class Where {
 			array( 'Lost Fish', 'admin.php?page=fishotel-misc-lost-fish', 'customers', 'lost, lost fish, doa, dead on arrival, doa refund, lost fish refund, credit, retry, case', array( 'entry', 'lost-fish' ) ),
 			array( 'Sticker Giveaway', 'admin.php?page=fishotel-misc-sticker-giveaway', 'customers', 'sticker, stickers, giveaway, free sticker, 4x6, letter', array( 'entry', 'sticker-giveaway' ) ),
 			array( 'Lottery Draw', 'admin.php?page=fishotel-misc-lottery-draw', 'customers', 'lottery, draw, raffle, scarce fish', array( 'entry', 'lottery-draw' ) ),
+			array( 'Events (games, drawings, giveaways)', 'admin.php?page=fishotel-misc-events', 'customers', 'events, fishotel events, giveaway, giveaways, prize, prize drawing, drawing, wheel, spin, winner, pick another winner, game, games, feeding frenzy, leaderboard, scores, contest, forum event', array( 'entry', 'events' ) ),
 			array( 'House Account (customer balances)', 'admin.php?page=fishotel-wallets', 'customers', 'wallet, wallets, house account, balance, store credit, credit, deposit, customer wallets', array( 'entry', 'house-account' ) ),
 
 			array( 'Systems (Spa + Clean Room tanks)', 'admin.php?page=fishotel-misc-clean-room', 'fish', 'systems, clean room, spa, quarantine, qt, tanks, buildings, stays, fish groups, board, to do, feeding, front desk', array( 'entry', 'clean-room' ) ),

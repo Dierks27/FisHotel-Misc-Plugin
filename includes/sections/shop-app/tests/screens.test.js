@@ -474,6 +474,18 @@ function server(state, screens) {
 	check('the notes are drawn under the line, as words', /1 of 3 reserved \(#1234\)/.test(text(bcard)) && /held for Invented/.test(text(bcard)) && findAll(bcard, 'fh-sa-fish__note').length === 2);
 	check('… markup in a customer\'s name shown as text, never run', text(bcard).indexOf(EVIL) !== -1 && tags(page.app, 'img').length === 0 && page.doc.html.length === 0);
 	check('… no link inside the card (the card itself opens the tank)', tags(bcard, 'a').length === 0);
+	const SHORTED = JSON.parse(JSON.stringify(NOTED));
+	SHORTED.areas[0].systems[0].tanks[0].lines[0].notes = [
+		{ kind: 'pastdue', text: 'Clean Room move was due 11-28-26 — still in the Spa', full: 'Clean Room move was due 11-28-26 — still in the Spa. Move the fish to a Clean Room tank when they are ready; that records Finished QT.', tone: 'bad', url: '' }
+	];
+	page = boot({ answer: server(LIVE, { board: SHORTED }), hash: '#board' });
+	await settle();
+	const sn = findAll(findAll(page.app, 'fh-sa-tankcard')[0], 'fh-sa-fish__note')[0];
+	check('a past-due note: the short head shows, red, the whole sentence as its title', !!sn && text(sn) === 'Clean Room move was due 11-28-26 — still in the Spa' && /fh-sa-fish__note--bad/.test(sn.className) && /Move the fish to a Clean Room tank/.test(sn.attrs.title || ''));
+	page = boot({ answer: server(LIVE, { board: NOTED }), hash: '#board' });
+	await settle();
+	bcard = findAll(page.app, 'fh-sa-tankcard')[0];
+	check('… a note with no whole sentence has no title', findAll(bcard, 'fh-sa-fish__note').every((n) => !n.attrs.title));
 	NOTED.mayChange = true;
 	NOTED.areas[0].systems[0].tanks[0].lines[0].notes[1].url = SITE + '/wp-admin/admin.php?page=fishotel-misc-invoices&view=invoice&id=77';
 	page = boot({ answer: server(LIVE, { board: NOTED }), hash: '#board' });

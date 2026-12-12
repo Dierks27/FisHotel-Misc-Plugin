@@ -95,6 +95,62 @@
 	}
 
 	/**
+	 * What the Fish groups tab's bulk "Set" posts (pure): the ticked group
+	 * ids once each (whole numbers above 0 only) and the day as the server
+	 * stores it (YYYY-MM-DD, from the native date input). null when nothing
+	 * is ticked, no day is picked or more groups are ticked than one press
+	 * may set (the server's Admin::BULK_MAX): nothing is posted then.
+	 *
+	 * @param {Array}  ids   The ticked boxes' values.
+	 * @param {string} ymd   The date input's value.
+	 * @param {string} nonce The page's nonce.
+	 * @param {number} max   The most groups one press may set (0 / none = no limit here).
+	 * @return {Object|null}
+	 */
+	function bulkReadyFields(ids, ymd, nonce, max) {
+		var seen = {};
+		var out = [];
+		(ids || []).forEach(function (raw) {
+			var text = String(raw);
+			if (!/^\d+$/.test(text)) {
+				return;
+			}
+			var id = parseInt(text, 10);
+			if (id > 0 && !seen[id]) {
+				seen[id] = true;
+				out.push(id);
+			}
+		});
+		var day = String(ymd || '');
+		max = parseInt(max, 10) || 0;
+		if (!out.length || !/^\d{4}-\d{2}-\d{2}$/.test(day) || (max > 0 && out.length > max)) {
+			return null;
+		}
+		return { action: 'fishotel_cleanroom_stays_ready', nonce: nonce, stay_ids: out, date: day };
+	}
+
+	/**
+	 * "3 ticked" beside "Tick all shown" (pure); '' when none is; over the
+	 * most one press may set, says so (Set stays off then).
+	 *
+	 * @param {number} n     Ticked groups.
+	 * @param {Object} words The page's i18n (ticked: "%d ticked", tooMany: "%1$d ticked — at most %2$d at a time").
+	 * @param {number} max   The most groups one press may set (0 / none = no limit here).
+	 * @return {string}
+	 */
+	function bulkCountText(n, words, max) {
+		n = parseInt(n, 10) || 0;
+		max = parseInt(max, 10) || 0;
+		if (n <= 0) {
+			return '';
+		}
+		if (max > 0 && n > max) {
+			return ((words && words.tooMany) || '%1$d ticked — at most %2$d at a time').replace('%1$d', String(n)).replace('%2$d', String(max));
+		}
+		return ((words && words.ticked) || '%d ticked').replace('%d', String(n));
+	}
+
+	/**
 	 * Renumber the prefix[n][…] names of a table so the posted array is
 	 * dense after rows were removed (or a template row's __i__ was added).
 	 *
@@ -715,7 +771,21 @@
 		};
 	}
 
+	/**
+	 * A short note (Admin::short_html(): a Board card's red line, the
+	 * Fish groups row's red line and grey note) after a click, a tap,
+	 * Enter or Space on its head (pure): open when it was closed, closed
+	 * when it was open. Takes and gives what aria-expanded says.
+	 *
+	 * @param {string|null} expanded The head's aria-expanded now.
+	 * @return {boolean} Whether it is open now.
+	 */
+	function shortOpen(expanded) {
+		return String(expanded) !== 'true';
+	}
+
 	var api = {
+		shortOpen: shortOpen,
 		stayDateAsk: stayDateAsk,
 		suggestTag: suggestTag,
 		linePick: linePick,
@@ -725,6 +795,8 @@
 		packLines: packLines,
 		wellFormed: wellFormed,
 		renumber: renumber,
+		bulkReadyFields: bulkReadyFields,
+		bulkCountText: bulkCountText,
 		suggestImportFees: suggestImportFees,
 		unknownName: unknownName,
 		knownName: knownName,
@@ -770,12 +842,23 @@
 		}
 	});
 
+	// A short note (the Board's cards, the Fish groups rows): the head is a
+	// button — a click, a tap, Enter or Space shows the rest under it, and
+	// hides it again. The whole sentence is also the head's title (hover).
+	$(document).on('click', '.fh-cr-short__head', function (e) {
+		e.preventDefault();
+		var $head = $(this);
+		var open = shortOpen($head.attr('aria-expanded'));
+		$head.attr('aria-expanded', open ? 'true' : 'false');
+		$head.siblings('.fh-cr-short__more').prop('hidden', !open);
+	});
+
 	// The Board: a click or a tap anywhere on a tank card's line opens it
 	// — the name in full and its groups one by one — and closes it again.
 	// The name is the button, so the keyboard opens it too; a link inside
 	// the opened part is followed, not swallowed.
 	$(document).on('click', '.fh-cr-cardline', function (e) {
-		if ($(e.target).closest('a, .fh-cr-cardline__more').length) {
+		if ($(e.target).closest('a, .fh-cr-cardline__more, .fh-cr-short').length) {
 			return;
 		}
 		var $line = $(this);
@@ -1310,6 +1393,60 @@
 			}
 			stayPost(fields, $status);
 		});
+
+		// Fish groups tab: bulk edit of the Ready to ship day. Tick the groups (or "Tick all shown"), pick the day on
+		// the native date input, Set: one request, one message (how many were set, which were not and why). Each
+		// group gets exactly what Ready to ship… gives one group, with its own History entry and Undo.
+		function bulkTicked() {
+			return $('.fh-cr-tick__box:checked').map(function () { return this.value; }).get();
+		}
+		function bulkRefresh() {
+			var $boxes = $('.fh-cr-tick__box');
+			var ticked = $boxes.filter(':checked').length;
+			$('.fh-cr-bulk__count').text(bulkCountText(ticked, i18n, cfg.bulkMax)).toggleClass('is-error', (parseInt(cfg.bulkMax, 10) || 0) > 0 && ticked > cfg.bulkMax);
+			$('.fh-cr-bulk__all').prop('checked', $boxes.length > 0 && ticked === $boxes.length).prop('indeterminate', ticked > 0 && ticked < $boxes.length);
+			$('.fh-cr-bulk__set').prop('disabled', stayBusy || !bulkReadyFields(bulkTicked(), $('.fh-cr-bulk__date').val(), cfg.nonce, cfg.bulkMax));
+		}
+		$(document).on('change', '.fh-cr-bulk__all', function () {
+			$('.fh-cr-tick__box').prop('checked', this.checked);
+			bulkRefresh();
+		});
+		$(document).on('change', '.fh-cr-tick__box', bulkRefresh);
+		$(document).on('change input', '.fh-cr-bulk__date', bulkRefresh);
+		$(document).on('click', '.fh-cr-bulk__set', function () {
+			var $status = $('.fh-cr-bulk__status');
+			var fields = bulkReadyFields(bulkTicked(), $('.fh-cr-bulk__date').val(), cfg.nonce, cfg.bulkMax);
+			if (stayBusy || !fields) {
+				return;
+			}
+			stayBusy = true;
+			$(this).prop('disabled', true);
+			$status.removeClass('is-error is-ok').text(i18n.bulkSaving || 'Setting…');
+			$.post(ajaxUrl(), fields)
+				.done(function (res) {
+					var data = (res && res.data) || {};
+					if (!res || !res.success) {
+						stayBusy = false;
+						$status.addClass('is-error').text(data.message || (i18n.error || 'Something went wrong.'));
+						bulkRefresh();
+						return;
+					}
+					$status.addClass('is-ok').text(data.message || (i18n.saved || 'Saved.'));
+					if ((parseInt(data.set, 10) || 0) > 0) {
+						// The same words come back as the reloaded tab's notice.
+						root.setTimeout(function () { root.location.reload(); }, 1500);
+						return;
+					}
+					stayBusy = false;
+					bulkRefresh();
+				})
+				.fail(function (res) {
+					stayBusy = false;
+					$status.addClass('is-error').text((res && res.responseJSON && res.responseJSON.data && res.responseJSON.data.message) || (i18n.error || 'Something went wrong.'));
+					bulkRefresh();
+				});
+		});
+		bulkRefresh();
 
 		// Events tab: undo one event (a compensating event; refused a second time).
 		$(document).on('click', '.fh-cr-undo', function () {

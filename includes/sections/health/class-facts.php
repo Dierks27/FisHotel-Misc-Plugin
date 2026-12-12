@@ -637,10 +637,23 @@ class Facts {
 			$smtp_retry_enabled = is_array( $smtp_log ) && isset( $smtp_log['retry_enabled'] ) && '1' === (string) $smtp_log['retry_enabled'];
 		}
 
+		// Events: switched on, but the old "FisHotel Events" plugin still runs
+		// (the section waits and does nothing until it is deactivated).
+		$events_waiting = false;
+		if ( in_array( 'events', $enabled, true ) ) {
+			$events_waiting = function_exists( 'fhe_events' );
+			foreach ( function_exists( 'get_option' ) ? (array) get_option( 'active_plugins', array() ) : array() as $file ) {
+				if ( is_string( $file ) && 'fishotel-events.php' === basename( $file ) ) {
+					$events_waiting = true;
+				}
+			}
+		}
+
 		return array(
 			'enabled'            => $enabled,
 			'weather_enabled'    => $weather_enabled,
 			'smtp_retry_enabled' => $smtp_retry_enabled,
+			'events_waiting'     => $events_waiting,
 		);
 	}
 }

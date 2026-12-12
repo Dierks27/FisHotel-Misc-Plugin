@@ -31,5 +31,11 @@ check( 'a group past due and reserved: both marks', / is-reserved/.test( helpers
 check( 'a group not past due: the plain row, as before', 'fh-fd-occ' === helpers.occupantClass( { badge: 'cleared', pastDue: [] } ) && 'fh-fd-occ' === helpers.occupantClass( { badge: 'ready' } ) );
 check( 'the amber "ready date passed" is left out where the red line says it', 'function' === typeof helpers.lateShown && false === helpers.lateShown( { readyInSpa: true, pastDueCases: [ 'ready_spa' ] } ) && true === helpers.lateShown( { readyInSpa: true } ) && false === helpers.lateShown( { readyInSpa: false } ) );
 
+// The tank screen's rows keep the whole sentence (a full-width phone screen, one tap from the Board), as the group's own screen does.
+var FULL = 'Clean Room move was due 11-28-26 — still in the Spa. Move the fish to a Clean Room tank when they are ready; that records Finished QT.';
+var src = require( 'fs' ).readFileSync( path.join( __dirname, '..', 'js', 'front-desk.js' ), 'utf8' );
+check( 'the rows of the tank screen and the group\'s screen both draw the whole sentence', /function occupantNode[\s\S]*?\]\.concat\(actionNodes\(o\), \[/.test( src ) && /fh-fd-facts[\s\S]{0,200}\.concat\(actionNodes\(o\)/.test( src ) && -1 === src.indexOf( 'actionNodes(o, true)' ) );
+check( '… no short heads are used on the phone\'s tank screen', -1 === src.indexOf( 'pastDueShort' ) && FULL.length > 0 );
+
 console.log( '\n' + ( failures ? failures + ' of ' + checks + ' checks FAILED' : 'All ' + checks + ' checks passed' ) );
 process.exit( failures ? 1 : 0 );

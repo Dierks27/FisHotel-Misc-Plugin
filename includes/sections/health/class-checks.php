@@ -271,6 +271,10 @@ class Checks {
 			$rows[] = self::row( 'theme', self::GROUP_PLUGINS, 'Theme', self::STATUS_ERROR, '' !== (string) ( $theme['name'] ?? '' ) ? (string) $theme['name'] : 'unknown', 'The active theme is not FisHotel — the medication store, packing slips and the order screens live in the theme.' );
 		}
 
+		if ( ! empty( $facts['sections']['events_waiting'] ) ) {
+			$rows[] = self::row( 'events-old-plugin', self::GROUP_PLUGINS, 'FisHotel Events (old plugin)', self::STATUS_WARN, 'still active: the built-in Events section is waiting', 'On the Plugins page press Deactivate on "FisHotel Events": FisHotel Tools → Events takes over at the same addresses, with every score, entrant and winner kept.' );
+		}
+
 		$wc = (array) ( $facts['woocommerce'] ?? array() );
 		if ( ! empty( $wc['active'] ) ) {
 			$hpos   = isset( $wc['hpos'] ) && null !== $wc['hpos'] ? ( $wc['hpos'] ? ', HPOS on' : ', HPOS off' ) : '';

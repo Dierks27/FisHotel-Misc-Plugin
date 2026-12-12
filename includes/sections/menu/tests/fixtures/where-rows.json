@@ -334,6 +334,29 @@
         ]
     },
     {
+        "l": "Events (games, drawings, giveaways)",
+        "w": [
+            "events",
+            "fishotel events",
+            "giveaway",
+            "giveaways",
+            "prize",
+            "prize drawing",
+            "drawing",
+            "wheel",
+            "spin",
+            "winner",
+            "pick another winner",
+            "game",
+            "games",
+            "feeding frenzy",
+            "leaderboard",
+            "scores",
+            "contest",
+            "forum event"
+        ]
+    },
+    {
         "l": "House Account (customer balances)",
         "w": [
             "wallet",

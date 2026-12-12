@@ -1,0 +1,427 @@
+/*
+ * The Lobby Board. Every rule is under .fhe-style-lobby-board (the root core
+ * hands the style). Nothing here leaves the stage: no fixed layer, so core's
+ * Skip / Sound bar is never dimmed or covered. Layers inside the stage:
+ * rays 0, board 1, veil 2, confetti 3, words 4, the winner's plate 60
+ * (nothing of the style, nor a theme layer at 50 or below, passes over the
+ * name). The style keeps its own lobby colours (--lb-*), so it reads well
+ * on any theme; a theme maps its colours onto them in its dress file
+ * (themes/<id>/dress/lobby-board.css). Fonts come from core's variables.
+ */
+.fhe-style-lobby-board {
+	--lb-bg: #121110;
+	--lb-bg-1: #1c1a17;
+	--lb-bg-2: #262019;
+	--lb-deep: #080807;
+	--lb-dark: #0c0b09;
+	--lb-key-1: #232120;
+	--lb-key-2: #1a1918;
+	--lb-lit-1: #4a3816;
+	--lb-lit-2: #2a2112;
+	--lb-hole: #0c0c0c;
+	--lb-gold: #c9963a;
+	--lb-gold-lt: #deb96a;
+	--lb-gold-pale: #eddfa8;
+	--lb-gold-rule: rgba(201, 150, 58, 0.35);
+	--lb-t1: #ece7de;
+	--lb-t2: #b9b0a4;
+	--lb-ink: #1a1206;
+	--lb-line: rgba(255, 255, 255, 0.1);
+	--lb-plate-1: #2b2418;
+	--lb-plate-2: #15130f;
+	--lb-name: var(--lb-gold-pale);
+	--lb-glow: rgba(222, 185, 106, 0.55);
+	--lb-serif: var(--fhe-font-display, Rockwell, 'Roboto Slab', Georgia, serif);
+	--lb-sans: var(--fhe-font-body, 'Segoe UI', system-ui, -apple-system, sans-serif);
+	--lb-mono: ui-monospace, Menlo, Consolas, monospace;
+	position: relative;
+	overflow: hidden;
+	color: var(--lb-t1);
+	font-family: var(--lb-sans);
+}
+
+.fhe-style-lobby-board .fhe-lobby {
+	position: relative;
+	padding: 30px 28px 26px;
+	background: linear-gradient(180deg, var(--lb-bg-1), var(--lb-bg) 60%);
+	border: 1px solid var(--lb-gold-rule);
+	box-shadow: inset 0 0 0 6px var(--lb-bg), inset 0 0 0 7px rgba(201, 150, 58, 0.18);
+	transition: background-color 0.8s ease;
+	text-align: center;
+}
+.fhe-style-lobby-board .fhe-lobby::before { /* the art-deco crown over the stage */
+	content: '';
+	position: absolute;
+	left: 50%;
+	top: 0;
+	width: 240px;
+	max-width: 70%;
+	height: 16px;
+	transform: translateX(-50%);
+	background:
+		linear-gradient(135deg, transparent 49%, var(--lb-gold) 50%, transparent 51%) 0 0 / 16px 16px,
+		linear-gradient(225deg, transparent 49%, var(--lb-gold) 50%, transparent 51%) 0 0 / 16px 16px;
+	opacity: 0.5;
+	pointer-events: none;
+}
+.fhe-style-lobby-board .fhe-lobby.is-dark {
+	background: linear-gradient(180deg, var(--lb-dark), var(--lb-deep) 60%);
+}
+
+.fhe-style-lobby-board .fhe-lobby__rays {
+	position: absolute;
+	left: 50%;
+	top: 30%;
+	width: 220%;
+	padding-bottom: 220%;
+	margin-left: -110%;
+	margin-top: -110%;
+	z-index: 0;
+	pointer-events: none;
+	opacity: 0;
+	transition: opacity 1s ease;
+	background: repeating-conic-gradient(from 0deg at 50% 50%, rgba(201, 150, 58, 0.08) 0 6deg, transparent 6deg 18deg);
+	animation: fhe-lobby-spin 60s linear infinite;
+}
+.fhe-style-lobby-board .fhe-lobby.is-dark .fhe-lobby__rays { opacity: 1; }
+.fhe-style-lobby-board .fhe-lobby.is-final .fhe-lobby__rays,
+.fhe-style-lobby-board .fhe-lobby.is-calling .fhe-lobby__rays { animation-duration: 16s; }
+
+/* The veil dims the board (only the board: the words and the plate sit above it). */
+.fhe-style-lobby-board .fhe-lobby__veil {
+	position: absolute;
+	inset: 0;
+	z-index: 2;
+	pointer-events: none;
+	opacity: 0;
+	background: radial-gradient(circle at 50% 30%, rgba(20, 16, 8, 0.55), rgba(0, 0, 0, 0.82));
+	transition: opacity 0.5s ease;
+}
+.fhe-style-lobby-board .fhe-lobby.is-calling .fhe-lobby__veil { opacity: 1; }
+
+/* the words */
+.fhe-style-lobby-board .fhe-lobby__head {
+	position: relative;
+	z-index: 4;
+}
+.fhe-style-lobby-board .fhe-lobby__eyebrow {
+	margin: 0 0 4px;
+	font-size: 11px;
+	font-weight: 800;
+	letter-spacing: 3px;
+	text-transform: uppercase;
+	color: var(--lb-gold);
+}
+.fhe-style-lobby-board .fhe-lobby__title {
+	margin: 0 0 6px;
+	font: 700 clamp(22px, 3.4vw, 36px)/1.15 var(--lb-serif);
+	letter-spacing: 3px;
+	text-transform: uppercase;
+	color: var(--lb-gold-pale);
+}
+.fhe-style-lobby-board .fhe-lobby.is-final .fhe-lobby__title {
+	color: var(--lb-gold);
+	text-shadow: 0 0 24px rgba(201, 150, 58, 0.55);
+	animation: fhe-lobby-final 0.9s ease-in-out infinite alternate;
+}
+.fhe-style-lobby-board .fhe-lobby__status {
+	margin: 0 auto;
+	max-width: 640px;
+	min-height: 1.6em;
+	color: var(--lb-t2);
+}
+
+/* the winner's plate: the clearest thing on the screen */
+.fhe-style-lobby-board .fhe-lobby__plates {
+	position: relative;
+	z-index: 60;
+	list-style: none;
+	margin: 20px auto 22px;
+	padding: 0;
+	max-width: 640px;
+	display: grid;
+	gap: 14px;
+}
+.fhe-style-lobby-board .fhe-lobby__plate {
+	position: relative;
+	z-index: 60;
+	display: grid;
+	align-content: center;
+	gap: 6px;
+	min-height: 150px;
+	padding: 24px 20px 20px;
+	background: linear-gradient(160deg, var(--lb-plate-1) 0%, var(--lb-plate-2) 55%, var(--lb-plate-1) 100%);
+	border: 2px solid var(--lb-gold);
+	box-shadow: inset 0 0 0 6px var(--lb-plate-2), inset 0 0 0 7px rgba(201, 150, 58, 0.55), 0 16px 40px rgba(0, 0, 0, 0.45);
+	transition: box-shadow 0.6s ease, transform 0.4s ease;
+}
+.fhe-style-lobby-board .fhe-lobby__plate::after { /* the light sweep across the plate */
+	content: '';
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+	background: linear-gradient(105deg, transparent 35%, rgba(255, 240, 200, 0.22) 50%, transparent 65%) -100% 0 / 200% 100% no-repeat;
+}
+.fhe-style-lobby-board .fhe-lobby__plate.is-waiting {
+	background: rgba(0, 0, 0, 0.2);
+	border: 1px dashed var(--lb-gold-rule);
+	box-shadow: none;
+}
+.fhe-style-lobby-board .fhe-lobby__plate.is-waiting .fhe-lobby__corner { display: none; }
+.fhe-style-lobby-board .fhe-lobby__plate.is-calling {
+	transform: scale(1.04);
+	box-shadow: inset 0 0 0 6px var(--lb-plate-2), inset 0 0 0 7px var(--lb-gold-pale), 0 24px 70px rgba(0, 0, 0, 0.7), 0 0 90px rgba(201, 150, 58, 0.25);
+}
+.fhe-style-lobby-board .fhe-lobby__plate.is-lit {
+	box-shadow: inset 0 0 0 6px var(--lb-plate-2), inset 0 0 0 7px var(--lb-gold-pale), 0 24px 70px rgba(0, 0, 0, 0.7), 0 0 140px var(--lb-glow);
+}
+.fhe-style-lobby-board .fhe-lobby__plate.is-lit::after { animation: fhe-lobby-sweep 1.1s ease-out; }
+.fhe-style-lobby-board .fhe-lobby__plateno {
+	font-size: 12px;
+	font-weight: 800;
+	letter-spacing: 4px;
+	text-transform: uppercase;
+	color: var(--lb-gold);
+}
+.fhe-style-lobby-board .fhe-lobby__name {
+	display: block;
+	min-height: 1.2em;
+	font: 700 clamp(30px, 8vw, 60px)/1.15 var(--lb-serif);
+	color: var(--lb-name);
+	overflow-wrap: anywhere;
+	word-break: break-word;
+}
+.fhe-style-lobby-board .fhe-lobby__plate.is-lit .fhe-lobby__name,
+.fhe-style-lobby-board .fhe-lobby__plate.is-landed .fhe-lobby__name { text-shadow: 0 0 26px var(--lb-glow); }
+.fhe-style-lobby-board .fhe-lobby__platemeta {
+	font-size: 13px;
+	color: var(--lb-t2);
+}
+.fhe-style-lobby-board .fhe-lobby__flaps {
+	display: inline-flex;
+	flex-wrap: wrap;
+	justify-content: center;
+	gap: 1px;
+	max-width: 100%;
+}
+.fhe-style-lobby-board .fhe-lobby__flap {
+	display: inline-block;
+	min-width: 0.56em;
+	padding: 0 0.02em;
+	text-align: center;
+	color: var(--lb-t2);
+	background: linear-gradient(180deg, var(--lb-key-1) 49%, #000 50%, var(--lb-key-2) 51%);
+	border-radius: 3px;
+	white-space: pre;
+}
+.fhe-style-lobby-board .fhe-lobby__flap.is-set {
+	min-width: 0;
+	color: var(--lb-name);
+	background: transparent;
+	animation: fhe-lobby-flip 0.25s ease-out;
+}
+
+/* gold corners */
+.fhe-style-lobby-board .fhe-lobby__corner {
+	position: absolute;
+	width: 22px;
+	height: 22px;
+	border: 3px solid var(--lb-gold);
+	pointer-events: none;
+}
+.fhe-style-lobby-board .fhe-lobby__corner--tl { top: -2px; left: -2px; border-right: 0; border-bottom: 0; }
+.fhe-style-lobby-board .fhe-lobby__corner--tr { top: -2px; right: -2px; border-left: 0; border-bottom: 0; }
+.fhe-style-lobby-board .fhe-lobby__corner--bl { bottom: -2px; left: -2px; border-right: 0; border-top: 0; }
+.fhe-style-lobby-board .fhe-lobby__corner--br { bottom: -2px; right: -2px; border-left: 0; border-top: 0; }
+
+/* who was set aside (Pick another), in words */
+.fhe-style-lobby-board .fhe-lobby__aside {
+	position: relative;
+	z-index: 4;
+	max-width: 640px;
+	margin: -8px auto 18px;
+	color: var(--lb-t2);
+	font-size: 14px;
+}
+.fhe-style-lobby-board .fhe-lobby__aside[hidden] { display: none; }
+.fhe-style-lobby-board .fhe-lobby__asideline { margin: 0 0 4px; }
+
+/* the board of keys */
+.fhe-style-lobby-board .fhe-lobby__boardwrap {
+	position: relative;
+	z-index: 1;
+	text-align: left;
+}
+.fhe-style-lobby-board .fhe-lobby__boardhead {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 4px 12px;
+	margin: 0 0 10px;
+}
+.fhe-style-lobby-board .fhe-lobby__boardtitle {
+	font-size: 12px;
+	font-weight: 700;
+	letter-spacing: 3px;
+	text-transform: uppercase;
+	color: var(--lb-gold-lt);
+}
+.fhe-style-lobby-board .fhe-lobby__count {
+	font-size: 14px;
+	color: var(--lb-t1);
+}
+.fhe-style-lobby-board .fhe-lobby__more {
+	margin: 8px 0 0;
+	font-size: 13px;
+	color: var(--lb-t2);
+}
+.fhe-style-lobby-board .fhe-lobby__frame {
+	position: relative;
+	padding: 14px;
+	background: rgba(0, 0, 0, 0.25);
+	border: 1px solid var(--lb-line);
+}
+.fhe-style-lobby-board .fhe-lobby__frame.is-many {
+	max-height: 420px;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+}
+.fhe-style-lobby-board .fhe-lobby__board {
+	position: relative;
+	z-index: 1;
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(124px, 1fr));
+	gap: 10px;
+}
+.fhe-style-lobby-board .fhe-lobby__frame.is-many .fhe-lobby__board {
+	grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+	gap: 8px;
+}
+.fhe-style-lobby-board .fhe-lobby__key {
+	position: relative;
+	min-width: 0;
+	padding: 18px 8px 9px;
+	text-align: center;
+	background: linear-gradient(180deg, var(--lb-key-1), var(--lb-key-2));
+	border: 1px solid var(--lb-gold-rule);
+	clip-path: polygon(14% 0, 86% 0, 100% 16%, 100% 100%, 0 100%, 0 16%);
+	transition: background 0.15s ease, border-color 0.15s ease, transform 0.15s ease, opacity 0.4s ease;
+}
+.fhe-style-lobby-board .fhe-lobby__hole {
+	position: absolute;
+	top: 4px;
+	left: 50%;
+	width: 8px;
+	height: 8px;
+	margin-left: -4px;
+	border-radius: 50%;
+	background: var(--lb-hole);
+	box-shadow: 0 0 0 1px rgba(201, 150, 58, 0.4);
+}
+.fhe-style-lobby-board .fhe-lobby__keyno {
+	display: block;
+	font: 700 10px var(--lb-mono);
+	letter-spacing: 1px;
+	color: var(--lb-gold);
+}
+.fhe-style-lobby-board .fhe-lobby__keyname {
+	display: block;
+	font-size: 13px;
+	font-weight: 600;
+	color: var(--lb-t1);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+/* A key's note (a drawing's "2 tickets"): one small line under the name. */
+.fhe-style-lobby-board .fhe-lobby__keynote {
+	display: block;
+	font-size: 11px;
+	line-height: 1.2;
+	color: var(--lb-gold-pale);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.fhe-style-lobby-board .fhe-lobby__key.is-won .fhe-lobby__keynote { color: var(--lb-ink); }
+/* Dimmed, not hidden: the names on the dimmed keys stay readable (about 9 : 1, the key numbers 4.6 : 1). */
+.fhe-style-lobby-board .fhe-lobby.is-dark .fhe-lobby__key { opacity: 0.8; }
+.fhe-style-lobby-board .fhe-lobby.is-dark .fhe-lobby__key.is-lit,
+.fhe-style-lobby-board .fhe-lobby.is-dark .fhe-lobby__key.is-won { opacity: 1; }
+.fhe-style-lobby-board .fhe-lobby__key.is-lit {
+	background: linear-gradient(180deg, var(--lb-lit-1), var(--lb-lit-2));
+	border-color: var(--lb-gold-lt);
+	transform: translateY(-3px) scale(1.06);
+}
+.fhe-style-lobby-board .fhe-lobby__key.is-lit .fhe-lobby__keyname { color: var(--lb-gold-pale); }
+.fhe-style-lobby-board .fhe-lobby__key.is-chosen { animation: fhe-lobby-chosen 0.3s ease-in-out 3; }
+.fhe-style-lobby-board .fhe-lobby__key.is-won {
+	background: linear-gradient(180deg, var(--lb-gold-lt), var(--lb-gold));
+	border-color: var(--lb-gold-pale);
+}
+.fhe-style-lobby-board .fhe-lobby__key.is-won .fhe-lobby__keyno,
+.fhe-style-lobby-board .fhe-lobby__key.is-won .fhe-lobby__keyname { color: var(--lb-ink); }
+.fhe-style-lobby-board .fhe-lobby__key.is-won .fhe-lobby__hole { background: var(--lb-ink); }
+
+.fhe-style-lobby-board .fhe-lobby__spot {
+	position: absolute;
+	left: 0;
+	top: 0;
+	z-index: 0;
+	width: 200px;
+	height: 200px;
+	margin: -100px 0 0 -100px;
+	border-radius: 50%;
+	pointer-events: none;
+	opacity: 0;
+	background: radial-gradient(circle, rgba(237, 223, 168, 0.3), rgba(201, 150, 58, 0.1) 40%, transparent 70%);
+	transition: transform 0.12s ease-out, opacity 0.4s ease;
+}
+.fhe-style-lobby-board .fhe-lobby__spot.is-on { opacity: 1; }
+
+/* the confetti: one canvas inside the stage, under the plate and the words */
+.fhe-style-lobby-board .fhe-lobby__confetti {
+	position: absolute;
+	inset: 0;
+	z-index: 3;
+	width: 100%;
+	height: 100%;
+	pointer-events: none;
+}
+
+@keyframes fhe-lobby-spin { to { transform: rotate(360deg); } }
+@keyframes fhe-lobby-final { to { letter-spacing: 6px; } }
+@keyframes fhe-lobby-sweep { to { background-position: 200% 0; } }
+@keyframes fhe-lobby-flip { from { transform: rotateX(80deg); } to { transform: none; } }
+@keyframes fhe-lobby-chosen { 50% { transform: translateY(-6px) scale(1.14); background: var(--lb-gold); } }
+
+/* a phone: the title, the plate and a window of the board fit one screen */
+@media (max-width: 720px) {
+	.fhe-style-lobby-board .fhe-lobby { padding: 24px 12px 18px; }
+	.fhe-style-lobby-board .fhe-lobby__title { font-size: 21px; letter-spacing: 2px; }
+	.fhe-style-lobby-board .fhe-lobby__status { font-size: 14px; }
+	.fhe-style-lobby-board .fhe-lobby__plates { margin: 14px auto 16px; }
+	.fhe-style-lobby-board .fhe-lobby__plate { min-height: 120px; padding: 20px 12px 16px; }
+	.fhe-style-lobby-board .fhe-lobby__plate.is-calling { transform: none; }
+	.fhe-style-lobby-board .fhe-lobby__name { font-size: clamp(28px, 9vw, 44px); }
+	.fhe-style-lobby-board .fhe-lobby__frame { padding: 8px; }
+	.fhe-style-lobby-board .fhe-lobby__frame.is-many { max-height: 280px; }
+	.fhe-style-lobby-board .fhe-lobby__board,
+	.fhe-style-lobby-board .fhe-lobby__frame.is-many .fhe-lobby__board { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+	.fhe-style-lobby-board .fhe-lobby__key { padding: 16px 3px 6px; }
+	.fhe-style-lobby-board .fhe-lobby__hole { top: 3px; width: 7px; height: 7px; margin-left: -3.5px; }
+	.fhe-style-lobby-board .fhe-lobby__keynote { font-size: 10px; }
+	.fhe-style-lobby-board .fhe-lobby__keyname { font-size: 12px; }
+	.fhe-style-lobby-board .fhe-lobby__keyno { font-size: 9px; }
+}
+
+/* less motion: everything still, nothing hidden */
+@media (prefers-reduced-motion: reduce) {
+	.fhe-style-lobby-board .fhe-lobby,
+	.fhe-style-lobby-board .fhe-lobby * { animation: none !important; transition: none !important; }
+	.fhe-style-lobby-board .fhe-lobby__rays { display: none; }
+	.fhe-style-lobby-board .fhe-lobby__plate.is-calling { transform: none; }
+}

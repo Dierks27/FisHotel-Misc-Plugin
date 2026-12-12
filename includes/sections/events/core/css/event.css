@@ -1,0 +1,266 @@
+/*
+ * Events as modules: the event page, the contest page (around the stage)
+ * and the event card on the Giveaways list. Reads only core's variables;
+ * the event's theme sets them (themes/fishotel: today's dark and gold).
+ * The defaults below are the FisHotel ones, for a page whose theme file
+ * is missing. Phone first (390 px), no sideways scroll.
+ */
+:root {
+	--fhe-bg: #252525;
+	--fhe-panel: #2e2e2e;
+	--fhe-panel-2: #1c1c1c;
+	--fhe-text: #e8e4dc;
+	--fhe-text-2: #a09890;
+	--fhe-accent: #c9963a;
+	--fhe-accent-text: #151515;
+	--fhe-winner: #deb96a;
+	--fhe-line: rgba(201, 150, 58, 0.25);
+	--fhe-font-display: 'Roboto Slab', serif;
+	--fhe-font-body: 'Montserrat', sans-serif;
+	--fhe-open: #5aaa78;
+	--fhe-ok: #6cc08a;
+	--fhe-bad: #ff8a80;
+}
+
+.fhe-ev-main { background: var(--fhe-bg); }
+.fhe-ev {
+	box-sizing: border-box;
+	max-width: 1100px;
+	margin: 0 auto;
+	padding: 24px 16px 56px;
+	color: var(--fhe-text-2);
+	font-family: var(--fhe-font-body);
+	font-size: 15px;
+	line-height: 1.6;
+	overflow-wrap: anywhere;
+}
+.fhe-ev *, .fhe-ev *::before, .fhe-ev *::after { box-sizing: border-box; }
+.fhe-ev p { margin: 0 0 8px; }
+.fhe-ev a { color: var(--fhe-winner); text-decoration: underline; text-underline-offset: 3px; }
+.fhe-ev a:hover { color: var(--fhe-text); }
+.fhe-ev a:focus-visible, .fhe-ev button:focus-visible, .fhe-ev textarea:focus-visible { outline: 2px solid var(--fhe-accent); outline-offset: 2px; }
+.fhe-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* Places: empty until a theme fills them, and then they take no room. */
+.fhe-place:empty { display: none; }
+
+.fhe-ev-banner { margin: 0 0 16px !important; padding: 10px 14px; border: 2px dashed var(--fhe-accent); border-radius: 6px; color: var(--fhe-text); font-weight: 700; text-align: center; }
+.fhe-ev-banner--quiet { border-style: solid; border-width: 1px; font-weight: 400; }
+.fhe-ev-back { font-size: 13px; }
+
+.fhe-ev-panel {
+	position: relative;
+	margin: 0 0 20px;
+	padding: 20px 18px;
+	background: var(--fhe-panel);
+	border: 1px solid var(--fhe-line);
+	border-radius: 8px;
+}
+.fhe-ev-kicker, .fhe-ev-tag {
+	margin: 0 0 4px !important;
+	color: var(--fhe-accent);
+	font-size: 12px;
+	font-weight: 700;
+	letter-spacing: .16em;
+	text-transform: uppercase;
+}
+.fhe-ev-title {
+	margin: 4px 0 12px;
+	color: var(--fhe-text);
+	font-family: var(--fhe-font-display);
+	font-size: clamp(28px, 7vw, 46px);
+	line-height: 1.1;
+	font-weight: 700;
+}
+.fhe-ev-h2 {
+	margin: 28px 0 14px;
+	color: var(--fhe-text);
+	font-family: var(--fhe-font-display);
+	font-size: 22px;
+	line-height: 1.25;
+}
+.fhe-ev-panel > .fhe-ev-h2:first-child, .fhe-ev-panel .fhe-ev-tag + .fhe-ev-h2 { margin-top: 0; }
+.fhe-ev-lede { max-width: 38em; font-size: 16px; }
+.fhe-ev-prize { color: var(--fhe-winner); font-weight: 700; }
+.fhe-ev-note, .fhe-ev-none { font-style: italic; font-size: 13px; }
+
+/* The hero: words, and the scene a theme may draw (the days and contests places). */
+.fhe-ev-hero { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
+.fhe-ev-scene { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
+.fhe-ev-scene:not(:has(.fhe-place:not(:empty))) { display: none; }
+@media (min-width: 900px) {
+	.fhe-ev-scene { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.fhe-ev-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 14px; padding: 0; list-style: none; }
+.fhe-ev-chips li { padding: 2px 12px; border: 1px solid var(--fhe-accent); border-radius: 999px; color: var(--fhe-text); font-size: 13px; font-weight: 700; }
+
+/* Buttons and button-like links. */
+.fhe-ev-btns { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 14px 0 0 !important; }
+.fhe-btn, .fhe-ev a.fhe-btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-height: 44px;
+	padding: 8px 16px;
+	border: 1px solid var(--fhe-accent);
+	border-radius: 999px;
+	background: var(--fhe-accent);
+	color: var(--fhe-accent-text);
+	font: 700 14px/1.2 var(--fhe-font-body);
+	letter-spacing: .02em;
+	text-decoration: none;
+	cursor: pointer;
+}
+.fhe-btn:hover, .fhe-ev a.fhe-btn:hover { background: var(--fhe-winner); border-color: var(--fhe-winner); color: var(--fhe-accent-text); }
+.fhe-btn--quiet, .fhe-ev a.fhe-btn--quiet { background: transparent; color: var(--fhe-winner); }
+.fhe-btn--quiet:hover, .fhe-ev a.fhe-btn--quiet:hover { background: var(--fhe-panel-2); color: var(--fhe-text); }
+.fhe-btn[hidden] { display: none !important; }
+
+/* The days strip: one bulb per day, the contests laid along their days. */
+.fhe-strip__today { margin: 0 0 12px !important; color: var(--fhe-text); font-family: var(--fhe-font-display); font-weight: 700; text-align: center; }
+.fhe-days, .fhe-bands {
+	display: grid;
+	grid-template-columns: repeat(var(--fhe-days, 12), minmax(0, 1fr));
+	gap: 4px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+.fhe-days__day { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; }
+.fhe-days__n {
+	display: grid;
+	place-items: center;
+	width: 100%;
+	max-width: 40px;
+	aspect-ratio: 1;
+	border: 2px solid var(--fhe-line);
+	border-radius: 50%;
+	color: var(--fhe-text-2);
+	font-size: 12px;
+	font-weight: 700;
+}
+.fhe-days__day.is-past .fhe-days__n { background: var(--fhe-panel-2); border-color: var(--fhe-accent); color: var(--fhe-text); }
+.fhe-days__day.is-today .fhe-days__n { background: var(--fhe-accent); border-color: var(--fhe-winner); color: var(--fhe-accent-text); box-shadow: 0 0 0 3px var(--fhe-line); }
+.fhe-days__date { display: none; color: var(--fhe-text-2); font-size: 11px; line-height: 1.2; white-space: nowrap; }
+@media (min-width: 900px) {
+	.fhe-days__date { display: block; }
+}
+.fhe-bands { margin-top: 10px; grid-auto-flow: row dense; }
+.fhe-bands__band { grid-column: 1 / -1; min-width: 0; }
+.fhe-bands__band a {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 0 8px;
+	height: 100%;
+	padding: 8px 10px;
+	border: 1px dashed var(--fhe-line);
+	border-radius: 6px;
+	background: var(--fhe-panel-2);
+	color: var(--fhe-text) !important;
+	text-decoration: none !important;
+	font-size: 13px;
+	line-height: 1.35;
+}
+.fhe-bands__n { display: inline-grid; place-items: center; min-width: 22px; height: 22px; border-radius: 50%; background: var(--fhe-line); color: var(--fhe-text); font-size: 12px; font-weight: 700; }
+.fhe-bands__title { font-weight: 700; }
+.fhe-bands__sub { flex-basis: 100%; color: var(--fhe-text-2); }
+.fhe-bands__days { flex-basis: 100%; color: var(--fhe-text-2); font-size: 12px; }
+.fhe-bands__band.is-decided a { border: 1px solid var(--fhe-accent); }
+.fhe-bands__band.is-decided .fhe-bands__sub { color: var(--fhe-winner); font-weight: 700; }
+.fhe-bands__band.is-open a { border: 2px solid var(--fhe-open); }
+.fhe-bands__band.is-closed a, .fhe-bands__band.is-started a { border: 1px solid var(--fhe-text-2); }
+.fhe-bands__band.is-here a { box-shadow: 0 0 0 2px var(--fhe-winner); }
+.fhe-bands__band a:hover .fhe-bands__title { text-decoration: underline; }
+@media (min-width: 640px) {
+	.fhe-bands__band { grid-column: var(--fhe-from, 1) / var(--fhe-to, -1); }
+	.fhe-bands__days { display: none; }
+}
+
+/* The contest on now. */
+.fhe-ev-onnow { border: 2px solid var(--fhe-open); }
+.fhe-ev-onnow .fhe-ev-tag { color: var(--fhe-open); }
+.fhe-ev-closes { color: var(--fhe-text); font-weight: 700; }
+
+/* One card per contest. */
+.fhe-ev-cards { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); margin: 0 0 20px; padding: 0; list-style: none; }
+@media (min-width: 640px) { .fhe-ev-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 980px) { .fhe-ev-cards { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); } }
+.fhe-ev-cardc { display: flex; flex-direction: column; padding: 16px; background: var(--fhe-panel); border: 1px solid var(--fhe-line); border-top: 3px solid var(--fhe-line); border-radius: 8px; }
+.fhe-ev-cardc.is-decided { border-top-color: var(--fhe-accent); }
+.fhe-ev-cardc.is-open { border-top-color: var(--fhe-open); }
+.fhe-ev-cardc__top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.fhe-ev-cardc__n { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--fhe-accent); color: var(--fhe-accent-text); font-weight: 700; font-size: 14px; }
+.fhe-ev-cardc__state { padding: 2px 10px; border: 1px solid var(--fhe-line); border-radius: 999px; color: var(--fhe-text); font-size: 11px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; }
+.fhe-ev-cardc.is-open .fhe-ev-cardc__state { border-color: var(--fhe-open); }
+.fhe-ev-cardc__title { margin: 8px 0 4px; font-family: var(--fhe-font-display); font-size: 19px; line-height: 1.25; }
+.fhe-ev-cardc__title a { color: var(--fhe-text) !important; text-decoration: none !important; }
+.fhe-ev-cardc__title a:hover { text-decoration: underline !important; }
+.fhe-ev-cardc__days { color: var(--fhe-text-2); font-size: 13px; font-weight: 700; }
+.fhe-ev-cardc__when { color: var(--fhe-text); font-size: 14px; }
+.fhe-ev-cardc .fhe-ev-btns { margin-top: auto !important; padding-top: 10px; }
+
+/* The winner plate. */
+.fhe-plate { margin: 8px 0 !important; padding: 10px 12px; background: var(--fhe-panel-2); border: 1px solid var(--fhe-accent); border-radius: 6px; text-align: center; }
+.fhe-plate__label { display: block; color: var(--fhe-accent); font-size: 11px; font-weight: 700; letter-spacing: .16em; text-transform: uppercase; }
+.fhe-plate__name { display: block; color: var(--fhe-winner); font-family: var(--fhe-font-display); font-size: 22px; line-height: 1.2; }
+
+/* The contest page around the stage. */
+.fhe-ev-facts { margin: 8px 0 10px; padding-left: 1.2em; }
+.fhe-ev-facts li { margin: 0 0 4px; }
+.fhe-ev-how { font-size: 14px; }
+.fhe-ev-where { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--fhe-line); font-size: 14px; }
+.fhe-ev-where__next { margin-left: auto; }
+.fhe-ev-record .fhe-record__winner { color: var(--fhe-text); font-size: 18px; }
+.fhe-ev-record strong { color: var(--fhe-winner); }
+.fhe-ev-record ol, .fhe-ev-record ul { padding-left: 1.4em; }
+.fhe-ev-record details { margin: 10px 0; }
+.fhe-ev-record summary { color: var(--fhe-winner); cursor: pointer; }
+.fhe-ev-record table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.fhe-ev-record td, .fhe-ev-record th { padding: 4px 6px; border-bottom: 1px solid var(--fhe-line); text-align: left; }
+/* The record's parts kept apart: each line of the winners on its own, headings with room above. */
+.fhe-ev-record h3, .fhe-ev-record h4 { margin: 18px 0 8px; color: var(--fhe-text); font-family: var(--fhe-font-display); font-size: 16px; line-height: 1.3; }
+.fhe-ev-record .fhe-record__lines { margin: 8px 0 14px; }
+.fhe-ev-record .fhe-record__lines li { margin: 0 0 6px; overflow-wrap: anywhere; }
+.fhe-ev-record .fhe-record__at { color: var(--fhe-text-2); font-size: 14px; }
+.fhe-ev-record .fhe-record__reason { color: var(--fhe-text-2); font-size: 14px; }
+.fhe-ev-record dl { margin: 8px 0 14px; }
+.fhe-ev-record dt { margin-top: 8px; color: var(--fhe-text); font-weight: 700; }
+.fhe-ev-record dd { margin: 2px 0 0; overflow-wrap: anywhere; }
+.fhe-ev-record pre, .fhe-ev-record code { overflow-wrap: anywhere; white-space: pre-wrap; }
+/* Buttons a kind's script adds to the record (Copy …): the quiet button look, not the browser's. */
+.fhe-ev-record button { min-height: 36px; margin: 4px 0; padding: 6px 14px; background: transparent; color: var(--fhe-winner); border: 1px solid var(--fhe-accent); border-radius: 999px; font: 700 13px/1.2 var(--fhe-font-body); cursor: pointer; }
+.fhe-ev-record button:hover { background: var(--fhe-panel-2); color: var(--fhe-text); }
+.fhe-stage__reload { margin: 14px 0 0; text-align: center; }
+.fhe-stage__reload a { color: var(--fhe-winner); font-weight: 700; }
+.fhe-ev-forum__row { display: grid; gap: 6px; margin-bottom: 14px !important; }
+.fhe-ev-forum__row label { color: var(--fhe-text); font-weight: 700; }
+.fhe-ev-forum textarea { width: 100%; padding: 8px; background: var(--fhe-panel-2); color: var(--fhe-text); border: 1px solid var(--fhe-line); border-radius: 6px; font: 14px/1.5 var(--fhe-font-body); }
+.fhe-ev-forum .fhe-btn { justify-self: start; }
+
+/* The event card on the Giveaways list (inside .fhe-gw-cards; CSS only). */
+.fhe-ev-card { padding: 16px 18px; background: var(--fhe-panel); border: 1px solid var(--fhe-line); border-top: 3px solid var(--fhe-accent); border-radius: 6px; color: var(--fhe-text-2); font-family: var(--fhe-font-body); }
+.fhe-ev-card h3 { margin: 0 0 6px; font-size: 18px; line-height: 1.3; overflow-wrap: anywhere; }
+.fhe-ev-card h3 a { color: var(--fhe-text); text-decoration: none; }
+.fhe-ev-card h3 a:hover { text-decoration: underline; }
+.fhe-ev-card p { margin: 0 0 6px; }
+.fhe-ev-card__tag { font-size: 14px; }
+.fhe-days--mini { gap: 3px; margin: 8px 0 4px; }
+.fhe-days--mini .fhe-days__day { height: 8px; border-radius: 4px; background: var(--fhe-panel-2); border: 1px solid var(--fhe-line); }
+.fhe-days--mini .fhe-days__day.is-past { background: var(--fhe-line); }
+.fhe-days--mini .fhe-days__day.is-today { background: var(--fhe-accent); border-color: var(--fhe-accent); }
+.fhe-ev-card__list { margin: 8px 0; padding: 0; list-style: none; font-size: 14px; }
+.fhe-ev-card__list li { padding: 6px 0; border-bottom: 1px solid var(--fhe-line); overflow-wrap: anywhere; }
+.fhe-ev-card__list li:last-child { border-bottom: 0; }
+.fhe-ev-card__list a { color: var(--fhe-text); }
+.fhe-ev-card__state { display: block; font-size: 13px; }
+.fhe-ev-card__state strong { color: var(--fhe-winner); }
+
+@media (prefers-reduced-motion: reduce) {
+	.fhe-ev *, .fhe-ev-card * { transition: none !important; animation: none !important; }
+}
+
+/* A result checked in the visitor's browser: what the check found, in the theme's two colours
+   (every theme keeps both at 4.5 : 1 or more on --fhe-panel and --fhe-panel-2). */
+.fhe-ev .fhe-proof-check.is-ok { color: var(--fhe-ok); font-weight: 700; }
+.fhe-ev .fhe-proof-check.is-bad { color: var(--fhe-bad); font-weight: 700; }

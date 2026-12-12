@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 110 170" width="110" height="170">
+<!-- A filled stocking (a contest that is over): a candy cane, a present and an ornament poke out of the cuff. Same size and loop as stocking-empty.svg. -->
+<defs><linearGradient id="red" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff5a6b"/><stop offset=".5" stop-color="#d4243a"/><stop offset="1" stop-color="#8c1022"/></linearGradient>
+<linearGradient id="gold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff1c4"/><stop offset=".45" stop-color="#f2c14e"/><stop offset="1" stop-color="#a87a22"/></linearGradient>
+<linearGradient id="green" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4cc07e"/><stop offset=".55" stop-color="#1f8a52"/><stop offset="1" stop-color="#0d4f2e"/></linearGradient>
+<linearGradient id="blue" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7cc4ff"/><stop offset=".5" stop-color="#2f7fd6"/><stop offset="1" stop-color="#174a8a"/></linearGradient>
+<radialGradient id="fur" cx=".32" cy=".28" r=".9"><stop offset="0" stop-color="#ffffff"/><stop offset=".6" stop-color="#eef4fb"/><stop offset="1" stop-color="#bccfe4"/></radialGradient>
+<linearGradient id="snowg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#cfe0f2"/></linearGradient>
+<pattern id="cane" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="12" height="12" fill="#fff"/><rect width="5" height="12" fill="#d4243a"/></pattern></defs>
+<path d="M60 34 V8 C60 -4 80 -4 80 8 V13" stroke="#6e0a18" stroke-opacity=".25" stroke-width="10" fill="none" stroke-linecap="round" transform="translate(1.5 1.5)"/>
+<path d="M60 34 V8 C60 -4 80 -4 80 8 V13" stroke="url(#cane)" stroke-width="9" fill="none" stroke-linecap="round"/>
+<g transform="translate(36 28) rotate(-10)"><rect x="-15" y="-22" width="30" height="24" rx="3" fill="url(#green)"/><rect x="-3" y="-22" width="6" height="24" fill="url(#gold)"/><path d="M0 -22 C-8 -32 -17 -27 -12 -20 Z M0 -22 C8 -32 17 -27 12 -20 Z" fill="url(#gold)"/></g>
+<g transform="translate(18 26)"><rect x="-3" y="-15" width="6" height="5" rx="1" fill="url(#gold)"/><circle r="10" fill="url(#blue)"/><ellipse cx="-3.5" cy="-4" rx="3.4" ry="2.3" fill="#fff" opacity=".75"/></g>
+<path d="M40 2 C30 2 30 22 40 26 C50 22 50 2 40 2 Z" fill="none" stroke="#d9b44a" stroke-width="3"/>
+<path d="M20 44 L20 112 C20 124 26 134 38 142 L64 158 C80 167 98 160 100 145 C102 131 92 122 80 116 L62 106 L62 44 Z" fill="url(#red)"/>
+<path d="M54 44 L62 44 L62 106 L80 116 C92 122 102 131 100 145 C99 152 94 157 88 159 C94 150 90 138 80 132 L58 120 C54 118 54 112 54 108 Z" fill="#6e0a18" opacity=".4"/>
+<path d="M26 52 L26 108 C26 116 29 122 34 127" stroke="#ffffff" stroke-opacity=".28" stroke-width="5" stroke-linecap="round" fill="none"/>
+<path d="M20 74 H62 V84 H20 Z" fill="url(#snowg)" opacity=".92"/>
+<path d="M20 92 H62 V96 H20 Z" fill="url(#snowg)" opacity=".7"/>
+<path d="M78 116 C92 122 102 132 100 146 C99 156 90 162 80 161 C84 150 80 138 70 128 Z" fill="url(#fur)"/>
+<rect x="14" y="24" width="54" height="24" rx="10" fill="url(#fur)"/>
+<ellipse cx="30" cy="30" rx="10" ry="3.2" fill="#ffffff"/>
+</svg>

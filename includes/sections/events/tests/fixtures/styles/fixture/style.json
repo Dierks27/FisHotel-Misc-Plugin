@@ -1,0 +1,7 @@
+{
+	"id": "fixture",
+	"label": "Test style (fixture)",
+	"fits": [ "names", "guesses" ],
+	"js": "style.js",
+	"css": "style.css"
+}

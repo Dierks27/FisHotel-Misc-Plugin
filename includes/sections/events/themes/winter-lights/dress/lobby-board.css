@@ -1,0 +1,65 @@
+/*
+ * Winter lights, dressed onto the Lobby Board (loaded only with that style).
+ * It sets the style's own --lb-* colours from the theme's: night blue
+ * stage, gold rims, an evergreen winner plate with cream letters, frosty
+ * keys. Layout, steps and words stay the style's. Every rule is under
+ * body.fhe-theme-winter-lights. Its colours follow the theme's own
+ * (theme.css: --fhe-panel-2, --fhe-winner, --fhe-wl-plate, --fhe-wl-snow).
+ */
+body.fhe-theme-winter-lights .fhe-style-lobby-board {
+	--lb-bg: var(--fhe-bg, #0a1630);
+	--lb-bg-1: var(--fhe-panel, #102347);
+	--lb-deep: var(--fhe-panel-2, #07112a);
+	--lb-dark: #0c1a38;
+	--lb-key-1: #18305c;
+	--lb-key-2: #102347;
+	--lb-lit-1: #5a4210;
+	--lb-lit-2: #2e2408;
+	--lb-hole: var(--fhe-panel-2, #07112a);
+	--lb-gold: var(--fhe-accent, #f2c14e);
+	--lb-gold-lt: #f6d27a;
+	--lb-gold-pale: var(--fhe-winner, #f6d27a);
+	--lb-gold-rule: rgba(242, 193, 78, 0.4);
+	--lb-t1: var(--fhe-text, #f3f6fb);
+	--lb-t2: var(--fhe-text-2, #c4d1e6);
+	--lb-ink: var(--fhe-accent-text, #2a1a00);
+	--lb-line: rgba(196, 209, 230, 0.18);
+	--lb-plate-1: #12583a;
+	--lb-plate-2: var(--fhe-wl-plate, #0a3322);
+	--lb-name: var(--fhe-wl-tag, #fff8e1);
+	--lb-glow: rgba(242, 193, 78, 0.55);
+}
+body.fhe-theme-winter-lights .fhe-style-lobby-board .fhe-lobby {
+	border-radius: 18px;
+	border: 2px solid rgba(196, 209, 230, 0.35);
+	box-shadow: inset 0 0 0 8px var(--lb-deep), inset 0 0 0 10px var(--lb-gold-rule), 0 20px 60px rgba(0, 0, 0, 0.45);
+}
+body.fhe-theme-winter-lights .fhe-style-lobby-board .fhe-lobby::before { /* a snow ledge in place of the art-deco crown */
+	width: auto;
+	max-width: none;
+	left: 0;
+	right: 0;
+	height: 14px;
+	transform: none;
+	opacity: 1;
+	border-radius: 18px 18px 0 0;
+	background:
+		radial-gradient(14px 9px at 12px 9px, var(--fhe-wl-snow, #f5f9ff) 98%, transparent) 0 0 / 46px 14px repeat-x,
+		radial-gradient(18px 10px at 32px 10px, var(--fhe-wl-snow, #f5f9ff) 98%, transparent) 0 0 / 46px 14px repeat-x;
+}
+body.fhe-theme-winter-lights .fhe-style-lobby-board .fhe-lobby__rays {
+	background: repeating-conic-gradient(from 0deg at 50% 50%, rgba(243, 246, 251, 0.06) 0 6deg, transparent 6deg 18deg);
+}
+body.fhe-theme-winter-lights .fhe-style-lobby-board .fhe-lobby__plate {
+	border-radius: 14px;
+	border-color: var(--lb-gold);
+}
+body.fhe-theme-winter-lights .fhe-style-lobby-board .fhe-lobby__plate.is-waiting {
+	background: rgba(7, 17, 42, 0.5);
+}
+body.fhe-theme-winter-lights .fhe-style-lobby-board .fhe-lobby__plateno {
+	color: var(--lb-gold-pale);
+}
+@media (prefers-reduced-motion: reduce) {
+	body.fhe-theme-winter-lights .fhe-style-lobby-board .fhe-lobby__rays { display: none; }
+}

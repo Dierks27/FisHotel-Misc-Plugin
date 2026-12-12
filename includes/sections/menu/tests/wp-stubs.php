@@ -179,6 +179,7 @@ function fh_misc_rows() {
 		array( 'Announcer', 'manage_options', 'edit.php?post_type=fishotel_announce', 'Announcer' ),
 		array( 'Coming Soon', 'manage_woocommerce', 'fishotel-misc-coming-soon', 'Coming Soon' ),
 		array( 'Lottery Draw', 'manage_woocommerce', 'fishotel-misc-lottery-draw', 'Lottery Draw' ),
+		array( 'Events', 'manage_options', 'fishotel-misc-events', 'Events' ),
 		array( 'Med listings', 'manage_woocommerce', 'fishotel-misc-med-listings', 'Med listings' ),
 		array( 'Product Archive', 'manage_woocommerce', 'fishotel-misc-product-archive', 'Product Archive' ),
 		array( 'Product checks', 'manage_woocommerce', 'fishotel-misc-product-checks', 'Product checks' ),

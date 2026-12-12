@@ -1,0 +1,18 @@
+/* FisHotel Tools → Events. The cards follow the Tools pages' dark look. */
+.fishotel-events .fhe-card { max-width: 860px; padding: 16px 20px; margin-top: 16px; box-sizing: border-box; }
+.fishotel-events .fhe-card h2 { margin-top: 0; }
+.fishotel-events .fhe-form { display: inline; }
+.fishotel-events .fhe-pick .fhe-form, .fishotel-events .fhe-record .fhe-form { display: block; }
+.fishotel-events .fhe-on { color: #46b450; }
+.fishotel-events .fhe-off { color: #e26f6f; }
+.fishotel-events .fhe-table, .fishotel-events .fhe-copy, .fishotel-events .fhe-entries { max-width: 640px; width: 100%; }
+.fishotel-events .fhe-entries { display: block; margin-bottom: 8px; }
+.fishotel-events .fhe-copy { font-family: monospace; }
+.fishotel-events .fhe-reset { width: 90px; margin-right: 6px; }
+.fishotel-events .fhe-winners { margin: 8px 0; }
+.fishotel-events .fhe-winners label { display: block; margin: 2px 0; }
+.fishotel-events .fhe-how { display: block; margin: 8px 0; }
+.fishotel-events .fhe-lines li { margin-bottom: 4px; }
+.fishotel-events .fhe-pick, .fishotel-events .fhe-record { border-left: 3px solid #c9963a; padding-left: 12px; margin: 12px 0; }
+.fishotel-events .fhe-foot { margin-top: 20px; opacity: .8; }
+@media (max-width: 600px) { .fishotel-events .fhe-card { padding: 12px; } .fishotel-events .regular-text { width: 100%; } }

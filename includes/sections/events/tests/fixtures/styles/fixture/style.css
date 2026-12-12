@@ -1,0 +1,13 @@
+/* The fixture style: every rule under .fhe-style-fixture. */
+.fhe-style-fixture .fhe-fixture__row {
+	padding: 0.25em 0;
+}
+.fhe-style-fixture .fhe-fixture__winner {
+	font-weight: 700;
+	color: var(--fhe-winner);
+}
+@media (prefers-reduced-motion: reduce) {
+	.fhe-style-fixture .fhe-fixture__row {
+		transition: none;
+	}
+}

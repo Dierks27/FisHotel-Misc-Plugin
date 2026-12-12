@@ -1,0 +1,6 @@
+{
+	"id": "fixture",
+	"label": "Test theme (fixture)",
+	"places": { "head": "fixture-head" },
+	"pairs": [ [ "--fhe-text", "--fhe-bg" ], [ "--fhe-accent-text", "--fhe-accent" ] ]
+}

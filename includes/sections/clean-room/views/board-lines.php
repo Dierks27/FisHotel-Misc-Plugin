@@ -77,7 +77,7 @@ if ( ! isset( $fh_hold_on ) ) {
 					<?php if ( $fh_line['size'] && ! $fh_line['size']['standard'] ) : ?>
 						<span class="fh-cr-warn"><?php esc_html_e( 'not a standard size', 'fishotel-misc-plugin' ); ?></span>
 					<?php endif; ?>
-					<?php echo Admin::past_due_html( $fh_late ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped by past_due_html(). ?>
+					<?php echo Admin::past_due_html( $fh_late, false, true ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped by past_due_html(). Short on the card: what is late and since when; the whole sentence on hover or a tap. ?>
 					<?php if ( $fh_in_spa ) : ?>
 						<span class="fh-cr-warn"><?php echo esc_html( Admin::sale_words( $fh_first )['warning'] ); ?></span>
 					<?php endif; ?>

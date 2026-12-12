@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>__FHE_TITLE__</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@600;800;900&display=swap" rel="stylesheet">
+<style>
+/* VOICE occasion: the live finale drawing of a fish shop's holiday event
+   IDEA a carnival prize wheel hung in a holiday reef tank
+   PICTURE the wheel itself, every slice an entry, pointer at the top
+   COLOUR deep reef navy, festive red, coin gold, sea-glass aqua, kelp green
+   TYPE Lilita One display + Nunito
+   LAYOUT laptop: wheel left, entrant list right; phone: wheel, button, then list */
+:root{color-scheme:dark;--deep:#04101f;--ink:#f4fbff;--muted:#a9c6dc;--red:#e3263b;--red2:#b5162a;--gold:#ffc93c;--aqua:#3fd8d0;--panel:#0d2a4c}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{margin:0;min-height:100%}
+body{background:radial-gradient(120% 80% at 50% 0%,#0e4f7a,#0a2d55 55%,#061a33);background-attachment:fixed;color:var(--ink);font:16px/1.45 Nunito,system-ui,sans-serif;overflow-x:clip}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:calc(10px + env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) 10px max(16px,env(safe-area-inset-left,0px));background:var(--red2);border-bottom:4px solid var(--gold)}
+.brand{font-family:'Lilita One',Nunito,sans-serif;font-size:clamp(20px,4.4vw,28px);line-height:1;color:#fff;text-decoration:none}
+.brand small{display:block;font:800 13px Nunito,sans-serif;color:#ffd9de;margin-top:3px}
+.prize{font:800 14px Nunito,sans-serif;background:rgba(0,0,0,.28);border-radius:12px;padding:6px 12px;text-align:right}
+.prize b{display:block;font:400 20px 'Lilita One',sans-serif;color:var(--gold)}
+main{display:grid;gap:24px;padding:24px max(16px,env(safe-area-inset-right,0px)) calc(32px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));max-width:1200px;margin:0 auto}
+@media(min-width:900px){main{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);align-items:start}}
+.stage{display:grid;justify-items:center;gap:16px}
+.wheelbox{position:relative;width:min(100%,640px,calc(100svh - 230px));min-width:280px;aspect-ratio:1}
+.wheelbox canvas{position:absolute;inset:0;width:100%;height:100%}
+.pointer{position:absolute;left:50%;top:-6px;transform:translateX(-50%);width:0;height:0;border-left:20px solid transparent;border-right:20px solid transparent;border-top:42px solid var(--gold);filter:drop-shadow(0 3px 0 var(--red2));z-index:2}
+.btn{font:400 26px 'Lilita One',sans-serif;color:#3a2200;background:var(--gold);border:0;border-radius:16px;padding:12px 36px;min-height:56px;cursor:pointer;box-shadow:0 5px 0 #c98f00}
+.btn:active{transform:translateY(3px);box-shadow:0 2px 0 #c98f00}
+.btn:disabled{opacity:.5;cursor:default}
+.btn:focus-visible{outline:3px solid #fff;outline-offset:3px}
+.status{font-weight:800;color:var(--muted);text-align:center;min-height:1.5em;margin:0}
+.panel{background:linear-gradient(#0f3260,#0a2347);border:3px solid var(--gold);border-radius:22px;padding:18px 18px 14px;box-shadow:0 0 0 6px rgba(227,38,59,.85)}
+.panel h1{font:400 clamp(26px,5vw,36px)/1.05 'Lilita One',sans-serif;margin:0 0 6px}
+.panel p{margin:0 0 12px;color:var(--muted);font-weight:600}
+.list{list-style:none;margin:0;padding:0;max-height:min(52vh,520px);overflow:auto}
+.list li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;padding:6px 10px;border-radius:10px;font-weight:800}
+.list li:nth-child(odd){background:rgba(255,255,255,.06)}
+.list li span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.list li em{font-style:normal;color:var(--gold);white-space:nowrap}
+.list li.win{background:var(--gold);color:#3a2200}
+.list li.win em{color:#3a2200}
+.count{font-size:14px;color:var(--muted);margin-top:8px}
+.banner{position:fixed;inset:0;display:grid;place-items:center;background:rgba(4,16,31,.55);padding:16px;z-index:5}
+.banner .card{background:linear-gradient(#0f3260,#0a2347);border:3px solid var(--gold);border-radius:24px;box-shadow:0 0 0 8px var(--red);padding:28px 24px;text-align:center;width:min(520px,100%)}
+.banner .tag{display:inline-block;font:800 14px Nunito,sans-serif;color:#fff;background:var(--red);border-radius:99px;padding:4px 14px}
+.banner .who{font:400 clamp(40px,11vw,72px)/1.05 'Lilita One',sans-serif;color:var(--gold);margin:14px 0 8px;overflow-wrap:anywhere;text-shadow:0 4px 0 var(--red2)}
+.banner p{margin:0 0 18px;font-weight:800;color:var(--muted)}
+.hist{width:min(100%,640px);background:rgba(4,16,31,.45);border:2px solid rgba(255,201,60,.55);border-radius:16px;padding:12px 16px}
+.hist h2{font:400 22px 'Lilita One',sans-serif;color:var(--gold);margin:0 0 6px}
+.hist ol{margin:0;padding:0;list-style:none;font-weight:700}
+.hist li{margin:4px 0;overflow-wrap:anywhere}
+.hist a{color:var(--aqua);font-weight:800}
+.link{background:none;border:0;color:var(--aqua);font:800 15px Nunito,sans-serif;text-decoration:underline;cursor:pointer;padding:10px;min-height:44px}
+@media(prefers-reduced-motion:reduce){.pointer{filter:none}}
+@media(max-width:480px){.prize{font-size:12px;padding:5px 8px}.prize b{font-size:15px}}
+</style>
+</head>
+<body>
+<header>
+  <a class="brand" href="/">FisHotel<small>__FHE_KICKER__</small></a>
+  <div class="prize">One winner<b>__FHE_PRIZE__</b></div>
+</header>
+
+<main>
+  <section class="stage">
+    <div class="wheelbox" id="box"><div class="pointer"></div><canvas id="w" aria-label="Name wheel"></canvas></div>
+    <button class="btn" id="spin" hidden>Spin the wheel</button>
+    <p class="status" id="status">Loading entrants…</p>
+    <section class="hist" id="hist" hidden><h2>On record</h2><ol id="histList"></ol><p><a href="__FHE_GIVEAWAYS__">Every giveaway and winner</a></p></section>
+  </section>
+  <aside class="panel">
+    <h1>Who's on the wheel</h1>
+    <p>Every entry is one slice, so a bonus entry means two chances to win.</p>
+    <ol class="list" id="list"></ol>
+    <div class="count" id="count"></div>
+  </aside>
+</main>
+
+<div class="banner" id="banner" hidden>
+  <div class="card">
+    <span class="tag">__FHE_TAG__</span>
+    <div class="who" id="who"></div>
+    <p>wins the __FHE_PRIZE__! __FHE_CHEER__</p>
+    <button class="link" id="closeB">Close</button>
+  </div>
+</div>
+
+<script>
+{
+const API = '__FHE_API__', NONCE = '__FHE_NONCE__', ADMIN = !!'__FHE_ADMIN__';
+const $ = id => document.getElementById(id);
+const cv = $('w'), ctx = cv.getContext('2d'), box = $('box');
+const COLS = ['#e3263b', '#ffc93c', '#1f8a5a', '#3fd8d0', '#f4fbff', '#ff8a1f'];
+const INK = {'#e3263b': '#fff', '#ffc93c': '#3a2200', '#1f8a5a': '#fff', '#3fd8d0': '#04263a', '#f4fbff': '#7a1020', '#ff8a1f': '#3a1600'};
+let slices = [], rot = 0, size = 0, data = null, spinning = false, shown = null;
+
+// one slice per entry; a person's extra entries are spread around the wheel
+function build(entries) {
+  const out = [], max = Math.max(0, ...entries.map(e => e.entries));
+  for (let r = 0; r < max; r++) entries.forEach(e => { if (e.entries > r) out.push(e.name); });
+  return out;
+}
+function resize() {
+  const r = box.getBoundingClientRect(), d = Math.min(devicePixelRatio || 1, 2);
+  size = r.width; cv.width = cv.height = Math.round(size * d); ctx.setTransform(d, 0, 0, d, 0, 0); draw();
+}
+function draw() {
+  const c = size / 2, R = c - 10;
+  ctx.clearRect(0, 0, size, size);
+  ctx.fillStyle = '#b5162a'; ctx.beginPath(); ctx.arc(c, c, R + 8, 0, 7); ctx.fill();
+  ctx.fillStyle = '#ffc93c'; ctx.beginPath(); ctx.arc(c, c, R + 3, 0, 7); ctx.fill();
+  const n = slices.length;
+  if (!n) { ctx.fillStyle = '#0d2a4c'; ctx.beginPath(); ctx.arc(c, c, R, 0, 7); ctx.fill(); hub(c); return; }
+  const seg = Math.PI * 2 / n;
+  const fs = Math.max(10, Math.min(22, R * seg * .55, 400 / Math.sqrt(n + 4)));
+  for (let i = 0; i < n; i++) {
+    const a0 = -Math.PI / 2 + rot + i * seg, col = n % COLS.length === 1 && i === n - 1 ? COLS[2] : COLS[i % COLS.length];
+    ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(c, c); ctx.arc(c, c, R, a0, a0 + seg); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(4,16,31,.35)'; ctx.lineWidth = 1; ctx.stroke();
+    ctx.save(); ctx.translate(c, c); ctx.rotate(a0 + seg / 2);
+    ctx.fillStyle = INK[col]; ctx.font = `800 ${fs}px Nunito, sans-serif`; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+    let t = slices[i]; const maxW = R * .68;
+    while (t.length > 3 && ctx.measureText(t).width > maxW) t = t.slice(0, -2) + '…';
+    ctx.fillText(t, R - 14, 0); ctx.restore();
+  }
+  // light bulbs on the rim
+  for (let i = 0; i < 24; i++) { const a = i / 24 * Math.PI * 2; ctx.fillStyle = i % 2 ? '#fff6c8' : '#ffc93c'; ctx.beginPath(); ctx.arc(c + Math.cos(a) * (R + 5), c + Math.sin(a) * (R + 5), 3, 0, 7); ctx.fill(); }
+  hub(c);
+}
+function hub(c) {
+  ctx.fillStyle = '#b5162a'; ctx.beginPath(); ctx.arc(c, c, size * .09, 0, 7); ctx.fill();
+  ctx.fillStyle = '#ffc93c'; ctx.beginPath(); ctx.arc(c, c, size * .065, 0, 7); ctx.fill();
+  ctx.fillStyle = '#3a2200'; ctx.font = `400 ${Math.round(size * .035)}px 'Lilita One', sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('FH', c, c + 1);
+}
+function restOn(name) {
+  const n = slices.length, i = slices.indexOf(name); if (i < 0 || !n) return;
+  rot = -(i + .5) * (Math.PI * 2 / n); draw();
+}
+// every draw, kept for good (plain lines from the server)
+function renderHist() {
+  const lines = data && data.lines ? data.lines : [];
+  $('histList').textContent = '';
+  lines.forEach(t => { const li = document.createElement('li'); li.textContent = t; $('histList').append(li); });
+  $('hist').hidden = !lines.length;
+}
+function renderList() {
+  const e = data ? data.entries : [], win = data && data.result ? data.result.winner : null;
+  $('list').innerHTML = '';
+  e.forEach(x => {
+    const li = document.createElement('li'), s = document.createElement('span'), m = document.createElement('em');
+    s.textContent = x.name; m.textContent = x.entries > 1 ? x.entries + ' entries' : '1 entry';
+    if (win && shown === win && x.name === win) li.className = 'win';
+    li.append(s, m); $('list').append(li);
+  });
+  const total = e.reduce((a, x) => a + x.entries, 0);
+  $('count').textContent = e.length ? `${e.length} ${e.length === 1 ? 'person' : 'people'}, ${total} ${total === 1 ? 'entry' : 'entries'}` : 'No entrants yet.';
+}
+
+// sound
+let ac = null;
+function tick() { try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime; o.type = 'square'; o.frequency.value = 1400; g.gain.setValueAtTime(.04, t); g.gain.exponentialRampToValueAtTime(.001, t + .03); o.connect(g).connect(ac.destination); o.start(t); o.stop(t + .03); } catch (e) {} }
+function fanfare() { [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => { try { const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime; o.type = 'triangle'; o.frequency.value = f; g.gain.setValueAtTime(.12, t); g.gain.exponentialRampToValueAtTime(.001, t + .5); o.connect(g).connect(ac.destination); o.start(t); o.stop(t + .5); } catch (e) {} }, i * 140)); }
+
+function spinTo(name, done) {
+  const n = slices.length, seg = Math.PI * 2 / n;
+  const idx = slices.map((s, i) => s === name ? i : -1).filter(i => i >= 0);
+  const i = idx[Math.floor(Math.random() * idx.length)];
+  const jitter = (Math.random() - .5) * seg * .6;
+  const want = -(i + .5) * seg + jitter, TAU = Math.PI * 2;
+  const start = rot, target = start - ((start - want) % TAU + TAU) % TAU + TAU * 7;
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches, dur = reduce ? 600 : 8000;
+  const t0 = performance.now(); let lastSeg = Math.floor(rot / seg); spinning = true;
+  (function step(now) {
+    const p = Math.min(1, (now - t0) / dur), e = 1 - (1 - p) ** 4;
+    rot = start + (target - start) * e; draw();
+    const s = Math.floor(rot / seg); if (s !== lastSeg) { lastSeg = s; tick(); }
+    if (p < 1) requestAnimationFrame(step); else { spinning = false; done(); }
+  })(t0);
+}
+function announce(name) {
+  shown = name; renderList(); fanfare();
+  $('who').textContent = name; $('banner').hidden = false;
+  $('status').textContent = 'Winner: ' + name;
+}
+$('closeB').onclick = () => { $('banner').hidden = true; };
+
+async function load(first) {
+  try {
+    const r = await fetch(API + '/wheel', {cache: 'no-store', credentials: 'omit'});
+    const d = await r.json(); if (!r.ok) throw new Error(d.message || 'Failed');
+    const prevWin = data && data.result ? data.result.winner : null;
+    data = d;
+    if (!spinning) { slices = build(d.entries); }
+    const win = d.result ? d.result.winner : null;
+    if (first) {
+      draw(); renderList();
+      if (win) { restOn(win); shown = win; renderList(); $('status').textContent = 'Winner: ' + win; }
+    } else if (win && win !== prevWin && !spinning) {
+      $('status').textContent = 'Spinning…'; spinTo(win, () => announce(win));
+    } else if (!spinning) { draw(); renderList(); }
+    if (!spinning) renderHist();
+    const again = d.history && d.history.length;
+    if (!win && !spinning) $('status').textContent = d.entries.length ? (ADMIN ? (again ? 'Ready when you are. Only people who have not won are on the wheel.' : 'Ready when you are.') : (again ? 'Another winner will be drawn here. Stay on this page to watch.' : '__FHE_WHEN__ Stay on this page to watch.')) : (again ? 'Everyone on the wheel has already won.' : 'Entrants will be added soon.');
+    $('spin').hidden = !ADMIN || !!win || !d.entries.length;
+    if (ADMIN && win) $('status').textContent = 'Winner: ' + win + '. To draw again, use "Pick another winner" in FisHotel Tools → Events.';
+  } catch (e) { if (first) $('status').textContent = 'Could not load the wheel. Try refreshing.'; }
+}
+
+$('spin').onclick = async () => {
+  $('spin').disabled = true; spinning = true; $('status').textContent = 'Spinning…'; tick();
+  try {
+    const r = await fetch(API + '/spin', {method: 'POST', headers: {'X-WP-Nonce': NONCE}, credentials: 'same-origin'});
+    const d = await r.json(); if (!r.ok) throw new Error(d.message || 'Spin failed');
+    data = d; $('spin').hidden = true;
+    spinTo(d.result.winner, () => { announce(d.result.winner); renderHist(); });
+  } catch (e) { spinning = false; $('status').textContent = e.message; $('spin').disabled = false; }
+};
+
+const ro = new ResizeObserver(resize); ro.observe(box);
+load(true);
+setInterval(() => { if (!spinning) load(false); }, 4000);
+}
+</script>
+</body>
+</html>

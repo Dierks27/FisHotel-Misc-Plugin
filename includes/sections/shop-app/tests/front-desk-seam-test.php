@@ -118,6 +118,7 @@ $admin_only = array(
 	'fishotel_cleanroom_sizes'        => 'Settings: the sizes',
 	'fishotel_cleanroom_species'      => 'Species: the species list',
 	'fishotel_cleanroom_stay'         => 'Stays: edit a group',
+	'fishotel_cleanroom_stays_ready'  => 'Stays: one Ready to ship day for the ticked groups (bulk edit)',
 	'fishotel_cleanroom_temp'         => 'Board: temporary tanks and the To do tab (the phone posts the same acts through fishotel_cleanroom_act)',
 );
 

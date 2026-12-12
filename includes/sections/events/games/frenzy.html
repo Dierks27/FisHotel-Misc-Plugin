@@ -1,0 +1,462 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Holiday Feeding Frenzy</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@600;800;900&display=swap" rel="stylesheet">
+<style>
+/* VOICE occasion: a festive arcade game for a fish shop's forum contest
+   IDEA a holiday reef tank at feeding time, seen through the glass
+   PICTURE the live tank itself: clownfish in a winter beanie, falling food, presents, gold coins and coal
+   COLOUR deep reef navy ground, festive red, coin gold, sea-glass aqua, snow white
+   TYPE Lilita One display + Nunito
+   LAYOUT one screen: slim top bar, tank fills the rest; overlays sit inside the tank on every width */
+:root{color-scheme:dark;--bg:#071a33;--deep:#04101f;--ink:#f4fbff;--muted:#a9c6dc;--red:#e3263b;--red2:#b5162a;--gold:#ffc93c;--aqua:#3fd8d0;--panel:#0d2a4c}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0}
+body{background:var(--deep);color:var(--ink);font:16px/1.45 Nunito,system-ui,sans-serif;overflow:hidden;display:flex;flex-direction:column}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:calc(8px + env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) 8px max(16px,env(safe-area-inset-left,0px));background:var(--red2);border-bottom:4px solid var(--gold)}
+.brand{color:#fff;text-decoration:none;font-family:'Lilita One',Nunito,sans-serif;font-size:clamp(18px,4.4vw,26px);line-height:1;letter-spacing:.01em;white-space:nowrap}
+.brand small{display:block;font:800 12px Nunito,sans-serif;color:#ffd9de;letter-spacing:.02em;margin-top:2px}
+.hud{display:flex;gap:8px}
+.pill{background:rgba(0,0,0,.28);border-radius:12px;padding:4px 10px;text-align:center;min-width:62px}
+.pill b{display:block;font:400 clamp(18px,4.6vw,24px)/1.05 'Lilita One',sans-serif;font-variant-numeric:tabular-nums}
+.pill span{font-size:11px;font-weight:800;color:#ffd9de}
+.pill.low b{color:var(--gold)}
+main{position:relative;flex:1;min-height:0}
+canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block;cursor:none}
+.ov{position:absolute;inset:0;display:grid;place-items:center;padding:16px max(16px,env(safe-area-inset-left,0px)) calc(16px + env(safe-area-inset-bottom,0px));background:rgba(4,16,31,.38);overflow:auto}
+.card{width:min(440px,100%);background:linear-gradient(#0f3260,#0a2347);border:3px solid var(--gold);border-radius:22px;padding:22px 20px 20px;text-align:center;box-shadow:0 0 0 6px rgba(227,38,59,.85)}
+.card h1{font:400 clamp(30px,8vw,42px)/1.02 'Lilita One',sans-serif;margin:0 0 6px;color:var(--ink)}
+.card h1 em{font-style:normal;color:var(--gold)}
+.card p{margin:0 0 14px;color:var(--muted);font-weight:600}
+.legend{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:0 0 16px}
+.legend div{background:rgba(255,255,255,.06);border-radius:12px;padding:8px 2px 6px;font-size:13px;font-weight:800;line-height:1.2}
+.legend canvas{position:static;width:40px;height:40px;margin:0 auto 4px;cursor:default}
+.legend .neg{color:#ff9aa6}
+.btn{font:400 24px 'Lilita One',sans-serif;color:#3a2200;background:var(--gold);border:0;border-radius:16px;padding:12px 28px;min-height:52px;cursor:pointer;box-shadow:0 5px 0 #c98f00;transition:transform .08s}
+.btn:hover{filter:brightness(1.06)}
+.btn:active{transform:translateY(3px);box-shadow:0 2px 0 #c98f00}
+.btn:focus-visible{outline:3px solid #fff;outline-offset:3px}
+.hint{font-size:13px;color:var(--muted);margin-top:12px}
+.tag{display:inline-block;font:800 13px Nunito,sans-serif;color:#fff;background:var(--red);border-radius:99px;padding:4px 12px;margin-bottom:10px}
+.score{font:400 clamp(64px,20vw,96px)/1 'Lilita One',sans-serif;color:var(--gold);margin:4px 0 2px;font-variant-numeric:tabular-nums;text-shadow:0 4px 0 var(--red2)}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:12px 0 14px}
+.stats div{background:rgba(255,255,255,.07);border-radius:12px;padding:8px 2px}
+.stats b{display:block;font:400 22px 'Lilita One',sans-serif}
+.stats span{font-size:12px;font-weight:800;color:var(--muted)}
+.stamp{font-size:13px;font-weight:700;color:var(--muted);margin-bottom:14px}
+.stamp strong{color:var(--ink)}
+.best{color:var(--aqua);font-weight:800;font-size:15px;margin:0}
+.count{position:absolute;inset:0;display:grid;place-items:center;font:400 clamp(90px,26vw,160px)/1 'Lilita One',sans-serif;color:var(--gold);text-shadow:0 6px 0 var(--red2);pointer-events:none}
+.nm{display:block;font-weight:800;font-size:14px;margin:0 0 6px;text-align:left}
+.inp{width:100%;font:700 16px Nunito,sans-serif;padding:11px 12px;border-radius:12px;border:2px solid #3b6aa0;background:#06182f;color:var(--ink);margin-bottom:12px}
+.inp:focus{outline:none;border-color:var(--gold)}
+.err{color:#ff9aa6;font-weight:800;font-size:14px;margin:-6px 0 10px;text-align:left}
+.lb{margin-top:16px;text-align:left;border-top:2px dashed rgba(255,201,60,.4);padding-top:12px}
+.lb h2{font:400 22px 'Lilita One',sans-serif;margin:0 0 6px;color:var(--gold)}
+.lb ol{margin:0;padding:0;list-style:none;counter-reset:r}
+.lb li{display:grid;grid-template-columns:2em minmax(0,1fr) auto;gap:8px;align-items:center;padding:5px 8px;border-radius:10px;font-weight:800;counter-increment:r}
+.lb li::before{content:counter(r);color:var(--muted)}
+.lb li:nth-child(odd){background:rgba(255,255,255,.06)}
+.lb li:first-child{background:rgba(255,201,60,.18)}
+.lb li span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lb li b{font:400 18px 'Lilita One',sans-serif;font-variant-numeric:tabular-nums}
+.lb .empty{display:block;color:var(--muted);font-weight:600;font-size:14px;counter-increment:none}
+.lb .empty::before{content:none}
+.lb .upd{font-size:12px;color:var(--muted);margin-top:6px}
+.link{background:none;border:0;color:var(--aqua);font:800 15px Nunito,sans-serif;text-decoration:underline;cursor:pointer;padding:10px;min-height:44px}
+.who{font:400 clamp(24px,7vw,32px)/1.1 'Lilita One',sans-serif;color:var(--ink);overflow-wrap:anywhere}
+.row{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+.row .inp{flex:1 1 9em;margin:0}
+.btn.sm{font-size:18px;padding:8px 16px;min-height:44px}
+.btn.alt{background:#2b5d93;color:#fff;box-shadow:0 5px 0 #173a63}
+#adList li button{background:none;border:0;color:#ff9aa6;font:800 13px Nunito,sans-serif;cursor:pointer;padding:6px}
+#adList li{grid-template-columns:2em minmax(0,1fr) auto auto}
+.mute{background:rgba(0,0,0,.28);border:0;color:#fff;border-radius:12px;width:44px;height:44px;font:800 13px Nunito,sans-serif;cursor:pointer}
+@media(max-width:420px){.pill{min-width:52px;padding:4px 6px}.brand small{display:none}}
+</style>
+</head>
+<body>
+
+<header>
+  <a class="brand" href="/">FisHotel<small>Holiday Feeding Frenzy</small></a>
+  <div class="hud">
+    <div class="pill" id="tp"><b id="time">20.0</b><span>seconds</span></div>
+    <div class="pill"><b id="sc">0</b><span>score</span></div>
+    <div class="pill"><b id="mu">x1</b><span>combo</span></div>
+    <button class="mute" id="mute" aria-label="Toggle sound">Sound</button>
+  </div>
+</header>
+
+<main id="tank">
+  <canvas id="c" aria-label="Game tank"></canvas>
+
+  <div class="ov" id="start">
+    <div class="card">
+      <span class="tag">__FHE_SERIES__ · Contest 3</span>
+      <h1>Holiday <em>Feeding Frenzy</em></h1>
+      <p>You have 20 seconds. Steer the fish to gobble the goodies and dodge the coal. Catch in a row to build your combo.</p>
+      <div class="legend">
+        <div><canvas data-k="food"></canvas>Food<br>+10</div>
+        <div><canvas data-k="gift"></canvas>Present<br>+50</div>
+        <div><canvas data-k="gold"></canvas>Gold coin<br>+100</div>
+        <div class="neg"><canvas data-k="coal"></canvas>Coal<br>−30</div>
+      </div>
+      <form id="sf">
+        <label class="nm" for="name">Your Humble.Fish screen name</label>
+        <input class="inp" id="name" maxlength="24" autocomplete="nickname" placeholder="e.g. ReefDad42">
+        <div class="err" id="nerr" hidden>Add your screen name so we know whose score it is.</div>
+        <button class="btn" id="go" type="submit">Start feeding</button>
+      </form>
+      <div class="hint">Phone: drag your finger. Computer: move the mouse or use the arrow keys.</div>
+      <div class="lb"><h2>Holiday leaderboard</h2><ol id="lbList"></ol><div class="upd" id="lbUpd"></div></div>
+    </div>
+  </div>
+
+  <div class="ov" id="end" hidden>
+    <div class="card">
+      <span class="tag">FisHotel · Holiday Feeding Frenzy</span>
+      <div class="who" id="who"></div>
+      <div class="score" id="fs">0</div>
+      <p class="best" id="best"></p>
+      <p class="best" id="rank" style="color:var(--gold)"></p>
+      <div class="stats">
+        <div><b id="sF">0</b><span>food</span></div>
+        <div><b id="sG">0</b><span>presents</span></div>
+        <div><b id="sO">0</b><span>gold coins</span></div>
+        <div><b id="sC">0</b><span>coal hit</span></div>
+      </div>
+      <div class="stamp">Best combo <strong id="sM">x1</strong> · <span id="when"></span><br>Screenshot this and post it in the __FHE_SERIES__ thread on Humble.Fish</div>
+      <button class="btn" id="again">Play again</button>
+      <div><button class="link" id="toLb">Leaderboard and name</button></div>
+    </div>
+  </div>
+
+  <div class="count" id="count" hidden></div>
+</main>
+
+<script>
+{
+const DUR = 20;
+let onRoundStart = () => {}, onRoundEnd = () => {};
+const cv = document.getElementById('c'); let ctx = cv.getContext('2d');
+const tank = document.getElementById('tank');
+const $ = id => document.getElementById(id);
+let W = 0, H = 0, U = 1, dpr = 1;
+
+// ---------- sound ----------
+let ac = null, soundOn = true;
+function beep(f, d, type, vol, slide) {
+  if (!soundOn) return;
+  try {
+    ac = ac || new (window.AudioContext || window.webkitAudioContext)();
+    const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime;
+    o.type = type || 'sine'; o.frequency.setValueAtTime(f, t);
+    if (slide) o.frequency.exponentialRampToValueAtTime(slide, t + d);
+    g.gain.setValueAtTime(vol || .12, t); g.gain.exponentialRampToValueAtTime(.001, t + d);
+    o.connect(g).connect(ac.destination); o.start(t); o.stop(t + d);
+  } catch (e) {}
+}
+$('mute').onclick = () => { soundOn = !soundOn; $('mute').textContent = soundOn ? 'Sound' : 'Muted'; };
+
+// ---------- seeded scenery ----------
+let seed = 7; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+const snow = Array.from({length: 70}, () => ({x: rnd(), y: rnd(), r: .6 + rnd() * 1.8, s: .02 + rnd() * .05}));
+const rocks = Array.from({length: 9}, (_, i) => ({x: i / 8 + (rnd() - .5) * .08, r: .05 + rnd() * .06}));
+const bubbles = Array.from({length: 18}, () => ({x: rnd(), y: rnd(), r: 2 + rnd() * 4, s: .05 + rnd() * .08}));
+
+function resize() {
+  const r = tank.getBoundingClientRect();
+  dpr = Math.min(window.devicePixelRatio || 1, 2);
+  W = r.width; H = r.height; U = Math.min(W, H * .9) / 100;
+  cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  fish.y = H - Math.max(52, H * .17);
+  if (!fish.x) fish.x = fish.tx = W / 2;
+  fish.x = Math.min(Math.max(fish.x, 0), W); fish.tx = fish.x;
+}
+const ro = new ResizeObserver(() => { resize(); if (state !== 'play') draw(0); });
+
+// ---------- drawing ----------
+function background(t) {
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, '#0e4f7a'); g.addColorStop(.55, '#0a2d55'); g.addColorStop(1, '#061a33');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  // light rays
+  ctx.save(); ctx.globalAlpha = .07; ctx.fillStyle = '#bff4ff';
+  for (let i = 0; i < 5; i++) {
+    const x = W * (i / 4) + Math.sin(t * .3 + i) * 20;
+    ctx.beginPath(); ctx.moveTo(x - 30, 0); ctx.lineTo(x + 30, 0); ctx.lineTo(x + 140, H); ctx.lineTo(x + 40, H); ctx.fill();
+  }
+  ctx.restore();
+  // sand
+  const sy = H - Math.max(26, H * .07);
+  ctx.fillStyle = '#d9c08a'; ctx.beginPath(); ctx.moveTo(0, sy);
+  for (let x = 0; x <= W; x += 20) ctx.lineTo(x, sy + Math.sin(x * .02) * 5);
+  ctx.lineTo(W, H); ctx.lineTo(0, H); ctx.fill();
+  ctx.fillStyle = '#b89a62'; ctx.fillRect(0, H - 8, W, 8);
+  // rocks
+  rocks.forEach((k, i) => {
+    const r = k.r * Math.min(W, 600) * .6;
+    ctx.fillStyle = i % 2 ? '#3d4d66' : '#2f3c52';
+    ctx.beginPath(); ctx.ellipse(k.x * W, sy + 6, r, r * .55, 0, Math.PI, 0); ctx.fill();
+  });
+  // kelp with string lights
+  tree(W * .1, sy, Math.min(H * .42, 260), t);
+  tree(W * .9, sy, Math.min(H * .3, 190), t + 2);
+  // bubbles + snow
+  ctx.strokeStyle = 'rgba(200,245,255,.45)'; ctx.lineWidth = 1.2;
+  bubbles.forEach(b => { const y = ((b.y - t * b.s) % 1 + 1) % 1 * H; ctx.beginPath(); ctx.arc(b.x * W + Math.sin(t + b.y * 9) * 6, y, b.r, 0, 7); ctx.stroke(); });
+  ctx.fillStyle = 'rgba(255,255,255,.75)';
+  snow.forEach(s => { const y = (s.y + t * s.s) % 1 * H; ctx.beginPath(); ctx.arc(s.x * W + Math.sin(t * .8 + s.y * 20) * 8, y, s.r, 0, 7); ctx.fill(); });
+}
+function tree(x, base, h, t) {
+  const cols = ['#e3263b', '#ffc93c', '#3fd8d0', '#ffffff'];
+  for (let k = -1; k <= 1; k++) {
+    ctx.strokeStyle = k ? '#1f8a5a' : '#27a86b'; ctx.lineWidth = Math.max(6, h * .05); ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(x + k * 12, base);
+    for (let i = 1; i <= 8; i++) ctx.lineTo(x + k * 12 + Math.sin(t * 1.3 + i * .7 + k) * i * 1.6, base - h * (i / 8) * (k ? .8 : 1));
+    ctx.stroke();
+  }
+  for (let i = 0; i < 6; i++) {
+    const yy = base - h * (.2 + i * .13), xx = x + (i % 2 ? 14 : -14) + Math.sin(t * 1.3 + i) * 5;
+    ctx.fillStyle = cols[i % 4]; ctx.beginPath(); ctx.arc(xx, yy, Math.max(4, h * .028), 0, 7); ctx.fill();
+  }
+}
+function star(x, y, r) {
+  ctx.beginPath();
+  for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * .45 : r; ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); }
+  ctx.closePath(); ctx.fill();
+}
+function drawFish(x, y, s, face, t, hurt) {
+  ctx.save(); ctx.translate(x, y); ctx.scale(face * s / 40, s / 40);
+  if (hurt > 0 && Math.floor(hurt * 20) % 2) ctx.globalAlpha = .45;
+  const wag = Math.sin(t * 14) * 4;
+  // tail
+  ctx.fillStyle = '#ff7a1a'; ctx.beginPath(); ctx.moveTo(-28, 0); ctx.lineTo(-48, -16 + wag); ctx.lineTo(-44, 0); ctx.lineTo(-48, 16 + wag); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = '#1a1a1a'; ctx.lineWidth = 2.5; ctx.stroke();
+  // fins
+  ctx.fillStyle = '#ff8f2e'; ctx.beginPath(); ctx.moveTo(-12, -18); ctx.quadraticCurveTo(0, -32, 12, -19); ctx.fill(); ctx.stroke();
+  // body
+  ctx.fillStyle = '#ff8a1f'; ctx.beginPath(); ctx.ellipse(0, 0, 32, 21, 0, 0, 7); ctx.fill();
+  ctx.save(); ctx.clip();
+  ctx.fillStyle = '#fff';
+  [-15, 4, 22].forEach((sx, i) => { ctx.beginPath(); ctx.ellipse(sx, 0, i === 2 ? 4 : 6, 24, i === 2 ? 0 : .08, 0, 7); ctx.fill(); ctx.strokeStyle = '#1a1a1a'; ctx.lineWidth = 2; ctx.stroke(); });
+  ctx.fillStyle = 'rgba(255,255,255,.25)'; ctx.beginPath(); ctx.ellipse(4, -10, 22, 6, 0, 0, 7); ctx.fill();
+  ctx.restore();
+  ctx.strokeStyle = '#1a1a1a'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.ellipse(0, 0, 32, 21, 0, 0, 7); ctx.stroke();
+  // eye + mouth
+  ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(16, -5, 6, 0, 7); ctx.fill();
+  ctx.fillStyle = '#111'; ctx.beginPath(); ctx.arc(18, -5, 3.4, 0, 7); ctx.fill();
+  ctx.strokeStyle = '#1a1a1a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(26, 6, 4, .2, 1.6); ctx.stroke();
+  // winter beanie with pompom
+  ctx.fillStyle = '#ffc93c'; ctx.beginPath(); ctx.arc(10, -45, 6.5, 0, 7); ctx.fill();
+  ctx.fillStyle = '#3fd8d0'; ctx.beginPath(); ctx.moveTo(-6, -17); ctx.bezierCurveTo(-6, -46, 26, -46, 26, -17); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#e3263b'; ctx.fillRect(-4, -32, 28, 5);
+  ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(-9, -22, 38, 9, 4) : ctx.rect(-9, -22, 38, 9); ctx.fill();
+  ctx.strokeStyle = '#1a1a1a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(-6, -22); ctx.bezierCurveTo(-6, -46, 26, -46, 26, -22); ctx.stroke();
+  ctx.restore();
+}
+function drawItem(k, x, y, r, rot) {
+  ctx.save(); ctx.translate(x, y); ctx.rotate(rot);
+  if (k === 'food') {
+    const c = ['#8a4b1f', '#c2672a', '#4f9a3a', '#d9472b'];
+    [[-.35, -.2], [.3, -.3], [0, .15], [-.25, .45], [.4, .3]].forEach((p, i) => { ctx.fillStyle = c[i % 4]; ctx.beginPath(); ctx.ellipse(p[0] * r, p[1] * r, r * .34, r * .24, i, 0, 7); ctx.fill(); });
+  } else if (k === 'gift') {
+    ctx.fillStyle = '#e3263b'; ctx.fillRect(-r * .8, -r * .6, r * 1.6, r * 1.4);
+    ctx.fillStyle = '#b5162a'; ctx.fillRect(-r * .9, -r * .75, r * 1.8, r * .4);
+    ctx.fillStyle = '#ffc93c'; ctx.fillRect(-r * .14, -r * .75, r * .28, r * 1.55);
+    ctx.beginPath(); ctx.ellipse(-r * .3, -r * .9, r * .32, r * .18, -.5, 0, 7); ctx.ellipse(r * .3, -r * .9, r * .32, r * .18, .5, 0, 7); ctx.fill();
+  } else if (k === 'gold') {
+    const g = ctx.createRadialGradient(-r * .3, -r * .3, r * .1, 0, 0, r);
+    g.addColorStop(0, '#fff6c8'); g.addColorStop(.45, '#ffc93c'); g.addColorStop(1, '#c98f00');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, r * .9, 0, 7); ctx.fill();
+    ctx.strokeStyle = '#a87400'; ctx.lineWidth = r * .1; ctx.beginPath(); ctx.arc(0, 0, r * .66, 0, 7); ctx.stroke();
+    ctx.fillStyle = '#a87400'; ctx.beginPath(); ctx.ellipse(-r * .08, 0, r * .3, r * .17, 0, 0, 7); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(r * .18, 0); ctx.lineTo(r * .4, -r * .17); ctx.lineTo(r * .4, r * .17); ctx.closePath(); ctx.fill();
+  } else {
+    ctx.fillStyle = '#22252b'; ctx.beginPath();
+    [[-.9, -.1], [-.5, -.75], [.2, -.85], [.85, -.3], [.75, .5], [.1, .85], [-.65, .6]].forEach(p => ctx.lineTo(p[0] * r, p[1] * r));
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#3c414b'; ctx.beginPath(); ctx.moveTo(-.5 * r, -.75 * r); ctx.lineTo(.2 * r, -.85 * r); ctx.lineTo(0, -.2 * r); ctx.fill();
+    ctx.fillStyle = '#ff6a2b'; ctx.beginPath(); ctx.arc(r * .3, r * .3, r * .12, 0, 7); ctx.fill();
+  }
+  ctx.restore();
+}
+document.querySelectorAll('.legend canvas').forEach(c => {
+  c.width = c.height = 80; const k = c.getContext('2d'), o = ctx;
+  ctx = k; ctx.translate(0, 0); drawItem(c.dataset.k, 40, 44, 26, 0); ctx = o;
+});
+
+// ---------- game state ----------
+const fish = {x: 0, tx: 0, y: 0, face: 1, hurt: 0};
+let state = 'idle', items = [], pops = [], score = 0, streak = 0, mult = 1, bestMult = 1, left = DUR, spawnT = 0, shake = 0, last = 0, clock = 0;
+let tally = {food: 0, gift: 0, gold: 0, coal: 0};
+const PTS = {food: 10, gift: 50, gold: 100, coal: -30};
+
+function pose() {
+  items = [
+    {k: 'food', x: .3, y: .25}, {k: 'gift', x: .62, y: .18}, {k: 'coal', x: .78, y: .45}, {k: 'food', x: .45, y: .55}, {k: 'gold', x: .2, y: .5}, {k: 'food', x: .55, y: .38}
+  ].map(i => ({...i, x: i.x * W, y: i.y * H, r: size(i.k), v: 0, rot: 0, sw: 0}));
+  fish.x = fish.tx = W * .5;
+}
+function size(k) { return U * ({food: 3.6, gift: 4.4, gold: 3.8, coal: 4.2})[k] + 6; }
+function spawn(p) {
+  const coal = .24 + p * .16, r = Math.random();
+  const k = r < coal ? 'coal' : r < coal + .12 ? 'gift' : r < coal + .16 ? 'gold' : 'food';
+  const rr = size(k);
+  items.push({k, x: rr + Math.random() * (W - rr * 2), y: -rr * 2, r: rr, v: H * (.26 + p * .34) * (.85 + Math.random() * .35) * (k === 'gold' ? 1.25 : 1), rot: Math.random() * 6, sw: Math.random() * 6});
+}
+function start() {
+  $('start').hidden = true; $('end').hidden = true;
+  items = []; pops = []; score = 0; streak = 0; mult = 1; bestMult = 1; left = DUR; spawnT = 0; shake = 0;
+  tally = {food: 0, gift: 0, gold: 0, coal: 0}; fish.hurt = 0; fish.x = fish.tx = W / 2;
+  hud(); state = 'count';
+  let n = 3; const c = $('count'); c.hidden = false; c.textContent = n; beep(520, .12, 'square', .06);
+  const iv = setInterval(() => {
+    n--; if (n > 0) { c.textContent = n; beep(520, .12, 'square', .06); }
+    else { clearInterval(iv); c.textContent = 'Go!'; beep(880, .25, 'square', .08); setTimeout(() => c.hidden = true, 450); state = 'play'; last = performance.now(); onRoundStart(); }
+  }, 700);
+}
+function hud() {
+  $('time').textContent = Math.max(0, left).toFixed(1);
+  $('tp').classList.toggle('low', left <= 5);
+  $('sc').textContent = score; $('mu').textContent = 'x' + mult;
+}
+function finish() {
+  state = 'over'; beep(660, .15, 'triangle', .1); setTimeout(() => beep(990, .35, 'triangle', .1), 150);
+  let best = 0; try { best = +localStorage.getItem('fishmas-best') || 0; if (score > best) localStorage.setItem('fishmas-best', score); } catch (e) {}
+  $('fs').textContent = score; $('who').textContent = player; $('rank').textContent = ''; onRoundEnd();
+  $('best').textContent = score > best ? (best ? 'New personal best!' : 'First frenzy in the books!') : 'Your best on this device: ' + best;
+  $('sF').textContent = tally.food; $('sG').textContent = tally.gift; $('sO').textContent = tally.gold; $('sC').textContent = tally.coal; $('sM').textContent = 'x' + bestMult;
+  const d = new Date();
+  $('when').textContent = d.toLocaleDateString(undefined, {month: 'short', day: 'numeric', year: 'numeric'}) + ' ' + d.toLocaleTimeString(undefined, {hour: 'numeric', minute: '2-digit'});
+  setTimeout(() => { $('end').hidden = false; $('again').focus(); }, 500);
+}
+
+// ---------- input ----------
+function aim(e) { const r = cv.getBoundingClientRect(); fish.tx = Math.min(Math.max(e.clientX - r.left, 20), W - 20); }
+cv.addEventListener('pointermove', aim);
+cv.addEventListener('pointerdown', e => { aim(e); try { cv.setPointerCapture(e.pointerId); } catch (_) {} });
+const keys = {};
+addEventListener('keydown', e => {
+  if (/INPUT|TEXTAREA/.test(e.target.tagName)) return;
+  if (['ArrowLeft', 'ArrowRight', 'a', 'd', 'A', 'D'].includes(e.key)) { keys[e.key.toLowerCase()] = true; e.preventDefault(); }
+  if ((e.key === 'Enter' || e.key === ' ') && state === 'over' && !$('end').hidden && document.activeElement.tagName !== 'BUTTON') { e.preventDefault(); start(); }
+});
+addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
+$('again').onclick = start;
+
+// ---------- loop ----------
+function update(dt) {
+  clock += dt;
+  if (keys.arrowleft || keys.a) fish.tx = Math.max(20, fish.x - W * .2);
+  if (keys.arrowright || keys.d) fish.tx = Math.min(W - 20, fish.x + W * .2);
+  const dx = fish.tx - fish.x;
+  if (Math.abs(dx) > 2) fish.face = dx > 0 ? 1 : -1;
+  const vmax = Math.max(240, W * .55) * dt;
+  fish.x += Math.max(-vmax, Math.min(vmax, dx * Math.min(1, dt * 6)));
+  fish.hurt = Math.max(0, fish.hurt - dt); shake = Math.max(0, shake - dt);
+  if (state !== 'play') return;
+  left -= dt;
+  const p = Math.min(1, 1 - left / DUR);
+  spawnT -= dt;
+  if (spawnT <= 0) { spawn(p); spawnT = .5 - p * .28; }
+  const fr = U * 8 + 14;
+  for (let i = items.length - 1; i >= 0; i--) {
+    const it = items[i];
+    it.y += it.v * dt; it.rot += dt * (it.k === 'coal' ? 2 : 1); it.x += Math.sin(clock * 2 + it.sw) * dt * 14;
+    const hx = it.x - (fish.x + fish.face * fr * .2), hy = it.y - fish.y;
+    if (hx * hx + hy * hy < (fr * .9 + it.r * .7) ** 2) {
+      items.splice(i, 1);
+      if (it.k === 'coal') {
+        score = Math.max(0, score + PTS.coal); streak = 0; mult = 1; tally.coal++; fish.hurt = .6; shake = .25;
+        pops.push({x: it.x, y: it.y, t: 0, s: '−30', c: '#ff9aa6'}); beep(150, .3, 'sawtooth', .09, 70);
+      } else {
+        streak++; mult = Math.min(5, 1 + Math.floor(streak / 5)); bestMult = Math.max(bestMult, mult);
+        const pts = PTS[it.k] * mult; score += pts; tally[it.k]++;
+        pops.push({x: it.x, y: it.y, t: 0, s: '+' + pts, c: it.k === 'food' ? '#fff' : '#ffc93c'});
+        beep(it.k === 'food' ? 620 + mult * 60 : 880, it.k === 'food' ? .08 : .2, 'triangle', .09, it.k === 'food' ? 0 : 1320);
+      }
+      continue;
+    }
+    if (it.y - it.r > H) { items.splice(i, 1); if (it.k !== 'coal' && it.k !== 'food') { streak = 0; mult = 1; } }
+  }
+  if (left <= 0) { left = 0; hud(); finish(); return; }
+  hud();
+}
+function draw(dt) {
+  ctx.save();
+  if (shake > 0) ctx.translate((Math.random() - .5) * 10, (Math.random() - .5) * 10);
+  background(clock);
+  items.forEach(it => drawItem(it.k, it.x, it.y, it.r, it.k === 'food' ? it.rot : Math.sin(it.rot) * .3));
+  drawFish(fish.x, fish.y + Math.sin(clock * 3) * 3, U * 8 + 14, fish.face, clock, fish.hurt);
+  ctx.textAlign = 'center'; ctx.font = `400 ${Math.round(U * 3 + 16)}px 'Lilita One', sans-serif`;
+  for (let i = pops.length - 1; i >= 0; i--) {
+    const p = pops[i]; p.t += dt; if (p.t > .8) { pops.splice(i, 1); continue; }
+    ctx.globalAlpha = 1 - p.t / .8; ctx.lineWidth = 4; ctx.strokeStyle = '#04101f';
+    ctx.strokeText(p.s, p.x, p.y - p.t * 50); ctx.fillStyle = p.c; ctx.fillText(p.s, p.x, p.y - p.t * 50);
+  }
+  ctx.globalAlpha = 1;
+  if (state === 'play' && left <= 5) { ctx.fillStyle = `rgba(227,38,59,${.08 + .06 * Math.sin(clock * 12)})`; ctx.fillRect(0, 0, W, H); }
+  ctx.restore();
+}
+function frame(now) {
+  const dt = Math.min(.05, (now - (last || now)) / 1000); last = now;
+  update(dt); draw(dt);
+  requestAnimationFrame(frame);
+}
+resize(); ro.observe(tank); pose(); hud();
+requestAnimationFrame(frame);
+
+// ---------- name + leaderboard (saved on FisHotel.com) ----------
+const API = '__FHE_API__';
+const esc = v => String(v).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'})[c]);
+let token = null, open = true;
+async function call(path, body) {
+  const r = await fetch(API + path, body ? {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body), credentials: 'omit'} : {credentials: 'omit', cache: 'no-store'});
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw Object.assign(new Error(j.message || 'Request failed'), {code: j.code});
+  return j;
+}
+function renderLb(d) {
+  open = !!d.open;
+  const r = d.top || [];
+  $('lbList').innerHTML = r.length ? r.map(e => `<li><span>${esc(e.name)}</span><b>${+e.score}</b></li>`).join('') : '<li class="empty">No scores yet. Be the first!</li>';
+  $('lbUpd').textContent = !open ? 'Scores are closed. These are the final standings.' : d.players ? d.players + (d.players === 1 ? ' player so far' : ' players so far') : '';
+}
+const loadLb = () => call('/board').then(renderLb).catch(() => { $('lbUpd').textContent = 'Leaderboard could not load. Try refreshing.'; });
+loadLb(); setInterval(() => { if (state !== 'play') loadLb(); }, 30000);
+onRoundStart = () => { token = null; if (open) call('/start', {}).then(j => { token = j.token; }).catch(() => {}); };
+onRoundEnd = async () => {
+  const el = $('rank');
+  if (!open) { el.textContent = 'Scores are closed, so this round was not saved.'; return; }
+  if (!token) { el.textContent = 'This round could not be saved. Check your connection and play again.'; return; }
+  el.textContent = 'Saving your score…';
+  try {
+    const j = await call('/submit', {token, name: player, score});
+    el.textContent = j.rank ? `#${j.rank} on the leaderboard` + (j.best > score ? ` (your best: ${j.best})` : '') : 'Score saved!';
+    renderLb(j.board);
+  } catch (e) { el.textContent = 'Could not save this round: ' + e.message; }
+  token = null;
+};
+let player = '';
+try { player = localStorage.getItem('fishmas-name') || ''; } catch (e) {}
+$('name').value = player;
+$('sf').addEventListener('submit', e => {
+  e.preventDefault();
+  const v = $('name').value.trim().slice(0, 24);
+  $('nerr').hidden = !!v; if (!v) { $('name').focus(); return; }
+  player = v; try { localStorage.setItem('fishmas-name', v); } catch (_) {}
+  $('name').blur(); start();
+});
+$('toLb').onclick = () => { $('end').hidden = true; $('start').hidden = false; state = 'idle'; loadLb(); };
+}
+</script>
+</body>
+</html>

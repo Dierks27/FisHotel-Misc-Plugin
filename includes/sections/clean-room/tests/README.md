@@ -89,10 +89,13 @@ php  includes/sections/clean-room/tests/public-facts-test.php
 php  includes/sections/clean-room/tests/public-store-test.php
 php  includes/sections/clean-room/tests/line-dates-test.php
 php  includes/sections/clean-room/tests/past-due-test.php
+php  includes/sections/clean-room/tests/bulk-ready-test.php   # 0.46.32: an early Ready to ship day is a grey note, never action needed; what customers see pinned; the Fish groups tab's bulk Ready to ship day
+php  includes/sections/clean-room/tests/short-notes-test.php  # short notes in narrow places: "early (your choice)", "own date", past-due heads; the whole sentence on hover and a tap
 php  includes/sections/clean-room/tests/app-board-test.php
 php  includes/sections/clean-room/tests/ready-rule-test.php
 php  includes/sections/clean-room/tests/ready-review-test.php
 node includes/sections/clean-room/tests/past-due.test.js
+node includes/sections/clean-room/tests/short-note-toggle.test.js
 php  includes/sections/coming-soon/tests/moment-test.php
 php  includes/sections/clean-room/tests/public-store-review-test.php
 php  includes/sections/coming-soon/tests/moment-review-test.php
@@ -1690,6 +1693,46 @@ system temp directory (`FH_TEST_TMP` overrides).
   two columns up to the badge, on a wide one its own; a long size is cut
   in its column; the ▸ that says a line opens hangs in the card's margin
   and takes no room from the name.
+- **short-notes-test.php** — short notes in narrow places: the early
+  note's short label ("early (your choice)", for both kinds, never
+  longer) with the sentence as its title and behind a tap
+  (`Admin::short_html()`: a button, `aria-expanded`, its own id, escaped);
+  "own date" / "from its order" with the long form as the title; the
+  past-due head on the Board's cards, the Fish groups row, the Shop App's
+  Board (`full`), still red, ACTION NEEDED unchanged; Today, To do, the
+  product box and the phone's tank screen (rows and the group's screen)
+  keep every word; the real Fish groups table's Ready to ship cell is at
+  most three lines; the page's click handler and the look (no box, one
+  line, a focus ring, the rest hidden until opened).
+- **short-note-toggle.test.js** — the page's own click handler on a short
+  note's head, run against a tiny stand-in for jQuery: open, closed
+  again, open once more; `aria-expanded` and the hidden part agree.
+- **bulk-ready-test.php** — 0.46.32: (1) a Ready to ship day earlier than
+  28 days after Received (or before the Finished QT day) is no past-due
+  case: no reason, no Today line, not in "N more", not on the To do list,
+  the board line, the counters, the Fish groups row, the phone's tank
+  screen or the Shop App's Board — a grey note (`Past_Due::notes()`,
+  "… (your choice)", no instruction) under the day on the Fish groups
+  row; every other case (a, b, c, d) unchanged; (2) what customers are
+  shown, pinned from 0.46.31 for an early group (`Line_Dates::group()`,
+  `Public_Facts::judge()`, plain and with a Coming Soon moment), and the
+  customer code never reads the note; (3) the bulk edit
+  (`Admin::stays_ready()`): each ticked group gets the one-group edit's
+  History entry (`Admin::stay_ready()`, shared), its own Undo, one message
+  with how many and each one not changed with why, the single edit's
+  refusals said once, refused whole above `BULK_MAX`, the countdown
+  reminder once per product, the AJAX action's capability and nonce, no
+  stock (a recording stand-in shop with the switch on is asked nothing,
+  only note events written, no stock setter in its code); (4) the tick
+  boxes, *Tick all shown*, the native date input and Set, the bar at
+  phone width.
+  After the review: the note's edges (not on the day itself, not with
+  Finished QT on the Received day, not in the Spa), the note escaped,
+  exactly 500 allowed, the lists cut at 20, "Nothing changed:", a closed
+  group and a group Received after the day named and not written, "Look
+  again" for a group holding fish for orders, a store that throws on the
+  Nth write (the rest still set, a write that went in counted), and the
+  request past the nonce ("manual" entry, the flash for the reloaded tab).
 - **past-due-test.php** — ACTION NEEDED (0.46.30, `Past_Due`): the rule
   itself — (a) Finished QT planned and passed while in a Spa tank, not on
   the day itself, not before Received, not once recorded; (b) the Ready to
@@ -1737,7 +1780,8 @@ system temp directory (`FH_TEST_TMP` overrides).
   (C2: the To do count and the Today lines answer from what was read).
 - **past-due.test.js** — the phone's marked row (`occupantClass()`) and
   the amber "ready date passed" left out where the red line says it
-  (`lateShown()`).
+  (`lateShown()`); the tank screen's rows and the group's own screen
+  both draw the whole red sentence.
 - **line-dates-test.php** — the invoice line dates (0.46.30, built as 0.46.28; sections
   13–16: Received, Ready to ship and the origin — the plan's "Move to the
   Clean Room" day for each seeded plan (a staff day: `plan_for()`), a

@@ -1,0 +1,7 @@
+{
+	"id": "lobby-board",
+	"label": "Lobby Board",
+	"fits": [ "names" ],
+	"js": "style.js",
+	"css": "style.css"
+}
