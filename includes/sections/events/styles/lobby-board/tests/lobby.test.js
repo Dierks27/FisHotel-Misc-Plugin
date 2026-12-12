@@ -110,8 +110,12 @@ function page( reduced ) {
 		}
 		return made( t );
 	};
+	// As on a site: footer scripts run while the page is still loading, so stage.js's page
+	// behaviour waits for DOMContentLoaded and leaves no timer of its own behind.
+	p.document.readyState = 'loading';
 	p.load( STAGE );
 	p.load( JS );
+	p.document.readyState = 'complete';
 	var stage = p.document.createElement( 'div' );
 	stage.className = 'fhe-stage';
 	var bar = p.document.createElement( 'div' );
