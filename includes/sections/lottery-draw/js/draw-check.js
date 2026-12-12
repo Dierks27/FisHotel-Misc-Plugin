@@ -709,10 +709,14 @@
 			timer = win.setTimeout( function () { timer = null; render(); }, PAUSE );
 		}
 
+		// Leaving a box ("change") only schedules the redraw: the mouse may
+		// already be down on a copy button, and a result that grows at that
+		// moment would move the button from under it. The buttons redraw
+		// first themselves, so they always copy what is in the boxes.
 		form.addEventListener( 'submit', function ( e ) { e.preventDefault(); flush(); } );
 		[ seed, drawName, winners, once, entries ].forEach( function ( field ) {
 			field.addEventListener( 'input', later );
-			field.addEventListener( 'change', flush );
+			field.addEventListener( 'change', later );
 		} );
 
 		if ( newBtn ) {

@@ -398,6 +398,7 @@ ok( 'page: with no seed the copy buttons are hidden', empty.buttons().every( fun
 
 empty.roles.seed.value = '   ';
 empty.roles.seed.fire( 'change' );
+empty.flush();
 ok( 'page: a seed of only spaces is no seed', -1 !== empty.roles.result.textContent.indexOf( 'Enter the seed to run the draw.' ) );
 
 var hostileNames = '<img src=x onerror=alert(1)>\n<script>alert(2)</script>\njavascript:alert(3)';
@@ -418,7 +419,10 @@ var copyPost = page.buttons().filter( function ( btn ) { return 'Copy results fo
 ok( 'page: the result shows and has a copy button', !! copyPost && first.winners[ 0 ] === page.items()[ 0 ].textContent );
 page.roles.entries.value = NAMES + '\nlatecomer';
 page.roles.entries.fire( 'input' );
-page.roles.entries.fire( 'change' ); // leaving the box, as the click on the button does
+var shownBefore = page.roles.result.textContent;
+page.roles.entries.fire( 'change' ); // leaving the box: the mouse is already down on the button
+ok( 'page: leaving the box does not redraw the result by itself, so the button does not move under the mouse',
+	shownBefore === page.roles.result.textContent && -1 === shownBefore.indexOf( 'latecomer' ) );
 ok( 'page: leaving the box after typing keeps the same copy button in the page', copyPost.isConnectedTo( page.roles.result ) );
 copyPost.fire( 'click' );
 ok( 'page: the first click on "Copy results for the forum" copies the new list', -1 !== page.clipboard.text.indexOf( 'latecomer' ) );
@@ -440,17 +444,20 @@ ok( 'page: after the pause the result and the summary follow the new seed', live
 
 page.roles.winners.value = '0';
 page.roles.winners.fire( 'change' );
+page.flush();
 ok( 'page: 0 winners says how many is allowed and draws nothing',
 	-1 !== page.roles.result.textContent.indexOf( 'a whole number from 1 to 1,000' ) && 0 === page.items().length );
 
 page.roles.winners.value = '1';
 page.roles.entries.value = lines5001.join( '\n' );
 page.roles.entries.fire( 'change' );
+page.flush();
 ok( 'page: more than 5,000 lines says so and draws nothing',
 	-1 !== page.roles.result.textContent.indexOf( '5,001 lines' ) && 0 === page.items().length );
 
 page.roles.entries.value = bigList.concat( bigList.map( function ( n ) { return n + '_more'; } ) ).join( '\n' );
 page.roles.entries.fire( 'change' );
+page.flush();
 ok( 'page: a long check link gets a plain warning', -1 !== page.roles.result.textContent.indexOf( 'Some forums cut long links' ) );
 
 console.log( '' );
