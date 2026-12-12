@@ -20,12 +20,13 @@ fonts are the visitor's own Georgia and system font).
 | `theme.json` | The manifest: the places and every text / background pair (each at least 4.5 : 1). |
 | `theme.css` | Core's variables (`--fhe-*`), the theme's own (`--fhe-wl-*`), **the art list** (one line per picture), the dress of the places and of core's own classes, the winner show, the less-motion rules. Every rule under `.fhe-theme-winter-lights`. |
 | `theme.js` | Fills the places, lets the snow fall, plays the winner show. Without it the pages still read well, with no pictures, no snow and no show. Not loaded on the Giveaways list (the event card there is CSS only). |
-| `art/*.svg` | The pictures, one file each (below). |
+| `art/*.webp` | The pictures, one file each (below); `art/drawn/*.svg` the drawn versions, unused, each one line away from being used again. |
 | `dress/lobby-board.css` | The Lobby Board's own colours (`--lb-*`) set from the theme's; loaded only on a contest shown in that style. |
 | `tests/theme.test.js` | The theme's own test (below). |
 
 There is no `art.js`: every picture is a file in `art/`, named once in
-`theme.css`, so a picture changes by swapping a file, with no code change.
+`theme.css`, so a picture changes by swapping a file and its one line, with
+no code change.
 
 ## The places (`theme.json`)
 
@@ -96,29 +97,62 @@ stay still on the card and the plates.
 House style: no outlines, light from the top left, soft shading toward the
 bottom right, one highlight, rounded shapes, one small palette (candy red,
 evergreen, gold, ice blue, snow white, wood brown). Every picture has a
-see-through background. To use better art, replace the file with one of the
-**same size and shape**; for a PNG or WebP change only the file name on its
-line in `theme.css` (section 2, "the art list").
+see-through background.
 
-| File | Size (px) | Where it is used |
-|---|---|---|
-| `art/tree.svg` | 360 × 440 | The tree that holds the days (snowflake on top, presents under it). It has no ornaments of its own: the page hangs them, in rows centred at x 180 from y 128 to y 354. |
-| `art/fireplace.svg` | 640 × 320 | The mantel with garland and fire; the stockings hang from the shelf's underside at about 26 % of its height. |
-| `art/stocking-empty.svg` | 110 × 170 | A contest to come, or on now; the loop's top (y 0) hangs from the shelf. |
-| `art/stocking-full.svg` | 110 × 170 | A contest with its winner: a candy cane, a present and an ornament poke out. |
-| `art/snowman.svg` | 180 × 240 | Pops up and cheers in the winner show. |
-| `art/santa-hat.svg` | 120 × 96 | The winner card's corner, the winner plates, the event card's corner, tossed in the show. |
-| `art/fish.svg` | 200 × 160 | The shop's fish in a Santa hat and scarf, sitting on the mantel. |
-| `art/present.svg` | 140 × 110 | A present's box without its lid (the show). |
-| `art/present-lid.svg` | 140 × 64 | Its lid with the bow; sits on the box and flies off. |
-| `art/train-engine.svg` | 220 × 130 | The toy train's engine; every train piece's wheels touch y 124. |
-| `art/train-car.svg` | 180 × 130 | A car with a blank sign board (the page writes on it: board x 22 to 158, y 26 to 70). |
-| `art/train-gifts.svg` | 180 × 130 | A car of presents. |
-| `art/train-caboose.svg` | 170 × 130 | The caboose. |
-| `art/garland.svg` | 240 × 92 | One swag of garland, repeated across; the bulbs are CSS, hung on its wire (M0 16 Q120 80 240 16). |
-| `art/icicles.svg` | 120 × 40 | Snow and icicles along the stage's top edge, repeated across. |
-| `art/snowflake.svg` | 48 × 48 | Beside the event page's small heading. |
-| `art/frost.svg` | 800 × 600 | Frost growing in from the corners of a pane, stretched over the scene and the stage. |
+The pictures in use are WebP files with a see-through background, each made
+at most at twice the largest size a page shows it at (the tree at 1.6 times,
+the fireplace and the frost a little under twice, to keep the event page
+light) and fitted to its place: the
+anchor points below (where the page hangs, writes or sets something on a
+picture) are the same as the drawn version's, except where its line says
+otherwise. The drawn version of every piece is kept, unused, in
+`art/drawn/` (SVG).
+
+| File | Shape (its line) | Pixels | Where it is used | Drawn version |
+|---|---|---|---|---|
+| `art/tree.webp` | 360 × 440 | 576 × 704 | The tree that holds the days (snowflake and bow on top, presents under it). It has no ornaments of its own: the page hangs them, in rows centred at x 180 from y 128 to y 354, so the tree's middle (trunk and top) is at x 180, it stands 434 high on the frame's floor, and its branches reach past every ornament for 5, 12 and 20 days. | `art/drawn/tree.svg` |
+| `art/fireplace.webp` | 640 × 320 | 1000 × 500 | The mantel with garland and fire, 576 wide in the middle; the shelf's top at y 32 (the fish sits there), the garland y 62 to 99. The stockings hang 26.8 % down (y 86): their loops lie on the garland. | `art/drawn/fireplace.svg` |
+| `art/stocking-empty.webp` | 110 × 170 | 220 × 340 | A contest to come, or on now; the loop's top (y 0) hangs from the shelf. The number on the cuff: x 46 %, y 34 % (on its line). | `art/drawn/stocking-empty.svg` |
+| `art/stocking-full.webp` | 110 × 170 | 220 × 340 | A contest with its winner: a candy cane, a present and an ornament poke out. The same frame and scale as the empty one (from the cuff down they are the same picture). | `art/drawn/stocking-full.svg` |
+| `art/snowman.webp` | 180 × 240 | 360 × 480 | Pops up and cheers in the winner show; stands on the frame's bottom edge. | `art/drawn/snowman.svg` |
+| `art/santa-hat.webp` | 120 × 96 | 240 × 192 | The winner card's corner, the winner plates, the event card's corner, tossed in the show; the brim 3 above the bottom. | `art/drawn/santa-hat.svg` |
+| `art/fish.webp` | 200 × 160 | 180 × 144 | The shop's fish in a Santa hat and scarf, sitting on the mantel: its belly at y 141, on the shelf's top; centred at x 90, so its tail ends on the shelf. | `art/drawn/fish.svg` |
+| `art/present.webp` | 140 × 110 | 280 × 220 | A present's box without its lid (the show); its top edge at y 48, its bottom at y 101. | `art/drawn/present.svg` |
+| `art/present-lid.webp` | 140 × 64 | 280 × 128 | Its lid with the bow, cut from the same closed present: resting at top -14 % it sits exactly on the box, and flies off. | `art/drawn/present-lid.svg` |
+| `art/train-engine.webp` | 220 × 130 | 325 × 192 | The toy train's engine; every train piece is at one scale and its wheels touch y 124. | `art/drawn/train-engine.svg` |
+| `art/train-car.webp` | 168 × 130 | 248 × 192 | A car with a blank sign board; the page writes on it where its line says (left 14.5 %, right 13.3 %, top 11.5 %, height 38.5 %). | `art/drawn/train-car.svg` |
+| `art/train-gifts.webp` | 168 × 130 | 248 × 192 | A car of presents. | `art/drawn/train-gifts.svg` |
+| `art/train-caboose.webp` | 156 × 130 | 230 × 192 | The caboose. | `art/drawn/train-caboose.svg` |
+| `art/garland.webp` | 240 × 92 | 438 × 168 | One swag of garland, repeated across; it is the same both ways round, so each join is a mirror join. The bulbs are CSS, hung on its wire (M0 16 Q120 80 240 16). | `art/drawn/garland.svg` |
+| `art/icicles.webp` | 480 × 40 | 528 × 44 | Snow and icicles along the stage's top edge, repeated across: one strip and its mirror image, so every join meets itself. | `art/drawn/icicles.svg` |
+| `art/snowflake.webp` | 48 × 48 | 96 × 96 | Beside the event page's small heading. | `art/drawn/snowflake.svg` |
+| `art/frost.webp` | 800 × 600 | 1200 × 900 | Light frost in the two top corners of a pane (the rest see-through), stretched over the scene (at 60 %) and the stage (at 50 %). | `art/drawn/frost.svg` |
+
+**To switch a piece back to its drawn version**, put its line below in place
+of its line in `theme.css` (section 2, "the art list"); nothing else changes.
+For a new picture of a piece, fit it to the same place, save it as
+`art/<piece>.webp` and keep its line's shape (`aspect-ratio`) the picture's
+own.
+
+```css
+.fhe-theme-winter-lights .fhe-wl-art--tree { background-image: url(art/drawn/tree.svg); aspect-ratio: 360 / 440; }
+.fhe-theme-winter-lights .fhe-wl-art--fireplace { background-image: url(art/drawn/fireplace.svg); aspect-ratio: 640 / 320; }
+.fhe-theme-winter-lights .fhe-wl-art--stocking-empty { background-image: url(art/drawn/stocking-empty.svg); aspect-ratio: 110 / 170; --fhe-wl-cuff-x: 35%; --fhe-wl-cuff-y: 22%; }
+.fhe-theme-winter-lights .fhe-wl-art--stocking-full { background-image: url(art/drawn/stocking-full.svg); aspect-ratio: 110 / 170; --fhe-wl-cuff-x: 35%; --fhe-wl-cuff-y: 22%; }
+.fhe-theme-winter-lights .fhe-wl-art--snowman { background-image: url(art/drawn/snowman.svg); aspect-ratio: 180 / 240; }
+.fhe-theme-winter-lights .fhe-wl-art--santa-hat, .fhe-theme-winter-lights .fhe-plate::after, .fhe-ev-card.fhe-theme-winter-lights::after { background-image: url(art/drawn/santa-hat.svg); aspect-ratio: 120 / 96; }
+.fhe-theme-winter-lights .fhe-wl-art--fish { background-image: url(art/drawn/fish.svg); aspect-ratio: 200 / 160; }
+.fhe-theme-winter-lights .fhe-wl-art--present { background-image: url(art/drawn/present.svg); aspect-ratio: 140 / 110; }
+.fhe-theme-winter-lights .fhe-wl-art--present-lid { background-image: url(art/drawn/present-lid.svg); aspect-ratio: 140 / 64; }
+.fhe-theme-winter-lights .fhe-wl-art--train-engine { background-image: url(art/drawn/train-engine.svg); aspect-ratio: 220 / 130; }
+.fhe-theme-winter-lights .fhe-wl-art--train-car { background-image: url(art/drawn/train-car.svg); aspect-ratio: 180 / 130; --fhe-wl-sign-l: 13.5%; --fhe-wl-sign-r: 13.5%; --fhe-wl-sign-t: 21%; --fhe-wl-sign-h: 33%; }
+.fhe-theme-winter-lights .fhe-wl-art--train-gifts { background-image: url(art/drawn/train-gifts.svg); aspect-ratio: 180 / 130; }
+.fhe-theme-winter-lights .fhe-wl-art--train-caboose { background-image: url(art/drawn/train-caboose.svg); aspect-ratio: 170 / 130; }
+.fhe-theme-winter-lights .fhe-wl-art--garland { background-image: url(art/drawn/garland.svg); aspect-ratio: 240 / 92; }
+.fhe-theme-winter-lights .fhe-wl-art--icicles { background-image: url(art/drawn/icicles.svg); aspect-ratio: 120 / 40; }
+.fhe-theme-winter-lights .fhe-wl-art--snowflake, .fhe-theme-winter-lights .fhe-ev-kicker::before { background-image: url(art/drawn/snowflake.svg); aspect-ratio: 48 / 48; }
+.fhe-theme-winter-lights .fhe-wl-art--frost, .fhe-theme-winter-lights .fhe-ev-scene::after { background-image: url(art/drawn/frost.svg); aspect-ratio: 800 / 600; }
+```
 
 ## Colours
 
@@ -140,8 +174,11 @@ used for text is in `theme.json`'s `pairs`.
 
 `tests/theme.test.js` (node, from the plugin root; also run by
 `tests/modules.test.js`): the manifest; every pair at least 4.5 : 1 from
-`theme.css`; no address but the SVG namespace; every picture one file at
-its stated size, named once in `theme.css` and in this README; no layer
+`theme.css`; no address but the SVG namespace; every picture one file
+(SVG, WebP or PNG) at the shape its line says and at most twice that size,
+a WebP see-through and without EXIF / XMP, named once in `theme.css` and in
+this README; every drawn version in `art/drawn/` at its size, with its line
+here; no layer
 above z-index 50; the places filled from the page's data as text in a fake
 browser; the mantel with 2 to 8 contests and long titles in real Chromium
 at five widths (tags clear of the fireplace, one size, one line each, the
