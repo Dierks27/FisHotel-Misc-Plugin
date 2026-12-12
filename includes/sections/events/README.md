@@ -1,0 +1,155 @@
+# Events
+
+Forum games with a leaderboard, prize drawings on a wheel, and a public
+**Giveaways** page that keeps every game, drawing and winner on record.
+FisHotel Tools → **Events** (`admin.php?page=fishotel-misc-events`, for
+people who may `manage_options`, as before).
+
+It carries the whole job of the small separate plugin **"FisHotel Events"
+1.2.0** and keeps its addresses, its REST routes, its table and its
+settings exactly where they are. Nothing is copied: the section reads the
+old plugin's data in place.
+
+## Switching over (the owner's steps)
+
+1. Update FisHotel Tools. **Events is off until you switch it on** on the
+   Tools home (Dashboard → Customers → Events), like every section that
+   took over an older feature (Snippets, Sticker Giveaway): nothing changes
+   on the site by the update alone.
+2. Switch Events on. While the old plugin is still on, the section does
+   **nothing** on the site — no route, no page, no rewrite rule, no
+   shortcode, no menu of its own beyond its screen — and its screen and the
+   Plugins screen say, in one notice: *press Deactivate on "FisHotel
+   Events"*. (Health shows the same as a warning.)
+3. On the Plugins page press **Deactivate** on "FisHotel Events". WordPress
+   sends you back to the Plugins page; that page load is an admin load, and
+   the section flushes the rewrite rules once (stored marker
+   `fishotel_events_rules` = `events-1`), so `/play/…` and `/giveaways/`
+   answer at once. Every score, entrant and winner is still there.
+4. You may **delete** the old plugin afterwards. It has no uninstall step
+   (no `register_uninstall_hook`, no `uninstall.php` — checked in its 1.2.0
+   code), so deleting it removes only its files; the table and the options
+   stay.
+
+How the old plugin is recognised: its function `fhe_events()` exists, or
+any active plugin's main file is named `fishotel-events.php` (whatever the
+folder). The section never defines a `fhe_*` function itself.
+
+When the section is switched off again, its addresses stop answering (the
+old plugin can be reactivated: it reads the same table and options; the new
+`history` key in a wheel option is simply ignored by it).
+
+## Addresses (unchanged)
+
+| Address | What |
+|---|---|
+| `/play/frenzy/` | The Holiday Feeding Frenzy game (`games/frenzy.html`, byte for byte the old file) |
+| `/play/finale/` | The Grand Finale wheel (`games/wheel.html`) |
+| `/play/fishmas/` | 301 to `/play/frenzy/` (the old link) |
+| `/play/<name>/` | Any drawing added on the screen (same wheel page) |
+| `/giveaways/` | Every event and record (new) — also the shortcode `[fishotel_giveaways]` |
+| `/giveaways/<name>/` | A live drawing's or game's record; `/giveaways/record-N/` an archived one; anything else is a 404 |
+
+Without pretty permalinks: `?fhe_event=<name>` and `?fhe_giveaways=list|<key>`.
+The Giveaways page sits inside the theme's header and footer, in the
+theme's colours and type (`css/giveaways.css` uses the theme's `--fh-*`
+variables, with the same values as fall-backs), and is not `noindex`: it is
+meant to be found. The game pages keep their own look and still load two
+web fonts (Lilita One, Nunito) from Google's font service, as the old
+plugin did.
+
+## REST routes (unchanged, `fishotel-events/v1/<name>/…`)
+
+| Route | Who | Guards |
+|---|---|---|
+| `GET board` | anyone | game only; top 10 names and scores, players, open — never an IP hash or date |
+| `POST start` | anyone | refused while closed (403); 120 an hour per visitor (429); a one-time token for 15 minutes |
+| `POST submit` | anyone | refused while closed; the token, used once; the round at least `min_secs` (18) long; a name of 2+ characters (24 max); a whole score 0 … `max_score` (10000); 60 an hour per visitor |
+| `GET wheel` | anyone | drawing only; who can still win, the winner, the history lines (no "spun by", no entrant lists) |
+| `POST spin` | `manage_options` + the REST nonce | drawing only; refused with a winner standing (409) or nobody left (409) |
+
+A visitor is counted by `hash_hmac( sha256, REMOTE_ADDR, wp_salt )`, stored
+in `ip_hash`, never printed. **Two holes closed** (the rest is as it was):
+the token is claimed by deleting it and only the request whose delete
+succeeded may save (two posts of one round at the same moment could both
+save); a spin or "Pick another winner" holds a database lock (`GET_LOCK`)
+so a double press cannot draw two winners.
+
+## What is stored
+
+| Where | What | Owner |
+|---|---|---|
+| `{prefix}fhe_scores` | event, name, score, ip_hash, created (UTC) | the old plugin's table; created with its own definition only if missing |
+| `fhe_closed` | name → 1 while scores are closed | old option, in place |
+| `fhe_wheel_<name>` | `entries`, `result` (the winner standing), **`history`** (new: every spin) | old option, in place, not autoloaded |
+| `fishotel_events_records` | name → a closed game's record: `closed_at`, `players`, top 25 `standings`, `winners`, `how` | new |
+| `fishotel_events_archive` | `{ next, items }`: finished drawings and cleared games, kept for good | new |
+| `fishotel_events_custom` | the owner's drawings: name → title, prize, added | new |
+| `fishotel_events_rules` | which rewrite rules were flushed last | new |
+
+**Older names.** An event lists older names whose scores also belong to it
+(`reads`): the Feeding Frenzy also reads `fishmas`, so scores stored by an
+older copy of the plugin under `fishmas` show in its standings, board and
+rank (Remove and Start over cover both). Any name found in the table, and
+any `fhe_wheel_*` option, that no event reads is listed on the screen under
+*Stored scores and wheels no event uses* — nothing is hidden. New scores are
+stored under the event's own name.
+
+## The record
+
+**A drawing.** A spin appends one history line: winner, how many entries it
+was drawn from, the entrants as they were, date and time, who pressed
+Spin. A line is never changed or removed; the only additions are a reason
+and its date. **Pick another winner** (in place of "Clear winner so I can
+spin again") needs a short reason ("did not claim by 12-18-26"), keeps the
+standing winner's line with that reason, and clears the winner; the next
+spin draws among the people who have not won yet with `random_int` over
+their entries — every remaining entry one equal chance; a winner with three
+entries is taken out whole. It is refused when nobody is left. Saving the
+entrant list never touches the history. An old option (one `result`, no
+`history`) reads with that result as history line 1. **Start a new
+drawing** (a tick box to confirm) archives the drawing — title, prize,
+people, entries, entrants, history, winner — and empties the wheel. It is
+the only button that empties anything, and it keeps the record.
+
+The wheel page shows the winner as before and, under it, *On record*: one
+plain line per draw, e.g. `Winner 1: ReefDad42, drawn 12-16-26 8:34 PM from
+41 entries — did not claim by 12-18-26`, with a link to the Giveaways page.
+
+**A game.** *Close scores* now also keeps the final standings (top 25, best
+score each) with the date closed; the owner then ticks the winner(s) and
+writes one line how the winner was decided. *Reopen* opens scores again;
+the next close keeps the standings anew (the ticks and the line stay).
+*Clear all scores* (type RESET) first keeps the standings in the archive.
+
+**Adding.** *Add a drawing* (title, prize, short name) makes a new wheel at
+`/play/<short name>/` with no code. A new **game** still needs its own game
+file in `games/` and an entry (filter `fhe_events`, as before); the screen
+says so.
+
+## The Giveaways page
+
+Three groups: **Open now** (a game taking scores; a drawing with no winner
+standing — "the drawing is live here"), **Drawn** (a drawing with its winner;
+a closed game with winner(s) marked), **Past** (archived records; a closed
+game with no winner marked). Drawn and Past are newest first. Each card
+links to its page. Only screen names the owner typed or players chose are
+printed, every one escaped; never an e-mail, an IP or its hash, never who
+pressed Spin.
+
+## Files
+
+| File | What |
+|---|---|
+| `class-events.php` | Section info, the stand-down, boot, the menu, the marker |
+| `class-catalog.php` | The events (built in + the owner's, filter `fhe_events`, `fhe_series`) |
+| `class-wheel.php` | Drawing rules (pure) |
+| `class-store.php` | Table and options, records, archive, locks |
+| `class-giveaways.php` | Cards and groups (groups pure) |
+| `class-api.php` | REST routes and guards |
+| `class-pages.php` | `/play/`, `/giveaways/`, the shortcode |
+| `class-admin.php` | The screen and its buttons (admin-post `fishotel_events_action`, nonce + `manage_options`) |
+| `games/` | `frenzy.html` (unchanged), `wheel.html` (+ the history block) |
+| `css/` | `giveaways.css`, `events-admin.css` |
+
+Tests: see `tests/README.md`.

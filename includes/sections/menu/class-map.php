@@ -1,6 +1,6 @@
 <?php
 /**
- * One FisHotel menu — the map: the seven groups, the 32 entries in job
+ * One FisHotel menu — the map: the seven groups, the 33 entries in job
  * order with the page each opens and where it was before, which entry
  * lights for a page that has no entry of its own, and which top menus
  * leave the sidebar. Data only (pure): no WordPress call but the
@@ -100,6 +100,7 @@ class Map {
 			array( 'lost-fish', 'customers', __( 'Lost Fish', 'fishotel-misc-plugin' ), 'own', 'fishotel-misc-lost-fish', self::PARENT, $tools . ' → Lost Fish' ),
 			array( 'sticker-giveaway', 'customers', __( 'Sticker Giveaway', 'fishotel-misc-plugin' ), 'own', 'fishotel-misc-sticker-giveaway', self::PARENT, $tools . ' → Sticker Giveaway' ),
 			array( 'lottery-draw', 'customers', __( 'Lottery Draw', 'fishotel-misc-plugin' ), 'own', 'fishotel-misc-lottery-draw', self::PARENT, $tools . ' → Lottery Draw' ),
+			array( 'events', 'customers', __( 'Events (games, drawings, giveaways)', 'fishotel-misc-plugin' ), 'own', 'fishotel-misc-events', self::PARENT, 'Tools → FisHotel Events (the old plugin)' ),
 			array( 'house-account', 'customers', __( 'House Account', 'fishotel-misc-plugin' ), 'page', 'fishotel-wallets', '', 'Group Orders → Batches → Wallets tab' ),
 
 			array( 'clean-room', 'fish', __( 'Systems', 'fishotel-misc-plugin' ), 'own', 'fishotel-misc-clean-room', self::PARENT, $tools . ' → Clean Room' ),

@@ -27,7 +27,7 @@ once. Switched off, every menu and every page is exactly as before: nothing was 
 - Only people who can manage the shop (`manage_woocommerce`) get the new menu; everyone else keeps
   today's menus.
 
-## The menu (32 entries in 7 groups)
+## The menu (33 entries in 7 groups)
 
 Each label starts with the heading the page itself shows; a hint in brackets after it is drawn a little smaller
 and lighter, so the heading leads (the words are the plan's). Grey capitals are group headings drawn by CSS on
@@ -40,7 +40,7 @@ inside itself instead of running below the screen.
 | START | Today · Tools home & on/off (FisHotel Tools → Dashboard) |
 | SHIP DAY & PICKUPS | Ship Day · Packing · Foam Cuts · Weather · Scan Combinable (combine orders) (FisHotel Theme) |
 | SHIPPING | Shipments · Analytics (shipping) · ShipTracker settings (ShipTracker) · Delivery (days, holidays, pickup) (Group Orders) |
-| CUSTOMERS & INVOICES | Invoices · Requests · Lost Fish · Sticker Giveaway · Lottery Draw · House Account (Batch's hidden `fishotel-wallets`) |
+| CUSTOMERS & INVOICES | Invoices · Requests · Lost Fish · Sticker Giveaway · Lottery Draw · Events (games, drawings, giveaways) · House Account (Batch's hidden `fishotel-wallets`) |
 | FISH ROOM & STOCK | Systems (the tanks page: the Spa and Clean Room tanks; FisHotel Tools → Clean Room before 0.46.30, so the "Menus moved" table still lists it as old place → new place for people who knew the old name) · Coming Soon · Product checks · Product Archive · Fish for sale at $0.00 (Master Fish Library, `edit.php?post_type=fish_master`) · Medication Store (FisHotel Theme) |
 | WEBSITE | FisHotel Theme (website look) (its 12 pages open from its cards) · Announcer (announcements) · Visitor Stats · FisHotel Snippets |
 | SETTINGS & TOOLS | Health · Shop App · Theme tools (FisHotel Theme → Tools) · Med listings (clean-up) · Batch Manager (old group orders, price import) (Group Orders → Batches) |
@@ -137,7 +137,7 @@ own search-box rule uses `!important`.
 | File | What |
 |---|---|
 | `class-menu.php` | Section info, boot, the hooks: `admin_menu` 9999 rebuild, highlight filters and their undo, assets, the boxes and the table |
-| `class-map.php` | The groups, the 32 entries, which entry lights for which page / post type, the hidden menus, page-hook names (pure) |
+| `class-map.php` | The groups, the 33 entries, which entry lights for which page / post type, the hidden menus, page-hook names (pure) |
 | `class-builder.php` | The new submenu from the map (existence, capability and hidden-row rules), the highlight, take-out and put-back (pure) |
 | `class-where.php` | The word list, its ranking and its filter (pure) |
 | `assets/menu.css`, `assets/menu.js` | Headings, box, result list, table; the box's behaviour |

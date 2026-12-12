@@ -1,0 +1,63 @@
+/*
+ * The public Giveaways page (/giveaways/ and [fishotel_giveaways]).
+ * The theme's own colours and type (assets/css/main.css :root), with the
+ * same values as fall-backs so the shortcode also reads well elsewhere.
+ * Phone first; two or three cards a row on wider screens.
+ */
+.fhe-gw {
+	--gw-bg: var(--fh-bg-dk, #1c1c1c);
+	--gw-card: var(--fh-bg-lt, #2e2e2e);
+	--gw-gold: var(--fh-gold, #c9963a);
+	--gw-gold-lt: var(--fh-gold-lt, #deb96a);
+	--gw-text-1: var(--fh-text-1, #e8e4dc);
+	--gw-text-2: var(--fh-text-2, #a09890);
+	--gw-rule: var(--fh-border-gold, rgba(201, 150, 58, 0.25));
+	--gw-green: var(--fh-green, #5aaa78);
+	box-sizing: border-box;
+	max-width: 1100px;
+	margin: 0 auto;
+	padding: 32px 16px 56px;
+	color: var(--gw-text-2);
+	font-family: var(--fh-font, 'Montserrat', sans-serif);
+	font-size: 15px;
+	line-height: 1.6;
+}
+.fhe-gw *, .fhe-gw *::before, .fhe-gw *::after { box-sizing: border-box; }
+.fhe-gw-page { background: var(--fh-bg, #252525); }
+.fhe-gw a { color: var(--gw-gold-lt); text-decoration: underline; text-underline-offset: 3px; }
+.fhe-gw a:hover, .fhe-gw a:focus-visible { color: var(--gw-text-1); }
+.fhe-gw a:focus-visible { outline: 2px solid var(--gw-gold); outline-offset: 2px; }
+.fhe-gw-head { text-align: center; margin: 0 0 28px; }
+.fhe-gw-kicker { margin: 0; color: var(--gw-gold); font-size: 12px; font-weight: 700; letter-spacing: .18em; text-transform: uppercase; }
+.fhe-gw h1 { margin: 6px 0 8px; color: var(--gw-text-1); font-family: var(--fh-serif, 'Roboto Slab', serif); font-size: clamp(30px, 8vw, 46px); line-height: 1.1; font-weight: 700; overflow-wrap: anywhere; }
+.fhe-gw-lede { margin: 0 auto; max-width: 36em; }
+.fhe-gw h2 { margin: 32px 0 14px; padding-bottom: 8px; border-bottom: 1px solid var(--gw-rule); color: var(--gw-text-1); font-family: var(--fh-serif, 'Roboto Slab', serif); font-size: 22px; }
+.fhe-gw-cards { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 640px) { .fhe-gw-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 980px) { .fhe-gw-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.fhe-gw-card { background: var(--gw-card); border: 1px solid var(--gw-rule); border-top: 3px solid var(--gw-gold); border-radius: 6px; padding: 16px 18px; }
+.fhe-gw-open .fhe-gw-card { border-top-color: var(--gw-green); }
+.fhe-gw-past .fhe-gw-card { border-top-color: var(--fh-bg-mid, #484848); }
+.fhe-gw-kind { margin: 0 0 2px; color: var(--gw-gold); font-size: 11px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; }
+.fhe-gw-card h3 { margin: 0 0 8px; font-size: 18px; line-height: 1.3; overflow-wrap: anywhere; }
+.fhe-gw-card h3 a { color: var(--gw-text-1); text-decoration: none; }
+.fhe-gw-card h3 a:hover { text-decoration: underline; }
+.fhe-gw-card p { margin: 0 0 6px; }
+.fhe-gw-winner strong { color: var(--gw-gold-lt); overflow-wrap: anywhere; }
+.fhe-gw-meta { font-size: 13px; }
+.fhe-gw-links { margin-top: 10px !important; display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; }
+.fhe-gw a.fhe-gw-go { display: inline-block; padding: 8px 14px; min-height: 40px; border: 1px solid var(--gw-gold); border-radius: 4px; color: var(--gw-gold-lt); text-decoration: none; font-weight: 700; font-size: 13px; letter-spacing: .04em; }
+.fhe-gw a.fhe-gw-go:hover { background: var(--gw-gold); color: var(--fh-bg-dkr, #151515); }
+.fhe-gw-none { font-style: italic; }
+.fhe-gw-record { max-width: 760px; }
+.fhe-gw-back { margin: 0 0 16px; font-size: 13px; }
+.fhe-gw-record .fhe-gw-meta { text-align: center; }
+.fhe-gw-big { text-align: center; font-size: 18px; color: var(--gw-text-1); margin: 18px 0; }
+.fhe-gw-big strong { font-size: 24px; }
+.fhe-gw-lines, .fhe-gw-board { margin: 0; padding: 0 0 0 1.4em; }
+.fhe-gw-lines li { margin: 0 0 8px; overflow-wrap: anywhere; }
+.fhe-gw-board li { padding: 6px 8px; border-bottom: 1px solid var(--fh-border, rgba(255, 255, 255, 0.06)); }
+.fhe-gw-board li span { overflow-wrap: anywhere; }
+.fhe-gw-board li b { float: right; color: var(--gw-gold-lt); margin-left: 12px; }
+.fhe-gw-board li::after { content: ""; display: block; clear: both; }
+.fhe-gw-note { font-size: 13px; }
