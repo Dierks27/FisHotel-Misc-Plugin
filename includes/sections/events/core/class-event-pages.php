@@ -53,13 +53,33 @@ final class Event_Pages {
 
 	/**
 	 * Text for HTML, escaped once (an entity already there is kept, as
-	 * WordPress's esc_html() does): never markup.
+	 * WordPress's esc_html() does): never markup. A typed name can still not
+	 * move the text around it: the characters that turn a line right to left
+	 * (U+202A–U+202E, U+2066–U+2069) are left out, and an entity for one of
+	 * them or for a control character (a line break written &#10;) is shown
+	 * as typed instead of becoming that character.
 	 *
 	 * @param mixed $s Text.
 	 * @return string
 	 */
 	public static function h( $s ) {
-		return htmlspecialchars( (string) $s, ENT_QUOTES, 'UTF-8', false );
+		$s     = (string) $s;
+		$plain = preg_replace( '/[\x{202A}-\x{202E}\x{2066}-\x{2069}]/u', '', $s );
+		$out   = htmlspecialchars( null === $plain ? $s : $plain, ENT_QUOTES, 'UTF-8', false );
+		$safe  = preg_replace_callback(
+			'/&(#[xX][0-9a-fA-F]+|#[0-9]+|NewLine|Tab);/',
+			function ( $m ) {
+				$e = $m[1];
+				if ( '#' !== $e[0] ) {
+					return '&amp;' . $e . ';';
+				}
+				$cp = ( 'x' === strtolower( $e[1] ) ) ? hexdec( substr( $e, 2 ) ) : (int) substr( $e, 1 );
+				$bad = $cp < 0x20 || ( $cp >= 0x7F && $cp <= 0x9F ) || ( $cp >= 0x202A && $cp <= 0x202E ) || ( $cp >= 0x2066 && $cp <= 0x2069 );
+				return $bad ? '&amp;' . $e . ';' : $m[0];
+			},
+			$out
+		);
+		return null === $safe ? $out : $safe;
 	}
 
 	/**
@@ -533,12 +553,23 @@ final class Event_Pages {
 					'deps'   => array( 'fhe-theme-' . $tid ),
 				);
 			}
+			$art = array();
+			if ( is_file( $t['dir'] . 'art.js' ) ) {
+				// The theme's pictures (inline SVG only), before its theme.js.
+				$out[] = array(
+					'type'   => 'js',
+					'handle' => 'fhe-theme-' . $tid . '-art',
+					'src'    => $t['url'] . 'art.js',
+					'deps'   => array(),
+				);
+				$art   = array( 'fhe-theme-' . $tid . '-art' );
+			}
 			if ( is_file( $t['dir'] . 'theme.js' ) ) {
 				$out[] = array(
 					'type'   => 'js',
 					'handle' => 'fhe-theme-' . $tid,
 					'src'    => $t['url'] . 'theme.js',
-					'deps'   => array(),
+					'deps'   => $art,
 					'inline' => self::theme_boot_js( $tid, (array) $t['places'] ),
 				);
 			}

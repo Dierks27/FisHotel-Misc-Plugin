@@ -336,7 +336,8 @@
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
-.fhe-style-lobby-board .fhe-lobby.is-dark .fhe-lobby__key { opacity: 0.45; }
+/* Dimmed, not hidden: the names on the dimmed keys stay readable (about 9 : 1, the key numbers 4.6 : 1). */
+.fhe-style-lobby-board .fhe-lobby.is-dark .fhe-lobby__key { opacity: 0.8; }
 .fhe-style-lobby-board .fhe-lobby.is-dark .fhe-lobby__key.is-lit,
 .fhe-style-lobby-board .fhe-lobby.is-dark .fhe-lobby__key.is-won { opacity: 1; }
 .fhe-style-lobby-board .fhe-lobby__key.is-lit {

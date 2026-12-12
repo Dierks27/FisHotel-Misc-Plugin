@@ -32,9 +32,11 @@ closed and with no result yet, Pick another only once there is one.
 
 ## The record
 
-- `record`: the name is cleaned like the wheel's (`Wheel::clean_name()`:
-  plain text, spaces collapsed, 24 characters). An empty name is refused
-  ("Type the winner's name."). `Record::make( cid, 'byhand', [ { name, note: '' } ],
+- `record`: the name is cleaned (plain text, spaces collapsed) and never
+  cut: a name over 60 characters (`NAME_MAX`) is refused ("The name is
+  longer than 60 characters. …"), and so is an empty one ("Type the
+  winner's name."). The old wheel keeps its own 24-character rule.
+  `Record::make( cid, 'byhand', [ { name, note: '' } ],
   proof, { people: 0, entries: 0 }, now UTC, who )`.
 - proof: `{ method: 'by-hand', how, link }` — all three are public
   (`PUBLIC_PROOF_KEYS`). Who pressed is kept in the record's `by` and is
@@ -60,7 +62,7 @@ Label on the record: "Decided by the shop (picked on the forum)".
   only when there is one.
 - forum text for the result: title — prize, "Winner: …", "How the winner
   was picked: …", the contest page's address. The opening text is the
-  default one.
+  default one. In every forum text a name's square brackets are written as their full-width look-alikes (［ ］), so a name never carries forum code.
 
 ## Tests
 
@@ -74,4 +76,6 @@ event: the manifest, `clean()`, the buttons in every phase, Record once
 another (reason and name needed, the earlier line kept), the public view
 (proof only method / how / link, nobody who pressed), facts, the record
 HTML and the forum text. The module runner (`tests/modules-test.php`)
-runs it with every other folder's tests.
+runs it with every other folder's tests. `tests/names-test.php`: a name
+is never cut (60 characters kept whole, 61 refused at Record and at Pick
+another), and no forum code from a name.

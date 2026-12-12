@@ -86,6 +86,10 @@ function fh_slash( $v ) {
 }
 /** A press of one of the owner's buttons: the form posted to Event_Admin::handle(). */
 function fh_press( array $fields ) {
+	if ( 'act' === ( $fields['todo'] ?? '' ) && ! array_key_exists( 'seen', $fields ) ) {
+		// As the browser does: the form says what the contest screen showed (opened just before).
+		$fields['seen'] = Contest_Store::seen( (string) ( $fields['contest'] ?? '' ) );
+	}
 	$_POST    = fh_slash( array_merge( array( 'action' => 'fishotel_events_contest' ), $fields ) );
 	$_REQUEST = $_POST + array( '_wpnonce' => 'nonce-fishotel_events_contest' );
 	unset( $GLOBALS['fh_transients']['fhe_msg_1'] );
@@ -507,7 +511,15 @@ check( 'esc_html() does not encode an entity twice (as WordPress)', '&lt;b&gt; &
 /* ---- not public ---------------------------------------------------------- */
 echo "10. Not public\n";
 $r = fh_press( array( 'todo' => 'event_save', 'event' => $fh_eid, 'public_only' => '1' ) );
-check( 'the tick taken off', $r['ok'] && false === Contest_Store::event( $fh_eid )['public'], $r['text'] );
+check( 'with results on record the tick cannot be taken off: refused, pointing to "End the event"', ! $r['ok'] && true === Contest_Store::event( $fh_eid )['public'] && false !== strpos( $r['text'], 'End the event' ), $r['text'] );
+check( '… a visitor still sees the event page', null !== fh_page( 'winter-fun', '' ) );
+// An event stored not public (as before any result): its pages stay hidden even with results.
+Contest_Store::change_defs(
+	function ( array $defs ) use ( $fh_eid ) {
+		$defs['events'][ $fh_eid ]['public'] = false;
+		return $defs;
+	}
+);
 check( 'a visitor: no event page, no contest page', null === fh_page( 'winter-fun', '' ) && null === fh_page( 'winter-fun', 'thank-you' ) && null === fh_page( 'winter-fun', 'photo' ) );
 check( '… no REST view', 404 === fh_rest( $c2 )['status'] && null === fh_rest( $c2 )['data'] );
 check( '… no card on the list', false === strpos( Pages::list_html(), 'fhe-ev-card' ) );

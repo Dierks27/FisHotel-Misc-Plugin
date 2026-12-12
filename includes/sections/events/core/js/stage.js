@@ -2,7 +2,7 @@
  * The stage API (handle fhe-stage, global window.FHEStage). Reveal styles
  * register here; core plays them. This file is the pinned API and the
  * built-in "plain" style; the page behaviour (reading data-fhe-view, the
- * Watch / Skip / Sound bar, the poll, #watch, the 3 s fall-back) is added
+ * Watch again / Skip bar, the poll, #watch, the 3 s fall-back) is added
  * below the API by the public pages, keeping the API as it is.
  *
  *   FHEStage.register( id, { play: function ( root, view, opts ) { return { done, skip, destroy }; },
@@ -15,7 +15,7 @@
  *
  *   root  an empty div.fhe-stage__show with the class fhe-style-<id>
  *   view  the public view (View::build()) with result set
- *   opts  { reduced: bool, sound: { on: bool } }
+ *   opts  { reduced: bool, sound: { on: bool } }  (no Sound button yet: sound.on is always false)
  *
  * The style contract: text only (textContent, never innerHTML with a
  * name); at most 200 elements holding names at any time; lands exactly

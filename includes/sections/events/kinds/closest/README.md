@@ -24,9 +24,16 @@ pure: how a line is read and how the guesses are put in order),
 ## How a line is read (`Reader::read( $text, 'mg' )`)
 
 - The **last** number on the line is the guess. The text before it, without
-  trailing commas, colons, semicolons and dashes, is the name (cleaned with
-  `Wheel::clean_name()`: plain text, 24 characters). Only a unit and a full
-  stop may follow the number; anything else is not read ("write the number last").
+  trailing commas, colons, semicolons and dashes, is the name (plain text,
+  spaces collapsed, never cut). Only a unit and a full stop may follow the
+  number; anything else is not read ("write the number last").
+- A name over 60 characters (`Reader::NAME_MAX`) is not read, like every
+  other unread line (named, and deciding waits until it is fixed). The
+  "same person" check uses the whole name. The old wheel keeps its own
+  24-character rule.
+- A letter right before the guess (`Pat 1e3`, `Bob1234`) is not read: put a
+  space, comma or colon between the name and the number (`Reef2Reef 1234`
+  is read).
 - No unit, `mg`, `milligram(s)`: whole milligrams. `g`, `gram`, `grams`: up
   to 3 decimals (trailing zeros do not count), turned into mg by moving
   digits as text — there is no float anywhere in the reader. Any other unit
@@ -59,8 +66,8 @@ a tie to the earlier line, each `[ name, note, line, mg, off ]`.
 
 | When | Button | Fields | Question asked first |
 |---|---|---|---|
-| Not open yet, open, closed — no true weight yet | Save the guesses | `entries` (textarea, prefilled with the saved text; its help says how the saved list was read) | |
-| Closed | Enter the true weight and record the closest guess (main button) | `truth` (text: "1234", "1,234 mg", "1.234 g") | "Record the true weight you typed and the closest guess? This is kept for good and shown at once." |
+| Not open yet, open, closed — no true weight yet | Save the guesses | `entries` (textarea, prefilled with the saved text; its help says only how the saved list was read — the rules are printed once, above it, from `entries_help()`) | |
+| Closed | Enter the true weight and record the closest guess (main button) | `truth` (text: "1234", "1,234 mg", "1.234 g") | "Record the true weight "{truth}" and the closest guess? This is kept for good and shown at once." (the screen fills `{truth}` with what was typed) |
 | Result recorded | Pick another winner (the next closest guess) | `reason` | "Set the winner aside and make the next closest guess the winner? Both stay on the record for good." |
 
 While the contest is open the true weight box is not shown, and a posted
@@ -129,6 +136,7 @@ record HTML below the stage shows the rest.
 - `forum_text( 'result' )`: title and prize, the true weight, the winner
   with the guess and the distance, the closest five, the page link.
   `'opening'`: how to enter, the guess rules, the closing time, the link.
+  In every forum text a name's square brackets are written as their full-width look-alikes (［ ］), so a name never carries forum code.
 
 ## Tests
 
@@ -142,6 +150,10 @@ record HTML below the stage shows the rest.
   Pick another = the next closest, the public view, the record HTML, the
   forum text, the worked example (40 invented messy lines) and 6 and
   3,000 guesses.
+- `tests/names-test.php` — names never cut (60 kept, 61 not read and
+  named), the "same person" check on the whole name, a letter touching the
+  guess, the `{truth}` question, the help printed once, no forum code from
+  a name.
 
 Run from the plugin root: `php includes/sections/events/kinds/closest/tests/reader-test.php`
 (the module runner `events/tests/modules-test.php` runs both).

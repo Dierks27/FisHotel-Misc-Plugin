@@ -25,6 +25,7 @@ use FisHotel\Misc\Sections\Events\Core\Clock;
 use FisHotel\Misc\Sections\Events\Core\Contest_Store;
 use FisHotel\Misc\Sections\Events\Core\Record;
 use FisHotel\Misc\Sections\Events\Core\View;
+use FisHotel\Misc\Sections\Events\Wheel;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -330,7 +331,6 @@ class Kind extends Core\Kind_Base {
 					'entries'         => array(
 						'label'   => __( 'Entries, one name per line', 'fishotel-misc-plugin' ),
 						'type'    => 'textarea',
-						'help'    => $this->entries_help(),
 						'default' => (string) ( $input['entries_text'] ?? '' ),
 					),
 					'browser_tickets' => $hidden,
@@ -451,7 +451,7 @@ class Kind extends Core\Kind_Base {
 				if ( empty( $state['record'] ) || ! is_array( $state['record'] ) ) {
 					return $refuse( __( 'There is no winner yet to set aside.', 'fishotel-misc-plugin' ) );
 				}
-				$r = Record::set_aside( $state['record'], (string) ( $input['reason'] ?? '' ), $at, $ctx->who );
+				$r = Record::set_aside( $state['record'], Wheel::clean_text( $input['reason'] ?? '', 200 ), $at, $ctx->who );
 				if ( '' !== $r['error'] ) {
 					return $refuse( $r['error'] );
 				}
@@ -481,7 +481,7 @@ class Kind extends Core\Kind_Base {
 			/* translators: %d: tickets */
 			$out[] = sprintf( __( 'At most %d tickets per person.', 'fishotel-misc-plugin' ), (int) $s['max_tickets'] );
 		}
-		$src = $this->source_line( $s );
+		$src = $this->source_line( $s, in_array( (string) $phase, array( 'started', 'decided' ), true ) || ! empty( $state['commit'] ) || ! empty( $state['record'] ) );
 		if ( '' !== $src ) {
 			$out[] = $src;
 		}
@@ -492,19 +492,24 @@ class Kind extends Core\Kind_Base {
 	}
 
 	/**
-	 * Where the seed will come from, for the page and the opening post
-	 * ('' for the site's own).
+	 * Where the seed comes from, for the page and the opening post ('' for
+	 * the site's own); in the past tense once the drawing has started.
 	 *
-	 * @param array $s Settings.
+	 * @param array $s    Settings.
+	 * @param bool  $done Whether the drawing has started.
 	 * @return string
 	 */
-	private function source_line( array $s ) {
+	private function source_line( array $s, $done = false ) {
 		$from = (string) ( $s['seed_from'] ?? 'site' );
 		if ( 'pieces' === $from ) {
-			return __( 'The seed will be put together from pieces given by members, in the order they are listed.', 'fishotel-misc-plugin' );
+			return $done
+				? __( 'The seed was put together from pieces given by members, in the order they are listed.', 'fishotel-misc-plugin' )
+				: __( 'The seed will be put together from pieces given by members, in the order they are listed.', 'fishotel-misc-plugin' );
 		}
 		if ( 'typed' === $from ) {
-			return __( 'The seed is entered by the shop before the drawing.', 'fishotel-misc-plugin' );
+			return $done
+				? __( 'The seed was entered by the shop before the drawing.', 'fishotel-misc-plugin' )
+				: __( 'The seed is entered by the shop before the drawing.', 'fishotel-misc-plugin' );
 		}
 		return '';
 	}
@@ -572,10 +577,10 @@ class Kind extends Core\Kind_Base {
 	 */
 	public function label_for( array $record ) {
 		$p      = is_array( $record['proof'] ?? null ) ? $record['proof'] : array();
-		$checks = __( 'Your browser confirms the winner follows from this seed and this list.', 'fishotel-misc-plugin' );
+		$checks = __( 'Any browser can check that the winner follows from this seed and this list.', 'fishotel-misc-plugin' );
 		switch ( (string) ( $p['seed_from'] ?? '' ) ) {
 			case 'site':
-				return __( 'Seeded draw. The site made this seed when the drawing started, after the list was locked. Your browser confirms the winner follows from this seed and this list; it cannot show the seed was not chosen.', 'fishotel-misc-plugin' );
+				return __( 'Seeded draw. The site made this seed when the drawing started, after the list was locked. Any browser can check that the winner follows from this seed and this list; that cannot show the seed was not chosen.', 'fishotel-misc-plugin' );
 			case 'pieces':
 				$named   = array();
 				$unnamed = 0;
@@ -627,16 +632,16 @@ class Kind extends Core\Kind_Base {
 			return isset( $p[ $k ] ) && is_scalar( $p[ $k ] ) ? (string) $p[ $k ] : '';
 		};
 		$html = '<div class="fhe-record fhe-record--drawing" style="overflow-wrap:break-word;max-width:100%">'; // Long seeds, links and names wrap at phone width.
-		$html .= '<p class="fhe-record__winner">' . esc_html__( 'Winner:', 'fishotel-misc-plugin' ) . ' <strong>' . esc_html( implode( ', ', (array) $r['winners'] ) ) . '</strong></p>';
+		$html .= '<p class="fhe-record__winner">' . esc_html__( 'Winner:', 'fishotel-misc-plugin' ) . ' <strong>' . Core\Event_Pages::h( implode( ', ', (array) $r['winners'] ) ) . '</strong></p>';
 		if ( '' !== (string) ( $r['label'] ?? '' ) ) {
 			$html .= '<p class="fhe-record__how">' . esc_html( $r['label'] ) . '</p>';
 		}
 		$html .= '<p class="fhe-proof-check" aria-live="polite"></p>';
 		$html .= '<ol class="fhe-record__lines">';
 		foreach ( (array) $r['lines'] as $line ) {
-			$html .= '<li><span class="fhe-record__name">' . esc_html( (string) ( $line['name'] ?? '' ) ) . '</span>';
+			$html .= '<li><span class="fhe-record__name">' . Core\Event_Pages::h( (string) ( $line['name'] ?? '' ) ) . '</span>';
 			if ( '' !== trim( (string) ( $line['reason'] ?? '' ) ) ) {
-				$html .= ' <span class="fhe-record__reason">' . esc_html__( 'set aside:', 'fishotel-misc-plugin' ) . ' ' . esc_html( $line['reason'] ) . '</span>';
+				$html .= ' <span class="fhe-record__reason">' . esc_html__( 'set aside:', 'fishotel-misc-plugin' ) . ' ' . Core\Event_Pages::h( $line['reason'] ) . '</span>';
 			}
 			$html .= ' <span class="fhe-record__at">' . esc_html( (string) ( $line['at'] ?? '' ) ) . '</span></li>';
 		}
@@ -658,7 +663,7 @@ class Kind extends Core\Kind_Base {
 			foreach ( $pieces as $piece ) {
 				$from  = is_array( $piece ) ? (string) ( $piece['from'] ?? '' ) : '';
 				$gave  = is_array( $piece ) ? (string) ( $piece['gave'] ?? '' ) : '';
-				$html .= '<tr><td>' . ( '' === $from ? esc_html__( '(not named)', 'fishotel-misc-plugin' ) : esc_html( $from ) ) . '</td><td><code>' . esc_html( $gave ) . '</code></td></tr>';
+				$html .= '<tr><td>' . ( '' === $from ? esc_html__( '(not named)', 'fishotel-misc-plugin' ) : Core\Event_Pages::h( $from ) ) . '</td><td><code>' . Core\Event_Pages::h( $gave ) . '</code></td></tr>';
 			}
 			$html .= '</tbody></table><small>' . esc_html__( 'How they make the seed:', 'fishotel-misc-plugin' ) . ' ' . esc_html( strtolower( substr( Seeded::JOIN_RULE, 0, 1 ) ) . substr( Seeded::JOIN_RULE, 1 ) ) . '</small></dd>';
 		}
@@ -709,10 +714,10 @@ class Kind extends Core\Kind_Base {
 		/* translators: %s: how many */
 		$html .= '<details class="fhe-record__order"><summary>' . esc_html( sprintf( __( 'The full order: winner first, then everyone else in turn (%s names)', 'fishotel-misc-plugin' ), number_format( count( $ranked ) ) ) ) . '</summary><ol>';
 		foreach ( $ranked as $row ) {
-			$html .= '<li>' . esc_html( is_array( $row ) ? (string) ( $row['name'] ?? '' ) : (string) $row ) . '</li>';
+			$html .= '<li>' . Core\Event_Pages::h( is_array( $row ) ? (string) ( $row['name'] ?? '' ) : (string) $row ) . '</li>';
 		}
 		$html .= '</ol></details>';
-		$html .= '<details class="fhe-record__list"><summary>' . esc_html__( 'The list of entries, as drawn', 'fishotel-misc-plugin' ) . '</summary><pre class="fhe-record__entries">' . esc_html( $str( 'entries_text' ) ) . '</pre></details>';
+		$html .= '<details class="fhe-record__list"><summary>' . esc_html__( 'The list of entries, as drawn', 'fishotel-misc-plugin' ) . '</summary><pre class="fhe-record__entries">' . Core\Event_Pages::h( $str( 'entries_text' ) ) . '</pre></details>';
 		$html .= '<div class="fhe-proof-yourself"></div>';
 		$html .= '</div>';
 		return $html;
@@ -750,11 +755,11 @@ class Kind extends Core\Kind_Base {
 		$prize = (string) ( $vc['prize'] ?? ( $c['prize'] ?? '' ) );
 		$p     = is_array( $r['proof'] ?? null ) ? $r['proof'] : array();
 		$lines = array( '' !== $prize ? $title . ' — ' . $prize : $title );
-		$lines[] = __( 'Winner:', 'fishotel-misc-plugin' ) . ' ' . implode( ', ', (array) $r['winners'] );
+		$lines[] = __( 'Winner:', 'fishotel-misc-plugin' ) . ' ' . implode( ', ', array_map( array( __CLASS__, 'forum_name' ), (array) $r['winners'] ) );
 		foreach ( (array) $r['lines'] as $l ) {
 			if ( '' !== trim( (string) ( $l['reason'] ?? '' ) ) ) {
 				/* translators: 1: name, 2: reason */
-				$lines[] = sprintf( __( 'Set aside: %1$s (%2$s)', 'fishotel-misc-plugin' ), (string) $l['name'], (string) $l['reason'] );
+				$lines[] = sprintf( __( 'Set aside: %1$s (%2$s)', 'fishotel-misc-plugin' ), self::forum_name( $l['name'] ?? '' ), (string) $l['reason'] );
 			}
 		}
 		if ( isset( $p['seed'] ) && is_scalar( $p['seed'] ) ) {
@@ -771,6 +776,17 @@ class Kind extends Core\Kind_Base {
 		}
 		$lines[] = __( 'Check it yourself and watch it again:', 'fishotel-misc-plugin' ) . ' ' . $watch;
 		return implode( "\n", $lines );
+	}
+
+	/**
+	 * A name for the forum text: square brackets become their full-width
+	 * look-alikes, so a name on the list never carries forum code.
+	 *
+	 * @param mixed $name Name.
+	 * @return string
+	 */
+	public static function forum_name( $name ) {
+		return str_replace( array( '[', ']' ), array( "\u{FF3B}", "\u{FF3D}" ), is_scalar( $name ) ? (string) $name : '' );
 	}
 
 	/** @inheritDoc */

@@ -80,8 +80,9 @@ final class Seeded {
 
 	/**
 	 * Read the pieces box: one row per piece, "who gave it | what they gave";
-	 * a row without "|" is a piece with no name; blank rows are skipped;
-	 * only the first "|" splits.
+	 * "| what they gave" is a piece with no name; a row without "|" is
+	 * refused (it would put the giver's name into the seed); blank rows are
+	 * skipped; only the first "|" splits.
 	 *
 	 * @param string $text The box.
 	 * @return array{pieces: array, problems: string[]}
@@ -95,9 +96,14 @@ final class Seeded {
 				continue;
 			}
 			$row++;
-			$at   = strpos( $line, '|' );
-			$from = false === $at ? '' : sanitize_text_field( substr( $line, 0, $at ) );
-			$gave = trim( false === $at ? $line : substr( $line, $at + 1 ) );
+			$at = strpos( $line, '|' );
+			if ( false === $at ) {
+				/* translators: 1: row number, 2: the row */
+				$problems[] = sprintf( __( 'Row %1$d of the seed pieces, %2$s, has no "|". Write each row as who gave it | what they gave, like GobyGal | K7Q2 (or | K7Q2 for a piece with no name).', 'fishotel-misc-plugin' ), $row, self::quote( $line ) );
+				continue;
+			}
+			$from = sanitize_text_field( substr( $line, 0, $at ) );
+			$gave = trim( substr( $line, $at + 1 ) );
 			if ( '' === $gave ) {
 				/* translators: %d: row number */
 				$problems[] = sprintf( __( 'Row %d of the seed pieces has nothing after the "|". Type what that member gave, or remove the row.', 'fishotel-misc-plugin' ), $row );
@@ -125,7 +131,7 @@ final class Seeded {
 		foreach ( $pieces as $p ) {
 			$from   = is_array( $p ) ? (string) ( $p['from'] ?? '' ) : '';
 			$gave   = is_array( $p ) ? (string) ( $p['gave'] ?? '' ) : (string) $p;
-			$rows[] = '' === $from ? $gave : $from . ' | ' . $gave;
+			$rows[] = '' === $from ? '| ' . $gave : $from . ' | ' . $gave;
 		}
 		return implode( "\n", $rows );
 	}
@@ -243,6 +249,10 @@ final class Seeded {
 		}
 		foreach ( $lines as $i => $line ) {
 			$t = trim( $line );
+			if ( preg_match( '/[^\s@]+@[^\s@]+\.[^\s@]+/u', $t ) ) {
+				/* translators: 1: line number, 2: the line */
+				$out[] = sprintf( __( 'Line %1$d %2$s looks like an e-mail address. The list is shown to everyone once it is drawn, and kept for good; write the forum name instead.', 'fishotel-misc-plugin' ), $i + 1, self::quote( $line ) );
+			}
 			if ( preg_match( '/,\s*\d+$/u', $t ) || preg_match( '/\t\s*\d+$/u', rtrim( $line ) ) ) {
 				$name = trim( preg_replace( '/(,|\t)\s*\d+$/u', '', $t ) );
 				preg_match( '/(\d+)$/', $t, $m );

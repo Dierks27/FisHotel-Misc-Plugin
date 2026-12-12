@@ -127,7 +127,7 @@ check( 'not open yet: Save the guesses only', array( 'save_entries' ) === fh_cl_
 $fh_acts = $fh_k->actions( $fh_c, $fh_st( $fh_open ), fh_cl_ctx( $fh_open ) );
 check( 'open: Save the guesses only — the true weight box is not shown', array( 'save_entries' ) === fh_cl_dos( $fh_acts ) );
 $fh_save = fh_cl_act( $fh_acts, 'save_entries' );
-check( '… a textarea "entries" with the fixed note as help', 'textarea' === $fh_save['fields']['entries']['type'] && false !== strpos( $fh_save['fields']['entries']['help'], $fh_note ) );
+check( '… a textarea "entries"; the fixed note is printed once, above it (entries_help), not again in its help', 'textarea' === $fh_save['fields']['entries']['type'] && false === strpos( (string) ( $fh_save['fields']['entries']['help'] ?? '' ), $fh_note ) );
 $fh_acts = $fh_k->actions( $fh_c, $fh_st( $fh_closed ), fh_cl_ctx( $fh_closed ) );
 check( 'closed: Save the guesses and Enter the true weight', array( 'save_entries', 'decide' ) === fh_cl_dos( $fh_acts ) );
 $fh_dec = fh_cl_act( $fh_acts, 'decide' );

@@ -128,6 +128,26 @@ class Api {
 	}
 
 	/**
+	 * At most $max of one action per visitor in each clock hour: the count
+	 * starts again on the hour, however long a page keeps asking (rate_ok()
+	 * would push its hour forward with every call).
+	 *
+	 * @param string $what Action.
+	 * @param int    $max  Limit.
+	 * @return bool
+	 */
+	public static function rate_ok_hourly( $what, $max ) {
+		$hour = gmdate( 'YmdH', Core\Clock::now()->getTimestamp() );
+		$k    = 'fhe_rl_' . $what . '_' . $hour . '_' . substr( self::ip_hash(), 0, 32 );
+		$n    = (int) get_transient( $k );
+		if ( $n >= $max ) {
+			return false;
+		}
+		set_transient( $k, $n + 1, HOUR_IN_SECONDS );
+		return true;
+	}
+
+	/**
 	 * GET board.
 	 *
 	 * @param \WP_REST_Request $req Request.
@@ -258,7 +278,9 @@ class Api {
 		if ( null === $view ) {
 			return self::err( 'fhe_unknown', 'Unknown contest.', 404 );
 		}
-		if ( ! self::rate_ok( 'view', 600 ) ) {
+		// A page polls every 10 s (360 an hour): 1,800 an hour lets five pages at one address (a
+		// household, a phone carrier) watch the whole hour, and the count starts again on the hour.
+		if ( ! self::rate_ok_hourly( 'view', 1800 ) ) {
 			return self::err( 'fhe_slow', 'Too many requests. The page tries again by itself in a minute.', 429 );
 		}
 		return self::fresh( $view );

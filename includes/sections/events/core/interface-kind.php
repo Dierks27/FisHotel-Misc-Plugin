@@ -59,9 +59,9 @@ interface Kind {
 	/**
 	 * The owner's fields: name => [ 'label', 'type' => text|number|select|radio|
 	 * textarea|date|datetime-local|checkbox|url|hidden, 'help', 'options' => [ value => label ],
-	 * 'default', 'hidden_until' => '<link text>' ]. Names: ^[a-z][a-z0-9_]*$, never
-	 * todo / event / contest / do / payload / _wpnonce / action (the screen posts
-	 * those itself). 'hidden' is a field the kind's admin script fills, never shown.
+	 * 'default', 'hidden_until' => '<link text>', 'maxlength' => n (text / url) ].
+	 * Names: ^[a-z][a-z0-9_]*$, never todo / event / contest / do / payload /
+	 * seen / _wpnonce / action (the screen posts those itself). 'hidden' is a field the kind's admin script fills, never shown.
 	 *
 	 * @return array
 	 */

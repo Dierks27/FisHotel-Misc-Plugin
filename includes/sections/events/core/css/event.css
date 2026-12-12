@@ -18,6 +18,8 @@
 	--fhe-font-display: 'Roboto Slab', serif;
 	--fhe-font-body: 'Montserrat', sans-serif;
 	--fhe-open: #5aaa78;
+	--fhe-ok: #6cc08a;
+	--fhe-bad: #ff8a80;
 }
 
 .fhe-ev-main { background: var(--fhe-bg); }
@@ -242,3 +244,8 @@
 @media (prefers-reduced-motion: reduce) {
 	.fhe-ev *, .fhe-ev-card * { transition: none !important; animation: none !important; }
 }
+
+/* A result checked in the visitor's browser: what the check found, in the theme's two colours
+   (every theme keeps both at 4.5 : 1 or more on --fhe-panel and --fhe-panel-2). */
+.fhe-ev .fhe-proof-check.is-ok { color: var(--fhe-ok); font-weight: 700; }
+.fhe-ev .fhe-proof-check.is-bad { color: var(--fhe-bad); font-weight: 700; }

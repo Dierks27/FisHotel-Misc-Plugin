@@ -145,6 +145,7 @@ function page( v, opts ) {
 	ok( 'names only as text (never through innerHTML)', 0 === g.dom.innerHTMLWrites.filter( function ( s ) { return /BoldBo/.test( s ); } ).length );
 	var r = page( bad );
 	ok( 'red line: does not match, with the difference', /^Does not match:/.test( r.line.textContent ) && r.line.classList.contains( 'is-bad' ) && r.line.textContent.indexOf( t ) >= 0, r.line.textContent );
+	ok( 'no inline colour or weight on the check line: only the classes is-ok / is-bad (the look gives them readable colours)', ! g.line.style.color && ! r.line.style.color && ! g.line.style.fontWeight && ! r.line.style.fontWeight, JSON.stringify( [ g.line.style.color, r.line.style.color ] ) );
 	var n = page( viewFor( list, '' ) );
 	var buttons = n.dom.elementsByTag( n.box, 'button' );
 	ok( 'no Draw Check page address: the seed, draw name and list, each with Copy', 3 === buttons.length && n.dom.textNodesWith( n.box, 'Paste these into the FisHotel Draw Check' ) > 0 && n.dom.textNodesWith( n.box, 'FH-2031-01-08-K7Q2M' ) > 0 );

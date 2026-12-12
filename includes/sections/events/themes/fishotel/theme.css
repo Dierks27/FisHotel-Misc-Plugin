@@ -17,4 +17,6 @@
 	--fhe-font-display: var(--fh-serif, 'Roboto Slab', serif);
 	--fhe-font-body: var(--fh-font, 'Montserrat', sans-serif);
 	--fhe-open: var(--fh-green, #5aaa78);
+	--fhe-ok: #6cc08a;
+	--fhe-bad: #ff8a80;
 }
