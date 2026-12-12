@@ -2124,7 +2124,11 @@ ticks one sentence counts: "5 fish in the ticked group — this line
 received 6 (1 DOA). That fits." / "… more than the 6 this line
 received …" / "… 3 more may stand in another group …" / "2 groups for
 this line: …" (`Tie::count_text()`, the page's `tieCount()`: the same
-templates, held together by `tests/fixtures/tie-counts.json`). One
+templates, held together by `tests/fixtures/tie-counts.json`). While a
+ticked row of the line carries the another-fish sentence, the count
+never says "That fits." (`fitsOther`) and the line's "No group … looks
+like these fish" is hidden (`tieWarned()`). After a tie the page reloads
+at its top, where the answer is (`reloadAtTop()`). One
 button: **Tie the ticked groups to this order** (the order is saved
 first, then one question lists every tie and its count).
 

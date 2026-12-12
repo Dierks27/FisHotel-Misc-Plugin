@@ -3,6 +3,8 @@
         "none": "Nothing ticked for this line.",
         "fits1": "%1$d fish in the ticked group — this line received %2$d (%3$d DOA). That fits.",
         "fits": "%1$d fish in the ticked groups — this line received %2$d (%3$d DOA). That fits.",
+        "fitsOther1": "%1$d fish in the ticked group — this line received %2$d (%3$d DOA).",
+        "fitsOther": "%1$d fish in the ticked groups — this line received %2$d (%3$d DOA).",
         "more1": "%1$d fish in the ticked group, more than the %2$d this line received. Tie it only if all of them came on this order: the order will then count %1$d.",
         "more": "%1$d fish in the ticked groups, more than the %2$d this line received. Tie them only if all of them came on this order: the order will then count %1$d.",
         "fewer1": "%1$d fish in the ticked group; %2$d went into tanks from this line (%3$d received, %4$d DOA). %5$d more may stand in another group (Another group…), or were lost before they were logged.",
@@ -113,6 +115,40 @@
             "today": "2026-12-12",
             "ymd": "2026-12-12",
             "why": "today"
+        }
+    ],
+    "other": [
+        {
+            "received": 6,
+            "doa": 1,
+            "total": 5,
+            "groups": 1,
+            "kind": "fits",
+            "text": "5 fish in the ticked group — this line received 6 (1 DOA)."
+        },
+        {
+            "received": 6,
+            "doa": 0,
+            "total": 6,
+            "groups": 2,
+            "kind": "fits",
+            "text": "2 groups for this line: 6 fish in the ticked groups — this line received 6 (0 DOA)."
+        },
+        {
+            "received": 4,
+            "doa": 0,
+            "total": 7,
+            "groups": 1,
+            "kind": "more",
+            "text": "7 fish in the ticked group, more than the 4 this line received. Tie it only if all of them came on this order: the order will then count 7."
+        },
+        {
+            "received": 8,
+            "doa": 0,
+            "total": 3,
+            "groups": 1,
+            "kind": "fewer",
+            "text": "3 fish in the ticked group; 8 went into tanks from this line (8 received, 0 DOA). 5 more may stand in another group (Another group…), or were lost before they were logged."
         }
     ]
 }

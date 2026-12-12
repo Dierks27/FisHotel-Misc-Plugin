@@ -2845,6 +2845,7 @@ body.fh-dark-admin .fh-cr-metabox .fh-cr-pastdue {
 .fh-cr-tie__head {
 	font-size: 14px;
 	margin: 4px 0;
+	color: var(--fh-text-primary, #e0e0e0); /* An h3 is WordPress's #1d2327 with the Dark admin tick off. */
 }
 .fh-cr-tie__groups {
 	margin: 4px 0 6px 0;
@@ -2861,6 +2862,9 @@ body.fh-dark-admin .fh-cr-metabox .fh-cr-pastdue {
 .fh-cr-tie__count {
 	margin: 4px 0;
 	font-weight: 600;
+}
+.fh-cr-tie__note[hidden] {
+	display: none; /* .fh-cr-sub is display: block. */
 }
 .fh-cr-tie-other {
 	max-width: 100%;

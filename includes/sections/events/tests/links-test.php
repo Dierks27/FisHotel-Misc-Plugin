@@ -63,13 +63,15 @@ function fh_lk_post( array $fields ) {
 	$_REQUEST = $_POST + array( '_wpnonce' => 'nonce-fishotel_events_contest' );
 	unset( $GLOBALS['fh_transients']['fhe_msg_1'] );
 	$GLOBALS['fh_caps'] = array( 'manage_options' );
+	$stop               = 'no stop';
 	try {
 		Event_Admin::handle();
 	} catch ( Fh_Stop $e ) {
-		unset( $e );
+		$stop = $e->getMessage();
 	}
 	$m = $GLOBALS['fh_transients']['fhe_msg_1'] ?? null;
 	return array(
+		'stop' => $stop,
 		'text' => is_array( $m ) ? (string) $m['text'] : '',
 		'ok'   => is_array( $m ) && 'success' === $m['type'],
 	);
@@ -174,7 +176,12 @@ $r = fh_lk_post( array( 'todo' => 'contest_save', 'event' => $eid, 'contest' => 
 check( 'a link that is not a web address: refused in a sentence, nothing saved', ! $r['ok'] && false !== strpos( $r['text'], 'The forum thread link must be a whole web address' ) && false !== strpos( $r['text'], 'Nothing was saved.' ) && 'A test prize' === Contest_Store::contest( $c_open )['prize'] && '' === (string) ( Contest_Store::contest( $c_open )['forum_link'] ?? '' ), $r['text'] );
 $back = fh_lk_screen( array_merge( $g, array( 'fhe_msg' => 'x' ) ) );
 check( '… the typing comes back in the box', false !== strpos( $back, 'name="forum_link" maxlength="500" class="regular-text" value="javascript:alert(1)"' ) );
+// The proof of 0.46.33 (F2): the refusal was written at the top of the page while the answer opened the page at
+// the contest (#fhe-…), 104–184 px below it, so a refused save looked like a good one.
+$r = fh_lk_post( array( 'todo' => 'contest_save', 'event' => $eid, 'contest' => $c_open, 'forum_link' => 'forum.example/threads/photo.77/' ) );
+check( 'an address without https://: refused, and the answer opens the page at its top, where the refusal is (no #fhe-…)', ! $r['ok'] && 0 === strpos( $r['stop'], 'redirect: ' ) && false !== strpos( $r['stop'], '&contest=' . $c_open . '&fhe_msg=' ) && false === strpos( $r['stop'], '#' ), $r['stop'] );
 $r = fh_lk_post( array( 'todo' => 'contest_save', 'event' => $eid, 'contest' => $c_open, 'forum_link' => 'https://forum.example/threads/photo.77/' ) );
+check( '… a good save still opens the page at the contest', $r['ok'] && '#fhe-' . $c_open === substr( $r['stop'], -strlen( '#fhe-' . $c_open ) ), $r['stop'] );
 check( 'a web address: saved', $r['ok'] && 'https://forum.example/threads/photo.77/' === Contest_Store::contest( $c_open )['forum_link'], $r['text'] );
 $r = fh_lk_post( array( 'todo' => 'contest_save', 'event' => $eid, 'contest' => $c_open, 'prize' => 'A test prize' ) );
 check( 'a save without the box (an older page) keeps the link', $r['ok'] && 'https://forum.example/threads/photo.77/' === Contest_Store::contest( $c_open )['forum_link'] );

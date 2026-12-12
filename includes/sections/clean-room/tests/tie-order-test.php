@@ -225,6 +225,13 @@ foreach ( (array) $fx['cases'] as $c ) {
 		$fx_ok = false;
 	}
 }
+foreach ( (array) ( $fx['other'] ?? array() ) as $c ) {
+	// A ticked group of another fish (picked with Another group…): the same count, never "That fits.".
+	if ( Tie::count_text( $c['received'], $c['doa'], $c['total'], $c['groups'], true ) !== $c['text'] ) {
+		$fx_ok = false;
+	}
+}
+check( 'the fixture has the cases of a group of another fish', 4 === count( (array) ( $fx['other'] ?? array() ) ) );
 foreach ( (array) $fx['days'] as $c ) {
 	if ( array( 'ymd' => $c['ymd'], 'why' => $c['why'] ) !== Tie::checkin_day( $c['received'], $c['today'] ) ) {
 		$fx_ok = false;

@@ -554,9 +554,26 @@ final class Event_Admin {
 			$args['view'] = 'new';
 		}
 		$args['fhe_msg'] = 'ev';
-		$anchor          = '' !== (string) $r['contest'] ? (string) $r['contest'] : ( '' !== (string) $r['event'] ? (string) $r['event'] : 'top' );
-		wp_safe_redirect( self::url( $args ) . '#fhe-' . $anchor );
+		wp_safe_redirect( self::url( $args ) . self::answer_fragment( $r ) );
 		exit;
+	}
+
+	/**
+	 * Where the answer opens the page (pure): a refusal at the top, where
+	 * its words are (WordPress puts the message under the header), so a
+	 * refused save never looks like a good one; anything else at the
+	 * contest or event it was about.
+	 *
+	 * @param array $r handle()'s answer: error, event, contest.
+	 * @return string '' or '#fhe-…'.
+	 */
+	public static function answer_fragment( array $r ) {
+		if ( '' !== (string) ( $r['error'] ?? '' ) ) {
+			return '';
+		}
+		$contest = (string) ( $r['contest'] ?? '' );
+		$event   = (string) ( $r['event'] ?? '' );
+		return '#fhe-' . ( '' !== $contest ? $contest : ( '' !== $event ? $event : 'top' ) );
 	}
 
 	/**

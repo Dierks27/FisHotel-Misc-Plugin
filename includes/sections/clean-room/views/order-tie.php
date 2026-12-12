@@ -157,7 +157,7 @@ $fh_batch = Replay::is_date( $order['sale_date'] ?? null ) ? (string) $order['sa
 				<?php endforeach; ?>
 			</ul>
 			<?php if ( '' !== $fh_tl['note'] ) : ?>
-				<p class="fh-cr-sub"><?php echo esc_html( $fh_tl['note'] ); ?></p>
+				<p class="fh-cr-sub fh-cr-tie__note"><?php echo esc_html( $fh_tl['note'] ); ?></p>
 			<?php endif; ?>
 			<?php if ( $fh_tp['others'] ) : ?>
 				<label class="screen-reader-text" for="fh-cr-tie-other-<?php echo esc_attr( $fh_tl['id'] ); ?>"><?php esc_html_e( 'Another group…', 'fishotel-misc-plugin' ); ?></label>

@@ -858,9 +858,11 @@
 	 * @param {number} total    Fish in the ticked groups.
 	 * @param {number} groups   Groups ticked.
 	 * @param {Object} w        Tie::count_words().
+	 * @param {boolean} other   A ticked group holds another fish or size than
+	 *                          the line says: never "That fits." (fitsOther).
 	 * @return {string}
 	 */
-	function tieCount(received, doa, total, groups, w) {
+	function tieCount(received, doa, total, groups, w, other) {
 		w = w || {};
 		var r = Math.max(0, parseInt(received, 10) || 0);
 		var d = Math.max(0, parseInt(doa, 10) || 0);
@@ -877,7 +879,30 @@
 			case 'fewer':
 				return lead + fmt(w['fewer' + one], t, wentIn, r, d, wentIn - t);
 		}
-		return lead + fmt(w['fits' + one], t, r, d);
+		return lead + fmt(w[(other ? 'fitsOther' : 'fits') + one], t, r, d);
+	}
+
+	/**
+	 * Whether a line's ticked rows hold a group of another fish or size
+	 * (pure): its count then never says "That fits.", and its "No group …
+	 * looks like these fish" is hidden.
+	 *
+	 * @param {Array<{warn: string}>} list The line's ticked rows (tieTicks()).
+	 * @return {boolean}
+	 */
+	function tieWarned(list) {
+		return (list || []).some(function (t) { return !!(t && t.warn); });
+	}
+
+	/**
+	 * Whether a reply's reload should open the page at its top (pure): when
+	 * its words are flashed there, they are what the owner must read.
+	 *
+	 * @param {Object} data The reply's data.
+	 * @return {boolean}
+	 */
+	function reloadAtTop(data) {
+		return !!(data && data.flashed);
 	}
 
 	/**
@@ -971,6 +996,8 @@
 		tieDoubles: tieDoubles,
 		guardGoText: guardGoText,
 		replyAlert: replyAlert,
+		tieWarned: tieWarned,
+		reloadAtTop: reloadAtTop,
 		checkinDay: checkinDay,
 		checkinConfirm: checkinConfirm,
 		tieKind: tieKind,
@@ -2159,7 +2186,9 @@
 					var total = 0;
 					list.forEach(function (t) { total += t.arrived; });
 					any = any || list.length > 0;
-					$line.find('.fh-cr-tie__count').text(list.length ? tieCount($line.data('received'), $line.data('doa'), total, list.length, i18n.tieCount || {}) : '');
+					var warned = tieWarned(list);
+					$line.find('.fh-cr-tie__count').text(list.length ? tieCount($line.data('received'), $line.data('doa'), total, list.length, i18n.tieCount || {}, warned) : '');
+					$line.find('.fh-cr-tie__note').prop('hidden', warned);
 				});
 				$tie.find('.fh-cr-tie-go').prop('disabled', !any);
 			}
@@ -2219,7 +2248,7 @@
 					ties[line].forEach(function (t) { total += t.arrived; });
 					count += ties[line].length;
 					var warns = ties[line].filter(function (t) { return t.warn; }).map(function (t) { return '\n  ' + t.warn; }).join('');
-					lines.push(ties[line].map(function (t) { return '#' + t.head; }).join(', ') + ' → ' + ($line.find('.fh-cr-tie__head').text() || '').replace(/\s+/g, ' ').trim() + '\n  ' + tieCount($line.data('received'), $line.data('doa'), total, ties[line].length, i18n.tieCount || {}) + warns);
+					lines.push(ties[line].map(function (t) { return '#' + t.head; }).join(', ') + ' → ' + ($line.find('.fh-cr-tie__head').text() || '').replace(/\s+/g, ' ').trim() + '\n  ' + tieCount($line.data('received'), $line.data('doa'), total, ties[line].length, i18n.tieCount || {}, tieWarned(ties[line])) + warns);
 				});
 				if (!count) {
 					notice('fishotel-misc-notice--warning', i18n.tieNothing || 'Tick a group first.');
@@ -2246,6 +2275,9 @@
 							var said = replyAlert(res.data, i18n.saved || 'Saved.');
 							if (said) {
 								root.alert(said); // A tie that tied nothing: its refusals (a tie that tied is said on the reloaded page).
+							}
+							if (reloadAtTop(res.data)) {
+								root.scrollTo(0, 0); // The answer is at the top of the reloaded page: it opens there, not where the button was.
 							}
 							root.location.reload();
 						})

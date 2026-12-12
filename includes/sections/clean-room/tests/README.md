@@ -48,6 +48,7 @@ php  includes/sections/clean-room/tests/species-test.php
 php  includes/sections/clean-room/tests/order-fish-test.php
 php  includes/sections/clean-room/tests/orders-test.php
 php  includes/sections/clean-room/tests/tie-order-test.php        # fish already in tanks tied to their order line (Tie): note, families, could be / likely, counts, the tie and its Undo, DOA once, the guard on Check in, the proof that nothing customers see, the shop or the fish moves, History words, the AJAX op, the order page
+php  includes/sections/clean-room/tests/heading-colours-test.php  # every heading of the Systems views has its own light colour (4.5 : 1 on the card) with the Dark admin tick off
 php  includes/sections/clean-room/tests/xlsx-test.php
 php  includes/sections/clean-room/tests/workbook-admin-test.php
 php  includes/sections/clean-room/tests/workbook-test.php
@@ -420,6 +421,11 @@ system temp directory (`FH_TEST_TMP` overrides).
   two bounded reads, kept, dropped by each write that changes the answer
   and by nothing else, the product list left alone, a failed read not
   kept.
+- **heading-colours-test.php** — every h2–h6 with a class in the
+  Systems views gets a text colour of its own from the section's style
+  sheets (or the shared Tools sheet) that reads at 4.5 : 1 on the dark
+  card: with the Dark admin tick off WordPress leaves its #1d2327 on a
+  heading without one (the tie panel's line headings, 0.46.33's proof).
 - **tie-order-test.php** — fish already in tanks, tied to their fish
   order line after the fact (`Tie`), on the fake store: the tie entry
   (only real JSON reads as one; a typed note never poses as one); the

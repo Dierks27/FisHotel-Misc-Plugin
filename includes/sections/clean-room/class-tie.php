@@ -1070,21 +1070,25 @@ class Tie {
 	 */
 	public static function count_words() {
 		return array(
-			'none'   => __( 'Nothing ticked for this line.', 'fishotel-misc-plugin' ),
+			'none'       => __( 'Nothing ticked for this line.', 'fishotel-misc-plugin' ),
 			/* translators: 1: fish in the group, 2: received, 3: DOA */
-			'fits1'  => __( '%1$d fish in the ticked group — this line received %2$d (%3$d DOA). That fits.', 'fishotel-misc-plugin' ),
+			'fits1'      => __( '%1$d fish in the ticked group — this line received %2$d (%3$d DOA). That fits.', 'fishotel-misc-plugin' ),
 			/* translators: 1: fish in the groups, 2: received, 3: DOA */
-			'fits'   => __( '%1$d fish in the ticked groups — this line received %2$d (%3$d DOA). That fits.', 'fishotel-misc-plugin' ),
+			'fits'       => __( '%1$d fish in the ticked groups — this line received %2$d (%3$d DOA). That fits.', 'fishotel-misc-plugin' ),
+			/* translators: 1: fish in the group, 2: received, 3: DOA */
+			'fitsOther1' => __( '%1$d fish in the ticked group — this line received %2$d (%3$d DOA).', 'fishotel-misc-plugin' ),
+			/* translators: 1: fish in the groups, 2: received, 3: DOA */
+			'fitsOther'  => __( '%1$d fish in the ticked groups — this line received %2$d (%3$d DOA).', 'fishotel-misc-plugin' ),
 			/* translators: 1: fish in the group, 2: received */
-			'more1'  => __( '%1$d fish in the ticked group, more than the %2$d this line received. Tie it only if all of them came on this order: the order will then count %1$d.', 'fishotel-misc-plugin' ),
+			'more1'      => __( '%1$d fish in the ticked group, more than the %2$d this line received. Tie it only if all of them came on this order: the order will then count %1$d.', 'fishotel-misc-plugin' ),
 			/* translators: 1: fish in the groups, 2: received */
-			'more'   => __( '%1$d fish in the ticked groups, more than the %2$d this line received. Tie them only if all of them came on this order: the order will then count %1$d.', 'fishotel-misc-plugin' ),
+			'more'       => __( '%1$d fish in the ticked groups, more than the %2$d this line received. Tie them only if all of them came on this order: the order will then count %1$d.', 'fishotel-misc-plugin' ),
 			/* translators: 1: fish in the group, 2: went into tanks, 3: received, 4: DOA, 5: missing */
-			'fewer1' => __( '%1$d fish in the ticked group; %2$d went into tanks from this line (%3$d received, %4$d DOA). %5$d more may stand in another group (Another group…), or were lost before they were logged.', 'fishotel-misc-plugin' ),
+			'fewer1'     => __( '%1$d fish in the ticked group; %2$d went into tanks from this line (%3$d received, %4$d DOA). %5$d more may stand in another group (Another group…), or were lost before they were logged.', 'fishotel-misc-plugin' ),
 			/* translators: 1: fish in the groups, 2: went into tanks, 3: received, 4: DOA, 5: missing */
-			'fewer'  => __( '%1$d fish in the ticked groups; %2$d went into tanks from this line (%3$d received, %4$d DOA). %5$d more may stand in another group (Another group…), or were lost before they were logged.', 'fishotel-misc-plugin' ),
+			'fewer'      => __( '%1$d fish in the ticked groups; %2$d went into tanks from this line (%3$d received, %4$d DOA). %5$d more may stand in another group (Another group…), or were lost before they were logged.', 'fishotel-misc-plugin' ),
 			/* translators: %d: groups */
-			'lead'   => __( '%d groups for this line: ', 'fishotel-misc-plugin' ),
+			'lead'       => __( '%d groups for this line: ', 'fishotel-misc-plugin' ),
 		);
 	}
 
@@ -1092,13 +1096,15 @@ class Tie {
 	 * The count of a line in one plain sentence (pure; the page's script
 	 * says the same: tieCount()).
 	 *
-	 * @param int $received Received.
-	 * @param int $doa      DOA typed.
-	 * @param int $total    Fish in the ticked groups.
-	 * @param int $groups   Groups ticked.
+	 * @param int  $received Received.
+	 * @param int  $doa      DOA typed.
+	 * @param int  $total    Fish in the ticked groups.
+	 * @param int  $groups   Groups ticked.
+	 * @param bool $other    A ticked group holds another fish or size than
+	 *                       the line says: the count is said, never "That fits.".
 	 * @return string
 	 */
-	public static function count_text( $received, $doa, $total, $groups ) {
+	public static function count_text( $received, $doa, $total, $groups, $other = false ) {
 		$w        = self::count_words();
 		$received = max( 0, (int) $received );
 		$doa      = max( 0, (int) $doa );
@@ -1115,7 +1121,7 @@ class Tie {
 			case 'fewer':
 				return $lead . sprintf( $w[ 'fewer' . $one ], $total, $went_in, $received, $doa, $went_in - $total );
 		}
-		return $lead . sprintf( $w[ 'fits' . $one ], $total, $received, $doa );
+		return $lead . sprintf( $w[ ( $other ? 'fitsOther' : 'fits' ) . $one ], $total, $received, $doa );
 	}
 
 	/**
