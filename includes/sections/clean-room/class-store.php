@@ -1659,6 +1659,48 @@ class Store {
 	}
 
 	/**
+	 * Every stay with fish that is on no fish order line, open and closed,
+	 * newest first — with its figures and split_from, as existing_stays()
+	 * gives them: what the order page's "Fish of this order that are
+	 * already in tanks" and the guard on Check in look at (Tie::families()
+	 * keeps the groups added by hand and what was split off them).
+	 *
+	 * @param string $today    Site date.
+	 * @param array  $settings Settings.
+	 * @param int    $limit    Row cap.
+	 * @return array[]
+	 */
+	public function hand_stays( $today, array $settings, $limit = 2000 ) {
+		if ( ! self::tables_exist() ) {
+			return array();
+		}
+
+		global $wpdb;
+
+		try {
+			$rows = $wpdb->get_results(
+				$wpdb->prepare( self::stay_select() . ' WHERE s.order_line_id IS NULL AND s.qty_arrived > 0 ORDER BY s.id DESC LIMIT %d', max( 1, (int) $limit ) ), // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+				ARRAY_A
+			);
+		} catch ( \Throwable $e ) {
+			return array();
+		}
+
+		$out = array();
+		foreach ( is_array( $rows ) ? $rows : array() as $row ) {
+			$out[] = self::hydrate_stay( $row, $today, $settings );
+		}
+		$events = $out ? $this->events_by_stay( array_column( $out, 'id' ) ) : array();
+		foreach ( $out as $i => $stay ) {
+			$own                     = $events[ (int) $stay['id'] ] ?? array();
+			$out[ $i ]['figures']    = Orders::figures_from_events( $own );
+			$out[ $i ]['split_from'] = Replay::split_from( $own );
+		}
+
+		return $out;
+	}
+
+	/**
 	 * Every stay of a product (open first, then closed), with state.
 	 *
 	 * @param int    $product_id Product ID.
@@ -2117,6 +2159,112 @@ class Store {
 			do_action( 'fishotel_cleanroom_stay_fields_updated', (int) $stay_id, $old_product, $new_product );
 		}
 		return $ok;
+	}
+
+	/**
+	 * The seam fields a tie writes, as the table keeps them (pure):
+	 * supplier and order_ref trimmed, at most 80 characters, empty = NULL;
+	 * landed_cost to the cent, not a number = NULL. Only the keys given.
+	 *
+	 * @param array $fields Any of supplier, order_ref, landed_cost.
+	 * @return array
+	 */
+	public static function seam_data( array $fields ) {
+		$data = array();
+		foreach ( array( 'supplier', 'order_ref' ) as $key ) {
+			if ( array_key_exists( $key, $fields ) ) {
+				$value        = trim( (string) $fields[ $key ] );
+				$data[ $key ] = '' !== $value ? substr( $value, 0, 80 ) : null;
+			}
+		}
+		if ( array_key_exists( 'landed_cost', $fields ) ) {
+			$data['landed_cost'] = null !== $fields['landed_cost'] && is_numeric( $fields['landed_cost'] ) ? round( (float) $fields['landed_cost'], 2 ) : null;
+		}
+		return $data;
+	}
+
+	/**
+	 * Tie a group to an order line (Tie): the line and the seam fields,
+	 * written ONLY while the group is on no line — two pages tying the same
+	 * group at once cannot both win. True when this request wrote it.
+	 *
+	 * @param int   $stay_id Stay id.
+	 * @param int   $line_id Order line id.
+	 * @param array $fields  supplier, order_ref, landed_cost.
+	 * @return bool
+	 */
+	public function claim_stay( $stay_id, $line_id, array $fields ) {
+		return $this->seam_write( $stay_id, array_merge( self::seam_data( $fields ), array( 'order_line_id' => (int) $line_id ) ), 'order_line_id IS NULL', (int) $line_id > 0 );
+	}
+
+	/**
+	 * Take a group off an order line (the Undo of a tie): the line cleared
+	 * and the seam fields given, ONLY while the group is still on that line.
+	 *
+	 * @param int   $stay_id Stay id.
+	 * @param int   $line_id The line it must be on.
+	 * @param array $fields  supplier, order_ref, landed_cost (only the keys given).
+	 * @return bool
+	 */
+	public function unclaim_stay( $stay_id, $line_id, array $fields ) {
+		return $this->seam_write( $stay_id, array_merge( self::seam_data( $fields ), array( 'order_line_id' => null ) ), 'order_line_id = ' . (int) $line_id, (int) $line_id > 0 );
+	}
+
+	/**
+	 * One conditional UPDATE of a stay's seam fields; true when exactly
+	 * that row changed. Clears the order-fish cache and fires the same
+	 * action as an edit of the group's fields (the fish page's facts are
+	 * worked out again).
+	 *
+	 * @param int    $stay_id Stay id.
+	 * @param array  $data    Column => value (NULL allowed).
+	 * @param string $when    Extra WHERE (built from ints only).
+	 * @param bool   $ok      Whether the call makes sense at all.
+	 * @return bool
+	 */
+	private function seam_write( $stay_id, array $data, $when, $ok ) {
+		if ( ! $ok || ! self::tables_exist() || (int) $stay_id <= 0 ) {
+			return false;
+		}
+
+		global $wpdb;
+
+		$sets   = array();
+		$params = array();
+		foreach ( $data as $column => $value ) {
+			if ( null === $value ) {
+				$sets[] = '`' . $column . '` = NULL';
+			} elseif ( is_float( $value ) ) {
+				$sets[]   = '`' . $column . '` = %f';
+				$params[] = $value;
+			} elseif ( is_int( $value ) ) {
+				$sets[]   = '`' . $column . '` = %d';
+				$params[] = $value;
+			} else {
+				$sets[]   = '`' . $column . '` = %s';
+				$params[] = (string) $value;
+			}
+		}
+		$sets[]   = '`updated_at` = %s';
+		$params[] = gmdate( 'Y-m-d H:i:s' );
+		$params[] = (int) $stay_id;
+
+		$product = 0;
+		try {
+			$product = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT product_id FROM ' . self::table( 'stays' ) . ' WHERE id = %d', (int) $stay_id ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+			$rows    = $wpdb->query( $wpdb->prepare( 'UPDATE ' . self::table( 'stays' ) . ' SET ' . implode( ', ', $sets ) . ' WHERE id = %d AND ' . $when, $params ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- columns are ours, values prepared, $when from ints.
+		} catch ( \Throwable $e ) {
+			$rows = false;
+		} finally {
+			self::clear_order_fish_cache(); // The group belongs to an order line now, or no longer.
+		}
+		if ( 1 !== (int) $rows ) {
+			return false;
+		}
+		if ( function_exists( 'do_action' ) ) {
+			do_action( 'fishotel_cleanroom_stay_fields_updated', (int) $stay_id, $product, $product );
+		}
+		return true;
 	}
 
 	/* ============================================================== */
@@ -5747,8 +5895,7 @@ class Store {
 	 */
 	public function line_figures( array $stay_ids ) {
 		$stay_ids = array_values( array_unique( array_filter( array_map( 'intval', $stay_ids ) ) ) );
-		$own      = $this->stay_figures( $stay_ids );
-		if ( ! $own ) {
+		if ( ! $stay_ids || ! self::tables_exist() ) {
 			return array();
 		}
 
@@ -5765,20 +5912,37 @@ class Store {
 		foreach ( is_array( $rows ) ? $rows : array() as $row ) {
 			$sisters[ (int) $row['own_id'] ][] = (int) $row['sister_id'];
 		}
-		$theirs = $sisters ? $this->stay_figures( array_merge( ...array_values( $sisters ) ) ) : array();
-
-		$out = array();
-		foreach ( $own as $id => $figures ) {
-			$list = array();
-			foreach ( isset( $sisters[ $id ] ) ? $sisters[ $id ] : array() as $sister ) {
-				if ( isset( $theirs[ $sister ] ) ) {
-					$list[] = $theirs[ $sister ];
-				}
-			}
-			$out[ $id ] = Orders::with_sisters( $figures, $list );
+		$all    = $sisters ? array_merge( $stay_ids, ...array_values( $sisters ) ) : $stay_ids;
+		$events = $this->events_by_stay( $all );
+		if ( ! $events ) {
+			return array();
 		}
 
-		return $out;
+		// A tie (Tie) is read only where its entry is: then the groups' lines, in one more query.
+		$line_of = array();
+		foreach ( $events as $list ) {
+			foreach ( $list as $event ) {
+				if ( 'note' === (string) $event['type'] && 0 === strpos( (string) $event['note'], Tie::NOTE ) ) {
+					try {
+						$lines = $wpdb->get_results( 'SELECT id, order_line_id FROM ' . self::table( 'stays' ) . ' WHERE id IN (' . implode( ',', array_map( 'intval', array_keys( $events ) ) ) . ')', ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- ints only.
+					} catch ( \Throwable $e ) {
+						$lines = array();
+					}
+					foreach ( is_array( $lines ) ? $lines : array() as $row ) {
+						$line_of[ (int) $row['id'] ] = null !== $row['order_line_id'] ? (int) $row['order_line_id'] : null;
+					}
+					break 2;
+				}
+			}
+		}
+
+		$own = array();
+		foreach ( $stay_ids as $id ) {
+			if ( isset( $events[ $id ] ) ) {
+				$own[] = $id;
+			}
+		}
+		return Tie::line_figures( $own, $events, $line_of, $sisters );
 	}
 
 	/**

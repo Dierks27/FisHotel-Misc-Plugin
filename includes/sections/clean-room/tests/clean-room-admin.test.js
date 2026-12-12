@@ -227,5 +227,18 @@ console.log( '' );
 // A short note (Board card line, Fish groups row): a click, a tap, Enter or Space opens it, again closes it.
 check( 'shortOpen: closed → open, open → closed', 'function' === typeof helpers.shortOpen && true === helpers.shortOpen( 'false' ) && false === helpers.shortOpen( 'true' ) && true === helpers.shortOpen( null ) );
 
+// Fish already in tanks, tied to their order (Tie): the count sentence and the day a check-in uses — the
+// same templates and answers as the server (fixtures/tie-counts.json, which tie-order-test.php reads too).
+var ties = JSON.parse( fs.readFileSync( path.join( __dirname, 'fixtures', 'tie-counts.json' ), 'utf8' ) );
+ties.cases.forEach( function ( c ) {
+	check( 'tieCount ' + c.received + '/' + c.doa + '/' + c.total + '/' + c.groups + ': ' + c.kind, 'function' === typeof helpers.tieCount && c.text === helpers.tieCount( c.received, c.doa, c.total, c.groups, ties.words ) && c.kind === helpers.tieKind( c.received, c.doa, c.total ), helpers.tieCount && helpers.tieCount( c.received, c.doa, c.total, c.groups, ties.words ) );
+} );
+ties.days.forEach( function ( c ) {
+	check( 'checkinDay "' + c.received + '": ' + c.why, 'function' === typeof helpers.checkinDay && same( helpers.checkinDay( c.received, c.today ), { ymd: c.ymd, why: c.why } ) );
+} );
+var cw  = { confirmCheckinOn: 'on %s', confirmCheckinToday: 'today %s', confirmCheckinFuture: 'today %1$s, not %2$s' };
+var usd = function ( ymd ) { return ymd.slice( 5, 7 ) + '-' + ymd.slice( 8, 10 ) + '-' + ymd.slice( 2, 4 ); };
+check( 'checkinConfirm: the Received date when filled, today when empty or still to come — as MM-DD-YY', 'function' === typeof helpers.checkinConfirm && 'on 12-01-26' === helpers.checkinConfirm( '2026-12-01', '2026-12-12', cw, usd ) && 'today 12-12-26' === helpers.checkinConfirm( '', '2026-12-12', cw, usd ) && 'today 12-12-26, not 12-20-26' === helpers.checkinConfirm( '2026-12-20', '2026-12-12', cw, usd ) );
+
 console.log( failures ? failures + ' of ' + checks + ' checks FAILED' : 'All ' + checks + ' checks passed' );
 process.exit( failures ? 1 : 0 );

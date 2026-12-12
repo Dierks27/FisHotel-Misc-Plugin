@@ -784,7 +784,107 @@
 		return String(expanded) !== 'true';
 	}
 
+	/**
+	 * The day "Check in received fish" really uses (pure; Tie::checkin_day()):
+	 * the order's Received date when it is filled and not still to come,
+	 * else today.
+	 *
+	 * @param {string} received The order's Received date (YYYY-MM-DD or '').
+	 * @param {string} today    Site date.
+	 * @return {{ymd: string, why: string}} why: order | today | future.
+	 */
+	function checkinDay(received, today) {
+		var r = String(received || '');
+		var t = String(today || '');
+		if (!/^\d{4}-\d{2}-\d{2}$/.test(r)) {
+			return { ymd: t, why: 'today' };
+		}
+		if (r > t) {
+			return { ymd: t, why: 'future' };
+		}
+		return { ymd: r, why: 'order' };
+	}
+
+	/**
+	 * The confirm sentence of "Check in received fish", with the day it
+	 * really uses (pure).
+	 *
+	 * @param {string}   received The order's Received date.
+	 * @param {string}   today    Site date.
+	 * @param {Object}   words    confirmCheckinOn / confirmCheckinToday / confirmCheckinFuture.
+	 * @param {Function} us       A date for a person (MM-DD-YY).
+	 * @return {string}
+	 */
+	function checkinConfirm(received, today, words, us) {
+		var w = words || {};
+		var show = typeof us === 'function' ? us : function (ymd) { return String(ymd || ''); };
+		var day = checkinDay(received, today);
+		if (day.why === 'order') {
+			return fmt(w.confirmCheckinOn, show(day.ymd));
+		}
+		if (day.why === 'future') {
+			return fmt(w.confirmCheckinFuture, show(day.ymd), show(received));
+		}
+		return fmt(w.confirmCheckinToday, show(day.ymd));
+	}
+
+	/**
+	 * How the ticked groups' fish compare with a line (pure; Tie::count_kind()).
+	 *
+	 * @param {number} received Received.
+	 * @param {number} doa      DOA typed.
+	 * @param {number} total    Fish in the ticked groups.
+	 * @return {string} none | fits | more | fewer.
+	 */
+	function tieKind(received, doa, total) {
+		var r = Math.max(0, parseInt(received, 10) || 0);
+		var wentIn = Math.max(0, r - Math.max(0, parseInt(doa, 10) || 0));
+		var t = Math.max(0, parseInt(total, 10) || 0);
+		if (t === 0) {
+			return 'none';
+		}
+		if (t > r) {
+			return 'more';
+		}
+		return t < wentIn ? 'fewer' : 'fits';
+	}
+
+	/**
+	 * A line's count in one sentence (pure; Tie::count_text(), the same
+	 * templates — fixtures/tie-counts.json).
+	 *
+	 * @param {number} received Received.
+	 * @param {number} doa      DOA typed.
+	 * @param {number} total    Fish in the ticked groups.
+	 * @param {number} groups   Groups ticked.
+	 * @param {Object} w        Tie::count_words().
+	 * @return {string}
+	 */
+	function tieCount(received, doa, total, groups, w) {
+		w = w || {};
+		var r = Math.max(0, parseInt(received, 10) || 0);
+		var d = Math.max(0, parseInt(doa, 10) || 0);
+		var t = Math.max(0, parseInt(total, 10) || 0);
+		var g = Math.max(0, parseInt(groups, 10) || 0);
+		var wentIn = Math.max(0, r - d);
+		var one = g <= 1 ? '1' : '';
+		var lead = g > 1 ? fmt(w.lead, g) : '';
+		switch (tieKind(r, d, t)) {
+			case 'none':
+				return String(w.none || '');
+			case 'more':
+				return lead + fmt(w['more' + one], t, r);
+			case 'fewer':
+				return lead + fmt(w['fewer' + one], t, wentIn, r, d, wentIn - t);
+		}
+		return lead + fmt(w['fits' + one], t, r, d);
+	}
+
 	var api = {
+		checkinDay: checkinDay,
+		checkinConfirm: checkinConfirm,
+		tieKind: tieKind,
+		tieCount: tieCount,
 		shortOpen: shortOpen,
 		stayDateAsk: stayDateAsk,
 		suggestTag: suggestTag,
@@ -1872,14 +1972,56 @@
 				$order.find('[name="import_fees"]').val(value.toFixed(2)).trigger('change');
 			});
 
+			// "Check in received fish": when lines look like fish already standing in tanks (added by hand),
+			// the guard box says so first; then the confirm names the Received day the check-in really uses.
+			var $guard = $order.find('#fh-cr-guard');
+			function guardButton() {
+				var $btn = $guard.find('.fh-cr-guard-go');
+				var all = parseInt($order.find('.fh-cr-checkin').data('lines'), 10) || 0;
+				var held = $guard.find('.fh-cr-guard-different').length;
+				var n = Math.max(0, all - held) + $guard.find('.fh-cr-guard-different:checked').length;
+				$btn.text(n > 0 ? (n === 1 ? (i18n.guardGo1 || 'Check in 1 line') : fmt(i18n.guardGo || 'Check in %d lines', n)) : (i18n.guardNone || 'Nothing else to check in')).prop('disabled', n === 0);
+			}
+			$order.on('change', '.fh-cr-guard-different', guardButton);
+			$order.on('click', '.fh-cr-guard-cancel', function () {
+				$guard.prop('hidden', true);
+			});
+			$order.on('click', '.fh-cr-guard-panel', function () {
+				$guard.prop('hidden', true);
+				var panel = root.document.getElementById('fh-cr-tie');
+				if (panel && panel.scrollIntoView) {
+					panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+				}
+			});
+			$order.on('click', '.fh-cr-guard-go', function () {
+				var different = $guard.find('.fh-cr-guard-different:checked').map(function () { return this.value; }).get();
+				$guard.prop('hidden', true);
+				doCheckin($order.find('.fh-cr-checkin'), different);
+			});
 			$order.on('click', '.fh-cr-checkin', function () {
-				if (!root.confirm(i18n.confirmCheckin || 'Check in?')) {
+				if ($guard.length) {
+					guardButton();
+					$guard.prop('hidden', false);
+					if ($guard[0].scrollIntoView) {
+						$guard[0].scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+					}
 					return;
 				}
-				var $btn = $(this).prop('disabled', true);
+				doCheckin($(this), []);
+			});
+			function doCheckin($button, different) {
+				var received = String($order.find('[name="received_date"]').val() || '');
+				var words = $.extend({}, i18n);
+				if (!words.confirmCheckinOn) {
+					words.confirmCheckinOn = words.confirmCheckinToday = words.confirmCheckinFuture = i18n.confirmCheckin || 'Check in?';
+				}
+				if (!root.confirm(checkinConfirm(received, cfg.today || '', words, dates ? dates.us : null))) {
+					return;
+				}
+				var $btn = $button.prop('disabled', true);
 				saveOrder(function () {
 					$btn.prop('disabled', true); // The save reply re-enabled it; one check-in at a time.
-					$.post(ajaxUrl(), { action: 'fishotel_cleanroom_order', nonce: cfg.nonce, op: 'checkin', order_id: $order.data('order') })
+					$.post(ajaxUrl(), { action: 'fishotel_cleanroom_order', nonce: cfg.nonce, op: 'checkin', order_id: $order.data('order'), different: different })
 						.done(function (res) {
 							if (!res || !res.success) {
 								fail(res);
@@ -1896,6 +2038,136 @@
 				}, function () {
 					$btn.prop('disabled', false); // The save was refused: nothing was checked in, try again.
 				});
+			}
+
+			// "Fish of this order that are already in tanks": tick the groups, see each line's count, tie them.
+			var $tie = $order.find('#fh-cr-tie');
+			function tieTicks() {
+				var ties = {};
+				$tie.find('.fh-cr-tie-tick:checked').each(function () {
+					var line = String($(this).data('line'));
+					(ties[line] = ties[line] || []).push({ head: parseInt($(this).data('head'), 10) || 0, arrived: parseInt($(this).data('arrived'), 10) || 0 });
+				});
+				return ties;
+			}
+			function tieRefresh() {
+				var ties = tieTicks();
+				var any = false;
+				$tie.find('.fh-cr-tie__line').each(function () {
+					var $line = $(this);
+					var list = ties[String($line.data('line'))] || [];
+					var total = 0;
+					list.forEach(function (t) { total += t.arrived; });
+					any = any || list.length > 0;
+					$line.find('.fh-cr-tie__count').text(list.length ? tieCount($line.data('received'), $line.data('doa'), total, list.length, i18n.tieCount || {}) : '');
+				});
+				$tie.find('.fh-cr-tie-go').prop('disabled', !any);
+			}
+			if ($tie.length) {
+				tieRefresh();
+			}
+			$order.on('change', '.fh-cr-tie-tick', tieRefresh);
+			$order.on('change', '.fh-cr-tie-other', function () {
+				var $select = $(this);
+				var head = String($select.val() || '');
+				if (!head) {
+					return;
+				}
+				var $line = $select.closest('.fh-cr-tie__line');
+				var $have = $line.find('.fh-cr-tie-tick[data-head="' + head + '"]');
+				if ($have.length) {
+					$have.prop('checked', true);
+					notice('fishotel-misc-notice--success', i18n.tieAlready || 'Ticked.');
+				} else {
+					var $opt = $select.find('option:selected');
+					var $li = $('<li/>');
+					var $box = $('<input type="checkbox" class="fh-cr-tie-tick" checked>').attr({ 'data-line': $line.data('line'), 'data-head': head, 'data-arrived': $opt.data('arrived') || 0 });
+					$li.append($('<label/>').append($box).append(root.document.createTextNode(' ' + $opt.text())));
+					$line.find('.fh-cr-tie__groups').append($li);
+				}
+				$select.val('');
+				tieRefresh();
+			});
+			$order.on('click', '.fh-cr-tie-go', function () {
+				var ties = tieTicks();
+				var count = 0;
+				var lines = [];
+				Object.keys(ties).forEach(function (line) {
+					var $line = $tie.find('.fh-cr-tie__line[data-line="' + line + '"]');
+					var total = 0;
+					ties[line].forEach(function (t) { total += t.arrived; });
+					count += ties[line].length;
+					lines.push(ties[line].map(function (t) { return '#' + t.head; }).join(', ') + ' → ' + ($line.find('.fh-cr-tie__head').text() || '').replace(/\s+/g, ' ').trim() + '\n  ' + tieCount($line.data('received'), $line.data('doa'), total, ties[line].length, i18n.tieCount || {}));
+				});
+				if (!count) {
+					notice('fishotel-misc-notice--warning', i18n.tieNothing || 'Tick a group first.');
+					return;
+				}
+				var ref = String($tie.data('ref') || '');
+				var head = count === 1 ? fmt(i18n.tieConfirm1 || 'Tie 1 group to fish order %s?', ref) : fmt(i18n.tieConfirm || 'Tie %1$d groups to fish order %2$s?', count, ref);
+				if (!root.confirm(head + '\n\n' + lines.join('\n'))) {
+					return;
+				}
+				var $btn = $(this).prop('disabled', true);
+				saveOrder(function () {
+					var data = { action: 'fishotel_cleanroom_order', nonce: cfg.nonce, op: 'tie', order_id: $order.data('order'), ties: {} };
+					Object.keys(ties).forEach(function (line) {
+						data.ties[line] = ties[line].map(function (t) { return t.head; });
+					});
+					$.post(ajaxUrl(), data)
+						.done(function (res) {
+							if (!res || !res.success) {
+								fail(res);
+								$btn.prop('disabled', false);
+								return;
+							}
+							root.alert(res.data.message || (i18n.saved || 'Saved.'));
+							root.location.reload();
+						})
+						.fail(function (res) {
+							fail(res);
+							$btn.prop('disabled', false);
+						});
+				}, function () {
+					$btn.prop('disabled', false);
+				});
+			});
+			$order.on('click', '.fh-cr-tie-undo', function () {
+				if (!root.confirm(i18n.tieUndo || i18n.confirmUndo || 'Undo?')) {
+					return;
+				}
+				var $btn = $(this).prop('disabled', true);
+				$.post(ajaxUrl(), { action: 'fishotel_cleanroom_stay', nonce: cfg.nonce, op: 'undo', stay_id: $btn.data('stay'), event_id: $btn.data('event') })
+					.done(function (res) {
+						if (!res || !res.success) {
+							fail(res);
+							$btn.prop('disabled', false);
+							return;
+						}
+						root.alert((res.data && res.data.message) || (i18n.saved || 'Saved.'));
+						root.location.reload();
+					})
+					.fail(function (res) {
+						fail(res);
+						$btn.prop('disabled', false);
+					});
+			});
+			$order.on('click', '.fh-cr-tie-batch', function () {
+				// The same act as the Fish groups tab's "Use the fish order's date": the group's own day goes.
+				var $btn = $(this).prop('disabled', true);
+				$.post(ajaxUrl(), { action: 'fishotel_cleanroom_stay', nonce: cfg.nonce, op: 'ready', stay_id: $btn.data('stay'), date: '' })
+					.done(function (res) {
+						if (!res || !res.success) {
+							fail(res);
+							$btn.prop('disabled', false);
+							return;
+						}
+						root.location.reload();
+					})
+					.fail(function (res) {
+						fail(res);
+						$btn.prop('disabled', false);
+					});
 			});
 
 			// "Correct the fish…" on a line: what is typed on the page is saved first, then the line

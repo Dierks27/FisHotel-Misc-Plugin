@@ -330,6 +330,7 @@ class Admin_Workbook {
 			$view  = self::order_view( $order, self::view_prefs( get_user_meta( get_current_user_id(), self::VIEW_META, true ) ) );
 			$view  = self::view_asked( $view, wp_unslash( $_GET ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- which view to draw, nothing more.
 			$split = self::split_panel( $store, $order, $today, $settings );
+			$tie   = $is_new ? array( 'panel' => array(), 'looks' => array(), 'guard' => array() ) : self::tie_panel( $store, $order, $today, $settings );
 
 			include Clean_Room::path() . 'views/order.php';
 			return;
@@ -1138,7 +1139,9 @@ class Admin_Workbook {
 
 	/**
 	 * AJAX: save (header + lines, the recomputed figures back), checkin
-	 * (the stays), delete (a draft without stays), identify (correct the
+	 * (the stays; lines whose fish look like groups already in tanks are
+	 * held back — checkin_request()), tie (groups added by hand tied to
+	 * their lines — tie_request()), delete (a draft without stays), identify (correct the
 	 * fish of one line that received fish — and its stays), shares (the
 	 * remembered box shares of a supplier + origin — read only, for the
 	 * suggestion chips when either field changes on the page), view (which
@@ -1171,13 +1174,15 @@ class Admin_Workbook {
 					if ( ! $current ) {
 						wp_send_json_error( array( 'message' => __( 'Save the order first.', 'fishotel-misc-plugin' ) ), 400 );
 					}
-					$outcome = Orders::check_in( $store, $current, $today, $settings, array( 'actor_id' => (int) get_current_user_id() ) );
-					$result  = array(
-						'message' => Orders::check_in_message( $outcome ),
-						'created' => count( $outcome['created'] ),
-						'skipped' => (int) $outcome['skipped'],
-						'errors'  => $outcome['errors'],
-					);
+					// Lines whose fish look like groups already in tanks are held back unless the page says
+					// they are different fish (different[]), under the lock every tie takes.
+					$result = self::checkin_request( $store, $current, $raw, $today, $settings, (int) get_current_user_id() );
+					break;
+				case 'tie':
+					if ( ! $current ) {
+						wp_send_json_error( array( 'message' => __( 'Save the order first.', 'fishotel-misc-plugin' ) ), 400 );
+					}
+					$result = self::tie_request( $store, $current, $raw, $today, $settings, (int) get_current_user_id() );
 					break;
 				case 'delete':
 					if ( ! $current ) {
@@ -1224,6 +1229,211 @@ class Admin_Workbook {
 		}
 
 		wp_send_json_success( $result );
+	}
+
+	/**
+	 * The testable half of the checkin op: under the one lock a tie takes,
+	 * the order read again, the lines whose fish could already stand in a
+	 * tank (Tie::looks_here()) held back unless posted in different[]
+	 * ("these are different fish, check them in too"), then the check-in.
+	 *
+	 * @param object $store    Store or stand-in.
+	 * @param array  $order    The order (read again here).
+	 * @param array  $raw      different[] (line ids).
+	 * @param string $today    Site date.
+	 * @param array  $settings Settings.
+	 * @param int    $actor_id Who.
+	 * @return array message, created, skipped, errors, held — or error.
+	 */
+	public static function checkin_request( $store, array $order, array $raw, $today, array $settings, $actor_id ) {
+		$lock = $store->lock( Tie::LOCK );
+		if ( false === $lock ) {
+			return array( 'error' => Tie::busy_text() );
+		}
+		try {
+			$current   = $store->order( (int) $order['id'] );
+			$current   = $current ? $current : $order;
+			$looks     = Tie::looks_here( $current, Tie::families( $store->hand_stays( $today, $settings ) ), (array) $store->fish_product_names(), $today );
+			$different = array_map( 'intval', isset( $raw['different'] ) && is_array( $raw['different'] ) ? $raw['different'] : array() );
+			$hold      = array_diff_key( $looks, array_flip( $different ) );
+			$outcome   = Orders::check_in( $store, $current, $today, $settings, array( 'actor_id' => (int) $actor_id ), Costing::DEFAULT_PER_BOX, array( 'skip_line_ids' => array_keys( $hold ) ) );
+			$message   = Orders::check_in_message( $outcome );
+			$held      = array_intersect_key( $hold, array_flip( $outcome['held'] ) );
+			if ( $held ) {
+				$message .= ' ' . Tie::held_text( $held, $current );
+			}
+			return array(
+				'message' => $message,
+				'created' => count( $outcome['created'] ),
+				'skipped' => (int) $outcome['skipped'],
+				'errors'  => $outcome['errors'],
+				'held'    => array_keys( $held ),
+			);
+		} finally {
+			if ( true === $lock ) {
+				$store->unlock( Tie::LOCK );
+			}
+		}
+	}
+
+	/**
+	 * The testable half of the tie op: ties[<line id>][] = group ids from
+	 * the page (anything else ignored), at most Tie::MAX_PER_PRESS, then
+	 * Tie::tie() — which reads everything again and takes the lock.
+	 *
+	 * @param object $store    Store or stand-in.
+	 * @param array  $order    The order.
+	 * @param array  $raw      ties.
+	 * @param string $today    Site date.
+	 * @param array  $settings Settings.
+	 * @param int    $actor_id Who.
+	 * @return array message, tied, refused — or error.
+	 */
+	public static function tie_request( $store, array $order, array $raw, $today, array $settings, $actor_id ) {
+		$ties  = array();
+		$count = 0;
+		foreach ( isset( $raw['ties'] ) && is_array( $raw['ties'] ) ? $raw['ties'] : array() as $line_id => $heads ) {
+			if ( ! is_numeric( $line_id ) || (int) $line_id <= 0 || ! is_array( $heads ) ) {
+				continue;
+			}
+			foreach ( $heads as $head ) {
+				if ( is_scalar( $head ) && is_numeric( $head ) && (int) $head > 0 ) {
+					$ties[ (int) $line_id ][] = (int) $head;
+					$count++;
+				}
+			}
+		}
+		if ( ! $ties ) {
+			return array( 'error' => __( 'Tick a group to tie first.', 'fishotel-misc-plugin' ) );
+		}
+		if ( $count > Tie::MAX_PER_PRESS ) {
+			/* translators: %d: groups */
+			return array( 'error' => sprintf( __( 'At most %d groups at a time. Tick fewer and press again.', 'fishotel-misc-plugin' ), Tie::MAX_PER_PRESS ) );
+		}
+		$out = Tie::tie(
+			$store,
+			(int) $order['id'],
+			$ties,
+			array(
+				'actor_id' => (int) $actor_id,
+				'source'   => 'manual',
+			),
+			$today,
+			$settings
+		);
+		if ( '' !== $out['error'] ) {
+			return array( 'error' => $out['error'] );
+		}
+		if ( $out['tied'] ) {
+			self::flash( $out['message'], true ); // The page reloads: the words stay on it.
+		}
+		return array(
+			'message' => $out['message'],
+			'tied'    => count( $out['tied'] ),
+			'refused' => $out['refused'],
+		);
+	}
+
+	/**
+	 * The order page's panel "Fish of this order that are already in
+	 * tanks" (Tie::panel()) with what only the store knows: the groups
+	 * added by hand, which lines are tied already (and by which entries,
+	 * for their Undo), whose own group is an empty check-in, the customer
+	 * requests that follow the lines, and the guard's lines for Check in.
+	 * Nothing is read when no line could take a group.
+	 *
+	 * @param object $store    Store.
+	 * @param array  $order    The resolved order.
+	 * @param string $today    Site date.
+	 * @param array  $settings Settings.
+	 * @return array panel (Tie::panel() + tied, customer), looks (Tie::looks_here()), guard lines.
+	 */
+	public static function tie_panel( $store, array $order, $today, array $settings ) {
+		$out = array(
+			'panel' => array(),
+			'looks' => array(),
+			'guard' => array(),
+		);
+		$asks = false;
+		foreach ( (array) ( $order['lines'] ?? array() ) as $i => $line ) {
+			if ( (int) ( $line['qty_received'] ?? 0 ) < 1 ) {
+				continue;
+			}
+			if ( empty( $line['stay_id'] ) || ! empty( $line['tied'] ) ) {
+				$asks = true;
+				continue;
+			}
+			if ( null !== ( $line['live'] ?? null ) && 0 === (int) $line['live'] && 0 === (int) ( $line['sold'] ?? 0 ) && 0 === (int) ( $line['survived'] ?? 0 ) && 0 === (int) ( $line['doa'] ?? 0 ) ) {
+				$order['lines'][ $i ]['replaceable'] = true; // Its checked-in group was taken back whole: a tie may take the line.
+				$asks                                = true;
+			}
+		}
+		if ( ! $asks ) {
+			return $out;
+		}
+
+		$products = (array) $store->fish_product_names();
+		$families = Tie::families( $store->hand_stays( $today, $settings ) );
+		$panel    = Tie::panel( $order, $families, $products, $today );
+
+		// The lines tied already: their groups and the entries that hold the Undo.
+		$tied = array();
+		foreach ( (array) $order['lines'] as $line ) {
+			if ( empty( $line['tied'] ) ) {
+				continue;
+			}
+			foreach ( (array) $store->stays_for_line( (int) $line['id'], $today, $settings ) as $row ) {
+				$stay = $store->stay( (int) $row['id'], $today, $settings );
+				$tie  = $stay ? Tie::active_tie( (array) $stay['events'], $stay['order_line_id'] ) : null;
+				if ( ! $tie ) {
+					continue;
+				}
+				$tied[ (int) $line['id'] ][] = array(
+					'head'     => (int) $stay['id'],
+					'stay'     => (int) $stay['id'],
+					'event'    => (int) $tie['event']['id'],
+					'when'     => Replay::event_date( (string) $tie['event']['event_at'] ),
+					'tank'     => $stay['tank_number'],
+					'live'     => (int) $stay['qty_live'],
+					'own_day'  => $stay['sale_ready_override'],
+					'members'  => $tie['data']['members'],
+				);
+			}
+		}
+
+		$requests = 0;
+		$line_ids = array_column( (array) $panel['lines'], 'id' );
+		$class    = '\\FisHotel\\Misc\\Sections\\Requests\\Store';
+		if ( $line_ids && class_exists( $class ) && method_exists( $class, 'count' ) ) {
+			try {
+				$requests_store = new $class();
+				foreach ( $line_ids as $line_id ) {
+					$requests += (int) $requests_store->count( array( 'line_id' => (int) $line_id, 'state' => array( 'on_order', 'in_quarantine', 'ready' ) ) );
+				}
+			} catch ( \Throwable $e ) {
+				$requests = 0; // Requests could not say: the sentence leaves them out.
+			}
+		}
+
+		$panel['tied']     = $tied;
+		$panel['customer'] = Tie::customer_text( $settings, $requests, (string) ( $order['sale_date'] ?? '' ), (string) ( $order['origin'] ?? '' ) );
+		$out['panel']      = $panel;
+		$out['looks']      = Tie::looks_here( $order, $families, $products, $today );
+		$n                 = 0;
+		$numbers           = array();
+		foreach ( (array) $order['lines'] as $line ) {
+			$numbers[ (int) $line['id'] ] = array( ++$n, Tie::line_label( $line ) );
+		}
+		foreach ( $out['looks'] as $line_id => $heads ) {
+			$out['guard'][] = array(
+				'line'   => (int) $line_id,
+				/* translators: 1: line number, 2: line label, 3: group ids */
+				'text'   => sprintf( __( 'Line %1$d %2$s: %3$s', 'fishotel-misc-plugin' ), $numbers[ $line_id ][0], $numbers[ $line_id ][1], implode( ', ', array_map( static function ( $head ) use ( $families ) {
+					return isset( $families[ $head ] ) ? Tie::family_text( $families[ $head ] ) : '#' . (int) $head;
+				}, $heads ) ) ),
+			);
+		}
+		return $out;
 	}
 
 	/**

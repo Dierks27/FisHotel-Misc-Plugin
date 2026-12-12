@@ -111,6 +111,10 @@
  *                           cards and, the order only, the phone's tank screen.
  *   - class-orders.php      the order from a form, the live figures of a
  *                           checked-in line, the check-in that creates stays.
+ *   - class-tie.php         fish already in tanks tied to their fish order line
+ *                           after the fact (one History entry, its own Undo),
+ *                           and the "could these be the same fish?" test the
+ *                           guard on Check in uses.
  *   - class-xlsx.php        a dependency-free .xlsx writer.
  *   - class-workbook.php    PURE: a dependency-free .xlsx / .xlsm reader
  *                           (cached values only; the PW sheet is never opened).
@@ -289,6 +293,7 @@ namespace FisHotel\Misc\Sections\Clean_Room {
 			require_once self::path() . 'class-identify.php';
 			require_once self::path() . 'class-board-lines.php';
 			require_once self::path() . 'class-orders.php';
+			require_once self::path() . 'class-tie.php';
 			require_once self::path() . 'class-shop-price.php';
 			require_once self::path() . 'class-no-product.php';
 			require_once self::path() . 'class-splits.php';

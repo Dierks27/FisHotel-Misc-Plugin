@@ -46,6 +46,7 @@
  * @var array   $batch         Admin_Workbook::batch_sale_panel() (empty for a new order).
  * @var array   $view          Admin_Workbook::order_view(): view (entry|numbers), stage, more.
  * @var array   $split         Admin_Workbook::split_panel(): tanks, fields, offers.
+ * @var array   $tie           Admin_Workbook::tie_panel(): panel, looks, guard (views/order-tie.php).
  * @var string  $list_url      The Fish orders list URL.
  * @var string  $flash         One-time notice.
  * @var string  $today         Site date.
@@ -79,6 +80,13 @@ foreach ( $order['lines'] as $fh_l ) {
 		break;
 	}
 }
+$fh_checkin_lines = 0; // Lines the check-in would make a group for (the guard counts the others).
+foreach ( $order['lines'] as $fh_l ) {
+	if ( empty( $fh_l['stay_id'] ) && (int) ( $fh_l['qty_received'] ?? 0 ) > 0 ) {
+		$fh_checkin_lines++;
+	}
+}
+$tie        = isset( $tie ) && is_array( $tie ) ? $tie : array( 'panel' => array(), 'looks' => array(), 'guard' => array() );
 $fh_unknown = Admin_Workbook::unknown_lines( $order );
 $fh_view    = in_array( (string) ( $view['view'] ?? '' ), Admin_Workbook::VIEWS, true ) ? (string) $view['view'] : 'entry';
 $fh_more    = ! empty( $view['more'] );
@@ -259,13 +267,15 @@ $fh_line_row = static function ( $i, array $line, array $fig ) use ( $spa_tanks,
 				<span class="fh-cr-status" aria-live="polite"></span>
 				<button type="submit" class="button button-primary fh-cr-order-save"><?php esc_html_e( 'Save', 'fishotel-misc-plugin' ); ?></button>
 				<?php if ( ! $is_new ) : ?>
-					<button type="button" class="button fh-cr-checkin" <?php disabled( ! $can_checkin ); ?> title="<?php esc_attr_e( 'Each line with received fish becomes a group in a Spa (quarantine) tank, received today; lines already in a tank are skipped.', 'fishotel-misc-plugin' ); ?>"><?php esc_html_e( 'Check in received fish', 'fishotel-misc-plugin' ); ?></button>
+					<button type="button" class="button fh-cr-checkin" <?php disabled( ! $can_checkin ); ?> data-lines="<?php echo esc_attr( (string) $fh_checkin_lines ); ?>" title="<?php esc_attr_e( 'Each line with received fish becomes a group in a Spa (quarantine) tank, received on this order\'s Received date (today when it is empty); lines already in a tank are skipped.', 'fishotel-misc-plugin' ); ?>"><?php esc_html_e( 'Check in received fish', 'fishotel-misc-plugin' ); ?></button>
 					<?php if ( ! $fh_linked ) : ?>
 						<button type="button" class="button fh-cr-order-delete"><?php esc_html_e( 'Delete', 'fishotel-misc-plugin' ); ?></button>
 					<?php endif; ?>
 				<?php endif; ?>
 			</div>
 		</div>
+
+		<?php $fh_tie_part = 'guard'; include Clean_Room::path() . 'views/order-tie.php'; // Shown by "Check in received fish" when lines look like fish already in tanks. ?>
 
 		<?php if ( ! $is_new && ! empty( $batch ) ) : ?>
 			<div class="fishotel-misc-card fh-cr-card fh-cr-sale">
@@ -320,6 +330,8 @@ $fh_line_row = static function ( $i, array $line, array $fig ) use ( $spa_tanks,
 				<?php endif; ?>
 			</div>
 		<?php endif; ?>
+
+		<?php $fh_tie_part = 'panel'; include Clean_Room::path() . 'views/order-tie.php'; // Fish of this order that are already in tanks (Tie). ?>
 
 		<div class="fishotel-misc-card fh-cr-card fh-cr-order__head">
 			<div class="fh-cr-fields-grid">
@@ -527,6 +539,6 @@ $fh_line_row = static function ( $i, array $line, array $fig ) use ( $spa_tanks,
 	<p class="fh-cr-footnote">
 		<?php esc_html_e( 'Box mode: each line takes a fraction of a box (its % of box ÷ 100 when one is typed, else received ÷ per box — the line\'s, else the species list\'s, else 24); the domestic flight and the import & re-ox fees are shared by box space, the tariffs by goods value. Bag mode: bags (else received) × cost, plus the flight, import fees and tariffs per bag. Landed per fish × markup, to the nearest 5, is the target price.', 'fishotel-misc-plugin' ); ?>
 		<?php echo esc_html( $fh_totals['worth_rule'] ); ?>
-		<?php esc_html_e( 'A fish with no shop price yet says so: it is not counted as a loss, and it is left out of the revenue and of "up or down". "Check in received fish" turns each line with received fish into a group in a Spa (quarantine) tank, with today as its Received day (the DOA — dead on arrival — counted as a loss) — a line with a split goes on into its other tanks, one move per tank, as if it were done by hand — and the order becomes "received"; from then on a line\'s DOA, survived, live and sold come from its tanks, all of them, and its received count is kept as typed. A fish that is not what its label said: "Correct the fish…" on a line that received fish names the real one — the line keeps what the label said ("arrived labeled"), its groups in the tanks are corrected with it, and the remembered box share is written for the corrected fish; once a line\'s fish are in a tank, changing its species, its ?? box or its size here does the same. A fish that still needs identifying is never remembered as a box share.', 'fishotel-misc-plugin' ); ?>
+		<?php esc_html_e( 'A fish with no shop price yet says so: it is not counted as a loss, and it is left out of the revenue and of "up or down". "Check in received fish" turns each line with received fish into a group in a Spa (quarantine) tank, with this order\'s Received date (today when it is empty) as its Received day (the DOA — dead on arrival — counted as a loss; a line whose fish look like a group already in a tank waits until you tie it or say they are different fish) — a line with a split goes on into its other tanks, one move per tank, as if it were done by hand — and the order becomes "received"; from then on a line\'s DOA, survived, live and sold come from its tanks, all of them, and its received count is kept as typed. A fish that is not what its label said: "Correct the fish…" on a line that received fish names the real one — the line keeps what the label said ("arrived labeled"), its groups in the tanks are corrected with it, and the remembered box share is written for the corrected fish; once a line\'s fish are in a tank, changing its species, its ?? box or its size here does the same. A fish that still needs identifying is never remembered as a box share.', 'fishotel-misc-plugin' ); ?>
 	</p>
 </div>
