@@ -223,6 +223,9 @@ check( '… and refused by the store itself', '' !== $r['error'] && null === fh_
 $ev_words = fh_words( fh_screen( array( 'event' => $hev['id'] ) ) );
 check( 'the event screen: Contest 1 has closed — choose how its winner is picked', false !== strpos( $ev_words, 'Next step: Contest 1 has closed — open it, choose how its winner is picked' ), $ev_words );
 check( '… and lists each as "not chosen yet", never "not installed"', 4 === substr_count( $ev_words, 'How the winner is picked: not chosen yet' ) && false === strpos( $ev_words, 'not installed' ) );
+$GLOBALS['fh_caps'] = array();
+$pub                = \FisHotel\Misc\Sections\Events\Core\Event_Pages::contest_html( Contest_Store::event( $hev['id'] ), Contest_Store::contest( $c1 ) );
+check( 'its public page still shows (closed, the winner to be announced), with no "How the winner is picked" line', false !== strpos( fh_words( $pub ), 'Closed — winner to be announced' ) && false === strpos( fh_words( $pub ), 'How the winner is picked' ) && ( $GLOBALS['fh_caps'] = array( 'manage_options' ) ) && null !== \FisHotel\Misc\Sections\Events\Core\Event_Pages::rest_view( $c1 ), substr( fh_words( $pub ), 0, 900 ) );
 $sv = fh_form( $s1, '', 'fhe-form-contest' );
 $r  = fh_post( array_merge( $sv, array( 'kind' => 'drawing', 'prize' => 'A prize' ) ) );
 check( 'choosing Random drawing and Save: saved', $r['ok'] && 'drawing' === Contest_Store::contest( $c1 )['kind'], $r['text'] );
