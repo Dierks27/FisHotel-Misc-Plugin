@@ -8,7 +8,9 @@
  *   Drawn     a drawing with its winner; a closed game with winner(s) marked
  *   Past      every archived record; a closed game with no winner marked
  *
- * A card carries screen names only.
+ * A card carries screen names only. A built-in card that a public event's
+ * contest `replaces` is left out (its own pages still answer); the event
+ * cards themselves are drawn by Core\Event_Pages::list_cards().
  *
  * @package FisHotel\Misc\Sections\Events
  */
@@ -28,9 +30,13 @@ class Giveaways {
 	 * @return array[] key, kind, title, prize, group, time, winners, url, record, people.
 	 */
 	public static function cards() {
-		$out = array();
+		$out      = array();
+		$replaced = Core\Event_Pages::replaced_slugs();
 		foreach ( Catalog::all() as $slug => $ev ) {
 			$slug = (string) $slug;
+			if ( in_array( $slug, $replaced, true ) ) {
+				continue; // A contest of a public event takes its place.
+			}
 			$base = array(
 				'key'     => $slug,
 				'kind'    => 'wheel' === Catalog::type( $ev ) ? 'drawing' : 'game',

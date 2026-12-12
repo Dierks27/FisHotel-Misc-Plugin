@@ -202,4 +202,322 @@
 	if ( typeof module === 'object' && module.exports ) {
 		module.exports = api;
 	}
+
+	/* ---- the page: the stage on a contest page ------------------------------
+	 *
+	 * <section class="fhe-stage" id="watch" data-fhe-view="…json…" data-fhe-poll="…"
+	 *          [data-fhe-nonce="…" for the owner]>
+	 *   <div class="fhe-stage__card" data-ht-keepout><div class="fhe-stage__show"></div></div>
+	 *   <p class="fhe-stage__status"></p>
+	 *   <div class="fhe-stage__bar" data-ht-keepout>[data-fhe-act="watch"] [data-fhe-act="skip"]</div>
+	 * </section>
+	 *
+	 * With a result: still() by default; play() on Watch, on #watch, or when
+	 * the poll turns the result up. Reduced motion: still() only. The poll
+	 * asks every 10 s while the contest is closed or its drawing started and
+	 * the tab is visible; it stops once a result is in. The view's style, or
+	 * plain when it has not registered within 3 s. Core sends start before
+	 * play(), done when it is done, clear on skip and on a replay. Text only.
+	 */
+
+	var POLL_MS  = 10000;
+	var WAIT_MS  = 3000;
+	var WAIT_TRY = 100;
+
+	/** The words under the card for a phase a poll can bring (PHP writes the same: Event_Pages::status_line()). */
+	function statusText( view ) {
+		var c = view && view.contest ? view.contest : {};
+		switch ( view && view.phase ) {
+			case 'closed':
+				return 'Closed — winner to be announced ' + ( c.announce ? c.announce : 'soon' ) + '. Keep this page open to watch it live.';
+			case 'started':
+				return 'Drawing started — the winner shows here in a moment. Keep this page open.';
+			case 'decided':
+				return 'Winner picked' + ( view.result && view.result.decided ? ' ' + view.result.decided : '' ) + '.';
+		}
+		return null;
+	}
+
+	function Stage( sec ) {
+		var doc     = root.document;
+		var self    = this;
+		var view    = null;
+		try {
+			view = JSON.parse( sec.getAttribute( 'data-fhe-view' ) || 'null' );
+		} catch ( e ) {
+			view = null;
+		}
+		if ( ! view || typeof view !== 'object' ) {
+			return;
+		}
+		var show    = sec.querySelector( '.fhe-stage__show' );
+		var status  = sec.querySelector( '.fhe-stage__status' );
+		var watch   = sec.querySelector( '[data-fhe-act="watch"]' );
+		var skipBtn = sec.querySelector( '[data-fhe-act="skip"]' );
+		var opts    = { reduced: reduced(), sound: { on: false } };
+		var current = null;
+		var pollT   = null;
+		var asking  = false;
+		var waited  = false;
+		if ( ! show ) {
+			return;
+		}
+
+		function hide( b, on ) {
+			if ( ! b ) {
+				return;
+			}
+			if ( on ) {
+				b.setAttribute( 'hidden', '' );
+			} else {
+				b.removeAttribute( 'hidden' );
+			}
+		}
+
+		function setStatus() {
+			var t = statusText( view );
+			if ( status && t !== null ) {
+				status.textContent = t;
+			}
+			hide( watch, ! view.result );
+		}
+
+		/** The style to use, once it is known (the view's, or plain after 3 s). */
+		function withStyle( fn ) {
+			var id    = typeof view.style === 'string' ? view.style : 'plain';
+			var tries = 0;
+			( function look() {
+				var s = get( id );
+				if ( s || waited || id === 'plain' ) {
+					waited = true;
+					fn( s || get( 'plain' ), s ? id : 'plain' );
+					return;
+				}
+				if ( tries * WAIT_TRY >= WAIT_MS ) {
+					waited = true;
+					fn( get( 'plain' ), 'plain' );
+					return;
+				}
+				tries++;
+				root.setTimeout( look, WAIT_TRY );
+			}() );
+		}
+
+		function fresh( id ) {
+			empty( show );
+			var keep = ( show.getAttribute( 'class' ) || '' ).split( /\s+/ ).filter( function ( c ) { return c && c.indexOf( 'fhe-style-' ) !== 0; } );
+			keep.push( 'fhe-style-' + id );
+			show.setAttribute( 'class', keep.join( ' ' ) );
+		}
+
+		function stopCurrent() {
+			if ( current ) {
+				var c = current;
+				current = null;
+				try {
+					c.destroy();
+				} catch ( e ) {}
+				moment( 'clear' );
+			}
+			hide( skipBtn, true );
+		}
+
+		function still() {
+			withStyle( function ( s, id ) {
+				stopCurrent();
+				fresh( id );
+				try {
+					s.still( show, view );
+				} catch ( e ) {
+					if ( id !== 'plain' ) {
+						fresh( 'plain' );
+						get( 'plain' ).still( show, view );
+					}
+				}
+			} );
+		}
+
+		function play() {
+			if ( ! view.result ) {
+				return;
+			}
+			if ( opts.reduced ) {
+				still();
+				return;
+			}
+			withStyle( function ( s, id ) {
+				stopCurrent();
+				fresh( id );
+				moment( 'start' );
+				var h;
+				try {
+					h = s.play( show, view, opts );
+				} catch ( e ) {
+					h = null;
+				}
+				if ( ! h || ! h.done || typeof h.done.then !== 'function' ) {
+					fresh( 'plain' );
+					h = get( 'plain' ).play( show, view, opts );
+				}
+				current = h;
+				hide( skipBtn, false );
+				h.done.then( function () {
+					if ( current === h ) {
+						current = null;
+						hide( skipBtn, true );
+						moment( 'done' );
+					}
+				} );
+			} );
+		}
+
+		function skip() {
+			if ( ! current ) {
+				return;
+			}
+			var h = current;
+			moment( 'clear' );
+			try {
+				h.skip();
+			} catch ( e ) {}
+		}
+
+		function wantsPoll() {
+			return ! view.result && ( view.phase === 'closed' || view.phase === 'started' ) && !! sec.getAttribute( 'data-fhe-poll' );
+		}
+
+		function schedule() {
+			if ( pollT ) {
+				root.clearTimeout( pollT );
+				pollT = null;
+			}
+			if ( wantsPoll() && doc.visibilityState === 'visible' ) {
+				pollT = root.setTimeout( ask, POLL_MS );
+			}
+		}
+
+		function took( next ) {
+			if ( ! next || typeof next !== 'object' || ! next.contest ) {
+				return;
+			}
+			var had = !! view.result;
+			view    = next;
+			setStatus();
+			if ( ! had && view.result ) {
+				play();
+			}
+		}
+
+		function ask() {
+			pollT = null;
+			if ( asking || ! wantsPoll() || typeof root.fetch !== 'function' || doc.visibilityState !== 'visible' ) {
+				return;
+			}
+			asking = true;
+			var headers = { Accept: 'application/json' };
+			var nonce   = sec.getAttribute( 'data-fhe-nonce' );
+			if ( nonce ) {
+				headers[ 'X-WP-Nonce' ] = nonce;
+			}
+			root.fetch( sec.getAttribute( 'data-fhe-poll' ), { cache: 'no-store', credentials: 'same-origin', headers: headers } )
+				.then( function ( r ) { return r && r.ok ? r.json() : null; } )
+				.then( function ( next ) { took( next ); }, function () {} )
+				.then( function () {
+					asking = false;
+					schedule();
+				} );
+		}
+
+		if ( watch ) {
+			watch.addEventListener( 'click', function () {
+				play();
+			} );
+		}
+		if ( skipBtn ) {
+			skipBtn.addEventListener( 'click', skip );
+		}
+		doc.addEventListener( 'visibilitychange', function () {
+			if ( doc.visibilityState === 'visible' ) {
+				if ( wantsPoll() && ! pollT ) {
+					ask();
+				}
+			} else if ( pollT ) {
+				root.clearTimeout( pollT );
+				pollT = null;
+			}
+		} );
+		if ( root.addEventListener ) {
+			root.addEventListener( 'hashchange', function () {
+				if ( root.location && root.location.hash === '#watch' ) {
+					play();
+				}
+			} );
+		}
+
+		setStatus();
+		if ( view.result ) {
+			if ( root.location && root.location.hash === '#watch' ) {
+				play();
+			} else {
+				still();
+			}
+		}
+		schedule();
+		self.play = play;
+		self.skip = skip;
+	}
+
+	/** Copy buttons: [data-fhe-copy="<textarea id>"] (the owner's forum text). */
+	function bindCopy( doc ) {
+		doc.addEventListener( 'click', function ( e ) {
+			var b = e.target && e.target.closest ? e.target.closest( '[data-fhe-copy]' ) : null;
+			if ( ! b ) {
+				return;
+			}
+			var ta = doc.getElementById( b.getAttribute( 'data-fhe-copy' ) );
+			if ( ! ta ) {
+				return;
+			}
+			var text = String( ta.value || '' );
+			function said( ok2 ) {
+				b.textContent = ok2 ? 'Copied' : 'Select the text and copy it';
+			}
+			if ( root.navigator && root.navigator.clipboard && root.navigator.clipboard.writeText ) {
+				root.navigator.clipboard.writeText( text ).then( function () { said( true ); }, function () { said( false ); } );
+				return;
+			}
+			try {
+				ta.focus();
+				ta.select();
+				said( !! doc.execCommand( 'copy' ) );
+			} catch ( x ) {
+				said( false );
+			}
+		} );
+	}
+
+	function boot() {
+		var doc = root.document;
+		if ( ! doc || ! doc.querySelectorAll ) {
+			return;
+		}
+		var list = doc.querySelectorAll( '.fhe-stage[data-fhe-view]' );
+		for ( var i = 0; i < list.length; i++ ) {
+			if ( ! list[ i ].getAttribute( 'data-fhe-ready' ) ) {
+				list[ i ].setAttribute( 'data-fhe-ready', '1' );
+				new Stage( list[ i ] ); // eslint-disable-line no-new
+			}
+		}
+		bindCopy( doc );
+	}
+
+	api.page = { boot: boot, statusText: statusText };
+
+	if ( root.document && root.document.addEventListener ) {
+		if ( root.document.readyState === 'loading' ) {
+			root.document.addEventListener( 'DOMContentLoaded', boot );
+		} else {
+			root.setTimeout( boot, 0 );
+		}
+	}
 }( typeof window !== 'undefined' ? window : this ) );

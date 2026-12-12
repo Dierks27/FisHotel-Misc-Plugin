@@ -1,0 +1,14 @@
+{
+	"id": "fishotel",
+	"label": "FisHotel (the shop's own look)",
+	"places": {},
+	"pairs": [
+		[ "--fhe-text", "--fhe-bg" ],
+		[ "--fhe-text", "--fhe-panel" ],
+		[ "--fhe-text-2", "--fhe-panel" ],
+		[ "--fhe-text-2", "--fhe-bg" ],
+		[ "--fhe-accent-text", "--fhe-accent" ],
+		[ "--fhe-winner", "--fhe-panel" ],
+		[ "--fhe-winner", "--fhe-panel-2" ]
+	]
+}

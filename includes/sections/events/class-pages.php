@@ -8,9 +8,11 @@
  *   /giveaways/          every event and record (also [fishotel_giveaways])
  *   /giveaways/<key>/    one record: a finished or archived drawing, or a
  *                        game's standings; an unknown key is a 404
+ *   /giveaways/<event>/[<contest>/]  an event of events as modules and its
+ *                        contests (Core\Event_Pages; asked first)
  *
  * Without pretty permalinks the same pages answer ?fhe_event=<slug> and
- * ?fhe_giveaways=list|<key>. Only screen names are printed, escaped.
+ * ?fhe_giveaways=list|<key>[&fhe_contest=<contest>]. Only screen names are printed, escaped.
  *
  * @package FisHotel\Misc\Sections\Events
  */
@@ -40,6 +42,7 @@ class Pages {
 	public static function rewrite() {
 		add_rewrite_rule( '^play/([a-z0-9-]+)/?$', 'index.php?fhe_event=$matches[1]', 'top' );
 		add_rewrite_rule( '^giveaways/?$', 'index.php?fhe_giveaways=list', 'top' );
+		add_rewrite_rule( '^giveaways/([a-z0-9-]+)/([a-z0-9-]+)/?$', 'index.php?fhe_giveaways=$matches[1]&fhe_contest=$matches[2]', 'top' );
 		add_rewrite_rule( '^giveaways/([a-z0-9-]+)/?$', 'index.php?fhe_giveaways=$matches[1]', 'top' );
 	}
 
@@ -52,6 +55,7 @@ class Pages {
 	public static function query_vars( $v ) {
 		$v[] = 'fhe_event';
 		$v[] = 'fhe_giveaways';
+		$v[] = 'fhe_contest';
 		return $v;
 	}
 
@@ -85,6 +89,36 @@ class Pages {
 			return home_url( '/giveaways/' . ( '' !== $key ? $key . '/' : '' ) );
 		}
 		return add_query_arg( 'fhe_giveaways', '' !== $key ? $key : 'list', home_url( '/' ) );
+	}
+
+	/**
+	 * An event's page (events as modules).
+	 *
+	 * @param string $short The event's web address word.
+	 * @return string
+	 */
+	public static function event_url( $short ) {
+		return self::record_url( (string) $short );
+	}
+
+	/**
+	 * A contest's page (#watch replays its reveal).
+	 *
+	 * @param string $event_short   The event's word.
+	 * @param string $contest_short The contest's word.
+	 * @return string
+	 */
+	public static function contest_url( $event_short, $contest_short ) {
+		if ( self::pretty() ) {
+			return home_url( '/giveaways/' . $event_short . '/' . $contest_short . '/' );
+		}
+		return add_query_arg(
+			array(
+				'fhe_giveaways' => $event_short,
+				'fhe_contest'   => $contest_short,
+			),
+			home_url( '/' )
+		);
 	}
 
 	/**
@@ -177,6 +211,17 @@ class Pages {
 	 * @param string $key 'list' or a record key.
 	 */
 	public static function serve_giveaways( $key ) {
+		$contest = (string) get_query_var( 'fhe_contest' );
+		$ev      = Core\Event_Pages::serve( $key, $contest );
+		if ( null !== $ev || '' !== $contest ) {
+			// An event's page (served by Event_Pages, which sends no-cache and its files), or a 404.
+			if ( null === $ev || null === $ev['html'] ) {
+				self::not_found();
+				return;
+			}
+			self::output( (string) $ev['title'], (string) $ev['html'], 'fhe-gw-page fhe-ev-main' );
+			return;
+		}
 		if ( 'list' === $key ) {
 			$html  = self::list_html();
 			$title = __( 'Giveaways', 'fishotel-misc-plugin' );
@@ -188,6 +233,45 @@ class Pages {
 			self::not_found();
 			return;
 		}
+		self::enqueue();
+		self::output( $title, $html, 'fhe-gw-page' );
+	}
+
+	/**
+	 * The page for /giveaways/<key>/[<contest>/] without sending it: null
+	 * = a 404, else [ title, html ]. The same answer serve_giveaways() sends.
+	 *
+	 * @param string $key     'list', a record key or an event's word.
+	 * @param string $contest A contest's word ('' = none).
+	 * @return array|null
+	 */
+	public static function page_for( $key, $contest = '' ) {
+		$ev = Core\Event_Pages::page( (string) $key, (string) $contest );
+		if ( null !== $ev ) {
+			return null === $ev['html'] ? null : array(
+				'title' => (string) $ev['title'],
+				'html'  => (string) $ev['html'],
+				'theme' => (string) $ev['theme'],
+			);
+		}
+		if ( '' !== (string) $contest ) {
+			return null;
+		}
+		$html = 'list' === $key ? self::list_html() : self::record_html( $key );
+		return null === $html ? null : array(
+			'title' => 'list' === $key ? __( 'Giveaways', 'fishotel-misc-plugin' ) : self::record_title( $key ),
+			'html'  => $html,
+		);
+	}
+
+	/**
+	 * Send a page inside the theme's header and footer.
+	 *
+	 * @param string $title Title.
+	 * @param string $html  HTML (built from escaped parts).
+	 * @param string $main  The main element's classes.
+	 */
+	private static function output( $title, $html, $main ) {
 		global $wp_query;
 		$wp_query->is_404  = false;
 		$wp_query->is_home = false;
@@ -199,9 +283,8 @@ class Pages {
 				return $title . ' – ' . get_bloginfo( 'name' );
 			}
 		);
-		self::enqueue();
 		get_header();
-		echo '<main id="main" class="fhe-gw-page">' . $html . '</main>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped parts.
+		echo '<main id="main" class="' . esc_attr( $main ) . '">' . $html . '</main>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped parts.
 		get_footer();
 		exit;
 	}
@@ -262,15 +345,16 @@ class Pages {
 			'drawn' => __( 'No winners drawn yet.', 'fishotel-misc-plugin' ),
 			'past'  => __( 'Nothing on record yet.', 'fishotel-misc-plugin' ),
 		);
-		$out  = '<div class="fhe-gw">';
-		$out .= '<header class="fhe-gw-head"><p class="fhe-gw-kicker">' . esc_html__( 'The FisHotel', 'fishotel-misc-plugin' ) . '</p><h1>' . esc_html__( 'Giveaways', 'fishotel-misc-plugin' ) . '</h1><p class="fhe-gw-lede">' . esc_html__( 'Every game, drawing and winner, kept here for good.', 'fishotel-misc-plugin' ) . '</p></header>';
+		$events = Core\Event_Pages::list_cards(); // Public events' cards, first in their group (none: today's HTML).
+		$out    = '<div class="fhe-gw">';
+		$out   .= '<header class="fhe-gw-head"><p class="fhe-gw-kicker">' . esc_html__( 'The FisHotel', 'fishotel-misc-plugin' ) . '</p><h1>' . esc_html__( 'Giveaways', 'fishotel-misc-plugin' ) . '</h1><p class="fhe-gw-lede">' . esc_html__( 'Every game, drawing and winner, kept here for good.', 'fishotel-misc-plugin' ) . '</p></header>';
 		foreach ( $groups as $g => $cards ) {
 			$out .= '<section class="fhe-gw-group fhe-gw-' . esc_attr( $g ) . '"><h2>' . esc_html( $heads[ $g ] ) . '</h2>';
-			if ( ! $cards ) {
+			if ( ! $cards && ! $events[ $g ] ) {
 				$out .= '<p class="fhe-gw-none">' . esc_html( $empty[ $g ] ) . '</p></section>';
 				continue;
 			}
-			$out .= '<div class="fhe-gw-cards">';
+			$out .= '<div class="fhe-gw-cards">' . implode( '', $events[ $g ] );
 			foreach ( $cards as $c ) {
 				$out .= self::card_html( $c );
 			}
