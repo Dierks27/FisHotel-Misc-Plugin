@@ -212,7 +212,9 @@ class Past_Due {
 	 * Finished QT day) on a group in a Clean Room tank that finished QT —
 	 * exactly the groups the old "early" case flagged, once that day has
 	 * passed. The owner's choice: each { case: early, due (the Ready to ship
-	 * day), text } is shown grey beside the group, with nothing to do. What
+	 * day), text, short } is shown grey beside the group, with nothing to
+	 * do — the sentence where there is room (the product's Systems box),
+	 * the short label with the sentence behind it on the Fish groups row. What
 	 * customers read is Public_Facts' alone and does not change with it.
 	 *
 	 * @param array       $stay  Hydrated group (as reasons()).
@@ -242,17 +244,20 @@ class Past_Due {
 		if ( strcmp( $set, $full ) < 0 ) {
 			/* translators: 1: the Ready to ship day (12-02-26), 2: days (28) */
 			$text = sprintf( __( 'Ready to ship %1$s is earlier than %2$d days after Received (your choice)', 'fishotel-misc-plugin' ), \FisHotel\Misc\Dates::us( $set ), $days );
+			$short = __( 'early (your choice)', 'fishotel-misc-plugin' );
 		} elseif ( strcmp( $set, $cleared ) < 0 ) {
 			/* translators: 1: the Ready to ship day (11-20-26), 2: the Finished QT day (11-25-26) */
 			$text = sprintf( __( 'Ready to ship %1$s is before its Finished QT day %2$s (your choice)', 'fishotel-misc-plugin' ), \FisHotel\Misc\Dates::us( $set ), \FisHotel\Misc\Dates::us( $cleared ) );
+			$short = __( 'before Finished QT (your choice)', 'fishotel-misc-plugin' );
 		} else {
 			return array();
 		}
 		return array(
 			array(
-				'case' => self::EARLY,
-				'due'  => $set,
-				'text' => $text,
+				'case'  => self::EARLY,
+				'due'   => $set,
+				'text'  => $text,
+				'short' => $short, // The label where the room is narrow (the Fish groups row); the sentence is its title.
 			),
 		);
 	}

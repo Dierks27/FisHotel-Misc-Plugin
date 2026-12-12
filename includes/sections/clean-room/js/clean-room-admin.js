@@ -771,7 +771,21 @@
 		};
 	}
 
+	/**
+	 * A short note (Admin::short_html(): a Board card's red line, the
+	 * Fish groups row's red line and grey note) after a click, a tap,
+	 * Enter or Space on its head (pure): open when it was closed, closed
+	 * when it was open. Takes and gives what aria-expanded says.
+	 *
+	 * @param {string|null} expanded The head's aria-expanded now.
+	 * @return {boolean} Whether it is open now.
+	 */
+	function shortOpen(expanded) {
+		return String(expanded) !== 'true';
+	}
+
 	var api = {
+		shortOpen: shortOpen,
 		stayDateAsk: stayDateAsk,
 		suggestTag: suggestTag,
 		linePick: linePick,
@@ -828,12 +842,23 @@
 		}
 	});
 
+	// A short note (the Board's cards, the Fish groups rows): the head is a
+	// button — a click, a tap, Enter or Space shows the rest under it, and
+	// hides it again. The whole sentence is also the head's title (hover).
+	$(document).on('click', '.fh-cr-short__head', function (e) {
+		e.preventDefault();
+		var $head = $(this);
+		var open = shortOpen($head.attr('aria-expanded'));
+		$head.attr('aria-expanded', open ? 'true' : 'false');
+		$head.siblings('.fh-cr-short__more').prop('hidden', !open);
+	});
+
 	// The Board: a click or a tap anywhere on a tank card's line opens it
 	// — the name in full and its groups one by one — and closes it again.
 	// The name is the button, so the keyboard opens it too; a link inside
 	// the opened part is followed, not swallowed.
 	$(document).on('click', '.fh-cr-cardline', function (e) {
-		if ($(e.target).closest('a, .fh-cr-cardline__more').length) {
+		if ($(e.target).closest('a, .fh-cr-cardline__more, .fh-cr-short').length) {
 			return;
 		}
 		var $line = $(this);

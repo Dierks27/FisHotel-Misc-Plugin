@@ -73,6 +73,13 @@ class Admin {
 	public static $bulk_store = null;
 
 	/**
+	 * The short notes printed so far in this request (short_html()): each one's own id.
+	 *
+	 * @var int
+	 */
+	private static $short_seq = 0;
+
+	/**
 	 * Nonce actions for the two admin-post downloads.
 	 *
 	 * @var string
@@ -2817,16 +2824,28 @@ class Admin {
 	 * What is past due and what to do, one red line per reason
 	 * ("Finished QT was due 11-28-26 — still in the Spa. Move the fish to
 	 * a Clean Room tank, or record the real Finished QT day."); '' when
-	 * nothing is.
+	 * nothing is. $short (the Board's tank cards, the Fish groups row):
+	 * only the head ("Clean Room move was due 11-28-26 — still in the
+	 * Spa"), still red; the whole sentence is its title (hover) and what
+	 * to do opens under it on a tap or a key (short_html()). Today, To do
+	 * and the product box keep the whole sentence.
 	 *
 	 * @param array[] $reasons Past_Due::of() / of_line().
 	 * @param bool    $block   Each on its own row (the Fish groups tab, the product box).
+	 * @param bool    $short   The short head, the rest behind it.
 	 * @return string Escaped HTML.
 	 */
-	public static function past_due_html( array $reasons, $block = false ) {
-		$html = '';
+	public static function past_due_html( array $reasons, $block = false, $short = false ) {
+		$html  = '';
+		$class = 'fh-cr-pastdue' . ( $block ? ' fh-cr-pastdue--block' : '' );
 		foreach ( $reasons as $reason ) {
-			$html .= '<span class="fh-cr-pastdue' . ( $block ? ' fh-cr-pastdue--block' : '' ) . '">' . esc_html( (string) $reason['text'] ) . '</span>';
+			$head = (string) ( $reason['head'] ?? '' );
+			$todo = (string) ( $reason['todo'] ?? '' );
+			if ( $short && '' !== $head && '' !== $todo ) {
+				$html .= self::short_html( $head, $todo, (string) $reason['text'], $class );
+				continue;
+			}
+			$html .= '<span class="' . $class . '">' . esc_html( (string) $reason['text'] ) . '</span>';
 		}
 		return $html;
 	}
@@ -2834,19 +2853,51 @@ class Admin {
 	/**
 	 * A group's notes (Past_Due::notes()): a Ready to ship day earlier than
 	 * the customers' rule counts — the owner's choice, one quiet grey line
-	 * each, nothing to do; '' when there is none.
+	 * each, nothing to do; '' when there is none. $short (the Fish groups
+	 * row's narrow Ready to ship column): the note's short label ("early
+	 * (your choice)"), the sentence as its title and under it on a tap.
 	 *
 	 * @param array[] $notes Past_Due::notes_of().
+	 * @param bool    $short The short label, the sentence behind it.
 	 * @return string Escaped HTML.
 	 */
-	public static function ready_note_html( array $notes ) {
-		$html = '';
+	public static function ready_note_html( array $notes, $short = false ) {
+		$html  = '';
+		$class = 'fh-cr-sub fh-cr-muted fh-cr-choice';
 		foreach ( $notes as $note ) {
-			if ( is_array( $note ) && '' !== (string) ( $note['text'] ?? '' ) ) {
-				$html .= '<span class="fh-cr-sub fh-cr-muted fh-cr-choice">' . esc_html( (string) $note['text'] ) . '</span>';
+			if ( ! is_array( $note ) || '' === (string) ( $note['text'] ?? '' ) ) {
+				continue;
 			}
+			$label = (string) ( $note['short'] ?? '' );
+			if ( $short && '' !== $label ) {
+				$html .= self::short_html( $label, (string) $note['text'], (string) $note['text'], $class );
+				continue;
+			}
+			$html .= '<span class="' . $class . '">' . esc_html( (string) $note['text'] ) . '</span>';
 		}
 		return $html;
+	}
+
+	/**
+	 * A note made short for a narrow place: $head shows, $full is its
+	 * title (a mouse's hover), and $more opens under it when the head is
+	 * clicked, tapped or pressed with Enter / Space — the head is a
+	 * button (js/clean-room-admin.js opens and closes it; aria-expanded
+	 * says which). Without the script the title still holds every word.
+	 *
+	 * @param string $head  What shows.
+	 * @param string $more  What a tap opens under it.
+	 * @param string $full  The whole sentence (the title).
+	 * @param string $class The wrapper's classes (red line, grey note …).
+	 * @return string Escaped HTML.
+	 */
+	public static function short_html( $head, $more, $full, $class ) {
+		self::$short_seq++;
+		$id = 'fh-cr-short-' . self::$short_seq;
+		return '<span class="fh-cr-short ' . esc_attr( $class ) . '">'
+			. '<button type="button" class="fh-cr-short__head" title="' . esc_attr( $full ) . '" aria-expanded="false" aria-controls="' . esc_attr( $id ) . '">' . esc_html( $head ) . '</button>'
+			. '<span class="fh-cr-short__more" id="' . esc_attr( $id ) . '" hidden>' . esc_html( $more ) . '</span>'
+			. '</span>';
 	}
 
 	/**
@@ -3023,16 +3074,17 @@ class Admin {
 	 * calendar's value, a comparison); 'text' and 'hint' are for reading.
 	 *
 	 * @param array $stay Hydrated stay.
-	 * @return array{date: string, text: string, source: string, hint: string, warning: string}
+	 * @return array{date: string, text: string, source: string, source_short: string, hint: string, warning: string}
 	 */
 	public static function sale_words( array $stay ) {
 		$date = isset( $stay['sale_ready_date'] ) && Replay::is_date( $stay['sale_ready_date'] ) ? (string) $stay['sale_ready_date'] : '';
 		$out  = array(
-			'date'    => $date,
-			'text'    => '',
-			'source'  => '',
-			'hint'    => '',
-			'warning' => '',
+			'date'         => $date,
+			'text'         => '',
+			'source'       => '',
+			'source_short' => '',
+			'hint'         => '',
+			'warning'      => '',
 		);
 
 		if ( '' === $date ) {
@@ -3045,7 +3097,9 @@ class Admin {
 		} else {
 			/* translators: %s: date */
 			$out['text']   = sprintf( __( 'ready %s', 'fishotel-misc-plugin' ), Dates::us( $date ) );
-			$out['source'] = Replay::SALE_OWN === (string) ( $stay['sale_date_source'] ?? '' ) ? __( 'this group\'s own date', 'fishotel-misc-plugin' ) : __( 'from its fish order', 'fishotel-misc-plugin' );
+			$own                 = Replay::SALE_OWN === (string) ( $stay['sale_date_source'] ?? '' );
+			$out['source']       = $own ? __( 'this group\'s own date', 'fishotel-misc-plugin' ) : __( 'from its fish order', 'fishotel-misc-plugin' );
+			$out['source_short'] = $own ? __( 'own date', 'fishotel-misc-plugin' ) : __( 'from its order', 'fishotel-misc-plugin' ); // The Fish groups row; the long form is its title.
 		}
 		if ( Reserve::late_in_spa( $stay ) ) {
 			$out['warning'] = Reserve::late_words()['label'];

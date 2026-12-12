@@ -126,7 +126,7 @@ check( 'the early case is no longer one of the past-due cases', ! in_array( Past
 check_same( 'an early group in a Clean Room tank, its Ready to ship day passed: no reason at all', array(), Past_Due::reasons( br_early(), $today, '2026-11-28' ) );
 check_same( '… nor on the day itself, nor before it', array( array(), array() ), array( Past_Due::reasons( br_early( array( 'sale_ready_date' => '2026-12-03' ) ), $today, '2026-11-28' ), Past_Due::reasons( br_early( array( 'sale_ready_date' => '2026-12-05' ) ), $today, '2026-11-28' ) ) );
 $note = Past_Due::notes( br_early(), $today );
-check_same( 'instead a quiet note on the group: what it is, "your choice", nothing to do', array( array( 'case' => 'early', 'due' => '2026-11-30', 'text' => 'Ready to ship 11-30-26 is earlier than 28 days after Received (your choice)' ) ), $note );
+check_same( 'instead a quiet note on the group: what it is, "your choice", nothing to do', array( array( 'case' => 'early', 'due' => '2026-11-30', 'text' => 'Ready to ship 11-30-26 is earlier than 28 days after Received (your choice)', 'short' => 'early (your choice)' ) ), $note );
 check( '… the note never tells anyone to change anything, and never says "too early" or "action"', ! preg_match( '/change|set the|too early|action|past due/i', (string) ( $note[0]['text'] ?? '' ) ) );
 $before = Past_Due::notes( br_early( array( 'checkin_date' => '2026-10-01', 'cleared_date' => '2026-11-25', 'sale_ready_date' => '2026-11-20' ) ), $today );
 check_same( 'a Ready to ship day before the Finished QT day (but 28 days after Received): the note says that', 'Ready to ship 11-20-26 is before its Finished QT day 11-25-26 (your choice)', $before[0]['text'] ?? '' );

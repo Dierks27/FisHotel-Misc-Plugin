@@ -2711,6 +2711,57 @@ body.fh-dark-admin .fh-cr-metabox .fh-cr-pastdue {
 	color: var(--fh-text-secondary, #a0a0a0);
 }
 
+/* A note made short for a narrow place (Admin::short_html()): the head looks like the words it replaces — red on a
+   past-due line, grey on the early note — and is a button: hover shows the whole sentence (its title), a click, a tap,
+   Enter or Space opens the rest under it. A dotted underline says there is more. */
+.fh-cr-short__head {
+	display: inline;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+	line-height: inherit;
+	text-align: left;
+	white-space: nowrap;
+	text-decoration: underline dotted;
+	text-underline-offset: 2px;
+	cursor: help;
+}
+
+.fh-cr-pastdue .fh-cr-short__head {
+	white-space: normal;
+}
+
+.fh-cr-short__head:hover,
+.fh-cr-short__head[aria-expanded="true"] {
+	text-decoration-style: solid;
+}
+
+.fh-cr-short__head:focus-visible {
+	outline: 2px solid var(--fh-accent, #2271b1);
+	outline-offset: 2px;
+	border-radius: 2px;
+}
+
+.fh-cr-short__more {
+	display: block;
+	max-width: 24em;
+	margin-top: 2px;
+	font-weight: 400;
+	white-space: normal;
+}
+
+.fh-cr-short__more[hidden] {
+	display: none;
+}
+
+/* "own date" / "from its order" under a Ready to ship day: one line. */
+.fh-cr-nowrap {
+	white-space: nowrap;
+}
+
 /* The Fish groups tab's bulk edit: a tick box on each open group's row, and one bar above the table. */
 .fh-cr-tick {
 	display: inline-block;

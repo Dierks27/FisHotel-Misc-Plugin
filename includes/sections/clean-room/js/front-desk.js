@@ -977,18 +977,36 @@
 		return !!(o && o.readyInSpa) && (o.pastDueCases || []).indexOf('ready_spa') === -1;
 	}
 
-	/* ACTION NEEDED: the tag beside the badge, then one red line per day that is past due (what to do). */
-	function actionNodes(o) {
+	/*
+	 * The red past-due lines of a group (pure): on the group's own screen
+	 * the whole sentence (what is late and what to do); on a row of the
+	 * tank screen ($short) only the head — what is late and since when —
+	 * with the whole sentence as its title, the row itself opening the
+	 * group's screen where it is said in full. A server that sends no
+	 * heads gets the whole sentence everywhere.
+	 */
+	function pastDueLines(o, short) {
+		var full = (o && o.pastDue) || [];
+		var heads = (o && o.pastDueShort) || [];
+		return full.map(function (text, i) {
+			var head = short && typeof heads[i] === 'string' && heads[i] ? heads[i] : '';
+			return head ? { text: head, title: String(text) } : { text: String(text), title: '' };
+		});
+	}
+
+	/* ACTION NEEDED: the tag beside the badge, then one red line per day that is past due (short on a row). */
+	function actionNodes(o, short) {
 		if (!o || !o.pastDue || !o.pastDue.length) {
 			return [];
 		}
-		return [el('span', { class: 'fh-fd-action', text: o.actionLabel || 'action needed' })].concat(o.pastDue.map(function (text) {
-			return el('span', { class: 'fh-fd-pastdue', text: text });
+		return [el('span', { class: 'fh-fd-action', text: o.actionLabel || 'action needed' })].concat(pastDueLines(o, short).map(function (line) {
+			return el('span', { class: 'fh-fd-pastdue', text: line.text, title: line.title || null });
 		}));
 	}
 
 	var api = {
 		occupantClass: occupantClass,
+		pastDueLines: pastDueLines,
 		lateShown: lateShown,
 		suggestSub: suggestSub,
 		pickedFish: pickedFish,
@@ -1794,7 +1812,7 @@
 		var dates = datesText(o, i18n);
 		var meta = [
 			el('span', { class: 'fh-fd-badge fh-fd-badge--' + (o.badge || (o.saleReady ? 'ready' : o.status)), text: o.stateLabel })
-		].concat(actionNodes(o), [
+		].concat(actionNodes(o, true), [
 			sale.warning && lateShown(o) ? el('span', { class: 'fh-fd-warn', text: sale.warning }) : null,
 			o.needsId ? el('span', { class: 'fh-fd-warn', text: t('needsId', 'needs identifying') }) : null,
 			dates.treatment ? el('span', { class: 'fh-fd-warn', text: dates.treatment }) : null,

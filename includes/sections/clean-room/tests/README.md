@@ -90,6 +90,7 @@ php  includes/sections/clean-room/tests/public-store-test.php
 php  includes/sections/clean-room/tests/line-dates-test.php
 php  includes/sections/clean-room/tests/past-due-test.php
 php  includes/sections/clean-room/tests/bulk-ready-test.php   # 0.46.32: an early Ready to ship day is a grey note, never action needed; what customers see pinned; the Fish groups tab's bulk Ready to ship day
+php  includes/sections/clean-room/tests/short-notes-test.php  # short notes in narrow places: "early (your choice)", "own date", past-due heads; the whole sentence on hover and a tap
 php  includes/sections/clean-room/tests/app-board-test.php
 php  includes/sections/clean-room/tests/ready-rule-test.php
 php  includes/sections/clean-room/tests/ready-review-test.php
@@ -1691,6 +1692,17 @@ system temp directory (`FH_TEST_TMP` overrides).
   two columns up to the badge, on a wide one its own; a long size is cut
   in its column; the ▸ that says a line opens hangs in the card's margin
   and takes no room from the name.
+- **short-notes-test.php** — short notes in narrow places: the early
+  note's short label ("early (your choice)" / "before Finished QT (your
+  choice)") with the sentence as its title and behind a tap
+  (`Admin::short_html()`: a button, `aria-expanded`, its own id, escaped);
+  "own date" / "from its order" with the long form as the title; the
+  past-due head on the Board's cards, the Fish groups row, the Shop App's
+  Board (`full`) and the phone's tank rows (`pastDueShort`), still red,
+  ACTION NEEDED unchanged; Today, To do and the product box keep every
+  word; the real Fish groups table's Ready to ship cell is at most three
+  lines; the page's click handler and the look (no box, one line, a
+  focus ring).
 - **bulk-ready-test.php** — 0.46.32: (1) a Ready to ship day earlier than
   28 days after Received (or before the Finished QT day) is no past-due
   case: no reason, no Today line, not in "N more", not on the To do list,

@@ -114,7 +114,7 @@ $fh_table  = static function ( array $rows, $open ) use ( $today, $sizes, $fh_st
 					<td class="fh-cr-num"><?php echo null !== $fh_stay['day'] ? esc_html( $fh_stay['day'] ) : ( ! empty( $fh_stay['checkin_unknown'] ) ? '?' : '—' ); ?></td>
 					<td>
 						<?php echo Admin::badge_html( $fh_stay ) . ( $fh_late ? ' ' . Admin::action_html( $fh_late ) : '' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped by badge_html() and action_html(). ?>
-						<?php echo Admin::past_due_html( $fh_late, true ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped by past_due_html(). What is past due and what to do. ?>
+						<?php echo Admin::past_due_html( $fh_late, true, true ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped by past_due_html(). What is past due, short; the whole sentence and what to do on hover or a tap. ?>
 						<?php $fh_stage = Reserve::stage_text( $fh_stay ); ?>
 						<?php if ( '' !== $fh_stage ) : // Held for open orders and by hand: still in the tank until they ship — under the badge, as on the Board. ?>
 							<span class="fh-cr-sub <?php echo esc_attr( ! empty( $fh_stay['reserved'] ) ? 'fh-cr-reserved' : 'fh-cr-muted' ); ?>"><?php echo esc_html( $fh_stage ); // "1 of 2 reserved (#1234)", "all 1 reserved (#1234)", "1 ready" beside an unpaid invoice. ?></span>
@@ -129,8 +129,8 @@ $fh_table  = static function ( array $rows, $open ) use ( $today, $sizes, $fh_st
 					<td>
 						<?php if ( '' !== $fh_sale['date'] ) : ?>
 							<span class="fh-cr-date"><?php echo esc_html( Dates::us( $fh_sale['date'] ) ); ?></span>
-							<span class="fh-cr-sub"><?php echo esc_html( $fh_sale['source'] ); ?></span>
-							<?php echo Admin::ready_note_html( Past_Due::notes_of( $fh_stay ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped by ready_note_html(). Earlier than the customers' 28 days: the owner's choice, grey, nothing to do. ?>
+							<span class="fh-cr-sub fh-cr-nowrap" title="<?php echo esc_attr( $fh_sale['source'] ); ?>"><?php echo esc_html( $fh_sale['source_short'] ); // "own date" / "from its order": the column is narrow, the long form is the title. ?></span>
+							<?php echo Admin::ready_note_html( Past_Due::notes_of( $fh_stay ), true ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped by ready_note_html(). Earlier than the customers' 28 days: the owner's choice, a short grey label, the sentence on hover or a tap. ?>
 						<?php else : ?>
 							<span class="fh-cr-muted"><?php echo esc_html( $fh_sale['text'] ); ?></span>
 							<?php if ( '' !== $fh_sale['hint'] ) : ?>

@@ -946,6 +946,7 @@ class Front_Desk {
 			// ACTION NEEDED (Past_Due, worked out by the room): the tag, and one red line per day that is past due.
 			'actionLabel'     => Past_Due::is( $stay ) ? Past_Due::words()['label'] : '',
 			'pastDue'         => array_column( Past_Due::of( $stay ), 'text' ),
+			'pastDueShort'    => array_column( Past_Due::of( $stay ), 'head' ), // The tank screen's rows: what is late and since when (the group's own screen says it all).
 			'pastDueCases'    => Past_Due::cases( $stay ),
 			'needsId'         => ! empty( $stay['needs_id'] ),
 			// Ready → Reserved → Shipped: "5 ready · 2 reserved (#1234)", and what the hand "Shipped" says.

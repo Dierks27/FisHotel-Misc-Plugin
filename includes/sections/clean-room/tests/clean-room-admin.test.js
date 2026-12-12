@@ -224,5 +224,8 @@ check( 'bulkReadyFields: more than the most one press may set (500) → null, Se
 check( 'bulkCountText: over the most, it says so ("501 ticked — at most 500 at a time")', '501 ticked — at most 500 at a time' === helpers.bulkCountText( 501, { tooMany: '%1$d ticked — at most %2$d at a time' }, 500 ) && '500 ticked' === helpers.bulkCountText( 500, {}, 500 ) );
 
 console.log( '' );
+// A short note (Board card line, Fish groups row): a click, a tap, Enter or Space opens it, again closes it.
+check( 'shortOpen: closed → open, open → closed', 'function' === typeof helpers.shortOpen && true === helpers.shortOpen( 'false' ) && false === helpers.shortOpen( 'true' ) && true === helpers.shortOpen( null ) );
+
 console.log( failures ? failures + ' of ' + checks + ' checks FAILED' : 'All ' + checks + ' checks passed' );
 process.exit( failures ? 1 : 0 );
