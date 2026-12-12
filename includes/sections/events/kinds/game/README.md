@@ -64,8 +64,10 @@ it still shows every round. The window alone decides the contest.
   (`from`, `to`) and `counts` (players, rounds in the window), and
   `game_closed_at` (the closing time the game's record got). Nothing of
   who was looking is kept.
-- Two contests on one game: while a later contest that may close the game
-  is open (its first day 00:00 up to its closing time, no result) and the
+- Two contests on one game: while a later contest of a public event is
+  open (its first day 00:00 up to its closing time, no result — also one not
+  saved since its game was chosen, which does not close the game by itself)
+  and the
   game is closed only because an earlier contest closed it (the game's
   record still has that contest's `game_closed_at`), the filter answers
   **open**; nothing is written. A Close by hand writes another closing
@@ -84,6 +86,25 @@ it still shows every round. The window alone decides the contest.
 - A contest's closing time that cannot be read never closes a game.
 - Once closed for the contest, `is_locked()` keeps its settings and times
   as they were.
+
+The contest's screen (`owner_note()`, printed by core) always says first
+how the game is right now, before the closing time: "Right now the game
+takes scores." / "Right now the game is closed: an earlier contest closed
+it. It takes scores again by itself for this contest from …" / "Right now
+the game is closed, so players' scores are not saved. Reopen it on the
+Games and drawings tab …"; then whether it closes by itself ("It closes by
+itself at …", "Press Save on this contest once, so the game closes by
+itself …", or the hidden-event sentence). After the closing time it says
+why the contest does not close the game by itself, when it does not.
+
+The contest's page never tells a visitor to play a game that will not save:
+before the closing time the Play link is given only while the game takes
+scores; otherwise "The game is closed until this contest starts: it takes
+scores again from …" or "The game is not taking scores right now, so a
+round played now is not saved. …". A round is saved only if it is finished
+by the closing time (the game and its API are not changed); the page says
+so: "Rounds must be finished by …; a round still being played then is not
+saved."
 
 The Games tab's line (`fishotel_events_game_note`) says "Winter Fun,
 contest 3 (Frenzy week) closes this game by itself at 9:00 PM CST on
@@ -113,7 +134,11 @@ contest has a winner. The field's help on the contest says the same rules.
   exist, and only before the first round inside the contest's time (those
   rounds count; a press after one is refused: "Start fresh is only for
   before the first round of the contest: …"). `Store::start_over_game()` archives the standings, then
-  clears every round of the game (its older slugs too). The input keeps
+  clears every round of the game (its older slugs too). It passes
+  `[ 'practice' => true, 'practice_for' => <contest id> ]` as a second
+  argument, so the archive can keep these practice rounds off the public
+  "Past" list; a `Store::start_over_game()` that takes one argument ignores
+  it (that change is the section's, not this kind's). The input keeps
   `data.fresh_at` and `data.fresh_cleared`.
 - `close_now`: the owner's way to do the same as `auto_close` when nobody
   opened the game since the closing time. Same checks, any source.
@@ -139,7 +164,7 @@ contest has a winner. The field's help on the contest says the same rules.
   most 25 rows, scrolls sideways on a phone). Every text escaped once.
 - `label_for()`: "Top score, confirmed by the shop".
 - `forum_text( 'opening' )`: title and prize, how to enter, the Play link,
-  the closing rule, the page link. `forum_text( 'result' )`: the winner
+  the closing rule, "The winner is announced …", the page link. `forum_text( 'result' )`: the winner
   with the score, anyone set aside and why, the top five, the window, the
   how line, the page link. Never who pressed. In every forum text a name's square brackets are written as their full-width look-alikes (［ ］), so a name never carries forum code.
 
@@ -166,4 +191,8 @@ saved after its closing time (the owner's Save, past dates) and a contest
 of a hidden event never close the live game; two contests on one game (the
 second takes scores again, a Close by hand respected); Start fresh only
 before the first round inside the contest's time; no forum code from a
-name.
+name. `tests/walk-test.php` (the two walks): Close the game now on an ended
+contest while another on the game is open, a game closed by hand while a
+contest is open (no Play link, the screen says so), an upcoming contest
+after an earlier close, the screen's game state line, the closing-time
+sentence, Start fresh's practice flag, the opening post's announce day.

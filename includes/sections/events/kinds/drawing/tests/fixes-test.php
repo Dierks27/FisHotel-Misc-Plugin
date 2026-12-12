@@ -53,7 +53,7 @@ $fh_cl = $k->clean( array( 'seed_from' => 'pieces', 'pieces' => "GobyGal | K7Q2\
 check( '"| 88" is a piece with no name', array() === $fh_cl['errors'] && 'K7Q2-88' === $fh_cl['settings']['seed'] && '' === $fh_cl['settings']['seed_pieces'][1]['from'], json_encode( $fh_cl ) );
 check( '… and it is written back the same way', "GobyGal | K7Q2\n| 88" === $fh_cl['settings']['pieces'] );
 $fh_cl = $k->clean( array( 'seed_from' => 'site', 'pieces' => 'SumpThing 88' ), array(), false );
-check( 'with the site making the seed, the pieces box is not checked', array() === $fh_cl['errors'], json_encode( $fh_cl ) );
+check( 'with the site making the seed, a filled pieces box is refused for that, not read for "|" (owner walk: the record must not say the site made it)', 1 === count( $fh_cl['errors'] ) && false !== strpos( $fh_cl['errors'][0], 'the seed pieces box is filled in' ) && false === strpos( $fh_cl['errors'][0], '"|"' ), json_encode( $fh_cl ) );
 
 echo "3. Pick another: the reason\n";
 $cid2  = fh_add_contest( array( 'kind' => 'drawing', 'short' => 'reason', 'settings' => $k->clean( array(), array(), false )['settings'] ) );

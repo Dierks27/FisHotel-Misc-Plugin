@@ -234,8 +234,8 @@ echo "9. Forum text\n";
 $fh_urls = array( 'contest' => 'https://shop.test/giveaways/winter-fun/photo/', 'watch' => 'https://shop.test/giveaways/winter-fun/photo/#watch', 'event' => 'https://shop.test/giveaways/winter-fun/', 'check_page' => '' );
 $fh_t    = $fh_k->forum_text( $fh_c, $fh_v, $fh_urls, 'result' );
 check(
-	'result: title and prize, the winner, how, the page link (in that order)',
-	"Photo — A test prize\nWinner: GobyGal\nHow the winner was picked: Random drawing among everyone who posted, done on the forum\nhttps://shop.test/giveaways/winter-fun/photo/" === $fh_t,
+	'result: title and prize, the winner, each one set aside and why (owner walk), how, the page link (in that order)',
+	"Photo — A test prize\nWinner: GobyGal\nSet aside: Sump Thing the Very Long Forum Name (Did not answer in a week)\nSet aside: TangTamer (Asked to pass it on)\nHow the winner was picked: Random drawing among everyone who posted, done on the forum\nhttps://shop.test/giveaways/winter-fun/photo/" === $fh_t,
 	$fh_t
 );
 check( '… no e-mail, nobody who pressed', false === strpos( $fh_t, '@' ) && false === strpos( $fh_t, 'Shop Owner' ) );

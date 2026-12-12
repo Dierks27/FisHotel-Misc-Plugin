@@ -59,6 +59,11 @@ class Kind extends Core\Kind_Base {
 	const SHOWN = 50;
 
 	/**
+	 * How many lines the screen's read-back table shows (the rest are counted).
+	 */
+	const READ_BACK_ROWS = 500;
+
+	/**
 	 * How many unread lines a sentence lists.
 	 */
 	const PROBLEMS_LISTED = 10;
@@ -84,7 +89,7 @@ class Kind extends Core\Kind_Base {
 			'what' => array(
 				'label' => __( 'What is guessed', 'fishotel-misc-plugin' ),
 				'type'  => 'text',
-				'help'  => __( 'For example: the weight of the pile. Shown on the contest page.', 'fishotel-misc-plugin' ),
+				'help'  => __( 'For example: the weight of the pile. Shown on the contest page after the word "Guess", so write it to follow that word.', 'fishotel-misc-plugin' ),
 			),
 			'unit' => array(
 				'label'   => __( 'Unit', 'fishotel-misc-plugin' ),
@@ -115,7 +120,7 @@ class Kind extends Core\Kind_Base {
 
 	/** @inheritDoc */
 	public function entries_help() {
-		return __( 'One guess per line, written as Name, 1234 (milligrams) or Name 1.234 g. The last number on a line is the guess, and only each person\'s first guess counts.', 'fishotel-misc-plugin' ) . ' ' . __( 'Paste the guesses in the order they were posted: a tie goes to the earlier post.', 'fishotel-misc-plugin' );
+		return __( 'One guess per line, written as Name, 1234 (milligrams) or Name 1.234 g. The last number on a line is the guess, and only each person\'s first guess counts. The name is the text before the number; the words about, around, approx., approximately, roughly and circa and the signs ~ and ≈ right before the number are left out of it.', 'fishotel-misc-plugin' ) . ' ' . __( 'Paste the guesses in the order they were posted: a tie goes to the earlier post.', 'fishotel-misc-plugin' );
 	}
 
 	/**
@@ -169,7 +174,10 @@ class Kind extends Core\Kind_Base {
 	 */
 	private static function guesses_text( array $state ) {
 		$in = isset( $state['input'] ) && is_array( $state['input'] ) ? $state['input'] : array();
-		$d  = isset( $in['data'] ) && is_array( $in['data'] ) ? $in['data'] : array();
+		if ( is_string( $in['entries_text'] ?? null ) ) {
+			return $in['entries_text']; // What the screen's box shows (core prefills it from here).
+		}
+		$d = isset( $in['data'] ) && is_array( $in['data'] ) ? $in['data'] : array();
 		return is_string( $d['guesses_text'] ?? null ) ? $d['guesses_text'] : '';
 	}
 
@@ -190,7 +198,7 @@ class Kind extends Core\Kind_Base {
 	 * @param array $read Reader::read().
 	 * @return string
 	 */
-	private static function reading_words( array $read ) {
+	private static function reading_words( array $read, $list = true ) {
 		$count  = 0;
 		$second = 0;
 		foreach ( $read['rows'] as $row ) {
@@ -215,8 +223,11 @@ class Kind extends Core\Kind_Base {
 			$parts[] = sprintf( _n( '%d line was not read', '%d lines were not read', $n, 'fishotel-misc-plugin' ), $n );
 		}
 		$out = implode( '; ', $parts ) . '.';
-		if ( $n ) {
+		if ( $n && $list ) {
 			$out .= ' ' . __( 'Fix them before you enter the true weight:', 'fishotel-misc-plugin' ) . ' ' . self::problem_list( $read['problems'] );
+		} elseif ( $n ) {
+			/* translators: %s: line numbers */
+			$out .= ' ' . sprintf( _n( 'Fix line %s in the box below and save again before you enter the true weight.', 'Fix lines %s in the box below and save again before you enter the true weight.', $n, 'fishotel-misc-plugin' ), self::problem_lines( $read['problems'] ) );
 		}
 		return $out;
 	}
@@ -250,7 +261,54 @@ class Kind extends Core\Kind_Base {
 				$n[] = $m[1];
 			}
 		}
-		return implode( ', ', $n );
+		$last = array_pop( $n );
+		return $n ? implode( ', ', $n ) . ' ' . __( 'and', 'fishotel-misc-plugin' ) . ' ' . $last : (string) $last;
+	}
+
+	/**
+	 * How each line was read, for the screen's table (js/admin.js):
+	 * { total, rows } with the first READ_BACK_ROWS rows as
+	 * [ line, name, mg (or null), counts, why, left out of the name ].
+	 *
+	 * @param array $read Reader::read().
+	 * @return string JSON.
+	 */
+	private static function read_back_json( array $read ) {
+		$rows = array();
+		foreach ( array_slice( $read['rows'], 0, self::READ_BACK_ROWS ) as $row ) {
+			$why = '';
+			if ( null === $row['mg'] ) {
+				$why = (string) preg_replace( '/^not read: /', '', (string) $row['note'] );
+			} elseif ( ! $row['counts'] ) {
+				$why = (string) preg_replace( '/^[^·]*· /', '', (string) $row['note'] );
+			}
+			$rows[] = array( (int) $row['line'], (string) $row['name'], $row['mg'], (bool) $row['counts'], $why, (string) ( $row['left'] ?? '' ) );
+		}
+		return (string) wp_json_encode(
+			array(
+				'total' => count( $read['rows'] ),
+				'rows'  => $rows,
+			)
+		);
+	}
+
+	/**
+	 * One sentence on the owner's screen while the guesses are still open:
+	 * where and when the box for the true weight appears ('' otherwise).
+	 *
+	 * @param array $c     The contest.
+	 * @param array $state Contest_Store::state().
+	 * @return string
+	 */
+	public function owner_note( array $c, array $state ) {
+		if ( ! in_array( (string) ( $state['phase'] ?? '' ), array( 'upcoming', 'open' ), true ) || ! empty( $state['record'] ) ) {
+			return '';
+		}
+		$closes = Clock::at( (string) ( $c['closes_at'] ?? '' ) );
+		return $closes
+			/* translators: %s: the closing time */
+			? sprintf( __( 'The box for the true weight appears under "What you can do now" once the contest closes, %s. Until then you can paste and save the guesses here as often as you like.', 'fishotel-misc-plugin' ), Clock::shown( $closes ) )
+			: __( 'The box for the true weight appears under "What you can do now" once the contest closes.', 'fishotel-misc-plugin' );
 	}
 
 	/** @inheritDoc */
@@ -283,17 +341,23 @@ class Kind extends Core\Kind_Base {
 			$help = '';
 			if ( '' !== $saved ) {
 				/* translators: %s: when the guesses were saved */
-				$help = sprintf( __( 'Saved %s:', 'fishotel-misc-plugin' ), $saved ) . ' ' . self::reading_words( $read );
+				$help = sprintf( __( 'Saved %s:', 'fishotel-misc-plugin' ), $saved ) . ' ' . self::reading_words( $read, false );
 			}
 			$out[] = array(
 				'do'     => 'save_entries',
 				'label'  => __( 'Save the guesses', 'fishotel-misc-plugin' ),
 				'fields' => array(
-					'entries' => array(
+					'entries'   => array(
 						'label'   => __( 'The guesses, one per line', 'fishotel-misc-plugin' ),
 						'type'    => 'textarea',
 						'default' => $text,
 						'help'    => $help,
+					),
+					// How each saved line was read; js/admin.js shows it as a table under the box.
+					'read_back' => array(
+						'label'   => __( 'How each saved line was read', 'fishotel-misc-plugin' ),
+						'type'    => 'hidden',
+						'default' => '' !== trim( $text ) ? self::read_back_json( $read ) : '',
 					),
 				),
 			);
@@ -302,7 +366,7 @@ class Kind extends Core\Kind_Base {
 			$help = __( 'Type it as 1234, 1,234 mg or 1.234 g. It is shown only once the result is recorded.', 'fishotel-misc-plugin' );
 			if ( $read['problems'] ) {
 				/* translators: %s: line numbers */
-				$help .= ' ' . sprintf( __( 'First fix line %s in the guesses and save them: those lines were not read.', 'fishotel-misc-plugin' ), self::problem_lines( $read['problems'] ) );
+				$help .= ' ' . sprintf( _n( 'First fix line %s in the guesses and save them: it was not read.', 'First fix lines %s in the guesses and save them: those lines were not read.', count( $read['problems'] ), 'fishotel-misc-plugin' ), self::problem_lines( $read['problems'] ) );
 			}
 			$out[] = array(
 				'do'      => 'decide',
@@ -383,7 +447,14 @@ class Kind extends Core\Kind_Base {
 		if ( strlen( $text ) > self::TEXT_MAX ) {
 			return array( 'error' => __( 'The guesses are too long to save (more than 1 MB of text). Nothing was saved.', 'fishotel-misc-plugin' ) );
 		}
+		$was = Reader::read( self::guesses_text( $state ), 'mg' );
+		if ( '' === trim( $text ) && $was['rows'] ) {
+			/* translators: %d: how many lines are saved */
+			return array( 'error' => sprintf( _n( 'The box was empty, so nothing was saved: the %d line saved before is kept. To change the guesses, change them in the box and save again.', 'The box was empty, so nothing was saved: the %d lines saved before are kept. To change the guesses, change them in the box and save again.', count( $was['rows'] ), 'fishotel-misc-plugin' ), count( $was['rows'] ) ) );
+		}
 		$in                       = isset( $state['input'] ) && is_array( $state['input'] ) ? $state['input'] : array();
+		$in['entries_text']       = $text; // The screen's box shows this, and its counts read it.
+		$in['entries_saved_at']   = $at;
 		$data                     = isset( $in['data'] ) && is_array( $in['data'] ) ? $in['data'] : array();
 		$data['guesses_text']     = $text;
 		$data['guesses_saved_at'] = $at;
@@ -484,6 +555,19 @@ class Kind extends Core\Kind_Base {
 		);
 	}
 
+	/**
+	 * The owner's "What is guessed" inside a sentence: a first word "The",
+	 * "A" or "An" is written small ("The weight of the pile" → "the weight
+	 * of the pile"); anything else stays as typed (a name keeps its capital).
+	 *
+	 * @param string $what The words as typed.
+	 * @return string
+	 */
+	private static function mid_sentence( $what ) {
+		$what = (string) $what;
+		return 1 === preg_match( '/^(The|An?)\b/', $what ) ? strtolower( $what[0] ) . substr( $what, 1 ) : $what;
+	}
+
 	/** @inheritDoc */
 	public function facts( array $c, array $state, $phase ) {
 		$out    = array();
@@ -499,7 +583,7 @@ class Kind extends Core\Kind_Base {
 				$out[] = sprintf( __( 'Opens %s.', 'fishotel-misc-plugin' ), \FisHotel\Misc\Dates::us( (string) $c['from'] ) );
 			}
 			/* translators: %s: what is guessed */
-			$out[] = sprintf( __( 'Guess %s in milligrams (mg); grams (g) are fine too, with up to 3 decimals.', 'fishotel-misc-plugin' ), '' !== $what ? $what : __( 'the weight', 'fishotel-misc-plugin' ) );
+			$out[] = sprintf( __( 'Guess %s in milligrams (mg); grams (g) are fine too, with up to 3 decimals.', 'fishotel-misc-plugin' ), '' !== $what ? self::mid_sentence( $what ) : __( 'the weight', 'fishotel-misc-plugin' ) );
 			$out[] = __( 'Only your first guess counts.', 'fishotel-misc-plugin' );
 			$out[] = __( 'The closest guess wins; a tie goes to the earlier post.', 'fishotel-misc-plugin' );
 			if ( $closes ) {
@@ -667,9 +751,7 @@ class Kind extends Core\Kind_Base {
 		if ( ! $places['standing'] && ! empty( $r['winners'] ) ) {
 			$html .= '<p class="fhe-record__winner">' . esc_html__( 'Winner:', 'fishotel-misc-plugin' ) . ' <strong>' . Core\Event_Pages::h( implode( ', ', (array) $r['winners'] ) ) . '</strong></p>';
 		}
-		if ( '' !== (string) ( $r['label'] ?? '' ) ) {
-			$html .= '<p class="fhe-record__how">' . esc_html( (string) $r['label'] ) . '</p>';
-		}
+		// The label ("Closest guess") is not printed here: the page's heading says it already.
 		$total = count( $ranked );
 		if ( $total ) {
 			/* translators: %s: how many guesses */
@@ -740,6 +822,13 @@ class Kind extends Core\Kind_Base {
 		return str_replace( array( '[', ']' ), array( "\u{FF3B}", "\u{FF3D}" ), is_scalar( $name ) ? (string) $name : '' );
 	}
 
+	/** @inheritDoc */
+	public function assets() {
+		return array(
+			'admin' => array( 'js/admin.js' ),
+		);
+	}
+
 	/**
 	 * Opening: title and prize, how to enter, the guess rules, the closing
 	 * time, the page link. Result: title and prize, the true weight, the
@@ -762,6 +851,10 @@ class Kind extends Core\Kind_Base {
 			$ranked = array_values( (array) ( $r['ranked'] ?? array() ) );
 			$places = self::places( $r );
 			$truth  = self::truth_of( $proof );
+			$what = trim( (string) ( $c['settings']['what'] ?? '' ) );
+			if ( '' !== $what ) {
+				$lines[] = __( 'What was guessed:', 'fishotel-misc-plugin' ) . ' ' . self::mid_sentence( $what );
+			}
 			if ( null !== $truth ) {
 				$lines[] = __( 'The true weight:', 'fishotel-misc-plugin' ) . ' ' . Reader::mg_text( $truth );
 			}
@@ -788,6 +881,10 @@ class Kind extends Core\Kind_Base {
 			if ( '' !== (string) ( $vc['closes'] ?? '' ) ) {
 				/* translators: %s: the closing time */
 				$lines[] = sprintf( __( 'Closes %s.', 'fishotel-misc-plugin' ), $vc['closes'] );
+			}
+			if ( '' !== (string) ( $vc['announce'] ?? '' ) ) {
+				/* translators: %s: the day, in words */
+				$lines[] = sprintf( __( 'The winner is announced %s.', 'fishotel-misc-plugin' ), (string) $vc['announce'] );
 			}
 		}
 		$lines[] = (string) ( $urls['contest'] ?? '' );

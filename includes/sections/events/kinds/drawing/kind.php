@@ -106,7 +106,7 @@ class Kind extends Core\Kind_Base {
 			'typed_seed'  => array(
 				'label'        => __( 'One seed I type', 'fishotel-misc-plugin' ),
 				'type'         => 'text',
-				'help'         => __( 'Letters, numbers and dashes; up to 200 characters.', 'fishotel-misc-plugin' ),
+				'help'         => __( 'One line of up to 200 characters, for example a lottery result as posted. Not two spaces in a row, a tab or < >, which the Draw Check page reads differently.', 'fishotel-misc-plugin' ),
 				'hidden_until' => self::OWN_SEED,
 			),
 			'seed_how'    => array(
@@ -201,6 +201,19 @@ class Kind extends Core\Kind_Base {
 			$errors[] = sprintf( __( 'The finished seed is %1$d characters long; it may be at most %2$d.', 'fishotel-misc-plugin' ), $len, Seeded::MAX_SEED );
 		}
 
+		if ( 'site' === $from ) {
+			$why = Seeded::site_conflict(
+				array(
+					'seed_from'  => $from,
+					'pieces'     => $pieces_text,
+					'typed_seed' => $typed,
+				)
+			);
+			if ( '' !== $why ) {
+				$errors[] = $why;
+			}
+		}
+
 		$old_seed = (string) ( $old['seed'] ?? '' );
 		$old_from = (string) ( $old['seed_from'] ?? 'site' );
 		$set_at   = (string) ( $old['seed_set_at'] ?? '' );
@@ -248,7 +261,7 @@ class Kind extends Core\Kind_Base {
 
 	/** @inheritDoc */
 	public function entries_help() {
-		return __( 'One name per line, in the order they entered. Two tickets for one person: write "Bob x2" (not "Bob, 2"). The same name on two lines is one person with two tickets. Each person can win only once.', 'fishotel-misc-plugin' );
+		return __( 'One name per line, in the order they entered. Two tickets for one person: write "Bob x2". The old wheel\'s "Bob, 2" means the same and is saved as "Bob x2", the way the Draw Check page reads it. The same name on two lines is one person with two tickets. Each person can win only once.', 'fishotel-misc-plugin' );
 	}
 
 	/**
@@ -383,6 +396,16 @@ class Kind extends Core\Kind_Base {
 					return $refuse( __( 'The list cannot be saved now.', 'fishotel-misc-plugin' ) );
 				}
 				$text = str_replace( array( "\r\n", "\r" ), "\n", (string) ( $input['entries'] ?? '' ) );
+				// The old wheel's "Bob, 2" is saved as "Bob x2", the way the Draw Check page reads it.
+				// A page that read the list without doing so (one opened before this rule) sent its
+				// reading of the list as typed: it gets the sentence to write "Bob x2" instead.
+				$wheel   = Seeded::old_wheel_lines( $text );
+				$browser = json_decode( (string) ( $input['browser_tickets'] ?? '' ), true );
+				if ( ! $wheel['changed'] || ! is_array( $browser ) || $browser !== Seeded::tickets( Seeded::entrants( $text ) ) ) {
+					$text = $wheel['text'];
+				} else {
+					$wheel['changed'] = array();
+				}
 				if ( '' !== trim( $text ) ) {
 					$problems = Seeded::pre_commit_problems( $text, Seeded::entrants( $text ), (int) ( $settings['max_tickets'] ?? 0 ), (string) ( $input['browser_tickets'] ?? '' ) );
 					if ( $problems ) {
@@ -393,9 +416,22 @@ class Kind extends Core\Kind_Base {
 				$in['tickets_json']     = wp_json_encode( Seeded::tickets( Seeded::entrants( $text ) ) );
 				$in['entries_saved_at'] = $at;
 				$in['entries_by']       = $ctx->who;
+				$notice = __( 'The list is saved.', 'fishotel-misc-plugin' );
+				if ( $wheel['changed'] ) {
+					$was = array();
+					foreach ( array_slice( $wheel['changed'], 0, 5 ) as $ch ) {
+						/* translators: 1: line number, 2: the line as typed, 3: as saved */
+						$was[] = sprintf( __( 'line %1$d "%2$s" as "%3$s"', 'fishotel-misc-plugin' ), $ch['line'], $ch['was'], $ch['now'] );
+					}
+					$more = count( $wheel['changed'] ) - count( $was );
+					/* translators: %s: the lines */
+					$notice .= ' ' . sprintf( __( 'Tickets written the old wheel\'s way are saved the way the Draw Check page reads them: %s.', 'fishotel-misc-plugin' ), implode( '; ', $was ) )
+						/* translators: %d: how many more lines */
+						. ( $more > 0 ? ' ' . sprintf( _n( 'And %d more line.', 'And %d more lines.', $more, 'fishotel-misc-plugin' ), $more ) : '' );
+				}
 				return array(
 					'input'  => $in,
-					'notice' => __( 'The list is saved.', 'fishotel-misc-plugin' ),
+					'notice' => $notice,
 				);
 
 			case 'draw':
@@ -639,11 +675,16 @@ class Kind extends Core\Kind_Base {
 		$html .= '<p class="fhe-proof-check" aria-live="polite"></p>';
 		$html .= '<ol class="fhe-record__lines">';
 		foreach ( (array) $r['lines'] as $line ) {
+			// The time is when this line became the winner (the draw, or Pick another), said in words, apart from the reason.
 			$html .= '<li><span class="fhe-record__name">' . Core\Event_Pages::h( (string) ( $line['name'] ?? '' ) ) . '</span>';
-			if ( '' !== trim( (string) ( $line['reason'] ?? '' ) ) ) {
-				$html .= ' <span class="fhe-record__reason">' . esc_html__( 'set aside:', 'fishotel-misc-plugin' ) . ' ' . Core\Event_Pages::h( $line['reason'] ) . '</span>';
+			if ( '' !== (string) ( $line['at'] ?? '' ) ) {
+				/* translators: %s: date and time */
+				$html .= ' <span class="fhe-record__at">(' . esc_html( sprintf( __( 'winner from %s', 'fishotel-misc-plugin' ), (string) $line['at'] ) ) . ')</span>';
 			}
-			$html .= ' <span class="fhe-record__at">' . esc_html( (string) ( $line['at'] ?? '' ) ) . '</span></li>';
+			if ( '' !== trim( (string) ( $line['reason'] ?? '' ) ) ) {
+				$html .= ' — <span class="fhe-record__reason">' . esc_html__( 'set aside:', 'fishotel-misc-plugin' ) . ' ' . Core\Event_Pages::h( $line['reason'] ) . '</span>';
+			}
+			$html .= '</li>';
 		}
 		$html .= '</ol>';
 
@@ -742,6 +783,11 @@ class Kind extends Core\Kind_Base {
 			$src  = $this->source_line( is_array( $c['settings'] ?? null ) ? $c['settings'] : array() );
 			if ( '' !== $src ) {
 				$add[] = $src;
+			}
+			$vc = isset( $view['contest'] ) && is_array( $view['contest'] ) ? $view['contest'] : array();
+			if ( '' !== (string) ( $vc['announce'] ?? '' ) && false === stripos( $text, 'announced' ) ) {
+				/* translators: %s: the day, in words */
+				$add[] = sprintf( __( 'The winner is announced %s.', 'fishotel-misc-plugin' ), (string) $vc['announce'] );
 			}
 			$lines = explode( "\n", $text );
 			$link  = array();

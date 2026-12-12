@@ -35,13 +35,22 @@ section switched off. The list is read on the server by
 
 Every refusal at Save and at Draw runs before anything is written (no commit is
 ever made for a list that cannot be finished): a line that looks like an e-mail
-address (the list is public for good once drawn), a line ending ", 2" or a tab and
+address (the list is public for good once drawn), a line ending in a tab and
 digits ("write two tickets as Bob x2"), more than 5,000 lines or 10,000
 tickets, more tickets for one person than "Most tickets per person", fewer than
 2 people, a browser that reads the list differently, and at Draw also no
 browser reading at all (the script did not run) or a chosen seed source with no
 seed. A refused finish writes nothing and keeps the commit, so the page
 finishes it again.
+
+**The old wheel's "Bob, 2"** means two tickets, as it did there: Save writes such
+a line (a name, a comma, a whole number) as "Bob x2" — what the Draw Check page
+reads — and the notice names each line written that way
+(`Seeded::old_wheel_lines()`; `js/admin.js` `oldWheel()` does the same for the
+read-back and the browser's reading). A page opened before this rule reads such a
+line as one name; when the browser's reading says so, Save is refused with the
+sentence to write "Bob x2", as before. The stored list is always what Draw Check
+reads. Lottery Draw's own reader is not changed.
 
 **After Draw nothing about the drawing can change:** the list, the seed, the
 settings and the kind are locked (core's `Contest_Store::locked()`; `clean()`
@@ -63,7 +72,13 @@ refuses any change), and Draw pressed again never makes a second seed.
     dash* (`Seeded::JOIN_RULE`);
   - one typed seed = one piece with no name;
   - optional "How the seed was made" and a link to the forum post.
-  The radio decides which is used. `seed_set_at` moves whenever the finished
+  The radio decides which is used, and on the screen it follows what is
+  typed (`js/admin.js`). "Let the site make it" with any of the boxes under
+  "Use my own seed" filled in (pieces, typed seed, how line, forum link) is
+  refused at Save (`clean()`) and at Draw (`Seeded::seed_problem()`), with one
+  sentence naming the filled boxes (`Seeded::site_conflict()`), so a record
+  never says "made by the site" beside the owner's own words about the seed.
+  `seed_set_at` moves whenever the finished
   seed changes. A piece the Draw Check page would read differently (a tag, two
   spaces in a row) and a seed over 200 characters are refused.
 
@@ -110,6 +125,18 @@ Run from the plugin root (the module runners run them too):
   `check_finish()` for every list of `lottery-draw/tests/entry-lists.json` and
   6 / 3,000 entrants; the page side. It writes / checks
   `tests/fixtures/payloads.json` (write it again with `FHE_WRITE_FIXTURES=1`).
+- `php includes/sections/events/kinds/drawing/tests/seed-choice-test.php` —
+  through the owner's real screen (`tests/screen.php`: core's handler, the
+  fields as k[...]): the site's seed beside a filled box refused at Save and
+  at Draw; the owner's decisions 2 to 5 and 12 end to end; "Name, 2" saved as
+  "Name x2".
+- `php includes/sections/events/kinds/drawing/tests/smalls-test.php` — the
+  set-aside line (reason apart from "winner from …"), "The winner is
+  announced …" in the opening post, the typed seed's help.
+- `node includes/sections/events/kinds/drawing/tests/screen.test.js` —
+  `js/admin.js` on the REAL screen markup (printed by `tests/screen.php`,
+  read by `tests/html.js`): the seed choice follows the k[...] boxes, "Bob, 2"
+  in the read-back and the browser's reading, most tickets per person.
 - `node includes/sections/events/kinds/drawing/tests/public.test.js` — green for
   a true record (also after Pick another), red naming the difference, the
   check link round-trips through `readLink()`, Copy buttons, 3,000 entrants.
