@@ -17,7 +17,10 @@
  * - The first guess of each person counts (the name in lower case, spaces
  *   collapsed); a later one is read and listed as not counted.
  * - A name that looks like an e-mail address is not read: names are shown
- *   to everyone.
+ *   to everyone. A name is never cut: one over NAME_MAX characters is not
+ *   read, and the "same person" check uses the whole name.
+ * - A letter right before the guess (Pat 1e3) is not read: put a space,
+ *   comma or colon between the name and the number.
  * - In order: the smallest distance to the true value first; a tie goes to
  *   the earlier line (so guesses are pasted in the order they were posted).
  *
@@ -25,8 +28,6 @@
  */
 
 namespace FisHotel\Misc\Sections\Events\Kinds\Closest;
-
-use FisHotel\Misc\Sections\Events\Wheel;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -44,6 +45,11 @@ final class Reader {
 	 * How many characters of a line a sentence repeats.
 	 */
 	const QUOTE_MAX = 60;
+
+	/**
+	 * The longest name kept (a longer one is refused, never cut).
+	 */
+	const NAME_MAX = 60;
 
 	/**
 	 * One line: name, an optional minus that stands apart from the name,
@@ -133,6 +139,9 @@ final class Reader {
 		if ( '' !== (string) $m['neg'] ) {
 			return $fail( 'a guess cannot be below 0', $name );
 		}
+		if ( 1 === preg_match( '/\p{L}$/u', $before ) ) {
+			return $fail( 'a letter touches the guess; put a space between the name and the number', $name );
+		}
 		$got = self::parse( $m['num'], $m['unit'] );
 		if ( '' !== $got['why'] ) {
 			return $fail( $got['why'], $name );
@@ -143,6 +152,9 @@ final class Reader {
 		if ( 1 === preg_match( '/[^\s@]+@[^\s@]+\.[^\s@]+/u', $name ) ) {
 			return $fail( 'the name looks like an e-mail address, and names are shown to everyone; write the forum name instead', '' );
 		}
+		if ( ( function_exists( 'mb_strlen' ) ? mb_strlen( $name, 'UTF-8' ) : strlen( $name ) ) > self::NAME_MAX ) {
+			return $fail( sprintf( 'the name is longer than %d characters; write a shorter name', self::NAME_MAX ), '' );
+		}
 		return array(
 			'name' => $name,
 			'mg'   => $got['mg'],
@@ -152,14 +164,16 @@ final class Reader {
 
 	/**
 	 * The name: the text before the number without trailing commas, colons,
-	 * semicolons and dashes, cleaned like every name on the site.
+	 * semicolons and dashes, cleaned like every name on the site but never
+	 * cut (read_line() refuses one over NAME_MAX).
 	 *
 	 * @param string $before Text before the number.
 	 * @return string
 	 */
 	private static function name_of( $before ) {
 		$t = (string) preg_replace( '/[\s,:;\-\x{2013}\x{2014}]+$/u', '', (string) $before );
-		return Wheel::clean_name( $t );
+		$t = sanitize_text_field( $t );
+		return trim( (string) preg_replace( '/\s+/u', ' ', $t ) );
 	}
 
 	/**

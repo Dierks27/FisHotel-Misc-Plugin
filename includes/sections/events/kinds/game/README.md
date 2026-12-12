@@ -15,7 +15,7 @@ board.
 
 | Field | Type | |
 |---|---|---|
-| `game` | select | One of the site's games (Catalog entries of type game; drawings are not offered). Cannot change once the game has closed for the contest or it has a winner. |
+| `game` | select | One of the site's games (Catalog entries of type game; drawings are not offered). It starts on "Choose the game": there is no default, a contest just switched to this kind has no game, and a Save with none chosen is refused ("Choose the game this contest uses."). Cannot change once the game has closed for the contest or it has a winner. |
 | `how` | text | One line, shown with the winner. Prefilled "Top score, checked against a forum screenshot"; left empty, the prefilled line is used. |
 
 ## The contest's time (the window) — `class-window.php`
@@ -47,15 +47,31 @@ it still shows every round. The window alone decides the contest.
 `boot()` adds `fishotel_events_is_open` (the one filter in
 `Store::is_open()`) and `fishotel_events_game_note`.
 
-- For a slug that a game contest names: once the contest's closing time
+- Only a contest that may close its game counts here
+  (`why_not_closing()`): its event is on the Giveaways page, and it was
+  saved before its closing time (`clean()` writes `settings.saved_at`, UTC,
+  on every Save while the contest is not locked). So a contest of a hidden
+  event, or one given its game (or saved) after its closing time — an event
+  entered mid-run — never closes the live game by itself; "Close the game
+  now" on the contest still does, when the owner presses it.
+- For a slug that such a contest names: once the contest's closing time
   has passed, while it has no result and no `auto_closed_at`, the filter
   answers **closed**. The first time in a request it also runs
   `Contest_Store::run_act( $cid, 'auto_close', [], Ctx::live( 'core' ) )`
   (inside the contest's lock): `Store::close_game( $slug )` (the old way:
   `fhe_closed` and the Games tab's record), then the input gets
   `auto_closed_at` (UTC), `standings` (the window's top 25), `window`
-  (`from`, `to`) and `counts` (players, rounds in the window). Nothing of
+  (`from`, `to`) and `counts` (players, rounds in the window), and
+  `game_closed_at` (the closing time the game's record got). Nothing of
   who was looking is kept.
+- Two contests on one game: while a later contest that may close the game
+  is open (its first day 00:00 up to its closing time, no result) and the
+  game is closed only because an earlier contest closed it (the game's
+  record still has that contest's `game_closed_at`), the filter answers
+  **open**; nothing is written. A Close by hand writes another closing
+  time, so it is respected. When that contest's Start fresh clears the
+  record while the earlier close stood, its input keeps
+  `data.fresh_while_closed` for the same answer.
 - From then on the filter no longer overrides: Reopen / Close on the Games
   tab work as today, and later rounds never count anyway.
 - `auto_close` is refused unless the site runs it (`Ctx::$source`
@@ -72,14 +88,20 @@ it still shows every round. The window alone decides the contest.
 The Games tab's line (`fishotel_events_game_note`) says "Winter Fun,
 contest 3 (Frenzy week) closes this game by itself at 9:00 PM CST on
 01-07-31. Only rounds played from … count for it.", then "Closed by … at
-…; its standings are kept. Reopen and Close work as usual." Nothing once
-the contest has a winner.
+…; its standings are kept. Reopen and Close work as usual." For a contest
+that does not close it: "… does not close this game by itself while its
+event is not on the Giveaways page." / "… does not close this game by
+itself: it was not saved before its closing time. To close the game and
+keep its standings, press "Close the game now" on that contest." While a
+later contest takes scores again: "An earlier contest closed this game; it
+takes scores again for … until …, then closes by itself." Nothing once the
+contest has a winner. The field's help on the contest says the same rules.
 
 ## Buttons (`actions()`)
 
 | When | Button | Fields | Question asked first |
 |---|---|---|---|
-| Not open yet / open, with rounds from before the first day | Start fresh (clear the scores from before the contest) | | "Clear N scores from before the contest? They are kept in the archive." — while open with rounds of the contest too: "Clear all N scores of the game, including M played since the contest opened? They are kept in the archive." |
+| Not open yet / open, with rounds from before the first day and none yet inside the contest's time | Start fresh (clear the scores from before the contest) | | "Clear N scores from before the contest? They are kept in the archive." |
 | Closed, the game not yet closed for it (nobody asked since the time) | Close the game now and keep its standings (main) | | "The contest's closing time has passed. Close the game now and keep the standings of the contest's rounds?" |
 | Closed, standings kept | Confirm the winner (main) | `pick` (radio over the kept standings, the top ticked), `reason` | "Record the line you picked as the winner? A recorded result is kept for good and shown at once." |
 | Winner recorded, someone left | Pick another winner | `reason` | "Set the winner aside and make the next line of the standings the winner? Both stay on the record for good." |
@@ -87,8 +109,10 @@ the contest has a winner.
 `act()` checks everything again, whatever was posted:
 
 - `start_fresh`: only before the closing time, with no result and the game
-  not closed for the contest, and only when rounds from before the first
-  day exist. `Store::start_over_game()` archives the standings, then
+  not closed for the contest, only when rounds from before the first day
+  exist, and only before the first round inside the contest's time (those
+  rounds count; a press after one is refused: "Start fresh is only for
+  before the first round of the contest: …"). `Store::start_over_game()` archives the standings, then
   clears every round of the game (its older slugs too). The input keeps
   `data.fresh_at` and `data.fresh_cleared`.
 - `close_now`: the owner's way to do the same as `auto_close` when nobody
@@ -117,7 +141,7 @@ the contest has a winner.
 - `forum_text( 'opening' )`: title and prize, how to enter, the Play link,
   the closing rule, the page link. `forum_text( 'result' )`: the winner
   with the score, anyone set aside and why, the top five, the window, the
-  how line, the page link. Never who pressed.
+  how line, the page link. Never who pressed. In every forum text a name's square brackets are written as their full-width look-alikes (［ ］), so a name never carries forum code.
 
 Public proof keys: `method`, `game`, `how`, `window_from`, `window_to`,
 `top`. The standings rows carry name, score and time only — never an
@@ -137,4 +161,9 @@ confirm (the top with no reason, another line only with a reason that
 shows on the record, once); pick another = the next; the public view and
 forum text (names, scores and times only); Start fresh archives; 6 and
 3,000 players; stand-down (no filter with the old plugin loaded, both
-filters without it).
+filters without it). `tests/guard-test.php`: no default game; a contest
+saved after its closing time (the owner's Save, past dates) and a contest
+of a hidden event never close the live game; two contests on one game (the
+second takes scores again, a Close by hand respected); Start fresh only
+before the first round inside the contest's time; no forum code from a
+name.

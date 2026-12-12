@@ -13,6 +13,15 @@
  *     contest's input (auto_close, from core only, inside the contest's
  *     lock). From then on the filter no longer overrides, so Reopen /
  *     Close on the Games tab work as today.
+ *   - It does so only for a contest of a public event that was saved
+ *     before its closing time (settings `saved_at`, written by clean() on
+ *     every Save), with a game the owner chose (no default). Any other
+ *     contest leaves the live game alone; the owner can still press
+ *     "Close the game now".
+ *   - When an earlier contest closed the game and a later contest on the
+ *     same game is open now, the game takes scores again for it (the
+ *     answer only; nothing is written), unless the owner closed the game
+ *     by hand since (the game's record then has another closing time).
  *   - The owner confirms a line of those standings against the forum
  *     screenshot; another line than the top needs a reason, which shows on
  *     the record. Pick another winner takes the next line.
@@ -119,14 +128,13 @@ class Kind extends Core\Kind_Base {
 
 	/** @inheritDoc */
 	public function fields() {
-		$games = self::games();
 		return array(
 			'game' => array(
 				'label'   => __( 'Which game', 'fishotel-misc-plugin' ),
 				'type'    => 'select',
-				'options' => $games,
-				'default' => $games ? (string) array_keys( $games )[0] : '',
-				'help'    => __( 'Only rounds played from the first day of the contest up to its closing time count. The game closes by itself at the closing time.', 'fishotel-misc-plugin' ),
+				'options' => array( '' => __( 'Choose the game', 'fishotel-misc-plugin' ) ) + self::games(),
+				'default' => '',
+				'help'    => __( 'Only rounds played from the first day of the contest up to its closing time count. The game closes by itself at the closing time, but only when the event is on the Giveaways page and this contest was saved before its closing time; otherwise press "Close the game now" on this contest. When a later contest uses the same game, the game takes scores again while that contest is open.', 'fishotel-misc-plugin' ),
 			),
 			'how'  => array(
 				'label'   => __( 'How the winner is checked', 'fishotel-misc-plugin' ),
@@ -144,10 +152,15 @@ class Kind extends Core\Kind_Base {
 		$was    = (string) ( $old['game'] ?? '' );
 		if ( array_key_exists( 'game', $posted ) ) {
 			$game = is_scalar( $posted['game'] ) ? trim( (string) $posted['game'] ) : '';
+			if ( '' === $game ) {
+				$errors[] = __( 'Choose the game this contest uses.', 'fishotel-misc-plugin' );
+				$game     = $was;
+			}
 		} else {
-			$game = '' !== $was ? $was : ( $games ? (string) array_keys( $games )[0] : '' );
+			// No default: a contest just switched to this kind has no game until the owner picks one.
+			$game = $was;
 		}
-		if ( ! isset( $games[ $game ] ) ) {
+		if ( '' !== $game && ! isset( $games[ $game ] ) ) {
 			$errors[] = __( 'Choose one of the site\'s games.', 'fishotel-misc-plugin' );
 			$game     = isset( $games[ $was ] ) ? $was : '';
 		}
@@ -160,11 +173,18 @@ class Kind extends Core\Kind_Base {
 		} else {
 			$how = (string) ( $old['how'] ?? '' );
 		}
+		$settings = array(
+			'game' => $game,
+			'how'  => '' !== $how ? $how : self::HOW_DEFAULT,
+		);
+		// When it was last saved (UTC): a contest saved after its closing time never closes the game by itself.
+		if ( ! $locked ) {
+			$settings['saved_at'] = Clock::utc( Clock::now() );
+		} elseif ( isset( $old['saved_at'] ) ) {
+			$settings['saved_at'] = (string) $old['saved_at'];
+		}
 		return array(
-			'settings' => array(
-				'game' => $game,
-				'how'  => '' !== $how ? $how : self::HOW_DEFAULT,
-			),
+			'settings' => $settings,
 			'errors'   => $errors,
 		);
 	}
@@ -196,9 +216,10 @@ class Kind extends Core\Kind_Base {
 	 * @param string $slug Slug.
 	 * @return array[]
 	 */
-	private static function claims( $slug ) {
-		$out = array();
-		foreach ( Contest_Store::defs()['contests'] as $c ) {
+	private static function claims( $slug, $defs = null ) {
+		$out  = array();
+		$defs = is_array( $defs ) ? $defs : Contest_Store::defs();
+		foreach ( (array) ( $defs['contests'] ?? array() ) as $c ) {
 			if ( is_array( $c ) && 'game' === (string) ( $c['kind'] ?? '' ) && '' !== (string) ( $c['id'] ?? '' ) && (string) $slug === self::game_of( $c ) ) {
 				$out[] = $c;
 			}
@@ -207,11 +228,100 @@ class Kind extends Core\Kind_Base {
 	}
 
 	/**
+	 * Why a contest does not close its game by itself ('' when it does):
+	 * 'hidden' (its event is not on the Giveaways page) or 'late' (it was
+	 * not saved before its closing time, so the game was chosen or the
+	 * closing time set after the time had passed).
+	 *
+	 * @param array $c    The contest.
+	 * @param array $defs The defs.
+	 * @return string
+	 */
+	private static function why_not_closing( array $c, array $defs ) {
+		$eid = (string) ( $c['event'] ?? '' );
+		if ( empty( $defs['events'][ $eid ]['public'] ) ) {
+			return 'hidden';
+		}
+		$closes = Clock::at( (string) ( $c['closes_at'] ?? '' ) );
+		$saved  = Clock::from_utc( (string) ( is_array( $c['settings'] ?? null ) ? ( $c['settings']['saved_at'] ?? '' ) : '' ) );
+		if ( ! $closes || ! $saved || $saved >= $closes ) {
+			return 'late';
+		}
+		return '';
+	}
+
+	/**
+	 * Whether the game's closed state is the one an earlier contest's close
+	 * left (the game's record still has that closing time), so a later
+	 * contest may take scores again. A Close by hand writes another
+	 * closing time, and is then respected.
+	 *
+	 * @param string $slug   Slug.
+	 * @param array  $claims The contests on the game.
+	 * @param array  $c      The contest that is open now.
+	 * @param array  $in     Its input (null / array).
+	 * @return bool
+	 */
+	private static function closed_by_a_contest( $slug, array $claims, array $c, $in ) {
+		$rec = Store::record( $slug );
+		if ( null === $rec ) {
+			// The scores were cleared by this contest's Start fresh while an earlier contest's close stood.
+			return is_array( $in ) && ! empty( $in['data']['fresh_while_closed'] );
+		}
+		$at = (string) ( $rec['closed_at'] ?? '' );
+		foreach ( $claims as $y ) {
+			if ( (string) $y['id'] === (string) $c['id'] ) {
+				continue;
+			}
+			$yin = Contest_Store::read( Contest_Store::IN . (string) $y['id'] );
+			if ( is_array( $yin ) && ! empty( $yin['auto_closed_at'] ) && '' !== $at && (string) ( $yin['game_closed_at'] ?? '' ) === $at ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * The contest on this game that is open now and takes scores again
+	 * after an earlier contest closed the game (null when there is none).
+	 *
+	 * @param string             $slug   Slug.
+	 * @param array              $claims The contests on the game.
+	 * @param array              $defs   The defs.
+	 * @param \DateTimeImmutable $now    Now.
+	 * @return array|null
+	 */
+	private static function open_again_for( $slug, array $claims, array $defs, \DateTimeImmutable $now ) {
+		$t = Window::table_time( $now );
+		foreach ( $claims as $c ) {
+			$b = Window::bounds( $c );
+			if ( ! $b || $t < $b['from'] || $t >= $b['to'] || '' !== self::why_not_closing( $c, $defs ) ) {
+				continue;
+			}
+			$cid = (string) $c['id'];
+			if ( Contest_Store::exists( Contest_Store::RECORD . $cid ) ) {
+				continue;
+			}
+			$in = Contest_Store::read( Contest_Store::IN . $cid );
+			if ( is_array( $in ) && ! empty( $in['auto_closed_at'] ) ) {
+				continue;
+			}
+			if ( self::closed_by_a_contest( $slug, $claims, $c, $in ) ) {
+				return $c;
+			}
+		}
+		return null;
+	}
+
+	/**
 	 * Store::is_open()'s filter. For a game a contest claims, once the
 	 * contest's closing time has passed and the game has not been closed
 	 * for it, the answer is closed; the first time in a request it also
 	 * closes the game for the contest (auto_close, through core, in the
-	 * lock). Otherwise the answer is left as it was.
+	 * lock). Only a contest of a public event, saved before its closing
+	 * time, does this (why_not_closing()). While a later contest on the
+	 * game is open and the game is closed only because an earlier contest
+	 * closed it, the answer is open. Otherwise the answer is left as it was.
 	 *
 	 * @param bool   $open Whether the game takes scores.
 	 * @param string $slug Slug.
@@ -223,11 +333,16 @@ class Kind extends Core\Kind_Base {
 		}
 		$closed = false;
 		try {
+			$defs   = Contest_Store::defs();
+			$claims = self::claims( $slug, $defs );
+			if ( ! $claims ) {
+				return $open;
+			}
 			$now = Clock::now();
-			foreach ( self::claims( $slug ) as $c ) {
+			foreach ( $claims as $c ) {
 				$closes = Clock::at( (string) ( $c['closes_at'] ?? '' ) );
 				$cid    = (string) $c['id'];
-				if ( ! $closes || $now < $closes || Contest_Store::exists( Contest_Store::RECORD . $cid ) ) {
+				if ( ! $closes || $now < $closes || '' !== self::why_not_closing( $c, $defs ) || Contest_Store::exists( Contest_Store::RECORD . $cid ) ) {
 					continue;
 				}
 				$in = Contest_Store::read( Contest_Store::IN . $cid );
@@ -246,6 +361,9 @@ class Kind extends Core\Kind_Base {
 					$this->busy = false;
 				}
 			}
+			if ( ! $closed && ! $open && null !== self::open_again_for( $slug, $claims, $defs, $now ) ) {
+				return true;
+			}
 		} catch ( \Throwable $e ) {
 			// A failed close never takes the game page down; the next request tries again.
 			return $closed ? false : $open;
@@ -261,8 +379,11 @@ class Kind extends Core\Kind_Base {
 	 * @return string
 	 */
 	public function game_note( $note, $slug ) {
-		$lines = array();
-		foreach ( self::claims( (string) $slug ) as $c ) {
+		$lines  = array();
+		$defs   = Contest_Store::defs();
+		$claims = self::claims( (string) $slug, $defs );
+		$again  = $claims ? self::open_again_for( (string) $slug, $claims, $defs, Clock::now() ) : null;
+		foreach ( $claims as $c ) {
 			$cid = (string) $c['id'];
 			if ( Contest_Store::exists( Contest_Store::RECORD . $cid ) ) {
 				continue;
@@ -277,9 +398,19 @@ class Kind extends Core\Kind_Base {
 			$in   = Contest_Store::read( Contest_Store::IN . $cid );
 			$b    = Window::bounds( $c );
 			$from = $b && Window::EVER !== $b['from'] ? Window::shown( $b['from'] ) : '';
+			$why  = self::why_not_closing( $c, $defs );
 			if ( is_array( $in ) && ! empty( $in['auto_closed_at'] ) ) {
 				/* translators: 1: who, 2: '9:00 PM CST on 01-07-31' */
 				$lines[] = sprintf( __( 'Closed by %1$s at %2$s; its standings are kept. Reopen and Close work as usual.', 'fishotel-misc-plugin' ), $who, self::when_words( $closes ) );
+			} elseif ( 'hidden' === $why ) {
+				/* translators: %s: who */
+				$lines[] = sprintf( __( '%s does not close this game by itself while its event is not on the Giveaways page.', 'fishotel-misc-plugin' ), $who );
+			} elseif ( 'late' === $why ) {
+				/* translators: %s: who */
+				$lines[] = sprintf( __( '%s does not close this game by itself: it was not saved before its closing time. To close the game and keep its standings, press "Close the game now" on that contest.', 'fishotel-misc-plugin' ), $who );
+			} elseif ( $again && (string) $again['id'] === $cid ) {
+				/* translators: 1: who, 2: '9:00 PM CST on 01-07-31' */
+				$lines[] = sprintf( __( 'An earlier contest closed this game; it takes scores again for %1$s until %2$s, then closes by itself.', 'fishotel-misc-plugin' ), $who, self::when_words( $closes ) );
 			} elseif ( Clock::now() < $closes ) {
 				/* translators: 1: who, 2: '9:00 PM CST on 01-07-31' */
 				$line = sprintf( __( '%1$s closes this game by itself at %2$s.', 'fishotel-misc-plugin' ), $who, self::when_words( $closes ) );
@@ -294,6 +425,49 @@ class Kind extends Core\Kind_Base {
 			}
 		}
 		return trim( trim( (string) $note ) . ' ' . implode( ' ', $lines ) );
+	}
+
+	/**
+	 * One sentence for the owner's contest screen about this contest and
+	 * the live game ('' when there is nothing to say). Core prints it when
+	 * it calls this method (see the kind's README); the Games tab's line
+	 * says the same.
+	 *
+	 * @param array $c     The contest.
+	 * @param array $state Contest_Store::state().
+	 * @return string
+	 */
+	public function owner_note( array $c, array $state ) {
+		$in = is_array( $state['input'] ?? null ) ? $state['input'] : array();
+		if ( ! empty( $state['record'] ) || ! empty( $in['auto_closed_at'] ) ) {
+			return '';
+		}
+		$game = self::game_of( $c );
+		if ( '' === $game ) {
+			return __( 'No game is chosen yet: pick it under "Which game" and press Save. Until then this contest does not touch any game.', 'fishotel-misc-plugin' );
+		}
+		$defs = Contest_Store::defs();
+		$why  = self::why_not_closing( $c, $defs );
+		if ( 'hidden' === $why ) {
+			return __( 'This contest does not close the game by itself while the event is not on the Giveaways page. After its closing time, press "Close the game now" to close the game and keep the standings.', 'fishotel-misc-plugin' );
+		}
+		if ( 'late' === $why ) {
+			return __( 'This contest was not saved before its closing time, so it does not close the game by itself. Press "Close the game now" to close the game and keep the standings.', 'fishotel-misc-plugin' );
+		}
+		$phase = (string) ( $state['phase'] ?? '' );
+		$b     = Window::bounds( $c );
+		if ( $b && in_array( $phase, array( 'upcoming', 'open' ), true ) && ! Store::is_open( $game ) ) {
+			$from = Window::EVER !== $b['from'] ? Window::shown( $b['from'] ) : '';
+			if ( self::closed_by_a_contest( $game, self::claims( $game, $defs ), $c, $in ) ) {
+				/* translators: %s: the first time counted */
+				return sprintf( __( 'An earlier contest closed the game; it takes scores again by itself for this contest from %s.', 'fishotel-misc-plugin' ), $from );
+			}
+			return '' !== $from
+				/* translators: %s: the first time counted */
+				? sprintf( __( 'The game does not take scores right now. Reopen it on the Games and drawings tab before %s, or nobody can play the rounds of this contest.', 'fishotel-misc-plugin' ), $from )
+				: __( 'The game does not take scores right now. Reopen it on the Games and drawings tab, or nobody can play the rounds of this contest.', 'fishotel-misc-plugin' );
+		}
+		return '';
 	}
 
 	/** @inheritDoc */
@@ -357,15 +531,10 @@ class Kind extends Core\Kind_Base {
 		if ( in_array( $phase, array( 'upcoming', 'open' ), true ) && empty( $in['auto_closed_at'] ) && '' !== $game ) {
 			$b      = Window::bounds( $c );
 			$before = $b ? Window::before_count( $game, $b['from'] ) : 0;
-			if ( $before > 0 ) {
-				$since = max( 0, Window::all_count( $game ) - $before );
-				if ( $since > 0 ) {
-					/* translators: 1: all the scores, 2: the scores of the contest */
-					$ask = sprintf( __( 'Clear all %1$s scores of the game, including %2$s played since the contest opened? They are kept in the archive.', 'fishotel-misc-plugin' ), number_format( $before + $since ), number_format( $since ) );
-				} else {
-					/* translators: %s: how many */
-					$ask = sprintf( _n( 'Clear %s score from before the contest? It is kept in the archive.', 'Clear %s scores from before the contest? They are kept in the archive.', $before, 'fishotel-misc-plugin' ), number_format( $before ) );
-				}
+			// Only before the first round inside the contest's time: those rounds count and are never cleared.
+			if ( $before > 0 && 0 === Window::rounds( $game, $b['from'], $b['to'] ) ) {
+				/* translators: %s: how many */
+				$ask   = sprintf( _n( 'Clear %s score from before the contest? It is kept in the archive.', 'Clear %s scores from before the contest? They are kept in the archive.', $before, 'fishotel-misc-plugin' ), number_format( $before ) );
 				$out[] = array(
 					'do'      => 'start_fresh',
 					'label'   => __( 'Start fresh (clear the scores from before the contest)', 'fishotel-misc-plugin' ),
@@ -436,8 +605,10 @@ class Kind extends Core\Kind_Base {
 					return array( 'error' => __( 'The contest has not closed yet.', 'fishotel-misc-plugin' ) );
 				}
 				Store::close_game( $game );
+				$rec                  = Store::record( $game );
 				$all                  = Window::standings( $game, $b['from'], $b['to'], 0 );
 				$in['auto_closed_at'] = $at;
+				$in['game_closed_at'] = is_array( $rec ) ? (string) ( $rec['closed_at'] ?? '' ) : '';
 				$in['standings']      = array_slice( $all, 0, Window::TOP );
 				$in['window']         = $b;
 				$in['counts']         = array(
@@ -457,11 +628,23 @@ class Kind extends Core\Kind_Base {
 				if ( ! $b || Window::before_count( $game, $b['from'] ) < 1 ) {
 					return array( 'error' => __( 'There are no scores from before the contest to clear.', 'fishotel-misc-plugin' ) );
 				}
+				$inside = Window::rounds( $game, $b['from'], $b['to'] );
+				if ( $inside > 0 ) {
+					/* translators: %s: how many rounds */
+					return array( 'error' => sprintf( _n( 'Start fresh is only for before the first round of the contest: %s round was already played inside the contest\'s time, and it counts. Nothing was cleared.', 'Start fresh is only for before the first round of the contest: %s rounds were already played inside the contest\'s time, and they count. Nothing was cleared.', $inside, 'fishotel-misc-plugin' ), number_format( $inside ) ) );
+				}
+				$claims  = self::claims( $game );
+				$shut    = (array) get_option( 'fhe_closed', array() ); // The stored state, not the filtered answer (no close inside this lock).
+				$held    = ! empty( $shut[ $game ] ) && self::closed_by_a_contest( $game, $claims, $c, $in );
 				$cleared = Window::all_count( $game );
 				Store::start_over_game( $game );
 				$data                  = is_array( $in['data'] ?? null ) ? $in['data'] : array();
 				$data['fresh_at']      = $at;
 				$data['fresh_cleared'] = $cleared;
+				if ( $held ) {
+					// An earlier contest's close stood; clearing its record must not keep this contest's days closed.
+					$data['fresh_while_closed'] = true;
+				}
 				$in['data']            = $data;
 				return array(
 					'input'  => $in,
@@ -671,6 +854,17 @@ class Kind extends Core\Kind_Base {
 		return substr( $html, 0, -6 ) . $extra . '</div>';
 	}
 
+	/**
+	 * A player's name for the forum text: square brackets become their
+	 * full-width look-alikes, so a typed name never carries forum code.
+	 *
+	 * @param mixed $name Name.
+	 * @return string
+	 */
+	private static function forum_name( $name ) {
+		return str_replace( array( '[', ']' ), array( "\u{FF3B}", "\u{FF3D}" ), is_scalar( $name ) ? (string) $name : '' );
+	}
+
 	/** @inheritDoc */
 	public function label_for( array $record ) {
 		return __( 'Top score, confirmed by the shop', 'fishotel-misc-plugin' );
@@ -710,12 +904,12 @@ class Kind extends Core\Kind_Base {
 		}
 		foreach ( (array) ( $r['winners'] ?? array() ) as $w ) {
 			$note    = $notes[ (string) $w ] ?? '';
-			$lines[] = __( 'Winner:', 'fishotel-misc-plugin' ) . ' ' . $w . ( '' !== $note ? ' (' . $note . ')' : '' );
+			$lines[] = __( 'Winner:', 'fishotel-misc-plugin' ) . ' ' . self::forum_name( $w ) . ( '' !== $note ? ' (' . $note . ')' : '' );
 		}
 		foreach ( (array) ( $r['lines'] ?? array() ) as $l ) {
 			if ( is_array( $l ) && '' !== trim( (string) ( $l['reason'] ?? '' ) ) ) {
 				/* translators: 1: a name, 2: the reason */
-				$lines[] = sprintf( __( 'Set aside: %1$s (%2$s)', 'fishotel-misc-plugin' ), (string) $l['name'], (string) $l['reason'] );
+				$lines[] = sprintf( __( 'Set aside: %1$s (%2$s)', 'fishotel-misc-plugin' ), self::forum_name( $l['name'] ), (string) $l['reason'] );
 			}
 		}
 		$proof = is_array( $r['proof'] ?? null ) ? $r['proof'] : array();
@@ -724,7 +918,7 @@ class Kind extends Core\Kind_Base {
 			$lines[] = __( 'Top 5:', 'fishotel-misc-plugin' );
 			foreach ( $top as $i => $row ) {
 				if ( is_array( $row ) ) {
-					$lines[] = ( $i + 1 ) . '. ' . (string) ( $row['name'] ?? '' ) . ' — ' . self::points( $row['score'] ?? 0 );
+					$lines[] = ( $i + 1 ) . '. ' . self::forum_name( $row['name'] ?? '' ) . ' — ' . self::points( $row['score'] ?? 0 );
 				}
 			}
 		}

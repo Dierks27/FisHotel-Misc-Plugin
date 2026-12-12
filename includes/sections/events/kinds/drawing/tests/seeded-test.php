@@ -52,11 +52,13 @@ check( 'bare strings are pieces too', 'a-b' === Seeded::join_pieces( array( 'a '
 check( 'one piece is itself', 'ONLY1' === Seeded::join_pieces( array( array( 'from' => '', 'gave' => 'ONLY1' ) ) ) );
 check( 'the order is the order entered (never sorted)', 'Z-A' === Seeded::join_pieces( array( array( 'from' => 'b', 'gave' => 'Z' ), array( 'from' => 'a', 'gave' => 'A' ) ) ) );
 check( 'the rule is stated in words for the record', false !== strpos( Seeded::JOIN_RULE, 'dash' ) && false !== strpos( Seeded::JOIN_RULE, 'order' ) );
-$fh_p = Seeded::read_pieces( "GobyGal | K7Q2\n\n  SumpThing|88 \nzebra 4\nReefRat | a|b" );
-check( 'the pieces box: "who | what" per row, a row without | is a piece with no name, blank rows skipped, only the first | splits', array( array( 'from' => 'GobyGal', 'gave' => 'K7Q2' ), array( 'from' => 'SumpThing', 'gave' => '88' ), array( 'from' => '', 'gave' => 'zebra 4' ), array( 'from' => 'ReefRat', 'gave' => 'a|b' ) ) === $fh_p['pieces'], json_encode( $fh_p ) );
+$fh_p = Seeded::read_pieces( "GobyGal | K7Q2\n\n  SumpThing|88 \n| zebra 4\nReefRat | a|b" );
+check( 'the pieces box: "who | what" per row, "| what" is a piece with no name, blank rows skipped, only the first | splits', array( array( 'from' => 'GobyGal', 'gave' => 'K7Q2' ), array( 'from' => 'SumpThing', 'gave' => '88' ), array( 'from' => '', 'gave' => 'zebra 4' ), array( 'from' => 'ReefRat', 'gave' => 'a|b' ) ) === $fh_p['pieces'] && array() === $fh_p['problems'], json_encode( $fh_p ) );
+$fh_p = Seeded::read_pieces( "GobyGal | K7Q2\nzebra 4" );
+check( 'a row without | is refused, naming the row and showing how to write it', array( array( 'from' => 'GobyGal', 'gave' => 'K7Q2' ) ) === $fh_p['pieces'] && 1 === count( $fh_p['problems'] ) && false !== strpos( $fh_p['problems'][0], 'Row 2' ) && false !== strpos( $fh_p['problems'][0], 'GobyGal | K7Q2' ), json_encode( $fh_p ) );
 $fh_p = Seeded::read_pieces( "GobyGal |\nSumpThing | 88" );
 check( 'an empty piece is refused, naming its row', array() !== $fh_p['problems'] && false !== strpos( $fh_p['problems'][0], 'Row 1' ), json_encode( $fh_p ) );
-check( 'pieces_text() writes them back as the box shows them', "GobyGal | K7Q2\nzebra" === Seeded::pieces_text( array( array( 'from' => 'GobyGal', 'gave' => 'K7Q2' ), array( 'from' => '', 'gave' => 'zebra' ) ) ) );
+check( 'pieces_text() writes them back as the box shows them ("| what" for a piece with no name)', "GobyGal | K7Q2\n| zebra" === Seeded::pieces_text( array( array( 'from' => 'GobyGal', 'gave' => 'K7Q2' ), array( 'from' => '', 'gave' => 'zebra' ) ) ) );
 
 echo "3. Tickets\n";
 check( 'names repeated by their tickets, in order', array( 'Ann', 'Bob', 'Bob', 'Cy' ) === Seeded::tickets( array( array( 'name' => 'Ann', 'want' => 1 ), array( 'name' => 'Bob', 'want' => 2 ), array( 'name' => 'Cy', 'want' => 1 ), array( 'name' => 'Dee', 'want' => 0 ) ) ) );

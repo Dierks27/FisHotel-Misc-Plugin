@@ -279,10 +279,11 @@ class Kind extends Core\Kind_Base {
 		$read  = Reader::read( $text, 'mg' );
 		$saved = self::shown_utc( $state['input']['data']['guesses_saved_at'] ?? '' );
 		if ( ! self::has_truth( $state ) && in_array( $phase, array( 'upcoming', 'open', 'closed' ), true ) ) {
-			$help = $this->entries_help();
+			// The rules are printed once, above the box (entries_help()); here only how the saved list was read.
+			$help = '';
 			if ( '' !== $saved ) {
 				/* translators: %s: when the guesses were saved */
-				$help .= ' ' . sprintf( __( 'Saved %s:', 'fishotel-misc-plugin' ), $saved ) . ' ' . self::reading_words( $read );
+				$help = sprintf( __( 'Saved %s:', 'fishotel-misc-plugin' ), $saved ) . ' ' . self::reading_words( $read );
 			}
 			$out[] = array(
 				'do'     => 'save_entries',
@@ -313,7 +314,7 @@ class Kind extends Core\Kind_Base {
 						'help'  => $help,
 					),
 				),
-				'confirm' => __( 'Record the true weight you typed and the closest guess? This is kept for good and shown at once.', 'fishotel-misc-plugin' ),
+				'confirm' => __( 'Record the true weight "{truth}" and the closest guess? This is kept for good and shown at once.', 'fishotel-misc-plugin' ),
 				'primary' => true,
 			);
 		}
@@ -729,6 +730,17 @@ class Kind extends Core\Kind_Base {
 	}
 
 	/**
+	 * A name for the forum text: square brackets become their full-width
+	 * look-alikes, so a pasted name never carries forum code.
+	 *
+	 * @param mixed $name Name.
+	 * @return string
+	 */
+	public static function forum_name( $name ) {
+		return str_replace( array( '[', ']' ), array( "\u{FF3B}", "\u{FF3D}" ), is_scalar( $name ) ? (string) $name : '' );
+	}
+
+	/**
 	 * Opening: title and prize, how to enter, the guess rules, the closing
 	 * time, the page link. Result: title and prize, the true weight, the
 	 * winner with the guess and the distance, the closest five, the link.
@@ -755,16 +767,16 @@ class Kind extends Core\Kind_Base {
 			}
 			foreach ( array_keys( $places['standing'] ) as $i ) {
 				$note    = (string) ( $ranked[ $i ]['note'] ?? '' );
-				$lines[] = __( 'Winner:', 'fishotel-misc-plugin' ) . ' ' . (string) $ranked[ $i ]['name'] . ( '' !== $note ? ' — ' . __( 'guessed', 'fishotel-misc-plugin' ) . ' ' . $note : '' );
+				$lines[] = __( 'Winner:', 'fishotel-misc-plugin' ) . ' ' . self::forum_name( $ranked[ $i ]['name'] ) . ( '' !== $note ? ' — ' . __( 'guessed', 'fishotel-misc-plugin' ) . ' ' . $note : '' );
 			}
 			if ( ! $places['standing'] && ! empty( $r['winners'] ) ) {
-				$lines[] = __( 'Winner:', 'fishotel-misc-plugin' ) . ' ' . implode( ', ', (array) $r['winners'] );
+				$lines[] = __( 'Winner:', 'fishotel-misc-plugin' ) . ' ' . implode( ', ', array_map( array( __CLASS__, 'forum_name' ), (array) $r['winners'] ) );
 			}
 			if ( $ranked ) {
 				$lines[] = __( 'The closest guesses:', 'fishotel-misc-plugin' );
 				foreach ( array_slice( $ranked, 0, 5 ) as $i => $row ) {
 					$note    = (string) ( $row['note'] ?? '' );
-					$lines[] = ( $i + 1 ) . '. ' . (string) ( $row['name'] ?? '' ) . ( '' !== $note ? ' — ' . $note : '' ) . ( isset( $places['aside'][ $i ] ) ? ' (' . __( 'set aside', 'fishotel-misc-plugin' ) . ')' : '' );
+					$lines[] = ( $i + 1 ) . '. ' . self::forum_name( $row['name'] ?? '' ) . ( '' !== $note ? ' — ' . $note : '' ) . ( isset( $places['aside'][ $i ] ) ? ' (' . __( 'set aside', 'fishotel-misc-plugin' ) . ')' : '' );
 				}
 			}
 		} else {

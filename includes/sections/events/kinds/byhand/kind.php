@@ -44,6 +44,11 @@ class Kind extends Core\Kind_Base {
 	 */
 	const REASON_MAX = 200;
 
+	/**
+	 * The longest name kept: a longer one is refused, never cut.
+	 */
+	const NAME_MAX = 60;
+
 	/** @inheritDoc */
 	public function id() {
 		return 'byhand';
@@ -123,8 +128,9 @@ class Kind extends Core\Kind_Base {
 	public function actions( array $c, array $state, Core\Ctx $ctx ) {
 		$phase  = (string) ( $state['phase'] ?? '' );
 		$winner = array(
-			'label' => __( 'Winner\'s name (as on the forum)', 'fishotel-misc-plugin' ),
-			'type'  => 'text',
+			'label'     => __( 'Winner\'s name (as on the forum)', 'fishotel-misc-plugin' ),
+			'type'      => 'text',
+			'maxlength' => self::NAME_MAX, // For the screen's box, once core prints it (a longer name is refused in act() anyway).
 		);
 		if ( empty( $state['record'] ) && in_array( $phase, array( 'open', 'closed' ), true ) ) {
 			$kept = __( 'Record "{winner}" as the winner? A recorded result is kept for good.', 'fishotel-misc-plugin' );
@@ -175,9 +181,12 @@ class Kind extends Core\Kind_Base {
 				if ( ! in_array( $phase, array( 'open', 'closed' ), true ) ) {
 					return array( 'error' => __( 'The contest has not started yet, so there is no winner to record.', 'fishotel-misc-plugin' ) );
 				}
-				$name = Wheel::clean_name( $input['winner'] ?? '' );
+				$name = self::name_of( $input['winner'] ?? '' );
 				if ( '' === $name ) {
 					return array( 'error' => __( 'Type the winner\'s name.', 'fishotel-misc-plugin' ) );
+				}
+				if ( self::too_long( $name ) ) {
+					return array( 'error' => self::too_long_words() );
 				}
 				$settings = is_array( $c['settings'] ?? null ) ? $c['settings'] : array();
 				$proof    = array(
@@ -215,9 +224,12 @@ class Kind extends Core\Kind_Base {
 				if ( '' === $reason ) {
 					return array( 'error' => __( 'Say why another winner is picked.', 'fishotel-misc-plugin' ) );
 				}
-				$name = Wheel::clean_name( $input['winner'] ?? '' );
+				$name = self::name_of( $input['winner'] ?? '' );
 				if ( '' === $name ) {
 					return array( 'error' => __( 'Type the name of the next winner.', 'fishotel-misc-plugin' ) );
+				}
+				if ( self::too_long( $name ) ) {
+					return array( 'error' => self::too_long_words() );
 				}
 				$standing = Record::current_winners( $state['record'] );
 				foreach ( $standing as $w ) {
@@ -236,6 +248,49 @@ class Kind extends Core\Kind_Base {
 				);
 		}
 		return array( 'error' => __( 'This contest cannot do that.', 'fishotel-misc-plugin' ) );
+	}
+
+	/**
+	 * A typed name, cleaned like every name on the site (tags gone, spaces
+	 * collapsed) but never cut: too_long() refuses one over NAME_MAX.
+	 *
+	 * @param mixed $n Typed text.
+	 * @return string
+	 */
+	private static function name_of( $n ) {
+		$t = sanitize_text_field( is_scalar( $n ) ? (string) $n : '' );
+		return trim( (string) preg_replace( '/\s+/u', ' ', $t ) );
+	}
+
+	/**
+	 * Whether a name is over NAME_MAX characters.
+	 *
+	 * @param string $name Name.
+	 * @return bool
+	 */
+	private static function too_long( $name ) {
+		return ( function_exists( 'mb_strlen' ) ? mb_strlen( $name, 'UTF-8' ) : strlen( $name ) ) > self::NAME_MAX;
+	}
+
+	/**
+	 * The refusal for a name that is too long.
+	 *
+	 * @return string
+	 */
+	private static function too_long_words() {
+		/* translators: %d: most characters */
+		return sprintf( __( 'The name is longer than %d characters. Type a shorter form of it; nothing was saved.', 'fishotel-misc-plugin' ), self::NAME_MAX );
+	}
+
+	/**
+	 * A name for the forum text: square brackets become their full-width
+	 * look-alikes, so a typed name never carries forum code.
+	 *
+	 * @param mixed $name Name.
+	 * @return string
+	 */
+	private static function forum_name( $name ) {
+		return str_replace( array( '[', ']' ), array( "\u{FF3B}", "\u{FF3D}" ), is_scalar( $name ) ? (string) $name : '' );
 	}
 
 	/**
@@ -335,7 +390,7 @@ class Kind extends Core\Kind_Base {
 		$prize = (string) ( $vc['prize'] ?? ( $c['prize'] ?? '' ) );
 		$lines = array(
 			'' !== $prize ? $title . ' — ' . $prize : $title,
-			__( 'Winner:', 'fishotel-misc-plugin' ) . ' ' . implode( ', ', (array) $r['winners'] ),
+			__( 'Winner:', 'fishotel-misc-plugin' ) . ' ' . implode( ', ', array_map( array( __CLASS__, 'forum_name' ), (array) $r['winners'] ) ),
 		);
 		$how = trim( (string) ( $r['proof']['how'] ?? '' ) );
 		if ( '' !== $how ) {

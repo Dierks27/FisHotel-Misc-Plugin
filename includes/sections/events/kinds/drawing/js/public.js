@@ -132,9 +132,8 @@
 			lines[ i ].textContent = text;
 			lines[ i ].classList.remove( 'is-ok', 'is-bad' );
 			if ( state ) {
+				// Only the class: the look (event.css) gives is-ok / is-bad colours that read on its own panel.
 				lines[ i ].classList.add( state );
-				lines[ i ].style.color       = 'is-ok' === state ? '#14632b' : '#a3140b';
-				lines[ i ].style.fontWeight  = 'bold';
 			}
 		}
 	}

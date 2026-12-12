@@ -31,10 +31,11 @@ section switched off. The list is read on the server by
 | Save the list | owner (`do=save_entries`, fields `entries` + hidden `browser_tickets`) | input: `entries_text` (as pasted, `\n` line endings), `tickets_json`, `entries_saved_at`, `entries_by` (private) |
 | Draw | owner, once closed (`do=draw`, hidden `browser_tickets`; confirm "The winner shows on the public page the moment you press Draw…") | the commit, once (`insert_once`): seed, `seed_from`, `pieces` `[ { from, gave } ]`, `seed_how`, `seed_link`, `seed_set_at`, `draw_name` (the title now, cleaned), `entries_text`, `tickets`, `people`, `entries_saved_at`, `n` 1, `once`, `started_at`, `contest`, `who` (private) |
 | Finish | `js/admin.js` by itself (once per tab), or the "Finish the drawing" button (`do=finish`; core's one `payload` field, filled by the script) | the record, once; proof = the commit without `tickets` (its count instead), `who` and `contest`, plus `method: 'seeded'` and `check_base` |
-| Pick another winner | owner (`do=pick_another`, `reason`) | `record_update`: the next person in the SAME recorded order, by position (`Record::set_aside()`); never a new drawing, no randomness |
+| Pick another winner | owner (`do=pick_another`, `reason`: one line, at most 200 characters) | `record_update`: the next person in the SAME recorded order, by position (`Record::set_aside()`); never a new drawing, no randomness |
 
 Every refusal at Save and at Draw runs before anything is written (no commit is
-ever made for a list that cannot be finished): a line ending ", 2" or a tab and
+ever made for a list that cannot be finished): a line that looks like an e-mail
+address (the list is public for good once drawn), a line ending ", 2" or a tab and
 digits ("write two tickets as Bob x2"), more than 5,000 lines or 10,000
 tickets, more tickets for one person than "Most tickets per person", fewer than
 2 people, a browser that reads the list differently, and at Draw also no
@@ -52,7 +53,10 @@ refuses any change), and Draw pressed again never makes a second seed.
   from `ABCDEFGHJKLMNPQRSTUVWXYZ23456789` with `random_int` when Draw is
   pressed (`Seeded::site_seed()`; the form of Draw Check's `newSeed()`).
 - **"Use my own seed"** (every seed field sits behind this one link):
-  - seed pieces, one row per piece, `who gave it | what they gave` (stored in
+  - seed pieces, one row per piece, `who gave it | what they gave`
+    (`| what they gave` for a piece with no name; with pieces chosen, a row
+    without `|` is refused with how to write it, so a giver's name never
+    ends up inside the seed) (stored in
     the settings as the box's text `pieces` and as `seed_pieces`
     `[ { from, gave } ]`). The rule, stated on the record: *each piece as
     given, with spaces at its ends removed, joined in the listed order with a
@@ -80,7 +84,8 @@ the order they happened.
   choice following what is typed, the finish (run twice, then the payload).
   Uses Track M's row hook `[data-fhe-contest][data-fhe-kind="drawing"]` with
   `data-fhe-state` (`phase`, `input.entries_text`, `commit`).
-- `js/public.js` — every visitor's check (green / red `.fhe-proof-check`) and
+- `js/public.js` — every visitor's check (`.fhe-proof-check` gets the class
+  `is-ok` or `is-bad` only; the look gives those classes their colours) and
   "Check this draw yourself" (`.fhe-proof-yourself`: a Draw Check link when the
   Events tab's Draw Check page address is set, else Copy buttons).
 
@@ -95,6 +100,11 @@ Run from the plugin root (the module runners run them too):
   through `Contest_Store::run_act()`: fields, `clean()`, Save → Draw → Finish →
   Pick another, one seed, nothing public before the record, exactly the public
   proof keys, labels, the record page, forum text, `boot()`.
+- `php includes/sections/events/kinds/drawing/tests/fixes-test.php` — the
+  review's fixes: an e-mail address refused at Save and at Draw, a seed-piece
+  row without `|` refused, the Pick another reason one line of at most 200
+  characters, the past tense after the draw, labels that claim no check, the
+  help printed once, no forum code from a name.
 - `node includes/sections/events/kinds/drawing/tests/admin.test.js` — with the
   real `draw.js` / `draw-check.js`: the payload passes a JS port of
   `check_finish()` for every list of `lottery-draw/tests/entry-lists.json` and
@@ -103,3 +113,5 @@ Run from the plugin root (the module runners run them too):
 - `node includes/sections/events/kinds/drawing/tests/public.test.js` — green for
   a true record (also after Pick another), red naming the difference, the
   check link round-trips through `readLink()`, Copy buttons, 3,000 entrants.
+
+In every forum text a name's square brackets are written as their full-width look-alikes (［ ］), so a name never carries forum code.

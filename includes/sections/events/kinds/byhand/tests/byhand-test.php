@@ -127,12 +127,12 @@ check( 'nothing was written by any of those', $fh_before === Contest_Store::raw(
 $fh_r = Contest_Store::run_act( $fh_cid, 'record', array( 'winner' => "  <b>Sump</b>   Thing\n the Very Long Forum Name " ), fh_bh_ctx( $fh_closed ) );
 check( 'recorded, with a notice naming the winner', '' === $fh_r['error'] && false !== strpos( $fh_r['notice'], 'Sump Thing' ), json_encode( $fh_r ) );
 $fh_rec = Contest_Store::read( Contest_Store::RECORD . $fh_cid );
-check( 'the name cleaned like the wheel\'s: tags gone, spaces collapsed, 24 characters', 'Sump Thing the Very Long' === $fh_rec['ranked'][0]['name'], $fh_rec['ranked'][0]['name'] );
-check( 'one ranked row { name, note: "" }, one line for it', array( array( 'name' => 'Sump Thing the Very Long', 'note' => '' ) ) === $fh_rec['ranked'] && 1 === count( $fh_rec['lines'] ) && 0 === $fh_rec['lines'][0]['rank'] );
+check( 'the name cleaned: tags gone, spaces collapsed, never cut', 'Sump Thing the Very Long Forum Name' === $fh_rec['ranked'][0]['name'], $fh_rec['ranked'][0]['name'] );
+check( 'one ranked row { name, note: "" }, one line for it', array( array( 'name' => 'Sump Thing the Very Long Forum Name', 'note' => '' ) ) === $fh_rec['ranked'] && 1 === count( $fh_rec['lines'] ) && 0 === $fh_rec['lines'][0]['rank'] );
 check( 'the proof: by-hand with the how line and the link as they were at the record', array( 'method' => 'by-hand', 'how' => 'Random drawing among everyone who posted, done on the forum', 'link' => 'https://forum.test/t/123' ) === $fh_rec['proof'], json_encode( $fh_rec['proof'] ) );
 check( 'counts 0 and 0 (nobody entered through the site)', array( 'people' => 0, 'entries' => 0 ) === $fh_rec['counts'] );
 check( 'kind byhand, this contest, the time in UTC, who pressed kept privately', 'byhand' === $fh_rec['kind'] && $fh_cid === $fh_rec['contest'] && '2031-01-08T15:00:00Z' === $fh_rec['decided_at'] && 'Shop Owner <owner@shop.test>' === $fh_rec['by'] );
-check( 'the summary names the winner', array( 'Sump Thing the Very Long' ) === Contest_Store::summary( $fh_cid )['winners'] );
+check( 'the summary names the winner', array( 'Sump Thing the Very Long Forum Name' ) === Contest_Store::summary( $fh_cid )['winners'] );
 
 $fh_raw = Contest_Store::raw( Contest_Store::RECORD . $fh_cid );
 $fh_r   = Contest_Store::run_act( $fh_cid, 'record', array( 'winner' => 'TangTamer' ), fh_bh_ctx( $fh_closed ) );
@@ -152,7 +152,7 @@ $fh_r = Contest_Store::run_act( $fh_cid, 'pick_another', array( 'winner' => 'Tan
 check( 'a reason of spaces only: refused', 'Say why another winner is picked.' === $fh_r['error'] );
 $fh_r = Contest_Store::run_act( $fh_cid, 'pick_another', array( 'winner' => ' ', 'reason' => 'Did not answer' ), $fh_ctx2 );
 check( 'no name: refused, in words', 'Type the name of the next winner.' === $fh_r['error'], $fh_r['error'] );
-$fh_r = Contest_Store::run_act( $fh_cid, 'pick_another', array( 'winner' => 'sump thing THE very long', 'reason' => 'Did not answer' ), $fh_ctx2 );
+$fh_r = Contest_Store::run_act( $fh_cid, 'pick_another', array( 'winner' => 'sump thing THE very long forum name', 'reason' => 'Did not answer' ), $fh_ctx2 );
 check( 'the winner already standing: refused', '' !== $fh_r['error'] );
 $fh_r = Contest_Store::run_act( $fh_cid, 'pick_another', array( 'winner' => 'TangTamer', 'reason' => 'Did not answer' ), fh_bh_ctx( '2031-01-09 10:00', 'core' ) );
 check( 'not from the site by itself', '' !== $fh_r['error'] );
@@ -161,7 +161,7 @@ check( 'the record unchanged by all of those', $fh_raw === Contest_Store::raw( C
 $fh_r = Contest_Store::run_act( $fh_cid, 'pick_another', array( 'winner' => ' <i>Tang</i>Tamer ', 'reason' => "  Did not answer\n in a week " ), $fh_ctx2 );
 check( 'with a reason and a name: done, the notice names the new winner', '' === $fh_r['error'] && false !== strpos( $fh_r['notice'], 'TangTamer' ), json_encode( $fh_r ) );
 $fh_rec2 = Contest_Store::read( Contest_Store::RECORD . $fh_cid );
-check( 'the earlier line kept, with its reason filled', 'Sump Thing the Very Long' === $fh_rec2['lines'][0]['name'] && 'Did not answer in a week' === $fh_rec2['lines'][0]['reason'] && '2031-01-09T16:00:00Z' === $fh_rec2['lines'][0]['set_aside_at'] );
+check( 'the earlier line kept, with its reason filled', 'Sump Thing the Very Long Forum Name' === $fh_rec2['lines'][0]['name'] && 'Did not answer in a week' === $fh_rec2['lines'][0]['reason'] && '2031-01-09T16:00:00Z' === $fh_rec2['lines'][0]['set_aside_at'] );
 check( 'a new line and a new ranked row for the typed name', 2 === count( $fh_rec2['lines'] ) && 'TangTamer' === $fh_rec2['lines'][1]['name'] && 1 === $fh_rec2['lines'][1]['rank'] && array( 'name' => 'TangTamer', 'note' => '' ) === $fh_rec2['ranked'][1] );
 check( 'the first line, the proof and the time decided otherwise untouched', $fh_rec['proof'] === $fh_rec2['proof'] && $fh_rec['decided_at'] === $fh_rec2['decided_at'] && $fh_rec['ranked'][0] === $fh_rec2['ranked'][0] );
 check( 'the summary names only the new winner', array( 'TangTamer' ) === Contest_Store::summary( $fh_cid )['winners'] );
@@ -193,7 +193,7 @@ check( 'the public proof: only method, how and link, as recorded', array( 'metho
 check( 'the label', 'Decided by the shop (picked on the forum)' === $fh_v['result']['label'] );
 check( 'no by / who / set_aside_by / e-mail / IP key at any depth', array() === array_intersect( array( 'by', 'who', 'set_aside_by', 'ip', 'ip_hash', 'email' ), fh_bh_keys( $fh_v ) ) );
 check( 'nobody who pressed, no e-mail anywhere in the view', false === strpos( $fh_json, 'Shop Owner' ) && false === strpos( $fh_json, 'owner@shop.test' ) );
-check( 'the lines: names, times, reasons (three, in order)', array( 'Sump Thing the Very Long', 'TangTamer', 'GobyGal' ) === array_column( $fh_v['result']['lines'], 'name' ) && 'Did not answer in a week' === $fh_v['result']['lines'][0]['reason'] );
+check( 'the lines: names, times, reasons (three, in order)', array( 'Sump Thing the Very Long Forum Name', 'TangTamer', 'GobyGal' ) === array_column( $fh_v['result']['lines'], 'name' ) && 'Did not answer in a week' === $fh_v['result']['lines'][0]['reason'] );
 check( 'kind label on the contest', 'I already know the winner (picked on the forum)' === $fh_v['contest']['kind_label'] );
 
 echo "7. facts()\n";
