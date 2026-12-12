@@ -328,7 +328,70 @@ final class Seeded {
 		if ( 'typed' === $from && '' === (string) ( $settings['seed'] ?? '' ) ) {
 			return __( 'No seed is typed. Type it under "Use my own seed", or choose "Let the site make it when I press Draw".', 'fishotel-misc-plugin' );
 		}
-		return '';
+		return self::site_conflict( $settings );
+	}
+
+	/**
+	 * Why "the site makes it" cannot be used with these settings: '' or the
+	 * sentence. With the site's seed chosen, filled seed pieces or a typed
+	 * seed would be dropped without a word while the record says "Made by
+	 * the site at the draw" beside the owner's own "how the seed was made"
+	 * line, so it is refused at Save and again at Draw. (A how line or a
+	 * forum link alone is the owner's own words about a site-made seed and
+	 * is shown as typed.)
+	 *
+	 * @param array $s Settings (seed_from, pieces, typed_seed).
+	 * @return string
+	 */
+	public static function site_conflict( array $s ) {
+		if ( 'site' !== (string) ( $s['seed_from'] ?? 'site' ) && '' !== (string) ( $s['seed_from'] ?? 'site' ) ) {
+			return '';
+		}
+		$filled = array();
+		foreach ( array(
+			'pieces'     => __( 'the seed pieces box', 'fishotel-misc-plugin' ),
+			'typed_seed' => __( 'the typed seed box', 'fishotel-misc-plugin' ),
+		) as $key => $words ) {
+			if ( '' !== trim( is_scalar( $s[ $key ] ?? '' ) ? (string) ( $s[ $key ] ?? '' ) : '' ) ) {
+				$filled[] = $words;
+			}
+		}
+		if ( ! $filled ) {
+			return '';
+		}
+		$last = array_pop( $filled );
+		$list = $filled ? implode( ', ', $filled ) . ' ' . __( 'and', 'fishotel-misc-plugin' ) . ' ' . $last : $last;
+		/* translators: %s: the filled boxes */
+		return sprintf( _n( '"Let the site make it when I press Draw" is chosen, but under "Use my own seed" %s is filled in. It would not be used, and the record would say the site made the seed. Choose "Seed pieces from members" or "One seed I type", or empty that box.', '"Let the site make it when I press Draw" is chosen, but under "Use my own seed" %s are filled in. They would not be used, and the record would say the site made the seed. Choose "Seed pieces from members" or "One seed I type", or empty those boxes.', count( $filled ) + 1, 'fishotel-misc-plugin' ), $list );
+	}
+
+	/**
+	 * The old wheel's way of giving tickets, "Bob, 2", written the way this
+	 * list reads it, "Bob x2" (the Draw Check page reads only the second).
+	 * Only a line that ends in a comma and a whole number, with a name before
+	 * it, changes; every other line stays exactly as typed.
+	 *
+	 * @param string $text The list as pasted.
+	 * @return array{text: string, changed: array<int, array{line: int, was: string, now: string}>}
+	 */
+	public static function old_wheel_lines( $text ) {
+		$lines   = preg_split( '/\r\n|\r|\n/', (string) $text );
+		$changed = array();
+		foreach ( $lines as $i => $line ) {
+			if ( 1 === preg_match( '/^(.*?)\s*,\s*(\d+)$/u', trim( $line ), $m ) && '' !== trim( $m[1] ) ) {
+				$now         = trim( $m[1] ) . ' x' . $m[2];
+				$changed[]   = array(
+					'line' => $i + 1,
+					'was'  => trim( $line ),
+					'now'  => $now,
+				);
+				$lines[ $i ] = $now;
+			}
+		}
+		return array(
+			'text'    => implode( "\n", $lines ),
+			'changed' => $changed,
+		);
 	}
 
 	/**

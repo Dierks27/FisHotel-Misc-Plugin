@@ -58,6 +58,12 @@ final class Reader {
 	const LINE_RULE = '/^(?<name>.*?)(?<neg>(?<![^\s,:;(])[-\x{2212}])?(?<num>\d[\d,]*(?:\.\d*)?)\s*(?<unit>\p{L}*)[\s.!]*$/u';
 
 	/**
+	 * The words before a guess that are not part of the name (with the
+	 * signs ~ and ≈: without_filler()), as a pattern.
+	 */
+	const FILLER_WORDS = 'about|around|approx\.?|approximately|roughly|circa';
+
+	/**
 	 * Read a pasted list. Blank lines are skipped; line numbers count them,
 	 * so "Line 7" is the seventh line as pasted.
 	 *
@@ -82,6 +88,7 @@ final class Reader {
 				'mg'     => $one['mg'],
 				'counts' => false,
 				'note'   => '',
+				'left'   => $one['left'],
 			);
 			if ( '' !== $one['why'] ) {
 				$row['mg']   = null;
@@ -115,11 +122,13 @@ final class Reader {
 	 */
 	private static function read_line( $raw ) {
 		$s    = trim( (string) preg_replace( '/\s+/u', ' ', (string) $raw ) );
-		$fail = function ( $why, $name = '' ) {
+		$left = '';
+		$fail = function ( $why, $name = '' ) use ( &$left ) {
 			return array(
 				'name' => $name,
 				'mg'   => null,
 				'why'  => $why,
+				'left' => $left,
 			);
 		};
 		if ( 1 !== preg_match( '/\d/', $s ) ) {
@@ -129,7 +138,9 @@ final class Reader {
 			return $fail( 'something follows the number; write the number last' );
 		}
 		$before = (string) $m['name'];
-		$name   = self::name_of( $before );
+		$bare   = self::without_filler( $before );
+		$left   = $bare['left'];
+		$name   = self::name_of( $bare['text'] );
 		if ( 1 === preg_match( '/(^|[\s(])\d[\d.]*\s+$/u', $before ) || ( 1 === preg_match( '/(^|,)\s*\d{1,3},\s*$/u', $before ) && 1 === preg_match( '/^\d{3}$/', $m['num'] ) ) ) {
 			return $fail( 'it has two numbers at the end, so the guess is unclear', $name );
 		}
@@ -159,6 +170,30 @@ final class Reader {
 			'name' => $name,
 			'mg'   => $got['mg'],
 			'why'  => '',
+			'left' => $left,
+		);
+	}
+
+	/**
+	 * The words before a guess that say it is a guess, not part of the name:
+	 * "about", "around", "approx.", "approximately", "roughly", "circa" and
+	 * the signs ~ and ≈, right before the number (any number of them). They
+	 * are left out of the name; what was left out is returned so the screen
+	 * can show it.
+	 *
+	 * @param string $before The text before the number.
+	 * @return array{text: string, left: string}
+	 */
+	private static function without_filler( $before ) {
+		$text = (string) $before;
+		$left = array();
+		while ( 1 === preg_match( '/(?:^|[\s,:;])(' . self::FILLER_WORDS . ')[\s,:;]*$/iu', $text, $m, PREG_OFFSET_CAPTURE ) || 1 === preg_match( '/([~\x{2248}])[\s,:;]*$/u', $text, $m, PREG_OFFSET_CAPTURE ) ) {
+			array_unshift( $left, $m[1][0] );
+			$text = substr( $text, 0, $m[1][1] );
+		}
+		return array(
+			'text' => $text,
+			'left' => implode( ' ', $left ),
 		);
 	}
 

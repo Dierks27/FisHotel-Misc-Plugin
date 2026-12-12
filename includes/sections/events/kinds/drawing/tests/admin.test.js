@@ -151,11 +151,11 @@ ok( 'no commit: no payload', ! admin.buildPayload( check, null ).payload );
 console.log( '3. The read-back' );
 var rb = admin.readBack( check, 'GobyGal\nSumpThing x2\nBob, 2\nme@example.test\nJosé\nJosé\ngobygal' );
 ok( 'every line with its name and tickets', 7 === rb.rows.length && 'SumpThing' === rb.rows[ 1 ].name && 2 === rb.rows[ 1 ].tickets && 1 === rb.rows[ 0 ].tickets, JSON.stringify( rb.rows ) );
-ok( '"Bob, 2": the hint to write Bob x2', /Bob x2/.test( rb.rows[ 2 ].warn.join( ' ' ) ) );
+ok( '"Bob, 2": read as Bob with 2 tickets, saved as "Bob x2" (the old wheel\'s way)', /saved as "Bob x2"/.test( rb.rows[ 2 ].warn.join( ' ' ) ) && 'Bob' === rb.rows[ 2 ].name && 2 === rb.rows[ 2 ].tickets, JSON.stringify( rb.rows[ 2 ] ) );
 ok( 'an e-mail address: warned (public pages show the list)', /e-mail/.test( rb.rows[ 3 ].warn.join( ' ' ) ) );
 ok( 'one person typed two ways: warned, naming the earlier line', /line 5/.test( rb.rows[ 5 ].warn.join( ' ' ) ), JSON.stringify( rb.rows[ 5 ] ) );
 ok( 'the same name again: tickets added to the earlier line', /line 1/.test( rb.rows[ 6 ].warn.join( ' ' ) ) );
-ok( 'totals: people and tickets as the drawing counts them', 6 === rb.people && 8 === rb.tickets, rb.people + ' ' + rb.tickets );
+ok( 'totals: people and tickets as the drawing counts them (the list as saved)', 6 === rb.people && 9 === rb.tickets, rb.people + ' ' + rb.tickets );
 ok( 'tickets as the server stores them (names repeated, in order)', JSON.stringify( [ 'Ann', 'Bob', 'Bob' ] ) === JSON.stringify( admin.ticketsOf( check, 'Ann\nBob x2' ) ) );
 
 console.log( '4. On the owner\'s page' );

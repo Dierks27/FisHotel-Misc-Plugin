@@ -383,7 +383,7 @@ class Kind extends Core\Kind_Base {
 	public function forum_text( array $c, array $view, array $urls, $when ) {
 		$r = isset( $view['result'] ) && is_array( $view['result'] ) ? $view['result'] : null;
 		if ( 'result' !== $when || ! $r ) {
-			return parent::forum_text( $c, $view, $urls, $when );
+			return self::with_announce( parent::forum_text( $c, $view, $urls, $when ), $view, $urls );
 		}
 		$vc    = isset( $view['contest'] ) && is_array( $view['contest'] ) ? $view['contest'] : array();
 		$title = (string) ( $vc['title'] ?? ( $c['title'] ?? '' ) );
@@ -392,12 +392,39 @@ class Kind extends Core\Kind_Base {
 			'' !== $prize ? $title . ' — ' . $prize : $title,
 			__( 'Winner:', 'fishotel-misc-plugin' ) . ' ' . implode( ', ', array_map( array( __CLASS__, 'forum_name' ), (array) $r['winners'] ) ),
 		);
+		foreach ( (array) ( $r['lines'] ?? array() ) as $l ) {
+			if ( is_array( $l ) && '' !== trim( (string) ( $l['reason'] ?? '' ) ) ) {
+				/* translators: 1: a name, 2: the reason */
+				$lines[] = sprintf( __( 'Set aside: %1$s (%2$s)', 'fishotel-misc-plugin' ), self::forum_name( $l['name'] ?? '' ), (string) $l['reason'] );
+			}
+		}
 		$how = trim( (string) ( $r['proof']['how'] ?? '' ) );
 		if ( '' !== $how ) {
 			$lines[] = __( 'How the winner was picked:', 'fishotel-misc-plugin' ) . ' ' . $how;
 		}
 		$lines[] = (string) ( $urls['contest'] ?? '' );
 		return implode( "\n", array_filter( $lines, 'strlen' ) );
+	}
+
+	/**
+	 * The opening post with "The winner is announced …" before the page link
+	 * (when the contest has an announce day and the text does not say it).
+	 *
+	 * @param string $text The opening post.
+	 * @param array  $view View::build().
+	 * @param array  $urls contest, ….
+	 * @return string
+	 */
+	private static function with_announce( $text, array $view, array $urls ) {
+		$day = (string) ( $view['contest']['announce'] ?? '' );
+		if ( '' === $day || false !== stripos( (string) $text, 'announced' ) ) {
+			return (string) $text;
+		}
+		$lines = explode( "\n", (string) $text );
+		$link  = '' !== (string) ( $urls['contest'] ?? '' ) && end( $lines ) === (string) $urls['contest'] ? array( array_pop( $lines ) ) : array();
+		/* translators: %s: the day, in words */
+		$lines[] = sprintf( __( 'The winner is announced %s.', 'fishotel-misc-plugin' ), $day );
+		return implode( "\n", array_merge( $lines, $link ) );
 	}
 }
 

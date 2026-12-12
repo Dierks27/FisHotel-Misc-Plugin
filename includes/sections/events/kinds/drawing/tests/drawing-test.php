@@ -96,9 +96,11 @@ check( 'one typed seed: the seed, its time', array() === $fh_cl['errors'] && 'MY
 $fh_cl = $k->clean( array( 'seed_from' => 'typed', 'typed_seed' => '' ), array(), false );
 check( 'one typed seed chosen, none typed: refused', array() !== $fh_cl['errors'] );
 $fh_cl = $k->clean( array( 'seed_from' => 'site', 'typed_seed' => 'MY-SEED-1' ), array(), false );
-check( 'a seed typed while "the site makes it" is chosen: the choice decides (kept, not used, no extra step)', array() === $fh_cl['errors'] && '' === $fh_cl['settings']['seed'] && 'MY-SEED-1' === $fh_cl['settings']['typed_seed'] );
+check( 'a seed typed while "the site makes it" is chosen: refused (the record would say the site made it; owner walk, fix 2)', 1 === count( $fh_cl['errors'] ) && false !== strpos( $fh_cl['errors'][0], 'the typed seed box is filled in' ) );
 $fh_cl = $k->clean( array( 'seed_from' => 'site' ), $fh_old, false );
-check( 'back to the site\'s seed (the pieces left in their box): no seed, no time, no error', array() === $fh_cl['errors'] && '' === $fh_cl['settings']['seed'] && '' === $fh_cl['settings']['seed_set_at'] && array() === $fh_cl['settings']['seed_pieces'], json_encode( $fh_cl ) );
+check( 'back to the site\'s seed with the pieces left in their box: refused, naming it', 1 === count( $fh_cl['errors'] ) && false !== strpos( $fh_cl['errors'][0], 'the seed pieces box is filled in' ), json_encode( $fh_cl['errors'] ) );
+$fh_cl = $k->clean( array( 'seed_from' => 'site', 'pieces' => '' ), $fh_old, false );
+check( 'back to the site\'s seed with the pieces box emptied: no seed, no time, no error', array() === $fh_cl['errors'] && '' === $fh_cl['settings']['seed'] && '' === $fh_cl['settings']['seed_set_at'] && array() === $fh_cl['settings']['seed_pieces'], json_encode( $fh_cl ) );
 $fh_cl = $k->clean( array( 'seed_link' => 'javascript:alert(1)' ), array(), false );
 check( 'a link that is not a web address: refused', array() !== $fh_cl['errors'] );
 $fh_cl = $k->clean( array( 'max_tickets' => '-2' ), array(), false );
@@ -135,8 +137,8 @@ $fh_acts     = function ( $ctx ) use ( $k, $cid ) {
 };
 $fh_a = $fh_acts( $fh_open );
 check( 'open: Save the list (entries + the hidden browser_tickets), no Draw yet', isset( $fh_a['save_entries'] ) && ! isset( $fh_a['draw'] ) && 'textarea' === $fh_a['save_entries']['fields']['entries']['type'] && 'hidden' === $fh_a['save_entries']['fields']['browser_tickets']['type'] );
-$fh_r = Contest_Store::run_act( $cid, 'save_entries', array( 'entries' => "GobyGal\nBob, 2" ), $fh_open );
-check( '"Bob, 2" is refused with the line named, nothing saved', false !== strpos( $fh_r['error'], 'Line 2' ) && null === Contest_Store::raw( Contest_Store::IN . $cid ), json_encode( $fh_r ) );
+$fh_r = Contest_Store::run_act( $cid, 'save_entries', array( 'entries' => "GobyGal\nBob\t2" ), $fh_open );
+check( '"Bob<tab>2" is refused with the line named, nothing saved ("Bob, 2" is saved as "Bob x2": seed-choice-test.php)', false !== strpos( $fh_r['error'], 'Line 2' ) && null === Contest_Store::raw( Contest_Store::IN . $cid ), json_encode( $fh_r ) );
 $fh_r = Contest_Store::run_act( $cid, 'save_entries', array( 'entries' => $fh_list, 'browser_tickets' => json_encode( array( 'GobyGal' ) ) ), $fh_open );
 check( 'browser tickets that differ: refused, nothing saved', '' !== $fh_r['error'] && null === Contest_Store::raw( Contest_Store::IN . $cid ) );
 $fh_r = Contest_Store::run_act( $cid, 'save_entries', array( 'entries' => str_replace( "\n", "\r\n", $fh_list ) ), $fh_open );

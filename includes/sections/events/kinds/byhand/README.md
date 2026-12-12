@@ -60,9 +60,10 @@ Label on the record: "Decided by the shop (picked on the forum)".
   reasons shown), then "How the winner was picked: …" and a link "See
   where it was decided on the forum" (`rel="nofollow noopener"`), each
   only when there is one.
-- forum text for the result: title — prize, "Winner: …", "How the winner
-  was picked: …", the contest page's address. The opening text is the
-  default one. In every forum text a name's square brackets are written as their full-width look-alikes (［ ］), so a name never carries forum code.
+- forum text for the result: title — prize, "Winner: …", "Set aside: …
+  (reason)" for each winner set aside, "How the winner was picked: …", the
+  contest page's address. The opening text is the default one with "The
+  winner is announced …" before the address. In every forum text a name's square brackets are written as their full-width look-alikes (［ ］), so a name never carries forum code.
 
 ## Tests
 
@@ -78,4 +79,6 @@ another (reason and name needed, the earlier line kept), the public view
 HTML and the forum text. The module runner (`tests/modules-test.php`)
 runs it with every other folder's tests. `tests/names-test.php`: a name
 is never cut (60 characters kept whole, 61 refused at Record and at Pick
-another), and no forum code from a name.
+another), and no forum code from a name. `tests/smalls-test.php`: the result
+post names a winner set aside and why; the opening post says when the winner
+is announced.

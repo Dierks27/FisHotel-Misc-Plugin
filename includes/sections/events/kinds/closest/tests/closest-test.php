@@ -105,7 +105,7 @@ $fh_f = $fh_k->fields();
 check( 'fields: what (text, "What is guessed") and unit (select, only mg)', array( 'what', 'unit' ) === array_keys( $fh_f ) && 'text' === $fh_f['what']['type'] && 'What is guessed' === $fh_f['what']['label'] && 'select' === $fh_f['unit']['type'] && array( 'mg' ) === array_keys( $fh_f['unit']['options'] ) && 'mg' === $fh_f['unit']['default'], json_encode( $fh_f ) );
 $fh_note = 'Paste the guesses in the order they were posted: a tie goes to the earlier post.';
 check( 'the fixed note is above the pasted list and on the form', false !== strpos( $fh_k->entries_help(), $fh_note ) && false !== strpos( json_encode( $fh_f, JSON_UNESCAPED_UNICODE ), $fh_note ) );
-check( 'label_for(): "Closest guess"; no scripts', 'Closest guess' === $fh_k->label_for( array() ) && array() === $fh_k->assets() );
+check( 'label_for(): "Closest guess"; the admin script for the read-back table only (screen.test.js)', 'Closest guess' === $fh_k->label_for( array() ) && array( 'admin' => array( 'js/admin.js' ) ) === $fh_k->assets() );
 
 echo "2. clean()\n";
 $fh_cl = $fh_k->clean( array( 'what' => "  the weight\n of <b>the</b> pile ", 'unit' => 'mg' ), array(), false );
@@ -143,7 +143,7 @@ check( '… stored as data.guesses_text (as pasted, line ends made \n) and data.
 $fh_r = Contest_Store::run_act( $fh_cid, 'save_entries', array( 'entries' => str_replace( "\n", "\r\n", $fh_text ) ), fh_cl_ctx( $fh_open ) );
 check( 'CRLF pasted is stored with \n', '' === $fh_r['error'] && $fh_text === Contest_Store::read( Contest_Store::IN . $fh_cid )['data']['guesses_text'] );
 $fh_save = fh_cl_act( $fh_k->actions( $fh_c, $fh_st( $fh_open ), fh_cl_ctx( $fh_open ) ), 'save_entries' );
-check( 'the form shows the saved text and how it was read', $fh_text === $fh_save['fields']['entries']['default'] && false !== strpos( $fh_save['fields']['entries']['help'], '3 guesses count' ) && false !== strpos( $fh_save['fields']['entries']['help'], 'Line 5 was not read' ) );
+check( 'the form shows the saved text and how it was read', $fh_text === $fh_save['fields']['entries']['default'] && false !== strpos( $fh_save['fields']['entries']['help'], '3 guesses count' ) && false !== strpos( $fh_save['fields']['entries']['help'], 'Fix line 5 in the box below' ) ); // The unread lines themselves are listed once, by core, above the box (screen-test.php).
 $fh_read = $fh_k->read_entries( $fh_text, array() );
 check( 'read_entries(): rows with line, raw, name, value (mg), note, counts; the problem listed', 5 === count( $fh_read['rows'] ) && 1240 === $fh_read['rows'][0]['value'] && 'GobyGal' === $fh_read['rows'][0]['name'] && true === $fh_read['rows'][0]['counts'] && 1 === count( $fh_read['problems'] ) && array( 'line', 'raw', 'name', 'value', 'note', 'counts' ) === array_slice( array_keys( $fh_read['rows'][0] ), 0, 6 ), json_encode( $fh_read ) );
 $fh_r = Contest_Store::run_act( $fh_cid, 'save_entries', array( 'entries' => str_repeat( "Name, 1234\n", 100000 ) ), fh_cl_ctx( $fh_open ) );

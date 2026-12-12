@@ -4,13 +4,17 @@
  * [data-fhe-contest][data-fhe-kind="drawing"] and its data-fhe-state
  * (phase, input, commit — the owner's page only), and:
  *
- *   - shows how every line of the pasted list reads (name, tickets, a
- *     "Bob, 2" hint, anything that looks like an e-mail address, one person
+ *   - shows how every line of the pasted list reads (name, tickets, the
+ *     old wheel's "Bob, 2" saved as "Bob x2", a person over "Most tickets
+ *     per person", anything that looks like an e-mail address, one person
  *     typed two ways), read by Lottery Draw's own draw-check.js;
  *   - fills the hidden browser_tickets of the Save and Draw forms (the
- *     names, each repeated by its tickets) so the server can refuse a list
- *     the browser reads differently BEFORE anything is written;
- *   - ticks "Seed pieces from members" / "One seed I type" when one is typed;
+ *     names, each repeated by its tickets; at Save of the list as it will
+ *     be saved) so the server can refuse a list the browser reads
+ *     differently BEFORE anything is written;
+ *   - makes the seed choice follow what is typed (the screen names the
+ *     fields k[pieces], k[typed_seed], k[seed_from]; fieldsNamed() finds
+ *     them): text in a box ticks its choice, emptying it ticks the site's;
  *   - once the drawing has started, runs the draw twice with
  *     FisHotelDrawCheck.run(), and only when both agree fills the form's
  *     one payload field and sends "Finish the drawing" by itself — once per
@@ -63,27 +67,64 @@
 		return out;
 	}
 
+	/** PHP's trim(): spaces, tabs, line ends, NUL and vertical tab only. */
+	function phpTrim( s ) {
+		return String( s ).replace( /^[ \t\n\r\0\x0B]+|[ \t\n\r\0\x0B]+$/g, '' );
+	}
+
+	/**
+	 * The old wheel's "Bob, 2" as this list reads it, "Bob x2" (the server's
+	 * Seeded::old_wheel_lines(): the list is saved that way).
+	 *
+	 * @param {string} text The list as typed.
+	 * @return {{text: string, changed: Object}} changed: line number → { was, now }.
+	 */
+	function oldWheel( text ) {
+		var changed = {};
+		var lines   = String( text || '' ).split( /\r\n|\r|\n/ ).map( function ( line, i ) {
+			var m = /^([\s\S]*?)\s*,\s*(\d+)$/.exec( phpTrim( line ) );
+			if ( ! m || '' === phpTrim( m[ 1 ] ) ) {
+				return line;
+			}
+			var now = phpTrim( m[ 1 ] ) + ' x' + m[ 2 ];
+			changed[ i + 1 ] = { was: phpTrim( line ), now: now };
+			return now;
+		} );
+		return { text: lines.join( '\n' ), changed: changed };
+	}
+
 	/**
 	 * How every line reads.
 	 *
 	 * @param {Object} check FisHotelDrawCheck.
-	 * @param {string} text  The list.
+	 * @param {string} text  The list as typed.
+	 * @param {number} max   Most tickets per person (0 or none: no limit).
 	 * @return {{rows: Array, people: number, tickets: number}}
 	 */
-	function readBack( check, text ) {
+	function readBack( check, text, max ) {
 		var rows   = [];
 		var byKey  = Object.create( null );
 		var byName = Object.create( null );
-		String( text || '' ).split( /\r\n|\r|\n/ ).forEach( function ( line, i ) {
+		var wheel  = oldWheel( text );
+		var want   = Object.create( null );
+		max        = Math.max( 0, parseInt( max, 10 ) || 0 );
+		check.parseEntries( wheel.text ).forEach( function ( e ) {
+			want[ e.name.toLowerCase() ] = e.want;
+		} );
+		wheel.text.split( '\n' ).forEach( function ( line, i ) {
 			var e = check.parseLine( line );
 			if ( ! e ) {
 				return;
 			}
 			var warn = [];
-			var t    = line.replace( /\s+$/, '' );
-			var m    = /^(.*?)(?:,\s*|\t\s*)(\d+)$/.exec( t.trim() ) || /^(.*?)\t\s*(\d+)$/.exec( t );
+			var was  = wheel.changed[ i + 1 ];
+			if ( was ) {
+				warn.push( 'Typed "' + was.was + '" (the old wheel\'s way): saved as "' + was.now + '".' );
+			}
+			var t = line.replace( /\s+$/, '' );
+			var m = /^(.*?)\t\s*(\d+)$/.exec( t );
 			if ( m ) {
-				warn.push( 'A number after a comma or a tab is part of the name: for ' + m[ 2 ] + ' tickets write "' + m[ 1 ].trim() + ' x' + m[ 2 ] + '".' );
+				warn.push( 'A number after a tab is part of the name: for ' + m[ 2 ] + ' tickets write "' + m[ 1 ].trim() + ' x' + m[ 2 ] + '".' );
 			}
 			if ( /[^\s@]+@[^\s@]+\.[^\s@]+/.test( e.name ) ) {
 				warn.push( 'This looks like an e-mail address. The list is shown on the public page; use forum names only.' );
@@ -97,6 +138,9 @@
 			}
 			if ( ! byName[ lower ] ) {
 				byName[ lower ] = i + 1;
+				if ( max > 0 && ( want[ lower ] || 0 ) > max ) {
+					warn.push( e.name + ' has ' + want[ lower ] + ' tickets; most tickets per person is ' + max + '. Saving is refused until it is ' + max + ' or fewer.' );
+				}
 			}
 			if ( ! byKey[ key ] ) {
 				byKey[ key ] = i + 1;
@@ -105,7 +149,7 @@
 		} );
 		var tickets = 0;
 		var people  = 0;
-		check.parseEntries( text ).forEach( function ( e ) {
+		check.parseEntries( wheel.text ).forEach( function ( e ) {
 			tickets += e.want;
 			people  += e.want > 0 ? 1 : 0;
 		} );
@@ -184,6 +228,27 @@
 		}
 	}
 
+	/**
+	 * The fields of a kind setting on the page, by the setting's name: the
+	 * contest's Save form names them k[<name>] (a plain <name> is found too).
+	 * No attribute selector with brackets: every input is looked at.
+	 *
+	 * @param {Object} root A document or a form.
+	 * @param {string} name The setting's name.
+	 * @return {Array}
+	 */
+	function fieldsNamed( root, name ) {
+		var out = [];
+		var all = root.querySelectorAll( 'input, textarea, select' );
+		for ( var i = 0; i < all.length; i++ ) {
+			var n = all[ i ].getAttribute( 'name' ) || '';
+			if ( n === name || n === 'k[' + name + ']' ) {
+				out.push( all[ i ] );
+			}
+		}
+		return out;
+	}
+
 	function drawReadBack( doc, check, area ) {
 		var box = area.parentNode ? area.parentNode.querySelector( '.fhe-drawing-readback' ) : null;
 		if ( ! box ) {
@@ -197,7 +262,8 @@
 		while ( box.firstChild ) {
 			box.removeChild( box.firstChild );
 		}
-		var rb  = readBack( check, val( area ) );
+		var maxField = fieldsNamed( doc, 'max_tickets' )[ 0 ];
+		var rb       = readBack( check, val( area ), maxField ? val( maxField ) : 0 );
 		var sum = doc.createElement( 'p' );
 		sum.textContent = 'Read as ' + rb.people + ( 1 === rb.people ? ' person, ' : ' people, ' ) + rb.tickets + ( 1 === rb.tickets ? ' ticket.' : ' tickets.' );
 		box.appendChild( sum );
@@ -268,21 +334,22 @@
 			return;
 		}
 
-		var fill = function ( form, text ) {
+		var fill = function ( form, text, typed ) {
 			var bt = form && form.querySelector( '[name="browser_tickets"]' );
 			if ( bt ) {
-				bt.value = JSON.stringify( ticketsOf( check, text ) );
+				// What is typed is saved with "Bob, 2" written "Bob x2"; the saved list is drawn as it is.
+				bt.value = JSON.stringify( ticketsOf( check, typed ? oldWheel( text ).text : text ) );
 			}
 		};
 
 		if ( saveForm ) {
 			var area  = saveForm.querySelector( '[name="entries"]' );
 			var timer = null;
-			fill( saveForm, val( area ) );
+			fill( saveForm, val( area ), true );
 			if ( area ) {
 				drawReadBack( doc, check, area );
 				area.addEventListener( 'input', function () {
-					fill( saveForm, val( area ) );
+					fill( saveForm, val( area ), true );
 					if ( timer ) {
 						win.clearTimeout( timer );
 					}
@@ -293,7 +360,7 @@
 				} );
 			}
 			saveForm.addEventListener( 'submit', function () {
-				fill( saveForm, val( area ) );
+				fill( saveForm, val( area ), true );
 			} );
 		}
 		if ( byDo.draw ) {
@@ -349,24 +416,46 @@
 		}
 	}
 
-	/** Tick the seed choice that matches what was typed. */
+	/**
+	 * The seed choice follows what is typed: text in the seed pieces box
+	 * ticks "Seed pieces from members", text in the typed seed ticks "One
+	 * seed I type"; emptying the box whose choice is ticked ticks the other
+	 * box's choice when it holds text, else "Let the site make it". The
+	 * server refuses "the site makes it" beside a filled box anyway.
+	 */
 	function bindSeedChoice( doc ) {
-		[ [ 'pieces', 'pieces' ], [ 'typed_seed', 'typed' ] ].forEach( function ( pair ) {
-			var boxes = doc.querySelectorAll( '[name="' + pair[ 0 ] + '"]' );
-			for ( var i = 0; i < boxes.length; i++ ) {
-				( function ( box ) {
-					box.addEventListener( 'input', function () {
-						var form = box.closest ? box.closest( 'form' ) : null;
-						if ( ! form || '' === val( box ).trim() ) {
-							return;
-						}
-						var radios = form.querySelectorAll( '[name="seed_from"]' );
-						for ( var j = 0; j < radios.length; j++ ) {
-							radios[ j ].checked = pair[ 1 ] === radios[ j ].getAttribute( 'value' );
+		var pairs = [ [ 'pieces', 'pieces' ], [ 'typed_seed', 'typed' ] ];
+		pairs.forEach( function ( pair, p ) {
+			fieldsNamed( doc, pair[ 0 ] ).forEach( function ( box ) {
+				var follow = function () {
+					var form = box.closest ? box.closest( 'form' ) : null;
+					if ( ! form ) {
+						return;
+					}
+					var radios = fieldsNamed( form, 'seed_from' );
+					var ticked = '';
+					radios.forEach( function ( r ) {
+						if ( r.checked ) {
+							ticked = r.getAttribute( 'value' );
 						}
 					} );
-				}( boxes[ i ] ) );
-			}
+					var want = '';
+					if ( '' !== val( box ).trim() ) {
+						want = pair[ 1 ];
+					} else if ( ticked === pair[ 1 ] ) {
+						var other = fieldsNamed( form, pairs[ 1 - p ][ 0 ] )[ 0 ];
+						want      = other && '' !== val( other ).trim() ? pairs[ 1 - p ][ 1 ] : 'site';
+					}
+					if ( '' === want ) {
+						return;
+					}
+					radios.forEach( function ( r ) {
+						r.checked = want === r.getAttribute( 'value' );
+					} );
+				};
+				box.addEventListener( 'input', follow );
+				box.addEventListener( 'change', follow );
+			} );
 		} );
 	}
 
@@ -388,6 +477,7 @@
 	return {
 		MISSING: MISSING,
 		ticketsOf: ticketsOf,
+		oldWheel: oldWheel,
 		readBack: readBack,
 		buildPayload: buildPayload,
 		boot: boot
