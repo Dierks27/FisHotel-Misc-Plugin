@@ -213,6 +213,19 @@ var postSource = adminSource.slice( adminSource.indexOf( 'var stayBusy = false;'
 check( 'one save at a time: a save on its way makes every row button do nothing until the page reloads', postSource.length > 200 && /function stayPost\(fields, \$status\) \{\s*if \(stayBusy\) \{\s*return;\s*\}\s*stayBusy = true;/.test( postSource ) && /\$\(document\)\.on\('click', '\.fh-cr-act', function \(\) \{\s*if \(stayBusy\) \{\s*return;\s*\}/.test( postSource ) );
 check( '… and a refusal or a failed request gives the buttons back', ( postSource.match( /stayBusy = false;/g ) || [] ).length === 3 );
 
+// Bulk edit of the Ready to ship day (the Fish groups tab): what one press posts.
+check( 'bulkReadyFields: the ticked ids once each, whole numbers only, and the day as stored', 'function' === typeof helpers.bulkReadyFields && same( helpers.bulkReadyFields( [ '12', 12, '7', 'x', '0', -3, '9' ], '2026-12-08', 'n1' ), { action: 'fishotel_cleanroom_stays_ready', nonce: 'n1', stay_ids: [ 12, 7, 9 ], date: '2026-12-08' } ) );
+check( 'bulkReadyFields: no tick or no day → null (nothing is posted)', null === helpers.bulkReadyFields( [], '2026-12-08', 'n1' ) && null === helpers.bulkReadyFields( [ 3 ], '', 'n1' ) && null === helpers.bulkReadyFields( [ 3 ], '12/08/2026', 'n1' ) );
+check( 'bulkCountText: "1 ticked" / "3 ticked" / none', '1 ticked' === helpers.bulkCountText( 1, {} ) && '3 ticked' === helpers.bulkCountText( 3, {} ) && '' === helpers.bulkCountText( 0, {} ) );
+
+var manyIds = [];
+for ( var mi = 1; mi <= 501; mi++ ) { manyIds.push( mi ); }
+check( 'bulkReadyFields: more than the most one press may set (500) → null, Set stays off', null === helpers.bulkReadyFields( manyIds, '2026-12-08', 'n1', 500 ) && null !== helpers.bulkReadyFields( manyIds.slice( 0, 500 ), '2026-12-08', 'n1', 500 ) );
+check( 'bulkCountText: over the most, it says so ("501 ticked — at most 500 at a time")', '501 ticked — at most 500 at a time' === helpers.bulkCountText( 501, { tooMany: '%1$d ticked — at most %2$d at a time' }, 500 ) && '500 ticked' === helpers.bulkCountText( 500, {}, 500 ) );
+
 console.log( '' );
+// A short note (Board card line, Fish groups row): a click, a tap, Enter or Space opens it, again closes it.
+check( 'shortOpen: closed → open, open → closed', 'function' === typeof helpers.shortOpen && true === helpers.shortOpen( 'false' ) && false === helpers.shortOpen( 'true' ) && true === helpers.shortOpen( null ) );
+
 console.log( failures ? failures + ' of ' + checks + ' checks FAILED' : 'All ' + checks + ' checks passed' );
 process.exit( failures ? 1 : 0 );

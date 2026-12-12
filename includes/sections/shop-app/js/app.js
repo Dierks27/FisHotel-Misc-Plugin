@@ -1263,7 +1263,8 @@
 			return el('span', { class: 'fh-sa-fish__notes' }, notes.map(function (n) {
 				var cls = 'fh-sa-fish__note' + (n.tone ? ' fh-sa-fish__note--' + n.tone : '');
 				var go = n.url ? own(n.url) : '';
-				return go ? el('a', { class: cls, href: go, text: n.text }) : el('span', { class: cls, text: n.text });
+				// A past-due note is its short head; the whole sentence is its title (the card opens the tank, where it is said in full).
+				return go ? el('a', { class: cls, href: go, text: n.text, title: n.full || null }) : el('span', { class: cls, text: n.text, title: n.full || null });
 			}));
 		}
 
