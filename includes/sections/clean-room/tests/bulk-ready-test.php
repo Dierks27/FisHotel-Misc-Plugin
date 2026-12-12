@@ -432,4 +432,92 @@ check( 'the look: the bar wraps at phone width, the grey note is muted', 1 === p
 $js = (string) file_get_contents( dirname( __DIR__ ) . '/js/clean-room-admin.js' );
 check( 'the page posts the ticked ids and the day to fishotel_cleanroom_stays_ready with the page\'s nonce', false !== strpos( $js, "'fishotel_cleanroom_stays_ready'" ) && false !== strpos( $js, 'bulkReadyFields(' ) );
 
+/* ------------------------------------------------------------------ */
+echo "5. After the review and the walk\n";
+
+// The note's edges (the old early case's, kept): none on the Ready to ship day itself, none for Finished QT on the
+// Received day, none for a group standing in the Spa; one the day after.
+check_same( 'the note: not on the Ready to ship day itself (only once it has passed)', array(), Past_Due::notes( br_early( array( 'sale_ready_date' => '2026-12-03' ) ), $today, 'clean' ) );
+check_same( '… but the day after it, yes', array( 'early' ), array_column( Past_Due::notes( br_early( array( 'sale_ready_date' => '2026-12-02' ) ), $today, 'clean' ), 'case' ) );
+check_same( 'the note: none when Finished QT is the Received day (no real QT on record)', array(), Past_Due::notes( br_early( array( 'cleared_date' => '2026-11-13' ) ), $today, 'clean' ) );
+check_same( 'the note: none for a group standing in the Spa (that is a red line of its own)', array(), Past_Due::notes( br_early(), $today, 'spa' ) );
+check_same( '… nor for one standing nowhere known', array(), Past_Due::notes( br_early(), $today, '' ) );
+check_same( 'the grey note is escaped', '<span class="fh-cr-sub fh-cr-muted fh-cr-choice">Ready &lt;b&gt;x&lt;/b&gt;</span>', Admin::ready_note_html( array( array( 'text' => 'Ready <b>x</b>' ) ) ) );
+
+$c    = new Fake_Store();
+$c1   = br_place( $c, 621, 'Invented Fix Tang', '2026-11-13', 221, '2026-11-20', '2026-11-30' );
+$c2   = br_place( $c, 621, 'Invented Fix Wrasse', '2026-11-13', 221, '2026-11-20', '2026-11-30' );
+$c3   = br_place( $c, 621, 'Invented Fix Goby', '2026-11-13', 221, '2026-11-20', '2026-11-30' );
+$late = br_place( $c, 521, 'Invented New Blenny', '2026-12-02' );
+$gone = br_place( $c, 621, 'Invented Gone Hawkfish', '2026-11-13', 221, '2026-11-20' );
+$c->record_event( $gone, array( 'type' => 'loss', 'qty' => 2, 'event_at' => gmdate( 'Y-m-d H:i:s', time() - 1800 ) ), $today, $on );
+check_same( '(setup) the hawkfish group is closed', 'closed', (string) ( $c->stay( $gone, $today, $on )['status'] ?? '' ) );
+
+// Exactly BULK_MAX groups: allowed (more is refused whole). Groups not there are named — the list is cut at 20.
+$max = Admin::stays_ready( $c, range( 100001, 100000 + Admin::BULK_MAX ), '2026-12-08', $base, $today, $on );
+check_same( 'exactly ' . Admin::BULK_MAX . ' groups: not refused', array( true, 0, Admin::BULK_MAX ), array( $max['ok'], $max['set'], count( $max['skipped'] ) ) );
+check( '… the "Not changed" list names the first 20 and counts the rest', 20 === substr_count( $max['message'], 'that group is no longer there' ) && false !== strpos( $max['message'], '… and ' . ( Admin::BULK_MAX - 20 ) . ' more' ) && strlen( $max['message'] ) < 2000, substr( $max['message'], 0, 300 ) . ' … (' . strlen( $max['message'] ) . ' bytes)' );
+check( 'nothing set: the message starts "Nothing changed", never "set for 0 fish groups"', 0 === strpos( $max['message'], 'Nothing changed' ) && false === strpos( $max['message'], 'set for 0' ), substr( $max['message'], 0, 120 ) );
+
+// A closed group's id (a tampered request, or a page left open): named, not written.
+$closed_before = count( $c->events( $gone ) );
+$cl = Admin::stays_ready( $c, array( $gone ), '2026-12-08', $base, $today, $on );
+check_same( 'a closed group: named "that group is closed", nothing written', array( 0, 'Nothing changed: Invented Gone Hawkfish, tank 221 — that group is closed.', $closed_before ), array( $cl['set'], $cl['message'], count( $c->events( $gone ) ) ) );
+
+// A day before a group's Received day (Tick all shown with a newer group among them): that one is not set.
+$bf = Admin::stays_ready( $c, array( $c1, $late ), '2026-11-28', $base, $today, $on );
+check_same( 'a day before the group\'s Received day: that group is named and left as it was; the others are set', array( 1, 'Ready to ship day 11-28-26 set for 1 fish group. Not changed: Invented New Blenny, tank 521 — it was Received 12-02-26, after that day.', null, '2026-11-28' ), array( $bf['set'], $bf['message'], $c->stay( $late, $today, $on )['sale_ready_override'], $c->stay( $c1, $today, $on )['sale_ready_override'] ) );
+
+// Fish held for customers' orders in a group whose day moves past today: named, so it can be undone.
+$held = array(
+	$c2 => array( 'qty' => 1, 'orders' => array( '4501', '4502' ) ),
+	$c3 => array( 'qty' => 0, 'orders' => array() ),
+);
+$hd = Admin::stays_ready( $c, array( $c2, $c3 ), '2026-12-16', $base, $today, $on, $held );
+check_same( 'a group holding fish for orders, its day moved after today: set, and named under "Look again" with the orders', array( 2, 'Ready to ship day 12-16-26 set for 2 fish groups. Look again: Invented Fix Wrasse, tank 221 holds fish for order #4501, #4502, which now wait for 12-16-26 — Undo it from History if that was not meant.' ), array( $hd['set'], $hd['message'] ) );
+$hd2 = Admin::stays_ready( $c, array( $c2 ), '2026-12-03', $base, $today, $on, $held );
+check( '… a day of today or earlier: no "Look again"', 1 === $hd2['set'] && false === strpos( $hd2['message'], 'Look again' ), $hd2['message'] );
+
+// A failure part-way through: the groups already set are still reported, and the rest named.
+class BR_Throwing_Store extends Fake_Store {
+	public $writes = 0;
+	public $throw_at = 0;
+	public $after = false;
+	public function record_event( $stay_id, array $event, $today, array $settings ) {
+		if ( 'note' === (string) ( $event['type'] ?? '' ) && ++$this->writes === $this->throw_at ) {
+			if ( $this->after ) {
+				parent::record_event( $stay_id, $event, $today, $settings ); // Written, then the replay fails.
+			}
+			throw new \RuntimeException( 'Deadlock found when trying to get lock' );
+		}
+		return parent::record_event( $stay_id, $event, $today, $settings );
+	}
+}
+$t  = new BR_Throwing_Store();
+$tg = array();
+foreach ( array( 'One', 'Two', 'Three', 'Four', 'Five' ) as $w ) {
+	$tg[] = br_place( $t, 621, 'Invented Q' . $w, '2026-11-13', 221, '2026-11-20', '2026-11-30' );
+}
+$t->writes   = 0;
+$t->throw_at = 3;
+$th          = Admin::stays_ready( $t, $tg, '2026-12-09', $base, $today, $on );
+check_same( 'the 3rd write fails: 4 set, the 3rd named "it could not be saved — try again", no exception out', array( true, 4, array( $tg[2] ), 'Ready to ship day 12-09-26 set for 4 fish groups. Not changed: Invented QThree, tank 221 — it could not be saved — try again.' ), array( $th['ok'], $th['set'], array_column( $th['skipped'], 'id' ), $th['message'] ) );
+$t->writes   = 0;
+$t->throw_at = 2;
+$t->after    = true;
+$th2         = Admin::stays_ready( $t, $tg, '2026-12-10', $base, $today, $on );
+check_same( 'a write that went in before the failure is counted as set (read again)', array( 5, array() ), array( $th2['set'], $th2['skipped'] ) );
+
+// The request itself, past the nonce: the History entry says "manual" and the reloaded tab gets the message.
+Admin::$bulk_store            = $c;
+$GLOBALS['fh_current_user']   = 7;
+$GLOBALS['fh_transients']     = array();
+$reply                        = $call( array( 'stay_ids' => array( (string) $c1 ), 'date' => '2026-12-11', 'nonce' => wp_create_nonce( Admin::NONCE_AJAX ) ) );
+$ev                           = br_last( $c, $c1 );
+check_same( 'the request: answered, one entry written by hand ("manual"), by the user, the day as posted', array( true, 'manual', 7, Replay::NOTE_SALE_READY . '2026-12-11' ), array( $reply instanceof Fh_Test_Json && true === $reply->success, $ev['source'], (int) $ev['actor_id'], $ev['note'] ) );
+check_same( '… and the reloaded tab shows the same words (the flash)', array( 'message' => 'Ready to ship day 12-11-26 set for 1 fish group.', 'ok' => true ), get_transient( Admin_Workbook::FLASH_TRANSIENT . '7' ) );
+Admin::$bulk_store = null;
+$_POST             = array();
+$_REQUEST          = array();
+
 fh_finish();

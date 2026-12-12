@@ -218,6 +218,11 @@ check( 'bulkReadyFields: the ticked ids once each, whole numbers only, and the d
 check( 'bulkReadyFields: no tick or no day → null (nothing is posted)', null === helpers.bulkReadyFields( [], '2026-12-08', 'n1' ) && null === helpers.bulkReadyFields( [ 3 ], '', 'n1' ) && null === helpers.bulkReadyFields( [ 3 ], '12/08/2026', 'n1' ) );
 check( 'bulkCountText: "1 ticked" / "3 ticked" / none', '1 ticked' === helpers.bulkCountText( 1, {} ) && '3 ticked' === helpers.bulkCountText( 3, {} ) && '' === helpers.bulkCountText( 0, {} ) );
 
+var manyIds = [];
+for ( var mi = 1; mi <= 501; mi++ ) { manyIds.push( mi ); }
+check( 'bulkReadyFields: more than the most one press may set (500) → null, Set stays off', null === helpers.bulkReadyFields( manyIds, '2026-12-08', 'n1', 500 ) && null !== helpers.bulkReadyFields( manyIds.slice( 0, 500 ), '2026-12-08', 'n1', 500 ) );
+check( 'bulkCountText: over the most, it says so ("501 ticked — at most 500 at a time")', '501 ticked — at most 500 at a time' === helpers.bulkCountText( 501, { tooMany: '%1$d ticked — at most %2$d at a time' }, 500 ) && '500 ticked' === helpers.bulkCountText( 500, {}, 500 ) );
+
 console.log( '' );
 console.log( failures ? failures + ' of ' + checks + ' checks FAILED' : 'All ' + checks + ' checks passed' );
 process.exit( failures ? 1 : 0 );

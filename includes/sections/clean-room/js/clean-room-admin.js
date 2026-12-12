@@ -98,14 +98,16 @@
 	 * What the Fish groups tab's bulk "Set" posts (pure): the ticked group
 	 * ids once each (whole numbers above 0 only) and the day as the server
 	 * stores it (YYYY-MM-DD, from the native date input). null when nothing
-	 * is ticked or no day is picked: nothing is posted then.
+	 * is ticked, no day is picked or more groups are ticked than one press
+	 * may set (the server's Admin::BULK_MAX): nothing is posted then.
 	 *
 	 * @param {Array}  ids   The ticked boxes' values.
 	 * @param {string} ymd   The date input's value.
 	 * @param {string} nonce The page's nonce.
+	 * @param {number} max   The most groups one press may set (0 / none = no limit here).
 	 * @return {Object|null}
 	 */
-	function bulkReadyFields(ids, ymd, nonce) {
+	function bulkReadyFields(ids, ymd, nonce, max) {
 		var seen = {};
 		var out = [];
 		(ids || []).forEach(function (raw) {
@@ -120,23 +122,30 @@
 			}
 		});
 		var day = String(ymd || '');
-		if (!out.length || !/^\d{4}-\d{2}-\d{2}$/.test(day)) {
+		max = parseInt(max, 10) || 0;
+		if (!out.length || !/^\d{4}-\d{2}-\d{2}$/.test(day) || (max > 0 && out.length > max)) {
 			return null;
 		}
 		return { action: 'fishotel_cleanroom_stays_ready', nonce: nonce, stay_ids: out, date: day };
 	}
 
 	/**
-	 * "3 ticked" beside "Tick all shown" (pure); '' when none is.
+	 * "3 ticked" beside "Tick all shown" (pure); '' when none is; over the
+	 * most one press may set, says so (Set stays off then).
 	 *
 	 * @param {number} n     Ticked groups.
-	 * @param {Object} words The page's i18n (ticked: "%d ticked").
+	 * @param {Object} words The page's i18n (ticked: "%d ticked", tooMany: "%1$d ticked — at most %2$d at a time").
+	 * @param {number} max   The most groups one press may set (0 / none = no limit here).
 	 * @return {string}
 	 */
-	function bulkCountText(n, words) {
+	function bulkCountText(n, words, max) {
 		n = parseInt(n, 10) || 0;
+		max = parseInt(max, 10) || 0;
 		if (n <= 0) {
 			return '';
+		}
+		if (max > 0 && n > max) {
+			return ((words && words.tooMany) || '%1$d ticked — at most %2$d at a time').replace('%1$d', String(n)).replace('%2$d', String(max));
 		}
 		return ((words && words.ticked) || '%d ticked').replace('%d', String(n));
 	}
@@ -1369,9 +1378,9 @@
 		function bulkRefresh() {
 			var $boxes = $('.fh-cr-tick__box');
 			var ticked = $boxes.filter(':checked').length;
-			$('.fh-cr-bulk__count').text(bulkCountText(ticked, i18n));
+			$('.fh-cr-bulk__count').text(bulkCountText(ticked, i18n, cfg.bulkMax)).toggleClass('is-error', (parseInt(cfg.bulkMax, 10) || 0) > 0 && ticked > cfg.bulkMax);
 			$('.fh-cr-bulk__all').prop('checked', $boxes.length > 0 && ticked === $boxes.length).prop('indeterminate', ticked > 0 && ticked < $boxes.length);
-			$('.fh-cr-bulk__set').prop('disabled', stayBusy || !bulkReadyFields(bulkTicked(), $('.fh-cr-bulk__date').val(), cfg.nonce));
+			$('.fh-cr-bulk__set').prop('disabled', stayBusy || !bulkReadyFields(bulkTicked(), $('.fh-cr-bulk__date').val(), cfg.nonce, cfg.bulkMax));
 		}
 		$(document).on('change', '.fh-cr-bulk__all', function () {
 			$('.fh-cr-tick__box').prop('checked', this.checked);
@@ -1381,7 +1390,7 @@
 		$(document).on('change input', '.fh-cr-bulk__date', bulkRefresh);
 		$(document).on('click', '.fh-cr-bulk__set', function () {
 			var $status = $('.fh-cr-bulk__status');
-			var fields = bulkReadyFields(bulkTicked(), $('.fh-cr-bulk__date').val(), cfg.nonce);
+			var fields = bulkReadyFields(bulkTicked(), $('.fh-cr-bulk__date').val(), cfg.nonce, cfg.bulkMax);
 			if (stayBusy || !fields) {
 				return;
 			}

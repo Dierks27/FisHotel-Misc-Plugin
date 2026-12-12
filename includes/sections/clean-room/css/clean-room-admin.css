@@ -2746,8 +2746,9 @@ body.fh-dark-admin .fh-cr-metabox .fh-cr-pastdue {
 	flex-basis: 100%;
 }
 
-.fh-cr-bulk__status.is-error {
-	color: #ffb4a8;
+.fh-cr-bulk__status.is-error,
+.fh-cr-bulk__count.is-error {
+	color: var(--fh-danger, #dc3232);
 }
 
 .fh-cr-bulk__status:empty {

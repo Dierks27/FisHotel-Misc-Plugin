@@ -4247,9 +4247,23 @@ group already on that day gets nothing. The answer is one message:
 "Ready to ship day 12-08-26 set for 2 fish groups. Not changed: Invented
 Goby, tank 521 — it already has that day; group #99 — that group is no
 longer there." plus, once per product, the Coming Soon countdown
-reminder. When a group was set the message is also kept for the reloaded
-tab. Only the Ready to ship day is bulk-editable; no stock, order or
-product is touched (it never was by this edit).
+reminder. Four groups are named under "Not changed" without a write: a
+group no longer there, a closed group, a group Received after the day
+("it was Received 12-07-26, after that day" — a newer group among *Tick
+all shown*; the one-group Ready to ship… still accepts that day for a
+group on purpose), and a group whose write failed ("it could not be
+saved — try again"; the others still go through, and a write that went
+in before the failure is read again and counted as set). A group set to
+a day after today that holds fish for customers' orders (while reserving
+is on, `Reserve_Shop::counts_with_holds()`) is set and named under "Look
+again: Invented Wrasse, tank 221 holds fish for order #4501, #4502, which
+now wait for 12-16-26 — Undo it from History if that was not meant."
+Each list names 20 groups (`Admin::BULK_LIST`), then "… and N more"; with
+nothing set the message starts "Nothing changed:". Over 500 ticked the
+bar says "501 ticked — at most 500 at a time" and Set stays off. When a
+group was set the message is also kept for the reloaded tab. Only the
+Ready to ship day is bulk-editable; no stock, order or product is touched
+(it never was by this edit).
 
 **A planned day that has passed** (owner's decision: shown as it is). The
 theme (1.35.0, two days) shows customers only the Ready to ship day, under

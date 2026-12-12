@@ -59,6 +59,20 @@ class Admin {
 	const BULK_MAX = 500;
 
 	/**
+	 * The most groups the bulk "Set"'s message names in each list ("Not
+	 * changed", "Look again"); the rest are counted ("… and 12 more").
+	 */
+	const BULK_LIST = 20;
+
+	/**
+	 * A stand-in store for the bulk "Set" request (tests only); null = the
+	 * site's own Store.
+	 *
+	 * @var object|null
+	 */
+	public static $bulk_store = null;
+
+	/**
 	 * Nonce actions for the two admin-post downloads.
 	 *
 	 * @var string
@@ -1338,6 +1352,7 @@ class Admin {
 				'today'         => $today,
 				'saleMin'       => Replay::SALE_DATE_MIN,
 				'saleMax'       => Replay::sale_date_max( $today ),
+				'bulkMax'       => self::BULK_MAX, // The Fish groups tab's bulk Set: the most groups one press may set.
 				'i18n'          => self::stay_date_words() + array(
 					'holdAccount'   => __( 'Tied to the customer account of %s — their own paid order takes these fish.', 'fishotel-misc-plugin' ),
 					'holdTyped'     => __( 'A name typed, no account: no order takes these by itself — you will be asked when one comes in.', 'fishotel-misc-plugin' ),
@@ -1353,6 +1368,8 @@ class Admin {
 					'reloading'      => __( 'Saved. Reloading…', 'fishotel-misc-plugin' ),
 					/* translators: %d: fish groups ticked on the Fish groups tab */
 					'ticked'         => __( '%d ticked', 'fishotel-misc-plugin' ),
+					/* translators: 1: fish groups ticked, 2: the most one press may set (500) */
+					'tooMany'        => __( '%1$d ticked — at most %2$d at a time', 'fishotel-misc-plugin' ),
 					'bulkSaving'     => __( 'Setting…', 'fishotel-misc-plugin' ),
 					'howMany'        => __( 'How many?', 'fishotel-misc-plugin' ),
 					'whichTank'      => __( 'Move to which tank number?', 'fishotel-misc-plugin' ),
@@ -1656,8 +1673,15 @@ class Admin {
 	 * changed with why. A day that is no date or out of range, no day at
 	 * all (removing a group's own day is the one-group edit's), no group or
 	 * more than BULK_MAX groups is refused whole, before anything is
-	 * written. A group no longer there is named and skipped. Ready to ship
-	 * days only: nothing else is bulk-edited, and no stock is touched.
+	 * written. A group no longer there, a closed group and a group whose
+	 * Received day is after the day (a newer group among "Tick all shown")
+	 * are named and skipped; a group whose write fails is named too and
+	 * the others still go through (one whose write went in before the
+	 * failure is read again and counted as set). A group set to a day
+	 * after today that holds fish for customers' orders ($held) is set and
+	 * named under "Look again", with its orders, so it can be undone. Each
+	 * list names BULK_LIST groups at most, then "… and N more". Ready to
+	 * ship days only: nothing else is bulk-edited, and no stock is touched.
 	 *
 	 * @param object $store    Store or stand-in.
 	 * @param array  $ids      The ticked group ids (any order; repeats and non-ids are dropped).
@@ -1665,15 +1689,17 @@ class Admin {
 	 * @param array  $base     actor_id, source, event_at.
 	 * @param string $today    Site day.
 	 * @param array  $settings Settings.
-	 * @return array{ok: bool, set: int, skipped: array[], message: string}
+	 * @param array  $held     Stay id => { orders: order numbers holding its fish } (Reserve_Shop::counts_with_holds()).
+	 * @return array{ok: bool, set: int, skipped: array[], watch: array[], message: string}
 	 */
-	public static function stays_ready( $store, array $ids, $date, array $base, $today, array $settings ) {
+	public static function stays_ready( $store, array $ids, $date, array $base, $today, array $settings, array $held = array() ) {
 		$date   = (string) $date;
 		$refuse = static function ( $message ) {
 			return array(
 				'ok'      => false,
 				'set'     => 0,
 				'skipped' => array(),
+				'watch'   => array(),
 				'message' => (string) $message,
 			);
 		};
@@ -1706,24 +1732,68 @@ class Admin {
 
 		$set       = 0;
 		$skipped   = array();
+		$watch     = array();
 		$reminders = array();
 		foreach ( $clean as $id ) {
-			$stay = $store->stay( $id, $today, $settings );
+			$stay = null;
+			try {
+				$stay = $store->stay( $id, $today, $settings );
+			} catch ( \Throwable $e ) {
+				$stay = false;
+			}
 			if ( ! $stay ) {
 				$skipped[] = array(
 					'id'   => $id,
 					/* translators: %d: group id */
 					'name' => sprintf( __( 'group #%d', 'fishotel-misc-plugin' ), $id ),
-					'why'  => __( 'that group is no longer there', 'fishotel-misc-plugin' ),
+					'why'  => null === $stay ? __( 'that group is no longer there', 'fishotel-misc-plugin' ) : __( 'it could not be read — try again', 'fishotel-misc-plugin' ),
 				);
 				continue;
 			}
-			$name    = Past_Due::name( $stay );
-			$name    = (int) ( $stay['tank_number'] ?? 0 ) > 0
+			$name = Past_Due::name( $stay );
+			$name = (int) ( $stay['tank_number'] ?? 0 ) > 0
 				/* translators: 1: fish and size, 2: tank number */
 				? sprintf( __( '%1$s, tank %2$d', 'fishotel-misc-plugin' ), $name, (int) $stay['tank_number'] )
 				: $name;
-			$outcome = self::stay_ready( $store, $stay, $date, $base, $today, $settings );
+			if ( 'closed' === (string) ( $stay['status'] ?? '' ) ) {
+				// Closed rows have no tick box: only an old page or a made-up request sends one.
+				$skipped[] = array(
+					'id'   => $id,
+					'name' => $name,
+					'why'  => __( 'that group is closed', 'fishotel-misc-plugin' ),
+				);
+				continue;
+			}
+			$checkin = empty( $stay['checkin_unknown'] ) && Replay::is_date( $stay['checkin_date'] ?? null ) ? (string) $stay['checkin_date'] : '';
+			if ( '' !== $checkin && strcmp( $date, $checkin ) < 0 ) {
+				// A newer group among the ticked ones: its fish would count as ready before they arrived.
+				$skipped[] = array(
+					'id'   => $id,
+					'name' => $name,
+					/* translators: %s: the group's Received day (12-07-26) */
+					'why'  => sprintf( __( 'it was Received %s, after that day', 'fishotel-misc-plugin' ), Dates::us( $checkin ) ),
+				);
+				continue;
+			}
+			try {
+				$outcome = self::stay_ready( $store, $stay, $date, $base, $today, $settings );
+			} catch ( \Throwable $e ) {
+				// The write may have gone in before the failure: read the group again.
+				$outcome = array(
+					'ok'       => false,
+					'same'     => false,
+					'error'    => '',
+					'reminder' => '',
+				);
+				try {
+					$again = $store->stay( $id, $today, $settings );
+					if ( is_array( $again ) && $date === (string) ( $again['sale_ready_override'] ?? '' ) ) {
+						$outcome['ok'] = true;
+					}
+				} catch ( \Throwable $e2 ) {
+					$outcome['ok'] = false;
+				}
+			}
 			if ( '' !== $outcome['error'] || ! $outcome['ok'] ) {
 				$skipped[] = array(
 					'id'   => $id,
@@ -1741,19 +1811,55 @@ class Admin {
 				continue;
 			}
 			$set++;
-			if ( '' !== $outcome['reminder'] ) {
+			if ( '' !== (string) ( $outcome['reminder'] ?? '' ) ) {
 				$reminders[ $outcome['reminder'] ] = true;
+			}
+			$orders = array_values( array_filter( array_map( 'strval', (array) ( $held[ $id ]['orders'] ?? array() ) ), 'strlen' ) );
+			if ( $orders && strcmp( $date, (string) $today ) > 0 ) {
+				$watch[] = array(
+					'id'     => $id,
+					'name'   => $name,
+					'orders' => $orders,
+				);
 			}
 		}
 
-		/* translators: 1: the Ready to ship day (12-08-26), 2: how many fish groups */
-		$message = sprintf( _n( 'Ready to ship day %1$s set for %2$d fish group.', 'Ready to ship day %1$s set for %2$d fish groups.', $set, 'fishotel-misc-plugin' ), Dates::us( $date ), $set );
-		if ( $skipped ) {
+		$list = static function ( array $rows, $line ) {
 			$parts = array();
-			foreach ( $skipped as $skip ) {
-				$parts[] = $skip['name'] . ' — ' . $skip['why'];
+			foreach ( array_slice( $rows, 0, self::BULK_LIST ) as $row ) {
+				$parts[] = $line( $row );
 			}
-			$message .= ' ' . __( 'Not changed:', 'fishotel-misc-plugin' ) . ' ' . implode( '; ', $parts ) . '.';
+			$more = count( $rows ) - count( $parts );
+			if ( $more > 0 ) {
+				/* translators: %d: how many more groups */
+				$parts[] = sprintf( __( '… and %d more', 'fishotel-misc-plugin' ), $more );
+			}
+			return implode( '; ', $parts ) . '.';
+		};
+		$why = static function ( array $skip ) {
+			return $skip['name'] . ' — ' . $skip['why'];
+		};
+		if ( 0 === $set ) {
+			$message = __( 'Nothing changed:', 'fishotel-misc-plugin' ) . ' ' . $list( $skipped, $why );
+		} else {
+			/* translators: 1: the Ready to ship day (12-08-26), 2: how many fish groups */
+			$message = sprintf( _n( 'Ready to ship day %1$s set for %2$d fish group.', 'Ready to ship day %1$s set for %2$d fish groups.', $set, 'fishotel-misc-plugin' ), Dates::us( $date ), $set );
+			if ( $skipped ) {
+				$message .= ' ' . __( 'Not changed:', 'fishotel-misc-plugin' ) . ' ' . $list( $skipped, $why );
+			}
+		}
+		if ( $watch ) {
+			$us       = Dates::us( $date );
+			$message .= ' ' . __( 'Look again:', 'fishotel-misc-plugin' ) . ' ' . rtrim(
+				$list(
+					$watch,
+					static function ( array $row ) use ( $us ) {
+						/* translators: 1: fish, size and tank, 2: order numbers (#4501, #4502), 3: the Ready to ship day */
+						return sprintf( __( '%1$s holds fish for order %2$s, which now wait for %3$s', 'fishotel-misc-plugin' ), $row['name'], '#' . implode( ', #', $row['orders'] ), $us );
+					}
+				),
+				'.'
+			) . ' — ' . __( 'Undo it from History if that was not meant.', 'fishotel-misc-plugin' );
 		}
 		foreach ( array_keys( $reminders ) as $reminder ) {
 			$message .= ' ' . $reminder;
@@ -1762,6 +1868,7 @@ class Admin {
 			'ok'      => true,
 			'set'     => $set,
 			'skipped' => $skipped,
+			'watch'   => $watch,
 			'message' => $message,
 		);
 	}
@@ -1787,10 +1894,20 @@ class Admin {
 			'event_at' => gmdate( 'Y-m-d H:i:s' ),
 		);
 
+		$store    = self::$bulk_store ? self::$bulk_store : new Store();
+		$today    = Clean_Room::today();
+		$settings = Settings::get();
+		$ids      = array_map( 'trim', array_map( 'strval', array_filter( $ids, 'is_scalar' ) ) );
 		try {
-			$out = self::stays_ready( new Store(), array_map( 'trim', array_map( 'strval', array_filter( $ids, 'is_scalar' ) ) ), $date, $base, Clean_Room::today(), Settings::get() );
+			// Whose orders hold fish in these groups (only while reserving is on) — named under "Look again".
+			$held = Reserve_Shop::counts_with_holds( $store, $settings, array_map( 'intval', $ids ) );
 		} catch ( \Throwable $e ) {
-			wp_send_json_error( array( 'message' => $e->getMessage() ), 500 );
+			$held = array();
+		}
+		try {
+			$out = self::stays_ready( $store, $ids, $date, $base, $today, $settings, (array) $held );
+		} catch ( \Throwable $e ) {
+			wp_send_json_error( array( 'message' => __( 'Something went wrong — reload the page to see what was set, then try again.', 'fishotel-misc-plugin' ) ), 500 );
 		}
 		if ( ! $out['ok'] ) {
 			wp_send_json_error( array( 'message' => $out['message'] ), 400 );

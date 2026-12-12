@@ -1710,6 +1710,13 @@ system temp directory (`FH_TEST_TMP` overrides).
   only note events written, no stock setter in its code); (4) the tick
   boxes, *Tick all shown*, the native date input and Set, the bar at
   phone width.
+  After the review: the note's edges (not on the day itself, not with
+  Finished QT on the Received day, not in the Spa), the note escaped,
+  exactly 500 allowed, the lists cut at 20, "Nothing changed:", a closed
+  group and a group Received after the day named and not written, "Look
+  again" for a group holding fish for orders, a store that throws on the
+  Nth write (the rest still set, a write that went in counted), and the
+  request past the nonce ("manual" entry, the flash for the reloaded tab).
 - **past-due-test.php** — ACTION NEEDED (0.46.30, `Past_Due`): the rule
   itself — (a) Finished QT planned and passed while in a Spa tank, not on
   the day itself, not before Received, not once recorded; (b) the Ready to
