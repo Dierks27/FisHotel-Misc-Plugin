@@ -80,15 +80,15 @@ abstract class Kind_Base implements Kind {
 			return '';
 		}
 		$html  = '<div class="fhe-record">';
-		$html .= '<p class="fhe-record__winner">' . esc_html__( 'Winner:', 'fishotel-misc-plugin' ) . ' <strong>' . esc_html( implode( ', ', (array) $r['winners'] ) ) . '</strong></p>';
+		$html .= '<p class="fhe-record__winner">' . esc_html__( 'Winner:', 'fishotel-misc-plugin' ) . ' <strong>' . Event_Pages::h( implode( ', ', (array) $r['winners'] ) ) . '</strong></p>';
 		if ( '' !== (string) ( $r['label'] ?? '' ) ) {
 			$html .= '<p class="fhe-record__how">' . esc_html( $r['label'] ) . '</p>';
 		}
 		$html .= '<ol class="fhe-record__lines">';
 		foreach ( (array) $r['lines'] as $line ) {
-			$html .= '<li><span class="fhe-record__name">' . esc_html( $line['name'] ) . '</span>';
+			$html .= '<li><span class="fhe-record__name">' . Event_Pages::h( $line['name'] ) . '</span>';
 			if ( '' !== (string) $line['reason'] ) {
-				$html .= ' <span class="fhe-record__reason">' . esc_html__( 'set aside:', 'fishotel-misc-plugin' ) . ' ' . esc_html( $line['reason'] ) . '</span>';
+				$html .= ' <span class="fhe-record__reason">' . esc_html__( 'set aside:', 'fishotel-misc-plugin' ) . ' ' . Event_Pages::h( $line['reason'] ) . '</span>';
 			}
 			$html .= ' <span class="fhe-record__at">' . esc_html( $line['at'] ) . '</span></li>';
 		}

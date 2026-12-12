@@ -9,6 +9,8 @@
 		[ "--fhe-text-2", "--fhe-bg" ],
 		[ "--fhe-accent-text", "--fhe-accent" ],
 		[ "--fhe-winner", "--fhe-panel" ],
-		[ "--fhe-winner", "--fhe-panel-2" ]
+		[ "--fhe-winner", "--fhe-panel-2" ],
+		[ "--fhe-ok", "--fhe-panel" ],
+		[ "--fhe-bad", "--fhe-panel" ]
 	]
 }

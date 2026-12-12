@@ -426,10 +426,56 @@ final class Contest_Store {
 		if ( isset( $state['input']['truth'] ) && '' !== (string) $state['input']['truth'] ) {
 			return __( 'The true answer is entered, so this can no longer change.', 'fishotel-misc-plugin' );
 		}
-		return (string) $k->is_locked( $state );
+		try {
+			return (string) $k->is_locked( $state );
+		} catch ( \Throwable $e ) {
+			Registry::fault( self::kind_id_of( $k ), 'is_locked' );
+			return __( 'This contest\'s settings could not be checked, so they cannot change right now.', 'fishotel-misc-plugin' );
+		}
+	}
+
+	/**
+	 * A kind's id for the owner's screen ('' when asking it fails).
+	 *
+	 * @param Kind $k Kind.
+	 * @return string
+	 */
+	private static function kind_id_of( Kind $k ) {
+		try {
+			return (string) $k->id();
+		} catch ( \Throwable $e ) {
+			return '';
+		}
 	}
 
 	/* ---- acting on a contest ---------------------------------------------- */
+
+	/**
+	 * What the owner's page shows of a contest's stored rows, as a short
+	 * text posted back with each button: "<lines on the record>-<hash>".
+	 * A press whose page showed something else is refused (run_act()).
+	 *
+	 * @param string $cid Contest id.
+	 * @return string
+	 */
+	public static function seen( $cid ) {
+		$cid = (string) $cid;
+		return self::seen_of( self::raw( self::IN . $cid ), self::raw( self::COMMIT . $cid ), self::raw( self::RECORD . $cid ) );
+	}
+
+	/**
+	 * seen() from the three stored rows (null when a row is missing).
+	 *
+	 * @param string|null $in_raw  Input row.
+	 * @param string|null $com_raw Commit row.
+	 * @param string|null $rec_raw Record row.
+	 * @return string
+	 */
+	private static function seen_of( $in_raw, $com_raw, $rec_raw ) {
+		$rec   = null === $rec_raw ? null : maybe_unserialize( $rec_raw );
+		$lines = is_array( $rec ) && isset( $rec['lines'] ) && is_array( $rec['lines'] ) ? count( $rec['lines'] ) : 0;
+		return $lines . '-' . substr( md5( (string) $in_raw . "\n" . (string) $com_raw . "\n" . (string) $rec_raw ), 0, 12 );
+	}
 
 	/**
 	 * An answer.
@@ -455,9 +501,10 @@ final class Contest_Store {
 	 * @param string $do    The action.
 	 * @param array  $input Posted fields (unslashed).
 	 * @param Ctx    $ctx   Now, who, rng.
+	 * @param string $seen  What the owner's page showed (seen()); null: not checked.
 	 * @return array{error: string, notice: string}
 	 */
-	public static function run_act( $cid, $do, array $input, Ctx $ctx ) {
+	public static function run_act( $cid, $do, array $input, Ctx $ctx, $seen = null ) {
 		$cid = (string) $cid;
 		$c   = self::contest( $cid );
 		if ( ! $c ) {
@@ -472,8 +519,8 @@ final class Contest_Store {
 		$k    = $kinds[ $kid ];
 		$lock = self::with_lock(
 			$cid,
-			function () use ( $c, $k, $do, $input, $ctx ) {
-				return self::act_locked( $c, $k, (string) $do, $input, $ctx );
+			function () use ( $c, $k, $do, $input, $ctx, $seen ) {
+				return self::act_locked( $c, $k, (string) $do, $input, $ctx, $seen );
 			}
 		);
 		return '' !== $lock['error'] ? self::answer( $lock['error'] ) : $lock['value'];
@@ -489,11 +536,25 @@ final class Contest_Store {
 	 * @param Ctx    $ctx   Ctx.
 	 * @return array{error: string, notice: string}
 	 */
-	private static function act_locked( array $c, Kind $k, $do, array $input, Ctx $ctx ) {
+	private static function act_locked( array $c, Kind $k, $do, array $input, Ctx $ctx, $seen = null ) {
 		$cid     = (string) $c['id'];
 		$in_raw  = self::raw( self::IN . $cid );
 		$rec_raw = self::raw( self::RECORD . $cid );
-		$state   = self::state_of( $c, $in_raw, self::raw( self::COMMIT . $cid ), $rec_raw, $ctx->now );
+		$com_raw = self::raw( self::COMMIT . $cid );
+		if ( null !== $seen ) {
+			// The page the button was pressed on showed an older contest (another tab, or the site
+			// moved on): nothing is done to a result the owner is not looking at.
+			$now_seen = self::seen_of( $in_raw, $com_raw, $rec_raw );
+			if ( (string) $seen !== $now_seen ) {
+				$then = explode( '-', (string) $seen, 2 );
+				return self::answer(
+					$then[0] !== explode( '-', $now_seen, 2 )[0]
+						? __( 'The winner changed since this page was opened (in another tab, or by someone else), so nothing was done. Look again: the page now shows who stands.', 'fishotel-misc-plugin' )
+						: __( 'This contest changed since this page was opened (in another tab, or by the site), so nothing was done. Look again at the page as it is now, then press the button again if it is still needed.', 'fishotel-misc-plugin' )
+				);
+			}
+		}
+		$state   = self::state_of( $c, $in_raw, $com_raw, $rec_raw, $ctx->now );
 		try {
 			$res = $k->act( $do, $c, $state, $input, $ctx );
 		} catch ( \Throwable $e ) {

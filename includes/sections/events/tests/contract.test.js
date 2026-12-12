@@ -15,8 +15,11 @@
  *              names with 3,000 entrants; a name like <b>BoldBo</b> is shown
  *              as text, never given to innerHTML
  *   themes     the manifest; every mapped place is one of core's seven;
- *              every `pairs` text / background pair at least 4.5 : 1,
- *              computed from theme.css; CSS scoped under .fhe-theme-<id>;
+ *              every text / background pair core prints (CORE_PAIRS:
+ *              text, text-2 and winner on bg / panel / panel-2, accent-text
+ *              on accent and winner, ok and bad on panel / panel-2) and
+ *              every pair theme.json lists at least 4.5 : 1, computed from
+ *              theme.css over core's defaults; CSS scoped under .fhe-theme-<id>;
  *              no outside address but the SVG namespace; no `piles`
  *   all        no file in the Events section holds a copy of the draw
  *              (only lottery-draw/js/ may); the real event's words, read
@@ -37,6 +40,16 @@ var FIXTURES = path.join( __dirname, 'fixtures' );
 var SHOWS    = [ 'names', 'guesses', 'scores' ];
 var PLACES   = [ 'head', 'foot', 'stage-frame', 'card-corner', 'contests', 'days', 'aside' ];
 var DRAW     = [ 'cyrb' + '128', 'mulberry' + '32' ];
+// The text / background pairs core's own CSS prints (core/css/*.css): every theme is held to all
+// of them, whatever its theme.json lists; a variable a theme leaves out is core's default.
+var CORE_PAIRS = [
+	[ '--fhe-text', '--fhe-bg' ], [ '--fhe-text', '--fhe-panel' ], [ '--fhe-text', '--fhe-panel-2' ],
+	[ '--fhe-text-2', '--fhe-bg' ], [ '--fhe-text-2', '--fhe-panel' ], [ '--fhe-text-2', '--fhe-panel-2' ],
+	[ '--fhe-winner', '--fhe-bg' ], [ '--fhe-winner', '--fhe-panel' ], [ '--fhe-winner', '--fhe-panel-2' ],
+	[ '--fhe-accent-text', '--fhe-accent' ], [ '--fhe-accent-text', '--fhe-winner' ],
+	[ '--fhe-ok', '--fhe-panel' ], [ '--fhe-ok', '--fhe-panel-2' ],
+	[ '--fhe-bad', '--fhe-panel' ], [ '--fhe-bad', '--fhe-panel-2' ]
+];
 
 var failures = 0;
 var checks   = 0;
@@ -159,6 +172,31 @@ function colour( value, vars, depth ) {
 		return [ 0, 0, 0 ];
 	}
 	return null; // A see-through or unknown colour cannot be proven readable.
+}
+
+/** A theme's variables over core's defaults (the :root block of core/css/event.css). */
+function themeVars( css ) {
+	var core = fs.readFileSync( path.join( EVENTS, 'core', 'css', 'event.css' ), 'utf8' ).replace( /\/\*[\s\S]*?\*\//g, '' );
+	var root = /:root\s*\{([^}]*)\}/.exec( core );
+	return Object.assign( {}, cssVars( root ? root[ 1 ] : '' ), cssVars( css ) );
+}
+
+/** CORE_PAIRS, then the theme's own pairs that are not among them. */
+function pairsToCheck( listed ) {
+	var out = CORE_PAIRS.slice();
+	( Array.isArray( listed ) ? listed : [] ).forEach( function ( p ) {
+		if ( Array.isArray( p ) && ! out.some( function ( q ) { return q[ 0 ] === p[ 0 ] && q[ 1 ] === p[ 1 ]; } ) ) {
+			out.push( p );
+		}
+	} );
+	return out;
+}
+
+/** The contrast of one pair (0 when a colour cannot be read). */
+function pairRatio( p, vars ) {
+	var a = colour( vars[ p[ 0 ] ] === undefined ? '' : vars[ p[ 0 ] ], vars );
+	var b = colour( vars[ p[ 1 ] ] === undefined ? '' : vars[ p[ 1 ] ], vars );
+	return a && b ? contrast( a, b ) : 0;
 }
 
 function contrast( a, b ) {
@@ -403,6 +441,13 @@ async function main() {
 	}
 
 	console.log( '3. themes' );
+	( function () {
+		// The check itself: a theme that lists only its good pairs is still held to core's.
+		var night = themeVars( '.fhe-theme-night { --fhe-bg: #0b1020; --fhe-panel: #141a33; --fhe-text: #f0f0f0; --fhe-text-2: #50575e; --fhe-winner: #ffd76a; }' );
+		var bad   = pairsToCheck( [ [ '--fhe-text', '--fhe-bg' ], [ '--fhe-winner', '--fhe-panel' ] ] ).filter( function ( p ) { return pairRatio( p, night ) < 4.5; } );
+		ok( 'a theme listing only its good pairs is still held to every pair core prints (--fhe-text-2 #50575e on #0b1020 refused)', bad.some( function ( p ) { return p[ 0 ] === '--fhe-text-2' && p[ 1 ] === '--fhe-bg'; } ), JSON.stringify( bad ) );
+		ok( '… a variable it leaves out is core\'s default (core\'s own pairs pass)', pairsToCheck( [] ).every( function ( p ) { return pairRatio( p, themeVars( '' ) ) >= 4.5; } ) );
+	}() );
 	var themes = folders( 'themes' );
 	ok( 'the fixture theme is among them', themes.some( function ( t ) { return t.id === 'fixture'; } ) );
 	themes.forEach( function ( f ) {
@@ -419,13 +464,11 @@ async function main() {
 			return;
 		}
 		var css   = fs.readFileSync( cssFile, 'utf8' );
-		var vars  = cssVars( css );
+		var vars  = themeVars( css );
 		var pairs = Array.isArray( m.pairs ) ? m.pairs : [];
 		ok( 'themes/' + f.id + ': pairs name the text and the background of core', pairs.some( function ( p ) { return p[ 0 ] === '--fhe-text' && p[ 1 ] === '--fhe-bg'; } ) );
-		pairs.forEach( function ( p ) {
-			var a = colour( vars[ p[ 0 ] ] === undefined ? '' : vars[ p[ 0 ] ], vars );
-			var b = colour( vars[ p[ 1 ] ] === undefined ? '' : vars[ p[ 1 ] ], vars );
-			var r = a && b ? contrast( a, b ) : 0;
+		pairsToCheck( pairs ).forEach( function ( p ) {
+			var r = pairRatio( p, vars );
 			ok( 'themes/' + f.id + ': ' + p[ 0 ] + ' on ' + p[ 1 ] + ' at least 4.5 : 1 (' + r.toFixed( 2 ) + ')', r >= 4.5, ( vars[ p[ 0 ] ] || 'unset' ) + ' / ' + ( vars[ p[ 1 ] ] || 'unset' ) );
 		} );
 		var sel   = selectors( css );

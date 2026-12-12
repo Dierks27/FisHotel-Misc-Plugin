@@ -320,7 +320,7 @@ final class Event_Admin {
 	 * @param bool   $installed Whether its kind is installed.
 	 * @return string
 	 */
-	private static function next_step_contest( $phase, $installed ) {
+	private static function next_step_contest( $phase, $installed, array $offered = array() ) {
 		if ( ! $installed ) {
 			return __( 'Next step: none here — how the winner is picked for this contest is not installed on this site.', 'fishotel-misc-plugin' );
 		}
@@ -329,13 +329,29 @@ final class Event_Admin {
 			case 'open':
 				return __( 'Next step: check the details below. Everything can still change until a winner is picked.', 'fishotel-misc-plugin' );
 			case 'closed':
-				return __( 'Next step: pick the winner with the button under "What you can do now".', 'fishotel-misc-plugin' );
+				if ( array_diff( $offered, array( 'save_entries', 'pick_another' ) ) ) {
+					return __( 'Next step: pick the winner with the button under "What you can do now".', 'fishotel-misc-plugin' );
+				}
+				if ( in_array( 'save_entries', $offered, true ) ) {
+					return __( 'Next step: save the list of entries (under "Entries"). The button to pick the winner appears after that.', 'fishotel-misc-plugin' );
+				}
+				return self::dead_end_words();
 			case 'started':
 				return __( 'Next step: keep this page open — the drawing finishes here. If it does not, press "Finish the drawing".', 'fishotel-misc-plugin' );
 			case 'decided':
 				return __( 'Next step: copy the result for the forum (below).', 'fishotel-misc-plugin' );
 		}
 		return '';
+	}
+
+	/**
+	 * A closed contest with nothing to pick its winner from (a game nobody
+	 * played inside the contest's days): what is missing, and the way out.
+	 *
+	 * @return string
+	 */
+	private static function dead_end_words() {
+		return __( 'No winner can be picked here: there is nothing to pick from (nobody took part inside the contest\'s days, or no entries were saved before the result was fixed). The public page says the winner is to be announced. Say so on the forum if you like; when the event is over, press "End the event" on the event\'s screen to put it away.', 'fishotel-misc-plugin' );
 	}
 
 	/* ---- the defs -------------------------------------------------------- */
@@ -478,7 +494,7 @@ final class Event_Admin {
 			$r = array_merge( $r, call_user_func( array( self::class, 'do_' . $todo ), $eid, $cid ) );
 		}
 		$form = array();
-		if ( '' !== $r['error'] && in_array( $todo, array( 'event_new', 'event_save', 'contest_new', 'contest_save' ), true ) ) {
+		if ( '' !== $r['error'] && self::stale_words() !== $r['error'] && in_array( $todo, array( 'event_new', 'event_save', 'contest_new', 'contest_save' ), true ) ) {
 			$form = array(
 				'todo'    => $todo,
 				'event'   => $eid,
@@ -527,6 +543,63 @@ final class Event_Admin {
 			),
 			$more
 		);
+	}
+
+	/**
+	 * What a Save form showed of a stored event or contest, posted back as
+	 * "seen" (an event without its list of contests, which other screens change).
+	 *
+	 * @param array $def Event or contest.
+	 * @return string
+	 */
+	private static function def_seen( array $def ) {
+		unset( $def['contests'] );
+		return substr( md5( (string) wp_json_encode( $def ) ), 0, 12 );
+	}
+
+	/**
+	 * Whether a contest of the event has a drawing started or a result: then
+	 * its pages stay public, so a result is never hidden and drawn again.
+	 *
+	 * @param array  $defs Defs.
+	 * @param string $eid  Event id.
+	 * @return bool
+	 */
+	private static function shows_a_result( array $defs, $eid ) {
+		foreach ( self::contests_of( $defs, $eid ) as $c ) {
+			if ( Contest_Store::exists( Contest_Store::RECORD . $c['id'] ) || Contest_Store::exists( Contest_Store::COMMIT . $c['id'] ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Why the event cannot leave the Giveaways page.
+	 *
+	 * @return string
+	 */
+	private static function stays_public_words() {
+		return __( 'This event stays on the Giveaways page: a contest of it has a drawing under way or a result, and a result stays where everyone can see it. When the event is over, press "End the event" below: it moves to Past, with its results.', 'fishotel-misc-plugin' );
+	}
+
+	/**
+	 * The refusal for a Save from a page opened before the last change.
+	 *
+	 * @return string
+	 */
+	private static function stale_words() {
+		return __( 'This was changed since this page was opened (in another tab, or by someone else), so nothing was saved: saving would have put back the older words. The page now shows what is stored; make your change again.', 'fishotel-misc-plugin' );
+	}
+
+	/**
+	 * The hidden "seen" field of a Save form.
+	 *
+	 * @param array $def Event or contest as stored.
+	 * @return string
+	 */
+	private static function seen_field( array $def ) {
+		return '<input type="hidden" name="seen" value="' . esc_attr( self::def_seen( $def ) ) . '">';
 	}
 
 	/**
@@ -685,6 +758,9 @@ final class Event_Admin {
 					if ( ! isset( $defs['events'][ $eid ] ) ) {
 						return __( 'That event is not there any more.', 'fishotel-misc-plugin' );
 					}
+					if ( ! $on && ! empty( $defs['events'][ $eid ]['public'] ) && self::shows_a_result( $defs, $eid ) ) {
+						return self::stays_public_words();
+					}
 					$defs['events'][ $eid ]['public'] = $on;
 					return $defs;
 				}
@@ -696,6 +772,7 @@ final class Event_Admin {
 			return self::answer( implode( ' ', $read['errors'] ) );
 		}
 		$f    = $read['fields'];
+		$seen = self::has( 'seen' ) ? self::posted( 'seen' ) : null;
 		$defs = Contest_Store::defs();
 		$cids = array_map(
 			function ( $c ) {
@@ -705,13 +782,16 @@ final class Event_Admin {
 		);
 		$lock = self::with_locks(
 			$cids,
-			function () use ( $eid, $f ) {
+			function () use ( $eid, $f, $seen ) {
 				return Contest_Store::change_defs(
-					function ( array $defs ) use ( $eid, $f ) {
+					function ( array $defs ) use ( $eid, $f, $seen ) {
 						if ( ! isset( $defs['events'][ $eid ] ) ) {
 							return __( 'That event is not there any more.', 'fishotel-misc-plugin' );
 						}
 						$e = $defs['events'][ $eid ];
+						if ( null !== $seen && self::def_seen( $e ) !== $seen ) {
+							return self::stale_words();
+						}
 						if ( $f['short'] !== (string) $e['short'] ) {
 							$why = self::short_taken( $f['short'], $defs, $eid );
 							if ( '' !== $why ) {
@@ -941,11 +1021,15 @@ final class Event_Admin {
 				$p[ $k ] = self::posted( $k );
 			}
 		}
+		$seen = self::has( 'seen' ) ? self::posted( 'seen' ) : null;
 		$lock = Contest_Store::with_lock(
 			$cid,
-			function () use ( $eid, $cid, $p, $posted_k ) {
+			function () use ( $eid, $cid, $p, $posted_k, $seen ) {
 				return Contest_Store::change_defs(
-					function ( array $defs ) use ( $eid, $cid, $p, $posted_k ) {
+					function ( array $defs ) use ( $eid, $cid, $p, $posted_k, $seen ) {
+						if ( null !== $seen && isset( $defs['contests'][ $cid ] ) && self::def_seen( $defs['contests'][ $cid ] ) !== $seen ) {
+							return self::stale_words();
+						}
 						return self::contest_change( $defs, $eid, $cid, $p, $posted_k );
 					}
 				);
@@ -1204,7 +1288,11 @@ final class Event_Admin {
 		if ( 'pick_another' === $do && isset( $act['fields']['reason'] ) && '' === trim( (string) ( $input['reason'] ?? '' ) ) ) {
 			return self::answer( __( 'Nothing changed: write a short reason first (for example "did not claim by 01-10-31"). It stays on the record beside the earlier winner.', 'fishotel-misc-plugin' ) );
 		}
-		$r = Contest_Store::run_act( $cid, $do, $input, $ctx );
+		if ( ! self::has( 'seen' ) ) {
+			// Every button on the contest screen says what its page showed; a press without it cannot be checked.
+			return self::answer( __( 'This page does not say what it showed when it was opened, so nothing was done. Reload the page and press the button again.', 'fishotel-misc-plugin' ) );
+		}
+		$r = Contest_Store::run_act( $cid, $do, $input, $ctx, self::posted( 'seen' ) );
 		return self::answer( (string) $r['error'], '' !== (string) $r['notice'] ? (string) $r['notice'] : __( 'Done.', 'fishotel-misc-plugin' ) );
 	}
 
@@ -1354,6 +1442,14 @@ final class Event_Admin {
 	private static $typed = array();
 
 	/**
+	 * Contest_Store::seen() of the contest whose screen is being drawn (null
+	 * elsewhere): its buttons post it back.
+	 *
+	 * @var string|null
+	 */
+	private static $seen = null;
+
+	/**
 	 * A value for a form field: what was typed before a refusal, else $v.
 	 *
 	 * @param string $todo The form.
@@ -1455,12 +1551,14 @@ final class Event_Admin {
 				}
 				return self::row( $label, '<input type="number" name="' . esc_attr( $name ) . '" value="' . esc_attr( $value ) . '" class="regular-text"' . $dis . '>', $help );
 			case 'date':
-			case 'url':
-				return self::row( $label, '<input type="' . esc_attr( $type ) . '" name="' . esc_attr( $name ) . '" value="' . esc_attr( $value ) . '" class="regular-text"' . $dis . '>', $help );
+				return self::row( $label, '<input type="date" name="' . esc_attr( $name ) . '" value="' . esc_attr( $value ) . '" class="regular-text"' . $dis . '>', $help );
 			case 'datetime-local':
 				return self::row( $label, '<input type="datetime-local" name="' . esc_attr( $name ) . '" value="' . esc_attr( str_replace( ' ', 'T', $value ) ) . '"' . $dis . '>', $help );
 		}
-		return self::row( $label, '<input type="text" name="' . esc_attr( $name ) . '" value="' . esc_attr( $value ) . '" class="regular-text"' . $dis . '>', $help );
+		// A text or web address box: the kind may give it a maxlength.
+		$max  = isset( $f['maxlength'] ) && (int) $f['maxlength'] > 0 ? ' maxlength="' . (int) $f['maxlength'] . '"' : '';
+		$type = 'url' === $type ? 'url' : 'text';
+		return self::row( $label, '<input type="' . $type . '" name="' . esc_attr( $name ) . '" value="' . esc_attr( $value ) . '" class="regular-text"' . $max . $dis . '>', $help );
 	}
 
 	/**
@@ -1524,6 +1622,7 @@ final class Event_Admin {
 		if ( $msg ) {
 			echo '<div class="notice notice-' . esc_attr( $msg['type'] ) . ' fhe-ev-msg" role="' . ( 'error' === $msg['type'] ? 'alert' : 'status' ) . '"><p>' . nl2br( esc_html( $msg['text'] ) ) . '</p></div>';
 		}
+		ob_start();
 		$eid = self::get( 'event' );
 		$cid = self::get( 'contest' );
 		$e   = '' !== $eid ? Contest_Store::event( $eid ) : null;
@@ -1540,6 +1639,19 @@ final class Event_Admin {
 			}
 			self::render_list();
 		}
+		$body = (string) ob_get_clean();
+		// A kind whose method stopped with an error while this screen was built is named here,
+		// above the screen (core showed a stand-in for that part).
+		$faults = Registry::faults();
+		if ( $faults ) {
+			echo '<div class="notice notice-error inline fhe-faults"><p>' . esc_html__( 'Part of a way of picking the winner stopped with an error, so core left that part out (here and on its public pages). Whoever made its folder can fix it:', 'fishotel-misc-plugin' ) . '</p><ul>';
+			foreach ( $faults as $f ) {
+				/* translators: 1: folder, 2: method name */
+				echo '<li>' . esc_html( sprintf( __( '%1$s — in %2$s', 'fishotel-misc-plugin' ), 'kinds/' . $f[0], $f[1] . '()' ) ) . '</li>';
+			}
+			echo '</ul></div>';
+		}
+		echo $body; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- the screen above, escaped as it was built.
 		echo '</div>';
 	}
 
@@ -1789,7 +1901,11 @@ final class Event_Admin {
 		$public = ! empty( $e['public'] );
 		$url    = View::event_url( $e );
 		echo '<div class="fhe-public' . ( $public ? ' is-on' : '' ) . '"><p>' . ( $public ? esc_html__( 'On the Giveaways page for everyone.', 'fishotel-misc-plugin' ) : esc_html__( 'Not on the Giveaways page yet: only you can see its pages.', 'fishotel-misc-plugin' ) ) . ( '' !== $url ? ' <a href="' . esc_url( $url ) . '" target="_blank" rel="noopener">' . esc_html__( 'View public page', 'fishotel-misc-plugin' ) . '</a>' : '' ) . '</p>';
-		echo self::button_form( 'event_save', $eid, '', $public ? __( 'Take it off the Giveaways page', 'fishotel-misc-plugin' ) : __( 'Show it on the Giveaways page', 'fishotel-misc-plugin' ), '', '<input type="hidden" name="public_only" value="1"><input type="hidden" name="public" value="' . ( $public ? '0' : '1' ) . '">', $public ? 'button' : 'button button-primary' ) . '</div>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped values.
+		if ( $public && self::shows_a_result( $defs, $eid ) ) {
+			echo '<p class="description fhe-stays-public">' . esc_html( self::stays_public_words() ) . '</p></div>';
+		} else {
+			echo self::button_form( 'event_save', $eid, '', $public ? __( 'Take it off the Giveaways page', 'fishotel-misc-plugin' ) : __( 'Show it on the Giveaways page', 'fishotel-misc-plugin' ), '', '<input type="hidden" name="public_only" value="1"><input type="hidden" name="public" value="' . ( $public ? '0' : '1' ) . '">', $public ? 'button' : 'button button-primary' ) . '</div>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped values.
+		}
 
 		$step = $list ? __( 'Next step: open a contest to choose how its winner is picked and fill in its prize.', 'fishotel-misc-plugin' ) : __( 'Next step: add the first contest below.', 'fishotel-misc-plugin' );
 		$sums = array();
@@ -1852,8 +1968,9 @@ final class Event_Admin {
 		echo self::row( __( 'Title', 'fishotel-misc-plugin' ), '<input type="text" name="title" required maxlength="80" class="regular-text" value="' . esc_attr( (string) self::val( 'contest_new', 'title', '', $eid ) ) . '" placeholder="' . esc_attr__( 'Weigh-in', 'fishotel-misc-plugin' ) . '">' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped values.
 		echo self::row( __( 'How the winner is picked', 'fishotel-misc-plugin' ), '<select name="kind" required>' . $opts . '</select>' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped values.
 		echo '<div class="fhe-two">' . self::row( __( 'First day', 'fishotel-misc-plugin' ), '<input type="date" name="from" required min="' . esc_attr( (string) $e['first_day'] ) . '" max="' . esc_attr( (string) $e['last_day'] ) . '" value="' . esc_attr( (string) self::val( 'contest_new', 'from', $from, $eid ) ) . '">' ) . self::row( __( 'Last day', 'fishotel-misc-plugin' ), '<input type="date" name="to" required min="' . esc_attr( (string) $e['first_day'] ) . '" max="' . esc_attr( (string) $e['last_day'] ) . '" value="' . esc_attr( (string) self::val( 'contest_new', 'to', $from, $eid ) ) . '">' ) . '</div>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped values.
+		$closes_at = \DateTimeImmutable::createFromFormat( '!H:i', (string) $e['closes'] );
 		/* translators: %s: time */
-		echo '<p class="description">' . esc_html( sprintf( __( 'It closes at %s shop time on its last day; you can change that and everything else on the next screen.', 'fishotel-misc-plugin' ), (string) $e['closes'] ) ) . '</p>';
+		echo '<p class="description">' . esc_html( sprintf( __( 'It closes at %s shop time on its last day; you can change that and everything else on the next screen.', 'fishotel-misc-plugin' ), $closes_at ? $closes_at->format( 'g:i A' ) : (string) $e['closes'] ) ) . '</p>';
 		echo '<p><button class="button button-primary">' . esc_html__( 'Add the contest', 'fishotel-misc-plugin' ) . '</button></p></form></details>';
 
 		echo '<div class="card fhe-ev-copy"><h3>' . esc_html__( 'Copy the event post', 'fishotel-misc-plugin' ) . '</h3><p class="description">' . esc_html__( 'For the forum: the event, each contest with its days and closing time, and the links.', 'fishotel-misc-plugin' ) . '</p>';
@@ -1861,7 +1978,7 @@ final class Event_Admin {
 		echo '</div>';
 
 		echo '<details class="card fhe-ev-edit"><summary>' . esc_html__( 'Change the event\'s words, look or days', 'fishotel-misc-plugin' ) . '</summary>';
-		echo self::form_open( 'fhe-form-event' ) . self::form_head( 'event_save', $eid ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped values.
+		echo self::form_open( 'fhe-form-event' ) . self::form_head( 'event_save', $eid ) . self::seen_field( $e ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped values.
 		echo self::event_inputs( 'event_save', $e ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped values.
 		echo '<p class="fhe-zone">' . esc_html( self::shop_time_line() ) . '</p>';
 		echo '<p><button class="button button-primary">' . esc_html__( 'Save the event', 'fishotel-misc-plugin' ) . '</button></p></form></details>';
@@ -1907,12 +2024,24 @@ final class Event_Admin {
 	 * @param array  $state State.
 	 * @return string HTML.
 	 */
-	private static function act_form( array $c, array $a, array $state ) {
+	private static function act_form( array $c, array $a, array $state, $shown_help = '' ) {
 		$do     = (string) $a['do'];
 		$fields = isset( $a['fields'] ) && is_array( $a['fields'] ) ? $a['fields'] : array();
+		// The entries box already printed the kind's entries help: the list field does not repeat it.
+		if ( 'save_entries' === $do && '' !== (string) $shown_help && isset( $fields['entries']['help'] ) && 0 === strpos( (string) $fields['entries']['help'], (string) $shown_help ) ) {
+			$rest = trim( substr( (string) $fields['entries']['help'], strlen( (string) $shown_help ) ) );
+			if ( '' === $rest ) {
+				unset( $fields['entries']['help'] );
+			} else {
+				$fields['entries']['help'] = $rest;
+			}
+		}
 		$cid    = (string) $c['id'];
 		$html   = self::form_open( 'fhe-act' . ( ! empty( $a['primary'] ) ? ' is-primary' : '' ), (string) ( $a['confirm'] ?? '' ), ' data-fhe-do="' . esc_attr( $do ) . '"' );
 		$html  .= self::form_head( 'act', (string) $c['event'], $cid ) . '<input type="hidden" name="do" value="' . esc_attr( $do ) . '"><input type="hidden" name="payload" value="">';
+		if ( null !== self::$seen ) {
+			$html .= '<input type="hidden" name="seen" value="' . esc_attr( self::$seen ) . '">';
+		}
 		$html  .= self::kind_fields(
 			$fields,
 			function ( $name ) {
@@ -1967,6 +2096,7 @@ final class Event_Admin {
 		$kinds  = Registry::kinds();
 		$k      = isset( $kinds[ (string) $c['kind'] ] ) ? $kinds[ (string) $c['kind'] ] : null;
 		$ctx    = Ctx::live();
+		self::$seen = Contest_Store::seen( $cid ); // Read first: a change after it makes the page's buttons refuse, never act.
 		$state  = Contest_Store::state( $cid, $ctx->now );
 		$phase  = (string) $state['phase'];
 		$locked = $k ? Contest_Store::locked( $state, $k ) : ( ! empty( $state['record'] ) || ! empty( $state['commit'] ) ? __( 'A result has started, so this can no longer change.', 'fishotel-misc-plugin' ) : '' );
@@ -1981,21 +2111,31 @@ final class Event_Admin {
 		if ( empty( $e['public'] ) ) {
 			echo '<p class="description">' . esc_html__( 'The event is not on the Giveaways page yet, so only you can open its pages.', 'fishotel-misc-plugin' ) . '</p>';
 		}
-		self::next_step( self::next_step_contest( $phase, null !== $k ) );
-		if ( ! $k ) {
-			/* translators: %s: folder name */
-			echo '<div class="notice notice-warning inline"><p>' . esc_html( sprintf( __( 'How the winner is picked for this contest ("%s") is not installed on this site, so there are no buttons. Its details can still be read below.', 'fishotel-misc-plugin' ), (string) $c['kind'] ) ) . '</p></div>';
-		}
-
 		$actions = array();
+		$no_btns = false;
 		if ( $k ) {
 			try {
 				$actions = (array) $k->actions( $c, $state, $ctx );
 			} catch ( \Throwable $ex ) {
 				$actions = array();
-				echo '<div class="notice notice-error inline"><p>' . esc_html__( 'The buttons of this contest could not be worked out. Nothing was changed.', 'fishotel-misc-plugin' ) . '</p></div>';
+				$no_btns = true;
 			}
 		}
+		$offered = array();
+		foreach ( $actions as $a ) {
+			if ( is_array( $a ) && isset( $a['do'] ) ) {
+				$offered[] = (string) $a['do'];
+			}
+		}
+		self::next_step( self::next_step_contest( $phase, null !== $k, $offered ) );
+		if ( $no_btns ) {
+			echo '<div class="notice notice-error inline"><p>' . esc_html__( 'The buttons of this contest could not be worked out. Nothing was changed.', 'fishotel-misc-plugin' ) . '</p></div>';
+		}
+		if ( ! $k ) {
+			/* translators: %s: folder name */
+			echo '<div class="notice notice-warning inline"><p>' . esc_html( sprintf( __( 'How the winner is picked for this contest ("%s") is not installed on this site, so there are no buttons. Its details can still be read below.', 'fishotel-misc-plugin' ), (string) $c['kind'] ) ) . '</p></div>';
+		}
+
 		$by_do = array();
 		foreach ( $actions as $a ) {
 			if ( is_array( $a ) && isset( $a['do'] ) && preg_match( '/^[a-z][a-z0-9_]*$/', (string) $a['do'] ) ) {
@@ -2004,7 +2144,15 @@ final class Event_Admin {
 		}
 
 		// Entries.
-		$help = $k ? (string) $k->entries_help() : '';
+		$help = '';
+		if ( $k ) {
+			try {
+				$help = (string) $k->entries_help();
+			} catch ( \Throwable $ex ) {
+				Registry::fault( (string) $c['kind'], 'entries_help' );
+				$help = __( 'The list of entries.', 'fishotel-misc-plugin' );
+			}
+		}
 		if ( '' !== $help ) {
 			echo '<section class="card fhe-entries-box"><h3>' . esc_html__( 'Entries', 'fishotel-misc-plugin' ) . '</h3><p class="description">' . esc_html( $help ) . '</p>';
 			$text = (string) ( $state['input']['entries_text'] ?? '' );
@@ -2014,7 +2162,15 @@ final class Event_Admin {
 				echo '<p>' . esc_html( sprintf( __( 'Last saved %s.', 'fishotel-misc-plugin' ), $t ? Clock::shown( $t ) : '' ) ) . '</p>';
 			}
 			if ( '' !== trim( $text ) ) {
-				$read = $k->read_entries( $text, (array) ( $c['settings'] ?? array() ) );
+				try {
+					$read = (array) $k->read_entries( $text, (array) ( $c['settings'] ?? array() ) );
+				} catch ( \Throwable $ex ) {
+					Registry::fault( (string) $c['kind'], 'read_entries' );
+					$read = array(
+						'rows'     => array(),
+						'problems' => array( __( 'The list could not be read back here, so nothing is counted below.', 'fishotel-misc-plugin' ) ),
+					);
+				}
 				$rows = (array) ( $read['rows'] ?? array() );
 				$cnt  = count(
 					array_filter(
@@ -2036,12 +2192,25 @@ final class Event_Admin {
 				}
 			}
 			if ( isset( $by_do['save_entries'] ) ) {
-				echo self::act_form( $c, $by_do['save_entries'], $state ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped values.
+				echo self::act_form( $c, $by_do['save_entries'], $state, $help ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped values.
 			} elseif ( '' !== trim( $text ) ) {
 				echo '<p class="description">' . esc_html( '' !== $locked ? $locked : __( 'The list can no longer change.', 'fishotel-misc-plugin' ) ) . '</p><textarea readonly class="large-text fhe-entries-ro" rows="8">' . esc_textarea( $text ) . '</textarea>';
 			}
 			echo '</section>';
 			unset( $by_do['save_entries'] );
+		}
+
+		// What the kind wants the owner to know about this contest (optional, not in the interface).
+		if ( $k && method_exists( $k, 'owner_note' ) ) {
+			try {
+				$note = (string) $k->owner_note( $c, $state );
+			} catch ( \Throwable $ex ) {
+				$note = '';
+				Registry::fault( (string) $c['kind'], 'owner_note' );
+			}
+			if ( '' !== $note ) {
+				echo '<p class="notice notice-info inline fhe-kind-note">' . esc_html( $note ) . '</p>';
+			}
 		}
 
 		// The buttons.
@@ -2054,7 +2223,11 @@ final class Event_Admin {
 					echo self::act_form( $c, $a, $state ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped values.
 				}
 			} else {
-				echo '<p>' . esc_html( 'decided' === $phase ? __( 'Nothing more to press: the winner is on record.', 'fishotel-misc-plugin' ) : __( 'Nothing to press right now. The buttons appear here when the contest needs them.', 'fishotel-misc-plugin' ) ) . '</p>';
+				$none = 'decided' === $phase ? __( 'Nothing more to press: the winner is on record.', 'fishotel-misc-plugin' ) : __( 'Nothing to press right now. The buttons appear here when the contest needs them.', 'fishotel-misc-plugin' );
+				if ( 'closed' === $phase && ! $offered ) {
+					$none = __( 'Nothing to press: see "Next step" above.', 'fishotel-misc-plugin' );
+				}
+				echo '<p>' . esc_html( $none ) . '</p>';
 			}
 			echo '</section>';
 		}
@@ -2137,7 +2310,7 @@ final class Event_Admin {
 		if ( '' !== $locked ) {
 			echo '<p class="notice notice-info inline fhe-locked">' . esc_html( $locked ) . ' ' . esc_html__( 'The greyed boxes are kept as they are; the words, prize, reveal and announce day can still change.', 'fishotel-misc-plugin' ) . '</p>';
 		}
-		echo self::form_open( 'fhe-form-contest' ) . self::form_head( 'contest_save', (string) $e['id'], $cid ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped values.
+		echo self::form_open( 'fhe-form-contest' ) . self::form_head( 'contest_save', (string) $e['id'], $cid ) . self::seen_field( $c ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped values.
 		echo '<div class="fhe-two">' . self::row( __( 'Number', 'fishotel-misc-plugin' ), '<input type="number" name="n" min="1" max="99" class="small-text" value="' . esc_attr( $v( 'n', (string) $c['n'] ) ) . '"' . $lock . '>' ) . self::row( __( 'Title', 'fishotel-misc-plugin' ), '<input type="text" name="title" required maxlength="80" class="regular-text" value="' . esc_attr( $v( 'title', (string) $c['title'] ) ) . '">' ) . '</div>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped values.
 		echo self::row( __( 'Web address word', 'fishotel-misc-plugin' ), '<input type="text" name="short" required maxlength="40" pattern="[a-z0-9][a-z0-9\-]{0,39}" class="regular-text" value="' . esc_attr( $v( 'short', (string) $c['short'] ) ) . '"' . $lock . '>', __( 'Small letters, numbers and dashes. The contest\'s page will be /giveaways/<event word>/<this word>/.', 'fishotel-misc-plugin' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped values.
 
