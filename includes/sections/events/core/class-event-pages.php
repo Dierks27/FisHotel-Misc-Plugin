@@ -783,7 +783,7 @@ final class Event_Pages {
 		$out  .= '<h3 class="fhe-ev-cardc__title"><a href="' . esc_url( $url ) . '">' . self::h( $c['title'] ) . '</a></h3>';
 		$out  .= '<p class="fhe-ev-cardc__days">' . self::h( trim( self::days_line( $event, $c ) . ' · ' . self::range( (string) ( $c['from'] ?? '' ), (string) ( $c['to'] ?? '' ) ), ' ·' ) ) . '</p>';
 		$prize = '' !== (string) ( $c['prize'] ?? '' ) ? '<p class="fhe-ev-prize">' . self::h( __( 'Prize:', 'fishotel-misc-plugin' ) . ' ' . $c['prize'] ) . '</p>' : '';
-		$how   = '' !== (string) ( $c['how_to_enter'] ?? '' ) ? '<p class="fhe-ev-cardc__how">' . self::h( $c['how_to_enter'] ) . '</p>' : '';
+		$how   = '' !== (string) ( $c['how_to_enter'] ?? '' ) ? '<p class="fhe-ev-cardc__how">' . Links::html( $c['how_to_enter'] ) . '</p>' : '';
 		$links = array();
 		switch ( $phase ) {
 			case 'decided':
@@ -845,7 +845,7 @@ final class Event_Pages {
 		}
 		$out .= '</ul>';
 		if ( '' !== (string) ( $event['tagline'] ?? '' ) ) {
-			$out .= '<p class="fhe-ev-lede">' . self::h( $event['tagline'] ) . '</p>';
+			$out .= '<p class="fhe-ev-lede">' . Links::html( $event['tagline'] ) . '</p>';
 		}
 		$btns = array();
 		if ( $now ) {
@@ -871,12 +871,13 @@ final class Event_Pages {
 			$out .= '<h2 class="fhe-ev-h2">' . self::h( $c['title'] ) . '</h2>';
 			$out .= '<p class="fhe-ev-closes">' . self::h( self::state_words( 'open', $c ) ) . '</p>';
 			if ( '' !== (string) ( $c['how_to_enter'] ?? '' ) ) {
-				$out .= '<p>' . self::h( $c['how_to_enter'] ) . '</p>';
+				$out .= '<p>' . Links::html( $c['how_to_enter'] ) . '</p>';
 			}
 			if ( '' !== (string) ( $c['prize'] ?? '' ) ) {
 				$out .= '<p class="fhe-ev-prize">' . self::h( __( 'Prize:', 'fishotel-misc-plugin' ) . ' ' . $c['prize'] ) . '</p>';
 			}
-			$out .= '<p class="fhe-ev-btns"><a class="fhe-btn" href="' . esc_url( (string) $now['view']['contest']['url'] ) . '">' . self::h( __( 'The contest page', 'fishotel-misc-plugin' ) ) . '</a></p></section>';
+			$forum = Links::button( Links::forum_link( $event, $c ), true );
+			$out  .= '<p class="fhe-ev-btns">' . $forum . ( '' !== $forum ? ' ' : '' ) . '<a class="fhe-btn' . ( '' !== $forum ? ' fhe-btn--quiet' : '' ) . '" href="' . esc_url( (string) $now['view']['contest']['url'] ) . '">' . self::h( __( 'The contest page', 'fishotel-misc-plugin' ) ) . '</a></p></section>';
 		}
 
 		/* translators: %d: contest count */
@@ -943,7 +944,8 @@ final class Event_Pages {
 	/**
 	 * One fact line as HTML: the text escaped once, and every web address
 	 * in it (http:// or https://) a link — so "Play here: <address>" can be
-	 * pressed, on a phone too. A trailing full stop, comma or bracket stays
+	 * pressed, on a phone too — shown short, and [words](address) a link on
+	 * the words (Links::html()). A trailing full stop, comma or bracket stays
 	 * text. An address of another site is marked nofollow. The view keeps
 	 * the plain text.
 	 *
@@ -951,34 +953,7 @@ final class Event_Pages {
 	 * @return string
 	 */
 	public static function fact_html( $fact ) {
-		$fact  = (string) $fact;
-		$parts = preg_split( '#(https?://[^\s<>"]+)#i', $fact, -1, PREG_SPLIT_DELIM_CAPTURE );
-		if ( ! is_array( $parts ) || count( $parts ) < 2 ) {
-			return self::h( $fact );
-		}
-		$home = (string) home_url( '/' );
-		$host = (string) parse_url( $home, PHP_URL_HOST ); // phpcs:ignore WordPress.WP.AlternativeFunctions.parse_url_parse_url -- a host only; PHP 7.4+.
-		$out  = '';
-		foreach ( $parts as $i => $part ) {
-			if ( 0 === $i % 2 ) {
-				$out .= self::h( $part );
-				continue;
-			}
-			$tail = '';
-			if ( preg_match( '#[.,;:!?)\]]+$#', $part, $m ) ) {
-				$tail = $m[0];
-				$part = substr( $part, 0, -strlen( $tail ) );
-			}
-			$url = esc_url( $part );
-			if ( '' === $url || '' === $part ) {
-				$out .= self::h( $part . $tail );
-				continue;
-			}
-			$to   = (string) parse_url( $part, PHP_URL_HOST ); // phpcs:ignore WordPress.WP.AlternativeFunctions.parse_url_parse_url
-			$own  = '' !== $host && strtolower( $to ) === strtolower( $host );
-			$out .= '<a href="' . $url . '"' . ( $own ? '' : ' rel="nofollow noopener"' ) . '>' . self::h( $part ) . '</a>' . self::h( $tail );
-		}
-		return $out;
+		return Links::html( $fact );
 	}
 
 	/**
@@ -1039,6 +1014,10 @@ final class Event_Pages {
 		if ( '' !== (string) $view['contest']['kind_label'] ) {
 			$out .= '<p class="fhe-ev-how">' . self::h( __( 'How the winner is picked:', 'fishotel-misc-plugin' ) . ' ' . $view['contest']['kind_label'] ) . '</p>';
 		}
+		$forum = Links::button( Links::forum_link( $event, $c ), 'open' === (string) $view['phase'] );
+		if ( '' !== $forum ) {
+			$out .= '<p class="fhe-ev-btns">' . $forum . '</p>';
+		}
 		$out .= '<nav class="fhe-ev-where" aria-label="' . self::h( __( 'The other contests', 'fishotel-misc-plugin' ) ) . '">';
 		if ( $prev ) {
 			/* translators: 1: number, 2: title */
@@ -1096,7 +1075,8 @@ final class Event_Pages {
 		$out .= '<h2 class="fhe-ev-h2">' . self::h( __( 'Copy for the forum', 'fishotel-misc-plugin' ) ) . '</h2><p class="fhe-ev-note">' . self::h( __( 'Only you see this part.', 'fishotel-misc-plugin' ) ) . '</p>';
 		foreach ( $whens as $when => $label ) {
 			try {
-				$text = (string) $k->forum_text( $c, $view, $urls, $when );
+				list( $fc, $fv ) = Links::for_forum( $c, $view ); // How to enter as plain lines: the words, then the address.
+				$text            = (string) $k->forum_text( $fc, $fv, $urls, $when );
 			} catch ( \Throwable $e ) {
 				$text = '';
 			}
@@ -1200,7 +1180,7 @@ final class Event_Pages {
 		$html  .= '<p class="fhe-gw-kind">' . self::h( __( 'Event', 'fishotel-misc-plugin' ) . ' · ' . implode( ' · ', $meta ) ) . '</p>';
 		$html  .= '<h3><a href="' . esc_url( View::event_url( $event ) ) . '">' . self::h( $event['title'] ) . '</a></h3>';
 		if ( '' !== (string) ( $event['tagline'] ?? '' ) ) {
-			$html .= '<p class="fhe-ev-card__tag">' . self::h( $event['tagline'] ) . '</p>';
+			$html .= '<p class="fhe-ev-card__tag">' . Links::html( $event['tagline'] ) . '</p>';
 		}
 		if ( $days ) {
 			$html .= '<ol class="fhe-days fhe-days--mini" style="--fhe-days:' . count( $days ) . '" aria-hidden="true">';
