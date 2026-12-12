@@ -1,0 +1,101 @@
+/**
+ * FisHotel Tools → Events, the Events tab (handle fhe-event-admin):
+ *   - a "hidden until" link (like "Use my own seed") opens the fields
+ *     behind it; without this script they are simply shown;
+ *   - a form with data-fhe-confirm asks its sentence before it is sent;
+ *   - a Copy button copies its text box.
+ * No request of its own; nothing here writes a name as HTML.
+ */
+( function () {
+	'use strict';
+
+	function each( list, fn ) {
+		for ( var i = 0; i < list.length; i++ ) {
+			fn( list[ i ] );
+		}
+	}
+
+	function reveals( doc ) {
+		each( doc.querySelectorAll( '.fhe-hidden-until' ), function ( box ) {
+			var btn = doc.querySelector( '[aria-controls="' + box.id + '"]' );
+			if ( ! btn ) {
+				return;
+			}
+			var open = box.getAttribute( 'data-fhe-open' ) === '1';
+			btn.hidden = false;
+			box.hidden = ! open;
+			btn.setAttribute( 'aria-expanded', open ? 'true' : 'false' );
+			btn.addEventListener( 'click', function () {
+				var now = box.hidden;
+				box.hidden = ! now;
+				btn.setAttribute( 'aria-expanded', now ? 'true' : 'false' );
+				if ( now ) {
+					var f = box.querySelector( 'input, textarea, select' );
+					if ( f && f.focus ) {
+						f.focus();
+					}
+				}
+			} );
+		} );
+	}
+
+	function confirms( doc, win ) {
+		doc.addEventListener( 'submit', function ( e ) {
+			var form = e.target;
+			var say  = form && form.getAttribute ? form.getAttribute( 'data-fhe-confirm' ) : '';
+			if ( say && ! win.confirm( say ) ) {
+				e.preventDefault();
+				if ( e.stopImmediatePropagation ) {
+					e.stopImmediatePropagation();
+				}
+			}
+		}, true );
+	}
+
+	function copies( doc, win ) {
+		each( doc.querySelectorAll( '[data-fhe-copy]' ), function ( btn ) {
+			var box = doc.getElementById( btn.getAttribute( 'data-fhe-copy' ) );
+			if ( ! box ) {
+				return;
+			}
+			var label = btn.textContent;
+			btn.hidden = false;
+			btn.addEventListener( 'click', function () {
+				var done = function () {
+					btn.textContent = 'Copied';
+					win.setTimeout( function () {
+						btn.textContent = label;
+					}, 2000 );
+				};
+				var old = function () {
+					box.focus();
+					box.select();
+					try {
+						if ( doc.execCommand( 'copy' ) ) {
+							done();
+							return;
+						}
+					} catch ( err ) {}
+					btn.textContent = 'Selected: press Ctrl+C';
+				};
+				if ( win.navigator && win.navigator.clipboard && win.navigator.clipboard.writeText ) {
+					win.navigator.clipboard.writeText( box.value ).then( done, old );
+				} else {
+					old();
+				}
+			} );
+		} );
+	}
+
+	function boot() {
+		reveals( document );
+		confirms( document, window );
+		copies( document, window );
+	}
+
+	if ( document.readyState === 'loading' ) {
+		document.addEventListener( 'DOMContentLoaded', boot );
+	} else {
+		boot();
+	}
+}() );

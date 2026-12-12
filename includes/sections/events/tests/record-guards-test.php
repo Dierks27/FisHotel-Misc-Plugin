@@ -257,7 +257,7 @@ check( 'an ordinary admin load asks the database nothing about the table', 0 ===
 echo "14. The Events screen in words\n";
 update_option( 'fhe_wheel_finale', array( 'entries' => array( array( 'name' => 'SoloSam', 'entries' => 1 ) ), 'result' => array( 'winner' => 'SoloSam', 'total' => 1, 'time' => '2026-12-16 20:34:00' ) ) );
 $GLOBALS['fh_caps'] = array( 'manage_options' );
-$_GET               = array();
+$_GET               = array( 'tab' => 'games' ); // The wheel cards are on the Games and drawings tab (the Events tab is the default since the owner's Events screen).
 ob_start();
 Admin::render_page();
 $fh_screen = ob_get_clean();
