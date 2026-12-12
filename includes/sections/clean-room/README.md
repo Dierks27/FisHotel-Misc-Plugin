@@ -292,8 +292,8 @@ cleared, sale date, check-in) where it describes code; the screens say:
   earlier than 28 days after Received (your choice)" / "Ready to ship
   11-20-26 is before its Finished QT day 11-25-26 (your choice)" — with
   no instruction. On the Fish groups row (a narrow column) the note is a
-  short grey label — "early (your choice)" / "before Finished QT (your
-  choice)" (`short`) — with the sentence as its title and, on a click,
+  short grey label — "early (your choice)" for both (`short`; one label,
+  so it never widens the column) — with the sentence as its title and, on a click,
   a tap, Enter or Space, under it (`Admin::short_html()`); the product
   box keeps the sentence. What customers read is unchanged
   (`Public_Facts`, `Line_Dates`: their invoices show that day as
@@ -308,14 +308,14 @@ cleared, sale date, check-in) where it describes code; the screens say:
   the Finished QT day."
   In narrow places — the Board's tank cards, the Fish groups row's State
   column, the Shop App's Board (`App_Board::line_notes()`: `text` = the
-  head, `full` = the sentence) and the rows of the phone's tank screen
-  (`pastDueShort`) — a past-due line shows only its head (what is late
-  and since when, e.g. "Ready to ship was due 12-10-26 — still in the
-  Spa"), still red, with ACTION NEEDED and the marked card or row as
-  before; the whole sentence is its title, and on the wp-admin screens a
-  click, a tap, Enter or Space opens what to do under it (on the phone
-  the row opens the group's screen, which says it in full). Today, To do,
-  the product box and the group's own phone screen keep every word.
+  head, `full` = the sentence) — a past-due line shows only its head
+  (what is late and since when, e.g. "Ready to ship was due 12-10-26 —
+  still in the Spa"), still red, with ACTION NEEDED and the marked card
+  as before; the whole sentence is its title, and on the wp-admin
+  screens a click, a tap, Enter or Space opens what to do under it (on
+  the phone a tap on the Board's card opens the tank screen, which says
+  it in full). Today, To do, the product box, the phone's tank screen
+  (its rows and the group's own screen) keep every word.
   Under a Ready to ship day the Fish groups row says "own date" / "from
   its order" (`Admin::sale_words()['source_short']`), the long form as
   the title.

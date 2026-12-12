@@ -248,7 +248,7 @@ class Past_Due {
 		} elseif ( strcmp( $set, $cleared ) < 0 ) {
 			/* translators: 1: the Ready to ship day (11-20-26), 2: the Finished QT day (11-25-26) */
 			$text = sprintf( __( 'Ready to ship %1$s is before its Finished QT day %2$s (your choice)', 'fishotel-misc-plugin' ), \FisHotel\Misc\Dates::us( $set ), \FisHotel\Misc\Dates::us( $cleared ) );
-			$short = __( 'before Finished QT (your choice)', 'fishotel-misc-plugin' );
+			$short = __( 'early (your choice)', 'fishotel-misc-plugin' ); // One label for both: as short as the first, so the narrow column never widens.
 		} else {
 			return array();
 		}

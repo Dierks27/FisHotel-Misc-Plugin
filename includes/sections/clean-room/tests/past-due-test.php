@@ -606,7 +606,7 @@ $occ = pd_room( $store );
 check_same( 'S2: the room works out the planned day with the buildings — a group in 621 (building 600, "14 Day CF"): Received + 14', array( '2026-11-27', '2026-11-27' ), array( $occ[ $s2 ]['finish_planned'] ?? '', Past_Due::of( $occ[ $s2 ] )[0]['due'] ?? '' ) );
 
 // The phone: both the tank screen's rows and the group's own screen draw the tag and the red lines (J3).
-check( 'J3: the occupant row (short heads) and the group\'s screen (whole sentences) both add actionNodes() next to the badge', 1 === preg_match_all( '/\]\.concat\(actionNodes\(o\), \[/', $fd_js ) && 1 === preg_match_all( '/\]\.concat\(actionNodes\(o, true\), \[/', $fd_js ) && 1 === preg_match( '/function occupantNode\(.*?\]\.concat\(actionNodes\(o, true\)/s', $fd_js ) );
+check( 'J3: the occupant row and the group\'s screen both add actionNodes(o) next to the badge — the whole sentence on both', 2 <= preg_match_all( '/\]\.concat\(actionNodes\(o\), \[/', $fd_js ) && 1 === preg_match( '/function occupantNode\(.*?\]\.concat\(actionNodes\(o\)/s', $fd_js ) );
 
 // The legend says which day customers read as "Finished QT".
 check( 'the legend: customers\' invoices call the Ready to ship day "Finished QT"', false !== strpos( Past_Due::words()['help'], 'customers\' invoices call "Finished QT"' ) );

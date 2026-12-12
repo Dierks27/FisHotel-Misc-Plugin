@@ -95,6 +95,7 @@ php  includes/sections/clean-room/tests/app-board-test.php
 php  includes/sections/clean-room/tests/ready-rule-test.php
 php  includes/sections/clean-room/tests/ready-review-test.php
 node includes/sections/clean-room/tests/past-due.test.js
+node includes/sections/clean-room/tests/short-note-toggle.test.js
 php  includes/sections/coming-soon/tests/moment-test.php
 php  includes/sections/clean-room/tests/public-store-review-test.php
 php  includes/sections/coming-soon/tests/moment-review-test.php
@@ -1693,16 +1694,19 @@ system temp directory (`FH_TEST_TMP` overrides).
   in its column; the ▸ that says a line opens hangs in the card's margin
   and takes no room from the name.
 - **short-notes-test.php** — short notes in narrow places: the early
-  note's short label ("early (your choice)" / "before Finished QT (your
-  choice)") with the sentence as its title and behind a tap
+  note's short label ("early (your choice)", for both kinds, never
+  longer) with the sentence as its title and behind a tap
   (`Admin::short_html()`: a button, `aria-expanded`, its own id, escaped);
   "own date" / "from its order" with the long form as the title; the
   past-due head on the Board's cards, the Fish groups row, the Shop App's
-  Board (`full`) and the phone's tank rows (`pastDueShort`), still red,
-  ACTION NEEDED unchanged; Today, To do and the product box keep every
-  word; the real Fish groups table's Ready to ship cell is at most three
-  lines; the page's click handler and the look (no box, one line, a
-  focus ring).
+  Board (`full`), still red, ACTION NEEDED unchanged; Today, To do, the
+  product box and the phone's tank screen (rows and the group's screen)
+  keep every word; the real Fish groups table's Ready to ship cell is at
+  most three lines; the page's click handler and the look (no box, one
+  line, a focus ring, the rest hidden until opened).
+- **short-note-toggle.test.js** — the page's own click handler on a short
+  note's head, run against a tiny stand-in for jQuery: open, closed
+  again, open once more; `aria-expanded` and the hidden part agree.
 - **bulk-ready-test.php** — 0.46.32: (1) a Ready to ship day earlier than
   28 days after Received (or before the Finished QT day) is no past-due
   case: no reason, no Today line, not in "N more", not on the To do list,
@@ -1776,7 +1780,8 @@ system temp directory (`FH_TEST_TMP` overrides).
   (C2: the To do count and the Today lines answer from what was read).
 - **past-due.test.js** — the phone's marked row (`occupantClass()`) and
   the amber "ready date passed" left out where the red line says it
-  (`lateShown()`).
+  (`lateShown()`); the tank screen's rows and the group's own screen
+  both draw the whole red sentence.
 - **line-dates-test.php** — the invoice line dates (0.46.30, built as 0.46.28; sections
   13–16: Received, Ready to ship and the origin — the plan's "Move to the
   Clean Room" day for each seeded plan (a staff day: `plan_for()`), a

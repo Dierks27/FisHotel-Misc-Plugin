@@ -141,7 +141,8 @@ echo "1. The early note: a short label, the sentence on hover and on a tap\n";
 $note = Past_Due::notes( br_early(), $today );
 check_same( 'the note carries its short label beside the sentence (the sentence unchanged)', array( 'early (your choice)', 'Ready to ship 11-30-26 is earlier than 28 days after Received (your choice)' ), array( $note[0]['short'] ?? '', $note[0]['text'] ?? '' ) );
 $before = Past_Due::notes( br_early( array( 'checkin_date' => '2026-10-01', 'cleared_date' => '2026-11-25', 'sale_ready_date' => '2026-11-20' ) ), $today );
-check_same( 'before the Finished QT day: "before Finished QT (your choice)"', array( 'before Finished QT (your choice)', 'Ready to ship 11-20-26 is before its Finished QT day 11-25-26 (your choice)' ), array( $before[0]['short'] ?? '', $before[0]['text'] ?? '' ) );
+check_same( 'before the Finished QT day: the same short label "early (your choice)", the sentence says which day it is before', array( 'early (your choice)', 'Ready to ship 11-20-26 is before its Finished QT day 11-25-26 (your choice)' ), array( $before[0]['short'] ?? '', $before[0]['text'] ?? '' ) );
+check( 'every short label is as short as "early (your choice)", so the narrow column never widens for one (no label wraps: it is one line)', strlen( 'early (your choice)' ) >= strlen( $note[0]['short'] ) && strlen( 'early (your choice)' ) >= strlen( $before[0]['short'] ) );
 check( 'the short labels never tell anyone to do anything', ! preg_match( '/change|set |too early|action|past due/i', $note[0]['short'] . ' ' . $before[0]['short'] ) );
 
 $g          = br_early();
@@ -333,7 +334,9 @@ foreach ( $screen['tank']['occupants'] as $o ) {
 		$goby = $o;
 	}
 }
-check_same( 'the phone\'s tank screen: the whole sentence (its own screen) and the short head (its row)', array( array( 'Clean Room move was due 11-28-26 — still in the Spa. Move the fish to a Clean Room tank when they are ready; that records Finished QT.' ), array( 'Clean Room move was due 11-28-26 — still in the Spa' ), 'action needed' ), array( $goby['pastDue'] ?? null, $goby['pastDueShort'] ?? null, $goby['actionLabel'] ?? null ) );
+check_same( 'the phone\'s tank screen: the whole sentence, on its rows and on the group\'s own screen (a full-width phone screen, one tap from the Board), no short heads sent', array( array( 'Clean Room move was due 11-28-26 — still in the Spa. Move the fish to a Clean Room tank when they are ready; that records Finished QT.' ), null, 'action needed' ), array( $goby['pastDue'] ?? null, $goby['pastDueShort'] ?? null, $goby['actionLabel'] ?? null ) );
+$fd_js = (string) file_get_contents( dirname( __DIR__ ) . '/js/front-desk.js' );
+check( '… the tank screen\'s rows draw the whole sentence (actionNodes(o), never a short head)', 1 === preg_match( '/function occupantNode\(.*?\]\.concat\(actionNodes\(o\), \[/s', $fd_js ) && false === strpos( $fd_js, 'actionNodes(o, true)' ) && false === strpos( $fd_js, 'pastDueShort' ) );
 
 /* ------------------------------------------------------------------ */
 echo "5. The page: a tap or a key opens it, the look\n";
@@ -344,6 +347,7 @@ check( 'the page opens and closes a short note on a click (a tap, Enter or Space
 check( '… and a tap on it never opens or closes the Board\'s card line', false !== strpos( $js, ".closest('a, .fh-cr-cardline__more, .fh-cr-short')" ) );
 check( 'the short label is drawn as words, not as a button (inherits the colour, no box), on one line', 1 === preg_match( '/\.fh-cr-short__head\s*\{[^}]*background:\s*none[^}]*\}/s', $css ) && 1 === preg_match( '/\.fh-cr-short__head\s*\{[^}]*color:\s*inherit[^}]*\}/s', $css ) && 1 === preg_match( '/\.fh-cr-short__head\s*\{[^}]*white-space:\s*nowrap[^}]*\}/s', $css ) );
 check( '… with a visible focus ring for the keyboard', 1 === preg_match( '/\.fh-cr-short__head:focus-visible\s*\{[^}]*outline/s', $css ) );
+check( 'the rest of a short note stays hidden until opened: [hidden] beats its display: block (else every sentence shows and the rows are tall again)', 1 === preg_match( '/\.fh-cr-short__more\[hidden\]\s*\{\s*display:\s*none\s*;?\s*\}/', $css ) && strpos( $css, '.fh-cr-short__more[hidden]' ) > strpos( $css, '.fh-cr-short__more {' ) );
 check( 'the date\'s source on one line', 1 === preg_match( '/\.fh-cr-nowrap\s*\{[^}]*white-space:\s*nowrap/s', $css ) );
 
 fh_finish();
