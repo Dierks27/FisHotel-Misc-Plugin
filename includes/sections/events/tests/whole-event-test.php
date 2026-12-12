@@ -113,7 +113,7 @@ function fh_screen( array $get ) {
 	$_GET               = $get;
 	ob_start();
 	Admin::render_page();
-	return (string) ob_get_clean();
+	return fh_keep_screen( (string) ob_get_clean(), $_GET );
 }
 /** A page as a visitor (no capability) or as the owner. */
 function fh_page( $event, $contest, $owner = false ) {

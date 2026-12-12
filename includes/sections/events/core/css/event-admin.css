@@ -1,4 +1,7 @@
-/* FisHotel Tools → Events, the Events tab (handle fhe-event-admin). Works at 390 px. */
+/* FisHotel Tools → Events, the Events tab (handle fhe-event-admin). Works at 390 px.
+   Layout only: the colours are the FisHotel Tools look (admin/css/admin-style.css,
+   .fishotel-misc-native). The few colours here are its variables and are the agreed list
+   in tests/owner-look-test.php: add none without adding it there. */
 .fhe-events-tab .fhe-tabs { margin-bottom: 12px; }
 .fhe-ev { max-width: 880px; }
 .fhe-ev .card { max-width: none; padding: 14px 18px; margin: 14px 0; box-sizing: border-box; }
@@ -8,7 +11,8 @@
 .fhe-ev-head h2 { margin: 8px 0; }
 .fhe-crumbs { margin: 8px 0 4px; font-size: 14px; }
 .fhe-crumbs a { text-decoration: none; }
-.fhe-next { margin: 10px 0; padding: 10px 12px; border-left: 4px solid #2271b1; background: rgba(34, 113, 177, .08); font-size: 14px; }
+.fhe-next { margin: 10px 0; padding: 10px 12px; border-left: 4px solid var(--fh-accent); border-radius: 4px; font-size: 14px; }
+.fhe-next { background: var(--fh-tint-info); }
 .fhe-ev-msg p { font-size: 14px; }
 .fhe-ev-list { list-style: none; margin: 0; padding: 0; }
 .fhe-ev-list .card h3 { margin: 0 0 6px; }
@@ -18,12 +22,12 @@
 .fhe-public p { margin: 0; }
 .fhe-public form { display: inline; }
 .fhe-ev-contests { margin: 0 0 12px 0; padding: 0; list-style: none; }
-.fhe-ev-contest { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; padding: 10px 0; border-bottom: 1px solid rgba(128, 128, 128, .3); }
+.fhe-ev-contest { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--fh-border); }
 .fhe-ev-contest__name { font-weight: 600; flex: 1 1 220px; }
 .fhe-ev-contest__state { flex: 1 1 220px; }
 .fhe-ev-contest__how { flex: 1 1 100%; opacity: .8; font-size: 12px; }
-.fhe-ev-contest.is-closed .fhe-ev-contest__state, .fhe-ev-contest.is-started .fhe-ev-contest__state { color: #b26200; font-weight: 600; }
-.fhe-ev-contest.is-decided .fhe-ev-contest__state { color: #2e7d32; font-weight: 600; }
+.fhe-ev-contest.is-closed .fhe-ev-contest__state, .fhe-ev-contest.is-started .fhe-ev-contest__state { color: var(--fh-text-warning); font-weight: 600; }
+.fhe-ev-contest.is-decided .fhe-ev-contest__state { color: var(--fh-text-success); font-weight: 600; }
 .fhe-ev details > summary { cursor: pointer; font-weight: 600; font-size: 14px; padding: 4px 0; }
 .fhe-field { margin: 10px 0; }
 .fhe-field > label { display: block; }
@@ -46,7 +50,10 @@ fieldset.fhe-field { border: 0; padding: 0; }
 .fhe-kind-fields { border: 1px solid rgba(128, 128, 128, .35); padding: 6px 12px; margin: 12px 0; }
 .fhe-kind-fields legend { font-weight: 600; padding: 0 4px; }
 .fhe-copy { font-family: monospace; width: 100%; }
-.fhe-problems { color: #b32d2e; }
+.fhe-problems { color: var(--fh-text-danger); }
+.fhe-ev .is-warn td { background: var(--fh-tint-warning); }
+.fhe-ev .fhe-drawing-readback__table, .fhe-ev .fhe-closest-readback__table { border-collapse: collapse; margin: 6px 0; }
+.fhe-ev .fhe-drawing-readback__table th, .fhe-ev .fhe-drawing-readback__table td { padding: 4px 10px 4px 0; text-align: left; vertical-align: top; border-bottom: 1px solid var(--fh-border); }
 .fhe-locked { padding: 8px 12px; }
 .fhe-ev-settings { margin-top: 28px; }
 .fhe-ev input[type="text"], .fhe-ev input[type="url"], .fhe-ev textarea, .fhe-ev select { max-width: 100%; }

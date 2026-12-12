@@ -166,6 +166,27 @@ pressed Spin.
 
 Tests: see `tests/README.md`.
 
+## The look of the owner's screens (0.46.33)
+
+Every owner screen (both tabs, every contest screen, the stand-down notice)
+is a FisHotel Tools page: `Events::page_open()` prints the wrapper
+`wrap fishotel-misc-wrap fishotel-misc-native fishotel-events`, the header
+card (title and version badge, as on Today, Health, Systems …) and the
+`<hr class="wp-header-end">` WordPress moves its notices below. The
+screens keep WordPress's own elements (`.card`, `.notice`, `.button`,
+`.nav-tab`, `.widefat`, fields, `.description`) and their form names and
+data attributes; `admin/css/admin-style.css` paints those in the Tools
+look under `fishotel-misc-native` (the tabs as pill tabs), dark by
+itself, so the screens read the same with the Dark admin section on or
+off. The two Events admin style sheets (`css/events-admin.css`,
+`core/css/event-admin.css`) are layout only, apart from a short agreed
+list of state colours that use the Tools variables
+(`tests/owner-look-test.php`, `FH_AGREED`): add a colour there, not in
+the style sheet alone. Before 0.46.33 the screens were drawn as plain
+WordPress screens on the Tools pages' dark page: with a person's Dark
+admin tick off the title and headings were dark on dark and the cards
+white with pale words.
+
 ## Events as modules
 
 An **event** is a run of days with one theme and an ordered list of

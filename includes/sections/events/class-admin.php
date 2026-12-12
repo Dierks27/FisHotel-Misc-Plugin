@@ -199,14 +199,14 @@ class Admin {
 		$tab = isset( $_GET['tab'] ) ? sanitize_key( wp_unslash( $_GET['tab'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 		$tab = 'games' === $tab ? 'games' : 'events';
 		if ( 'events' === $tab ) {
-			echo '<div class="wrap fishotel-events fhe-events-tab"><h1>' . esc_html__( 'Events', 'fishotel-misc-plugin' ) . '</h1>' . self::tabs( 'events' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped values.
+			echo Events::page_open( 'fhe-events-tab' ) . self::tabs( 'events' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped values.
 			Core\Event_Admin::render();
 			echo '</div>';
 			return;
 		}
 		$msgs = self::messages();
 		$code = isset( $_GET['fhe_msg'] ) ? sanitize_key( wp_unslash( $_GET['fhe_msg'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-		echo '<div class="wrap fishotel-events"><h1>' . esc_html__( 'Events', 'fishotel-misc-plugin' ) . '</h1>' . self::tabs( 'games' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped values.
+		echo Events::page_open( 'fhe-games-tab' ) . self::tabs( 'games' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped values.
 		if ( isset( $msgs[ $code ] ) ) {
 			echo '<div class="notice notice-' . esc_attr( $msgs[ $code ][0] ) . '"><p>' . esc_html( $msgs[ $code ][1] ) . '</p></div>';
 		}
