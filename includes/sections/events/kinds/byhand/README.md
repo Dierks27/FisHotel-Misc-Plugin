@@ -1,0 +1,77 @@
+# Kind: I already know the winner (picked on the forum)
+
+For a contest whose winner was decided away from the site (a drawing or a
+vote on the forum, done in public). The shop types the winner's name in;
+the site records it once and shows it on the contest page.
+
+Folder id `byhand`, class `Kinds\Byhand\Kind`. It shows `names`. It takes
+no pasted list, makes no seed and no commit, and has no scripts.
+
+## What the owner fills in (the contest's settings)
+
+| Field | Type | |
+|---|---|---|
+| `how` | text | How the winner was picked, one line, at most 200 characters. Help: "For example: random drawing among everyone who posted, done on the forum". |
+| `link` | url | Optional link to the forum post. Only a web address starting with `http://` or `https://` is kept; anything else is refused in words and the stored link stays. |
+
+Both may still change after the result: the record keeps the copy taken
+when the winner was recorded.
+
+## Buttons (`actions()`)
+
+| When | Button | Fields | Question asked first |
+|---|---|---|---|
+| Not open yet | none | | |
+| Open | Record the winner | `winner` | "The contest has not closed yet. Record the name you typed as the winner? A recorded result is kept for good." |
+| Closed | Record the winner (main button) | `winner` | "Record the name you typed as the winner? A recorded result is kept for good." |
+| Winner recorded | Pick another winner | `winner`, `reason` | "Set the winner aside and record the name you typed instead? Both stay on the record for good." |
+
+`act()` checks everything again, whatever was posted: only from the
+owner's screen (`Ctx::$source` 'screen'), Record only while open or
+closed and with no result yet, Pick another only once there is one.
+
+## The record
+
+- `record`: the name is cleaned like the wheel's (`Wheel::clean_name()`:
+  plain text, spaces collapsed, 24 characters). An empty name is refused
+  ("Type the winner's name."). `Record::make( cid, 'byhand', [ { name, note: '' } ],
+  proof, { people: 0, entries: 0 }, now UTC, who )`.
+- proof: `{ method: 'by-hand', how, link }` — all three are public
+  (`PUBLIC_PROOF_KEYS`). Who pressed is kept in the record's `by` and is
+  never public.
+- `pick_another`: needs a reason ("Say why another winner is picked.",
+  200 characters) and a name ("Type the name of the next winner."); the
+  name already standing is refused. `Record::set_aside( record, reason,
+  now, who, name )` adds the typed name to the order and a new line; the
+  earlier line stays with its reason (`ranked_grows()` is true).
+- A second Record is refused by the kind and, if two presses race, by
+  core's one-time insert.
+
+Label on the record: "Decided by the shop (picked on the forum)".
+
+## Public page
+
+- facts: before closing, how to enter, "Opens MM-DD-YY." (not open yet)
+  and "Closes … CST."; after closing, "Closed … CST." and, until the
+  winner is recorded, "Winner announced Wednesday, January 8."
+- `record_html()`: the default winner and lines (names escaped once,
+  reasons shown), then "How the winner was picked: …" and a link "See
+  where it was decided on the forum" (`rel="nofollow noopener"`), each
+  only when there is one.
+- forum text for the result: title — prize, "Winner: …", "How the winner
+  was picked: …", the contest page's address. The opening text is the
+  default one.
+
+## Tests
+
+`tests/byhand-test.php` (plain PHP; run from the plugin root):
+
+    php includes/sections/events/kinds/byhand/tests/byhand-test.php
+
+It runs the kind through `Contest_Store::run_act()` on the invented 2031
+event: the manifest, `clean()`, the buttons in every phase, Record once
+(a second refused by the kind and by core), empty names refused, Pick
+another (reason and name needed, the earlier line kept), the public view
+(proof only method / how / link, nobody who pressed), facts, the record
+HTML and the forum text. The module runner (`tests/modules-test.php`)
+runs it with every other folder's tests.
