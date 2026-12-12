@@ -2839,7 +2839,7 @@ body.fh-dark-admin .fh-cr-metabox .fh-cr-pastdue {
 	cursor: pointer;
 }
 .fh-cr-tie__line {
-	border-top: 1px solid #dcdcde;
+	border-top: 1px solid var(--fh-border, rgba(255, 255, 255, 0.1));
 	padding: 8px 0;
 }
 .fh-cr-tie__head {
@@ -2856,7 +2856,7 @@ body.fh-dark-admin .fh-cr-metabox .fh-cr-pastdue {
 .fh-cr-tie__warn {
 	margin: 2px 0 0 24px;
 	list-style: disc;
-	color: #646970;
+	color: var(--fh-text-secondary, #a0a0a0); /* The page is dark: WordPress's grey read 2.5 : 1 here. */
 }
 .fh-cr-tie__count {
 	margin: 4px 0;
