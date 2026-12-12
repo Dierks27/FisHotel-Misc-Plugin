@@ -944,6 +944,7 @@ check_contains( 'walk B: the mismatch in one sentence', '#' . $w['h2'] . ' is Te
 check( 'walk B: no sentence for the same fish', method_exists( Tie::class, 'mismatch_text' ) && '' === Tie::mismatch_text( $order['lines'][0], $fam[ $w['h1'] ], 1, 12 ) );
 $r = Tie::tie( $store, $w['order'], array( $w['tang'] => array( $w['h2'] ) ), $base, $today, $settings );
 check_contains( 'walk B: the tie\'s answer says it too, with the way back', '#' . $w['h2'] . ' is Test Goby; line 1 says Test Tang (M)', $r['message'] );
+check_contains( 'walk B (site): the tied line keeps saying it on the panel, next to its Undo', '#' . $w['h2'] . ' is Test Goby; line 1 says Test Tang (M)', html_entity_decode( fh_page( $store, $w['order'] ), ENT_QUOTES ) );
 $w    = fh_world();
 $html = fh_page( $w['store'], $w['order'] );
 $x    = fh_xpath( $html );

@@ -1409,6 +1409,8 @@ class Admin_Workbook {
 					);
 				}
 				$tied[ (int) $line['id'] ][] = array(
+					// A group of another fish or size tied by hand ("Another group…"): said next to its Undo.
+					'mismatch' => Tie::mismatch_text( $line, array( 'head' => (int) $stay['id'], 'species' => (string) $stay['species'], 'product_id' => $stay['product_id'] ?? null, 'size_slug' => $stay['size_slug'] ?? null, 'size_label' => $stay['size_label'] ?? null ), (int) ( $tie['data']['line_no'] ?? 0 ), Tie::line_product( $line, $products ) ),
 					'head'     => (int) $stay['id'],
 					'stay'     => (int) $stay['id'],
 					'event'    => (int) $tie['event']['id'],

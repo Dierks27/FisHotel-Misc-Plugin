@@ -104,6 +104,9 @@ $fh_batch = Replay::is_date( $order['sale_date'] ?? null ) ? (string) $order['sa
 						?>
 						<button type="button" class="button button-small fh-cr-tie-undo" data-stay="<?php echo esc_attr( $fh_tt['stay'] ); ?>" data-event="<?php echo esc_attr( $fh_tt['event'] ); ?>"><?php esc_html_e( 'Undo', 'fishotel-misc-plugin' ); ?></button>
 					</p>
+					<?php if ( '' !== (string) ( $fh_tt['mismatch'] ?? '' ) ) : ?>
+						<ul class="fh-cr-tie__warn"><li><?php echo esc_html( (string) $fh_tt['mismatch'] ); ?></li></ul>
+					<?php endif; ?>
 					<?php foreach ( $fh_tg as $fh_g ) : ?>
 						<?php if ( null !== $fh_g['own_day'] ) : ?>
 							<p class="fh-cr-sub">

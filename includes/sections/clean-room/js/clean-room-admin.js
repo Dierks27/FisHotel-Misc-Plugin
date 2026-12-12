@@ -2205,7 +2205,8 @@
 				// A group ticked on two lines: refused here, before the question (the server refuses it too).
 				var doubles = tieDoubles(ties);
 				if (doubles.length) {
-					notice('fishotel-misc-notice--warning', doubles.map(function (d) {
+					// A dialog, not the notice at the top of the page: the owner is at the button, far below it.
+					root.alert(doubles.map(function (d) {
 						return fmt(i18n.tieDoubled || '#%1$d is ticked on lines %2$s.', d.head, d.lines.map(function (line) {
 							return String($tie.find('.fh-cr-tie__line[data-line="' + line + '"]').data('no') || line);
 						}).join(', '));
