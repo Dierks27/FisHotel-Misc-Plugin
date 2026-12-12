@@ -182,7 +182,12 @@ off. The two Events admin style sheets (`css/events-admin.css`,
 `core/css/event-admin.css`) are layout only, apart from a short agreed
 list of state colours that use the Tools variables
 (`tests/owner-look-test.php`, `FH_AGREED`): add a colour there, not in
-the style sheet alone. Before 0.46.33 the screens were drawn as plain
+the style sheet alone. The shared field rules also reach a field with no
+`type` (the RESET box on the Games tab) and give it a typed field's
+shape; field and tick edges read at 3 : 1, a focused link has a ring in
+the link colour, a placeholder is in italics so it does not look like a
+locked value, and on a phone a long button's wrapped words sit close
+together. Before 0.46.33 the screens were drawn as plain
 WordPress screens on the Tools pages' dark page: with a person's Dark
 admin tick off the title and headings were dark on dark and the cards
 white with pale words.

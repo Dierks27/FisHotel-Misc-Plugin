@@ -29,7 +29,7 @@
 	   (.fishotel-misc-native, below): the Dark admin section's palette. */
 	--fh-input: #1e1e1e;
 	--fh-row-alt: #242424;
-	--fh-border-field: #5c5c5c;
+	--fh-border-field: #8a8a8a;
 	--fh-link: #0eb5e8;
 	--fh-link-hover: #5fcff5;
 	--fh-button: #00789f;
@@ -551,6 +551,12 @@ body[class*="page_fishotel-misc"] .fishotel-misc-native a:focus {
 	color: var(--fh-link-hover);
 }
 
+/* A focused link: a ring in the link colour (WordPress's own blue ring reads 2.5 : 1 on a card). */
+body[class*="page_fishotel-misc"] .fishotel-misc-native a:focus {
+	box-shadow: 0 0 0 2px var(--fh-link);
+	outline: 2px solid transparent;
+}
+
 body[class*="page_fishotel-misc"] .fishotel-misc-native code {
 	background: var(--fh-row-alt);
 	color: var(--fh-text-primary);
@@ -682,6 +688,7 @@ body[class*="page_fishotel-misc"] .fishotel-misc-native input[type="search"],
 body[class*="page_fishotel-misc"] .fishotel-misc-native input[type="date"],
 body[class*="page_fishotel-misc"] .fishotel-misc-native input[type="time"],
 body[class*="page_fishotel-misc"] .fishotel-misc-native input[type="datetime-local"],
+body[class*="page_fishotel-misc"] .fishotel-misc-native input:not([type]),
 body[class*="page_fishotel-misc"] .fishotel-misc-native textarea {
 	background: var(--fh-input);
 	color: var(--fh-text-primary);
@@ -695,6 +702,7 @@ body[class*="page_fishotel-misc"] .fishotel-misc-native input[type="number"]:foc
 body[class*="page_fishotel-misc"] .fishotel-misc-native input[type="date"]:focus,
 body[class*="page_fishotel-misc"] .fishotel-misc-native input[type="time"]:focus,
 body[class*="page_fishotel-misc"] .fishotel-misc-native input[type="datetime-local"]:focus,
+body[class*="page_fishotel-misc"] .fishotel-misc-native input:not([type]):focus,
 body[class*="page_fishotel-misc"] .fishotel-misc-native textarea:focus {
 	border-color: var(--fh-accent);
 	box-shadow: 0 0 0 1px var(--fh-accent);
@@ -703,13 +711,26 @@ body[class*="page_fishotel-misc"] .fishotel-misc-native textarea:focus {
 body[class*="page_fishotel-misc"] .fishotel-misc-native input::placeholder,
 body[class*="page_fishotel-misc"] .fishotel-misc-native textarea::placeholder {
 	color: var(--fh-text-secondary);
+	font-style: italic;
 	opacity: 1;
+}
+
+/* A field with no type: WordPress shapes only typed fields, so it gets their shape here. */
+body[class*="page_fishotel-misc"] .fishotel-misc-native input:not([type]) {
+	padding: 0 8px;
+	line-height: 2;
+	min-height: 30px;
+	border-width: 1px;
+	border-style: solid;
+	border-radius: 4px;
+	vertical-align: middle;
 }
 
 body[class*="page_fishotel-misc"] .fishotel-misc-native input[readonly],
 body[class*="page_fishotel-misc"] .fishotel-misc-native textarea[readonly] {
 	background: var(--fh-row-alt);
 	color: var(--fh-text-primary);
+	border-color: var(--fh-border-field);
 }
 
 /* A locked field still has to be read: no see-through (WordPress dims it to 0.7). */
@@ -802,6 +823,9 @@ body[class*="page_fishotel-misc"] .fishotel-misc-native .widefat tr:nth-child(od
 	body[class*="page_fishotel-misc"] .fishotel-misc-native .button {
 		max-width: 100%;
 		height: auto;
+		line-height: 1.4;
+		padding-top: 6px;
+		padding-bottom: 6px;
 		white-space: normal;
 		text-align: center;
 	}

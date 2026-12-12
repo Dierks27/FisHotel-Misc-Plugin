@@ -450,6 +450,102 @@ function fh_contrast_problems( array $rules, array $vars, $all = false ) {
 }
 
 /**
+ * The declarations of every shared .fishotel-misc-native rule with a
+ * selector matching $re, merged in source order. Null when there is none.
+ *
+ * @param array  $rules Rules.
+ * @param string $re    Regex on the selector.
+ * @return array|null
+ */
+function fh_rule_for( array $rules, $re ) {
+	$out = null;
+	foreach ( $rules as $r ) {
+		foreach ( $r['sel'] as $s ) {
+			if ( false !== strpos( $s, '.fishotel-misc-native' ) && preg_match( $re, $s ) ) {
+				$out = array_merge( (array) $out, $r['decl'] );
+				break;
+			}
+		}
+	}
+	return $out;
+}
+
+/**
+ * Problems with the fields (E): every <input> a person types into on a
+ * screen is reached, by its type (or by having none), by shared rules
+ * that set its colour, background and edge; one with no type also gets
+ * the padding and rounded corners WordPress gives only typed fields.
+ *
+ * @param array $shared  Rules.
+ * @param array $screens Screens.
+ * @return string[]
+ */
+function fh_field_reach_problems( array $shared, array $screens ) {
+	$skip = array( 'hidden', 'submit', 'button', 'reset', 'image', 'file', 'checkbox', 'radio', 'range', 'color' );
+	$seen = array();
+	foreach ( $screens as $s ) {
+		$n = fh_dom( $s['html'] )->query( '//input' );
+		foreach ( $n ? $n : array() as $el ) {
+			$t = strtolower( (string) $el->getAttribute( 'type' ) );
+			if ( in_array( $t, $skip, true ) || isset( $seen[ $t ] ) ) {
+				continue;
+			}
+			$seen[ $t ] = $s['test'] . ' ' . http_build_query( $s['get'] ) . ' <input name="' . $el->getAttribute( 'name' ) . '">';
+		}
+	}
+	$out = array();
+	foreach ( $seen as $t => $where ) {
+		$re   = '' === $t ? '/input:not\(\[type\]\)$/' : '/input\[type="' . preg_quote( $t, '/' ) . '"\]$/';
+		$need = array( 'color', 'background', 'border-color' );
+		if ( '' === $t ) {
+			$need = array_merge( $need, array( 'padding', 'border-radius' ) );
+		}
+		$d = (array) fh_rule_for( $shared, $re );
+		foreach ( $need as $prop ) {
+			if ( ! isset( $d[ $prop ] ) && ! ( 'background' === $prop && isset( $d['background-color'] ) ) ) {
+				$out[] = ( '' === $t ? 'a field with no type' : "a {$t} field" ) . " ({$where}): no shared rule sets its {$prop}";
+			}
+		}
+	}
+	return $out;
+}
+
+/**
+ * Problems with a focused link's ring (E): a shared a:focus rule draws a
+ * ring (box-shadow or outline) in a colour at 3 : 1 on the page and a card.
+ *
+ * @param array $shared Rules.
+ * @param array $vars   Variables.
+ * @return string[]
+ */
+function fh_focus_ring_problems( array $shared, array $vars ) {
+	$d = fh_rule_for( $shared, '/(^|\s)a:focus$/' );
+	if ( null === $d ) {
+		return array( 'no shared a:focus rule' );
+	}
+	$ring = null;
+	foreach ( array( 'box-shadow', 'outline' ) as $p ) {
+		if ( isset( $d[ $p ] ) && preg_match( '/var\(--fh-[a-z-]+\)|#[0-9a-f]{3,6}\b/i', $d[ $p ], $m ) && 'transparent' !== $m[0] ) {
+			$ring = fh_hex( $m[0], $vars );
+			if ( null !== $ring ) {
+				break;
+			}
+		}
+	}
+	if ( null === $ring ) {
+		return array( 'the shared a:focus rule draws no ring in a Tools colour' );
+	}
+	$out = array();
+	foreach ( array( '--fh-bg-primary', '--fh-bg-secondary' ) as $g ) {
+		$r = fh_contrast( $ring, (string) fh_hex( $vars[ $g ], $vars ) );
+		if ( $r < 3 ) {
+			$out[] = "the link focus ring {$ring} on {$g}: " . round( $r, 2 ) . ' : 1';
+		}
+	}
+	return $out;
+}
+
+/**
  * Problems with the page frame (A).
  *
  * @param array $screens Screens.
@@ -621,5 +717,38 @@ echo "\nD. The shared rules read at 4.5 : 1\n";
 $fh_p = fh_contrast_problems( $fh_shared, $fh_vars );
 check( 'every text colour on its background, or on the page, card, field, row and hover colours', ! $fh_p, implode( "\n       ", $fh_p ) );
 check( 'white on the primary button', isset( $fh_vars['--fh-button'] ) && fh_contrast( '#ffffff', (string) fh_hex( $fh_vars['--fh-button'], $fh_vars ) ) >= 4.5 );
+
+echo "\nE. Every field, edge and focus ring (the check of 0.46.33)\n";
+$fh_p = fh_field_reach_problems( array(), array( array( 'test' => 'planted', 'get' => array(), 'html' => '<div class="fishotel-misc-native"><input name="x" placeholder="Y"></div>' ) ) );
+check( 'a planted field with no type and no shared rule is caught', (bool) $fh_p, implode( "\n", $fh_p ) );
+$fh_p = fh_field_reach_problems( $fh_shared, $fh_screens );
+check( 'every typed-in field on the screens (the RESET box on the Games tab, with no type, included) is reached by the shared field rules: colour, background, edge, padding, rounded corners', ! $fh_p, implode( "\n       ", $fh_p ) );
+$fh_reset_seen = 0;
+foreach ( $fh_screens as $fh_s ) {
+	$fh_reset_seen += false !== strpos( $fh_s['html'], 'class="fhe-reset"' ) ? 1 : 0;
+}
+check( '… the RESET box is on the screens checked (' . $fh_reset_seen . ')', $fh_reset_seen > 0 );
+$fh_edge = isset( $fh_vars['--fh-border-field'] ) ? fh_hex( $fh_vars['--fh-border-field'], $fh_vars ) : null;
+$fh_p    = array();
+foreach ( array( '--fh-bg-primary', '--fh-bg-secondary', '--fh-input', '--fh-row-alt' ) as $fh_g ) {
+	$fh_r = null === $fh_edge ? 0 : fh_contrast( $fh_edge, (string) fh_hex( $fh_vars[ $fh_g ], $fh_vars ) );
+	if ( $fh_r < 3 ) {
+		$fh_p[] = "--fh-border-field ({$fh_edge}) on {$fh_g}: " . round( $fh_r, 2 ) . ' : 1';
+	}
+}
+check( 'field and tick edges at 3 : 1 or more on the page, card, field and row colours', ! $fh_p, implode( "\n       ", $fh_p ) );
+$fh_p = fh_focus_ring_problems( $fh_shared, $fh_vars );
+check( 'a focused link has a ring of its own at 3 : 1 or more on the page and on a card', ! $fh_p, implode( "\n       ", $fh_p ) );
+$fh_ro = fh_rule_for( $fh_shared, '/textarea\[readonly\]$/' );
+check( 'a read-only box (Copy for the forum, entries) sets its own edge, so Dark admin\'s #444 edge does not win', null !== $fh_ro && isset( $fh_ro['border-color'] ) && 'var(--fh-border-field)' === $fh_ro['border-color'] );
+$fh_ph = fh_rule_for( $fh_shared, '/input::placeholder$/' );
+$fh_lk = fh_rule_for( $fh_shared, '/input:disabled$/' );
+check( 'a placeholder looks unlike a locked value (it is in italics)', null !== $fh_ph && isset( $fh_ph['font-style'] ) && 'italic' === $fh_ph['font-style'] && ( null === $fh_lk || ! isset( $fh_lk['font-style'] ) ) );
+$fh_btn = null;
+preg_match_all( '/@media \(max-width: 600px\) \{(.*?)\n\}/s', $fh_shared_css, $fh_mm );
+foreach ( $fh_mm[1] as $fh_block ) {
+	$fh_btn = $fh_btn ? $fh_btn : fh_rule_for( fh_css_rules( $fh_block ), '/\.fishotel-misc-native \.button$/' );
+}
+check( 'on a phone a long button\'s wrapped words sit close together (line height set)', null !== $fh_btn && isset( $fh_btn['line-height'] ) && (float) $fh_btn['line-height'] <= 1.6 && (float) $fh_btn['line-height'] > 0 );
 
 fh_finish();
