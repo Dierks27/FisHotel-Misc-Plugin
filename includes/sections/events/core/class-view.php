@@ -149,6 +149,10 @@ final class View {
 		$shows  = $k ? $k->shows() : 'names';
 		$closes = Clock::at( (string) ( $c['closes_at'] ?? '' ) );
 		$ann    = Clock::at( (string) ( $c['announce_on'] ?? '' ) );
+		if ( $ann && ! $record && $ann->format( 'Y-m-d' ) < $now->setTimezone( Clock::zone() )->format( 'Y-m-d' ) ) {
+			// The announce day has passed with no winner yet: "to be announced soon", never a day gone by.
+			$ann = null;
+		}
 
 		$facts = array();
 		if ( $k ) {

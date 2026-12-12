@@ -122,7 +122,7 @@ contest has a winner. The field's help on the contest says the same rules.
 
 | When | Button | Fields | Question asked first |
 |---|---|---|---|
-| Not open yet / open, with rounds from before the first day and none yet inside the contest's time | Start fresh (clear the scores from before the contest) | | "Clear N scores from before the contest? They are kept in the archive." |
+| Not open yet / open, with rounds from before the first day and none yet inside the contest's time, and no other contest on the game running | Start fresh (clear the scores from before the contest) | | "Clear N scores from before the contest? They are kept in the archive." |
 | Closed, the game not yet closed for it (nobody asked since the time) | Close the game now and keep its standings (main) | | "The contest's closing time has passed. Close the game now and keep the standings of the contest's rounds?" |
 | Closed, standings kept | Confirm the winner (main) | `pick` (radio over the kept standings, the top ticked), `reason` | "Record the line you picked as the winner? A recorded result is kept for good and shown at once." |
 | Winner recorded, someone left | Pick another winner | `reason` | "Set the winner aside and make the next line of the standings the winner? Both stay on the record for good." |
@@ -133,7 +133,16 @@ contest has a winner. The field's help on the contest says the same rules.
   not closed for the contest, only when rounds from before the first day
   exist, and only before the first round inside the contest's time (those
   rounds count; a press after one is refused: "Start fresh is only for
-  before the first round of the contest: …"). `Store::start_over_game()` archives the standings, then
+  before the first round of the contest: …"), and never while another
+  contest on the same game is running (`running_other()`: its time has
+  begun, it has no result and has not kept its standings — while its time
+  runs, or after it while rounds inside its time wait to be kept). Start
+  fresh clears every round of the game, so it would take that contest's
+  rounds and could leave the game closed for it; it is not offered, the
+  screen's note names that contest, and a press is refused ("Start fresh
+  is not offered while <event>, contest N (<title>), on the same game, is
+  running or has not kept its standings yet: … Nothing was cleared. …").
+  `Store::start_over_game()` archives the standings, then
   clears every round of the game (its older slugs too). It passes
   `[ 'practice' => true, 'practice_for' => <contest id> ]` as a second
   argument, so the archive can keep these practice rounds off the public
@@ -196,3 +205,6 @@ contest while another on the game is open, a game closed by hand while a
 contest is open (no Play link, the screen says so), an upcoming contest
 after an earlier close, the screen's game state line, the closing-time
 sentence, Start fresh's practice flag, the opening post's announce day.
+`tests/settle-test.php`: Start fresh while another contest on the game is
+running (not offered, refused, its rounds kept, the game open for it), and
+offered again once that contest kept its standings.

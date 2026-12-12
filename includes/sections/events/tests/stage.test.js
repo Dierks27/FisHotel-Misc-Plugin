@@ -250,6 +250,45 @@ async function main() {
 	await c.run( 10 );
 	ok( 'Copy puts the textarea\'s text on the clipboard and says so', c.copied[ 0 ] === 'Photo — A test prize' && c.document.querySelector( '[data-fhe-copy]' ).textContent === 'Copied' );
 
+	console.log( '10. Watch the reveal again brings the winner card into view first' );
+	function scrolls( p2, rect ) {
+		var card = p2.sec.querySelector( '.fhe-stage__card' );
+		card.getBoundingClientRect = function () {
+			return { x: 0, y: rect.top, top: rect.top, left: 0, right: 600, bottom: rect.top + 220, width: 600, height: 220 };
+		};
+		p2.scrolled = [];
+		p2.sec.scrollIntoView = function ( o ) {
+			p2.scrolled.push( { opts: o, momentsBefore: p2.kinds().length } );
+		};
+		return p2;
+	}
+	var w1 = scrolls( page( view( 'decided', 60 ) ), { top: -520 } );
+	await w1.run( 50 );
+	w1.btn( 'watch' ).click();
+	await w1.run( 50 );
+	ok( 'the card above the screen (a long board, the button below it): the stage is scrolled into view', w1.scrolled.length === 1 && w1.scrolled[ 0 ].opts && w1.scrolled[ 0 ].opts.block === 'start' && w1.scrolled[ 0 ].opts.behavior === 'smooth', JSON.stringify( w1.scrolled ) );
+	ok( '… before the reveal starts', w1.scrolled.length === 1 && w1.scrolled[ 0 ].momentsBefore === 0 && w1.kinds()[ 0 ] === 'start', JSON.stringify( w1.scrolled ) + ' ' + w1.kinds().join( ',' ) );
+	await w1.run( 8000 );
+	ok( '… and it still lands on the winner', JSON.stringify( w1.landed() ) === '["Entrant1"]' );
+	var w2 = scrolls( page( view( 'decided', 60 ) ), { top: 1200 } );
+	await w2.run( 50 );
+	w2.btn( 'watch' ).click();
+	await w2.run( 50 );
+	ok( 'the card below the screen: scrolled too', w2.scrolled.length === 1 );
+	var w3 = scrolls( page( view( 'decided', 6 ) ), { top: 200 } );
+	await w3.run( 50 );
+	w3.btn( 'watch' ).click();
+	await w3.run( 50 );
+	ok( 'the card already in view (a short board): the page does not move', w3.scrolled.length === 0 && w3.kinds()[ 0 ] === 'start' );
+	var w4 = scrolls( page( view( 'decided', 60 ), { reduced: true } ), { top: -520 } );
+	await w4.run( 50 );
+	w4.btn( 'watch' ).click();
+	await w4.run( 50 );
+	ok( 'reduced motion: brought into view without a smooth scroll, the winner shown still', w4.scrolled.length === 1 && w4.scrolled[ 0 ].opts.behavior === 'auto' && w4.kinds().indexOf( 'start' ) < 0 && JSON.stringify( w4.landed() ) === '["Entrant1"]', JSON.stringify( w4.scrolled ) );
+	var w5 = scrolls( page( view( 'decided', 60 ), { hash: '#watch' } ), { top: -520 } );
+	await w5.run( 50 );
+	ok( 'arriving with #watch: the browser takes the page there; the script does not scroll', w5.scrolled.length === 0 );
+
 	console.log( '9. The pinned API is still all there' );
 	var x = page( view( 'open', 6 ) );
 	var api = x.window.FHEStage;

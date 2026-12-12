@@ -117,6 +117,8 @@
 	/**
 	 * A new event's web address word follows its title while the owner has
 	 * not typed one of his own (a word kept after a refusal counts as his).
+	 * A contest's word still "contest-N" (data-fhe-word-default) follows it
+	 * too: that word was given by the site, not typed.
 	 */
 	function words( doc ) {
 		each( doc.querySelectorAll( 'input[data-fhe-from-title]' ), function ( box ) {
@@ -125,7 +127,7 @@
 			if ( ! title ) {
 				return;
 			}
-			var own = '' !== box.value;
+			var own = '' !== box.value && ! ( box.hasAttribute( 'data-fhe-word-default' ) && /^contest-\d+$/.test( box.value ) );
 			box.addEventListener( 'input', function () {
 				own = '' !== box.value;
 			} );

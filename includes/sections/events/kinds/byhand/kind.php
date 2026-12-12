@@ -134,11 +134,24 @@ class Kind extends Core\Kind_Base {
 		);
 		if ( empty( $state['record'] ) && in_array( $phase, array( 'open', 'closed' ), true ) ) {
 			$kept = __( 'Record "{winner}" as the winner? A recorded result is kept for good.', 'fishotel-misc-plugin' );
+			// The how line and the forum link are asked here too, filled with what is saved: once
+			// the winner is recorded the contest's own boxes are locked, and the record keeps this copy.
+			$set    = is_array( $c['settings'] ?? null ) ? $c['settings'] : array();
+			$fields = $this->fields();
+			$how    = $fields['how'];
+			$link   = $fields['link'];
+			$how['default']   = (string) ( $set['how'] ?? '' );
+			$how['maxlength'] = self::HOW_MAX;
+			$link['default']  = (string) ( $set['link'] ?? '' );
 			return array(
 				array(
 					'do'      => 'record',
 					'label'   => __( 'Record the winner', 'fishotel-misc-plugin' ),
-					'fields'  => array( 'winner' => $winner ),
+					'fields'  => array(
+						'winner' => $winner,
+						'how'    => $how,
+						'link'   => $link,
+					),
 					'confirm' => 'open' === $phase
 						? __( 'The contest has not closed yet.', 'fishotel-misc-plugin' ) . ' ' . $kept
 						: $kept,
@@ -189,10 +202,15 @@ class Kind extends Core\Kind_Base {
 					return array( 'error' => self::too_long_words() );
 				}
 				$settings = is_array( $c['settings'] ?? null ) ? $c['settings'] : array();
-				$proof    = array(
+				// The Record form's own how line and link when posted (an older page posts neither: the saved ones).
+				$typed = $this->clean( array_intersect_key( $input, array( 'how' => true, 'link' => true ) ), $settings, false );
+				if ( $typed['errors'] ) {
+					return array( 'error' => __( 'The forum link must be a web address starting with http:// or https://, or left empty. Nothing was recorded.', 'fishotel-misc-plugin' ) );
+				}
+				$proof = array(
 					'method' => 'by-hand',
-					'how'    => (string) ( $settings['how'] ?? '' ),
-					'link'   => self::web_address( $settings['link'] ?? '' ),
+					'how'    => (string) $typed['settings']['how'],
+					'link'   => self::web_address( $typed['settings']['link'] ),
 				);
 				return array(
 					'record' => Record::make(

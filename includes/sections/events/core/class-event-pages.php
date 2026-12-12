@@ -941,6 +941,47 @@ final class Event_Pages {
 	}
 
 	/**
+	 * One fact line as HTML: the text escaped once, and every web address
+	 * in it (http:// or https://) a link — so "Play here: <address>" can be
+	 * pressed, on a phone too. A trailing full stop, comma or bracket stays
+	 * text. An address of another site is marked nofollow. The view keeps
+	 * the plain text.
+	 *
+	 * @param string $fact The line.
+	 * @return string
+	 */
+	public static function fact_html( $fact ) {
+		$fact  = (string) $fact;
+		$parts = preg_split( '#(https?://[^\s<>"]+)#i', $fact, -1, PREG_SPLIT_DELIM_CAPTURE );
+		if ( ! is_array( $parts ) || count( $parts ) < 2 ) {
+			return self::h( $fact );
+		}
+		$home = (string) home_url( '/' );
+		$host = (string) parse_url( $home, PHP_URL_HOST ); // phpcs:ignore WordPress.WP.AlternativeFunctions.parse_url_parse_url -- a host only; PHP 7.4+.
+		$out  = '';
+		foreach ( $parts as $i => $part ) {
+			if ( 0 === $i % 2 ) {
+				$out .= self::h( $part );
+				continue;
+			}
+			$tail = '';
+			if ( preg_match( '#[.,;:!?)\]]+$#', $part, $m ) ) {
+				$tail = $m[0];
+				$part = substr( $part, 0, -strlen( $tail ) );
+			}
+			$url = esc_url( $part );
+			if ( '' === $url || '' === $part ) {
+				$out .= self::h( $part . $tail );
+				continue;
+			}
+			$to   = (string) parse_url( $part, PHP_URL_HOST ); // phpcs:ignore WordPress.WP.AlternativeFunctions.parse_url_parse_url
+			$own  = '' !== $host && strtolower( $to ) === strtolower( $host );
+			$out .= '<a href="' . $url . '"' . ( $own ? '' : ' rel="nofollow noopener"' ) . '>' . self::h( $part ) . '</a>' . self::h( $tail );
+		}
+		return $out;
+	}
+
+	/**
 	 * The contest page.
 	 *
 	 * @param array $event Event.
@@ -993,7 +1034,7 @@ final class Event_Pages {
 		}
 		$facts = (array) $view['facts'];
 		if ( $facts ) {
-			$out .= '<ul class="fhe-ev-facts"><li>' . implode( '</li><li>', array_map( array( self::class, 'h' ), $facts ) ) . '</li></ul>';
+			$out .= '<ul class="fhe-ev-facts"><li>' . implode( '</li><li>', array_map( array( self::class, 'fact_html' ), $facts ) ) . '</li></ul>';
 		}
 		if ( '' !== (string) $view['contest']['kind_label'] ) {
 			$out .= '<p class="fhe-ev-how">' . self::h( __( 'How the winner is picked:', 'fishotel-misc-plugin' ) . ' ' . $view['contest']['kind_label'] ) . '</p>';

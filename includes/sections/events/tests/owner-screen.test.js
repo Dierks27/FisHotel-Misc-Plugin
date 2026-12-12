@@ -89,6 +89,26 @@ async function main() {
 	var e = screen( F.decided );
 	ok( 'the event\'s own Save form is left alone (only New event follows the title)', 0 === e.document.querySelectorAll( 'input[data-fhe-from-title]' ).length );
 
+	console.log( '3. A contest\'s word still "contest-N": it follows a newly typed title' );
+	function contestForm( p ) {
+		var w = p.document.querySelectorAll( 'input[name="short"]' ).filter( function ( b ) { return b.closest && b.closest( 'form.fhe-form-contest' ); } )[ 0 ];
+		return { word: w, title: w ? w.closest( 'form' ).querySelector( 'input[name="title"]' ) : null };
+	}
+	var sp = screen( F.split );
+	await sp.run( 10 );
+	var cf = contestForm( sp );
+	ok( 'the contest form shows "contest-2" and the title "Contest 2"', !! cf.word && 'contest-2' === cf.word.value && !! cf.title && 'Contest 2' === cf.title.value );
+	type( sp, cf.title, 'Reef Photo Week' );
+	ok( 'typing the title fills the word', 'reef-photo-week' === cf.word.value, cf.word.value );
+	type( sp, cf.word, 'my-photos' );
+	type( sp, cf.title, 'Other' );
+	ok( 'a word the owner typed is kept', 'my-photos' === cf.word.value, cf.word.value );
+	var ty = screen( F.typed );
+	await ty.run( 10 );
+	var tf = contestForm( ty );
+	type( ty, tf.title, 'Something new' );
+	ok( 'a contest whose word was typed before: the word stays', 'reef-pics' === tf.word.value, tf.word.value );
+
 	console.log( '\n' + checks + ' checks, ' + failures + ' failed' );
 	process.exit( failures ? 1 : 0 );
 }

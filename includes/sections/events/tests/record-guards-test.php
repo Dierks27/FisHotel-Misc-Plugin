@@ -155,15 +155,17 @@ $fh_r   = Wheel::set_aside( $fh_bad, 'again', 'now', 'Shop Owner' );
 check( 'a line that already has a reason is never rewritten', 'fhe_no_winner' === $fh_r['error'] || 'gone' === $fh_r['wheel']['history'][0]['reason'] );
 
 echo "8. A drawing added on the screen shows its own words\n";
+// The series' last words, as the old plugin's built-in pages print them (read from the catalog, not repeated here).
+$fh_series = trim( (string) strstr( Catalog::series(), ' ' ) );
 $fh_wheel = (string) file_get_contents( FISHOTEL_MISC_PATH . 'includes/sections/events/games/wheel.html' );
 Catalog::add_drawing( 'Spring Coral Drawing', 'Frag pack', 'spring-coral' );
 $GLOBALS['fh_caps'] = array();
 $fh_page = Pages::fill( $fh_wheel, 'spring-coral', Catalog::get( 'spring-coral' ) );
 check( 'its title is on the page', false !== strpos( $fh_page, 'FisHotel<small>Spring Coral Drawing</small>' ) );
-check( 'no holiday words, no Dec 22, no Grand Finale', false === strpos( $fh_page, 'Grand Finale' ) && false === strpos( $fh_page, 'Dec 22' ) && false === strpos( $fh_page, 'Happy holidays' ) && false === strpos( $fh_page, 'Holiday Splash' ) && false !== strpos( $fh_page, 'Congratulations!' ) );
+check( 'no holiday words, no Dec 22, no Grand Finale', false === strpos( $fh_page, 'Grand Finale' ) && false === strpos( $fh_page, 'Dec 22' ) && false === strpos( $fh_page, 'Happy holidays' ) && false === strpos( $fh_page, $fh_series ) && false !== strpos( $fh_page, 'Congratulations!' ) );
 check( 'every placeholder filled', false === strpos( $fh_page, '__FHE_' ) );
 $fh_fin = Pages::fill( $fh_wheel, 'finale', Catalog::get( 'finale' ) );
-check( 'the built-in drawing keeps its words', false !== strpos( $fh_fin, 'Holiday Splash · Grand Finale' ) && false !== strpos( $fh_fin, 'The wheel spins live on Dec 22.' ) && false !== strpos( $fh_fin, 'Happy holidays!' ) && false !== strpos( $fh_fin, 'Holiday Splash winner' ) );
+check( 'the built-in drawing keeps its words', false !== strpos( $fh_fin, $fh_series . ' · Grand Finale' ) && false !== strpos( $fh_fin, 'The wheel spins live on Dec 22.' ) && false !== strpos( $fh_fin, 'Happy holidays!' ) && false !== strpos( $fh_fin, $fh_series . ' winner' ) );
 add_filter(
 	'fhe_events',
 	function ( $all ) {

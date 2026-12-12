@@ -491,8 +491,40 @@
 				} );
 		}
 
+		/**
+		 * Watch the reveal again sits under the board: on a long board the
+		 * winner card is off the screen when it is pressed, so the reveal
+		 * (and a theme's show, which plays only where it is seen) would
+		 * happen out of sight. Bring the stage to the top first (its CSS
+		 * scroll-margin keeps it below a sticky header); not when the card
+		 * is already in view. Reduced motion: no smooth scroll.
+		 */
+		function bringIntoView() {
+			var card = sec.querySelector( '.fhe-stage__card' ) || show;
+			if ( ! card || typeof card.getBoundingClientRect !== 'function' || typeof sec.scrollIntoView !== 'function' ) {
+				return;
+			}
+			var r      = card.getBoundingClientRect();
+			var margin = 0;
+			try {
+				margin = parseFloat( root.getComputedStyle( sec ).scrollMarginTop ) || 0;
+			} catch ( e ) {
+				margin = 0;
+			}
+			var high = root.innerHeight || ( doc.documentElement && doc.documentElement.clientHeight ) || 0;
+			if ( r.top >= margin && ( ! high || r.bottom <= high ) ) {
+				return;
+			}
+			try {
+				sec.scrollIntoView( { block: 'start', behavior: opts.reduced ? 'auto' : 'smooth' } );
+			} catch ( e ) {
+				sec.scrollIntoView( true );
+			}
+		}
+
 		if ( watch ) {
 			watch.addEventListener( 'click', function () {
+				bringIntoView();
 				play();
 			} );
 		}

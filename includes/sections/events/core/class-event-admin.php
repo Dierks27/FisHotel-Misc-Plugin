@@ -2107,7 +2107,9 @@ final class Event_Admin {
 				if ( $t && 'act' === ( $t['todo'] ?? '' ) && $cid === ( $t['contest'] ?? '' ) && $do === ( $t['do'] ?? '' ) && 'hidden' !== ( $f['type'] ?? '' ) ) {
 					// This button was just refused: its boxes hold what was typed (an unticked box was not posted).
 					$typed = (array) ( $t['fields'] ?? array() );
-					if ( array_key_exists( $name, $typed ) ) {
+					// An empty list box refused (nothing saved): show the saved list again, not an empty box.
+					$blank = 'save_entries' === $do && 'entries' === $name && array_key_exists( $name, $typed ) && is_scalar( $typed[ $name ] ) && '' === trim( (string) $typed[ $name ] );
+					if ( array_key_exists( $name, $typed ) && ! $blank ) {
 						return is_scalar( $typed[ $name ] ) ? (string) $typed[ $name ] : '';
 					}
 					if ( 'checkbox' === ( $f['type'] ?? '' ) ) {
@@ -2295,6 +2297,9 @@ final class Event_Admin {
 				}
 			} else {
 				$none = 'decided' === $phase ? __( 'Nothing more to press: the winner is on record.', 'fishotel-misc-plugin' ) : __( 'Nothing to press right now. The buttons appear here when the contest needs them.', 'fishotel-misc-plugin' );
+				if ( 'decided' === $phase && $pick ) {
+					$none = __( 'The winner is on record. If the winner does not claim the prize, use "Pick another winner" below.', 'fishotel-misc-plugin' );
+				}
 				if ( 'closed' === $phase && ! $offered ) {
 					$none = __( 'Nothing to press: see "Next step" above.', 'fishotel-misc-plugin' );
 				}
@@ -2383,7 +2388,10 @@ final class Event_Admin {
 		}
 		echo self::form_open( 'fhe-form-contest' ) . self::form_head( 'contest_save', (string) $e['id'], $cid ) . self::seen_field( $c ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped values.
 		echo '<div class="fhe-two">' . self::row( __( 'Number', 'fishotel-misc-plugin' ), '<input type="number" name="n" min="1" max="99" class="small-text" value="' . esc_attr( $v( 'n', (string) $c['n'] ) ) . '"' . $lock . '>' ) . self::row( __( 'Title', 'fishotel-misc-plugin' ), '<input type="text" name="title" required maxlength="80" class="regular-text" value="' . esc_attr( $v( 'title', (string) $c['title'] ) ) . '">' ) . '</div>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped values.
-		echo self::row( __( 'Web address word', 'fishotel-misc-plugin' ), '<input type="text" name="short" required maxlength="40" pattern="[a-z0-9][a-z0-9\-]{0,39}" class="regular-text" value="' . esc_attr( $v( 'short', (string) $c['short'] ) ) . '"' . $lock . '>', __( 'Small letters, numbers and dashes. The contest\'s page will be /giveaways/<event word>/<this word>/.', 'fishotel-misc-plugin' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped values.
+		// A word still "contest-N" (as Split into contests names them) follows a newly typed title, as a new
+		// event's word does — only while the event is not public yet, so no link already given changes.
+		$follow = '' === $locked && empty( $e['public'] ) && 1 === preg_match( '/^contest-\d+$/', (string) $c['short'] ) ? ' data-fhe-from-title data-fhe-word-default' : '';
+		echo self::row( __( 'Web address word', 'fishotel-misc-plugin' ), '<input type="text" name="short" required maxlength="40" pattern="[a-z0-9][a-z0-9\-]{0,39}" class="regular-text" value="' . esc_attr( $v( 'short', (string) $c['short'] ) ) . '"' . $lock . $follow . '>', __( 'Small letters, numbers and dashes. The contest\'s page will be /giveaways/<event word>/<this word>/.', 'fishotel-misc-plugin' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped values.
 
 		$kind = $v( 'kind', (string) $c['kind'] );
 		$o    = '';

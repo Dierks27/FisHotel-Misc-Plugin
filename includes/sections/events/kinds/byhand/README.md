@@ -14,17 +14,27 @@ no pasted list, makes no seed and no commit, and has no scripts.
 | `how` | text | How the winner was picked, one line, at most 200 characters. Help: "For example: random drawing among everyone who posted, done on the forum". |
 | `link` | url | Optional link to the forum post. Only a web address starting with `http://` or `https://` is kept; anything else is refused in words and the stored link stays. |
 
-Both may still change after the result: the record keeps the copy taken
-when the winner was recorded.
+Once the winner is recorded these two boxes are locked under Contest
+details, so the Record form asks them too (see below): the record keeps
+the copy taken when the winner was recorded.
 
 ## Buttons (`actions()`)
 
 | When | Button | Fields | Question asked first |
 |---|---|---|---|
 | Not open yet | none | | |
-| Open | Record the winner | `winner` | "The contest has not closed yet. Record "{winner}" as the winner? A recorded result is kept for good." |
-| Closed | Record the winner (main button) | `winner` | "Record "{winner}" as the winner? A recorded result is kept for good." |
+| Open | Record the winner | `winner`, `how`, `link` | "The contest has not closed yet. Record "{winner}" as the winner? A recorded result is kept for good." |
+| Closed | Record the winner (main button) | `winner`, `how`, `link` | "Record "{winner}" as the winner? A recorded result is kept for good." |
 | Winner recorded | Pick another winner | `winner`, `reason` | "Set the winner aside and record "{winner}" instead? Both stay on the record for good." |
+
+The Record form's `how` and `link` are this kind's two fields, filled with
+what is saved (`default`), so pressing Record first never loses them.
+What is posted there goes on the record (cleaned as `clean()` does; a link
+that is not a web address refuses the press: "The forum link must be a
+web address starting with http:// or https://, or left empty. Nothing was
+recorded."); a press that posts neither (a page opened before they were
+there) records the saved ones. The contest's saved settings are not
+changed by Record.
 
 `act()` checks everything again, whatever was posted: only from the
 owner's screen (`Ctx::$source` 'screen'), Record only while open or
@@ -81,4 +91,6 @@ runs it with every other folder's tests. `tests/names-test.php`: a name
 is never cut (60 characters kept whole, 61 refused at Record and at Pick
 another), and no forum code from a name. `tests/smalls-test.php`: the result
 post names a winner set aside and why; the opening post says when the winner
-is announced.
+is announced. `tests/settle-fixes-test.php` (in the section's tests) presses
+Record on the real owner's screen with the how line and the link in its
+own form.

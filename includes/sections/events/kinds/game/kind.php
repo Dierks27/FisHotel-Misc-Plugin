@@ -316,6 +316,72 @@ class Kind extends Core\Kind_Base {
 	}
 
 	/**
+	 * Another contest on the same game whose rounds a Start fresh would
+	 * clear (null when there is none): its time has begun, and it has no
+	 * result and has not kept its standings yet — while its time runs, or
+	 * after it while rounds inside its time wait to be kept. Start fresh
+	 * clears every round of the game, so it is never offered then: it would
+	 * take that contest's rounds and could leave the game closed for it.
+	 *
+	 * @param string             $game The game.
+	 * @param array              $c    The contest asking.
+	 * @param \DateTimeImmutable $now  Now.
+	 * @return array|null
+	 */
+	private static function running_other( $game, array $c, \DateTimeImmutable $now ) {
+		if ( '' === (string) $game ) {
+			return null;
+		}
+		$t = Window::table_time( $now );
+		foreach ( self::claims( $game ) as $y ) {
+			$yid = (string) $y['id'];
+			if ( (string) ( $c['id'] ?? '' ) === $yid ) {
+				continue;
+			}
+			$b = Window::bounds( $y );
+			if ( ! $b || $t < $b['from'] || Contest_Store::exists( Contest_Store::RECORD . $yid ) ) {
+				continue;
+			}
+			$yin = Contest_Store::read( Contest_Store::IN . $yid );
+			if ( is_array( $yin ) && ! empty( $yin['auto_closed_at'] ) ) {
+				continue;
+			}
+			if ( $t < $b['to'] || Window::rounds( $game, $b['from'], $b['to'] ) > 0 ) {
+				return $y;
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * "Winter Fun, contest 2 (Night)" for a contest.
+	 *
+	 * @param array $c The contest.
+	 * @return string
+	 */
+	private static function who_words( array $c ) {
+		$ev = Contest_Store::event( (string) ( $c['event'] ?? '' ) );
+		/* translators: 1: event title, 2: contest number, 3: contest title */
+		return sprintf( __( '%1$s, contest %2$d (%3$s)', 'fishotel-misc-plugin' ), $ev ? (string) $ev['title'] : '', (int) ( $c['n'] ?? 0 ), (string) ( $c['title'] ?? '' ) );
+	}
+
+	/**
+	 * Why Start fresh is not offered while another contest runs on the game.
+	 *
+	 * @param array $other   That contest.
+	 * @param bool  $refused A press was refused (says nothing was cleared).
+	 * @return string
+	 */
+	private static function fresh_blocked_words( array $other, $refused = false ) {
+		/* translators: %s: the other contest */
+		$out = sprintf( __( 'Start fresh is not offered while %s, on the same game, is running or has not kept its standings yet: it would clear that contest\'s rounds too.', 'fishotel-misc-plugin' ), self::who_words( $other ) );
+		if ( $refused ) {
+			$out .= ' ' . __( 'Nothing was cleared.', 'fishotel-misc-plugin' );
+		}
+		return $out . ' ' . __( 'It is offered again once that contest has its result or the game has closed for it.', 'fishotel-misc-plugin' );
+	}
+
+	/**
 	 * Store::is_open()'s filter. For a game a contest claims, once the
 	 * contest's closing time has passed and the game has not been closed
 	 * for it, the answer is closed; the first time in a request it also
@@ -489,6 +555,11 @@ class Kind extends Core\Kind_Base {
 			/* translators: %s: '9:00 PM CST on 01-07-31' */
 			$out[] = sprintf( __( 'It closes by itself at %s and keeps this contest\'s standings.', 'fishotel-misc-plugin' ), self::when_words( $closes ) );
 		}
+		// Start fresh held back only because another contest on the game runs: say so, not nothing.
+		$other = $b && Window::before_count( $game, $b['from'] ) > 0 && 0 === Window::rounds( $game, $b['from'], $b['to'] ) ? self::running_other( $game, $c, Clock::now() ) : null;
+		if ( null !== $other ) {
+			$out[] = self::fresh_blocked_words( $other );
+		}
 		return implode( ' ', $out );
 	}
 
@@ -553,8 +624,9 @@ class Kind extends Core\Kind_Base {
 		if ( in_array( $phase, array( 'upcoming', 'open' ), true ) && empty( $in['auto_closed_at'] ) && '' !== $game ) {
 			$b      = Window::bounds( $c );
 			$before = $b ? Window::before_count( $game, $b['from'] ) : 0;
-			// Only before the first round inside the contest's time: those rounds count and are never cleared.
-			if ( $before > 0 && 0 === Window::rounds( $game, $b['from'], $b['to'] ) ) {
+			// Only before the first round inside the contest's time: those rounds count and are never cleared;
+			// and never while another contest on the game runs (its rounds would go too).
+			if ( $before > 0 && 0 === Window::rounds( $game, $b['from'], $b['to'] ) && null === self::running_other( $game, $c, $ctx->now ) ) {
 				/* translators: %s: how many */
 				$ask   = sprintf( _n( 'Clear %s score from before the contest? It is kept in the archive.', 'Clear %s scores from before the contest? They are kept in the archive.', $before, 'fishotel-misc-plugin' ), number_format( $before ) );
 				$out[] = array(
@@ -654,6 +726,10 @@ class Kind extends Core\Kind_Base {
 				if ( $inside > 0 ) {
 					/* translators: %s: how many rounds */
 					return array( 'error' => sprintf( _n( 'Start fresh is only for before the first round of the contest: %s round was already played inside the contest\'s time, and it counts. Nothing was cleared.', 'Start fresh is only for before the first round of the contest: %s rounds were already played inside the contest\'s time, and they count. Nothing was cleared.', $inside, 'fishotel-misc-plugin' ), number_format( $inside ) ) );
+				}
+				$other = self::running_other( $game, $c, $ctx->now );
+				if ( null !== $other ) {
+					return array( 'error' => self::fresh_blocked_words( $other, true ) );
 				}
 				$claims  = self::claims( $game );
 				$shut    = (array) get_option( 'fhe_closed', array() ); // The stored state, not the filtered answer (no close inside this lock).
