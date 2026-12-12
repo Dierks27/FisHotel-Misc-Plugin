@@ -1452,7 +1452,7 @@ final class Event_Admin {
 			}
 			// This post goes in the event's thread: a contest run in a thread of its own is pointed to.
 			$own = (string) ( $c['forum_link'] ?? '' );
-			if ( '' !== $own && $own !== (string) ( $e['forum_link'] ?? '' ) ) {
+			if ( '' !== $own && rtrim( $own, '/' ) !== rtrim( (string) ( $e['forum_link'] ?? '' ), '/' ) ) {
 				$out[] = __( 'Enter on the forum:', 'fishotel-misc-plugin' ) . ' ' . $own;
 			}
 			$out[] = '';
@@ -1592,7 +1592,7 @@ final class Event_Admin {
 	 * @return string HTML.
 	 */
 	private static function forum_link_row( $value, $help ) {
-		return self::row( __( 'Forum thread link (optional)', 'fishotel-misc-plugin' ), '<input type="url" name="forum_link" maxlength="' . Links::LINK_MAX . '" class="regular-text" value="' . esc_attr( (string) $value ) . '" placeholder="https://forum.example/threads/…">', $help );
+		return self::row( __( 'Forum thread link (optional)', 'fishotel-misc-plugin' ), '<input type="text" inputmode="url" name="forum_link" maxlength="' . Links::LINK_MAX . '" class="regular-text" value="' . esc_attr( (string) $value ) . '" placeholder="https://forum.example/threads/…">', $help );
 	}
 
 	/**
@@ -2453,7 +2453,7 @@ final class Event_Admin {
 
 		echo '<section class="card fhe-details"><h3>' . esc_html__( 'Contest details', 'fishotel-misc-plugin' ) . '</h3>';
 		if ( '' !== $locked ) {
-			echo '<p class="notice notice-info inline fhe-locked">' . esc_html( $locked ) . ' ' . esc_html__( 'The greyed boxes are kept as they are; the words, prize, reveal and announce day can still change.', 'fishotel-misc-plugin' ) . '</p>';
+			echo '<p class="notice notice-info inline fhe-locked">' . esc_html( $locked ) . ' ' . esc_html__( 'The greyed boxes are kept as they are; the words, prize, reveal and announce day can still change, and so can the forum thread link.', 'fishotel-misc-plugin' ) . '</p>';
 		}
 		echo self::form_open( 'fhe-form-contest' ) . self::form_head( 'contest_save', (string) $e['id'], $cid ) . self::seen_field( $c ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped values.
 		echo '<div class="fhe-two">' . self::row( __( 'Number', 'fishotel-misc-plugin' ), '<input type="number" name="n" min="1" max="99" class="small-text" value="' . esc_attr( $v( 'n', (string) $c['n'] ) ) . '"' . $lock . '>' ) . self::row( __( 'Title', 'fishotel-misc-plugin' ), '<input type="text" name="title" required maxlength="80" class="regular-text" value="' . esc_attr( $v( 'title', (string) $c['title'] ) ) . '">' ) . '</div>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped values.
@@ -2484,7 +2484,7 @@ final class Event_Admin {
 		}
 		echo self::row( __( 'How the reveal looks', 'fishotel-misc-plugin' ), '<select name="style">' . $o . '</select>', __( 'Only the looks that fit how this winner is picked are listed.', 'fishotel-misc-plugin' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped values.
 		echo self::row( __( 'Prize', 'fishotel-misc-plugin' ), '<input type="text" name="prize" maxlength="120" class="regular-text" value="' . esc_attr( $v( 'prize', (string) $c['prize'] ) ) . '" placeholder="' . esc_attr__( 'What the winner gets', 'fishotel-misc-plugin' ) . '">' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped values.
-		echo self::row( __( 'How to enter', 'fishotel-misc-plugin' ), '<textarea name="how_to_enter" rows="3" class="large-text">' . esc_textarea( $v( 'how_to_enter', (string) $c['how_to_enter'] ) ) . '</textarea>', __( 'Shown on the contest\'s page and in the opening post.', 'fishotel-misc-plugin' ) . ' ' . self::link_hint() ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped values.
+		echo self::row( __( 'How to enter', 'fishotel-misc-plugin' ), '<textarea name="how_to_enter" rows="3" maxlength="600" class="large-text">' . esc_textarea( $v( 'how_to_enter', (string) $c['how_to_enter'] ) ) . '</textarea>', __( 'Shown on the contest\'s page and in the opening post.', 'fishotel-misc-plugin' ) . ' ' . self::link_hint() ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped values.
 		echo self::forum_link_row( $v( 'forum_link', (string) ( $c['forum_link'] ?? '' ) ), __( 'The contest\'s page then shows a button "Enter on the forum". Empty: the event\'s forum thread link is used.', 'fishotel-misc-plugin' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped values.
 		/* translators: 1: first day, 2: last day */
 		$inside = sprintf( __( 'Inside the event\'s days, %1$s to %2$s.', 'fishotel-misc-plugin' ), Dates::us( (string) $e['first_day'] ), Dates::us( (string) $e['last_day'] ) );

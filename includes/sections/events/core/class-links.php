@@ -29,11 +29,14 @@ final class Links {
 	/** The most characters a bare address is shown with ("…" included). */
 	const SHOWN_MAX = 32;
 
+	/** The most letters link words may have. */
+	const WORDS_MAX = 200;
+
 	/** The longest forum thread link kept. */
 	const LINK_MAX = 500;
 
 	/** [words](address) or a bare address; the address checked again in url_ok(). */
-	const PATTERN = '#\[([^\[\]\r\n]{1,200})\]\((https?://[^\s()<>"\'\[\]]+)\)|(https?://[^\s<>"]+)#i';
+	const PATTERN = '#\[([^\[\]\r\n]{1,800})\]\((https?://[^\s()<>"\'\[\]]+)\)|(https?://[^\s<>"]+)#i';
 
 	/**
 	 * The owner's text as HTML: escaped once, [words](address) a link on the
@@ -61,7 +64,7 @@ final class Links {
 			}
 			$words = (string) $m[1][0];
 			$url   = (string) $m[2][0];
-			if ( '' === trim( $words ) || ! self::url_ok( $url ) ) {
+			if ( ! self::words_ok( $words ) || ! self::url_ok( $url ) ) {
 				// Not a link: the brackets stay as typed; an address inside is still a (short) link.
 				$out .= Event_Pages::h( '[' . $words . '](' ) . self::bare( $url . ')' );
 				continue;
@@ -87,12 +90,13 @@ final class Links {
 		if ( '' === $part || ! self::url_ok( $part ) ) {
 			return Event_Pages::h( $part . $tail );
 		}
-		return '<a href="' . esc_url( $part ) . '"' . self::rel( $part ) . ' title="' . Event_Pages::h( $part ) . '">' . Event_Pages::h( self::shown( $part ) ) . '</a>' . Event_Pages::h( $tail );
+		return '<a class="fhe-short" href="' . esc_url( $part ) . '"' . self::rel( $part ) . ' title="' . Event_Pages::h( $part ) . '">' . Event_Pages::h( self::shown( $part ) ) . '</a>' . Event_Pages::h( $tail );
 	}
 
 	/**
 	 * An address as shown: no http(s)://, no www., no lone trailing slash,
-	 * at most SHOWN_MAX characters (cut with "…").
+	 * at most SHOWN_MAX characters (cut with "…"). The site's name is never
+	 * cut: a long one shows whole, followed by "/…" when there is a path.
 	 *
 	 * @param string $url Address.
 	 * @return string
@@ -102,7 +106,11 @@ final class Links {
 		if ( false === strpos( rtrim( $s, '/' ), '/' ) ) {
 			$s = rtrim( $s, '/' );
 		}
-		$len = function_exists( 'mb_strlen' ) ? mb_strlen( $s, 'UTF-8' ) : strlen( $s );
+		$len  = function_exists( 'mb_strlen' ) ? mb_strlen( $s, 'UTF-8' ) : strlen( $s );
+		$host = (string) preg_replace( '#[/?\#].*$#s', '', $s );
+		if ( $len > self::SHOWN_MAX && strlen( $host ) >= self::SHOWN_MAX - 1 ) {
+			return $host . ( strlen( $host ) < strlen( rtrim( $s, '/' ) ) ? '/…' : '' );
+		}
 		if ( $len > self::SHOWN_MAX ) {
 			$s = ( function_exists( 'mb_substr' ) ? mb_substr( $s, 0, self::SHOWN_MAX - 1, 'UTF-8' ) : substr( $s, 0, self::SHOWN_MAX - 1 ) ) . '…';
 		}
@@ -123,7 +131,7 @@ final class Links {
 				if ( isset( $m[3] ) && '' !== $m[3] ) {
 					return $m[0];
 				}
-				return '' !== trim( $m[1] ) && self::url_ok( $m[2] ) ? $m[1] . ' (' . $m[2] . ')' : $m[0];
+				return self::words_ok( $m[1] ) && self::url_ok( $m[2] ) ? $m[1] . ' (' . $m[2] . ')' : $m[0];
 			},
 			(string) $text
 		);
@@ -197,6 +205,19 @@ final class Links {
 	}
 
 	/**
+	 * Whether link words may be used: 1 to WORDS_MAX letters, not only
+	 * spaces, and not an address themselves (that would hide where it goes).
+	 *
+	 * @param string $words Words.
+	 * @return bool
+	 */
+	private static function words_ok( $words ) {
+		$words = (string) $words;
+		$len   = function_exists( 'mb_strlen' ) ? mb_strlen( $words, 'UTF-8' ) : strlen( $words );
+		return '' !== trim( $words ) && $len <= self::WORDS_MAX && false === strpos( $words, '://' );
+	}
+
+	/**
 	 * Whether an address may be a link: http:// or https:// with a site,
 	 * nothing that could leave the attribute.
 	 *
@@ -206,6 +227,10 @@ final class Links {
 	private static function url_ok( $url ) {
 		$url = (string) $url;
 		if ( ! preg_match( '#^https?://[^\s/?\#@]+#i', $url ) || preg_match( '#[\s<>"\'`\\\\]#', $url ) ) {
+			return false;
+		}
+		// The site's name in plain letters only: a % or a look-alike letter could hide where the link goes.
+		if ( ! preg_match( '#^https?://[A-Za-z0-9.\-]+(?::[0-9]+)?(?:[/?\#]|$)#i', $url ) ) {
 			return false;
 		}
 		$parts = parse_url( $url ); // phpcs:ignore WordPress.WP.AlternativeFunctions.parse_url_parse_url -- PHP 7.4+.

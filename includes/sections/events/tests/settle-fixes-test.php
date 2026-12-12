@@ -138,13 +138,13 @@ $html   = is_array( $page ) ? (string) $page['html'] : '';
 preg_match( '#<ul class="fhe-ev-facts">(.*?)</ul>#s', $html, $fm );
 $facts = $fm[1] ?? '';
 check( 'the facts say Play here', false !== strpos( $facts, 'Play here:' ), $facts );
-check( '… and the game\'s address is a link to it (shown short since the clean-links change, the whole address its title)', 1 === preg_match( '#Play here: <a href="https://shop\.test/play/frenzy/" title="https://shop\.test/play/frenzy/">shop\.test/play/frenzy/</a>#', $facts ), $facts );
+check( '… and the game\'s address is a link to it (shown short since the clean-links change, the whole address its title)', 1 === preg_match( '#Play here: <a class="fhe-short" href="https://shop\.test/play/frenzy/" title="https://shop\.test/play/frenzy/">shop\.test/play/frenzy/</a>#', $facts ), $facts );
 check( '… other lines stay text, escaped once', false !== strpos( $facts, 'Play &lt;b&gt;any&lt;/b&gt; round' ) && false === strpos( $facts, '<b>' ) );
 check( 'the public view keeps the plain text', false !== strpos( implode( ' ', \FisHotel\Misc\Sections\Events\Core\View::build( Contest_Store::contest( $c_game ), Contest_Store::event_by_short( 'winter-fun' ), Contest_Store::state( $c_game, Clock::now() ), Clock::now() )['facts'] ), 'Play here: https://shop.test/play/frenzy/' ) );
 
 echo "3. fact_html()\n";
-check( 'a sentence ending in an address: the full stop stays text', 'See <a href="https://shop.test/x/" title="https://shop.test/x/">shop.test/x/</a>.' === Event_Pages::fact_html( 'See https://shop.test/x/.' ), Event_Pages::fact_html( 'See https://shop.test/x/.' ) );
-check( 'another site\'s address is marked nofollow', 'Rules: <a href="https://forum.test/t/1" rel="nofollow noopener" title="https://forum.test/t/1">forum.test/t/1</a>' === Event_Pages::fact_html( 'Rules: https://forum.test/t/1' ), Event_Pages::fact_html( 'Rules: https://forum.test/t/1' ) );
+check( 'a sentence ending in an address: the full stop stays text', 'See <a class="fhe-short" href="https://shop.test/x/" title="https://shop.test/x/">shop.test/x/</a>.' === Event_Pages::fact_html( 'See https://shop.test/x/.' ), Event_Pages::fact_html( 'See https://shop.test/x/.' ) );
+check( 'another site\'s address is marked nofollow', 'Rules: <a class="fhe-short" href="https://forum.test/t/1" rel="nofollow noopener" title="https://forum.test/t/1">forum.test/t/1</a>' === Event_Pages::fact_html( 'Rules: https://forum.test/t/1' ), Event_Pages::fact_html( 'Rules: https://forum.test/t/1' ) );
 check( 'no address: escaped text', 'A &lt;b&gt; &amp; c' === Event_Pages::fact_html( 'A <b> & c' ) );
 check( 'markup after an address is never part of it', false === strpos( Event_Pages::fact_html( 'https://shop.test/"><script>x</script>' ), '<script>' ) );
 

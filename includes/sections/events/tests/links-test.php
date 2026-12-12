@@ -144,7 +144,7 @@ check( '… another site: nofollow noopener', false !== strpos( $h, 'rel="nofoll
 $short = Links::shown( $long );
 check( 'the shown text is at most 32 characters', mb_strlen( $short ) <= 32, $short );
 check( 'shown: no https://, no www., no lone slash', 'forum.example' === Links::shown( 'https://www.forum.example/' ) && 'shop.test/x/' === Links::shown( 'https://shop.test/x/' ) && 'forum.example/t/1' === Links::shown( 'http://forum.example/t/1' ) );
-check( 'a sentence ending in an address: the full stop stays text', 'See <a href="https://shop.test/x/" title="https://shop.test/x/">shop.test/x/</a>.' === Links::html( 'See https://shop.test/x/.' ), Links::html( 'See https://shop.test/x/.' ) );
+check( 'a sentence ending in an address: the full stop stays text', 'See <a class="fhe-short" href="https://shop.test/x/" title="https://shop.test/x/">shop.test/x/</a>.' === Links::html( 'See https://shop.test/x/.' ), Links::html( 'See https://shop.test/x/.' ) );
 check( 'fact_html() is the same thing', Links::html( 'Rules: ' . $long ) === Event_Pages::fact_html( 'Rules: ' . $long ) && false !== strpos( Event_Pages::fact_html( 'Go [there](https://forum.example/t/1)' ), '>there</a>' ) );
 check( 'markup after an address is never part of it', false === strpos( Links::html( 'https://shop.test/"><script>x</script>' ), '<script>' ) );
 
@@ -167,8 +167,8 @@ $c_open = fh_add_contest( array( 'title' => 'Photo', 'short' => 'photo', 'kind' 
 $eid    = Contest_Store::contest( $c_open )['event'];
 $g      = array( 'event' => $eid, 'contest' => $c_open );
 $screen = fh_lk_screen( $g );
-check( 'Contest details has a Forum thread link box, empty, the same class as the other boxes', 1 === preg_match( '#Forum thread link.{0,200}<input type="url" name="forum_link" maxlength="500" class="regular-text" value=""#s', $screen ), substr( $screen, (int) strpos( $screen, 'Forum thread link' ), 500 ) );
-check( '… with no colour of its own', 1 === preg_match( '#<input type="url" name="forum_link"[^>]*>#', $screen, $fm ) && false === strpos( $fm[0], 'style=' ) );
+check( 'Contest details has a Forum thread link box, empty, the same class as the other boxes', 1 === preg_match( '#Forum thread link.{0,200}<input type="text" inputmode="url" name="forum_link" maxlength="500" class="regular-text" value=""#s', $screen ), substr( $screen, (int) strpos( $screen, 'Forum thread link' ), 500 ) );
+check( '… with no colour of its own', 1 === preg_match( '#<input type="text" inputmode="url" name="forum_link"[^>]*>#', $screen, $fm ) && false === strpos( $fm[0], 'style=' ) );
 check( 'the hint under How to enter, with an example', 1 === preg_match( '#name="how_to_enter".*?To make words a link, write \[the words\]\(https://the-address\)#s', $screen ) );
 $r = fh_lk_post( array( 'todo' => 'contest_save', 'event' => $eid, 'contest' => $c_open, 'forum_link' => 'javascript:alert(1)', 'prize' => 'A new prize' ) );
 check( 'a link that is not a web address: refused in a sentence, nothing saved', ! $r['ok'] && false !== strpos( $r['text'], 'The forum thread link must be a whole web address' ) && false !== strpos( $r['text'], 'Nothing was saved.' ) && 'A test prize' === Contest_Store::contest( $c_open )['prize'] && '' === (string) ( Contest_Store::contest( $c_open )['forum_link'] ?? '' ), $r['text'] );
@@ -191,7 +191,7 @@ $ev_post = array(
 	'closes'    => '21:00',
 );
 $es = fh_lk_screen( array( 'event' => $eid ) );
-check( 'the event form has a Forum thread link box', 1 === preg_match( '#<input type="url" name="forum_link" maxlength="500" class="regular-text" value=""#', $es ) );
+check( 'the event form has a Forum thread link box', 1 === preg_match( '#<input type="text" inputmode="url" name="forum_link" maxlength="500" class="regular-text" value=""#', $es ) );
 check( '… and the hint under the one line under the title', 1 === preg_match( '#name="tagline".*?To make words a link, write \[the words\]\(https://the-address\)#s', $es ) );
 $r = fh_lk_post( array_merge( $ev_post, array( 'forum_link' => 'ftp://forum.example/x' ) ) );
 check( 'the event: a bad link refused, nothing saved', ! $r['ok'] && false !== strpos( $r['text'], 'The forum thread link must be a whole web address' ) && 'Four small contests' === Contest_Store::event( $eid )['tagline'], $r['text'] );
@@ -215,7 +215,7 @@ $r      = fh_lk_post( array_merge( $hid, array( 'winner' => 'GobyGal', 'how' => 
 $rec    = Contest_Store::raw( Contest_Store::RECORD . $c_done );
 check( 'a result on record', $r['ok'] && null !== $rec, $r['text'] );
 $sd = fh_lk_screen( $gd );
-check( 'after the result the forum link box is not greyed', 1 === preg_match( '#<input type="url" name="forum_link"[^>]*>#', $sd, $bm ) && false === strpos( $bm[0], 'disabled' ) );
+check( 'after the result the forum link box is not greyed', 1 === preg_match( '#<input type="text" inputmode="url" name="forum_link"[^>]*>#', $sd, $bm ) && false === strpos( $bm[0], 'disabled' ) );
 $r = fh_lk_post( array( 'todo' => 'contest_save', 'event' => $eid, 'contest' => $c_done, 'forum_link' => 'https://forum.example/threads/frag.9/' ) );
 check( 'after the result the link can be added', $r['ok'] && 'https://forum.example/threads/frag.9/' === Contest_Store::contest( $c_done )['forum_link'], $r['text'] );
 $r = fh_lk_post( array( 'todo' => 'contest_save', 'event' => $eid, 'contest' => $c_done, 'forum_link' => 'https://forum.example/threads/frag.10/' ) );
@@ -280,5 +280,59 @@ $post = Event_Admin::event_post( $eid );
 check( 'the event post: the tagline with the words followed by the address', false !== strpos( $post, 'chat about them in the lounge (https://forum.example/threads/lounge.5/)' ), $post );
 check( '… a contest with a thread of its own: pointed to', false !== strpos( $post, 'Enter on the forum: https://forum.example/threads/photo.77/' ), $post );
 check( '… a contest using the event\'s thread: not repeated', false === strpos( $post, 'Enter on the forum: https://forum.example/threads/winter-fun.123/' ) && false === strpos( $post, 'winter-fun.123' ), $post );
+
+echo "7. Review fixes\n";
+// A long site name is never cut: the whole site shows, only the path is cut.
+$look = 'https://forum.example.com.secure-login-verify.example/threads/x';
+check( 'shown: a long site name is kept whole (only the path is cut)', 0 === strpos( Links::shown( $look ), 'forum.example.com.secure-login-verify.example' ) && '…' === mb_substr( Links::shown( $look ), -1 ), Links::shown( $look ) );
+check( '… and on the page the whole site name shows', false !== strpos( Links::html( 'Go ' . $look ), '>forum.example.com.secure-login-verify.example/…</a>' ), Links::html( 'Go ' . $look ) );
+check( 'shown: a long site name without a path, as it is', 'forum.example.com.secure-login-verify.example' === Links::shown( 'https://forum.example.com.secure-login-verify.example/' ) );
+check( 'shown: a short site still shows the start of the path', 'forum.example/community/threads…' === Links::shown( $long ) );
+// A name before an @ would hide where the link goes.
+check( 'name@ in a bare address: no link', false === strpos( Links::html( 'Go https://forum.example@evil.example/x' ), '<a' ) );
+check( 'name@ in [words](address): no link', false === strpos( Links::html( '[the thread](https://forum.example@evil.example/x)' ), '<a' ) );
+check( 'name@ in the forum link box: refused', null === Links::clean_link( 'https://forum.example@evil.example/x' ) );
+// Look-alike site names (a % or a letter outside plain ASCII): no link.
+check( 'a % in the site name: no link', false === strpos( Links::html( 'Go https://forum.example%40evil.example/x' ), '<a' ) && null === Links::clean_link( 'https://forum.example%40evil.example/x' ) );
+check( 'a non-ASCII letter in the site name: no link', false === strpos( Links::html( 'Go https://f' . "\xD0\xBE" . 'rum.example/t' ), '<a' ) && null === Links::clean_link( 'https://f' . "\xD0\xBE" . 'rum.example/t' ) );
+check( 'a non-ASCII letter in the path is fine', false !== strpos( Links::html( '[t](https://forum.example/caf' . "\xC3\xA9" . ')' ), '>t</a>' ) );
+// The 200 limit counts letters, not bytes.
+$cyr = str_repeat( "\xD0\x96", 150 );
+check( 'link words: 150 Cyrillic letters are a link', false !== strpos( Links::html( '[' . $cyr . '](https://forum.example/t)' ), '>' . $cyr . '</a>' ) );
+check( 'link words: 201 letters are not', false === strpos( Links::html( '[' . str_repeat( 'a', 201 ) . '](https://forum.example/t)' ), '<a href="https://forum.example/t" rel="nofollow noopener">a' ) );
+check( 'link words: 200 letters are', false !== strpos( Links::html( '[' . str_repeat( 'a', 200 ) . '](https://forum.example/t)' ), '>' . str_repeat( 'a', 200 ) . '</a>' ) );
+// No words: the brackets stay, the address is a short link.
+check( 'empty words: the brackets stay as typed, the address a short link', '[ ](<a class="fhe-short" href="https://f.example/" rel="nofollow noopener" title="https://f.example/">f.example</a>)' === Links::html( '[ ](https://f.example/)' ), Links::html( '[ ](https://f.example/)' ) );
+// Link words that are an address themselves would hide where it goes.
+$h = Links::html( '[https://evil.example/](https://forum.example/)' );
+check( 'link words that are an address: not used as link words', false === strpos( $h, '>https://evil.example/</a>' ) && false === strpos( $h, 'href="https://forum.example/" rel="nofollow noopener">https' ), $h );
+check( '… and plain() leaves them as typed', '[https://evil.example/](https://forum.example/)' === Links::plain( '[https://evil.example/](https://forum.example/)' ) );
+// The button checks its address too.
+check( 'button(): no button for a javascript: address', '' === Links::button( 'javascript:x', true ) && '' === Links::button( 'ftp://forum.example/t', false ) );
+check( 'clean_link(): a quote in the address is refused', null === Links::clean_link( "https://forum.example/t/it's" ) );
+// A bare address never breaks over two lines in a narrow card.
+check( 'a bare address carries the short-link class', false !== strpos( Links::html( 'Go ' . $long ), '<a class="fhe-short" href=' ) );
+$ecss = (string) file_get_contents( FISHOTEL_MISC_PATH . 'includes/sections/events/core/css/event.css' );
+check( '… the class keeps it on one line (layout only, no colour)', 1 === preg_match( '#\.fhe-short\s*\{([^}]*)\}#', $ecss, $sm ) && false !== strpos( $sm[1], 'white-space: nowrap' ) && false !== strpos( $sm[1], 'text-overflow: ellipsis' ) && false !== strpos( $sm[1], 'max-width: 100%' ) && 0 === preg_match( '/color|background|#[0-9a-f]{3}/i', $sm[1] ), $sm[0] ?? '' );
+// The owner's screens.
+$screen = fh_lk_screen( $g );
+check( 'How to enter: the box holds at most 600 characters (no silent cut of a link)', 1 === preg_match( '#<textarea name="how_to_enter" rows="3" maxlength="600" class="large-text">#', $screen ) );
+check( 'the forum link box: the plugin\'s own sentence speaks (text box with a web-address keyboard)', 1 === preg_match( '#<input type="text" inputmode="url" name="forum_link" maxlength="500" class="regular-text"#', $screen ) );
+$sd = fh_lk_screen( $gd );
+check( 'after a result the locked notice says the forum thread link can still change', 1 === preg_match( '#fhe-locked">[^<]*the forum thread link#', $sd ), substr( $sd, (int) strpos( $sd, 'fhe-locked' ), 300 ) );
+// The event post: a contest whose own link is the event's (a slash apart) is not pointed to.
+fh_lk_post( array( 'todo' => 'contest_save', 'event' => $eid, 'contest' => $c_up, 'forum_link' => 'https://forum.example/threads/winter-fun.123' ) );
+$post = Event_Admin::event_post( $eid );
+check( 'the event post: a contest\'s own link that is the event\'s thread (no trailing slash) is not repeated', false === strpos( $post, 'winter-fun.123' ) && false !== strpos( $post, 'Enter on the forum: https://forum.example/threads/photo.77/' ), $post );
+fh_lk_post( array( 'todo' => 'contest_save', 'event' => $eid, 'contest' => $c_up, 'forum_link' => '' ) );
+// A new event keeps its forum link.
+$r = fh_lk_post( array( 'todo' => 'event_new', 'title' => 'Spring Fun', 'short' => 'spring-fun', 'theme' => 'fixture', 'first_day' => '2031-03-01', 'last_day' => '2031-03-05', 'closes' => '21:00', 'forum_link' => 'https://forum.example/threads/spring-fun.7/', 'split_n' => '1', 'split_d' => '5' ) );
+$new = null;
+foreach ( Contest_Store::defs()['events'] as $x ) {
+	if ( 'spring-fun' === $x['short'] ) {
+		$new = $x;
+	}
+}
+check( 'a new event is made with its forum thread link', $r['ok'] && is_array( $new ) && 'https://forum.example/threads/spring-fun.7/' === $new['forum_link'], $r['text'] );
 
 fh_finish();
