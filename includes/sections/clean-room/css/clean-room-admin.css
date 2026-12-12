@@ -2830,3 +2830,54 @@ body.fh-dark-admin .fh-cr-metabox .fh-cr-pastdue {
 		height: 22px;
 	}
 }
+
+/* Fish of this order that are already in tanks (Tie) and the guard of Check in. */
+.fh-cr-tie__more {
+	margin: 0 0 8px;
+}
+.fh-cr-tie__more summary {
+	cursor: pointer;
+}
+.fh-cr-tie__line {
+	border-top: 1px solid #dcdcde;
+	padding: 8px 0;
+}
+.fh-cr-tie__head {
+	font-size: 14px;
+	margin: 4px 0;
+}
+.fh-cr-tie__groups {
+	margin: 4px 0 6px 0;
+	list-style: none;
+}
+.fh-cr-tie__groups > li {
+	margin: 0 0 6px;
+}
+.fh-cr-tie__warn {
+	margin: 2px 0 0 24px;
+	list-style: disc;
+	color: #646970;
+}
+.fh-cr-tie__count {
+	margin: 4px 0;
+	font-weight: 600;
+}
+.fh-cr-tie-other {
+	max-width: 100%;
+}
+.fh-cr-guard__lines {
+	list-style: disc;
+	margin-left: 20px;
+}
+.fh-cr-guard__actions .button {
+	margin-right: 6px;
+}
+
+/* A notice of several lines (a tie's answer: one line per group) keeps its lines. */
+.fh-cr-flash {
+	white-space: pre-line;
+}
+
+.fh-cr-tie__tied p {
+	margin: 4px 0;
+}

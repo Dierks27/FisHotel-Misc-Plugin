@@ -208,7 +208,7 @@ $fh_group_table = static function ( array $groups, $label, $labels = false ) use
 		</div>
 	</div>
 
-	<?php if ( ! empty( $existing ) && (int) $existing['groups'] > 0 ) : ?>
+	<?php if ( ! empty( $existing ) && ( (int) $existing['groups'] > 0 || (int) ( $existing['tied_groups'] ?? 0 ) > 0 ) ) : ?>
 		<div class="fishotel-misc-card fh-cr-card fh-cr-existing-stats">
 			<div class="fishotel-misc-card-header">
 				<div class="fishotel-misc-card-icon"><span class="dashicons dashicons-location-alt"></span></div>
@@ -234,6 +234,20 @@ $fh_group_table = static function ( array $groups, $label, $labels = false ) use
 				);
 				?>
 			</p>
+			<?php if ( (int) ( $existing['tied_groups'] ?? 0 ) > 0 ) : ?>
+				<p class="fishotel-misc-card-desc">
+					<?php
+					echo esc_html(
+						sprintf(
+							/* translators: 1: groups, 2: fish */
+							_n( '%1$d group (%2$d fish) added as already here is tied to its fish order now and counted with that order, not here.', '%1$d groups (%2$d fish) added as already here are tied to their fish orders now and counted with those orders, not here.', (int) $existing['tied_groups'], 'fishotel-misc-plugin' ),
+							(int) $existing['tied_groups'],
+							(int) $existing['tied_fish']
+						)
+					);
+					?>
+				</p>
+			<?php endif; ?>
 		</div>
 	<?php endif; ?>
 

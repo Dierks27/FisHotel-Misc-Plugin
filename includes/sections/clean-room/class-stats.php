@@ -1045,9 +1045,14 @@ class Stats {
 	 * the group they came from (split_from, read from its first arrival —
 	 * never from its notes, which Edit can change).
 	 *
+	 * A group tied to the fish order its fish came on (Tie) belongs to that
+	 * order now: it is counted there, and here only in tied_groups /
+	 * tied_fish — never twice.
+	 *
 	 * @param array[] $stays Store::existing_stays() (hydrated, each with its figures).
 	 * @return array{groups: int, open: int, added: int, live: int, sold: int, lost: int,
-	 *               no_arrival: int, cleared_unknown: int, left_out_groups: int, left_out_fish: int}
+	 *               no_arrival: int, cleared_unknown: int, left_out_groups: int, left_out_fish: int,
+	 *               tied_groups: int, tied_fish: int}
 	 */
 	public static function existing_stock( array $stays ) {
 		$out = array(
@@ -1061,6 +1066,8 @@ class Stats {
 			'cleared_unknown' => 0,
 			'left_out_groups' => 0,
 			'left_out_fish'   => 0,
+			'tied_groups'     => 0,
+			'tied_fish'       => 0,
 		);
 		foreach ( $stays as $stay ) {
 			$figures = is_array( $stay['figures'] ?? null ) ? $stay['figures'] : array();
@@ -1068,6 +1075,14 @@ class Stats {
 			$arrived = (int) ( $figures['arrived'] ?? $stay['qty_arrived'] ?? 0 );
 			if ( $arrived <= 0 && 'closed' === (string) ( $stay['status'] ?? '' ) ) {
 				continue; // Added and taken back (Undo): nothing was ever here.
+			}
+			if ( ! empty( $stay['order_line_id'] ) ) {
+				// Tied to the fish order its fish came on (Tie): counted with that order now, never twice.
+				if ( ! $split ) {
+					$out['tied_groups']++;
+					$out['tied_fish'] += $arrived;
+				}
+				continue;
 			}
 			$out['live'] += 'closed' === (string) ( $stay['status'] ?? '' ) ? 0 : (int) ( $stay['qty_live'] ?? 0 );
 			$out['sold'] += (int) ( $figures['sold'] ?? 0 );
@@ -1086,7 +1101,7 @@ class Stats {
 				}
 			}
 		}
-		// None of them is on a fish order: every one is left out of the batch figures.
+		// None of the rest is on a fish order: every one is left out of the batch figures.
 		$out['left_out_groups'] = $out['groups'];
 		$out['left_out_fish']   = $out['added'];
 

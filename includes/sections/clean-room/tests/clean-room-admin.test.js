@@ -227,5 +227,28 @@ console.log( '' );
 // A short note (Board card line, Fish groups row): a click, a tap, Enter or Space opens it, again closes it.
 check( 'shortOpen: closed → open, open → closed', 'function' === typeof helpers.shortOpen && true === helpers.shortOpen( 'false' ) && false === helpers.shortOpen( 'true' ) && true === helpers.shortOpen( null ) );
 
+// Fish already in tanks, tied to their order (Tie): the count sentence and the day a check-in uses — the
+// same templates and answers as the server (fixtures/tie-counts.json, which tie-order-test.php reads too).
+var ties = JSON.parse( fs.readFileSync( path.join( __dirname, 'fixtures', 'tie-counts.json' ), 'utf8' ) );
+ties.cases.forEach( function ( c ) {
+	check( 'tieCount ' + c.received + '/' + c.doa + '/' + c.total + '/' + c.groups + ': ' + c.kind, 'function' === typeof helpers.tieCount && c.text === helpers.tieCount( c.received, c.doa, c.total, c.groups, ties.words ) && c.kind === helpers.tieKind( c.received, c.doa, c.total ), helpers.tieCount && helpers.tieCount( c.received, c.doa, c.total, c.groups, ties.words ) );
+} );
+ties.days.forEach( function ( c ) {
+	check( 'checkinDay "' + c.received + '": ' + c.why, 'function' === typeof helpers.checkinDay && same( helpers.checkinDay( c.received, c.today ), { ymd: c.ymd, why: c.why } ) );
+} );
+var cw  = { confirmCheckinOn: 'on %s', confirmCheckinToday: 'today %s', confirmCheckinFuture: 'today %1$s, not %2$s' };
+var usd = function ( ymd ) { return ymd.slice( 5, 7 ) + '-' + ymd.slice( 8, 10 ) + '-' + ymd.slice( 2, 4 ); };
+check( 'checkinConfirm: the Received date when filled, today when empty or still to come — as MM-DD-YY', 'function' === typeof helpers.checkinConfirm && 'on 12-01-26' === helpers.checkinConfirm( '2026-12-01', '2026-12-12', cw, usd ) && 'today 12-12-26' === helpers.checkinConfirm( '', '2026-12-12', cw, usd ) && 'today 12-12-26, not 12-20-26' === helpers.checkinConfirm( '2026-12-20', '2026-12-12', cw, usd ) );
+
+// The review and the walk of the tie: a group of another fish picked by hand is said; a group ticked on two
+// lines is caught before the question; the guard's button names the lines; a reply the page flashes is not
+// alerted too.
+var line = { fish: 'test tang', alias: '', product: '12', size: 'm' };
+check( 'tieSameFish: the same product, or the same name; a size only differs when both have one', 'function' === typeof helpers.tieSameFish && helpers.tieSameFish( line, { fish: 'test tang', product: '', size: 'm' } ).fish && helpers.tieSameFish( line, { fish: 'other', product: '12', size: '' } ).fish && helpers.tieSameFish( line, { fish: 'other', product: '12', size: '' } ).size && ! helpers.tieSameFish( line, { fish: 'test goby', product: '13', size: 'm' } ).fish && ! helpers.tieSameFish( line, { fish: 'test tang', product: '12', size: 'l' } ).size );
+check( 'tieDoubles: the groups ticked on more than one line, with the lines', 'function' === typeof helpers.tieDoubles && same( helpers.tieDoubles( { 7: [ { head: 30 }, { head: 31 } ], 10: [ { head: 30 } ], 11: [ { head: 32 } ] } ), [ { head: 30, lines: [ '7', '10' ] } ] ) && same( helpers.tieDoubles( { 7: [ { head: 30 } ] } ), [] ) );
+var gw = { guardNone: 'Nothing else to check in', guardGo: 'Check in %d lines', guardGo1: 'Check in 1 line', guardNamed: '%1$s (%2$s)' };
+check( 'guardGoText: names the lines it will check in (up to three)', 'function' === typeof helpers.guardGoText && 'Check in 1 line (line 6 Test Mandarin)' === helpers.guardGoText( [ 'line 6 Test Mandarin' ], gw ) && 'Check in 2 lines (line 6 A; line 7 B)' === helpers.guardGoText( [ 'line 6 A', 'line 7 B' ], gw ) && 'Check in 4 lines' === helpers.guardGoText( [ 'a', 'b', 'c', 'd' ], gw ) && 'Nothing else to check in' === helpers.guardGoText( [], gw ) );
+check( 'replyAlert: a reply whose words are flashed onto the reloaded page is not alerted too', 'function' === typeof helpers.replyAlert && '' === helpers.replyAlert( { message: 'x', flashed: true }, 'Saved.' ) && 'x' === helpers.replyAlert( { message: 'x' }, 'Saved.' ) && 'Saved.' === helpers.replyAlert( {}, 'Saved.' ) );
+
 console.log( failures ? failures + ' of ' + checks + ' checks FAILED' : 'All ' + checks + ' checks passed' );
 process.exit( failures ? 1 : 0 );

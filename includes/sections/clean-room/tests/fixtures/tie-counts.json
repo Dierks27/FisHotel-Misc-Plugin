@@ -1,0 +1,118 @@
+{
+    "words": {
+        "none": "Nothing ticked for this line.",
+        "fits1": "%1$d fish in the ticked group — this line received %2$d (%3$d DOA). That fits.",
+        "fits": "%1$d fish in the ticked groups — this line received %2$d (%3$d DOA). That fits.",
+        "more1": "%1$d fish in the ticked group, more than the %2$d this line received. Tie it only if all of them came on this order: the order will then count %1$d.",
+        "more": "%1$d fish in the ticked groups, more than the %2$d this line received. Tie them only if all of them came on this order: the order will then count %1$d.",
+        "fewer1": "%1$d fish in the ticked group; %2$d went into tanks from this line (%3$d received, %4$d DOA). %5$d more may stand in another group (Another group…), or were lost before they were logged.",
+        "fewer": "%1$d fish in the ticked groups; %2$d went into tanks from this line (%3$d received, %4$d DOA). %5$d more may stand in another group (Another group…), or were lost before they were logged.",
+        "lead": "%d groups for this line: "
+    },
+    "cases": [
+        {
+            "received": 6,
+            "doa": 1,
+            "total": 5,
+            "groups": 1,
+            "kind": "fits",
+            "text": "5 fish in the ticked group — this line received 6 (1 DOA). That fits."
+        },
+        {
+            "received": 6,
+            "doa": 1,
+            "total": 6,
+            "groups": 1,
+            "kind": "fits",
+            "text": "6 fish in the ticked group — this line received 6 (1 DOA). That fits."
+        },
+        {
+            "received": 6,
+            "doa": 1,
+            "total": 7,
+            "groups": 1,
+            "kind": "more",
+            "text": "7 fish in the ticked group, more than the 6 this line received. Tie it only if all of them came on this order: the order will then count 7."
+        },
+        {
+            "received": 6,
+            "doa": 1,
+            "total": 2,
+            "groups": 1,
+            "kind": "fewer",
+            "text": "2 fish in the ticked group; 5 went into tanks from this line (6 received, 1 DOA). 3 more may stand in another group (Another group…), or were lost before they were logged."
+        },
+        {
+            "received": 6,
+            "doa": 1,
+            "total": 0,
+            "groups": 0,
+            "kind": "none",
+            "text": "Nothing ticked for this line."
+        },
+        {
+            "received": 3,
+            "doa": 0,
+            "total": 3,
+            "groups": 2,
+            "kind": "fits",
+            "text": "2 groups for this line: 3 fish in the ticked groups — this line received 3 (0 DOA). That fits."
+        },
+        {
+            "received": 3,
+            "doa": 0,
+            "total": 5,
+            "groups": 2,
+            "kind": "more",
+            "text": "2 groups for this line: 5 fish in the ticked groups, more than the 3 this line received. Tie them only if all of them came on this order: the order will then count 5."
+        },
+        {
+            "received": 10,
+            "doa": 2,
+            "total": 4,
+            "groups": 3,
+            "kind": "fewer",
+            "text": "3 groups for this line: 4 fish in the ticked groups; 8 went into tanks from this line (10 received, 2 DOA). 4 more may stand in another group (Another group…), or were lost before they were logged."
+        },
+        {
+            "received": 0,
+            "doa": 0,
+            "total": 0,
+            "groups": 0,
+            "kind": "none",
+            "text": "Nothing ticked for this line."
+        }
+    ],
+    "days": [
+        {
+            "received": "2026-12-01",
+            "today": "2026-12-12",
+            "ymd": "2026-12-01",
+            "why": "order"
+        },
+        {
+            "received": "",
+            "today": "2026-12-12",
+            "ymd": "2026-12-12",
+            "why": "today"
+        },
+        {
+            "received": "2026-12-20",
+            "today": "2026-12-12",
+            "ymd": "2026-12-12",
+            "why": "future"
+        },
+        {
+            "received": "2026-12-12",
+            "today": "2026-12-12",
+            "ymd": "2026-12-12",
+            "why": "order"
+        },
+        {
+            "received": "12/01/26",
+            "today": "2026-12-12",
+            "ymd": "2026-12-12",
+            "why": "today"
+        }
+    ]
+}

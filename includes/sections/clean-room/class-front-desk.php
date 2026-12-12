@@ -2147,7 +2147,7 @@ class Front_Desk {
 	 * A note: on one stay when stay_id is given, else on the tank's log.
 	 */
 	private static function act_note( array $ctx, array $raw ) {
-		$note = isset( $raw['note'] ) && is_scalar( $raw['note'] ) ? substr( sanitize_textarea_field( (string) $raw['note'] ), 0, 2000 ) : '';
+		$note = isset( $raw['note'] ) && is_scalar( $raw['note'] ) ? Tie::typed_note( substr( sanitize_textarea_field( (string) $raw['note'] ), 0, 2000 ) ) : ''; // Typed text never poses as a tie.
 		if ( '' === $note ) {
 			return array( 'error' => __( 'Nothing to save.', 'fishotel-misc-plugin' ) );
 		}

@@ -47,6 +47,7 @@ php  includes/sections/clean-room/tests/stats-admin-test.php
 php  includes/sections/clean-room/tests/species-test.php
 php  includes/sections/clean-room/tests/order-fish-test.php
 php  includes/sections/clean-room/tests/orders-test.php
+php  includes/sections/clean-room/tests/tie-order-test.php        # fish already in tanks tied to their order line (Tie): note, families, could be / likely, counts, the tie and its Undo, DOA once, the guard on Check in, the proof that nothing customers see, the shop or the fish moves, History words, the AJAX op, the order page
 php  includes/sections/clean-room/tests/xlsx-test.php
 php  includes/sections/clean-room/tests/workbook-admin-test.php
 php  includes/sections/clean-room/tests/workbook-test.php
@@ -419,6 +420,38 @@ system temp directory (`FH_TEST_TMP` overrides).
   two bounded reads, kept, dropped by each write that changes the answer
   and by nothing else, the product list left alone, a failed read not
   kept.
+- **tie-order-test.php** — fish already in tanks, tied to their fish
+  order line after the fact (`Tie`), on the fake store: the tie entry
+  (only real JSON reads as one; a typed note never poses as one); the
+  groups added by hand as families (a split-off with its group, a
+  split-off cut off from its group never alone); could be / likely and
+  what is ticked by itself; the count sentences (and
+  `fixtures/tie-counts.json`, which the node test reads too); the tie
+  field by field and everything it never writes (stay columns, the
+  order, the other line columns, options); the refusals, the lock, a
+  group tied elsewhere between read and write, a write that fails half
+  way; the order's figures (DOA once in both shapes, two groups for one
+  line, the stats, the Ready to ship day, "On sale", Check in skips the
+  line); the Undo (exact, a split made after the tie, a field typed
+  since, an own day dropped since, two ties on one line, a marker that
+  could not be written, an empty check-in taken over and given back);
+  the guard on Check in and the day it uses; the proof (Replay, the
+  product's facts, post meta, options, the requests' next step, a scan
+  of class-tie.php); the History words and the "Fish already here" card;
+  a correction of the line reaching a tied group; the AJAX op; the order
+  page as drawn (the panel, no field names, the guard box, the tied line
+  and its Undo). Section 12 holds what the review and the walk found,
+  each written to fail first: no panel on an order with nothing to tie;
+  a typed or stray "undo of #…"; an old entry whose group was tied again;
+  a tie whose History entry cannot be written; the line's tank where
+  most fish stand and a typed tank given back; a put-back that failed is
+  not marked; the likely window, the count rule (and its reason), a
+  family closed before the order; the customer sentence; a group of
+  another fish picked by hand; a refusal said once and first; one line
+  per tie; split-offs and the day a tied group follows on the page; the
+  History tag; a group untied from this order not ticked again; Another
+  group… by fish name; the guard's names; "received" by hand; a flashed
+  answer not alerted; a fish corrected before the Undo.
 - **orders-test.php** — on the fake store: the header and lines from a
   form (typed, defaulted, empty species dropped); create with the next
   "YYYY-N" ref, a duplicate ref refused; save lines (upsert by id,
