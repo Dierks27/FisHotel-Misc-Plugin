@@ -30,6 +30,9 @@ class Admin {
 	public static function init() {
 		add_action( 'admin_post_' . self::ACTION, array( self::class, 'handle' ) );
 		add_action( 'admin_enqueue_scripts', array( self::class, 'styles' ) );
+		// The Events tab (events as modules): its one admin-post action and its scripts.
+		add_action( 'admin_post_' . Core\Event_Admin::ACTION, array( Core\Event_Admin::class, 'handle' ) );
+		add_action( 'admin_enqueue_scripts', array( Core\Event_Admin::class, 'enqueue' ) );
 	}
 
 	/**
@@ -116,7 +119,7 @@ class Admin {
 				}
 			}
 		}
-		wp_safe_redirect( self::page_url( array( 'fhe_msg' => $msg ) ) . ( $ev ? '#fhe-' . $slug : '' ) );
+		wp_safe_redirect( self::page_url( array( 'tab' => 'games', 'fhe_msg' => $msg ) ) . ( $ev ? '#fhe-' . $slug : '' ) );
 		exit;
 	}
 
@@ -166,15 +169,41 @@ class Admin {
 	}
 
 	/**
-	 * The screen.
+	 * The two tabs: Events (events as modules, the default) and Games and
+	 * drawings (the screen as it was).
+	 *
+	 * @param string $tab The open tab.
+	 * @return string HTML.
+	 */
+	private static function tabs( $tab ) {
+		$html = '<nav class="nav-tab-wrapper fhe-tabs" aria-label="' . esc_attr__( 'Events screens', 'fishotel-misc-plugin' ) . '">';
+		foreach ( array(
+			'events' => __( 'Events', 'fishotel-misc-plugin' ),
+			'games'  => __( 'Games and drawings', 'fishotel-misc-plugin' ),
+		) as $id => $label ) {
+			$html .= '<a class="nav-tab' . ( $id === $tab ? ' nav-tab-active' : '' ) . '" href="' . esc_url( self::page_url( array( 'tab' => $id ) ) ) . '"' . ( $id === $tab ? ' aria-current="page"' : '' ) . '>' . esc_html( $label ) . '</a>';
+		}
+		return $html . '</nav>';
+	}
+
+	/**
+	 * The screen: the Events tab (default) or the Games and drawings tab.
 	 */
 	public static function render_page() {
 		if ( ! current_user_can( Events::CAP ) ) {
 			return;
 		}
+		$tab = isset( $_GET['tab'] ) ? sanitize_key( wp_unslash( $_GET['tab'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		$tab = 'games' === $tab ? 'games' : 'events';
+		if ( 'events' === $tab ) {
+			echo '<div class="wrap fishotel-events fhe-events-tab"><h1>' . esc_html__( 'Events', 'fishotel-misc-plugin' ) . '</h1>' . self::tabs( 'events' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped values.
+			Core\Event_Admin::render();
+			echo '</div>';
+			return;
+		}
 		$msgs = self::messages();
 		$code = isset( $_GET['fhe_msg'] ) ? sanitize_key( wp_unslash( $_GET['fhe_msg'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-		echo '<div class="wrap fishotel-events"><h1>' . esc_html__( 'Events', 'fishotel-misc-plugin' ) . '</h1>';
+		echo '<div class="wrap fishotel-events"><h1>' . esc_html__( 'Events', 'fishotel-misc-plugin' ) . '</h1>' . self::tabs( 'games' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped values.
 		if ( isset( $msgs[ $code ] ) ) {
 			echo '<div class="notice notice-' . esc_attr( $msgs[ $code ][0] ) . '"><p>' . esc_html( $msgs[ $code ][1] ) . '</p></div>';
 		}
@@ -208,6 +237,10 @@ class Admin {
 	 * @param array  $ev   Event.
 	 */
 	private static function game_card( $slug, array $ev ) {
+		$note = (string) apply_filters( 'fishotel_events_game_note', '', $slug );
+		if ( '' !== $note ) {
+			echo '<p class="description fhe-game-note">' . esc_html( $note ) . '</p>';
+		}
 		$open = Store::is_open( $slug );
 		$url  = Pages::play_url( $slug );
 		$rows = Store::standings( $slug, 0 );
@@ -270,6 +303,8 @@ class Admin {
 			echo '<p>' . esc_html__( 'Prize:', 'fishotel-misc-plugin' ) . ' <strong>' . esc_html( $ev['prize'] ) . '</strong></p>';
 		}
 		echo '<p>' . esc_html__( 'Wheel page:', 'fishotel-misc-plugin' ) . ' <a href="' . esc_url( $url ) . '" target="_blank" rel="noopener"><strong>' . esc_html( $url ) . '</strong></a><br>' . esc_html__( 'Anyone can watch it. Only you see the Spin button while logged in here.', 'fishotel-misc-plugin' ) . '</p>';
+		echo '<p class="description fhe-events-hint">' . esc_html__( 'For a drawing anyone can check, add it as a contest on the Events tab.', 'fishotel-misc-plugin' ) . '</p>';
+		self::replaced_warning( $slug );
 
 		if ( $w['result'] ) {
 			echo '<div class="notice notice-info inline"><p><strong>' . esc_html__( 'Winner:', 'fishotel-misc-plugin' ) . ' ' . esc_html( $w['result']['winner'] ) . '</strong> (' . esc_html( sprintf( /* translators: 1: date, 2: entries */ _n( 'drawn %1$s from %2$d entry', 'drawn %1$s from %2$d entries', (int) $w['result']['total'], 'fishotel-misc-plugin' ), Wheel::shown_time( $w['result']['time'] ), (int) $w['result']['total'] ) ) . ')</p></div>';
@@ -301,6 +336,24 @@ class Admin {
 		if ( $w['entries'] || $w['history'] ) {
 			echo '<h3>' . esc_html__( 'Start a new drawing', 'fishotel-misc-plugin' ) . '</h3><p>' . esc_html__( 'When this drawing is finished: it is kept on record (title, prize, how many entered, every draw) on the Giveaways page, and the wheel is emptied for the next one.', 'fishotel-misc-plugin' ) . '</p>';
 			self::form( $slug, 'new_drawing', __( 'Start a new drawing', 'fishotel-misc-plugin' ), '<label><input type="checkbox" name="confirm" value="1"> ' . esc_html__( 'Yes, this drawing is finished', 'fishotel-misc-plugin' ) . '</label> ' );
+		}
+	}
+
+	/**
+	 * A warning on a card that a contest on the Events tab takes the place
+	 * of on the Giveaways page (nothing when none does).
+	 *
+	 * @param string $slug Slug.
+	 */
+	private static function replaced_warning( $slug ) {
+		$defs = Core\Contest_Store::defs();
+		foreach ( $defs['contests'] as $c ) {
+			if ( ! is_array( $c ) || (string) ( $c['replaces'] ?? '' ) !== (string) $slug ) {
+				continue;
+			}
+			$e = isset( $defs['events'][ $c['event'] ] ) ? $defs['events'][ $c['event'] ] : array();
+			/* translators: 1: contest number, 2: contest title, 3: event title */
+			echo '<div class="notice notice-warning inline fhe-replaced"><p>' . esc_html( sprintf( __( 'Contest %1$d "%2$s" of the event "%3$s" takes the place of this card on the Giveaways page. A Spin here still records a winner on this wheel, but this card is not listed there — use the contest instead.', 'fishotel-misc-plugin' ), (int) ( $c['n'] ?? 0 ), (string) ( $c['title'] ?? '' ), (string) ( $e['title'] ?? '' ) ) ) . '</p></div>';
 		}
 	}
 
