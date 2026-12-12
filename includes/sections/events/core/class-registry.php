@@ -128,6 +128,33 @@ final class Registry {
 	private static $loaded = array();
 
 	/**
+	 * Kind methods that threw this request: 'id:method' => [ id, method ].
+	 *
+	 * @var array
+	 */
+	private static $faults = array();
+
+	/**
+	 * Note that a kind's method threw (core showed a stand-in instead), so the
+	 * owner's screen can name it.
+	 *
+	 * @param string $id     Kind id.
+	 * @param string $method Method name.
+	 */
+	public static function fault( $id, $method ) {
+		self::$faults[ $id . ':' . $method ] = array( (string) $id, (string) $method );
+	}
+
+	/**
+	 * The kind methods that threw this request, each once: [ [ id, method ] ].
+	 *
+	 * @return array[]
+	 */
+	public static function faults() {
+		return array_values( self::$faults );
+	}
+
+	/**
 	 * Whether boot() ran.
 	 *
 	 * @var bool
@@ -247,6 +274,483 @@ final class Registry {
 	}
 
 	/**
+	 * A folder for the owner to read: its place under the plugin, else its full path.
+	 *
+	 * @param string $dir Folder ending in '/'.
+	 * @return string
+	 */
+	public static function shown_dir( $dir ) {
+		$base = FISHOTEL_MISC_PATH;
+		return 0 === strpos( $dir, $base ) ? substr( $dir, strlen( $base ) ) : $dir;
+	}
+
+	/**
+	 * The sentence for a second folder with a name already taken: both folders named.
+	 *
+	 * @param string $dir   The folder skipped.
+	 * @param string $first The folder kept.
+	 * @return string
+	 */
+	private static function same_name( $dir, $first ) {
+		/* translators: 1: folder skipped, 2: folder kept */
+		return sprintf( __( 'The folder %1$s has the same name as %2$s; only %2$s is used.', 'fishotel-misc-plugin' ), self::shown_dir( $dir ), self::shown_dir( $first ) );
+	}
+
+	/**
+	 * A name read from the tokens at $i (namespace, extends, a type):
+	 * 'A\B\C', with the position after it. Reads PHP 7.4's T_STRING +
+	 * T_NS_SEPARATOR and PHP 8's single name tokens alike.
+	 *
+	 * @param array $t Tokens.
+	 * @param int   $i Start (whitespace skipped).
+	 * @return array [ name, next index ].
+	 */
+	private static function read_name( array $t, $i ) {
+		$n     = count( $t );
+		$parts = array( T_STRING, T_NS_SEPARATOR, T_ARRAY, T_CALLABLE );
+		foreach ( array( 'T_NAME_QUALIFIED', 'T_NAME_FULLY_QUALIFIED', 'T_NAME_RELATIVE' ) as $c ) {
+			if ( defined( $c ) ) {
+				$parts[] = constant( $c );
+			}
+		}
+		while ( $i < $n && is_array( $t[ $i ] ) && in_array( $t[ $i ][0], array( T_WHITESPACE, T_COMMENT, T_DOC_COMMENT ), true ) ) {
+			++$i;
+		}
+		$name = '';
+		while ( $i < $n && ( ( is_array( $t[ $i ] ) && in_array( $t[ $i ][0], $parts, true ) ) || '?' === $t[ $i ] ) ) {
+			$name .= is_array( $t[ $i ] ) ? $t[ $i ][1] : $t[ $i ];
+			++$i;
+		}
+		return array( $name, $i );
+	}
+
+	/**
+	 * The last part of a type or class name, lower case ('Core\Ctx' → 'ctx').
+	 *
+	 * @param string $name Name.
+	 * @return string
+	 */
+	private static function short_name( $name ) {
+		$name = strtolower( ltrim( (string) $name, '?\\' ) );
+		$at   = strrpos( $name, '\\' );
+		return false === $at ? $name : substr( $name, $at + 1 );
+	}
+
+	/**
+	 * A class name as PHP reads it in a file: fully qualified, no leading '\\'.
+	 *
+	 * @param string $name    Name as written.
+	 * @param string $ns      The file's namespace.
+	 * @param array  $aliases lower-case alias => name, from its `use` lines.
+	 * @return string
+	 */
+	private static function resolve( $name, $ns, array $aliases ) {
+		if ( '' === $name || '\\' === $name[0] ) {
+			return ltrim( $name, '\\' );
+		}
+		$parts = explode( '\\', $name, 2 );
+		$first = strtolower( $parts[0] );
+		if ( isset( $aliases[ $first ] ) ) {
+			return $aliases[ $first ] . ( isset( $parts[1] ) ? '\\' . $parts[1] : '' );
+		}
+		return ( '' === $ns ? '' : $ns . '\\' ) . $name;
+	}
+
+	/**
+	 * What one PHP file declares, read from its tokens (pure):
+	 * [ namespaces[], classes[ fq => [ extends, abstract, methods[ name => [ mods[], params[] ] ], dup ] ], functions[] ].
+	 *
+	 * @param string $code Source.
+	 * @return array
+	 */
+	public static function declared( $code ) {
+		$t       = token_get_all( (string) $code );
+		$n       = count( $t );
+		$ns      = '';
+		$out     = array(
+			'namespaces' => array(),
+			'classes'    => array(),
+			'functions'  => array(),
+			'dup'        => array(),
+		);
+		$depth   = 0;
+		$class   = null;
+		$c_depth  = -1;
+		$ns_depth = 0;
+		$aliases  = array();
+		$mods     = array();
+		for ( $i = 0; $i < $n; $i++ ) {
+			$tok = $t[ $i ];
+			if ( ! is_array( $tok ) ) {
+				if ( '{' === $tok ) {
+					++$depth;
+				} elseif ( '}' === $tok ) {
+					--$depth;
+					if ( null !== $class && $depth === $c_depth ) {
+						$class = null;
+					}
+				} elseif ( ';' === $tok ) {
+					$mods = array();
+				}
+				continue;
+			}
+			$id = $tok[0];
+			if ( T_CURLY_OPEN === $id || T_DOLLAR_OPEN_CURLY_BRACES === $id ) {
+				++$depth;
+				continue;
+			}
+			if ( null !== $class && $depth > $c_depth + 1 ) {
+				continue; // Inside a method: only its braces matter.
+			}
+			if ( in_array( $id, array( T_ABSTRACT, T_FINAL, T_STATIC, T_PUBLIC, T_PROTECTED, T_PRIVATE ), true ) ) {
+				$mods[] = strtolower( $tok[1] );
+				continue;
+			}
+			if ( in_array( $id, array( T_WHITESPACE, T_COMMENT, T_DOC_COMMENT ), true ) ) {
+				continue;
+			}
+			if ( T_NAMESPACE === $id ) {
+				list( $name, $j ) = self::read_name( $t, $i + 1 );
+				if ( '' !== $name && '\\' !== $name[0] ) {
+					$ns                  = $name;
+					$aliases             = array();
+					$out['namespaces'][] = $name;
+					$i                   = $j - 1;
+					// A braced namespace puts its functions one level in.
+					for ( $m = $j; $m < $n && is_array( $t[ $m ] ) && T_WHITESPACE === $t[ $m ][0]; $m++ ) {
+						continue;
+					}
+					$ns_depth = ( $m < $n && '{' === $t[ $m ] ) ? 1 : 0;
+				}
+				$mods = array();
+				continue;
+			}
+			if ( T_USE === $id && null === $class && $depth <= $ns_depth ) {
+				list( $name, $j ) = self::read_name( $t, $i + 1 );
+				$alias            = '';
+				for ( $m = $j; $m < $n && ';' !== $t[ $m ] && ',' !== $t[ $m ]; $m++ ) {
+					if ( is_array( $t[ $m ] ) && T_AS === $t[ $m ][0] ) {
+						list( $alias ) = self::read_name( $t, $m + 1 );
+					}
+				}
+				$name = ltrim( $name, '\\' );
+				if ( '' !== $name && ! in_array( strtolower( $name ), array( 'function', 'const' ), true ) ) {
+					$alias                                 = '' !== $alias ? $alias : self::short_name( $name );
+					$aliases[ strtolower( $alias ) ] = $name;
+				}
+				$mods = array();
+				continue;
+			}
+			if ( in_array( $id, array( T_CLASS, T_INTERFACE, T_TRAIT ), true ) ) {
+				// Not `Foo::class`, not `new class`.
+				$k = $i - 1;
+				while ( $k >= 0 && is_array( $t[ $k ] ) && in_array( $t[ $k ][0], array( T_WHITESPACE, T_COMMENT, T_DOC_COMMENT ), true ) ) {
+					--$k;
+				}
+				if ( $k >= 0 && is_array( $t[ $k ] ) && in_array( $t[ $k ][0], array( T_DOUBLE_COLON, T_NEW ), true ) ) {
+					$mods = array();
+					continue;
+				}
+				list( $name, $j ) = self::read_name( $t, $i + 1 );
+				if ( '' === $name ) {
+					$mods = array();
+					continue;
+				}
+				$fq      = ( '' === $ns ? '' : $ns . '\\' ) . $name;
+				$extends = '';
+				for ( $m = $j; $m < $n && '{' !== $t[ $m ]; $m++ ) {
+					if ( is_array( $t[ $m ] ) && T_EXTENDS === $t[ $m ][0] ) {
+						list( $extends ) = self::read_name( $t, $m + 1 );
+						$extends         = self::resolve( $extends, $ns, $aliases );
+					}
+				}
+				if ( isset( $out['classes'][ $fq ] ) ) {
+					$out['dup'][] = $fq;
+				}
+				$out['classes'][ $fq ] = array(
+					'extends'  => $extends,
+					'abstract' => in_array( 'abstract', $mods, true ),
+					'methods'  => array(),
+					'dup'      => array(),
+				);
+				$class   = $fq;
+				$c_depth = $depth;
+				$mods    = array();
+				$i       = $m - 1;
+				continue;
+			}
+			if ( T_FUNCTION === $id ) {
+				$at_mods = $mods;
+				$mods    = array();
+				$j       = $i + 1;
+				while ( $j < $n && ( ( is_array( $t[ $j ] ) && T_WHITESPACE === $t[ $j ][0] ) || '&' === $t[ $j ] ) ) {
+					++$j;
+				}
+				if ( ! is_array( $t[ $j ] ) || T_STRING !== $t[ $j ][0] ) {
+					continue; // A closure.
+				}
+				$fname = $t[ $j ][1];
+				$k     = $i - 1;
+				while ( $k >= 0 && is_array( $t[ $k ] ) && in_array( $t[ $k ][0], array( T_WHITESPACE, T_COMMENT, T_DOC_COMMENT ), true ) ) {
+					--$k;
+				}
+				if ( $k >= 0 && is_array( $t[ $k ] ) && T_USE === $t[ $k ][0] ) {
+					continue; // `use function A\b;` imports, it declares nothing.
+				}
+				if ( null !== $class && $depth === $c_depth + 1 ) {
+					// The parameters: each [ type, optional, variadic, by reference ].
+					$params = array();
+					$cur    = null;
+					$pd     = 0;
+					for ( $m = $j + 1; $m < $n; $m++ ) {
+						$x = $t[ $m ];
+						if ( '(' === $x ) {
+							++$pd;
+							if ( 1 === $pd ) {
+								$cur = array( '', false, false, false, false );
+								continue;
+							}
+						} elseif ( ')' === $x ) {
+							--$pd;
+							if ( 0 === $pd ) {
+								break;
+							}
+						} elseif ( ',' === $x && 1 === $pd ) {
+							if ( $cur[4] ) {
+								$params[] = $cur;
+							}
+							$cur = array( '', false, false, false, false );
+							continue;
+						}
+						if ( 1 !== $pd || null === $cur ) {
+							continue;
+						}
+						if ( $cur[4] ) {
+							if ( '=' === $x ) {
+								$cur[1] = true; // A default: what follows is not read.
+							}
+						} elseif ( '&' === $x || ( is_array( $x ) && '&' === $x[1] ) ) {
+							$cur[3] = true;
+						} elseif ( is_array( $x ) && T_ELLIPSIS === $x[0] ) {
+							$cur[2] = true;
+						} elseif ( is_array( $x ) && T_VARIABLE === $x[0] ) {
+							$cur[4] = true;
+						} elseif ( '?' === $x || '|' === $x || ( is_array( $x ) && ! in_array( $x[0], array( T_WHITESPACE, T_COMMENT, T_DOC_COMMENT ), true ) ) ) {
+							$cur[0] .= is_array( $x ) ? $x[1] : $x;
+						}
+					}
+					if ( null !== $cur && $cur[4] ) {
+						$params[] = $cur;
+					}
+					$key = strtolower( $fname );
+					if ( isset( $out['classes'][ $class ]['methods'][ $key ] ) ) {
+						$out['classes'][ $class ]['dup'][] = $fname;
+					}
+					$out['classes'][ $class ]['methods'][ $key ] = array(
+						'mods'   => $at_mods,
+						'params' => $params,
+					);
+				} elseif ( null === $class && $depth <= $ns_depth ) {
+					$out['functions'][] = ( '' === $ns ? '' : $ns . '\\' ) . $fname;
+				}
+				continue;
+			}
+			$mods = array();
+		}
+		return $out;
+	}
+
+	/**
+	 * Why a child method would not be accepted in place of the parent's (''
+	 * when it would): the checks PHP makes when it links the class, which
+	 * end the request when they fail.
+	 *
+	 * @param array             $m  The child's [ mods, params ].
+	 * @param \ReflectionMethod $pm The parent's.
+	 * @return string
+	 */
+	private static function method_problem( array $m, \ReflectionMethod $pm ) {
+		$name = $pm->getName() . '()';
+		if ( in_array( 'private', $m['mods'], true ) || in_array( 'protected', $m['mods'], true ) ) {
+			/* translators: %s: method name */
+			return sprintf( __( 'Its %s must be public.', 'fishotel-misc-plugin' ), $name );
+		}
+		if ( in_array( 'static', $m['mods'], true ) !== $pm->isStatic() ) {
+			/* translators: %s: method name */
+			return $pm->isStatic() ? sprintf( __( 'Its %s must be static, as in Core\Kind_Base.', 'fishotel-misc-plugin' ), $name ) : sprintf( __( 'Its %s must not be static.', 'fishotel-misc-plugin' ), $name );
+		}
+		if ( in_array( 'abstract', $m['mods'], true ) || $pm->isFinal() ) {
+			/* translators: %s: method name */
+			return sprintf( __( 'Its %s cannot be written that way here.', 'fishotel-misc-plugin' ), $name );
+		}
+		/* translators: %s: method name */
+		$bad    = sprintf( __( 'Its %s must take the same parameters as in Core\Kind.', 'fishotel-misc-plugin' ), $name );
+		$params = $m['params'];
+		foreach ( $pm->getParameters() as $i => $pp ) {
+			if ( ! isset( $params[ $i ] ) ) {
+				$last = end( $params );
+				if ( $last && $last[2] ) {
+					break; // A variadic takes the rest.
+				}
+				return $bad;
+			}
+			list( $type, $opt, $variadic, $ref ) = $params[ $i ];
+			if ( $variadic ) {
+				break;
+			}
+			$pt = $pp->getType();
+			$pt = $pt instanceof \ReflectionNamedType ? $pt->getName() : '';
+			if ( '' !== $type && self::short_name( $type ) !== self::short_name( $pt ) ) {
+				return $bad;
+			}
+			if ( $pp->isOptional() && ! $opt ) {
+				return $bad;
+			}
+			if ( $ref !== $pp->isPassedByReference() ) {
+				return $bad;
+			}
+		}
+		$count = count( $pm->getParameters() );
+		foreach ( array_slice( $params, $count ) as $extra ) {
+			if ( ! $extra[1] && ! $extra[2] ) {
+				return $bad;
+			}
+		}
+		return '';
+	}
+
+	/**
+	 * What would stop a kind folder's PHP files loading without ending the
+	 * request ('' when nothing): read from their text BEFORE anything is
+	 * required. Every file (tests/ aside) must declare its classes and
+	 * functions under the folder's own namespace (a copied folder still
+	 * using its original's would declare a class twice), no class twice;
+	 * kind.php must declare class Kind extending Core\Kind_Base with every
+	 * method Kind_Base leaves out, each with the parameters of Core\Kind.
+	 *
+	 * @param string $dir Folder ending in '/'.
+	 * @param string $id  Folder name.
+	 * @return string
+	 */
+	public static function source_problem( $dir, $id ) {
+		$want  = self::KINDS_NS . self::ns_for( $id );
+		$files = array();
+		$it    = new \RecursiveIteratorIterator(
+			new \RecursiveCallbackFilterIterator(
+				new \RecursiveDirectoryIterator( $dir, \FilesystemIterator::SKIP_DOTS ),
+				function ( $f ) {
+					return ! ( $f->isDir() && 'tests' === $f->getFilename() );
+				}
+			)
+		);
+		foreach ( $it as $f ) {
+			if ( $f->isFile() && 'php' === strtolower( $f->getExtension() ) ) {
+				$files[] = $f->getPathname();
+			}
+		}
+		sort( $files );
+		// The answer for these exact files is kept in the object cache (which lasts past the
+		// request only when the site has a persistent one); a changed file is read again.
+		$sig = $want . '|' . __FILE__ . '|' . filemtime( __FILE__ );
+		foreach ( $files as $file ) {
+			$sig .= '|' . $file . '|' . md5_file( $file );
+		}
+		$cache_key = 'src_' . md5( $sig );
+		$cached    = wp_cache_get( $cache_key, 'fishotel_events' );
+		if ( is_string( $cached ) ) {
+			return $cached;
+		}
+		$why = self::files_problem( $dir, $want, $files );
+		wp_cache_set( $cache_key, $why, 'fishotel_events', DAY_IN_SECONDS );
+		return $why;
+	}
+
+	/**
+	 * source_problem() for a list of files, read now.
+	 *
+	 * @param string   $dir   Folder ending in '/'.
+	 * @param string   $want  The folder's namespace.
+	 * @param string[] $files Its PHP files.
+	 * @return string
+	 */
+	private static function files_problem( $dir, $want, array $files ) {
+		$seen    = array();
+		$classes = array();
+		foreach ( $files as $file ) {
+			$rel  = substr( $file, strlen( $dir ) );
+			$code = (string) file_get_contents( $file ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+			try {
+				$d = self::declared( $code );
+			} catch ( \Throwable $e ) {
+				/* translators: %s: file name */
+				return sprintf( __( 'Its %s could not be read, so it was not loaded.', 'fishotel-misc-plugin' ), $rel );
+			}
+			$names = array_merge( array_keys( $d['classes'] ), $d['functions'] );
+			if ( $names || 'kind.php' === $rel ) {
+				foreach ( ( $d['namespaces'] ? $d['namespaces'] : array( '' ) ) as $ns ) {
+					if ( $ns !== $want && 0 !== strpos( $ns, $want . '\\' ) ) {
+						/* translators: 1: file name, 2: namespace */
+						return sprintf( __( 'Its %1$s must use the namespace %2$s (a copied folder keeps the namespace of the folder it was copied from), so it was not loaded.', 'fishotel-misc-plugin' ), $rel, $want );
+					}
+				}
+			}
+			foreach ( array_merge( $names, $d['dup'] ) as $fq ) {
+				$k = strtolower( $fq );
+				if ( isset( $seen[ $k ] ) || in_array( $fq, $d['dup'], true ) ) {
+					/* translators: 1: file name, 2: class or function name */
+					return sprintf( __( 'Its %1$s declares %2$s a second time, so it was not loaded.', 'fishotel-misc-plugin' ), $rel, $fq );
+				}
+				$seen[ $k ] = true;
+			}
+			foreach ( $d['classes'] as $fq => $c ) {
+				if ( $c['dup'] ) {
+					/* translators: 1: file name, 2: method name */
+					return sprintf( __( 'Its %1$s writes %2$s() twice, so it was not loaded.', 'fishotel-misc-plugin' ), $rel, $c['dup'][0] );
+				}
+				$c['file']                     = $rel;
+				$classes[ strtolower( $fq ) ] = $c;
+			}
+		}
+		/* translators: %s: class name */
+		$no_kind = sprintf( __( 'Its kind.php must declare the class %s, extending Core\Kind_Base, so it was not loaded.', 'fishotel-misc-plugin' ), $want . '\\Kind' );
+		$key     = strtolower( $want . '\\Kind' );
+		if ( ! isset( $classes[ $key ] ) || 'kind.php' !== $classes[ $key ]['file'] || ! class_exists( Kind_Base::class ) ) {
+			return class_exists( Kind_Base::class ) ? $no_kind : '';
+		}
+		// Up the chain of the folder's own classes to a class already loaded, which must be
+		// Core\Kind_Base or a kind built on it; the nearer class's method is the one PHP uses.
+		$methods  = array();
+		$abstract = $classes[ $key ]['abstract'];
+		for ( $hops = 0; $hops < 20 && isset( $classes[ $key ] ); $hops++ ) {
+			$methods += $classes[ $key ]['methods'];
+			$key      = strtolower( $classes[ $key ]['extends'] );
+		}
+		if ( '' === $key || isset( $classes[ $key ] ) || ! class_exists( $key, false ) ) {
+			return $no_kind;
+		}
+		$base = new \ReflectionClass( $key );
+		if ( ! $base->isSubclassOf( Kind_Base::class ) && Kind_Base::class !== $base->getName() ) {
+			return $no_kind;
+		}
+		foreach ( $base->getMethods() as $pm ) {
+			$mkey = strtolower( $pm->getName() );
+			if ( isset( $methods[ $mkey ] ) ) {
+				if ( $pm->isPrivate() ) {
+					continue;
+				}
+				$why = self::method_problem( $methods[ $mkey ], $pm );
+				if ( '' !== $why ) {
+					return $why . ' ' . __( 'It was not loaded.', 'fishotel-misc-plugin' );
+				}
+			} elseif ( $pm->isAbstract() && ! $abstract ) {
+				/* translators: %s: method name */
+				return sprintf( __( 'Its kind.php has no %s, which every kind must have, so it was not loaded.', 'fishotel-misc-plugin' ), $pm->getName() . '()' );
+			}
+		}
+		return '';
+	}
+
+	/**
 	 * The kinds found: id => Kind.
 	 *
 	 * @return Kind[]
@@ -270,7 +774,14 @@ final class Registry {
 				continue;
 			}
 			if ( isset( $out[ $id ] ) ) {
-				self::skip( $key, __( 'Another folder already has this name; only the first one is used.', 'fishotel-misc-plugin' ) );
+				self::skip( $key, self::same_name( $dir, self::$kind_dirs[ $id ][0] ) );
+				continue;
+			}
+			// Read before it is required: a class declared twice or a method left out is a fatal
+			// error PHP cannot catch, and it would take every page of the shop down with it.
+			$why = self::source_problem( $dir, $id );
+			if ( '' !== $why ) {
+				self::skip( $key, $why );
 				continue;
 			}
 			if ( isset( self::$boot_failed[ $id ] ) && isset( self::$kind_dirs_failed[ $id ] ) && self::$kind_dirs_failed[ $id ] === $file ) {
@@ -392,7 +903,7 @@ final class Registry {
 				continue;
 			}
 			if ( isset( $out[ $id ] ) ) {
-				self::skip( $key, __( 'Another folder already has this name; only the first one is used.', 'fishotel-misc-plugin' ) );
+				self::skip( $key, self::same_name( $dir, $out[ $id ]['dir'] ) );
 				continue;
 			}
 			if ( ! is_file( $dir . 'style.json' ) ) {
@@ -459,7 +970,7 @@ final class Registry {
 				continue;
 			}
 			if ( isset( $out[ $id ] ) ) {
-				self::skip( $key, __( 'Another folder already has this name; only the first one is used.', 'fishotel-misc-plugin' ) );
+				self::skip( $key, self::same_name( $dir, $out[ $id ]['dir'] ) );
 				continue;
 			}
 			$m = self::manifest( $dir . 'theme.json' );

@@ -169,10 +169,15 @@ $fh_r = Api::contest_view( new WP_REST_Request( array( 'id' => $c1 ) ) );
 check( 'decided: the winner standing', array( 'Tang &lt; Tamer' ) === $fh_r->get_data()['result']['winners'] && false === strpos( json_encode( $fh_r->get_data() ), 'Shop Owner' ) );
 check( 'an unknown contest: 404', 404 === fh_status( Api::contest_view( new WP_REST_Request( array( 'id' => 'c999' ) ) ) ) );
 $GLOBALS['fh_transients'] = array();
-for ( $fh_i = 0; $fh_i < 600; $fh_i++ ) {
+$fh_was = Clock::now();
+Clock::freeze( new DateTimeImmutable( '2031-01-06 12:00:00', new DateTimeZone( 'America/Chicago' ) ) );
+for ( $fh_i = 0; $fh_i < 1800; $fh_i++ ) {
 	Api::contest_view( new WP_REST_Request( array( 'id' => $c1 ) ) );
 }
-check( '600 an hour per visitor, then 429', 429 === fh_status( Api::contest_view( new WP_REST_Request( array( 'id' => $c1 ) ) ) ) );
+check( '1,800 in a clock hour per visitor, then 429', 429 === fh_status( Api::contest_view( new WP_REST_Request( array( 'id' => $c1 ) ) ) ) );
+Clock::freeze( new DateTimeImmutable( '2031-01-06 13:00:00', new DateTimeZone( 'America/Chicago' ) ) );
+check( '… and on the next hour the count starts again', 200 === fh_status( Api::contest_view( new WP_REST_Request( array( 'id' => $c1 ) ) ) ) );
+Clock::freeze( $fh_was );
 $GLOBALS['fh_transients'] = array();
 
 echo "6. No-cache, body class, what is loaded\n";

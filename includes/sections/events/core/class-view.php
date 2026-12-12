@@ -152,8 +152,13 @@ final class View {
 
 		$facts = array();
 		if ( $k ) {
-			foreach ( (array) $k->facts( $c, $state, $phase ) as $f ) {
-				$facts[] = (string) $f;
+			try {
+				foreach ( (array) $k->facts( $c, $state, $phase ) as $f ) {
+					$facts[] = (string) $f;
+				}
+			} catch ( \Throwable $e ) {
+				$facts = array();
+				Registry::fault( (string) $c['kind'], 'facts' );
 			}
 		}
 		// Before the record, a fact that holds the seed is left out, whatever the kind wrote.
@@ -187,7 +192,23 @@ final class View {
 					'note' => (string) $row['note'],
 				);
 			}
-			$proof  = is_array( $record['proof'] ) ? $record['proof'] : array();
+			$proof = is_array( $record['proof'] ) ? $record['proof'] : array();
+			$label = '';
+			$shown = Kind_Base::keep( $proof, Kind_Base::PUBLIC_PROOF_KEYS );
+			if ( $k ) {
+				try {
+					$label = (string) $k->label_for( $record );
+				} catch ( \Throwable $e ) {
+					$label = '';
+					Registry::fault( (string) $c['kind'], 'label_for' );
+				}
+				try {
+					$shown = (array) $k->public_proof( $proof );
+				} catch ( \Throwable $e ) {
+					$shown = Kind_Base::keep( $proof, array( 'method' ) );
+					Registry::fault( (string) $c['kind'], 'public_proof' );
+				}
+			}
 			$result = array(
 				'decided' => self::shown_utc( (string) $record['decided_at'] ),
 				'winners' => Record::current_winners( $record ),
@@ -197,8 +218,8 @@ final class View {
 					'people'  => (int) ( $record['counts']['people'] ?? 0 ),
 					'entries' => (int) ( $record['counts']['entries'] ?? 0 ),
 				),
-				'label'   => $k ? (string) $k->label_for( $record ) : '',
-				'proof'   => $k ? (array) $k->public_proof( $proof ) : Kind_Base::keep( $proof, Kind_Base::PUBLIC_PROOF_KEYS ),
+				'label'   => $label,
+				'proof'   => $shown,
 			);
 		}
 

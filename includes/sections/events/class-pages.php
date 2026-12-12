@@ -32,6 +32,7 @@ class Pages {
 	public static function init() {
 		add_action( 'init', array( self::class, 'rewrite' ) );
 		add_filter( 'query_vars', array( self::class, 'query_vars' ) );
+		add_filter( 'request', array( self::class, 'request' ) );
 		add_action( 'template_redirect', array( self::class, 'serve' ) );
 		add_shortcode( 'fishotel_giveaways', array( self::class, 'shortcode' ) );
 	}
@@ -57,6 +58,28 @@ class Pages {
 		$v[] = 'fhe_giveaways';
 		$v[] = 'fhe_contest';
 		return $v;
+	}
+
+	/**
+	 * request: /giveaways/<x>/<y>/ where <x> is no event is left to
+	 * WordPress as the page at that path (a page two levels under a
+	 * "giveaways" page keeps working; with none, WordPress's own 404).
+	 *
+	 * @param array $vars Query vars.
+	 * @return array
+	 */
+	public static function request( $vars ) {
+		if ( ! is_array( $vars ) || ! isset( $vars['fhe_giveaways'], $vars['fhe_contest'] ) ) {
+			return $vars;
+		}
+		$x = (string) $vars['fhe_giveaways'];
+		$y = (string) $vars['fhe_contest'];
+		if ( '' === $y || Core\Contest_Store::event_by_short( $x ) ) {
+			return $vars;
+		}
+		unset( $vars['fhe_giveaways'], $vars['fhe_contest'] );
+		$vars['pagename'] = 'giveaways/' . $x . '/' . $y;
+		return $vars;
 	}
 
 	/**

@@ -140,6 +140,10 @@ function fh_slash( $v ) {
 }
 /** Post one form to the handler: [ 'stop' => the redirect or die, 'msg' => the kept message ]. */
 function fh_admin_post( array $fields, $nonce = 'nonce-fishotel_events_contest' ) {
+	if ( 'act' === ( $fields['todo'] ?? '' ) && ! array_key_exists( 'seen', $fields ) ) {
+		// As the browser does: the form says what the contest screen showed (opened just before).
+		$fields['seen'] = Contest_Store::seen( (string) ( $fields['contest'] ?? '' ) );
+	}
 	$_POST    = fh_slash( array_merge( array( 'action' => 'fishotel_events_contest' ), $fields ) );
 	$_REQUEST = $_POST + ( null === $nonce ? array() : array( '_wpnonce' => $nonce ) );
 	unset( $GLOBALS['fh_transients']['fhe_msg_1'] );

@@ -74,7 +74,7 @@ foreach ( $fh_disk as $fh_what => $fh_dirs ) {
 check( 'the fixtures are among them (so the checks below really run)', isset( $fh_found['kinds']['fixture'], $fh_found['styles']['fixture'], $fh_found['themes']['fixture'] ) );
 
 $fh_types    = array( 'text', 'number', 'select', 'radio', 'textarea', 'date', 'datetime-local', 'checkbox', 'url', 'hidden' );
-$fh_reserved = array( 'todo', 'event', 'contest', 'do', 'payload', '_wpnonce', 'action' );
+$fh_reserved = array( 'todo', 'event', 'contest', 'do', 'payload', 'seen', '_wpnonce', 'action' );
 check( 'Registry::FIELD_TYPES is this list (hidden included: a field the page fills, never shown)', $fh_types === Registry::FIELD_TYPES );
 
 /**
