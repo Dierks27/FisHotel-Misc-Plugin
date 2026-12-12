@@ -1450,6 +1450,10 @@ final class Event_Admin {
 			case 'checkbox':
 				return '<p class="fhe-field"><label class="fhe-check"><input type="checkbox" name="' . esc_attr( $name ) . '" value="1"' . ( '' !== $value && '0' !== $value ? ' checked' : '' ) . $dis . '> ' . esc_html( $label ) . '</label>' . ( '' !== $help ? '<span class="description fhe-field__help">' . esc_html( $help ) . '</span>' : '' ) . '</p>';
 			case 'number':
+				if ( '0' === $value && ! isset( $f['default'] ) ) {
+					$value = ''; // A number with no default: 0 is "not set" (e.g. "no limit"), shown as an empty box.
+				}
+				return self::row( $label, '<input type="number" name="' . esc_attr( $name ) . '" value="' . esc_attr( $value ) . '" class="regular-text"' . $dis . '>', $help );
 			case 'date':
 			case 'url':
 				return self::row( $label, '<input type="' . esc_attr( $type ) . '" name="' . esc_attr( $name ) . '" value="' . esc_attr( $value ) . '" class="regular-text"' . $dis . '>', $help );
@@ -1518,7 +1522,7 @@ final class Event_Admin {
 		self::$typed = $msg ? $msg['form'] : array();
 		echo '<div class="fhe-ev" id="fhe-top">';
 		if ( $msg ) {
-			echo '<div class="notice notice-' . esc_attr( $msg['type'] ) . ' fhe-ev-msg" role="' . ( 'error' === $msg['type'] ? 'alert' : 'status' ) . '"><p>' . esc_html( $msg['text'] ) . '</p></div>';
+			echo '<div class="notice notice-' . esc_attr( $msg['type'] ) . ' fhe-ev-msg" role="' . ( 'error' === $msg['type'] ? 'alert' : 'status' ) . '"><p>' . nl2br( esc_html( $msg['text'] ) ) . '</p></div>';
 		}
 		$eid = self::get( 'event' );
 		$cid = self::get( 'contest' );
@@ -1942,6 +1946,7 @@ final class Event_Admin {
 			'phase'  => (string) $state['phase'],
 			'commit' => is_array( $state['commit'] ) ? $state['commit'] : null,
 			'input'  => array(
+				'entries_text'     => $tx,
 				'entries_saved_at' => (string) ( $in['entries_saved_at'] ?? '' ),
 				'entries_lines'    => '' === trim( $tx ) ? 0 : count( array_filter( array_map( 'trim', explode( "\n", $tx ) ), 'strlen' ) ),
 				'has_truth'        => isset( $in['truth'] ) && '' !== (string) $in['truth'],

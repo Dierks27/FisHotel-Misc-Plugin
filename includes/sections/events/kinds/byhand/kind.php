@@ -127,7 +127,7 @@ class Kind extends Core\Kind_Base {
 			'type'  => 'text',
 		);
 		if ( empty( $state['record'] ) && in_array( $phase, array( 'open', 'closed' ), true ) ) {
-			$kept = __( 'Record the name you typed as the winner? A recorded result is kept for good.', 'fishotel-misc-plugin' );
+			$kept = __( 'Record "{winner}" as the winner? A recorded result is kept for good.', 'fishotel-misc-plugin' );
 			return array(
 				array(
 					'do'      => 'record',
@@ -153,7 +153,7 @@ class Kind extends Core\Kind_Base {
 							'type'  => 'text',
 						),
 					),
-					'confirm' => __( 'Set the winner aside and record the name you typed instead? Both stay on the record for good.', 'fishotel-misc-plugin' ),
+					'confirm' => __( 'Set the winner aside and record "{winner}" instead? Both stay on the record for good.', 'fishotel-misc-plugin' ),
 				),
 			);
 		}

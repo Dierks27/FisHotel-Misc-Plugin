@@ -301,7 +301,7 @@ function _n( $a, $b, $n, $d = null ) {
 	return 1 === (int) $n ? $a : $b;
 }
 function esc_html( $t ) {
-	return htmlspecialchars( (string) $t, ENT_QUOTES, 'UTF-8' );
+	return htmlspecialchars( (string) $t, ENT_QUOTES, 'UTF-8', false );
 }
 function esc_attr( $t ) {
 	return esc_html( $t );

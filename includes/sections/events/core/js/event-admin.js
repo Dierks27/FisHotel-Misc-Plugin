@@ -2,7 +2,8 @@
  * FisHotel Tools → Events, the Events tab (handle fhe-event-admin):
  *   - a "hidden until" link (like "Use my own seed") opens the fields
  *     behind it; without this script they are simply shown;
- *   - a form with data-fhe-confirm asks its sentence before it is sent;
+ *   - a form with data-fhe-confirm asks its sentence before it is sent
+ *     ({field} in it is filled with that field's typed value, as text);
  *   - a Copy button copies its text box.
  * No request of its own; nothing here writes a name as HTML.
  */
@@ -39,10 +40,25 @@
 		} );
 	}
 
+	/**
+	 * A confirm sentence may name a field of its form in braces ({winner}):
+	 * it is filled with what is typed there now, as text (confirm() shows
+	 * text only). A name the form has no field for stays as it is.
+	 */
+	function fill( form, say ) {
+		return String( say ).replace( /\{([a-z][a-z0-9_]*)\}/g, function ( whole, name ) {
+			var f = form.querySelector ? form.querySelector( '[name="' + name + '"]' ) : null;
+			return f && 'string' === typeof f.value ? f.value.trim().slice( 0, 80 ) : whole;
+		} );
+	}
+
 	function confirms( doc, win ) {
 		doc.addEventListener( 'submit', function ( e ) {
 			var form = e.target;
 			var say  = form && form.getAttribute ? form.getAttribute( 'data-fhe-confirm' ) : '';
+			if ( say ) {
+				say = fill( form, say );
+			}
 			if ( say && ! win.confirm( say ) ) {
 				e.preventDefault();
 				if ( e.stopImmediatePropagation ) {

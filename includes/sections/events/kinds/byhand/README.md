@@ -22,9 +22,9 @@ when the winner was recorded.
 | When | Button | Fields | Question asked first |
 |---|---|---|---|
 | Not open yet | none | | |
-| Open | Record the winner | `winner` | "The contest has not closed yet. Record the name you typed as the winner? A recorded result is kept for good." |
-| Closed | Record the winner (main button) | `winner` | "Record the name you typed as the winner? A recorded result is kept for good." |
-| Winner recorded | Pick another winner | `winner`, `reason` | "Set the winner aside and record the name you typed instead? Both stay on the record for good." |
+| Open | Record the winner | `winner` | "The contest has not closed yet. Record "{winner}" as the winner? A recorded result is kept for good." |
+| Closed | Record the winner (main button) | `winner` | "Record "{winner}" as the winner? A recorded result is kept for good." |
+| Winner recorded | Pick another winner | `winner`, `reason` | "Set the winner aside and record "{winner}" instead? Both stay on the record for good." |
 
 `act()` checks everything again, whatever was posted: only from the
 owner's screen (`Ctx::$source` 'screen'), Record only while open or
