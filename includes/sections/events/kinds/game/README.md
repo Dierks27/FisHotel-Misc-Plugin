@@ -1,0 +1,140 @@
+# Kind: Top score in a game
+
+For a contest won by the best round of one of the site's games (the
+games at `/play/<slug>/`). Only rounds played inside the contest's time
+count; the game closes itself at the contest's closing time; the shop
+confirms the winner against the forum screenshot.
+
+Folder id `game`, class `Kinds\Game\Kind`. It shows `scores`. It takes no
+pasted list, makes no seed and no commit, and has no scripts. It reads
+the score table and calls only public methods of `Store`, `Catalog` and
+`Wheel`; it never changes the table's shape, the old options or the
+board.
+
+## What the owner fills in (the contest's settings)
+
+| Field | Type | |
+|---|---|---|
+| `game` | select | One of the site's games (Catalog entries of type game; drawings are not offered). Cannot change once the game has closed for the contest or it has a winner. |
+| `how` | text | One line, shown with the winner. Prefilled "Top score, checked against a forum screenshot"; left empty, the prefilled line is used. |
+
+## The contest's time (the window) — `class-window.php`
+
+- A round counts only when its `created` (UTC, as the score table keeps
+  it) is inside **[ first day 00:00, closing time ]**, both in the shop's
+  zone and turned into UTC for the day they fall on (CST in winter, CDT in
+  summer). Both ends count: a round saved at 9:00:00 PM counts, one at
+  9:00:01 PM does not.
+- The window is written in the score table's own form `Y-m-d H:i:s`
+  (UTC), not `Clock::utc()`.
+- `Window::standings( $slug, $from_utc, $to_utc, $limit = 25 )` →
+  `[ [ name, score, at ] ]`: the best round of each player, highest first,
+  a tie to the earlier round (then the name). Players are grouped as the
+  wheel compares names (`Wheel::key()`: letter case and spaces make no new
+  player), under the spelling of the best round. Older slugs are read as
+  today's standings read them (`Catalog::reads()`: frenzy also reads
+  fishmas). `$limit` 0 = every player.
+- `Window::before_count( $slug, $from_utc )` → rounds played before the
+  window; `rounds()`, `counts()` (players, rounds), `all_count()`,
+  `bounds( $contest )`, `table_time()`, `shown()`.
+- A site with no score table reads as empty (no error).
+
+The board (`/play/<slug>/`, the REST board, the Games tab) is not changed:
+it still shows every round. The window alone decides the contest.
+
+## The game closes itself, once
+
+`boot()` adds `fishotel_events_is_open` (the one filter in
+`Store::is_open()`) and `fishotel_events_game_note`.
+
+- For a slug that a game contest names: once the contest's closing time
+  has passed, while it has no result and no `auto_closed_at`, the filter
+  answers **closed**. The first time in a request it also runs
+  `Contest_Store::run_act( $cid, 'auto_close', [], Ctx::live( 'core' ) )`
+  (inside the contest's lock): `Store::close_game( $slug )` (the old way:
+  `fhe_closed` and the Games tab's record), then the input gets
+  `auto_closed_at` (UTC), `standings` (the window's top 25), `window`
+  (`from`, `to`) and `counts` (players, rounds in the window). Nothing of
+  who was looking is kept.
+- From then on the filter no longer overrides: Reopen / Close on the Games
+  tab work as today, and later rounds never count anyway.
+- `auto_close` is refused unless the site runs it (`Ctx::$source`
+  'core'), before the closing time, a second time, or with a result.
+- A lock held elsewhere, or a close that fails, still answers closed; a
+  later request tries again. An error inside never takes the game page
+  down.
+- The game is never forced closed before the first day: people may
+  practise. The window alone decides.
+- A contest's closing time that cannot be read never closes a game.
+- Once closed for the contest, `is_locked()` keeps its settings and times
+  as they were.
+
+The Games tab's line (`fishotel_events_game_note`) says "Winter Fun,
+contest 3 (Frenzy week) closes this game by itself at 9:00 PM CST on
+01-07-31. Only rounds played from … count for it.", then "Closed by … at
+…; its standings are kept. Reopen and Close work as usual." Nothing once
+the contest has a winner.
+
+## Buttons (`actions()`)
+
+| When | Button | Fields | Question asked first |
+|---|---|---|---|
+| Not open yet / open, with rounds from before the first day | Start fresh (clear the scores from before the contest) | | "Clear N scores from before the contest? They are kept in the archive." — while open with rounds of the contest too: "Clear all N scores of the game, including M played since the contest opened? They are kept in the archive." |
+| Closed, the game not yet closed for it (nobody asked since the time) | Close the game now and keep its standings (main) | | "The contest's closing time has passed. Close the game now and keep the standings of the contest's rounds?" |
+| Closed, standings kept | Confirm the winner (main) | `pick` (radio over the kept standings, the top ticked), `reason` | "Record the line you picked as the winner? A recorded result is kept for good and shown at once." |
+| Winner recorded, someone left | Pick another winner | `reason` | "Set the winner aside and make the next line of the standings the winner? Both stay on the record for good." |
+
+`act()` checks everything again, whatever was posted:
+
+- `start_fresh`: only before the closing time, with no result and the game
+  not closed for the contest, and only when rounds from before the first
+  day exist. `Store::start_over_game()` archives the standings, then
+  clears every round of the game (its older slugs too). The input keeps
+  `data.fresh_at` and `data.fresh_cleared`.
+- `close_now`: the owner's way to do the same as `auto_close` when nobody
+  opened the game since the closing time. Same checks, any source.
+- `confirm`: only from the owner's screen, only once the game closed for
+  the contest, only a line of the kept standings. Another line than the
+  top needs a reason. The record: `ranked` = the kept standings in order
+  (note "900 points"), proof `{ method: 'score', game, how, window_from,
+  window_to, top }` (top = name, score, at — at most 25), counts =
+  players / rounds in the window. A line below the top: every line above
+  it stays on the record, set aside with the reason (`Record::set_aside()`
+  by position), so the reason shows on the page.
+- `pick_another`: needs a reason; the next line of the standings, by
+  position, with no randomness.
+
+## On the page
+
+- `facts()` before the closing time: how to enter, "Play here: <link>",
+  "Rounds must be finished by 9:00 PM CST on 01-07-31.", "Only rounds
+  played from 01-05-31 12:00 AM CST count." Afterwards: the window, and
+  "Winner announced …" until the winner is recorded.
+- `record_html()`: the winner and the lines (with reasons), the window,
+  how many played, the how line, and the kept standings as a table (at
+  most 25 rows, scrolls sideways on a phone). Every text escaped once.
+- `label_for()`: "Top score, confirmed by the shop".
+- `forum_text( 'opening' )`: title and prize, how to enter, the Play link,
+  the closing rule, the page link. `forum_text( 'result' )`: the winner
+  with the score, anyone set aside and why, the top five, the window, the
+  how line, the page link. Never who pressed.
+
+Public proof keys: `method`, `game`, `how`, `window_from`, `window_to`,
+`top`. The standings rows carry name, score and time only — never an
+address hash.
+
+## Tests
+
+`tests/game-test.php` (run from the plugin root:
+`php includes/sections/events/kinds/game/tests/game-test.php`): the
+manifest, fields and clean(); rounds one second before the first day and
+one second after the closing time never count, whatever the board shows;
+fishmas rounds inside the window count; names grouped as the wheel does;
+summer time; the first request at 9 PM closes once (a held lock, a second
+call, a second request); auto_close refused from the screen; Reopen
+afterwards; other games and open contests left alone; the Games tab note;
+confirm (the top with no reason, another line only with a reason that
+shows on the record, once); pick another = the next; the public view and
+forum text (names, scores and times only); Start fresh archives; 6 and
+3,000 players; stand-down (no filter with the old plugin loaded, both
+filters without it).
