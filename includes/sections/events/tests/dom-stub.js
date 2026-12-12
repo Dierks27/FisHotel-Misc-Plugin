@@ -443,6 +443,65 @@ function makeDom( options ) {
 		eval: function ( code ) {
 			return vm.runInContext( code, ctx );
 		},
+		/**
+		 * Markup the PHP printed, read into the page (inside `into`, the body
+		 * by default): tags, quoted attributes, text and the entities PHP
+		 * writes. Script and style text is skipped. Enough for this plugin's
+		 * own pages, so a script can be tested on the markup they really print.
+		 */
+		html: function ( markup, into ) {
+			var at    = into || doc.body;
+			var stack = [ at ];
+			var VOID  = /^(area|base|br|col|embed|hr|img|input|link|meta|source|track|wbr)$/i;
+			function decode( t ) {
+				return String( t ).replace( /&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos|nbsp);/gi, function ( m, e ) {
+					var l = e.toLowerCase();
+					if ( l[ 0 ] === '#' ) {
+						return String.fromCodePoint( l[ 1 ] === 'x' ? parseInt( l.slice( 2 ), 16 ) : parseInt( l.slice( 1 ), 10 ) );
+					}
+					return { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: '\u00a0' }[ l ];
+				} );
+			}
+			var re = /<!--[\s\S]*?-->|<(script|style)\b[^>]*>[\s\S]*?<\/\1>|<\/([a-zA-Z][\w-]*)\s*>|<([a-zA-Z][\w-]*)((?:\s+[^\s=>\/]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+))?)*)\s*(\/?)>|([^<]+)/g;
+			var m;
+			while ( ( m = re.exec( markup ) ) ) {
+				var top = stack[ stack.length - 1 ];
+				if ( m[ 6 ] !== undefined ) {
+					top.appendChild( doc.createTextNode( decode( m[ 6 ] ) ) );
+				} else if ( m[ 2 ] ) {
+					for ( var i = stack.length - 1; i > 0; i-- ) {
+						if ( stack[ i ].tagName === m[ 2 ].toUpperCase() ) {
+							stack.length = i;
+							break;
+						}
+					}
+				} else if ( m[ 3 ] ) {
+					var el = doc.createElement( m[ 3 ].toLowerCase() );
+					var ar = /([^\s=>\/]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?/g;
+					var a;
+					while ( ( a = ar.exec( m[ 4 ] || '' ) ) ) {
+						var v = a[ 2 ] !== undefined ? a[ 2 ] : ( a[ 3 ] !== undefined ? a[ 3 ] : ( a[ 4 ] !== undefined ? a[ 4 ] : '' ) );
+						el.setAttribute( a[ 1 ].toLowerCase(), decode( v ) );
+					}
+					if ( el.hasAttribute( 'hidden' ) ) {
+						el.hidden = true;
+					}
+					top.appendChild( el );
+					if ( ! m[ 5 ] && ! VOID.test( m[ 3 ] ) ) {
+						stack.push( el );
+					}
+				}
+			}
+			// A form field's value is what the markup gave it, as in a browser.
+			walk( at, function ( c ) {
+				if ( c.nodeType === 1 && c.tagName === 'TEXTAREA' && c.value === undefined ) {
+					c.value = c.textContent;
+				} else if ( c.nodeType === 1 && c.tagName === 'INPUT' && c.value === undefined ) {
+					c.value = c.getAttribute( 'value' ) || '';
+				}
+			} );
+			return at;
+		},
 		/** Let `ms` of page time pass, running timers in order and letting promises settle between them. */
 		run: async function ( ms ) {
 			var end = clock + ms;

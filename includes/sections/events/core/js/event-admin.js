@@ -4,7 +4,9 @@
  *     behind it; without this script they are simply shown;
  *   - a form with data-fhe-confirm asks its sentence before it is sent
  *     ({field} in it is filled with that field's typed value, as text);
- *   - a Copy button copies its text box.
+ *   - a Copy button copies its text box;
+ *   - a new event's web address word follows its title until the owner
+ *     types his own.
  * No request of its own; nothing here writes a name as HTML.
  */
 ( function () {
@@ -103,10 +105,43 @@
 		} );
 	}
 
+	/** "Winter Fun!" → "winter-fun": what the web address word box takes. */
+	function word( t ) {
+		var s = String( t ).toLowerCase();
+		if ( s.normalize ) {
+			s = s.normalize( 'NFKD' ).replace( /[\u0300-\u036f]/g, '' );
+		}
+		return s.replace( /['\u2019]/g, '' ).replace( /[^a-z0-9]+/g, '-' ).replace( /^-+/, '' ).slice( 0, 40 ).replace( /-+$/, '' );
+	}
+
+	/**
+	 * A new event's web address word follows its title while the owner has
+	 * not typed one of his own (a word kept after a refusal counts as his).
+	 */
+	function words( doc ) {
+		each( doc.querySelectorAll( 'input[data-fhe-from-title]' ), function ( box ) {
+			var form  = box.closest ? box.closest( 'form' ) : null;
+			var title = form ? form.querySelector( 'input[name="title"]' ) : null;
+			if ( ! title ) {
+				return;
+			}
+			var own = '' !== box.value;
+			box.addEventListener( 'input', function () {
+				own = '' !== box.value;
+			} );
+			title.addEventListener( 'input', function () {
+				if ( ! own ) {
+					box.value = word( title.value );
+				}
+			} );
+		} );
+	}
+
 	function boot() {
 		reveals( document );
 		confirms( document, window );
 		copies( document, window );
+		words( document );
 	}
 
 	if ( document.readyState === 'loading' ) {

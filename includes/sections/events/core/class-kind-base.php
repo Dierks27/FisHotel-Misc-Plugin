@@ -86,11 +86,17 @@ abstract class Kind_Base implements Kind {
 		}
 		$html .= '<ol class="fhe-record__lines">';
 		foreach ( (array) $r['lines'] as $line ) {
+			// "Name (winner from <time>) — set aside: <reason>", as the drawing's record writes it:
+			// the reason never runs into the time, which is when the line became the winner.
 			$html .= '<li><span class="fhe-record__name">' . Event_Pages::h( $line['name'] ) . '</span>';
-			if ( '' !== (string) $line['reason'] ) {
-				$html .= ' <span class="fhe-record__reason">' . esc_html__( 'set aside:', 'fishotel-misc-plugin' ) . ' ' . Event_Pages::h( $line['reason'] ) . '</span>';
+			if ( '' !== (string) $line['at'] ) {
+				/* translators: %s: date and time */
+				$html .= ' <span class="fhe-record__at">(' . esc_html( sprintf( __( 'winner from %s', 'fishotel-misc-plugin' ), (string) $line['at'] ) ) . ')</span>';
 			}
-			$html .= ' <span class="fhe-record__at">' . esc_html( $line['at'] ) . '</span></li>';
+			if ( '' !== trim( (string) $line['reason'] ) ) {
+				$html .= ' — <span class="fhe-record__reason">' . esc_html__( 'set aside:', 'fishotel-misc-plugin' ) . ' ' . Event_Pages::h( $line['reason'] ) . '</span>';
+			}
+			$html .= '</li>';
 		}
 		$html .= '</ol></div>';
 		return $html;

@@ -303,7 +303,7 @@
 .fhe-style-lobby-board .fhe-lobby__key {
 	position: relative;
 	min-width: 0;
-	padding: 15px 8px 9px;
+	padding: 18px 8px 9px;
 	text-align: center;
 	background: linear-gradient(180deg, var(--lb-key-1), var(--lb-key-2));
 	border: 1px solid var(--lb-gold-rule);
@@ -312,7 +312,7 @@
 }
 .fhe-style-lobby-board .fhe-lobby__hole {
 	position: absolute;
-	top: 5px;
+	top: 4px;
 	left: 50%;
 	width: 8px;
 	height: 8px;
@@ -336,6 +336,17 @@
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
+/* A key's note (a drawing's "2 tickets"): one small line under the name. */
+.fhe-style-lobby-board .fhe-lobby__keynote {
+	display: block;
+	font-size: 11px;
+	line-height: 1.2;
+	color: var(--lb-gold-pale);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.fhe-style-lobby-board .fhe-lobby__key.is-won .fhe-lobby__keynote { color: var(--lb-ink); }
 /* Dimmed, not hidden: the names on the dimmed keys stay readable (about 9 : 1, the key numbers 4.6 : 1). */
 .fhe-style-lobby-board .fhe-lobby.is-dark .fhe-lobby__key { opacity: 0.8; }
 .fhe-style-lobby-board .fhe-lobby.is-dark .fhe-lobby__key.is-lit,
@@ -400,7 +411,9 @@
 	.fhe-style-lobby-board .fhe-lobby__frame.is-many { max-height: 280px; }
 	.fhe-style-lobby-board .fhe-lobby__board,
 	.fhe-style-lobby-board .fhe-lobby__frame.is-many .fhe-lobby__board { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
-	.fhe-style-lobby-board .fhe-lobby__key { padding: 13px 3px 6px; }
+	.fhe-style-lobby-board .fhe-lobby__key { padding: 16px 3px 6px; }
+	.fhe-style-lobby-board .fhe-lobby__hole { top: 3px; width: 7px; height: 7px; margin-left: -3.5px; }
+	.fhe-style-lobby-board .fhe-lobby__keynote { font-size: 10px; }
 	.fhe-style-lobby-board .fhe-lobby__keyname { font-size: 12px; }
 	.fhe-style-lobby-board .fhe-lobby__keyno { font-size: 9px; }
 }

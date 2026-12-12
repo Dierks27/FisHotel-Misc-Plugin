@@ -71,7 +71,7 @@ class Admin {
 	 */
 	public static function handle() {
 		if ( ! current_user_can( Events::CAP ) ) {
-			wp_die( esc_html__( 'Not allowed.', 'fishotel-misc-plugin' ) );
+			wp_die( esc_html__( 'Not allowed.', 'fishotel-misc-plugin' ), '', array( 'response' => 403 ) );
 		}
 		check_admin_referer( self::ACTION );
 		$slug = sanitize_key( self::posted( 'event' ) );
@@ -102,6 +102,8 @@ class Admin {
 				} else {
 					$msg = 'reset_confirm';
 				}
+			} elseif ( 'winners' === $do && $game && (bool) apply_filters( 'fishotel_events_game_owned', '' !== (string) apply_filters( 'fishotel_events_game_note', '', $slug ), $slug ) ) {
+				$msg = 'fhe_game_owned'; // A contest records this game's winner on its own screen.
 			} elseif ( 'winners' === $do && $game ) {
 				$names = isset( $_POST['winners'] ) && is_array( $_POST['winners'] ) ? array_map( 'strval', wp_unslash( $_POST['winners'] ) ) : array(); // phpcs:ignore WordPress.Security.NonceVerification.Missing,WordPress.Security.ValidatedSanitizedInput -- checked above; only names already in the record are kept.
 				$msg   = Store::mark_winners( $slug, $names, self::posted( 'how' ) ) ? 'winners' : '';
@@ -136,6 +138,7 @@ class Admin {
 			'reset'          => array( 'success', __( 'All scores for that event were cleared. Its standings were kept on record first (Giveaways → Past).', 'fishotel-misc-plugin' ) ),
 			'reset_confirm'  => array( 'warning', __( 'Nothing was cleared: type RESET in the box to confirm.', 'fishotel-misc-plugin' ) ),
 			'winners'        => array( 'success', __( 'The winner is on record.', 'fishotel-misc-plugin' ) ),
+			'fhe_game_owned' => array( 'error', __( 'Nothing changed: a contest uses this game, so its winner is recorded on the contest\'s own screen (Events tab).', 'fishotel-misc-plugin' ) ),
 			'wheel_saved'    => array( 'success', __( 'Entrants saved.', 'fishotel-misc-plugin' ) ),
 			'picked'         => array( 'success', __( 'The earlier winner stays on record with your reason. Open the wheel page and spin: only people who have not won are on the wheel.', 'fishotel-misc-plugin' ) ),
 			'fhe_reason'     => array( 'error', __( 'Nothing changed: write a short reason first (for example "did not claim by 12-18-26").', 'fishotel-misc-plugin' ) ),
@@ -261,7 +264,14 @@ class Admin {
 				$boxes .= '<label><input type="checkbox" name="winners[]" value="' . esc_attr( $s['name'] ) . '"' . ( in_array( $s['name'], (array) $rec['winners'], true ) ? ' checked' : '' ) . '> ' . (int) ( $i + 1 ) . '. ' . esc_html( $s['name'] ) . ' (' . (int) $s['score'] . ')</label>';
 			}
 			$boxes .= '</fieldset><label class="fhe-how">' . esc_html__( 'How the winner was decided (one line):', 'fishotel-misc-plugin' ) . ' <input type="text" name="how" maxlength="160" class="regular-text" value="' . esc_attr( (string) $rec['how'] ) . '" placeholder="' . esc_attr__( 'Top score, checked against the forum screenshot', 'fishotel-misc-plugin' ) . '"></label>';
-			self::form( $slug, 'winners', __( 'Save the winner', 'fishotel-misc-plugin' ), $boxes, 'button button-primary' );
+			// A contest of an event that uses this game (and has no result yet) records the winner on
+			// its own screen: a second place to record one here is not offered meanwhile.
+			$owned = (bool) apply_filters( 'fishotel_events_game_owned', '' !== $note, $slug );
+			if ( $owned ) {
+				echo '<p class="description fhe-game-owned">' . esc_html__( 'The winner is recorded on the contest\'s own screen (Events tab), not here, while a contest uses this game.', 'fishotel-misc-plugin' ) . '</p>';
+			} else {
+				self::form( $slug, 'winners', __( 'Save the winner', 'fishotel-misc-plugin' ), $boxes, 'button button-primary' );
+			}
 			echo '</div>';
 		}
 
@@ -364,7 +374,7 @@ class Admin {
 		echo '<div class="card fhe-card"><h2>' . esc_html__( 'Add a drawing', 'fishotel-misc-plugin' ) . '</h2><p>' . esc_html__( 'A new prize drawing uses the same wheel page and needs no code. Its page will be /play/<short name>/.', 'fishotel-misc-plugin' ) . '</p>';
 		$fields  = '<p><label>' . esc_html__( 'Title', 'fishotel-misc-plugin' ) . '<br><input type="text" name="title" required maxlength="80" class="regular-text" placeholder="' . esc_attr__( 'Spring Reef Drawing', 'fishotel-misc-plugin' ) . '"></label></p>';
 		$fields .= '<p><label>' . esc_html__( 'Prize', 'fishotel-misc-plugin' ) . '<br><input type="text" name="prize" maxlength="80" class="regular-text" placeholder="' . esc_attr__( '$25 FisHotel gift card', 'fishotel-misc-plugin' ) . '"></label></p>';
-		$fields .= '<p><label>' . esc_html__( 'Short name for the address (small letters, numbers, dashes)', 'fishotel-misc-plugin' ) . '<br><input type="text" name="slug" required maxlength="40" pattern="[a-z0-9][a-z0-9-]{1,39}" placeholder="spring-drawing"></label></p>';
+		$fields .= '<p><label>' . esc_html__( 'Web address word (small letters, numbers, dashes)', 'fishotel-misc-plugin' ) . '<br><input type="text" name="slug" required maxlength="40" pattern="[a-z0-9][a-z0-9-]{1,39}" placeholder="spring-drawing"></label></p>';
 		self::form( '', 'add_drawing', __( 'Add the drawing', 'fishotel-misc-plugin' ), $fields, 'button button-primary' );
 		echo '<p class="description">' . esc_html__( 'A new game (like the Feeding Frenzy) still needs its own game file added to the plugin: ask for it to be built.', 'fishotel-misc-plugin' ) . '</p></div>';
 	}

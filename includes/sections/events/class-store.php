@@ -247,11 +247,13 @@ class Store {
 	 * Clear every score of a game — its standings go to the archive first.
 	 *
 	 * @param string $slug Slug.
+	 * @param array  $opts practice (bool): practice rounds a contest's "Start fresh" clears —
+	 *                     archived, but not listed on the Giveaways page; practice_for: its contest id.
 	 * @return string|null The archive id (null when there was nothing).
 	 */
-	public static function start_over_game( $slug ) {
+	public static function start_over_game( $slug, array $opts = array() ) {
 		global $wpdb;
-		$id = self::archive_game( $slug );
+		$id = self::archive_game( $slug, $opts );
 		foreach ( Catalog::reads( $slug ) as $s ) {
 			$wpdb->delete( self::table(), array( 'event' => $s ), array( '%s' ) );
 		}
@@ -597,9 +599,10 @@ class Store {
 	 * Keep a game's standings in the archive (before its scores are cleared).
 	 *
 	 * @param string $slug Slug.
+	 * @param array  $opts As start_over_game().
 	 * @return string|null
 	 */
-	public static function archive_game( $slug ) {
+	public static function archive_game( $slug, array $opts = array() ) {
 		$ev  = Catalog::get( $slug );
 		// The closed record only while the game is closed: after a reopen
 		// the rounds played since then belong in the archive too.
@@ -628,7 +631,11 @@ class Store {
 				'standings'   => $top,
 				'winners'     => $rec ? (array) $rec['winners'] : array(),
 				'how'         => $rec ? (string) $rec['how'] : '',
-			)
+			) + ( empty( $opts['practice'] ) ? array() : array(
+				// Practice rounds a contest's "Start fresh" clears: kept, but not listed on the Giveaways page.
+				'practice'     => true,
+				'practice_for' => isset( $opts['practice_for'] ) && is_scalar( $opts['practice_for'] ) ? (string) $opts['practice_for'] : '',
+			) )
 		);
 	}
 

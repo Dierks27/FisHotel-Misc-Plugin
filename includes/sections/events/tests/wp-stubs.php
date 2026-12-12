@@ -480,7 +480,9 @@ class WP_REST_Request implements ArrayAccess {
 
 /* ---- what the admin-post handler and the pages call ------------------ */
 class Fh_Stop extends Exception {}
-function wp_die( $m = '' ) {
+function wp_die( $m = '', $title = '', $args = array() ) {
+	// The HTTP code WordPress would answer with (wp_die() answers 500 unless told otherwise).
+	$GLOBALS['fh_die_code'] = is_array( $args ) && isset( $args['response'] ) ? (int) $args['response'] : ( is_int( $title ) ? $title : 500 );
 	throw new Fh_Stop( 'die: ' . $m );
 }
 function check_admin_referer( $action = -1, $name = '_wpnonce' ) {

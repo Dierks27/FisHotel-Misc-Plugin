@@ -512,6 +512,9 @@ final class Contest_Store {
 		}
 		$kinds = Registry::kinds();
 		$kid   = (string) ( $c['kind'] ?? '' );
+		if ( '' === $kid ) {
+			return self::answer( __( 'How the winner is picked is not chosen yet for this contest, so nothing can be done to it. Choose it on the contest\'s screen and press Save.', 'fishotel-misc-plugin' ) );
+		}
 		if ( ! isset( $kinds[ $kid ] ) ) {
 			/* translators: %s: the kind's folder name */
 			return self::answer( sprintf( __( 'How the winner is picked for this contest ("%s") is not installed on this site, so nothing can be done to it.', 'fishotel-misc-plugin' ), $kid ) );
