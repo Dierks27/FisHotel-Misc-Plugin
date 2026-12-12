@@ -1564,6 +1564,7 @@ class Admin {
 					$msg = $outcome['message'];
 					if ( $ok && $outcome['flash'] ) {
 						Admin_Workbook::flash( $msg, true ); // What the Undo gave back to the shop, after the reload.
+						$flashed = true; // …and the page does not alert it too.
 					}
 					break;
 				case 'ready':
@@ -1617,7 +1618,12 @@ class Admin {
 			wp_send_json_error( array( 'message' => __( 'That could not be saved. Try again.', 'fishotel-misc-plugin' ) ), 500 );
 		}
 
-		wp_send_json_success( array( 'message' => $msg ) );
+		wp_send_json_success(
+			array(
+				'message' => $msg,
+				'flashed' => ! empty( $flashed ),
+			)
+		);
 	}
 
 	/**
@@ -3172,8 +3178,11 @@ class Admin {
 			case 'count':
 				return __( 'Count', 'fishotel-misc-plugin' );
 			case 'note':
-				if ( Tie::is_note( $note ) || Tie::member_of( $note ) > 0 || 0 === strpos( $note, Replay::NOTE_UNDO ) ) {
-					return __( 'Tied to order', 'fishotel-misc-plugin' ); // A tie, its pointer, or its undo (the only note-type undo).
+				if ( 0 === strpos( $note, Replay::NOTE_UNDO ) ) {
+					return __( 'Tie taken back', 'fishotel-misc-plugin' ); // The undo of a tie or its pointer (the only note-type undo).
+				}
+				if ( Tie::is_note( $note ) || Tie::member_of( $note ) > 0 ) {
+					return __( 'Tied to order', 'fishotel-misc-plugin' ); // A tie, or its pointer.
 				}
 				if ( 0 === strpos( $note, Replay::NOTE_SALE_READY ) ) {
 					return __( 'Ready to ship', 'fishotel-misc-plugin' );

@@ -880,6 +880,7 @@ class Fake_Store {
 	 */
 	public $fail_notes         = false;
 	public $fail_set_line_stay = false;
+	public $fail_unclaim       = false;
 	public $claim_race_ids     = array();
 
 	public function record_event( $stay_id, array $event, $today, array $settings ) {
@@ -2156,6 +2157,7 @@ class Fake_Store {
 			$events             = $this->events( (int) $row['id'] );
 			$stay['figures']    = Orders::figures_from_events( $events );
 			$stay['split_from'] = Replay::split_from( $events );
+			$stay['untied']     = Tie::untied_orders( $events );
 			$out[]              = $stay;
 			if ( count( $out ) >= $limit ) {
 				break;
@@ -2180,6 +2182,9 @@ class Fake_Store {
 
 	/** As Store::unclaim_stay(): off the line, the fields given back, only while the group is on that line. */
 	public function unclaim_stay( $stay_id, $line_id, array $fields ) {
+		if ( $this->fail_unclaim ) {
+			return false;
+		}
 		if ( ! isset( $this->stays[ (int) $stay_id ] ) || (int) $this->stays[ (int) $stay_id ]['order_line_id'] !== (int) $line_id ) {
 			return false;
 		}

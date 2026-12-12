@@ -215,15 +215,16 @@ class Tie {
 	}
 
 	/**
-	 * A note someone typed, kept from posing as a tie (or as its pointer):
-	 * a space in front. Any other text as it is.
+	 * A note someone typed, kept from posing as a tie, its pointer or an
+	 * undo marker ("undo of #…" would end a tie by its text alone): a space
+	 * in front. Any other text as it is.
 	 *
 	 * @param string $text Typed text.
 	 * @return string
 	 */
 	public static function typed_note( $text ) {
 		$text = (string) $text;
-		if ( 0 === strpos( $text, self::NOTE ) || 0 === strpos( $text, self::NOTE_WITH ) ) {
+		if ( 0 === strpos( $text, self::NOTE ) || 0 === strpos( $text, self::NOTE_WITH ) || 0 === strpos( $text, Replay::NOTE_UNDO ) ) {
 			return ' ' . $text;
 		}
 		return $text;
@@ -273,6 +274,69 @@ class Tie {
 	public static function in_force( array $event, array $events, $line_id ) {
 		$tie = self::active_tie( $events, $line_id );
 		return $tie && (int) $tie['event']['id'] === (int) ( $event['id'] ?? 0 );
+	}
+
+	/**
+	 * The fish orders a group's ties were taken back from (pure): the order
+	 * of every tie entry that is undone. The panel does not tick such a
+	 * group again by itself.
+	 *
+	 * @param array[] $events The group's events.
+	 * @return int[]
+	 */
+	public static function untied_orders( array $events ) {
+		$out = array();
+		foreach ( $events as $event ) {
+			$data = 'note' === (string) ( $event['type'] ?? '' ) ? self::decode( (string) ( $event['note'] ?? '' ) ) : null;
+			if ( $data && Replay::is_undone( $events, (int) ( $event['id'] ?? 0 ) ) ) {
+				$out[] = (int) $data['order'];
+			}
+		}
+		return array_values( array_unique( $out ) );
+	}
+
+	/**
+	 * The latest tie entry of a group made after one entry (0 when none):
+	 * an older entry's Undo then only marks it, the later tie stands.
+	 *
+	 * @param array[] $events   The group's events.
+	 * @param int     $event_id The older entry.
+	 * @return int
+	 */
+	public static function later_tie( array $events, $event_id ) {
+		$later = 0;
+		foreach ( $events as $event ) {
+			$id = (int) ( $event['id'] ?? 0 );
+			if ( $id > (int) $event_id && $id > $later && 'note' === (string) ( $event['type'] ?? '' ) && self::is_note( (string) ( $event['note'] ?? '' ) ) ) {
+				$later = $id;
+			}
+		}
+		return $later;
+	}
+
+	/**
+	 * The groups of a tie's family that stand on its line (pure): the
+	 * groups the tie wrote, and any group split off them since, in the
+	 * order given.
+	 *
+	 * @param array<int, array|null> $on_line Stay id → the stay with its events (Store::stay()).
+	 * @param int[]                  $members The tie's members.
+	 * @return int[]
+	 */
+	public static function family_on_line( array $on_line, array $members ) {
+		$members = array_map( 'intval', $members );
+		$family  = array();
+		foreach ( $on_line as $id => $row ) {
+			$walk = (int) $id;
+			for ( $step = 0; $step < 50 && $walk > 0; $step++ ) {
+				if ( in_array( $walk, $members, true ) ) {
+					$family[] = (int) $id;
+					break;
+				}
+				$walk = isset( $on_line[ $walk ] ) && is_array( $on_line[ $walk ] ) ? Replay::split_from( (array) ( $on_line[ $walk ]['events'] ?? array() ) ) : 0;
+			}
+		}
+		return $family;
 	}
 
 	/**
@@ -367,7 +431,8 @@ class Tie {
 	 * @return array<int, array> head, members, arrived, live, sold, lost, open, closed_date, tank_id,
 	 *                           tanks (open members: id, tank, live, head), received, made, product_id,
 	 *                           species, size_slug, size_label, needs_id, source, supplier, order_ref,
-	 *                           landed_cost, own_day (member id → own Ready to ship day or null).
+	 *                           landed_cost, own_day (member id → own Ready to ship day or null),
+	 *                           untied (orders its ties were taken back from: Store::hand_stays()), fish_key.
 	 */
 	public static function families( array $stays ) {
 		$by_id = array();
@@ -429,6 +494,8 @@ class Tie {
 				'order_ref'   => $stay['order_ref'] ?? null,
 				'landed_cost' => $stay['landed_cost'] ?? null,
 				'own_day'     => array(),
+				'untied'      => array_map( 'intval', (array) ( $stay['untied'] ?? array() ) ),
+				'fish_key'    => Species::key( (string) ( $stay['species'] ?? '' ) ),
 			);
 			$fam['made'] = '' !== $fam['received'] ? $fam['received'] : substr( (string) ( $stay['created_at'] ?? '' ), 0, 10 );
 			$best        = -1;
@@ -590,6 +657,9 @@ class Tie {
 				$why[] = sprintf( __( 'size %1$s here, the line is %2$s', 'fishotel-misc-plugin' ), (string) ( $family['size_label'] ?? $family['size_slug'] ), $line_label );
 			}
 		}
+		if ( (int) ( $order['id'] ?? 0 ) > 0 && in_array( (int) $order['id'], (array) ( $family['untied'] ?? array() ), true ) ) {
+			$why[] = __( 'its tie to this order was taken back (Undo): tick it again only if that was a mistake', 'fishotel-misc-plugin' );
+		}
 		$received = (string) ( $family['received'] ?? '' );
 		if ( '' === $received ) {
 			$why[] = __( 'Received day unknown', 'fishotel-misc-plugin' );
@@ -745,15 +815,15 @@ class Tie {
 			/* translators: %s: date */
 			$out[] = sprintf( __( 'Ready to ship becomes %s, this order\'s day.', 'fishotel-misc-plugin' ), Dates::us( $batch ) );
 		}
-		$same_name = in_array( Species::key( (string) $family['species'] ), array_filter( array( Species::key( (string) ( $line['species'] ?? '' ) ), Species::key( (string) ( $line['label_name'] ?? '' ) ) ), 'strlen' ), true );
-		$same_prod = (int) $line_product > 0 && (int) ( $family['product_id'] ?? 0 ) === (int) $line_product;
-		$line_size = Store::size_or_null( $line['size_slug'] ?? null );
-		$fam_size  = Store::size_or_null( $family['size_slug'] ?? null );
-		if ( ( ! $same_name && ! $same_prod ) || ( null !== $line_size && null !== $fam_size && $line_size !== $fam_size ) ) {
-			$what = (string) $family['species'] . ( null !== $fam_size ? ' (' . (string) ( $family['size_label'] ?? $fam_size ) . ')' : '' );
-			$says = (string) ( $line['species'] ?? '' ) . ( null !== $line_size ? ' (' . (string) ( $line['size_label'] ?? $line_size ) . ')' : '' );
-			/* translators: 1: group id, 2: its fish, 3: line number, 4: the line's fish */
-			$out[] = sprintf( __( '#%1$d is %2$s; line %3$d says %4$s. Tie it only if these are the line\'s fish: the names are not changed, and "Correct the fish…" on the line will reach this group too.', 'fishotel-misc-plugin' ), $head, $what, (int) $line_no, $says );
+		foreach ( (array) $family['own_day'] as $member => $day ) {
+			if ( (int) $member !== $head && null !== $day ) {
+				/* translators: 1: group id, 2: date */
+				$out[] = sprintf( __( '#%1$d (split off) keeps its own Ready to ship day %2$s.', 'fishotel-misc-plugin' ), (int) $member, Dates::us( (string) $day ) );
+			}
+		}
+		$mismatch = self::mismatch_text( $line, $family, $line_no, $line_product );
+		if ( '' !== $mismatch ) {
+			$out[] = $mismatch;
 		}
 		if ( '' === (string) $family['received'] ) {
 			$out[] = Replay::is_date( $order['received_date'] ?? null )
@@ -772,6 +842,32 @@ class Tie {
 			$out[] = sprintf( _n( '%d shipped — the shipped record stays as it is.', '%d shipped — the shipped records stay as they are.', (int) $family['sold'], 'fishotel-misc-plugin' ), (int) $family['sold'] );
 		}
 		return $out;
+	}
+
+	/**
+	 * When a family holds another fish or size than a line says, that in
+	 * one sentence (pure); '' when it is the line's fish. The same test as
+	 * the page's script (tieSameFish()) for a group picked with "Another
+	 * group…", and the tie's answer says it again.
+	 *
+	 * @param array    $line         The line.
+	 * @param array    $family       families() entry.
+	 * @param int      $line_no      The line's number on the order.
+	 * @param int|null $line_product The line's product.
+	 * @return string
+	 */
+	public static function mismatch_text( array $line, array $family, $line_no, $line_product ) {
+		$same_name = in_array( Species::key( (string) $family['species'] ), array_filter( array( Species::key( (string) ( $line['species'] ?? '' ) ), Species::key( (string) ( $line['label_name'] ?? '' ) ) ), 'strlen' ), true );
+		$same_prod = (int) $line_product > 0 && (int) ( $family['product_id'] ?? 0 ) === (int) $line_product;
+		$line_size = Store::size_or_null( $line['size_slug'] ?? null );
+		$fam_size  = Store::size_or_null( $family['size_slug'] ?? null );
+		if ( ( $same_name || $same_prod ) && ( null === $line_size || null === $fam_size || $line_size === $fam_size ) ) {
+			return '';
+		}
+		$what = (string) $family['species'] . ( null !== $fam_size ? ' (' . (string) ( $family['size_label'] ?? $fam_size ) . ')' : '' );
+		$says = (string) ( $line['species'] ?? '' ) . ( null !== $line_size ? ' (' . (string) ( $line['size_label'] ?? $line_size ) . ')' : '' );
+		/* translators: 1: group id, 2: its fish, 3: line number, 4: the line's fish */
+		return sprintf( __( '#%1$d is %2$s; line %3$d says %4$s. Tie it only if these are the line\'s fish: the names are not changed, and "Correct the fish…" on the line will reach this group too.', 'fishotel-misc-plugin' ), (int) $family['head'], $what, (int) $line_no, $says );
 	}
 
 	/**
@@ -794,7 +890,7 @@ class Tie {
 	 * @param array<int, array> $families families().
 	 * @param array             $products Fish product id → title.
 	 * @param string            $today    Site date.
-	 * @return array{lines: array[], others: array<int, string>, arrived: array<int, int>, any: bool}
+	 * @return array{lines: array[], others: array<int, string>, arrived: array<int, int>, fish: array<int, array>, any: bool}
 	 */
 	public static function panel( array $order, array $families, array $products, $today ) {
 		$lines    = array();
@@ -819,6 +915,11 @@ class Tie {
 				'tied'     => $tied,
 				'could'    => array(),
 				'note'     => '',
+				// What the page's script compares a group picked with "Another group…" with (tieSameFish()).
+				'fish'     => implode( '|', array_values( array_unique( array_filter( array( Species::key( (string) ( $line['species'] ?? '' ) ), Species::key( (string) ( $line['label_name'] ?? '' ) ) ), 'strlen' ) ) ) ),
+				'product'  => (int) $product > 0 ? (string) (int) $product : '',
+				'size'     => (string) Store::size_or_null( $line['size_slug'] ?? null ),
+				'says'     => (string) ( $line['species'] ?? '' ) . ( null !== Store::size_or_null( $line['size_slug'] ?? null ) ? ' (' . (string) ( $line['size_label'] ?? $line['size_slug'] ) . ')' : '' ),
 			);
 			foreach ( $families as $head => $family ) {
 				if ( ! self::could_be( $line, $family, $order, $product, $today ) ) {
@@ -876,9 +977,18 @@ class Tie {
 			}
 			foreach ( $lines[ $i ]['could'] as $j => $c ) {
 				unset( $lines[ $i ]['could'][ $j ]['_ref'], $lines[ $i ]['could'][ $j ]['_fit'], $lines[ $i ]['could'][ $j ]['_gap'], $lines[ $i ]['could'][ $j ]['_open'] );
+				if ( $c['likely'] && ! $lines[ $i ]['could'][ $j ]['ticked'] && $c['arrived'] > $row['received'] ) {
+					// Likely, but more fish than the line received: never ticked by itself — and said.
+					/* translators: 1: fish in the group, 2: received */
+					$lines[ $i ]['could'][ $j ]['why'][] = sprintf( __( 'it holds %1$d fish, more than the %2$d this line received', 'fishotel-misc-plugin' ), $c['arrived'], $row['received'] );
+				}
 			}
 			if ( ! $row['could'] ) {
-				$lines[ $i ]['note'] = __( 'No group in the tanks looks like these fish (the same fish, added by hand, on no fish order, put in a tank after this order was placed). If they are in a tank, pick the group with Another group…', 'fishotel-misc-plugin' );
+				if ( $row['tied'] ) {
+					$lines[ $i ]['note'] = $families ? __( 'Another group of these fish? Pick it with Another group…', 'fishotel-misc-plugin' ) : '';
+				} else {
+					$lines[ $i ]['note'] = __( 'No group in the tanks looks like these fish (the same fish, added by hand, on no fish order, put in a tank after this order was placed).', 'fishotel-misc-plugin' ) . ( $families ? ' ' . __( 'If they are in a tank, pick the group with Another group…', 'fishotel-misc-plugin' ) : '' );
+				}
 			} elseif ( count( $mine ) > 1 ) {
 				/* translators: %d: groups */
 				$lines[ $i ]['note'] = sprintf( __( '%d groups look like these fish. Tick the ones that came on this order.', 'fishotel-misc-plugin' ), count( $mine ) );
@@ -890,18 +1000,42 @@ class Tie {
 			}
 		}
 
+		// Another group…: by fish name, newest first within a fish.
+		$heads = array_map( 'intval', array_keys( $families ) );
+		usort(
+			$heads,
+			static function ( $a, $b ) use ( $families ) {
+				$by = strcmp( (string) ( $families[ $a ]['fish_key'] ?? Species::key( (string) $families[ $a ]['species'] ) ), (string) ( $families[ $b ]['fish_key'] ?? Species::key( (string) $families[ $b ]['species'] ) ) );
+				return 0 !== $by ? $by : $b <=> $a;
+			}
+		);
 		$others  = array();
 		$arrived = array();
-		foreach ( $families as $head => $family ) {
-			$others[ (int) $head ]  = self::family_text( $family, true );
-			$arrived[ (int) $head ] = (int) $family['arrived'];
+		$fish    = array();
+		foreach ( $heads as $head ) {
+			$family           = $families[ $head ];
+			$others[ $head ]  = self::family_text( $family, true );
+			$arrived[ $head ] = (int) $family['arrived'];
+			$fish[ $head ]    = array(
+				'fish'    => (string) ( $family['fish_key'] ?? Species::key( (string) $family['species'] ) ),
+				'product' => ! empty( $family['product_id'] ) ? (string) (int) $family['product_id'] : '',
+				'size'    => (string) Store::size_or_null( $family['size_slug'] ?? null ),
+				'label'   => (string) $family['species'] . ( null !== Store::size_or_null( $family['size_slug'] ?? null ) ? ' (' . (string) ( $family['size_label'] ?? $family['size_slug'] ) . ')' : '' ),
+			);
+		}
+
+		// Shown only when it has something to say: a line tied already, or a group that could be a line's fish.
+		$any = false;
+		foreach ( $lines as $row ) {
+			$any = $any || $row['tied'] || $row['could'];
 		}
 
 		return array(
 			'lines'   => $lines,
 			'others'  => $others,
 			'arrived' => $arrived,
-			'any'     => (bool) $lines,
+			'fish'    => $fish,
+			'any'     => $any,
 		);
 	}
 
@@ -1010,6 +1144,13 @@ class Tie {
 			/* translators: %d: lines */
 			'guardGo'              => __( 'Check in %d lines', 'fishotel-misc-plugin' ),
 			'guardGo1'             => __( 'Check in 1 line', 'fishotel-misc-plugin' ),
+			/* translators: 1: "Check in 2 lines", 2: the lines */
+			'guardNamed'           => __( '%1$s (%2$s)', 'fishotel-misc-plugin' ),
+			/* translators: 1: group id, 2: its fish, 3: line number, 4: the line's fish */
+			'tieOtherFish'         => __( '#%1$d is %2$s; line %3$d says %4$s. Tie it only if these are the line\'s fish.', 'fishotel-misc-plugin' ),
+			/* translators: 1: group id, 2: line numbers */
+			'tieDoubled'           => __( '#%1$d is ticked on lines %2$s. Untick it on all but one line.', 'fishotel-misc-plugin' ),
+			'tieUndoHistory'       => __( 'Take this tie to a fish order back? The groups leave the order again: the supplier, order ref and landed cost they had come back, and the line gets back what it had. The fish stay where they are.', 'fishotel-misc-plugin' ),
 		);
 	}
 
@@ -1028,7 +1169,14 @@ class Tie {
 	 * @return string
 	 */
 	public static function customer_text( array $settings, $requests, $batch, $origin ) {
-		$text = __( 'For customers nothing changes on the shop: stock, products, prices, orders and reservations stay as they are.', 'fishotel-misc-plugin' );
+		// Stock, products, prices and shop orders are never written. What follows the order once a group is tied —
+		// as after a check-in — is its Ready to ship day: a group without a day of its own was never ready, and
+		// from that day on it can be held and sold like a checked-in group.
+		$text  = __( 'For customers: stock, products, prices and shop orders stay as they are.', 'fishotel-misc-plugin' );
+		$text .= ' ' . ( Replay::is_date( $batch )
+			/* translators: %s: date */
+			? sprintf( __( 'Nothing already sold or held changes; a tied group without its own Ready to ship day can be held and sold from this order\'s Ready to ship day (%s), as a checked-in group would.', 'fishotel-misc-plugin' ), Dates::us( $batch ) )
+			: __( 'Nothing already sold or held changes; a tied group without its own Ready to ship day can be held and sold from this order\'s Ready to ship day once it has one, as a checked-in group would.', 'fishotel-misc-plugin' ) );
 		if ( (int) $requests > 0 ) {
 			/* translators: %d: requests */
 			$text .= ' ' . sprintf( _n( '%d customer request follows these lines (Requests): after the tie it moves on as after a check-in — to "in quarantine", and once the fish are ready to ship the customer can be told by e-mail, as the Requests settings say.', '%d customer requests follow these lines (Requests): after the tie they move on as after a check-in — to "in quarantine", and once the fish are ready to ship the customers can be told by e-mail, as the Requests settings say.', (int) $requests, 'fishotel-misc-plugin' ), (int) $requests );
@@ -1275,12 +1423,17 @@ class Tie {
 					$seen[ (int) $head ][] = (int) $line_id;
 				}
 			}
+			$said = array(); // A group ticked on two lines is refused once, not once per line.
 
 			foreach ( $ties as $line_id => $heads ) {
 				$line_id = (int) $line_id;
 				foreach ( array_values( array_unique( array_map( 'intval', (array) $heads ) ) ) as $head ) {
 					if ( count( array_unique( $seen[ $head ] ) ) > 1 ) {
-						$nos = array();
+						if ( isset( $said[ $head ] ) ) {
+							continue;
+						}
+						$said[ $head ] = true;
+						$nos           = array();
 						foreach ( array_unique( $seen[ $head ] ) as $other ) {
 							$nos[] = isset( $numbers[ $other ] ) ? (string) $numbers[ $other ] : '?';
 						}
@@ -1324,6 +1477,9 @@ class Tie {
 					}
 
 					$done = self::tie_one( $store, $order, $line, $numbers[ $line_id ], $costed[ $line_id ] ?? $line, $families[ $head ], $own, $stay_before, $base, $today, $settings );
+					if ( '' === $done['error'] ) {
+						$done['mismatch'] = self::mismatch_text( $line, $families[ $head ], $numbers[ $line_id ], self::line_product( $line, (array) $store->fish_product_names() ) );
+					}
 					if ( '' !== $done['error'] ) {
 						$out['refused'][] = $done['error'];
 						continue;
@@ -1336,7 +1492,15 @@ class Tie {
 				}
 			}
 
-			$out['message'] = self::tie_message( $out, $order );
+			// Every line that received fish has its group now: the order is "received" only by hand.
+			$all_here = (bool) $out['tied'] && ! in_array( (string) ( $order['status'] ?? '' ), array( 'received', 'closed' ), true );
+			foreach ( $lines as $line ) {
+				if ( (int) ( $line['qty_received'] ?? 0 ) > 0 && empty( $line['stay_id'] ) ) {
+					$all_here = false;
+				}
+			}
+			$out['all_here'] = $all_here;
+			$out['message']  = self::tie_message( $out, $order );
 		} finally {
 			if ( true === $lock ) {
 				$store->unlock( self::LOCK );
@@ -1383,6 +1547,7 @@ class Tie {
 				'order_ref'   => self::norm_text( $stay['order_ref'] ?? null ),
 				'landed_cost' => self::norm_money( $stay['landed_cost'] ?? null ),
 				'sale_ready'  => Replay::is_date( $stay['sale_ready_override'] ?? null ) ? (string) $stay['sale_ready_override'] : null,
+				'species'     => (string) ( $stay['species'] ?? '' ),
 			);
 		}
 		$wrote = array(
@@ -1439,6 +1604,13 @@ class Tie {
 			}
 		}
 
+		$own_days = array(); // Group id → its own Ready to ship day, for every group of the family that has one.
+		foreach ( $before as $id => $was ) {
+			if ( null !== $was['sale_ready'] ) {
+				$own_days[ (int) $id ] = (string) $was['sale_ready'];
+			}
+		}
+
 		return array(
 			'error'    => '',
 			'head'     => $head,
@@ -1449,6 +1621,7 @@ class Tie {
 			'event_id' => $entry_id,
 			'own'      => (bool) $own,
 			'own_day'  => $before[ $head ]['sale_ready'],
+			'own_days' => $own_days,
 			'arrived'  => (int) $family['arrived'],
 			'received' => (int) ( $line['qty_received'] ?? 0 ),
 			'doa'      => (int) ( $line['qty_doa'] ?? 0 ),
@@ -1463,35 +1636,29 @@ class Tie {
 	 * @return string
 	 */
 	public static function tie_message( array $out, array $order ) {
-		$text = '';
-		$tied = (array) $out['tied'];
+		$out   = array_merge( array( 'tied' => array(), 'refused' => array(), 'all_here' => false ), $out );
+		$text  = array();
+		$tied  = (array) $out['tied'];
+		$batch = Replay::is_date( $order['sale_date'] ?? null ) ? (string) $order['sale_date'] : '';
+
+		// What was refused first, each once, on a line of its own.
+		foreach ( array_values( array_unique( array_map( 'strval', (array) $out['refused'] ) ) ) as $why ) {
+			$text[] = $why;
+		}
+
 		if ( $tied ) {
+			/* translators: 1: groups, 2: fish order ref */
+			$text[] = sprintf( _n( '%1$d group tied to fish order %2$s:', '%1$d groups tied to fish order %2$s:', count( $tied ), 'fishotel-misc-plugin' ), count( $tied ), (string) $order['ref'] );
 			$by_line = array();
 			foreach ( $tied as $row ) {
 				$by_line[ $row['line'] ][] = $row;
-			}
-			$parts = array();
-			foreach ( $by_line as $rows ) {
-				$names = array();
-				foreach ( $rows as $row ) {
-					$names[] = '#' . $row['head'] . ( count( $row['members'] ) > 1 ? ' (+ ' . implode( ', ', array_map( static function ( $id ) {
-						return '#' . $id;
-					}, array_slice( $row['members'], 1 ) ) ) . ')' : '' );
-				}
+				$name   = '#' . $row['head'] . ( count( $row['members'] ) > 1 ? ' (+ ' . implode( ', ', array_map( static function ( $id ) {
+					return '#' . $id;
+				}, array_slice( $row['members'], 1 ) ) ) . ')' : '' );
 				/* translators: 1: groups, 2: line number, 3: line label */
-				$parts[] = sprintf( __( '%1$s → line %2$d (%3$s)', 'fishotel-misc-plugin' ), implode( ' and ', $names ), $rows[0]['line_no'], $rows[0]['label'] );
-			}
-			/* translators: 1: groups, 2: fish order ref, 3: the groups and lines */
-			$text = sprintf( _n( '%1$d group tied to fish order %2$s: %3$s.', '%1$d groups tied to fish order %2$s: %3$s.', count( $tied ), 'fishotel-misc-plugin' ), count( $tied ), (string) $order['ref'], implode( '; ', $parts ) );
-			$text .= ' ' . __( 'Their fish stay where they are. Each has its own Undo on the History tab (and on this page).', 'fishotel-misc-plugin' );
-			$batch = Replay::is_date( $order['sale_date'] ?? null ) ? (string) $order['sale_date'] : '';
-			foreach ( $tied as $row ) {
-				if ( null !== $row['own_day'] ) {
-					$text .= ' ' . ( '' !== $batch
-						/* translators: 1: group id, 2: its own day, 3: the order's day */
-						? sprintf( __( '#%1$d keeps its own Ready to ship day %2$s — to use this order\'s day (%3$s), open it on the Fish groups tab: Ready to ship… → Use the fish order\'s date.', 'fishotel-misc-plugin' ), $row['head'], Dates::us( $row['own_day'] ), Dates::us( $batch ) )
-						/* translators: 1: group id, 2: its own day */
-						: sprintf( __( '#%1$d keeps its own Ready to ship day %2$s — to use this order\'s day once it has one, open it on the Fish groups tab: Ready to ship… → Use the fish order\'s date.', 'fishotel-misc-plugin' ), $row['head'], Dates::us( $row['own_day'] ) ) );
+				$text[] = sprintf( __( '%1$s → line %2$d (%3$s)', 'fishotel-misc-plugin' ), $name, $row['line_no'], $row['label'] );
+				if ( '' !== (string) ( $row['mismatch'] ?? '' ) ) {
+					$text[] = '  ' . $row['mismatch'] . ' ' . __( 'If that is wrong, press its Undo on this page.', 'fishotel-misc-plugin' );
 				}
 			}
 			foreach ( $by_line as $rows ) {
@@ -1499,14 +1666,33 @@ class Tie {
 				$kind  = self::count_kind( $rows[0]['received'], $rows[0]['doa'], $total );
 				if ( 'fits' !== $kind && 'none' !== $kind && $rows[0]['own'] ) {
 					/* translators: 1: line number, 2: the count sentence */
-					$text .= ' ' . sprintf( __( 'Line %1$d: %2$s', 'fishotel-misc-plugin' ), $rows[0]['line_no'], self::count_text( $rows[0]['received'], $rows[0]['doa'], $total, count( $rows ) ) );
+					$text[] = sprintf( __( 'Line %1$d: %2$s', 'fishotel-misc-plugin' ), $rows[0]['line_no'], self::count_text( $rows[0]['received'], $rows[0]['doa'], $total, count( $rows ) ) );
 				}
 			}
+			$text[] = 1 === count( $tied )
+				? __( 'Its fish stay where they are. It has its own Undo on this page and on the History tab.', 'fishotel-misc-plugin' )
+				: __( 'Their fish stay where they are. Each has its own Undo on this page and on the History tab.', 'fishotel-misc-plugin' );
+
+			// The own Ready to ship days, said once.
+			$days = array();
+			foreach ( $tied as $row ) {
+				$own = isset( $row['own_days'] ) ? (array) $row['own_days'] : ( null !== ( $row['own_day'] ?? null ) ? array( $row['head'] => $row['own_day'] ) : array() );
+				foreach ( $own as $id => $day ) {
+					$days[] = '#' . (int) $id . ' ' . Dates::us( (string) $day );
+				}
+			}
+			if ( $days ) {
+				$text[] = '' !== $batch
+					/* translators: 1: groups and their days, 2: the order's day */
+					? sprintf( _n( 'This group keeps its own Ready to ship day: %1$s. To use this order\'s day (%2$s) instead, press "Use the fish order\'s date" on this page.', 'These groups keep their own Ready to ship day: %1$s. To use this order\'s day (%2$s) instead, press "Use the fish order\'s date" on this page.', count( $days ), 'fishotel-misc-plugin' ), implode( ', ', $days ), Dates::us( $batch ) )
+					/* translators: %s: groups and their days */
+					: sprintf( _n( 'This group keeps its own Ready to ship day: %s.', 'These groups keep their own Ready to ship day: %s.', count( $days ), 'fishotel-misc-plugin' ), implode( ', ', $days ) );
+			}
+			if ( ! empty( $out['all_here'] ) ) {
+				$text[] = __( 'Every line of this order that received fish has its group now. The order stays "ordered" until you set its status to "received" (Status, then Save).', 'fishotel-misc-plugin' );
+			}
 		}
-		if ( $out['refused'] ) {
-			$text .= ( '' !== $text ? ' ' : '' ) . implode( ' ', array_map( 'strval', (array) $out['refused'] ) );
-		}
-		return '' !== $text ? $text : __( 'Nothing was tied.', 'fishotel-misc-plugin' );
+		return $text ? implode( "\n", $text ) : __( 'Nothing was tied.', 'fishotel-misc-plugin' );
 	}
 
 	/* ============================================================== */
@@ -1543,7 +1729,21 @@ class Tie {
 			$out['error'] = __( 'Nothing to undo there.', 'fishotel-misc-plugin' );
 			return $out;
 		}
-		if ( Replay::is_undone( (array) ( $stay['events'] ?? array() ), (int) $event['id'] ) ) {
+		$events = (array) ( $stay['events'] ?? array() );
+		$undone = Replay::is_undone( $events, (int) $event['id'] );
+		$later  = self::later_tie( $events, (int) $event['id'] );
+		if ( $undone && 0 === $later ) {
+			// Marked undone, but a group of it still on its line (a stray marker): put it back all the same.
+			$still = false;
+			foreach ( $data['members'] as $id ) {
+				$now   = $store->stay( (int) $id, $today, $settings );
+				$still = $still || ( $now && (int) ( $now['order_line_id'] ?? 0 ) === (int) $data['line'] );
+			}
+			if ( ! $still ) {
+				$out['error'] = __( 'Already undone.', 'fishotel-misc-plugin' );
+				return $out;
+			}
+		} elseif ( $undone ) {
 			$out['error'] = __( 'Already undone.', 'fishotel-misc-plugin' );
 			return $out;
 		}
@@ -1555,6 +1755,17 @@ class Tie {
 		}
 
 		try {
+			if ( $later > 0 ) {
+				// The group was tied again since (an Undo whose mark could not be written): this older entry
+				// is only marked taken back; the later tie stands, with its own Undo.
+				$marker        = $store->record_event( (int) $data['head'], array_merge( $base, array( 'type' => 'note', 'qty' => null, 'note' => Replay::NOTE_UNDO . (int) $event['id'], 'event_at' => gmdate( 'Y-m-d H:i:s' ) ) ), $today, $settings );
+				$out['ok']      = (bool) $marker;
+				$out['error']   = $marker ? '' : __( 'That could not be saved. Try again.', 'fishotel-misc-plugin' );
+				/* translators: %d: the later History entry */
+				$out['message'] = $marker ? sprintf( __( 'This tie was already taken back, and the group was tied again later (History entry #%d): that later tie stands, with its own Undo. This entry is marked taken back now; nothing else changed.', 'fishotel-misc-plugin' ), $later ) : '';
+				return $out;
+			}
+
 			$line_id = (int) $data['line'];
 			$on_line = array();
 			foreach ( (array) $store->stays_for_line( $line_id, $today, $settings ) as $row ) {
@@ -1562,17 +1773,7 @@ class Tie {
 			}
 
 			// The family on the line: the groups the tie wrote, and any group split off them since.
-			$family = array();
-			foreach ( $on_line as $id => $row ) {
-				$walk = $id;
-				for ( $step = 0; $step < 50 && $walk > 0; $step++ ) {
-					if ( in_array( $walk, $data['members'], true ) ) {
-						$family[] = $id;
-						break;
-					}
-					$walk = isset( $on_line[ $walk ] ) ? Replay::split_from( (array) $on_line[ $walk ]['events'] ) : 0;
-				}
-			}
+			$family = self::family_on_line( $on_line, $data['members'] );
 
 			if ( $data['own'] ) {
 				foreach ( $on_line as $id => $row ) {
@@ -1633,6 +1834,11 @@ class Tie {
 				if ( null !== $was && null === $is ) {
 					/* translators: 1: group id, 2: date */
 					$days[] = sprintf( __( '#%1$d\'s own Ready to ship day %2$s was dropped after the tie ("Use the fish order\'s date"): without the order it now has no Ready to ship day. Undo that History entry too to get %2$s back.', 'fishotel-misc-plugin' ), $id, Dates::us( $was ) );
+				}
+				$fish = $data['before'][ (string) $id ]['species'] ?? ( $data['before'][ $id ]['species'] ?? null );
+				if ( $now && null !== $fish && '' !== (string) $fish && Species::key( (string) $fish ) !== Species::key( (string) ( $now['species'] ?? '' ) ) ) {
+					/* translators: 1: group id, 2: its fish now, 3: its fish before the tie */
+					$days[] = sprintf( __( '#%1$d is %2$s now ("Correct the fish…" after the tie); it was %3$s. The Undo does not change its fish back: correct it on the Fish groups tab if it should be %3$s again.', 'fishotel-misc-plugin' ), $id, (string) $now['species'], (string) $fish );
 				}
 			}
 

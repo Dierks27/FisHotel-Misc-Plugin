@@ -2098,14 +2098,28 @@ came on, after the fact, without moving a fish.
 **Where.** The fish order page, between the Ready to ship card and the
 order's fields: **Fish of this order that are already in tanks**
 (`views/order-tie.php`, data from `Admin_Workbook::tie_panel()`). It is
-shown when a line has received fish and no group of its own (or is tied
-already, or its own checked-in group was taken back whole). For each such
-line ("Line 1 · Test Tang · M — received 6, 1 DOA → 5 went into tanks")
-it lists the groups that **could be** its fish, each with a tick box:
+shown only when it has something to say: a line of the order is tied
+already, or a group added by hand **could be** the fish of a line that
+has received fish and no group of its own (or whose own checked-in group
+was taken back whole) — `Tie::panel()['any']`. An ordinary order waiting
+for its check-in, with no such group anywhere, shows no panel. For each
+such line ("Line 1 · Test Tang · M — received 6, 1 DOA → 5 alive on
+arrival") it lists the groups that **could be** its fish, each with a
+tick box:
 "#45 · 3 in Tank 121 + 2 split off into Tank 122 · received 12-01-26 ·
 added as already here". A group and every group split off it are one
 choice (they are tied together). **Another group…** lists every group
-added by hand that is on no order, when the guess is wrong. Under the
+added by hand that is on no order, by fish name (newest first within a
+fish), when the guess is wrong; a line with no likely group mentions it
+only when that list is not empty. A group picked there that holds another
+fish or size than the line gets the same sentence as a listed one ("#40
+is Test Anthias (M); line 6 says Test Mandarin (M). Tie it only if these
+are the line's fish."), under its row and in the question
+(`Tie::mismatch_text()`, the page's `tieSameFish()`), and the tie's
+answer says it again with "If that is wrong, press its Undo on this
+page.". A group ticked on two lines is refused by the page before the
+question ("#30 is ticked on lines 7, 10. Untick it on all but one
+line.", `tieDoubles()`) and by the server once. Under the
 ticks one sentence counts: "5 fish in the ticked group — this line
 received 6 (1 DOA). That fits." / "… more than the 6 this line
 received …" / "… 3 more may stand in another group …" / "2 groups for
@@ -2130,7 +2144,15 @@ first, then one question lists every tie and its count).
 - ticked by itself only when it is the line's ONLY likely group, likely
   for no other line, and holds no more fish than the line received.
   Every other group says why it is not ticked ("size L here, the line is
-  M", "Received day unknown").
+  M", "Received day unknown", "it holds 5 fish, more than the 3 this
+  line received", "its tie to this order was taken back (Undo): tick it
+  again only if that was a mistake" — `Store::hand_stays()` gives each
+  group `untied`, `Tie::untied_orders()`).
+- Stock added with *Add fish already here* and an unknown Received day
+  counts as made on the day it was typed in, so around the time the
+  tanks were first filled in it *could be* the fish of every order of
+  that fish placed before that day: expect to tick "these are different
+  fish" on such orders.
 
 **Said before the tie**, per group: its own Ready to ship day stays (the
 order's day will not apply to it) or the order's day becomes its day;
@@ -2138,9 +2160,13 @@ another fish or size than the line ("#60 is Test Goby (S); line 7 says
 Test Goby (M) … "Correct the fish…" on the line will reach this group
 too"); a Received day unknown (the tie does not set it: Fish groups tab,
 Edit → Received); its supplier becomes the order's; fish shipped out of
-it stay shipped. And for the whole panel, what customers may see change
-(`Tie::customer_text()`): nothing on the shop (stock, products, prices,
-orders, reservations); the customer requests that follow these lines
+it stay shipped; a split-off's own Ready to ship day ("#46 (split off)
+keeps its own Ready to ship day 12-16-26."). And for the whole panel,
+what customers may see change (`Tie::customer_text()`): stock, products,
+prices and shop orders stay as they are; nothing already sold or held
+changes, but a tied group without its own Ready to ship day can be held
+and sold from the order's Ready to ship day, as a checked-in group would
+(it was never ready before: it had no day); the customer requests that follow these lines
 move on as after a check-in — to "in quarantine", and once the fish are
 ready to ship the customer can be told by e-mail as the Requests
 settings say; with Settings → real quarantine dates on, a tied group
@@ -2176,6 +2202,20 @@ any product, stock, price, option or shop order. The typed DOA is not
 written as a loss: those fish never reached a tank, and the shop's stock
 is not lowered.
 
+**The answer**, one line each (`Tie::tie_message()`; the notice keeps
+its lines): the refusals first, each once; "2 groups tied to fish order
+2026-3:", one line per tie ("#45 (+ #46) → line 1 (Test Tang · M)"), a
+count that does not fit, "Their fish stay where they are. Each has its
+own Undo on this page and on the History tab." (one group: "Its fish …
+It has …"), the own Ready to ship days once ("These groups keep their
+own Ready to ship day: #45 12-05-26, #51 12-08-26. To use this order's
+day (12-15-26) instead, press "Use the fish order's date" on this
+page."), and, when every line that received fish now has its group and
+the order is still "ordered", "… The order stays "ordered" until you set
+its status to "received" (Status, then Save)." The page shows it once:
+a reply whose words are kept for the reloaded page (`flashed`) is not
+alerted too (`replyAlert()`).
+
 **Refused, in words:** a group ticked on two lines; a group already on
 an order ("Group #45 is already tied to fish order 2026-3. Undo that
 first …"); a split-off on its own (tick its group); a group from a fish
@@ -2194,10 +2234,16 @@ typed DOA) — so "the dead one was left in the bag" and "all were put in,
 one logged dead on arrival" both read DOA 1. The order's Ready to ship
 day applies through the line (the batch join), unless the group has its
 own day — it keeps it, the message says so, and the panel offers **Use
-the fish order's date (12-20-26)** (the Fish groups tab's own act). The
-*Fish already here* card counts tied groups apart ("2 groups (11 fish)
-added by hand are tied to their fish orders now and counted with those
-orders, not here.").
+the fish order's date (12-20-26)** for the group and for each split-off
+with a day of its own (the Fish groups tab's own act; its answer, with
+the Coming Soon reminder, is shown before the reload). A tied line names
+every group of it ("Line 3 is tied to #26 (Tank 121, 3 alive) + #27
+split off (Tank 122, 2 alive) since 12-12-26.", `Tie::family_on_line()`)
+and the day it follows ("It follows this order's Ready to ship day
+12-15-26."). The *Fish already here* card counts tied groups apart ("2
+groups (11 fish) added as already here are tied to their fish orders now
+and counted with those orders, not here." — the words the panel uses for
+that source).
 
 **The Undo** (`Tie::undo()`, the History tab's Undo of the entry —
 `Admin::stay_undo()` sends a tie there — or Undo on the panel): every
@@ -2209,21 +2255,32 @@ group and tank back; then the usual "undo of #<id>" entry. Refused while
 it is the line's own tie and another tie on the line stands ("Group #46
 is tied to this line too. Undo that tie first …"). Safe to press twice:
 a group no longer on the line is left alone, and when the History could
-not mark the entry undone the next press only marks it. An own Ready to
-ship day dropped after the tie is named ("… was dropped after the tie
-… Undo that History entry too to get 12-18-26 back."). The phone's Undo
-never takes a tie back. A tie is in force only while its entry is the
-group's latest tie, not undone, and the group still stands on its line
-(`Tie::active_tie()`); only real tie entries count (`Tie::decode()`
-checks the JSON), and a note typed on the phone or the Fish groups tab
-that starts like one gets a space in front (`Tie::typed_note()`).
+not mark the entry undone the next press only marks it; an entry marked
+undone whose group still stands on its line (a stray marker) is put back
+all the same; an OLD entry whose group was tied again since only gets
+its marker ("… that later tie stands, with its own Undo.",
+`Tie::later_tie()`). A part that could not be put back is said and the
+entry is not marked (its Undo stays offered). An own Ready to ship day
+dropped after the tie is named ("… was dropped after the tie … Undo
+that History entry too to get 12-18-26 back."), and so is a fish
+corrected since ("#45 is Test Blenny now ("Correct the fish…" after the
+tie); it was Test Tang. The Undo does not change its fish back …"). The
+History tags the undo "Tie taken back", and its Undo of a tie asks the
+tie's own question. The phone's Undo never takes a tie back. A tie is in
+force only while its entry is the group's latest tie, not undone, and
+the group still stands on its line (`Tie::active_tie()`); only real tie
+entries count (`Tie::decode()` checks the JSON), and a note typed on the
+phone or the Fish groups tab that starts like one — or like an undo
+marker, "undo of #…" — gets a space in front (`Tie::typed_note()`).
 
 **The guard on Check in.** When lines of the order could be fish already
 in tanks (the panel's *could be* test, `Tie::looks_here()`), **Check in
 received fish** first shows a box under the toolbar: "Wait — some fish of
-this order look like they are already in tanks, added by hand:" with each
-line and its groups, a tick "these are different fish — check them in
-too" per line, and **Check in N lines** / **Go to the panel** / Cancel.
+this order look like fish already put in tanks by hand:" with each line
+and its groups, a tick "these are different fish — check them in too"
+per line, and **Check in 1 line (line 6 Test Mandarin)** — the lines it
+would check in, named up to three (`guardGoText()`) — / **Go to the
+panel** / Cancel.
 The server holds them back too (`Admin_Workbook::checkin_request()`,
 `Orders::check_in()` `$opts['skip_line_ids']` → `held`): "2 lines not
 checked in: their fish look like groups already in tanks (line 1 → #45;

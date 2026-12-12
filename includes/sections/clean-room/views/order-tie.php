@@ -25,13 +25,13 @@ if ( 'guard' === $fh_tie_part ) :
 		return;
 	}
 	?>
-	<div class="fishotel-misc-notice fishotel-misc-notice--warning fh-cr-guard" id="fh-cr-guard" hidden>
-		<p><strong><?php esc_html_e( 'Wait — some fish of this order look like they are already in tanks, added by hand:', 'fishotel-misc-plugin' ); ?></strong></p>
+	<div class="fishotel-misc-notice fishotel-misc-notice--warning fh-cr-guard" id="fh-cr-guard" data-free="<?php echo esc_attr( (string) wp_json_encode( array_values( (array) ( $tie['free'] ?? array() ) ) ) ); ?>" hidden>
+		<p><strong><?php esc_html_e( 'Wait — some fish of this order look like fish already put in tanks by hand:', 'fishotel-misc-plugin' ); ?></strong></p>
 		<ul class="fh-cr-guard__lines">
 			<?php foreach ( $tie['guard'] as $fh_g ) : ?>
 				<li>
 					<?php echo esc_html( $fh_g['text'] ); ?><br>
-					<label><input type="checkbox" class="fh-cr-guard-different" value="<?php echo esc_attr( (int) $fh_g['line'] ); ?>"> <?php esc_html_e( 'these are different fish — check them in too', 'fishotel-misc-plugin' ); ?></label>
+					<label><input type="checkbox" class="fh-cr-guard-different" value="<?php echo esc_attr( (int) $fh_g['line'] ); ?>" data-name="<?php echo esc_attr( (string) ( $fh_g['name'] ?? '' ) ); ?>"> <?php esc_html_e( 'these are different fish — check them in too', 'fishotel-misc-plugin' ); ?></label>
 				</li>
 			<?php endforeach; ?>
 		</ul>
@@ -68,42 +68,73 @@ $fh_batch = Replay::is_date( $order['sale_date'] ?? null ) ? (string) $order['sa
 	<p class="fh-cr-tie__customers"><?php echo esc_html( (string) ( $fh_tp['customer'] ?? '' ) ); ?></p>
 
 	<?php foreach ( $fh_tp['lines'] as $fh_tl ) : ?>
-		<div class="fh-cr-tie__line" data-line="<?php echo esc_attr( $fh_tl['id'] ); ?>" data-no="<?php echo esc_attr( $fh_tl['no'] ); ?>" data-received="<?php echo esc_attr( $fh_tl['received'] ); ?>" data-doa="<?php echo esc_attr( $fh_tl['doa'] ); ?>">
+		<div class="fh-cr-tie__line" data-line="<?php echo esc_attr( $fh_tl['id'] ); ?>" data-no="<?php echo esc_attr( $fh_tl['no'] ); ?>" data-received="<?php echo esc_attr( $fh_tl['received'] ); ?>" data-doa="<?php echo esc_attr( $fh_tl['doa'] ); ?>" data-fish="<?php echo esc_attr( (string) ( $fh_tl['fish'] ?? '' ) ); ?>" data-product="<?php echo esc_attr( (string) ( $fh_tl['product'] ?? '' ) ); ?>" data-size="<?php echo esc_attr( (string) ( $fh_tl['size'] ?? '' ) ); ?>" data-says="<?php echo esc_attr( (string) ( $fh_tl['says'] ?? '' ) ); ?>">
 			<h3 class="fh-cr-tie__head">
 				<?php
-				/* translators: 1: line number, 2: fish, 3: received, 4: DOA, 5: went into tanks */
-				echo esc_html( sprintf( __( 'Line %1$d · %2$s — received %3$d, %4$d DOA → %5$d went into tanks', 'fishotel-misc-plugin' ), $fh_tl['no'], $fh_tl['label'], $fh_tl['received'], $fh_tl['doa'], $fh_tl['went_in'] ) );
+				/* translators: 1: line number, 2: fish, 3: received, 4: DOA, 5: alive on arrival */
+				echo esc_html( sprintf( __( 'Line %1$d · %2$s — received %3$d, %4$d DOA → %5$d alive on arrival', 'fishotel-misc-plugin' ), $fh_tl['no'], $fh_tl['label'], $fh_tl['received'], $fh_tl['doa'], $fh_tl['went_in'] ) );
 				?>
 			</h3>
 			<?php foreach ( (array) ( $fh_tp['tied'][ $fh_tl['id'] ] ?? array() ) as $fh_tt ) : ?>
-				<p class="fh-cr-tie__tied">
-					<?php
-					echo esc_html(
-						null !== $fh_tt['tank']
-							/* translators: 1: line number, 2: group id, 3: tank number, 4: fish alive, 5: date */
-							? sprintf( __( 'Line %1$d is tied to #%2$d (Tank %3$d, %4$d alive) since %5$s.', 'fishotel-misc-plugin' ), $fh_tl['no'], $fh_tt['head'], (int) $fh_tt['tank'], $fh_tt['live'], Dates::us( $fh_tt['when'] ) )
-							/* translators: 1: line number, 2: group id, 3: date */
-							: sprintf( __( 'Line %1$d is tied to #%2$d (closed) since %3$s.', 'fishotel-misc-plugin' ), $fh_tl['no'], $fh_tt['head'], Dates::us( $fh_tt['when'] ) )
-					);
-					?>
-					<button type="button" class="button button-small fh-cr-tie-undo" data-stay="<?php echo esc_attr( $fh_tt['stay'] ); ?>" data-event="<?php echo esc_attr( $fh_tt['event'] ); ?>"><?php esc_html_e( 'Undo', 'fishotel-misc-plugin' ); ?></button>
-					<?php if ( Replay::is_date( $fh_tt['own_day'] ) ) : ?>
-						<br><span class="fh-cr-sub fh-cr-sub--inline">
-							<?php
-							/* translators: %s: date */
-							echo esc_html( sprintf( __( 'It keeps its own Ready to ship day %s.', 'fishotel-misc-plugin' ), Dates::us( (string) $fh_tt['own_day'] ) ) );
-							?>
-						</span>
-						<?php if ( '' !== $fh_batch ) : ?>
-							<button type="button" class="button-link fh-cr-tie-batch" data-stay="<?php echo esc_attr( $fh_tt['stay'] ); ?>">
+				<?php
+				$fh_tg = isset( $fh_tt['groups'] ) && $fh_tt['groups'] ? $fh_tt['groups'] : array(
+					array(
+						'id'      => $fh_tt['head'],
+						'head'    => true,
+						'tank'    => $fh_tt['tank'],
+						'live'    => $fh_tt['live'],
+						'own_day' => Replay::is_date( $fh_tt['own_day'] ) ? (string) $fh_tt['own_day'] : null,
+					),
+				);
+				$fh_tw = array();
+				foreach ( $fh_tg as $fh_g ) {
+					$fh_where = null !== $fh_g['tank']
+						/* translators: 1: tank number, 2: fish alive */
+						? sprintf( __( 'Tank %1$d, %2$d alive', 'fishotel-misc-plugin' ), (int) $fh_g['tank'], (int) $fh_g['live'] )
+						: __( 'closed', 'fishotel-misc-plugin' );
+					/* translators: 1: group id, 2: where */
+					$fh_tw[] = $fh_g['head'] ? sprintf( __( '#%1$d (%2$s)', 'fishotel-misc-plugin' ), (int) $fh_g['id'], $fh_where ) : sprintf( __( '+ #%1$d split off (%2$s)', 'fishotel-misc-plugin' ), (int) $fh_g['id'], $fh_where );
+				}
+				?>
+				<div class="fh-cr-tie__tied">
+					<p>
+						<?php
+						/* translators: 1: line number, 2: the groups, 3: date */
+						echo esc_html( sprintf( __( 'Line %1$d is tied to %2$s since %3$s.', 'fishotel-misc-plugin' ), $fh_tl['no'], implode( ' ', $fh_tw ), Dates::us( $fh_tt['when'] ) ) );
+						?>
+						<button type="button" class="button button-small fh-cr-tie-undo" data-stay="<?php echo esc_attr( $fh_tt['stay'] ); ?>" data-event="<?php echo esc_attr( $fh_tt['event'] ); ?>"><?php esc_html_e( 'Undo', 'fishotel-misc-plugin' ); ?></button>
+					</p>
+					<?php foreach ( $fh_tg as $fh_g ) : ?>
+						<?php if ( null !== $fh_g['own_day'] ) : ?>
+							<p class="fh-cr-sub">
+								<?php
+								echo esc_html(
+									$fh_g['head']
+										/* translators: %s: date */
+										? sprintf( __( 'It keeps its own Ready to ship day %s.', 'fishotel-misc-plugin' ), Dates::us( (string) $fh_g['own_day'] ) )
+										/* translators: 1: group id, 2: date */
+										: sprintf( __( '#%1$d keeps its own Ready to ship day %2$s.', 'fishotel-misc-plugin' ), (int) $fh_g['id'], Dates::us( (string) $fh_g['own_day'] ) )
+								);
+								?>
+								<?php if ( '' !== $fh_batch ) : ?>
+									<button type="button" class="button-link fh-cr-tie-batch" data-stay="<?php echo esc_attr( $fh_g['id'] ); ?>">
+										<?php
+										/* translators: %s: date */
+										echo esc_html( sprintf( __( 'Use the fish order\'s date (%s)', 'fishotel-misc-plugin' ), Dates::us( $fh_batch ) ) );
+										?>
+									</button>
+								<?php endif; ?>
+							</p>
+						<?php elseif ( $fh_g['head'] && '' !== $fh_batch ) : ?>
+							<p class="fh-cr-sub">
 								<?php
 								/* translators: %s: date */
-								echo esc_html( sprintf( __( 'Use the fish order\'s date (%s)', 'fishotel-misc-plugin' ), Dates::us( $fh_batch ) ) );
+								echo esc_html( sprintf( __( 'It follows this order\'s Ready to ship day %s.', 'fishotel-misc-plugin' ), Dates::us( $fh_batch ) ) );
 								?>
-							</button>
+							</p>
 						<?php endif; ?>
-					<?php endif; ?>
-				</p>
+					<?php endforeach; ?>
+				</div>
 			<?php endforeach; ?>
 			<ul class="fh-cr-tie__groups">
 				<?php foreach ( $fh_tl['could'] as $fh_tc ) : ?>
@@ -130,7 +161,8 @@ $fh_batch = Replay::is_date( $order['sale_date'] ?? null ) ? (string) $order['sa
 				<select class="fh-cr-input fh-cr-tie-other" id="fh-cr-tie-other-<?php echo esc_attr( $fh_tl['id'] ); ?>" data-line="<?php echo esc_attr( $fh_tl['id'] ); ?>">
 					<option value=""><?php esc_html_e( 'Another group…', 'fishotel-misc-plugin' ); ?></option>
 					<?php foreach ( $fh_tp['others'] as $fh_head => $fh_text ) : ?>
-						<option value="<?php echo esc_attr( (int) $fh_head ); ?>" data-arrived="<?php echo esc_attr( (int) ( $fh_tp['arrived'][ $fh_head ] ?? 0 ) ); ?>"><?php echo esc_html( $fh_text ); ?></option>
+						<?php $fh_of = (array) ( $fh_tp['fish'][ $fh_head ] ?? array() ); ?>
+						<option value="<?php echo esc_attr( (int) $fh_head ); ?>" data-arrived="<?php echo esc_attr( (int) ( $fh_tp['arrived'][ $fh_head ] ?? 0 ) ); ?>" data-fish="<?php echo esc_attr( (string) ( $fh_of['fish'] ?? '' ) ); ?>" data-product="<?php echo esc_attr( (string) ( $fh_of['product'] ?? '' ) ); ?>" data-size="<?php echo esc_attr( (string) ( $fh_of['size'] ?? '' ) ); ?>" data-label="<?php echo esc_attr( (string) ( $fh_of['label'] ?? '' ) ); ?>"><?php echo esc_html( $fh_text ); ?></option>
 					<?php endforeach; ?>
 				</select>
 			<?php endif; ?>

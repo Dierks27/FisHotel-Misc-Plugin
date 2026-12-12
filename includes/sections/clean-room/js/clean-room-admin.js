@@ -880,7 +880,97 @@
 		return lead + fmt(w['fits' + one], t, r, d);
 	}
 
+	/**
+	 * Whether a group picked with "Another group…" holds a line's fish (pure;
+	 * Tie::mismatch_text()'s test): the same product, or the same name (one
+	 * of the line's names); a size differs only when both have one.
+	 *
+	 * @param {Object} line  fish ('a|b' name keys), product, size.
+	 * @param {Object} group fish (name key), product, size.
+	 * @return {{fish: boolean, size: boolean}}
+	 */
+	function tieSameFish(line, group) {
+		var l = line || {};
+		var g = group || {};
+		var keys = String(l.fish || '').split('|').filter(function (k) { return k !== ''; });
+		var lp = String(l.product || '');
+		var gp = String(g.product || '');
+		var fish = (lp !== '' && lp === gp) || (String(g.fish || '') !== '' && keys.indexOf(String(g.fish)) !== -1);
+		var ls = String(l.size || '');
+		var gs = String(g.size || '');
+		return { fish: fish, size: ls === '' || gs === '' || ls === gs };
+	}
+
+	/**
+	 * The groups ticked on more than one line (pure): the page refuses them
+	 * before its question, as the server does.
+	 *
+	 * @param {Object} ties Line id → [{head}].
+	 * @return {Array<{head: number, lines: string[]}>}
+	 */
+	function tieDoubles(ties) {
+		var lines = {};
+		var order = [];
+		Object.keys(ties || {}).forEach(function (line) {
+			(ties[line] || []).forEach(function (t) {
+				var head = parseInt(t.head, 10) || 0;
+				if (!lines[head]) {
+					lines[head] = [];
+					order.push(head);
+				}
+				if (lines[head].indexOf(String(line)) === -1) {
+					lines[head].push(String(line));
+				}
+			});
+		});
+		var out = [];
+		order.forEach(function (head) {
+			if (lines[head].length > 1) {
+				out.push({ head: head, lines: lines[head] });
+			}
+		});
+		return out;
+	}
+
+	/**
+	 * The guard's button: how many lines it checks in, and which (up to
+	 * three), pure.
+	 *
+	 * @param {string[]} names The lines it would check in ("line 6 Test Mandarin").
+	 * @param {Object}   w     guardNone, guardGo, guardGo1, guardNamed.
+	 * @return {string}
+	 */
+	function guardGoText(names, w) {
+		var list = names || [];
+		var words = w || {};
+		if (!list.length) {
+			return String(words.guardNone || 'Nothing else to check in');
+		}
+		var count = list.length === 1 ? String(words.guardGo1 || 'Check in 1 line') : fmt(words.guardGo || 'Check in %d lines', list.length);
+		return list.length <= 3 ? fmt(words.guardNamed || '%1$s (%2$s)', count, list.join('; ')) : count;
+	}
+
+	/**
+	 * What to alert after a reply before the page reloads (pure): nothing
+	 * when the server keeps the words for the reloaded page (flashed).
+	 *
+	 * @param {Object} data     The reply's data.
+	 * @param {string} fallback Words when the reply has none.
+	 * @return {string}
+	 */
+	function replyAlert(data, fallback) {
+		var d = data || {};
+		if (d.flashed) {
+			return '';
+		}
+		return String(d.message || fallback || '');
+	}
+
 	var api = {
+		tieSameFish: tieSameFish,
+		tieDoubles: tieDoubles,
+		guardGoText: guardGoText,
+		replyAlert: replyAlert,
 		checkinDay: checkinDay,
 		checkinConfirm: checkinConfirm,
 		tieKind: tieKind,
@@ -1552,7 +1642,8 @@
 		$(document).on('click', '.fh-cr-undo', function () {
 			var $row = $(this).closest('tr');
 			var $status = $('.fh-cr-status').first();
-			if (!root.confirm(i18n.confirmUndo || 'Undo this event?')) {
+			var ask = 'tie' === String($(this).attr('data-confirm') || '') ? i18n.tieUndoHistory : '';
+			if (!root.confirm(ask || i18n.confirmUndo || 'Undo this event?')) {
 				return;
 			}
 			$(this).prop('disabled', true);
@@ -1977,10 +2068,16 @@
 			var $guard = $order.find('#fh-cr-guard');
 			function guardButton() {
 				var $btn = $guard.find('.fh-cr-guard-go');
-				var all = parseInt($order.find('.fh-cr-checkin').data('lines'), 10) || 0;
-				var held = $guard.find('.fh-cr-guard-different').length;
-				var n = Math.max(0, all - held) + $guard.find('.fh-cr-guard-different:checked').length;
-				$btn.text(n > 0 ? (n === 1 ? (i18n.guardGo1 || 'Check in 1 line') : fmt(i18n.guardGo || 'Check in %d lines', n)) : (i18n.guardNone || 'Nothing else to check in')).prop('disabled', n === 0);
+				var names = [];
+				try {
+					names = JSON.parse(String($guard.attr('data-free') || '[]')) || [];
+				} catch (e) {
+					names = [];
+				}
+				$guard.find('.fh-cr-guard-different:checked').each(function () {
+					names.push(String($(this).data('name') || ''));
+				});
+				$btn.text(guardGoText(names, i18n)).prop('disabled', names.length === 0);
 			}
 			$order.on('change', '.fh-cr-guard-different', guardButton);
 			$order.on('click', '.fh-cr-guard-cancel', function () {
@@ -2028,7 +2125,10 @@
 								$btn.prop('disabled', false);
 								return;
 							}
-							root.alert(res.data.message || (i18n.saved || 'Saved.'));
+							var said = replyAlert(res.data, i18n.saved || 'Saved.');
+							if (said) {
+								root.alert(said);
+							}
 							root.location.reload();
 						})
 						.fail(function (res) {
@@ -2046,7 +2146,7 @@
 				var ties = {};
 				$tie.find('.fh-cr-tie-tick:checked').each(function () {
 					var line = String($(this).data('line'));
-					(ties[line] = ties[line] || []).push({ head: parseInt($(this).data('head'), 10) || 0, arrived: parseInt($(this).data('arrived'), 10) || 0 });
+					(ties[line] = ties[line] || []).push({ head: parseInt($(this).data('head'), 10) || 0, arrived: parseInt($(this).data('arrived'), 10) || 0, warn: String($(this).attr('data-warn') || '') });
 				});
 				return ties;
 			}
@@ -2083,6 +2183,16 @@
 					var $li = $('<li/>');
 					var $box = $('<input type="checkbox" class="fh-cr-tie-tick" checked>').attr({ 'data-line': $line.data('line'), 'data-head': head, 'data-arrived': $opt.data('arrived') || 0 });
 					$li.append($('<label/>').append($box).append(root.document.createTextNode(' ' + $opt.text())));
+					// Another fish or size than the line says: said under the row, and again in the question.
+					var same = tieSameFish(
+						{ fish: String($line.attr('data-fish') || ''), product: String($line.attr('data-product') || ''), size: String($line.attr('data-size') || '') },
+						{ fish: String($opt.attr('data-fish') || ''), product: String($opt.attr('data-product') || ''), size: String($opt.attr('data-size') || '') }
+					);
+					if (!same.fish || !same.size) {
+						var warn = fmt(i18n.tieOtherFish || '#%1$d is %2$s; line %3$d says %4$s.', parseInt(head, 10) || 0, String($opt.attr('data-label') || ''), parseInt($line.data('no'), 10) || 0, String($line.attr('data-says') || ''));
+						$box.attr('data-warn', warn);
+						$li.append($('<ul class="fh-cr-tie__warn"/>').append($('<li/>').text(warn)));
+					}
 					$line.find('.fh-cr-tie__groups').append($li);
 				}
 				$select.val('');
@@ -2092,12 +2202,23 @@
 				var ties = tieTicks();
 				var count = 0;
 				var lines = [];
+				// A group ticked on two lines: refused here, before the question (the server refuses it too).
+				var doubles = tieDoubles(ties);
+				if (doubles.length) {
+					notice('fishotel-misc-notice--warning', doubles.map(function (d) {
+						return fmt(i18n.tieDoubled || '#%1$d is ticked on lines %2$s.', d.head, d.lines.map(function (line) {
+							return String($tie.find('.fh-cr-tie__line[data-line="' + line + '"]').data('no') || line);
+						}).join(', '));
+					}).join(' '));
+					return;
+				}
 				Object.keys(ties).forEach(function (line) {
 					var $line = $tie.find('.fh-cr-tie__line[data-line="' + line + '"]');
 					var total = 0;
 					ties[line].forEach(function (t) { total += t.arrived; });
 					count += ties[line].length;
-					lines.push(ties[line].map(function (t) { return '#' + t.head; }).join(', ') + ' → ' + ($line.find('.fh-cr-tie__head').text() || '').replace(/\s+/g, ' ').trim() + '\n  ' + tieCount($line.data('received'), $line.data('doa'), total, ties[line].length, i18n.tieCount || {}));
+					var warns = ties[line].filter(function (t) { return t.warn; }).map(function (t) { return '\n  ' + t.warn; }).join('');
+					lines.push(ties[line].map(function (t) { return '#' + t.head; }).join(', ') + ' → ' + ($line.find('.fh-cr-tie__head').text() || '').replace(/\s+/g, ' ').trim() + '\n  ' + tieCount($line.data('received'), $line.data('doa'), total, ties[line].length, i18n.tieCount || {}) + warns);
 				});
 				if (!count) {
 					notice('fishotel-misc-notice--warning', i18n.tieNothing || 'Tick a group first.');
@@ -2121,7 +2242,10 @@
 								$btn.prop('disabled', false);
 								return;
 							}
-							root.alert(res.data.message || (i18n.saved || 'Saved.'));
+							var said = replyAlert(res.data, i18n.saved || 'Saved.');
+							if (said) {
+								root.alert(said); // A tie that tied nothing: its refusals (a tie that tied is said on the reloaded page).
+							}
 							root.location.reload();
 						})
 						.fail(function (res) {
@@ -2144,7 +2268,10 @@
 							$btn.prop('disabled', false);
 							return;
 						}
-						root.alert((res.data && res.data.message) || (i18n.saved || 'Saved.'));
+						var said = replyAlert(res.data, i18n.saved || 'Saved.');
+						if (said) {
+							root.alert(said);
+						}
 						root.location.reload();
 					})
 					.fail(function (res) {
@@ -2161,6 +2288,10 @@
 							fail(res);
 							$btn.prop('disabled', false);
 							return;
+						}
+						var said = replyAlert(res.data, '');
+						if (said) {
+							root.alert(said); // What changed, and the Coming Soon reminder when there is one.
 						}
 						root.location.reload();
 					})

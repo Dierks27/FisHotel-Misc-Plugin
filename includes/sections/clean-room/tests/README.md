@@ -440,7 +440,18 @@ system temp directory (`FH_TEST_TMP` overrides).
   of class-tie.php); the History words and the "Fish already here" card;
   a correction of the line reaching a tied group; the AJAX op; the order
   page as drawn (the panel, no field names, the guard box, the tied line
-  and its Undo).
+  and its Undo). Section 12 holds what the review and the walk found,
+  each written to fail first: no panel on an order with nothing to tie;
+  a typed or stray "undo of #…"; an old entry whose group was tied again;
+  a tie whose History entry cannot be written; the line's tank where
+  most fish stand and a typed tank given back; a put-back that failed is
+  not marked; the likely window, the count rule (and its reason), a
+  family closed before the order; the customer sentence; a group of
+  another fish picked by hand; a refusal said once and first; one line
+  per tie; split-offs and the day a tied group follows on the page; the
+  History tag; a group untied from this order not ticked again; Another
+  group… by fish name; the guard's names; "received" by hand; a flashed
+  answer not alerted; a fish corrected before the Undo.
 - **orders-test.php** — on the fake store: the header and lines from a
   form (typed, defaulted, empty species dropped); create with the next
   "YYYY-N" ref, a duplicate ref refused; save lines (upsert by id,

@@ -1695,6 +1695,7 @@ class Store {
 			$own                     = $events[ (int) $stay['id'] ] ?? array();
 			$out[ $i ]['figures']    = Orders::figures_from_events( $own );
 			$out[ $i ]['split_from'] = Replay::split_from( $own );
+			$out[ $i ]['untied']     = Tie::untied_orders( $own ); // Orders its ties were taken back from.
 		}
 
 		return $out;

@@ -2872,3 +2872,12 @@ body.fh-dark-admin .fh-cr-metabox .fh-cr-pastdue {
 .fh-cr-guard__actions .button {
 	margin-right: 6px;
 }
+
+/* A notice of several lines (a tie's answer: one line per group) keeps its lines. */
+.fh-cr-flash {
+	white-space: pre-line;
+}
+
+.fh-cr-tie__tied p {
+	margin: 4px 0;
+}

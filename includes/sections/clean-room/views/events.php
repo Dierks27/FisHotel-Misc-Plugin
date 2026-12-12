@@ -63,7 +63,7 @@ $tab = 'events';
 								<td><?php echo esc_html( '' !== $fh_event['actor_name'] ? $fh_event['actor_name'] : '—' ); ?> <span class="fh-cr-sub"><?php echo esc_html( Admin::event_source_label( (string) $fh_event['source'] ) ); // "by hand", "from a fish order", "on the phone" … ?></span></td>
 								<td class="fh-cr-row__actions">
 									<?php if ( $fh_can_undo ) : ?>
-										<button type="button" class="button button-small fh-cr-undo"><?php esc_html_e( 'Undo', 'fishotel-misc-plugin' ); ?></button>
+										<button type="button" class="button button-small fh-cr-undo"<?php echo Tie::is_note( $fh_event['note'] ?? '' ) ? ' data-confirm="tie"' : ''; // A tie asks its own question (tieUndoHistory). ?>><?php esc_html_e( 'Undo', 'fishotel-misc-plugin' ); ?></button>
 									<?php elseif ( in_array( (int) $fh_event['id'], $undone, true ) ) : ?>
 										<span class="fh-cr-sub"><?php esc_html_e( 'undone', 'fishotel-misc-plugin' ); ?></span>
 									<?php endif; ?>

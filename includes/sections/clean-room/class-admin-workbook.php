@@ -1325,12 +1325,13 @@ class Admin_Workbook {
 			return array( 'error' => $out['error'] );
 		}
 		if ( $out['tied'] ) {
-			self::flash( $out['message'], true ); // The page reloads: the words stay on it.
+			self::flash( $out['message'], true ); // The page reloads: the words stay on it (and are not alerted too).
 		}
 		return array(
 			'message' => $out['message'],
 			'tied'    => count( $out['tied'] ),
 			'refused' => $out['refused'],
+			'flashed' => (bool) $out['tied'],
 		);
 	}
 
@@ -1353,6 +1354,7 @@ class Admin_Workbook {
 			'panel' => array(),
 			'looks' => array(),
 			'guard' => array(),
+			'free'  => array(),
 		);
 		$asks = false;
 		foreach ( (array) ( $order['lines'] ?? array() ) as $i => $line ) {
@@ -1382,11 +1384,29 @@ class Admin_Workbook {
 			if ( empty( $line['tied'] ) ) {
 				continue;
 			}
+			$on_line = array();
 			foreach ( (array) $store->stays_for_line( (int) $line['id'], $today, $settings ) as $row ) {
 				$stay = $store->stay( (int) $row['id'], $today, $settings );
-				$tie  = $stay ? Tie::active_tie( (array) $stay['events'], $stay['order_line_id'] ) : null;
+				if ( $stay ) {
+					$on_line[ (int) $stay['id'] ] = $stay;
+				}
+			}
+			foreach ( $on_line as $stay ) {
+				$tie = Tie::active_tie( (array) $stay['events'], $stay['order_line_id'] );
 				if ( ! $tie ) {
 					continue;
+				}
+				// Every group of the family on the line — split-offs too — with its tank and its own day.
+				$groups = array();
+				foreach ( Tie::family_on_line( $on_line, $tie['data']['members'] ) as $id ) {
+					$member   = $on_line[ $id ];
+					$groups[] = array(
+						'id'      => (int) $id,
+						'head'    => (int) $id === (int) $stay['id'],
+						'tank'    => 'closed' !== (string) ( $member['stored_status'] ?? ( $member['status'] ?? '' ) ) ? $member['tank_number'] : null,
+						'live'    => (int) $member['qty_live'],
+						'own_day' => Replay::is_date( $member['sale_ready_override'] ?? null ) ? (string) $member['sale_ready_override'] : null,
+					);
 				}
 				$tied[ (int) $line['id'] ][] = array(
 					'head'     => (int) $stay['id'],
@@ -1397,6 +1417,7 @@ class Admin_Workbook {
 					'live'     => (int) $stay['qty_live'],
 					'own_day'  => $stay['sale_ready_override'],
 					'members'  => $tie['data']['members'],
+					'groups'   => $groups,
 				);
 			}
 		}
@@ -1424,8 +1445,18 @@ class Admin_Workbook {
 		foreach ( (array) $order['lines'] as $line ) {
 			$numbers[ (int) $line['id'] ] = array( ++$n, Tie::line_label( $line ) );
 		}
+		// The lines a check-in would make a group for that the guard does not hold back: named on its button.
+		$out['free'] = array();
+		foreach ( (array) $order['lines'] as $line ) {
+			if ( (int) ( $line['qty_received'] ?? 0 ) > 0 && empty( $line['stay_id'] ) && ! isset( $out['looks'][ (int) $line['id'] ] ) ) {
+				/* translators: 1: line number, 2: line label */
+				$out['free'][] = sprintf( __( 'line %1$d %2$s', 'fishotel-misc-plugin' ), $numbers[ (int) $line['id'] ][0], $numbers[ (int) $line['id'] ][1] );
+			}
+		}
 		foreach ( $out['looks'] as $line_id => $heads ) {
 			$out['guard'][] = array(
+				/* translators: 1: line number, 2: line label */
+				'name'   => sprintf( __( 'line %1$d %2$s', 'fishotel-misc-plugin' ), $numbers[ $line_id ][0], $numbers[ $line_id ][1] ),
 				'line'   => (int) $line_id,
 				/* translators: 1: line number, 2: line label, 3: group ids */
 				'text'   => sprintf( __( 'Line %1$d %2$s: %3$s', 'fishotel-misc-plugin' ), $numbers[ $line_id ][0], $numbers[ $line_id ][1], implode( ', ', array_map( static function ( $head ) use ( $families ) {

@@ -189,7 +189,7 @@ check_contains( 'why the other size is not ticked: its size, and its Received da
 check_contains( 'the Received day unknown is said', 'Received day unknown', $by[ $w['tang'] ]['could'][1]['why'] );
 check( 'the goby line: the goby received the day after the order, ticked; the old goby (January) is not offered', array( $w['h2'] ) === $heads( $by[ $w['goby'] ] ) && $by[ $w['goby'] ]['could'][0]['ticked'] );
 check( 'the blenny line: nothing looks like it', array() === $heads( $by[ $w['blen'] ] ) && '' !== $by[ $w['blen'] ]['note'] );
-check( 'Another group…: every group added by hand that is on no order, by family', array( $w['h4'], $w['h3'], $w['h2'], $w['h1'] ) === array_map( 'intval', array_keys( $panel['others'] ) ) );
+check( 'Another group…: every group added by hand that is on no order, by family (by fish name, newest first)', array( $w['h4'], $w['h2'], $w['h3'], $w['h1'] ) === array_map( 'intval', array_keys( $panel['others'] ) ) );
 check_contains( 'a family\'s words: its fish, its tanks and the split-off', '+ 2 split off into Tank 122', $panel['others'][ $w['h1'] ] );
 $looks = Tie::looks_here( $order, $fam, $store->fish_product_names(), $today );
 check( 'the guard: the lines whose fish could already be in tanks — tang and goby, not the blenny', array( $w['tang'], $w['goby'] ) === array_map( 'intval', array_keys( $looks ) ) && in_array( $w['h3'], $looks[ $w['tang'] ], true ) );
@@ -304,7 +304,7 @@ check_contains( 'and says why', 'already tied to fish order 2026-3', $again['ref
 $w2    = fh_world();
 $s2    = $w2['store'];
 $ref   = Tie::tie( $s2, $w2['order'], array( $w2['tang'] => array( $w2['h1'] ), $w2['goby'] => array( $w2['h1'] ) ), $base, $today, $settings );
-check( 'one group ticked on two lines: refused on both', 0 === count( $ref['tied'] ) && 2 === count( $ref['refused'] ) );
+check( 'one group ticked on two lines: refused (said once), tied on neither', 0 === count( $ref['tied'] ) && 1 === count( $ref['refused'] ) );
 check_contains( 'and said', 'ticked on two lines', $ref['refused'] );
 $ref = Tie::tie( $s2, $w2['order'], array( 555 => array( $w2['h1'] ) ), $base, $today, $settings );
 check_contains( 'a line of another order: refused', 'not a line of this order', $ref['refused'] );
@@ -460,7 +460,7 @@ $store = $w['store'];
 $store->update_order_fields( $w['order'], array( 'sale_date' => '2026-12-20' ) );
 $store->record_event( $w['h2'], array( 'type' => 'note', 'note' => Replay::NOTE_SALE_READY . '2026-12-18' ), $today, $settings );
 $res = Tie::tie( $store, $w['order'], array( $w['goby'] => array( $w['h2'] ) ), $base, $today, $settings );
-check_contains( 'a group with its own day keeps it; the message says so and how to drop it', 'keeps its own Ready to ship day 12-18-26', $res['message'] );
+check_contains( 'a group with its own day keeps it; the message says so and how to drop it', 'keeps its own Ready to ship day: #' . $w['h2'] . ' 12-18-26', $res['message'] );
 check_contains( 'the button\'s words', 'Use the fish order\'s date', $res['message'] );
 $store->record_event( $w['h2'], array( 'type' => 'note', 'note' => Replay::NOTE_SALE_READY ), $today, $settings );
 foreach ( $store->events as $ev ) {
@@ -794,11 +794,253 @@ $store->record_event( $w['h2'], array( 'type' => 'note', 'note' => Replay::NOTE_
 Tie::tie( $store, $w['order'], array( $w['tang'] => array( $w['h1'] ), $w['goby'] => array( $w['h2'] ) ), $base, $today, $settings );
 $html = fh_page( $store, $w['order'] );
 $x    = fh_xpath( $html );
-check_contains( 'after the tie: the line says it is tied, where, since when', 'Line 1 is tied to #' . $w['h1'] . ' (Tank 121, 3 alive) since 12-12-26.', $html );
+check_contains( 'after the tie: the line says it is tied, where (every group of it), since when', 'Line 1 is tied to #' . $w['h1'] . ' (Tank 121, 3 alive) + #' . $w['c1'] . ' split off (Tank 122, 2 alive) since 12-12-26.', $html );
 check( 'each tie has its Undo on the page', 2 === $x->query( '//button[contains(@class,"fh-cr-tie-undo")]' )->length );
 check_contains( 'a tied group with its own day: said, with the button to drop it', 'Use the fish order\'s date (12-20-26)', html_entity_decode( $html, ENT_QUOTES ) );
 check( 'no guard any more: no line left whose fish could be in tanks', 0 === $x->query( '//div[@id="fh-cr-guard"]' )->length );
 $entry = $x->query( '//tr[@data-line="' . $w['tang'] . '"]//*[@data-f="doa"]' );
 check( 'the Entry view counts the tied line: DOA 1', $entry->length > 0 && '1' === trim( $entry->item( 0 )->textContent ) );
+
+/* ================================================================== */
+echo "12. What the review and the walk found\n";
+
+/** The tie entry (and the pointers) on a group, latest first. */
+function fh_tie_entry( Fake_Store $store, $stay_id ) {
+	$found = null;
+	foreach ( $store->events as $ev ) {
+		if ( (int) $ev['stay_id'] === (int) $stay_id && Tie::is_note( $ev['note'] ) && ( ! $found || (int) $ev['id'] > (int) $found['id'] ) ) {
+			$found = $store->event( $ev['id'] );
+		}
+	}
+	return $found;
+}
+
+// M1: an order whose fish were never put in a tank by hand draws no panel.
+$w     = fh_world();
+$store = $w['store'];
+foreach ( array( 'h1', 'c1', 'h2', 'h3', 'h4' ) as $k ) {
+	unset( $store->stays[ $w[ $k ] ] );
+}
+$store->events = array();
+$p0 = Tie::panel( $store->order( $w['order'] ), Tie::families( $store->hand_stays( $today, $settings ) ), $store->fish_product_names(), $today );
+check( 'M1: no group added by hand anywhere: the panel has nothing to say (any = false)', false === $p0['any'] );
+$html = fh_page( $store, $w['order'] );
+check( 'M1: the order page of a normal order waiting for its check-in shows no panel', false === strpos( $html, 'id="fh-cr-tie"' ) && false === strpos( $html, 'already in tanks' ) );
+$w     = fh_world();
+$store = $w['store'];
+foreach ( array( 'h1', 'c1', 'h2', 'h3' ) as $k ) {
+	unset( $store->stays[ $w[ $k ] ] );
+}
+$p0 = Tie::panel( $store->order( $w['order'] ), Tie::families( $store->hand_stays( $today, $settings ) ), $store->fish_product_names(), $today );
+check( 'M1: groups added by hand that could be none of its lines: no panel either', false === $p0['any'] );
+$fam  = Tie::families( fh_world()['store']->hand_stays( $today, $settings ) );
+$w    = fh_world();
+$p0   = Tie::panel( $w['store']->order( $w['order'] ), $fam, $w['store']->fish_product_names(), $today );
+$p0e  = Tie::panel( $w['store']->order( $w['order'] ), $fam, array(), $today );
+$note = '';
+foreach ( Tie::panel( $w['store']->order( $w['order'] ), array(), array(), $today )['lines'] as $row ) {
+	$note .= $row['note'];
+}
+check( 'M1: a line with no group that looks like it never sends the owner to an "Another group…" list that is not there', false === strpos( $note, 'Another group' ) );
+
+// S1: a typed "undo of #…" never poses as an undo; and a stray one never strands a tie.
+check( 'S1: a typed note that starts like an undo marker is kept from posing as one', ' undo of #8' === Tie::typed_note( 'undo of #8' ) );
+$w     = fh_world();
+$store = $w['store'];
+Tie::tie( $store, $w['order'], array( $w['goby'] => array( $w['h2'] ) ), $base, $today, $settings );
+$e = fh_tie_entry( $store, $w['h2'] );
+$store->record_event( $w['h2'], array( 'type' => 'note', 'note' => Replay::NOTE_UNDO . $e['id'] ), $today, $settings ); // An old stray marker.
+$u = Tie::undo( $store, fh_stay( $store, $w['h2'] ), $e, $base, $today, $settings );
+check( 'S1: a group still on the line after a stray marker: Undo puts it back instead of "Already undone."', '' === $u['error'] && null === $store->stays[ $w['h2'] ]['order_line_id'] && null === fh_line( $store, $w['goby'] )['stay_id'], fh_test_export( $u ) );
+
+// S4: an old entry whose group was tied again since only gets its marker.
+$w     = fh_world();
+$store = $w['store'];
+Tie::tie( $store, $w['order'], array( $w['goby'] => array( $w['h2'] ) ), $base, $today, $settings );
+$old               = fh_tie_entry( $store, $w['h2'] );
+$store->fail_notes = true;
+Tie::undo( $store, fh_stay( $store, $w['h2'] ), $old, $base, $today, $settings );
+$store->fail_notes = false;
+Tie::tie( $store, $w['order'], array( $w['goby'] => array( $w['h2'] ) ), $base, $today, $settings );
+$new = fh_tie_entry( $store, $w['h2'] );
+$u   = Tie::undo( $store, fh_stay( $store, $w['h2'] ), $old, $base, $today, $settings );
+check( 'S4: Undo on the OLD entry leaves the newer tie standing and marks only the old one', '' === $u['error'] && $w['goby'] === (int) $store->stays[ $w['h2'] ]['order_line_id'] && Replay::is_undone( fh_stay( $store, $w['h2'] )['events'], (int) $old['id'] ) && ! Replay::is_undone( fh_stay( $store, $w['h2'] )['events'], (int) $new['id'] ), fh_test_export( $u ) );
+check_contains( 'S4: and says the later tie stands', 'later tie', $u['message'] );
+$u = Tie::undo( $store, fh_stay( $store, $w['h2'] ), $new, $base, $today, $settings );
+check( 'S4: the newer entry\'s Undo still works', '' === $u['error'] && null === $store->stays[ $w['h2'] ]['order_line_id'] );
+
+// S2 / M30: the History entry cannot be written: nothing is tied.
+$w                 = fh_world();
+$store             = $w['store'];
+$store->fail_notes = true;
+$r                 = Tie::tie( $store, $w['order'], array( $w['tang'] => array( $w['h1'] ) ), $base, $today, $settings );
+$store->fail_notes = false;
+check( 'M30: no History entry, no tie (a tie never exists without its Undo)', 0 === count( $r['tied'] ) && null === $store->stays[ $w['h1'] ]['order_line_id'] && null === fh_line( $store, $w['tang'] )['stay_id'] );
+check_contains( 'M30: and said', 'could not be tied', $r['refused'] );
+// M34: the head holds fewer fish than a split-off: the line takes the split-off's tank.
+$w     = fh_world();
+$store = $w['store'];
+$store->split_stay( fh_stay( $store, $w['h1'] ), 2, $store->tank_by_number( 123 ), $base, $today, $settings ); // #h1 1, #c1 2, the new one 2.
+Tie::tie( $store, $w['order'], array( $w['tang'] => array( $w['h1'] ) ), $base, $today, $settings );
+check( 'M34: the line\'s tank is where most of the family\'s fish stand, not the head\'s', (int) $store->tank_by_number( 122 )['id'] === (int) fh_line( $store, $w['tang'] )['tank_id'], fh_test_export( fh_line( $store, $w['tang'] ) ) );
+// M15 / M18 / M19: the line's typed tank comes back; a line whose group changed is left alone; a failed put-back is not marked undone.
+$w     = fh_world();
+$store = $w['store'];
+$typed = (int) $store->tank_by_number( 321 )['id'];
+$store->lines[ $w['tang'] ]['tank_id'] = $typed;
+Tie::tie( $store, $w['order'], array( $w['tang'] => array( $w['h1'] ) ), $base, $today, $settings );
+$e = fh_tie_entry( $store, $w['h1'] );
+check( 'M15: the tie keeps the line\'s typed tank', $typed === Tie::decode( $e['note'] )['line_tank_before'] );
+$store->fail_unclaim = true;
+$u                   = Tie::undo( $store, fh_stay( $store, $w['h1'] ), $e, $base, $today, $settings );
+$store->fail_unclaim = false;
+check( 'M19: a part could not be put back: said, and the entry is NOT marked undone (Undo stays offered)', '' !== $u['error'] && ! Replay::is_undone( fh_stay( $store, $w['h1'] )['events'], (int) $e['id'] ) );
+$u = Tie::undo( $store, fh_stay( $store, $w['h1'] ), $e, $base, $today, $settings );
+check( 'M15: Undo gives the line its typed tank back', '' === $u['error'] && $typed === (int) fh_line( $store, $w['tang'] )['tank_id'] && null === fh_line( $store, $w['tang'] )['stay_id'] );
+$w     = fh_world();
+$store = $w['store'];
+Tie::tie( $store, $w['order'], array( $w['tang'] => array( $w['h1'] ) ), $base, $today, $settings );
+$e                                     = fh_tie_entry( $store, $w['h1'] );
+$store->lines[ $w['tang'] ]['stay_id'] = $w['h4'];
+Tie::undo( $store, fh_stay( $store, $w['h1'] ), $e, $base, $today, $settings );
+check( 'M18: a line whose group is no longer the tied one is not reset by the Undo', $w['h4'] === (int) fh_line( $store, $w['tang'] )['stay_id'] );
+// M4: an undo marker ends a tie, whatever line the group stands on.
+$events = array(
+	array( 'id' => 5, 'type' => 'note', 'note' => Tie::encode( array( 'order' => 3, 'line' => 7, 'members' => array( 45 ), 'own' => true ) ) ),
+	array( 'id' => 6, 'type' => 'note', 'note' => Replay::NOTE_UNDO . '5' ),
+);
+check( 'M4: a tie entry with its undo marker is not in force, even on its line', null === Tie::active_tie( $events, 7 ) && null !== Tie::active_tie( array( $events[0] ), 7 ) );
+// M10 / M11 / M9: the likely window, the count rule, a family closed before the order.
+$w     = fh_world();
+$store = $w['store'];
+$order = $store->order( $w['order'] );
+$fam   = Tie::families( $store->hand_stays( $today, $settings ) );
+$f7    = array_merge( $fam[ $w['h1'] ], array( 'received' => '2026-12-08' ) );
+$f8    = array_merge( $fam[ $w['h1'] ], array( 'received' => '2026-12-09' ) );
+check( 'M10: received a week after the order\'s Received date: likely; a day later: not', array() === Tie::not_likely( $order['lines'][0], $f7, $order, $today ) && array() !== Tie::not_likely( $order['lines'][0], $f8, $order, $today ) );
+$fam5                      = $fam;
+$fam5[ $w['h2'] ]['arrived'] = 5;
+foreach ( Tie::panel( $order, $fam5, $store->fish_product_names(), $today )['lines'] as $row ) {
+	if ( $w['goby'] === (int) $row['id'] ) {
+		check( 'M11: the only likely group holds more fish than the line received: not ticked by itself', $row['could'][0]['likely'] && ! $row['could'][0]['ticked'] );
+		check_contains( 'walk 6: and the reason is given', 'holds 5 fish, more than the 3 this line received', $row['could'][0]['why'] );
+	}
+}
+$closed = array_merge( $fam[ $w['h1'] ], array( 'made' => '', 'open' => false, 'closed_date' => '2026-11-01' ) );
+check( 'M9: a family closed before the order was placed could not be its fish', ! Tie::could_be( $order['lines'][0], $closed, $order, 12, $today ) && Tie::could_be( $order['lines'][0], array_merge( $closed, array( 'closed_date' => '2026-11-25' ) ), $order, 12, $today ) );
+
+// S3: the customer sentence says what really changes.
+$ct = Tie::customer_text( array(), 0, '2026-12-20', '' );
+check_contains( 'S3: nothing already sold or held changes', 'Nothing already sold or held changes', $ct );
+check_contains( 'S3: a group without its own day can be held and sold from the order\'s day', 'can be held and sold from this order\'s Ready to ship day (12-20-26)', $ct );
+check( 'S3: it no longer says reservations cannot change', false === strpos( $ct, 'reservations stay as they are' ) );
+
+// Walk B: a group of another fish picked with "Another group…" is said, before and after.
+$w     = fh_world();
+$store = $w['store'];
+$order = $store->order( $w['order'] );
+$fam   = Tie::families( $store->hand_stays( $today, $settings ) );
+check_contains( 'walk B: the mismatch in one sentence', '#' . $w['h2'] . ' is Test Goby; line 1 says Test Tang (M)', ( method_exists( Tie::class, 'mismatch_text' ) ? Tie::mismatch_text( $order['lines'][0], $fam[ $w['h2'] ], 1, 12 ) : '' ) );
+check( 'walk B: no sentence for the same fish', method_exists( Tie::class, 'mismatch_text' ) && '' === Tie::mismatch_text( $order['lines'][0], $fam[ $w['h1'] ], 1, 12 ) );
+$r = Tie::tie( $store, $w['order'], array( $w['tang'] => array( $w['h2'] ) ), $base, $today, $settings );
+check_contains( 'walk B: the tie\'s answer says it too, with the way back', '#' . $w['h2'] . ' is Test Goby; line 1 says Test Tang (M)', $r['message'] );
+$w    = fh_world();
+$html = fh_page( $w['store'], $w['order'] );
+$x    = fh_xpath( $html );
+check( 'walk B: the page gives each line and each Another group… row the fish to compare', 3 === $x->query( '//div[contains(@class,"fh-cr-tie__line")][@data-fish][@data-size]' )->length && $x->query( '//select[contains(@class,"fh-cr-tie-other")]/option[@data-fish]' )->length > 0 );
+
+// Walk C: a group ticked on two lines is refused once; refusals come first, one per line.
+$w = fh_world();
+$r = Tie::tie( $w['store'], $w['order'], array( $w['tang'] => array( $w['h1'] ), $w['goby'] => array( $w['h1'], $w['h2'] ) ), $base, $today, $settings );
+check( 'walk C: one refusal for the group ticked on two lines, not one per line', 1 === count( $r['refused'] ) && 1 === count( $r['tied'] ), fh_test_export( $r['refused'] ) );
+check( 'walk C: the refusal opens the message, on its own line', 0 === strpos( $r['message'], $r['refused'][0] . "\n" ), fh_test_export( $r['message'] ) );
+
+// Walk 3: one line per tie; the own day said once, pointing at this page.
+$w     = fh_world();
+$store = $w['store'];
+$store->update_order_fields( $w['order'], array( 'sale_date' => '2026-12-20' ) );
+$store->record_event( $w['h2'], array( 'type' => 'note', 'note' => Replay::NOTE_SALE_READY . '2026-12-18' ), $today, $settings );
+$r = Tie::tie( $store, $w['order'], array( $w['tang'] => array( $w['h1'] ), $w['goby'] => array( $w['h2'] ) ), $base, $today, $settings );
+check( 'walk 3: one line per tie', substr_count( $r['message'], "\n" ) >= 2 && false !== strpos( $r['message'], "\n#" . $w['h1'] ) && false !== strpos( $r['message'], "\n#" . $w['h2'] ), fh_test_export( $r['message'] ) );
+check_contains( 'walk 3: the own day points at the button on this page', 'Use the fish order\'s date" on this page', $r['message'] );
+check( 'walk 3: no detour through the Fish groups tab', false === strpos( $r['message'], 'Fish groups tab' ) );
+// Walk 4 / 7 / 9: the tied lines on the panel.
+$html = fh_page( $store, $w['order'] );
+check_contains( 'walk 7: a tied split names every group', '+ #' . $w['c1'] . ' split off (Tank 122, 2 alive)', $html );
+check_contains( 'walk 9: a tied group without its own day says it follows the order\'s', 'It follows this order\'s Ready to ship day 12-20-26.', html_entity_decode( $html, ENT_QUOTES ) );
+$x4 = fh_xpath( $html );
+$t4 = '';
+foreach ( array( $w['tang'], $w['goby'] ) as $lid ) {
+	foreach ( $x4->query( '//div[contains(@class,"fh-cr-tie__line")][@data-line="' . $lid . '"]' ) as $el ) {
+		$t4 .= $el->textContent;
+	}
+}
+check( 'walk 4: a tied line never says no group looks like its fish', '' !== $t4 && false === strpos( $t4, 'No group in the tanks looks like' ) );
+check( 'walk 5: the line head never says fish "went into tanks"', false === strpos( $html, 'went into tanks' ) && false !== strpos( $html, 'alive on arrival' ) );
+// Walk 10: the History's tag of an undo of a tie; its Undo asks the tie's own question.
+$e = fh_tie_entry( $store, $w['h1'] );
+Tie::undo( $store, fh_stay( $store, $w['h1'] ), $e, $base, $today, $settings );
+$marker = null;
+foreach ( $store->events as $ev ) {
+	if ( Replay::NOTE_UNDO . $e['id'] === $ev['note'] ) {
+		$marker = $store->event( $ev['id'] );
+	}
+}
+check_same( 'walk 10: the undo of a tie is tagged "Tie taken back"', 'Tie taken back', Admin::event_tag( $marker ) );
+check( 'walk 10: the History\'s Undo of a tie asks the tie\'s own question', false !== strpos( (string) file_get_contents( dirname( __DIR__ ) . '/views/events.php' ), 'data-confirm' ) );
+// Walk 13: a group whose tie to this order was taken back is not ticked again by itself.
+$fam = Tie::families( $store->hand_stays( $today, $settings ) );
+foreach ( Tie::panel( $store->order( $w['order'] ), $fam, $store->fish_product_names(), $today )['lines'] as $row ) {
+	if ( $w['tang'] === (int) $row['id'] ) {
+		check( 'walk 13: after the Undo the group is listed, not ticked', $w['h1'] === (int) $row['could'][0]['head'] && ! $row['could'][0]['ticked'] );
+		check_contains( 'walk 13: and why', 'taken back', $row['could'][0]['why'] );
+	}
+}
+// Walk 14: Another group… by fish name.
+$w   = fh_world();
+$fam = Tie::families( $w['store']->hand_stays( $today, $settings ) );
+$p   = Tie::panel( $w['store']->order( $w['order'] ), $fam, $w['store']->fish_product_names(), $today );
+check( 'walk 14: Another group… lists the groups by fish name, newest first within a fish', array( $w['h4'], $w['h2'], $w['h3'], $w['h1'] ) === array_map( 'intval', array_keys( $p['others'] ) ), fh_test_export( array_keys( $p['others'] ) ) );
+// Walk 11 / review 6: the guard names the lines it would check in; its words fit closed groups too.
+$html = fh_page( $w['store'], $w['order'] );
+$x    = fh_xpath( $html );
+check( 'walk 11: the guard box knows the names of the lines it would check in', 1 === $x->query( '//div[@id="fh-cr-guard"][@data-free]' )->length && 2 === $x->query( '//input[contains(@class,"fh-cr-guard-different")][@data-name]' )->length );
+check_contains( 'review 6: the guard says "put in tanks by hand", true for a group shipped since', 'look like fish already put in tanks by hand', html_entity_decode( $html, ENT_QUOTES ) );
+// Walk 12: the Stats card names the same thing the panel does.
+check( 'walk 12: the Stats card says "added as already here"', false !== strpos( (string) file_get_contents( dirname( __DIR__ ) . '/views/stats.php' ), 'added as already here are tied' ) );
+
+// Review 1: every line has its fish now: say how the order becomes "received".
+$w     = fh_world();
+$store = $w['store'];
+$store->lines[ $w['blen'] ]['qty_received'] = 0;
+$r = Tie::tie( $store, $w['order'], array( $w['tang'] => array( $w['h1'] ), $w['goby'] => array( $w['h2'] ) ), $base, $today, $settings );
+check_contains( 'review 1: every line that received fish has its group: set the status to received', 'set its status to "received"', $r['message'] );
+$w = fh_world();
+$r = Tie::tie( $w['store'], $w['order'], array( $w['tang'] => array( $w['h1'] ) ), $base, $today, $settings );
+check( 'review 1: not while a line is still to check in', false === strpos( $r['message'], 'set its status' ) );
+check_contains( 'grammar: one group — "Its fish stay where they are"', 'Its fish stay where they are', $r['message'] );
+// Review 2: the tie's words are flashed: the page does not alert them too.
+$w   = fh_world();
+$res = Admin_Workbook::tie_request( $w['store'], $w['store']->order( $w['order'] ), array( 'ties' => array( $w['tang'] => array( $w['h1'] ) ) ), $today, $settings, 8 );
+check( 'review 2: the request says its words are on the page after the reload', ! empty( $res['flashed'] ) );
+// Review 3: a split-off with its own day is named, and has its button.
+$w     = fh_world();
+$store = $w['store'];
+$store->update_order_fields( $w['order'], array( 'sale_date' => '2026-12-20' ) );
+$store->record_event( $w['c1'], array( 'type' => 'note', 'note' => Replay::NOTE_SALE_READY . '2026-12-16' ), $today, $settings );
+$order = $store->order( $w['order'] );
+$fam   = Tie::families( $store->hand_stays( $today, $settings ) );
+check_contains( 'review 3: before the tie, a split-off\'s own day is said', '#' . $w['c1'] . ' (split off) keeps its own Ready to ship day 12-16-26', Tie::warnings( $order['lines'][0], $fam[ $w['h1'] ], $order, 1, 12 ) );
+Tie::tie( $store, $w['order'], array( $w['tang'] => array( $w['h1'] ) ), $base, $today, $settings );
+$x = fh_xpath( fh_page( $store, $w['order'] ) );
+check( 'review 3: after the tie, the split-off has "Use the fish order\'s date" too', 1 === $x->query( '//button[contains(@class,"fh-cr-tie-batch")][@data-stay="' . $w['c1'] . '"]' )->length );
+// Review 8: an Undo after "Correct the fish…" says the name stays.
+$w     = fh_world();
+$store = $w['store'];
+Tie::tie( $store, $w['order'], array( $w['tang'] => array( $w['h3'] ) ), $base, $today, $settings );
+Admin_Workbook::identify_line( $store, $store->order( $w['order'] ), array( 'line_id' => $w['tang'], 'species' => 'Test Blenny', 'product_id' => 14 ), $today, $settings, 8 );
+$e = fh_tie_entry( $store, $w['h3'] );
+$u = Tie::undo( $store, fh_stay( $store, $w['h3'] ), $e, $base, $today, $settings );
+check_contains( 'review 8: the Undo says it does not change the fish back', 'does not change its fish back', $u['message'] );
 
 fh_finish();

@@ -240,7 +240,7 @@ $fh_group_table = static function ( array $groups, $label, $labels = false ) use
 					echo esc_html(
 						sprintf(
 							/* translators: 1: groups, 2: fish */
-							_n( '%1$d group (%2$d fish) added by hand is tied to its fish order now and counted with that order, not here.', '%1$d groups (%2$d fish) added by hand are tied to their fish orders now and counted with those orders, not here.', (int) $existing['tied_groups'], 'fishotel-misc-plugin' ),
+							_n( '%1$d group (%2$d fish) added as already here is tied to its fish order now and counted with that order, not here.', '%1$d groups (%2$d fish) added as already here are tied to their fish orders now and counted with those orders, not here.', (int) $existing['tied_groups'], 'fishotel-misc-plugin' ),
 							(int) $existing['tied_groups'],
 							(int) $existing['tied_fish']
 						)
