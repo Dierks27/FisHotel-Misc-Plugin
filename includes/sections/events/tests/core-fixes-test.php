@@ -75,7 +75,7 @@ function fh_screen( array $get ) {
 	$_GET               = array_merge( array( 'page' => 'fishotel-misc-events', 'tab' => 'events' ), $get );
 	ob_start();
 	Admin::render_page();
-	return (string) ob_get_clean();
+	return fh_keep_screen( (string) ob_get_clean(), $_GET );
 }
 /** The hidden fields of one form on a screen: the form with data-fhe-do="$do", or the form of class $class. */
 function fh_form( $html, $do, $class = '' ) {

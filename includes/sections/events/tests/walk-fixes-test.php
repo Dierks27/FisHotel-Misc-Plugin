@@ -93,7 +93,7 @@ function fh_screen( array $get ) {
 	$_GET               = array_merge( array( 'page' => 'fishotel-misc-events', 'tab' => 'events' ), $get );
 	ob_start();
 	Admin::render_page();
-	return (string) ob_get_clean();
+	return fh_keep_screen( (string) ob_get_clean(), $_GET );
 }
 /** The screen the answer redirects to (it carries fhe_msg, so the kept message and form are shown). */
 function fh_back( array $get ) {

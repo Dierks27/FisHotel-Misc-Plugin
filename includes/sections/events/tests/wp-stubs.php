@@ -528,3 +528,22 @@ function fh_status( $r ) {
 $_SERVER['REMOTE_ADDR'] = '203.0.113.7';
 
 require_once FISHOTEL_MISC_PATH . 'includes/class-dates.php';
+
+/**
+ * An owner screen a test rendered, kept for owner-look-test.php: with
+ * FHE_SCREENS_OUT set, each one is added to that file as one JSON line
+ * (the test file, the query, the markup). Without it nothing happens.
+ *
+ * @param string $html The screen.
+ * @param array  $get  Its query.
+ * @return string The same screen.
+ */
+function fh_keep_screen( $html, array $get = array() ) {
+	$out = getenv( 'FHE_SCREENS_OUT' );
+	if ( is_string( $out ) && '' !== $out ) {
+		$trace = debug_backtrace( DEBUG_BACKTRACE_IGNORE_ARGS, 2 );
+		$file  = isset( $trace[0]['file'] ) ? basename( (string) $trace[0]['file'] ) : '';
+		file_put_contents( $out, json_encode( array( 'test' => $file, 'get' => $get, 'html' => (string) $html ) ) . "\n", FILE_APPEND );
+	}
+	return (string) $html;
+}

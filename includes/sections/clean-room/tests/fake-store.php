@@ -34,6 +34,7 @@ use FisHotel\Misc\Sections\Clean_Room\Species;
 use FisHotel\Misc\Sections\Clean_Room\Stats;
 use FisHotel\Misc\Sections\Clean_Room\Store;
 use FisHotel\Misc\Sections\Clean_Room\Temp_Tanks;
+use FisHotel\Misc\Sections\Clean_Room\Tie;
 
 // Helper, not a test: the CI lint job runs every tests/*.php with php, so
 // exit cleanly when executed directly instead of as a require. (The
@@ -872,7 +873,20 @@ class Fake_Store {
 		return $id;
 	}
 
+	/**
+	 * Seams for the tie's tests (Tie): a note that cannot be written, a line
+	 * that cannot be linked, and a group another order's line takes between
+	 * the tie's read and its write (stay id => that line id).
+	 */
+	public $fail_notes         = false;
+	public $fail_set_line_stay = false;
+	public $fail_unclaim       = false;
+	public $claim_race_ids     = array();
+
 	public function record_event( $stay_id, array $event, $today, array $settings ) {
+		if ( $this->fail_notes && 'note' === (string) ( $event['type'] ?? '' ) ) {
+			return false;
+		}
 		// As the real record_event(): no group comes back to life in a slot whose setup is gone.
 		$slots  = $this->slot_setups();
 		$setups = Store::event_setups( (string) ( $event['type'] ?? '' ), (int) ( $event['from_tank_id'] ?? 0 ), (int) ( $event['to_tank_id'] ?? 0 ), $slots );
@@ -1936,7 +1950,7 @@ class Fake_Store {
 	}
 
 	public function set_line_stay( $line_id, $stay_id, $tank_id = null ) {
-		if ( ! isset( $this->lines[ (int) $line_id ] ) ) {
+		if ( ! isset( $this->lines[ (int) $line_id ] ) || $this->fail_set_line_stay ) {
 			return false;
 		}
 		$this->lines[ (int) $line_id ]['stay_id'] = (int) $stay_id > 0 ? (int) $stay_id : null;
@@ -2109,21 +2123,74 @@ class Fake_Store {
 		return $out;
 	}
 
-	/** As Store::line_figures(): each own stay with the sister stays of its order line counted in. */
+	/** As Store::line_figures(): each own stay with the sister stays of its order line counted in (Tie::line_figures()). */
 	public function line_figures( array $stay_ids ) {
 		$stay_ids = array_values( array_unique( array_filter( array_map( 'intval', $stay_ids ) ) ) );
-		$out      = array();
-		foreach ( $this->stay_figures( $stay_ids ) as $id => $figures ) {
-			$line    = isset( $this->stays[ $id ] ) ? (int) $this->stays[ $id ]['order_line_id'] : 0;
-			$sisters = array();
+		$events   = array();
+		$line_of  = array();
+		$sisters  = array();
+		foreach ( $stay_ids as $id ) {
+			$events[ $id ]  = $this->events( $id );
+			$line           = isset( $this->stays[ $id ] ) ? (int) $this->stays[ $id ]['order_line_id'] : 0;
+			$line_of[ $id ] = $line > 0 ? $line : null;
 			foreach ( $this->stays as $row ) {
 				if ( $line > 0 && (int) $row['order_line_id'] === $line && ! in_array( (int) $row['id'], $stay_ids, true ) ) {
-					$sisters[] = Orders::figures_from_events( $this->events( (int) $row['id'] ) );
+					$sisters[ $id ][]                = (int) $row['id'];
+					$events[ (int) $row['id'] ]      = $this->events( (int) $row['id'] );
+					$line_of[ (int) $row['id'] ]     = $line;
 				}
 			}
-			$out[ $id ] = Orders::with_sisters( $figures, $sisters );
+		}
+		return Tie::line_figures( $stay_ids, $events, $line_of, $sisters );
+	}
+
+	/**
+	 * Every group with fish on no fish order line, newest first, with its figures and split_from (Store::hand_stays()).
+	 */
+	public function hand_stays( $today, array $settings, $limit = 2000 ) {
+		$out = array();
+		foreach ( array_reverse( $this->stays, true ) as $row ) {
+			if ( ! empty( $row['order_line_id'] ) || (int) $row['qty_arrived'] <= 0 ) {
+				continue;
+			}
+			$stay               = Store::hydrate_stay( $this->joined_row( $row ), $today, $settings );
+			$events             = $this->events( (int) $row['id'] );
+			$stay['figures']    = Orders::figures_from_events( $events );
+			$stay['split_from'] = Replay::split_from( $events );
+			$stay['untied']     = Tie::untied_orders( $events );
+			$out[]              = $stay;
+			if ( count( $out ) >= $limit ) {
+				break;
+			}
 		}
 		return $out;
+	}
+
+	/** As Store::claim_stay(): the line and the seam fields, only while the group is on no line. */
+	public function claim_stay( $stay_id, $line_id, array $fields ) {
+		if ( isset( $this->claim_race_ids[ (int) $stay_id ] ) ) {
+			$this->stays[ (int) $stay_id ]['order_line_id'] = (int) $this->claim_race_ids[ (int) $stay_id ];
+			unset( $this->claim_race_ids[ (int) $stay_id ] );
+		}
+		if ( ! isset( $this->stays[ (int) $stay_id ] ) || ! empty( $this->stays[ (int) $stay_id ]['order_line_id'] ) || (int) $line_id <= 0 ) {
+			return false;
+		}
+		$this->stays[ (int) $stay_id ] = array_merge( $this->stays[ (int) $stay_id ], Store::seam_data( $fields ), array( 'order_line_id' => (int) $line_id, 'updated_at' => gmdate( 'Y-m-d H:i:s' ) ) );
+		do_action( 'fishotel_cleanroom_stay_fields_updated', (int) $stay_id, (int) $this->stays[ (int) $stay_id ]['product_id'], (int) $this->stays[ (int) $stay_id ]['product_id'] );
+		return true;
+	}
+
+	/** As Store::unclaim_stay(): off the line, the fields given back, only while the group is on that line. */
+	public function unclaim_stay( $stay_id, $line_id, array $fields ) {
+		if ( $this->fail_unclaim ) {
+			return false;
+		}
+		if ( ! isset( $this->stays[ (int) $stay_id ] ) || (int) $this->stays[ (int) $stay_id ]['order_line_id'] !== (int) $line_id ) {
+			return false;
+		}
+		$this->stays[ (int) $stay_id ] = array_merge( $this->stays[ (int) $stay_id ], Store::seam_data( $fields ), array( 'order_line_id' => null, 'updated_at' => gmdate( 'Y-m-d H:i:s' ) ) );
+		do_action( 'fishotel_cleanroom_stay_fields_updated', (int) $stay_id, (int) $this->stays[ (int) $stay_id ]['product_id'], (int) $this->stays[ (int) $stay_id ]['product_id'] );
+		return true;
 	}
 
 	/* ---- aliases as rows ------------------------------------------- */

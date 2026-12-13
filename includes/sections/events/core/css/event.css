@@ -38,6 +38,8 @@
 .fhe-ev p { margin: 0 0 8px; }
 .fhe-ev a { color: var(--fhe-winner); text-decoration: underline; text-underline-offset: 3px; }
 .fhe-ev a:hover { color: var(--fhe-text); }
+/* A bare address shown short stays on one line, even in a narrow card. */
+.fhe-short { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
 .fhe-ev a:focus-visible, .fhe-ev button:focus-visible, .fhe-ev textarea:focus-visible { outline: 2px solid var(--fhe-accent); outline-offset: 2px; }
 .fhe-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 

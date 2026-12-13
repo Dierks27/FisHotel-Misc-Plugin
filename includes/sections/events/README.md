@@ -166,6 +166,32 @@ pressed Spin.
 
 Tests: see `tests/README.md`.
 
+## The look of the owner's screens (0.46.33)
+
+Every owner screen (both tabs, every contest screen, the stand-down notice)
+is a FisHotel Tools page: `Events::page_open()` prints the wrapper
+`wrap fishotel-misc-wrap fishotel-misc-native fishotel-events`, the header
+card (title and version badge, as on Today, Health, Systems …) and the
+`<hr class="wp-header-end">` WordPress moves its notices below. The
+screens keep WordPress's own elements (`.card`, `.notice`, `.button`,
+`.nav-tab`, `.widefat`, fields, `.description`) and their form names and
+data attributes; `admin/css/admin-style.css` paints those in the Tools
+look under `fishotel-misc-native` (the tabs as pill tabs), dark by
+itself, so the screens read the same with the Dark admin section on or
+off. The two Events admin style sheets (`css/events-admin.css`,
+`core/css/event-admin.css`) are layout only, apart from a short agreed
+list of state colours that use the Tools variables
+(`tests/owner-look-test.php`, `FH_AGREED`): add a colour there, not in
+the style sheet alone. The shared field rules also reach a field with no
+`type` (the RESET box on the Games tab) and give it a typed field's
+shape; field and tick edges read at 3 : 1, a focused link has a ring in
+the link colour, a placeholder is in italics so it does not look like a
+locked value, and on a phone a long button's wrapped words sit close
+together. Before 0.46.33 the screens were drawn as plain
+WordPress screens on the Tools pages' dark page: with a person's Dark
+admin tick off the title and headings were dark on dark and the cards
+white with pale words.
+
 ## Events as modules
 
 An **event** is a run of days with one theme and an ordered list of
@@ -205,6 +231,7 @@ README says the rest):
 - `themes/fishotel/` — the shop's own look for event pages (the default).
 - `themes/winter-lights/` — "Winter lights": snow, a string of lights, a tree holding the event's days, a mantel with one stocking per contest and its tags under the fireplace, a frosted window round the reveal; dresses only, every picture a file in `art/`, less motion when the visitor asks for it.
 - Screen and pages: `core/class-event-admin.php` (the owner's Events tab, `core/js/event-admin.js`; a confirm sentence may name a field of its form in braces, `{winner}`, filled with what is typed there, as text) and `core/class-event-pages.php` (the event page, the contest page with the stage, the REST view, the event cards).
+- Clean links: `core/class-links.php` (`Links`, pure). In How to enter and the event's one line under the title, `[the words](https://the-address)` shows only the words as a link; a bare address is still a link, shown short (site name and the start of the path, at most 32 characters, cut with "…"; the whole address is the target and the title). Only http:// and https:// become links, everything is escaped once, another site's links carry `rel="nofollow noopener"`, the view (REST, data attributes) keeps the text as typed. A contest and an event may hold a `forum_link` (Contest details / the event form, "Forum thread link"; a contest without one uses the event's): the contest's page and the event page's "On now" panel show one button, "Enter on the forum" while open, "See the forum thread" otherwise, in a new tab. The link is not part of a result, so it may still be added or corrected after one. Forum texts write a link as "the words (address)"; the thread link is not repeated in a contest's own posts (they go in that thread); the event post names a contest's own thread when it is not the event's.
 - `tests/whole-event-test.php` runs one invented event with these kinds through the owner's buttons and the public pages.
 
 **How a result is written.** Every new row goes through

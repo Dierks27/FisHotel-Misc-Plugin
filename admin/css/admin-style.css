@@ -25,6 +25,22 @@
 	--fh-success: #46b450;
 	--fh-warning: #ffb900;
 	--fh-danger: #dc3232;
+	/* What a page of WordPress's own elements needs as well
+	   (.fishotel-misc-native, below): the Dark admin section's palette. */
+	--fh-input: #1e1e1e;
+	--fh-row-alt: #242424;
+	--fh-border-field: #8a8a8a;
+	--fh-link: #0eb5e8;
+	--fh-link-hover: #5fcff5;
+	--fh-button: #00789f;
+	--fh-button-hover: #006a8e;
+	--fh-text-success: #6fcf7a;
+	--fh-text-danger: #ff8a8a;
+	--fh-text-warning: #ffb900;
+	--fh-tint-info: #1f3340;
+	--fh-tint-success: #223a26;
+	--fh-tint-warning: #3a3220;
+	--fh-tint-danger: #3a2222;
 }
 
 /* ------------------------------------------------------------------ */
@@ -91,7 +107,7 @@ body[class*="page_fishotel-misc"] .wrap {
 
 .fishotel-misc-header .version-badge {
 	display: inline-block;
-	background: var(--fh-accent);
+	background: var(--fh-button); /* #00789f: white reads 5 : 1 on it (#00a0d2 was 3 : 1). */
 	color: #fff;
 	font-size: 12px;
 	font-weight: 600;
@@ -483,4 +499,334 @@ body[class*="page_fishotel-misc"] .fishotel-misc-wrap select:-moz-focusring,
 body[class*="page_fishotel-misc"] .fh-draw-admin select:-moz-focusring {
 	color: var(--fh-text-primary);
 	text-shadow: none;
+}
+
+/* ------------------------------------------------------------------ */
+/*  WordPress's own elements on a Tools page (opt-in)                  */
+/*  A page drawn with WordPress's own markup — headings, .card,        */
+/*  .notice, .button, fields, .nav-tab, .widefat, .description —       */
+/*  adds the class fishotel-misc-native to its wrapper (next to        */
+/*  wrap and fishotel-misc-wrap) and gets them in the Tools look,      */
+/*  dark by itself, with or without the Dark admin section. The        */
+/*  colours are the Dark admin section's palette (variables above);    */
+/*  every text colour reads at 4.5 : 1 on its background (Events'      */
+/*  owner-look-test.php checks each one). WordPress's own light rules  */
+/*  are beaten by specificity; its disabled buttons use !important,    */
+/*  so those do too. First user: Events (0.46.33).                     */
+/* ------------------------------------------------------------------ */
+body[class*="page_fishotel-misc"] .fishotel-misc-native {
+	color: var(--fh-text-primary);
+}
+
+/* Type: headings, labels, help text, links, code. */
+body[class*="page_fishotel-misc"] .fishotel-misc-native h1,
+body[class*="page_fishotel-misc"] .fishotel-misc-native h2,
+body[class*="page_fishotel-misc"] .fishotel-misc-native h3,
+body[class*="page_fishotel-misc"] .fishotel-misc-native h4,
+body[class*="page_fishotel-misc"] .fishotel-misc-native legend,
+body[class*="page_fishotel-misc"] .fishotel-misc-native summary,
+body[class*="page_fishotel-misc"] .fishotel-misc-native th {
+	color: var(--fh-text-primary);
+}
+
+body[class*="page_fishotel-misc"] .fishotel-misc-native label,
+body[class*="page_fishotel-misc"] .fishotel-misc-native td,
+body[class*="page_fishotel-misc"] .fishotel-misc-native li,
+body[class*="page_fishotel-misc"] .fishotel-misc-native p {
+	color: inherit;
+}
+
+body[class*="page_fishotel-misc"] .fishotel-misc-native .description,
+body[class*="page_fishotel-misc"] .fishotel-misc-native p.description,
+body[class*="page_fishotel-misc"] .fishotel-misc-native span.description {
+	color: var(--fh-text-secondary);
+}
+
+body[class*="page_fishotel-misc"] .fishotel-misc-native a {
+	color: var(--fh-link);
+}
+
+body[class*="page_fishotel-misc"] .fishotel-misc-native a:hover,
+body[class*="page_fishotel-misc"] .fishotel-misc-native a:focus {
+	color: var(--fh-link-hover);
+}
+
+/* A focused link: a ring in the link colour (WordPress's own blue ring reads 2.5 : 1 on a card). */
+body[class*="page_fishotel-misc"] .fishotel-misc-native a:focus {
+	box-shadow: 0 0 0 2px var(--fh-link);
+	outline: 2px solid transparent;
+}
+
+body[class*="page_fishotel-misc"] .fishotel-misc-native code {
+	background: var(--fh-row-alt);
+	color: var(--fh-text-primary);
+}
+
+body[class*="page_fishotel-misc"] .fishotel-misc-native hr {
+	border-color: var(--fh-border);
+}
+
+/* The header card: WordPress moves its notices below .wp-header-end. */
+body[class*="page_fishotel-misc"] .fishotel-misc-native hr.wp-header-end {
+	display: none;
+}
+
+/* Cards. */
+body[class*="page_fishotel-misc"] .fishotel-misc-native .card {
+	background: var(--fh-bg-secondary);
+	color: var(--fh-text-primary);
+	border: 1px solid var(--fh-border);
+	border-radius: var(--fh-radius);
+	box-shadow: var(--fh-shadow);
+}
+
+/* Notices: a dark tint of their kind, a bar of their colour. */
+body[class*="page_fishotel-misc"] .fishotel-misc-native .notice {
+	background: var(--fh-bg-secondary);
+	color: var(--fh-text-primary);
+	border: 1px solid var(--fh-border);
+	border-left: 4px solid var(--fh-accent);
+	border-radius: 4px;
+	box-shadow: none;
+}
+
+body[class*="page_fishotel-misc"] .fishotel-misc-native .notice-info {
+	background: var(--fh-tint-info);
+	color: var(--fh-text-primary);
+	border-left-color: var(--fh-accent);
+}
+
+body[class*="page_fishotel-misc"] .fishotel-misc-native .notice-success {
+	background: var(--fh-tint-success);
+	color: var(--fh-text-primary);
+	border-left-color: var(--fh-success);
+}
+
+body[class*="page_fishotel-misc"] .fishotel-misc-native .notice-warning {
+	background: var(--fh-tint-warning);
+	color: var(--fh-text-primary);
+	border-left-color: var(--fh-warning);
+}
+
+body[class*="page_fishotel-misc"] .fishotel-misc-native .notice-error {
+	background: var(--fh-tint-danger);
+	color: var(--fh-text-primary);
+	border-left-color: var(--fh-danger);
+}
+
+/* Buttons: blue outline, blue primary with white words. */
+body[class*="page_fishotel-misc"] .fishotel-misc-native .button {
+	background: var(--fh-bg-primary);
+	color: var(--fh-link);
+	border-color: var(--fh-accent);
+	text-shadow: none;
+	box-shadow: none;
+}
+
+body[class*="page_fishotel-misc"] .fishotel-misc-native .button:hover,
+body[class*="page_fishotel-misc"] .fishotel-misc-native .button:focus {
+	background: var(--fh-bg-hover);
+	color: var(--fh-link-hover);
+	border-color: var(--fh-link);
+}
+
+body[class*="page_fishotel-misc"] .fishotel-misc-native .button:focus {
+	box-shadow: 0 0 0 1px var(--fh-link);
+	outline: 2px solid transparent;
+}
+
+body[class*="page_fishotel-misc"] .fishotel-misc-native .button-primary {
+	background: var(--fh-button);
+	color: #fff;
+	border-color: var(--fh-button);
+}
+
+body[class*="page_fishotel-misc"] .fishotel-misc-native .button-primary:hover,
+body[class*="page_fishotel-misc"] .fishotel-misc-native .button-primary:focus {
+	background: var(--fh-button-hover);
+	color: #fff;
+	border-color: var(--fh-button-hover);
+}
+
+body[class*="page_fishotel-misc"] .fishotel-misc-native .button-link,
+body[class*="page_fishotel-misc"] .fishotel-misc-native .button-link:hover,
+body[class*="page_fishotel-misc"] .fishotel-misc-native .button-link:focus {
+	background: transparent;
+	color: var(--fh-link);
+	border-color: transparent;
+}
+
+body[class*="page_fishotel-misc"] .fishotel-misc-native .button-link-delete,
+body[class*="page_fishotel-misc"] .fishotel-misc-native .button-link-delete:hover,
+body[class*="page_fishotel-misc"] .fishotel-misc-native .button-link-delete:focus {
+	color: var(--fh-text-danger);
+}
+
+body[class*="page_fishotel-misc"] .fishotel-misc-native .button.button-link-delete {
+	border-color: var(--fh-danger);
+}
+
+/* WordPress greys a disabled button with !important (#a7aaad on #f6f7f7). */
+body[class*="page_fishotel-misc"] .fishotel-misc-native .button:disabled,
+body[class*="page_fishotel-misc"] .fishotel-misc-native .button[disabled],
+body[class*="page_fishotel-misc"] .fishotel-misc-native .button.disabled,
+body[class*="page_fishotel-misc"] .fishotel-misc-native .button-primary:disabled,
+body[class*="page_fishotel-misc"] .fishotel-misc-native .button-primary[disabled],
+body[class*="page_fishotel-misc"] .fishotel-misc-native .button-primary.disabled {
+	background: var(--fh-bg-secondary) !important;
+	color: var(--fh-text-secondary) !important;
+	border-color: var(--fh-border) !important;
+	text-shadow: none !important;
+}
+
+/* Fields (selects: the dropdown rules above, on .fishotel-misc-wrap). */
+body[class*="page_fishotel-misc"] .fishotel-misc-native input[type="text"],
+body[class*="page_fishotel-misc"] .fishotel-misc-native input[type="url"],
+body[class*="page_fishotel-misc"] .fishotel-misc-native input[type="number"],
+body[class*="page_fishotel-misc"] .fishotel-misc-native input[type="email"],
+body[class*="page_fishotel-misc"] .fishotel-misc-native input[type="search"],
+body[class*="page_fishotel-misc"] .fishotel-misc-native input[type="date"],
+body[class*="page_fishotel-misc"] .fishotel-misc-native input[type="time"],
+body[class*="page_fishotel-misc"] .fishotel-misc-native input[type="datetime-local"],
+body[class*="page_fishotel-misc"] .fishotel-misc-native input:not([type]),
+body[class*="page_fishotel-misc"] .fishotel-misc-native textarea {
+	background: var(--fh-input);
+	color: var(--fh-text-primary);
+	border-color: var(--fh-border-field);
+	box-shadow: none;
+}
+
+body[class*="page_fishotel-misc"] .fishotel-misc-native input[type="text"]:focus,
+body[class*="page_fishotel-misc"] .fishotel-misc-native input[type="url"]:focus,
+body[class*="page_fishotel-misc"] .fishotel-misc-native input[type="number"]:focus,
+body[class*="page_fishotel-misc"] .fishotel-misc-native input[type="date"]:focus,
+body[class*="page_fishotel-misc"] .fishotel-misc-native input[type="time"]:focus,
+body[class*="page_fishotel-misc"] .fishotel-misc-native input[type="datetime-local"]:focus,
+body[class*="page_fishotel-misc"] .fishotel-misc-native input:not([type]):focus,
+body[class*="page_fishotel-misc"] .fishotel-misc-native textarea:focus {
+	border-color: var(--fh-accent);
+	box-shadow: 0 0 0 1px var(--fh-accent);
+}
+
+body[class*="page_fishotel-misc"] .fishotel-misc-native input::placeholder,
+body[class*="page_fishotel-misc"] .fishotel-misc-native textarea::placeholder {
+	color: var(--fh-text-secondary);
+	font-style: italic;
+	opacity: 1;
+}
+
+/* A field with no type: WordPress shapes only typed fields, so it gets their shape here (as forms.css draws a text field). */
+body[class*="page_fishotel-misc"] .fishotel-misc-native input:not([type]) {
+	padding: 0 12px;
+	min-height: 40px;
+	font-size: 14px;
+	border-width: 1px;
+	border-style: solid;
+	border-radius: 2px;
+	vertical-align: middle;
+}
+
+body[class*="page_fishotel-misc"] .fishotel-misc-native input[readonly],
+body[class*="page_fishotel-misc"] .fishotel-misc-native textarea[readonly] {
+	background: var(--fh-row-alt);
+	color: var(--fh-text-primary);
+	border-color: var(--fh-border-field);
+}
+
+/* A locked field still has to be read: no see-through (WordPress dims it to 0.7). */
+body[class*="page_fishotel-misc"] .fishotel-misc-native input:disabled,
+body[class*="page_fishotel-misc"] .fishotel-misc-native textarea:disabled,
+body[class*="page_fishotel-misc"] .fishotel-misc-native select:disabled {
+	background: var(--fh-bg-secondary);
+	color: var(--fh-text-secondary);
+	border-color: var(--fh-border);
+	opacity: 1;
+}
+
+body[class*="page_fishotel-misc"] .fishotel-misc-native input[type="checkbox"],
+body[class*="page_fishotel-misc"] .fishotel-misc-native input[type="radio"] {
+	background: var(--fh-input);
+	border-color: var(--fh-border-field);
+}
+
+body[class*="page_fishotel-misc"] .fishotel-misc-native input[type="checkbox"]:focus,
+body[class*="page_fishotel-misc"] .fishotel-misc-native input[type="radio"]:focus {
+	border-color: var(--fh-accent);
+	box-shadow: 0 0 0 1px var(--fh-accent);
+}
+
+body[class*="page_fishotel-misc"] .fishotel-misc-native input[type="radio"]:checked::before {
+	background-color: var(--fh-accent);
+}
+
+/* Tabs: the Tools pages' pill tabs. */
+body[class*="page_fishotel-misc"] .fishotel-misc-native .nav-tab-wrapper {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	margin: 0 0 20px;
+	padding: 0;
+	border-bottom: 1px solid var(--fh-border);
+}
+
+body[class*="page_fishotel-misc"] .fishotel-misc-native .nav-tab {
+	float: none;
+	margin: 0;
+	padding: 10px 16px;
+	border: 0;
+	border-radius: 8px 8px 0 0;
+	background: transparent;
+	color: var(--fh-text-secondary);
+	font-size: 14px;
+	font-weight: 600;
+	line-height: 1.4;
+	text-decoration: none;
+}
+
+body[class*="page_fishotel-misc"] .fishotel-misc-native .nav-tab:hover,
+body[class*="page_fishotel-misc"] .fishotel-misc-native .nav-tab:focus {
+	background: var(--fh-bg-hover);
+	color: var(--fh-text-primary);
+}
+
+body[class*="page_fishotel-misc"] .fishotel-misc-native .nav-tab-active,
+body[class*="page_fishotel-misc"] .fishotel-misc-native .nav-tab-active:hover,
+body[class*="page_fishotel-misc"] .fishotel-misc-native .nav-tab-active:focus {
+	background: var(--fh-bg-secondary);
+	color: var(--fh-text-primary);
+	border: 0;
+	box-shadow: inset 0 -2px 0 var(--fh-accent);
+}
+
+/* Tables. */
+body[class*="page_fishotel-misc"] .fishotel-misc-native .widefat {
+	background: var(--fh-bg-secondary);
+	color: var(--fh-text-primary);
+	border-color: var(--fh-border);
+}
+
+body[class*="page_fishotel-misc"] .fishotel-misc-native .widefat th,
+body[class*="page_fishotel-misc"] .fishotel-misc-native .widefat td,
+body[class*="page_fishotel-misc"] .fishotel-misc-native .widefat thead th,
+body[class*="page_fishotel-misc"] .fishotel-misc-native .widefat tfoot th {
+	color: var(--fh-text-primary);
+	border-color: var(--fh-border);
+}
+
+body[class*="page_fishotel-misc"] .fishotel-misc-native .striped > tbody > :nth-child(odd),
+body[class*="page_fishotel-misc"] .fishotel-misc-native .widefat tr:nth-child(odd) {
+	background-color: var(--fh-row-alt);
+}
+
+/* A phone: a long button's words wrap instead of pushing the page sideways. */
+@media (max-width: 600px) {
+	body[class*="page_fishotel-misc"] .fishotel-misc-native .button {
+		max-width: 100%;
+		height: auto;
+		line-height: 1.4;
+		padding-top: 6px;
+		padding-bottom: 6px;
+		white-space: normal;
+		text-align: center;
+	}
 }

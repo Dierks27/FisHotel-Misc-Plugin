@@ -253,12 +253,27 @@ class Events {
 	}
 
 	/**
+	 * The top of every owner screen: a FisHotel Tools page (its wrapper,
+	 * the header card with the title and the version badge) whose
+	 * WordPress elements the shared admin stylesheet paints in the Tools
+	 * look (fishotel-misc-native), and the header end WordPress moves its
+	 * notices below. Close it with '</div>'.
+	 *
+	 * @param string $classes More classes for the wrapper.
+	 * @return string HTML.
+	 */
+	public static function page_open( $classes = '' ) {
+		$classes = trim( 'wrap fishotel-misc-wrap fishotel-misc-native fishotel-events ' . $classes );
+		return '<div class="' . esc_attr( $classes ) . '"><div class="fishotel-misc-header"><h1>' . esc_html__( 'Events', 'fishotel-misc-plugin' ) . '</h1><span class="version-badge">v' . esc_html( FISHOTEL_MISC_VERSION ) . '</span></div><hr class="wp-header-end">';
+	}
+
+	/**
 	 * The screen while the old plugin runs: the notice only.
 	 */
 	public static function render_standdown() {
 		if ( ! current_user_can( self::CAP ) ) {
 			return;
 		}
-		echo '<div class="wrap fishotel-events"><h1>' . esc_html__( 'Events', 'fishotel-misc-plugin' ) . '</h1><div class="notice notice-info inline">' . self::notice_html() . '</div></div>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped strings.
+		echo self::page_open() . '<div class="notice notice-info inline">' . self::notice_html() . '</div></div>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped strings.
 	}
 }

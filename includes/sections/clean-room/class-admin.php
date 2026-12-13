@@ -1360,7 +1360,7 @@ class Admin {
 				'saleMin'       => Replay::SALE_DATE_MIN,
 				'saleMax'       => Replay::sale_date_max( $today ),
 				'bulkMax'       => self::BULK_MAX, // The Fish groups tab's bulk Set: the most groups one press may set.
-				'i18n'          => self::stay_date_words() + array(
+				'i18n'          => self::stay_date_words() + Tie::js_words() + array(
 					'holdAccount'   => __( 'Tied to the customer account of %s — their own paid order takes these fish.', 'fishotel-misc-plugin' ),
 					'holdTyped'     => __( 'A name typed, no account: no order takes these by itself — you will be asked when one comes in.', 'fishotel-misc-plugin' ),
 					'saved'          => __( 'Saved.', 'fishotel-misc-plugin' ),
@@ -1564,6 +1564,7 @@ class Admin {
 					$msg = $outcome['message'];
 					if ( $ok && $outcome['flash'] ) {
 						Admin_Workbook::flash( $msg, true ); // What the Undo gave back to the shop, after the reload.
+						$flashed = true; // …and the page does not alert it too.
 					}
 					break;
 				case 'ready':
@@ -1575,7 +1576,7 @@ class Admin {
 					$msg = $outcome['message'] . ( '' !== $outcome['reminder'] ? ' ' . $outcome['reminder'] : '' );
 					break;
 				case 'note':
-					$note = isset( $raw['note'] ) ? substr( sanitize_textarea_field( (string) $raw['note'] ), 0, 2000 ) : '';
+					$note = isset( $raw['note'] ) ? Tie::typed_note( substr( sanitize_textarea_field( (string) $raw['note'] ), 0, 2000 ) ) : ''; // Typed text never poses as a tie.
 					if ( '' === $note ) {
 						wp_send_json_error( array( 'message' => __( 'Nothing to save.', 'fishotel-misc-plugin' ) ), 400 );
 					}
@@ -1617,7 +1618,12 @@ class Admin {
 			wp_send_json_error( array( 'message' => __( 'That could not be saved. Try again.', 'fishotel-misc-plugin' ) ), 500 );
 		}
 
-		wp_send_json_success( array( 'message' => $msg ) );
+		wp_send_json_success(
+			array(
+				'message' => $msg,
+				'flashed' => ! empty( $flashed ),
+			)
+		);
 	}
 
 	/**
@@ -2093,6 +2099,21 @@ class Admin {
 			'error'   => '',
 			'flash'   => false,
 		);
+		if ( Tie::is_note( $event['note'] ?? '' ) ) {
+			$undone = Tie::undo( $store, $stay, $event, $base, $today, $settings ); // A tie to a fish order: its own Undo.
+			if ( $undone['ok'] ) {
+				$undone['flash'] = true; // What came back, said on the page after the reload.
+			}
+			return $undone;
+		}
+		if ( Tie::member_of( $event['note'] ?? '' ) > 0 ) {
+			$head         = Tie::member_head( $event['note'] );
+			$out['error'] = $head > 0
+				/* translators: %d: group id */
+				? sprintf( __( 'This group was tied to the fish order together with group #%1$d: undo the tie on the History entry of group #%1$d.', 'fishotel-misc-plugin' ), $head )
+				: __( 'This group was tied to the fish order together with the group it was split off: undo the tie on that group\'s History entry.', 'fishotel-misc-plugin' );
+			return $out;
+		}
 		if ( Replay::is_undone( (array) ( $stay['events'] ?? array() ), (int) $event['id'] ) ) {
 			$out['error'] = __( 'Already undone.', 'fishotel-misc-plugin' );
 			return $out;
@@ -3157,6 +3178,12 @@ class Admin {
 			case 'count':
 				return __( 'Count', 'fishotel-misc-plugin' );
 			case 'note':
+				if ( 0 === strpos( $note, Replay::NOTE_UNDO ) ) {
+					return __( 'Tie taken back', 'fishotel-misc-plugin' ); // The undo of a tie or its pointer (the only note-type undo).
+				}
+				if ( Tie::is_note( $note ) || Tie::member_of( $note ) > 0 ) {
+					return __( 'Tied to order', 'fishotel-misc-plugin' ); // A tie, or its pointer.
+				}
 				if ( 0 === strpos( $note, Replay::NOTE_SALE_READY ) ) {
 					return __( 'Ready to ship', 'fishotel-misc-plugin' );
 				}
@@ -3291,6 +3318,12 @@ class Admin {
 				if ( 0 === strpos( $note, Replay::NOTE_CHECKIN ) ) {
 					$date = trim( substr( $note, strlen( Replay::NOTE_CHECKIN ) ) );
 					return '' !== $date ? 'Received day set to ' . Dates::us( $date ) : 'Received day back to the day it arrived';
+				}
+				if ( Tie::is_note( $note ) || Tie::member_of( $note ) > 0 ) {
+					return Tie::event_text( $event ); // Tied to a fish order: in words, never the stored JSON.
+				}
+				if ( 0 === strpos( $note, Replay::NOTE_UNDO ) ) {
+					return 'tie to a fish order taken back (undo)'; // Only a tie's Undo writes a note-type undo (Tie::undo()).
 				}
 				if ( Identify::is_note( $note ) ) {
 					return $note; // "identified: ?? small wrasse → Lined Wrasse" reads as it is.

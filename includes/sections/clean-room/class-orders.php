@@ -344,10 +344,12 @@ class Orders {
 	 * that left the line's own stay in a split are not lost — they are the
 	 * sister's arrival — so the line ARRIVED what its own stay arrived,
 	 * while what is alive, lost, sold and DOA is the sum over every stay.
-	 * Survived = arrived − every loss, as for one stay.
+	 * Survived = arrived − every loss, as for one stay. A sister marked
+	 * 'own_arrival' (a group put in a tank by hand and tied to the line as
+	 * a further group of it — Tie::line_figures()) adds its arrival too.
 	 *
 	 * @param array   $own     figures_from_events() of the line's own stay.
-	 * @param array[] $sisters figures_from_events() of each sister stay.
+	 * @param array[] $sisters figures_from_events() of each sister stay (+ own_arrival).
 	 * @return array{arrived: int, lost: int, sold: int, doa: int, live: int, survived: int, stays: int}
 	 */
 	public static function with_sisters( array $own, array $sisters ) {
@@ -365,6 +367,11 @@ class Orders {
 			}
 			foreach ( array( 'lost', 'sold', 'doa', 'live' ) as $key ) {
 				$out[ $key ] += (int) ( $sister[ $key ] ?? 0 );
+			}
+			if ( ! empty( $sister['own_arrival'] ) ) {
+				// A second group of the line put in a tank by hand and tied to it (Tie): its fish came in on
+				// their own — a split-off's arrival never counts (those fish left the line's own group).
+				$out['arrived'] += (int) ( $sister['arrived'] ?? 0 );
 			}
 			$out['stays']++;
 		}
@@ -406,13 +413,18 @@ class Orders {
 			$stay_id = isset( $line['stay_id'] ) && (int) $line['stay_id'] > 0 ? (int) $line['stay_id'] : null;
 			$linked  = null !== $stay_id && isset( $figures[ $stay_id ] );
 			if ( $linked ) {
-				$f                    = $figures[ $stay_id ];
+				$f   = $figures[ $stay_id ];
+				$doa = Tie::line_doa( $line, $f ); // A tied group's fish that died in the bag count too (once).
+				if ( ! empty( $f['tied'] ) ) {
+					$line['tied']          = true;
+					$line['qty_doa_typed'] = (int) ( $line['qty_doa_typed'] ?? ( $line['qty_doa'] ?? 0 ) ); // Resolved twice: still the typed one.
+				}
 				$line['live']         = (int) $f['live'];
 				$line['sold']         = (int) $f['sold'];
 				$line['survived']     = (int) $f['survived'];
-				$line['doa']          = (int) $f['doa'];
+				$line['doa']          = $doa;
 				$line['qty_survived'] = (int) $f['survived'];
-				$line['qty_doa']      = (int) $f['doa'];
+				$line['qty_doa']      = $doa;
 			} else {
 				$line['live']     = null;
 				$line['sold']     = null;
@@ -589,16 +601,20 @@ class Orders {
 	 * @param array  $settings        Settings.
 	 * @param array  $base            actor_id, source ('import' for the workbook import, 'order' otherwise).
 	 * @param int    $default_per_box Fish per box when nothing says.
-	 * @return array{created: array[], skipped: int, errors: string[], date: string} created: line_id, stay_id,
-	 *               species, qty, doa, tank, tank_id, event_id, splits (Splits::apply()['made']).
+	 * @param array  $opts            skip_line_ids: lines NOT to check in this time (their fish look like
+	 *                                groups already in tanks — Tie::looks_here()); they are listed in 'held'.
+	 * @return array{created: array[], skipped: int, errors: string[], date: string, held: int[]} created: line_id,
+	 *               stay_id, species, qty, doa, tank, tank_id, event_id, splits (Splits::apply()['made']).
 	 */
-	public static function check_in( $store, array $order, $today, array $settings, array $base, $default_per_box = Costing::DEFAULT_PER_BOX ) {
+	public static function check_in( $store, array $order, $today, array $settings, array $base, $default_per_box = Costing::DEFAULT_PER_BOX, array $opts = array() ) {
 		$result = array(
 			'created' => array(),
 			'skipped' => 0,
 			'errors'  => array(),
 			'date'    => '',
+			'held'    => array(),
 		);
+		$hold   = array_map( 'intval', (array) ( $opts['skip_line_ids'] ?? array() ) );
 
 		$stay_ids = array();
 		foreach ( (array) ( $order['lines'] ?? array() ) as $line ) {
@@ -631,7 +647,7 @@ class Orders {
 		// typed on a line — are taken before the first line looks for an empty one: a line left on
 		// "auto" never lands in a tank a later line was planned into while empty tanks stand beside it.
 		foreach ( $order['lines'] as $line ) {
-			if ( ! empty( $line['stay_id'] ) || (int) ( $line['qty_received'] ?? 0 ) < 1 ) {
+			if ( ! empty( $line['stay_id'] ) || (int) ( $line['qty_received'] ?? 0 ) < 1 || in_array( (int) $line['id'], $hold, true ) ) {
 				continue;
 			}
 			$parts = isset( $plans[ (int) $line['id'] ] ) && is_array( $plans[ (int) $line['id'] ] ) ? $plans[ (int) $line['id'] ] : array();
@@ -654,6 +670,10 @@ class Orders {
 			$qty = (int) ( $line['qty_received'] ?? 0 );
 			if ( $qty < 1 ) {
 				$result['skipped']++;
+				continue;
+			}
+			if ( in_array( (int) $line['id'], $hold, true ) ) {
+				$result['held'][] = (int) $line['id']; // Its fish look like a group already in a tank: not doubled.
 				continue;
 			}
 
@@ -815,7 +835,9 @@ class Orders {
 		$tanks = array_keys( $tanks );
 		sort( $tanks );
 
-		if ( 0 === $n ) {
+		if ( 0 === $n && ! empty( $result['held'] ) ) {
+			$text = __( 'Nothing was checked in.', 'fishotel-misc-plugin' ); // Tie::held_text() says why.
+		} elseif ( 0 === $n ) {
 			$text = __( 'Nothing to check in: every line with fish is already in a tank.', 'fishotel-misc-plugin' );
 		} else {
 			/* translators: 1: stays created, 2: tank numbers */

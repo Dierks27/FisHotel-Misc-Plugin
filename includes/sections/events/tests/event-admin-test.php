@@ -166,7 +166,7 @@ function fh_screen( array $get ) {
 	$_GET = $get;
 	ob_start();
 	Admin::render_page();
-	return (string) ob_get_clean();
+	return fh_keep_screen( (string) ob_get_clean(), $_GET );
 }
 /** What a person reads: the text without tags, attributes and scripts. */
 function fh_words( $html ) {
@@ -498,6 +498,9 @@ check( 'each wheel card has the line about the Events tab', 2 === substr_count( 
 $fh_base = str_replace( $fh_hint, '', (string) preg_replace( '#<nav class="nav-tab-wrapper fhe-tabs"[^>]*>.*?</nav>#s', '', $fh_games ) );
 // One label changed on purpose (the owner's walk): "Web address word", as on the Events tab.
 $fh_base = str_replace( 'Web address word (small letters, numbers, dashes)', 'Short name for the address (small letters, numbers, dashes)', $fh_base );
+// The page frame changed on purpose (0.46.33): the FisHotel Tools header card and classes in place of a bare <h1>.
+check( 'the Games tab in the Tools frame: header card, version badge, header end', 0 === strpos( $fh_games, '<div class="wrap fishotel-misc-wrap fishotel-misc-native fishotel-events fhe-games-tab"><div class="fishotel-misc-header"><h1>Events</h1><span class="version-badge">v' . FISHOTEL_MISC_VERSION . '</span></div><hr class="wp-header-end">' ), substr( $fh_games, 0, 300 ) );
+$fh_base = str_replace( \FisHotel\Misc\Sections\Events\Events::page_open( 'fhe-games-tab' ), '<div class="wrap fishotel-events"><h1>Events</h1>', $fh_base );
 check( 'everything else byte for byte the base commit\'s render (7e9b573)', '8e6eab4ca18f832c999c33926e12649eeaf2bfbf8cd2491ca56db460919bb52c' === hash( 'sha256', $fh_base ), hash( 'sha256', $fh_base ) );
 check( 'no tab given: the Events tab', false !== strpos( fh_screen( array() ), 'New event' ) );
 add_filter(
