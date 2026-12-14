@@ -240,6 +240,22 @@
 .fhe-ev-forum textarea { width: 100%; padding: 8px; background: var(--fhe-panel-2); color: var(--fhe-text); border: 1px solid var(--fhe-line); border-radius: 6px; font: 14px/1.5 var(--fhe-font-body); }
 .fhe-ev-forum .fhe-btn { justify-self: start; }
 
+/* How to enter written in the editor (0.46.34): paragraphs, a small heading, lists (nested too), bold,
+   links. Long words and addresses wrap; the theme's own colours. */
+.fhe-rich { overflow-wrap: anywhere; word-break: break-word; }
+.fhe-rich p, .fhe-rich ul, .fhe-rich ol { margin: 0 0 10px; }
+.fhe-rich > :last-child { margin-bottom: 0; }
+.fhe-rich ul, .fhe-rich ol { padding-left: 1.4em; }
+.fhe-rich ul { list-style: disc; }
+.fhe-rich ol { list-style: decimal; }
+.fhe-rich ul ul { list-style: circle; }
+.fhe-rich li { margin: 0 0 4px; }
+.fhe-rich li > ul, .fhe-rich li > ol { margin: 4px 0 0; }
+.fhe-rich h3 { margin: 14px 0 6px; color: var(--fhe-text); font-family: var(--fhe-font-display); font-size: 17px; line-height: 1.3; }
+.fhe-rich > h3:first-child { margin-top: 0; }
+.fhe-rich strong { color: var(--fhe-text); }
+.fhe-ev-howto { margin: 8px 0 12px; }
+
 /* The event card on the Giveaways list (inside .fhe-gw-cards; CSS only). */
 .fhe-ev-card { padding: 16px 18px; background: var(--fhe-panel); border: 1px solid var(--fhe-line); border-top: 3px solid var(--fhe-accent); border-radius: 6px; color: var(--fhe-text-2); font-family: var(--fhe-font-body); }
 .fhe-ev-card h3 { margin: 0 0 6px; font-size: 18px; line-height: 1.3; overflow-wrap: anywhere; }

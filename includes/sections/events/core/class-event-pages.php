@@ -760,6 +760,22 @@ final class Event_Pages {
 	}
 
 	/**
+	 * A contest card's How to enter line: a rich text's short line (words
+	 * only, cut with "…"), else the plain text with its links as before.
+	 *
+	 * @param array $c Contest.
+	 * @return string HTML ('' when there is none).
+	 */
+	private static function how_short( array $c ) {
+		$rich = Rich::of( $c );
+		if ( '' !== $rich ) {
+			$line = Rich::short_line( $rich );
+			return '' !== $line ? '<p class="fhe-ev-cardc__how">' . self::h( $line ) . '</p>' : '';
+		}
+		return '' !== (string) ( $c['how_to_enter'] ?? '' ) ? '<p class="fhe-ev-cardc__how">' . Links::html( $c['how_to_enter'] ) . '</p>' : '';
+	}
+
+	/**
 	 * One contest card on the event page.
 	 *
 	 * @param array $event Event.
@@ -783,7 +799,7 @@ final class Event_Pages {
 		$out  .= '<h3 class="fhe-ev-cardc__title"><a href="' . esc_url( $url ) . '">' . self::h( $c['title'] ) . '</a></h3>';
 		$out  .= '<p class="fhe-ev-cardc__days">' . self::h( trim( self::days_line( $event, $c ) . ' · ' . self::range( (string) ( $c['from'] ?? '' ), (string) ( $c['to'] ?? '' ) ), ' ·' ) ) . '</p>';
 		$prize = '' !== (string) ( $c['prize'] ?? '' ) ? '<p class="fhe-ev-prize">' . self::h( __( 'Prize:', 'fishotel-misc-plugin' ) . ' ' . $c['prize'] ) . '</p>' : '';
-		$how   = '' !== (string) ( $c['how_to_enter'] ?? '' ) ? '<p class="fhe-ev-cardc__how">' . Links::html( $c['how_to_enter'] ) . '</p>' : '';
+		$how   = self::how_short( $c );
 		$links = array();
 		switch ( $phase ) {
 			case 'decided':
@@ -870,7 +886,9 @@ final class Event_Pages {
 			$out .= '<p class="fhe-ev-tag">' . self::h( sprintf( __( 'On now · contest %1$d of %2$d', 'fishotel-misc-plugin' ), (int) $c['n'], $nc ) ) . '</p>';
 			$out .= '<h2 class="fhe-ev-h2">' . self::h( $c['title'] ) . '</h2>';
 			$out .= '<p class="fhe-ev-closes">' . self::h( self::state_words( 'open', $c ) ) . '</p>';
-			if ( '' !== (string) ( $c['how_to_enter'] ?? '' ) ) {
+			if ( '' !== Rich::of( $c ) ) {
+				$out .= '<div class="fhe-rich">' . Rich::page( Rich::of( $c ) ) . '</div>';
+			} elseif ( '' !== (string) ( $c['how_to_enter'] ?? '' ) ) {
 				$out .= '<p>' . Links::html( $c['how_to_enter'] ) . '</p>';
 			}
 			if ( '' !== (string) ( $c['prize'] ?? '' ) ) {
@@ -1008,6 +1026,24 @@ final class Event_Pages {
 			$out .= '<p class="fhe-ev-prize">' . self::h( __( 'Prize:', 'fishotel-misc-plugin' ) . ' ' . $c['prize'] ) . '</p>';
 		}
 		$facts = (array) $view['facts'];
+		$rich  = Rich::of( $c );
+		if ( '' !== $rich ) {
+			// The rich How to enter in place of the plain line a kind lists among its facts (the line
+			// leaves the list); a kind that lists none (a drawing) still shows it while entries are taken.
+			$plain = trim( (string) ( $c['how_to_enter'] ?? '' ) );
+			$found = false;
+			foreach ( $facts as $i => $f ) {
+				if ( '' !== $plain && trim( (string) $f ) === $plain ) {
+					unset( $facts[ $i ] );
+					$found = true;
+					break;
+				}
+			}
+			if ( $found || in_array( (string) $view['phase'], array( 'upcoming', 'open' ), true ) ) {
+				$out .= '<div class="fhe-rich fhe-ev-howto">' . Rich::page( $rich ) . '</div>';
+			}
+			$facts = array_values( $facts );
+		}
 		if ( $facts ) {
 			$out .= '<ul class="fhe-ev-facts"><li>' . implode( '</li><li>', array_map( array( self::class, 'fact_html' ), $facts ) ) . '</li></ul>';
 		}

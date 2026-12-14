@@ -161,18 +161,6 @@ final class Event_Admin {
 		return function_exists( 'mb_substr' ) ? mb_substr( $t, 0, $max ) : substr( $t, 0, $max );
 	}
 
-	/**
-	 * A few lines of text (line endings kept as \n), cut to $max characters.
-	 *
-	 * @param string $t   Text.
-	 * @param int    $max Characters.
-	 * @return string
-	 */
-	private static function lines( $t, $max ) {
-		$t = trim( str_replace( array( "\r\n", "\r" ), "\n", (string) $t ) );
-		return function_exists( 'mb_substr' ) ? mb_substr( $t, 0, $max ) : substr( $t, 0, $max );
-	}
-
 	/* ---- dates ----------------------------------------------------------- */
 
 	/**
@@ -999,9 +987,25 @@ final class Event_Admin {
 		if ( ! isset( Registry::kinds()[ $kind ] ) ) {
 			return self::answer( __( 'Choose how the winner is picked from the list.', 'fishotel-misc-plugin' ) );
 		}
+		$how = self::how_read(
+			array_filter(
+				array(
+					'how_to_enter'      => self::has( 'how_to_enter' ) ? self::posted( 'how_to_enter' ) : null,
+					'how_to_enter_rich' => self::has( 'how_to_enter_rich' ) ? self::posted( 'how_to_enter_rich' ) : null,
+				),
+				'is_string'
+			)
+		);
+		if ( is_string( $how ) ) {
+			return self::answer( $how . ' ' . __( 'Nothing was saved.', 'fishotel-misc-plugin' ) );
+		}
+		$how = is_array( $how ) ? $how : array(
+			'how_to_enter'      => '',
+			'how_to_enter_rich' => '',
+		);
 		$cid = '';
 		$r   = Contest_Store::change_defs(
-			function ( array $defs ) use ( $eid, $title, $kind, $from, $to, &$cid ) {
+			function ( array $defs ) use ( $eid, $title, $kind, $from, $to, $how, &$cid ) {
 				if ( ! isset( $defs['events'][ $eid ] ) ) {
 					return __( 'That event is not there any more.', 'fishotel-misc-plugin' );
 				}
@@ -1030,21 +1034,22 @@ final class Event_Admin {
 				}
 				$cid                      = Contest_Store::take_id( $defs, 'c' );
 				$defs['contests'][ $cid ] = array(
-					'id'           => $cid,
-					'event'        => $eid,
-					'n'            => $n,
-					'title'        => $title,
-					'short'        => $short,
-					'kind'         => $kind,
-					'style'        => 'plain',
-					'prize'        => '',
-					'how_to_enter' => '',
-					'from'         => $from,
-					'to'           => $to,
-					'closes_at'    => $c['closes_at'],
-					'announce_on'  => self::add_days( $to, 1 ),
-					'replaces'     => '',
-					'settings'     => array(),
+					'id'                => $cid,
+					'event'             => $eid,
+					'n'                 => $n,
+					'title'             => $title,
+					'short'             => $short,
+					'kind'              => $kind,
+					'style'             => 'plain',
+					'prize'             => '',
+					'how_to_enter'      => $how['how_to_enter'],
+					'how_to_enter_rich' => $how['how_to_enter_rich'],
+					'from'              => $from,
+					'to'                => $to,
+					'closes_at'         => $c['closes_at'],
+					'announce_on'       => self::add_days( $to, 1 ),
+					'replaces'          => '',
+					'settings'          => array(),
 				);
 				$defs['events'][ $eid ]['contests'][] = $cid;
 				return $defs;
@@ -1072,7 +1077,7 @@ final class Event_Admin {
 		}
 		$posted_k = isset( $_POST['k'] ) && is_array( $_POST['k'] ) ? self::unslash_deep( $_POST['k'] ) : null; // phpcs:ignore WordPress.Security.NonceVerification.Missing,WordPress.Security.ValidatedSanitizedInput -- checked in handle(); the kind's clean() cleans it.
 		$p        = array();
-		foreach ( array( 'n', 'title', 'short', 'kind', 'style', 'prize', 'how_to_enter', 'forum_link', 'from', 'to', 'closes_at', 'announce_on', 'replaces' ) as $k ) {
+		foreach ( array( 'n', 'title', 'short', 'kind', 'style', 'prize', 'how_to_enter', 'how_to_enter_rich', 'forum_link', 'from', 'to', 'closes_at', 'announce_on', 'replaces' ) as $k ) {
 			if ( self::has( $k ) ) {
 				$p[ $k ] = self::posted( $k );
 			}
@@ -1125,10 +1130,16 @@ final class Event_Admin {
 		if ( '' === $new['title'] ) {
 			$errors[] = __( 'Give the contest a title.', 'fishotel-misc-plugin' );
 		}
-		foreach ( array( 'prize' => 120, 'how_to_enter' => 600 ) as $k => $max ) {
-			if ( array_key_exists( $k, $p ) ) {
-				$new[ $k ] = 'how_to_enter' === $k ? self::lines( $p[ $k ], $max ) : self::line( $p[ $k ], $max );
-			}
+		if ( array_key_exists( 'prize', $p ) ) {
+			$new['prize'] = self::line( $p['prize'], 120 );
+		}
+		// How to enter: the editor's rich text (or the plain box without JavaScript), cleaned; the plain
+		// version every other reader uses is worked out from it. Not part of a result: it may still change.
+		$how = self::how_read( $p );
+		if ( is_string( $how ) ) {
+			$errors[] = $how;
+		} elseif ( is_array( $how ) ) {
+			$new = array_merge( $new, $how );
 		}
 		// The forum thread link is not part of a result: it may be added or corrected at any time.
 		$why = self::forum_link_into( $new, $p );
@@ -1593,12 +1604,141 @@ final class Event_Admin {
 	}
 
 	/**
-	 * The one-line hint under a box whose words may hold a link.
+	 * The hint under the one line under the event's title (a box of one
+	 * line, where words become a link only when typed so).
 	 *
 	 * @return string Plain text.
 	 */
 	private static function link_hint() {
-		return __( 'To make words a link, write [the words](https://the-address), for example [the Winter Fun thread](https://forum.example/threads/winter-fun.123/): the page shows only the words.', 'fishotel-misc-plugin' );
+		return __( 'To make words a link here, put the words in square brackets and the address right after them in round brackets, like [the Winter Fun thread](https://forum.example/threads/winter-fun.123/). The page shows only the words, as a link.', 'fishotel-misc-plugin' );
+	}
+
+	/**
+	 * How to enter as posted ($p without either field: null, nothing
+	 * changes). The plain box (posted only without JavaScript: the editor's
+	 * script turns it off) is read as plain text; else the editor's rich
+	 * text. Both are cleaned the same way (Rich), and the plain version is
+	 * worked out from the clean rich text. A text over the limit is refused
+	 * with its count; nothing is ever cut.
+	 *
+	 * @param array $p Posted fields.
+	 * @return array|string|null [ how_to_enter, how_to_enter_rich ], the refusal, or null.
+	 */
+	private static function how_read( array $p ) {
+		if ( array_key_exists( 'how_to_enter', $p ) ) {
+			$raw  = (string) $p['how_to_enter'];
+			$read = array( Rich::class, 'from_plain' );
+		} elseif ( array_key_exists( 'how_to_enter_rich', $p ) ) {
+			$raw  = (string) $p['how_to_enter_rich'];
+			$read = array( Rich::class, 'clean' );
+		} else {
+			return null;
+		}
+		if ( strlen( $raw ) > Rich::POSTED_MAX ) {
+			/* translators: %s: the most letters */
+			return sprintf( __( 'How to enter is far too long to read. It can hold %s letters.', 'fishotel-misc-plugin' ), number_format( Rich::LETTERS_MAX ) );
+		}
+		$rich    = (string) call_user_func( $read, $raw );
+		$letters = Rich::letters( $rich );
+		if ( $letters > Rich::LETTERS_MAX ) {
+			/* translators: 1: letters typed, 2: the most letters, 3: letters too many */
+			return sprintf( __( 'How to enter has %1$s letters; it can hold %2$s. Make it %3$s letters shorter and press Save again.', 'fishotel-misc-plugin' ), number_format( $letters ), number_format( Rich::LETTERS_MAX ), number_format( $letters - Rich::LETTERS_MAX ) );
+		}
+		if ( strlen( $rich ) > Rich::STORED_MAX ) {
+			return __( 'How to enter has too many links and lists to keep. Take some out and press Save again.', 'fishotel-misc-plugin' );
+		}
+		return array(
+			'how_to_enter'      => Rich::to_plain( $rich ),
+			'how_to_enter_rich' => $rich,
+		);
+	}
+
+	/**
+	 * The How to enter box: WordPress's own editor with a short toolbar, and
+	 * a plain box of the same field for a browser without JavaScript (the
+	 * editor's part is hidden by CSS there; with JavaScript the plain box is
+	 * turned off, so only the editor's text is posted). A user who switched
+	 * the visual editor off gets the plain box only.
+	 *
+	 * @param string $editor_id The editor's id (small letters, digits and _).
+	 * @param string $rich      Rich text to show (cleaned here again).
+	 * @param string $plain     Plain text to show.
+	 * @return string HTML.
+	 */
+	private static function how_row( $editor_id, $rich, $plain ) {
+		$pid  = 'fhe-how-plain-' . $editor_id;
+		$out  = '<div class="fhe-field fhe-how" data-fhe-how>';
+		$out .= '<label class="fhe-field__label" for="' . esc_attr( $pid ) . '">' . esc_html__( 'How to enter', 'fishotel-misc-plugin' ) . '</label>';
+		$out .= '<textarea id="' . esc_attr( $pid ) . '" name="how_to_enter" rows="8" class="large-text fhe-how__plain" data-fhe-how-plain>' . esc_textarea( $plain ) . '</textarea>';
+		if ( function_exists( 'wp_editor' ) && ( ! function_exists( 'user_can_richedit' ) || user_can_richedit() ) ) {
+			ob_start();
+			wp_editor( Rich::clean( $rich ), $editor_id, self::editor_settings() );
+			$out .= '<div class="fhe-how__rich" data-fhe-how-rich>' . (string) ob_get_clean();
+			/* translators: %s: the most letters */
+			$out .= '<p class="description fhe-how__count" data-fhe-how-count data-fhe-max="' . (int) Rich::LETTERS_MAX . '" aria-live="polite">' . esc_html( sprintf( __( 'At most %s letters.', 'fishotel-misc-plugin' ), number_format( Rich::LETTERS_MAX ) ) ) . '</p></div>';
+		}
+		/* translators: %s: the most letters */
+		$out .= '<span class="description fhe-field__help">' . esc_html( sprintf( __( 'The full instructions for entering, shown on the contest\'s page. Write as much as you need, up to %s letters: the buttons above the box make words bold, make lists and add links. The forum post gets the same words as plain lines.', 'fishotel-misc-plugin' ), number_format( Rich::LETTERS_MAX ) ) ) . '</span>';
+		return $out . '</div>';
+	}
+
+	/**
+	 * What the How to enter box shows: after a refused save of this form,
+	 * what was typed (the rich text cleaned, formatting kept); else the
+	 * stored text — a contest saved before 0.46.34 opens with its plain text
+	 * made rich (links made, line breaks kept). Nothing is written here.
+	 *
+	 * @param string $todo The form.
+	 * @param string $id   Contest (contest_save) or event (contest_new) id.
+	 * @param array  $c    Stored contest (empty for a new one).
+	 * @return string[] [ rich, plain ].
+	 */
+	private static function how_shown( $todo, $id, array $c ) {
+		$t = self::$typed;
+		if ( $t && $todo === ( $t['todo'] ?? '' ) && $id === (string) ( 'contest_save' === $todo ? ( $t['contest'] ?? '' ) : ( $t['event'] ?? '' ) ) ) {
+			$f = (array) ( $t['fields'] ?? array() );
+			if ( isset( $f['how_to_enter'] ) && is_string( $f['how_to_enter'] ) ) {
+				return array( Rich::from_plain( $f['how_to_enter'] ), $f['how_to_enter'] );
+			}
+			if ( isset( $f['how_to_enter_rich'] ) && is_string( $f['how_to_enter_rich'] ) ) {
+				$rich = Rich::clean( $f['how_to_enter_rich'] );
+				return array( $rich, Rich::to_plain( $rich ) );
+			}
+		}
+		$plain = (string) ( $c['how_to_enter'] ?? '' );
+		$rich  = Rich::of( $c );
+		return array( '' !== $rich ? $rich : Rich::from_plain( $plain ), $plain );
+	}
+
+	/**
+	 * The editor's settings: the short toolbar the theme's FAQ editor has,
+	 * plus "Small heading"; nothing it would let in that the server drops.
+	 *
+	 * @return array
+	 */
+	public static function editor_settings() {
+		return array(
+			'textarea_name' => 'how_to_enter_rich',
+			'textarea_rows' => 10,
+			'media_buttons' => false,
+			'quicktags'     => false,
+			'teeny'         => false,
+			'wpautop'       => false,
+			'editor_class'  => 'fhe-how__editor',
+			'tinymce'       => array(
+				'toolbar1'            => 'formatselect,bold,italic,underline,bullist,numlist,link,unlink,undo,redo',
+				'toolbar2'            => '',
+				'toolbar3'            => '',
+				'toolbar4'            => '',
+				'block_formats'       => __( 'Paragraph', 'fishotel-misc-plugin' ) . '=p;' . __( 'Small heading', 'fishotel-misc-plugin' ) . '=h3',
+				'valid_elements'      => 'p,br,strong/b,em/i,u,ul,ol,li,a[href],h3',
+				'formats'             => '{underline:{inline:"u",exact:true}}',
+				'paste_data_images'   => false,
+				'paste_webkit_styles' => 'none',
+				'elementpath'         => false,
+				'wpautop'             => false,
+			),
+		);
 	}
 
 	/**
@@ -2111,6 +2251,8 @@ final class Event_Admin {
 		$closes_at = \DateTimeImmutable::createFromFormat( '!H:i', (string) $e['closes'] );
 		/* translators: %s: time */
 		echo '<p class="description">' . esc_html( sprintf( __( 'It closes at %s shop time on its last day; you can change that and everything else on the next screen.', 'fishotel-misc-plugin' ), $closes_at ? $closes_at->format( 'g:i A' ) : (string) $e['closes'] ) ) . '</p>';
+		$how = self::how_shown( 'contest_new', $eid, array() );
+		echo self::how_row( 'fhe_how_new_' . $eid, $how[0], $how[1] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped values.
 		echo '<p><button class="button button-primary">' . esc_html__( 'Add the contest', 'fishotel-misc-plugin' ) . '</button></p></form></details>';
 
 		echo '<div class="card fhe-ev-copy"><h3>' . esc_html__( 'Copy the event post', 'fishotel-misc-plugin' ) . '</h3><p class="description">' . esc_html__( 'For the forum: the event, each contest with its days and closing time, and the links.', 'fishotel-misc-plugin' ) . '</p>';
@@ -2501,7 +2643,8 @@ final class Event_Admin {
 		}
 		echo self::row( __( 'How the reveal looks', 'fishotel-misc-plugin' ), '<select name="style">' . $o . '</select>', __( 'Only the looks that fit how this winner is picked are listed.', 'fishotel-misc-plugin' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped values.
 		echo self::row( __( 'Prize', 'fishotel-misc-plugin' ), '<input type="text" name="prize" maxlength="120" class="regular-text" value="' . esc_attr( $v( 'prize', (string) $c['prize'] ) ) . '" placeholder="' . esc_attr__( 'What the winner gets', 'fishotel-misc-plugin' ) . '">' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped values.
-		echo self::row( __( 'How to enter', 'fishotel-misc-plugin' ), '<textarea name="how_to_enter" rows="3" maxlength="600" class="large-text">' . esc_textarea( $v( 'how_to_enter', (string) $c['how_to_enter'] ) ) . '</textarea>', __( 'Shown on the contest\'s page and in the opening post.', 'fishotel-misc-plugin' ) . ' ' . self::link_hint() ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped values.
+		$how = self::how_shown( 'contest_save', $cid, $c );
+		echo self::how_row( 'fhe_how_' . $cid, $how[0], $how[1] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped values.
 		echo self::forum_link_row( $v( 'forum_link', (string) ( $c['forum_link'] ?? '' ) ), __( 'The contest\'s page then shows a button "Enter on the forum". Empty: the event\'s forum thread link is used.', 'fishotel-misc-plugin' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped values.
 		/* translators: 1: first day, 2: last day */
 		$inside = sprintf( __( 'Inside the event\'s days, %1$s to %2$s.', 'fishotel-misc-plugin' ), Dates::us( (string) $e['first_day'] ), Dates::us( (string) $e['last_day'] ) );

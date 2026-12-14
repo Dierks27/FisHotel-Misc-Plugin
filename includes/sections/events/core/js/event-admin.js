@@ -6,7 +6,11 @@
  *     ({field} in it is filled with that field's typed value, as text);
  *   - a Copy button copies its text box;
  *   - a new event's web address word follows its title until the owner
- *     types his own.
+ *     types his own;
+ *   - How to enter (0.46.34): once WordPress's editor is on the page the
+ *     plain box of the same field is turned off (not posted), and a counter
+ *     under the editor says how many letters it holds and, past the most,
+ *     how many too many — before the owner presses Save.
  * No request of its own; nothing here writes a name as HTML.
  */
 ( function () {
@@ -139,11 +143,91 @@
 		} );
 	}
 
+	/**
+	 * Letters as the server counts them (Rich::letters()): the words a
+	 * reader sees, blanks run together.
+	 */
+	function letters( text ) {
+		return String( text ).replace( /\uFEFF/g, '' ).replace( /[ \t\n\r\f\v]+/g, ' ' ).trim().length;
+	}
+
+	function numberWords( n ) {
+		return String( n ).replace( /\B(?=(\d{3})+(?!\d))/g, ',' );
+	}
+
+	/** The words of rich text, read without running or loading anything in it. */
+	function textOf( win, html ) {
+		if ( ! win.DOMParser ) {
+			return String( html ).replace( /<[^>]*>/g, ' ' );
+		}
+		var doc = new win.DOMParser().parseFromString( '<body>' + html + '</body>', 'text/html' );
+		var out = '';
+		each( doc.body.querySelectorAll( 'p, li, h3' ), function ( el ) {
+			var own = '';
+			for ( var n = el.firstChild; n; n = n.nextSibling ) {
+				if ( 'UL' !== n.nodeName && 'OL' !== n.nodeName ) {
+					own += n.textContent;
+				}
+			}
+			out += own.replace( /^[ \t\n\r\f\v]+|[ \t\n\r\f\v]+$/g, '' );
+		} );
+		return doc.body.querySelector( 'p, li, h3' ) ? out : doc.body.textContent;
+	}
+
+	function hows( doc, win ) {
+		each( doc.querySelectorAll( '[data-fhe-how]' ), function ( box ) {
+			var plain = box.querySelector( '[data-fhe-how-plain]' );
+			var rich  = box.querySelector( '[data-fhe-how-rich]' );
+			var area  = rich ? rich.querySelector( 'textarea' ) : null;
+			if ( ! plain || ! area ) {
+				return;
+			}
+			// Only the editor's text is posted now (a disabled box is not sent).
+			plain.disabled = true;
+			box.className += ' is-rich';
+			var count = rich.querySelector( '[data-fhe-how-count]' );
+			var max   = count ? parseInt( count.getAttribute( 'data-fhe-max' ), 10 ) || 5000 : 5000;
+			var show  = function ( n ) {
+				if ( ! count ) {
+					return;
+				}
+				var over = n - max;
+				count.textContent = over > 0
+					? numberWords( n ) + ' of ' + numberWords( max ) + ' letters: ' + numberWords( over ) + ' too many. Shorten it before you press Save, or the save is refused (nothing is lost: the text stays in the box).'
+					: numberWords( n ) + ' of ' + numberWords( max ) + ' letters.';
+				count.className = count.className.replace( / ?is-over/g, '' ) + ( over > 0 ? ' is-over' : '' );
+			};
+			show( letters( textOf( win, area.value ) ) );
+			area.addEventListener( 'input', function () {
+				show( letters( textOf( win, area.value ) ) );
+			} );
+			var hook = function ( ed ) {
+				if ( ! ed || ed.id !== area.id ) {
+					return;
+				}
+				var again = function () {
+					var body = ed.getBody ? ed.getBody() : null;
+					show( letters( body ? textOf( win, body.innerHTML ) : '' ) );
+				};
+				ed.on( 'input keyup change SetContent Undo Redo ExecCommand paste', again );
+				again();
+			};
+			if ( win.tinymce && win.tinymce.get && win.tinymce.get( area.id ) ) {
+				hook( win.tinymce.get( area.id ) );
+			} else if ( win.jQuery ) {
+				win.jQuery( doc ).on( 'tinymce-editor-init', function ( e, ed ) {
+					hook( ed );
+				} );
+			}
+		} );
+	}
+
 	function boot() {
 		reveals( document );
 		confirms( document, window );
 		copies( document, window );
 		words( document );
+		hows( document, window );
 	}
 
 	if ( document.readyState === 'loading' ) {
