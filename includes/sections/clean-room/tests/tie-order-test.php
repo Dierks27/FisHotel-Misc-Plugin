@@ -74,7 +74,7 @@ function fh_hand( Fake_Store $store, $product, $species, $size, $qty, $tank_numb
 			'qty'        => $qty,
 			'to_tank_id' => (int) $tank['id'],
 			'note'       => null === $received ? Replay::NOTE_ARRIVED_UNKNOWN : '',
-			'event_at'   => null === $received ? gmdate( 'Y-m-d H:i:s' ) : Store::site_noon_utc( $received ),
+			'event_at'   => null === $received ? gmdate( 'Y-m-d H:i:s', strtotime( $GLOBALS['fh_now'] . ' UTC' ) ) : Store::site_noon_utc( $received ), // The test's fixed "now", never the real clock.
 			'actor_id'   => 8,
 			'source'     => $source,
 		),
@@ -798,10 +798,17 @@ check( 'the Check in button knows how many lines it would check in (3)', '3' ===
 check_contains( 'its tooltip says the real day', 'received on this order\'s Received date (today when it is empty)', html_entity_decode( $html, ENT_QUOTES ) );
 $store->update_order_fields( $w['order'], array( 'sale_date' => '2026-12-20' ) );
 $store->record_event( $w['h2'], array( 'type' => 'note', 'note' => Replay::NOTE_SALE_READY . '2026-12-18' ), $today, $settings );
+// A tie is stamped with the real time, not the test's fixed "now": the day on the page is the real shop day.
+$fh_shop_day = static function () {
+	return ( new \DateTime( 'now', wp_timezone() ) )->format( 'm-d-y' );
+};
+$fh_day_before = $fh_shop_day();
 Tie::tie( $store, $w['order'], array( $w['tang'] => array( $w['h1'] ), $w['goby'] => array( $w['h2'] ) ), $base, $today, $settings );
+$fh_day_after = $fh_shop_day();
 $html = fh_page( $store, $w['order'] );
 $x    = fh_xpath( $html );
-check_contains( 'after the tie: the line says it is tied, where (every group of it), since when', 'Line 1 is tied to #' . $w['h1'] . ' (Tank 121, 3 alive) + #' . $w['c1'] . ' split off (Tank 122, 2 alive) since 12-12-26.', $html );
+$fh_tied_line = 'Line 1 is tied to #' . $w['h1'] . ' (Tank 121, 3 alive) + #' . $w['c1'] . ' split off (Tank 122, 2 alive) since ';
+check( 'after the tie: the line says it is tied, where (every group of it), since when', false !== strpos( $html, $fh_tied_line . $fh_day_before . '.' ) || false !== strpos( $html, $fh_tied_line . $fh_day_after . '.' ) );
 check( 'each tie has its Undo on the page', 2 === $x->query( '//button[contains(@class,"fh-cr-tie-undo")]' )->length );
 check_contains( 'a tied group with its own day: said, with the button to drop it', 'Use the fish order\'s date (12-20-26)', html_entity_decode( $html, ENT_QUOTES ) );
 check( 'no guard any more: no line left whose fish could be in tanks', 0 === $x->query( '//div[@id="fh-cr-guard"]' )->length );
