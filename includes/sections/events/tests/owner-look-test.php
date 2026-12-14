@@ -268,6 +268,7 @@ const FH_AGREED = array(
 	'.fhe-ev-contest.is-started .fhe-ev-contest__state'        => array( 'color' => 'var(--fh-text-warning)' ),
 	'.fhe-ev-contest.is-decided .fhe-ev-contest__state'        => array( 'color' => 'var(--fh-text-success)' ),
 	'.fhe-problems'                                            => array( 'color' => 'var(--fh-text-danger)' ),
+	'.fhe-how__count.is-over'                                  => array( 'color' => 'var(--fh-text-danger)' ),
 	'.fhe-ev .is-warn td'                                      => array( 'background' => 'var(--fh-tint-warning)' ),
 );
 

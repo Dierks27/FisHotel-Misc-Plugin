@@ -171,7 +171,8 @@ $g      = array( 'event' => $eid, 'contest' => $c_open );
 $screen = fh_lk_screen( $g );
 check( 'Contest details has a Forum thread link box, empty, the same class as the other boxes', 1 === preg_match( '#Forum thread link.{0,200}<input type="text" inputmode="url" name="forum_link" maxlength="500" class="regular-text" value=""#s', $screen ), substr( $screen, (int) strpos( $screen, 'Forum thread link' ), 500 ) );
 check( '… with no colour of its own', 1 === preg_match( '#<input type="text" inputmode="url" name="forum_link"[^>]*>#', $screen, $fm ) && false === strpos( $fm[0], 'style=' ) );
-check( 'the hint under How to enter, with an example', 1 === preg_match( '#name="how_to_enter".*?To make words a link, write \[the words\]\(https://the-address\)#s', $screen ) );
+// 0.46.34: How to enter is an editor with a link button (rich-test.php); its help line says what the box is for.
+check( 'the help under How to enter says what the box is for', 1 === preg_match( '#name="how_to_enter".*?The full instructions for entering, shown on the contest&\#039;s page#s', $screen ) );
 $r = fh_lk_post( array( 'todo' => 'contest_save', 'event' => $eid, 'contest' => $c_open, 'forum_link' => 'javascript:alert(1)', 'prize' => 'A new prize' ) );
 check( 'a link that is not a web address: refused in a sentence, nothing saved', ! $r['ok'] && false !== strpos( $r['text'], 'The forum thread link must be a whole web address' ) && false !== strpos( $r['text'], 'Nothing was saved.' ) && 'A test prize' === Contest_Store::contest( $c_open )['prize'] && '' === (string) ( Contest_Store::contest( $c_open )['forum_link'] ?? '' ), $r['text'] );
 $back = fh_lk_screen( array_merge( $g, array( 'fhe_msg' => 'x' ) ) );
@@ -199,7 +200,7 @@ $ev_post = array(
 );
 $es = fh_lk_screen( array( 'event' => $eid ) );
 check( 'the event form has a Forum thread link box', 1 === preg_match( '#<input type="text" inputmode="url" name="forum_link" maxlength="500" class="regular-text" value=""#', $es ) );
-check( '… and the hint under the one line under the title', 1 === preg_match( '#name="tagline".*?To make words a link, write \[the words\]\(https://the-address\)#s', $es ) );
+check( '… and the hint under the one line under the title, in plain words with an example', 1 === preg_match( '#name="tagline".*?To make words a link here, put the words in square brackets and the address right after them in round brackets, like \[the Winter Fun thread\]\(https://forum.example/threads/winter-fun.123/\)#s', $es ) );
 $r = fh_lk_post( array_merge( $ev_post, array( 'forum_link' => 'ftp://forum.example/x' ) ) );
 check( 'the event: a bad link refused, nothing saved', ! $r['ok'] && false !== strpos( $r['text'], 'The forum thread link must be a whole web address' ) && 'Four small contests' === Contest_Store::event( $eid )['tagline'], $r['text'] );
 $r = fh_lk_post( array_merge( $ev_post, array( 'forum_link' => 'https://forum.example/threads/winter-fun.123/' ) ) );
@@ -323,7 +324,8 @@ $ecss = (string) file_get_contents( FISHOTEL_MISC_PATH . 'includes/sections/even
 check( '… the class keeps it on one line (layout only, no colour)', 1 === preg_match( '#\.fhe-short\s*\{([^}]*)\}#', $ecss, $sm ) && false !== strpos( $sm[1], 'white-space: nowrap' ) && false !== strpos( $sm[1], 'text-overflow: ellipsis' ) && false !== strpos( $sm[1], 'max-width: 100%' ) && 0 === preg_match( '/color|background|#[0-9a-f]{3}/i', $sm[1] ), $sm[0] ?? '' );
 // The owner's screens.
 $screen = fh_lk_screen( $g );
-check( 'How to enter: the box holds at most 600 characters (no silent cut of a link)', 1 === preg_match( '#<textarea name="how_to_enter" rows="3" maxlength="600" class="large-text">#', $screen ) );
+// 0.46.34: no length limit on the box itself; the server refuses a text over 5,000 letters with its count (rich-test.php).
+check( 'How to enter: the plain box has no maxlength (no silent cut of a link)', 1 === preg_match( '#<textarea id="fhe-how-plain-[a-z0-9_]+" name="how_to_enter" rows="8" class="large-text fhe-how__plain" data-fhe-how-plain>#', $screen ) );
 check( 'the forum link box: the plugin\'s own sentence speaks (text box with a web-address keyboard)', 1 === preg_match( '#<input type="text" inputmode="url" name="forum_link" maxlength="500" class="regular-text"#', $screen ) );
 $sd = fh_lk_screen( $gd );
 check( 'after a result the locked notice says the forum thread link can still change', 1 === preg_match( '#fhe-locked">[^<]*the forum thread link#', $sd ), substr( $sd, (int) strpos( $sd, 'fhe-locked' ), 300 ) );

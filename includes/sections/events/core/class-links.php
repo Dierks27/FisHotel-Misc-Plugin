@@ -1,7 +1,10 @@
 <?php
 /**
- * Clean links in the owner's words (How to enter, the one line under the
- * event's title) and the forum thread link of a contest or an event.
+ * Clean links in the owner's words (the one line under the event's title,
+ * How to enter of a contest not saved in the editor since 0.46.34, the plain
+ * version of one that was) and the forum thread link of a contest or an
+ * event. Since 0.46.34 "[words] (address)" — blanks between the brackets —
+ * is a link too; url_ok() and rel() are also used by Rich.
  *
  * In those boxes words become a link by writing [the words](https://the-address);
  * the pages then show only the words. A bare address is still a link, but
@@ -35,8 +38,12 @@ final class Links {
 	/** The longest forum thread link kept. */
 	const LINK_MAX = 500;
 
-	/** [words](address) or a bare address; the address checked again in url_ok(). */
-	const PATTERN = '#\[([^\[\]\r\n]{1,800})\]\((https?://[^\s()<>"\'\[\]]+)\)|(https?://[^\s<>"]+)#i';
+	/**
+	 * [words](address) — also with blanks between "]" and "(", as typed by
+	 * hand: [words] (address) — or a bare address; the address checked again
+	 * in url_ok().
+	 */
+	const PATTERN = '#\[([^\[\]\r\n]{1,800})\][ \t]*\((https?://[^\s()<>"\'\[\]]+)\)|(https?://[^\s<>"]+)#i';
 
 	/**
 	 * The owner's text as HTML: escaped once, [words](address) a link on the
@@ -66,12 +73,76 @@ final class Links {
 			$url   = (string) $m[2][0];
 			if ( ! self::words_ok( $words ) || ! self::url_ok( $url ) ) {
 				// Not a link: the brackets stay as typed; an address inside is still a (short) link.
-				$out .= Event_Pages::h( '[' . $words . '](' ) . self::bare( $url . ')' );
+				$out .= Event_Pages::h( substr( $whole, 0, (int) $m[2][1] - $start ) ) . self::bare( $url . ')' );
 				continue;
 			}
 			$out .= '<a href="' . esc_url( $url ) . '"' . self::rel( $url ) . '>' . Event_Pages::h( $words ) . '</a>';
 		}
 		return $out . Event_Pages::h( substr( $text, $at ) );
+	}
+
+	/**
+	 * The owner's text in parts, read as html() reads it: words, and links
+	 * ([words](address) with the words; a bare address with its short form
+	 * as the words, or the whole address with $whole). Rich builds the rich
+	 * text from them.
+	 *
+	 * @param string $text  The text.
+	 * @param bool   $whole A bare address keeps its whole self as its words.
+	 * @return array[] [ 'text' => … ] or [ 'href' => …, 'words' => … ].
+	 */
+	public static function parts( $text, $whole = false ) {
+		$text = (string) $text;
+		$out  = array();
+		$add  = function ( $t ) use ( &$out ) {
+			if ( '' !== $t ) {
+				$out[] = array( 'text' => $t );
+			}
+		};
+		$bare = function ( $part ) use ( $add, &$out, $whole ) {
+			$tail = '';
+			if ( preg_match( '#[.,;:!?)\]]+$#', $part, $t ) ) {
+				$tail = $t[0];
+				$part = substr( $part, 0, -strlen( $tail ) );
+			}
+			if ( '' === $part || ! self::url_ok( $part ) ) {
+				$add( $part . $tail );
+				return;
+			}
+			$out[] = array(
+				'href'  => $part,
+				'words' => $whole ? $part : self::shown( $part ),
+			);
+			$add( $tail );
+		};
+		if ( ! preg_match_all( self::PATTERN, $text, $mm, PREG_SET_ORDER | PREG_OFFSET_CAPTURE ) ) {
+			$add( $text );
+			return $out;
+		}
+		$at = 0;
+		foreach ( $mm as $m ) {
+			$start = (int) $m[0][1];
+			$whole = (string) $m[0][0];
+			$add( substr( $text, $at, $start - $at ) );
+			$at = $start + strlen( $whole );
+			if ( isset( $m[3] ) && '' !== $m[3][0] ) {
+				$bare( (string) $m[3][0] );
+				continue;
+			}
+			$words = (string) $m[1][0];
+			$url   = (string) $m[2][0];
+			if ( ! self::words_ok( $words ) || ! self::url_ok( $url ) ) {
+				$add( substr( $whole, 0, (int) $m[2][1] - $start ) );
+				$bare( $url . ')' );
+				continue;
+			}
+			$out[] = array(
+				'href'  => $url,
+				'words' => $words,
+			);
+		}
+		$add( substr( $text, $at ) );
+		return $out;
 	}
 
 	/**
@@ -224,9 +295,14 @@ final class Links {
 	 * @param string $url Address.
 	 * @return bool
 	 */
-	private static function url_ok( $url ) {
+	public static function url_ok( $url ) {
 		$url = (string) $url;
 		if ( ! preg_match( '#^https?://[^\s/?\#@]+#i', $url ) || preg_match( '#[\s<>"\'`\\\\]#', $url ) ) {
+			return false;
+		}
+		// No blank, control or invisible character of any script (a no-break space, a right-to-left
+		// mark, a line separator …) and nothing that is not whole UTF-8 (the pattern then fails too).
+		if ( 1 !== preg_match( '/^[^\p{Z}\p{Cc}\p{Cf}]*$/u', $url ) ) {
 			return false;
 		}
 		// The site's name in plain letters only: a % or a look-alike letter could hide where the link goes.
@@ -244,7 +320,7 @@ final class Links {
 	 * @param string $url Address.
 	 * @return string
 	 */
-	private static function rel( $url ) {
+	public static function rel( $url ) {
 		$host = (string) parse_url( (string) home_url( '/' ), PHP_URL_HOST ); // phpcs:ignore WordPress.WP.AlternativeFunctions.parse_url_parse_url
 		$to   = (string) parse_url( (string) $url, PHP_URL_HOST ); // phpcs:ignore WordPress.WP.AlternativeFunctions.parse_url_parse_url
 		return '' !== $host && strtolower( $to ) === strtolower( $host ) ? '' : ' rel="nofollow noopener"';

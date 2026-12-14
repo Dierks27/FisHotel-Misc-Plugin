@@ -57,6 +57,18 @@ fieldset.fhe-field { border: 0; padding: 0; }
 .fhe-locked { padding: 8px 12px; }
 .fhe-ev-settings { margin-top: 28px; }
 .fhe-ev input[type="text"], .fhe-ev input[type="url"], .fhe-ev textarea, .fhe-ev select { max-width: 100%; }
+/* How to enter (0.46.34): WordPress's own editor. Without JavaScript only the plain box shows; with it,
+   event-admin.js turns the plain box off once the editor is there. The link window's "Open link in a new
+   tab" is hidden here (the page never keeps it). */
+.no-js .fhe-how__rich { display: none; }
+.fhe-how.is-rich .fhe-how__plain { display: none; }
+.fhe-how.is-rich .fhe-how__plainnote, .fhe-how.is-rich .fhe-how__help-plain, .fhe-how:not(.is-rich) .fhe-how__help-rich { display: none; }
+.fhe-how__rich { margin-top: 2px; }
+.fhe-how__rich .wp-editor-wrap { max-width: 100%; }
+.fhe-how__count { margin: 4px 0 0; }
+.fhe-how__count.is-over { font-weight: 700; }
+.fhe-how__count.is-over { color: var(--fh-text-danger); }
+#wp-link-wrap .link-target { display: none; }
 @media (max-width: 600px) {
 	.fhe-ev .card { padding: 12px; }
 	.fhe-ev .regular-text, .fhe-ev select, .fhe-ev input[type="datetime-local"] { width: 100%; }

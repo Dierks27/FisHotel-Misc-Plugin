@@ -1414,7 +1414,7 @@ class Admin_Workbook {
 					'head'     => (int) $stay['id'],
 					'stay'     => (int) $stay['id'],
 					'event'    => (int) $tie['event']['id'],
-					'when'     => Replay::event_date( (string) $tie['event']['event_at'] ),
+					'when'     => Replay::event_date( (string) $tie['event']['event_at'], Clean_Room::timezone() ), // The shop's day, not the UTC day.
 					'tank'     => $stay['tank_number'],
 					'live'     => (int) $stay['qty_live'],
 					'own_day'  => $stay['sale_ready_override'],
