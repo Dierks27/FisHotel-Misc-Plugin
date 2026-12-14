@@ -62,6 +62,7 @@ fieldset.fhe-field { border: 0; padding: 0; }
    tab" is hidden here (the page never keeps it). */
 .no-js .fhe-how__rich { display: none; }
 .fhe-how.is-rich .fhe-how__plain { display: none; }
+.fhe-how.is-rich .fhe-how__plainnote, .fhe-how.is-rich .fhe-how__help-plain, .fhe-how:not(.is-rich) .fhe-how__help-rich { display: none; }
 .fhe-how__rich { margin-top: 2px; }
 .fhe-how__rich .wp-editor-wrap { max-width: 100%; }
 .fhe-how__count { margin: 4px 0 0; }

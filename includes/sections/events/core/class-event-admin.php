@@ -511,6 +511,25 @@ final class Event_Admin {
 				'contest' => $cid,
 				'fields'  => self::unslash_deep( $_POST ), // phpcs:ignore WordPress.Security.NonceVerification.Missing,WordPress.Security.ValidatedSanitizedInput -- checked above; only shown again, escaped, in the same form.
 			);
+		} elseif ( self::stale_words() === $r['error'] && 'contest_save' === $todo ) {
+			// Refused as changed in another tab: every box shows what is stored, but How to enter keeps
+			// what was typed in it (a whole set of instructions is too much to type again).
+			$typed = array_intersect_key( self::unslash_deep( $_POST ), array_flip( array( 'how_to_enter', 'how_to_enter_rich' ) ) ); // phpcs:ignore WordPress.Security.NonceVerification.Missing,WordPress.Security.ValidatedSanitizedInput -- checked above; only shown again, cleaned, in the same form.
+			if ( $typed ) {
+				$form       = array(
+					'todo'    => $todo,
+					'event'   => $eid,
+					'contest' => $cid,
+					'fields'  => $typed,
+				);
+				$r['error'] .= ' ' . __( 'How to enter is the exception: it still shows what you typed, so it is not lost. Press Save to keep it, or open the contest again to see the stored words.', 'fishotel-misc-plugin' );
+			}
+		}
+		foreach ( array( 'how_to_enter', 'how_to_enter_rich' ) as $k ) {
+			// A text too long to read is not kept for the next screen either.
+			if ( isset( $form['fields'][ $k ] ) && ( ! is_string( $form['fields'][ $k ] ) || strlen( $form['fields'][ $k ] ) > Rich::POSTED_MAX ) ) {
+				unset( $form['fields'][ $k ] );
+			}
 		}
 		if ( '' !== $r['error'] && 'act' === $todo && ! empty( $r['typed'] ) && is_array( $r['typed'] ) ) {
 			// A refused button: what was typed or pasted in its boxes comes back in them (this owner only, for one minute, escaped).
@@ -1058,7 +1077,7 @@ final class Event_Admin {
 		if ( '' !== $r['error'] ) {
 			return self::answer( $r['error'] );
 		}
-		return self::answer( '', __( 'The contest is added. Next: fill in its prize and how to enter below, then press Save.', 'fishotel-misc-plugin' ), array( 'contest' => $cid ) );
+		return self::answer( '', trim( __( 'The contest is added. Next: fill in its prize below and look over the rest, then press Save.', 'fishotel-misc-plugin' ) . ' ' . self::how_taken_words() ), array( 'contest' => $cid ) );
 	}
 
 	/**
@@ -1097,7 +1116,7 @@ final class Event_Admin {
 			}
 		);
 		$error = '' !== $lock['error'] ? $lock['error'] : $lock['value']['error'];
-		return self::answer( $error, __( 'The contest is saved.', 'fishotel-misc-plugin' ) );
+		return self::answer( $error, trim( __( 'The contest is saved.', 'fishotel-misc-plugin' ) . ' ' . self::how_taken_words() ) );
 	}
 
 	/**
@@ -1135,7 +1154,7 @@ final class Event_Admin {
 		}
 		// How to enter: the editor's rich text (or the plain box without JavaScript), cleaned; the plain
 		// version every other reader uses is worked out from it. Not part of a result: it may still change.
-		$how = self::how_read( $p );
+		$how = self::how_read( $p, $old );
 		if ( is_string( $how ) ) {
 			$errors[] = $how;
 		} elseif ( is_array( $how ) ) {
@@ -1614,43 +1633,88 @@ final class Event_Admin {
 	}
 
 	/**
+	 * Links taken out of How to enter by the last how_read() (told to the
+	 * owner after the save).
+	 *
+	 * @var int
+	 */
+	private static $how_taken = 0;
+
+	/**
 	 * How to enter as posted ($p without either field: null, nothing
 	 * changes). The plain box (posted only without JavaScript: the editor's
 	 * script turns it off) is read as plain text; else the editor's rich
 	 * text. Both are cleaned the same way (Rich), and the plain version is
 	 * worked out from the clean rich text. A text over the limit is refused
-	 * with its count; nothing is ever cut.
+	 * with its count; nothing is ever cut. Also null when the box was saved
+	 * as it was opened ($old: the stored contest): the plain box holding the
+	 * stored plain text (so bold and headings written in the editor stay),
+	 * or, on a contest saved before 0.46.34, the editor holding exactly what
+	 * it opened with — both stored fields then stay as they are.
 	 *
-	 * @param array $p Posted fields.
+	 * @param array $p   Posted fields.
+	 * @param array $old The contest as stored (empty for a new one).
 	 * @return array|string|null [ how_to_enter, how_to_enter_rich ], the refusal, or null.
 	 */
-	private static function how_read( array $p ) {
+	private static function how_read( array $p, array $old = array() ) {
+		self::$how_taken = 0;
 		if ( array_key_exists( 'how_to_enter', $p ) ) {
-			$raw  = (string) $p['how_to_enter'];
-			$read = array( Rich::class, 'from_plain' );
+			$raw   = (string) $p['how_to_enter'];
+			$plain = true;
 		} elseif ( array_key_exists( 'how_to_enter_rich', $p ) ) {
-			$raw  = (string) $p['how_to_enter_rich'];
-			$read = array( Rich::class, 'clean' );
+			$raw   = (string) $p['how_to_enter_rich'];
+			$plain = false;
 		} else {
 			return null;
 		}
 		if ( strlen( $raw ) > Rich::POSTED_MAX ) {
-			/* translators: %s: the most letters */
-			return sprintf( __( 'How to enter is far too long to read. It can hold %s letters.', 'fishotel-misc-plugin' ), number_format( Rich::LETTERS_MAX ) );
+			return __( 'How to enter is too long to read in one piece. Nothing in it was changed; shorten it or take out some links and press Save again.', 'fishotel-misc-plugin' );
 		}
-		$rich    = (string) call_user_func( $read, $raw );
+		$stored = (string) ( $old['how_to_enter'] ?? '' );
+		$lines  = function ( $t ) {
+			return trim( str_replace( array( "\r\n", "\r" ), "\n", (string) $t ) );
+		};
+		if ( $plain ) {
+			if ( $old && $lines( $raw ) === $lines( $stored ) ) {
+				return null;
+			}
+			$rich = Rich::from_plain( $raw );
+		} else {
+			list( $rich, $taken ) = Rich::clean_counted( $raw );
+			if ( $old && '' === Rich::of( $old ) && $rich === Rich::from_plain( $stored ) ) {
+				return null;
+			}
+			self::$how_taken = (int) $taken;
+		}
 		$letters = Rich::letters( $rich );
 		if ( $letters > Rich::LETTERS_MAX ) {
+			self::$how_taken = 0;
 			/* translators: 1: letters typed, 2: the most letters, 3: letters too many */
 			return sprintf( __( 'How to enter has %1$s letters; it can hold %2$s. Make it %3$s letters shorter and press Save again.', 'fishotel-misc-plugin' ), number_format( $letters ), number_format( Rich::LETTERS_MAX ), number_format( $letters - Rich::LETTERS_MAX ) );
 		}
 		if ( strlen( $rich ) > Rich::STORED_MAX ) {
+			self::$how_taken = 0;
 			return __( 'How to enter has too many links and lists to keep. Take some out and press Save again.', 'fishotel-misc-plugin' );
 		}
 		return array(
 			'how_to_enter'      => Rich::to_plain( $rich ),
 			'how_to_enter_rich' => $rich,
 		);
+	}
+
+	/**
+	 * The sentence after a save that took links out of How to enter ('' none).
+	 *
+	 * @return string
+	 */
+	private static function how_taken_words() {
+		$n = self::$how_taken;
+		self::$how_taken = 0;
+		if ( $n < 1 ) {
+			return '';
+		}
+		/* translators: %s: how many links */
+		return sprintf( _n( 'One link in How to enter was taken out, and its words kept: its address was not a web address starting with http:// or https://, or its words named another address.', '%s links in How to enter were taken out, and their words kept: their address was not a web address starting with http:// or https://, or their words named another address.', $n, 'fishotel-misc-plugin' ), number_format( $n ) );
 	}
 
 	/**
@@ -1667,18 +1731,29 @@ final class Event_Admin {
 	 */
 	private static function how_row( $editor_id, $rich, $plain ) {
 		$pid  = 'fhe-how-plain-' . $editor_id;
+		$max  = number_format( Rich::LETTERS_MAX );
 		$out  = '<div class="fhe-field fhe-how" data-fhe-how>';
-		$out .= '<label class="fhe-field__label" for="' . esc_attr( $pid ) . '">' . esc_html__( 'How to enter', 'fishotel-misc-plugin' ) . '</label>';
+		$out .= '<label class="fhe-field__label" for="' . esc_attr( $pid ) . '" data-fhe-how-label>' . esc_html__( 'How to enter', 'fishotel-misc-plugin' ) . '</label>';
 		$out .= '<textarea id="' . esc_attr( $pid ) . '" name="how_to_enter" rows="8" class="large-text fhe-how__plain" data-fhe-how-plain>' . esc_textarea( $plain ) . '</textarea>';
+		if ( 1 === preg_match( '#<(strong|em|u|h3)>#', Rich::clean( $rich ) ) ) {
+			// Only seen where the plain box is (no JavaScript, or the visual editor switched off).
+			$out .= '<p class="description fhe-how__plainnote">' . esc_html__( 'This text has bold, italic, underlined words or small headings, which this plain box cannot show. Saving with the box unchanged keeps them. If you change the words here, they are saved without them (lists and links stay).', 'fishotel-misc-plugin' ) . '</p>';
+		}
 		if ( function_exists( 'wp_editor' ) && ( ! function_exists( 'user_can_richedit' ) || user_can_richedit() ) ) {
 			ob_start();
 			wp_editor( Rich::clean( $rich ), $editor_id, self::editor_settings() );
 			$out .= '<div class="fhe-how__rich" data-fhe-how-rich>' . (string) ob_get_clean();
+			/* translators: 1: letters in the box, 2: the most letters (the counter under the box; the page fills them in) */
+			$fits = __( '%1$s of %2$s letters.', 'fishotel-misc-plugin' );
+			/* translators: 1: letters in the box, 2: the most letters, 3: letters too many (the counter under the box; the page fills them in) */
+			$over = __( '%1$s of %2$s letters: %3$s too many. Shorten it before you press Save, or the save is refused (nothing is lost: the text stays in the box).', 'fishotel-misc-plugin' );
 			/* translators: %s: the most letters */
-			$out .= '<p class="description fhe-how__count" data-fhe-how-count data-fhe-max="' . (int) Rich::LETTERS_MAX . '" aria-live="polite">' . esc_html( sprintf( __( 'At most %s letters.', 'fishotel-misc-plugin' ), number_format( Rich::LETTERS_MAX ) ) ) . '</p></div>';
+			$out .= '<p class="description fhe-how__count" data-fhe-how-count data-fhe-max="' . (int) Rich::LETTERS_MAX . '" data-fhe-fits="' . esc_attr( $fits ) . '" data-fhe-over="' . esc_attr( $over ) . '" aria-live="polite">' . esc_html( sprintf( __( 'At most %s letters.', 'fishotel-misc-plugin' ), $max ) ) . '</p></div>';
+			/* translators: %s: the most letters */
+			$out .= '<span class="description fhe-field__help fhe-how__help-rich">' . esc_html( sprintf( __( 'The full instructions for entering, shown on the contest\'s page. Write as much as you need, up to %s letters: the buttons above the box make words bold, make lists and add links. The forum post gets the same words as plain lines.', 'fishotel-misc-plugin' ), $max ) ) . '</span>';
 		}
 		/* translators: %s: the most letters */
-		$out .= '<span class="description fhe-field__help">' . esc_html( sprintf( __( 'The full instructions for entering, shown on the contest\'s page. Write as much as you need, up to %s letters: the buttons above the box make words bold, make lists and add links. The forum post gets the same words as plain lines.', 'fishotel-misc-plugin' ), number_format( Rich::LETTERS_MAX ) ) ) . '</span>';
+		$out .= '<span class="description fhe-field__help fhe-how__help-plain">' . esc_html( sprintf( __( 'The full instructions for entering, shown on the contest\'s page, up to %s letters. A blank line starts a new paragraph. Start a line with "- " for a list, or with "1. " for a numbered one. To make words a link, write them in square brackets with the address right after in round brackets, like [the Winter Fun thread](https://forum.example/threads/winter-fun.123/).', 'fishotel-misc-plugin' ), $max ) ) . '</span>';
 		return $out . '</div>';
 	}
 
@@ -1731,6 +1806,8 @@ final class Event_Admin {
 				'toolbar3'            => '',
 				'toolbar4'            => '',
 				'block_formats'       => __( 'Paragraph', 'fishotel-misc-plugin' ) . '=p;' . __( 'Small heading', 'fishotel-misc-plugin' ) . '=h3',
+				// What the server keeps (event-admin.js turns a pasted page's other blocks into
+				// paragraphs and small headings first, so their words never run together).
 				'valid_elements'      => 'p,br,strong/b,em/i,u,ul,ol,li,a[href],h3',
 				'formats'             => '{underline:{inline:"u",exact:true}}',
 				'paste_data_images'   => false,

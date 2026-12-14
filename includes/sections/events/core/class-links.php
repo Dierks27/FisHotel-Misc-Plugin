@@ -84,12 +84,14 @@ final class Links {
 	/**
 	 * The owner's text in parts, read as html() reads it: words, and links
 	 * ([words](address) with the words; a bare address with its short form
-	 * as the words). Rich::from_plain() builds the rich text from them.
+	 * as the words, or the whole address with $whole). Rich builds the rich
+	 * text from them.
 	 *
-	 * @param string $text The text.
+	 * @param string $text  The text.
+	 * @param bool   $whole A bare address keeps its whole self as its words.
 	 * @return array[] [ 'text' => … ] or [ 'href' => …, 'words' => … ].
 	 */
-	public static function parts( $text ) {
+	public static function parts( $text, $whole = false ) {
 		$text = (string) $text;
 		$out  = array();
 		$add  = function ( $t ) use ( &$out ) {
@@ -97,7 +99,7 @@ final class Links {
 				$out[] = array( 'text' => $t );
 			}
 		};
-		$bare = function ( $part ) use ( $add, &$out ) {
+		$bare = function ( $part ) use ( $add, &$out, $whole ) {
 			$tail = '';
 			if ( preg_match( '#[.,;:!?)\]]+$#', $part, $t ) ) {
 				$tail = $t[0];
@@ -109,7 +111,7 @@ final class Links {
 			}
 			$out[] = array(
 				'href'  => $part,
-				'words' => self::shown( $part ),
+				'words' => $whole ? $part : self::shown( $part ),
 			);
 			$add( $tail );
 		};
@@ -296,6 +298,11 @@ final class Links {
 	public static function url_ok( $url ) {
 		$url = (string) $url;
 		if ( ! preg_match( '#^https?://[^\s/?\#@]+#i', $url ) || preg_match( '#[\s<>"\'`\\\\]#', $url ) ) {
+			return false;
+		}
+		// No blank, control or invisible character of any script (a no-break space, a right-to-left
+		// mark, a line separator …) and nothing that is not whole UTF-8 (the pattern then fails too).
+		if ( 1 !== preg_match( '/^[^\p{Z}\p{Cc}\p{Cf}]*$/u', $url ) ) {
 			return false;
 		}
 		// The site's name in plain letters only: a % or a look-alike letter could hide where the link goes.

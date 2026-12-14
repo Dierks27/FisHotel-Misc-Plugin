@@ -254,7 +254,9 @@
 .fhe-rich h3 { margin: 14px 0 6px; color: var(--fhe-text); font-family: var(--fhe-font-display); font-size: 17px; line-height: 1.3; }
 .fhe-rich > h3:first-child { margin-top: 0; }
 .fhe-rich strong { color: var(--fhe-text); }
+.fhe-rich a strong, .fhe-rich a em, .fhe-rich a u { color: inherit; }
 .fhe-ev-howto { margin: 8px 0 12px; }
+.fhe-ev-howto + .fhe-ev-facts { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--fhe-line); }
 
 /* The event card on the Giveaways list (inside .fhe-gw-cards; CSS only). */
 .fhe-ev-card { padding: 16px 18px; background: var(--fhe-panel); border: 1px solid var(--fhe-line); border-top: 3px solid var(--fhe-accent); border-radius: 6px; color: var(--fhe-text-2); font-family: var(--fhe-font-body); }

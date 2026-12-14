@@ -85,6 +85,15 @@ final class Rich {
 	/** @var string|null The link the words go into now (null: none). */
 	private $href = null;
 
+	/** @var bool A link refused for its address is open and has had no words yet. */
+	private $refused = false;
+
+	/** @var int Links with words taken out in this read. */
+	private $taken = 0;
+
+	/** @var int Links with words taken out by the last read (clean_counted()). */
+	private static $dropped = 0;
+
 	/**
 	 * Not made from outside: read() makes one per text.
 	 */
@@ -101,6 +110,19 @@ final class Rich {
 	 */
 	public static function clean( $html ) {
 		return self::write( self::read( $html ), false );
+	}
+
+	/**
+	 * The text cleaned, and how many links with words were taken out (an
+	 * address that is not a web address, or link words naming another
+	 * address): the owner is told after a save.
+	 *
+	 * @param mixed $html Any text.
+	 * @return array [ string clean, int links taken out ].
+	 */
+	public static function clean_counted( $html ) {
+		$clean = self::write( self::read( $html ), false );
+		return array( $clean, self::$dropped );
 	}
 
 	/**
@@ -122,7 +144,9 @@ final class Rich {
 	 */
 	public static function of( array $c ) {
 		$r = $c['how_to_enter_rich'] ?? '';
-		return is_string( $r ) ? trim( $r ) : '';
+		// Longer than a save can store (only a hand edit of the database gets there): treated as
+		// absent, so the plain text prints and no page has to read it.
+		return is_string( $r ) && strlen( $r ) <= self::STORED_MAX ? trim( $r ) : '';
 	}
 
 	/**
@@ -151,9 +175,11 @@ final class Rich {
 	 * Rich text from plain text (a contest saved before 0.46.34; the box
 	 * without JavaScript): a blank line ends a paragraph, a line break stays
 	 * one; "- ", "* ", "• " lines a bulleted list, "1. " / "1) " a numbered
-	 * one (two spaces more per level nests it); [words](address) and
-	 * [words] (address) a link on the words, a bare address a link shown
-	 * short. Everything else is words.
+	 * one (two spaces more per level nests it), and a list goes on across
+	 * blank lines between its items ("1. a", blank line, "2. b" is one
+	 * numbered list); [words](address) and [words] (address) a link on the
+	 * words, a bare address a link on the whole address. Everything else is
+	 * words.
 	 *
 	 * @param mixed $text Plain text.
 	 * @return string Cleaned rich text.
@@ -163,26 +189,29 @@ final class Rich {
 		$html  = '';
 		$para  = array();
 		$items = array();
+		$gap   = false; // A blank line since the last list item (the list may still go on).
 		foreach ( explode( "\n", $t ) as $line ) {
 			$line = rtrim( str_replace( "\t", '  ', $line ) );
 			if ( '' === trim( $line ) ) {
-				$html .= self::para_html( $para ) . self::list_html( $items );
+				$html .= self::para_html( $para );
 				$para  = array();
-				$items = array();
+				$gap   = true;
 				continue;
 			}
 			if ( preg_match( '/^( *)([-*]|\x{2022}|\d{1,3}[.)])[ ]+(\S.*)$/u', $line, $m ) ) {
 				$html   .= self::para_html( $para );
 				$para    = array();
+				$gap     = false;
 				$items[] = array( min( self::DEPTH_MAX - 1, intdiv( strlen( $m[1] ), 2 ) ), ctype_digit( $m[2][0] ) ? 'ol' : 'ul', self::inline_html( $m[3] ) );
 				continue;
 			}
-			if ( $items && preg_match( '/^ {2,}\S/', $line ) ) {
+			if ( $items && ! $gap && preg_match( '/^ {2,}\S/', $line ) ) {
 				$items[ count( $items ) - 1 ][2] .= '<br>' . self::inline_html( trim( $line ) );
 				continue;
 			}
 			$html  .= self::list_html( $items );
 			$items  = array();
+			$gap    = false;
 			$para[] = self::inline_html( trim( $line ) );
 		}
 		return self::clean( $html . self::para_html( $para ) . self::list_html( $items ) );
@@ -208,32 +237,91 @@ final class Rich {
 	}
 
 	/**
-	 * The short line a contest card shows: the first paragraph, heading or
-	 * list item, words only (no link), at most SHORT_MAX letters, cut at a
-	 * blank with "…". Plain text: the caller escapes it.
+	 * The short line a contest card shows: the first paragraph or list item
+	 * (a small heading only when nothing follows it), words only, at most
+	 * SHORT_MAX letters, cut at a blank with "…". Plain text: the caller
+	 * escapes it.
 	 *
 	 * @param mixed $html Rich text.
 	 * @return string
 	 */
 	public static function short_line( $html ) {
-		$first = self::containers( self::read( $html ) );
-		if ( ! $first ) {
-			return '';
-		}
 		$t = '';
-		foreach ( $first[0] as $r ) {
-			$t .= isset( $r['br'] ) ? ' ' : $r['t'];
+		foreach ( self::short_parts( $html ) as $p ) {
+			$t .= $p[0];
 		}
-		$t = trim( (string) preg_replace( '/[ \x{00A0}]+/u', ' ', $t ) );
-		if ( self::len( $t ) <= self::SHORT_MAX ) {
-			return $t;
+		return $t;
+	}
+
+	/**
+	 * The same short line as a page prints it: its links kept (another
+	 * site's with rel="nofollow noopener"), no bold or italic. '' when none.
+	 *
+	 * @param mixed $html Rich text.
+	 * @return string HTML.
+	 */
+	public static function short_html( $html ) {
+		$o = '';
+		foreach ( self::short_parts( $html ) as $p ) {
+			$o .= null === $p[1] ? self::esc( $p[0] ) : '<a href="' . esc_url( $p[1] ) . '"' . Links::rel( $p[1] ) . '>' . self::esc( $p[0] ) . '</a>';
 		}
-		$cut = self::sub( $t, self::SHORT_MAX - 1 );
+		return $o;
+	}
+
+	/**
+	 * The short line's parts: [ words, address or null ].
+	 *
+	 * @param mixed $html Rich text.
+	 * @return array[]
+	 */
+	private static function short_parts( $html ) {
+		$blocks = self::read( $html );
+		$runs   = null;
+		foreach ( $blocks as $i => $b ) {
+			if ( isset( $b->items ) ) {
+				$c    = self::containers( array( $b ) );
+				$runs = $c ? $c[0] : null;
+			} elseif ( 'h3' !== $b->k || count( $blocks ) === $i + 1 ) {
+				$runs = $b->runs;
+			}
+			if ( $runs ) {
+				break;
+			}
+		}
+		$parts = array();
+		foreach ( (array) $runs as $r ) {
+			$t = isset( $r['br'] ) ? ' ' : str_replace( "\u{00A0}", ' ', $r['t'] );
+			$h = isset( $r['br'] ) ? null : $r['h'];
+			$n = count( $parts );
+			if ( $n && $parts[ $n - 1 ][1] === $h ) {
+				$parts[ $n - 1 ][0] .= $t;
+			} else {
+				$parts[] = array( $t, $h );
+			}
+		}
+		$all = '';
+		foreach ( $parts as $p ) {
+			$all .= $p[0];
+		}
+		if ( self::len( $all ) <= self::SHORT_MAX ) {
+			return $parts;
+		}
+		$cut = self::sub( $all, self::SHORT_MAX - 1 );
 		$sp  = strrpos( $cut, ' ' );
 		if ( false !== $sp && $sp > strlen( $cut ) / 2 ) {
 			$cut = substr( $cut, 0, $sp );
 		}
-		return rtrim( $cut, ' ,.;:' ) . '…';
+		$left = strlen( rtrim( $cut, ' ,.;:' ) );
+		$out  = array();
+		foreach ( $parts as $p ) {
+			if ( $left <= 0 ) {
+				break;
+			}
+			$out[] = array( substr( $p[0], 0, $left ), $p[1] );
+			$left -= strlen( $p[0] );
+		}
+		$out[] = array( '…', null );
+		return $out;
 	}
 
 	/* ---- reading --------------------------------------------------------- */
@@ -247,7 +335,10 @@ final class Rich {
 	private static function read( $html ) {
 		$me = new self();
 		$me->scan( self::scrub( is_scalar( $html ) ? (string) $html : '' ) );
-		return self::prune( $me->doc );
+		$taken         = 0;
+		$blocks        = self::prune( $me->doc, $taken );
+		self::$dropped = $me->taken + $taken;
+		return $blocks;
 	}
 
 	/**
@@ -445,8 +536,9 @@ final class Rich {
 				$this->item_start();
 				return;
 			case 'a':
-				$a          = self::attrs( $attrs );
-				$this->href = self::href_ok( $a['href'] ?? '' );
+				$a             = self::attrs( $attrs );
+				$this->href    = self::href_ok( $a['href'] ?? '' );
+				$this->refused = null === $this->href && '' !== trim( (string) ( $a['href'] ?? '' ) );
 				return;
 			case 'b':
 			case 'strong':
@@ -488,6 +580,8 @@ final class Rich {
 			case 'h6':
 				if ( ! $this->lists ) {
 					$this->para = null;
+				} else {
+					$this->item_break(); // A paragraph or heading inside a list item: its words end a line.
 				}
 				return;
 			case 'ul':
@@ -505,7 +599,8 @@ final class Rich {
 				}
 				return;
 			case 'a':
-				$this->href = null;
+				$this->href    = null;
+				$this->refused = false;
 				return;
 			case 'b':
 			case 'strong':
@@ -589,7 +684,11 @@ final class Rich {
 		if ( '' === $t ) {
 			return;
 		}
-		$blank  = '' === trim( $t, " \t\n\r\f\x0B" );
+		$blank = '' === trim( $t, " \t\n\r\f\x0B" );
+		if ( $this->refused && '' !== trim( str_replace( "\u{00A0}", ' ', $t ) ) ) {
+			$this->taken++;
+			$this->refused = false;
+		}
 		$target = $this->target( ! $blank );
 		if ( ! $target ) {
 			return;
@@ -754,19 +853,20 @@ final class Rich {
 	 * Blocks with their runs tidied; empty ones left out.
 	 *
 	 * @param object[] $blocks Blocks.
+	 * @param int      $taken  Links taken out by linked() are added here.
 	 * @return object[]
 	 */
-	private static function prune( array $blocks ) {
+	private static function prune( array $blocks, &$taken ) {
 		$out = array();
 		foreach ( $blocks as $b ) {
 			if ( isset( $b->items ) ) {
-				$l = self::prune_list( $b );
+				$l = self::prune_list( $b, $taken );
 				if ( $l ) {
 					$out[] = $l;
 				}
 				continue;
 			}
-			$runs = self::tidy( $b->runs );
+			$runs = self::linked( self::tidy( $b->runs ), $taken );
 			if ( $runs ) {
 				$out[] = (object) array(
 					'k'    => $b->k,
@@ -780,16 +880,17 @@ final class Rich {
 	/**
 	 * A list with its items tidied (null when nothing is left).
 	 *
-	 * @param object $l List.
+	 * @param object $l     List.
+	 * @param int    $taken Links taken out by linked() are added here.
 	 * @return object|null
 	 */
-	private static function prune_list( $l ) {
+	private static function prune_list( $l, &$taken ) {
 		$items = array();
 		foreach ( $l->items as $it ) {
-			$runs  = self::tidy( $it->runs );
+			$runs  = self::linked( self::tidy( $it->runs ), $taken );
 			$lists = array();
 			foreach ( $it->lists as $sub ) {
-				$sub = self::prune_list( $sub );
+				$sub = self::prune_list( $sub, $taken );
 				if ( $sub ) {
 					$lists[] = $sub;
 				}
@@ -875,6 +976,101 @@ final class Rich {
 			$joined[] = $r;
 		}
 		return $joined;
+	}
+
+	/**
+	 * One block's links made honest and complete (runs already tidied):
+	 * - a link whose words are or hold an address other than the one it
+	 *   goes to loses the link (its words stay): a page never shows one
+	 *   address and goes to another (Links refuses words with "://" the same
+	 *   way). Words that look like an address are those holding "://", and
+	 *   those that are a site's name with a path ("other.example/login") or
+	 *   start with "www."; words that are the address itself (typed or pasted
+	 *   and made a link by the editor) stay a link, a trailing "/" aside, and
+	 *   so do words that are the address shown short as Links shows it;
+	 * - words outside a link that Links reads as a link — a whole web
+	 *   address, or [words](address) typed by hand — become one, as the
+	 *   plain box made them (an address keeps its whole self as its words).
+	 * Cleaning the result again changes nothing.
+	 *
+	 * @param array[] $runs  Runs (tidied).
+	 * @param int     $taken Links taken out are added here.
+	 * @return array[]
+	 */
+	private static function linked( array $runs, &$taken ) {
+		// Until nothing changes: a link made from words can join a link next to it that goes to the
+		// same address, and the two together may then name another address (a few rounds at most).
+		for ( $round = 0; $round < 8; $round++ ) {
+			$dropped = self::honest( $runs );
+			$taken  += $round ? 0 : $dropped;
+			$made    = false;
+			$out     = array();
+			foreach ( $runs as $r ) {
+				if ( isset( $r['br'] ) || null !== $r['h'] || ( false === strpos( $r['t'], '://' ) && false === strpos( $r['t'], '](' ) && false === strpos( $r['t'], '] (' ) ) ) {
+					$out[] = $r;
+					continue;
+				}
+				foreach ( Links::parts( $r['t'], true ) as $p ) {
+					$made  = $made || isset( $p['href'] );
+					$out[] = array(
+						't' => isset( $p['href'] ) ? $p['words'] : $p['text'],
+						'm' => $r['m'],
+						'h' => isset( $p['href'] ) ? $p['href'] : null,
+					);
+				}
+			}
+			if ( ! $dropped && ! $made ) {
+				return $out;
+			}
+			$runs = self::tidy( $out );
+		}
+		return $runs;
+	}
+
+	/**
+	 * Links whose words name another address lose the link (their words
+	 * stay): see linked().
+	 *
+	 * @param array[] $runs Runs (changed in place).
+	 * @return int How many links lost.
+	 */
+	private static function honest( array &$runs ) {
+		$n       = count( $runs );
+		$dropped = 0;
+		for ( $i = 0; $i < $n; ) {
+			if ( isset( $runs[ $i ]['br'] ) || null === $runs[ $i ]['h'] ) {
+				$i++;
+				continue;
+			}
+			$h     = $runs[ $i ]['h'];
+			$words = '';
+			for ( $j = $i; $j < $n && ! isset( $runs[ $j ]['br'] ) && $h === $runs[ $j ]['h']; $j++ ) {
+				$words .= $runs[ $j ]['t'];
+			}
+			$words = trim( str_replace( "\u{00A0}", ' ', $words ) );
+			if ( false !== strpos( $words, '://' ) ? rtrim( $words, '/' ) !== rtrim( $h, '/' ) : ( Links::shown( $h ) !== $words && 1 === preg_match( '#^(?:www\.\S+|[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}(?::[0-9]+)?/\S*)$#i', $words ) && self::site_path( $words ) !== self::site_path( $h ) ) ) {
+				$dropped++;
+				for ( $k = $i; $k < $j; $k++ ) {
+					$runs[ $k ]['h'] = null;
+				}
+			}
+			$i = $j;
+		}
+		return $dropped;
+	}
+
+	/**
+	 * An address without its scheme, "www." and a trailing "/", the site's
+	 * name in small letters: "Forum.example/t/1" and "https://forum.example/t/1/"
+	 * are the same.
+	 *
+	 * @param string $a Address or words.
+	 * @return string
+	 */
+	private static function site_path( $a ) {
+		$a = (string) preg_replace( '#^(?:https?://)?(?:www\.)?#i', '', trim( (string) $a ) );
+		$c = strcspn( $a, '/?#' );
+		return rtrim( strtolower( substr( $a, 0, $c ) ) . substr( $a, $c ), '/' );
 	}
 
 	/**
@@ -1094,6 +1290,9 @@ final class Rich {
 		if ( false !== strpos( $w, '://' ) ) {
 			return rtrim( $w, '/' ) === rtrim( $url, '/' ) ? $url : $w . ' (' . $url . ')';
 		}
+		if ( Links::shown( $url ) === $w ) {
+			return $url; // Words that are the address shown short: the address alone.
+		}
 		if ( ! preg_match( '/[\[\]\n]/', $w ) && self::len( $w ) <= Links::WORDS_MAX && preg_match( '#^https?://[^\s()<>"\'\[\]]+$#i', $url ) ) {
 			return ( ' ' === substr( $words, 0, 1 ) ? ' ' : '' ) . '[' . $w . '](' . $url . ')' . ( ' ' === substr( $words, -1 ) ? ' ' : '' );
 		}
@@ -1110,7 +1309,7 @@ final class Rich {
 	 */
 	private static function inline_html( $line ) {
 		$o = '';
-		foreach ( Links::parts( $line ) as $p ) {
+		foreach ( Links::parts( $line, true ) as $p ) {
 			$o .= isset( $p['href'] ) ? '<a href="' . self::esc( $p['href'] ) . '">' . self::esc( $p['words'] ) . '</a>' : self::esc( $p['text'] );
 		}
 		return $o;

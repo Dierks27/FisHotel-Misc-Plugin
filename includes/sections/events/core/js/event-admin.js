@@ -148,7 +148,7 @@
 	 * reader sees, blanks run together.
 	 */
 	function letters( text ) {
-		return String( text ).replace( /\uFEFF/g, '' ).replace( /[ \t\n\r\f\v]+/g, ' ' ).trim().length;
+		return String( text ).replace( /\uFEFF/g, '' ).replace( /[ \t\n\r\f\v\u00A0]+/g, ' ' ).replace( /^ | $/g, '' ).length;
 	}
 
 	function numberWords( n ) {
@@ -169,9 +169,28 @@
 					own += n.textContent;
 				}
 			}
-			out += own.replace( /^[ \t\n\r\f\v]+|[ \t\n\r\f\v]+$/g, '' );
+			out += own.replace( /^[ \t\n\r\f\v\u00A0]+|[ \t\n\r\f\v\u00A0]+$/g, '' );
 		} );
 		return doc.body.querySelector( 'p, li, h3' ) ? out : doc.body.textContent;
+	}
+
+	/** A sentence printed by the server with %1$s, %2$s, %3$s filled in (as text). */
+	function sentence( words, values ) {
+		return String( words || '' ).replace( /%([1-3])\$s/g, function ( m, n ) {
+			return values[ n - 1 ];
+		} );
+	}
+
+	/**
+	 * A pasted page's blocks the editor does not keep (big headings, table
+	 * cells, quotes, …) made small headings or paragraphs before the editor
+	 * reads the paste, so their words never run together. Only tag names
+	 * change; the editor and then the server still keep only what they allow.
+	 */
+	function pasteBlocks( html ) {
+		return String( html )
+			.replace( /<(\/?)h[1-6](?=[\s>\/])/gi, '<$1h3' )
+			.replace( /<(\/?)(?:div|td|th|caption|blockquote|pre|section|article|aside|header|footer|figcaption|dt|dd|address|center)(?=[\s>\/])/gi, '<$1p' );
 	}
 
 	function hows( doc, win ) {
@@ -185,6 +204,11 @@
 			// Only the editor's text is posted now (a disabled box is not sent).
 			plain.disabled = true;
 			box.className += ' is-rich';
+			// The label names the editor now (its own box is off and hidden).
+			var label = box.querySelector( '[data-fhe-how-label]' );
+			if ( label ) {
+				label.setAttribute( 'for', area.id );
+			}
 			var count = rich.querySelector( '[data-fhe-how-count]' );
 			var max   = count ? parseInt( count.getAttribute( 'data-fhe-max' ), 10 ) || 5000 : 5000;
 			var show  = function ( n ) {
@@ -193,8 +217,8 @@
 				}
 				var over = n - max;
 				count.textContent = over > 0
-					? numberWords( n ) + ' of ' + numberWords( max ) + ' letters: ' + numberWords( over ) + ' too many. Shorten it before you press Save, or the save is refused (nothing is lost: the text stays in the box).'
-					: numberWords( n ) + ' of ' + numberWords( max ) + ' letters.';
+					? sentence( count.getAttribute( 'data-fhe-over' ), [ numberWords( n ), numberWords( max ), numberWords( over ) ] )
+					: sentence( count.getAttribute( 'data-fhe-fits' ), [ numberWords( n ), numberWords( max ) ] );
 				count.className = count.className.replace( / ?is-over/g, '' ) + ( over > 0 ? ' is-over' : '' );
 			};
 			show( letters( textOf( win, area.value ) ) );
@@ -209,7 +233,16 @@
 					var body = ed.getBody ? ed.getBody() : null;
 					show( letters( body ? textOf( win, body.innerHTML ) : '' ) );
 				};
+				var body = ed.getBody ? ed.getBody() : null;
+				if ( body && label ) {
+					body.setAttribute( 'aria-label', label.textContent );
+				}
 				ed.on( 'input keyup change SetContent Undo Redo ExecCommand paste', again );
+				ed.on( 'PastePreProcess', function ( e ) {
+					if ( e && 'string' === typeof e.content ) {
+						e.content = pasteBlocks( e.content );
+					}
+				} );
 				again();
 			};
 			if ( win.tinymce && win.tinymce.get && win.tinymce.get( area.id ) ) {

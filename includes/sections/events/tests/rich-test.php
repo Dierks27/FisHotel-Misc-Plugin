@@ -167,7 +167,7 @@ check( 'an href with an entity, a tab or another scheme: the link dropped, the w
 check( 'a name before @: no link', '<p>a</p>' === Rich::clean( $hostile['a name before @'] ) );
 check( 'target and rel the owner typed are dropped; the page adds its own rel', '<p><a href="https://forum.example/t">a</a></p>' === Rich::clean( $hostile['target and rel'] ) && '<p><a href="https://forum.example/t" rel="nofollow noopener">a</a></p>' === Rich::page( $hostile['target and rel'] ), Rich::page( $hostile['target and rel'] ) );
 check( 'a link to the shop itself: no nofollow on the page', '<p><a href="https://shop.test/rules/">rules</a></p>' === Rich::page( '<a href="https://shop.test/rules/">rules</a>' ) );
-check( 'a quote cannot leave the href: those links are dropped', false === strpos( Rich::clean( $hostile['a quote breaking out of href'] ), '<a' ), Rich::clean( $hostile['a quote breaking out of href'] ) );
+check( 'a quote cannot leave the href: that tag is words, and only the whole address in it is a link (to itself)', '<p>a&lt;a href=<a href="https://forum.example/x">https://forum.example/x</a>&quot;onclick=alert(1)&gt;b</p>' === Rich::clean( $hostile['a quote breaking out of href'] ) && 1 === substr_count( Rich::clean( $hostile['a quote breaking out of href'] ), '<a ' ), Rich::clean( $hostile['a quote breaking out of href'] ) );
 check( 'a ">" inside a value: the tag is read whole', '<p><a href="https://forum.example/">c</a></p>' === Rich::clean( $hostile['a greater-than inside a value'] ) );
 check( 'encoded tags stay words (escaped once)', '<p>&lt;script&gt;alert(1)&lt;/script&gt; &amp;lt;b&amp;gt;</p>' === Rich::clean( $hostile['encoded tags in words'] ), Rich::clean( $hostile['encoded tags in words'] ) );
 check( 'null bytes are left out (the joined script is dropped whole)', '<p>ab</p>' . "\n" . '<p>c</p>' === Rich::clean( $hostile['null bytes'] ), Rich::clean( $hostile['null bytes'] ) );
@@ -238,7 +238,7 @@ check( 'empty: empty', '' === Rich::to_plain( '' ) && '' === Rich::to_plain( '<p
 echo "3. Plain -> rich\n";
 check( 'the owner\'s near-miss text: the words underlined as a link, nothing retyped', '<p>Join in on the fun over on <a href="https://forum.example/community/threads/some-thread.123/">Forum Name!</a> !</p>' === Rich::from_plain( 'Join in on the fun over on [Forum Name!] (https://forum.example/community/threads/some-thread.123/) !' ), Rich::from_plain( 'Join in on the fun over on [Forum Name!] (https://forum.example/community/threads/some-thread.123/) !' ) );
 check( 'line breaks kept, a blank line a new paragraph', '<p>One<br>Two</p>' . "\n" . '<p>Three</p>' === Rich::from_plain( "One\r\nTwo\n\n\nThree" ) );
-check( 'a bare address: a link shown short', '<p>Go to <a href="https://forum.example/community/threads/winter-fun.123/">forum.example/community/threads…</a>.</p>' === Rich::from_plain( 'Go to https://forum.example/community/threads/winter-fun.123/.' ), Rich::from_plain( 'Go to https://forum.example/community/threads/winter-fun.123/.' ) );
+check( 'a bare address: a link on the whole address (the owner\'s words unchanged)', '<p>Go to <a href="https://forum.example/community/threads/winter-fun.123/">https://forum.example/community/threads/winter-fun.123/</a>.</p>' === Rich::from_plain( 'Go to https://forum.example/community/threads/winter-fun.123/.' ), Rich::from_plain( 'Go to https://forum.example/community/threads/winter-fun.123/.' ) );
 check( 'typed markup stays words', '<p>Play &lt;b&gt;any&lt;/b&gt; round &amp; win</p>' === Rich::from_plain( 'Play <b>any</b> round & win' ) );
 check( '"- " / "* " / "1. " lines: lists, nested by two spaces', '<ul><li>a<ul><li>a1</li></ul></li><li>b</li></ul>' . "\n" . '<ol><li>x</li><li>y</li></ol>' === Rich::from_plain( "- a\n  * a1\n- b\n\n1. x\n2) y" ), Rich::from_plain( "- a\n  * a1\n- b\n\n1. x\n2) y" ) );
 check( 'a minus sign without a blank is not a list', '<p>-5 degrees</p>' === Rich::from_plain( '-5 degrees' ) );
@@ -315,7 +315,7 @@ $s = fh_rt_screen( array_merge( $g, array( 'fhe_msg' => 'x' ) ) );
 check( '… the editor shows the typed text again, formatting included, nothing cut', Rich::clean( $over ) === $GLOBALS['fh_editors'][0][1] && false !== strpos( $s, 'How to enter has 5,504 letters' ) );
 check( 'link addresses are not counted', 4 === Rich::letters( '<p><a href="https://forum.example/' . str_repeat( 'x', 900 ) . '">four</a></p>' ) );
 $r = fh_rt_post( array( 'todo' => 'contest_save', 'event' => $eid, 'contest' => $c_old, 'how_to_enter_rich' => str_repeat( 'x', Rich::POSTED_MAX + 1 ) ) );
-check( 'a body far too long is refused before it is read', ! $r['ok'] && false !== strpos( $r['text'], 'far too long' ) && $before === Contest_Store::raw( 'fishotel_events_defs' ), $r['text'] );
+check( 'a body far too long is refused before it is read', ! $r['ok'] && false !== strpos( $r['text'], 'too long to read in one piece' ) && $before === Contest_Store::raw( 'fishotel_events_defs' ), $r['text'] );
 $many = str_repeat( '<p><a href="https://forum.example/' . str_repeat( 'y', 1900 ) . '">a</a></p>', 40 );
 $r    = fh_rt_post( array( 'todo' => 'contest_save', 'event' => $eid, 'contest' => $c_old, 'how_to_enter_rich' => $many ) );
 check( 'very many long links: refused in plain words, nothing saved', ! $r['ok'] && false !== strpos( $r['text'], 'too many links and lists' ) && $before === Contest_Store::raw( 'fishotel_events_defs' ), $r['text'] );
@@ -421,11 +421,11 @@ check( 'the REST answer: the plain text', is_array( $rd ) && $c['how_to_enter'] 
 $ev = fh_rt_page( 'winter-fun' );
 preg_match( '#<section class="fhe-ev-panel fhe-ev-onnow".*?</section>#s', $ev, $om );
 check( 'the event page\'s "on now" box: the rich text', isset( $om[0] ) && false !== strpos( $om[0], '<div class="fhe-rich">' . Rich::page( $c['how_to_enter_rich'] ) . '</div>' ), $om[0] ?? '' );
-check( 'the contest card: a short plain line (the first block, words only)', 1 === preg_match( '#<p class="fhe-ev-cardc__how">How it works</p>#', $ev ) );
+check( 'the contest card: a short line (the first paragraph after the small heading, its link kept)', 1 === preg_match( '#<p class="fhe-ev-cardc__how">Post one photo in <a href="https://forum.example/t/winter-fun.123/" rel="nofollow noopener">the thread</a>.</p>#', $ev ), substr( $ev, (int) strpos( $ev, 'fhe-ev-cardc__how' ), 200 ) );
 $long_first = '<p>' . str_repeat( 'Post a photo of your tank with the shop sticker. ', 8 ) . '<a href="https://forum.example/t/1">here</a></p><ul><li>more</li></ul>';
 fh_rt_post( array( 'todo' => 'contest_save', 'event' => $eid, 'contest' => $c_old, 'how_to_enter_rich' => $long_first ) );
 $ev = fh_rt_page( 'winter-fun' );
-check( '… a long first paragraph is cut at a blank with "…" (at most 200 letters), no link', 1 === preg_match( '#<p class="fhe-ev-cardc__how">([^<]*)</p>#', $ev, $sm ) && mb_strlen( html_entity_decode( $sm[1], ENT_QUOTES, 'UTF-8' ) ) <= 200 && '…' === mb_substr( html_entity_decode( $sm[1], ENT_QUOTES, 'UTF-8' ), -1 ), $sm[1] ?? '' );
+check( '… a long first paragraph is cut at a blank with "…" (at most 200 letters; its link past the cut is gone)', 1 === preg_match( '#<p class="fhe-ev-cardc__how">([^<]*)</p>#', $ev, $sm ) && mb_strlen( html_entity_decode( $sm[1], ENT_QUOTES, 'UTF-8' ) ) <= 200 && '…' === mb_substr( html_entity_decode( $sm[1], ENT_QUOTES, 'UTF-8' ), -1 ), $sm[1] ?? '' );
 check( 'Rich::short_line(): the first list item when the text starts with a list', 'first item' === Rich::short_line( '<ul><li>first item</li><li>second</li></ul>' ) );
 // The forum texts come from the plain text.
 fh_rt_post( array( 'todo' => 'contest_save', 'event' => $eid, 'contest' => $c_old, 'how_to_enter_rich' => $typed ) );

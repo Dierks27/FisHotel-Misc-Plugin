@@ -760,17 +760,17 @@ final class Event_Pages {
 	}
 
 	/**
-	 * A contest card's How to enter line: a rich text's short line (words
-	 * only, cut with "…"), else the plain text with its links as before.
+	 * A contest card's How to enter line: a rich text's short line (its
+	 * links kept, cut with "…"), else the plain text with its links as
+	 * before (also when the stored rich text cleans to nothing).
 	 *
 	 * @param array $c Contest.
 	 * @return string HTML ('' when there is none).
 	 */
 	private static function how_short( array $c ) {
-		$rich = Rich::of( $c );
-		if ( '' !== $rich ) {
-			$line = Rich::short_line( $rich );
-			return '' !== $line ? '<p class="fhe-ev-cardc__how">' . self::h( $line ) . '</p>' : '';
+		$line = Rich::short_html( Rich::of( $c ) );
+		if ( '' !== $line ) {
+			return '<p class="fhe-ev-cardc__how">' . $line . '</p>';
 		}
 		return '' !== (string) ( $c['how_to_enter'] ?? '' ) ? '<p class="fhe-ev-cardc__how">' . Links::html( $c['how_to_enter'] ) . '</p>' : '';
 	}
@@ -886,8 +886,9 @@ final class Event_Pages {
 			$out .= '<p class="fhe-ev-tag">' . self::h( sprintf( __( 'On now · contest %1$d of %2$d', 'fishotel-misc-plugin' ), (int) $c['n'], $nc ) ) . '</p>';
 			$out .= '<h2 class="fhe-ev-h2">' . self::h( $c['title'] ) . '</h2>';
 			$out .= '<p class="fhe-ev-closes">' . self::h( self::state_words( 'open', $c ) ) . '</p>';
-			if ( '' !== Rich::of( $c ) ) {
-				$out .= '<div class="fhe-rich">' . Rich::page( Rich::of( $c ) ) . '</div>';
+			$rich = Rich::page( Rich::of( $c ) );
+			if ( '' !== $rich ) {
+				$out .= '<div class="fhe-rich">' . $rich . '</div>';
 			} elseif ( '' !== (string) ( $c['how_to_enter'] ?? '' ) ) {
 				$out .= '<p>' . Links::html( $c['how_to_enter'] ) . '</p>';
 			}
@@ -1026,7 +1027,7 @@ final class Event_Pages {
 			$out .= '<p class="fhe-ev-prize">' . self::h( __( 'Prize:', 'fishotel-misc-plugin' ) . ' ' . $c['prize'] ) . '</p>';
 		}
 		$facts = (array) $view['facts'];
-		$rich  = Rich::of( $c );
+		$rich  = Rich::page( Rich::of( $c ) ); // Decided on what prints: a stored text that cleans to nothing leaves the plain line.
 		if ( '' !== $rich ) {
 			// The rich How to enter in place of the plain line a kind lists among its facts (the line
 			// leaves the list); a kind that lists none (a drawing) still shows it while entries are taken.
@@ -1040,7 +1041,7 @@ final class Event_Pages {
 				}
 			}
 			if ( $found || in_array( (string) $view['phase'], array( 'upcoming', 'open' ), true ) ) {
-				$out .= '<div class="fhe-rich fhe-ev-howto">' . Rich::page( $rich ) . '</div>';
+				$out .= '<div class="fhe-rich fhe-ev-howto">' . $rich . '</div>';
 			}
 			$facts = array_values( $facts );
 		}
