@@ -52,9 +52,13 @@ foreach ( $fixtures as $label => $events ) {
 check( 'every one-arrival group: arrival_undo_blocked() = split_on()', $same );
 $two = array( $ev( 1, 'arrival', 3, 'bag:aaaaaa01' ), $ev( 2, 'move', 1, 'split to #9' ), $ev( 3, 'arrival', 2, 'bag:bbbbbb02' ) );
 check( 'two bags, the first split 1 on: bag 2 can be given back (3 others ≥ 1 split)', false === Unpack::arrival_undo_blocked( $two, 3 ) );
-check( '…bag 1 too (2 others ≥ 1 split)', false === Unpack::arrival_undo_blocked( $two, 1 ) );
-$two[] = $ev( 4, 'move', 2, 'split to #10' );
-check( 'with 3 fish split on, bag 2 (2 others = 3? no: 3 ≥ 3) may go, bag 1 (2 < 3) may not', false === Unpack::arrival_undo_blocked( $two, 3 ) && true === Unpack::arrival_undo_blocked( $two, 1 ) );
+check( '…bag 1 not: the split right after it is its own fish, and it still stands', true === Unpack::arrival_undo_blocked( $two, 1 ) );
+$gone = array_merge( $two, array( $ev( 5, 'move', -1, 'undo of #2' ) ) );
+check( '…once bag 1\'s split is undone, bag 1 may go', false === Unpack::arrival_undo_blocked( $gone, 1 ) );
+$later = array( $ev( 1, 'arrival', 3, 'bag:aaaaaa01' ), $ev( 2, 'arrival', 2, 'bag:bbbbbb02' ), $ev( 3, 'move', 1, 'split to #9' ) );
+check( 'a split made after bag 2: bag 2 may not go alone, bag 1 may (3 others ≥ 1 split)', true === Unpack::arrival_undo_blocked( $later, 2 ) && false === Unpack::arrival_undo_blocked( $later, 1 ) );
+$later[] = $ev( 4, 'move', 3, 'split to #10' );
+check( 'with 4 fish split on after bag 2: bag 1 (2 others < 4) may not go either', true === Unpack::arrival_undo_blocked( $later, 1 ) );
 
 echo "3. A line's state\n";
 check( 'waiting: nothing typed, typed received, a group with nothing in', 'waiting' === Unpack::line_state( array( 'qty_ordered' => 3, 'qty_received' => null ), 0 ) && 'waiting' === Unpack::line_state( array( 'qty_ordered' => 3, 'qty_received' => 3 ), 0 ) && 'waiting' === Unpack::line_state( array( 'qty_ordered' => 3, 'qty_received' => null, 'stay_id' => 9 ), 0 ) );

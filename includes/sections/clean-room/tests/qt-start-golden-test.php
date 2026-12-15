@@ -11,7 +11,8 @@
  * Ready to ship day of an order, the Board's lines, To do — on many days,
  * and the answers are compared with tests/fixtures/qt-start-golden.json,
  * which was WRITTEN BY THE 0.46.35 CODE (this same file run inside a copy
- * of 0.46.35 with FH_GOLDEN_WRITE=<path>). Only the keys 0.46.35 returned
+ * of 0.46.35 with FH_GOLDEN_WRITE=<path>; the schedules are the seeded
+ * ones with an invented medication for the flukes treatment). Only the keys 0.46.35 returned
  * are compared: the new qt_* keys are the only difference allowed.
  *
  * Run from the plugin root:  php includes/sections/clean-room/tests/qt-start-golden-test.php
@@ -154,6 +155,19 @@ foreach ( fh_golden_corpus() as $name => $group ) {
 	}
 	$fh_ids[ $name ] = $sid;
 }
+// The corpus runs on the seeded schedules with an invented medication in place of the flukes
+// treatment (every dose given in any tank): the readers only need a schedule's days and kinds.
+$fh_templates = array();
+foreach ( \FisHotel\Misc\Sections\Clean_Room\Protocol::templates() as $fh_name => $fh_steps ) {
+	foreach ( $fh_steps as $fh_i => $fh_step ) {
+		if ( 'dose' === $fh_step['kind'] && 'any' === $fh_step['where'] ) {
+			$fh_steps[ $fh_i ]['label'] = 'Test Wormer ' . preg_replace( '/^.*?(\d*)$/', '$1', $fh_step['label'] );
+			$fh_steps[ $fh_i ]['note']  = 'flukes';
+		}
+	}
+	$fh_templates[ $fh_name ] = $fh_steps;
+}
+update_option( \FisHotel\Misc\Sections\Clean_Room\Protocol::OPTION_KEY, array( 'default' => \FisHotel\Misc\Sections\Clean_Room\Protocol::DEFAULT_TEMPLATE, 'templates' => $fh_templates ) );
 $fh_settings  = Settings::get();
 $fh_protocols = Settings::protocols();
 $fh_readers   = array();

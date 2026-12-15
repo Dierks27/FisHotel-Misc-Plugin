@@ -5894,6 +5894,32 @@ class Store {
 	}
 
 	/**
+	 * Unpack on the phone (0.46.36): take back a line insert_order_line()
+	 * just added, when the bag it was added for was then refused. Only a
+	 * line that was never ordered and has no group is removed.
+	 *
+	 * @param int $line_id Line id.
+	 * @return bool
+	 */
+	public function delete_unpacked_line( $line_id ) {
+		if ( ! self::tables_exist() || (int) $line_id <= 0 ) {
+			return false;
+		}
+
+		global $wpdb;
+
+		try {
+			$done = $wpdb->query( $wpdb->prepare( 'DELETE FROM ' . self::table( 'order_lines' ) . ' WHERE id = %d AND stay_id IS NULL AND qty_ordered = 0', (int) $line_id ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+		} catch ( \Throwable $e ) {
+			return false;
+		} finally {
+			self::clear_order_fish_cache();
+		}
+
+		return (bool) $done;
+	}
+
+	/**
 	 * A line's received and DOA counts (Unpack: what the bags worked out;
 	 * null received = still in its bags). Nothing else of the line.
 	 *

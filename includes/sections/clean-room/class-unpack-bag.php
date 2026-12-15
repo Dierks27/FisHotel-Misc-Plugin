@@ -466,8 +466,24 @@ class Unpack_Bag {
 			}
 		}
 
+		// Start QT late and Systems' update: refused here, before the Received day or a new line is written.
+		if ( $nothing_in && '' !== (string) $bag['qt_start'] ) {
+			$check_day = '' !== $received ? $received : (string) $today;
+			if ( strcmp( $check_day, (string) $today ) > 0 ) {
+				$check_day = (string) $today; // As Orders::check_in(): never a day still to come.
+			}
+			$qt_check = Qt_Start::checkin_day( $bag['qt_start'], $check_day, $today );
+			if ( '' !== $qt_check['error'] ) {
+				return array( 'error' => $qt_check['error'] );
+			}
+			if ( '' !== $qt_check['day'] && ! Qt_Start::ready() ) {
+				return array( 'error' => Qt_Start::updating_text() );
+			}
+		}
+
 		// 2. A fish not on the order: one new line.
 		$new_line = false;
+		$old_day  = $order['received_date'] ?? null;
 		if ( ! $line ) {
 			$line_id = $store->insert_order_line(
 				$order_id,
@@ -503,6 +519,13 @@ class Unpack_Bag {
 			$written = self::more( $store, $group, $bag, $parts, $day, $base, $today, $settings );
 		}
 		if ( '' !== $written['error'] ) {
+			// Nothing of the bag went in: the order as it was (its Received day, no new line).
+			if ( '' !== $set_day ) {
+				$store->update_order_fields( $order_id, array( 'received_date' => $old_day ) );
+			}
+			if ( $new_line ) {
+				$store->delete_unpacked_line( (int) $line['id'] );
+			}
 			return array( 'error' => $written['error'] );
 		}
 
@@ -591,6 +614,15 @@ class Unpack_Bag {
 		$result = Orders::check_in( $store, $order, $today, $settings, $base, Costing::DEFAULT_PER_BOX, $opts );
 		if ( ! $result['created'] ) {
 			$store->set_line_counts( (int) $line['id'], $line['qty_received'], (int) $line['qty_doa'] ); // Nothing written: the line as it was.
+			if ( null !== $size && (string) ( $line['size_slug'] ?? '' ) !== $size['slug'] ) {
+				$store->update_line_fields(
+					(int) $line['id'],
+					array(
+						'size_slug'  => $line['size_slug'] ?? null,
+						'size_label' => $line['size_label'] ?? null,
+					)
+				);
+			}
 			return array(
 				'error'     => $result['errors'] ? implode( ' ', $result['errors'] ) : __( 'The bag could not be checked in. Try again.', 'fishotel-misc-plugin' ),
 				'event_ids' => array(),

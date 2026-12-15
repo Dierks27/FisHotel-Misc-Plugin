@@ -239,6 +239,10 @@ class Unpack {
 	 * arrivals (net, without this one) are fewer than the fish in its
 	 * standing splits. A group with one arrival — all data before this
 	 * version, every desk check-in — gets exactly the old answer.
+	 * Also refused while a split made right after this arrival (before
+	 * the group's next arrival — the bag's own split) still stands: its
+	 * fish came out of this bag, so taking the bag back alone would leave
+	 * them counted in the wrong tanks.
 	 *
 	 * @param array[] $events     The group's events.
 	 * @param int     $arrival_id The arrival to undo.
@@ -253,6 +257,19 @@ class Unpack {
 		}
 		if ( $split <= 0 ) {
 			return false;
+		}
+		$next = 0; // The group's next arrival after this one (0: none).
+		foreach ( $events as $event ) {
+			$id = (int) ( $event['id'] ?? 0 );
+			if ( 'arrival' === (string) ( $event['type'] ?? '' ) && $id > (int) $arrival_id && 0 !== strpos( (string) ( $event['note'] ?? '' ), Replay::NOTE_UNDO ) && ( 0 === $next || $id < $next ) ) {
+				$next = $id;
+			}
+		}
+		foreach ( $events as $event ) {
+			$id = (int) ( $event['id'] ?? 0 );
+			if ( 'move' === (string) ( $event['type'] ?? '' ) && 0 === strpos( (string) ( $event['note'] ?? '' ), 'split to #' ) && $id > (int) $arrival_id && ( 0 === $next || $id < $next ) && ! Replay::is_undone( $events, $id ) ) {
+				return true; // A split of this bag's own fish still stands.
+			}
 		}
 		$others = 0;
 		foreach ( $events as $event ) {

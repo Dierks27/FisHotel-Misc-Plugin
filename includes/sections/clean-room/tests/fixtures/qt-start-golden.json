@@ -7199,12 +7199,12 @@
                                 "tank": 0
                             },
                             {
-                                "key": "praziquantel 2",
-                                "label": "Praziquantel 2",
+                                "key": "test wormer 2",
+                                "label": "Test Wormer 2",
                                 "kind": "dose",
-                                "note": "flukes, second treatment",
-                                "medication": "Praziquantel",
-                                "dose": "suggested 1.9 g for 205 gal",
+                                "note": "flukes",
+                                "medication": "",
+                                "dose": "",
                                 "days": [
                                     14
                                 ],

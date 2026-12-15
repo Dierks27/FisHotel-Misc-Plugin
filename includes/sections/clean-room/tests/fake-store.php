@@ -503,6 +503,9 @@ class Fake_Store {
 	/* ---- stays ---------------------------------------------------- */
 
 	public function create_stay( array $fields ) {
+		if ( $this->fail_create_stay ) {
+			return false;
+		}
 		$id  = $this->next_stay++;
 		$now = $this->stamp();
 
@@ -899,6 +902,7 @@ class Fake_Store {
 	 * the tie's read and its write (stay id => that line id).
 	 */
 	public $fail_notes         = false;
+	public $fail_create_stay   = false;
 	public $fail_set_line_stay = false;
 	public $fail_unclaim       = false;
 	public $claim_race_ids     = array();
@@ -2028,6 +2032,16 @@ class Fake_Store {
 			'notes'        => (string) ( $fields['notes'] ?? '' ),
 		);
 		return $id;
+	}
+
+	/** As Store::delete_unpacked_line(): a line added for a refused bag (never ordered, no group). */
+	public function delete_unpacked_line( $line_id ) {
+		$row = $this->lines[ (int) $line_id ] ?? null;
+		if ( ! $row || ! empty( $row['stay_id'] ) || 0 !== (int) $row['qty_ordered'] ) {
+			return false;
+		}
+		unset( $this->lines[ (int) $line_id ] );
+		return true;
 	}
 
 	/** As Store::set_line_counts(): received (null = still in its bags) and DOA (Unpack). */
