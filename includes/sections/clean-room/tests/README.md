@@ -52,6 +52,7 @@ php  includes/sections/clean-room/tests/qt-start-readers-test.php # 0.46.36: To 
 php  includes/sections/clean-room/tests/qt-start-desk-test.php # 0.46.36: the desk: the check-in tick, the QT start card, To do's Start QT today, a group's Edit, the dosing warning
 php  includes/sections/clean-room/tests/qt-start-phone-test.php # 0.46.36: the phone: Arrival with Start QT late, act qtstart, one Undo, what a group tells the page
 php  includes/sections/clean-room/tests/supplier-fill-test.php # 0.46.36: a fish order saved with a supplier gives it to its groups that have none
+php  includes/sections/clean-room/tests/voice-readback-test.php # 0.46.36: the parser's read-back of spoken arrivals (size in inches, day, QT start) kept in fixtures/voice-readback.json
 php  includes/sections/clean-room/tests/stats-test.php
 php  includes/sections/clean-room/tests/stats-prices-test.php
 php  includes/sections/clean-room/tests/stats-sales-test.php
@@ -559,6 +560,14 @@ system temp directory (`FH_TEST_TMP` overrides).
   name, an empty day = back to Received), what a group tells the page,
   the Arrival toast's dosing warning (decision 3) only when a QT start is
   set and another group of the building is on day 1 or later.
+- **voice-readback-test.php** (0.46.36) — spoken arrivals with a size in
+  inches (on a line between two sizes, held by two, held by none), the
+  day they arrived and a QT start, and QT starts alone, through
+  `Parser::parse()`; the answers are kept in `fixtures/voice-readback.json`
+  (`FH_FIXTURE_WRITE=1` writes them again), which `qt-start-phone.test.js`
+  reads to check that the phone's `previewSentence()` says each one
+  exactly as `Parser::summary()` does — the read-back is what will be
+  written.
 - **supplier-fill-test.php** (0.46.36) — an order checked in with an empty
   Supplier box, then saved with one: the groups (split-off ones too) that
   have none take it and the message says how many; a supplier a group had

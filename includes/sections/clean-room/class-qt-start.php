@@ -579,9 +579,18 @@ class Qt_Start {
 				'event_ids' => array(),
 			);
 		}
+		$message = self::order_message( $done, $typed, $order, $today, $settings );
+		if ( ! $done['set'] && ! $done['same'] && $done['refused'] ) {
+			// Every group refused the day (before Received, too late, finished): nothing written — said as a refusal.
+			return array(
+				'error'     => $message,
+				'message'   => '',
+				'event_ids' => array(),
+			);
+		}
 		return array(
 			'error'     => '',
-			'message'   => self::order_message( $done, $typed, $order, $today, $settings ),
+			'message'   => $message,
 			'event_ids' => $done['event_ids'],
 		);
 	}

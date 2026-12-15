@@ -73,5 +73,12 @@ check( '… and the preview of one never counts down', /var ready = !needs\.leng
 check( 'a spoken arrival posts the spoken tank (p.tank), its size, its day and its QT start', /fields\.to_tank = p\.tank \|\| defaultSpaTank\(\);/.test( src ) && /fields\.date = p\.arrived \|\| state\.screen\.today;/.test( src ) && /fields\.size = p\.size\.slug;/.test( src ) && /fields\.qt_start = p\.qt_start\.day;/.test( src ) );
 check( 'a size on the line between two: chips to change it; none or two that hold it: asked (no countdown)', /p\.size && p\.size\.options && p\.size\.options\.length > 1 \|\| needs\.indexOf\('size'\) !== -1/.test( src ) );
 
+// The read-back the phone shows for a spoken phrase is the server's own sentence (fixtures/voice-readback.json,
+// kept equal to Parser::parse() by voice-readback-test.php): the size heard in inches, the day, the QT start.
+var spoken = JSON.parse( fs.readFileSync( path.join( __dirname, 'fixtures', 'voice-readback.json' ), 'utf8' ) );
+spoken.forEach( function ( row ) {
+	check( 'the phone reads "' + row.said + '" back as the server does: ' + row.summary, phone.previewSentence( row.p ) === row.summary );
+} );
+
 console.log( failures ? failures + ' of ' + checks + ' checks FAILED' : 'All ' + checks + ' checks passed' );
 process.exit( failures ? 1 : 0 );

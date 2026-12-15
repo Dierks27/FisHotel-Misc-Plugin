@@ -362,7 +362,7 @@ class Parser {
 
 		// 1. Intent.
 		$intent = self::intent( $tokens );
-		if ( null !== $extra['qt'] && ( null === $intent || ( 'arrival' === $intent && ! self::has_any( $tokens, self::STRONG_ARRIVAL ) ) ) ) {
+		if ( null !== $extra['qt'] && ( null === $intent || ( 'arrival' === $intent && ! self::has_any( $tokens, self::STRONG_ARRIVAL ) ) ) && ! self::counts_fish( $tokens, $extra, $tanks, $page ) ) {
 			return self::qt_start_result( $result, $tokens, $extra, $tanks, $page );
 		}
 		if ( null === $intent ) {
@@ -860,6 +860,29 @@ class Parser {
 			}
 		}
 		return $out;
+	}
+
+	/**
+	 * Whether a phrase with a QT start clause also counts fish ("three
+	 * yellow tangs into 512, start QT tomorrow"): then it is an arrival with
+	 * its QT start, not a QT start of the tank's groups (pure; 0.46.36).
+	 *
+	 * @param string[] $tokens Tokens.
+	 * @param array    $extra  extra_words().
+	 * @param array[]  $tanks  Tanks.
+	 * @param int|null $page   The page's tank.
+	 * @return bool
+	 */
+	private static function counts_fish( array $tokens, array $extra, array $tanks, $page ) {
+		if ( null !== $extra['qty'] ) {
+			return true; // "a 6 inch …".
+		}
+		$consumed = array_fill( 0, count( $tokens ), false );
+		foreach ( $extra['used'] as $index ) {
+			$consumed[ $index ] = true;
+		}
+		$refs = self::scan_references( $tokens, $consumed, $tanks, $page, 'arrival' );
+		return null !== $refs['qty'];
 	}
 
 	/**
@@ -2382,7 +2405,7 @@ class Parser {
 					$fits  = array_column( (array) $r['size']['options'], 'label' );
 					$text .= ' · Size: ' . ( $fits ? $inch . ' fits ' . implode( ' and ', $fits ) : 'no size holds ' . $inch ) . ' — pick it on the fish.';
 				} elseif ( isset( $r['size']['options'] ) && count( (array) $r['size']['options'] ) > 1 ) {
-					$text .= ' (on the line between two sizes: the smaller; the other is a tap away)';
+					$text .= ' (measured ' . rtrim( rtrim( number_format( (float) $r['size']['inches'], 2, '.', '' ), '0' ), '.' ) . '": on the line between two sizes, the smaller; the other is a tap away)';
 				}
 				return $text;
 			case 'qt_start':

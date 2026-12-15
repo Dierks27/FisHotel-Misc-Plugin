@@ -357,7 +357,29 @@
 				return text + ' · ' + tank;
 			case 'arrival':
 				var where = needs.indexOf('tank') !== -1 ? 'which Spa tank?' : tank;
-				return prefix + ((qty === null && !ask) ? '1 × ' : '') + what + ' arriving in ' + where + ' today';
+				// 0.46.36: what else was heard is read back before anything is written — the size (inches),
+				// the day they arrived, the QT start — as the server's Parser::summary() says it.
+				var size = p.size && typeof p.size === 'object' ? p.size : null;
+				var sized = size && size.label && subject ? ' · ' + String(size.label) : '';
+				var when = /^\d{4}-\d{2}-\d{2}$/.test(String(p.arrived || '')) ? ' on ' + weekdayDate(p.arrived) : ' today';
+				var line = prefix + ((qty === null && !ask) ? '1 × ' : '') + what + sized + ' arriving in ' + where + when;
+				if (p.qt_start && typeof p.qt_start === 'object') {
+					line += /^\d{4}-\d{2}-\d{2}$/.test(String(p.qt_start.day || '')) ? ' · QT starts ' + weekdayDate(p.qt_start.day) : ' · Say the day, for example "start QT Monday".';
+				}
+				if (size && size.ask) {
+					var inch = String(parseFloat(Number(size.inches).toFixed(2))) + '"';
+					var fits = (size.options || []).map(function (o) { return String(o.label); });
+					line += ' · Size: ' + (fits.length ? inch + ' fits ' + fits.join(' and ') : 'no size holds ' + inch) + ' — pick it on the fish.';
+				} else if (size && size.label && (size.options || []).length > 1) {
+					line += ' (measured ' + String(parseFloat(Number(size.inches).toFixed(2))) + '": on the line between two sizes, the smaller; the other is a tap away)';
+				}
+				return line;
+			case 'qt_start':
+				var qt = p.qt_start && typeof p.qt_start === 'object' ? p.qt_start : {};
+				if (!/^\d{4}-\d{2}-\d{2}$/.test(String(qt.day || ''))) {
+					return 'Say the day, for example "start QT Monday".';
+				}
+				return 'QT start → ' + weekdayDate(qt.day) + ' for ' + (qt.scope === 'system' ? 'the whole system of ' + tank : tank);
 			default:
 				return 'Say what happened, for example "lost one cardinal in 521".';
 		}

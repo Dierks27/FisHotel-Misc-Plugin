@@ -1,0 +1,342 @@
+[
+    {
+        "said": "Check in a 6\" Blonde naso into Tank 511",
+        "p": {
+            "intent": "arrival",
+            "qty": 1,
+            "tank": 511,
+            "to_tank": null,
+            "all": false,
+            "species": {
+                "name": "Blonde Naso Tang",
+                "product_id": 31,
+                "stay_id": null,
+                "confidence": 0.849,
+                "text": "blonde naso"
+            },
+            "needs": [],
+            "size": {
+                "inches": 6.0,
+                "slug": "5-6",
+                "label": "5-6\"",
+                "options": [
+                    {
+                        "slug": "5-6",
+                        "label": "5-6\""
+                    },
+                    {
+                        "slug": "6-7",
+                        "label": "6-7\""
+                    }
+                ],
+                "ask": false
+            }
+        },
+        "summary": "1 × Blonde Naso Tang · 5-6\" arriving in Tank 511 today (measured 6\": on the line between two sizes, the smaller; the other is a tap away)"
+    },
+    {
+        "said": "check in a six inch blonde naso into 511",
+        "p": {
+            "intent": "arrival",
+            "qty": 1,
+            "tank": 511,
+            "to_tank": null,
+            "all": false,
+            "species": {
+                "name": "Blonde Naso Tang",
+                "product_id": 31,
+                "stay_id": null,
+                "confidence": 0.849,
+                "text": "blonde naso"
+            },
+            "needs": [],
+            "size": {
+                "inches": 6.0,
+                "slug": "5-6",
+                "label": "5-6\"",
+                "options": [
+                    {
+                        "slug": "5-6",
+                        "label": "5-6\""
+                    },
+                    {
+                        "slug": "6-7",
+                        "label": "6-7\""
+                    }
+                ],
+                "ask": false
+            }
+        },
+        "summary": "1 × Blonde Naso Tang · 5-6\" arriving in Tank 511 today (measured 6\": on the line between two sizes, the smaller; the other is a tap away)"
+    },
+    {
+        "said": "check in a 4.5 inch blonde naso into tank 511",
+        "p": {
+            "intent": "arrival",
+            "qty": 1,
+            "tank": 511,
+            "to_tank": null,
+            "all": false,
+            "species": {
+                "name": "Blonde Naso Tang",
+                "product_id": 31,
+                "stay_id": null,
+                "confidence": 0.849,
+                "text": "blonde naso"
+            },
+            "needs": [],
+            "size": {
+                "inches": 4.5,
+                "slug": "4-5",
+                "label": "4-5\"",
+                "options": [
+                    {
+                        "slug": "4-5",
+                        "label": "4-5\""
+                    }
+                ],
+                "ask": false
+            }
+        },
+        "summary": "1 × Blonde Naso Tang · 4-5\" arriving in Tank 511 today"
+    },
+    {
+        "said": "check in a 10 inch blonde naso into tank 511",
+        "p": {
+            "intent": "arrival",
+            "qty": 1,
+            "tank": 511,
+            "to_tank": null,
+            "all": false,
+            "species": {
+                "name": "Blonde Naso Tang",
+                "product_id": 31,
+                "stay_id": null,
+                "confidence": 0.849,
+                "text": "blonde naso"
+            },
+            "needs": [
+                "size"
+            ],
+            "size": {
+                "inches": 10.0,
+                "slug": "",
+                "label": "",
+                "options": [
+                    {
+                        "slug": "9-10",
+                        "label": "9-10\""
+                    },
+                    {
+                        "slug": "9-11",
+                        "label": "9-11\""
+                    }
+                ],
+                "ask": true
+            }
+        },
+        "summary": "1 × Blonde Naso Tang arriving in Tank 511 today · Size: 10\" fits 9-10\" and 9-11\" — pick it on the fish."
+    },
+    {
+        "said": "check in a 12 inch blonde naso into tank 511",
+        "p": {
+            "intent": "arrival",
+            "qty": 1,
+            "tank": 511,
+            "to_tank": null,
+            "all": false,
+            "species": {
+                "name": "Blonde Naso Tang",
+                "product_id": 31,
+                "stay_id": null,
+                "confidence": 0.849,
+                "text": "blonde naso"
+            },
+            "needs": [
+                "size"
+            ],
+            "size": {
+                "inches": 12.0,
+                "slug": "",
+                "label": "",
+                "options": [],
+                "ask": true
+            }
+        },
+        "summary": "1 × Blonde Naso Tang arriving in Tank 511 today · Size: no size holds 12\" — pick it on the fish."
+    },
+    {
+        "said": "two blonde nasos into tank 511, arrived Friday, start QT Monday",
+        "p": {
+            "intent": "arrival",
+            "qty": 2,
+            "tank": 511,
+            "to_tank": null,
+            "all": false,
+            "species": {
+                "name": "Blonde Naso Tang",
+                "product_id": 31,
+                "stay_id": null,
+                "confidence": 0.849,
+                "text": "blonde nasos"
+            },
+            "needs": [],
+            "arrived": "2026-12-11",
+            "qt_start": {
+                "day": "2026-12-21",
+                "word": "monday",
+                "ahead": true,
+                "scope": "tank"
+            }
+        },
+        "summary": "2 × Blonde Naso Tang arriving in Tank 511 on Fri 12-11-26 · QT starts Mon 12-21-26"
+    },
+    {
+        "said": "three yellow test tangs into 512, start QT tomorrow",
+        "p": {
+            "intent": "arrival",
+            "qty": 3,
+            "tank": 512,
+            "to_tank": null,
+            "all": false,
+            "species": {
+                "name": "Yellow Test Tang",
+                "product_id": 32,
+                "stay_id": null,
+                "confidence": 0.98,
+                "text": "yellow test tangs"
+            },
+            "needs": [],
+            "qt_start": {
+                "day": "2026-12-16",
+                "word": "tomorrow",
+                "ahead": true,
+                "scope": "tank"
+            }
+        },
+        "summary": "3 × Yellow Test Tang arriving in Tank 512 today · QT starts Wed 12-16-26"
+    },
+    {
+        "said": "a blonde naso into tank 511, start QT",
+        "p": {
+            "intent": "arrival",
+            "qty": 1,
+            "tank": 511,
+            "to_tank": null,
+            "all": false,
+            "species": {
+                "name": "Blonde Naso Tang",
+                "product_id": 31,
+                "stay_id": null,
+                "confidence": 0.849,
+                "text": "blonde naso"
+            },
+            "needs": [
+                "day"
+            ],
+            "qt_start": {
+                "day": "",
+                "word": "",
+                "ahead": true,
+                "scope": "tank"
+            }
+        },
+        "summary": "1 × Blonde Naso Tang arriving in Tank 511 today · Say the day, for example \"start QT Monday\"."
+    },
+    {
+        "said": "four yellow test tangs in 513",
+        "p": {
+            "intent": "arrival",
+            "qty": 4,
+            "tank": 513,
+            "to_tank": null,
+            "all": false,
+            "species": {
+                "name": "Yellow Test Tang",
+                "product_id": 32,
+                "stay_id": null,
+                "confidence": 0.98,
+                "text": "yellow test tangs"
+            },
+            "needs": []
+        },
+        "summary": "4 × Yellow Test Tang arriving in Tank 513 today"
+    },
+    {
+        "said": "start QT Monday for the whole system",
+        "p": {
+            "intent": "qt_start",
+            "qty": null,
+            "tank": 521,
+            "to_tank": null,
+            "all": false,
+            "species": {
+                "name": "",
+                "product_id": null,
+                "stay_id": null,
+                "confidence": 1.0,
+                "text": ""
+            },
+            "needs": [],
+            "qt_start": {
+                "day": "2026-12-21",
+                "word": "monday",
+                "ahead": true,
+                "scope": "system"
+            }
+        },
+        "summary": "QT start → Mon 12-21-26 for the whole system of Tank 521"
+    },
+    {
+        "said": "start QT",
+        "p": {
+            "intent": "qt_start",
+            "qty": null,
+            "tank": 521,
+            "to_tank": null,
+            "all": false,
+            "species": {
+                "name": "",
+                "product_id": null,
+                "stay_id": null,
+                "confidence": 1.0,
+                "text": ""
+            },
+            "needs": [
+                "day"
+            ],
+            "qt_start": {
+                "day": "",
+                "word": "",
+                "ahead": true,
+                "scope": "tank"
+            }
+        },
+        "summary": "Say the day, for example \"start QT Monday\"."
+    },
+    {
+        "said": "start QT today in tank 512",
+        "p": {
+            "intent": "qt_start",
+            "qty": null,
+            "tank": 512,
+            "to_tank": null,
+            "all": false,
+            "species": {
+                "name": "",
+                "product_id": null,
+                "stay_id": null,
+                "confidence": 1.0,
+                "text": ""
+            },
+            "needs": [],
+            "qt_start": {
+                "day": "2026-12-15",
+                "word": "today",
+                "ahead": true,
+                "scope": "tank"
+            }
+        },
+        "summary": "QT start → Tue 12-15-26 for Tank 512"
+    }
+]

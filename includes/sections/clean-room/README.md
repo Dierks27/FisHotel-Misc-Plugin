@@ -935,7 +935,15 @@ Exactly on the line between two sizes (3": 2-3" and 3-4") the **smaller**
 (the owner's decision 4, `Parser::BOUNDARY_PICKS_SMALLER`), the other a
 tap away on the read-back; none or two that hold it: the read-back asks
 ("Size: 6" fits 4-6" and 6-8" — pick it on the fish.") and does not count
-down. Size words ("small") stay ignored.
+down. Size words ("small") stay ignored. The phone's read-back says all
+of it before anything is written — "1 × Blonde Naso Tang · 5-6" arriving
+in Tank 511 today (measured 6": on the line between two sizes, the
+smaller; the other is a tap away)", "… on Fri 12-11-26 · QT starts Mon
+12-14-26" — the same sentence as `Parser::summary()`
+(`tests/fixtures/voice-readback.json`). A phrase that counts fish and
+ends with a QT start ("three yellow tangs into 512, start QT tomorrow")
+is an arrival with its QT start; without a count it is a QT start of the
+tank's groups.
 
 **QT words** (0.46.36): "QT", "Q T", "quarantine", "treatment" with
 start / starts / starting / begin (looking ahead: today or the next such

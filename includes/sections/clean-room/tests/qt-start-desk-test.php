@@ -66,6 +66,11 @@ $r = Admin_Workbook::qt_request( $s2, $s2->order( $o2 ), 'qt_start', array( 'dat
 check( 'Same as Received', false !== strpos( $r['message'], 'back to the Received day for 2 groups' ) );
 $r = Admin_Workbook::qt_request( $s2, $s2->order( $o2 ), 'qt_start', array( 'date' => 'soon' ), $today, $settings, 8 );
 check( 'not a date: refused', isset( $r['error'] ) );
+$n = $s2->event_count();
+$r = Admin_Workbook::qt_request( $s2, $s2->order( $o2 ), 'qt_start', array( 'date' => '2026-12-10' ), $today, $settings, 8 );
+check( 'a day every group refuses (before Received): a refusal naming them, nothing written, nothing flashed', isset( $r['error'] ) && false !== strpos( $r['error'], 'QT cannot start before the fish were received (12-11-26).' ) && $s2->event_count() === $n, json_encode( $r ) );
+$r = Admin_Workbook::qt_request( $s2, $s2->order( $o2 ), 'qt_start', array( 'date' => '2026-12-27' ), $today, $settings, 8 );
+check( '… and more than 14 days after Received: the same', isset( $r['error'] ) && false !== strpos( $r['error'], 'at most 14 days after' ) && $s2->event_count() === $n, json_encode( $r ) );
 list( $s3, $o3 ) = qt_desk_order( '2026-12-14' );
 Admin_Workbook::checkin_request( $s3, $s3->order( $o3 ), array(), $today, $settings, 8 );
 $r = Admin_Workbook::qt_request( $s3, $s3->order( $o3 ), 'qt_received', array( 'arrived' => '2026-12-11' ), $today, $settings, 8 );
