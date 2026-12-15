@@ -94,4 +94,15 @@ check( 'an empty day: back to the Received day', empty( $back['error'] ) && null
 $events = $store->events( $id3 );
 check( 'every phone write is source qr', 'qr' === end( $events )['source'] );
 
+echo "4. Fish put into water already being dosed (decision 3: said once, nothing refused)\n";
+$dosed = new Fake_Store( array( 21 => 'Blonde Test Tang' ) );
+qact( $dosed, 511, 'arrival', array( 'product_id' => 21, 'qty' => 3, 'date' => Replay::add_days( $today, -8 ) ) );
+$r = qact( $dosed, 512, 'arrival', array( 'product_id' => 21, 'qty' => 2, 'date' => $today, 'qt_start' => Replay::add_days( $today, 2 ) ) );
+check( 'the toast says the water is on day 9 for 1 other group; the fish went in all the same', empty( $r['error'] ) && false !== strpos( $r['message'], 'QT starts ' ) && false !== strpos( $r['message'], 'Spa 500 is on day 9' ) && false !== strpos( $r['message'], 'for 1 other group. These fish are in that water from today' ) && 2 === count( $r['event_ids'] ), json_encode( $r ) );
+$r = qact( $dosed, 513, 'arrival', array( 'product_id' => 21, 'qty' => 1, 'date' => $today ) );
+check( '… an arrival without Start QT late reads exactly as before', empty( $r['error'] ) && '1 × Blonde Test Tang in Tank 513' === $r['message'], json_encode( $r ) );
+$quiet = new Fake_Store( array( 21 => 'Blonde Test Tang' ) );
+$r     = qact( $quiet, 512, 'arrival', array( 'product_id' => 21, 'qty' => 2, 'date' => $today, 'qt_start' => Replay::add_days( $today, 2 ) ) );
+check( '… and a building nobody is dosed in says nothing more', empty( $r['error'] ) && false === strpos( $r['message'], 'Spa 500 is on' ), json_encode( $r ) );
+
 fh_finish();

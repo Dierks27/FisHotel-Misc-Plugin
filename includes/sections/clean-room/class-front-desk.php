@@ -1506,6 +1506,9 @@ class Front_Desk {
 			if ( $noted ) {
 				array_unshift( $ids, $noted['event_id'] ); // One Undo for both: the note first, then the arrival.
 				$qtw = ' · ' . Qt_Start::phrase( $qt['day'], (string) $ctx['today'] );
+				// The water may already be dosed for other groups (decision 3: said once, nothing refused).
+				$dosing = Qt_Start::dosing_for_tank( $store, $tank, array( (int) $stay_id ), (string) $ctx['today'], (array) $ctx['settings'] );
+				$qtw   .= '' !== $dosing ? '. ' . $dosing : '';
 			}
 		}
 

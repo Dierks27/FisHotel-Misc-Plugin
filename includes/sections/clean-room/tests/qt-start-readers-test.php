@@ -175,7 +175,7 @@ $ok = Past_Due::notes( array_merge( $st14, array( 'qt_start_late' => false, 'qt_
 check( 'without a late QT start the same day is 28 days after Received: no note', array() === $ok );
 $judge = Public_Facts::judge( array( 'status' => 'cleared', 'checkin_date' => '2026-12-11', 'cleared_date' => '2027-01-02', 'sale_ready_date' => '2027-01-09', 'clean' => true, 'stayed' => true, 'named' => false, 'qt_start_date' => '2026-12-14', 'qt_start_late' => true ), array( 'today' => '2027-01-09', 'days' => 28, 'cs' => false, 'moment_day' => '', 'window_end' => '2027-01-23' ) );
 $judge_old = Public_Facts::judge( array( 'status' => 'cleared', 'checkin_date' => '2026-12-11', 'cleared_date' => '2027-01-02', 'sale_ready_date' => '2027-01-09', 'clean' => true, 'stayed' => true, 'named' => false ), array( 'today' => '2027-01-09', 'days' => 28, 'cs' => false, 'moment_day' => '', 'window_end' => '2027-01-23' ) );
-check( 'the fish page: a Ready to ship day 29 days after Received but 26 after QT started is not "released" (stricter); the same group counted from Received is', Public_Facts::KIND_R === $judge_old['kind'] && Public_Facts::KIND_R !== $judge['kind'], $judge['kind'] . '/' . $judge_old['kind'] );
+check( 'the fish page: a Ready to ship day 29 days after Received but 26 after QT started does not yet read as ready to ship (stricter); the same group counted from Received does', Public_Facts::KIND_R === $judge_old['kind'] && Public_Facts::KIND_R !== $judge['kind'], $judge['kind'] . '/' . $judge_old['kind'] );
 
 echo "7. History\n";
 $ev = null;
@@ -189,6 +189,8 @@ check( '"qt_start:" reads "QT start back to the Received day"', 'QT start back t
 update_option( Store::QT_START_FENCE_OPTION, 10 );
 check( 'a note at or below the fence is a plain note', 'Note' === Admin::event_tag( array( 'id' => 9, 'type' => 'note', 'note' => 'qt_start:2026-12-14' ) ) && 'QT start' === Admin::event_tag( array( 'id' => 11, 'type' => 'note', 'note' => 'qt_start:2026-12-14' ) ) );
 delete_option( Store::QT_START_FENCE_OPTION );
+$box = (string) file_get_contents( dirname( __DIR__ ) . '/views/meta-box.php' );
+check( 'the product screen\'s Systems box says "QT started 12-14-26" beside Received, only for a group whose QT started later', 1 === preg_match( "/if \\( ! empty\\( \\\$fh_stay\\['qt_start_late'\\] \\) \\).*\\n.*Qt_Start::phrase\\( \\(string\\) \\\$fh_stay\\['qt_start_date'\\], \\(string\\) \\\$today \\)/", $box ) && 'QT started 12-14-26' === Qt_Start::phrase( '2026-12-14', '2026-12-20' ) && 'QT starts 12-14-26' === Qt_Start::phrase( '2026-12-14', '2026-12-12' ) );
 check( 'a QT start ignored (before Received) is said, grey, for staff', 'QT start 12-10-26 is before Received 12-11-26 — counted from Received.' === Qt_Start::ignored_text( array( 'qt_start_ignored' => Replay::QT_IGNORED_BEFORE, 'qt_start_override' => '2026-12-10', 'checkin_date' => '2026-12-11' ) ) );
 
 fh_finish();

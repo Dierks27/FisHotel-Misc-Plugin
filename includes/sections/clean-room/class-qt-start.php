@@ -187,6 +187,36 @@ class Qt_Start {
 	}
 
 	/**
+	 * The dosing sentence for one tank's building (decision 3: warn only),
+	 * the groups in $exclude left out: '' when no other group there is on
+	 * day 1 or later, or the tank has no building (a temporary slot keeps
+	 * its own clock and is not warned about here).
+	 *
+	 * @param object $store    Store.
+	 * @param array  $tank     Tank row (building_id).
+	 * @param int[]  $exclude  Stay ids not to count (the fish just put in).
+	 * @param string $today    Site date.
+	 * @param array  $settings Settings.
+	 * @return string
+	 */
+	public static function dosing_for_tank( $store, array $tank, array $exclude, $today, array $settings ) {
+		$bid      = (int) ( $tank['building_id'] ?? 0 );
+		$building = $bid > 0 ? $store->building( $bid ) : null;
+		if ( ! $building || ! empty( $building['own_water'] ) || 'spa' !== (string) ( $building['area'] ?? 'spa' ) ) {
+			return '';
+		}
+		$skip = array_flip( array_map( 'intval', $exclude ) );
+		$days = array();
+		foreach ( (array) $store->open_stays( array( 'building_id' => $bid ), $today, $settings ) as $stay ) {
+			if ( isset( $skip[ (int) $stay['id'] ] ) || 'in_qt' !== (string) ( $stay['status'] ?? '' ) || ! empty( $stay['qt_waiting'] ) || null === ( $stay['day'] ?? null ) ) {
+				continue;
+			}
+			$days[] = (int) $stay['day'];
+		}
+		return self::dosing_sentence( Layout::area_label( 'spa' ) . ' ' . (int) $building['number'], Protocol::template_for( $building, Settings::protocols() ), $days );
+	}
+
+	/**
 	 * What the order page needs for Start QT late (the tick beside Check in
 	 * received fish) and the QT start card.
 	 *
