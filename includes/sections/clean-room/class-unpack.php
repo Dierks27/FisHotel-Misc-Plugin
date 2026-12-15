@@ -1,0 +1,804 @@
+<?php
+/**
+ * Unpack a fish order on the phone (0.46.36) — the PURE rules. One bag
+ * at a time: the owner taps the fish (or says the bag), the phone reads
+ * back what it understood, and nothing is written before the one big
+ * Yes. A bag writes what "Check in received fish" writes for one line:
+ * the first bag of a line IS Orders::check_in() for that line; a later
+ * bag is one more arrival on the line's own group (its DOA a loss noted
+ * "doa", a split for each further tank). The only new text is the
+ * arrival's note, "bag:<key>" (+ " · 6 in" when measured, + " · cost
+ * 12.34" on a line's first bag: what that bag wrote as the landed cost
+ * per fish). No table, column, option or upgrade step.
+ *
+ * The note does three jobs: the line's received / DOA counts are worked
+ * out again from the events ONLY for a line whose own group has such an
+ * arrival (a line checked in at the desk, or reconciled by "This is what
+ * ARRIVED", keeps its typed numbers); a bag sent twice (the same key) is
+ * written once; History says "unpacked on the phone".
+ *
+ * The owner's three decisions of this feature, one place each:
+ *  - a fish measured exactly on the line between two sizes: the smaller
+ *    one, the other a tap away — Parser::BOUNDARY_PICKS_SMALLER;
+ *  - a bag more than one day after the order's Received day: refused,
+ *    "make a fish order of its own" — LATE_BAG_DAYS;
+ *  - a later bag of a line measured at another size: it goes in at the
+ *    line's size, the inches in its history — LATER_BAG_TAKES_LINE_SIZE.
+ *
+ * The store-bound half is Unpack_Bag; the sentence reader Unpack_Parser.
+ *
+ * @package FisHotel\Misc\Sections\Clean_Room
+ */
+
+namespace FisHotel\Misc\Sections\Clean_Room;
+
+use FisHotel\Misc\Dates;
+
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * Class Unpack
+ */
+class Unpack {
+
+	/**
+	 * The arrival note of a bag: "bag:<key>".
+	 *
+	 * @var string
+	 */
+	const BAG_NOTE = 'bag:';
+
+	/**
+	 * A bag goes into at most this many tanks: a bag of N tanks takes back
+	 * 2 + 3 × (N − 1) events with its Undo (+ a QT start note), and Undo
+	 * takes at most 20.
+	 *
+	 * @var int
+	 */
+	const MAX_TANKS = 6;
+
+	/**
+	 * The owner's decision 5 (0.46.36): a bag may come in on the order's
+	 * Received day and the day after (unpacking past midnight) — never
+	 * later: its fish would count their quarantine days from the wrong
+	 * day. Refused with "Fish that came on another day go on a fish order
+	 * of their own." Raise it here to allow later bags (they are still
+	 * dated the Received day).
+	 *
+	 * @var int
+	 */
+	const LATE_BAG_DAYS = 1;
+
+	/**
+	 * The owner's decision 6 (0.46.36): a later bag of a line measured at
+	 * another size goes in at the size of the line (its first bag); the
+	 * measured inches are written in its history and the read-back says
+	 * so. False = such a bag is refused ("add it as a fish not on this
+	 * order"), so the other size gets a line of its own.
+	 *
+	 * @var bool
+	 */
+	const LATER_BAG_TAKES_LINE_SIZE = true;
+
+	/**
+	 * The most lines an order holds (Orders::normalize_lines()'s limit).
+	 *
+	 * @var int
+	 */
+	const MAX_LINES = 400;
+
+	/**
+	 * At most this many waiting orders on the tank picker.
+	 *
+	 * @var int
+	 */
+	const PICKER_ROWS = 3;
+
+	/* ============================================================== */
+	/*  The note                                                       */
+	/* ============================================================== */
+
+	/**
+	 * A retry key as the phone makes it: letters and digits, 6 to 32.
+	 *
+	 * @param string $key Key.
+	 * @return bool
+	 */
+	public static function key_ok( $key ) {
+		return is_string( $key ) && 1 === preg_match( '/^[A-Za-z0-9]{6,32}$/', $key );
+	}
+
+	/**
+	 * The arrival note of a bag.
+	 *
+	 * @param string     $key    The bag's key.
+	 * @param float|null $inches Measured inches (null = not measured).
+	 * @param float|null $cost   The landed cost per fish this (first) bag wrote on the group.
+	 * @return string
+	 */
+	public static function bag_note( $key, $inches = null, $cost = null ) {
+		$note = self::BAG_NOTE . (string) $key;
+		if ( null !== $inches && (float) $inches > 0 ) {
+			$note .= ' · ' . self::inches_text( $inches ) . ' in';
+		}
+		if ( null !== $cost && is_numeric( $cost ) ) {
+			$note .= ' · cost ' . number_format( (float) $cost, 2, '.', '' );
+		}
+		return $note;
+	}
+
+	/**
+	 * A bag note read back: its key, the inches and the cost, or null
+	 * for any other note.
+	 *
+	 * @param string $note An event note.
+	 * @return array{key: string, inches: float|null, cost: float|null}|null
+	 */
+	public static function parse_bag_note( $note ) {
+		$note = (string) $note;
+		if ( 1 !== preg_match( '/^bag:([A-Za-z0-9]{6,32})((?: · [^·]+)*)$/u', $note, $m ) ) {
+			return null;
+		}
+		$out = array(
+			'key'    => $m[1],
+			'inches' => null,
+			'cost'   => null,
+		);
+		if ( 1 === preg_match( '/ · (\d+(?:\.\d+)?) in\b/u', $m[2], $i ) ) {
+			$out['inches'] = (float) $i[1];
+		}
+		if ( 1 === preg_match( '/ · cost (\d+(?:\.\d+)?)/u', $m[2], $c ) ) {
+			$out['cost'] = (float) $c[1];
+		}
+		return $out;
+	}
+
+	/**
+	 * Whether a note is a bag's.
+	 *
+	 * @param string $note Note.
+	 * @return bool
+	 */
+	public static function is_bag_note( $note ) {
+		return null !== self::parse_bag_note( $note );
+	}
+
+	/**
+	 * Inches as a person reads them: 6, 2.5.
+	 *
+	 * @param float $inches Inches.
+	 * @return string
+	 */
+	public static function inches_text( $inches ) {
+		return rtrim( rtrim( number_format( (float) $inches, 2, '.', '' ), '0' ), '.' );
+	}
+
+	/* ============================================================== */
+	/*  A group's events                                               */
+	/* ============================================================== */
+
+	/**
+	 * Whether a group has an arrival noted "bag:" (undone or not).
+	 *
+	 * @param array[] $events The group's events.
+	 * @return bool
+	 */
+	public static function has_bag_arrival( array $events ) {
+		foreach ( $events as $event ) {
+			if ( 'arrival' === (string) ( $event['type'] ?? '' ) && self::is_bag_note( (string) ( $event['note'] ?? '' ) ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * The cost a line's first bag wrote on its groups (the earliest bag
+	 * arrival's note), or null.
+	 *
+	 * @param array[] $events The line's own group's events.
+	 * @return float|null
+	 */
+	public static function bag_cost( array $events ) {
+		foreach ( Replay::sort_events( $events ) as $event ) {
+			if ( 'arrival' !== (string) ( $event['type'] ?? '' ) ) {
+				continue;
+			}
+			$bag = self::parse_bag_note( (string) ( $event['note'] ?? '' ) );
+			if ( $bag && null !== $bag['cost'] ) {
+				return $bag['cost'];
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * The fish that came in on a group, net: every arrival (an undone one
+	 * counts its negative undo) — what its line arrived.
+	 *
+	 * @param array[] $events The group's events.
+	 * @return int
+	 */
+	public static function net_arrived( array $events ) {
+		$net = 0;
+		foreach ( $events as $event ) {
+			if ( 'arrival' === (string) ( $event['type'] ?? '' ) && 0 !== strpos( (string) ( $event['note'] ?? '' ), 'split from #' ) && false === strpos( (string) ( $event['note'] ?? '' ), ' · split from #' ) ) {
+				$net += (int) ( $event['qty'] ?? 0 );
+			}
+		}
+		return max( 0, $net );
+	}
+
+	/**
+	 * Whether the Undo of an arrival is refused because fish of its group
+	 * were split on into other tanks (pure). Until 0.46.36 any standing
+	 * split refused it (Front_Desk::split_on()): the fish that moved on
+	 * would be left as groups of a line that never arrived. With two bags
+	 * on one group, bag 2's arrival must be undoable while bag 1's split
+	 * stands: refused only when a split stands AND the group's OTHER
+	 * arrivals (net, without this one) are fewer than the fish in its
+	 * standing splits. A group with one arrival — all data before this
+	 * version, every desk check-in — gets exactly the old answer.
+	 * Also refused while a split made right after this arrival (before
+	 * the group's next arrival — the bag's own split) still stands: its
+	 * fish came out of this bag, so taking the bag back alone would leave
+	 * them counted in the wrong tanks.
+	 *
+	 * @param array[] $events     The group's events.
+	 * @param int     $arrival_id The arrival to undo.
+	 * @return bool
+	 */
+	public static function arrival_undo_blocked( array $events, $arrival_id ) {
+		$split = 0;
+		foreach ( $events as $event ) {
+			if ( 'move' === (string) ( $event['type'] ?? '' ) && 0 === strpos( (string) ( $event['note'] ?? '' ), 'split to #' ) && ! Replay::is_undone( $events, (int) ( $event['id'] ?? 0 ) ) ) {
+				$split += max( 1, (int) ( $event['qty'] ?? 0 ) );
+			}
+		}
+		if ( $split <= 0 ) {
+			return false;
+		}
+		$next = 0; // The group's next arrival after this one (0: none).
+		foreach ( $events as $event ) {
+			$id = (int) ( $event['id'] ?? 0 );
+			if ( 'arrival' === (string) ( $event['type'] ?? '' ) && $id > (int) $arrival_id && 0 !== strpos( (string) ( $event['note'] ?? '' ), Replay::NOTE_UNDO ) && ( 0 === $next || $id < $next ) ) {
+				$next = $id;
+			}
+		}
+		foreach ( $events as $event ) {
+			$id = (int) ( $event['id'] ?? 0 );
+			if ( 'move' === (string) ( $event['type'] ?? '' ) && 0 === strpos( (string) ( $event['note'] ?? '' ), 'split to #' ) && $id > (int) $arrival_id && ( 0 === $next || $id < $next ) && ! Replay::is_undone( $events, $id ) ) {
+				return true; // A split of this bag's own fish still stands.
+			}
+		}
+		$others = 0;
+		foreach ( $events as $event ) {
+			if ( 'arrival' !== (string) ( $event['type'] ?? '' ) || (int) ( $event['id'] ?? 0 ) === (int) $arrival_id ) {
+				continue;
+			}
+			$note = (string) ( $event['note'] ?? '' );
+			if ( Replay::NOTE_UNDO . (int) $arrival_id === $note ) {
+				continue; // This arrival's own undo (it is not undone here, or the caller would not ask).
+			}
+			$others += (int) ( $event['qty'] ?? 0 );
+		}
+		return $others < $split;
+	}
+
+	/**
+	 * Whether the Undo of an arrival is refused because fewer fish are in
+	 * its group than it brought (pure): some died, were sold or were moved
+	 * on since, so taking all of them back would make fish up or leave the
+	 * group's books below 0. Only for an arrival noted "bag:" or a group
+	 * with two or more arrivals — both only bags make (0.46.36); a group
+	 * with one arrival from anywhere else keeps the old answer.
+	 *
+	 * @param array[] $events     The group's events.
+	 * @param int     $arrival_id The arrival to undo.
+	 * @param int     $live       Fish in the group when this arrival would be undone.
+	 * @return bool
+	 */
+	public static function arrival_undo_short( array $events, $arrival_id, $live ) {
+		$arrival = null;
+		$count   = 0;
+		foreach ( $events as $event ) {
+			if ( 'arrival' !== (string) ( $event['type'] ?? '' ) || 0 === strpos( (string) ( $event['note'] ?? '' ), Replay::NOTE_UNDO ) || (int) ( $event['qty'] ?? 0 ) <= 0 ) {
+				continue;
+			}
+			if ( (int) ( $event['id'] ?? 0 ) === (int) $arrival_id ) {
+				$arrival = $event;
+			}
+			if ( ! Replay::is_undone( $events, (int) ( $event['id'] ?? 0 ) ) ) {
+				$count++;
+			}
+		}
+		if ( ! $arrival || ( $count < 2 && ! self::is_bag_note( (string) ( $arrival['note'] ?? '' ) ) ) ) {
+			return false;
+		}
+		return (int) $live < (int) $arrival['qty'];
+	}
+
+	/**
+	 * The words of arrival_undo_short().
+	 *
+	 * @return string
+	 */
+	public static function undo_short_text() {
+		return __( 'Some of these fish died, were sold or were moved since they came in. Undo that first, then the arrival.', 'fishotel-misc-plugin' );
+	}
+
+	/* ============================================================== */
+	/*  Lines and orders                                               */
+	/* ============================================================== */
+
+	/**
+	 * Where a line stands on the phone (pure, nothing stored).
+	 *  - in:      its own group arrived fish (net);
+	 *  - none:    "did not come" — received 0 with nothing arrived, or a
+	 *             fish that was not ordered whose bag was taken back;
+	 *  - waiting: anything else (still in the bags).
+	 * A line checked in at the desk (a group, typed counts) is in.
+	 *
+	 * @param array $line        The line (qty_ordered, qty_received, stay_id).
+	 * @param int   $net_arrived Its own group's net arrivals (0 without a group).
+	 * @return string in | none | waiting
+	 */
+	public static function line_state( array $line, $net_arrived ) {
+		$has_group = ! empty( $line['stay_id'] );
+		if ( $has_group && (int) $net_arrived > 0 ) {
+			return 'in';
+		}
+		$received = isset( $line['qty_received'] ) && null !== $line['qty_received'] ? (int) $line['qty_received'] : null;
+		if ( 0 === $received ) {
+			return 'none';
+		}
+		if ( 0 === (int) ( $line['qty_ordered'] ?? 0 ) && $has_group ) {
+			return 'none'; // A fish that was not ordered, its bag taken back.
+		}
+		return 'waiting';
+	}
+
+	/**
+	 * How many fish a waiting line still expects: the count typed at the
+	 * desk ("This is what ARRIVED"), else what was ordered.
+	 *
+	 * @param array $line The line.
+	 * @return int
+	 */
+	public static function expected( array $line ) {
+		if ( isset( $line['qty_received'] ) && null !== $line['qty_received'] && (int) $line['qty_received'] > 0 && empty( $line['stay_id'] ) ) {
+			return (int) $line['qty_received'];
+		}
+		return (int) ( $line['qty_ordered'] ?? 0 );
+	}
+
+	/**
+	 * The counts of an order's lines by state.
+	 *
+	 * @param string[] $states line id → line_state().
+	 * @return array{in: int, none: int, waiting: int, total: int}
+	 */
+	public static function counts( array $states ) {
+		$out = array(
+			'in'      => 0,
+			'none'    => 0,
+			'waiting' => 0,
+			'total'   => count( $states ),
+		);
+		foreach ( $states as $state ) {
+			if ( isset( $out[ $state ] ) ) {
+				$out[ $state ]++;
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * Whether an order is still worth unpacking on its status alone.
+	 *
+	 * @param array $order The header.
+	 * @return bool
+	 */
+	public static function open_status( array $order ) {
+		return in_array( (string) ( $order['status'] ?? '' ), array( 'draft', 'ordered', 'received' ), true );
+	}
+
+	/**
+	 * Whether a bag may come in today for an order received on a day
+	 * (decision 5, LATE_BAG_DAYS): no Received day, today, a day still to
+	 * come (it is today, as at the desk: Tie::checkin_day()), or up to
+	 * LATE_BAG_DAYS days before today.
+	 *
+	 * @param string|null $received The order's Received day.
+	 * @param string      $today    Site date.
+	 * @return bool
+	 */
+	public static function day_ok( $received, $today ) {
+		if ( ! Replay::is_date( $received ) || strcmp( (string) $received, (string) $today ) >= 0 ) {
+			return true;
+		}
+		return strcmp( (string) $received, Replay::add_days( (string) $today, -self::LATE_BAG_DAYS ) ) >= 0;
+	}
+
+	/**
+	 * The refusal of a bag that comes too long after its order's Received day.
+	 *
+	 * @param string $ref      The order's ref.
+	 * @param string $received Its Received day.
+	 * @return string
+	 */
+	public static function late_text( $ref, $received ) {
+		/* translators: 1: order ref, 2: date */
+		return sprintf( __( 'Fish order %1$s was received on %2$s. Fish that came on another day go on a fish order of their own.', 'fishotel-misc-plugin' ), (string) $ref, Dates::us( (string) $received ) );
+	}
+
+	/**
+	 * The token that says a line is as the phone drew it: its group, its
+	 * received count and what its group arrived. A bag whose token differs
+	 * is asked about first ("changed since this screen was drawn").
+	 *
+	 * @param array $line        The line.
+	 * @param int   $net_arrived Its own group's net arrivals.
+	 * @return string
+	 */
+	public static function seen_token( array $line, $net_arrived ) {
+		$received = isset( $line['qty_received'] ) && null !== $line['qty_received'] ? (string) (int) $line['qty_received'] : 'n';
+		return (int) ( $line['stay_id'] ?? 0 ) . '-' . $received . '-' . (int) $net_arrived;
+	}
+
+	/**
+	 * The supplier's code a line carries in its notes ("[code AB-12]") —
+	 * Order_Import::code_of()'s rule, here so the phone needs no admin class.
+	 *
+	 * @param string $notes Notes.
+	 * @return string
+	 */
+	public static function code_of( $notes ) {
+		return 1 === preg_match( '/\[code ([^\]]{1,40})\]/', (string) $notes, $m ) ? trim( $m[1] ) : '';
+	}
+
+	/**
+	 * What a line's notes say the supplier wrote ("[as written: …]").
+	 *
+	 * @param string $notes Notes.
+	 * @return string
+	 */
+	public static function written_of( $notes ) {
+		return 1 === preg_match( '/\[as written: ([^\]]{1,200})\]/', (string) $notes, $m ) ? trim( $m[1] ) : '';
+	}
+
+	/**
+	 * A code as it is compared: lower case, letters and digits only, no
+	 * leading zeros ("ZX-221" = "zx221").
+	 *
+	 * @param string $code Code.
+	 * @return string
+	 */
+	public static function code_key( $code ) {
+		$key  = strtolower( (string) preg_replace( '/[^A-Za-z0-9]+/', '', (string) $code ) );
+		$bare = ltrim( $key, '0' );
+		return '' !== $bare ? $bare : $key;
+	}
+
+	/**
+	 * Each line as a match candidate (pure): its name, the scientific name,
+	 * what the supplier wrote (label_name, "[as written: …]") and the
+	 * learned aliases of its product or name.
+	 *
+	 * @param array[] $lines   The order's lines (id, species, sci_name, label_name, notes, species_product_id).
+	 * @param array[] $aliases Learned aliases (alias, product_id, species).
+	 * @return array[] Parser::match_species() candidates (+ line_id).
+	 */
+	public static function candidates( array $lines, array $aliases = array() ) {
+		$out = array();
+		foreach ( $lines as $line ) {
+			$variants = array(
+				array(
+					'text' => (string) ( $line['species'] ?? '' ),
+					'kind' => 'title',
+				),
+			);
+			if ( '' !== trim( (string) ( $line['sci_name'] ?? '' ) ) ) {
+				$variants[] = array(
+					'text' => (string) $line['sci_name'],
+					'kind' => 'sci',
+				);
+			}
+			foreach ( array( (string) ( $line['label_name'] ?? '' ), self::written_of( (string) ( $line['notes'] ?? '' ) ) ) as $written ) {
+				if ( '' !== trim( $written ) ) {
+					$variants[] = array(
+						'text' => $written,
+						'kind' => 'common',
+					);
+				}
+			}
+			$product = (int) ( $line['species_product_id'] ?? 0 );
+			foreach ( $aliases as $alias ) {
+				$same = ( $product > 0 && (int) ( $alias['product_id'] ?? 0 ) === $product ) || ( '' !== (string) ( $alias['species'] ?? '' ) && Species::key( (string) $alias['species'] ) === Species::key( (string) ( $line['species'] ?? '' ) ) );
+				if ( $same && '' !== trim( (string) ( $alias['alias'] ?? '' ) ) ) {
+					$variants[] = array(
+						'text' => (string) $alias['alias'],
+						'kind' => 'alias',
+					);
+				}
+			}
+			$out[] = array(
+				'line_id'    => (int) ( $line['id'] ?? 0 ),
+				'product_id' => $product > 0 ? $product : null,
+				'name'       => (string) ( $line['species'] ?? '' ),
+				'variants'   => $variants,
+			);
+		}
+		return $out;
+	}
+
+	/* ============================================================== */
+	/*  A bag as the phone posts it                                    */
+	/* ============================================================== */
+
+	/**
+	 * A posted bag, cleaned (pure). parts: [ {tank (number), qty} ] — the
+	 * live fish per tank; the first tank takes what the others do not.
+	 *
+	 * @param array $raw key, line_id, species, product_id, qty, dead, inches, size, parts (JSON or array),
+	 *                   seen, another, different, received, qt_start.
+	 * @return array
+	 */
+	public static function bag_in( array $raw ) {
+		$int   = static function ( $key, $default = 0 ) use ( $raw ) {
+			return isset( $raw[ $key ] ) && is_scalar( $raw[ $key ] ) && is_numeric( $raw[ $key ] ) ? (int) $raw[ $key ] : (int) $default;
+		};
+		$text  = static function ( $key, $max ) use ( $raw ) {
+			return isset( $raw[ $key ] ) && is_scalar( $raw[ $key ] ) ? substr( trim( (string) $raw[ $key ] ), 0, $max ) : '';
+		};
+		$parts = $raw['parts'] ?? array();
+		if ( is_string( $parts ) ) {
+			$parts = json_decode( $parts, true );
+		}
+		$clean = array();
+		foreach ( is_array( $parts ) ? $parts : array() as $part ) {
+			if ( ! is_array( $part ) ) {
+				continue;
+			}
+			$tank = isset( $part['tank'] ) && is_numeric( $part['tank'] ) ? (int) $part['tank'] : 0;
+			$qty  = isset( $part['qty'] ) && is_numeric( $part['qty'] ) ? (int) $part['qty'] : 0;
+			if ( $tank <= 0 && $qty <= 0 ) {
+				continue;
+			}
+			$clean[] = array(
+				'tank' => $tank,
+				'qty'  => max( 0, $qty ),
+			);
+			if ( count( $clean ) > self::MAX_TANKS ) {
+				break; // One more than allowed: refused by name (check()).
+			}
+		}
+		$inches = isset( $raw['inches'] ) && is_scalar( $raw['inches'] ) && is_numeric( $raw['inches'] ) && (float) $raw['inches'] > 0 && (float) $raw['inches'] < 100 ? round( (float) $raw['inches'], 2 ) : null;
+		$day    = static function ( $key ) use ( $raw ) {
+			$value = isset( $raw[ $key ] ) && is_scalar( $raw[ $key ] ) ? Dates::field( (string) $raw[ $key ] ) : '';
+			return Replay::is_date( $value ) ? (string) $value : '';
+		};
+		return array(
+			'key'        => self::key_ok( $text( 'key', 32 ) ) ? $text( 'key', 32 ) : '',
+			'line_id'    => max( 0, $int( 'line_id' ) ),
+			'species'    => self::clean_name( $raw['species'] ?? '' ),
+			'product_id' => max( 0, $int( 'product_id' ) ),
+			'qty'        => $int( 'qty', 1 ),
+			'dead'       => max( 0, $int( 'dead' ) ),
+			'inches'     => $inches,
+			'size'       => sanitize_key( $text( 'size', 100 ) ),
+			'parts'      => $clean,
+			'seen'       => $text( 'seen', 40 ),
+			'another'    => ! empty( $raw['another'] ) && '0' !== (string) $raw['another'],
+			'different'  => ! empty( $raw['different'] ) && '0' !== (string) $raw['different'],
+			'received'   => $day( 'received' ),
+			'qt_start'   => $day( 'qt_start' ),
+		);
+	}
+
+	/**
+	 * The numbers of a bag checked (pure): how many (1–999), dead (0 to
+	 * all), at most MAX_TANKS tanks, and dead + placed = the bag — the
+	 * first tank's count may be left 0: it takes the rest.
+	 *
+	 * @param array $bag bag_in().
+	 * @return array{error: string, parts: array[]} parts with the first tank's count filled in.
+	 */
+	public static function check_numbers( array $bag ) {
+		$qty   = (int) $bag['qty'];
+		$dead  = (int) $bag['dead'];
+		$parts = array_values( (array) $bag['parts'] );
+		if ( $qty < 1 || $qty > Front_Desk::MAX_QTY ) {
+			return array(
+				'error' => __( 'How many were in the bag? 1 to 999.', 'fishotel-misc-plugin' ),
+				'parts' => array(),
+			);
+		}
+		if ( $dead > $qty ) {
+			/* translators: 1: dead, 2: in the bag */
+			return array(
+				'error' => sprintf( __( '%1$d dead — the bag held %2$d. Fix the numbers.', 'fishotel-misc-plugin' ), $dead, $qty ),
+				'parts' => array(),
+			);
+		}
+		if ( count( $parts ) > self::MAX_TANKS ) {
+			/* translators: %d: tanks */
+			return array(
+				'error' => sprintf( __( 'A bag goes into at most %d tanks. Use Split on the order page for more.', 'fishotel-misc-plugin' ), self::MAX_TANKS ),
+				'parts' => array(),
+			);
+		}
+		$alive = $qty - $dead;
+		if ( 0 === $alive ) {
+			return array(
+				'error' => '',
+				'parts' => array(),
+			);
+		}
+		if ( ! $parts ) {
+			return array(
+				'error' => __( 'Which tank? Pick one.', 'fishotel-misc-plugin' ),
+				'parts' => array(),
+			);
+		}
+		$rest = 0;
+		foreach ( array_slice( $parts, 1 ) as $part ) {
+			if ( (int) $part['qty'] < 1 ) {
+				/* translators: %d: tank number */
+				return array(
+					'error' => sprintf( __( 'How many go into Tank %d?', 'fishotel-misc-plugin' ), (int) $part['tank'] ),
+					'parts' => array(),
+				);
+			}
+			$rest += (int) $part['qty'];
+		}
+		if ( 0 === (int) $parts[0]['qty'] ) {
+			$parts[0]['qty'] = $alive - $rest; // The first tank takes the rest.
+		}
+		$placed = $rest + (int) $parts[0]['qty'];
+		if ( (int) $parts[0]['qty'] < 1 || $placed !== $alive ) {
+			/* translators: 1: dead, 2: placed, 3: dead + placed, 4: in the bag */
+			return array(
+				'error' => sprintf( __( '%1$d dead and %2$d in tanks makes %3$d — the bag held %4$d. Fix the numbers.', 'fishotel-misc-plugin' ), $dead, $placed, $dead + $placed, $qty ),
+				'parts' => array(),
+			);
+		}
+		$seen = array();
+		foreach ( $parts as $part ) {
+			if ( isset( $seen[ (int) $part['tank'] ] ) ) {
+				/* translators: %d: tank number */
+				return array(
+					'error' => sprintf( __( 'Tank %d is named twice. Put its fish together.', 'fishotel-misc-plugin' ), (int) $part['tank'] ),
+					'parts' => array(),
+				);
+			}
+			$seen[ (int) $part['tank'] ] = true;
+		}
+		return array(
+			'error' => '',
+			'parts' => $parts,
+		);
+	}
+
+	/**
+	 * Why a tank takes no bag, in words ('' = it takes one).
+	 *
+	 * @param array|null $tank   The tank row (null = not in the layout).
+	 * @param int        $number The number asked for.
+	 * @return string
+	 */
+	public static function tank_refusal( $tank, $number ) {
+		if ( ! $tank || 'offline' === (string) ( $tank['status'] ?? '' ) ) {
+			/* translators: %d: tank number */
+			return sprintf( __( 'Tank %d is not in the layout.', 'fishotel-misc-plugin' ), (int) $number );
+		}
+		if ( Temp_Tanks::takes_arrivals( $tank ) ) {
+			return '';
+		}
+		if ( 'clean' === (string) ( $tank['building']['area'] ?? '' ) ) {
+			/* translators: %d: tank number */
+			return sprintf( __( 'Tank %d is a Clean Room tank. Bags go into a Spa tank.', 'fishotel-misc-plugin' ), (int) $number );
+		}
+		/* translators: %d: tank number */
+		return sprintf( __( 'Tank %d takes no arrivals. Bags go into a Spa tank.', 'fishotel-misc-plugin' ), (int) $number );
+	}
+
+	/* ============================================================== */
+	/*  Words                                                          */
+	/* ============================================================== */
+
+	/**
+	 * "Line 7 Blonde naso: 1 in Tank 511, 1 dead · 2 of 3 in · 16 to go".
+	 *
+	 * @param int     $no      The line's number on the order.
+	 * @param string  $name    The fish.
+	 * @param array[] $parts   tank, qty.
+	 * @param int     $dead    Dead on arrival.
+	 * @param int     $in      What the line has in now.
+	 * @param int     $of      What it expects.
+	 * @param int     $left    Lines still to unpack.
+	 * @return string
+	 */
+	public static function bag_message( $no, $name, array $parts, $dead, $in, $of, $left ) {
+		$bits = array();
+		foreach ( $parts as $part ) {
+			/* translators: 1: fish, 2: tank number */
+			$bits[] = sprintf( __( '%1$d in Tank %2$d', 'fishotel-misc-plugin' ), (int) $part['qty'], (int) $part['tank'] );
+		}
+		if ( (int) $dead > 0 ) {
+			/* translators: %d: fish */
+			$bits[] = sprintf( __( '%d dead', 'fishotel-misc-plugin' ), (int) $dead );
+		}
+		/* translators: 1: line number, 2: fish, 3: what went where */
+		$text = sprintf( __( 'Line %1$d %2$s: %3$s', 'fishotel-misc-plugin' ), (int) $no, (string) $name, implode( ', ', $bits ) );
+		/* translators: 1: in, 2: expected */
+		$text .= ' · ' . sprintf( __( '%1$d of %2$d in', 'fishotel-misc-plugin' ), (int) $in, (int) $of );
+		return $text . ' · ' . self::left_text( $left );
+	}
+
+	/**
+	 * "16 to go" / "nothing left to unpack".
+	 *
+	 * @param int $left Lines still waiting.
+	 * @return string
+	 */
+	public static function left_text( $left ) {
+		if ( (int) $left <= 0 ) {
+			return __( 'nothing left to unpack', 'fishotel-misc-plugin' );
+		}
+		/* translators: %d: lines */
+		return sprintf( _n( '%d to go', '%d to go', (int) $left, 'fishotel-misc-plugin' ), (int) $left );
+	}
+
+	/**
+	 * The last bag's words: the order is received.
+	 *
+	 * @param array $order  The order (ref, received_date, sale_date).
+	 * @param array $counts counts().
+	 * @param int   $doa    Dead on arrival over the whole order.
+	 * @return string
+	 */
+	public static function done_text( array $order, array $counts, $doa ) {
+		/* translators: %d: lines */
+		$lines_in = sprintf( _n( '%d line in', '%d lines in', (int) $counts['in'], 'fishotel-misc-plugin' ), (int) $counts['in'] );
+		/* translators: 1: order ref, 2: "3 lines in", 3: lines that did not come, 4: dead on arrival, 5: date */
+		$text = sprintf( __( 'That was the last line. Fish order %1$s is received: %2$s, %3$d did not come, %4$d dead on arrival. Received %5$s.', 'fishotel-misc-plugin' ), (string) ( $order['ref'] ?? '' ), $lines_in, (int) $counts['none'], (int) $doa, Dates::us( (string) ( $order['received_date'] ?? '' ) ) );
+		if ( Replay::is_date( $order['sale_date'] ?? null ) ) {
+			/* translators: %s: date */
+			return $text . ' ' . sprintf( __( 'Ready to ship %s.', 'fishotel-misc-plugin' ), Dates::us( (string) $order['sale_date'] ) );
+		}
+		return $text . ' ' . __( 'Ready to ship day: not set — set it on the fish order at the desk.', 'fishotel-misc-plugin' );
+	}
+
+	/**
+	 * A fish name typed on the phone, as a line keeps it: one line of
+	 * plain text — no control characters, no invisible or direction marks
+	 * (they would make the name read backwards on the Board and in
+	 * exports), runs of space as one, at most 120 letters (never cut
+	 * inside a letter); '' for text that is not UTF-8.
+	 *
+	 * @param mixed $raw Posted.
+	 * @return string
+	 */
+	public static function clean_name( $raw ) {
+		$value = is_scalar( $raw ) ? (string) $raw : '';
+		if ( '' === $value || 1 !== preg_match( '//u', $value ) ) {
+			return '';
+		}
+		$value = (string) preg_replace( '/[\x{200B}-\x{200F}\x{202A}-\x{202E}\x{2060}-\x{2069}\x{FEFF}]/u', '', $value );
+		$value = trim( (string) preg_replace( '/[\p{Cc}\p{Zl}\p{Zp}\s]+/u', ' ', $value ) );
+		return preg_match( '/^.{0,120}/us', $value, $m ) ? trim( $m[0] ) : '';
+	}
+
+	/**
+	 * The desk's progress line: "Being unpacked on the phone — 12 of 31
+	 * lines in, 2 did not come, 17 to go."
+	 *
+	 * @param array $counts counts().
+	 * @return string
+	 */
+	public static function progress_text( array $counts ) {
+		/* translators: 1: lines in, 2: lines, 3: did not come, 4: still waiting */
+		return sprintf( __( 'Being unpacked on the phone — %1$d of %2$d lines in, %3$d did not come, %4$d to go.', 'fishotel-misc-plugin' ), (int) $counts['in'], (int) $counts['total'], (int) $counts['none'], (int) $counts['waiting'] );
+	}
+}

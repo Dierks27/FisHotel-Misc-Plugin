@@ -323,14 +323,19 @@ class Admin_Workbook {
 			$is_new      = 0 === (int) $order['id'];
 			$list_url    = Admin::page_url( 'arrivals' );
 			$batch       = array();
+			$qt          = array();
 			if ( ! $is_new ) {
 				$batch_stays = $store->open_stays( array( 'order_id' => (int) $order['id'] ), $today, $settings );
 				$batch       = self::batch_sale_panel( $order, $batch_stays, self::product_titles( $store, array_column( $batch_stays, 'product_id' ) ), $settings );
+				// Start QT late (0.46.36): the tick beside Check in received fish, and the QT start card.
+				$qt = Qt_Start::order_panel( $store, $order, $batch_stays, $today, $settings, Settings::protocols() );
 			}
 			$view  = self::order_view( $order, self::view_prefs( get_user_meta( get_current_user_id(), self::VIEW_META, true ) ) );
 			$view  = self::view_asked( $view, wp_unslash( $_GET ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- which view to draw, nothing more.
 			$split = self::split_panel( $store, $order, $today, $settings );
 			$tie   = $is_new ? array( 'panel' => array(), 'looks' => array(), 'guard' => array() ) : self::tie_panel( $store, $order, $today, $settings );
+			// Unpack on the phone (0.46.36): the card with the order's QR code, while a line waits.
+			$unpack = $is_new ? array() : Unpack_Bag::card( $store, $order, $today, $settings );
 
 			include Clean_Room::path() . 'views/order.php';
 			return;
@@ -759,7 +764,8 @@ class Admin_Workbook {
 	public static function suggested_batch_date( array $order, array $stays, array $settings ) {
 		$checkin = '';
 		foreach ( $stays as $stay ) {
-			$date = (string) ( $stay['checkin_date'] ?? '' );
+			// The day QT started (the Received day, unless QT started later — 0.46.36).
+			$date = Replay::is_date( $stay['qt_start_date'] ?? null ) ? (string) $stay['qt_start_date'] : (string) ( $stay['checkin_date'] ?? '' );
 			if ( Replay::is_date( $date ) && ( '' === $checkin || strcmp( $date, $checkin ) < 0 ) ) {
 				$checkin = $date;
 			}
@@ -1178,6 +1184,15 @@ class Admin_Workbook {
 					// they are different fish (different[]), under the lock every tie takes.
 					$result = self::checkin_request( $store, $current, $raw, $today, $settings, (int) get_current_user_id() );
 					break;
+				case 'qt_start':
+				case 'qt_received':
+				case 'qt_finish':
+					if ( ! $current ) {
+						wp_send_json_error( array( 'message' => __( 'Save the order first.', 'fishotel-misc-plugin' ) ), 400 );
+					}
+					// The QT start card (0.46.36): one note per group whose value changes; the page reloads on it.
+					$result = self::qt_request( $store, $current, $op, $raw, $today, $settings, (int) get_current_user_id() );
+					break;
 				case 'tie':
 					if ( ! $current ) {
 						wp_send_json_error( array( 'message' => __( 'Save the order first.', 'fishotel-misc-plugin' ) ), 400 );
@@ -1232,6 +1247,43 @@ class Admin_Workbook {
 	}
 
 	/**
+	 * A fish order saved with a supplier: its own groups (every group on one
+	 * of its lines — split-off and tied ones too) whose supplier is still
+	 * empty take it. A supplier a group already has is never overwritten;
+	 * an order with no supplier changes nothing. The groups of an order
+	 * checked in while its Supplier box was empty used to keep no supplier.
+	 *
+	 * @param object $store    Store or stand-in.
+	 * @param array  $order    The order as saved, with its lines.
+	 * @param string $supplier The order's supplier.
+	 * @param string $today    Site date.
+	 * @return int The groups that took it.
+	 */
+	public static function supplier_to_groups( $store, array $order, $supplier, $today ) {
+		$supplier = trim( (string) $supplier );
+		if ( '' === $supplier ) {
+			return 0;
+		}
+		$settings = Settings::get();
+		$done     = array();
+		foreach ( (array) ( $order['lines'] ?? array() ) as $line ) {
+			if ( (int) ( $line['id'] ?? 0 ) <= 0 ) {
+				continue;
+			}
+			foreach ( (array) $store->stays_for_line( (int) $line['id'], $today, $settings ) as $stay ) {
+				$id = (int) ( $stay['id'] ?? 0 );
+				if ( $id <= 0 || isset( $done[ $id ] ) || '' !== trim( (string) ( $stay['supplier'] ?? '' ) ) ) {
+					continue;
+				}
+				if ( $store->update_stay_fields( $id, array( 'supplier' => $supplier ) ) ) {
+					$done[ $id ] = true;
+				}
+			}
+		}
+		return count( $done );
+	}
+
+	/**
 	 * The testable half of the checkin op: under the one lock a tie takes,
 	 * the order read again, the lines whose fish could already stand in a
 	 * tank (Tie::looks_here()) held back unless posted in different[]
@@ -1256,8 +1308,15 @@ class Admin_Workbook {
 			$looks     = Tie::looks_here( $current, Tie::families( $store->hand_stays( $today, $settings ), Clean_Room::timezone() ), (array) $store->fish_product_names(), $today );
 			$different = array_map( 'intval', isset( $raw['different'] ) && is_array( $raw['different'] ) ? $raw['different'] : array() );
 			$hold      = array_diff_key( $looks, array_flip( $different ) );
-			$outcome   = Orders::check_in( $store, $current, $today, $settings, array( 'actor_id' => (int) $actor_id ), Costing::DEFAULT_PER_BOX, array( 'skip_line_ids' => array_keys( $hold ) ) );
-			$message   = Orders::check_in_message( $outcome );
+			$opts      = array( 'skip_line_ids' => array_keys( $hold ) );
+			if ( isset( $raw['qt_start'] ) && is_scalar( $raw['qt_start'] ) && '' !== trim( (string) $raw['qt_start'] ) ) {
+				$opts['qt_start'] = Dates::field( sanitize_text_field( (string) $raw['qt_start'] ) ); // Start QT late (0.46.36).
+			}
+			$outcome = Orders::check_in( $store, $current, $today, $settings, array( 'actor_id' => (int) $actor_id ), Costing::DEFAULT_PER_BOX, $opts );
+			if ( ! $outcome['created'] && ! $outcome['held'] && $outcome['errors'] && isset( $opts['qt_start'] ) && '' === (string) $outcome['qt_start'] && 0 === (int) $outcome['skipped'] ) {
+				return array( 'error' => implode( ' ', $outcome['errors'] ) ); // The QT start was refused: nothing written.
+			}
+			$message = Orders::check_in_message( $outcome );
 			$held      = array_intersect_key( $hold, array_flip( $outcome['held'] ) );
 			if ( $held ) {
 				$message .= ' ' . Tie::held_text( $held, $current );
@@ -1280,6 +1339,52 @@ class Admin_Workbook {
 			$result['message'] .= ' ' . $sale;
 		}
 		return $result;
+	}
+
+	/**
+	 * The testable half of the QT start card's ops (0.46.36): qt_start
+	 * (date; '' = Same as Received) — Start QT late / Change / Set for all;
+	 * qt_received (arrived) — "Received day was earlier?"; qt_finish — the
+	 * order takes the Received day its groups say. The answer is flashed on
+	 * the page, which reloads.
+	 *
+	 * @param object $store    Store or stand-in.
+	 * @param array  $order    The order.
+	 * @param string $op       qt_start | qt_received | qt_finish.
+	 * @param array  $raw      date / arrived.
+	 * @param string $today    Site date.
+	 * @param array  $settings Settings.
+	 * @param int    $actor_id Who.
+	 * @return array message, flashed — or error.
+	 */
+	public static function qt_request( $store, array $order, $op, array $raw, $today, array $settings, $actor_id ) {
+		$base = array(
+			'actor_id' => (int) $actor_id,
+			'source'   => 'order',
+		);
+		$day  = static function ( $key ) use ( $raw ) {
+			return isset( $raw[ $key ] ) && is_scalar( $raw[ $key ] ) ? Dates::field( sanitize_text_field( (string) $raw[ $key ] ) ) : '';
+		};
+		foreach ( array( 'date', 'arrived' ) as $key ) {
+			if ( isset( $raw[ $key ] ) && ! is_scalar( $raw[ $key ] ) ) {
+				return array( 'error' => __( 'Pick a date.', 'fishotel-misc-plugin' ) ); // Never read as "Same as Received".
+			}
+		}
+		if ( 'qt_received' === $op ) {
+			$out = Qt_Start::received_earlier( $store, $order, $day( 'arrived' ), $base, $today, $settings );
+		} elseif ( 'qt_finish' === $op ) {
+			$out = Qt_Start::finish( $store, $order, $today, $settings );
+		} else {
+			$out = Qt_Start::set_for_order( $store, $order, $day( 'date' ), $base, $today, $settings );
+		}
+		if ( '' !== $out['error'] ) {
+			return array( 'error' => $out['error'] );
+		}
+		self::flash( $out['message'], true );
+		return array(
+			'message' => $out['message'],
+			'flashed' => true,
+		);
 	}
 
 	/**
@@ -1820,8 +1925,14 @@ class Admin_Workbook {
 		$order = Admin_No_Product::mark_order( $store, self::resolve_order( $store, $store->order( $saved_id ) ) );
 		self::cache_landed_totals( $store, $order );
 		Box_Shares::remember( $store, $order, array_values( $before ), $today );
+		// An order checked in while its Supplier box was empty: its groups take the supplier now (0.46.36).
+		$suppliered = self::supplier_to_groups( $store, (array) $store->order( $saved_id ), (string) $header['supplier'], $today );
 
 		$message = __( 'Fish order saved.', 'fishotel-misc-plugin' );
+		if ( $suppliered > 0 ) {
+			/* translators: 1: groups, 2: supplier */
+			$message .= ' ' . sprintf( _n( '%1$d group of this order in the tanks took the supplier %2$s.', '%1$d groups of this order in the tanks took the supplier %2$s.', $suppliered, 'fishotel-misc-plugin' ), $suppliered, (string) $header['supplier'] );
+		}
 		if ( $followed > 0 ) {
 			/* translators: %d: stays */
 			$message .= ' ' . sprintf( _n( '%d group in the tanks is corrected with its line.', '%d groups in the tanks are corrected with their lines.', $followed, 'fishotel-misc-plugin' ), $followed );
@@ -1848,8 +1959,16 @@ class Admin_Workbook {
 			$tokens[] = isset( $kept[ (int) $line['id'] ] ) ? $seen[ (int) $line['id'] ] : Identify::seen( $line );
 		}
 
+		$reload = $followed > 0 || $labeled > 0 || count( $kept ) > 0;
+		if ( $suppliered > 0 && $reload ) {
+			// The page reloads after this Save: the sentence about the supplier waits for it (the flash).
+			self::flash( $message, true );
+		}
+
 		return array(
 			'message'  => $message,
+			'saved'    => __( 'Fish order saved.', 'fishotel-misc-plugin' ),
+			'lasting'  => $suppliered > 0 && ! $reload, // The page keeps the message as a notice until it is left or saved again.
 			'order_id' => (int) $saved_id,
 			'is_new'   => 0 === (int) $id,
 			'redirect' => 0 === (int) $id ? self::order_url( $saved_id ) : '',
@@ -1864,7 +1983,7 @@ class Admin_Workbook {
 			'warnings'    => $warnings,
 			'followed'    => $followed,
 			'kept'        => count( $kept ),
-			'reload'      => $followed > 0 || $labeled > 0 || count( $kept ) > 0,
+			'reload'      => $reload,
 		);
 	}
 
@@ -2693,17 +2812,18 @@ class Admin_Workbook {
 	 * @return array[]
 	 */
 	public static function stays_rows( array $stays ) {
-		$out = array( Admin::csv_header() );
+		$qt  = Admin::has_qt_start( $stays ); // The QT start column only when a group has one (0.46.36).
+		$out = array( Admin::csv_header( $qt ) );
 		foreach ( $stays as $stay ) {
 			$tank  = ! empty( $stay['tank_number'] ) ? (int) $stay['tank_number'] : null;
-			$out[] = array(
+			$row   = array(
 				(int) ( $stay['id'] ?? 0 ),
 				(string) ( $stay['species'] ?? '' ),
 				isset( $stay['product_id'] ) ? $stay['product_id'] : null,
 				(int) ( $stay['qty_arrived'] ?? 0 ),
 				(int) ( $stay['qty_live'] ?? 0 ),
 				(string) ( $stay['checkin_date'] ?? '' ),
-				isset( $stay['day'] ) ? $stay['day'] : null,
+				Admin::day_cell( $stay ),
 				Admin::state_cell( $stay ),
 				isset( $stay['cleared_date'] ) ? $stay['cleared_date'] : null,
 				isset( $stay['sale_ready_date'] ) && Replay::is_date( $stay['sale_ready_date'] ) ? (string) $stay['sale_ready_date'] : null,
@@ -2719,6 +2839,10 @@ class Admin_Workbook {
 				isset( $stay['size_label'] ) ? $stay['size_label'] : null,
 				! empty( $stay['needs_id'] ) ? 1 : 0,
 			);
+			if ( $qt ) {
+				$row[] = '' !== Admin::qt_start_cell( $stay ) ? Admin::qt_start_cell( $stay ) : null;
+			}
+			$out[] = $row;
 		}
 		return $out;
 	}

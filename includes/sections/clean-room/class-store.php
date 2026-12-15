@@ -107,11 +107,26 @@ class Store {
 	 * knows — an explicit ALTER, as dbDelta never changes a column's NULL)
 	 * and adds the source 'existing' to the stays and their events. 1.8
 	 * adds the orders' forum_url (the forum thread a custom order was made
-	 * in; staff only, NULL = none).
+	 * in; staff only, NULL = none). 1.9 adds the stays' qt_start_date — the
+	 * group's own QT start, the cache of its latest "qt_start:" note (NULL =
+	 * none: QT started on the Received day, which is what every group
+	 * checked in before means; nothing is backfilled).
 	 *
 	 * @var string
 	 */
-	const DB_VERSION = '1.8';
+	const DB_VERSION = '1.9';
+
+	/**
+	 * Option: the id of the last "qt_start:" note typed BEFORE 0.46.36 (by
+	 * hand, as a plain note); 0 = none. Decided once per site, ever: the
+	 * first 1.9 step writes it, also when the answer is 0, and no later run
+	 * of the step changes it (a site swapped back to an older version and
+	 * forward again runs the step again — by then the notes are real QT
+	 * starts). The replay reads notes up to it as plain notes; 0 = no fence.
+	 *
+	 * @var string
+	 */
+	const QT_START_FENCE_OPTION = 'fishotel_cleanroom_qt_start_fence';
 
 	/**
 	 * The columns added after a table's first version. The version option
@@ -124,7 +139,7 @@ class Store {
 	const REQUIRED_COLUMNS = array(
 		'orders'      => array( 'sale_date', 'forum_url' ),
 		'order_lines' => array( 'size_slug', 'size_label', 'box_no', 'box_pct', 'share_key', 'needs_id', 'label_name' ),
-		'stays'       => array( 'size_slug', 'size_label', 'needs_id' ),
+		'stays'       => array( 'size_slug', 'size_label', 'needs_id', 'qt_start_date' ),
 		'buildings'   => array( 'own_water' ),
 		'tank_logs'   => array( 'setup_id' ),
 		'stay_events' => array( 'from_setup_id', 'to_setup_id' ),
@@ -314,6 +329,7 @@ class Store {
 			self::make_nullable();
 		}
 		if ( self::tables_exist() && self::schema_ready( self::present_columns(), self::present_enums() ) && ! self::missing_nullable( self::present_nullable() ) ) {
+			self::settle_qt_start_fence( $installed );
 			update_option( self::DB_VERSION_OPTION, self::DB_VERSION, true );
 			self::seed_if_empty();
 			self::backfill_system_gallons();
@@ -321,6 +337,69 @@ class Store {
 		}
 
 		return true;
+	}
+
+	/**
+	 * Whether this install step must look for "qt_start:" notes typed before
+	 * 0.46.36 (pure): only on a site that had Systems at an older version
+	 * (a new site has no notes; a site already at 1.9 wrote its own).
+	 *
+	 * @param mixed $installed The version stored before this step (false = none).
+	 * @return bool
+	 */
+	public static function needs_qt_start_fence( $installed ) {
+		return is_string( $installed ) && '' !== $installed && version_compare( $installed, '1.9', '<' );
+	}
+
+	/**
+	 * What the 1.9 step does with the fence (pure). The answer is taken once
+	 * per site, ever:
+	 * - 'keep': the option exists — a decision taken before; never changed.
+	 * - 'none': record 0 (no fence). A new site, a site already at 1.9, or a
+	 *   site whose groups already carry a QT start of their own (the column
+	 *   only 1.9 code fills): its "qt_start:" notes are real QT starts.
+	 * - 'look': the first 1.9 step of a site that had an older Systems: the
+	 *   id of the last "qt_start:" note, 0 when there is none.
+	 *
+	 * @param mixed $installed     The version stored before this step (false = none).
+	 * @param bool  $exists        Whether the option exists.
+	 * @param int   $cached_starts Groups whose qt_start_date is set.
+	 * @return string 'keep' | 'none' | 'look'
+	 */
+	public static function qt_start_fence_step( $installed, $exists, $cached_starts ) {
+		if ( $exists ) {
+			return 'keep';
+		}
+		if ( ! self::needs_qt_start_fence( $installed ) || (int) $cached_starts > 0 ) {
+			return 'none';
+		}
+		return 'look';
+	}
+
+	/**
+	 * The 1.9 fence, decided once (qt_start_fence_step()). The answer is
+	 * always written — 0 when no hand-typed note exists — with add_option(),
+	 * which never replaces a value that is there. A query that fails writes
+	 * nothing, so the next run of the step decides.
+	 *
+	 * @param mixed $installed The version stored before this step (false = none).
+	 */
+	public static function settle_qt_start_fence( $installed ) {
+		if ( null !== get_option( self::QT_START_FENCE_OPTION, null ) ) {
+			return;
+		}
+		global $wpdb;
+		try {
+			$cached = self::needs_qt_start_fence( $installed ) ? (int) $wpdb->get_var( 'SELECT COUNT(*) FROM ' . self::table( 'stays' ) . ' WHERE qt_start_date IS NOT NULL' ) : 0; // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+			$step   = self::qt_start_fence_step( $installed, false, $cached );
+			$max    = 'look' === $step ? (int) $wpdb->get_var( $wpdb->prepare( 'SELECT MAX(id) FROM ' . self::table( 'stay_events' ) . " WHERE type = 'note' AND note LIKE %s", $wpdb->esc_like( Replay::NOTE_QT_START ) . '%' ) ) : 0; // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+		} catch ( \Throwable $e ) {
+			return;
+		}
+		if ( isset( $wpdb->last_error ) && '' !== (string) $wpdb->last_error ) {
+			return; // A query failed: decide on the next run, never on a guess.
+		}
+		add_option( self::QT_START_FENCE_OPTION, max( 0, $max ), '', true );
 	}
 
 	/**
@@ -556,6 +635,7 @@ class Store {
 				checkin_date DATE NULL,
 				cleared_date DATE NULL,
 				sale_ready_date DATE NULL,
+				qt_start_date DATE NULL,
 				closed_date DATE NULL,
 				status ENUM('in_qt','cleared','closed') NOT NULL DEFAULT 'in_qt',
 				tank_id BIGINT(20) UNSIGNED NULL,
@@ -2810,17 +2890,7 @@ class Store {
 		try {
 			$wpdb->update(
 				self::table( 'stays' ),
-				array(
-					'qty_arrived'     => (int) $state['qty_arrived'],
-					'qty_live'        => (int) $state['qty_live'],
-					'checkin_date'    => self::cached_checkin( $state ),
-					'cleared_date'    => $state['cleared_date'],
-					'sale_ready_date' => $state['sale_ready_override'],
-					'closed_date'     => $state['closed_date'],
-					'status'          => $state['stored_status'],
-					'tank_id'         => $state['tank_id'],
-					'updated_at'      => gmdate( 'Y-m-d H:i:s' ),
-				),
+				self::cached_row( $state, gmdate( 'Y-m-d H:i:s' ), self::schema_current() ),
 				array( 'id' => (int) $stay_id )
 			);
 		} catch ( \Throwable $e ) {
@@ -2831,6 +2901,33 @@ class Store {
 		}
 
 		return $state;
+	}
+
+	/**
+	 * The stays row a replay writes (pure): the cached columns from the
+	 * state. The own QT start (1.9) only once that column is there.
+	 *
+	 * @param array  $state Replay::state().
+	 * @param string $now   UTC now.
+	 * @param bool   $qt    Whether the qt_start_date column exists (schema_current()).
+	 * @return array
+	 */
+	public static function cached_row( array $state, $now, $qt = true ) {
+		$row = array(
+			'qty_arrived'     => (int) $state['qty_arrived'],
+			'qty_live'        => (int) $state['qty_live'],
+			'checkin_date'    => self::cached_checkin( $state ),
+			'cleared_date'    => $state['cleared_date'],
+			'sale_ready_date' => $state['sale_ready_override'],
+			'closed_date'     => $state['closed_date'],
+			'status'          => $state['stored_status'],
+			'tank_id'         => $state['tank_id'],
+			'updated_at'      => (string) $now,
+		);
+		if ( $qt ) {
+			$row['qt_start_date'] = Replay::is_date( $state['qt_start_override'] ?? null ) ? (string) $state['qt_start_override'] : null;
+		}
+		return $row;
 	}
 
 	/**
@@ -2876,7 +2973,7 @@ class Store {
 	 * check-in; an "arrived:unknown" one when nobody knows it), a clear
 	 * carrying the original's cleared date when it had one ("cleared:unknown"
 	 * when it was cleared on an unknown date), the same own sale date (the
-	 * batch's comes with the order line), and the move itself
+	 * batch's comes with the order line), the same own QT start, and the move itself
 	 * (split_events()) — so its
 	 * history reads the same and the move into the Clean Room clears it as
 	 * usual.
@@ -3000,6 +3097,14 @@ class Store {
 			$out[] = array(
 				'stay_id' => (int) $sister,
 				'event'   => array_merge( $base, array( 'type' => 'note', 'note' => Replay::NOTE_SALE_READY . $stay['sale_ready_override'], 'event_at' => $birth ) ),
+				'undo'    => false,
+			);
+		}
+		if ( ! empty( $stay['qt_start_override'] ) ) {
+			// The same QT start (0.46.36): the sister counts treatment from the same day.
+			$out[] = array(
+				'stay_id' => (int) $sister,
+				'event'   => array_merge( $base, array( 'type' => 'note', 'note' => Replay::NOTE_QT_START . $stay['qt_start_override'], 'event_at' => $birth ) ),
 				'undo'    => false,
 			);
 		}
@@ -5778,6 +5883,202 @@ class Store {
 	}
 
 	/**
+	 * Text trimmed to at most $max letters, never cut inside a letter
+	 * (a byte cut would leave text the database refuses).
+	 *
+	 * @param string $text Text.
+	 * @param int    $max  Letters.
+	 * @return string
+	 */
+	public static function cut_text( $text, $max ) {
+		$text = trim( (string) $text );
+		if ( 1 === preg_match( '//u', $text ) && preg_match( '/^.{0,' . (int) $max . '}/us', $text, $m ) ) {
+			return trim( $m[0] );
+		}
+		return (string) substr( $text, 0, (int) $max );
+	}
+
+	/**
+	 * Unpack on the phone (0.46.36): a fish that came and was not ordered —
+	 * one new line at the end of the order (one INSERT, never through
+	 * save_order_lines(), which would rewrite the others): ordered 0,
+	 * received still open (the bag fills it), no price.
+	 *
+	 * @param int   $order_id Order id.
+	 * @param array $fields   species, species_id, sci_name, needs_id, size_slug, size_label, notes.
+	 * @return int|false The line id.
+	 */
+	public function insert_order_line( $order_id, array $fields ) {
+		if ( ! self::tables_exist() || (int) $order_id <= 0 || '' === trim( (string) ( $fields['species'] ?? '' ) ) ) {
+			return false;
+		}
+
+		global $wpdb;
+
+		$table = self::table( 'order_lines' );
+		$slug  = self::size_or_null( $fields['size_slug'] ?? null );
+		try {
+			$sort = $wpdb->get_var( $wpdb->prepare( 'SELECT MAX(sort) FROM ' . $table . ' WHERE order_id = %d', (int) $order_id ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+			$ok   = $wpdb->insert(
+				$table,
+				array(
+					'order_id'    => (int) $order_id,
+					'species_id'  => ! empty( $fields['species_id'] ) ? (int) $fields['species_id'] : null,
+					'species'     => self::cut_text( (string) $fields['species'], 120 ),
+					'sci_name'    => substr( trim( (string) ( $fields['sci_name'] ?? '' ) ), 0, 120 ),
+					'needs_id'    => ! empty( $fields['needs_id'] ) ? 1 : 0,
+					'size_slug'   => $slug,
+					'size_label'  => null !== $slug ? self::size_or_null( $fields['size_label'] ?? null ) : null,
+					'qty_ordered' => 0,
+					'qty_doa'     => 0,
+					'sort'        => null === $sort ? 0 : (int) $sort + 1,
+					'notes'       => (string) ( $fields['notes'] ?? '' ),
+				)
+			);
+		} catch ( \Throwable $e ) {
+			return false;
+		} finally {
+			self::clear_order_fish_cache(); // A new line names a fish.
+		}
+
+		return $ok ? (int) $wpdb->insert_id : false;
+	}
+
+	/**
+	 * Unpack on the phone (0.46.36): take back a line insert_order_line()
+	 * just added, when the bag it was added for was then refused. Only a
+	 * line that was never ordered and has no group is removed.
+	 *
+	 * @param int $line_id Line id.
+	 * @return bool
+	 */
+	public function delete_unpacked_line( $line_id ) {
+		if ( ! self::tables_exist() || (int) $line_id <= 0 ) {
+			return false;
+		}
+
+		global $wpdb;
+
+		try {
+			$done = $wpdb->query( $wpdb->prepare( 'DELETE FROM ' . self::table( 'order_lines' ) . ' WHERE id = %d AND stay_id IS NULL AND qty_ordered = 0', (int) $line_id ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+		} catch ( \Throwable $e ) {
+			return false;
+		} finally {
+			self::clear_order_fish_cache();
+		}
+
+		return (bool) $done;
+	}
+
+	/**
+	 * A line's received and DOA counts (Unpack: what the bags worked out;
+	 * null received = still in its bags). Nothing else of the line.
+	 *
+	 * @param int      $line_id  Line id.
+	 * @param int|null $received Received (null = not known yet).
+	 * @param int      $doa      Dead on arrival.
+	 * @return bool
+	 */
+	public function set_line_counts( $line_id, $received, $doa ) {
+		if ( ! self::tables_exist() || (int) $line_id <= 0 ) {
+			return false;
+		}
+
+		global $wpdb;
+
+		try {
+			return false !== $wpdb->update(
+				self::table( 'order_lines' ),
+				array(
+					'qty_received' => null === $received ? null : max( 0, (int) $received ),
+					'qty_doa'      => max( 0, (int) $doa ),
+				),
+				array( 'id' => (int) $line_id ),
+				null,
+				array( '%d' )
+			);
+		} catch ( \Throwable $e ) {
+			return false;
+		} finally {
+			self::clear_order_fish_cache();
+		}
+	}
+
+	/**
+	 * A line's received count alone: 0 = "did not come", null = "it came
+	 * after all" (still to unpack). Unpack.
+	 *
+	 * @param int      $line_id  Line id.
+	 * @param int|null $received 0 or null.
+	 * @return bool
+	 */
+	public function set_line_received( $line_id, $received ) {
+		if ( ! self::tables_exist() || (int) $line_id <= 0 ) {
+			return false;
+		}
+
+		global $wpdb;
+
+		try {
+			return false !== $wpdb->update( self::table( 'order_lines' ), array( 'qty_received' => null === $received ? null : max( 0, (int) $received ) ), array( 'id' => (int) $line_id ), null, array( '%d' ) );
+		} catch ( \Throwable $e ) {
+			return false;
+		} finally {
+			self::clear_order_fish_cache();
+		}
+	}
+
+	/**
+	 * Whether a bag with this key is already in (Unpack's retry key): an
+	 * arrival noted "bag:<key>" on any group of the order's lines.
+	 *
+	 * @param int    $order_id Order id.
+	 * @param string $key      The bag's key.
+	 * @return int The line whose group holds it (0 = not seen).
+	 */
+	public function bag_key_seen( $order_id, $key ) {
+		$key = (string) $key;
+		if ( ! self::tables_exist() || (int) $order_id <= 0 || ! Unpack::key_ok( $key ) ) {
+			return 0;
+		}
+
+		global $wpdb;
+
+		$note = Unpack::BAG_NOTE . $key;
+		try {
+			$found = $wpdb->get_var( $wpdb->prepare( 'SELECT l.id FROM ' . self::table( 'stay_events' ) . ' e INNER JOIN ' . self::table( 'stays' ) . ' s ON s.id = e.stay_id INNER JOIN ' . self::table( 'order_lines' ) . " l ON l.id = s.order_line_id WHERE l.order_id = %d AND e.type = 'arrival' AND ( e.note = %s OR e.note LIKE %s ) LIMIT 1", (int) $order_id, $note, $wpdb->esc_like( $note . ' ' ) . '%' ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+		} catch ( \Throwable $e ) {
+			return 0;
+		}
+
+		return null !== $found && false !== $found ? (int) $found : 0;
+	}
+
+	/**
+	 * The lines of an order whose own group has a bag (an arrival noted
+	 * "bag:", undone or not), in one query — the order page's "Being
+	 * unpacked on the phone" and the phone's list (Unpack).
+	 *
+	 * @param int $order_id Order id.
+	 * @return int[] Line ids.
+	 */
+	public function bagged_line_ids( $order_id ) {
+		if ( ! self::tables_exist() || (int) $order_id <= 0 ) {
+			return array();
+		}
+
+		global $wpdb;
+
+		try {
+			$ids = $wpdb->get_col( $wpdb->prepare( 'SELECT DISTINCT l.id FROM ' . self::table( 'order_lines' ) . ' l INNER JOIN ' . self::table( 'stay_events' ) . " e ON e.stay_id = l.stay_id WHERE l.order_id = %d AND e.type = 'arrival' AND e.note LIKE %s", (int) $order_id, $wpdb->esc_like( Unpack::BAG_NOTE ) . '%' ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+		} catch ( \Throwable $e ) {
+			return array();
+		}
+
+		return array_values( array_map( 'intval', is_array( $ids ) ? $ids : array() ) );
+	}
+
+	/**
 	 * Change who a line's fish is — what a correction writes (Identify):
 	 * the species list id, the name, the scientific name, the size
 	 * (size_slug with its size_label; an empty slug clears both), the
@@ -6920,7 +7221,8 @@ class Store {
 				// The one rule: its day has come AND it stands in a Clean Room tank (stand_area where a screen placed a
 				// temporary tank, else its building's area).
 				'ready'            => ! empty( $stay['sale_ready'] ) && 'clean' === self::stands( $stay ),
-				'day'              => $stay['day'] ?? null,
+				// The treatment day (from the QT start); null while the group waits for it (0.46.36).
+				'day'              => ! empty( $stay['qt_waiting'] ) ? null : ( $stay['day'] ?? null ),
 				'tank'             => (string) ( $stay['tank_path'] ?? '' ),
 			);
 			$facts['live_total'] += (int) $stay['qty_live'];
@@ -7096,6 +7398,7 @@ class Store {
 			'checkin_date'        => (string) ( $row['checkin_date'] ?? '' ),
 			'cleared_date'        => $date( $row['cleared_date'] ?? null ),
 			'sale_ready_override' => $date( $row['sale_ready_date'] ?? null ),
+			'qt_start_override'   => $date( $row['qt_start_date'] ?? null ),
 			'closed_date'         => $date( $row['closed_date'] ?? null ),
 			'stored_status'       => (string) ( $row['status'] ?? 'in_qt' ),
 			'tank_id'             => ! empty( $row['tank_id'] ) ? (int) $row['tank_id'] : null,
@@ -7119,11 +7422,12 @@ class Store {
 
 		$effective = Replay::effective(
 			array(
-				'status'          => $stay['stored_status'],
-				'checkin_date'    => $stay['checkin_date'],
-				'cleared_date'    => $stay['cleared_date'],
-				'sale_ready_date' => $stay['sale_ready_override'],
-				'batch_sale_date' => $stay['batch_sale_date'],
+				'status'            => $stay['stored_status'],
+				'checkin_date'      => $stay['checkin_date'],
+				'cleared_date'      => $stay['cleared_date'],
+				'sale_ready_date'   => $stay['sale_ready_override'],
+				'batch_sale_date'   => $stay['batch_sale_date'],
+				'qt_start_override' => $stay['qt_start_override'],
 			),
 			'' !== (string) $today ? (string) $today : Clean_Room::today(), // The SITE date: a sale date flips at local midnight.
 			array( 'sale_ready_days' => (int) ( $settings['sale_ready_days'] ?? Replay::DEFAULT_SALE_READY_DAYS ) )

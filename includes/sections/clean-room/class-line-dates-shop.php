@@ -576,7 +576,9 @@ class Line_Dates_Shop {
 				'start' => '',
 			);
 		}
-		return (string) Line_Dates::finished_plan( (string) $stay['checkin_date'], $plan );
+		// The plan counts treatment days: from the QT start when QT started later than the fish arrived (0.46.36).
+		$start = ! empty( $stay['qt_start_late'] ) && Public_Facts::is_day( $stay['qt_start_date'] ?? null ) ? (string) $stay['qt_start_date'] : (string) $stay['checkin_date'];
+		return (string) Line_Dates::finished_plan( $start, $plan );
 	}
 
 	/**

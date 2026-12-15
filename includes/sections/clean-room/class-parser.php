@@ -30,6 +30,18 @@
  * "Which fish?" with the top three. The tank is the page's when none is
  * spoken.
  *
+ * 0.46.36: "check in" / "checked in" is an arrival verb ("check" is never
+ * a fish word); a number directly followed by ", ”, ″, "inch" or
+ * "inches" (or "in" between "a 6" and a fish word) is the fish's SIZE in
+ * inches, never the count — "a 6 inch blonde naso" is one fish, measured
+ * 6 inches (size_for_inches() picks the standard size that holds it);
+ * "start QT today / Monday / tomorrow", "QT started Saturday", "start
+ * treatment today" (also at the end of a spoken arrival) set the day QT
+ * starts (intent 'qt_start', or the key qt_start of an arrival — never
+ * written without the owner's Confirm); "arrived Friday" dates an arrival.
+ * A phrase with a size in inches carries no_auto = true: the tank screen
+ * never confirms it by its countdown (Unpack on the phone, 0.46.36).
+ *
  * @package FisHotel\Misc\Sections\Clean_Room
  */
 
@@ -187,6 +199,58 @@ class Parser {
 	 */
 	const MAX_SPECIES_WORDS = 12;
 
+	/**
+	 * The words that mean QT (0.46.36). Sound-alikes ("cute", "queue") are
+	 * not taken: too risky for a phrase that moves a schedule.
+	 *
+	 * @var string[]
+	 */
+	const QT_WORDS = array( 'qt', 'quarantine', 'treatment' );
+
+	/**
+	 * QT start verbs: looking ahead (start → today or the next such day)
+	 * and looking back (started → today or the last such day).
+	 *
+	 * @var string[]
+	 */
+	const QT_AHEAD = array( 'start', 'starts', 'starting', 'begin', 'begins', 'beginning' );
+	const QT_BACK  = array( 'started', 'began', 'begun' );
+
+	/**
+	 * Day words: weekday tokens → 0 (Sunday) … 6.
+	 *
+	 * @var array<string, int>
+	 */
+	const WEEKDAYS = array(
+		'sunday'    => 0,
+		'sun'       => 0,
+		'monday'    => 1,
+		'mon'       => 1,
+		'tuesday'   => 2,
+		'tue'       => 2,
+		'tues'      => 2,
+		'wednesday' => 3,
+		'wed'       => 3,
+		'thursday'  => 4,
+		'thu'       => 4,
+		'thur'      => 4,
+		'thurs'     => 4,
+		'friday'    => 5,
+		'fri'       => 5,
+		'saturday'  => 6,
+		'sat'       => 6,
+	);
+
+	/**
+	 * The owner's decision 4 of 0.46.36: a fish measured exactly on the
+	 * line between two sizes (3 inches: 2-3" or 3-4") gets the SMALLER
+	 * size, the other one a tap away on the read-back. False = ask. Flip it
+	 * here.
+	 *
+	 * @var bool
+	 */
+	const BOUNDARY_PICKS_SMALLER = true;
+
 	/* ============================================================== */
 	/*  Entry point                                                    */
 	/* ============================================================== */
@@ -209,7 +273,10 @@ class Parser {
 	 */
 	public static function parse( $text, array $context = array() ) {
 		$original = trim( (string) $text );
-		$tokens   = self::tokenize( $original );
+		$tokens   = self::check_in_tokens( self::tokenize( self::inch_marks( $original ) ) );
+		$today    = isset( $context['today'] ) && Replay::is_date( $context['today'] ) ? (string) $context['today'] : '';
+		$sizes    = isset( $context['sizes'] ) && is_array( $context['sizes'] ) ? array_values( $context['sizes'] ) : array();
+		$extra    = self::extra_words( $tokens, $today );
 		$tanks    = isset( $context['tanks'] ) && is_array( $context['tanks'] ) ? array_values( $context['tanks'] ) : array();
 		$page     = isset( $context['tank'] ) && is_numeric( $context['tank'] ) ? (int) $context['tank'] : null;
 		$species  = isset( $context['species'] ) && is_array( $context['species'] ) ? array_values( $context['species'] ) : array();
@@ -297,6 +364,9 @@ class Parser {
 
 		// 1. Intent.
 		$intent = self::intent( $tokens );
+		if ( null !== $extra['qt'] && ( null === $intent || ( 'arrival' === $intent && ! self::has_any( $tokens, self::STRONG_ARRIVAL ) ) ) && ! self::counts_fish( $tokens, $extra, $tanks, $page ) ) {
+			return self::qt_start_result( $result, $tokens, $extra, $tanks, $page );
+		}
 		if ( null === $intent ) {
 			$intent            = 'arrival';
 			$result['assumed'] = true;
@@ -307,9 +377,15 @@ class Parser {
 			$result['note'] = self::note_text( $original );
 		}
 
-		// 2. Tank references and quantities.
+		// 2. Tank references and quantities (the size, the QT start and an arrival's day are no tank and no count).
 		$consumed = array_fill( 0, count( $tokens ), false );
-		$refs     = self::scan_references( $tokens, $consumed, $tanks, $page, $intent );
+		foreach ( $extra['used'] as $index ) {
+			$consumed[ $index ] = true;
+		}
+		$refs = self::scan_references( $tokens, $consumed, $tanks, $page, $intent );
+		if ( null === $refs['qty'] && null !== $extra['qty'] ) {
+			$refs['qty'] = $extra['qty']; // "a 6 inch blonde naso": one fish.
+		}
 
 		$result['from_tank'] = $refs['from'];
 		if ( null !== $refs['tank'] ) {
@@ -463,9 +539,395 @@ class Parser {
 			$result['needs'][] = 'qty';
 		}
 
+		// 0.46.36: a size in inches, an arrival's day, a QT start said with the arrival (keys only when heard).
+		if ( null !== $extra['inches'] ) {
+			$result['no_auto'] = true; // A fish measured in inches is never confirmed by the countdown: the owner taps.
+			$result['size']    = self::size_for_inches( $extra['inches'], $sizes );
+			if ( 'arrival' === $intent && $result['size']['ask'] ) {
+				$result['needs'][] = 'size';
+			}
+		}
+		if ( '' !== $extra['arrived'] && 'arrival' === $intent ) {
+			$result['arrived'] = $extra['arrived'];
+		}
+		if ( null !== $extra['qt'] && 'arrival' === $intent ) {
+			$result['qt_start'] = $extra['qt'];
+			if ( '' === $extra['qt']['day'] ) {
+				$result['needs'][] = 'day';
+			}
+		}
+
 		$result['needs']   = array_values( array_unique( $result['needs'] ) );
 		$result['summary'] = self::summary( $result );
 
+		return $result;
+	}
+
+	/* ============================================================== */
+	/*  0.46.36: check in, sizes in inches, the QT start, day words    */
+	/* ============================================================== */
+
+	/**
+	 * Inch marks become the word: 6" / 6” / 6″ / 6'' → "6 inch" (pure). A
+	 * phone keyboard that glues a stray capital V to the next word after the
+	 * mark ('6"VBlonde') loses it.
+	 *
+	 * @param string $text Text.
+	 * @return string
+	 */
+	public static function inch_marks( $text ) {
+		$text = (string) preg_replace( '/(\d)\s*(?:"|”|″|\'\')\s*V(?=\p{Lu}\p{Ll})/u', '$1 inch ', (string) $text );
+		return (string) preg_replace( '/(\d)\s*(?:"|”|″|\'\')/u', '$1 inch ', $text );
+	}
+
+	/**
+	 * "check in" / "checked in" / "checking in" → the one arrival verb
+	 * "received" (pure): "check" is never a fish word.
+	 *
+	 * @param string[] $tokens Tokens.
+	 * @return string[]
+	 */
+	public static function check_in_tokens( array $tokens ) {
+		$out = array();
+		$n   = count( $tokens );
+		for ( $i = 0; $i < $n; $i++ ) {
+			if ( in_array( $tokens[ $i ], array( 'check', 'checked', 'checking' ), true ) && $i + 1 < $n && 'in' === $tokens[ $i + 1 ] ) {
+				$out[] = 'received';
+				$i++;
+				continue;
+			}
+			if ( 'q' === $tokens[ $i ] && $i + 1 < $n && 't' === $tokens[ $i + 1 ] ) {
+				$out[] = 'qt'; // "Q T" as some phones write it.
+				$i++;
+				continue;
+			}
+			$out[] = $tokens[ $i ];
+		}
+		return $out;
+	}
+
+	/**
+	 * A day word read for a tense (pure): today, tomorrow, yesterday, or a
+	 * weekday — looking ahead it is today or the next such day, looking
+	 * back today or the last one.
+	 *
+	 * @param string $word  The token.
+	 * @param bool   $ahead Looking ahead (start) or back (started, arrived).
+	 * @param string $today Site date ('' = not known: no day).
+	 * @return string Y-m-d, or '' when the word is no day (or today is not known).
+	 */
+	public static function day_for( $word, $ahead, $today ) {
+		if ( ! Replay::is_date( $today ) ) {
+			return '';
+		}
+		if ( 'today' === $word || 'now' === $word ) {
+			return (string) $today;
+		}
+		if ( 'tomorrow' === $word ) {
+			return Replay::add_days( $today, 1 );
+		}
+		if ( 'yesterday' === $word ) {
+			return Replay::add_days( $today, -1 );
+		}
+		if ( ! isset( self::WEEKDAYS[ $word ] ) ) {
+			return '';
+		}
+		$now  = (int) gmdate( 'w', (int) strtotime( $today . ' 12:00:00 UTC' ) );
+		$want = self::WEEKDAYS[ $word ];
+		return $ahead ? Replay::add_days( $today, ( $want - $now + 7 ) % 7 ) : Replay::add_days( $today, -( ( $now - $want + 7 ) % 7 ) );
+	}
+
+	/**
+	 * Whether a token is a day word.
+	 *
+	 * @param string $token Token.
+	 * @return bool
+	 */
+	public static function is_day_word( $token ) {
+		return in_array( $token, array( 'today', 'tomorrow', 'yesterday' ), true ) || isset( self::WEEKDAYS[ $token ] );
+	}
+
+	/**
+	 * The words of a phrase that are not about the fish, its count or its
+	 * tank (pure): a size in inches, a QT start clause, an arrival's day.
+	 *
+	 * @param string[] $tokens Tokens (after check_in_tokens()).
+	 * @param string   $today  Site date.
+	 * @return array{used: int[], qty: int|null, inches: float|null, qt: array|null, arrived: string, two_sizes: bool}
+	 *         qt: day (Y-m-d, '' = not said or not understood), word, ahead (bool), scope (tank|system).
+	 *         two_sizes: two different sizes in inches were said ("a six inch and a four inch …").
+	 */
+	public static function extra_words( array $tokens, $today ) {
+		$out = array(
+			'used'      => array(),
+			'qty'       => null,
+			'inches'    => null,
+			'qt'        => null,
+			'arrived'   => '',
+			'two_sizes' => false,
+		);
+		$n   = count( $tokens );
+		$num = static function ( $token ) {
+			if ( self::is_decimal_token( $token ) ) {
+				return (float) $token;
+			}
+			if ( ctype_digit( (string) $token ) ) {
+				return (float) $token;
+			}
+			return isset( self::NUMBER_WORDS[ (string) $token ] ) ? (float) self::NUMBER_WORDS[ (string) $token ] : null;
+		};
+		$not_name = array( 'tank', 'tanks', 'the', 'building', 'spa', 'to', 'into' );
+
+		for ( $i = 0; $i < $n; $i++ ) {
+			// A size: "6 inch", "six inches", "6.5 inch"; "a 6 in blonde naso" (never "put 6 in 511").
+			$value = $num( $tokens[ $i ] );
+			if ( null === $value || $i + 1 >= $n ) {
+				continue;
+			}
+			$next  = $tokens[ $i + 1 ];
+			$prev  = $i > 0 ? $tokens[ $i - 1 ] : '';
+			$after = $i + 2 < $n ? $tokens[ $i + 2 ] : '';
+			$inch  = in_array( $next, array( 'inch', 'inches' ), true );
+			if ( ! $inch && 'in' === $next && '' !== $after && ! self::is_number_token( $after ) && ! in_array( $after, $not_name, true ) && ( in_array( $prev, array( 'a', 'an' ), true ) || ( '' !== $prev && self::is_number_token( $prev ) ) ) ) {
+				$inch = true;
+			}
+			if ( $inch && null !== $out['inches'] && (float) $out['inches'] !== (float) $value ) {
+				$out['two_sizes'] = true;
+			}
+			if ( ! $inch || null !== $out['inches'] ) {
+				continue;
+			}
+			$out['inches'] = $value;
+			$out['used'][] = $i;
+			$out['used'][] = $i + 1;
+			if ( in_array( $prev, array( 'a', 'an' ), true ) ) {
+				$out['qty']    = 1; // "a 6 inch …": one fish.
+				$out['used'][] = $i - 1;
+			}
+		}
+
+		// The QT start: "start QT today", "QT starts Monday", "QT started Saturday", "start treatment tomorrow".
+		for ( $q = 0; $q < $n; $q++ ) {
+			if ( ! in_array( $tokens[ $q ], self::QT_WORDS, true ) ) {
+				continue;
+			}
+			$verb = null;
+			foreach ( array( $q - 1, $q + 1 ) as $v ) {
+				if ( $v >= 0 && $v < $n && ( in_array( $tokens[ $v ], self::QT_AHEAD, true ) || in_array( $tokens[ $v ], self::QT_BACK, true ) ) ) {
+					$verb = $v;
+					break;
+				}
+			}
+			if ( null === $verb ) {
+				continue;
+			}
+			$ahead = in_array( $tokens[ $verb ], self::QT_AHEAD, true );
+			$used  = array( $q, $verb );
+			$word  = '';
+			// The day after the clause first ("start QT Monday", "QT started on Saturday"), else just before it ("today start QT").
+			$look = array();
+			for ( $d = max( $q, $verb ) + 1; $d <= min( $n - 1, max( $q, $verb ) + 3 ); $d++ ) {
+				$look[] = $d;
+			}
+			for ( $d = min( $q, $verb ) - 1; $d >= max( 0, min( $q, $verb ) - 2 ); $d-- ) {
+				$look[] = $d;
+			}
+			foreach ( $look as $d ) {
+				if ( self::is_day_word( $tokens[ $d ] ) ) {
+					$word   = $tokens[ $d ];
+					$used[] = $d;
+					if ( $d > 0 && 'on' === $tokens[ $d - 1 ] ) {
+						$used[] = $d - 1;
+					}
+					break;
+				}
+			}
+			$scope = 'tank';
+			foreach ( $tokens as $k => $token ) {
+				if ( 'system' === $token && $k > 0 && in_array( $tokens[ $k - 1 ], array( 'whole', 'the', 'entire' ), true ) ) {
+					$scope  = 'system';
+					$used[] = $k;
+					$used[] = $k - 1;
+				}
+			}
+			$out['qt']   = array(
+				'day'   => '' !== $word ? self::day_for( $word, $ahead, $today ) : '',
+				'word'  => $word,
+				'ahead' => $ahead,
+				'scope' => $scope,
+			);
+			$out['used'] = array_merge( $out['used'], $used );
+			break;
+		}
+
+		// An arrival's day: "arrived Friday", "came in yesterday", "received on Monday" (looking back).
+		for ( $a = 0; $a < $n; $a++ ) {
+			if ( ! in_array( $tokens[ $a ], array( 'arrived', 'came', 'received' ), true ) ) {
+				continue;
+			}
+			$d = $a + 1;
+			if ( $d < $n && in_array( $tokens[ $d ], array( 'in', 'on' ), true ) ) {
+				$d++;
+			}
+			if ( $d < $n && self::is_day_word( $tokens[ $d ] ) && ! in_array( $d, $out['used'], true ) && 'tomorrow' !== $tokens[ $d ] ) {
+				$out['arrived'] = self::day_for( $tokens[ $d ], false, $today );
+				$out['used'][]  = $d;
+				if ( 'came' === $tokens[ $a ] ) {
+					$out['used'][] = $a;
+				}
+				break;
+			}
+		}
+
+		$out['used'] = array_values( array_unique( $out['used'] ) );
+		return $out;
+	}
+
+	/**
+	 * The inches a size label holds (pure): "2-3\"" → [2, 3], "1\"-2\"",
+	 * "3-4 in", "3 to 4 inch" → a range; "5\"+" / "over 5\"" → 5 and up;
+	 * "under 2\"" / "<2\"" → up to 2; a lone '4"' → [4, 4]. Word sizes
+	 * (Small, Large) hold no inches: null.
+	 *
+	 * @param string $label The size label.
+	 * @return float[]|null [low, high] (high INF for "and up").
+	 */
+	public static function size_range( $label ) {
+		$l   = strtolower( str_replace( array( '”', '″', "''", '“' ), '"', (string) $label ) );
+		$num = '(\d+(?:\.\d+)?)';
+		$in  = '\s*(?:"|in\b|inch(?:es)?\b)?\s*';
+		if ( preg_match( '/' . $num . $in . '(?:-|–|—|to)\s*' . $num . $in . '/', $l, $m ) ) {
+			return array( (float) $m[1], (float) $m[2] );
+		}
+		if ( preg_match( '/' . $num . $in . '\+/', $l, $m ) || preg_match( '/(?:over|above|plus)\s*' . $num . '/', $l, $m ) ) {
+			return array( (float) $m[1], INF );
+		}
+		if ( preg_match( '/(?:under|<|up to|below)\s*' . $num . '/', $l, $m ) ) {
+			return array( 0.0, (float) $m[1] );
+		}
+		if ( preg_match( '/^\s*' . $num . '\s*(?:"|in\b|inch(?:es)?\b)/', $l, $m ) ) {
+			return array( (float) $m[1], (float) $m[1] );
+		}
+		return null;
+	}
+
+	/**
+	 * The standard size a fish measured in inches belongs to (pure): the one
+	 * size whose label holds the inches. Exactly on the line between two
+	 * sizes: the smaller (BOUNDARY_PICKS_SMALLER), the other offered. None
+	 * or more than one otherwise: no size, ask — never a guess.
+	 *
+	 * @param float   $inches The inches heard.
+	 * @param array[] $sizes  The standard sizes (slug, label), in their own order.
+	 * @return array{inches: float, slug: string, label: string, options: array[], ask: bool}
+	 */
+	public static function size_for_inches( $inches, array $sizes ) {
+		$inches = (float) $inches;
+		$hold   = array();
+		foreach ( $sizes as $size ) {
+			$range = self::size_range( (string) ( $size['label'] ?? '' ) );
+			if ( null !== $range && $inches >= $range[0] && $inches <= $range[1] ) {
+				$hold[] = array(
+					'slug'  => (string) ( $size['slug'] ?? '' ),
+					'label' => (string) ( $size['label'] ?? '' ),
+					'low'   => $range[0],
+					'high'  => $range[1],
+				);
+			}
+		}
+		$out = array(
+			'inches'  => $inches,
+			'slug'    => '',
+			'label'   => '',
+			'options' => array_map(
+				static function ( $h ) {
+					return array(
+						'slug'  => $h['slug'],
+						'label' => $h['label'],
+					);
+				},
+				$hold
+			),
+			'ask'     => true,
+		);
+		if ( 1 === count( $hold ) ) {
+			$out['slug']  = $hold[0]['slug'];
+			$out['label'] = $hold[0]['label'];
+			$out['ask']   = false;
+		} elseif ( 2 === count( $hold ) && self::BOUNDARY_PICKS_SMALLER ) {
+			usort(
+				$hold,
+				static function ( $a, $b ) {
+					return $a['low'] <=> $b['low'];
+				}
+			);
+			if ( $inches === $hold[0]['high'] && $inches === $hold[1]['low'] ) {
+				$out['slug']  = $hold[0]['slug'];
+				$out['label'] = $hold[0]['label'];
+				$out['ask']   = false;
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * Whether a phrase with a QT start clause also counts fish ("three
+	 * yellow tangs into 512, start QT tomorrow"): then it is an arrival with
+	 * its QT start, not a QT start of the tank's groups (pure; 0.46.36).
+	 *
+	 * @param string[] $tokens Tokens.
+	 * @param array    $extra  extra_words().
+	 * @param array[]  $tanks  Tanks.
+	 * @param int|null $page   The page's tank.
+	 * @return bool
+	 */
+	private static function counts_fish( array $tokens, array $extra, array $tanks, $page ) {
+		if ( null !== $extra['qty'] ) {
+			return true; // "a 6 inch …".
+		}
+		$consumed = array_fill( 0, count( $tokens ), false );
+		foreach ( $extra['used'] as $index ) {
+			$consumed[ $index ] = true;
+		}
+		$refs = self::scan_references( $tokens, $consumed, $tanks, $page, 'arrival' );
+		return null !== $refs['qty'];
+	}
+
+	/**
+	 * The preview of a QT start phrase (pure): which tank (the spoken one,
+	 * else the page's), the day, and whether it is the whole system. Never
+	 * counted down by the phone: the owner ticks the groups and confirms.
+	 *
+	 * @param array    $result The preview so far.
+	 * @param string[] $tokens Tokens.
+	 * @param array    $extra  extra_words().
+	 * @param array[]  $tanks  Tanks.
+	 * @param int|null $page   The page's tank.
+	 * @return array
+	 */
+	private static function qt_start_result( array $result, array $tokens, array $extra, array $tanks, $page ) {
+		$consumed = array_fill( 0, count( $tokens ), false );
+		foreach ( $extra['used'] as $index ) {
+			$consumed[ $index ] = true;
+		}
+		$refs = self::scan_references( $tokens, $consumed, $tanks, $page, 'qt_start' );
+		if ( null !== $refs['tank'] ) {
+			$result['tank']        = $refs['tank'];
+			$result['tank_spoken'] = true;
+			$result['tank_known']  = self::tank_known( $refs['tank'], $tanks );
+		}
+		$result['intent']                = 'qt_start';
+		$result['tank_area']             = self::tank_area( $result['tank'], $tanks );
+		$result['qt_start']              = $extra['qt'];
+		$result['species']['confidence'] = 1.0;
+		if ( '' === $extra['qt']['day'] ) {
+			$result['needs'][] = 'day';
+		}
+		if ( null === $result['tank'] || ! $result['tank_known'] ) {
+			$result['needs'][] = 'tank';
+		}
+		$result['needs']   = array_values( array_unique( $result['needs'] ) );
+		$result['summary'] = self::summary( $result );
 		return $result;
 	}
 
@@ -1239,14 +1701,17 @@ class Parser {
 			}
 		};
 
-		$role_of = static function ( $i ) use ( $tokens ) {
+		$role_of = static function ( $i ) use ( $tokens, $intent ) {
 			$prev  = $i > 0 ? $tokens[ $i - 1 ] : '';
 			$prev2 = $i > 1 ? $tokens[ $i - 2 ] : '';
 			if ( 'the' === $prev ) {
 				$prev  = $prev2;
 				$prev2 = $i > 2 ? $tokens[ $i - 3 ] : '';
 			}
-			if ( in_array( $prev, array( 'to', 'into', 'over' ), true ) || ( 'to' === $prev && 'over' === $prev2 ) ) {
+			// "into tank 511" is the destination of a MOVE only (as "into 511" below); for an arrival it is
+			// the tank the fish go into. Until 0.46.36 it became to_tank, and the phone put the fish into
+			// the page's tank instead.
+			if ( 'move' === $intent && ( in_array( $prev, array( 'to', 'into', 'over' ), true ) || ( 'to' === $prev && 'over' === $prev2 ) ) ) {
 				return 'to';
 			}
 			if ( 'from' === $prev ) {
@@ -1889,7 +2354,8 @@ class Parser {
 		$to      = isset( $r['to_tank'] ) && null !== $r['to_tank'] && (int) $r['to_tank'] > 0 ? 'Tank ' . (int) $r['to_tank'] : 'which tank?';
 		$ask     = in_array( 'species', $needs, true );
 		$subject = ( $ask ? '' : $name );
-		$what    = ( null !== $qty ? $qty . ' × ' : '' ) . $subject;
+		$sized   = isset( $r['size']['label'] ) && '' !== (string) $r['size']['label'] ? ' · ' . (string) $r['size']['label'] : '';
+		$what    = ( null !== $qty ? $qty . ' × ' : '' ) . $subject . ( '' !== $subject ? $sized : '' );
 		$what    = (string) preg_replace( '/^[\s×]+|[\s×]+$/u', '', $what );
 		if ( '' === $what ) {
 			$what = ! empty( $r['all'] ) ? 'all fish' : 'fish';
@@ -1937,9 +2403,46 @@ class Parser {
 				return $text . ' · ' . $tank;
 			case 'arrival':
 				$where = in_array( 'tank', $needs, true ) ? 'which Spa tank?' : $tank;
-				return $prefix . ( null === $qty && ! $ask ? '1 × ' : '' ) . $what . ' arriving in ' . $where . ' today';
+				$when  = ! empty( $r['arrived'] ) && Replay::is_date( $r['arrived'] ) ? ' on ' . self::day_text( (string) $r['arrived'] ) : ' today';
+				$text  = $prefix . ( null === $qty && ! $ask ? '1 × ' : '' ) . $what . ' arriving in ' . $where . $when;
+				if ( isset( $r['qt_start'] ) && is_array( $r['qt_start'] ) ) {
+					$text .= '' !== (string) $r['qt_start']['day'] ? ' · QT starts ' . self::day_text( (string) $r['qt_start']['day'] ) : ' · ' . self::say_the_day();
+				}
+				if ( isset( $r['size'] ) && is_array( $r['size'] ) && ! empty( $r['size']['ask'] ) ) {
+					$inch  = rtrim( rtrim( number_format( (float) $r['size']['inches'], 2, '.', '' ), '0' ), '.' ) . '"';
+					$fits  = array_column( (array) $r['size']['options'], 'label' );
+					$text .= ' · Size: ' . ( $fits ? $inch . ' fits ' . implode( ' and ', $fits ) : 'no size holds ' . $inch ) . ' — pick it on the fish.';
+				} elseif ( isset( $r['size']['options'] ) && count( (array) $r['size']['options'] ) > 1 ) {
+					$text .= ' (measured ' . rtrim( rtrim( number_format( (float) $r['size']['inches'], 2, '.', '' ), '0' ), '.' ) . '": on the line between two sizes, the smaller; the other is a tap away)';
+				}
+				return $text;
+			case 'qt_start':
+				$qt = (array) ( $r['qt_start'] ?? array() );
+				if ( '' === (string) ( $qt['day'] ?? '' ) ) {
+					return self::say_the_day();
+				}
+				return 'QT start → ' . self::day_text( (string) $qt['day'] ) . ' for ' . ( 'system' === (string) ( $qt['scope'] ?? '' ) ? 'the whole system of ' . $tank : $tank );
 			default:
 				return 'Say what happened, for example "lost one cardinal in 521".';
 		}
+	}
+
+	/**
+	 * "Mon 12-14-26" (pure).
+	 *
+	 * @param string $ymd Y-m-d.
+	 * @return string
+	 */
+	public static function day_text( $ymd ) {
+		return gmdate( 'D', (int) strtotime( $ymd . ' 12:00:00 UTC' ) ) . ' ' . \FisHotel\Misc\Dates::us( $ymd );
+	}
+
+	/**
+	 * What the read-back says when the QT start day was not understood.
+	 *
+	 * @return string
+	 */
+	public static function say_the_day() {
+		return 'Say the day, for example "start QT Monday".';
 	}
 }

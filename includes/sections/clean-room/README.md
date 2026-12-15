@@ -400,6 +400,21 @@ cleared, sale date, check-in) where it describes code; the screens say:
   corrected too (Dates on the phone, *Edit* on the Stays tab): a
   `checkin:YYYY-MM-DD` note the replay honours; the day number and the
   suggested sale date follow from it.
+- **QT may start later than the fish arrived** (0.46.36, see *Start QT
+  late*): fish of one order came in on a Friday, treatment began on the
+  Monday. Each group keeps its **Received** day (the arrival — the
+  order's figures, DOA, survival, Stats, the Tie windows, the Board's
+  sort and the Received a customer reads stay on it) and may have a **QT
+  start**: everything that counts treatment counts from it — the day
+  number, the schedule's steps on To do, the planned Clean Room move
+  behind ACTION NEEDED, the suggested Ready to ship day and the
+  customers' full 28 days. Until then the group is **waiting**: fed,
+  nothing dosed. A group with no QT start counts from Received, as every
+  group checked in before 0.46.36 does.
+- **A fish order can be unpacked on the phone, one bag at a time**
+  (0.46.36, see *Unpack a fish order on the phone*): tap the fish or say
+  the bag, read it back, one Yes. Each bag writes what Check in received
+  fish writes for that line; the desk page is not needed for it.
 - **A group goes on sale the day it is marked to** — a date that is
   chosen, never computed (see *Sale dates* below): the batch's "Goes on
   sale" date on its fish order, or the group's own date on its
@@ -479,6 +494,379 @@ cleared, sale date, check-in) where it describes code; the screens say:
   0.692 ml per gallon per 1.0 ppm) and tell the workbook import which
   building a log row's 205 / 100 system is.
 
+## Start QT late (0.46.36)
+
+"We will have to make a 3rd date or a checkmark that allows me to
+'Start Late'." The owner's three days stay **Received · Finished QT ·
+Ready to ship**; **QT start** is a staff day only, like the Clean Room
+day, and is shown only where it differs from Received ("QT starts
+12-14-26" while it is to come, "QT started 12-14-26" from that day on).
+
+**What is stored.** A note event `qt_start:YYYY-MM-DD` on the group
+(`qt_start:` with nothing after it: back to the Received day; the latest
+note wins, as for `checkin:`), cached in `fh_stays.qt_start_date` (the
+group's OWN day, NULL = none; schema 1.9). `Replay::qt_start()` reads it:
+no own day → the Received day; an own day before a known Received day,
+or after a known Finished QT day, is **ignored and flagged** (counted
+from Received; Fish groups shows it grey to staff: "QT start 12-10-26 is
+before Received 12-11-26 — counted from Received."), never moved; else
+the own day — also when Received is unknown. `state()` / `effective()`
+return `qt_start_override`, `qt_start_date`, `qt_start_late`,
+`qt_waiting` (in QT, its own QT start still to come — the day number is
+then below 1) and `qt_start_ignored`; `day` and the suggestion count from
+`qt_start_date`. A day below 1 is never due on a schedule
+(`Protocol::is_due()`), so a waiting group gets Feed and nothing else —
+no rule had to change for that. Every write is checked first
+(`Replay::qt_start_check()`): not a date, before Received, **more than
+14 days after Received** (`Replay::QT_START_MAX_LATE`, the owner's
+decision 2), more than 14 days ahead of today, a finished group (cleared
+or closed), or what it already has (nothing written). The limits are
+write checks only: a later change never re-reads history. A typed note
+that starts `qt_start:` gets a space in front (`Tie::typed_note()`), and
+a `qt_start:` note typed by hand before 0.46.36 stays a plain note (the
+fence, below). The Undo of a QT start note writes back the day the group
+had before. History offers the Undo of a group's **latest** QT start
+entry only: an entry a later one replaced (its own Undo, or a new day)
+is refused ("A later QT start entry replaced this one …";
+`Qt_Start::superseded_ids()`), so pressing Undo again writes nothing.
+
+**Where it is set** (`Qt_Start` writes the notes for every screen, one
+per group, only where the value really changes):
+
+- **Check in received fish** — beside the button, a **Start QT late**
+  tick and *QT starts on* [date] (from the Received day the check-in will
+  use to 14 days after it; filled with today when that day is past, else
+  the day after). A hint says when the Received day is days ago; a second
+  check-in of an order whose groups have a QT start comes pre-ticked with
+  that day. The question gains one sentence — "QT starts Mon 12-14-26 —
+  until then they are fed and nothing is dosed for them. Received stays
+  12-11-26." — and, when the order's Spa building (with building "any":
+  the buildings of the tanks its lines name) already holds groups on
+  day 1 or later, one more: "Spa 500 is on day 9 of 14 Day CM for 1
+  other group. These fish are in that water from today; a later QT start
+  only moves their own schedule." (the owner's decision 3: **warn only**
+  — nothing is refused, nothing ticked for the owner;
+  `Qt_Start::dosing_sentence()`). `Orders::check_in()` takes
+  `qt_start`: per line the arrival, the DOA loss, then the note, then the
+  split moves (the sisters carry it); a refused day writes nothing. The
+  answer ends "QT started Mon 12-14-26 for these 6 groups."
+- **The fish order's QT start card** (under Ready to ship, once the order
+  has groups): "QT started on the Received day (12-11-26)." (groups
+  received on different days: "QT started on each group's Received
+  day.") [date]
+  **Start QT late**; after a late start "Received Fri 12-11-26. QT started
+  Mon 12-14-26, 3 days later. 6 groups." **Change** · **Same as
+  Received**; mixed: "QT start: 4 groups Mon 12-14-26, 2 groups on their
+  Received day (Tank 612, 613)." **Set for all**. Each writes one note per
+  open group of the order (its own groups, split-off sisters, groups tied
+  to its lines) in QT whose value changes, and says the new suggested
+  Ready to ship day; Ready to ship days already set never move; finished
+  groups are named under "Not changed". **Received day was earlier?** —
+  only while no group has its own QT start — is for the order whose
+  Received day was typed as the day QT started: for each open group
+  received on the order's day it writes `qt_start:<that day>` first, then
+  `checkin:<the day they arrived>`, then the order's Received day, under
+  the lock every check-in and tie takes; a run cut off after any single
+  write leaves every day number as it was, and the card then says "The
+  groups say Received 12-11-26; this order says 12-14-26." with
+  **Finish**. The site never edits the Notes. The card's buttons post the
+  order page's own AJAX action (ops `qt_start`, `qt_received`,
+  `qt_finish`) with the page's nonce, which the heartbeat keeps fresh; a
+  tick or a day typed and not used raises the leave-page question.
+- **To do** — a building's block shows, above its steps and in the same
+  style as the ship-day line, "Waiting to start QT: 6 groups of fish order
+  2026-14 (Tank 611, 612, 613) — QT starts Mon 12-14-26. Fed; nothing is
+  dosed for them yet." with **Start QT today**, and on the day itself
+  "QT starts today: 6 groups of fish order 2026-14." — never a thing to
+  tick, in no count (`Todo::waiting_note()`). A waiting group's day is
+  never in the block's days ("day 0" never shows); a block with only
+  waiting fish reads "waiting — QT starts 12-14-26". On the QT start day
+  the day-1 steps come "for the day 1 group".
+- **The phone** — the Arrival sheet's **Start QT late** (one Undo for the
+  arrival and the note); a tank's Today strip "· waiting for QT" and its
+  waiting line with **Start QT today**; the day's list too; the Dates
+  sheet's **QT start** (chips *Same as Received* · *Today* · *Tomorrow*).
+  Start QT today and a spoken QT start open the **read-back**: a tick per
+  group with what its day becomes ("now day 2 → day 1"), the groups not
+  changed and why (finished QT; received more than 14 days before), and
+  one big **Confirm** — never a countdown. A group further into its
+  schedule than day 2 is listed unticked: moving it takes a tap. At most
+  20 groups (the act `qtstart`); more: "That is 23 groups — set it on the
+  fish order's QT start card."
+- **A group's Edit** on Fish groups — a *QT start* date (empty = the
+  Received day).
+- **Fish put into water already being dosed** (the owner's decision 3:
+  warn only): the check-in question at the desk and the phone's Arrival
+  toast, when a QT start is set and the Spa building holds another group
+  on day 1 or later, say once "Spa 500 is on day 9 of 14 Day CM for 1
+  other group. These fish are in that water from today; a later QT start
+  only moves their own schedule." Nothing is refused, nothing is ticked
+  for the owner (`Qt_Start::dosing_sentence()`, `building_dosing()`,
+  `dosing_for_tank()`). The Unpack read-back says it too, in amber, for
+  each tank of the bag, when these fish start QT late (the screen carries
+  the sentence per Spa tank: `order.dosing`).
+- **By voice** — see *Voice phrases that work*.
+
+Workbook import, Tie and Identify write no QT start.
+
+**What reads it.** The Board's lines (a waiting group is never gathered
+with a started one of the same fish; its day reads "waiting · QT starts
+12-14-26"; a temporary tank's card says "QT day 3" rather than "day 3
+since arrival"), its building header ("6 waiting (QT starts 12-14-26)";
+still counted IN QT), Fish groups (the Received cell gets a second line
+only when they differ; the day column "waiting"), the phone ("waiting ·
+QT starts 12-14-26 · received 12-11-26", then "day 3 · QT started
+12-14-26"), ACTION NEEDED's planned Clean Room move
+(`Line_Dates_Shop::plan_for()`) and suggested day, the early note
+("earlier than 28 days after QT started (your choice)"), the order's
+suggested Ready to ship day (`Admin_Workbook::suggested_batch_date()`),
+the customers' full 28 days on the fish page and the invoice dates
+(`Public_Facts::full_base()`, `Public_Facts::FULL_FROM_QT_START` — the
+owner's decision 1: **from QT start**, which only ever makes the page
+stricter; the customer's Received stays the arrival), History (tag **QT
+start**, "QT start set to 12-14-26", "QT start back to the Received
+day"), the stays exports, the product screen's Systems box ("Received
+12-11-26 · 3 alive · QT started 12-14-26 · day 4"; the product facts the
+theme reads keep their keys, with `day` null while a group waits). Not changed by it: the order's figures,
+costing, Stats, Real sales, DOA, fill and survival, the Tie windows,
+Reserve, Holds, Pull today, feeding and the ship-day fast, a temporary
+tank's own clock, the shop. `tests/qt-start-golden-test.php` holds every
+reader's answer for groups without a QT start to what 0.46.35 answered
+(a golden file written by the 0.46.35 code).
+
+## Unpack a fish order on the phone (0.46.36)
+
+"Is there a way for me to enter these on my phone as I rip open bags?
+Or do I have to use this page exclusively?" — "Being able to say it in
+plain english would be ideal with wet hands - Saying something like -
+Check in a 6" Blonde naso into Tank 511."
+
+The fish order is entered at the desk as always. At the tanks the owner
+opens **Unpack** on the phone (the Front Desk) and checks in **one bag at
+a time**: tap the fish in the list, or press **Say a bag** and say it.
+The phone reads back in big letters what it understood — which line of
+the order, how many, the size the inches land on, any dead, the tank(s)
+— and waits for one big green **Yes**. **Nothing is written before Yes**;
+a spoken "yes" is never taken and there is no countdown. The status line
+then says what went where, with **Undo** (15 minutes, the same person,
+once — as every Undo): it takes the whole bag back.
+
+**Getting there.** The tank picker lists the fish orders waiting to be
+unpacked ("Unpack 2026-14 · 31 lines, 31 to go", at most three, then
+"Unpack another order…"); the Arrival sheet says "Fish from fish order
+2026-14? Unpack it — so they count with the order." while one waits;
+the fish order page has a card **Unpack on the phone** with the order's
+QR code and a link (`Clean_Room::unpack_url()`: `?fh_front_desk=1&unpack=<id>`,
+`&unpack=waiting` for the order waiting — one opens by itself, several
+ask "Which fish order?"), and, once a bag is in, "Being unpacked on the
+phone — 12 of 31 lines in, 2 did not come, 17 to go." A spoken arrival on
+a tank screen that has inches in it is never confirmed by the countdown
+(`Parser::parse()` → `no_auto`) and, while an order waits, offers
+"Unpack order 2026-14 instead" (the sentence is read there).
+
+**Waiting order**: status draft / ordered / received, a line still in its
+bags, and a Received day empty, today or yesterday.
+
+**Once per order** (before the first bag, while nothing of the order is
+in): "When did these fish come in?" — Today, the order's Received date
+when it is yesterday, or another day (a native date input, yesterday to
+today). The answer goes with the first bag and becomes the order's one
+Received day. Here too: **Start QT late** with its "QT starts on" day,
+the same rules and words as the tick beside Check in received fish
+(Received … +14 days; *Start QT late*). The first bag of every line then
+writes the QT start; a later bag joins a group that has it already; the
+desk's Check in received fish offers the same day for the lines still to
+check in. "Nothing of the order is in" means no line's group holds a fish
+that arrived (net): after an Undo of every bag the phone sends the answer
+it still holds with the next bag, or asks again, so the order's QT start
+is never lost with a bag. A later bag that fills a group again (its first
+bag was all dead, its fish were lost, or its bag was taken back) gives it
+the order's QT start when it has none of its own (the one late day the
+order's groups share, split-off groups included — `shared_qt_start()`,
+also what the read-back and a line's first bag use; `refill_qt_start()`:
+written after the arrival and its DOA loss, before the splits, and taken
+back with the bag's Undo), and the answer says "QT starts …". A bag
+taken back from a group that still holds another bag's fish leaves the
+group's QT start as it is (`Front_Desk::act_undo()` skips that bag's
+`qt_start:` note): those fish started QT on it too.
+
+**The list**: what the last bag did, whole (the status line at the foot
+holds one line); *Still to unpack* (a line in but short stays there, grey),
+*In* (folded), *Did not come* (folded, each with **It came after all**),
+a *Find a fish…* box (name, scientific name, the supplier's wording, the
+code), **Not on this order…** and **Done — the rest did not come** (one
+confirm listing them). **Say a bag** (**Type a bag** where the browser
+cannot listen) and its "Say it like" line show only while a line is
+still to unpack — waiting, or in but short (`offerSayBag()`). The header
+says "2 to go", or "1 short" when only short lines are left
+(`leftText()`). With nothing left it says "nothing left to unpack" and
+the button is gone.
+
+**A bag by touch**: how many in the bag; the size in inches (chips 1 – 8,
++½, Not measured; the standard sizes a tap below for a size by eye); dead
+on arrival; the tank — the line's group's tank, else its Split plan's
+first tank or typed tank, else an empty Spa tank (the first empty one of
+the order's building, else of any building; a tank offered for an
+earlier line of the list counts as taken). When no Spa tank is empty it
+offers the lowest-numbered Spa tank of the order's building, else the
+lowest-numbered Spa tank of all, even when that tank already holds
+groups (`Unpack_Bag::suggested_tanks()` → `Orders::pick_tank()`, the
+desk check-in's rule): check the tank on the sheet before Yes — and **+ Another tank**
+(at most 6: one Undo takes 20 events; until its tank is picked the
+read-back says "Pick the tank for the other fish."); **Did not come**.
+The read-back card above Yes follows every tap. Every button, chip, fold,
+date box and the Start QT late tick of the Unpack screens is at least
+64 px (`fh-fd-btn--wet`, `fh-fd-chips--wet`, `fh-fd-check--wet`,
+`fh-fd-input--wet`); Yes is 88. **Did not come**, **It came after all** and
+**Done — the rest did not come** never touch a line checked in at the desk
+and never bagged (its typed counts stay; "Line 4 was checked in at the
+desk. Change its counts on the fish order.").
+
+**A bag by voice** (the browser's speech recognition, en-US, one phrase,
+**three alternatives** — the one that matches a line best wins; without
+it the button reads **Type a bag**, the hint "Type it like …", **Type it
+again**, and the keyboard's own mic dictates).
+The sentence is matched **only against this order's lines** — names,
+scientific names, what the supplier wrote (`label_name`, `[as written:
+…]`), the supplier's code (`[code …]`, said after "code") and the learned
+aliases (`Unpack_Parser`):
+
+| Say | Read back |
+|-----|-----------|
+| `Check in a 6" Blonde naso into Tank 511` · `check in a six inch blonde naso into tank five eleven` · `blonde naso six inch 5 11` | that line · 1 fish · 6 in → its size · Tank 511 |
+| `four blonde naso one dead 511` | 4 in the bag · 1 dead · 3 → 511 |
+| `four yellow tangs, one dead, two in 512 and two in 513` | 4, 1 dead, 2 → 512, 2 → 513: "1 dead and 4 in tanks makes 5 — the bag held 4" with one tap "The bag held 5"; two yellow tang lines and no size said: "Which fish?" |
+| `three yellow tangs two and a half inch two in 511 and one in 512` | 2.5 in → 2-3" (which tells two lines of one fish apart) · 2 → 511, 1 → 512 |
+| `two in 511 and two in 521 yellow tang` | no total said: 2 + 2 alive |
+| `two powder blues both dead` · `all dead` · `one dead on arrival` | all dead — nothing goes in a tank |
+| `a medium yellow tang` | the size Medium — only when the list has it |
+| `code ZX-221 two 513` | the line with that code |
+| `the powder blues did not come` · `no powder blues` | did not come (its own read-back and Yes) |
+| `three powder blues two in 611 one in 621` | 2 → 611, 1 → 621 (no "and" needed between tanks) |
+| `a six line wrasse into 512` | one fish of the line "Six Line …" — a number word that belongs to a line's name stays with the name |
+| `a naso and two anthias` · `a six inch and a four inch blonde naso` | "One bag at a time: say one fish, then the next." |
+
+A number followed by an inch word or mark is a **size, never a count**
+("two in 511" stays two fish into 511). The count said first is the whole
+bag, dead included; counts in front of tanks are live fish; nothing said
+is one fish. A weak match, two lines alike, a fish not on the order ("Clown
+Trigger is not on fish order 2026-14." → **Add it to this order** — a new
+line, ordered 0, no cost; offered only when a fish name was heard that
+matches no line — · **It is one of the lines…** · **Say it again**; a
+line picked there opens its bag with **Remember "…" for …**, the only
+tap that teaches the words as an alias), a tank not in the layout or not
+a Spa tank, a size no list size holds, a count larger than the line
+expects: all said, never guessed. Speech errors in plain words: no
+connection, the microphone not allowed, nothing heard.
+
+**The owner's decisions** (each in one place):
+
+| # | Decision | Built | Where to flip it |
+|---|----------|-------|------------------|
+| 4 | a fish exactly on the line between two sizes | the size typed on the order's line when it is one of the two (a line's first bag; "the size the order says"), else the smaller; the other a tap away on the read-back | `Parser::BOUNDARY_PICKS_SMALLER` (the phone's twin `BOUNDARY_PICKS_SMALLER` in `js/front-desk-unpack.js`; the line's size: `keepLineSize()` there) |
+| 5 | a bag more than one day after the order's Received day | refused: "Fish order 2026-14 was received on 12-10-26. Fish that came on another day go on a fish order of their own." | `Unpack::LATE_BAG_DAYS` (1) |
+| 6 | a later bag of a line measured at another size | in at the line's size; the inches in its history; the read-back says so | `Unpack::LATER_BAG_TAKES_LINE_SIZE` |
+
+**What a bag writes** — what *Check in received fish* writes for one line
+(`Unpack_Bag::put()`, under the lock every check-in and tie takes, the
+order, the line and the tanks read again):
+
+- the **first bag of a line** is `Orders::check_in()` for that line
+  (`only_line_ids`, `parts` = the bag's tanks, `status` false, the arrival
+  note, `expected` — the lines still waiting costed at their typed or
+  ordered count, so an early bag does not carry the whole box's freight;
+  and the order's QT start). Before it the line takes the bag's counts and
+  its measured size, as the owner does at the desk;
+- a **later bag** is one more `arrival` on the line's own group, into the
+  tank the group stands in (it never moves the group), its dead a `loss`
+  noted `doa` (with *a loss lowers the shop's stock* exactly as at the
+  desk), a split for each further tank;
+- the arrival's note `bag:<key>` (+ ` · 6 in` measured, + ` · cost 12.34`
+  on a line's first bag: the landed cost it wrote) is the only new text.
+  History reads "2 received into Tank 511 · unpacked on the phone ·
+  measured 6 in".
+
+**The line's counts follow the events — only for a bagged line.** A line
+whose own group has a `bag:` arrival has its received (the group's net
+arrivals; empty again when 0, so an undone first bag reads "still to
+unpack") and DOA worked out again after every bag and after any Undo of
+an arrival or a DOA loss on it — the phone's, the History tab's
+(`Unpack_Bag::on_event_recorded()` on `fishotel_cleanroom_event_recorded`;
+any other event returns without a query). A line checked in at the desk,
+or reconciled by "This is what ARRIVED", keeps its typed numbers: a first
+bag replaces a typed count (never adds to it), and a bag of a line checked
+in at the desk adds to its group ("This bag adds to it."). Half at the
+desk and half on the phone, either way round, counts each fish once.
+
+**The order** turns received when its last line is in or marked did not
+come (never back), or when the desk's *Check in received fish* checks in
+the rest (`Orders::check_in()`); the groups of the bagged lines then take
+the landed cost per fish of the order as it came in
+(`Unpack_Bag::refresh_landed()`) unless a cost was typed on the Fish
+groups tab meanwhile. The last bag
+says "That was the last line. Fish order 2026-14 is received: 28 lines in,
+3 did not come, 3 dead on arrival. Received 12-14-26. Ready to ship day:
+not set — set it on the fish order at the desk." The order unpacked on the
+phone and the same order checked in at the desk end with the same lines,
+groups, figures and export rows to the cent.
+
+**Twice, two phones, no signal.** Each bag has a key made when its sheet
+opens and kept across a retry: a bag whose answer was lost, sent again,
+is written once ("Already saved — this bag is in."; a key found on
+another line's bag is said so and writes nothing). No connection: "No
+connection — not saved. Try again." and the bag stays on the screen.
+Another phone writing at the same moment: "Someone is tying or checking
+in fish right now. Try again in a moment."; a line that changed since the
+screen was drawn is asked about ("Line 7 changed since this screen was
+drawn … Is this another bag of it?" **Yes, another bag** / **No**).
+
+**Refused, before anything is written**: a tank that takes no arrivals ("Tank
+121 is a Clean Room tank. Bags go into a Spa tank."), a tank not in the
+layout, the day (decision 5), a line's group that finished QT, a line
+tied to a group added by hand, the numbers not adding up, more than six
+tanks, a closed order, an order at 400 lines, a QT start the check-in
+would refuse, Systems still updating. Should the check-in itself then
+fail, the Received day just answered, a line added for a fish not on the
+order and a measured size are put back. A group added by hand that may
+be these fish (`Tie::looks_here()`, first bag only, never for a bag
+whose fish are all dead) is asked about ("These are different fish —
+put them in"; a question is answered with HTTP 200, a refusal with 400).
+Logged out mid-bag: "You are logged out — tap to log in again, then try
+again. Nothing was saved." A fish name typed on the phone is kept as one
+line of plain text (`Unpack::clean_name()`: no control, invisible or
+direction marks, at most 120 letters, never cut inside a letter).
+
+**Undo of a group with two arrivals.** An arrival is not taken back while
+fish of its group were split on into other tanks — unless the group's
+other arrivals cover those fish (`Unpack::arrival_undo_blocked()`, used
+by the phone's Undo and the History tab): bag 2 can go while bag 1's split
+stands. A split made right after an arrival (before the group's next
+one) is that bag's own fish: while it stands, that arrival is never taken
+back alone. Nor is an arrival noted `bag:`, or one of a group with two or
+more arrivals, taken back while its group holds fewer fish than it
+brought — some died (its own DOA loss included), were sold or were moved
+on since: "Some of these fish died, were sold or were moved since they
+came in. Undo that first, then the arrival." (`Unpack::arrival_undo_short()`;
+the phone counts what the bag's own earlier ids give back and checks
+before writing anything, so a bag is never taken back in part). A group
+with one arrival — every group before this version, every desk check-in —
+gets exactly the old answer.
+
+What a bag wrote outside its events stays after its Undo, on purpose: the
+line's group (the next bag reopens it), the line's measured size, the
+order's Received day and status, a line added as not ordered (it reads
+*Did not come*).
+
+**Not done (for a later version):** a size per bag, an offline queue,
+spoken "yes" / "undo", several fish in one sentence, a substitute fish,
+box numbers or prices on the phone, teaching the Split memory from bags,
+a guard on the order page's Save against a stale "did not come".
+
+**What could not be checked here**: real microphones (the walks hand the
+heard text to the recogniser's own result, where the microphone hands
+it), Safari on an iPhone, the Shop App's web view, a phone with no
+signal at all.
+
 ## The numbering rule
 
 **Hundreds = building, tens = level (1 bottom, 2 top), ones = position
@@ -530,6 +918,15 @@ about a year (the `auth_cookie_expiration` filter, only when the login's
 `redirect_to` is this page and the user may use it), so a phone does not
 log in again every two days; logged in without `manage_woocommerce` →
 "Not allowed".
+
+**QT start on the phone** (0.46.36, see *Start QT late*): a group whose
+QT starts later than it arrived reads "waiting · QT starts 12-14-26 ·
+received 12-11-26", then "day 3 · QT started 12-14-26" (a group without
+one reads exactly as before); the Arrival sheet has **Start QT late**
+with its day, the Dates sheet a **QT start**, the Today strip "· waiting
+for QT" with **Start QT today**, and "start QT today" by voice — every
+QT start opens a read-back with a tick per group and one big **Confirm**,
+never a countdown.
 
 **Tank screen** — title ("Tank 521 · Spa · Building 500 · 20G long ·
 shares water with 511, 512, 513, 522, 523, 524 · 205 gal system ·
@@ -759,6 +1156,9 @@ fish) for next time.
 | `shipped 2 cardinals` · `sold a clown` | shipped (lowers the live count, not the survival stats) |
 | `move 3 cardinals 121 to 221` · `move the clowns to building one top left` · `move all to 222` | a move (a quantity smaller than the group splits it) |
 | `four pajama cardinalfish in tank 521` · `put a dozen banggai cardinals into 522` | an arrival (a Clean Room tank is refused — pick a Spa tank) |
+| `Check in a 6" Blonde naso into Tank 511` · `check in a six inch blonde naso into 511` · `checked in a 6-inch …` | ONE fish, measured 6 inches, into Tank 511 (0.46.36): "check in" is an arrival verb; a number followed by `"`, `”`, `″`, "inch" or "inches" — or "in" between "a 6" and a fish word — is a size, never the count ("put 6 in 511" stays six fish); "into tank 511" keeps the tank. A fish measured in inches is never confirmed by the countdown: it waits for a tap (and offers *Unpack order … instead* while a fish order waits) |
+| `…, start QT Monday` · `…, QT starts Monday` · `two blonde nasos into tank 511, arrived Friday, start QT Monday` | the arrival with its QT start (and its day): one Undo for both |
+| `start QT today` · `QT started today` · `start treatment today` · `start QT Monday` · `start QT tomorrow` · `QT started Saturday` · `start QT today for the whole system` | the QT start of the tank's groups (or its building's): the read-back with ticks and one Confirm, never a countdown |
 | `521 copper 2.4` · `copper two point four` | a copper reading on the tank |
 | `copper 2.16 to 2.4` · `bring copper from 2.16 to 2.4` · `raise copper to 2.4` · `raise copper to 2.4 from 2.16` · `I need to bring my copper up from 2.16 to 2.4 in the 100 gallon system` · `dose copper` | a dose of the copper product to a level: the result line and its working, then Confirm (today's latest reading is Now when none is said — asked for when there is none, or when copper was dosed since) |
 | `dose metro` · `metro for the system` · `prazi this tank` · `cq loading` · `metro for the 100 gallon system` | a dose per gallon for that water, with its sum; a named dose is heard |
@@ -769,7 +1169,40 @@ fish) for next time.
 
 A dose phrase is never auto-confirmed (a dose has no undo): it waits for
 the tap on Confirm, which posts what the Dose sheet's Save posts; *Open
-the Dose sheet* carries what was said into the sheet instead.
+the Dose sheet* carries what was said into the sheet instead. A QT start
+phrase is never counted down either (it moves a schedule, often for
+several groups), nor an arrival with a size in inches (0.46.36: the owner
+looks at the size before it is written).
+
+**Sizes heard in inches** (0.46.36, `Parser::size_for_inches()`): the
+standard size whose label holds the inches — read from the shop's own
+size list, whatever its spelling (`1-2"`, `1"-2"`, `3-4 in`, `4 to 5
+inch`, `5"+`, `under 2"`; word sizes such as Small hold no inches).
+Exactly on the line between two sizes (3": 2-3" and 3-4") the **smaller**
+(the owner's decision 4, `Parser::BOUNDARY_PICKS_SMALLER`), the other a
+tap away on the read-back; none or two that hold it: the read-back asks
+("Size: 6" fits 4-6" and 6-8" — pick it on the fish.") and does not count
+down. Size words ("small") stay ignored. The phone's read-back says all
+of it before anything is written — "1 × Blonde Naso Tang · 5-6" arriving
+in Tank 511 today (measured 6": on the line between two sizes, the
+smaller; the other is a tap away)", "… on Fri 12-11-26 · QT starts Mon
+12-14-26" — the same sentence as `Parser::summary()`
+(`tests/fixtures/voice-readback.json`). A phrase that counts fish and
+ends with a QT start ("three yellow tangs into 512, start QT tomorrow")
+is an arrival with its QT start; without a count it is a QT start of the
+tank's groups.
+
+**QT words** (0.46.36): "QT", "Q T", "quarantine", "treatment" with
+start / starts / starting / begin (looking ahead: today or the next such
+day) or started / began (looking back: today or the last one); day words
+today, tomorrow, yesterday, a weekday. Sound-alikes ("cute", "queue") are
+not taken — check on the shop's phone how Chrome writes "QT". Without a
+day: "Say the day, for example "start QT Monday"." "arrived Friday" /
+"came in yesterday" dates a spoken arrival.
+
+"into tank 511" is the tank of an arrival (until 0.46.36 it was read as
+a destination, lost, and the phone put the fish into the page's tank
+after the countdown); it is the destination of a move only.
 
 A temporary tank is spoken of by its number ("four … in tank 901", "move
 the clowns to 901", "901 copper 2.4"): a quarantine one takes a spoken
@@ -1236,6 +1669,11 @@ phone (*Today* on the tank picker).
   per distinct day. When the groups are on different days and that makes
   different steps due, each step is listed once and says whose it is
   ("for the day 2 group").
+- **Fish waiting for their QT start** (0.46.36) are fed and have no day
+  in the block: one line says so — "Waiting to start QT: … — QT starts
+  Mon 12-14-26. Fed; nothing is dosed for them yet." with **Start QT
+  today** — and on the day itself "QT starts today: …" (see *Start QT
+  late*). Neither is ticked or counted.
 - **It is ticked once for the whole system.** A step is done when the
   day's log of the building — the entries on the building itself and on
   any of its tanks — holds a tick of it (here, or on any tank's own
@@ -2080,6 +2518,18 @@ costing replicates the sheet exactly (`class-costing.php`, pure):
 - every division is guarded (an undefined ratio shows "—"); full float
   precision inside, rounding only on display and when a figure is
   stored.
+
+### The supplier reaches the groups (0.46.36)
+
+An order checked in while its Supplier box was empty left its groups
+without a supplier, and typing the supplier on the order later did not
+reach them. Now a Save of a fish order with a supplier gives it to the
+order's groups (every group on one of its lines — split-off and tied
+ones too) whose supplier is still empty, and the message says how many:
+"3 groups of this order in the tanks took the supplier Reef Supply Co."
+A supplier a group already has is never overwritten (change it on the
+Fish groups tab); an order with no supplier changes nothing
+(`Admin_Workbook::supplier_to_groups()`, `tests/supplier-fill-test.php`).
 
 ### The forum thread link
 
@@ -4039,6 +4489,12 @@ files; both are run against `tests/fixtures/us-dates.json`. The helper
 works on the digits alone — a date is a calendar day and is never passed
 through a clock or a time zone, where it could slip to the day before.
 
+*QT start* (0.46.36) is picked the same way — beside *Check in received
+fish*, on the fish order's QT start card, on a group's Edit and on the
+phone's Arrival and Dates sheets — and shown MM-DD-YY ("QT starts
+Mon 12-14-26" where a person plans with the weekday); it is stored
+YYYY-MM-DD in the note `qt_start:YYYY-MM-DD`.
+
 *Picking.* Every date is picked on the browser's own calendar
 (`<input type="date">`: month/day/year in a US browser, a wheel on a
 phone). The two questions that used to be typed as YYYY-MM-DD — the
@@ -4072,6 +4528,12 @@ date, and the import's warning says "2/30/26 is not a day on the
 calendar."
 
 ## Exports
+
+The stays CSV and sheet gain one last column, `qt_start_date` (the day
+QT started, when later than Received), only in an export that holds such
+a group — a site that never started QT late exports exactly the columns
+it always did; the `day` cell is the treatment day, blank while a group
+waits for its QT start (0.46.36).
 
 XLSX everywhere, CSV where it is one table: orders + lines (two sheets;
 the CSV is the lines), species, stats (Orders, Totals — weighted beside
@@ -4791,6 +5253,11 @@ with a split planned goes on into its other tanks through
 each sister stay carries the same order line, and the line counts them
 all.
 
+A fourth way (0.46.36): **one bag at a time on the phone** (*Unpack a
+fish order on the phone*) — a line's first bag is the same check-in for
+that one line, a later bag one more arrival on its group (and a split per
+further tank), each arrival noted `bag:<key>`.
+
 A third way, after the fact: a group put in a tank by hand is **tied**
 to the line its fish came on (*Fish already in tanks: tie them to their
 order*) — the same `order_line_id`, supplier, order ref and landed cost,
@@ -4800,11 +5267,11 @@ source stays what it was (it is history).
 ## Data
 
 Eleven tables, created by dbDelta on first boot (gated by the autoloaded
-`fishotel_cleanroom_db_version` option, 1.8, so a booted site pays no
+`fishotel_cleanroom_db_version` option, 1.9, so a booted site pays no
 query and no `SHOW TABLES`) and on activation, the layout seeded in the
 same step; the version is written only once every table and every
 column added since a table's first version (`Store::REQUIRED_COLUMNS`:
-the orders' `sale_date` and `forum_url`, the sizes, the box number / percent / share key,
+the orders' `sale_date` and `forum_url`, the stays' `qt_start_date`, the sizes, the box number / percent / share key,
 `needs_id`, `label_name`, the buildings' `own_water`, the logs'
 `setup_id`, the events' `from_setup_id` / `to_setup_id`) is really
 there — and the buildings' `area` column really accepts `temp` and the
@@ -4814,9 +5281,20 @@ takes NULL (`Store::REQUIRED_NULLABLE`; dbDelta never changes a column's
 NULL, so the install runs `ALTER … MODIFY checkin_date DATE NULL` itself,
 which keeps every row and its date) —, so a
 failed CREATE or ALTER is retried on the next boot; everything kept on
-deactivation. An upgrade from 1.3, 1.4, 1.5, 1.6 or 1.7 keeps every row (1.8
-only adds the orders' empty `forum_url` column, by dbDelta, on the first
-page load of the new code; run twice it does nothing); when the
+deactivation. An upgrade from 1.3, 1.4, 1.5, 1.6, 1.7 or 1.8 keeps every row (1.8
+only adds the orders' empty `forum_url` column, 1.9 the stays' empty
+`qt_start_date` column, by dbDelta, on the first page load of the new
+code — nothing is backfilled or replayed: NULL is what every existing
+group means; the fence over hand-typed notes is decided once per site,
+ever: the first 1.9 step writes `fishotel_cleanroom_qt_start_fence` —
+on a site that had an older version, the id of the last note that
+starts `qt_start:` (such hand-typed notes stay plain notes), else 0 =
+no fence (a new site; a site whose groups already have a
+`qt_start_date`) — and no later run of the step changes it, so a site
+swapped back to 0.46.35 (which stores 1.8 again) and forward keeps
+every real QT start (`Store::settle_qt_start_fence()`); until the column is there every QT start write
+answers "Systems is still updating. Try again in a minute." and writes
+nothing; run twice it does nothing); when the
 gate opens, the Temporary building and its six slots are added once
 (only while the layout has no own-water building), and nothing else
 about the permanent buildings, tanks, stays, events and logs changes.
@@ -4824,8 +5302,8 @@ about the permanent buildings, tanks, stays, events and logs changes.
 - `{prefix}fh_buildings` — id, area (`clean` / `spa`; `temp` since 1.6, for the own-water building only), number (unique), name, status, sort, notes, schedule (the template the building runs, '' = the default), system_gallons (NULL = the sum of its tanks; the seed and the 1.2 backfill give Spa 500 205 and Spa 600 100), own_water (1.6: 1 = each tank its own water — the Temporary building, whose tanks are slots)
 - `{prefix}fh_tanks` — id, building_id, number (unique), level, position, size_label, gallons, status, sort (a slot: level 0, position = the slot, no size or gallons of its own)
 - `{prefix}fh_tank_setups` (1.6) — what is set up in a slot: tank_id (the slot), open_tank_id (= tank_id while it stands there, **unique** — one open setup per slot, whichever phone is faster —, NULL once taken down), slot, name, purpose, kind (`quarantine` / `clean`), gallons, template (the name its steps were copied from, '' = none), start_date (day 1 of its own clock), steps (the copied steps, JSON — its own schedule), note, created_by / created_at, updated_at, closed_by / closed_at
-- `{prefix}fh_stays` — the cached state: product_id, species, size_slug + size_label (1.4), needs_id (1.5: the fish still has to be identified), qty_arrived, qty_live, checkin_date (NULL since 1.7 when nobody knows it), cleared_date (NULL also for a stay cleared on an unknown date, whose status is `cleared`), sale_ready_date (the stay's OWN sale date, from its note events; the effective one is computed on read with the batch's), closed_date, status, tank_id, source (`existing` since 1.7: fish already here, added by hand), order_line_id (→ its batch; keyed since 1.5), supplier, order_ref, landed_cost, notes
-- `{prefix}fh_stay_events` — the truth: stay_id, type (arrival · move · loss · clear · sold · count · note), qty, from/to tank, from_setup_id / to_setup_id (1.6: the setup that stood in a slot the event came out of or went into, NULL for a rack tank — the Replay reads that setup's kind as the area, so a slot's history keeps its meaning), note, event_at (UTC), actor, source. Who a fish IS is identity, not history: a correction writes the stay's columns and leaves a note event ("identified: <old> → <new>") as its trace. A tie to a fish order (`Tie`) is a note `tied:` + JSON v1 (order, ref, line, line_no, label, own, members, before, wrote, line_stay_before, line_tank_before, line_tank) on the family's first group, `tied with #<entry> · group #<id>` on every other group of the family, and its Undo the note `undo of #<entry>` — the only note-type undo
+- `{prefix}fh_stays` — the cached state: product_id, species, size_slug + size_label (1.4), needs_id (1.5: the fish still has to be identified), qty_arrived, qty_live, checkin_date (NULL since 1.7 when nobody knows it), cleared_date (NULL also for a stay cleared on an unknown date, whose status is `cleared`), sale_ready_date (the stay's OWN sale date, from its note events; the effective one is computed on read with the batch's), qt_start_date (1.9: the stay's OWN QT start, from its latest `qt_start:` note; NULL = none — QT started on the Received day), closed_date, status, tank_id, source (`existing` since 1.7: fish already here, added by hand), order_line_id (→ its batch; keyed since 1.5), supplier, order_ref, landed_cost, notes
+- `{prefix}fh_stay_events` — the truth: stay_id, type (arrival · move · loss · clear · sold · count · note), qty, from/to tank, from_setup_id / to_setup_id (1.6: the setup that stood in a slot the event came out of or went into, NULL for a rack tank — the Replay reads that setup's kind as the area, so a slot's history keeps its meaning), note, event_at (UTC), actor, source. Who a fish IS is identity, not history: a correction writes the stay's columns and leaves a note event ("identified: <old> → <new>") as its trace. A tie to a fish order (`Tie`) is a note `tied:` + JSON v1 (order, ref, line, line_no, label, own, members, before, wrote, line_stay_before, line_tank_before, line_tank) on the family's first group, `tied with #<entry> · group #<id>` on every other group of the family, and its Undo the note `undo of #<entry>` — the only note-type undo. A bag unpacked on the phone (0.46.36) is an `arrival` noted `bag:<key>` (+ ` · <inches> in` when measured, + ` · cost <landed per fish>` on a line's first bag): the Replay reads it as any arrival; the note is the retry key, History's "unpacked on the phone", and the mark of a line whose received / DOA counts are worked out from its events (*Unpack a fish order on the phone*). No table, column or option was added for it
 - `{prefix}fh_tank_logs` — per tank, or per building: copper readings, doses (value = the amount, note "<Medication> <amount> <unit>"), test / water-change / feed tick-offs, tank notes; a building-level entry has tank_id 0 and building_id set and counts for every tank of the building (the day's to-do); since 1.6 a building is read as one water — the last copper reading of every tank of a shared building is the newest taken anywhere in it, on the building or on any of its tanks, and each reading says which tank it was taken on; an imported entry carries `import:<ref>#<row>` at the end of its note; setup_id (1.6) ties an entry on a slot to the setup that stood there — a slot's to-do, last reading and last doses read only its present setup's entries, and never a building-level one
 - `{prefix}fh_aliases` — spoken words → product / species
 - `{prefix}fh_species` — the species master: name (unique), sci_name, group_name, per_box, my_price, online_price, online_site, online_date, reef_safe, max_size, product_id, notes
@@ -4872,12 +5350,14 @@ refused a second time), a `clear` carries its date in the note
 `event_at`) and with −1 unsets the cleared date, a note of
 `sale_ready:YYYY-MM-DD` sets the stay's own sale date (`sale_ready:`
 removes it), a note of `checkin:YYYY-MM-DD`
-corrects the check-in, an arrival noted `arrived:unknown` gives no
+corrects the check-in, a note of `qt_start:YYYY-MM-DD` sets the day QT
+started (`qt_start:` removes it; the day number counts from it — see
+*Start QT late*), an arrival noted `arrived:unknown` gives no
 check-in at all (it stays empty until a `checkin:` note), a `clear`
 noted `cleared:unknown` clears the stay on an unknown date, a move's
 note is its reason. Day number =
-floor((today − check-in) / 86400) + 1 over the two calendar dates, never
-stored.
+floor((today − QT start) / 86400) + 1 over the two calendar dates (the
+QT start is the check-in unless QT started later), never stored.
 
 ## Files
 
@@ -5005,6 +5485,20 @@ clean-room/
 │                           tie entry (tied: + JSON), the families of groups added by hand, "could
 │                           be" / "likely", the count sentences, the tie and its Undo (through the
 │                           store), the guard's lines and the day a check-in uses
+├── class-qt-start.php      Start QT late (0.46.36): writes the "qt_start:" notes for every screen
+│                           (only where the value changes; Replay::qt_start_check() first), the
+│                           fish order's QT start card (card(), set_for_order(), Received day was
+│                           earlier?, Finish), the check-in's day, the dosing warning, the words
+├── class-unpack.php        Unpack on the phone (0.46.36), PURE: the bag note, a line's state, the
+│                           numbers of a bag, the Undo rule for a group with two arrivals, the words;
+│                           the owner's decisions 5 (LATE_BAG_DAYS) and 6 (LATER_BAG_TAKES_LINE_SIZE)
+├── class-unpack-parser.php Unpack, PURE: one spoken or typed bag read against the order's own lines
+│                           (inches, dead, live per tank, codes, three alternatives)
+├── class-unpack-bag.php    Unpack: a bag written under the lock (the first bag through
+│                           Orders::check_in(), a later one an arrival on the line's group), did not
+│                           come, the line's counts from its events and the listener behind every
+│                           Undo, the landed cost at the last line, the phone's screen and the desk's
+│                           card (takes the store as a parameter)
 ├── class-shop-price.php    what an order line's fish sells for, READ: the linked product (the
 │                           variation of the line's size, else its lowest price), else the species
 │                           list, else nothing — never stored (takes the store as a parameter)
@@ -5055,6 +5549,8 @@ clean-room/
 ├── class-admin-temp.php    the To do tab, the Board's Temporary area, the temporary tanks' history,
 │                           and the one AJAX action behind their writes (fishotel_cleanroom_temp)
 ├── css/front-desk.css, front-desk-temp.css, js/front-desk.js   the phone screen (inlined into the page)
+├── js/front-desk-unpack.js the phone's Unpack screens (0.46.36; inlined before front-desk.js, which
+│                           mounts them with its status line and bar)
 ├── js/dose-math.js         the dose sum for the pages (inlined before front-desk.js; enqueued on
 │                           the Board and Settings)
 ├── css/clean-room-admin.css, js/clean-room-admin.js

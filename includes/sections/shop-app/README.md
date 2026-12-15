@@ -127,6 +127,7 @@ They work with any permalink setting — all are queries on the home address:
 | `…/?fh_shop_app=enrol&k=…` | the one-time enrolment link |
 | `home_url( '/?fh_front_desk=1&tank=N' )` | the tank labels — unchanged |
 | `…/?fh_front_desk=1&list=1`, `…&calc=1` | the Front Desk's day's list and dose calculator (buttons on the app's home) |
+| `…/?fh_front_desk=1&unpack=<order id>`, `…&unpack=waiting` | the Front Desk's Unpack screens (Systems 0.46.36) |
 
 The POSTs carry the header `X-FH-Shop-App: 1`, which a form on another site
 cannot send; the cookies are `SameSite=Lax`, which another site's script
@@ -235,11 +236,13 @@ exactly:
 
 - the Front Desk page: a `GET` of the home address whose query holds
   nothing but `fh_front_desk`, an optional numeric `tank`, and optionally
-  `list=1` (the day's list) or `calc=1` (the dose calculator) — the last
-  two only pick the page's first view;
+  `list=1` (the day's list), `calc=1` (the dose calculator) or `unpack=`
+  an order id or `waiting` (Systems 0.46.36: unpack a fish order, one bag
+  at a time) — the last three only pick the page's first view;
 - the Front Desk's AJAX: a `POST` to `wp-admin/admin-ajax.php` with an
   empty query string, for `fishotel_cleanroom_act` (the one write),
-  `_parse`, `_suggest` or `_screen`.
+  `_parse`, `_suggest`, `_screen` or `_unpack` (the Unpack screens'
+  reads; their bags are acts of `fishotel_cleanroom_act`).
 
 So under a PIN the shop floor has everything the Front Desk's phone
 screens do: readings and doses (the calculator and the Dose sheet),

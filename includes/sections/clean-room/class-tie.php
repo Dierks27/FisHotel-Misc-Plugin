@@ -215,16 +215,18 @@ class Tie {
 	}
 
 	/**
-	 * A note someone typed, kept from posing as a tie, its pointer or an
-	 * undo marker ("undo of #…" would end a tie by its text alone): a space
-	 * in front. Any other text as it is.
+	 * A note someone typed, kept from posing as a tie, its pointer, an
+	 * undo marker ("undo of #…" would end a tie by its text alone) or a QT
+	 * start ("qt_start:…" would move a group's schedule) or a bag's arrival
+	 * note ("bag:…" would re-count its line, 0.46.36): a space in front.
+	 * Any other text as it is.
 	 *
 	 * @param string $text Typed text.
 	 * @return string
 	 */
 	public static function typed_note( $text ) {
 		$text = (string) $text;
-		if ( 0 === strpos( $text, self::NOTE ) || 0 === strpos( $text, self::NOTE_WITH ) || 0 === strpos( $text, Replay::NOTE_UNDO ) ) {
+		if ( 0 === strpos( $text, self::NOTE ) || 0 === strpos( $text, self::NOTE_WITH ) || 0 === strpos( $text, Replay::NOTE_UNDO ) || 0 === strpos( $text, Replay::NOTE_QT_START ) || 0 === strpos( $text, Unpack::BAG_NOTE ) ) {
 			return ' ' . $text;
 		}
 		return $text;
@@ -1163,7 +1165,7 @@ class Tie {
 			/* translators: 1: group id, 2: line numbers */
 			'tieDoubled'           => __( '#%1$d is ticked on lines %2$s. Untick it on all but one line.', 'fishotel-misc-plugin' ),
 			'tieUndoHistory'       => __( 'Take this tie to a fish order back? The groups leave the order again: the supplier, order ref and landed cost they had come back, and the line gets back what it had. The fish stay where they are.', 'fishotel-misc-plugin' ),
-		);
+		) + Qt_Start::js_words();
 	}
 
 	/**

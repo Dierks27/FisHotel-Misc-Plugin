@@ -124,6 +124,9 @@ foreach ( $stays as $fh_stay ) {
 									: sprintf( __( 'Received day unknown · %d alive', 'fishotel-misc-plugin' ), (int) $fh_stay['qty_live'] )
 							);
 							?>
+							<?php if ( ! empty( $fh_stay['qt_start_late'] ) ) : // QT started later than the fish arrived (0.46.36): only then said. ?>
+								· <?php echo esc_html( \FisHotel\Misc\Sections\Clean_Room\Qt_Start::phrase( (string) $fh_stay['qt_start_date'], (string) $today ) ); ?>
+							<?php endif; ?>
 							<?php if ( '' !== Admin::day_text( $fh_stay ) ) : ?>
 								· <?php echo esc_html( Admin::day_text( $fh_stay ) ); ?>
 							<?php endif; ?>

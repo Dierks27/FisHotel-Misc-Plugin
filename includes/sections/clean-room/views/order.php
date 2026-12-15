@@ -44,9 +44,13 @@
  * @var bool    $can_checkin   Whether a line can be checked in.
  * @var bool    $is_new        Whether the order is unsaved.
  * @var array   $batch         Admin_Workbook::batch_sale_panel() (empty for a new order).
+ * @var array   $qt            Qt_Start::order_panel(): card, other, dosing (empty for a new order) — the
+ *                             Start QT late tick beside Check in and the QT start card (0.46.36).
  * @var array   $view          Admin_Workbook::order_view(): view (entry|numbers), stage, more.
  * @var array   $split         Admin_Workbook::split_panel(): tanks, fields, offers.
  * @var array   $tie           Admin_Workbook::tie_panel(): panel, looks, guard (views/order-tie.php).
+ * @var array   $unpack        Unpack_Bag::card(): show, url, progress (empty for a new order) — the
+ *                             "Unpack on the phone" card (0.46.36).
  * @var string  $list_url      The Fish orders list URL.
  * @var string  $flash         One-time notice.
  * @var string  $today         Site date.
@@ -67,6 +71,7 @@ use FisHotel\Misc\Sections\Clean_Room\Identify;
 use FisHotel\Misc\Sections\Clean_Room\Layout;
 use FisHotel\Misc\Sections\Clean_Room\Order_Import;
 use FisHotel\Misc\Sections\Clean_Room\Orders;
+use FisHotel\Misc\Sections\Clean_Room\Qr;
 use FisHotel\Misc\Sections\Clean_Room\Replay;
 use FisHotel\Misc\Sections\Clean_Room\Sizes;
 
@@ -269,6 +274,16 @@ $fh_line_row = static function ( $i, array $line, array $fig ) use ( $spa_tanks,
 				<button type="submit" class="button button-primary fh-cr-order-save"><?php esc_html_e( 'Save', 'fishotel-misc-plugin' ); ?></button>
 				<?php if ( ! $is_new ) : ?>
 					<button type="button" class="button fh-cr-checkin" <?php disabled( ! $can_checkin ); ?> data-lines="<?php echo esc_attr( (string) $fh_checkin_lines ); ?>" title="<?php esc_attr_e( 'Each line with received fish becomes a group in a Spa (quarantine) tank, received on this order\'s Received date (today when it is empty); lines already in a tank are skipped.', 'fishotel-misc-plugin' ); ?>"><?php esc_html_e( 'Check in received fish', 'fishotel-misc-plugin' ); ?></button>
+					<?php if ( $can_checkin && ! empty( $qt ) ) : // Start QT late (0.46.36): no name — it goes with Check in only, never with Save. ?>
+						<span class="fh-cr-qtlate" data-other="<?php echo esc_attr( (string) $qt['other'] ); ?>" data-dosing="<?php echo esc_attr( (string) $qt['dosing'] ); ?>">
+							<label class="fh-cr-qtlate__tick"><input type="checkbox" class="fh-cr-qtlate-tick" <?php checked( '' !== (string) $qt['other'] ); ?>> <?php esc_html_e( 'Start QT late', 'fishotel-misc-plugin' ); ?></label>
+							<span class="fh-cr-qtlate__day" <?php echo '' === (string) $qt['other'] ? 'hidden' : ''; ?>>
+								<label><?php esc_html_e( 'QT starts on', 'fishotel-misc-plugin' ); ?> <input type="date" class="fh-cr-input fh-cr-qtlate-date" value="<?php echo esc_attr( (string) $qt['other'] ); ?>"></label>
+								<span class="fh-cr-sub fh-cr-sub--inline fh-cr-qtlate-when" aria-live="polite"></span>
+							</span>
+							<span class="fh-cr-sub fh-cr-qtlate-hint"></span>
+						</span>
+					<?php endif; ?>
 					<?php if ( ! $fh_linked ) : ?>
 						<button type="button" class="button fh-cr-order-delete"><?php esc_html_e( 'Delete', 'fishotel-misc-plugin' ); ?></button>
 					<?php endif; ?>
@@ -277,6 +292,25 @@ $fh_line_row = static function ( $i, array $line, array $fig ) use ( $spa_tanks,
 		</div>
 
 		<?php $fh_tie_part = 'guard'; include Clean_Room::path() . 'views/order-tie.php'; // Shown by "Check in received fish" when lines look like fish already in tanks. ?>
+
+		<?php if ( ! empty( $unpack['show'] ) ) : // Unpack on the phone (0.46.36): the phone checks in one bag at a time; this page is not needed for it. ?>
+			<div class="fishotel-misc-card fh-cr-card fh-cr-unpack" id="fh-cr-unpack">
+				<div class="fishotel-misc-card-header">
+					<div class="fishotel-misc-card-icon"><span class="dashicons dashicons-smartphone"></span></div>
+					<h2 class="fishotel-misc-card-title"><?php esc_html_e( 'Unpack on the phone', 'fishotel-misc-plugin' ); ?></h2>
+				</div>
+				<div class="fh-cr-unpack__row">
+					<div class="fh-cr-unpack__qr"><?php echo Qr::svg( (string) $unpack['url'], 3, 4 ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- SVG built by Qr::svg() from integers only. ?></div>
+					<div class="fh-cr-unpack__text">
+						<p class="fishotel-misc-card-desc"><?php esc_html_e( 'Scan this and check in each bag as you open it: tap the fish, or say it ("Check in a 6 inch Blonde naso into Tank 511"). Nothing is saved until you tap Yes on the phone. You don\'t have to use this page.', 'fishotel-misc-plugin' ); ?></p>
+						<?php if ( '' !== (string) $unpack['progress'] ) : ?>
+							<p class="fh-cr-unpack__progress"><strong><?php echo esc_html( (string) $unpack['progress'] ); ?></strong></p>
+						<?php endif; ?>
+						<p><a href="<?php echo esc_url( (string) $unpack['url'] ); ?>" target="_blank" rel="noopener"><?php esc_html_e( 'Open it on this computer', 'fishotel-misc-plugin' ); ?></a></p>
+					</div>
+				</div>
+			</div>
+		<?php endif; ?>
 
 		<?php if ( ! $is_new && ! empty( $batch ) ) : ?>
 			<div class="fishotel-misc-card fh-cr-card fh-cr-sale">
@@ -291,7 +325,7 @@ $fh_line_row = static function ( $i, array $line, array $fig ) use ( $spa_tanks,
 					<button type="submit" class="button button-primary" form="fh-cr-sale-form" name="op" value="save"><?php esc_html_e( 'Save', 'fishotel-misc-plugin' ); ?></button>
 					<button type="submit" class="button" form="fh-cr-sale-form" name="op" value="clear" <?php disabled( '' === $batch['date'] ); ?>><?php esc_html_e( 'Clear', 'fishotel-misc-plugin' ); ?></button>
 					<?php if ( '' !== $batch['suggested'] ) : ?>
-						<button type="button" class="button-link fh-cr-suggest-date" data-target="fh-cr-sale-date" data-date="<?php echo esc_attr( $batch['suggested'] ); ?>" title="<?php esc_attr_e( 'The Received day + the suggested days (Settings). Fills the date; Save keeps it.', 'fishotel-misc-plugin' ); ?>"><?php echo esc_html( sprintf( /* translators: %s: date */ __( 'suggested %s', 'fishotel-misc-plugin' ), Dates::us( $batch['suggested'] ) ) ); ?></button>
+						<button type="button" class="button-link fh-cr-suggest-date" data-target="fh-cr-sale-date" data-date="<?php echo esc_attr( $batch['suggested'] ); ?>" title="<?php echo esc_attr( ! empty( $qt['card'] ) && in_array( $qt['card']['state'], array( 'late', 'mixed' ), true ) ? __( 'The QT start day + the suggested days (Settings). Fills the date; Save keeps it.', 'fishotel-misc-plugin' ) : __( 'The Received day + the suggested days (Settings). Fills the date; Save keeps it.', 'fishotel-misc-plugin' ) ); ?>"><?php echo esc_html( sprintf( /* translators: %s: date */ __( 'suggested %s', 'fishotel-misc-plugin' ), Dates::us( $batch['suggested'] ) ) ); ?></button>
 					<?php else : ?>
 						<span class="fh-cr-sub fh-cr-sub--inline"><?php esc_html_e( 'A suggestion appears once the fish are received into a tank.', 'fishotel-misc-plugin' ); ?></span>
 					<?php endif; ?>
@@ -328,6 +362,49 @@ $fh_line_row = static function ( $i, array $line, array $fig ) use ( $spa_tanks,
 							<?php endforeach; ?>
 						</tbody>
 					</table>
+				<?php endif; ?>
+			</div>
+		<?php endif; ?>
+
+		<?php if ( ! empty( $qt['card']['show'] ) ) : // The QT start card (0.46.36): once the order has groups. Its fields have no name: they never go with Save. ?>
+			<?php $fh_qc = $qt['card']; ?>
+			<div class="fishotel-misc-card fh-cr-card fh-cr-sale fh-cr-qtcard" id="fh-cr-qtcard" data-state="<?php echo esc_attr( $fh_qc['state'] ); ?>">
+				<div class="fishotel-misc-card-header">
+					<div class="fishotel-misc-card-icon"><span class="dashicons dashicons-clock"></span></div>
+					<h2 class="fishotel-misc-card-title"><?php esc_html_e( 'QT start', 'fishotel-misc-plugin' ); ?></h2>
+				</div>
+				<p class="fishotel-misc-card-desc"><?php esc_html_e( 'The day treatment began, when it was later than the day the fish arrived. The schedule on To do counts from it; until then the fish are fed and nothing is dosed for them. Received stays the day they arrived.', 'fishotel-misc-plugin' ); ?></p>
+				<p class="fh-cr-qtcard__text"><?php echo esc_html( $fh_qc['text'] ); ?></p>
+				<div class="fh-cr-sale__row">
+					<label class="screen-reader-text" for="fh-cr-qt-date"><?php esc_html_e( 'QT start', 'fishotel-misc-plugin' ); ?></label>
+					<input type="date" id="fh-cr-qt-date" class="fh-cr-input" value="<?php echo esc_attr( $fh_qc['date'] ); ?>" min="<?php echo esc_attr( $fh_qc['min'] ); ?>" max="<?php echo esc_attr( $fh_qc['max'] ); ?>">
+					<button type="button" class="button button-primary fh-cr-qt-set">
+						<?php
+						if ( 'late' === $fh_qc['state'] ) {
+							esc_html_e( 'Change', 'fishotel-misc-plugin' );
+						} elseif ( 'mixed' === $fh_qc['state'] ) {
+							esc_html_e( 'Set for all', 'fishotel-misc-plugin' );
+						} else {
+							esc_html_e( 'Start QT late', 'fishotel-misc-plugin' );
+						}
+						?>
+					</button>
+					<?php if ( 'received' !== $fh_qc['state'] ) : ?>
+						<button type="button" class="button fh-cr-qt-same"><?php esc_html_e( 'Same as Received', 'fishotel-misc-plugin' ); ?></button>
+					<?php endif; ?>
+				</div>
+				<?php if ( '' !== $fh_qc['mismatch'] ) : ?>
+					<p class="fh-cr-warn"><?php echo esc_html( $fh_qc['mismatch'] ); ?> <button type="button" class="button button-small fh-cr-qt-finish"><?php esc_html_e( 'Finish', 'fishotel-misc-plugin' ); ?></button></p>
+				<?php endif; ?>
+				<?php if ( $fh_qc['earlier'] ) : // For an order whose Received day was typed as the day QT started. ?>
+					<details class="fh-cr-qtcard__earlier">
+						<summary><?php esc_html_e( 'Received day was earlier?', 'fishotel-misc-plugin' ); ?></summary>
+						<p class="fh-cr-sub"><?php echo esc_html( sprintf( /* translators: 1: date, 2: date */ __( 'If these fish really arrived before %1$s, set the day they arrived. %2$s stays the day QT started.', 'fishotel-misc-plugin' ), Dates::us( $fh_qc['received'] ), Dates::us( $fh_qc['received'] ) ) ); ?></p>
+						<div class="fh-cr-sale__row">
+							<label><?php esc_html_e( 'Arrived on', 'fishotel-misc-plugin' ); ?> <input type="date" id="fh-cr-qt-arrived" class="fh-cr-input" value="" min="<?php echo esc_attr( Replay::add_days( $fh_qc['received'], -Replay::QT_START_MAX_LATE ) ); ?>" max="<?php echo esc_attr( Replay::add_days( $fh_qc['received'], -1 ) ); ?>"></label>
+							<button type="button" class="button fh-cr-qt-earlier"><?php esc_html_e( 'Save', 'fishotel-misc-plugin' ); ?></button>
+						</div>
+					</details>
 				<?php endif; ?>
 			</div>
 		<?php endif; ?>

@@ -1,0 +1,995 @@
+[
+    {
+        "list": "shop",
+        "inches": 0.5,
+        "size": {
+            "inches": 0.5,
+            "slug": "",
+            "label": "",
+            "options": [],
+            "ask": true
+        }
+    },
+    {
+        "list": "shop",
+        "inches": 1,
+        "size": {
+            "inches": 1.0,
+            "slug": "1-2",
+            "label": "1-2\"",
+            "options": [
+                {
+                    "slug": "1-2",
+                    "label": "1-2\""
+                }
+            ],
+            "ask": false
+        }
+    },
+    {
+        "list": "shop",
+        "inches": 1.5,
+        "size": {
+            "inches": 1.5,
+            "slug": "1-2",
+            "label": "1-2\"",
+            "options": [
+                {
+                    "slug": "1-2",
+                    "label": "1-2\""
+                }
+            ],
+            "ask": false
+        }
+    },
+    {
+        "list": "shop",
+        "inches": 2,
+        "size": {
+            "inches": 2.0,
+            "slug": "1-2",
+            "label": "1-2\"",
+            "options": [
+                {
+                    "slug": "1-2",
+                    "label": "1-2\""
+                },
+                {
+                    "slug": "2-3",
+                    "label": "2-3\""
+                }
+            ],
+            "ask": false
+        }
+    },
+    {
+        "list": "shop",
+        "inches": 2.5,
+        "size": {
+            "inches": 2.5,
+            "slug": "2-3",
+            "label": "2-3\"",
+            "options": [
+                {
+                    "slug": "2-3",
+                    "label": "2-3\""
+                }
+            ],
+            "ask": false
+        }
+    },
+    {
+        "list": "shop",
+        "inches": 3,
+        "size": {
+            "inches": 3.0,
+            "slug": "2-3",
+            "label": "2-3\"",
+            "options": [
+                {
+                    "slug": "2-3",
+                    "label": "2-3\""
+                },
+                {
+                    "slug": "3-4",
+                    "label": "3-4\""
+                }
+            ],
+            "ask": false
+        }
+    },
+    {
+        "list": "shop",
+        "inches": 3.5,
+        "size": {
+            "inches": 3.5,
+            "slug": "3-4",
+            "label": "3-4\"",
+            "options": [
+                {
+                    "slug": "3-4",
+                    "label": "3-4\""
+                }
+            ],
+            "ask": false
+        }
+    },
+    {
+        "list": "shop",
+        "inches": 4,
+        "size": {
+            "inches": 4.0,
+            "slug": "3-4",
+            "label": "3-4\"",
+            "options": [
+                {
+                    "slug": "3-4",
+                    "label": "3-4\""
+                },
+                {
+                    "slug": "4-5",
+                    "label": "4-5\""
+                }
+            ],
+            "ask": false
+        }
+    },
+    {
+        "list": "shop",
+        "inches": 5,
+        "size": {
+            "inches": 5.0,
+            "slug": "4-5",
+            "label": "4-5\"",
+            "options": [
+                {
+                    "slug": "4-5",
+                    "label": "4-5\""
+                },
+                {
+                    "slug": "5-6",
+                    "label": "5-6\""
+                }
+            ],
+            "ask": false
+        }
+    },
+    {
+        "list": "shop",
+        "inches": 6,
+        "size": {
+            "inches": 6.0,
+            "slug": "5-6",
+            "label": "5-6\"",
+            "options": [
+                {
+                    "slug": "5-6",
+                    "label": "5-6\""
+                },
+                {
+                    "slug": "6-7",
+                    "label": "6-7\""
+                }
+            ],
+            "ask": false
+        }
+    },
+    {
+        "list": "shop",
+        "inches": 6.5,
+        "size": {
+            "inches": 6.5,
+            "slug": "6-7",
+            "label": "6-7\"",
+            "options": [
+                {
+                    "slug": "6-7",
+                    "label": "6-7\""
+                }
+            ],
+            "ask": false
+        }
+    },
+    {
+        "list": "shop",
+        "inches": 7,
+        "size": {
+            "inches": 7.0,
+            "slug": "6-7",
+            "label": "6-7\"",
+            "options": [
+                {
+                    "slug": "6-7",
+                    "label": "6-7\""
+                }
+            ],
+            "ask": false
+        }
+    },
+    {
+        "list": "shop",
+        "inches": 9,
+        "size": {
+            "inches": 9.0,
+            "slug": "",
+            "label": "",
+            "options": [],
+            "ask": true
+        }
+    },
+    {
+        "list": "default",
+        "inches": 0.5,
+        "size": {
+            "inches": 0.5,
+            "slug": "",
+            "label": "",
+            "options": [],
+            "ask": true
+        }
+    },
+    {
+        "list": "default",
+        "inches": 1,
+        "size": {
+            "inches": 1.0,
+            "slug": "1-2",
+            "label": "1-2\"",
+            "options": [
+                {
+                    "slug": "1-2",
+                    "label": "1-2\""
+                }
+            ],
+            "ask": false
+        }
+    },
+    {
+        "list": "default",
+        "inches": 1.5,
+        "size": {
+            "inches": 1.5,
+            "slug": "1-2",
+            "label": "1-2\"",
+            "options": [
+                {
+                    "slug": "1-2",
+                    "label": "1-2\""
+                }
+            ],
+            "ask": false
+        }
+    },
+    {
+        "list": "default",
+        "inches": 2,
+        "size": {
+            "inches": 2.0,
+            "slug": "1-2",
+            "label": "1-2\"",
+            "options": [
+                {
+                    "slug": "1-2",
+                    "label": "1-2\""
+                },
+                {
+                    "slug": "2-3",
+                    "label": "2-3\""
+                }
+            ],
+            "ask": false
+        }
+    },
+    {
+        "list": "default",
+        "inches": 2.5,
+        "size": {
+            "inches": 2.5,
+            "slug": "2-3",
+            "label": "2-3\"",
+            "options": [
+                {
+                    "slug": "2-3",
+                    "label": "2-3\""
+                }
+            ],
+            "ask": false
+        }
+    },
+    {
+        "list": "default",
+        "inches": 3,
+        "size": {
+            "inches": 3.0,
+            "slug": "2-3",
+            "label": "2-3\"",
+            "options": [
+                {
+                    "slug": "2-3",
+                    "label": "2-3\""
+                },
+                {
+                    "slug": "3-4",
+                    "label": "3-4\""
+                }
+            ],
+            "ask": false
+        }
+    },
+    {
+        "list": "default",
+        "inches": 3.5,
+        "size": {
+            "inches": 3.5,
+            "slug": "3-4",
+            "label": "3-4\"",
+            "options": [
+                {
+                    "slug": "3-4",
+                    "label": "3-4\""
+                }
+            ],
+            "ask": false
+        }
+    },
+    {
+        "list": "default",
+        "inches": 4,
+        "size": {
+            "inches": 4.0,
+            "slug": "3-4",
+            "label": "3-4\"",
+            "options": [
+                {
+                    "slug": "3-4",
+                    "label": "3-4\""
+                },
+                {
+                    "slug": "4-5",
+                    "label": "4-5\""
+                }
+            ],
+            "ask": false
+        }
+    },
+    {
+        "list": "default",
+        "inches": 5,
+        "size": {
+            "inches": 5.0,
+            "slug": "4-5",
+            "label": "4-5\"",
+            "options": [
+                {
+                    "slug": "4-5",
+                    "label": "4-5\""
+                },
+                {
+                    "slug": "5",
+                    "label": "5\"+"
+                }
+            ],
+            "ask": false
+        }
+    },
+    {
+        "list": "default",
+        "inches": 6,
+        "size": {
+            "inches": 6.0,
+            "slug": "5",
+            "label": "5\"+",
+            "options": [
+                {
+                    "slug": "5",
+                    "label": "5\"+"
+                }
+            ],
+            "ask": false
+        }
+    },
+    {
+        "list": "default",
+        "inches": 6.5,
+        "size": {
+            "inches": 6.5,
+            "slug": "5",
+            "label": "5\"+",
+            "options": [
+                {
+                    "slug": "5",
+                    "label": "5\"+"
+                }
+            ],
+            "ask": false
+        }
+    },
+    {
+        "list": "default",
+        "inches": 7,
+        "size": {
+            "inches": 7.0,
+            "slug": "5",
+            "label": "5\"+",
+            "options": [
+                {
+                    "slug": "5",
+                    "label": "5\"+"
+                }
+            ],
+            "ask": false
+        }
+    },
+    {
+        "list": "default",
+        "inches": 9,
+        "size": {
+            "inches": 9.0,
+            "slug": "5",
+            "label": "5\"+",
+            "options": [
+                {
+                    "slug": "5",
+                    "label": "5\"+"
+                }
+            ],
+            "ask": false
+        }
+    },
+    {
+        "list": "written",
+        "inches": 0.5,
+        "size": {
+            "inches": 0.5,
+            "slug": "a",
+            "label": "under 1\"",
+            "options": [
+                {
+                    "slug": "a",
+                    "label": "under 1\""
+                }
+            ],
+            "ask": false
+        }
+    },
+    {
+        "list": "written",
+        "inches": 1,
+        "size": {
+            "inches": 1.0,
+            "slug": "a",
+            "label": "under 1\"",
+            "options": [
+                {
+                    "slug": "a",
+                    "label": "under 1\""
+                },
+                {
+                    "slug": "b",
+                    "label": "1\"-2\""
+                }
+            ],
+            "ask": false
+        }
+    },
+    {
+        "list": "written",
+        "inches": 1.5,
+        "size": {
+            "inches": 1.5,
+            "slug": "b",
+            "label": "1\"-2\"",
+            "options": [
+                {
+                    "slug": "b",
+                    "label": "1\"-2\""
+                }
+            ],
+            "ask": false
+        }
+    },
+    {
+        "list": "written",
+        "inches": 2,
+        "size": {
+            "inches": 2.0,
+            "slug": "b",
+            "label": "1\"-2\"",
+            "options": [
+                {
+                    "slug": "b",
+                    "label": "1\"-2\""
+                },
+                {
+                    "slug": "c",
+                    "label": "2 - 3 in"
+                }
+            ],
+            "ask": false
+        }
+    },
+    {
+        "list": "written",
+        "inches": 2.5,
+        "size": {
+            "inches": 2.5,
+            "slug": "c",
+            "label": "2 - 3 in",
+            "options": [
+                {
+                    "slug": "c",
+                    "label": "2 - 3 in"
+                }
+            ],
+            "ask": false
+        }
+    },
+    {
+        "list": "written",
+        "inches": 3,
+        "size": {
+            "inches": 3.0,
+            "slug": "c",
+            "label": "2 - 3 in",
+            "options": [
+                {
+                    "slug": "c",
+                    "label": "2 - 3 in"
+                },
+                {
+                    "slug": "d",
+                    "label": "3 to 4 inch"
+                }
+            ],
+            "ask": false
+        }
+    },
+    {
+        "list": "written",
+        "inches": 3.5,
+        "size": {
+            "inches": 3.5,
+            "slug": "d",
+            "label": "3 to 4 inch",
+            "options": [
+                {
+                    "slug": "d",
+                    "label": "3 to 4 inch"
+                }
+            ],
+            "ask": false
+        }
+    },
+    {
+        "list": "written",
+        "inches": 4,
+        "size": {
+            "inches": 4.0,
+            "slug": "d",
+            "label": "3 to 4 inch",
+            "options": [
+                {
+                    "slug": "d",
+                    "label": "3 to 4 inch"
+                },
+                {
+                    "slug": "e",
+                    "label": "4-6″"
+                }
+            ],
+            "ask": false
+        }
+    },
+    {
+        "list": "written",
+        "inches": 5,
+        "size": {
+            "inches": 5.0,
+            "slug": "e",
+            "label": "4-6″",
+            "options": [
+                {
+                    "slug": "e",
+                    "label": "4-6″"
+                }
+            ],
+            "ask": false
+        }
+    },
+    {
+        "list": "written",
+        "inches": 6,
+        "size": {
+            "inches": 6.0,
+            "slug": "e",
+            "label": "4-6″",
+            "options": [
+                {
+                    "slug": "e",
+                    "label": "4-6″"
+                },
+                {
+                    "slug": "f",
+                    "label": "over 6\""
+                }
+            ],
+            "ask": false
+        }
+    },
+    {
+        "list": "written",
+        "inches": 6.5,
+        "size": {
+            "inches": 6.5,
+            "slug": "f",
+            "label": "over 6\"",
+            "options": [
+                {
+                    "slug": "f",
+                    "label": "over 6\""
+                }
+            ],
+            "ask": false
+        }
+    },
+    {
+        "list": "written",
+        "inches": 7,
+        "size": {
+            "inches": 7.0,
+            "slug": "f",
+            "label": "over 6\"",
+            "options": [
+                {
+                    "slug": "f",
+                    "label": "over 6\""
+                }
+            ],
+            "ask": false
+        }
+    },
+    {
+        "list": "written",
+        "inches": 9,
+        "size": {
+            "inches": 9.0,
+            "slug": "f",
+            "label": "over 6\"",
+            "options": [
+                {
+                    "slug": "f",
+                    "label": "over 6\""
+                }
+            ],
+            "ask": false
+        }
+    },
+    {
+        "list": "words",
+        "inches": 0.5,
+        "size": {
+            "inches": 0.5,
+            "slug": "",
+            "label": "",
+            "options": [],
+            "ask": true
+        }
+    },
+    {
+        "list": "words",
+        "inches": 1,
+        "size": {
+            "inches": 1.0,
+            "slug": "",
+            "label": "",
+            "options": [],
+            "ask": true
+        }
+    },
+    {
+        "list": "words",
+        "inches": 1.5,
+        "size": {
+            "inches": 1.5,
+            "slug": "",
+            "label": "",
+            "options": [],
+            "ask": true
+        }
+    },
+    {
+        "list": "words",
+        "inches": 2,
+        "size": {
+            "inches": 2.0,
+            "slug": "",
+            "label": "",
+            "options": [],
+            "ask": true
+        }
+    },
+    {
+        "list": "words",
+        "inches": 2.5,
+        "size": {
+            "inches": 2.5,
+            "slug": "",
+            "label": "",
+            "options": [],
+            "ask": true
+        }
+    },
+    {
+        "list": "words",
+        "inches": 3,
+        "size": {
+            "inches": 3.0,
+            "slug": "",
+            "label": "",
+            "options": [],
+            "ask": true
+        }
+    },
+    {
+        "list": "words",
+        "inches": 3.5,
+        "size": {
+            "inches": 3.5,
+            "slug": "",
+            "label": "",
+            "options": [],
+            "ask": true
+        }
+    },
+    {
+        "list": "words",
+        "inches": 4,
+        "size": {
+            "inches": 4.0,
+            "slug": "",
+            "label": "",
+            "options": [],
+            "ask": true
+        }
+    },
+    {
+        "list": "words",
+        "inches": 5,
+        "size": {
+            "inches": 5.0,
+            "slug": "",
+            "label": "",
+            "options": [],
+            "ask": true
+        }
+    },
+    {
+        "list": "words",
+        "inches": 6,
+        "size": {
+            "inches": 6.0,
+            "slug": "",
+            "label": "",
+            "options": [],
+            "ask": true
+        }
+    },
+    {
+        "list": "words",
+        "inches": 6.5,
+        "size": {
+            "inches": 6.5,
+            "slug": "",
+            "label": "",
+            "options": [],
+            "ask": true
+        }
+    },
+    {
+        "list": "words",
+        "inches": 7,
+        "size": {
+            "inches": 7.0,
+            "slug": "",
+            "label": "",
+            "options": [],
+            "ask": true
+        }
+    },
+    {
+        "list": "words",
+        "inches": 9,
+        "size": {
+            "inches": 9.0,
+            "slug": "",
+            "label": "",
+            "options": [],
+            "ask": true
+        }
+    },
+    {
+        "list": "overlap",
+        "inches": 0.5,
+        "size": {
+            "inches": 0.5,
+            "slug": "",
+            "label": "",
+            "options": [],
+            "ask": true
+        }
+    },
+    {
+        "list": "overlap",
+        "inches": 1,
+        "size": {
+            "inches": 1.0,
+            "slug": "",
+            "label": "",
+            "options": [],
+            "ask": true
+        }
+    },
+    {
+        "list": "overlap",
+        "inches": 1.5,
+        "size": {
+            "inches": 1.5,
+            "slug": "",
+            "label": "",
+            "options": [],
+            "ask": true
+        }
+    },
+    {
+        "list": "overlap",
+        "inches": 2,
+        "size": {
+            "inches": 2.0,
+            "slug": "2-4",
+            "label": "2-4\"",
+            "options": [
+                {
+                    "slug": "2-4",
+                    "label": "2-4\""
+                }
+            ],
+            "ask": false
+        }
+    },
+    {
+        "list": "overlap",
+        "inches": 2.5,
+        "size": {
+            "inches": 2.5,
+            "slug": "2-4",
+            "label": "2-4\"",
+            "options": [
+                {
+                    "slug": "2-4",
+                    "label": "2-4\""
+                }
+            ],
+            "ask": false
+        }
+    },
+    {
+        "list": "overlap",
+        "inches": 3,
+        "size": {
+            "inches": 3.0,
+            "slug": "",
+            "label": "",
+            "options": [
+                {
+                    "slug": "2-4",
+                    "label": "2-4\""
+                },
+                {
+                    "slug": "3-5",
+                    "label": "3-5\""
+                }
+            ],
+            "ask": true
+        }
+    },
+    {
+        "list": "overlap",
+        "inches": 3.5,
+        "size": {
+            "inches": 3.5,
+            "slug": "",
+            "label": "",
+            "options": [
+                {
+                    "slug": "2-4",
+                    "label": "2-4\""
+                },
+                {
+                    "slug": "3-5",
+                    "label": "3-5\""
+                }
+            ],
+            "ask": true
+        }
+    },
+    {
+        "list": "overlap",
+        "inches": 4,
+        "size": {
+            "inches": 4.0,
+            "slug": "",
+            "label": "",
+            "options": [
+                {
+                    "slug": "2-4",
+                    "label": "2-4\""
+                },
+                {
+                    "slug": "3-5",
+                    "label": "3-5\""
+                }
+            ],
+            "ask": true
+        }
+    },
+    {
+        "list": "overlap",
+        "inches": 5,
+        "size": {
+            "inches": 5.0,
+            "slug": "3-5",
+            "label": "3-5\"",
+            "options": [
+                {
+                    "slug": "3-5",
+                    "label": "3-5\""
+                }
+            ],
+            "ask": false
+        }
+    },
+    {
+        "list": "overlap",
+        "inches": 6,
+        "size": {
+            "inches": 6.0,
+            "slug": "",
+            "label": "",
+            "options": [],
+            "ask": true
+        }
+    },
+    {
+        "list": "overlap",
+        "inches": 6.5,
+        "size": {
+            "inches": 6.5,
+            "slug": "",
+            "label": "",
+            "options": [],
+            "ask": true
+        }
+    },
+    {
+        "list": "overlap",
+        "inches": 7,
+        "size": {
+            "inches": 7.0,
+            "slug": "",
+            "label": "",
+            "options": [],
+            "ask": true
+        }
+    },
+    {
+        "list": "overlap",
+        "inches": 9,
+        "size": {
+            "inches": 9.0,
+            "slug": "",
+            "label": "",
+            "options": [],
+            "ask": true
+        }
+    }
+]

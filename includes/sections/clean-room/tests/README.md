@@ -45,6 +45,22 @@ php  includes/sections/clean-room/tests/invoice-no-heading-test.php # 0.46.35: a
 php  includes/sections/clean-room/tests/size-letters-test.php   # 0.46.35: a supplier's S / M / L gives no size on import unless Settings → Sizes says so; inch sizes still read
 php  includes/sections/clean-room/tests/forum-link-test.php    # 0.46.35: a forum thread link on a fish order — the box, the column (schema 1.8), the list, the export, "Move this address…", staff only
 php  includes/sections/clean-room/tests/cost-money-test.php    # 0.46.35: the Cost box reads as money ($12.34), a stored price kept to its last digit, a typed one stored to the cent
+php  includes/sections/clean-room/tests/qt-start-test.php      # 0.46.36: Start QT late — the replay rule, the write checks, Undo, the fence
+php  includes/sections/clean-room/tests/qt-start-limits-test.php # 0.46.36: Start QT late — decision 2's limits in the scripts equal the server's
+php  includes/sections/clean-room/tests/qt-start-golden-test.php # 0.46.36: every reader reads a group without a QT start exactly as 0.46.35 (golden file written by 0.46.35)
+php  includes/sections/clean-room/tests/qt-start-store-test.php # 0.46.36: schema 1.9, the check-in with a QT start, splits, the order card's acts, Received day was earlier?
+php  includes/sections/clean-room/tests/qt-start-fence-test.php # 0.46.36: the fence over hand-typed QT start notes is decided once; a swap back to 0.46.35 and forward keeps every real QT start
+php  includes/sections/clean-room/tests/qt-start-readers-test.php # 0.46.36: To do's waiting line, the Board, the exports, the planned move, the customers' 28 days, History
+php  includes/sections/clean-room/tests/qt-start-desk-test.php # 0.46.36: the desk: the check-in tick, the QT start card, To do's Start QT today, a group's Edit, the dosing warning
+php  includes/sections/clean-room/tests/qt-start-phone-test.php # 0.46.36: the phone: Arrival with Start QT late, act qtstart, one Undo, what a group tells the page
+php  includes/sections/clean-room/tests/supplier-fill-test.php # 0.46.36: a fish order saved with a supplier gives it to its groups that have none
+php  includes/sections/clean-room/tests/voice-readback-test.php # 0.46.36: the parser's read-back of spoken arrivals (size in inches, day, QT start) kept in fixtures/voice-readback.json
+php  includes/sections/clean-room/tests/unpack-rules-test.php  # 0.46.36: Unpack — the bag note, the Undo rule for two arrivals, a line's state, the numbers of a bag, check_in()'s bag options
+php  includes/sections/clean-room/tests/unpack-parser-test.php # 0.46.36: Unpack — a spoken or typed bag read against the order's lines; the tank screen's no_auto
+php  includes/sections/clean-room/tests/unpack-sizes-test.php  # 0.46.36: Unpack — inches → a size from whatever the list holds, kept in fixtures/unpack-sizes.json
+php  includes/sections/clean-room/tests/unpack-test.php        # 0.46.36: Unpack — a bag on the store: as the desk, two bags, Undo, retry key, did not come, the day, refusals, two phones, the desk half-way
+php  includes/sections/clean-room/tests/unpack-review-test.php # 0.46.36: Unpack — the reviews' finds: a refused bag writes nothing, costs after the desk, dosing per tank, words, keys, names, an earlier bag's Undo
+php  includes/sections/clean-room/tests/unpack-review2-test.php # 0.46.36: Unpack — the second round: QT start kept through an Undo and on a refilled group, Undo after a loss, desk lines and "did not come", the card's words
 php  includes/sections/clean-room/tests/stats-test.php
 php  includes/sections/clean-room/tests/stats-prices-test.php
 php  includes/sections/clean-room/tests/stats-sales-test.php
@@ -116,6 +132,9 @@ php  includes/sections/clean-room/tests/search-together-test.php
 php  includes/sections/clean-room/tests/splits-test.php
 node includes/sections/clean-room/tests/front-desk.test.js
 node includes/sections/clean-room/tests/clean-room-admin.test.js
+node includes/sections/clean-room/tests/qt-start.test.js        # 0.46.36: the order page's Start QT late — the date's window, the write check, the question, the leave-page question, the wiring
+node includes/sections/clean-room/tests/qt-start-phone.test.js  # 0.46.36: the phone — waiting / QT started words, the strip, which groups move, the read-back (never counted down), voice
+node includes/sections/clean-room/tests/front-desk-unpack.test.js # 0.46.36: the Unpack screens — sizes as the server's, the draft, the read-back's words, the list, what Yes posts, the wiring
 node includes/sections/clean-room/tests/sizes-tidy.test.js
 node includes/sections/clean-room/tests/dose-math.test.js
 node includes/sections/clean-room/tests/front-desk-dose.test.js
@@ -494,6 +513,149 @@ system temp directory (`FH_TEST_TMP` overrides).
   "forum thread" link; `forum_link` last on both export sheets; a scan
   that only the staff screens and the store name it, and that no Events
   code is used.
+- **qt-start-test.php** (0.46.36) — Start QT late, the pure rules:
+  `Replay::qt_start()` (no own day = Received; before Received or after
+  Finished QT ignored and flagged; Received unknown), a group with a late
+  QT start (waiting below day 1, day 1 on the day, the suggestion from it,
+  a chosen Ready to ship day unmoved), "qt_start:" taking it back, the
+  latest note winning, effective() from the cached row equal to state(),
+  every outcome of `Replay::qt_start_check()`, the Undo and "never twice",
+  the fence over notes typed before 0.46.36.
+- **qt-start-golden-test.php** (0.46.36) — a corpus of invented groups
+  (arrivals known and unknown, Received corrections, losses, recounts,
+  splits and their undo, Clean Room moves, Finished QT by hand and
+  unknown, own and batch Ready to ship days, closed groups) read on five
+  days by `Replay::state()` / `effective()` and by every reader the
+  feature touches, in the in-memory Store: To do, the Board's lines and
+  building headers, the day texts, the stays CSV and spreadsheet, the
+  product facts, ACTION NEEDED and its notes, the planned Clean Room day,
+  the customers' days, the suggested Ready to ship day, History. The
+  answers are compared, key by key, with `fixtures/qt-start-golden.json`,
+  which this same file WROTE when run inside a copy of 0.46.35 with
+  `FH_GOLDEN_WRITE=<path>`; only the five qt_* keys and the To do block's
+  `waiting` may be new.
+- **qt-start-store-test.php** (0.46.36) — `Orders::check_in()` with
+  `qt_start` (arrival, DOA, the note, then splits; refused days and
+  "Systems is still updating" write nothing; without it the old events
+  exactly), a split carrying the QT start, `Qt_Start::set()` writing only
+  where it changes, the order card (`card()`, `set_for_order()`: split
+  groups reached, the answers, mixed, Same as Received), Received day was
+  earlier? (qt_start before checkin, a run cut off after each write keeps
+  the day, the mismatch and Finish, the lock), schema 1.9 (the column,
+  the gate, the fence only on an older site, the replay writing the
+  column only once it is there), `Tie::typed_note()`.
+- **qt-start-fence-test.php** (0.46.36) — the 1.9 step's fence, run
+  against a stand-in `$wpdb`: the first step writes its answer, 0 too;
+  a second run after a swap back to 0.46.35 and forward changes nothing
+  (the bug it guards: the fence moved to the last real QT start and every
+  group counted from Received again); a note typed by hand before the
+  first install stays fenced; a new site and a site whose groups already
+  have a `qt_start_date` record 0; a failed query writes nothing; every
+  reader takes 0 as no fence.
+- **qt-start-readers-test.php** (0.46.36) — To do with a day-9 group and a
+  waiting order in Spa 500 (the waiting line, Feed only, no "day 0", the
+  counts), the QT start day (the day-1 steps "for the day 1 group", "QT
+  starts today"), a building of waiting fish only ("waiting — QT starts
+  …"), the Board (not gathered, "waiting · QT starts …", "QT day 3"), the
+  product facts (day null while waiting, no new key), the exports (the
+  column last only when a group has one, the day blank while waiting),
+  the planned Clean Room move, decision 1, the customers' Received, the
+  suggested day, the early note's words, the fish page stricter, History
+  and the fence, the product screen's Systems box ("QT started …" only
+  for a group whose QT started later).
+- **qt-start-desk-test.php** (0.46.36) — the check-in request with the
+  tick (answer, refusals with nothing written, without it as always), the
+  QT start card's ops (flashed, again = nothing changed, Same as
+  Received, not a date, Received day was earlier?, Finish refused),
+  `Admin::qt_today()`, a group's QT start on the Fish groups Edit (saved,
+  same = nothing, refused, emptied, an older form), the dosing warning
+  (decision 3) and the order page's panel (pre-ticked on a second
+  check-in), the words reaching the page, the hooks.
+- **qt-start-phone-test.php** (0.46.36) — the phone's Arrival with Start
+  QT late (one Undo for both, refused days), the act `qtstart` (one note,
+  the answer, its Undo, more than 20 refused, a finished group refused by
+  name, an empty day = back to Received), what a group tells the page,
+  the Arrival toast's dosing warning (decision 3) only when a QT start is
+  set and another group of the building is on day 1 or later.
+- **voice-readback-test.php** (0.46.36) — spoken arrivals with a size in
+  inches (on a line between two sizes, held by two, held by none), the
+  day they arrived and a QT start, and QT starts alone, through
+  `Parser::parse()`; the answers are kept in `fixtures/voice-readback.json`
+  (`FH_FIXTURE_WRITE=1` writes them again), which `qt-start-phone.test.js`
+  reads to check that the phone's `previewSentence()` says each one
+  exactly as `Parser::summary()` does — the read-back is what will be
+  written.
+- **unpack-rules-test.php** (0.46.36) — the bag note written and read;
+  `Unpack::arrival_undo_blocked()` gives `Front_Desk::split_on()`'s answer
+  for every group with one arrival and allows more only for two; a line's
+  state (waiting, in, did not come); the numbers of a bag; and
+  `Orders::check_in()` with `only_line_ids`, `parts`, `status`,
+  `arrival_note`, `expected` — without them exactly what it wrote before,
+  plus `doa_event_id`.
+- **unpack-parser-test.php** (0.46.36) — `Unpack_Parser`: the owner's two
+  sentences, inch marks and words as a size (never a count), "two in 511"
+  as two fish, "five eleven" / "5 11", dead / total / live per tank, codes,
+  the supplier's wording, two lines of one fish told apart by the size
+  said, misheard names and aliases, a fish not on the order (one shared
+  word is not enough), a tank not in the layout or not a Spa tank, did not
+  come, two fish in one sentence, three alternatives; and on the tank
+  screen the owner's sentence is one fish of 5-6" into 511 with `no_auto`.
+- **unpack-sizes-test.php** (0.46.36) — inches → a size over five lists
+  (the shop's, the tidy-up's default, labels written other ways, words
+  only, two overlapping sizes); kept in `fixtures/unpack-sizes.json`,
+  which `front-desk-unpack.test.js` checks the phone's `sizeFor()` against.
+- **unpack-test.php** (0.46.36) — `Unpack_Bag` on the in-memory store: an
+  order unpacked bag by bag ends with the same lines, groups, events
+  (but the arrival's note) and figures as the same order checked in at
+  the desk; two bags of a line (one group, it never moves); Undo of a whole
+  bag, only that bag, with an earlier split standing, and the History
+  tab's Undo, the counts following through the event hook; a desk line
+  keeps its typed counts; the retry key; a fish not on the order; all
+  dead; a first bag undone then a new one; did not come / it came after
+  all / the rest; received at the last line, never back; the day
+  (decision 5) and the once-per-order day with Start QT late; every
+  refusal writes nothing; the lock and the changed line (two phones); an
+  imported ARRIVED invoice and an order half checked in at the desk;
+  decision 6 and History's words; the landed cost; the screen, the desk's
+  card and the Front Desk acts (who may undo, 15 minutes, a six-tank bag).
+- **unpack-review-test.php** (0.46.36) — what the reviews of the first
+  build found, on the in-memory store: a first bag refused (a QT start
+  before Received or too late, Systems still updating, the group not
+  made) leaves the order and its lines byte for byte as they were, a
+  retry included; an order finished at the desk after bags costs the
+  bags' groups as the desk's, to the cent; the Unpack screen's dosed
+  tanks (decision 3); "1 line in"; the QT start sentence apart; a key
+  sent for another line; no "may be these fish" for an all-dead bag; a
+  typed fish name cleaned and cut by letters; History's Undo of an
+  earlier bag's arrival refused while that bag's split stands.
+- **unpack-review2-test.php** (0.46.36) — the second round's finds: an
+  Undo of the first bag leaves "nothing in" (the phone asks again or
+  sends its answer) and the next bags, on another line and on the
+  emptied group, start QT on the order's QT start; an earlier bag taken
+  back while a later bag's fish stay keeps the group's QT start; a group filled again
+  after an all-dead bag takes the order's late QT start (a group with
+  fish keeps its own); an earlier bag's Undo refused after a loss and a
+  split (phone and History), a whole bag with a dead fish still taken
+  back; History's Undo of a bag's arrival refused while its DOA loss
+  stands, a desk arrival's answer as before; "did not come" and "the rest
+  did not come" leave a desk line's typed counts; the QT start card for
+  groups received on different days.
+- **qt-start-limits-test.php** (0.46.36) — decision 2 in one place: the
+  desk's and the phone's scripts name QT_START_MAX_LATE (and the desk
+  QT_START_MAX_AHEAD) once, equal to `Replay`'s, with no other number
+  in their place.
+- **front-desk-unpack.test.js** (0.46.36) — `js/front-desk-unpack.js`:
+  `sizeFor()` against the server's fixture, the draft from a read, every
+  read-back sentence (the size on a line, decision 6, all dead, "the bag
+  held 5", a tank not there, more than ordered, a desk line, a fish not
+  on the order, no Received date, seven tanks), the list's folds and
+  filter, what Yes posts (the key kept across a retry, the once-per-order
+  day), the speech errors in words, and the wiring: three alternatives, no
+  countdown, Type a bag, a spoken "yes" never taken.
+- **supplier-fill-test.php** (0.46.36) — an order checked in with an empty
+  Supplier box, then saved with one: the groups (split-off ones too) that
+  have none take it and the message says how many; a supplier a group had
+  is kept; an order with no supplier and a second Save change nothing.
 - **cost-money-test.php** (0.46.35) — the Cost box of a fish order's
   line reads as money: `Costing::dollars()` and `Costing::cost_in()`
   against `fixtures/money.json` (which `clean-room-admin.test.js` runs

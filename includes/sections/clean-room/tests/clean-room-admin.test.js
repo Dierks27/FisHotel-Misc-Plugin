@@ -323,7 +323,7 @@ check( 'beforeLeave: nothing typed, or the page going after a Save / Add lines /
 check( 'beforeLeave: a Ready to ship day typed and not saved — the browser asks', '' === helpers.beforeLeave( leaveSale, { saved: snapA, now: snapA, saleSaved: '', saleNow: '2027-01-22' } ) && leaveSale.prevented );
 check( 'beforeLeave: a Save that never came back (a snapshot of nothing) still asks', '' === helpers.beforeLeave( fakeLeave(), { saved: '', now: snapA } ) );
 // The page hands it its real state — the exact line, so a handler that skips the question is caught.
-check( 'the page asks through beforeLeave() with the page\'s own state', -1 !== pageSrc.indexOf( "$(root).on('beforeunload.fhCleanRoom', function (e) { return beforeLeave(e, leaveState()); });" ) && -1 !== pageSrc.indexOf( "return { saved: watch.saved, now: snapNow(), saleSaved: watch.saleSaved, saleNow: $saleDate.length ? $saleDate.val() : '', leaving: watch.leaving, saleSubmitting: watch.saleSubmitting };" ) && 1 === ( pageSrc.match( /beforeunload/g ) || [] ).length );
+check( 'the page asks through beforeLeave() with the page\'s own state', -1 !== pageSrc.indexOf( "$(root).on('beforeunload.fhCleanRoom', function (e) { return beforeLeave(e, leaveState()); });" ) && -1 !== pageSrc.indexOf( "return { saved: watch.saved, now: snapNow(), saleSaved: watch.saleSaved, saleNow: $saleDate.length ? $saleDate.val() : '', leaving: watch.leaving, saleSubmitting: watch.saleSubmitting, qtTyped: qtTyped() };" ) && 1 === ( pageSrc.match( /beforeunload/g ) || [] ).length );
 check( 'what was loaded is the starting point (after the page\'s own scripts ran)', /root\.setTimeout\(function \(\) \{[\s\S]{0,120}markSaved\(\);[\s\S]{0,40}watch\.saleSaved = /.test( pageSrc ) );
 // The walk of 0.46.35: typing while a Save was waiting was lost — the Cost box put back to the old price, other
 // typing counted as saved. What was posted is what is saved.
@@ -342,6 +342,16 @@ check( 'the Ready to ship card\'s own Save is not asked about its own day', /\$\
 check( 'a refused request says so in plain words and asks the heartbeat for a new key at once', /function fail\(res\) \{\s*var stale = staleReply\(res\);[\s\S]{0,300}staleLogin[\s\S]{0,120}staleNonce[\s\S]{0,80}askNonces\(\);/.test( crSrc ) && /connectNow\(\)/.test( crSrc ) );
 check( 'Read it and Add lines too (the import\'s own failures)', /function failed\(xhr\) \{\s*var stale = admin\.helpers[\s\S]{0,200}staleReply\(xhr\)[\s\S]{0,600}admin\.askNonces\(\)/.test( oiSrc ) );
 check( 'Add lines: let the page go without asking once the lines are saved', /admin\.leaveOk\(\);[^\n]*\n\s*\}\s*root\.location\.href = res\.data\.redirect/.test( oiSrc ) );
+
+console.log( 'The supplier sentence stays on the page' );
+var said = typeof helpers.saveReply === 'function' ? helpers.saveReply( { message: 'Fish order saved. 3 groups of this order in the tanks took the supplier Reef Supply Co.', saved: 'Fish order saved.', lasting: true }, 'Saved.' ) : null;
+check( 'saveReply(): a lasting reply goes into a notice, whole; beside Save only "Fish order saved."', said && said.lasting === 'Fish order saved. 3 groups of this order in the tanks took the supplier Reef Supply Co.' && said.status === 'Fish order saved.', JSON.stringify( said ) );
+said = typeof helpers.saveReply === 'function' ? helpers.saveReply( { message: 'Fish order saved.' }, 'Saved.' ) : null;
+check( 'saveReply(): any other Save says its message beside Save, no notice', said && said.status === 'Fish order saved.' && said.lasting === '' );
+said = typeof helpers.saveReply === 'function' ? helpers.saveReply( {}, 'Saved.' ) : null;
+check( 'saveReply(): no words in the reply → the fallback', said && said.status === 'Saved.' && said.lasting === '' );
+check( 'the notice is shown like the page\'s lasting ones (the flash under the tabs), never faded out', /\$\('<div class="fishotel-misc-notice fh-cr-flash fh-cr-flash--save fishotel-misc-notice--success" role="status"><\/div>'\)\s*\.text\(said\.lasting\)\s*\.insertAfter\(\$\('\.fh-cr-wrap \.fh-cr-tabs'\)\.first\(\)\);/.test( saveSrc ) && -1 === saveSrc.indexOf( 'fadeOut' ) );
+check( 'a new Save takes the last notice away first', /\$orderStatus\.removeClass\('is-error is-ok'\)\.text\('…'\);\s*\$\('\.fh-cr-flash--save'\)\.remove\(\);/.test( saveSrc ) );
 
 console.log( failures ? failures + ' of ' + checks + ' checks FAILED' : 'All ' + checks + ' checks passed' );
 process.exit( failures ? 1 : 0 );

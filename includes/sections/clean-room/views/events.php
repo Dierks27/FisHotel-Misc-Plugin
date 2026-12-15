@@ -7,6 +7,7 @@
  * @var array[] $events       Latest events.
  * @var array[] $logs         Latest tank logs.
  * @var int[]   $undone       Ids of the listed events that a listed undo already reversed.
+ * @var int[]   $later        Ids of the listed QT start entries a later one replaced (no Undo).
  * @var bool    $tables_ok    Whether the tables exist.
  * @var bool    $can_settings Whether the Settings tab is offered.
  */
@@ -55,7 +56,7 @@ $tab = 'events';
 					</thead>
 					<tbody>
 						<?php foreach ( $events as $fh_event ) : ?>
-							<?php $fh_can_undo = ( ! Replay::is_reversal( $fh_event ) && ! in_array( (int) $fh_event['id'], $undone, true ) && null !== Replay::compensating( $fh_event ) ) || Tie::history_can_undo( $fh_event, $undone ); // A tie to a fish order has its own Undo (Tie::undo()). ?>
+							<?php $fh_can_undo = ( ! Replay::is_reversal( $fh_event ) && ! in_array( (int) $fh_event['id'], $undone, true ) && ! in_array( (int) $fh_event['id'], isset( $later ) ? (array) $later : array(), true ) && null !== Replay::compensating( $fh_event ) ) || Tie::history_can_undo( $fh_event, $undone ); // A tie to a fish order has its own Undo (Tie::undo()). ?>
 							<tr data-stay="<?php echo esc_attr( $fh_event['stay_id'] ); ?>" data-event="<?php echo esc_attr( $fh_event['id'] ); ?>">
 								<td class="fh-cr-when"><?php echo esc_html( Admin::site_time( $fh_event['event_at'] ) ); ?></td>
 								<td><?php echo esc_html( $fh_event['species'] ); ?> <span class="fh-cr-sub">#<?php echo esc_html( $fh_event['stay_id'] ); ?></span></td>

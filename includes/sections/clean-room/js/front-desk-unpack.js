@@ -1,0 +1,1231 @@
+/**
+ * Unpack a fish order on the phone (0.46.36) — the Front Desk's Unpack
+ * screens. Inlined into the page before js/front-desk.js, which mounts it
+ * with its own tools (the status line, the bar, the requests) when the
+ * page is opened with &unpack=<order id> or &unpack=waiting, or from the
+ * tank picker's "Unpack 2026-14" rows and the Arrival sheet's band.
+ *
+ * One bag at a time: tap the fish in the list, or press Say a bag (Type a
+ * bag where the browser has no speech recognition) and say it. The bag
+ * sheet reads back in big letters what will be written — the line, how
+ * many, the size the inches land on, the dead, the tank(s) — and waits
+ * for the one big Yes. Nothing is written before Yes; a spoken "yes" is
+ * never taken; there is no countdown. Each bag carries a key made when
+ * its sheet opens and kept across a retry, so a lost answer sent again is
+ * written once. The server checks everything again (Unpack_Bag).
+ *
+ * The pure helpers (sizeRange, sizeFor, bagDraft, bagReadback,
+ * listGroups, lineText, speechText, bagKey, bagFields) are exported for
+ * tests/front-desk-unpack.test.js; sizeRange / sizeFor are the twins of
+ * the server's Parser::size_range() / size_for_inches()
+ * (tests/fixtures/unpack-sizes.json holds both answers).
+ *
+ * @package FisHotel\Misc\Sections\Clean_Room
+ */
+
+/* global module */
+(function (root) {
+	'use strict';
+
+	/* ---------------------------------------------------------------- */
+	/*  Pure helpers                                                     */
+	/* ---------------------------------------------------------------- */
+
+	/**
+	 * The owner's decision 4 (0.46.36), as on the server
+	 * (Parser::BOUNDARY_PICKS_SMALLER): exactly on the line between two
+	 * sizes, the smaller one — the other a tap away.
+	 */
+	var BOUNDARY_PICKS_SMALLER = true;
+
+	/**
+	 * The inches a size label holds: [low, high] (high Infinity for "and
+	 * up"), or null for a size in words. Parser::size_range()'s twin.
+	 *
+	 * @param {string} label
+	 * @return {number[]|null}
+	 */
+	function sizeRange(label) {
+		var l = String(label || '').toLowerCase().replace(/[”″“]|''/g, '"');
+		var num = '(\\d+(?:\\.\\d+)?)';
+		var inch = '\\s*(?:"|in\\b|inch(?:es)?\\b)?\\s*';
+		var m = new RegExp(num + inch + '(?:-|–|—|to)\\s*' + num + inch).exec(l);
+		if (m) {
+			return [parseFloat(m[1]), parseFloat(m[2])];
+		}
+		m = new RegExp(num + inch + '\\+').exec(l) || new RegExp('(?:over|above|plus)\\s*' + num).exec(l);
+		if (m) {
+			return [parseFloat(m[1]), Infinity];
+		}
+		m = new RegExp('(?:under|<|up to|below)\\s*' + num).exec(l);
+		if (m) {
+			return [0, parseFloat(m[1])];
+		}
+		m = new RegExp('^\\s*' + num + '\\s*(?:"|in\\b|inch(?:es)?\\b)').exec(l);
+		if (m) {
+			return [parseFloat(m[1]), parseFloat(m[1])];
+		}
+		return null;
+	}
+
+	/**
+	 * The standard size a fish measured in inches belongs to (the server's
+	 * Parser::size_for_inches()): the one size that holds it; on the line
+	 * between two, the smaller; none or more: ask.
+	 *
+	 * @param {number} inches
+	 * @param {Object[]} sizes slug, label.
+	 * @return {{inches: number, slug: string, label: string, options: Object[], ask: boolean}}
+	 */
+	function sizeFor(inches, sizes) {
+		inches = Number(inches);
+		var hold = [];
+		(sizes || []).forEach(function (s) {
+			var r = sizeRange(s.label);
+			if (r && inches >= r[0] && inches <= r[1]) {
+				hold.push({ slug: String(s.slug), label: String(s.label), low: r[0], high: r[1] });
+			}
+		});
+		var out = { inches: inches, slug: '', label: '', options: hold.map(function (h) { return { slug: h.slug, label: h.label }; }), ask: true };
+		if (hold.length === 1) {
+			out.slug = hold[0].slug;
+			out.label = hold[0].label;
+			out.ask = false;
+		} else if (hold.length === 2 && BOUNDARY_PICKS_SMALLER) {
+			var sorted = hold.slice().sort(function (a, b) { return a.low - b.low; });
+			if (inches === sorted[0].high && inches === sorted[1].low) {
+				out.slug = sorted[0].slug;
+				out.label = sorted[0].label;
+				out.ask = false;
+			}
+		}
+		return out;
+	}
+
+	/** Inches as a person reads them: 6, 2.5. */
+	function inchText(n) {
+		return String(parseFloat(Number(n).toFixed(2)));
+	}
+
+	/**
+	 * A new key for a bag: letters and digits (the server takes 6–32).
+	 *
+	 * @param {function():number} [rand] Math.random by default.
+	 * @return {string}
+	 */
+	function bagKey(rand) {
+		var chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
+		var r = rand || Math.random;
+		var out = '';
+		for (var i = 0; i < 12; i++) {
+			out += chars.charAt(Math.floor(r() * chars.length) % chars.length);
+		}
+		return out;
+	}
+
+	/**
+	 * A line's row on the list: "Yellow tang · 2-3\" · 6 ordered",
+	 * "2 of 3 in (Tank 513)", "6 expected".
+	 *
+	 * @param {Object} line A line of the screen.
+	 * @return {string}
+	 */
+	function lineText(line) {
+		var bits = [String(line.name)];
+		if (line.size) {
+			bits.push(String(line.size));
+		}
+		if (line.state === 'in') {
+			bits.push(line.in + ' of ' + Math.max(line.in, line.expected) + ' in' + (line.tank ? ' (Tank ' + line.tank + ')' : ''));
+		} else if (line.state === 'none') {
+			bits.push(line.notOrdered ? 'not ordered' : line.ordered + ' ordered');
+		} else if (line.typed) {
+			bits.push(line.expected + ' expected');
+		} else {
+			bits.push(line.notOrdered ? 'not ordered' : line.ordered + ' ordered');
+		}
+		return bits.join(' · ');
+	}
+
+	/**
+	 * The list's three folds: still to unpack (waiting, and lines in but
+	 * short of what they expect — those stay there, grey), in, did not
+	 * come; filtered by the words typed (name, scientific name, the
+	 * supplier's wording, the code).
+	 *
+	 * @param {Object[]} lines The screen's lines.
+	 * @param {string} filter
+	 * @return {{waiting: Object[], in: Object[], none: Object[]}}
+	 */
+	function listGroups(lines, filter) {
+		var words = String(filter || '').toLowerCase().split(/\s+/).filter(Boolean);
+		var out = { waiting: [], in: [], none: [] };
+		(lines || []).forEach(function (line) {
+			var hay = [line.name, line.sci, line.written, line.code, line.size].join(' ').toLowerCase();
+			for (var i = 0; i < words.length; i++) {
+				if (hay.indexOf(words[i]) === -1) {
+					return;
+				}
+			}
+			if (line.state === 'waiting') {
+				out.waiting.push(line);
+			} else if (line.state === 'in') {
+				out.in.push(line);
+				if (line.in < line.expected) {
+					out.waiting.push(Object.assign({}, line, { short: true }));
+				}
+			} else {
+				out.none.push(line);
+			}
+		});
+		return out;
+	}
+
+	/**
+	 * A speech error in plain words.
+	 *
+	 * @param {string} code The recogniser's error.
+	 * @param {Object} strings i18n.
+	 * @return {string}
+	 */
+	function speechText(code, strings) {
+		var s = strings || {};
+		if (code === 'network') {
+			return s.speechNetwork || 'Voice needs a connection here. Tap the fish in the list, or use the keyboard\'s mic.';
+		}
+		if (code === 'not-allowed' || code === 'service-not-allowed') {
+			return s.speechDenied || 'The phone did not allow the microphone. Allow it in the browser\'s settings, or tap the fish in the list.';
+		}
+		return s.noSpeechHeard || 'Nothing heard. Tap Say a bag and speak.';
+	}
+
+	/**
+	 * Decision 4 beside the order: inches exactly on the line between two
+	 * sizes take the size typed on the order's line when it is one of the
+	 * two (the first bag; a later bag goes in at the line's size anyway),
+	 * else the smaller one (sizeFor()). The other is still a tap away.
+	 *
+	 * @param {Object|null} size sizeFor() / the server's size.
+	 * @param {Object|null} line The screen's line (sizeSlug).
+	 * @return {Object|null}
+	 */
+	function keepLineSize(size, line) {
+		if (!size || size.ask || !line || line.groupId || !line.sizeSlug || (size.options || []).length < 2 || size.slug === line.sizeSlug) {
+			return size;
+		}
+		var mine = (size.options || []).filter(function (o) { return o.slug === line.sizeSlug; })[0];
+		return mine ? { inches: size.inches, slug: mine.slug, label: mine.label, options: size.options, ask: false, byLine: true } : size;
+	}
+
+	/**
+	 * The tap that teaches the words heard to one line (only on that tap):
+	 * 'Remember "blond nose" for Blonde Naso Tang'.
+	 *
+	 * @param {string} alias The words heard.
+	 * @param {string} name  The line's fish.
+	 * @param {Object} strings i18n.
+	 * @return {string}
+	 */
+	function rememberText(alias, name, strings) {
+		var s = strings || {};
+		return String(s.rememberFor || 'Remember "%1$s" for %2$s').replace('%1$s', String(alias)).replace('%2$s', String(name));
+	}
+
+	/**
+	 * A bag to read back, from what the server read in a sentence
+	 * (Unpack_Parser) and the line it found. Nothing said = 1 fish; "both /
+	 * all dead" = every fish; a tank said without its count takes the live
+	 * fish the others do not; no tank said = the line's tank (its group's,
+	 * else the one offered), marked "chosen by itself".
+	 *
+	 * @param {Object} read The server's read.
+	 * @param {Object|null} line The screen's line (null = a fish not on the order).
+	 * @return {Object} The draft.
+	 */
+	function bagDraft(read, line) {
+		read = read || {};
+		var parts = (read.parts || []).map(function (p) { return { tank: parseInt(p.tank, 10), qty: p.qty === null || typeof p.qty === 'undefined' ? null : parseInt(p.qty, 10) }; });
+		var known = 0;
+		var open = 0;
+		parts.forEach(function (p) {
+			if (p.qty === null) {
+				open++;
+			} else {
+				known += p.qty;
+			}
+		});
+		var dead = read.dead === null || typeof read.dead === 'undefined' ? 0 : parseInt(read.dead, 10);
+		var qty = read.qty === null || typeof read.qty === 'undefined' ? null : parseInt(read.qty, 10);
+		if (qty === null) {
+			qty = open === 0 && known > 0 ? known + dead : Math.max(1, known + dead);
+		}
+		if (read.dead_all) {
+			dead = qty;
+		}
+		var alive = Math.max(0, qty - dead);
+		if (open === 1) {
+			parts.forEach(function (p) {
+				if (p.qty === null) {
+					p.qty = Math.max(0, alive - known);
+				}
+			});
+		}
+		var auto = false;
+		if (!parts.length && alive > 0 && line && !(read.unknown_tanks || []).length && !(read.not_spa || []).length) { // A tank said that cannot take them: asked, never replaced.
+			var tank = line.tank || line.suggest;
+			if (tank) {
+				parts.push({ tank: tank, qty: alive });
+				auto = !line.tank;
+			}
+		}
+		var size = keepLineSize(read.size || null, line);
+		return {
+			lineId: line ? line.id : 0,
+			species: line ? '' : String(read.not_on_order || ''),
+			qty: qty,
+			dead: Math.min(dead, qty),
+			inches: read.inches === null || typeof read.inches === 'undefined' ? null : Number(read.inches),
+			size: size ? { slug: String(size.slug || ''), label: String(size.label || ''), options: size.options || [], ask: !!size.ask, byLine: !!size.byLine } : null,
+			parts: parts,
+			tankAuto: auto,
+			unknownTanks: read.unknown_tanks || [],
+			notSpa: read.not_spa || [],
+			heard: String(read.heard || '')
+		};
+	}
+
+	/**
+	 * What the bag sheet reads back, before anything is written (pure).
+	 *
+	 * @param {Object} d The draft.
+	 * @param {Object|null} line The line (null = a fish not on the order).
+	 * @param {Object} ctx order (ref, received, nothingIn, maxTanks), today, tanks (number, count, empty), usDate.
+	 * @return {{head: string, lines: Object[], error: string, fix: Object|null}}
+	 *         lines: { text, warn }; error: what stops Yes; fix: { qty } — "the bag held N".
+	 */
+	function bagReadback(d, line, ctx) {
+		ctx = ctx || {};
+		var order = ctx.order || {};
+		var us = ctx.usDate || function (v) { return v; };
+		var out = { head: '', lines: [], error: '', fix: null };
+		var add = function (text, warn) { out.lines.push({ text: text, warn: !!warn }); };
+		out.head = line ? 'Line ' + line.no + ' · ' + line.name + (line.size ? ' (' + line.size + ')' : '') : String(d.species || 'A fish') + ' (not on the order)';
+
+		var qty = parseInt(d.qty, 10) || 0;
+		var dead = Math.min(parseInt(d.dead, 10) || 0, qty);
+		var alive = qty - dead;
+		var what = qty + (qty === 1 ? ' fish' : ' fish');
+		if (d.inches !== null && typeof d.inches !== 'undefined' && d.size && d.size.label) {
+			what += ' · ' + inchText(d.inches) + ' in → size ' + d.size.label;
+		} else if (d.size && d.size.label) {
+			what += ' · size ' + d.size.label;
+		} else if (d.inches !== null && typeof d.inches !== 'undefined') {
+			what += ' · ' + inchText(d.inches) + ' in';
+		}
+		if (line && line.size && d.size && d.size.label && !line.groupId && line.sizeSlug !== d.size.slug) {
+			what += '  (the order said ' + line.size + ')';
+		}
+		add(what, false);
+
+		if (d.size && d.size.ask && d.inches !== null && typeof d.inches !== 'undefined') {
+			add((d.size.options || []).length ? inchText(d.inches) + ' in fits ' + d.size.options.map(function (o) { return o.label; }).join(' and ') + '. Pick a size:' : inchText(d.inches) + ' in: no single size on the list holds it. Pick a size:', true);
+		} else if (d.size && (d.size.options || []).length > 1 && d.size.label) {
+			var both = d.size.options.slice().sort(function (a, b) { return ((sizeRange(a.label) || [0])[0]) - ((sizeRange(b.label) || [0])[0]); });
+			var smaller = both[0].slug === d.size.slug;
+			add(inchText(d.inches) + ' inches is on the line between ' + both.map(function (o) { return o.label; }).join(' and ') + ': ' + (d.size.byLine ? 'the size the order says. The other is a tap away.' : (smaller ? 'the smaller. The other is a tap away.' : 'you picked ' + d.size.label + '.')), true);
+		}
+		if (line && line.groupId && line.state === 'in' && d.size && d.size.slug && line.sizeSlug && d.size.slug !== line.sizeSlug) {
+			// Decision 6: a later bag goes in at the line's size; its inches go in its history.
+			add('Line ' + line.no + ' went in as ' + line.size + ' (its first bag). This bag measured ' + (d.inches !== null && typeof d.inches !== 'undefined' ? inchText(d.inches) + ' in (' + d.size.label + ')' : d.size.label) + '. It goes in as ' + line.size + '.', true);
+		}
+
+		if (qty > 0 && dead === qty) {
+			add(dead + ' dead on arrival. All dead — nothing goes in a tank.', true);
+		} else if (dead > 0) {
+			add(dead + ' dead on arrival', false);
+		}
+
+		var placed = 0;
+		var tanks = {};
+		(ctx.tanks || []).forEach(function (t) { tanks[t.number] = t; });
+		var parts = (d.parts || []).filter(function (p) { return p && p.tank; });
+		parts.forEach(function (p) { placed += parseInt(p.qty, 10) || 0; });
+		if (alive > 0 && parts.length) {
+			add((parseInt(parts[0].qty, 10) || 0) + ' into Tank ' + parts[0].tank, false);
+			if (parts.length > 1) {
+				add('Then ' + parts.slice(1).map(function (p) { return (parseInt(p.qty, 10) || 0) + ' into Tank ' + p.tank; }).join(' and ') + '.', false);
+			}
+			if (d.tankAuto) {
+				add('Tank ' + parts[0].tank + ' — chosen by itself: ' + (tanks[parts[0].tank] && tanks[parts[0].tank].empty ? 'an empty Spa tank' : 'the tank offered for this line') + '. Tap another if not.', true);
+			}
+			parts.forEach(function (p) {
+				var t = tanks[p.tank];
+				if (t && !t.empty && !(line && line.tank === p.tank)) {
+					add('Tank ' + p.tank + ' already holds ' + t.count + (t.count === 1 ? ' group.' : ' groups.'), false);
+				}
+			});
+			if (ctx.qtLate && order.dosing) {
+				// Decision 3, warn only: QT starts late, yet the water of that building is being dosed already.
+				var said = {};
+				parts.forEach(function (p) {
+					var sentence = order.dosing[String(p.tank)];
+					if (sentence && !said[sentence]) {
+						said[sentence] = true;
+						add(sentence, true);
+					}
+				});
+			}
+		}
+
+		(d.unknownTanks || []).forEach(function (n) {
+			out.error = out.error || 'Tank ' + n + ' is not in the layout. Pick a tank.';
+		});
+		(d.notSpa || []).forEach(function (n) {
+			out.error = out.error || 'Tank ' + n + ' is a Clean Room tank. Bags go into a Spa tank.';
+		});
+		if (!out.error && qty < 1) {
+			out.error = 'How many were in the bag?';
+		}
+		if (!out.error && alive > 0 && !parts.length) {
+			out.error = 'Which tank? Pick one.';
+		}
+		if (!out.error && parts.length > (order.maxTanks || 6)) {
+			out.error = 'A bag goes into at most ' + (order.maxTanks || 6) + ' tanks. Use Split on the order page for more.';
+		}
+		var blank = (d.parts || []).filter(function (p) { return p && !p.tank; }).length;
+		if (!out.error && alive > 0 && parts.length && blank) {
+			out.error = 'Pick the tank for the other ' + (alive - placed === 1 ? 'fish' : (alive - placed) + ' fish') + '.'; // "+ Another tank" just pressed: no count to fix yet.
+		}
+		if (!out.error && alive > 0 && parts.length && placed !== alive) {
+			out.error = dead + ' dead and ' + placed + ' in tanks makes ' + (dead + placed) + ' — the bag held ' + qty + '. Fix the numbers.';
+			if (placed > 0) {
+				out.fix = { qty: dead + placed };
+			}
+		}
+		if (!out.error && d.size && d.size.ask) {
+			out.error = 'Pick a size, or Not measured.';
+		}
+
+		if (line) {
+			var before = line.state === 'in' ? line.in : 0;
+			var after = before + qty;
+			var expected = Math.max(line.expected, 0);
+			if (line.state === 'in' && line.desk) {
+				add('Line ' + line.no + ' was checked in at the desk already (' + line.in + ' in' + (line.tank ? ' Tank ' + line.tank : '') + '). This bag adds to it.', true);
+			} else if (line.state === 'in') {
+				add('Another bag of this line: ' + after + ' of ' + Math.max(after, expected) + ' in after this.', false);
+			} else {
+				add('First bag of this line · ' + after + ' of ' + Math.max(after, expected) + ' in after this', false);
+			}
+			if (expected > 0 && after > expected) {
+				add('That makes ' + after + ' — the order said ' + expected + '.', true);
+			}
+		} else {
+			add('Added as a fish that was not ordered (no cost yet — type it on the order page if the supplier charged for it).', true);
+		}
+		if (order.nothingIn && !order.received && !ctx.received) {
+			add('This order has no Received date yet — it becomes today, ' + us(ctx.today) + '.', true);
+		}
+		if (d.heard) {
+			add('You said: "' + d.heard + '"', false);
+		}
+		return out;
+	}
+
+	/**
+	 * What Yes posts (pure): the bag's fields for the act "bag".
+	 *
+	 * @param {Object} d The draft (with key).
+	 * @param {Object|null} line The line.
+	 * @param {Object} ctx orderId, when ({received, qtStart} for the order's first bag), another, different.
+	 * @return {Object}
+	 */
+	function bagFields(d, line, ctx) {
+		ctx = ctx || {};
+		var f = {
+			act: 'bag',
+			via: d.heard ? 'voice' : 'qr',
+			order_id: ctx.orderId,
+			key: d.key,
+			line_id: line ? line.id : 0,
+			species: line ? '' : String(d.species || ''),
+			qty: parseInt(d.qty, 10) || 0,
+			dead: parseInt(d.dead, 10) || 0,
+			inches: d.inches === null || typeof d.inches === 'undefined' ? '' : String(d.inches),
+			size: d.size && d.size.slug && !d.size.ask ? d.size.slug : '',
+			parts: JSON.stringify((d.parts || []).filter(function (p) { return p && p.tank; }).map(function (p) { return { tank: parseInt(p.tank, 10), qty: parseInt(p.qty, 10) || 0 }; })),
+			seen: line ? String(line.seen || '') : '',
+			another: ctx.another ? 1 : 0,
+			different: ctx.different ? 1 : 0
+		};
+		if (ctx.when && ctx.when.received) {
+			f.received = ctx.when.received;
+			f.qt_start = ctx.when.qtLate && ctx.when.qtStart ? ctx.when.qtStart : '';
+		}
+		return f;
+	}
+
+	/**
+	 * How many lines in but short sit under "Still to unpack" (pure).
+	 *
+	 * @param {Array} lines The screen's lines.
+	 * @return {number}
+	 */
+	function shortCount(lines) {
+		return listGroups(lines, '').waiting.filter(function (l) { return l.short; }).length;
+	}
+
+	/**
+	 * Whether the list offers "Say a bag" / "Type a bag" (pure): only while
+	 * bags can go in and the list still has a line under "Still to unpack"
+	 * — a line still waiting, or a line in but short (the server counts a
+	 * short line as in, so counts.waiting alone misses it).
+	 *
+	 * @param {boolean} canBag Bags can go in (the order open, the day right).
+	 * @param {Object}  counts The list's counts (waiting = lines still to unpack).
+	 * @param {Array}   lines  The screen's lines.
+	 * @return {boolean}
+	 */
+	function offerSayBag(canBag, counts, lines) {
+		return !!canBag && (!!(counts && counts.waiting > 0) || shortCount(lines) > 0);
+	}
+
+	/**
+	 * What the header says is left (pure): "2 to go", else "1 short" while
+	 * a line is in but short, else "nothing left to unpack".
+	 *
+	 * @param {Object} counts The list's counts.
+	 * @param {Array}  lines  The screen's lines.
+	 * @return {string}
+	 */
+	function leftText(counts, lines) {
+		if (counts && counts.waiting > 0) {
+			return counts.waiting + ' to go';
+		}
+		var n = shortCount(lines);
+		return n ? n + ' short' : 'nothing left to unpack';
+	}
+
+	var api = {
+		offerSayBag: offerSayBag,
+		leftText: leftText,
+		sizeRange: sizeRange,
+		sizeFor: sizeFor,
+		bagKey: bagKey,
+		lineText: lineText,
+		listGroups: listGroups,
+		speechText: speechText,
+		rememberText: rememberText,
+		keepLineSize: keepLineSize,
+		bagDraft: bagDraft,
+		bagReadback: bagReadback,
+		bagFields: bagFields
+	};
+
+	/* ---------------------------------------------------------------- */
+	/*  The screens (mounted by front-desk.js with its kit)              */
+	/* ---------------------------------------------------------------- */
+
+	api.mount = function (kit) {
+		var el = kit.el;
+		var t = kit.t;
+		/* Every button of the Unpack screens is a wet-hand target (64 px; Yes is 88). */
+		var wetButton = function (label, cls, onClick, disabled) {
+			return kit.button(label, 'fh-fd-btn--wet ' + (cls || ''), onClick, disabled);
+		};
+		var cfg = kit.cfg;
+		var state = kit.state;
+		var u = {
+			orderId: 0,
+			screen: null,
+			when: null,
+			filter: '',
+			openIn: false,
+			openNone: false,
+			draft: null,
+			line: null,
+			ask: null,
+			voice: null,
+			lastLine: 0
+		};
+		state.unpack = u;
+
+		var VIEWS = ['unpackOrders', 'unpackWhen', 'unpack', 'bag', 'bagVoice', 'bagWhich', 'bagNotCame'];
+
+		function isView(view) {
+			return VIEWS.indexOf(view) !== -1;
+		}
+
+		function whenKey() {
+			return 'fhUnpackWhen:' + u.orderId;
+		}
+
+		function loadWhen() {
+			try {
+				var raw = root.sessionStorage.getItem(whenKey());
+				return raw ? JSON.parse(raw) : null;
+			} catch (e) {
+				return null;
+			}
+		}
+
+		function saveWhen() {
+			try {
+				root.sessionStorage.setItem(whenKey(), JSON.stringify(u.when));
+			} catch (e) { /* private mode: asked again after a reload */ }
+		}
+
+		function lineById(id) {
+			var lines = u.screen ? u.screen.lines : [];
+			for (var i = 0; i < lines.length; i++) {
+				if (lines[i].id === id) {
+					return lines[i];
+				}
+			}
+			return null;
+		}
+
+		function ctx() {
+			return {
+				order: u.screen ? u.screen.order : {},
+				today: state.screen.today,
+				tanks: u.screen && u.screen.tanks ? u.screen.tanks : (state.screen.spaTanks || []),
+				received: u.when && u.when.received,
+				usDate: kit.usDate,
+				qtLate: qtLateNow()
+			};
+		}
+
+		/* Whether this bag's fish start QT after they came in (the once-per-order answer, or the order's QT start). */
+		function qtLateNow() {
+			var o = u.screen ? u.screen.order : {};
+			if (o.nothingIn) {
+				return !!(u.when && u.when.qtLate && u.when.qtStart && u.when.qtStart > (u.when.received || ''));
+			}
+			return !!(o.qtStart && o.received && o.qtStart > o.received);
+		}
+
+		/* Open an order: its screen from the server, then the once-per-order question or the list. */
+		function open(orderId, then) {
+			u.orderId = parseInt(orderId, 10) || 0;
+			u.when = loadWhen();
+			u.lastSaid = '';
+			kit.busy(true);
+			kit.post('fishotel_cleanroom_unpack', { op: 'screen', order_id: u.orderId }).then(function (data) {
+				take(data.unpack);
+				var asking = needsWhen();
+				kit.go(asking ? 'unpackWhen' : 'unpack');
+				if (then && asking) {
+					u.afterWhen = then; // The day first; then the sentence handed over is read.
+				} else if (then) {
+					then();
+				}
+			}).catch(kit.sayFailed).then(function () { kit.busy(false); });
+		}
+
+		function take(screen) {
+			if (!screen) {
+				return;
+			}
+			u.screen = screen;
+			u.screen.tanks = state.screen.spaTanks || [];
+		}
+
+		function needsWhen() {
+			var o = u.screen ? u.screen.order : null;
+			return !!(o && o.nothingIn && !o.closed && !(u.when && u.when.received));
+		}
+
+		/* The orders waiting: one opens by itself, several ask, none says so. */
+		function start(param, then) {
+			if (param && param !== 'waiting') {
+				open(param, then);
+				return;
+			}
+			var list = cfg.waiting || [];
+			if (list.length === 1) {
+				open(list[0].id, then);
+				return;
+			}
+			u.thenOpen = then || null; // A sentence handed over from a tank screen: read once the order is picked.
+			kit.go('unpackOrders');
+		}
+
+		function renderOrders(app) {
+			var list = cfg.waiting || [];
+			app.appendChild(kit.header(t('unpackWhich', 'Which fish order?'), null));
+			if (!list.length) {
+				app.appendChild(el('div', { class: 'fh-fd-empty', text: t('unpackNone', 'No fish order is waiting to unpack. Enter it at the desk first (Systems → Fish orders), or use Arrival for fish that are on no order.') }));
+			}
+			app.appendChild(el('div', { class: 'fh-fd-list' }, list.map(function (o) {
+				return el('button', { type: 'button', class: 'fh-fd-unpack-order', on: { click: function () { open(o.id, u.thenOpen); } } }, [
+					el('strong', { text: o.ref }),
+					' · ' + [o.supplier, o.origin, o.lines + (1 === o.lines ? ' line' : ' lines'), o.orderDate ? 'ordered ' + kit.usDate(o.orderDate) : ''].filter(Boolean).join(' · ')
+				]);
+			})));
+			kit.bar([wetButton(t('allTanks', 'All tanks'), 'fh-fd-btn--quiet', function () { root.location.href = cfg.baseUrl; })]);
+		}
+
+		/* Once per order: when did the fish come in? (and Start QT late). */
+		function renderWhen(app) {
+			var o = u.screen.order;
+			var today = state.screen.today;
+			var w = u.form || (u.form = { received: o.received && o.received >= o.yesterday && o.received <= today ? o.received : today, qtLate: false, qtStart: '' });
+			app.appendChild(kit.header(kit.fmt(t('unpackTitle', 'Unpacking %s'), o.ref), [o.supplier]));
+			var box = el('div', { class: 'fh-fd-screen' });
+			box.appendChild(el('h2', { class: 'fh-fd-unpack-q', text: t('unpackWhen', 'When did these fish come in?') }));
+			var choices = [{ value: today, label: kit.fmt(t('unpackToday', 'Today, %s'), kit.usDate(today)) }];
+			if (o.received && o.received !== today && o.received >= o.yesterday && o.received < today) {
+				choices.push({ value: o.received, label: kit.fmt(t('unpackOrderDay', '%s (the order\'s Received date)'), kit.usDate(o.received)) });
+			}
+			box.appendChild(el('div', { class: 'fh-fd-chips fh-fd-chips--big fh-fd-chips--wet' }, choices.map(function (c) {
+				return el('button', { type: 'button', class: 'fh-fd-chip' + (w.received === c.value ? ' is-on' : ''), text: c.label, on: { click: function () { w.received = c.value; kit.render(); } } });
+			})));
+			box.appendChild(el('div', { class: 'fh-fd-field' }, [
+				el('label', { class: 'fh-fd-label', for: 'fh-fd-unpack-day', text: t('unpackOtherDay', 'Another day…') }),
+				el('input', { id: 'fh-fd-unpack-day', class: 'fh-fd-input fh-fd-input--wet', type: 'date', value: w.received, min: o.yesterday, max: today, on: { change: function (e) { if (e.target.value) { w.received = e.target.value; kit.render(); } } } })
+			]));
+			if (!o.dayOk && o.refusal) {
+				box.appendChild(el('p', { class: 'fh-fd-warn', text: o.refusal }));
+			}
+			// Start QT late (0.46.36): the same rules and words as the desk's tick beside Check in.
+			var max = kit.plusDays(w.received, o.qtMax || kit.qtMaxLate);
+			box.appendChild(el('div', { class: 'fh-fd-field' }, [
+				el('label', { class: 'fh-fd-check fh-fd-check--wet' }, [
+					el('input', { type: 'checkbox', checked: !!w.qtLate, on: { change: function (e) {
+						w.qtLate = e.target.checked;
+						if (w.qtLate && !w.qtStart) {
+							w.qtStart = kit.plusDays(w.received, 1);
+						}
+						kit.render();
+					} } }),
+					' ' + t('unpackQtLate', 'Start QT late')
+				]),
+				w.qtLate ? el('label', { class: 'fh-fd-label', for: 'fh-fd-unpack-qt', text: t('unpackQtOn', 'QT starts on') }) : null,
+				w.qtLate ? el('input', { id: 'fh-fd-unpack-qt', class: 'fh-fd-input fh-fd-input--wet', type: 'date', value: w.qtStart, min: w.received, max: max, on: { change: function (e) { w.qtStart = e.target.value; } } }) : null,
+				w.qtLate ? el('p', { class: 'fh-fd-muted', text: t('unpackQtHint', 'Until then the fish are fed and nothing is dosed for them. Received stays the day they came in.') }) : null
+			]));
+			app.appendChild(box);
+			kit.bar([
+				wetButton(t('cancel', 'Cancel'), 'fh-fd-btn--quiet', function () { root.location.href = cfg.baseUrl; }),
+				wetButton(t('unpackGoOn', 'Go on'), 'fh-fd-btn--primary', function () {
+					if (w.qtLate && (!w.qtStart || w.qtStart < w.received || w.qtStart > max)) {
+						kit.say(w.qtStart && w.qtStart > max ? 'QT can start at most ' + (o.qtMax || kit.qtMaxLate) + ' days after the fish were received.' : 'QT cannot start before the fish were received.', null, true);
+						return;
+					}
+					u.when = { received: w.received, qtLate: !!w.qtLate, qtStart: w.qtLate ? w.qtStart : '' };
+					u.form = null;
+					saveWhen();
+					kit.go('unpack');
+					if (u.afterWhen) {
+						var after = u.afterWhen;
+						u.afterWhen = null;
+						after();
+					}
+				})
+			]);
+		}
+
+		function voiceApi() {
+			return root.SpeechRecognition || root.webkitSpeechRecognition || null;
+		}
+
+		/* The list: what is still in the bags, what is in, what did not come. */
+		function renderList(app) {
+			var o = u.screen.order;
+			var c = u.screen.counts;
+			var received = (u.when && u.when.received) || o.received;
+			app.appendChild(kit.header(kit.fmt(t('unpackTitle', 'Unpacking %s'), o.ref) + (o.supplier ? ' · ' + o.supplier : ''), [
+				(received ? 'Received ' + kit.usDate(received) + ' · ' : '') + c.in + ' of ' + c.total + ' lines in · ' + leftText(c, u.screen.lines) + (u.when && u.when.qtLate && o.nothingIn ? ' · QT starts ' + kit.usDate(u.when.qtStart) : (o.qtStart ? ' · QT starts ' + kit.usDate(o.qtStart) : ''))
+			]));
+			if (u.lastSaid) {
+				// What the last bag did, whole: the status line at the foot holds one line only.
+				app.appendChild(el('p', { class: 'fh-fd-unpack-last', text: u.lastSaid }));
+			}
+			if (o.refusal && !(o.nothingIn && !o.closed && u.when && u.when.received)) { // Nothing in yet: the day just answered is the order's Received day.
+				app.appendChild(el('p', { class: 'fh-fd-warn fh-fd-unpack-refusal', text: o.refusal }));
+			}
+			var canBag = !o.closed && (o.dayOk || o.nothingIn);
+			if (offerSayBag(canBag, c, u.screen.lines)) {
+				app.appendChild(el('button', { type: 'button', class: 'fh-fd-say-bag', on: { click: startVoice } }, [voiceApi() ? '🎤  ' + t('sayBag', 'Say a bag') : '⌨  ' + t('typeBag', 'Type a bag')]));
+				app.appendChild(el('p', { class: 'fh-fd-muted fh-fd-say-like', text: t('sayLike', 'Say it like: "Check in a 6 inch Blonde naso into Tank 511"') }));
+			}
+			var find = el('input', { class: 'fh-fd-input', type: 'search', placeholder: t('findFish', 'Find a fish…'), value: u.filter, autocomplete: 'off' });
+			find.addEventListener('input', function () { u.filter = find.value; drawRows(); });
+			app.appendChild(find);
+			var host = el('div', { class: 'fh-fd-unpack-rows' });
+			app.appendChild(host);
+
+			function row(line, onClick, extra) {
+				// A row with nothing to open is no button: "It came after all" sits in it as a button of its own.
+				return el(onClick ? 'button' : 'div', { type: onClick ? 'button' : null, class: 'fh-fd-unpack-line' + (line.short ? ' is-short' : '') + ' is-' + line.state, on: onClick ? { click: onClick } : null }, [
+					el('span', { class: 'fh-fd-unpack-line__no', text: String(line.no) }),
+					el('span', { class: 'fh-fd-unpack-line__text', text: lineText(line) }),
+					extra || el('span', { class: 'fh-fd-unpack-line__go', text: '›' })
+				]);
+			}
+			function drawRows() {
+				while (host.firstChild) {
+					host.removeChild(host.firstChild);
+				}
+				var g = listGroups(u.screen.lines, u.filter);
+				host.appendChild(el('h3', { class: 'fh-fd-unpack-fold', text: t('stillToUnpack', 'Still to unpack') + ' · ' + g.waiting.filter(function (l) { return !l.short; }).length }));
+				host.appendChild(el('div', { class: 'fh-fd-list' }, g.waiting.map(function (line) { return row(line, canBag ? function () { openBag(line, null) ; } : null); })));
+				host.appendChild(el('button', { type: 'button', class: 'fh-fd-unpack-fold is-button', on: { click: function () { u.openIn = !u.openIn; drawRows(); } } }, [t('inWord', 'In') + ' · ' + g.in.length + ' ' + (u.openIn ? '▾' : '▸')]));
+				if (u.openIn) {
+					host.appendChild(el('div', { class: 'fh-fd-list' }, g.in.map(function (line) { return row(line, canBag ? function () { openBag(line, null); } : null); })));
+				}
+				host.appendChild(el('button', { type: 'button', class: 'fh-fd-unpack-fold is-button', on: { click: function () { u.openNone = !u.openNone; drawRows(); } } }, [t('didNotCome', 'Did not come') + ' · ' + g.none.length + ' ' + (u.openNone ? '▾' : '▸')]));
+				if (u.openNone) {
+					host.appendChild(el('div', { class: 'fh-fd-list' }, g.none.map(function (line) {
+						return row(line, null, line.notOrdered ? null : el('span', { class: 'fh-fd-unpack-line__act' }, [wetButton(t('cameAfterAll', 'It came after all'), 'fh-fd-btn--quiet', function (e) { e.stopPropagation(); write({ act: 'came_after_all', order_id: u.orderId, line_id: line.id }); })]));
+					})));
+				}
+			}
+			drawRows();
+			kit.bar(canBag ? [
+				wetButton(t('notOnOrder', 'Not on this order…'), '', function () { openNew(''); }),
+				wetButton(t('restNotCame', 'Done — the rest did not come'), 'fh-fd-btn--quiet', confirmRest, !c.waiting)
+			] : [wetButton(t('allTanks', 'All tanks'), 'fh-fd-btn--quiet', function () { root.location.href = cfg.baseUrl; })]);
+		}
+
+		function confirmRest() {
+			var g = listGroups(u.screen.lines, '').waiting.filter(function (l) { return !l.short && l.state === 'waiting'; });
+			if (!g.length) {
+				return;
+			}
+			var names = g.map(function (l) { return 'Line ' + l.no + ' ' + l.name; }).join(', ');
+			if (root.confirm('These did not come: ' + names + '. Mark them so?')) {
+				write({ act: 'rest_not_came', order_id: u.orderId });
+			}
+		}
+
+		/* One write for the Unpack screens: the list again from the answer, the status line says what went in. */
+		function write(fields, onError) {
+			if (state.sending) {
+				return;
+			}
+			state.sending = true;
+			kit.busy(true);
+			kit.post('fishotel_cleanroom_act', fields).then(function (data) {
+				take(data.unpack);
+				if (fields.line_id) {
+					u.lastLine = parseInt(fields.line_id, 10) || 0;
+				}
+				u.draft = null;
+				u.ask = null;
+				u.lastSaid = data.message || '';
+				kit.go('unpack');
+				kit.say(data.message || t('saved', 'Saved'), data.undo && data.undo.eventIds && data.undo.eventIds.length ? data.undo.eventIds : null, false, null, data.undo && data.undo.label);
+			}).catch(function (err) {
+				if (onError && err && err.data) {
+					onError(err);
+				}
+				kit.sayFailed(err); // No connection: the bag stays on the screen, its key with it.
+			}).then(function () {
+				state.sending = false;
+				kit.busy(false);
+			});
+		}
+
+		/* After an Undo: the list again, and what the line has now. */
+		function afterUndo(message) {
+			kit.post('fishotel_cleanroom_unpack', { op: 'screen', order_id: u.orderId }).then(function (data) {
+				take(data.unpack);
+				var line = lineById(u.lastLine);
+				u.lastSaid = (message || t('undone', 'Undone')) + (line ? '. Line ' + line.no + ' ' + line.name + ': ' + line.in + ' of ' + Math.max(line.in, line.expected) + ' in.' : '');
+				kit.go(needsWhen() ? 'unpackWhen' : 'unpack'); // Every bag taken back and no answer held here: the once-per-order question again.
+
+				kit.say(u.lastSaid, null);
+			}).catch(kit.sayFailed);
+		}
+
+		/* The bag sheet for a line (touch), or with a draft (voice). */
+		function openBag(line, draft, remember) {
+			u.line = line;
+			u.ask = null;
+			u.remember = remember || null;
+			u.draft = draft || {
+				lineId: line ? line.id : 0,
+				species: '',
+				qty: 1,
+				dead: 0,
+				inches: null,
+				size: null,
+				parts: line && (line.tank || line.suggest) ? [{ tank: line.tank || line.suggest, qty: 1 }] : [],
+				tankAuto: false,
+				unknownTanks: [],
+				notSpa: [],
+				heard: ''
+			};
+			u.draft.key = u.draft.key || bagKey(); // Kept across a retry: a bag sent twice is written once.
+			u.showEdit = !draft;
+			u.flags = null;
+			kit.go('bag');
+		}
+
+		function openNew(name) {
+			openBag(null, { lineId: 0, species: name, qty: 1, dead: 0, inches: null, size: null, parts: [], tankAuto: false, unknownTanks: [], notSpa: [], heard: '' });
+			u.showEdit = true;
+			kit.render();
+		}
+
+		/* Keep the parts' live fish adding up: the first tank takes what the others do not. */
+		function balance(d) {
+			var alive = Math.max(0, (parseInt(d.qty, 10) || 0) - (parseInt(d.dead, 10) || 0));
+			var rest = 0;
+			for (var i = 1; i < d.parts.length; i++) {
+				rest += parseInt(d.parts[i].qty, 10) || 0;
+			}
+			if (d.parts.length) {
+				d.parts[0].qty = Math.max(0, alive - rest);
+			}
+		}
+
+		function stepper(label, value, min, max, onChange) {
+			var input = el('input', { class: 'fh-fd-input', type: 'number', inputmode: 'numeric', min: min, max: max, value: value });
+			input.addEventListener('change', function () { onChange(Math.max(min, Math.min(max, parseInt(input.value, 10) || min))); });
+			return el('div', { class: 'fh-fd-field' }, [
+				el('label', { class: 'fh-fd-label', text: label }),
+				el('div', { class: 'fh-fd-stepper' }, [
+					wetButton('−', '', function () { onChange(Math.max(min, value - 1)); }),
+					input,
+					wetButton('+', '', function () { onChange(Math.min(max, value + 1)); })
+				])
+			]);
+		}
+
+		function renderBag(app) {
+			var d = u.draft;
+			var line = u.line;
+			if (!d.parts.length && d.qty > d.dead) {
+				d.parts.push({ tank: 0, qty: d.qty - d.dead }); // Live fish need a tank: one row to pick it in.
+			}
+			var sizes = state.screen.sizes || [];
+			var rb = bagReadback(d, line, ctx());
+			app.appendChild(kit.header(rb.head, line ? ['the order says: ' + [line.sci, line.written, line.code ? 'code ' + line.code : '', line.notOrdered ? 'not ordered' : line.ordered + ' ordered'].filter(Boolean).join(' · ')] : null));
+
+			// The read-back: big letters, what Yes will write.
+			var card = el('div', { class: 'fh-fd-readback' + (rb.error ? ' has-error' : '') }, rb.lines.map(function (l, i) {
+				return el('p', { class: 'fh-fd-readback__line' + (i === 0 ? ' is-main' : '') + (l.warn ? ' is-warn' : ''), text: l.text });
+			}));
+			if (rb.error) {
+				card.appendChild(el('p', { class: 'fh-fd-readback__error', text: rb.error }));
+			}
+			if (rb.fix) {
+				card.appendChild(wetButton('The bag held ' + rb.fix.qty + ' (' + d.dead + ' dead, ' + (rb.fix.qty - d.dead) + ' alive)', 'fh-fd-btn--quiet', function () { d.qty = rb.fix.qty; kit.render(); }));
+			}
+			if (d.size && (d.size.options || []).length > 1 || (d.size && d.size.ask)) {
+				var opts = d.size.options && d.size.options.length ? d.size.options : sizes;
+				card.appendChild(el('div', { class: 'fh-fd-chips fh-fd-chips--wet' }, opts.map(function (o) {
+					return el('button', { type: 'button', class: 'fh-fd-chip' + (o.slug === d.size.slug ? ' is-on' : ''), text: o.label + (o.slug === d.size.slug ? '' : ' instead'), on: { click: function () { d.size = { slug: o.slug, label: o.label, options: d.size.options, ask: false }; kit.render(); } } });
+				}).concat([el('button', { type: 'button', class: 'fh-fd-chip fh-fd-chip--ghost', text: t('notMeasured', 'Not measured'), on: { click: function () { d.size = null; d.inches = null; kit.render(); } } })])));
+			}
+			app.appendChild(card);
+
+			if (u.remember && line && u.remember.lineId === line.id) {
+				var learn = u.remember;
+				app.appendChild(el('div', { class: 'fh-fd-unpack-remember' }, [wetButton(rememberText(learn.alias, learn.name, kit.i18n), 'fh-fd-btn--quiet', function () {
+					u.remember = null;
+					kit.post('fishotel_cleanroom_act', { act: 'alias', alias: learn.alias, species: learn.name, product_id: 0, via: 'voice' }).then(function () {
+						kit.say(kit.fmt(t('remembered', 'Remembered: "%1$s" is %2$s.'), learn.alias, learn.name));
+					}).catch(function (err) { kit.sayFailed(err); });
+					kit.render();
+				})]));
+			}
+
+			if (u.ask) {
+				app.appendChild(el('div', { class: 'fh-fd-unpack-ask' }, [
+					el('p', { class: 'fh-fd-warn', text: u.ask.text }),
+					el('div', { class: 'fh-fd-row' }, [
+						wetButton(u.ask.kind === 'changed' ? t('anotherBag', 'Yes, another bag') : t('differentFish', 'These are different fish — put them in'), 'fh-fd-btn--primary', function () { yes(u.ask.kind === 'changed' ? { another: true } : { different: true }); }),
+						wetButton(t('no', 'No'), 'fh-fd-btn--quiet', function () { u.ask = null; kit.go('unpack'); })
+					])
+				]));
+			}
+
+			// Change: the bag by touch.
+			var edit = el('div', { class: 'fh-fd-screen fh-fd-bag-edit' + (u.showEdit ? '' : ' is-folded') });
+			if (!u.showEdit) {
+				edit.appendChild(wetButton(t('change', 'Change'), 'fh-fd-btn--quiet', function () { u.showEdit = true; kit.render(); }));
+			} else {
+				if (!line) {
+					edit.appendChild(el('div', { class: 'fh-fd-field' }, [
+						el('label', { class: 'fh-fd-label', text: 'Which fish?' }),
+						el('input', { class: 'fh-fd-input', type: 'text', value: d.species, on: { change: function (e) { d.species = e.target.value; kit.render(); } } })
+					]));
+				}
+				edit.appendChild(stepper(t('howManyBag', 'How many in the bag'), d.qty, 1, 999, function (v) { d.qty = v; d.dead = Math.min(d.dead, v); balance(d); kit.render(); }));
+				var inchChips = [1, 2, 3, 4, 5, 6, 7, 8].map(function (n) {
+					var on = d.inches !== null && Math.floor(d.inches) === n;
+					return el('button', { type: 'button', class: 'fh-fd-chip' + (on ? ' is-on' : ''), text: String(n), on: { click: function () { d.inches = n; d.size = keepLineSize(sizeFor(n, sizes), line); kit.render(); } } });
+				});
+				inchChips.push(el('button', { type: 'button', class: 'fh-fd-chip', text: '+½', disabled: d.inches === null, on: { click: function () { d.inches = Math.floor(d.inches) + 0.5; d.size = keepLineSize(sizeFor(d.inches, sizes), line); kit.render(); } } }));
+				inchChips.push(el('button', { type: 'button', class: 'fh-fd-chip fh-fd-chip--ghost' + (d.inches === null ? ' is-on' : ''), text: t('notMeasured', 'Not measured'), on: { click: function () { d.inches = null; d.size = null; kit.render(); } } }));
+				edit.appendChild(el('div', { class: 'fh-fd-field' }, [
+					el('label', { class: 'fh-fd-label', text: t('sizeInches', 'Size (inches)') + (d.size && d.size.label ? ' → ' + d.size.label : '') }),
+					el('div', { class: 'fh-fd-chips fh-fd-chips--wet' }, inchChips),
+					el('div', { class: 'fh-fd-chips fh-fd-chips--small fh-fd-chips--wet' }, sizes.map(function (s) {
+						return el('button', { type: 'button', class: 'fh-fd-chip fh-fd-chip--ghost' + (d.size && d.size.slug === s.slug && d.inches === null ? ' is-on' : ''), text: s.label, on: { click: function () { d.inches = null; d.size = { slug: s.slug, label: s.label, options: [], ask: false }; kit.render(); } } });
+					}))
+				]));
+				edit.appendChild(stepper(t('deadOnArrival', 'Dead on arrival'), d.dead, 0, d.qty, function (v) { d.dead = v; balance(d); kit.render(); }));
+				var tanks = ctx().tanks;
+				d.parts.forEach(function (p, i) {
+					edit.appendChild(el('div', { class: 'fh-fd-field' }, [
+						el('label', { class: 'fh-fd-label', text: i === 0 ? t('tankWord', 'Tank') : (p.qty + ' → ' + t('tankWord', 'Tank')) }),
+						i > 0 ? el('div', { class: 'fh-fd-stepper fh-fd-stepper--x' }, [
+							wetButton('−', '', function () { p.qty = Math.max(1, p.qty - 1); balance(d); kit.render(); }),
+							el('span', { class: 'fh-fd-stepper__n', text: String(p.qty) }),
+							wetButton('+', '', function () { p.qty = p.qty + 1; balance(d); kit.render(); }),
+							wetButton('✕', 'fh-fd-btn--quiet', function () { d.parts.splice(i, 1); balance(d); kit.render(); })
+						]) : null,
+						el('div', { class: 'fh-fd-chips fh-fd-chips--wet' }, tanks.map(function (tk) {
+							return el('button', { type: 'button', class: 'fh-fd-chip fh-fd-chip--tank' + (p.tank === tk.number ? ' is-on' : ''), text: tk.number + (tk.empty ? ' · empty' : ' · ' + tk.count), on: { click: function () { p.tank = tk.number; d.tankAuto = false; d.unknownTanks = []; d.notSpa = []; kit.render(); } } });
+						}))
+					]));
+				});
+				if (d.parts.length < (ctx().order.maxTanks || 6) && d.qty - d.dead > d.parts.length) {
+					edit.appendChild(wetButton(t('anotherTank', '+ Another tank'), 'fh-fd-btn--quiet', function () { d.parts.push({ tank: 0, qty: 1 }); balance(d); kit.render(); }));
+				}
+				if (line && line.state === 'waiting' && !line.groupId) {
+					edit.appendChild(wetButton(t('didNotCome', 'Did not come'), 'fh-fd-btn--quiet fh-fd-unpack-notcame', function () { u.notCame = line; kit.go('bagNotCame'); }));
+				}
+			}
+			app.appendChild(edit);
+
+			kit.bar([
+				el('button', { type: 'button', class: 'fh-fd-btn fh-fd-btn--yes', text: t('yesPutIn', 'Yes, put it in'), disabled: !!rb.error || state.sending, on: { click: function () { yes({}); } } }),
+				wetButton(t('notThisFish', 'Not this fish'), 'fh-fd-btn--quiet', function () { u.draft = null; kit.go('unpack'); }),
+				d.heard ? wetButton(againText(), 'fh-fd-btn--quiet', startVoice) : null
+			]);
+		}
+
+		function yes(extra) {
+			var d = u.draft;
+			var line = u.line;
+			var o = u.screen.order;
+			var fields = bagFields(d, line, { orderId: u.orderId, when: o.nothingIn ? u.when : null, another: extra.another || (u.flags && u.flags.another), different: extra.different || (u.flags && u.flags.different) });
+			u.flags = { another: !!fields.another, different: !!fields.different };
+			write(fields, function (err) {
+				if (err.data && err.data.ask) {
+					u.ask = { kind: err.data.ask, text: err.message };
+					kit.render();
+				}
+			});
+		}
+
+		/* Did not come: its own read-back and Yes. */
+		function renderNotCame(app) {
+			var line = u.notCame;
+			app.appendChild(kit.header('Line ' + line.no + ' · ' + line.name, null));
+			app.appendChild(el('div', { class: 'fh-fd-readback' }, [el('p', { class: 'fh-fd-readback__line is-main', text: 'Did not come — ' + (line.ordered ? line.ordered + ' ordered, none in.' : 'none in.') })]));
+			kit.bar([
+				el('button', { type: 'button', class: 'fh-fd-btn fh-fd-btn--yes', text: 'Yes, it did not come', on: { click: function () { write({ act: 'not_came', order_id: u.orderId, line_id: line.id }); } } }),
+				wetButton(t('back', 'Back'), 'fh-fd-btn--quiet', function () { kit.go('unpack'); })
+			]);
+		}
+
+		/* "Say it again", or "Type it again" on a phone with no recogniser. */
+		function againText() {
+			return voiceApi() ? t('sayAgain', 'Say it again') : t('typeAgain', 'Type it again');
+		}
+
+		/* Say a bag: the browser's recogniser, three alternatives, never a countdown, never a spoken "yes". */
+		function startVoice() {
+			var SR = voiceApi();
+			u.voice = { listening: false, typed: !SR };
+			if (!SR) {
+				kit.go('bagVoice');
+				return;
+			}
+			var rec;
+			try {
+				rec = new SR();
+			} catch (e) {
+				u.voice = { typed: true };
+				kit.go('bagVoice');
+				return;
+			}
+			rec.lang = 'en-US';
+			rec.interimResults = false;
+			rec.maxAlternatives = 3;
+			rec.continuous = false;
+			u.voice = { listening: true, rec: rec };
+			kit.go('bagVoice');
+			rec.onresult = function (e) {
+				var texts = [];
+				var r = e.results && e.results[0] ? e.results[0] : null;
+				for (var i = 0; r && i < r.length && i < 3; i++) {
+					if (r[i] && r[i].transcript) {
+						texts.push(r[i].transcript);
+					}
+				}
+				u.voice = { heard: texts[0] || '' };
+				read(texts);
+			};
+			rec.onerror = function (e) {
+				u.voice = { error: e && e.error ? e.error : 'no-speech' };
+				kit.render();
+				kit.say(speechText(u.voice.error, kit.i18n), null, true);
+			};
+			rec.onend = function () {
+				if (u.voice && u.voice.listening) {
+					u.voice = { error: 'no-speech' };
+					kit.render();
+				}
+			};
+			try {
+				rec.start();
+			} catch (e) {
+				u.voice = { typed: true };
+				kit.render();
+			}
+		}
+
+		/* What was heard (or typed) → the server reads it against this order's lines → the read-back. */
+		function read(texts) {
+			texts = (texts || []).filter(function (x) { return String(x).trim(); });
+			if (!texts.length) {
+				return;
+			}
+			u.voice = { heard: texts[0], parsing: true };
+			kit.render();
+			kit.post('fishotel_cleanroom_unpack', { op: 'parse', order_id: u.orderId, texts: texts }).then(function (data) {
+				take(data.unpack);
+				var r = data.read || {};
+				u.voice = null;
+				if (r.intent === 'multi') {
+					u.voice = { heard: r.heard };
+					kit.go('bagVoice');
+					kit.say(t('oneBagAtATime', 'One bag at a time: say one fish, then the next.'), null, true);
+					return;
+				}
+				if (r.intent === 'empty') {
+					u.voice = { error: 'no-speech' };
+					kit.go('bagVoice');
+					return;
+				}
+				var line = r.line_id ? lineById(r.line_id) : null;
+				if (r.intent === 'not_came' && line) {
+					u.notCame = line;
+					kit.go('bagNotCame');
+					return;
+				}
+				if (!line) {
+					u.which = r;
+					kit.go('bagWhich');
+					return;
+				}
+				openBag(line, bagDraft(r, line));
+			}).catch(function (err) {
+				u.voice = { heard: texts[0] };
+				kit.go('bagVoice');
+				kit.sayFailed(err);
+			});
+		}
+
+		function renderVoice(app) {
+			var v = u.voice || {};
+			app.appendChild(kit.header(voiceApi() ? t('sayBag', 'Say a bag') : t('typeBag', 'Type a bag'), [u.screen.order.ref]));
+			var box = el('div', { class: 'fh-fd-voice' });
+			if (v.listening) {
+				box.appendChild(el('div', { class: 'fh-fd-pulse' }));
+				box.appendChild(el('p', { class: 'fh-fd-voice__state', text: t('listening', 'Listening…') }));
+			} else if (v.parsing) {
+				box.appendChild(el('p', { class: 'fh-fd-voice__state', text: '…' }));
+				box.appendChild(el('p', { class: 'fh-fd-voice__heard', text: t('heard', 'Heard') + ': ' + v.heard }));
+			} else {
+				if (v.error) {
+					box.appendChild(el('p', { class: 'fh-fd-warn', text: speechText(v.error, kit.i18n) }));
+				}
+				box.appendChild(el('p', { class: 'fh-fd-muted', text: voiceApi() ? t('sayLike', 'Say it like: "Check in a 6 inch Blonde naso into Tank 511"') : t('typeLike', 'Type it like: "Check in a 6 inch Blonde naso into Tank 511"') }));
+				var input = el('input', { class: 'fh-fd-input fh-fd-input--bag', type: 'text', id: 'fh-fd-bag-text', placeholder: t('typeBag', 'Type a bag'), autocomplete: 'off', value: v.heard || '' });
+				input.addEventListener('keydown', function (e) {
+					if (e.key === 'Enter' && input.value.trim()) {
+						e.preventDefault();
+						read([input.value.trim()]);
+					}
+				});
+				box.appendChild(el('div', { class: 'fh-fd-row fh-fd-row--bag' }, [input, wetButton(t('go', 'Go'), 'fh-fd-btn--primary', function () { if (input.value.trim()) { read([input.value.trim()]); } })]));
+				if (v.typed) {
+					root.setTimeout(function () { input.focus(); }, 50);
+				}
+			}
+			app.appendChild(box);
+			kit.bar([
+				wetButton(t('cancel', 'Cancel'), 'fh-fd-btn--quiet', function () { stopVoice(); kit.go('unpack'); }),
+				!v.listening && voiceApi() ? wetButton(t('sayAgain', 'Say it again'), 'fh-fd-btn--mic', startVoice) : null
+			]);
+		}
+
+		function stopVoice() {
+			if (u.voice && u.voice.rec) {
+				try {
+					u.voice.rec.abort();
+				} catch (e) { /* stopped already */ }
+			}
+			u.voice = null;
+		}
+
+		/* Which fish? — a weak or close match, or a fish not on the order. */
+		function renderWhich(app) {
+			var r = u.which || {};
+			var spoken = String(r.words || '');
+			app.appendChild(kit.header(t('whichFish', 'Which fish?'), [r.heard ? 'You said: "' + r.heard + '"' : '']));
+			if (r.not_on_order) {
+				app.appendChild(el('p', { class: 'fh-fd-warn fh-fd-readback__line is-main', text: r.not_on_order + ' is not on fish order ' + u.screen.order.ref + '.' }));
+			}
+			var rows = (r.candidates || []).map(function (c) { return lineById(c.line_id); }).filter(Boolean);
+			app.appendChild(el('div', { class: 'fh-fd-list' }, rows.map(function (line) {
+				return el('button', { type: 'button', class: 'fh-fd-unpack-line', on: { click: function () { pick(line); } } }, [
+					el('span', { class: 'fh-fd-unpack-line__no', text: String(line.no) }),
+					el('span', { class: 'fh-fd-unpack-line__text', text: lineText(line) }),
+					el('span', { class: 'fh-fd-unpack-line__go', text: '›' })
+				]);
+			})));
+			var all = el('details', { class: 'fh-fd-unpack-all' }, [el('summary', { text: r.not_on_order ? t('oneOfLines', 'It is one of the lines…') : 'Another line…' })].concat(u.screen.lines.map(function (line) {
+				return el('button', { type: 'button', class: 'fh-fd-unpack-line', on: { click: function () { pick(line); } } }, [el('span', { class: 'fh-fd-unpack-line__no', text: String(line.no) }), el('span', { class: 'fh-fd-unpack-line__text', text: lineText(line) })]);
+			})));
+			app.appendChild(all);
+			function pick(line) {
+				// A line picked by hand after a miss: the bag sheet offers "Remember …" as its own tap (nothing learned without it).
+				openBag(line, bagDraft(r, line), spoken && line ? { alias: spoken, lineId: line.id, name: line.name } : null);
+			}
+			kit.bar([
+				// Only a fish name heard that matches no line can be added (never a mumble, never a fish on the order).
+				r.not_on_order ? wetButton(t('addToOrder', 'Add it to this order'), 'fh-fd-btn--primary', function () { var dr = bagDraft(r, null); dr.species = r.not_on_order; openBag(null, dr); u.showEdit = true; kit.render(); }) : null,
+				wetButton(againText(), 'fh-fd-btn--quiet', startVoice),
+				wetButton(t('back', 'Back'), 'fh-fd-btn--quiet', function () { kit.go('unpack'); })
+			]);
+		}
+
+		return {
+			isView: isView,
+			start: start,
+			open: open,
+			afterUndo: afterUndo,
+			/* A sentence read on the tank screen, handed over: "Unpack order 2026-14 instead". */
+			readText: function (param, text) {
+				start(param, function () { read([text]); });
+			},
+			render: function (app) {
+				switch (state.view) {
+					case 'unpackOrders': renderOrders(app); break;
+					case 'unpackWhen': renderWhen(app); break;
+					case 'bag': renderBag(app); break;
+					case 'bagVoice': renderVoice(app); break;
+					case 'bagWhich': renderWhich(app); break;
+					case 'bagNotCame': renderNotCame(app); break;
+					default: renderList(app);
+				}
+			}
+		};
+	};
+
+	root.fhUnpack = api;
+
+	if (typeof module !== 'undefined' && module.exports) {
+		module.exports = api;
+	}
+}(typeof window !== 'undefined' ? window : this));

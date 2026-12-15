@@ -240,8 +240,13 @@ class Past_Due {
 			return array();
 		}
 		$days = max( 1, null === $days ? Public_Facts::days() : (int) $days );
-		$full = Public_Facts::add_days( $checkin, $days );
-		if ( strcmp( $set, $full ) < 0 ) {
+		$from = Public_Facts::full_base( $stay, $checkin ); // QT start when QT started later (decision 1).
+		$full = Public_Facts::add_days( $from, $days );
+		if ( strcmp( $set, $full ) < 0 && $from !== $checkin ) {
+			/* translators: 1: the Ready to ship day (12-02-26), 2: days (28) */
+			$text = sprintf( __( 'Ready to ship %1$s is earlier than %2$d days after QT started (your choice)', 'fishotel-misc-plugin' ), \FisHotel\Misc\Dates::us( $set ), $days );
+			$short = __( 'early (your choice)', 'fishotel-misc-plugin' );
+		} elseif ( strcmp( $set, $full ) < 0 ) {
 			/* translators: 1: the Ready to ship day (12-02-26), 2: days (28) */
 			$text = sprintf( __( 'Ready to ship %1$s is earlier than %2$d days after Received (your choice)', 'fishotel-misc-plugin' ), \FisHotel\Misc\Dates::us( $set ), $days );
 			$short = __( 'early (your choice)', 'fishotel-misc-plugin' );

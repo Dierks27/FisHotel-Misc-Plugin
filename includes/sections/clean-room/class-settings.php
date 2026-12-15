@@ -398,6 +398,8 @@ class Settings {
 		return array(
 			'sale_ready_days' => (int) ( $settings['sale_ready_days'] ?? self::DEFAULTS['sale_ready_days'] ),
 			'tz'              => Clean_Room::timezone(),
+			// "qt_start:" notes typed by hand before 0.46.36 stay plain notes (Store::QT_START_FENCE_OPTION).
+			'qt_start_fence'  => function_exists( 'get_option' ) ? (int) get_option( Store::QT_START_FENCE_OPTION, 0 ) : 0,
 		);
 	}
 

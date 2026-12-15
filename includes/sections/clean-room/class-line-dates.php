@@ -188,7 +188,7 @@ class Line_Dates {
 			return null;
 		}
 		$rd   = Public_Facts::is_day( $stay['sale_ready_date'] ?? null ) ? (string) $stay['sale_ready_date'] : '';
-		$full = Public_Facts::add_days( $checkin, $days );
+		$full = Public_Facts::add_days( Public_Facts::full_base( $stay, $checkin ), $days ); // From QT start when later (decision 1).
 
 		$cleared = Public_Facts::is_day( $stay['cleared_date'] ?? null ) ? (string) $stay['cleared_date'] : '';
 		$left    = ! empty( $ctx['left'] );
@@ -229,6 +229,8 @@ class Line_Dates {
 				'checkin_date'    => $checkin,
 				'cleared_date'    => $cleared,
 				'sale_ready_date' => '' !== $rd ? $rd : null,
+				'qt_start_date'   => $stay['qt_start_date'] ?? null,
+				'qt_start_late'   => ! empty( $stay['qt_start_late'] ),
 				'clean'           => ! empty( $ctx['clean'] ),
 				'stayed'          => ! empty( $ctx['stayed'] ),
 				'relaid'          => ! empty( $ctx['relaid'] ),

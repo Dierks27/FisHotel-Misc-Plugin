@@ -755,23 +755,50 @@ class Orders {
 	 * @param int    $default_per_box Fish per box when nothing says.
 	 * @param array  $opts            skip_line_ids: lines NOT to check in this time (their fish look like
 	 *                                groups already in tanks — Tie::looks_here()); they are listed in 'held'.
-	 * @return array{created: array[], skipped: int, errors: string[], date: string, held: int[]} created: line_id,
-	 *               stay_id, species, qty, doa, tank, tank_id, event_id, splits (Splits::apply()['made']).
+	 *                                qt_start (Y-m-d, 0.46.36): QT starts later than the Received day — each
+	 *                                new group gets the note "qt_start:<day>" after its arrival and DOA loss
+	 *                                and before its split moves. Checked first (Qt_Start::checkin_day()):
+	 *                                refused (before Received, more than 14 days after it, Systems still
+	 *                                updating) → nothing at all is written and the reason is in 'errors'.
+	 *                                The Received day itself, or '', means QT starts on Received (no note).
+	 *                                Unpack on the phone (0.46.36) — one bag is this check-in for one line:
+	 *                                only_line_ids (int[]): only these lines are looked at (the others are
+	 *                                neither checked in nor counted as skipped); parts (line id → [{qty,
+	 *                                tank_id}, …]): the bag's tanks, in place of the line's planned split (the
+	 *                                first part is the first tank; the split memory is not taught by a bag);
+	 *                                status (bool, default true): false = the order is not turned
+	 *                                "received" (its Received day is still filled when empty); arrival_note
+	 *                                (string): the arrival's note ("bag:<key>"); expected (bool): the lines
+	 *                                still waiting are costed at their typed received count, else their
+	 *                                ordered count, so an early bag does not carry the whole box's freight.
+	 *                                Without these options the result and every write are exactly as before.
+	 * @return array{created: array[], skipped: int, errors: string[], date: string, held: int[], qt_start: string}
+	 *               created: line_id, stay_id, species, qty, doa, tank, tank_id, event_id, splits
+	 *               (Splits::apply()['made']), qt_event_id (only when a QT start note was written),
+	 *               doa_event_id (only when a DOA loss was written);
+	 *               qt_start: the QT start written ('' = none).
 	 */
 	public static function check_in( $store, array $order, $today, array $settings, array $base, $default_per_box = Costing::DEFAULT_PER_BOX, array $opts = array() ) {
 		$result = array(
 			'created' => array(),
 			'skipped' => 0,
 			'errors'  => array(),
-			'date'    => '',
-			'held'    => array(),
+			'date'     => '',
+			'held'     => array(),
+			'qt_start' => '',
 		);
 		$hold   = array_map( 'intval', (array) ( $opts['skip_line_ids'] ?? array() ) );
+		// Unpack on the phone (0.46.36): one line, its bag's tanks, the order's status left alone.
+		$only   = isset( $opts['only_line_ids'] ) && is_array( $opts['only_line_ids'] ) ? array_map( 'intval', $opts['only_line_ids'] ) : null;
+		$posted = isset( $opts['parts'] ) && is_array( $opts['parts'] ) ? $opts['parts'] : array();
+		$note   = isset( $opts['arrival_note'] ) && is_scalar( $opts['arrival_note'] ) ? (string) $opts['arrival_note'] : '';
 
 		$stay_ids = array();
-		foreach ( (array) ( $order['lines'] ?? array() ) as $line ) {
+		foreach ( (array) ( $order['lines'] ?? array() ) as $index => $line ) {
 			if ( ! empty( $line['stay_id'] ) ) {
 				$stay_ids[] = (int) $line['stay_id'];
+			} elseif ( ! empty( $opts['expected'] ) && ( null === $only || ! in_array( (int) $line['id'], $only, true ) ) && ( ! isset( $line['qty_received'] ) || null === $line['qty_received'] ) ) {
+				$order['lines'][ $index ]['qty_received'] = (int) ( $line['qty_ordered'] ?? 0 ); // Still in its bags: costed as ordered.
 			}
 		}
 		$order = self::resolve( $order, self::figures_for( $store, $stay_ids ), $default_per_box );
@@ -781,6 +808,24 @@ class Orders {
 			$date = (string) $today; // A check-in cannot be in the future.
 		}
 		$result['date'] = $date;
+
+		// Start QT late (0.46.36): checked against the Received day this check-in uses, before anything is written.
+		$qt_day = isset( $opts['qt_start'] ) && is_scalar( $opts['qt_start'] ) && '' !== trim( (string) $opts['qt_start'] ) ? Qt_Start::checkin_day( $opts['qt_start'], $date, $today ) : array(
+			'day'   => '',
+			'error' => '',
+		);
+		if ( '' !== $qt_day['error'] ) {
+			$result['errors'][] = $qt_day['error'];
+			return $result;
+		}
+		if ( '' !== $qt_day['day'] && ! Qt_Start::ready() ) {
+			$result['errors'][] = Qt_Start::updating_text();
+			return $result;
+		}
+		$result['qt_start'] = $qt_day['day'];
+		if ( '' !== $qt_day['day'] ) {
+			$result['today'] = (string) $today; // For the words: "QT starts …" or "QT started …".
+		}
 
 		$spa      = self::spa_tanks( $store );
 		$occupied = array();
@@ -794,12 +839,16 @@ class Orders {
 		$base   = array_merge( $base, array( 'source' => $source ) );
 		// The splits planned on the order page (the workbook import has none).
 		$plans = 'order' === $source ? Splits::plans( array_column( $order['lines'], 'id' ) ) : array();
+		$saved = $plans; // The plans stored for the lines: forgotten once a line is a group, whatever placed it.
+		foreach ( $posted as $line_id => $parts ) {
+			$plans[ (int) $line_id ] = is_array( $parts ) ? array_values( $parts ) : array(); // A bag's tanks are its plan.
+		}
 
 		// The tanks this check-in has already promised — every tank of every split plan, and the tank
 		// typed on a line — are taken before the first line looks for an empty one: a line left on
 		// "auto" never lands in a tank a later line was planned into while empty tanks stand beside it.
 		foreach ( $order['lines'] as $line ) {
-			if ( ! empty( $line['stay_id'] ) || (int) ( $line['qty_received'] ?? 0 ) < 1 || in_array( (int) $line['id'], $hold, true ) ) {
+			if ( ! empty( $line['stay_id'] ) || (int) ( $line['qty_received'] ?? 0 ) < 1 || in_array( (int) $line['id'], $hold, true ) || ( null !== $only && ! in_array( (int) $line['id'], $only, true ) ) ) {
 				continue;
 			}
 			$parts = isset( $plans[ (int) $line['id'] ] ) && is_array( $plans[ (int) $line['id'] ] ) ? $plans[ (int) $line['id'] ] : array();
@@ -815,6 +864,9 @@ class Orders {
 
 		$taught = array(); // The fish this check-in has split (Splits::species_keys()).
 		foreach ( $order['lines'] as $line ) {
+			if ( null !== $only && ! in_array( (int) $line['id'], $only, true ) ) {
+				continue; // Unpack: not this bag's line.
+			}
 			if ( ! empty( $line['stay_id'] ) ) {
 				$result['skipped']++;
 				continue;
@@ -873,7 +925,7 @@ class Orders {
 						'qty'        => $qty,
 						'to_tank_id' => (int) $tank['id'],
 						'event_at'   => $event_at,
-					)
+					) + ( '' !== $note ? array( 'note' => $note ) : array() )
 				),
 				$today,
 				$settings
@@ -884,8 +936,9 @@ class Orders {
 				continue;
 			}
 
-			$doa   = (int) ( $line['qty_doa'] ?? 0 );
-			$stock = '';
+			$doa       = (int) ( $line['qty_doa'] ?? 0 );
+			$stock     = '';
+			$doa_event = 0;
 			if ( $doa > 0 ) {
 				// Fish dead on arrival are a loss: with "a loss lowers the shop's stock" on, the same rule as any
 				// loss (fish listed ahead from the supplier's list come off the shop). The check-in button only —
@@ -905,9 +958,28 @@ class Orders {
 					$today,
 					$settings
 				);
+				$doa_event = is_array( $lost ) ? (int) $lost['event_id'] : 0;
 				if ( $snap && is_array( $lost ) ) {
 					$stock = implode( ' · ', Loss_Stock::after_loss( $store, $settings, $snap, $lost, min( $doa, $qty ), (int) ( $base['actor_id'] ?? 0 ), $today )['parts'] );
 				}
+			}
+
+			// QT starts later than the fish arrived: the group's QT start, before its split moves (the sisters carry it).
+			$qt_event = 0;
+			if ( '' !== $qt_day['day'] && $qty > $doa ) {
+				$noted = $store->record_event(
+					$stay_id,
+					array_merge(
+						$base,
+						array(
+							'type' => 'note',
+							'note' => Replay::NOTE_QT_START . $qt_day['day'],
+						)
+					),
+					$today,
+					$settings
+				);
+				$qt_event = $noted ? (int) $noted['event_id'] : 0;
 			}
 
 			$store->set_line_stay( (int) $line['id'], $stay_id, (int) $tank['id'] );
@@ -925,7 +997,7 @@ class Orders {
 				}
 				$result['errors'] = array_merge( $result['errors'], $split['errors'] );
 			}
-			if ( 'order' === $source ) {
+			if ( 'order' === $source && ! isset( $posted[ (int) $line['id'] ] ) ) {
 				// What this fish did this time is what its next line offers: split, and whether that
 				// came out as one fish in every tank (the first tank's count may have been "the rest").
 				$ones = false;
@@ -954,19 +1026,26 @@ class Orders {
 				'tank_id'  => (int) $tank['id'],
 				'event_id' => (int) $written['event_id'],
 				'splits'   => $split['made'],
-			) + ( '' !== $stock ? array( 'stock' => $stock ) : array() );
+			) + ( '' !== $stock ? array( 'stock' => $stock ) : array() ) + ( $qt_event > 0 ? array( 'qt_event_id' => $qt_event ) : array() ) + ( $doa_event > 0 ? array( 'doa_event_id' => $doa_event ) : array() );
 		}
 
-		if ( $plans ) {
+		if ( $saved ) {
 			Splits::forget( array_column( $result['created'], 'line_id' ) ); // A plan is an intent: once the line is a stay it is done.
 		}
 
 		if ( $result['created'] ) {
-			$fields = array( 'status' => 'received' );
+			$fields = isset( $opts['status'] ) && false === $opts['status'] ? array() : array( 'status' => 'received' );
 			if ( ! Replay::is_date( $order['received_date'] ?? null ) ) {
 				$fields['received_date'] = $date;
 			}
-			$store->update_order_fields( (int) $order['id'], $fields );
+			if ( $fields ) {
+				$store->update_order_fields( (int) $order['id'], $fields );
+			}
+			if ( isset( $fields['status'] ) && $stay_ids && method_exists( $store, 'events' ) ) {
+				// Lines put in on the phone before this check-in (Unpack, 0.46.36): their groups take the
+				// landed cost of the order as it now stands, as when the last line goes in through a bag.
+				Unpack_Bag::refresh_landed( $store, (int) $order['id'], $today, $settings );
+			}
 		}
 
 		return $result;
@@ -1011,6 +1090,14 @@ class Orders {
 				/* translators: 1: lines split, 2: tank numbers */
 				$text .= ' ' . sprintf( _n( '%1$d line split on into Tank %2$s.', '%1$d lines split on into Tank %2$s.', $split_lines, 'fishotel-misc-plugin' ), $split_lines, implode( ', ', $more ) );
 			}
+		}
+		$qt_groups = 0;
+		foreach ( (array) $result['created'] as $row ) {
+			$qt_groups += ! empty( $row['qt_event_id'] ) ? 1 + count( (array) ( $row['splits'] ?? array() ) ) : 0;
+		}
+		if ( $qt_groups > 0 && '' !== (string) ( $result['qt_start'] ?? '' ) ) {
+			// Start QT late: "QT starts Mon 12-14-26 for these 6 groups."
+			$text .= ' ' . Qt_Start::checkin_sentence( (string) $result['qt_start'], $qt_groups, (string) ( $result['today'] ?? $result['qt_start'] ) );
 		}
 		if ( (int) $result['skipped'] > 0 ) {
 			/* translators: %d: lines skipped */
