@@ -466,20 +466,49 @@
 	}
 
 	/**
+	 * How many lines in but short sit under "Still to unpack" (pure).
+	 *
+	 * @param {Array} lines The screen's lines.
+	 * @return {number}
+	 */
+	function shortCount(lines) {
+		return listGroups(lines, '').waiting.filter(function (l) { return l.short; }).length;
+	}
+
+	/**
 	 * Whether the list offers "Say a bag" / "Type a bag" (pure): only while
-	 * bags can go in and a line is still waiting — nothing left to unpack,
-	 * nothing to say.
+	 * bags can go in and the list still has a line under "Still to unpack"
+	 * — a line still waiting, or a line in but short (the server counts a
+	 * short line as in, so counts.waiting alone misses it).
 	 *
 	 * @param {boolean} canBag Bags can go in (the order open, the day right).
 	 * @param {Object}  counts The list's counts (waiting = lines still to unpack).
+	 * @param {Array}   lines  The screen's lines.
 	 * @return {boolean}
 	 */
-	function offerSayBag(canBag, counts) {
-		return !!canBag && !!(counts && counts.waiting > 0);
+	function offerSayBag(canBag, counts, lines) {
+		return !!canBag && (!!(counts && counts.waiting > 0) || shortCount(lines) > 0);
+	}
+
+	/**
+	 * What the header says is left (pure): "2 to go", else "1 short" while
+	 * a line is in but short, else "nothing left to unpack".
+	 *
+	 * @param {Object} counts The list's counts.
+	 * @param {Array}  lines  The screen's lines.
+	 * @return {string}
+	 */
+	function leftText(counts, lines) {
+		if (counts && counts.waiting > 0) {
+			return counts.waiting + ' to go';
+		}
+		var n = shortCount(lines);
+		return n ? n + ' short' : 'nothing left to unpack';
 	}
 
 	var api = {
 		offerSayBag: offerSayBag,
+		leftText: leftText,
 		sizeRange: sizeRange,
 		sizeFor: sizeFor,
 		bagKey: bagKey,
@@ -707,7 +736,7 @@
 			var c = u.screen.counts;
 			var received = (u.when && u.when.received) || o.received;
 			app.appendChild(kit.header(kit.fmt(t('unpackTitle', 'Unpacking %s'), o.ref) + (o.supplier ? ' · ' + o.supplier : ''), [
-				(received ? 'Received ' + kit.usDate(received) + ' · ' : '') + c.in + ' of ' + c.total + ' lines in · ' + (c.waiting ? c.waiting + ' to go' : 'nothing left to unpack') + (u.when && u.when.qtLate && o.nothingIn ? ' · QT starts ' + kit.usDate(u.when.qtStart) : (o.qtStart ? ' · QT starts ' + kit.usDate(o.qtStart) : ''))
+				(received ? 'Received ' + kit.usDate(received) + ' · ' : '') + c.in + ' of ' + c.total + ' lines in · ' + leftText(c, u.screen.lines) + (u.when && u.when.qtLate && o.nothingIn ? ' · QT starts ' + kit.usDate(u.when.qtStart) : (o.qtStart ? ' · QT starts ' + kit.usDate(o.qtStart) : ''))
 			]));
 			if (u.lastSaid) {
 				// What the last bag did, whole: the status line at the foot holds one line only.
@@ -717,7 +746,7 @@
 				app.appendChild(el('p', { class: 'fh-fd-warn fh-fd-unpack-refusal', text: o.refusal }));
 			}
 			var canBag = !o.closed && (o.dayOk || o.nothingIn);
-			if (offerSayBag(canBag, c)) {
+			if (offerSayBag(canBag, c, u.screen.lines)) {
 				app.appendChild(el('button', { type: 'button', class: 'fh-fd-say-bag', on: { click: startVoice } }, [voiceApi() ? '🎤  ' + t('sayBag', 'Say a bag') : '⌨  ' + t('typeBag', 'Type a bag')]));
 				app.appendChild(el('p', { class: 'fh-fd-muted fh-fd-say-like', text: t('sayLike', 'Say it like: "Check in a 6 inch Blonde naso into Tank 511"') }));
 			}

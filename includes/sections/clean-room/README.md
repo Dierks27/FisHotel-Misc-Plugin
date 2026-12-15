@@ -697,8 +697,10 @@ a *Find a fish…* box (name, scientific name, the supplier's wording, the
 code), **Not on this order…** and **Done — the rest did not come** (one
 confirm listing them). **Say a bag** (**Type a bag** where the browser
 cannot listen) and its "Say it like" line show only while a line is
-still to unpack (`offerSayBag()`): with nothing left the header says
-"nothing left to unpack" and the button is gone.
+still to unpack — waiting, or in but short (`offerSayBag()`). The header
+says "2 to go", or "1 short" when only short lines are left
+(`leftText()`). With nothing left it says "nothing left to unpack" and
+the button is gone.
 
 **A bag by touch**: how many in the bag; the size in inches (chips 1 – 8,
 +½, Not measured; the standard sizes a tap below for a size by eye); dead
