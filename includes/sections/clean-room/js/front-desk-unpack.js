@@ -617,7 +617,7 @@
 			app.appendChild(el('div', { class: 'fh-fd-list' }, list.map(function (o) {
 				return el('button', { type: 'button', class: 'fh-fd-unpack-order', on: { click: function () { open(o.id, u.thenOpen); } } }, [
 					el('strong', { text: o.ref }),
-					' · ' + [o.supplier, o.origin, o.lines + ' lines', o.orderDate ? 'ordered ' + kit.usDate(o.orderDate) : ''].filter(Boolean).join(' · ')
+					' · ' + [o.supplier, o.origin, o.lines + (1 === o.lines ? ' line' : ' lines'), o.orderDate ? 'ordered ' + kit.usDate(o.orderDate) : ''].filter(Boolean).join(' · ')
 				]);
 			})));
 			kit.bar([wetButton(t('allTanks', 'All tanks'), 'fh-fd-btn--quiet', function () { root.location.href = cfg.baseUrl; })]);
@@ -640,7 +640,7 @@
 			})));
 			box.appendChild(el('div', { class: 'fh-fd-field' }, [
 				el('label', { class: 'fh-fd-label', for: 'fh-fd-unpack-day', text: t('unpackOtherDay', 'Another day…') }),
-				el('input', { id: 'fh-fd-unpack-day', class: 'fh-fd-input', type: 'date', value: w.received, min: o.yesterday, max: today, on: { change: function (e) { if (e.target.value) { w.received = e.target.value; kit.render(); } } } })
+				el('input', { id: 'fh-fd-unpack-day', class: 'fh-fd-input fh-fd-input--wet', type: 'date', value: w.received, min: o.yesterday, max: today, on: { change: function (e) { if (e.target.value) { w.received = e.target.value; kit.render(); } } } })
 			]));
 			if (!o.dayOk && o.refusal) {
 				box.appendChild(el('p', { class: 'fh-fd-warn', text: o.refusal }));
@@ -659,7 +659,7 @@
 					' ' + t('unpackQtLate', 'Start QT late')
 				]),
 				w.qtLate ? el('label', { class: 'fh-fd-label', for: 'fh-fd-unpack-qt', text: t('unpackQtOn', 'QT starts on') }) : null,
-				w.qtLate ? el('input', { id: 'fh-fd-unpack-qt', class: 'fh-fd-input', type: 'date', value: w.qtStart, min: w.received, max: max, on: { change: function (e) { w.qtStart = e.target.value; } } }) : null,
+				w.qtLate ? el('input', { id: 'fh-fd-unpack-qt', class: 'fh-fd-input fh-fd-input--wet', type: 'date', value: w.qtStart, min: w.received, max: max, on: { change: function (e) { w.qtStart = e.target.value; } } }) : null,
 				w.qtLate ? el('p', { class: 'fh-fd-muted', text: t('unpackQtHint', 'Until then the fish are fed and nothing is dosed for them. Received stays the day they came in.') }) : null
 			]));
 			app.appendChild(box);
@@ -791,7 +791,8 @@
 				take(data.unpack);
 				var line = lineById(u.lastLine);
 				u.lastSaid = (message || t('undone', 'Undone')) + (line ? '. Line ' + line.no + ' ' + line.name + ': ' + line.in + ' of ' + Math.max(line.in, line.expected) + ' in.' : '');
-				kit.go('unpack');
+				kit.go(needsWhen() ? 'unpackWhen' : 'unpack'); // Every bag taken back and no answer held here: the once-per-order question again.
+
 				kit.say(u.lastSaid, null);
 			}).catch(kit.sayFailed);
 		}

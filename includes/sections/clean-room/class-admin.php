@@ -2291,6 +2291,9 @@ class Admin {
 		if ( 'arrival' === (string) ( $event['type'] ?? '' ) && Unpack::arrival_undo_blocked( (array) ( $stay['events'] ?? array() ), (int) ( $event['id'] ?? 0 ) ) ) {
 			return __( 'Some of these fish were split on into other tanks. Undo those moves first, then the arrival.', 'fishotel-misc-plugin' );
 		}
+		if ( 'arrival' === (string) ( $event['type'] ?? '' ) && Unpack::arrival_undo_short( (array) ( $stay['events'] ?? array() ), (int) ( $event['id'] ?? 0 ), (int) ( $stay['qty_live'] ?? 0 ) ) ) {
+			return Unpack::undo_short_text();
+		}
 		return '';
 	}
 

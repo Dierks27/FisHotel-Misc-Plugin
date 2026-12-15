@@ -539,6 +539,9 @@ class Qt_Start {
 			$out['state'] = 'received';
 			/* translators: %s: date */
 			$out['text'] = '' !== $received ? sprintf( __( 'QT started on the Received day (%s).', 'fishotel-misc-plugin' ), Dates::us( $received ) ) : __( 'QT started on the Received day.', 'fishotel-misc-plugin' );
+			if ( count( $checkin ) > 1 ) {
+				$out['text'] = __( 'QT started on each group\'s Received day.', 'fishotel-misc-plugin' ); // The groups were received on different days.
+			}
 			$out['date'] = '' !== $received && strcmp( $received, (string) $today ) < 0 ? (string) $today : ( '' !== $received ? Replay::add_days( $received, 1 ) : (string) $today );
 		} elseif ( 1 === count( $by_day ) ) {
 			$day          = (string) array_keys( $by_day )[0];

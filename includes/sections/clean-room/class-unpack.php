@@ -285,6 +285,48 @@ class Unpack {
 		return $others < $split;
 	}
 
+	/**
+	 * Whether the Undo of an arrival is refused because fewer fish are in
+	 * its group than it brought (pure): some died, were sold or were moved
+	 * on since, so taking all of them back would make fish up or leave the
+	 * group's books below 0. Only for an arrival noted "bag:" or a group
+	 * with two or more arrivals — both only bags make (0.46.36); a group
+	 * with one arrival from anywhere else keeps the old answer.
+	 *
+	 * @param array[] $events     The group's events.
+	 * @param int     $arrival_id The arrival to undo.
+	 * @param int     $live       Fish in the group when this arrival would be undone.
+	 * @return bool
+	 */
+	public static function arrival_undo_short( array $events, $arrival_id, $live ) {
+		$arrival = null;
+		$count   = 0;
+		foreach ( $events as $event ) {
+			if ( 'arrival' !== (string) ( $event['type'] ?? '' ) || 0 === strpos( (string) ( $event['note'] ?? '' ), Replay::NOTE_UNDO ) || (int) ( $event['qty'] ?? 0 ) <= 0 ) {
+				continue;
+			}
+			if ( (int) ( $event['id'] ?? 0 ) === (int) $arrival_id ) {
+				$arrival = $event;
+			}
+			if ( ! Replay::is_undone( $events, (int) ( $event['id'] ?? 0 ) ) ) {
+				$count++;
+			}
+		}
+		if ( ! $arrival || ( $count < 2 && ! self::is_bag_note( (string) ( $arrival['note'] ?? '' ) ) ) ) {
+			return false;
+		}
+		return (int) $live < (int) $arrival['qty'];
+	}
+
+	/**
+	 * The words of arrival_undo_short().
+	 *
+	 * @return string
+	 */
+	public static function undo_short_text() {
+		return __( 'Some of these fish died, were sold or were moved since they came in. Undo that first, then the arrival.', 'fishotel-misc-plugin' );
+	}
+
 	/* ============================================================== */
 	/*  Lines and orders                                               */
 	/* ============================================================== */

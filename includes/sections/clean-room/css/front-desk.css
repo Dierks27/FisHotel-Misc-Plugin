@@ -1448,7 +1448,8 @@ button.fh-fd-occ:active {
 .fh-fd-unpack-line__act .fh-fd-btn.fh-fd-btn--wet,
 .fh-fd-chips.fh-fd-chips--wet .fh-fd-chip,
 .fh-fd-unpack-fold.is-button,
-.fh-fd-unpack-all summary {
+.fh-fd-unpack-all summary,
+.fh-fd-input.fh-fd-input--wet {
 	min-height: 64px;
 }
 

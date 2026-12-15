@@ -2538,6 +2538,28 @@ class Front_Desk {
 			return array( 'error' => __( 'Nothing to undo.', 'fishotel-misc-plugin' ) );
 		}
 
+		// A bag's arrival is not taken back while fewer of its fish are in its group than it brought,
+		// counting what the ids before it give back (its own splits and DOA loss): checked before
+		// anything is written, so a bag is never taken back in part (Unpack::arrival_undo_short()).
+		$back = array(); // stay id => fish the earlier ids give back.
+		foreach ( $ids as $id ) {
+			$event = $store->event( $id );
+			if ( ! $event || (int) $event['actor_id'] !== (int) $ctx['base']['actor_id'] ) {
+				continue;
+			}
+			$sid  = (int) $event['stay_id'];
+			$stay = $store->stay( $sid, $ctx['today'], $ctx['settings'] );
+			if ( ! $stay || Replay::is_undone( (array) ( $stay['events'] ?? array() ), (int) $id ) ) {
+				continue;
+			}
+			if ( 'arrival' === (string) $event['type'] && ! Unpack::arrival_undo_blocked( (array) ( $stay['events'] ?? array() ), (int) $id ) && Unpack::arrival_undo_short( (array) ( $stay['events'] ?? array() ), (int) $id, (int) $stay['qty_live'] + (int) ( $back[ $sid ] ?? 0 ) ) ) {
+				return array( 'error' => Unpack::undo_short_text() );
+			}
+			if ( 'loss' === (string) $event['type'] || ( 'move' === (string) $event['type'] && 0 === strpos( (string) ( $event['note'] ?? '' ), 'split to #' ) ) ) {
+				$back[ $sid ] = (int) ( $back[ $sid ] ?? 0 ) + (int) $event['qty'];
+			}
+		}
+
 		$written_ids = array();
 		$stock_words = array();
 		$already     = 0;
@@ -2962,6 +2984,7 @@ class Front_Desk {
 		return array(
 			'unpackTitle'    => __( 'Unpacking %s', 'fishotel-misc-plugin' ),
 			'unpackRow'      => __( 'Unpack %1$s · %2$d lines, %3$d to go', 'fishotel-misc-plugin' ),
+			'unpackRowOne'   => __( 'Unpack %1$s · %2$d line, %3$d to go', 'fishotel-misc-plugin' ),
 			'unpackAnother'  => __( 'Unpack another order…', 'fishotel-misc-plugin' ),
 			'unpackBand'     => __( 'Fish from fish order %s? Unpack it — so they count with the order.', 'fishotel-misc-plugin' ),
 			'unpackIt'       => __( 'Unpack it', 'fishotel-misc-plugin' ),

@@ -2213,7 +2213,7 @@
 			return [];
 		}
 		var rows = list.slice(0, 3).map(function (o) {
-			return el('a', { class: 'fh-fd-unpack-entry', href: cfg.baseUrl + '&unpack=' + o.id }, [fmt(t('unpackRow', 'Unpack %1$s · %2$d lines, %3$d to go'), o.ref, o.lines, o.waiting)]);
+			return el('a', { class: 'fh-fd-unpack-entry', href: cfg.baseUrl + '&unpack=' + o.id }, [fmt(1 === o.lines ? t('unpackRowOne', 'Unpack %1$s · %2$d line, %3$d to go') : t('unpackRow', 'Unpack %1$s · %2$d lines, %3$d to go'), o.ref, o.lines, o.waiting)]);
 		});
 		if (list.length > 3) {
 			rows.push(el('a', { class: 'fh-fd-unpack-entry is-more', href: cfg.baseUrl + '&unpack=waiting', text: t('unpackAnother', 'Unpack another order…') }));

@@ -112,6 +112,26 @@ class Unpack_Bag {
 	}
 
 	/**
+	 * Whether no fish of the order came in yet: no line's own group
+	 * arrived a fish (net). True before the first bag, and again after
+	 * every bag was taken back with Undo — the phone then asks "When did
+	 * these fish come in?" (with Start QT late) again, or sends the answer
+	 * it still holds, so the order's QT start is never lost with a bag.
+	 *
+	 * @param array[] $lines   The order's lines.
+	 * @param array   $figures stay id → figures (Orders::figures_for()).
+	 * @return bool
+	 */
+	private static function nothing_in( array $lines, array $figures ) {
+		foreach ( $lines as $line ) {
+			if ( self::arrived_of( $line, $figures ) > 0 ) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/**
 	 * One order as the Unpack screen draws it.
 	 *
 	 * @param object $store    Store or stand-in.
@@ -173,7 +193,7 @@ class Unpack_Bag {
 			);
 		}
 		$counts  = Unpack::counts( $states );
-		$nothing = ! $own_ids;
+		$nothing = self::nothing_in( $lines, $figures );
 
 		// Decision 3, warn only: the Spa tanks whose water is already being dosed for other groups —
 		// the read-back says so when these fish start QT late (Qt_Start::building_dosing()).
@@ -376,13 +396,13 @@ class Unpack_Bag {
 		if ( 'closed' === (string) $order['status'] ) {
 			return array( 'error' => self::closed_text( $order ) );
 		}
-		$nothing_in = true;
+		$own_ids = array();
 		foreach ( (array) $order['lines'] as $line ) {
 			if ( ! empty( $line['stay_id'] ) ) {
-				$nothing_in = false;
-				break;
+				$own_ids[] = (int) $line['stay_id'];
 			}
 		}
+		$nothing_in = self::nothing_in( (array) $order['lines'], Orders::figures_for( $store, $own_ids ) );
 		$received = Replay::is_date( $order['received_date'] ?? null ) ? (string) $order['received_date'] : '';
 		$set_day  = '';
 		if ( $nothing_in && '' !== $bag['received'] && $bag['received'] !== $received ) {
@@ -539,7 +559,7 @@ class Unpack_Bag {
 		if ( ! $group ) {
 			$written = self::first( $store, $order_id, $line, $bag, $parts, $nothing_in, $base, $today, $settings, $size );
 		} else {
-			$written = self::more( $store, $group, $bag, $parts, $day, $base, $today, $settings );
+			$written = self::more( $store, $group, $bag, $parts, $day, $base, $today, $settings, self::refill_qt_start( $store, $order, $group, $bag, $nothing_in, $today, $settings ) );
 		}
 		if ( '' !== $written['error'] ) {
 			// Nothing of the bag went in: the order as it was (its Received day, no new line).
@@ -721,6 +741,39 @@ class Unpack_Bag {
 	}
 
 	/**
+	 * The QT start a later bag gives a group that holds no fish (its
+	 * first bag was all dead, its fish were lost, or its bag was taken
+	 * back): the order's — the once-per-order answer while nothing of the
+	 * order is in, else the one late QT start the order's groups share —
+	 * so one order never ends with two QT starts. A group that holds fish,
+	 * or has a QT start of its own, keeps what it has ('' = write nothing).
+	 *
+	 * @param object $store      Store.
+	 * @param array  $order      The order with its lines.
+	 * @param array  $group      The line's own group (hydrated).
+	 * @param array  $bag        Unpack::bag_in().
+	 * @param bool   $nothing_in Whether no fish of the order came in yet.
+	 * @param string $today      Site date.
+	 * @param array  $settings   Settings.
+	 * @return string Y-m-d or ''.
+	 */
+	private static function refill_qt_start( $store, array $order, array $group, array $bag, $nothing_in, $today, array $settings ) {
+		if ( (int) $group['qty_live'] > 0 || Replay::is_date( $group['qt_start_override'] ?? null ) ) {
+			return '';
+		}
+		if ( $nothing_in ) {
+			return Replay::is_date( $bag['qt_start'] ) ? (string) $bag['qt_start'] : '';
+		}
+		$own = array();
+		foreach ( (array) $order['lines'] as $line ) {
+			if ( ! empty( $line['stay_id'] ) ) {
+				$own[] = (int) $line['stay_id'];
+			}
+		}
+		return self::order_qt_start( $store, $order, $own ? (array) $store->stays_by_ids( $own, $today, $settings ) : array() );
+	}
+
+	/**
 	 * A later bag of a line: one more arrival on its own group, in the
 	 * tank the group stands in (an arrival's tank moves the group), its DOA
 	 * a loss noted "doa", a split per further tank. The group's size is the
@@ -734,9 +787,12 @@ class Unpack_Bag {
 	 * @param array  $base     actor_id, source.
 	 * @param string $today    Site date.
 	 * @param array  $settings Settings.
+	 * @param string $qt       A QT start for a group that holds no fish (refill_qt_start(); '' = none):
+	 *                         written as check_in() writes it — after the arrival and its DOA loss, before
+	 *                         the splits (the sisters carry it) — and taken back with the bag's Undo.
 	 * @return array{error: string, event_ids: int[], parts: array[], stock: string, qt: string, errors: string[]}
 	 */
-	public static function more( $store, array $group, array $bag, array $parts, $day, array $base, $today, array $settings ) {
+	public static function more( $store, array $group, array $bag, array $parts, $day, array $base, $today, array $settings, $qt = '' ) {
 		$out = array(
 			'error'     => '',
 			'event_ids' => array(),
@@ -801,6 +857,20 @@ class Unpack_Bag {
 			}
 		}
 
+		// A group filled again takes the order's QT start (refill_qt_start()).
+		$qt_errors = array();
+		if ( '' !== (string) $qt && $qty > $dead ) {
+			$noted = Qt_Start::set( $store, array( (int) $group['id'] ), (string) $qt, $base, $today, $settings );
+			if ( $noted['event_ids'] ) {
+				array_unshift( $ids, (int) $noted['event_ids'][0] );
+				$out['qt'] = (string) $qt;
+			} elseif ( '' !== $noted['error'] ) {
+				$qt_errors[] = $noted['error'];
+			} elseif ( $noted['refused'] ) {
+				$qt_errors[] = Qt_Start::refusal( (string) reset( $noted['refused'] ), (string) ( $group['checkin_date'] ?? '' ) );
+			}
+		}
+
 		// The bag's fish that go into another tank than the group's: a split each.
 		$here  = $qty - $dead;
 		$moves = array( array( 'qty' => 0, 'tank_id' => $into ) );
@@ -820,7 +890,7 @@ class Unpack_Bag {
 		foreach ( (array) $split['made'] as $made ) {
 			$ids = array_merge( array_map( 'intval', (array) $made['event_ids'] ), $ids ); // Newest first.
 		}
-		$out['errors'] = (array) $split['errors'];
+		$out['errors'] = array_merge( $qt_errors, (array) $split['errors'] );
 		$tank          = $store->tank( $into );
 		if ( $here > 0 ) {
 			$out['parts'][] = array(
@@ -927,6 +997,11 @@ class Unpack_Bag {
 					/* translators: %d: line number */
 					return array( 'error' => sprintf( __( 'Line %d has fish in a tank. Take its bag back with Undo first.', 'fishotel-misc-plugin' ), $no ) );
 				}
+				if ( $group && ! Unpack::has_bag_arrival( (array) ( $group['events'] ?? array() ) ) ) {
+					// Checked in at the desk, never bagged: its typed counts are the desk's (sync_line()).
+					/* translators: %d: line number */
+					return array( 'error' => sprintf( __( 'Line %d was checked in at the desk. Change its counts on the fish order.', 'fishotel-misc-plugin' ), $no ) );
+				}
 			}
 			$store->set_line_received( (int) $line['id'], $came ? null : 0 );
 			$after = self::finish_order( $store, (int) $order_id, $today, $settings );
@@ -981,6 +1056,9 @@ class Unpack_Bag {
 			$figures = Orders::figures_for( $store, $own );
 			$marked  = 0;
 			foreach ( (array) $order['lines'] as $line ) {
+				if ( ! empty( $line['stay_id'] ) && ! Unpack::has_bag_arrival( (array) $store->events( (int) $line['stay_id'] ) ) ) {
+					continue; // Checked in at the desk, never bagged: its typed counts stay.
+				}
 				if ( 'waiting' === Unpack::line_state( $line, self::arrived_of( $line, $figures ) ) && self::arrived_of( $line, $figures ) < 1 ) {
 					$store->set_line_received( (int) $line['id'], 0 );
 					$marked++;

@@ -551,7 +551,9 @@ per group, only where the value really changes):
   split moves (the sisters carry it); a refused day writes nothing. The
   answer ends "QT started Mon 12-14-26 for these 6 groups."
 - **The fish order's QT start card** (under Ready to ship, once the order
-  has groups): "QT started on the Received day (12-11-26)." [date]
+  has groups): "QT started on the Received day (12-11-26)." (groups
+  received on different days: "QT started on each group's Received
+  day.") [date]
   **Start QT late**; after a late start "Received Fri 12-11-26. QT started
   Mon 12-14-26, 3 days later. 6 groups." **Change** · **Same as
   Received**; mixed: "QT start: 4 groups Mon 12-14-26, 2 groups on their
@@ -674,7 +676,14 @@ the same rules and words as the tick beside Check in received fish
 (Received … +14 days; *Start QT late*). The first bag of every line then
 writes the QT start; a later bag joins a group that has it already; the
 desk's Check in received fish offers the same day for the lines still to
-check in.
+check in. "Nothing of the order is in" means no line's group holds a fish
+that arrived (net): after an Undo of every bag the phone sends the answer
+it still holds with the next bag, or asks again, so the order's QT start
+is never lost with a bag. A later bag that fills a group again (its first
+bag was all dead, its fish were lost, or its bag was taken back) gives it
+the order's QT start when it has none of its own (`refill_qt_start()`:
+written after the arrival and its DOA loss, before the splits, and taken
+back with the bag's Undo), and the answer says "QT starts …".
 
 **The list**: what the last bag did, whole (the status line at the foot
 holds one line); *Still to unpack* (a line in but short stays there, grey),
@@ -689,9 +698,13 @@ on arrival; the tank — the line's group's tank, else its Split plan's
 first tank or typed tank, else an empty Spa tank — and **+ Another tank**
 (at most 6: one Undo takes 20 events; until its tank is picked the
 read-back says "Pick the tank for the other fish."); **Did not come**.
-The read-back card above Yes follows every tap. Every button, chip, fold
-and the Start QT late tick of the Unpack screens is at least 64 px
-(`fh-fd-btn--wet`, `fh-fd-chips--wet`, `fh-fd-check--wet`); Yes is 88.
+The read-back card above Yes follows every tap. Every button, chip, fold,
+date box and the Start QT late tick of the Unpack screens is at least
+64 px (`fh-fd-btn--wet`, `fh-fd-chips--wet`, `fh-fd-check--wet`,
+`fh-fd-input--wet`); Yes is 88. **Did not come**, **It came after all** and
+**Done — the rest did not come** never touch a line checked in at the desk
+and never bagged (its typed counts stay; "Line 4 was checked in at the
+desk. Change its counts on the fish order.").
 
 **A bag by voice** (the browser's speech recognition, en-US, one phrase,
 **three alternatives** — the one that matches a line best wins; without
@@ -813,8 +826,15 @@ other arrivals cover those fish (`Unpack::arrival_undo_blocked()`, used
 by the phone's Undo and the History tab): bag 2 can go while bag 1's split
 stands. A split made right after an arrival (before the group's next
 one) is that bag's own fish: while it stands, that arrival is never taken
-back alone. A group with one arrival — every group before this version,
-every desk check-in — gets exactly the old answer.
+back alone. Nor is an arrival noted `bag:`, or one of a group with two or
+more arrivals, taken back while its group holds fewer fish than it
+brought — some died (its own DOA loss included), were sold or were moved
+on since: "Some of these fish died, were sold or were moved since they
+came in. Undo that first, then the arrival." (`Unpack::arrival_undo_short()`;
+the phone counts what the bag's own earlier ids give back and checks
+before writing anything, so a bag is never taken back in part). A group
+with one arrival — every group before this version, every desk check-in —
+gets exactly the old answer.
 
 What a bag wrote outside its events stays after its Undo, on purpose: the
 line's group (the next bag reopens it), the line's measured size, the
