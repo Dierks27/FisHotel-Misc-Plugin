@@ -39,6 +39,8 @@
  * treatment today" (also at the end of a spoken arrival) set the day QT
  * starts (intent 'qt_start', or the key qt_start of an arrival — never
  * written without the owner's Confirm); "arrived Friday" dates an arrival.
+ * A phrase with a size in inches carries no_auto = true: the tank screen
+ * never confirms it by its countdown (Unpack on the phone, 0.46.36).
  *
  * @package FisHotel\Misc\Sections\Clean_Room
  */
@@ -539,7 +541,8 @@ class Parser {
 
 		// 0.46.36: a size in inches, an arrival's day, a QT start said with the arrival (keys only when heard).
 		if ( null !== $extra['inches'] ) {
-			$result['size'] = self::size_for_inches( $extra['inches'], $sizes );
+			$result['no_auto'] = true; // A fish measured in inches is never confirmed by the countdown: the owner taps.
+			$result['size']    = self::size_for_inches( $extra['inches'], $sizes );
 			if ( 'arrival' === $intent && $result['size']['ask'] ) {
 				$result['needs'][] = 'size';
 			}

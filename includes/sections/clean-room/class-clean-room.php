@@ -296,6 +296,7 @@ namespace FisHotel\Misc\Sections\Clean_Room {
 			require_once self::path() . 'class-tie.php';
 			require_once self::path() . 'class-qt-start.php';
 			require_once self::path() . 'class-unpack.php';
+			require_once self::path() . 'class-unpack-parser.php';
 			require_once self::path() . 'class-shop-price.php';
 			require_once self::path() . 'class-no-product.php';
 			require_once self::path() . 'class-splits.php';
