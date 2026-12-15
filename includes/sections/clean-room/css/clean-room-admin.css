@@ -2972,3 +2972,26 @@ body.fh-dark-admin .fh-cr-metabox .fh-cr-pastdue {
 	margin-left: 8px;
 	vertical-align: middle;
 }
+
+/* Unpack on the phone (0.46.36): the order's QR code beside the words. The code keeps its white quiet zone on a dark card. */
+.fh-cr-unpack__row {
+	display: flex;
+	gap: 16px;
+	align-items: flex-start;
+	flex-wrap: wrap;
+}
+
+.fh-cr-unpack__qr svg {
+	display: block;
+	width: 132px;
+	height: 132px;
+	border-radius: 6px;
+}
+
+.fh-cr-unpack__text {
+	flex: 1 1 260px;
+}
+
+.fh-cr-unpack__progress {
+	margin: 8px 0;
+}

@@ -49,6 +49,8 @@
  * @var array   $view          Admin_Workbook::order_view(): view (entry|numbers), stage, more.
  * @var array   $split         Admin_Workbook::split_panel(): tanks, fields, offers.
  * @var array   $tie           Admin_Workbook::tie_panel(): panel, looks, guard (views/order-tie.php).
+ * @var array   $unpack        Unpack_Bag::card(): show, url, progress (empty for a new order) — the
+ *                             "Unpack on the phone" card (0.46.36).
  * @var string  $list_url      The Fish orders list URL.
  * @var string  $flash         One-time notice.
  * @var string  $today         Site date.
@@ -69,6 +71,7 @@ use FisHotel\Misc\Sections\Clean_Room\Identify;
 use FisHotel\Misc\Sections\Clean_Room\Layout;
 use FisHotel\Misc\Sections\Clean_Room\Order_Import;
 use FisHotel\Misc\Sections\Clean_Room\Orders;
+use FisHotel\Misc\Sections\Clean_Room\Qr;
 use FisHotel\Misc\Sections\Clean_Room\Replay;
 use FisHotel\Misc\Sections\Clean_Room\Sizes;
 
@@ -289,6 +292,25 @@ $fh_line_row = static function ( $i, array $line, array $fig ) use ( $spa_tanks,
 		</div>
 
 		<?php $fh_tie_part = 'guard'; include Clean_Room::path() . 'views/order-tie.php'; // Shown by "Check in received fish" when lines look like fish already in tanks. ?>
+
+		<?php if ( ! empty( $unpack['show'] ) ) : // Unpack on the phone (0.46.36): the phone checks in one bag at a time; this page is not needed for it. ?>
+			<div class="fishotel-misc-card fh-cr-card fh-cr-unpack" id="fh-cr-unpack">
+				<div class="fishotel-misc-card-header">
+					<div class="fishotel-misc-card-icon"><span class="dashicons dashicons-smartphone"></span></div>
+					<h2 class="fishotel-misc-card-title"><?php esc_html_e( 'Unpack on the phone', 'fishotel-misc-plugin' ); ?></h2>
+				</div>
+				<div class="fh-cr-unpack__row">
+					<div class="fh-cr-unpack__qr"><?php echo Qr::svg( (string) $unpack['url'], 3, 4 ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- SVG built by Qr::svg() from integers only. ?></div>
+					<div class="fh-cr-unpack__text">
+						<p class="fishotel-misc-card-desc"><?php esc_html_e( 'Scan this and check in each bag as you open it: tap the fish, or say it ("Check in a 6 inch Blonde naso into Tank 511"). Nothing is saved until you tap Yes on the phone. You don\'t have to use this page.', 'fishotel-misc-plugin' ); ?></p>
+						<?php if ( '' !== (string) $unpack['progress'] ) : ?>
+							<p class="fh-cr-unpack__progress"><strong><?php echo esc_html( (string) $unpack['progress'] ); ?></strong></p>
+						<?php endif; ?>
+						<p><a href="<?php echo esc_url( (string) $unpack['url'] ); ?>" target="_blank" rel="noopener"><?php esc_html_e( 'Open it on this computer', 'fishotel-misc-plugin' ); ?></a></p>
+					</div>
+				</div>
+			</div>
+		<?php endif; ?>
 
 		<?php if ( ! $is_new && ! empty( $batch ) ) : ?>
 			<div class="fishotel-misc-card fh-cr-card fh-cr-sale">

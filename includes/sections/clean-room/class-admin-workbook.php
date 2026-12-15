@@ -334,6 +334,8 @@ class Admin_Workbook {
 			$view  = self::view_asked( $view, wp_unslash( $_GET ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- which view to draw, nothing more.
 			$split = self::split_panel( $store, $order, $today, $settings );
 			$tie   = $is_new ? array( 'panel' => array(), 'looks' => array(), 'guard' => array() ) : self::tie_panel( $store, $order, $today, $settings );
+			// Unpack on the phone (0.46.36): the card with the order's QR code, while a line waits.
+			$unpack = $is_new ? array() : Unpack_Bag::card( $store, $order, $today, $settings );
 
 			include Clean_Room::path() . 'views/order.php';
 			return;
