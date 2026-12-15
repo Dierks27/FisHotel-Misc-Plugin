@@ -130,6 +130,52 @@ class Admin {
 		add_action( 'add_meta_boxes_product', array( self::class, 'stock_notes_box' ), 31, 1 ); // The "Stock changes" notes while the Invoices section (whose box shows them) is off.
 		add_action( 'save_post_product', array( $this, 'save_meta_box' ), 20, 3 );
 		add_action( 'admin_notices', array( $this, 'sale_date_notices' ) );
+		add_filter( 'wp_refresh_nonces', array( self::class, 'refresh_nonces' ), 10, 2 );
+	}
+
+	/**
+	 * The heartbeat field that asks for this page's nonces again.
+	 */
+	const REFRESH_KEY = 'fishotel_cleanroom_nonces';
+
+	/**
+	 * The heartbeat field an order page sends its order's id in (its
+	 * Ready to ship card's nonce is per order).
+	 */
+	const REFRESH_ORDER_KEY = 'fishotel_cleanroom_nonces_order';
+
+	/**
+	 * The page's nonces again, the way wp-admin refreshes the post
+	 * screen's: WordPress runs wp_refresh_nonces on a heartbeat once the
+	 * page's heartbeat nonce is half its life old or expired (a page left
+	 * open for hours, or a log-in again in WordPress's "Your session has
+	 * expired" box) — which is when the nonces this page was printed with
+	 * are old too. Until 0.46.35 the page kept them, so after such a
+	 * log-in every Read it, Add lines, Save and Check in failed until the
+	 * page was reloaded — and a reload empties what was typed on a new
+	 * fish order. Only for someone who may use the Systems page, and only
+	 * when the page asked (clean-room-admin.js, takeNonces()).
+	 *
+	 * @param array $response The heartbeat response.
+	 * @param array $data     What the page sent.
+	 * @return array
+	 */
+	public static function refresh_nonces( $response, $data ) {
+		$response = is_array( $response ) ? $response : array();
+		if ( ! is_array( $data ) || empty( $data[ self::REFRESH_KEY ] ) || ! current_user_can( Clean_Room::CAPABILITY ) ) {
+			return $response;
+		}
+		$response[ self::REFRESH_KEY ] = array(
+			'nonce'         => wp_create_nonce( self::NONCE_AJAX ),
+			'settingsNonce' => wp_create_nonce( Settings::NONCE_ACTION ),
+		);
+		// An order page sends its order's id: the Ready to ship card's own nonce (one per order) comes too,
+		// so its Save — and the day sent with Add lines or Check in — works on a page open for hours.
+		$order_id = isset( $data[ self::REFRESH_ORDER_KEY ] ) && is_scalar( $data[ self::REFRESH_ORDER_KEY ] ) ? absint( $data[ self::REFRESH_ORDER_KEY ] ) : 0;
+		if ( $order_id > 0 ) {
+			$response[ self::REFRESH_KEY ]['saleNonce'] = wp_create_nonce( Admin_Workbook::NONCE_SALE_DATE . $order_id );
+		}
+		return $response;
 	}
 
 	/**
@@ -1365,6 +1411,12 @@ class Admin {
 					'holdTyped'     => __( 'A name typed, no account: no order takes these by itself — you will be asked when one comes in.', 'fishotel-misc-plugin' ),
 					'saved'          => __( 'Saved.', 'fishotel-misc-plugin' ),
 					'error'          => __( 'Something went wrong. Please try again.', 'fishotel-misc-plugin' ),
+					'forumMoved'     => __( 'Moved. Press Save to keep it.', 'fishotel-misc-plugin' ),
+					// A request refused because the page's security key is old, or the login ended (staleReply()).
+					'staleNonce'     => __( 'Nothing was saved: this page has been open a long time and its security key ran out. What you typed is still here. The page is getting a new key now — press the button again in a moment. (If WordPress asks you to log in, log in in that box first.)', 'fishotel-misc-plugin' ),
+					'staleLogin'     => __( 'Nothing was saved: you are logged out. What you typed is still here. Log in again in the box WordPress shows (or in another tab), then press the button again.', 'fishotel-misc-plugin' ),
+					'forumNone'      => __( 'The Notes do not hold exactly one web address any more.', 'fishotel-misc-plugin' ),
+					'forumFilled'    => __( 'The forum thread link is filled in already: empty it first.', 'fishotel-misc-plugin' ),
 					'confirmAlias'   => __( 'Forget this alias?', 'fishotel-misc-plugin' ),
 					'confirmReset'   => __( 'Replace this template\'s steps with its seed (the workbook\'s schedule, or the daily feeding for a template of your own)?', 'fishotel-misc-plugin' ),
 					'confirmTemplate' => __( 'Delete this template? Buildings that run it go back to the default.', 'fishotel-misc-plugin' ),

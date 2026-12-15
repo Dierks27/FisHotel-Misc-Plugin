@@ -2081,6 +2081,39 @@ costing replicates the sheet exactly (`class-costing.php`, pure):
   precision inside, rounding only on display and when a figure is
   stored.
 
+### The forum thread link
+
+"Add a link to the Forum for the order so I can tie it back to where I
+did the custom order." The order's top card has a box **Forum thread
+link (optional)**: one whole web address, `https://…` (or `http://…`) —
+copied from the address bar while the thread is open. Anything else (a
+few words, two addresses, an address without its `https://`, a
+`javascript:` or `mailto:` link) refuses the Save in plain words with
+nothing saved, and the page keeps what was typed (`Orders::forum_url_in()`).
+An address longer than the 255 characters an order keeps is refused the
+same way, the message naming its length; the box itself never cuts one.
+A saved link shows under the box as **Open the forum thread**, which
+opens in a new tab, and on the Fish orders list as a small **forum
+thread** link on the order's row; the orders export carries it as the
+last column, `forum_link`, of both sheets (so the lines CSV has it too).
+An emptied box removes it. When the link is empty and the order's Notes
+hold exactly one web address (the owner pasted it there before the box
+existed), the card offers **Move this address to the forum thread link**:
+the click takes the address out of the Notes — the other words stay, a
+line that held only the address goes, a full stop after it stays with the
+sentence (`Orders::notes_address()`, the page's `notesAddress()`, held
+together by `tests/fixtures/forum-addresses.json`) — and puts it in the
+box; Save keeps it. Nothing moves by itself.
+
+It is staff only: it is stored on the order (`fh_orders.forum_url`,
+schema 1.8) and read by the order page, the list and the export — never
+by a customer's page, the fish page's public answer, the invoice dates,
+the phone or an e-mail (`tests/forum-link-test.php` scans them). It is
+the Systems section's own field; the Events section's forum links are
+not used. A Save from a page without the box (an older tab) and the
+workbook import leave a stored link alone; an order without one is
+unchanged.
+
 ### Fish already in tanks: tie them to their order
 
 "I added a bunch of fish manually so I messed everything up the first
@@ -2137,7 +2170,8 @@ first, then one question lists every tie and its count).
   line's, or what its label said), any size; added by hand (source
   existing / manual / qr / voice) and on no order line; put in a tank on
   or after the order date (its Received day, else the day it was typed
-  in; an order with no order date: 60 days before its Received date), no
+  in — the shop's day, since 0.46.35; it was the UTC day before, a day
+  late for a group typed in on an evening; an order with no order date: 60 days before its Received date), no
   more than 60 days after the order was received (so an old order does
   not list every later group of the same fish), and open, or closed no
   earlier. A "??" fish only matches another "??" of
@@ -2341,6 +2375,32 @@ tabs above it:
   and the worth-it rule in words. The order's full list of figures
   ("This order") sits under the lines in Numbers.
 
+**The Cost box reads as money** (0.46.35: "Why does the cost look like
+that? Should be in dollars" — "Just round up to the nearest penny"). It
+shows the supplier's price with a "$" and two decimals, to the nearest
+cent — `$12.34`, never `12.3400`; a price list's 0.2291666 (stored
+0.2292, the column holds four decimals) shows `$0.23`. The import's
+preview (its Price column, "price $4.56" on an invoice row), the lines
+named in its dropdowns ("ordered 4 · $6.00 each") and the
+reconciliation's "price on the order $2.50 · the file says $2.75" read
+the same way. Numbers prints no supplier price of a line (its money
+figures are the shop price and what the site works out), so nothing
+changed there. **What is shown is not what is stored**: the box is a text
+box ("12.34", "$12.34", "12.3400" and " $ 12.34 " all work, also with a
+no-break space pasted from a web page; leaving it shows "$12.34") and
+posts `price_box = 1` beside it, and
+`Orders::typed_costs()` reads it on Save and on every import request — a
+box that still says what the stored price reads as (to the cent) keeps
+the STORED price to its last digit, so a Save of another field never
+moves an old order's totals — and a price typed while a Save is still
+waiting for its answer stays in its box, unsaved (leaving the page asks);
+a price the owner really types is stored
+as typed, rounded to the cent; an emptied box is no price; a text that is
+no amount ("twenty", "6,50") refuses the Save and names the line. A page
+from before 0.46.35 (no `price_box`), a price an import writes and the
+workbook import are read as they always were (four decimals). The
+costing, the stats and the exports use the stored price.
+
 **Which view opens**: Entry while the order is a draft, ordered or being
 received (fish still to check in); Numbers once it is closed or every
 line that received fish is a stay. An order being worked on that has
@@ -2359,6 +2419,50 @@ with `display: none` — which no browser reads when it posts a form. A
 Save from either view posts every field of both, exactly as before;
 `tests/order-view-test.php` renders the page in each view, posts what a
 browser would, and compares every stored line.
+
+### Typing is never lost quietly
+
+The owner typed Supplier, Received date and Notes on a NEW order page,
+later pasted rows, pressed Read it and Add lines — and the saved order
+had the three fields empty. Nothing on the server drops a field the page
+posts: the page had been loaded again in between (a reload, a tab the
+browser put to sleep and reloaded, a second tab), and a fresh page has
+an empty top card. Since 0.46.35:
+
+- **Leaving asks first.** What the order form and the Ready to ship day
+  held when the page was drawn (and after every successful Save) is kept
+  on the page; leaving or reloading it with something else typed in the
+  top card, the lines (a Split included) or the Ready to ship card brings
+  the browser's own "Leave this page?" question (`unsaved()`,
+  `formSnapshot()`, `beforeLeave()`). Never after a successful Save, Add
+  lines, Check in or a confirmed Delete (they let the page go), and not
+  for the Ready to ship card's own Save of its own day. The rows pasted
+  into Import lines are not asked about. What a Save marks as saved is
+  what it posted: anything typed while it waits for its answer stays on
+  the page as typed — a Cost box too (the answer's "$12.30" goes only
+  into a box left as it was posted) — and counts as not saved
+  (`savedAfterReply()`, `costAfterReply()`).
+- **A page left open keeps working.** The page's security keys (nonces)
+  come again with WordPress's heartbeat, the way wp-admin refreshes the
+  post screen's (`Admin::refresh_nonces()` on `wp_refresh_nonces` — the
+  order page names its order, so the Ready to ship card's own key, one
+  per order, comes too —, which
+  WordPress runs once the page's keys are half their life old or
+  expired, and after a log-in again in its "Your session has expired"
+  box; `takeNonces()` on the page). Should WordPress still refuse a
+  request — an old key ("-1") or nobody logged in ("0") — the page says
+  so in plain words ("Nothing was saved … What you typed is still
+  here …"), keeps every field, and asks the heartbeat for a new key at
+  once (`staleReply()`, `askNonces()`); WordPress shows its own log-in
+  box when the login ended. Read it and Add lines say the same.
+- **A Ready to ship day typed before Add lines or Check in** (a saved
+  order) is sent with them when it differs from the day the page was
+  drawn with, and saved after them by the card's own rules
+  (`Admin_Workbook::sale_with()`: its own nonce, its checks, its Health
+  log line); the answer says "Ready to ship: …" or why the day was not
+  saved. (Before, their reload dropped it.)
+
+Nothing else about saving changed.
 
 ### The shop price is read
 
@@ -2603,7 +2707,7 @@ quantity anywhere: the preview says so and offers the other button
   cent — two boxes of the cheaper one add up on the cheaper line), else
   to the one line no row has taken once the owner has said where the
   other row goes; while nothing tells them apart the row waits, and the
-  lines are named with their ordered count and price ("ordered 4 · 6.00
+  lines are named with their ordered count and price ("ordered 4 · $6.00
   each") there and in the dropdown that pairs a row with a line. An
   invoice's code is kept on a line that had none, so the next invoice
   pairs by it. The preview is a
@@ -2652,7 +2756,42 @@ the first rows with a dropdown above each column — pre-guessed: the
 wordy column is the fish, the first whole-number column the quantity (a
 column that only counts 1, 2, 3 … is the sheet's row number, not one), a
 decimal column the price — and **nothing can be imported until a fish
-column and one quantity column are chosen**. A packing list that names
+column and one quantity column are chosen**.
+
+**An invoice with no heading row** (0.46.35) is guessed by rules, the
+same for every supplier (`Order_Import::guess_invoice()`), whenever its
+numbers allow: three number columns where **quantity × price = the line
+total** (to the cent) on most rows are the quantity, the price and the
+amount (a row of one fish, whose price and total are the same, decides
+nothing); a column of **codes** — letters and digits in one word
+("XA0101"), or a leading zero ("0059") — is the code and is **never a
+quantity** (nor a price, also in the older guess); of two columns of
+names the one that reads as **scientific names** (a capitalised genus, a
+lower-case species) is the scientific name — of two such, the longer —
+and the longest other is the fish; and a whole-number column written on
+a box's first row only — filled on the first row of fish, never going
+down, and standing beside the code or beside a box code written on the
+same rows — is the **box** number, carried down to every row of its box
+by the reader (a DOA count or a size in inches filled here and there is
+never taken for one). A column is a column of codes when most of its
+cells are codes (one "2pc" in a column of counts does not make one).
+When the quantity and the price are both whole numbers and read as well
+either way round (45 × 2 = 2 × 45), no rule picks one: the sheet is
+guessed as before, and the owner checks the dropdowns. A workbook whose sheets have
+no heading row is read from the sheet whose guessed columns read the
+most fish, so a SUMMARY sheet in front (a letterhead, one row per origin)
+is never taken for the fish (`guess_score()`); the sheet dropdown still
+offers every sheet. Under the last box, "TOTAL", the fee lines and
+"TOTAL DUE" read as they should: with no line that names itself a
+subtotal, the first of two totals with fee lines between them and no
+fish after it is the fish subtotal (checked against the rows) and the last the invoice total,
+which the arrived preview now checks too — "With the fees (161.96) that
+makes 393.08 — the invoice's total is 393.08. They agree." The preview
+still says the columns were a guess, with the dropdowns open to change
+them. A sheet without a line total is guessed exactly as before
+(`tests/invoice-no-heading-test.php` holds both, on a workbook built
+from `tests/fixtures/invoice-no-heading.json` by the section's own
+writer). A packing list that names
 its fish by **scientific name alone** has its fish column there: the
 scientific name stands in, and is matched exactly.
 
@@ -2667,6 +2806,26 @@ in any column). A row that carries a supplier's code, or a scientific
 name beside its fish, is a fish whatever its name says: it stays, with a
 flag when its name holds a word fee lines use. Words a fish's own name
 may carry ("CITES", "Pallet") are no fee words.
+
+**A supplier's size letters are no sizes of the shop** (0.46.35): "I
+DONT USE THESE SIZES ANYMORE … I use the measurements of the actual
+fish". Settings → Sizes has a tick, **Turn a supplier's size letters (S,
+M, L …) into my Small / Medium / Large sizes**, OFF unless the owner
+ticks it. While it is off, an import — ordered or arrived, pasted, a
+file or the assistant's block — never gives a line a word size from a
+supplier's letter or word (S, M, L, Juv, Small, …; `Order_Import::
+drop_letter()` after `lift_size()`): the line gets no size, its name is
+what the reader below makes of it (the "- M" taken off as before), and
+the letter is kept in the line's notes as `[size as written: M]`; the
+preview says it once, "Sizes are set after measuring: …", counting every
+row with a letter — also a letter that is no size of the list either way
+("S/M", "M/L", "XL"), which no longer gets a "not in your list of sizes"
+note of its own. A sheet that
+writes a real inch size of the list (`2-3"`, in the name or in a size
+column) still gets that size. Lines already saved are never changed: an
+arrived invoice that writes "M" writes the received count on its line
+and leaves the size the owner set after measuring. With the tick on,
+everything below reads exactly as in 0.46.34.
 
 **Sizes are inside the names** — "(L) (10-14 CM)", "M (6-9,5 cm)",
 "- S", "S/M", "LG/XL", or a size column of its own. A size is lifted out
@@ -2829,7 +2988,9 @@ last line to the top of DOA — see *The order page: Entry and Numbers*.
   chosen. Every request carries the order form as it stands on the
   page, so a **confirm is the page's own Save** (`save_order()`) with the
   rows appended — an imported line takes exactly the path a typed line
-  takes: the costing, the box shares, the sizes, the "??" rule. A preview
+  takes: the costing, the box shares, the sizes, the "??" rule (and a
+  Ready to ship day typed and not saved is saved after it, see *Typing
+  is never lost quietly*). A preview
   made against an order that changed meanwhile, here or elsewhere, is
   refused and drawn again.
 - The order form's lines travel as **one JSON field** (`lines_json`):
@@ -2923,6 +3084,9 @@ use**, so an order line, a stay and a product all say the same thing.
   without WooCommerce loaded — and **only** on this section's own admin
   screens and the Front Desk, never on an ordinary front-end request.
 - **Settings → Sizes** (`manage_options`, its own nonce'd save): the
+  tick "Turn a supplier's size letters (S, M, L …) into my Small /
+  Medium / Large sizes" (`size_letters`, off; see *Import lines →
+  A supplier's size letters are no sizes of the shop*), the
   standard list — read-only when it comes from the attribute, with a
   link to Products → Attributes —, which attribute is in use, and the
   read-only **Sizes in use on products** report: every distinct size
@@ -3936,7 +4100,8 @@ and `worth_it` empty for a line without one; the orders' `up_down` and
 `ratio` are the page's, which leave such lines out. Columns added since are appended last,
 so a sheet built on the older positions keeps reading them: `size` and
 `needs_id` on the stays; `size`, `box_no`, `box_pct`, `needs_id` and
-`label_name` on the orders' Lines sheet; `received_lines`, `mislabeled`,
+`label_name` on the orders' Lines sheet; `forum_link` (0.46.35, the
+order's forum thread) last on both orders sheets; `received_lines`, `mislabeled`,
 `mislabeled_rate` and `not_identified` on the stats' Orders, By supplier
 and By origin sheets (and four rows at the end of Totals). All are admin-post downloads with a
 nonce and `manage_woocommerce`, named `fishotel-<thing>-<Ymd-His>.xlsx`.
@@ -4635,11 +4800,11 @@ source stays what it was (it is history).
 ## Data
 
 Eleven tables, created by dbDelta on first boot (gated by the autoloaded
-`fishotel_cleanroom_db_version` option, 1.7, so a booted site pays no
+`fishotel_cleanroom_db_version` option, 1.8, so a booted site pays no
 query and no `SHOW TABLES`) and on activation, the layout seeded in the
 same step; the version is written only once every table and every
 column added since a table's first version (`Store::REQUIRED_COLUMNS`:
-the orders' `sale_date`, the sizes, the box number / percent / share key,
+the orders' `sale_date` and `forum_url`, the sizes, the box number / percent / share key,
 `needs_id`, `label_name`, the buildings' `own_water`, the logs'
 `setup_id`, the events' `from_setup_id` / `to_setup_id`) is really
 there — and the buildings' `area` column really accepts `temp` and the
@@ -4649,7 +4814,9 @@ takes NULL (`Store::REQUIRED_NULLABLE`; dbDelta never changes a column's
 NULL, so the install runs `ALTER … MODIFY checkin_date DATE NULL` itself,
 which keeps every row and its date) —, so a
 failed CREATE or ALTER is retried on the next boot; everything kept on
-deactivation. An upgrade from 1.3, 1.4, 1.5 or 1.6 keeps every row; when the
+deactivation. An upgrade from 1.3, 1.4, 1.5, 1.6 or 1.7 keeps every row (1.8
+only adds the orders' empty `forum_url` column, by dbDelta, on the first
+page load of the new code; run twice it does nothing); when the
 gate opens, the Temporary building and its six slots are added once
 (only while the layout has no own-water building), and nothing else
 about the permanent buildings, tanks, stays, events and logs changes.
@@ -4662,7 +4829,7 @@ about the permanent buildings, tanks, stays, events and logs changes.
 - `{prefix}fh_tank_logs` — per tank, or per building: copper readings, doses (value = the amount, note "<Medication> <amount> <unit>"), test / water-change / feed tick-offs, tank notes; a building-level entry has tank_id 0 and building_id set and counts for every tank of the building (the day's to-do); since 1.6 a building is read as one water — the last copper reading of every tank of a shared building is the newest taken anywhere in it, on the building or on any of its tanks, and each reading says which tank it was taken on; an imported entry carries `import:<ref>#<row>` at the end of its note; setup_id (1.6) ties an entry on a slot to the setup that stood there — a slot's to-do, last reading and last doses read only its present setup's entries, and never a building-level one
 - `{prefix}fh_aliases` — spoken words → product / species
 - `{prefix}fh_species` — the species master: name (unique), sci_name, group_name, per_box, my_price, online_price, online_site, online_date, reef_safe, max_size, product_id, notes
-- `{prefix}fh_orders` — a fish order: ref (unique), supplier, origin, order_date, received_date, sale_date (the batch's "Goes on sale", NULL = not set; added in 1.3), status, boxes, cost_mode, tariffs, domestic_flight, import_fees, credit, markup, worth_threshold, schedule, building_id, notes
+- `{prefix}fh_orders` — a fish order: ref (unique), supplier, origin, order_date, received_date, sale_date (the batch's "Goes on sale", NULL = not set; added in 1.3), status, boxes, cost_mode, tariffs, domestic_flight, import_fees, credit, markup, worth_threshold, schedule, building_id, notes, forum_url (1.8: the forum thread the order was made in, staff only; NULL = none)
 - `{prefix}fh_order_lines` — its lines: order_id, species_id, species, sci_name, needs_id (1.5), label_name (1.5: what the label called a corrected fish — the "??" name of one that arrived unknown —, NULL = never corrected), size_slug + size_label (1.4), qty_ordered, qty_received, per_box, box_no + box_pct (1.4), bags, unit_price, worth, qty_doa, qty_survived, landed_total (a cache of the costing), stay_id, tank_id, share_key (1.4: the remembered share the line counts in), sort, notes (the "part of this line" notes of a split group live here)
 - `{prefix}fh_box_shares` (1.4) — the remembered shares: share_key (unique: location + fish + size), location_key (supplier + origin), supplier, origin, fish_key (`s:<species id>` or `n:<name>`), species_id, species, size_slug, size_label, pct_per_fish, order_count, last_line_id + last_date (the line and the order date the value came from), updated_at
 
@@ -4676,7 +4843,7 @@ the owner saves one, at most 40, not autoloaded),
 `fishotel_cleanroom_sales_statuses` (the order statuses that
 count as a sale on *Stats → Real sales*, slugs without "wc-"; absent —
 and then the suggested list applies — until Settings → Sales statuses is
-saved; not autoloaded), `fishotel_cleanroom_settings` (with `size_attribute` and `size_list`, the source of the standard sizes, `medications`, the medication list — absent until it is first edited, which means the seed; no table and no schema change —, and `no_feed_on_ship_day`, the tick of *No feeding on a ship day*: absent means on; `reserve_sold_fish`, the tick of *Ready, Reserved, Shipped*: absent means on), `fishotel_cleanroom_reserve_since` (the moment reserving sold fish was first switched on, UNIX time; never moved), `fishotel_cleanroom_reserve_lost` (the fish that shipped and whose tank was not found: "order id|ref" → entry, the newest 200; not autoloaded), `fishotel_cleanroom_holds` (the holds by hand: `{ next, holds }`, at most 300 open, the newest 100 closed; not autoloaded), the transient `fishotel_cleanroom_reserved` (every group's reserved fish), the transient `fishotel_cleanroom_pull` (today's pull list), `fishotel_cleanroom_reserve_lock` (held while a request writes shipped fish; gone otherwise) and, on each fish line of an order, the item meta `_fh_stay` (its reservation, `{stay id: fish}`), `_fh_stay_seen`, `_fh_stay_was` and `_fh_stay_ignore` (`_<n>` added for a fish of an invoice kept as one line), `fishotel_cleanroom_protocol`
+saved; not autoloaded), `fishotel_cleanroom_settings` (with `size_attribute` and `size_list`, the source of the standard sizes, `size_letters` — a supplier's S / M / L becomes a word size on import; absent means off —, `medications`, the medication list — absent until it is first edited, which means the seed; no table and no schema change —, and `no_feed_on_ship_day`, the tick of *No feeding on a ship day*: absent means on; `reserve_sold_fish`, the tick of *Ready, Reserved, Shipped*: absent means on), `fishotel_cleanroom_reserve_since` (the moment reserving sold fish was first switched on, UNIX time; never moved), `fishotel_cleanroom_reserve_lost` (the fish that shipped and whose tank was not found: "order id|ref" → entry, the newest 200; not autoloaded), `fishotel_cleanroom_holds` (the holds by hand: `{ next, holds }`, at most 300 open, the newest 100 closed; not autoloaded), the transient `fishotel_cleanroom_reserved` (every group's reserved fish), the transient `fishotel_cleanroom_pull` (today's pull list), `fishotel_cleanroom_reserve_lock` (held while a request writes shipped fish; gone otherwise) and, on each fish line of an order, the item meta `_fh_stay` (its reservation, `{stay id: fish}`), `_fh_stay_seen`, `_fh_stay_was` and `_fh_stay_ignore` (`_<n>` added for a fish of an invoice kept as one line), `fishotel_cleanroom_protocol`
 (`{ default: name, templates: { name: steps[] } }` — an older bare steps
 array is read as the "14 Day CM" template next to the other four seeds),
 `fishotel_cleanroom_box_rates` (rows of supplier, origin, per box,

@@ -178,7 +178,7 @@ $r = Settings::sizes_request( $store, array( '_wpnonce' => $nonce, 'size_attribu
 check( 'an empty pick goes back to the first match', 200 === $r['status'] && '' === Settings::get()['size_attribute'] && 'pa_size' === Sizes::standard( $store, Settings::get() )['attribute'] );
 $bare = new Fake_Store();
 $r    = Settings::sizes_request( $bare, array( '_wpnonce' => $nonce, 'size_list' => "1-2\"\n <1\" \n2-3\"\n\n1-2\"" ) );
-check( 'the plain list: one size per line, the inch mark and a "<" kept as typed, repeats dropped', 200 === $r['status'] && array( '1-2"', '<1"', '2-3"' ) === Settings::get()['size_list'] && 'Sizes saved: 3 sizes in the list.' === $r['message'] && array( '1-2', '1', '2-3' ) === array_column( Sizes::standard( $bare, Settings::get() )['sizes'], 'slug' ) );
+check( 'the plain list: one size per line, the inch mark and a "<" kept as typed, repeats dropped', 200 === $r['status'] && array( '1-2"', '<1"', '2-3"' ) === Settings::get()['size_list'] && 0 === strpos( $r['message'], 'Sizes saved: 3 sizes in the list.' ) && array( '1-2', '1', '2-3' ) === array_column( Sizes::standard( $bare, Settings::get() )['sizes'], 'slug' ) );
 $r = Settings::sizes_request( $bare, array( '_wpnonce' => $nonce ) );
 check( 'a save that posts neither key changes neither', 200 === $r['status'] && 3 === count( Settings::get()['size_list'] ) );
 $GLOBALS['fh_options'] = array();

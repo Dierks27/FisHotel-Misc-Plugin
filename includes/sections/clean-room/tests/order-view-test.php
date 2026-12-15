@@ -383,17 +383,17 @@ foreach ( $post_entry as $field ) {
 		$fields[ (int) $m[1] ][] = $m[2];
 	}
 }
-$all = array( 'id', 'species_id', 'seen', 'split', 'species', 'sci_name', 'size_slug', 'qty_ordered', 'qty_received', 'unit_price', 'qty_doa', 'box_no', 'box_pct', 'bags', 'tank_id', 'per_box', 'qty_survived', 'code', 'worth' );
+$all = array( 'id', 'species_id', 'seen', 'split', 'species', 'sci_name', 'size_slug', 'qty_ordered', 'qty_received', 'unit_price', 'price_box', 'qty_doa', 'box_no', 'box_pct', 'bags', 'tank_id', 'per_box', 'qty_survived', 'code', 'worth' );
 check( 'a line posts every field of BOTH views: what Entry shows, what "More columns" holds, and the price behind Numbers\' pencil', $all === $fields[0] && $all === $fields[2], json_encode( $fields[0] ) );
 check( '… an unknown fish its ticked "??" too', array_merge( array_slice( $all, 0, 5 ), array( 'needs_id' ), array_slice( $all, 5 ) ) === $fields[1] );
-check( '… and a line that is a stay everything but what its tanks count now (received, DOA, survivors, tank) and a split', array( 'id', 'species_id', 'seen', 'species', 'sci_name', 'size_slug', 'qty_ordered', 'unit_price', 'box_no', 'box_pct', 'bags', 'per_box', 'code', 'worth' ) === $fields[3], json_encode( $fields[3] ) );
+check( '… and a line that is a stay everything but what its tanks count now (received, DOA, survivors, tank) and a split', array( 'id', 'species_id', 'seen', 'species', 'sci_name', 'size_slug', 'qty_ordered', 'unit_price', 'price_box', 'box_no', 'box_pct', 'bags', 'per_box', 'code', 'worth' ) === $fields[3], json_encode( $fields[3] ) );
 $values = array();
 foreach ( $post_entry as $field ) {
 	if ( 0 === strpos( $field['name'], 'lines[0]' ) ) {
 		$values[ substr( $field['name'], 9, -1 ) ] = $field['value'];
 	}
 }
-check( 'the values of the full line, hidden ones included', array( 'Copper Test Butterfly', 'Testodon cupreus', 'medium', '8', '6', '12.5000', '1', '1', '37.5', '3', (string) fh_tank( $store, 521 ), '6', '5', 'TB-104', '75.00' ) === array( $values['species'], $values['sci_name'], $values['size_slug'], $values['qty_ordered'], $values['qty_received'], $values['unit_price'], $values['qty_doa'], $values['box_no'], $values['box_pct'], $values['bags'], $values['tank_id'], $values['per_box'], $values['qty_survived'], $values['code'], $values['worth'] ), json_encode( $values ) );
+check( 'the values of the full line, hidden ones included', array( 'Copper Test Butterfly', 'Testodon cupreus', 'medium', '8', '6', '$12.50', '1', '1', '37.5', '3', (string) fh_tank( $store, 521 ), '6', '5', 'TB-104', '75.00' ) === array( $values['species'], $values['sci_name'], $values['size_slug'], $values['qty_ordered'], $values['qty_received'], $values['unit_price'], $values['qty_doa'], $values['box_no'], $values['box_pct'], $values['bags'], $values['tank_id'], $values['per_box'], $values['qty_survived'], $values['code'], $values['worth'] ), json_encode( $values ) );
 check( 'the header\'s fields travel with either view', array() === array_diff( array( 'order_id', 'ref', 'supplier', 'origin', 'order_date', 'received_date', 'status', 'building_id', 'schedule', 'cost_mode', 'boxes', 'tariffs', 'domestic_flight', 'import_fees', 'credit', 'markup', 'worth_threshold', 'notes' ), array_column( $post_numbers, 'name' ) ) );
 
 foreach ( array( 'Entry' => $post_entry, 'Numbers' => $post_numbers ) as $name => $posted ) {

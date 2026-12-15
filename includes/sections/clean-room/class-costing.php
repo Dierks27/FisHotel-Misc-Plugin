@@ -583,6 +583,58 @@ class Costing {
 	}
 
 	/**
+	 * A supplier's price as money: '$12.34', '$1,234.50' — a dollar sign
+	 * and two decimals, to the nearest cent (0.2291666 reads $0.23). What
+	 * is stored is never rounded by this: it is only how a price reads.
+	 *
+	 * @param float|string|null $value Value.
+	 * @param string            $blank What a null (or no number) shows as.
+	 * @return string
+	 */
+	public static function dollars( $value, $blank = '' ) {
+		if ( null === $value || '' === $value || ! is_numeric( $value ) ) {
+			return $blank;
+		}
+		return '$' . self::money( $value );
+	}
+
+	/**
+	 * A price typed in the Cost box: "12.34", "$12.34", "12.3400",
+	 * "$1,234.50", " $ 6 " — a dollar sign, spaces and thousands commas
+	 * (in groups of three) are fine. Anything else is no amount: "abc",
+	 * "6,50" (a decimal comma is never guessed), "-5", "1.2.3".
+	 *
+	 * @param mixed $text What the box holds.
+	 * @return array{state: string, value: float|null} state: blank | ok | bad.
+	 */
+	public static function cost_in( $text ) {
+		$plain = is_scalar( $text ) && ! is_bool( $text ) ? trim( (string) $text ) : '';
+		if ( '' === $plain ) {
+			return array(
+				'state' => 'blank',
+				'value' => null,
+			);
+		}
+		$plain = (string) preg_replace( '/[\s\x{00A0}\x{2007}\x{202F}]+/u', '', $plain ); // A space pasted from a web page (no-break) too, as the page's costIn() reads it.
+		if ( '$' === substr( $plain, 0, 1 ) ) {
+			$plain = substr( $plain, 1 );
+		}
+		if ( 1 === preg_match( '/^\d{1,3}(,\d{3})+(\.\d*)?$/', $plain ) ) {
+			$plain = str_replace( ',', '', $plain );
+		}
+		if ( 1 !== preg_match( '/^(\d+(\.\d*)?|\.\d+)$/', $plain ) || (float) $plain > Orders::MAX_MONEY ) {
+			return array(
+				'state' => 'bad',
+				'value' => null,
+			);
+		}
+		return array(
+			'state' => 'ok',
+			'value' => (float) $plain,
+		);
+	}
+
+	/**
 	 * '80.7%' / the blank for null.
 	 *
 	 * @param float|null $value    A ratio (0.807).

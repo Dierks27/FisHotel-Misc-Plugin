@@ -458,6 +458,23 @@ $fh_from_attr = Sizes::SOURCE_ATTRIBUTE === $fh_standard['source'];
 				</p>
 			<?php endif; ?>
 
+			<?php // 0.46.35: the owner sizes fish by measuring them — a supplier's S / M / L is no size of the shop unless ticked. ?>
+			<h3 class="fh-cr-h3"><?php esc_html_e( 'A supplier\'s size letters', 'fishotel-misc-plugin' ); ?></h3>
+			<div class="fh-cr-field fh-cr-field--row">
+				<div>
+					<span class="fh-cr-label" id="fh-cr-size-letters-label"><?php esc_html_e( 'Turn a supplier\'s size letters (S, M, L …) into my Small / Medium / Large sizes', 'fishotel-misc-plugin' ); ?></span>
+					<p class="fishotel-misc-card-desc"><?php esc_html_e( 'Off: when lines are imported, a letter such as S, M, L or Juv gives the line no size. The letter is kept in the line\'s notes, and you set the size after measuring the fish. A size the supplier writes in inches that is in your list is still used. Lines already saved never change.', 'fishotel-misc-plugin' ); ?></p>
+				</div>
+				<input type="hidden" name="size_letters_said" value="1">
+				<label class="fishotel-misc-toggle">
+					<input type="checkbox" name="size_letters" value="1" aria-labelledby="fh-cr-size-letters-label" <?php checked( ! empty( $settings['size_letters'] ) ); ?>>
+					<span class="slider"></span>
+				</label>
+			</div>
+			<p class="fh-cr-actions-row">
+				<button type="submit" class="button button-primary fh-cr-sizes-save"><?php esc_html_e( 'Save', 'fishotel-misc-plugin' ); ?></button>
+			</p>
+
 			<h3 class="fh-cr-h3"><?php esc_html_e( 'Sizes in use on products', 'fishotel-misc-plugin' ); ?></h3>
 			<p class="fh-cr-sub"><?php esc_html_e( 'Every size the variations of the fish products carry today — a term of a product attribute, or a value typed on one product — and how many products use it. The ones that are not in the standard list come first: they are what needs cleaning up, on the products themselves.', 'fishotel-misc-plugin' ); ?></p>
 			<?php if ( ! $sizes['report'] ) : ?>

@@ -264,5 +264,84 @@ var crSrc = fs.readFileSync( path.join( __dirname, '..', 'js', 'clean-room-admin
 var tieGo = crSrc.slice( crSrc.indexOf( "$order.on('click', '.fh-cr-tie-go'" ), crSrc.indexOf( "$order.on('click', '.fh-cr-tie-undo'" ) );
 check( 'the Tie button goes to the top before its reload when the words are flashed', /reloadAtTop\(res\.data\)[\s\S]{0,120}scrollTo\(0, 0\)[\s\S]{0,200}location\.reload\(\)/.test( tieGo ) );
 
+// 0.46.35: the Cost box reads as money — the same cases as Costing::dollars() / cost_in() (fixtures/money.json).
+var money = JSON.parse( fs.readFileSync( path.join( __dirname, 'fixtures', 'money.json' ), 'utf8' ) );
+var moneyBad = money.dollars.filter( function ( c ) { return helpers.dollars( c[0] ) !== c[1]; } ).map( function ( c ) { return JSON.stringify( c[0] ) + ' → ' + helpers.dollars( c[0] ); } );
+check( 'dollars(): "$12.34", to the nearest cent, as the server writes it (fixtures/money.json)', 0 === moneyBad.length, moneyBad.join( '; ' ) );
+var costBad = money.cost_in.filter( function ( c ) {
+	var r = helpers.costIn( c[0] );
+	return r.state !== c[1] || ( null === c[2] ? null !== r.value : Math.abs( r.value - c[2] ) > 1e-9 );
+} ).map( function ( c ) { return JSON.stringify( c[0] ) + ' → ' + JSON.stringify( helpers.costIn( c[0] ) ); } );
+check( 'costIn(): the Cost box read back as the server reads it (fixtures/money.json)', 0 === costBad.length, costBad.join( '; ' ) );
+var blurSrc = crSrc.slice( crSrc.indexOf( "$order.on('blur', '.fh-cr-input--cost'" ), crSrc.indexOf( "$order.on('blur', '.fh-cr-input--cost'" ) + 600 );
+check( 'leaving the Cost box shows the amount as money; a text that is no amount stays as typed', /costIn\(this\.value\)[\s\S]{0,80}state === 'ok'[\s\S]{0,120}dollars\(read\.value\)/.test( blurSrc ) );
+check( 'after a Save the boxes show the prices as saved (the reply\'s costs)', /fillFigures\(d\.figures, d\.line_ids, d\.seen, d\.costs\)/.test( crSrc ) && /if \(costs\) \{[\s\S]{0,200}costAfterReply\(/.test( crSrc ) );
+var oiSrc = fs.readFileSync( path.join( __dirname, '..', 'js', 'order-import.js' ), 'utf8' );
+check( 'the import preview shows a price as money: the Price column and "price $4.56"', /role === 'price' \? money\(value\)/.test( oiSrc ) && /fmt\(t\.priceN, money\(row\.price\)\)/.test( oiSrc ) );
+var oeSrc = fs.readFileSync( path.join( __dirname, '..', 'js', 'order-entry.js' ), 'utf8' );
+check( 'Enter and Tab still walk from the Cost box (a text box now)', oeSrc.indexOf( "'tr.fh-cr-line input[type=\"number\"], tr.fh-cr-line input.fh-cr-input--cost'" ) !== -1 );
+
+// 0.46.35: the forum thread link — the same rules as Orders::forum_url_in() / notes_address() (fixtures/forum-addresses.json).
+var forum = JSON.parse( fs.readFileSync( path.join( __dirname, 'fixtures', 'forum-addresses.json' ), 'utf8' ) );
+var urlBad = forum.urls.filter( function ( c ) { return helpers.forumUrlIn( c[0] ) !== c[1]; } ).map( function ( c ) { return JSON.stringify( c[0] ) + ' → ' + JSON.stringify( helpers.forumUrlIn( c[0] ) ); } );
+check( 'forumUrlIn(): what the box takes, as the server reads it', 0 === urlBad.length, urlBad.join( '; ' ) );
+var noteBad = forum.notes.filter( function ( c ) {
+	var r = helpers.notesAddress( c[0] );
+	return r.address !== c[1] || r.rest !== ( null === c[2] ? c[0] : c[2] );
+} ).map( function ( c ) { return JSON.stringify( c[0] ) + ' → ' + JSON.stringify( helpers.notesAddress( c[0] ) ); } );
+check( 'notesAddress(): the one address in the Notes and the words that stay, as the server reads them', 0 === noteBad.length, noteBad.join( '; ' ) );
+var moveSrc = crSrc.slice( crSrc.indexOf( "$order.on('click', '.fh-cr-forum-move'" ), crSrc.indexOf( "$order.on('click', '.fh-cr-forum-move'" ) + 1400 );
+check( '"Move this address…" moves it on the page only (nothing is posted), never over a link that is there, and says to Save', moveSrc.length > 100 && /notesAddress\(\$notes\.val\(\)\)/.test( moveSrc ) && /\$link\.val\(moved\.address\)/.test( moveSrc ) && /\$notes\.val\(moved\.rest\)/.test( moveSrc ) && /forumFilled/.test( moveSrc ) && /forumMoved/.test( moveSrc ) && ! /\$\.post|ajax\(/.test( moveSrc ) );
+
+// 0.46.35: typing is never lost quietly — an old page keeps working, a refused request says so, "Leave this page?".
+var nCfg = { nonce: 'old', settingsNonce: 'old-s', ajaxUrl: 'u' };
+check( 'takeNonces: new nonces replace the stale ones, nothing else changes', true === helpers.takeNonces( nCfg, { nonce: 'new', settingsNonce: 'new-s' } ) && 'new' === nCfg.nonce && 'new-s' === nCfg.settingsNonce && 'u' === nCfg.ajaxUrl );
+check( 'takeNonces: the Ready to ship card\'s nonce too (an order page)', true === helpers.takeNonces( nCfg, { saleNonce: 'sale-new' } ) && 'sale-new' === nCfg.saleNonce && 'new' === nCfg.nonce );
+check( 'takeNonces: nothing brought, nothing changed', false === helpers.takeNonces( nCfg, undefined ) && false === helpers.takeNonces( nCfg, { nonce: '' } ) && false === helpers.takeNonces( nCfg, 'x' ) && 'new' === nCfg.nonce );
+check( 'staleReply: "-1" (an old security key) as a body, a 403 reply or a JSON reply', 'nonce' === helpers.staleReply( '-1' ) && 'nonce' === helpers.staleReply( -1 ) && 'nonce' === helpers.staleReply( { status: 403, responseText: '-1' } ) && 'nonce' === helpers.staleReply( { responseJSON: -1 } ) );
+check( 'staleReply: "0" (logged out)', 'login' === helpers.staleReply( '0' ) && 'login' === helpers.staleReply( 0 ) && 'login' === helpers.staleReply( { status: 400, responseText: ' 0 ' } ) && 'login' === helpers.staleReply( { responseJSON: 0 } ) );
+check( 'staleReply: anything else is the server\'s own answer', '' === helpers.staleReply( { success: false, data: { message: 'x' } } ) && '' === helpers.staleReply( { responseText: '{"success":false}' } ) && '' === helpers.staleReply( null ) && '' === helpers.staleReply( { responseJSON: { success: false } } ) );
+var snapA = helpers.formSnapshot( [ { name: 'supplier', value: '' }, { name: 'notes', value: '' } ] );
+var snapB = helpers.formSnapshot( [ { name: 'supplier', value: 'Reef Supply Co' }, { name: 'notes', value: '' } ] );
+check( 'formSnapshot: the same fields give the same text; a field typed gives another', snapA === helpers.formSnapshot( [ { name: 'supplier', value: '' }, { name: 'notes', value: null } ] ) && snapA !== snapB );
+check( 'unsaved: something typed in the top card or the lines', true === helpers.unsaved( { saved: snapA, now: snapB } ) && false === helpers.unsaved( { saved: snapA, now: snapA } ) );
+check( 'unsaved: a Ready to ship day typed and not saved', true === helpers.unsaved( { saved: snapA, now: snapA, saleSaved: '', saleNow: '2026-12-20' } ) && false === helpers.unsaved( { saved: snapA, now: snapA, saleSaved: '2026-12-20', saleNow: '2026-12-20' } ) );
+check( 'unsaved: never once a Save, Add lines or Check in succeeded (leaving), and not for the card\'s own Save', false === helpers.unsaved( { saved: snapA, now: snapB, leaving: true } ) && false === helpers.unsaved( { saved: snapA, now: snapA, saleSaved: '', saleNow: '2026-12-20', saleSubmitting: true } ) && true === helpers.unsaved( { saved: snapA, now: snapB, saleSubmitting: true } ) );
+var pageSrc = crSrc.slice( crSrc.indexOf( 'var watch = {' ) );
+// The question itself (beforeLeave()), run with a stand-in event: it asks only when something typed would be lost.
+function fakeLeave() {
+	var e = { prevented: false, originalEvent: {} };
+	e.preventDefault = function () { e.prevented = true; };
+	return e;
+}
+var leaveTyped = fakeLeave();
+var leaveSame = fakeLeave();
+var leaveGone = fakeLeave();
+var leaveSale = fakeLeave();
+check( 'beforeLeave: typing not saved — the browser asks (preventDefault, an empty returnValue)', 'function' === typeof helpers.beforeLeave && '' === helpers.beforeLeave( leaveTyped, { saved: snapA, now: snapB } ) && leaveTyped.prevented && '' === leaveTyped.originalEvent.returnValue );
+check( 'beforeLeave: nothing typed, or the page going after a Save / Add lines / Check in — no question', undefined === helpers.beforeLeave( leaveSame, { saved: snapA, now: snapA, saleSaved: '', saleNow: '' } ) && ! leaveSame.prevented && ! ( 'returnValue' in leaveSame.originalEvent ) && undefined === helpers.beforeLeave( leaveGone, { saved: snapA, now: snapB, leaving: true } ) && ! leaveGone.prevented );
+check( 'beforeLeave: a Ready to ship day typed and not saved — the browser asks', '' === helpers.beforeLeave( leaveSale, { saved: snapA, now: snapA, saleSaved: '', saleNow: '2027-01-22' } ) && leaveSale.prevented );
+check( 'beforeLeave: a Save that never came back (a snapshot of nothing) still asks', '' === helpers.beforeLeave( fakeLeave(), { saved: '', now: snapA } ) );
+// The page hands it its real state — the exact line, so a handler that skips the question is caught.
+check( 'the page asks through beforeLeave() with the page\'s own state', -1 !== pageSrc.indexOf( "$(root).on('beforeunload.fhCleanRoom', function (e) { return beforeLeave(e, leaveState()); });" ) && -1 !== pageSrc.indexOf( "return { saved: watch.saved, now: snapNow(), saleSaved: watch.saleSaved, saleNow: $saleDate.length ? $saleDate.val() : '', leaving: watch.leaving, saleSubmitting: watch.saleSubmitting };" ) && 1 === ( pageSrc.match( /beforeunload/g ) || [] ).length );
+check( 'what was loaded is the starting point (after the page\'s own scripts ran)', /root\.setTimeout\(function \(\) \{[\s\S]{0,120}markSaved\(\);[\s\S]{0,40}watch\.saleSaved = /.test( pageSrc ) );
+// The walk of 0.46.35: typing while a Save was waiting was lost — the Cost box put back to the old price, other
+// typing counted as saved. What was posted is what is saved.
+check( 'savedAfterReply: nothing typed while the Save waited — the page as the answer left it is saved', 'function' === typeof helpers.savedAfterReply && snapB === helpers.savedAfterReply( snapA, snapA, snapB ) );
+check( 'savedAfterReply: typed while the Save waited — nothing counts as saved, so leaving asks', '' === helpers.savedAfterReply( snapA, snapB, snapB ) && true === helpers.unsaved( { saved: helpers.savedAfterReply( snapA, snapB, snapB ), now: snapB } ) );
+check( 'costAfterReply: the box as saved ("12.3" → "$12.30") when it was not touched while the Save waited', 'function' === typeof helpers.costAfterReply && '$12.30' === helpers.costAfterReply( '12.3', '12.3', '$12.30' ) );
+check( 'costAfterReply: a price typed while the Save waited stays in the box (never put back to the old one)', '31.00' === helpers.costAfterReply( '31.00', '$35.00', '$35.00' ) && '$31.00' === helpers.costAfterReply( '$31.00', '$35.00', '$35.00' ) );
+check( 'costAfterReply: an answer without the line\'s text leaves the box as it is', '$5.00' === helpers.costAfterReply( '$5.00', '$5.00', undefined ) );
+var saveSrc = crSrc.slice( crSrc.indexOf( 'function saveOrder(done, failed)' ), crSrc.indexOf( "$order.on('submit', function (e)" ) );
+check( 'the Save takes what it posts before it posts, and marks only that as saved', /var data = \$order\.serializeArray\(\);\s*\/\/[^\n]*\n\s*var posted = formSnapshot\(data\);\s*\$lines\.find\('\.fh-cr-input--cost'\)\.each\(function \(\) \{\s*\$\(this\)\.data\('fhPosted', this\.value\);/.test( saveSrc ) && /var atReply = snapNow\(\);\s*fillFigures\(d\.figures, d\.line_ids, d\.seen, d\.costs\);[\s\S]{0,260}watch\.saved = savedAfterReply\(posted, atReply, snapNow\(\)\);/.test( saveSrc ) && -1 === saveSrc.indexOf( 'markSaved()' ) );
+check( 'the answer\'s prices go into the Cost boxes through costAfterReply()', /\$cost\.val\(costAfterReply\(\$cost\.val\(\), \$cost\.data\('fhPosted'\), costs\[i\]\)\);/.test( crSrc ) );
+check( 'a new order\'s Save opens it without asking', /watch\.leaving = true; \/\/ Saved: the new order opens\.\s*root\.location\.href = d\.redirect;/.test( crSrc ) );
+check( 'a deleted order (the delete confirmed) goes to the list without asking', /op: 'delete', order_id[\s\S]{0,200}watch\.leaving = true; \/\/ Deleted[^\n]*\n\s*root\.location\.href = res\.data\.redirect;/.test( crSrc ) );
+check( 'a successful Check in reloads without asking', /watch\.leaving = true; \/\/ Checked in[^\n]*\n\s*root\.location\.reload\(\);/.test( crSrc ) );
+check( 'the Ready to ship card\'s own Save is not asked about its own day', /\$\('#fh-cr-sale-form'\)\.on\('submit', function \(\) \{\s*watch\.saleSubmitting = true;/.test( crSrc ) );
+check( 'a refused request says so in plain words and asks the heartbeat for a new key at once', /function fail\(res\) \{\s*var stale = staleReply\(res\);[\s\S]{0,300}staleLogin[\s\S]{0,120}staleNonce[\s\S]{0,80}askNonces\(\);/.test( crSrc ) && /connectNow\(\)/.test( crSrc ) );
+check( 'Read it and Add lines too (the import\'s own failures)', /function failed\(xhr\) \{\s*var stale = admin\.helpers[\s\S]{0,200}staleReply\(xhr\)[\s\S]{0,600}admin\.askNonces\(\)/.test( oiSrc ) );
+check( 'Add lines: let the page go without asking once the lines are saved', /admin\.leaveOk\(\);[^\n]*\n\s*\}\s*root\.location\.href = res\.data\.redirect/.test( oiSrc ) );
+
 console.log( failures ? failures + ' of ' + checks + ' checks FAILED' : 'All ' + checks + ' checks passed' );
 process.exit( failures ? 1 : 0 );

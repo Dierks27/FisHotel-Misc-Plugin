@@ -40,6 +40,11 @@ php  includes/sections/clean-room/tests/front-desk-test.php
 php  includes/sections/clean-room/tests/loss-stock-test.php     # 0.46.31: a loss and the shop's stock (Loss_Stock): the switch, every loss path, a recount that finds fewer, the rule, Undo, notes, lock, sizes, check-in DOA, the stock box
 php  includes/sections/clean-room/tests/loss-stock-shop-test.php # 0.46.31: the WooCommerce side (Loss_Stock_Shop): one request per lock, an old lock taken over once, the Trash, the PIN person's name
 php  includes/sections/clean-room/tests/costing-test.php
+php  includes/sections/clean-room/tests/unsaved-typing-test.php  # 0.46.35: the page's nonces (the Ready to ship card's too) come again with the heartbeat; a Ready to ship day typed before Add lines or Check in is saved with them
+php  includes/sections/clean-room/tests/invoice-no-heading-test.php # 0.46.35: an invoice workbook with no heading row (a SUMMARY in front) read right by rules: the sheet, the columns, the box carried down, the fees, the two totals
+php  includes/sections/clean-room/tests/size-letters-test.php   # 0.46.35: a supplier's S / M / L gives no size on import unless Settings → Sizes says so; inch sizes still read
+php  includes/sections/clean-room/tests/forum-link-test.php    # 0.46.35: a forum thread link on a fish order — the box, the column (schema 1.8), the list, the export, "Move this address…", staff only
+php  includes/sections/clean-room/tests/cost-money-test.php    # 0.46.35: the Cost box reads as money ($12.34), a stored price kept to its last digit, a typed one stored to the cent
 php  includes/sections/clean-room/tests/stats-test.php
 php  includes/sections/clean-room/tests/stats-prices-test.php
 php  includes/sections/clean-room/tests/stats-sales-test.php
@@ -426,6 +431,83 @@ system temp directory (`FH_TEST_TMP` overrides).
   sheets (or the shared Tools sheet) that reads at 4.5 : 1 on the dark
   card: with the Dark admin tick off WordPress leaves its #1d2327 on a
   heading without one (the tie panel's line headings, 0.46.33's proof).
+- **unsaved-typing-test.php** (0.46.35) — typing is never lost quietly:
+  `Admin::refresh_nonces()` on `wp_refresh_nonces` (the page's nonces
+  again for a page that asked, only for someone who may use the page,
+  WordPress's own answer kept), the page's heartbeat hooks and words; a
+  Ready to ship day sent with Add lines saved by the card's own rules
+  (its answer, its Health log line), refused when the card would refuse
+  it or without the card's nonce, not used on a new order, and an
+  import without one as before; the card's own nonce renewed when an
+  order page names its order; the same day sent with Check in
+  (`checkin_request()`: saved, or why not, after what the check-in did).
+  The page code (`staleReply()`, `formSnapshot()`, `unsaved()`,
+  `takeNonces()`, `beforeLeave()` run with a stand-in event,
+  `savedAfterReply()` / `costAfterReply()` for typing during a Save, and
+  when the question is not asked) is in `clean-room-admin.test.js`.
+- **invoice-no-heading-test.php** (0.46.35) — an invoice workbook with
+  no heading row, built from `fixtures/invoice-no-heading.json` by
+  `Xlsx::build()`: the guess as rules (quantity × price = total, a code
+  column never the quantity — leading zeros too —, the longer of two
+  scientific-name columns, a box number once per box, price before
+  quantity, one-fish rows), `is_code_like()` / `is_binomial()`; the
+  sheet with the fish picked over the SUMMARY whichever comes first, a
+  sheet asked for by name still read; the reader (box carried down, the
+  fee kinds, "TOTAL" the subtotal and "TOTAL DUE" the total); the whole
+  ARRIVED import on an order entered from an order sheet (a guess said,
+  the dropdowns open, every row paired by code, the sum and the total
+  checked, the confirm writing received, boxes and fees); the shapes of
+  before read as before; and what the review found: a DOA or inch-size
+  column filled here and there is no box, a box number beside a box code
+  is one but not when it goes down or misses the first row, a code
+  column of "02", "03" beside the same quantities stays the code, one
+  "2pc" does not make a column of codes, whole-number prices beside
+  whole quantities are left to the guess of before, and a TOTAL with
+  fish after it is no subtotal.
+- **size-letters-test.php** (0.46.35) — a supplier's size letters:
+  `Order_Import::drop_letter()` (a letter loses its word size, an inch
+  size keeps its own, a row without a size is unchanged); `analyse()`
+  with `letters` off and on, and without it (the 0.46.34 reading, which
+  every older import test keeps — `order-import-admin-test.php` ticks
+  the setting on); a whole paste ORDERED (the preview's one sentence,
+  no size and the letter in the notes, the inch size kept, the code
+  kept) and ARRIVED (the received counts written, a size the owner set
+  after measuring left as it is); "S/M", "M/L", "XL" counted as letters
+  in the one sentence, never the older "not in your list" note; the
+  assistant's block; a file; the
+  setting (off by default, kept by the Numbers form, saved by the Sizes
+  form only when it has the tick, the answer's words, the view).
+- **forum-link-test.php** (0.46.35) — the forum thread link of a fish
+  order: `Orders::forum_url_in()` and `Orders::notes_address()` against
+  `fixtures/forum-addresses.json` (the node test runs the page's
+  `forumUrlIn()` / `notesAddress()` against it too); `normalize_order()`
+  (no box on the form = nothing said, a bad link held for the save);
+  schema 1.8 — the column, the gate that waits for it, the write only
+  when a save carries it and the column is there, `hydrate_order()`;
+  the order page drawn and saved (the box, "Open the forum thread" in a
+  new tab, a bad link refused with nothing saved, a link longer than 255
+  characters refused naming its length (the box has no maxlength), the
+  list's and the page's link escaped with rel="noopener noreferrer", an
+  older page leaves
+  the link alone, an emptied box, the move button only for exactly one
+  address and an empty link, the move then Save); the Fish orders list's
+  "forum thread" link; `forum_link` last on both export sheets; a scan
+  that only the staff screens and the store name it, and that no Events
+  code is used.
+- **cost-money-test.php** (0.46.35) — the Cost box of a fish order's
+  line reads as money: `Costing::dollars()` and `Costing::cost_in()`
+  against `fixtures/money.json` (which `clean-room-admin.test.js` runs
+  against `dollars()` / `costIn()` too); `Orders::typed_costs()` (a box
+  left as it is keeps the stored price to its last digit, a typed one is
+  stored to the cent, an empty box is no price, a text that is no amount
+  is refused by `line_errors()`, a row without `price_box` is left as it
+  was, a second pass changes nothing); the page as drawn (`$0.23` for a
+  stored 0.2292, a text box with `inputmode="decimal"` and its marker,
+  the row template); a Save of another field leaves 0.2292 and every
+  figure of the order as they were; "12.34", "$12.34", "12.3400" and
+  " $ 12.34 " typed are 12.34; "4.5" is 4.50 and the reply says "$4.50";
+  "twenty" refuses the Save; and what does not change — a page from
+  before, the export, the costing.
 - **tie-order-test.php** — fish already in tanks, tied to their fish
   order line after the fact (`Tie`), on the fake store: the tie entry
   (only real JSON reads as one; a typed note never poses as one); the
@@ -991,7 +1073,14 @@ system temp directory (`FH_TEST_TMP` overrides).
   on a building's list and on each of its tanks' screens — while a
   step naming one still is (`Todo::combo()`, `part_dosed()`,
   `settle_combos()`); and `fishotel_cleanroom_todo()` answering null
-  with no query while the section is off.
+  with no query while the section is off. Section 13 (0.46.35) is the
+  guard that keeps the test off the real clock: every row the world is
+  built of is stamped with the test's own "now" (`Fake_Store::$clock`),
+  so a group whose Received day is unknown is made on 12-12-26 whatever
+  day the test runs; and the day a group was typed in is read as the
+  shop's day (`Tie::families( $stays, $tz )`). It passes under
+  `faketime` on any day from 2026-12 to 2030-12, for example
+  `TZ=UTC faketime '2027-03-01 15:00:00' php includes/sections/clean-room/tests/tie-order-test.php`.
 - **fake-store.php** — not a test (exits 0 when run directly): the
   in-memory store the above drives (tanks and buildings from the seed,
   stays — joined with their batch's order and sale date like the real
@@ -1000,7 +1089,9 @@ system temp directory (`FH_TEST_TMP` overrides).
   per building, with `logs_on_date()`, `latest_doses()`,
   `imported_log_keys()` —, aliases, species rows, orders and lines with
   `update_line_fields()`, the remembered box shares, and what the real
-  Store reads from WooCommerce for the sizes, seeded by a test). It also
+  Store reads from WooCommerce for the sizes, seeded by a test). Its
+  rows are stamped with the real clock, as the real Store's are, unless
+  a test sets `$store->clock` (UTC `Y-m-d H:i:s`). It also
   fakes WooCommerce's order tables for Real sales — `sale()`, `refund()`
   and `full_refund()` seed the order stats, the lookup rows and the order
   items with their meta; `sales_rows()` joins them as the real query does

@@ -697,47 +697,24 @@ class Order_Import {
 	 * whole-number column the quantity, a decimal column the price. A
 	 * guess — the preview shows the dropdowns so the owner sees it.
 	 *
+	 * Since 0.46.35 a sheet whose numbers say more is read by rules, the
+	 * same for every supplier (guess_invoice()): three number columns where
+	 * quantity × price = line total on most rows are the quantity, the
+	 * price and the amount; beside them a column of codes is the code, a
+	 * column of scientific names the scientific name, and a box number
+	 * written on a box's first row only the box. And a column of codes
+	 * (letters and digits in one word, or a leading zero) is never a
+	 * quantity or a price. A sheet without such a line total is guessed as
+	 * in 0.46.34.
+	 *
 	 * @param string[][] $grid The grid.
 	 * @return array<int, string>
 	 */
 	public static function guess_columns( array $grid ) {
-		$stats = array();
-		foreach ( array_slice( $grid, 0, 60 ) as $row ) {
-			foreach ( $row as $index => $text ) {
-				if ( ! isset( $stats[ $index ] ) ) {
-					$stats[ $index ] = array(
-						'filled' => 0,
-						'whole'  => 0,
-						'number' => 0,
-						'dec'    => 0,
-						'words'  => 0,
-						'length' => 0,
-						'last'   => null,
-						'steps'  => 0,
-					);
-				}
-				if ( '' === $text ) {
-					continue;
-				}
-				$stats[ $index ]['filled']++;
-				$number = self::number( $text );
-				if ( 'ok' === $number['state'] ) {
-					// A column that counts 1, 2, 3 … is the sheet's own row number, never a quantity.
-					if ( null !== $stats[ $index ]['last'] && $number['value'] === $stats[ $index ]['last'] + 1 ) {
-						$stats[ $index ]['steps']++;
-					}
-					$stats[ $index ]['last'] = $number['value'];
-					$stats[ $index ]['number']++;
-					if ( false !== strpos( $text, '.' ) || 1 === preg_match( '/[$€£]/u', $text ) ) {
-						$stats[ $index ]['dec']++;
-					} elseif ( floor( $number['value'] ) === $number['value'] ) {
-						$stats[ $index ]['whole']++;
-					}
-				} elseif ( 1 === preg_match( '/\p{L}{2,}/u', $text ) ) {
-					$stats[ $index ]['words']++;
-					$stats[ $index ]['length'] += strlen( $text );
-				}
-			}
+		$stats = self::column_stats( $grid );
+		$map   = self::guess_invoice( $grid, $stats );
+		if ( $map ) {
+			return $map;
 		}
 
 		$map  = array();
@@ -754,8 +731,8 @@ class Order_Import {
 			$map[ $fish ] = 'fish';
 		}
 		foreach ( $stats as $index => $s ) {
-			if ( isset( $map[ $index ] ) || $s['filled'] < 1 ) {
-				continue;
+			if ( isset( $map[ $index ] ) || $s['filled'] < 1 || self::code_column( $s ) ) {
+				continue; // A column of codes is never a quantity or a price.
 			}
 			if ( $s['filled'] >= 3 && $s['steps'] === $s['filled'] - 1 ) {
 				continue;
@@ -768,6 +745,351 @@ class Order_Import {
 		}
 		ksort( $map );
 		return $map;
+	}
+
+	/**
+	 * What guess_columns() knows of each column of the first 60 rows
+	 * (pure): how many cells are filled, numbers, whole numbers, decimals,
+	 * words (and their length), codes, scientific names; a count of 1, 2,
+	 * 3 … (a row number); the numbers by row.
+	 *
+	 * @param string[][] $grid The grid.
+	 * @return array<int, array>
+	 */
+	public static function column_stats( array $grid ) {
+		$stats = array();
+		foreach ( array_slice( $grid, 0, 60, true ) as $n => $row ) {
+			foreach ( $row as $index => $text ) {
+				if ( ! isset( $stats[ $index ] ) ) {
+					$stats[ $index ] = array(
+						'filled'   => 0,
+						'whole'    => 0,
+						'number'   => 0,
+						'dec'      => 0,
+						'words'    => 0,
+						'length'   => 0,
+						'last'     => null,
+						'steps'    => 0,
+						'codes'    => 0,
+						'binomial' => 0,
+						'values'   => array(),
+						'rising'   => true,
+					);
+				}
+				if ( '' === $text ) {
+					continue;
+				}
+				$stats[ $index ]['filled']++;
+				if ( self::is_code_like( $text ) ) {
+					$stats[ $index ]['codes']++;
+				}
+				$number = self::number( $text );
+				if ( 'ok' === $number['state'] ) {
+					// A column that counts 1, 2, 3 … is the sheet's own row number, never a quantity.
+					if ( null !== $stats[ $index ]['last'] && $number['value'] === $stats[ $index ]['last'] + 1 ) {
+						$stats[ $index ]['steps']++;
+					}
+					if ( null !== $stats[ $index ]['last'] && $number['value'] < $stats[ $index ]['last'] ) {
+						$stats[ $index ]['rising'] = false;
+					}
+					$stats[ $index ]['last'] = $number['value'];
+					$stats[ $index ]['number']++;
+					$stats[ $index ]['values'][ $n ] = $number['value'];
+					if ( false !== strpos( $text, '.' ) || 1 === preg_match( '/[$€£]/u', $text ) ) {
+						$stats[ $index ]['dec']++;
+					} elseif ( floor( $number['value'] ) === $number['value'] ) {
+						$stats[ $index ]['whole']++;
+					}
+				} elseif ( 1 === preg_match( '/\p{L}{2,}/u', $text ) ) {
+					$stats[ $index ]['words']++;
+					$stats[ $index ]['length'] += strlen( $text );
+					if ( self::is_binomial( $text ) ) {
+						$stats[ $index ]['binomial']++;
+					}
+				}
+			}
+		}
+		return $stats;
+	}
+
+	/**
+	 * A supplier's code as a sheet writes it: one word of letters AND
+	 * digits ("XA0101", "XA0020", "RS-10"), or digits with a leading zero
+	 * ("0059") — never a quantity (pure).
+	 *
+	 * @param string $text A cell.
+	 * @return bool
+	 */
+	public static function is_code_like( $text ) {
+		$text = trim( (string) $text );
+		if ( '' === $text || strlen( $text ) > 20 || 1 !== preg_match( '/^[A-Za-z0-9][A-Za-z0-9\/-]*$/', $text ) ) {
+			return false;
+		}
+		return ( 1 === preg_match( '/\d/', $text ) && 1 === preg_match( '/[A-Za-z]/', $text ) ) || 1 === preg_match( '/^0\d+$/', $text );
+	}
+
+	/**
+	 * A column of codes (pure): most of its filled cells are codes
+	 * (is_code_like()) — one odd cell ("2pc" in a column of counts) does
+	 * not make one.
+	 *
+	 * @param array $s column_stats() of the column.
+	 * @return bool
+	 */
+	public static function code_column( array $s ) {
+		return $s['codes'] > 0 && $s['codes'] * 2 > $s['filled'];
+	}
+
+	/**
+	 * A scientific name: a capitalised genus and a lower-case species (and
+	 * maybe a third word, or "sp."), nothing else — "Testus tangus",
+	 * "Centropyge sp." (pure).
+	 *
+	 * @param string $text A cell.
+	 * @return bool
+	 */
+	public static function is_binomial( $text ) {
+		return 1 === preg_match( '/^[A-Z][a-z]+ (?:[a-z]+|sp{1,2}\.?)(?: [a-z.]+)?$/', trim( (string) $text ) );
+	}
+
+	/**
+	 * The rules for a sheet of an invoice with no heading row (pure) —
+	 * empty when the sheet has no line total, so it is guessed as before:
+	 *
+	 *  1. three number columns where quantity × price = the line total (to
+	 *     the cent) on at least two rows and on most rows that fill all
+	 *     three: the quantity (whole numbers, not a column of codes), the
+	 *     price and the amount; when two columns could each be the
+	 *     quantity, the one with fewer decimals, then the one further left;
+	 *  2. a column of codes (letters and digits, or a leading zero, in
+	 *     most cells, no spaces): the code;
+	 *  3. the names: one column of scientific names among two or more name
+	 *     columns is the scientific name; of two, the longer one is; the
+	 *     longest name column left is the fish;
+	 *  4. a whole-number column filled on fewer rows than the fish, from 1
+	 *     to Costing::BOX_NO_MAX, never going down, filled on the first row
+	 *     of fish, and beside the code or a box code on the same rows
+	 *     (box_beside()): the box number (the reader carries it down to
+	 *     the rows of its box).
+	 *
+	 * When the quantity and the price are both whole numbers and read as
+	 * well either way round, no rule decides: the guess of before.
+	 *
+	 * @param string[][] $grid  The grid.
+	 * @param array      $stats column_stats().
+	 * @return array<int, string>
+	 */
+	public static function guess_invoice( array $grid, array $stats ) {
+		$numbers = array();
+		foreach ( $stats as $index => $s ) {
+			if ( $s['number'] >= 2 ) {
+				$numbers[] = $index;
+			}
+		}
+		$best  = null;
+		$found = array(); // "quantity price amount" → the rows that fit.
+		foreach ( $numbers as $q ) {
+			if ( self::code_column( $stats[ $q ] ) ) {
+				continue; // A column of codes is never a quantity.
+			}
+			foreach ( $numbers as $p ) {
+				if ( $p === $q || self::code_column( $stats[ $p ] ) ) {
+					continue;
+				}
+				foreach ( $numbers as $a ) {
+					if ( $a === $q || $a === $p || self::code_column( $stats[ $a ] ) ) {
+						continue;
+					}
+					$all  = 0;
+					$fits = 0;
+					foreach ( $stats[ $q ]['values'] as $n => $qty ) {
+						if ( ! isset( $stats[ $p ]['values'][ $n ], $stats[ $a ]['values'][ $n ] ) ) {
+							continue;
+						}
+						$amount = $stats[ $a ]['values'][ $n ];
+						if ( abs( $amount - $stats[ $p ]['values'][ $n ] ) <= 0.001 ) {
+							continue; // One fish: price and total are the same and say nothing about which is which.
+						}
+						$all++;
+						if ( $qty >= 1 && floor( $qty ) === $qty && $qty <= Orders::MAX_QTY && abs( $qty * $stats[ $p ]['values'][ $n ] - $amount ) <= 0.015 + abs( $amount ) * 1e-9 ) {
+							$fits++;
+						}
+					}
+					if ( $fits < 2 || $fits * 10 < $all * 6 ) {
+						continue;
+					}
+					$found[ $q . ' ' . $p . ' ' . $a ] = $fits;
+					// The best: the most rows that fit; then the quantity with fewer decimals, then further left;
+					// then the line total to the right of the price.
+					$rank = array( $fits, -$stats[ $q ]['dec'], -$q, $a > $p ? 1 : 0 );
+					if ( null === $best || $rank > $best['rank'] ) {
+						$best = array(
+							'rank' => $rank,
+							'qty'  => $q,
+							'price' => $p,
+							'amount' => $a,
+						);
+					}
+				}
+			}
+		}
+		if ( null === $best ) {
+			return array();
+		}
+		// Whole numbers in both: the price and the quantity read just as well the other way round
+		// (12 × 3 = 3 × 12), and nothing on the sheet says which is which. No rule then: the guess of
+		// before, which the owner checks in the dropdowns.
+		$swapped = $best['price'] . ' ' . $best['qty'] . ' ' . $best['amount'];
+		if ( isset( $found[ $swapped ] ) && $found[ $swapped ] === $best['rank'][0] && $stats[ $best['qty'] ]['dec'] === $stats[ $best['price'] ]['dec'] ) {
+			return array();
+		}
+
+		$map = array(
+			$best['qty']    => 'qty',
+			$best['price']  => 'price',
+			$best['amount'] => 'amount',
+		);
+
+		// The code: the column with the most codes.
+		$code = null;
+		foreach ( $stats as $index => $s ) {
+			if ( isset( $map[ $index ] ) || $s['codes'] < 1 || ( $s['codes'] + $s['whole'] ) * 10 < $s['filled'] * 6 ) {
+				continue;
+			}
+			if ( null === $code || $s['codes'] > $stats[ $code ]['codes'] ) {
+				$code = $index;
+			}
+		}
+		if ( null !== $code ) {
+			$map[ $code ] = 'code';
+		}
+
+		// The names.
+		$names    = array();
+		$binomial = array();
+		foreach ( $stats as $index => $s ) {
+			if ( isset( $map[ $index ] ) || $s['filled'] < 1 || $s['words'] * 2 < $s['filled'] ) {
+				continue;
+			}
+			$names[] = $index;
+			if ( $s['binomial'] * 10 >= $s['words'] * 6 && $s['binomial'] > 0 ) {
+				$binomial[] = $index;
+			}
+		}
+		$avg = static function ( $index ) use ( $stats ) {
+			return $stats[ $index ]['words'] > 0 ? $stats[ $index ]['length'] / $stats[ $index ]['words'] : 0;
+		};
+		$sci = null;
+		if ( count( $names ) >= 2 && $binomial ) {
+			foreach ( $binomial as $index ) {
+				if ( null === $sci || $avg( $index ) > $avg( $sci ) ) {
+					$sci = $index;
+				}
+			}
+			$map[ $sci ] = 'sci';
+		}
+		$fish = null;
+		foreach ( $names as $index ) {
+			if ( $index === $sci ) {
+				continue;
+			}
+			if ( null === $fish || $stats[ $index ]['length'] > $stats[ $fish ]['length'] ) {
+				$fish = $index;
+			}
+		}
+		if ( null !== $fish ) {
+			$map[ $fish ] = 'fish';
+		}
+
+		// The box number, written on a box's first row only: filled on the sheet's first row of fish, and
+		// standing beside the code or beside a box code written on the same rows ("TIS") — never a column
+		// filled here and there on its own (a DOA count, a size in inches).
+		$rows  = null !== $fish ? $stats[ $fish ]['filled'] : $stats[ $best['qty'] ]['filled'];
+		$first = min( array_keys( $stats[ $best['qty'] ]['values'] ) );
+		foreach ( $stats as $index => $s ) {
+			if ( isset( $map[ $index ] ) || $s['filled'] < 1 || $s['codes'] > 0 || $s['whole'] !== $s['filled'] || $s['filled'] >= $rows || ! $s['rising'] ) {
+				continue;
+			}
+			if ( ! isset( $s['values'][ $first ] ) || ! self::box_beside( $grid, $index, $code, array_keys( $s['values'] ) ) ) {
+				continue;
+			}
+			if ( min( $s['values'] ) >= 1 && max( $s['values'] ) <= Costing::BOX_NO_MAX ) {
+				$map[ $index ] = 'box';
+				break;
+			}
+		}
+
+		ksort( $map );
+		return $map;
+	}
+
+	/**
+	 * Whether a column of box numbers stands where box numbers stand
+	 * (pure): right beside the code column, or right beside a column of
+	 * words (a box code) filled on exactly the same rows of the first 60.
+	 *
+	 * @param string[][] $grid  The grid.
+	 * @param int        $index The column.
+	 * @param int|null   $code  The code column, if any.
+	 * @param int[]      $rows  The rows the column is filled on.
+	 * @return bool
+	 */
+	public static function box_beside( array $grid, $index, $code, array $rows ) {
+		if ( null !== $code && 1 === abs( $index - $code ) ) {
+			return true;
+		}
+		sort( $rows );
+		foreach ( array( $index - 1, $index + 1 ) as $side ) {
+			if ( $side < 0 ) {
+				continue;
+			}
+			$filled = array();
+			$words  = true;
+			foreach ( array_slice( $grid, 0, 60, true ) as $n => $row ) {
+				$text = isset( $row[ $side ] ) ? (string) $row[ $side ] : '';
+				if ( '' === $text ) {
+					continue;
+				}
+				$filled[] = $n;
+				$words    = $words && 1 === preg_match( '/\p{L}/u', $text ) && 'ok' !== self::number( $text )['state'];
+			}
+			if ( $words && $filled === $rows ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * How well a sheet without a heading row reads by guess_columns()
+	 * (pure): 0 when the guess cannot be saved from (no fish or no
+	 * quantity), else the rows with a fish and a whole quantity — so of a
+	 * workbook's sheets the one with the fish is picked, never a summary.
+	 *
+	 * @param string[][] $grid The grid.
+	 * @return int
+	 */
+	public static function guess_score( array $grid ) {
+		$map = self::guess_columns( $grid );
+		if ( ! self::map_complete( $map ) ) {
+			return 0;
+		}
+		$col   = array_flip( $map );
+		$name  = isset( $col['fish'] ) ? $col['fish'] : $col['sci'];
+		$qty   = null;
+		foreach ( self::QTY_ROLES as $role ) {
+			if ( isset( $col[ $role ] ) ) {
+				$qty = $col[ $role ];
+				break;
+			}
+		}
+		$score = 0;
+		foreach ( $grid as $row ) {
+			if ( isset( $row[ $name ], $row[ $qty ] ) && 1 === preg_match( '/\p{L}{2,}/u', (string) $row[ $name ] ) && 'ok' === self::quantity( $row[ $qty ] )['state'] ) {
+				$score++;
+			}
+		}
+		return $score;
 	}
 
 	/**
@@ -1081,6 +1403,33 @@ class Order_Import {
 		}
 
 		return $out;
+	}
+
+	/**
+	 * A supplier's size LETTER — "S", "M", "L", "Juv", "S/M", "Small" —
+	 * that lift_size() turned into one of the shop's word sizes, taken off
+	 * again, or one that is no size of the list either ("S/M", "XL"),
+	 * marked all the same (pure): the owner sizes fish by measuring them, so with the
+	 * setting off (Settings → Sizes, size_letters) a letter never becomes
+	 * Small / Medium / Large. The name stays as lift_size() cleaned it, the
+	 * letter is what it was written as (kept in the line's notes), and
+	 * `letter` says so. A size written in inches ('2-3"') or as a measure
+	 * is no letter and keeps its size.
+	 *
+	 * @param array $size lift_size().
+	 * @return array The same, without slug and label when they came from a letter.
+	 */
+	public static function drop_letter( array $size ) {
+		$written = trim( (string) ( $size['written'] ?? '' ) );
+		if ( '' === $written || '' === self::size_word( $written ) || self::is_measure( $written ) ) {
+			return $size;
+		}
+		// A letter that is no size of the list either ("S/M", "M/L", "XL") is a supplier's size letter all
+		// the same: said with the others, in the one sentence (the walk of 0.46.35 counted 16 of 25).
+		$size['slug']   = null;
+		$size['label']  = null;
+		$size['letter'] = true;
+		return $size;
 	}
 
 	/**
@@ -1482,14 +1831,19 @@ class Order_Import {
 	 *
 	 * @param string[][] $grid The grid.
 	 * @param array      $opts mode, map (column → role), header_row (int|null), junk (string[]),
-	 *                         sizes (the standard list), unasked (false = the rule above is off).
-	 * @return array rows, left_out, fees, subtotal, total, sections, data_rows, with_qty, received, unasked.
+	 *                         sizes (the standard list), unasked (false = the rule above is off),
+	 *                         letters (false = a supplier's size letter never becomes a word size:
+	 *                         drop_letter(); absent = true, as before).
+	 * @return array rows, left_out, fees, subtotal, total, sections, data_rows, with_qty, received, unasked, letters.
 	 */
 	public static function analyse( array $grid, array $opts ) {
 		$mode   = isset( $opts['mode'] ) && 'arrived' === $opts['mode'] ? 'arrived' : 'ordered';
 		$map    = isset( $opts['map'] ) && is_array( $opts['map'] ) ? $opts['map'] : array();
 		$header = isset( $opts['header_row'] ) && null !== $opts['header_row'] ? (int) $opts['header_row'] : null;
 		$sizes  = isset( $opts['sizes'] ) && is_array( $opts['sizes'] ) ? $opts['sizes'] : array();
+		// A supplier's size letters become the shop's word sizes only when the owner said so
+		// (Settings → Sizes); a caller that does not say keeps the 0.46.34 reading.
+		$letters = ! isset( $opts['letters'] ) || false !== $opts['letters'];
 		$junk   = array();
 		foreach ( isset( $opts['junk'] ) && is_array( $opts['junk'] ) ? $opts['junk'] : array() as $word ) {
 			$junk[ Species::key( (string) $word ) ] = true;
@@ -1510,6 +1864,7 @@ class Order_Import {
 			'with_qty'  => 0,
 			'received'  => 0, // Rows with a received count above 0 — a sheet of what ARRIVED has those.
 			'unasked'   => 0, // Ordered mode: rows kept with no order quantity and a received count.
+			'letters'   => 0, // Rows whose size letter was kept in the notes, not made a size (letters off).
 		);
 
 		$keep_unasked = ! isset( $opts['unasked'] ) || false !== $opts['unasked'];
@@ -1518,6 +1873,7 @@ class Order_Import {
 		$box     = '';
 		$origin  = '';
 		$fee_map = null; // Set once the block's second part (fee, amount, origin) starts.
+		$totals  = array(); // The totals lines read, in order: kind, value, fees read before it.
 
 		foreach ( $grid as $n => $row ) {
 			if ( null !== $header && $n <= $header ) {
@@ -1634,6 +1990,12 @@ class Order_Import {
 				$value = $last_number();
 				if ( null !== $value ) {
 					$out[ $total ] = $value;
+					$totals[]      = array(
+						'kind'  => $total,
+						'value' => $value,
+						'fees'  => count( $out['fees'] ),
+						'rows'  => count( $out['rows'] ),
+					);
 				}
 				$leave( 'total' );
 				continue;
@@ -1827,6 +2189,12 @@ class Order_Import {
 			}
 
 			$size = self::lift_size( $fish, $get( $row, 'size' ), $sizes );
+			if ( ! $letters ) {
+				$size = self::drop_letter( $size );
+				if ( ! empty( $size['letter'] ) ) {
+					$out['letters']++;
+				}
+			}
 			if ( '' !== $origin ) {
 				$out['sections'][ $origin ] = isset( $out['sections'][ $origin ] ) ? $out['sections'][ $origin ] + 1 : 1;
 			}
@@ -1869,6 +2237,24 @@ class Order_Import {
 		// other button.
 		if ( 0 === $asked && $out['unasked'] > 0 ) {
 			return self::analyse( $grid, array_merge( $opts, array( 'unasked' => false ) ) );
+		}
+
+		// "TOTAL", the fee lines, "TOTAL DUE": with no line that says it is the subtotal, the first of
+		// two totals with fees between them is the fish's subtotal and the last the invoice's total.
+		if ( null === $out['subtotal'] ) {
+			$plain = array_values(
+				array_filter(
+					$totals,
+					static function ( $t ) {
+						return 'total' === $t['kind'];
+					}
+				)
+			);
+			// …and no fish after the first: a TOTAL under some boxes, then more fish, is no subtotal of them all.
+			if ( count( $plain ) >= 2 && $plain[ count( $plain ) - 1 ]['fees'] > $plain[0]['fees'] && count( $out['rows'] ) === $plain[0]['rows'] ) {
+				$out['subtotal'] = $plain[0]['value'];
+				$out['total']    = $plain[ count( $plain ) - 1 ]['value'];
+			}
 		}
 
 		return $out;

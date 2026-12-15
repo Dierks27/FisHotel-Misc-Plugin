@@ -39,6 +39,10 @@ use FisHotel\Misc\Sections\Clean_Room\Tests\Fake_Store;
 update_option( Clean_Room::OPTION_KEY, array( 'size_list' => array( 'Small', 'Medium', 'Large' ) ) );
 $today = '2026-03-02';
 $ctx   = array( 'today' => $today, 'settings' => Settings::get(), 'actor_id' => 1 );
+// These imports hold the reading of 0.46.34, when a supplier's S / M / L became the shop's word
+// size: Settings → Sizes' tick "Turn a supplier's size letters … into my sizes" on. With it off (the
+// default since 0.46.35) see size-letters-test.php.
+$ctx['settings']['size_letters'] = true;
 
 function fh_store() {
 	$store = new Fake_Store( array( 12 => 'Blue Test Wrasse', 13 => 'Red Test Goby', 14 => 'Green Test Chromis', 15 => 'Spotted Sample Blenny', 16 => 'Striped Sample Blenny' ) );
@@ -402,7 +406,7 @@ check( 'Came short / over: the goby 5 of 6 — the same fish in two boxes, added
 check( 'Did not come: the blenny and the tang — ordered lines no row matched', array( 'Sample Blenny', 'Pale Test Tang' ) === array_column( $miss, 'text' ) && 'ordered 3 · arrived 0' === $miss[0]['detail'] && 'zero' === $miss[0]['choice'] );
 check( 'Extra / substituted: the damsel and the hawk — rows no ordered line matched', array( 7, 2 ) === array_column( $xtra, 'arrived' ) && array( '', '' ) === array_column( $xtra, 'instead' ) );
 check( 'a line with a stay is skipped and said so: the angel\'s row is set aside', 1 === count( $stay ) && 'Dusky Test Angel' === $stay[0]['text'] );
-check( 'the price the wrasse already has (2.50) differs from the file\'s (2.75): shown, and a tick is offered', true === $pn['arrived']['differs'] && in_array( 'price on the order 2.50 · the file says 2.75', $same[0]['notes'], true ) );
+check( 'the price the wrasse already has (2.50) differs from the file\'s (2.75): shown, and a tick is offered', true === $pn['arrived']['differs'] && in_array( 'price on the order $2.50 · the file says $2.75', $same[0]['notes'], true ) );
 check_same( 'the foot, the way the owner says it — the checked-in angel counts with its 3', 'Ordered 20 · arrived 24 · 120% filled · 2 kinds did not come', $pn['foot'] );
 check( 'the fees of this section: its own, and the one that names no section; the other section\'s left out', 'Fees on this invoice: tariffs 5.25 · everything else 204.00' === $pn['arrived']['fees']['text'] && 1 === count( preg_grep( '/1 fee of another section is left out/', $pn['arrived']['fees']['notes'] ) ) && '' === $pn['arrived']['sum'] );
 check( 'a row marked "?" by whoever read the invoice is flagged', true === fh_row( $pn, 'Goby merah' )['check'] );

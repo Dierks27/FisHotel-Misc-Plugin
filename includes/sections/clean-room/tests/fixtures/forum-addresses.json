@@ -1,0 +1,31 @@
+{
+	"about": "The forum thread link of a fish order: what the box takes (Orders::forum_url_in() / forumUrlIn()) and the one address in the notes that \"Move this address to the forum thread link\" moves (Orders::notes_address() / notesAddress()). Read by forum-link-test.php and clean-room-admin.test.js. Invented addresses only.",
+	"urls": [
+		["https://forum.example/threads/test-tang-group-order.42/", "https://forum.example/threads/test-tang-group-order.42/"],
+		["  http://forum.example/t?x=1#post-2  ", "http://forum.example/t?x=1#post-2"],
+		["https://localhost:8871/thread/7", "https://localhost:8871/thread/7"],
+		["", ""],
+		["   ", ""],
+		["forum.example/threads/1", false],
+		["www.forum.example/t/1", false],
+		["https://forum.example/a b", false],
+		["See https://forum.example/t/9", false],
+		["https://forum.example/t/1 https://forum.example/t/2", false],
+		["javascript:alert(1)", false],
+		["mailto:owner@forum.example", false],
+		["ftp://forum.example/t", false],
+		["https://forum", false],
+		["https://", false]
+	],
+	"notes": [
+		["Custom group order\nhttps://forum.example/threads/test-tang.42/\nPaid in full.", "https://forum.example/threads/test-tang.42/", "Custom group order\nPaid in full."],
+		["See https://forum.example/t/9.", "https://forum.example/t/9", "See."],
+		["Thread (https://forum.example/t/9) for the tangs", "https://forum.example/t/9", "Thread for the tangs"],
+		["https://forum.example/t/9", "https://forum.example/t/9", ""],
+		["Paid in full.\nhttps://forum.example/t/9", "https://forum.example/t/9", "Paid in full."],
+		["  https://forum.example/t/9  \nFirst box short.\n\nSecond box fine.", "https://forum.example/t/9", "First box short.\n\nSecond box fine."],
+		["Two: https://forum.example/a and https://forum.example/b", "", null],
+		["No address here, only words.", "", null],
+		["", "", null]
+	]
+}

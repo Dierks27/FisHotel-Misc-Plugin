@@ -427,14 +427,20 @@ class Tie {
 	 * list (cut off by the read's limit) is left out rather than offered
 	 * alone. Keyed by the head's id, in the order given.
 	 *
-	 * @param array[] $stays Store::hand_stays(): hydrated, with figures and split_from.
+	 * A group whose Received day nobody knows counts as made on the day it
+	 * was typed in: its created_at (UTC) read as the shop's own day in $tz
+	 * — the same calendar as the order's dates it is compared with (UTC
+	 * when no zone is given).
+	 *
+	 * @param array[]                $stays Store::hand_stays(): hydrated, with figures and split_from.
+	 * @param \DateTimeZone|null     $tz    The shop's time zone (Clean_Room::timezone()).
 	 * @return array<int, array> head, members, arrived, live, sold, lost, open, closed_date, tank_id,
 	 *                           tanks (open members: id, tank, live, head), received, made, product_id,
 	 *                           species, size_slug, size_label, needs_id, source, supplier, order_ref,
 	 *                           landed_cost, own_day (member id → own Ready to ship day or null),
 	 *                           untied (orders its ties were taken back from: Store::hand_stays()), fish_key.
 	 */
-	public static function families( array $stays ) {
+	public static function families( array $stays, $tz = null ) {
 		$by_id = array();
 		foreach ( $stays as $stay ) {
 			if ( is_array( $stay ) && (int) ( $stay['id'] ?? 0 ) > 0 && empty( $stay['order_line_id'] ) ) {
@@ -497,7 +503,7 @@ class Tie {
 				'untied'      => array_map( 'intval', (array) ( $stay['untied'] ?? array() ) ),
 				'fish_key'    => Species::key( (string) ( $stay['species'] ?? '' ) ),
 			);
-			$fam['made'] = '' !== $fam['received'] ? $fam['received'] : substr( (string) ( $stay['created_at'] ?? '' ), 0, 10 );
+			$fam['made'] = '' !== $fam['received'] ? $fam['received'] : Replay::event_date( (string) ( $stay['created_at'] ?? '' ), $tz ); // The shop's day it was typed in.
 			$best        = -1;
 			foreach ( $ids as $member ) {
 				$row  = $by_id[ $member ];

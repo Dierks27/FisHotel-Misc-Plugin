@@ -60,6 +60,16 @@ class Fake_Store {
 	public $stays = array();
 
 	/**
+	 * The clock the rows are stamped with (created_at, updated_at, an
+	 * event's created_at), UTC 'Y-m-d H:i:s'. Null = the real clock, as
+	 * the real Store stamps them. A test that fixes its own "now" sets it,
+	 * so nothing it builds depends on the day the test is run.
+	 *
+	 * @var string|null
+	 */
+	public $clock = null;
+
+	/**
 	 * Raw event rows, id => row.
 	 *
 	 * @var array[]
@@ -150,6 +160,15 @@ class Fake_Store {
 	 * @param bool  $temp     Whether the layout has the Temporary building (the 1.6 install adds it;
 	 *                        false = a layout as it was before).
 	 */
+	/**
+	 * Now, as the rows are stamped: the test's clock, else the real one.
+	 *
+	 * @return string UTC Y-m-d H:i:s.
+	 */
+	public function stamp() {
+		return null !== $this->clock ? (string) $this->clock : gmdate( 'Y-m-d H:i:s' );
+	}
+
 	public function __construct( array $products = array(), $temp = true ) {
 		$this->products = $products;
 
@@ -347,7 +366,7 @@ class Fake_Store {
 			return false;
 		}
 		$id  = $this->next_setup++;
-		$now = gmdate( 'Y-m-d H:i:s' );
+		$now = $this->stamp();
 
 		$this->setups[ $id ] = array(
 			'id'           => $id,
@@ -392,7 +411,7 @@ class Fake_Store {
 			return false;
 		}
 		$this->setups[ (int) $id ]['open_tank_id'] = null;
-		$this->setups[ (int) $id ]['closed_at']    = gmdate( 'Y-m-d H:i:s' );
+		$this->setups[ (int) $id ]['closed_at']    = $this->stamp();
 		$this->setups[ (int) $id ]['closed_by']    = (int) $actor_id;
 		return true;
 	}
@@ -485,7 +504,7 @@ class Fake_Store {
 
 	public function create_stay( array $fields ) {
 		$id  = $this->next_stay++;
-		$now = gmdate( 'Y-m-d H:i:s' );
+		$now = $this->stamp();
 
 		$this->stays[ $id ] = array(
 			'id'              => $id,
@@ -865,7 +884,7 @@ class Fake_Store {
 			'event_at'      => Store::utc_datetime( $event['event_at'] ?? '' ),
 			'actor_id'      => (int) ( $event['actor_id'] ?? 0 ),
 			'source'        => in_array( (string) ( $event['source'] ?? '' ), Store::STAY_SOURCES, true ) ? (string) $event['source'] : 'manual',
-			'created_at'    => ! empty( $event['created_at'] ) ? Store::utc_datetime( $event['created_at'] ) : gmdate( 'Y-m-d H:i:s' ),
+			'created_at'    => ! empty( $event['created_at'] ) ? Store::utc_datetime( $event['created_at'] ) : $this->stamp(),
 			'from_setup_id' => $setups['from'],
 			'to_setup_id'   => $setups['to'],
 		);
@@ -929,7 +948,7 @@ class Fake_Store {
 		$row['closed_date']     = $state['closed_date'];
 		$row['status']          = $state['stored_status'];
 		$row['tank_id']         = $state['tank_id'];
-		$row['updated_at']      = gmdate( 'Y-m-d H:i:s' );
+		$row['updated_at']      = $this->stamp();
 		unset( $row );
 
 		return $state;
@@ -959,7 +978,7 @@ class Fake_Store {
 		if ( ! $comp ) {
 			return null;
 		}
-		return $this->record_event( (int) $stay['id'], array_merge( $base, $comp, array( 'event_at' => gmdate( 'Y-m-d H:i:s' ) ) ), $today, $settings );
+		return $this->record_event( (int) $stay['id'], array_merge( $base, $comp, array( 'event_at' => $this->stamp() ) ), $today, $settings );
 	}
 
 	public function split_stay( array $stay, $qty, array $to_tank, array $base, $today, array $settings, $reason = '' ) {
@@ -970,7 +989,7 @@ class Fake_Store {
 		// As the real Store: the same sister row and the same events, in the same order.
 		$sister = $this->create_stay( Store::sister_fields( $stay, $base ) );
 		$ids    = array();
-		foreach ( Store::split_events( $stay, (int) $sister, $qty, (int) $to_tank['id'], $base, gmdate( 'Y-m-d H:i:s' ), $reason ) as $step ) {
+		foreach ( Store::split_events( $stay, (int) $sister, $qty, (int) $to_tank['id'], $base, $this->stamp(), $reason ) as $step ) {
 			$written = $this->record_event( $step['stay_id'], $step['event'], $today, $settings );
 			if ( $written && $step['undo'] ) {
 				$ids[] = $written['event_id'];
@@ -1583,7 +1602,7 @@ class Fake_Store {
 		if ( $other && (int) $other['id'] !== $id ) {
 			return false; // The unique key.
 		}
-		$now = gmdate( 'Y-m-d H:i:s' );
+		$now = $this->stamp();
 		if ( $id <= 0 || ! isset( $this->species[ $id ] ) ) {
 			$id                  = $this->next_species++;
 			$fields['created_at'] = $now;
@@ -1772,7 +1791,7 @@ class Fake_Store {
 		if ( $other && (int) $other['id'] !== $id ) {
 			return false; // The unique key.
 		}
-		$now = gmdate( 'Y-m-d H:i:s' );
+		$now = $this->stamp();
 		if ( $id <= 0 || ! isset( $this->orders[ $id ] ) ) {
 			$id                   = $this->next_order++;
 			$fields['created_at'] = $now;
@@ -1780,6 +1799,10 @@ class Fake_Store {
 			$fields['created_at'] = $this->orders[ $id ]['created_at'];
 			// The real save_order() never writes sale_date (the batch calendar does, through update_order_fields()).
 			$fields['sale_date'] = $this->orders[ $id ]['sale_date'] ?? null;
+			// …and writes the forum thread link only when the save carries it.
+			if ( ! array_key_exists( 'forum_url', $fields ) ) {
+				$fields['forum_url'] = $this->orders[ $id ]['forum_url'] ?? null;
+			}
 		}
 		$fields['id']         = $id;
 		$fields['updated_at'] = $now;
@@ -1797,7 +1820,7 @@ class Fake_Store {
 			}
 			$this->orders[ (int) $id ][ $key ] = $value;
 		}
-		$this->orders[ (int) $id ]['updated_at'] = gmdate( 'Y-m-d H:i:s' );
+		$this->orders[ (int) $id ]['updated_at'] = $this->stamp();
 		$this->orders[ (int) $id ]               = Store::hydrate_order( $this->orders[ (int) $id ] );
 		return true;
 	}
@@ -2066,7 +2089,7 @@ class Fake_Store {
 		$id                      = $this->next_share++;
 		$row['id']               = $id;
 		$row['pct_per_fish']     = round( (float) ( $row['pct_per_fish'] ?? 0 ), 4 );
-		$row['updated_at']       = gmdate( 'Y-m-d H:i:s' );
+		$row['updated_at']       = $this->stamp();
 		$this->box_shares[ $id ] = Store::hydrate_box_share( $row );
 		return $id;
 	}
@@ -2086,7 +2109,7 @@ class Fake_Store {
 		if ( ! $changed ) {
 			return false;
 		}
-		$row['updated_at']             = gmdate( 'Y-m-d H:i:s' );
+		$row['updated_at']             = $this->stamp();
 		$this->box_shares[ (int) $id ] = Store::hydrate_box_share( $row );
 		return true;
 	}
@@ -2175,7 +2198,7 @@ class Fake_Store {
 		if ( ! isset( $this->stays[ (int) $stay_id ] ) || ! empty( $this->stays[ (int) $stay_id ]['order_line_id'] ) || (int) $line_id <= 0 ) {
 			return false;
 		}
-		$this->stays[ (int) $stay_id ] = array_merge( $this->stays[ (int) $stay_id ], Store::seam_data( $fields ), array( 'order_line_id' => (int) $line_id, 'updated_at' => gmdate( 'Y-m-d H:i:s' ) ) );
+		$this->stays[ (int) $stay_id ] = array_merge( $this->stays[ (int) $stay_id ], Store::seam_data( $fields ), array( 'order_line_id' => (int) $line_id, 'updated_at' => $this->stamp() ) );
 		do_action( 'fishotel_cleanroom_stay_fields_updated', (int) $stay_id, (int) $this->stays[ (int) $stay_id ]['product_id'], (int) $this->stays[ (int) $stay_id ]['product_id'] );
 		return true;
 	}
@@ -2188,7 +2211,7 @@ class Fake_Store {
 		if ( ! isset( $this->stays[ (int) $stay_id ] ) || (int) $this->stays[ (int) $stay_id ]['order_line_id'] !== (int) $line_id ) {
 			return false;
 		}
-		$this->stays[ (int) $stay_id ] = array_merge( $this->stays[ (int) $stay_id ], Store::seam_data( $fields ), array( 'order_line_id' => null, 'updated_at' => gmdate( 'Y-m-d H:i:s' ) ) );
+		$this->stays[ (int) $stay_id ] = array_merge( $this->stays[ (int) $stay_id ], Store::seam_data( $fields ), array( 'order_line_id' => null, 'updated_at' => $this->stamp() ) );
 		do_action( 'fishotel_cleanroom_stay_fields_updated', (int) $stay_id, (int) $this->stays[ (int) $stay_id ]['product_id'], (int) $this->stays[ (int) $stay_id ]['product_id'] );
 		return true;
 	}

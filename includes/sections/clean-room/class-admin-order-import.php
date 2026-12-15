@@ -308,6 +308,16 @@ class Admin_Order_Import {
 			);
 		}
 
+		// The Cost boxes as the page shows them ("$0.23"): a price not changed is the stored one, to
+		// its last digit — so the preview compares, and the confirm saves, what is really stored.
+		if ( isset( $raw['lines'] ) && is_array( $raw['lines'] ) ) {
+			$by_id = array();
+			foreach ( (array) ( $stored['lines'] ?? array() ) as $line ) {
+				$by_id[ (int) $line['id'] ] = $line;
+			}
+			$raw['lines'] = Orders::typed_costs( $raw['lines'], $by_id );
+		}
+
 		$in = isset( $raw['import'] ) && is_string( $raw['import'] ) ? json_decode( $raw['import'], true ) : ( isset( $raw['import'] ) && is_array( $raw['import'] ) ? $raw['import'] : array() );
 		$in = is_array( $in ) ? $in : array();
 
@@ -405,7 +415,9 @@ class Admin_Order_Import {
 	 * Read a file into a grid: a workbook through the section's own
 	 * reader (Workbook, with its limits) — the sheet asked for, else the
 	 * first sheet with a header row the importer can save from, else the
-	 * first sheet with anything on it —, a text file as a paste.
+	 * sheet without one whose guessed columns read the most fish
+	 * (Order_Import::guess_score(); 0.46.35), else the first sheet with
+	 * anything on it —, a text file as a paste.
 	 *
 	 * @param string $path  The stored file.
 	 * @param string $name  Its name (for the type).
@@ -450,6 +462,8 @@ class Admin_Order_Import {
 		$names  = array_values( array_map( 'strval', (array) $workbook->sheet_names() ) );
 		$picked = null;
 		$first  = null;
+		$guess  = null; // With no heading row anywhere: the sheet whose guessed columns read the most fish.
+		$score  = 0;
 		$tried  = '' !== $sheet && $workbook->has_sheet( $sheet ) ? array_merge( array( $sheet ), $names ) : $names;
 		foreach ( array_slice( array_unique( $tried ), 0, 12 ) as $candidate ) {
 			$rows = $workbook->rows( $candidate, Order_Import::MAX_ROWS + 200 );
@@ -474,10 +488,17 @@ class Admin_Order_Import {
 				$picked = $read;
 				break;
 			}
+			$mine = Order_Import::guess_score( $read['grid'] );
+			if ( $mine > $score ) {
+				$score = $mine;
+				$guess = $read;
+			}
 		}
 		$workbook->close();
 
-		$picked = $picked ? $picked : $first;
+		// No sheet with a heading row the importer can save from: the sheet of fish (an invoice's second
+		// sheet, never its SUMMARY in front), else the first sheet with anything on it, as before.
+		$picked = $picked ? $picked : ( $guess ? $guess : $first );
 		if ( ! $picked ) {
 			return array( 'error' => __( 'That workbook has no sheet with rows on it.', 'fishotel-misc-plugin' ) );
 		}
@@ -695,6 +716,7 @@ class Admin_Order_Import {
 				'header_row' => $columns['row'],
 				'junk'       => $columns['junk'],
 				'sizes'      => $sizes,
+				'letters'    => ! empty( $settings['size_letters'] ), // Off unless the owner turned it on (Settings → Sizes).
 			)
 		);
 
@@ -975,7 +997,7 @@ class Admin_Order_Import {
 		$text = self::line_text( $line ) . ' — ' . sprintf( __( 'ordered %d', 'fishotel-misc-plugin' ), (int) ( $line['qty_ordered'] ?? 0 ) );
 		if ( $price && isset( $line['unit_price'] ) && is_numeric( $line['unit_price'] ) ) {
 			/* translators: %s: a price */
-			$text .= ' · ' . sprintf( __( '%s each', 'fishotel-misc-plugin' ), Costing::money( $line['unit_price'] ) );
+			$text .= ' · ' . sprintf( __( '%s each', 'fishotel-misc-plugin' ), Costing::dollars( $line['unit_price'] ) );
 		}
 		return $text;
 	}
@@ -1120,6 +1142,10 @@ class Admin_Order_Import {
 				'button' => __( 'Read it as what ARRIVED', 'fishotel-misc-plugin' ),
 			);
 		}
+		if ( $plan['complete'] && ! empty( $a['letters'] ) ) {
+			/* translators: %d: rows */
+			$notes[] = sprintf( _n( 'Sizes are set after measuring: %d row has a supplier\'s size letter (S, M, L …). It is kept in the line\'s notes, and the line gets no size. (Settings → Sizes can turn the letters into your sizes.)', 'Sizes are set after measuring: %d rows have a supplier\'s size letter (S, M, L …). It is kept in each line\'s notes, and those lines get no size. (Settings → Sizes can turn the letters into your sizes.)', (int) $a['letters'], 'fishotel-misc-plugin' ), (int) $a['letters'] );
+		}
 		if ( $by_hand && $plan['complete'] && '' === $header['supplier'] ) {
 			$notes[] = __( 'Type the order\'s supplier above and these columns can be remembered for the next sheet from them.', 'fishotel-misc-plugin' );
 		}
@@ -1206,7 +1232,9 @@ class Admin_Order_Import {
 				'slug'    => $size['slug'],
 				'label'   => $size['label'],
 				'written' => $size['written'],
-				'note'    => null === $size['slug'] && '' !== $size['written']
+				'letter'  => ! empty( $size['letter'] ),
+				// A letter kept in the notes is said once for the whole preview (for_page()'s notes).
+				'note'    => null === $size['slug'] && '' !== $size['written'] && empty( $size['letter'] )
 					? ( ! empty( $size['cell'] )
 						/* translators: %s: a size as the sheet writes it */
 						? sprintf( __( 'size "%s" is not in your list of sizes — kept in the line\'s notes', 'fishotel-misc-plugin' ), $size['written'] )
@@ -1284,7 +1312,7 @@ class Admin_Order_Import {
 			$differs = null !== $price && null !== $line['unit_price'] && round( (float) $line['unit_price'], 2 ) !== round( $price, 2 );
 			if ( $differs ) {
 				/* translators: 1: the price on the order's line, 2: the file's price */
-				$notes[] = sprintf( __( 'price on the order %1$s · the file says %2$s', 'fishotel-misc-plugin' ), Costing::money( $line['unit_price'] ), Costing::money( $price ) );
+				$notes[] = sprintf( __( 'price on the order %1$s · the file says %2$s', 'fishotel-misc-plugin' ), Costing::dollars( $line['unit_price'] ), Costing::dollars( $price ) );
 			}
 			return array(
 				'line'    => $e['line'],
@@ -1438,12 +1466,27 @@ class Admin_Order_Import {
 			$sum .= ' ' . ( abs( $plan['sum'] - $said ) < 0.015 ? __( 'They agree.', 'fishotel-misc-plugin' ) : __( 'They do NOT agree: a row is missing, or a quantity or a price was misread.', 'fishotel-misc-plugin' ) );
 		}
 
+		// …and the invoice's total: the rows and the fees together (0.46.35). Said only when the invoice
+		// gives a total and has fees, for all of it (no section left out).
+		$total    = '';
+		$total_ok = true;
+		if ( null !== $plan['analysis']['total'] && null === $plan['sections'] && $fees['count'] > 0 && 0 === $fees['check'] ) {
+			$with     = round( $plan['sum'] + $fees['tariffs'] + $fees['import'], 2 );
+			$said     = round( (float) $plan['analysis']['total'], 2 );
+			$total_ok = abs( $with - $said ) < 0.015;
+			/* translators: 1: the fees, 2: the rows and the fees, 3: the invoice's total */
+			$total = sprintf( __( 'With the fees (%1$s) that makes %2$s — the invoice\'s total is %3$s.', 'fishotel-misc-plugin' ), Costing::money( $fees['tariffs'] + $fees['import'] ), Costing::money( $with ), Costing::money( $said ) );
+			$total .= ' ' . ( $total_ok ? __( 'They agree.', 'fishotel-misc-plugin' ) : __( 'They do NOT agree: a row or a fee is missing, or an amount was misread.', 'fishotel-misc-plugin' ) );
+		}
+
 		return array(
 			'groups'    => $groups,
 			'lines'     => $options,
 			'sections'  => $sections,
 			'fees'      => $fee,
 			'sum'       => $sum,
+			'total'     => $total,
+			'total_ok'  => $total_ok,
 			'sum_ok'    => '' === $sum || null === $plan['analysis']['subtotal'] || abs( $plan['sum'] - round( (float) $plan['analysis']['subtotal'], 2 ) ) < 0.015,
 			'same_fish' => isset( $plan['said']['same_fish'] ) && 'separate' === $plan['said']['same_fish'] ? 'separate' : 'sum',
 			'paired'    => (object) $paired,
@@ -1478,7 +1521,9 @@ class Admin_Order_Import {
 		}
 		// A size from a column of its own that is none of the standard sizes is nowhere in the name:
 		// it is kept beside it — also when its letter happens to stand in the name ("M" in "Mock").
-		if ( null === $row['size']['slug'] && '' !== $row['size']['written'] && ! $row['size']['lifted'] && ( ! empty( $row['size']['cell'] ) || false === stripos( $row['typed'], $row['size']['written'] ) ) ) {
+		// …and so is a supplier's size letter that is not made a size (Settings → Sizes, off): the line gets
+		// no size, the letter stays beside the name, as written.
+		if ( ! empty( $row['size']['letter'] ) || ( null === $row['size']['slug'] && '' !== $row['size']['written'] && ! $row['size']['lifted'] && ( ! empty( $row['size']['cell'] ) || false === stripos( $row['typed'], $row['size']['written'] ) ) ) ) {
 			$notes = Order_Import::note_with( $notes, Order_Import::NOTE_SIZE, $row['size']['written'] );
 		}
 		return array(
@@ -1686,6 +1731,14 @@ class Admin_Order_Import {
 		if ( ! empty( $result['warnings'] ) ) {
 			/* translators: %s: what was not saved */
 			$message .= ' ' . sprintf( __( 'Not saved: %s.', 'fishotel-misc-plugin' ), implode( '; ', (array) $result['warnings'] ) );
+		}
+
+		// A Ready to ship day typed on the page and not saved goes with the import (0.46.35): the import
+		// reloads the page, which would drop it. It is saved by the card's own rules — its nonce, its
+		// checks, its Health log line: Admin_Workbook::sale_with() —, and the answer says so (or why not).
+		if ( ! $result['is_new'] ) {
+			$sale = Admin_Workbook::sale_with( $store, (int) $result['order_id'], $in['sale'] ?? null, $today );
+			$message .= '' !== $sale ? ' ' . $sale : '';
 		}
 
 		$result['imported'] = count( $added );
