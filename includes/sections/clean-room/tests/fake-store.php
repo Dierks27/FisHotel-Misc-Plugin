@@ -922,6 +922,8 @@ class Fake_Store {
 		}
 		$state = $this->replay( (int) $stay_id, $today, $settings );
 
+		do_action( 'fishotel_cleanroom_event_recorded', (int) $stay_id, $id, $this->events[ $id ], $state ); // As the real Store.
+
 		return array(
 			'event_id'  => $id,
 			'state'     => $state,
@@ -1983,6 +1985,104 @@ class Fake_Store {
 			$this->lines[ (int) $line_id ]['tank_id'] = (int) $tank_id > 0 ? (int) $tank_id : null;
 		}
 		return true;
+	}
+
+	/** As Store::insert_order_line(): one new line at the end of the order, ordered 0, received open (Unpack). */
+	public function insert_order_line( $order_id, array $fields ) {
+		if ( ! isset( $this->orders[ (int) $order_id ] ) || '' === trim( (string) ( $fields['species'] ?? '' ) ) ) {
+			return false;
+		}
+		$sort = null;
+		foreach ( $this->lines as $row ) {
+			if ( (int) $row['order_id'] === (int) $order_id ) {
+				$sort = null === $sort ? (int) $row['sort'] : max( $sort, (int) $row['sort'] );
+			}
+		}
+		$slug               = Store::size_or_null( $fields['size_slug'] ?? null );
+		$id                 = $this->next_line++;
+		$this->lines[ $id ] = array(
+			'id'           => $id,
+			'order_id'     => (int) $order_id,
+			'species_id'   => ! empty( $fields['species_id'] ) ? (int) $fields['species_id'] : null,
+			'species'      => substr( trim( (string) $fields['species'] ), 0, 120 ),
+			'sci_name'     => substr( trim( (string) ( $fields['sci_name'] ?? '' ) ), 0, 120 ),
+			'needs_id'     => ! empty( $fields['needs_id'] ) ? 1 : 0,
+			'label_name'   => null,
+			'size_slug'    => $slug,
+			'size_label'   => null !== $slug ? Store::size_or_null( $fields['size_label'] ?? null ) : null,
+			'qty_ordered'  => 0,
+			'qty_received' => null,
+			'per_box'      => null,
+			'box_no'       => null,
+			'box_pct'      => null,
+			'share_key'    => null,
+			'bags'         => null,
+			'unit_price'   => null,
+			'worth'        => null,
+			'qty_doa'      => 0,
+			'qty_survived' => null,
+			'landed_total' => null,
+			'stay_id'      => null,
+			'tank_id'      => null,
+			'sort'         => null === $sort ? 0 : $sort + 1,
+			'notes'        => (string) ( $fields['notes'] ?? '' ),
+		);
+		return $id;
+	}
+
+	/** As Store::set_line_counts(): received (null = still in its bags) and DOA (Unpack). */
+	public function set_line_counts( $line_id, $received, $doa ) {
+		if ( ! isset( $this->lines[ (int) $line_id ] ) ) {
+			return false;
+		}
+		$this->lines[ (int) $line_id ]['qty_received'] = null === $received ? null : max( 0, (int) $received );
+		$this->lines[ (int) $line_id ]['qty_doa']      = max( 0, (int) $doa );
+		return true;
+	}
+
+	/** As Store::set_line_received(): 0 = did not come, null = it came after all (Unpack). */
+	public function set_line_received( $line_id, $received ) {
+		if ( ! isset( $this->lines[ (int) $line_id ] ) ) {
+			return false;
+		}
+		$this->lines[ (int) $line_id ]['qty_received'] = null === $received ? null : max( 0, (int) $received );
+		return true;
+	}
+
+	/** As Store::bagged_line_ids(): the order's lines whose own group has an arrival noted "bag:". */
+	public function bagged_line_ids( $order_id ) {
+		$out = array();
+		foreach ( $this->lines as $line ) {
+			if ( (int) $line['order_id'] !== (int) $order_id || empty( $line['stay_id'] ) ) {
+				continue;
+			}
+			foreach ( $this->events as $row ) {
+				if ( (int) $row['stay_id'] === (int) $line['stay_id'] && 'arrival' === (string) $row['type'] && 0 === strpos( (string) $row['note'], \FisHotel\Misc\Sections\Clean_Room\Unpack::BAG_NOTE ) ) {
+					$out[] = (int) $line['id'];
+					break;
+				}
+			}
+		}
+		return $out;
+	}
+
+	/** As Store::bag_key_seen(): an arrival noted "bag:<key>" on a group of one of the order's lines. */
+	public function bag_key_seen( $order_id, $key ) {
+		if ( ! \FisHotel\Misc\Sections\Clean_Room\Unpack::key_ok( (string) $key ) ) {
+			return false;
+		}
+		$note = \FisHotel\Misc\Sections\Clean_Room\Unpack::BAG_NOTE . $key;
+		foreach ( $this->events as $row ) {
+			if ( 'arrival' !== (string) $row['type'] || ( $note !== (string) $row['note'] && 0 !== strpos( (string) $row['note'], $note . ' ' ) ) ) {
+				continue;
+			}
+			$stay = $this->stays[ (int) $row['stay_id'] ] ?? null;
+			$line = $stay && ! empty( $stay['order_line_id'] ) ? ( $this->lines[ (int) $stay['order_line_id'] ] ?? null ) : null;
+			if ( $line && (int) $line['order_id'] === (int) $order_id ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**

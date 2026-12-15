@@ -5848,6 +5848,160 @@ class Store {
 	}
 
 	/**
+	 * Unpack on the phone (0.46.36): a fish that came and was not ordered —
+	 * one new line at the end of the order (one INSERT, never through
+	 * save_order_lines(), which would rewrite the others): ordered 0,
+	 * received still open (the bag fills it), no price.
+	 *
+	 * @param int   $order_id Order id.
+	 * @param array $fields   species, species_id, sci_name, needs_id, size_slug, size_label, notes.
+	 * @return int|false The line id.
+	 */
+	public function insert_order_line( $order_id, array $fields ) {
+		if ( ! self::tables_exist() || (int) $order_id <= 0 || '' === trim( (string) ( $fields['species'] ?? '' ) ) ) {
+			return false;
+		}
+
+		global $wpdb;
+
+		$table = self::table( 'order_lines' );
+		$slug  = self::size_or_null( $fields['size_slug'] ?? null );
+		try {
+			$sort = $wpdb->get_var( $wpdb->prepare( 'SELECT MAX(sort) FROM ' . $table . ' WHERE order_id = %d', (int) $order_id ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+			$ok   = $wpdb->insert(
+				$table,
+				array(
+					'order_id'    => (int) $order_id,
+					'species_id'  => ! empty( $fields['species_id'] ) ? (int) $fields['species_id'] : null,
+					'species'     => substr( trim( (string) $fields['species'] ), 0, 120 ),
+					'sci_name'    => substr( trim( (string) ( $fields['sci_name'] ?? '' ) ), 0, 120 ),
+					'needs_id'    => ! empty( $fields['needs_id'] ) ? 1 : 0,
+					'size_slug'   => $slug,
+					'size_label'  => null !== $slug ? self::size_or_null( $fields['size_label'] ?? null ) : null,
+					'qty_ordered' => 0,
+					'qty_doa'     => 0,
+					'sort'        => null === $sort ? 0 : (int) $sort + 1,
+					'notes'       => (string) ( $fields['notes'] ?? '' ),
+				)
+			);
+		} catch ( \Throwable $e ) {
+			return false;
+		} finally {
+			self::clear_order_fish_cache(); // A new line names a fish.
+		}
+
+		return $ok ? (int) $wpdb->insert_id : false;
+	}
+
+	/**
+	 * A line's received and DOA counts (Unpack: what the bags worked out;
+	 * null received = still in its bags). Nothing else of the line.
+	 *
+	 * @param int      $line_id  Line id.
+	 * @param int|null $received Received (null = not known yet).
+	 * @param int      $doa      Dead on arrival.
+	 * @return bool
+	 */
+	public function set_line_counts( $line_id, $received, $doa ) {
+		if ( ! self::tables_exist() || (int) $line_id <= 0 ) {
+			return false;
+		}
+
+		global $wpdb;
+
+		try {
+			return false !== $wpdb->update(
+				self::table( 'order_lines' ),
+				array(
+					'qty_received' => null === $received ? null : max( 0, (int) $received ),
+					'qty_doa'      => max( 0, (int) $doa ),
+				),
+				array( 'id' => (int) $line_id ),
+				null,
+				array( '%d' )
+			);
+		} catch ( \Throwable $e ) {
+			return false;
+		} finally {
+			self::clear_order_fish_cache();
+		}
+	}
+
+	/**
+	 * A line's received count alone: 0 = "did not come", null = "it came
+	 * after all" (still to unpack). Unpack.
+	 *
+	 * @param int      $line_id  Line id.
+	 * @param int|null $received 0 or null.
+	 * @return bool
+	 */
+	public function set_line_received( $line_id, $received ) {
+		if ( ! self::tables_exist() || (int) $line_id <= 0 ) {
+			return false;
+		}
+
+		global $wpdb;
+
+		try {
+			return false !== $wpdb->update( self::table( 'order_lines' ), array( 'qty_received' => null === $received ? null : max( 0, (int) $received ) ), array( 'id' => (int) $line_id ), null, array( '%d' ) );
+		} catch ( \Throwable $e ) {
+			return false;
+		} finally {
+			self::clear_order_fish_cache();
+		}
+	}
+
+	/**
+	 * Whether a bag with this key is already in (Unpack's retry key): an
+	 * arrival noted "bag:<key>" on any group of the order's lines.
+	 *
+	 * @param int    $order_id Order id.
+	 * @param string $key      The bag's key.
+	 * @return bool
+	 */
+	public function bag_key_seen( $order_id, $key ) {
+		$key = (string) $key;
+		if ( ! self::tables_exist() || (int) $order_id <= 0 || ! Unpack::key_ok( $key ) ) {
+			return false;
+		}
+
+		global $wpdb;
+
+		$note = Unpack::BAG_NOTE . $key;
+		try {
+			$found = $wpdb->get_var( $wpdb->prepare( 'SELECT e.id FROM ' . self::table( 'stay_events' ) . ' e INNER JOIN ' . self::table( 'stays' ) . ' s ON s.id = e.stay_id INNER JOIN ' . self::table( 'order_lines' ) . " l ON l.id = s.order_line_id WHERE l.order_id = %d AND e.type = 'arrival' AND ( e.note = %s OR e.note LIKE %s ) LIMIT 1", (int) $order_id, $note, $wpdb->esc_like( $note . ' ' ) . '%' ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+		} catch ( \Throwable $e ) {
+			return false;
+		}
+
+		return null !== $found && false !== $found;
+	}
+
+	/**
+	 * The lines of an order whose own group has a bag (an arrival noted
+	 * "bag:", undone or not), in one query — the order page's "Being
+	 * unpacked on the phone" and the phone's list (Unpack).
+	 *
+	 * @param int $order_id Order id.
+	 * @return int[] Line ids.
+	 */
+	public function bagged_line_ids( $order_id ) {
+		if ( ! self::tables_exist() || (int) $order_id <= 0 ) {
+			return array();
+		}
+
+		global $wpdb;
+
+		try {
+			$ids = $wpdb->get_col( $wpdb->prepare( 'SELECT DISTINCT l.id FROM ' . self::table( 'order_lines' ) . ' l INNER JOIN ' . self::table( 'stay_events' ) . " e ON e.stay_id = l.stay_id WHERE l.order_id = %d AND e.type = 'arrival' AND e.note LIKE %s", (int) $order_id, $wpdb->esc_like( Unpack::BAG_NOTE ) . '%' ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+		} catch ( \Throwable $e ) {
+			return array();
+		}
+
+		return array_values( array_map( 'intval', is_array( $ids ) ? $ids : array() ) );
+	}
+
+	/**
 	 * Change who a line's fish is — what a correction writes (Identify):
 	 * the species list id, the name, the scientific name, the size
 	 * (size_slug with its size_label; an empty slug clears both), the

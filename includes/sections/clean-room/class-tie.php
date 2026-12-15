@@ -217,7 +217,8 @@ class Tie {
 	/**
 	 * A note someone typed, kept from posing as a tie, its pointer, an
 	 * undo marker ("undo of #…" would end a tie by its text alone) or a QT
-	 * start ("qt_start:…" would move a group's schedule): a space in front.
+	 * start ("qt_start:…" would move a group's schedule) or a bag's arrival
+	 * note ("bag:…" would re-count its line, 0.46.36): a space in front.
 	 * Any other text as it is.
 	 *
 	 * @param string $text Typed text.
@@ -225,7 +226,7 @@ class Tie {
 	 */
 	public static function typed_note( $text ) {
 		$text = (string) $text;
-		if ( 0 === strpos( $text, self::NOTE ) || 0 === strpos( $text, self::NOTE_WITH ) || 0 === strpos( $text, Replay::NOTE_UNDO ) || 0 === strpos( $text, Replay::NOTE_QT_START ) ) {
+		if ( 0 === strpos( $text, self::NOTE ) || 0 === strpos( $text, self::NOTE_WITH ) || 0 === strpos( $text, Replay::NOTE_UNDO ) || 0 === strpos( $text, Replay::NOTE_QT_START ) || 0 === strpos( $text, Unpack::BAG_NOTE ) ) {
 			return ' ' . $text;
 		}
 		return $text;

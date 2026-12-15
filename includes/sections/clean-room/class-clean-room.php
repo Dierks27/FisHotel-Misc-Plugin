@@ -295,6 +295,7 @@ namespace FisHotel\Misc\Sections\Clean_Room {
 			require_once self::path() . 'class-orders.php';
 			require_once self::path() . 'class-tie.php';
 			require_once self::path() . 'class-qt-start.php';
+			require_once self::path() . 'class-unpack.php';
 			require_once self::path() . 'class-shop-price.php';
 			require_once self::path() . 'class-no-product.php';
 			require_once self::path() . 'class-splits.php';
@@ -571,6 +572,17 @@ namespace FisHotel\Misc\Sections\Clean_Room {
 				$query .= '&tank=' . (int) $tank_number;
 			}
 			return home_url( '/?' . $query );
+		}
+
+		/**
+		 * The Front Desk's Unpack screen for a fish order (0.46.36): what
+		 * the order page's QR code and link open on the phone.
+		 *
+		 * @param int $order_id The order (0 = the waiting order: &unpack=waiting).
+		 * @return string
+		 */
+		public static function unpack_url( $order_id = 0 ) {
+			return home_url( '/?' . self::QUERY_VAR . '=1&unpack=' . ( (int) $order_id > 0 ? (int) $order_id : 'waiting' ) );
 		}
 
 		/**
