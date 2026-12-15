@@ -380,3 +380,5 @@ $again = Orders::check_in( $s, $s->order( $o ), $today, $settings, $actor );
 check( 'the emptied line is checked in again (not "skipped"), the line already in is skipped', 1 === count( $again['created'] ) && 1 === (int) $again['skipped'] && ! empty( $again['created'][0]['reused'] ), $again );
 check( '…in its own group, at the line\'s size now (2-3"), 2 fish', $gid === (int) rb_line( $s, $o, 1 )['stay_id'] && '2-3' === $s->stay( $gid )['size_slug'] && 2 === (int) $s->stay( $gid )['qty_live'] );
 check( 'Orders::emptied_lines(): none now', array() === Orders::emptied_lines( $s, $s->order( $o )['lines'], $today, $settings ) );
+
+fh_finish();

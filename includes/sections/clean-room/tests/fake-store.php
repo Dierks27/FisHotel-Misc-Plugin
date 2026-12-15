@@ -169,6 +169,23 @@ class Fake_Store {
 		return null !== $this->clock ? (string) $this->clock : gmdate( 'Y-m-d H:i:s' );
 	}
 
+	/**
+	 * When an event written "now" happens (0.46.37): the later of the
+	 * test's clock and the real one. The real Store has one clock, so an
+	 * Undo or an event written with no time always sorts after what the
+	 * code wrote before it at gmdate(); here the code writes gmdate() too,
+	 * beside events a test dates at its own clock. With the later of the
+	 * two neither can go back before the other: an Undo here never sorts
+	 * before the count or the bag it follows, as it never does on the
+	 * site, so a fault in the order of a group's events is not hidden.
+	 *
+	 * @return string UTC Y-m-d H:i:s.
+	 */
+	public function event_now() {
+		$real = gmdate( 'Y-m-d H:i:s' );
+		return null !== $this->clock && strcmp( (string) $this->clock, $real ) > 0 ? (string) $this->clock : $real;
+	}
+
 	public function __construct( array $products = array(), $temp = true ) {
 		$this->products = $products;
 		// A new store is a new site: its orders start at id 1, so a day kept for an order of an
@@ -888,7 +905,7 @@ class Fake_Store {
 			'from_tank_id'  => $from > 0 ? $from : null,
 			'to_tank_id'    => $to > 0 ? $to : null,
 			'note'          => (string) ( $event['note'] ?? '' ),
-			'event_at'      => Store::utc_datetime( $event['event_at'] ?? '' ),
+			'event_at'      => '' !== (string) ( $event['event_at'] ?? '' ) ? Store::utc_datetime( $event['event_at'] ) : $this->event_now(),
 			'actor_id'      => (int) ( $event['actor_id'] ?? 0 ),
 			'source'        => in_array( (string) ( $event['source'] ?? '' ), Store::STAY_SOURCES, true ) ? (string) $event['source'] : 'manual',
 			'created_at'    => ! empty( $event['created_at'] ) ? Store::utc_datetime( $event['created_at'] ) : $this->stamp(),
@@ -989,7 +1006,7 @@ class Fake_Store {
 		if ( ! $comp ) {
 			return null;
 		}
-		return $this->record_event( (int) $stay['id'], array_merge( $base, $comp, array( 'event_at' => $this->stamp() ) ), $today, $settings );
+		return $this->record_event( (int) $stay['id'], array_merge( $base, $comp, array( 'event_at' => $this->event_now() ) ), $today, $settings );
 	}
 
 	public function split_stay( array $stay, $qty, array $to_tank, array $base, $today, array $settings, $reason = '' ) {
@@ -1000,7 +1017,7 @@ class Fake_Store {
 		// As the real Store: the same sister row and the same events, in the same order.
 		$sister = $this->create_stay( Store::sister_fields( $stay, $base ) );
 		$ids    = array();
-		foreach ( Store::split_events( $stay, (int) $sister, $qty, (int) $to_tank['id'], $base, $this->stamp(), $reason ) as $step ) {
+		foreach ( Store::split_events( $stay, (int) $sister, $qty, (int) $to_tank['id'], $base, $this->event_now(), $reason ) as $step ) {
 			$written = $this->record_event( $step['stay_id'], $step['event'], $today, $settings );
 			if ( $written && $step['undo'] ) {
 				$ids[] = $written['event_id'];

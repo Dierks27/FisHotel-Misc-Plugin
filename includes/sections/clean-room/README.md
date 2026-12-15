@@ -892,7 +892,7 @@ arrivals are not taken back while a count made after them stands (the
 tank screen's full recount sets how many fish the group holds): "These
 fish were counted since they came in. Undo the count first, then the
 arrival." (`Unpack::arrival_undo_counted()`, 0.46.37, on the phone and in
-History). Taken back from under a count, the group kept the fish the
+History; the refused Undo writes nothing). Taken back from under a count, the group kept the fish the
 count found while its line looked waiting. A group
 with one arrival — every group before this version, every desk check-in —
 gets exactly the old answer.
@@ -901,6 +901,34 @@ What a bag wrote outside its events stays after its Undo, on purpose: the
 line's group (the next bag reopens it), the line's measured size, the
 order's Received day and status, a line added as not ordered (it reads
 *Did not come*).
+
+**A bag never goes in under what is already on its group (0.46.37).** A
+group's fish are worked out from its events in the order they happened
+(`event_at`, then id). A bag whose Received day is not today was dated
+at noon of that day, so a later bag of a line — or a bag into a line's
+emptied group, on the phone or by the desk's *Check in received fish* —
+went in BEFORE what was already done to that group today: a count wiped
+the bag out (the line said 2 received, the tank held 1), an arrival made
+and undone today left the group in the first tank while the phone said
+another, and the Undo of such a bag took a fish away from the count.
+Now nothing a bag writes (its arrival, its dead-on-arrival loss, its QT
+start note, its split moves) sorts before an event already on the group:
+`Replay::after_events()` keeps noon of the Received day when nothing on
+the group comes after it — exactly as before — and else writes the bag
+after the group's last event. Such an arrival carries its Received day
+in its note (`received 2026-12-15`, `Replay::with_received()`), and
+`Replay::event_day()` reads it: the group's Received day (and the QT
+start, the schedule and Ready to ship that follow from it), a temporary
+tank's "came in" day, and History ("2 received into Tank 512 · unpacked
+on the phone · Received 12-15-26"). The order's Received day, Stats and
+Numbers (by the order's Received day), costs, loss stock, the exports
+and the public facts never read an arrival's time. When the bag at noon
+would have been its group's first fish (the order's Received day was
+moved earlier at the desk), a `checkin:` note keeps the day it would have
+given (`Unpack_Bag::received_kept()`). Stored events are never rewritten:
+data from before reads exactly as it did. The test stand-in store writes
+"now" with one clock as the site does (`Fake_Store::event_now()`), so a
+fault in the order of a group's events is not hidden from the tests.
 
 **What the phone reads back is what is stored (0.46.37).** A line whose
 bag was taken back is waiting again, so its next bag is a **first bag**

@@ -132,3 +132,5 @@ check( 'with no group holding it, the desk\'s tick still comes pre-ticked with t
 $b = od_bag( $s, $o, 2, array( 'qty' => 1, 'parts' => array( array( 'tank' => 511, 'qty' => 1 ) ) ) );
 check( 'a bag put in on the phone afterwards starts QT on it', empty( $b['error'] ) && $late === od_qt( $s, $o, 2 ), $b );
 delete_option( Qt_Start::ORDER_DAYS_OPTION );
+
+fh_finish();

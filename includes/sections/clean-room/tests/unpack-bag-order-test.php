@@ -1,0 +1,322 @@
+<?php
+/**
+ * Unpack on the phone (0.46.37) — nothing a bag writes ever goes before
+ * what is already on the group it joins or takes again.
+ *
+ * A group's fish are worked out from its events in the order they
+ * happened (event_at, then id). A bag whose Received day is not today was
+ * dated at noon of that day, so a later bag of a line — or a bag into a
+ * line's emptied group — went in BEFORE a count, a loss or an Undo made
+ * today: a count wiped the bag out (the line said 2 received, the tank
+ * held 1), an arrival undone today left the group in the first tank, and
+ * the Undo of such a bag took a fish away from the count.
+ *
+ * Now such a bag is written after the group's last event, and carries its
+ * Received day in its note ("received Y-m-d"). Every day people read stays
+ * as it was: the group's and the order's Received day, the QT start and
+ * Ready to ship that follow from it, the temporary tank's "came in" day,
+ * History, Stats, Numbers and the exports. A bag with nothing after it on
+ * its group is written exactly as before (noon of its Received day).
+ *
+ * Run from the plugin root:  php includes/sections/clean-room/tests/unpack-bag-order-test.php
+ */
+
+require_once __DIR__ . '/wp-stubs.php';
+
+use FisHotel\Misc\Sections\Clean_Room\Admin;
+use FisHotel\Misc\Sections\Clean_Room\Front_Desk;
+use FisHotel\Misc\Sections\Clean_Room\Orders;
+use FisHotel\Misc\Sections\Clean_Room\Replay;
+use FisHotel\Misc\Sections\Clean_Room\Settings;
+use FisHotel\Misc\Sections\Clean_Room\Stats;
+use FisHotel\Misc\Sections\Clean_Room\Store;
+use FisHotel\Misc\Sections\Clean_Room\Temp_Tanks;
+use FisHotel\Misc\Sections\Clean_Room\Unpack;
+use FisHotel\Misc\Sections\Clean_Room\Unpack_Bag;
+use FisHotel\Misc\Sections\Clean_Room\Tests\Fake_Store;
+
+update_option( Store::DB_VERSION_OPTION, Store::DB_VERSION );
+
+// The site's day from the real clock: every "now" the code writes is the real clock too.
+$today     = Replay::date_in_zone( time(), wp_timezone() );
+$yesterday = Replay::add_days( $today, -1 );
+$settings  = Settings::get();
+$actor     = array( 'actor_id' => 5 );
+
+$GLOBALS['fh_bo_today'] = $today;
+$GLOBALS['fh_bo_store'] = null;
+add_action(
+	'fishotel_cleanroom_event_recorded',
+	static function ( $stay_id, $event_id, $data ) {
+		if ( $GLOBALS['fh_bo_store'] && Unpack_Bag::wants( (array) $data ) ) {
+			Unpack_Bag::after_event( $GLOBALS['fh_bo_store'], (int) $stay_id, $GLOBALS['fh_bo_today'], Settings::get() );
+		}
+	},
+	10,
+	3
+);
+
+/** A store with sizes and one order received $received: lines [species, ordered, received, size slug]. */
+function bo_store( array $lines, $received ) {
+	$store                  = new Fake_Store( array( 22 => 'Yellow Test Tang', 23 => 'Test Goby' ) );
+	$store->size_attributes = array( array( 'taxonomy' => 'pa_size', 'name' => 'size', 'label' => 'Size', 'orderby' => 'menu_order' ) );
+	$store->size_terms      = array(
+		'pa_size' => array(
+			array( 'term_id' => 30, 'name' => '1-2"', 'slug' => '1-2', 'menu_order' => 0 ),
+			array( 'term_id' => 31, 'name' => '2-3"', 'slug' => '2-3', 'menu_order' => 1 ),
+		),
+	);
+	$id   = $store->save_order( Orders::normalize_order( array( 'ref' => '2026-91', 'supplier' => 'Reef Supply Co', 'status' => 'ordered', 'received_date' => $received ) ) );
+	$rows = array();
+	foreach ( $lines as $line ) {
+		$rows[] = Orders::normalize_line( array( 'species' => $line[0], 'qty_ordered' => $line[1], 'qty_received' => $line[2] ?? null, 'size_slug' => $line[3] ?? '', 'size_label' => isset( $line[3] ) ? $line[3] . '"' : '', 'unit_price' => 10, 'worth' => 45, 'per_box' => 6 ) );
+	}
+	$store->save_order_lines( $id, $rows );
+	$GLOBALS['fh_bo_store'] = $store;
+	return array( $store, $id );
+}
+
+function bo_line( $store, $order_id, $no ) {
+	return $store->order( $order_id )['lines'][ $no - 1 ];
+}
+
+/** A bag as the phone posts it. */
+function bo_bag( $store, $order_id, $no, array $fields ) {
+	global $today, $settings, $actor;
+	$line = bo_line( $store, $order_id, $no );
+	$own  = ! empty( $line['stay_id'] ) ? Unpack::net_arrived( $store->events( (int) $line['stay_id'] ) ) : 0;
+	return Unpack_Bag::put(
+		$store,
+		$order_id,
+		array_merge(
+			array(
+				'key'     => 'k' . substr( md5( uniqid( '', true ) ), 0, 10 ),
+				'line_id' => (int) $line['id'],
+				'qty'     => 1,
+				'dead'    => 0,
+				'seen'    => Unpack::seen_token( $line, $own ),
+			),
+			$fields
+		),
+		$actor,
+		$today,
+		$settings
+	);
+}
+
+function bo_ctx( $store, $tank = 0 ) {
+	global $today, $settings;
+	return array(
+		'store'    => $store,
+		'settings' => $settings,
+		'today'    => $today,
+		'tank'     => $tank > 0 ? $store->tank_by_number( $tank ) : null,
+		'base'     => array( 'actor_id' => 5, 'source' => 'qr' ),
+	);
+}
+
+function bo_undo( $store, array $ids ) {
+	return Front_Desk::perform( 'undo', bo_ctx( $store ), array( 'event_ids' => $ids ) );
+}
+
+/** The phone's Full recount of a group in a tank. */
+function bo_count( $store, $tank, $stay_id, $count ) {
+	return Front_Desk::perform( 'count', bo_ctx( $store, $tank ), array( 'stay_id' => (int) $stay_id, 'count' => (int) $count ) );
+}
+
+/** Live fish per tank over every group of a line. */
+function bo_tanks( $store, $line_id ) {
+	global $today, $settings;
+	$out = array();
+	foreach ( $store->stays_for_line( (int) $line_id, $today, $settings ) as $stay ) {
+		if ( (int) $stay['qty_live'] > 0 ) {
+			$out[ (int) $stay['tank_number'] ] = ( $out[ (int) $stay['tank_number'] ] ?? 0 ) + (int) $stay['qty_live'];
+		}
+	}
+	ksort( $out );
+	return $out;
+}
+
+/** Every event of a group sorts after the ones written before it (event_at, then id) — the rule itself. */
+function bo_in_order( $store, $stay_id ) {
+	$by_id = $store->events( (int) $stay_id );
+	usort( $by_id, static function ( $a, $b ) { return (int) $a['id'] <=> (int) $b['id']; } );
+	return array_column( Replay::sort_events( $by_id ), 'id' ) === array_column( $by_id, 'id' );
+}
+
+echo "1. A count, then a later bag received yesterday (FUZZ-2 trigger 1)\n";
+list( $s, $o ) = bo_store( array( array( 'Yellow Test Tang', 4, null, '1-2' ) ), $yesterday );
+$a = bo_bag( $s, $o, 1, array( 'received' => $yesterday, 'qty' => 1, 'parts' => array( array( 'tank' => 512, 'qty' => 1 ) ) ) );
+$g = (int) bo_line( $s, $o, 1 )['stay_id'];
+check( 'the first bag, received yesterday: 1 in Tank 512, the group received yesterday', empty( $a['error'] ) && 1 === (int) $s->stay( $g )['qty_live'] && $yesterday === $s->stay( $g )['checkin_date'], json_encode( $a ) );
+$c = bo_count( $s, 512, $g, 1 );
+check( 'a Full recount of the group: 1', empty( $c['error'] ) && 1 === (int) $s->stay( $g )['qty_live'], json_encode( $c ) );
+$b = bo_bag( $s, $o, 1, array( 'qty' => 1, 'parts' => array( array( 'tank' => 512, 'qty' => 1 ) ) ) );
+check( 'the second bag of the line (1 fish, Tank 512) goes in', empty( $b['error'] ), json_encode( $b ) );
+check( '…the group holds 2 (the count\'s 1 + the bag), as the line says 2 received', 2 === (int) $s->stay( $g )['qty_live'] && 2 === (int) bo_line( $s, $o, 1 )['qty_received'], json_encode( array( $s->stay( $g )['qty_live'], bo_line( $s, $o, 1 )['qty_received'] ) ) );
+check( '…Tank 512 holds both bags', array( 512 => 2 ) === bo_tanks( $s, (int) bo_line( $s, $o, 1 )['id'] ), json_encode( bo_tanks( $s, (int) bo_line( $s, $o, 1 )['id'] ) ) );
+check( '…every event of the group sorts after the ones written before it', bo_in_order( $s, $g ) );
+check( '…the group and the order are still received yesterday, QT from yesterday', $yesterday === $s->stay( $g )['checkin_date'] && $yesterday === $s->order( $o )['received_date'] && $yesterday === $s->stay( $g )['qt_start_date'] && 2 === (int) $s->stay( $g, $today, $settings )['day'], json_encode( array_intersect_key( $s->stay( $g ), array_flip( array( 'checkin_date', 'qt_start_date', 'day' ) ) ) ) );
+$u = bo_undo( $s, $b['event_ids'] );
+check( 'the Undo of the second bag: the count\'s 1 stands with its number', empty( $u['error'] ) && 1 === (int) $s->stay( $g )['qty_live'] && 1 === (int) bo_line( $s, $o, 1 )['qty_received'], json_encode( array( $u, $s->stay( $g )['qty_live'] ) ) );
+
+echo "2. A count above what is there, then a later bag (FUZZ-2 seed 791)\n";
+list( $s, $o ) = bo_store( array( array( 'Test Goby', 6, null ), array( 'Yellow Test Tang', 6, null, '1-2' ) ), $yesterday );
+bo_bag( $s, $o, 2, array( 'received' => $yesterday, 'qty' => 1, 'parts' => array( array( 'tank' => 513, 'qty' => 1 ) ) ) );
+$g = (int) bo_line( $s, $o, 2 )['stay_id'];
+bo_count( $s, 513, $g, 3 );
+$b = bo_bag( $s, $o, 2, array( 'qty' => 1, 'parts' => array( array( 'tank' => 513, 'qty' => 1 ) ) ) );
+check( 'counted 3, then a bag of 1: the group holds 4', empty( $b['error'] ) && 4 === (int) $s->stay( $g )['qty_live'], (string) $s->stay( $g )['qty_live'] );
+bo_undo( $s, $b['event_ids'] );
+check( '…its Undo: 3, the count as it stood', 3 === (int) $s->stay( $g )['qty_live'], (string) $s->stay( $g )['qty_live'] );
+
+echo "3. An arrival made and undone today, then the line received yesterday (FUZZ-2 trigger 2)\n";
+list( $s, $o ) = bo_store( array( array( 'Test Goby', 3, null ) ), $today );
+$a = bo_bag( $s, $o, 1, array( 'received' => $today, 'qty' => 2, 'parts' => array( array( 'tank' => 512, 'qty' => 2 ) ) ) );
+$g = (int) bo_line( $s, $o, 1 )['stay_id'];
+bo_undo( $s, $a['event_ids'] );
+$b = bo_bag( $s, $o, 1, array( 'received' => $yesterday, 'qty' => 1, 'parts' => array( array( 'tank' => 523, 'qty' => 1 ) ) ) );
+check( 'a new phone answers yesterday: 1 into Tank 523 goes in, in the line\'s own group again', empty( $b['error'] ) && $g === (int) bo_line( $s, $o, 1 )['stay_id'], json_encode( $b ) );
+check( '…the group stands in Tank 523 (as read back), 1 live', 523 === (int) $s->stay( $g )['tank_number'] && 1 === (int) $s->stay( $g )['qty_live'], json_encode( array( $s->stay( $g )['tank_number'], $s->stay( $g )['qty_live'] ) ) );
+check( '…received yesterday: the group and the order', $yesterday === $s->stay( $g )['checkin_date'] && $yesterday === $s->order( $o )['received_date'] );
+check( '…every event of the group sorts after the ones written before it', bo_in_order( $s, $g ) );
+bo_undo( $s, $b['event_ids'] );
+check( '…its Undo: the group empty again, the line waiting', 0 === (int) $s->stay( $g )['qty_live'] && null === bo_line( $s, $o, 1 )['qty_received'] );
+
+echo "4. A count, then a later bag with a dead fish and a split\n";
+list( $s, $o ) = bo_store( array( array( 'Yellow Test Tang', 6, null, '1-2' ) ), $yesterday );
+bo_bag( $s, $o, 1, array( 'received' => $yesterday, 'qty' => 3, 'parts' => array( array( 'tank' => 512, 'qty' => 3 ) ) ) );
+$g = (int) bo_line( $s, $o, 1 )['stay_id'];
+bo_count( $s, 512, $g, 3 );
+$b = bo_bag( $s, $o, 1, array( 'qty' => 3, 'dead' => 1, 'parts' => array( array( 'tank' => 512, 'qty' => 1 ), array( 'tank' => 513, 'qty' => 1 ) ) ) );
+$tanks = bo_tanks( $s, (int) bo_line( $s, $o, 1 )['id'] );
+check( '3 in the bag, 1 dead, 1 into 512 and 1 into 513: 4 in Tank 512, 1 in Tank 513', empty( $b['error'] ) && array( 512 => 4, 513 => 1 ) === $tanks, json_encode( array( $b, $tanks ) ) );
+check( '…the line: 6 received, 1 dead on arrival', 6 === (int) bo_line( $s, $o, 1 )['qty_received'] && 1 === (int) bo_line( $s, $o, 1 )['qty_doa'] );
+$sister = 0;
+foreach ( $s->stays_for_line( (int) bo_line( $s, $o, 1 )['id'], $today, $settings ) as $stay ) {
+	$sister = (int) $stay['id'] !== $g ? (int) $stay['id'] : $sister;
+}
+check( '…the split-off group is received yesterday too', $sister > 0 && $yesterday === $s->stay( $sister )['checkin_date'] );
+check( '…every event of both groups sorts after the ones written before it', bo_in_order( $s, $g ) && bo_in_order( $s, $sister ) );
+bo_undo( $s, $b['event_ids'] );
+check( '…its Undo: 3 in Tank 512 as counted, none in 513, the line 3 received, none dead', array( 512 => 3 ) === bo_tanks( $s, (int) bo_line( $s, $o, 1 )['id'] ) && 3 === (int) bo_line( $s, $o, 1 )['qty_received'] && 0 === (int) bo_line( $s, $o, 1 )['qty_doa'], json_encode( bo_tanks( $s, (int) bo_line( $s, $o, 1 )['id'] ) ) );
+
+echo "5. The desk: Check in received fish takes an emptied line again after an Undo made today\n";
+list( $s, $o ) = bo_store( array( array( 'Test Goby', 2, 2 ) ), $today );
+Orders::check_in( $s, $s->order( $o ), $today, $settings, $actor, 6, array( 'parts' => array( (int) bo_line( $s, $o, 1 )['id'] => array( array( 'qty' => 2, 'tank_id' => (int) $s->tank_by_number( 512 )['id'] ) ) ) ) );
+$g = (int) bo_line( $s, $o, 1 )['stay_id'];
+$s->undo_event( $s->stay( $g ), $s->events( $g )[0], array( 'actor_id' => 5, 'source' => 'manual' ), $today, $settings );
+$s->update_order_fields( $o, array( 'received_date' => $yesterday ) );
+$again = Orders::check_in( $s, $s->order( $o ), $today, $settings, $actor, 6, array( 'parts' => array( (int) bo_line( $s, $o, 1 )['id'] => array( array( 'qty' => 2, 'tank_id' => (int) $s->tank_by_number( 523 )['id'] ) ) ) ) );
+check( 'checked in again, received yesterday, into Tank 523: the same group, 2 live, in Tank 523', 1 === count( $again['created'] ) && $g === (int) bo_line( $s, $o, 1 )['stay_id'] && 2 === (int) $s->stay( $g )['qty_live'] && 523 === (int) $s->stay( $g )['tank_number'], json_encode( array( $again, $s->stay( $g )['tank_number'] ) ) );
+check( '…received yesterday', $yesterday === $s->stay( $g )['checkin_date'] );
+check( '…every event of the group sorts after the ones written before it', bo_in_order( $s, $g ) );
+
+echo "6. Every day people read stays: a bag received yesterday, put in today after a count, reads as one put in yesterday\n";
+/**
+ * One order, received yesterday: bag 1 (2 fish into Tank 512), then — with $count — a Full recount
+ * of the same 2, then bag 2 (2 fish, 1 dead on arrival, 1 into Tank 512). Without the count nothing
+ * on the group comes after noon yesterday, so bag 2 is written as before.
+ */
+function bo_world( $count ) {
+	global $yesterday;
+	list( $s, $o ) = bo_store( array( array( 'Yellow Test Tang', 4, null, '1-2' ) ), $yesterday );
+	bo_bag( $s, $o, 1, array( 'received' => $yesterday, 'qty' => 2, 'parts' => array( array( 'tank' => 512, 'qty' => 2 ) ) ) );
+	$g = (int) bo_line( $s, $o, 1 )['stay_id'];
+	if ( $count ) {
+		bo_count( $s, 512, $g, 2 ); // The same number: nothing changes but the order of the events.
+	}
+	$b = bo_bag( $s, $o, 1, array( 'qty' => 2, 'dead' => 1, 'parts' => array( array( 'tank' => 512, 'qty' => 1 ) ) ) );
+	return array( $s, $o, $g, $b );
+}
+/** What every reader of a day shows for the world. */
+function bo_readers( $s, $o, $g ) {
+	global $today, $settings;
+	$stay  = $s->stay( $g, $today, $settings );
+	$order = $s->order( $o );
+	$line  = $order['lines'][0];
+	$csv   = Admin::csv_row( $stay, true );
+	$stats = Stats::by_species( array( $order ) );
+	return array(
+		'group received'        => $stay['checkin_date'],
+		'group QT start'        => $stay['qt_start_date'],
+		'group day'             => $stay['day'],
+		'Ready to ship'         => $stay['sale_ready_date'],
+		'Ready to ship (offer)' => $stay['sale_ready_suggested'],
+		'state'                 => $stay['status'],
+		'closed'                => $stay['closed_date'],
+		'live'                  => $stay['qty_live'],
+		'arrived'               => $stay['qty_arrived'],
+		'order received'        => $order['received_date'],
+		'line received / DOA'   => array( $line['qty_received'], $line['qty_doa'] ),
+		'Stats day'             => Stats::order_date( $order ),
+		'Stats year'            => Stats::order_year( $order ),
+		'Stats received / DOA'  => array( $stats[0]['received'] ?? null, $stats[0]['doa'] ?? null ),
+		'export row'            => array( $csv[5], $csv[6], $csv[7], $csv[9], $csv[10], end( $csv ) ),
+		'line figures'          => $s->line_figures( array( $g ) )[ $g ],
+	);
+}
+list( $s1, $o1, $g1, $b1 ) = bo_world( true );
+list( $s0, $o0, $g0, $b0 ) = bo_world( false );
+$r1 = bo_readers( $s1, $o1, $g1 );
+$r0 = bo_readers( $s0, $o0, $g0 );
+foreach ( $r0 as $what => $value ) {
+	check( $what . ': the same with the count as without it (' . json_encode( $value ) . ')', $value === $r1[ $what ], json_encode( $r1[ $what ] ) );
+}
+check( '…and that is received yesterday, QT from yesterday, day 2', $yesterday === $r1['group received'] && $yesterday === $r1['group QT start'] && 2 === $r1['group day'] && $yesterday === $r1['order received'] && $yesterday === $r1['Stats day'] );
+// Without the count the bag is written as before: noon of its Received day, a note with no day in it.
+$plain = $s0->event( (int) end( $b0['event_ids'] ) );
+check( 'with nothing after it on the group, the bag is written as before: noon yesterday, no day in its note', Store::site_noon_utc( $yesterday ) === $plain['event_at'] && '' === Replay::carried_day( (string) $plain['note'] ) && 'arrival' === $plain['type'], json_encode( $plain ) );
+// With the count it is written after it and its note carries the day: History says so.
+$late = $s1->event( (int) end( $b1['event_ids'] ) );
+check( 'after the count: written after it, its note carries "received ' . $yesterday . '"', strcmp( (string) $late['event_at'], Store::site_noon_utc( $yesterday ) ) > 0 && $yesterday === Replay::carried_day( (string) $late['note'] ) && null !== Unpack::parse_bag_note( (string) $late['note'] ), json_encode( $late ) );
+check( '…History: "2 received into Tank 512 · unpacked on the phone · Received ' . \FisHotel\Misc\Dates::us( $yesterday ) . '"', '2 received into Tank 512 · unpacked on the phone · Received ' . \FisHotel\Misc\Dates::us( $yesterday ) === Admin::event_text( $late ), Admin::event_text( $late ) );
+check( '…Replay::event_day(): yesterday for it, the day of its time for any other event', $yesterday === Replay::event_day( $late, wp_timezone() ) && $today === Replay::event_day( array( 'type' => 'loss', 'note' => 'received ' . $yesterday, 'event_at' => gmdate( 'Y-m-d H:i:s' ) ), wp_timezone() ) );
+
+echo "7. A temporary quarantine tank: the day a group came in\n";
+list( $s, $o ) = bo_store( array( array( 'Yellow Test Tang', 4, null, '1-2' ) ), $yesterday );
+$slot = $s->tank_by_number( 901 );
+$s->insert_setup( array( 'tank_id' => (int) $slot['id'], 'slot' => 1, 'kind' => 'quarantine', 'start_date' => $yesterday ) );
+$a = bo_bag( $s, $o, 1, array( 'received' => $yesterday, 'qty' => 1, 'parts' => array( array( 'tank' => 512, 'qty' => 1 ) ) ) );
+$g = (int) bo_line( $s, $o, 1 )['stay_id'];
+$l = Front_Desk::perform( 'loss', bo_ctx( $s, 512 ), array( 'stay_id' => $g, 'qty' => 1, 'reason' => 'unknown' ) );
+check( 'its first fish died today: the group is empty', empty( $l['error'] ) && 0 === (int) $s->stay( $g )['qty_live'], json_encode( $l ) );
+$b = bo_bag( $s, $o, 1, array( 'qty' => 1, 'parts' => array( array( 'tank' => 901, 'qty' => 1 ) ) ) );
+$setup = (int) $s->tank_by_number( 901 )['setup']['id'];
+$came  = Temp_Tanks::groups_of( $setup, $s->setup_events( $setup ), wp_timezone() );
+check( 'a later bag received yesterday, put into TEMP 1 today: 1 live there, after the loss', empty( $b['error'] ) && 1 === (int) $s->stay( $g )['qty_live'] && 901 === (int) $s->stay( $g )['tank_number'] && bo_in_order( $s, $g ), json_encode( $b ) );
+check( '…the tank\'s history says it came in yesterday, its Received day', 1 === count( $came ) && $yesterday === $came[0]['in'], json_encode( $came ) );
+
+echo "8. A later bag dated before the group's first fish (the order's Received day moved earlier at the desk)\n";
+list( $s, $o ) = bo_store( array( array( 'Test Goby', 4, null ) ), $today );
+bo_bag( $s, $o, 1, array( 'received' => $today, 'qty' => 1, 'parts' => array( array( 'tank' => 512, 'qty' => 1 ) ) ) );
+$g = (int) bo_line( $s, $o, 1 )['stay_id'];
+$s->update_order_fields( $o, array( 'received_date' => $yesterday ) );
+$b = bo_bag( $s, $o, 1, array( 'qty' => 1, 'parts' => array( array( 'tank' => 512, 'qty' => 1 ) ) ) );
+check( 'the bag goes after the group\'s first fish (2 live), and the group is received yesterday — as the bag at noon yesterday left it', empty( $b['error'] ) && 2 === (int) $s->stay( $g )['qty_live'] && $yesterday === $s->stay( $g )['checkin_date'] && bo_in_order( $s, $g ), json_encode( array( $b, $s->stay( $g )['checkin_date'] ) ) );
+bo_undo( $s, $b['event_ids'] );
+check( '…its Undo: 1 live, received today again', 1 === (int) $s->stay( $g )['qty_live'] && $today === $s->stay( $g )['checkin_date'], json_encode( $s->stay( $g )['checkin_date'] ) );
+
+echo "9. The rule itself (Replay::after_events(), carried_day(), with_received())\n";
+$ev = array( array( 'event_at' => '2026-12-15 18:00:00' ), array( 'event_at' => '2026-12-16 15:33:00' ) );
+check( 'nothing after it: the time asked for', '2026-12-16 18:00:00' === Replay::after_events( $ev, '2026-12-16 18:00:00', '2026-12-16 19:00:00' ) && '2026-12-16 15:33:00' === Replay::after_events( $ev, '2026-12-16 15:33:00', '2026-12-16 19:00:00' ) && '2026-12-15 18:00:00' === Replay::after_events( array(), '2026-12-15 18:00:00', '2026-12-16 19:00:00' ) );
+check( 'an event after it: now', '2026-12-16 19:00:00' === Replay::after_events( $ev, '2026-12-15 18:00:00', '2026-12-16 19:00:00' ) );
+check( 'an event after now too: that event\'s time (the same second sorts by id)', '2026-12-16 15:33:00' === Replay::after_events( $ev, '2026-12-15 18:00:00', '2026-12-16 09:00:00' ) );
+check( 'carried_day(): whole note or a part, never inside a word', '2026-12-15' === Replay::carried_day( 'received 2026-12-15' ) && '2026-12-15' === Replay::carried_day( 'bag:abc123def · 3 in · received 2026-12-15' ) && '2026-12-15' === Replay::carried_day( 'bag:abc123def · received 2026-12-15 · cost 9.10' ) && '' === Replay::carried_day( 'not received 2026-12-15' ) && '' === Replay::carried_day( 'received 2026-13-45' ) && '' === Replay::carried_day( 'doa' ) );
+check( 'with_received(): added once, as the last part', 'bag:abc123def · received 2026-12-15' === Replay::with_received( 'bag:abc123def', '2026-12-15' ) && 'received 2026-12-15' === Replay::with_received( '', '2026-12-15' ) && 'received 2026-12-15' === Replay::with_received( 'received 2026-12-15', '2026-12-14' ) );
+check( 'a bag note with the day is still a bag note, its inches and cost read as before', array( 'key' => 'abc123def', 'inches' => 3.0, 'cost' => 9.1 ) === Unpack::parse_bag_note( 'bag:abc123def · 3 in · cost 9.10 · received 2026-12-15' ) );
+
+echo "10. The test stand-in store writes \"now\" as the site does\n";
+// A test that holds its clock an hour back: the code still writes gmdate() for a bag and a count, and
+// the stand-in's own Undo must not go back before them (on the site there is one clock).
+list( $s, $o ) = bo_store( array( array( 'Test Goby', 4, null ) ), $today );
+$s->clock = gmdate( 'Y-m-d H:i:s', time() - 3600 );
+$a = bo_bag( $s, $o, 1, array( 'received' => $today, 'qty' => 2, 'parts' => array( array( 'tank' => 512, 'qty' => 2 ) ) ) );
+$g = (int) bo_line( $s, $o, 1 )['stay_id'];
+bo_count( $s, 512, $g, 3 );
+$cnt = $s->events( $g );
+$u   = $s->undo_event( $s->stay( $g ), end( $cnt ), array( 'actor_id' => 5, 'source' => 'qr' ), $today, $settings );
+$s->clock = null;
+check( 'clock an hour back: the Undo of the count sorts after it, the group back to 2', is_array( $u ) && 2 === (int) $s->stay( $g )['qty_live'] && bo_in_order( $s, $g ), json_encode( array_column( $s->events( $g ), 'event_at', 'id' ) ) );
+
+fh_finish();

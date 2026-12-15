@@ -196,6 +196,18 @@ class Replay {
 	const NOTE_UNDO = 'undo of #';
 
 	/**
+	 * The part of an arrival's note that carries its Received day when the
+	 * arrival is dated later than that day (0.46.37): "received 2026-12-15",
+	 * the whole note or one " · " part of it. A bag received yesterday and
+	 * put into a group that already holds events of today is written after
+	 * them (Replay::after_events()), so its event_at is today: its day is
+	 * read from here (Replay::event_day()).
+	 *
+	 * @var string
+	 */
+	const NOTE_RECEIVED = 'received ';
+
+	/**
 	 * The area whose tanks mean "cleared" when a stay moves into them.
 	 *
 	 * @var string
@@ -249,6 +261,86 @@ class Replay {
 			return '';
 		}
 		return self::date_in_zone( (int) $ts, $tz );
+	}
+
+	/**
+	 * The site day of an event (0.46.37): an arrival whose note carries its
+	 * Received day ("received Y-m-d", NOTE_RECEIVED) is that day; any other
+	 * event is the day of its event_at (event_date()). Events written before
+	 * 0.46.37 never carry one, so they read exactly as before.
+	 *
+	 * @param array                     $event Event (type, note, event_at).
+	 * @param \DateTimeZone|string|null $tz    Zone.
+	 * @return string Y-m-d ('' when unparseable)
+	 */
+	public static function event_day( array $event, $tz = null ) {
+		if ( 'arrival' === (string) ( $event['type'] ?? '' ) ) {
+			$day = self::carried_day( (string) ( $event['note'] ?? '' ) );
+			if ( '' !== $day ) {
+				return $day;
+			}
+		}
+		return self::event_date( (string) ( $event['event_at'] ?? '' ), $tz );
+	}
+
+	/**
+	 * The Received day a note carries ("received Y-m-d" as the whole note
+	 * or as one " · " part of it), '' when none.
+	 *
+	 * @param string $note Note.
+	 * @return string Y-m-d or ''.
+	 */
+	public static function carried_day( $note ) {
+		$note = (string) $note;
+		if ( false === strpos( $note, self::NOTE_RECEIVED ) || 1 !== preg_match( '/(?:^| \x{00B7} )received (\d{4}-\d{2}-\d{2})(?= \x{00B7} |$)/u', $note, $m ) ) {
+			return '';
+		}
+		return self::is_date( $m[1] ) ? $m[1] : '';
+	}
+
+	/**
+	 * A note with the Received day added as its last part (" · received
+	 * Y-m-d"; the whole note when it was empty).
+	 *
+	 * @param string $note Note.
+	 * @param string $day  Y-m-d.
+	 * @return string
+	 */
+	public static function with_received( $note, $day ) {
+		$note = (string) $note;
+		if ( ! self::is_date( $day ) || '' !== self::carried_day( $note ) ) {
+			return $note;
+		}
+		return ( '' !== $note ? $note . ' · ' : '' ) . self::NOTE_RECEIVED . $day;
+	}
+
+	/**
+	 * When a write onto a group that already holds events happens (pure,
+	 * 0.46.37): at $at — noon of a Received day before today, or now — when
+	 * nothing on the group sorts after it; else after the group's last
+	 * event (now, or that event's own time when it is later than now). A
+	 * group's fish are worked out from its events in this order, so a bag
+	 * received yesterday and put in today after a count goes in after the
+	 * count, never under it. Its Received day goes in its note
+	 * (with_received()).
+	 *
+	 * @param array[] $events The group's events (any order; empty for a new group).
+	 * @param string  $at     UTC 'Y-m-d H:i:s' the write would take.
+	 * @param string  $now    UTC now.
+	 * @return string UTC 'Y-m-d H:i:s'.
+	 */
+	public static function after_events( array $events, $at, $now ) {
+		$latest = '';
+		foreach ( $events as $event ) {
+			$when = (string) ( $event['event_at'] ?? '' );
+			if ( strcmp( $when, $latest ) > 0 ) {
+				$latest = $when;
+			}
+		}
+		if ( '' === $latest || strcmp( (string) $at, $latest ) >= 0 ) {
+			return (string) $at; // The same second sorts by id: after.
+		}
+		return strcmp( (string) $now, $latest ) >= 0 ? (string) $now : $latest;
 	}
 
 	/**
@@ -654,7 +746,7 @@ class Replay {
 							$checkin    = ''; // Already here, nobody knows since when: no date, not a guessed one.
 							$first_seen = true;
 						} elseif ( ! $first_seen && '' !== $date ) {
-							$checkin    = $date;
+							$checkin    = self::event_day( $event, $tz ); // Its Received day, when its note carries one (0.46.37).
 							$first_seen = true;
 						}
 						if ( ! empty( $event['to_tank_id'] ) ) {

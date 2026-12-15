@@ -66,6 +66,7 @@ php  includes/sections/clean-room/tests/unpack-test.php        # 0.46.36: Unpack
 php  includes/sections/clean-room/tests/unpack-review-test.php # 0.46.36: Unpack — the reviews' finds: a refused bag writes nothing, costs after the desk, dosing per tank, words, keys, names, an earlier bag's Undo
 php  includes/sections/clean-room/tests/unpack-review2-test.php # 0.46.36: Unpack — the second round: QT start kept through an Undo and on a refilled group, Undo after a loss, desk lines and "did not come", the card's words
 php  includes/sections/clean-room/tests/unpack-readback-test.php # 0.46.37: Unpack — what the phone reads back is stored: a bag after an Undo is a first bag, every state, the read-back check, the desk twin
+php  includes/sections/clean-room/tests/unpack-bag-order-test.php # 0.46.37: Unpack — a bag never goes in under a count, a loss or an Undo already on its group; every day read stays
 php  includes/sections/clean-room/tests/stats-test.php
 php  includes/sections/clean-room/tests/stats-prices-test.php
 php  includes/sections/clean-room/tests/stats-sales-test.php
@@ -674,7 +675,27 @@ system temp directory (`FH_TEST_TMP` overrides).
   taken back from under a count before this version: the screen says
   `firstBag` false and the bag goes in as a later bag, read back so (no
   refusal every time). Step 3 builds `would_store()` from the screen's
-  `firstBag`, put()'s own rule.
+  `firstBag`, put()'s own rule. 0.46.37: it now ends with `fh_finish()`,
+  so a failed check fails the run (it only printed FAIL before; so did
+  `qt-start-order-day-test.php` and `words-0-46-37-test.php`).
+- **unpack-bag-order-test.php** (0.46.37) — nothing a bag writes goes
+  before what is already on its group. A Full recount, then a later bag
+  received yesterday: the group holds the count plus the bag, Tank 512
+  holds both, the Undo puts back the count's number (it took a fish
+  away); a count above what was there (seed 791); an arrival made and
+  undone today, then the line received yesterday into another tank: the
+  group stands in that tank; a later bag with a dead fish and a split
+  after a count; the desk's Check in taking an emptied line again. Every
+  reader of a day reads the same with the count as without it: the
+  group's Received day, QT start, day number, Ready to ship, state, the
+  order's Received day, the line's counts, Stats, the export row, the
+  line figures; with nothing after it the bag is written as before (noon
+  of its Received day, no day in its note); History says "Received
+  12-14-26"; a temporary quarantine tank's "came in" day; a bag that would
+  have been its group's first fish keeps the day it gave
+  (`received_kept()`); `Replay::after_events()`, `carried_day()`,
+  `with_received()` themselves; the stand-in store's Undo with a test
+  clock an hour back sorts after the count (`event_now()`).
 - **qt-start-limits-test.php** (0.46.36) — decision 2 in one place: the
   desk's and the phone's scripts name QT_START_MAX_LATE (and the desk
   QT_START_MAX_AHEAD) once, equal to `Replay`'s, with no other number

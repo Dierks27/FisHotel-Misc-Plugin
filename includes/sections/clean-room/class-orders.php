@@ -977,6 +977,16 @@ class Orders {
 			}
 
 			$event_at = $date === (string) $today ? gmdate( 'Y-m-d H:i:s' ) : Store::site_noon_utc( $date );
+			$own_note = $note;
+			if ( $reused ) {
+				// The emptied group's events (an arrival and its Undo made today, its "checkin:" note just
+				// written) stay before these fish: never under them (0.46.37). The Received day is the
+				// group's "checkin:" day; the arrival carries it too when it is written on a later day.
+				$event_at = Replay::after_events( (array) $store->events( $stay_id ), $event_at, gmdate( 'Y-m-d H:i:s' ) );
+				if ( Replay::event_date( $event_at, Clean_Room::timezone() ) !== $date ) {
+					$own_note = Replay::with_received( $own_note, $date );
+				}
+			}
 			$written  = $store->record_event(
 				$stay_id,
 				array_merge(
@@ -986,7 +996,7 @@ class Orders {
 						'qty'        => $qty,
 						'to_tank_id' => (int) $tank['id'],
 						'event_at'   => $event_at,
-					) + ( '' !== $note ? array( 'note' => $note ) : array() )
+					) + ( '' !== $own_note ? array( 'note' => $own_note ) : array() )
 				),
 				$today,
 				$settings

@@ -103,3 +103,5 @@ $stays = (string) file_get_contents( $root . '/views/stays.php' );
 check( 'the date box: not before Received, at most 14 days after it (and 14 ahead of today), as the server checks', false !== strpos( $stays, 'name="qt_start_date"' ) && 1 === preg_match( '/name="qt_start_date"[\s\S]{0,200}?min="<\?php echo esc_attr\( \$fh_rcv \); \?>" max="<\?php echo esc_attr\( \$fh_qmax \); \?>"/', $stays ) && false !== strpos( $stays, 'min( Replay::add_days( $fh_rcv, Replay::QT_START_MAX_LATE ), Replay::add_days( (string) $today, Replay::QT_START_MAX_AHEAD ) )' ) );
 check( '…a hint under it: "Empty = the Received day (12-11-26)."', false !== strpos( $stays, "__( 'Empty = the Received day (%s).', 'fishotel-misc-plugin' ), Dates::us( \$fh_rcv )" ) && isset( Tie::js_words()['qtEmpty'] ) );
 check( '…and both follow the Received box typed beside it', 1 === preg_match( "/on\\('change', '\\.fh-cr-fields input\\[name=\"checkin_date\"\\]'[\\s\\S]{0,600}\\\$qt\\.attr\\(\\{ min: day, max:[\\s\\S]{0,200}qtEmpty/", (string) file_get_contents( $root . '/js/clean-room-admin.js' ) ) );
+
+fh_finish();

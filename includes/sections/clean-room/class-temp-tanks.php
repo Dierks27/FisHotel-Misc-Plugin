@@ -1329,7 +1329,7 @@ class Temp_Tanks {
 			if ( $stay <= 0 || Replay::is_reversal( $event ) ) {
 				continue;
 			}
-			$date = Replay::event_date( (string) ( $event['event_at'] ?? '' ), $tz );
+			$date = Replay::event_day( $event, $tz ); // A bag put in after its Received day came in on that day (0.46.37).
 			$qty  = isset( $event['qty'] ) && null !== $event['qty'] ? (int) $event['qty'] : null;
 			$type = (string) ( $event['type'] ?? '' );
 			// A group came in by a check-in or by a whole move. A split leaves

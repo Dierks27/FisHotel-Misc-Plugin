@@ -3522,7 +3522,8 @@ class Admin {
 				}
 				// The same word as its tag ("Received"): never two words for one thing.
 				$bag = Unpack::parse_bag_note( $note ); // A bag unpacked on the phone (0.46.36).
-				return sprintf( '%d received%s%s%s%s', abs( (int) $qty ), '' !== $to ? ' into ' . $to : '', Replay::is_arrived_unknown( $event ) && (int) $qty > 0 ? ' (Received day unknown)' : '', $bag ? ' · unpacked on the phone' . ( null !== $bag['inches'] ? ' · measured ' . Unpack::inches_text( $bag['inches'] ) . ' in' : '' ) : '', $undo );
+				$day = Replay::carried_day( $note ); // Put in on a later day than it was received (0.46.37).
+				return sprintf( '%d received%s%s%s%s%s', abs( (int) $qty ), '' !== $to ? ' into ' . $to : '', Replay::is_arrived_unknown( $event ) && (int) $qty > 0 ? ' (Received day unknown)' : '', $bag ? ' · unpacked on the phone' . ( null !== $bag['inches'] ? ' · measured ' . Unpack::inches_text( $bag['inches'] ) . ' in' : '' ) : '', '' !== $day && (int) $qty > 0 ? ' · Received ' . Dates::us( $day ) : '', $undo );
 			case 'loss':
 				$reason = '' !== $note && 0 !== strpos( $note, 'undo' ) ? ' (' . $note . ')' : '';
 				return sprintf( '%d lost%s%s', abs( null === $qty ? 1 : $qty ), $reason, $undo );

@@ -948,7 +948,17 @@ class Unpack_Bag {
 			$out['error'] = __( 'Which tank? Pick one.', 'fishotel-misc-plugin' );
 			return $out;
 		}
-		$event_at = (string) $day === (string) $today ? gmdate( 'Y-m-d H:i:s' ) : Store::site_noon_utc( $day );
+		// Noon of the Received day (now when that is today) — but never before an event already on the
+		// group (a count, a loss, an Undo made today): its fish are worked out in that order. A bag
+		// written later than its Received day carries the day in its note (0.46.37).
+		$planned  = (string) $day === (string) $today ? gmdate( 'Y-m-d H:i:s' ) : Store::site_noon_utc( $day );
+		$events   = isset( $group['events'] ) && is_array( $group['events'] ) ? $group['events'] : (array) $store->events( (int) $group['id'] );
+		$event_at = Replay::after_events( $events, $planned, gmdate( 'Y-m-d H:i:s' ) );
+		$note     = Unpack::bag_note( $bag['key'], $bag['inches'] );
+		if ( Replay::is_date( $day ) && Replay::event_date( $event_at, Clean_Room::timezone() ) !== (string) $day ) {
+			$note = Replay::with_received( $note, (string) $day );
+		}
+		$keep_day = $event_at !== $planned ? self::received_kept( $store, $group, $events, $qty, $into, $planned, $event_at, $note, $today, $settings ) : '';
 
 		$arrival = $store->record_event(
 			(int) $group['id'],
@@ -959,7 +969,7 @@ class Unpack_Bag {
 					'qty'        => $qty,
 					'to_tank_id' => $into,
 					'event_at'   => $event_at,
-					'note'       => Unpack::bag_note( $bag['key'], $bag['inches'] ),
+					'note'       => $note,
 				)
 			),
 			$today,
@@ -970,6 +980,13 @@ class Unpack_Bag {
 			return $out;
 		}
 		$ids = array( (int) $arrival['event_id'] );
+		if ( '' !== $keep_day ) {
+			// The group's Received day as the bag dated at noon of its day would have left it.
+			$kept = $store->record_event( (int) $group['id'], array_merge( $base, array( 'type' => 'note', 'note' => Replay::NOTE_CHECKIN . $keep_day ) ), $today, $settings );
+			if ( is_array( $kept ) ) {
+				array_unshift( $ids, (int) $kept['event_id'] );
+			}
+		}
 
 		if ( $dead > 0 ) {
 			// As the desk's check-in: with "a loss lowers the shop's stock" on, the same rule as any loss.
@@ -1045,6 +1062,43 @@ class Unpack_Bag {
 		}
 		$out['event_ids'] = $ids;
 		return $out;
+	}
+
+	/**
+	 * The Received day a later bag must keep on its group when it is
+	 * written after the group's last event instead of at noon of its day
+	 * (pure but for the store's replay options): the group's Received day
+	 * as the bag at noon would have left it, when the bag written later
+	 * leaves another — the bag would have been the group's first arrival
+	 * (its order's Received day was moved earlier at the desk). '' in every
+	 * other case: nothing extra is written.
+	 *
+	 * @param object  $store    Store.
+	 * @param array   $group    The group.
+	 * @param array[] $events   Its events.
+	 * @param int     $qty      Fish in the bag.
+	 * @param int     $into     Tank id.
+	 * @param string  $planned  Noon of the Received day (UTC).
+	 * @param string  $event_at When the bag is written (UTC).
+	 * @param string  $note     The bag's note.
+	 * @param string  $today    Site date.
+	 * @param array   $settings Settings.
+	 * @return string Y-m-d or ''.
+	 */
+	public static function received_kept( $store, array $group, array $events, $qty, $into, $planned, $event_at, $note, $today, array $settings ) {
+		if ( (int) $qty < 1 ) {
+			return '';
+		}
+		$opts  = method_exists( $store, 'replay_opts' ) ? $store->replay_opts( $settings ) : Settings::replay_opts( $settings );
+		$probe = array(
+			'id'         => PHP_INT_MAX,
+			'type'       => 'arrival',
+			'qty'        => (int) $qty,
+			'to_tank_id' => (int) $into,
+		);
+		$was   = Replay::state( $group, array_merge( $events, array( array_merge( $probe, array( 'event_at' => (string) $planned, 'note' => '' ) ) ) ), $today, $opts )['checkin_date'];
+		$is    = Replay::state( $group, array_merge( $events, array( array_merge( $probe, array( 'event_at' => (string) $event_at, 'note' => (string) $note ) ) ) ), $today, $opts )['checkin_date'];
+		return Replay::is_date( $was ) && (string) $was !== (string) $is ? (string) $was : '';
 	}
 
 	/**
