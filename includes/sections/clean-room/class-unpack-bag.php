@@ -174,6 +174,24 @@ class Unpack_Bag {
 		}
 		$counts  = Unpack::counts( $states );
 		$nothing = ! $own_ids;
+
+		// Decision 3, warn only: the Spa tanks whose water is already being dosed for other groups —
+		// the read-back says so when these fish start QT late (Qt_Start::building_dosing()).
+		$dosing    = array();
+		$sentences = array();
+		$protocols = Settings::protocols();
+		foreach ( (array) $store->tanks() as $tank ) {
+			$bid = (int) ( $tank['building_id'] ?? 0 );
+			if ( $bid <= 0 ) {
+				continue;
+			}
+			if ( ! array_key_exists( $bid, $sentences ) ) {
+				$sentences[ $bid ] = Qt_Start::building_dosing( $store, $bid, $own_ids, $today, $settings, $protocols );
+			}
+			if ( '' !== $sentences[ $bid ] ) {
+				$dosing[ (string) (int) $tank['number'] ] = $sentences[ $bid ];
+			}
+		}
 		$day_ok  = Unpack::day_ok( $order['received_date'] ?? null, $today );
 		$qt      = self::order_qt_start( $store, $order, $groups );
 
@@ -194,6 +212,7 @@ class Unpack_Bag {
 				'yesterday'    => Replay::add_days( $today, -Unpack::LATE_BAG_DAYS ),
 				'qtMax'        => Replay::QT_START_MAX_LATE,
 				'maxTanks'     => Unpack::MAX_TANKS,
+				'dosing'       => (object) $dosing,
 			),
 			'lines'  => $rows,
 			'counts' => $counts,

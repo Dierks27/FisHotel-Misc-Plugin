@@ -200,6 +200,20 @@
 	}
 
 	/**
+	 * The tap that teaches the words heard to one line (only on that tap):
+	 * 'Remember "blond nose" for Blonde Naso Tang'.
+	 *
+	 * @param {string} alias The words heard.
+	 * @param {string} name  The line's fish.
+	 * @param {Object} strings i18n.
+	 * @return {string}
+	 */
+	function rememberText(alias, name, strings) {
+		var s = strings || {};
+		return String(s.rememberFor || 'Remember "%1$s" for %2$s').replace('%1$s', String(alias)).replace('%2$s', String(name));
+	}
+
+	/**
 	 * A bag to read back, from what the server read in a sentence
 	 * (Unpack_Parser) and the line it found. Nothing said = 1 fish; "both /
 	 * all dead" = every fish; a tank said without its count takes the live
@@ -332,6 +346,17 @@
 					add('Tank ' + p.tank + ' already holds ' + t.count + (t.count === 1 ? ' group.' : ' groups.'), false);
 				}
 			});
+			if (ctx.qtLate && order.dosing) {
+				// Decision 3, warn only: QT starts late, yet the water of that building is being dosed already.
+				var said = {};
+				parts.forEach(function (p) {
+					var sentence = order.dosing[String(p.tank)];
+					if (sentence && !said[sentence]) {
+						said[sentence] = true;
+						add(sentence, true);
+					}
+				});
+			}
 		}
 
 		(d.unknownTanks || []).forEach(function (n) {
@@ -425,6 +450,7 @@
 		lineText: lineText,
 		listGroups: listGroups,
 		speechText: speechText,
+		rememberText: rememberText,
 		bagDraft: bagDraft,
 		bagReadback: bagReadback,
 		bagFields: bagFields
@@ -437,6 +463,10 @@
 	api.mount = function (kit) {
 		var el = kit.el;
 		var t = kit.t;
+		/* Every button of the Unpack screens is a wet-hand target (64 px; Yes is 88). */
+		var wetButton = function (label, cls, onClick, disabled) {
+			return kit.button(label, 'fh-fd-btn--wet ' + (cls || ''), onClick, disabled);
+		};
 		var cfg = kit.cfg;
 		var state = kit.state;
 		var u = {
@@ -495,14 +525,25 @@
 				today: state.screen.today,
 				tanks: u.screen && u.screen.tanks ? u.screen.tanks : (state.screen.spaTanks || []),
 				received: u.when && u.when.received,
-				usDate: kit.usDate
+				usDate: kit.usDate,
+				qtLate: qtLateNow()
 			};
+		}
+
+		/* Whether this bag's fish start QT after they came in (the once-per-order answer, or the order's QT start). */
+		function qtLateNow() {
+			var o = u.screen ? u.screen.order : {};
+			if (o.nothingIn) {
+				return !!(u.when && u.when.qtLate && u.when.qtStart && u.when.qtStart > (u.when.received || ''));
+			}
+			return !!(o.qtStart && o.received && o.qtStart > o.received);
 		}
 
 		/* Open an order: its screen from the server, then the once-per-order question or the list. */
 		function open(orderId, then) {
 			u.orderId = parseInt(orderId, 10) || 0;
 			u.when = loadWhen();
+			u.lastSaid = '';
 			kit.busy(true);
 			kit.post('fishotel_cleanroom_unpack', { op: 'screen', order_id: u.orderId }).then(function (data) {
 				take(data.unpack);
@@ -556,7 +597,7 @@
 					' · ' + [o.supplier, o.origin, o.lines + ' lines', o.orderDate ? 'ordered ' + kit.usDate(o.orderDate) : ''].filter(Boolean).join(' · ')
 				]);
 			})));
-			kit.bar([kit.button(t('allTanks', 'All tanks'), 'fh-fd-btn--quiet', function () { root.location.href = cfg.baseUrl; })]);
+			kit.bar([wetButton(t('allTanks', 'All tanks'), 'fh-fd-btn--quiet', function () { root.location.href = cfg.baseUrl; })]);
 		}
 
 		/* Once per order: when did the fish come in? (and Start QT late). */
@@ -571,7 +612,7 @@
 			if (o.received && o.received !== today && o.received >= o.yesterday && o.received < today) {
 				choices.push({ value: o.received, label: kit.fmt(t('unpackOrderDay', '%s (the order\'s Received date)'), kit.usDate(o.received)) });
 			}
-			box.appendChild(el('div', { class: 'fh-fd-chips fh-fd-chips--big' }, choices.map(function (c) {
+			box.appendChild(el('div', { class: 'fh-fd-chips fh-fd-chips--big fh-fd-chips--wet' }, choices.map(function (c) {
 				return el('button', { type: 'button', class: 'fh-fd-chip' + (w.received === c.value ? ' is-on' : ''), text: c.label, on: { click: function () { w.received = c.value; kit.render(); } } });
 			})));
 			box.appendChild(el('div', { class: 'fh-fd-field' }, [
@@ -584,7 +625,7 @@
 			// Start QT late (0.46.36): the same rules and words as the desk's tick beside Check in.
 			var max = kit.plusDays(w.received, o.qtMax || kit.qtMaxLate);
 			box.appendChild(el('div', { class: 'fh-fd-field' }, [
-				el('label', { class: 'fh-fd-check' }, [
+				el('label', { class: 'fh-fd-check fh-fd-check--wet' }, [
 					el('input', { type: 'checkbox', checked: !!w.qtLate, on: { change: function (e) {
 						w.qtLate = e.target.checked;
 						if (w.qtLate && !w.qtStart) {
@@ -600,8 +641,8 @@
 			]));
 			app.appendChild(box);
 			kit.bar([
-				kit.button(t('cancel', 'Cancel'), 'fh-fd-btn--quiet', function () { root.location.href = cfg.baseUrl; }),
-				kit.button(t('unpackGoOn', 'Go on'), 'fh-fd-btn--primary', function () {
+				wetButton(t('cancel', 'Cancel'), 'fh-fd-btn--quiet', function () { root.location.href = cfg.baseUrl; }),
+				wetButton(t('unpackGoOn', 'Go on'), 'fh-fd-btn--primary', function () {
 					if (w.qtLate && (!w.qtStart || w.qtStart < w.received || w.qtStart > max)) {
 						kit.say(w.qtStart && w.qtStart > max ? 'QT can start at most ' + (o.qtMax || kit.qtMaxLate) + ' days after the fish were received.' : 'QT cannot start before the fish were received.', null, true);
 						return;
@@ -631,6 +672,10 @@
 			app.appendChild(kit.header(kit.fmt(t('unpackTitle', 'Unpacking %s'), o.ref) + (o.supplier ? ' · ' + o.supplier : ''), [
 				(received ? 'Received ' + kit.usDate(received) + ' · ' : '') + c.in + ' of ' + c.total + ' lines in · ' + (c.waiting ? c.waiting + ' to go' : 'nothing left to unpack') + (u.when && u.when.qtLate && o.nothingIn ? ' · QT starts ' + kit.usDate(u.when.qtStart) : (o.qtStart ? ' · QT starts ' + kit.usDate(o.qtStart) : ''))
 			]));
+			if (u.lastSaid) {
+				// What the last bag did, whole: the status line at the foot holds one line only.
+				app.appendChild(el('p', { class: 'fh-fd-unpack-last', text: u.lastSaid }));
+			}
 			if (o.refusal && !(o.nothingIn && !o.closed && u.when && u.when.received)) { // Nothing in yet: the day just answered is the order's Received day.
 				app.appendChild(el('p', { class: 'fh-fd-warn fh-fd-unpack-refusal', text: o.refusal }));
 			}
@@ -667,15 +712,15 @@
 				host.appendChild(el('button', { type: 'button', class: 'fh-fd-unpack-fold is-button', on: { click: function () { u.openNone = !u.openNone; drawRows(); } } }, [t('didNotCome', 'Did not come') + ' · ' + g.none.length + ' ' + (u.openNone ? '▾' : '▸')]));
 				if (u.openNone) {
 					host.appendChild(el('div', { class: 'fh-fd-list' }, g.none.map(function (line) {
-						return row(line, null, line.notOrdered ? null : el('span', { class: 'fh-fd-unpack-line__act' }, [kit.button(t('cameAfterAll', 'It came after all'), 'fh-fd-btn--quiet', function (e) { e.stopPropagation(); write({ act: 'came_after_all', order_id: u.orderId, line_id: line.id }); })]));
+						return row(line, null, line.notOrdered ? null : el('span', { class: 'fh-fd-unpack-line__act' }, [wetButton(t('cameAfterAll', 'It came after all'), 'fh-fd-btn--quiet', function (e) { e.stopPropagation(); write({ act: 'came_after_all', order_id: u.orderId, line_id: line.id }); })]));
 					})));
 				}
 			}
 			drawRows();
 			kit.bar(canBag ? [
-				kit.button(t('notOnOrder', 'Not on this order…'), '', function () { openNew(''); }),
-				kit.button(t('restNotCame', 'Done — the rest did not come'), 'fh-fd-btn--quiet', confirmRest, !c.waiting)
-			] : [kit.button(t('allTanks', 'All tanks'), 'fh-fd-btn--quiet', function () { root.location.href = cfg.baseUrl; })]);
+				wetButton(t('notOnOrder', 'Not on this order…'), '', function () { openNew(''); }),
+				wetButton(t('restNotCame', 'Done — the rest did not come'), 'fh-fd-btn--quiet', confirmRest, !c.waiting)
+			] : [wetButton(t('allTanks', 'All tanks'), 'fh-fd-btn--quiet', function () { root.location.href = cfg.baseUrl; })]);
 		}
 
 		function confirmRest() {
@@ -703,6 +748,7 @@
 				}
 				u.draft = null;
 				u.ask = null;
+				u.lastSaid = data.message || '';
 				kit.go('unpack');
 				kit.say(data.message || t('saved', 'Saved'), data.undo && data.undo.eventIds && data.undo.eventIds.length ? data.undo.eventIds : null, false, null, data.undo && data.undo.label);
 			}).catch(function (err) {
@@ -720,9 +766,10 @@
 		function afterUndo(message) {
 			kit.post('fishotel_cleanroom_unpack', { op: 'screen', order_id: u.orderId }).then(function (data) {
 				take(data.unpack);
-				kit.go('unpack');
 				var line = lineById(u.lastLine);
-				kit.say((message || t('undone', 'Undone')) + (line ? '. Line ' + line.no + ' ' + line.name + ': ' + line.in + ' of ' + Math.max(line.in, line.expected) + ' in.' : ''), null);
+				u.lastSaid = (message || t('undone', 'Undone')) + (line ? '. Line ' + line.no + ' ' + line.name + ': ' + line.in + ' of ' + Math.max(line.in, line.expected) + ' in.' : '');
+				kit.go('unpack');
+				kit.say(u.lastSaid, null);
 			}).catch(kit.sayFailed);
 		}
 
@@ -730,6 +777,7 @@
 		function openBag(line, draft) {
 			u.line = line;
 			u.ask = null;
+			u.remember = null;
 			u.draft = draft || {
 				lineId: line ? line.id : 0,
 				species: '',
@@ -773,9 +821,9 @@
 			return el('div', { class: 'fh-fd-field' }, [
 				el('label', { class: 'fh-fd-label', text: label }),
 				el('div', { class: 'fh-fd-stepper' }, [
-					kit.button('−', '', function () { onChange(Math.max(min, value - 1)); }),
+					wetButton('−', '', function () { onChange(Math.max(min, value - 1)); }),
 					input,
-					kit.button('+', '', function () { onChange(Math.min(max, value + 1)); })
+					wetButton('+', '', function () { onChange(Math.min(max, value + 1)); })
 				])
 			]);
 		}
@@ -798,22 +846,33 @@
 				card.appendChild(el('p', { class: 'fh-fd-readback__error', text: rb.error }));
 			}
 			if (rb.fix) {
-				card.appendChild(kit.button('The bag held ' + rb.fix.qty + ' (' + d.dead + ' dead, ' + (rb.fix.qty - d.dead) + ' alive)', 'fh-fd-btn--quiet', function () { d.qty = rb.fix.qty; kit.render(); }));
+				card.appendChild(wetButton('The bag held ' + rb.fix.qty + ' (' + d.dead + ' dead, ' + (rb.fix.qty - d.dead) + ' alive)', 'fh-fd-btn--quiet', function () { d.qty = rb.fix.qty; kit.render(); }));
 			}
 			if (d.size && (d.size.options || []).length > 1 || (d.size && d.size.ask)) {
 				var opts = d.size.options && d.size.options.length ? d.size.options : sizes;
-				card.appendChild(el('div', { class: 'fh-fd-chips' }, opts.map(function (o) {
+				card.appendChild(el('div', { class: 'fh-fd-chips fh-fd-chips--wet' }, opts.map(function (o) {
 					return el('button', { type: 'button', class: 'fh-fd-chip' + (o.slug === d.size.slug ? ' is-on' : ''), text: o.label + (o.slug === d.size.slug ? '' : ' instead'), on: { click: function () { d.size = { slug: o.slug, label: o.label, options: d.size.options, ask: false }; kit.render(); } } });
 				}).concat([el('button', { type: 'button', class: 'fh-fd-chip fh-fd-chip--ghost', text: t('notMeasured', 'Not measured'), on: { click: function () { d.size = null; d.inches = null; kit.render(); } } })])));
 			}
 			app.appendChild(card);
 
+			if (u.remember && line && u.remember.lineId === line.id) {
+				var learn = u.remember;
+				app.appendChild(el('div', { class: 'fh-fd-unpack-remember' }, [wetButton(rememberText(learn.alias, learn.name, kit.i18n), 'fh-fd-btn--quiet', function () {
+					u.remember = null;
+					kit.post('fishotel_cleanroom_act', { act: 'alias', alias: learn.alias, species: learn.name, product_id: 0, via: 'voice' }).then(function () {
+						kit.say(kit.fmt(t('remembered', 'Remembered: "%1$s" is %2$s.'), learn.alias, learn.name));
+					}).catch(function (err) { kit.sayFailed(err); });
+					kit.render();
+				})]));
+			}
+
 			if (u.ask) {
 				app.appendChild(el('div', { class: 'fh-fd-unpack-ask' }, [
 					el('p', { class: 'fh-fd-warn', text: u.ask.text }),
 					el('div', { class: 'fh-fd-row' }, [
-						kit.button(u.ask.kind === 'changed' ? t('anotherBag', 'Yes, another bag') : t('differentFish', 'These are different fish — put them in'), 'fh-fd-btn--primary', function () { yes(u.ask.kind === 'changed' ? { another: true } : { different: true }); }),
-						kit.button(t('no', 'No'), 'fh-fd-btn--quiet', function () { u.ask = null; kit.go('unpack'); })
+						wetButton(u.ask.kind === 'changed' ? t('anotherBag', 'Yes, another bag') : t('differentFish', 'These are different fish — put them in'), 'fh-fd-btn--primary', function () { yes(u.ask.kind === 'changed' ? { another: true } : { different: true }); }),
+						wetButton(t('no', 'No'), 'fh-fd-btn--quiet', function () { u.ask = null; kit.go('unpack'); })
 					])
 				]));
 			}
@@ -821,7 +880,7 @@
 			// Change: the bag by touch.
 			var edit = el('div', { class: 'fh-fd-screen fh-fd-bag-edit' + (u.showEdit ? '' : ' is-folded') });
 			if (!u.showEdit) {
-				edit.appendChild(kit.button(t('change', 'Change'), 'fh-fd-btn--quiet', function () { u.showEdit = true; kit.render(); }));
+				edit.appendChild(wetButton(t('change', 'Change'), 'fh-fd-btn--quiet', function () { u.showEdit = true; kit.render(); }));
 			} else {
 				if (!line) {
 					edit.appendChild(el('div', { class: 'fh-fd-field' }, [
@@ -838,8 +897,8 @@
 				inchChips.push(el('button', { type: 'button', class: 'fh-fd-chip fh-fd-chip--ghost' + (d.inches === null ? ' is-on' : ''), text: t('notMeasured', 'Not measured'), on: { click: function () { d.inches = null; d.size = null; kit.render(); } } }));
 				edit.appendChild(el('div', { class: 'fh-fd-field' }, [
 					el('label', { class: 'fh-fd-label', text: t('sizeInches', 'Size (inches)') + (d.size && d.size.label ? ' → ' + d.size.label : '') }),
-					el('div', { class: 'fh-fd-chips' }, inchChips),
-					el('div', { class: 'fh-fd-chips fh-fd-chips--small' }, sizes.map(function (s) {
+					el('div', { class: 'fh-fd-chips fh-fd-chips--wet' }, inchChips),
+					el('div', { class: 'fh-fd-chips fh-fd-chips--small fh-fd-chips--wet' }, sizes.map(function (s) {
 						return el('button', { type: 'button', class: 'fh-fd-chip fh-fd-chip--ghost' + (d.size && d.size.slug === s.slug && d.inches === null ? ' is-on' : ''), text: s.label, on: { click: function () { d.inches = null; d.size = { slug: s.slug, label: s.label, options: [], ask: false }; kit.render(); } } });
 					}))
 				]));
@@ -849,29 +908,29 @@
 					edit.appendChild(el('div', { class: 'fh-fd-field' }, [
 						el('label', { class: 'fh-fd-label', text: i === 0 ? t('tankWord', 'Tank') : (p.qty + ' → ' + t('tankWord', 'Tank')) }),
 						i > 0 ? el('div', { class: 'fh-fd-stepper fh-fd-stepper--x' }, [
-							kit.button('−', '', function () { p.qty = Math.max(1, p.qty - 1); balance(d); kit.render(); }),
+							wetButton('−', '', function () { p.qty = Math.max(1, p.qty - 1); balance(d); kit.render(); }),
 							el('span', { class: 'fh-fd-stepper__n', text: String(p.qty) }),
-							kit.button('+', '', function () { p.qty = p.qty + 1; balance(d); kit.render(); }),
-							kit.button('✕', 'fh-fd-btn--quiet', function () { d.parts.splice(i, 1); balance(d); kit.render(); })
+							wetButton('+', '', function () { p.qty = p.qty + 1; balance(d); kit.render(); }),
+							wetButton('✕', 'fh-fd-btn--quiet', function () { d.parts.splice(i, 1); balance(d); kit.render(); })
 						]) : null,
-						el('div', { class: 'fh-fd-chips' }, tanks.map(function (tk) {
+						el('div', { class: 'fh-fd-chips fh-fd-chips--wet' }, tanks.map(function (tk) {
 							return el('button', { type: 'button', class: 'fh-fd-chip fh-fd-chip--tank' + (p.tank === tk.number ? ' is-on' : ''), text: tk.number + (tk.empty ? ' · empty' : ' · ' + tk.count), on: { click: function () { p.tank = tk.number; d.tankAuto = false; d.unknownTanks = []; d.notSpa = []; kit.render(); } } });
 						}))
 					]));
 				});
 				if (d.parts.length < (ctx().order.maxTanks || 6) && d.qty - d.dead > d.parts.length) {
-					edit.appendChild(kit.button(t('anotherTank', '+ Another tank'), 'fh-fd-btn--quiet', function () { d.parts.push({ tank: 0, qty: 1 }); balance(d); kit.render(); }));
+					edit.appendChild(wetButton(t('anotherTank', '+ Another tank'), 'fh-fd-btn--quiet', function () { d.parts.push({ tank: 0, qty: 1 }); balance(d); kit.render(); }));
 				}
 				if (line && line.state === 'waiting' && !line.groupId) {
-					edit.appendChild(kit.button(t('didNotCome', 'Did not come'), 'fh-fd-btn--quiet fh-fd-unpack-notcame', function () { u.notCame = line; kit.go('bagNotCame'); }));
+					edit.appendChild(wetButton(t('didNotCome', 'Did not come'), 'fh-fd-btn--quiet fh-fd-unpack-notcame', function () { u.notCame = line; kit.go('bagNotCame'); }));
 				}
 			}
 			app.appendChild(edit);
 
 			kit.bar([
 				el('button', { type: 'button', class: 'fh-fd-btn fh-fd-btn--yes', text: t('yesPutIn', 'Yes, put it in'), disabled: !!rb.error || state.sending, on: { click: function () { yes({}); } } }),
-				kit.button(t('notThisFish', 'Not this fish'), 'fh-fd-btn--quiet', function () { u.draft = null; kit.go('unpack'); }),
-				d.heard ? kit.button(t('sayAgain', 'Say it again'), 'fh-fd-btn--quiet', startVoice) : null
+				wetButton(t('notThisFish', 'Not this fish'), 'fh-fd-btn--quiet', function () { u.draft = null; kit.go('unpack'); }),
+				d.heard ? wetButton(againText(), 'fh-fd-btn--quiet', startVoice) : null
 			]);
 		}
 
@@ -896,8 +955,13 @@
 			app.appendChild(el('div', { class: 'fh-fd-readback' }, [el('p', { class: 'fh-fd-readback__line is-main', text: 'Did not come — ' + (line.ordered ? line.ordered + ' ordered, none in.' : 'none in.') })]));
 			kit.bar([
 				el('button', { type: 'button', class: 'fh-fd-btn fh-fd-btn--yes', text: 'Yes, it did not come', on: { click: function () { write({ act: 'not_came', order_id: u.orderId, line_id: line.id }); } } }),
-				kit.button(t('back', 'Back'), 'fh-fd-btn--quiet', function () { kit.go('unpack'); })
+				wetButton(t('back', 'Back'), 'fh-fd-btn--quiet', function () { kit.go('unpack'); })
 			]);
+		}
+
+		/* "Say it again", or "Type it again" on a phone with no recogniser. */
+		function againText() {
+			return voiceApi() ? t('sayAgain', 'Say it again') : t('typeAgain', 'Type it again');
 		}
 
 		/* Say a bag: the browser's recogniser, three alternatives, never a countdown, never a spoken "yes". */
@@ -1008,23 +1072,23 @@
 				if (v.error) {
 					box.appendChild(el('p', { class: 'fh-fd-warn', text: speechText(v.error, kit.i18n) }));
 				}
-				box.appendChild(el('p', { class: 'fh-fd-muted', text: t('sayLike', 'Say it like: "Check in a 6 inch Blonde naso into Tank 511"') }));
-				var input = el('input', { class: 'fh-fd-input', type: 'text', id: 'fh-fd-bag-text', placeholder: t('typeBag', 'Type a bag'), autocomplete: 'off', value: v.heard || '' });
+				box.appendChild(el('p', { class: 'fh-fd-muted', text: voiceApi() ? t('sayLike', 'Say it like: "Check in a 6 inch Blonde naso into Tank 511"') : t('typeLike', 'Type it like: "Check in a 6 inch Blonde naso into Tank 511"') }));
+				var input = el('input', { class: 'fh-fd-input fh-fd-input--bag', type: 'text', id: 'fh-fd-bag-text', placeholder: t('typeBag', 'Type a bag'), autocomplete: 'off', value: v.heard || '' });
 				input.addEventListener('keydown', function (e) {
 					if (e.key === 'Enter' && input.value.trim()) {
 						e.preventDefault();
 						read([input.value.trim()]);
 					}
 				});
-				box.appendChild(el('div', { class: 'fh-fd-row' }, [input, kit.button(t('go', 'Go'), 'fh-fd-btn--primary', function () { if (input.value.trim()) { read([input.value.trim()]); } })]));
+				box.appendChild(el('div', { class: 'fh-fd-row fh-fd-row--bag' }, [input, wetButton(t('go', 'Go'), 'fh-fd-btn--primary', function () { if (input.value.trim()) { read([input.value.trim()]); } })]));
 				if (v.typed) {
 					root.setTimeout(function () { input.focus(); }, 50);
 				}
 			}
 			app.appendChild(box);
 			kit.bar([
-				kit.button(t('cancel', 'Cancel'), 'fh-fd-btn--quiet', function () { stopVoice(); kit.go('unpack'); }),
-				!v.listening && voiceApi() ? kit.button(t('sayAgain', 'Say it again'), 'fh-fd-btn--mic', startVoice) : null
+				wetButton(t('cancel', 'Cancel'), 'fh-fd-btn--quiet', function () { stopVoice(); kit.go('unpack'); }),
+				!v.listening && voiceApi() ? wetButton(t('sayAgain', 'Say it again'), 'fh-fd-btn--mic', startVoice) : null
 			]);
 		}
 
@@ -1058,16 +1122,15 @@
 			})));
 			app.appendChild(all);
 			function pick(line) {
-				if (spoken && line) {
-					// A line picked by hand after a miss teaches the words (the existing alias act).
-					kit.post('fishotel_cleanroom_act', { act: 'alias', alias: spoken, species: line.name, product_id: 0, via: 'voice' }).catch(function () { /* learning is best-effort */ });
-				}
 				openBag(line, bagDraft(r, line));
+				// A line picked by hand after a miss: the bag sheet offers "Remember …" as its own tap (nothing learned without it).
+				u.remember = spoken && line ? { alias: spoken, lineId: line.id, name: line.name } : null;
 			}
 			kit.bar([
-				kit.button(t('addToOrder', 'Add it to this order'), 'fh-fd-btn--primary', function () { var dr = bagDraft(r, null); dr.species = r.not_on_order || spoken; openBag(null, dr); u.showEdit = true; kit.render(); }),
-				kit.button(t('sayAgain', 'Say it again'), 'fh-fd-btn--quiet', startVoice),
-				kit.button(t('back', 'Back'), 'fh-fd-btn--quiet', function () { kit.go('unpack'); })
+				// Only a fish name heard that matches no line can be added (never a mumble, never a fish on the order).
+				r.not_on_order ? wetButton(t('addToOrder', 'Add it to this order'), 'fh-fd-btn--primary', function () { var dr = bagDraft(r, null); dr.species = r.not_on_order; openBag(null, dr); u.showEdit = true; kit.render(); }) : null,
+				wetButton(againText(), 'fh-fd-btn--quiet', startVoice),
+				wetButton(t('back', 'Back'), 'fh-fd-btn--quiet', function () { kit.go('unpack'); })
 			]);
 		}
 

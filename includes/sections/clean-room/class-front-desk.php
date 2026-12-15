@@ -343,6 +343,7 @@ class Front_Desk {
 			'go'          => __( 'Go', 'fishotel-misc-plugin' ),
 			'error'       => __( 'Something went wrong. Try again.', 'fishotel-misc-plugin' ),
 			'expired'     => __( 'Session expired — tap to reload.', 'fishotel-misc-plugin' ),
+			'loggedOut'   => __( 'You are logged out — tap to log in again, then try again. Nothing was saved.', 'fishotel-misc-plugin' ),
 			'offline'     => __( 'No connection — not saved. Try again.', 'fishotel-misc-plugin' ),
 			'offlineRead' => __( 'No connection. Try again.', 'fishotel-misc-plugin' ),
 			'sharesWater' => __( 'shares water with', 'fishotel-misc-plugin' ),
@@ -3004,6 +3005,10 @@ class Front_Desk {
 			'differentFish'  => __( 'These are different fish — put them in', 'fishotel-misc-plugin' ),
 			'no'             => __( 'No', 'fishotel-misc-plugin' ),
 			'unpackOrder'    => __( 'Unpack order %s instead', 'fishotel-misc-plugin' ),
+			'rememberFor'    => __( 'Remember "%1$s" for %2$s', 'fishotel-misc-plugin' ),
+			'remembered'     => __( 'Remembered: "%1$s" is %2$s.', 'fishotel-misc-plugin' ),
+			'typeAgain'      => __( 'Type it again', 'fishotel-misc-plugin' ),
+			'typeLike'       => __( 'Type it like: "Check in a 6 inch Blonde naso into Tank 511"', 'fishotel-misc-plugin' ),
 		);
 	}
 

@@ -1041,6 +1041,11 @@ class Orders {
 			if ( $fields ) {
 				$store->update_order_fields( (int) $order['id'], $fields );
 			}
+			if ( isset( $fields['status'] ) && $stay_ids && method_exists( $store, 'events' ) ) {
+				// Lines put in on the phone before this check-in (Unpack, 0.46.36): their groups take the
+				// landed cost of the order as it now stands, as when the last line goes in through a bag.
+				Unpack_Bag::refresh_landed( $store, (int) $order['id'], $today, $settings );
+			}
 		}
 
 		return $result;

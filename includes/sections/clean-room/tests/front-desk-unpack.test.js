@@ -96,6 +96,14 @@ rb = u.bagReadback( { species: 'Flame Angel', qty: 1, dead: 0, parts: [ { tank: 
 check( 'a fish not on the order: "Flame Angel (not on the order)", "Added as a fish that was not ordered …"', 'Flame Angel (not on the order)' === rb.head && rb.lines.some( function ( l ) { return /Added as a fish that was not ordered/.test( l.text ); } ) );
 rb = u.bagReadback( { qty: 1, dead: 0, parts: [ { tank: 511, qty: 1 } ] }, line7, Object.assign( {}, ctx, { order: { ref: '2026-14', nothingIn: true, received: '', maxTanks: 6 } } ) );
 check( 'no Received date yet: "it becomes today, 12-15-26"', rb.lines.some( function ( l ) { return 'This order has no Received date yet — it becomes today, 12-15-26.' === l.text; } ) );
+var DOSED = 'Spa 600 is on day 9 of 14 Day CM for 1 other group. These fish are in that water from today; a later QT start only moves their own schedule.';
+var dctx = Object.assign( {}, ctx, { order: Object.assign( {}, ctx.order, { dosing: { 611: DOSED, 621: DOSED } } ), tanks: ctx.tanks.concat( [ { number: 611, empty: true, count: 0 }, { number: 621, empty: true, count: 0 } ] ) } );
+rb = u.bagReadback( { qty: 2, dead: 0, parts: [ { tank: 611, qty: 1 }, { tank: 621, qty: 1 } ] }, line7, Object.assign( {}, dctx, { qtLate: true } ) );
+check( 'decision 3 on the phone: QT starts late into water already dosed — said once, in amber, Yes still allowed', 1 === rb.lines.filter( function ( l ) { return l.warn && DOSED === l.text; } ).length && '' === rb.error, rb.lines );
+rb = u.bagReadback( { qty: 2, dead: 0, parts: [ { tank: 611, qty: 2 } ] }, line7, dctx );
+check( '…without a late QT start: not said (nothing new for a plain bag)', ! rb.lines.some( function ( l ) { return DOSED === l.text; } ) );
+rb = u.bagReadback( { qty: 2, dead: 0, parts: [ { tank: 511, qty: 2 } ] }, line7, Object.assign( {}, dctx, { qtLate: true } ) );
+check( '…nor for a tank whose water is not dosed', ! rb.lines.some( function ( l ) { return DOSED === l.text; } ) );
 rb = u.bagReadback( { qty: 7, dead: 0, parts: [ 511, 512, 513, 521, 522, 523, 524 ].map( function ( n ) { return { tank: n, qty: 1 }; } ) }, line7, ctx );
 check( 'seven tanks: refused', /at most 6 tanks/.test( rb.error ) );
 
@@ -117,6 +125,12 @@ check( 'two keys differ', u.bagKey() !== u.bagKey() );
 
 console.log( '6. Speech in plain words, and the wiring' );
 check( 'network / not-allowed / no-speech', /needs a connection/.test( u.speechText( 'network', {} ) ) && /did not allow the microphone/.test( u.speechText( 'not-allowed', {} ) ) && /Nothing heard/.test( u.speechText( 'no-speech', {} ) ) );
+check( 'a line picked after a miss: the words are learned only on the tap "Remember …"', 'Remember "blond nose" for Blonde Naso Tang' === u.rememberText( 'blond nose', 'Blonde Naso Tang', {} ) );
+(function () {
+	var src = require( 'fs' ).readFileSync( require( 'path' ).join( __dirname, '../js/front-desk-unpack.js' ), 'utf8' );
+	var pick = /function pick\(line\) \{[\s\S]*?\n\t\t\t\}/.exec( src );
+	check( '…picking a line posts nothing by itself (no alias act inside pick())', !! pick && -1 === pick[0].indexOf( 'kit.post' ) );
+}());
 check( 'three alternatives on the Unpack screen; the tank screen keeps one', /rec\.maxAlternatives = 3;/.test( src ) && /rec\.maxAlternatives = 1;/.test( desk ) );
 check( 'no countdown on a bag (no timer in the Unpack screens)', -1 === src.indexOf( 'setInterval' ) && -1 === src.indexOf( 'confirmIn' ) );
 check( 'no speech recognition → "Type a bag"', /voiceApi\(\) \? '🎤  ' \+ t\('sayBag', 'Say a bag'\) : '⌨  ' \+ t\('typeBag', 'Type a bag'\)/.test( src ) );

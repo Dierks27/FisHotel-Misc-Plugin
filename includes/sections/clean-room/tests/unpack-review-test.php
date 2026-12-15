@@ -118,6 +118,35 @@ list( $s, $o ) = ur_store();
 $ok = ur_bag( $s, $o, 1, array( 'qty' => 1, 'parts' => array( array( 'tank' => 511, 'qty' => 1 ) ) ) );
 check( 'a plain first bag still goes in', '' === (string) ( $ok['error'] ?? '' ) && ! empty( $s->order( $o )['lines'][0]['stay_id'] ), json_encode( $ok ) );
 
+echo "1b. An order finished at the desk after bags on the phone: the bags' groups cost as the desk's\n";
+$fees = array( 'tariffs' => 40, 'domestic_flight' => 120, 'import_fees' => 60 );
+// The desk alone: both lines typed (3 and 4 of 6), checked in.
+list( $sd, $od ) = ur_store( $fees );
+$sd->set_line_counts( (int) $sd->order( $od )['lines'][0]['id'], 3, 0 );
+$sd->set_line_counts( (int) $sd->order( $od )['lines'][1]['id'], 4, 0 );
+Orders::check_in( $sd, $sd->order( $od ), $today, $settings, $actor );
+// The phone first (line 1, 3 fish), then the desk (line 2 typed 4 of 6, Check in received fish).
+list( $sp, $op ) = ur_store( $fees );
+$bag = ur_bag( $sp, $op, 1, array( 'qty' => 3, 'parts' => array( array( 'tank' => 511, 'qty' => 3 ) ) ) );
+$at_bag = $sp->stay( (int) $sp->order( $op )['lines'][0]['stay_id'] )['landed_cost'];
+$sp->set_line_counts( (int) $sp->order( $op )['lines'][1]['id'], 4, 0 );
+Orders::check_in( $sp, $sp->order( $op ), $today, $settings, $actor );
+$desk_cost  = $sd->stay( (int) $sd->order( $od )['lines'][0]['stay_id'] )['landed_cost'];
+$phone_cost = $sp->stay( (int) $sp->order( $op )['lines'][0]['stay_id'] )['landed_cost'];
+check( 'the bag wrote a cost worked out with line 2 as ordered (6), which the desk then made 4', '' === (string) ( $bag['error'] ?? '' ) && null !== $at_bag && abs( (float) $at_bag - (float) $desk_cost ) >= 0.005, json_encode( array( $at_bag, $desk_cost ) ) );
+check( 'once the desk turns the order received, the bag\'s group costs what the desk\'s does, to the cent', null !== $phone_cost && abs( (float) $phone_cost - (float) $desk_cost ) < 0.005 && 'received' === $sp->order( $op )['status'], json_encode( array( $phone_cost, $desk_cost ) ) );
+check( 'the line checked in at the desk costs the same in both', abs( (float) $sp->stay( (int) $sp->order( $op )['lines'][1]['stay_id'] )['landed_cost'] - (float) $sd->stay( (int) $sd->order( $od )['lines'][1]['stay_id'] )['landed_cost'] ) < 0.005 );
+
+echo "1c. Decision 3 on the phone: which tanks' water is already dosed\n";
+list( $s, $o ) = ur_store();
+ur_bag( $s, $o, 1, array( 'qty' => 2, 'parts' => array( array( 'tank' => 611, 'qty' => 2 ) ) ) );
+$own_screen = Unpack_Bag::screen( $s, $o, $today, $settings );
+check( 'the order\'s own groups are not "other groups": no warning for its own tank', ! isset( ( (array) $own_screen['order']['dosing'] )['611'] ), json_encode( $own_screen['order']['dosing'] ) );
+$o2  = $s->save_order( Orders::normalize_order( array( 'ref' => '2026-15', 'status' => 'ordered', 'received_date' => $today ) ) );
+$s->save_order_lines( $o2, array( Orders::normalize_line( array( 'species' => 'Test Goby', 'qty_ordered' => 2 ) ) ) );
+$other = (array) Unpack_Bag::screen( $s, $o2, $today, $settings )['order']['dosing'];
+check( 'another order\'s screen: the tanks of that building carry the sentence', isset( $other['611'], $other['621'] ) && 0 === strpos( $other['611'], 'Spa 600 is on day 1' ), json_encode( $other ) );
+
 echo "2. The History tab's Undo of an earlier bag's arrival\n";
 list( $s, $o ) = ur_store();
 $b1  = ur_bag( $s, $o, 2, array( 'qty' => 4, 'parts' => array( array( 'tank' => 512, 'qty' => 2 ), array( 'tank' => 513, 'qty' => 2 ) ) ) );

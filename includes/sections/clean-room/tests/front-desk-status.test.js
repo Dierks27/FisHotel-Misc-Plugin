@@ -407,7 +407,9 @@ function start( config ) {
 			// The request never got there.
 			return Promise.reject( true === data.offline ? new TypeError( 'Failed to fetch' ) : ( 'string' === typeof data.offline ? new TypeError( data.offline ) : data.offline ) );
 		}
-		var answer = data && data.status
+		var answer = data && data.loggedOut
+			? { status: 400, json: function () { return Promise.resolve( 0 ); } } // admin-ajax's bare "0": nobody is logged in.
+			: data && data.status
 			? { status: data.status, json: function () { return Promise.resolve( {} ); } }
 			: ( data && data.refused
 				? { status: 400, json: function () { return Promise.resolve( { success: false, data: data.refused } ); } }
@@ -973,6 +975,13 @@ async function run() {
 	check( '… and it stays until it is tapped', 'is-error' === page.kind() );
 	page.tapWords();
 	check( '… a tap on its words reloads the page — it opens no sheet', 1 === page.reloads() && null === page.sheet() );
+
+	page = start( { screen: screen( true, 900 ), reply: function () { return { loggedOut: true }; } } );
+	page.tap( '−1 lost' );
+	await settle();
+	check( 'logged out (admin-ajax answers a bare 0): "You are logged out", never "Something went wrong"', 'is-error' === page.kind() && -1 !== page.words().indexOf( 'You are logged out' ) && -1 === page.words().indexOf( 'Something went wrong' ), page.words() );
+	page.tapWords();
+	check( '… a tap on its words reloads the page (the login, then back here)', 1 === page.reloads() );
 
 	console.log( '11a. What a screen reader is told: the words of a message, alone, once' );
 	check( 'the page is written with one span for it in the line, a status region from the first paint', /<div id="fh-fd-status" class="fh-fd-status"><span id="fh-fd-said" class="fh-fd-status__said" role="status"><\/span><\/div>/.test( view ) );

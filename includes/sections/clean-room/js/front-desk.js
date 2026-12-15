@@ -1358,6 +1358,9 @@
 			}
 			return res.json().catch(function () { throw new Error('bad'); });
 		}).then(function (json) {
+			if (json === 0) {
+				throw new Error('loggedOut'); // admin-ajax's bare "0": the login ended.
+			}
 			if (!json || !json.success) {
 				var msg = json && json.data && json.data.message ? json.data.message : t('error', 'Something went wrong.');
 				var refusal = new Error(msg);
@@ -1458,6 +1461,10 @@
 		var mark = err && typeof err.data === 'undefined' ? msg : '';
 		if (mark === 'expired') {
 			say(t('expired', 'Session expired — tap to reload.'), null, true, function () { root.location.reload(); });
+			return;
+		}
+		if (mark === 'loggedOut') {
+			say(t('loggedOut', 'You are logged out — tap to log in again, then try again. Nothing was saved.'), null, true, function () { root.location.reload(); });
 			return;
 		}
 		if (mark === 'bad') {

@@ -200,20 +200,37 @@ class Qt_Start {
 	 * @return string
 	 */
 	public static function dosing_for_tank( $store, array $tank, array $exclude, $today, array $settings ) {
-		$bid      = (int) ( $tank['building_id'] ?? 0 );
-		$building = $bid > 0 ? $store->building( $bid ) : null;
+		return self::building_dosing( $store, (int) ( $tank['building_id'] ?? 0 ), $exclude, $today, $settings, Settings::protocols() );
+	}
+
+	/**
+	 * The dosing sentence of one building (decision 3: warn only), the
+	 * groups in $exclude left out; '' for a building that is not a Spa
+	 * building on its own water, or where no other group is on day 1 or
+	 * later.
+	 *
+	 * @param object  $store     Store.
+	 * @param int     $bid       Building id.
+	 * @param int[]   $exclude   Stay ids not to count.
+	 * @param string  $today     Site date.
+	 * @param array   $settings  Settings.
+	 * @param array   $protocols Settings::protocols().
+	 * @return string
+	 */
+	public static function building_dosing( $store, $bid, array $exclude, $today, array $settings, array $protocols ) {
+		$building = (int) $bid > 0 ? $store->building( (int) $bid ) : null;
 		if ( ! $building || ! empty( $building['own_water'] ) || 'spa' !== (string) ( $building['area'] ?? 'spa' ) ) {
 			return '';
 		}
 		$skip = array_flip( array_map( 'intval', $exclude ) );
 		$days = array();
-		foreach ( (array) $store->open_stays( array( 'building_id' => $bid ), $today, $settings ) as $stay ) {
+		foreach ( (array) $store->open_stays( array( 'building_id' => (int) $bid ), $today, $settings ) as $stay ) {
 			if ( isset( $skip[ (int) $stay['id'] ] ) || 'in_qt' !== (string) ( $stay['status'] ?? '' ) || ! empty( $stay['qt_waiting'] ) || null === ( $stay['day'] ?? null ) ) {
 				continue;
 			}
 			$days[] = (int) $stay['day'];
 		}
-		return self::dosing_sentence( Layout::area_label( 'spa' ) . ' ' . (int) $building['number'], Protocol::template_for( $building, Settings::protocols() ), $days );
+		return self::dosing_sentence( Layout::area_label( 'spa' ) . ' ' . (int) $building['number'], Protocol::template_for( $building, $protocols ), $days );
 	}
 
 	/**
@@ -242,21 +259,27 @@ class Qt_Start {
 				break;
 			}
 		}
-		$dosing = '';
-		$bid    = (int) ( $order['building_id'] ?? 0 );
-		if ( $bid > 0 ) {
-			$building = $store->building( $bid );
-			if ( $building ) {
-				$days = array();
-				foreach ( (array) $store->open_stays( array( 'building_id' => $bid ), $today, $settings ) as $stay ) {
-					if ( isset( $open[ (int) $stay['id'] ] ) || 'in_qt' !== (string) ( $stay['status'] ?? '' ) || ! empty( $stay['qt_waiting'] ) || null === ( $stay['day'] ?? null ) ) {
-						continue;
-					}
-					$days[] = (int) $stay['day'];
+		// The order's building; with none ("any"), the buildings of the tanks its lines name.
+		$bids = array();
+		if ( (int) ( $order['building_id'] ?? 0 ) > 0 ) {
+			$bids[] = (int) $order['building_id'];
+		} else {
+			foreach ( (array) ( $order['lines'] ?? array() ) as $line ) {
+				$tank = (int) ( $line['tank_id'] ?? 0 ) > 0 ? $store->tank( (int) $line['tank_id'] ) : null;
+				if ( $tank && (int) ( $tank['building_id'] ?? 0 ) > 0 && ! in_array( (int) $tank['building_id'], $bids, true ) ) {
+					$bids[] = (int) $tank['building_id'];
 				}
-				$dosing = self::dosing_sentence( Layout::area_label( (string) ( $building['area'] ?? 'spa' ) ) . ' ' . (int) $building['number'], Protocol::template_for( $building, $protocols ), $days );
+			}
+			sort( $bids );
+		}
+		$sentences = array();
+		foreach ( $bids as $bid ) {
+			$text = self::building_dosing( $store, $bid, array_keys( $open ), $today, $settings, $protocols );
+			if ( '' !== $text ) {
+				$sentences[] = $text;
 			}
 		}
+		$dosing = implode( ' ', $sentences );
 		return array(
 			'card'   => self::card( $order, $open, $today ),
 			'other'  => $other,

@@ -117,6 +117,15 @@ $res = Admin_Workbook::checkin_request( $s5, $s5->order( $o6 ), array( 'qt_start
 check( '… and the check-in into that water is never refused (warn only)', 1 === $res['created'] );
 $panel = Qt_Start::order_panel( $s5, $s5->order( $o6 ), $s5->open_stays( array( 'order_id' => $o6 ), '2026-12-12', $settings ), '2026-12-12', $settings, Settings::protocols() );
 check( 'a second check-in of that order: the tick comes pre-ticked with its day', '2026-12-14' === $panel['other'] && 'late' === $panel['card']['state'] );
+// An order with no building ("any") whose lines name tanks: the warning comes from those tanks' buildings.
+$o7 = $s5->save_order( Orders::normalize_order( array( 'ref' => '2026-16', 'status' => 'ordered', 'received_date' => '2026-12-11' ) ) );
+$s5->save_order_lines( $o7, array( Orders::normalize_line( array( 'species' => 'Test Wrasse', 'qty_ordered' => 2, 'qty_received' => 2, 'unit_price' => 5, 'worth' => 20, 'tank_id' => (int) $s5->tank_by_number( 512 )['id'] ) ) ) );
+$panel = Qt_Start::order_panel( $s5, $s5->order( $o7 ), array(), '2026-12-11', $settings, Settings::protocols() );
+check( 'an order with building "any": the tanks its lines name give the warning', 0 === strpos( $panel['dosing'], 'Spa 500 is on day' ), $panel['dosing'] );
+$o8 = $s5->save_order( Orders::normalize_order( array( 'ref' => '2026-17', 'status' => 'ordered', 'received_date' => '2026-12-11' ) ) );
+$s5->save_order_lines( $o8, array( Orders::normalize_line( array( 'species' => 'Test Wrasse', 'qty_ordered' => 2, 'qty_received' => 2, 'unit_price' => 5, 'worth' => 20 ) ) ) );
+$panel = Qt_Start::order_panel( $s5, $s5->order( $o8 ), array(), '2026-12-11', $settings, Settings::protocols() );
+check( '…and with no building and no tank named: nothing said (nothing known)', '' === $panel['dosing'], $panel['dosing'] );
 check( 'the words of the question reach the page (Tie::js_words() + Qt_Start::js_words())', isset( \FisHotel\Misc\Sections\Clean_Room\Tie::js_words()['qtConfirm'], \FisHotel\Misc\Sections\Clean_Room\Tie::js_words()['qtAgo'] ) );
 
 echo "6. The hooks\n";
