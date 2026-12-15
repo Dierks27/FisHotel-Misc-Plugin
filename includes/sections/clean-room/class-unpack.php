@@ -327,6 +327,63 @@ class Unpack {
 		return __( 'Some of these fish died, were sold or were moved since they came in. Undo that first, then the arrival.', 'fishotel-misc-plugin' );
 	}
 
+	/**
+	 * Whether the Undo of an arrival is refused because its group was
+	 * counted after it (pure, 0.46.37): a full recount sets how many fish
+	 * are in the group, so taking the bag back after it would leave fish
+	 * in a group no arrival brought — the line would look waiting while its
+	 * group still holds fish, and its next bag could not be read back
+	 * truly. The count is undone first, then the arrival. A count that was
+	 * undone, or the undo of a count, does not stand. The same arrivals as
+	 * arrival_undo_short() (noted "bag:", or a group with two or more
+	 * arrivals); a group with one arrival from anywhere else keeps the old
+	 * answer.
+	 *
+	 * @param array[] $events     The group's events.
+	 * @param int     $arrival_id The arrival to undo.
+	 * @return bool
+	 */
+	public static function arrival_undo_counted( array $events, $arrival_id ) {
+		$arrival = null;
+		$count   = 0;
+		foreach ( $events as $event ) {
+			if ( 'arrival' !== (string) ( $event['type'] ?? '' ) || 0 === strpos( (string) ( $event['note'] ?? '' ), Replay::NOTE_UNDO ) || (int) ( $event['qty'] ?? 0 ) <= 0 ) {
+				continue;
+			}
+			if ( (int) ( $event['id'] ?? 0 ) === (int) $arrival_id ) {
+				$arrival = $event;
+			}
+			if ( ! Replay::is_undone( $events, (int) ( $event['id'] ?? 0 ) ) ) {
+				$count++;
+			}
+		}
+		if ( ! $arrival || ( $count < 2 && ! self::is_bag_note( (string) ( $arrival['note'] ?? '' ) ) ) ) {
+			return false;
+		}
+		foreach ( $events as $event ) {
+			$id = (int) ( $event['id'] ?? 0 );
+			if ( 'count' !== (string) ( $event['type'] ?? '' ) || $id <= (int) $arrival_id ) {
+				continue;
+			}
+			if ( 0 === strpos( (string) ( $event['note'] ?? '' ), Replay::NOTE_UNDO ) || Replay::is_undone( $events, $id ) ) {
+				continue;
+			}
+			if ( null !== ( $event['qty'] ?? null ) && (int) $event['qty'] >= 0 ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * The words of arrival_undo_counted().
+	 *
+	 * @return string
+	 */
+	public static function undo_counted_text() {
+		return __( 'These fish were counted since they came in. Undo the count first, then the arrival.', 'fishotel-misc-plugin' );
+	}
+
 	/* ============================================================== */
 	/*  Lines and orders                                               */
 	/* ============================================================== */

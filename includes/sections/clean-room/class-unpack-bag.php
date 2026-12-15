@@ -156,6 +156,7 @@ class Unpack_Bag {
 		$groups  = $own_ids ? (array) $store->stays_by_ids( $own_ids, $today, $settings ) : array();
 		$bagged  = method_exists( $store, 'bagged_line_ids' ) ? array_flip( (array) $store->bagged_line_ids( (int) $order['id'] ) ) : array();
 		$suggest = self::suggested_tanks( $store, $order, $groups, $today, $settings );
+		$emptied = $own_ids ? Orders::emptied_lines( $store, $lines, $today, $settings ) : array();
 
 		$rows   = array();
 		$states = array();
@@ -186,6 +187,9 @@ class Unpack_Bag {
 				'tank'       => $group && $live > 0 ? (int) ( $group['tank_number'] ?? 0 ) : 0,
 				'suggest'    => (int) ( $suggest[ $id ] ?? 0 ),
 				'groupId'    => (int) ( $line['stay_id'] ?? 0 ),
+				// Whether its next bag is a FIRST bag — put()'s own rule ($later), so the phone's read-back
+				// never takes a bag another way than the server: no group, or its group emptied by an Undo.
+				'firstBag'   => null === $group || isset( $emptied[ $id ] ),
 				// What a later bag joins (0.46.37): the group's own size and QT start ('' = its Received day).
 				'groupSize'  => $group ? (string) ( $group['size_slug'] ?? '' ) : '',
 				'groupSizeLabel' => $group ? (string) ( $group['size_label'] ?? '' ) : '',
@@ -804,8 +808,8 @@ class Unpack_Bag {
 
 	/**
 	 * The QT start a new group of the order gets when no answer goes with
-	 * the bag: the day chosen for the whole order while it is still to come
-	 * (Qt_Start::order_day(), 0.46.37 — one group's "Start QT today" never
+	 * the bag: the day chosen for the whole order while it is today or
+	 * still to come (Qt_Start::order_day(), 0.46.37 — one group's "Start QT today" never
 	 * drops it), else the one late QT start the order's groups share
 	 * (shared_qt_start()), else '' (the Received day). The phone's
 	 * read-back shows it (screen()'s order.qtStart).

@@ -79,13 +79,36 @@ $rb = array( 'size' => '', 'qty' => 3, 'dead' => 0, 'tanks' => array( array( 'ta
 $c  = od_bag( $s, $o, 3, array( 'qty' => 3, 'parts' => array( array( 'tank' => 513, 'qty' => 3 ) ), 'readback' => json_encode( $rb ) ) );
 check( 'a read-back naming that day is what is stored', empty( $c['error'] ) && $late === od_qt( $s, $o, 3 ), $c );
 
-echo "2. Once the day came, a new bag starts on its Received day\n";
-check( 'order_day() is read only while the day is still to come', '' === Qt_Start::order_day( $o, $late ) && '' === Qt_Start::order_day( $o, Replay::add_days( $late, 1 ) ) );
+echo "2. On the day itself it is still read; from the day after, a new bag starts on its Received day\n";
+check( 'order_day() is read on the chosen day itself', $late === Qt_Start::order_day( $o, $late ) );
+check( '…and no more from the day after it', '' === Qt_Start::order_day( $o, Replay::add_days( $late, 1 ) ) );
 Qt_Start::keep_order_day( 999, Replay::add_days( $today, 3 ), $late );
 $kept = get_option( Qt_Start::ORDER_DAYS_OPTION, array() );
-check( 'days that came are dropped at the next write', ! isset( $kept[ $o ] ) && isset( $kept[999] ), $kept );
-Qt_Start::keep_order_day( 999, '', $today );
+check( 'a write on the chosen day keeps it', isset( $kept[ $o ] ) && isset( $kept[999] ), $kept );
+Qt_Start::keep_order_day( 999, Replay::add_days( $today, 3 ), Replay::add_days( $late, 1 ) );
+$kept = get_option( Qt_Start::ORDER_DAYS_OPTION, array() );
+check( 'days that are over are dropped at the next write', ! isset( $kept[ $o ] ) && isset( $kept[999] ), $kept );
+Qt_Start::keep_order_day( 998, $today, $today );
+check( 'a day kept for today itself is kept', $today === Qt_Start::order_day( 998, $today ) );
+Qt_Start::keep_order_day( 998, '', $today );
+Qt_Start::keep_order_day( 999, '', Replay::add_days( $late, 1 ) );
 check( '…and a day forgotten leaves no option behind', false === get_option( Qt_Start::ORDER_DAYS_OPTION, false ) );
+
+echo "2a. The bag put in on the chosen day itself, after one group's Start QT today\n";
+// Received today, Start QT late tomorrow; line 1's group starts QT today, so no two groups share
+// tomorrow any more. Tomorrow, line 2's bag starts QT tomorrow, as the order chose (it started on
+// the Received day: the kept day was read only while still to come).
+list( $s, $o ) = od_store( array( array( 'Yellow Test Tang', 2 ), array( 'Test Goby', 2 ), array( 'Blonde Test Tang', 1 ) ) );
+od_bag( $s, $o, 1, array( 'qty' => 2, 'received' => $today, 'qt_start' => $late, 'parts' => array( array( 'tank' => 512, 'qty' => 2 ) ) ) );
+Qt_Start::set( $s, array( (int) od_line( $s, $o, 1 )['stay_id'] ), $today, array( 'actor_id' => 5, 'source' => 'qr' ), $today, $settings );
+check( 'line 1\'s group now starts QT today', '' === od_qt( $s, $o, 1 ) );
+$screen = Unpack_Bag::screen( $s, $o, $late, $settings );
+check( 'on the chosen day the phone still shows it (order.qtStart)', $late === $screen['order']['qtStart'], $screen['order'] );
+$line = od_line( $s, $o, 2 );
+$b    = Unpack_Bag::put( $s, $o, array( 'key' => 'kday2abcdef', 'line_id' => (int) $line['id'], 'qty' => 2, 'dead' => 0, 'seen' => Unpack::seen_token( $line, 0 ), 'parts' => array( array( 'tank' => 513, 'qty' => 2 ) ) ), $actor, $late, $settings );
+$stay = $s->stay( (int) od_line( $s, $o, 2 )['stay_id'], $late, $settings );
+check( 'a bag put in on the chosen day starts QT on it, not on the Received day', empty( $b['error'] ) && ! empty( $stay['qt_start_late'] ) && $late === (string) $stay['qt_start_date'], array( $b, $stay['qt_start_date'] ?? null, $stay['qt_start_late'] ?? null ) );
+delete_option( Qt_Start::ORDER_DAYS_OPTION );
 
 echo "3. The person changes it\n";
 list( $s, $o ) = od_store( array( array( 'Yellow Test Tang', 2 ), array( 'Blonde Test Tang', 1 ) ) );

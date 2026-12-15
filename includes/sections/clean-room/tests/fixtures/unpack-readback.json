@@ -38,6 +38,7 @@
             "tank": 0,
             "suggest": 512,
             "groupId": 1,
+            "firstBag": true,
             "groupSize": "1-2",
             "groupSizeLabel": "1-2\"",
             "groupQt": "",
@@ -120,6 +121,7 @@
             "tank": 0,
             "suggest": 511,
             "groupId": 1,
+            "firstBag": true,
             "groupSize": "6-7",
             "groupSizeLabel": "6-7\"",
             "groupQt": "",
@@ -202,6 +204,7 @@
             "tank": 0,
             "suggest": 511,
             "groupId": 0,
+            "firstBag": true,
             "groupSize": "",
             "groupSizeLabel": "",
             "groupQt": "",
@@ -284,6 +287,7 @@
             "tank": 512,
             "suggest": 512,
             "groupId": 1,
+            "firstBag": false,
             "groupSize": "2-3",
             "groupSizeLabel": "2-3\"",
             "groupQt": "",
@@ -366,6 +370,7 @@
             "tank": 512,
             "suggest": 512,
             "groupId": 1,
+            "firstBag": false,
             "groupSize": "2-3",
             "groupSizeLabel": "2-3\"",
             "groupQt": "",
@@ -443,6 +448,7 @@
             "tank": 0,
             "suggest": 511,
             "groupId": 1,
+            "firstBag": true,
             "groupSize": "3-4",
             "groupSizeLabel": "3-4\"",
             "groupQt": "",
@@ -533,6 +539,7 @@
             "tank": 511,
             "suggest": 511,
             "groupId": 1,
+            "firstBag": false,
             "groupSize": "2-3",
             "groupSizeLabel": "2-3\"",
             "groupQt": "",
@@ -615,6 +622,7 @@
             "tank": 0,
             "suggest": 511,
             "groupId": 1,
+            "firstBag": false,
             "groupSize": "2-3",
             "groupSizeLabel": "2-3\"",
             "groupQt": "",
@@ -697,6 +705,7 @@
             "tank": 0,
             "suggest": 511,
             "groupId": 1,
+            "firstBag": true,
             "groupSize": "1-2",
             "groupSizeLabel": "1-2\"",
             "groupQt": "",
@@ -779,6 +788,7 @@
             "tank": 0,
             "suggest": 511,
             "groupId": 0,
+            "firstBag": true,
             "groupSize": "",
             "groupSizeLabel": "",
             "groupQt": "",
@@ -860,6 +870,7 @@
             "tank": 512,
             "suggest": 512,
             "groupId": 1,
+            "firstBag": false,
             "groupSize": "1-2",
             "groupSizeLabel": "1-2\"",
             "groupQt": "{D+1}",
@@ -937,6 +948,7 @@
             "tank": 0,
             "suggest": 511,
             "groupId": 0,
+            "firstBag": true,
             "groupSize": "",
             "groupSizeLabel": "",
             "groupQt": "",
@@ -972,6 +984,172 @@
                 }
             ],
             "qt": "{D+1}"
+        },
+        "error": ""
+    },
+    {
+        "name": "a count, the count undone, the bag undone, then a measured bag",
+        "order": {
+            "id": 1,
+            "ref": "2026-54",
+            "supplier": "Reef Supply Co",
+            "origin": "",
+            "status": "received",
+            "closed": false,
+            "received": "{D+0}",
+            "saleDate": "",
+            "nothingIn": true,
+            "dayOk": true,
+            "refusal": "",
+            "qtStart": "",
+            "yesterday": "{D-1}",
+            "qtMax": 14,
+            "maxTanks": 6,
+            "dosing": {}
+        },
+        "line": {
+            "id": 1,
+            "no": 1,
+            "name": "Yellow Test Tang",
+            "sci": "",
+            "written": "",
+            "code": "",
+            "size": "1-2\"",
+            "sizeSlug": "1-2",
+            "ordered": 2,
+            "expected": 2,
+            "typed": false,
+            "in": 0,
+            "doa": 0,
+            "state": "waiting",
+            "notOrdered": false,
+            "tank": 0,
+            "suggest": 512,
+            "groupId": 1,
+            "firstBag": true,
+            "groupSize": "1-2",
+            "groupSizeLabel": "1-2\"",
+            "groupQt": "",
+            "groupOwnQt": false,
+            "groupReceived": "{D+0}",
+            "live": 0,
+            "finished": false,
+            "desk": false,
+            "seen": "1-n-0"
+        },
+        "when": null,
+        "draft": {
+            "species": "",
+            "qty": 2,
+            "dead": 0,
+            "inches": 2.5,
+            "size": {
+                "slug": "2-3",
+                "label": "2-3\"",
+                "options": [],
+                "ask": false
+            },
+            "parts": [
+                {
+                    "tank": 512,
+                    "qty": 2
+                }
+            ]
+        },
+        "stored": {
+            "size": "2-3",
+            "qty": 2,
+            "dead": 0,
+            "tanks": [
+                {
+                    "tank": 512,
+                    "qty": 2
+                }
+            ],
+            "qt": ""
+        },
+        "error": ""
+    },
+    {
+        "name": "a bag taken back while a count stood, then a measured bag",
+        "order": {
+            "id": 1,
+            "ref": "2026-54",
+            "supplier": "Reef Supply Co",
+            "origin": "",
+            "status": "received",
+            "closed": false,
+            "received": "{D+0}",
+            "saleDate": "",
+            "nothingIn": true,
+            "dayOk": true,
+            "refusal": "",
+            "qtStart": "",
+            "yesterday": "{D-1}",
+            "qtMax": 14,
+            "maxTanks": 6,
+            "dosing": {}
+        },
+        "line": {
+            "id": 1,
+            "no": 1,
+            "name": "Yellow Test Tang",
+            "sci": "",
+            "written": "",
+            "code": "",
+            "size": "1-2\"",
+            "sizeSlug": "1-2",
+            "ordered": 2,
+            "expected": 2,
+            "typed": false,
+            "in": 0,
+            "doa": 0,
+            "state": "waiting",
+            "notOrdered": false,
+            "tank": 512,
+            "suggest": 512,
+            "groupId": 1,
+            "firstBag": false,
+            "groupSize": "1-2",
+            "groupSizeLabel": "1-2\"",
+            "groupQt": "",
+            "groupOwnQt": false,
+            "groupReceived": "{D+0}",
+            "live": 1,
+            "finished": true,
+            "desk": false,
+            "seen": "1-n-0"
+        },
+        "when": null,
+        "draft": {
+            "species": "",
+            "qty": 2,
+            "dead": 0,
+            "inches": 2.5,
+            "size": {
+                "slug": "2-3",
+                "label": "2-3\"",
+                "options": [],
+                "ask": false
+            },
+            "parts": [
+                {
+                    "tank": 512,
+                    "qty": 2
+                }
+            ]
+        },
+        "stored": {
+            "size": "1-2",
+            "qty": 2,
+            "dead": 0,
+            "tanks": [
+                {
+                    "tank": 512,
+                    "qty": 2
+                }
+            ],
+            "qt": ""
         },
         "error": ""
     },

@@ -43,17 +43,18 @@ class Qt_Start {
 	 * more (one group's "Start QT today" changes that group only). Written
 	 * by the phone's "When did these fish come in?" with Start QT late, the
 	 * tick beside Check in received fish and the order's QT start card;
-	 * read only while the day is still to come (order_day()) — from that
-	 * day on, a new bag starts QT on its Received day, as before. Days
-	 * that came are dropped at each write. No table, no column.
+	 * read while the day is today or still to come (order_day()) — from
+	 * the day after it, a new bag starts QT on its Received day, as
+	 * before. Days that are over are dropped at each write. No table, no
+	 * column.
 	 *
 	 * @var string
 	 */
 	const ORDER_DAYS_OPTION = 'fishotel_cleanroom_order_qt_start';
 
 	/**
-	 * The day QT starts that was chosen for a fish order, while it is still
-	 * to come ('' when none, or once that day came).
+	 * The day QT starts that was chosen for a fish order, while it is today
+	 * or still to come ('' when none, or once that day is over).
 	 *
 	 * @param int    $order_id The order.
 	 * @param string $today    Site date.
@@ -62,12 +63,12 @@ class Qt_Start {
 	public static function order_day( $order_id, $today ) {
 		$all = get_option( self::ORDER_DAYS_OPTION, array() );
 		$day = is_array( $all ) && isset( $all[ (int) $order_id ] ) && is_string( $all[ (int) $order_id ] ) ? $all[ (int) $order_id ] : '';
-		return Replay::is_date( $day ) && strcmp( $day, (string) $today ) > 0 ? $day : '';
+		return Replay::is_date( $day ) && strcmp( $day, (string) $today ) >= 0 ? $day : '';
 	}
 
 	/**
 	 * Keep (or, with '', forget) the day QT starts that was chosen for a
-	 * fish order. Days that came are dropped.
+	 * fish order. Days that are over (before today) are dropped.
 	 *
 	 * @param int    $order_id The order.
 	 * @param string $day      Y-m-d, or '' to forget.
@@ -81,11 +82,11 @@ class Qt_Start {
 		$all  = is_array( $all ) ? $all : array();
 		$keep = array();
 		foreach ( $all as $id => $kept ) {
-			if ( (int) $id > 0 && (int) $id !== (int) $order_id && is_string( $kept ) && Replay::is_date( $kept ) && strcmp( $kept, (string) $today ) > 0 ) {
+			if ( (int) $id > 0 && (int) $id !== (int) $order_id && is_string( $kept ) && Replay::is_date( $kept ) && strcmp( $kept, (string) $today ) >= 0 ) {
 				$keep[ (int) $id ] = $kept;
 			}
 		}
-		if ( Replay::is_date( $day ) && strcmp( (string) $day, (string) $today ) > 0 ) {
+		if ( Replay::is_date( $day ) && strcmp( (string) $day, (string) $today ) >= 0 ) {
 			$keep[ (int) $order_id ] = (string) $day;
 		}
 		if ( $keep === $all ) {
@@ -352,7 +353,7 @@ class Qt_Start {
 			}
 		}
 		if ( '' === $other ) {
-			$other = self::order_day( (int) ( $order['id'] ?? 0 ), $today ); // The day chosen for the order, still to come.
+			$other = self::order_day( (int) ( $order['id'] ?? 0 ), $today ); // The day chosen for the order, today or still to come.
 		}
 		// Every building these fish go into (0.46.37): the order's own, and the buildings of the tanks
 		// its lines still to check in name — the tank typed on a line and every tank of its Split plan —
@@ -361,9 +362,11 @@ class Qt_Start {
 		if ( (int) ( $order['building_id'] ?? 0 ) > 0 ) {
 			$bids[] = (int) $order['building_id'];
 		}
+		// A line whose group an Undo emptied is checked in again too (Orders::emptied_lines()).
+		$emptied = Orders::emptied_lines( $store, (array) ( $order['lines'] ?? array() ), $today, $settings );
 		$waiting = array();
 		foreach ( (array) ( $order['lines'] ?? array() ) as $line ) {
-			if ( empty( $line['stay_id'] ) && (int) ( $line['id'] ?? 0 ) > 0 ) {
+			if ( ( empty( $line['stay_id'] ) || isset( $emptied[ (int) ( $line['id'] ?? 0 ) ] ) ) && (int) ( $line['id'] ?? 0 ) > 0 ) {
 				$waiting[ (int) $line['id'] ] = $line;
 			}
 		}

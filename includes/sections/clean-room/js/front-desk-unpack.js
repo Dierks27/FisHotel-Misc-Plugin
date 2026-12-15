@@ -219,16 +219,42 @@
 	}
 
 	/**
-	 * Whether a bag of this line is its FIRST bag (0.46.37): the line has no
-	 * fish in (waiting — also again after an Undo emptied its group — or
-	 * did not come). The server's rule too (Orders::emptied_lines()): a
-	 * first bag stores its own size; a later bag joins the line's group.
+	 * Whether a bag of this line is its FIRST bag (0.46.37): the server
+	 * says so on every line (firstBag: no group, or its group was emptied —
+	 * Orders::emptied_lines()), so the phone and the server never take one
+	 * bag two ways. A first bag stores its own size; a later bag joins the
+	 * line's group. A screen without the field (a page drawn before): the
+	 * line has no fish in (waiting, or did not come).
 	 *
 	 * @param {Object|null} line
 	 * @return {boolean}
 	 */
 	function isFirstBag(line) {
-		return !line || line.state !== 'in';
+		if (!line) {
+			return true;
+		}
+		if (typeof line.firstBag === 'boolean') {
+			return line.firstBag;
+		}
+		return line.state !== 'in';
+	}
+
+	/**
+	 * The once-per-order question's first answers: the order's Received day
+	 * when it is today or yesterday, else today; Start QT late ticked with
+	 * the order's QT start (a day kept for the order) while that day is
+	 * today or still to come and later than the Received day (the server
+	 * reads the kept day on the day itself too: Qt_Start::order_day()).
+	 *
+	 * @param {Object} o     The screen's order (received, yesterday, qtStart).
+	 * @param {string} today Y-m-d.
+	 * @return {{received: string, qtLate: boolean, qtStart: string}}
+	 */
+	function whenDefaults(o, today) {
+		o = o || {};
+		var received = o.received && o.received >= o.yesterday && o.received <= today ? String(o.received) : String(today);
+		var late = !!(o.qtStart && String(o.qtStart) >= today && String(o.qtStart) > received);
+		return { received: received, qtLate: late, qtStart: late ? String(o.qtStart) : '' };
 	}
 
 	/**
@@ -471,6 +497,11 @@
 		if (!out.error && alive > 0 && parts.length && blank) {
 			out.error = 'Pick the tank for the other ' + (alive - placed === 1 ? 'fish' : (alive - placed) + ' fish') + '.'; // "+ Another tank" just pressed: no count to fix yet.
 		}
+		var empty = (d.parts || []).filter(function (p) { return p && p.tank && (parseInt(p.qty, 10) || 0) < 1; })[0];
+		if (!out.error && alive > 0 && empty) {
+			// The server refuses a tank with no fish (Unpack::check_numbers()): Yes is not offered for it.
+			out.error = 'Tank ' + empty.tank + ' gets no fish. Each tank needs at least 1 — use − on another tank.';
+		}
 		if (!out.error && alive > 0 && parts.length && placed !== alive) {
 			out.error = dead + ' dead and ' + placed + ' in tanks makes ' + (dead + placed) + ' — the bag held ' + qty + '. Fix the numbers.';
 			if (placed > 0) {
@@ -487,8 +518,13 @@
 			var expected = Math.max(line.expected, 0);
 			if (line.state === 'in' && line.desk) {
 				add('Line ' + line.no + ' was checked in at the desk already (' + line.in + ' in' + (line.tank ? ' Tank ' + line.tank : '') + '). This bag adds to it.', true);
-			} else if (line.state === 'in') {
+			} else if (!first) {
 				add('Another bag of this line: ' + after + ' of ' + Math.max(after, expected) + ' in after this.', false);
+				if (line.state !== 'in' && (parseInt(line.live, 10) || 0) > 0) {
+					// Its bag was taken back after a count: the fish the count found are still in its group.
+					var held = parseInt(line.live, 10);
+					add('Its group already holds ' + held + ' fish that no bag brought (a count). This bag adds to ' + (held === 1 ? 'it' : 'them') + '.', true);
+				}
 			} else {
 				add('First bag of this line · ' + after + ' of ' + Math.max(after, expected) + ' in after this', false);
 			}
@@ -607,6 +643,7 @@
 		rememberText: rememberText,
 		keepLineSize: keepLineSize,
 		isFirstBag: isFirstBag,
+		whenDefaults: whenDefaults,
 		bagQt: bagQt,
 		bagDraft: bagDraft,
 		bagReadback: bagReadback,
@@ -753,7 +790,7 @@
 			var o = u.screen.order;
 			var today = state.screen.today;
 			// The order's QT start, when it has one (0.46.37: a day kept for the order), comes ticked.
-			var w = u.form || (u.form = { received: o.received && o.received >= o.yesterday && o.received <= today ? o.received : today, qtLate: !!(o.qtStart && o.qtStart > today), qtStart: o.qtStart && o.qtStart > today ? o.qtStart : '' });
+			var w = u.form || (u.form = whenDefaults(o, today));
 			app.appendChild(kit.header(kit.fmt(t('unpackTitle', 'Unpacking %s'), o.ref), [o.supplier]));
 			var box = el('div', { class: 'fh-fd-screen' });
 			box.appendChild(el('h2', { class: 'fh-fd-unpack-q', text: t('unpackWhen', 'When did these fish come in?') }));
@@ -901,6 +938,9 @@
 				kit.go('unpack');
 				kit.say(data.message || t('saved', 'Saved'), data.undo && data.undo.eventIds && data.undo.eventIds.length ? data.undo.eventIds : null, false, null, data.undo && data.undo.label);
 			}).catch(function (err) {
+				// Nothing is on its way any more: a screen drawn for the answer (the read-back drawn
+				// again after a question) offers Yes at once.
+				state.sending = false;
 				if (onError && err && err.data) {
 					onError(err);
 				}
@@ -1281,6 +1321,13 @@
 			})));
 			app.appendChild(all);
 			function pick(line) {
+				if (r.intent === 'not_came' && line) {
+					// "The … did not come" with two or more lines of that fish: the line picked gets
+					// "Did not come", as with one line — never a bag sheet.
+					u.notCame = line;
+					kit.go('bagNotCame');
+					return;
+				}
 				// A line picked by hand after a miss: the bag sheet offers "Remember …" as its own tap (nothing learned without it).
 				openBag(line, bagDraft(r, line), spoken && line ? { alias: spoken, lineId: line.id, name: line.name } : null);
 			}

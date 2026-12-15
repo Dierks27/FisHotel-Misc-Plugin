@@ -140,6 +140,7 @@ node includes/sections/clean-room/tests/clean-room-admin.test.js
 node includes/sections/clean-room/tests/qt-start.test.js        # 0.46.36: the order page's Start QT late — the date's window, the write check, the question, the leave-page question, the wiring
 node includes/sections/clean-room/tests/qt-start-phone.test.js  # 0.46.36: the phone — waiting / QT started words, the strip, which groups move, the read-back (never counted down), voice
 node includes/sections/clean-room/tests/front-desk-unpack.test.js # 0.46.36: the Unpack screens — sizes as the server's, the draft, the read-back's words, the list, what Yes posts, the wiring
+node includes/sections/clean-room/tests/front-desk-unpack-screens.test.js # 0.46.37: the Unpack screens mounted — "did not come" for one of two lines, Yes ready after a refusal, the once-per-order question's first answers
 node includes/sections/clean-room/tests/sizes-tidy.test.js
 node includes/sections/clean-room/tests/dose-math.test.js
 node includes/sections/clean-room/tests/front-desk-dose.test.js
@@ -580,7 +581,7 @@ system temp directory (`FH_TEST_TMP` overrides).
   (decision 3) and the order page's panel (pre-ticked on a second
   check-in), the words reaching the page, the hooks. 0.46.37: an order of
   Spa 600 with a line into a Spa 500 tank names Spa 500 in the warning
-  too.
+  too, also for a line whose arrival was undone (to be checked in again).
 - **qt-start-phone-test.php** (0.46.36) — the phone's Arrival with Start
   QT late (one Undo for both, refused days), the act `qtstart` (one note,
   the answer, its Undo, more than 20 refused, a finished group refused by
@@ -666,7 +667,14 @@ system temp directory (`FH_TEST_TMP` overrides).
   A read-back that differs in size, count, dead, a tank, a tank's count or
   the QT start writes nothing and says what would have been stored; no
   read-back (an older phone) works as before; the desk's Check in received
-  fish takes an emptied line again (`Orders::emptied_lines()`).
+  fish takes an emptied line again (`Orders::emptied_lines()`). A count
+  after a bag: the bag's Undo is refused while the count stands, on the
+  phone and in History (`Unpack::arrival_undo_counted()`); the count
+  undone first, then the bag, and a measured bag is a first bag. A bag
+  taken back from under a count before this version: the screen says
+  `firstBag` false and the bag goes in as a later bag, read back so (no
+  refusal every time). Step 3 builds `would_store()` from the screen's
+  `firstBag`, put()'s own rule.
 - **qt-start-limits-test.php** (0.46.36) — decision 2 in one place: the
   desk's and the phone's scripts name QT_START_MAX_LATE (and the desk
   QT_START_MAX_AHEAD) once, equal to `Replay`'s, with no other number
@@ -684,7 +692,18 @@ system temp directory (`FH_TEST_TMP` overrides).
   ("(the order said …)", decision 4 again); a later bag says "It goes in
   as …" at its group's size; the QT start day when it is not Received; Yes
   posts the read-back and a question draws it again from the order sent
-  back.
+  back; the phone follows the server's `firstBag` (a waiting line whose
+  group still holds counted fish reads "Another bag" and "Its group
+  already holds 1 fish …"); a split bag whose first tank gets 0 fish
+  offers no Yes.
+- **front-desk-unpack-screens.test.js** (0.46.37) — the Unpack screens
+  mounted with a stand-in kit, taps through the page's own handlers: "the
+  sample wrasses did not come" with three lines → "Which fish?" → the line
+  picked opens Did not come and Yes posts `not_came` (it opened a bag
+  sheet); a bag refused by the read-back check is drawn again with Yes
+  ready at once (it stayed grey), and one tap sends it; the
+  once-per-order question ticks Start QT late with the order's kept day
+  while it is today or still to come (`whenDefaults()`).
 - **supplier-fill-test.php** (0.46.36) — an order checked in with an empty
   Supplier box, then saved with one: the groups (split-off ones too) that
   have none take it and the message says how many; a supplier a group had
@@ -698,8 +717,10 @@ system temp directory (`FH_TEST_TMP` overrides).
   phone's Start QT late, then "Start QT today" for the only waiting
   group, then more bags — they start on the order's day, the screen shows
   it, the answer says it, a read-back naming it is what is stored (until
-  0.46.37 they started on Received with no word); the day is read only
-  while still to come and dropped once it came; the QT start card sets
+  0.46.37 they started on Received with no word); the day is read while
+  it is today or still to come — a bag put in on the chosen day itself
+  starts on it, also when one group's Start QT today left no two groups
+  sharing it — and dropped from the day after; the QT start card sets
   and "Same as Received" forgets it; the phone's answer without Start QT
   late keeps nothing; the desk's tick keeps it, pre-ticks the next
   check-in and a phone bag starts on it.

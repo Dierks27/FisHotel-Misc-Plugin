@@ -251,6 +251,36 @@ $when    = array( 'received' => $today, 'qtLate' => true, 'qtStart' => Replay::a
 $cases[] = rb_case( 'Start QT late: the first bag', $s, $o, 1, array( 'qty' => 2, 'parts' => array( array( 'tank' => 512, 'qty' => 2 ) ) ), $when );
 $cases[] = rb_case( 'Start QT late: a later bag', $s, $o, 1, array( 'qty' => 1, 'parts' => array( array( 'tank' => 512, 'qty' => 1 ) ) ) );
 $cases[] = rb_case( 'Start QT late: another line\'s first bag', $s, $o, 2, array( 'qty' => 2, 'parts' => array( array( 'tank' => 513, 'qty' => 2 ) ) ) );
+// A count after the bag: the bag is not taken back while the count stands (the count first, then the bag).
+list( $s, $o ) = rb_store( array( array( 'Yellow Test Tang', 2, null, '1-2' ) ) );
+$a   = rb_bag( $s, $o, 1, array( 'qty' => 2, 'parts' => array( array( 'tank' => 512, 'qty' => 2 ) ) ) );
+$gid = (int) rb_line( $s, $o, 1 )['stay_id'];
+$cnt = $s->record_event( $gid, array( 'actor_id' => 5, 'source' => 'qr', 'type' => 'count', 'qty' => 3 ), $today, $settings );
+$u   = rb_undo( $s, $a['event_ids'] );
+check( 'a count of 3 after a bag of 2: Undo of the bag is refused, and says why', false !== strpos( (string) ( $u['error'] ?? '' ), 'counted since they came in' ) && 3 === (int) $s->stay( $gid )['qty_live'] && 'in' === Unpack_Bag::screen( $s, $o, $today, $settings )['lines'][0]['state'], $u );
+check( '…the desk\'s Undo in History says the same', Unpack::undo_counted_text() === \FisHotel\Misc\Sections\Clean_Room\Admin::undo_refusal( $s->stay( $gid ), $s->events( $gid )[0] ) );
+$u2 = rb_undo( $s, array( is_array( $cnt ) ? (int) $cnt['event_id'] : (int) $cnt ) );
+$u  = rb_undo( $s, $a['event_ids'] );
+check( '…the count undone first, then the bag: both taken back, the group empty', empty( $u2['error'] ) && empty( $u['error'] ) && 0 === (int) $s->stay( $gid )['qty_live'], array( $u2, $u ) );
+$cases[] = rb_case( 'a count, the count undone, the bag undone, then a measured bag', $s, $o, 1, array( 'qty' => 2, 'inches' => 2.5, 'size' => '2-3', 'parts' => array( array( 'tank' => 512, 'qty' => 2 ) ) ) );
+// The same state from before 0.46.37 (the bag taken back while the count stood): its group still
+// holds the fish the count found. The server takes the next bag as a later bag, and says so on the
+// screen (firstBag), so the phone reads it back that way — never a refusal that comes back every time.
+list( $s, $o ) = rb_store( array( array( 'Yellow Test Tang', 2, null, '1-2' ) ) );
+$a   = rb_bag( $s, $o, 1, array( 'qty' => 2, 'parts' => array( array( 'tank' => 512, 'qty' => 2 ) ) ) );
+$gid = (int) rb_line( $s, $o, 1 )['stay_id'];
+$s->record_event( $gid, array( 'actor_id' => 5, 'source' => 'qr', 'type' => 'count', 'qty' => 3 ), $today, $settings );
+$s->undo_event( $s->stay( $gid ), $s->events( $gid )[0], array( 'actor_id' => 5, 'source' => 'qr' ), $today, $settings );
+$row = Unpack_Bag::screen( $s, $o, $today, $settings )['lines'][0];
+check( 'a bag taken back while a count stood (before 0.46.37): the line waits, 1 fish in its group, its next bag is a later bag (firstBag false)', 'waiting' === $row['state'] && 1 === (int) $row['live'] && false === $row['firstBag'], $row );
+$cases[] = rb_case( 'a bag taken back while a count stood, then a measured bag', $s, $o, 1, array( 'qty' => 2, 'inches' => 2.5, 'size' => '2-3', 'parts' => array( array( 'tank' => 512, 'qty' => 2 ) ) ) );
+list( $s, $o ) = rb_store( array( array( 'Yellow Test Tang', 2, null, '1-2' ) ) );
+$row = Unpack_Bag::screen( $s, $o, $today, $settings )['lines'][0];
+check( 'a line with no group: firstBag true; a line with fish in: firstBag false', true === $row['firstBag'] && false === ( function () use ( $s, $o ) {
+	global $today, $settings;
+	rb_bag( $s, $o, 1, array( 'qty' => 1, 'parts' => array( array( 'tank' => 512, 'qty' => 1 ) ) ) );
+	return Unpack_Bag::screen( $s, $o, $today, $settings )['lines'][0]['firstBag'];
+} )() );
 // A fish not on the order.
 list( $s, $o ) = rb_store( array( array( 'Yellow Test Tang', 2, null, '1-2' ) ) );
 $cases[] = rb_case( 'a fish not on the order', $s, $o, 0, array( 'species' => 'Test Wrasse', 'qty' => 1, 'size' => '2-3', 'different' => 1, 'parts' => array( array( 'tank' => 513, 'qty' => 1 ) ) ) );
@@ -275,7 +305,7 @@ foreach ( $cases as $case ) {
 		)
 	);
 	$numbers = Unpack::check_numbers( $bag );
-	$late    = $case['line'] && 'in' === $case['line']['state'];
+	$late    = $case['line'] && ! $case['line']['firstBag']; // The server's own rule, as put() takes it.
 	$group   = $late ? array(
 		'size_slug'         => $case['line']['groupSize'],
 		'size_label'        => $case['line']['groupSizeLabel'],

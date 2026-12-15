@@ -2561,6 +2561,10 @@ class Front_Desk {
 			if ( 'arrival' === (string) $event['type'] && ! Unpack::arrival_undo_blocked( (array) ( $stay['events'] ?? array() ), (int) $id ) && Unpack::arrival_undo_short( (array) ( $stay['events'] ?? array() ), (int) $id, (int) $stay['qty_live'] + (int) ( $back[ $sid ] ?? 0 ) ) ) {
 				return array( 'error' => Unpack::undo_short_text() );
 			}
+			// A count made after the bag sets the group's fish: the bag is not taken back from under it.
+			if ( 'arrival' === (string) $event['type'] && ! Unpack::arrival_undo_blocked( (array) ( $stay['events'] ?? array() ), (int) $id ) && Unpack::arrival_undo_counted( (array) ( $stay['events'] ?? array() ), (int) $id ) ) {
+				return array( 'error' => Unpack::undo_counted_text() );
+			}
 			if ( 'loss' === (string) $event['type'] || ( 'move' === (string) $event['type'] && 0 === strpos( (string) ( $event['note'] ?? '' ), 'split to #' ) ) ) {
 				$back[ $sid ] = (int) ( $back[ $sid ] ?? 0 ) + (int) $event['qty'];
 			}

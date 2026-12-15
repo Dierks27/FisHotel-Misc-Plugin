@@ -2294,6 +2294,9 @@ class Admin {
 		if ( 'arrival' === (string) ( $event['type'] ?? '' ) && Unpack::arrival_undo_short( (array) ( $stay['events'] ?? array() ), (int) ( $event['id'] ?? 0 ), (int) ( $stay['qty_live'] ?? 0 ) ) ) {
 			return Unpack::undo_short_text();
 		}
+		if ( 'arrival' === (string) ( $event['type'] ?? '' ) && Unpack::arrival_undo_counted( (array) ( $stay['events'] ?? array() ), (int) ( $event['id'] ?? 0 ) ) ) {
+			return Unpack::undo_counted_text();
+		}
 		return '';
 	}
 

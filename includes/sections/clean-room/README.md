@@ -616,15 +616,15 @@ per group, only where the value really changes):
   `fishotel_cleanroom_order_qt_start` (order id → day, not autoloaded;
   `Qt_Start::keep_order_day()`; no table, no column) — "Same as
   Received" and the phone's answer without Start QT late forget it. While
-  that day is still to come, a group of the order made by a later bag
+  that day is today or still to come, a group of the order made by a later bag
   starts QT on it (`Unpack_Bag::order_qt()`), even when no group holds
   it any more: until 0.46.37 it lived only on the groups, and "Start QT
   today" for the only waiting group made every later bag start on its
   Received day, with no word. One group's Start QT today, or its own
-  Edit, changes that group only. Once the day came, it is no longer read
-  (a new bag goes by the order's groups, as before: the late day they
-  share, else its Received day); days that came are dropped at the next
-  write. Every bag's read-back names the day its QT starts when it is
+  Edit, changes that group only. On the chosen day itself it is still
+  read; from the day after, it is no longer read (a new bag goes by the
+  order's groups, as before: the late day they share, else its Received
+  day), and days that are over are dropped at the next write. Every bag's read-back names the day its QT starts when it is
   not the Received day.
 - **Fish put into water already being dosed** (the owner's decision 3:
   warn only): the check-in question at the desk and the phone's Arrival
@@ -887,7 +887,13 @@ brought — some died (its own DOA loss included), were sold or were moved
 on since: "Some of these fish died, were sold or were moved since they
 came in. Undo that first, then the arrival." (`Unpack::arrival_undo_short()`;
 the phone counts what the bag's own earlier ids give back and checks
-before writing anything, so a bag is never taken back in part). A group
+before writing anything, so a bag is never taken back in part). The same
+arrivals are not taken back while a count made after them stands (the
+tank screen's full recount sets how many fish the group holds): "These
+fish were counted since they came in. Undo the count first, then the
+arrival." (`Unpack::arrival_undo_counted()`, 0.46.37, on the phone and in
+History). Taken back from under a count, the group kept the fish the
+count found while its line looked waiting. A group
 with one arrival — every group before this version, every desk check-in —
 gets exactly the old answer.
 
@@ -902,10 +908,17 @@ again — on the phone and on the server alike. The bag's own size is
 stored, the line takes it, and its emptied group takes the fish (no
 second group for one line). Until 0.46.37 the server took such a bag as
 a *later* bag and stored it at the line's old size, while the phone read
-back the measured one. One rule decides first or later everywhere: a
-line with fish in (net) takes a later bag; any other line takes a first
-bag (`Orders::emptied_lines()` on the server, `isFirstBag()` on the
-phone). The desk's *Check in received fish* takes such a line again too
+back the measured one. One rule decides first or later everywhere: the
+server's (`Orders::emptied_lines()`: no group, or a group with nothing
+arrived (net), no fish in it, not finished, not added by hand), sent with
+every line of the phone's screen as `firstBag` — `isFirstBag()` on the
+phone reads it (a screen drawn before it: a line with fish in takes a
+later bag). A bag taken back before 0.46.37 while a count stood left its
+group holding the counted fish: the line waits, but its next bag is a
+later bag on both sides, and the read-back says "Its group already holds
+1 fish that no bag brought (a count). This bag adds to it." (until now
+the phone took it as a first bag and the check below refused every
+measured bag). The desk's *Check in received fish* takes such a line again too
 (it used to skip it as "already in a tank"); so does a line checked in
 at the desk whose arrival was undone in History. A later bag goes in at
 its **group's** size — the read-back says "It goes in as …" whenever
@@ -921,8 +934,11 @@ when anything differs it writes nothing and answers "Nothing was saved.
 This bag would have gone in as 2 fish · size 1-2" · 2 into Tank 512 —
 not what the phone read back. Look at the bag again, then press Yes." —
 with the order as it is now, so the read-back is drawn again before the
-next Yes. A phone from before 0.46.37 posts no read-back and is not
-checked. On the tank screen, a size picked by a tap reads "you picked
+next Yes, and Yes is ready at once (0.46.37 left it grey until another
+tap). A phone from before 0.46.37 posts no read-back and is not
+checked. A tank given 0 fish in a split bag ("+ Another tank" with every
+fish moved there) offers no Yes: "Tank 523 gets no fish. Each tank needs
+at least 1 — use − on another tank." (the server refuses it). On the tank screen, a size picked by a tap reads "you picked
 6-7"", never "the smaller".
 
 **Not done (for a later version):** a size per bag, an offline queue,
@@ -1284,6 +1300,10 @@ twenty-one", "tank five two one", "one hundred and twenty one", "building
 when none is spoken. Species are matched fuzzily (aliases first, then
 product titles, then common names; size words ignored; typos within two
 letters); an ambiguous or weak match asks "Which fish?" with the top three.
+"The … did not come" with two or more lines of that fish asks "Which
+fish?" too, and the line picked opens *Did not come* — never a bag
+sheet (0.46.37; it opened a bag sheet, and one Yes put in a fish that
+never came).
 
 ## The Room Board (FisHotel Tools → Clean Room)
 

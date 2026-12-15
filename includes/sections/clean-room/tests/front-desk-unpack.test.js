@@ -104,6 +104,8 @@ rb = u.bagReadback( u.bagDraft( { qty: 1, inches: 3, size: edge, parts: [ { tank
 check( '…read back: "the size the order says", and no "the order said" note', rb.lines.some( function ( l ) { return '3 inches is on the line between 2-3" and 3-4": the size the order says. The other is a tap away.' === l.text; } ) && ! rb.lines.some( function ( l ) { return /the order said/.test( l.text ); } ) && '1 fish · 3 in → size 3-4"' === rb.lines[ 0 ].text, rb.lines );
 rb = u.bagReadback( { qty: 4, dead: 0, parts: [ { tank: 511, qty: 3 }, { tank: 0, qty: 1 } ] }, line7, ctx );
 check( '"+ Another tank" just pressed: "Pick the tank for the other fish." — no "the bag held 3" to tap', 'Pick the tank for the other fish.' === rb.error && null === rb.fix, rb );
+rb = u.bagReadback( { qty: 4, dead: 0, parts: [ { tank: 511, qty: 0 }, { tank: 512, qty: 4 } ] }, line7, ctx );
+check( 'the second tank takes every fish: "Tank 511 gets no fish …" and no Yes (the server refuses a tank with 0)', 'Tank 511 gets no fish. Each tank needs at least 1 — use − on another tank.' === rb.error, rb );
 var DOSED = 'Spa 600 is on day 9 of 14 Day CM for 1 other group. These fish are in that water from today; a later QT start only moves their own schedule.';
 var dctx = Object.assign( {}, ctx, { order: Object.assign( {}, ctx.order, { dosing: { 611: DOSED, 621: DOSED } } ), tanks: ctx.tanks.concat( [ { number: 611, empty: true, count: 0 }, { number: 621, empty: true, count: 0 } ] ) } );
 rb = u.bagReadback( { qty: 2, dead: 0, parts: [ { tank: 611, qty: 1 }, { tank: 621, qty: 1 } ] }, line7, Object.assign( {}, dctx, { qtLate: true } ) );
@@ -145,7 +147,7 @@ check( 'no countdown on a bag (no timer in the Unpack screens)', -1 === src.inde
 check( 'no speech recognition → "Type a bag"', /voiceApi\(\) \? '🎤  ' \+ t\('sayBag', 'Say a bag'\) : '⌨  ' \+ t\('typeBag', 'Type a bag'\)/.test( src ) );
 check( 'a spoken "yes" is never taken: what is heard only ever goes to read(), never to yes()', /u\.voice = \{ heard: texts\[0\] \|\| '' \};\s*read\(texts\);/.test( src ) && ! /onresult[\s\S]{0,400}yes\(/.test( src ) );
 check( 'the key is made once per bag sheet, kept across a retry', /u\.draft\.key = u\.draft\.key \|\| bagKey\(\);/.test( src ) );
-check( 'no connection: the bag stays on the screen (no view change on a failed write)', /catch\(function \(err\) \{\s*if \(onError && err && err\.data\) \{\s*onError\(err\);\s*\}\s*kit\.sayFailed\(err\);/.test( src ) );
+check( 'no connection: the bag stays on the screen (no view change on a failed write)', /catch\(function \(err\) \{[^}]*?state\.sending = false;\s*if \(onError && err && err\.data\) \{\s*onError\(err\);\s*\}\s*kit\.sayFailed\(err\);/.test( src ) );
 check( 'the tank screen: a phrase with inches waits for a tap (no_auto); "Unpack order … instead" while an order waits', /if \(ready && seconds > 0 && !p\.no_auto\)/.test( desk ) && /unpackOrder/.test( desk ) );
 check( 'the picker rows and the Arrival band', /function unpackRows\(\)/.test( desk ) && /unpackBand/.test( desk ) );
 
@@ -213,6 +215,10 @@ console.log( '7. What the phone reads back is what is stored (0.46.37)' );
 	check( '…and yes() hands it over; a question takes the order as it is now and draws the read-back again', /readback: rb\.stored/.test( src ) && /if \(err\.data\.unpack\) \{[\s\S]{0,200}take\(err\.data\.unpack\);[\s\S]{0,80}u\.line = line \? \(lineById\(line\.id\) \|\| line\) : null;/.test( src ) );
 	check( 'the server hands the order back with every Unpack question (ask)', /\$error\['unpack'\] = Unpack_Bag::screen\(/.test( fs.readFileSync( path.join( __dirname, '..', 'class-front-desk.php' ), 'utf8' ) ) );
 	check( '"Did not come" offered on a line taken back too (never on a line checked in at the desk)', /line\.state === 'waiting' && !line\.desk/.test( src ) );
+	var counted = cases.filter( function ( c ) { return 'a bag taken back while a count stood, then a measured bag' === c.name; } )[ 0 ];
+	check( 'the server says which bag is a first bag (firstBag) and the phone follows it: a waiting line whose group still holds counted fish takes a later bag', counted && false === counted.line.firstBag && 'waiting' === counted.line.state && false === u.isFirstBag( counted.line ) && true === u.isFirstBag( { state: 'in', firstBag: true } ) && false === u.isFirstBag( { state: 'waiting', firstBag: false } ) );
+	words = u.bagReadback( counted.draft, counted.line, { order: counted.order, today: base, tanks: [], usDate: us } ).lines.map( function ( l ) { return l.text; } );
+	check( '…its read-back says so: "Another bag of this line", the group\'s size, and the fish the count left in it', words.some( function ( l ) { return /^Another bag of this line: 2 of 2 in after this\./.test( l ); } ) && words.some( function ( l ) { return /It goes in as 1-2"\./.test( l ); } ) && -1 !== words.indexOf( 'Its group already holds 1 fish that no bag brought (a count). This bag adds to it.' ), words );
 }());
 
 console.log( '8. The words (0.46.37)' );
