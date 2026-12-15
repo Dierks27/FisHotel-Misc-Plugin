@@ -1,0 +1,193 @@
+{
+	"about": "An invoice workbook with NO heading row on its fish sheet (0.46.35, ITEM 8): a SUMMARY sheet in front (letterhead, one row per origin with boxes and a total), then a sheet named after the origin \u2014 column A a box code on a box's first row, B the box number written once per box, C the item code, D the common name, E the scientific name, F an empty size column, G the quantity, H the price for one fish, I the line total; a blank row between boxes; under the last box, in H and I, TOTAL, TARIFF, PACKING, FREIGHT, HEAT PACKS, TOTAL DUE. Invented data only. The tests build the .xlsx from it with the section's own writer (Xlsx::build()).",
+	"fish_total": 231.12,
+	"total_due": 393.08,
+	"sheets": {
+		"SUMMARY": [
+			[
+				"REEF SUPPLY CO"
+			],
+			[
+				"Test Harbour, Test Island"
+			],
+			[
+				"Invoice for: Test Customer"
+			],
+			[],
+			[
+				"ORIGIN",
+				"BOXES",
+				"TOTAL"
+			],
+			[
+				"TEST ISLAND",
+				3,
+				393.08
+			],
+			[
+				"TOTAL",
+				3,
+				393.08
+			]
+		],
+		"TEST ISLAND": [
+			[
+				"TIS",
+				7,
+				"XA0101",
+				"Test Tang",
+				"Testus tangus",
+				"",
+				2,
+				4.56,
+				9.12
+			],
+			[
+				"",
+				"",
+				"XA0102",
+				"Test Goby",
+				"Gobius testus",
+				"",
+				6,
+				3.25,
+				19.5
+			],
+			[
+				"",
+				"",
+				"0059",
+				"Test Blenny",
+				"Blennius exemplaris",
+				"",
+				4,
+				2.75,
+				11.0
+			],
+			[],
+			[
+				"TIS",
+				8,
+				"4102",
+				"Test Wrasse",
+				"Labrus testaceus",
+				"",
+				3,
+				12.4,
+				37.2
+			],
+			[
+				"",
+				"",
+				"XA0104",
+				"Test Anthias",
+				"Anthias examplei",
+				"",
+				10,
+				4.15,
+				41.5
+			],
+			[
+				"",
+				"",
+				"4200",
+				"Test Cardinal",
+				"Apogon testi",
+				"",
+				5,
+				6.0,
+				30.0
+			],
+			[],
+			[
+				"TIS",
+				9,
+				"5001",
+				"Test Butterfly",
+				"Chaetodon testarius",
+				"",
+				2,
+				18.9,
+				37.8
+			],
+			[
+				"",
+				"",
+				"XA0108",
+				"Test Angel",
+				"Centropyge testa",
+				"",
+				1,
+				45.0,
+				45.0
+			],
+			[],
+			[
+				"",
+				"",
+				"",
+				"",
+				"",
+				"",
+				"",
+				"TOTAL",
+				231.12
+			],
+			[
+				"",
+				"",
+				"",
+				"",
+				"",
+				"",
+				"",
+				"TARIFF",
+				11.96
+			],
+			[
+				"",
+				"",
+				"",
+				"",
+				"",
+				"",
+				"",
+				"PACKING",
+				24.0
+			],
+			[
+				"",
+				"",
+				"",
+				"",
+				"",
+				"",
+				"",
+				"FREIGHT",
+				120.0
+			],
+			[
+				"",
+				"",
+				"",
+				"",
+				"",
+				"",
+				"",
+				"HEAT PACKS",
+				6.0
+			],
+			[
+				"",
+				"",
+				"",
+				"",
+				"",
+				"",
+				"",
+				"TOTAL DUE",
+				393.08
+			]
+		]
+	}
+}

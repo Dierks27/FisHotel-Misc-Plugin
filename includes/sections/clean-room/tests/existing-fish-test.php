@@ -100,7 +100,7 @@ foreach ( Store::schema() as $statement ) {
 		$tables[ $m[1] ] = $statement;
 	}
 }
-check( 'the schema version is 1.7', '1.7' === Store::DB_VERSION );
+check( 'the schema version is 1.7 or later (1.8 adds the orders\' forum link)', version_compare( Store::DB_VERSION, '1.7', '>=' ) );
 check( 'fh_stays.checkin_date takes NULL (an arrival nobody knows)', 1 === preg_match( "/\n\t+checkin_date DATE NULL,\n/", $tables['stays'] ) );
 check( 'the stays and their events take the source \'existing\'; the tank logs do not need it', false !== strpos( $tables['stays'], "source ENUM('manual','voice','qr','import','order','existing')" ) && false !== strpos( $tables['stay_events'], "source ENUM('manual','voice','qr','import','order','existing')" ) && false === strpos( $tables['tank_logs'], 'existing' ) );
 check( 'the store knows the source: stays and events, not the logs', in_array( 'existing', Store::STAY_SOURCES, true ) && ! in_array( 'existing', Store::SOURCES, true ) && 'existing' === Store::SOURCE_EXISTING );
@@ -148,7 +148,7 @@ unset( $GLOBALS['wpdb'] );
 
 update_option( Store::DB_VERSION_OPTION, '1.6' );
 check( 'schema_current(): not until the 1.7 upgrade is written', false === Store::schema_current() );
-update_option( Store::DB_VERSION_OPTION, '1.7' );
+update_option( Store::DB_VERSION_OPTION, Store::DB_VERSION );
 check( 'schema_current(): once it is', true === Store::schema_current() );
 
 check( 'a new row: the date given, NULL when it is given as unknown, today as before when nothing is said', '2025-03-01' === Store::checkin_or_null( array( 'checkin_date' => '2025-03-01' ) ) && null === Store::checkin_or_null( array( 'checkin_date' => null ) ) && null === Store::checkin_or_null( array( 'checkin_date' => '' ) ) && gmdate( 'Y-m-d' ) === Store::checkin_or_null( array() ) );
@@ -559,7 +559,7 @@ foreach ( $endpoints as $label => $endpoint ) {
 	check( $label . ': before the 1.7 upgrade → 503, "reload and try again"', $reply instanceof Fh_Test_Json && 503 === $reply->status && false !== strpos( $reply->getMessage(), 'being upgraded' ), $reply ? $reply->getMessage() : 'none' );
 }
 $flag->setValue( null, null );
-update_option( Store::DB_VERSION_OPTION, '1.7' );
+update_option( Store::DB_VERSION_OPTION, Store::DB_VERSION );
 $_POST    = array();
 $_REQUEST = array();
 

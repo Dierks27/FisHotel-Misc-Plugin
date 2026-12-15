@@ -174,7 +174,8 @@ $fh_line_row = static function ( $i, array $line, array $fig ) use ( $spa_tanks,
 		<?php else : ?>
 			<td class="fh-cr-num fh-cr-c-entry"><input type="number" class="fh-cr-input fh-cr-input--qty" name="<?php echo esc_attr( $name( 'qty_received' ) ); ?>" value="<?php echo esc_attr( $value( 'qty_received' ) ); ?>" min="0" max="9999"></td>
 		<?php endif; ?>
-		<td class="fh-cr-num fh-cr-c-entry"><input type="number" step="0.0001" class="fh-cr-input fh-cr-input--money" name="<?php echo esc_attr( $name( 'unit_price' ) ); ?>" value="<?php echo esc_attr( $money( 'unit_price', 4 ) ); ?>" min="0"></td>
+		<?php // The supplier's price as money ("$12.34", to the cent). A box left as it is keeps the stored price to its last digit (Orders::typed_costs()); what is typed is stored to the cent. ?>
+		<td class="fh-cr-num fh-cr-c-entry"><input type="text" inputmode="decimal" autocomplete="off" class="fh-cr-input fh-cr-input--money fh-cr-input--cost" name="<?php echo esc_attr( $name( 'unit_price' ) ); ?>" value="<?php echo esc_attr( Costing::dollars( $line['unit_price'] ?? null ) ); ?>" maxlength="20" aria-label="<?php esc_attr_e( 'Cost (the supplier\'s price for one fish)', 'fishotel-misc-plugin' ); ?>"><input type="hidden" name="<?php echo esc_attr( $name( 'price_box' ) ); ?>" value="1"></td>
 		<?php if ( $linked ) : ?>
 			<td class="fh-cr-num fh-cr-c-entry" data-f="doa"><?php echo esc_html( $f( 'doa' ) ); ?></td>
 		<?php else : ?>
@@ -374,7 +375,24 @@ $fh_line_row = static function ( $i, array $line, array $fig ) use ( $spa_tanks,
 				<label><span><?php esc_html_e( 'Credit', 'fishotel-misc-plugin' ); ?></span><input type="number" step="0.01" class="fh-cr-input" name="credit" value="<?php echo esc_attr( number_format( (float) $order['credit'], 2, '.', '' ) ); ?>" min="0"></label>
 				<label title="<?php esc_attr_e( 'The target price is the landed cost per fish × this (4 = the sheet\'s "400%").', 'fishotel-misc-plugin' ); ?>"><span><?php esc_html_e( 'Markup (target price)', 'fishotel-misc-plugin' ); ?></span><input type="number" step="0.01" class="fh-cr-input" name="markup" value="<?php echo esc_attr( Costing::num( $order['markup'] ) ); ?>" min="0.01"></label>
 				<label title="<?php echo esc_attr( $fh_totals['worth_rule'] . ' ' . __( 'That is a margin (profit ÷ landed cost) above this number.', 'fishotel-misc-plugin' ) ); ?>"><span><?php esc_html_e( 'Worth-it margin', 'fishotel-misc-plugin' ); ?></span><input type="number" step="0.01" class="fh-cr-input" name="worth_threshold" value="<?php echo esc_attr( Costing::num( $order['worth_threshold'] ) ); ?>" min="0"></label>
+				<?php
+				// The forum thread the custom order was made in (staff only: never on a customer's page, a public answer or an e-mail).
+				$fh_forum = (string) ( $order['forum_url'] ?? '' );
+				$fh_move  = '' === $fh_forum ? Orders::notes_address( (string) $order['notes'] ) : array( 'address' => '' );
+				?>
+				<div class="fh-cr-fields-grid__wide fh-cr-forum">
+					<label><span><?php esc_html_e( 'Forum thread link (optional)', 'fishotel-misc-plugin' ); ?></span><input type="text" inputmode="url" autocomplete="off" spellcheck="false" class="fh-cr-input fh-cr-forum__input" name="forum_url" value="<?php echo esc_attr( $fh_forum ); ?>" placeholder="https://" title="<?php esc_attr_e( 'The forum thread this order was made in: copy the whole address from the address bar while the thread is open.', 'fishotel-misc-plugin' ); ?>"></label>
+					<?php if ( '' !== $fh_forum ) : ?>
+						<a class="fh-cr-forum__open" href="<?php echo esc_url( $fh_forum ); ?>" target="_blank" rel="noopener noreferrer"><?php esc_html_e( 'Open the forum thread', 'fishotel-misc-plugin' ); ?> <span class="dashicons dashicons-external" aria-hidden="true"></span><span class="screen-reader-text"><?php esc_html_e( '(opens in a new tab)', 'fishotel-misc-plugin' ); ?></span></a>
+					<?php endif; ?>
+				</div>
 				<label class="fh-cr-fields-grid__wide"><span><?php esc_html_e( 'Notes', 'fishotel-misc-plugin' ); ?></span><textarea class="fh-cr-input" name="notes" rows="2"><?php echo esc_textarea( $order['notes'] ); ?></textarea></label>
+				<?php if ( '' !== $fh_move['address'] ) : ?>
+					<p class="fh-cr-fields-grid__wide fh-cr-forum__move">
+						<button type="button" class="button button-small fh-cr-forum-move" title="<?php esc_attr_e( 'Takes the address out of the Notes (the other words stay) and puts it in the forum thread link. Save keeps it.', 'fishotel-misc-plugin' ); ?>"><?php esc_html_e( 'Move this address to the forum thread link', 'fishotel-misc-plugin' ); ?></button>
+						<span class="fh-cr-sub fh-cr-sub--inline fh-cr-forum__said" aria-live="polite"><?php echo esc_html( $fh_move['address'] ); ?></span>
+					</p>
+				<?php endif; ?>
 			</div>
 			<datalist id="fh-cr-suppliers"><?php foreach ( $pick['suppliers'] as $fh_v ) : ?><option value="<?php echo esc_attr( $fh_v ); ?>"></option><?php endforeach; ?></datalist>
 			<datalist id="fh-cr-origins"><?php foreach ( $pick['origins'] as $fh_v ) : ?><option value="<?php echo esc_attr( $fh_v ); ?>"></option><?php endforeach; ?></datalist>

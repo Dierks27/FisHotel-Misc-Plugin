@@ -90,6 +90,7 @@ class Settings {
 		'loss_lowers_stock'    => false, // Loss_Stock::SETTING: a loss also lowers the shop's stock — off after the update.
 		'size_attribute'       => '',
 		'size_list'            => array(),
+		'size_letters'         => false, // Order_Import::drop_letter(): a supplier's S / M / L never becomes a word size — off.
 		'medications'          => null,
 	);
 
@@ -334,6 +335,8 @@ class Settings {
 			'loss_lowers_stock'    => ! empty( $settings['loss_lowers_stock'] ),
 			'size_attribute'       => isset( $settings['size_attribute'] ) && is_scalar( $settings['size_attribute'] ) && ! is_bool( $settings['size_attribute'] ) ? substr( trim( (string) $settings['size_attribute'] ), 0, 60 ) : '',
 			'size_list'            => Sizes::labels( isset( $settings['size_list'] ) && ( is_array( $settings['size_list'] ) || is_string( $settings['size_list'] ) ) ? $settings['size_list'] : array() ),
+			// Off unless it was ticked: the owner sizes fish by measuring them (0.46.35).
+			'size_letters'         => ! empty( $settings['size_letters'] ),
 			// The medication list as stored (null = never edited = the seed): carried, not
 			// normalised here — Medications reads it — so get() stays as cheap as it was.
 			'medications'          => isset( $settings['medications'] ) && is_array( $settings['medications'] ) && $settings['medications'] ? $settings['medications'] : null,
@@ -356,6 +359,7 @@ class Settings {
 			array(
 				'size_attribute' => $stored['size_attribute'],
 				'size_list'      => $stored['size_list'],
+				'size_letters'   => $stored['size_letters'],
 				'medications'    => $stored['medications'],
 			)
 		);
@@ -1057,8 +1061,9 @@ class Settings {
 	 * of ajax_sizes(). The capability (manage_options) and the nonce
 	 * first; then size_attribute must be empty (= the first match) or one
 	 * of the attributes that match "size", and size_list is read as one
-	 * size per line (Sizes::labels()). Only these two keys of the settings
-	 * option change. Nothing here touches a product or a term.
+	 * size per line (Sizes::labels()), and the tick size_letters (only when
+	 * the form says it had it: size_letters_said). Only these three keys of
+	 * the settings option change. Nothing here touches a product or a term.
 	 *
 	 * @param object $store Store (or the tests' stand-in) with size_attributes().
 	 * @param array  $raw   Unslashed POST: _wpnonce, size_attribute, size_list.
@@ -1114,11 +1119,19 @@ class Settings {
 			$list = Sizes::labels( $raw['size_list'] );
 		}
 
+		// The tick "Turn a supplier's size letters … into my sizes": only when the form had it (an older
+		// form leaves it as stored).
+		$letters = $stored['size_letters'];
+		if ( array_key_exists( 'size_letters_said', $raw ) ) {
+			$letters = isset( $raw['size_letters'] ) && is_scalar( $raw['size_letters'] ) && in_array( strtolower( trim( (string) $raw['size_letters'] ) ), array( '1', 'on', 'yes', 'true' ), true );
+		}
+
 		$settings = array_merge(
 			$stored,
 			array(
 				'size_attribute' => $attribute,
 				'size_list'      => $list,
+				'size_letters'   => $letters,
 			)
 		);
 		update_option( Clean_Room::OPTION_KEY, $settings );
@@ -1131,6 +1144,9 @@ class Settings {
 			? sprintf( __( 'Sizes saved: the product attribute "%1$s" is the list (%2$d sizes).', 'fishotel-misc-plugin' ), $standard['label'], count( $standard['sizes'] ) )
 			/* translators: %d: number of sizes */
 			: sprintf( __( 'Sizes saved: %d sizes in the list.', 'fishotel-misc-plugin' ), count( $standard['sizes'] ) );
+		$out['message'] .= ' ' . ( $letters
+			? __( 'A supplier\'s size letters (S, M, L …) are turned into your sizes when lines are imported.', 'fishotel-misc-plugin' )
+			: __( 'A supplier\'s size letters (S, M, L …) are kept in the line\'s notes when lines are imported; you set the size after measuring.', 'fishotel-misc-plugin' ) );
 		$out['settings'] = $settings;
 
 		return $out;

@@ -454,10 +454,12 @@ $v15  = $v14;
 $v15['order_lines'] = array_merge( $v15['order_lines'], array( 'needs_id', 'label_name' ) );
 $v15['stays'][]     = 'needs_id';
 $new  = array( 'buildings.own_water', 'tank_logs.setup_id', 'stay_events.from_setup_id', 'stay_events.to_setup_id' );
-check( 'from 1.5 the gate waits for exactly the four new columns', $new === Store::missing_columns( $v15 ) && ! Store::schema_ready( $v15 ) );
-check( 'from 1.4: those, and what 1.5 added', array_merge( array( 'order_lines.needs_id', 'order_lines.label_name', 'stays.needs_id' ), $new ) === Store::missing_columns( $v14 ) && ! Store::schema_ready( $v14 ) );
-check( 'from 1.3: those, and what 1.4 added', array_merge( array( 'order_lines.size_slug', 'order_lines.size_label', 'order_lines.box_no', 'order_lines.box_pct', 'order_lines.share_key', 'order_lines.needs_id', 'order_lines.label_name', 'stays.size_slug', 'stays.size_label', 'stays.needs_id' ), $new ) === Store::missing_columns( $v13 ) && ! Store::schema_ready( $v13 ) );
+$f18  = array( 'orders.forum_url' ); // 1.8 (tests/forum-link-test.php): the orders' forum thread link, first in the gate's order.
+check( 'from 1.5 the gate waits for exactly the four new columns (and 1.8\'s forum link)', array_merge( $f18, $new ) === Store::missing_columns( $v15 ) && ! Store::schema_ready( $v15 ) );
+check( 'from 1.4: those, and what 1.5 added', array_merge( $f18, array( 'order_lines.needs_id', 'order_lines.label_name', 'stays.needs_id' ), $new ) === Store::missing_columns( $v14 ) && ! Store::schema_ready( $v14 ) );
+check( 'from 1.3: those, and what 1.4 added', array_merge( $f18, array( 'order_lines.size_slug', 'order_lines.size_label', 'order_lines.box_no', 'order_lines.box_pct', 'order_lines.share_key', 'order_lines.needs_id', 'order_lines.label_name', 'stays.size_slug', 'stays.size_label', 'stays.needs_id' ), $new ) === Store::missing_columns( $v13 ) && ! Store::schema_ready( $v13 ) );
 $v16                  = $v15;
+$v16['orders'][]      = 'forum_url';
 $v16['buildings'][]   = 'own_water';
 $v16['tank_logs'][]   = 'setup_id';
 $v16['stay_events'][] = 'from_setup_id';

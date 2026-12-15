@@ -105,11 +105,13 @@ class Store {
 	 * events' from_setup_id / to_setup_id. 1.7 lets a stay's check-in date
 	 * be empty (fish already here, added by hand, whose arrival nobody
 	 * knows — an explicit ALTER, as dbDelta never changes a column's NULL)
-	 * and adds the source 'existing' to the stays and their events.
+	 * and adds the source 'existing' to the stays and their events. 1.8
+	 * adds the orders' forum_url (the forum thread a custom order was made
+	 * in; staff only, NULL = none).
 	 *
 	 * @var string
 	 */
-	const DB_VERSION = '1.7';
+	const DB_VERSION = '1.8';
 
 	/**
 	 * The columns added after a table's first version. The version option
@@ -120,7 +122,7 @@ class Store {
 	 * @var array<string, string[]>
 	 */
 	const REQUIRED_COLUMNS = array(
-		'orders'      => array( 'sale_date' ),
+		'orders'      => array( 'sale_date', 'forum_url' ),
 		'order_lines' => array( 'size_slug', 'size_label', 'box_no', 'box_pct', 'share_key', 'needs_id', 'label_name' ),
 		'stays'       => array( 'size_slug', 'size_label', 'needs_id' ),
 		'buildings'   => array( 'own_water' ),
@@ -658,6 +660,7 @@ class Store {
 				schedule VARCHAR(40) NOT NULL DEFAULT '',
 				building_id BIGINT(20) UNSIGNED NULL,
 				notes TEXT NULL,
+				forum_url VARCHAR(255) NULL,
 				created_at DATETIME NOT NULL,
 				updated_at DATETIME NOT NULL,
 				PRIMARY KEY  (id),
@@ -5421,6 +5424,11 @@ class Store {
 			'notes'           => (string) ( $fields['notes'] ?? '' ),
 			'updated_at'      => $now,
 		);
+		// The forum thread link: written only when the save carries it (the order page does; the
+		// workbook import and older pages do not) and only once the 1.8 column is there.
+		if ( array_key_exists( 'forum_url', $fields ) && self::schema_current() ) {
+			$data['forum_url'] = self::forum_url_or_null( $fields['forum_url'] );
+		}
 
 		try {
 			$id = (int) ( $fields['id'] ?? 0 );
@@ -7307,6 +7315,18 @@ class Store {
 		);
 	}
 
+	/**
+	 * An order's forum thread link as stored: a web address
+	 * (Orders::forum_url_in()), else null.
+	 *
+	 * @param mixed $value Raw.
+	 * @return string|null
+	 */
+	public static function forum_url_or_null( $value ) {
+		$url = Orders::forum_url_in( $value );
+		return is_string( $url ) && '' !== $url ? $url : null;
+	}
+
 	public static function hydrate_order( array $row ) {
 		return array(
 			'id'              => (int) ( $row['id'] ?? 0 ),
@@ -7330,6 +7350,7 @@ class Store {
 			'building_number' => ! empty( $row['building_number'] ) ? (int) $row['building_number'] : null,
 			'building_name'   => (string) ( $row['building_name'] ?? '' ),
 			'notes'           => (string) ( $row['notes'] ?? '' ),
+			'forum_url'       => (string) self::forum_url_or_null( $row['forum_url'] ?? null ),
 			'line_count'      => (int) ( $row['line_count'] ?? 0 ),
 			'created_at'      => (string) ( $row['created_at'] ?? '' ),
 			'updated_at'      => (string) ( $row['updated_at'] ?? '' ),

@@ -184,6 +184,7 @@
 	$(function () {
 		var cfg = root.fhCleanRoomImport || {};
 		var admin = root.fhCleanRoomAdmin || {};
+		var adminWords = admin.i18n || {};
 		var t = cfg.i18n || {};
 
 		// Settings → Saved import layouts: Forget.
@@ -313,6 +314,16 @@
 		}
 
 		function failed(xhr) {
+			var stale = admin.helpers && typeof admin.helpers.staleReply === 'function' ? admin.helpers.staleReply(xhr) : '';
+			if (stale) {
+				// WordPress refused the request itself (an old page, or logged out): nothing was read or
+				// saved, everything typed is still on the page, and the page asks for a new key.
+				say(stale === 'login' ? (adminWords.staleLogin || 'You are logged out.') : (adminWords.staleNonce || 'This page is too old to save.'), true);
+				if (typeof admin.askNonces === 'function') {
+					admin.askNonces();
+				}
+				return;
+			}
 			var res = xhr && xhr.responseJSON ? xhr.responseJSON : null;
 			if (res && res.data && res.data.preview) {
 				take(res.data.preview);
@@ -514,9 +525,14 @@
 			return $cell;
 		}
 
+		/** A supplier's price as money: "$12.34" (Costing::dollars()). */
+		function money(value) {
+			return admin.helpers && typeof admin.helpers.dollars === 'function' ? admin.helpers.dollars(value) : num(value);
+		}
+
 		function numberCell(row, role, value) {
 			var bad = (row.flags || []).indexOf(role) !== -1;
-			var $cell = el('td', 'fh-cr-num' + (bad ? ' is-bad' : ''), bad ? '?' : num(value));
+			var $cell = el('td', 'fh-cr-num' + (bad ? ' is-bad' : ''), bad ? '?' : (role === 'price' ? money(value) : num(value)));
 			if (bad) {
 				$cell.attr('title', t.badNumber);
 			}
@@ -835,7 +851,7 @@
 						$tr.append(matchCell(row));
 						$tr.append(el('td', '', row.size.label || ''));
 						$tr.append(el('td', 'fh-cr-num', fmt(t.arrivedN, entry.arrived)));
-						$tr.append(el('td', 'fh-cr-sub', extrasText(row) + (row.price !== null ? ' · ' + fmt(t.priceN, row.price) : '')));
+						$tr.append(el('td', 'fh-cr-sub', extrasText(row) + (row.price !== null ? ' · ' + fmt(t.priceN, money(row.price)) : '')));
 						var $pair = el('td').append(pairSelect(row, a, entry.instead ? t.pairInsteadSet : t.pairNew));
 						if (entry.note) {
 							$pair.append(el('span', 'fh-cr-warn fh-cr-import__could', entry.note));
@@ -927,6 +943,9 @@
 			}
 			if (a.sum) {
 				$wrap.append(el('p', 'fh-cr-import__sum' + (a.sum_ok ? '' : ' fh-cr-warn'), a.sum));
+			}
+			if (a.total) {
+				$wrap.append(el('p', 'fh-cr-import__sum' + (a.total_ok ? '' : ' fh-cr-warn'), a.total));
 			}
 			return $wrap;
 		}
@@ -1073,6 +1092,13 @@
 			say(t.saving || '…');
 			var extra = payloadOf(state);
 			extra.grid = state.grid;
+			// A Ready to ship day typed and not saved goes with the lines (the page reloads after them):
+			// the server saves it by the card's own rules and says so.
+			var sale = root.document.getElementById('fh-cr-sale-date');
+			var saleNonce = $('#fh-cr-sale-form').find('[name="_wpnonce"]').val();
+			if (sale && saleNonce && String(sale.value || '') !== String(sale.defaultValue || '')) {
+				extra.sale = { date: String(sale.value || ''), nonce: String(saleNonce) };
+			}
 			send('confirm', extra, null)
 				.done(function (res) {
 					if (!res || !res.success) {
@@ -1080,6 +1106,9 @@
 						return;
 					}
 					say(res.data.message || '');
+					if (typeof admin.leaveOk === 'function') {
+						admin.leaveOk(); // Added: what was typed is saved with the lines — no "Leave this page?".
+					}
 					root.location.href = res.data.redirect || root.location.href;
 				})
 				.fail(failed)

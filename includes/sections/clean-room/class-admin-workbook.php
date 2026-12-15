@@ -1239,7 +1239,7 @@ class Admin_Workbook {
 	 *
 	 * @param object $store    Store or stand-in.
 	 * @param array  $order    The order (read again here).
-	 * @param array  $raw      different[] (line ids).
+	 * @param array  $raw      different[] (line ids); sale (a Ready to ship day typed and not saved: sale_with()).
 	 * @param string $today    Site date.
 	 * @param array  $settings Settings.
 	 * @param int    $actor_id Who.
@@ -1253,7 +1253,7 @@ class Admin_Workbook {
 		try {
 			$current   = $store->order( (int) $order['id'] );
 			$current   = $current ? $current : $order;
-			$looks     = Tie::looks_here( $current, Tie::families( $store->hand_stays( $today, $settings ) ), (array) $store->fish_product_names(), $today );
+			$looks     = Tie::looks_here( $current, Tie::families( $store->hand_stays( $today, $settings ), Clean_Room::timezone() ), (array) $store->fish_product_names(), $today );
 			$different = array_map( 'intval', isset( $raw['different'] ) && is_array( $raw['different'] ) ? $raw['different'] : array() );
 			$hold      = array_diff_key( $looks, array_flip( $different ) );
 			$outcome   = Orders::check_in( $store, $current, $today, $settings, array( 'actor_id' => (int) $actor_id ), Costing::DEFAULT_PER_BOX, array( 'skip_line_ids' => array_keys( $hold ) ) );
@@ -1262,7 +1262,7 @@ class Admin_Workbook {
 			if ( $held ) {
 				$message .= ' ' . Tie::held_text( $held, $current );
 			}
-			return array(
+			$result = array(
 				'message' => $message,
 				'created' => count( $outcome['created'] ),
 				'skipped' => (int) $outcome['skipped'],
@@ -1274,6 +1274,12 @@ class Admin_Workbook {
 				$store->unlock( Tie::LOCK );
 			}
 		}
+		// A Ready to ship day typed and not saved goes with the check-in, whose reload would drop it (0.46.35).
+		$sale = self::sale_with( $store, (int) $order['id'], $raw['sale'] ?? null, $today );
+		if ( '' !== $sale ) {
+			$result['message'] .= ' ' . $sale;
+		}
+		return $result;
 	}
 
 	/**
@@ -1375,7 +1381,7 @@ class Admin_Workbook {
 		}
 
 		$products = (array) $store->fish_product_names();
-		$families = Tie::families( $store->hand_stays( $today, $settings ) );
+		$families = Tie::families( $store->hand_stays( $today, $settings ), Clean_Room::timezone() );
 		$panel    = Tie::panel( $order, $families, $products, $today );
 
 		// The lines tied already: their groups and the entries that hold the Undo.
@@ -1655,6 +1661,14 @@ class Admin_Workbook {
 			return array( 'error' => self::lines_unread_text() );
 		}
 		$header = Orders::normalize_order( array_merge( $raw, array( 'id' => $id ) ) );
+		if ( isset( $header['forum_url_long'] ) ) {
+			/* translators: 1: how long the link typed is, 2: the longest an order keeps */
+			return array( 'error' => sprintf( __( 'The forum thread link is %1$d characters long; an order keeps at most %2$d. Use the thread\'s shorter address (without the parts after "?"). Nothing was saved.', 'fishotel-misc-plugin' ), (int) $header['forum_url_long'], Orders::MAX_FORUM_URL ) );
+		}
+		if ( isset( $header['forum_url_bad'] ) ) {
+			/* translators: %s: what was typed */
+			return array( 'error' => sprintf( __( 'The forum thread link must be one whole web address that starts with https:// (copy it from the address bar while the thread is open). "%s" is not one. Nothing was saved.', 'fishotel-misc-plugin' ), $header['forum_url_bad'] ) );
+		}
 		if ( '' === $header['ref'] ) {
 			$year          = Stats::order_year( $header );
 			$header['ref'] = Orders::next_ref( $store->order_refs(), $year ? $year : (int) substr( (string) $today, 0, 4 ) );
@@ -1671,18 +1685,19 @@ class Admin_Workbook {
 			}
 		}
 
-		$raw_lines = isset( $raw['lines'] ) && is_array( $raw['lines'] ) ? $raw['lines'] : array();
-		$mistakes  = Orders::line_errors( $raw_lines );
-		if ( $mistakes ) {
-			return array( 'error' => implode( ' ', $mistakes ) . ' ' . __( 'Nothing was saved.', 'fishotel-misc-plugin' ) );
-		}
-
 		// The lines as stored before this save: a stale size stays selectable on its
-		// own line, and a line the save removes gives its remembered share back.
+		// own line, a line the save removes gives its remembered share back, and a Cost
+		// box that still shows the stored price keeps it to its last digit.
 		$before  = array();
 		$current = $id > 0 ? $store->order( $id ) : null;
 		foreach ( (array) ( $current['lines'] ?? array() ) as $line ) {
 			$before[ (int) $line['id'] ] = $line;
+		}
+
+		$raw_lines = isset( $raw['lines'] ) && is_array( $raw['lines'] ) ? Orders::typed_costs( $raw['lines'], $before ) : array();
+		$mistakes  = Orders::line_errors( $raw_lines );
+		if ( $mistakes ) {
+			return array( 'error' => implode( ' ', $mistakes ) . ' ' . __( 'Nothing was saved.', 'fishotel-misc-plugin' ) );
 		}
 
 		// The splits planned in the Tank cells: a plan that cannot work refuses the save like a
@@ -1842,6 +1857,7 @@ class Admin_Workbook {
 			'status'   => (string) $order['status'],
 			'line_ids'    => array_values( array_map( 'intval', array_column( $order['lines'], 'id' ) ) ),
 			'seen'        => $tokens,
+			'costs'       => array_values( array_map( array( Costing::class, 'dollars' ), array_column( $order['lines'], 'unit_price' ) ) ), // The Cost boxes as saved: "$12.30".
 			'figures'     => self::figures( $order ),
 			'can_checkin' => self::can_check_in( $order ),
 			'shares'      => self::shares_for( $store, $order ),
@@ -2082,6 +2098,41 @@ class Admin_Workbook {
 			}
 		}
 		return array_values( array_unique( $out ) );
+	}
+
+	/**
+	 * A Ready to ship day typed on the order page and not saved, sent
+	 * with a request that reloads the page — Add lines, Check in — so
+	 * the reload does not drop it (0.46.35): saved by the card's own
+	 * rules (sale_date_request(): its nonce, its checks, its Health log
+	 * line). '' when no day was sent; else the sentence that says it was
+	 * saved, or why not.
+	 *
+	 * @param object $store    Store or stand-in.
+	 * @param int    $order_id The order.
+	 * @param mixed  $sale     What the page sent: date (Y-m-d, '' = clear), nonce (the card's).
+	 * @param string $today    Site date.
+	 * @return string
+	 */
+	public static function sale_with( $store, $order_id, $sale, $today ) {
+		if ( ! is_array( $sale ) || (int) $order_id <= 0 ) {
+			return '';
+		}
+		$day  = isset( $sale['date'] ) && is_string( $sale['date'] ) ? $sale['date'] : '';
+		$said = self::sale_date_request(
+			$store,
+			array(
+				'order_id'  => (int) $order_id,
+				'_wpnonce'  => isset( $sale['nonce'] ) && is_string( $sale['nonce'] ) ? $sale['nonce'] : '',
+				'op'        => '' === trim( $day ) ? 'clear' : 'save',
+				'sale_date' => $day,
+			),
+			$today
+		);
+		return $said['ok']
+			? __( 'Ready to ship:', 'fishotel-misc-plugin' ) . ' ' . $said['message']
+			/* translators: %s: why */
+			: sprintf( __( 'The Ready to ship day you typed was not saved: %s', 'fishotel-misc-plugin' ), $said['message'] );
 	}
 
 	/**
@@ -2379,16 +2430,17 @@ class Admin_Workbook {
 	 * The orders workbook: an "Orders" sheet (one row per order with its
 	 * figures) and a "Lines" sheet (one row per line; its size label, box
 	 * number and percent of a box, then needs_id — the fish still has to
-	 * be identified — and label_name — what the supplier's label called a
-	 * corrected fish — are the last columns, added after the older ones) —
-	 * pure.
+	 * be identified —, label_name — what the supplier's label called a
+	 * corrected fish — and forum_link — the order's forum thread, also last
+	 * on the Orders sheet — are the last columns, added after the older
+	 * ones) — pure.
 	 *
 	 * @param array[] $orders Resolved orders.
 	 * @return array{Orders: array[], Lines: array[]}
 	 */
 	public static function orders_sheets( array $orders ) {
-		$head  = array( 'id', 'ref', 'supplier', 'origin', 'order_date', 'received_date', 'sale_date', 'status', 'cost_mode', 'boxes', 'tariffs', 'domestic_flight', 'import_fees', 'credit', 'markup', 'worth_threshold', 'schedule', 'building', 'lines', 'ordered', 'received', 'survived', 'doa', 'fill_rate', 'survival_rate', 'doa_rate', 'fee_rate', 'total', 'grand_total', 'revenue', 'up_down', 'ratio', 'doa_cost_sheet', 'doa_cost_per_fish', 'notes' );
-		$lhead = array( 'order_ref', 'line_id', 'species', 'sci_name', 'species_id', 'group', 'ordered', 'received', 'per_box', 'bags', 'units', 'unit_price', 'landed_total', 'landed_per_fish', 'suggested_price', 'worth', 'profit', 'margin', 'worth_it', 'survived', 'doa', 'revenue', 'doa_cost', 'live', 'sold', 'stay_id', 'tank', 'notes', 'size', 'box_no', 'box_pct', 'needs_id', 'label_name' );
+		$head  = array( 'id', 'ref', 'supplier', 'origin', 'order_date', 'received_date', 'sale_date', 'status', 'cost_mode', 'boxes', 'tariffs', 'domestic_flight', 'import_fees', 'credit', 'markup', 'worth_threshold', 'schedule', 'building', 'lines', 'ordered', 'received', 'survived', 'doa', 'fill_rate', 'survival_rate', 'doa_rate', 'fee_rate', 'total', 'grand_total', 'revenue', 'up_down', 'ratio', 'doa_cost_sheet', 'doa_cost_per_fish', 'notes', 'forum_link' );
+		$lhead = array( 'order_ref', 'line_id', 'species', 'sci_name', 'species_id', 'group', 'ordered', 'received', 'per_box', 'bags', 'units', 'unit_price', 'landed_total', 'landed_per_fish', 'suggested_price', 'worth', 'profit', 'margin', 'worth_it', 'survived', 'doa', 'revenue', 'doa_cost', 'live', 'sold', 'stay_id', 'tank', 'notes', 'size', 'box_no', 'box_pct', 'needs_id', 'label_name', 'forum_link' );
 		$rows  = array( $head );
 		$lines = array( $lhead );
 
@@ -2430,6 +2482,7 @@ class Admin_Workbook {
 				(float) ( $c['doa_cost_sheet'] ?? 0 ),
 				(float) ( $c['doa_cost_per_fish'] ?? 0 ),
 				(string) $order['notes'],
+				'' !== (string) ( $order['forum_url'] ?? '' ) ? (string) $order['forum_url'] : null, // 0.46.35, appended last: the forum thread (staff only).
 			);
 			foreach ( (array) ( $order['lines'] ?? array() ) as $line ) {
 				$lines[] = array(
@@ -2466,6 +2519,7 @@ class Admin_Workbook {
 					self::rate( $line['box_pct'] ?? null ),
 					! empty( $line['needs_id'] ),
 					isset( $line['label_name'] ) ? $line['label_name'] : null,
+					'' !== (string) ( $order['forum_url'] ?? '' ) ? (string) $order['forum_url'] : null, // The order's forum thread, so the lines CSV carries it too.
 				);
 			}
 		}

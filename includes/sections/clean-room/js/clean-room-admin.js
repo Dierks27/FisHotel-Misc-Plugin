@@ -991,7 +991,267 @@
 		return String(d.message || fallback || '');
 	}
 
+	/**
+	 * A supplier's price as money (pure; Costing::dollars()): "$12.34",
+	 * "$1,234.50" — a dollar sign and two decimals, to the nearest cent.
+	 * '' for no number.
+	 *
+	 * @param {*} value A price (number or text).
+	 * @return {string}
+	 */
+	function dollars(value) {
+		if (value === null || typeof value === 'undefined' || value === '' || typeof value === 'boolean') {
+			return '';
+		}
+		var n = Number(value);
+		if (!isFinite(n)) {
+			return '';
+		}
+		var cents = Math.round(Math.abs(n) * 100 + 1e-7);
+		var whole = String(Math.floor(cents / 100)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+		var frac = String(cents % 100);
+		return (n < 0 && cents > 0 ? '-' : '') + '$' + whole + '.' + (frac.length < 2 ? '0' + frac : frac);
+	}
+
+	/**
+	 * A price typed in the Cost box (pure; Costing::cost_in()): a dollar
+	 * sign, spaces and thousands commas are fine; a decimal comma, a
+	 * minus or letters are no amount.
+	 *
+	 * @param {*} text What the box holds.
+	 * @return {{state: string, value: (number|null)}} state: blank | ok | bad.
+	 */
+	function costIn(text) {
+		var plain = String(text === null || typeof text === 'undefined' ? '' : text).replace(/\s+/g, '');
+		if (plain === '') {
+			return { state: 'blank', value: null };
+		}
+		if (plain.charAt(0) === '$') {
+			plain = plain.substring(1);
+		}
+		if (/^\d{1,3}(,\d{3})+(\.\d*)?$/.test(plain)) {
+			plain = plain.replace(/,/g, '');
+		}
+		if (!/^(\d+(\.\d*)?|\.\d+)$/.test(plain) || Number(plain) > 999999.99) {
+			return { state: 'bad', value: null };
+		}
+		return { state: 'ok', value: Number(plain) };
+	}
+
+	/**
+	 * A forum thread link as typed (pure; Orders::forum_url_in()): '' for
+	 * an empty box, the one whole web address (http:// or https://, a host
+	 * with a dot, or localhost; no space; at most 255 characters), else
+	 * false.
+	 *
+	 * @param {*} text What the box holds.
+	 * @return {string|boolean}
+	 */
+	function forumUrlIn(text) {
+		var url = String(text === null || typeof text === 'undefined' ? '' : text).replace(/^\s+|\s+$/g, '');
+		if (url === '') {
+			return '';
+		}
+		if (url.length > 255 || !/^https?:\/\/([a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+|localhost)(?::\d{1,5})?(?:[\/?#][^\s<>"]*)?$/i.test(url)) {
+			return false;
+		}
+		return url;
+	}
+
+	/**
+	 * The ONE web address in an order's notes and the notes without it
+	 * (pure; Orders::notes_address(), fixtures/forum-addresses.json).
+	 *
+	 * @param {string} notes The notes.
+	 * @return {{address: string, rest: string}}
+	 */
+	function notesAddress(notes) {
+		var text = String(notes === null || typeof notes === 'undefined' ? '' : notes);
+		var none = { address: '', rest: text };
+		var found = [];
+		var re = /https?:\/\/[^\s<>"]+/gi;
+		var m;
+		while ((m = re.exec(text)) !== null) {
+			found.push({ text: m[0], at: m.index });
+		}
+		if (found.length !== 1) {
+			return none;
+		}
+		var address = found[0].text.replace(/[.,;:!?)\]}']+$/, '');
+		if (address === '' || forumUrlIn(address) === false) {
+			return none;
+		}
+		var before = text.substring(0, found[0].at);
+		var after = text.substring(found[0].at + address.length);
+		var start = before.lastIndexOf('\n') + 1;
+		var end = after.indexOf('\n');
+		var line = before.substring(start) + (end === -1 ? after : after.substring(0, end));
+		var rest;
+		if (line.replace(/\s+/g, '') === '') {
+			rest = end === -1 ? before.substring(0, Math.max(0, start - 1)) : before.substring(0, start) + after.substring(end + 1);
+		} else {
+			rest = before + after;
+		}
+		rest = rest.replace(/\(\s*\)|\[\s*\]/g, '')
+			.replace(/[ \t]+([.,;:!?])/g, '$1')
+			.replace(/[ \t]{2,}/g, ' ')
+			.replace(/[ \t]+$/gm, '')
+			.replace(/^[ \t]+/gm, '')
+			.replace(/^\s+|\s+$/g, '');
+		return { address: address, rest: rest };
+	}
+
+	/**
+	 * Take the nonces the heartbeat brought (pure; Admin::refresh_nonces()):
+	 * only non-empty strings replace the page's own; says whether any did.
+	 * saleNonce is the order page's Ready to ship card's.
+	 *
+	 * @param {Object} conf  The page's settings (fhCleanRoomAdmin).
+	 * @param {Object} fresh {nonce, settingsNonce, saleNonce} or nothing.
+	 * @return {boolean}
+	 */
+	function takeNonces(conf, fresh) {
+		var took = false;
+		if (!conf || !fresh || typeof fresh !== 'object') {
+			return false;
+		}
+		['nonce', 'settingsNonce', 'saleNonce'].forEach(function (k) {
+			if (typeof fresh[k] === 'string' && fresh[k] !== '') {
+				conf[k] = fresh[k];
+				took = true;
+			}
+		});
+		return took;
+	}
+
+	/**
+	 * Whether a reply is WordPress refusing the request itself (pure):
+	 * admin-ajax answers "-1" when the page's security key (nonce) is too
+	 * old, and "0" when nobody is logged in any more. The page then says
+	 * so in plain words and keeps what was typed.
+	 *
+	 * @param {*} reply A reply body, a jqXHR, or {responseJSON}.
+	 * @return {string} 'nonce' | 'login' | ''.
+	 */
+	function staleReply(reply) {
+		var text = null;
+		if (reply === 0 || reply === -1 || reply === '0' || reply === '-1') {
+			text = String(reply);
+		} else if (reply && typeof reply === 'object') {
+			if (Object.prototype.hasOwnProperty.call(reply, 'responseJSON') && (reply.responseJSON === 0 || reply.responseJSON === -1)) {
+				text = String(reply.responseJSON);
+			} else if (typeof reply.responseText === 'string') {
+				text = reply.responseText.replace(/^\s+|\s+$/g, '');
+			}
+		}
+		if (text === '-1') {
+			return 'nonce';
+		}
+		if (text === '0') {
+			return 'login';
+		}
+		return '';
+	}
+
+	/**
+	 * What a form holds, as one text (pure): every named field and its
+	 * value, in order. Two snapshots that differ mean something was typed.
+	 *
+	 * @param {Object[]} fields serializeArray(): {name, value}.
+	 * @return {string}
+	 */
+	function formSnapshot(fields) {
+		return JSON.stringify((fields || []).map(function (f) {
+			var value = f ? f.value : '';
+			return [String(f ? f.name : ''), value === null || typeof value === 'undefined' ? '' : String(value)];
+		}));
+	}
+
+	/**
+	 * Whether leaving the order page would lose typing (pure): the top
+	 * card and the lines differ from what was loaded or last saved, or the
+	 * Ready to ship day does — unless the page is going away because a
+	 * Save, Add lines or Check in succeeded (leaving), and the Ready to
+	 * ship day not while its own Save is posting it.
+	 *
+	 * @param {Object} s {saved, now, saleSaved, saleNow, leaving, saleSubmitting}.
+	 * @return {boolean}
+	 */
+	function unsaved(s) {
+		s = s || {};
+		if (s.leaving) {
+			return false;
+		}
+		if (s.saved !== s.now) {
+			return true;
+		}
+		return !s.saleSubmitting && String(s.saleSaved || '') !== String(s.saleNow || '');
+	}
+
+	/**
+	 * The browser's own "Leave this page?" (pure but for the event): asks
+	 * — preventDefault() and an empty returnValue — only when unsaved()
+	 * says something typed would be lost; else lets the page go.
+	 *
+	 * @param {Object} e The beforeunload event (jQuery's or the browser's).
+	 * @param {Object} s unsaved()'s state.
+	 * @return {string|undefined} '' when it asks.
+	 */
+	function beforeLeave(e, s) {
+		if (!unsaved(s)) {
+			return undefined;
+		}
+		if (e && typeof e.preventDefault === 'function') {
+			e.preventDefault();
+		}
+		if (e && e.originalEvent) {
+			e.originalEvent.returnValue = '';
+		}
+		return '';
+	}
+
+	/**
+	 * What counts as saved once a Save's answer has come (pure): the page
+	 * as the answer left it — unless something was typed while the Save
+	 * was waiting (the page then differs from what was posted). That
+	 * typing was not saved, so nothing counts as saved ('' is no
+	 * snapshot) and leaving asks.
+	 *
+	 * @param {string} posted    formSnapshot() of what the Save posted.
+	 * @param {string} atReply   formSnapshot() when the answer came.
+	 * @param {string} afterFill formSnapshot() once the answer was filled in.
+	 * @return {string}
+	 */
+	function savedAfterReply(posted, atReply, afterFill) {
+		return posted === atReply ? afterFill : '';
+	}
+
+	/**
+	 * A Cost box once a Save's answer has come (pure): the price as saved
+	 * ("$12.30" for a typed 12.3) — unless the box was typed over while
+	 * the Save was waiting: then what is in it now stays.
+	 *
+	 * @param {string} now    What the box holds now.
+	 * @param {string} posted What the box held when the Save posted.
+	 * @param {*}      saved  The answer's text for it ('$12.30'), or nothing.
+	 * @return {string}
+	 */
+	function costAfterReply(now, posted, saved) {
+		return typeof saved === 'string' && String(now) === String(posted) ? saved : String(now);
+	}
+
 	var api = {
+		takeNonces: takeNonces,
+		beforeLeave: beforeLeave,
+		savedAfterReply: savedAfterReply,
+		costAfterReply: costAfterReply,
+		staleReply: staleReply,
+		formSnapshot: formSnapshot,
+		unsaved: unsaved,
+		forumUrlIn: forumUrlIn,
+		notesAddress: notesAddress,
+		dollars: dollars,
+		costIn: costIn,
 		tieSameFish: tieSameFish,
 		tieDoubles: tieDoubles,
 		guardGoText: guardGoText,
@@ -1047,6 +1307,40 @@
 	var cfg = root.fhCleanRoomAdmin || {};
 	var i18n = cfg.i18n || {};
 
+	// A page left open a long time keeps working (0.46.35): every heartbeat asks for this page's
+	// nonces (Admin::refresh_nonces()), and WordPress hands them over once the page's own are old —
+	// the way wp-admin refreshes the post screen's —, so Save, Read it and Add lines go on without a
+	// reload (a reload would empty what is typed). While logged out the heartbeat runs fast, so the
+	// new ones come seconds after logging in again in WordPress's own box.
+	$(document).on('heartbeat-send.fhCleanRoom', function (e, data) {
+		if (data && typeof data === 'object') {
+			data.fishotel_cleanroom_nonces = 1;
+			// An order page with a Ready to ship card: its own nonce (per order) comes too.
+			var saleOrder = parseInt($('#fh-cr-sale-form').find('[name="order_id"]').val(), 10);
+			if (saleOrder > 0) {
+				data.fishotel_cleanroom_nonces_order = saleOrder;
+			}
+		}
+	}).on('heartbeat-tick.fhCleanRoom', function (e, data) {
+		data = data || {};
+		if (takeNonces(cfg, data.fishotel_cleanroom_nonces) && cfg.saleNonce) {
+			// The card's Save, and the day Add lines and Check in send, read the nonce from its form.
+			$('#fh-cr-sale-form').find('[name="_wpnonce"]').val(cfg.saleNonce);
+		}
+		if (data['wp-auth-check'] === false && root.wp && root.wp.heartbeat) {
+			root.wp.heartbeat.interval('fast', 30);
+		}
+	});
+
+	/** Ask the heartbeat at once (new nonces; WordPress's log-in box when logged out). */
+	function askNonces() {
+		if (root.wp && root.wp.heartbeat && typeof root.wp.heartbeat.connectNow === 'function') {
+			root.wp.heartbeat.interval('fast', 30);
+			root.wp.heartbeat.connectNow();
+		}
+	}
+	cfg.askNonces = askNonces;
+
 	// "suggested <date>" beside a sale-date picker (the order page, the
 	// product page): fills that picker — nothing is saved until Save /
 	// Update, and the suggestion is never stored by itself.
@@ -1100,6 +1394,13 @@
 	}
 
 	function fail(res) {
+		var stale = staleReply(res);
+		if (stale) {
+			// WordPress refused the request itself: nothing was saved, and nothing typed is lost.
+			notice('fishotel-misc-notice--error', stale === 'login' ? (i18n.staleLogin || 'You are logged out.') : (i18n.staleNonce || 'This page is too old to save.'));
+			askNonces();
+			return;
+		}
 		var msg = (res && res.data && res.data.message) || (res && res.responseJSON && res.responseJSON.data && res.responseJSON.data.message) || (i18n.error || 'Something went wrong.');
 		notice('fishotel-misc-notice--error', msg);
 	}
@@ -1935,6 +2236,39 @@
 			$order.on('input change', 'input[name$="[box_pct]"], input[name$="[box_no]"], input[name$="[qty_ordered]"], input[name$="[qty_received]"], select[name$="[size_slug]"], .fh-cr-species, [name="boxes"], [name="status"]', refreshBoxes);
 			$order.on('change', '[name="supplier"], [name="origin"]', loadShares);
 
+			// "Move this address to the forum thread link": the one address in the Notes goes into the
+			// link's box, the other words stay. Nothing is saved until Save.
+			$order.on('click', '.fh-cr-forum-move', function () {
+				var $notes = $order.find('[name="notes"]');
+				var $link = $order.find('[name="forum_url"]');
+				var $said = $(this).siblings('.fh-cr-forum__said');
+				var moved = notesAddress($notes.val());
+				if (!moved.address) {
+					$said.text(i18n.forumNone || 'The Notes do not hold exactly one web address any more.');
+					return;
+				}
+				if ($.trim($link.val()) !== '') {
+					$said.text(i18n.forumFilled || 'The forum thread link is filled in already: empty it first.');
+					return;
+				}
+				$link.val(moved.address).trigger('input');
+				$notes.val(moved.rest).trigger('input');
+				$(this).prop('disabled', true);
+				$said.text(i18n.forumMoved || 'Moved. Press Save to keep it.');
+			});
+
+			// The Cost box reads as money: "12.3" becomes "$12.30" when the box is left. A text that is no
+			// amount stays as typed (the Save names it); nothing is saved until Save.
+			$order.on('blur', '.fh-cr-input--cost', function () {
+				var read = costIn(this.value);
+				if (read.state === 'ok') {
+					var shown = dollars(read.value);
+					if (shown !== this.value) {
+						this.value = shown;
+					}
+				}
+			});
+
 			// A tap on "suggested N%" fills the percent; nothing is saved until Save.
 			$order.on('click', '.fh-cr-suggest-pct', function () {
 				$(this).closest('tr').find('input[name$="[box_pct]"]').val($(this).attr('data-pct')).trigger('input');
@@ -1949,13 +2283,18 @@
 				});
 			}
 
-			function fillFigures(fig, ids, seen) {
+			function fillFigures(fig, ids, seen, costs) {
 				if (!fig) {
 					return;
 				}
 				$lines.find('tr.fh-cr-line').each(function (i) {
 					var f = (fig.lines || [])[i];
 					var $row = $(this);
+					if (costs) {
+						// The price as saved ("$12.30") — never over a price typed while the Save was waiting.
+						var $cost = $row.find('.fh-cr-input--cost');
+						$cost.val(costAfterReply($cost.val(), $cost.data('fhPosted'), costs[i]));
+					}
 					if (ids && ids[i]) {
 						$row.find('input[name$="[id]"]').val(ids[i]).end().attr('data-line', ids[i]);
 					}
@@ -1986,6 +2325,36 @@
 				$order.find('[data-rule="worth_rule"]').attr('title', (fig.order && fig.order.worth_rule) || '');
 			}
 
+			/*
+			 * Typing is never lost quietly (0.46.35): what the order form and the Ready to ship day held
+			 * when the page was drawn (or last saved) is kept; leaving or reloading the page with
+			 * something else typed asks the browser's own "Leave this page?" first — never after a
+			 * successful Save, Add lines or Check in, and not for the Ready to ship card's own Save.
+			 */
+			var $saleDate = $('#fh-cr-sale-date');
+			var watch = { saved: '', saleSaved: '', leaving: false, saleSubmitting: false };
+			function snapNow() {
+				return formSnapshot($order.serializeArray());
+			}
+			function markSaved() {
+				watch.saved = snapNow();
+			}
+			root.setTimeout(function () {
+				// After the page's own scripts filled what they fill on load.
+				markSaved();
+				watch.saleSaved = $saleDate.length ? String($saleDate.val() || '') : '';
+			}, 0);
+			cfg.leaveOk = function () {
+				watch.leaving = true;
+			};
+			$('#fh-cr-sale-form').on('submit', function () {
+				watch.saleSubmitting = true;
+			});
+			function leaveState() {
+				return { saved: watch.saved, now: snapNow(), saleSaved: watch.saleSaved, saleNow: $saleDate.length ? $saleDate.val() : '', leaving: watch.leaving, saleSubmitting: watch.saleSubmitting };
+			}
+			$(root).on('beforeunload.fhCleanRoom', function (e) { return beforeLeave(e, leaveState()); });
+
 			/**
 			 * Save the order; done(data) runs after a successful save of an
 			 * existing order (a new one redirects), failed() after a refused
@@ -2001,6 +2370,11 @@
 				});
 				renumberLines();
 				var data = $order.serializeArray();
+				// What this Save posts: typing that comes while it waits is not in it, and stays unsaved.
+				var posted = formSnapshot(data);
+				$lines.find('.fh-cr-input--cost').each(function () {
+					$(this).data('fhPosted', this.value);
+				});
 				data.push({ name: 'action', value: 'fishotel_cleanroom_order' });
 				data.push({ name: 'nonce', value: cfg.nonce });
 				data.push({ name: 'op', value: 'save' });
@@ -2018,10 +2392,15 @@
 						}
 						var d = res.data || {};
 						if (d.redirect) {
+							watch.leaving = true; // Saved: the new order opens.
 							root.location.href = d.redirect;
 							return;
 						}
-						fillFigures(d.figures, d.line_ids, d.seen);
+						var atReply = snapNow();
+						fillFigures(d.figures, d.line_ids, d.seen, d.costs);
+						// What is on the page now is saved (the Ready to ship day has its own Save) — unless
+						// something was typed while the Save was waiting: that is not saved, and leaving asks.
+						watch.saved = savedAfterReply(posted, atReply, snapNow());
 						if (Array.isArray(d.shares)) {
 							boxShares = d.shares; // What this save taught: the chips of the lines still without a percent follow.
 						}
@@ -2133,6 +2512,15 @@
 				}
 				doCheckin($(this), []);
 			});
+			/** A Ready to ship day typed and not saved: {date, nonce} (the card's own nonce), else null. */
+			function saleTyped() {
+				var sale = root.document.getElementById('fh-cr-sale-date');
+				var saleNonce = $('#fh-cr-sale-form').find('[name="_wpnonce"]').val();
+				if (sale && saleNonce && String(sale.value || '') !== String(sale.defaultValue || '')) {
+					return { date: String(sale.value || ''), nonce: String(saleNonce) };
+				}
+				return null;
+			}
 			function doCheckin($button, different) {
 				var received = String($order.find('[name="received_date"]').val() || '');
 				var words = $.extend({}, i18n);
@@ -2145,7 +2533,12 @@
 				var $btn = $button.prop('disabled', true);
 				saveOrder(function () {
 					$btn.prop('disabled', true); // The save reply re-enabled it; one check-in at a time.
-					$.post(ajaxUrl(), { action: 'fishotel_cleanroom_order', nonce: cfg.nonce, op: 'checkin', order_id: $order.data('order'), different: different })
+					var post = { action: 'fishotel_cleanroom_order', nonce: cfg.nonce, op: 'checkin', order_id: $order.data('order'), different: different };
+					var day = saleTyped();
+					if (day) {
+						post.sale = day; // A Ready to ship day typed and not saved goes with it: the reload would drop it.
+					}
+					$.post(ajaxUrl(), post)
 						.done(function (res) {
 							if (!res || !res.success) {
 								fail(res);
@@ -2156,6 +2549,7 @@
 							if (said) {
 								root.alert(said);
 							}
+							watch.leaving = true; // Checked in: the page shows the groups now.
 							root.location.reload();
 						})
 						.fail(function (res) {
@@ -2358,6 +2752,7 @@
 							fail(res);
 							return;
 						}
+						watch.leaving = true; // Deleted, as confirmed: nothing on the page is kept.
 						root.location.href = res.data.redirect;
 					})
 					.fail(fail);

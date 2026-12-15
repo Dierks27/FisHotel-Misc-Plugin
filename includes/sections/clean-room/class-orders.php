@@ -57,6 +57,13 @@ class Orders {
 	const MAX_MONEY = 999999.99;
 
 	/**
+	 * The longest forum thread link an order keeps (its column).
+	 *
+	 * @var int
+	 */
+	const MAX_FORUM_URL = 255;
+
+	/**
 	 * The note on the loss event a check-in writes for the DOA count (the
 	 * Front Desk's own DOA reason).
 	 *
@@ -95,7 +102,7 @@ class Orders {
 		$boxes  = isset( $raw['boxes'] ) && is_scalar( $raw['boxes'] ) && '' !== trim( (string) $raw['boxes'] ) && is_numeric( $raw['boxes'] ) ? (int) $raw['boxes'] : null;
 		$markup = $money( 'markup', Costing::DEFAULT_MARKUP );
 
-		return array(
+		$header = array(
 			'id'              => isset( $raw['id'] ) && is_scalar( $raw['id'] ) ? max( 0, (int) $raw['id'] ) : 0,
 			'ref'             => $text( 'ref', 40 ),
 			'supplier'        => $text( 'supplier', 80 ),
@@ -114,6 +121,95 @@ class Orders {
 			'schedule'        => $text( 'schedule', 40 ),
 			'building_id'     => isset( $raw['building_id'] ) && is_scalar( $raw['building_id'] ) && (int) $raw['building_id'] > 0 ? (int) $raw['building_id'] : null,
 			'notes'           => isset( $raw['notes'] ) && is_scalar( $raw['notes'] ) ? (string) substr( trim( (string) $raw['notes'] ), 0, 4000 ) : '',
+		);
+		// The forum thread link only when the form has the box (an older page, the workbook import
+		// and the import of lines from another form leave the stored link alone). A text that is no
+		// web address is kept in forum_url_bad for the save to refuse — never stored, never dropped silently.
+		if ( array_key_exists( 'forum_url', $raw ) ) {
+			$url                 = self::forum_url_in( $raw['forum_url'] );
+			$header['forum_url'] = is_string( $url ) ? $url : '';
+			if ( false === $url ) {
+				$typed                   = trim( (string) ( is_scalar( $raw['forum_url'] ) ? $raw['forum_url'] : '' ) );
+				$header['forum_url_bad'] = substr( $typed, 0, 80 );
+				if ( strlen( $typed ) > self::MAX_FORUM_URL ) {
+					$header['forum_url_long'] = strlen( $typed ); // Said as such: the box no longer cuts a long one quietly.
+				}
+			}
+		}
+		return $header;
+	}
+
+	/**
+	 * A forum thread link as typed (pure): '' for an empty box; the ONE
+	 * whole web address — http:// or https://, a host with a dot in it
+	 * (or localhost), no space, at most MAX_FORUM_URL characters — trimmed;
+	 * else false (refused: words, two addresses, "forum.example/…" without
+	 * its https://, a javascript: or mailto: link).
+	 *
+	 * @param mixed $text What the box holds.
+	 * @return string|false
+	 */
+	public static function forum_url_in( $text ) {
+		if ( null === $text || is_bool( $text ) || ! is_scalar( $text ) ) {
+			return '';
+		}
+		$url = trim( (string) $text );
+		if ( '' === $url ) {
+			return '';
+		}
+		if ( strlen( $url ) > self::MAX_FORUM_URL || 1 !== preg_match( '#^https?://([a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+|localhost)(?::\d{1,5})?(?:[/?\#][^\s<>"]*)?$#i', $url ) ) {
+			return false;
+		}
+		return $url;
+	}
+
+	/**
+	 * The ONE web address in an order's notes (pure), with the notes
+	 * without it — what "Move this address to the forum thread link"
+	 * offers. '' when the notes hold no address or more than one. A full
+	 * stop, comma or closing bracket right after the address belongs to
+	 * the sentence, not to the address. The other words stay as typed; the
+	 * line the address stood on alone goes, and so do the spaces and the
+	 * empty brackets it leaves.
+	 * The page's notesAddress() does the same (fixtures/forum-addresses.json).
+	 *
+	 * @param string $notes The notes.
+	 * @return array{address: string, rest: string}
+	 */
+	public static function notes_address( $notes ) {
+		$notes = (string) $notes;
+		$none  = array(
+			'address' => '',
+			'rest'    => $notes,
+		);
+		if ( ! preg_match_all( '#https?://[^\s<>"]+#i', $notes, $found, PREG_OFFSET_CAPTURE ) || 1 !== count( $found[0] ) ) {
+			return $none;
+		}
+		$address = (string) $found[0][0][0];
+		$at      = (int) $found[0][0][1];
+		$trimmed = rtrim( $address, '.,;:!?)]}\'' );
+		if ( false === self::forum_url_in( $trimmed ) || '' === $trimmed ) {
+			return $none;
+		}
+		$before = substr( $notes, 0, $at );
+		$after  = (string) substr( $notes, $at + strlen( $trimmed ) );
+		$start  = false === strrpos( $before, "\n" ) ? 0 : strrpos( $before, "\n" ) + 1;
+		$end    = strpos( $after, "\n" );
+		$line   = substr( $before, $start ) . ( false === $end ? $after : substr( $after, 0, $end ) );
+		if ( '' === trim( $line ) ) {
+			// The address was a line of its own: the line goes, with its line break.
+			$rest = false === $end ? substr( $before, 0, max( 0, $start - 1 ) ) : substr( $before, 0, $start ) . substr( $after, $end + 1 );
+		} else {
+			$rest = $before . $after;
+		}
+		$rest = (string) preg_replace( '/\(\s*\)|\[\s*\]/', '', $rest ); // "(the address)": the brackets go with it.
+		$rest = (string) preg_replace( '/[ \t]+([.,;:!?])/', '$1', $rest );
+		$rest = (string) preg_replace( '/[ \t]{2,}/', ' ', $rest );
+		$rest = (string) preg_replace( '/[ \t]+$/m', '', $rest );
+		$rest = (string) preg_replace( '/^[ \t]+/m', '', $rest );
+		return array(
+			'address' => $trimmed,
+			'rest'    => trim( $rest ),
 		);
 	}
 
@@ -245,8 +341,64 @@ class Orders {
 				/* translators: 1: line number, 2: species, 3: the highest box number */
 				$errors[] = sprintf( __( 'Line %1$d (%2$s): the box number must be a whole number from 1 to %3$d.', 'fishotel-misc-plugin' ), $n, $name, Costing::BOX_NO_MAX );
 			}
+
+			if ( isset( $row['cost_bad'] ) && is_scalar( $row['cost_bad'] ) ) {
+				/* translators: 1: line number, 2: species, 3: what was typed */
+				$errors[] = sprintf( __( 'Line %1$d (%2$s): the cost "%3$s" is not an amount of dollars. Type it like 12.34 or $12.34.', 'fishotel-misc-plugin' ), $n, $name, substr( (string) $row['cost_bad'], 0, 40 ) );
+			}
 		}
 		return $errors;
+	}
+
+	/**
+	 * The Cost boxes of the order page, read (pure). The box shows a
+	 * supplier's price as money — "$12.34", to the cent — and posts what
+	 * it holds with price_box = 1 beside it. For such a row:
+	 *
+	 *   - the same amount, to the cent, as the line's stored price keeps
+	 *     the stored price to its last digit (a price list's 0.2291666 is
+	 *     stored 0.2292, shows $0.23, and is still 0.2292 after a Save of
+	 *     another field: no old order's totals move);
+	 *   - another amount is what the owner typed: stored rounded to the
+	 *     cent ("12.3" → 12.30);
+	 *   - an empty box is no price;
+	 *   - a text that is no amount ("abc", "6,50") is left as cost_bad for
+	 *     line_errors(), which refuses the save.
+	 *
+	 * A row without price_box (a page from before 0.46.35, a price an
+	 * import writes, the workbook import) is not touched: normalize_line()
+	 * reads it as it always did. The marker goes once read, so a second
+	 * pass changes nothing.
+	 *
+	 * @param mixed $rows   lines[n][…] as posted (id, unit_price, price_box).
+	 * @param array $before The order's stored lines by id (unit_price).
+	 * @return array The rows, each Cost box read into unit_price.
+	 */
+	public static function typed_costs( $rows, array $before ) {
+		$out = array();
+		foreach ( is_array( $rows ) ? $rows : array() as $key => $row ) {
+			if ( ! is_array( $row ) || ! array_key_exists( 'price_box', $row ) ) {
+				$out[ $key ] = $row;
+				continue;
+			}
+			unset( $row['price_box'], $row['cost_bad'] );
+			$typed = Costing::cost_in( $row['unit_price'] ?? '' );
+			if ( 'bad' === $typed['state'] ) {
+				$row['cost_bad']   = is_scalar( $row['unit_price'] ?? '' ) ? trim( (string) $row['unit_price'] ) : '';
+				$row['unit_price'] = '';
+			} elseif ( 'blank' === $typed['state'] ) {
+				$row['unit_price'] = '';
+			} else {
+				$id     = isset( $row['id'] ) && is_scalar( $row['id'] ) ? (int) $row['id'] : 0;
+				$stored = $id > 0 && isset( $before[ $id ]['unit_price'] ) && is_numeric( $before[ $id ]['unit_price'] ) ? (float) $before[ $id ]['unit_price'] : null;
+				$cents  = round( $typed['value'], 2 );
+				$row['unit_price'] = null !== $stored && round( $stored, 2 ) === $cents
+					? (string) $before[ $id ]['unit_price'] // Not changed: the stored price, to its last digit.
+					: number_format( $cents, 2, '.', '' );
+			}
+			$out[ $key ] = $row;
+		}
+		return $out;
 	}
 
 	/**

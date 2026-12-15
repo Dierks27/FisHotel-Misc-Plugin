@@ -93,7 +93,7 @@ $tab = 'arrivals';
 					<?php foreach ( $rows as $fh_order ) : ?>
 						<?php $fh_s = $fh_order['summary']; ?>
 						<tr>
-							<td><a href="<?php echo esc_url( Admin_Workbook::order_url( (int) $fh_order['id'] ) ); ?>"><strong><?php echo esc_html( $fh_order['ref'] ); ?></strong></a> <span class="fh-cr-sub"><?php echo esc_html( 'bag' === $fh_order['cost_mode'] ? __( 'bag mode', 'fishotel-misc-plugin' ) : __( 'box mode', 'fishotel-misc-plugin' ) ); ?></span></td>
+							<td><a href="<?php echo esc_url( Admin_Workbook::order_url( (int) $fh_order['id'] ) ); ?>"><strong><?php echo esc_html( $fh_order['ref'] ); ?></strong></a> <span class="fh-cr-sub"><?php echo esc_html( 'bag' === $fh_order['cost_mode'] ? __( 'bag mode', 'fishotel-misc-plugin' ) : __( 'box mode', 'fishotel-misc-plugin' ) ); ?></span><?php if ( '' !== (string) ( $fh_order['forum_url'] ?? '' ) ) : ?> <a class="fh-cr-sub fh-cr-forum__row" href="<?php echo esc_url( (string) $fh_order['forum_url'] ); ?>" target="_blank" rel="noopener noreferrer" title="<?php esc_attr_e( 'The forum thread this order was made in (opens in a new tab)', 'fishotel-misc-plugin' ); ?>"><?php esc_html_e( 'forum thread', 'fishotel-misc-plugin' ); ?></a><?php endif; ?></td>
 							<td><?php echo esc_html( '' !== $fh_order['supplier'] ? $fh_order['supplier'] : '—' ); ?></td>
 							<td><?php echo esc_html( '' !== $fh_order['origin'] ? $fh_order['origin'] : '—' ); ?></td>
 							<td class="fh-cr-date"><?php echo esc_html( Dates::us( $fh_order['order_date'], '—' ) ); ?></td>

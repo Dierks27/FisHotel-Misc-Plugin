@@ -573,13 +573,13 @@ $sheets = Admin_Workbook::orders_sheets( array( Admin_Workbook::resolve_order( $
 $lhead  = $sheets['Lines'][0];
 $first  = array_combine( $lhead, $sheets['Lines'][1] );
 $second = array_combine( $lhead, $sheets['Lines'][2] );
-check( 'the orders workbook: the Lines sheet ends with needs_id and label_name, after the columns it had', array( 'size', 'box_no', 'box_pct', 'needs_id', 'label_name' ) === array_slice( $lhead, -5 ) && false === $first['needs_id'] && 'Blue Test Tang' === $first['label_name'] && 'Powder Test Tang' === $first['species'] && true === $second['needs_id'] && null === $second['label_name'] && '?? striped eel' === $second['species'] );
+check( 'the orders workbook: the Lines sheet ends with needs_id and label_name, after the columns it had', array( 'size', 'box_no', 'box_pct', 'needs_id', 'label_name' ) === array_slice( $lhead, -6, 5 ) && 'forum_link' === end( $lhead ) && false === $first['needs_id'] && 'Blue Test Tang' === $first['label_name'] && 'Powder Test Tang' === $first['species'] && true === $second['needs_id'] && null === $second['label_name'] && '?? striped eel' === $second['species'] );
 $out = fopen( 'php://memory', 'w+' );
 Admin_Workbook::write_csv( $out, $sheets['Lines'] );
 rewind( $out );
 $csv = stream_get_contents( $out );
 fclose( $out );
-check( 'the lines CSV: the flag as 1 / 0, the label as text', false !== strpos( $csv, ',needs_id,label_name' ) && false !== strpos( $csv, ',0,"Blue Test Tang"' ) && 1 === preg_match( '/,1,\n?$/', rtrim( $csv, "\n" ) . "\n" ), $csv );
+check( 'the lines CSV: the flag as 1 / 0, the label as text', false !== strpos( $csv, ',needs_id,label_name' ) && false !== strpos( $csv, ',0,"Blue Test Tang"' ) && 1 === preg_match( '/,1,,\n?$/', rtrim( $csv, "\n" ) . "\n" ), $csv );
 $st = Admin_Workbook::stats_sheets( $stats, 2026 );
 check( 'the stats workbook: Orders (so the CSV too), By supplier and By origin end with received_lines, mislabeled, mislabeled_rate, not_identified', array( 'received_lines', 'mislabeled', 'mislabeled_rate', 'not_identified' ) === array_slice( $st['Orders'][0], -4 ) && array( 4, 1, 0.25, 1 ) === array_slice( $st['Orders'][1], -4 ) && array( 'received_lines', 'mislabeled', 'mislabeled_rate', 'not_identified' ) === array_slice( $st['By supplier'][0], -4 ) && array( 'received_lines', 'mislabeled', 'mislabeled_rate', 'not_identified' ) === array_slice( $st['By origin'][0], -4 ) && count( $st['By supplier'][0] ) === count( $st['By supplier'][1] ) && 2 === $st['By supplier'][1][15] && 1 === $st['By supplier'][1][17] );
 check( 'By group keeps the columns it had; Totals ends with the four rows', 'ratio' === $st['By group'][0][ count( $st['By group'][0] ) - 1 ] && array( 'received_lines', 'mislabeled', 'mislabeled_rate', 'not_identified' ) === array_column( array_slice( $st['Totals'], -4 ), 0 ) && array( 7, 2, 2 / 7, 1 ) === array_column( array_slice( $st['Totals'], -4 ), 1 ) );

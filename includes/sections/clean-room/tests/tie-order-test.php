@@ -48,6 +48,13 @@ if ( ! class_exists( Tie::class ) ) {
 }
 
 /**
+ * The test's fixed "now" ($GLOBALS['fh_now'], read as UTC) as a stamp.
+ */
+function fh_clock_utc() {
+	return gmdate( 'Y-m-d H:i:s', strtotime( $GLOBALS['fh_now'] . ' UTC' ) );
+}
+
+/**
  * A hand group: a stay that is not on any order line, with its arrival.
  */
 function fh_hand( Fake_Store $store, $product, $species, $size, $qty, $tank_number, $received, $source = 'existing', array $more = array() ) {
@@ -74,7 +81,7 @@ function fh_hand( Fake_Store $store, $product, $species, $size, $qty, $tank_numb
 			'qty'        => $qty,
 			'to_tank_id' => (int) $tank['id'],
 			'note'       => null === $received ? Replay::NOTE_ARRIVED_UNKNOWN : '',
-			'event_at'   => null === $received ? gmdate( 'Y-m-d H:i:s', strtotime( $GLOBALS['fh_now'] . ' UTC' ) ) : Store::site_noon_utc( $received ), // The test's fixed "now", never the real clock.
+			'event_at'   => null === $received ? fh_clock_utc() : Store::site_noon_utc( $received ), // The test's fixed "now", never the real clock.
 			'actor_id'   => 8,
 			'source'     => $source,
 		),
@@ -104,6 +111,11 @@ function fh_line( Fake_Store $store, $id ) {
 function fh_world() {
 	global $today, $settings, $base;
 	$store = new Fake_Store( array( 12 => 'Test Tang', 13 => 'Test Goby', 14 => 'Test Blenny' ) );
+	// Every row is stamped with the test's own "now", never the real clock:
+	// a group whose Received day is unknown counts as made the day it was
+	// typed in (its created_at), and that day must not move with the date
+	// the test happens to run on.
+	$store->clock = fh_clock_utc();
 	$o     = $store->save_order(
 		Orders::normalize_order(
 			array(
@@ -1057,5 +1069,44 @@ Admin_Workbook::identify_line( $store, $store->order( $w['order'] ), array( 'lin
 $e = fh_tie_entry( $store, $w['h3'] );
 $u = Tie::undo( $store, fh_stay( $store, $w['h3'] ), $e, $base, $today, $settings );
 check_contains( 'review 8: the Undo says it does not change the fish back', 'does not change its fish back', $u['message'] );
+
+/* ================================================================== */
+echo "13. The test's own clock (it passes on any real date)\n";
+
+// The guard: nothing the world is built of carries the real clock. Run
+// under faketime for any month from 2026-12 to 2030-12 this test gives the
+// same answers; tests/README.md says how.
+$w      = fh_world();
+$store  = $w['store'];
+$stamps = array();
+foreach ( array( $store->stays, $store->orders, $store->lines, $store->events ) as $rows ) {
+	foreach ( $rows as $row ) {
+		foreach ( array( 'created_at', 'updated_at' ) as $key ) {
+			if ( isset( $row[ $key ] ) && '' !== (string) $row[ $key ] ) {
+				$stamps[ (string) $row[ $key ] ] = true;
+			}
+		}
+	}
+}
+check( 'every stay, order, line and event of the world is stamped with the test\'s "now", never the real clock', array( fh_clock_utc() ) === array_keys( $stamps ), implode( ', ', array_keys( $stamps ) ) );
+$fam = Tie::families( $store->hand_stays( $today, $settings ) );
+check( 'the group whose Received day is unknown counts as made on the test\'s day', '2026-12-12' === $fam[ $w['h3'] ]['made'] );
+// The plugin's own rule: the day a group was typed in is the SHOP's day.
+// Typed in at 9 PM in the shop (03:00 UTC the next day) it was made that
+// evening's day, the same calendar as the order's dates.
+$late = array(
+	'id'           => 900,
+	'species'      => 'Test Tang',
+	'source'       => 'existing',
+	'checkin_date' => null,
+	'created_at'   => '2026-12-02 03:00:00',
+	'figures'      => array( 'arrived' => 1, 'live' => 1 ),
+	'qty_live'     => 1,
+	'status'       => 'in_qt',
+);
+$in_shop = Tie::families( array( $late ), new \DateTimeZone( 'America/Chicago' ) );
+$in_utc  = Tie::families( array( $late ) );
+check( 'made: typed in at 9 PM shop time is that day in the shop (12-01), not the UTC day (12-02)', '2026-12-01' === $in_shop[900]['made'] && '2026-12-02' === $in_utc[900]['made'] );
+check( 'the order page reads the families in the shop\'s time zone', 2 === substr_count( (string) file_get_contents( dirname( __DIR__ ) . '/class-admin-workbook.php' ), 'Tie::families( $store->hand_stays( $today, $settings ), Clean_Room::timezone() )' ) );
 
 fh_finish();

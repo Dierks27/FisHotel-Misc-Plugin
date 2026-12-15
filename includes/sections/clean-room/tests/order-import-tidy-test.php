@@ -238,8 +238,8 @@ $list = "fish\tsize\treceived\nBanded Goby\t2-3.5\"\t4\nBanded Goby\t2-3\"\t3\n"
 $a2   = fh_ask( $store2, fh_form( $store2, $id2 ), 'preview', array( 'text' => $list, 'mode' => 'arrived' ) );
 $x2   = fh_entries( $a2, 'extra' );
 check( 'nothing tells the two lines apart: both rows wait among the extras, neither line is given a count by a guess', 2 === count( $x2 ) && array() === fh_entries( $a2, 'same' ) && array() === fh_entries( $a2, 'diff' ) && 2 === count( fh_entries( $a2, 'missing' ) ) );
-check_same( '… each naming the lines it could be, told apart by their price', 'Could be Banded Goby · 2-3" — ordered 4 · 6.00 each / Banded Goby · 2-3" — ordered 4 · 7.00 each — lines of the same fish in the same size. Say which line it is.', $x2[0]['note'] );
-check_same( '… as the dropdown that pairs a row with a line does', array( 'Banded Goby · 2-3" — ordered 4 · 6.00 each', 'Banded Goby · 2-3" — ordered 4 · 7.00 each' ), array_column( $a2['arrived']['lines'], 'text' ) );
+check_same( '… each naming the lines it could be, told apart by their price', 'Could be Banded Goby · 2-3" — ordered 4 · $6.00 each / Banded Goby · 2-3" — ordered 4 · $7.00 each — lines of the same fish in the same size. Say which line it is.', $x2[0]['note'] );
+check_same( '… as the dropdown that pairs a row with a line does', array( 'Banded Goby · 2-3" — ordered 4 · $6.00 each', 'Banded Goby · 2-3" — ordered 4 · $7.00 each' ), array_column( $a2['arrived']['lines'], 'text' ) );
 $key  = (string) $a2['arrived']['lines'][1]['key'];
 $said = array( 'grid' => $a2['grid'], 'mode' => 'arrived', 'rows' => array( 1 => array( 'pair' => 'line:' . $key ) ) );
 $a2b  = fh_ask( $store2, fh_form( $store2, $id2 ), 'preview', $said );

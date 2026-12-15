@@ -518,7 +518,8 @@
 			});
 		}
 
-		$order.on('keydown', 'tr.fh-cr-line input[type="number"]', function (e) {
+		// The number boxes, and the Cost box (a text box since 0.46.35: it reads "$12.34").
+		$order.on('keydown', 'tr.fh-cr-line input[type="number"], tr.fh-cr-line input.fh-cr-input--cost', function (e) {
 			if ((e.key !== 'Enter' && e.key !== 'Tab') || e.altKey || e.ctrlKey || e.metaKey || $order.attr('data-view') !== 'entry') {
 				return;
 			}
