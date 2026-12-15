@@ -113,7 +113,7 @@ foreach ( Store::schema() as $statement ) {
 	}
 }
 unset( $GLOBALS['wpdb'] );
-check( 'schema 1.8: fh_orders.forum_url VARCHAR(255) NULL (NULL = none)', '1.8' === Store::DB_VERSION && 1 === preg_match( "/\n\t+forum_url VARCHAR\\(255\\) NULL,\n/", $orders_sql ) && 255 === Orders::MAX_FORUM_URL );
+check( 'schema 1.8: fh_orders.forum_url VARCHAR(255) NULL (NULL = none)', version_compare( Store::DB_VERSION, '1.8', '>=' ) && 1 === preg_match( "/\n\t+forum_url VARCHAR\\(255\\) NULL,\n/", $orders_sql ) && 255 === Orders::MAX_FORUM_URL );
 check( 'the gate waits for it: an added column, in REQUIRED_COLUMNS', in_array( 'forum_url', Store::REQUIRED_COLUMNS['orders'], true ) );
 $present = array();
 foreach ( Store::REQUIRED_COLUMNS as $table => $columns ) {

@@ -518,6 +518,7 @@ class Fake_Store {
 			'checkin_date'    => Store::checkin_or_null( $fields ),
 			'cleared_date'    => null,
 			'sale_ready_date' => null,
+			'qt_start_date'   => null,
 			'closed_date'     => null,
 			'status'          => 'in_qt',
 			'tank_id'         => ! empty( $fields['tank_id'] ) ? (int) $fields['tank_id'] : null,
@@ -945,6 +946,7 @@ class Fake_Store {
 		$row['checkin_date']    = Store::cached_checkin( $state );
 		$row['cleared_date']    = $state['cleared_date'];
 		$row['sale_ready_date'] = $state['sale_ready_override'];
+		$row['qt_start_date']   = Replay::is_date( $state['qt_start_override'] ?? null ) ? (string) $state['qt_start_override'] : null;
 		$row['closed_date']     = $state['closed_date'];
 		$row['status']          = $state['stored_status'];
 		$row['tank_id']         = $state['tank_id'];

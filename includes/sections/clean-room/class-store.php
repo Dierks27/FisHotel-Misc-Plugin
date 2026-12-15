@@ -107,11 +107,23 @@ class Store {
 	 * knows — an explicit ALTER, as dbDelta never changes a column's NULL)
 	 * and adds the source 'existing' to the stays and their events. 1.8
 	 * adds the orders' forum_url (the forum thread a custom order was made
-	 * in; staff only, NULL = none).
+	 * in; staff only, NULL = none). 1.9 adds the stays' qt_start_date — the
+	 * group's own QT start, the cache of its latest "qt_start:" note (NULL =
+	 * none: QT started on the Received day, which is what every group
+	 * checked in before means; nothing is backfilled).
 	 *
 	 * @var string
 	 */
-	const DB_VERSION = '1.8';
+	const DB_VERSION = '1.9';
+
+	/**
+	 * Option: the id of the last "qt_start:" note typed BEFORE 0.46.36 (by
+	 * hand, as a plain note). Written once by the 1.9 upgrade, only when such
+	 * a note exists; the replay reads notes up to it as plain notes.
+	 *
+	 * @var string
+	 */
+	const QT_START_FENCE_OPTION = 'fishotel_cleanroom_qt_start_fence';
 
 	/**
 	 * The columns added after a table's first version. The version option
@@ -124,7 +136,7 @@ class Store {
 	const REQUIRED_COLUMNS = array(
 		'orders'      => array( 'sale_date', 'forum_url' ),
 		'order_lines' => array( 'size_slug', 'size_label', 'box_no', 'box_pct', 'share_key', 'needs_id', 'label_name' ),
-		'stays'       => array( 'size_slug', 'size_label', 'needs_id' ),
+		'stays'       => array( 'size_slug', 'size_label', 'needs_id', 'qt_start_date' ),
 		'buildings'   => array( 'own_water' ),
 		'tank_logs'   => array( 'setup_id' ),
 		'stay_events' => array( 'from_setup_id', 'to_setup_id' ),
@@ -314,6 +326,9 @@ class Store {
 			self::make_nullable();
 		}
 		if ( self::tables_exist() && self::schema_ready( self::present_columns(), self::present_enums() ) && ! self::missing_nullable( self::present_nullable() ) ) {
+			if ( self::needs_qt_start_fence( $installed ) ) {
+				self::write_qt_start_fence();
+			}
 			update_option( self::DB_VERSION_OPTION, self::DB_VERSION, true );
 			self::seed_if_empty();
 			self::backfill_system_gallons();
@@ -321,6 +336,35 @@ class Store {
 		}
 
 		return true;
+	}
+
+	/**
+	 * Whether this install step must look for "qt_start:" notes typed before
+	 * 0.46.36 (pure): only on a site that had Systems at an older version
+	 * (a new site has no notes; a site already at 1.9 wrote its own).
+	 *
+	 * @param mixed $installed The version stored before this step (false = none).
+	 * @return bool
+	 */
+	public static function needs_qt_start_fence( $installed ) {
+		return is_string( $installed ) && '' !== $installed && version_compare( $installed, '1.9', '<' );
+	}
+
+	/**
+	 * The 1.9 fence, once: the id of the last note that starts "qt_start:"
+	 * (expected: none). Only when one exists is the option written; the
+	 * replay then reads every such note up to it as a plain note.
+	 */
+	private static function write_qt_start_fence() {
+		global $wpdb;
+		try {
+			$max = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT MAX(id) FROM ' . self::table( 'stay_events' ) . " WHERE type = 'note' AND note LIKE %s", $wpdb->esc_like( Replay::NOTE_QT_START ) . '%' ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+		} catch ( \Throwable $e ) {
+			$max = 0;
+		}
+		if ( $max > 0 ) {
+			update_option( self::QT_START_FENCE_OPTION, $max, true );
+		}
 	}
 
 	/**
@@ -556,6 +600,7 @@ class Store {
 				checkin_date DATE NULL,
 				cleared_date DATE NULL,
 				sale_ready_date DATE NULL,
+				qt_start_date DATE NULL,
 				closed_date DATE NULL,
 				status ENUM('in_qt','cleared','closed') NOT NULL DEFAULT 'in_qt',
 				tank_id BIGINT(20) UNSIGNED NULL,
@@ -2810,17 +2855,7 @@ class Store {
 		try {
 			$wpdb->update(
 				self::table( 'stays' ),
-				array(
-					'qty_arrived'     => (int) $state['qty_arrived'],
-					'qty_live'        => (int) $state['qty_live'],
-					'checkin_date'    => self::cached_checkin( $state ),
-					'cleared_date'    => $state['cleared_date'],
-					'sale_ready_date' => $state['sale_ready_override'],
-					'closed_date'     => $state['closed_date'],
-					'status'          => $state['stored_status'],
-					'tank_id'         => $state['tank_id'],
-					'updated_at'      => gmdate( 'Y-m-d H:i:s' ),
-				),
+				self::cached_row( $state, gmdate( 'Y-m-d H:i:s' ), self::schema_current() ),
 				array( 'id' => (int) $stay_id )
 			);
 		} catch ( \Throwable $e ) {
@@ -2831,6 +2866,33 @@ class Store {
 		}
 
 		return $state;
+	}
+
+	/**
+	 * The stays row a replay writes (pure): the cached columns from the
+	 * state. The own QT start (1.9) only once that column is there.
+	 *
+	 * @param array  $state Replay::state().
+	 * @param string $now   UTC now.
+	 * @param bool   $qt    Whether the qt_start_date column exists (schema_current()).
+	 * @return array
+	 */
+	public static function cached_row( array $state, $now, $qt = true ) {
+		$row = array(
+			'qty_arrived'     => (int) $state['qty_arrived'],
+			'qty_live'        => (int) $state['qty_live'],
+			'checkin_date'    => self::cached_checkin( $state ),
+			'cleared_date'    => $state['cleared_date'],
+			'sale_ready_date' => $state['sale_ready_override'],
+			'closed_date'     => $state['closed_date'],
+			'status'          => $state['stored_status'],
+			'tank_id'         => $state['tank_id'],
+			'updated_at'      => (string) $now,
+		);
+		if ( $qt ) {
+			$row['qt_start_date'] = Replay::is_date( $state['qt_start_override'] ?? null ) ? (string) $state['qt_start_override'] : null;
+		}
+		return $row;
 	}
 
 	/**
@@ -2876,7 +2938,7 @@ class Store {
 	 * check-in; an "arrived:unknown" one when nobody knows it), a clear
 	 * carrying the original's cleared date when it had one ("cleared:unknown"
 	 * when it was cleared on an unknown date), the same own sale date (the
-	 * batch's comes with the order line), and the move itself
+	 * batch's comes with the order line), the same own QT start, and the move itself
 	 * (split_events()) — so its
 	 * history reads the same and the move into the Clean Room clears it as
 	 * usual.
@@ -3000,6 +3062,14 @@ class Store {
 			$out[] = array(
 				'stay_id' => (int) $sister,
 				'event'   => array_merge( $base, array( 'type' => 'note', 'note' => Replay::NOTE_SALE_READY . $stay['sale_ready_override'], 'event_at' => $birth ) ),
+				'undo'    => false,
+			);
+		}
+		if ( ! empty( $stay['qt_start_override'] ) ) {
+			// The same QT start (0.46.36): the sister counts treatment from the same day.
+			$out[] = array(
+				'stay_id' => (int) $sister,
+				'event'   => array_merge( $base, array( 'type' => 'note', 'note' => Replay::NOTE_QT_START . $stay['qt_start_override'], 'event_at' => $birth ) ),
 				'undo'    => false,
 			);
 		}
@@ -7096,6 +7166,7 @@ class Store {
 			'checkin_date'        => (string) ( $row['checkin_date'] ?? '' ),
 			'cleared_date'        => $date( $row['cleared_date'] ?? null ),
 			'sale_ready_override' => $date( $row['sale_ready_date'] ?? null ),
+			'qt_start_override'   => $date( $row['qt_start_date'] ?? null ),
 			'closed_date'         => $date( $row['closed_date'] ?? null ),
 			'stored_status'       => (string) ( $row['status'] ?? 'in_qt' ),
 			'tank_id'             => ! empty( $row['tank_id'] ) ? (int) $row['tank_id'] : null,
@@ -7119,11 +7190,12 @@ class Store {
 
 		$effective = Replay::effective(
 			array(
-				'status'          => $stay['stored_status'],
-				'checkin_date'    => $stay['checkin_date'],
-				'cleared_date'    => $stay['cleared_date'],
-				'sale_ready_date' => $stay['sale_ready_override'],
-				'batch_sale_date' => $stay['batch_sale_date'],
+				'status'            => $stay['stored_status'],
+				'checkin_date'      => $stay['checkin_date'],
+				'cleared_date'      => $stay['cleared_date'],
+				'sale_ready_date'   => $stay['sale_ready_override'],
+				'batch_sale_date'   => $stay['batch_sale_date'],
+				'qt_start_override' => $stay['qt_start_override'],
 			),
 			'' !== (string) $today ? (string) $today : Clean_Room::today(), // The SITE date: a sale date flips at local midnight.
 			array( 'sale_ready_days' => (int) ( $settings['sale_ready_days'] ?? Replay::DEFAULT_SALE_READY_DAYS ) )

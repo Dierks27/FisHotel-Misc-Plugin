@@ -755,16 +755,25 @@ class Orders {
 	 * @param int    $default_per_box Fish per box when nothing says.
 	 * @param array  $opts            skip_line_ids: lines NOT to check in this time (their fish look like
 	 *                                groups already in tanks — Tie::looks_here()); they are listed in 'held'.
-	 * @return array{created: array[], skipped: int, errors: string[], date: string, held: int[]} created: line_id,
-	 *               stay_id, species, qty, doa, tank, tank_id, event_id, splits (Splits::apply()['made']).
+	 *                                qt_start (Y-m-d, 0.46.36): QT starts later than the Received day — each
+	 *                                new group gets the note "qt_start:<day>" after its arrival and DOA loss
+	 *                                and before its split moves. Checked first (Qt_Start::checkin_day()):
+	 *                                refused (before Received, more than 14 days after it, Systems still
+	 *                                updating) → nothing at all is written and the reason is in 'errors'.
+	 *                                The Received day itself, or '', means QT starts on Received (no note).
+	 * @return array{created: array[], skipped: int, errors: string[], date: string, held: int[], qt_start: string}
+	 *               created: line_id, stay_id, species, qty, doa, tank, tank_id, event_id, splits
+	 *               (Splits::apply()['made']), qt_event_id (only when a QT start note was written);
+	 *               qt_start: the QT start written ('' = none).
 	 */
 	public static function check_in( $store, array $order, $today, array $settings, array $base, $default_per_box = Costing::DEFAULT_PER_BOX, array $opts = array() ) {
 		$result = array(
 			'created' => array(),
 			'skipped' => 0,
 			'errors'  => array(),
-			'date'    => '',
-			'held'    => array(),
+			'date'     => '',
+			'held'     => array(),
+			'qt_start' => '',
 		);
 		$hold   = array_map( 'intval', (array) ( $opts['skip_line_ids'] ?? array() ) );
 
@@ -781,6 +790,24 @@ class Orders {
 			$date = (string) $today; // A check-in cannot be in the future.
 		}
 		$result['date'] = $date;
+
+		// Start QT late (0.46.36): checked against the Received day this check-in uses, before anything is written.
+		$qt_day = isset( $opts['qt_start'] ) && is_scalar( $opts['qt_start'] ) && '' !== trim( (string) $opts['qt_start'] ) ? Qt_Start::checkin_day( $opts['qt_start'], $date, $today ) : array(
+			'day'   => '',
+			'error' => '',
+		);
+		if ( '' !== $qt_day['error'] ) {
+			$result['errors'][] = $qt_day['error'];
+			return $result;
+		}
+		if ( '' !== $qt_day['day'] && ! Qt_Start::ready() ) {
+			$result['errors'][] = Qt_Start::updating_text();
+			return $result;
+		}
+		$result['qt_start'] = $qt_day['day'];
+		if ( '' !== $qt_day['day'] ) {
+			$result['today'] = (string) $today; // For the words: "QT starts …" or "QT started …".
+		}
 
 		$spa      = self::spa_tanks( $store );
 		$occupied = array();
@@ -910,6 +937,24 @@ class Orders {
 				}
 			}
 
+			// QT starts later than the fish arrived: the group's QT start, before its split moves (the sisters carry it).
+			$qt_event = 0;
+			if ( '' !== $qt_day['day'] && $qty > $doa ) {
+				$noted = $store->record_event(
+					$stay_id,
+					array_merge(
+						$base,
+						array(
+							'type' => 'note',
+							'note' => Replay::NOTE_QT_START . $qt_day['day'],
+						)
+					),
+					$today,
+					$settings
+				);
+				$qt_event = $noted ? (int) $noted['event_id'] : 0;
+			}
+
 			$store->set_line_stay( (int) $line['id'], $stay_id, (int) $tank['id'] );
 			$occupied[] = (int) $tank['id'];
 
@@ -954,7 +999,7 @@ class Orders {
 				'tank_id'  => (int) $tank['id'],
 				'event_id' => (int) $written['event_id'],
 				'splits'   => $split['made'],
-			) + ( '' !== $stock ? array( 'stock' => $stock ) : array() );
+			) + ( '' !== $stock ? array( 'stock' => $stock ) : array() ) + ( $qt_event > 0 ? array( 'qt_event_id' => $qt_event ) : array() );
 		}
 
 		if ( $plans ) {
@@ -1011,6 +1056,14 @@ class Orders {
 				/* translators: 1: lines split, 2: tank numbers */
 				$text .= ' ' . sprintf( _n( '%1$d line split on into Tank %2$s.', '%1$d lines split on into Tank %2$s.', $split_lines, 'fishotel-misc-plugin' ), $split_lines, implode( ', ', $more ) );
 			}
+		}
+		$qt_groups = 0;
+		foreach ( (array) $result['created'] as $row ) {
+			$qt_groups += ! empty( $row['qt_event_id'] ) ? 1 + count( (array) ( $row['splits'] ?? array() ) ) : 0;
+		}
+		if ( $qt_groups > 0 && '' !== (string) ( $result['qt_start'] ?? '' ) ) {
+			// Start QT late: "QT starts Mon 12-14-26 for these 6 groups."
+			$text .= ' ' . Qt_Start::checkin_sentence( (string) $result['qt_start'], $qt_groups, (string) ( $result['today'] ?? $result['qt_start'] ) );
 		}
 		if ( (int) $result['skipped'] > 0 ) {
 			/* translators: %d: lines skipped */

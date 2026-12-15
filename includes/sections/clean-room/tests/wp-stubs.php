@@ -357,6 +357,7 @@ require_once FISHOTEL_MISC_PATH . 'includes/sections/clean-room/class-identify.p
 require_once FISHOTEL_MISC_PATH . 'includes/sections/clean-room/class-board-lines.php';
 require_once FISHOTEL_MISC_PATH . 'includes/sections/clean-room/class-orders.php';
 require_once FISHOTEL_MISC_PATH . 'includes/sections/clean-room/class-tie.php';
+require_once FISHOTEL_MISC_PATH . 'includes/sections/clean-room/class-qt-start.php';
 require_once FISHOTEL_MISC_PATH . 'includes/sections/clean-room/class-shop-price.php';
 require_once FISHOTEL_MISC_PATH . 'includes/sections/clean-room/class-no-product.php';
 require_once FISHOTEL_MISC_PATH . 'includes/sections/clean-room/class-splits.php';
