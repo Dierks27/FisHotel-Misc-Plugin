@@ -138,6 +138,7 @@ check( 'a line picked after a miss: the words are learned only on the tap "Remem
 	var src = require( 'fs' ).readFileSync( require( 'path' ).join( __dirname, '../js/front-desk-unpack.js' ), 'utf8' );
 	var pick = /function pick\(line\) \{[\s\S]*?\n\t\t\t\}/.exec( src );
 	check( '…picking a line posts nothing by itself (no alias act inside pick())', !! pick && -1 === pick[0].indexOf( 'kit.post' ) );
+	check( '…and hands the words to the bag sheet before it is drawn (openBag( line, draft, remember ))', !! pick && /openBag\(line, bagDraft\(r, line\), spoken && line \?/.test( pick[0] ) && /function openBag\(line, draft, remember\) \{[\s\S]{0,120}u\.remember = remember \|\| null;/.test( src ) );
 }());
 check( 'three alternatives on the Unpack screen; the tank screen keeps one', /rec\.maxAlternatives = 3;/.test( src ) && /rec\.maxAlternatives = 1;/.test( desk ) );
 check( 'no countdown on a bag (no timer in the Unpack screens)', -1 === src.indexOf( 'setInterval' ) && -1 === src.indexOf( 'confirmIn' ) );

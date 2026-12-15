@@ -797,10 +797,10 @@
 		}
 
 		/* The bag sheet for a line (touch), or with a draft (voice). */
-		function openBag(line, draft) {
+		function openBag(line, draft, remember) {
 			u.line = line;
 			u.ask = null;
-			u.remember = null;
+			u.remember = remember || null;
 			u.draft = draft || {
 				lineId: line ? line.id : 0,
 				species: '',
@@ -1145,9 +1145,8 @@
 			})));
 			app.appendChild(all);
 			function pick(line) {
-				openBag(line, bagDraft(r, line));
 				// A line picked by hand after a miss: the bag sheet offers "Remember …" as its own tap (nothing learned without it).
-				u.remember = spoken && line ? { alias: spoken, lineId: line.id, name: line.name } : null;
+				openBag(line, bagDraft(r, line), spoken && line ? { alias: spoken, lineId: line.id, name: line.name } : null);
 			}
 			kit.bar([
 				// Only a fish name heard that matches no line can be added (never a mumble, never a fish on the order).
