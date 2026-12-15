@@ -697,7 +697,8 @@ system temp directory (`FH_TEST_TMP` overrides).
   `with_received()` themselves; the stand-in store's Undo with a test
   clock an hour back sorts after the count (`event_now()`); a line marked
   "did not come", a bag, its Undo: "did not come" again
-  (`Unpack::not_came_before()`).
+  (`Unpack::not_came_before()`); a split bag and then a count: its Undo
+  is refused and writes nothing.
 - **qt-start-limits-test.php** (0.46.36) — decision 2 in one place: the
   desk's and the phone's scripts name QT_START_MAX_LATE (and the desk
   QT_START_MAX_AHEAD) once, equal to `Replay`'s, with no other number

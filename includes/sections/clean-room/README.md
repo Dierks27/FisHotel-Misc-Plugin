@@ -896,7 +896,8 @@ arrivals are not taken back while a count made after them stands (the
 tank screen's full recount sets how many fish the group holds): "These
 fish were counted since they came in. Undo the count first, then the
 arrival." (`Unpack::arrival_undo_counted()`, 0.46.37, on the phone and in
-History; the refused Undo writes nothing). Taken back from under a count, the group kept the fish the
+History; the refused Undo writes nothing — also for a bag whose own
+splits are in the same Undo, which until then went through). Taken back from under a count, the group kept the fish the
 count found while its line looked waiting. A group
 with one arrival — every group before this version, every desk check-in —
 gets exactly the old answer.

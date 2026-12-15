@@ -336,4 +336,14 @@ bo_undo( $s, $a['event_ids'] );
 check( 'a line never marked: its Undo leaves it still to unpack, as before', null === bo_line( $s, $o, 2 )['qty_received'] );
 check( 'Unpack::not_came_before(): the latest first bag decides', true === Unpack::not_came_before( array( array( 'id' => 1, 'type' => 'arrival', 'qty' => 1, 'note' => 'bag:abcdef12 · did not come before' ), array( 'id' => 2, 'type' => 'arrival', 'qty' => 1, 'note' => 'bag:abcdef13' ), array( 'id' => 3, 'type' => 'arrival', 'qty' => -1, 'note' => 'undo of #2' ), array( 'id' => 4, 'type' => 'arrival', 'qty' => -1, 'note' => 'undo of #1' ) ) ) && false === Unpack::not_came_before( array( array( 'id' => 1, 'type' => 'arrival', 'qty' => 1, 'note' => 'bag:abcdef12 · did not come before' ), array( 'id' => 2, 'type' => 'arrival', 'qty' => -1, 'note' => 'undo of #1' ), array( 'id' => 3, 'type' => 'arrival', 'qty' => 1, 'note' => 'bag:abcdef13' ), array( 'id' => 4, 'type' => 'arrival', 'qty' => -1, 'note' => 'undo of #3' ) ) ) );
 
+echo "12. A split bag, then a count: its Undo is refused while the count stands\n";
+list( $s, $o ) = bo_store( array( array( 'Test Goby', 9, null ) ), $today );
+bo_bag( $s, $o, 1, array( 'received' => $today, 'qty' => 3, 'parts' => array( array( 'tank' => 524, 'qty' => 3 ) ) ) );
+$g = (int) bo_line( $s, $o, 1 )['stay_id'];
+$b = bo_bag( $s, $o, 1, array( 'qty' => 4, 'parts' => array( array( 'tank' => 521, 'qty' => 3 ), array( 'tank' => 511, 'qty' => 1 ) ) ) );
+bo_count( $s, 524, $g, 5 );
+$n = count( $s->events( $g ) );
+$u = bo_undo( $s, $b['event_ids'] );
+check( 'the bag (split into 521 and 511) after a count: refused, and nothing written (FUZZ-3 seeds 828, 1184)', false !== strpos( (string) ( $u['error'] ?? '' ), 'counted since they came in' ) && $n === count( $s->events( $g ) ) && 5 === (int) $s->stay( $g )['qty_live'] && array( 511 => 1, 521 => 3, 524 => 5 ) === bo_tanks( $s, (int) bo_line( $s, $o, 1 )['id'] ), json_encode( array( $u, bo_tanks( $s, (int) bo_line( $s, $o, 1 )['id'] ) ) ) );
+
 fh_finish();
