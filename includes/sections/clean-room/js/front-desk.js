@@ -371,7 +371,8 @@
 					var fits = (size.options || []).map(function (o) { return String(o.label); });
 					line += ' · Size: ' + (fits.length ? inch + ' fits ' + fits.join(' and ') : 'no size holds ' + inch) + ' — pick it on the fish.';
 				} else if (size && size.label && (size.options || []).length > 1) {
-					line += ' (measured ' + String(parseFloat(Number(size.inches).toFixed(2))) + '": on the line between two sizes, the smaller; the other is a tap away)';
+					// The size another chip picked is said as picked, never as "the smaller" (0.46.37).
+					line += ' (measured ' + String(parseFloat(Number(size.inches).toFixed(2))) + '": ' + (size.picked ? 'you picked ' + String(size.label) + ')' : 'on the line between two sizes, the smaller; the other is a tap away)');
 				}
 				return line;
 			case 'qt_start':
@@ -3829,6 +3830,7 @@
 			box.appendChild(el('div', { class: 'fh-fd-chips' }, (p.size.options || []).map(function (o) {
 				return el('button', { type: 'button', class: 'fh-fd-chip' + (o.slug === p.size.slug ? ' is-on' : ''), text: o.label, on: { click: function () {
 					clearTimers();
+					p.size.picked = p.size.picked || o.slug !== p.size.slug;
 					p.size.slug = o.slug;
 					p.size.label = o.label;
 					p.size.ask = false;

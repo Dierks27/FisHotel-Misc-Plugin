@@ -202,19 +202,81 @@
 	/**
 	 * Decision 4 beside the order: inches exactly on the line between two
 	 * sizes take the size typed on the order's line when it is one of the
-	 * two (the first bag; a later bag goes in at the line's size anyway),
-	 * else the smaller one (sizeFor()). The other is still a tap away.
+	 * two (a first bag — also the first bag again after an Undo emptied the
+	 * line; a later bag goes in at its group's size anyway), else the
+	 * smaller one (sizeFor()). The other is still a tap away.
 	 *
 	 * @param {Object|null} size sizeFor() / the server's size.
 	 * @param {Object|null} line The screen's line (sizeSlug).
 	 * @return {Object|null}
 	 */
 	function keepLineSize(size, line) {
-		if (!size || size.ask || !line || line.groupId || !line.sizeSlug || (size.options || []).length < 2 || size.slug === line.sizeSlug) {
+		if (!size || size.ask || !line || !isFirstBag(line) || !line.sizeSlug || (size.options || []).length < 2 || size.slug === line.sizeSlug) {
 			return size;
 		}
 		var mine = (size.options || []).filter(function (o) { return o.slug === line.sizeSlug; })[0];
 		return mine ? { inches: size.inches, slug: mine.slug, label: mine.label, options: size.options, ask: false, byLine: true } : size;
+	}
+
+	/**
+	 * Whether a bag of this line is its FIRST bag (0.46.37): the line has no
+	 * fish in (waiting — also again after an Undo emptied its group — or
+	 * did not come). The server's rule too (Orders::emptied_lines()): a
+	 * first bag stores its own size; a later bag joins the line's group.
+	 *
+	 * @param {Object|null} line
+	 * @return {boolean}
+	 */
+	function isFirstBag(line) {
+		return !line || line.state !== 'in';
+	}
+
+	/**
+	 * The size a LATER bag goes in at: its group's (the line's when the
+	 * screen did not say).
+	 *
+	 * @param {Object} line
+	 * @return {{slug: string, label: string}}
+	 */
+	function groupSize(line) {
+		if (line && typeof line.groupSize === 'string') {
+			return { slug: line.groupSize, label: line.groupSize ? String(line.groupSizeLabel || line.groupSize) : '' };
+		}
+		return { slug: String((line && line.sizeSlug) || ''), label: line && line.sizeSlug ? String(line.size || line.sizeSlug) : '' };
+	}
+
+	/**
+	 * The day a bag's fish start QT, as the server will store it ('' = the
+	 * Received day; '' too when no fish lives) — Unpack_Bag::would_store()'s
+	 * twin. A first bag: the once-per-order answer while nothing of the
+	 * order is in, else the order's QT start; a later bag: its group's; a
+	 * later bag into a group with no fish and no QT start of its own: the
+	 * order's.
+	 *
+	 * @param {Object} d The draft.
+	 * @param {Object|null} line
+	 * @param {Object} ctx order, when, today.
+	 * @return {string}
+	 */
+	function bagQt(d, line, ctx) {
+		ctx = ctx || {};
+		var o = ctx.order || {};
+		var qty = parseInt(d.qty, 10) || 0;
+		var dead = Math.min(parseInt(d.dead, 10) || 0, qty);
+		if (qty - dead <= 0) {
+			return '';
+		}
+		var w = ctx.when || null;
+		var answered = !!(o.nothingIn && w && w.received);
+		var day = (answered ? w.received : '') || o.received || ctx.today || '';
+		var orderQt = answered ? (w.qtLate && w.qtStart ? String(w.qtStart) : '') : String(o.qtStart || '');
+		if (isFirstBag(line)) {
+			return orderQt && orderQt !== day ? orderQt : '';
+		}
+		if ((parseInt(line.live, 10) || 0) > 0 || line.groupOwnQt) {
+			return String(line.groupQt || '');
+		}
+		return orderQt && orderQt !== String(line.groupReceived || day) ? orderQt : '';
 	}
 
 	/**
@@ -299,9 +361,11 @@
 	 *
 	 * @param {Object} d The draft.
 	 * @param {Object|null} line The line (null = a fish not on the order).
-	 * @param {Object} ctx order (ref, received, nothingIn, maxTanks), today, tanks (number, count, empty), usDate.
-	 * @return {{head: string, lines: Object[], error: string, fix: Object|null}}
-	 *         lines: { text, warn }; error: what stops Yes; fix: { qty } — "the bag held N".
+	 * @param {Object} ctx order (ref, received, nothingIn, maxTanks, qtStart, dosing), today, tanks (number, count,
+	 *                     empty), usDate, when (the once-per-order answer).
+	 * @return {{head: string, lines: Object[], error: string, fix: Object|null, stored: Object}}
+	 *         lines: { text, warn }; error: what stops Yes; fix: { qty } — "the bag held N";
+	 *         stored: what Yes stores (size, qty, dead, tanks, qt) — posted as the bag's readback.
 	 */
 	function bagReadback(d, line, ctx) {
 		ctx = ctx || {};
@@ -322,7 +386,8 @@
 		} else if (d.inches !== null && typeof d.inches !== 'undefined') {
 			what += ' · ' + inchText(d.inches) + ' in';
 		}
-		if (line && line.size && d.size && d.size.label && !line.groupId && line.sizeSlug !== d.size.slug) {
+		var first = isFirstBag(line);
+		if (line && line.size && d.size && d.size.label && first && line.sizeSlug !== d.size.slug) {
 			what += '  (the order said ' + line.size + ')';
 		}
 		add(what, false);
@@ -334,15 +399,25 @@
 			var smaller = both[0].slug === d.size.slug;
 			add(inchText(d.inches) + ' inches is on the line between ' + both.map(function (o) { return o.label; }).join(' and ') + ': ' + (d.size.byLine ? 'the size the order says. The other is a tap away.' : (smaller ? 'the smaller. The other is a tap away.' : 'you picked ' + d.size.label + '.')), true);
 		}
-		if (line && line.groupId && line.state === 'in' && d.size && d.size.slug && line.sizeSlug && d.size.slug !== line.sizeSlug) {
-			// Decision 6: a later bag goes in at the line's size; its inches go in its history.
-			add('Line ' + line.no + ' went in as ' + line.size + ' (its first bag). This bag measured ' + (d.inches !== null && typeof d.inches !== 'undefined' ? inchText(d.inches) + ' in (' + d.size.label + ')' : d.size.label) + '. It goes in as ' + line.size + '.', true);
+		var gs = line && !first ? groupSize(line) : null;
+		if (gs && d.size && d.size.slug && !d.size.ask && d.size.slug !== gs.slug) {
+			// Decision 6: a later bag goes in at its group's size; its inches go in its history.
+			add('Line ' + line.no + (gs.slug ? ' went in as ' + gs.label : ' went in with no size') + ' (its first bag). This bag measured ' + (d.inches !== null && typeof d.inches !== 'undefined' ? inchText(d.inches) + ' in (' + d.size.label + ')' : d.size.label) + '. It goes in ' + (gs.slug ? 'as ' + gs.label : 'with no size') + '.', true);
+		} else if (gs && !(d.size && d.size.slug) && gs.slug !== String(line.sizeSlug || '')) {
+			add('It goes in ' + (gs.slug ? 'as ' + gs.label : 'with no size') + ' (the size of its group).', true);
 		}
 
 		if (qty > 0 && dead === qty) {
 			add(dead + ' dead on arrival. All dead — nothing goes in a tank.', true);
 		} else if (dead > 0) {
 			add(dead + ' dead on arrival', false);
+		}
+
+		var qt = bagQt(d, line, ctx);
+		if (qt) {
+			// The day these fish start QT whenever it is not the Received day — what Yes stores.
+			var dayIn = (order.nothingIn && ctx.when && ctx.when.received) || order.received || ctx.today;
+			add((ctx.today && qt <= ctx.today ? 'QT started ' : 'QT starts ') + us(qt) + (dayIn ? ' (Received ' + us(dayIn) + ')' : '') + '.', true);
 		}
 
 		var placed = 0;
@@ -364,7 +439,7 @@
 					add('Tank ' + p.tank + ' already holds ' + t.count + (t.count === 1 ? ' group.' : ' groups.'), false);
 				}
 			});
-			if (ctx.qtLate && order.dosing) {
+			if ((qt || ctx.qtLate) && order.dosing) {
 				// Decision 3, warn only: QT starts late, yet the water of that building is being dosed already.
 				var said = {};
 				parts.forEach(function (p) {
@@ -429,6 +504,15 @@
 		if (d.heard) {
 			add('You said: "' + d.heard + '"', false);
 		}
+		// What Yes stores, as read back above: posted with the bag, so the server writes nothing that differs.
+		var size = first ? (d.size && d.size.slug && !d.size.ask ? { slug: String(d.size.slug) } : { slug: String((line && line.sizeSlug) || '') }) : gs;
+		out.stored = {
+			size: size.slug,
+			qty: qty,
+			dead: dead,
+			tanks: alive > 0 ? parts.map(function (p) { return { tank: parseInt(p.tank, 10), qty: parseInt(p.qty, 10) || 0 }; }) : [],
+			qt: qt
+		};
 		return out;
 	}
 
@@ -437,7 +521,8 @@
 	 *
 	 * @param {Object} d The draft (with key).
 	 * @param {Object|null} line The line.
-	 * @param {Object} ctx orderId, when ({received, qtStart} for the order's first bag), another, different.
+	 * @param {Object} ctx orderId, when ({received, qtStart} for the order's first bag), another, different,
+	 *                     readback (bagReadback()'s stored).
 	 * @return {Object}
 	 */
 	function bagFields(d, line, ctx) {
@@ -458,6 +543,9 @@
 			another: ctx.another ? 1 : 0,
 			different: ctx.different ? 1 : 0
 		};
+		if (ctx.readback) {
+			f.readback = JSON.stringify(ctx.readback); // What the phone read back: the server stores it or nothing.
+		}
 		if (ctx.when && ctx.when.received) {
 			f.received = ctx.when.received;
 			f.qt_start = ctx.when.qtLate && ctx.when.qtStart ? ctx.when.qtStart : '';
@@ -517,6 +605,8 @@
 		speechText: speechText,
 		rememberText: rememberText,
 		keepLineSize: keepLineSize,
+		isFirstBag: isFirstBag,
+		bagQt: bagQt,
 		bagDraft: bagDraft,
 		bagReadback: bagReadback,
 		bagFields: bagFields
@@ -591,18 +681,9 @@
 				today: state.screen.today,
 				tanks: u.screen && u.screen.tanks ? u.screen.tanks : (state.screen.spaTanks || []),
 				received: u.when && u.when.received,
-				usDate: kit.usDate,
-				qtLate: qtLateNow()
+				when: u.when,
+				usDate: kit.usDate
 			};
-		}
-
-		/* Whether this bag's fish start QT after they came in (the once-per-order answer, or the order's QT start). */
-		function qtLateNow() {
-			var o = u.screen ? u.screen.order : {};
-			if (o.nothingIn) {
-				return !!(u.when && u.when.qtLate && u.when.qtStart && u.when.qtStart > (u.when.received || ''));
-			}
-			return !!(o.qtStart && o.received && o.qtStart > o.received);
 		}
 
 		/* Open an order: its screen from the server, then the once-per-order question or the list. */
@@ -934,7 +1015,10 @@
 				})]));
 			}
 
-			if (u.ask) {
+			if (u.ask && u.ask.kind === 'readback') {
+				// Nothing was saved: the server would have stored something else. The read-back above is new.
+				app.appendChild(el('div', { class: 'fh-fd-unpack-ask' }, [el('p', { class: 'fh-fd-warn', text: u.ask.text })]));
+			} else if (u.ask) {
 				app.appendChild(el('div', { class: 'fh-fd-unpack-ask' }, [
 					el('p', { class: 'fh-fd-warn', text: u.ask.text }),
 					el('div', { class: 'fh-fd-row' }, [
@@ -988,7 +1072,7 @@
 				if (d.parts.length < (ctx().order.maxTanks || 6) && d.qty - d.dead > d.parts.length) {
 					edit.appendChild(wetButton(t('anotherTank', '+ Another tank'), 'fh-fd-btn--quiet', function () { d.parts.push({ tank: 0, qty: 1 }); balance(d); kit.render(); }));
 				}
-				if (line && line.state === 'waiting' && !line.groupId) {
+				if (line && line.state === 'waiting' && !line.desk) { // An emptied line too: its bag was taken back.
 					edit.appendChild(wetButton(t('didNotCome', 'Did not come'), 'fh-fd-btn--quiet fh-fd-unpack-notcame', function () { u.notCame = line; kit.go('bagNotCame'); }));
 				}
 			}
@@ -1005,10 +1089,16 @@
 			var d = u.draft;
 			var line = u.line;
 			var o = u.screen.order;
-			var fields = bagFields(d, line, { orderId: u.orderId, when: o.nothingIn ? u.when : null, another: extra.another || (u.flags && u.flags.another), different: extra.different || (u.flags && u.flags.different) });
+			var rb = bagReadback(d, line, ctx());
+			var fields = bagFields(d, line, { orderId: u.orderId, when: o.nothingIn ? u.when : null, another: extra.another || (u.flags && u.flags.another), different: extra.different || (u.flags && u.flags.different), readback: rb.stored });
 			u.flags = { another: !!fields.another, different: !!fields.different };
 			write(fields, function (err) {
 				if (err.data && err.data.ask) {
+					if (err.data.unpack) {
+						// The order as it is now: the read-back is drawn again from it before the next Yes.
+						take(err.data.unpack);
+						u.line = line ? (lineById(line.id) || line) : null;
+					}
 					u.ask = { kind: err.data.ask, text: err.message };
 					kit.render();
 				}

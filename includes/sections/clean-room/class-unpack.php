@@ -541,7 +541,8 @@ class Unpack {
 	 * live fish per tank; the first tank takes what the others do not.
 	 *
 	 * @param array $raw key, line_id, species, product_id, qty, dead, inches, size, parts (JSON or array),
-	 *                   seen, another, different, received, qt_start.
+	 *                   seen, another, different, received, qt_start, readback (what the phone read back,
+	 *                   0.46.37: readback_in()).
 	 * @return array
 	 */
 	public static function bag_in( array $raw ) {
@@ -593,7 +594,97 @@ class Unpack {
 			'different'  => ! empty( $raw['different'] ) && '0' !== (string) $raw['different'],
 			'received'   => $day( 'received' ),
 			'qt_start'   => $day( 'qt_start' ),
+			'readback'   => self::readback_in( $raw['readback'] ?? null ),
 		);
+	}
+
+	/**
+	 * What the phone read back, as it posts it with the bag (0.46.37):
+	 * {size, qty, dead, tanks: [{tank, qty}], qt} — JSON or an array; null
+	 * when it is not there (a phone from before 0.46.37: no check) or not
+	 * that shape (pure).
+	 *
+	 * @param mixed $raw Posted.
+	 * @return array{size: string, qty: int, dead: int, tanks: array[], qt: string}|null
+	 */
+	public static function readback_in( $raw ) {
+		if ( is_string( $raw ) ) {
+			$raw = '' !== trim( $raw ) ? json_decode( $raw, true ) : null;
+		}
+		if ( ! is_array( $raw ) || ! isset( $raw['qty'] ) || ! is_numeric( $raw['qty'] ) ) {
+			return null;
+		}
+		$tanks = array();
+		foreach ( isset( $raw['tanks'] ) && is_array( $raw['tanks'] ) ? array_slice( $raw['tanks'], 0, self::MAX_TANKS + 1 ) : array() as $part ) {
+			if ( is_array( $part ) && isset( $part['tank'] ) && is_numeric( $part['tank'] ) ) {
+				$tanks[] = array(
+					'tank' => (int) $part['tank'],
+					'qty'  => isset( $part['qty'] ) && is_numeric( $part['qty'] ) ? (int) $part['qty'] : 0,
+				);
+			}
+		}
+		$qt = isset( $raw['qt'] ) && is_scalar( $raw['qt'] ) ? (string) $raw['qt'] : '';
+		return array(
+			'size'  => isset( $raw['size'] ) && is_scalar( $raw['size'] ) ? sanitize_key( (string) $raw['size'] ) : '',
+			'qty'   => (int) $raw['qty'],
+			'dead'  => isset( $raw['dead'] ) && is_numeric( $raw['dead'] ) ? (int) $raw['dead'] : 0,
+			'tanks' => $tanks,
+			'qt'    => Replay::is_date( $qt ) ? $qt : '',
+		);
+	}
+
+	/**
+	 * Whether what a bag would store differs from what the phone read back
+	 * (pure): the size, how many, the dead, each tank with its count (in
+	 * any order), the QT start day.
+	 *
+	 * @param array $readback readback_in().
+	 * @param array $would    Unpack_Bag::would_store().
+	 * @return bool
+	 */
+	public static function readback_differs( array $readback, array $would ) {
+		$key = static function ( array $tanks ) {
+			$out = array();
+			foreach ( $tanks as $part ) {
+				$out[] = (int) $part['tank'] . ':' . (int) $part['qty'];
+			}
+			sort( $out );
+			return implode( ',', $out );
+		};
+		return (string) $readback['size'] !== sanitize_key( (string) $would['size'] )
+			|| (int) $readback['qty'] !== (int) $would['qty']
+			|| (int) $readback['dead'] !== (int) $would['dead']
+			|| $key( (array) $readback['tanks'] ) !== $key( (array) $would['tanks'] )
+			|| (string) $readback['qt'] !== (string) $would['qt'];
+	}
+
+	/**
+	 * The refusal when the read-back differs: what the bag would have
+	 * stored, in plain words, and "look again" (pure).
+	 *
+	 * @param array  $would Unpack_Bag::would_store().
+	 * @param string $today Site date ('' = "QT starts" whatever the day).
+	 * @return string
+	 */
+	public static function readback_text( array $would, $today = '' ) {
+		$qty  = (int) $would['qty'];
+		/* translators: %d: fish */
+		$bits = array( sprintf( _n( '%d fish', '%d fish', $qty, 'fishotel-misc-plugin' ), $qty ) );
+		/* translators: %s: size */
+		$bits[] = '' !== (string) $would['size'] ? sprintf( __( 'size %s', 'fishotel-misc-plugin' ), (string) $would['size_label'] ) : __( 'no size', 'fishotel-misc-plugin' );
+		if ( (int) $would['dead'] > 0 ) {
+			/* translators: %d: fish */
+			$bits[] = sprintf( __( '%d dead', 'fishotel-misc-plugin' ), (int) $would['dead'] );
+		}
+		foreach ( (array) $would['tanks'] as $part ) {
+			/* translators: 1: fish, 2: tank number */
+			$bits[] = sprintf( __( '%1$d into Tank %2$d', 'fishotel-misc-plugin' ), (int) $part['qty'], (int) $part['tank'] );
+		}
+		if ( '' !== (string) $would['qt'] ) {
+			$bits[] = '' !== (string) $today ? Qt_Start::phrase( (string) $would['qt'], (string) $today ) : sprintf( /* translators: %s: date */ __( 'QT starts %s', 'fishotel-misc-plugin' ), Dates::us( (string) $would['qt'] ) );
+		}
+		/* translators: %s: what the bag would store */
+		return sprintf( __( 'Nothing was saved. This bag would have gone in as %s — not what the phone read back. Look at the bag again, then press Yes.', 'fishotel-misc-plugin' ), implode( ' · ', $bits ) );
 	}
 
 	/**

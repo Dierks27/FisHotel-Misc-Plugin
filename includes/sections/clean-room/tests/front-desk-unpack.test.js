@@ -163,5 +163,57 @@ check( 'offerSayBag(): shown while a line waits, hidden when nothing is left or 
 }());
 check( 'the list draws the Say a bag / Type a bag button and its hint through offerSayBag()', /if \(offerSayBag\(canBag, c, u\.screen\.lines\)\) \{\s*app\.appendChild\(el\('button', \{ type: 'button', class: 'fh-fd-say-bag'[^\n]*\n\s*app\.appendChild\(el\('p', \{ class: 'fh-fd-muted fh-fd-say-like'/.test( src ) );
 
+console.log( '7. What the phone reads back is what is stored (0.46.37)' );
+(function () {
+	var base = '2026-12-16';
+	function day( token ) {
+		var m = /^\{D([+-])(\d+)\}$/.exec( token );
+		if ( ! m ) {
+			return token;
+		}
+		var t = new Date( base + 'T12:00:00Z' );
+		t.setUTCDate( t.getUTCDate() + ( '-' === m[1] ? -1 : 1 ) * parseInt( m[2], 10 ) );
+		return t.toISOString().slice( 0, 10 );
+	}
+	function days( v ) {
+		if ( Array.isArray( v ) ) {
+			return v.map( days );
+		}
+		if ( v && 'object' === typeof v ) {
+			var o = {};
+			Object.keys( v ).forEach( function ( k ) { o[ k ] = days( v[ k ] ); } );
+			return o;
+		}
+		return 'string' === typeof v ? day( v ) : v;
+	}
+	var cases = days( JSON.parse( fs.readFileSync( path.join( __dirname, 'fixtures', 'unpack-readback.json' ), 'utf8' ) ) );
+	var us    = function ( v ) { return v.slice( 5, 7 ) + '-' + v.slice( 8 ) + '-' + v.slice( 2, 4 ); };
+	check( 'the server\'s states (tests/unpack-readback-test.php): at least 13', cases.length >= 13 );
+	cases.forEach( function ( c ) {
+		var rb = u.bagReadback( c.draft, c.line, { order: c.order, today: base, tanks: [], when: c.when, usDate: us } );
+		check( c.name + ': the read-back\'s stored = what the server stored', JSON.stringify( rb.stored ) === JSON.stringify( c.stored ), { phone: rb.stored, server: c.stored } );
+	} );
+	var fault = cases.filter( function ( c ) { return 'undone, then a bag at another size' === c.name; } )[ 0 ];
+	var rb    = u.bagReadback( fault.draft, fault.line, { order: fault.order, today: base, tanks: [], usDate: us } );
+	var words = rb.lines.map( function ( l ) { return l.text; } );
+	check( 'the fault, read back: "2 fish · 2.5 in → size 2-3"  (the order said 1-2")", "First bag of this line"', '2 fish · 2.5 in → size 2-3"  (the order said 1-2")' === words[ 0 ] && words.some( function ( l ) { return /^First bag of this line/.test( l ); } ) && '2-3' === rb.stored.size, words );
+	check( '…a line taken back is a first bag (isFirstBag), a line with fish in is not', true === u.isFirstBag( fault.line ) && false === u.isFirstBag( { state: 'in' } ) && true === u.isFirstBag( null ) );
+	check( '…decision 4 beside the order applies to it again (keepLineSize)', '3-4' === u.keepLineSize( { slug: '2-3', label: '2-3"', options: [ { slug: '2-3', label: '2-3"' }, { slug: '3-4', label: '3-4"' } ], ask: false }, Object.assign( {}, fault.line, { sizeSlug: '3-4' } ) ).slug );
+	var later = cases.filter( function ( c ) { return 'short (a later bag)' === c.name; } )[ 0 ];
+	words = u.bagReadback( later.draft, later.line, { order: later.order, today: base, tanks: [], usDate: us } ).lines.map( function ( l ) { return l.text; } );
+	check( 'a later bag measured otherwise: "It goes in as 2-3"" (its group\'s size)', words.some( function ( l ) { return /went in as 2-3" \(its first bag\)\. This bag measured 3\.5 in \(3-4"\)\. It goes in as 2-3"\./.test( l ); } ), words );
+	var edited = Object.assign( {}, later.line, { groupSize: '4-5', groupSizeLabel: '4-5"' } );
+	var plain  = u.bagReadback( { qty: 1, dead: 0, parts: [ { tank: 512, qty: 1 } ] }, edited, { order: later.order, today: base, tanks: [], usDate: us } );
+	check( 'a group whose size was changed since: a bag with no size says "It goes in as 4-5"" and stores 4-5', plain.lines.some( function ( l ) { return 'It goes in as 4-5" (the size of its group).' === l.text; } ) && '4-5' === plain.stored.size, plain );
+	var late = cases.filter( function ( c ) { return 'Start QT late: the first bag' === c.name; } )[ 0 ];
+	words = u.bagReadback( late.draft, late.line, { order: late.order, today: base, tanks: [], when: late.when, usDate: us } ).lines.map( function ( l ) { return l.text; } );
+	check( 'QT not on the Received day: the read-back names the day ("QT starts 12-17-26 (Received 12-16-26).")', -1 !== words.indexOf( 'QT starts 12-17-26 (Received 12-16-26).' ), words );
+	var f = u.bagFields( Object.assign( { key: 'abcdefgh1234' }, fault.draft ), fault.line, { orderId: 1, readback: rb.stored } );
+	check( 'Yes posts the read-back with the bag (JSON)', JSON.stringify( rb.stored ) === f.readback );
+	check( '…and yes() hands it over; a question takes the order as it is now and draws the read-back again', /readback: rb\.stored/.test( src ) && /if \(err\.data\.unpack\) \{[\s\S]{0,200}take\(err\.data\.unpack\);[\s\S]{0,80}u\.line = line \? \(lineById\(line\.id\) \|\| line\) : null;/.test( src ) );
+	check( 'the server hands the order back with every Unpack question (ask)', /\$error\['unpack'\] = Unpack_Bag::screen\(/.test( fs.readFileSync( path.join( __dirname, '..', 'class-front-desk.php' ), 'utf8' ) ) );
+	check( '"Did not come" offered on a line taken back too (never on a line checked in at the desk)', /line\.state === 'waiting' && !line\.desk/.test( src ) );
+}());
+
 console.log( '\n' + ( failures ? failures + ' of ' + checks + ' checks FAILED' : 'All ' + checks + ' checks passed' ) );
 process.exit( failures ? 1 : 0 );

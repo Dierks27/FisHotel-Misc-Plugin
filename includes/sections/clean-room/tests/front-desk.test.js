@@ -224,6 +224,16 @@ check( '… and the tank screen\'s rows are drawn with it', /function occupantNo
 var phoneCss = require( 'fs' ).readFileSync( require( 'path' ).join( __dirname, '..', 'css', 'front-desk-temp.css' ), 'utf8' );
 check( '… whose purple bar the stylesheet draws', /\.fh-fd-occ\.is-reserved\s*\{[^}]*box-shadow:\s*inset 5px 0 0 #8a4fbf[^}]*\}/.test( phoneCss ) );
 
+console.log( 'A size picked by a tap on the tank screen (0.46.37)' );
+(function () {
+	var two = [ { slug: '5-6', label: '5-6"' }, { slug: '6-7', label: '6-7"' } ];
+	var sp6 = { name: 'Blonde Naso Tang', confidence: 1 };
+	var said = helpers.previewSentence( { intent: 'arrival', qty: 1, tank: 511, species: sp6, needs: [], size: { inches: 6, slug: '5-6', label: '5-6"', options: two, ask: false } } );
+	check( 'on the line between two sizes: the smaller, the other a tap away', /\(measured 6": on the line between two sizes, the smaller; the other is a tap away\)$/.test( said ), said );
+	said = helpers.previewSentence( { intent: 'arrival', qty: 1, tank: 511, species: sp6, needs: [], size: { inches: 6, slug: '6-7', label: '6-7"', options: two, ask: false, picked: true } } );
+	check( 'the other one tapped: "you picked 6-7"" — never "the smaller" (what is posted is 6-7)', /· 6-7" arriving in Tank 511 today \(measured 6": you picked 6-7"\)$/.test( said ), said );
+}());
+
 console.log( '' );
 console.log( failures ? failures + ' of ' + checks + ' checks FAILED' : 'All ' + checks + ' checks passed' );
 process.exit( failures ? 1 : 0 );

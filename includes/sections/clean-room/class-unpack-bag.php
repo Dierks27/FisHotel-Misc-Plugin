@@ -186,6 +186,12 @@ class Unpack_Bag {
 				'tank'       => $group && $live > 0 ? (int) ( $group['tank_number'] ?? 0 ) : 0,
 				'suggest'    => (int) ( $suggest[ $id ] ?? 0 ),
 				'groupId'    => (int) ( $line['stay_id'] ?? 0 ),
+				// What a later bag joins (0.46.37): the group's own size and QT start ('' = its Received day).
+				'groupSize'  => $group ? (string) ( $group['size_slug'] ?? '' ) : '',
+				'groupSizeLabel' => $group ? (string) ( $group['size_label'] ?? '' ) : '',
+				'groupQt'    => $group && ! empty( $group['qt_start_late'] ) && Replay::is_date( $group['qt_start_date'] ?? null ) ? (string) $group['qt_start_date'] : '',
+				'groupOwnQt' => $group && Replay::is_date( $group['qt_start_override'] ?? null ),
+				'groupReceived' => $group && Replay::is_date( $group['checkin_date'] ?? null ) ? (string) $group['checkin_date'] : '',
 				'live'       => $live,
 				'finished'   => $group && $live > 0 && ( 'in_qt' !== (string) $group['status'] || ! Temp_Tanks::takes_arrivals( array( 'status' => 'active', 'building' => array( 'area' => (string) ( $group['building_area'] ?? '' ) ) ) ) ),
 				'desk'       => ! empty( $line['stay_id'] ) && ! isset( $bagged[ $id ] ),
@@ -213,7 +219,7 @@ class Unpack_Bag {
 			}
 		}
 		$day_ok  = Unpack::day_ok( $order['received_date'] ?? null, $today );
-		$qt      = self::shared_qt_start( $store, $order, $today, $settings ); // The read-back says what the bag will write.
+		$qt      = self::order_qt( $store, $order, $today, $settings ); // The read-back says what the bag will write.
 
 		return array(
 			'order'  => array(
@@ -486,6 +492,9 @@ class Unpack_Bag {
 				return array( 'error' => sprintf( __( 'Line %1$d\'s fish finished QT already (Tank %2$d). A bag that came later goes on a fish order of its own.', 'fishotel-misc-plugin' ), $no, (int) ( $group['tank_number'] ?? 0 ) ) );
 			}
 		}
+		// A line whose group an Undo emptied is waiting again: its next bag is a FIRST bag (0.46.37) —
+		// the bag's own size is stored, as the phone reads back (Orders::emptied_lines()).
+		$later = $group && ! isset( Orders::emptied_lines( $store, array( $line ), $today, $settings )[ (int) $line['id'] ] );
 		if ( $line && ! $bag['another'] ) {
 			$arrived = $group ? Unpack::net_arrived( $events ) : 0;
 			if ( '' !== $bag['seen'] && Unpack::seen_token( $line, $arrived ) !== $bag['seen'] ) {
@@ -495,7 +504,7 @@ class Unpack_Bag {
 				);
 			}
 		}
-		if ( $line && $group && null !== $size && ! Unpack::LATER_BAG_TAKES_LINE_SIZE && (string) ( $line['size_slug'] ?? '' ) !== $size['slug'] ) {
+		if ( $line && $later && null !== $size && ! Unpack::LATER_BAG_TAKES_LINE_SIZE && (string) ( $group['size_slug'] ?? '' ) !== $size['slug'] ) {
 			/* translators: %d: line number */
 			return array( 'error' => sprintf( __( 'Line %d went in at another size. Add this bag as a fish not on this order, so it has a line of its own.', 'fishotel-misc-plugin' ), $no ) );
 		}
@@ -522,6 +531,17 @@ class Unpack_Bag {
 			if ( '' !== $qt_check['day'] && ! Qt_Start::ready() ) {
 				return array( 'error' => Qt_Start::updating_text() );
 			}
+		}
+
+		// What this bag will store, worked out before anything is written. The phone sends what it read
+		// back (0.46.37): when the two differ, nothing is written and the person is asked to look again.
+		$qt_first = self::first_qt( $store, $order, $bag, $nothing_in, $today, $settings );
+		$would    = self::would_store( $line, $later ? $group : null, $bag, $numbers['parts'], $size, $qt_first, $day );
+		if ( null !== $bag['readback'] && Unpack::readback_differs( $bag['readback'], $would ) ) {
+			return array(
+				'error' => Unpack::readback_text( $would, (string) $today ),
+				'ask'   => 'readback',
+			);
 		}
 
 		// 2. A fish not on the order: one new line.
@@ -556,10 +576,10 @@ class Unpack_Bag {
 		$qty    = (int) $bag['qty'];
 		$dead   = (int) $bag['dead'];
 		$before = Unpack::expected( $line ); // What the line expects as the phone read it back (a count typed at the desk, else ordered).
-		if ( ! $group ) {
-			$written = self::first( $store, $order_id, $line, $bag, $parts, $nothing_in, $base, $today, $settings, $size );
+		if ( ! $later ) {
+			$written = self::first( $store, $order_id, $line, $bag, $parts, $qt_first, $base, $today, $settings, $size );
 		} else {
-			$written = self::more( $store, $group, $bag, $parts, $day, $base, $today, $settings, self::refill_qt_start( $store, $order, $group, $bag, $nothing_in, $today, $settings ) );
+			$written = self::more( $store, $group, $bag, $parts, $day, $base, $today, $settings, self::refill_qt_start( $group, $qt_first ) );
 		}
 		if ( '' !== $written['error'] ) {
 			// Nothing of the bag went in: the order as it was (its Received day, no new line).
@@ -578,7 +598,7 @@ class Unpack_Bag {
 		$line  = $after['lines'][ (int) $line['id'] ] ?? $line;
 
 		$in   = (int) ( $after['in'][ (int) $line['id'] ] ?? 0 );
-		$text = Unpack::bag_message( $no, (string) $line['species'], $written['parts'], min( $dead, $qty ), $in, max( $in, $group ? Unpack::expected( array_merge( $line, array( 'stay_id' => null, 'qty_received' => null ) ) ) : $before ), $after['counts']['waiting'] ) . '.';
+		$text = Unpack::bag_message( $no, (string) $line['species'], $written['parts'], min( $dead, $qty ), $in, max( $in, $later ? Unpack::expected( array_merge( $line, array( 'stay_id' => null, 'qty_received' => null ) ) ) : $before ), $after['counts']['waiting'] ) . '.';
 		if ( $new_line ) {
 			/* translators: 1: fish, 2: order ref, 3: line number */
 			$text = sprintf( __( '%1$s added to %2$s as line %3$d (not ordered — type its cost on the order page if the supplier charged for it).', 'fishotel-misc-plugin' ), (string) $line['species'], (string) $order['ref'], $no ) . ' ' . $text;
@@ -610,7 +630,7 @@ class Unpack_Bag {
 	 *
 	 * @return array{error: string, event_ids: int[], parts: array[], stock: string, qt: string, errors: string[]}
 	 */
-	private static function first( $store, $order_id, array $line, array $bag, array $parts, $nothing_in, array $base, $today, array $settings, $size ) {
+	private static function first( $store, $order_id, array $line, array $bag, array $parts, $qt, array $base, $today, array $settings, $size ) {
 		$qty  = (int) $bag['qty'];
 		$dead = min( (int) $bag['dead'], $qty );
 		$store->set_line_counts( (int) $line['id'], $qty, $dead );
@@ -624,16 +644,9 @@ class Unpack_Bag {
 			); // A measured fish: the line takes its size, as at the desk.
 		}
 		$order = $store->order( $order_id );
+		$qt    = (string) $qt; // Start QT late: first_qt() — the once-per-order answer, or the order's QT start.
 
-		// Start QT late: the order's QT start (the once-per-order answer, or the one its groups share).
-		$qt = '';
-		if ( $nothing_in ) {
-			$qt = (string) $bag['qt_start'];
-		} else {
-			$qt = self::shared_qt_start( $store, $order, $today, $settings );
-		}
-
-		$cost = self::expected_cost( $store, $order, (int) $line['id'] );
+		$cost = self::expected_cost( $store, $order, (int) $line['id'], $today, $settings );
 		$opts = array(
 			'only_line_ids' => array( (int) $line['id'] ),
 			'parts'         => $parts ? array( (int) $line['id'] => array_map( static function ( $p ) { return array( 'qty' => (int) $p['qty'], 'tank_id' => (int) $p['tank_id'] ); }, $parts ) ) : array(),
@@ -674,7 +687,7 @@ class Unpack_Bag {
 		foreach ( array_reverse( (array) $row['splits'] ) as $made ) {
 			$ids = array_merge( $ids, array_map( 'intval', (array) $made['event_ids'] ) ); // Newest split first.
 		}
-		foreach ( array( 'qt_event_id', 'doa_event_id', 'event_id' ) as $key ) {
+		foreach ( array( 'qt_event_id', 'doa_event_id', 'event_id', 'checkin_event_id' ) as $key ) {
 			if ( ! empty( $row[ $key ] ) ) {
 				$ids[] = (int) $row[ $key ];
 			}
@@ -711,14 +724,24 @@ class Unpack_Bag {
 	 * The landed cost per fish a first bag's check-in will write (the
 	 * order costed with the lines still waiting as expected), to the cent.
 	 *
-	 * @param object $store   Store.
-	 * @param array  $order   The order (the line's counts already set).
-	 * @param int    $line_id The line.
+	 * A line whose group an Undo emptied is costed as a line with no group,
+	 * as Orders::check_in() costs it (Orders::emptied_lines()).
+	 *
+	 * @param object      $store    Store.
+	 * @param array       $order    The order (the line's counts already set).
+	 * @param int         $line_id  The line.
+	 * @param string|null $today    Site date (null: no line is taken as emptied).
+	 * @param array       $settings Settings.
 	 * @return float|null
 	 */
-	public static function expected_cost( $store, array $order, $line_id ) {
+	public static function expected_cost( $store, array $order, $line_id, $today = null, array $settings = array() ) {
+		$emptied  = null !== $today ? Orders::emptied_lines( $store, (array) $order['lines'], $today, $settings ) : array();
 		$stay_ids = array();
 		foreach ( (array) $order['lines'] as $index => $line ) {
+			if ( isset( $emptied[ (int) $line['id'] ] ) ) {
+				$order['lines'][ $index ]['stay_id'] = null;
+				$line['stay_id']                     = null;
+			}
 			if ( ! empty( $line['stay_id'] ) ) {
 				$stay_ids[] = (int) $line['stay_id'];
 			} elseif ( (int) $line['id'] !== (int) $line_id && ( ! isset( $line['qty_received'] ) || null === $line['qty_received'] ) ) {
@@ -742,23 +765,110 @@ class Unpack_Bag {
 	 * so one order never ends with two QT starts. A group that holds fish,
 	 * or has a QT start of its own, keeps what it has ('' = write nothing).
 	 *
+	 * @param array  $group    The line's own group (hydrated).
+	 * @param string $qt_first first_qt(): the QT start a new group of this bag would get.
+	 * @return string Y-m-d or ''.
+	 */
+	private static function refill_qt_start( array $group, $qt_first ) {
+		if ( (int) $group['qty_live'] > 0 || Replay::is_date( $group['qt_start_override'] ?? null ) ) {
+			return '';
+		}
+		return Replay::is_date( $qt_first ) ? (string) $qt_first : '';
+	}
+
+	/**
+	 * The QT start of a bag's fish that go into a group of their own — a
+	 * line's first bag, also again after an Undo emptied it: the
+	 * once-per-order answer ("When did these fish come in?" and Start QT
+	 * late) while nothing of the order is in and the bag carries it, else
+	 * the order's (order_qt()). '' = QT starts on the Received day.
+	 *
 	 * @param object $store      Store.
 	 * @param array  $order      The order with its lines.
-	 * @param array  $group      The line's own group (hydrated).
 	 * @param array  $bag        Unpack::bag_in().
 	 * @param bool   $nothing_in Whether no fish of the order came in yet.
 	 * @param string $today      Site date.
 	 * @param array  $settings   Settings.
 	 * @return string Y-m-d or ''.
 	 */
-	private static function refill_qt_start( $store, array $order, array $group, array $bag, $nothing_in, $today, array $settings ) {
-		if ( (int) $group['qty_live'] > 0 || Replay::is_date( $group['qt_start_override'] ?? null ) ) {
-			return '';
+	private static function first_qt( $store, array $order, array $bag, $nothing_in, $today, array $settings ) {
+		if ( $nothing_in && '' !== (string) $bag['received'] ) {
+			return (string) $bag['qt_start'];
 		}
-		if ( $nothing_in ) {
-			return Replay::is_date( $bag['qt_start'] ) ? (string) $bag['qt_start'] : '';
-		}
+		return self::order_qt( $store, $order, $today, $settings );
+	}
+
+	/**
+	 * The QT start a new group of the order gets when no answer goes with
+	 * the bag: the one late QT start the order's groups share
+	 * (shared_qt_start()), else '' (the Received day). The phone's
+	 * read-back shows it (screen()'s order.qtStart).
+	 *
+	 * @param object $store    Store.
+	 * @param array  $order    The order with its lines.
+	 * @param string $today    Site date.
+	 * @param array  $settings Settings.
+	 * @return string Y-m-d or ''.
+	 */
+	public static function order_qt( $store, array $order, $today, array $settings ) {
 		return self::shared_qt_start( $store, $order, $today, $settings );
+	}
+
+	/**
+	 * What a bag will store, worked out before anything is written (pure
+	 * but for the rows handed in): the size its group holds, how many, the
+	 * dead, the tanks with their counts, and the day its fish start QT
+	 * ('' = the Received day; '' too when no fish lives). The phone works
+	 * out the same from its screen (bagReadback()'s stored); put() refuses
+	 * a bag whose read-back differs (Unpack::readback_differs()).
+	 *
+	 * @param array|null $line     The line (null = a fish not on the order).
+	 * @param array|null $group    The line's group when this is a LATER bag (null = a first bag).
+	 * @param array      $bag      Unpack::bag_in().
+	 * @param array[]    $parts    Unpack::check_numbers()['parts']: tank (number), qty.
+	 * @param array|null $size     The measured size (slug, label) or null.
+	 * @param string     $qt_first first_qt().
+	 * @param string     $day      The Received day the bag is dated.
+	 * @return array{size: string, size_label: string, qty: int, dead: int, tanks: array[], qt: string}
+	 */
+	public static function would_store( $line, $group, array $bag, array $parts, $size, $qt_first, $day ) {
+		$qty  = (int) $bag['qty'];
+		$dead = min( (int) $bag['dead'], $qty );
+		if ( $group ) {
+			$slug  = (string) ( $group['size_slug'] ?? '' );
+			$label = (string) ( $group['size_label'] ?? '' );
+		} elseif ( null !== $size ) {
+			$slug  = (string) $size['slug'];
+			$label = (string) $size['label'];
+		} else {
+			$slug  = (string) ( $line['size_slug'] ?? '' );
+			$label = (string) ( $line['size_label'] ?? '' );
+		}
+		$qt = '';
+		if ( $qty > $dead ) {
+			if ( ! $group ) {
+				$qt = Replay::is_date( $qt_first ) && (string) $qt_first !== (string) $day ? (string) $qt_first : '';
+			} elseif ( (int) $group['qty_live'] > 0 || Replay::is_date( $group['qt_start_override'] ?? null ) ) {
+				$qt = ! empty( $group['qt_start_late'] ) && Replay::is_date( $group['qt_start_date'] ?? null ) ? (string) $group['qt_start_date'] : '';
+			} else {
+				$qt = Replay::is_date( $qt_first ) && (string) $qt_first !== (string) ( $group['checkin_date'] ?? '' ) ? (string) $qt_first : '';
+			}
+		}
+		$tanks = array();
+		foreach ( $parts as $part ) {
+			$tanks[] = array(
+				'tank' => (int) $part['tank'],
+				'qty'  => (int) $part['qty'],
+			);
+		}
+		return array(
+			'size'       => '' !== $slug ? $slug : '',
+			'size_label' => '' !== $slug ? ( '' !== $label ? $label : $slug ) : '',
+			'qty'        => $qty,
+			'dead'       => $dead,
+			'tanks'      => $tanks,
+			'qt'         => $qt,
+		);
 	}
 
 	/**

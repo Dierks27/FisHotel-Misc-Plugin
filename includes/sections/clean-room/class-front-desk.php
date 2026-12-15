@@ -1290,7 +1290,11 @@ class Front_Desk {
 				$error['confirm'] = (float) $result['confirm'];
 			}
 			if ( ! empty( $result['ask'] ) ) {
-				$error['ask'] = (string) $result['ask']; // Unpack: "changed since this screen was drawn" / "may be these fish".
+				$error['ask'] = (string) $result['ask']; // Unpack: "changed since this screen was drawn" / "may be these fish" / "look again".
+				if ( in_array( $act, self::UNPACK_ACTS, true ) ) {
+					// The order as it is now: the phone reads the bag back again from it (0.46.37).
+					$error['unpack'] = Unpack_Bag::screen( $store, self::int( $raw, 'order_id' ), $today, $settings );
+				}
 			}
 			wp_send_json_error( $error, ! empty( $result['ask'] ) ? 200 : 400 ); // A question is no failed request (no error in the browser's console).
 		}

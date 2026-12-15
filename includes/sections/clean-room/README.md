@@ -857,6 +857,35 @@ line's group (the next bag reopens it), the line's measured size, the
 order's Received day and status, a line added as not ordered (it reads
 *Did not come*).
 
+**What the phone reads back is what is stored (0.46.37).** A line whose
+bag was taken back is waiting again, so its next bag is a **first bag**
+again — on the phone and on the server alike. The bag's own size is
+stored, the line takes it, and its emptied group takes the fish (no
+second group for one line). Until 0.46.37 the server took such a bag as
+a *later* bag and stored it at the line's old size, while the phone read
+back the measured one. One rule decides first or later everywhere: a
+line with fish in (net) takes a later bag; any other line takes a first
+bag (`Orders::emptied_lines()` on the server, `isFirstBag()` on the
+phone). The desk's *Check in received fish* takes such a line again too
+(it used to skip it as "already in a tank"); so does a line checked in
+at the desk whose arrival was undone in History. A later bag goes in at
+its **group's** size — the read-back says "It goes in as …" whenever
+that is not the size the bag shows, also for a bag with no size when the
+group's size was changed since — and every read-back names the day the
+fish start QT when it is not the Received day ("QT starts 12-17-26
+(Received 12-16-26).").
+**A check behind it**: Yes posts what the phone read back — the size, how
+many, the dead, each tank and its count, the QT start day
+(`bagReadback()`'s `stored`, the field `readback`). The server works out
+what the bag would store before it writes (`Unpack_Bag::would_store()`);
+when anything differs it writes nothing and answers "Nothing was saved.
+This bag would have gone in as 2 fish · size 1-2" · 2 into Tank 512 —
+not what the phone read back. Look at the bag again, then press Yes." —
+with the order as it is now, so the read-back is drawn again before the
+next Yes. A phone from before 0.46.37 posts no read-back and is not
+checked. On the tank screen, a size picked by a tap reads "you picked
+6-7"", never "the smaller".
+
 **Not done (for a later version):** a size per bag, an offline queue,
 spoken "yes" / "undo", several fish in one sentence, a substitute fish,
 box numbers or prices on the phone, teaching the Split memory from bags,

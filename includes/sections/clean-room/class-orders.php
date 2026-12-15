@@ -742,6 +742,46 @@ class Orders {
 	}
 
 	/**
+	 * The lines whose own group was emptied by an Undo (0.46.37): the group
+	 * is there, but no fish of it arrived (net) and none is in it — its
+	 * bag, or its desk check-in, was taken back. Such a line is waiting
+	 * again (Unpack::line_state()), so its next bag — or Check in received
+	 * fish — is a FIRST check-in again: the same group takes the fish at the
+	 * line's size, as a new group would. A group added by hand (tied) and a
+	 * group that finished QT are never taken.
+	 *
+	 * @param object  $store    Store or stand-in.
+	 * @param array[] $lines    The order's lines.
+	 * @param string  $today    Site date.
+	 * @param array   $settings Settings.
+	 * @return array<int, int> line id → its emptied group's id.
+	 */
+	public static function emptied_lines( $store, array $lines, $today, array $settings ) {
+		$own = array();
+		foreach ( $lines as $line ) {
+			if ( ! empty( $line['stay_id'] ) ) {
+				$own[ (int) $line['id'] ] = (int) $line['stay_id'];
+			}
+		}
+		if ( ! $own ) {
+			return array();
+		}
+		$figures = self::figures_for( $store, array_values( $own ) );
+		$out     = array();
+		foreach ( $own as $line_id => $stay_id ) {
+			if ( ! isset( $figures[ $stay_id ] ) || (int) $figures[ $stay_id ]['arrived'] > 0 ) {
+				continue;
+			}
+			$stay = $store->stay( $stay_id, $today, $settings );
+			if ( ! $stay || (int) ( $stay['qty_live'] ?? 0 ) > 0 || 'cleared' === (string) ( $stay['status'] ?? '' ) || in_array( (string) ( $stay['source'] ?? '' ), Tie::HAND_SOURCES, true ) ) {
+				continue;
+			}
+			$out[ $line_id ] = $stay_id;
+		}
+		return $out;
+	}
+
+	/**
 	 * Check an order's received fish in: one stay per line that received
 	 * fish and has no stay yet (idempotent). Needs the store's tanks(),
 	 * open_stays(), create_stay(), record_event(), set_line_stay(),
@@ -775,7 +815,8 @@ class Orders {
 	 * @return array{created: array[], skipped: int, errors: string[], date: string, held: int[], qt_start: string}
 	 *               created: line_id, stay_id, species, qty, doa, tank, tank_id, event_id, splits
 	 *               (Splits::apply()['made']), qt_event_id (only when a QT start note was written),
-	 *               doa_event_id (only when a DOA loss was written);
+	 *               doa_event_id (only when a DOA loss was written), checkin_event_id and reused
+	 *               (a line's emptied group taken again — emptied_lines());
 	 *               qt_start: the QT start written ('' = none).
 	 */
 	public static function check_in( $store, array $order, $today, array $settings, array $base, $default_per_box = Costing::DEFAULT_PER_BOX, array $opts = array() ) {
@@ -793,6 +834,14 @@ class Orders {
 		$posted = isset( $opts['parts'] ) && is_array( $opts['parts'] ) ? $opts['parts'] : array();
 		$note   = isset( $opts['arrival_note'] ) && is_scalar( $opts['arrival_note'] ) ? (string) $opts['arrival_note'] : '';
 
+		// A line whose own group was emptied by an Undo (0.46.37) is checked in again like a line
+		// with no group: the same group takes the fish, at the line's size (emptied_lines()).
+		$emptied = self::emptied_lines( $store, (array) ( $order['lines'] ?? array() ), $today, $settings );
+		foreach ( (array) ( $order['lines'] ?? array() ) as $index => $line ) {
+			if ( isset( $emptied[ (int) $line['id'] ] ) ) {
+				$order['lines'][ $index ]['stay_id'] = null;
+			}
+		}
 		$stay_ids = array();
 		foreach ( (array) ( $order['lines'] ?? array() ) as $index => $line ) {
 			if ( ! empty( $line['stay_id'] ) ) {
@@ -893,22 +942,34 @@ class Orders {
 				continue;
 			}
 
-			$stay_id = $store->create_stay(
-				array(
-					'product_id'    => self::line_product_id( $store, $line ),
-					'species'       => (string) $line['species'],
-					'size_slug'     => $line['size_slug'] ?? null,
-					'size_label'    => $line['size_label'] ?? null,
-					'needs_id'      => ! empty( $line['needs_id'] ),
-					'checkin_date'  => $date,
-					'tank_id'       => (int) $tank['id'],
-					'source'        => $source,
-					'order_line_id' => (int) $line['id'],
-					'supplier'      => (string) ( $order['supplier'] ?? '' ),
-					'order_ref'     => (string) ( $order['ref'] ?? '' ),
-					'landed_cost'   => isset( $line['landed_per_fish'] ) && null !== $line['landed_per_fish'] ? Costing::cents( $line['landed_per_fish'] ) : null,
-				)
+			$fields      = array(
+				'product_id'    => self::line_product_id( $store, $line ),
+				'species'       => (string) $line['species'],
+				'size_slug'     => $line['size_slug'] ?? null,
+				'size_label'    => $line['size_label'] ?? null,
+				'needs_id'      => ! empty( $line['needs_id'] ),
+				'checkin_date'  => $date,
+				'tank_id'       => (int) $tank['id'],
+				'source'        => $source,
+				'order_line_id' => (int) $line['id'],
+				'supplier'      => (string) ( $order['supplier'] ?? '' ),
+				'order_ref'     => (string) ( $order['ref'] ?? '' ),
+				'landed_cost'   => isset( $line['landed_per_fish'] ) && null !== $line['landed_per_fish'] ? Costing::cents( $line['landed_per_fish'] ) : null,
 			);
+			$checkin_ev  = 0;
+			$reused      = isset( $emptied[ (int) $line['id'] ] ) ? $store->stay( (int) $emptied[ (int) $line['id'] ], $today, $settings ) : null;
+			if ( $reused ) {
+				// The line's emptied group takes these fish as a new group would: the line's size, its fish,
+				// its cost — and the Received day this check-in uses (a "checkin:" note, only when it differs).
+				$stay_id = (int) $reused['id'];
+				$store->update_stay_fields( $stay_id, array_intersect_key( $fields, array_flip( array( 'product_id', 'species', 'size_slug', 'size_label', 'needs_id', 'supplier', 'order_ref', 'landed_cost' ) ) ) );
+				if ( (string) ( $reused['checkin_date'] ?? '' ) !== $date ) {
+					$moved      = $store->record_event( $stay_id, array_merge( $base, array( 'type' => 'note', 'note' => Replay::NOTE_CHECKIN . $date ) ), $today, $settings );
+					$checkin_ev = $moved ? (int) $moved['event_id'] : 0;
+				}
+			} else {
+				$stay_id = $store->create_stay( $fields );
+			}
 			if ( ! $stay_id ) {
 				/* translators: %s: species */
 				$result['errors'][] = sprintf( __( '%s: could not be checked in. Try again.', 'fishotel-misc-plugin' ), (string) $line['species'] );
@@ -965,8 +1026,10 @@ class Orders {
 			}
 
 			// QT starts later than the fish arrived: the group's QT start, before its split moves (the sisters carry it).
+			// An emptied group that still has a QT start of its own is put back to the one this check-in gives.
 			$qt_event = 0;
-			if ( '' !== $qt_day['day'] && $qty > $doa ) {
+			$own_qt   = $reused && Replay::is_date( $reused['qt_start_override'] ?? null ) ? (string) $reused['qt_start_override'] : '';
+			if ( ( '' !== $qt_day['day'] || '' !== $own_qt ) && $own_qt !== $qt_day['day'] && $qty > $doa ) {
 				$noted = $store->record_event(
 					$stay_id,
 					array_merge(
@@ -1026,7 +1089,7 @@ class Orders {
 				'tank_id'  => (int) $tank['id'],
 				'event_id' => (int) $written['event_id'],
 				'splits'   => $split['made'],
-			) + ( '' !== $stock ? array( 'stock' => $stock ) : array() ) + ( $qt_event > 0 ? array( 'qt_event_id' => $qt_event ) : array() ) + ( $doa_event > 0 ? array( 'doa_event_id' => $doa_event ) : array() );
+			) + ( '' !== $stock ? array( 'stock' => $stock ) : array() ) + ( $qt_event > 0 ? array( 'qt_event_id' => $qt_event ) : array() ) + ( $doa_event > 0 ? array( 'doa_event_id' => $doa_event ) : array() ) + ( $checkin_ev > 0 ? array( 'checkin_event_id' => $checkin_ev ) : array() ) + ( $reused ? array( 'reused' => true ) : array() );
 		}
 
 		if ( $saved ) {

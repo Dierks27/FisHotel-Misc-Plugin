@@ -16,7 +16,7 @@ statics only and stands replaced by `fake-store.php` — an in-memory
 store that runs the same Replay and hydration code — so no `$wpdb`
 method is ever called. `fixtures/qr-front-desk-521.txt` is the module
 matrix python-qrcode produces for the Front Desk URL of tank 521 (byte
-mode, level M, mask 2). Four fixtures are read by the PHP tests AND the
+mode, level M, mask 2). These fixtures are read by the PHP tests AND the
 node tests, so the server and the page cannot drift apart:
 `fixtures/box-maths.json` (the percent-of-a-box maths: typed percents
 and box numbers, the per-box summary, the remembered shares, "How full"),
@@ -26,7 +26,9 @@ weight, the words, and every sum with its amount, result line, working
 and note), `fixtures/dose-phrases.json` (a dose phrase in plain words)
 and `fixtures/todo-lines.json` (the day's to-do list in words — a line's
 medication and dose, the feeding of a whole building, a copper flag —
-and "what is it for" → the schedules carrying that word).
+and "what is it for" → the schedules carrying that word), and
+`fixtures/unpack-readback.json` (0.46.37: a bag in every state of a
+line, and what it stored).
 
 ```
 php  includes/sections/clean-room/tests/layout-test.php
@@ -61,6 +63,7 @@ php  includes/sections/clean-room/tests/unpack-sizes-test.php  # 0.46.36: Unpack
 php  includes/sections/clean-room/tests/unpack-test.php        # 0.46.36: Unpack — a bag on the store: as the desk, two bags, Undo, retry key, did not come, the day, refusals, two phones, the desk half-way
 php  includes/sections/clean-room/tests/unpack-review-test.php # 0.46.36: Unpack — the reviews' finds: a refused bag writes nothing, costs after the desk, dosing per tank, words, keys, names, an earlier bag's Undo
 php  includes/sections/clean-room/tests/unpack-review2-test.php # 0.46.36: Unpack — the second round: QT start kept through an Undo and on a refilled group, Undo after a loss, desk lines and "did not come", the card's words
+php  includes/sections/clean-room/tests/unpack-readback-test.php # 0.46.37: Unpack — what the phone reads back is stored: a bag after an Undo is a first bag, every state, the read-back check, the desk twin
 php  includes/sections/clean-room/tests/stats-test.php
 php  includes/sections/clean-room/tests/stats-prices-test.php
 php  includes/sections/clean-room/tests/stats-sales-test.php
@@ -640,6 +643,23 @@ system temp directory (`FH_TEST_TMP` overrides).
   stands, a desk arrival's answer as before; "did not come" and "the rest
   did not come" leave a desk line's typed counts; the QT start card for
   groups received on different days.
+- **unpack-readback-test.php** (0.46.37) — what the phone reads back is
+  what is stored. The fault: a bag, its Undo, then a bag at another size
+  was stored at the line's old size; now it is a first bag again, stored
+  at its own size in the line's emptied group, its note carrying the cost
+  it wrote (`Unpack::bag_cost()` skips a bag taken back). Every state —
+  waiting, in, short, undone, undone after a split bag, the undone second
+  bag of a line, a line whose only bag was all dead, a line checked in at
+  the desk and undone in History, Start QT late (first bag, later bag,
+  another line), a fish not on the order — `Unpack_Bag::would_store()`
+  equals what the bag wrote (size, count, dead, tanks, QT start). The
+  states are kept in `fixtures/unpack-readback.json` (days as {D+n}, so the
+  fixture is the same any day; `FH_WRITE_FIXTURE=1` writes it again),
+  which `front-desk-unpack.test.js` checks the phone's read-back against.
+  A read-back that differs in size, count, dead, a tank, a tank's count or
+  the QT start writes nothing and says what would have been stored; no
+  read-back (an older phone) works as before; the desk's Check in received
+  fish takes an emptied line again (`Orders::emptied_lines()`).
 - **qt-start-limits-test.php** (0.46.36) — decision 2 in one place: the
   desk's and the phone's scripts name QT_START_MAX_LATE (and the desk
   QT_START_MAX_AHEAD) once, equal to `Replay`'s, with no other number
@@ -651,7 +671,13 @@ system temp directory (`FH_TEST_TMP` overrides).
   on the order, no Received date, seven tanks), the list's folds and
   filter, what Yes posts (the key kept across a retry, the once-per-order
   day), the speech errors in words, and the wiring: three alternatives, no
-  countdown, Type a bag, a spoken "yes" never taken.
+  countdown, Type a bag, a spoken "yes" never taken. 0.46.37: the
+  read-back's `stored` equals what the server stored in every state of
+  `fixtures/unpack-readback.json`; a line taken back reads as a first bag
+  ("(the order said …)", decision 4 again); a later bag says "It goes in
+  as …" at its group's size; the QT start day when it is not Received; Yes
+  posts the read-back and a question draws it again from the order sent
+  back.
 - **supplier-fill-test.php** (0.46.36) — an order checked in with an empty
   Supplier box, then saved with one: the groups (split-off ones too) that
   have none take it and the message says how many; a supplier a group had
