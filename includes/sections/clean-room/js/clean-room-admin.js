@@ -872,9 +872,14 @@
 		return Math.round((Date.UTC(+pb[1], +pb[2] - 1, +pb[3]) - Date.UTC(+pa[1], +pa[2] - 1, +pa[3])) / 86400000);
 	}
 
+	/* Decision 2: QT may start at most this many days after Received, and be planned at most this many days
+	   ahead (Replay::QT_START_MAX_LATE / QT_START_MAX_AHEAD; qt-start-limits-test.php compares them). */
+	var QT_START_MAX_LATE = 14;
+	var QT_START_MAX_AHEAD = 14;
+
 	/**
 	 * Start QT late (0.46.36): the days the tick's date may take and what it
-	 * is filled with (pure; Replay::QT_START_MAX_LATE = 14): from the
+	 * is filled with (pure; QT_START_MAX_LATE above): from the
 	 * Received day the check-in will use to 14 days after it (never more
 	 * than 14 days ahead of today); filled with today when that Received day
 	 * is past, else the day after it.
@@ -885,8 +890,8 @@
 	 */
 	function qtWindow(received, today) {
 		var day = checkinDay(received, today).ymd;
-		var max = addDays(day, 14);
-		var ahead = addDays(today, 14);
+		var max = addDays(day, QT_START_MAX_LATE);
+		var ahead = addDays(today, QT_START_MAX_AHEAD);
 		if (ahead && max > ahead) {
 			max = ahead;
 		}
@@ -910,7 +915,7 @@
 		if (day < w.min) {
 			return 'before';
 		}
-		if (day > addDays(w.min, 14) || (addDays(today, 14) && day > addDays(today, 14))) {
+		if (day > addDays(w.min, QT_START_MAX_LATE) || (addDays(today, QT_START_MAX_AHEAD) && day > addDays(today, QT_START_MAX_AHEAD))) {
 			return 'late';
 		}
 		return '';
@@ -1372,6 +1377,8 @@
 		weekdayOf: weekdayOf,
 		qtWindow: qtWindow,
 		qtCheck: qtCheck,
+		QT_START_MAX_LATE: QT_START_MAX_LATE,
+		QT_START_MAX_AHEAD: QT_START_MAX_AHEAD,
 		qtWhen: qtWhen,
 		tieKind: tieKind,
 		tieCount: tieCount,

@@ -71,6 +71,12 @@ check( 'arrival and DOA only, no qt_start, no qt_event_id, no extra words', arra
 $r2b = Orders::check_in( $store2, $store2->order( $oid2 ), $today, $settings, $base, 8, array( 'qt_start' => '2026-12-11' ) );
 check( 'the Received day as QT start = none (nothing to write, nothing more created)', '' === $r2b['qt_start'] && array() === $r2b['created'] );
 
+echo "2b. A line whose fish all came dead gets no QT start note\n";
+list( $s2c, $o2c ) = qt_store_order( '2026-12-11', array( array( 'Blonde Test Tang', 3, 3 ), array( 'Test Goby', 3, 2 ) ) );
+$r2c               = Orders::check_in( $s2c, $s2c->order( $o2c ), $today, $settings, $base, 8, array( 'qt_start' => '2026-12-14' ) );
+check( 'all dead: arrival and DOA only, no QT start note, no qt_event_id', array( 'arrival', 'loss:doa' ) === qt_types( $s2c, $r2c['created'][0]['stay_id'] ) && empty( $r2c['created'][0]['qt_event_id'] ), implode( ' | ', qt_types( $s2c, $r2c['created'][0]['stay_id'] ) ) );
+check( 'one fish alive: the note is written', array( 'arrival', 'loss:doa', 'note:qt_start:2026-12-14' ) === qt_types( $s2c, $r2c['created'][1]['stay_id'] ), implode( ' | ', qt_types( $s2c, $r2c['created'][1]['stay_id'] ) ) );
+
 echo "3. Refused: nothing written\n";
 foreach ( array( array( '2026-12-10', 'before the fish were received' ), array( '2026-12-26', 'at most 14 days' ), array( 'Monday', 'Pick a date' ) ) as $case ) {
 	list( $s3, $o3 ) = qt_store_order( '2026-12-11', array( array( 'Test Goby', 2, 0 ) ) );

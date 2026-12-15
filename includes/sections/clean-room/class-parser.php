@@ -653,16 +653,18 @@ class Parser {
 	 *
 	 * @param string[] $tokens Tokens (after check_in_tokens()).
 	 * @param string   $today  Site date.
-	 * @return array{used: int[], qty: int|null, inches: float|null, qt: array|null, arrived: string}
+	 * @return array{used: int[], qty: int|null, inches: float|null, qt: array|null, arrived: string, two_sizes: bool}
 	 *         qt: day (Y-m-d, '' = not said or not understood), word, ahead (bool), scope (tank|system).
+	 *         two_sizes: two different sizes in inches were said ("a six inch and a four inch …").
 	 */
 	public static function extra_words( array $tokens, $today ) {
 		$out = array(
-			'used'    => array(),
-			'qty'     => null,
-			'inches'  => null,
-			'qt'      => null,
-			'arrived' => '',
+			'used'      => array(),
+			'qty'       => null,
+			'inches'    => null,
+			'qt'        => null,
+			'arrived'   => '',
+			'two_sizes' => false,
 		);
 		$n   = count( $tokens );
 		$num = static function ( $token ) {
@@ -688,6 +690,9 @@ class Parser {
 			$inch  = in_array( $next, array( 'inch', 'inches' ), true );
 			if ( ! $inch && 'in' === $next && '' !== $after && ! self::is_number_token( $after ) && ! in_array( $after, $not_name, true ) && ( in_array( $prev, array( 'a', 'an' ), true ) || ( '' !== $prev && self::is_number_token( $prev ) ) ) ) {
 				$inch = true;
+			}
+			if ( $inch && null !== $out['inches'] && (float) $out['inches'] !== (float) $value ) {
+				$out['two_sizes'] = true;
 			}
 			if ( ! $inch || null !== $out['inches'] ) {
 				continue;

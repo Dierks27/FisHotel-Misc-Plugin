@@ -128,7 +128,25 @@ check( 'misheard "blond naso": close enough to the line\'s name', 7 === $r['line
 $r = bag_read( 'a blank nose oh into 511', array( 'a blonde naso into 511', 'a bland nasal into 511' ) );
 check( 'three alternatives: the one that matches a line best wins', 7 === $r['line_id'] && 'a blonde naso into 511' === $r['heard'] );
 $r = bag_read( 'six line wrasse into 522' );
-check( 'number words of a name stay with the name when they are the only number', 12 === $r['line_id'] );
+check( 'number words of a name stay with the name when they are the only number', 12 === $r['line_id'] && null === $r['qty'] && 'six line wrasse' === $r['words'], json_encode( $r ) );
+$r = bag_read( 'a six line wrasse into 512' );
+check( '"a six line wrasse": one fish (never six), the name keeps "six"', 12 === $r['line_id'] && in_array( $r['qty'], array( 1, null ), true ) && 'six line wrasse' === $r['words'] && array( array( 'tank' => 512, 'qty' => null ) ) === $r['parts'], json_encode( $r ) );
+$r = bag_read( 'one six line wrasse' );
+check( '"one six line wrasse": one fish, the name keeps "six"', 12 === $r['line_id'] && 1 === $r['qty'] && 'six line wrasse' === $r['words'], json_encode( $r ) );
+$r = bag_read( 'two six line wrasse into 522' );
+check( '"two six line wrasse": two fish', 12 === $r['line_id'] && 2 === $r['qty'], json_encode( $r ) );
+
+echo "4b. Tanks one after another without \"and\"; two sizes in one bag\n";
+$r = bag_read( 'three powder blues two in 611 one in 621' );
+check( 'three powder blues two in 611 one in 621: 2 + 1, no tank lost', 10 === $r['line_id'] && 3 === $r['qty'] && array( array( 'tank' => 611, 'qty' => 2 ), array( 'tank' => 621, 'qty' => 1 ) ) === $r['parts'], json_encode( $r ) );
+$r = bag_read( 'three six line wrasse two in 611 one in 621' );
+check( '…also with a number word in the name', 12 === $r['line_id'] && 3 === $r['qty'] && array( array( 'tank' => 611, 'qty' => 2 ), array( 'tank' => 621, 'qty' => 1 ) ) === $r['parts'], json_encode( $r ) );
+$r = bag_read( 'blonde naso two in 999 one in 611' );
+check( 'a tank not in the layout in that run is still named', array( 999 ) === $r['unknown_tanks'] && array( array( 'tank' => 611, 'qty' => 1 ) ) === $r['parts'], json_encode( $r ) );
+$r = bag_read( 'a six inch and a four inch blonde naso' );
+check( 'two sizes in one sentence: two fish — one bag at a time', 'multi' === $r['intent'], json_encode( $r ) );
+$r = bag_read( 'a six inch blonde naso, six inches, into 511' );
+check( 'the same size said twice is one size', 'bag' === $r['intent'] && 6.0 === $r['inches'], json_encode( $r ) );
 
 echo "5. The tank screen's parser\n";
 $ctx = array( 'tank' => 521, 'tanks' => array_map( static function ( $t ) { return array( 'number' => $t['number'], 'building' => (int) floor( $t['number'] / 100 ) * 100, 'area' => $t['area'], 'level' => 1, 'position' => 1, 'status' => 'active' ); }, $tanks ), 'species' => array( array( 'product_id' => 31, 'name' => 'Blonde Naso Tang', 'variants' => array( array( 'text' => 'Blonde Naso Tang', 'kind' => 'title' ) ) ) ), 'today' => '2026-12-15', 'sizes' => $sizes );

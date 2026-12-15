@@ -150,4 +150,11 @@ check( 'a note at or below the fence changes nothing', null === $s['qt_start_ove
 $s = Replay::state( array(), $typed, '2026-12-06', $opts );
 check( 'without a fence it is read', '2026-12-05' === $s['qt_start_override'] && 2 === $s['day'] );
 
+echo "7. Waiting is only for a group still in QT\n";
+check( 'qt_fields(): an own QT start still to come waits while in QT', true === Replay::qt_fields( '2026-12-11', '2026-12-20', null, 'in_qt', '2026-12-15' )['qt_waiting'] );
+check( '…never once it finished QT (Finished day unknown) or is closed', false === Replay::qt_fields( '2026-12-11', '2026-12-20', null, 'cleared', '2026-12-15' )['qt_waiting'] && false === Replay::qt_fields( '2026-12-11', '2026-12-20', null, 'closed', '2026-12-15' )['qt_waiting'] );
+$fin = array( qev( 'arrival', '2026-12-11 18:00:00', 3, 10 ), qev( 'note', '2026-12-11 19:00:00', null, null, null, 'qt_start:2026-12-20' ), qev( 'clear', '2026-12-14 18:00:00', null, null, null, 'cleared:unknown' ) );
+$s   = Replay::state( array(), $fin, '2026-12-15', $opts );
+check( 'a group finished by hand (day unknown) with a later own QT start: not waiting', 'cleared' === $s['status'] && empty( $s['qt_waiting'] ), json_encode( array( $s['status'], $s['qt_waiting'] ?? null ) ) );
+
 fh_finish();

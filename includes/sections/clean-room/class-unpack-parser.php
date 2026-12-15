@@ -140,6 +140,29 @@ class Unpack_Parser {
 			}
 		};
 
+		// 0. A number word that belongs to a fish's name ("six line wrasse"): a name word, never a count.
+		$named = array(); // Token index => true.
+		$pairs = array(); // "6 line" => true, from the order's lines' names.
+		foreach ( $lines as $line ) {
+			foreach ( array( (string) ( $line['species'] ?? '' ), (string) ( $line['label_name'] ?? '' ) ) as $name ) {
+				$name_tokens = self::tokens( $name );
+				for ( $k = 0; $k + 1 < count( $name_tokens ); $k++ ) {
+					$value = self::number_of( $name_tokens[ $k ] );
+					if ( null !== $value && ! Parser::is_number_token( $name_tokens[ $k + 1 ] ) ) {
+						$pairs[ $value . ' ' . $name_tokens[ $k + 1 ] ] = true;
+					}
+				}
+			}
+		}
+		if ( $pairs ) {
+			for ( $i = 0; $i + 1 < $n; $i++ ) {
+				$value = self::number_of( $tokens[ $i ] );
+				if ( null !== $value && isset( $pairs[ $value . ' ' . $tokens[ $i + 1 ] ] ) ) {
+					$named[ $i ] = true;
+				}
+			}
+		}
+
 		// 1. "did not come" / "didn't come" / "never came" / "no yellow tangs" / "missing".
 		$not_came = false;
 		for ( $i = 0; $i < $n; $i++ ) {
@@ -192,6 +215,10 @@ class Unpack_Parser {
 
 		// 3. The size in inches ("6 inch", "a 6 in blonde naso", "two and a half inch").
 		$extra = Parser::extra_words( $tokens, '' );
+		if ( ! empty( $extra['two_sizes'] ) ) {
+			$out['intent'] = 'multi'; // "a six inch and a four inch blonde naso": two fish — one bag at a time.
+			return $out;
+		}
 		if ( null !== $extra['inches'] ) {
 			$out['inches'] = (float) $extra['inches'];
 			$out['size']   = Parser::size_for_inches( $out['inches'], $sizes );
@@ -236,7 +263,7 @@ class Unpack_Parser {
 			$known[ (int) ( $tank['number'] ?? 0 ) ] = $tank;
 		}
 		for ( $i = 0; $i < $n; $i++ ) {
-			if ( $used[ $i ] ) {
+			if ( $used[ $i ] || isset( $named[ $i ] ) ) {
 				continue;
 			}
 			$t     = $tokens[ $i ];
@@ -257,6 +284,21 @@ class Unpack_Parser {
 			if ( null !== $j ) {
 				$run    = Parser::number_run( $tokens, $j );
 				$number = $run ? Parser::tank_value( self::pick( $tokens, $run ) ) : null;
+				if ( $run && ( null === $number || ! isset( $known[ $number ] ) ) ) {
+					// "two in 611 one in 621": the run took the next count along — the longest start that is a tank.
+					for ( $len = count( $run ) - 1; $len >= 1; $len-- ) {
+						$value = Parser::tank_value( self::pick( $tokens, array_slice( $run, 0, $len ) ) );
+						if ( null !== $value && isset( $known[ $value ] ) ) {
+							$number = $value;
+							$run    = array_slice( $run, 0, $len );
+							break;
+						}
+					}
+				}
+				if ( null === $number && $run ) {
+					$number = Parser::tank_value( array( $tokens[ $run[0] ] ) ); // "two in 999 one in 611": 999 is a tank not in the layout.
+					$run    = array( $run[0] );
+				}
 				if ( null === $number ) {
 					continue;
 				}
@@ -297,7 +339,7 @@ class Unpack_Parser {
 		// 6. The count of the bag: the first number left, or "a", "a couple", "a dozen".
 		if ( null === $out['qty'] ) {
 			for ( $i = 0; $i < $n; $i++ ) {
-				if ( $used[ $i ] ) {
+				if ( $used[ $i ] || isset( $named[ $i ] ) ) {
 					continue;
 				}
 				if ( Parser::is_number_token( $tokens[ $i ] ) ) {
@@ -354,6 +396,10 @@ class Unpack_Parser {
 				if ( $segments[ count( $segments ) - 1 ] ) {
 					$segments[] = array();
 				}
+				continue;
+			}
+			if ( isset( $named[ $i ] ) && ! $used[ $i ] ) {
+				$segments[ count( $segments ) - 1 ][] = $t; // Part of the fish's name.
 				continue;
 			}
 			if ( $used[ $i ] || ctype_digit( $t ) || ( null !== $out['qty'] && Parser::is_number_token( $t ) ) || Parser::is_decimal_token( $t ) || in_array( $t, self::NOT_NAME, true ) || in_array( $t, Parser::FILLER_WORDS, true ) || Parser::is_verb( $t ) || Parser::is_day_word( $t ) ) {

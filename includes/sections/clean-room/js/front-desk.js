@@ -1221,7 +1221,8 @@
 		sayFailed: function (err) { sayFailed(err); },
 		fmt: fmt,
 		usDate: usDate,
-		plusDays: plusDays
+		plusDays: plusDays,
+		qtMaxLate: QT_START_MAX_LATE
 	}) : null;
 
 	/* The Today strip's open / closed state, kept for the session (a reload or the next tank keeps it). */
@@ -1521,6 +1522,8 @@
 	 * line itself is no live region: "Undo: …" beside the words would be
 	 * read as well, and "… 3 min ago" every minute.
 	 */
+	/* Decision 2: QT may start at most this many days after Received (Replay::QT_START_MAX_LATE; qt-start-limits-test.php compares them). */
+	var QT_START_MAX_LATE = 14;
 	var UNDO_GUARD = 700;
 	var ERROR_SECONDS = 4;
 
@@ -2338,7 +2341,7 @@
 				' ' + t('qtStartLate', 'Start QT late')
 			]),
 			f.qtLate ? el('label', { class: 'fh-fd-label', for: 'fh-fd-qtstart', text: t('qtStartsOn', 'QT starts on') }) : null,
-			f.qtLate ? el('input', { id: 'fh-fd-qtstart', class: 'fh-fd-input', type: 'date', value: f.qtStart || '', min: f.date, max: plusDays(f.date, 14), on: { change: function (e) { f.qtStart = e.target.value; } } }) : null
+			f.qtLate ? el('input', { id: 'fh-fd-qtstart', class: 'fh-fd-input', type: 'date', value: f.qtStart || '', min: f.date, max: plusDays(f.date, QT_START_MAX_LATE), on: { change: function (e) { f.qtStart = e.target.value; } } }) : null
 		]));
 		app.appendChild(screen);
 
@@ -2969,7 +2972,7 @@
 			if (typeof f.qt === 'undefined') {
 				f.qt = o.qtOwn || '';
 			}
-			var qtInput = el('input', { id: 'fh-fd-qdate', class: 'fh-fd-input', type: 'date', value: f.qt, min: o.checkinDate || null, max: o.checkinDate ? plusDays(o.checkinDate, 14) : null, on: { change: function (e) { f.qt = e.target.value; } } });
+			var qtInput = el('input', { id: 'fh-fd-qdate', class: 'fh-fd-input', type: 'date', value: f.qt, min: o.checkinDate || null, max: o.checkinDate ? plusDays(o.checkinDate, QT_START_MAX_LATE) : null, on: { change: function (e) { f.qt = e.target.value; } } });
 			var pickQt = function (ymd) { f.qt = ymd; qtInput.value = ymd; };
 			screen.appendChild(el('div', { class: 'fh-fd-field' }, [
 				el('label', { class: 'fh-fd-label', for: 'fh-fd-qdate', text: t('qtStartLabel', 'QT start') }),

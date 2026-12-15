@@ -582,7 +582,7 @@
 				box.appendChild(el('p', { class: 'fh-fd-warn', text: o.refusal }));
 			}
 			// Start QT late (0.46.36): the same rules and words as the desk's tick beside Check in.
-			var max = kit.plusDays(w.received, o.qtMax || 14);
+			var max = kit.plusDays(w.received, o.qtMax || kit.qtMaxLate);
 			box.appendChild(el('div', { class: 'fh-fd-field' }, [
 				el('label', { class: 'fh-fd-check' }, [
 					el('input', { type: 'checkbox', checked: !!w.qtLate, on: { change: function (e) {
@@ -603,7 +603,7 @@
 				kit.button(t('cancel', 'Cancel'), 'fh-fd-btn--quiet', function () { root.location.href = cfg.baseUrl; }),
 				kit.button(t('unpackGoOn', 'Go on'), 'fh-fd-btn--primary', function () {
 					if (w.qtLate && (!w.qtStart || w.qtStart < w.received || w.qtStart > max)) {
-						kit.say(w.qtStart && w.qtStart > max ? 'QT can start at most ' + (o.qtMax || 14) + ' days after the fish were received.' : 'QT cannot start before the fish were received.', null, true);
+						kit.say(w.qtStart && w.qtStart > max ? 'QT can start at most ' + (o.qtMax || kit.qtMaxLate) + ' days after the fish were received.' : 'QT cannot start before the fish were received.', null, true);
 						return;
 					}
 					u.when = { received: w.received, qtLate: !!w.qtLate, qtStart: w.qtLate ? w.qtStart : '' };
