@@ -494,8 +494,9 @@ class Unpack_Bag {
 			$store->update_order_fields( $order_id, array( 'received_date' => $set_day ) );
 		}
 
-		$qty  = (int) $bag['qty'];
-		$dead = (int) $bag['dead'];
+		$qty    = (int) $bag['qty'];
+		$dead   = (int) $bag['dead'];
+		$before = Unpack::expected( $line ); // What the line expects as the phone read it back (a count typed at the desk, else ordered).
 		if ( ! $group ) {
 			$written = self::first( $store, $order_id, $line, $bag, $parts, $nothing_in, $base, $today, $settings, $size );
 		} else {
@@ -511,7 +512,7 @@ class Unpack_Bag {
 		$line  = $after['lines'][ (int) $line['id'] ] ?? $line;
 
 		$in   = (int) ( $after['in'][ (int) $line['id'] ] ?? 0 );
-		$text = Unpack::bag_message( $no, (string) $line['species'], $written['parts'], min( $dead, $qty ), $in, max( $in, Unpack::expected( array_merge( $line, array( 'stay_id' => null, 'qty_received' => null ) ) ) ), $after['counts']['waiting'] );
+		$text = Unpack::bag_message( $no, (string) $line['species'], $written['parts'], min( $dead, $qty ), $in, max( $in, $group ? Unpack::expected( array_merge( $line, array( 'stay_id' => null, 'qty_received' => null ) ) ) : $before ), $after['counts']['waiting'] );
 		if ( $new_line ) {
 			/* translators: 1: fish, 2: order ref, 3: line number */
 			$text = sprintf( __( '%1$s added to %2$s as line %3$d (not ordered — type its cost on the order page if the supplier charged for it).', 'fishotel-misc-plugin' ), (string) $line['species'], (string) $order['ref'], $no ) . ' ' . $text;

@@ -3837,9 +3837,11 @@
 
 		var ready = !needs.length && p.intent !== 'qt_start'; // A QT start is never counted down (0.46.36).
 		var seconds = parseInt(settings().autoConfirmSeconds, 10);
-		if (p.intent === 'arrival' && unpackUi && (cfg.waiting || []).length === 1) {
-			// A fish order waits: its fish go in with Unpack, so they count with the order (0.46.36).
-			var w = cfg.waiting[0];
+		if (p.intent === 'arrival' && unpackUi && (cfg.waiting || []).length) {
+			// A fish order waits: its fish go in with Unpack, so they count with the order (0.46.36). With
+			// several waiting, the sentence goes to the one picked under "Which fish order?".
+			var one = cfg.waiting.length === 1;
+			var w = one ? cfg.waiting[0] : { id: 'waiting', ref: cfg.waiting.map(function (o) { return o.ref; }).join(' / ') };
 			box.appendChild(el('div', { class: 'fh-fd-chips' }, [el('button', { type: 'button', class: 'fh-fd-chip fh-fd-chip--ghost', text: fmt(t('unpackOrder', 'Unpack order %s instead'), w.ref), on: { click: function () {
 				clearTimers();
 				try {
@@ -4778,7 +4780,7 @@
 			handed = root.sessionStorage.getItem('fhUnpackSay') || '';
 			root.sessionStorage.removeItem('fhUnpackSay');
 		} catch (e) { /* private mode: nothing handed over */ }
-		if (handed && cfg.unpack !== 'waiting') {
+		if (handed) {
 			unpackUi.readText(cfg.unpack, handed);
 		} else {
 			unpackUi.start(cfg.unpack);

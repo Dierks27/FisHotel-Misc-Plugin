@@ -239,7 +239,7 @@
 			});
 		}
 		var auto = false;
-		if (!parts.length && alive > 0 && line) {
+		if (!parts.length && alive > 0 && line && !(read.unknown_tanks || []).length && !(read.not_spa || []).length) { // A tank said that cannot take them: asked, never replaced.
 			var tank = line.tank || line.suggest;
 			if (tank) {
 				parts.push({ tank: tank, qty: alive });
@@ -277,7 +277,7 @@
 		var us = ctx.usDate || function (v) { return v; };
 		var out = { head: '', lines: [], error: '', fix: null };
 		var add = function (text, warn) { out.lines.push({ text: text, warn: !!warn }); };
-		out.head = line ? 'Line ' + line.no + ' · ' + line.name : String(d.species || 'A fish') + ' (not on the order)';
+		out.head = line ? 'Line ' + line.no + ' · ' + line.name + (line.size ? ' (' + line.size + ')' : '') : String(d.species || 'A fish') + ' (not on the order)';
 
 		var qty = parseInt(d.qty, 10) || 0;
 		var dead = Math.min(parseInt(d.dead, 10) || 0, qty);
@@ -298,8 +298,9 @@
 		if (d.size && d.size.ask && d.inches !== null && typeof d.inches !== 'undefined') {
 			add((d.size.options || []).length ? inchText(d.inches) + ' in fits ' + d.size.options.map(function (o) { return o.label; }).join(' and ') + '. Pick a size:' : inchText(d.inches) + ' in: no single size on the list holds it. Pick a size:', true);
 		} else if (d.size && (d.size.options || []).length > 1 && d.size.label) {
-			var other = d.size.options.filter(function (o) { return o.slug !== d.size.slug; }).map(function (o) { return o.label; });
-			add(inchText(d.inches) + ' inches is on the line between ' + d.size.label + ' and ' + other.join(' and ') + ': the smaller. The other is a tap away.', true);
+			var both = d.size.options.slice().sort(function (a, b) { return ((sizeRange(a.label) || [0])[0]) - ((sizeRange(b.label) || [0])[0]); });
+			var smaller = both[0].slug === d.size.slug;
+			add(inchText(d.inches) + ' inches is on the line between ' + both.map(function (o) { return o.label; }).join(' and ') + ': ' + (smaller ? 'the smaller. The other is a tap away.' : 'you picked ' + d.size.label + '.'), true);
 		}
 		if (line && line.groupId && line.state === 'in' && d.size && d.size.slug && line.sizeSlug && d.size.slug !== line.sizeSlug) {
 			// Decision 6: a later bag goes in at the line's size; its inches go in its history.
@@ -505,8 +506,11 @@
 			kit.busy(true);
 			kit.post('fishotel_cleanroom_unpack', { op: 'screen', order_id: u.orderId }).then(function (data) {
 				take(data.unpack);
-				kit.go(needsWhen() ? 'unpackWhen' : 'unpack');
-				if (then) {
+				var asking = needsWhen();
+				kit.go(asking ? 'unpackWhen' : 'unpack');
+				if (then && asking) {
+					u.afterWhen = then; // The day first; then the sentence handed over is read.
+				} else if (then) {
 					then();
 				}
 			}).catch(kit.sayFailed).then(function () { kit.busy(false); });
@@ -526,16 +530,17 @@
 		}
 
 		/* The orders waiting: one opens by itself, several ask, none says so. */
-		function start(param) {
+		function start(param, then) {
 			if (param && param !== 'waiting') {
-				open(param);
+				open(param, then);
 				return;
 			}
 			var list = cfg.waiting || [];
 			if (list.length === 1) {
-				open(list[0].id);
+				open(list[0].id, then);
 				return;
 			}
+			u.thenOpen = then || null; // A sentence handed over from a tank screen: read once the order is picked.
 			kit.go('unpackOrders');
 		}
 
@@ -546,7 +551,7 @@
 				app.appendChild(el('div', { class: 'fh-fd-empty', text: t('unpackNone', 'No fish order is waiting to unpack. Enter it at the desk first (Systems → Fish orders), or use Arrival for fish that are on no order.') }));
 			}
 			app.appendChild(el('div', { class: 'fh-fd-list' }, list.map(function (o) {
-				return el('button', { type: 'button', class: 'fh-fd-unpack-order', on: { click: function () { open(o.id); } } }, [
+				return el('button', { type: 'button', class: 'fh-fd-unpack-order', on: { click: function () { open(o.id, u.thenOpen); } } }, [
 					el('strong', { text: o.ref }),
 					' · ' + [o.supplier, o.origin, o.lines + ' lines', o.orderDate ? 'ordered ' + kit.usDate(o.orderDate) : ''].filter(Boolean).join(' · ')
 				]);
@@ -605,6 +610,11 @@
 					u.form = null;
 					saveWhen();
 					kit.go('unpack');
+					if (u.afterWhen) {
+						var after = u.afterWhen;
+						u.afterWhen = null;
+						after();
+					}
 				})
 			]);
 		}
@@ -621,7 +631,7 @@
 			app.appendChild(kit.header(kit.fmt(t('unpackTitle', 'Unpacking %s'), o.ref) + (o.supplier ? ' · ' + o.supplier : ''), [
 				(received ? 'Received ' + kit.usDate(received) + ' · ' : '') + c.in + ' of ' + c.total + ' lines in · ' + (c.waiting ? c.waiting + ' to go' : 'nothing left to unpack') + (u.when && u.when.qtLate && o.nothingIn ? ' · QT starts ' + kit.usDate(u.when.qtStart) : (o.qtStart ? ' · QT starts ' + kit.usDate(o.qtStart) : ''))
 			]));
-			if (o.refusal) {
+			if (o.refusal && !(o.nothingIn && !o.closed && u.when && u.when.received)) { // Nothing in yet: the day just answered is the order's Received day.
 				app.appendChild(el('p', { class: 'fh-fd-warn fh-fd-unpack-refusal', text: o.refusal }));
 			}
 			var canBag = !o.closed && (o.dayOk || o.nothingIn);
@@ -636,7 +646,8 @@
 			app.appendChild(host);
 
 			function row(line, onClick, extra) {
-				return el('button', { type: 'button', class: 'fh-fd-unpack-line' + (line.short ? ' is-short' : '') + ' is-' + line.state, on: { click: onClick }, disabled: !onClick }, [
+				// A row with nothing to open is no button: "It came after all" sits in it as a button of its own.
+				return el(onClick ? 'button' : 'div', { type: onClick ? 'button' : null, class: 'fh-fd-unpack-line' + (line.short ? ' is-short' : '') + ' is-' + line.state, on: onClick ? { click: onClick } : null }, [
 					el('span', { class: 'fh-fd-unpack-line__no', text: String(line.no) }),
 					el('span', { class: 'fh-fd-unpack-line__text', text: lineText(line) }),
 					extra || el('span', { class: 'fh-fd-unpack-line__go', text: '›' })
@@ -1066,8 +1077,8 @@
 			open: open,
 			afterUndo: afterUndo,
 			/* A sentence read on the tank screen, handed over: "Unpack order 2026-14 instead". */
-			readText: function (orderId, text) {
-				open(orderId, function () { read([text]); });
+			readText: function (param, text) {
+				start(param, function () { read([text]); });
 			},
 			render: function (app) {
 				switch (state.view) {

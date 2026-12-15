@@ -43,9 +43,11 @@ class Unpack_Parser {
 
 	/**
 	 * A match is taken when it scores this much and this much ahead of
-	 * the next line (the occupants' rule: the pool is one order's lines).
+	 * the next line (the gap is the occupants' rule; the score a little
+	 * higher than theirs: one word shared with a line — "a clown trigger"
+	 * against Orange Test Clown — is not that line).
 	 */
-	const MIN_SCORE = 0.4;
+	const MIN_SCORE = 0.5;
 	const MIN_GAP   = 0.15;
 
 	/** Words that are no part of a fish name in a bag. */
@@ -354,7 +356,7 @@ class Unpack_Parser {
 				}
 				continue;
 			}
-			if ( $used[ $i ] || ctype_digit( $t ) || Parser::is_decimal_token( $t ) || in_array( $t, self::NOT_NAME, true ) || in_array( $t, Parser::FILLER_WORDS, true ) || Parser::is_verb( $t ) || Parser::is_day_word( $t ) ) {
+			if ( $used[ $i ] || ctype_digit( $t ) || ( null !== $out['qty'] && Parser::is_number_token( $t ) ) || Parser::is_decimal_token( $t ) || in_array( $t, self::NOT_NAME, true ) || in_array( $t, Parser::FILLER_WORDS, true ) || Parser::is_verb( $t ) || Parser::is_day_word( $t ) ) {
 				continue;
 			}
 			$segments[ count( $segments ) - 1 ][] = $t;
@@ -474,8 +476,9 @@ class Unpack_Parser {
 	/**
 	 * A bare run of number words as a tank (pure): the whole run ("five
 	 * eleven", "5 11", "511"), else a count followed by a tank ("three
-	 * 511" — three into 511). Only a tank in the layout, or a three-digit
-	 * number (then it is a tank that is not there).
+	 * 511" — three into 511). Number words only for a tank in the layout
+	 * ("two six line wrasse" is no Tank 206); three digits typed always
+	 * (then it may be a tank that is not there).
 	 *
 	 * @param string[] $tokens Tokens.
 	 * @param int[]    $run    The run.
@@ -485,7 +488,7 @@ class Unpack_Parser {
 	private static function bare_tank( array $tokens, array $run, array $known ) {
 		$words  = self::pick( $tokens, $run );
 		$number = Parser::tank_value( $words );
-		if ( null !== $number && ( count( $run ) >= 2 || strlen( (string) $tokens[ $run[0] ] ) >= 3 ) ) {
+		if ( null !== $number && ( ( count( $run ) >= 2 && isset( $known[ $number ] ) ) || ( 1 === count( $run ) && strlen( (string) $tokens[ $run[0] ] ) >= 3 ) ) ) {
 			return array(
 				'number' => $number,
 				'count'  => null,
