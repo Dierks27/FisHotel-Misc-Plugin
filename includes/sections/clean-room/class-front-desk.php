@@ -335,6 +335,31 @@ class Front_Desk {
 			'ownWater'    => __( 'its own water', 'fishotel-misc-plugin' ),
 			'day'         => __( 'day %d', 'fishotel-misc-plugin' ),
 			'inSince'     => __( 'Received %s', 'fishotel-misc-plugin' ),
+			// Start QT late (0.46.36).
+			'qtWaiting'      => __( 'waiting', 'fishotel-misc-plugin' ),
+			'qtStarts'       => __( 'QT starts %s', 'fishotel-misc-plugin' ),
+			'qtStarted'      => __( 'QT started %s', 'fishotel-misc-plugin' ),
+			'receivedOn'     => __( 'received %s', 'fishotel-misc-plugin' ),
+			'qtStartLabel'   => __( 'QT start', 'fishotel-misc-plugin' ),
+			'qtSame'         => __( 'Same as Received', 'fishotel-misc-plugin' ),
+			'qtToday'        => __( 'Today', 'fishotel-misc-plugin' ),
+			'qtTomorrow'     => __( 'Tomorrow', 'fishotel-misc-plugin' ),
+			'qtStartLate'    => __( 'Start QT late', 'fishotel-misc-plugin' ),
+			'qtStartsOn'     => __( 'QT starts on', 'fishotel-misc-plugin' ),
+			'qtStartToday'   => __( 'Start QT today', 'fishotel-misc-plugin' ),
+			'qtWaitingStrip' => __( 'waiting for QT', 'fishotel-misc-plugin' ),
+			'qtWaitLine'     => __( 'Waiting to start QT: %s.', 'fishotel-misc-plugin' ),
+			'qtFedNothing'   => __( 'Fed; nothing is dosed for them yet.', 'fishotel-misc-plugin' ),
+			'qtReadTitle'    => __( 'QT start → %s', 'fishotel-misc-plugin' ),
+			'qtNowDay'       => __( 'now %1$s → %2$s', 'fishotel-misc-plugin' ),
+			'qtNotChanged'   => __( 'Not changed: %s', 'fishotel-misc-plugin' ),
+			'qtReceivedStays' => __( 'Received stays as it is. Nothing is dosed by itself.', 'fishotel-misc-plugin' ),
+			'qtConfirm'      => __( 'Confirm', 'fishotel-misc-plugin' ),
+			'qtTickOne'      => __( 'Tick a group first.', 'fishotel-misc-plugin' ),
+			'qtTooMany'      => __( 'That is %d groups — set it on the fish order\'s QT start card.', 'fishotel-misc-plugin' ),
+			'qtSayDay'       => __( 'Say the day, for example "start QT Monday".', 'fishotel-misc-plugin' ),
+			'qtFinished'     => __( 'finished QT', 'fishotel-misc-plugin' ),
+			'qtTooLong'      => __( 'received %s, more than 14 days ago', 'fishotel-misc-plugin' ),
 			'readyOn'     => __( 'ready %s', 'fishotel-misc-plugin' ),
 			'noSaleDate'  => __( 'No Ready to ship day set yet', 'fishotel-misc-plugin' ),
 			'suggestedOn' => __( 'suggested %s', 'fishotel-misc-plugin' ),
@@ -933,6 +958,10 @@ class Front_Desk {
 			'unrecorded'      => $state['unrecorded'] ? Reserve::unrecorded_words()['label'] : '', // FINISHED QT with no day on record: "day not recorded".
 			'checkinDate'     => (string) $stay['checkin_date'],
 			'checkinUnknown'  => ! empty( $stay['checkin_unknown'] ),
+			// Start QT late (0.46.36): the QT start only when later than Received ('' otherwise), its own day, and whether it waits.
+			'qtStart'         => ! empty( $stay['qt_start_late'] ) ? (string) $stay['qt_start_date'] : '',
+			'qtOwn'           => Replay::is_date( $stay['qt_start_override'] ?? null ) ? (string) $stay['qt_start_override'] : '',
+			'qtWaiting'       => ! empty( $stay['qt_waiting'] ),
 			'clearedDate'     => $stay['cleared_date'],
 			'clearedUnknown'  => ! empty( $stay['cleared_unknown'] ),
 			'existing'        => Store::SOURCE_EXISTING === (string) ( $stay['source'] ?? '' ),
@@ -1300,6 +1329,9 @@ class Front_Desk {
 				case 'checkin':
 					$result = self::act_checkin( $ctx, $raw );
 					break;
+				case 'qtstart':
+					$result = self::act_qtstart( $ctx, $raw );
+					break;
 				case 'ready':
 					$result = self::act_ready( $ctx, $raw );
 					break;
@@ -1413,6 +1445,20 @@ class Front_Desk {
 		if ( '' !== $why ) {
 			return array( 'error' => $why ); // An arrival is a day up to today, never the year 1126.
 		}
+		// Start QT late (0.46.36): checked against the arrival's day before anything is written.
+		$qt = array(
+			'day'   => '',
+			'error' => '',
+		);
+		if ( isset( $raw['qt_start'] ) && is_scalar( $raw['qt_start'] ) && '' !== trim( (string) $raw['qt_start'] ) ) {
+			$qt = Qt_Start::checkin_day( Dates::field( self::text( $raw, 'qt_start', 10 ) ), $date, (string) $ctx['today'] );
+			if ( '' !== $qt['error'] ) {
+				return array( 'error' => $qt['error'] );
+			}
+			if ( '' !== $qt['day'] && ! Qt_Start::ready() ) {
+				return array( 'error' => Qt_Start::updating_text() );
+			}
+		}
 
 		$stay_id = $store->create_stay(
 			array(
@@ -1445,11 +1491,27 @@ class Front_Desk {
 		if ( ! $written ) {
 			return array( 'error' => __( 'The arrival could not be recorded. Try again.', 'fishotel-misc-plugin' ) );
 		}
+		$ids = array( $written['event_id'] );
+		$qtw = '';
+		if ( '' !== $qt['day'] ) {
+			$noted = self::write(
+				$ctx,
+				$stay_id,
+				array(
+					'type' => 'note',
+					'note' => Replay::NOTE_QT_START . $qt['day'],
+				)
+			);
+			if ( $noted ) {
+				array_unshift( $ids, $noted['event_id'] ); // One Undo for both: the note first, then the arrival.
+				$qtw = ' · ' . Qt_Start::phrase( $qt['day'], (string) $ctx['today'] );
+			}
+		}
 
 		return array(
 			/* translators: 1: quantity, 2: species (with its size), 3: tank number */
-			'message'   => sprintf( __( '%1$d × %2$s in Tank %3$d', 'fishotel-misc-plugin' ), $qty, $species . ( null !== $size['label'] ? ' · ' . $size['label'] : '' ), (int) $tank['number'] ),
-			'event_ids' => array( $written['event_id'] ),
+			'message'   => sprintf( __( '%1$d × %2$s in Tank %3$d', 'fishotel-misc-plugin' ), $qty, $species . ( null !== $size['label'] ? ' · ' . $size['label'] : '' ), (int) $tank['number'] ) . $qtw,
+			'event_ids' => $ids,
 			'tank'      => (int) $tank['number'],
 		);
 	}
@@ -2033,6 +2095,46 @@ class Front_Desk {
 			/* translators: 1: species, 2: date */
 			'message'   => sprintf( __( '%1$s received %2$s', 'fishotel-misc-plugin' ), $stay['species'], Dates::us( $date ) ),
 			'event_ids' => array( $written['event_id'] ),
+		);
+	}
+
+	/**
+	 * Start QT late (0.46.36): the QT start of the groups the phone ticked
+	 * (stay_ids, at most Qt_Start::MAX_PER_PRESS) — "Start QT today", the
+	 * Dates sheet, a spoken "start QT Monday". date: the day ('' = back
+	 * to the Received day). One note per group whose value changes; one
+	 * Undo for all of them.
+	 *
+	 * @param array $ctx Context.
+	 * @param array $raw stay_ids (comma-separated or a list), date.
+	 * @return array
+	 */
+	private static function act_qtstart( array $ctx, array $raw ) {
+		$ids = isset( $raw['stay_ids'] ) ? $raw['stay_ids'] : array();
+		$ids = is_array( $ids ) ? $ids : explode( ',', (string) $ids );
+		$ids = array_values( array_unique( array_filter( array_map( 'absint', $ids ) ) ) );
+		if ( ! $ids ) {
+			return array( 'error' => __( 'Tick a group first.', 'fishotel-misc-plugin' ) );
+		}
+		if ( count( $ids ) > Qt_Start::MAX_PER_PRESS ) {
+			/* translators: %d: groups */
+			return array( 'error' => sprintf( __( 'That is %d groups — set it on the fish order\'s QT start card.', 'fishotel-misc-plugin' ), count( $ids ) ) );
+		}
+		$date = Dates::field( self::text( $raw, 'date', 10 ) );
+		if ( '' !== $date && ! Replay::is_date( $date ) ) {
+			return array( 'error' => Qt_Start::refusal( 'invalid' ) );
+		}
+		$done = Qt_Start::set( $ctx['store'], $ids, $date, $ctx['base'], (string) $ctx['today'], (array) $ctx['settings'] );
+		if ( '' !== $done['error'] ) {
+			return array( 'error' => $done['error'] );
+		}
+		if ( ! $done['event_ids'] && $done['refused'] ) {
+			$id = (int) array_keys( $done['refused'] )[0];
+			return array( 'error' => Qt_Start::group_name( $done['stays'][ $id ] ) . ': ' . Qt_Start::refusal( $done['refused'][ $id ], (string) ( $done['stays'][ $id ]['checkin_date'] ?? '' ) ) );
+		}
+		return array(
+			'message'   => Qt_Start::phone_message( $done, $date, (string) $ctx['today'] ),
+			'event_ids' => array_reverse( $done['event_ids'] ),
 		);
 	}
 

@@ -1234,3 +1234,21 @@ button.fh-fd-occ:active {
 	border-radius: var(--fd-radius);
 	background: #2a1b20;
 }
+
+/* Start QT late (0.46.36): the read-back's ticks, one group a line, big enough for a wet thumb. */
+.fh-fd-qt-row {
+	display: block;
+	padding: 12px 4px;
+	font-size: 17px;
+	border-bottom: 1px solid var(--fd-card-2);
+}
+
+.fh-fd-qt-row input {
+	width: 22px;
+	height: 22px;
+	vertical-align: middle;
+}
+
+.fh-fd-qt-wait .fh-fd-chip {
+	margin-top: 6px;
+}

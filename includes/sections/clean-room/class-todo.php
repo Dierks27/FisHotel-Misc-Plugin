@@ -812,8 +812,9 @@ class Todo {
 	 * @param array[] $tanks Tanks with their occupants (hydrated stays: qt_waiting, qt_start_late, day,
 	 *                       qt_start_date, batch_order_ref, species, qty_live).
 	 * @param string  $today Site date.
-	 * @return array{text: string, start_text: string, header: string, stay_ids: int[], fish: int, days: string[]}|null
-	 *               stay_ids / fish: the WAITING groups (what "Start QT today" moves).
+	 * @return array{text: string, start_text: string, header: string, stay_ids: int[], fish: int, days: string[], groups: array[], tank: int}|null
+	 *               stay_ids / fish / groups: the WAITING groups (what "Start QT today" moves; groups as the phone's
+	 *               read-back lists them); tank: the first of their tanks (the phone posts from it).
 	 */
 	public static function waiting_note( array $tanks, $today ) {
 		$waiting  = array();
@@ -834,13 +835,24 @@ class Todo {
 		if ( ! $waiting && ! $starting ) {
 			return null;
 		}
-		$days = array();
-		$ids  = array();
-		$fish = 0;
+		$days   = array();
+		$ids    = array();
+		$fish   = 0;
+		$groups = array();
 		foreach ( $waiting as $stay ) {
 			$days[ (string) $stay['qt_start_date'] ] = true;
 			$ids[]                                  = (int) $stay['id'];
 			$fish                                  += (int) $stay['qty_live'];
+			$groups[]                               = array(
+				'stayId'      => (int) $stay['id'],
+				'species'     => (string) ( $stay['species'] ?? '' ),
+				'qtyLive'     => (int) $stay['qty_live'],
+				'status'      => (string) ( $stay['status'] ?? 'in_qt' ),
+				'checkinDate' => (string) ( $stay['checkin_date'] ?? '' ),
+				'day'         => $stay['day'] ?? null,
+				'qtWaiting'   => true,
+				'tank'        => (int) $stay['tank_number'],
+			);
 		}
 		ksort( $days );
 		$days = array_keys( $days );
@@ -863,6 +875,8 @@ class Todo {
 			'stay_ids'   => $ids,
 			'fish'       => $fish,
 			'days'       => $days,
+			'groups'     => $groups,
+			'tank'       => $groups ? (int) $groups[0]['tank'] : 0,
 		);
 	}
 

@@ -351,6 +351,40 @@ class Qt_Start {
 	}
 
 	/**
+	 * The phone's answer (pure): one group — "Blonde Test Tang: QT starts
+	 * Mon 12-14-26"; several on today — today_message(); several on
+	 * another day — "QT starts Mon 12-14-26 for 6 groups."
+	 *
+	 * @param array  $done  set().
+	 * @param string $date  The day ('' = the Received day).
+	 * @param string $today Site date.
+	 * @return string
+	 */
+	public static function phone_message( array $done, $date, $today ) {
+		$n = count( $done['set'] );
+		if ( 0 === $n ) {
+			return '' === (string) $date ? __( 'Nothing changed: these groups already start QT on their Received day.', 'fishotel-misc-plugin' ) : sprintf( /* translators: %s: date */ __( 'Nothing changed: these groups already start QT on %s.', 'fishotel-misc-plugin' ), Dates::us( $date ) );
+		}
+		if ( 1 === $n && ! $done['refused'] ) {
+			$stay = $done['stays'][ $done['set'][0] ];
+			return (string) $stay['species'] . ': ' . ( '' === (string) $date ? __( 'QT start back to the Received day', 'fishotel-misc-plugin' ) : self::phrase( $date, $today, true ) );
+		}
+		if ( (string) $date === (string) $today ) {
+			return self::today_message( $done );
+		}
+		$text = '' === (string) $date
+			/* translators: %d: groups */
+			? sprintf( _n( 'QT start back to the Received day for %d group.', 'QT start back to the Received day for %d groups.', $n, 'fishotel-misc-plugin' ), $n )
+			/* translators: 1: QT starts …, 2: groups */
+			: sprintf( _n( '%1$s for %2$d group.', '%1$s for %2$d groups.', $n, 'fishotel-misc-plugin' ), self::phrase( $date, $today, true ), $n );
+		foreach ( $done['refused'] as $id => $reason ) {
+			/* translators: 1: group, 2: why */
+			$text .= ' ' . sprintf( __( 'Not changed: %1$s. %2$s', 'fishotel-misc-plugin' ), self::group_name( $done['stays'][ $id ] ), self::refusal( $reason, (string) ( $done['stays'][ $id ]['checkin_date'] ?? '' ) ) );
+		}
+		return $text;
+	}
+
+	/**
 	 * The open groups of a fish order: its lines' own groups, the groups
 	 * split off them and the groups tied to them (every group whose order
 	 * line is one of the order's), oldest first.

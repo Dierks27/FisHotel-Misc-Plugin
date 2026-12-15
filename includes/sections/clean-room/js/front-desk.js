@@ -461,8 +461,13 @@
 		var s = strings || {};
 		var get = function (key, fallback) { return s[key] ? s[key] : fallback; };
 		o = o || {};
-		var out = { day: '', arrived: '', cleared: '', treatment: '' };
-		if (o.checkinUnknown) {
+		var out = { day: '', arrived: '', cleared: '', treatment: '', qt: '' };
+		if (o.qtWaiting) {
+			// QT starts later than the fish arrived (0.46.36): no treatment day yet — "waiting", never "day 0".
+			out.day = get('qtWaiting', 'waiting');
+			out.qt = fmt(get('qtStarts', 'QT starts %s'), usDate(o.qtStart || o.qtOwn));
+			out.arrived = o.checkinDate ? fmt(get('receivedOn', 'received %s'), usDate(o.checkinDate)) : get('arrivedUnknown', 'Received: unknown');
+		} else if (o.checkinUnknown) {
 			out.day = get('dayUnknown', 'day ?');
 			out.arrived = get('arrivedUnknown', 'Received: unknown');
 			if (o.status === 'in_qt' && !o.unrecorded) {
@@ -471,6 +476,9 @@
 		} else {
 			out.day = (o.day === null || typeof o.day === 'undefined') ? '' : fmt(get('day', 'day %d'), o.day);
 			out.arrived = o.checkinDate ? fmt(get('inSince', 'Received %s'), usDate(o.checkinDate)) : '';
+		}
+		if (!o.qtWaiting && o.qtStart) {
+			out.qt = fmt(get('qtStarted', 'QT started %s'), usDate(o.qtStart));
 		}
 		if (o.clearedDate) {
 			out.cleared = fmt(get('clearedOn', 'Finished QT %s'), usDate(o.clearedDate));
@@ -827,6 +835,9 @@
 		if (fast) {
 			line += ' · ' + (s.noFeeding || 'no feeding');
 		}
+		if (tk && (tk.occupants || []).some(function (o) { return o && o.qtWaiting; })) {
+			line += ' · ' + (s.qtWaitingStrip || 'waiting for QT'); // Fish waiting for their QT start (0.46.36).
+		}
 		if (tk && tk.copper && tk.copper.state === 'low') {
 			line += ' · ' + (s.cuLow || 'copper low');
 		}
@@ -987,7 +998,111 @@
 		}));
 	}
 
+
+	/**
+	 * A day number as the Replay counts it (pure): day 1 is the start day.
+	 *
+	 * @param {string} from  YYYY-MM-DD.
+	 * @param {string} today YYYY-MM-DD.
+	 * @return {number|null}
+	 */
+	function dayNumber(from, today) {
+		var a = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(from || ''));
+		var b = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(today || ''));
+		if (!a || !b) {
+			return null;
+		}
+		return Math.round((Date.UTC(+b[1], +b[2] - 1, +b[3]) - Date.UTC(+a[1], +a[2] - 1, +a[3])) / 86400000) + 1;
+	}
+
+	/** A date plus N days (pure, UTC calendar math). */
+	function plusDays(ymd, n) {
+		var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(ymd || ''));
+		if (!m) {
+			return '';
+		}
+		var d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3] + (parseInt(n, 10) || 0)));
+		return d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0') + '-' + String(d.getUTCDate()).padStart(2, '0');
+	}
+
+	/** "Mon 12-14-26" (pure). */
+	function weekdayDate(ymd) {
+		var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(ymd || ''));
+		if (!m) {
+			return '';
+		}
+		return ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])).getUTCDay()] + ' ' + usDate(ymd);
+	}
+
+	/**
+	 * Which groups a QT start may move (pure; 0.46.36): open groups still
+	 * in QT whose Received day is unknown or within the 14 days before the
+	 * day; the others are listed with why. Each moving group says what its
+	 * day is now and what it becomes ("now day 2 → day 1", "now waiting →
+	 * waiting"). More than 20 groups are refused by the server.
+	 *
+	 * @param {Object[]} occupants The groups (stayId, species, qtyLive, status, checkinDate, day, qtWaiting, tank).
+	 * @param {string}   day       The QT start (YYYY-MM-DD).
+	 * @param {string}   today     Site date.
+	 * @param {Object}   strings   qtWaiting, day, qtNowDay, qtFinished, qtTooLong.
+	 * @return {{ok: Object[], not: Object[]}} ok: {id, name, now, tick}; not: {id, name, why}. tick: ticked
+	 *         at first — a group waiting, or on day 1 or 2 (the tick forgotten at check-in); a group further
+	 *         into its schedule is listed unticked, so a tap is needed to move it.
+	 */
+	function qtCandidates(occupants, day, today, strings) {
+		var s = strings || {};
+		var dayWord = function (n, waiting) {
+			return waiting || n === null || n < 1 ? (s.qtWaiting || 'waiting') : fmt(s.day || 'day %d', n);
+		};
+		var out = { ok: [], not: [] };
+		(occupants || []).forEach(function (o) {
+			if (!o || !(o.qtyLive > 0)) {
+				return;
+			}
+			var name = o.qtyLive + ' × ' + o.species + (o.tank ? ', Tank ' + o.tank : '');
+			if (o.status !== 'in_qt') {
+				out.not.push({ id: o.stayId, name: name, why: s.qtFinished || 'finished QT' });
+				return;
+			}
+			if (o.checkinDate && (day < o.checkinDate || dayNumber(o.checkinDate, day) > 15)) {
+				out.not.push({ id: o.stayId, name: name, why: day < o.checkinDate ? fmt(s.receivedOn || 'received %s', usDate(o.checkinDate)) : fmt(s.qtTooLong || 'received %s, more than 14 days ago', usDate(o.checkinDate)) });
+				return;
+			}
+			var next = dayNumber(day, today);
+			out.ok.push({ id: o.stayId, name: name, now: fmt(s.qtNowDay || 'now %1$s → %2$s', dayWord(o.day, o.qtWaiting), dayWord(next, false)), tick: !!o.qtWaiting || o.day === null || typeof o.day === 'undefined' || o.day <= 2 });
+		});
+		return out;
+	}
+
+	/**
+	 * The waiting line of a tank (pure): its groups waiting for their QT
+	 * start, in words, or '' when there are none.
+	 *
+	 * @param {Object} tk      The tank (occupants).
+	 * @param {Object} strings qtWaitLine, qtStarts, qtFedNothing.
+	 * @return {string}
+	 */
+	function waitingLine(tk, strings) {
+		var s = strings || {};
+		var waiting = ((tk && tk.occupants) || []).filter(function (o) { return o && o.qtWaiting && o.qtyLive > 0; });
+		if (!waiting.length) {
+			return '';
+		}
+		var days = {};
+		var names = waiting.map(function (o) {
+			days[o.qtStart || o.qtOwn] = true;
+			return o.qtyLive + ' × ' + o.species;
+		});
+		var keys = Object.keys(days).sort();
+		return fmt(s.qtWaitLine || 'Waiting to start QT: %s.', names.join(', ') + ' — ' + fmt(s.qtStarts || 'QT starts %s', weekdayDate(keys[0]))) + ' ' + (s.qtFedNothing || 'Fed; nothing is dosed for them yet.');
+	}
+
 	var api = {
+		dayNumber: dayNumber,
+		plusDays: plusDays,
+		weekdayDate: weekdayDate,
+		qtCandidates: qtCandidates,
+		waitingLine: waitingLine,
 		occupantClass: occupantClass,
 		lateShown: lateShown,
 		suggestSub: suggestSub,
@@ -1722,6 +1837,8 @@
 				renderTodayList();
 			} else if (state.view === 'setup') {
 				renderSetup();
+			} else if (state.view === 'qtstart') {
+				renderQtStart();
 			} else {
 				renderPicker();
 			}
@@ -1749,6 +1866,7 @@
 			case 'setup': renderSetup(); break;
 			case 'schedule': renderSchedule(); break;
 			case 'confirm': renderConfirm(); break;
+			case 'qtstart': renderQtStart(); break;
 			case 'voice': renderVoice(); break;
 			case 'species': renderSpecies(); break;
 			default: renderTank();
@@ -1799,6 +1917,7 @@
 			o.needsId ? el('span', { class: 'fh-fd-warn', text: t('needsId', 'needs identifying') }) : null,
 			dates.treatment ? el('span', { class: 'fh-fd-warn', text: dates.treatment }) : null,
 			dates.day ? el('span', { text: dates.day }) : null,
+			dates.qt ? el('span', { text: dates.qt }) : null,
 			(o.status === 'in_qt' || o.checkinUnknown) && dates.arrived ? el('span', { text: dates.arrived }) : null,
 			o.status === 'cleared' && o.clearedUnknown ? el('span', { text: dates.cleared }) : null,
 			// In a Clean Room tank with no finished-QT day on record: FINISHED QT, "day not recorded" (never IN QT there).
@@ -1944,6 +2063,16 @@
 		if (tk.fast) {
 			// Fish ship from this water today: no Feed, and why (a feed ticked before the order came in says when).
 			wrap.appendChild(el('p', { class: 'fh-fd-fast', text: [tk.fast.strip, tk.fast.fed].filter(Boolean).join(' ') }));
+		}
+		var waitText = waitingLine(tk, i18n);
+		if (waitText) {
+			// Fish waiting for their QT start (0.46.36): fed, nothing dosed — never a thing to tick. Start QT today reads back first.
+			wrap.appendChild(el('p', { class: 'fh-fd-fast fh-fd-qt-wait' }, [
+				el('span', { text: waitText + ' ' }),
+				el('button', { type: 'button', class: 'fh-fd-chip', text: t('qtStartToday', 'Start QT today'), on: { click: function () {
+					go('qtstart', { groups: (tk.occupants || []).filter(function (o) { return o.qtWaiting; }).map(function (o) { return Object.assign({ tank: tk.number }, o); }), day: state.screen.today, back: 'tank' });
+				} } })
+			]));
 		}
 		if (!todo.length) {
 			if (tk.occupants && tk.occupants.length && !tk.fast) {
@@ -2115,6 +2244,21 @@
 			el('label', { class: 'fh-fd-label', for: 'fh-fd-date', text: t('date', 'Date') }),
 			el('input', { id: 'fh-fd-date', class: 'fh-fd-input', type: 'date', value: f.date, max: state.screen.today, on: { change: function (e) { f.date = e.target.value; } } })
 		]));
+		// Start QT late (0.46.36): the day treatment begins, when later than the arrival.
+		screen.appendChild(el('div', { class: 'fh-fd-field' }, [
+			el('label', { class: 'fh-fd-check' }, [
+				el('input', { type: 'checkbox', checked: !!f.qtLate, on: { change: function (e) {
+					f.qtLate = e.target.checked;
+					if (f.qtLate && !f.qtStart) {
+						f.qtStart = f.date < state.screen.today ? state.screen.today : plusDays(f.date, 1);
+					}
+					render();
+				} } }),
+				' ' + t('qtStartLate', 'Start QT late')
+			]),
+			f.qtLate ? el('label', { class: 'fh-fd-label', for: 'fh-fd-qtstart', text: t('qtStartsOn', 'QT starts on') }) : null,
+			f.qtLate ? el('input', { id: 'fh-fd-qtstart', class: 'fh-fd-input', type: 'date', value: f.qtStart || '', min: f.date, max: plusDays(f.date, 14), on: { change: function (e) { f.qtStart = e.target.value; } } }) : null
+		]));
 		app.appendChild(screen);
 
 		bar([
@@ -2128,7 +2272,7 @@
 					say(t('notSpa', 'Arrivals go into a Spa tank'), null, true);
 					return;
 				}
-				act({ act: 'arrival', tank: tk.number, to_tank: f.toTank, species: f.species, product_id: f.productId || 0, unknown: f.unknown ? 1 : 0, qty: f.qty, size: f.size || '', date: f.date, order_ref: f.orderRef || '', via: 'qr' });
+				act({ act: 'arrival', tank: tk.number, to_tank: f.toTank, species: f.species, product_id: f.productId || 0, unknown: f.unknown ? 1 : 0, qty: f.qty, size: f.size || '', date: f.date, order_ref: f.orderRef || '', qt_start: f.qtLate ? (f.qtStart || '') : '', via: 'qr' });
 			})
 		]);
 	}
@@ -2422,6 +2566,7 @@
 			sale.warning && lateShown(o) ? el('span', { class: 'fh-fd-warn', text: sale.warning }) : null,
 			dates.treatment ? el('span', { class: 'fh-fd-warn', text: dates.treatment }) : null,
 			dates.day ? el('span', { text: dates.day }) : null,
+			dates.qt ? el('span', { text: dates.qt }) : null,
 			dates.arrived ? el('span', { text: dates.arrived }) : null,
 			dates.cleared ? el('span', { text: dates.cleared }) : null,
 			o.unrecorded && !o.clearedUnknown ? el('span', { text: o.unrecorded }) : null,
@@ -2738,6 +2883,26 @@
 			o.clearedUnknown ? el('p', { class: 'fh-fd-muted', text: t('clearedUnknown', 'Finished QT: day not recorded') }) : null,
 			o.clearedDate || o.clearedUnknown ? el('button', { type: 'button', class: 'fh-fd-chip fh-fd-chip--ghost', text: t('unsetDate', 'Still in QT'), on: { click: function () { act({ act: 'clear', tank: tk.number, stay_id: o.stayId, unset: 1, via: 'qr' }); } } }) : null
 		]));
+		// QT start (0.46.36): the day treatment began, when later than Received. Empty = the Received day.
+		if (o.status === 'in_qt' || o.qtOwn) {
+			if (typeof f.qt === 'undefined') {
+				f.qt = o.qtOwn || '';
+			}
+			var qtInput = el('input', { id: 'fh-fd-qdate', class: 'fh-fd-input', type: 'date', value: f.qt, min: o.checkinDate || null, max: o.checkinDate ? plusDays(o.checkinDate, 14) : null, on: { change: function (e) { f.qt = e.target.value; } } });
+			var pickQt = function (ymd) { f.qt = ymd; qtInput.value = ymd; };
+			screen.appendChild(el('div', { class: 'fh-fd-field' }, [
+				el('label', { class: 'fh-fd-label', for: 'fh-fd-qdate', text: t('qtStartLabel', 'QT start') }),
+				el('div', { class: 'fh-fd-row' }, [
+					qtInput,
+					button(t('save', 'Save'), 'fh-fd-btn--ok', function () { act({ act: 'qtstart', tank: tk.number, stay_ids: String(o.stayId), date: f.qt || '', via: 'qr' }); })
+				]),
+				el('div', { class: 'fh-fd-chips' }, [
+					el('button', { type: 'button', class: 'fh-fd-chip fh-fd-chip--ghost', text: t('qtSame', 'Same as Received'), on: { click: function () { pickQt(''); } } }),
+					el('button', { type: 'button', class: 'fh-fd-chip fh-fd-chip--ghost', text: t('qtToday', 'Today'), on: { click: function () { pickQt(state.screen.today); } } }),
+					el('button', { type: 'button', class: 'fh-fd-chip fh-fd-chip--ghost', text: t('qtTomorrow', 'Tomorrow'), on: { click: function () { pickQt(plusDays(state.screen.today, 1)); } } })
+				])
+			]));
+		}
 		// The suggestion (check-in + the setting) only fills the picker on a tap; Save writes it.
 		var saleWords = saleDateWords(o, f.ready, i18n);
 		var readyInput = el('input', { id: 'fh-fd-rdate', class: 'fh-fd-input', type: 'date', value: f.ready, min: state.screen.saleDateMin || null, max: state.screen.saleDateMax || null, on: { change: function (e) { f.ready = e.target.value; } } });
@@ -4112,6 +4277,73 @@
 	}
 
 	/* Two things are asked before they happen: taking a setup down, and a move that clears. */
+	/*
+	 * QT start, read back before anything is written (0.46.36): the day,
+	 * a tick per group that moves with what its day becomes, the groups
+	 * that do not move and why, then one big Confirm. Never counted down.
+	 * pending: groups (occupants with tank), day, back ('tank' | 'today'), via.
+	 */
+	function renderQtStart() {
+		var p = state.pending || {};
+		var f = state.form;
+		var day = p.day || state.screen.today;
+		var c = qtCandidates(p.groups || [], day, state.screen.today, i18n);
+		if (!f.qtTicks) {
+			f.qtTicks = {};
+			c.ok.forEach(function (g) { f.qtTicks[g.id] = !!g.tick; });
+		}
+		app.appendChild(header(fmt(t('qtReadTitle', 'QT start → %s'), (day === state.screen.today ? t('qtToday', 'Today') + ', ' : '') + weekdayDate(day)), [t('qtReceivedStays', 'Received stays as it is. Nothing is dosed by itself.')]));
+		var screen = el('div', { class: 'fh-fd-screen fh-fd-qt-read' });
+		c.ok.forEach(function (g) {
+			screen.appendChild(el('label', { class: 'fh-fd-check fh-fd-qt-row' }, [
+				el('input', { type: 'checkbox', checked: !!f.qtTicks[g.id], on: { change: function (e) { f.qtTicks[g.id] = e.target.checked; } } }),
+				' ' + g.name + ' · ' + g.now
+			]));
+		});
+		c.not.forEach(function (g) {
+			screen.appendChild(el('p', { class: 'fh-fd-muted', text: fmt(t('qtNotChanged', 'Not changed: %s'), g.name + ' (' + g.why + ')') }));
+		});
+		app.appendChild(screen);
+		var back = function () {
+			state.form = {};
+			if (p.back === 'today') {
+				go('today');
+			} else {
+				go('tank');
+			}
+		};
+		bar([
+			button(t('cancel', 'Cancel'), 'fh-fd-btn--quiet', back),
+			button(t('qtConfirm', 'Confirm'), 'fh-fd-btn--primary fh-fd-btn--big', function () {
+				var ids = c.ok.filter(function (g) { return f.qtTicks[g.id]; }).map(function (g) { return g.id; });
+				if (!ids.length) {
+					say(t('qtTickOne', 'Tick a group first.'), null, true);
+					return;
+				}
+				if (ids.length > 20) {
+					say(fmt(t('qtTooMany', 'That is %d groups — set it on the fish order\'s QT start card.'), ids.length), null, true);
+					return;
+				}
+				var fields = { act: 'qtstart', tank: p.tank || (tank() ? tank().number : 0), stay_ids: ids.join(','), date: day, via: p.via || 'qr' };
+				if (p.back === 'today' || !tank()) {
+					busy(true);
+					post('fishotel_cleanroom_act', fields).then(function (data) {
+						if (data.screen) {
+							state.screen = data.screen;
+						}
+						state.pending = null;
+						state.form = {};
+						state.view = 'today';
+						render();
+						say(data.message || t('saved', 'Saved'), data.undo && data.undo.eventIds && data.undo.eventIds.length ? data.undo.eventIds : null, false, null, data.undo && data.undo.label);
+					}).catch(sayFailed).then(function () { busy(false); });
+					return;
+				}
+				act(fields);
+			})
+		]);
+	}
+
 	function renderConfirm() {
 		var tk = tank();
 		var p = state.pending || {};
@@ -4330,6 +4562,18 @@
 		if (fast) {
 			// Its fish ship today: the reason it has no Feed — nothing to tick, nothing counted.
 			node.appendChild(el('p', { class: 'fh-fd-fast', text: fast }));
+		}
+		if (block.waiting && block.waiting.text) {
+			// Fish waiting for their QT start (0.46.36): never ticked, in no count; Start QT today reads back first.
+			node.appendChild(el('p', { class: 'fh-fd-fast fh-fd-qt-wait' }, [
+				el('span', { text: block.waiting.text + ' ' }),
+				el('button', { type: 'button', class: 'fh-fd-chip', text: t('qtStartToday', 'Start QT today'), on: { click: function () {
+					go('qtstart', { groups: block.waiting.groups || [], day: state.screen.today, tank: block.waiting.tank || 0, back: 'today' });
+				} } })
+			]));
+		}
+		if (block.waiting && block.waiting.start_text) {
+			node.appendChild(el('p', { class: 'fh-fd-fast', text: block.waiting.start_text }));
 		}
 		if (!items.length) {
 			if (!fast) {

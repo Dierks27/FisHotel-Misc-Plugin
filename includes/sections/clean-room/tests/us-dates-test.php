@@ -289,7 +289,7 @@ $sources = array(
 foreach ( $sources as $what => $where ) {
 	check( 'read through Dates::field(): ' . $what, false !== strpos( (string) file_get_contents( $section . '/' . $where[0] ), $where[1] ) );
 }
-check( 'the phone\'s acts read every date through Dates::field()', 4 === substr_count( (string) file_get_contents( $section . '/class-front-desk.php' ), "Dates::field( self::text( \$raw, 'date', 10 ) )" ) );
+check( 'the phone\'s acts read every date through Dates::field() (0.46.36: the QT start too)', 5 === substr_count( (string) file_get_contents( $section . '/class-front-desk.php' ), "Dates::field( self::text( \$raw, 'date', 10 ) )" ) );
 check( 'no screen sentence writes the earliest day as a date ("from 01-01-00 to …")', 0 === preg_match( '/Dates::us\(\s*Replay::SALE_DATE_MIN\s*\)/', $admin . file_get_contents( $section . '/class-front-desk.php' ) . file_get_contents( $section . '/class-admin-workbook.php' ) ) );
 $stays_view = (string) file_get_contents( $section . '/js/clean-room-admin.js' );
 check( 'the Cleared… pop-up is given today as its latest day', 1 === preg_match( "/if \(op === 'clear'\) \{.*?max: isYmd\(data\.today\) \? data\.today : ''/s", $stays_view ) );
