@@ -269,6 +269,9 @@ $plain = $s0->event( (int) end( $b0['event_ids'] ) );
 check( 'with nothing after it on the group, the bag is written as before: noon yesterday, no day in its note', Store::site_noon_utc( $yesterday ) === $plain['event_at'] && '' === Replay::carried_day( (string) $plain['note'] ) && 'arrival' === $plain['type'], json_encode( $plain ) );
 // With the count it is written after it and its note carries the day: History says so.
 $late = $s1->event( (int) end( $b1['event_ids'] ) );
+// The write alone, read with no parser: the raw note ends with " · received " and the day, these exact bytes.
+$late_tail = " \xC2\xB7 received " . $yesterday;
+check( 'after the count: the raw note ends with the bytes " \\xC2\\xB7 received ' . $yesterday . '" (the write, not the read)', substr( (string) $late['note'], -strlen( $late_tail ) ) === $late_tail, bin2hex( (string) $late['note'] ) );
 check( 'after the count: written after it, its note carries "received ' . $yesterday . '"', strcmp( (string) $late['event_at'], Store::site_noon_utc( $yesterday ) ) > 0 && $yesterday === Replay::carried_day( (string) $late['note'] ) && null !== Unpack::parse_bag_note( (string) $late['note'] ), json_encode( $late ) );
 check( '…History: "2 received into Tank 512 · unpacked on the phone · Received ' . \FisHotel\Misc\Dates::us( $yesterday ) . '"', '2 received into Tank 512 · unpacked on the phone · Received ' . \FisHotel\Misc\Dates::us( $yesterday ) === Admin::event_text( $late ), Admin::event_text( $late ) );
 check( '…Replay::event_day(): yesterday for it, the day of its time for any other event', $yesterday === Replay::event_day( $late, wp_timezone() ) && $today === Replay::event_day( array( 'type' => 'loss', 'note' => 'received ' . $yesterday, 'event_at' => gmdate( 'Y-m-d H:i:s' ) ), wp_timezone() ) );
@@ -302,7 +305,24 @@ $ev = array( array( 'event_at' => '2026-12-15 18:00:00' ), array( 'event_at' => 
 check( 'nothing after it: the time asked for', '2026-12-16 18:00:00' === Replay::after_events( $ev, '2026-12-16 18:00:00', '2026-12-16 19:00:00' ) && '2026-12-16 15:33:00' === Replay::after_events( $ev, '2026-12-16 15:33:00', '2026-12-16 19:00:00' ) && '2026-12-15 18:00:00' === Replay::after_events( array(), '2026-12-15 18:00:00', '2026-12-16 19:00:00' ) );
 check( 'an event after it: now', '2026-12-16 19:00:00' === Replay::after_events( $ev, '2026-12-15 18:00:00', '2026-12-16 19:00:00' ) );
 check( 'an event after now too: that event\'s time (the same second sorts by id)', '2026-12-16 15:33:00' === Replay::after_events( $ev, '2026-12-15 18:00:00', '2026-12-16 09:00:00' ) );
-check( 'carried_day(): whole note or a part, never inside a word', '2026-12-15' === Replay::carried_day( 'received 2026-12-15' ) && '2026-12-15' === Replay::carried_day( 'bag:abc123def · 3 in · received 2026-12-15' ) && '2026-12-15' === Replay::carried_day( 'bag:abc123def · received 2026-12-15 · cost 9.10' ) && '' === Replay::carried_day( 'not received 2026-12-15' ) && '' === Replay::carried_day( 'received 2026-13-45' ) && '' === Replay::carried_day( 'doa' ) );
+foreach ( array(
+	'the whole note'                              => array( 'received 2026-12-15', '2026-12-15' ),
+	'the last part'                               => array( 'bag:abc123def · 3 in · received 2026-12-15', '2026-12-15' ),
+	'a middle part'                               => array( 'bag:abc123def · received 2026-12-15 · cost 9.10', '2026-12-15' ),
+	'two parts: the first valid one'              => array( 'bag:abc123def · received 2026-12-14 · received 2026-12-15', '2026-12-14' ),
+	'two parts, the first not a real date'        => array( 'bag:abc123def · received 2026-13-45 · received 2026-12-15', '2026-12-15' ),
+	'inside a word: "not received …"'             => array( 'not received 2026-12-15', '' ),
+	'inside a part: "x · not received …"'         => array( 'bag:abc123def · not received 2026-12-15', '' ),
+	'a part with trailing text'                   => array( 'received 2026-12-15x', '' ),
+	'a part with trailing text, then a part'      => array( 'bag:abc123def · received 2026-12-15 x · cost 9.10', '' ),
+	'not a real date'                             => array( 'received 2026-13-45', '' ),
+	'no day'                                      => array( 'received ', '' ),
+	'another note'                                => array( 'doa', '' ),
+	'an empty note'                               => array( '', '' ),
+	'a dot with no spaces around it'              => array( 'bag:abc123def·received 2026-12-15', '' ),
+) as $what => $case ) {
+	check( 'carried_day(), ' . $what . ': "' . $case[1] . '"', $case[1] === Replay::carried_day( $case[0] ), json_encode( array( $case[0], Replay::carried_day( $case[0] ) ) ) );
+}
 check( 'with_received(): added once, as the last part', 'bag:abc123def · received 2026-12-15' === Replay::with_received( 'bag:abc123def', '2026-12-15' ) && 'received 2026-12-15' === Replay::with_received( '', '2026-12-15' ) && 'received 2026-12-15' === Replay::with_received( 'received 2026-12-15', '2026-12-14' ) );
 check( 'a bag note with the day is still a bag note, its inches and cost read as before', array( 'key' => 'abc123def', 'inches' => 3.0, 'cost' => 9.1 ) === Unpack::parse_bag_note( 'bag:abc123def · 3 in · cost 9.10 · received 2026-12-15' ) );
 

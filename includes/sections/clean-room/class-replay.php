@@ -208,6 +208,14 @@ class Replay {
 	const NOTE_RECEIVED = 'received ';
 
 	/**
+	 * The separator between the parts of a note (a space, U+00B7, a
+	 * space): with_received() writes it, carried_day() splits on it.
+	 *
+	 * @var string
+	 */
+	const NOTE_PART = ' · ';
+
+	/**
 	 * The area whose tanks mean "cleared" when a stay moves into them.
 	 *
 	 * @var string
@@ -292,10 +300,22 @@ class Replay {
 	 */
 	public static function carried_day( $note ) {
 		$note = (string) $note;
-		if ( false === strpos( $note, self::NOTE_RECEIVED ) || 1 !== preg_match( '/(?:^| \x{00B7} )received (\d{4}-\d{2}-\d{2})(?= \x{00B7} |$)/u', $note, $m ) ) {
+		if ( false === strpos( $note, self::NOTE_RECEIVED ) ) {
 			return '';
 		}
-		return self::is_date( $m[1] ) ? $m[1] : '';
+		// Plain string functions on purpose: no pattern with a non-ASCII
+		// character, which a PCRE library may read differently.
+		$skip = strlen( self::NOTE_RECEIVED );
+		foreach ( explode( self::NOTE_PART, $note ) as $part ) {
+			if ( 0 !== strpos( $part, self::NOTE_RECEIVED ) ) {
+				continue;
+			}
+			$day = (string) substr( $part, $skip );
+			if ( 10 === strlen( $day ) && self::is_date( $day ) ) {
+				return $day;
+			}
+		}
+		return '';
 	}
 
 	/**
@@ -311,7 +331,7 @@ class Replay {
 		if ( ! self::is_date( $day ) || '' !== self::carried_day( $note ) ) {
 			return $note;
 		}
-		return ( '' !== $note ? $note . ' · ' : '' ) . self::NOTE_RECEIVED . $day;
+		return ( '' !== $note ? $note . self::NOTE_PART : '' ) . self::NOTE_RECEIVED . $day;
 	}
 
 	/**
