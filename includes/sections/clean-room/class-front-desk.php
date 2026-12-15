@@ -111,6 +111,14 @@ class Front_Desk {
 	const MOVE_REASONS = array( 'clear_building', 'bullying', 'pairing', 'hospital', 'other' );
 
 	/**
+	 * Unpack on the phone (0.46.36): the acts that write a bag or a line's
+	 * "did not come" — no page tank needed.
+	 *
+	 * @var string[]
+	 */
+	const UNPACK_ACTS = array( 'bag', 'not_came', 'came_after_all', 'rest_not_came' );
+
+	/**
 	 * Register hooks. The AJAX hooks are registered on every request
 	 * (admin-ajax.php is is_admin()); the page hooks only matter on the
 	 * front end; the cookie filter only on a login bound for this page.
@@ -125,6 +133,7 @@ class Front_Desk {
 		add_action( 'wp_ajax_fishotel_cleanroom_parse', array( $this, 'ajax_parse' ) );
 		add_action( 'wp_ajax_fishotel_cleanroom_suggest', array( $this, 'ajax_suggest' ) );
 		add_action( 'wp_ajax_fishotel_cleanroom_screen', array( $this, 'ajax_screen' ) );
+		add_action( 'wp_ajax_fishotel_cleanroom_unpack', array( $this, 'ajax_unpack' ) ); // Unpack on the phone (0.46.36): reads only.
 	}
 
 	/**
@@ -205,12 +214,14 @@ class Front_Desk {
 		}
 
 		$tank_number = isset( $_GET['tank'] ) ? absint( wp_unslash( $_GET['tank'] ) ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		// Unpack a fish order (0.46.36): &unpack=<order id>, or &unpack=waiting for the order waiting to be unpacked.
+		$unpack = isset( $_GET['unpack'] ) && is_scalar( $_GET['unpack'] ) ? self::unpack_param( sanitize_key( wp_unslash( $_GET['unpack'] ) ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 
 		nocache_headers();
 
 		if ( ! is_user_logged_in() ) {
 			// After the login: the same screen — the day's list when that was asked for.
-			$back = Clean_Room::front_desk_url( $tank_number ) . ( isset( $_GET['list'] ) && '1' === $_GET['list'] ? '&list=1' : '' ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput -- compared, never used.
+			$back = Clean_Room::front_desk_url( $tank_number ) . ( isset( $_GET['list'] ) && '1' === $_GET['list'] ? '&list=1' : '' ) . ( '' !== $unpack ? '&unpack=' . $unpack : '' ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput -- compared, never used.
 			wp_safe_redirect( wp_login_url( $back ) );
 			exit;
 		}
@@ -236,13 +247,16 @@ class Front_Desk {
 			'baseUrl'  => Clean_Room::front_desk_url( 0 ),
 			'boardUrl' => admin_url( 'admin.php?page=' . Clean_Room::MENU_SLUG ),
 			'view'     => isset( $_GET['calc'] ) && '1' === $_GET['calc'] ? 'calc' : '', // phpcs:ignore WordPress.Security.NonceVerification.Recommended,WordPress.Security.ValidatedSanitizedInput -- a read-only page switch, compared with a literal.
-			'i18n'     => array_merge( self::i18n(), self::temp_i18n() ),
+			'i18n'     => array_merge( self::i18n(), self::temp_i18n(), self::unpack_i18n() ),
+			// Unpack on the phone (0.46.36): the order asked for, and the orders waiting (the picker's rows, the Arrival band).
+			'unpack'   => $unpack,
+			'waiting'  => Store::tables_exist() ? self::waiting_rows() : array(),
 		);
 
 		$css  = (string) file_get_contents( Clean_Room::path() . 'css/front-desk.css' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- our own file, inlined so the page makes no further requests.
 		$css .= "\n" . (string) file_get_contents( Clean_Room::path() . 'css/front-desk-temp.css' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- the temporary tanks and the day's list, inlined the same way.
-		// The plugin's dates (11-27-26 for a person) and the dose maths first: front-desk.js reads both from the global.
-		$js  = (string) file_get_contents( FISHOTEL_MISC_PATH . 'admin/js/fishotel-dates.js' ) . "\n" . (string) file_get_contents( Clean_Room::path() . 'js/dose-math.js' ) . "\n" . (string) file_get_contents( Clean_Room::path() . 'js/front-desk.js' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
+		// The plugin's dates (11-27-26 for a person), the dose maths and the Unpack screens (0.46.36) first: front-desk.js reads them from the global.
+		$js  = (string) file_get_contents( FISHOTEL_MISC_PATH . 'admin/js/fishotel-dates.js' ) . "\n" . (string) file_get_contents( Clean_Room::path() . 'js/dose-math.js' ) . "\n" . (string) file_get_contents( Clean_Room::path() . 'js/front-desk-unpack.js' ) . "\n" . (string) file_get_contents( Clean_Room::path() . 'js/front-desk.js' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
 
 		include Clean_Room::path() . 'views/front-desk.php';
 		exit;
@@ -1247,7 +1261,7 @@ class Front_Desk {
 		$today    = Clean_Room::today();
 		$tank     = $tankn > 0 ? $store->tank_by_number( $tankn ) : null;
 
-		if ( ! in_array( $act, array( 'undo', 'alias' ), true ) && ! in_array( $act, Temp_Tanks::ACTS, true ) && ( ! $tank || 'offline' === $tank['status'] ) ) {
+		if ( ! in_array( $act, array_merge( array( 'undo', 'alias' ), self::UNPACK_ACTS ), true ) && ! in_array( $act, Temp_Tanks::ACTS, true ) && ( ! $tank || 'offline' === $tank['status'] ) ) {
 			wp_send_json_error( array( 'message' => __( 'That tank is not in the layout.', 'fishotel-misc-plugin' ) ), 400 );
 		}
 
@@ -1274,7 +1288,24 @@ class Front_Desk {
 			if ( isset( $result['confirm'] ) ) {
 				$error['confirm'] = (float) $result['confirm'];
 			}
+			if ( ! empty( $result['ask'] ) ) {
+				$error['ask'] = (string) $result['ask']; // Unpack: "changed since this screen was drawn" / "may be these fish".
+			}
 			wp_send_json_error( $error, 400 );
+		}
+		if ( in_array( $act, self::UNPACK_ACTS, true ) ) {
+			// Unpack: the order as it is now, for the list (no tank screen).
+			wp_send_json_success(
+				array(
+					'message' => (string) ( $result['message'] ?? __( 'Saved', 'fishotel-misc-plugin' ) ),
+					'already' => ! empty( $result['already'] ),
+					'undo'    => array(
+						'eventIds' => array_values( array_map( 'intval', (array) ( $result['event_ids'] ?? array() ) ) ),
+						'label'    => (string) ( $result['message'] ?? '' ),
+					),
+					'unpack'  => Unpack_Bag::screen( $store, self::int( $raw, 'order_id' ), $today, $settings ),
+				)
+			);
 		}
 
 		wp_send_json_success(
@@ -1363,6 +1394,17 @@ class Front_Desk {
 					break;
 				case 'release':
 					$result = self::act_release( $raw );
+					break;
+				case 'bag':
+					// Unpack on the phone (0.46.36): one bag, written only now — after the owner's Yes.
+					$result = Unpack_Bag::put( $ctx['store'], self::int( $raw, 'order_id' ), $raw, $ctx['base'], $ctx['today'], $ctx['settings'] );
+					break;
+				case 'not_came':
+				case 'came_after_all':
+					$result = Unpack_Bag::not_came( $ctx['store'], self::int( $raw, 'order_id' ), self::int( $raw, 'line_id' ), 'came_after_all' === (string) $act, $ctx['today'], $ctx['settings'] );
+					break;
+				case 'rest_not_came':
+					$result = Unpack_Bag::rest_not_came( $ctx['store'], self::int( $raw, 'order_id' ), $ctx['today'], $ctx['settings'] );
 					break;
 				default:
 					// Temporary tanks and the day's list (Temp_Tanks::ACTS).
@@ -2830,6 +2872,138 @@ class Front_Desk {
 				'items' => $items,
 				'hint'  => $store->search_hint( $term, $items ),
 			)
+		);
+	}
+
+	/**
+	 * The ?unpack= value (pure): an order id, or 'waiting' (the order
+	 * waiting to be unpacked); '' for anything else.
+	 *
+	 * @param string $value The query value.
+	 * @return string
+	 */
+	public static function unpack_param( $value ) {
+		$value = (string) $value;
+		if ( 'waiting' === $value ) {
+			return 'waiting';
+		}
+		return 1 === preg_match( '/^[1-9]\d{0,9}$/', $value ) ? $value : '';
+	}
+
+	/**
+	 * The fish orders waiting to be unpacked, for the page's config.
+	 *
+	 * @return array[]
+	 */
+	private static function waiting_rows() {
+		try {
+			return Unpack_Bag::waiting_orders( new Store(), Clean_Room::today(), Settings::get() );
+		} catch ( \Throwable $e ) {
+			return array();
+		}
+	}
+
+	/**
+	 * Unpack on the phone (0.46.36) — reads only, nothing is written here:
+	 * op=orders (the orders waiting), op=screen (one order: order_id), and
+	 * op=parse (a spoken or typed bag: texts[] — up to three alternatives —
+	 * matched against that order's lines).
+	 */
+	public function ajax_unpack() {
+		self::guard();
+
+		$raw      = wp_unslash( $_POST ); // phpcs:ignore WordPress.Security.NonceVerification.Missing -- verified in guard().
+		$op       = isset( $raw['op'] ) ? sanitize_key( $raw['op'] ) : '';
+		$store    = new Store();
+		$settings = Settings::get();
+		$today    = Clean_Room::today();
+
+		if ( ! Store::tables_exist() ) {
+			wp_send_json_error( array( 'message' => __( 'The Systems tables are missing — deactivate and reactivate the plugin.', 'fishotel-misc-plugin' ) ), 500 );
+		}
+		if ( 'orders' === $op ) {
+			wp_send_json_success( array( 'orders' => Unpack_Bag::waiting_orders( $store, $today, $settings ) ) );
+		}
+		$order_id = self::int( $raw, 'order_id' );
+		$screen   = $order_id > 0 ? Unpack_Bag::screen( $store, $order_id, $today, $settings ) : null;
+		if ( ! $screen ) {
+			wp_send_json_error( array( 'message' => __( 'That fish order no longer exists.', 'fishotel-misc-plugin' ) ), 404 );
+		}
+		if ( 'parse' === $op ) {
+			$texts = array();
+			foreach ( isset( $raw['texts'] ) && is_array( $raw['texts'] ) ? array_slice( $raw['texts'], 0, 3 ) : array() as $text ) {
+				if ( is_scalar( $text ) ) {
+					$texts[] = substr( sanitize_text_field( (string) $text ), 0, 300 );
+				}
+			}
+			$order = $store->order( $order_id );
+			$lines = array();
+			foreach ( (array) ( $order['lines'] ?? array() ) as $index => $line ) {
+				$lines[] = $line + array( 'state' => (string) ( $screen['lines'][ $index ]['state'] ?? '' ) );
+			}
+			$read = Unpack_Parser::bag( $texts, $lines, self::parser_tanks( $store ), Sizes::standard( $store, $settings )['sizes'], (array) $store->aliases() );
+			wp_send_json_success(
+				array(
+					'read'   => $read,
+					'unpack' => $screen,
+				)
+			);
+		}
+		wp_send_json_success( array( 'unpack' => $screen ) );
+	}
+
+	/**
+	 * The words of the Unpack screens (0.46.36).
+	 *
+	 * @return array<string, string>
+	 */
+	public static function unpack_i18n() {
+		return array(
+			'unpackTitle'    => __( 'Unpacking %s', 'fishotel-misc-plugin' ),
+			'unpackRow'      => __( 'Unpack %1$s · %2$d lines, %3$d to go', 'fishotel-misc-plugin' ),
+			'unpackAnother'  => __( 'Unpack another order…', 'fishotel-misc-plugin' ),
+			'unpackBand'     => __( 'Fish from fish order %s? Unpack it — so they count with the order.', 'fishotel-misc-plugin' ),
+			'unpackIt'       => __( 'Unpack it', 'fishotel-misc-plugin' ),
+			'unpackWhich'    => __( 'Which fish order?', 'fishotel-misc-plugin' ),
+			'unpackNone'     => __( 'No fish order is waiting to unpack. Enter it at the desk first (Systems → Fish orders), or use Arrival for fish that are on no order.', 'fishotel-misc-plugin' ),
+			'unpackWhen'     => __( 'When did these fish come in?', 'fishotel-misc-plugin' ),
+			'unpackToday'    => __( 'Today, %s', 'fishotel-misc-plugin' ),
+			'unpackOrderDay' => __( '%s (the order\'s Received date)', 'fishotel-misc-plugin' ),
+			'unpackOtherDay' => __( 'Another day…', 'fishotel-misc-plugin' ),
+			'unpackQtLate'   => __( 'Start QT late', 'fishotel-misc-plugin' ),
+			'unpackQtOn'     => __( 'QT starts on', 'fishotel-misc-plugin' ),
+			'unpackQtHint'   => __( 'Until then the fish are fed and nothing is dosed for them. Received stays the day they came in.', 'fishotel-misc-plugin' ),
+			'unpackGoOn'     => __( 'Go on', 'fishotel-misc-plugin' ),
+			'sayBag'         => __( 'Say a bag', 'fishotel-misc-plugin' ),
+			'typeBag'        => __( 'Type a bag', 'fishotel-misc-plugin' ),
+			'sayLike'        => __( 'Say it like: "Check in a 6 inch Blonde naso into Tank 511"', 'fishotel-misc-plugin' ),
+			'findFish'       => __( 'Find a fish…', 'fishotel-misc-plugin' ),
+			'stillToUnpack'  => __( 'Still to unpack', 'fishotel-misc-plugin' ),
+			'inWord'         => __( 'In', 'fishotel-misc-plugin' ),
+			'didNotCome'     => __( 'Did not come', 'fishotel-misc-plugin' ),
+			'cameAfterAll'   => __( 'It came after all', 'fishotel-misc-plugin' ),
+			'notOnOrder'     => __( 'Not on this order…', 'fishotel-misc-plugin' ),
+			'restNotCame'    => __( 'Done — the rest did not come', 'fishotel-misc-plugin' ),
+			'yesPutIn'       => __( 'Yes, put it in', 'fishotel-misc-plugin' ),
+			'change'         => __( 'Change', 'fishotel-misc-plugin' ),
+			'notThisFish'    => __( 'Not this fish', 'fishotel-misc-plugin' ),
+			'sayAgain'       => __( 'Say it again', 'fishotel-misc-plugin' ),
+			'howManyBag'     => __( 'How many in the bag', 'fishotel-misc-plugin' ),
+			'sizeInches'     => __( 'Size (inches)', 'fishotel-misc-plugin' ),
+			'notMeasured'    => __( 'Not measured', 'fishotel-misc-plugin' ),
+			'deadOnArrival'  => __( 'Dead on arrival', 'fishotel-misc-plugin' ),
+			'tankWord'       => __( 'Tank', 'fishotel-misc-plugin' ),
+			'anotherTank'    => __( '+ Another tank', 'fishotel-misc-plugin' ),
+			'noSpeechHeard'  => __( 'Nothing heard. Tap Say a bag and speak.', 'fishotel-misc-plugin' ),
+			'speechNetwork'  => __( 'Voice needs a connection here. Tap the fish in the list, or use the keyboard\'s mic.', 'fishotel-misc-plugin' ),
+			'speechDenied'   => __( 'The phone did not allow the microphone. Allow it in the browser\'s settings, or tap the fish in the list.', 'fishotel-misc-plugin' ),
+			'oneBagAtATime'  => __( 'One bag at a time: say one fish, then the next.', 'fishotel-misc-plugin' ),
+			'addToOrder'     => __( 'Add it to this order', 'fishotel-misc-plugin' ),
+			'oneOfLines'     => __( 'It is one of the lines…', 'fishotel-misc-plugin' ),
+			'anotherBag'     => __( 'Yes, another bag', 'fishotel-misc-plugin' ),
+			'differentFish'  => __( 'These are different fish — put them in', 'fishotel-misc-plugin' ),
+			'no'             => __( 'No', 'fishotel-misc-plugin' ),
+			'unpackOrder'    => __( 'Unpack order %s instead', 'fishotel-misc-plugin' ),
 		);
 	}
 

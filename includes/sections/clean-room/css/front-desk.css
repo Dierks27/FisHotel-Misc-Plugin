@@ -1252,3 +1252,213 @@ button.fh-fd-occ:active {
 .fh-fd-qt-wait .fh-fd-chip {
 	margin-top: 6px;
 }
+
+/*
+ * Unpack a fish order (0.46.36): one bag at a time, wet hands. The big
+ * Say a bag button (88 px, the Mic's purple), the lines as 64 px rows,
+ * the read-back in big letters, and Yes — green, 88 px, a row of its own
+ * at the foot, alone.
+ */
+.fh-fd-unpack-entry,
+.fh-fd-unpack-band,
+.fh-fd-unpack-order {
+	display: block;
+	min-height: var(--fd-tap);
+	margin: 10px 0;
+	padding: 14px 16px;
+	border: 1px solid var(--fd-border);
+	border-left: 6px solid #8b5cf6;
+	border-radius: var(--fd-radius);
+	background: var(--fd-card);
+	color: var(--fd-text);
+	font: inherit;
+	font-weight: 700;
+	text-align: left;
+	text-decoration: none;
+	width: 100%;
+}
+
+.fh-fd-unpack-entry.is-more {
+	font-weight: 400;
+	color: var(--fd-muted);
+}
+
+.fh-fd-say-bag {
+	display: block;
+	width: 100%;
+	min-height: 88px;
+	margin: 12px 0 4px;
+	border: 0;
+	border-radius: var(--fd-radius);
+	background: #5a2d8e;
+	color: #fff;
+	font: inherit;
+	font-size: 24px;
+	font-weight: 800;
+	cursor: pointer;
+}
+
+.fh-fd-say-like {
+	margin: 0 0 10px;
+	font-size: 15px;
+}
+
+.fh-fd-unpack-q {
+	font-size: 22px;
+	margin: 8px 0 12px;
+}
+
+.fh-fd-chips--big .fh-fd-chip {
+	min-height: 64px;
+	font-size: 19px;
+}
+
+.fh-fd-chips--small .fh-fd-chip {
+	min-height: 44px;
+	font-size: 15px;
+}
+
+.fh-fd-unpack-fold {
+	display: block;
+	width: 100%;
+	margin: 18px 0 6px;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: var(--fd-muted);
+	font: inherit;
+	font-size: 15px;
+	font-weight: 700;
+	letter-spacing: 0.06em;
+	text-align: left;
+	text-transform: uppercase;
+}
+
+.fh-fd-unpack-fold.is-button {
+	min-height: 44px;
+	cursor: pointer;
+}
+
+.fh-fd-unpack-line {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	width: 100%;
+	min-height: 64px;
+	margin: 0 0 8px;
+	padding: 10px 14px;
+	border: 1px solid var(--fd-border);
+	border-radius: var(--fd-radius);
+	background: var(--fd-card);
+	color: var(--fd-text);
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+}
+
+.fh-fd-unpack-line:disabled {
+	cursor: default;
+	opacity: 1;
+}
+
+.fh-fd-unpack-line.is-short,
+.fh-fd-unpack-line.is-none {
+	color: var(--fd-muted);
+}
+
+.fh-fd-unpack-line__no {
+	min-width: 2em;
+	color: var(--fd-muted);
+	font-size: 15px;
+}
+
+.fh-fd-unpack-line__text {
+	flex: 1;
+}
+
+.fh-fd-unpack-line__go {
+	color: var(--fd-muted);
+	font-size: 26px;
+}
+
+.fh-fd-unpack-line__act .fh-fd-btn {
+	min-height: 44px;
+	font-size: 15px;
+	width: auto;
+}
+
+.fh-fd-readback {
+	margin: 10px 0 14px;
+	padding: 16px;
+	border: 2px solid var(--fd-ok);
+	border-radius: var(--fd-radius);
+	background: var(--fd-card);
+}
+
+.fh-fd-readback.has-error {
+	border-color: var(--fd-danger);
+}
+
+.fh-fd-readback__line {
+	margin: 0 0 8px;
+	font-size: 19px;
+}
+
+.fh-fd-readback__line.is-main {
+	font-size: 24px;
+	font-weight: 800;
+}
+
+.fh-fd-readback__line.is-warn {
+	color: var(--fd-warn);
+}
+
+.fh-fd-readback__error {
+	margin: 10px 0 0;
+	color: var(--fd-danger);
+	font-size: 19px;
+	font-weight: 700;
+}
+
+.fh-fd-bag-edit.is-folded {
+	padding-top: 0;
+}
+
+.fh-fd-stepper__n {
+	min-width: 2.5em;
+	text-align: center;
+	font-size: 22px;
+	font-weight: 700;
+	align-self: center;
+}
+
+.fh-fd-unpack-ask {
+	margin: 0 0 14px;
+}
+
+.fh-fd-unpack-all summary {
+	min-height: 44px;
+	padding: 10px 0;
+	color: var(--fd-muted);
+	cursor: pointer;
+}
+
+.fh-fd-btn--yes {
+	grid-column: 1 / -1;
+	order: -1;
+	min-height: 88px;
+	background: #1f8f4d;
+	border-color: #1f8f4d;
+	font-size: 24px;
+	font-weight: 800;
+	text-transform: uppercase;
+}
+
+.fh-fd-btn--yes:disabled {
+	background: var(--fd-card-2);
+	border-color: var(--fd-border);
+}
+
+.fh-fd-stepper--x {
+	grid-template-columns: 64px 1fr 64px 56px;
+}

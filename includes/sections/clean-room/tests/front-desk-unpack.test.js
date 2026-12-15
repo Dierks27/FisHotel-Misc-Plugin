@@ -1,0 +1,128 @@
+/**
+ * Unpack on the phone (0.46.36) — js/front-desk-unpack.js, the pure
+ * helpers and the wiring: a size from inches is the server's answer
+ * (fixtures/unpack-sizes.json); a draft from what the server read (one
+ * fish when nothing is said, "both dead", a tank without its count takes
+ * the rest, no tank said → the line's, marked "chosen by itself"); the
+ * read-back's words (the size on the line between two, decision 6, all
+ * dead, the numbers that do not add up with the one-tap "the bag held",
+ * a tank not in the layout, a Clean Room tank, more than the order said,
+ * a line checked in at the desk, a fish not on the order); the list's
+ * three folds; what Yes posts (its key, the once-per-order day); the
+ * speech errors in plain words; and the wiring — no countdown, three
+ * alternatives, "Type a bag" without speech recognition, a spoken "yes"
+ * never taken, the key kept across a retry.
+ *
+ * Run from the plugin root:  node includes/sections/clean-room/tests/front-desk-unpack.test.js
+ */
+'use strict';
+
+var path = require( 'path' );
+var fs   = require( 'fs' );
+var u    = require( path.join( __dirname, '..', 'js', 'front-desk-unpack.js' ) );
+var src  = fs.readFileSync( path.join( __dirname, '..', 'js', 'front-desk-unpack.js' ), 'utf8' );
+var desk = fs.readFileSync( path.join( __dirname, '..', 'js', 'front-desk.js' ), 'utf8' );
+
+var checks   = 0;
+var failures = 0;
+function check( label, ok, detail ) {
+	checks++;
+	if ( ok ) {
+		console.log( '  ok   ' + label );
+	} else {
+		failures++;
+		console.log( '  FAIL ' + label + ( undefined !== detail ? '\n       ' + JSON.stringify( detail ) : '' ) );
+	}
+}
+
+var lists = {
+	shop: [ { slug: 'small', label: 'Small' }, { slug: 'medium', label: 'Medium' }, { slug: 'large', label: 'Large' }, { slug: '1-2', label: '1-2"' }, { slug: '2-3', label: '2-3"' }, { slug: '3-4', label: '3-4"' }, { slug: '4-5', label: '4-5"' }, { slug: '5-6', label: '5-6"' }, { slug: '6-7', label: '6-7"' } ],
+	'default': [ { slug: '1-2', label: '1-2"' }, { slug: '2-3', label: '2-3"' }, { slug: '3-4', label: '3-4"' }, { slug: '4-5', label: '4-5"' }, { slug: '5', label: '5"+' } ],
+	written: [ { slug: 'a', label: 'under 1"' }, { slug: 'b', label: '1"-2"' }, { slug: 'c', label: '2 - 3 in' }, { slug: 'd', label: '3 to 4 inch' }, { slug: 'e', label: '4-6″' }, { slug: 'f', label: 'over 6"' } ],
+	words: [ { slug: 'small', label: 'Small' }, { slug: 'medium', label: 'Medium' }, { slug: 'large', label: 'Large' } ],
+	overlap: [ { slug: '2-4', label: '2-4"' }, { slug: '3-5', label: '3-5"' } ]
+};
+
+console.log( '1. A size from inches: the server\'s answer' );
+var fixture = JSON.parse( fs.readFileSync( path.join( __dirname, 'fixtures', 'unpack-sizes.json' ), 'utf8' ) );
+var differ  = fixture.filter( function ( row ) {
+	var mine = u.sizeFor( row.inches, lists[ row.list ] );
+	return JSON.stringify( { inches: Number( mine.inches ), slug: mine.slug, label: mine.label, options: mine.options, ask: mine.ask } ) !== JSON.stringify( { inches: Number( row.size.inches ), slug: row.size.slug, label: row.size.label, options: row.size.options, ask: row.size.ask } );
+} );
+check( 'sizeFor() = Parser::size_for_inches() for ' + fixture.length + ' measures over five lists', 0 === differ.length && fixture.length > 50, differ.slice( 0, 3 ) );
+
+console.log( '2. A draft from what the server read' );
+var line7 = { id: 7, no: 7, name: 'Blonde Naso Tang', size: '5-6"', sizeSlug: '5-6', ordered: 3, expected: 3, in: 0, state: 'waiting', tank: 0, suggest: 513, groupId: 0, seen: '0-n-0' };
+var d = u.bagDraft( { heard: 'Check in a 6" Blonde naso into Tank 511', qty: 1, inches: 6, size: { slug: '5-6', label: '5-6"', options: [ { slug: '5-6', label: '5-6"' }, { slug: '6-7', label: '6-7"' } ], ask: false }, parts: [ { tank: 511, qty: null } ] }, line7 );
+check( 'the owner\'s sentence: 1 fish, 6 in, 5-6", all of it into 511 (not "chosen by itself")', 1 === d.qty && 0 === d.dead && 6 === d.inches && '5-6' === d.size.slug && 511 === d.parts[ 0 ].tank && 1 === d.parts[ 0 ].qty && false === d.tankAuto );
+d = u.bagDraft( { qty: null, dead: null, parts: [] }, line7 );
+check( 'nothing said: one fish into the tank offered for the line — chosen by itself', 1 === d.qty && 513 === d.parts[ 0 ].tank && true === d.tankAuto );
+d = u.bagDraft( { qty: 2, dead_all: true, parts: [] }, line7 );
+check( '"both dead": every fish dead, no tank', 2 === d.dead && 0 === d.parts.length );
+d = u.bagDraft( { qty: 4, dead: 1, parts: [ { tank: 511, qty: null } ] }, line7 );
+check( '"four … one dead 511": 3 into 511', 3 === d.parts[ 0 ].qty );
+d = u.bagDraft( { qty: null, dead: null, parts: [ { tank: 511, qty: 2 }, { tank: 521, qty: 2 } ] }, line7 );
+check( '"two in 511 and two in 521": no total said → 4', 4 === d.qty );
+d = u.bagDraft( { qty: 4, dead: 1, parts: [ { tank: 512, qty: 2 }, { tank: 513, qty: 2 } ] }, line7 );
+check( '"four … one dead, two in 512 and two in 513": kept as said (the read-back asks)', 4 === d.qty && 1 === d.dead && 2 === d.parts[ 1 ].qty );
+
+console.log( '3. The read-back' );
+var ctx = { order: { ref: '2026-14', nothingIn: false, received: '2026-12-15', maxTanks: 6 }, today: '2026-12-15', tanks: [ { number: 511, empty: true, count: 0 }, { number: 512, empty: false, count: 2 }, { number: 513, empty: true, count: 0 } ], usDate: function ( v ) { return v.slice( 5, 7 ) + '-' + v.slice( 8 ) + '-' + v.slice( 2, 4 ); } };
+var rb = u.bagReadback( u.bagDraft( { heard: 'Check in a 6" Blonde naso into Tank 511', qty: 1, inches: 6, size: { slug: '5-6', label: '5-6"', options: [ { slug: '5-6', label: '5-6"' }, { slug: '6-7', label: '6-7"' } ], ask: false }, parts: [ { tank: 511, qty: null } ] }, line7 ), line7, ctx );
+var words = rb.lines.map( function ( l ) { return l.text; } );
+check( 'the head and the main line: "Line 7 · Blonde Naso Tang", "1 fish · 6 in → size 5-6""', 'Line 7 · Blonde Naso Tang' === rb.head && '1 fish · 6 in → size 5-6"' === words[ 0 ], words );
+check( 'on the line between two sizes: the smaller, said in amber', rb.lines.some( function ( l ) { return l.warn && /on the line between 5-6" and 6-7": the smaller/.test( l.text ); } ) );
+check( '"1 into Tank 511", "First bag of this line · 1 of 3 in after this", what was said — and nothing stops Yes', -1 !== words.indexOf( '1 into Tank 511' ) && -1 !== words.indexOf( 'First bag of this line · 1 of 3 in after this' ) && -1 !== words.indexOf( 'You said: "Check in a 6" Blonde naso into Tank 511"' ) && '' === rb.error );
+rb = u.bagReadback( u.bagDraft( { qty: 4, dead: 1, parts: [ { tank: 512, qty: 2 }, { tank: 513, qty: 2 } ] }, line7 ), line7, ctx );
+check( 'dead + placed ≠ the bag: Yes stops, the one-tap "the bag held 5"', '1 dead and 4 in tanks makes 5 — the bag held 4. Fix the numbers.' === rb.error && 5 === rb.fix.qty, rb );
+rb = u.bagReadback( { qty: 5, dead: 1, parts: [ { tank: 512, qty: 2 }, { tank: 513, qty: 2 } ], size: null, inches: null, heard: '' }, line7, ctx );
+check( 'then: "Then 2 into Tank 513", "Tank 512 already holds 2 groups", "That makes 5 — the order said 3"', rb.lines.some( function ( l ) { return 'Then 2 into Tank 513.' === l.text; } ) && rb.lines.some( function ( l ) { return 'Tank 512 already holds 2 groups.' === l.text; } ) && rb.lines.some( function ( l ) { return l.warn && 'That makes 5 — the order said 3.' === l.text; } ) && '' === rb.error, rb );
+rb = u.bagReadback( { qty: 2, dead: 2, parts: [], size: null, inches: null }, line7, ctx );
+check( 'all dead: "All dead — nothing goes in a tank.", Yes allowed', rb.lines.some( function ( l ) { return /All dead — nothing goes in a tank/.test( l.text ); } ) && '' === rb.error );
+rb = u.bagReadback( u.bagDraft( { qty: 1, parts: [], unknown_tanks: [ 999 ] }, line7 ), line7, ctx );
+check( 'a tank not in the layout: said, Yes stops', 'Tank 999 is not in the layout. Pick a tank.' === rb.error );
+rb = u.bagReadback( u.bagDraft( { qty: 1, parts: [], not_spa: [ 121 ] }, line7 ), line7, ctx );
+check( 'a Clean Room tank: said, Yes stops', 'Tank 121 is a Clean Room tank. Bags go into a Spa tank.' === rb.error );
+rb = u.bagReadback( { qty: 1, dead: 0, inches: 9, size: { slug: '', label: '', options: [], ask: true }, parts: [ { tank: 511, qty: 1 } ] }, line7, ctx );
+check( 'a size no list size holds: asked, Yes stops until one is picked', rb.lines.some( function ( l ) { return l.warn && /no single size on the list holds it/.test( l.text ); } ) && 'Pick a size, or Not measured.' === rb.error );
+var inLine = Object.assign( {}, line7, { state: 'in', in: 2, groupId: 40, tank: 513, size: '4-5"', sizeSlug: '4-5' } );
+rb = u.bagReadback( { qty: 1, dead: 0, inches: 6, size: { slug: '5-6', label: '5-6"', options: [], ask: false }, parts: [ { tank: 513, qty: 1 } ] }, inLine, ctx );
+check( 'decision 6 read back: "Line 7 went in as 4-5" (its first bag). This bag measured 6 in (5-6"). It goes in as 4-5"."', rb.lines.some( function ( l ) { return l.warn && 'Line 7 went in as 4-5" (its first bag). This bag measured 6 in (5-6"). It goes in as 4-5".' === l.text; } ) && rb.lines.some( function ( l ) { return 'Another bag of this line: 3 of 3 in after this.' === l.text; } ), rb );
+rb = u.bagReadback( { qty: 1, dead: 0, parts: [ { tank: 513, qty: 1 } ] }, Object.assign( {}, inLine, { desk: true } ), ctx );
+check( 'a line checked in at the desk: "This bag adds to it."', rb.lines.some( function ( l ) { return /checked in at the desk already \(2 in Tank 513\)\. This bag adds to it\./.test( l.text ); } ) );
+rb = u.bagReadback( { species: 'Flame Angel', qty: 1, dead: 0, parts: [ { tank: 511, qty: 1 } ] }, null, ctx );
+check( 'a fish not on the order: "Flame Angel (not on the order)", "Added as a fish that was not ordered …"', 'Flame Angel (not on the order)' === rb.head && rb.lines.some( function ( l ) { return /Added as a fish that was not ordered/.test( l.text ); } ) );
+rb = u.bagReadback( { qty: 1, dead: 0, parts: [ { tank: 511, qty: 1 } ] }, line7, Object.assign( {}, ctx, { order: { ref: '2026-14', nothingIn: true, received: '', maxTanks: 6 } } ) );
+check( 'no Received date yet: "it becomes today, 12-15-26"', rb.lines.some( function ( l ) { return 'This order has no Received date yet — it becomes today, 12-15-26.' === l.text; } ) );
+rb = u.bagReadback( { qty: 7, dead: 0, parts: [ 511, 512, 513, 521, 522, 523, 524 ].map( function ( n ) { return { tank: n, qty: 1 }; } ) }, line7, ctx );
+check( 'seven tanks: refused', /at most 6 tanks/.test( rb.error ) );
+
+console.log( '4. The list' );
+var lines = [ line7, Object.assign( {}, line7, { id: 8, no: 8, name: 'Yellow Test Tang', state: 'in', in: 2, expected: 6, tank: 512 } ), Object.assign( {}, line7, { id: 9, no: 9, name: 'Test Goby', state: 'none', ordered: 4 } ), Object.assign( {}, line7, { id: 10, no: 10, name: 'Test Anthias', state: 'in', in: 5, expected: 5, written: 'Pseudanthias sp.', code: 'AN-12' } ) ];
+var g = u.listGroups( lines, '' );
+check( 'still to unpack: the waiting line and the short one (grey); in: two; did not come: one', 2 === g.waiting.length && true === g.waiting[ 1 ].short && 2 === g.in.length && 1 === g.none.length );
+check( 'the filter finds the supplier\'s wording and the code', 10 === u.listGroups( lines, 'pseudanthias' ).in[ 0 ].id && 10 === u.listGroups( lines, 'an-12' ).in[ 0 ].id && 0 === u.listGroups( lines, 'zzz' ).in.length );
+check( 'the rows: "3 ordered", "2 of 6 in (Tank 512)", "6 expected" for a typed count', 'Blonde Naso Tang · 5-6" · 3 ordered' === u.lineText( line7 ) && 'Yellow Test Tang · 5-6" · 2 of 6 in (Tank 512)' === u.lineText( lines[ 1 ] ) && /6 expected$/.test( u.lineText( Object.assign( {}, line7, { typed: true, expected: 6 } ) ) ) );
+
+console.log( '5. What Yes posts' );
+var draft = u.bagDraft( { heard: 'a blonde naso into 511', qty: 1, parts: [ { tank: 511, qty: null } ] }, line7 );
+draft.key = u.bagKey( function () { return 0.5; } );
+var f = u.bagFields( draft, line7, { orderId: 14, when: { received: '2026-12-14', qtLate: true, qtStart: '2026-12-17' } } );
+check( 'the act, its key (12 letters and digits), the line, the counts, the tanks as JSON, the seen token, via voice', 'bag' === f.act && /^[A-Za-z0-9]{12}$/.test( f.key ) && 7 === f.line_id && 1 === f.qty && '[{"tank":511,"qty":1}]' === f.parts && '0-n-0' === f.seen && 'voice' === f.via && 14 === f.order_id );
+check( 'the once-per-order day and the QT start go with it', '2026-12-14' === f.received && '2026-12-17' === f.qt_start );
+check( 'the same draft posts the same key again (a retry is written once)', f.key === u.bagFields( draft, line7, { orderId: 14 } ).key );
+check( 'two keys differ', u.bagKey() !== u.bagKey() );
+
+console.log( '6. Speech in plain words, and the wiring' );
+check( 'network / not-allowed / no-speech', /needs a connection/.test( u.speechText( 'network', {} ) ) && /did not allow the microphone/.test( u.speechText( 'not-allowed', {} ) ) && /Nothing heard/.test( u.speechText( 'no-speech', {} ) ) );
+check( 'three alternatives on the Unpack screen; the tank screen keeps one', /rec\.maxAlternatives = 3;/.test( src ) && /rec\.maxAlternatives = 1;/.test( desk ) );
+check( 'no countdown on a bag (no timer in the Unpack screens)', -1 === src.indexOf( 'setInterval' ) && -1 === src.indexOf( 'confirmIn' ) );
+check( 'no speech recognition → "Type a bag"', /voiceApi\(\) \? '🎤  ' \+ t\('sayBag', 'Say a bag'\) : '⌨  ' \+ t\('typeBag', 'Type a bag'\)/.test( src ) );
+check( 'a spoken "yes" is never taken: what is heard only ever goes to read(), never to yes()', /u\.voice = \{ heard: texts\[0\] \|\| '' \};\s*read\(texts\);/.test( src ) && ! /onresult[\s\S]{0,400}yes\(/.test( src ) );
+check( 'the key is made once per bag sheet, kept across a retry', /u\.draft\.key = u\.draft\.key \|\| bagKey\(\);/.test( src ) );
+check( 'no connection: the bag stays on the screen (no view change on a failed write)', /catch\(function \(err\) \{\s*if \(onError && err && err\.data\) \{\s*onError\(err\);\s*\}\s*kit\.sayFailed\(err\);/.test( src ) );
+check( 'the tank screen: a phrase with inches waits for a tap (no_auto); "Unpack order … instead" while an order waits', /if \(ready && seconds > 0 && !p\.no_auto\)/.test( desk ) && /unpackOrder/.test( desk ) );
+check( 'the picker rows and the Arrival band', /function unpackRows\(\)/.test( desk ) && /unpackBand/.test( desk ) );
+
+console.log( '\n' + ( failures ? failures + ' of ' + checks + ' checks FAILED' : 'All ' + checks + ' checks passed' ) );
+process.exit( failures ? 1 : 0 );

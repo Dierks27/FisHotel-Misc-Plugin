@@ -412,4 +412,40 @@ list( $sg, $og ) = up_store( array( array( 'Test Goby', 2, 2 ) ) );
 Orders::check_in( $sg, $sg->order( $og ), $today, $settings, $actor );
 check( 'an order checked in at the desk: no card', false === Unpack_Bag::card( $sg, $sg->order( $og ), $today, $settings )['show'] && array() === Unpack_Bag::waiting_orders( $sg, $today, $settings ) );
 
+echo "14. The phone's acts (Front_Desk::perform)\n";
+list( $sh, $oh ) = up_store( $lines5 );
+$ctxh = array(
+	'store'    => $sh,
+	'settings' => $settings,
+	'today'    => $today,
+	'tank'     => null,
+	'base'     => array( 'actor_id' => 5, 'source' => 'voice' ),
+);
+$line = up_line( $sh, $oh, 1 );
+$pb   = Front_Desk::perform( 'bag', $ctxh, array( 'order_id' => $oh, 'key' => 'viaDesk001', 'line_id' => $line['id'], 'qty' => '2', 'dead' => '0', 'parts' => '[{"tank":511,"qty":2}]', 'seen' => Unpack::seen_token( $line, 0 ), 'via' => 'voice' ) );
+check( 'bag: no page tank needed, the tanks as JSON, written by the actor, source order', empty( $pb['error'] ) && 2 === up_line( $sh, $oh, 1 )['qty_received'] && 'order' === $sh->event( end( $pb['event_ids'] ) )['source'] && 5 === $sh->event( end( $pb['event_ids'] ) )['actor_id'], json_encode( $pb ) );
+$ctx_other = array_merge( $ctxh, array( 'base' => array( 'actor_id' => 6, 'source' => 'qr' ) ) );
+$pu = Front_Desk::perform( 'undo', $ctx_other, array( 'event_ids' => $pb['event_ids'] ) );
+check( 'its Undo by somebody else: refused (only who wrote it, as every Undo)', ! empty( $pu['error'] ) && 2 === up_line( $sh, $oh, 1 )['qty_received'] );
+$sh->clock = gmdate( 'Y-m-d H:i:s', time() - 3600 );
+$old = Front_Desk::perform( 'bag', $ctxh, array( 'order_id' => $oh, 'key' => 'viaDesk002', 'line_id' => up_line( $sh, $oh, 2 )['id'], 'qty' => '1', 'parts' => '[{"tank":512,"qty":1}]' ) );
+$sh->clock = null;
+$pu = Front_Desk::perform( 'undo', $ctxh, array( 'event_ids' => $old['event_ids'] ) );
+check( 'an hour later: no longer undone (15 minutes, as every Undo)', ! empty( $pu['error'] ) && 1 === up_line( $sh, $oh, 2 )['qty_received'] );
+$nc = Front_Desk::perform( 'not_came', $ctxh, array( 'order_id' => $oh, 'line_id' => up_line( $sh, $oh, 4 )['id'] ) );
+$ca = Front_Desk::perform( 'came_after_all', $ctxh, array( 'order_id' => $oh, 'line_id' => up_line( $sh, $oh, 4 )['id'] ) );
+$rn = Front_Desk::perform( 'rest_not_came', $ctxh, array( 'order_id' => $oh ) );
+check( 'not_came / came_after_all / rest_not_came', empty( $nc['error'] ) && empty( $ca['error'] ) && empty( $rn['error'] ) && 'received' === $sh->order( $oh )['status'] && false !== strpos( $rn['message'], '3 lines did not come.' ), json_encode( array( $nc, $ca, $rn ) ) );
+$six = array();
+foreach ( array( 511, 512, 513, 521, 522, 523 ) as $n ) {
+	$six[] = array( 'tank' => $n, 'qty' => 1 );
+}
+list( $si, $oi ) = up_store( $lines5 );
+$big = up_bag( $si, $oi, 2, array( 'qty' => 6, 'dead' => 1, 'parts' => array_slice( $six, 0, 5 ) ) );
+$bag6 = up_bag( $si, $oi, 2, array( 'qty' => 6, 'parts' => $six, 'seen' => '' ) );
+check( 'a bag into six tanks (a later bag: its arrival, five splits) — at most 20 ids for one Undo', empty( $bag6['error'] ) && count( $bag6['event_ids'] ) <= 20 && 16 === count( $bag6['event_ids'] ), count( $bag6['event_ids'] ) );
+$u6 = Front_Desk::perform( 'undo', array_merge( $ctxh, array( 'store' => $si ) ), array( 'event_ids' => $bag6['event_ids'] ) );
+check( '…and its Undo takes all of it back, only it: the line back to the first bag\'s 6', empty( $u6['error'] ) && 6 === up_line( $si, $oi, 2 )['qty_received'] && 1 === up_line( $si, $oi, 2 )['qty_doa'] );
+check( '?unpack=: an order id or "waiting", nothing else', '14' === Front_Desk::unpack_param( '14' ) && 'waiting' === Front_Desk::unpack_param( 'waiting' ) && '' === Front_Desk::unpack_param( '0' ) && '' === Front_Desk::unpack_param( 'x1' ) && 'https://example.test/?fh_front_desk=1&unpack=waiting' === \FisHotel\Misc\Sections\Clean_Room\Clean_Room::unpack_url( 0 ) );
+
 fh_finish();

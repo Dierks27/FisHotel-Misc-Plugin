@@ -1199,6 +1199,31 @@
 
 	var TODAY_KEY = 'fhFrontDeskTodayOpen';
 
+	/*
+	 * Unpack a fish order (0.46.36): js/front-desk-unpack.js, inlined before
+	 * this file, draws its screens with this page's own tools — the status
+	 * line, the bar, the requests.
+	 */
+	var unpackUi = root.fhUnpack && typeof root.fhUnpack.mount === 'function' ? root.fhUnpack.mount({
+		el: function () { return el.apply(null, arguments); },
+		t: function (key, fallback) { return t(key, fallback); },
+		cfg: cfg,
+		state: state,
+		i18n: i18n,
+		busy: function (on) { busy(on); },
+		post: function (action, fields) { return post(action, fields); },
+		go: function (view, pending) { go(view, pending); },
+		render: function () { render(); },
+		header: function (title, sub) { return header(title, sub); },
+		bar: function (buttons) { bar(buttons); },
+		button: function (label, cls, onClick, disabled) { return button(label, cls, onClick, disabled); },
+		say: function (message, undoIds, isError, onTap, undoLabel) { say(message, undoIds, isError, onTap, undoLabel); },
+		sayFailed: function (err) { sayFailed(err); },
+		fmt: fmt,
+		usDate: usDate,
+		plusDays: plusDays
+	}) : null;
+
 	/* The Today strip's open / closed state, kept for the session (a reload or the next tank keeps it). */
 	function todayOpen() {
 		try {
@@ -1365,8 +1390,13 @@
 		busy(true);
 		var before = tank() ? tank().number : 0;
 		var stayAt = state.view === 'tank' && !state.msg ? (root.pageYOffset || 0) : 0;
+		var unpacking = !!(unpackUi && unpackUi.isView(state.view));
 		return post('fishotel_cleanroom_act', fields).then(function (data) {
 			state.sure = null;
+			if (unpacking && fields.act === 'undo') {
+				unpackUi.afterUndo(data.message); // The Unpack list again, and what the line has now.
+				return data;
+			}
 			if (data.screen) {
 				state.screen = data.screen;
 			}
@@ -1680,7 +1710,7 @@
 		if (undoEl.disabled) {
 			return;
 		}
-		if (state.undo && state.view !== 'tank' && !state.msg) {
+		if (state.undo && state.view !== 'tank' && state.view !== 'unpack' && !state.msg) { // The Unpack list (0.46.36) is a list, not a sheet: its Undo undoes.
 			openMessage();
 			return;
 		}
@@ -1848,6 +1878,11 @@
 
 		if (!state.screen.tablesOk) {
 			app.appendChild(el('div', { class: 'fh-fd-empty', text: t('noTables', 'The Systems tables are missing.') }));
+			return;
+		}
+		if (unpackUi && unpackUi.isView(state.view)) {
+			unpackUi.render(app); // Unpack a fish order (0.46.36).
+			root.scrollTo(0, 0);
 			return;
 		}
 		if (!tank()) {
@@ -2150,11 +2185,30 @@
 	function renderPicker() {
 		app.appendChild(header(t('pickTank', 'Pick a tank'), null));
 		app.appendChild(todayEntry());
+		unpackRows().forEach(function (node) { app.appendChild(node); });
 		renderGrid(app, function (tk) { root.location.href = tk.url; }, 0, { setUp: function () { go('setup', {}); } });
 		app.appendChild(el('div', { class: 'fh-fd-links' }, [
 			el('a', { href: cfg.boardUrl, text: t('board', 'Systems board') }),
 			el('button', { type: 'button', text: t('calculator', 'Calculator'), on: { click: function () { go('calc'); } } })
 		]));
+	}
+
+	/*
+	 * Unpack a fish order (0.46.36): one big row per order waiting to be
+	 * unpacked (at most three, then "Unpack another order…").
+	 */
+	function unpackRows() {
+		var list = cfg.waiting || [];
+		if (!unpackUi || !list.length) {
+			return [];
+		}
+		var rows = list.slice(0, 3).map(function (o) {
+			return el('a', { class: 'fh-fd-unpack-entry', href: cfg.baseUrl + '&unpack=' + o.id }, [fmt(t('unpackRow', 'Unpack %1$s · %2$d lines, %3$d to go'), o.ref, o.lines, o.waiting)]);
+		});
+		if (list.length > 3) {
+			rows.push(el('a', { class: 'fh-fd-unpack-entry is-more', href: cfg.baseUrl + '&unpack=waiting', text: t('unpackAnother', 'Unpack another order…') }));
+		}
+		return rows;
 	}
 
 	/*
@@ -2253,6 +2307,11 @@
 			f.toTank = defaultSpaTank();
 		}
 		app.appendChild(header(t('arrival', 'Arrival'), [t('notSpa', 'Arrivals go into a Spa tank')]));
+		if (unpackUi && (cfg.waiting || []).length) {
+			// A fish order waits (0.46.36): its fish are checked in with Unpack, so they count with the order.
+			var waitingOrder = cfg.waiting[0];
+			app.appendChild(el('a', { class: 'fh-fd-unpack-band', href: cfg.baseUrl + '&unpack=' + (cfg.waiting.length === 1 ? waitingOrder.id : 'waiting') }, [fmt(t('unpackBand', 'Fish from fish order %s? Unpack it — so they count with the order.'), cfg.waiting.length === 1 ? waitingOrder.ref : cfg.waiting.map(function (o) { return o.ref; }).join(' / '))]));
+		}
 
 		var screen = el('div', { class: 'fh-fd-screen' });
 		screen.appendChild(speciesField(f, function () { render(); }, { unknown: true }));
@@ -3778,7 +3837,18 @@
 
 		var ready = !needs.length && p.intent !== 'qt_start'; // A QT start is never counted down (0.46.36).
 		var seconds = parseInt(settings().autoConfirmSeconds, 10);
-		if (ready && seconds > 0) {
+		if (p.intent === 'arrival' && unpackUi && (cfg.waiting || []).length === 1) {
+			// A fish order waits: its fish go in with Unpack, so they count with the order (0.46.36).
+			var w = cfg.waiting[0];
+			box.appendChild(el('div', { class: 'fh-fd-chips' }, [el('button', { type: 'button', class: 'fh-fd-chip fh-fd-chip--ghost', text: fmt(t('unpackOrder', 'Unpack order %s instead'), w.ref), on: { click: function () {
+				clearTimers();
+				try {
+					root.sessionStorage.setItem('fhUnpackSay', String(v.heard || ''));
+				} catch (e) { /* the Unpack screen opens without the sentence */ }
+				root.location.href = cfg.baseUrl + '&unpack=' + w.id;
+			} } })]));
+		}
+		if (ready && seconds > 0 && !p.no_auto) { // A fish measured in inches waits for a tap (0.46.36).
 			var barEl = el('div', { class: 'fh-fd-countdown' }, [el('span')]);
 			barEl.firstChild.style.width = '100%';
 			var label = el('p', { class: 'fh-fd-muted', text: fmt(t('confirmIn', 'Confirming in %d…'), seconds) });
@@ -4700,4 +4770,18 @@
 
 	paintLine();
 	render();
+
+	// "&unpack=<order>" / "&unpack=waiting" (0.46.36): the Unpack screens; a sentence handed over from a tank screen is read there.
+	if (unpackUi && cfg.unpack) {
+		var handed = '';
+		try {
+			handed = root.sessionStorage.getItem('fhUnpackSay') || '';
+			root.sessionStorage.removeItem('fhUnpackSay');
+		} catch (e) { /* private mode: nothing handed over */ }
+		if (handed && cfg.unpack !== 'waiting') {
+			unpackUi.readText(cfg.unpack, handed);
+		} else {
+			unpackUi.start(cfg.unpack);
+		}
+	}
 })(typeof window !== 'undefined' ? window : globalThis);

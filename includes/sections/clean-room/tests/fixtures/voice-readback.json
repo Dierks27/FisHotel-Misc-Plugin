@@ -338,5 +338,75 @@
             }
         },
         "summary": "QT start → Tue 12-15-26 for Tank 512"
+    },
+    {
+        "said": "check in a six inches blonde naso into tank five eleven",
+        "p": {
+            "intent": "arrival",
+            "qty": 1,
+            "tank": 511,
+            "to_tank": null,
+            "all": false,
+            "species": {
+                "name": "Blonde Naso Tang",
+                "product_id": 31,
+                "stay_id": null,
+                "confidence": 0.849,
+                "text": "blonde naso"
+            },
+            "needs": [],
+            "size": {
+                "inches": 6.0,
+                "slug": "5-6",
+                "label": "5-6\"",
+                "options": [
+                    {
+                        "slug": "5-6",
+                        "label": "5-6\""
+                    },
+                    {
+                        "slug": "6-7",
+                        "label": "6-7\""
+                    }
+                ],
+                "ask": false
+            }
+        },
+        "summary": "1 × Blonde Naso Tang · 5-6\" arriving in Tank 511 today (measured 6\": on the line between two sizes, the smaller; the other is a tap away)"
+    },
+    {
+        "said": "check in a 6-inch blonde naso in 511",
+        "p": {
+            "intent": "arrival",
+            "qty": 1,
+            "tank": 511,
+            "to_tank": null,
+            "all": false,
+            "species": {
+                "name": "Blonde Naso Tang",
+                "product_id": 31,
+                "stay_id": null,
+                "confidence": 0.849,
+                "text": "blonde naso"
+            },
+            "needs": [],
+            "size": {
+                "inches": 6.0,
+                "slug": "5-6",
+                "label": "5-6\"",
+                "options": [
+                    {
+                        "slug": "5-6",
+                        "label": "5-6\""
+                    },
+                    {
+                        "slug": "6-7",
+                        "label": "6-7\""
+                    }
+                ],
+                "ask": false
+            }
+        },
+        "summary": "1 × Blonde Naso Tang · 5-6\" arriving in Tank 511 today (measured 6\": on the line between two sizes, the smaller; the other is a tap away)"
     }
 ]

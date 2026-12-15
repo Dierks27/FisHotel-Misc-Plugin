@@ -51,6 +51,9 @@ $said = array(
 	'start QT Monday for the whole system',
 	'start QT',
 	'start QT today in tank 512',
+	// Unpack on the phone (0.46.36): the owner's sentence as a phone's dictation writes it, on a tank screen.
+	'check in a six inches blonde naso into tank five eleven',
+	'check in a 6-inch blonde naso in 511',
 );
 $got = array();
 foreach ( $said as $text ) {
@@ -75,4 +78,5 @@ check( 'no size holds it: asked', false !== strpos( $got[4]['summary'], 'no size
 check( 'the day they arrived and the QT start are read back', '2 × Blonde Naso Tang arriving in Tank 511 on Fri 12-11-26 · QT starts Mon 12-21-26' === $got[5]['summary'], $got[5]['summary'] );
 check( 'a count of fish with a QT start is an arrival with its QT start', '3 × Yellow Test Tang arriving in Tank 512 today · QT starts Wed 12-16-26' === $got[6]['summary'], $got[6]['summary'] );
 check( 'a QT start alone moves the groups of a tank (read back, never written by itself)', 'qt_start' === $got[9]['p']['intent'] && 'QT start → Mon 12-21-26 for the whole system of Tank 521' === $got[9]['summary'] && 'qt_start' === $got[11]['p']['intent'] && 512 === $got[11]['p']['tank'], $got[9]['summary'] );
+check( 'dictated in words, on a tank screen: the same bag', $got[0]['summary'] === $got[12]['summary'] && $got[0]['summary'] === $got[13]['summary'], $got[12]['summary'] . ' | ' . $got[13]['summary'] );
 fh_finish();
