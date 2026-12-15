@@ -745,7 +745,8 @@ class Todo {
 				}
 				$has_any = true;
 				$fish   += (int) $stay['qty_live'];
-				if ( isset( $stay['day'] ) && null !== $stay['day'] ) {
+				// A group waiting for its QT start (0.46.36) has no treatment day yet: never "day 0".
+				if ( isset( $stay['day'] ) && null !== $stay['day'] && empty( $stay['qt_waiting'] ) ) {
 					$days[] = (int) $stay['day'];
 				}
 			}
@@ -768,6 +769,11 @@ class Todo {
 		);
 		$label   = Layout::building_label( $building );
 		$copper  = self::after_dose( self::system_copper( $tanks, (float) ( $settings['copper_floor'] ?? 0 ) ), $pool );
+		$waiting = self::waiting_note( $live, $today );
+		$day_txt = self::days_text( $days );
+		if ( '' === $day_txt && null !== $waiting && '' !== $waiting['header'] ) {
+			$day_txt = $waiting['header']; // Only waiting fish: "waiting — QT starts 12-14-26".
+		}
 
 		return array(
 			'type'        => 'system',
@@ -779,7 +785,7 @@ class Todo {
 			'gallons'     => $gallons,
 			'schedule'    => Protocol::template_for( $building, $protocols ),
 			'days'        => $days,
-			'day_text'    => self::days_text( $days ),
+			'day_text'    => $day_txt,
 			'tanks'       => count( $live ),
 			'fish'        => $fish,
 			'items'       => $items,
@@ -788,7 +794,123 @@ class Todo {
 			'flag'        => self::copper_flag( $label, $copper, self::copper_due( $items ), $today, Clean_Room::timezone(), self::copper_due( $items, true ) ),
 			// A Clean Room system whose fish ship today: the reason it has no Feed (never a line to tick).
 			'fast'        => self::fast_note( $fast, $building, $label ),
+			// Fish waiting for their QT start, or starting it today (0.46.36): shown, never ticked, never counted.
+			'waiting'     => $waiting,
 		);
+	}
+
+	/**
+	 * The line a block shows for fish whose QT starts later than they
+	 * arrived (pure; 0.46.36) — null when there are none. Like the ship-day
+	 * "no feeding" line it is not a thing to do: never ticked, in no count.
+	 *
+	 * Waiting (QT start still to come): "Waiting to start QT: 6 groups of
+	 * fish order 2026-14 (Tank 611, 612, 613) — QT starts Mon 12-14-26.
+	 * Fed; nothing is dosed for them yet." On the QT start day: "QT starts
+	 * today: 6 groups of fish order 2026-14."
+	 *
+	 * @param array[] $tanks Tanks with their occupants (hydrated stays: qt_waiting, qt_start_late, day,
+	 *                       qt_start_date, batch_order_ref, species, qty_live).
+	 * @param string  $today Site date.
+	 * @return array{text: string, start_text: string, header: string, stay_ids: int[], fish: int, days: string[]}|null
+	 *               stay_ids / fish: the WAITING groups (what "Start QT today" moves).
+	 */
+	public static function waiting_note( array $tanks, $today ) {
+		$waiting  = array();
+		$starting = array();
+		foreach ( $tanks as $tank ) {
+			foreach ( (array) ( $tank['occupants'] ?? array() ) as $stay ) {
+				if ( (int) ( $stay['qty_live'] ?? 0 ) <= 0 ) {
+					continue;
+				}
+				$stay['tank_number'] = (int) ( $tank['number'] ?? ( $stay['tank_number'] ?? 0 ) );
+				if ( ! empty( $stay['qt_waiting'] ) ) {
+					$waiting[] = $stay;
+				} elseif ( ! empty( $stay['qt_start_late'] ) && 1 === (int) ( $stay['day'] ?? 0 ) && (string) ( $stay['qt_start_date'] ?? '' ) === (string) $today ) {
+					$starting[] = $stay;
+				}
+			}
+		}
+		if ( ! $waiting && ! $starting ) {
+			return null;
+		}
+		$days = array();
+		$ids  = array();
+		$fish = 0;
+		foreach ( $waiting as $stay ) {
+			$days[ (string) $stay['qt_start_date'] ] = true;
+			$ids[]                                  = (int) $stay['id'];
+			$fish                                  += (int) $stay['qty_live'];
+		}
+		ksort( $days );
+		$days = array_keys( $days );
+		$text = '';
+		if ( $waiting ) {
+			$one  = 1 === count( $days );
+			$text = __( 'Waiting to start QT:', 'fishotel-misc-plugin' ) . ' ' . implode( '; ', self::waiting_parts( $waiting, ! $one, $today ) );
+			if ( $one ) {
+				/* translators: %s: date */
+				$text .= ' — ' . sprintf( __( 'QT starts %s', 'fishotel-misc-plugin' ), Qt_Start::day_words( $days[0] ) );
+			}
+			$text .= '. ' . __( 'Fed; nothing is dosed for them yet.', 'fishotel-misc-plugin' );
+		}
+		$start = $starting ? __( 'QT starts today:', 'fishotel-misc-plugin' ) . ' ' . implode( '; ', self::waiting_parts( $starting, false, $today, false ) ) . '.' : '';
+		return array(
+			'text'       => $text,
+			'start_text' => $start,
+			/* translators: %s: date */
+			'header'     => $days ? __( 'waiting', 'fishotel-misc-plugin' ) . ' — ' . sprintf( __( 'QT starts %s', 'fishotel-misc-plugin' ), \FisHotel\Misc\Dates::us( $days[0] ) ) : '',
+			'stay_ids'   => $ids,
+			'fish'       => $fish,
+			'days'       => $days,
+		);
+	}
+
+	/**
+	 * The groups of a waiting / starting line, by fish order (pure):
+	 * "6 groups of fish order 2026-14 (Tank 611, 612)"; a group with no
+	 * fish order by its fish ("2 × Test Goby, Tank 613").
+	 *
+	 * @param array[] $stays     Groups (tank_number set).
+	 * @param bool    $with_day  Say each part's QT start (when they differ).
+	 * @param string  $today     Site date.
+	 * @param bool    $tanks     Name the tanks.
+	 * @return string[]
+	 */
+	private static function waiting_parts( array $stays, $with_day, $today, $tanks = true ) {
+		$by    = array();
+		$loose = array();
+		foreach ( $stays as $stay ) {
+			$ref = (string) ( $stay['batch_order_ref'] ?? '' );
+			$key = $ref . '|' . ( $with_day ? (string) ( $stay['qt_start_date'] ?? '' ) : '' );
+			if ( '' === $ref ) {
+				$loose[] = Qt_Start::group_name( $stay ) . ( $with_day ? ' (' . Qt_Start::phrase( (string) $stay['qt_start_date'], $today, true ) . ')' : '' );
+				continue;
+			}
+			$by[ $key ][] = $stay;
+		}
+		$parts = array();
+		foreach ( $by as $key => $list ) {
+			list( $ref, $day ) = explode( '|', $key, 2 );
+			$nums              = array();
+			foreach ( $list as $stay ) {
+				if ( ! empty( $stay['tank_number'] ) ) {
+					$nums[ (int) $stay['tank_number'] ] = true;
+				}
+			}
+			ksort( $nums );
+			/* translators: 1: groups, 2: fish order ref */
+			$part = sprintf( _n( '%1$d group of fish order %2$s', '%1$d groups of fish order %2$s', count( $list ), 'fishotel-misc-plugin' ), count( $list ), $ref );
+			if ( $tanks && $nums ) {
+				/* translators: %s: tank numbers */
+				$part .= ' (' . sprintf( __( 'Tank %s', 'fishotel-misc-plugin' ), implode( ', ', array_keys( $nums ) ) ) . ')';
+			}
+			if ( '' !== $day ) {
+				$part .= ' — ' . Qt_Start::phrase( $day, $today, true );
+			}
+			$parts[] = $part;
+		}
+		return array_merge( $parts, $loose );
 	}
 
 	/**
@@ -878,6 +1000,8 @@ class Todo {
 			'flag'        => self::copper_flag( $label . ( '' !== $name ? ' · ' . $name : '' ), $copper, self::copper_due( $items ), $today, Clean_Room::timezone(), self::copper_due( $items, true ) ),
 			// A clean temporary tank a shipping fish is in: the reason it has no Feed.
 			'fast'        => isset( $tank['fast'] ) && is_array( $tank['fast'] ) ? $tank['fast'] : null,
+			// A quarantine temporary tank with fish waiting for their QT start: shown, never counted.
+			'waiting'     => self::waiting_note( array( $tank ), $today ),
 		);
 	}
 
@@ -1039,6 +1163,7 @@ class Todo {
 			'copper'      => self::system_copper( $tanks, (float) ( $settings['copper_floor'] ?? 0 ) ),
 			'flag'        => null,
 			'fast'        => null,
+			'waiting'     => null,
 		);
 	}
 

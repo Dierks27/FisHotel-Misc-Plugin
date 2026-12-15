@@ -759,7 +759,8 @@ class Admin_Workbook {
 	public static function suggested_batch_date( array $order, array $stays, array $settings ) {
 		$checkin = '';
 		foreach ( $stays as $stay ) {
-			$date = (string) ( $stay['checkin_date'] ?? '' );
+			// The day QT started (the Received day, unless QT started later — 0.46.36).
+			$date = Replay::is_date( $stay['qt_start_date'] ?? null ) ? (string) $stay['qt_start_date'] : (string) ( $stay['checkin_date'] ?? '' );
 			if ( Replay::is_date( $date ) && ( '' === $checkin || strcmp( $date, $checkin ) < 0 ) ) {
 				$checkin = $date;
 			}
@@ -2693,17 +2694,18 @@ class Admin_Workbook {
 	 * @return array[]
 	 */
 	public static function stays_rows( array $stays ) {
-		$out = array( Admin::csv_header() );
+		$qt  = Admin::has_qt_start( $stays ); // The QT start column only when a group has one (0.46.36).
+		$out = array( Admin::csv_header( $qt ) );
 		foreach ( $stays as $stay ) {
 			$tank  = ! empty( $stay['tank_number'] ) ? (int) $stay['tank_number'] : null;
-			$out[] = array(
+			$row   = array(
 				(int) ( $stay['id'] ?? 0 ),
 				(string) ( $stay['species'] ?? '' ),
 				isset( $stay['product_id'] ) ? $stay['product_id'] : null,
 				(int) ( $stay['qty_arrived'] ?? 0 ),
 				(int) ( $stay['qty_live'] ?? 0 ),
 				(string) ( $stay['checkin_date'] ?? '' ),
-				isset( $stay['day'] ) ? $stay['day'] : null,
+				Admin::day_cell( $stay ),
 				Admin::state_cell( $stay ),
 				isset( $stay['cleared_date'] ) ? $stay['cleared_date'] : null,
 				isset( $stay['sale_ready_date'] ) && Replay::is_date( $stay['sale_ready_date'] ) ? (string) $stay['sale_ready_date'] : null,
@@ -2719,6 +2721,10 @@ class Admin_Workbook {
 				isset( $stay['size_label'] ) ? $stay['size_label'] : null,
 				! empty( $stay['needs_id'] ) ? 1 : 0,
 			);
+			if ( $qt ) {
+				$row[] = '' !== Admin::qt_start_cell( $stay ) ? Admin::qt_start_cell( $stay ) : null;
+			}
+			$out[] = $row;
 		}
 		return $out;
 	}

@@ -45,6 +45,7 @@ use FisHotel\Misc\Sections\Clean_Room\Clean_Room;
 use FisHotel\Misc\Sections\Clean_Room\Identify;
 use FisHotel\Misc\Sections\Clean_Room\Layout;
 use FisHotel\Misc\Sections\Clean_Room\Past_Due;
+use FisHotel\Misc\Sections\Clean_Room\Qt_Start;
 use FisHotel\Misc\Sections\Clean_Room\Replay;
 use FisHotel\Misc\Sections\Clean_Room\Reserve;
 use FisHotel\Misc\Sections\Clean_Room\Sizes;
@@ -110,8 +111,15 @@ $fh_table  = static function ( array $rows, $open ) use ( $today, $sizes, $fh_st
 						<?php endif; ?>
 					</td>
 					<td class="fh-cr-num"><?php echo esc_html( $fh_stay['qty_live'] ); ?> / <?php echo esc_html( $fh_stay['qty_arrived'] ); ?></td>
-					<td class="fh-cr-date"><?php echo ! empty( $fh_stay['checkin_unknown'] ) ? $fh_unknown : esc_html( Dates::us( $fh_stay['checkin_date'] ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped above. ?></td>
-					<td class="fh-cr-num"><?php echo null !== $fh_stay['day'] ? esc_html( $fh_stay['day'] ) : ( ! empty( $fh_stay['checkin_unknown'] ) ? '?' : '—' ); ?></td>
+					<td class="fh-cr-date"><?php echo ! empty( $fh_stay['checkin_unknown'] ) ? $fh_unknown : esc_html( Dates::us( $fh_stay['checkin_date'] ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped above. ?><?php
+					if ( ! empty( $fh_stay['qt_start_late'] ) ) {
+						// QT started later than the fish arrived (0.46.36): only then a second line.
+						echo '<span class="fh-cr-sub">' . esc_html( Qt_Start::phrase( (string) $fh_stay['qt_start_date'], (string) $today ) ) . '</span>';
+					} elseif ( '' !== (string) ( $fh_stay['qt_start_ignored'] ?? '' ) && $open ) {
+						echo '<span class="fh-cr-sub fh-cr-muted">' . esc_html( Qt_Start::ignored_text( $fh_stay ) ) . '</span>';
+					}
+					?></td>
+					<td class="fh-cr-num"><?php echo ! empty( $fh_stay['qt_waiting'] ) ? esc_html__( 'waiting', 'fishotel-misc-plugin' ) : ( null !== $fh_stay['day'] ? esc_html( $fh_stay['day'] ) : ( ! empty( $fh_stay['checkin_unknown'] ) ? '?' : '—' ) ); ?></td>
 					<td>
 						<?php echo Admin::badge_html( $fh_stay ) . ( $fh_late ? ' ' . Admin::action_html( $fh_late ) : '' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped by badge_html() and action_html(). ?>
 						<?php echo Admin::past_due_html( $fh_late, true, true ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped by past_due_html(). What is past due, short; the whole sentence and what to do on hover or a tap. ?>
@@ -190,6 +198,9 @@ $fh_table  = static function ( array $rows, $open ) use ( $today, $sizes, $fh_st
 								</label>
 								<label><?php esc_html_e( 'Product ID', 'fishotel-misc-plugin' ); ?> <input type="number" class="fh-cr-input fh-cr-input--num" name="product_id" value="<?php echo esc_attr( (string) $fh_stay['product_id'] ); ?>" min="0"></label>
 								<label><?php esc_html_e( 'Received', 'fishotel-misc-plugin' ); ?> <input type="date" class="fh-cr-input" name="checkin_date" value="<?php echo esc_attr( $fh_stay['checkin_date'] ); ?>" max="<?php echo esc_attr( $today ); ?>"></label>
+								<?php if ( 'in_qt' === (string) $fh_stay['status'] || ! empty( $fh_stay['qt_start_override'] ) ) : // Empty = the Received day (0.46.36). ?>
+									<label title="<?php esc_attr_e( 'The day treatment began, when later than Received. Empty = the Received day.', 'fishotel-misc-plugin' ); ?>"><?php esc_html_e( 'QT start', 'fishotel-misc-plugin' ); ?> <input type="date" class="fh-cr-input" name="qt_start_date" value="<?php echo esc_attr( (string) ( $fh_stay['qt_start_override'] ?? '' ) ); ?>" min="<?php echo esc_attr( (string) $fh_stay['checkin_date'] ); ?>"></label>
+								<?php endif; ?>
 								<label><?php esc_html_e( 'Supplier', 'fishotel-misc-plugin' ); ?> <input type="text" class="fh-cr-input" name="supplier" value="<?php echo esc_attr( (string) $fh_stay['supplier'] ); ?>"></label>
 								<label><?php esc_html_e( 'Fish order ref', 'fishotel-misc-plugin' ); ?> <input type="text" class="fh-cr-input" name="order_ref" value="<?php echo esc_attr( (string) $fh_stay['order_ref'] ); ?>"></label>
 								<label><?php esc_html_e( 'Landed cost', 'fishotel-misc-plugin' ); ?> <input type="number" step="0.01" min="0" class="fh-cr-input fh-cr-input--num" name="landed_cost" value="<?php echo esc_attr( null !== $fh_stay['landed_cost'] ? number_format( (float) $fh_stay['landed_cost'], 2, '.', '' ) : '' ); ?>"></label>

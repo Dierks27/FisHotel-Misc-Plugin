@@ -70,6 +70,17 @@ class Public_Facts {
 	const DAYS = 28;
 
 	/**
+	 * The owner's decision 1 of 0.46.36: the customers' "full 28 days"
+	 * counts from the day QT STARTED when it started later than the fish
+	 * arrived (it only ever makes the page stricter). False = from the
+	 * Received day, as before 0.46.36. Flip it here; full_base() is the one
+	 * place that reads it (judge() and Line_Dates::group()).
+	 *
+	 * @var bool
+	 */
+	const FULL_FROM_QT_START = true;
+
+	/**
 	 * A Coming Soon release at most this many days ahead may say
 	 * "In Observation".
 	 */
@@ -103,6 +114,23 @@ class Public_Facts {
 	public static function days() {
 		$days = function_exists( 'apply_filters' ) ? apply_filters( 'fishotel_cleanroom_public_facts_days', self::DAYS ) : self::DAYS;
 		return max( 1, (int) $days );
+	}
+
+	/**
+	 * The day the customers' full days count from (pure): the group's QT
+	 * start when it is later than its Received day and FULL_FROM_QT_START is
+	 * on, else the Received day. A group without a later QT start (every
+	 * group checked in before 0.46.36) gives its Received day.
+	 *
+	 * @param array  $g       Group (qt_start_date, qt_start_late).
+	 * @param string $checkin Its Received day.
+	 * @return string
+	 */
+	public static function full_base( array $g, $checkin ) {
+		if ( self::FULL_FROM_QT_START && ! empty( $g['qt_start_late'] ) && self::is_day( $g['qt_start_date'] ?? null ) && strcmp( (string) $g['qt_start_date'], (string) $checkin ) > 0 ) {
+			return (string) $g['qt_start_date'];
+		}
+		return (string) $checkin;
 	}
 
 	/* ============================================================== */
@@ -356,6 +384,7 @@ class Public_Facts {
 		$cleared = self::is_day( $g['cleared_date'] ?? null ) ? (string) $g['cleared_date'] : '';
 		$rd      = self::is_day( $g['sale_ready_date'] ?? null ) ? (string) $g['sale_ready_date'] : '';
 		$named   = ! empty( $g['named'] );
+		$base    = self::full_base( $g, $checkin ); // The full days count from here (QT start when later; decision 1).
 		$out     = static function ( $kind, $reason = '', array $data = array() ) {
 			return array(
 				'kind'   => $kind,
@@ -407,7 +436,7 @@ class Public_Facts {
 		if ( $cs ) {
 			$release = '' !== $rd ? $rd : $m;
 			$opens   = '' !== $m ? self::add_days( $m, -self::WINDOW_DAYS ) : '';
-			if ( $moved && ! $named && '' !== $m && ( '' === $rd || $rd === $m ) && strcmp( $m, $today ) >= 0 && strcmp( $m, (string) $ctx['window_end'] ) <= 0 && strcmp( $m, self::add_days( $checkin, $days ) ) >= 0 && strcmp( $cleared, $opens ) <= 0 ) {
+			if ( $moved && ! $named && '' !== $m && ( '' === $rd || $rd === $m ) && strcmp( $m, $today ) >= 0 && strcmp( $m, (string) $ctx['window_end'] ) <= 0 && strcmp( $m, self::add_days( $base, $days ) ) >= 0 && strcmp( $cleared, $opens ) <= 0 ) {
 				return $out( self::KIND_O, 'observation' );
 			}
 			// 3. A Coming Soon product: in clean water and not in observation is not released yet.
@@ -427,7 +456,7 @@ class Public_Facts {
 			if ( strcmp( $m, (string) $ctx['window_end'] ) > 0 ) {
 				return $out( self::KIND_P, 'cs_far', array( 'moment' => $m ) );
 			}
-			if ( strcmp( $m, self::add_days( $checkin, $days ) ) >= 0 && strcmp( $cleared, $opens ) > 0 ) {
+			if ( strcmp( $m, self::add_days( $base, $days ) ) >= 0 && strcmp( $cleared, $opens ) > 0 ) {
 				return $out(
 					self::KIND_P,
 					'cs_moved_late',
@@ -451,7 +480,7 @@ class Public_Facts {
 		if ( '' !== $rd && strcmp( $rd, $today ) > 0 ) {
 			return $out( self::KIND_P, 'not_released', array( 'sale' => $rd ) );
 		}
-		if ( '' === $rd && '' !== $checkin && strcmp( $today, self::add_days( $checkin, $days ) ) < 0 ) {
+		if ( '' === $rd && '' !== $checkin && strcmp( $today, self::add_days( $base, $days ) ) < 0 ) {
 			return $out( self::KIND_P, 'not_released_new', array( 'checkin' => $checkin ) );
 		}
 
@@ -464,7 +493,7 @@ class Public_Facts {
 		// ready-to-ship day comes. Otherwise a box would appear on the move day itself, and anyone who looks
 		// every day could work out the Clean Room day (a staff day: the owner's "wiggle room").
 		if ( '' === $rd ) {
-			if ( strcmp( $cleared, self::add_days( $checkin, $days ) ) > 0 ) {
+			if ( strcmp( $cleared, self::add_days( $base, $days ) ) > 0 ) {
 				return $out(
 					self::KIND_P,
 					'moved_late_no_sale',
@@ -486,7 +515,7 @@ class Public_Facts {
 				)
 			);
 		}
-		if ( strcmp( $rd, self::add_days( $checkin, $days ) ) < 0 ) {
+		if ( strcmp( $rd, self::add_days( $base, $days ) ) < 0 ) {
 			return $out(
 				self::KIND_X,
 				'short',
@@ -721,6 +750,8 @@ class Public_Facts {
 				'checkin_date'    => $stay['checkin_date'] ?? null,
 				'cleared_date'    => $cleared,
 				'sale_ready_date' => $stay['sale_ready_date'] ?? null,
+				'qt_start_date'   => $stay['qt_start_date'] ?? null,
+				'qt_start_late'   => ! empty( $stay['qt_start_late'] ),
 				'clean'           => $clean,
 				'stayed'          => $clean && '' !== $cleared && self::stayed_clean( $cleared, (array) ( $moves[ $id ] ?? array() ), $areas, $tz ),
 				'relaid'          => '' !== $cleared && self::relaid_since( $cleared, (array) ( $moves[ $id ] ?? array() ), $relaid, $tz ),

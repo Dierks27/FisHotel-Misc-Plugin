@@ -167,6 +167,18 @@ $fh_pull_first = isset( $list['pull'] ) && is_array( $list['pull'] ) && (int) ( 
 				<p class="fh-cr-fast"><?php echo esc_html( $fh_block['fast']['text'] ); ?></p>
 			<?php endif; ?>
 
+			<?php if ( ! empty( $fh_block['waiting'] ) ) : // QT starts later than the fish arrived (0.46.36): not a thing to do, never ticked, never counted. ?>
+				<?php if ( '' !== $fh_block['waiting']['text'] ) : ?>
+					<p class="fh-cr-fast fh-cr-qt-waiting">
+						<?php echo esc_html( $fh_block['waiting']['text'] ); ?>
+						<button type="button" class="button button-small fh-cr-qt-today" data-stays="<?php echo esc_attr( implode( ',', array_map( 'intval', $fh_block['waiting']['stay_ids'] ) ) ); ?>" data-confirm="<?php echo esc_attr( sprintf( /* translators: 1: groups, 2: fish */ _n( 'Start QT today for %1$d group (%2$d fish)? Their schedule counts from today; Received stays as it is.', 'Start QT today for %1$d groups (%2$d fish)? Their schedule counts from today; Received stays as it is.', count( $fh_block['waiting']['stay_ids'] ), 'fishotel-misc-plugin' ), count( $fh_block['waiting']['stay_ids'] ), (int) $fh_block['waiting']['fish'] ) ); ?>"><?php esc_html_e( 'Start QT today', 'fishotel-misc-plugin' ); ?></button>
+					</p>
+				<?php endif; ?>
+				<?php if ( '' !== $fh_block['waiting']['start_text'] ) : ?>
+					<p class="fh-cr-fast fh-cr-qt-starts"><?php echo esc_html( $fh_block['waiting']['start_text'] ); ?></p>
+				<?php endif; ?>
+			<?php endif; ?>
+
 			<?php if ( ! $fh_block['items'] && empty( $fh_block['fast'] ) ) : ?>
 				<p class="fh-cr-building__empty">
 					<?php

@@ -192,7 +192,7 @@ class Board_Lines {
 			$state = self::state_key( $stay );
 			$spa   = Reserve::late_in_spa( $stay );
 			$fish  = self::fish_key( $stay );
-			$key   = $fish . '|' . ( $size ? $size['slug'] : '' ) . '|' . $state . '|' . ( $spa ? '1' : '0' );
+			$key   = $fish . '|' . ( $size ? $size['slug'] : '' ) . '|' . $state . '|' . ( $spa ? '1' : '0' ) . ( ! empty( $stay['qt_waiting'] ) ? '|waiting' : '' ); // A group waiting for its QT start is never gathered with a started one.
 			$date  = Replay::is_date( $stay['sale_ready_date'] ?? null ) ? (string) $stay['sale_ready_date'] : '';
 
 			// The name printed: a product's spelling before a typed one.
@@ -231,7 +231,12 @@ class Board_Lines {
 			if ( ! empty( $stay['needs_id'] ) ) {
 				$lines[ $at ]['unknown'] = true;
 			}
-			if ( isset( $stay['day'] ) && null !== $stay['day'] ) {
+			if ( ! empty( $stay['qt_waiting'] ) ) {
+				$lines[ $at ]['qt_waiting'] = (string) ( $stay['qt_start_date'] ?? '' ); // The QT start it waits for (no day yet).
+			} elseif ( isset( $stay['day'] ) && null !== $stay['day'] ) {
+				if ( ! empty( $stay['qt_start_late'] ) ) {
+					$lines[ $at ]['qt_late'] = true; // Counted from a QT start later than the arrival: "QT day", not "since arrival".
+				}
 				$day                     = (int) $stay['day'];
 				$lines[ $at ]['day_min'] = null === $lines[ $at ]['day_min'] ? $day : min( $lines[ $at ]['day_min'], $day );
 				$lines[ $at ]['day_max'] = null === $lines[ $at ]['day_max'] ? $day : max( $lines[ $at ]['day_max'], $day );
@@ -271,6 +276,10 @@ class Board_Lines {
 	 * @return string
 	 */
 	public static function day_text( array $line, $qt = false ) {
+		if ( isset( $line['qt_waiting'] ) && '' !== (string) $line['qt_waiting'] ) {
+			/* translators: %s: date */
+			return sprintf( __( 'waiting · QT starts %s', 'fishotel-misc-plugin' ), \FisHotel\Misc\Dates::us( (string) $line['qt_waiting'] ) );
+		}
 		$days = '';
 		if ( isset( $line['day_min'], $line['day_max'] ) ) {
 			$days = (int) $line['day_min'] === (int) $line['day_max'] ? (string) (int) $line['day_min'] : (int) $line['day_min'] . '–' . (int) $line['day_max'];
@@ -280,6 +289,10 @@ class Board_Lines {
 		}
 		if ( '' === $days ) {
 			return '';
+		}
+		if ( $qt && ! empty( $line['qt_late'] ) ) {
+			/* translators: %s: a day number or a range of them ("15–20") */
+			return sprintf( __( 'QT day %s', 'fishotel-misc-plugin' ), $days );
 		}
 		/* translators: %s: a day number, a range of them ("15–20") or "?" */
 		return sprintf( $qt ? __( 'day %s since arrival', 'fishotel-misc-plugin' ) : __( 'day %s', 'fishotel-misc-plugin' ), $days );

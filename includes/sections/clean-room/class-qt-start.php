@@ -129,6 +129,26 @@ class Qt_Start {
 	}
 
 	/**
+	 * Why a group's own QT start is not used, for staff (grey): "QT start
+	 * 12-10-26 is before Received 12-11-26 — counted from Received."
+	 *
+	 * @param array $stay Hydrated stay (qt_start_ignored, qt_start_override, checkin_date, cleared_date).
+	 * @return string
+	 */
+	public static function ignored_text( array $stay ) {
+		$own = Dates::us( (string) ( $stay['qt_start_override'] ?? '' ) );
+		if ( Replay::QT_IGNORED_BEFORE === (string) ( $stay['qt_start_ignored'] ?? '' ) ) {
+			/* translators: 1: date, 2: date */
+			return sprintf( __( 'QT start %1$s is before Received %2$s — counted from Received.', 'fishotel-misc-plugin' ), $own, Dates::us( (string) ( $stay['checkin_date'] ?? '' ) ) );
+		}
+		if ( Replay::QT_IGNORED_AFTER === (string) ( $stay['qt_start_ignored'] ?? '' ) ) {
+			/* translators: 1: date, 2: date */
+			return sprintf( __( 'QT start %1$s is after Finished QT %2$s — counted from Received.', 'fishotel-misc-plugin' ), $own, Dates::us( (string) ( $stay['cleared_date'] ?? '' ) ) );
+		}
+		return '';
+	}
+
+	/**
 	 * Set (or, with '' or the Received day, take back) the QT start of
 	 * some groups: one note per group whose value really changes, each
 	 * checked first (Replay::qt_start_check()). Groups refused or already

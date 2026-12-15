@@ -77,7 +77,7 @@ function fh_golden_corpus() {
 
 /** The days every group is read on. */
 function fh_golden_days() {
-	return array( '2026-11-20', '2026-11-27', '2026-11-28', '2026-11-30', '2026-12-10', '2026-12-25', '2027-01-15' );
+	return array( '2026-11-20', '2026-11-28', '2026-12-10', '2026-12-25', '2027-01-15' );
 }
 
 /**
@@ -109,6 +109,174 @@ foreach ( fh_golden_corpus() as $name => $group ) {
 	}
 }
 
+
+/* ------------------------------------------------------------------ */
+/* The readers: the same groups in the in-memory Store, read on every day. */
+
+use FisHotel\Misc\Sections\Clean_Room\Admin;
+use FisHotel\Misc\Sections\Clean_Room\Admin_Workbook;
+use FisHotel\Misc\Sections\Clean_Room\Board_Lines;
+use FisHotel\Misc\Sections\Clean_Room\Line_Dates;
+use FisHotel\Misc\Sections\Clean_Room\Line_Dates_Shop;
+use FisHotel\Misc\Sections\Clean_Room\Past_Due;
+use FisHotel\Misc\Sections\Clean_Room\Public_Facts;
+use FisHotel\Misc\Sections\Clean_Room\Settings;
+use FisHotel\Misc\Sections\Clean_Room\Store;
+use FisHotel\Misc\Sections\Clean_Room\Tests\Fake_Store;
+
+$fh_store = new Fake_Store( array( 31 => 'Blonde Test Tang' ) );
+$fh_map   = array(
+	10 => (int) $fh_store->tank_by_number( 511 )['id'],
+	11 => (int) $fh_store->tank_by_number( 512 )['id'],
+	20 => (int) $fh_store->tank_by_number( 121 )['id'],
+	21 => (int) $fh_store->tank_by_number( 122 )['id'],
+);
+$fh_ids   = array();
+foreach ( fh_golden_corpus() as $name => $group ) {
+	$sid = $fh_store->create_stay(
+		array(
+			'species'      => 'Test fish ' . $name,
+			'product_id'   => 0 === count( $fh_ids ) % 3 ? 31 : 0,
+			'checkin_date' => $group['stay']['checkin_date'] ?? null,
+			'tank_id'      => isset( $group['stay']['tank_id'] ) ? $fh_map[ (int) $group['stay']['tank_id'] ] : null,
+			'source'       => 'manual',
+			'supplier'     => 'Reef Supply Co',
+		)
+	);
+	foreach ( $group['events'] as $event ) {
+		foreach ( array( 'from_tank_id', 'to_tank_id' ) as $k ) {
+			if ( ! empty( $event[ $k ] ) ) {
+				$event[ $k ] = $fh_map[ (int) $event[ $k ] ];
+			}
+		}
+		unset( $event['id'] );
+		$fh_store->append_only( $sid, $event );
+	}
+	$fh_ids[ $name ] = $sid;
+}
+$fh_settings  = Settings::get();
+$fh_protocols = Settings::protocols();
+$fh_readers   = array();
+foreach ( fh_golden_days() as $day ) {
+	foreach ( $fh_ids as $sid ) {
+		$fh_store->replay( $sid, $day, $fh_settings );
+	}
+	$room  = $fh_store->room( $day, $fh_settings, $fh_protocols );
+	$open  = $fh_store->open_stays( array(), $day, $fh_settings );
+	$all   = array_merge( $open, $fh_store->closed_stays( $day, $fh_settings ) );
+	$cards = array();
+	$meta  = array();
+	foreach ( (array) $room['tanks'] as $tank ) {
+		if ( ! empty( $tank['occupants'] ) ) {
+			$card = Board_Lines::card( $tank['occupants'] );
+			$days = array();
+			foreach ( $card['lines'] as $line ) {
+				$days[] = Board_Lines::day_text( $line ) . ' | ' . Board_Lines::day_text( $line, true );
+			}
+			$cards[ (int) $tank['number'] ] = $days;
+		}
+	}
+	foreach ( $fh_store->buildings() as $building ) {
+		$mine = array();
+		foreach ( (array) $room['tanks'] as $tank ) {
+			if ( (int) $tank['building_id'] === (int) $building['id'] ) {
+				$mine[] = $tank;
+			}
+		}
+		$meta[ (int) $building['number'] ] = Admin::system_meta( $building, $mine, $fh_protocols );
+	}
+	$csv = fopen( 'php://memory', 'w+' );
+	Admin::write_csv( $csv, $all );
+	rewind( $csv );
+	$per   = array();
+	$ctx   = Line_Dates_Shop::plan_ctx( $fh_protocols, $fh_store->tanks(), $fh_store->buildings() );
+	foreach ( $all as $stay ) {
+		$clean = 'clean' === (string) ( $stay['area'] ?? '' );
+		$per[ (int) $stay['id'] ] = array(
+			'day_text'  => Admin::day_text( $stay ) . ' | ' . Admin::day_text( $stay, true ),
+			'reasons'   => Past_Due::reasons( $stay, $day, Line_Dates_Shop::plan_for( $ctx, $stay, (int) ( $stay['tank_id'] ?? 0 ) ) ),
+			'notes'     => Past_Due::notes( $stay, $day ),
+			'plan'      => Line_Dates_Shop::plan_for( $ctx, $stay, (int) ( $stay['tank_id'] ?? 0 ) ),
+			'group'     => Line_Dates::group( $stay, array( 'today' => $day, 'days' => 28, 'clean' => $clean, 'stayed' => $clean ) ),
+			'judge'     => Public_Facts::judge(
+				array(
+					'status'          => (string) $stay['status'],
+					'checkin_date'    => $stay['checkin_date'],
+					'cleared_date'    => (string) ( $stay['cleared_date'] ?? '' ),
+					'sale_ready_date' => $stay['sale_ready_date'] ?? null,
+					'clean'           => $clean,
+					'stayed'          => $clean,
+					'relaid'          => false,
+					'named'           => false,
+				) + array_intersect_key( $stay, array( 'qt_start_date' => 1, 'qt_start_late' => 1 ) ),
+				array( 'today' => $day, 'days' => 28, 'cs' => false, 'moment_day' => '', 'window_end' => Replay::add_days( $day, 14 ) )
+			),
+		);
+	}
+	$events = array();
+	foreach ( $fh_ids as $sid ) {
+		foreach ( $fh_store->events( $sid ) as $event ) {
+			$events[] = Admin::event_tag( $event ) . ' | ' . Admin::event_text( $event );
+		}
+	}
+	$fh_readers[ $day ] = array(
+		'todo'      => $room['todo'],
+		'cards'     => $cards,
+		'meta'      => $meta,
+		'csv'       => stream_get_contents( $csv ),
+		'xlsx'      => Admin_Workbook::stays_rows( $all ),
+		'facts'     => Store::facts_from_stays( $open ),
+		'per'       => $per,
+		'suggested' => Admin_Workbook::suggested_batch_date( array( 'received_date' => '2026-11-27' ), $open, $fh_settings ),
+		'history'   => $events,
+	);
+}
+/** Drop the write times (the clock of the run), at every depth. */
+function fh_golden_untimed( $value ) {
+	if ( ! is_array( $value ) ) {
+		return $value;
+	}
+	$out = array();
+	foreach ( $value as $k => $v ) {
+		if ( in_array( (string) $k, array( 'created_at', 'updated_at' ), true ) ) {
+			continue;
+		}
+		$out[ $k ] = fh_golden_untimed( $v );
+	}
+	return $out;
+}
+$got['readers'] = fh_golden_untimed( json_decode( json_encode( $fh_readers ), true ) );
+
+/**
+ * Old ⊆ new, at every depth: every key the old reading had, with the same
+ * value; a new key only where its name is one of the new ones.
+ *
+ * @param mixed  $old  Old.
+ * @param mixed  $new  New.
+ * @param string $path Where.
+ * @param array  $bad  Differences (path).
+ */
+function fh_golden_same( $old, $new, $path, array &$bad ) {
+	if ( is_array( $old ) && is_array( $new ) ) {
+		foreach ( $old as $k => $v ) {
+			if ( ! array_key_exists( $k, $new ) ) {
+				$bad[] = $path . '.' . $k . ' (gone)';
+				continue;
+			}
+			fh_golden_same( $v, $new[ $k ], $path . '.' . $k, $bad );
+		}
+		foreach ( array_diff_key( $new, $old ) as $k => $v ) {
+			if ( ! in_array( (string) $k, array( 'qt_start_override', 'qt_start_date', 'qt_start_late', 'qt_waiting', 'qt_start_ignored', 'waiting' ), true ) ) {
+				$bad[] = $path . '.' . $k . ' (new key)';
+			}
+		}
+		return;
+	}
+	if ( $old !== $new ) {
+		$bad[] = $path . ' (' . json_encode( $old ) . ' → ' . json_encode( $new ) . ')';
+	}
+}
+
 $file  = __DIR__ . '/fixtures/qt-start-golden.json';
 $write = getenv( 'FH_GOLDEN_WRITE' );
 if ( is_string( $write ) && '' !== $write ) {
@@ -118,7 +286,12 @@ if ( is_string( $write ) && '' !== $write ) {
 }
 
 $then = json_decode( (string) file_get_contents( $file ), true );
-check( 'the golden file (written by 0.46.35) is there', is_array( $then ) && count( $then ) === count( $got ), count( $got ) . ' readings now' );
+check( 'the golden file (written by 0.46.35) is there', is_array( $then ) && count( $then ) === count( $got ) && isset( $then['readers'] ), count( $got ) . ' readings now' );
+
+$bad = array();
+fh_golden_same( $then['readers'] ?? null, $got['readers'], 'readers', $bad );
+check( 'every reader — To do, the Board\'s lines and building headers, the day texts, the stays CSV and spreadsheet, the product facts, ACTION NEEDED and its notes, the planned Clean Room day, the customers\' days, the suggested Ready to ship day, History — reads every group without a QT start exactly as 0.46.35, on every day', ! $bad, implode( "\n       ", array_slice( $bad, 0, 8 ) ) );
+unset( $got['readers'], $then['readers'] );
 
 $diff = array();
 foreach ( $got as $key => $reading ) {

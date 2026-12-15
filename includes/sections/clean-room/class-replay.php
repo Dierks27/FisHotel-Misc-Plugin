@@ -494,7 +494,8 @@ class Replay {
 			'qt_start_override' => self::is_date( $own ) ? (string) $own : null,
 			'qt_start_date'     => $qt['date'],
 			'qt_start_late'     => '' !== $qt['date'] && self::is_date( $checkin ) && strcmp( $qt['date'], (string) $checkin ) > 0,
-			'qt_waiting'        => 'in_qt' === (string) $status && null !== $day && $day < 1,
+			// Waiting = its own QT start is later than Received and still to come (a group without one never waits).
+			'qt_waiting'        => 'in_qt' === (string) $status && null !== $day && $day < 1 && self::is_date( $own ) && '' === $qt['ignored'] && ( ! self::is_date( $checkin ) || strcmp( (string) $own, (string) $checkin ) > 0 ),
 			'qt_start_ignored'  => $qt['ignored'],
 		);
 	}

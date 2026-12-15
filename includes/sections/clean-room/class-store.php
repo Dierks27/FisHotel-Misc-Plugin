@@ -6990,7 +6990,8 @@ class Store {
 				// The one rule: its day has come AND it stands in a Clean Room tank (stand_area where a screen placed a
 				// temporary tank, else its building's area).
 				'ready'            => ! empty( $stay['sale_ready'] ) && 'clean' === self::stands( $stay ),
-				'day'              => $stay['day'] ?? null,
+				// The treatment day (from the QT start); null while the group waits for it (0.46.36).
+				'day'              => ! empty( $stay['qt_waiting'] ) ? null : ( $stay['day'] ?? null ),
 				'tank'             => (string) ( $stay['tank_path'] ?? '' ),
 			);
 			$facts['live_total'] += (int) $stay['qty_live'];

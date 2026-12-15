@@ -652,6 +652,12 @@ class Admin {
 				/* translators: %d: groups for sale */
 				$meta[] = sprintf( _n( '%d group ready', '%d groups ready', (int) $counts['ready'], 'fishotel-misc-plugin' ), (int) $counts['ready'] );
 			}
+			// Groups waiting for their QT start (0.46.36; still counted IN QT above): "6 waiting (QT starts 12-14-26)".
+			$waiting = Todo::waiting_note( $tanks, Clean_Room::today() );
+			if ( null !== $waiting && $waiting['stay_ids'] ) {
+				/* translators: 1: groups, 2: date */
+				$meta[] = sprintf( __( '%1$d waiting (QT starts %2$s)', 'fishotel-misc-plugin' ), count( $waiting['stay_ids'] ), Dates::us( $waiting['days'][0] ) );
+			}
 		}
 		return array_values( array_filter( array_map( 'strval', $meta ), 'strlen' ) );
 	}
@@ -2395,6 +2401,20 @@ class Admin {
 		if ( '' !== $checkin && strcmp( $checkin, (string) $today ) > 0 ) {
 			return $refuse( __( 'The Received day cannot be in the future.', 'fishotel-misc-plugin' ) );
 		}
+		// The QT start (0.46.36; empty = the Received day): only when the form carries it, checked before anything is written.
+		$qt_typed = null;
+		if ( array_key_exists( 'qt_start_date', $raw ) && is_scalar( $raw['qt_start_date'] ) ) {
+			$qt_typed   = Dates::field( sanitize_text_field( (string) $raw['qt_start_date'] ) );
+			$qt_checkin = '' !== $checkin ? $checkin : (string) ( $stay['checkin_date'] ?? '' );
+			$qt_check   = Replay::qt_start_check( $qt_typed, $stay['qt_start_override'] ?? null, $qt_checkin, $today, (string) ( $stay['status'] ?? 'in_qt' ) );
+			if ( 'same' === $qt_check || ( 'finished' === $qt_check && Replay::qt_start_value( $qt_typed, $qt_checkin ) === (string) ( $stay['qt_start_override'] ?? '' ) ) ) {
+				$qt_typed = null; // Nothing to write.
+			} elseif ( 'ok' !== $qt_check ) {
+				return $refuse( Qt_Start::refusal( $qt_check, $qt_checkin ) );
+			} elseif ( ! Qt_Start::ready() ) {
+				return $refuse( Qt_Start::updating_text(), 503 );
+			}
+		}
 
 		// Who the fish is: a changed name or size is one correction — the order line follows.
 		$extra   = '';
@@ -2436,6 +2456,10 @@ class Admin {
 		if ( '' !== $checkin && $checkin !== (string) $stay['checkin_date'] ) {
 			// The check-in date is history, not identity: a note event the Replay honours.
 			$ok = $store->record_event( $stay_id, array_merge( $base, array( 'type' => 'note', 'note' => Replay::NOTE_CHECKIN . $checkin ) ), $today, $settings ) && $ok;
+		}
+		if ( null !== $qt_typed ) {
+			$qt_checkin = '' !== $checkin ? $checkin : (string) ( $stay['checkin_date'] ?? '' );
+			$ok         = $store->record_event( $stay_id, array_merge( $base, array( 'type' => 'note', 'note' => Replay::NOTE_QT_START . Replay::qt_start_value( $qt_typed, $qt_checkin ) ) ), $today, $settings ) && $ok;
 		}
 		if ( ! $ok ) {
 			return $refuse( __( 'That could not be saved. Try again.', 'fishotel-misc-plugin' ), 500 );
@@ -2617,12 +2641,57 @@ class Admin {
 	/**
 	 * The CSV header. New columns go at the end (size, the stay's size
 	 * label; needs_id, 1 while the fish still has to be identified), so a
-	 * sheet built on the older columns keeps reading them.
+	 * sheet built on the older columns keeps reading them. qt_start_date
+	 * (0.46.36: the day QT started, when later than Received) is added last
+	 * only to an export that holds such a group (has_qt_start()), so every
+	 * export of a site that never started QT late is exactly as before.
 	 *
+	 * @param bool $qt With the qt_start_date column.
 	 * @return string[]
 	 */
-	public static function csv_header() {
-		return array( 'id', 'species', 'product_id', 'qty_arrived', 'qty_live', 'checkin_date', 'day', 'state', 'cleared_date', 'sale_ready_date', 'closed_date', 'tank', 'building', 'area', 'source', 'supplier', 'order_ref', 'landed_cost', 'notes', 'size', 'needs_id' );
+	public static function csv_header( $qt = false ) {
+		$header = array( 'id', 'species', 'product_id', 'qty_arrived', 'qty_live', 'checkin_date', 'day', 'state', 'cleared_date', 'sale_ready_date', 'closed_date', 'tank', 'building', 'area', 'source', 'supplier', 'order_ref', 'landed_cost', 'notes', 'size', 'needs_id' );
+		if ( $qt ) {
+			$header[] = 'qt_start_date';
+		}
+		return $header;
+	}
+
+	/**
+	 * Whether any of these groups started QT later than it arrived (pure).
+	 *
+	 * @param array[] $stays Hydrated stays.
+	 * @return bool
+	 */
+	public static function has_qt_start( array $stays ) {
+		foreach ( $stays as $stay ) {
+			if ( ! empty( $stay['qt_start_late'] ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * A group's QT start for the exports (pure): the day, only when it is
+	 * later than Received ('' otherwise).
+	 *
+	 * @param array $stay Hydrated stay.
+	 * @return string
+	 */
+	public static function qt_start_cell( array $stay ) {
+		return ! empty( $stay['qt_start_late'] ) && Replay::is_date( $stay['qt_start_date'] ?? null ) ? (string) $stay['qt_start_date'] : '';
+	}
+
+	/**
+	 * A group's day for the exports (pure): its treatment day, null while it
+	 * waits for its QT start.
+	 *
+	 * @param array $stay Hydrated stay.
+	 * @return int|null
+	 */
+	public static function day_cell( array $stay ) {
+		return ! empty( $stay['qt_waiting'] ) || null === ( $stay['day'] ?? null ) ? null : (int) $stay['day'];
 	}
 
 	/**
@@ -2634,10 +2703,11 @@ class Admin {
 	 * @return int Rows written (excluding the header).
 	 */
 	public static function write_csv( $out, array $stays ) {
-		fputcsv( $out, self::csv_header() );
+		$qt = self::has_qt_start( $stays );
+		fputcsv( $out, self::csv_header( $qt ) );
 		$n = 0;
 		foreach ( $stays as $stay ) {
-			fputcsv( $out, self::csv_row( (array) $stay ) );
+			fputcsv( $out, self::csv_row( (array) $stay, $qt ) );
 			$n++;
 		}
 		return $n;
@@ -2648,20 +2718,21 @@ class Admin {
 	 * sale date (the stay's own, else its batch's), empty when none is set.
 	 *
 	 * @param array $stay Hydrated stay.
+	 * @param bool  $qt   With the qt_start_date cell (csv_header()).
 	 * @return string[]
 	 */
-	public static function csv_row( array $stay ) {
+	public static function csv_row( array $stay, $qt = false ) {
 		$tank     = isset( $stay['tank_number'] ) && null !== $stay['tank_number'] ? (string) (int) $stay['tank_number'] : '';
 		$building = '' !== $tank ? (string) ( (int) floor( (int) $tank / 100 ) * 100 ) : '';
 
-		return array(
+		$row = array(
 			self::csv_cell( (string) ( $stay['id'] ?? '' ) ),
 			self::csv_cell( (string) ( $stay['species'] ?? '' ) ),
 			self::csv_cell( null !== ( $stay['product_id'] ?? null ) ? (string) $stay['product_id'] : '' ),
 			self::csv_cell( (string) (int) ( $stay['qty_arrived'] ?? 0 ) ),
 			self::csv_cell( (string) (int) ( $stay['qty_live'] ?? 0 ) ),
 			self::csv_cell( (string) ( $stay['checkin_date'] ?? '' ) ),
-			self::csv_cell( null !== ( $stay['day'] ?? null ) ? (string) $stay['day'] : '' ),
+			self::csv_cell( null !== self::day_cell( $stay ) ? (string) self::day_cell( $stay ) : '' ),
 			self::csv_cell( self::state_cell( $stay ) ),
 			self::csv_cell( (string) ( $stay['cleared_date'] ?? '' ) ),
 			self::csv_cell( (string) ( $stay['sale_ready_date'] ?? '' ) ),
@@ -2677,6 +2748,10 @@ class Admin {
 			self::csv_cell( (string) ( $stay['size_label'] ?? '' ) ),
 			self::csv_cell( ! empty( $stay['needs_id'] ) ? '1' : '0' ),
 		);
+		if ( $qt ) {
+			$row[] = self::csv_cell( self::qt_start_cell( $stay ) );
+		}
+		return $row;
 	}
 
 	/**
@@ -3090,6 +3165,14 @@ class Admin {
 	 * @return string
 	 */
 	public static function day_text( array $stay, $qt = false ) {
+		if ( ! empty( $stay['qt_waiting'] ) ) {
+			// QT starts later than the fish arrived (0.46.36): no treatment day yet — never "day 0".
+			return __( 'waiting', 'fishotel-misc-plugin' );
+		}
+		if ( $qt && ! empty( $stay['qt_start_late'] ) && isset( $stay['day'] ) && null !== $stay['day'] ) {
+			/* translators: %d: day number */
+			return sprintf( __( 'QT day %d', 'fishotel-misc-plugin' ), (int) $stay['day'] );
+		}
 		if ( isset( $stay['day'] ) && null !== $stay['day'] ) {
 			/* translators: %d: day number */
 			return sprintf( $qt ? __( 'day %d since arrival', 'fishotel-misc-plugin' ) : __( 'day %d', 'fishotel-misc-plugin' ), (int) $stay['day'] );
@@ -3197,11 +3280,27 @@ class Admin {
 	}
 
 	/**
+	 * Whether an event is a QT start note the replay reads (0.46.36): a
+	 * note "qt_start:…" written after the 1.9 fence (one typed by hand
+	 * before it stays a plain note).
+	 *
+	 * @param array $event Event (type, note, id).
+	 * @return bool
+	 */
+	public static function is_qt_start_note( array $event ) {
+		if ( 'note' !== (string) ( $event['type'] ?? '' ) || 0 !== strpos( (string) ( $event['note'] ?? '' ), Replay::NOTE_QT_START ) ) {
+			return false;
+		}
+		$fence = function_exists( 'get_option' ) ? (int) get_option( Store::QT_START_FENCE_OPTION, 0 ) : 0;
+		return 0 === $fence || (int) ( $event['id'] ?? 0 ) > $fence;
+	}
+
+	/**
 	 * The word on a History entry's coloured tag (pure): Received, Moved,
 	 * Lost, Shipped, Finished QT, Count, Note — never the stored type
 	 * ("arrival", "clear"). A fish its order took out reads "Shipped" /
 	 * "Back in the tank" (Reserve::type_label()); a note that sets a day
-	 * is tagged with that day ("Ready to ship", "Received"); the half a
+	 * is tagged with that day ("Ready to ship", "Received", "QT start"); the half a
 	 * split put in another tank reads "Split". A type this screen does
 	 * not know is shown as stored, never blank. Made when the page is
 	 * drawn: entries recorded long ago read in the same words.
@@ -3241,6 +3340,9 @@ class Admin {
 				}
 				if ( 0 === strpos( $note, Replay::NOTE_CHECKIN ) ) {
 					return __( 'Received', 'fishotel-misc-plugin' );
+				}
+				if ( self::is_qt_start_note( $event ) ) {
+					return __( 'QT start', 'fishotel-misc-plugin' );
 				}
 				return __( 'Note', 'fishotel-misc-plugin' );
 		}
@@ -3370,6 +3472,10 @@ class Admin {
 				if ( 0 === strpos( $note, Replay::NOTE_CHECKIN ) ) {
 					$date = trim( substr( $note, strlen( Replay::NOTE_CHECKIN ) ) );
 					return '' !== $date ? 'Received day set to ' . Dates::us( $date ) : 'Received day back to the day it arrived';
+				}
+				if ( self::is_qt_start_note( $event ) ) {
+					$date = Replay::note_date( $note, Replay::NOTE_QT_START );
+					return '' !== $date ? 'QT start set to ' . Dates::us( $date ) : 'QT start back to the Received day';
 				}
 				if ( Tie::is_note( $note ) || Tie::member_of( $note ) > 0 ) {
 					return Tie::event_text( $event ); // Tied to a fish order: in words, never the stored JSON.
