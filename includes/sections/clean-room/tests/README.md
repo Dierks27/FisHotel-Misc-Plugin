@@ -543,7 +543,8 @@ system temp directory (`FH_TEST_TMP` overrides).
   column last only when a group has one, the day blank while waiting),
   the planned Clean Room move, decision 1, the customers' Received, the
   suggested day, the early note's words, the fish page stricter, History
-  and the fence.
+  and the fence, the product screen's Systems box ("QT started …" only
+  for a group whose QT started later).
 - **qt-start-desk-test.php** (0.46.36) — the check-in request with the
   tick (answer, refusals with nothing written, without it as always), the
   QT start card's ops (flashed, again = nothing changed, Same as
@@ -555,7 +556,9 @@ system temp directory (`FH_TEST_TMP` overrides).
 - **qt-start-phone-test.php** (0.46.36) — the phone's Arrival with Start
   QT late (one Undo for both, refused days), the act `qtstart` (one note,
   the answer, its Undo, more than 20 refused, a finished group refused by
-  name, an empty day = back to Received), what a group tells the page.
+  name, an empty day = back to Received), what a group tells the page,
+  the Arrival toast's dosing warning (decision 3) only when a QT start is
+  set and another group of the building is on day 1 or later.
 - **supplier-fill-test.php** (0.46.36) — an order checked in with an empty
   Supplier box, then saved with one: the groups (split-off ones too) that
   have none take it and the message says how many; a supplier a group had

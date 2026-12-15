@@ -585,6 +585,13 @@ per group, only where the value really changes):
   fish order's QT start card."
 - **A group's Edit** on Fish groups — a *QT start* date (empty = the
   Received day).
+- **Fish put into water already being dosed** (the owner's decision 3:
+  warn only): the check-in question at the desk and the phone's Arrival
+  toast, when a QT start is set and the Spa building holds another group
+  on day 1 or later, say once "Spa 500 is on day 9 of 14 Day CM for 1
+  other group. These fish are in that water from today; a later QT start
+  only moves their own schedule." Nothing is refused, nothing is ticked
+  for the owner (`Qt_Start::dosing_sentence()`, `dosing_for_tank()`).
 - **By voice** — see *Voice phrases that work*.
 
 Workbook import, Tie and Identify write no QT start.
@@ -605,7 +612,9 @@ the customers' full 28 days on the fish page and the invoice dates
 owner's decision 1: **from QT start**, which only ever makes the page
 stricter; the customer's Received stays the arrival), History (tag **QT
 start**, "QT start set to 12-14-26", "QT start back to the Received
-day"), the stays exports. Not changed by it: the order's figures,
+day"), the stays exports, the product screen's Systems box ("Received
+12-11-26 · 3 alive · QT started 12-14-26 · day 4"; the product facts the
+theme reads keep their keys, with `day` null while a group waits). Not changed by it: the order's figures,
 costing, Stats, Real sales, DOA, fill and survival, the Tie windows,
 Reserve, Holds, Pull today, feeding and the ship-day fast, a temporary
 tank's own clock, the shop. `tests/qt-start-golden-test.php` holds every
@@ -663,6 +672,15 @@ about a year (the `auth_cookie_expiration` filter, only when the login's
 `redirect_to` is this page and the user may use it), so a phone does not
 log in again every two days; logged in without `manage_woocommerce` →
 "Not allowed".
+
+**QT start on the phone** (0.46.36, see *Start QT late*): a group whose
+QT starts later than it arrived reads "waiting · QT starts 12-14-26 ·
+received 12-11-26", then "day 3 · QT started 12-14-26" (a group without
+one reads exactly as before); the Arrival sheet has **Start QT late**
+with its day, the Dates sheet a **QT start**, the Today strip "· waiting
+for QT" with **Start QT today**, and "start QT today" by voice — every
+QT start opens a read-back with a tick per group and one big **Confirm**,
+never a countdown.
 
 **Tank screen** — title ("Tank 521 · Spa · Building 500 · 20G long ·
 shares water with 511, 512, 513, 522, 523, 524 · 205 gal system ·
@@ -4216,6 +4234,12 @@ files; both are run against `tests/fixtures/us-dates.json`. The helper
 works on the digits alone — a date is a calendar day and is never passed
 through a clock or a time zone, where it could slip to the day before.
 
+*QT start* (0.46.36) is picked the same way — beside *Check in received
+fish*, on the fish order's QT start card, on a group's Edit and on the
+phone's Arrival and Dates sheets — and shown MM-DD-YY ("QT starts
+Mon 12-14-26" where a person plans with the weekday); it is stored
+YYYY-MM-DD in the note `qt_start:YYYY-MM-DD`.
+
 *Picking.* Every date is picked on the browser's own calendar
 (`<input type="date">`: month/day/year in a US browser, a wheel on a
 phone). The two questions that used to be typed as YYYY-MM-DD — the
@@ -5197,6 +5221,10 @@ clean-room/
 │                           tie entry (tied: + JSON), the families of groups added by hand, "could
 │                           be" / "likely", the count sentences, the tie and its Undo (through the
 │                           store), the guard's lines and the day a check-in uses
+├── class-qt-start.php      Start QT late (0.46.36): writes the "qt_start:" notes for every screen
+│                           (only where the value changes; Replay::qt_start_check() first), the
+│                           fish order's QT start card (card(), set_for_order(), Received day was
+│                           earlier?, Finish), the check-in's day, the dosing warning, the words
 ├── class-shop-price.php    what an order line's fish sells for, READ: the linked product (the
 │                           variation of the line's size, else its lowest price), else the species
 │                           list, else nothing — never stored (takes the store as a parameter)
