@@ -129,6 +129,112 @@ class Qt_Start {
 	}
 
 	/**
+	 * The words the order page and To do need (Admin's script config).
+	 *
+	 * @return array<string, string>
+	 */
+	public static function js_words() {
+		return array(
+			/* translators: 1: QT starts …, 2: date */
+			'qtConfirm'       => __( '%1$s — until then they are fed and nothing is dosed for them. Received stays %2$s.', 'fishotel-misc-plugin' ),
+			/* translators: 1: weekday, 2: days */
+			'qtAfter'         => __( '%1$s — %2$d days after Received', 'fishotel-misc-plugin' ),
+			/* translators: %s: weekday */
+			'qtAfter1'        => __( '%s — 1 day after Received', 'fishotel-misc-plugin' ),
+			/* translators: %s: date */
+			'qtStarts'        => __( 'QT starts %s', 'fishotel-misc-plugin' ),
+			/* translators: %s: date */
+			'qtBefore'        => __( 'QT cannot start before the fish were received (%s).', 'fishotel-misc-plugin' ),
+			'qtLate'          => self::refusal( 'late' ),
+			/* translators: %s: date */
+			'qtLike'          => __( 'Like this order\'s other groups (QT starts %s).', 'fishotel-misc-plugin' ),
+			/* translators: 1: date, 2: days */
+			'qtAgo'           => __( 'Received %1$s was %2$d days ago. If QT started today, tick Start QT late.', 'fishotel-misc-plugin' ),
+			'qtTodayDone'     => __( 'Saved.', 'fishotel-misc-plugin' ),
+			'qtPick'          => __( 'Pick the day QT starts, or untick Start QT late.', 'fishotel-misc-plugin' ),
+			/* translators: %s: date */
+			'qtSetConfirm'    => __( 'Set the QT start of this order\'s groups to %s? Their schedule counts from that day; Received stays as it is. Ready to ship days already set do not move.', 'fishotel-misc-plugin' ),
+			'qtSameConfirm'   => __( 'Take the QT start of this order\'s groups back to their Received day?', 'fishotel-misc-plugin' ),
+			/* translators: 1: date, 2: date */
+			'qtEarlierConfirm' => __( 'Set the Received day of this order and its groups to %1$s? %2$s stays the day QT started.', 'fishotel-misc-plugin' ),
+		);
+	}
+
+	/**
+	 * The sentence the check-in question adds when the order's Spa building
+	 * is already being dosed (pure; decision 3 of 0.46.36: warn only —
+	 * nothing is refused, nothing ticked for the owner): "Spa 500 is on
+	 * day 9 of 14 Day CM for 1 other group. These fish are in that water
+	 * from today; a later QT start only moves their own schedule."
+	 *
+	 * @param string $label    The building ("Spa 500").
+	 * @param string $schedule Its treatment schedule.
+	 * @param int[]  $days     The day numbers of the groups being dosed there.
+	 * @return string '' when no group there is on day 1 or later.
+	 */
+	public static function dosing_sentence( $label, $schedule, array $days ) {
+		$days = array_values( array_filter( array_map( 'intval', $days ), static function ( $d ) {
+			return $d >= 1;
+		} ) );
+		if ( ! $days ) {
+			return '';
+		}
+		$n    = count( $days );
+		$text = Todo::days_text( $days );
+		$on   = '' !== (string) $schedule ? sprintf( /* translators: 1: day(s), 2: schedule */ __( '%1$s of %2$s', 'fishotel-misc-plugin' ), $text, (string) $schedule ) : $text;
+		/* translators: 1: building, 2: "day 9 of 14 Day CM", 3: groups */
+		return sprintf( _n( '%1$s is on %2$s for %3$d other group.', '%1$s is on %2$s for %3$d other groups.', $n, 'fishotel-misc-plugin' ), (string) $label, $on, $n ) . ' ' . __( 'These fish are in that water from today; a later QT start only moves their own schedule.', 'fishotel-misc-plugin' );
+	}
+
+	/**
+	 * What the order page needs for Start QT late (the tick beside Check in
+	 * received fish) and the QT start card.
+	 *
+	 * @param object  $store     Store.
+	 * @param array   $order     The order.
+	 * @param array[] $groups    Its open groups (hydrated).
+	 * @param string  $today     Site date.
+	 * @param array   $settings  Settings.
+	 * @param array   $protocols Settings::protocols().
+	 * @return array card (card()), other (the QT start the order's groups already have, ''), dosing (dosing_sentence()).
+	 */
+	public static function order_panel( $store, array $order, array $groups, $today, array $settings, array $protocols ) {
+		$open = array();
+		foreach ( $groups as $stay ) {
+			if ( 'closed' !== (string) ( $stay['status'] ?? '' ) && (int) ( $stay['qty_live'] ?? 0 ) > 0 ) {
+				$open[ (int) $stay['id'] ] = $stay;
+			}
+		}
+		$other = '';
+		foreach ( $open as $stay ) {
+			if ( ! empty( $stay['qt_start_late'] ) ) {
+				$other = (string) $stay['qt_start_date'];
+				break;
+			}
+		}
+		$dosing = '';
+		$bid    = (int) ( $order['building_id'] ?? 0 );
+		if ( $bid > 0 ) {
+			$building = $store->building( $bid );
+			if ( $building ) {
+				$days = array();
+				foreach ( (array) $store->open_stays( array( 'building_id' => $bid ), $today, $settings ) as $stay ) {
+					if ( isset( $open[ (int) $stay['id'] ] ) || 'in_qt' !== (string) ( $stay['status'] ?? '' ) || ! empty( $stay['qt_waiting'] ) || null === ( $stay['day'] ?? null ) ) {
+						continue;
+					}
+					$days[] = (int) $stay['day'];
+				}
+				$dosing = self::dosing_sentence( Layout::area_label( (string) ( $building['area'] ?? 'spa' ) ) . ' ' . (int) $building['number'], Protocol::template_for( $building, $protocols ), $days );
+			}
+		}
+		return array(
+			'card'   => self::card( $order, $open, $today ),
+			'other'  => $other,
+			'dosing' => $dosing,
+		);
+	}
+
+	/**
 	 * Why a group's own QT start is not used, for staff (grey): "QT start
 	 * 12-10-26 is before Received 12-11-26 — counted from Received."
 	 *
@@ -210,6 +316,38 @@ class Qt_Start {
 			}
 		}
 		return $out;
+	}
+
+	/**
+	 * The answer of "Start QT today" (pure): "QT started today for 6 groups
+	 * (24 fish). Received stays 12-11-26." — and the groups not changed.
+	 *
+	 * @param array $done set().
+	 * @return string
+	 */
+	public static function today_message( array $done ) {
+		$n        = count( $done['set'] );
+		$fish     = 0;
+		$received = array();
+		foreach ( $done['set'] as $id ) {
+			$fish                                                         += (int) ( $done['stays'][ $id ]['qty_live'] ?? 0 );
+			$received[ (string) ( $done['stays'][ $id ]['checkin_date'] ?? '' ) ] = true;
+		}
+		$parts = array();
+		if ( $n > 0 ) {
+			/* translators: 1: groups, 2: fish */
+			$parts[] = sprintf( _n( 'QT started today for %1$d group (%2$d fish).', 'QT started today for %1$d groups (%2$d fish).', $n, 'fishotel-misc-plugin' ), $n, $fish );
+			$days    = array_keys( $received );
+			/* translators: %s: date */
+			$parts[] = 1 === count( $days ) && Replay::is_date( $days[0] ) ? sprintf( __( 'Received stays %s.', 'fishotel-misc-plugin' ), Dates::us( $days[0] ) ) : __( 'Received stays as it was.', 'fishotel-misc-plugin' );
+		} elseif ( ! $done['refused'] ) {
+			$parts[] = __( 'Nothing changed: these groups already start QT today.', 'fishotel-misc-plugin' );
+		}
+		foreach ( $done['refused'] as $id => $reason ) {
+			/* translators: 1: group, 2: why */
+			$parts[] = sprintf( __( 'Not changed: %1$s. %2$s', 'fishotel-misc-plugin' ), self::group_name( $done['stays'][ $id ] ), self::refusal( $reason, (string) ( $done['stays'][ $id ]['checkin_date'] ?? '' ) ) );
+		}
+		return implode( ' ', $parts );
 	}
 
 	/**

@@ -113,6 +113,7 @@ $admin_only = array(
 	'fishotel_cleanroom_no_product'   => 'Species: fish with no product yet (link to a product, start a draft product)',
 	'fishotel_cleanroom_order'        => 'Fish orders: a fish order',
 	'fishotel_cleanroom_protocol'     => 'Settings: the treatment schedules',
+	'fishotel_cleanroom_qt_today'     => 'To do: Start QT today for the groups waiting for their QT start (the phone posts its own act through fishotel_cleanroom_act)',
 	'fishotel_cleanroom_release'      => 'Board: release a group',
 	'fishotel_cleanroom_save'         => 'Settings: the settings',
 	'fishotel_cleanroom_sizes'        => 'Settings: the sizes',

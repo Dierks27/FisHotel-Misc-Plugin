@@ -815,17 +815,122 @@
 	 * @param {Function} us       A date for a person (MM-DD-YY).
 	 * @return {string}
 	 */
-	function checkinConfirm(received, today, words, us) {
+	function checkinConfirm(received, today, words, us, qt) {
 		var w = words || {};
 		var show = typeof us === 'function' ? us : function (ymd) { return String(ymd || ''); };
 		var day = checkinDay(received, today);
+		var text;
 		if (day.why === 'order') {
-			return fmt(w.confirmCheckinOn, show(day.ymd));
+			text = fmt(w.confirmCheckinOn, show(day.ymd));
+		} else if (day.why === 'future') {
+			text = fmt(w.confirmCheckinFuture, show(day.ymd), show(received));
+		} else {
+			text = fmt(w.confirmCheckinToday, show(day.ymd));
 		}
-		if (day.why === 'future') {
-			return fmt(w.confirmCheckinFuture, show(day.ymd), show(received));
+		if (qt && qt.day) {
+			// Start QT late (0.46.36): one more sentence — and, when the building is already being dosed, one more.
+			text += ' ' + fmt(w.qtConfirm || '%1$s. Received stays %2$s.', fmt(w.qtStarts || 'QT starts %s', weekdayOf(qt.day) + ' ' + show(qt.day)), show(day.ymd));
+			if (qt.dosing) {
+				text += ' ' + String(qt.dosing);
+			}
 		}
-		return fmt(w.confirmCheckinToday, show(day.ymd));
+		return text;
+	}
+
+	/**
+	 * A date plus N days (pure; UTC calendar math, as Replay::add_days()).
+	 *
+	 * @param {string} ymd  YYYY-MM-DD.
+	 * @param {number} days Days.
+	 * @return {string} '' when not a date.
+	 */
+	function addDays(ymd, days) {
+		var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(ymd || ''));
+		if (!m) {
+			return '';
+		}
+		var d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3] + (parseInt(days, 10) || 0)));
+		return d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0') + '-' + String(d.getUTCDate()).padStart(2, '0');
+	}
+
+	/** Mon / Tue / … of a YYYY-MM-DD (pure; '' when not a date). */
+	function weekdayOf(ymd) {
+		var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(ymd || ''));
+		if (!m) {
+			return '';
+		}
+		return ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])).getUTCDay()];
+	}
+
+	/** Days from a to b (pure; b − a). */
+	function daysBetween(a, b) {
+		var pa = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(a || ''));
+		var pb = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(b || ''));
+		if (!pa || !pb) {
+			return null;
+		}
+		return Math.round((Date.UTC(+pb[1], +pb[2] - 1, +pb[3]) - Date.UTC(+pa[1], +pa[2] - 1, +pa[3])) / 86400000);
+	}
+
+	/**
+	 * Start QT late (0.46.36): the days the tick's date may take and what it
+	 * is filled with (pure; Replay::QT_START_MAX_LATE = 14): from the
+	 * Received day the check-in will use to 14 days after it (never more
+	 * than 14 days ahead of today); filled with today when that Received day
+	 * is past, else the day after it.
+	 *
+	 * @param {string} received The order's Received date.
+	 * @param {string} today    Site date.
+	 * @return {{received: string, min: string, max: string, fill: string, ago: number}}
+	 */
+	function qtWindow(received, today) {
+		var day = checkinDay(received, today).ymd;
+		var max = addDays(day, 14);
+		var ahead = addDays(today, 14);
+		if (ahead && max > ahead) {
+			max = ahead;
+		}
+		return { received: day, min: day, max: max, fill: day < String(today) ? String(today) : addDays(day, 1), ago: Math.max(0, daysBetween(day, today) || 0) };
+	}
+
+	/**
+	 * Whether a QT start may be written for a check-in (pure;
+	 * Replay::qt_start_check()): '' (yes), 'pick' (no date), 'before', 'late'.
+	 *
+	 * @param {string} day      The day typed.
+	 * @param {string} received The Received day the check-in uses.
+	 * @param {string} today    Site date.
+	 * @return {string}
+	 */
+	function qtCheck(day, received, today) {
+		if (!/^\d{4}-\d{2}-\d{2}$/.test(String(day || ''))) {
+			return 'pick';
+		}
+		var w = qtWindow(received, today);
+		if (day < w.min) {
+			return 'before';
+		}
+		if (day > addDays(w.min, 14) || (addDays(today, 14) && day > addDays(today, 14))) {
+			return 'late';
+		}
+		return '';
+	}
+
+	/**
+	 * The words beside the tick's date (pure): "Mon — 3 days after Received".
+	 *
+	 * @param {string} day      The QT start.
+	 * @param {string} received The Received day the check-in uses.
+	 * @param {Object} words    qtAfter / qtAfter1.
+	 * @return {string}
+	 */
+	function qtWhen(day, received, words) {
+		var n = daysBetween(received, day);
+		var w = words || {};
+		if (n === null || n < 1) {
+			return '';
+		}
+		return n === 1 ? fmt(w.qtAfter1 || '%s — 1 day after Received', weekdayOf(day)) : fmt(w.qtAfter || '%1$s — %2$d days after Received', weekdayOf(day), n);
 	}
 
 	/**
@@ -1185,6 +1290,9 @@
 		if (s.saved !== s.now) {
 			return true;
 		}
+		if (s.qtTyped) {
+			return true; // Start QT late ticked, or a QT start card day typed, and not used yet (0.46.36).
+		}
 		return !s.saleSubmitting && String(s.saleSaved || '') !== String(s.saleNow || '');
 	}
 
@@ -1260,6 +1368,11 @@
 		reloadAtTop: reloadAtTop,
 		checkinDay: checkinDay,
 		checkinConfirm: checkinConfirm,
+		addDays: addDays,
+		weekdayOf: weekdayOf,
+		qtWindow: qtWindow,
+		qtCheck: qtCheck,
+		qtWhen: qtWhen,
 		tieKind: tieKind,
 		tieCount: tieCount,
 		shortOpen: shortOpen,
@@ -1984,6 +2097,29 @@
 			$fields.prop('hidden', !$fields.prop('hidden'));
 		});
 
+		// To do: "Start QT today" on a waiting line (0.46.36) — the groups listed start QT today; the list reloads.
+		$(document).on('click', '.fh-cr-qt-today', function () {
+			var $btn = $(this);
+			if (!root.confirm(String($btn.attr('data-confirm') || 'Start QT today?'))) {
+				return;
+			}
+			$btn.prop('disabled', true);
+			$.post(ajaxUrl(), { action: 'fishotel_cleanroom_qt_today', nonce: cfg.nonce, stays: String($btn.attr('data-stays') || '') })
+				.done(function (res) {
+					if (!res || !res.success) {
+						fail(res);
+						$btn.prop('disabled', false);
+						return;
+					}
+					notice('fishotel-misc-notice--success', (res.data && res.data.message) || (i18n.saved || 'Saved.'));
+					root.setTimeout(function () { root.location.reload(); }, 1500);
+				})
+				.fail(function (res) {
+					fail(res);
+					$btn.prop('disabled', false);
+				});
+		});
+
 		$(document).on('click', '.fh-cr-fields-save', function () {
 			var $tr = $(this).closest('tr');
 			var $status = $('.fh-cr-status').first();
@@ -2350,8 +2486,18 @@
 			$('#fh-cr-sale-form').on('submit', function () {
 				watch.saleSubmitting = true;
 			});
+			function qtTyped() {
+				// Start QT late ticked or unticked (it goes with Check in only), or a day typed on the QT start card (0.46.36).
+				var tick = $order.find('.fh-cr-qtlate-tick')[0];
+				var date = $order.find('.fh-cr-qtlate-date')[0];
+				var typed = !!tick && (tick.checked !== tick.defaultChecked || (tick.checked && !!date && String(date.value || '') !== String(date.defaultValue || '') && !!tick.defaultChecked));
+				$('#fh-cr-qt-date, #fh-cr-qt-arrived').each(function () {
+					typed = typed || String(this.value || '') !== String(this.defaultValue || '');
+				});
+				return typed;
+			}
 			function leaveState() {
-				return { saved: watch.saved, now: snapNow(), saleSaved: watch.saleSaved, saleNow: $saleDate.length ? $saleDate.val() : '', leaving: watch.leaving, saleSubmitting: watch.saleSubmitting };
+				return { saved: watch.saved, now: snapNow(), saleSaved: watch.saleSaved, saleNow: $saleDate.length ? $saleDate.val() : '', leaving: watch.leaving, saleSubmitting: watch.saleSubmitting, qtTyped: qtTyped() };
 			}
 			$(root).on('beforeunload.fhCleanRoom', function (e) { return beforeLeave(e, leaveState()); });
 
@@ -2521,19 +2667,112 @@
 				}
 				return null;
 			}
+			// Start QT late (0.46.36): the tick shows its date, filled and bounded by the Received day the check-in uses.
+			var $qtLate = $order.find('.fh-cr-qtlate');
+			function qtLateRefresh() {
+				if (!$qtLate.length) {
+					return;
+				}
+				var received = String($order.find('[name="received_date"]').val() || '');
+				var win = qtWindow(received, cfg.today || '');
+				var on = $qtLate.find('.fh-cr-qtlate-tick').is(':checked');
+				var $date = $qtLate.find('.fh-cr-qtlate-date').attr({ min: win.min, max: win.max });
+				$qtLate.find('.fh-cr-qtlate__day').prop('hidden', !on);
+				if (on && !$date.val()) {
+					$date.val(win.fill);
+				}
+				$qtLate.find('.fh-cr-qtlate-when').text(on ? qtWhen(String($date.val() || ''), win.received, i18n) : '');
+				var other = String($qtLate.attr('data-other') || '');
+				var show = dates ? dates.us : function (d) { return d; };
+				var hint = '';
+				if (other) {
+					hint = fmt(i18n.qtLike || 'Like this order\'s other groups (QT starts %s).', show(other));
+				} else if (!on && win.ago > 0) {
+					hint = fmt(i18n.qtAgo || 'Received %1$s was %2$d days ago. If QT started today, tick Start QT late.', show(win.received), win.ago);
+				}
+				$qtLate.find('.fh-cr-qtlate-hint').text(hint);
+			}
+			qtLateRefresh();
+			$order.on('change', '.fh-cr-qtlate-tick, .fh-cr-qtlate-date, [name="received_date"]', qtLateRefresh);
+
+			// The QT start card (0.46.36): each button one request (the page's own nonce, kept fresh by the heartbeat), then the page reloads.
+			function qtCardPost(fields, $btn) {
+				$btn.prop('disabled', true);
+				$.post(ajaxUrl(), $.extend({ action: 'fishotel_cleanroom_order', nonce: cfg.nonce, order_id: $order.data('order') }, fields))
+					.done(function (res) {
+						if (!res || !res.success) {
+							fail(res);
+							$btn.prop('disabled', false);
+							return;
+						}
+						watch.leaving = true; // Saved: the card shows it after the reload (the answer is on the page).
+						root.location.reload();
+					})
+					.fail(function (res) {
+						fail(res);
+						$btn.prop('disabled', false);
+					});
+			}
+			var show = dates ? dates.us : function (d) { return d; };
+			$order.on('click', '.fh-cr-qt-set', function () {
+				var day = String($('#fh-cr-qt-date').val() || '');
+				if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) {
+					root.alert(i18n.qtPick || 'Pick a date.');
+					return;
+				}
+				if (root.confirm(fmt(i18n.qtSetConfirm || 'Set the QT start to %s?', show(day)))) {
+					qtCardPost({ op: 'qt_start', date: day }, $(this));
+				}
+			});
+			$order.on('click', '.fh-cr-qt-same', function () {
+				if (root.confirm(i18n.qtSameConfirm || 'Back to the Received day?')) {
+					qtCardPost({ op: 'qt_start', date: '' }, $(this));
+				}
+			});
+			$order.on('click', '.fh-cr-qt-finish', function () {
+				qtCardPost({ op: 'qt_finish' }, $(this));
+			});
+			$order.on('click', '.fh-cr-qt-earlier', function () {
+				var arrived = String($('#fh-cr-qt-arrived').val() || '');
+				var received = String($order.find('[name="received_date"]').val() || '');
+				if (!/^\d{4}-\d{2}-\d{2}$/.test(arrived)) {
+					root.alert(i18n.qtPick || 'Pick a date.');
+					return;
+				}
+				if (root.confirm(fmt(i18n.qtEarlierConfirm || 'Received %1$s; QT start %2$s?', show(arrived), show(received)))) {
+					qtCardPost({ op: 'qt_received', arrived: arrived }, $(this));
+				}
+			});
+
 			function doCheckin($button, different) {
 				var received = String($order.find('[name="received_date"]').val() || '');
 				var words = $.extend({}, i18n);
 				if (!words.confirmCheckinOn) {
 					words.confirmCheckinOn = words.confirmCheckinToday = words.confirmCheckinFuture = i18n.confirmCheckin || 'Check in?';
 				}
-				if (!root.confirm(checkinConfirm(received, cfg.today || '', words, dates ? dates.us : null))) {
+				var qt = null;
+				if ($qtLate.length && $qtLate.find('.fh-cr-qtlate-tick').is(':checked')) {
+					qt = { day: String($qtLate.find('.fh-cr-qtlate-date').val() || ''), dosing: String($qtLate.attr('data-dosing') || '') };
+					var why = qtCheck(qt.day, received, cfg.today || '');
+					if (why) {
+						var win = qtWindow(received, cfg.today || '');
+						root.alert(why === 'before' ? fmt(i18n.qtBefore || 'QT cannot start before %s.', dates ? dates.us(win.received) : win.received) : (why === 'late' ? (i18n.qtLate || 'Too late.') : (i18n.qtPick || 'Pick the day QT starts.')));
+						return;
+					}
+					if (qt.day === checkinDay(received, cfg.today || '').ymd) {
+						qt = null; // The Received day itself: QT starts on Received, nothing to write.
+					}
+				}
+				if (!root.confirm(checkinConfirm(received, cfg.today || '', words, dates ? dates.us : null, qt))) {
 					return;
 				}
 				var $btn = $button.prop('disabled', true);
 				saveOrder(function () {
 					$btn.prop('disabled', true); // The save reply re-enabled it; one check-in at a time.
 					var post = { action: 'fishotel_cleanroom_order', nonce: cfg.nonce, op: 'checkin', order_id: $order.data('order'), different: different };
+					if (qt && qt.day) {
+						post.qt_start = qt.day; // Start QT late: the QT start goes with the check-in (0.46.36).
+					}
 					var day = saleTyped();
 					if (day) {
 						post.sale = day; // A Ready to ship day typed and not saved goes with it: the reload would drop it.

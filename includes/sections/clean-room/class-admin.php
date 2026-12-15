@@ -123,6 +123,7 @@ class Admin {
 		add_action( 'admin_post_fishotel_cleanroom_csv', array( $this, 'download_csv' ) );
 		add_action( 'admin_post_fishotel_cleanroom_labels', array( $this, 'print_labels' ) );
 		add_action( 'wp_ajax_fishotel_cleanroom_stay', array( $this, 'ajax_stay' ) );
+		add_action( 'wp_ajax_fishotel_cleanroom_qt_today', array( $this, 'ajax_qt_today' ) );
 		add_action( 'wp_ajax_fishotel_cleanroom_stays_ready', array( $this, 'ajax_stays_ready' ) );
 		add_action( 'wp_ajax_fishotel_cleanroom_release', array( $this, 'ajax_release' ) );
 		add_action( 'wp_ajax_fishotel_cleanroom_existing', array( $this, 'ajax_existing' ) );
@@ -1492,6 +1493,68 @@ class Admin {
 	/* ============================================================== */
 	/*  Stay edits from the Stays tab                                  */
 	/* ============================================================== */
+
+	/**
+	 * AJAX: To do's "Start QT today" (0.46.36) — the waiting groups listed
+	 * on the line (stays: comma-separated ids) start QT today: one note
+	 * each where it changes (Qt_Start::set()).
+	 */
+	public function ajax_qt_today() {
+		if ( ! current_user_can( Clean_Room::CAPABILITY ) ) {
+			wp_send_json_error( array( 'message' => __( 'Unauthorized.', 'fishotel-misc-plugin' ) ), 403 );
+		}
+		check_ajax_referer( self::NONCE_AJAX, 'nonce' );
+		$raw = wp_unslash( $_POST ); // phpcs:ignore WordPress.Security.NonceVerification.Missing -- verified above.
+		$out = self::qt_today( new Store(), isset( $raw['stays'] ) && is_scalar( $raw['stays'] ) ? (string) $raw['stays'] : '', (int) get_current_user_id(), Clean_Room::today(), Settings::get() );
+		if ( '' !== $out['error'] ) {
+			wp_send_json_error( array( 'message' => $out['error'] ), 400 );
+		}
+		wp_send_json_success( array( 'message' => $out['message'] ) );
+	}
+
+	/**
+	 * The testable half of "Start QT today" on the desk.
+	 *
+	 * @param object $store    Store or stand-in.
+	 * @param string $ids      Comma-separated stay ids.
+	 * @param int    $actor_id Who.
+	 * @param string $today    Site date.
+	 * @param array  $settings Settings.
+	 * @return array{error: string, message: string, event_ids: int[]}
+	 */
+	public static function qt_today( $store, $ids, $actor_id, $today, array $settings ) {
+		$list = array_values( array_filter( array_map( 'intval', explode( ',', (string) $ids ) ) ) );
+		if ( ! $list ) {
+			return array(
+				'error'     => __( 'No group is waiting for its QT start here. Reload the page.', 'fishotel-misc-plugin' ),
+				'message'   => '',
+				'event_ids' => array(),
+			);
+		}
+		$done = Qt_Start::set(
+			$store,
+			array_slice( $list, 0, 200 ),
+			(string) $today,
+			array(
+				'actor_id' => (int) $actor_id,
+				'source'   => 'manual',
+			),
+			$today,
+			$settings
+		);
+		if ( '' !== $done['error'] ) {
+			return array(
+				'error'     => $done['error'],
+				'message'   => '',
+				'event_ids' => array(),
+			);
+		}
+		return array(
+			'error'     => '',
+			'message'   => Qt_Start::today_message( $done ),
+			'event_ids' => $done['event_ids'],
+		);
+	}
 
 	/**
 	 * AJAX: an edit on one stay — loss, sold, count, clear / unclear,

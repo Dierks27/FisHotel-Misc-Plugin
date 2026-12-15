@@ -323,9 +323,12 @@ class Admin_Workbook {
 			$is_new      = 0 === (int) $order['id'];
 			$list_url    = Admin::page_url( 'arrivals' );
 			$batch       = array();
+			$qt          = array();
 			if ( ! $is_new ) {
 				$batch_stays = $store->open_stays( array( 'order_id' => (int) $order['id'] ), $today, $settings );
 				$batch       = self::batch_sale_panel( $order, $batch_stays, self::product_titles( $store, array_column( $batch_stays, 'product_id' ) ), $settings );
+				// Start QT late (0.46.36): the tick beside Check in received fish, and the QT start card.
+				$qt = Qt_Start::order_panel( $store, $order, $batch_stays, $today, $settings, Settings::protocols() );
 			}
 			$view  = self::order_view( $order, self::view_prefs( get_user_meta( get_current_user_id(), self::VIEW_META, true ) ) );
 			$view  = self::view_asked( $view, wp_unslash( $_GET ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- which view to draw, nothing more.
@@ -1179,6 +1182,15 @@ class Admin_Workbook {
 					// they are different fish (different[]), under the lock every tie takes.
 					$result = self::checkin_request( $store, $current, $raw, $today, $settings, (int) get_current_user_id() );
 					break;
+				case 'qt_start':
+				case 'qt_received':
+				case 'qt_finish':
+					if ( ! $current ) {
+						wp_send_json_error( array( 'message' => __( 'Save the order first.', 'fishotel-misc-plugin' ) ), 400 );
+					}
+					// The QT start card (0.46.36): one note per group whose value changes; the page reloads on it.
+					$result = self::qt_request( $store, $current, $op, $raw, $today, $settings, (int) get_current_user_id() );
+					break;
 				case 'tie':
 					if ( ! $current ) {
 						wp_send_json_error( array( 'message' => __( 'Save the order first.', 'fishotel-misc-plugin' ) ), 400 );
@@ -1257,8 +1269,15 @@ class Admin_Workbook {
 			$looks     = Tie::looks_here( $current, Tie::families( $store->hand_stays( $today, $settings ), Clean_Room::timezone() ), (array) $store->fish_product_names(), $today );
 			$different = array_map( 'intval', isset( $raw['different'] ) && is_array( $raw['different'] ) ? $raw['different'] : array() );
 			$hold      = array_diff_key( $looks, array_flip( $different ) );
-			$outcome   = Orders::check_in( $store, $current, $today, $settings, array( 'actor_id' => (int) $actor_id ), Costing::DEFAULT_PER_BOX, array( 'skip_line_ids' => array_keys( $hold ) ) );
-			$message   = Orders::check_in_message( $outcome );
+			$opts      = array( 'skip_line_ids' => array_keys( $hold ) );
+			if ( isset( $raw['qt_start'] ) && is_scalar( $raw['qt_start'] ) && '' !== trim( (string) $raw['qt_start'] ) ) {
+				$opts['qt_start'] = Dates::field( sanitize_text_field( (string) $raw['qt_start'] ) ); // Start QT late (0.46.36).
+			}
+			$outcome = Orders::check_in( $store, $current, $today, $settings, array( 'actor_id' => (int) $actor_id ), Costing::DEFAULT_PER_BOX, $opts );
+			if ( ! $outcome['created'] && ! $outcome['held'] && $outcome['errors'] && isset( $opts['qt_start'] ) && '' === (string) $outcome['qt_start'] && 0 === (int) $outcome['skipped'] ) {
+				return array( 'error' => implode( ' ', $outcome['errors'] ) ); // The QT start was refused: nothing written.
+			}
+			$message = Orders::check_in_message( $outcome );
 			$held      = array_intersect_key( $hold, array_flip( $outcome['held'] ) );
 			if ( $held ) {
 				$message .= ' ' . Tie::held_text( $held, $current );
@@ -1281,6 +1300,47 @@ class Admin_Workbook {
 			$result['message'] .= ' ' . $sale;
 		}
 		return $result;
+	}
+
+	/**
+	 * The testable half of the QT start card's ops (0.46.36): qt_start
+	 * (date; '' = Same as Received) — Start QT late / Change / Set for all;
+	 * qt_received (arrived) — "Received day was earlier?"; qt_finish — the
+	 * order takes the Received day its groups say. The answer is flashed on
+	 * the page, which reloads.
+	 *
+	 * @param object $store    Store or stand-in.
+	 * @param array  $order    The order.
+	 * @param string $op       qt_start | qt_received | qt_finish.
+	 * @param array  $raw      date / arrived.
+	 * @param string $today    Site date.
+	 * @param array  $settings Settings.
+	 * @param int    $actor_id Who.
+	 * @return array message, flashed — or error.
+	 */
+	public static function qt_request( $store, array $order, $op, array $raw, $today, array $settings, $actor_id ) {
+		$base = array(
+			'actor_id' => (int) $actor_id,
+			'source'   => 'order',
+		);
+		$day  = static function ( $key ) use ( $raw ) {
+			return isset( $raw[ $key ] ) && is_scalar( $raw[ $key ] ) ? Dates::field( sanitize_text_field( (string) $raw[ $key ] ) ) : '';
+		};
+		if ( 'qt_received' === $op ) {
+			$out = Qt_Start::received_earlier( $store, $order, $day( 'arrived' ), $base, $today, $settings );
+		} elseif ( 'qt_finish' === $op ) {
+			$out = Qt_Start::finish( $store, $order, $today, $settings );
+		} else {
+			$out = Qt_Start::set_for_order( $store, $order, $day( 'date' ), $base, $today, $settings );
+		}
+		if ( '' !== $out['error'] ) {
+			return array( 'error' => $out['error'] );
+		}
+		self::flash( $out['message'], true );
+		return array(
+			'message' => $out['message'],
+			'flashed' => true,
+		);
 	}
 
 	/**

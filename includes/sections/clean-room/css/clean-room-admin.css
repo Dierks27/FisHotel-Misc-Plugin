@@ -2921,3 +2921,54 @@ body.fh-dark-admin .fh-cr-metabox .fh-cr-pastdue {
 .fh-cr-tie__tied p {
 	margin: 4px 0;
 }
+
+/* Start QT late (0.46.36): the tick and its day beside "Check in received fish". */
+.fh-cr-qtlate {
+	display: inline-flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px 10px;
+	margin-left: 6px;
+	font-size: 13px;
+	color: var(--fh-text-primary, #e0e0e0);
+}
+
+.fh-cr-qtlate__tick {
+	white-space: nowrap;
+	font-weight: 600;
+}
+
+.fh-cr-qtlate[hidden],
+.fh-cr-qtlate__day[hidden] {
+	display: none;
+}
+
+.fh-cr-qtlate-hint:empty {
+	display: none;
+}
+
+.fh-cr-qtlate-hint {
+	flex-basis: 100%;
+}
+
+/* The QT start card on the fish order. */
+.fh-cr-qtcard__text {
+	margin: 8px 0 10px;
+	font-size: 14px;
+	color: var(--fh-text-primary, #e0e0e0);
+}
+
+.fh-cr-qtcard__earlier {
+	margin-top: 12px;
+}
+
+.fh-cr-qtcard__earlier summary {
+	cursor: pointer;
+	font-weight: 600;
+}
+
+/* To do: fish waiting for their QT start (never a thing to tick). */
+.fh-cr-qt-waiting .button {
+	margin-left: 8px;
+	vertical-align: middle;
+}

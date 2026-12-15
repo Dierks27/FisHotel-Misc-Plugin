@@ -1164,7 +1164,7 @@ class Tie {
 			/* translators: 1: group id, 2: line numbers */
 			'tieDoubled'           => __( '#%1$d is ticked on lines %2$s. Untick it on all but one line.', 'fishotel-misc-plugin' ),
 			'tieUndoHistory'       => __( 'Take this tie to a fish order back? The groups leave the order again: the supplier, order ref and landed cost they had come back, and the line gets back what it had. The fish stay where they are.', 'fishotel-misc-plugin' ),
-		);
+		) + Qt_Start::js_words();
 	}
 
 	/**
