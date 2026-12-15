@@ -49,7 +49,16 @@
  *   - a negative qty on arrival / loss / sold reverses that much;
  *   - qty_live is never reported below 0, but 'overdrawn' says when the
  *     events add up to less (two phones recorded a loss against the same
- *     count) so the screen can ask for a recount.
+ *     count) so the screen can ask for a recount;
+ *   - QT may start later than the fish arrived (0.46.36): a note event
+ *     "qt_start:YYYY-MM-DD" sets the day treatment began ("qt_start:" with
+ *     nothing after it: back to the Received day). Everything that counts
+ *     treatment — the day number, the suggested Ready to ship day — counts
+ *     from it (qt_start()); Received keeps meaning the arrival. A QT start
+ *     before the Received day or after the Finished QT day is ignored and
+ *     flagged, never moved. Between the two days a group is waiting: its
+ *     day is below 1, so no step of the schedule is due for it (fed, nothing
+ *     dosed). A group without such a note counts from Received, as before.
  *
  * @package FisHotel\Misc\Sections\Clean_Room
  */
@@ -128,6 +137,39 @@ class Replay {
 	 * @var string
 	 */
 	const NOTE_CHECKIN = 'checkin:';
+
+	/**
+	 * A note event starting with this sets the day QT (treatment) started
+	 * (with nothing after it: back to the Received day). 0.46.36.
+	 *
+	 * @var string
+	 */
+	const NOTE_QT_START = 'qt_start:';
+
+	/**
+	 * How many days after the Received day QT may start (a WRITE check of
+	 * qt_start_check() only — never a replay rule, so changing it never
+	 * re-reads history). The owner's decision 2 of 0.46.36: 14. Change it
+	 * here.
+	 *
+	 * @var int
+	 */
+	const QT_START_MAX_LATE = 14;
+
+	/**
+	 * How many days ahead of today a QT start may be planned (write check).
+	 *
+	 * @var int
+	 */
+	const QT_START_MAX_AHEAD = 14;
+
+	/**
+	 * Why a group's own QT start is not used (qt_start()['ignored']).
+	 *
+	 * @var string
+	 */
+	const QT_IGNORED_BEFORE = 'before_received';
+	const QT_IGNORED_AFTER  = 'after_finished';
 
 	/**
 	 * The note of an arrival whose date nobody knows (fish already here,
@@ -364,12 +406,13 @@ class Replay {
 
 	/**
 	 * Every sale field of a stay, from its own date, its batch's date, the
-	 * check-in, today and its status (pure; state() and effective() both
-	 * return these).
+	 * day its QT started (the Received day unless QT started later — the
+	 * base of the suggestion), today and its status (pure; state() and
+	 * effective() both return these).
 	 *
 	 * @param string|null $own     The stay's own date.
 	 * @param string|null $batch   The batch's date.
-	 * @param string      $checkin Check-in date.
+	 * @param string      $checkin The QT start day (qt_start()['date']; the Received day for every group without one).
 	 * @param string      $today   Site date.
 	 * @param string      $status  in_qt|cleared|closed.
 	 * @param int         $days    The sale_ready_days setting (the suggestion only).
@@ -391,6 +434,121 @@ class Replay {
 			'sale_ready'           => $ready,
 			'ready_in_spa'         => $ready && 'in_qt' === (string) $status,
 		);
+	}
+
+	/**
+	 * The day a group's QT (treatment) started (pure; 0.46.36):
+	 *   1. no own day → the Received day ('' when that is unknown);
+	 *   2. an own day before a known Received day → ignored (Received counts);
+	 *   3. an own day after a known Finished QT day → ignored;
+	 *   4. otherwise the own day — also when Received is unknown.
+	 *
+	 * @param string      $checkin The Received day ('' = unknown).
+	 * @param string|null $own     The group's own QT start (its latest qt_start: note).
+	 * @param string|null $cleared The Finished QT day (null / '' = none or unknown).
+	 * @return array{date: string, ignored: string} ignored: '' | QT_IGNORED_BEFORE | QT_IGNORED_AFTER.
+	 */
+	public static function qt_start( $checkin, $own, $cleared = null ) {
+		$checkin = self::is_date( $checkin ) ? (string) $checkin : '';
+		if ( ! self::is_date( $own ) ) {
+			return array(
+				'date'    => $checkin,
+				'ignored' => '',
+			);
+		}
+		$own = (string) $own;
+		if ( '' !== $checkin && strcmp( $own, $checkin ) < 0 ) {
+			return array(
+				'date'    => $checkin,
+				'ignored' => self::QT_IGNORED_BEFORE,
+			);
+		}
+		if ( self::is_date( $cleared ) && strcmp( $own, (string) $cleared ) > 0 ) {
+			return array(
+				'date'    => $checkin,
+				'ignored' => self::QT_IGNORED_AFTER,
+			);
+		}
+		return array(
+			'date'    => $own,
+			'ignored' => '',
+		);
+	}
+
+	/**
+	 * The QT keys every reader gets (pure): the own day, the day used,
+	 * whether it is later than Received, whether the group is still
+	 * waiting for it (in QT, day below 1) and why an own day is ignored.
+	 *
+	 * @param string      $checkin The Received day ('' = unknown).
+	 * @param string|null $own     The own QT start.
+	 * @param string|null $cleared The Finished QT day.
+	 * @param string      $status  in_qt|cleared|closed.
+	 * @param string      $today   Site date.
+	 * @return array{qt_start_override: string|null, qt_start_date: string, qt_start_late: bool, qt_waiting: bool, qt_start_ignored: string}
+	 */
+	public static function qt_fields( $checkin, $own, $cleared, $status, $today ) {
+		$qt  = self::qt_start( $checkin, $own, $cleared );
+		$day = self::day_number( $qt['date'], (string) $today );
+		return array(
+			'qt_start_override' => self::is_date( $own ) ? (string) $own : null,
+			'qt_start_date'     => $qt['date'],
+			'qt_start_late'     => '' !== $qt['date'] && self::is_date( $checkin ) && strcmp( $qt['date'], (string) $checkin ) > 0,
+			'qt_waiting'        => 'in_qt' === (string) $status && null !== $day && $day < 1,
+			'qt_start_ignored'  => $qt['ignored'],
+		);
+	}
+
+	/**
+	 * What a typed QT start means for a group (pure; every writer asks it
+	 * first). A day equal to the Received day means "no own day" (it is
+	 * written as "qt_start:" with nothing after it).
+	 *
+	 * @param string      $typed   The day typed ('' = back to the Received day).
+	 * @param string|null $current The group's own QT start now (null / '' = none).
+	 * @param string      $checkin The Received day ('' = unknown).
+	 * @param string      $today   Site date.
+	 * @param string      $status  in_qt|cleared|closed.
+	 * @return string invalid | finished | before | late | ahead | same | ok.
+	 */
+	public static function qt_start_check( $typed, $current, $checkin, $today, $status ) {
+		$typed   = trim( (string) $typed );
+		$current = self::is_date( $current ) ? (string) $current : '';
+		$checkin = self::is_date( $checkin ) ? (string) $checkin : '';
+		if ( '' !== $typed && ! self::is_date( $typed ) ) {
+			return 'invalid';
+		}
+		if ( 'in_qt' !== (string) $status ) {
+			return 'finished';
+		}
+		if ( '' !== $typed && '' !== $checkin ) {
+			if ( strcmp( $typed, $checkin ) < 0 ) {
+				return 'before';
+			}
+			if ( strcmp( $typed, self::add_days( $checkin, self::QT_START_MAX_LATE ) ) > 0 ) {
+				return 'late';
+			}
+		}
+		if ( '' !== $typed && self::is_date( $today ) && strcmp( $typed, self::add_days( (string) $today, self::QT_START_MAX_AHEAD ) ) > 0 ) {
+			return 'ahead';
+		}
+		if ( '' !== $typed && '' === $checkin && strcmp( $typed, self::SALE_DATE_MIN ) < 0 ) {
+			return 'invalid';
+		}
+		return self::qt_start_value( $typed, $checkin ) === $current ? 'same' : 'ok';
+	}
+
+	/**
+	 * What a QT start note carries for a typed day (pure): '' when it is
+	 * the Received day (no own day), else the day.
+	 *
+	 * @param string $typed   The day typed.
+	 * @param string $checkin The Received day.
+	 * @return string
+	 */
+	public static function qt_start_value( $typed, $checkin ) {
+		$typed = trim( (string) $typed );
+		return self::is_date( $typed ) && $typed !== (string) $checkin ? $typed : '';
 	}
 
 	/**
@@ -440,21 +598,25 @@ class Replay {
 	 * @param string  $today  Site date Y-m-d.
 	 * @param array   $opts   sale_ready_days (int, default 28 — the suggested date only),
 	 *                        tz (DateTimeZone|string|null) for event dates,
-	 *                        tank_areas (array tank_id => 'clean'|'spa') to spot a move into the Clean Room.
+	 *                        tank_areas (array tank_id => 'clean'|'spa') to spot a move into the Clean Room,
+	 *                        qt_start_fence (int): "qt_start:" notes with an id up to this one are plain
+	 *                        notes (typed before 0.46.36 — Store::QT_START_FENCE_OPTION).
 	 * @return array{
 	 *   qty_arrived: int, qty_live: int, qty_lost: int, qty_sold: int, overdrawn: bool,
 	 *   checkin_date: string ('' = unknown), checkin_unknown: bool, cleared_date: string|null,
 	 *   cleared_unknown: bool (cleared, the date not known), closed_date: string|null,
 	 *   sale_ready_override: string|null, batch_sale_date: string|null, sale_ready_date: string|null,
 	 *   sale_date_source: string, sale_ready_suggested: string, sale_ready: bool, ready_in_spa: bool,
-	 *   tank_id: int|null, status: string, stored_status: string, day: int|null,
-	 *   state_label: string, last_event_at: string
+	 *   tank_id: int|null, status: string, stored_status: string, day: int|null (counted from the QT start),
+	 *   state_label: string, last_event_at: string, qt_start_override: string|null, qt_start_date: string,
+	 *   qt_start_late: bool, qt_waiting: bool, qt_start_ignored: string
 	 * }
 	 */
 	public static function state( array $stay, array $events, $today, array $opts = array() ) {
 		$days  = max( 1, (int) ( $opts['sale_ready_days'] ?? self::DEFAULT_SALE_READY_DAYS ) );
 		$tz    = $opts['tz'] ?? null;
 		$areas = isset( $opts['tank_areas'] ) && is_array( $opts['tank_areas'] ) ? $opts['tank_areas'] : array();
+		$fence = max( 0, (int) ( $opts['qt_start_fence'] ?? 0 ) );
 
 		$qty_arrived  = 0;
 		$qty_live     = 0;
@@ -466,6 +628,7 @@ class Replay {
 		$cleared_unk  = false; // Cleared, the date unknown ("cleared:unknown").
 		$closed_date  = null;
 		$override     = null;
+		$qt_own       = null; // The group's own QT start (its latest "qt_start:" note).
 		$tank_id      = isset( $stay['tank_id'] ) && (int) $stay['tank_id'] > 0 ? (int) $stay['tank_id'] : null;
 		$had_arrival  = false;
 		$last_at      = '';
@@ -563,6 +726,9 @@ class Replay {
 					} elseif ( 0 === strpos( $note, self::NOTE_CHECKIN ) ) {
 						$value       = self::note_date( $note, self::NOTE_CHECKIN );
 						$checkin_set = '' !== $value ? $value : null; // Empty: back to the arrival's date.
+					} elseif ( 0 === strpos( $note, self::NOTE_QT_START ) && ( 0 === $fence || (int) ( $event['id'] ?? 0 ) > $fence ) ) {
+						$value  = self::note_date( $note, self::NOTE_QT_START );
+						$qt_own = '' !== $value ? $value : null; // Empty: back to the Received day.
 					}
 					break;
 
@@ -589,9 +755,10 @@ class Replay {
 			$checkin = $checkin_set;
 		}
 
-		$day    = self::day_number( $checkin, (string) $today );
 		$status = null !== $closed_date ? 'closed' : ( null !== $cleared_date || $cleared_unk ? 'cleared' : 'in_qt' );
-		$sale   = self::sale_fields( $override, $stay['batch_sale_date'] ?? null, $checkin, (string) $today, $status, $days );
+		$qt     = self::qt_fields( $checkin, $qt_own, $cleared_date, $status, (string) $today );
+		$day    = self::day_number( $qt['qt_start_date'], (string) $today );
+		$sale   = self::sale_fields( $override, $stay['batch_sale_date'] ?? null, $qt['qt_start_date'], (string) $today, $status, $days );
 
 		return array_merge(
 			array(
@@ -614,7 +781,8 @@ class Replay {
 				'day'           => $day,
 				'state_label'   => self::state_label( $status, $sale['sale_ready'] ),
 				'last_event_at' => $last_at,
-			)
+			),
+			$qt
 		);
 	}
 
@@ -683,25 +851,28 @@ class Replay {
 	 * an event: today, and the batch's date on its fish order).
 	 *
 	 * @param array  $row   Stay row (status, checkin_date, cleared_date, sale_ready_date = the stay's
-	 *                      own date, batch_sale_date = its fish order's).
+	 *                      own date, batch_sale_date = its fish order's, qt_start_override = its own QT
+	 *                      start — the cached fh_stays.qt_start_date).
 	 * @param string $today Site date.
 	 * @param array  $opts  sale_ready_days (the suggested date only).
 	 * @return array{status: string, day: int|null, checkin_unknown: bool, cleared_unknown: bool,
 	 *               sale_ready_override: string|null, batch_sale_date: string|null,
 	 *               sale_ready_date: string|null, sale_date_source: string, sale_ready_suggested: string,
-	 *               sale_ready: bool, ready_in_spa: bool, state_label: string}
+	 *               sale_ready: bool, ready_in_spa: bool, state_label: string, qt_start_override: string|null,
+	 *               qt_start_date: string, qt_start_late: bool, qt_waiting: bool, qt_start_ignored: string}
 	 */
 	public static function effective( array $row, $today, array $opts = array() ) {
 		$days    = max( 1, (int) ( $opts['sale_ready_days'] ?? self::DEFAULT_SALE_READY_DAYS ) );
 		$checkin = (string) ( $row['checkin_date'] ?? '' );
-		$day     = self::day_number( $checkin, (string) $today );
 		$status  = (string) ( $row['status'] ?? 'in_qt' );
 
 		if ( 'closed' !== $status ) {
 			// A stay cleared on an unknown date is stored 'cleared' without a date.
 			$status = ! empty( $row['cleared_date'] ) || 'cleared' === $status ? 'cleared' : 'in_qt';
 		}
-		$sale = self::sale_fields( $row['sale_ready_date'] ?? null, $row['batch_sale_date'] ?? null, $checkin, (string) $today, $status, $days );
+		$qt   = self::qt_fields( $checkin, $row['qt_start_override'] ?? null, $row['cleared_date'] ?? null, $status, (string) $today );
+		$day  = self::day_number( $qt['qt_start_date'], (string) $today );
+		$sale = self::sale_fields( $row['sale_ready_date'] ?? null, $row['batch_sale_date'] ?? null, $qt['qt_start_date'], (string) $today, $status, $days );
 
 		return array_merge(
 			array(
@@ -711,7 +882,8 @@ class Replay {
 				'cleared_unknown' => 'cleared' === $status && empty( $row['cleared_date'] ),
 			),
 			$sale,
-			array( 'state_label' => self::state_label( $status, $sale['sale_ready'] ) )
+			array( 'state_label' => self::state_label( $status, $sale['sale_ready'] ) ),
+			$qt
 		);
 	}
 
@@ -744,8 +916,9 @@ class Replay {
 	 *
 	 * @param array $event        The event to undo (type, qty, from_tank_id, to_tank_id, note).
 	 * @param array $state_before The state just before that event (for a count's previous
-	 *                            qty_live, a sale-date note's previous own date and an
-	 *                            un-clear's previous cleared date or cleared_unknown).
+	 *                            qty_live, a sale-date note's previous own date, a QT start
+	 *                            note's previous own QT start and an un-clear's previous
+	 *                            cleared date or cleared_unknown).
 	 * @return array|null type, qty, from_tank_id, to_tank_id, note.
 	 */
 	public static function compensating( array $event, array $state_before = array() ) {
@@ -844,6 +1017,16 @@ class Replay {
 						'from_tank_id' => null,
 						'to_tank_id'   => null,
 						'note'         => self::NOTE_CHECKIN . (string) ( $state_before['checkin_date'] ?? '' ),
+					);
+				}
+				if ( 0 === strpos( $text, self::NOTE_QT_START ) ) {
+					// Back to the QT start the group held just before (none: back to the Received day).
+					return array(
+						'type'         => 'note',
+						'qty'          => null,
+						'from_tank_id' => null,
+						'to_tank_id'   => null,
+						'note'         => self::NOTE_QT_START . (string) ( $state_before['qt_start_override'] ?? '' ),
 					);
 				}
 				return null;
