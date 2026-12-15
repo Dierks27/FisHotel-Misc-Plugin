@@ -3479,6 +3479,13 @@
 			fields.dose_tank = doseTank;
 		}
 		post('fishotel_cleanroom_parse', fields).then(function (data) {
+			var p = data.preview || {};
+			if (p.intent === 'qt_start' && p.qt_start && p.qt_start.day && !(p.needs || []).length) {
+				// "start QT today": straight to the read-back — the groups ticked, one big Confirm, never a countdown (0.46.36).
+				state.voice = null;
+				go('qtstart', { groups: p.groups || [], day: p.qt_start.day, tank: p.tank, via: 'voice', back: 'tank' });
+				return;
+			}
 			state.voice = { heard: text, preview: data.preview };
 			render();
 		}).catch(function (err) {
@@ -3725,7 +3732,29 @@
 			]));
 		}
 
-		var ready = !needs.length;
+		if (p.size && p.size.options && p.size.options.length > 1 || needs.indexOf('size') !== -1) {
+			// A size heard in inches (0.46.36): on the line between two sizes the smaller is picked, the other a tap away;
+			// none or two that hold it: the owner picks — never a guess.
+			box.appendChild(el('div', { class: 'fh-fd-chips' }, (p.size.options || []).map(function (o) {
+				return el('button', { type: 'button', class: 'fh-fd-chip' + (o.slug === p.size.slug ? ' is-on' : ''), text: o.label, on: { click: function () {
+					clearTimers();
+					p.size.slug = o.slug;
+					p.size.label = o.label;
+					p.size.ask = false;
+					p.needs = (p.needs || []).filter(function (n) { return n !== 'size'; });
+					render();
+				} } });
+			}).concat([el('button', { type: 'button', class: 'fh-fd-chip fh-fd-chip--ghost', text: t('noSize', 'No size'), on: { click: function () {
+				clearTimers();
+				p.size.slug = '';
+				p.size.label = '';
+				p.size.ask = false;
+				p.needs = (p.needs || []).filter(function (n) { return n !== 'size'; });
+				render();
+			} } })])));
+		}
+
+		var ready = !needs.length && p.intent !== 'qt_start'; // A QT start is never counted down (0.46.36).
 		var seconds = parseInt(settings().autoConfirmSeconds, 10);
 		if (ready && seconds > 0) {
 			var barEl = el('div', { class: 'fh-fd-countdown' }, [el('span')]);
@@ -3837,7 +3866,13 @@
 				fields.product_id = sp.product_id || 0;
 				fields.unknown = sp.unknown ? 1 : 0;
 				fields.qty = p.qty || 1;
-				fields.date = state.screen.today;
+				fields.date = p.arrived || state.screen.today; // "arrived Friday" (0.46.36).
+				if (p.size && p.size.slug) {
+					fields.size = p.size.slug; // "a 6 inch …": the size that holds it.
+				}
+				if (p.qt_start && p.qt_start.day) {
+					fields.qt_start = p.qt_start.day; // "…, start QT Monday": one Undo for both.
+				}
 				break;
 			case 'move':
 				fields.act = 'move';

@@ -360,6 +360,7 @@ class Front_Desk {
 			'qtSayDay'       => __( 'Say the day, for example "start QT Monday".', 'fishotel-misc-plugin' ),
 			'qtFinished'     => __( 'finished QT', 'fishotel-misc-plugin' ),
 			'qtTooLong'      => __( 'received %s, more than 14 days ago', 'fishotel-misc-plugin' ),
+			'noSize'         => __( 'No size', 'fishotel-misc-plugin' ),
 			'readyOn'     => __( 'ready %s', 'fishotel-misc-plugin' ),
 			'noSaleDate'  => __( 'No Ready to ship day set yet', 'fishotel-misc-plugin' ),
 			'suggestedOn' => __( 'suggested %s', 'fishotel-misc-plugin' ),
@@ -2691,6 +2692,31 @@ class Front_Desk {
 	}
 
 	/**
+	 * The open groups a spoken QT start offers (0.46.36): those of one tank,
+	 * or of every tank of its building ("for the whole system"), as the page
+	 * reads occupants, each with its tank number.
+	 *
+	 * @param Store  $store    Store.
+	 * @param int    $number   The tank.
+	 * @param string $scope    tank | system.
+	 * @param string $today    Site date.
+	 * @param array  $settings Settings.
+	 * @return array[]
+	 */
+	private static function qt_groups( Store $store, $number, $scope, $today, array $settings ) {
+		$tank = $number > 0 ? $store->tank_by_number( $number ) : null;
+		if ( ! $tank ) {
+			return array();
+		}
+		$filter = 'system' === $scope ? array( 'building_id' => (int) $tank['building_id'] ) : array( 'tank_id' => (int) $tank['id'] );
+		$out    = array();
+		foreach ( $store->open_stays( $filter, $today, $settings ) as $stay ) {
+			$out[] = array_merge( self::occupant( $stay ), array( 'tank' => (int) ( $stay['tank_number'] ?? 0 ) ) );
+		}
+		return $out;
+	}
+
+	/**
 	 * A transcript → structured preview. When the phrase names another
 	 * tank ("2 dead in 513" from 521's page) the parse is run again with
 	 * THAT tank's occupants. A dose phrase comes back ready to confirm
@@ -2718,8 +2744,17 @@ class Front_Desk {
 			'occupants'   => self::parser_occupants( $store, $tank, $today, $settings ),
 			'medications' => array_values( Medications::active( Medications::from_settings( $settings ) ) ),
 			'systems'     => self::parser_systems( $store ),
+			// 0.46.36: the site date (day words: "start QT Monday", "arrived Friday") and the standard sizes (a size in inches).
+			'today'       => $today,
+			'sizes'       => Sizes::standard( $store, $settings )['sizes'],
 		);
 		$preview = Parser::parse( $text, $context );
+
+		if ( 'qt_start' === $preview['intent'] ) {
+			// The groups the read-back offers (the owner ticks, then confirms): the spoken tank's, or its whole system's.
+			$preview['groups'] = self::qt_groups( $store, (int) $preview['tank'], (string) ( $preview['qt_start']['scope'] ?? 'tank' ), $today, $settings );
+			wp_send_json_success( array( 'preview' => $preview ) );
+		}
 
 		if ( 'dose' === $preview['intent'] ) {
 			wp_send_json_success( array( 'preview' => self::dose_preview( $preview, $store, self::int( $raw, 'dose_tank' ), $today, $settings ) ) );

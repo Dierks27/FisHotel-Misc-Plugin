@@ -67,5 +67,11 @@ check( '… it posts act qtstart with the ticked ids and the day', /act: 'qtstar
 check( 'the Arrival sheet posts qt_start only when Start QT late is ticked', /qt_start: f\.qtLate \? \(f\.qtStart \|\| ''\) : ''/.test( src ) );
 check( 'the Dates sheet saves a group\'s QT start through the same act', /act: 'qtstart', tank: tk\.number, stay_ids: String\(o\.stayId\), date: f\.qt \|\| ''/.test( src ) );
 
+console.log( '5. Voice' );
+check( 'a spoken QT start goes straight to the read-back (never the countdown)', /if \(p\.intent === 'qt_start' && p\.qt_start && p\.qt_start\.day && !\(p\.needs \|\| \[\]\)\.length\) \{[\s\S]{0,200}go\('qtstart', \{ groups: p\.groups \|\| \[\], day: p\.qt_start\.day, tank: p\.tank, via: 'voice'/.test( src ) );
+check( '… and the preview of one never counts down', /var ready = !needs\.length && p\.intent !== 'qt_start';/.test( src ) );
+check( 'a spoken arrival posts the spoken tank (p.tank), its size, its day and its QT start', /fields\.to_tank = p\.tank \|\| defaultSpaTank\(\);/.test( src ) && /fields\.date = p\.arrived \|\| state\.screen\.today;/.test( src ) && /fields\.size = p\.size\.slug;/.test( src ) && /fields\.qt_start = p\.qt_start\.day;/.test( src ) );
+check( 'a size on the line between two: chips to change it; none or two that hold it: asked (no countdown)', /p\.size && p\.size\.options && p\.size\.options\.length > 1 \|\| needs\.indexOf\('size'\) !== -1/.test( src ) );
+
 console.log( failures ? failures + ' of ' + checks + ' checks FAILED' : 'All ' + checks + ' checks passed' );
 process.exit( failures ? 1 : 0 );

@@ -237,4 +237,56 @@ check( 'on Tank 521\'s page: the fish go into 511 (until 0.46.36 the tank was lo
 $r = p( 'move 3 cardinals from 121 into tank 221' );
 check( 'a move: "into tank 221" is still the destination', 'move' === $r['intent'] && 221 === $r['to_tank'] && 121 === $r['tank'], json_encode( array( $r['tank'], $r['to_tank'] ) ) );
 
+echo "O. Start QT late and sizes in inches (0.46.36)\n";
+$qsizes = array(
+	array( 'slug' => 'small', 'label' => 'Small' ),
+	array( 'slug' => 'one-two', 'label' => '1"-2"' ),
+	array( 'slug' => 'two-three', 'label' => '2-3"' ),
+	array( 'slug' => 'three-four', 'label' => '3-4 in' ),
+	array( 'slug' => 'four-five', 'label' => '4 to 5 inch' ),
+	array( 'slug' => 'five-up', 'label' => '5"+' ),
+);
+$qx = array(
+	'tank'    => 521,
+	'today'   => '2026-12-15',
+	'sizes'   => $qsizes,
+	'species' => array_merge( $species, array( array( 'product_id' => 31, 'name' => 'Blonde Test Naso', 'variants' => array( v( 'Blonde Test Naso', 'title' ) ) ) ) ),
+	'tanks'   => array_merge( $tanks, array( array( 'number' => 511, 'building' => 500, 'level' => 1, 'position' => 1, 'status' => 'active', 'area' => 'spa' ) ) ),
+);
+foreach ( array( 'Check in a 6" Blonde test naso into Tank 511', 'check in a six inch blonde test naso into 511', 'Check in a 6 inch Blonde test naso into tank 511', 'checked in a 6-inch blonde test naso into tank 511', 'Check in a 6”Blonde test naso into Tank 511', 'Check in a 6"VBlonde test naso into Tank 511', 'check in a 6 in blonde test naso into tank 511' ) as $said ) {
+	$r = p( $said, $qx );
+	check( 'the owner\'s sentence: "' . $said . '" → ONE fish, measured 6 inches (5"+), Tank 511, nothing asked', 'arrival' === $r['intent'] && 1 === $r['qty'] && 511 === $r['tank'] && null === $r['to_tank'] && 31 === $r['species']['product_id'] && 6.0 === $r['size']['inches'] && 'five-up' === $r['size']['slug'] && array() === $r['needs'], json_encode( array( $r['qty'], $r['tank'], $r['species']['name'], $r['size'] ?? null, $r['needs'] ) ) );
+}
+$r = p( 'Check in a 6" Blonde test naso into Tank 511', $qx );
+check( '… its read-back: "1 × Blonde Test Naso · 5"+ arriving in Tank 511 today"', '1 × Blonde Test Naso · 5"+ arriving in Tank 511 today' === $r['summary'], $r['summary'] );
+$r = p( 'put 6 in 511', $qx );
+check( '"put 6 in 511" stays six fish (a bare "in" before a tank is never inches)', 6 === $r['qty'] && 511 === $r['tank'] && ! isset( $r['size'] ) );
+$r = p( 'four test gobies in tank 511', $qx );
+check( 'a phrase without inches has no size key at all', ! isset( $r['size'] ) && ! isset( $r['qt_start'] ) && ! isset( $r['arrived'] ) );
+$r = p( 'check in a 3 inch blonde test naso into 511', $qx );
+check( 'exactly on the line (3": 2-3" and 3-4 in): the smaller, the other offered (decision 4)', 'two-three' === $r['size']['slug'] && 2 === count( $r['size']['options'] ) && false === $r['size']['ask'] && array() === $r['needs'] && false !== strpos( $r['summary'], 'the smaller; the other is a tap away' ), json_encode( $r['size'] ) );
+$r = p( 'check in a 1.5 inch blonde test naso into 511', $qx );
+check( 'one size holds 1.5" ("1"-2"")', 'one-two' === $r['size']['slug'] );
+$r = p( 'check in a 0.5 inch blonde test naso into 511', $qx );
+check( 'no size holds it: asked, never guessed — no countdown (needs size)', '' === $r['size']['slug'] && $r['size']['ask'] && in_array( 'size', $r['needs'], true ) && false !== strpos( $r['summary'], 'no size holds' ), json_encode( $r['size'] ) . $r['summary'] );
+check( 'size_range reads the shop\'s spellings', array( 1.0, 2.0 ) === Parser::size_range( '1"-2"' ) && array( 3.0, 4.0 ) === Parser::size_range( '3-4 in' ) && array( 5.0, INF ) === Parser::size_range( '5"+' ) && array( 4.0, 5.0 ) === Parser::size_range( '4 to 5 inch' ) && null === Parser::size_range( 'Small' ) && array( 0.0, 2.0 ) === Parser::size_range( 'under 2"' ) );
+$two = Parser::size_for_inches( 4.5, array( array( 'slug' => 'a', 'label' => '4-6"' ), array( 'slug' => 'b', 'label' => '4-5"' ) ) );
+check( 'two sizes hold it (not on a line): asked', '' === $two['slug'] && $two['ask'] && 2 === count( $two['options'] ) );
+
+$r = p( 'start QT today', $qx );
+check( '"start QT today": intent qt_start, today, the page\'s tank, nothing written by itself', 'qt_start' === $r['intent'] && '2026-12-15' === $r['qt_start']['day'] && 521 === $r['tank'] && 'tank' === $r['qt_start']['scope'] && array() === $r['needs'] && 'QT start → Tue 12-15-26 for Tank 521' === $r['summary'], $r['summary'] );
+check( '"QT started today", "start treatment today", "start quarantine today", "Q T started today": the same day', '2026-12-15' === p( 'QT started today', $qx )['qt_start']['day'] && '2026-12-15' === p( 'start treatment today', $qx )['qt_start']['day'] && '2026-12-15' === p( 'start quarantine today', $qx )['qt_start']['day'] && 'qt_start' === p( 'Q T started today', $qx )['intent'] );
+check( 'by tense: "start QT Monday" looks ahead (12-21), "QT started Saturday" back (12-12), "start QT tomorrow" (12-16)', '2026-12-21' === p( 'start QT Monday', $qx )['qt_start']['day'] && '2026-12-12' === p( 'QT started Saturday', $qx )['qt_start']['day'] && '2026-12-16' === p( 'start QT tomorrow', $qx )['qt_start']['day'] && '2026-12-15' === p( 'start QT Tuesday', $qx )['qt_start']['day'] );
+$r = p( 'start QT Monday in tank 511', $qx );
+check( 'the spoken tank', 511 === $r['tank'] && 'qt_start' === $r['intent'] );
+check( '"for the whole system"', 'system' === p( 'start QT today for the whole system', $qx )['qt_start']['scope'] );
+$r = p( 'start QT', $qx );
+check( 'no day: asked, not guessed', in_array( 'day', $r['needs'], true ) && 'Say the day, for example "start QT Monday".' === $r['summary'] );
+check( 'sound-alikes are not QT: "start cute today" is not a QT start', 'qt_start' !== p( 'start cute today', $qx )['intent'] );
+$r = p( 'two blonde test nasos into tank 511, arrived Friday, start QT Monday', $qx );
+check( 'with an arrival: "arriving in Tank 511 on Fri 12-11-26 · QT starts Mon 12-21-26"', 'arrival' === $r['intent'] && 2 === $r['qty'] && 31 === $r['species']['product_id'] && '2026-12-11' === $r['arrived'] && '2026-12-21' === $r['qt_start']['day'] && '2 × Blonde Test Naso arriving in Tank 511 on Fri 12-11-26 · QT starts Mon 12-21-26' === $r['summary'], $r['summary'] );
+$r = p( 'check in a blonde test naso into tank 511, QT starts Monday', $qx );
+check( '"…, QT starts Monday" at the end of a check-in', 'arrival' === $r['intent'] && 1 === $r['qty'] && '2026-12-21' === $r['qt_start']['day'] && 'Blonde Test Naso' === $r['species']['name'] );
+check( 'without today in the context a day is never guessed', '' === p( 'start QT Monday' )['qt_start']['day'] );
+
 fh_finish();
