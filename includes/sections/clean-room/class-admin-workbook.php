@@ -1245,6 +1245,43 @@ class Admin_Workbook {
 	}
 
 	/**
+	 * A fish order saved with a supplier: its own groups (every group on one
+	 * of its lines — split-off and tied ones too) whose supplier is still
+	 * empty take it. A supplier a group already has is never overwritten;
+	 * an order with no supplier changes nothing. The groups of an order
+	 * checked in while its Supplier box was empty used to keep no supplier.
+	 *
+	 * @param object $store    Store or stand-in.
+	 * @param array  $order    The order as saved, with its lines.
+	 * @param string $supplier The order's supplier.
+	 * @param string $today    Site date.
+	 * @return int The groups that took it.
+	 */
+	public static function supplier_to_groups( $store, array $order, $supplier, $today ) {
+		$supplier = trim( (string) $supplier );
+		if ( '' === $supplier ) {
+			return 0;
+		}
+		$settings = Settings::get();
+		$done     = array();
+		foreach ( (array) ( $order['lines'] ?? array() ) as $line ) {
+			if ( (int) ( $line['id'] ?? 0 ) <= 0 ) {
+				continue;
+			}
+			foreach ( (array) $store->stays_for_line( (int) $line['id'], $today, $settings ) as $stay ) {
+				$id = (int) ( $stay['id'] ?? 0 );
+				if ( $id <= 0 || isset( $done[ $id ] ) || '' !== trim( (string) ( $stay['supplier'] ?? '' ) ) ) {
+					continue;
+				}
+				if ( $store->update_stay_fields( $id, array( 'supplier' => $supplier ) ) ) {
+					$done[ $id ] = true;
+				}
+			}
+		}
+		return count( $done );
+	}
+
+	/**
 	 * The testable half of the checkin op: under the one lock a tie takes,
 	 * the order read again, the lines whose fish could already stand in a
 	 * tank (Tie::looks_here()) held back unless posted in different[]
@@ -1881,8 +1918,14 @@ class Admin_Workbook {
 		$order = Admin_No_Product::mark_order( $store, self::resolve_order( $store, $store->order( $saved_id ) ) );
 		self::cache_landed_totals( $store, $order );
 		Box_Shares::remember( $store, $order, array_values( $before ), $today );
+		// An order checked in while its Supplier box was empty: its groups take the supplier now (0.46.36).
+		$suppliered = self::supplier_to_groups( $store, (array) $store->order( $saved_id ), (string) $header['supplier'], $today );
 
 		$message = __( 'Fish order saved.', 'fishotel-misc-plugin' );
+		if ( $suppliered > 0 ) {
+			/* translators: 1: groups, 2: supplier */
+			$message .= ' ' . sprintf( _n( '%1$d group of this order in the tanks took the supplier %2$s.', '%1$d groups of this order in the tanks took the supplier %2$s.', $suppliered, 'fishotel-misc-plugin' ), $suppliered, (string) $header['supplier'] );
+		}
 		if ( $followed > 0 ) {
 			/* translators: %d: stays */
 			$message .= ' ' . sprintf( _n( '%d group in the tanks is corrected with its line.', '%d groups in the tanks are corrected with their lines.', $followed, 'fishotel-misc-plugin' ), $followed );
