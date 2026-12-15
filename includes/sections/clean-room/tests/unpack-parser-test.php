@@ -30,7 +30,7 @@ $sizes = array(
 	array( 'slug' => '6-7', 'label' => '6-7"' ),
 );
 $lines = array(
-	array( 'id' => 7, 'species' => 'Blonde Naso Tang', 'sci_name' => 'Naso elegans', 'label_name' => null, 'notes' => '[code NS-221]', 'size_label' => '5-6"', 'size_slug' => '5-6', 'species_product_id' => 31 ),
+	array( 'id' => 7, 'species' => 'Blonde Naso Tang', 'sci_name' => 'Naso elegans', 'label_name' => null, 'notes' => '[code ZX-221]', 'size_label' => '5-6"', 'size_slug' => '5-6', 'species_product_id' => 31 ),
 	array( 'id' => 8, 'species' => 'Yellow Test Tang', 'sci_name' => 'Zebrasoma testus', 'label_name' => 'Yellow tang', 'notes' => '', 'size_label' => '2-3"', 'size_slug' => '2-3', 'species_product_id' => 32 ),
 	array( 'id' => 9, 'species' => 'Yellow Test Tang', 'sci_name' => 'Zebrasoma testus', 'label_name' => null, 'notes' => '', 'size_label' => '3-4"', 'size_slug' => '3-4', 'species_product_id' => 32 ),
 	array( 'id' => 10, 'species' => 'Powder Blue Test Tang', 'sci_name' => '', 'label_name' => null, 'notes' => '[as written: Acanthurus leuco. M]', 'size_label' => null, 'size_slug' => null, 'species_product_id' => null ),
@@ -83,8 +83,8 @@ $r = bag_read( 'six line wrasse 6 in tank 522' );
 check( '"6 in tank 522" is six into 522, never inches; "six line" stays a name', null === $r['inches'] && 12 === $r['line_id'] && array( array( 'tank' => 522, 'qty' => 6 ) ) === $r['parts'], json_encode( $r ) );
 $r = bag_read( 'a medium yellow tang' );
 check( 'a medium yellow tang: 1, the size Medium (the list has it)', 1 === $r['qty'] && 'medium' === $r['size']['slug'] && array() === $r['parts'] );
-$r = bag_read( 'code NS-221 two 513' );
-check( 'code NS-221 two 513: the line of that code, two into 513', 7 === $r['line_id'] && array( array( 'tank' => 513, 'qty' => 2 ) ) === $r['parts'] && 'ns221' === $r['code'], json_encode( $r ) );
+$r = bag_read( 'code ZX-221 two 513' );
+check( 'code ZX-221 two 513: the line of that code, two into 513', 7 === $r['line_id'] && array( array( 'tank' => 513, 'qty' => 2 ) ) === $r['parts'] && 'zx221' === $r['code'], json_encode( $r ) );
 $r = bag_read( 'acanthurus leuco 2 in 511' );
 check( 'the supplier\'s own wording ([as written: …]) finds the line', 10 === $r['line_id'] );
 $r = bag_read( 'two yellow tang 3.5 inch into 512' );
@@ -154,5 +154,15 @@ $p   = Parser::parse( 'Check in a 6" Blonde naso into Tank 511', $ctx );
 check( 'the owner\'s sentence on a tank screen: 1 fish, size 5-6", Tank 511 (not the page\'s 521), never counted down', 'arrival' === $p['intent'] && 1 === $p['qty'] && 511 === $p['tank'] && '5-6' === $p['size']['slug'] && true === $p['no_auto'], json_encode( $p ) );
 $p = Parser::parse( 'four blonde naso in 511', $ctx );
 check( 'an arrival without inches: counted down as before (no no_auto key)', ! isset( $p['no_auto'] ) && 4 === $p['qty'] );
+
+// Sample codes are plainly invented ("ZX-221"): none starts with the prefix the earlier samples used.
+$old_prefix = 'N' . 'S';
+$code_like = array();
+foreach ( array_merge( glob( dirname( __DIR__ ) . '/*.php' ), glob( __DIR__ . '/*.php' ), array( dirname( __DIR__ ) . '/README.md' ) ) as $file ) {
+	if ( preg_match( '/\b' . $old_prefix . '-\d{3}\b/', (string) file_get_contents( $file ) ) ) {
+		$code_like[] = basename( $file );
+	}
+}
+check( 'sample supplier codes use an invented prefix (ZX-221), never the old prefix', array() === $code_like, implode( ', ', $code_like ) );
 
 fh_finish();

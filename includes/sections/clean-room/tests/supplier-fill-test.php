@@ -81,4 +81,24 @@ check( 'the order\'s supplier changed later: groups that have one keep it', 'Ree
 check( 'Admin_Workbook::supplier_to_groups(): an empty supplier fills nothing', 0 === Admin_Workbook::supplier_to_groups( $store, $store->order( $oid ), '  ', $today ) );
 check( '… and nothing else about the groups changed (count, tank, Received day)', 2 === $store->stay( $tang, $today, $settings )['qty_live'] && '2026-12-11' === $store->stay( $tang, $today, $settings )['checkin_date'] );
 
+echo "The supplier sentence stays on the page\n";
+list( $s2, $o2 ) = array( $store, $store->save_order( Orders::normalize_order( array( 'ref' => '2026-22', 'supplier' => '', 'status' => 'ordered', 'received_date' => '2026-12-11', 'cost_mode' => 'box' ) ) ) );
+$s2->save_order_lines( $o2, array( Orders::normalize_line( array( 'species' => 'Blonde Test Tang', 'qty_ordered' => 2, 'qty_received' => 2, 'unit_price' => 30, 'worth' => 120 ) ), Orders::normalize_line( array( 'species' => 'Test Goby', 'qty_ordered' => 2, 'qty_received' => 2, 'unit_price' => 5, 'worth' => 20 ) ) ) );
+Orders::check_in( $s2, $s2->order( $o2 ), $today, $settings, $base );
+delete_transient( Admin_Workbook::FLASH_TRANSIENT . (int) get_current_user_id() );
+$res = Admin_Workbook::save_order( $s2, fill_raw( $s2, $o2, array( 'supplier' => 'Reef Supply Co' ) ), $o2, $today );
+check( 'the reply asks the page to keep the message (lasting), with the short words for beside Save', ! empty( $res['lasting'] ) && 'Fish order saved.' === ( $res['saved'] ?? '' ) && empty( $res['reload'] ) && false !== strpos( (string) $res['message'], '2 groups of this order in the tanks took the supplier Reef Supply Co.' ), json_encode( array( $res['lasting'] ?? null, $res['saved'] ?? null ) ) );
+check( '…the words of the sentence did not change', 'Fish order saved. 2 groups of this order in the tanks took the supplier Reef Supply Co.' === $res['message'], (string) $res['message'] );
+check( '…and no flash is kept: the page itself shows it', false === get_transient( Admin_Workbook::FLASH_TRANSIENT . (int) get_current_user_id() ) );
+$res = Admin_Workbook::save_order( $s2, fill_raw( $s2, $o2, array( 'supplier' => 'Reef Supply Co' ) ), $o2, $today );
+check( 'a Save with nothing to fill is not lasting', empty( $res['lasting'] ) && 'Fish order saved.' === $res['message'] );
+$o3 = $s2->save_order( Orders::normalize_order( array( 'ref' => '2026-23', 'supplier' => '', 'status' => 'ordered', 'received_date' => '2026-12-11', 'cost_mode' => 'box' ) ) );
+$s2->save_order_lines( $o3, array( Orders::normalize_line( array( 'species' => 'Test Goby', 'qty_ordered' => 2, 'qty_received' => 2, 'unit_price' => 5, 'worth' => 20 ) ) ) );
+Orders::check_in( $s2, $s2->order( $o3 ), $today, $settings, $base );
+$raw                       = fill_raw( $s2, $o3, array( 'supplier' => 'Reef Supply Co' ) );
+$raw['lines'][0]['species'] = 'Test Wrasse'; // A correction: the page reloads after this Save.
+$res                       = Admin_Workbook::save_order( $s2, $raw, $o3, $today );
+$kept                      = get_transient( Admin_Workbook::FLASH_TRANSIENT . (int) get_current_user_id() );
+check( 'a Save that reloads the page keeps the message for the reloaded page (a green flash)', ! empty( $res['reload'] ) && empty( $res['lasting'] ) && is_array( $kept ) && ! empty( $kept['ok'] ) && $res['message'] === $kept['message'] && false !== strpos( $kept['message'], 'took the supplier Reef Supply Co.' ), json_encode( array( $res['reload'] ?? null, $kept ) ) );
+
 fh_finish();

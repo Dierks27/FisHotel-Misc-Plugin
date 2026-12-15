@@ -343,5 +343,15 @@ check( 'a refused request says so in plain words and asks the heartbeat for a ne
 check( 'Read it and Add lines too (the import\'s own failures)', /function failed\(xhr\) \{\s*var stale = admin\.helpers[\s\S]{0,200}staleReply\(xhr\)[\s\S]{0,600}admin\.askNonces\(\)/.test( oiSrc ) );
 check( 'Add lines: let the page go without asking once the lines are saved', /admin\.leaveOk\(\);[^\n]*\n\s*\}\s*root\.location\.href = res\.data\.redirect/.test( oiSrc ) );
 
+console.log( 'The supplier sentence stays on the page' );
+var said = typeof helpers.saveReply === 'function' ? helpers.saveReply( { message: 'Fish order saved. 3 groups of this order in the tanks took the supplier Reef Supply Co.', saved: 'Fish order saved.', lasting: true }, 'Saved.' ) : null;
+check( 'saveReply(): a lasting reply goes into a notice, whole; beside Save only "Fish order saved."', said && said.lasting === 'Fish order saved. 3 groups of this order in the tanks took the supplier Reef Supply Co.' && said.status === 'Fish order saved.', JSON.stringify( said ) );
+said = typeof helpers.saveReply === 'function' ? helpers.saveReply( { message: 'Fish order saved.' }, 'Saved.' ) : null;
+check( 'saveReply(): any other Save says its message beside Save, no notice', said && said.status === 'Fish order saved.' && said.lasting === '' );
+said = typeof helpers.saveReply === 'function' ? helpers.saveReply( {}, 'Saved.' ) : null;
+check( 'saveReply(): no words in the reply → the fallback', said && said.status === 'Saved.' && said.lasting === '' );
+check( 'the notice is shown like the page\'s lasting ones (the flash under the tabs), never faded out', /\$\('<div class="fishotel-misc-notice fh-cr-flash fh-cr-flash--save fishotel-misc-notice--success" role="status"><\/div>'\)\s*\.text\(said\.lasting\)\s*\.insertAfter\(\$\('\.fh-cr-wrap \.fh-cr-tabs'\)\.first\(\)\);/.test( saveSrc ) && -1 === saveSrc.indexOf( 'fadeOut' ) );
+check( 'a new Save takes the last notice away first', /\$orderStatus\.removeClass\('is-error is-ok'\)\.text\('…'\);\s*\$\('\.fh-cr-flash--save'\)\.remove\(\);/.test( saveSrc ) );
+
 console.log( failures ? failures + ' of ' + checks + ' checks FAILED' : 'All ' + checks + ' checks passed' );
 process.exit( failures ? 1 : 0 );

@@ -49,6 +49,7 @@ php  includes/sections/clean-room/tests/qt-start-test.php      # 0.46.36: Start 
 php  includes/sections/clean-room/tests/qt-start-limits-test.php # 0.46.36: Start QT late — decision 2's limits in the scripts equal the server's
 php  includes/sections/clean-room/tests/qt-start-golden-test.php # 0.46.36: every reader reads a group without a QT start exactly as 0.46.35 (golden file written by 0.46.35)
 php  includes/sections/clean-room/tests/qt-start-store-test.php # 0.46.36: schema 1.9, the check-in with a QT start, splits, the order card's acts, Received day was earlier?
+php  includes/sections/clean-room/tests/qt-start-fence-test.php # 0.46.36: the fence over hand-typed QT start notes is decided once; a swap back to 0.46.35 and forward keeps every real QT start
 php  includes/sections/clean-room/tests/qt-start-readers-test.php # 0.46.36: To do's waiting line, the Board, the exports, the planned move, the customers' 28 days, History
 php  includes/sections/clean-room/tests/qt-start-desk-test.php # 0.46.36: the desk: the check-in tick, the QT start card, To do's Start QT today, a group's Edit, the dosing warning
 php  includes/sections/clean-room/tests/qt-start-phone-test.php # 0.46.36: the phone: Arrival with Start QT late, act qtstart, one Undo, what a group tells the page
@@ -543,6 +544,14 @@ system temp directory (`FH_TEST_TMP` overrides).
   the day, the mismatch and Finish, the lock), schema 1.9 (the column,
   the gate, the fence only on an older site, the replay writing the
   column only once it is there), `Tie::typed_note()`.
+- **qt-start-fence-test.php** (0.46.36) — the 1.9 step's fence, run
+  against a stand-in `$wpdb`: the first step writes its answer, 0 too;
+  a second run after a swap back to 0.46.35 and forward changes nothing
+  (the bug it guards: the fence moved to the last real QT start and every
+  group counted from Received again); a note typed by hand before the
+  first install stays fenced; a new site and a site whose groups already
+  have a `qt_start_date` record 0; a failed query writes nothing; every
+  reader takes 0 as no fence.
 - **qt-start-readers-test.php** (0.46.36) — To do with a day-9 group and a
   waiting order in Spa 500 (the waiting line, Feed only, no "day 0", the
   counts), the QT start day (the day-1 steps "for the day 1 group", "QT

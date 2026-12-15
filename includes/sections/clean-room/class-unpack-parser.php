@@ -4,7 +4,7 @@
  * phone reads back (PURE: no WordPress, no store). The sentence is matched
  * only against the waiting order's own lines: their names, the scientific
  * names, what the supplier wrote (label_name, "[as written: …]"), the
- * supplier's code ("[code NS-221]", said or typed after "code") and the
+ * supplier's code ("[code ZX-221]", said or typed after "code") and the
  * learned aliases. Every part but the fish may be left out.
  *
  *   "check in a 6 inch blonde naso into tank 511"   → the line, 1 fish, 6 in, Tank 511
@@ -17,7 +17,7 @@
  *   "three yellow tangs two and a half inch two in 511 and one in 512"
  *   "two powder blues both dead" / "all dead"       → 2, 2 dead, no tank needed
  *   "a medium yellow tang"                          → the size Medium, only when the list has it
- *   "code NS-221 two 513"                           → the line whose code is NS-221
+ *   "code ZX-221 two 513"                           → the line whose code is ZX-221
  *   "the yellow tangs did not come" / "no yellow tangs" → did not come, for that line
  *   "a naso and two anthias"                        → one bag at a time
  *
@@ -189,7 +189,7 @@ class Unpack_Parser {
 			$out['intent'] = 'not_came';
 		}
 
-		// 2. A supplier's code: "code NS-221", "code ns 221".
+		// 2. A supplier's code: "code ZX-221", "code zx 221".
 		$codes = array();
 		foreach ( $lines as $line ) {
 			$code = Unpack::code_of( (string) ( $line['notes'] ?? '' ) );

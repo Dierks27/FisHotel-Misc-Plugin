@@ -118,8 +118,11 @@ class Store {
 
 	/**
 	 * Option: the id of the last "qt_start:" note typed BEFORE 0.46.36 (by
-	 * hand, as a plain note). Written once by the 1.9 upgrade, only when such
-	 * a note exists; the replay reads notes up to it as plain notes.
+	 * hand, as a plain note); 0 = none. Decided once per site, ever: the
+	 * first 1.9 step writes it, also when the answer is 0, and no later run
+	 * of the step changes it (a site swapped back to an older version and
+	 * forward again runs the step again — by then the notes are real QT
+	 * starts). The replay reads notes up to it as plain notes; 0 = no fence.
 	 *
 	 * @var string
 	 */
@@ -326,9 +329,7 @@ class Store {
 			self::make_nullable();
 		}
 		if ( self::tables_exist() && self::schema_ready( self::present_columns(), self::present_enums() ) && ! self::missing_nullable( self::present_nullable() ) ) {
-			if ( self::needs_qt_start_fence( $installed ) ) {
-				self::write_qt_start_fence();
-			}
+			self::settle_qt_start_fence( $installed );
 			update_option( self::DB_VERSION_OPTION, self::DB_VERSION, true );
 			self::seed_if_empty();
 			self::backfill_system_gallons();
@@ -351,20 +352,54 @@ class Store {
 	}
 
 	/**
-	 * The 1.9 fence, once: the id of the last note that starts "qt_start:"
-	 * (expected: none). Only when one exists is the option written; the
-	 * replay then reads every such note up to it as a plain note.
+	 * What the 1.9 step does with the fence (pure). The answer is taken once
+	 * per site, ever:
+	 * - 'keep': the option exists — a decision taken before; never changed.
+	 * - 'none': record 0 (no fence). A new site, a site already at 1.9, or a
+	 *   site whose groups already carry a QT start of their own (the column
+	 *   only 1.9 code fills): its "qt_start:" notes are real QT starts.
+	 * - 'look': the first 1.9 step of a site that had an older Systems: the
+	 *   id of the last "qt_start:" note, 0 when there is none.
+	 *
+	 * @param mixed $installed     The version stored before this step (false = none).
+	 * @param bool  $exists        Whether the option exists.
+	 * @param int   $cached_starts Groups whose qt_start_date is set.
+	 * @return string 'keep' | 'none' | 'look'
 	 */
-	private static function write_qt_start_fence() {
+	public static function qt_start_fence_step( $installed, $exists, $cached_starts ) {
+		if ( $exists ) {
+			return 'keep';
+		}
+		if ( ! self::needs_qt_start_fence( $installed ) || (int) $cached_starts > 0 ) {
+			return 'none';
+		}
+		return 'look';
+	}
+
+	/**
+	 * The 1.9 fence, decided once (qt_start_fence_step()). The answer is
+	 * always written — 0 when no hand-typed note exists — with add_option(),
+	 * which never replaces a value that is there. A query that fails writes
+	 * nothing, so the next run of the step decides.
+	 *
+	 * @param mixed $installed The version stored before this step (false = none).
+	 */
+	public static function settle_qt_start_fence( $installed ) {
+		if ( null !== get_option( self::QT_START_FENCE_OPTION, null ) ) {
+			return;
+		}
 		global $wpdb;
 		try {
-			$max = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT MAX(id) FROM ' . self::table( 'stay_events' ) . " WHERE type = 'note' AND note LIKE %s", $wpdb->esc_like( Replay::NOTE_QT_START ) . '%' ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+			$cached = self::needs_qt_start_fence( $installed ) ? (int) $wpdb->get_var( 'SELECT COUNT(*) FROM ' . self::table( 'stays' ) . ' WHERE qt_start_date IS NOT NULL' ) : 0; // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+			$step   = self::qt_start_fence_step( $installed, false, $cached );
+			$max    = 'look' === $step ? (int) $wpdb->get_var( $wpdb->prepare( 'SELECT MAX(id) FROM ' . self::table( 'stay_events' ) . " WHERE type = 'note' AND note LIKE %s", $wpdb->esc_like( Replay::NOTE_QT_START ) . '%' ) ) : 0; // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
 		} catch ( \Throwable $e ) {
-			$max = 0;
+			return;
 		}
-		if ( $max > 0 ) {
-			update_option( self::QT_START_FENCE_OPTION, $max, true );
+		if ( isset( $wpdb->last_error ) && '' !== (string) $wpdb->last_error ) {
+			return; // A query failed: decide on the next run, never on a guess.
 		}
+		add_option( self::QT_START_FENCE_OPTION, max( 0, $max ), '', true );
 	}
 
 	/**

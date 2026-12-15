@@ -469,7 +469,7 @@ class Unpack {
 
 	/**
 	 * A code as it is compared: lower case, letters and digits only, no
-	 * leading zeros ("NS-221" = "ns221").
+	 * leading zeros ("ZX-221" = "zx221").
 	 *
 	 * @param string $code Code.
 	 * @return string

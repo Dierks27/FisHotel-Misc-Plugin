@@ -654,6 +654,26 @@
 	}
 
 	/**
+	 * What the fish order page shows after a Save (pure). A Save that gave
+	 * the order's supplier to its groups (reply.lasting) keeps its whole
+	 * message as a notice under the tabs, until the page is left or saved
+	 * again; beside Save it then says only "Fish order saved.". Any other
+	 * Save says its message beside Save, as before.
+	 *
+	 * @param {Object} reply  The save's reply data (message, saved, lasting).
+	 * @param {string} fallback Words when the reply has none.
+	 * @return {{status: string, lasting: string}}
+	 */
+	function saveReply(reply, fallback) {
+		var d = reply || {};
+		var message = String(d.message || fallback || '');
+		if (d.lasting && message) {
+			return { status: String(d.saved || fallback || ''), lasting: message };
+		}
+		return { status: message, lasting: '' };
+	}
+
+	/**
 	 * The order form's fields with its line rows packed into ONE field,
 	 * lines_json. An order of 150 fish is some 2,500 form fields — more
 	 * than PHP reads by default (max_input_vars) — and a save that lost
@@ -1390,6 +1410,7 @@
 		noProductPost: noProductPost,
 		emptyText: emptyText,
 		packLines: packLines,
+		saveReply: saveReply,
 		wellFormed: wellFormed,
 		renumber: renumber,
 		bulkReadyFields: bulkReadyFields,
@@ -2533,6 +2554,7 @@
 				data.push({ name: 'op', value: 'save' });
 				var $btn = $order.find('.fh-cr-order-save').prop('disabled', true);
 				$orderStatus.removeClass('is-error is-ok').text('…');
+				$('.fh-cr-flash--save').remove(); // A new Save: the last one's notice goes.
 				$.post(ajaxUrl(), $.param(packLines(data)))
 					.done(function (res) {
 						if (!res || !res.success) {
@@ -2565,7 +2587,14 @@
 							// Received counts typed and saved: the check-in is offered without a reload.
 							$order.find('.fh-cr-checkin').prop('disabled', !d.can_checkin);
 						}
-						$orderStatus.addClass('is-ok').text(d.message || (i18n.saved || 'Saved.'));
+						var said = saveReply(d, i18n.saved || 'Saved.');
+						$orderStatus.addClass('is-ok').text(said.status);
+						if (said.lasting) {
+							// Shown like the page's other lasting notices (the flash under the tabs); it stays.
+							$('<div class="fishotel-misc-notice fh-cr-flash fh-cr-flash--save fishotel-misc-notice--success" role="status"></div>')
+								.text(said.lasting)
+								.insertAfter($('.fh-cr-wrap .fh-cr-tabs').first());
+						}
 						if (done) {
 							done(d);
 						} else if (d.reload) {

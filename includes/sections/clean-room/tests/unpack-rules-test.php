@@ -98,4 +98,12 @@ $r2 = Orders::check_in( $store2, $store2->order( $oid2 ), $today, $settings, arr
 $e2 = $store2->events( $r2['created'][0]['stay_id'] );
 check( 'without the options: the arrival has no note, the order is received, doa_event_id is there', '' === $e2[0]['note'] && 'received' === $store2->order( $oid2 )['status'] && ! empty( $r2['created'][0]['doa_event_id'] ) && array( 'line_id', 'stay_id', 'species', 'qty', 'doa', 'tank', 'tank_id', 'event_id', 'splits', 'doa_event_id' ) === array_keys( $r2['created'][0] ) );
 
+echo "The bag sheet's first tank when no Spa tank is empty (what the README says)\n";
+$spa_full = array( array( 'id' => 1, 'number' => 511, 'building_id' => 5 ), array( 'id' => 2, 'number' => 512, 'building_id' => 5 ), array( 'id' => 3, 'number' => 611, 'building_id' => 6 ) );
+check( 'every Spa tank holds fish: the lowest of the order\'s building (Tank 611 for building 600), even though it is full', 611 === Orders::pick_tank( $spa_full, array( 1, 2, 3 ), 6, null )['number'] );
+check( '…and with no building on the order: the lowest Spa tank of all (Tank 511)', 511 === Orders::pick_tank( $spa_full, array( 1, 2, 3 ), null, null )['number'] );
+check( 'an empty tank wins over a full one (the building first, then any)', 512 === Orders::pick_tank( $spa_full, array( 1, 3 ), 6, null )['number'] && 611 === Orders::pick_tank( $spa_full, array( 1 ), 6, null )['number'] );
+$readme = (string) file_get_contents( dirname( __DIR__ ) . '/README.md' );
+check( 'the README says what happens when no Spa tank is empty', false !== strpos( $readme, 'When no Spa tank is empty it' ) && false !== strpos( $readme, 'even when that tank already holds' ) );
+
 fh_finish();

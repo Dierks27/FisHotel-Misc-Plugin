@@ -465,7 +465,21 @@
 		return f;
 	}
 
+	/**
+	 * Whether the list offers "Say a bag" / "Type a bag" (pure): only while
+	 * bags can go in and a line is still waiting — nothing left to unpack,
+	 * nothing to say.
+	 *
+	 * @param {boolean} canBag Bags can go in (the order open, the day right).
+	 * @param {Object}  counts The list's counts (waiting = lines still to unpack).
+	 * @return {boolean}
+	 */
+	function offerSayBag(canBag, counts) {
+		return !!canBag && !!(counts && counts.waiting > 0);
+	}
+
 	var api = {
+		offerSayBag: offerSayBag,
 		sizeRange: sizeRange,
 		sizeFor: sizeFor,
 		bagKey: bagKey,
@@ -703,7 +717,7 @@
 				app.appendChild(el('p', { class: 'fh-fd-warn fh-fd-unpack-refusal', text: o.refusal }));
 			}
 			var canBag = !o.closed && (o.dayOk || o.nothingIn);
-			if (canBag) {
+			if (offerSayBag(canBag, c)) {
 				app.appendChild(el('button', { type: 'button', class: 'fh-fd-say-bag', on: { click: startVoice } }, [voiceApi() ? '🎤  ' + t('sayBag', 'Say a bag') : '⌨  ' + t('typeBag', 'Type a bag')]));
 				app.appendChild(el('p', { class: 'fh-fd-muted fh-fd-say-like', text: t('sayLike', 'Say it like: "Check in a 6 inch Blonde naso into Tank 511"') }));
 			}

@@ -149,5 +149,9 @@ check( 'no connection: the bag stays on the screen (no view change on a failed w
 check( 'the tank screen: a phrase with inches waits for a tap (no_auto); "Unpack order … instead" while an order waits', /if \(ready && seconds > 0 && !p\.no_auto\)/.test( desk ) && /unpackOrder/.test( desk ) );
 check( 'the picker rows and the Arrival band', /function unpackRows\(\)/.test( desk ) && /unpackBand/.test( desk ) );
 
+console.log( 'Say a bag only while something is left to unpack' );
+check( 'offerSayBag(): shown while a line waits, hidden when nothing is left or bags cannot go in', 'function' === typeof u.offerSayBag && true === u.offerSayBag( true, { waiting: 2 } ) && false === u.offerSayBag( true, { waiting: 0 } ) && false === u.offerSayBag( false, { waiting: 3 } ) && false === u.offerSayBag( true, null ) );
+check( 'the list draws the Say a bag / Type a bag button and its hint through offerSayBag()', /if \(offerSayBag\(canBag, c\)\) \{\s*app\.appendChild\(el\('button', \{ type: 'button', class: 'fh-fd-say-bag'[^\n]*\n\s*app\.appendChild\(el\('p', \{ class: 'fh-fd-muted fh-fd-say-like'/.test( src ) );
+
 console.log( '\n' + ( failures ? failures + ' of ' + checks + ' checks FAILED' : 'All ' + checks + ' checks passed' ) );
 process.exit( failures ? 1 : 0 );

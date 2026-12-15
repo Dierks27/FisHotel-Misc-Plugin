@@ -1959,8 +1959,16 @@ class Admin_Workbook {
 			$tokens[] = isset( $kept[ (int) $line['id'] ] ) ? $seen[ (int) $line['id'] ] : Identify::seen( $line );
 		}
 
+		$reload = $followed > 0 || $labeled > 0 || count( $kept ) > 0;
+		if ( $suppliered > 0 && $reload ) {
+			// The page reloads after this Save: the sentence about the supplier waits for it (the flash).
+			self::flash( $message, true );
+		}
+
 		return array(
 			'message'  => $message,
+			'saved'    => __( 'Fish order saved.', 'fishotel-misc-plugin' ),
+			'lasting'  => $suppliered > 0 && ! $reload, // The page keeps the message as a notice until it is left or saved again.
 			'order_id' => (int) $saved_id,
 			'is_new'   => 0 === (int) $id,
 			'redirect' => 0 === (int) $id ? self::order_url( $saved_id ) : '',
@@ -1975,7 +1983,7 @@ class Admin_Workbook {
 			'warnings'    => $warnings,
 			'followed'    => $followed,
 			'kept'        => count( $kept ),
-			'reload'      => $followed > 0 || $labeled > 0 || count( $kept ) > 0,
+			'reload'      => $reload,
 		);
 	}
 

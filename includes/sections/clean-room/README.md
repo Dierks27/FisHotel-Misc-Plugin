@@ -695,12 +695,21 @@ holds one line); *Still to unpack* (a line in but short stays there, grey),
 *In* (folded), *Did not come* (folded, each with **It came after all**),
 a *Find a fish…* box (name, scientific name, the supplier's wording, the
 code), **Not on this order…** and **Done — the rest did not come** (one
-confirm listing them).
+confirm listing them). **Say a bag** (**Type a bag** where the browser
+cannot listen) and its "Say it like" line show only while a line is
+still to unpack (`offerSayBag()`): with nothing left the header says
+"nothing left to unpack" and the button is gone.
 
 **A bag by touch**: how many in the bag; the size in inches (chips 1 – 8,
 +½, Not measured; the standard sizes a tap below for a size by eye); dead
 on arrival; the tank — the line's group's tank, else its Split plan's
-first tank or typed tank, else an empty Spa tank — and **+ Another tank**
+first tank or typed tank, else an empty Spa tank (the first empty one of
+the order's building, else of any building; a tank offered for an
+earlier line of the list counts as taken). When no Spa tank is empty it
+offers the lowest-numbered Spa tank of the order's building, else the
+lowest-numbered Spa tank of all, even when that tank already holds
+groups (`Unpack_Bag::suggested_tanks()` → `Orders::pick_tank()`, the
+desk check-in's rule): check the tank on the sheet before Yes — and **+ Another tank**
 (at most 6: one Undo takes 20 events; until its tank is picked the
 read-back says "Pick the tank for the other fish."); **Did not come**.
 The read-back card above Yes follows every tap. Every button, chip, fold,
@@ -729,7 +738,7 @@ aliases (`Unpack_Parser`):
 | `two in 511 and two in 521 yellow tang` | no total said: 2 + 2 alive |
 | `two powder blues both dead` · `all dead` · `one dead on arrival` | all dead — nothing goes in a tank |
 | `a medium yellow tang` | the size Medium — only when the list has it |
-| `code NS-221 two 513` | the line with that code |
+| `code ZX-221 two 513` | the line with that code |
 | `the powder blues did not come` · `no powder blues` | did not come (its own read-back and Yes) |
 | `three powder blues two in 611 one in 621` | 2 → 611, 1 → 621 (no "and" needed between tanks) |
 | `a six line wrasse into 512` | one fish of the line "Six Line …" — a number word that belongs to a line's name stays with the name |
@@ -5274,10 +5283,14 @@ deactivation. An upgrade from 1.3, 1.4, 1.5, 1.6, 1.7 or 1.8 keeps every row (1.
 only adds the orders' empty `forum_url` column, 1.9 the stays' empty
 `qt_start_date` column, by dbDelta, on the first page load of the new
 code — nothing is backfilled or replayed: NULL is what every existing
-group means; once, on a site that had an older version, the id of the
-last note that starts `qt_start:` is looked for and, only when one
-exists, kept in `fishotel_cleanroom_qt_start_fence` so such hand-typed
-notes stay plain notes; until the column is there every QT start write
+group means; the fence over hand-typed notes is decided once per site,
+ever: the first 1.9 step writes `fishotel_cleanroom_qt_start_fence` —
+on a site that had an older version, the id of the last note that
+starts `qt_start:` (such hand-typed notes stay plain notes), else 0 =
+no fence (a new site; a site whose groups already have a
+`qt_start_date`) — and no later run of the step changes it, so a site
+swapped back to 0.46.35 (which stores 1.8 again) and forward keeps
+every real QT start (`Store::settle_qt_start_fence()`); until the column is there every QT start write
 answers "Systems is still updating. Try again in a minute." and writes
 nothing; run twice it does nothing); when the
 gate opens, the Temporary building and its six slots are added once
