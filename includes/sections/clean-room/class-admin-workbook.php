@@ -1365,6 +1365,11 @@ class Admin_Workbook {
 		$day  = static function ( $key ) use ( $raw ) {
 			return isset( $raw[ $key ] ) && is_scalar( $raw[ $key ] ) ? Dates::field( sanitize_text_field( (string) $raw[ $key ] ) ) : '';
 		};
+		foreach ( array( 'date', 'arrived' ) as $key ) {
+			if ( isset( $raw[ $key ] ) && ! is_scalar( $raw[ $key ] ) ) {
+				return array( 'error' => __( 'Pick a date.', 'fishotel-misc-plugin' ) ); // Never read as "Same as Received".
+			}
+		}
 		if ( 'qt_received' === $op ) {
 			$out = Qt_Start::received_earlier( $store, $order, $day( 'arrived' ), $base, $today, $settings );
 		} elseif ( 'qt_finish' === $op ) {

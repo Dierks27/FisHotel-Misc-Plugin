@@ -5848,6 +5848,22 @@ class Store {
 	}
 
 	/**
+	 * Text trimmed to at most $max letters, never cut inside a letter
+	 * (a byte cut would leave text the database refuses).
+	 *
+	 * @param string $text Text.
+	 * @param int    $max  Letters.
+	 * @return string
+	 */
+	public static function cut_text( $text, $max ) {
+		$text = trim( (string) $text );
+		if ( 1 === preg_match( '//u', $text ) && preg_match( '/^.{0,' . (int) $max . '}/us', $text, $m ) ) {
+			return trim( $m[0] );
+		}
+		return (string) substr( $text, 0, (int) $max );
+	}
+
+	/**
 	 * Unpack on the phone (0.46.36): a fish that came and was not ordered —
 	 * one new line at the end of the order (one INSERT, never through
 	 * save_order_lines(), which would rewrite the others): ordered 0,
@@ -5873,7 +5889,7 @@ class Store {
 				array(
 					'order_id'    => (int) $order_id,
 					'species_id'  => ! empty( $fields['species_id'] ) ? (int) $fields['species_id'] : null,
-					'species'     => substr( trim( (string) $fields['species'] ), 0, 120 ),
+					'species'     => self::cut_text( (string) $fields['species'], 120 ),
 					'sci_name'    => substr( trim( (string) ( $fields['sci_name'] ?? '' ) ), 0, 120 ),
 					'needs_id'    => ! empty( $fields['needs_id'] ) ? 1 : 0,
 					'size_slug'   => $slug,
@@ -5983,24 +5999,24 @@ class Store {
 	 *
 	 * @param int    $order_id Order id.
 	 * @param string $key      The bag's key.
-	 * @return bool
+	 * @return int The line whose group holds it (0 = not seen).
 	 */
 	public function bag_key_seen( $order_id, $key ) {
 		$key = (string) $key;
 		if ( ! self::tables_exist() || (int) $order_id <= 0 || ! Unpack::key_ok( $key ) ) {
-			return false;
+			return 0;
 		}
 
 		global $wpdb;
 
 		$note = Unpack::BAG_NOTE . $key;
 		try {
-			$found = $wpdb->get_var( $wpdb->prepare( 'SELECT e.id FROM ' . self::table( 'stay_events' ) . ' e INNER JOIN ' . self::table( 'stays' ) . ' s ON s.id = e.stay_id INNER JOIN ' . self::table( 'order_lines' ) . " l ON l.id = s.order_line_id WHERE l.order_id = %d AND e.type = 'arrival' AND ( e.note = %s OR e.note LIKE %s ) LIMIT 1", (int) $order_id, $note, $wpdb->esc_like( $note . ' ' ) . '%' ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+			$found = $wpdb->get_var( $wpdb->prepare( 'SELECT l.id FROM ' . self::table( 'stay_events' ) . ' e INNER JOIN ' . self::table( 'stays' ) . ' s ON s.id = e.stay_id INNER JOIN ' . self::table( 'order_lines' ) . " l ON l.id = s.order_line_id WHERE l.order_id = %d AND e.type = 'arrival' AND ( e.note = %s OR e.note LIKE %s ) LIMIT 1", (int) $order_id, $note, $wpdb->esc_like( $note . ' ' ) . '%' ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
 		} catch ( \Throwable $e ) {
-			return false;
+			return 0;
 		}
 
-		return null !== $found && false !== $found;
+		return null !== $found && false !== $found ? (int) $found : 0;
 	}
 
 	/**

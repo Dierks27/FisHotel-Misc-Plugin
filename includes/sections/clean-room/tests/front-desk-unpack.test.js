@@ -96,6 +96,14 @@ rb = u.bagReadback( { species: 'Flame Angel', qty: 1, dead: 0, parts: [ { tank: 
 check( 'a fish not on the order: "Flame Angel (not on the order)", "Added as a fish that was not ordered …"', 'Flame Angel (not on the order)' === rb.head && rb.lines.some( function ( l ) { return /Added as a fish that was not ordered/.test( l.text ); } ) );
 rb = u.bagReadback( { qty: 1, dead: 0, parts: [ { tank: 511, qty: 1 } ] }, line7, Object.assign( {}, ctx, { order: { ref: '2026-14', nothingIn: true, received: '', maxTanks: 6 } } ) );
 check( 'no Received date yet: "it becomes today, 12-15-26"', rb.lines.some( function ( l ) { return 'This order has no Received date yet — it becomes today, 12-15-26.' === l.text; } ) );
+var edge = { slug: '2-3', label: '2-3"', options: [ { slug: '2-3', label: '2-3"' }, { slug: '3-4', label: '3-4"' } ], ask: false };
+var sized = Object.assign( {}, line7, { size: '3-4"', sizeSlug: '3-4', groupId: 0, state: 'waiting' } );
+check( 'decision 4 beside the order: 3 in on a line the desk sized 3-4" keeps 3-4"', '3-4' === u.keepLineSize( edge, sized ).slug && true === u.keepLineSize( edge, sized ).byLine );
+check( '…a line sized otherwise, or not sized: the smaller, as before', '2-3' === u.keepLineSize( edge, Object.assign( {}, sized, { sizeSlug: '5-6' } ) ).slug && '2-3' === u.keepLineSize( edge, Object.assign( {}, sized, { sizeSlug: '' } ) ).slug && '2-3' === u.keepLineSize( edge, null ).slug );
+rb = u.bagReadback( u.bagDraft( { qty: 1, inches: 3, size: edge, parts: [ { tank: 511, qty: 1 } ] }, sized ), sized, ctx );
+check( '…read back: "the size the order says", and no "the order said" note', rb.lines.some( function ( l ) { return '3 inches is on the line between 2-3" and 3-4": the size the order says. The other is a tap away.' === l.text; } ) && ! rb.lines.some( function ( l ) { return /the order said/.test( l.text ); } ) && '1 fish · 3 in → size 3-4"' === rb.lines[ 0 ].text, rb.lines );
+rb = u.bagReadback( { qty: 4, dead: 0, parts: [ { tank: 511, qty: 3 }, { tank: 0, qty: 1 } ] }, line7, ctx );
+check( '"+ Another tank" just pressed: "Pick the tank for the other fish." — no "the bag held 3" to tap', 'Pick the tank for the other fish.' === rb.error && null === rb.fix, rb );
 var DOSED = 'Spa 600 is on day 9 of 14 Day CM for 1 other group. These fish are in that water from today; a later QT start only moves their own schedule.';
 var dctx = Object.assign( {}, ctx, { order: Object.assign( {}, ctx.order, { dosing: { 611: DOSED, 621: DOSED } } ), tanks: ctx.tanks.concat( [ { number: 611, empty: true, count: 0 }, { number: 621, empty: true, count: 0 } ] ) } );
 rb = u.bagReadback( { qty: 2, dead: 0, parts: [ { tank: 611, qty: 1 }, { tank: 621, qty: 1 } ] }, line7, Object.assign( {}, dctx, { qtLate: true } ) );

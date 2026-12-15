@@ -154,7 +154,7 @@ class Qt_Start {
 			'qtPick'          => __( 'Pick the day QT starts, or untick Start QT late.', 'fishotel-misc-plugin' ),
 			/* translators: %s: date */
 			'qtSetConfirm'    => __( 'Set the QT start of this order\'s groups to %s? Their schedule counts from that day; Received stays as it is. Ready to ship days already set do not move.', 'fishotel-misc-plugin' ),
-			'qtSameConfirm'   => __( 'Take the QT start of this order\'s groups back to their Received day?', 'fishotel-misc-plugin' ),
+			'qtSameConfirm'   => __( 'Take the QT start of this order\'s groups back to their Received day? Their schedule then counts from the Received day — every step moves to it. (To take back "Received day was earlier?", undo its entries on the History tab instead: this would not.)', 'fishotel-misc-plugin' ),
 			/* translators: 1: date, 2: date */
 			'qtEarlierConfirm' => __( 'Set the Received day of this order and its groups to %1$s? %2$s stays the day QT started.', 'fishotel-misc-plugin' ),
 		);
@@ -201,6 +201,32 @@ class Qt_Start {
 	 */
 	public static function dosing_for_tank( $store, array $tank, array $exclude, $today, array $settings ) {
 		return self::building_dosing( $store, (int) ( $tank['building_id'] ?? 0 ), $exclude, $today, $settings, Settings::protocols() );
+	}
+
+	/**
+	 * The QT start notes a later QT start note of the same group replaced
+	 * (its Undo included): their Undo would only write again a day that
+	 * was already taken back or changed, so History offers the Undo of a
+	 * group's latest QT start note only (pure).
+	 *
+	 * @param array[] $events Events (stay_id, id, type, note), any order.
+	 * @return int[]
+	 */
+	public static function superseded_ids( array $events ) {
+		$latest = array();
+		foreach ( $events as $event ) {
+			if ( 'note' === (string) ( $event['type'] ?? '' ) && 0 === strpos( (string) ( $event['note'] ?? '' ), Replay::NOTE_QT_START ) ) {
+				$stay = (int) ( $event['stay_id'] ?? 0 );
+				$latest[ $stay ] = max( $latest[ $stay ] ?? 0, (int) ( $event['id'] ?? 0 ) );
+			}
+		}
+		$out = array();
+		foreach ( $events as $event ) {
+			if ( 'note' === (string) ( $event['type'] ?? '' ) && 0 === strpos( (string) ( $event['note'] ?? '' ), Replay::NOTE_QT_START ) && (int) ( $event['id'] ?? 0 ) < $latest[ (int) ( $event['stay_id'] ?? 0 ) ] ) {
+				$out[] = (int) $event['id'];
+			}
+		}
+		return $out;
 	}
 
 	/**

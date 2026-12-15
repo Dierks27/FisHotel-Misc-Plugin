@@ -200,6 +200,24 @@
 	}
 
 	/**
+	 * Decision 4 beside the order: inches exactly on the line between two
+	 * sizes take the size typed on the order's line when it is one of the
+	 * two (the first bag; a later bag goes in at the line's size anyway),
+	 * else the smaller one (sizeFor()). The other is still a tap away.
+	 *
+	 * @param {Object|null} size sizeFor() / the server's size.
+	 * @param {Object|null} line The screen's line (sizeSlug).
+	 * @return {Object|null}
+	 */
+	function keepLineSize(size, line) {
+		if (!size || size.ask || !line || line.groupId || !line.sizeSlug || (size.options || []).length < 2 || size.slug === line.sizeSlug) {
+			return size;
+		}
+		var mine = (size.options || []).filter(function (o) { return o.slug === line.sizeSlug; })[0];
+		return mine ? { inches: size.inches, slug: mine.slug, label: mine.label, options: size.options, ask: false, byLine: true } : size;
+	}
+
+	/**
 	 * The tap that teaches the words heard to one line (only on that tap):
 	 * 'Remember "blond nose" for Blonde Naso Tang'.
 	 *
@@ -260,14 +278,14 @@
 				auto = !line.tank;
 			}
 		}
-		var size = read.size || null;
+		var size = keepLineSize(read.size || null, line);
 		return {
 			lineId: line ? line.id : 0,
 			species: line ? '' : String(read.not_on_order || ''),
 			qty: qty,
 			dead: Math.min(dead, qty),
 			inches: read.inches === null || typeof read.inches === 'undefined' ? null : Number(read.inches),
-			size: size ? { slug: String(size.slug || ''), label: String(size.label || ''), options: size.options || [], ask: !!size.ask } : null,
+			size: size ? { slug: String(size.slug || ''), label: String(size.label || ''), options: size.options || [], ask: !!size.ask, byLine: !!size.byLine } : null,
 			parts: parts,
 			tankAuto: auto,
 			unknownTanks: read.unknown_tanks || [],
@@ -314,7 +332,7 @@
 		} else if (d.size && (d.size.options || []).length > 1 && d.size.label) {
 			var both = d.size.options.slice().sort(function (a, b) { return ((sizeRange(a.label) || [0])[0]) - ((sizeRange(b.label) || [0])[0]); });
 			var smaller = both[0].slug === d.size.slug;
-			add(inchText(d.inches) + ' inches is on the line between ' + both.map(function (o) { return o.label; }).join(' and ') + ': ' + (smaller ? 'the smaller. The other is a tap away.' : 'you picked ' + d.size.label + '.'), true);
+			add(inchText(d.inches) + ' inches is on the line between ' + both.map(function (o) { return o.label; }).join(' and ') + ': ' + (d.size.byLine ? 'the size the order says. The other is a tap away.' : (smaller ? 'the smaller. The other is a tap away.' : 'you picked ' + d.size.label + '.')), true);
 		}
 		if (line && line.groupId && line.state === 'in' && d.size && d.size.slug && line.sizeSlug && d.size.slug !== line.sizeSlug) {
 			// Decision 6: a later bag goes in at the line's size; its inches go in its history.
@@ -373,6 +391,10 @@
 		}
 		if (!out.error && parts.length > (order.maxTanks || 6)) {
 			out.error = 'A bag goes into at most ' + (order.maxTanks || 6) + ' tanks. Use Split on the order page for more.';
+		}
+		var blank = (d.parts || []).filter(function (p) { return p && !p.tank; }).length;
+		if (!out.error && alive > 0 && parts.length && blank) {
+			out.error = 'Pick the tank for the other ' + (alive - placed === 1 ? 'fish' : (alive - placed) + ' fish') + '.'; // "+ Another tank" just pressed: no count to fix yet.
 		}
 		if (!out.error && alive > 0 && parts.length && placed !== alive) {
 			out.error = dead + ' dead and ' + placed + ' in tanks makes ' + (dead + placed) + ' — the bag held ' + qty + '. Fix the numbers.';
@@ -451,6 +473,7 @@
 		listGroups: listGroups,
 		speechText: speechText,
 		rememberText: rememberText,
+		keepLineSize: keepLineSize,
 		bagDraft: bagDraft,
 		bagReadback: bagReadback,
 		bagFields: bagFields
@@ -891,9 +914,9 @@
 				edit.appendChild(stepper(t('howManyBag', 'How many in the bag'), d.qty, 1, 999, function (v) { d.qty = v; d.dead = Math.min(d.dead, v); balance(d); kit.render(); }));
 				var inchChips = [1, 2, 3, 4, 5, 6, 7, 8].map(function (n) {
 					var on = d.inches !== null && Math.floor(d.inches) === n;
-					return el('button', { type: 'button', class: 'fh-fd-chip' + (on ? ' is-on' : ''), text: String(n), on: { click: function () { d.inches = n; d.size = sizeFor(n, sizes); kit.render(); } } });
+					return el('button', { type: 'button', class: 'fh-fd-chip' + (on ? ' is-on' : ''), text: String(n), on: { click: function () { d.inches = n; d.size = keepLineSize(sizeFor(n, sizes), line); kit.render(); } } });
 				});
-				inchChips.push(el('button', { type: 'button', class: 'fh-fd-chip', text: '+½', disabled: d.inches === null, on: { click: function () { d.inches = Math.floor(d.inches) + 0.5; d.size = sizeFor(d.inches, sizes); kit.render(); } } }));
+				inchChips.push(el('button', { type: 'button', class: 'fh-fd-chip', text: '+½', disabled: d.inches === null, on: { click: function () { d.inches = Math.floor(d.inches) + 0.5; d.size = keepLineSize(sizeFor(d.inches, sizes), line); kit.render(); } } }));
 				inchChips.push(el('button', { type: 'button', class: 'fh-fd-chip fh-fd-chip--ghost' + (d.inches === null ? ' is-on' : ''), text: t('notMeasured', 'Not measured'), on: { click: function () { d.inches = null; d.size = null; kit.render(); } } }));
 				edit.appendChild(el('div', { class: 'fh-fd-field' }, [
 					el('label', { class: 'fh-fd-label', text: t('sizeInches', 'Size (inches)') + (d.size && d.size.label ? ' → ' + d.size.label : '') }),

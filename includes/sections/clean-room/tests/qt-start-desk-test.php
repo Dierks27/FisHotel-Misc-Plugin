@@ -57,7 +57,26 @@ check( 'a day before Received: "QT cannot start before the fish were received (1
 $res4 = Admin_Workbook::checkin_request( $s2, $s2->order( $o2 ), array(), $today, $settings, 8 );
 check( 'without the tick: the check-in as always, no QT words', 2 === $res4['created'] && false === strpos( $res4['message'], 'QT' ) );
 
+echo "1b. History's Undo of a QT start entry: once\n";
+$gid   = (int) array_keys( $groups )[0];
+$stay  = $store->stay( $gid, $today, $settings );
+$note  = null;
+foreach ( $stay['events'] as $e ) {
+	if ( 'note' === $e['type'] && 0 === strpos( (string) $e['note'], 'qt_start:' ) ) {
+		$note = $e;
+	}
+}
+$first = Admin::stay_undo( $store, $stay, $note, array( 'actor_id' => 8, 'source' => 'manual' ), $today, $settings );
+check( 'the first Undo takes the QT start back to Received', ! empty( $first['ok'] ) && '2026-12-11' === $store->stay( $gid, $today, $settings )['qt_start_date'], json_encode( $first ) );
+$count  = count( $store->events( $gid ) );
+$second = Admin::stay_undo( $store, $store->stay( $gid, $today, $settings ), $note, array( 'actor_id' => 8, 'source' => 'manual' ), $today, $settings );
+check( 'the same entry again: refused, nothing written', '' !== $second['error'] && $count === count( $store->events( $gid ) ), json_encode( $second ) );
+$listed = array_map( static function ( $e ) use ( $gid ) { return array_merge( $e, array( 'stay_id' => $gid ) ); }, $store->events( $gid ) );
+check( 'History offers the Undo of the group\'s latest QT start entry only', in_array( (int) $note['id'], Qt_Start::superseded_ids( $listed ), true ) && 1 === count( Qt_Start::superseded_ids( $listed ) ) );
+
 echo "2. The QT start card\n";
+$arr = Admin_Workbook::qt_request( $store, $store->order( $oid ), 'qt_start', array( 'date' => array( '2026-12-15' ) ), $today, $settings, 8 );
+check( 'a date posted as a list is refused, never read as "Same as Received"', 'Pick a date.' === ( $arr['error'] ?? '' ), json_encode( $arr ) );
 $r = Admin_Workbook::qt_request( $s2, $s2->order( $o2 ), 'qt_start', array( 'date' => '2026-12-14' ), $today, $settings, 8 );
 check( 'Start QT late: flashed, the page reloads on it', ! empty( $r['flashed'] ) && 0 === strpos( $r['message'], 'QT start set to 12-14-26 for 2 groups.' ), $r );
 $r = Admin_Workbook::qt_request( $s2, $s2->order( $o2 ), 'qt_start', array( 'date' => '2026-12-14' ), $today, $settings, 8 );
@@ -87,6 +106,11 @@ check( '"QT started today for 2 groups (5 fish). Received stays 12-11-26."', '' 
 $out = Admin::qt_today( $s4, implode( ',', $ids ), 8, $today, $settings );
 check( 'pressed twice: nothing changed', 'Nothing changed: these groups already start QT today.' === $out['message'] && array() === $out['event_ids'] );
 check( 'no ids: refused', '' !== Admin::qt_today( $s4, '', 8, $today, $settings )['error'] );
+list( $s4b, $o4b ) = qt_desk_order( '2026-12-11' );
+Admin_Workbook::checkin_request( $s4b, $s4b->order( $o4b ), array(), $today, $settings, 8 );
+$run = array_keys( Qt_Start::order_groups( $s4b, $s4b->order( $o4b ), $today, $settings ) );
+$out = Admin::qt_today( $s4b, implode( ',', $run ), 8, $today, $settings );
+check( 'ids of running groups (not waiting) posted by hand: refused, their schedule untouched', '' !== $out['error'] && array() === $out['event_ids'] && '2026-12-11' === $s4b->stay( $run[0], $today, $settings )['qt_start_date'], $out );
 
 echo "4. A group's own QT start on the Fish groups Edit\n";
 $stay = $s4->stay( $ids[0], $today, $settings );

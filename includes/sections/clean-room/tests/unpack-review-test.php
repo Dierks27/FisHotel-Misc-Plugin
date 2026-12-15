@@ -147,6 +147,43 @@ $s->save_order_lines( $o2, array( Orders::normalize_line( array( 'species' => 'T
 $other = (array) Unpack_Bag::screen( $s, $o2, $today, $settings )['order']['dosing'];
 check( 'another order\'s screen: the tanks of that building carry the sentence', isset( $other['611'], $other['621'] ) && 0 === strpos( $other['611'], 'Spa 600 is on day 1' ), json_encode( $other ) );
 
+echo "1d. Words\n";
+check( 'one line in: "1 line in", never "1 lines in"', false !== strpos( Unpack::done_text( array( 'ref' => '2026-1', 'received_date' => '2026-12-14' ), array( 'in' => 1, 'none' => 0, 'waiting' => 0, 'total' => 1 ), 2 ), 'is received: 1 line in, 0 did not come, 2 dead on arrival.' ) );
+list( $s, $o ) = ur_store( array( 'received_date' => null ) );
+$r = ur_bag( $s, $o, 1, array( 'qty' => 2, 'received' => $today, 'qt_start' => Replay::add_days( $today, 2 ), 'parts' => array( array( 'tank' => 511, 'qty' => 2 ) ) ) );
+check( 'the QT start sentence stands apart: "… 1 to go. QT starts …"', false !== strpos( (string) ( $r['message'] ?? '' ), '1 to go. QT starts' ), json_encode( $r ) );
+
+list( $s, $o ) = ur_store();
+ur_bag( $s, $o, 1, array( 'key' => 'kSameKey01', 'qty' => 1, 'parts' => array( array( 'tank' => 511, 'qty' => 1 ) ) ) );
+$again = ur_bag( $s, $o, 1, array( 'key' => 'kSameKey01', 'qty' => 1, 'parts' => array( array( 'tank' => 511, 'qty' => 1 ) ) ) );
+$other = ur_bag( $s, $o, 2, array( 'key' => 'kSameKey01', 'qty' => 1, 'parts' => array( array( 'tank' => 512, 'qty' => 1 ) ) ) );
+check( 'a key sent again for its own line: "Already saved"', true === ( $again['already'] ?? false ) );
+check( 'the same key for another line: said so, nothing written (never "Already saved")', false !== strpos( (string) ( $other['error'] ?? '' ), 'another line' ) && empty( $s->order( $o )['lines'][1]['stay_id'] ), json_encode( $other ) );
+
+echo "1e. \"May be these fish\" is never asked for an all-dead bag\n";
+list( $s, $o ) = ur_store();
+$hand = $s->create_stay( array( 'species' => 'Yellow Test Tang', 'checkin_date' => $today, 'tank_id' => (int) $s->tank_by_number( 513 )['id'], 'source' => 'manual' ) );
+$s->record_event( $hand, array( 'actor_id' => 5, 'source' => 'manual', 'type' => 'arrival', 'qty' => 2, 'to_tank_id' => (int) $s->tank_by_number( 513 )['id'] ), $today, $settings );
+$live = ur_bag( $s, $o, 2, array( 'qty' => 2, 'parts' => array( array( 'tank' => 512, 'qty' => 2 ) ) ) );
+check( 'live fish of a kind already standing in a tank by hand: asked first', 'looks' === ( $live['ask'] ?? '' ), json_encode( $live ) );
+$dead = ur_bag( $s, $o, 2, array( 'qty' => 2, 'dead' => 2 ) );
+check( 'the same bag all dead: not asked, written', '' === (string) ( $dead['error'] ?? '' ) && 2 === (int) $s->order( $o )['lines'][1]['qty_doa'], json_encode( $dead ) );
+$fd_src = (string) file_get_contents( dirname( __DIR__ ) . '/class-front-desk.php' );
+check( 'a question is answered with 200 (no failed request in the console), a refusal with 400', false !== strpos( $fd_src, "wp_send_json_error( \$error, ! empty( \$result['ask'] ) ? 200 : 400 );" ) );
+
+echo "1f. A fish name typed on the phone\n";
+$odd = "Test\u{202E}Blenny\u{200B} \"quoted\"\n2nd   line";
+check( 'direction and invisible marks out, a newline and runs of space are one space', 'TestBlenny "quoted" 2nd line' === Unpack::clean_name( $odd ), Unpack::clean_name( $odd ) );
+$long = Unpack::clean_name( 'a' . str_repeat( "\u{00E9}", 200 ) );
+check( 'at most 120 letters, never cut inside a letter', 120 === preg_match_all( '/./us', $long ) && 1 === preg_match( '//u', $long ) );
+check( 'not text: nothing', '' === Unpack::clean_name( array( 'x' ) ) && '' === Unpack::clean_name( "\xC3\x28" ) );
+list( $s, $o ) = ur_store();
+$r = ur_bag( $s, $o, 0, array( 'qty' => 1, 'species' => 'a' . str_repeat( "\u{00E9}", 80 ), 'different' => 1, 'parts' => array( array( 'tank' => 511, 'qty' => 1 ) ) ) );
+$added = $s->order( $o )['lines'];
+$added = end( $added );
+check( 'a long name with accents goes in whole (81 letters, valid text)', '' === (string) ( $r['error'] ?? '' ) && 81 === preg_match_all( '/./us', $added['species'] ) && 1 === preg_match( '//u', $added['species'] ), json_encode( $r ) );
+check( 'Store::cut_text() never splits a letter', 1 === preg_match( '//u', \FisHotel\Misc\Sections\Clean_Room\Store::cut_text( str_repeat( "\u{00E9}", 100 ), 120 ) ) );
+
 echo "2. The History tab's Undo of an earlier bag's arrival\n";
 list( $s, $o ) = ur_store();
 $b1  = ur_bag( $s, $o, 2, array( 'qty' => 4, 'parts' => array( array( 'tank' => 512, 'qty' => 2 ), array( 'tank' => 513, 'qty' => 2 ) ) ) );

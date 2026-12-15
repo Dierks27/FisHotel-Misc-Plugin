@@ -360,7 +360,11 @@ class Unpack_Bag {
 			return array( 'error' => __( 'That fish order no longer exists.', 'fishotel-misc-plugin' ) );
 		}
 		// 0. A retry of a bag that is in already.
-		if ( $store->bag_key_seen( $order_id, $bag['key'] ) ) {
+		$seen_line = (int) $store->bag_key_seen( $order_id, $bag['key'] );
+		if ( $seen_line > 0 && (int) $bag['line_id'] > 0 && $seen_line !== (int) $bag['line_id'] ) {
+			return array( 'error' => __( 'This bag\'s key belongs to another line\'s bag. Close the bag and open it again.', 'fishotel-misc-plugin' ) );
+		}
+		if ( $seen_line > 0 ) {
 			return array(
 				'message'   => __( 'Already saved — this bag is in.', 'fishotel-misc-plugin' ),
 				'event_ids' => array(),
@@ -554,7 +558,7 @@ class Unpack_Bag {
 		$line  = $after['lines'][ (int) $line['id'] ] ?? $line;
 
 		$in   = (int) ( $after['in'][ (int) $line['id'] ] ?? 0 );
-		$text = Unpack::bag_message( $no, (string) $line['species'], $written['parts'], min( $dead, $qty ), $in, max( $in, $group ? Unpack::expected( array_merge( $line, array( 'stay_id' => null, 'qty_received' => null ) ) ) : $before ), $after['counts']['waiting'] );
+		$text = Unpack::bag_message( $no, (string) $line['species'], $written['parts'], min( $dead, $qty ), $in, max( $in, $group ? Unpack::expected( array_merge( $line, array( 'stay_id' => null, 'qty_received' => null ) ) ) : $before ), $after['counts']['waiting'] ) . '.';
 		if ( $new_line ) {
 			/* translators: 1: fish, 2: order ref, 3: line number */
 			$text = sprintf( __( '%1$s added to %2$s as line %3$d (not ordered — type its cost on the order page if the supplier charged for it).', 'fishotel-misc-plugin' ), (string) $line['species'], (string) $order['ref'], $no ) . ' ' . $text;
@@ -860,8 +864,8 @@ class Unpack_Bag {
 	 * @return string '' when no group added by hand looks like them.
 	 */
 	private static function looks_text( $store, array $order, $line, array $bag, $today, array $settings ) {
-		if ( ! $line || ! method_exists( $store, 'hand_stays' ) ) {
-			return '';
+		if ( ! $line || ! method_exists( $store, 'hand_stays' ) || (int) $bag['qty'] <= (int) $bag['dead'] ) {
+			return ''; // An all-dead bag puts nothing in a tank: nothing to mistake for fish already here.
 		}
 		$probe          = $order;
 		$probe['lines'] = array( array_merge( $line, array( 'qty_received' => max( 1, (int) $bag['qty'] ) ) ) );

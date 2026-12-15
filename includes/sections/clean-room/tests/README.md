@@ -46,6 +46,7 @@ php  includes/sections/clean-room/tests/size-letters-test.php   # 0.46.35: a sup
 php  includes/sections/clean-room/tests/forum-link-test.php    # 0.46.35: a forum thread link on a fish order — the box, the column (schema 1.8), the list, the export, "Move this address…", staff only
 php  includes/sections/clean-room/tests/cost-money-test.php    # 0.46.35: the Cost box reads as money ($12.34), a stored price kept to its last digit, a typed one stored to the cent
 php  includes/sections/clean-room/tests/qt-start-test.php      # 0.46.36: Start QT late — the replay rule, the write checks, Undo, the fence
+php  includes/sections/clean-room/tests/qt-start-limits-test.php # 0.46.36: Start QT late — decision 2's limits in the scripts equal the server's
 php  includes/sections/clean-room/tests/qt-start-golden-test.php # 0.46.36: every reader reads a group without a QT start exactly as 0.46.35 (golden file written by 0.46.35)
 php  includes/sections/clean-room/tests/qt-start-store-test.php # 0.46.36: schema 1.9, the check-in with a QT start, splits, the order card's acts, Received day was earlier?
 php  includes/sections/clean-room/tests/qt-start-readers-test.php # 0.46.36: To do's waiting line, the Board, the exports, the planned move, the customers' 28 days, History
@@ -57,6 +58,7 @@ php  includes/sections/clean-room/tests/unpack-rules-test.php  # 0.46.36: Unpack
 php  includes/sections/clean-room/tests/unpack-parser-test.php # 0.46.36: Unpack — a spoken or typed bag read against the order's lines; the tank screen's no_auto
 php  includes/sections/clean-room/tests/unpack-sizes-test.php  # 0.46.36: Unpack — inches → a size from whatever the list holds, kept in fixtures/unpack-sizes.json
 php  includes/sections/clean-room/tests/unpack-test.php        # 0.46.36: Unpack — a bag on the store: as the desk, two bags, Undo, retry key, did not come, the day, refusals, two phones, the desk half-way
+php  includes/sections/clean-room/tests/unpack-review-test.php # 0.46.36: Unpack — the reviews' finds: a refused bag writes nothing, costs after the desk, dosing per tank, words, keys, names, an earlier bag's Undo
 php  includes/sections/clean-room/tests/stats-test.php
 php  includes/sections/clean-room/tests/stats-prices-test.php
 php  includes/sections/clean-room/tests/stats-sales-test.php
@@ -606,6 +608,20 @@ system temp directory (`FH_TEST_TMP` overrides).
   imported ARRIVED invoice and an order half checked in at the desk;
   decision 6 and History's words; the landed cost; the screen, the desk's
   card and the Front Desk acts (who may undo, 15 minutes, a six-tank bag).
+- **unpack-review-test.php** (0.46.36) — what the reviews of the first
+  build found, on the in-memory store: a first bag refused (a QT start
+  before Received or too late, Systems still updating, the group not
+  made) leaves the order and its lines byte for byte as they were, a
+  retry included; an order finished at the desk after bags costs the
+  bags' groups as the desk's, to the cent; the Unpack screen's dosed
+  tanks (decision 3); "1 line in"; the QT start sentence apart; a key
+  sent for another line; no "may be these fish" for an all-dead bag; a
+  typed fish name cleaned and cut by letters; History's Undo of an
+  earlier bag's arrival refused while that bag's split stands.
+- **qt-start-limits-test.php** (0.46.36) — decision 2 in one place: the
+  desk's and the phone's scripts name QT_START_MAX_LATE (and the desk
+  QT_START_MAX_AHEAD) once, equal to `Replay`'s, with no other number
+  in their place.
 - **front-desk-unpack.test.js** (0.46.36) — `js/front-desk-unpack.js`:
   `sizeFor()` against the server's fixture, the draft from a read, every
   read-back sentence (the size on a line, decision 6, all dead, "the bag

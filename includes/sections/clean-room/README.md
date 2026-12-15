@@ -525,7 +525,10 @@ write checks only: a later change never re-reads history. A typed note
 that starts `qt_start:` gets a space in front (`Tie::typed_note()`), and
 a `qt_start:` note typed by hand before 0.46.36 stays a plain note (the
 fence, below). The Undo of a QT start note writes back the day the group
-had before.
+had before. History offers the Undo of a group's **latest** QT start
+entry only: an entry a later one replaced (its own Undo, or a new day)
+is refused ("A later QT start entry replaced this one …";
+`Qt_Start::superseded_ids()`), so pressing Undo again writes nothing.
 
 **Where it is set** (`Qt_Start` writes the notes for every screen, one
 per group, only where the value really changes):
@@ -537,8 +540,9 @@ per group, only where the value really changes):
   check-in of an order whose groups have a QT start comes pre-ticked with
   that day. The question gains one sentence — "QT starts Mon 12-14-26 —
   until then they are fed and nothing is dosed for them. Received stays
-  12-11-26." — and, when the order's Spa building already holds groups
-  on day 1 or later, one more: "Spa 500 is on day 9 of 14 Day CM for 1
+  12-11-26." — and, when the order's Spa building (with building "any":
+  the buildings of the tanks its lines name) already holds groups on
+  day 1 or later, one more: "Spa 500 is on day 9 of 14 Day CM for 1
   other group. These fish are in that water from today; a later QT start
   only moves their own schedule." (the owner's decision 3: **warn only**
   — nothing is refused, nothing ticked for the owner;
@@ -595,7 +599,10 @@ per group, only where the value really changes):
   on day 1 or later, say once "Spa 500 is on day 9 of 14 Day CM for 1
   other group. These fish are in that water from today; a later QT start
   only moves their own schedule." Nothing is refused, nothing is ticked
-  for the owner (`Qt_Start::dosing_sentence()`, `dosing_for_tank()`).
+  for the owner (`Qt_Start::dosing_sentence()`, `building_dosing()`,
+  `dosing_for_tank()`). The Unpack read-back says it too, in amber, for
+  each tank of the bag, when these fish start QT late (the screen carries
+  the sentence per Spa tank: `order.dosing`).
 - **By voice** — see *Voice phrases that work*.
 
 Workbook import, Tie and Identify write no QT start.
@@ -669,7 +676,8 @@ writes the QT start; a later bag joins a group that has it already; the
 desk's Check in received fish offers the same day for the lines still to
 check in.
 
-**The list**: *Still to unpack* (a line in but short stays there, grey),
+**The list**: what the last bag did, whole (the status line at the foot
+holds one line); *Still to unpack* (a line in but short stays there, grey),
 *In* (folded), *Did not come* (folded, each with **It came after all**),
 a *Find a fish…* box (name, scientific name, the supplier's wording, the
 code), **Not on this order…** and **Done — the rest did not come** (one
@@ -679,12 +687,16 @@ confirm listing them).
 +½, Not measured; the standard sizes a tap below for a size by eye); dead
 on arrival; the tank — the line's group's tank, else its Split plan's
 first tank or typed tank, else an empty Spa tank — and **+ Another tank**
-(at most 6: one Undo takes 20 events); **Did not come**. The read-back
-card above Yes follows every tap.
+(at most 6: one Undo takes 20 events; until its tank is picked the
+read-back says "Pick the tank for the other fish."); **Did not come**.
+The read-back card above Yes follows every tap. Every button, chip, fold
+and the Start QT late tick of the Unpack screens is at least 64 px
+(`fh-fd-btn--wet`, `fh-fd-chips--wet`, `fh-fd-check--wet`); Yes is 88.
 
 **A bag by voice** (the browser's speech recognition, en-US, one phrase,
 **three alternatives** — the one that matches a line best wins; without
-it the button reads **Type a bag** and the keyboard's own mic dictates).
+it the button reads **Type a bag**, the hint "Type it like …", **Type it
+again**, and the keyboard's own mic dictates).
 The sentence is matched **only against this order's lines** — names,
 scientific names, what the supplier wrote (`label_name`, `[as written:
 …]`), the supplier's code (`[code …]`, said after "code") and the learned
@@ -701,15 +713,19 @@ aliases (`Unpack_Parser`):
 | `a medium yellow tang` | the size Medium — only when the list has it |
 | `code NS-221 two 513` | the line with that code |
 | `the powder blues did not come` · `no powder blues` | did not come (its own read-back and Yes) |
-| `a naso and two anthias` | "One bag at a time: say one fish, then the next." |
+| `three powder blues two in 611 one in 621` | 2 → 611, 1 → 621 (no "and" needed between tanks) |
+| `a six line wrasse into 512` | one fish of the line "Six Line …" — a number word that belongs to a line's name stays with the name |
+| `a naso and two anthias` · `a six inch and a four inch blonde naso` | "One bag at a time: say one fish, then the next." |
 
 A number followed by an inch word or mark is a **size, never a count**
 ("two in 511" stays two fish into 511). The count said first is the whole
 bag, dead included; counts in front of tanks are live fish; nothing said
 is one fish. A weak match, two lines alike, a fish not on the order ("Clown
 Trigger is not on fish order 2026-14." → **Add it to this order** — a new
-line, ordered 0, no cost — · **It is one of the lines…**, which teaches
-the words as an alias · **Say it again**), a tank not in the layout or not
+line, ordered 0, no cost; offered only when a fish name was heard that
+matches no line — · **It is one of the lines…** · **Say it again**; a
+line picked there opens its bag with **Remember "…" for …**, the only
+tap that teaches the words as an alias), a tank not in the layout or not
 a Spa tank, a size no list size holds, a count larger than the line
 expects: all said, never guessed. Speech errors in plain words: no
 connection, the microphone not allowed, nothing heard.
@@ -718,7 +734,7 @@ connection, the microphone not allowed, nothing heard.
 
 | # | Decision | Built | Where to flip it |
 |---|----------|-------|------------------|
-| 4 | a fish exactly on the line between two sizes | the smaller, the other a tap away on the read-back | `Parser::BOUNDARY_PICKS_SMALLER` (the phone's twin `BOUNDARY_PICKS_SMALLER` in `js/front-desk-unpack.js`) |
+| 4 | a fish exactly on the line between two sizes | the size typed on the order's line when it is one of the two (a line's first bag; "the size the order says"), else the smaller; the other a tap away on the read-back | `Parser::BOUNDARY_PICKS_SMALLER` (the phone's twin `BOUNDARY_PICKS_SMALLER` in `js/front-desk-unpack.js`; the line's size: `keepLineSize()` there) |
 | 5 | a bag more than one day after the order's Received day | refused: "Fish order 2026-14 was received on 12-10-26. Fish that came on another day go on a fish order of their own." | `Unpack::LATE_BAG_DAYS` (1) |
 | 6 | a later bag of a line measured at another size | in at the line's size; the inches in its history; the read-back says so | `Unpack::LATER_BAG_TAKES_LINE_SIZE` |
 
@@ -754,9 +770,11 @@ in at the desk adds to its group ("This bag adds to it."). Half at the
 desk and half on the phone, either way round, counts each fish once.
 
 **The order** turns received when its last line is in or marked did not
-come (never back); the groups of the bagged lines then take the landed
-cost per fish of the order as it came in (`Unpack_Bag::refresh_landed()`)
-unless a cost was typed on the Fish groups tab meanwhile. The last bag
+come (never back), or when the desk's *Check in received fish* checks in
+the rest (`Orders::check_in()`); the groups of the bagged lines then take
+the landed cost per fish of the order as it came in
+(`Unpack_Bag::refresh_landed()`) unless a cost was typed on the Fish
+groups tab meanwhile. The last bag
 says "That was the last line. Fish order 2026-14 is received: 28 lines in,
 3 did not come, 3 dead on arrival. Received 12-14-26. Ready to ship day:
 not set — set it on the fish order at the desk." The order unpacked on the
@@ -765,7 +783,8 @@ groups, figures and export rows to the cent.
 
 **Twice, two phones, no signal.** Each bag has a key made when its sheet
 opens and kept across a retry: a bag whose answer was lost, sent again,
-is written once ("Already saved — this bag is in."). No connection: "No
+is written once ("Already saved — this bag is in."; a key found on
+another line's bag is said so and writes nothing). No connection: "No
 connection — not saved. Try again." and the bag stays on the screen.
 Another phone writing at the same moment: "Someone is tying or checking
 in fish right now. Try again in a moment."; a line that changed since the
@@ -776,16 +795,26 @@ drawn … Is this another bag of it?" **Yes, another bag** / **No**).
 121 is a Clean Room tank. Bags go into a Spa tank."), a tank not in the
 layout, the day (decision 5), a line's group that finished QT, a line
 tied to a group added by hand, the numbers not adding up, more than six
-tanks, a closed order, an order at 400 lines. A group added by hand that
-may be these fish (`Tie::looks_here()`, first bag only) is asked about
-("These are different fish — put them in").
+tanks, a closed order, an order at 400 lines, a QT start the check-in
+would refuse, Systems still updating. Should the check-in itself then
+fail, the Received day just answered, a line added for a fish not on the
+order and a measured size are put back. A group added by hand that may
+be these fish (`Tie::looks_here()`, first bag only, never for a bag
+whose fish are all dead) is asked about ("These are different fish —
+put them in"; a question is answered with HTTP 200, a refusal with 400).
+Logged out mid-bag: "You are logged out — tap to log in again, then try
+again. Nothing was saved." A fish name typed on the phone is kept as one
+line of plain text (`Unpack::clean_name()`: no control, invisible or
+direction marks, at most 120 letters, never cut inside a letter).
 
 **Undo of a group with two arrivals.** An arrival is not taken back while
 fish of its group were split on into other tanks — unless the group's
 other arrivals cover those fish (`Unpack::arrival_undo_blocked()`, used
 by the phone's Undo and the History tab): bag 2 can go while bag 1's split
-stands. A group with one arrival — every group before this version, every
-desk check-in — gets exactly the old answer.
+stands. A split made right after an arrival (before the group's next
+one) is that bag's own fish: while it stands, that arrival is never taken
+back alone. A group with one arrival — every group before this version,
+every desk check-in — gets exactly the old answer.
 
 What a bag wrote outside its events stays after its Undo, on purpose: the
 line's group (the next bag reopens it), the line's measured size, the

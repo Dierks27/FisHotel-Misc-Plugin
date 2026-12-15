@@ -2008,7 +2008,7 @@ class Fake_Store {
 			'id'           => $id,
 			'order_id'     => (int) $order_id,
 			'species_id'   => ! empty( $fields['species_id'] ) ? (int) $fields['species_id'] : null,
-			'species'      => substr( trim( (string) $fields['species'] ), 0, 120 ),
+			'species'      => Store::cut_text( (string) $fields['species'], 120 ),
 			'sci_name'     => substr( trim( (string) ( $fields['sci_name'] ?? '' ) ), 0, 120 ),
 			'needs_id'     => ! empty( $fields['needs_id'] ) ? 1 : 0,
 			'label_name'   => null,
@@ -2083,7 +2083,7 @@ class Fake_Store {
 	/** As Store::bag_key_seen(): an arrival noted "bag:<key>" on a group of one of the order's lines. */
 	public function bag_key_seen( $order_id, $key ) {
 		if ( ! \FisHotel\Misc\Sections\Clean_Room\Unpack::key_ok( (string) $key ) ) {
-			return false;
+			return 0;
 		}
 		$note = \FisHotel\Misc\Sections\Clean_Room\Unpack::BAG_NOTE . $key;
 		foreach ( $this->events as $row ) {
@@ -2093,10 +2093,10 @@ class Fake_Store {
 			$stay = $this->stays[ (int) $row['stay_id'] ] ?? null;
 			$line = $stay && ! empty( $stay['order_line_id'] ) ? ( $this->lines[ (int) $stay['order_line_id'] ] ?? null ) : null;
 			if ( $line && (int) $line['order_id'] === (int) $order_id ) {
-				return true;
+				return (int) $line['id'];
 			}
 		}
-		return false;
+		return 0;
 	}
 
 	/**

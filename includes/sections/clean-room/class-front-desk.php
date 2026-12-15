@@ -1292,7 +1292,7 @@ class Front_Desk {
 			if ( ! empty( $result['ask'] ) ) {
 				$error['ask'] = (string) $result['ask']; // Unpack: "changed since this screen was drawn" / "may be these fish".
 			}
-			wp_send_json_error( $error, 400 );
+			wp_send_json_error( $error, ! empty( $result['ask'] ) ? 200 : 400 ); // A question is no failed request (no error in the browser's console).
 		}
 		if ( in_array( $act, self::UNPACK_ACTS, true ) ) {
 			// Unpack: the order as it is now, for the list (no tank screen).

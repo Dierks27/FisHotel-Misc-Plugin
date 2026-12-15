@@ -326,6 +326,7 @@ class Admin {
 			$events = $store->latest_events( self::EVENTS_LIMIT );
 			$logs   = $store->tank_logs( 0, self::LOGS_LIMIT );
 			$undone = Replay::undone_ids( $events );
+			$later  = Qt_Start::superseded_ids( $events ); // A QT start entry a later one replaced: no Undo.
 
 			include Clean_Room::path() . 'views/events.php';
 			return;
@@ -1523,7 +1524,17 @@ class Admin {
 	 * @return array{error: string, message: string, event_ids: int[]}
 	 */
 	public static function qt_today( $store, $ids, $actor_id, $today, array $settings ) {
-		$list = array_values( array_filter( array_map( 'intval', explode( ',', (string) $ids ) ) ) );
+		$list = array_slice( array_values( array_unique( array_filter( array_map( 'intval', explode( ',', (string) $ids ) ) ) ) ), 0, 200 );
+		if ( $list ) {
+			// The button is for the groups still waiting for their QT start: any other id is left alone.
+			$waiting = array();
+			foreach ( (array) $store->stays_by_ids( $list, $today, $settings ) as $stay ) {
+				if ( ! empty( $stay['qt_waiting'] ) || ( ! empty( $stay['qt_start_late'] ) && (string) $today === (string) ( $stay['qt_start_date'] ?? '' ) ) ) { // Pressed twice: "Nothing changed".
+					$waiting[] = (int) $stay['id'];
+				}
+			}
+			$list = array_values( array_intersect( $list, $waiting ) );
+		}
 		if ( ! $list ) {
 			return array(
 				'error'     => __( 'No group is waiting for its QT start here. Reload the page.', 'fishotel-misc-plugin' ),
@@ -1533,7 +1544,7 @@ class Admin {
 		}
 		$done = Qt_Start::set(
 			$store,
-			array_slice( $list, 0, 200 ),
+			$list,
 			(string) $today,
 			array(
 				'actor_id' => (int) $actor_id,
@@ -2237,6 +2248,10 @@ class Admin {
 		}
 		if ( Replay::is_undone( (array) ( $stay['events'] ?? array() ), (int) $event['id'] ) ) {
 			$out['error'] = __( 'Already undone.', 'fishotel-misc-plugin' );
+			return $out;
+		}
+		if ( in_array( (int) $event['id'], Qt_Start::superseded_ids( array_map( static function ( $e ) use ( $stay ) { return array_merge( array( 'stay_id' => (int) $stay['id'] ), (array) $e ); }, (array) ( $stay['events'] ?? array() ) ) ), true ) ) {
+			$out['error'] = __( 'A later QT start entry replaced this one (its Undo, or a new day). Undo the latest one, or set the QT start again.', 'fishotel-misc-plugin' );
 			return $out;
 		}
 		$refused = self::undo_refusal( $stay, $event );

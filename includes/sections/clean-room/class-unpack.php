@@ -539,7 +539,7 @@ class Unpack {
 		return array(
 			'key'        => self::key_ok( $text( 'key', 32 ) ) ? $text( 'key', 32 ) : '',
 			'line_id'    => max( 0, $int( 'line_id' ) ),
-			'species'    => $text( 'species', 120 ),
+			'species'    => self::clean_name( $raw['species'] ?? '' ),
 			'product_id' => max( 0, $int( 'product_id' ) ),
 			'qty'        => $int( 'qty', 1 ),
 			'dead'       => max( 0, $int( 'dead' ) ),
@@ -717,13 +717,35 @@ class Unpack {
 	 * @return string
 	 */
 	public static function done_text( array $order, array $counts, $doa ) {
-		/* translators: 1: order ref, 2: lines in, 3: lines that did not come, 4: dead on arrival, 5: date */
-		$text = sprintf( __( 'That was the last line. Fish order %1$s is received: %2$d lines in, %3$d did not come, %4$d dead on arrival. Received %5$s.', 'fishotel-misc-plugin' ), (string) ( $order['ref'] ?? '' ), (int) $counts['in'], (int) $counts['none'], (int) $doa, Dates::us( (string) ( $order['received_date'] ?? '' ) ) );
+		/* translators: %d: lines */
+		$lines_in = sprintf( _n( '%d line in', '%d lines in', (int) $counts['in'], 'fishotel-misc-plugin' ), (int) $counts['in'] );
+		/* translators: 1: order ref, 2: "3 lines in", 3: lines that did not come, 4: dead on arrival, 5: date */
+		$text = sprintf( __( 'That was the last line. Fish order %1$s is received: %2$s, %3$d did not come, %4$d dead on arrival. Received %5$s.', 'fishotel-misc-plugin' ), (string) ( $order['ref'] ?? '' ), $lines_in, (int) $counts['none'], (int) $doa, Dates::us( (string) ( $order['received_date'] ?? '' ) ) );
 		if ( Replay::is_date( $order['sale_date'] ?? null ) ) {
 			/* translators: %s: date */
 			return $text . ' ' . sprintf( __( 'Ready to ship %s.', 'fishotel-misc-plugin' ), Dates::us( (string) $order['sale_date'] ) );
 		}
 		return $text . ' ' . __( 'Ready to ship day: not set — set it on the fish order at the desk.', 'fishotel-misc-plugin' );
+	}
+
+	/**
+	 * A fish name typed on the phone, as a line keeps it: one line of
+	 * plain text — no control characters, no invisible or direction marks
+	 * (they would make the name read backwards on the Board and in
+	 * exports), runs of space as one, at most 120 letters (never cut
+	 * inside a letter); '' for text that is not UTF-8.
+	 *
+	 * @param mixed $raw Posted.
+	 * @return string
+	 */
+	public static function clean_name( $raw ) {
+		$value = is_scalar( $raw ) ? (string) $raw : '';
+		if ( '' === $value || 1 !== preg_match( '//u', $value ) ) {
+			return '';
+		}
+		$value = (string) preg_replace( '/[\x{200B}-\x{200F}\x{202A}-\x{202E}\x{2060}-\x{2069}\x{FEFF}]/u', '', $value );
+		$value = trim( (string) preg_replace( '/[\p{Cc}\p{Zl}\p{Zp}\s]+/u', ' ', $value ) );
+		return preg_match( '/^.{0,120}/us', $value, $m ) ? trim( $m[0] ) : '';
 	}
 
 	/**
