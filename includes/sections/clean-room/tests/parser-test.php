@@ -231,4 +231,10 @@ check( 'tokenize keeps decimals and splits hyphens', array( 'five', 'twenty', 'o
 check( 'tokenize "4x" → 4', array( '4', 'clowns' ) === Parser::tokenize( '4x clowns' ) );
 check( 'note_text', 'water change' === Parser::note_text( 'note water change' ) && 'copper off' === Parser::note_text( 'Notes: copper off' ) );
 
+echo "N. \"into tank N\" keeps the tank of an arrival (0.46.36)\n";
+$r = p( 'a blonde naso into tank 511' );
+check( 'on Tank 521\'s page: the fish go into 511 (until 0.46.36 the tank was lost and the phone used 521)', 511 === $r['tank'] && null === $r['to_tank'] && $r['tank_spoken'] && 'arrival' === $r['intent'], json_encode( array( $r['tank'], $r['to_tank'] ) ) );
+$r = p( 'move 3 cardinals from 121 into tank 221' );
+check( 'a move: "into tank 221" is still the destination', 'move' === $r['intent'] && 221 === $r['to_tank'] && 121 === $r['tank'], json_encode( array( $r['tank'], $r['to_tank'] ) ) );
+
 fh_finish();

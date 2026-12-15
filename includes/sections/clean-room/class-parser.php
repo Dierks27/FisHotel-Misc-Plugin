@@ -1239,14 +1239,17 @@ class Parser {
 			}
 		};
 
-		$role_of = static function ( $i ) use ( $tokens ) {
+		$role_of = static function ( $i ) use ( $tokens, $intent ) {
 			$prev  = $i > 0 ? $tokens[ $i - 1 ] : '';
 			$prev2 = $i > 1 ? $tokens[ $i - 2 ] : '';
 			if ( 'the' === $prev ) {
 				$prev  = $prev2;
 				$prev2 = $i > 2 ? $tokens[ $i - 3 ] : '';
 			}
-			if ( in_array( $prev, array( 'to', 'into', 'over' ), true ) || ( 'to' === $prev && 'over' === $prev2 ) ) {
+			// "into tank 511" is the destination of a MOVE only (as "into 511" below); for an arrival it is
+			// the tank the fish go into. Until 0.46.36 it became to_tank, and the phone put the fish into
+			// the page's tank instead.
+			if ( 'move' === $intent && ( in_array( $prev, array( 'to', 'into', 'over' ), true ) || ( 'to' === $prev && 'over' === $prev2 ) ) ) {
 				return 'to';
 			}
 			if ( 'from' === $prev ) {
