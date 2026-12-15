@@ -799,7 +799,9 @@ class Unpack {
 	/* ============================================================== */
 
 	/**
-	 * "Line 7 Blonde naso: 1 in Tank 511, 1 dead · 2 of 3 in · 16 to go".
+	 * "Line 7 Blonde naso: 1 in Tank 511, 1 dead · 2 of 3 in · 16 lines to
+	 * go". With no line waiting, a short line says so (0.46.37): "2 of 4 in
+	 * — 2 still to come", never "nothing left to unpack".
 	 *
 	 * @param int     $no      The line's number on the order.
 	 * @param string  $name    The fish.
@@ -808,9 +810,10 @@ class Unpack {
 	 * @param int     $in      What the line has in now.
 	 * @param int     $of      What it expects.
 	 * @param int     $left    Lines still to unpack.
+	 * @param int     $short   Lines in but short of what they expect, this one included.
 	 * @return string
 	 */
-	public static function bag_message( $no, $name, array $parts, $dead, $in, $of, $left ) {
+	public static function bag_message( $no, $name, array $parts, $dead, $in, $of, $left, $short = 0 ) {
 		$bits = array();
 		foreach ( $parts as $part ) {
 			/* translators: 1: fish, 2: tank number */
@@ -824,21 +827,35 @@ class Unpack {
 		$text = sprintf( __( 'Line %1$d %2$s: %3$s', 'fishotel-misc-plugin' ), (int) $no, (string) $name, implode( ', ', $bits ) );
 		/* translators: 1: in, 2: expected */
 		$text .= ' · ' . sprintf( __( '%1$d of %2$d in', 'fishotel-misc-plugin' ), (int) $in, (int) $of );
-		return $text . ' · ' . self::left_text( $left );
+		$here  = (int) $in < (int) $of;
+		if ( (int) $left <= 0 && $here ) {
+			/* translators: %d: fish */
+			$text .= ' — ' . sprintf( __( '%d still to come', 'fishotel-misc-plugin' ), (int) $of - (int) $in );
+			$others = max( 0, (int) $short - 1 );
+			return $others > 0 ? $text . ' · ' . self::left_text( 0, $others ) : $text;
+		}
+		return $text . ' · ' . self::left_text( $left, $short );
 	}
 
 	/**
-	 * "16 to go" / "nothing left to unpack".
+	 * "16 lines to go" / "1 line to go" (lines, never fish: 0.46.37); with
+	 * none waiting, "1 line short" while a line is in but short of what it
+	 * expects (it is still to unpack); else "nothing left to unpack".
 	 *
-	 * @param int $left Lines still waiting.
+	 * @param int $left  Lines still waiting.
+	 * @param int $short Lines in but short.
 	 * @return string
 	 */
-	public static function left_text( $left ) {
-		if ( (int) $left <= 0 ) {
-			return __( 'nothing left to unpack', 'fishotel-misc-plugin' );
+	public static function left_text( $left, $short = 0 ) {
+		if ( (int) $left > 0 ) {
+			/* translators: %d: lines */
+			return sprintf( _n( '%d line to go', '%d lines to go', (int) $left, 'fishotel-misc-plugin' ), (int) $left );
 		}
-		/* translators: %d: lines */
-		return sprintf( _n( '%d to go', '%d to go', (int) $left, 'fishotel-misc-plugin' ), (int) $left );
+		if ( (int) $short > 0 ) {
+			/* translators: %d: lines */
+			return sprintf( _n( '%d line short', '%d lines short', (int) $short, 'fishotel-misc-plugin' ), (int) $short );
+		}
+		return __( 'nothing left to unpack', 'fishotel-misc-plugin' );
 	}
 
 	/**
@@ -847,13 +864,22 @@ class Unpack {
 	 * @param array $order  The order (ref, received_date, sale_date).
 	 * @param array $counts counts().
 	 * @param int   $doa    Dead on arrival over the whole order.
+	 * @param int   $short  Lines in but short of what they expect (0.46.37): the order is received all
+	 *                      the same, but it is not "the last line" — "1 line is short: its next bag can
+	 *                      still go in."
 	 * @return string
 	 */
-	public static function done_text( array $order, array $counts, $doa ) {
+	public static function done_text( array $order, array $counts, $doa, $short = 0 ) {
 		/* translators: %d: lines */
 		$lines_in = sprintf( _n( '%d line in', '%d lines in', (int) $counts['in'], 'fishotel-misc-plugin' ), (int) $counts['in'] );
 		/* translators: 1: order ref, 2: "3 lines in", 3: lines that did not come, 4: dead on arrival, 5: date */
-		$text = sprintf( __( 'That was the last line. Fish order %1$s is received: %2$s, %3$d did not come, %4$d dead on arrival. Received %5$s.', 'fishotel-misc-plugin' ), (string) ( $order['ref'] ?? '' ), $lines_in, (int) $counts['none'], (int) $doa, Dates::us( (string) ( $order['received_date'] ?? '' ) ) );
+		$text = sprintf( __( 'Fish order %1$s is received: %2$s, %3$d did not come, %4$d dead on arrival. Received %5$s.', 'fishotel-misc-plugin' ), (string) ( $order['ref'] ?? '' ), $lines_in, (int) $counts['none'], (int) $doa, Dates::us( (string) ( $order['received_date'] ?? '' ) ) );
+		if ( (int) $short > 0 ) {
+			/* translators: %d: lines */
+			$text .= ' ' . sprintf( _n( '%d line is short: its next bag can still go in.', '%d lines are short: their next bags can still go in.', (int) $short, 'fishotel-misc-plugin' ), (int) $short );
+		} else {
+			$text = __( 'That was the last line.', 'fishotel-misc-plugin' ) . ' ' . $text;
+		}
 		if ( Replay::is_date( $order['sale_date'] ?? null ) ) {
 			/* translators: %s: date */
 			return $text . ' ' . sprintf( __( 'Ready to ship %s.', 'fishotel-misc-plugin' ), Dates::us( (string) $order['sale_date'] ) );

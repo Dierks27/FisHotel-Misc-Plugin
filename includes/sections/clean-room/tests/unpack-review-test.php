@@ -151,7 +151,7 @@ echo "1d. Words\n";
 check( 'one line in: "1 line in", never "1 lines in"', false !== strpos( Unpack::done_text( array( 'ref' => '2026-1', 'received_date' => '2026-12-14' ), array( 'in' => 1, 'none' => 0, 'waiting' => 0, 'total' => 1 ), 2 ), 'is received: 1 line in, 0 did not come, 2 dead on arrival.' ) );
 list( $s, $o ) = ur_store( array( 'received_date' => null ) );
 $r = ur_bag( $s, $o, 1, array( 'qty' => 2, 'received' => $today, 'qt_start' => Replay::add_days( $today, 2 ), 'parts' => array( array( 'tank' => 511, 'qty' => 2 ) ) ) );
-check( 'the QT start sentence stands apart: "… 1 to go. QT starts …"', false !== strpos( (string) ( $r['message'] ?? '' ), '1 to go. QT starts' ), json_encode( $r ) );
+check( 'the QT start sentence stands apart: "… 1 line to go. QT starts …"', false !== strpos( (string) ( $r['message'] ?? '' ), '1 line to go. QT starts' ), json_encode( $r ) );
 
 list( $s, $o ) = ur_store();
 ur_bag( $s, $o, 1, array( 'key' => 'kSameKey01', 'qty' => 1, 'parts' => array( array( 'tank' => 511, 'qty' => 1 ) ) ) );

@@ -2148,6 +2148,21 @@
 				});
 		});
 
+		// Fish groups → Edit (0.46.37): the QT start box follows the Received box typed beside it — the
+		// server's limits (not before Received, at most 14 days after it) and what an empty box means.
+		$(document).on('change', '.fh-cr-fields input[name="checkin_date"]', function () {
+			var $tr = $(this).closest('tr');
+			var $qt = $tr.find('input[name="qt_start_date"]');
+			var day = String(this.value || '');
+			if (!$qt.length || !/^\d{4}-\d{2}-\d{2}$/.test(day)) {
+				return;
+			}
+			var max = addDays(day, parseInt($qt.attr('data-late'), 10) || QT_START_MAX_LATE);
+			var ahead = String($qt.attr('data-ahead-max') || '');
+			$qt.attr({ min: day, max: ahead && ahead < max ? ahead : max });
+			$tr.find('.fh-cr-qtedit__hint').text(fmt(i18n.qtEmpty || 'Empty = the Received day (%s).', dates ? dates.us(day) : day));
+		});
+
 		$(document).on('click', '.fh-cr-fields-save', function () {
 			var $tr = $(this).closest('tr');
 			var $status = $('.fh-cr-status').first();
@@ -2534,7 +2549,7 @@
 			 * existing order (a new one redirects), failed() after a refused
 			 * or failed one.
 			 */
-			function saveOrder(done, failed) {
+			function saveOrder(done, failed, then) {
 				$lines.find('tr.fh-cr-line').not('.is-linked').each(function () {
 					// A line without a species goes — unless it is ticked "??": an unknown fish needs no description.
 					if (!$.trim($(this).find('.fh-cr-species').val()) && !$(this).find('input[name$="[needs_id]"]').prop('checked')) {
@@ -2552,6 +2567,9 @@
 				data.push({ name: 'action', value: 'fishotel_cleanroom_order' });
 				data.push({ name: 'nonce', value: cfg.nonce });
 				data.push({ name: 'op', value: 'save' });
+				if (then) {
+					data.push({ name: 'then', value: then }); // Check in / Tie / Correct reload the page: what this Save says goes with it (0.46.37).
+				}
 				var $btn = $order.find('.fh-cr-order-save').prop('disabled', true);
 				$orderStatus.removeClass('is-error is-ok').text('…');
 				$('.fh-cr-flash--save').remove(); // A new Save: the last one's notice goes.
@@ -2724,7 +2742,7 @@
 				if (other) {
 					hint = fmt(i18n.qtLike || 'Like this order\'s other groups (QT starts %s).', show(other));
 				} else if (!on && win.ago > 0) {
-					hint = fmt(i18n.qtAgo || 'Received %1$s was %2$d days ago. If QT started today, tick Start QT late.', show(win.received), win.ago);
+					hint = 1 === win.ago ? fmt(i18n.qtAgo1 || 'Received %s was 1 day ago. If QT started today, tick Start QT late.', show(win.received)) : fmt(i18n.qtAgo || 'Received %1$s was %2$d days ago. If QT started today, tick Start QT late.', show(win.received), win.ago);
 				}
 				$qtLate.find('.fh-cr-qtlate-hint').text(hint);
 			}
@@ -2833,7 +2851,7 @@
 						});
 				}, function () {
 					$btn.prop('disabled', false); // The save was refused: nothing was checked in, try again.
-				});
+				}, 'checkin');
 			}
 
 			// "Fish of this order that are already in tanks": tick the groups, see each line's count, tie them.
@@ -2956,7 +2974,7 @@
 						});
 				}, function () {
 					$btn.prop('disabled', false);
-				});
+				}, 'tie');
 			});
 			$order.on('click', '.fh-cr-tie-undo', function () {
 				if (!root.confirm(i18n.tieUndo || i18n.confirmUndo || 'Undo?')) {
@@ -3014,7 +3032,7 @@
 					$.post(ajaxUrl(), fields).done(done).fail(failed);
 				}, function () {
 					failed(null); // The save was refused (its notice says why): nothing was corrected.
-				});
+				}, 'identify');
 			};
 
 			$order.on('click', '.fh-cr-order-delete', function () {

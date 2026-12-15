@@ -55,7 +55,9 @@ php  includes/sections/clean-room/tests/qt-start-fence-test.php # 0.46.36: the f
 php  includes/sections/clean-room/tests/qt-start-readers-test.php # 0.46.36: To do's waiting line, the Board, the exports, the planned move, the customers' 28 days, History
 php  includes/sections/clean-room/tests/qt-start-desk-test.php # 0.46.36: the desk: the check-in tick, the QT start card, To do's Start QT today, a group's Edit, the dosing warning
 php  includes/sections/clean-room/tests/qt-start-phone-test.php # 0.46.36: the phone: Arrival with Start QT late, act qtstart, one Undo, what a group tells the page
-php  includes/sections/clean-room/tests/supplier-fill-test.php # 0.46.36: a fish order saved with a supplier gives it to its groups that have none
+php  includes/sections/clean-room/tests/supplier-fill-test.php # 0.46.36: a fish order saved with a supplier gives it to its groups that have none; 0.46.37: the sentence survives the reload of Check in / Tie / Correct
+php  includes/sections/clean-room/tests/qt-start-order-day-test.php # 0.46.37: the QT start day chosen for a whole order is kept for the bags put in later
+php  includes/sections/clean-room/tests/words-0-46-37-test.php # 0.46.37: "1 day ago", groups counted as groups, lines to go, a short line, the card's button and refusals, costs as money, the Edit's QT start limits
 php  includes/sections/clean-room/tests/voice-readback-test.php # 0.46.36: the parser's read-back of spoken arrivals (size in inches, day, QT start) kept in fixtures/voice-readback.json
 php  includes/sections/clean-room/tests/unpack-rules-test.php  # 0.46.36: Unpack — the bag note, the Undo rule for two arrivals, a line's state, the numbers of a bag, check_in()'s bag options
 php  includes/sections/clean-room/tests/unpack-parser-test.php # 0.46.36: Unpack — a spoken or typed bag read against the order's lines; the tank screen's no_auto
@@ -312,7 +314,7 @@ system temp directory (`FH_TEST_TMP` overrides).
   example, every zero / blank guard (no lines, nothing received, no
   units, everything DOA, survivors not typed → survival undefined,
   junk inputs), `round_to()` (MROUND halves away from zero), the money
-  reader and the display helpers; a line's percent of a box (alone,
+  reader and the display helpers (`money()` with its "$" since 0.46.37); a line's percent of a box (alone,
   mixed with per-box lines, zero / empty, a line that spans boxes, bag
   mode untouched, an order without percents unchanged — and every guess
   scaled alike giving the same costs), what a typed percent and box
@@ -554,7 +556,10 @@ system temp directory (`FH_TEST_TMP` overrides).
   group counted from Received again); a note typed by hand before the
   first install stays fenced; a new site and a site whose groups already
   have a `qt_start_date` record 0; a failed query writes nothing; every
-  reader takes 0 as no fence.
+  reader takes 0 as no fence. 0.46.37: a failed query is reported (false),
+  and `install()` then leaves the database version as it was, so the next
+  page load runs the step again and decides — before, the version was
+  written all the same and nothing ever decided the fence.
 - **qt-start-readers-test.php** (0.46.36) — To do with a day-9 group and a
   waiting order in Spa 500 (the waiting line, Feed only, no "day 0", the
   counts), the QT start day (the day-1 steps "for the day 1 group", "QT
@@ -573,7 +578,9 @@ system temp directory (`FH_TEST_TMP` overrides).
   `Admin::qt_today()`, a group's QT start on the Fish groups Edit (saved,
   same = nothing, refused, emptied, an older form), the dosing warning
   (decision 3) and the order page's panel (pre-ticked on a second
-  check-in), the words reaching the page, the hooks.
+  check-in), the words reaching the page, the hooks. 0.46.37: an order of
+  Spa 600 with a line into a Spa 500 tank names Spa 500 in the warning
+  too.
 - **qt-start-phone-test.php** (0.46.36) — the phone's Arrival with Start
   QT late (one Undo for both, refused days), the act `qtstart` (one note,
   the answer, its Undo, more than 20 refused, a finished group refused by
@@ -682,6 +689,29 @@ system temp directory (`FH_TEST_TMP` overrides).
   Supplier box, then saved with one: the groups (split-off ones too) that
   have none take it and the message says how many; a supplier a group had
   is kept; an order with no supplier and a second Save change nothing.
+  0.46.37: a Save that goes first for Check in received fish, Tie or
+  Correct the fish (`then`) carries the sentence into the reloaded page's
+  green message, alone or after what Tie says; a plain Save carries
+  nothing.
+- **qt-start-order-day-test.php** (0.46.37) — the day QT starts chosen
+  for a whole fish order is kept (`Qt_Start::ORDER_DAYS_OPTION`): the
+  phone's Start QT late, then "Start QT today" for the only waiting
+  group, then more bags — they start on the order's day, the screen shows
+  it, the answer says it, a read-back naming it is what is stored (until
+  0.46.37 they started on Received with no word); the day is read only
+  while still to come and dropped once it came; the QT start card sets
+  and "Same as Received" forgets it; the phone's answer without Start QT
+  late keeps nothing; the desk's tick keeps it, pre-ticks the next
+  check-in and a phone bag starts on it.
+- **words-0-46-37-test.php** (0.46.37) — the words a test run found
+  unclear: "Received … was 1 day ago"; the check-in answer counts groups
+  as groups in both places; "2 lines to go" / "1 line to go"; a short
+  line: "2 of 4 in — 2 still to come", "1 line short", and the order
+  received without "That was the last line"; the QT start card's button
+  ("Start QT late" only for fish that came in today, "Change QT start"
+  once in QT); a refused change: the reason first, then "12 groups not
+  changed."; `Costing::money()` with "$" and the Fish groups list's cost;
+  the Fish groups Edit's QT start limits and hint.
 - **cost-money-test.php** (0.46.35) — the Cost box of a fish order's
   line reads as money: `Costing::dollars()` and `Costing::cost_in()`
   against `fixtures/money.json` (which `clean-room-admin.test.js` runs

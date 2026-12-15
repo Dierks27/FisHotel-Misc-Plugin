@@ -579,8 +579,9 @@
 	}
 
 	/**
-	 * What the header says is left (pure): "2 to go", else "1 short" while
-	 * a line is in but short, else "nothing left to unpack".
+	 * What the header says is left (pure): "2 lines to go" (lines, never
+	 * fish), else "1 short" while a line is in but short, else "nothing
+	 * left to unpack".
 	 *
 	 * @param {Object} counts The list's counts.
 	 * @param {Array}  lines  The screen's lines.
@@ -588,7 +589,7 @@
 	 */
 	function leftText(counts, lines) {
 		if (counts && counts.waiting > 0) {
-			return counts.waiting + ' to go';
+			return counts.waiting + (counts.waiting === 1 ? ' line to go' : ' lines to go');
 		}
 		var n = shortCount(lines);
 		return n ? n + ' short' : 'nothing left to unpack';
@@ -751,7 +752,8 @@
 		function renderWhen(app) {
 			var o = u.screen.order;
 			var today = state.screen.today;
-			var w = u.form || (u.form = { received: o.received && o.received >= o.yesterday && o.received <= today ? o.received : today, qtLate: false, qtStart: '' });
+			// The order's QT start, when it has one (0.46.37: a day kept for the order), comes ticked.
+			var w = u.form || (u.form = { received: o.received && o.received >= o.yesterday && o.received <= today ? o.received : today, qtLate: !!(o.qtStart && o.qtStart > today), qtStart: o.qtStart && o.qtStart > today ? o.qtStart : '' });
 			app.appendChild(kit.header(kit.fmt(t('unpackTitle', 'Unpacking %s'), o.ref), [o.supplier]));
 			var box = el('div', { class: 'fh-fd-screen' });
 			box.appendChild(el('h2', { class: 'fh-fd-unpack-q', text: t('unpackWhen', 'When did these fish come in?') }));
@@ -850,7 +852,7 @@
 					host.removeChild(host.firstChild);
 				}
 				var g = listGroups(u.screen.lines, u.filter);
-				host.appendChild(el('h3', { class: 'fh-fd-unpack-fold', text: t('stillToUnpack', 'Still to unpack') + ' · ' + g.waiting.filter(function (l) { return !l.short; }).length }));
+				host.appendChild(el('h3', { class: 'fh-fd-unpack-fold', text: t('stillToUnpack', 'Still to unpack') + ' · ' + g.waiting.length })); // A short line is still to unpack: counted (0.46.37).
 				host.appendChild(el('div', { class: 'fh-fd-list' }, g.waiting.map(function (line) { return row(line, canBag ? function () { openBag(line, null) ; } : null); })));
 				host.appendChild(el('button', { type: 'button', class: 'fh-fd-unpack-fold is-button', on: { click: function () { u.openIn = !u.openIn; drawRows(); } } }, [t('inWord', 'In') + ' · ' + g.in.length + ' ' + (u.openIn ? '▾' : '▸')]));
 				if (u.openIn) {

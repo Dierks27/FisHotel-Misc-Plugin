@@ -158,7 +158,7 @@ check( 'offerSayBag(): shown while a line waits, hidden when nothing is left or 
 	check( '…so Say a bag stays (offerSayBag( true, { waiting: 0 }, lines ))', true === u.offerSayBag( true, { waiting: 0 }, shortOnly ) );
 	check( '…but not when bags cannot go in', false === u.offerSayBag( false, { waiting: 0 }, shortOnly ) );
 	check( 'every line in in full (or did not come): Say a bag is gone', false === u.offerSayBag( true, { waiting: 0 }, allIn ) );
-	check( 'the header: "1 short" while a short line is left, "nothing left to unpack" only when nothing is', 'function' === typeof u.leftText && '1 short' === u.leftText( { waiting: 0 }, shortOnly ) && 'nothing left to unpack' === u.leftText( { waiting: 0 }, allIn ) && '2 to go' === u.leftText( { waiting: 2 }, shortOnly ) );
+	check( 'the header: "1 short" while a short line is left, "nothing left to unpack" only when nothing is', 'function' === typeof u.leftText && '1 short' === u.leftText( { waiting: 0 }, shortOnly ) && 'nothing left to unpack' === u.leftText( { waiting: 0 }, allIn ) && '2 lines to go' === u.leftText( { waiting: 2 }, shortOnly ) && '1 line to go' === u.leftText( { waiting: 1 }, shortOnly ) );
 	check( 'the list passes its lines to offerSayBag() and the header uses leftText()', /offerSayBag\(canBag, c, u\.screen\.lines\)/.test( src ) && /leftText\(c, u\.screen\.lines\)/.test( src ) );
 }());
 check( 'the list draws the Say a bag / Type a bag button and its hint through offerSayBag()', /if \(offerSayBag\(canBag, c, u\.screen\.lines\)\) \{\s*app\.appendChild\(el\('button', \{ type: 'button', class: 'fh-fd-say-bag'[^\n]*\n\s*app\.appendChild\(el\('p', \{ class: 'fh-fd-muted fh-fd-say-like'/.test( src ) );
@@ -214,6 +214,9 @@ console.log( '7. What the phone reads back is what is stored (0.46.37)' );
 	check( 'the server hands the order back with every Unpack question (ask)', /\$error\['unpack'\] = Unpack_Bag::screen\(/.test( fs.readFileSync( path.join( __dirname, '..', 'class-front-desk.php' ), 'utf8' ) ) );
 	check( '"Did not come" offered on a line taken back too (never on a line checked in at the desk)', /line\.state === 'waiting' && !line\.desk/.test( src ) );
 }());
+
+console.log( '8. The words (0.46.37)' );
+check( 'the list heading counts a short line as still to unpack (the header says "1 short", the heading "· 1")', /t\('stillToUnpack', 'Still to unpack'\) \+ ' · ' \+ g\.waiting\.length/.test( src ) && 1 === u.listGroups( [ { name: 'Test Goby', state: 'in', in: 2, expected: 4 } ], '' ).waiting.length );
 
 console.log( '\n' + ( failures ? failures + ' of ' + checks + ' checks FAILED' : 'All ' + checks + ' checks passed' ) );
 process.exit( failures ? 1 : 0 );

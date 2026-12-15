@@ -158,8 +158,8 @@ echo "2. The numbers of a line priced by the shop\n";
  */
 check( 'profit, margin, worth it and revenue from the read price', near( $l[0]['profit'], 240 ) && near( $l[0]['margin'], 6 ) && true === $l[0]['worth_it'] && near( $l[0]['revenue'], 280 ) && near( $l[2]['profit'], 310 ) && near( $l[5]['margin'], 4 ) );
 $f = Admin_Workbook::figures( $order );
-check( 'the page shows the price and where it came from', '28.00' === $f['lines'][0]['shop_price'] && 'product' === $f['lines'][0]['shop_from'] && false !== strpos( $f['lines'][0]['shop_note'], 'Read from the shop' ) && false !== strpos( $f['lines'][1]['shop_note'], 'Large variation' ) && false !== strpos( $f['lines'][2]['shop_note'], 'lowest price' ) && false !== strpos( $f['lines'][5]['shop_note'], 'species list' ) );
-check( 'Yes / the margin / the profit as before for a priced line', 'Yes' === $f['lines'][0]['worth_it'] && true === $f['lines'][0]['worth_flag'] && '600.0%' === $f['lines'][0]['margin'] && '240.00' === $f['lines'][0]['profit'] && '280.00' === $f['lines'][0]['revenue'] );
+check( 'the page shows the price and where it came from', '$28.00' === $f['lines'][0]['shop_price'] && 'product' === $f['lines'][0]['shop_from'] && false !== strpos( $f['lines'][0]['shop_note'], 'Read from the shop' ) && false !== strpos( $f['lines'][1]['shop_note'], 'Large variation' ) && false !== strpos( $f['lines'][2]['shop_note'], 'lowest price' ) && false !== strpos( $f['lines'][5]['shop_note'], 'species list' ) );
+check( 'Yes / the margin / the profit as before for a priced line', 'Yes' === $f['lines'][0]['worth_it'] && true === $f['lines'][0]['worth_flag'] && '600.0%' === $f['lines'][0]['margin'] && '$240.00' === $f['lines'][0]['profit'] && '$280.00' === $f['lines'][0]['revenue'] );
 
 echo "3. A line with NO shop price\n";
 $none = Admin_Workbook::no_price_text();
@@ -174,10 +174,10 @@ check( 'the costing says nothing about such a line (null, not a loss)', null ===
 $c = $order['costing'];
 check( 'the order counts them: 3 lines, 120.00 landed', 3 === $c['unpriced'] && near( $c['unpriced_landed'], 120 ) && near( $c['total'], 400 ) );
 check( 'they are left out of the revenue and of "up or down"', near( $c['revenue'], 2975 ) && near( $c['up_down_priced'], 2695 ) && near( $c['up_down'], 2575 ) && near( $c['ratio_priced'], 2975 / 280 ) );
-check( 'the page and the Fish orders list show the figure without them', '+2,695.00' === $f['order']['up_down'] && 'up' === $f['order']['up_down_flag'] && '10.63' === $f['order']['ratio'] && near( Orders::summary( $order )['up_down'], 2695 ) && 3 === Orders::summary( $order )['unpriced'] );
+check( 'the page and the Fish orders list show the figure without them', '+$2,695.00' === $f['order']['up_down'] && 'up' === $f['order']['up_down_flag'] && '10.63' === $f['order']['ratio'] && near( Orders::summary( $order )['up_down'], 2695 ) && 3 === Orders::summary( $order )['unpriced'] );
 check( 'the Numbers panel says how many lines that is', '3' === $f['order']['unpriced'] && '3 lines have no shop price yet: they are left out of the revenue and of "up or down".' === $f['order']['no_price'] );
 check( '… one line reads in the singular, none says nothing', '1 line has no shop price yet: it is left out of the revenue and of "up or down".' === Admin_Workbook::unpriced_text( 1 ) && '' === Admin_Workbook::unpriced_text( 0 ) );
-check( 'the grand total still holds every line: a fish without a price was still paid for', '400.00' === $f['order']['grand_total'] );
+check( 'the grand total still holds every line: a fish without a price was still paid for', '$400.00' === $f['order']['grand_total'] );
 
 echo "4. The override: a price typed with the pencil\n";
 $rows = array();
@@ -192,9 +192,9 @@ check( 'saved again', empty( $again['error'] ), json_encode( $again ) );
 $order = Admin_Workbook::resolve_order( $store, $store->order( $saved['order_id'] ) );
 $l     = $order['lines'];
 $f     = Admin_Workbook::figures( $order );
-check( 'the typed price wins over the shop\'s (50.00, not 28.00) — and the shop\'s is still read', near( $l[0]['worth'], 50 ) && 'typed' === $l[0]['worth_from'] && near( $l[0]['shop_price'], 28 ) && near( $l[0]['profit'], 460 ) && '50.00' === $f['lines'][0]['shop_price'] && 'typed' === $f['lines'][0]['shop_from'] );
+check( 'the typed price wins over the shop\'s (50.00, not 28.00) — and the shop\'s is still read', near( $l[0]['worth'], 50 ) && 'typed' === $l[0]['worth_from'] && near( $l[0]['shop_price'], 28 ) && near( $l[0]['profit'], 460 ) && '$50.00' === $f['lines'][0]['shop_price'] && 'typed' === $f['lines'][0]['shop_from'] );
 check( '… the tooltip says both', false !== strpos( $f['lines'][0]['shop_note'], 'Typed by hand' ) && false !== strpos( $f['lines'][0]['shop_note'], '28.00' ) );
-check( 'a price typed where the shop has none prices the line', true === $l[6]['priced'] && near( $l[6]['profit'], 115 ) && '15.50' === $f['lines'][6]['shop_price'] && false !== strpos( $f['lines'][6]['shop_note'], 'The shop has no price' ) );
+check( 'a price typed where the shop has none prices the line', true === $l[6]['priced'] && near( $l[6]['profit'], 115 ) && '$15.50' === $f['lines'][6]['shop_price'] && false !== strpos( $f['lines'][6]['shop_note'], 'The shop has no price' ) );
 check( 'a 0 is no price — typed to clear the field, or an empty "worth" cell of the workbook that came in as 0: the line reads "no shop price yet", never "No" and −100%', false === $l[7]['priced'] && '' === $l[7]['worth_from'] && null === $l[7]['profit'] && null === $l[7]['margin'] && $none === $f['lines'][7]['worth_it'] && $none === $f['lines'][7]['margin'] && null === Costing::worth_of( array( 'worth' => 0 ) )['price'] && null === Costing::worth_of( array( 'worth' => '0.00' ) )['price'] );
 check_same( '… and on a fish the shop has a price for, a 0 follows the shop again', array( 'price' => 28.0, 'from' => 'product' ), Costing::worth_of( array( 'worth' => 0, 'shop_price' => 28.0, 'shop_price_from' => 'product' ) ) );
 check( 'two lines are left without a price (that one and the unknown fish)', 2 === $order['costing']['unpriced'] && '2' === $f['order']['unpriced'] );
@@ -254,7 +254,7 @@ foreach ( $plain['lines'] as $i => $line ) {
 check( 'bit for bit the same with and without a shop price read beside the typed worth', $same );
 check( 'every line says its worth was typed', array( 'typed' ) === array_values( array_unique( array_column( $read['lines'], 'worth_from' ) ) ) );
 $f = Admin_Workbook::figures( array( 'lines' => array(), 'costing' => $o ) );
-check( 'to the cent on the page: 400.00 · 390.00 · 440.00 · +50.00 · 1.13', '400.00' === $f['order']['total'] && '390.00' === $f['order']['grand_total'] && '440.00' === $f['order']['revenue'] && '+50.00' === $f['order']['up_down'] && '1.13' === $f['order']['ratio'] && '' === $f['order']['no_price'] );
+check( 'to the cent on the page: 400.00 · 390.00 · 440.00 · +50.00 · 1.13', '$400.00' === $f['order']['total'] && '$390.00' === $f['order']['grand_total'] && '$440.00' === $f['order']['revenue'] && '+$50.00' === $f['order']['up_down'] && '1.13' === $f['order']['ratio'] && '' === $f['order']['no_price'] );
 /* The bag-mode example of costing-test.php, section 3. */
 $bag = Costing::compute(
 	array( 'cost_mode' => 'bag', 'tariffs' => 20, 'domestic_flight' => 50, 'import_fees' => 30 ),
@@ -346,7 +346,7 @@ $mo    = Admin_Workbook::resolved_orders( $mixed, array() );
 $ms    = \FisHotel\Misc\Sections\Clean_Room\Stats::build( $mo );
 $mf    = Admin_Workbook::figures( $mo[0] );
 /* Two lines of 60.00 landed. The wrasse sells for 6 × 60 = 360: up 300 on its own 60. The dartfish has no price: its 60 is not a loss yet. */
-check( 'one priced line (+300.00) and one without a shop price: the order page says +300.00 …', '+300.00' === $mf['order']['up_down'] && near( $mo[0]['costing']['up_down_priced'], 300 ) && near( $mo[0]['costing']['up_down'], 240 ) );
+check( 'one priced line (+300.00) and one without a shop price: the order page says +300.00 …', '+$300.00' === $mf['order']['up_down'] && near( $mo[0]['costing']['up_down_priced'], 300 ) && near( $mo[0]['costing']['up_down'], 240 ) );
 check( '… and so do the Stats — the order\'s row, the totals, the supplier and the origin (not +240.00)', near( $ms['orders'][0]['up_down'], 300 ) && near( $ms['totals']['up_down'], 300 ) && near( $ms['by_supplier'][0]['up_down'], 300 ) && near( $ms['by_origin'][0]['up_down'], 300 ) && near( Orders::summary( $mo[0] )['up_down'], 300 ) );
 check( '… which say how many lines that is, and what they cost', 1 === $ms['orders'][0]['unpriced'] && near( $ms['orders'][0]['unpriced_landed'], 60 ) && 1 === $ms['totals']['unpriced'] && near( $ms['totals']['unpriced_landed'], 60 ) && near( $ms['totals']['total'], 120 ) && near( $ms['totals']['ratio'], 6 ) );
 $all_priced = \FisHotel\Misc\Sections\Clean_Room\Stats::build( array( Admin_Workbook::resolve_order( $shop, $shop->order( $oid ) ) ) );

@@ -210,7 +210,41 @@ class Admin_Workbook {
 		if ( is_array( $message ) ) {
 			$message = (string) ( $message['message'] ?? '' );
 		}
-		return is_string( $message ) ? $message : '';
+		$message = is_string( $message ) ? $message : '';
+		// What a Save said that the reload after it would lose (carry()): after the notice, or on its own, green.
+		$carry_key = self::CARRY_TRANSIENT . (int) get_current_user_id();
+		$carry     = get_transient( $carry_key );
+		if ( false !== $carry ) {
+			delete_transient( $carry_key );
+			if ( is_string( $carry ) && '' !== $carry ) {
+				if ( '' === $message ) {
+					self::$flash_ok = true;
+				}
+				$message = '' !== $message ? $message . ' ' . $carry : $carry;
+			}
+		}
+		return $message;
+	}
+
+	/**
+	 * Transient (per user): what a Save said that the reload after it would
+	 * lose — the Save that goes first when Check in received fish, Tie or
+	 * Correct the fish is pressed (their own request reloads the page). The
+	 * next notice taken carries it (take_flash()), 0.46.37.
+	 *
+	 * @var string
+	 */
+	const CARRY_TRANSIENT = 'fh_cr_carry_';
+
+	/**
+	 * Keep a sentence for the next page's green message (take_flash()).
+	 *
+	 * @param string $sentence The words.
+	 */
+	public static function carry( $sentence ) {
+		if ( '' !== trim( (string) $sentence ) ) {
+			set_transient( self::CARRY_TRANSIENT . (int) get_current_user_id(), (string) $sentence, 2 * MINUTE_IN_SECONDS );
+		}
 	}
 
 	/**
@@ -1317,6 +1351,9 @@ class Admin_Workbook {
 				return array( 'error' => implode( ' ', $outcome['errors'] ) ); // The QT start was refused: nothing written.
 			}
 			$message = Orders::check_in_message( $outcome );
+			if ( isset( $opts['qt_start'] ) && $outcome['created'] ) {
+				Qt_Start::keep_order_day( (int) $current['id'], (string) $outcome['qt_start'], $today ); // Bags put in later start on it too.
+			}
 			$held      = array_intersect_key( $hold, array_flip( $outcome['held'] ) );
 			if ( $held ) {
 				$message .= ' ' . Tie::held_text( $held, $current );
@@ -1928,10 +1965,12 @@ class Admin_Workbook {
 		// An order checked in while its Supplier box was empty: its groups take the supplier now (0.46.36).
 		$suppliered = self::supplier_to_groups( $store, (array) $store->order( $saved_id ), (string) $header['supplier'], $today );
 
-		$message = __( 'Fish order saved.', 'fishotel-misc-plugin' );
+		$message  = __( 'Fish order saved.', 'fishotel-misc-plugin' );
+		$supplied = '';
 		if ( $suppliered > 0 ) {
 			/* translators: 1: groups, 2: supplier */
-			$message .= ' ' . sprintf( _n( '%1$d group of this order in the tanks took the supplier %2$s.', '%1$d groups of this order in the tanks took the supplier %2$s.', $suppliered, 'fishotel-misc-plugin' ), $suppliered, (string) $header['supplier'] );
+			$supplied = sprintf( _n( '%1$d group of this order in the tanks took the supplier %2$s.', '%1$d groups of this order in the tanks took the supplier %2$s.', $suppliered, 'fishotel-misc-plugin' ), $suppliered, (string) $header['supplier'] );
+			$message .= ' ' . $supplied;
 		}
 		if ( $followed > 0 ) {
 			/* translators: %d: stays */
@@ -1963,6 +2002,10 @@ class Admin_Workbook {
 		if ( $suppliered > 0 && $reload ) {
 			// The page reloads after this Save: the sentence about the supplier waits for it (the flash).
 			self::flash( $message, true );
+		} elseif ( $suppliered > 0 && in_array( isset( $raw['then'] ) && is_scalar( $raw['then'] ) ? (string) $raw['then'] : '', array( 'checkin', 'tie', 'identify' ), true ) ) {
+			// This Save goes first for Check in received fish, Tie or Correct the fish, whose own request
+			// reloads the page: the sentence goes with the reloaded page's green message (0.46.37).
+			self::carry( $supplied );
 		}
 
 		return array(

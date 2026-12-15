@@ -150,6 +150,11 @@ $o8 = $s5->save_order( Orders::normalize_order( array( 'ref' => '2026-17', 'stat
 $s5->save_order_lines( $o8, array( Orders::normalize_line( array( 'species' => 'Test Wrasse', 'qty_ordered' => 2, 'qty_received' => 2, 'unit_price' => 5, 'worth' => 20 ) ) ) );
 $panel = Qt_Start::order_panel( $s5, $s5->order( $o8 ), array(), '2026-12-11', $settings, Settings::protocols() );
 check( '…and with no building and no tank named: nothing said (nothing known)', '' === $panel['dosing'], $panel['dosing'] );
+// 0.46.37: an order of one building whose lines name tanks of another: both buildings are named.
+$o9 = $s5->save_order( Orders::normalize_order( array( 'ref' => '2026-18', 'status' => 'ordered', 'received_date' => '2026-12-11', 'building_id' => (int) $s5->tank_by_number( 611 )['building']['id'] ) ) );
+$s5->save_order_lines( $o9, array( Orders::normalize_line( array( 'species' => 'Test Wrasse', 'qty_ordered' => 2, 'qty_received' => 2, 'unit_price' => 5, 'worth' => 20, 'tank_id' => (int) $s5->tank_by_number( 512 )['id'] ) ), Orders::normalize_line( array( 'species' => 'Test Goby', 'qty_ordered' => 1, 'qty_received' => 1, 'unit_price' => 5, 'worth' => 20 ) ) ) );
+$panel = Qt_Start::order_panel( $s5, $s5->order( $o9 ), array(), '2026-12-11', $settings, Settings::protocols() );
+check( 'an order of Spa 600 with a line into Tank 512: the warning names Spa 500 too (every building its tanks are in)', false !== strpos( $panel['dosing'], 'Spa 500 is on day' ), $panel['dosing'] );
 check( 'the words of the question reach the page (Tie::js_words() + Qt_Start::js_words())', isset( \FisHotel\Misc\Sections\Clean_Room\Tie::js_words()['qtConfirm'], \FisHotel\Misc\Sections\Clean_Room\Tie::js_words()['qtAgo'] ) );
 
 echo "6. The hooks\n";

@@ -389,9 +389,9 @@ $ask = array( 'text' => $invoice, 'mode' => 'arrived' );
 $pa  = fh_ask( $s, fh_form( $s, $id ), 'preview', $ask );
 check( 'the block a chat assistant made maps by its own header, both parts', 'headers' === $pa['columns']['source'] && true === $pa['columns']['complete'] && 8 === count( $pa['rows'] ) && 4 === $pa['arrived']['fees']['count'] );
 check( 'boxes from two origins on one invoice: the sections are offered, all ticked by default', array( array( 'name' => 'Northland', 'count' => 7, 'on' => true ), array( 'name' => 'Southland', 'count' => 1, 'on' => true ) ) === $pa['arrived']['sections'] );
-check( 'with every section the rows add up to the invoice\'s own subtotal, and it says so', 'The rows add up to 155.00 — the invoice says 155.00. They agree.' === $pa['arrived']['sum'] && true === $pa['arrived']['sum_ok'] );
+check( 'with every section the rows add up to the invoice\'s own subtotal, and it says so', 'The rows add up to $155.00 — the invoice says $155.00. They agree.' === $pa['arrived']['sum'] && true === $pa['arrived']['sum_ok'] );
 $wrong = fh_ask( $s, fh_form( $s, $id ), 'preview', array( 'text' => str_replace( "Livestock subtotal\t155.00", "Livestock subtotal\t156.00", $invoice ), 'mode' => 'arrived' ) );
-check( '… and when it does not add up, it says that plainly', 0 === strpos( $wrong['arrived']['sum'], 'The rows add up to 155.00 — the invoice says 156.00. They do NOT agree' ) && false === $wrong['arrived']['sum_ok'] );
+check( '… and when it does not add up, it says that plainly', 0 === strpos( $wrong['arrived']['sum'], 'The rows add up to $155.00 — the invoice says $156.00. They do NOT agree' ) && false === $wrong['arrived']['sum_ok'] );
 
 $north = array( 'grid' => $pa['grid'], 'mode' => 'arrived', 'sections' => array( 'Northland' ) );
 $pn    = fh_ask( $s, fh_form( $s, $id ), 'preview', $north );
@@ -408,7 +408,7 @@ check( 'Extra / substituted: the damsel and the hawk — rows no ordered line ma
 check( 'a line with a stay is skipped and said so: the angel\'s row is set aside', 1 === count( $stay ) && 'Dusky Test Angel' === $stay[0]['text'] );
 check( 'the price the wrasse already has (2.50) differs from the file\'s (2.75): shown, and a tick is offered', true === $pn['arrived']['differs'] && in_array( 'price on the order $2.50 · the file says $2.75', $same[0]['notes'], true ) );
 check_same( 'the foot, the way the owner says it — the checked-in angel counts with its 3', 'Ordered 20 · arrived 24 · 120% filled · 2 kinds did not come', $pn['foot'] );
-check( 'the fees of this section: its own, and the one that names no section; the other section\'s left out', 'Fees on this invoice: tariffs 5.25 · everything else 204.00' === $pn['arrived']['fees']['text'] && 1 === count( preg_grep( '/1 fee of another section is left out/', $pn['arrived']['fees']['notes'] ) ) && '' === $pn['arrived']['sum'] );
+check( 'the fees of this section: its own, and the one that names no section; the other section\'s left out', 'Fees on this invoice: tariffs $5.25 · everything else $204.00' === $pn['arrived']['fees']['text'] && 1 === count( preg_grep( '/1 fee of another section is left out/', $pn['arrived']['fees']['notes'] ) ) && '' === $pn['arrived']['sum'] );
 check( 'a row marked "?" by whoever read the invoice is flagged', true === fh_row( $pn, 'Goby merah' )['check'] );
 
 echo "12. … a substitution paired by hand, and the confirm\n";
@@ -420,7 +420,7 @@ $xtra    = fh_group( $ph, 'extra' );
 check( '"this came instead of …": the hawk is an extra instead of the tang, which stays at 0', $tang_k === $xtra[1]['instead'] && 'zero' === fh_group( $ph, 'missing' )[1]['choice'] );
 $form_a                = fh_form( $s, $id, array( 'import_fees' => '50.00' ) );
 $pf                    = fh_ask( $s, $form_a, 'preview', $chosen );
-check( 'the order already has an import fee typed: the preview says a typed amount is kept unless replaced', true === $pf['arrived']['fees']['typed'] && 1 === count( preg_grep( '/already says: tariffs 0.00 · import & re-ox fees 50.00/', $pf['arrived']['fees']['notes'] ) ) );
+check( 'the order already has an import fee typed: the preview says a typed amount is kept unless replaced', true === $pf['arrived']['fees']['typed'] && 1 === count( preg_grep( '/already says: tariffs \$0\.00 · import & re-ox fees \$50\.00/', $pf['arrived']['fees']['notes'] ) ) );
 $da = fh_ask( $s, $form_a, 'confirm', array_merge( $chosen, array( 'token' => $pf['token'], 'fees' => 1 ) ) );
 $oa = $s->order( $id );
 check( 'confirmed: the message is the foot, with what was added and what was left alone — and nothing was checked in', empty( $da['error'] ) && 0 === strpos( $da['message'], 'Ordered 20 · arrived 24 · 120% filled · 2 kinds did not come. 2 extra lines added. 1 line\'s fish are already in a tank; it was left as it is. Nothing was put in a tank.' ) && $stays_before === count( $s->stays ) && 'ordered' === $oa['status'], $da['message'] ?? $da['error'] );
@@ -522,7 +522,7 @@ check( 'the uploaded file is deleted as soon as it was read', ! file_exists( $xl
 $csv = $dir . '/invoice.csv';
 file_put_contents( $csv, "Code,Qty,Common Name,Unit,Amt\r\nXA1,4,\"Wrasse, Blue Test\",\"\$2.50\",10.00\r\nXA2,6,Red Test Goby,1.25,7.50\r\nSubtotal,,,,17.50\r\n" );
 $pc = AOI::request( $sf, array_merge( fh_form( $sf, 0 ), array( 'op' => 'preview', 'import' => wp_json_encode( array( 'mode' => 'arrived' ) ) ) ), array_merge( $ctx, array( 'file' => array( 'path' => $csv, 'name' => 'invoice.csv' ) ) ) );
-check( 'a .csv with quoted cells: read, mapped by its headings, the subtotal checked — and deleted', 2 === count( $pc['rows'] ) && 'Wrasse, Blue Test' === $pc['rows'][0]['typed'] && 2.5 === $pc['rows'][0]['price'] && 'XA2' === $pc['rows'][1]['code'] && 0 === strpos( $pc['arrived']['sum'], 'The rows add up to 17.50 — the invoice says 17.50. They agree.' ) && ! file_exists( $csv ) );
+check( 'a .csv with quoted cells: read, mapped by its headings, the subtotal checked — and deleted', 2 === count( $pc['rows'] ) && 'Wrasse, Blue Test' === $pc['rows'][0]['typed'] && 2.5 === $pc['rows'][0]['price'] && 'XA2' === $pc['rows'][1]['code'] && 0 === strpos( $pc['arrived']['sum'], 'The rows add up to $17.50 — the invoice says $17.50. They agree.' ) && ! file_exists( $csv ) );
 file_put_contents( $dir . '/notes.pdf', '%PDF-1.4 not a sheet' );
 check( 'any other kind of file is refused', false !== strpos( AOI::read_file( $dir . '/notes.pdf', 'notes.pdf' )['error'], 'Only a .csv, .tsv, .txt, .xlsx or .xlsm' ) );
 file_put_contents( $dir . '/fake.xlsx', 'not a zip at all' );

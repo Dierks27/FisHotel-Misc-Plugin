@@ -328,8 +328,10 @@ class Store {
 		if ( self::tables_exist() ) {
 			self::make_nullable();
 		}
-		if ( self::tables_exist() && self::schema_ready( self::present_columns(), self::present_enums() ) && ! self::missing_nullable( self::present_nullable() ) ) {
-			self::settle_qt_start_fence( $installed );
+		// The 1.9 fence must be decided before the version is written: when its query fails the
+		// version is NOT written, so the next page load runs the step again and decides then (0.46.37;
+		// until then nothing at all would ever decide it — the gate was closed behind it).
+		if ( self::tables_exist() && self::schema_ready( self::present_columns(), self::present_enums() ) && ! self::missing_nullable( self::present_nullable() ) && self::settle_qt_start_fence( $installed ) ) {
 			update_option( self::DB_VERSION_OPTION, self::DB_VERSION, true );
 			self::seed_if_empty();
 			self::backfill_system_gallons();
@@ -380,13 +382,16 @@ class Store {
 	 * The 1.9 fence, decided once (qt_start_fence_step()). The answer is
 	 * always written — 0 when no hand-typed note exists — with add_option(),
 	 * which never replaces a value that is there. A query that fails writes
-	 * nothing, so the next run of the step decides.
+	 * nothing and reports it (false): install() then does not write the
+	 * database version either, so the next page load runs the step again
+	 * and decides then.
 	 *
 	 * @param mixed $installed The version stored before this step (false = none).
+	 * @return bool True when the fence is decided (now or before); false when a query failed.
 	 */
 	public static function settle_qt_start_fence( $installed ) {
 		if ( null !== get_option( self::QT_START_FENCE_OPTION, null ) ) {
-			return;
+			return true;
 		}
 		global $wpdb;
 		try {
@@ -394,12 +399,13 @@ class Store {
 			$step   = self::qt_start_fence_step( $installed, false, $cached );
 			$max    = 'look' === $step ? (int) $wpdb->get_var( $wpdb->prepare( 'SELECT MAX(id) FROM ' . self::table( 'stay_events' ) . " WHERE type = 'note' AND note LIKE %s", $wpdb->esc_like( Replay::NOTE_QT_START ) . '%' ) ) : 0; // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
 		} catch ( \Throwable $e ) {
-			return;
+			return false;
 		}
 		if ( isset( $wpdb->last_error ) && '' !== (string) $wpdb->last_error ) {
-			return; // A query failed: decide on the next run, never on a guess.
+			return false; // A query failed: decide on the next run, never on a guess.
 		}
 		add_option( self::QT_START_FENCE_OPTION, max( 0, $max ), '', true );
+		return true;
 	}
 
 	/**

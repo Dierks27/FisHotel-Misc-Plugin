@@ -378,17 +378,7 @@ $fh_line_row = static function ( $i, array $line, array $fig ) use ( $spa_tanks,
 				<div class="fh-cr-sale__row">
 					<label class="screen-reader-text" for="fh-cr-qt-date"><?php esc_html_e( 'QT start', 'fishotel-misc-plugin' ); ?></label>
 					<input type="date" id="fh-cr-qt-date" class="fh-cr-input" value="<?php echo esc_attr( $fh_qc['date'] ); ?>" min="<?php echo esc_attr( $fh_qc['min'] ); ?>" max="<?php echo esc_attr( $fh_qc['max'] ); ?>">
-					<button type="button" class="button button-primary fh-cr-qt-set">
-						<?php
-						if ( 'late' === $fh_qc['state'] ) {
-							esc_html_e( 'Change', 'fishotel-misc-plugin' );
-						} elseif ( 'mixed' === $fh_qc['state'] ) {
-							esc_html_e( 'Set for all', 'fishotel-misc-plugin' );
-						} else {
-							esc_html_e( 'Start QT late', 'fishotel-misc-plugin' );
-						}
-						?>
-					</button>
+					<button type="button" class="button button-primary fh-cr-qt-set"><?php echo esc_html( (string) ( $fh_qc['button'] ?? __( 'Start QT late', 'fishotel-misc-plugin' ) ) ); ?></button>
 					<?php if ( 'received' !== $fh_qc['state'] ) : ?>
 						<button type="button" class="button fh-cr-qt-same"><?php esc_html_e( 'Same as Received', 'fishotel-misc-plugin' ); ?></button>
 					<?php endif; ?>

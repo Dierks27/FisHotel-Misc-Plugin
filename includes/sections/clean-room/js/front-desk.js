@@ -489,7 +489,7 @@
 			// QT starts later than the fish arrived (0.46.36): no treatment day yet — "waiting", never "day 0".
 			out.day = get('qtWaiting', 'waiting');
 			out.qt = fmt(get('qtStarts', 'QT starts %s'), usDate(o.qtStart || o.qtOwn));
-			out.arrived = o.checkinDate ? fmt(get('receivedOn', 'received %s'), usDate(o.checkinDate)) : get('arrivedUnknown', 'Received: unknown');
+			out.arrived = o.checkinDate ? fmt(get('inSince', 'Received %s'), usDate(o.checkinDate)) : get('arrivedUnknown', 'Received: unknown'); // "Received", as everywhere (0.46.37).
 		} else if (o.checkinUnknown) {
 			out.day = get('dayUnknown', 'day ?');
 			out.arrived = get('arrivedUnknown', 'Received: unknown');

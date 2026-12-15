@@ -171,6 +171,9 @@ class Fake_Store {
 
 	public function __construct( array $products = array(), $temp = true ) {
 		$this->products = $products;
+		// A new store is a new site: its orders start at id 1, so a day kept for an order of an
+		// earlier store (Qt_Start::ORDER_DAYS_OPTION, by order id) is not this store's.
+		delete_option( 'fishotel_cleanroom_order_qt_start' );
 
 		$seed = Layout::seed();
 		if ( $temp ) {

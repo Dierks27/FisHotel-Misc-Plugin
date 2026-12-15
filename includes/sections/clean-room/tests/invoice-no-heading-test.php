@@ -210,9 +210,9 @@ foreach ( $pv['arrived']['groups'] as $group ) {
 	}
 }
 check( 'every row found its ordered line by its code — "59" and "0059" are one code; the anthias came short (10 of 12)', 7 === count( $came['same'] ?? array() ) && array( 'Test Anthias' ) === ( $came['diff'] ?? array() ) && array( 'same', 'diff' ) === array_keys( $came ), json_encode( $came ) );
-check( 'the fees: tariffs 11.96, everything else 150.00', 'Fees on this invoice: tariffs 11.96 · everything else 150.00' === $pv['arrived']['fees']['text'] );
-check( 'the fish subtotal checked against the rows: they agree', 'The rows add up to 231.12 — the invoice says 231.12. They agree.' === $pv['arrived']['sum'] && $pv['arrived']['sum_ok'] );
-check( 'the invoice total checked against the rows and the fees: they agree', 'With the fees (161.96) that makes 393.08 — the invoice\'s total is 393.08. They agree.' === $pv['arrived']['total'] && $pv['arrived']['total_ok'] );
+check( 'the fees: tariffs 11.96, everything else 150.00', 'Fees on this invoice: tariffs $11.96 · everything else $150.00' === $pv['arrived']['fees']['text'] );
+check( 'the fish subtotal checked against the rows: they agree', 'The rows add up to $231.12 — the invoice says $231.12. They agree.' === $pv['arrived']['sum'] && $pv['arrived']['sum_ok'] );
+check( 'the invoice total checked against the rows and the fees: they agree', 'With the fees ($161.96) that makes $393.08 — the invoice\'s total is $393.08. They agree.' === $pv['arrived']['total'] && $pv['arrived']['total_ok'] );
 check( 'the foot as the owner says it', false !== strpos( $pv['foot'], 'Ordered 35 · arrived 33' ) );
 
 $cf = AOI::request( $store, array_merge( fh_form( $store, $id ), array( 'op' => 'confirm', 'import' => wp_json_encode( array( 'mode' => 'arrived', 'grid' => $pv['grid'], 'token' => $pv['token'], 'fees' => 1 ) ) ) ), $ctx );

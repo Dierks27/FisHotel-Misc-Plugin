@@ -536,32 +536,44 @@ per group, only where the value really changes):
 - **Check in received fish** — beside the button, a **Start QT late**
   tick and *QT starts on* [date] (from the Received day the check-in will
   use to 14 days after it; filled with today when that day is past, else
-  the day after). A hint says when the Received day is days ago; a second
-  check-in of an order whose groups have a QT start comes pre-ticked with
-  that day. The question gains one sentence — "QT starts Mon 12-14-26 —
+  the day after). A hint says when the Received day is days ago ("1 day
+  ago", "3 days ago"); a second check-in of an order whose groups have a
+  QT start — or with a day kept for the order, below — comes pre-ticked
+  with that day. The question gains one sentence — "QT starts Mon 12-14-26 —
   until then they are fed and nothing is dosed for them. Received stays
-  12-11-26." — and, when the order's Spa building (with building "any":
-  the buildings of the tanks its lines name) already holds groups on
-  day 1 or later, one more: "Spa 500 is on day 9 of 14 Day CM for 1
-  other group. These fish are in that water from today; a later QT start
-  only moves their own schedule." (the owner's decision 3: **warn only**
+  12-11-26." — and, for every building these fish go into that already
+  holds groups on day 1 or later, one more: "Spa 500 is on day 9 of 14
+  Day CM for 1 other group. These fish are in that water from today; a
+  later QT start only moves their own schedule." The buildings are the
+  order's own and those of the tanks its lines still to check in name
+  (the tank typed on a line, every tank of its Split plan) — so an order
+  of Spa 600 with lines into Spa 500 tanks names both (0.46.37; it named
+  only the order's building), as the phone's read-back does for the tanks
+  of a bag (the owner's decision 3: **warn only**
   — nothing is refused, nothing ticked for the owner;
   `Qt_Start::dosing_sentence()`). `Orders::check_in()` takes
   `qt_start`: per line the arrival, the DOA loss, then the note, then the
   split moves (the sisters carry it); a refused day writes nothing. The
-  answer ends "QT started Mon 12-14-26 for these 6 groups."
+  answer ends "QT started Mon 12-14-26 for these 6 groups." Groups are
+  counted as groups in the whole answer: a split line makes one more
+  group per further tank ("30 groups checked in … for these 30 groups";
+  until 0.46.37 the first number counted lines).
 - **The fish order's QT start card** (under Ready to ship, once the order
   has groups): "QT started on the Received day (12-11-26)." (groups
   received on different days: "QT started on each group's Received
   day.") [date]
-  **Start QT late**; after a late start "Received Fri 12-11-26. QT started
-  Mon 12-14-26, 3 days later. 6 groups." **Change** · **Same as
-  Received**; mixed: "QT start: 4 groups Mon 12-14-26, 2 groups on their
-  Received day (Tank 612, 613)." **Set for all**. Each writes one note per
+  **Start QT late** while the fish came in today, **Change QT start** once
+  they are in QT (0.46.37: it read "Start QT late" there too); after a
+  late start "Received Fri 12-11-26. QT started Mon 12-14-26, 3 days
+  later. 6 groups." **Change** · **Same as Received**; mixed: "QT start:
+  4 groups Mon 12-14-26, 2 groups on their Received day (Tank 612, 613)."
+  **Set for all** (`Qt_Start::card()`'s `button`). Each writes one note per
   open group of the order (its own groups, split-off sisters, groups tied
   to its lines) in QT whose value changes, and says the new suggested
-  Ready to ship day; Ready to ship days already set never move; finished
-  groups are named under "Not changed". **Received day was earlier?** —
+  Ready to ship day; Ready to ship days already set never move. A day
+  refused gives the reason first, once, then how many groups: "QT cannot
+  start before the fish were received (12-11-26). 12 groups not
+  changed." (0.46.37: it listed every group first). **Received day was earlier?** —
   only while no group has its own QT start — is for the order whose
   Received day was typed as the day QT started: for each open group
   received on the order's day it writes `qt_start:<that day>` first, then
@@ -593,8 +605,27 @@ per group, only where the value really changes):
   schedule than day 2 is listed unticked: moving it takes a tap. At most
   20 groups (the act `qtstart`); more: "That is 23 groups — set it on the
   fish order's QT start card."
-- **A group's Edit** on Fish groups — a *QT start* date (empty = the
-  Received day).
+- **A group's Edit** on Fish groups — a *QT start* date with the
+  server's limits in the picker (not before Received, at most 14 days
+  after it, at most 14 days ahead of today; they follow the Received box
+  typed beside it) and the hint "Empty = the Received day (12-11-26)."
+  under it (0.46.37).
+- **The day chosen for the whole order is kept** (0.46.37): the phone's
+  "When did these fish come in?" with Start QT late, the tick beside
+  Check in received fish and the QT start card write it to the option
+  `fishotel_cleanroom_order_qt_start` (order id → day, not autoloaded;
+  `Qt_Start::keep_order_day()`; no table, no column) — "Same as
+  Received" and the phone's answer without Start QT late forget it. While
+  that day is still to come, a group of the order made by a later bag
+  starts QT on it (`Unpack_Bag::order_qt()`), even when no group holds
+  it any more: until 0.46.37 it lived only on the groups, and "Start QT
+  today" for the only waiting group made every later bag start on its
+  Received day, with no word. One group's Start QT today, or its own
+  Edit, changes that group only. Once the day came, it is no longer read
+  (a new bag goes by the order's groups, as before: the late day they
+  share, else its Received day); days that came are dropped at the next
+  write. Every bag's read-back names the day its QT starts when it is
+  not the Received day.
 - **Fish put into water already being dosed** (the owner's decision 3:
   warn only): the check-in question at the desk and the phone's Arrival
   toast, when a QT start is set and the Spa building holds another group
@@ -700,7 +731,14 @@ cannot listen) and its "Say it like" line show only while a line is
 still to unpack — waiting, or in but short (`offerSayBag()`). The header
 says "2 to go", or "1 short" when only short lines are left
 (`leftText()`). With nothing left it says "nothing left to unpack" and
-the button is gone.
+the button is gone. The words count lines, never fish: "2 lines to go",
+"1 line to go" (0.46.37). A short line is still to unpack: the list
+heading counts it ("Still to unpack · 1"), and the answer to its bag
+says "2 of 4 in — 2 still to come" (and "· 1 line short" for another
+short line), never "nothing left to unpack". The order still turns
+received when no line waits, as before; that answer then says "Fish
+order 2026-46 is received: … 1 line is short: its next bag can still go
+in." instead of "That was the last line.".
 
 **A bag by touch**: how many in the bag; the size in inches (chips 1 – 8,
 +½, Not measured; the standard sizes a tap below for a size by eye); dead
@@ -711,9 +749,10 @@ earlier line of the list counts as taken). When no Spa tank is empty it
 offers the lowest-numbered Spa tank of the order's building, else the
 lowest-numbered Spa tank of all, even when that tank already holds
 groups (`Unpack_Bag::suggested_tanks()` → `Orders::pick_tank()`, the
-desk check-in's rule): check the tank on the sheet before Yes — and **+ Another tank**
-(at most 6: one Undo takes 20 events; until its tank is picked the
-read-back says "Pick the tank for the other fish."); **Did not come**.
+desk check-in's rule): check the tank on the sheet before Yes. Then
+**+ Another tank** (at most 6: one Undo takes 20 events; until its tank
+is picked the read-back says "Pick the tank for the other fish.") and
+**Did not come**.
 The read-back card above Yes follows every tap. Every button, chip, fold,
 date box and the Start QT late tick of the Unpack screens is at least
 64 px (`fh-fd-btn--wet`, `fh-fd-chips--wet`, `fh-fd-check--wet`,
@@ -2559,6 +2598,12 @@ ones too) whose supplier is still empty, and the message says how many:
 A supplier a group already has is never overwritten (change it on the
 Fish groups tab); an order with no supplier changes nothing
 (`Admin_Workbook::supplier_to_groups()`, `tests/supplier-fill-test.php`).
+When the Save goes first for **Check in received fish**, **Tie** or
+**Correct the fish…** — whose own request reloads the page — the page
+posts `then` with the Save, and the sentence goes into the reloaded
+page's green message (after what the action itself says there;
+`Admin_Workbook::carry()`, read by `take_flash()`). Until 0.46.37 it was
+lost with that reload.
 
 ### The forum thread link
 
@@ -2879,6 +2924,15 @@ no amount ("twenty", "6,50") refuses the Save and names the line. A page
 from before 0.46.35 (no `price_box`), a price an import writes and the
 workbook import are read as they always were (four decimals). The
 costing, the stats and the exports use the stored price.
+
+**Every cost on a screen reads as money** (0.46.37): `Costing::money()`
+— the one way Systems shows an amount — gives "$20.54", "$1,234.50",
+"-$5.00" (it gave a bare "20.54"). So the Fish groups list says
+"$20.54 from a fish order", and the order's Numbers, the Stats, the
+fish-order import's fee and total sentences, Fish with no product yet
+and the shop price's tooltip read the same way. The exports (CSV and
+Excel) keep plain numbers, and the edit boxes keep the plain number they
+post.
 
 **Which view opens**: Entry while the order is a draft, ordered or being
 received (fish still to check in); Numbers once it is closed or every
@@ -5321,7 +5375,10 @@ starts `qt_start:` (such hand-typed notes stay plain notes), else 0 =
 no fence (a new site; a site whose groups already have a
 `qt_start_date`) — and no later run of the step changes it, so a site
 swapped back to 0.46.35 (which stores 1.8 again) and forward keeps
-every real QT start (`Store::settle_qt_start_fence()`); until the column is there every QT start write
+every real QT start (`Store::settle_qt_start_fence()`; when its query
+fails it writes nothing and says so, and the step then leaves the
+database version as it was, so the next page load decides — 0.46.37);
+until the column is there every QT start write
 answers "Systems is still updating. Try again in a minute." and writes
 nothing; run twice it does nothing); when the
 gate opens, the Temporary building and its six slots are added once

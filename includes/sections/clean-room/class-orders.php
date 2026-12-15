@@ -1121,7 +1121,12 @@ class Orders {
 	 * @return string
 	 */
 	public static function check_in_message( array $result ) {
-		$n     = count( (array) $result['created'] );
+		// Groups, counted as the QT start sentence counts them: a split line makes one more group per
+		// further tank (0.46.37: "29 groups checked in … for these 30 groups" counted lines first).
+		$n = 0;
+		foreach ( (array) $result['created'] as $row ) {
+			$n += 1 + count( (array) ( $row['splits'] ?? array() ) );
+		}
 		$tanks = array();
 		foreach ( (array) $result['created'] as $row ) {
 			$tanks[ (int) $row['tank'] ] = true;
@@ -1129,9 +1134,9 @@ class Orders {
 		$tanks = array_keys( $tanks );
 		sort( $tanks );
 
-		if ( 0 === $n && ! empty( $result['held'] ) ) {
+		if ( ! $result['created'] && ! empty( $result['held'] ) ) {
 			$text = __( 'Nothing was checked in.', 'fishotel-misc-plugin' ); // Tie::held_text() says why.
-		} elseif ( 0 === $n ) {
+		} elseif ( ! $result['created'] ) {
 			$text = __( 'Nothing to check in: every line with fish is already in a tank.', 'fishotel-misc-plugin' );
 		} else {
 			/* translators: 1: stays created, 2: tank numbers */

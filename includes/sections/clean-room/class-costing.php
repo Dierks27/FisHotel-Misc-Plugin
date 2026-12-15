@@ -569,7 +569,10 @@ class Costing {
 	/* ============================================================== */
 
 	/**
-	 * '1,234.50' / the blank for null.
+	 * Money as a person reads it: '$1,234.50', '-$5.00' — a dollar sign and
+	 * two decimals, to the cent (0.46.37: every screen of Systems; until
+	 * then a bare '1,234.50'). The blank for null. Exports never use it:
+	 * they keep plain numbers.
 	 *
 	 * @param float|null $value Value.
 	 * @param string     $blank What a null shows as.
@@ -579,7 +582,8 @@ class Costing {
 		if ( null === $value || ! is_numeric( $value ) ) {
 			return $blank;
 		}
-		return number_format( round( (float) $value, 2 ), 2, '.', ',' );
+		$cents = round( (float) $value, 2 );
+		return ( $cents < 0 ? '-$' : '$' ) . number_format( abs( $cents ), 2, '.', ',' );
 	}
 
 	/**
@@ -595,7 +599,7 @@ class Costing {
 		if ( null === $value || '' === $value || ! is_numeric( $value ) ) {
 			return $blank;
 		}
-		return '$' . self::money( $value );
+		return self::money( $value );
 	}
 
 	/**

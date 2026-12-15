@@ -153,14 +153,14 @@ check( 'the desk: four groups (the angel did not come), the yellow tang split 2 
 // The phone: the same order with nothing typed, one bag per line into the tanks the desk used.
 list( $phone, $pid ) = up_store( $lines5 );
 $r1 = up_bag( $phone, $pid, 1, array( 'qty' => 3, 'dead' => 1, 'parts' => array( array( 'tank' => $desk_tanks[ (int) up_line( $desk, $did, 1 )['id'] ], 'qty' => 2 ) ) ) );
-check( 'bag 1: Line 1, 2 in a tank, 1 dead, 4 to go', '' === (string) ( $r1['error'] ?? '' ) && false !== strpos( $r1['message'], 'Line 1 Blonde Test Tang: 2 in Tank' ) && false !== strpos( $r1['message'], '1 dead' ) && false !== strpos( $r1['message'], '4 to go' ), json_encode( $r1 ) );
+check( 'bag 1: Line 1, 2 in a tank, 1 dead, 4 lines to go', '' === (string) ( $r1['error'] ?? '' ) && false !== strpos( $r1['message'], 'Line 1 Blonde Test Tang: 2 in Tank' ) && false !== strpos( $r1['message'], '1 dead' ) && false !== strpos( $r1['message'], '4 lines to go' ), json_encode( $r1 ) );
 $r2 = up_bag( $phone, $pid, 2, array( 'qty' => 4, 'parts' => array( array( 'tank' => 511, 'qty' => 2 ), array( 'tank' => 521, 'qty' => 2 ) ) ) );
 check( 'bag 2: two in 511 and two in 521 (5 undoable ids: the split\'s three, then the arrival)', '' === (string) ( $r2['error'] ?? '' ) && 4 === count( $r2['event_ids'] ), json_encode( $r2 ) );
 $r3 = up_bag( $phone, $pid, 3, array( 'qty' => 4, 'parts' => array( array( 'tank' => $desk_tanks[ (int) up_line( $desk, $did, 3 )['id'] ], 'qty' => 4 ) ) ) );
 $r4 = Unpack_Bag::not_came( $phone, $pid, (int) up_line( $phone, $pid, 4 )['id'], false, $today, $settings );
 check( 'not yet received while a line waits', 'ordered' === $phone->order( $pid )['status'] && false === $r4['received'] );
 $r5 = up_bag( $phone, $pid, 5, array( 'qty' => 5, 'dead' => 2, 'parts' => array( array( 'tank' => $desk_tanks[ (int) up_line( $desk, $did, 5 )['id'] ], 'qty' => 3 ) ) ) );
-check( 'the last bag: the order is received, said so, with the Ready to ship line', true === $r5['received'] && 'received' === $phone->order( $pid )['status'] && false !== strpos( $r5['message'], 'That was the last line. Fish order 2026-14 is received: 4 lines in, 1 did not come, 3 dead on arrival.' ) && false !== strpos( $r5['message'], 'Ready to ship day: not set' ), $r5['message'] );
+check( 'the last bag: the order is received, said so, with the Ready to ship line — a line still short is named, never "the last line"', true === $r5['received'] && 'received' === $phone->order( $pid )['status'] && false !== strpos( $r5['message'], '· 1 line short. Fish order 2026-14 is received: 4 lines in, 1 did not come, 3 dead on arrival.' ) && false !== strpos( $r5['message'], '1 line is short: its next bag can still go in.' ) && false === strpos( $r5['message'], 'That was the last line' ) && false !== strpos( $r5['message'], 'Ready to ship day: not set' ), $r5['message'] );
 
 $same = true;
 $why  = '';
