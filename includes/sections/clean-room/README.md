@@ -411,6 +411,10 @@ cleared, sale date, check-in) where it describes code; the screens say:
   customers' full 28 days. Until then the group is **waiting**: fed,
   nothing dosed. A group with no QT start counts from Received, as every
   group checked in before 0.46.36 does.
+- **A fish order can be unpacked on the phone, one bag at a time**
+  (0.46.36, see *Unpack a fish order on the phone*): tap the fish or say
+  the bag, read it back, one Yes. Each bag writes what Check in received
+  fish writes for that line; the desk page is not needed for it.
 - **A group goes on sale the day it is marked to** — a date that is
   chosen, never computed (see *Sale dates* below): the batch's "Goes on
   sale" date on its fish order, or the group's own date on its
@@ -620,6 +624,183 @@ Reserve, Holds, Pull today, feeding and the ship-day fast, a temporary
 tank's own clock, the shop. `tests/qt-start-golden-test.php` holds every
 reader's answer for groups without a QT start to what 0.46.35 answered
 (a golden file written by the 0.46.35 code).
+
+## Unpack a fish order on the phone (0.46.36)
+
+"Is there a way for me to enter these on my phone as I rip open bags?
+Or do I have to use this page exclusively?" — "Being able to say it in
+plain english would be ideal with wet hands - Saying something like -
+Check in a 6" Blonde naso into Tank 511."
+
+The fish order is entered at the desk as always. At the tanks the owner
+opens **Unpack** on the phone (the Front Desk) and checks in **one bag at
+a time**: tap the fish in the list, or press **Say a bag** and say it.
+The phone reads back in big letters what it understood — which line of
+the order, how many, the size the inches land on, any dead, the tank(s)
+— and waits for one big green **Yes**. **Nothing is written before Yes**;
+a spoken "yes" is never taken and there is no countdown. The status line
+then says what went where, with **Undo** (15 minutes, the same person,
+once — as every Undo): it takes the whole bag back.
+
+**Getting there.** The tank picker lists the fish orders waiting to be
+unpacked ("Unpack 2026-14 · 31 lines, 31 to go", at most three, then
+"Unpack another order…"); the Arrival sheet says "Fish from fish order
+2026-14? Unpack it — so they count with the order." while one waits;
+the fish order page has a card **Unpack on the phone** with the order's
+QR code and a link (`Clean_Room::unpack_url()`: `?fh_front_desk=1&unpack=<id>`,
+`&unpack=waiting` for the order waiting — one opens by itself, several
+ask "Which fish order?"), and, once a bag is in, "Being unpacked on the
+phone — 12 of 31 lines in, 2 did not come, 17 to go." A spoken arrival on
+a tank screen that has inches in it is never confirmed by the countdown
+(`Parser::parse()` → `no_auto`) and, while an order waits, offers
+"Unpack order 2026-14 instead" (the sentence is read there).
+
+**Waiting order**: status draft / ordered / received, a line still in its
+bags, and a Received day empty, today or yesterday.
+
+**Once per order** (before the first bag, while nothing of the order is
+in): "When did these fish come in?" — Today, the order's Received date
+when it is yesterday, or another day (a native date input, yesterday to
+today). The answer goes with the first bag and becomes the order's one
+Received day. Here too: **Start QT late** with its "QT starts on" day,
+the same rules and words as the tick beside Check in received fish
+(Received … +14 days; *Start QT late*). The first bag of every line then
+writes the QT start; a later bag joins a group that has it already; the
+desk's Check in received fish offers the same day for the lines still to
+check in.
+
+**The list**: *Still to unpack* (a line in but short stays there, grey),
+*In* (folded), *Did not come* (folded, each with **It came after all**),
+a *Find a fish…* box (name, scientific name, the supplier's wording, the
+code), **Not on this order…** and **Done — the rest did not come** (one
+confirm listing them).
+
+**A bag by touch**: how many in the bag; the size in inches (chips 1 – 8,
++½, Not measured; the standard sizes a tap below for a size by eye); dead
+on arrival; the tank — the line's group's tank, else its Split plan's
+first tank or typed tank, else an empty Spa tank — and **+ Another tank**
+(at most 6: one Undo takes 20 events); **Did not come**. The read-back
+card above Yes follows every tap.
+
+**A bag by voice** (the browser's speech recognition, en-US, one phrase,
+**three alternatives** — the one that matches a line best wins; without
+it the button reads **Type a bag** and the keyboard's own mic dictates).
+The sentence is matched **only against this order's lines** — names,
+scientific names, what the supplier wrote (`label_name`, `[as written:
+…]`), the supplier's code (`[code …]`, said after "code") and the learned
+aliases (`Unpack_Parser`):
+
+| Say | Read back |
+|-----|-----------|
+| `Check in a 6" Blonde naso into Tank 511` · `check in a six inch blonde naso into tank five eleven` · `blonde naso six inch 5 11` | that line · 1 fish · 6 in → its size · Tank 511 |
+| `four blonde naso one dead 511` | 4 in the bag · 1 dead · 3 → 511 |
+| `four yellow tangs, one dead, two in 512 and two in 513` | 4, 1 dead, 2 → 512, 2 → 513: "1 dead and 4 in tanks makes 5 — the bag held 4" with one tap "The bag held 5"; two yellow tang lines and no size said: "Which fish?" |
+| `three yellow tangs two and a half inch two in 511 and one in 512` | 2.5 in → 2-3" (which tells two lines of one fish apart) · 2 → 511, 1 → 512 |
+| `two in 511 and two in 521 yellow tang` | no total said: 2 + 2 alive |
+| `two powder blues both dead` · `all dead` · `one dead on arrival` | all dead — nothing goes in a tank |
+| `a medium yellow tang` | the size Medium — only when the list has it |
+| `code NS-221 two 513` | the line with that code |
+| `the powder blues did not come` · `no powder blues` | did not come (its own read-back and Yes) |
+| `a naso and two anthias` | "One bag at a time: say one fish, then the next." |
+
+A number followed by an inch word or mark is a **size, never a count**
+("two in 511" stays two fish into 511). The count said first is the whole
+bag, dead included; counts in front of tanks are live fish; nothing said
+is one fish. A weak match, two lines alike, a fish not on the order ("Clown
+Trigger is not on fish order 2026-14." → **Add it to this order** — a new
+line, ordered 0, no cost — · **It is one of the lines…**, which teaches
+the words as an alias · **Say it again**), a tank not in the layout or not
+a Spa tank, a size no list size holds, a count larger than the line
+expects: all said, never guessed. Speech errors in plain words: no
+connection, the microphone not allowed, nothing heard.
+
+**The owner's decisions** (each in one place):
+
+| # | Decision | Built | Where to flip it |
+|---|----------|-------|------------------|
+| 4 | a fish exactly on the line between two sizes | the smaller, the other a tap away on the read-back | `Parser::BOUNDARY_PICKS_SMALLER` (the phone's twin `BOUNDARY_PICKS_SMALLER` in `js/front-desk-unpack.js`) |
+| 5 | a bag more than one day after the order's Received day | refused: "Fish order 2026-14 was received on 12-10-26. Fish that came on another day go on a fish order of their own." | `Unpack::LATE_BAG_DAYS` (1) |
+| 6 | a later bag of a line measured at another size | in at the line's size; the inches in its history; the read-back says so | `Unpack::LATER_BAG_TAKES_LINE_SIZE` |
+
+**What a bag writes** — what *Check in received fish* writes for one line
+(`Unpack_Bag::put()`, under the lock every check-in and tie takes, the
+order, the line and the tanks read again):
+
+- the **first bag of a line** is `Orders::check_in()` for that line
+  (`only_line_ids`, `parts` = the bag's tanks, `status` false, the arrival
+  note, `expected` — the lines still waiting costed at their typed or
+  ordered count, so an early bag does not carry the whole box's freight;
+  and the order's QT start). Before it the line takes the bag's counts and
+  its measured size, as the owner does at the desk;
+- a **later bag** is one more `arrival` on the line's own group, into the
+  tank the group stands in (it never moves the group), its dead a `loss`
+  noted `doa` (with *a loss lowers the shop's stock* exactly as at the
+  desk), a split for each further tank;
+- the arrival's note `bag:<key>` (+ ` · 6 in` measured, + ` · cost 12.34`
+  on a line's first bag: the landed cost it wrote) is the only new text.
+  History reads "2 received into Tank 511 · unpacked on the phone ·
+  measured 6 in".
+
+**The line's counts follow the events — only for a bagged line.** A line
+whose own group has a `bag:` arrival has its received (the group's net
+arrivals; empty again when 0, so an undone first bag reads "still to
+unpack") and DOA worked out again after every bag and after any Undo of
+an arrival or a DOA loss on it — the phone's, the History tab's
+(`Unpack_Bag::on_event_recorded()` on `fishotel_cleanroom_event_recorded`;
+any other event returns without a query). A line checked in at the desk,
+or reconciled by "This is what ARRIVED", keeps its typed numbers: a first
+bag replaces a typed count (never adds to it), and a bag of a line checked
+in at the desk adds to its group ("This bag adds to it."). Half at the
+desk and half on the phone, either way round, counts each fish once.
+
+**The order** turns received when its last line is in or marked did not
+come (never back); the groups of the bagged lines then take the landed
+cost per fish of the order as it came in (`Unpack_Bag::refresh_landed()`)
+unless a cost was typed on the Fish groups tab meanwhile. The last bag
+says "That was the last line. Fish order 2026-14 is received: 28 lines in,
+3 did not come, 3 dead on arrival. Received 12-14-26. Ready to ship day:
+not set — set it on the fish order at the desk." The order unpacked on the
+phone and the same order checked in at the desk end with the same lines,
+groups, figures and export rows to the cent.
+
+**Twice, two phones, no signal.** Each bag has a key made when its sheet
+opens and kept across a retry: a bag whose answer was lost, sent again,
+is written once ("Already saved — this bag is in."). No connection: "No
+connection — not saved. Try again." and the bag stays on the screen.
+Another phone writing at the same moment: "Someone is tying or checking
+in fish right now. Try again in a moment."; a line that changed since the
+screen was drawn is asked about ("Line 7 changed since this screen was
+drawn … Is this another bag of it?" **Yes, another bag** / **No**).
+
+**Refused, before anything is written**: a tank that takes no arrivals ("Tank
+121 is a Clean Room tank. Bags go into a Spa tank."), a tank not in the
+layout, the day (decision 5), a line's group that finished QT, a line
+tied to a group added by hand, the numbers not adding up, more than six
+tanks, a closed order, an order at 400 lines. A group added by hand that
+may be these fish (`Tie::looks_here()`, first bag only) is asked about
+("These are different fish — put them in").
+
+**Undo of a group with two arrivals.** An arrival is not taken back while
+fish of its group were split on into other tanks — unless the group's
+other arrivals cover those fish (`Unpack::arrival_undo_blocked()`, used
+by the phone's Undo and the History tab): bag 2 can go while bag 1's split
+stands. A group with one arrival — every group before this version, every
+desk check-in — gets exactly the old answer.
+
+What a bag wrote outside its events stays after its Undo, on purpose: the
+line's group (the next bag reopens it), the line's measured size, the
+order's Received day and status, a line added as not ordered (it reads
+*Did not come*).
+
+**Not done (for a later version):** a size per bag, an offline queue,
+spoken "yes" / "undo", several fish in one sentence, a substitute fish,
+box numbers or prices on the phone, teaching the Split memory from bags,
+a guard on the order page's Save against a stale "did not come".
+
+**What could not be checked here**: real microphones (the walks hand the
+heard text to the recogniser's own result, where the microphone hands
+it), Safari on an iPhone, the Shop App's web view, a phone with no
+signal at all.
 
 ## The numbering rule
 
@@ -910,7 +1091,7 @@ fish) for next time.
 | `shipped 2 cardinals` · `sold a clown` | shipped (lowers the live count, not the survival stats) |
 | `move 3 cardinals 121 to 221` · `move the clowns to building one top left` · `move all to 222` | a move (a quantity smaller than the group splits it) |
 | `four pajama cardinalfish in tank 521` · `put a dozen banggai cardinals into 522` | an arrival (a Clean Room tank is refused — pick a Spa tank) |
-| `Check in a 6" Blonde naso into Tank 511` · `check in a six inch blonde naso into 511` · `checked in a 6-inch …` | ONE fish, measured 6 inches, into Tank 511 (0.46.36): "check in" is an arrival verb; a number followed by `"`, `”`, `″`, "inch" or "inches" — or "in" between "a 6" and a fish word — is a size, never the count ("put 6 in 511" stays six fish); "into tank 511" keeps the tank |
+| `Check in a 6" Blonde naso into Tank 511` · `check in a six inch blonde naso into 511` · `checked in a 6-inch …` | ONE fish, measured 6 inches, into Tank 511 (0.46.36): "check in" is an arrival verb; a number followed by `"`, `”`, `″`, "inch" or "inches" — or "in" between "a 6" and a fish word — is a size, never the count ("put 6 in 511" stays six fish); "into tank 511" keeps the tank. A fish measured in inches is never confirmed by the countdown: it waits for a tap (and offers *Unpack order … instead* while a fish order waits) |
 | `…, start QT Monday` · `…, QT starts Monday` · `two blonde nasos into tank 511, arrived Friday, start QT Monday` | the arrival with its QT start (and its day): one Undo for both |
 | `start QT today` · `QT started today` · `start treatment today` · `start QT Monday` · `start QT tomorrow` · `QT started Saturday` · `start QT today for the whole system` | the QT start of the tank's groups (or its building's): the read-back with ticks and one Confirm, never a countdown |
 | `521 copper 2.4` · `copper two point four` | a copper reading on the tank |
@@ -925,7 +1106,8 @@ A dose phrase is never auto-confirmed (a dose has no undo): it waits for
 the tap on Confirm, which posts what the Dose sheet's Save posts; *Open
 the Dose sheet* carries what was said into the sheet instead. A QT start
 phrase is never counted down either (it moves a schedule, often for
-several groups).
+several groups), nor an arrival with a size in inches (0.46.36: the owner
+looks at the size before it is written).
 
 **Sizes heard in inches** (0.46.36, `Parser::size_for_inches()`): the
 standard size whose label holds the inches — read from the shop's own
@@ -5006,6 +5188,11 @@ with a split planned goes on into its other tanks through
 each sister stay carries the same order line, and the line counts them
 all.
 
+A fourth way (0.46.36): **one bag at a time on the phone** (*Unpack a
+fish order on the phone*) — a line's first bag is the same check-in for
+that one line, a later bag one more arrival on its group (and a split per
+further tank), each arrival noted `bag:<key>`.
+
 A third way, after the fact: a group put in a tank by hand is **tied**
 to the line its fish came on (*Fish already in tanks: tie them to their
 order*) — the same `order_line_id`, supplier, order ref and landed cost,
@@ -5047,7 +5234,7 @@ about the permanent buildings, tanks, stays, events and logs changes.
 - `{prefix}fh_tanks` — id, building_id, number (unique), level, position, size_label, gallons, status, sort (a slot: level 0, position = the slot, no size or gallons of its own)
 - `{prefix}fh_tank_setups` (1.6) — what is set up in a slot: tank_id (the slot), open_tank_id (= tank_id while it stands there, **unique** — one open setup per slot, whichever phone is faster —, NULL once taken down), slot, name, purpose, kind (`quarantine` / `clean`), gallons, template (the name its steps were copied from, '' = none), start_date (day 1 of its own clock), steps (the copied steps, JSON — its own schedule), note, created_by / created_at, updated_at, closed_by / closed_at
 - `{prefix}fh_stays` — the cached state: product_id, species, size_slug + size_label (1.4), needs_id (1.5: the fish still has to be identified), qty_arrived, qty_live, checkin_date (NULL since 1.7 when nobody knows it), cleared_date (NULL also for a stay cleared on an unknown date, whose status is `cleared`), sale_ready_date (the stay's OWN sale date, from its note events; the effective one is computed on read with the batch's), qt_start_date (1.9: the stay's OWN QT start, from its latest `qt_start:` note; NULL = none — QT started on the Received day), closed_date, status, tank_id, source (`existing` since 1.7: fish already here, added by hand), order_line_id (→ its batch; keyed since 1.5), supplier, order_ref, landed_cost, notes
-- `{prefix}fh_stay_events` — the truth: stay_id, type (arrival · move · loss · clear · sold · count · note), qty, from/to tank, from_setup_id / to_setup_id (1.6: the setup that stood in a slot the event came out of or went into, NULL for a rack tank — the Replay reads that setup's kind as the area, so a slot's history keeps its meaning), note, event_at (UTC), actor, source. Who a fish IS is identity, not history: a correction writes the stay's columns and leaves a note event ("identified: <old> → <new>") as its trace. A tie to a fish order (`Tie`) is a note `tied:` + JSON v1 (order, ref, line, line_no, label, own, members, before, wrote, line_stay_before, line_tank_before, line_tank) on the family's first group, `tied with #<entry> · group #<id>` on every other group of the family, and its Undo the note `undo of #<entry>` — the only note-type undo
+- `{prefix}fh_stay_events` — the truth: stay_id, type (arrival · move · loss · clear · sold · count · note), qty, from/to tank, from_setup_id / to_setup_id (1.6: the setup that stood in a slot the event came out of or went into, NULL for a rack tank — the Replay reads that setup's kind as the area, so a slot's history keeps its meaning), note, event_at (UTC), actor, source. Who a fish IS is identity, not history: a correction writes the stay's columns and leaves a note event ("identified: <old> → <new>") as its trace. A tie to a fish order (`Tie`) is a note `tied:` + JSON v1 (order, ref, line, line_no, label, own, members, before, wrote, line_stay_before, line_tank_before, line_tank) on the family's first group, `tied with #<entry> · group #<id>` on every other group of the family, and its Undo the note `undo of #<entry>` — the only note-type undo. A bag unpacked on the phone (0.46.36) is an `arrival` noted `bag:<key>` (+ ` · <inches> in` when measured, + ` · cost <landed per fish>` on a line's first bag): the Replay reads it as any arrival; the note is the retry key, History's "unpacked on the phone", and the mark of a line whose received / DOA counts are worked out from its events (*Unpack a fish order on the phone*). No table, column or option was added for it
 - `{prefix}fh_tank_logs` — per tank, or per building: copper readings, doses (value = the amount, note "<Medication> <amount> <unit>"), test / water-change / feed tick-offs, tank notes; a building-level entry has tank_id 0 and building_id set and counts for every tank of the building (the day's to-do); since 1.6 a building is read as one water — the last copper reading of every tank of a shared building is the newest taken anywhere in it, on the building or on any of its tanks, and each reading says which tank it was taken on; an imported entry carries `import:<ref>#<row>` at the end of its note; setup_id (1.6) ties an entry on a slot to the setup that stood there — a slot's to-do, last reading and last doses read only its present setup's entries, and never a building-level one
 - `{prefix}fh_aliases` — spoken words → product / species
 - `{prefix}fh_species` — the species master: name (unique), sci_name, group_name, per_box, my_price, online_price, online_site, online_date, reef_safe, max_size, product_id, notes
@@ -5233,6 +5420,16 @@ clean-room/
 │                           (only where the value changes; Replay::qt_start_check() first), the
 │                           fish order's QT start card (card(), set_for_order(), Received day was
 │                           earlier?, Finish), the check-in's day, the dosing warning, the words
+├── class-unpack.php        Unpack on the phone (0.46.36), PURE: the bag note, a line's state, the
+│                           numbers of a bag, the Undo rule for a group with two arrivals, the words;
+│                           the owner's decisions 5 (LATE_BAG_DAYS) and 6 (LATER_BAG_TAKES_LINE_SIZE)
+├── class-unpack-parser.php Unpack, PURE: one spoken or typed bag read against the order's own lines
+│                           (inches, dead, live per tank, codes, three alternatives)
+├── class-unpack-bag.php    Unpack: a bag written under the lock (the first bag through
+│                           Orders::check_in(), a later one an arrival on the line's group), did not
+│                           come, the line's counts from its events and the listener behind every
+│                           Undo, the landed cost at the last line, the phone's screen and the desk's
+│                           card (takes the store as a parameter)
 ├── class-shop-price.php    what an order line's fish sells for, READ: the linked product (the
 │                           variation of the line's size, else its lowest price), else the species
 │                           list, else nothing — never stored (takes the store as a parameter)
@@ -5283,6 +5480,8 @@ clean-room/
 ├── class-admin-temp.php    the To do tab, the Board's Temporary area, the temporary tanks' history,
 │                           and the one AJAX action behind their writes (fishotel_cleanroom_temp)
 ├── css/front-desk.css, front-desk-temp.css, js/front-desk.js   the phone screen (inlined into the page)
+├── js/front-desk-unpack.js the phone's Unpack screens (0.46.36; inlined before front-desk.js, which
+│                           mounts them with its status line and bar)
 ├── js/dose-math.js         the dose sum for the pages (inlined before front-desk.js; enqueued on
 │                           the Board and Settings)
 ├── css/clean-room-admin.css, js/clean-room-admin.js

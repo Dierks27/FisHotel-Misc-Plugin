@@ -369,14 +369,16 @@ namespace FisHotel\Misc\Sections\Shop_App {
 					'tank' => '/^\d{1,9}$/D',
 					'list' => '/^1$/D',
 					'calc' => '/^1$/D',
+					// Unpack a fish order (Systems 0.46.36): an order id, or "waiting".
+					'unpack' => '/^(?:[1-9]\d{0,8}|waiting)$/D',
 				),
 				// The tank page's AJAX: one action for every write — readings,
 				// doses, ticks, arrivals, fish already here, losses, moves and the temporary tanks
 				// (setup, setup_edit, setup_steps, takedown, todo_tick) are all
-				// acts of it —, three that only read. The Board's own writes
+				// acts of it —, four that only read (the Unpack screens' since 0.46.36). The Board's own writes
 				// (fishotel_cleanroom_temp) and Settings (the medications list,
 				// the layout, the schedules) are not here: they stay wp-admin.
-				'actions'    => array( 'fishotel_cleanroom_act', 'fishotel_cleanroom_parse', 'fishotel_cleanroom_suggest', 'fishotel_cleanroom_screen' ),
+				'actions'    => array( 'fishotel_cleanroom_act', 'fishotel_cleanroom_parse', 'fishotel_cleanroom_suggest', 'fishotel_cleanroom_screen', 'fishotel_cleanroom_unpack' ),
 				'write'      => 'fishotel_cleanroom_act',
 			);
 		}

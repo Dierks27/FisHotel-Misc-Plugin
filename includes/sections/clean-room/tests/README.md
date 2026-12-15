@@ -53,6 +53,10 @@ php  includes/sections/clean-room/tests/qt-start-desk-test.php # 0.46.36: the de
 php  includes/sections/clean-room/tests/qt-start-phone-test.php # 0.46.36: the phone: Arrival with Start QT late, act qtstart, one Undo, what a group tells the page
 php  includes/sections/clean-room/tests/supplier-fill-test.php # 0.46.36: a fish order saved with a supplier gives it to its groups that have none
 php  includes/sections/clean-room/tests/voice-readback-test.php # 0.46.36: the parser's read-back of spoken arrivals (size in inches, day, QT start) kept in fixtures/voice-readback.json
+php  includes/sections/clean-room/tests/unpack-rules-test.php  # 0.46.36: Unpack — the bag note, the Undo rule for two arrivals, a line's state, the numbers of a bag, check_in()'s bag options
+php  includes/sections/clean-room/tests/unpack-parser-test.php # 0.46.36: Unpack — a spoken or typed bag read against the order's lines; the tank screen's no_auto
+php  includes/sections/clean-room/tests/unpack-sizes-test.php  # 0.46.36: Unpack — inches → a size from whatever the list holds, kept in fixtures/unpack-sizes.json
+php  includes/sections/clean-room/tests/unpack-test.php        # 0.46.36: Unpack — a bag on the store: as the desk, two bags, Undo, retry key, did not come, the day, refusals, two phones, the desk half-way
 php  includes/sections/clean-room/tests/stats-test.php
 php  includes/sections/clean-room/tests/stats-prices-test.php
 php  includes/sections/clean-room/tests/stats-sales-test.php
@@ -126,6 +130,7 @@ node includes/sections/clean-room/tests/front-desk.test.js
 node includes/sections/clean-room/tests/clean-room-admin.test.js
 node includes/sections/clean-room/tests/qt-start.test.js        # 0.46.36: the order page's Start QT late — the date's window, the write check, the question, the leave-page question, the wiring
 node includes/sections/clean-room/tests/qt-start-phone.test.js  # 0.46.36: the phone — waiting / QT started words, the strip, which groups move, the read-back (never counted down), voice
+node includes/sections/clean-room/tests/front-desk-unpack.test.js # 0.46.36: the Unpack screens — sizes as the server's, the draft, the read-back's words, the list, what Yes posts, the wiring
 node includes/sections/clean-room/tests/sizes-tidy.test.js
 node includes/sections/clean-room/tests/dose-math.test.js
 node includes/sections/clean-room/tests/front-desk-dose.test.js
@@ -568,6 +573,47 @@ system temp directory (`FH_TEST_TMP` overrides).
   reads to check that the phone's `previewSentence()` says each one
   exactly as `Parser::summary()` does — the read-back is what will be
   written.
+- **unpack-rules-test.php** (0.46.36) — the bag note written and read;
+  `Unpack::arrival_undo_blocked()` gives `Front_Desk::split_on()`'s answer
+  for every group with one arrival and allows more only for two; a line's
+  state (waiting, in, did not come); the numbers of a bag; and
+  `Orders::check_in()` with `only_line_ids`, `parts`, `status`,
+  `arrival_note`, `expected` — without them exactly what it wrote before,
+  plus `doa_event_id`.
+- **unpack-parser-test.php** (0.46.36) — `Unpack_Parser`: the owner's two
+  sentences, inch marks and words as a size (never a count), "two in 511"
+  as two fish, "five eleven" / "5 11", dead / total / live per tank, codes,
+  the supplier's wording, two lines of one fish told apart by the size
+  said, misheard names and aliases, a fish not on the order (one shared
+  word is not enough), a tank not in the layout or not a Spa tank, did not
+  come, two fish in one sentence, three alternatives; and on the tank
+  screen the owner's sentence is one fish of 5-6" into 511 with `no_auto`.
+- **unpack-sizes-test.php** (0.46.36) — inches → a size over five lists
+  (the shop's, the tidy-up's default, labels written other ways, words
+  only, two overlapping sizes); kept in `fixtures/unpack-sizes.json`,
+  which `front-desk-unpack.test.js` checks the phone's `sizeFor()` against.
+- **unpack-test.php** (0.46.36) — `Unpack_Bag` on the in-memory store: an
+  order unpacked bag by bag ends with the same lines, groups, events
+  (but the arrival's note) and figures as the same order checked in at
+  the desk; two bags of a line (one group, it never moves); Undo of a whole
+  bag, only that bag, with an earlier split standing, and the History
+  tab's Undo, the counts following through the event hook; a desk line
+  keeps its typed counts; the retry key; a fish not on the order; all
+  dead; a first bag undone then a new one; did not come / it came after
+  all / the rest; received at the last line, never back; the day
+  (decision 5) and the once-per-order day with Start QT late; every
+  refusal writes nothing; the lock and the changed line (two phones); an
+  imported ARRIVED invoice and an order half checked in at the desk;
+  decision 6 and History's words; the landed cost; the screen, the desk's
+  card and the Front Desk acts (who may undo, 15 minutes, a six-tank bag).
+- **front-desk-unpack.test.js** (0.46.36) — `js/front-desk-unpack.js`:
+  `sizeFor()` against the server's fixture, the draft from a read, every
+  read-back sentence (the size on a line, decision 6, all dead, "the bag
+  held 5", a tank not there, more than ordered, a desk line, a fish not
+  on the order, no Received date, seven tanks), the list's folds and
+  filter, what Yes posts (the key kept across a retry, the once-per-order
+  day), the speech errors in words, and the wiring: three alternatives, no
+  countdown, Type a bag, a spoken "yes" never taken.
 - **supplier-fill-test.php** (0.46.36) — an order checked in with an empty
   Supplier box, then saved with one: the groups (split-off ones too) that
   have none take it and the message says how many; a supplier a group had

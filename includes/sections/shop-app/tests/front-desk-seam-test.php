@@ -90,7 +90,7 @@ $room_actions = array_values( array_unique( $room_actions ) );
 sort( $room_actions );
 
 // Every action the phone page posts.
-$page_js = (string) file_get_contents( $room_dir . 'js/front-desk.js' );
+$page_js = (string) file_get_contents( $room_dir . 'js/front-desk.js' ) . (string) file_get_contents( $room_dir . 'js/front-desk-unpack.js' ); // The Unpack screens (0.46.36) are part of the page.
 preg_match_all( "/post\\('([a-z0-9_]+)'/", $page_js, $m );
 $page_actions = array_values( array_unique( $m[1] ) );
 sort( $page_actions );
@@ -126,7 +126,7 @@ $admin_only = array(
 echo "1. What the Clean Room has (read from its source)\n";
 $desk = Shop_App::front_desk();
 check( 'the Front Desk is available to the app (both sections real and on)', true === $desk['available'] );
-check( 'the phone page posts exactly the four actions on the Gate\'s list', $desk['actions'] === array_values( array_intersect( $desk['actions'], $page_actions ) ) && count( $page_actions ) === count( $desk['actions'] ), implode( ', ', $page_actions ) );
+check( 'the phone page posts exactly the five actions on the Gate\'s list', $desk['actions'] === array_values( array_intersect( $desk['actions'], $page_actions ) ) && count( $page_actions ) === count( $desk['actions'] ), implode( ', ', $page_actions ) );
 $unsorted = array_values( array_diff( $room_actions, $desk['actions'], array_keys( $admin_only ) ) );
 check( 'every other AJAX action of the Clean Room is named here as wp-admin only — none is left unsorted', array() === $unsorted, implode( ', ', $unsorted ) );
 $gone = array_values( array_diff( array_keys( $admin_only ), $room_actions ) );

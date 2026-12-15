@@ -177,7 +177,7 @@ echo "1. Offered while their section is on — and only then\n";
 $rules   = Gate::rules();
 $actions = array_column( array_filter( $rules, static function ( $r ) { return 'ajax' === $r['type']; } ), 'action' );
 check( 'the gate knows the two screens\' requests: POSTs to admin-ajax.php', in_array( 'fishotel_shopapp_today', $actions, true ) && in_array( 'fishotel_shopapp_board', $actions, true ) );
-check( '… and nothing else was added (the Front Desk\'s page and four actions, the two screens)', 7 === count( $rules ), $rules );
+check( '… and nothing else was added (the Front Desk\'s page and five actions, the two screens)', 8 === count( $rules ), $rules );
 fh_request( array( 'cookies' => $jar ) );
 $state = App::state();
 check_screens( 'the state of a device with a live session lists both: Today, then Board', array( 'today', 'board' ), $state );

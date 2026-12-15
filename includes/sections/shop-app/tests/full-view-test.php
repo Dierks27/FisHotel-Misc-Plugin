@@ -609,9 +609,9 @@ echo "7. The app's own actions and the gate are as they were\n";
 
 fh_request();
 $rules = Gate::rules();
-check( 'the gate\'s list: the Front Desk\'s page and four actions, the two screens (7)', 7 === count( $rules ) );
+check( 'the gate\'s list: the Front Desk\'s page and five actions (Unpack\'s since Systems 0.46.36), the two screens (8)', 8 === count( $rules ) );
 check( 'the shop-floor capabilities are what they were: manage_woocommerce only', array( 'manage_woocommerce' ) === Gate::capabilities() );
 $desk_actions = array_column( array_filter( $rules, static function ( $r ) { return 'ajax' === $r['type']; } ), 'action' );
-check( 'the Front Desk\'s actions are all still there (act, parse, suggest, screen)', 4 === count( array_filter( $desk_actions, static function ( $a ) { return 0 === strpos( $a, 'fishotel_cleanroom_' ); } ) ), $desk_actions );
+check( 'the Front Desk\'s actions are all still there (act, parse, suggest, screen, unpack)', 5 === count( array_filter( $desk_actions, static function ( $a ) { return 0 === strpos( $a, 'fishotel_cleanroom_' ); } ) ), $desk_actions );
 
 fh_finish();
