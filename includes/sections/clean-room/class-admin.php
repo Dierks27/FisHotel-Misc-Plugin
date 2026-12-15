@@ -2273,7 +2273,7 @@ class Admin {
 	 * @return string
 	 */
 	public static function undo_refusal( array $stay, array $event ) {
-		if ( 'arrival' === (string) ( $event['type'] ?? '' ) && Front_Desk::split_on( (array) ( $stay['events'] ?? array() ) ) ) {
+		if ( 'arrival' === (string) ( $event['type'] ?? '' ) && Unpack::arrival_undo_blocked( (array) ( $stay['events'] ?? array() ), (int) ( $event['id'] ?? 0 ) ) ) {
 			return __( 'Some of these fish were split on into other tanks. Undo those moves first, then the arrival.', 'fishotel-misc-plugin' );
 		}
 		return '';
@@ -3500,7 +3500,8 @@ class Admin {
 					return sprintf( '%d added as already here%s%s', (int) $qty, '' !== $to ? ' in ' . $to : '', Replay::is_arrived_unknown( $event ) ? ' (Received day unknown)' : '' );
 				}
 				// The same word as its tag ("Received"): never two words for one thing.
-				return sprintf( '%d received%s%s%s', abs( (int) $qty ), '' !== $to ? ' into ' . $to : '', Replay::is_arrived_unknown( $event ) && (int) $qty > 0 ? ' (Received day unknown)' : '', $undo );
+				$bag = Unpack::parse_bag_note( $note ); // A bag unpacked on the phone (0.46.36).
+				return sprintf( '%d received%s%s%s%s', abs( (int) $qty ), '' !== $to ? ' into ' . $to : '', Replay::is_arrived_unknown( $event ) && (int) $qty > 0 ? ' (Received day unknown)' : '', $bag ? ' · unpacked on the phone' . ( null !== $bag['inches'] ? ' · measured ' . Unpack::inches_text( $bag['inches'] ) . ' in' : '' ) : '', $undo );
 			case 'loss':
 				$reason = '' !== $note && 0 !== strpos( $note, 'undo' ) ? ' (' . $note . ')' : '';
 				return sprintf( '%d lost%s%s', abs( null === $qty ? 1 : $qty ), $reason, $undo );

@@ -297,6 +297,7 @@ namespace FisHotel\Misc\Sections\Clean_Room {
 			require_once self::path() . 'class-qt-start.php';
 			require_once self::path() . 'class-unpack.php';
 			require_once self::path() . 'class-unpack-parser.php';
+			require_once self::path() . 'class-unpack-bag.php';
 			require_once self::path() . 'class-shop-price.php';
 			require_once self::path() . 'class-no-product.php';
 			require_once self::path() . 'class-splits.php';
@@ -391,6 +392,10 @@ namespace FisHotel\Misc\Sections\Clean_Room {
 			// "Show real quarantine dates on fish pages": the answers are worked out in wp-admin and cron and
 			// stored; while the switch is off nothing is hooked but the switch itself.
 			Public_Store::register( Settings::get() );
+
+			// Unpack on the phone (0.46.36): any Undo of a bag (the phone's, the History tab's) puts its
+			// line's received / DOA counts right. Any other event returns at once, without a query.
+			add_action( 'fishotel_cleanroom_event_recorded', array( Unpack_Bag::class, 'on_event_recorded' ), 10, 4 );
 
 			$front = new Front_Desk();
 			$front->init();

@@ -2522,8 +2522,9 @@ class Front_Desk {
 			}
 			// An arrival whose group was split on into other tanks is not taken back on its own:
 			// the fish that moved on would be left standing as stays of a line that never arrived.
-			// The splits are undone first (each has its own Undo), then the arrival.
-			if ( 'arrival' === (string) $event['type'] && self::split_on( (array) ( $stay['events'] ?? array() ) ) ) {
+			// The splits are undone first (each has its own Undo), then the arrival. A group with two
+			// arrivals (two bags of one line, 0.46.36) may give one back while the other's split stands.
+			if ( 'arrival' === (string) $event['type'] && Unpack::arrival_undo_blocked( (array) ( $stay['events'] ?? array() ), (int) $event['id'] ) ) {
 				$split++;
 				continue;
 			}
