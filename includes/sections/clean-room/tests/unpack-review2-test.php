@@ -130,6 +130,14 @@ check( 'the screen shows the order\'s QT start and asks nothing now', $late === 
 // Undo of that bag takes its QT start note back with it (the whole bag).
 $u = Front_Desk::perform( 'undo', r2_ctx( $s ), array( 'event_ids' => $c['event_ids'] ) );
 check( 'the Undo of that bag is allowed, and the line is still to unpack', empty( $u['error'] ) && null === r2_line( $s, $o, 1 )['qty_received'], json_encode( $u ) );
+// An earlier bag taken back while a later bag's fish stay in the group: the group keeps its QT start.
+list( $s, $o ) = r2_store( array( array( 'Blonde Test Tang', 6 ), array( 'Flame Test Angel', 5 ) ) );
+$a = r2_bag( $s, $o, 1, array_merge( $when, array( 'qty' => 3, 'parts' => array( array( 'tank' => 511, 'qty' => 3 ) ) ) ) );
+$b = r2_bag( $s, $o, 1, array( 'qty' => 3, 'parts' => array( array( 'tank' => 511, 'qty' => 3 ) ) ) );
+$u = Front_Desk::perform( 'undo', r2_ctx( $s ), array( 'event_ids' => $a['event_ids'] ) );
+check( 'bag 1 (with the QT start) taken back, bag 2\'s 3 fish stay: still QT start ' . $late, empty( $u['error'] ) && array( $late ) === r2_qt( $s, $o, 1 ) && 3 === (int) r2_line( $s, $o, 1 )['qty_received'], json_encode( array( $u, r2_qt( $s, $o, 1 ) ) ) );
+$u = Front_Desk::perform( 'undo', r2_ctx( $s ), array( 'event_ids' => $b['event_ids'] ) );
+check( '…then bag 2 taken back too: the group is empty, nothing of the order is in', empty( $u['error'] ) && null === r2_line( $s, $o, 1 )['qty_received'] && true === Unpack_Bag::screen( $s, $o, $today, $settings )['order']['nothingIn'], json_encode( $u ) );
 // The owner answers "QT starts on Received" on another phone: the answer is honoured.
 list( $s, $o ) = r2_store( array( array( 'Blonde Test Tang', 4 ), array( 'Flame Test Angel', 5 ) ) );
 $a = r2_bag( $s, $o, 1, array_merge( $when, array( 'qty' => 2, 'parts' => array( array( 'tank' => 511, 'qty' => 2 ) ) ) ) );
@@ -149,6 +157,16 @@ check( 'the next bag of line 2 (2 into 512, 1 into 521): every group of it start
 check( '…and the answer says so', false !== strpos( (string) ( $e['message'] ?? '' ), 'QT starts' ), (string) ( $e['message'] ?? '' ) );
 $u = Front_Desk::perform( 'undo', r2_ctx( $s ), array( 'event_ids' => $e['event_ids'] ) );
 check( 'its Undo takes the bag back whole (QT start note included)', empty( $u['error'] ) && 2 === (int) r2_line( $s, $o, 2 )['qty_received'], json_encode( array( $u, r2_line( $s, $o, 2 ) ) ) );
+// Only a split-off group carries the order's QT start (the line's own group was empty when it was set).
+list( $s, $o ) = r2_store( array( array( 'Blonde Test Tang', 6 ), array( 'Flame Test Angel', 5 ) ) );
+r2_bag( $s, $o, 1, array( 'qty' => 4, 'parts' => array( array( 'tank' => 511, 'qty' => 2 ), array( 'tank' => 512, 'qty' => 2 ) ) ) );
+$own = (int) r2_line( $s, $o, 1 )['stay_id'];
+Front_Desk::perform( 'loss', r2_ctx( $s, 511 ), array( 'stay_id' => $own, 'qty' => 2 ) );
+$set = Qt_Start::set_for_order( $s, $s->order( $o ), $late, $actor, $today, $settings );
+$g   = r2_bag( $s, $o, 1, array( 'qty' => 2, 'parts' => array( array( 'tank' => 513, 'qty' => 2 ) ) ) );
+check( 'the line\'s emptied own group filled again takes the QT start its split-off group carries', '' === $set['error'] && array( $late ) === r2_qt( $s, $o, 1 ), json_encode( array( $set, $g, r2_qt( $s, $o, 1 ) ) ) );
+$h = r2_bag( $s, $o, 2, array( 'qty' => 1, 'parts' => array( array( 'tank' => 521, 'qty' => 1 ) ) ) );
+check( '…and so does the first bag of another line', array( $late ) === r2_qt( $s, $o, 2 ), json_encode( array( $h, r2_qt( $s, $o, 2 ) ) ) );
 // A group that holds fish keeps its own QT start: a later bag never changes it.
 list( $s, $o ) = r2_store( array( array( 'Blonde Test Tang', 4 ), array( 'Flame Test Angel', 5 ) ) );
 r2_bag( $s, $o, 1, array( 'qty' => 2, 'parts' => array( array( 'tank' => 511, 'qty' => 2 ) ) ) );

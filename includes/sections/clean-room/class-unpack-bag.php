@@ -213,7 +213,7 @@ class Unpack_Bag {
 			}
 		}
 		$day_ok  = Unpack::day_ok( $order['received_date'] ?? null, $today );
-		$qt      = self::order_qt_start( $store, $order, $groups );
+		$qt      = self::shared_qt_start( $store, $order, $today, $settings ); // The read-back says what the bag will write.
 
 		return array(
 			'order'  => array(
@@ -630,13 +630,7 @@ class Unpack_Bag {
 		if ( $nothing_in ) {
 			$qt = (string) $bag['qt_start'];
 		} else {
-			$own = array();
-			foreach ( (array) $order['lines'] as $other ) {
-				if ( ! empty( $other['stay_id'] ) ) {
-					$own[] = (int) $other['stay_id'];
-				}
-			}
-			$qt = self::order_qt_start( $store, $order, $own ? (array) $store->stays_by_ids( $own, $today, $settings ) : array() );
+			$qt = self::shared_qt_start( $store, $order, $today, $settings );
 		}
 
 		$cost = self::expected_cost( $store, $order, (int) $line['id'] );
@@ -764,13 +758,33 @@ class Unpack_Bag {
 		if ( $nothing_in ) {
 			return Replay::is_date( $bag['qt_start'] ) ? (string) $bag['qt_start'] : '';
 		}
+		return self::shared_qt_start( $store, $order, $today, $settings );
+	}
+
+	/**
+	 * The one late QT start the order's groups share — its lines' own
+	 * groups (an emptied one included) and every group of the order that
+	 * holds fish (split-off sisters included, as the QT start card counts
+	 * them) — else '' (QT starts on Received).
+	 *
+	 * @param object $store    Store.
+	 * @param array  $order    The order with its lines.
+	 * @param string $today    Site date.
+	 * @param array  $settings Settings.
+	 * @return string Y-m-d or ''.
+	 */
+	private static function shared_qt_start( $store, array $order, $today, array $settings ) {
 		$own = array();
 		foreach ( (array) $order['lines'] as $line ) {
 			if ( ! empty( $line['stay_id'] ) ) {
 				$own[] = (int) $line['stay_id'];
 			}
 		}
-		return self::order_qt_start( $store, $order, $own ? (array) $store->stays_by_ids( $own, $today, $settings ) : array() );
+		$groups = $own ? (array) $store->stays_by_ids( $own, $today, $settings ) : array();
+		foreach ( Qt_Start::order_groups( $store, $order, $today, $settings ) as $id => $stay ) {
+			$groups[ $id ] = $stay;
+		}
+		return self::order_qt_start( $store, $order, $groups );
 	}
 
 	/**

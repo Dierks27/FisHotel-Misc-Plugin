@@ -2541,7 +2541,9 @@ class Front_Desk {
 		// A bag's arrival is not taken back while fewer of its fish are in its group than it brought,
 		// counting what the ids before it give back (its own splits and DOA loss): checked before
 		// anything is written, so a bag is never taken back in part (Unpack::arrival_undo_short()).
-		$back = array(); // stay id => fish the earlier ids give back.
+		$back   = array(); // stay id => fish the earlier ids give back.
+		$bagged = array(); // stay id => fish its bag arrivals in these ids brought.
+		$live   = array(); // stay id => fish in it now.
 		foreach ( $ids as $id ) {
 			$event = $store->event( $id );
 			if ( ! $event || (int) $event['actor_id'] !== (int) $ctx['base']['actor_id'] ) {
@@ -2557,6 +2559,18 @@ class Front_Desk {
 			}
 			if ( 'loss' === (string) $event['type'] || ( 'move' === (string) $event['type'] && 0 === strpos( (string) ( $event['note'] ?? '' ), 'split to #' ) ) ) {
 				$back[ $sid ] = (int) ( $back[ $sid ] ?? 0 ) + (int) $event['qty'];
+			}
+			if ( 'arrival' === (string) $event['type'] && Unpack::is_bag_note( (string) ( $event['note'] ?? '' ) ) ) {
+				$bagged[ $sid ] = (int) ( $bagged[ $sid ] ?? 0 ) + (int) $event['qty'];
+				$live[ $sid ]   = (int) $stay['qty_live'];
+			}
+		}
+		// A bag taken back from a group that still holds another bag's fish leaves the group's QT start
+		// as it is: those fish started QT on it too (the order's Start QT late is never lost with a bag).
+		$keep_qt = array();
+		foreach ( $bagged as $sid => $qty ) {
+			if ( (int) $live[ $sid ] + (int) ( $back[ $sid ] ?? 0 ) - (int) $qty > 0 ) {
+				$keep_qt[ $sid ] = true;
 			}
 		}
 
@@ -2583,6 +2597,9 @@ class Front_Desk {
 			}
 			if ( Replay::is_undone( (array) ( $stay['events'] ?? array() ), $id ) ) {
 				$already++;
+				continue;
+			}
+			if ( 'note' === (string) $event['type'] && isset( $keep_qt[ (int) $event['stay_id'] ] ) && 0 === strpos( (string) ( $event['note'] ?? '' ), Replay::NOTE_QT_START ) ) {
 				continue;
 			}
 			// An arrival whose group was split on into other tanks is not taken back on its own:

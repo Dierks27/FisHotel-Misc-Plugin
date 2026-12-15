@@ -622,7 +622,8 @@ system temp directory (`FH_TEST_TMP` overrides).
 - **unpack-review2-test.php** (0.46.36) — the second round's finds: an
   Undo of the first bag leaves "nothing in" (the phone asks again or
   sends its answer) and the next bags, on another line and on the
-  emptied group, start QT on the order's QT start; a group filled again
+  emptied group, start QT on the order's QT start; an earlier bag taken
+  back while a later bag's fish stay keeps the group's QT start; a group filled again
   after an all-dead bag takes the order's late QT start (a group with
   fish keeps its own); an earlier bag's Undo refused after a loss and a
   split (phone and History), a whole bag with a dead fish still taken

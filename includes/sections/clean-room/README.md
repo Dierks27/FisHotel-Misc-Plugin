@@ -681,9 +681,14 @@ that arrived (net): after an Undo of every bag the phone sends the answer
 it still holds with the next bag, or asks again, so the order's QT start
 is never lost with a bag. A later bag that fills a group again (its first
 bag was all dead, its fish were lost, or its bag was taken back) gives it
-the order's QT start when it has none of its own (`refill_qt_start()`:
+the order's QT start when it has none of its own (the one late day the
+order's groups share, split-off groups included — `shared_qt_start()`,
+also what the read-back and a line's first bag use; `refill_qt_start()`:
 written after the arrival and its DOA loss, before the splits, and taken
-back with the bag's Undo), and the answer says "QT starts …".
+back with the bag's Undo), and the answer says "QT starts …". A bag
+taken back from a group that still holds another bag's fish leaves the
+group's QT start as it is (`Front_Desk::act_undo()` skips that bag's
+`qt_start:` note): those fish started QT on it too.
 
 **The list**: what the last bag did, whole (the status line at the foot
 holds one line); *Still to unpack* (a line in but short stays there, grey),
