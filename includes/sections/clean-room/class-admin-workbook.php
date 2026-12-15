@@ -1270,14 +1270,33 @@ class Admin_Workbook {
 					wp_send_json_error( array( 'message' => __( 'Unknown action.', 'fishotel-misc-plugin' ) ), 400 );
 			}
 		} catch ( \Throwable $e ) {
+			self::follow_on_done( $op, array( 'error' => $e->getMessage() ) );
 			wp_send_json_error( array( 'message' => $e->getMessage() ), 500 );
 		}
 
+		self::follow_on_done( $op, (array) $result );
 		if ( ! empty( $result['error'] ) ) {
 			wp_send_json_error( array( 'message' => (string) $result['error'] ), 400 );
 		}
 
 		wp_send_json_success( $result );
+	}
+
+	/**
+	 * After Check in received fish, Tie or Correct the fish (the actions a
+	 * Save goes first for): refused, the page does not reload — the
+	 * sentence that Save kept for the reload (carry()) was already shown
+	 * beside Save, so it is dropped, never shown again on the next page
+	 * opened (0.46.37). Any other action, or one that went through,
+	 * changes nothing.
+	 *
+	 * @param string $op     The action.
+	 * @param array  $result Its answer (error when refused).
+	 */
+	public static function follow_on_done( $op, array $result ) {
+		if ( in_array( (string) $op, array( 'checkin', 'tie', 'identify' ), true ) && ! empty( $result['error'] ) ) {
+			delete_transient( self::CARRY_TRANSIENT . (int) get_current_user_id() );
+		}
 	}
 
 	/**
@@ -1353,6 +1372,10 @@ class Admin_Workbook {
 			$message = Orders::check_in_message( $outcome );
 			if ( isset( $opts['qt_start'] ) && $outcome['created'] ) {
 				Qt_Start::keep_order_day( (int) $current['id'], (string) $outcome['qt_start'], $today ); // Bags put in later start on it too.
+			} elseif ( ! isset( $opts['qt_start'] ) && ! empty( $raw['qt_late_shown'] ) && $outcome['created'] ) {
+				// Start QT late shown and left unticked: these fish start QT on Received, and so do the
+				// bags put in later — the day kept for the order is forgotten (0.46.37).
+				Qt_Start::keep_order_day( (int) $current['id'], '', $today );
 			}
 			$held      = array_intersect_key( $hold, array_flip( $outcome['held'] ) );
 			if ( $held ) {

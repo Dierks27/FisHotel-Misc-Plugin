@@ -132,5 +132,17 @@ check( 'with no group holding it, the desk\'s tick still comes pre-ticked with t
 $b = od_bag( $s, $o, 2, array( 'qty' => 1, 'parts' => array( array( 'tank' => 511, 'qty' => 1 ) ) ) );
 check( 'a bag put in on the phone afterwards starts QT on it', empty( $b['error'] ) && $late === od_qt( $s, $o, 2 ), $b );
 delete_option( Qt_Start::ORDER_DAYS_OPTION );
+// The tick comes pre-ticked with the kept day; left unticked, the check-in forgets it (0.46.37).
+list( $s, $o ) = od_store( array( array( 'Yellow Test Tang', 2, 2 ), array( 'Test Goby', 1 ) ) );
+Qt_Start::keep_order_day( $o, $late, $today );
+$r = Admin_Workbook::checkin_request( $s, $s->order( $o ), array( 'qt_late_shown' => '1' ), $today, $settings, 5 );
+check( 'Start QT late shown and left unticked: these fish start QT on Received, and the order forgets the kept day', empty( $r['error'] ) && '' === od_qt( $s, $o, 1 ) && '' === Qt_Start::order_day( $o, $today ), array( $r, Qt_Start::order_day( $o, $today ) ) );
+$b = od_bag( $s, $o, 2, array( 'qty' => 1, 'parts' => array( array( 'tank' => 511, 'qty' => 1 ) ) ) );
+check( '…a bag put in on the phone afterwards starts QT on Received too', empty( $b['error'] ) && '' === od_qt( $s, $o, 2 ), $b );
+list( $s, $o ) = od_store( array( array( 'Yellow Test Tang', 2, 2 ), array( 'Test Goby', 1 ) ) );
+Qt_Start::keep_order_day( $o, $late, $today );
+Admin_Workbook::checkin_request( $s, $s->order( $o ), array(), $today, $settings, 5 );
+check( 'a page from before (no qt_late_shown): the kept day stays, as before', $late === Qt_Start::order_day( $o, $today ) );
+delete_option( Qt_Start::ORDER_DAYS_OPTION );
 
 fh_finish();

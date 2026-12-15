@@ -615,7 +615,11 @@ per group, only where the value really changes):
   Check in received fish and the QT start card write it to the option
   `fishotel_cleanroom_order_qt_start` (order id → day, not autoloaded;
   `Qt_Start::keep_order_day()`; no table, no column) — "Same as
-  Received" and the phone's answer without Start QT late forget it. While
+  Received", the phone's answer without Start QT late and Check in
+  received fish with the tick shown and left unticked (the page posts
+  `qt_late_shown`, 0.46.37) forget it. The phone forgets its own answer
+  once a bag of the order is in, so after every bag is undone it asks
+  again instead of sending an old one (0.46.37). While
   that day is today or still to come, a group of the order made by a later bag
   starts QT on it (`Unpack_Bag::order_qt()`), even when no group holds
   it any more: until 0.46.37 it lived only on the groups, and "Start QT
@@ -900,7 +904,11 @@ gets exactly the old answer.
 What a bag wrote outside its events stays after its Undo, on purpose: the
 line's group (the next bag reopens it), the line's measured size, the
 order's Received day and status, a line added as not ordered (it reads
-*Did not come*).
+*Did not come*). A line marked *Did not come* that then got a bag ("it
+came after all", or a bag put in on it) is *Did not come* again once
+every bag of it is taken back: its first bag's note says so (`· did not
+come before`, `Unpack::not_came_before()`, 0.46.37; until then the Undo
+left it "still to unpack").
 
 **A bag never goes in under what is already on its group (0.46.37).** A
 group's fish are worked out from its events in the order they happened
@@ -951,7 +959,9 @@ measured bag). The desk's *Check in received fish* takes such a line again too
 at the desk whose arrival was undone in History. A later bag goes in at
 its **group's** size — the read-back says "It goes in as …" whenever
 that is not the size the bag shows, also for a bag with no size when the
-group's size was changed since — and every read-back names the day the
+group's size was changed since; its first line says only what the bag
+measured ("1 fish · 3 in"), never "→ size 2-3"", and names the size only
+when it is the group's (0.46.37) — and every read-back names the day the
 fish start QT when it is not the Received day ("QT starts 12-17-26
 (Received 12-16-26).").
 **A check behind it**: Yes posts what the phone read back — the size, how
@@ -2651,7 +2661,10 @@ When the Save goes first for **Check in received fish**, **Tie** or
 posts `then` with the Save, and the sentence goes into the reloaded
 page's green message (after what the action itself says there;
 `Admin_Workbook::carry()`, read by `take_flash()`). Until 0.46.37 it was
-lost with that reload.
+lost with that reload. When that action is refused, the page does not
+reload and the sentence was already shown beside Save: it is dropped
+(`Admin_Workbook::follow_on_done()`), never shown again on the next page
+opened.
 
 ### The forum thread link
 

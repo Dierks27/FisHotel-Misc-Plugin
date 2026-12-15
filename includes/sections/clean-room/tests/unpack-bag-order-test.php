@@ -319,4 +319,21 @@ $u   = $s->undo_event( $s->stay( $g ), end( $cnt ), array( 'actor_id' => 5, 'sou
 $s->clock = null;
 check( 'clock an hour back: the Undo of the count sorts after it, the group back to 2', is_array( $u ) && 2 === (int) $s->stay( $g )['qty_live'] && bo_in_order( $s, $g ), json_encode( array_column( $s->events( $g ), 'event_at', 'id' ) ) );
 
+echo "11. A bag on a line marked \"did not come\", then its Undo: \"did not come\" again\n";
+list( $s, $o ) = bo_store( array( array( 'Test Goby', 2, null ), array( 'Yellow Test Tang', 2, null, '1-2' ) ), $today );
+$n = Front_Desk::perform( 'not_came', bo_ctx( $s ), array( 'order_id' => $o, 'line_id' => (int) bo_line( $s, $o, 1 )['id'] ) );
+check( 'line 1 marked "did not come"', empty( $n['error'] ) && 0 === bo_line( $s, $o, 1 )['qty_received'] && 'none' === Unpack_Bag::screen( $s, $o, $today, $settings )['lines'][0]['state'], json_encode( $n ) );
+$b = bo_bag( $s, $o, 1, array( 'received' => $today, 'qty' => 1, 'parts' => array( array( 'tank' => 512, 'qty' => 1 ) ) ) );
+check( '…a bag of it after all: 1 in', empty( $b['error'] ) && 1 === (int) bo_line( $s, $o, 1 )['qty_received'], json_encode( $b ) );
+bo_undo( $s, $b['event_ids'] );
+check( '…its Undo: the line is "did not come" again (received 0), not "still to unpack"', 0 === bo_line( $s, $o, 1 )['qty_received'] && 'none' === Unpack_Bag::screen( $s, $o, $today, $settings )['lines'][0]['state'], json_encode( bo_line( $s, $o, 1 )['qty_received'] ) );
+$c = Front_Desk::perform( 'came_after_all', bo_ctx( $s ), array( 'order_id' => $o, 'line_id' => (int) bo_line( $s, $o, 1 )['id'] ) );
+$b = bo_bag( $s, $o, 1, array( 'qty' => 1, 'parts' => array( array( 'tank' => 512, 'qty' => 1 ) ) ) );
+bo_undo( $s, $b['event_ids'] );
+check( '"It came after all", a bag, its Undo: still to unpack, as it was before that bag', empty( $c['error'] ) && null === bo_line( $s, $o, 1 )['qty_received'] && 'waiting' === Unpack_Bag::screen( $s, $o, $today, $settings )['lines'][0]['state'], json_encode( bo_line( $s, $o, 1 )['qty_received'] ) );
+$a = bo_bag( $s, $o, 2, array( 'qty' => 1, 'parts' => array( array( 'tank' => 513, 'qty' => 1 ) ) ) );
+bo_undo( $s, $a['event_ids'] );
+check( 'a line never marked: its Undo leaves it still to unpack, as before', null === bo_line( $s, $o, 2 )['qty_received'] );
+check( 'Unpack::not_came_before(): the latest first bag decides', true === Unpack::not_came_before( array( array( 'id' => 1, 'type' => 'arrival', 'qty' => 1, 'note' => 'bag:abcdef12 · did not come before' ), array( 'id' => 2, 'type' => 'arrival', 'qty' => 1, 'note' => 'bag:abcdef13' ), array( 'id' => 3, 'type' => 'arrival', 'qty' => -1, 'note' => 'undo of #2' ), array( 'id' => 4, 'type' => 'arrival', 'qty' => -1, 'note' => 'undo of #1' ) ) ) && false === Unpack::not_came_before( array( array( 'id' => 1, 'type' => 'arrival', 'qty' => 1, 'note' => 'bag:abcdef12 · did not come before' ), array( 'id' => 2, 'type' => 'arrival', 'qty' => -1, 'note' => 'undo of #1' ), array( 'id' => 3, 'type' => 'arrival', 'qty' => 1, 'note' => 'bag:abcdef13' ), array( 'id' => 4, 'type' => 'arrival', 'qty' => -1, 'note' => 'undo of #3' ) ) ) );
+
 fh_finish();

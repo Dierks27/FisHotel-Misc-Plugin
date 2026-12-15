@@ -405,14 +405,25 @@
 		var dead = Math.min(parseInt(d.dead, 10) || 0, qty);
 		var alive = qty - dead;
 		var what = qty + (qty === 1 ? ' fish' : ' fish');
-		if (d.inches !== null && typeof d.inches !== 'undefined' && d.size && d.size.label) {
+		var first = isFirstBag(line);
+		var measured = d.inches !== null && typeof d.inches !== 'undefined';
+		if (line && !first) {
+			// A later bag goes in at its group's size (decision 6): the measurement, never "→ size" — that
+			// reads as a promise. Its size is named only when it is the group's.
+			var own = groupSize(line);
+			if (measured) {
+				what += ' · ' + inchText(d.inches) + ' in';
+			}
+			if (d.size && d.size.label && !d.size.ask && own.slug && d.size.slug === own.slug) {
+				what += ' · size ' + d.size.label;
+			}
+		} else if (measured && d.size && d.size.label) {
 			what += ' · ' + inchText(d.inches) + ' in → size ' + d.size.label;
 		} else if (d.size && d.size.label) {
 			what += ' · size ' + d.size.label;
-		} else if (d.inches !== null && typeof d.inches !== 'undefined') {
+		} else if (measured) {
 			what += ' · ' + inchText(d.inches) + ' in';
 		}
-		var first = isFirstBag(line);
 		if (line && line.size && d.size && d.size.label && first && line.sizeSlug !== d.size.slug) {
 			what += '  (the order said ' + line.size + ')';
 		}
@@ -742,12 +753,25 @@
 			}).catch(kit.sayFailed).then(function () { kit.busy(false); });
 		}
 
+		function forgetWhen() {
+			u.when = null;
+			try {
+				root.sessionStorage.removeItem(whenKey());
+			} catch (e) { /* nothing was kept */ }
+		}
+
 		function take(screen) {
 			if (!screen) {
 				return;
 			}
 			u.screen = screen;
 			u.screen.tanks = state.screen.spaTanks || [];
+			if (u.when && screen.order && !screen.order.nothingIn) {
+				// The once-per-order answer did its work with the first bag (the order's Received day and
+				// QT start come from the server now): kept, it would go out again once every bag is undone,
+				// however old it is. The question is asked again then (0.46.37).
+				forgetWhen();
+			}
 		}
 
 		function needsWhen() {

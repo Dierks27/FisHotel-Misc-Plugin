@@ -90,6 +90,11 @@ check( 'a size no list size holds: asked, Yes stops until one is picked', rb.lin
 var inLine = Object.assign( {}, line7, { state: 'in', in: 2, groupId: 40, tank: 513, size: '4-5"', sizeSlug: '4-5' } );
 rb = u.bagReadback( { qty: 1, dead: 0, inches: 6, size: { slug: '5-6', label: '5-6"', options: [], ask: false }, parts: [ { tank: 513, qty: 1 } ] }, inLine, ctx );
 check( 'decision 6 read back: "Line 7 went in as 4-5" (its first bag). This bag measured 6 in (5-6"). It goes in as 4-5"."', rb.lines.some( function ( l ) { return l.warn && 'Line 7 went in as 4-5" (its first bag). This bag measured 6 in (5-6"). It goes in as 4-5".' === l.text; } ) && rb.lines.some( function ( l ) { return 'Another bag of this line: 3 of 3 in after this.' === l.text; } ), rb );
+check( '…its first line says the measurement, never "→ size 5-6"" (0.46.37): "1 fish · 6 in"', '1 fish · 6 in' === rb.lines[ 0 ].text, rb.lines[ 0 ] );
+rb = u.bagReadback( { qty: 1, dead: 0, inches: 4.5, size: { slug: '4-5', label: '4-5"', options: [], ask: false }, parts: [ { tank: 513, qty: 1 } ] }, inLine, ctx );
+check( 'a later bag measured at its group\'s size: "1 fish · 4.5 in · size 4-5"", nothing more to say', '1 fish · 4.5 in · size 4-5"' === rb.lines[ 0 ].text && ! rb.lines.some( function ( l ) { return /goes in as/.test( l.text ); } ), rb.lines );
+rb = u.bagReadback( { qty: 1, dead: 0, inches: null, size: { slug: '5-6', label: '5-6"', options: [], ask: false }, parts: [ { tank: 513, qty: 1 } ] }, inLine, ctx );
+check( 'a later bag with another size picked, not measured: "1 fish", then "It goes in as 4-5""', '1 fish' === rb.lines[ 0 ].text && rb.lines.some( function ( l ) { return /It goes in as 4-5"\./.test( l.text ); } ), rb.lines );
 rb = u.bagReadback( { qty: 1, dead: 0, parts: [ { tank: 513, qty: 1 } ] }, Object.assign( {}, inLine, { desk: true } ), ctx );
 check( 'a line checked in at the desk: "This bag adds to it."', rb.lines.some( function ( l ) { return /checked in at the desk already \(2 in Tank 513\)\. This bag adds to it\./.test( l.text ); } ) );
 rb = u.bagReadback( { species: 'Flame Angel', qty: 1, dead: 0, parts: [ { tank: 511, qty: 1 } ] }, null, ctx );

@@ -66,7 +66,7 @@ php  includes/sections/clean-room/tests/unpack-test.php        # 0.46.36: Unpack
 php  includes/sections/clean-room/tests/unpack-review-test.php # 0.46.36: Unpack — the reviews' finds: a refused bag writes nothing, costs after the desk, dosing per tank, words, keys, names, an earlier bag's Undo
 php  includes/sections/clean-room/tests/unpack-review2-test.php # 0.46.36: Unpack — the second round: QT start kept through an Undo and on a refilled group, Undo after a loss, desk lines and "did not come", the card's words
 php  includes/sections/clean-room/tests/unpack-readback-test.php # 0.46.37: Unpack — what the phone reads back is stored: a bag after an Undo is a first bag, every state, the read-back check, the desk twin
-php  includes/sections/clean-room/tests/unpack-bag-order-test.php # 0.46.37: Unpack — a bag never goes in under a count, a loss or an Undo already on its group; every day read stays
+php  includes/sections/clean-room/tests/unpack-bag-order-test.php # 0.46.37: Unpack — a bag never goes in under a count, a loss or an Undo already on its group; every day read stays; "did not come" after an Undo
 php  includes/sections/clean-room/tests/stats-test.php
 php  includes/sections/clean-room/tests/stats-prices-test.php
 php  includes/sections/clean-room/tests/stats-sales-test.php
@@ -695,7 +695,9 @@ system temp directory (`FH_TEST_TMP` overrides).
   have been its group's first fish keeps the day it gave
   (`received_kept()`); `Replay::after_events()`, `carried_day()`,
   `with_received()` themselves; the stand-in store's Undo with a test
-  clock an hour back sorts after the count (`event_now()`).
+  clock an hour back sorts after the count (`event_now()`); a line marked
+  "did not come", a bag, its Undo: "did not come" again
+  (`Unpack::not_came_before()`).
 - **qt-start-limits-test.php** (0.46.36) — decision 2 in one place: the
   desk's and the phone's scripts name QT_START_MAX_LATE (and the desk
   QT_START_MAX_AHEAD) once, equal to `Replay`'s, with no other number
@@ -716,7 +718,9 @@ system temp directory (`FH_TEST_TMP` overrides).
   back; the phone follows the server's `firstBag` (a waiting line whose
   group still holds counted fish reads "Another bag" and "Its group
   already holds 1 fish …"); a split bag whose first tank gets 0 fish
-  offers no Yes.
+  offers no Yes; a later bag's first line says what it measured ("1 fish
+  · 6 in"), never "→ size …", and names the size only when it is the
+  group's.
 - **front-desk-unpack-screens.test.js** (0.46.37) — the Unpack screens
   mounted with a stand-in kit, taps through the page's own handlers: "the
   sample wrasses did not come" with three lines → "Which fish?" → the line
@@ -724,7 +728,9 @@ system temp directory (`FH_TEST_TMP` overrides).
   sheet); a bag refused by the read-back check is drawn again with Yes
   ready at once (it stayed grey), and one tap sends it; the
   once-per-order question ticks Start QT late with the order's kept day
-  while it is today or still to come (`whenDefaults()`).
+  while it is today or still to come (`whenDefaults()`); every bag
+  undone: the question is asked again, the old answer is not sent (the
+  phone forgets it once a bag is in).
 - **supplier-fill-test.php** (0.46.36) — an order checked in with an empty
   Supplier box, then saved with one: the groups (split-off ones too) that
   have none take it and the message says how many; a supplier a group had
@@ -732,7 +738,8 @@ system temp directory (`FH_TEST_TMP` overrides).
   0.46.37: a Save that goes first for Check in received fish, Tie or
   Correct the fish (`then`) carries the sentence into the reloaded page's
   green message, alone or after what Tie says; a plain Save carries
-  nothing.
+  nothing; the action refused after the Save: the sentence is not shown
+  again (`follow_on_done()`).
 - **qt-start-order-day-test.php** (0.46.37) — the day QT starts chosen
   for a whole fish order is kept (`Qt_Start::ORDER_DAYS_OPTION`): the
   phone's Start QT late, then "Start QT today" for the only waiting
@@ -744,7 +751,8 @@ system temp directory (`FH_TEST_TMP` overrides).
   sharing it — and dropped from the day after; the QT start card sets
   and "Same as Received" forgets it; the phone's answer without Start QT
   late keeps nothing; the desk's tick keeps it, pre-ticks the next
-  check-in and a phone bag starts on it.
+  check-in and a phone bag starts on it; the tick shown and left
+  unticked (`qt_late_shown`) forgets it, a page from before keeps it.
 - **words-0-46-37-test.php** (0.46.37) — the words a test run found
   unclear: "Received … was 1 day ago"; the check-in answer counts groups
   as groups in both places; "2 lines to go" / "1 line to go"; a short

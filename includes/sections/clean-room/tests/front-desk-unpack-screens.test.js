@@ -206,6 +206,30 @@ function screen( lines, order ) {
 	wd = api.whenDefaults( { received: '2026-12-01', yesterday: '2026-12-14', qtStart: '' }, today );
 	check( 'a Received day more than a day back: today is offered first, nothing ticked', today === wd.received && false === wd.qtLate, wd );
 
+	console.log( '4. Every bag undone: the once-per-order question is asked again (the old answer is not sent)' );
+	kit = mount( makeKit( today ) );
+	var empty = screen( [ line( 1, 1, { name: 'Yellow Test Tang' } ) ], { nothingIn: true, received: '' } );
+	var inNow = screen( [ line( 1, 1, { name: 'Yellow Test Tang', state: 'in', in: 1, firstBag: false } ) ], { nothingIn: false, received: today } );
+	kit.answer( function () { return Promise.resolve( { unpack: JSON.parse( JSON.stringify( empty ) ) } ); } );
+	kit.screens.open( '7' );
+	await settle();
+	check( 'nothing in yet: "When did these fish come in?"', 'unpackWhen' === kit.state.view, kit.state.view );
+	click( kit.buttons().filter( function ( b ) { return 'Go on' === text( b ); } )[ 0 ] );
+	check( '…answered: the list', 'unpack' === kit.state.view, kit.state.view );
+	var tap = kit.buttons().filter( function ( b ) { return /Yellow Test Tang/.test( text( b ) ); } )[ 0 ];
+	check( '…the line is offered', !! tap, kit.buttons().map( text ) );
+	click( tap );
+	check( '…tapped: its bag sheet, Yes ready', 'bag' === kit.state.view && yesBag() && ! yesBag().attrs.disabled, kit.state.view );
+	kit.answer( function () { return Promise.resolve( { message: 'Line 1 Yellow Test Tang: 1 in Tank 512', unpack: JSON.parse( JSON.stringify( inNow ) ) } ); } );
+	click( yesBag() );
+	await settle();
+	var sent = kit.posted[ kit.posted.length - 1 ].fields;
+	check( '…the first bag carries the answer', 'fishotel_cleanroom_act' === kit.posted[ kit.posted.length - 1 ].action && today === sent.received, sent );
+	kit.answer( function () { return Promise.resolve( { unpack: JSON.parse( JSON.stringify( empty ) ) } ); } );
+	kit.screens.afterUndo( 'Undone' );
+	await settle();
+	check( 'its Undo, nothing in again: the question is asked again, not the old answer sent', 'unpackWhen' === kit.state.view, kit.state.view );
+
 	console.log( '\n' + ( failures ? failures + ' of ' + checks + ' checks FAILED' : 'All ' + checks + ' checks passed' ) );
 	process.exit( failures ? 1 : 0 );
 }() ).catch( function ( e ) {

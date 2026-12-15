@@ -154,6 +154,47 @@ class Unpack {
 	}
 
 	/**
+	 * The part of a first bag's note that says its line was marked "did
+	 * not come" before it (0.46.37): when every bag of the line is taken
+	 * back, the line is "did not come" again, not "still to unpack".
+	 *
+	 * @var string
+	 */
+	const NOT_CAME_BEFORE = 'did not come before';
+
+	/**
+	 * Whether a line whose bags were all taken back was marked "did not
+	 * come" before them (pure): the latest bag that came into an empty
+	 * group (its line's first bag) says so in its note (NOT_CAME_BEFORE).
+	 * A group with no such bag: false, as before.
+	 *
+	 * @param array[] $events The line's own group's events.
+	 * @return bool
+	 */
+	public static function not_came_before( array $events ) {
+		usort(
+			$events,
+			static function ( $a, $b ) {
+				return (int) ( $a['id'] ?? 0 ) <=> (int) ( $b['id'] ?? 0 );
+			}
+		);
+		$net  = 0;
+		$mark = false;
+		foreach ( $events as $event ) {
+			$note = (string) ( $event['note'] ?? '' );
+			if ( 'arrival' !== (string) ( $event['type'] ?? '' ) || 0 === strpos( $note, 'split from #' ) || false !== strpos( $note, ' · split from #' ) ) {
+				continue;
+			}
+			$qty = (int) ( $event['qty'] ?? 0 );
+			if ( $qty > 0 && $net <= 0 && self::is_bag_note( $note ) ) {
+				$mark = in_array( self::NOT_CAME_BEFORE, explode( ' · ', $note ), true ); // The line's latest first bag.
+			}
+			$net += $qty;
+		}
+		return $mark;
+	}
+
+	/**
 	 * Whether a note is a bag's.
 	 *
 	 * @param string $note Note.

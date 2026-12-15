@@ -123,6 +123,17 @@ $store->save_order_lines( $oid4, array( Orders::normalize_line( array( 'species'
 Orders::check_in( $store, $store->order( $oid4 ), $today, $settings, $base );
 Admin_Workbook::save_order( $store, fill_raw( $store, $oid4, array( 'supplier' => 'Reef Supply Co' ) ), $oid4, $today );
 check( 'a plain Save (the page stays): nothing carried — its notice stays on the page', '' === Admin_Workbook::take_flash() );
+// The Check in that follows is refused (the page stays, the sentence was shown beside Save): it is not shown again (0.46.37).
+$oid5 = $store->save_order( Orders::normalize_order( array( 'ref' => '2026-35', 'supplier' => '', 'status' => 'ordered', 'received_date' => '2026-12-11', 'cost_mode' => 'box' ) ) );
+$store->save_order_lines( $oid5, array( Orders::normalize_line( array( 'species' => 'Test Goby', 'qty_ordered' => 1, 'qty_received' => 1, 'unit_price' => 5, 'worth' => 20 ) ) ) );
+Orders::check_in( $store, $store->order( $oid5 ), $today, $settings, $base );
+Admin_Workbook::save_order( $store, fill_raw( $store, $oid5, array( 'supplier' => 'Reef Supply Co', 'then' => 'checkin' ) ), $oid5, $today );
+Admin_Workbook::follow_on_done( 'checkin', array( 'error' => 'Someone is tying or checking in fish right now. Try again in a moment.' ) );
+check( 'Check in refused after the Save: the next page opened does not say the supplier sentence again', '' === Admin_Workbook::take_flash() );
+Admin_Workbook::carry( 'A sentence kept.' );
+Admin_Workbook::follow_on_done( 'tie', array( 'message' => 'Tied.' ) );
+Admin_Workbook::follow_on_done( 'save', array( 'error' => 'x' ) );
+check( '…one that went through, or another action: kept for the reload as before', 'A sentence kept.' === Admin_Workbook::take_flash() );
 $js = (string) file_get_contents( dirname( __DIR__ ) . '/js/clean-room-admin.js' );
 check( 'the page names the action its Save goes first for: checkin, tie, identify', false !== strpos( $js, "}, 'checkin');" ) && false !== strpos( $js, "}, 'tie');" ) && false !== strpos( $js, "}, 'identify');" ) && false !== strpos( $js, "data.push({ name: 'then', value: then });" ) );
 

@@ -2826,6 +2826,8 @@
 					var post = { action: 'fishotel_cleanroom_order', nonce: cfg.nonce, op: 'checkin', order_id: $order.data('order'), different: different };
 					if (qt && qt.day) {
 						post.qt_start = qt.day; // Start QT late: the QT start goes with the check-in (0.46.36).
+					} else if ($qtLate.length) {
+						post.qt_late_shown = 1; // Shown and left unticked (or on the Received day): QT starts on Received — the day kept for the order is forgotten (0.46.37).
 					}
 					var day = saleTyped();
 					if (day) {
