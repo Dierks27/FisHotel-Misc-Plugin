@@ -2566,6 +2566,13 @@ class Front_Desk {
 			if ( 'arrival' === (string) $event['type'] && Unpack::arrival_undo_counted( (array) ( $stay['events'] ?? array() ), (int) $id ) ) {
 				return array( 'error' => Unpack::undo_counted_text() );
 			}
+			// A count is undone by its change (0.46.37): not from under a later count that set the number again.
+			if ( 'count' === (string) $event['type'] && 0 !== strpos( (string) ( $event['note'] ?? '' ), Replay::NOTE_UNDO ) && Replay::count_replaced( (array) ( $stay['events'] ?? array() ), (int) $id ) ) {
+				return array( 'error' => Unpack::count_replaced_text() );
+			}
+			if ( 'count' === (string) $event['type'] && 0 !== strpos( (string) ( $event['note'] ?? '' ), Replay::NOTE_UNDO ) && Replay::count_undo_short( $stay, (array) ( $stay['events'] ?? array() ), (int) $id, $ctx['today'] ) ) {
+				return array( 'error' => Unpack::count_short_text() );
+			}
 			if ( 'loss' === (string) $event['type'] || ( 'move' === (string) $event['type'] && 0 === strpos( (string) ( $event['note'] ?? '' ), 'split to #' ) ) ) {
 				$back[ $sid ] = (int) ( $back[ $sid ] ?? 0 ) + (int) $event['qty'];
 			}

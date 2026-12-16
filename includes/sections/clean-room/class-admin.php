@@ -2297,6 +2297,12 @@ class Admin {
 		if ( 'arrival' === (string) ( $event['type'] ?? '' ) && Unpack::arrival_undo_counted( (array) ( $stay['events'] ?? array() ), (int) ( $event['id'] ?? 0 ) ) ) {
 			return Unpack::undo_counted_text();
 		}
+		if ( 'count' === (string) ( $event['type'] ?? '' ) && 0 !== strpos( (string) ( $event['note'] ?? '' ), Replay::NOTE_UNDO ) && Replay::count_replaced( (array) ( $stay['events'] ?? array() ), (int) ( $event['id'] ?? 0 ) ) ) {
+			return Unpack::count_replaced_text();
+		}
+		if ( 'count' === (string) ( $event['type'] ?? '' ) && 0 !== strpos( (string) ( $event['note'] ?? '' ), Replay::NOTE_UNDO ) && Replay::count_undo_short( $stay, (array) ( $stay['events'] ?? array() ), (int) ( $event['id'] ?? 0 ), '' ) ) {
+			return Unpack::count_short_text();
+		}
 		return '';
 	}
 

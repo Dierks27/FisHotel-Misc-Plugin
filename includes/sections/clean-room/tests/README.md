@@ -649,7 +649,7 @@ system temp directory (`FH_TEST_TMP` overrides).
   fish keeps its own); an earlier bag's Undo refused after a loss and a
   split (phone and History), a whole bag with a dead fish still taken
   back; History's Undo of a bag's arrival refused while its DOA loss
-  stands, a desk arrival's answer as before; "did not come" and "the rest
+  stands, a desk arrival's too (0.46.37; until then not refused); "did not come" and "the rest
   did not come" leave a desk line's typed counts; the QT start card for
   groups received on different days.
 - **unpack-readback-test.php** (0.46.37) — what the phone reads back is
@@ -698,7 +698,18 @@ system temp directory (`FH_TEST_TMP` overrides).
   clock an hour back sorts after the count (`event_now()`); a line marked
   "did not come", a bag, its Undo: "did not come" again
   (`Unpack::not_came_before()`); a split bag and then a count: its Undo
-  is refused and writes nothing.
+  is refused and writes nothing. History's Undo of a count after which a
+  later bag went in is a step back: the bag stays, the line and the tank
+  agree, and the first bag can then be undone (`Replay::count_undo_qty()`);
+  a count replaced by a later one, or whose added fish are gone, is
+  refused on the phone and in History (`count_replaced()`,
+  `count_undo_short()`). A later bag stored as 0.46.36 stored it (noon of
+  its day, a larger id than the count) is refused while the count
+  stands (`Replay::sorts_after()`). History's Undo of a desk check-in
+  whose fish died on arrival or were lost is refused until the loss is
+  undone, then the desk takes the line again and the button is not grey
+  (`Admin_Workbook::check_in_lines()`); a hole stored before is never
+  taken again by the desk.
 - **qt-start-limits-test.php** (0.46.36) — decision 2 in one place: the
   desk's and the phone's scripts name QT_START_MAX_LATE (and the desk
   QT_START_MAX_AHEAD) once, equal to `Replay`'s, with no other number

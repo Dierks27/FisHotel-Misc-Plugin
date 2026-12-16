@@ -1032,9 +1032,13 @@ class Replay {
 	 *                            qty_live, a sale-date note's previous own date, a QT start
 	 *                            note's previous own QT start and an un-clear's previous
 	 *                            cleared date or cleared_unknown).
+	 * @param array $state_now    The state now, with every event (0.46.37): a count is then
+	 *                            undone by its change — the fish that came or went after it
+	 *                            stay (count_undo_qty()). Empty: the number before the count,
+	 *                            as until 0.46.37.
 	 * @return array|null type, qty, from_tank_id, to_tank_id, note.
 	 */
-	public static function compensating( array $event, array $state_before = array() ) {
+	public static function compensating( array $event, array $state_before = array(), array $state_now = array() ) {
 		$type = (string) ( $event['type'] ?? '' );
 		$qty  = isset( $event['qty'] ) && null !== $event['qty'] ? (int) $event['qty'] : null;
 		$id   = (int) ( $event['id'] ?? 0 );
@@ -1106,7 +1110,7 @@ class Replay {
 			case 'count':
 				return array(
 					'type'         => 'count',
-					'qty'          => max( 0, (int) ( $state_before['qty_live'] ?? 0 ) ),
+					'qty'          => self::count_undo_qty( $qty, $state_before, $state_now ),
 					'from_tank_id' => null,
 					'to_tank_id'   => null,
 					'note'         => $note,
@@ -1147,6 +1151,102 @@ class Replay {
 			default:
 				return null;
 		}
+	}
+
+	/**
+	 * The number a count's Undo writes (pure, 0.46.37): a step back. What
+	 * the count changed (counted − the fish just before it) is taken off
+	 * the fish in the group now, so a bag put in, or a fish lost, after
+	 * the count stays as it is. Never below 0. A count that is the group's
+	 * last entry gives the number before it, as it always did. Without the
+	 * state now: the number before the count (until 0.46.37 always so, and
+	 * every fish that came in after the count was gone from the group
+	 * while its line still counted it).
+	 *
+	 * @param int|null $counted      The count's number.
+	 * @param array    $state_before The state just before the count.
+	 * @param array    $state_now    The state now (qty_live), or empty.
+	 * @return int
+	 */
+	public static function count_undo_qty( $counted, array $state_before, array $state_now = array() ) {
+		$before = max( 0, (int) ( $state_before['qty_live'] ?? 0 ) );
+		if ( null === $counted || (int) $counted < 0 || ! isset( $state_now['qty_live'] ) ) {
+			return $before;
+		}
+		return max( 0, (int) $state_now['qty_live'] - ( (int) $counted - $before ) );
+	}
+
+	/**
+	 * Whether a count's Undo would take more fish than the group holds
+	 * (pure, 0.46.37): the count added fish and some of them died, were
+	 * sold or moved since, so the step back (count_undo_qty()) would have
+	 * to go below 0. Undoing it at 0 would make fish up when what came
+	 * after is undone in turn: what came after is undone first.
+	 *
+	 * @param array   $stay     The group (its row: the replay's fallbacks).
+	 * @param array[] $events   Its events.
+	 * @param int     $count_id The count.
+	 * @param string  $today    Site date.
+	 * @return bool
+	 */
+	public static function count_undo_short( array $stay, array $events, $count_id, $today ) {
+		$count  = null;
+		$before = array();
+		foreach ( self::sort_events( $events ) as $event ) {
+			if ( (int) ( $event['id'] ?? 0 ) === (int) $count_id ) {
+				$count = $event;
+				break;
+			}
+			$before[] = $event;
+		}
+		if ( ! $count || 'count' !== (string) ( $count['type'] ?? '' ) || null === ( $count['qty'] ?? null ) || (int) $count['qty'] < 0 ) {
+			return false;
+		}
+		$then = max( 0, (int) self::state( $stay, $before, $today )['qty_live'] );
+		$now  = max( 0, (int) self::state( $stay, $events, $today )['qty_live'] );
+		return $now - ( (int) $count['qty'] - $then ) < 0;
+	}
+
+	/**
+	 * Whether a full recount was replaced by a later one (pure, 0.46.37):
+	 * a count that is not an undo and not undone, and sorts after it
+	 * (event_at, then id). The later count set the number on its own, so
+	 * the earlier one's Undo would take its change off a number it never
+	 * made: the later count is undone first.
+	 *
+	 * @param array[] $events   The group's events.
+	 * @param int     $count_id The count.
+	 * @return bool
+	 */
+	public static function count_replaced( array $events, $count_id ) {
+		$seen = false;
+		foreach ( self::sort_events( $events ) as $event ) {
+			$id = (int) ( $event['id'] ?? 0 );
+			if ( $id === (int) $count_id ) {
+				$seen = true;
+				continue;
+			}
+			if ( ! $seen || 'count' !== (string) ( $event['type'] ?? '' ) || null === ( $event['qty'] ?? null ) || (int) $event['qty'] < 0 ) {
+				continue;
+			}
+			if ( 0 !== strpos( (string) ( $event['note'] ?? '' ), self::NOTE_UNDO ) && ! self::is_undone( $events, $id ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Whether one event sorts after another (pure): by event_at, then id —
+	 * the order a group's fish are worked out in (sort_events()).
+	 *
+	 * @param array $a An event.
+	 * @param array $b Another one.
+	 * @return bool True when $a comes after $b.
+	 */
+	public static function sorts_after( array $a, array $b ) {
+		$t = strcmp( (string) ( $a['event_at'] ?? '' ), (string) ( $b['event_at'] ?? '' ) );
+		return 0 !== $t ? $t > 0 : (int) ( $a['id'] ?? 0 ) > (int) ( $b['id'] ?? 0 );
 	}
 
 	/**

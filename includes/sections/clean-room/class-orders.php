@@ -747,8 +747,9 @@ class Orders {
 	 * bag, or its desk check-in, was taken back. Such a line is waiting
 	 * again (Unpack::line_state()), so its next bag — or Check in received
 	 * fish — is a FIRST check-in again: the same group takes the fish at the
-	 * line's size, as a new group would. A group added by hand (tied) and a
-	 * group that finished QT are never taken.
+	 * line's size, as a new group would. A group added by hand (tied), a
+	 * group that finished QT and a group that holds fewer than 0 inside
+	 * (overdrawn) are never taken.
 	 *
 	 * @param object  $store    Store or stand-in.
 	 * @param array[] $lines    The order's lines.
@@ -774,6 +775,13 @@ class Orders {
 			}
 			$stay = $store->stay( $stay_id, $today, $settings );
 			if ( ! $stay || (int) ( $stay['qty_live'] ?? 0 ) > 0 || 'cleared' === (string) ( $stay['status'] ?? '' ) || in_array( (string) ( $stay['source'] ?? '' ), Tie::HAND_SOURCES, true ) ) {
+				continue;
+			}
+			// A group that holds fewer than 0 inside (an arrival taken back while its losses stood —
+			// History allowed it until 0.46.37) is not taken again: its next fish would fill the hole,
+			// and the tank would hold fewer than were put in. The desk skips the line, as before.
+			$events = isset( $stay['events'] ) && is_array( $stay['events'] ) ? $stay['events'] : (array) $store->events( $stay_id );
+			if ( ! empty( Replay::state( $stay, $events, $today )['overdrawn'] ) ) {
 				continue;
 			}
 			$out[ $line_id ] = $stay_id;

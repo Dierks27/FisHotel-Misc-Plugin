@@ -353,8 +353,9 @@ class Admin_Workbook {
 			$sizes       = Sizes::standard( $store, $settings )['sizes'];
 			$shares      = $store->box_shares( array( 'location_key' => Box_Shares::location_key( $order['supplier'], $order['origin'] ) ) );
 			$boxes       = self::boxes_panel( $order, $shares );
-			$can_checkin = self::can_check_in( $order );
 			$is_new      = 0 === (int) $order['id'];
+			$emptied     = $is_new ? array() : Orders::emptied_lines( $store, (array) $order['lines'], $today, $settings ); // Taken again by the check-in (0.46.37).
+			$can_checkin = self::can_check_in( $order, $emptied );
 			$list_url    = Admin::page_url( 'arrivals' );
 			$batch       = array();
 			$qt          = array();
@@ -547,18 +548,34 @@ class Admin_Workbook {
 
 	/**
 	 * Whether "Check in received fish" has anything to do: a line with
-	 * received fish and no stay yet (pure).
+	 * received fish and no stay yet, or whose own group an Undo emptied
+	 * (pure).
 	 *
-	 * @param array $order The order with its lines.
+	 * @param array          $order   The order with its lines.
+	 * @param array<int,int> $emptied Orders::emptied_lines() (0.46.37: the check-in takes such a
+	 *                                line again, so the button is not grey for it).
 	 * @return bool
 	 */
-	public static function can_check_in( array $order ) {
+	public static function can_check_in( array $order, array $emptied = array() ) {
+		return self::check_in_lines( $order, $emptied ) > 0;
+	}
+
+	/**
+	 * How many lines "Check in received fish" would make a group for (pure):
+	 * received fish, and no stay yet or an emptied one.
+	 *
+	 * @param array          $order   The order with its lines.
+	 * @param array<int,int> $emptied Orders::emptied_lines().
+	 * @return int
+	 */
+	public static function check_in_lines( array $order, array $emptied = array() ) {
+		$n = 0;
 		foreach ( (array) ( $order['lines'] ?? array() ) as $line ) {
-			if ( empty( $line['stay_id'] ) && (int) ( $line['qty_received'] ?? 0 ) > 0 ) {
-				return true;
+			if ( ( empty( $line['stay_id'] ) || isset( $emptied[ (int) ( $line['id'] ?? 0 ) ] ) ) && (int) ( $line['qty_received'] ?? 0 ) > 0 ) {
+				$n++;
 			}
 		}
-		return false;
+		return $n;
 	}
 
 	/**
@@ -2044,7 +2061,7 @@ class Admin_Workbook {
 			'seen'        => $tokens,
 			'costs'       => array_values( array_map( array( Costing::class, 'dollars' ), array_column( $order['lines'], 'unit_price' ) ) ), // The Cost boxes as saved: "$12.30".
 			'figures'     => self::figures( $order ),
-			'can_checkin' => self::can_check_in( $order ),
+			'can_checkin' => self::can_check_in( $order, Orders::emptied_lines( $store, (array) $order['lines'], $today, Settings::get() ) ),
 			'shares'      => self::shares_for( $store, $order ),
 			'warnings'    => $warnings,
 			'followed'    => $followed,

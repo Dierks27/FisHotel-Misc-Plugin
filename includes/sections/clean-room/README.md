@@ -885,22 +885,49 @@ other arrivals cover those fish (`Unpack::arrival_undo_blocked()`, used
 by the phone's Undo and the History tab): bag 2 can go while bag 1's split
 stands. A split made right after an arrival (before the group's next
 one) is that bag's own fish: while it stands, that arrival is never taken
-back alone. Nor is an arrival noted `bag:`, or one of a group with two or
-more arrivals, taken back while its group holds fewer fish than it
-brought — some died (its own DOA loss included), were sold or were moved
-on since: "Some of these fish died, were sold or were moved since they
-came in. Undo that first, then the arrival." (`Unpack::arrival_undo_short()`;
-the phone counts what the bag's own earlier ids give back and checks
-before writing anything, so a bag is never taken back in part). The same
-arrivals are not taken back while a count made after them stands (the
-tank screen's full recount sets how many fish the group holds): "These
-fish were counted since they came in. Undo the count first, then the
-arrival." (`Unpack::arrival_undo_counted()`, 0.46.37, on the phone and in
-History; the refused Undo writes nothing — also for a bag whose own
-splits are in the same Undo, which until then went through). Taken back from under a count, the group kept the fish the
-count found while its line looked waiting. A group
-with one arrival — every group before this version, every desk check-in —
-gets exactly the old answer.
+back alone. Nor is an arrival taken back while its group holds fewer
+fish than it brought — some died (its own DOA loss included), were sold
+or were moved on since: "Some of these fish died, were sold or were moved
+since they came in. Undo that first, then the arrival."
+(`Unpack::arrival_undo_short()`; the phone counts what the bag's own
+earlier ids give back and checks before writing anything, so a bag is
+never taken back in part). Since 0.46.37 this holds for every arrival, a
+desk check-in too: until then History took back a check-in whose fish
+had died on arrival or were lost at the tank, the loss stayed, and the
+group held fewer than 0 inside while the screens showed 0 — the next
+fish into it filled the hole (the phone or the desk said 3 went in, the
+tank held 1). A group left that way before 0.46.37 is not taken again by
+the desk's *Check in received fish* (`Orders::emptied_lines()` skips a
+group that is overdrawn inside; the line is skipped, as before). An
+arrival noted `bag:`, or one of a group with two or more arrivals, is not
+taken back while a count that comes after it stands — after it in the
+order the group's fish are worked out (`event_at`, then id; a later bag
+0.46.36 dated at noon of its day sorts before the count it went in
+under, though its id is larger): "These fish were counted since they
+came in. Undo the count first, then the arrival."
+(`Unpack::arrival_undo_counted()`, 0.46.37, on the phone and in History;
+the refused Undo writes nothing — also for a bag whose own splits are in
+the same Undo, which until then went through). Taken back from under a
+count, the group kept the fish the count found while its line looked
+waiting. A group with one arrival that is not a bag — every group before
+0.46.36, every desk check-in — gets the old answer to that one.
+
+**The Undo of a Full recount is a step back (0.46.37).** It takes off
+what the count changed (the number counted less the fish just before
+it) from the fish in the group now (`Replay::count_undo_qty()`, called
+by `Store::undo_event()` with the state now). A bag put in, or a fish
+lost, after the count stays as it is; a count that is the group's last
+entry gives back the number before it, as it always did. Until 0.46.37
+the Undo wrote that number whatever came after, so every bag put in
+after the count was gone from the tank while its line still counted it
+— and the refused Undo above sent people there. Refused, writing
+nothing: a count that a later count replaced ("This group was counted
+again after this count. Undo the later count first, then this one.",
+`Replay::count_replaced()`), and a count whose added fish are no longer
+all there, so the step back would go below 0 ("Fewer fish are in this
+group now than this count added. Undo what came after the count first,
+then the count.", `Replay::count_undo_short()`). Both on the phone and
+in History.
 
 What a bag wrote outside its events stays after its Undo, on purpose: the
 line's group (the next bag reopens it), the line's measured size, the
@@ -957,7 +984,10 @@ later bag on both sides, and the read-back says "Its group already holds
 the phone took it as a first bag and the check below refused every
 measured bag). The desk's *Check in received fish* takes such a line again too
 (it used to skip it as "already in a tank"); so does a line checked in
-at the desk whose arrival was undone in History. A later bag goes in at
+at the desk whose arrival was undone in History. The button is not grey
+for such a line when it has a received count typed
+(`Admin_Workbook::can_check_in()` and `check_in_lines()` count the
+emptied lines; until 0.46.37 the button stayed grey for them). A later bag goes in at
 its **group's** size — the read-back says "It goes in as …" whenever
 that is not the size the bag shows, also for a bag with no size when the
 group's size was changed since; its first line says only what the bag

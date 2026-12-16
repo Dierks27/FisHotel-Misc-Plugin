@@ -2857,7 +2857,8 @@ class Store {
 		}
 
 		$before = $this->state_before( array_merge( $stay, array( 'events' => $events ) ), (int) $event['id'], $today, $settings );
-		$comp   = Replay::compensating( $event, $before );
+		$now    = 'count' === (string) ( $event['type'] ?? '' ) ? Replay::state( $stay, $events, $today, $this->replay_opts( $settings ) ) : array(); // A count is undone by its change (0.46.37).
+		$comp   = Replay::compensating( $event, $before, $now );
 		if ( ! $comp ) {
 			return null;
 		}

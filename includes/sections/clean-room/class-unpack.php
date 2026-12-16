@@ -330,9 +330,13 @@ class Unpack {
 	 * Whether the Undo of an arrival is refused because fewer fish are in
 	 * its group than it brought (pure): some died, were sold or were moved
 	 * on since, so taking all of them back would make fish up or leave the
-	 * group's books below 0. Only for an arrival noted "bag:" or a group
-	 * with two or more arrivals — both only bags make (0.46.36); a group
-	 * with one arrival from anywhere else keeps the old answer.
+	 * group's books below 0. Since 0.46.37 for every arrival: until then a
+	 * group with one arrival that was not a bag (a desk check-in) kept the
+	 * old answer, so History took back a check-in whose fish had died on
+	 * arrival or were lost, the loss stayed, and the group held fewer than
+	 * 0 inside while the screens showed 0 — the next fish into that group
+	 * filled the hole (the phone or the desk said 3 went in, the tank held
+	 * 1). The loss is undone first, then the arrival.
 	 *
 	 * @param array[] $events     The group's events.
 	 * @param int     $arrival_id The arrival to undo.
@@ -341,7 +345,6 @@ class Unpack {
 	 */
 	public static function arrival_undo_short( array $events, $arrival_id, $live ) {
 		$arrival = null;
-		$count   = 0;
 		foreach ( $events as $event ) {
 			if ( 'arrival' !== (string) ( $event['type'] ?? '' ) || 0 === strpos( (string) ( $event['note'] ?? '' ), Replay::NOTE_UNDO ) || (int) ( $event['qty'] ?? 0 ) <= 0 ) {
 				continue;
@@ -349,11 +352,8 @@ class Unpack {
 			if ( (int) ( $event['id'] ?? 0 ) === (int) $arrival_id ) {
 				$arrival = $event;
 			}
-			if ( ! Replay::is_undone( $events, (int) ( $event['id'] ?? 0 ) ) ) {
-				$count++;
-			}
 		}
-		if ( ! $arrival || ( $count < 2 && ! self::is_bag_note( (string) ( $arrival['note'] ?? '' ) ) ) ) {
+		if ( ! $arrival ) {
 			return false;
 		}
 		return (int) $live < (int) $arrival['qty'];
@@ -403,7 +403,10 @@ class Unpack {
 		}
 		foreach ( $events as $event ) {
 			$id = (int) ( $event['id'] ?? 0 );
-			if ( 'count' !== (string) ( $event['type'] ?? '' ) || $id <= (int) $arrival_id ) {
+			// After it in the order the group's fish are worked out (event_at, then id), not by id
+			// alone: a later bag 0.46.36 wrote at noon of its Received day has a larger id than the
+			// count it went in under, yet sorts before it — the count stands over it too.
+			if ( 'count' !== (string) ( $event['type'] ?? '' ) || $id === (int) $arrival_id || ! Replay::sorts_after( $event, $arrival ) ) {
 				continue;
 			}
 			if ( 0 === strpos( (string) ( $event['note'] ?? '' ), Replay::NOTE_UNDO ) || Replay::is_undone( $events, $id ) ) {
@@ -423,6 +426,26 @@ class Unpack {
 	 */
 	public static function undo_counted_text() {
 		return __( 'These fish were counted since they came in. Undo the count first, then the arrival.', 'fishotel-misc-plugin' );
+	}
+
+	/**
+	 * The words for the Undo of a count that a later count replaced
+	 * (Replay::count_replaced(), 0.46.37).
+	 *
+	 * @return string
+	 */
+	public static function count_replaced_text() {
+		return __( 'This group was counted again after this count. Undo the later count first, then this one.', 'fishotel-misc-plugin' );
+	}
+
+	/**
+	 * The words for the Undo of a count whose added fish are no longer
+	 * all there (Replay::count_undo_short(), 0.46.37).
+	 *
+	 * @return string
+	 */
+	public static function count_short_text() {
+		return __( 'Fewer fish are in this group now than this count added. Undo what came after the count first, then the count.', 'fishotel-misc-plugin' );
 	}
 
 	/* ============================================================== */

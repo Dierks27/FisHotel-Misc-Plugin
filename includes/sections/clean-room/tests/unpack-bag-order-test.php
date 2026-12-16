@@ -24,6 +24,7 @@
 require_once __DIR__ . '/wp-stubs.php';
 
 use FisHotel\Misc\Sections\Clean_Room\Admin;
+use FisHotel\Misc\Sections\Clean_Room\Admin_Workbook;
 use FisHotel\Misc\Sections\Clean_Room\Front_Desk;
 use FisHotel\Misc\Sections\Clean_Room\Orders;
 use FisHotel\Misc\Sections\Clean_Room\Replay;
@@ -365,5 +366,136 @@ bo_count( $s, 524, $g, 5 );
 $n = count( $s->events( $g ) );
 $u = bo_undo( $s, $b['event_ids'] );
 check( 'the bag (split into 521 and 511) after a count: refused, and nothing written (FUZZ-3 seeds 828, 1184)', false !== strpos( (string) ( $u['error'] ?? '' ), 'counted since they came in' ) && $n === count( $s->events( $g ) ) && 5 === (int) $s->stay( $g )['qty_live'] && array( 511 => 1, 521 => 3, 524 => 5 ) === bo_tanks( $s, (int) bo_line( $s, $o, 1 )['id'] ), json_encode( array( $u, bo_tanks( $s, (int) bo_line( $s, $o, 1 )['id'] ) ) ) );
+
+/** History's Undo of one entry of a group (the desk's History tab). */
+function bo_history_undo( $store, $stay_id, $event_id ) {
+	global $today, $settings;
+	$stay = $store->stay( (int) $stay_id, $today, $settings );
+	return Admin::stay_undo( $store, $stay, $store->event( (int) $event_id ), array( 'actor_id' => 8, 'source' => 'manual' ), $today, $settings );
+}
+
+/** The id of a group's first event of a type (and, when given, a note that starts so). */
+function bo_event_id( $store, $stay_id, $type, $note = null ) {
+	foreach ( $store->events( (int) $stay_id ) as $event ) {
+		if ( $type === $event['type'] && ( null === $note || 0 === strpos( (string) $event['note'], $note ) ) ) {
+			return (int) $event['id'];
+		}
+	}
+	return 0;
+}
+
+echo "13. History's Undo of a count after which a later bag went in: a step back, the bag stays (REVIEW-3 MUST 1)\n";
+list( $s, $o ) = bo_store( array( array( 'Yellow Test Tang', 4, null, '1-2' ) ), $yesterday );
+bo_bag( $s, $o, 1, array( 'received' => $yesterday, 'qty' => 1, 'parts' => array( array( 'tank' => 513, 'qty' => 1 ) ) ) );
+$g     = (int) bo_line( $s, $o, 1 )['stay_id'];
+$first = bo_event_id( $s, $g, 'arrival' );
+bo_count( $s, 513, $g, 1 );
+$cid = bo_event_id( $s, $g, 'count' );
+bo_bag( $s, $o, 1, array( 'qty' => 1, 'parts' => array( array( 'tank' => 513, 'qty' => 1 ) ) ) );
+check( 'bag 1, count 1, bag 2: the group holds 2', 2 === (int) $s->stay( $g )['qty_live'] );
+$r = bo_history_undo( $s, $g, $first );
+check( '…the Undo of bag 1 is refused while the count stands', '' !== $r['error'] && false !== strpos( $r['error'], 'counted since' ) && 2 === (int) $s->stay( $g )['qty_live'], json_encode( $r ) );
+$r = bo_history_undo( $s, $g, $cid );
+check( '…History\'s Undo of the COUNT, as the refusal says: still 2 (the count changed nothing; bag 2 stays), the line 2 received', empty( $r['error'] ) && 2 === (int) $s->stay( $g )['qty_live'] && 2 === (int) bo_line( $s, $o, 1 )['qty_received'], json_encode( array( $r, $s->stay( $g )['qty_live'] ) ) );
+$r = bo_history_undo( $s, $g, $first );
+check( '…then the Undo of bag 1: 1 left (bag 2), Tank 513', empty( $r['error'] ) && 1 === (int) $s->stay( $g )['qty_live'] && array( 513 => 1 ) === bo_tanks( $s, (int) bo_line( $s, $o, 1 )['id'] ), json_encode( array( $r, $s->stay( $g )['qty_live'] ) ) );
+// A count that changed the number: its change is taken back, what came after stays.
+list( $s, $o ) = bo_store( array( array( 'Test Goby', 6, null ) ), $today );
+bo_bag( $s, $o, 1, array( 'received' => $today, 'qty' => 2, 'parts' => array( array( 'tank' => 512, 'qty' => 2 ) ) ) );
+$g = (int) bo_line( $s, $o, 1 )['stay_id'];
+bo_count( $s, 512, $g, 3 );
+$cid = bo_event_id( $s, $g, 'count' );
+bo_bag( $s, $o, 1, array( 'qty' => 2, 'parts' => array( array( 'tank' => 512, 'qty' => 2 ) ) ) );
+Front_Desk::perform( 'loss', bo_ctx( $s, 512 ), array( 'stay_id' => $g, 'qty' => 1, 'reason' => 'jumped' ) );
+check( 'bag 2, count 3, bag 2, 1 lost: 4', 4 === (int) $s->stay( $g )['qty_live'] );
+$r = bo_history_undo( $s, $g, $cid );
+check( '…History\'s Undo of the count (+1): 3 — the bag after it and the loss stay', empty( $r['error'] ) && 3 === (int) $s->stay( $g )['qty_live'], json_encode( array( $r, $s->stay( $g )['qty_live'] ) ) );
+// The count as the group's last entry: the number before it, as always.
+list( $s, $o ) = bo_store( array( array( 'Test Goby', 6, null ) ), $today );
+bo_bag( $s, $o, 1, array( 'received' => $today, 'qty' => 3, 'parts' => array( array( 'tank' => 512, 'qty' => 3 ) ) ) );
+$g = (int) bo_line( $s, $o, 1 )['stay_id'];
+$c = bo_count( $s, 512, $g, 1 );
+$r = bo_undo( $s, $c['event_ids'] );
+check( 'the phone\'s Undo right after a count of 1: back to 3', empty( $r['error'] ) && 3 === (int) $s->stay( $g )['qty_live'], json_encode( array( $c, $r ) ) );
+// Two counts: the earlier one is not undone from under the later one.
+$c1 = bo_count( $s, 512, $g, 2 );
+bo_count( $s, 512, $g, 1 );
+$r = bo_history_undo( $s, $g, (int) $c1['event_ids'][0] );
+check( 'count 2, then count 1: History\'s Undo of the first count is refused, nothing written', false !== strpos( (string) $r['error'], 'counted again after this count' ) && 1 === (int) $s->stay( $g )['qty_live'], json_encode( $r ) );
+$r = bo_undo( $s, $c1['event_ids'] );
+check( '…the phone\'s Undo of it too', false !== strpos( (string) ( $r['error'] ?? '' ), 'counted again after this count' ) && 1 === (int) $s->stay( $g )['qty_live'], json_encode( $r ) );
+check( 'Replay::count_undo_qty(): a step back, never below 0; without the state now the number before', 3 === Replay::count_undo_qty( 1, array( 'qty_live' => 1 ), array( 'qty_live' => 3 ) ) && 2 === Replay::count_undo_qty( 3, array( 'qty_live' => 1 ), array( 'qty_live' => 4 ) ) && 0 === Replay::count_undo_qty( 5, array( 'qty_live' => 0 ), array( 'qty_live' => 2 ) ) && 1 === Replay::count_undo_qty( 3, array( 'qty_live' => 1 ) ) );
+
+// A count that added fish which are gone since: refused, the loss is undone first (random sequence 186).
+list( $s, $o ) = bo_store( array( array( 'Test Goby', 9, null ) ), $today );
+bo_bag( $s, $o, 1, array( 'received' => $today, 'qty' => 1, 'parts' => array( array( 'tank' => 511, 'qty' => 1 ) ) ) );
+$g = (int) bo_line( $s, $o, 1 )['stay_id'];
+bo_count( $s, 511, $g, 3 );
+$cid = bo_event_id( $s, $g, 'count' );
+Front_Desk::perform( 'loss', bo_ctx( $s, 511 ), array( 'stay_id' => $g, 'qty' => 3, 'reason' => 'jumped' ) );
+$n = count( $s->events( $g ) );
+$r = bo_history_undo( $s, $g, $cid );
+check( 'bag 1, count 3, 3 lost: History\'s Undo of the count is refused (it would go below 0), nothing written', false !== strpos( (string) $r['error'], 'Fewer fish are in this group now than this count added' ) && $n === count( $s->events( $g ) ), json_encode( $r ) );
+$r1 = bo_history_undo( $s, $g, bo_event_id( $s, $g, 'loss' ) );
+$r2 = bo_history_undo( $s, $g, $cid );
+check( '…the loss undone (3), then the count: 1, the bag', empty( $r1['error'] ) && empty( $r2['error'] ) && 1 === (int) $s->stay( $g )['qty_live'], json_encode( array( $r1, $r2, $s->stay( $g )['qty_live'] ) ) );
+
+echo "14. A later bag stored by 0.46.36 under a count (noon of its day, a larger id): its Undo is refused (REVIEW-3 MUST 2)\n";
+list( $s, $o ) = bo_store( array( array( 'Test Goby', 6, null ) ), $yesterday );
+bo_bag( $s, $o, 1, array( 'received' => $yesterday, 'qty' => 1, 'parts' => array( array( 'tank' => 512, 'qty' => 1 ) ) ) );
+$g = (int) bo_line( $s, $o, 1 )['stay_id'];
+bo_count( $s, 512, $g, 3 );
+$old = $s->record_event( $g, array( 'type' => 'arrival', 'qty' => 1, 'to_tank_id' => (int) $s->tank_by_number( 512 )['id'], 'note' => 'bag:oldbag0001', 'event_at' => Store::site_noon_utc( $yesterday ), 'actor_id' => 5, 'source' => 'qr' ), $today, $settings );
+check( 'the group reads 3, as it did on 0.46.36 (the count stands over the old bag)', 3 === (int) $s->stay( $g )['qty_live'] );
+$n = count( $s->events( $g ) );
+$r = bo_undo( $s, array( (int) $old['event_id'] ) );
+check( '…the phone\'s Undo of the old bag is refused, nothing written, still 3', false !== strpos( (string) ( $r['error'] ?? '' ), 'counted since' ) && $n === count( $s->events( $g ) ) && 3 === (int) $s->stay( $g )['qty_live'], json_encode( $r ) );
+$r = bo_history_undo( $s, $g, (int) $old['event_id'] );
+check( '…History\'s Undo too', false !== strpos( (string) $r['error'], 'counted since' ) && $n === count( $s->events( $g ) ), json_encode( $r ) );
+$r = bo_history_undo( $s, $g, bo_event_id( $s, $g, 'count' ) );
+check( '…the count undone first (it sorts after both bags: back to 2)', empty( $r['error'] ) && 2 === (int) $s->stay( $g )['qty_live'], json_encode( array( $r, $s->stay( $g )['qty_live'] ) ) );
+$r = bo_history_undo( $s, $g, (int) $old['event_id'] );
+check( '…then the old bag: 1, the first bag', empty( $r['error'] ) && 1 === (int) $s->stay( $g )['qty_live'], json_encode( $r ) );
+check( 'Replay::sorts_after(): by time, then id', Replay::sorts_after( array( 'id' => 2, 'event_at' => '2026-12-15 10:00:00' ), array( 'id' => 9, 'event_at' => '2026-12-14 18:00:00' ) ) && ! Replay::sorts_after( array( 'id' => 9, 'event_at' => '2026-12-14 18:00:00' ), array( 'id' => 2, 'event_at' => '2026-12-15 10:00:00' ) ) && Replay::sorts_after( array( 'id' => 3, 'event_at' => '2026-12-15 10:00:00' ), array( 'id' => 2, 'event_at' => '2026-12-15 10:00:00' ) ) );
+
+echo "15. History's Undo of a desk check-in whose fish died or were lost: refused until the loss is undone (FUZZ-3 MUST)\n";
+list( $s, $o ) = bo_store( array( array( 'Test Goby', 2, null ) ), $today );
+$rows = $s->order( $o )['lines'];
+$rows[0]['qty_received'] = 1;
+$rows[0]['qty_doa']      = 1;
+$s->save_order_lines( $o, array( Orders::normalize_line( $rows[0] ) ) );
+$ci = Orders::check_in( $s, $s->order( $o ), $today, $settings, $actor, 6, array( 'parts' => array( (int) bo_line( $s, $o, 1 )['id'] => array( array( 'qty' => 1, 'tank_id' => (int) $s->tank_by_number( 511 )['id'] ) ) ) ) );
+$g  = (int) bo_line( $s, $o, 1 )['stay_id'];
+check( 'desk: 1 arrived, 1 dead on arrival, checked in: 0 live', 1 === count( $ci['created'] ) && 0 === (int) $s->stay( $g )['qty_live'], json_encode( $ci ) );
+$arr = bo_event_id( $s, $g, 'arrival' );
+$n   = count( $s->events( $g ) );
+$r   = bo_history_undo( $s, $g, $arr );
+check( '…History\'s Undo of the arrival is refused, nothing written', false !== strpos( (string) $r['error'], 'died, were sold or were moved' ) && $n === count( $s->events( $g ) ), json_encode( $r ) );
+$b = bo_bag( $s, $o, 1, array( 'qty' => 1, 'parts' => array( array( 'tank' => 512, 'qty' => 1 ) ) ) );
+check( '…the phone\'s next bag of 1 is a fish in the tank (none swallowed)', empty( $b['error'] ) && 1 === array_sum( bo_tanks( $s, (int) bo_line( $s, $o, 1 )['id'] ) ), json_encode( array( $b, bo_tanks( $s, (int) bo_line( $s, $o, 1 )['id'] ) ) ) );
+// With a loss at the tank: the loss first, then the arrival.
+list( $s, $o ) = bo_store( array( array( 'Yellow Test Tang', 4, 2, '1-2' ) ), $today );
+Orders::check_in( $s, $s->order( $o ), $today, $settings, $actor, 6, array( 'parts' => array( (int) bo_line( $s, $o, 1 )['id'] => array( array( 'qty' => 2, 'tank_id' => (int) $s->tank_by_number( 511 )['id'] ) ) ) ) );
+$g = (int) bo_line( $s, $o, 1 )['stay_id'];
+Front_Desk::perform( 'loss', bo_ctx( $s, 511 ), array( 'stay_id' => $g, 'qty' => 2, 'reason' => 'jumped' ) );
+$r = bo_history_undo( $s, $g, bo_event_id( $s, $g, 'arrival' ) );
+check( 'desk 2 in, 2 lost at the tank: History\'s Undo of the arrival is refused', '' !== (string) $r['error'] && 0 === (int) $s->stay( $g )['qty_live'], json_encode( $r ) );
+$r1 = bo_history_undo( $s, $g, bo_event_id( $s, $g, 'loss' ) );
+$r2 = bo_history_undo( $s, $g, bo_event_id( $s, $g, 'arrival' ) );
+$st = Replay::state( $s->stay( $g ), $s->events( $g ), $today );
+check( '…the loss undone, then the arrival: 0 inside, not below', empty( $r1['error'] ) && empty( $r2['error'] ) && 0 === (int) $st['qty_live'] && empty( $st['overdrawn'] ), json_encode( array( $r1, $r2 ) ) );
+check( '…the desk then takes the line again (the button is not grey): 2 typed, the same group, 2 in', Admin_Workbook::can_check_in( $s->order( $o ), Orders::emptied_lines( $s, $s->order( $o )['lines'], $today, $settings ) ) && 1 === Admin_Workbook::check_in_lines( $s->order( $o ), Orders::emptied_lines( $s, $s->order( $o )['lines'], $today, $settings ) ) && ! Admin_Workbook::can_check_in( $s->order( $o ) ) );
+$again = Orders::check_in( $s, $s->order( $o ), $today, $settings, $actor, 6, array( 'parts' => array( (int) bo_line( $s, $o, 1 )['id'] => array( array( 'qty' => 2, 'tank_id' => (int) $s->tank_by_number( 512 )['id'] ) ) ) ) );
+check( '…checked in: 2 in Tank 512', 1 === count( $again['created'] ) && $g === (int) bo_line( $s, $o, 1 )['stay_id'] && 2 === (int) $s->stay( $g )['qty_live'], json_encode( $again ) );
+// A hole stored before this version (the arrival undone while its loss stood): the desk does not take that group.
+list( $s, $o ) = bo_store( array( array( 'Yellow Test Tang', 4, 3, '1-2' ) ), $today );
+Orders::check_in( $s, $s->order( $o ), $today, $settings, $actor, 6, array( 'parts' => array( (int) bo_line( $s, $o, 1 )['id'] => array( array( 'qty' => 3, 'tank_id' => (int) $s->tank_by_number( 511 )['id'] ) ) ) ) );
+$g = (int) bo_line( $s, $o, 1 )['stay_id'];
+Front_Desk::perform( 'loss', bo_ctx( $s, 511 ), array( 'stay_id' => $g, 'qty' => 2, 'reason' => 'jumped' ) );
+$arr = bo_event_id( $s, $g, 'arrival' );
+$s->record_event( $g, array( 'type' => 'arrival', 'qty' => -3, 'note' => Replay::NOTE_UNDO . $arr, 'actor_id' => 8, 'source' => 'manual' ), $today, $settings );
+check( 'a stored hole (3 in, 2 lost, the arrival undone): 0 shown, below 0 inside', 0 === (int) $s->stay( $g )['qty_live'] && ! empty( Replay::state( $s->stay( $g ), $s->events( $g ), $today )['overdrawn'] ) );
+$again = Orders::check_in( $s, $s->order( $o ), $today, $settings, $actor, 6 );
+check( '…the desk does not take that group again (skipped, as on 0.46.36): no fish written into the hole', array() === Orders::emptied_lines( $s, $s->order( $o )['lines'], $today, $settings ) && 0 === count( $again['created'] ) && ! Admin_Workbook::can_check_in( $s->order( $o ), Orders::emptied_lines( $s, $s->order( $o )['lines'], $today, $settings ) ), json_encode( $again ) );
 
 fh_finish();

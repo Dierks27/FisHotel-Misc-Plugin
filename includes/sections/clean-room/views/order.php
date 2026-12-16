@@ -85,12 +85,8 @@ foreach ( $order['lines'] as $fh_l ) {
 		break;
 	}
 }
-$fh_checkin_lines = 0; // Lines the check-in would make a group for (the guard counts the others).
-foreach ( $order['lines'] as $fh_l ) {
-	if ( empty( $fh_l['stay_id'] ) && (int) ( $fh_l['qty_received'] ?? 0 ) > 0 ) {
-		$fh_checkin_lines++;
-	}
-}
+// Lines the check-in would make a group for (the guard counts the others); a line whose group an Undo emptied too (0.46.37).
+$fh_checkin_lines = Admin_Workbook::check_in_lines( $order, isset( $emptied ) && is_array( $emptied ) ? $emptied : array() );
 $tie        = isset( $tie ) && is_array( $tie ) ? $tie : array( 'panel' => array(), 'looks' => array(), 'guard' => array() );
 $fh_unknown = Admin_Workbook::unknown_lines( $order );
 $fh_view    = in_array( (string) ( $view['view'] ?? '' ), Admin_Workbook::VIEWS, true ) ? (string) $view['view'] : 'entry';
