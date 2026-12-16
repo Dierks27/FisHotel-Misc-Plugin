@@ -15,6 +15,7 @@
 require_once __DIR__ . '/wp-stubs.php';
 require_once FISHOTEL_MISC_PATH . 'includes/sections/events/class-events.php';
 \FisHotel\Misc\Sections\Events\Events::load();
+require_once __DIR__ . '/fixtures/frenzy-before-rounds.php';
 
 use FisHotel\Misc\Sections\Events\Api;
 use FisHotel\Misc\Sections\Events\Catalog;
@@ -81,7 +82,8 @@ $fh_got = array(
 	'shortcode' => Pages::shortcode(),
 	'board'     => json_encode( Api::board( fh_req( 'frenzy' ) )->get_data() ),
 	'wheel'     => json_encode( Api::wheel( fh_req( 'finale' ) )->get_data() ),
-	'frenzy.html' => (string) file_get_contents( FISHOTEL_MISC_PATH . 'includes/sections/events/games/frenzy.html' ),
+	// 0.46.36.1 added the rounds limit's lines: compared without them (fixtures/frenzy-before-rounds.php).
+	'frenzy.html' => (string) fh_frenzy_before_rounds( (string) file_get_contents( FISHOTEL_MISC_PATH . 'includes/sections/events/games/frenzy.html' ) ),
 	'wheel.html'  => (string) file_get_contents( FISHOTEL_MISC_PATH . 'includes/sections/events/games/wheel.html' ),
 );
 

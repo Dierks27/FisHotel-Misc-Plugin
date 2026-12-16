@@ -184,6 +184,31 @@ class Store {
 	}
 
 	/**
+	 * Rounds saved for an event (and its older slugs) in the hour and the
+	 * 24 hours before $now, and from how many addresses: counts only, one
+	 * query (`created` is stored in UTC).
+	 *
+	 * @param string             $slug Slug.
+	 * @param \DateTimeImmutable $now  Now.
+	 * @return array{hour: int, hour_from: int, day: int, day_from: int}
+	 */
+	public static function recent_rounds( $slug, \DateTimeImmutable $now ) {
+		global $wpdb;
+		$t    = self::table();
+		$utc  = $now->setTimezone( new \DateTimeZone( 'UTC' ) );
+		$hour = $utc->modify( '-1 hour' )->format( 'Y-m-d H:i:s' );
+		$day  = $utc->modify( '-24 hours' )->format( 'Y-m-d H:i:s' );
+		$row  = $wpdb->get_results( $wpdb->prepare( "SELECT SUM(CASE WHEN created >= %s THEN 1 ELSE 0 END) AS hour, COUNT(DISTINCT CASE WHEN created >= %s THEN ip_hash END) AS hour_from, COUNT(*) AS day, COUNT(DISTINCT ip_hash) AS day_from FROM $t WHERE " . self::in_events( $slug ) . ' AND created >= %s', $hour, $hour, $day ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- in_events() is prepared.
+		$row  = isset( $row[0] ) && is_array( $row[0] ) ? $row[0] : array();
+		return array(
+			'hour'      => (int) ( $row['hour'] ?? 0 ),
+			'hour_from' => (int) ( $row['hour_from'] ?? 0 ),
+			'day'       => (int) ( $row['day'] ?? 0 ),
+			'day_from'  => (int) ( $row['day_from'] ?? 0 ),
+		);
+	}
+
+	/**
 	 * A name's best and its place.
 	 *
 	 * @param string $slug Slug.

@@ -71,13 +71,29 @@ plugin did.
 | Route | Who | Guards |
 |---|---|---|
 | `GET board` | anyone | game only; top 10 names and scores, players, open — never an IP hash or date |
-| `POST start` | anyone | refused while closed (403); 120 an hour per visitor (429); a one-time token for 15 minutes |
-| `POST submit` | anyone | refused while closed; the token, used once; the round at least `min_secs` (18) long; a name of 2+ characters (24 max); a whole score 0 … `max_score` (10000); 60 an hour per visitor |
+| `POST start` | anyone | refused while closed (403); 60 rounds per internet connection in each clock hour (`Api::ROUNDS_PER_HOUR`, the owner's number), counted here: the 61st is 429 `fhe_slow` "60 rounds have been played from your internet connection this hour. Scores save again in 23 minutes."; a one-time token for 15 minutes, with `left` (rounds this connection may still start this hour, 0 for the last) and `wait` (whole minutes until the count starts again, at least 1) |
+| `POST submit` | anyone | refused while closed; the token, used once; the round at least `min_secs` (18) long; a name of 2+ characters (24 max); a whole score 0 … `max_score` (10000); no count of its own — the token was counted at start, so a round given one is never refused for the limit |
 | `GET wheel` | anyone | drawing only; who can still win, the winner, the history lines (no "spun by", no entrant lists) |
 | `POST spin` | `manage_options` + the REST nonce | drawing only; refused with a winner standing (409) or nobody left (409) |
 
-A visitor is counted by `hash_hmac( sha256, REMOTE_ADDR, wp_salt )`, stored
-in `ip_hash`, never printed. **Two holes closed** (the rest is as it was):
+A visitor is counted by `hash_hmac( sha256, address, wp_salt )`, stored
+in `ip_hash`, never printed. The address (`Api::client_address()`) is
+`REMOTE_ADDR`; when that is a private, loopback, link-local or reserved
+address (the web server behind a proxy of the host's own, where every
+visitor would share one address and one count), it is the right-most
+public `X-Forwarded-For` entry instead (the last 1,000 bytes of the header
+are read). A public `REMOTE_ADDR` never reads the header. The game's panel
+under Games and drawings says how many rounds were saved in the last hour
+and 24 hours and from how many internet connections, so the owner can see
+whether the site tells visitors apart.
+
+The game page (`games/frenzy.html`) shows a refused start's words on the
+round's end card ("This round was not saved: …"; "Check your connection"
+stays for a request that failed), and after a saved round, when its start
+said 5 or fewer are left, one line: "3 rounds left this hour." or "That
+was the last round this hour. Scores save again in 23 minutes."
+
+**Two holes closed** (the rest is as it was):
 the token is claimed by deleting it and only the request whose delete
 succeeded may save (two posts of one round at the same moment could both
 save); every write of a drawing (Spin, Pick another winner, Save

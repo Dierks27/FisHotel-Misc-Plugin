@@ -4,17 +4,27 @@
  * the same guards:
  *
  *   GET  <slug>/board   the top 10, players, open — no IP, no date
- *   POST <slug>/start   a one-time token for one round (15 minutes);
- *                       120 rounds an hour per visitor (hashed IP)
+ *   POST <slug>/start   a one-time token for one round (15 minutes), and
+ *                       "left" (rounds this address may still start this
+ *                       clock hour) and "wait" (whole minutes to the hour
+ *                       mark, at least 1); ROUNDS_PER_HOUR (60) an hour
+ *                       per internet connection, counted here (429 with
+ *                       the minutes to wait)
  *   POST <slug>/submit  the token (used once), the round at least
  *                       min_secs long, a name of 2+ characters, a whole
- *                       score from 0 to max_score; 60 an hour per visitor;
- *                       refused while the scores are closed
+ *                       score from 0 to max_score; refused while the
+ *                       scores are closed. No count of its own: the token
+ *                       is the allowance, counted at start, so a round
+ *                       that was given one is never refused for the limit
  *   GET  <slug>/wheel   who can still win, the winner, the history
  *   POST <slug>/spin    the owner only (manage_options; the REST nonce)
  *   GET  contest/<cid>/view  a contest's public view (Core\View::build()),
  *                       never cached, 600 an hour per visitor; a contest of
  *                       an event that is not public is a 404 but for the owner
+ *
+ * The visitor's address (client_address()) is REMOTE_ADDR, or, when that
+ * is a private / loopback / reserved address (the web server behind a
+ * proxy of the host's own), the right-most public X-Forwarded-For entry.
  *
  * Added where there was a hole: the token is claimed by deleting it and
  * only the request whose delete succeeded may save (two posts of the same
@@ -34,6 +44,21 @@ defined( 'ABSPATH' ) || exit;
 class Api {
 
 	const NS = 'fishotel-events/v1';
+
+	/**
+	 * Rounds a game may start per internet connection in one clock hour.
+	 * The owner chose 60 (0.46.36.1); it is counted when a round starts.
+	 *
+	 * @var int
+	 */
+	const ROUNDS_PER_HOUR = 60;
+
+	/**
+	 * How much of the end of an X-Forwarded-For header is read.
+	 *
+	 * @var int
+	 */
+	const FORWARDED_MAX_BYTES = 1000;
 
 	/**
 	 * Hooks.
@@ -106,19 +131,94 @@ class Api {
 	 * @return string
 	 */
 	public static function ip_hash() {
-		$ip = isset( $_SERVER['REMOTE_ADDR'] ) ? (string) $_SERVER['REMOTE_ADDR'] : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
-		return hash_hmac( 'sha256', $ip, wp_salt( 'auth' ) );
+		return hash_hmac( 'sha256', self::client_address( $_SERVER ), wp_salt( 'auth' ) ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
 	}
 
 	/**
-	 * At most $max of one action an hour per visitor.
+	 * The visitor's address (pure): REMOTE_ADDR, unless it is a private,
+	 * loopback, link-local or reserved address — the web server then sits
+	 * behind a proxy of the host's own — and X-Forwarded-For holds a public
+	 * address: then the right-most such entry (the one the host's proxy
+	 * added). A public REMOTE_ADDR never reads the header: anyone can send
+	 * one. Only the last FORWARDED_MAX_BYTES of the header are read, the
+	 * entry the cut lands in dropped.
+	 *
+	 * @param array $server $_SERVER, or a test's.
+	 * @return string
+	 */
+	public static function client_address( array $server ) {
+		$remote = isset( $server['REMOTE_ADDR'] ) && is_scalar( $server['REMOTE_ADDR'] ) ? (string) $server['REMOTE_ADDR'] : '';
+		if ( 'proxy' !== self::address_kind( $remote ) || ! isset( $server['HTTP_X_FORWARDED_FOR'] ) || ! is_string( $server['HTTP_X_FORWARDED_FOR'] ) ) {
+			return $remote;
+		}
+		$xff = $server['HTTP_X_FORWARDED_FOR'];
+		if ( strlen( $xff ) > self::FORWARDED_MAX_BYTES ) {
+			$xff = substr( $xff, -self::FORWARDED_MAX_BYTES );
+			$cut = strpos( $xff, ',' );
+			$xff = false === $cut ? '' : substr( $xff, $cut + 1 );
+		}
+		$parts = explode( ',', $xff );
+		for ( $i = count( $parts ) - 1; $i >= 0; $i-- ) {
+			$ip = trim( $parts[ $i ], " \t" );
+			if ( 'public' === self::address_kind( $ip ) ) {
+				return (string) inet_ntop( (string) inet_pton( $ip ) );
+			}
+		}
+		return $remote;
+	}
+
+	/**
+	 * 'public', 'proxy' (private, loopback, link-local, shared or
+	 * reserved: an address a visitor never has) or '' (not an address).
+	 * Written out rather than left to filter_var()'s range flags, whose
+	 * lists differ between PHP versions; the documentation ranges
+	 * (192.0.2.0/24, 198.51.100.0/24, 203.0.113.0/24, 2001:db8::/32) count
+	 * as public, as the tests use them for visitors.
+	 *
+	 * @param string $ip Text.
+	 * @return string
+	 */
+	private static function address_kind( $ip ) {
+		if ( '' === $ip || strlen( $ip ) > 45 || false === filter_var( $ip, FILTER_VALIDATE_IP ) ) {
+			return '';
+		}
+		$b = inet_pton( $ip );
+		if ( false === $b ) {
+			return '';
+		}
+		if ( 16 === strlen( $b ) && str_repeat( "\0", 10 ) . "\xff\xff" === substr( $b, 0, 12 ) ) {
+			$b = substr( $b, 12 ); // ::ffff:a.b.c.d is an IPv4 address.
+		}
+		if ( 4 === strlen( $b ) ) {
+			$o = array_values( unpack( 'C4', $b ) );
+			$proxy = 0 === $o[0] || 10 === $o[0] || 127 === $o[0] || $o[0] >= 224 // 0/8, 10/8, loopback, multicast, 240/4.
+				|| ( 100 === $o[0] && $o[1] >= 64 && $o[1] <= 127 )   // 100.64/10, shared.
+				|| ( 169 === $o[0] && 254 === $o[1] )                 // Link-local.
+				|| ( 172 === $o[0] && $o[1] >= 16 && $o[1] <= 31 )    // 172.16/12.
+				|| ( 192 === $o[0] && 168 === $o[1] )                 // 192.168/16.
+				|| ( 192 === $o[0] && 0 === $o[1] && 0 === $o[2] );  // 192.0.0/24.
+			return $proxy ? 'proxy' : 'public';
+		}
+		$h     = bin2hex( $b );
+		$proxy = str_repeat( '0', 31 ) === substr( $h, 0, 31 )  // :: and ::1.
+			|| 'fe8' === substr( $h, 0, 3 ) || 'fe9' === substr( $h, 0, 3 ) || 'fea' === substr( $h, 0, 3 ) || 'feb' === substr( $h, 0, 3 ) // fe80::/10.
+			|| 'fc' === substr( $h, 0, 2 ) || 'fd' === substr( $h, 0, 2 )   // fc00::/7.
+			|| 'ff' === substr( $h, 0, 2 );                                  // Multicast.
+		return $proxy ? 'proxy' : 'public';
+	}
+
+	/**
+	 * At most $max of one action per visitor in each clock hour: the count
+	 * starts again on the hour, however long a page keeps asking (a count
+	 * kept an hour from its last call would push its hour forward with
+	 * every call; 0.46.36's rate_ok() did, and is gone).
 	 *
 	 * @param string $what Action.
 	 * @param int    $max  Limit.
 	 * @return bool
 	 */
-	public static function rate_ok( $what, $max ) {
-		$k = 'fhe_rl_' . $what . '_' . substr( self::ip_hash(), 0, 32 );
+	public static function rate_ok_hourly( $what, $max ) {
+		$k = self::hourly_key( $what, Core\Clock::now()->getTimestamp() );
 		$n = (int) get_transient( $k );
 		if ( $n >= $max ) {
 			return false;
@@ -128,23 +228,14 @@ class Api {
 	}
 
 	/**
-	 * At most $max of one action per visitor in each clock hour: the count
-	 * starts again on the hour, however long a page keeps asking (rate_ok()
-	 * would push its hour forward with every call).
+	 * The counter of one action for this visitor in the clock hour of $ts.
 	 *
 	 * @param string $what Action.
-	 * @param int    $max  Limit.
-	 * @return bool
+	 * @param int    $ts   Unix time.
+	 * @return string
 	 */
-	public static function rate_ok_hourly( $what, $max ) {
-		$hour = gmdate( 'YmdH', Core\Clock::now()->getTimestamp() );
-		$k    = 'fhe_rl_' . $what . '_' . $hour . '_' . substr( self::ip_hash(), 0, 32 );
-		$n    = (int) get_transient( $k );
-		if ( $n >= $max ) {
-			return false;
-		}
-		set_transient( $k, $n + 1, HOUR_IN_SECONDS );
-		return true;
+	private static function hourly_key( $what, $ts ) {
+		return 'fhe_rl_' . $what . '_' . gmdate( 'YmdH', $ts ) . '_' . substr( self::ip_hash(), 0, 32 );
 	}
 
 	/**
@@ -175,12 +266,24 @@ class Api {
 		if ( ! Store::is_open( $slug ) ) {
 			return self::err( 'fhe_closed', 'Scores are closed for this event.', 403 );
 		}
-		if ( ! self::rate_ok( 'start', 120 ) ) {
-			return self::err( 'fhe_slow', 'Too many rounds. Take a short break and try again.', 429 );
+		// ROUNDS_PER_HOUR per address in each clock hour, counted here: a round given a token is saved.
+		$now  = Core\Clock::now()->getTimestamp();
+		$k    = self::hourly_key( 'start', $now );
+		$n    = (int) get_transient( $k );
+		$wait = max( 1, (int) ceil( ( HOUR_IN_SECONDS - $now % HOUR_IN_SECONDS ) / MINUTE_IN_SECONDS ) );
+		if ( $n >= self::ROUNDS_PER_HOUR ) {
+			return self::err( 'fhe_slow', sprintf( '%d rounds have been played from your internet connection this hour. Scores save again in %d %s.', self::ROUNDS_PER_HOUR, $wait, 1 === $wait ? 'minute' : 'minutes' ), 429 );
 		}
+		set_transient( $k, $n + 1, HOUR_IN_SECONDS );
 		$tok = wp_generate_password( 32, false, false );
 		set_transient( 'fhe_tok_' . $tok, array( 'e' => $slug, 't' => microtime( true ) ), 15 * MINUTE_IN_SECONDS );
-		return self::fresh( array( 'token' => $tok ) );
+		return self::fresh(
+			array(
+				'token' => $tok,
+				'left'  => self::ROUNDS_PER_HOUR - ( $n + 1 ),
+				'wait'  => $wait,
+			)
+		);
 	}
 
 	/**
@@ -235,9 +338,6 @@ class Api {
 		$score = (int) $score;
 		if ( $score < 0 || $score > (int) ( $ev['max_score'] ?? 0 ) ) {
 			return self::err( 'fhe_score', 'That score is not possible.' );
-		}
-		if ( ! self::rate_ok( 'submit', 60 ) ) {
-			return self::err( 'fhe_slow', 'Too many scores. Take a short break and try again.', 429 );
 		}
 
 		Store::add_score( $slug, $name, $score, self::ip_hash() );
