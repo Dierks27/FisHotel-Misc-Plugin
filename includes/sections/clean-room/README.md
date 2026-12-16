@@ -995,7 +995,11 @@ measured bag). The desk's *Check in received fish* takes such a line again too
 at the desk whose arrival was undone in History. The button is not grey
 for such a line when it has a received count typed
 (`Admin_Workbook::can_check_in()` and `check_in_lines()` count the
-emptied lines; until 0.46.37 the button stayed grey for them). A later bag goes in at
+emptied lines; until 0.46.37 the button stayed grey for them). That is a
+line checked in at the desk: its Received box can be typed in. A line
+whose bag was taken back with the phone's Undo shows its Received as
+plain text, so no count can be typed and the button stays grey for it:
+such a line goes in again on the phone, as its next bag. A later bag goes in at
 its **group's** size — the read-back says "It goes in as …" whenever
 that is not the size the bag shows, also for a bag with no size when the
 group's size was changed since; its first line says only what the bag
