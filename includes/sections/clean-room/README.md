@@ -957,8 +957,41 @@ written. The tank screen's Undo refuses the same way. A split a phone
 bag made (written with the bag, `Unpack::bag_splits()`) is the bag's:
 History says "This split came with a bag of fish (Tank 521 → Tank 513).
 Undo the bag instead …", and History's Undo of the bag's RECEIVED row
-takes back the whole bag with its splits (`Admin::bag_undo()`; a bag
-with a dead fish still has its DOA row undone first).
+takes back the whole bag with its splits (`Admin::bag_undo()`). A bag
+with a dead fish still has its DOA row undone first, split or not: the
+bag's Undo says "Some of these fish died, were sold or were moved since
+they came in. Undo that first, then the arrival." until the DOA row is
+undone (the phone's own Undo of a bag sends its DOA row with it).
+
+**An Undo of several rows is whole or not at all (0.46.37).** The
+phone's Undo of a bag, the tank screen's Undo, and History's Undo of a
+split or of a bag with its splits all go through `Front_Desk::undo_ids()`.
+Before anything is written it works out which rows it would write
+(`Front_Desk::undo_plan()`), and refuses the whole Undo, writing nothing,
+when any of them cannot be:
+- an arrival whose group was split on, by a split that is not part of
+  this Undo (a later hand split): "Some of these fish were split on into
+  other tanks. Undo those moves first, then the arrival.";
+- an arrival whose group holds fewer fish than it brought, once the rows
+  before it gave theirs back (its own splits, its DOA row): "… died, were
+  sold or were moved … Undo that first" — or, when a count lowered them,
+  "These fish were counted since they came in. Undo the count first, then
+  the arrival.";
+- an arrival a count stands over, a split whose split-off group changed,
+  a count a later count replaced or whose added fish are gone (as before);
+- a loss or a sale with a count after it: "This group was counted after
+  this entry. Undo the count first, then this one." (a fish would be made
+  up);
+- a move after the group was moved on: "This group was moved on since, to
+  Tank 524. Undo that move first, then this one.";
+- a row of a temporary tank's setup that was taken down.
+Left out, as before: a row already undone, and on the phone a row of
+another person or past the 15 minutes. Until now History's "Undo the bag
+instead" took back a split bag while a dead, lost or sold fish of it stood
+(the group was left below 0 inside), or after a later hand split (only the
+bag's split was undone, and the message still said the bag was); the
+phone's own Undo of a bag did the same after a loss or a hand split. The
+message of a finished Undo says only what was taken back.
 
 **A bag's Undo sees a count of the part it split off (0.46.37).** A bag
 split over two tanks makes a split-off group. A Full recount there was
@@ -980,10 +1013,37 @@ before it, stands in its tank now and is empty after the Undo; the undo
 row carries the tank, and the replay reads a tank only on an undo row,
 so no stored event reads differently). The desk's check-in that takes an
 emptied group again is undone the same way. History reads "1 received ·
-the group back in Tank 512 (undo)". Where the group still stands empty
-in another tank — made before this, or a temporary tank no longer set
-up — History refuses the count's Undo, naming both tanks
-(`Replay::count_tank_moved()`, `Admin::count_elsewhere_refusal()`).
+the group back in Tank 512 (undo)".
+
+**A count's Undo never puts fish in a tank they were not counted in
+(0.46.37).** The same rule for History's Undo of a count and the tank
+screen's own (`Front_Desk::count_undo_refusal()`). The fish a count took
+off were in the tank it was made in; they go on with the group only by a
+whole move made while the group still stood in their tank with fish in
+it (`Replay::count_undo_elsewhere()`).
+- The group stands empty in another tank (a bag opened it elsewhere and
+  was taken back — also data made before, where that Undo left it there,
+  or a temporary tank, which an arrival's Undo never writes — or it moved
+  while empty): the count's Undo writes the counted tank on its own row
+  (`Store::count_back_tank()`; the replay reads a tank only on an undo
+  row) and the fish come back there. History reads "recount: 1 · the fish
+  back in Tank 511 (undo)". If that tank cannot take fish now (a
+  temporary tank taken down or set up again, offline, gone from the
+  layout; `Store::count_tank_open()`), refused, naming the way out: "If
+  they are still here, use Add fish already here on the tank they are in."
+- The group holds fish in another tank, with no whole move since the
+  count (a later bag put them there): refused, nothing written, for
+  example "This group was counted in Tank 511 and now holds 3 fish in Tank
+  621. Undoing the count would add 2 fish to Tank 621. If those 2 fish are
+  in Tank 511, use Add fish already here on Tank 511. If they are in Tank
+  621, do a Full recount there. Nothing was changed." (Before, the 2 fish
+  came back in Tank 621; 0.46.36 lost the later bag's 3.)
+- After a whole move of the group since the count, the Undo goes through
+  as before: the fish went with the group.
+Every refusal about a count names a way out. A count's undo row is
+written after every event on the group (`Replay::after_events()`), also
+one stamped later than now, so the step back is taken from the right
+number.
 
 What a bag wrote outside its events stays after its Undo, on purpose: the
 line's group (the next bag reopens it), the line's measured size, the
