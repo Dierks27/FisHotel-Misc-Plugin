@@ -537,6 +537,141 @@ foreach ( array( 'with a split' => array( 512 => 0, 513 => 1 ), 'no split' => ar
 	check( '…the way out: the DOA row, then the bag: 5 in Tank 512, nothing anywhere else', empty( $w1['error'] ) && empty( $w2['error'] ) && array( 5, 512, false ) === $groups[ $g ] && 5 === array_sum( array_column( $groups, 0 ) ), json_encode( array( $w1, $w2, $groups ) ) );
 }
 
+echo "\nAnother bag's own dead fish never block the Undo of a bag (fix round 8)\n";
+// A bag or a desk check-in writes its dead fish as a "doa" loss in the same request as its arrival. Those
+// fish came out of that bag's own number, never out of another arrival of the group: while that other
+// arrival stands, its own dead row does not stop the Undo of an earlier or later bag. The bag's OWN dead
+// row (unless it is in the same Undo), a dead row whose own arrival was undone, a "dead on arrival" loss
+// made by hand on the tank screen, a loss of any other reason, a sale or a shipment still do.
+/** Bag 1 of a kind (P1/P2 phone, H2/H3 History, H1 desk check-in) with $dead1 dead, then bag 2 into 512. */
+function uw_two( $kind, $dead1, array $parts2, $dead2 ) {
+	global $today, $settings;
+	if ( 'H1' === $kind ) {
+		list( $s, $o ) = uw_store( 3 + $dead1, $dead1 ? $dead1 : null );
+		$line          = uw_line( $s, $o );
+		Orders::check_in( $s, $s->order( $o ), $today, $settings, array( 'actor_id' => 5 ), 6, array( 'parts' => array( (int) $line['id'] => array( array( 'qty' => 3, 'tank_id' => (int) $s->tank_by_number( 512 )['id'] ) ) ) ) );
+		$ids = array();
+	} else {
+		list( $s, $o ) = uw_store();
+		$b1            = uw_bag( $s, $o, in_array( $kind, array( 'P2', 'H3' ), true ) ? array( 512 => 2, 513 => 1 ) : array( 512 => 3 ), $dead1 );
+		$ids           = (array) $b1['event_ids'];
+	}
+	$line = (int) uw_line( $s, $o )['id'];
+	$g    = (int) uw_line( $s, $o )['stay_id'];
+	$a1   = uw_last( $s, $g, 'arrival' );
+	$d1   = $dead1 ? uw_last( $s, $g, 'loss', Orders::DOA_NOTE ) : 0;
+	$b2   = uw_bag( $s, $o, $parts2, $dead2 );
+	check( $kind . ': bag 2 went in', empty( $b2['error'] ), json_encode( $b2 ) );
+	$undo = in_array( $kind, array( 'P1', 'P2' ), true )
+		? static function () use ( $s, $ids ) {
+			return uw_act( $s, 'undo', 0, array( 'event_ids' => $ids ) );
+		}
+		: static function () use ( $s, $a1 ) {
+			return uw_history( $s, $a1 );
+		};
+	return array( $s, $o, $line, $g, $a1, $d1, $b2, $undo );
+}
+/** The line's numbers: received, dead. */
+function uw_line_nums( $s, $o ) {
+	$l = uw_line( $s, $o );
+	return array( null === $l['qty_received'] ? null : (int) $l['qty_received'], null === $l['qty_doa'] ? null : (int) $l['qty_doa'] );
+}
+$who = array(
+	'P1' => 'the phone\'s own Undo',
+	'P2' => 'the phone\'s own Undo (split bag)',
+	'H2' => 'History\'s Undo',
+	'H3' => 'History\'s Undo (split bag)',
+	'H1' => 'History\'s Undo of a desk check-in',
+);
+foreach ( $who as $kind => $name ) {
+	// (a) Bag 1 no dead; bag 2 of 3 with 1 dead, 2 into 512. By hand: 512 holds 3 + 3 − 1 (split: 2 + 2,
+	// 1 in 513). The Undo of bag 1 leaves bag 2: 3 − 1 = 2 in 512, nothing in 513; the line 3 received, 1 dead.
+	list( $s, $o, $line, $g, $a1, $d1, $b2, $undo ) = uw_two( $kind, 0, array( 512 => 2 ), 1 );
+	$r      = $undo();
+	$groups = uw_groups( $s, $line );
+	check( '(a) ' . $name . ' of bag 1, bag 2 had 1 dead fish: goes through; bag 2\'s 2 live fish stay in Tank 512, nothing else; the line 3 received, 1 dead', empty( $r['error'] ) && array( 2, 512, false ) === $groups[ $g ] && 2 === array_sum( array_column( $groups, 0 ) ) && ! in_array( true, array_column( $groups, 2 ), true ) && array( 3, 1 ) === uw_line_nums( $s, $o ), json_encode( array( $r, $groups, uw_line_nums( $s, $o ) ) ) );
+	// (b) Bag 2 all dead (2 of 2). By hand: the Undo of bag 1 leaves 2 − 2 = 0; the line 2 received, 2 dead.
+	list( $s, $o, $line, $g, $a1, $d1, $b2, $undo ) = uw_two( $kind, 0, array(), 2 );
+	$r      = $undo();
+	$groups = uw_groups( $s, $line );
+	check( '(b) ' . $name . ' of bag 1, bag 2 all dead: goes through; no live fish anywhere, nobody below 0; the line 2 received, 2 dead', empty( $r['error'] ) && 0 === array_sum( array_column( $groups, 0 ) ) && ! in_array( true, array_column( $groups, 2 ), true ) && array( 2, 2 ) === uw_line_nums( $s, $o ), json_encode( array( $r, $groups, uw_line_nums( $s, $o ) ) ) );
+	// (c) Bag 1 with 1 dead (3 live + 1), bag 2 of 3 with 1 dead (2 into 512). By hand: the whole of bag 1
+	// gone leaves 2 in 512; the line 3 received, 1 dead. The phone's own Undo sends bag 1's dead row with
+	// it; History's Undo of the RECEIVED row alone is refused because of bag 1's OWN dead row, and the way
+	// out (that row: 512 back to 3 + 1 + 2 + … , then the arrival) leaves bag 2 whole.
+	list( $s, $o, $line, $g, $a1, $d1, $b2, $undo ) = uw_two( $kind, 1, array( 512 => 2 ), 1 );
+	$n = $s->events;
+	$r = $undo();
+	if ( in_array( $kind, array( 'P1', 'P2' ), true ) ) {
+		$groups = uw_groups( $s, $line );
+		check( '(c) ' . $name . ' of bag 1 with its own dead row, bag 2 with 1 dead: goes through; 2 left in Tank 512; the line 3 received, 1 dead', empty( $r['error'] ) && array( 2, 512, false ) === $groups[ $g ] && 2 === array_sum( array_column( $groups, 0 ) ) && array( 3, 1 ) === uw_line_nums( $s, $o ), json_encode( array( $r, $groups, uw_line_nums( $s, $o ) ) ) );
+	} else {
+		check( '(c) ' . $name . ' of bag 1\'s RECEIVED row alone, bag 1 and bag 2 each with 1 dead: refused (bag 1\'s own dead row), nothing written', Unpack::undo_taken_text() === (string) ( $r['error'] ?? '' ) && $n === $s->events, json_encode( $r ) );
+		$w1     = uw_history( $s, $d1 );
+		$w2     = $undo();
+		$groups = uw_groups( $s, $line );
+		check( '(c) ' . $name . ': the way out (bag 1\'s dead row, then bag 1) leaves bag 2 whole: 2 in Tank 512, the line 3 received, 1 dead', empty( $w1['error'] ) && empty( $w2['error'] ) && array( 2, 512, false ) === $groups[ $g ] && 2 === array_sum( array_column( $groups, 0 ) ) && array( 3, 1 ) === uw_line_nums( $s, $o ), json_encode( array( $w1, $w2, $groups, uw_line_nums( $s, $o ) ) ) );
+	}
+	// (d) Bag 1, bag 2 with 1 dead, then a real loss: refused as in round 7.
+	list( $s, $o, $line, $g, $a1, $d1, $b2, $undo ) = uw_two( $kind, 0, array( 512 => 2 ), 1 );
+	uw_later( 'loss', $s, $o, $g, 0 );
+	$n = $s->events;
+	$r = $undo();
+	check( '(d) ' . $name . ' of bag 1, bag 2 with 1 dead, then a fish lost: refused, nothing written', Unpack::undo_taken_text() === (string) ( $r['error'] ?? '' ) && $n === $s->events, json_encode( $r ) );
+	// (e) Bag 2's arrival undone but its dead row left standing (old data: 0.46.36's History did that).
+	list( $s, $o, $line, $g, $a1, $d1, $b2, $undo ) = uw_two( $kind, 0, array( 512 => 2 ), 1 );
+	$a2 = uw_last( $s, $g, 'arrival' );
+	$s->undo_event( $s->stay( $g, $today, $settings ), $s->event( $a2 ), array( 'actor_id' => 8, 'source' => 'manual' ), $today, $settings );
+	check( '(e) ' . $name . ': bag 2\'s arrival undone, its dead row left (built directly)', Replay::is_undone( $s->events( $g ), $a2 ) && ! Replay::is_undone( $s->events( $g ), uw_last( $s, $g, 'loss', Orders::DOA_NOTE ) ) );
+	$n = $s->events;
+	$r = $undo();
+	check( '(e) ' . $name . ' of bag 1 while a dead row whose own bag was undone stands: refused (fewer fish than bag 1 brought), nothing written', Unpack::undo_short_text() === (string) ( $r['error'] ?? '' ) && $n === $s->events, json_encode( $r ) );
+	// …and with a bag 3 of 2 after it, so the group holds more than bag 1 brought: still refused, by that dead row.
+	$b3 = uw_bag( $s, $o, array( 512 => 2 ) );
+	$n  = $s->events;
+	$r  = $undo();
+	check( '(e) ' . $name . ' of bag 1, the orphan dead row and a bag 3 after it: refused with the "took fish out" words, nothing written', empty( $b3['error'] ) && Unpack::undo_taken_text() === (string) ( $r['error'] ?? '' ) && $n === $s->events, json_encode( array( $b3, $r ) ) );
+	// (f) A "dead on arrival" loss made by hand on the tank screen right after bag 2, by the same person.
+	list( $s, $o, $line, $g, $a1, $d1, $b2, $undo ) = uw_two( $kind, 0, array( 512 => 2 ), 0 );
+	$h = uw_act( $s, 'loss', 512, array( 'stay_id' => $g, 'qty' => 1, 'reason' => Orders::DOA_NOTE ) );
+	check( '(f) ' . $name . ': the hand-made loss went in', empty( $h['error'] ), json_encode( $h ) );
+	$n = $s->events;
+	$r = $undo();
+	check( '(f) ' . $name . ' of bag 1, a hand-made "dead on arrival" loss right after bag 2: refused, nothing written', Unpack::undo_taken_text() === (string) ( $r['error'] ?? '' ) && $n === $s->events, json_encode( $r ) );
+}
+
+echo "\nUnpack::own_dead_arrival(): the arrival a dead row was written with\n";
+$ev = static function ( $id, $type, $qty, $note, $extra = array() ) {
+	return array_merge(
+		array(
+			'id'         => $id,
+			'type'       => $type,
+			'qty'        => $qty,
+			'note'       => $note,
+			'event_at'   => '2026-12-16 15:00:00',
+			'created_at' => '2026-12-16 15:00:00',
+			'actor_id'   => 5,
+			'source'     => 'order',
+		),
+		$extra
+	);
+};
+$bag_row  = $ev( 10, 'arrival', 3, 'bag:kx' );
+$dead_row = $ev( 11, 'loss', 1, Orders::DOA_NOTE );
+check( 'a bag\'s arrival and its dead row written together: paired', 10 === Unpack::own_dead_arrival( array( $bag_row, $dead_row ), 11 ) );
+check( '…with a note and a split row of the bag between: paired', 10 === Unpack::own_dead_arrival( array( $bag_row, $ev( 11, 'note', null, Replay::NOTE_CHECKIN . '2026-12-15' ), $ev( 12, 'move', 1, 'split to #9' ), $ev( 13, 'loss', 1, Orders::DOA_NOTE ) ), 13 ) );
+check( '…a desk check-in (no bag note) and the workbook import too', 10 === Unpack::own_dead_arrival( array( $ev( 10, 'arrival', 3, '' ), $dead_row ), 11 ) && 10 === Unpack::own_dead_arrival( array( $ev( 10, 'arrival', 3, '', array( 'source' => 'import' ) ), $ev( 11, 'loss', 1, Orders::DOA_NOTE, array( 'source' => 'import' ) ) ), 11 ) );
+check( 'the tank screen\'s "Lost … dead on arrival" (source qr / voice / manual): not paired', 0 === Unpack::own_dead_arrival( array( $bag_row, $ev( 11, 'loss', 1, Orders::DOA_NOTE, array( 'source' => 'qr' ) ) ), 11 ) && 0 === Unpack::own_dead_arrival( array( $bag_row, $ev( 11, 'loss', 1, Orders::DOA_NOTE, array( 'source' => 'manual' ) ) ), 11 ) );
+check( 'another person, another moment, another event_at: not paired', 0 === Unpack::own_dead_arrival( array( $bag_row, $ev( 11, 'loss', 1, Orders::DOA_NOTE, array( 'actor_id' => 6 ) ) ), 11 ) && 0 === Unpack::own_dead_arrival( array( $bag_row, $ev( 11, 'loss', 1, Orders::DOA_NOTE, array( 'created_at' => '2026-12-16 15:05:00' ) ) ), 11 ) && 0 === Unpack::own_dead_arrival( array( $bag_row, $ev( 11, 'loss', 1, Orders::DOA_NOTE, array( 'event_at' => '2026-12-16 15:00:01' ) ) ), 11 ) );
+check( 'another reason, or another row between (a loss, a count): not paired', 0 === Unpack::own_dead_arrival( array( $bag_row, $ev( 11, 'loss', 1, 'jumped' ) ), 11 ) && 0 === Unpack::own_dead_arrival( array( $bag_row, $ev( 11, 'count', 2, '' ), $ev( 12, 'loss', 1, Orders::DOA_NOTE ) ), 12 ) && 0 === Unpack::own_dead_arrival( array( $bag_row, $ev( 11, 'loss', 1, Orders::DOA_NOTE ), $ev( 12, 'loss', 1, Orders::DOA_NOTE ) ), 12 ) );
+check( 'an undo row, or an arrival that is an undo: not paired', 0 === Unpack::own_dead_arrival( array( $bag_row, $ev( 11, 'loss', -1, Replay::NOTE_UNDO . '9' ) ), 11 ) && 0 === Unpack::own_dead_arrival( array( $ev( 10, 'arrival', -3, Replay::NOTE_UNDO . '8' ), $dead_row ), 11 ) );
+// The order in time does not matter: bag X (id 10) dated after bag Y (id 12); X's dead row sorts after Y.
+$x  = $ev( 10, 'arrival', 3, 'bag:kx', array( 'event_at' => '2026-12-16 18:00:00' ) );
+$xd = $ev( 11, 'loss', 1, Orders::DOA_NOTE, array( 'event_at' => '2026-12-16 18:00:00' ) );
+$y  = $ev( 12, 'arrival', 2, 'bag:ky', array( 'created_at' => '2026-12-16 15:10:00' ) );
+check( 'bag Y dated before bag X: Y\'s Undo is not blocked by X\'s own dead row (X stands); once X is undone it is', null === Unpack::arrival_undo_taken( array( $x, $xd, $y ), 12 ) && 11 === (int) ( Unpack::arrival_undo_taken( array( $x, $xd, $y, $ev( 13, 'arrival', -3, Replay::NOTE_UNDO . '10' ) ), 12 )['id'] ?? 0 ) );
+check( 'X\'s own Undo: blocked by its own dead row unless the row is in the same Undo', 11 === (int) ( Unpack::arrival_undo_taken( array( $x, $xd, $y ), 10 )['id'] ?? 0 ) && null === Unpack::arrival_undo_taken( array( $x, $xd, $y ), 10, array( 10, 11 ) ) );
+
 echo "\nAnswers (pairs):\n";
 foreach ( $pair_answers as $cell => $answer ) {
 	echo '  ' . str_pad( $cell, 18 ) . ' ' . $answer . "\n";

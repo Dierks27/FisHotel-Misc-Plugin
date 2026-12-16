@@ -469,6 +469,10 @@ class Unpack {
 			if ( 0 === strpos( (string) ( $event['note'] ?? '' ), Replay::NOTE_UNDO ) || Replay::is_undone( $events, $id ) ) {
 				continue;
 			}
+			$own = self::own_dead_arrival( $events, $id );
+			if ( $own > 0 && $own !== (int) $arrival_id && ! in_array( $own, $ids, true ) && ! Replay::is_undone( $events, $own ) ) {
+				continue; // Fix round 8: another bag's own dead fish came out of that bag's number, not this one's.
+			}
 			return $event;
 		}
 		return null;
@@ -843,6 +847,61 @@ class Unpack {
 			break;
 		}
 		return $out;
+	}
+
+	/**
+	 * The arrival a "doa" loss was written with (pure, 0.46.37, fix round
+	 * 8), or 0: a bag or a desk check-in writes its dead fish as a loss
+	 * noted "doa" in the same request as its arrival — right after it by
+	 * id, by the same person, within BAG_SPLIT_SECONDS, from the same
+	 * source ('order' for the phone's bag and the check-in button, 'import'
+	 * for the workbook) and with the arrival's own event_at, with only that
+	 * arrival's notes and split rows between (as bag_splits()). The tank
+	 * screen's "Lost … dead on arrival" is written from 'qr', 'voice' or
+	 * 'manual' and is never paired.
+	 *
+	 * @param array[] $events  The group's events.
+	 * @param int     $loss_id The loss.
+	 * @return int The arrival's id, or 0.
+	 */
+	public static function own_dead_arrival( array $events, $loss_id ) {
+		$by_id = $events;
+		usort(
+			$by_id,
+			static function ( $a, $b ) {
+				return (int) ( $a['id'] ?? 0 ) <=> (int) ( $b['id'] ?? 0 );
+			}
+		);
+		$loss = null;
+		foreach ( $by_id as $event ) {
+			if ( (int) ( $event['id'] ?? 0 ) === (int) $loss_id ) {
+				$loss = $event;
+			}
+		}
+		if ( ! $loss || 'loss' !== (string) ( $loss['type'] ?? '' ) || Orders::DOA_NOTE !== (string) ( $loss['note'] ?? '' ) || (int) ( $loss['qty'] ?? 0 ) <= 0 || ! in_array( (string) ( $loss['source'] ?? '' ), array( 'order', 'import' ), true ) ) {
+			return 0;
+		}
+		$at = strtotime( (string) ( $loss['created_at'] ?? '' ) . ' UTC' );
+		for ( $i = count( $by_id ) - 1; $i >= 0; $i-- ) {
+			$event = $by_id[ $i ];
+			$id    = (int) ( $event['id'] ?? 0 );
+			if ( $id >= (int) $loss_id ) {
+				continue;
+			}
+			$type = (string) ( $event['type'] ?? '' );
+			$same = (int) ( $event['actor_id'] ?? 0 ) === (int) ( $loss['actor_id'] ?? 0 ) && false !== $at && abs( (int) strtotime( (string) ( $event['created_at'] ?? '' ) . ' UTC' ) - (int) $at ) <= self::BAG_SPLIT_SECONDS && (string) ( $event['source'] ?? '' ) === (string) $loss['source'];
+			if ( ! $same ) {
+				return 0;
+			}
+			if ( 'note' === $type || 0 < self::split_sister( $event ) ) {
+				continue; // The arrival's own notes (its QT start, the kept Received day) and the splits it made.
+			}
+			if ( 'arrival' === $type && (int) ( $event['qty'] ?? 0 ) > 0 && 0 !== strpos( (string) ( $event['note'] ?? '' ), Replay::NOTE_UNDO ) && (string) ( $event['event_at'] ?? '' ) === (string) ( $loss['event_at'] ?? '' ) ) {
+				return $id;
+			}
+			return 0;
+		}
+		return 0;
 	}
 
 	/**
