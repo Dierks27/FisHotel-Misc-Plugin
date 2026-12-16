@@ -86,6 +86,20 @@ function reading( Fake_Store $store, $building_id, $value, $at = '' ) {
 	return $store->log_building( (int) $building_id, array( 'kind' => 'copper', 'value' => $value, 'logged_at' => '' !== $at ? $at : gmdate( 'Y-m-d H:i:s' ), 'actor_id' => 8, 'source' => 'qr' ) );
 }
 
+/**
+ * Whether a sentence is exactly $head, a clock time "HH:MM", then $tail —
+ * fixed parts compared as text, the time digit by digit (no regular
+ * expression over text that is not plain ASCII).
+ */
+function fixed_with_clock( $text, $head, $tail ) {
+	$text = (string) $text;
+	if ( strlen( $text ) !== strlen( $head ) + 5 + strlen( $tail ) || 0 !== strpos( $text, $head ) || substr( $text, strlen( $head ) + 5 ) !== $tail ) {
+		return false;
+	}
+	$clock = substr( $text, strlen( $head ), 5 );
+	return ctype_digit( substr( $clock, 0, 2 ) ) && ':' === $clock[2] && ctype_digit( substr( $clock, 3, 2 ) );
+}
+
 /** The same store twice: a group on day 1 in 521 (Building 500, 205 gal), one on day 2 in 621 (Building 600, 100 gal). */
 function two_systems() {
 	$store = new Fake_Store();
@@ -299,7 +313,7 @@ check( 'the step is ticked by the dose (as a phone dose ticks it)', true === $do
 check( '…and the done line says what went in: "dosed since the reading (34 ml at HH:MM): test again before adding more"', 'Copper Power · dosed since the reading (34 ml at ' . Dose::site_clock( end( $a->logs )['logged_at'] ) . '): test again before adding more' === $after['Copper Power to 2.0'], json_encode( $after ) );
 $n   = count( $a->logs );
 $res = desk_post( $a, array( 'act' => 'todo_dose', 'scope' => 'system', 'building' => $ab, 'key' => $line['key'], 'label' => $line['label'], 'seen' => '' ) );
-check( 'the same page pressed again: the phone\'s refusal, nothing written', false === $res['ok'] && 1 === preg_match( '/^Copper Power 34 ml was logged in this water at \d\d:\d\d, after this sheet was opened\. Check it — saving again logs another dose\.$/', $res['message'] ) && $n === count( $a->logs ), json_encode( $res ) );
+check( 'the same page pressed again: the phone\'s refusal, nothing written', false === $res['ok'] && fixed_with_clock( $res['message'], 'Copper Power 34 ml was logged in this water at ', ', after this sheet was opened. Check it — saving again logs another dose.' ) && $n === count( $a->logs ), json_encode( $res ) );
 $res = desk_post( $a, array( 'act' => 'todo_dose', 'scope' => 'system', 'building' => $ab, 'key' => $line['key'], 'label' => $line['label'], 'seen' => end( $a->logs )['logged_at'] ) );
 check( '…from a page that knows of that dose: refused, test again first', false === $res['ok'] && 'Dosed since the reading — test again before adding more.' === $res['message'] && $n === count( $a->logs ), json_encode( $res ) );
 // A dose logged on the phone after the desk page was drawn.
