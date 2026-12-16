@@ -441,6 +441,9 @@ class Unpack {
 	 * back: nobody can tell whose fish died or went, so another bag's fish
 	 * must never fill the gap (arrival_undo_short() counts every live fish
 	 * of the group). A row that sorts before the arrival does not count.
+	 * Nor (fix round 8) the dead-on-arrival row ANOTHER arrival of the group
+	 * wrote with itself (own_dead_arrival()) while that arrival stands:
+	 * those fish came out of that arrival's own number.
 	 *
 	 * @param array[] $events     The group's events.
 	 * @param int     $arrival_id The arrival to undo.
