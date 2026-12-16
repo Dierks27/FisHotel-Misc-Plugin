@@ -68,6 +68,7 @@ php  includes/sections/clean-room/tests/unpack-review2-test.php # 0.46.36: Unpac
 php  includes/sections/clean-room/tests/unpack-readback-test.php # 0.46.37: Unpack — what the phone reads back is stored: a bag after an Undo is a first bag, every state, the read-back check, the desk twin
 php  includes/sections/clean-room/tests/unpack-bag-order-test.php # 0.46.37: Unpack — a bag never goes in under a count, a loss or an Undo already on its group; every day read stays; "did not come" after an Undo
 php  includes/sections/clean-room/tests/unpack-split-undo-test.php # 0.46.37: History's Undo of a split row takes back the whole split; a bag's Undo sees a count of the part it split off; the Undo of a bag that moved an emptied group puts it back
+php  includes/sections/clean-room/tests/undo-whole-test.php     # 0.46.37: an Undo of several rows is whole or not at all — the refusal table (every kind of Undo × every later thing)
 php  includes/sections/clean-room/tests/unpack-bag-note-test.php # 0.46.37: Unpack::parse_bag_note() without a pattern over the middle dot, the same answers as before
 php  includes/sections/clean-room/tests/stats-test.php
 php  includes/sections/clean-room/tests/stats-prices-test.php
@@ -736,6 +737,23 @@ system temp directory (`FH_TEST_TMP` overrides).
   group again. Data from before (the group empty in the bag's tank):
   History refuses the count's Undo, naming both tanks.
   `Replay::arrival_undo_tank()` itself.
+- **undo-whole-test.php** (0.46.37) — an Undo of several rows is whole
+  or not at all. The refusal table: the phone's Undo of a bag and of a
+  bag split over two tanks; the tank screen's Undo of a move, a split and
+  a count; History's Undo of a desk check-in's RECEIVED row, of a bag's,
+  of a split bag's, of each of a split's three rows, of a count and of a
+  loss — each crossed with what can stand between the act and its Undo:
+  nothing, a dead fish in the bag, a loss, a sale, a shipment, a whole
+  move, a hand split, a count on the same group, a count on the split-off
+  group, a further bag. Each cell is refused with the events exactly as
+  before, or done whole: every row undone, no group below 0 inside, each
+  group's fish moved by what the Undo takes back, each group that holds
+  fish in its tank. Named cells must refuse (a split bag with a dead,
+  lost, sold or shipped fish or a later hand split; a loss under a later
+  count; a move after the group moved on). The three shapes of the review
+  with their way out: undo the DOA row, the loss or the hand split first,
+  then the whole bag goes. It prints one line per cell (R refused, D done)
+  to compare with an older copy.
 - **unpack-bag-note-test.php** (0.46.37) — `Unpack::parse_bag_note()`
   reads a note with plain string functions; the old body with its three
   patterns is kept in the test as the reference, and both give the same

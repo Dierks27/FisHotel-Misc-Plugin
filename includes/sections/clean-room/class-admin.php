@@ -2539,13 +2539,20 @@ class Admin {
 	 */
 	public static function undo_refusal( array $stay, array $event ) {
 		if ( 'arrival' === (string) ( $event['type'] ?? '' ) && Unpack::arrival_undo_blocked( (array) ( $stay['events'] ?? array() ), (int) ( $event['id'] ?? 0 ) ) ) {
-			return __( 'Some of these fish were split on into other tanks. Undo those moves first, then the arrival.', 'fishotel-misc-plugin' );
+			return Unpack::split_on_text();
 		}
 		if ( 'arrival' === (string) ( $event['type'] ?? '' ) && Unpack::arrival_undo_short( (array) ( $stay['events'] ?? array() ), (int) ( $event['id'] ?? 0 ), (int) ( $stay['qty_live'] ?? 0 ) ) ) {
 			return Unpack::undo_short_text();
 		}
 		if ( 'arrival' === (string) ( $event['type'] ?? '' ) && Unpack::arrival_undo_counted( (array) ( $stay['events'] ?? array() ), (int) ( $event['id'] ?? 0 ) ) ) {
 			return Unpack::undo_counted_text();
+		}
+		if ( in_array( (string) ( $event['type'] ?? '' ), array( 'loss', 'sold' ), true ) && 0 !== strpos( (string) ( $event['note'] ?? '' ), Replay::NOTE_UNDO ) && Unpack::counted_since( (array) ( $stay['events'] ?? array() ), (int) ( $event['id'] ?? 0 ) ) ) {
+			return Unpack::loss_counted_text();
+		}
+		$later = 'move' === (string) ( $event['type'] ?? '' ) && 0 !== strpos( (string) ( $event['note'] ?? '' ), Replay::NOTE_UNDO ) ? Unpack::moved_on_since( (array) ( $stay['events'] ?? array() ), (int) ( $event['id'] ?? 0 ) ) : null;
+		if ( $later ) {
+			return Unpack::moved_on_text( (int) ( $later['to_tank_number'] ?? 0 ) );
 		}
 		if ( 'count' === (string) ( $event['type'] ?? '' ) && 0 !== strpos( (string) ( $event['note'] ?? '' ), Replay::NOTE_UNDO ) && Replay::count_replaced( (array) ( $stay['events'] ?? array() ), (int) ( $event['id'] ?? 0 ) ) ) {
 			return Unpack::count_replaced_text();

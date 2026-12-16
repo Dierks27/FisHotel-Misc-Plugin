@@ -2574,88 +2574,20 @@ class Front_Desk {
 			return array( 'error' => $refused );
 		}
 
-		// A bag's arrival is not taken back while fewer of its fish are in its group than it brought,
-		// counting what the ids before it give back (its own splits and DOA loss): checked before
-		// anything is written, so a bag is never taken back in part (Unpack::arrival_undo_short()).
-		$back   = array(); // stay id => fish the earlier ids give back.
-		$bagged = array(); // stay id => fish its bag arrivals in these ids brought.
-		$live   = array(); // stay id => fish in it now.
-		foreach ( $ids as $id ) {
-			$event = $store->event( $id );
-			if ( ! $event || ( $own && (int) $event['actor_id'] !== (int) $ctx['base']['actor_id'] ) ) {
-				continue;
-			}
-			$sid  = (int) $event['stay_id'];
-			$stay = $store->stay( $sid, $ctx['today'], $ctx['settings'] );
-			if ( ! $stay || Replay::is_undone( (array) ( $stay['events'] ?? array() ), (int) $id ) ) {
-				continue;
-			}
-			if ( 'arrival' === (string) $event['type'] && ! Unpack::arrival_undo_blocked( (array) ( $stay['events'] ?? array() ), (int) $id ) && Unpack::arrival_undo_short( (array) ( $stay['events'] ?? array() ), (int) $id, (int) $stay['qty_live'] + (int) ( $back[ $sid ] ?? 0 ) ) ) {
-				return array( 'error' => Unpack::undo_short_text() );
-			}
-			// A count made after the bag sets the group's fish: the bag is not taken back from under it —
-			// also when the bag's own splits are in this Undo (until 0.46.37 they let it through).
-			if ( 'arrival' === (string) $event['type'] && Unpack::arrival_undo_counted( (array) ( $stay['events'] ?? array() ), (int) $id ) ) {
-				return array( 'error' => Unpack::undo_counted_text() );
-			}
-			// A count is undone by its change (0.46.37): not from under a later count that set the number again.
-			if ( 'count' === (string) $event['type'] && 0 !== strpos( (string) ( $event['note'] ?? '' ), Replay::NOTE_UNDO ) && Replay::count_replaced( (array) ( $stay['events'] ?? array() ), (int) $id ) ) {
-				return array( 'error' => Unpack::count_replaced_text() );
-			}
-			if ( 'count' === (string) $event['type'] && 0 !== strpos( (string) ( $event['note'] ?? '' ), Replay::NOTE_UNDO ) && Replay::count_undo_short( $stay, (array) ( $stay['events'] ?? array() ), (int) $id, $ctx['today'] ) ) {
-				return array( 'error' => Unpack::count_short_text() );
-			}
-			if ( 'loss' === (string) $event['type'] || ( 'move' === (string) $event['type'] && 0 === strpos( (string) ( $event['note'] ?? '' ), 'split to #' ) ) ) {
-				$back[ $sid ] = (int) ( $back[ $sid ] ?? 0 ) + (int) $event['qty'];
-			}
-			if ( 'arrival' === (string) $event['type'] && Unpack::is_bag_note( (string) ( $event['note'] ?? '' ) ) ) {
-				$bagged[ $sid ] = (int) ( $bagged[ $sid ] ?? 0 ) + (int) $event['qty'];
-				$live[ $sid ]   = (int) $stay['qty_live'];
-			}
-		}
-		// A bag taken back from a group that still holds another bag's fish leaves the group's QT start
-		// as it is: those fish started QT on it too (the order's Start QT late is never lost with a bag).
-		$keep_qt = array();
-		foreach ( $bagged as $sid => $qty ) {
-			if ( (int) $live[ $sid ] + (int) ( $back[ $sid ] ?? 0 ) - (int) $qty > 0 ) {
-				$keep_qt[ $sid ] = true;
-			}
+		// Whole or not at all: which rows would be written, and whether each of them can be, is worked out
+		// before anything is written (undo_plan()). A refusal writes nothing.
+		$plan = self::undo_plan( $ctx, $ids, $own );
+		if ( '' !== $plan['error'] ) {
+			return array( 'error' => $plan['error'] );
 		}
 
 		$written_ids = array();
 		$stock_words = array();
-		$already     = 0;
-		$split       = 0;
 		$tank_number = 0;
-		foreach ( $ids as $id ) {
+		foreach ( $plan['write'] as $id ) {
 			$event = $store->event( $id );
-			if ( ! $event ) {
-				continue;
-			}
-			if ( $own && (int) $event['actor_id'] !== (int) $ctx['base']['actor_id'] ) {
-				continue;
-			}
-			$age = time() - (int) strtotime( $event['created_at'] . ' UTC' );
-			if ( $own && $age > self::UNDO_WINDOW ) {
-				continue;
-			}
-			$stay = $store->stay( (int) $event['stay_id'], $ctx['today'], $ctx['settings'] );
+			$stay  = $event ? $store->stay( (int) $event['stay_id'], $ctx['today'], $ctx['settings'] ) : null;
 			if ( ! $stay ) {
-				continue;
-			}
-			if ( Replay::is_undone( (array) ( $stay['events'] ?? array() ), $id ) ) {
-				$already++;
-				continue;
-			}
-			if ( 'note' === (string) $event['type'] && isset( $keep_qt[ (int) $event['stay_id'] ] ) && 0 === strpos( (string) ( $event['note'] ?? '' ), Replay::NOTE_QT_START ) ) {
-				continue;
-			}
-			// An arrival whose group was split on into other tanks is not taken back on its own:
-			// the fish that moved on would be left standing as stays of a line that never arrived.
-			// The splits are undone first (each has its own Undo), then the arrival. A group with two
-			// arrivals (two bags of one line, 0.46.36) may give one back while the other's split stands.
-			if ( 'arrival' === (string) $event['type'] && Unpack::arrival_undo_blocked( (array) ( $stay['events'] ?? array() ), (int) $event['id'] ) ) {
-				$split++;
 				continue;
 			}
 			$written = $store->undo_event( $stay, $event, $ctx['base'], $ctx['today'], $ctx['settings'] );
@@ -2671,14 +2603,11 @@ class Front_Desk {
 			}
 		}
 
-		if ( ! $written_ids && $already > 0 ) {
+		if ( ! $written_ids && $plan['already'] > 0 ) {
 			return array(
 				'message'   => __( 'Already undone', 'fishotel-misc-plugin' ),
 				'event_ids' => array(),
 			);
-		}
-		if ( ! $written_ids && $split > 0 ) {
-			return array( 'error' => __( 'Some of these fish were split on into other tanks. Undo those moves first, then the arrival.', 'fishotel-misc-plugin' ) );
 		}
 		if ( ! $written_ids ) {
 			return array( 'error' => __( 'That can no longer be undone.', 'fishotel-misc-plugin' ) );
@@ -2692,6 +2621,200 @@ class Front_Desk {
 			$out['tank'] = $tank_number;
 		}
 		return $out;
+	}
+
+	/**
+	 * Which rows an Undo writes, worked out before anything is written
+	 * (store-bound, nothing written; 0.46.37). An Undo of several rows is
+	 * whole or not at all: every row that would be written is checked
+	 * here, and the first one that cannot be refuses the whole Undo with
+	 * words that say what to undo first. Left out without a refusal (as
+	 * before): a row already undone, a row that reverses nothing, and on
+	 * the phone a row of another person or past the undo window; and the
+	 * bag's QT start note while the group keeps fish of another bag.
+	 *
+	 * An arrival is held back only by what is NOT among these rows: a
+	 * split that stands after this Undo, fewer fish than it brought once
+	 * the rows before it gave theirs back (a split, a dead-on-arrival
+	 * row), or a count. Before, its own splits in the same Undo hid the
+	 * "fewer fish" check, and the write loop could leave an arrival
+	 * standing after its splits were written. A loss or a sale is not
+	 * taken back from under a later count, nor a move while the group was
+	 * moved on since.
+	 *
+	 * @param array $ctx store, settings, today, base.
+	 * @param int[] $ids Event ids, newest first.
+	 * @param bool  $own Only this user's events within the undo window.
+	 * @return array{error: string, write: int[], already: int}
+	 */
+	private static function undo_plan( array $ctx, array $ids, $own ) {
+		$store = $ctx['store'];
+		$out   = array(
+			'error'   => '',
+			'write'   => array(),
+			'already' => 0,
+		);
+		$rows  = array(); // id => event, in the order given.
+		$stays = array(); // stay id => the group as it stands now.
+		$gone  = 0;
+		foreach ( $ids as $id ) {
+			$event = $store->event( (int) $id );
+			if ( ! $event || ( $own && (int) $event['actor_id'] !== (int) $ctx['base']['actor_id'] ) ) {
+				continue;
+			}
+			if ( $own && time() - (int) strtotime( $event['created_at'] . ' UTC' ) > self::UNDO_WINDOW ) {
+				continue;
+			}
+			$sid = (int) $event['stay_id'];
+			if ( ! array_key_exists( $sid, $stays ) ) {
+				$stays[ $sid ] = $store->stay( $sid, $ctx['today'], $ctx['settings'] );
+			}
+			if ( ! $stays[ $sid ] ) {
+				continue;
+			}
+			if ( Replay::is_undone( (array) ( $stays[ $sid ]['events'] ?? array() ), (int) $id ) ) {
+				$out['already']++;
+				continue;
+			}
+			if ( ( ! empty( $event['from_setup_id'] ) || ! empty( $event['to_setup_id'] ) ) && Store::setup_gone( $event, (array) $store->slot_setups() ) ) {
+				$gone++;
+				continue; // Of a temporary tank's setup that was taken down: never undone (Store::undo_event()).
+			}
+			$rows[ (int) $id ] = $event;
+		}
+		if ( $gone > 0 && $rows ) {
+			$out['error'] = __( 'Part of this cannot be undone any more: a temporary tank it used was set up again or taken down since. Nothing was changed.', 'fishotel-misc-plugin' );
+			return $out;
+		}
+
+		$back    = array(); // stay id => fish the rows before give back (what is taken back counts as taken).
+		$bagged  = array(); // stay id => fish its bag arrivals in these rows brought.
+		$undoing = array_keys( $rows );
+		foreach ( $rows as $id => $event ) {
+			$sid    = (int) $event['stay_id'];
+			$stay   = $stays[ $sid ];
+			$events = (array) ( $stay['events'] ?? array() );
+			$type   = (string) $event['type'];
+			$redo   = 0 === strpos( (string) ( $event['note'] ?? '' ), Replay::NOTE_UNDO );
+			if ( 'arrival' === $type && ! $redo && (int) $event['qty'] > 0 ) {
+				$after = self::with_undone( $events, $undoing, (int) $id ); // The group once the other rows of this Undo are undone.
+				if ( Unpack::arrival_undo_blocked( $after, (int) $id ) ) {
+					$out['error'] = Unpack::split_on_text();
+					return $out;
+				}
+				if ( Unpack::arrival_undo_short( $events, (int) $id, (int) $stay['qty_live'] + (int) ( $back[ $sid ] ?? 0 ) ) ) {
+					$out['error'] = Unpack::undo_short_text();
+					return $out;
+				}
+				// A count made after the bag sets the group's fish: the bag is not taken back from under it —
+				// also when the bag's own splits are in this Undo (until 0.46.37 they let it through).
+				if ( Unpack::arrival_undo_counted( $after, (int) $id ) ) {
+					$out['error'] = Unpack::undo_counted_text();
+					return $out;
+				}
+				$back[ $sid ] = (int) ( $back[ $sid ] ?? 0 ) - (int) $event['qty'];
+				if ( Unpack::is_bag_note( (string) ( $event['note'] ?? '' ) ) ) {
+					$bagged[ $sid ] = (int) ( $bagged[ $sid ] ?? 0 ) + (int) $event['qty'];
+				}
+			}
+			if ( 'count' === $type && ! $redo ) {
+				$refused = self::count_undo_refusal( $store, $stay, $event, $ctx['today'] );
+				if ( '' !== $refused ) {
+					$out['error'] = $refused;
+					return $out;
+				}
+			}
+			if ( ! $redo && ( 'loss' === $type || 'sold' === $type || 0 < Unpack::split_sister( $event ) ) ) {
+				$back[ $sid ] = (int) ( $back[ $sid ] ?? 0 ) + max( 0, (int) $event['qty'] );
+			}
+		}
+
+		// A loss or sale is not taken back from under a count made after it, and a move not while the
+		// group was moved on since (once the arrivals above had their say: a bag's own words come first).
+		foreach ( $rows as $id => $event ) {
+			if ( 0 === strpos( (string) ( $event['note'] ?? '' ), Replay::NOTE_UNDO ) ) {
+				continue;
+			}
+			$events = self::with_undone( (array) ( $stays[ (int) $event['stay_id'] ]['events'] ?? array() ), $undoing, (int) $id );
+			if ( in_array( (string) $event['type'], array( 'loss', 'sold' ), true ) && Unpack::counted_since( $events, (int) $id ) ) {
+				$out['error'] = Unpack::loss_counted_text();
+				return $out;
+			}
+			$later = 'move' === (string) $event['type'] ? Unpack::moved_on_since( $events, (int) $id ) : null;
+			if ( $later ) {
+				$tank         = $store->tank( (int) ( $later['to_tank_id'] ?? 0 ) );
+				$out['error'] = Unpack::moved_on_text( (int) ( $tank['number'] ?? 0 ) );
+				return $out;
+			}
+		}
+
+		// A bag taken back from a group that still holds another bag's fish leaves the group's QT start
+		// as it is: those fish started QT on it too (the order's Start QT late is never lost with a bag).
+		foreach ( $rows as $id => $event ) {
+			$sid = (int) $event['stay_id'];
+			if ( 'note' === (string) $event['type'] && isset( $bagged[ $sid ] ) && (int) $stays[ $sid ]['qty_live'] + (int) ( $back[ $sid ] ?? 0 ) > 0 && 0 === strpos( (string) ( $event['note'] ?? '' ), Replay::NOTE_QT_START ) ) {
+				continue;
+			}
+			$out['write'][] = (int) $id;
+		}
+		return $out;
+	}
+
+	/**
+	 * Why the Undo of a full recount is refused, '' when it is not
+	 * (store-bound, nothing written; 0.46.37). The same rule for the tank
+	 * screen's own Undo and History's: a count a later count replaced, or
+	 * whose added fish are gone, is not undone. Every sentence names what
+	 * to do instead.
+	 *
+	 * @param object $store Store or stand-in.
+	 * @param array  $stay  The group (with its events).
+	 * @param array  $event The count.
+	 * @param string $today Site date.
+	 * @return string
+	 */
+	public static function count_undo_refusal( $store, array $stay, array $event, $today ) {
+		unset( $store );
+		$events = (array) ( $stay['events'] ?? array() );
+		if ( 'count' !== (string) ( $event['type'] ?? '' ) || 0 === strpos( (string) ( $event['note'] ?? '' ), Replay::NOTE_UNDO ) ) {
+			return '';
+		}
+		if ( Replay::count_replaced( $events, (int) $event['id'] ) ) {
+			return Unpack::count_replaced_text();
+		}
+		if ( Replay::count_undo_short( $stay, $events, (int) $event['id'], (string) $today ) ) {
+			return Unpack::count_short_text();
+		}
+		return '';
+	}
+
+	/**
+	 * A group's events as they would read once the given rows are undone
+	 * (pure): an "undo of #id" note added for each of them on this group,
+	 * except one. Only for the checks that ask what still stands.
+	 *
+	 * @param array[] $events The group's events.
+	 * @param int[]   $ids    Rows being undone (any group).
+	 * @param int     $except A row left as it is.
+	 * @return array[]
+	 */
+	public static function with_undone( array $events, array $ids, $except = 0 ) {
+		$mine = array();
+		foreach ( $events as $event ) {
+			$mine[ (int) ( $event['id'] ?? 0 ) ] = true;
+		}
+		foreach ( $ids as $id ) {
+			if ( (int) $id !== (int) $except && isset( $mine[ (int) $id ] ) ) {
+				$events[] = array(
+					'id'       => 0,
+					'type'     => 'note',
+					'qty'      => null,
+					'note'     => Replay::NOTE_UNDO . (int) $id,
+					'event_at' => '',
+				);
+			}
+		}
+		return $events;
 	}
 
 	/**

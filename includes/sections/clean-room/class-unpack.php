@@ -483,6 +483,107 @@ class Unpack {
 	}
 
 	/**
+	 * Whether a full recount that still stands sorts after an entry (pure,
+	 * 0.46.37): a count, not an undo and not undone, later in the order a
+	 * group's fish are worked out (event_at, then id). The count set the
+	 * number on its own: a loss or sale taken back from under it would
+	 * make a fish up, and an arrival short of fish because a count lowered
+	 * them is refused with the count's words, not with "died, were sold
+	 * or were moved".
+	 *
+	 * @param array[] $events   The group's events.
+	 * @param int     $event_id The entry.
+	 * @return bool
+	 */
+	public static function counted_since( array $events, $event_id ) {
+		$entry = null;
+		foreach ( $events as $event ) {
+			if ( (int) ( $event['id'] ?? 0 ) === (int) $event_id ) {
+				$entry = $event;
+			}
+		}
+		if ( ! $entry ) {
+			return false;
+		}
+		foreach ( $events as $event ) {
+			$id = (int) ( $event['id'] ?? 0 );
+			if ( 'count' !== (string) ( $event['type'] ?? '' ) || $id === (int) $event_id || ! Replay::sorts_after( $event, $entry ) || null === ( $event['qty'] ?? null ) || (int) $event['qty'] < 0 ) {
+				continue;
+			}
+			if ( 0 !== strpos( (string) ( $event['note'] ?? '' ), Replay::NOTE_UNDO ) && ! Replay::is_undone( $events, $id ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * The whole move that took a group on after another whole move and
+	 * still stands (pure, 0.46.37), or null: the first one's Undo would put
+	 * the group back in a tank it left twice ago, while it stands in the
+	 * later move's tank.
+	 *
+	 * @param array[] $events  The group's events.
+	 * @param int     $move_id The move.
+	 * @return array|null The later move.
+	 */
+	public static function moved_on_since( array $events, $move_id ) {
+		$move = null;
+		foreach ( $events as $event ) {
+			if ( (int) ( $event['id'] ?? 0 ) === (int) $move_id ) {
+				$move = $event;
+			}
+		}
+		if ( ! $move || ! Replay::is_whole_move( $move ) ) {
+			return null;
+		}
+		$later = null;
+		foreach ( Replay::sort_events( $events ) as $event ) {
+			$id = (int) ( $event['id'] ?? 0 );
+			if ( $id === (int) $move_id || ! Replay::is_whole_move( $event ) || ! Replay::sorts_after( $event, $move ) ) {
+				continue;
+			}
+			if ( 0 !== strpos( (string) ( $event['note'] ?? '' ), Replay::NOTE_UNDO ) && ! Replay::is_undone( $events, $id ) ) {
+				$later = $event;
+			}
+		}
+		return $later;
+	}
+
+	/**
+	 * The words that refuse the Undo of a loss or a sale while a count
+	 * made after it stands (counted_since()).
+	 *
+	 * @return string
+	 */
+	public static function loss_counted_text() {
+		return __( 'This group was counted after this entry. Undo the count first, then this one.', 'fishotel-misc-plugin' );
+	}
+
+	/**
+	 * The words that refuse the Undo of a move while the group was moved
+	 * on since (moved_on_since()).
+	 *
+	 * @param int $tank The tank the group stands in now.
+	 * @return string
+	 */
+	public static function moved_on_text( $tank ) {
+		/* translators: %d: tank number */
+		return sprintf( __( 'This group was moved on since, to Tank %d. Undo that move first, then this one.', 'fishotel-misc-plugin' ), (int) $tank );
+	}
+
+	/**
+	 * The words that refuse an arrival's Undo while fish of its group
+	 * were split on into other tanks and that split is not part of the
+	 * Undo (arrival_undo_blocked()).
+	 *
+	 * @return string
+	 */
+	public static function split_on_text() {
+		return __( 'Some of these fish were split on into other tanks. Undo those moves first, then the arrival.', 'fishotel-misc-plugin' );
+	}
+
+	/**
 	 * The words of arrival_undo_counted().
 	 *
 	 * @return string
