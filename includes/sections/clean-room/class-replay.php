@@ -772,6 +772,10 @@ class Replay {
 						if ( ! empty( $event['to_tank_id'] ) ) {
 							$tank_id = (int) $event['to_tank_id'];
 						}
+					} elseif ( $n < 0 && ! empty( $event['to_tank_id'] ) && 0 === strpos( (string) ( $event['note'] ?? '' ), self::NOTE_UNDO ) ) {
+						// The Undo of the arrival that took an emptied group into another tank puts the
+						// group back where it was (0.46.37; an undo written before carries no tank).
+						$tank_id = (int) $event['to_tank_id'];
 					}
 					break;
 
@@ -1056,7 +1060,7 @@ class Replay {
 					'type'         => $type,
 					'qty'          => -$n,
 					'from_tank_id' => null,
-					'to_tank_id'   => null,
+					'to_tank_id'   => 'arrival' === $type ? self::arrival_undo_tank( $event, $state_before, $state_now ) : null,
 					'note'         => $note,
 				);
 
@@ -1174,6 +1178,78 @@ class Replay {
 			return $before;
 		}
 		return max( 0, (int) $state_now['qty_live'] - ( (int) $counted - $before ) );
+	}
+
+	/**
+	 * The tank an arrival's Undo puts its group back in (pure, 0.46.37),
+	 * or null (the group stays where it is, as before). Only for the
+	 * arrival that opened an emptied group in another tank (a bag of the
+	 * line after a count of 0, the desk's check-in that takes an emptied
+	 * group again): the group was empty just before it, stands in the
+	 * arrival's tank now, and is empty again after the Undo. The Undo then
+	 * takes back everything that arrival did, the tank too; a count's Undo
+	 * after it brings the fish back in the tank they were counted in.
+	 *
+	 * @param array $event        The arrival.
+	 * @param array $state_before The state just before it.
+	 * @param array $state_now    The state now (empty: not known, null).
+	 * @return int|null
+	 */
+	public static function arrival_undo_tank( array $event, array $state_before, array $state_now ) {
+		$to   = (int) ( $event['to_tank_id'] ?? 0 );
+		$was  = (int) ( $state_before['tank_id'] ?? 0 );
+		$qty  = (int) ( $event['qty'] ?? 0 );
+		if ( $to <= 0 || $was <= 0 || $was === $to || $qty <= 0 || ! isset( $state_now['qty_live'], $state_now['tank_id'] ) ) {
+			return null;
+		}
+		if ( (int) ( $state_before['qty_live'] ?? 0 ) > 0 || (int) $state_now['tank_id'] !== $to || (int) $state_now['qty_live'] - $qty > 0 ) {
+			return null;
+		}
+		return $was;
+	}
+
+	/**
+	 * The tank a count was made in and the tank its group stands in now,
+	 * when they differ and the group is empty now with no move since (pure,
+	 * 0.46.37) — else null. An empty group changes tank only by an arrival
+	 * and its Undo; until 0.46.37 that Undo left the group in the
+	 * arrival's tank (and a temporary tank no longer set up still keeps
+	 * it there): the count's Undo would bring its fish back in a tank they
+	 * were never in.
+	 *
+	 * @param array   $stay     The group.
+	 * @param array[] $events   Its events.
+	 * @param int     $count_id The count.
+	 * @return int[]|null array( tank counted in, tank now ).
+	 */
+	public static function count_tank_moved( array $stay, array $events, $count_id ) {
+		$upto  = array();
+		$count = null;
+		$after = array();
+		foreach ( self::sort_events( $events ) as $event ) {
+			if ( null === $count ) {
+				$upto[] = $event;
+				if ( (int) ( $event['id'] ?? 0 ) === (int) $count_id ) {
+					$count = $event;
+				}
+				continue;
+			}
+			$after[] = $event;
+		}
+		if ( ! $count || 'count' !== (string) ( $count['type'] ?? '' ) || null === ( $count['qty'] ?? null ) || (int) $count['qty'] < 0 ) {
+			return null;
+		}
+		foreach ( $after as $event ) {
+			if ( 'move' === (string) ( $event['type'] ?? '' ) && 0 !== strpos( (string) ( $event['note'] ?? '' ), self::NOTE_UNDO ) && self::is_whole_move( $event ) && ! self::is_undone( $events, (int) ( $event['id'] ?? 0 ) ) ) {
+				return null; // The group was moved on since: its fish went with it.
+			}
+		}
+		$then = self::state( $stay, $upto, gmdate( 'Y-m-d' ) );
+		$now  = self::state( $stay, $events, gmdate( 'Y-m-d' ) );
+		if ( (int) $now['qty_live'] > 0 || empty( $then['tank_id'] ) || empty( $now['tank_id'] ) || (int) $then['tank_id'] === (int) $now['tank_id'] ) {
+			return null;
+		}
+		return array( (int) $then['tank_id'], (int) $now['tank_id'] );
 	}
 
 	/**

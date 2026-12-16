@@ -1,7 +1,7 @@
 <?php
 /**
- * The Undo of a split, and the Undo of a bag whose split-off part was
- * counted (0.46.37, fix round 5).
+ * The Undo of a split, and the Undo of a bag that a split or a count
+ * touched (0.46.37, fix round 5).
  *
  * A split is three History rows: on the first group "N split off A → B",
  * on the split-off group its arrival, then its move. The tank screen's
@@ -11,7 +11,8 @@
  * code as the tank screen's Undo, or refuses and writes nothing.
  *
  * A bag split over two tanks: a count of the split-off part was not
- * seen by the bag's Undo.
+ * seen by the bag's Undo. And the Undo of a bag that took an emptied
+ * group into another tank left the group in that tank.
  *
  * Run from the plugin root:  php includes/sections/clean-room/tests/unpack-split-undo-test.php
  */
@@ -288,5 +289,71 @@ $c2 = su_count( $s, 521, $g, 2 );
 $n  = su_rows( $s );
 $u  = su_undo( $s, $b['event_ids'] );
 check( 'the count on the bag\'s own tank (521) still refuses as before', false !== strpos( (string) ( $u['error'] ?? '' ), 'counted' ) && $n === su_rows( $s ), json_encode( $u ) );
+
+echo "7. A count of 0, a bag into another tank, its Undo: the group goes back to its tank (FUZZ-4 seed 2043, READY SHOULD)\n";
+list( $s, $o ) = su_store( array( array( 'Yellow Test Tang', 4, null ) ), $today );
+su_bag( $s, $o, 1, array( 512 => 1 ) );
+$g    = (int) su_line( $s, $o, 1 )['stay_id'];
+$line = (int) su_line( $s, $o, 1 )['id'];
+su_count( $s, 512, $g, 0 );
+$cid = 0;
+foreach ( $s->events( $g ) as $event ) {
+	$cid = 'count' === $event['type'] ? (int) $event['id'] : $cid;
+}
+$b = su_bag( $s, $o, 1, array( 513 => 1 ) );
+check( 'set-up: counted 0, then a bag of 1 into Tank 513 opens the group there', empty( $b['error'] ) && array( 513 => 1 ) === su_tanks( $s, $line ), json_encode( array( $b, su_tanks( $s, $line ) ) ) );
+$u = su_undo( $s, $b['event_ids'] );
+check( '…the phone\'s Undo of that bag: the empty group stands in Tank 512 again', empty( $u['error'] ) && 512 === (int) $s->stay( $g )['tank_number'] && 0 === (int) $s->stay( $g )['qty_live'], json_encode( array( $u, $s->stay( $g )['tank_number'] ) ) );
+$r = su_history( $s, $cid );
+check( '…History\'s Undo of the count 0: the fish is back in Tank 512, where it was counted', empty( $r['error'] ) && array( 512 => 1 ) === su_tanks( $s, $line ), json_encode( array( $r, su_tanks( $s, $line ) ) ) );
+
+echo "8. The same through History's Undo of the bag, and the desk's check-in that takes an emptied group again\n";
+list( $s, $o ) = su_store( array( array( 'Yellow Test Tang', 4, null ) ), $today );
+su_bag( $s, $o, 1, array( 512 => 1 ) );
+$g = (int) su_line( $s, $o, 1 )['stay_id'];
+su_count( $s, 512, $g, 0 );
+su_bag( $s, $o, 1, array( 513 => 1 ) );
+$last = 0;
+foreach ( $s->events( $g ) as $event ) {
+	$last = 'arrival' === $event['type'] ? (int) $event['id'] : $last;
+}
+$r = su_history( $s, $last );
+check( 'History\'s Undo of the later bag: the empty group back in Tank 512', empty( $r['error'] ) && 512 === (int) $s->stay( $g )['tank_number'], json_encode( array( $r, $s->stay( $g )['tank_number'] ) ) );
+
+list( $s, $o ) = su_store( array( array( 'Test Goby', 2, 2 ) ), $today );
+Orders::check_in( $s, $s->order( $o ), $today, $settings, $actor, 6, array( 'parts' => array( (int) su_line( $s, $o, 1 )['id'] => array( array( 'qty' => 2, 'tank_id' => (int) $s->tank_by_number( 511 )['id'] ) ) ) ) );
+$g = (int) su_line( $s, $o, 1 )['stay_id'];
+su_history( $s, (int) $s->events( $g )[0]['id'] );
+Orders::check_in( $s, $s->order( $o ), $today, $settings, $actor, 6, array( 'parts' => array( (int) su_line( $s, $o, 1 )['id'] => array( array( 'qty' => 2, 'tank_id' => (int) $s->tank_by_number( 621 )['id'] ) ) ) ) );
+check( 'the desk: checked in, undone, checked in again into Tank 621: the same group, in 621', $g === (int) su_line( $s, $o, 1 )['stay_id'] && 621 === (int) $s->stay( $g )['tank_number'] && 2 === (int) $s->stay( $g )['qty_live'] );
+$last = 0;
+foreach ( $s->events( $g ) as $event ) {
+	$last = 'arrival' === $event['type'] && (int) $event['qty'] > 0 ? (int) $event['id'] : $last;
+}
+$r = su_history( $s, $last );
+check( '…History\'s Undo of the second check-in: the empty group back in Tank 511', empty( $r['error'] ) && 511 === (int) $s->stay( $g )['tank_number'] && 0 === (int) $s->stay( $g )['qty_live'], json_encode( array( $r, $s->stay( $g )['tank_number'] ) ) );
+
+echo "9. Data from before: the group stands empty in the bag's tank — History refuses the count's Undo\n";
+list( $s, $o ) = su_store( array( array( 'Yellow Test Tang', 4, null ) ), $today );
+su_bag( $s, $o, 1, array( 512 => 1 ) );
+$g    = (int) su_line( $s, $o, 1 )['stay_id'];
+$line = (int) su_line( $s, $o, 1 )['id'];
+su_count( $s, 512, $g, 0 );
+$cid = 0;
+foreach ( $s->events( $g ) as $event ) {
+	$cid = 'count' === $event['type'] ? (int) $event['id'] : $cid;
+}
+su_bag( $s, $o, 1, array( 621 => 1 ) );
+$last = 0;
+foreach ( $s->events( $g ) as $event ) {
+	$last = 'arrival' === $event['type'] ? (int) $event['id'] : $last;
+}
+$s->record_event( $g, array( 'type' => 'arrival', 'qty' => -1, 'note' => Replay::NOTE_UNDO . $last, 'actor_id' => 5, 'source' => 'order' ), $today, $settings ); // The undo as written before: no tank.
+check( 'set-up: the empty group stands in Tank 621', 621 === (int) $s->stay( $g )['tank_number'] && 0 === (int) $s->stay( $g )['qty_live'] );
+$n = su_rows( $s );
+$r = su_history( $s, $cid );
+check( 'History\'s Undo of the count 0: refused, both tanks named, nothing written', false !== strpos( (string) $r['error'], 'Tank 512' ) && false !== strpos( (string) $r['error'], 'Tank 621' ) && $n === su_rows( $s ) && array() === su_tanks( $s, $line ), json_encode( $r ) );
+check( 'the History row of an Undo that put the group back reads "the group back in Tank 512"', '1 received · the group back in Tank 512 (undo)' === Admin::event_text( array( 'type' => 'arrival', 'qty' => -1, 'to_tank_number' => 512, 'note' => Replay::NOTE_UNDO . '7' ) ), Admin::event_text( array( 'type' => 'arrival', 'qty' => -1, 'to_tank_number' => 512, 'note' => Replay::NOTE_UNDO . '7' ) ) );
+check( 'Replay::arrival_undo_tank(): only the arrival that opened an emptied group elsewhere, and only when the group ends empty', 11 === Replay::arrival_undo_tank( array( 'qty' => 1, 'to_tank_id' => 12 ), array( 'tank_id' => 11, 'qty_live' => 0 ), array( 'tank_id' => 12, 'qty_live' => 1 ) ) && null === Replay::arrival_undo_tank( array( 'qty' => 1, 'to_tank_id' => 12 ), array( 'tank_id' => 11, 'qty_live' => 2 ), array( 'tank_id' => 12, 'qty_live' => 3 ) ) && null === Replay::arrival_undo_tank( array( 'qty' => 1, 'to_tank_id' => 12 ), array( 'tank_id' => 11, 'qty_live' => 0 ), array( 'tank_id' => 12, 'qty_live' => 2 ) ) && null === Replay::arrival_undo_tank( array( 'qty' => 1, 'to_tank_id' => 12 ), array( 'tank_id' => 11, 'qty_live' => 0 ), array( 'tank_id' => 13, 'qty_live' => 1 ) ) && null === Replay::arrival_undo_tank( array( 'qty' => 1, 'to_tank_id' => 12 ), array( 'tank_id' => 11, 'qty_live' => 0 ), array() ) );
 
 fh_finish();

@@ -2267,6 +2267,9 @@ class Admin {
 			}
 		}
 		$refused = self::undo_refusal( $stay, $event );
+		if ( '' === $refused && 'count' === (string) ( $event['type'] ?? '' ) ) {
+			$refused = self::count_elsewhere_refusal( $store, $stay, $event );
+		}
 		if ( '' !== $refused ) {
 			$out['error'] = $refused;
 			return $out;
@@ -2489,6 +2492,38 @@ class Admin {
 			)
 		);
 		return $out;
+	}
+
+	/**
+	 * Why History refuses the Undo of a count because its group now stands,
+	 * empty, in another tank than the one it was counted in — '' when it
+	 * does not (0.46.37). An empty group only changes tank by an arrival
+	 * and that arrival's Undo; since 0.46.37 such an Undo puts the group
+	 * back, but data from before (and a group whose tank was a temporary
+	 * tank no longer set up) can stand elsewhere: its fish would come back
+	 * in the wrong tank.
+	 *
+	 * @param object $store Store or stand-in.
+	 * @param array  $stay  The group (with its events).
+	 * @param array  $event The count.
+	 * @return string
+	 */
+	public static function count_elsewhere_refusal( $store, array $stay, array $event ) {
+		if ( 0 === strpos( (string) ( $event['note'] ?? '' ), Replay::NOTE_UNDO ) ) {
+			return '';
+		}
+		$tanks = Replay::count_tank_moved( $stay, (array) ( $stay['events'] ?? array() ), (int) ( $event['id'] ?? 0 ) );
+		if ( ! $tanks ) {
+			return '';
+		}
+		$was = $store->tank( (int) $tanks[0] );
+		$now = $store->tank( (int) $tanks[1] );
+		return sprintf(
+			/* translators: 1: tank counted in, 2: tank the group stands in now */
+			__( 'This group was counted in Tank %1$d and now stands empty in Tank %2$d, so this Undo would put its fish in the wrong tank. Nothing was changed.', 'fishotel-misc-plugin' ),
+			(int) ( $was['number'] ?? 0 ),
+			(int) ( $now['number'] ?? 0 )
+		);
 	}
 
 	/**
@@ -3742,6 +3777,10 @@ class Admin {
 					return sprintf( '%d added as already here%s%s', (int) $qty, '' !== $to ? ' in ' . $to : '', Replay::is_arrived_unknown( $event ) ? ' (Received day unknown)' : '' );
 				}
 				// The same word as its tag ("Received"): never two words for one thing.
+				if ( null !== $qty && $qty < 0 && '' !== $to ) {
+					// The Undo of an arrival that took an emptied group into another tank (0.46.37).
+					return sprintf( '%d received · the group back in %s%s', abs( (int) $qty ), $to, $undo );
+				}
 				$bag = Unpack::parse_bag_note( $note ); // A bag unpacked on the phone (0.46.36).
 				$day = Replay::carried_day( $note ); // Put in on a later day than it was received (0.46.37).
 				return sprintf( '%d received%s%s%s%s%s', abs( (int) $qty ), '' !== $to ? ' into ' . $to : '', Replay::is_arrived_unknown( $event ) && (int) $qty > 0 ? ' (Received day unknown)' : '', $bag ? ' · unpacked on the phone' . ( null !== $bag['inches'] ? ' · measured ' . Unpack::inches_text( $bag['inches'] ) . ' in' : '' ) : '', '' !== $day && (int) $qty > 0 ? ' · Received ' . Dates::us( $day ) : '', $undo );
