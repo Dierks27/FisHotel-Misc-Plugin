@@ -790,6 +790,23 @@ system temp directory (`FH_TEST_TMP` overrides).
   one line per cell (R refused, D done) to compare with an older copy.
   The phone's refused Undo carries `keep_undo` (it keeps its button for
   the second press); one that can never go through does not.
+  Fix round 8, another bag's own dead fish: for the phone's Undo of a bag
+  and of a split bag, and History's Undo of a bag's, a split bag's and a
+  desk check-in's RECEIVED row — (a) bag 2 with a dead fish: the Undo of
+  bag 1 goes through, bag 2's 2 live fish stay in Tank 512, the line 3
+  received, 1 dead; (b) bag 2 all dead: 0 left, the line 2 and 2;
+  (c) both bags with a dead fish: the phone's own Undo goes through,
+  History's Undo of the RECEIVED row alone is refused (bag 1's own dead
+  row) and its way out leaves bag 2 whole; (d) a loss after them: refused;
+  (e) bag 2's arrival undone but its dead row left: refused (the "fewer
+  fish" words, and with a bag 3 after it the "took fish out" words);
+  (f) a "dead on arrival" loss made by hand on the tank screen right after
+  bag 2: refused. Then `Unpack::own_dead_arrival()` itself: a bag's and a
+  check-in's dead row is paired with its arrival (notes and the bag's
+  split rows between), the tank screen's is not (source qr / manual);
+  another person, time, event_at, reason or a row between: not paired;
+  a bag dated before another bag whose dead row sorts after it is not
+  blocked while that bag stands.
 - **unpack-bag-note-test.php** (0.46.37) — `Unpack::parse_bag_note()`
   reads a note with plain string functions; the old body with its three
   patterns is kept in the test as the reference, and both give the same

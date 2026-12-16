@@ -991,10 +991,18 @@ when any of them cannot be:
   does not change that: nobody can tell whose fish died, so another bag's
   fish never fill the gap (before, the Undo went through and the later
   bag's fish were gone from the books). A row that sorts before the
-  arrival, or was undone, does not count. History's Undo of a plain
-  RECEIVED row (a bag or a desk check-in) has the same rule
-  (`Admin::undo_refusal()`). The way out: undo that row first, then the
-  arrival; put the loss in again afterwards if it was real. This also
+  arrival, or was undone, does not count. Nor does another bag's own
+  dead-on-arrival row while that bag stands (fix round 8): a bag or a
+  desk check-in writes its dead fish in the same request as its arrival
+  (`Unpack::own_dead_arrival()`: right after it, the same person and
+  source, the arrival's own time), and those fish came out of that bag's
+  number, so they never stop the Undo of an earlier or later bag. The
+  bag's own dead row (unless it is in the same Undo), a dead row whose
+  own bag was undone, a "dead on arrival" loss made by hand on the tank
+  screen, a loss of any other reason, a sale or a shipment do. History's
+  Undo of a plain RECEIVED row (a bag or a desk check-in) has the same
+  rule (`Admin::undo_refusal()`). The way out: undo that row first, then
+  the arrival; put the loss in again afterwards if it was real. This also
   refuses two bags, a loss, then the Undo of the second bag, whose
   numbers would have come out right;
 - a loss or a sale with a count after it: "This group was counted after
