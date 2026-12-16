@@ -234,6 +234,31 @@ class Admin {
 	}
 
 	/**
+	 * The owner's line on how many rounds were saved lately, and from how
+	 * many internet connections (one connection for everyone means the
+	 * site cannot tell visitors apart).
+	 *
+	 * @param array $c Store::recent_rounds().
+	 * @return string
+	 */
+	public static function rounds_words( array $c ) {
+		$hour = (int) ( $c['hour'] ?? 0 );
+		$day  = (int) ( $c['day'] ?? 0 );
+		if ( ! $hour ) {
+			$out = __( 'Rounds saved in the last hour: 0.', 'fishotel-misc-plugin' );
+		} else {
+			$from = (int) ( $c['hour_from'] ?? 0 );
+			/* translators: 1: rounds, 2: internet connections */
+			$out = sprintf( _n( 'Rounds saved in the last hour: %1$d, from %2$d internet connection.', 'Rounds saved in the last hour: %1$d, from %2$d internet connections.', $from, 'fishotel-misc-plugin' ), $hour, $from );
+		}
+		if ( $day ) {
+			/* translators: 1: rounds, 2: internet connections */
+			$out .= ' ' . sprintf( __( 'In the last 24 hours: %1$d, from %2$d.', 'fishotel-misc-plugin' ), $day, (int) ( $c['day_from'] ?? 0 ) );
+		}
+		return $out;
+	}
+
+	/**
 	 * A game's card.
 	 *
 	 * @param string $slug Slug.
@@ -255,6 +280,7 @@ class Admin {
 		echo '<p>' . esc_html__( 'Status:', 'fishotel-misc-plugin' ) . ' ' . ( $open ? '<strong class="fhe-on">' . esc_html__( 'Accepting scores', 'fishotel-misc-plugin' ) . '</strong>' : '<strong class="fhe-off">' . esc_html__( 'Closed', 'fishotel-misc-plugin' ) . '</strong> ' . esc_html__( '(people can still play, but scores are not saved)', 'fishotel-misc-plugin' ) ) . ' ';
 		self::form( $slug, 'toggle', $open ? __( 'Close scores', 'fishotel-misc-plugin' ) : __( 'Reopen scores', 'fishotel-misc-plugin' ) );
 		echo '</p>';
+		echo '<p class="description fhe-rounds">' . esc_html( self::rounds_words( Store::recent_rounds( $slug, Core\Clock::now() ) ) ) . '</p>';
 
 		$rec = Store::record( $slug );
 		if ( ! $open && $rec ) {

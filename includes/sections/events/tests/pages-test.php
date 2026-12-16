@@ -1,7 +1,7 @@
 <?php
 /**
  * The two game pages, moved in from the old plugin: frenzy.html byte for
- * byte; wheel.html with one addition — the history of every draw under
+ * byte (but for the rounds limit's lines, 0.46.36.1); wheel.html with one addition — the history of every draw under
  * the current winner, written as text (never as HTML). Their placeholders
  * are filled as the old plugin filled them, each value escaped; the Spin
  * nonce only for the owner.
@@ -19,7 +19,9 @@ use FisHotel\Misc\Sections\Events\Pages;
 $fh_dir = FISHOTEL_MISC_PATH . 'includes/sections/events/games/';
 
 echo "1. The files\n";
-check( 'frenzy.html is the old plugin\'s file, unchanged (sha256)', '2d1d7cef9b24309a5262d3886e5de0609b6403ad49ff1b1ecbc9e1880303da21' === hash_file( 'sha256', $fh_dir . 'frenzy.html' ) );
+// 0.46.36.1 added the rounds limit's lines (fixtures/frenzy-before-rounds.php); without them it is the old file.
+require_once __DIR__ . '/fixtures/frenzy-before-rounds.php';
+check( 'frenzy.html is the old plugin\'s file, unchanged (sha256) but for the 0.46.36.1 rounds lines', '2d1d7cef9b24309a5262d3886e5de0609b6403ad49ff1b1ecbc9e1880303da21' === hash( 'sha256', (string) fh_frenzy_before_rounds( (string) file_get_contents( $fh_dir . 'frenzy.html' ) ) ) );
 $fh_wheel = (string) file_get_contents( $fh_dir . 'wheel.html' );
 check( 'wheel.html shows the history under the winner', false !== strpos( $fh_wheel, 'id="hist"' ) && false !== strpos( $fh_wheel, 'function renderHist()' ) );
 check( '… each line written as text', false !== strpos( $fh_wheel, 'li.textContent = t' ) && 0 === preg_match( '/innerHTML\s*=(?!\s*\'\';)/', $fh_wheel ) );
