@@ -498,4 +498,18 @@ check( 'a stored hole (3 in, 2 lost, the arrival undone): 0 shown, below 0 insid
 $again = Orders::check_in( $s, $s->order( $o ), $today, $settings, $actor, 6 );
 check( '…the desk does not take that group again (skipped, as on 0.46.36): no fish written into the hole', array() === Orders::emptied_lines( $s, $s->order( $o )['lines'], $today, $settings ) && 0 === count( $again['created'] ) && ! Admin_Workbook::can_check_in( $s->order( $o ), Orders::emptied_lines( $s, $s->order( $o )['lines'], $today, $settings ) ), json_encode( $again ) );
 
+echo "16. The phone's bag into a group left below 0 inside before 0.46.37: refused, nothing swallowed\n";
+list( $s, $o ) = bo_store( array( array( 'Yellow Test Tang', 4, 3, '1-2' ) ), $today );
+Orders::check_in( $s, $s->order( $o ), $today, $settings, $actor, 6, array( 'parts' => array( (int) bo_line( $s, $o, 1 )['id'] => array( array( 'qty' => 3, 'tank_id' => (int) $s->tank_by_number( 511 )['id'] ) ) ) ) );
+$g = (int) bo_line( $s, $o, 1 )['stay_id'];
+Front_Desk::perform( 'loss', bo_ctx( $s, 511 ), array( 'stay_id' => $g, 'qty' => 2, 'reason' => 'jumped' ) );
+$arr = bo_event_id( $s, $g, 'arrival' );
+$s->record_event( $g, array( 'type' => 'arrival', 'qty' => -3, 'note' => Replay::NOTE_UNDO . $arr, 'actor_id' => 8, 'source' => 'manual' ), $today, $settings );
+$n = count( $s->events( $g ) );
+$b = bo_bag( $s, $o, 1, array( 'qty' => 3, 'parts' => array( array( 'tank' => 512, 'qty' => 3 ) ) ) );
+check( 'a stored hole: the phone\'s bag of 3 is refused, nothing written', false !== strpos( (string) ( $b['error'] ?? '' ), 'Undo those on the group\'s History first' ) && $n === count( $s->events( $g ) ) && 0 === array_sum( bo_tanks( $s, (int) bo_line( $s, $o, 1 )['id'] ) ), json_encode( $b ) );
+$r = bo_history_undo( $s, $g, bo_event_id( $s, $g, 'loss' ) );
+$b = bo_bag( $s, $o, 1, array( 'qty' => 3, 'parts' => array( array( 'tank' => 512, 'qty' => 3 ) ) ) );
+check( '…the loss undone in History, then the bag: 3 in Tank 512', empty( $r['error'] ) && empty( $b['error'] ) && array( 512 => 3 ) === bo_tanks( $s, (int) bo_line( $s, $o, 1 )['id'] ), json_encode( array( $r, $b, bo_tanks( $s, (int) bo_line( $s, $o, 1 )['id'] ) ) ) );
+
 fh_finish();

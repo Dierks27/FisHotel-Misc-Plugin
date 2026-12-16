@@ -495,6 +495,13 @@ class Unpack_Bag {
 				/* translators: 1: line number, 2: tank number */
 				return array( 'error' => sprintf( __( 'Line %1$d\'s fish finished QT already (Tank %2$d). A bag that came later goes on a fish order of its own.', 'fishotel-misc-plugin' ), $no, (int) ( $group['tank_number'] ?? 0 ) ) );
 			}
+			// A group below 0 inside (its arrival taken back in History while its dead or lost fish
+			// stood — allowed until 0.46.37) would swallow this bag's fish: the phone would say 3 went
+			// in and the tank would hold fewer. Refused, nothing written.
+			if ( $group && ! empty( Replay::state( $group, $events, $today )['overdrawn'] ) ) {
+				/* translators: 1: line number, 2: group id */
+				return array( 'error' => sprintf( __( 'Line %1$d\'s group #%2$d still has dead or lost fish whose arrival was taken back. Undo those on the group\'s History first, then put this bag in.', 'fishotel-misc-plugin' ), $no, (int) $group['id'] ) );
+			}
 		}
 		// A line whose group an Undo emptied is waiting again: its next bag is a FIRST bag (0.46.37) —
 		// the bag's own size is stored, as the phone reads back (Orders::emptied_lines()).

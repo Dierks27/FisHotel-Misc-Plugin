@@ -898,7 +898,10 @@ group held fewer than 0 inside while the screens showed 0 — the next
 fish into it filled the hole (the phone or the desk said 3 went in, the
 tank held 1). A group left that way before 0.46.37 is not taken again by
 the desk's *Check in received fish* (`Orders::emptied_lines()` skips a
-group that is overdrawn inside; the line is skipped, as before). An
+group that is overdrawn inside; the line is skipped, as before), and the
+phone refuses a bag into it: "Line 1's group #12 still has dead or lost
+fish whose arrival was taken back. Undo those on the group's History
+first, then put this bag in." (`Unpack_Bag::put()`; nothing written). An
 arrival noted `bag:`, or one of a group with two or more arrivals, is not
 taken back while a count that comes after it stands — after it in the
 order the group's fish are worked out (`event_at`, then id; a later bag
