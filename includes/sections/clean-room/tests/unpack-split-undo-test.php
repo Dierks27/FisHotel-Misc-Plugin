@@ -506,4 +506,31 @@ check( 'a refusal is not (it is shown at once)', '' !== (string) $r['error'] && 
 $view = (string) file_get_contents( dirname( __DIR__ ) . '/views/events.php' );
 check( 'the History tab shows the kept words (views/tabs.php, included by views/events.php)', false !== strpos( $view, "views/tabs.php" ) && false !== strpos( (string) file_get_contents( dirname( __DIR__ ) . '/views/tabs.php' ), '$flash' ) );
 
+echo "13. A loss under a later count: the refusal names both ways out, and both work (fix round 7)\n";
+foreach ( array( 'History' => 'history', 'the tank screen' => 'phone' ) as $who => $how ) {
+	foreach ( array( 'undo the count', 'a new Full recount' ) as $way ) {
+		list( $s, $o ) = su_store( array( array( 'Yellow Test Tang', 6, null ) ), $today );
+		su_bag( $s, $o, 1, array( 512 => 4 ) );
+		$g    = (int) su_line( $s, $o, 1 )['stay_id'];
+		$line = (int) su_line( $s, $o, 1 )['id'];
+		$lr   = su_loss( $s, 512, $g, 1 );
+		$lost = 0;
+		foreach ( $s->events( $g ) as $event ) {
+			$lost = 'loss' === $event['type'] ? (int) $event['id'] : $lost;
+		}
+		su_count( $s, 512, $g, 3 );
+		$n = $s->events;
+		$r = 'history' === $how ? su_history( $s, $lost ) : Front_Desk::perform( 'undo', su_ctx( $s, 512 ), array( 'event_ids' => (array) $lr['event_ids'] ) );
+		check( '4 in, 1 lost, a Full recount of 3, ' . $who . '\'s Undo of the loss: refused, nothing written, the words name the count\'s Undo and a new Full recount', Unpack::loss_counted_text() === (string) ( $r['error'] ?? '' ) && $n === $s->events && false !== strpos( (string) $r['error'], 'Undo the count first' ) && false !== strpos( (string) $r['error'], 'Full recount' ), json_encode( $r ) );
+		if ( 'undo the count' === $way ) {
+			$w1 = su_history( $s, su_count_id( $s, $g ) );
+			$w2 = su_history( $s, $lost );
+			check( '…' . $way . ', then the loss: 4 in Tank 512', empty( $w1['error'] ) && empty( $w2['error'] ) && array( 512 => 4 ) === su_tanks( $s, $line ), json_encode( array( $w1, $w2, su_tanks( $s, $line ) ) ) );
+		} else {
+			$w = su_count( $s, 512, $g, 4 ); // The "lost" fish was hiding: count what is there.
+			check( '…' . $way . ' of 4 instead: 4 in Tank 512, nothing undone', empty( $w['error'] ) && array( 512 => 4 ) === su_tanks( $s, $line ) && ! Replay::is_undone( $s->events( $g ), $lost ), json_encode( array( $w, su_tanks( $s, $line ) ) ) );
+		}
+	}
+}
+
 fh_finish();
