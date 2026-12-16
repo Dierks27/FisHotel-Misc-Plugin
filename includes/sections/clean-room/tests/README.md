@@ -67,6 +67,8 @@ php  includes/sections/clean-room/tests/unpack-review-test.php # 0.46.36: Unpack
 php  includes/sections/clean-room/tests/unpack-review2-test.php # 0.46.36: Unpack — the second round: QT start kept through an Undo and on a refilled group, Undo after a loss, desk lines and "did not come", the card's words
 php  includes/sections/clean-room/tests/unpack-readback-test.php # 0.46.37: Unpack — what the phone reads back is stored: a bag after an Undo is a first bag, every state, the read-back check, the desk twin
 php  includes/sections/clean-room/tests/unpack-bag-order-test.php # 0.46.37: Unpack — a bag never goes in under a count, a loss or an Undo already on its group; every day read stays; "did not come" after an Undo
+php  includes/sections/clean-room/tests/unpack-split-undo-test.php # 0.46.37: History's Undo of a split row takes back the whole split; a bag's Undo sees a count of the part it split off; the Undo of a bag that moved an emptied group puts it back
+php  includes/sections/clean-room/tests/unpack-bag-note-test.php # 0.46.37: Unpack::parse_bag_note() without a pattern over the middle dot, the same answers as before
 php  includes/sections/clean-room/tests/stats-test.php
 php  includes/sections/clean-room/tests/stats-prices-test.php
 php  includes/sections/clean-room/tests/stats-sales-test.php
@@ -713,6 +715,38 @@ system temp directory (`FH_TEST_TMP` overrides).
   the loss is undone. An event on a group stamped later than now, then a
   later bag split into two tanks: the split sorts after it, no fish made
   up (`Store::split_stay()`).
+- **unpack-split-undo-test.php** (0.46.37) — the Undo of a split, and
+  of a bag a split or a count touched. History's Undo of each of a
+  split's three rows (the first group's "1 split off 512 → 513", the
+  split-off group's arrival, its move) takes back the whole split: 3 back
+  in Tank 512, all three rows undone, the message names both tanks, the
+  Undo of another row then writes nothing. Refused, writing nothing, with
+  the tank named, when the split-off group was counted, lost a fish, was
+  moved or split again since — and the tank screen's own Undo refuses the
+  same way; right after the Move it still takes the split back. A split
+  left half done by an older one-row Undo has the rest taken back. A split
+  a phone bag made: History says to undo the bag, and the bag's RECEIVED
+  row takes back the whole bag with its split. A split bag, then a count
+  of the split-off part: the bag's Undo is refused on the phone and in
+  History, naming Tank 513 (FUZZ seed 6175); a count of the bag's own
+  tank refuses as before. A count of 0, a bag into another tank, its
+  Undo: the empty group stands in its first tank again, and the count's
+  Undo brings the fish back there (seed 2043) — also through History's
+  Undo of the bag, and for the desk's check-in that takes an emptied
+  group again. Data from before (the group empty in the bag's tank):
+  History refuses the count's Undo, naming both tanks.
+  `Replay::arrival_undo_tank()` itself.
+- **unpack-bag-note-test.php** (0.46.37) — `Unpack::parse_bag_note()`
+  reads a note with plain string functions; the old body with its three
+  patterns is kept in the test as the reference, and both give the same
+  answer for 45,472 notes: every shape `bag_note()` and
+  `Replay::with_received()` write (with and without "did not come
+  before"), odd spacing, keys too short or long, a last line break,
+  other notes ("qt_start:", "checkin:", "undo of #…"), random notes and
+  random bytes. No letter or digit outside ASCII in it (a PCRE library may
+  read those by their Unicode class). The raw bytes of a note with every
+  part; the new body holds no middle dot and no pattern but the UTF-8
+  check.
 - **qt-start-limits-test.php** (0.46.36) — decision 2 in one place: the
   desk's and the phone's scripts name QT_START_MAX_LATE (and the desk
   QT_START_MAX_AHEAD) once, equal to `Replay`'s, with no other number

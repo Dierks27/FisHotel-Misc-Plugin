@@ -932,6 +932,53 @@ group now than this count added. Undo what came after the count first,
 then the count.", `Replay::count_undo_short()`). Both on the phone and
 in History.
 
+**History's Undo of a split takes back the whole split (0.46.37).** A
+split is three History rows: on the first group "1 split off 512 → 513",
+on the split-off group its arrival, then its move. The tank screen's
+Undo takes back all three; History's Undo took back only the row it was
+pressed on, so one fish stood in two tanks (the first row) or was gone
+(the split-off group's arrival). Now History's Undo of any of the three
+rows takes back the whole split through the tank screen's own Undo
+(`Admin::split_of()`, `Admin::split_undo()`, `Front_Desk::undo_ids()`):
+"Undone: the whole split. 1 × Yellow Tang back from Tank 513 to the
+group in Tank 512." A split that an earlier one-row Undo left half done
+has the rest taken back. The whole split is not taken back while the
+split-off group has changed since — a count, a loss, a sale or shipment,
+a move, a further split, more fish (`Unpack::split_off_change()`): one
+sentence says what to undo first ("The fish split off to Tank 513 were
+counted since. Undo that count first, then the split."), and nothing is
+written. The tank screen's Undo refuses the same way. A split a phone
+bag made (written with the bag, `Unpack::bag_splits()`) is the bag's:
+History says "This split came with a bag of fish (Tank 521 → Tank 513).
+Undo the bag instead …", and History's Undo of the bag's RECEIVED row
+takes back the whole bag with its splits (`Admin::bag_undo()`; a bag
+with a dead fish still has its DOA row undone first).
+
+**A bag's Undo sees a count of the part it split off (0.46.37).** A bag
+split over two tanks makes a split-off group. A Full recount there was
+not seen by "These fish were counted since they came in", so the bag's
+Undo went through and the fish showed in the bag's first tank. Now the
+bag's Undo, on the phone and in History, refuses while the split-off
+part was counted, naming that tank: "These fish were counted in Tank 513
+since they came in. Undo the count first, then the arrival." Nothing is
+written.
+
+**The Undo of a bag that took an emptied group into another tank puts
+the group back (0.46.37).** After a Full recount of 0, a later bag of the
+line into another tank opens the group there. Its Undo left the empty
+group in that tank, and History's Undo of the count then brought the
+fish back in the bag's tank, not the one they were counted in. Now the
+Undo of an arrival that opened an emptied group in another tank takes
+the tank back too (`Replay::arrival_undo_tank()`: the group was empty
+before it, stands in its tank now and is empty after the Undo; the undo
+row carries the tank, and the replay reads a tank only on an undo row,
+so no stored event reads differently). The desk's check-in that takes an
+emptied group again is undone the same way. History reads "1 received ·
+the group back in Tank 512 (undo)". Where the group still stands empty
+in another tank — made before this, or a temporary tank no longer set
+up — History refuses the count's Undo, naming both tanks
+(`Replay::count_tank_moved()`, `Admin::count_elsewhere_refusal()`).
+
 What a bag wrote outside its events stays after its Undo, on purpose: the
 line's group (the next bag reopens it), the line's measured size, the
 order's Received day and status, a line added as not ordered (it reads
@@ -3190,7 +3237,7 @@ count into the first tank on the received date, the DOA loss, then one
 `Store::split_stay()` per further part — the Front Desk's own Move of a
 smaller quantity, which creates the sister stay with its backdated
 arrival and its move. Nothing new is written, so the replay, Undo (each
-split is three events, undone like any move) and the Stats need nothing
+split is three events, undone together) and the Stats need nothing
 new; a second click still creates nothing. A part whose tank no longer
 takes arrivals, or that would take the last fish out of the first tank,
 is skipped and said — those fish stay where they are. Every tank a split
