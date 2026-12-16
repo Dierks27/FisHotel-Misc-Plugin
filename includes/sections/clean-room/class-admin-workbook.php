@@ -153,8 +153,12 @@ class Admin_Workbook {
 	 * Keep a notice for the user's next Clean Room page.
 	 *
 	 * @param string $message The notice.
+	 * @param bool   $ok      Whether it says something was done (green).
+	 * @param array  $link    url, text (optional).
+	 * @param string $at      Where on the page it belongs besides the top ('' = the top only): the To do
+	 *                        tab's reading row of a water, "b<building id>" / "t<tank number>" (0.46.38).
 	 */
-	public static function flash( $message, $ok = false, $link = null ) {
+	public static function flash( $message, $ok = false, $link = null, $at = '' ) {
 		// A notice of something done is kept with that word (shown green); any other stays a plain text (yellow).
 		// A link (url, text) rides along where the notice points somewhere (a loss that left an order short: Lost Fish).
 		$keep = $ok ? array( 'message' => (string) $message, 'ok' => true ) : (string) $message;
@@ -167,6 +171,13 @@ class Admin_Workbook {
 					'text' => (string) ( $link['text'] ?? '' ),
 				),
 			);
+		}
+		if ( '' !== (string) $at ) {
+			$keep       = is_array( $keep ) ? $keep : array(
+				'message' => (string) $message,
+				'ok'      => (bool) $ok,
+			);
+			$keep['at'] = (string) $at;
 		}
 		set_transient( self::FLASH_TRANSIENT . (int) get_current_user_id(), $keep, 2 * MINUTE_IN_SECONDS );
 	}
@@ -185,6 +196,23 @@ class Admin_Workbook {
 	 */
 	public static function flash_link() {
 		return self::$flash_link;
+	}
+
+	/**
+	 * Where on the page the notice last taken belongs besides the top ('').
+	 *
+	 * @var string
+	 */
+	private static $flash_at = '';
+
+	/**
+	 * Where on the page the notice last taken belongs besides the top: the
+	 * To do tab's reading row it answers ("b5", "t901"), else '' (0.46.38).
+	 *
+	 * @return string
+	 */
+	public static function flash_at() {
+		return self::$flash_at;
 	}
 
 	/**
@@ -207,6 +235,7 @@ class Admin_Workbook {
 		}
 		self::$flash_ok   = is_array( $message ) && ! empty( $message['ok'] );
 		self::$flash_link = is_array( $message ) && isset( $message['link'] ) && is_array( $message['link'] ) ? $message['link'] : null;
+		self::$flash_at   = is_array( $message ) && isset( $message['at'] ) && is_string( $message['at'] ) ? $message['at'] : '';
 		if ( is_array( $message ) ) {
 			$message = (string) ( $message['message'] ?? '' );
 		}

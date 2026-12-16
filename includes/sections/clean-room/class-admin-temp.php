@@ -187,9 +187,18 @@ class Admin_Temp {
 			$result = array( 'error' => $e->getMessage() );
 		}
 
+		// The desk's own writes on To do (0.46.38): the page reloads after the answer, so the answer is kept for
+		// the next page — at the top of the tab and beside the reading row of that water (Admin_Workbook::flash()).
+		$desk  = in_array( $act, self::DESK_ACTS, true );
+		$place = self::place_key( $raw );
+
 		if ( ! is_array( $result ) || ! empty( $result['error'] ) ) {
 			$out['status']  = 400;
 			$out['message'] = is_array( $result ) ? (string) $result['error'] : __( 'Something went wrong. Please try again.', 'fishotel-misc-plugin' );
+			if ( $desk && is_array( $result ) && ! empty( $result['reload'] ) ) {
+				$out['reload'] = true; // What the line showed is out of date: the page shows the line as it is now.
+				Admin_Workbook::flash( $out['message'], false, null, $place );
+			}
 			return $out;
 		}
 
@@ -197,8 +206,27 @@ class Admin_Temp {
 		$out['ok']      = true;
 		$out['message'] = (string) ( $result['message'] ?? __( 'Saved.', 'fishotel-misc-plugin' ) );
 		$out['tank']    = (int) ( $result['tank'] ?? 0 );
+		if ( $desk ) {
+			$out['reload'] = true;
+			Admin_Workbook::flash( $out['message'], true, null, $place );
+		}
 
 		return $out;
+	}
+
+	/**
+	 * The To do tab's reading row a desk write is about (pure): "b<building
+	 * id>" for a whole system, "t<tank number>" for a temporary tank — the
+	 * key the view puts beside the answer kept across the reload.
+	 *
+	 * @param array $raw scope, building, tank.
+	 * @return string
+	 */
+	public static function place_key( array $raw ) {
+		$scope = isset( $raw['scope'] ) && is_scalar( $raw['scope'] ) ? (string) $raw['scope'] : '';
+		$field = 'tank' === $scope ? 'tank' : 'building';
+		$value = isset( $raw[ $field ] ) && is_scalar( $raw[ $field ] ) && is_numeric( $raw[ $field ] ) ? (int) $raw[ $field ] : 0;
+		return ( 'tank' === $scope ? 't' : 'b' ) . $value;
 	}
 
 	/**
@@ -207,7 +235,13 @@ class Admin_Temp {
 	public function ajax() {
 		$outcome = self::request( new Store(), wp_unslash( $_POST ) ); // phpcs:ignore WordPress.Security.NonceVerification.Missing -- verified in request().
 		if ( ! $outcome['ok'] ) {
-			wp_send_json_error( array( 'message' => $outcome['message'] ), $outcome['status'] );
+			wp_send_json_error(
+				array(
+					'message' => $outcome['message'],
+					'reload'  => ! empty( $outcome['reload'] ), // A desk refusal whose line is out of date (0.46.38).
+				),
+				$outcome['status']
+			);
 		}
 		wp_send_json_success(
 			array(
@@ -227,10 +261,11 @@ class Admin_Temp {
 	 * reading: the building's schedule (or a temporary tank's own) names a
 	 * medication dosed to a level on any of its days, or a reading was
 	 * logged in that water in the last READING_DAYS days — with the last
-	 * reading beside it; and per dose line of a medication dosed to a level
-	 * (open or done: a dose of it ticks the line, and the line then says
-	 * "dosed since the reading"), Dose::level_line() for that water as
-	 * 'level' (what line_detail() prints, and what "Log this dose" needs).
+	 * reading beside it; and per OPEN dose line of a medication dosed to a
+	 * level, Dose::level_line() for that water as 'level' (what
+	 * line_detail() prints, and what "Log this dose" needs). A DONE line
+	 * says what happened and no more (done_words(), round 2 of 0.46.38):
+	 * "dosed 34 ml at 16:54" or "ticked done at 16:54, no dose logged".
 	 *
 	 * @param object     $store     Store (or stand-in): tanks(), building(), and what Dose::waters() reads.
 	 * @param array      $list      Front_Desk::todo_screen( Todo::build() ).
@@ -263,6 +298,7 @@ class Admin_Temp {
 			$list['blocks'][ $b ]['reading'] = $reading;
 
 			$water = null;
+			$rows  = null;
 			foreach ( (array) ( $block['items'] ?? array() ) as $i => $item ) {
 				$label = (string) ( $item['label'] ?? '' );
 				if ( 'dose' !== (string) ( $item['kind'] ?? '' ) || Todo::combo( $label ) ) {
@@ -270,6 +306,21 @@ class Admin_Temp {
 				}
 				$medication = Medications::get( (string) Medications::key_for( $label, $meds ), $meds );
 				if ( ! $medication || 'to_level' !== (string) $medication['mode'] ) {
+					continue;
+				}
+				if ( ! empty( $item['done'] ) ) {
+					// A done line says what happened and no more (0.46.38): a newer reading is in the reading row.
+					if ( null === $rows ) {
+						$rows = self::water_rows( $store, $tanks, $tank, $temp, $today );
+					}
+					$words = self::done_words( $rows, $medication, (string) ( $item['key'] ?? '' ), $meds );
+					if ( '' !== $words ) {
+						$list['blocks'][ $b ]['items'][ $i ]['level'] = array(
+							'state'      => 'done',
+							'words'      => $words,
+							'medication' => (string) $medication['key'],
+						);
+					}
 					continue;
 				}
 				if ( null === $water ) {
@@ -284,6 +335,32 @@ class Admin_Temp {
 			}
 		}
 		return $list;
+	}
+
+	/**
+	 * The day's log rows of a block's water: every row of the building and
+	 * its tanks (Todo::pool()), or a temporary tank's rows of its setup.
+	 *
+	 * @param object  $store Store (or stand-in): day_logs().
+	 * @param array[] $tanks Every tank.
+	 * @param array   $tank  The tank the water is read through.
+	 * @param bool    $temp  Whether it is a temporary tank's own water.
+	 * @param string  $today Site date.
+	 * @return array[]
+	 */
+	private static function water_rows( $store, array $tanks, array $tank, $temp, $today ) {
+		$rows = (array) $store->day_logs( $today );
+		if ( $temp ) {
+			return Todo::setup_rows( $rows, (int) $tank['id'], (int) ( $tank['setup']['id'] ?? 0 ) );
+		}
+		$building = (int) ( $tank['building_id'] ?? 0 );
+		$ids      = array();
+		foreach ( $tanks as $one ) {
+			if ( (int) ( $one['building_id'] ?? 0 ) === $building ) {
+				$ids[] = (int) $one['id'];
+			}
+		}
+		return Todo::pool( $rows, $building, $ids );
 	}
 
 	/**
@@ -442,8 +519,13 @@ class Admin_Temp {
 	 * same refusal when a dose of it was logged in that water after the
 	 * page was drawn — `seen`). The amount is worked out here again from
 	 * the stored reading (Dose::level_line()); nothing the page posts but
-	 * the place, the step and `seen` is read. Refused when there is
-	 * nothing to add, no reading today, or the step is not due there.
+	 * the place, the step and `seen` is read as a value. What the line
+	 * showed (shown_*) is only compared: when the answer here differs — a
+	 * reading, the gallons, the rate or the schedule changed since the
+	 * page was drawn — or the post does not say (a page drawn before),
+	 * nothing is written and the page is told to reload (`reload`).
+	 * Refused when there is nothing to add, no reading today, or the step
+	 * is not due there.
 	 *
 	 * @param array $ctx store, settings, today, base.
 	 * @param array $raw scope, building, tank, label, seen.
@@ -478,7 +560,20 @@ class Admin_Temp {
 				break;
 			}
 		}
+		$shown = self::posted_shown( $raw );
 		if ( ! $due ) {
+			// The schedule was edited since the page was drawn: another level of it is due now (0.46.38).
+			foreach ( null !== $shown ? (array) $water['items'] : array() as $item ) {
+				$other = (string) $item['label'];
+				if ( Todo::combo( $other ) || null === Dose::step_level( $other ) || (string) Medications::key_for( $other, $meds ) !== (string) $medication['key'] ) {
+					continue;
+				}
+				$now_line = Dose::level_line( $medication, $water, Dose::step_level( $other ), $settings, $meds );
+				return array(
+					'error'  => self::changed_sentence( $now_line, $shown, $water, $medication, $other, $label ),
+					'reload' => true,
+				);
+			}
 			return $not_due;
 		}
 
@@ -503,6 +598,22 @@ class Admin_Temp {
 			return array( 'error' => __( 'The amount cannot be worked out for this water: its gallons or the medication\'s rate are not known.', 'fishotel-misc-plugin' ) );
 		}
 
+		// Only what the line showed is logged (0.46.38): the page posts what it showed, and the server — which
+		// works every number out itself and never logs a posted one — compares. A reading, the gallons, the
+		// rate or the schedule changed since the page was drawn: nothing is written, the page is reloaded.
+		if ( null === $shown ) {
+			return array(
+				'error'  => __( 'This page is out of date. It was reloaded: check the amount and press again.', 'fishotel-misc-plugin' ),
+				'reload' => true,
+			);
+		}
+		if ( self::shown_fields( $line ) !== $shown ) {
+			return array(
+				'error'  => self::changed_sentence( $line, $shown, $water, $medication ),
+				'reload' => true,
+			);
+		}
+
 		// What the Dose sheet's Save posts for this sum. The level is the schedule's, never typed: no
 		// "far above the target" question (`sure`).
 		return Front_Desk::save_dose(
@@ -519,6 +630,136 @@ class Admin_Temp {
 				'sure'       => '1',
 			)
 		);
+	}
+
+	/**
+	 * What a "Log this dose" line shows, as text (pure; 0.46.38): the
+	 * amount with its unit, the reading, the level and the gallons — what
+	 * the button carries (data-shown-*) and posts back, and what desk_dose()
+	 * compares with its own answer. '' for a part the line does not show.
+	 *
+	 * @param array $level Dose::level_line().
+	 * @return array{shown_dose: string, shown_now: string, shown_target: string, shown_gallons: string}
+	 */
+	public static function shown_fields( array $level ) {
+		return array(
+			'shown_dose'    => null !== ( $level['amount'] ?? null ) ? Dose::amount_text( (float) $level['amount'], (string) ( $level['unit'] ?? '' ) ) : '',
+			'shown_now'     => null !== ( $level['now'] ?? null ) ? Dose::level_text( (float) $level['now'] ) : '',
+			'shown_target'  => null !== ( $level['target'] ?? null ) ? Dose::level_text( (float) $level['target'] ) : '',
+			'shown_gallons' => Dose::num( (float) ( $level['gallons'] ?? 0 ), 2 ),
+		);
+	}
+
+	/**
+	 * What a "Log this dose" post says its line showed (shown_fields()'s
+	 * four), or null when one is missing (a page drawn before 0.46.38).
+	 * Text to compare, never a value to log.
+	 *
+	 * @param array $raw The post.
+	 * @return array|null
+	 */
+	private static function posted_shown( array $raw ) {
+		$out = array();
+		foreach ( array( 'shown_dose', 'shown_now', 'shown_target', 'shown_gallons' ) as $field ) {
+			if ( ! isset( $raw[ $field ] ) || ! is_scalar( $raw[ $field ] ) ) {
+				return null;
+			}
+			$out[ $field ] = trim( sanitize_text_field( (string) $raw[ $field ] ) );
+		}
+		return $out;
+	}
+
+	/**
+	 * The one sentence a "Log this dose" refusal says when the line is out
+	 * of date (0.46.38): what changed — the schedule's step, the reading
+	 * (with its time), the level, the gallons, else the rate — and what the
+	 * amount is now beside what the page showed.
+	 *
+	 * @param array  $line       Dose::level_line() now.
+	 * @param array  $shown      posted_shown().
+	 * @param array  $water      The water (reading: at).
+	 * @param array  $medication The medication.
+	 * @param string $label_now  The step due now when the schedule changed ('' = the same step).
+	 * @param string $label_was  The step the page showed.
+	 * @return string
+	 */
+	private static function changed_sentence( array $line, array $shown, array $water, array $medication, $label_now = '', $label_was = '' ) {
+		$own = self::shown_fields( $line );
+		if ( '' !== (string) $label_now ) {
+			/* translators: %s: the step as the schedule says it now */
+			$first = sprintf( __( 'The schedule now says %s', 'fishotel-misc-plugin' ), $label_now );
+		} elseif ( $own['shown_now'] !== $shown['shown_now'] && '' !== $own['shown_now'] ) {
+			/* translators: 1: the reading, 2: clock time */
+			$first = sprintf( __( 'The reading is now %1$s (logged at %2$s)', 'fishotel-misc-plugin' ), $own['shown_now'], (string) ( $water['reading']['at'] ?? '' ) );
+		} elseif ( $own['shown_target'] !== $shown['shown_target'] && '' !== $own['shown_target'] ) {
+			/* translators: %s: the level */
+			$first = sprintf( __( 'The level to bring it to is now %s', 'fishotel-misc-plugin' ), $own['shown_target'] );
+		} elseif ( $own['shown_gallons'] !== $shown['shown_gallons'] ) {
+			/* translators: %s: "180 gal" */
+			$first = sprintf( __( 'The water is now %s', 'fishotel-misc-plugin' ), Dose::gallons_text( (float) ( $line['gallons'] ?? 0 ) ) );
+		} else {
+			/* translators: %s: medication */
+			$first = sprintf( __( 'The rate of %s was changed', 'fishotel-misc-plugin' ), (string) ( $medication['label'] ?? '' ) );
+		}
+		if ( 'add' !== (string) ( $line['state'] ?? '' ) || '' === $own['shown_dose'] ) {
+			/* translators: 1: what changed, 2: the step the page showed */
+			return sprintf( __( '%1$s, not %2$s. Check the line and press again.', 'fishotel-misc-plugin' ), $first, '' !== (string) $label_was ? $label_was : $shown['shown_dose'] );
+		}
+		if ( $own['shown_dose'] === $shown['shown_dose'] ) {
+			/* translators: 1: what changed, 2: amount with unit */
+			return sprintf( __( '%1$s: the amount is still %2$s. Check it and press again.', 'fishotel-misc-plugin' ), $first, $own['shown_dose'] );
+		}
+		/* translators: 1: what changed, 2: the amount now, 3: the amount the page showed */
+		return sprintf( __( '%1$s, so the amount is %2$s, not the %3$s this page showed. Check it and press again.', 'fishotel-misc-plugin' ), $first, $own['shown_dose'], $shown['shown_dose'] );
+	}
+
+	/**
+	 * What a DONE dose line of a medication dosed to a level says on the
+	 * desk (pure; 0.46.38): what happened and no more. The latest dose of
+	 * it logged in that water today: "dosed 34 ml at 16:54"; else a tick of
+	 * the line (a row with no amount): "ticked done at 16:54, no dose
+	 * logged"; else ''. A tick is not a dose.
+	 *
+	 * @param array[] $rows       The water's log rows of the day.
+	 * @param array   $medication The medication.
+	 * @param string  $key        The line's tick key.
+	 * @param array   $meds       key => medication.
+	 * @return string
+	 */
+	public static function done_words( array $rows, array $medication, $key, array $meds ) {
+		$dose = null;
+		$tick = null;
+		foreach ( $rows as $row ) {
+			if ( 'dose' !== (string) ( $row['kind'] ?? '' ) ) {
+				continue;
+			}
+			$at   = (string) ( $row['logged_at'] ?? '' );
+			$note = trim( Import::strip_marker( (string) ( $row['note'] ?? '' ) ) );
+			if ( isset( $row['value'] ) && is_numeric( $row['value'] ) && (string) Medications::key_for( $note, $meds ) === (string) $medication['key'] ) {
+				if ( null === $dose || strcmp( $at, $dose['at'] ) >= 0 ) {
+					$dose = array(
+						'at'   => $at,
+						'note' => $note,
+					);
+				}
+			} elseif ( ! isset( $row['value'] ) && Todo::ticked( (string) $key, array( $row ) ) && ( null === $tick || strcmp( $at, $tick ) >= 0 ) ) {
+				$tick = $at;
+			}
+		}
+		if ( $dose ) {
+			$text  = explode( ' · ', $dose['note'], 2 )[0];
+			$label = (string) ( $medication['label'] ?? '' );
+			if ( '' !== $label && 0 === strpos( $text, $label . ' ' ) ) {
+				$text = substr( $text, strlen( $label ) + 1 ); // The line names the medication already.
+			}
+			/* translators: 1: the dose as it was logged ("34 ml"), 2: clock time */
+			return sprintf( __( 'dosed %1$s at %2$s', 'fishotel-misc-plugin' ), $text, Dose::site_clock( $dose['at'] ) );
+		}
+		if ( null !== $tick ) {
+			/* translators: %s: clock time */
+			return sprintf( __( 'ticked done at %s, no dose logged', 'fishotel-misc-plugin' ), Dose::site_clock( $tick ) );
+		}
+		return '';
 	}
 
 	/* ============================================================== */
@@ -598,6 +839,12 @@ class Admin_Temp {
 		// ACTION NEEDED: every group past due on a planned day, and the unrecorded Finished QT days as one line.
 		$past_due = Past_Due::todo_list( (array) ( $room['tanks'] ?? array() ) );
 		$flash = class_exists( Admin_Workbook::class, false ) ? Admin_Workbook::take_flash() : ''; // What a Pull today correction just did.
+		// The answer of Log reading / Log this dose (0.46.38): at the top as every notice, and beside its water's reading row.
+		$said = '' !== $flash && '' !== Admin_Workbook::flash_at() ? array(
+			'text' => $flash,
+			'ok'   => Admin_Workbook::flash_ok(),
+			'at'   => Admin_Workbook::flash_at(),
+		) : array();
 
 		include Clean_Room::path() . 'views/todo.php';
 	}

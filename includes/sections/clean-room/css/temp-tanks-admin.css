@@ -405,6 +405,19 @@ a.fh-cr-chip--todo {
 	align-self: center;
 }
 
+/* The answer of Log reading / Log this dose beside its water: at once, and kept across the reload (0.46.38). */
+.fh-cr-said {
+	margin: 0 0 8px;
+}
+
+.fh-cr-said:empty {
+	display: none;
+}
+
+.fh-cr-todo-block .fh-cr-said-kept {
+	margin: 0 0 8px;
+}
+
 .fh-cr-todo-line__for {
 	padding: 1px 8px;
 	border-radius: 999px;

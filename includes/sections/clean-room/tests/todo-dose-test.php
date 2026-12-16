@@ -165,7 +165,8 @@ reading( $u, $ub, 1.76, $day_start );
 fh_act( $u, 521, array( 'medication' => 'copper', 'amount' => '34', 'unit' => 'ml', 'whole' => 1 ) );
 $at  = Dose::site_clock( end( $u->logs )['logged_at'] );
 $l   = details( desk_block( desk( $u ), 500 ) );
-check( 'dosed since the reading: "dosed since the reading (34 ml at HH:MM): test again before adding more"', 'Copper Power · dosed since the reading (34 ml at ' . $at . '): test again before adding more' === $l['Copper Power to 2.0'], json_encode( $l ) );
+// Round 2: a dose ticks the line, and a done line says what was logged and no more: "dosed 34 ml at HH:MM".
+check( 'a dose logged since the reading (it ticks the line): "dosed 34 ml at HH:MM"', 'Copper Power · dosed 34 ml at ' . $at === $l['Copper Power to 2.0'], json_encode( $l ) );
 // A dose of ANOTHER medication since the reading does not count.
 $v  = two_systems();
 $vb = (int) $v->tank_by_number( 521 )['building_id'];
@@ -177,7 +178,11 @@ $w  = two_systems();
 $wb = (int) $w->tank_by_number( 521 )['building_id'];
 $w->log_building( $wb, array( 'kind' => 'dose', 'value' => 10, 'note' => 'Copper Power 10 ml', 'logged_at' => $day_start ) );
 reading( $w, $wb, 1.76 );
-check( 'a copper dose logged before today\'s reading: the reading stands', 'Copper Power · now 1.76 → 2.00: add 34 ml for 205 gal' === details( desk_block( desk( $w ), 500 ) )['Copper Power to 2.0'] );
+// The sum: a dose before the reading does not stand in the reading's way (Dose::level_line() for that water).
+$wl = Dose::level_line( $copper, Dose::waters( $w, $w->tank_by_number( 521 ), $today, $settings, $protocols )['system'], 2.0, $settings, $list );
+check( 'a copper dose logged before today\'s reading: the reading stands', 'add' === $wl['state'] && 'now 1.76 → 2.00: add 34 ml for 205 gal' === $wl['words'], json_encode( $wl ) );
+// Round 2: that dose ticked the line, and a done line says what was logged and no more.
+check( '…the desk line, done by that dose, says only "dosed 10 ml at HH:MM"', 'Copper Power · dosed 10 ml at ' . Dose::site_clock( $day_start ) === details( desk_block( desk( $w ), 500 ) )['Copper Power to 2.0'], json_encode( details( desk_block( desk( $w ), 500 ) ) ) );
 
 // Yesterday's reading is not today's; two today: the latest.
 $y  = two_systems();
@@ -297,7 +302,7 @@ foreach ( desk_block( desk( $a ), 500 )['items'] as $one ) {
 }
 check( 'the line offers it: state add, what the page posts back (the step and what it knew)', 'add' === $line['level']['state'] && '' === $line['level']['seen'], json_encode( $line['level'] ) );
 $n   = count( $a->logs );
-$res = desk_post( $a, array( 'act' => 'todo_dose', 'scope' => 'system', 'building' => $ab, 'key' => $line['key'], 'label' => $line['label'], 'seen' => $line['level']['seen'], 'amount' => '999', 'unit' => 'g' ) );
+$res = desk_post( $a, array( 'act' => 'todo_dose', 'scope' => 'system', 'building' => $ab, 'key' => $line['key'], 'label' => $line['label'], 'seen' => $line['level']['seen'], 'amount' => '999', 'unit' => 'g', 'shown_dose' => '34 ml', 'shown_now' => '1.76', 'shown_target' => '2.00', 'shown_gallons' => '205' ) );
 check( 'logged: the dose with its working — 34 ml, never the 999 g posted', true === $res['ok'] && array( 'dose|0|' . $ab . '|34|Copper Power 34 ml · 1.76 → 2.00 ppm, 205 gal' ) === fh_new_logs( $a, $n ) && 'manual' === end( $a->logs )['source'] && 8 === end( $a->logs )['actor_id'], json_encode( array( $res, fh_new_logs( $a, $n ) ) ) );
 check( '…the toast is the phone\'s', 'Copper Power 34 ml · Building 500, whole system · 1.76 → 2.00 ppm, 205 gal · copper reading 1.76 was logged already' === $res['message'], json_encode( $res['message'] ) );
 // The phone's Save of the same data in a store that is the same.
@@ -310,7 +315,7 @@ check( 'row for row what the phone\'s Dose sheet Save writes for the same water,
 $after = details( desk_block( desk( $a ), 500 ) );
 $done  = array_column( desk_block( desk( $a ), 500 )['items'], 'done', 'label' );
 check( 'the step is ticked by the dose (as a phone dose ticks it)', true === $done['Copper Power to 2.0'], json_encode( $done ) );
-check( '…and the done line says what went in: "dosed since the reading (34 ml at HH:MM): test again before adding more"', 'Copper Power · dosed since the reading (34 ml at ' . Dose::site_clock( end( $a->logs )['logged_at'] ) . '): test again before adding more' === $after['Copper Power to 2.0'], json_encode( $after ) );
+check( '…and the done line says what went in: "dosed 34 ml at HH:MM"', 'Copper Power · dosed 34 ml at ' . Dose::site_clock( end( $a->logs )['logged_at'] ) === $after['Copper Power to 2.0'], json_encode( $after ) );
 $n   = count( $a->logs );
 $res = desk_post( $a, array( 'act' => 'todo_dose', 'scope' => 'system', 'building' => $ab, 'key' => $line['key'], 'label' => $line['label'], 'seen' => '' ) );
 check( 'the same page pressed again: the phone\'s refusal, nothing written', false === $res['ok'] && fixed_with_clock( $res['message'], 'Copper Power 34 ml was logged in this water at ', ', after this sheet was opened. Check it — saving again logs another dose.' ) && $n === count( $a->logs ), json_encode( $res ) );
@@ -342,7 +347,7 @@ $GLOBALS['fh_current_user'] = 9;
 check( 'a user without the capability: nothing', false === desk_post( $a, array( 'act' => 'todo_dose', 'scope' => 'system', 'building' => $ab, 'key' => 'copper power to 2.0', 'label' => 'Copper Power to 2.0', 'seen' => '' ) )['ok'] );
 $GLOBALS['fh_current_user'] = 8;
 // A temporary tank: its own water, 10 gal. 10 × (2.00 − 1.80) × 0.692 = 1.384 → 1.4 ml.
-$res = desk_post( $tt, array( 'act' => 'todo_dose', 'scope' => 'tank', 'tank' => 901, 'key' => 'copper power to 2.0', 'label' => 'Copper Power to 2.0', 'seen' => '' ) );
+$res = desk_post( $tt, array( 'act' => 'todo_dose', 'scope' => 'tank', 'tank' => 901, 'key' => 'copper power to 2.0', 'label' => 'Copper Power to 2.0', 'seen' => '', 'shown_dose' => '1.4 ml', 'shown_now' => '1.80', 'shown_target' => '2.00', 'shown_gallons' => '10' ) );
 check( 'a temporary tank: the dose on that tank, from its own 10 gallons', true === $res['ok'] && 'dose' === end( $tt->logs )['kind'] && 'Copper Power 1.4 ml · 1.80 → 2.00 ppm, 10 gal' === end( $tt->logs )['note'] && (int) $tt->tank_by_number( 901 )['id'] === end( $tt->logs )['tank_id'], json_encode( array( $res, end( $tt->logs ) ) ) );
 
 /* ------------------------------------------------------------------ */
@@ -360,5 +365,261 @@ check( 'the view: the reading box with a label, its number box, the button and t
 check( '…"Log this dose" only on a line with an amount to add, beside Done', false !== strpos( $view, "'add' === (string) ( \$fh_item['level']['state'] ?? '' )" ) && false !== strpos( $view, 'fh-cr-todo-dose' ) && strpos( $view, 'fh-cr-todo-tick' ) < strpos( $view, 'fh-cr-todo-dose' ) );
 $js = (string) file_get_contents( dirname( __DIR__ ) . '/js/temp-tanks-admin.js' );
 check( 'the page posts todo_reading and todo_dose through the To do tick\'s own request (nonce, reload)', 1 === preg_match( "/act: 'todo_reading'/", $js ) && 1 === preg_match( "/act: 'todo_dose'/", $js ) && false === strpos( $js, "amount:" ) );
+
+/* ------------------------------------------------------------------ */
+echo "5. Log this dose logs only what its line showed (round 2)\n";
+
+/** A store with Building 500 read at 1.76 from the desk; the page drawn then: its "Copper Power to 2.0" line. */
+function drawn_at_176() {
+	$st = two_systems();
+	$b  = (int) $st->tank_by_number( 521 )['building_id'];
+	desk_post( $st, array( 'act' => 'todo_reading', 'scope' => 'system', 'building' => $b, 'value' => '1.76' ) );
+	return array( $st, $b );
+}
+
+/** "Log this dose" as the page posts it: the place, the step, what it knew and what its line showed. */
+function dose_post( Fake_Store $st, $b, array $shown, $label = 'Copper Power to 2.0', $settings_now = null ) {
+	global $today, $settings;
+	$raw = array_merge(
+		array(
+			'nonce'    => wp_create_nonce( Admin::NONCE_AJAX ),
+			'act'      => 'todo_dose',
+			'scope'    => 'system',
+			'building' => $b,
+			'key'      => strtolower( $label ),
+			'label'    => $label,
+			'seen'     => '',
+		),
+		$shown
+	);
+	return Admin_Temp::request( $st, $raw, $today, null === $settings_now ? $settings : $settings_now );
+}
+
+$shown176 = array( 'shown_dose' => '34 ml', 'shown_now' => '1.76', 'shown_target' => '2.00', 'shown_gallons' => '205' );
+
+// The same numbers: it goes through (the line showed 34 ml, 34 ml is logged).
+list( $s5, $b5 ) = drawn_at_176();
+$n   = count( $s5->logs );
+$res = dose_post( $s5, $b5, $shown176 );
+check( 'the same numbers as the line showed: logged, 34 ml', true === $res['ok'] && array( 'dose|0|' . $b5 . '|34|Copper Power 34 ml · 1.76 → 2.00 ppm, 205 gal' ) === fh_new_logs( $s5, $n ), json_encode( array( $res, fh_new_logs( $s5, $n ) ) ) );
+
+// A new reading (the phone, another tab) after the page was drawn: 205 × (2.00 − 1.90) × 0.692 = 14.186 → 14.2 ml.
+list( $s5, $b5 ) = drawn_at_176();
+reading( $s5, $b5, 1.9 );
+$read_at = Dose::site_clock( end( $s5->logs )['logged_at'] );
+$n       = count( $s5->logs );
+$res     = dose_post( $s5, $b5, $shown176 );
+check( 'a reading logged after the page was drawn: refused, nothing written', false === $res['ok'] && $n === count( $s5->logs ), json_encode( array( $res, fh_new_logs( $s5, $n ) ) ) );
+check( '…one plain sentence with the new facts', 'The reading is now 1.90 (logged at ' . $read_at . '), so the amount is 14.2 ml, not the 34 ml this page showed. Check it and press again.' === $res['message'], json_encode( $res['message'] ) );
+check( '…and the page is told to reload (the new line)', ! empty( $res['reload'] ), json_encode( $res ) );
+$line = null;
+foreach ( desk_block( desk( $s5 ), 500 )['items'] as $one ) {
+	if ( 'Copper Power to 2.0' === $one['label'] ) {
+		$line = $one;
+	}
+}
+check( 'the page drawn again says 14.2 ml', 'Copper Power · now 1.90 → 2.00: add 14.2 ml for 205 gal' === Admin_Temp::line_detail( $line ), json_encode( Admin_Temp::line_detail( $line ) ) );
+$res = dose_post( $s5, $b5, array( 'shown_dose' => '14.2 ml', 'shown_now' => '1.90', 'shown_target' => '2.00', 'shown_gallons' => '205' ) );
+check( '…pressed again from that line: logged 14.2 ml', true === $res['ok'] && array( 'dose|0|' . $b5 . '|14.2|Copper Power 14.2 ml · 1.90 → 2.00 ppm, 205 gal' ) === fh_new_logs( $s5, $n ), json_encode( array( $res, fh_new_logs( $s5, $n ) ) ) );
+
+// The gallons changed: 180 × 0.24 × 0.692 = 29.894 → 29.9 ml.
+list( $s5, $b5 ) = drawn_at_176();
+$s5->buildings[ $b5 ]['system_gallons'] = 180;
+$n   = count( $s5->logs );
+$res = dose_post( $s5, $b5, $shown176 );
+check( 'the water\'s gallons changed: refused with the new facts, nothing written', false === $res['ok'] && 'The water is now 180 gal, so the amount is 29.9 ml, not the 34 ml this page showed. Check it and press again.' === $res['message'] && $n === count( $s5->logs ) && ! empty( $res['reload'] ), json_encode( $res ) );
+
+// The medication's rate changed: 205 × 0.24 × 0.6 = 29.52 → 29.5 ml.
+list( $s5, $b5 ) = drawn_at_176();
+$meds5                                     = Medications::from_settings( $settings );
+$meds5['copper']['rate']                   = 0.6;
+$set5                                      = $settings;
+$set5[ Medications::SETTINGS_KEY ]         = array_values( $meds5 );
+check( '(the changed rate is read: 0.6)', 0.6 === (float) Medications::get( 'copper', Medications::from_settings( $set5 ) )['rate'] );
+$n   = count( $s5->logs );
+$res = dose_post( $s5, $b5, $shown176, 'Copper Power to 2.0', $set5 );
+check( 'the medication\'s rate changed: refused with the new amount, nothing written', false === $res['ok'] && 'The rate of Copper Power was changed, so the amount is 29.5 ml, not the 34 ml this page showed. Check it and press again.' === $res['message'] && $n === count( $s5->logs ) && ! empty( $res['reload'] ), json_encode( $res ) );
+
+// The schedule edited: day 1 now says "Copper Power to 2.2". 205 × (2.20 − 1.76) × 0.692 = 62.4196 → 62.4 ml.
+list( $s5, $b5 ) = drawn_at_176();
+$edited = $protocols;
+foreach ( $edited['templates'][ $edited['default'] ] as $i => $step ) {
+	if ( 'Copper Power to 2.0' === $step['label'] ) {
+		$edited['templates'][ $edited['default'] ][ $i ]['label'] = 'Copper Power to 2.2';
+	}
+}
+update_option( \FisHotel\Misc\Sections\Clean_Room\Protocol::OPTION_KEY, $edited );
+$n   = count( $s5->logs );
+$res = dose_post( $s5, $b5, $shown176 );
+delete_option( \FisHotel\Misc\Sections\Clean_Room\Protocol::OPTION_KEY );
+check( 'the schedule edited (a new level): refused with the new facts, nothing written', false === $res['ok'] && 'The schedule now says Copper Power to 2.2, so the amount is 62.4 ml, not the 34 ml this page showed. Check it and press again.' === $res['message'] && $n === count( $s5->logs ) && ! empty( $res['reload'] ), json_encode( $res ) );
+
+// A page drawn before this fix posts none of it: refused, reloaded.
+list( $s5, $b5 ) = drawn_at_176();
+$n   = count( $s5->logs );
+$res = dose_post( $s5, $b5, array() );
+check( 'a post without what the line showed (a page from before): refused, nothing written', false === $res['ok'] && 'This page is out of date. It was reloaded: check the amount and press again.' === $res['message'] && $n === count( $s5->logs ) && ! empty( $res['reload'] ), json_encode( $res ) );
+$part = $shown176;
+unset( $part['shown_gallons'] );
+$res = dose_post( $s5, $b5, $part );
+check( '…one of them missing: the same', false === $res['ok'] && 'This page is out of date. It was reloaded: check the amount and press again.' === $res['message'] && $n === count( $s5->logs ), json_encode( $res ) );
+$res = dose_post( $s5, $b5, array_merge( $shown176, array( 'shown_dose' => '999 ml', 'shown_now' => '0.10', 'shown_target' => '9.00', 'shown_gallons' => '1' ) ) );
+check( 'posted numbers are only compared, never logged: other numbers are refused', false === $res['ok'] && $n === count( $s5->logs ), json_encode( $res ) );
+
+if ( method_exists( Admin_Temp::class, 'shown_fields' ) ) {
+	$level = null;
+	list( $s5, $b5 ) = drawn_at_176();
+	foreach ( desk_block( desk( $s5 ), 500 )['items'] as $one ) {
+		if ( 'Copper Power to 2.0' === $one['label'] ) {
+			$level = $one['level'];
+		}
+	}
+	check( 'what the button carries is what its line shows', $shown176 === Admin_Temp::shown_fields( $level ), json_encode( Admin_Temp::shown_fields( $level ) ) );
+} else {
+	check( 'what the button carries is what its line shows (Admin_Temp::shown_fields())', false );
+}
+$view = (string) file_get_contents( dirname( __DIR__ ) . '/views/todo.php' );
+$js   = (string) file_get_contents( dirname( __DIR__ ) . '/js/temp-tanks-admin.js' );
+check( 'the view puts them on the button, the page posts them', false !== strpos( $view, 'Admin_Temp::shown_fields(' ) && false !== strpos( $js, 'shown_dose' ) && false !== strpos( $js, 'shown_now' ) && false !== strpos( $js, 'shown_target' ) && false !== strpos( $js, 'shown_gallons' ) );
+
+/* ------------------------------------------------------------------ */
+echo "6. A done line says what happened, and no more (round 2)\n";
+
+// Done ticked on a level line, no dose logged.
+$k  = two_systems();
+$kb = (int) $k->tank_by_number( 521 )['building_id'];
+$n  = count( $k->logs );
+$res = desk_post( $k, array( 'act' => 'todo_tick', 'scope' => 'system', 'building' => $kb, 'tick_tank' => 0, 'key' => 'copper power to 2.0', 'kind' => 'dose', 'label' => 'Copper Power to 2.0' ) );
+check( '(the tick went through, as 0.46.37: one row, no amount)', true === $res['ok'] && 1 === count( fh_new_logs( $k, $n ) ) && null === end( $k->logs )['value'], json_encode( array( $res, fh_new_logs( $k, $n ) ) ) );
+$tick_at = Dose::site_clock( end( $k->logs )['logged_at'] );
+$l       = details( desk_block( desk( $k ), 500 ) );
+check( 'Done with no dose: "ticked done at HH:MM, no dose logged"', 'Copper Power · ticked done at ' . $tick_at . ', no dose logged' === $l['Copper Power to 2.0'], json_encode( $l ) );
+check( '…no step key, no "dosed", no "test first" on it', false === strpos( $l['Copper Power to 2.0'], 'copper power to 2.0' ) && false === strpos( $l['Copper Power to 2.0'], 'dosed since' ) && false === strpos( $l['Copper Power to 2.0'], 'test first' ) );
+reading( $k, $kb, 1.76 );
+$l = details( desk_block( desk( $k ), 500 ) );
+check( '…a reading after the tick: still only what happened (no "now … add …")', 'Copper Power · ticked done at ' . $tick_at . ', no dose logged' === $l['Copper Power to 2.0'], json_encode( $l ) );
+$kdone = null;
+foreach ( desk_block( desk( $k ), 500 )['items'] as $one ) {
+	if ( 'Copper Power to 2.0' === $one['label'] ) {
+		$kdone = $one;
+	}
+}
+check( '…the line is done and offers no Log this dose (state is not "add")', ! empty( $kdone['done'] ) && 'add' !== (string) ( $kdone['level']['state'] ?? '' ), json_encode( $kdone ) );
+
+// A logged dose, then a newer reading that shows more to add: the line is done all the same.
+list( $m, $mb ) = drawn_at_176();
+dose_post( $m, $mb, $shown176 );
+$dose_at = Dose::site_clock( end( $m->logs )['logged_at'] );
+reading( $m, $mb, 1.5 );
+$l = details( desk_block( desk( $m ), 500 ) );
+check( 'a newer reading after the dose: the done line still says only "dosed 34 ml at HH:MM"', 'Copper Power · dosed 34 ml at ' . $dose_at === $l['Copper Power to 2.0'], json_encode( $l ) );
+check( '…the reading box shows the reading', 0 === strpos( (string) desk_block( desk( $m ), 500 )['reading']['last'], 'last 1.5 on ' ) );
+// A logged dose and a tick: the dose is what is said.
+$m->log_building( $mb, array( 'kind' => 'dose', 'value' => null, 'note' => 'copper power to 2.0', 'logged_at' => gmdate( 'Y-m-d H:i:s' ) ) );
+check( 'a dose and a tick on the same line: the dose', 'Copper Power · dosed 34 ml at ' . $dose_at === details( desk_block( desk( $m ), 500 ) )['Copper Power to 2.0'], json_encode( details( desk_block( desk( $m ), 500 ) ) ) );
+
+/* ------------------------------------------------------------------ */
+echo "7. The answer is kept across the reload, at the top and beside its block (round 2)\n";
+
+\FisHotel\Misc\Sections\Clean_Room\Admin_Workbook::take_flash(); // Nothing left over.
+list( $f, $fb ) = drawn_at_176();
+$flash = \FisHotel\Misc\Sections\Clean_Room\Admin_Workbook::take_flash();
+$at    = method_exists( \FisHotel\Misc\Sections\Clean_Room\Admin_Workbook::class, 'flash_at' ) ? \FisHotel\Misc\Sections\Clean_Room\Admin_Workbook::flash_at() : null;
+check( 'Log reading: its answer is kept for the next page, done (green), for that building\'s block', 'Copper 1.76 logged · Building 500, whole system · too low' === $flash && true === \FisHotel\Misc\Sections\Clean_Room\Admin_Workbook::flash_ok() && 'b' . $fb === $at, json_encode( array( $flash, $at ) ) );
+reading( $f, $fb, 1.9 );
+dose_post( $f, $fb, $shown176 );
+$flash = \FisHotel\Misc\Sections\Clean_Room\Admin_Workbook::take_flash();
+$at    = method_exists( \FisHotel\Misc\Sections\Clean_Room\Admin_Workbook::class, 'flash_at' ) ? \FisHotel\Misc\Sections\Clean_Room\Admin_Workbook::flash_at() : null;
+check( 'a refused dose that reloads: the sentence kept, not green, for that block', 0 === strpos( $flash, 'The reading is now 1.90' ) && false === \FisHotel\Misc\Sections\Clean_Room\Admin_Workbook::flash_ok() && 'b' . $fb === $at, json_encode( array( $flash, $at ) ) );
+$res   = desk_post( $f, array( 'act' => 'todo_reading', 'scope' => 'system', 'building' => $fb, 'value' => 'abc' ) );
+$flash = \FisHotel\Misc\Sections\Clean_Room\Admin_Workbook::take_flash();
+check( 'a refusal that does not reload: nothing kept (the page shows it at once, beside the block)', false === $res['ok'] && empty( $res['reload'] ) && '' === $flash, json_encode( array( $res, $flash ) ) );
+check( 'the view: the answer beside its block, read out (role status / alert), in the notice style', false !== strpos( (string) file_get_contents( dirname( __DIR__ ) . '/class-admin-temp.php' ), "'at'   => Admin_Workbook::flash_at()," ) && false !== strpos( $view, 'role="<?php echo esc_attr( $fh_said_ok ? \'status\' : \'alert\' ); ?>"' ) && false !== strpos( $view, 'fh-cr-said' ) );
+check( 'the page: an answer that says reload reloads; the block\'s own line shows it', false !== strpos( $js, 'reload' ) && false !== strpos( $js, '.fh-cr-said' ) );
+
+
+// What WordPress has and the stubs do not: enough to draw the tab here.
+if ( ! function_exists( 'esc_html_e' ) ) {
+	function esc_html_e( $text, $domain = null ) {
+		echo esc_html( $text );
+	}
+}
+if ( ! function_exists( 'esc_attr_e' ) ) {
+	function esc_attr_e( $text, $domain = null ) {
+		echo esc_attr( $text );
+	}
+}
+if ( ! function_exists( 'checked' ) ) {
+	function checked( $a, $b = true, $echo = true ) {
+		$out = (string) $a === (string) $b ? ' checked="checked"' : '';
+		if ( $echo ) {
+			echo $out; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- a fixed attribute.
+		}
+		return $out;
+	}
+}
+if ( ! function_exists( 'selected' ) ) {
+	function selected( $a, $b = true, $echo = true ) {
+		$out = (string) $a === (string) $b ? ' selected="selected"' : '';
+		if ( $echo ) {
+			echo $out; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- a fixed attribute.
+		}
+		return $out;
+	}
+}
+if ( ! function_exists( 'disabled' ) ) {
+	function disabled( $a, $b = true, $echo = true ) {
+		$out = (string) $a === (string) $b ? ' disabled="disabled"' : '';
+		if ( $echo ) {
+			echo $out; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- a fixed attribute.
+		}
+		return $out;
+	}
+}
+
+// The tab drawn after the reload: the answer at the top and beside Building 500's reading row, read out.
+/** The To do tab as the desk draws it. */
+function desk_page( Fake_Store $st ) {
+	global $today, $settings;
+	ob_start();
+	Admin_Temp::render_todo(
+		array(
+			'store'        => $st,
+			'settings'     => $settings,
+			'today'        => $today,
+			'tables_ok'    => true,
+			'can_settings' => true,
+		)
+	);
+	return (string) ob_get_clean();
+}
+list( $g7, $g7b ) = drawn_at_176();
+reading( $g7, $g7b, 1.9 );
+dose_post( $g7, $g7b, $shown176 );
+$html = desk_page( $g7 );
+$dom  = new DOMDocument();
+libxml_use_internal_errors( true );
+$dom->loadHTML( '<?xml encoding="utf-8"?>' . $html );
+libxml_clear_errors();
+$xp    = new DOMXPath( $dom );
+$kept  = $xp->query( '//section[contains(@class,"fh-cr-todo-block")][.//form[@data-building="' . $g7b . '"]]//div[contains(@class,"fh-cr-said-kept")]' );
+$top   = $xp->query( '//div[contains(@class,"fh-cr-flash") and not(contains(@class,"fh-cr-said-kept"))]' );
+$other = $xp->query( '//div[contains(@class,"fh-cr-said-kept")]' );
+check( 'after the reload: the refusal beside Building 500\'s reading row, as an alert, in the warning style', 1 === $kept->length && 'alert' === $kept->item( 0 )->getAttribute( 'role' ) && false !== strpos( $kept->item( 0 )->getAttribute( 'class' ), 'fishotel-misc-notice--warning' ) && 0 === strpos( trim( $kept->item( 0 )->textContent ), 'The reading is now 1.90' ), $html );
+check( '…and once at the top of the tab; nowhere else', 1 === $top->length && 0 === strpos( trim( $top->item( 0 )->textContent ), 'The reading is now 1.90' ) && 1 === $other->length );
+$btn = $xp->query( '//button[contains(@class,"fh-cr-todo-dose")]' )->item( 0 );
+check( '…the new line\'s button carries what it shows: 14.2 ml, 1.90, 2.00, 205', $btn && '14.2 ml' === $btn->getAttribute( 'data-shown-dose' ) && '1.90' === $btn->getAttribute( 'data-shown-now' ) && '2.00' === $btn->getAttribute( 'data-shown-target' ) && '205' === $btn->getAttribute( 'data-shown-gallons' ), $btn ? $dom->saveHTML( $btn ) : 'no button' );
+$again = desk_page( $g7 );
+check( 'drawn once more: the answer is gone (shown once)', false === strpos( $again, 'fh-cr-said-kept' ) && false === strpos( $again, 'The reading is now 1.90' ) );
+// Any other notice (a hold, a Pull today correction: no place) is printed once, at the top only.
+\FisHotel\Misc\Sections\Clean_Room\Admin_Workbook::flash( 'That hold is no longer there.' );
+$html = desk_page( $g7 );
+check( 'a notice with no place (a hold): once, at the top only', 1 === substr_count( $html, 'That hold is no longer there.' ) && false === strpos( $html, 'fh-cr-said-kept' ) );
+dose_post( $g7, $g7b, array( 'shown_dose' => '14.2 ml', 'shown_now' => '1.90', 'shown_target' => '2.00', 'shown_gallons' => '205' ) );
+$html = desk_page( $g7 );
+$dom->loadHTML( '<?xml encoding="utf-8"?>' . $html );
+$xp   = new DOMXPath( $dom );
+$kept = $xp->query( '//div[contains(@class,"fh-cr-said-kept")]' );
+check( 'a logged dose: its answer beside the block, as a status, in the success style', 1 === $kept->length && 'status' === $kept->item( 0 )->getAttribute( 'role' ) && false !== strpos( $kept->item( 0 )->getAttribute( 'class' ), 'fishotel-misc-notice--success' ) && 0 === strpos( trim( $kept->item( 0 )->textContent ), 'Copper Power 14.2 ml' ), $html );
 
 fh_finish();
