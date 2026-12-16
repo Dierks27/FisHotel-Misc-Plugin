@@ -37,6 +37,69 @@ class Qt_Start {
 	const MAX_PER_PRESS = 20;
 
 	/**
+	 * Option (0.46.37, not autoloaded): the day QT starts that was chosen
+	 * for a whole fish order — order id → Y-m-d. Kept so the bags put in
+	 * later start QT on it, even when no group of the order has it any
+	 * more (one group's "Start QT today" changes that group only). Written
+	 * by the phone's "When did these fish come in?" with Start QT late, the
+	 * tick beside Check in received fish and the order's QT start card;
+	 * read while the day is today or still to come (order_day()) — from
+	 * the day after it, a new bag starts QT on its Received day, as
+	 * before. Days that are over are dropped at each write. No table, no
+	 * column.
+	 *
+	 * @var string
+	 */
+	const ORDER_DAYS_OPTION = 'fishotel_cleanroom_order_qt_start';
+
+	/**
+	 * The day QT starts that was chosen for a fish order, while it is today
+	 * or still to come ('' when none, or once that day is over).
+	 *
+	 * @param int    $order_id The order.
+	 * @param string $today    Site date.
+	 * @return string Y-m-d or ''.
+	 */
+	public static function order_day( $order_id, $today ) {
+		$all = get_option( self::ORDER_DAYS_OPTION, array() );
+		$day = is_array( $all ) && isset( $all[ (int) $order_id ] ) && is_string( $all[ (int) $order_id ] ) ? $all[ (int) $order_id ] : '';
+		return Replay::is_date( $day ) && strcmp( $day, (string) $today ) >= 0 ? $day : '';
+	}
+
+	/**
+	 * Keep (or, with '', forget) the day QT starts that was chosen for a
+	 * fish order. Days that are over (before today) are dropped.
+	 *
+	 * @param int    $order_id The order.
+	 * @param string $day      Y-m-d, or '' to forget.
+	 * @param string $today    Site date.
+	 */
+	public static function keep_order_day( $order_id, $day, $today ) {
+		if ( (int) $order_id <= 0 ) {
+			return;
+		}
+		$all  = get_option( self::ORDER_DAYS_OPTION, array() );
+		$all  = is_array( $all ) ? $all : array();
+		$keep = array();
+		foreach ( $all as $id => $kept ) {
+			if ( (int) $id > 0 && (int) $id !== (int) $order_id && is_string( $kept ) && Replay::is_date( $kept ) && strcmp( $kept, (string) $today ) >= 0 ) {
+				$keep[ (int) $id ] = $kept;
+			}
+		}
+		if ( Replay::is_date( $day ) && strcmp( (string) $day, (string) $today ) >= 0 ) {
+			$keep[ (int) $order_id ] = (string) $day;
+		}
+		if ( $keep === $all ) {
+			return;
+		}
+		if ( $keep ) {
+			update_option( self::ORDER_DAYS_OPTION, $keep, false );
+		} else {
+			delete_option( self::ORDER_DAYS_OPTION );
+		}
+	}
+
+	/**
 	 * Whether the 1.9 column is there: until then nothing is written.
 	 *
 	 * @return bool
@@ -150,7 +213,11 @@ class Qt_Start {
 			'qtLike'          => __( 'Like this order\'s other groups (QT starts %s).', 'fishotel-misc-plugin' ),
 			/* translators: 1: date, 2: days */
 			'qtAgo'           => __( 'Received %1$s was %2$d days ago. If QT started today, tick Start QT late.', 'fishotel-misc-plugin' ),
+			/* translators: %s: date */
+			'qtAgo1'          => __( 'Received %s was 1 day ago. If QT started today, tick Start QT late.', 'fishotel-misc-plugin' ),
 			'qtTodayDone'     => __( 'Saved.', 'fishotel-misc-plugin' ),
+			/* translators: %s: date */
+			'qtEmpty'         => __( 'Empty = the Received day (%s).', 'fishotel-misc-plugin' ),
 			'qtPick'          => __( 'Pick the day QT starts, or untick Start QT late.', 'fishotel-misc-plugin' ),
 			/* translators: %s: date */
 			'qtSetConfirm'    => __( 'Set the QT start of this order\'s groups to %s? Their schedule counts from that day; Received stays as it is. Ready to ship days already set do not move.', 'fishotel-misc-plugin' ),
@@ -285,19 +352,45 @@ class Qt_Start {
 				break;
 			}
 		}
-		// The order's building; with none ("any"), the buildings of the tanks its lines name.
+		if ( '' === $other ) {
+			$other = self::order_day( (int) ( $order['id'] ?? 0 ), $today ); // The day chosen for the order, today or still to come.
+		}
+		// Every building these fish go into (0.46.37): the order's own, and the buildings of the tanks
+		// its lines still to check in name — the tank typed on a line and every tank of its Split plan —
+		// as the phone's read-back names the building of each tank a bag goes into.
 		$bids = array();
 		if ( (int) ( $order['building_id'] ?? 0 ) > 0 ) {
 			$bids[] = (int) $order['building_id'];
-		} else {
-			foreach ( (array) ( $order['lines'] ?? array() ) as $line ) {
-				$tank = (int) ( $line['tank_id'] ?? 0 ) > 0 ? $store->tank( (int) $line['tank_id'] ) : null;
-				if ( $tank && (int) ( $tank['building_id'] ?? 0 ) > 0 && ! in_array( (int) $tank['building_id'], $bids, true ) ) {
-					$bids[] = (int) $tank['building_id'];
+		}
+		// A line whose group an Undo emptied is checked in again too (Orders::emptied_lines()).
+		$emptied = Orders::emptied_lines( $store, (array) ( $order['lines'] ?? array() ), $today, $settings );
+		$waiting = array();
+		foreach ( (array) ( $order['lines'] ?? array() ) as $line ) {
+			if ( ( empty( $line['stay_id'] ) || isset( $emptied[ (int) ( $line['id'] ?? 0 ) ] ) ) && (int) ( $line['id'] ?? 0 ) > 0 ) {
+				$waiting[ (int) $line['id'] ] = $line;
+			}
+		}
+		$plans    = $waiting ? Splits::plans( array_keys( $waiting ) ) : array();
+		$tank_ids = array();
+		foreach ( $waiting as $line_id => $line ) {
+			if ( (int) ( $line['tank_id'] ?? 0 ) > 0 ) {
+				$tank_ids[] = (int) $line['tank_id'];
+			}
+			foreach ( isset( $plans[ $line_id ] ) && is_array( $plans[ $line_id ] ) ? $plans[ $line_id ] : array() as $part ) {
+				if ( (int) ( $part['tank_id'] ?? 0 ) > 0 ) {
+					$tank_ids[] = (int) $part['tank_id'];
 				}
 			}
-			sort( $bids );
 		}
+		$others = array();
+		foreach ( array_unique( $tank_ids ) as $tank_id ) {
+			$tank = $store->tank( (int) $tank_id );
+			if ( $tank && (int) ( $tank['building_id'] ?? 0 ) > 0 && ! in_array( (int) $tank['building_id'], $bids, true ) && ! in_array( (int) $tank['building_id'], $others, true ) ) {
+				$others[] = (int) $tank['building_id'];
+			}
+		}
+		sort( $others );
+		$bids = array_merge( $bids, $others );
 		$sentences = array();
 		foreach ( $bids as $bid ) {
 			$text = self::building_dosing( $store, $bid, array_keys( $open ), $today, $settings, $protocols );
@@ -497,8 +590,11 @@ class Qt_Start {
 	 * @param array[] $groups order_groups().
 	 * @param string  $today  Site date.
 	 * @return array{show: bool, state: string, text: string, date: string, min: string, max: string,
-	 *               earlier: bool, mismatch: string, groups_received: string, received: string, count: int}
-	 *               state: none | received | late | mixed.
+	 *               earlier: bool, mismatch: string, groups_received: string, received: string, count: int,
+	 *               button: string}
+	 *               state: none | received | late | mixed; button: the Change button's words — "Start QT
+	 *               late" only while the fish came in today (not in QT for a day yet), "Change QT start"
+	 *               once they are, "Change" after a late start, "Set for all" for mixed days (0.46.37).
 	 */
 	public static function card( array $order, array $groups, $today ) {
 		$received = Replay::is_date( $order['received_date'] ?? null ) ? (string) $order['received_date'] : '';
@@ -514,6 +610,7 @@ class Qt_Start {
 			'groups_received' => '',
 			'received'        => $received,
 			'count'           => count( $groups ),
+			'button'          => __( 'Start QT late', 'fishotel-misc-plugin' ),
 		);
 		if ( ! $groups ) {
 			return $out;
@@ -542,11 +639,15 @@ class Qt_Start {
 			if ( count( $checkin ) > 1 ) {
 				$out['text'] = __( 'QT started on each group\'s Received day.', 'fishotel-misc-plugin' ); // The groups were received on different days.
 			}
+			if ( count( $checkin ) > 1 || '' === $received || strcmp( $received, (string) $today ) < 0 ) {
+				$out['button'] = __( 'Change QT start', 'fishotel-misc-plugin' ); // These fish are in QT already.
+			}
 			$out['date'] = '' !== $received && strcmp( $received, (string) $today ) < 0 ? (string) $today : ( '' !== $received ? Replay::add_days( $received, 1 ) : (string) $today );
 		} elseif ( 1 === count( $by_day ) ) {
 			$day          = (string) array_keys( $by_day )[0];
-			$out['state'] = 'late';
-			$out['date']  = $day;
+			$out['state']  = 'late';
+			$out['date']   = $day;
+			$out['button'] = __( 'Change', 'fishotel-misc-plugin' );
 			if ( '' === $received ) {
 				$out['text'] = self::phrase( $day, $today, true ) . '.';
 			} else {
@@ -557,8 +658,9 @@ class Qt_Start {
 				$out['text'] = sprintf( _n( 'Received %1$s. %2$s, %3$s. %4$d group.', 'Received %1$s. %2$s, %3$s. %4$d groups.', $n, 'fishotel-misc-plugin' ), self::day_words( $received ), self::phrase( $day, $today, true ), $later, $n );
 			}
 		} else {
-			$out['state'] = 'mixed';
-			$parts        = array();
+			$out['state']  = 'mixed';
+			$out['button'] = __( 'Set for all', 'fishotel-misc-plugin' );
+			$parts         = array();
 			foreach ( $by_day as $day => $list ) {
 				if ( '' === $day ) {
 					$tanks = array();
@@ -640,6 +742,7 @@ class Qt_Start {
 				'event_ids' => array(),
 			);
 		}
+		self::keep_order_day( (int) ( $order['id'] ?? 0 ), $typed, $today ); // The bags put in later start on it too.
 		return array(
 			'error'     => '',
 			'message'   => $message,
@@ -688,18 +791,15 @@ class Qt_Start {
 				$parts[] = sprintf( __( 'The suggested Ready to ship day is now %s. Ready to ship days already set did not move.', 'fishotel-misc-plugin' ), Dates::us( Replay::suggested_sale_date( $first, (int) ( $settings['sale_ready_days'] ?? Replay::DEFAULT_SALE_READY_DAYS ) ) ) );
 			}
 		}
+		// The reason first, once, then how many groups (0.46.37) — never every group's name before it.
 		$why = array();
 		foreach ( $done['refused'] as $id => $reason ) {
-			$why[ $reason ][] = self::group_name( $done['stays'][ $id ] );
+			$why[ $reason ][] = $id;
 		}
-		foreach ( $why as $reason => $names ) {
-			if ( 'finished' === $reason ) {
-				/* translators: %s: groups */
-				$parts[] = sprintf( __( 'Not changed: %s — finished QT.', 'fishotel-misc-plugin' ), implode( '; ', $names ) );
-			} else {
-				/* translators: 1: groups, 2: why */
-				$parts[] = sprintf( __( 'Not changed: %1$s. %2$s', 'fishotel-misc-plugin' ), implode( '; ', $names ), self::refusal( $reason, (string) ( reset( $done['stays'] )['checkin_date'] ?? '' ) ) );
-			}
+		foreach ( $why as $reason => $ids ) {
+			$n = count( $ids );
+			/* translators: %d: groups */
+			$parts[] = self::refusal( $reason, (string) ( $done['stays'][ $ids[0] ]['checkin_date'] ?? '' ) ) . ' ' . sprintf( _n( '%d group not changed.', '%d groups not changed.', $n, 'fishotel-misc-plugin' ), $n );
 		}
 		return implode( ' ', $parts );
 	}

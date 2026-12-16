@@ -196,6 +196,26 @@ class Replay {
 	const NOTE_UNDO = 'undo of #';
 
 	/**
+	 * The part of an arrival's note that carries its Received day when the
+	 * arrival is dated later than that day (0.46.37): "received 2026-12-15",
+	 * the whole note or one " · " part of it. A bag received yesterday and
+	 * put into a group that already holds events of today is written after
+	 * them (Replay::after_events()), so its event_at is today: its day is
+	 * read from here (Replay::event_day()).
+	 *
+	 * @var string
+	 */
+	const NOTE_RECEIVED = 'received ';
+
+	/**
+	 * The separator between the parts of a note (a space, U+00B7, a
+	 * space): with_received() writes it, carried_day() splits on it.
+	 *
+	 * @var string
+	 */
+	const NOTE_PART = ' · ';
+
+	/**
 	 * The area whose tanks mean "cleared" when a stay moves into them.
 	 *
 	 * @var string
@@ -249,6 +269,98 @@ class Replay {
 			return '';
 		}
 		return self::date_in_zone( (int) $ts, $tz );
+	}
+
+	/**
+	 * The site day of an event (0.46.37): an arrival whose note carries its
+	 * Received day ("received Y-m-d", NOTE_RECEIVED) is that day; any other
+	 * event is the day of its event_at (event_date()). Events written before
+	 * 0.46.37 never carry one, so they read exactly as before.
+	 *
+	 * @param array                     $event Event (type, note, event_at).
+	 * @param \DateTimeZone|string|null $tz    Zone.
+	 * @return string Y-m-d ('' when unparseable)
+	 */
+	public static function event_day( array $event, $tz = null ) {
+		if ( 'arrival' === (string) ( $event['type'] ?? '' ) ) {
+			$day = self::carried_day( (string) ( $event['note'] ?? '' ) );
+			if ( '' !== $day ) {
+				return $day;
+			}
+		}
+		return self::event_date( (string) ( $event['event_at'] ?? '' ), $tz );
+	}
+
+	/**
+	 * The Received day a note carries ("received Y-m-d" as the whole note
+	 * or as one " · " part of it), '' when none.
+	 *
+	 * @param string $note Note.
+	 * @return string Y-m-d or ''.
+	 */
+	public static function carried_day( $note ) {
+		$note = (string) $note;
+		if ( false === strpos( $note, self::NOTE_RECEIVED ) ) {
+			return '';
+		}
+		// Plain string functions on purpose: no pattern with a non-ASCII
+		// character, which a PCRE library may read differently.
+		$skip = strlen( self::NOTE_RECEIVED );
+		foreach ( explode( self::NOTE_PART, $note ) as $part ) {
+			if ( 0 !== strpos( $part, self::NOTE_RECEIVED ) ) {
+				continue;
+			}
+			$day = (string) substr( $part, $skip );
+			if ( 10 === strlen( $day ) && self::is_date( $day ) ) {
+				return $day;
+			}
+		}
+		return '';
+	}
+
+	/**
+	 * A note with the Received day added as its last part (" · received
+	 * Y-m-d"; the whole note when it was empty).
+	 *
+	 * @param string $note Note.
+	 * @param string $day  Y-m-d.
+	 * @return string
+	 */
+	public static function with_received( $note, $day ) {
+		$note = (string) $note;
+		if ( ! self::is_date( $day ) || '' !== self::carried_day( $note ) ) {
+			return $note;
+		}
+		return ( '' !== $note ? $note . self::NOTE_PART : '' ) . self::NOTE_RECEIVED . $day;
+	}
+
+	/**
+	 * When a write onto a group that already holds events happens (pure,
+	 * 0.46.37): at $at — noon of a Received day before today, or now — when
+	 * nothing on the group sorts after it; else after the group's last
+	 * event (now, or that event's own time when it is later than now). A
+	 * group's fish are worked out from its events in this order, so a bag
+	 * received yesterday and put in today after a count goes in after the
+	 * count, never under it. Its Received day goes in its note
+	 * (with_received()).
+	 *
+	 * @param array[] $events The group's events (any order; empty for a new group).
+	 * @param string  $at     UTC 'Y-m-d H:i:s' the write would take.
+	 * @param string  $now    UTC now.
+	 * @return string UTC 'Y-m-d H:i:s'.
+	 */
+	public static function after_events( array $events, $at, $now ) {
+		$latest = '';
+		foreach ( $events as $event ) {
+			$when = (string) ( $event['event_at'] ?? '' );
+			if ( strcmp( $when, $latest ) > 0 ) {
+				$latest = $when;
+			}
+		}
+		if ( '' === $latest || strcmp( (string) $at, $latest ) >= 0 ) {
+			return (string) $at; // The same second sorts by id: after.
+		}
+		return strcmp( (string) $now, $latest ) >= 0 ? (string) $now : $latest;
 	}
 
 	/**
@@ -654,12 +766,16 @@ class Replay {
 							$checkin    = ''; // Already here, nobody knows since when: no date, not a guessed one.
 							$first_seen = true;
 						} elseif ( ! $first_seen && '' !== $date ) {
-							$checkin    = $date;
+							$checkin    = self::event_day( $event, $tz ); // Its Received day, when its note carries one (0.46.37).
 							$first_seen = true;
 						}
 						if ( ! empty( $event['to_tank_id'] ) ) {
 							$tank_id = (int) $event['to_tank_id'];
 						}
+					} elseif ( $n < 0 && ! empty( $event['to_tank_id'] ) && 0 === strpos( (string) ( $event['note'] ?? '' ), self::NOTE_UNDO ) ) {
+						// The Undo of the arrival that took an emptied group into another tank puts the
+						// group back where it was (0.46.37; an undo written before carries no tank).
+						$tank_id = (int) $event['to_tank_id'];
 					}
 					break;
 
@@ -678,6 +794,11 @@ class Replay {
 				case 'count':
 					if ( null !== $qty && $qty >= 0 ) {
 						$qty_live = $qty;
+					}
+					if ( ! empty( $event['to_tank_id'] ) && 0 === strpos( (string) ( $event['note'] ?? '' ), self::NOTE_UNDO ) ) {
+						// The Undo of a count whose group stands, empty, in another tank brings the fish back
+						// in the tank they were counted in (0.46.37; an undo written before carries no tank).
+						$tank_id = (int) $event['to_tank_id'];
 					}
 					break;
 
@@ -920,9 +1041,13 @@ class Replay {
 	 *                            qty_live, a sale-date note's previous own date, a QT start
 	 *                            note's previous own QT start and an un-clear's previous
 	 *                            cleared date or cleared_unknown).
+	 * @param array $state_now    The state now, with every event (0.46.37): a count is then
+	 *                            undone by its change — the fish that came or went after it
+	 *                            stay (count_undo_qty()). Empty: the number before the count,
+	 *                            as until 0.46.37.
 	 * @return array|null type, qty, from_tank_id, to_tank_id, note.
 	 */
-	public static function compensating( array $event, array $state_before = array() ) {
+	public static function compensating( array $event, array $state_before = array(), array $state_now = array() ) {
 		$type = (string) ( $event['type'] ?? '' );
 		$qty  = isset( $event['qty'] ) && null !== $event['qty'] ? (int) $event['qty'] : null;
 		$id   = (int) ( $event['id'] ?? 0 );
@@ -940,7 +1065,7 @@ class Replay {
 					'type'         => $type,
 					'qty'          => -$n,
 					'from_tank_id' => null,
-					'to_tank_id'   => null,
+					'to_tank_id'   => 'arrival' === $type ? self::arrival_undo_tank( $event, $state_before, $state_now ) : null,
 					'note'         => $note,
 				);
 
@@ -994,7 +1119,7 @@ class Replay {
 			case 'count':
 				return array(
 					'type'         => 'count',
-					'qty'          => max( 0, (int) ( $state_before['qty_live'] ?? 0 ) ),
+					'qty'          => self::count_undo_qty( $qty, $state_before, $state_now ),
 					'from_tank_id' => null,
 					'to_tank_id'   => null,
 					'note'         => $note,
@@ -1035,6 +1160,202 @@ class Replay {
 			default:
 				return null;
 		}
+	}
+
+	/**
+	 * The number a count's Undo writes (pure, 0.46.37): a step back. What
+	 * the count changed (counted − the fish just before it) is taken off
+	 * the fish in the group now, so a bag put in, or a fish lost, after
+	 * the count stays as it is. Never below 0. A count that is the group's
+	 * last entry gives the number before it, as it always did. Without the
+	 * state now: the number before the count (until 0.46.37 always so, and
+	 * every fish that came in after the count was gone from the group
+	 * while its line still counted it).
+	 *
+	 * @param int|null $counted      The count's number.
+	 * @param array    $state_before The state just before the count.
+	 * @param array    $state_now    The state now (qty_live), or empty.
+	 * @return int
+	 */
+	public static function count_undo_qty( $counted, array $state_before, array $state_now = array() ) {
+		$before = max( 0, (int) ( $state_before['qty_live'] ?? 0 ) );
+		if ( null === $counted || (int) $counted < 0 || ! isset( $state_now['qty_live'] ) ) {
+			return $before;
+		}
+		return max( 0, (int) $state_now['qty_live'] - ( (int) $counted - $before ) );
+	}
+
+	/**
+	 * The tank an arrival's Undo puts its group back in (pure, 0.46.37),
+	 * or null (the group stays where it is, as before). Only for the
+	 * arrival that opened an emptied group in another tank (a bag of the
+	 * line after a count of 0, the desk's check-in that takes an emptied
+	 * group again): the group was empty just before it, stands in the
+	 * arrival's tank now, and is empty again after the Undo. The Undo then
+	 * takes back everything that arrival did, the tank too; a count's Undo
+	 * after it brings the fish back in the tank they were counted in.
+	 *
+	 * @param array $event        The arrival.
+	 * @param array $state_before The state just before it.
+	 * @param array $state_now    The state now (empty: not known, null).
+	 * @return int|null
+	 */
+	public static function arrival_undo_tank( array $event, array $state_before, array $state_now ) {
+		$to   = (int) ( $event['to_tank_id'] ?? 0 );
+		$was  = (int) ( $state_before['tank_id'] ?? 0 );
+		$qty  = (int) ( $event['qty'] ?? 0 );
+		if ( $to <= 0 || $was <= 0 || $was === $to || $qty <= 0 || ! isset( $state_now['qty_live'], $state_now['tank_id'] ) ) {
+			return null;
+		}
+		if ( (int) ( $state_before['qty_live'] ?? 0 ) > 0 || (int) $state_now['tank_id'] !== $to || (int) $state_now['qty_live'] - $qty > 0 ) {
+			return null;
+		}
+		return $was;
+	}
+
+	/**
+	 * Where a count's Undo would put its change, when that is not the tank
+	 * the group stands in now (pure, 0.46.37) — else null. The fish a count
+	 * took off (or found) were in the tank it was made in; they go on with
+	 * the group only by a whole move made while the group still stood in
+	 * their tank with fish in it. A group emptied by the count and opened
+	 * again elsewhere by a later bag, or moved while empty, stands in
+	 * another tank than those fish: the Undo would add them to (or take
+	 * them from) a tank they were never in. Null too when the Undo changes
+	 * nothing.
+	 *
+	 * @param array   $stay     The group (its row: the replay's fallbacks).
+	 * @param array[] $events   Its events.
+	 * @param int     $count_id The count.
+	 * @param string  $today    Site date.
+	 * @return array{counted: int, tank: int, now: int, live: int, change: int, at: int}|null
+	 *         counted = the tank it was counted in, tank = where those fish are, now = the group's
+	 *         tank now, live = its fish now, change = fish the Undo adds (below 0: takes),
+	 *         at = the entry that put those fish in that tank (the count, or a whole move).
+	 */
+	public static function count_undo_elsewhere( array $stay, array $events, $count_id, $today ) {
+		$sorted = self::sort_events( $events );
+		$upto   = array();
+		$count  = null;
+		$after  = array();
+		foreach ( $sorted as $event ) {
+			if ( null !== $count ) {
+				$after[] = $event;
+				continue;
+			}
+			if ( (int) ( $event['id'] ?? 0 ) === (int) $count_id ) {
+				$count = $event;
+				continue;
+			}
+			$upto[] = $event;
+		}
+		if ( ! $count || 'count' !== (string) ( $count['type'] ?? '' ) || null === ( $count['qty'] ?? null ) || (int) $count['qty'] < 0 || 0 === strpos( (string) ( $count['note'] ?? '' ), self::NOTE_UNDO ) ) {
+			return null;
+		}
+		$then    = self::state( $stay, $upto, $today );
+		$counted = (int) ( $then['tank_id'] ?? 0 );
+		$fish    = $counted;
+		$at      = (int) $count['id'];
+		$upto[]  = $count;
+		foreach ( $after as $event ) {
+			if ( self::is_whole_move( $event ) && ! empty( $event['to_tank_id'] ) ) {
+				$prev = self::state( $stay, $upto, $today );
+				if ( (int) ( $prev['tank_id'] ?? 0 ) === $fish && (int) $prev['qty_live'] > 0 ) {
+					$fish = (int) $event['to_tank_id']; // The fish went with the group.
+					$at   = (int) ( $event['id'] ?? 0 );
+				}
+			}
+			$upto[] = $event;
+		}
+		$now = self::state( $stay, $events, $today );
+		if ( $fish <= 0 || empty( $now['tank_id'] ) || (int) $now['tank_id'] === $fish ) {
+			return null;
+		}
+		$change = self::count_undo_qty( (int) $count['qty'], $then, $now ) - (int) $now['qty_live'];
+		if ( 0 === $change ) {
+			return null;
+		}
+		return array(
+			'counted' => $counted,
+			'tank'    => $fish,
+			'now'     => (int) $now['tank_id'],
+			'live'    => (int) $now['qty_live'],
+			'change'  => $change,
+			'at'      => $at,
+		);
+	}
+
+	/**
+	 * Whether a count's Undo would take more fish than the group holds
+	 * (pure, 0.46.37): the count added fish and some of them died, were
+	 * sold or moved since, so the step back (count_undo_qty()) would have
+	 * to go below 0. Undoing it at 0 would make fish up when what came
+	 * after is undone in turn: what came after is undone first.
+	 *
+	 * @param array   $stay     The group (its row: the replay's fallbacks).
+	 * @param array[] $events   Its events.
+	 * @param int     $count_id The count.
+	 * @param string  $today    Site date.
+	 * @return bool
+	 */
+	public static function count_undo_short( array $stay, array $events, $count_id, $today ) {
+		$count  = null;
+		$before = array();
+		foreach ( self::sort_events( $events ) as $event ) {
+			if ( (int) ( $event['id'] ?? 0 ) === (int) $count_id ) {
+				$count = $event;
+				break;
+			}
+			$before[] = $event;
+		}
+		if ( ! $count || 'count' !== (string) ( $count['type'] ?? '' ) || null === ( $count['qty'] ?? null ) || (int) $count['qty'] < 0 ) {
+			return false;
+		}
+		$then = max( 0, (int) self::state( $stay, $before, $today )['qty_live'] );
+		$now  = max( 0, (int) self::state( $stay, $events, $today )['qty_live'] );
+		return $now - ( (int) $count['qty'] - $then ) < 0;
+	}
+
+	/**
+	 * Whether a full recount was replaced by a later one (pure, 0.46.37):
+	 * a count that is not an undo and not undone, and sorts after it
+	 * (event_at, then id). The later count set the number on its own, so
+	 * the earlier one's Undo would take its change off a number it never
+	 * made: the later count is undone first.
+	 *
+	 * @param array[] $events   The group's events.
+	 * @param int     $count_id The count.
+	 * @return bool
+	 */
+	public static function count_replaced( array $events, $count_id ) {
+		$seen = false;
+		foreach ( self::sort_events( $events ) as $event ) {
+			$id = (int) ( $event['id'] ?? 0 );
+			if ( $id === (int) $count_id ) {
+				$seen = true;
+				continue;
+			}
+			if ( ! $seen || 'count' !== (string) ( $event['type'] ?? '' ) || null === ( $event['qty'] ?? null ) || (int) $event['qty'] < 0 ) {
+				continue;
+			}
+			if ( 0 !== strpos( (string) ( $event['note'] ?? '' ), self::NOTE_UNDO ) && ! self::is_undone( $events, $id ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Whether one event sorts after another (pure): by event_at, then id —
+	 * the order a group's fish are worked out in (sort_events()).
+	 *
+	 * @param array $a An event.
+	 * @param array $b Another one.
+	 * @return bool True when $a comes after $b.
+	 */
+	public static function sorts_after( array $a, array $b ) {
+		$t = strcmp( (string) ( $a['event_at'] ?? '' ), (string) ( $b['event_at'] ?? '' ) );
+		return 0 !== $t ? $t > 0 : (int) ( $a['id'] ?? 0 ) > (int) ( $b['id'] ?? 0 );
 	}
 
 	/**

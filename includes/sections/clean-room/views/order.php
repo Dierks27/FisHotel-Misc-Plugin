@@ -85,12 +85,8 @@ foreach ( $order['lines'] as $fh_l ) {
 		break;
 	}
 }
-$fh_checkin_lines = 0; // Lines the check-in would make a group for (the guard counts the others).
-foreach ( $order['lines'] as $fh_l ) {
-	if ( empty( $fh_l['stay_id'] ) && (int) ( $fh_l['qty_received'] ?? 0 ) > 0 ) {
-		$fh_checkin_lines++;
-	}
-}
+// Lines the check-in would make a group for (the guard counts the others); a line whose group an Undo emptied too (0.46.37).
+$fh_checkin_lines = Admin_Workbook::check_in_lines( $order, isset( $emptied ) && is_array( $emptied ) ? $emptied : array() );
 $tie        = isset( $tie ) && is_array( $tie ) ? $tie : array( 'panel' => array(), 'looks' => array(), 'guard' => array() );
 $fh_unknown = Admin_Workbook::unknown_lines( $order );
 $fh_view    = in_array( (string) ( $view['view'] ?? '' ), Admin_Workbook::VIEWS, true ) ? (string) $view['view'] : 'entry';
@@ -378,17 +374,7 @@ $fh_line_row = static function ( $i, array $line, array $fig ) use ( $spa_tanks,
 				<div class="fh-cr-sale__row">
 					<label class="screen-reader-text" for="fh-cr-qt-date"><?php esc_html_e( 'QT start', 'fishotel-misc-plugin' ); ?></label>
 					<input type="date" id="fh-cr-qt-date" class="fh-cr-input" value="<?php echo esc_attr( $fh_qc['date'] ); ?>" min="<?php echo esc_attr( $fh_qc['min'] ); ?>" max="<?php echo esc_attr( $fh_qc['max'] ); ?>">
-					<button type="button" class="button button-primary fh-cr-qt-set">
-						<?php
-						if ( 'late' === $fh_qc['state'] ) {
-							esc_html_e( 'Change', 'fishotel-misc-plugin' );
-						} elseif ( 'mixed' === $fh_qc['state'] ) {
-							esc_html_e( 'Set for all', 'fishotel-misc-plugin' );
-						} else {
-							esc_html_e( 'Start QT late', 'fishotel-misc-plugin' );
-						}
-						?>
-					</button>
+					<button type="button" class="button button-primary fh-cr-qt-set"><?php echo esc_html( (string) ( $fh_qc['button'] ?? __( 'Start QT late', 'fishotel-misc-plugin' ) ) ); ?></button>
 					<?php if ( 'received' !== $fh_qc['state'] ) : ?>
 						<button type="button" class="button fh-cr-qt-same"><?php esc_html_e( 'Same as Received', 'fishotel-misc-plugin' ); ?></button>
 					<?php endif; ?>

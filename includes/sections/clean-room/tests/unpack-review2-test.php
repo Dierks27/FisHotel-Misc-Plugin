@@ -226,7 +226,9 @@ foreach ( $s->events( $gid ) as $ev ) {
 		$arr = $ev;
 	}
 }
-check( 'a desk check-in with dead fish: its arrival\'s Undo answer is as in 0.46.35 (not refused)', $arr && '' === Admin::undo_refusal( $s->stay( $gid ), $arr ), json_encode( $desk ) );
+// 0.46.37: refused too. Until then a desk check-in kept the 0.46.35 answer (not refused): the loss
+// stayed, the group held fewer than 0 inside, and the next fish into it filled the hole (FUZZ-3).
+check( 'a desk check-in with dead fish: its arrival\'s Undo is refused while the dead fish stand (0.46.37)', $arr && Unpack::undo_short_text() === Admin::undo_refusal( $s->stay( $gid ), $arr ), json_encode( $desk ) );
 
 echo "5. \"Did not come\" leaves a line checked in at the desk alone\n";
 list( $s, $o ) = r2_store( array( array( 'Blonde Test Tang', 3, 3 ), array( 'Test Goby', 2 ) ) );

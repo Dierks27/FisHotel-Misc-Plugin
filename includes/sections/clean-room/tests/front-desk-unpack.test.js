@@ -90,6 +90,11 @@ check( 'a size no list size holds: asked, Yes stops until one is picked', rb.lin
 var inLine = Object.assign( {}, line7, { state: 'in', in: 2, groupId: 40, tank: 513, size: '4-5"', sizeSlug: '4-5' } );
 rb = u.bagReadback( { qty: 1, dead: 0, inches: 6, size: { slug: '5-6', label: '5-6"', options: [], ask: false }, parts: [ { tank: 513, qty: 1 } ] }, inLine, ctx );
 check( 'decision 6 read back: "Line 7 went in as 4-5" (its first bag). This bag measured 6 in (5-6"). It goes in as 4-5"."', rb.lines.some( function ( l ) { return l.warn && 'Line 7 went in as 4-5" (its first bag). This bag measured 6 in (5-6"). It goes in as 4-5".' === l.text; } ) && rb.lines.some( function ( l ) { return 'Another bag of this line: 3 of 3 in after this.' === l.text; } ), rb );
+check( '…its first line says the measurement, never "→ size 5-6"" (0.46.37): "1 fish · 6 in"', '1 fish · 6 in' === rb.lines[ 0 ].text, rb.lines[ 0 ] );
+rb = u.bagReadback( { qty: 1, dead: 0, inches: 4.5, size: { slug: '4-5', label: '4-5"', options: [], ask: false }, parts: [ { tank: 513, qty: 1 } ] }, inLine, ctx );
+check( 'a later bag measured at its group\'s size: "1 fish · 4.5 in · size 4-5"", nothing more to say', '1 fish · 4.5 in · size 4-5"' === rb.lines[ 0 ].text && ! rb.lines.some( function ( l ) { return /goes in as/.test( l.text ); } ), rb.lines );
+rb = u.bagReadback( { qty: 1, dead: 0, inches: null, size: { slug: '5-6', label: '5-6"', options: [], ask: false }, parts: [ { tank: 513, qty: 1 } ] }, inLine, ctx );
+check( 'a later bag with another size picked, not measured: "1 fish", then "It goes in as 4-5""', '1 fish' === rb.lines[ 0 ].text && rb.lines.some( function ( l ) { return /It goes in as 4-5"\./.test( l.text ); } ), rb.lines );
 rb = u.bagReadback( { qty: 1, dead: 0, parts: [ { tank: 513, qty: 1 } ] }, Object.assign( {}, inLine, { desk: true } ), ctx );
 check( 'a line checked in at the desk: "This bag adds to it."', rb.lines.some( function ( l ) { return /checked in at the desk already \(2 in Tank 513\)\. This bag adds to it\./.test( l.text ); } ) );
 rb = u.bagReadback( { species: 'Flame Angel', qty: 1, dead: 0, parts: [ { tank: 511, qty: 1 } ] }, null, ctx );
@@ -104,6 +109,8 @@ rb = u.bagReadback( u.bagDraft( { qty: 1, inches: 3, size: edge, parts: [ { tank
 check( '…read back: "the size the order says", and no "the order said" note', rb.lines.some( function ( l ) { return '3 inches is on the line between 2-3" and 3-4": the size the order says. The other is a tap away.' === l.text; } ) && ! rb.lines.some( function ( l ) { return /the order said/.test( l.text ); } ) && '1 fish · 3 in → size 3-4"' === rb.lines[ 0 ].text, rb.lines );
 rb = u.bagReadback( { qty: 4, dead: 0, parts: [ { tank: 511, qty: 3 }, { tank: 0, qty: 1 } ] }, line7, ctx );
 check( '"+ Another tank" just pressed: "Pick the tank for the other fish." — no "the bag held 3" to tap', 'Pick the tank for the other fish.' === rb.error && null === rb.fix, rb );
+rb = u.bagReadback( { qty: 4, dead: 0, parts: [ { tank: 511, qty: 0 }, { tank: 512, qty: 4 } ] }, line7, ctx );
+check( 'the second tank takes every fish: "Tank 511 gets no fish …" and no Yes (the server refuses a tank with 0)', 'Tank 511 gets no fish. Each tank needs at least 1 — use − on another tank.' === rb.error, rb );
 var DOSED = 'Spa 600 is on day 9 of 14 Day CM for 1 other group. These fish are in that water from today; a later QT start only moves their own schedule.';
 var dctx = Object.assign( {}, ctx, { order: Object.assign( {}, ctx.order, { dosing: { 611: DOSED, 621: DOSED } } ), tanks: ctx.tanks.concat( [ { number: 611, empty: true, count: 0 }, { number: 621, empty: true, count: 0 } ] ) } );
 rb = u.bagReadback( { qty: 2, dead: 0, parts: [ { tank: 611, qty: 1 }, { tank: 621, qty: 1 } ] }, line7, Object.assign( {}, dctx, { qtLate: true } ) );
@@ -145,7 +152,7 @@ check( 'no countdown on a bag (no timer in the Unpack screens)', -1 === src.inde
 check( 'no speech recognition → "Type a bag"', /voiceApi\(\) \? '🎤  ' \+ t\('sayBag', 'Say a bag'\) : '⌨  ' \+ t\('typeBag', 'Type a bag'\)/.test( src ) );
 check( 'a spoken "yes" is never taken: what is heard only ever goes to read(), never to yes()', /u\.voice = \{ heard: texts\[0\] \|\| '' \};\s*read\(texts\);/.test( src ) && ! /onresult[\s\S]{0,400}yes\(/.test( src ) );
 check( 'the key is made once per bag sheet, kept across a retry', /u\.draft\.key = u\.draft\.key \|\| bagKey\(\);/.test( src ) );
-check( 'no connection: the bag stays on the screen (no view change on a failed write)', /catch\(function \(err\) \{\s*if \(onError && err && err\.data\) \{\s*onError\(err\);\s*\}\s*kit\.sayFailed\(err\);/.test( src ) );
+check( 'no connection: the bag stays on the screen (no view change on a failed write)', /catch\(function \(err\) \{[^}]*?state\.sending = false;\s*if \(onError && err && err\.data\) \{\s*onError\(err\);\s*\}\s*kit\.sayFailed\(err\);/.test( src ) );
 check( 'the tank screen: a phrase with inches waits for a tap (no_auto); "Unpack order … instead" while an order waits', /if \(ready && seconds > 0 && !p\.no_auto\)/.test( desk ) && /unpackOrder/.test( desk ) );
 check( 'the picker rows and the Arrival band', /function unpackRows\(\)/.test( desk ) && /unpackBand/.test( desk ) );
 
@@ -158,10 +165,69 @@ check( 'offerSayBag(): shown while a line waits, hidden when nothing is left or 
 	check( '…so Say a bag stays (offerSayBag( true, { waiting: 0 }, lines ))', true === u.offerSayBag( true, { waiting: 0 }, shortOnly ) );
 	check( '…but not when bags cannot go in', false === u.offerSayBag( false, { waiting: 0 }, shortOnly ) );
 	check( 'every line in in full (or did not come): Say a bag is gone', false === u.offerSayBag( true, { waiting: 0 }, allIn ) );
-	check( 'the header: "1 short" while a short line is left, "nothing left to unpack" only when nothing is', 'function' === typeof u.leftText && '1 short' === u.leftText( { waiting: 0 }, shortOnly ) && 'nothing left to unpack' === u.leftText( { waiting: 0 }, allIn ) && '2 to go' === u.leftText( { waiting: 2 }, shortOnly ) );
+	check( 'the header: "1 short" while a short line is left, "nothing left to unpack" only when nothing is', 'function' === typeof u.leftText && '1 short' === u.leftText( { waiting: 0 }, shortOnly ) && 'nothing left to unpack' === u.leftText( { waiting: 0 }, allIn ) && '2 lines to go' === u.leftText( { waiting: 2 }, shortOnly ) && '1 line to go' === u.leftText( { waiting: 1 }, shortOnly ) );
 	check( 'the list passes its lines to offerSayBag() and the header uses leftText()', /offerSayBag\(canBag, c, u\.screen\.lines\)/.test( src ) && /leftText\(c, u\.screen\.lines\)/.test( src ) );
 }());
 check( 'the list draws the Say a bag / Type a bag button and its hint through offerSayBag()', /if \(offerSayBag\(canBag, c, u\.screen\.lines\)\) \{\s*app\.appendChild\(el\('button', \{ type: 'button', class: 'fh-fd-say-bag'[^\n]*\n\s*app\.appendChild\(el\('p', \{ class: 'fh-fd-muted fh-fd-say-like'/.test( src ) );
+
+console.log( '7. What the phone reads back is what is stored (0.46.37)' );
+(function () {
+	var base = '2026-12-16';
+	function day( token ) {
+		var m = /^\{D([+-])(\d+)\}$/.exec( token );
+		if ( ! m ) {
+			return token;
+		}
+		var t = new Date( base + 'T12:00:00Z' );
+		t.setUTCDate( t.getUTCDate() + ( '-' === m[1] ? -1 : 1 ) * parseInt( m[2], 10 ) );
+		return t.toISOString().slice( 0, 10 );
+	}
+	function days( v ) {
+		if ( Array.isArray( v ) ) {
+			return v.map( days );
+		}
+		if ( v && 'object' === typeof v ) {
+			var o = {};
+			Object.keys( v ).forEach( function ( k ) { o[ k ] = days( v[ k ] ); } );
+			return o;
+		}
+		return 'string' === typeof v ? day( v ) : v;
+	}
+	var cases = days( JSON.parse( fs.readFileSync( path.join( __dirname, 'fixtures', 'unpack-readback.json' ), 'utf8' ) ) );
+	var us    = function ( v ) { return v.slice( 5, 7 ) + '-' + v.slice( 8 ) + '-' + v.slice( 2, 4 ); };
+	check( 'the server\'s states (tests/unpack-readback-test.php): at least 13', cases.length >= 13 );
+	cases.forEach( function ( c ) {
+		var rb = u.bagReadback( c.draft, c.line, { order: c.order, today: base, tanks: [], when: c.when, usDate: us } );
+		check( c.name + ': the read-back\'s stored = what the server stored', JSON.stringify( rb.stored ) === JSON.stringify( c.stored ), { phone: rb.stored, server: c.stored } );
+	} );
+	var fault = cases.filter( function ( c ) { return 'undone, then a bag at another size' === c.name; } )[ 0 ];
+	var rb    = u.bagReadback( fault.draft, fault.line, { order: fault.order, today: base, tanks: [], usDate: us } );
+	var words = rb.lines.map( function ( l ) { return l.text; } );
+	check( 'the fault, read back: "2 fish · 2.5 in → size 2-3"  (the order said 1-2")", "First bag of this line"', '2 fish · 2.5 in → size 2-3"  (the order said 1-2")' === words[ 0 ] && words.some( function ( l ) { return /^First bag of this line/.test( l ); } ) && '2-3' === rb.stored.size, words );
+	check( '…a line taken back is a first bag (isFirstBag), a line with fish in is not', true === u.isFirstBag( fault.line ) && false === u.isFirstBag( { state: 'in' } ) && true === u.isFirstBag( null ) );
+	check( '…decision 4 beside the order applies to it again (keepLineSize)', '3-4' === u.keepLineSize( { slug: '2-3', label: '2-3"', options: [ { slug: '2-3', label: '2-3"' }, { slug: '3-4', label: '3-4"' } ], ask: false }, Object.assign( {}, fault.line, { sizeSlug: '3-4' } ) ).slug );
+	var later = cases.filter( function ( c ) { return 'short (a later bag)' === c.name; } )[ 0 ];
+	words = u.bagReadback( later.draft, later.line, { order: later.order, today: base, tanks: [], usDate: us } ).lines.map( function ( l ) { return l.text; } );
+	check( 'a later bag measured otherwise: "It goes in as 2-3"" (its group\'s size)', words.some( function ( l ) { return /went in as 2-3" \(its first bag\)\. This bag measured 3\.5 in \(3-4"\)\. It goes in as 2-3"\./.test( l ); } ), words );
+	var edited = Object.assign( {}, later.line, { groupSize: '4-5', groupSizeLabel: '4-5"' } );
+	var plain  = u.bagReadback( { qty: 1, dead: 0, parts: [ { tank: 512, qty: 1 } ] }, edited, { order: later.order, today: base, tanks: [], usDate: us } );
+	check( 'a group whose size was changed since: a bag with no size says "It goes in as 4-5"" and stores 4-5', plain.lines.some( function ( l ) { return 'It goes in as 4-5" (the size of its group).' === l.text; } ) && '4-5' === plain.stored.size, plain );
+	var late = cases.filter( function ( c ) { return 'Start QT late: the first bag' === c.name; } )[ 0 ];
+	words = u.bagReadback( late.draft, late.line, { order: late.order, today: base, tanks: [], when: late.when, usDate: us } ).lines.map( function ( l ) { return l.text; } );
+	check( 'QT not on the Received day: the read-back names the day ("QT starts 12-17-26 (Received 12-16-26).")', -1 !== words.indexOf( 'QT starts 12-17-26 (Received 12-16-26).' ), words );
+	var f = u.bagFields( Object.assign( { key: 'abcdefgh1234' }, fault.draft ), fault.line, { orderId: 1, readback: rb.stored } );
+	check( 'Yes posts the read-back with the bag (JSON)', JSON.stringify( rb.stored ) === f.readback );
+	check( '…and yes() hands it over; a question takes the order as it is now and draws the read-back again', /readback: rb\.stored/.test( src ) && /if \(err\.data\.unpack\) \{[\s\S]{0,200}take\(err\.data\.unpack\);[\s\S]{0,80}u\.line = line \? \(lineById\(line\.id\) \|\| line\) : null;/.test( src ) );
+	check( 'the server hands the order back with every Unpack question (ask)', /\$error\['unpack'\] = Unpack_Bag::screen\(/.test( fs.readFileSync( path.join( __dirname, '..', 'class-front-desk.php' ), 'utf8' ) ) );
+	check( '"Did not come" offered on a line taken back too (never on a line checked in at the desk)', /line\.state === 'waiting' && !line\.desk/.test( src ) );
+	var counted = cases.filter( function ( c ) { return 'a bag taken back while a count stood, then a measured bag' === c.name; } )[ 0 ];
+	check( 'the server says which bag is a first bag (firstBag) and the phone follows it: a waiting line whose group still holds counted fish takes a later bag', counted && false === counted.line.firstBag && 'waiting' === counted.line.state && false === u.isFirstBag( counted.line ) && true === u.isFirstBag( { state: 'in', firstBag: true } ) && false === u.isFirstBag( { state: 'waiting', firstBag: false } ) );
+	words = u.bagReadback( counted.draft, counted.line, { order: counted.order, today: base, tanks: [], usDate: us } ).lines.map( function ( l ) { return l.text; } );
+	check( '…its read-back says so: "Another bag of this line", the group\'s size, and the fish the count left in it', words.some( function ( l ) { return /^Another bag of this line: 2 of 2 in after this\./.test( l ); } ) && words.some( function ( l ) { return /It goes in as 1-2"\./.test( l ); } ) && -1 !== words.indexOf( 'Its group already holds 1 fish that no bag brought (a count). This bag adds to it.' ), words );
+}());
+
+console.log( '8. The words (0.46.37)' );
+check( 'the list heading counts a short line as still to unpack (the header says "1 short", the heading "· 1")', /t\('stillToUnpack', 'Still to unpack'\) \+ ' · ' \+ g\.waiting\.length/.test( src ) && 1 === u.listGroups( [ { name: 'Test Goby', state: 'in', in: 2, expected: 4 } ], '' ).waiting.length );
 
 console.log( '\n' + ( failures ? failures + ' of ' + checks + ' checks FAILED' : 'All ' + checks + ' checks passed' ) );
 process.exit( failures ? 1 : 0 );

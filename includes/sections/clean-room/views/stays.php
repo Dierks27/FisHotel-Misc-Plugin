@@ -42,6 +42,7 @@ use FisHotel\Misc\Sections\Clean_Room\Admin_No_Product;
 use FisHotel\Misc\Sections\Clean_Room\No_Product;
 use FisHotel\Misc\Sections\Clean_Room\Admin_Workbook;
 use FisHotel\Misc\Sections\Clean_Room\Clean_Room;
+use FisHotel\Misc\Sections\Clean_Room\Costing;
 use FisHotel\Misc\Sections\Clean_Room\Identify;
 use FisHotel\Misc\Sections\Clean_Room\Layout;
 use FisHotel\Misc\Sections\Clean_Room\Past_Due;
@@ -161,7 +162,7 @@ $fh_table  = static function ( array $rows, $open ) use ( $today, $sizes, $fh_st
 							<?php echo esc_html( trim( (string) $fh_stay['supplier'] . ' ' . (string) $fh_stay['order_ref'] ) ); ?>
 						<?php endif; ?>
 						<?php if ( null !== $fh_stay['landed_cost'] ) : ?>
-							<span class="fh-cr-sub"><?php echo esc_html( number_format( (float) $fh_stay['landed_cost'], 2 ) ); ?></span>
+							<span class="fh-cr-sub"><?php echo esc_html( Costing::money( $fh_stay['landed_cost'] ) ); // "$20.54" (0.46.37). ?></span>
 						<?php endif; ?>
 						<span class="fh-cr-sub"><?php echo esc_html( Admin::source_label( (string) $fh_stay['source'] ) ); ?></span>
 					</td>
@@ -199,7 +200,14 @@ $fh_table  = static function ( array $rows, $open ) use ( $today, $sizes, $fh_st
 								<label><?php esc_html_e( 'Product ID', 'fishotel-misc-plugin' ); ?> <input type="number" class="fh-cr-input fh-cr-input--num" name="product_id" value="<?php echo esc_attr( (string) $fh_stay['product_id'] ); ?>" min="0"></label>
 								<label><?php esc_html_e( 'Received', 'fishotel-misc-plugin' ); ?> <input type="date" class="fh-cr-input" name="checkin_date" value="<?php echo esc_attr( $fh_stay['checkin_date'] ); ?>" max="<?php echo esc_attr( $today ); ?>"></label>
 								<?php if ( 'in_qt' === (string) $fh_stay['status'] || ! empty( $fh_stay['qt_start_override'] ) ) : // Empty = the Received day (0.46.36). ?>
-									<label title="<?php esc_attr_e( 'The day treatment began, when later than Received. Empty = the Received day.', 'fishotel-misc-plugin' ); ?>"><?php esc_html_e( 'QT start', 'fishotel-misc-plugin' ); ?> <input type="date" class="fh-cr-input" name="qt_start_date" value="<?php echo esc_attr( (string) ( $fh_stay['qt_start_override'] ?? '' ) ); ?>" min="<?php echo esc_attr( (string) $fh_stay['checkin_date'] ); ?>"></label>
+									<?php
+									// The server's limits (Replay::qt_start_check()): not before Received, at most 14 days after it,
+									// at most 14 days ahead of today (0.46.37). The hint says what an empty box means.
+									$fh_rcv  = Replay::is_date( $fh_stay['checkin_date'] ?? null ) ? (string) $fh_stay['checkin_date'] : '';
+									$fh_qmax = '' !== $fh_rcv ? min( Replay::add_days( $fh_rcv, Replay::QT_START_MAX_LATE ), Replay::add_days( (string) $today, Replay::QT_START_MAX_AHEAD ) ) : Replay::add_days( (string) $today, Replay::QT_START_MAX_AHEAD );
+									?>
+									<label class="fh-cr-qtedit" title="<?php esc_attr_e( 'The day treatment began, when later than Received. Empty = the Received day.', 'fishotel-misc-plugin' ); ?>"><?php esc_html_e( 'QT start', 'fishotel-misc-plugin' ); ?> <input type="date" class="fh-cr-input" name="qt_start_date" value="<?php echo esc_attr( (string) ( $fh_stay['qt_start_override'] ?? '' ) ); ?>" min="<?php echo esc_attr( $fh_rcv ); ?>" max="<?php echo esc_attr( $fh_qmax ); ?>" data-late="<?php echo esc_attr( (string) Replay::QT_START_MAX_LATE ); ?>" data-ahead-max="<?php echo esc_attr( Replay::add_days( (string) $today, Replay::QT_START_MAX_AHEAD ) ); ?>">
+										<span class="fh-cr-sub fh-cr-qtedit__hint"><?php echo esc_html( '' !== $fh_rcv ? sprintf( /* translators: %s: date */ __( 'Empty = the Received day (%s).', 'fishotel-misc-plugin' ), Dates::us( $fh_rcv ) ) : __( 'Empty = the Received day.', 'fishotel-misc-plugin' ) ); ?></span></label>
 								<?php endif; ?>
 								<label><?php esc_html_e( 'Supplier', 'fishotel-misc-plugin' ); ?> <input type="text" class="fh-cr-input" name="supplier" value="<?php echo esc_attr( (string) $fh_stay['supplier'] ); ?>"></label>
 								<label><?php esc_html_e( 'Fish order ref', 'fishotel-misc-plugin' ); ?> <input type="text" class="fh-cr-input" name="order_ref" value="<?php echo esc_attr( (string) $fh_stay['order_ref'] ); ?>"></label>

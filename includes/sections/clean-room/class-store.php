@@ -328,8 +328,10 @@ class Store {
 		if ( self::tables_exist() ) {
 			self::make_nullable();
 		}
-		if ( self::tables_exist() && self::schema_ready( self::present_columns(), self::present_enums() ) && ! self::missing_nullable( self::present_nullable() ) ) {
-			self::settle_qt_start_fence( $installed );
+		// The 1.9 fence must be decided before the version is written: when its query fails the
+		// version is NOT written, so the next page load runs the step again and decides then (0.46.37;
+		// until then nothing at all would ever decide it — the gate was closed behind it).
+		if ( self::tables_exist() && self::schema_ready( self::present_columns(), self::present_enums() ) && ! self::missing_nullable( self::present_nullable() ) && self::settle_qt_start_fence( $installed ) ) {
 			update_option( self::DB_VERSION_OPTION, self::DB_VERSION, true );
 			self::seed_if_empty();
 			self::backfill_system_gallons();
@@ -380,13 +382,16 @@ class Store {
 	 * The 1.9 fence, decided once (qt_start_fence_step()). The answer is
 	 * always written — 0 when no hand-typed note exists — with add_option(),
 	 * which never replaces a value that is there. A query that fails writes
-	 * nothing, so the next run of the step decides.
+	 * nothing and reports it (false): install() then does not write the
+	 * database version either, so the next page load runs the step again
+	 * and decides then.
 	 *
 	 * @param mixed $installed The version stored before this step (false = none).
+	 * @return bool True when the fence is decided (now or before); false when a query failed.
 	 */
 	public static function settle_qt_start_fence( $installed ) {
 		if ( null !== get_option( self::QT_START_FENCE_OPTION, null ) ) {
-			return;
+			return true;
 		}
 		global $wpdb;
 		try {
@@ -394,12 +399,13 @@ class Store {
 			$step   = self::qt_start_fence_step( $installed, false, $cached );
 			$max    = 'look' === $step ? (int) $wpdb->get_var( $wpdb->prepare( 'SELECT MAX(id) FROM ' . self::table( 'stay_events' ) . " WHERE type = 'note' AND note LIKE %s", $wpdb->esc_like( Replay::NOTE_QT_START ) . '%' ) ) : 0; // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
 		} catch ( \Throwable $e ) {
-			return;
+			return false;
 		}
 		if ( isset( $wpdb->last_error ) && '' !== (string) $wpdb->last_error ) {
-			return; // A query failed: decide on the next run, never on a guess.
+			return false; // A query failed: decide on the next run, never on a guess.
 		}
 		add_option( self::QT_START_FENCE_OPTION, max( 0, $max ), '', true );
+		return true;
 	}
 
 	/**
@@ -2851,12 +2857,84 @@ class Store {
 		}
 
 		$before = $this->state_before( array_merge( $stay, array( 'events' => $events ) ), (int) $event['id'], $today, $settings );
-		$comp   = Replay::compensating( $event, $before );
+		$now    = in_array( (string) ( $event['type'] ?? '' ), array( 'count', 'arrival' ), true ) ? Replay::state( $stay, $events, $today, $this->replay_opts( $settings ) ) : array(); // A count is undone by its change; an arrival's Undo may put its group back in its tank (0.46.37).
+		$comp   = Replay::compensating( $event, $before, $now );
 		if ( ! $comp ) {
 			return null;
 		}
+		if ( ! empty( $comp['to_tank_id'] ) && 'arrival' === (string) $comp['type'] && array_key_exists( (int) $comp['to_tank_id'], (array) $this->slot_setups() ) ) {
+			$comp['to_tank_id'] = null; // A temporary tank: the group stays where it is (its count's Undo brings the fish back there).
+		}
+		if ( 'count' === (string) $comp['type'] ) {
+			$back = self::count_back_tank( $this, array_merge( $stay, array( 'events' => $events ) ), (int) $event['id'], $today );
+			if ( $back > 0 ) {
+				$comp['to_tank_id'] = $back; // The group stands, empty, elsewhere: the fish come back where they were counted.
+			}
+		}
 
-		return $this->record_event( (int) $stay['id'], array_merge( $base, $comp, array( 'event_at' => gmdate( 'Y-m-d H:i:s' ) ) ), $today, $settings );
+		// A count's Undo is a step back from the fish now, so it sorts after every event on the group,
+		// also one stamped later than now (a server clock that went back): never before what it counted in.
+		$at = 'count' === (string) $comp['type'] ? Replay::after_events( $events, gmdate( 'Y-m-d H:i:s' ), gmdate( 'Y-m-d H:i:s' ) ) : gmdate( 'Y-m-d H:i:s' );
+		return $this->record_event( (int) $stay['id'], array_merge( $base, $comp, array( 'event_at' => $at ) ), $today, $settings );
+	}
+
+	/**
+	 * Whether fish can come back in a tank (store-bound, static so the
+	 * tests' stand-in shares it; 0.46.37): 'ok'; 'gone' when the tank is
+	 * no longer in the layout; 'closed' when it is offline, or a temporary
+	 * tank whose setup at that time no longer stands there (taken down, or
+	 * another setup since).
+	 *
+	 * @param object  $store   Store or stand-in (tank(), slot_setups()).
+	 * @param array[] $events  The group's events.
+	 * @param int     $tank_id The tank.
+	 * @param int     $upto_id The entry that put the fish there (the setup read up to it).
+	 * @return string
+	 */
+	public static function count_tank_open( $store, array $events, $tank_id, $upto_id ) {
+		$tank = (int) $tank_id > 0 ? $store->tank( (int) $tank_id ) : null;
+		if ( ! $tank ) {
+			return 'gone';
+		}
+		if ( 'offline' === (string) ( $tank['status'] ?? '' ) || 'offline' === (string) ( $tank['building']['status'] ?? '' ) ) {
+			return 'closed';
+		}
+		$slots = (array) $store->slot_setups();
+		if ( ! array_key_exists( (int) $tank_id, $slots ) ) {
+			return 'ok';
+		}
+		$upto = array();
+		foreach ( Replay::sort_events( $events ) as $event ) {
+			$upto[] = $event;
+			if ( (int) ( $event['id'] ?? 0 ) === (int) $upto_id ) {
+				break;
+			}
+		}
+		$then = self::stay_setup( array( 'events' => $upto ), (int) $tank_id );
+		return (int) $slots[ (int) $tank_id ] > 0 && $then === (int) $slots[ (int) $tank_id ] ? 'ok' : 'closed';
+	}
+
+	/**
+	 * The tank a count's Undo writes on its row (store-bound, static so the
+	 * tests' stand-in shares it; 0.46.37), 0 for none: the tank the counted
+	 * fish were in, when the group stands empty in another one and that
+	 * tank can take them (Replay::count_undo_elsewhere(), count_tank_open()).
+	 * A group that holds fish elsewhere is refused before (Front_Desk::
+	 * count_undo_refusal()).
+	 *
+	 * @param object $store    Store or stand-in.
+	 * @param array  $stay     The group with its events.
+	 * @param int    $count_id The count.
+	 * @param string $today    Site date.
+	 * @return int
+	 */
+	public static function count_back_tank( $store, array $stay, $count_id, $today ) {
+		$events = (array) ( $stay['events'] ?? array() );
+		$where  = Replay::count_undo_elsewhere( $stay, $events, (int) $count_id, (string) $today );
+		if ( ! $where || $where['live'] > 0 || $where['change'] <= 0 ) {
+			return 0;
+		}
+		return 'ok' === self::count_tank_open( $store, $events, $where['tank'], $where['at'] ) ? (int) $where['tank'] : 0;
 	}
 
 	/**
@@ -2998,8 +3076,13 @@ class Store {
 			return false;
 		}
 
-		$ids = array();
-		foreach ( self::split_events( $stay, (int) $sister, $qty, (int) $to_tank['id'], $base, gmdate( 'Y-m-d H:i:s' ), $reason ) as $step ) {
+		// Now — or, when an event on the group is stamped later than now (a bag written after it, a
+		// clock that went back), that event's time: the split sorts after everything already on the
+		// group, so it never finds fewer fish than it moves and reads as a whole-group move (0.46.37).
+		$events = isset( $stay['events'] ) && is_array( $stay['events'] ) ? $stay['events'] : (array) $this->events( (int) $stay['id'] );
+		$now    = Replay::after_events( $events, gmdate( 'Y-m-d H:i:s' ), gmdate( 'Y-m-d H:i:s' ) );
+		$ids    = array();
+		foreach ( self::split_events( $stay, (int) $sister, $qty, (int) $to_tank['id'], $base, $now, $reason ) as $step ) {
 			$written = $this->record_event( $step['stay_id'], $step['event'], $today, $settings );
 			if ( $written && $step['undo'] ) {
 				$ids[] = $written['event_id'];

@@ -140,7 +140,7 @@ check( 'a step of 0 leaves the value alone', near( Costing::round_to( 12.34, 0 )
 
 echo "6. money_in and the display helpers\n";
 check( 'money_in reads $ and thousands separators, blanks and junk fall back', near( Costing::money_in( '$1,234.50' ), 1234.5 ) && near( Costing::money_in( '' , 7 ), 7 ) && near( Costing::money_in( 'abc', 2.75 ), 2.75 ) && near( Costing::money_in( null, 4 ), 4 ) && near( Costing::money_in( true, 1 ), 1 ) && near( Costing::money_in( ' 12 ' ), 12 ) );
-check( 'money(): two decimals with thousands, the blank for null', '1,234.50' === Costing::money( 1234.5 ) && '0.00' === Costing::money( 0 ) && '—' === Costing::money( null ) && '' === Costing::money( null, '' ) && '257.14' === Costing::money( 40 * 10 / 7 + 200 ) );
+check( 'money(): two decimals with thousands, the blank for null', '$1,234.50' === Costing::money( 1234.5 ) && '$0.00' === Costing::money( 0 ) && '—' === Costing::money( null ) && '' === Costing::money( null, '' ) && '$257.14' === Costing::money( 40 * 10 / 7 + 200 ) );
 check( 'pct(): one decimal, the blank for null', '80.7%' === Costing::pct( 0.80714 ) && '100.0%' === Costing::pct( 1 ) && '—' === Costing::pct( null ) && '57.14%' === Costing::pct( 20 / 35, '—', 2 ) );
 check( 'num(): no trailing zeros, no −0', '2.75' === Costing::num( 2.75 ) && '3' === Costing::num( 3.0 ) && '0' === Costing::num( -0.001 ) && '1.5' === Costing::num( 1.5 ) && '—' === Costing::num( null ) );
 check( 'cents(): rounds for storage, null stays null', 32.14 === Costing::cents( 32.142857 ) && null === Costing::cents( null ) );

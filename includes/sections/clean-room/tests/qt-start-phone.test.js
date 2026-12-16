@@ -30,7 +30,7 @@ function check( label, ok, detail ) {
 
 console.log( '1. A group\'s dates' );
 var w = phone.datesText( { day: -1, status: 'in_qt', checkinDate: '2026-12-11', qtStart: '2026-12-14', qtOwn: '2026-12-14', qtWaiting: true } );
-check( 'waiting: "waiting" · "QT starts 12-14-26" · "received 12-11-26" (never day 0 or -1)', 'waiting' === w.day && 'QT starts 12-14-26' === w.qt && 'received 12-11-26' === w.arrived && '' === w.treatment, w );
+check( 'waiting: "waiting" · "QT starts 12-14-26" · "Received 12-11-26" (never day 0 or -1; "Received" as everywhere)', 'waiting' === w.day && 'QT starts 12-14-26' === w.qt && 'Received 12-11-26' === w.arrived && '' === w.treatment, w );
 var s = phone.datesText( { day: 3, status: 'in_qt', checkinDate: '2026-12-11', qtStart: '2026-12-14', qtOwn: '2026-12-14', qtWaiting: false } );
 check( 'started: "day 3" · "QT started 12-14-26"', 'day 3' === s.day && 'QT started 12-14-26' === s.qt && 'Received 12-11-26' === s.arrived, s );
 var o = phone.datesText( { day: 12, status: 'in_qt', checkinDate: '2026-11-09', checkinUnknown: false, clearedDate: null } );

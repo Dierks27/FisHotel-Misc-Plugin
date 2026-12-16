@@ -907,6 +907,26 @@ async function run() {
 	pass( 4.2 );
 	check( '… and that Undo is over: it is not offered again', null === page.undo() && 2 === page.posts.length );
 
+	// Fix round 7: an Undo refused for what stands since ("Undo that first, then the arrival") is kept.
+	var STANDS = 'A fish of this group died, was lost, sold or shipped after these fish came in. Undo that entry first, then this one.';
+	page = await lostOne( { screen: screen( true, 900 ), reply: inTurn( [ null, function () { return { refused: { message: STANDS, keepUndo: true } }; } ] ) } );
+	pass( 20 );
+	page.tapUndo();
+	await settle();
+	check( 'an undo refused for what stands since: said in the server\'s words', 'is-error' === page.kind() && STANDS === page.words(), page.words() );
+	pass( 4.2 );
+	check( '… and its Undo stays, inside its time, for after the other entry is undone', page.quiet() && null !== page.undo() );
+	pass( 1 );
+	page.tapUndo();
+	await settle();
+	check( '… a second tap sends the same Undo again, which goes through', 3 === page.posts.length && 'undo' === page.posts[2].act && JSON.stringify( page.posts[1]['event_ids[]'] ) === JSON.stringify( page.posts[2]['event_ids[]'] ) && 'Undone' === page.words(), JSON.stringify( page.posts ) + ' ' + page.words() );
+	page = await lostOne( { screen: screen( true, 900 ), reply: inTurn( [ null, function () { return { refused: { message: STANDS, keepUndo: true } }; } ] ) } );
+	pass( 897 );
+	page.tapUndo();
+	await settle();
+	pass( 4.2 );
+	check( '… but not past its time: then no Undo comes back', null === page.undo() && true === page.undoNode().hidden );
+
 	page = await lostOne( { screen: screen( true, 900 ), reply: inTurn( [ null, function () { return { offline: true }; } ] ) } );
 	pass( 20 );
 	page.tapUndo();

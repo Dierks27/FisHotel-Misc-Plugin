@@ -321,7 +321,7 @@ check( 'one fish is left in the first tank; the line points at that stay', 1 ===
 $anthias = $result['created'][1];
 check( 'the anthias stay together: one stay of 12 in 513, no split', 12 === $anthias['qty'] && 513 === $anthias['tank'] && array() === $anthias['splits'] && array( 'arrival 12 [] ->513' ) === events_of( $store, $anthias['stay_id'] ) );
 check( 'the plan was an intent: once the line is a stay it is forgotten', null === Splits::plan( $fly ) && array() === Splits::all()['plans'] );
-check( 'the message says it', '2 groups checked in to Tank 513, 521. 1 line split on into Tank 511, 522, 523, 524.' === Orders::check_in_message( $result ), Orders::check_in_message( $result ) );
+check( 'the message says it — groups counted as groups (2 lines, one split into 4 more: 6 groups)', '6 groups checked in to Tank 513, 521. 1 line split on into Tank 511, 522, 523, 524.' === Orders::check_in_message( $result ), Orders::check_in_message( $result ) );
 check( 'the order is received', 'received' === $store->order( $order_id )['status'] );
 
 echo "7. The line's figures count every tank of the split\n";

@@ -371,7 +371,8 @@
 					var fits = (size.options || []).map(function (o) { return String(o.label); });
 					line += ' · Size: ' + (fits.length ? inch + ' fits ' + fits.join(' and ') : 'no size holds ' + inch) + ' — pick it on the fish.';
 				} else if (size && size.label && (size.options || []).length > 1) {
-					line += ' (measured ' + String(parseFloat(Number(size.inches).toFixed(2))) + '": on the line between two sizes, the smaller; the other is a tap away)';
+					// The size another chip picked is said as picked, never as "the smaller" (0.46.37).
+					line += ' (measured ' + String(parseFloat(Number(size.inches).toFixed(2))) + '": ' + (size.picked ? 'you picked ' + String(size.label) + ')' : 'on the line between two sizes, the smaller; the other is a tap away)');
 				}
 				return line;
 			case 'qt_start':
@@ -488,7 +489,7 @@
 			// QT starts later than the fish arrived (0.46.36): no treatment day yet — "waiting", never "day 0".
 			out.day = get('qtWaiting', 'waiting');
 			out.qt = fmt(get('qtStarts', 'QT starts %s'), usDate(o.qtStart || o.qtOwn));
-			out.arrived = o.checkinDate ? fmt(get('receivedOn', 'received %s'), usDate(o.checkinDate)) : get('arrivedUnknown', 'Received: unknown');
+			out.arrived = o.checkinDate ? fmt(get('inSince', 'Received %s'), usDate(o.checkinDate)) : get('arrivedUnknown', 'Received: unknown'); // "Received", as everywhere (0.46.37).
 		} else if (o.checkinUnknown) {
 			out.day = get('dayUnknown', 'day ?');
 			out.arrived = get('arrivedUnknown', 'Received: unknown');
@@ -1426,9 +1427,9 @@
 			return data;
 		}).catch(function (err) {
 			var more = err && err.data ? err.data : null;
-			if (fields.act === 'undo' && err && typeof err.data !== 'undefined') {
+			if (fields.act === 'undo' && err && typeof err.data !== 'undefined' && !(more && more.keepUndo)) {
 				state.undo = null; // The server's own no: that Undo is over. A request that never got there leaves it for another try.
-			}
+			} // keepUndo: refused for what stands since ("Undo that first, then …"): kept, inside its time, for after.
 			if (more && typeof more.confirm === 'number') {
 				state.sure = more.confirm;
 			}
@@ -3829,6 +3830,7 @@
 			box.appendChild(el('div', { class: 'fh-fd-chips' }, (p.size.options || []).map(function (o) {
 				return el('button', { type: 'button', class: 'fh-fd-chip' + (o.slug === p.size.slug ? ' is-on' : ''), text: o.label, on: { click: function () {
 					clearTimers();
+					p.size.picked = p.size.picked || o.slug !== p.size.slug;
 					p.size.slug = o.slug;
 					p.size.label = o.label;
 					p.size.ask = false;

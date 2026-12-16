@@ -188,7 +188,7 @@ check( 'the fence is looked for only on a site that had an older Systems', Store
 $state = Replay::state( array(), array( array( 'id' => 1, 'type' => 'arrival', 'qty' => 2, 'to_tank_id' => 5, 'note' => '', 'event_at' => '2026-12-11 18:00:00' ) ), $today );
 check( 'the replay writes the column only once it is there', ! array_key_exists( 'qt_start_date', Store::cached_row( $state, 'now', false ) ) && array_key_exists( 'qt_start_date', Store::cached_row( $state, 'now', true ) ) && null === Store::cached_row( $state, 'now', true )['qt_start_date'] );
 $src = (string) file_get_contents( dirname( __DIR__ ) . '/class-store.php' );
-check( 'no backfill: the install step only looks for the fence, never replays', false !== strpos( $src, 'self::settle_qt_start_fence( $installed );' ) && false === strpos( $src, 'UPDATE ' . "' . self::table( 'stays' ) . ' SET qt_start_date" ) );
+check( 'no backfill: the install step only looks for the fence, never replays', false !== strpos( $src, 'self::settle_qt_start_fence( $installed )' ) && false === strpos( $src, 'UPDATE ' . "' . self::table( 'stays' ) . ' SET qt_start_date" ) );
 check( 'the replay reads the fence from the option', array_key_exists( 'qt_start_fence', Settings::replay_opts( $settings ) ) );
 
 echo "9. Typed notes cannot pose as a QT start\n";

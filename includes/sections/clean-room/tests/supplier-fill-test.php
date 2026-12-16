@@ -101,4 +101,40 @@ $res                       = Admin_Workbook::save_order( $s2, $raw, $o3, $today 
 $kept                      = get_transient( Admin_Workbook::FLASH_TRANSIENT . (int) get_current_user_id() );
 check( 'a Save that reloads the page keeps the message for the reloaded page (a green flash)', ! empty( $res['reload'] ) && empty( $res['lasting'] ) && is_array( $kept ) && ! empty( $kept['ok'] ) && $res['message'] === $kept['message'] && false !== strpos( $kept['message'], 'took the supplier Reef Supply Co.' ), json_encode( array( $res['reload'] ?? null, $kept ) ) );
 
+echo "0.46.37: the sentence survives the reload of Check in received fish, Tie and Correct the fish\n";
+$oid2 = $store->save_order( Orders::normalize_order( array( 'ref' => '2026-32', 'supplier' => '', 'status' => 'ordered', 'received_date' => '2026-12-11', 'cost_mode' => 'box' ) ) );
+$store->save_order_lines( $oid2, array( Orders::normalize_line( array( 'species' => 'Blonde Test Tang', 'qty_ordered' => 2, 'qty_received' => 2, 'unit_price' => 30, 'worth' => 120 ) ), Orders::normalize_line( array( 'species' => 'Test Goby', 'qty_ordered' => 4, 'qty_received' => 4, 'unit_price' => 5, 'worth' => 20 ) ) ) );
+Orders::check_in( $store, $store->order( $oid2 ), $today, $settings, $base );
+Admin_Workbook::take_flash(); // Nothing pending.
+$res = Admin_Workbook::save_order( $store, fill_raw( $store, $oid2, array( 'supplier' => 'Reef Supply Co', 'then' => 'checkin' ) ), $oid2, $today );
+check( 'the Save that goes first for Check in: the sentence is in its answer', false !== strpos( (string) $res['message'], '2 groups of this order in the tanks took the supplier Reef Supply Co.' ), (string) ( $res['message'] ?? '' ) );
+$flash = Admin_Workbook::take_flash();
+check( '…and the reloaded page\'s message carries it, green', '2 groups of this order in the tanks took the supplier Reef Supply Co.' === $flash && Admin_Workbook::flash_ok(), $flash );
+check( '…once', '' === Admin_Workbook::take_flash() );
+$oid3 = $store->save_order( Orders::normalize_order( array( 'ref' => '2026-33', 'supplier' => '', 'status' => 'ordered', 'received_date' => '2026-12-11', 'cost_mode' => 'box' ) ) );
+$store->save_order_lines( $oid3, array( Orders::normalize_line( array( 'species' => 'Test Goby', 'qty_ordered' => 1, 'qty_received' => 1, 'unit_price' => 5, 'worth' => 20 ) ) ) );
+Orders::check_in( $store, $store->order( $oid3 ), $today, $settings, $base );
+Admin_Workbook::save_order( $store, fill_raw( $store, $oid3, array( 'supplier' => 'Reef Supply Co', 'then' => 'tie' ) ), $oid3, $today );
+Admin_Workbook::flash( '1 group tied to fish order 2026-33.', true ); // What Tie flashes for its reload.
+$flash = Admin_Workbook::take_flash();
+check( 'Tie: the reloaded page says what Tie did, then the supplier sentence', '1 group tied to fish order 2026-33. 1 group of this order in the tanks took the supplier Reef Supply Co.' === $flash && Admin_Workbook::flash_ok(), $flash );
+$oid4 = $store->save_order( Orders::normalize_order( array( 'ref' => '2026-34', 'supplier' => '', 'status' => 'ordered', 'received_date' => '2026-12-11', 'cost_mode' => 'box' ) ) );
+$store->save_order_lines( $oid4, array( Orders::normalize_line( array( 'species' => 'Test Goby', 'qty_ordered' => 1, 'qty_received' => 1, 'unit_price' => 5, 'worth' => 20 ) ) ) );
+Orders::check_in( $store, $store->order( $oid4 ), $today, $settings, $base );
+Admin_Workbook::save_order( $store, fill_raw( $store, $oid4, array( 'supplier' => 'Reef Supply Co' ) ), $oid4, $today );
+check( 'a plain Save (the page stays): nothing carried — its notice stays on the page', '' === Admin_Workbook::take_flash() );
+// The Check in that follows is refused (the page stays, the sentence was shown beside Save): it is not shown again (0.46.37).
+$oid5 = $store->save_order( Orders::normalize_order( array( 'ref' => '2026-35', 'supplier' => '', 'status' => 'ordered', 'received_date' => '2026-12-11', 'cost_mode' => 'box' ) ) );
+$store->save_order_lines( $oid5, array( Orders::normalize_line( array( 'species' => 'Test Goby', 'qty_ordered' => 1, 'qty_received' => 1, 'unit_price' => 5, 'worth' => 20 ) ) ) );
+Orders::check_in( $store, $store->order( $oid5 ), $today, $settings, $base );
+Admin_Workbook::save_order( $store, fill_raw( $store, $oid5, array( 'supplier' => 'Reef Supply Co', 'then' => 'checkin' ) ), $oid5, $today );
+Admin_Workbook::follow_on_done( 'checkin', array( 'error' => 'Someone is tying or checking in fish right now. Try again in a moment.' ) );
+check( 'Check in refused after the Save: the next page opened does not say the supplier sentence again', '' === Admin_Workbook::take_flash() );
+Admin_Workbook::carry( 'A sentence kept.' );
+Admin_Workbook::follow_on_done( 'tie', array( 'message' => 'Tied.' ) );
+Admin_Workbook::follow_on_done( 'save', array( 'error' => 'x' ) );
+check( '…one that went through, or another action: kept for the reload as before', 'A sentence kept.' === Admin_Workbook::take_flash() );
+$js = (string) file_get_contents( dirname( __DIR__ ) . '/js/clean-room-admin.js' );
+check( 'the page names the action its Save goes first for: checkin, tie, identify', false !== strpos( $js, "}, 'checkin');" ) && false !== strpos( $js, "}, 'tie');" ) && false !== strpos( $js, "}, 'identify');" ) && false !== strpos( $js, "data.push({ name: 'then', value: then });" ) );
+
 fh_finish();

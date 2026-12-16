@@ -160,8 +160,15 @@ check( 'a QT start written later still counts', '2026-12-13' === $s['qt_start_ov
 echo "6. A query that fails writes nothing\n";
 $db       = fence_reset();
 $db->fail = true;
-fence_step( '1.8' );
+$said     = method_exists( Store::class, 'settle_qt_start_fence' ) ? Store::settle_qt_start_fence( '1.8' ) : null;
 check( 'no answer on a guess: the option is still missing, the next run decides', null === fence_value() );
+check( '…and the step says it failed (false), so the version is not written and the next page load runs it again', false === $said, var_export( $said, true ) );
+$src = (string) file_get_contents( dirname( __DIR__ ) . '/class-store.php' );
+check( 'install() writes the database version only when the fence is decided', 1 === preg_match( '/&& self::settle_qt_start_fence\( \$installed \) \) \{\s*update_option\( self::DB_VERSION_OPTION, self::DB_VERSION, true \);/', $src ) );
+$db->fail       = false;
+$db->last_error = '';
+check( 'the next run, its query working: decided (true), and 0 written', true === Store::settle_qt_start_fence( '1.8' ) && '0' === (string) (int) fence_value() && null !== fence_value() );
+check( 'a run with the fence already decided: true, nothing asked', true === Store::settle_qt_start_fence( '1.8' ) );
 
 echo "7. Every reader takes 0 as no fence\n";
 update_option( Store::QT_START_FENCE_OPTION, '0' );

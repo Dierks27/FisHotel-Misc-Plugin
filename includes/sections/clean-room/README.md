@@ -536,32 +536,44 @@ per group, only where the value really changes):
 - **Check in received fish** — beside the button, a **Start QT late**
   tick and *QT starts on* [date] (from the Received day the check-in will
   use to 14 days after it; filled with today when that day is past, else
-  the day after). A hint says when the Received day is days ago; a second
-  check-in of an order whose groups have a QT start comes pre-ticked with
-  that day. The question gains one sentence — "QT starts Mon 12-14-26 —
+  the day after). A hint says when the Received day is days ago ("1 day
+  ago", "3 days ago"); a second check-in of an order whose groups have a
+  QT start — or with a day kept for the order, below — comes pre-ticked
+  with that day. The question gains one sentence — "QT starts Mon 12-14-26 —
   until then they are fed and nothing is dosed for them. Received stays
-  12-11-26." — and, when the order's Spa building (with building "any":
-  the buildings of the tanks its lines name) already holds groups on
-  day 1 or later, one more: "Spa 500 is on day 9 of 14 Day CM for 1
-  other group. These fish are in that water from today; a later QT start
-  only moves their own schedule." (the owner's decision 3: **warn only**
+  12-11-26." — and, for every building these fish go into that already
+  holds groups on day 1 or later, one more: "Spa 500 is on day 9 of 14
+  Day CM for 1 other group. These fish are in that water from today; a
+  later QT start only moves their own schedule." The buildings are the
+  order's own and those of the tanks its lines still to check in name
+  (the tank typed on a line, every tank of its Split plan) — so an order
+  of Spa 600 with lines into Spa 500 tanks names both (0.46.37; it named
+  only the order's building), as the phone's read-back does for the tanks
+  of a bag (the owner's decision 3: **warn only**
   — nothing is refused, nothing ticked for the owner;
   `Qt_Start::dosing_sentence()`). `Orders::check_in()` takes
   `qt_start`: per line the arrival, the DOA loss, then the note, then the
   split moves (the sisters carry it); a refused day writes nothing. The
-  answer ends "QT started Mon 12-14-26 for these 6 groups."
+  answer ends "QT started Mon 12-14-26 for these 6 groups." Groups are
+  counted as groups in the whole answer: a split line makes one more
+  group per further tank ("30 groups checked in … for these 30 groups";
+  until 0.46.37 the first number counted lines).
 - **The fish order's QT start card** (under Ready to ship, once the order
   has groups): "QT started on the Received day (12-11-26)." (groups
   received on different days: "QT started on each group's Received
   day.") [date]
-  **Start QT late**; after a late start "Received Fri 12-11-26. QT started
-  Mon 12-14-26, 3 days later. 6 groups." **Change** · **Same as
-  Received**; mixed: "QT start: 4 groups Mon 12-14-26, 2 groups on their
-  Received day (Tank 612, 613)." **Set for all**. Each writes one note per
+  **Start QT late** while the fish came in today, **Change QT start** once
+  they are in QT (0.46.37: it read "Start QT late" there too); after a
+  late start "Received Fri 12-11-26. QT started Mon 12-14-26, 3 days
+  later. 6 groups." **Change** · **Same as Received**; mixed: "QT start:
+  4 groups Mon 12-14-26, 2 groups on their Received day (Tank 612, 613)."
+  **Set for all** (`Qt_Start::card()`'s `button`). Each writes one note per
   open group of the order (its own groups, split-off sisters, groups tied
   to its lines) in QT whose value changes, and says the new suggested
-  Ready to ship day; Ready to ship days already set never move; finished
-  groups are named under "Not changed". **Received day was earlier?** —
+  Ready to ship day; Ready to ship days already set never move. A day
+  refused gives the reason first, once, then how many groups: "QT cannot
+  start before the fish were received (12-11-26). 12 groups not
+  changed." (0.46.37: it listed every group first). **Received day was earlier?** —
   only while no group has its own QT start — is for the order whose
   Received day was typed as the day QT started: for each open group
   received on the order's day it writes `qt_start:<that day>` first, then
@@ -593,8 +605,31 @@ per group, only where the value really changes):
   schedule than day 2 is listed unticked: moving it takes a tap. At most
   20 groups (the act `qtstart`); more: "That is 23 groups — set it on the
   fish order's QT start card."
-- **A group's Edit** on Fish groups — a *QT start* date (empty = the
-  Received day).
+- **A group's Edit** on Fish groups — a *QT start* date with the
+  server's limits in the picker (not before Received, at most 14 days
+  after it, at most 14 days ahead of today; they follow the Received box
+  typed beside it) and the hint "Empty = the Received day (12-11-26)."
+  under it (0.46.37).
+- **The day chosen for the whole order is kept** (0.46.37): the phone's
+  "When did these fish come in?" with Start QT late, the tick beside
+  Check in received fish and the QT start card write it to the option
+  `fishotel_cleanroom_order_qt_start` (order id → day, not autoloaded;
+  `Qt_Start::keep_order_day()`; no table, no column) — "Same as
+  Received", the phone's answer without Start QT late and Check in
+  received fish with the tick shown and left unticked (the page posts
+  `qt_late_shown`, 0.46.37) forget it. The phone forgets its own answer
+  once a bag of the order is in, so after every bag is undone it asks
+  again instead of sending an old one (0.46.37). While
+  that day is today or still to come, a group of the order made by a later bag
+  starts QT on it (`Unpack_Bag::order_qt()`), even when no group holds
+  it any more: until 0.46.37 it lived only on the groups, and "Start QT
+  today" for the only waiting group made every later bag start on its
+  Received day, with no word. One group's Start QT today, or its own
+  Edit, changes that group only. On the chosen day itself it is still
+  read; from the day after, it is no longer read (a new bag goes by the
+  order's groups, as before: the late day they share, else its Received
+  day), and days that are over are dropped at the next write. Every bag's read-back names the day its QT starts when it is
+  not the Received day.
 - **Fish put into water already being dosed** (the owner's decision 3:
   warn only): the check-in question at the desk and the phone's Arrival
   toast, when a QT start is set and the Spa building holds another group
@@ -700,7 +735,14 @@ cannot listen) and its "Say it like" line show only while a line is
 still to unpack — waiting, or in but short (`offerSayBag()`). The header
 says "2 to go", or "1 short" when only short lines are left
 (`leftText()`). With nothing left it says "nothing left to unpack" and
-the button is gone.
+the button is gone. The words count lines, never fish: "2 lines to go",
+"1 line to go" (0.46.37). A short line is still to unpack: the list
+heading counts it ("Still to unpack · 1"), and the answer to its bag
+says "2 of 4 in — 2 still to come" (and "· 1 line short" for another
+short line), never "nothing left to unpack". The order still turns
+received when no line waits, as before; that answer then says "Fish
+order 2026-46 is received: … 1 line is short: its next bag can still go
+in." instead of "That was the last line.".
 
 **A bag by touch**: how many in the bag; the size in inches (chips 1 – 8,
 +½, Not measured; the standard sizes a tap below for a size by eye); dead
@@ -711,9 +753,10 @@ earlier line of the list counts as taken). When no Spa tank is empty it
 offers the lowest-numbered Spa tank of the order's building, else the
 lowest-numbered Spa tank of all, even when that tank already holds
 groups (`Unpack_Bag::suggested_tanks()` → `Orders::pick_tank()`, the
-desk check-in's rule): check the tank on the sheet before Yes — and **+ Another tank**
-(at most 6: one Undo takes 20 events; until its tank is picked the
-read-back says "Pick the tank for the other fish."); **Did not come**.
+desk check-in's rule): check the tank on the sheet before Yes. Then
+**+ Another tank** (at most 6: one Undo takes 20 events; until its tank
+is picked the read-back says "Pick the tank for the other fish.") and
+**Did not come**.
 The read-back card above Yes follows every tap. Every button, chip, fold,
 date box and the Start QT late tick of the Unpack screens is at least
 64 px (`fh-fd-btn--wet`, `fh-fd-chips--wet`, `fh-fd-check--wet`,
@@ -842,20 +885,287 @@ other arrivals cover those fish (`Unpack::arrival_undo_blocked()`, used
 by the phone's Undo and the History tab): bag 2 can go while bag 1's split
 stands. A split made right after an arrival (before the group's next
 one) is that bag's own fish: while it stands, that arrival is never taken
-back alone. Nor is an arrival noted `bag:`, or one of a group with two or
-more arrivals, taken back while its group holds fewer fish than it
-brought — some died (its own DOA loss included), were sold or were moved
-on since: "Some of these fish died, were sold or were moved since they
-came in. Undo that first, then the arrival." (`Unpack::arrival_undo_short()`;
-the phone counts what the bag's own earlier ids give back and checks
-before writing anything, so a bag is never taken back in part). A group
-with one arrival — every group before this version, every desk check-in —
-gets exactly the old answer.
+back alone. Nor is an arrival taken back while its group holds fewer
+fish than it brought — some died (its own DOA loss included), were sold
+or were moved on since: "Some of these fish died, were sold or were moved
+since they came in. Undo that first, then the arrival."
+(`Unpack::arrival_undo_short()`; the phone counts what the bag's own
+earlier ids give back and checks before writing anything, so a bag is
+never taken back in part). Since 0.46.37 this holds for every arrival, a
+desk check-in too: until then History took back a check-in whose fish
+had died on arrival or were lost at the tank, the loss stayed, and the
+group held fewer than 0 inside while the screens showed 0 — the next
+fish into it filled the hole (the phone or the desk said 3 went in, the
+tank held 1). A group left that way before 0.46.37 is not taken again by
+the desk's *Check in received fish* (`Orders::emptied_lines()` skips a
+group that is overdrawn inside; the line is skipped, as before), and the
+phone refuses a bag into it: "Line 1's group #12 still has dead or lost
+fish whose arrival was taken back. Undo those on the group's History
+first, then put this bag in." (`Unpack_Bag::put()`; nothing written). An
+arrival noted `bag:`, or one of a group with two or more arrivals, is not
+taken back while a count that comes after it stands — after it in the
+order the group's fish are worked out (`event_at`, then id; a later bag
+0.46.36 dated at noon of its day sorts before the count it went in
+under, though its id is larger): "These fish were counted since they
+came in. Undo the count first, then the arrival."
+(`Unpack::arrival_undo_counted()`, 0.46.37, on the phone and in History;
+the refused Undo writes nothing — also for a bag whose own splits are in
+the same Undo, which until then went through). Taken back from under a
+count, the group kept the fish the count found while its line looked
+waiting. A group with one arrival that is not a bag — every group before
+0.46.36, every desk check-in — gets the old answer to that one.
+
+**The Undo of a Full recount is a step back (0.46.37).** It takes off
+what the count changed (the number counted less the fish just before
+it) from the fish in the group now (`Replay::count_undo_qty()`, called
+by `Store::undo_event()` with the state now). A bag put in, or a fish
+lost, after the count stays as it is; a count that is the group's last
+entry gives back the number before it, as it always did. Until 0.46.37
+the Undo wrote that number whatever came after, so every bag put in
+after the count was gone from the tank while its line still counted it
+— and the refused Undo above sent people there. Refused, writing
+nothing: a count that a later count replaced ("This group was counted
+again after this count. Undo the later count first, then this one.",
+`Replay::count_replaced()`), and a count whose added fish are no longer
+all there, so the step back would go below 0 ("Fewer fish are in this
+group now than this count added. Undo what came after the count first,
+then the count.", `Replay::count_undo_short()`). Both on the phone and
+in History.
+
+**History's Undo of a split takes back the whole split (0.46.37).** A
+split is three History rows: on the first group "1 split off 512 → 513",
+on the split-off group its arrival, then its move. The tank screen's
+Undo takes back all three; History's Undo took back only the row it was
+pressed on, so one fish stood in two tanks (the first row) or was gone
+(the split-off group's arrival). Now History's Undo of any of the three
+rows takes back the whole split through the tank screen's own Undo
+(`Admin::split_of()`, `Admin::split_undo()`, `Front_Desk::undo_ids()`):
+"Undone: the whole split. 1 × Yellow Tang back from Tank 513 to the
+group in Tank 512." — the page reloads and says it in green at the top of
+the History tab, as every History Undo that went through does ("Undone.
+The history keeps both the entry and its undo.", the kept notice of
+`Admin_Workbook::flash()`; before, only an Undo that gave stock
+back to the shop said anything, and the others reloaded silently). A
+refused Undo says why at once, and nothing is written. A split that an
+earlier one-row Undo left half done
+has the rest taken back. The whole split is not taken back while the
+split-off group has changed since — a count, a loss, a sale or shipment,
+a move, a further split, more fish (`Unpack::split_off_change()`): one
+sentence says what to undo first ("The fish split off to Tank 513 were
+counted since. Undo that count first, then the split."), and nothing is
+written. The tank screen's Undo refuses the same way. A split a phone
+bag made (written with the bag, `Unpack::bag_splits()`) is the bag's:
+History says "This split came with a bag of fish (Tank 521 → Tank 513).
+Undo the bag instead …", and History's Undo of the bag's RECEIVED row
+takes back the whole bag with its splits (`Admin::bag_undo()`). A bag
+with a dead fish still has its DOA row undone first, split or not, and
+also when another bag's fish stand in the group: History's Undo of the
+bag does not take the DOA row with it. It says "Some of these fish died,
+were sold or were moved since they came in. Undo that first, then the
+arrival." (the group is short) or "A fish of this group died, was lost,
+sold or shipped after these fish came in. Undo that entry first, then
+this one." (another bag's fish fill the gap) until the DOA row is undone.
+The phone's own Undo of a bag sends its DOA row with it and goes through.
+
+**An Undo of several rows is whole or not at all (0.46.37).** The
+phone's Undo of a bag, the tank screen's Undo, and History's Undo of a
+split or of a bag with its splits all go through `Front_Desk::undo_ids()`.
+Before anything is written it works out which rows it would write
+(`Front_Desk::undo_plan()`), and refuses the whole Undo, writing nothing,
+when any of them cannot be:
+- an arrival whose group was split on, by a split that is not part of
+  this Undo (a later hand split): "Some of these fish were split on into
+  other tanks. Undo those moves first, then the arrival.";
+- an arrival whose group holds fewer fish than it brought, once the rows
+  before it gave theirs back (its own splits, its DOA row): "… died, were
+  sold or were moved … Undo that first" — or, when a count lowered them,
+  "These fish were counted since they came in. Undo the count first, then
+  the arrival.";
+- an arrival a count stands over, a split whose split-off group changed,
+  a count a later count replaced or whose added fish are gone (as before);
+- an arrival with a loss of any reason, a dead-on-arrival row (the bag's
+  own too), a sale or a shipment after it that still stands and is not one
+  of the rows of this Undo (`Unpack::arrival_undo_taken()`, fix round 7):
+  "A fish of this group died, was lost, sold or shipped after these fish
+  came in. Undo that entry first, then this one." A later bag of the line
+  does not change that: nobody can tell whose fish died, so another bag's
+  fish never fill the gap (before, the Undo went through and the later
+  bag's fish were gone from the books). A row that sorts before the
+  arrival, or was undone, does not count. Nor does another bag's own
+  dead-on-arrival row while that bag stands (fix round 8): a bag or a
+  desk check-in writes its dead fish in the same request as its arrival
+  (`Unpack::own_dead_arrival()`: right after it, the same person and
+  source, the arrival's own time), and those fish came out of that bag's
+  number, so they never stop the Undo of an earlier or later bag. The
+  bag's own dead row (unless it is in the same Undo), a dead row whose
+  own bag was undone, a "dead on arrival" loss made by hand on the tank
+  screen, a loss of any other reason, a sale or a shipment do. History's
+  Undo of a plain RECEIVED row (a bag or a desk check-in) has the same
+  rule (`Admin::undo_refusal()`). The way out: undo that row first, then
+  the arrival; put the loss in again afterwards if it was real. This also
+  refuses two bags, a loss, then the Undo of the second bag, whose
+  numbers would have come out right;
+- a loss or a sale with a count after it: "This group was counted after
+  this entry. Undo the count first, then this one. If only the number of
+  fish is wrong, do a new Full recount instead." (a fish would be made
+  up; a new recount sets the number but leaves the entry standing);
+- a move after the group was moved on: "This group was moved on since, to
+  Tank 524. Undo that move first, then this one.";
+- a row of a temporary tank's setup that was taken down.
+Left out, as before: a row already undone, and on the phone a row of
+another person or past the 15 minutes. After such a refusal the phone
+keeps its Undo button while the Undo is inside its time (the reply says
+`keepUndo`): once the other entry is undone, the second press goes
+through. A temporary tank taken down, a count's tank that is gone or
+cannot take fish now, too late, or another person's entry: the button
+goes. Until now History's "Undo the bag
+instead" took back a split bag while a dead, lost or sold fish of it stood
+(the group was left below 0 inside), or after a later hand split (only the
+bag's split was undone, and the message still said the bag was); the
+phone's own Undo of a bag did the same after a loss or a hand split. The
+message of a finished Undo says only what was taken back.
+
+**A bag's Undo sees a count of the part it split off (0.46.37).** A bag
+split over two tanks makes a split-off group. A Full recount there was
+not seen by "These fish were counted since they came in", so the bag's
+Undo went through and the fish showed in the bag's first tank. Now the
+bag's Undo, on the phone and in History, refuses while the split-off
+part was counted, naming that tank: "These fish were counted in Tank 513
+since they came in. Undo the count first, then the arrival." Nothing is
+written.
+
+**The Undo of a bag that took an emptied group into another tank puts
+the group back (0.46.37).** After a Full recount of 0, a later bag of the
+line into another tank opens the group there. Its Undo left the empty
+group in that tank, and History's Undo of the count then brought the
+fish back in the bag's tank, not the one they were counted in. Now the
+Undo of an arrival that opened an emptied group in another tank takes
+the tank back too (`Replay::arrival_undo_tank()`: the group was empty
+before it, stands in its tank now and is empty after the Undo; the undo
+row carries the tank, and the replay reads a tank only on an undo row,
+so no stored event reads differently). The desk's check-in that takes an
+emptied group again is undone the same way. History reads "1 received ·
+the group back in Tank 512 (undo)".
+
+**A count's Undo never puts fish in a tank they were not counted in
+(0.46.37).** The same rule for History's Undo of a count and the tank
+screen's own (`Front_Desk::count_undo_refusal()`). The fish a count took
+off were in the tank it was made in; they go on with the group only by a
+whole move made while the group still stood in their tank with fish in
+it (`Replay::count_undo_elsewhere()`).
+- The group stands empty in another tank (a bag opened it elsewhere and
+  was taken back — also data made before, where that Undo left it there,
+  or a temporary tank, which an arrival's Undo never writes — or it moved
+  while empty): the count's Undo writes the counted tank on its own row
+  (`Store::count_back_tank()`; the replay reads a tank only on an undo
+  row) and the fish come back there. History reads "recount: 1 · the fish
+  back in Tank 511 (undo)". If that tank cannot take fish now (a
+  temporary tank taken down or set up again, offline, gone from the
+  layout; `Store::count_tank_open()`), refused, naming the way out: "If
+  they are still here, use Add fish already here on the tank they are in."
+- The group holds fish in another tank, with no whole move since the
+  count (a later bag put them there): refused, nothing written, for
+  example "This group was counted in Tank 511 and now holds 3 fish in Tank
+  621. Undoing the count would add 2 fish to Tank 621. If those 2 fish are
+  in Tank 511, use Add fish already here on Tank 511. If they are in Tank
+  621, do a Full recount there. Nothing was changed." (Before, the 2 fish
+  came back in Tank 621; 0.46.36 lost the later bag's 3.)
+- After a whole move of the group since the count, the Undo goes through
+  as before: the fish went with the group.
+Every refusal about a count names a way out. A count's undo row is
+written after every event on the group (`Replay::after_events()`), also
+one stamped later than now, so the step back is taken from the right
+number.
 
 What a bag wrote outside its events stays after its Undo, on purpose: the
 line's group (the next bag reopens it), the line's measured size, the
 order's Received day and status, a line added as not ordered (it reads
-*Did not come*).
+*Did not come*). A line marked *Did not come* that then got a bag ("it
+came after all", or a bag put in on it) is *Did not come* again once
+every bag of it is taken back: its first bag's note says so (`· did not
+come before`, `Unpack::not_came_before()`, 0.46.37; until then the Undo
+left it "still to unpack").
+
+**A bag never goes in under what is already on its group (0.46.37).** A
+group's fish are worked out from its events in the order they happened
+(`event_at`, then id). A bag whose Received day is not today was dated
+at noon of that day, so a later bag of a line — or a bag into a line's
+emptied group, on the phone or by the desk's *Check in received fish* —
+went in BEFORE what was already done to that group today: a count wiped
+the bag out (the line said 2 received, the tank held 1), an arrival made
+and undone today left the group in the first tank while the phone said
+another, and the Undo of such a bag took a fish away from the count.
+Now nothing a bag writes (its arrival, its dead-on-arrival loss, its QT
+start note, its split moves) sorts before an event already on the group:
+`Replay::after_events()` keeps noon of the Received day when nothing on
+the group comes after it — exactly as before — and else writes the bag
+after the group's last event. Such an arrival carries its Received day
+in its note (`received 2026-12-15`, `Replay::with_received()`), and
+`Replay::event_day()` reads it: the group's Received day (and the QT
+start, the schedule and Ready to ship that follow from it), a temporary
+tank's "came in" day, and History ("2 received into Tank 512 · unpacked
+on the phone · Received 12-15-26"). The order's Received day, Stats and
+Numbers (by the order's Received day), costs, loss stock, the exports
+and the public facts never read an arrival's time. When the bag at noon
+would have been its group's first fish (the order's Received day was
+moved earlier at the desk), a `checkin:` note keeps the day it would have
+given (`Unpack_Bag::received_kept()`). A split is written at now, or at
+the time of an event on the group stamped later than now when there is
+one (a clock that went back): it then still sorts after everything on
+the group (`Store::split_stay()` with `Replay::after_events()`; until
+0.46.37 such a split found fewer fish than it moved, read as a move of
+the whole group, and fish were made up). Stored events are never rewritten:
+data from before reads exactly as it did. The test stand-in store writes
+"now" with one clock as the site does (`Fake_Store::event_now()`), so a
+fault in the order of a group's events is not hidden from the tests.
+
+**What the phone reads back is what is stored (0.46.37).** A line whose
+bag was taken back is waiting again, so its next bag is a **first bag**
+again — on the phone and on the server alike. The bag's own size is
+stored, the line takes it, and its emptied group takes the fish (no
+second group for one line). Until 0.46.37 the server took such a bag as
+a *later* bag and stored it at the line's old size, while the phone read
+back the measured one. One rule decides first or later everywhere: the
+server's (`Orders::emptied_lines()`: no group, or a group with nothing
+arrived (net), no fish in it, not finished, not added by hand), sent with
+every line of the phone's screen as `firstBag` — `isFirstBag()` on the
+phone reads it (a screen drawn before it: a line with fish in takes a
+later bag). A bag taken back before 0.46.37 while a count stood left its
+group holding the counted fish: the line waits, but its next bag is a
+later bag on both sides, and the read-back says "Its group already holds
+1 fish that no bag brought (a count). This bag adds to it." (until now
+the phone took it as a first bag and the check below refused every
+measured bag). The desk's *Check in received fish* takes such a line again too
+(it used to skip it as "already in a tank"); so does a line checked in
+at the desk whose arrival was undone in History. The button is not grey
+for such a line when it has a received count typed
+(`Admin_Workbook::can_check_in()` and `check_in_lines()` count the
+emptied lines; until 0.46.37 the button stayed grey for them). That is a
+line checked in at the desk: its Received box can be typed in. A line
+whose bag was taken back with the phone's Undo shows its Received as
+plain text, so no count can be typed and the button stays grey for it:
+such a line goes in again on the phone, as its next bag. A later bag goes in at
+its **group's** size — the read-back says "It goes in as …" whenever
+that is not the size the bag shows, also for a bag with no size when the
+group's size was changed since; its first line says only what the bag
+measured ("1 fish · 3 in"), never "→ size 2-3"", and names the size only
+when it is the group's (0.46.37) — and every read-back names the day the
+fish start QT when it is not the Received day ("QT starts 12-17-26
+(Received 12-16-26).").
+**A check behind it**: Yes posts what the phone read back — the size, how
+many, the dead, each tank and its count, the QT start day
+(`bagReadback()`'s `stored`, the field `readback`). The server works out
+what the bag would store before it writes (`Unpack_Bag::would_store()`);
+when anything differs it writes nothing and answers "Nothing was saved.
+This bag would have gone in as 2 fish · size 1-2" · 2 into Tank 512 —
+not what the phone read back. Look at the bag again, then press Yes." —
+with the order as it is now, so the read-back is drawn again before the
+next Yes, and Yes is ready at once (0.46.37 left it grey until another
+tap). A phone from before 0.46.37 posts no read-back and is not
+checked. A tank given 0 fish in a split bag ("+ Another tank" with every
+fish moved there) offers no Yes: "Tank 523 gets no fish. Each tank needs
+at least 1 — use − on another tank." (the server refuses it). On the tank screen, a size picked by a tap reads "you picked
+6-7"", never "the smaller".
 
 **Not done (for a later version):** a size per bag, an offline queue,
 spoken "yes" / "undo", several fish in one sentence, a substitute fish,
@@ -1216,6 +1526,10 @@ twenty-one", "tank five two one", "one hundred and twenty one", "building
 when none is spoken. Species are matched fuzzily (aliases first, then
 product titles, then common names; size words ignored; typos within two
 letters); an ambiguous or weak match asks "Which fish?" with the top three.
+"The … did not come" with two or more lines of that fish asks "Which
+fish?" too, and the line picked opens *Did not come* — never a bag
+sheet (0.46.37; it opened a bag sheet, and one Yes put in a fish that
+never came).
 
 ## The Room Board (FisHotel Tools → Clean Room)
 
@@ -2530,6 +2844,15 @@ ones too) whose supplier is still empty, and the message says how many:
 A supplier a group already has is never overwritten (change it on the
 Fish groups tab); an order with no supplier changes nothing
 (`Admin_Workbook::supplier_to_groups()`, `tests/supplier-fill-test.php`).
+When the Save goes first for **Check in received fish**, **Tie** or
+**Correct the fish…** — whose own request reloads the page — the page
+posts `then` with the Save, and the sentence goes into the reloaded
+page's green message (after what the action itself says there;
+`Admin_Workbook::carry()`, read by `take_flash()`). Until 0.46.37 it was
+lost with that reload. When that action is refused, the page does not
+reload and the sentence was already shown beside Save: it is dropped
+(`Admin_Workbook::follow_on_done()`), never shown again on the next page
+opened.
 
 ### The forum thread link
 
@@ -2851,6 +3174,15 @@ from before 0.46.35 (no `price_box`), a price an import writes and the
 workbook import are read as they always were (four decimals). The
 costing, the stats and the exports use the stored price.
 
+**Every cost on a screen reads as money** (0.46.37): `Costing::money()`
+— the one way Systems shows an amount — gives "$20.54", "$1,234.50",
+"-$5.00" (it gave a bare "20.54"). So the Fish groups list says
+"$20.54 from a fish order", and the order's Numbers, the Stats, the
+fish-order import's fee and total sentences, Fish with no product yet
+and the shop price's tooltip read the same way. The exports (CSV and
+Excel) keep plain numbers, and the edit boxes keep the plain number they
+post.
+
 **Which view opens**: Entry while the order is a draft, ordered or being
 received (fish still to check in); Numbers once it is closed or every
 line that received fish is a stay. An order being worked on that has
@@ -3003,7 +3335,7 @@ count into the first tank on the received date, the DOA loss, then one
 `Store::split_stay()` per further part — the Front Desk's own Move of a
 smaller quantity, which creates the sister stay with its backdated
 arrival and its move. Nothing new is written, so the replay, Undo (each
-split is three events, undone like any move) and the Stats need nothing
+split is three events, undone together) and the Stats need nothing
 new; a second click still creates nothing. A part whose tank no longer
 takes arrivals, or that would take the last fish out of the first tank,
 is skipped and said — those fish stay where they are. Every tank a split
@@ -5292,7 +5624,10 @@ starts `qt_start:` (such hand-typed notes stay plain notes), else 0 =
 no fence (a new site; a site whose groups already have a
 `qt_start_date`) — and no later run of the step changes it, so a site
 swapped back to 0.46.35 (which stores 1.8 again) and forward keeps
-every real QT start (`Store::settle_qt_start_fence()`); until the column is there every QT start write
+every real QT start (`Store::settle_qt_start_fence()`; when its query
+fails it writes nothing and says so, and the step then leaves the
+database version as it was, so the next page load decides — 0.46.37);
+until the column is there every QT start write
 answers "Systems is still updating. Try again in a minute." and writes
 nothing; run twice it does nothing); when the
 gate opens, the Temporary building and its six slots are added once

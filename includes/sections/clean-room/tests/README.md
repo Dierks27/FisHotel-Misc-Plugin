@@ -16,7 +16,7 @@ statics only and stands replaced by `fake-store.php` — an in-memory
 store that runs the same Replay and hydration code — so no `$wpdb`
 method is ever called. `fixtures/qr-front-desk-521.txt` is the module
 matrix python-qrcode produces for the Front Desk URL of tank 521 (byte
-mode, level M, mask 2). Four fixtures are read by the PHP tests AND the
+mode, level M, mask 2). These fixtures are read by the PHP tests AND the
 node tests, so the server and the page cannot drift apart:
 `fixtures/box-maths.json` (the percent-of-a-box maths: typed percents
 and box numbers, the per-box summary, the remembered shares, "How full"),
@@ -26,7 +26,9 @@ weight, the words, and every sum with its amount, result line, working
 and note), `fixtures/dose-phrases.json` (a dose phrase in plain words)
 and `fixtures/todo-lines.json` (the day's to-do list in words — a line's
 medication and dose, the feeding of a whole building, a copper flag —
-and "what is it for" → the schedules carrying that word).
+and "what is it for" → the schedules carrying that word), and
+`fixtures/unpack-readback.json` (0.46.37: a bag in every state of a
+line, and what it stored).
 
 ```
 php  includes/sections/clean-room/tests/layout-test.php
@@ -53,7 +55,9 @@ php  includes/sections/clean-room/tests/qt-start-fence-test.php # 0.46.36: the f
 php  includes/sections/clean-room/tests/qt-start-readers-test.php # 0.46.36: To do's waiting line, the Board, the exports, the planned move, the customers' 28 days, History
 php  includes/sections/clean-room/tests/qt-start-desk-test.php # 0.46.36: the desk: the check-in tick, the QT start card, To do's Start QT today, a group's Edit, the dosing warning
 php  includes/sections/clean-room/tests/qt-start-phone-test.php # 0.46.36: the phone: Arrival with Start QT late, act qtstart, one Undo, what a group tells the page
-php  includes/sections/clean-room/tests/supplier-fill-test.php # 0.46.36: a fish order saved with a supplier gives it to its groups that have none
+php  includes/sections/clean-room/tests/supplier-fill-test.php # 0.46.36: a fish order saved with a supplier gives it to its groups that have none; 0.46.37: the sentence survives the reload of Check in / Tie / Correct
+php  includes/sections/clean-room/tests/qt-start-order-day-test.php # 0.46.37: the QT start day chosen for a whole order is kept for the bags put in later
+php  includes/sections/clean-room/tests/words-0-46-37-test.php # 0.46.37: "1 day ago", groups counted as groups, lines to go, a short line, the card's button and refusals, costs as money, the Edit's QT start limits
 php  includes/sections/clean-room/tests/voice-readback-test.php # 0.46.36: the parser's read-back of spoken arrivals (size in inches, day, QT start) kept in fixtures/voice-readback.json
 php  includes/sections/clean-room/tests/unpack-rules-test.php  # 0.46.36: Unpack — the bag note, the Undo rule for two arrivals, a line's state, the numbers of a bag, check_in()'s bag options
 php  includes/sections/clean-room/tests/unpack-parser-test.php # 0.46.36: Unpack — a spoken or typed bag read against the order's lines; the tank screen's no_auto
@@ -61,6 +65,11 @@ php  includes/sections/clean-room/tests/unpack-sizes-test.php  # 0.46.36: Unpack
 php  includes/sections/clean-room/tests/unpack-test.php        # 0.46.36: Unpack — a bag on the store: as the desk, two bags, Undo, retry key, did not come, the day, refusals, two phones, the desk half-way
 php  includes/sections/clean-room/tests/unpack-review-test.php # 0.46.36: Unpack — the reviews' finds: a refused bag writes nothing, costs after the desk, dosing per tank, words, keys, names, an earlier bag's Undo
 php  includes/sections/clean-room/tests/unpack-review2-test.php # 0.46.36: Unpack — the second round: QT start kept through an Undo and on a refilled group, Undo after a loss, desk lines and "did not come", the card's words
+php  includes/sections/clean-room/tests/unpack-readback-test.php # 0.46.37: Unpack — what the phone reads back is stored: a bag after an Undo is a first bag, every state, the read-back check, the desk twin
+php  includes/sections/clean-room/tests/unpack-bag-order-test.php # 0.46.37: Unpack — a bag never goes in under a count, a loss or an Undo already on its group; every day read stays; "did not come" after an Undo
+php  includes/sections/clean-room/tests/unpack-split-undo-test.php # 0.46.37: History's Undo of a split row takes back the whole split; a bag's Undo sees a count of the part it split off; the Undo of a bag that moved an emptied group puts it back
+php  includes/sections/clean-room/tests/undo-whole-test.php     # 0.46.37: an Undo of several rows is whole or not at all — the refusal table (every kind of Undo × every later thing)
+php  includes/sections/clean-room/tests/unpack-bag-note-test.php # 0.46.37: Unpack::parse_bag_note() without a pattern over the middle dot, the same answers as before
 php  includes/sections/clean-room/tests/stats-test.php
 php  includes/sections/clean-room/tests/stats-prices-test.php
 php  includes/sections/clean-room/tests/stats-sales-test.php
@@ -135,6 +144,7 @@ node includes/sections/clean-room/tests/clean-room-admin.test.js
 node includes/sections/clean-room/tests/qt-start.test.js        # 0.46.36: the order page's Start QT late — the date's window, the write check, the question, the leave-page question, the wiring
 node includes/sections/clean-room/tests/qt-start-phone.test.js  # 0.46.36: the phone — waiting / QT started words, the strip, which groups move, the read-back (never counted down), voice
 node includes/sections/clean-room/tests/front-desk-unpack.test.js # 0.46.36: the Unpack screens — sizes as the server's, the draft, the read-back's words, the list, what Yes posts, the wiring
+node includes/sections/clean-room/tests/front-desk-unpack-screens.test.js # 0.46.37: the Unpack screens mounted — "did not come" for one of two lines, Yes ready after a refusal, the once-per-order question's first answers
 node includes/sections/clean-room/tests/sizes-tidy.test.js
 node includes/sections/clean-room/tests/dose-math.test.js
 node includes/sections/clean-room/tests/front-desk-dose.test.js
@@ -309,7 +319,7 @@ system temp directory (`FH_TEST_TMP` overrides).
   example, every zero / blank guard (no lines, nothing received, no
   units, everything DOA, survivors not typed → survival undefined,
   junk inputs), `round_to()` (MROUND halves away from zero), the money
-  reader and the display helpers; a line's percent of a box (alone,
+  reader and the display helpers (`money()` with its "$" since 0.46.37); a line's percent of a box (alone,
   mixed with per-box lines, zero / empty, a line that spans boxes, bag
   mode untouched, an order without percents unchanged — and every guess
   scaled alike giving the same costs), what a typed percent and box
@@ -551,7 +561,10 @@ system temp directory (`FH_TEST_TMP` overrides).
   group counted from Received again); a note typed by hand before the
   first install stays fenced; a new site and a site whose groups already
   have a `qt_start_date` record 0; a failed query writes nothing; every
-  reader takes 0 as no fence.
+  reader takes 0 as no fence. 0.46.37: a failed query is reported (false),
+  and `install()` then leaves the database version as it was, so the next
+  page load runs the step again and decides — before, the version was
+  written all the same and nothing ever decided the fence.
 - **qt-start-readers-test.php** (0.46.36) — To do with a day-9 group and a
   waiting order in Spa 500 (the waiting line, Feed only, no "day 0", the
   counts), the QT start day (the day-1 steps "for the day 1 group", "QT
@@ -570,7 +583,9 @@ system temp directory (`FH_TEST_TMP` overrides).
   `Admin::qt_today()`, a group's QT start on the Fish groups Edit (saved,
   same = nothing, refused, emptied, an older form), the dosing warning
   (decision 3) and the order page's panel (pre-ticked on a second
-  check-in), the words reaching the page, the hooks.
+  check-in), the words reaching the page, the hooks. 0.46.37: an order of
+  Spa 600 with a line into a Spa 500 tank names Spa 500 in the warning
+  too, also for a line whose arrival was undone (to be checked in again).
 - **qt-start-phone-test.php** (0.46.36) — the phone's Arrival with Start
   QT late (one Undo for both, refused days), the act `qtstart` (one note,
   the answer, its Undo, more than 20 refused, a finished group refused by
@@ -637,9 +652,172 @@ system temp directory (`FH_TEST_TMP` overrides).
   fish keeps its own); an earlier bag's Undo refused after a loss and a
   split (phone and History), a whole bag with a dead fish still taken
   back; History's Undo of a bag's arrival refused while its DOA loss
-  stands, a desk arrival's answer as before; "did not come" and "the rest
+  stands, a desk arrival's too (0.46.37; until then not refused); "did not come" and "the rest
   did not come" leave a desk line's typed counts; the QT start card for
   groups received on different days.
+- **unpack-readback-test.php** (0.46.37) — what the phone reads back is
+  what is stored. The fault: a bag, its Undo, then a bag at another size
+  was stored at the line's old size; now it is a first bag again, stored
+  at its own size in the line's emptied group, its note carrying the cost
+  it wrote (`Unpack::bag_cost()` skips a bag taken back). Every state —
+  waiting, in, short, undone, undone after a split bag, the undone second
+  bag of a line, a line whose only bag was all dead, a line checked in at
+  the desk and undone in History, Start QT late (first bag, later bag,
+  another line), a fish not on the order — `Unpack_Bag::would_store()`
+  equals what the bag wrote (size, count, dead, tanks, QT start). The
+  states are kept in `fixtures/unpack-readback.json` (days as {D+n}, so the
+  fixture is the same any day; `FH_WRITE_FIXTURE=1` writes it again),
+  which `front-desk-unpack.test.js` checks the phone's read-back against.
+  A read-back that differs in size, count, dead, a tank, a tank's count or
+  the QT start writes nothing and says what would have been stored; no
+  read-back (an older phone) works as before; the desk's Check in received
+  fish takes an emptied line again (`Orders::emptied_lines()`). A count
+  after a bag: the bag's Undo is refused while the count stands, on the
+  phone and in History (`Unpack::arrival_undo_counted()`); the count
+  undone first, then the bag, and a measured bag is a first bag. A bag
+  taken back from under a count before this version: the screen says
+  `firstBag` false and the bag goes in as a later bag, read back so (no
+  refusal every time). Step 3 builds `would_store()` from the screen's
+  `firstBag`, put()'s own rule. 0.46.37: it now ends with `fh_finish()`,
+  so a failed check fails the run (it only printed FAIL before; so did
+  `qt-start-order-day-test.php` and `words-0-46-37-test.php`).
+- **unpack-bag-order-test.php** (0.46.37) — nothing a bag writes goes
+  before what is already on its group. A Full recount, then a later bag
+  received yesterday: the group holds the count plus the bag, Tank 512
+  holds both, the Undo puts back the count's number (it took a fish
+  away); a count above what was there (seed 791); an arrival made and
+  undone today, then the line received yesterday into another tank: the
+  group stands in that tank; a later bag with a dead fish and a split
+  after a count; the desk's Check in taking an emptied line again. Every
+  reader of a day reads the same with the count as without it: the
+  group's Received day, QT start, day number, Ready to ship, state, the
+  order's Received day, the line's counts, Stats, the export row, the
+  line figures; with nothing after it the bag is written as before (noon
+  of its Received day, no day in its note); History says "Received
+  12-14-26"; a temporary quarantine tank's "came in" day; a bag that would
+  have been its group's first fish keeps the day it gave
+  (`received_kept()`); `Replay::after_events()`, `carried_day()`,
+  `with_received()` themselves; the stand-in store's Undo with a test
+  clock an hour back sorts after the count (`event_now()`); a line marked
+  "did not come", a bag, its Undo: "did not come" again
+  (`Unpack::not_came_before()`); a split bag and then a count: its Undo
+  is refused and writes nothing. History's Undo of a count after which a
+  later bag went in is a step back: the bag stays, the line and the tank
+  agree, and the first bag can then be undone (`Replay::count_undo_qty()`);
+  a count replaced by a later one, or whose added fish are gone, is
+  refused on the phone and in History (`count_replaced()`,
+  `count_undo_short()`). A later bag stored as 0.46.36 stored it (noon of
+  its day, a larger id than the count) is refused while the count
+  stands (`Replay::sorts_after()`). History's Undo of a desk check-in
+  whose fish died on arrival or were lost is refused until the loss is
+  undone, then the desk takes the line again and the button is not grey
+  (`Admin_Workbook::check_in_lines()`); a hole stored before is never
+  taken again by the desk, and the phone's bag into it is refused until
+  the loss is undone. An event on a group stamped later than now, then a
+  later bag split into two tanks: the split sorts after it, no fish made
+  up (`Store::split_stay()`).
+- **unpack-split-undo-test.php** (0.46.37) — the Undo of a split, and
+  of a bag a split or a count touched. History's Undo of each of a
+  split's three rows (the first group's "1 split off 512 → 513", the
+  split-off group's arrival, its move) takes back the whole split: 3 back
+  in Tank 512, all three rows undone, the message names both tanks, the
+  Undo of another row then writes nothing. Refused, writing nothing, with
+  the tank named, when the split-off group was counted, lost a fish, was
+  moved or split again since — and the tank screen's own Undo refuses the
+  same way; right after the Move it still takes the split back. A split
+  left half done by an older one-row Undo has the rest taken back — and is
+  refused, writing nothing, when Tank 513 was counted since. A split
+  a phone bag made: History says to undo the bag, and the bag's RECEIVED
+  row takes back the whole bag with its split. A split bag, then a count
+  of the split-off part: the bag's Undo is refused on the phone and in
+  History, naming Tank 513 (FUZZ seed 6175); a count of the bag's own
+  tank refuses as before. A count of 0, a bag into another tank, its
+  Undo: the empty group stands in its first tank again, and the count's
+  Undo brings the fish back there (seed 2043) — also through History's
+  Undo of the bag, and for the desk's check-in that takes an emptied
+  group again. Data from before (the group empty in the bag's tank):
+  the count's Undo brings the fish back in the tank they were counted in,
+  its row reading "recount: 1 · the fish back in Tank 512 (undo)".
+  `Replay::arrival_undo_tank()` itself. Section 10, a count's Undo never
+  puts fish in a tank they were not counted in: a count of 0 in temporary
+  tank 901, a bag into 621 and its Undo — History's and the tank screen's
+  own Undo of the count both bring the fish back in 901; with 901 taken
+  down since, both refuse alike, naming Add fish already here, and the
+  phone is not told to keep its Undo (no other Undo brings the tank
+  back; fix round 8). A count of
+  0 in 511 and a later bag of 3 kept in 621: both Undos refused with the
+  exact sentence (both tanks, both ways out), nothing written, the phone
+  keeps its Undo, and Add fish already here on 511 works. After a whole move since the count the
+  Undo goes through (the fish went with the group); a bag moved on to 611
+  and taken back leaves the count's fish to come back in 511. Every
+  refusal sentence about a count names a way out.
+  `Replay::count_undo_elsewhere()` itself. Section 11: every History Undo
+  that went through (a whole split, a whole bag, one row) is kept for the
+  reloaded page (`flash`), a refusal is not; the History tab includes
+  views/tabs.php, which shows it. Section 12: a count's Undo with a loss
+  stamped 10 minutes ahead (a clock that went back) gives the step back
+  from the fish now (2), its row written after that loss. Section 13 (fix
+  round 7): a loss under a later count — History's and the tank screen's
+  Undo of the loss are refused, nothing written, and the words name the
+  count's Undo first, and a new Full recount only for a wrong number (fix
+  round 8: the exact sentence); both give 4.
+- **undo-whole-test.php** (0.46.37) — an Undo of several rows is whole
+  or not at all. The refusal table: the phone's Undo of a bag and of a
+  bag split over two tanks; the tank screen's Undo of a move, a split and
+  a count; History's Undo of a desk check-in's RECEIVED row, of a bag's,
+  of a split bag's, of each of a split's three rows, of a count and of a
+  loss — each crossed with what can stand between the act and its Undo:
+  nothing, a dead fish in the bag, a loss, a sale, a shipment, a whole
+  move, a hand split, a count on the same group, a count on the split-off
+  group, a further bag. Each cell is refused with the events exactly as
+  before, or done whole: every row undone, no group below 0 inside, each
+  group's fish moved by what the Undo takes back, each group that holds
+  fish in its tank. Named cells must refuse (a split bag with a dead,
+  lost, sold or shipped fish or a later hand split; a loss under a later
+  count; a move after the group moved on). The three shapes of the review
+  with their way out: undo the DOA row, the loss or the hand split first,
+  then the whole bag goes. Fix round 7, two later things together: for
+  the phone's Undo of a bag and of a split bag, and History's Undo of a
+  check-in's, a bag's and a split bag's RECEIVED row, a loss, the bag's
+  own dead row, a sale or a shipment with a later bag of the line, in both
+  orders. Each is refused with "A fish of this group died, was lost, sold
+  or shipped after these fish came in…" and nothing written (the phone's
+  own Undo, which sends its dead row along, goes through whole). Then the
+  way out: undo that row, then the arrival; the later bag's one fish is
+  left, in its tank, and nothing else. A later bag alone and a loss
+  before the arrival never block it. FUZZ-6's seed 54068 shape (5 in the
+  group, then a bag of 4 with 3 dead) with and without a split. It prints
+  one line per cell (R refused, D done) to compare with an older copy.
+  The phone's refused Undo carries `keep_undo` (it keeps its button for
+  the second press); one that can never go through does not.
+  Fix round 8, another bag's own dead fish: for the phone's Undo of a bag
+  and of a split bag, and History's Undo of a bag's, a split bag's and a
+  desk check-in's RECEIVED row — (a) bag 2 with a dead fish: the Undo of
+  bag 1 goes through, bag 2's 2 live fish stay in Tank 512, the line 3
+  received, 1 dead; (b) bag 2 all dead: 0 left, the line 2 and 2;
+  (c) both bags with a dead fish: the phone's own Undo goes through,
+  History's Undo of the RECEIVED row alone is refused (bag 1's own dead
+  row) and its way out leaves bag 2 whole; (d) a loss after them: refused;
+  (e) bag 2's arrival undone but its dead row left: refused (the "fewer
+  fish" words, and with a bag 3 after it the "took fish out" words);
+  (f) a "dead on arrival" loss made by hand on the tank screen right after
+  bag 2: refused. Then `Unpack::own_dead_arrival()` itself: a bag's and a
+  check-in's dead row is paired with its arrival (notes and the bag's
+  split rows between), the tank screen's is not (source qr / manual);
+  another person, time, event_at, reason or a row between: not paired;
+  a bag dated before another bag whose dead row sorts after it is not
+  blocked while that bag stands.
+- **unpack-bag-note-test.php** (0.46.37) — `Unpack::parse_bag_note()`
+  reads a note with plain string functions; the old body with its three
+  patterns is kept in the test as the reference, and both give the same
+  answer for 45,472 notes: every shape `bag_note()` and
+  `Replay::with_received()` write (with and without "did not come
+  before"), odd spacing, keys too short or long, a last line break,
+  other notes ("qt_start:", "checkin:", "undo of #…"), random notes and
+  random bytes. No letter or digit outside ASCII in it (a PCRE library may
+  read those by their Unicode class). The raw bytes of a note with every
+  part; the new body holds no middle dot and no pattern but the UTF-8
+  check.
 - **qt-start-limits-test.php** (0.46.36) — decision 2 in one place: the
   desk's and the phone's scripts name QT_START_MAX_LATE (and the desk
   QT_START_MAX_AHEAD) once, equal to `Replay`'s, with no other number
@@ -651,11 +829,59 @@ system temp directory (`FH_TEST_TMP` overrides).
   on the order, no Received date, seven tanks), the list's folds and
   filter, what Yes posts (the key kept across a retry, the once-per-order
   day), the speech errors in words, and the wiring: three alternatives, no
-  countdown, Type a bag, a spoken "yes" never taken.
+  countdown, Type a bag, a spoken "yes" never taken. 0.46.37: the
+  read-back's `stored` equals what the server stored in every state of
+  `fixtures/unpack-readback.json`; a line taken back reads as a first bag
+  ("(the order said …)", decision 4 again); a later bag says "It goes in
+  as …" at its group's size; the QT start day when it is not Received; Yes
+  posts the read-back and a question draws it again from the order sent
+  back; the phone follows the server's `firstBag` (a waiting line whose
+  group still holds counted fish reads "Another bag" and "Its group
+  already holds 1 fish …"); a split bag whose first tank gets 0 fish
+  offers no Yes; a later bag's first line says what it measured ("1 fish
+  · 6 in"), never "→ size …", and names the size only when it is the
+  group's.
+- **front-desk-unpack-screens.test.js** (0.46.37) — the Unpack screens
+  mounted with a stand-in kit, taps through the page's own handlers: "the
+  sample wrasses did not come" with three lines → "Which fish?" → the line
+  picked opens Did not come and Yes posts `not_came` (it opened a bag
+  sheet); a bag refused by the read-back check is drawn again with Yes
+  ready at once (it stayed grey), and one tap sends it; the
+  once-per-order question ticks Start QT late with the order's kept day
+  while it is today or still to come (`whenDefaults()`); every bag
+  undone: the question is asked again, the old answer is not sent (the
+  phone forgets it once a bag is in).
 - **supplier-fill-test.php** (0.46.36) — an order checked in with an empty
   Supplier box, then saved with one: the groups (split-off ones too) that
   have none take it and the message says how many; a supplier a group had
   is kept; an order with no supplier and a second Save change nothing.
+  0.46.37: a Save that goes first for Check in received fish, Tie or
+  Correct the fish (`then`) carries the sentence into the reloaded page's
+  green message, alone or after what Tie says; a plain Save carries
+  nothing; the action refused after the Save: the sentence is not shown
+  again (`follow_on_done()`).
+- **qt-start-order-day-test.php** (0.46.37) — the day QT starts chosen
+  for a whole fish order is kept (`Qt_Start::ORDER_DAYS_OPTION`): the
+  phone's Start QT late, then "Start QT today" for the only waiting
+  group, then more bags — they start on the order's day, the screen shows
+  it, the answer says it, a read-back naming it is what is stored (until
+  0.46.37 they started on Received with no word); the day is read while
+  it is today or still to come — a bag put in on the chosen day itself
+  starts on it, also when one group's Start QT today left no two groups
+  sharing it — and dropped from the day after; the QT start card sets
+  and "Same as Received" forgets it; the phone's answer without Start QT
+  late keeps nothing; the desk's tick keeps it, pre-ticks the next
+  check-in and a phone bag starts on it; the tick shown and left
+  unticked (`qt_late_shown`) forgets it, a page from before keeps it.
+- **words-0-46-37-test.php** (0.46.37) — the words a test run found
+  unclear: "Received … was 1 day ago"; the check-in answer counts groups
+  as groups in both places; "2 lines to go" / "1 line to go"; a short
+  line: "2 of 4 in — 2 still to come", "1 line short", and the order
+  received without "That was the last line"; the QT start card's button
+  ("Start QT late" only for fish that came in today, "Change QT start"
+  once in QT); a refused change: the reason first, then "12 groups not
+  changed."; `Costing::money()` with "$" and the Fish groups list's cost;
+  the Fish groups Edit's QT start limits and hint.
 - **cost-money-test.php** (0.46.35) — the Cost box of a fish order's
   line reads as money: `Costing::dollars()` and `Costing::cost_in()`
   against `fixtures/money.json` (which `clean-room-admin.test.js` runs
@@ -1863,7 +2089,11 @@ system temp directory (`FH_TEST_TMP` overrides).
   without a request. An error keeps an Undo that is still good for after
   (its seconds, or another screen opened), not one whose time ran out
   meanwhile; an undo the server refuses is over, one that never reached
-  it keeps its Undo; an expired session stays in the line until tapped.
+  it keeps its Undo, and so does one refused for what stands since (the
+  server sends `keepUndo`: "Undo that first, then …"; fix round 7) — back
+  after the error inside its time, the second tap posts the same ids and
+  goes through, none past its time; an expired session stays in the line
+  until tapped.
   A request that got no answer (fetch itself rejects — Chrome's,
   Safari's and Firefox's words, a request given up on) is said in the
   page's plain words, "not saved" for a write only, never the browser's;

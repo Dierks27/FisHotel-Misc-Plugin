@@ -2254,7 +2254,22 @@ class Admin {
 			$out['error'] = __( 'A later QT start entry replaced this one (its Undo, or a new day). Undo the latest one, or set the QT start again.', 'fishotel-misc-plugin' );
 			return $out;
 		}
+		// A row of a split: the whole split, the same way as the tank screen's Undo (0.46.37).
+		$split = self::split_of( $store, $stay, $event, $today, $settings );
+		if ( $split ) {
+			return self::split_undo( $store, $split, $base, $today, $settings );
+		}
+		// A bag's arrival with the splits it made: the whole bag (a split it made is never taken back alone).
+		if ( 'arrival' === (string) ( $event['type'] ?? '' ) ) {
+			$bag = self::bag_undo( $store, $stay, $event, $base, $today, $settings );
+			if ( null !== $bag ) {
+				return $bag;
+			}
+		}
 		$refused = self::undo_refusal( $stay, $event );
+		if ( '' === $refused && 'count' === (string) ( $event['type'] ?? '' ) ) {
+			$refused = Front_Desk::count_undo_refusal( $store, $stay, $event, $today ); // The tank screen's own rule.
+		}
 		if ( '' !== $refused ) {
 			$out['error'] = $refused;
 			return $out;
@@ -2266,13 +2281,218 @@ class Admin {
 		}
 		$out['ok']      = $ok;
 		$out['message'] = __( 'Undone. The history keeps both the entry and its undo.', 'fishotel-misc-plugin' );
+		$out['flash']   = (bool) $ok; // Said on the reloaded page: the History tab has no line of its own for it.
 		if ( $ok ) {
 			$given = Loss_Stock::after_undo( $store, $settings, $event, $today, (int) ( $base['actor_id'] ?? 0 ) );
 			if ( '' !== $given ) {
 				$out['message'] .= ' ' . Loss_Stock::sentence( $given );
-				$out['flash']    = true;
 			}
 		}
+		return $out;
+	}
+
+	/**
+	 * The split a History row belongs to (0.46.37), or null: the first
+	 * group's "N split off A → B" (a move noted "split to #<sister>"), or
+	 * the split-off group's arrival ("split from #<first>") or its move.
+	 * Its three rows, oldest first, with both groups.
+	 *
+	 * @param object $store    Store or stand-in.
+	 * @param array  $stay     The group the row is on (with its events).
+	 * @param array  $event    The row.
+	 * @param string $today    Site date.
+	 * @param array  $settings Settings.
+	 * @return array{first: array, sister: array, move: array, ids: int[]}|null
+	 */
+	public static function split_of( $store, array $stay, array $event, $today, array $settings ) {
+		$type = (string) ( $event['type'] ?? '' );
+		if ( ! in_array( $type, array( 'move', 'arrival' ), true ) || 0 === strpos( (string) ( $event['note'] ?? '' ), Replay::NOTE_UNDO ) ) {
+			return null;
+		}
+		$sister_id = Unpack::split_sister( $event );
+		if ( $sister_id > 0 ) {
+			$first  = $stay;
+			$move   = $event;
+			$sister = $store->stay( $sister_id, $today, $settings );
+			if ( ! $sister ) {
+				return null;
+			}
+		} else {
+			// A row of the split-off group: its arrival names the group it was split off.
+			$first_id = Replay::split_from( (array) ( $stay['events'] ?? array() ) );
+			$first    = $first_id > 0 ? $store->stay( $first_id, $today, $settings ) : null;
+			if ( ! $first ) {
+				return null;
+			}
+			$sister = $stay;
+			$move   = null;
+			foreach ( (array) ( $first['events'] ?? array() ) as $row ) {
+				if ( (int) $sister['id'] === Unpack::split_sister( $row ) ) {
+					$move = $row;
+				}
+			}
+			if ( ! $move ) {
+				return null;
+			}
+		}
+		$rows = Unpack::split_off_rows( (array) ( $sister['events'] ?? array() ), (int) $first['id'] );
+		if ( ! $rows ) {
+			return null;
+		}
+		$ids = array( (int) $move['id'], (int) $rows['arrival']['id'], (int) $rows['move']['id'] );
+		if ( $sister_id <= 0 && ! in_array( (int) ( $event['id'] ?? 0 ), array_slice( $ids, 1 ), true ) ) {
+			return null; // Another arrival or move of the split-off group: an ordinary row.
+		}
+		return array(
+			'first'  => $first,
+			'sister' => $sister,
+			'move'   => $move,
+			'ids'    => $ids,
+		);
+	}
+
+	/**
+	 * History's Undo of a row of a split (0.46.37): the whole split — its
+	 * three rows — through the tank screen's own Undo
+	 * (Front_Desk::undo_ids()), which refuses, writing nothing, while the
+	 * split-off group has changed since. A split a phone bag made is the
+	 * bag's: refused, saying to undo the bag. A split that an Undo of
+	 * one row left half done (History until 0.46.37) has the rest taken
+	 * back.
+	 *
+	 * @param object $store    Store or stand-in.
+	 * @param array  $split    split_of().
+	 * @param array  $base     actor_id, source.
+	 * @param string $today    Site date.
+	 * @param array  $settings Settings.
+	 * @return array{ok: mixed, message: string, error: string, flash: bool}
+	 */
+	public static function split_undo( $store, array $split, array $base, $today, array $settings ) {
+		$out   = array(
+			'ok'      => false,
+			'message' => '',
+			'error'   => '',
+			'flash'   => false,
+		);
+		$from  = (int) ( $split['first']['tank_number'] ?? 0 );
+		$to    = (int) ( $split['sister']['tank_number'] ?? 0 );
+		$first = (array) ( $split['first']['events'] ?? array() );
+		if ( Unpack::bag_of_split( $first, (int) $split['move']['id'] ) > 0 ) {
+			$tank         = $store->tank( (int) ( $split['move']['to_tank_id'] ?? 0 ) );
+			$bag_tank     = $store->tank( (int) ( $split['move']['from_tank_id'] ?? 0 ) );
+			$out['error'] = Unpack::bag_split_text( (int) ( $bag_tank['number'] ?? $from ), (int) ( $tank['number'] ?? $to ) );
+			return $out;
+		}
+		$standing = 0;
+		foreach ( $split['ids'] as $id ) {
+			$events = (int) $id === (int) $split['move']['id'] ? $first : (array) ( $split['sister']['events'] ?? array() );
+			if ( ! Replay::is_undone( $events, (int) $id ) ) {
+				$standing++;
+			}
+		}
+		if ( 0 === $standing ) {
+			$out['error'] = __( 'Already undone.', 'fishotel-misc-plugin' );
+			return $out;
+		}
+		$qty  = abs( (int) ( $split['move']['qty'] ?? 0 ) );
+		$done = Front_Desk::undo_ids(
+			array(
+				'store'    => $store,
+				'settings' => $settings,
+				'today'    => (string) $today,
+				'base'     => $base,
+			),
+			array_reverse( $split['ids'] ), // Newest first, as the tank screen sends them.
+			false
+		);
+		if ( ! empty( $done['error'] ) ) {
+			$out['error'] = (string) $done['error'];
+			return $out;
+		}
+		$out['ok']      = true;
+		$out['flash']   = true; // Said on the reloaded page.
+		$out['message'] = sprintf(
+			/* translators: 1: fish, 2: species, 3: the split-off tank, 4: the first group's tank */
+			__( 'Undone: the whole split. %1$d × %2$s back from Tank %3$d to the group in Tank %4$d. The history keeps every entry and its undo.', 'fishotel-misc-plugin' ),
+			$qty,
+			(string) ( $split['first']['species'] ?? '' ),
+			$to,
+			$from
+		);
+		return $out;
+	}
+
+	/**
+	 * History's Undo of a bag's arrival that made splits (0.46.37): the
+	 * whole bag — its standing splits, then the arrival — through the
+	 * phone's own Undo (Front_Desk::undo_ids()), every refusal checked
+	 * before anything is written. Null when the arrival made no split that
+	 * still stands (the ordinary row Undo follows).
+	 *
+	 * @param object $store    Store or stand-in.
+	 * @param array  $stay     The bag's group (with its events).
+	 * @param array  $event    The arrival.
+	 * @param array  $base     actor_id, source.
+	 * @param string $today    Site date.
+	 * @param array  $settings Settings.
+	 * @return array|null
+	 */
+	public static function bag_undo( $store, array $stay, array $event, array $base, $today, array $settings ) {
+		$events = (array) ( $stay['events'] ?? array() );
+		$ids    = array();
+		$tanks  = array();
+		foreach ( Unpack::bag_splits( $events, (int) ( $event['id'] ?? 0 ) ) as $move ) {
+			if ( Replay::is_undone( $events, (int) $move['id'] ) ) {
+				continue;
+			}
+			$split = self::split_of( $store, $stay, $move, $today, $settings );
+			if ( ! $split ) {
+				continue;
+			}
+			$ids     = array_merge( array_reverse( $split['ids'] ), $ids ); // Newest first.
+			$tanks[] = (int) ( $split['sister']['tank_number'] ?? 0 );
+		}
+		if ( ! $ids ) {
+			return null;
+		}
+		$ids[] = (int) $event['id'];
+		$done  = Front_Desk::undo_ids(
+			array(
+				'store'    => $store,
+				'settings' => $settings,
+				'today'    => (string) $today,
+				'base'     => $base,
+			),
+			$ids,
+			false
+		);
+		$out   = array(
+			'ok'      => false,
+			'message' => '',
+			'error'   => '',
+			'flash'   => false,
+		);
+		if ( ! empty( $done['error'] ) ) {
+			$out['error'] = (string) $done['error'];
+			return $out;
+		}
+		$out['ok']      = true;
+		$out['flash']   = true; // Said on the reloaded page.
+		$out['message'] = sprintf(
+			/* translators: 1: fish, 2: species, 3: tanks */
+			__( 'Undone: the bag of %1$d × %2$s, with its split into %3$s. The history keeps every entry and its undo.', 'fishotel-misc-plugin' ),
+			abs( (int) ( $event['qty'] ?? 0 ) ),
+			(string) ( $stay['species'] ?? '' ),
+			implode(
+				', ',
+				array_map(
+					static function ( $n ) {
+						return 'Tank ' . (int) $n;
+					},
+					array_unique( $tanks )
+				)
+			)
+		);
 		return $out;
 	}
 
@@ -2289,10 +2509,30 @@ class Admin {
 	 */
 	public static function undo_refusal( array $stay, array $event ) {
 		if ( 'arrival' === (string) ( $event['type'] ?? '' ) && Unpack::arrival_undo_blocked( (array) ( $stay['events'] ?? array() ), (int) ( $event['id'] ?? 0 ) ) ) {
-			return __( 'Some of these fish were split on into other tanks. Undo those moves first, then the arrival.', 'fishotel-misc-plugin' );
+			return Unpack::split_on_text();
 		}
 		if ( 'arrival' === (string) ( $event['type'] ?? '' ) && Unpack::arrival_undo_short( (array) ( $stay['events'] ?? array() ), (int) ( $event['id'] ?? 0 ), (int) ( $stay['qty_live'] ?? 0 ) ) ) {
-			return Unpack::undo_short_text();
+			// Fewer fish because a count lowered them: the count's words, and its Undo is the way out.
+			return Unpack::counted_since( (array) ( $stay['events'] ?? array() ), (int) ( $event['id'] ?? 0 ) ) ? Unpack::undo_counted_text() : Unpack::undo_short_text();
+		}
+		if ( 'arrival' === (string) ( $event['type'] ?? '' ) && Unpack::arrival_undo_counted( (array) ( $stay['events'] ?? array() ), (int) ( $event['id'] ?? 0 ) ) ) {
+			return Unpack::undo_counted_text();
+		}
+		if ( 'arrival' === (string) ( $event['type'] ?? '' ) && Unpack::arrival_undo_taken( (array) ( $stay['events'] ?? array() ), (int) ( $event['id'] ?? 0 ) ) ) {
+			return Unpack::undo_taken_text(); // A loss, dead row, sale or shipment after it still stands (fix round 7).
+		}
+		if ( in_array( (string) ( $event['type'] ?? '' ), array( 'loss', 'sold' ), true ) && 0 !== strpos( (string) ( $event['note'] ?? '' ), Replay::NOTE_UNDO ) && Unpack::counted_since( (array) ( $stay['events'] ?? array() ), (int) ( $event['id'] ?? 0 ) ) ) {
+			return Unpack::loss_counted_text();
+		}
+		$later = 'move' === (string) ( $event['type'] ?? '' ) && 0 !== strpos( (string) ( $event['note'] ?? '' ), Replay::NOTE_UNDO ) ? Unpack::moved_on_since( (array) ( $stay['events'] ?? array() ), (int) ( $event['id'] ?? 0 ) ) : null;
+		if ( $later ) {
+			return Unpack::moved_on_text( (int) ( $later['to_tank_number'] ?? 0 ) );
+		}
+		if ( 'count' === (string) ( $event['type'] ?? '' ) && 0 !== strpos( (string) ( $event['note'] ?? '' ), Replay::NOTE_UNDO ) && Replay::count_replaced( (array) ( $stay['events'] ?? array() ), (int) ( $event['id'] ?? 0 ) ) ) {
+			return Unpack::count_replaced_text();
+		}
+		if ( 'count' === (string) ( $event['type'] ?? '' ) && 0 !== strpos( (string) ( $event['note'] ?? '' ), Replay::NOTE_UNDO ) && Replay::count_undo_short( $stay, (array) ( $stay['events'] ?? array() ), (int) ( $event['id'] ?? 0 ), '' ) ) {
+			return Unpack::count_short_text();
 		}
 		return '';
 	}
@@ -3518,8 +3758,13 @@ class Admin {
 					return sprintf( '%d added as already here%s%s', (int) $qty, '' !== $to ? ' in ' . $to : '', Replay::is_arrived_unknown( $event ) ? ' (Received day unknown)' : '' );
 				}
 				// The same word as its tag ("Received"): never two words for one thing.
+				if ( null !== $qty && $qty < 0 && '' !== $to ) {
+					// The Undo of an arrival that took an emptied group into another tank (0.46.37).
+					return sprintf( '%d received · the group back in %s%s', abs( (int) $qty ), $to, $undo );
+				}
 				$bag = Unpack::parse_bag_note( $note ); // A bag unpacked on the phone (0.46.36).
-				return sprintf( '%d received%s%s%s%s', abs( (int) $qty ), '' !== $to ? ' into ' . $to : '', Replay::is_arrived_unknown( $event ) && (int) $qty > 0 ? ' (Received day unknown)' : '', $bag ? ' · unpacked on the phone' . ( null !== $bag['inches'] ? ' · measured ' . Unpack::inches_text( $bag['inches'] ) . ' in' : '' ) : '', $undo );
+				$day = Replay::carried_day( $note ); // Put in on a later day than it was received (0.46.37).
+				return sprintf( '%d received%s%s%s%s%s', abs( (int) $qty ), '' !== $to ? ' into ' . $to : '', Replay::is_arrived_unknown( $event ) && (int) $qty > 0 ? ' (Received day unknown)' : '', $bag ? ' · unpacked on the phone' . ( null !== $bag['inches'] ? ' · measured ' . Unpack::inches_text( $bag['inches'] ) . ' in' : '' ) : '', '' !== $day && (int) $qty > 0 ? ' · Received ' . Dates::us( $day ) : '', $undo );
 			case 'loss':
 				$reason = '' !== $note && 0 !== strpos( $note, 'undo' ) ? ' (' . $note . ')' : '';
 				return sprintf( '%d lost%s%s', abs( null === $qty ? 1 : $qty ), $reason, $undo );
@@ -3545,6 +3790,10 @@ class Admin {
 				$date = Replay::note_date( $note, Replay::NOTE_CLEARED );
 				return ( '' !== $date ? 'Finished QT day set to ' . Dates::us( $date ) : 'Finished QT' ) . $undo; // The note keeps its stored date; the sentence reads 11-27-26.
 			case 'count':
+				if ( '' !== $to && '' !== $undo ) {
+					// The Undo of a count whose group stood, empty, in another tank (0.46.37).
+					return sprintf( 'recount: %d · the fish back in %s%s', null === $qty ? 0 : $qty, $to, $undo );
+				}
 				return sprintf( 'recount: %d%s', null === $qty ? 0 : $qty, $undo );
 			case 'note':
 				if ( 0 === strpos( $note, Replay::NOTE_SALE_READY ) ) {

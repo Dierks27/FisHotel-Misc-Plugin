@@ -1,0 +1,1210 @@
+[
+    {
+        "name": "undone, then a bag at another size",
+        "order": {
+            "id": 1,
+            "ref": "2026-54",
+            "supplier": "Reef Supply Co",
+            "origin": "",
+            "status": "received",
+            "closed": false,
+            "received": "{D+0}",
+            "saleDate": "",
+            "nothingIn": true,
+            "dayOk": true,
+            "refusal": "",
+            "qtStart": "",
+            "yesterday": "{D-1}",
+            "qtMax": 14,
+            "maxTanks": 6,
+            "dosing": {}
+        },
+        "line": {
+            "id": 1,
+            "no": 1,
+            "name": "Yellow Test Tang",
+            "sci": "",
+            "written": "",
+            "code": "",
+            "size": "1-2\"",
+            "sizeSlug": "1-2",
+            "ordered": 2,
+            "expected": 2,
+            "typed": false,
+            "in": 0,
+            "doa": 0,
+            "state": "waiting",
+            "notOrdered": false,
+            "tank": 0,
+            "suggest": 512,
+            "groupId": 1,
+            "firstBag": true,
+            "groupSize": "1-2",
+            "groupSizeLabel": "1-2\"",
+            "groupQt": "",
+            "groupOwnQt": false,
+            "groupReceived": "{D+0}",
+            "live": 0,
+            "finished": false,
+            "desk": false,
+            "seen": "1-n-0"
+        },
+        "when": null,
+        "draft": {
+            "species": "",
+            "qty": 2,
+            "dead": 0,
+            "inches": 2.5,
+            "size": {
+                "slug": "2-3",
+                "label": "2-3\"",
+                "options": [],
+                "ask": false
+            },
+            "parts": [
+                {
+                    "tank": 512,
+                    "qty": 2
+                }
+            ]
+        },
+        "stored": {
+            "size": "2-3",
+            "qty": 2,
+            "dead": 0,
+            "tanks": [
+                {
+                    "tank": 512,
+                    "qty": 2
+                }
+            ],
+            "qt": ""
+        },
+        "error": ""
+    },
+    {
+        "name": "measured, undone, measured again",
+        "order": {
+            "id": 1,
+            "ref": "2026-54",
+            "supplier": "Reef Supply Co",
+            "origin": "",
+            "status": "received",
+            "closed": false,
+            "received": "{D+0}",
+            "saleDate": "",
+            "nothingIn": true,
+            "dayOk": true,
+            "refusal": "",
+            "qtStart": "",
+            "yesterday": "{D-1}",
+            "qtMax": 14,
+            "maxTanks": 6,
+            "dosing": {}
+        },
+        "line": {
+            "id": 1,
+            "no": 1,
+            "name": "Blonde Test Tang",
+            "sci": "",
+            "written": "",
+            "code": "",
+            "size": "6-7\"",
+            "sizeSlug": "6-7",
+            "ordered": 1,
+            "expected": 1,
+            "typed": false,
+            "in": 0,
+            "doa": 0,
+            "state": "waiting",
+            "notOrdered": false,
+            "tank": 0,
+            "suggest": 511,
+            "groupId": 1,
+            "firstBag": true,
+            "groupSize": "6-7",
+            "groupSizeLabel": "6-7\"",
+            "groupQt": "",
+            "groupOwnQt": false,
+            "groupReceived": "{D+0}",
+            "live": 0,
+            "finished": false,
+            "desk": false,
+            "seen": "1-n-0"
+        },
+        "when": null,
+        "draft": {
+            "species": "",
+            "qty": 1,
+            "dead": 0,
+            "inches": 5.5,
+            "size": {
+                "slug": "5-6",
+                "label": "5-6\"",
+                "options": [],
+                "ask": false
+            },
+            "parts": [
+                {
+                    "tank": 511,
+                    "qty": 1
+                }
+            ]
+        },
+        "stored": {
+            "size": "5-6",
+            "qty": 1,
+            "dead": 0,
+            "tanks": [
+                {
+                    "tank": 511,
+                    "qty": 1
+                }
+            ],
+            "qt": ""
+        },
+        "error": ""
+    },
+    {
+        "name": "waiting",
+        "order": {
+            "id": 1,
+            "ref": "2026-54",
+            "supplier": "Reef Supply Co",
+            "origin": "",
+            "status": "ordered",
+            "closed": false,
+            "received": "{D+0}",
+            "saleDate": "",
+            "nothingIn": true,
+            "dayOk": true,
+            "refusal": "",
+            "qtStart": "",
+            "yesterday": "{D-1}",
+            "qtMax": 14,
+            "maxTanks": 6,
+            "dosing": {}
+        },
+        "line": {
+            "id": 1,
+            "no": 1,
+            "name": "Yellow Test Tang",
+            "sci": "",
+            "written": "",
+            "code": "",
+            "size": "1-2\"",
+            "sizeSlug": "1-2",
+            "ordered": 4,
+            "expected": 4,
+            "typed": false,
+            "in": 0,
+            "doa": 0,
+            "state": "waiting",
+            "notOrdered": false,
+            "tank": 0,
+            "suggest": 511,
+            "groupId": 0,
+            "firstBag": true,
+            "groupSize": "",
+            "groupSizeLabel": "",
+            "groupQt": "",
+            "groupOwnQt": false,
+            "groupReceived": "",
+            "live": 0,
+            "finished": false,
+            "desk": false,
+            "seen": "0-n-0"
+        },
+        "when": null,
+        "draft": {
+            "species": "",
+            "qty": 2,
+            "dead": 0,
+            "inches": 2.5,
+            "size": {
+                "slug": "2-3",
+                "label": "2-3\"",
+                "options": [],
+                "ask": false
+            },
+            "parts": [
+                {
+                    "tank": 512,
+                    "qty": 2
+                }
+            ]
+        },
+        "stored": {
+            "size": "2-3",
+            "qty": 2,
+            "dead": 0,
+            "tanks": [
+                {
+                    "tank": 512,
+                    "qty": 2
+                }
+            ],
+            "qt": ""
+        },
+        "error": ""
+    },
+    {
+        "name": "short (a later bag)",
+        "order": {
+            "id": 1,
+            "ref": "2026-54",
+            "supplier": "Reef Supply Co",
+            "origin": "",
+            "status": "ordered",
+            "closed": false,
+            "received": "{D+0}",
+            "saleDate": "",
+            "nothingIn": false,
+            "dayOk": true,
+            "refusal": "",
+            "qtStart": "",
+            "yesterday": "{D-1}",
+            "qtMax": 14,
+            "maxTanks": 6,
+            "dosing": {}
+        },
+        "line": {
+            "id": 1,
+            "no": 1,
+            "name": "Yellow Test Tang",
+            "sci": "",
+            "written": "",
+            "code": "",
+            "size": "2-3\"",
+            "sizeSlug": "2-3",
+            "ordered": 4,
+            "expected": 4,
+            "typed": false,
+            "in": 2,
+            "doa": 0,
+            "state": "in",
+            "notOrdered": false,
+            "tank": 512,
+            "suggest": 512,
+            "groupId": 1,
+            "firstBag": false,
+            "groupSize": "2-3",
+            "groupSizeLabel": "2-3\"",
+            "groupQt": "",
+            "groupOwnQt": false,
+            "groupReceived": "{D+0}",
+            "live": 2,
+            "finished": true,
+            "desk": false,
+            "seen": "1-2-2"
+        },
+        "when": null,
+        "draft": {
+            "species": "",
+            "qty": 1,
+            "dead": 0,
+            "inches": 3.5,
+            "size": {
+                "slug": "3-4",
+                "label": "3-4\"",
+                "options": [],
+                "ask": false
+            },
+            "parts": [
+                {
+                    "tank": 512,
+                    "qty": 1
+                }
+            ]
+        },
+        "stored": {
+            "size": "2-3",
+            "qty": 1,
+            "dead": 0,
+            "tanks": [
+                {
+                    "tank": 512,
+                    "qty": 1
+                }
+            ],
+            "qt": ""
+        },
+        "error": ""
+    },
+    {
+        "name": "in (a later bag, no size)",
+        "order": {
+            "id": 1,
+            "ref": "2026-54",
+            "supplier": "Reef Supply Co",
+            "origin": "",
+            "status": "ordered",
+            "closed": false,
+            "received": "{D+0}",
+            "saleDate": "",
+            "nothingIn": false,
+            "dayOk": true,
+            "refusal": "",
+            "qtStart": "",
+            "yesterday": "{D-1}",
+            "qtMax": 14,
+            "maxTanks": 6,
+            "dosing": {}
+        },
+        "line": {
+            "id": 1,
+            "no": 1,
+            "name": "Yellow Test Tang",
+            "sci": "",
+            "written": "",
+            "code": "",
+            "size": "2-3\"",
+            "sizeSlug": "2-3",
+            "ordered": 4,
+            "expected": 4,
+            "typed": false,
+            "in": 3,
+            "doa": 0,
+            "state": "in",
+            "notOrdered": false,
+            "tank": 512,
+            "suggest": 512,
+            "groupId": 1,
+            "firstBag": false,
+            "groupSize": "2-3",
+            "groupSizeLabel": "2-3\"",
+            "groupQt": "",
+            "groupOwnQt": false,
+            "groupReceived": "{D+0}",
+            "live": 3,
+            "finished": true,
+            "desk": false,
+            "seen": "1-3-3"
+        },
+        "when": null,
+        "draft": {
+            "species": "",
+            "qty": 1,
+            "dead": 0,
+            "inches": null,
+            "size": null,
+            "parts": [
+                {
+                    "tank": 512,
+                    "qty": 1
+                }
+            ]
+        },
+        "stored": {
+            "size": "2-3",
+            "qty": 1,
+            "dead": 0,
+            "tanks": [
+                {
+                    "tank": 512,
+                    "qty": 1
+                }
+            ],
+            "qt": ""
+        },
+        "error": ""
+    },
+    {
+        "name": "undone after a split bag",
+        "order": {
+            "id": 1,
+            "ref": "2026-54",
+            "supplier": "Reef Supply Co",
+            "origin": "",
+            "status": "received",
+            "closed": false,
+            "received": "{D+0}",
+            "saleDate": "",
+            "nothingIn": true,
+            "dayOk": true,
+            "refusal": "",
+            "qtStart": "",
+            "yesterday": "{D-1}",
+            "qtMax": 14,
+            "maxTanks": 6,
+            "dosing": {}
+        },
+        "line": {
+            "id": 1,
+            "no": 1,
+            "name": "Yellow Test Tang",
+            "sci": "",
+            "written": "",
+            "code": "",
+            "size": "3-4\"",
+            "sizeSlug": "3-4",
+            "ordered": 3,
+            "expected": 3,
+            "typed": false,
+            "in": 0,
+            "doa": 0,
+            "state": "waiting",
+            "notOrdered": false,
+            "tank": 0,
+            "suggest": 511,
+            "groupId": 1,
+            "firstBag": true,
+            "groupSize": "3-4",
+            "groupSizeLabel": "3-4\"",
+            "groupQt": "",
+            "groupOwnQt": false,
+            "groupReceived": "{D+0}",
+            "live": 0,
+            "finished": false,
+            "desk": false,
+            "seen": "1-n-0"
+        },
+        "when": null,
+        "draft": {
+            "species": "",
+            "qty": 3,
+            "dead": 0,
+            "inches": 4.5,
+            "size": {
+                "slug": "4-5",
+                "label": "4-5\"",
+                "options": [],
+                "ask": false
+            },
+            "parts": [
+                {
+                    "tank": 513,
+                    "qty": 2
+                },
+                {
+                    "tank": 521,
+                    "qty": 1
+                }
+            ]
+        },
+        "stored": {
+            "size": "4-5",
+            "qty": 3,
+            "dead": 0,
+            "tanks": [
+                {
+                    "tank": 513,
+                    "qty": 2
+                },
+                {
+                    "tank": 521,
+                    "qty": 1
+                }
+            ],
+            "qt": ""
+        },
+        "error": ""
+    },
+    {
+        "name": "the undone second bag of a line",
+        "order": {
+            "id": 1,
+            "ref": "2026-54",
+            "supplier": "Reef Supply Co",
+            "origin": "",
+            "status": "received",
+            "closed": false,
+            "received": "{D+0}",
+            "saleDate": "",
+            "nothingIn": false,
+            "dayOk": true,
+            "refusal": "",
+            "qtStart": "",
+            "yesterday": "{D-1}",
+            "qtMax": 14,
+            "maxTanks": 6,
+            "dosing": {}
+        },
+        "line": {
+            "id": 1,
+            "no": 1,
+            "name": "Yellow Test Tang",
+            "sci": "",
+            "written": "",
+            "code": "",
+            "size": "2-3\"",
+            "sizeSlug": "2-3",
+            "ordered": 3,
+            "expected": 3,
+            "typed": false,
+            "in": 1,
+            "doa": 0,
+            "state": "in",
+            "notOrdered": false,
+            "tank": 511,
+            "suggest": 511,
+            "groupId": 1,
+            "firstBag": false,
+            "groupSize": "2-3",
+            "groupSizeLabel": "2-3\"",
+            "groupQt": "",
+            "groupOwnQt": false,
+            "groupReceived": "{D+0}",
+            "live": 1,
+            "finished": true,
+            "desk": false,
+            "seen": "1-1-1"
+        },
+        "when": null,
+        "draft": {
+            "species": "",
+            "qty": 1,
+            "dead": 0,
+            "inches": 4.5,
+            "size": {
+                "slug": "4-5",
+                "label": "4-5\"",
+                "options": [],
+                "ask": false
+            },
+            "parts": [
+                {
+                    "tank": 511,
+                    "qty": 1
+                }
+            ]
+        },
+        "stored": {
+            "size": "2-3",
+            "qty": 1,
+            "dead": 0,
+            "tanks": [
+                {
+                    "tank": 511,
+                    "qty": 1
+                }
+            ],
+            "qt": ""
+        },
+        "error": ""
+    },
+    {
+        "name": "a line whose only bag was all dead",
+        "order": {
+            "id": 1,
+            "ref": "2026-54",
+            "supplier": "Reef Supply Co",
+            "origin": "",
+            "status": "received",
+            "closed": false,
+            "received": "{D+0}",
+            "saleDate": "",
+            "nothingIn": false,
+            "dayOk": true,
+            "refusal": "",
+            "qtStart": "",
+            "yesterday": "{D-1}",
+            "qtMax": 14,
+            "maxTanks": 6,
+            "dosing": {}
+        },
+        "line": {
+            "id": 1,
+            "no": 1,
+            "name": "Yellow Test Tang",
+            "sci": "",
+            "written": "",
+            "code": "",
+            "size": "2-3\"",
+            "sizeSlug": "2-3",
+            "ordered": 3,
+            "expected": 3,
+            "typed": false,
+            "in": 2,
+            "doa": 2,
+            "state": "in",
+            "notOrdered": false,
+            "tank": 0,
+            "suggest": 511,
+            "groupId": 1,
+            "firstBag": false,
+            "groupSize": "2-3",
+            "groupSizeLabel": "2-3\"",
+            "groupQt": "",
+            "groupOwnQt": false,
+            "groupReceived": "{D+0}",
+            "live": 0,
+            "finished": false,
+            "desk": false,
+            "seen": "1-2-2"
+        },
+        "when": null,
+        "draft": {
+            "species": "",
+            "qty": 1,
+            "dead": 0,
+            "inches": 3.5,
+            "size": {
+                "slug": "3-4",
+                "label": "3-4\"",
+                "options": [],
+                "ask": false
+            },
+            "parts": [
+                {
+                    "tank": 511,
+                    "qty": 1
+                }
+            ]
+        },
+        "stored": {
+            "size": "2-3",
+            "qty": 1,
+            "dead": 0,
+            "tanks": [
+                {
+                    "tank": 511,
+                    "qty": 1
+                }
+            ],
+            "qt": ""
+        },
+        "error": ""
+    },
+    {
+        "name": "checked in at the desk, undone there, then a bag",
+        "order": {
+            "id": 1,
+            "ref": "2026-54",
+            "supplier": "Reef Supply Co",
+            "origin": "",
+            "status": "received",
+            "closed": false,
+            "received": "{D+0}",
+            "saleDate": "",
+            "nothingIn": true,
+            "dayOk": true,
+            "refusal": "",
+            "qtStart": "",
+            "yesterday": "{D-1}",
+            "qtMax": 14,
+            "maxTanks": 6,
+            "dosing": {}
+        },
+        "line": {
+            "id": 1,
+            "no": 1,
+            "name": "Yellow Test Tang",
+            "sci": "",
+            "written": "",
+            "code": "",
+            "size": "1-2\"",
+            "sizeSlug": "1-2",
+            "ordered": 2,
+            "expected": 2,
+            "typed": false,
+            "in": 0,
+            "doa": 0,
+            "state": "waiting",
+            "notOrdered": false,
+            "tank": 0,
+            "suggest": 511,
+            "groupId": 1,
+            "firstBag": true,
+            "groupSize": "1-2",
+            "groupSizeLabel": "1-2\"",
+            "groupQt": "",
+            "groupOwnQt": false,
+            "groupReceived": "{D+0}",
+            "live": 0,
+            "finished": false,
+            "desk": true,
+            "seen": "1-2-0"
+        },
+        "when": null,
+        "draft": {
+            "species": "",
+            "qty": 2,
+            "dead": 0,
+            "inches": 2.5,
+            "size": {
+                "slug": "2-3",
+                "label": "2-3\"",
+                "options": [],
+                "ask": false
+            },
+            "parts": [
+                {
+                    "tank": 512,
+                    "qty": 2
+                }
+            ]
+        },
+        "stored": {
+            "size": "2-3",
+            "qty": 2,
+            "dead": 0,
+            "tanks": [
+                {
+                    "tank": 512,
+                    "qty": 2
+                }
+            ],
+            "qt": ""
+        },
+        "error": ""
+    },
+    {
+        "name": "Start QT late: the first bag",
+        "order": {
+            "id": 1,
+            "ref": "2026-54",
+            "supplier": "Reef Supply Co",
+            "origin": "",
+            "status": "ordered",
+            "closed": false,
+            "received": "{D+0}",
+            "saleDate": "",
+            "nothingIn": true,
+            "dayOk": true,
+            "refusal": "",
+            "qtStart": "",
+            "yesterday": "{D-1}",
+            "qtMax": 14,
+            "maxTanks": 6,
+            "dosing": {}
+        },
+        "line": {
+            "id": 1,
+            "no": 1,
+            "name": "Yellow Test Tang",
+            "sci": "",
+            "written": "",
+            "code": "",
+            "size": "1-2\"",
+            "sizeSlug": "1-2",
+            "ordered": 4,
+            "expected": 4,
+            "typed": false,
+            "in": 0,
+            "doa": 0,
+            "state": "waiting",
+            "notOrdered": false,
+            "tank": 0,
+            "suggest": 511,
+            "groupId": 0,
+            "firstBag": true,
+            "groupSize": "",
+            "groupSizeLabel": "",
+            "groupQt": "",
+            "groupOwnQt": false,
+            "groupReceived": "",
+            "live": 0,
+            "finished": false,
+            "desk": false,
+            "seen": "0-n-0"
+        },
+        "when": {
+            "received": "{D+0}",
+            "qtLate": true,
+            "qtStart": "{D+1}"
+        },
+        "draft": {
+            "species": "",
+            "qty": 2,
+            "dead": 0,
+            "inches": null,
+            "size": null,
+            "parts": [
+                {
+                    "tank": 512,
+                    "qty": 2
+                }
+            ]
+        },
+        "stored": {
+            "size": "1-2",
+            "qty": 2,
+            "dead": 0,
+            "tanks": [
+                {
+                    "tank": 512,
+                    "qty": 2
+                }
+            ],
+            "qt": "{D+1}"
+        },
+        "error": ""
+    },
+    {
+        "name": "Start QT late: a later bag",
+        "order": {
+            "id": 1,
+            "ref": "2026-54",
+            "supplier": "Reef Supply Co",
+            "origin": "",
+            "status": "ordered",
+            "closed": false,
+            "received": "{D+0}",
+            "saleDate": "",
+            "nothingIn": false,
+            "dayOk": true,
+            "refusal": "",
+            "qtStart": "{D+1}",
+            "yesterday": "{D-1}",
+            "qtMax": 14,
+            "maxTanks": 6,
+            "dosing": {}
+        },
+        "line": {
+            "id": 1,
+            "no": 1,
+            "name": "Yellow Test Tang",
+            "sci": "",
+            "written": "",
+            "code": "",
+            "size": "1-2\"",
+            "sizeSlug": "1-2",
+            "ordered": 4,
+            "expected": 4,
+            "typed": false,
+            "in": 2,
+            "doa": 0,
+            "state": "in",
+            "notOrdered": false,
+            "tank": 512,
+            "suggest": 512,
+            "groupId": 1,
+            "firstBag": false,
+            "groupSize": "1-2",
+            "groupSizeLabel": "1-2\"",
+            "groupQt": "{D+1}",
+            "groupOwnQt": true,
+            "groupReceived": "{D+0}",
+            "live": 2,
+            "finished": true,
+            "desk": false,
+            "seen": "1-2-2"
+        },
+        "when": null,
+        "draft": {
+            "species": "",
+            "qty": 1,
+            "dead": 0,
+            "inches": null,
+            "size": null,
+            "parts": [
+                {
+                    "tank": 512,
+                    "qty": 1
+                }
+            ]
+        },
+        "stored": {
+            "size": "1-2",
+            "qty": 1,
+            "dead": 0,
+            "tanks": [
+                {
+                    "tank": 512,
+                    "qty": 1
+                }
+            ],
+            "qt": "{D+1}"
+        },
+        "error": ""
+    },
+    {
+        "name": "Start QT late: another line's first bag",
+        "order": {
+            "id": 1,
+            "ref": "2026-54",
+            "supplier": "Reef Supply Co",
+            "origin": "",
+            "status": "ordered",
+            "closed": false,
+            "received": "{D+0}",
+            "saleDate": "",
+            "nothingIn": false,
+            "dayOk": true,
+            "refusal": "",
+            "qtStart": "{D+1}",
+            "yesterday": "{D-1}",
+            "qtMax": 14,
+            "maxTanks": 6,
+            "dosing": {}
+        },
+        "line": {
+            "id": 2,
+            "no": 2,
+            "name": "Test Goby",
+            "sci": "",
+            "written": "",
+            "code": "",
+            "size": "",
+            "sizeSlug": "",
+            "ordered": 2,
+            "expected": 2,
+            "typed": false,
+            "in": 0,
+            "doa": 0,
+            "state": "waiting",
+            "notOrdered": false,
+            "tank": 0,
+            "suggest": 511,
+            "groupId": 0,
+            "firstBag": true,
+            "groupSize": "",
+            "groupSizeLabel": "",
+            "groupQt": "",
+            "groupOwnQt": false,
+            "groupReceived": "",
+            "live": 0,
+            "finished": false,
+            "desk": false,
+            "seen": "0-n-0"
+        },
+        "when": null,
+        "draft": {
+            "species": "",
+            "qty": 2,
+            "dead": 0,
+            "inches": null,
+            "size": null,
+            "parts": [
+                {
+                    "tank": 513,
+                    "qty": 2
+                }
+            ]
+        },
+        "stored": {
+            "size": "",
+            "qty": 2,
+            "dead": 0,
+            "tanks": [
+                {
+                    "tank": 513,
+                    "qty": 2
+                }
+            ],
+            "qt": "{D+1}"
+        },
+        "error": ""
+    },
+    {
+        "name": "a count, the count undone, the bag undone, then a measured bag",
+        "order": {
+            "id": 1,
+            "ref": "2026-54",
+            "supplier": "Reef Supply Co",
+            "origin": "",
+            "status": "received",
+            "closed": false,
+            "received": "{D+0}",
+            "saleDate": "",
+            "nothingIn": true,
+            "dayOk": true,
+            "refusal": "",
+            "qtStart": "",
+            "yesterday": "{D-1}",
+            "qtMax": 14,
+            "maxTanks": 6,
+            "dosing": {}
+        },
+        "line": {
+            "id": 1,
+            "no": 1,
+            "name": "Yellow Test Tang",
+            "sci": "",
+            "written": "",
+            "code": "",
+            "size": "1-2\"",
+            "sizeSlug": "1-2",
+            "ordered": 2,
+            "expected": 2,
+            "typed": false,
+            "in": 0,
+            "doa": 0,
+            "state": "waiting",
+            "notOrdered": false,
+            "tank": 0,
+            "suggest": 512,
+            "groupId": 1,
+            "firstBag": true,
+            "groupSize": "1-2",
+            "groupSizeLabel": "1-2\"",
+            "groupQt": "",
+            "groupOwnQt": false,
+            "groupReceived": "{D+0}",
+            "live": 0,
+            "finished": false,
+            "desk": false,
+            "seen": "1-n-0"
+        },
+        "when": null,
+        "draft": {
+            "species": "",
+            "qty": 2,
+            "dead": 0,
+            "inches": 2.5,
+            "size": {
+                "slug": "2-3",
+                "label": "2-3\"",
+                "options": [],
+                "ask": false
+            },
+            "parts": [
+                {
+                    "tank": 512,
+                    "qty": 2
+                }
+            ]
+        },
+        "stored": {
+            "size": "2-3",
+            "qty": 2,
+            "dead": 0,
+            "tanks": [
+                {
+                    "tank": 512,
+                    "qty": 2
+                }
+            ],
+            "qt": ""
+        },
+        "error": ""
+    },
+    {
+        "name": "a bag taken back while a count stood, then a measured bag",
+        "order": {
+            "id": 1,
+            "ref": "2026-54",
+            "supplier": "Reef Supply Co",
+            "origin": "",
+            "status": "received",
+            "closed": false,
+            "received": "{D+0}",
+            "saleDate": "",
+            "nothingIn": true,
+            "dayOk": true,
+            "refusal": "",
+            "qtStart": "",
+            "yesterday": "{D-1}",
+            "qtMax": 14,
+            "maxTanks": 6,
+            "dosing": {}
+        },
+        "line": {
+            "id": 1,
+            "no": 1,
+            "name": "Yellow Test Tang",
+            "sci": "",
+            "written": "",
+            "code": "",
+            "size": "1-2\"",
+            "sizeSlug": "1-2",
+            "ordered": 2,
+            "expected": 2,
+            "typed": false,
+            "in": 0,
+            "doa": 0,
+            "state": "waiting",
+            "notOrdered": false,
+            "tank": 512,
+            "suggest": 512,
+            "groupId": 1,
+            "firstBag": false,
+            "groupSize": "1-2",
+            "groupSizeLabel": "1-2\"",
+            "groupQt": "",
+            "groupOwnQt": false,
+            "groupReceived": "{D+0}",
+            "live": 1,
+            "finished": true,
+            "desk": false,
+            "seen": "1-n-0"
+        },
+        "when": null,
+        "draft": {
+            "species": "",
+            "qty": 2,
+            "dead": 0,
+            "inches": 2.5,
+            "size": {
+                "slug": "2-3",
+                "label": "2-3\"",
+                "options": [],
+                "ask": false
+            },
+            "parts": [
+                {
+                    "tank": 512,
+                    "qty": 2
+                }
+            ]
+        },
+        "stored": {
+            "size": "1-2",
+            "qty": 2,
+            "dead": 0,
+            "tanks": [
+                {
+                    "tank": 512,
+                    "qty": 2
+                }
+            ],
+            "qt": ""
+        },
+        "error": ""
+    },
+    {
+        "name": "a fish not on the order",
+        "order": {
+            "id": 1,
+            "ref": "2026-54",
+            "supplier": "Reef Supply Co",
+            "origin": "",
+            "status": "ordered",
+            "closed": false,
+            "received": "{D+0}",
+            "saleDate": "",
+            "nothingIn": true,
+            "dayOk": true,
+            "refusal": "",
+            "qtStart": "",
+            "yesterday": "{D-1}",
+            "qtMax": 14,
+            "maxTanks": 6,
+            "dosing": {}
+        },
+        "line": null,
+        "when": null,
+        "draft": {
+            "species": "Test Wrasse",
+            "qty": 1,
+            "dead": 0,
+            "inches": null,
+            "size": {
+                "slug": "2-3",
+                "label": "2-3\"",
+                "options": [],
+                "ask": false
+            },
+            "parts": [
+                {
+                    "tank": 513,
+                    "qty": 1
+                }
+            ]
+        },
+        "stored": {
+            "size": "2-3",
+            "qty": 1,
+            "dead": 0,
+            "tanks": [
+                {
+                    "tank": 513,
+                    "qty": 1
+                }
+            ],
+            "qt": ""
+        },
+        "error": ""
+    }
+]
