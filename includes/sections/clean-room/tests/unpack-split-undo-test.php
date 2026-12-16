@@ -458,4 +458,33 @@ check( 'every refusal sentence about a count names a way out (Undo …, Add fish
 check( 'Replay::count_undo_elsewhere(): null while the group stands where it was counted', null === Replay::count_undo_elsewhere( array(), array( array( 'id' => 1, 'type' => 'arrival', 'qty' => 2, 'to_tank_id' => 5, 'event_at' => '2026-12-01 10:00:00' ), array( 'id' => 2, 'type' => 'count', 'qty' => 0, 'event_at' => '2026-12-01 11:00:00' ) ), 2, '2026-12-02' ) );
 check( '…and gives the counted tank, the tank now and what the Undo adds when it stands empty elsewhere', array( 'counted' => 5, 'tank' => 5, 'now' => 6, 'live' => 0, 'change' => 2, 'at' => 2 ) === Replay::count_undo_elsewhere( array(), array( array( 'id' => 1, 'type' => 'arrival', 'qty' => 2, 'to_tank_id' => 5, 'event_at' => '2026-12-01 10:00:00' ), array( 'id' => 2, 'type' => 'count', 'qty' => 0, 'event_at' => '2026-12-01 11:00:00' ), array( 'id' => 3, 'type' => 'arrival', 'qty' => 1, 'to_tank_id' => 6, 'event_at' => '2026-12-01 12:00:00' ), array( 'id' => 4, 'type' => 'arrival', 'qty' => -1, 'note' => Replay::NOTE_UNDO . '3', 'event_at' => '2026-12-01 13:00:00' ) ), 2, '2026-12-02' ) );
 
+echo "11. History's Undo: what it did is said on the reloaded page (flash)\n";
+list( $s, $o, $g, $m ) = su_split_case();
+$rows = su_split_rows( $s, $g );
+$r    = su_history( $s, $rows[0] );
+check( 'the whole split: kept for the reloaded page', empty( $r['error'] ) && true === $r['flash'], json_encode( $r ) );
+list( $s, $o ) = su_store( array( array( 'Yellow Test Tang', 4, null ) ), $today );
+su_bag( $s, $o, 1, array( 512 => 2, 513 => 1 ) );
+$g = (int) su_line( $s, $o, 1 )['stay_id'];
+$a = 0;
+foreach ( $s->events( $g ) as $event ) {
+	$a = 'arrival' === $event['type'] && 0 === $a ? (int) $event['id'] : $a;
+}
+$r = su_history( $s, $a );
+check( 'the whole bag: kept for the reloaded page', empty( $r['error'] ) && true === $r['flash'], json_encode( $r ) );
+list( $s, $o ) = su_store( array( array( 'Yellow Test Tang', 4, null ) ), $today );
+su_bag( $s, $o, 1, array( 512 => 3 ) );
+$g = (int) su_line( $s, $o, 1 )['stay_id'];
+su_loss( $s, 512, $g, 1 );
+$lost = 0;
+foreach ( $s->events( $g ) as $event ) {
+	$lost = 'loss' === $event['type'] ? (int) $event['id'] : $lost;
+}
+$r = su_history( $s, $lost );
+check( 'one row: kept for the reloaded page', empty( $r['error'] ) && true === $r['flash'] && 0 === strpos( (string) $r['message'], 'Undone.' ), json_encode( $r ) );
+$r = su_history( $s, $lost );
+check( 'a refusal is not (it is shown at once)', '' !== (string) $r['error'] && false === $r['flash'], json_encode( $r ) );
+$view = (string) file_get_contents( dirname( __DIR__ ) . '/views/events.php' );
+check( 'the History tab shows the kept words (views/tabs.php, included by views/events.php)', false !== strpos( $view, "views/tabs.php" ) && false !== strpos( (string) file_get_contents( dirname( __DIR__ ) . '/views/tabs.php' ), '$flash' ) );
+
 fh_finish();

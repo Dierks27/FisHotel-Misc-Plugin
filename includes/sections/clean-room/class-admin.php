@@ -2281,11 +2281,11 @@ class Admin {
 		}
 		$out['ok']      = $ok;
 		$out['message'] = __( 'Undone. The history keeps both the entry and its undo.', 'fishotel-misc-plugin' );
+		$out['flash']   = (bool) $ok; // Said on the reloaded page: the History tab has no line of its own for it.
 		if ( $ok ) {
 			$given = Loss_Stock::after_undo( $store, $settings, $event, $today, (int) ( $base['actor_id'] ?? 0 ) );
 			if ( '' !== $given ) {
 				$out['message'] .= ' ' . Loss_Stock::sentence( $given );
-				$out['flash']    = true;
 			}
 		}
 		return $out;
@@ -2410,6 +2410,7 @@ class Admin {
 			return $out;
 		}
 		$out['ok']      = true;
+		$out['flash']   = true; // Said on the reloaded page.
 		$out['message'] = sprintf(
 			/* translators: 1: fish, 2: species, 3: the split-off tank, 4: the first group's tank */
 			__( 'Undone: the whole split. %1$d × %2$s back from Tank %3$d to the group in Tank %4$d. The history keeps every entry and its undo.', 'fishotel-misc-plugin' ),
@@ -2476,6 +2477,7 @@ class Admin {
 			return $out;
 		}
 		$out['ok']      = true;
+		$out['flash']   = true; // Said on the reloaded page.
 		$out['message'] = sprintf(
 			/* translators: 1: fish, 2: species, 3: tanks */
 			__( 'Undone: the bag of %1$d × %2$s, with its split into %3$s. The history keeps every entry and its undo.', 'fishotel-misc-plugin' ),

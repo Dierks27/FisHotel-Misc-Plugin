@@ -941,7 +941,13 @@ pressed on, so one fish stood in two tanks (the first row) or was gone
 rows takes back the whole split through the tank screen's own Undo
 (`Admin::split_of()`, `Admin::split_undo()`, `Front_Desk::undo_ids()`):
 "Undone: the whole split. 1 × Yellow Tang back from Tank 513 to the
-group in Tank 512." A split that an earlier one-row Undo left half done
+group in Tank 512." — the page reloads and says it in green at the top of
+the History tab, as every History Undo that went through does ("Undone.
+The history keeps both the entry and its undo.", the kept notice of
+`Admin_Workbook::flash()`; before, only an Undo that gave stock
+back to the shop said anything, and the others reloaded silently). A
+refused Undo says why at once, and nothing is written. A split that an
+earlier one-row Undo left half done
 has the rest taken back. The whole split is not taken back while the
 split-off group has changed since — a count, a loss, a sale or shipment,
 a move, a further split, more fish (`Unpack::split_off_change()`): one
