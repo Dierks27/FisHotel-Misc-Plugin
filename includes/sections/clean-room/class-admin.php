@@ -2512,7 +2512,8 @@ class Admin {
 			return Unpack::split_on_text();
 		}
 		if ( 'arrival' === (string) ( $event['type'] ?? '' ) && Unpack::arrival_undo_short( (array) ( $stay['events'] ?? array() ), (int) ( $event['id'] ?? 0 ), (int) ( $stay['qty_live'] ?? 0 ) ) ) {
-			return Unpack::undo_short_text();
+			// Fewer fish because a count lowered them: the count's words, and its Undo is the way out.
+			return Unpack::counted_since( (array) ( $stay['events'] ?? array() ), (int) ( $event['id'] ?? 0 ) ) ? Unpack::undo_counted_text() : Unpack::undo_short_text();
 		}
 		if ( 'arrival' === (string) ( $event['type'] ?? '' ) && Unpack::arrival_undo_counted( (array) ( $stay['events'] ?? array() ), (int) ( $event['id'] ?? 0 ) ) ) {
 			return Unpack::undo_counted_text();

@@ -2703,7 +2703,8 @@ class Front_Desk {
 					return $out;
 				}
 				if ( Unpack::arrival_undo_short( $events, (int) $id, (int) $stay['qty_live'] + (int) ( $back[ $sid ] ?? 0 ) ) ) {
-					$out['error'] = Unpack::undo_short_text();
+					// Fewer fish because a count lowered them: the count's words, and its Undo is the way out.
+					$out['error'] = Unpack::counted_since( $after, (int) $id ) ? Unpack::undo_counted_text() : Unpack::undo_short_text();
 					return $out;
 				}
 				// A count made after the bag sets the group's fish: the bag is not taken back from under it —

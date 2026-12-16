@@ -408,6 +408,20 @@ check( '…the way out: History\'s Undo of the hand split takes it back whole', 
 $r = uw_history( $s, uw_last( $s, $g, 'arrival' ) );
 check( '…then the bag goes whole, and the message says the bag with its split', empty( $r['error'] ) && false !== strpos( (string) $r['message'], 'the bag of 4' ) && array( 0 ) === array_values( array_unique( array_column( uw_groups( $s, $line ), 0 ) ) ), json_encode( $r ) );
 
+echo "\nA desk check-in whose group a count lowered (REVIEW-5 SMALL 3)\n";
+list( $s, $o, $line, $g, $fish ) = uw_setup( 'H1', false );
+uw_later( 'count', $s, $o, $g, 0 );
+$n = $s->events;
+$r = uw_history( $s, $fish[0] );
+check( 'History\'s Undo of the check-in: refused with the count\'s words ("Undo the count first"), nothing written', Unpack::undo_counted_text() === (string) $r['error'] && $n === $s->events, json_encode( $r ) );
+$r1 = uw_history( $s, uw_last( $s, $g, 'count' ) );
+$r2 = uw_history( $s, $fish[0] );
+check( '…the way out: the count\'s Undo, then the check-in\'s: no fish left, nobody below 0', empty( $r1['error'] ) && empty( $r2['error'] ) && array( array( 0, 512, false ) ) === array_values( uw_groups( $s, $line ) ), json_encode( array( $r1, $r2, uw_groups( $s, $line ) ) ) );
+list( $s, $o, $line, $g, $fish ) = uw_setup( 'H1', false );
+uw_later( 'loss', $s, $o, $g, 0 );
+$r = uw_history( $s, $fish[0] );
+check( 'a loss instead: still "died, were sold or were moved"', Unpack::undo_short_text() === (string) $r['error'], json_encode( $r ) );
+
 echo "\nAnswers:\n";
 foreach ( $answers as $cell => $answer ) {
 	echo '  ' . str_pad( $cell, 14 ) . ' ' . $answer . "\n";
