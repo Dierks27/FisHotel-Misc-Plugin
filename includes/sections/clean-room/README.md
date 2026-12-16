@@ -958,10 +958,14 @@ bag made (written with the bag, `Unpack::bag_splits()`) is the bag's:
 History says "This split came with a bag of fish (Tank 521 → Tank 513).
 Undo the bag instead …", and History's Undo of the bag's RECEIVED row
 takes back the whole bag with its splits (`Admin::bag_undo()`). A bag
-with a dead fish still has its DOA row undone first, split or not: the
-bag's Undo says "Some of these fish died, were sold or were moved since
-they came in. Undo that first, then the arrival." until the DOA row is
-undone (the phone's own Undo of a bag sends its DOA row with it).
+with a dead fish still has its DOA row undone first, split or not, and
+also when another bag's fish stand in the group: History's Undo of the
+bag does not take the DOA row with it. It says "Some of these fish died,
+were sold or were moved since they came in. Undo that first, then the
+arrival." (the group is short) or "A fish of this group died, was lost,
+sold or shipped after these fish came in. Undo that entry first, then
+this one." (another bag's fish fill the gap) until the DOA row is undone.
+The phone's own Undo of a bag sends its DOA row with it and goes through.
 
 **An Undo of several rows is whole or not at all (0.46.37).** The
 phone's Undo of a bag, the tank screen's Undo, and History's Undo of a
@@ -979,14 +983,32 @@ when any of them cannot be:
   the arrival.";
 - an arrival a count stands over, a split whose split-off group changed,
   a count a later count replaced or whose added fish are gone (as before);
+- an arrival with a loss of any reason, a dead-on-arrival row (the bag's
+  own too), a sale or a shipment after it that still stands and is not one
+  of the rows of this Undo (`Unpack::arrival_undo_taken()`, fix round 7):
+  "A fish of this group died, was lost, sold or shipped after these fish
+  came in. Undo that entry first, then this one." A later bag of the line
+  does not change that: nobody can tell whose fish died, so another bag's
+  fish never fill the gap (before, the Undo went through and the later
+  bag's fish were gone from the books). A row that sorts before the
+  arrival, or was undone, does not count. History's Undo of a plain
+  RECEIVED row (a bag or a desk check-in) has the same rule
+  (`Admin::undo_refusal()`). The way out: undo that row first, then the
+  arrival; put the loss in again afterwards if it was real. This also
+  refuses two bags, a loss, then the Undo of the second bag, whose
+  numbers would have come out right;
 - a loss or a sale with a count after it: "This group was counted after
-  this entry. Undo the count first, then this one." (a fish would be made
-  up);
+  this entry. Undo the count first, then this one. Or do a new Full
+  recount: it sets the number of fish." (a fish would be made up);
 - a move after the group was moved on: "This group was moved on since, to
   Tank 524. Undo that move first, then this one.";
 - a row of a temporary tank's setup that was taken down.
 Left out, as before: a row already undone, and on the phone a row of
-another person or past the 15 minutes. Until now History's "Undo the bag
+another person or past the 15 minutes. After such a refusal the phone
+keeps its Undo button while the Undo is inside its time (the reply says
+`keepUndo`): once the other entry is undone, the second press goes
+through. A temporary tank taken down, too late, or another person's
+entry: the button goes. Until now History's "Undo the bag
 instead" took back a split bag while a dead, lost or sold fish of it stood
 (the group was left below 0 inside), or after a later hand split (only the
 bag's split was undone, and the message still said the bag was); the

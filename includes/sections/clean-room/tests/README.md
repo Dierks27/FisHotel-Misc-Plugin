@@ -754,7 +754,10 @@ system temp directory (`FH_TEST_TMP` overrides).
   reloaded page (`flash`), a refusal is not; the History tab includes
   views/tabs.php, which shows it. Section 12: a count's Undo with a loss
   stamped 10 minutes ahead (a clock that went back) gives the step back
-  from the fish now (2), its row written after that loss.
+  from the fish now (2), its row written after that loss. Section 13 (fix
+  round 7): a loss under a later count — History's and the tank screen's
+  Undo of the loss are refused, nothing written, and the words name both
+  ways out (the count's Undo first; or a new Full recount); both give 4.
 - **undo-whole-test.php** (0.46.37) — an Undo of several rows is whole
   or not at all. The refusal table: the phone's Undo of a bag and of a
   bag split over two tanks; the tank screen's Undo of a move, a split and
