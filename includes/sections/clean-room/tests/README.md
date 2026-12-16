@@ -58,6 +58,8 @@ php  includes/sections/clean-room/tests/qt-start-phone-test.php # 0.46.36: the p
 php  includes/sections/clean-room/tests/supplier-fill-test.php # 0.46.36: a fish order saved with a supplier gives it to its groups that have none; 0.46.37: the sentence survives the reload of Check in / Tie / Correct
 php  includes/sections/clean-room/tests/qt-start-order-day-test.php # 0.46.37: the QT start day chosen for a whole order is kept for the bags put in later
 php  includes/sections/clean-room/tests/words-0-46-37-test.php # 0.46.37: "1 day ago", groups counted as groups, lines to go, a short line, the card's button and refusals, costs as money, the Edit's QT start limits
+php  includes/sections/clean-room/tests/todo-dose-test.php   # 0.46.38: the desk's To do — a dose to a level in words (the Dose sheet's own sum), the reading box any day, Log this dose
+php  includes/sections/clean-room/tests/qt-pending-test.php   # 0.46.38: the fish order's Save keeps Start QT late — kept / not kept / forgotten, the page draws it, check-in and delete forget it
 php  includes/sections/clean-room/tests/voice-readback-test.php # 0.46.36: the parser's read-back of spoken arrivals (size in inches, day, QT start) kept in fixtures/voice-readback.json
 php  includes/sections/clean-room/tests/unpack-rules-test.php  # 0.46.36: Unpack — the bag note, the Undo rule for two arrivals, a line's state, the numbers of a bag, check_in()'s bag options
 php  includes/sections/clean-room/tests/unpack-parser-test.php # 0.46.36: Unpack — a spoken or typed bag read against the order's lines; the tank screen's no_auto
@@ -142,6 +144,7 @@ php  includes/sections/clean-room/tests/splits-test.php
 node includes/sections/clean-room/tests/front-desk.test.js
 node includes/sections/clean-room/tests/clean-room-admin.test.js
 node includes/sections/clean-room/tests/qt-start.test.js        # 0.46.36: the order page's Start QT late — the date's window, the write check, the question, the leave-page question, the wiring
+node includes/sections/clean-room/tests/qt-pending.test.js     # 0.46.38: the order page's Save and Start QT late — what it posts, the leave question after kept / not kept / forgotten
 node includes/sections/clean-room/tests/qt-start-phone.test.js  # 0.46.36: the phone — waiting / QT started words, the strip, which groups move, the read-back (never counted down), voice
 node includes/sections/clean-room/tests/front-desk-unpack.test.js # 0.46.36: the Unpack screens — sizes as the server's, the draft, the read-back's words, the list, what Yes posts, the wiring
 node includes/sections/clean-room/tests/front-desk-unpack-screens.test.js # 0.46.37: the Unpack screens mounted — "did not come" for one of two lines, Yes ready after a refusal, the once-per-order question's first answers
@@ -860,6 +863,49 @@ system temp directory (`FH_TEST_TMP` overrides).
   green message, alone or after what Tie says; a plain Save carries
   nothing; the action refused after the Save: the sentence is not shown
   again (`follow_on_done()`).
+- **todo-dose-test.php** (0.46.38) — the desk's To do and a medication
+  dosed to a level, numbers worked out by hand on 205 and 100 gallons:
+  "test first: each 0.1 below 2.00 takes 14.2 ml for 205 gal" (6.9 ml on
+  100), "now 1.76 → 2.00: add 34 ml for 205 gal", the fixture's 16.6 ml,
+  "at 2.00 or above, nothing to add" (also exactly at it), "dosed since
+  the reading (34 ml at 09:14) …" — and the line's amount compared with
+  `Dose::sheet_data()` / `defaults()` / `plan()` for the same water, not
+  each with a constant; yesterday's reading is not today's, two today:
+  the latest; a dose of another medication, or of copper before the
+  reading, does not count; no gallons, no rate, retired, per gallon and
+  typed: no words (the per-gallon line is 0.46.37's to the letter); the
+  fixture's rounding edges (0.83 ml, 283.7 ml). The reading box: a
+  schedule naming copper on another day, an empty quarantine system, a
+  Clean Room system (no; a reading 13 days ago yes, 15 no), a temporary
+  tank's own; logging through `Admin_Temp::request()`: on the building,
+  source manual, the phone's row but for where and how; 0 is a reading;
+  "2,4", "abc", "", 100 and -1 refused with the phone's words; a wrong
+  nonce, a user without the capability, a building not there, the
+  temporary tanks' building, a rack tank named as temporary. Log this
+  dose: row for row the phone's Dose sheet Save, a posted amount ignored,
+  the step ticked and the done line's words, pressed again (the phone's
+  refusal), from a page that knew of the dose, a phone dose after the
+  page was drawn, no reading today, at or above, a step not due, a
+  temporary tank's 10 gallons. The phone: act_copper / act_dose run the
+  shared methods, the desk acts are no phone acts, the phone's To do
+  carries no desk words.
+- **qt-pending-test.php** (0.46.38) — the fish order's Save and Start QT
+  late: the helpers (`pending_day()`, `keep_pending()`,
+  `forget_pending()`; stored not autoloaded; an order that is gone is
+  dropped at a write; a day long over is kept and read); Save ticked
+  with a day the check-in takes → kept, said, and the page drawn again
+  is ticked on that day; a Save without the fields changes nothing; a day
+  before Received, more than 14 days after it, no day, a Received date
+  moved past the day → not kept with the check-in's words, an older one
+  forgotten, the rest saved; unticked → forgotten and drawn as before;
+  the check-in with the page's day (or the tick taken off) forgets it, a
+  refused check-in keeps it; Delete forgets it; the page's wiring.
+- **qt-pending.test.js** (0.46.38) — `qtLatePost()` (nothing without the
+  control; ticked / unticked), `qtLateAfterSave()` (after kept leaving
+  does not ask, a day changed afterwards asks; after not kept it asks;
+  after forgotten it does not; a day typed while the Save was on its way
+  still asks; an answer without it changes nothing), `qtLateTyped()` as
+  the 0.46.37 rule, the QT start card's fields keep theirs.
 - **qt-start-order-day-test.php** (0.46.37) — the day QT starts chosen
   for a whole fish order is kept (`Qt_Start::ORDER_DAYS_OPTION`): the
   phone's Start QT late, then "Start QT today" for the only waiting

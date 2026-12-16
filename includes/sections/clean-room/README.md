@@ -610,6 +610,25 @@ per group, only where the value really changes):
   after it, at most 14 days ahead of today; they follow the Received box
   typed beside it) and the hint "Empty = the Received day (12-11-26)."
   under it (0.46.37).
+- **Save keeps the tick** (0.46.38). Until then the tick and its day
+  went with Check in received fish only: a Save left them out, and
+  leaving the page asked "Leave site? Changes you made may not be saved."
+  — the choice was indeed not kept. Now the order's Save posts the
+  control's state whenever it is on the page (`qt_late_save`,
+  `qt_late_tick`, `qt_late_day`) and `Qt_Start::save_pending()` keeps it
+  in the option `fishotel_cleanroom_order_qt_pending` (order id → day, not
+  autoloaded; entries of orders that are gone are dropped at each write)
+  when the check-in would take that day for the Received day being saved
+  (`checkin_day()`); a day it would refuse, or none, is not kept (an older
+  one is forgotten) and the Save says why in the check-in's words
+  ("Start QT late was not kept: QT cannot start before the fish were
+  received (12-14-26)."); unticked forgets it. The answer says which
+  (`qt_late`: kept, not_kept, forgotten), and after kept or forgotten the
+  page counts the control as saved, so leaving does not ask. The page
+  draws the tick from the kept day before anything else. It does not
+  lapse when its day is over. Check in received fish still uses what is
+  on the page; a check-in that made groups forgets the kept choice, and so
+  does deleting the order. The phone's Unpack does not read it (yet).
 - **The day chosen for the whole order is kept** (0.46.37): the phone's
   "When did these fish come in?" with Start QT late, the tick beside
   Check in received fish and the QT start card write it to the option
@@ -1756,6 +1775,12 @@ and saving again from it goes through.
 shows or lists a dose shows it: the Events tab line, the Board's "last
 dose", and any export that carries the tank log's note.
 
+**The desk shares it** (0.46.38): the To do tab's words for a dose to a
+level are `Dose::level_line()` over the same `defaults()` and `plan()`,
+its reading box runs the Copper screen's write (`Front_Desk::log_copper()`)
+and its **Log this dose** runs the Save (`Front_Desk::save_dose()`) — the
+sum is still written twice only, here and in `js/dose-math.js`.
+
 ## Temporary tanks
 
 "I need something that I can set up a Temp tank for hospital tanks and
@@ -2015,6 +2040,47 @@ phone (*Today* on the tank picker).
   `step_rate()` + `plan()`), so the line and the sheet cannot differ: a
   rate in any unit the sheet reads ("1 ml per 10 gal"), milligrams below
   a tenth of a gram ("80 mg").
+- **A dose to a level at the desk** (0.46.38; the phone's list is
+  unchanged). A medication dosed to a level — Copper Power, "Copper Power
+  to 2.0" — needs today's reading, so its line used to name the
+  medication and no amount. On the desk's To do the line now says what
+  the phone's Dose sheet would say for that water, medication and step
+  (`Dose::level_line()`: `defaults()` + `plan()`, never a sum of its own;
+  the level the step names, else the sheet's target):
+  "now 1.76 → 2.00: add 34 ml for 205 gal" (today's latest reading,
+  nothing of it dosed since); "now 2.10: at 2.00 or above, nothing to
+  add"; "dosed since the reading (34 ml at 09:14): test again before
+  adding more" (a dose of it logged at or after the reading — the
+  sheet's own rule; a dose of another medication does not count, and the
+  line, ticked by that dose, keeps saying it); "test first: each 0.1
+  below 2.00 takes 14.2 ml for 205 gal" (no reading today: `plan()` with
+  Now = the level − 0.1, so the rounding is the sheet's). Without the
+  water's gallons, a rate per 1.0, or for a retired medication, the line
+  is what it was. Levels read as the sheet writes them (2.00), amounts
+  too (34 ml), the time on the sheet's clock.
+- **A copper reading, any day** (0.46.38). Under the heading of a block
+  whose water takes a reading — its schedule (a temporary tank's own)
+  names a medication dosed to a level on any of its days, in its area,
+  or a reading was logged in that water in the last 14 days — a row
+  "Copper reading: [ ] **Log reading**" with "last 1.76 on 12-15-26 at
+  08:02" (or "no reading yet") beside it. It is also there on a day
+  nothing is due: a test on an off day goes in here. The phone's own
+  write runs it (`Front_Desk::log_copper()`: a number from 0 to 99, else
+  "How much? A reading like 2.4."): on the building for a system (every
+  tank of it reads it; the copper test is ticked by it), on the tank for
+  a temporary tank, marked as entered at the desk. It is kept in the
+  tank log with every other reading (History → Tank log, each tank's
+  screen, the Board's "Cu 2.4").
+- **Log this dose** (0.46.38), beside Done on a line with an amount to
+  add: it saves what the phone's Dose sheet Save saves for that water,
+  medication, step and reading (`Front_Desk::save_dose()`, the body of the
+  phone's dose act): the dose with its working as the note ("Copper Power
+  34 ml · 1.76 → 2.00 ppm, 205 gal"), the step ticked by it, and the same
+  refusal when a dose of it was logged in that water after the page was
+  drawn. The server works the amount out again from the stored reading
+  (`Admin_Temp::desk_dose()`); the page sends only the step and what it
+  knew (`seen`). Refused with nothing to add, no reading today, or a step
+  that is not due there. **Done** stays and only ticks.
 - **At the top**: how many things are left ("8 things left to do of
   11"), "All done" when it is, and the copper flags, worded as the tank
   screen flags them: a last reading below the floor ("Building 500 · Cu
