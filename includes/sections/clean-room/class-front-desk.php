@@ -2553,7 +2553,8 @@ class Front_Desk {
 	 * A split is taken back only whole: not while its split-off group has
 	 * changed since — a count, a loss, a move, a further split, more fish
 	 * (Unpack::split_off_change()): its fish would be left in two tanks, or
-	 * lost.
+	 * lost. A bag's Undo whose split-off part was counted since names the
+	 * tank that was counted.
 	 *
 	 * @param array $ctx store, settings, today, base (actor_id, source).
 	 * @param int[] $ids Event ids, newest first.
@@ -2696,7 +2697,9 @@ class Front_Desk {
 	/**
 	 * Why an Undo that holds a split's rows is refused, '' when it is not
 	 * (store-bound; nothing written): the split-off group changed since the
-	 * split (Unpack::split_off_change()).
+	 * split (Unpack::split_off_change()). Within a bag's Undo (a bag arrival
+	 * on the first group in the same ids), a count of the split-off part
+	 * gets the bag's own words, naming the tank that was counted.
 	 *
 	 * @param array $ctx store, settings, today, base.
 	 * @param int[] $ids The ids.
@@ -2727,6 +2730,16 @@ class Front_Desk {
 			$change = Unpack::split_off_change( $events, (int) $rows['move']['id'], $ids );
 			if ( ! $change ) {
 				continue;
+			}
+			$bag = false;
+			foreach ( $ids as $other ) {
+				$row = $store->event( (int) $other );
+				if ( $row && 'arrival' === (string) $row['type'] && (int) $row['stay_id'] === (int) $first['id'] && Unpack::is_bag_note( (string) ( $row['note'] ?? '' ) ) ) {
+					$bag = true;
+				}
+			}
+			if ( $bag && 'count' === (string) $change['type'] ) {
+				return Unpack::undo_counted_split_text( (int) ( $sister['tank_number'] ?? 0 ) );
 			}
 			$to = $store->tank( (int) ( $event['to_tank_id'] ?? 0 ) );
 			return Unpack::split_changed_text( $change, (int) ( $to['number'] ?? ( $sister['tank_number'] ?? 0 ) ) );

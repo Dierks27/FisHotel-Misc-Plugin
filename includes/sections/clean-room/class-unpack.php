@@ -556,6 +556,18 @@ class Unpack {
 	}
 
 	/**
+	 * The sentence that refuses a bag's Undo because the part it split off
+	 * was counted since (0.46.37): the tank that was counted.
+	 *
+	 * @param int $tank Tank number.
+	 * @return string
+	 */
+	public static function undo_counted_split_text( $tank ) {
+		/* translators: %d: tank number */
+		return sprintf( __( 'These fish were counted in Tank %d since they came in. Undo the count first, then the arrival.', 'fishotel-misc-plugin' ), (int) $tank );
+	}
+
+	/**
 	 * How many seconds apart a bag's arrival and the splits it made may be
 	 * written: the same request writes them within a second or two.
 	 *

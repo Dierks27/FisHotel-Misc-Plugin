@@ -1,6 +1,7 @@
 <?php
 /**
- * The Undo of a split (0.46.37, fix round 5).
+ * The Undo of a split, and the Undo of a bag whose split-off part was
+ * counted (0.46.37, fix round 5).
  *
  * A split is three History rows: on the first group "N split off A → B",
  * on the split-off group its arrival, then its move. The tank screen's
@@ -8,6 +9,9 @@
  * was pressed on: one fish in two tanks, or a fish gone. Now History's
  * Undo of any row of a split takes back the whole split, through the same
  * code as the tank screen's Undo, or refuses and writes nothing.
+ *
+ * A bag split over two tanks: a count of the split-off part was not
+ * seen by the bag's Undo.
  *
  * Run from the plugin root:  php includes/sections/clean-room/tests/unpack-split-undo-test.php
  */
@@ -259,5 +263,30 @@ foreach ( $s->events( $g ) as $event ) {
 $r = su_history( $s, $arrival );
 check( 'History\'s Undo of the bag\'s RECEIVED row: the whole bag back, none in any tank, the line waiting', empty( $r['error'] ) && array() === su_tanks( $s, $line ) && null === su_line( $s, $o, 1 )['qty_received'], json_encode( array( $r, su_tanks( $s, $line ), su_line( $s, $o, 1 )['qty_received'] ) ) );
 check( '…its split rows are undone too', Replay::is_undone( $s->events( $g ), $rows[0] ) && Replay::is_undone( $s->events( $rows[3] ), $rows[1] ) && Replay::is_undone( $s->events( $rows[3] ), $rows[2] ) );
+
+echo "6. A split bag, then a count of the split-off part: the bag's Undo is refused (FUZZ-4 SHOULD 2, seed 6175)\n";
+list( $s, $o ) = su_store( array( array( 'Yellow Test Tang', 4, null ), array( 'Test Goby', 2, null ) ), $today );
+su_bag( $s, $o, 2, array( 511 => 1 ) );
+$b    = su_bag( $s, $o, 1, array( 521 => 2, 513 => 1 ) );
+$g    = (int) su_line( $s, $o, 1 )['stay_id'];
+$line = (int) su_line( $s, $o, 1 )['id'];
+$rows = su_split_rows( $s, $g );
+$c    = su_count( $s, 513, $rows[3], 4 );
+$n    = su_rows( $s );
+$u    = su_undo( $s, $b['event_ids'] );
+check( 'Full recount 4 in Tank 513, then the phone\'s Undo of the bag: refused, nothing written', empty( $c['error'] ) && '' !== (string) ( $u['error'] ?? '' ) && $n === su_rows( $s ) && array( 513 => 4, 521 => 2 ) === su_tanks( $s, $line ), json_encode( array( $u, su_tanks( $s, $line ) ) ) );
+check( '…the refusal is the bag\'s counted rule, naming the tank that was counted', 'These fish were counted in Tank 513 since they came in. Undo the count first, then the arrival.' === (string) ( $u['error'] ?? '' ), (string) ( $u['error'] ?? '' ) );
+$arrival = 0;
+foreach ( $s->events( $g ) as $event ) {
+	if ( 'arrival' === $event['type'] && Unpack::is_bag_note( (string) $event['note'] ) ) {
+		$arrival = (int) $event['id'];
+	}
+}
+$r = su_history( $s, $arrival );
+check( '…History\'s Undo of the bag\'s RECEIVED row: refused, names Tank 513, nothing written', false !== strpos( (string) $r['error'], 'Tank 513' ) && false !== strpos( (string) $r['error'], 'counted' ) && $n === su_rows( $s ), json_encode( $r ) );
+$c2 = su_count( $s, 521, $g, 2 );
+$n  = su_rows( $s );
+$u  = su_undo( $s, $b['event_ids'] );
+check( 'the count on the bag\'s own tank (521) still refuses as before', false !== strpos( (string) ( $u['error'] ?? '' ), 'counted' ) && $n === su_rows( $s ), json_encode( $u ) );
 
 fh_finish();
