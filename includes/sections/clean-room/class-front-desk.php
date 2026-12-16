@@ -2535,11 +2535,42 @@ class Front_Desk {
 	 * event (Store::undo_event() skips an id that was already undone).
 	 */
 	private static function act_undo( array $ctx, array $raw ) {
-		$store = $ctx['store'];
-		$ids   = isset( $raw['event_ids'] ) ? (array) $raw['event_ids'] : array();
-		$ids   = array_values( array_unique( array_filter( array_map( 'absint', $ids ) ) ) );
+		$ids = isset( $raw['event_ids'] ) ? (array) $raw['event_ids'] : array();
+		$ids = array_values( array_unique( array_filter( array_map( 'absint', $ids ) ) ) );
 		if ( ! $ids || count( $ids ) > 20 ) {
 			return array( 'error' => __( 'Nothing to undo.', 'fishotel-misc-plugin' ) );
+		}
+		return self::undo_ids( $ctx, $ids, true );
+	}
+
+	/**
+	 * The Undo itself: one compensating event per id, every refusal
+	 * checked before anything is written. The phone's Undo (the tank
+	 * screen's and a bag's) takes only this user's events within the undo
+	 * window ($own); History's Undo of a row of a split (0.46.37) sends the
+	 * split's three rows through here too, from anyone, at any time.
+	 *
+	 * A split is taken back only whole: not while its split-off group has
+	 * changed since — a count, a loss, a move, a further split, more fish
+	 * (Unpack::split_off_change()): its fish would be left in two tanks, or
+	 * lost.
+	 *
+	 * @param array $ctx store, settings, today, base (actor_id, source).
+	 * @param int[] $ids Event ids, newest first.
+	 * @param bool  $own Only this user's events within the undo window.
+	 * @return array message, event_ids (and tank) — or error.
+	 */
+	public static function undo_ids( array $ctx, array $ids, $own = true ) {
+		$store = $ctx['store'];
+		$ids   = array_values( array_unique( array_filter( array_map( 'absint', $ids ) ) ) );
+		if ( ! $ids ) {
+			return array( 'error' => __( 'Nothing to undo.', 'fishotel-misc-plugin' ) );
+		}
+
+		// A split goes back whole or not at all: its split-off group must not have changed since.
+		$refused = self::split_undo_refusal( $ctx, $ids, $own );
+		if ( '' !== $refused ) {
+			return array( 'error' => $refused );
 		}
 
 		// A bag's arrival is not taken back while fewer of its fish are in its group than it brought,
@@ -2550,7 +2581,7 @@ class Front_Desk {
 		$live   = array(); // stay id => fish in it now.
 		foreach ( $ids as $id ) {
 			$event = $store->event( $id );
-			if ( ! $event || (int) $event['actor_id'] !== (int) $ctx['base']['actor_id'] ) {
+			if ( ! $event || ( $own && (int) $event['actor_id'] !== (int) $ctx['base']['actor_id'] ) ) {
 				continue;
 			}
 			$sid  = (int) $event['stay_id'];
@@ -2600,11 +2631,11 @@ class Front_Desk {
 			if ( ! $event ) {
 				continue;
 			}
-			if ( (int) $event['actor_id'] !== (int) $ctx['base']['actor_id'] ) {
+			if ( $own && (int) $event['actor_id'] !== (int) $ctx['base']['actor_id'] ) {
 				continue;
 			}
 			$age = time() - (int) strtotime( $event['created_at'] . ' UTC' );
-			if ( $age > self::UNDO_WINDOW ) {
+			if ( $own && $age > self::UNDO_WINDOW ) {
 				continue;
 			}
 			$stay = $store->stay( (int) $event['stay_id'], $ctx['today'], $ctx['settings'] );
@@ -2660,6 +2691,47 @@ class Front_Desk {
 			$out['tank'] = $tank_number;
 		}
 		return $out;
+	}
+
+	/**
+	 * Why an Undo that holds a split's rows is refused, '' when it is not
+	 * (store-bound; nothing written): the split-off group changed since the
+	 * split (Unpack::split_off_change()).
+	 *
+	 * @param array $ctx store, settings, today, base.
+	 * @param int[] $ids The ids.
+	 * @param bool  $own Only this user's events.
+	 * @return string
+	 */
+	private static function split_undo_refusal( array $ctx, array $ids, $own ) {
+		$store = $ctx['store'];
+		foreach ( $ids as $id ) {
+			$event = $store->event( (int) $id );
+			if ( ! $event || ( $own && (int) $event['actor_id'] !== (int) $ctx['base']['actor_id'] ) ) {
+				continue;
+			}
+			$sister_id = Unpack::split_sister( $event );
+			if ( $sister_id <= 0 ) {
+				continue;
+			}
+			$first = $store->stay( (int) $event['stay_id'], $ctx['today'], $ctx['settings'] );
+			if ( ! $first || Replay::is_undone( (array) ( $first['events'] ?? array() ), (int) $id ) ) {
+				continue;
+			}
+			$sister = $store->stay( $sister_id, $ctx['today'], $ctx['settings'] );
+			$events = $sister ? (array) ( $sister['events'] ?? array() ) : array();
+			$rows   = Unpack::split_off_rows( $events, (int) $first['id'] );
+			if ( ! $rows ) {
+				continue;
+			}
+			$change = Unpack::split_off_change( $events, (int) $rows['move']['id'], $ids );
+			if ( ! $change ) {
+				continue;
+			}
+			$to = $store->tank( (int) ( $event['to_tank_id'] ?? 0 ) );
+			return Unpack::split_changed_text( $change, (int) ( $to['number'] ?? ( $sister['tank_number'] ?? 0 ) ) );
+		}
+		return '';
 	}
 
 	/**

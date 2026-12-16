@@ -428,6 +428,227 @@ class Unpack {
 		return __( 'These fish were counted since they came in. Undo the count first, then the arrival.', 'fishotel-misc-plugin' );
 	}
 
+	/* ============================================================== */
+	/*  A split's rows (0.46.37, fix round 5)                          */
+	/* ============================================================== */
+
+	/**
+	 * The group a split row names (pure): a move noted "split to #N" names
+	 * the split-off group N; 0 for any other event.
+	 *
+	 * @param array $event An event.
+	 * @return int
+	 */
+	public static function split_sister( array $event ) {
+		$note = (string) ( $event['note'] ?? '' );
+		if ( 'move' !== (string) ( $event['type'] ?? '' ) || 0 !== strpos( $note, 'split to #' ) ) {
+			return 0;
+		}
+		$rest   = substr( $note, strlen( 'split to #' ) );
+		$digits = strspn( $rest, '0123456789' );
+		return $digits > 0 ? (int) substr( $rest, 0, $digits ) : 0;
+	}
+
+	/**
+	 * The split-off group's two rows of a split (pure): its arrival noted
+	 * "split from #<first>" and its move, the first move written after that
+	 * arrival (Store::split_events() writes only a clear or notes between
+	 * them). Null when the group holds no such pair.
+	 *
+	 * @param array[] $sister_events The split-off group's events.
+	 * @param int     $first_id      The group it was split off.
+	 * @return array{arrival: array, move: array}|null
+	 */
+	public static function split_off_rows( array $sister_events, $first_id ) {
+		$by_id = $sister_events;
+		usort(
+			$by_id,
+			static function ( $a, $b ) {
+				return (int) ( $a['id'] ?? 0 ) <=> (int) ( $b['id'] ?? 0 );
+			}
+		);
+		$arrival = null;
+		foreach ( $by_id as $event ) {
+			$type = (string) ( $event['type'] ?? '' );
+			if ( null === $arrival ) {
+				if ( 'arrival' === $type && (int) ( $event['qty'] ?? 0 ) > 0 && (int) $first_id === Replay::split_from( array( $event ) ) ) {
+					$arrival = $event;
+				}
+				continue;
+			}
+			if ( 'move' === $type && 0 !== strpos( (string) ( $event['note'] ?? '' ), Replay::NOTE_UNDO ) ) {
+				return array(
+					'arrival' => $arrival,
+					'move'    => $event,
+				);
+			}
+			if ( ! in_array( $type, array( 'clear', 'note' ), true ) ) {
+				return null;
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * The first entry on a split-off group, after the split's own rows,
+	 * that changed its fish and still stands (pure): a count, a loss, a
+	 * sale or shipment, a move, a further split, more fish. Taking the
+	 * split back after it would leave fish in two tanks, or lose some. An
+	 * entry that was undone, an undo, and the ids being undone now do not
+	 * count. Null when there is none.
+	 *
+	 * @param array[] $sister_events The split-off group's events.
+	 * @param int     $after_id      The split's last row on it (its move).
+	 * @param int[]   $ids           The ids this Undo takes back.
+	 * @return array|null The entry.
+	 */
+	public static function split_off_change( array $sister_events, $after_id, array $ids = array() ) {
+		$by_id = $sister_events;
+		usort(
+			$by_id,
+			static function ( $a, $b ) {
+				return (int) ( $a['id'] ?? 0 ) <=> (int) ( $b['id'] ?? 0 );
+			}
+		);
+		foreach ( $by_id as $event ) {
+			$id = (int) ( $event['id'] ?? 0 );
+			if ( $id <= (int) $after_id || in_array( $id, array_map( 'intval', $ids ), true ) ) {
+				continue;
+			}
+			if ( ! in_array( (string) ( $event['type'] ?? '' ), array( 'arrival', 'loss', 'sold', 'move', 'count' ), true ) ) {
+				continue;
+			}
+			if ( 0 === strpos( (string) ( $event['note'] ?? '' ), Replay::NOTE_UNDO ) || Replay::is_undone( $sister_events, $id ) ) {
+				continue;
+			}
+			return $event;
+		}
+		return null;
+	}
+
+	/**
+	 * The sentence that refuses to take a split back because its split-off
+	 * group changed since (split_off_change()).
+	 *
+	 * @param array $change The entry.
+	 * @param int   $tank   The tank the fish were split off to.
+	 * @return string
+	 */
+	public static function split_changed_text( array $change, $tank ) {
+		switch ( (string) ( $change['type'] ?? '' ) ) {
+			case 'count':
+				/* translators: %d: tank number */
+				return sprintf( __( 'The fish split off to Tank %d were counted since. Undo that count first, then the split.', 'fishotel-misc-plugin' ), (int) $tank );
+			case 'loss':
+			case 'sold':
+				/* translators: %d: tank number */
+				return sprintf( __( 'Some of the fish split off to Tank %d died, were sold or were shipped since. Undo that first, then the split.', 'fishotel-misc-plugin' ), (int) $tank );
+			case 'move':
+				if ( 0 < self::split_sister( $change ) ) {
+					/* translators: %d: tank number */
+					return sprintf( __( 'The fish split off to Tank %d were split again since. Undo that split first, then this one.', 'fishotel-misc-plugin' ), (int) $tank );
+				}
+				/* translators: %d: tank number */
+				return sprintf( __( 'The fish split off to Tank %d were moved on since. Undo that move first, then the split.', 'fishotel-misc-plugin' ), (int) $tank );
+		}
+		/* translators: %d: tank number */
+		return sprintf( __( 'More fish came into the group split off to Tank %d since. Undo that first, then the split.', 'fishotel-misc-plugin' ), (int) $tank );
+	}
+
+	/**
+	 * How many seconds apart a bag's arrival and the splits it made may be
+	 * written: the same request writes them within a second or two.
+	 *
+	 * @var int
+	 */
+	const BAG_SPLIT_SECONDS = 120;
+
+	/**
+	 * The splits a phone bag made (pure): the moves noted "split to #…"
+	 * written right after a bag's arrival, by the same person, in the same
+	 * request, as a check-in writes them (source "order") — with only the bag's own dead-on-arrival loss and notes (its
+	 * QT start, the kept Received day) between them. A split made by hand
+	 * later is not the bag's. Undone ones are listed too.
+	 *
+	 * @param array[] $events     The group's events.
+	 * @param int     $arrival_id The bag's arrival.
+	 * @return array[] The split moves, oldest first.
+	 */
+	public static function bag_splits( array $events, $arrival_id ) {
+		$by_id = $events;
+		usort(
+			$by_id,
+			static function ( $a, $b ) {
+				return (int) ( $a['id'] ?? 0 ) <=> (int) ( $b['id'] ?? 0 );
+			}
+		);
+		$arrival = null;
+		foreach ( $by_id as $event ) {
+			if ( (int) ( $event['id'] ?? 0 ) === (int) $arrival_id ) {
+				$arrival = $event;
+			}
+		}
+		if ( ! $arrival || 'arrival' !== (string) ( $arrival['type'] ?? '' ) || (int) ( $arrival['qty'] ?? 0 ) <= 0 || ! self::is_bag_note( (string) ( $arrival['note'] ?? '' ) ) ) {
+			return array();
+		}
+		$at  = strtotime( (string) ( $arrival['created_at'] ?? '' ) . ' UTC' );
+		$out = array();
+		foreach ( $by_id as $event ) {
+			if ( (int) ( $event['id'] ?? 0 ) <= (int) $arrival_id ) {
+				continue;
+			}
+			$type = (string) ( $event['type'] ?? '' );
+			$note = (string) ( $event['note'] ?? '' );
+			$same = (int) ( $event['actor_id'] ?? 0 ) === (int) ( $arrival['actor_id'] ?? 0 ) && false !== $at && abs( (int) strtotime( (string) ( $event['created_at'] ?? '' ) . ' UTC' ) - (int) $at ) <= self::BAG_SPLIT_SECONDS;
+			if ( ! $same ) {
+				break;
+			}
+			if ( 0 < self::split_sister( $event ) && 'order' === (string) ( $event['source'] ?? '' ) ) {
+				$out[] = $event; // Written by the bag (a check-in's source), not by the tank screen's Move.
+				continue;
+			}
+			if ( 'note' === $type || ( 'loss' === $type && Orders::DOA_NOTE === $note ) ) {
+				continue;
+			}
+			break;
+		}
+		return $out;
+	}
+
+	/**
+	 * The bag arrival whose splits (bag_splits()) hold a split move (pure),
+	 * or 0 when a person made that split.
+	 *
+	 * @param array[] $events  The first group's events.
+	 * @param int     $move_id The split move.
+	 * @return int
+	 */
+	public static function bag_of_split( array $events, $move_id ) {
+		$best = 0;
+		foreach ( $events as $event ) {
+			$id = (int) ( $event['id'] ?? 0 );
+			if ( 'arrival' === (string) ( $event['type'] ?? '' ) && $id < (int) $move_id && $id > $best && (int) ( $event['qty'] ?? 0 ) > 0 && self::is_bag_note( (string) ( $event['note'] ?? '' ) ) ) {
+				$best = $id;
+			}
+		}
+		if ( $best <= 0 ) {
+			return 0;
+		}
+		return in_array( (int) $move_id, array_map( 'intval', array_column( self::bag_splits( $events, $best ), 'id' ) ), true ) ? $best : 0;
+	}
+
+	/**
+	 * The words for a History Undo of a row of a split a phone bag made.
+	 *
+	 * @param int $from The bag's tank.
+	 * @param int $to   The tank part of it was split off to.
+	 * @return string
+	 */
+	public static function bag_split_text( $from, $to ) {
+		/* translators: 1: the bag's tank, 2: the tank part of it went to */
+		return sprintf( __( 'This split came with a bag of fish (Tank %1$d → Tank %2$d). Undo the bag instead: its RECEIVED row, on the group in Tank %1$d, takes back the whole bag with its split.', 'fishotel-misc-plugin' ), (int) $from, (int) $to );
+	}
+
 	/**
 	 * The words for the Undo of a count that a later count replaced
 	 * (Replay::count_replaced(), 0.46.37).
