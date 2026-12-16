@@ -1017,8 +1017,9 @@ class Fake_Store {
 		}
 		// As the real Store: the same sister row and the same events, in the same order.
 		$sister = $this->create_stay( Store::sister_fields( $stay, $base ) );
+		$events = isset( $stay['events'] ) && is_array( $stay['events'] ) ? $stay['events'] : (array) $this->events( (int) $stay['id'] );
 		$ids    = array();
-		foreach ( Store::split_events( $stay, (int) $sister, $qty, (int) $to_tank['id'], $base, $this->event_now(), $reason ) as $step ) {
+		foreach ( Store::split_events( $stay, (int) $sister, $qty, (int) $to_tank['id'], $base, Replay::after_events( $events, $this->event_now(), $this->event_now() ), $reason ) as $step ) {
 			$written = $this->record_event( $step['stay_id'], $step['event'], $today, $settings );
 			if ( $written && $step['undo'] ) {
 				$ids[] = $written['event_id'];

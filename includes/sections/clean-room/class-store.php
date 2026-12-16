@@ -3005,8 +3005,13 @@ class Store {
 			return false;
 		}
 
-		$ids = array();
-		foreach ( self::split_events( $stay, (int) $sister, $qty, (int) $to_tank['id'], $base, gmdate( 'Y-m-d H:i:s' ), $reason ) as $step ) {
+		// Now — or, when an event on the group is stamped later than now (a bag written after it, a
+		// clock that went back), that event's time: the split sorts after everything already on the
+		// group, so it never finds fewer fish than it moves and reads as a whole-group move (0.46.37).
+		$events = isset( $stay['events'] ) && is_array( $stay['events'] ) ? $stay['events'] : (array) $this->events( (int) $stay['id'] );
+		$now    = Replay::after_events( $events, gmdate( 'Y-m-d H:i:s' ), gmdate( 'Y-m-d H:i:s' ) );
+		$ids    = array();
+		foreach ( self::split_events( $stay, (int) $sister, $qty, (int) $to_tank['id'], $base, $now, $reason ) as $step ) {
 			$written = $this->record_event( $step['stay_id'], $step['event'], $today, $settings );
 			if ( $written && $step['undo'] ) {
 				$ids[] = $written['event_id'];

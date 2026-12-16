@@ -964,7 +964,12 @@ Numbers (by the order's Received day), costs, loss stock, the exports
 and the public facts never read an arrival's time. When the bag at noon
 would have been its group's first fish (the order's Received day was
 moved earlier at the desk), a `checkin:` note keeps the day it would have
-given (`Unpack_Bag::received_kept()`). Stored events are never rewritten:
+given (`Unpack_Bag::received_kept()`). A split is written at now, or at
+the time of an event on the group stamped later than now when there is
+one (a clock that went back): it then still sorts after everything on
+the group (`Store::split_stay()` with `Replay::after_events()`; until
+0.46.37 such a split found fewer fish than it moved, read as a move of
+the whole group, and fish were made up). Stored events are never rewritten:
 data from before reads exactly as it did. The test stand-in store writes
 "now" with one clock as the site does (`Fake_Store::event_now()`), so a
 fault in the order of a group's events is not hidden from the tests.

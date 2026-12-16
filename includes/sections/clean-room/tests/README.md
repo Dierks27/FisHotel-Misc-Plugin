@@ -710,7 +710,9 @@ system temp directory (`FH_TEST_TMP` overrides).
   undone, then the desk takes the line again and the button is not grey
   (`Admin_Workbook::check_in_lines()`); a hole stored before is never
   taken again by the desk, and the phone's bag into it is refused until
-  the loss is undone.
+  the loss is undone. An event on a group stamped later than now, then a
+  later bag split into two tanks: the split sorts after it, no fish made
+  up (`Store::split_stay()`).
 - **qt-start-limits-test.php** (0.46.36) — decision 2 in one place: the
   desk's and the phone's scripts name QT_START_MAX_LATE (and the desk
   QT_START_MAX_AHEAD) once, equal to `Replay`'s, with no other number

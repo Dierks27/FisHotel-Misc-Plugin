@@ -512,4 +512,12 @@ $r = bo_history_undo( $s, $g, bo_event_id( $s, $g, 'loss' ) );
 $b = bo_bag( $s, $o, 1, array( 'qty' => 3, 'parts' => array( array( 'tank' => 512, 'qty' => 3 ) ) ) );
 check( '…the loss undone in History, then the bag: 3 in Tank 512', empty( $r['error'] ) && empty( $b['error'] ) && array( 512 => 3 ) === bo_tanks( $s, (int) bo_line( $s, $o, 1 )['id'] ), json_encode( array( $r, $b, bo_tanks( $s, (int) bo_line( $s, $o, 1 )['id'] ) ) ) );
 
+echo "17. An event on the group stamped later than now, then a later bag split into two tanks (REVIEW-3 SMALL 1)\n";
+list( $s, $o ) = bo_store( array( array( 'Test Goby', 6, null ) ), $yesterday );
+bo_bag( $s, $o, 1, array( 'received' => $yesterday, 'qty' => 2, 'parts' => array( array( 'tank' => 512, 'qty' => 2 ) ) ) );
+$g = (int) bo_line( $s, $o, 1 )['stay_id'];
+$s->record_event( $g, array( 'type' => 'note', 'note' => 'a note', 'event_at' => gmdate( 'Y-m-d H:i:s', time() + 3600 ), 'actor_id' => 5, 'source' => 'manual' ), $today, $settings );
+$b = bo_bag( $s, $o, 1, array( 'qty' => 3, 'parts' => array( array( 'tank' => 512, 'qty' => 1 ), array( 'tank' => 523, 'qty' => 2 ) ) ) );
+check( 'a note an hour ahead, bag of 3 split 1 + 2: 512 holds 3, 523 holds 2 (5 fish, none made up)', empty( $b['error'] ) && array( 512 => 3, 523 => 2 ) === bo_tanks( $s, (int) bo_line( $s, $o, 1 )['id'] ), json_encode( array( $b, bo_tanks( $s, (int) bo_line( $s, $o, 1 )['id'] ) ) ) );
+
 fh_finish();
