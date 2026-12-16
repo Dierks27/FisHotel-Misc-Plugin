@@ -524,6 +524,7 @@ foreach ( array( 'History' => 'history', 'the tank screen' => 'phone' ) as $who 
 		$n = $s->events;
 		$r = 'history' === $how ? su_history( $s, $lost ) : Front_Desk::perform( 'undo', su_ctx( $s, 512 ), array( 'event_ids' => (array) $lr['event_ids'] ) );
 		check( '4 in, 1 lost, a Full recount of 3, ' . $who . '\'s Undo of the loss: refused, nothing written, the words name the count\'s Undo and a new Full recount', Unpack::loss_counted_text() === (string) ( $r['error'] ?? '' ) && $n === $s->events && false !== strpos( (string) $r['error'], 'Undo the count first' ) && false !== strpos( (string) $r['error'], 'Full recount' ), json_encode( $r ) );
+		check( '…the words (fix round 8): a new Full recount is offered for a wrong number only, never as a second way to clear this Undo', 'This group was counted after this entry. Undo the count first, then this one. If only the number of fish is wrong, do a new Full recount instead.' === (string) ( $r['error'] ?? '' ), (string) ( $r['error'] ?? '' ) );
 		if ( 'undo the count' === $way ) {
 			$w1 = su_history( $s, su_count_id( $s, $g ) );
 			$w2 = su_history( $s, $lost );

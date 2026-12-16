@@ -758,8 +758,9 @@ system temp directory (`FH_TEST_TMP` overrides).
   stamped 10 minutes ahead (a clock that went back) gives the step back
   from the fish now (2), its row written after that loss. Section 13 (fix
   round 7): a loss under a later count — History's and the tank screen's
-  Undo of the loss are refused, nothing written, and the words name both
-  ways out (the count's Undo first; or a new Full recount); both give 4.
+  Undo of the loss are refused, nothing written, and the words name the
+  count's Undo first, and a new Full recount only for a wrong number (fix
+  round 8: the exact sentence); both give 4.
 - **undo-whole-test.php** (0.46.37) — an Undo of several rows is whole
   or not at all. The refusal table: the phone's Undo of a bag and of a
   bag split over two tanks; the tank screen's Undo of a move, a split and

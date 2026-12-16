@@ -608,14 +608,15 @@ class Unpack {
 
 	/**
 	 * The words that refuse the Undo of a loss or a sale while a count
-	 * made after it stands (counted_since()). Both ways out work: the
-	 * count's Undo, then this one; or a new Full recount, which sets the
-	 * number on its own (fix round 7: unpack-split-undo-test.php 13).
+	 * made after it stands (counted_since()). The way out: the count's
+	 * Undo, then this one. A new Full recount only sets the number of
+	 * fish (the entry still stands), so the words offer it for that only
+	 * (fix round 8; unpack-split-undo-test.php 13).
 	 *
 	 * @return string
 	 */
 	public static function loss_counted_text() {
-		return __( 'This group was counted after this entry. Undo the count first, then this one. Or do a new Full recount: it sets the number of fish.', 'fishotel-misc-plugin' );
+		return __( 'This group was counted after this entry. Undo the count first, then this one. If only the number of fish is wrong, do a new Full recount instead.', 'fishotel-misc-plugin' );
 	}
 
 	/**

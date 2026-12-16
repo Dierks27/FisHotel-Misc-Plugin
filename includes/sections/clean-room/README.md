@@ -998,8 +998,9 @@ when any of them cannot be:
   refuses two bags, a loss, then the Undo of the second bag, whose
   numbers would have come out right;
 - a loss or a sale with a count after it: "This group was counted after
-  this entry. Undo the count first, then this one. Or do a new Full
-  recount: it sets the number of fish." (a fish would be made up);
+  this entry. Undo the count first, then this one. If only the number of
+  fish is wrong, do a new Full recount instead." (a fish would be made
+  up; a new recount sets the number but leaves the entry standing);
 - a move after the group was moved on: "This group was moved on since, to
   Tank 524. Undo that move first, then this one.";
 - a row of a temporary tank's setup that was taken down.
