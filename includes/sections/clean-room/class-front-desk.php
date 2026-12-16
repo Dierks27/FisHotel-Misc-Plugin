@@ -1289,6 +1289,9 @@ class Front_Desk {
 			if ( isset( $result['confirm'] ) ) {
 				$error['confirm'] = (float) $result['confirm'];
 			}
+			if ( ! empty( $result['keep_undo'] ) ) {
+				$error['keepUndo'] = true; // An Undo refused for what stands since: the phone keeps its button (fix round 7).
+			}
 			if ( ! empty( $result['ask'] ) ) {
 				$error['ask'] = (string) $result['ask']; // Unpack: "changed since this screen was drawn" / "may be these fish" / "look again".
 				if ( in_array( $act, self::UNPACK_ACTS, true ) ) {
@@ -2571,14 +2574,20 @@ class Front_Desk {
 		// A split goes back whole or not at all: its split-off group must not have changed since.
 		$refused = self::split_undo_refusal( $ctx, $ids, $own );
 		if ( '' !== $refused ) {
-			return array( 'error' => $refused );
+			return array(
+				'error'     => $refused,
+				'keep_undo' => true, // Its words name what to undo first; then this Undo can go through.
+			);
 		}
 
 		// Whole or not at all: which rows would be written, and whether each of them can be, is worked out
 		// before anything is written (undo_plan()). A refusal writes nothing.
 		$plan = self::undo_plan( $ctx, $ids, $own );
 		if ( '' !== $plan['error'] ) {
-			return array( 'error' => $plan['error'] );
+			return array(
+				'error'     => $plan['error'],
+				'keep_undo' => empty( $plan['gone'] ), // Refused for what stands since: the phone keeps its Undo for after.
+			);
 		}
 
 		$written_ids = array();
@@ -2687,6 +2696,7 @@ class Front_Desk {
 		}
 		if ( $gone > 0 && $rows ) {
 			$out['error'] = __( 'Part of this cannot be undone any more: a temporary tank it used was set up again or taken down since. Nothing was changed.', 'fishotel-misc-plugin' );
+			$out['gone']  = true; // Never undone: the phone drops its Undo.
 			return $out;
 		}
 

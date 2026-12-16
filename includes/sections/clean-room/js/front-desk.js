@@ -1427,9 +1427,9 @@
 			return data;
 		}).catch(function (err) {
 			var more = err && err.data ? err.data : null;
-			if (fields.act === 'undo' && err && typeof err.data !== 'undefined') {
+			if (fields.act === 'undo' && err && typeof err.data !== 'undefined' && !(more && more.keepUndo)) {
 				state.undo = null; // The server's own no: that Undo is over. A request that never got there leaves it for another try.
-			}
+			} // keepUndo: refused for what stands since ("Undo that first, then …"): kept, inside its time, for after.
 			if (more && typeof more.confirm === 'number') {
 				state.sure = more.confirm;
 			}

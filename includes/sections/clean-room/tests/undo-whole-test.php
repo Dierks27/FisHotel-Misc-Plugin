@@ -477,6 +477,9 @@ foreach ( array( 'P1', 'P2', 'H1', 'H2', 'H3' ) as $kind ) {
 		}
 		$pair_answers[ $cell ] = '' === $error ? 'D ' . (string) ( $r['message'] ?? '' ) : 'R ' . $error;
 		check( $cell . ': refused with the "took fish out" words, nothing written', Unpack::undo_taken_text() === $error && $n === $s->events, json_encode( array( $r, $before, uw_groups( $s, $line ) ) ) );
+		if ( in_array( $kind, array( 'P1', 'P2' ), true ) ) {
+			check( $cell . ': the phone is told to keep its Undo (keep_undo) for the second press', ! empty( $r['keep_undo'] ), json_encode( $r ) );
+		}
 		// The way out the words name: History's Undo of that row, then the arrival's Undo again.
 		$w1 = uw_history( $s, uw_taker_row( $s, $g, $taker ) );
 		$w2 = $undo();
@@ -489,6 +492,10 @@ foreach ( array( 'P1', 'P2', 'H1', 'H2', 'H3' ) as $kind ) {
 		check( $cell . ': the way out (undo the ' . $taker . ' row, then the arrival) works: every row of the arrival undone, the later bag\'s 1 fish in Tank ' . $tank . ', no other fish, nobody below 0', empty( $w1['error'] ) && empty( $w2['error'] ) && $all && array( 1, $tank, false ) === $groups[ $g ] && 1 === array_sum( array_column( $groups, 0 ) ) && ! in_array( true, array_column( $groups, 2 ), true ), json_encode( array( $w1, $w2, $groups ) ) );
 	}
 }
+
+list( $s, $o, $line, $g, $fish, $sister, $undo ) = uw_setup( 'P1', false );
+$r = Front_Desk::perform( 'undo', array_merge( uw_ctx( $s ), array( 'base' => array( 'actor_id' => 6, 'source' => 'qr' ) ) ), array( 'event_ids' => $fish ) );
+check( 'an Undo that can never go through (another person\'s entry on the phone): no keep_undo, the phone drops its Undo', '' !== (string) ( $r['error'] ?? '' ) && empty( $r['keep_undo'] ), json_encode( $r ) );
 
 echo "\nA later bag alone, and a loss BEFORE the arrival, never block it\n";
 foreach ( array( 'P1', 'P2', 'H1', 'H2', 'H3' ) as $kind ) {

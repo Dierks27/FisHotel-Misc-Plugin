@@ -782,6 +782,8 @@ system temp directory (`FH_TEST_TMP` overrides).
   before the arrival never block it. FUZZ-6's seed 54068 shape (5 in the
   group, then a bag of 4 with 3 dead) with and without a split. It prints
   one line per cell (R refused, D done) to compare with an older copy.
+  The phone's refused Undo carries `keep_undo` (it keeps its button for
+  the second press); one that can never go through does not.
 - **unpack-bag-note-test.php** (0.46.37) — `Unpack::parse_bag_note()`
   reads a note with plain string functions; the old body with its three
   patterns is kept in the test as the reference, and both give the same
@@ -2064,7 +2066,11 @@ system temp directory (`FH_TEST_TMP` overrides).
   without a request. An error keeps an Undo that is still good for after
   (its seconds, or another screen opened), not one whose time ran out
   meanwhile; an undo the server refuses is over, one that never reached
-  it keeps its Undo; an expired session stays in the line until tapped.
+  it keeps its Undo, and so does one refused for what stands since (the
+  server sends `keepUndo`: "Undo that first, then …"; fix round 7) — back
+  after the error inside its time, the second tap posts the same ids and
+  goes through, none past its time; an expired session stays in the line
+  until tapped.
   A request that got no answer (fetch itself rejects — Chrome's,
   Safari's and Firefox's words, a request given up on) is said in the
   page's plain words, "not saved" for a write only, never the browser's;
