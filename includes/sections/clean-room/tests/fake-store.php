@@ -191,6 +191,7 @@ class Fake_Store {
 		// A new store is a new site: its orders start at id 1, so a day kept for an order of an
 		// earlier store (Qt_Start::ORDER_DAYS_OPTION, by order id) is not this store's.
 		delete_option( 'fishotel_cleanroom_order_qt_start' );
+		delete_option( 'fishotel_cleanroom_order_qt_pending' ); // Start QT late kept by a Save (0.46.38), by order id too.
 
 		$seed = Layout::seed();
 		if ( $temp ) {

@@ -1263,6 +1263,7 @@ class Admin_Workbook {
 					}
 					Box_Shares::release_lines( $store, (array) ( $current['lines'] ?? array() ) ); // Its percents are no longer remembered.
 					Splits::forget( array_column( (array) ( $current['lines'] ?? array() ), 'id' ) );
+					Qt_Start::forget_pending( $id );
 					$result = array(
 						'message'  => __( 'Fish order deleted.', 'fishotel-misc-plugin' ),
 						'redirect' => Admin::page_url( 'arrivals' ),
@@ -1393,6 +1394,9 @@ class Admin_Workbook {
 				// Start QT late shown and left unticked: these fish start QT on Received, and so do the
 				// bags put in later — the day kept for the order is forgotten (0.46.37).
 				Qt_Start::keep_order_day( (int) $current['id'], '', $today );
+			}
+			if ( $outcome['created'] ) {
+				Qt_Start::forget_pending( (int) $current['id'] ); // Used, or taken off on the page: the groups say now (0.46.38).
 			}
 			$held      = array_intersect_key( $hold, array_flip( $outcome['held'] ) );
 			if ( $held ) {
@@ -1836,7 +1840,7 @@ class Admin_Workbook {
 	 * @return array message, order_id, is_new, redirect (new), line_ids, seen (their tokens), figures,
 	 *               can_checkin, shares, warnings, followed (stays corrected with their lines), kept
 	 *               (lines that kept a fish corrected elsewhere), reload (the page shows labels,
-	 *               stays or fish that changed) — or error.
+	 *               stays or fish that changed), qt_late (Qt_Start::save_pending()'s state) — or error.
 	 */
 	public static function save_order( $store, array $raw, $id, $today ) {
 		if ( ! empty( $raw['lines_unread'] ) ) {
@@ -2005,6 +2009,18 @@ class Admin_Workbook {
 		// An order checked in while its Supplier box was empty: its groups take the supplier now (0.46.36).
 		$suppliered = self::supplier_to_groups( $store, (array) $store->order( $saved_id ), (string) $header['supplier'], $today );
 
+		// "Start QT late" beside Check in received fish (0.46.38): kept when the check-in would take its day for
+		// the Received day saved now, forgotten when unticked; a page without the control posts nothing about it.
+		$qt_late = Qt_Start::save_pending(
+			(int) $id,
+			$raw,
+			Replay::is_date( $header['received_date'] ?? null ) ? (string) $header['received_date'] : (string) $today,
+			$today,
+			static function ( $order_id ) use ( $store ) {
+				return (bool) $store->order( (int) $order_id );
+			}
+		);
+
 		$message  = __( 'Fish order saved.', 'fishotel-misc-plugin' );
 		$supplied = '';
 		if ( $suppliered > 0 ) {
@@ -2029,6 +2045,9 @@ class Admin_Workbook {
 		if ( $warnings ) {
 			/* translators: %s: what was not saved */
 			$message .= ' ' . sprintf( __( 'Not saved: %s.', 'fishotel-misc-plugin' ), implode( '; ', $warnings ) );
+		}
+		if ( '' !== $qt_late['text'] ) {
+			$message .= ' ' . $qt_late['text'];
 		}
 
 		// The tokens the page goes on with: the lines as saved — but a line that kept a fish corrected
@@ -2067,6 +2086,7 @@ class Admin_Workbook {
 			'followed'    => $followed,
 			'kept'        => count( $kept ),
 			'reload'      => $reload,
+			'qt_late'     => $qt_late['state'], // kept | not_kept | forgotten | '' — the page's leave question follows it (0.46.38).
 		);
 	}
 

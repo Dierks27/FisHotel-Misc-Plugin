@@ -1373,7 +1373,77 @@
 		return typeof saved === 'string' && String(now) === String(posted) ? saved : String(now);
 	}
 
+	/**
+	 * Whether "Start QT late" holds something not kept (pure): the tick
+	 * changed from how it was drawn (or last kept), or, drawn ticked, its
+	 * day changed. A day the tick fills in by itself counts through the
+	 * tick. No control: nothing.
+	 *
+	 * @param {Object} tick The checkbox (checked, defaultChecked).
+	 * @param {Object} date The date input (value, defaultValue).
+	 * @return {boolean}
+	 */
+	function qtLateTyped(tick, date) {
+		return !!tick && (tick.checked !== tick.defaultChecked || (tick.checked && !!date && String(date.value || '') !== String(date.defaultValue || '') && !!tick.defaultChecked));
+	}
+
+	/**
+	 * What the order's Save posts for "Start QT late" (pure; 0.46.38):
+	 * nothing when the control is not on the page; else that it is there,
+	 * whether it is ticked and its day — and what was posted, for the
+	 * answer.
+	 *
+	 * @param {Object} tick The checkbox, or nothing.
+	 * @param {Object} date The date input, or nothing.
+	 * @return {{fields: Object[], ticked: boolean, day: string}}
+	 */
+	function qtLatePost(tick, date) {
+		if (!tick) {
+			return { fields: [], ticked: false, day: '' };
+		}
+		var ticked = !!tick.checked;
+		var day = ticked && date ? String(date.value || '') : '';
+		return {
+			fields: [
+				{ name: 'qt_late_save', value: '1' },
+				{ name: 'qt_late_tick', value: ticked ? '1' : '0' },
+				{ name: 'qt_late_day', value: day }
+			],
+			ticked: ticked,
+			day: day
+		};
+	}
+
+	/**
+	 * After the Save's answer (0.46.38): when it kept what was posted, or
+	 * forgot it because it was posted unticked, that is the control's
+	 * saved state now — so leaving does not ask about it; what was typed
+	 * while the Save was on its way still counts. Not kept, or an answer
+	 * that says nothing about it: nothing changes, and leaving still asks.
+	 *
+	 * @param {string} state  The answer's qt_late: kept | forgotten | not_kept | ''.
+	 * @param {Object} posted qtLatePost() of that Save.
+	 * @param {Object} tick   The checkbox.
+	 * @param {Object} date   The date input.
+	 */
+	function qtLateAfterSave(state, posted, tick, date) {
+		if (!tick || !posted || !posted.fields.length) {
+			return;
+		}
+		if (state === 'kept' && posted.ticked) {
+			tick.defaultChecked = true;
+			if (date) {
+				date.defaultValue = posted.day;
+			}
+		} else if (state === 'forgotten' && !posted.ticked) {
+			tick.defaultChecked = false;
+		}
+	}
+
 	var api = {
+		qtLateTyped: qtLateTyped,
+		qtLatePost: qtLatePost,
+		qtLateAfterSave: qtLateAfterSave,
 		takeNonces: takeNonces,
 		beforeLeave: beforeLeave,
 		savedAfterReply: savedAfterReply,
@@ -2530,10 +2600,8 @@
 				watch.saleSubmitting = true;
 			});
 			function qtTyped() {
-				// Start QT late ticked or unticked (it goes with Check in only), or a day typed on the QT start card (0.46.36).
-				var tick = $order.find('.fh-cr-qtlate-tick')[0];
-				var date = $order.find('.fh-cr-qtlate-date')[0];
-				var typed = !!tick && (tick.checked !== tick.defaultChecked || (tick.checked && !!date && String(date.value || '') !== String(date.defaultValue || '') && !!tick.defaultChecked));
+				// Start QT late ticked or unticked and not kept by a Save (0.46.38), or a day typed on the QT start card (0.46.36).
+				var typed = qtLateTyped($order.find('.fh-cr-qtlate-tick')[0], $order.find('.fh-cr-qtlate-date')[0]);
 				$('#fh-cr-qt-date, #fh-cr-qt-arrived').each(function () {
 					typed = typed || String(this.value || '') !== String(this.defaultValue || '');
 				});
@@ -2564,6 +2632,9 @@
 				$lines.find('.fh-cr-input--cost').each(function () {
 					$(this).data('fhPosted', this.value);
 				});
+				// Start QT late (0.46.38): its state goes with the Save whenever it is on the page (it has no name of its own).
+				var qtPost = qtLatePost($order.find('.fh-cr-qtlate-tick')[0], $order.find('.fh-cr-qtlate-date')[0]);
+				data = data.concat(qtPost.fields);
 				data.push({ name: 'action', value: 'fishotel_cleanroom_order' });
 				data.push({ name: 'nonce', value: cfg.nonce });
 				data.push({ name: 'op', value: 'save' });
@@ -2594,6 +2665,8 @@
 						// What is on the page now is saved (the Ready to ship day has its own Save) — unless
 						// something was typed while the Save was waiting: that is not saved, and leaving asks.
 						watch.saved = savedAfterReply(posted, atReply, snapNow());
+						// Start QT late as the answer left it: kept (or forgotten, unticked) is no longer typing (0.46.38).
+						qtLateAfterSave(d.qt_late, qtPost, $order.find('.fh-cr-qtlate-tick')[0], $order.find('.fh-cr-qtlate-date')[0]);
 						if (Array.isArray(d.shares)) {
 							boxShares = d.shares; // What this save taught: the chips of the lines still without a percent follow.
 						}
