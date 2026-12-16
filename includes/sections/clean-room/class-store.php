@@ -2863,10 +2863,75 @@ class Store {
 			return null;
 		}
 		if ( ! empty( $comp['to_tank_id'] ) && 'arrival' === (string) $comp['type'] && array_key_exists( (int) $comp['to_tank_id'], (array) $this->slot_setups() ) ) {
-			$comp['to_tank_id'] = null; // A temporary tank: the group stays where it is (its count's Undo is refused instead).
+			$comp['to_tank_id'] = null; // A temporary tank: the group stays where it is (its count's Undo brings the fish back there).
+		}
+		if ( 'count' === (string) $comp['type'] ) {
+			$back = self::count_back_tank( $this, array_merge( $stay, array( 'events' => $events ) ), (int) $event['id'], $today );
+			if ( $back > 0 ) {
+				$comp['to_tank_id'] = $back; // The group stands, empty, elsewhere: the fish come back where they were counted.
+			}
 		}
 
 		return $this->record_event( (int) $stay['id'], array_merge( $base, $comp, array( 'event_at' => gmdate( 'Y-m-d H:i:s' ) ) ), $today, $settings );
+	}
+
+	/**
+	 * Whether fish can come back in a tank (store-bound, static so the
+	 * tests' stand-in shares it; 0.46.37): 'ok'; 'gone' when the tank is
+	 * no longer in the layout; 'closed' when it is offline, or a temporary
+	 * tank whose setup at that time no longer stands there (taken down, or
+	 * another setup since).
+	 *
+	 * @param object  $store   Store or stand-in (tank(), slot_setups()).
+	 * @param array[] $events  The group's events.
+	 * @param int     $tank_id The tank.
+	 * @param int     $upto_id The entry that put the fish there (the setup read up to it).
+	 * @return string
+	 */
+	public static function count_tank_open( $store, array $events, $tank_id, $upto_id ) {
+		$tank = (int) $tank_id > 0 ? $store->tank( (int) $tank_id ) : null;
+		if ( ! $tank ) {
+			return 'gone';
+		}
+		if ( 'offline' === (string) ( $tank['status'] ?? '' ) || 'offline' === (string) ( $tank['building']['status'] ?? '' ) ) {
+			return 'closed';
+		}
+		$slots = (array) $store->slot_setups();
+		if ( ! array_key_exists( (int) $tank_id, $slots ) ) {
+			return 'ok';
+		}
+		$upto = array();
+		foreach ( Replay::sort_events( $events ) as $event ) {
+			$upto[] = $event;
+			if ( (int) ( $event['id'] ?? 0 ) === (int) $upto_id ) {
+				break;
+			}
+		}
+		$then = self::stay_setup( array( 'events' => $upto ), (int) $tank_id );
+		return (int) $slots[ (int) $tank_id ] > 0 && $then === (int) $slots[ (int) $tank_id ] ? 'ok' : 'closed';
+	}
+
+	/**
+	 * The tank a count's Undo writes on its row (store-bound, static so the
+	 * tests' stand-in shares it; 0.46.37), 0 for none: the tank the counted
+	 * fish were in, when the group stands empty in another one and that
+	 * tank can take them (Replay::count_undo_elsewhere(), count_tank_open()).
+	 * A group that holds fish elsewhere is refused before (Front_Desk::
+	 * count_undo_refusal()).
+	 *
+	 * @param object $store    Store or stand-in.
+	 * @param array  $stay     The group with its events.
+	 * @param int    $count_id The count.
+	 * @param string $today    Site date.
+	 * @return int
+	 */
+	public static function count_back_tank( $store, array $stay, $count_id, $today ) {
+		$events = (array) ( $stay['events'] ?? array() );
+		$where  = Replay::count_undo_elsewhere( $stay, $events, (int) $count_id, (string) $today );
+		if ( ! $where || $where['live'] > 0 || $where['change'] <= 0 ) {
+			return 0;
+		}
+		return 'ok' === self::count_tank_open( $store, $events, $where['tank'], $where['at'] ) ? (int) $where['tank'] : 0;
 	}
 
 	/**

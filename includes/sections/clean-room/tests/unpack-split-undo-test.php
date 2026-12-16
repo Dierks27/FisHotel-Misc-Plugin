@@ -333,7 +333,7 @@ foreach ( $s->events( $g ) as $event ) {
 $r = su_history( $s, $last );
 check( '…History\'s Undo of the second check-in: the empty group back in Tank 511', empty( $r['error'] ) && 511 === (int) $s->stay( $g )['tank_number'] && 0 === (int) $s->stay( $g )['qty_live'], json_encode( array( $r, $s->stay( $g )['tank_number'] ) ) );
 
-echo "9. Data from before: the group stands empty in the bag's tank — History refuses the count's Undo\n";
+echo "9. Data from before: the group stands empty in the bag's tank — the count's Undo brings the fish back where they were counted\n";
 list( $s, $o ) = su_store( array( array( 'Yellow Test Tang', 4, null ) ), $today );
 su_bag( $s, $o, 1, array( 512 => 1 ) );
 $g    = (int) su_line( $s, $o, 1 )['stay_id'];
@@ -350,10 +350,112 @@ foreach ( $s->events( $g ) as $event ) {
 }
 $s->record_event( $g, array( 'type' => 'arrival', 'qty' => -1, 'note' => Replay::NOTE_UNDO . $last, 'actor_id' => 5, 'source' => 'order' ), $today, $settings ); // The undo as written before: no tank.
 check( 'set-up: the empty group stands in Tank 621', 621 === (int) $s->stay( $g )['tank_number'] && 0 === (int) $s->stay( $g )['qty_live'] );
-$n = su_rows( $s );
 $r = su_history( $s, $cid );
-check( 'History\'s Undo of the count 0: refused, both tanks named, nothing written', false !== strpos( (string) $r['error'], 'Tank 512' ) && false !== strpos( (string) $r['error'], 'Tank 621' ) && $n === su_rows( $s ) && array() === su_tanks( $s, $line ), json_encode( $r ) );
+check( 'History\'s Undo of the count 0: the fish is back in Tank 512, where it was counted (until fix round 6 refused with no way out)', empty( $r['error'] ) && array( 512 => 1 ) === su_tanks( $s, $line ), json_encode( array( $r, su_tanks( $s, $line ) ) ) );
+$undo_row = $s->event( (int) $r['ok']['event_id'] );
+check( '…its row reads "recount: 1 · the fish back in Tank 512 (undo)"', 'recount: 1 · the fish back in Tank 512 (undo)' === Admin::event_text( $undo_row ), Admin::event_text( $undo_row ) );
 check( 'the History row of an Undo that put the group back reads "the group back in Tank 512"', '1 received · the group back in Tank 512 (undo)' === Admin::event_text( array( 'type' => 'arrival', 'qty' => -1, 'to_tank_number' => 512, 'note' => Replay::NOTE_UNDO . '7' ) ), Admin::event_text( array( 'type' => 'arrival', 'qty' => -1, 'to_tank_number' => 512, 'note' => Replay::NOTE_UNDO . '7' ) ) );
 check( 'Replay::arrival_undo_tank(): only the arrival that opened an emptied group elsewhere, and only when the group ends empty', 11 === Replay::arrival_undo_tank( array( 'qty' => 1, 'to_tank_id' => 12 ), array( 'tank_id' => 11, 'qty_live' => 0 ), array( 'tank_id' => 12, 'qty_live' => 1 ) ) && null === Replay::arrival_undo_tank( array( 'qty' => 1, 'to_tank_id' => 12 ), array( 'tank_id' => 11, 'qty_live' => 2 ), array( 'tank_id' => 12, 'qty_live' => 3 ) ) && null === Replay::arrival_undo_tank( array( 'qty' => 1, 'to_tank_id' => 12 ), array( 'tank_id' => 11, 'qty_live' => 0 ), array( 'tank_id' => 12, 'qty_live' => 2 ) ) && null === Replay::arrival_undo_tank( array( 'qty' => 1, 'to_tank_id' => 12 ), array( 'tank_id' => 11, 'qty_live' => 0 ), array( 'tank_id' => 13, 'qty_live' => 1 ) ) && null === Replay::arrival_undo_tank( array( 'qty' => 1, 'to_tank_id' => 12 ), array( 'tank_id' => 11, 'qty_live' => 0 ), array() ) );
+
+echo "10. A count's Undo never puts fish in a tank they were not counted in (fix round 6, B)\n";
+/** The count's id on a group (the latest that is not an undo). */
+function su_count_id( $store, $stay_id ) {
+	$cid = 0;
+	foreach ( $store->events( (int) $stay_id ) as $event ) {
+		$cid = 'count' === $event['type'] && 0 !== strpos( (string) $event['note'], Replay::NOTE_UNDO ) ? (int) $event['id'] : $cid;
+	}
+	return $cid;
+}
+/** 1 fish into 511, moved to temporary tank 901, counted 0 there, a bag into 621, the phone's Undo of that bag. */
+function su_temp_case() {
+	global $today;
+	list( $s, $o ) = su_store( array( array( 'Yellow Test Tang', 4, null ) ), $today );
+	$slot  = $s->tank_by_number( 901 );
+	$setup = $s->insert_setup( array( 'tank_id' => (int) $slot['id'], 'slot' => 1, 'kind' => 'quarantine', 'start_date' => $today ) );
+	su_bag( $s, $o, 1, array( 511 => 1 ) );
+	$g = (int) su_line( $s, $o, 1 )['stay_id'];
+	Front_Desk::perform( 'move', su_ctx( $s, 511 ), array( 'stay_id' => $g, 'to_tank' => 901 ) );
+	$c = su_count( $s, 901, $g, 0 );
+	$b = su_bag( $s, $o, 1, array( 621 => 1 ) );
+	su_undo( $s, $b['event_ids'] );
+	return array( $s, $o, $g, (int) su_line( $s, $o, 1 )['id'], $c, $setup );
+}
+list( $s, $o, $g, $line, $c ) = su_temp_case();
+check( 'set-up: the empty group stands in Tank 621 (a temporary tank is not written on the bag\'s undo row)', 621 === (int) $s->stay( $g )['tank_number'] && 0 === (int) $s->stay( $g )['qty_live'], json_encode( $s->stay( $g )['tank_number'] ) );
+$r = su_history( $s, su_count_id( $s, $g ) );
+check( 'History\'s Undo of the count 0 made in temporary tank 901 (still set up): the fish is back in 901 (FUZZ-5 SHOULD 1)', empty( $r['error'] ) && array( 901 => 1 ) === su_tanks( $s, $line ), json_encode( array( $r, su_tanks( $s, $line ) ) ) );
+list( $s, $o, $g, $line, $c ) = su_temp_case();
+$u = su_undo( $s, $c['event_ids'] );
+check( '…the tank screen\'s own Undo of that count: the same, back in 901 (it put the fish in 621 before)', empty( $u['error'] ) && array( 901 => 1 ) === su_tanks( $s, $line ), json_encode( array( $u, su_tanks( $s, $line ) ) ) );
+list( $s, $o, $g, $line, $c, $setup ) = su_temp_case();
+$s->close_setup( $setup );
+$n = su_rows( $s );
+$r = su_history( $s, su_count_id( $s, $g ) );
+$u = su_undo( $s, $c['event_ids'] );
+check( 'the temporary tank taken down since: History refuses, names a way out, nothing written', false !== strpos( (string) $r['error'], 'Add fish already here' ) && false !== strpos( (string) $r['error'], 'Tank 901' ) && $n === su_rows( $s ), (string) $r['error'] );
+check( '…and the tank screen\'s own Undo refuses the same way', (string) $r['error'] === (string) ( $u['error'] ?? '' ) && $n === su_rows( $s ), json_encode( $u ) );
+
+// B2: a count of 0, then a bag of the line into another tank that stays.
+list( $s, $o ) = su_store( array( array( 'Yellow Test Tang', 6, null ) ), $today );
+su_bag( $s, $o, 1, array( 511 => 2 ) );
+$g    = (int) su_line( $s, $o, 1 )['stay_id'];
+$line = (int) su_line( $s, $o, 1 )['id'];
+$c    = su_count( $s, 511, $g, 0 );
+su_bag( $s, $o, 1, array( 621 => 3 ) );
+$n = su_rows( $s );
+$r = su_history( $s, su_count_id( $s, $g ) );
+$u = su_undo( $s, $c['event_ids'] );
+$words = 'This group was counted in Tank 511 and now holds 3 fish in Tank 621. Undoing the count would add 2 fish to Tank 621. If those 2 fish are in Tank 511, use Add fish already here on Tank 511. If they are in Tank 621, do a Full recount there. Nothing was changed.';
+check( 'count 0 in 511, a later bag of 3 into 621, History\'s Undo of the count: refused with both tanks and both ways out, nothing written (REVIEW-5 SHOULD 1)', $words === (string) $r['error'] && $n === su_rows( $s ) && array( 621 => 3 ) === su_tanks( $s, $line ), (string) $r['error'] );
+check( '…the tank screen\'s own Undo of the count: the same words, nothing written', $words === (string) ( $u['error'] ?? '' ) && $n === su_rows( $s ), json_encode( $u ) );
+$a = Front_Desk::perform( 'existing', su_ctx( $s, 511 ), array( 'species' => 'Yellow Test Tang', 'qty' => 2, 'unknown' => 1 ) );
+check( '…the first way out works: Add fish already here on Tank 511 puts 2 there', empty( $a['error'] ) && ! empty( $a['stay_id'] ) && 511 === (int) $s->stay( (int) $a['stay_id'] )['tank_number'] && 2 === (int) $s->stay( (int) $a['stay_id'] )['qty_live'], json_encode( $a ) );
+
+// After a whole move of the group since the count, the fish went with it.
+list( $s, $o ) = su_store( array( array( 'Yellow Test Tang', 6, null ) ), $today );
+su_bag( $s, $o, 1, array( 511 => 3 ) );
+$g    = (int) su_line( $s, $o, 1 )['stay_id'];
+$line = (int) su_line( $s, $o, 1 )['id'];
+su_count( $s, 511, $g, 1 );
+Front_Desk::perform( 'move', su_ctx( $s, 511 ), array( 'stay_id' => $g, 'to_tank' => 611 ) );
+$r = su_history( $s, su_count_id( $s, $g ) );
+check( 'count 3 → 1 in 511, the group moved whole to 611, the count\'s Undo: 3 in 611 (as before)', empty( $r['error'] ) && array( 611 => 3 ) === su_tanks( $s, $line ), json_encode( array( $r, su_tanks( $s, $line ) ) ) );
+
+// FUZZ-5 SMALL 1: count 0, a bag into 621, the group moved to 611 with the bag's fish, the bag undone.
+list( $s, $o ) = su_store( array( array( 'Yellow Test Tang', 6, null ) ), $today );
+su_bag( $s, $o, 1, array( 511 => 1 ) );
+$g    = (int) su_line( $s, $o, 1 )['stay_id'];
+$line = (int) su_line( $s, $o, 1 )['id'];
+su_count( $s, 511, $g, 0 );
+$cid = su_count_id( $s, $g );
+su_bag( $s, $o, 1, array( 621 => 1 ) );
+Front_Desk::perform( 'move', su_ctx( $s, 621 ), array( 'stay_id' => $g, 'to_tank' => 611 ) );
+$last = 0;
+foreach ( $s->events( $g ) as $event ) {
+	$last = 'arrival' === $event['type'] && (int) $event['qty'] > 0 ? (int) $event['id'] : $last;
+}
+$r1 = su_history( $s, $last );
+$r2 = su_history( $s, $cid );
+check( 'count 0 in 511, a bag into 621 moved on to 611, the bag undone, then the count\'s Undo: the fish is back in 511 (it was in 611)', empty( $r1['error'] ) && empty( $r2['error'] ) && array( 511 => 1 ) === su_tanks( $s, $line ), json_encode( array( $r1, $r2, su_tanks( $s, $line ) ) ) );
+
+$ways = array(
+	Unpack::count_replaced_text(),
+	Unpack::count_short_text(),
+	Unpack::count_elsewhere_text( 511, 621, 3, 2 ),
+	Unpack::count_elsewhere_text( 511, 621, 3, -2 ),
+	Unpack::count_tank_closed_text( 901, 621 ),
+	Unpack::count_tank_gone_text( 621 ),
+	Unpack::undo_counted_text(),
+	Unpack::undo_counted_split_text( 513 ),
+	Unpack::loss_counted_text(),
+	Unpack::split_changed_text( array( 'type' => 'count' ), 513 ),
+);
+$named = true;
+foreach ( $ways as $text ) {
+	$named = $named && ( false !== strpos( $text, 'Undo ' ) || false !== strpos( $text, 'Add fish already here' ) || false !== strpos( $text, 'Full recount' ) );
+}
+check( 'every refusal sentence about a count names a way out (Undo …, Add fish already here, Full recount)', $named, json_encode( $ways ) );
+check( 'Replay::count_undo_elsewhere(): null while the group stands where it was counted', null === Replay::count_undo_elsewhere( array(), array( array( 'id' => 1, 'type' => 'arrival', 'qty' => 2, 'to_tank_id' => 5, 'event_at' => '2026-12-01 10:00:00' ), array( 'id' => 2, 'type' => 'count', 'qty' => 0, 'event_at' => '2026-12-01 11:00:00' ) ), 2, '2026-12-02' ) );
+check( '…and gives the counted tank, the tank now and what the Undo adds when it stands empty elsewhere', array( 'counted' => 5, 'tank' => 5, 'now' => 6, 'live' => 0, 'change' => 2, 'at' => 2 ) === Replay::count_undo_elsewhere( array(), array( array( 'id' => 1, 'type' => 'arrival', 'qty' => 2, 'to_tank_id' => 5, 'event_at' => '2026-12-01 10:00:00' ), array( 'id' => 2, 'type' => 'count', 'qty' => 0, 'event_at' => '2026-12-01 11:00:00' ), array( 'id' => 3, 'type' => 'arrival', 'qty' => 1, 'to_tank_id' => 6, 'event_at' => '2026-12-01 12:00:00' ), array( 'id' => 4, 'type' => 'arrival', 'qty' => -1, 'note' => Replay::NOTE_UNDO . '3', 'event_at' => '2026-12-01 13:00:00' ) ), 2, '2026-12-02' ) );
 
 fh_finish();

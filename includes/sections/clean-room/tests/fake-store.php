@@ -1008,7 +1008,13 @@ class Fake_Store {
 			return null;
 		}
 		if ( ! empty( $comp['to_tank_id'] ) && 'arrival' === (string) $comp['type'] && array_key_exists( (int) $comp['to_tank_id'], (array) $this->slot_setups() ) ) {
-			$comp['to_tank_id'] = null; // A temporary tank: the group stays where it is (its count's Undo is refused instead).
+			$comp['to_tank_id'] = null; // A temporary tank: the group stays where it is (its count's Undo brings the fish back there).
+		}
+		if ( 'count' === (string) $comp['type'] ) {
+			$back = Store::count_back_tank( $this, array_merge( $stay, array( 'events' => $events ) ), (int) $event['id'], $today );
+			if ( $back > 0 ) {
+				$comp['to_tank_id'] = $back; // As the real Store.
+			}
 		}
 		return $this->record_event( (int) $stay['id'], array_merge( $base, $comp, array( 'event_at' => $this->event_now() ) ), $today, $settings );
 	}

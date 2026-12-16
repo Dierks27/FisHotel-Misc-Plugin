@@ -2268,7 +2268,7 @@ class Admin {
 		}
 		$refused = self::undo_refusal( $stay, $event );
 		if ( '' === $refused && 'count' === (string) ( $event['type'] ?? '' ) ) {
-			$refused = self::count_elsewhere_refusal( $store, $stay, $event );
+			$refused = Front_Desk::count_undo_refusal( $store, $stay, $event, $today ); // The tank screen's own rule.
 		}
 		if ( '' !== $refused ) {
 			$out['error'] = $refused;
@@ -2492,38 +2492,6 @@ class Admin {
 			)
 		);
 		return $out;
-	}
-
-	/**
-	 * Why History refuses the Undo of a count because its group now stands,
-	 * empty, in another tank than the one it was counted in — '' when it
-	 * does not (0.46.37). An empty group only changes tank by an arrival
-	 * and that arrival's Undo; since 0.46.37 such an Undo puts the group
-	 * back, but data from before (and a group whose tank was a temporary
-	 * tank no longer set up) can stand elsewhere: its fish would come back
-	 * in the wrong tank.
-	 *
-	 * @param object $store Store or stand-in.
-	 * @param array  $stay  The group (with its events).
-	 * @param array  $event The count.
-	 * @return string
-	 */
-	public static function count_elsewhere_refusal( $store, array $stay, array $event ) {
-		if ( 0 === strpos( (string) ( $event['note'] ?? '' ), Replay::NOTE_UNDO ) ) {
-			return '';
-		}
-		$tanks = Replay::count_tank_moved( $stay, (array) ( $stay['events'] ?? array() ), (int) ( $event['id'] ?? 0 ) );
-		if ( ! $tanks ) {
-			return '';
-		}
-		$was = $store->tank( (int) $tanks[0] );
-		$now = $store->tank( (int) $tanks[1] );
-		return sprintf(
-			/* translators: 1: tank counted in, 2: tank the group stands in now */
-			__( 'This group was counted in Tank %1$d and now stands empty in Tank %2$d, so this Undo would put its fish in the wrong tank. Nothing was changed.', 'fishotel-misc-plugin' ),
-			(int) ( $was['number'] ?? 0 ),
-			(int) ( $now['number'] ?? 0 )
-		);
 	}
 
 	/**
@@ -3816,6 +3784,10 @@ class Admin {
 				$date = Replay::note_date( $note, Replay::NOTE_CLEARED );
 				return ( '' !== $date ? 'Finished QT day set to ' . Dates::us( $date ) : 'Finished QT' ) . $undo; // The note keeps its stored date; the sentence reads 11-27-26.
 			case 'count':
+				if ( '' !== $to && '' !== $undo ) {
+					// The Undo of a count whose group stood, empty, in another tank (0.46.37).
+					return sprintf( 'recount: %d · the fish back in %s%s', null === $qty ? 0 : $qty, $to, $undo );
+				}
 				return sprintf( 'recount: %d%s', null === $qty ? 0 : $qty, $undo );
 			case 'note':
 				if ( 0 === strpos( $note, Replay::NOTE_SALE_READY ) ) {

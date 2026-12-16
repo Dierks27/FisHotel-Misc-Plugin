@@ -836,6 +836,51 @@ class Unpack {
 	}
 
 	/**
+	 * The words that refuse a count's Undo while its group holds fish in
+	 * another tank than the one it was counted in (0.46.37): both tanks,
+	 * what the Undo would do there, and the ways out.
+	 *
+	 * @param int $was    The tank it was counted in.
+	 * @param int $now    The tank the group stands in now.
+	 * @param int $live   Fish in it now.
+	 * @param int $change Fish the Undo would add (below 0: take).
+	 * @return string
+	 */
+	public static function count_elsewhere_text( $was, $now, $live, $change ) {
+		if ( (int) $change > 0 ) {
+			/* translators: 1: tank counted in, 2: fish now, 3: tank now, 4: fish the Undo would add */
+			return sprintf( __( 'This group was counted in Tank %1$d and now holds %2$d fish in Tank %3$d. Undoing the count would add %4$d fish to Tank %3$d. If those %4$d fish are in Tank %1$d, use Add fish already here on Tank %1$d. If they are in Tank %3$d, do a Full recount there. Nothing was changed.', 'fishotel-misc-plugin' ), (int) $was, (int) $live, (int) $now, (int) $change );
+		}
+		/* translators: 1: tank counted in, 2: fish now, 3: tank now, 4: fish the Undo would take */
+		return sprintf( __( 'This group was counted in Tank %1$d and now holds %2$d fish in Tank %3$d. Undoing the count would take %4$d fish from Tank %3$d. If the number in Tank %3$d is wrong, do a Full recount there. Nothing was changed.', 'fishotel-misc-plugin' ), (int) $was, (int) $live, (int) $now, abs( (int) $change ) );
+	}
+
+	/**
+	 * The words that refuse a count's Undo because the tank it was counted
+	 * in cannot take fish now (a temporary tank taken down, or offline).
+	 *
+	 * @param int $was The tank it was counted in.
+	 * @param int $now The tank the group stands in now.
+	 * @return string
+	 */
+	public static function count_tank_closed_text( $was, $now ) {
+		/* translators: 1: tank counted in, 2: tank the group stands in now */
+		return sprintf( __( 'This group was counted in Tank %1$d and now stands empty in Tank %2$d. Tank %1$d cannot take fish now, so the fish cannot come back there. If they are still here, use Add fish already here on the tank they are in. Nothing was changed.', 'fishotel-misc-plugin' ), (int) $was, (int) $now );
+	}
+
+	/**
+	 * The words that refuse a count's Undo because the tank it was counted
+	 * in is no longer in the layout.
+	 *
+	 * @param int $now The tank the group stands in now.
+	 * @return string
+	 */
+	public static function count_tank_gone_text( $now ) {
+		/* translators: %d: tank the group stands in now */
+		return sprintf( __( 'This group was counted in a tank that is no longer in the layout, and now stands empty in Tank %d. If the fish are still here, use Add fish already here on the tank they are in. Nothing was changed.', 'fishotel-misc-plugin' ), (int) $now );
+	}
+
+	/**
 	 * The words for the Undo of a count whose added fish are no longer
 	 * all there (Replay::count_undo_short(), 0.46.37).
 	 *

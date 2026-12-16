@@ -735,8 +735,20 @@ system temp directory (`FH_TEST_TMP` overrides).
   Undo brings the fish back there (seed 2043) — also through History's
   Undo of the bag, and for the desk's check-in that takes an emptied
   group again. Data from before (the group empty in the bag's tank):
-  History refuses the count's Undo, naming both tanks.
-  `Replay::arrival_undo_tank()` itself.
+  the count's Undo brings the fish back in the tank they were counted in,
+  its row reading "recount: 1 · the fish back in Tank 512 (undo)".
+  `Replay::arrival_undo_tank()` itself. Section 10, a count's Undo never
+  puts fish in a tank they were not counted in: a count of 0 in temporary
+  tank 901, a bag into 621 and its Undo — History's and the tank screen's
+  own Undo of the count both bring the fish back in 901; with 901 taken
+  down since, both refuse alike, naming Add fish already here. A count of
+  0 in 511 and a later bag of 3 kept in 621: both Undos refused with the
+  exact sentence (both tanks, both ways out), nothing written, and Add
+  fish already here on 511 works. After a whole move since the count the
+  Undo goes through (the fish went with the group); a bag moved on to 611
+  and taken back leaves the count's fish to come back in 511. Every
+  refusal sentence about a count names a way out.
+  `Replay::count_undo_elsewhere()` itself.
 - **undo-whole-test.php** (0.46.37) — an Undo of several rows is whole
   or not at all. The refusal table: the phone's Undo of a bag and of a
   bag split over two tanks; the tank screen's Undo of a move, a split and

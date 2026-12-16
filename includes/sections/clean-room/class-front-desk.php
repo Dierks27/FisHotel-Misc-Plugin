@@ -2764,8 +2764,10 @@ class Front_Desk {
 	 * Why the Undo of a full recount is refused, '' when it is not
 	 * (store-bound, nothing written; 0.46.37). The same rule for the tank
 	 * screen's own Undo and History's: a count a later count replaced, or
-	 * whose added fish are gone, is not undone. Every sentence names what
-	 * to do instead.
+	 * whose added fish are gone, is not undone; nor one that would put
+	 * fish in a tank they were not counted in (Replay::count_undo_elsewhere()):
+	 * the group holds fish in another tank now, or the counted tank cannot
+	 * take them any more. Every sentence names what to do instead.
 	 *
 	 * @param object $store Store or stand-in.
 	 * @param array  $stay  The group (with its events).
@@ -2774,7 +2776,6 @@ class Front_Desk {
 	 * @return string
 	 */
 	public static function count_undo_refusal( $store, array $stay, array $event, $today ) {
-		unset( $store );
 		$events = (array) ( $stay['events'] ?? array() );
 		if ( 'count' !== (string) ( $event['type'] ?? '' ) || 0 === strpos( (string) ( $event['note'] ?? '' ), Replay::NOTE_UNDO ) ) {
 			return '';
@@ -2784,6 +2785,25 @@ class Front_Desk {
 		}
 		if ( Replay::count_undo_short( $stay, $events, (int) $event['id'], (string) $today ) ) {
 			return Unpack::count_short_text();
+		}
+		// Never fish in a tank they were not counted in: a group that holds fish elsewhere now is refused,
+		// naming both tanks and the two ways out; an empty one has the fish back in the counted tank
+		// (Store::count_back_tank()) unless that tank cannot take them.
+		$where = Replay::count_undo_elsewhere( $stay, $events, (int) $event['id'], (string) $today );
+		if ( ! $where ) {
+			return '';
+		}
+		$was = $store->tank( (int) $where['tank'] );
+		$now = $store->tank( (int) $where['now'] );
+		if ( $where['live'] > 0 ) {
+			return Unpack::count_elsewhere_text( (int) ( $was['number'] ?? 0 ), (int) ( $now['number'] ?? 0 ), (int) $where['live'], (int) $where['change'] );
+		}
+		$open = Store::count_tank_open( $store, $events, (int) $where['tank'], (int) $where['at'] );
+		if ( 'gone' === $open ) {
+			return Unpack::count_tank_gone_text( (int) ( $now['number'] ?? 0 ) );
+		}
+		if ( 'closed' === $open ) {
+			return Unpack::count_tank_closed_text( (int) ( $was['number'] ?? 0 ), (int) ( $now['number'] ?? 0 ) );
 		}
 		return '';
 	}

@@ -795,6 +795,11 @@ class Replay {
 					if ( null !== $qty && $qty >= 0 ) {
 						$qty_live = $qty;
 					}
+					if ( ! empty( $event['to_tank_id'] ) && 0 === strpos( (string) ( $event['note'] ?? '' ), self::NOTE_UNDO ) ) {
+						// The Undo of a count whose group stands, empty, in another tank brings the fish back
+						// in the tank they were counted in (0.46.37; an undo written before carries no tank).
+						$tank_id = (int) $event['to_tank_id'];
+					}
 					break;
 
 				case 'move':
@@ -1209,47 +1214,75 @@ class Replay {
 	}
 
 	/**
-	 * The tank a count was made in and the tank its group stands in now,
-	 * when they differ and the group is empty now with no move since (pure,
-	 * 0.46.37) — else null. An empty group changes tank only by an arrival
-	 * and its Undo; until 0.46.37 that Undo left the group in the
-	 * arrival's tank (and a temporary tank no longer set up still keeps
-	 * it there): the count's Undo would bring its fish back in a tank they
-	 * were never in.
+	 * Where a count's Undo would put its change, when that is not the tank
+	 * the group stands in now (pure, 0.46.37) — else null. The fish a count
+	 * took off (or found) were in the tank it was made in; they go on with
+	 * the group only by a whole move made while the group still stood in
+	 * their tank with fish in it. A group emptied by the count and opened
+	 * again elsewhere by a later bag, or moved while empty, stands in
+	 * another tank than those fish: the Undo would add them to (or take
+	 * them from) a tank they were never in. Null too when the Undo changes
+	 * nothing.
 	 *
-	 * @param array   $stay     The group.
+	 * @param array   $stay     The group (its row: the replay's fallbacks).
 	 * @param array[] $events   Its events.
 	 * @param int     $count_id The count.
-	 * @return int[]|null array( tank counted in, tank now ).
+	 * @param string  $today    Site date.
+	 * @return array{counted: int, tank: int, now: int, live: int, change: int, at: int}|null
+	 *         counted = the tank it was counted in, tank = where those fish are, now = the group's
+	 *         tank now, live = its fish now, change = fish the Undo adds (below 0: takes),
+	 *         at = the entry that put those fish in that tank (the count, or a whole move).
 	 */
-	public static function count_tank_moved( array $stay, array $events, $count_id ) {
-		$upto  = array();
-		$count = null;
-		$after = array();
-		foreach ( self::sort_events( $events ) as $event ) {
-			if ( null === $count ) {
-				$upto[] = $event;
-				if ( (int) ( $event['id'] ?? 0 ) === (int) $count_id ) {
-					$count = $event;
-				}
+	public static function count_undo_elsewhere( array $stay, array $events, $count_id, $today ) {
+		$sorted = self::sort_events( $events );
+		$upto   = array();
+		$count  = null;
+		$after  = array();
+		foreach ( $sorted as $event ) {
+			if ( null !== $count ) {
+				$after[] = $event;
 				continue;
 			}
-			$after[] = $event;
-		}
-		if ( ! $count || 'count' !== (string) ( $count['type'] ?? '' ) || null === ( $count['qty'] ?? null ) || (int) $count['qty'] < 0 ) {
-			return null;
-		}
-		foreach ( $after as $event ) {
-			if ( 'move' === (string) ( $event['type'] ?? '' ) && 0 !== strpos( (string) ( $event['note'] ?? '' ), self::NOTE_UNDO ) && self::is_whole_move( $event ) && ! self::is_undone( $events, (int) ( $event['id'] ?? 0 ) ) ) {
-				return null; // The group was moved on since: its fish went with it.
+			if ( (int) ( $event['id'] ?? 0 ) === (int) $count_id ) {
+				$count = $event;
+				continue;
 			}
+			$upto[] = $event;
 		}
-		$then = self::state( $stay, $upto, gmdate( 'Y-m-d' ) );
-		$now  = self::state( $stay, $events, gmdate( 'Y-m-d' ) );
-		if ( (int) $now['qty_live'] > 0 || empty( $then['tank_id'] ) || empty( $now['tank_id'] ) || (int) $then['tank_id'] === (int) $now['tank_id'] ) {
+		if ( ! $count || 'count' !== (string) ( $count['type'] ?? '' ) || null === ( $count['qty'] ?? null ) || (int) $count['qty'] < 0 || 0 === strpos( (string) ( $count['note'] ?? '' ), self::NOTE_UNDO ) ) {
 			return null;
 		}
-		return array( (int) $then['tank_id'], (int) $now['tank_id'] );
+		$then    = self::state( $stay, $upto, $today );
+		$counted = (int) ( $then['tank_id'] ?? 0 );
+		$fish    = $counted;
+		$at      = (int) $count['id'];
+		$upto[]  = $count;
+		foreach ( $after as $event ) {
+			if ( self::is_whole_move( $event ) && ! empty( $event['to_tank_id'] ) ) {
+				$prev = self::state( $stay, $upto, $today );
+				if ( (int) ( $prev['tank_id'] ?? 0 ) === $fish && (int) $prev['qty_live'] > 0 ) {
+					$fish = (int) $event['to_tank_id']; // The fish went with the group.
+					$at   = (int) ( $event['id'] ?? 0 );
+				}
+			}
+			$upto[] = $event;
+		}
+		$now = self::state( $stay, $events, $today );
+		if ( $fish <= 0 || empty( $now['tank_id'] ) || (int) $now['tank_id'] === $fish ) {
+			return null;
+		}
+		$change = self::count_undo_qty( (int) $count['qty'], $then, $now ) - (int) $now['qty_live'];
+		if ( 0 === $change ) {
+			return null;
+		}
+		return array(
+			'counted' => $counted,
+			'tank'    => $fish,
+			'now'     => (int) $now['tank_id'],
+			'live'    => (int) $now['qty_live'],
+			'change'  => $change,
+			'at'      => $at,
+		);
 	}
 
 	/**
