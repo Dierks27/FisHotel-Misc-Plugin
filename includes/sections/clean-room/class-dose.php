@@ -1054,6 +1054,121 @@ class Dose {
 	}
 
 	/**
+	 * What a due dose step of a medication dosed TO A LEVEL says on the
+	 * desk's To do (pure; 0.46.38): what the phone's Dose sheet would say
+	 * for that water, medication and step — from defaults() and plan(),
+	 * never a sum of its own:
+	 *   add         today's reading, nothing of it dosed since:
+	 *               "now 1.76 → 2.00: add 34 ml for 205 gal";
+	 *   at_target   "now 2.10: at 2.00 or above, nothing to add";
+	 *   dosed       a dose of it logged at or after today's reading (the
+	 *               sheet's own rule): "dosed since the reading (34 ml at
+	 *               09:14): test again before adding more";
+	 *   test_first  no reading today: what each 0.1 below the level takes,
+	 *               plan() with now = level − 0.1 so the rounding is the
+	 *               sheet's: "test first: each 0.1 below 2.00 takes 14.2 ml
+	 *               for 205 gal".
+	 * '' (no words) when the water's gallons are not known, the medication
+	 * is not dosed to a level, has no rate per 1.0 or is retired, or there
+	 * is no level to bring it to.
+	 *
+	 * @param array      $medication Medication.
+	 * @param array      $water      One of waters(): gallons, reading, doses, items.
+	 * @param float|null $level      The level the step names (null = the sheet's target).
+	 * @param array      $settings   Settings (copper_target).
+	 * @param array      $list       key => medication.
+	 * @return array{state: string, words: string, now: float|null, target: float|null, amount: float|null, unit: string, gallons: float, seen: string, plan: array|null}
+	 *         seen = when the medication was last dosed in that water today ('' = not today): what a
+	 *         Save from the page says it knew (newer_dose()).
+	 */
+	public static function level_line( array $medication, array $water, $level, array $settings, array $list ) {
+		$gallons = isset( $water['gallons'] ) && is_numeric( $water['gallons'] ) ? (float) $water['gallons'] : 0.0;
+		$out     = array(
+			'state'   => '',
+			'words'   => '',
+			'now'     => null,
+			'target'  => null,
+			'amount'  => null,
+			'unit'    => (string) ( $medication['unit'] ?? '' ),
+			'gallons' => $gallons,
+			'seen'    => '',
+			'plan'    => null,
+		);
+		if ( 'to_level' !== (string) ( $medication['mode'] ?? '' ) || ! empty( $medication['retired'] ) || (float) ( $medication['rate'] ?? 0 ) <= 0 || $gallons <= 0 ) {
+			return $out;
+		}
+		$defaults      = self::defaults( $medication, $water, $settings, $list );
+		$target        = null !== $level ? self::level( $level ) : ( null !== $defaults['target'] ? self::level( $defaults['target'] ) : null );
+		$out['target'] = $target;
+		$out['seen']   = is_array( $defaults['dosed'] ) ? (string) $defaults['dosed']['logged_at'] : '';
+		if ( null === $target ) {
+			return $out;
+		}
+		$s          = self::strings();
+		$water_text = self::gallons_text( $gallons, $s );
+
+		if ( is_array( $defaults['dosed'] ) && ! empty( $defaults['dosed']['after'] ) ) {
+			$label = (string) ( $medication['label'] ?? '' );
+			$text  = (string) $defaults['dosed']['text'];
+			if ( '' !== $label && 0 === strpos( $text, $label . ' ' ) ) {
+				$text = substr( $text, strlen( $label ) + 1 ); // The line names the medication already.
+			}
+			$out['state'] = 'dosed';
+			/* translators: 1: the dose as it was logged ("34 ml"), 2: clock time */
+			$out['words'] = sprintf( __( 'dosed since the reading (%1$s at %2$s): test again before adding more', 'fishotel-misc-plugin' ), $text, (string) $defaults['dosed']['at'] );
+			return $out;
+		}
+
+		if ( null !== $defaults['now'] ) {
+			$plan        = self::plan(
+				$medication,
+				array(
+					'gallons' => $gallons,
+					'now'     => $defaults['now'],
+					'target'  => $target,
+				),
+				$s
+			);
+			$out['now']  = (float) $defaults['now'];
+			$out['plan'] = $plan;
+			if ( 'nothing' === $plan['state'] ) {
+				$out['state'] = 'at_target';
+				/* translators: 1: the reading, 2: the level */
+				$out['words'] = sprintf( __( 'now %1$s: at %2$s or above, nothing to add', 'fishotel-misc-plugin' ), self::level_text( $out['now'] ), self::level_text( $target ) );
+				return $out;
+			}
+			if ( 'ok' !== $plan['state'] ) {
+				return $out;
+			}
+			$out['state']  = 'add';
+			$out['amount'] = (float) $plan['amount'];
+			$out['unit']   = (string) $plan['unit'];
+			/* translators: 1: the reading, 2: the level, 3: amount with unit, 4: gallons */
+			$out['words'] = sprintf( __( 'now %1$s → %2$s: add %3$s for %4$s', 'fishotel-misc-plugin' ), self::level_text( $out['now'] ), self::level_text( $target ), self::amount_text( $out['amount'], $out['unit'] ), $water_text );
+			return $out;
+		}
+
+		// No reading today: what each 0.1 below the level takes, through the sheet's own sum.
+		$step = self::plan(
+			$medication,
+			array(
+				'gallons' => $gallons,
+				'now'     => $target - 0.1,
+				'target'  => $target,
+			),
+			$s
+		);
+		if ( 'ok' !== $step['state'] ) {
+			return $out;
+		}
+		$out['state'] = 'test_first';
+		$out['plan']  = $step;
+		/* translators: 1: the level, 2: amount with unit, 3: gallons */
+		$out['words'] = sprintf( __( 'test first: each 0.1 below %1$s takes %2$s for %3$s', 'fishotel-misc-plugin' ), self::level_text( $target ), self::amount_text( (float) $step['amount'], (string) $step['unit'] ), $water_text );
+		return $out;
+	}
+
+	/**
 	 * The two waters as the phone's sheet reads them: per water its
 	 * gallons, today's reading and, per medication, defaults().
 	 *

@@ -40,6 +40,24 @@ class Admin_Temp {
 	const TAB = 'todo';
 
 	/**
+	 * The desk's own writes on To do (0.46.38), beside the acts the phone
+	 * shares (Temp_Tanks::ACTS): a copper reading in a block's water any
+	 * day, and a due dose of a medication dosed to a level logged from its
+	 * line. Not phone acts: the phone has its Copper screen and Dose sheet.
+	 *
+	 * @var string[]
+	 */
+	const DESK_ACTS = array( 'todo_reading', 'todo_dose' );
+
+	/**
+	 * How many days a reading keeps a block's reading box when the
+	 * building's schedule names no medication dosed to a level.
+	 *
+	 * @var int
+	 */
+	const READING_DAYS = 14;
+
+	/**
 	 * Register hooks.
 	 */
 	public function init() {
@@ -139,7 +157,7 @@ class Admin_Temp {
 		}
 
 		$act = isset( $raw['act'] ) && is_scalar( $raw['act'] ) ? sanitize_key( (string) $raw['act'] ) : '';
-		if ( ! in_array( $act, Temp_Tanks::ACTS, true ) ) {
+		if ( ! in_array( $act, Temp_Tanks::ACTS, true ) && ! in_array( $act, self::DESK_ACTS, true ) ) {
 			$out['status']  = 400;
 			$out['message'] = __( 'Unknown action.', 'fishotel-misc-plugin' );
 			return $out;
@@ -147,21 +165,24 @@ class Admin_Temp {
 
 		$number = isset( $raw['tank'] ) && is_scalar( $raw['tank'] ) && is_numeric( $raw['tank'] ) ? (int) $raw['tank'] : 0;
 		try {
-			$result = Temp_Tanks::perform(
-				$act,
-				array(
-					'store'    => $store,
-					'settings' => is_array( $settings ) ? $settings : Settings::get(),
-					'today'    => Replay::is_date( $today ) ? (string) $today : Clean_Room::today(),
-					// The slot the act is about (a tick names its own tank, as tick_tank).
-					'tank'     => $number > 0 ? $store->tank_by_number( $number ) : null,
-					'base'     => array(
-						'actor_id' => (int) get_current_user_id(),
-						'source'   => 'manual',
-					),
+			$ctx = array(
+				'store'    => $store,
+				'settings' => is_array( $settings ) ? $settings : Settings::get(),
+				'today'    => Replay::is_date( $today ) ? (string) $today : Clean_Room::today(),
+				// The slot the act is about (a tick names its own tank, as tick_tank).
+				'tank'     => $number > 0 ? $store->tank_by_number( $number ) : null,
+				'base'     => array(
+					'actor_id' => (int) get_current_user_id(),
+					'source'   => 'manual',
 				),
-				$raw
 			);
+			if ( 'todo_reading' === $act ) {
+				$result = self::desk_reading( $ctx, $raw );
+			} elseif ( 'todo_dose' === $act ) {
+				$result = self::desk_dose( $ctx, $raw );
+			} else {
+				$result = Temp_Tanks::perform( $act, $ctx, $raw );
+			}
 		} catch ( \Throwable $e ) {
 			$result = array( 'error' => $e->getMessage() );
 		}
@@ -192,6 +213,310 @@ class Admin_Temp {
 			array(
 				'message' => $outcome['message'],
 				'tank'    => $outcome['tank'],
+			)
+		);
+	}
+
+	/* ============================================================== */
+	/*  To do at the desk: readings and doses to a level (0.46.38)      */
+	/* ============================================================== */
+
+	/**
+	 * The desk's own additions to the day's list (the phone's To do is not
+	 * touched): per block its reading box — shown when the water takes a
+	 * reading: the building's schedule (or a temporary tank's own) names a
+	 * medication dosed to a level on any of its days, or a reading was
+	 * logged in that water in the last READING_DAYS days — with the last
+	 * reading beside it; and per dose line of a medication dosed to a level
+	 * (open or done: a dose of it ticks the line, and the line then says
+	 * "dosed since the reading"), Dose::level_line() for that water as
+	 * 'level' (what line_detail() prints, and what "Log this dose" needs).
+	 *
+	 * @param object     $store     Store (or stand-in): tanks(), building(), and what Dose::waters() reads.
+	 * @param array      $list      Front_Desk::todo_screen( Todo::build() ).
+	 * @param string     $today     Site date.
+	 * @param array      $settings  Settings.
+	 * @param array|null $protocols Settings::protocols() (null = read them).
+	 * @return array The list; each block with 'reading' (show, scope, building, tank, last), some items with 'level'.
+	 */
+	public static function desk_doses( $store, array $list, $today, array $settings, $protocols = null ) {
+		$protocols = is_array( $protocols ) ? $protocols : Settings::protocols();
+		$meds      = Medications::from_settings( $settings );
+		$tanks     = (array) $store->tanks();
+		foreach ( (array) ( $list['blocks'] ?? array() ) as $b => $block ) {
+			$temp    = 'temp' === (string) ( $block['type'] ?? '' );
+			$tank    = $temp ? self::tank_of( $tanks, (int) ( $block['tank_id'] ?? 0 ) ) : self::water_tank( $tanks, (int) ( $block['building_id'] ?? 0 ) );
+			$copper  = isset( $block['copper'] ) && is_array( $block['copper'] ) ? $block['copper'] : array();
+			$reading = array(
+				'show'     => false,
+				'scope'    => $temp ? 'tank' : 'system',
+				'building' => (int) ( $block['building_id'] ?? 0 ),
+				'tank'     => $temp ? (int) ( $block['number'] ?? 0 ) : 0,
+				'last'     => self::last_reading_text( $copper ),
+			);
+			if ( ! $tank ) {
+				$list['blocks'][ $b ]['reading'] = $reading;
+				continue;
+			}
+			$steps           = $temp ? ( isset( $tank['setup']['steps'] ) && is_array( $tank['setup']['steps'] ) ? $tank['setup']['steps'] : array() ) : Protocol::steps_for( (array) $store->building( (int) $block['building_id'] ), $protocols );
+			$reading['show'] = self::names_level( $steps, $meds, $temp ? '' : (string) ( $block['area'] ?? '' ) ) || self::read_lately( $copper, $today );
+			$list['blocks'][ $b ]['reading'] = $reading;
+
+			$water = null;
+			foreach ( (array) ( $block['items'] ?? array() ) as $i => $item ) {
+				$label = (string) ( $item['label'] ?? '' );
+				if ( 'dose' !== (string) ( $item['kind'] ?? '' ) || Todo::combo( $label ) ) {
+					continue;
+				}
+				$medication = Medications::get( (string) Medications::key_for( $label, $meds ), $meds );
+				if ( ! $medication || 'to_level' !== (string) $medication['mode'] ) {
+					continue;
+				}
+				if ( null === $water ) {
+					$waters = Dose::waters( $store, $tank, $today, $settings, $protocols );
+					$water  = $waters[ $temp ? 'tank' : 'system' ];
+				}
+				$line = Dose::level_line( $medication, $water, Dose::step_level( $label ), $settings, $meds );
+				if ( '' !== $line['words'] ) {
+					$line['medication']                      = (string) $medication['key'];
+					$list['blocks'][ $b ]['items'][ $i ]['level'] = $line;
+				}
+			}
+		}
+		return $list;
+	}
+
+	/**
+	 * The tank a building's water is read and dosed through (pure): its
+	 * first tank in rack order that is not offline. Any tank of a building
+	 * reads the whole system (Dose::waters()).
+	 *
+	 * @param array[] $tanks       Every tank.
+	 * @param int     $building_id Building id.
+	 * @return array|null
+	 */
+	public static function water_tank( array $tanks, $building_id ) {
+		foreach ( $tanks as $tank ) {
+			if ( (int) ( $tank['building_id'] ?? 0 ) === (int) $building_id && (int) $building_id > 0 && 'offline' !== (string) ( $tank['status'] ?? 'active' ) && ! Layout::is_slot( $tank ) ) {
+				return $tank;
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * One tank by id among tanks (pure), or null.
+	 *
+	 * @param array[] $tanks Tanks.
+	 * @param int     $id    Tank id.
+	 * @return array|null
+	 */
+	private static function tank_of( array $tanks, $id ) {
+		foreach ( $tanks as $tank ) {
+			if ( (int) ( $tank['id'] ?? 0 ) === (int) $id ) {
+				return $tank;
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * Whether a schedule names a medication dosed to a level on any of its
+	 * days, in the building's area (pure): the copper steps of a schedule
+	 * are for the Spa ("where"), so a Clean Room building on the same
+	 * schedule takes no reading by them.
+	 *
+	 * @param array[] $steps The schedule's steps.
+	 * @param array   $meds  key => medication.
+	 * @param string  $area  The building's area ('' = a temporary tank: every step applies).
+	 * @return bool
+	 */
+	public static function names_level( array $steps, array $meds, $area = '' ) {
+		foreach ( $steps as $step ) {
+			if ( 'dose' !== (string) ( $step['kind'] ?? '' ) || ! Protocol::applies( $step, $area ) ) {
+				continue;
+			}
+			$parts = Todo::combo( (string) ( $step['label'] ?? '' ) );
+			foreach ( $parts ? $parts : array( (string) ( $step['label'] ?? '' ) ) as $part ) {
+				$medication = Medications::get( (string) Medications::key_for( $part, $meds ), $meds );
+				if ( $medication && 'to_level' === (string) $medication['mode'] && empty( $medication['retired'] ) ) {
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Whether a water's last reading is from the last READING_DAYS days (pure).
+	 *
+	 * @param array  $copper Todo::system_copper(): value, logged_at.
+	 * @param string $today  Site date.
+	 * @return bool
+	 */
+	public static function read_lately( array $copper, $today ) {
+		if ( null === ( $copper['value'] ?? null ) || '' === (string) ( $copper['logged_at'] ?? '' ) ) {
+			return false;
+		}
+		$day = Replay::day_number( Replay::event_date( (string) $copper['logged_at'], Clean_Room::timezone() ), (string) $today );
+		return null !== $day && $day - 1 <= self::READING_DAYS;
+	}
+
+	/**
+	 * "last 1.76 on 12-15-26 at 08:02" / "no reading yet" (the site's clock).
+	 *
+	 * @param array $copper Todo::system_copper(): value, logged_at.
+	 * @return string
+	 */
+	public static function last_reading_text( array $copper ) {
+		if ( null === ( $copper['value'] ?? null ) || '' === (string) ( $copper['logged_at'] ?? '' ) ) {
+			return __( 'no reading yet', 'fishotel-misc-plugin' );
+		}
+		$value = rtrim( rtrim( number_format( (float) $copper['value'], 2, '.', '' ), '0' ), '.' );
+		/* translators: 1: reading, 2: date, 3: clock time */
+		return sprintf( __( 'last %1$s on %2$s at %3$s', 'fishotel-misc-plugin' ), $value, \FisHotel\Misc\Dates::us( Replay::event_date( (string) $copper['logged_at'], Clean_Room::timezone() ) ), Dose::site_clock( (string) $copper['logged_at'] ) );
+	}
+
+	/**
+	 * Where a desk write on To do goes: a building (the whole system: it
+	 * must be in the layout, active, and share its water) or a temporary
+	 * tank that is set up (its own water).
+	 *
+	 * @param object $store Store (or stand-in).
+	 * @param array  $raw   scope (system|tank), building (id), tank (number).
+	 * @return array{building: array|null, tank: array|null}|array{error: string}
+	 */
+	private static function desk_place( $store, array $raw ) {
+		$scope = isset( $raw['scope'] ) && is_scalar( $raw['scope'] ) ? sanitize_key( (string) $raw['scope'] ) : '';
+		if ( 'tank' === $scope ) {
+			$tank = $store->tank_by_number( isset( $raw['tank'] ) && is_scalar( $raw['tank'] ) && is_numeric( $raw['tank'] ) ? (int) $raw['tank'] : 0 );
+			if ( ! $tank || 'offline' === (string) ( $tank['status'] ?? '' ) ) {
+				return array( 'error' => __( 'That tank is not in the layout.', 'fishotel-misc-plugin' ) );
+			}
+			if ( ! Layout::is_slot( $tank ) || empty( $tank['setup'] ) ) {
+				return array( 'error' => __( 'Only a temporary tank that is set up is its own water. A rack tank shares its building\'s water.', 'fishotel-misc-plugin' ) );
+			}
+			return array(
+				'building' => null,
+				'tank'     => $tank,
+			);
+		}
+		$building = $store->building( isset( $raw['building'] ) && is_scalar( $raw['building'] ) && is_numeric( $raw['building'] ) ? (int) $raw['building'] : 0 );
+		if ( ! $building || 'active' !== (string) $building['status'] ) {
+			return array( 'error' => __( 'That building is not in the layout.', 'fishotel-misc-plugin' ) );
+		}
+		if ( Layout::is_own_water( $building ) ) {
+			return array( 'error' => __( 'A temporary tank is its own water — use that tank\'s own line.', 'fishotel-misc-plugin' ) );
+		}
+		return array(
+			'building' => $building,
+			'tank'     => self::water_tank( (array) $store->tanks(), (int) $building['id'] ),
+		);
+	}
+
+	/**
+	 * The desk's reading box (act todo_reading): a copper reading in a
+	 * block's water, any day — the phone's own write
+	 * (Front_Desk::log_copper()), on the building (every tank of it reads
+	 * it) or on the temporary tank. The capability and the nonce were
+	 * checked by request().
+	 *
+	 * @param array $ctx store, settings, today, base.
+	 * @param array $raw scope, building, tank, value.
+	 * @return array message, event_ids — or error.
+	 */
+	public static function desk_reading( array $ctx, array $raw ) {
+		$place = self::desk_place( $ctx['store'], $raw );
+		if ( ! empty( $place['error'] ) ) {
+			return array( 'error' => $place['error'] );
+		}
+		$where = $place['building'] ? array( 'building' => $place['building'] ) : array( 'tank' => $place['tank'] );
+		return Front_Desk::log_copper( $ctx['store'], $where, $raw, (array) $ctx['base'], (array) $ctx['settings'] );
+	}
+
+	/**
+	 * "Log this dose" on a due line of a medication dosed to a level (act
+	 * todo_dose): exactly what the phone's Dose sheet Save writes for that
+	 * water, medication, step and today's reading (Front_Desk::save_dose():
+	 * the dose with its working as the note, the step ticked by it, the
+	 * same refusal when a dose of it was logged in that water after the
+	 * page was drawn — `seen`). The amount is worked out here again from
+	 * the stored reading (Dose::level_line()); nothing the page posts but
+	 * the place, the step and `seen` is read. Refused when there is
+	 * nothing to add, no reading today, or the step is not due there.
+	 *
+	 * @param array $ctx store, settings, today, base.
+	 * @param array $raw scope, building, tank, label, seen.
+	 * @return array message, event_ids — or error.
+	 */
+	public static function desk_dose( array $ctx, array $raw ) {
+		$store    = $ctx['store'];
+		$settings = (array) $ctx['settings'];
+		$place    = self::desk_place( $store, $raw );
+		if ( ! empty( $place['error'] ) ) {
+			return array( 'error' => $place['error'] );
+		}
+		$tank = $place['tank'];
+		if ( ! $tank ) {
+			return array( 'error' => __( 'That building has no tanks.', 'fishotel-misc-plugin' ) );
+		}
+		$whole      = null !== $place['building'];
+		$label      = isset( $raw['label'] ) && is_scalar( $raw['label'] ) ? substr( str_replace( '&lt;', '<', sanitize_text_field( (string) $raw['label'] ) ), 0, 80 ) : '';
+		$meds       = Medications::from_settings( $settings );
+		$medication = '' !== $label && ! Todo::combo( $label ) ? Medications::get( (string) Medications::key_for( $label, $meds ), $meds ) : null;
+		$not_due    = array( 'error' => __( 'That dose is not due in this water today.', 'fishotel-misc-plugin' ) );
+		if ( ! $medication || 'to_level' !== (string) $medication['mode'] || ! empty( $medication['retired'] ) ) {
+			return $not_due;
+		}
+
+		$waters = Dose::waters( $store, $tank, (string) $ctx['today'], $settings );
+		$water  = $waters[ $whole ? 'system' : 'tank' ];
+		$due    = false;
+		foreach ( (array) $water['items'] as $item ) {
+			if ( Protocol::tick_key( (string) $item['label'] ) === Protocol::tick_key( $label ) ) {
+				$due = true;
+				break;
+			}
+		}
+		if ( ! $due ) {
+			return $not_due;
+		}
+
+		$line = Dose::level_line( $medication, $water, Dose::step_level( $label ), $settings, $meds );
+		$seen = isset( $raw['seen'] ) && is_scalar( $raw['seen'] ) ? (string) $raw['seen'] : '';
+		if ( 'add' !== $line['state'] ) {
+			$newer = Dose::newer_dose( $water, (string) $medication['key'], $seen );
+			if ( $newer ) {
+				/* translators: 1: the dose as it was logged, 2: clock time */
+				return array( 'error' => sprintf( __( '%1$s was logged in this water at %2$s, after this sheet was opened. Check it — saving again logs another dose.', 'fishotel-misc-plugin' ), $newer['text'], $newer['at'] ) );
+			}
+			if ( 'at_target' === $line['state'] ) {
+				/* translators: 1: the reading, 2: the level */
+				return array( 'error' => sprintf( __( 'Nothing to add: the reading %1$s is at or above %2$s.', 'fishotel-misc-plugin' ), Dose::level_text( (float) $line['now'] ), Dose::level_text( (float) $line['target'] ) ) );
+			}
+			if ( 'dosed' === $line['state'] ) {
+				return array( 'error' => __( 'Dosed since the reading — test again before adding more.', 'fishotel-misc-plugin' ) );
+			}
+			if ( 'test_first' === $line['state'] ) {
+				return array( 'error' => __( 'No reading today in this water — log a reading first.', 'fishotel-misc-plugin' ) );
+			}
+			return array( 'error' => __( 'The amount cannot be worked out for this water: its gallons or the medication\'s rate are not known.', 'fishotel-misc-plugin' ) );
+		}
+
+		// What the Dose sheet's Save posts for this sum. The level is the schedule's, never typed: no
+		// "far above the target" question (`sure`).
+		return Front_Desk::save_dose(
+			array_merge( $ctx, array( 'tank' => $tank ) ),
+			array(
+				'medication' => (string) $medication['key'],
+				'whole'      => $whole ? '1' : '0',
+				'amount'     => (string) $line['amount'],
+				'unit'       => (string) $line['unit'],
+				'calc'       => '1',
+				'now'        => (string) $line['now'],
+				'target'     => (string) $line['target'],
+				'seen'       => $seen,
+				'sure'       => '1',
 			)
 		);
 	}
@@ -268,6 +593,8 @@ class Admin_Temp {
 
 		$room = $tables_ok ? $store->room( $today, $settings, Settings::protocols() ) : array( 'todo' => null );
 		$list  = Front_Desk::todo_screen( is_array( $room['todo'] ) ? $room['todo'] : Todo::build( array(), array(), array(), array(), $today, $settings ) );
+		// The desk's own: the reading box of each water, and what a dose to a level comes to (0.46.38).
+		$list = $tables_ok ? self::desk_doses( $store, $list, $today, $settings ) : $list;
 		// ACTION NEEDED: every group past due on a planned day, and the unrecorded Finished QT days as one line.
 		$past_due = Past_Due::todo_list( (array) ( $room['tanks'] ?? array() ) );
 		$flash = class_exists( Admin_Workbook::class, false ) ? Admin_Workbook::take_flash() : ''; // What a Pull today correction just did.
@@ -313,7 +640,9 @@ class Admin_Temp {
 		if ( '' !== (string) ( $item['medication'] ?? '' ) ) {
 			$bits[] = (string) $item['medication'];
 		}
-		if ( '' !== (string) ( $item['dose'] ?? '' ) ) {
+		if ( '' !== (string) ( $item['level']['words'] ?? '' ) ) {
+			$bits[] = (string) $item['level']['words']; // A dose to a level on the desk (desk_doses()).
+		} elseif ( '' !== (string) ( $item['dose'] ?? '' ) ) {
 			$bits[] = (string) $item['dose'];
 		}
 		return implode( ' · ', $bits );

@@ -5,8 +5,11 @@
  *
  * Every write is one AJAX action (fishotel_cleanroom_temp) carrying an
  * `act` — the same acts the phone posts: setup, setup_edit, setup_steps,
- * takedown, todo_tick. The server answers with the sentence to show; the
- * page then reloads on the room as it is.
+ * takedown, todo_tick — and the To do tab's own two (0.46.38, not phone
+ * acts): todo_reading (a copper reading in a block's water, any day) and
+ * todo_dose ("Log this dose" on a dose to a level: the server works the
+ * amount out again; the page sends the step only). The server answers
+ * with the sentence to show; the page then reloads on the room as it is.
  *
  * "Set up a temporary tank": choosing what it is for offers the treatment
  * schedules that carry that word first, and whichever schedule is picked
@@ -351,6 +354,34 @@
 				kind: String($button.attr('data-kind') || ''),
 				label: String($button.attr('data-label') || '')
 			}, $('.fh-cr-todo-status'), $button);
+		});
+
+		/* The To do tab (0.46.38): a copper reading in a block's water, any day. The server reads it as the phone's reading. */
+		$(document).on('submit', '.fh-cr-reading', function (e) {
+			e.preventDefault();
+			var $form = $(this);
+			post({
+				act: 'todo_reading',
+				scope: String($form.attr('data-scope') || 'system'),
+				building: String($form.attr('data-building') || '0'),
+				tank: String($form.attr('data-tank') || '0'),
+				value: String($form.find('.fh-cr-reading__value').val() || '')
+			}, $('.fh-cr-todo-status'), $form.find('button, input'));
+			return false;
+		});
+
+		/* "Log this dose": the server works the amount out again from the stored reading — the page sends the step only. */
+		$(document).on('click', '.fh-cr-todo-dose', function () {
+			var $button = $(this);
+			post({
+				act: 'todo_dose',
+				scope: String($button.attr('data-scope') || 'system'),
+				building: String($button.attr('data-building') || '0'),
+				tank: String($button.attr('data-tank') || '0'),
+				key: String($button.attr('data-key') || ''),
+				label: String($button.attr('data-label') || ''),
+				seen: String($button.attr('data-seen') || '') // The latest dose of it in that water the page knew of.
+			}, $('.fh-cr-todo-status'), $button.closest('li').find('button'));
 		});
 	});
 })(typeof window !== 'undefined' ? window : globalThis, typeof jQuery !== 'undefined' ? jQuery : null);
