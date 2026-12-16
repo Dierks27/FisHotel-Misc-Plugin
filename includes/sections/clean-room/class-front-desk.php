@@ -2738,9 +2738,11 @@ class Front_Desk {
 				}
 			}
 			if ( 'count' === $type && ! $redo ) {
-				$refused = self::count_undo_refusal( $store, $stay, $event, $ctx['today'] );
+				$lasting = false;
+				$refused = self::count_undo_refusal( $store, $stay, $event, $ctx['today'], $lasting );
 				if ( '' !== $refused ) {
 					$out['error'] = $refused;
+					$out['gone']  = $lasting; // The counted tank is gone or cannot take fish: no other Undo clears it.
 					return $out;
 				}
 			}
@@ -2789,13 +2791,15 @@ class Front_Desk {
 	 * the group holds fish in another tank now, or the counted tank cannot
 	 * take them any more. Every sentence names what to do instead.
 	 *
-	 * @param object $store Store or stand-in.
-	 * @param array  $stay  The group (with its events).
-	 * @param array  $event The count.
-	 * @param string $today Site date.
+	 * @param object $store   Store or stand-in.
+	 * @param array  $stay    The group (with its events).
+	 * @param array  $event   The count.
+	 * @param string $today   Site date.
+	 * @param bool   $lasting Set to true when the refusal is for the counted tank (gone, or it cannot take
+	 *                        fish now): no other Undo can clear it (fix round 8).
 	 * @return string
 	 */
-	public static function count_undo_refusal( $store, array $stay, array $event, $today ) {
+	public static function count_undo_refusal( $store, array $stay, array $event, $today, &$lasting = false ) {
 		$events = (array) ( $stay['events'] ?? array() );
 		if ( 'count' !== (string) ( $event['type'] ?? '' ) || 0 === strpos( (string) ( $event['note'] ?? '' ), Replay::NOTE_UNDO ) ) {
 			return '';
@@ -2820,9 +2824,11 @@ class Front_Desk {
 		}
 		$open = Store::count_tank_open( $store, $events, (int) $where['tank'], (int) $where['at'] );
 		if ( 'gone' === $open ) {
+			$lasting = true;
 			return Unpack::count_tank_gone_text( (int) ( $now['number'] ?? 0 ) );
 		}
 		if ( 'closed' === $open ) {
+			$lasting = true;
 			return Unpack::count_tank_closed_text( (int) ( $was['number'] ?? 0 ), (int) ( $now['number'] ?? 0 ) );
 		}
 		return '';

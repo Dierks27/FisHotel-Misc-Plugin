@@ -742,10 +742,12 @@ system temp directory (`FH_TEST_TMP` overrides).
   puts fish in a tank they were not counted in: a count of 0 in temporary
   tank 901, a bag into 621 and its Undo — History's and the tank screen's
   own Undo of the count both bring the fish back in 901; with 901 taken
-  down since, both refuse alike, naming Add fish already here. A count of
+  down since, both refuse alike, naming Add fish already here, and the
+  phone is not told to keep its Undo (no other Undo brings the tank
+  back; fix round 8). A count of
   0 in 511 and a later bag of 3 kept in 621: both Undos refused with the
-  exact sentence (both tanks, both ways out), nothing written, and Add
-  fish already here on 511 works. After a whole move since the count the
+  exact sentence (both tanks, both ways out), nothing written, the phone
+  keeps its Undo, and Add fish already here on 511 works. After a whole move since the count the
   Undo goes through (the fish went with the group); a bag moved on to 611
   and taken back leaves the count's fish to come back in 511. Every
   refusal sentence about a count names a way out.

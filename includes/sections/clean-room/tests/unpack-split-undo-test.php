@@ -403,6 +403,7 @@ $r = su_history( $s, su_count_id( $s, $g ) );
 $u = su_undo( $s, $c['event_ids'] );
 check( 'the temporary tank taken down since: History refuses, names a way out, nothing written', false !== strpos( (string) $r['error'], 'Add fish already here' ) && false !== strpos( (string) $r['error'], 'Tank 901' ) && $n === su_rows( $s ), (string) $r['error'] );
 check( '…and the tank screen\'s own Undo refuses the same way', (string) $r['error'] === (string) ( $u['error'] ?? '' ) && $n === su_rows( $s ), json_encode( $u ) );
+check( '…and the phone is not told to keep its Undo: no other Undo can bring the tank back (fix round 8)', empty( $u['keep_undo'] ), json_encode( $u ) );
 
 // B2: a count of 0, then a bag of the line into another tank that stays.
 list( $s, $o ) = su_store( array( array( 'Yellow Test Tang', 6, null ) ), $today );
@@ -417,6 +418,7 @@ $u = su_undo( $s, $c['event_ids'] );
 $words = 'This group was counted in Tank 511 and now holds 3 fish in Tank 621. Undoing the count would add 2 fish to Tank 621. If those 2 fish are in Tank 511, use Add fish already here on Tank 511. If they are in Tank 621, do a Full recount there. Nothing was changed.';
 check( 'count 0 in 511, a later bag of 3 into 621, History\'s Undo of the count: refused with both tanks and both ways out, nothing written (REVIEW-5 SHOULD 1)', $words === (string) $r['error'] && $n === su_rows( $s ) && array( 621 => 3 ) === su_tanks( $s, $line ), (string) $r['error'] );
 check( '…the tank screen\'s own Undo of the count: the same words, nothing written', $words === (string) ( $u['error'] ?? '' ) && $n === su_rows( $s ), json_encode( $u ) );
+check( '…and the phone keeps its Undo: an Undo of what came after can clear it (fix round 8)', ! empty( $u['keep_undo'] ), json_encode( $u ) );
 $a = Front_Desk::perform( 'existing', su_ctx( $s, 511 ), array( 'species' => 'Yellow Test Tang', 'qty' => 2, 'unknown' => 1 ) );
 check( '…the first way out works: Add fish already here on Tank 511 puts 2 there', empty( $a['error'] ) && ! empty( $a['stay_id'] ) && 511 === (int) $s->stay( (int) $a['stay_id'] )['tank_number'] && 2 === (int) $s->stay( (int) $a['stay_id'] )['qty_live'], json_encode( $a ) );
 

@@ -1007,8 +1007,9 @@ Left out, as before: a row already undone, and on the phone a row of
 another person or past the 15 minutes. After such a refusal the phone
 keeps its Undo button while the Undo is inside its time (the reply says
 `keepUndo`): once the other entry is undone, the second press goes
-through. A temporary tank taken down, too late, or another person's
-entry: the button goes. Until now History's "Undo the bag
+through. A temporary tank taken down, a count's tank that is gone or
+cannot take fish now, too late, or another person's entry: the button
+goes. Until now History's "Undo the bag
 instead" took back a split bag while a dead, lost or sold fish of it stood
 (the group was left below 0 inside), or after a later hand split (only the
 bag's split was undone, and the message still said the bag was); the
