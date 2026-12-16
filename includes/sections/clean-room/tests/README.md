@@ -725,7 +725,8 @@ system temp directory (`FH_TEST_TMP` overrides).
   the tank named, when the split-off group was counted, lost a fish, was
   moved or split again since — and the tank screen's own Undo refuses the
   same way; right after the Move it still takes the split back. A split
-  left half done by an older one-row Undo has the rest taken back. A split
+  left half done by an older one-row Undo has the rest taken back — and is
+  refused, writing nothing, when Tank 513 was counted since. A split
   a phone bag made: History says to undo the bag, and the bag's RECEIVED
   row takes back the whole bag with its split. A split bag, then a count
   of the split-off part: the bag's Undo is refused on the phone and in

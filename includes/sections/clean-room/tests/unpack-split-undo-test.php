@@ -243,6 +243,15 @@ check( 'set-up: one fish in two tanks (3 in 512, 1 in 513)', array( 512 => 3, 51
 $r = su_history( $s, $rows[1] );
 check( 'History\'s Undo of the split-off arrival: the rest is taken back, 3 in 512', empty( $r['error'] ) && array( 512 => 3 ) === su_tanks( $s, $line ), json_encode( array( $r, su_tanks( $s, $line ) ) ) );
 
+list( $s, $o, $g, $m ) = su_split_case();
+$rows                  = su_split_rows( $s, $g );
+$line                  = (int) su_line( $s, $o, 1 )['id'];
+$s->undo_event( $s->stay( $g ), $s->event( $rows[0] ), array( 'actor_id' => 8, 'source' => 'manual' ), $today, $settings ); // What History wrote before.
+su_count( $s, 513, $rows[3], 2 );
+$n = su_rows( $s );
+$r = su_history( $s, $rows[1] );
+check( 'the same half-done split, then Tank 513 counted: the rest is refused, names the count and Tank 513, nothing written (REVIEW-5 SMALL 4)', false !== strpos( (string) $r['error'], 'counted' ) && false !== strpos( (string) $r['error'], 'Tank 513' ) && $n === su_rows( $s ), json_encode( $r ) );
+
 echo "5. A split a phone bag made: History says to undo the bag; the bag's row takes back all of it\n";
 list( $s, $o ) = su_store( array( array( 'Yellow Test Tang', 4, null ), array( 'Test Goby', 2, null ) ), $today );
 $b             = su_bag( $s, $o, 1, array( 521 => 2, 513 => 1 ) );

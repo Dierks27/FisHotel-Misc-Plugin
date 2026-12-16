@@ -2843,7 +2843,9 @@ class Front_Desk {
 	 * (store-bound; nothing written): the split-off group changed since the
 	 * split (Unpack::split_off_change()). Within a bag's Undo (a bag arrival
 	 * on the first group in the same ids), a count of the split-off part
-	 * gets the bag's own words, naming the tank that was counted.
+	 * gets the bag's own words, naming the tank that was counted. A split
+	 * an older one-row Undo left half done (its first row already undone)
+	 * is checked the same way for the rest.
 	 *
 	 * @param array $ctx store, settings, today, base.
 	 * @param int[] $ids The ids.
@@ -2852,24 +2854,49 @@ class Front_Desk {
 	 */
 	private static function split_undo_refusal( array $ctx, array $ids, $own ) {
 		$store = $ctx['store'];
+		$seen  = array();
 		foreach ( $ids as $id ) {
 			$event = $store->event( (int) $id );
 			if ( ! $event || ( $own && (int) $event['actor_id'] !== (int) $ctx['base']['actor_id'] ) ) {
 				continue;
 			}
+			// The split this row belongs to: the first group's move names the split-off group; a row of
+			// the split-off group (its arrival or its move) names the group it was split off. So a split
+			// an older one-row Undo left half done (its first row undone) is checked too.
 			$sister_id = Unpack::split_sister( $event );
-			if ( $sister_id <= 0 ) {
+			if ( $sister_id > 0 ) {
+				$first_id = (int) $event['stay_id'];
+				$sister   = $store->stay( $sister_id, $ctx['today'], $ctx['settings'] );
+			} else {
+				if ( ! in_array( (string) $event['type'], array( 'arrival', 'move' ), true ) ) {
+					continue;
+				}
+				$sister   = $store->stay( (int) $event['stay_id'], $ctx['today'], $ctx['settings'] );
+				$first_id = $sister ? Replay::split_from( (array) ( $sister['events'] ?? array() ) ) : 0;
+			}
+			if ( ! $sister || $first_id <= 0 || isset( $seen[ (int) $sister['id'] ] ) ) {
 				continue;
 			}
-			$first = $store->stay( (int) $event['stay_id'], $ctx['today'], $ctx['settings'] );
-			if ( ! $first || Replay::is_undone( (array) ( $first['events'] ?? array() ), (int) $id ) ) {
+			$events = (array) ( $sister['events'] ?? array() );
+			$rows   = Unpack::split_off_rows( $events, $first_id );
+			if ( ! $rows || ( $sister_id <= 0 && ! in_array( (int) $id, array( (int) $rows['arrival']['id'], (int) $rows['move']['id'] ), true ) ) ) {
 				continue;
 			}
-			$sister = $store->stay( $sister_id, $ctx['today'], $ctx['settings'] );
-			$events = $sister ? (array) ( $sister['events'] ?? array() ) : array();
-			$rows   = Unpack::split_off_rows( $events, (int) $first['id'] );
-			if ( ! $rows ) {
-				continue;
+			$seen[ (int) $sister['id'] ] = true;
+			$first                       = $store->stay( $first_id, $ctx['today'], $ctx['settings'] );
+			$standing                    = false;
+			foreach ( $ids as $other ) {
+				$row = $store->event( (int) $other );
+				if ( ! $row ) {
+					continue;
+				}
+				$mine = (int) $row['stay_id'] === (int) $sister['id'] ? $events : (array) ( $first['events'] ?? array() );
+				if ( ( ( (int) $row['stay_id'] === (int) $sister['id'] && in_array( (int) $other, array( (int) $rows['arrival']['id'], (int) $rows['move']['id'] ), true ) ) || ( (int) $row['stay_id'] === $first_id && (int) $sister['id'] === Unpack::split_sister( $row ) ) ) && ! Replay::is_undone( $mine, (int) $other ) ) {
+					$standing = true;
+				}
+			}
+			if ( ! $standing ) {
+				continue; // Every row of it in this Undo was undone already.
 			}
 			$change = Unpack::split_off_change( $events, (int) $rows['move']['id'], $ids );
 			if ( ! $change ) {
@@ -2878,14 +2905,14 @@ class Front_Desk {
 			$bag = false;
 			foreach ( $ids as $other ) {
 				$row = $store->event( (int) $other );
-				if ( $row && 'arrival' === (string) $row['type'] && (int) $row['stay_id'] === (int) $first['id'] && Unpack::is_bag_note( (string) ( $row['note'] ?? '' ) ) ) {
+				if ( $row && 'arrival' === (string) $row['type'] && (int) $row['stay_id'] === $first_id && Unpack::is_bag_note( (string) ( $row['note'] ?? '' ) ) ) {
 					$bag = true;
 				}
 			}
 			if ( $bag && 'count' === (string) $change['type'] ) {
 				return Unpack::undo_counted_split_text( (int) ( $sister['tank_number'] ?? 0 ) );
 			}
-			$to = $store->tank( (int) ( $event['to_tank_id'] ?? 0 ) );
+			$to = $store->tank( (int) ( $rows['move']['to_tank_id'] ?? 0 ) );
 			return Unpack::split_changed_text( $change, (int) ( $to['number'] ?? ( $sister['tank_number'] ?? 0 ) ) );
 		}
 		return '';
