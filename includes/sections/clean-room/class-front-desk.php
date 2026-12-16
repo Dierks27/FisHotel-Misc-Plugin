@@ -2638,7 +2638,10 @@ class Front_Desk {
 	 * the rows before it gave theirs back (a split, a dead-on-arrival
 	 * row), or a count. Before, its own splits in the same Undo hid the
 	 * "fewer fish" check, and the write loop could leave an arrival
-	 * standing after its splits were written. A loss or a sale is not
+	 * standing after its splits were written. Nor while a loss, a dead
+	 * row, a sale or a shipment after it stands outside this Undo, even
+	 * when another bag's fish fill the gap (Unpack::arrival_undo_taken(),
+	 * fix round 7). A loss or a sale is not
 	 * taken back from under a later count, nor a move while the group was
 	 * moved on since.
 	 *
@@ -2711,6 +2714,12 @@ class Front_Desk {
 				// also when the bag's own splits are in this Undo (until 0.46.37 they let it through).
 				if ( Unpack::arrival_undo_counted( $after, (int) $id ) ) {
 					$out['error'] = Unpack::undo_counted_text();
+					return $out;
+				}
+				// A loss, dead row, sale or shipment after it that is not in this Undo: refused, also when
+				// another bag's fish fill the gap — nobody can tell whose fish died (fix round 7).
+				if ( Unpack::arrival_undo_taken( $events, (int) $id, $undoing ) ) {
+					$out['error'] = Unpack::undo_taken_text();
 					return $out;
 				}
 				$back[ $sid ] = (int) ( $back[ $sid ] ?? 0 ) - (int) $event['qty'];

@@ -770,8 +770,18 @@ system temp directory (`FH_TEST_TMP` overrides).
   lost, sold or shipped fish or a later hand split; a loss under a later
   count; a move after the group moved on). The three shapes of the review
   with their way out: undo the DOA row, the loss or the hand split first,
-  then the whole bag goes. It prints one line per cell (R refused, D done)
-  to compare with an older copy.
+  then the whole bag goes. Fix round 7, two later things together: for
+  the phone's Undo of a bag and of a split bag, and History's Undo of a
+  check-in's, a bag's and a split bag's RECEIVED row, a loss, the bag's
+  own dead row, a sale or a shipment with a later bag of the line, in both
+  orders. Each is refused with "A fish of this group died, was lost, sold
+  or shipped after these fish came in…" and nothing written (the phone's
+  own Undo, which sends its dead row along, goes through whole). Then the
+  way out: undo that row, then the arrival; the later bag's one fish is
+  left, in its tank, and nothing else. A later bag alone and a loss
+  before the arrival never block it. FUZZ-6's seed 54068 shape (5 in the
+  group, then a bag of 4 with 3 dead) with and without a split. It prints
+  one line per cell (R refused, D done) to compare with an older copy.
 - **unpack-bag-note-test.php** (0.46.37) — `Unpack::parse_bag_note()`
   reads a note with plain string functions; the old body with its three
   patterns is kept in the test as the reference, and both give the same

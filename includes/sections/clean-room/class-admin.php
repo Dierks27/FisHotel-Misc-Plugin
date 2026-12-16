@@ -2518,6 +2518,9 @@ class Admin {
 		if ( 'arrival' === (string) ( $event['type'] ?? '' ) && Unpack::arrival_undo_counted( (array) ( $stay['events'] ?? array() ), (int) ( $event['id'] ?? 0 ) ) ) {
 			return Unpack::undo_counted_text();
 		}
+		if ( 'arrival' === (string) ( $event['type'] ?? '' ) && Unpack::arrival_undo_taken( (array) ( $stay['events'] ?? array() ), (int) ( $event['id'] ?? 0 ) ) ) {
+			return Unpack::undo_taken_text(); // A loss, dead row, sale or shipment after it still stands (fix round 7).
+		}
 		if ( in_array( (string) ( $event['type'] ?? '' ), array( 'loss', 'sold' ), true ) && 0 !== strpos( (string) ( $event['note'] ?? '' ), Replay::NOTE_UNDO ) && Unpack::counted_since( (array) ( $stay['events'] ?? array() ), (int) ( $event['id'] ?? 0 ) ) ) {
 			return Unpack::loss_counted_text();
 		}

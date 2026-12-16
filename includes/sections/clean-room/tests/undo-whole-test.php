@@ -1,6 +1,6 @@
 <?php
 /**
- * An Undo of several rows is whole or not at all (0.46.37, fix round 6).
+ * An Undo of several rows is whole or not at all (0.46.37, fix rounds 6 and 7).
  *
  * The refusal table: every kind of Undo crossed with every later thing
  * that can stand between the act and its Undo. For each cell the Undo is
@@ -422,7 +422,118 @@ uw_later( 'loss', $s, $o, $g, 0 );
 $r = uw_history( $s, $fish[0] );
 check( 'a loss instead: still "died, were sold or were moved"', Unpack::undo_short_text() === (string) $r['error'], json_encode( $r ) );
 
-echo "\nAnswers:\n";
+echo "\nA loss, dead row, sale or shipment after an arrival, and a later bag of the line (fix round 7)\n";
+// The rule: the Undo of an arrival is refused, nothing written, while a row that took fish out of its
+// group stands after it and is not in this Undo. Another bag's fish never fill the gap. The way out:
+// undo that row first, then the arrival — the later bag's fish stay, in their tank.
+/** The row that took fish out, for a taker: loss (jumped), doa (the bag's own), sale, shipment. */
+function uw_taker_row( $s, $g, $taker ) {
+	switch ( $taker ) {
+		case 'loss':
+			return uw_last( $s, $g, 'loss', 'jumped' );
+		case 'doa':
+			return uw_last( $s, $g, 'loss', Orders::DOA_NOTE );
+		case 'sale':
+			$id = 0;
+			foreach ( $s->events( (int) $g ) as $event ) {
+				if ( 'sold' === $event['type'] && 0 !== strpos( (string) $event['note'], Replay::NOTE_UNDO ) && 0 !== strpos( (string) $event['note'], 'order:' ) ) {
+					$id = (int) $event['id'];
+				}
+			}
+			return $id;
+		case 'shipment':
+			return uw_last( $s, $g, 'sold', 'order:' );
+	}
+	return 0;
+}
+$pair_answers = array();
+foreach ( array( 'P1', 'P2', 'H1', 'H2', 'H3' ) as $kind ) {
+	foreach ( array( 'loss bag', 'bag loss', 'doa bag', 'sale bag', 'bag sale', 'shipment bag', 'bag shipment' ) as $pair ) {
+		list( $first, $second ) = explode( ' ', $pair );
+		$taker                  = 'bag' === $first ? $second : $first;
+		$set                    = uw_setup( $kind, 'doa' === $taker );
+		list( $s, $o, $line, $g, $fish, $sister, $undo ) = $set;
+		$tank = (int) $s->stay( $g, $today, $settings )['tank_number'];
+		$ok   = true;
+		foreach ( array( $first, $second ) as $what ) {
+			$ok = $ok && ( 'doa' === $what || uw_later( $what, $s, $o, $g, $sister ) );
+		}
+		$cell = $kind . ' ' . $pair;
+		if ( ! $ok ) {
+			$pair_answers[ $cell ] = '-';
+			check( $cell . ': the steps went in', false );
+			continue;
+		}
+		$n      = $s->events;
+		$before = uw_groups( $s, $line );
+		$r      = $undo();
+		$error  = (string) ( $r['error'] ?? '' );
+		if ( 'doa' === $taker && in_array( $kind, array( 'P1', 'P2' ), true ) ) {
+			// The phone's own Undo sends the bag's dead row with it: whole, the later bag's fish stay.
+			$pair_answers[ $cell ] = '' === $error ? 'D ' . (string) ( $r['message'] ?? '' ) : 'R ' . $error;
+			$groups                = uw_groups( $s, $line );
+			check( $cell . ': the phone\'s own Undo with its dead row goes through whole; the later bag\'s 1 fish stays in Tank ' . $tank, '' === $error && array( 1, $tank, false ) === $groups[ $g ] && 1 === array_sum( array_column( $groups, 0 ) ) && ! in_array( true, array_column( $groups, 2 ), true ), json_encode( array( $r, $before, $groups ) ) );
+			continue;
+		}
+		$pair_answers[ $cell ] = '' === $error ? 'D ' . (string) ( $r['message'] ?? '' ) : 'R ' . $error;
+		check( $cell . ': refused with the "took fish out" words, nothing written', Unpack::undo_taken_text() === $error && $n === $s->events, json_encode( array( $r, $before, uw_groups( $s, $line ) ) ) );
+		// The way out the words name: History's Undo of that row, then the arrival's Undo again.
+		$w1 = uw_history( $s, uw_taker_row( $s, $g, $taker ) );
+		$w2 = $undo();
+		$groups = uw_groups( $s, $line );
+		$all    = true;
+		foreach ( $fish as $id ) {
+			$event = $s->event( (int) $id );
+			$all   = $all && Replay::is_undone( $s->events( (int) $event['stay_id'] ), (int) $id );
+		}
+		check( $cell . ': the way out (undo the ' . $taker . ' row, then the arrival) works: every row of the arrival undone, the later bag\'s 1 fish in Tank ' . $tank . ', no other fish, nobody below 0', empty( $w1['error'] ) && empty( $w2['error'] ) && $all && array( 1, $tank, false ) === $groups[ $g ] && 1 === array_sum( array_column( $groups, 0 ) ) && ! in_array( true, array_column( $groups, 2 ), true ), json_encode( array( $w1, $w2, $groups ) ) );
+	}
+}
+
+echo "\nA later bag alone, and a loss BEFORE the arrival, never block it\n";
+foreach ( array( 'P1', 'P2', 'H1', 'H2', 'H3' ) as $kind ) {
+	list( $s, $o, $line, $g, $fish, $sister, $undo ) = uw_setup( $kind, false );
+	$tank = (int) $s->stay( $g, $today, $settings )['tank_number'];
+	uw_later( 'bag', $s, $o, $g, $sister );
+	$r      = $undo();
+	$groups = uw_groups( $s, $line );
+	check( $kind . ' bag: a later bag alone — the Undo goes through, the later bag\'s 1 fish stays in Tank ' . $tank, empty( $r['error'] ) && array( 1, $tank, false ) === $groups[ $g ] && 1 === array_sum( array_column( $groups, 0 ) ), json_encode( array( $r, $groups ) ) );
+}
+foreach ( array( 'phone' => true, 'History' => false ) as $who => $phone ) {
+	list( $s, $o ) = uw_store();
+	uw_bag( $s, $o, array( 512 => 2 ) );
+	$line = (int) uw_line( $s, $o )['id'];
+	$g    = (int) uw_line( $s, $o )['stay_id'];
+	uw_later( 'loss', $s, $o, $g, 0 );
+	$b2 = uw_bag( $s, $o, array( 512 => 2 ) );
+	$a2 = uw_last( $s, $g, 'arrival' );
+	$r  = $phone ? uw_act( $s, 'undo', 0, array( 'event_ids' => (array) $b2['event_ids'] ) ) : uw_history( $s, $a2 );
+	check( 'a bag, a loss, a second bag: ' . $who . '\'s Undo of the second bag goes through (the loss sorts before it): 1 fish left in Tank 512', empty( $r['error'] ) && array( $g => array( 1, 512, false ) ) === uw_groups( $s, $line ), json_encode( array( $r, uw_groups( $s, $line ) ) ) );
+}
+
+echo "\nThe shapes of REVIEW-6 MUST 1 and FUZZ-6 MUST 1 / 2\n";
+// FUZZ-6 seed 54068: 5 in the group, then a bag of 4 with 3 dead and 1 split into 513; History's Undo of that bag.
+foreach ( array( 'with a split' => array( 512 => 0, 513 => 1 ), 'no split' => array( 512 => 1 ) ) as $what => $parts ) {
+	list( $s, $o ) = uw_store();
+	uw_bag( $s, $o, array( 512 => 5 ) );
+	$line = (int) uw_line( $s, $o )['id'];
+	$g    = (int) uw_line( $s, $o )['stay_id'];
+	uw_bag( $s, $o, array_filter( $parts ), 3 );
+	$a2     = uw_last( $s, $g, 'arrival' );
+	$n      = $s->events;
+	$before = uw_groups( $s, $line );
+	$r      = uw_history( $s, $a2 );
+	check( '5 in Tank 512, then a bag of 4 with 3 dead (' . $what . '): History\'s Undo of that bag is refused, nothing written, every group as it was', Unpack::undo_taken_text() === (string) ( $r['error'] ?? '' ) && $n === $s->events && $before === uw_groups( $s, $line ), json_encode( array( $r, uw_groups( $s, $line ) ) ) );
+	$w1     = uw_history( $s, uw_last( $s, $g, 'loss', Orders::DOA_NOTE ) );
+	$w2     = uw_history( $s, $a2 );
+	$groups = uw_groups( $s, $line );
+	check( '…the way out: the DOA row, then the bag: 5 in Tank 512, nothing anywhere else', empty( $w1['error'] ) && empty( $w2['error'] ) && array( 5, 512, false ) === $groups[ $g ] && 5 === array_sum( array_column( $groups, 0 ) ), json_encode( array( $w1, $w2, $groups ) ) );
+}
+
+echo "\nAnswers (pairs):\n";
+foreach ( $pair_answers as $cell => $answer ) {
+	echo '  ' . str_pad( $cell, 18 ) . ' ' . $answer . "\n";
+}
 foreach ( $answers as $cell => $answer ) {
 	echo '  ' . str_pad( $cell, 14 ) . ' ' . $answer . "\n";
 }

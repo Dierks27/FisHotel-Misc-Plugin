@@ -432,6 +432,58 @@ class Unpack {
 	}
 
 	/**
+	 * The row that took fish out of an arrival's group after it and still
+	 * stands (pure, 0.46.37, fix round 7), or null: a loss of any reason
+	 * (dead on arrival included, the bag's own too), a sale, a shipment or
+	 * a pull — after the arrival in the order the group's fish are worked
+	 * out (event_at, then id), not an undo, not undone, and not among the
+	 * rows this Undo takes back. While it stands the arrival is not taken
+	 * back: nobody can tell whose fish died or went, so another bag's fish
+	 * must never fill the gap (arrival_undo_short() counts every live fish
+	 * of the group). A row that sorts before the arrival does not count.
+	 *
+	 * @param array[] $events     The group's events.
+	 * @param int     $arrival_id The arrival to undo.
+	 * @param int[]   $ids        The rows this Undo takes back.
+	 * @return array|null The row.
+	 */
+	public static function arrival_undo_taken( array $events, $arrival_id, array $ids = array() ) {
+		$arrival = null;
+		foreach ( $events as $event ) {
+			if ( (int) ( $event['id'] ?? 0 ) === (int) $arrival_id && 'arrival' === (string) ( $event['type'] ?? '' ) ) {
+				$arrival = $event;
+			}
+		}
+		if ( ! $arrival || 0 === strpos( (string) ( $arrival['note'] ?? '' ), Replay::NOTE_UNDO ) ) {
+			return null;
+		}
+		$ids = array_map( 'intval', $ids );
+		foreach ( Replay::sort_events( $events ) as $event ) {
+			$id = (int) ( $event['id'] ?? 0 );
+			if ( ! in_array( (string) ( $event['type'] ?? '' ), array( 'loss', 'sold' ), true ) || ! Replay::sorts_after( $event, $arrival ) || in_array( $id, $ids, true ) ) {
+				continue;
+			}
+			if ( null !== ( $event['qty'] ?? null ) && (int) $event['qty'] <= 0 ) {
+				continue; // An undo row gives fish back; a row of 0 took none.
+			}
+			if ( 0 === strpos( (string) ( $event['note'] ?? '' ), Replay::NOTE_UNDO ) || Replay::is_undone( $events, $id ) ) {
+				continue;
+			}
+			return $event;
+		}
+		return null;
+	}
+
+	/**
+	 * The words of arrival_undo_taken().
+	 *
+	 * @return string
+	 */
+	public static function undo_taken_text() {
+		return __( 'A fish of this group died, was lost, sold or shipped after these fish came in. Undo that entry first, then this one.', 'fishotel-misc-plugin' );
+	}
+
+	/**
 	 * Whether the Undo of an arrival is refused because its group was
 	 * counted after it (pure, 0.46.37): a full recount sets how many fish
 	 * are in the group, so taking the bag back after it would leave fish
