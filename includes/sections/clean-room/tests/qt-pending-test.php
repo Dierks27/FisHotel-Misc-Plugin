@@ -253,4 +253,54 @@ check( 'Save posts the control\'s state whenever it is on the page', 1 === preg_
 check( '…after the reply, the tick\'s and the day\'s saved state follow the answer', false !== strpos( $js, 'qtLateAfterSave(d.qt_late, qtPost, $order.find(\'.fh-cr-qtlate-tick\')[0], $order.find(\'.fh-cr-qtlate-date\')[0]);' ) );
 check( 'the view still gives the control no name (Save adds its fields itself)', false === strpos( (string) file_get_contents( dirname( __DIR__ ) . '/views/order.php' ), 'name="qt_late' ) );
 
+/* ------------------------------------------------------------------ */
+echo "5. Round 2: the words, the warning, two windows, the date box\n";
+
+// F4: "QT starts" in the kept sentence whatever the day — before any fish are checked in nothing has started.
+list( $s5, $o5 ) = qp_store();
+foreach ( array( 'today' => $today, 'the Received day (past)' => $received ) as $what => $day ) {
+	$r = qp_save( $s5, $o5, array( 'qt_late_save' => '1', 'qt_late_tick' => '1', 'qt_late_day' => $day ) );
+	check( 'kept for ' . $what . ': "QT starts ' . Qt_Start::day_words( $day ) . '", never "started"', 'kept' === $r['qt_late'] && false !== strpos( $r['message'], 'Start QT late kept for Check in received fish: QT starts ' . Qt_Start::day_words( $day ) . '.' ) && false === strpos( $r['message'], 'QT started' ), json_encode( $r['message'] ) );
+}
+// F4: the not-kept part is given on its own, for the page's warning style; "Fish order saved." stays as it is.
+$r = qp_save( $s5, $o5, array( 'qt_late_save' => '1', 'qt_late_tick' => '1', 'qt_late_day' => Replay::add_days( $received, -1 ) ) );
+check( 'not kept: the sentence on its own (qt_late_note), the saved words apart', 'not_kept' === $r['qt_late'] && 'Start QT late was not kept: ' . Qt_Start::refusal( 'before', $received ) === ( $r['qt_late_note'] ?? null ) && 'Fish order saved.' === $r['saved'], json_encode( $r ) );
+$r = qp_save( $s5, $o5, array( 'qt_late_save' => '1', 'qt_late_tick' => '1', 'qt_late_day' => $late ) );
+check( '…kept: no note', '' === ( $r['qt_late_note'] ?? null ), json_encode( $r ) );
+
+// F6: two windows of one order.
+list( $s6, $o6 ) = qp_store();
+$other = Replay::add_days( $today, 2 );
+qp_save( $s6, $o6, array( 'qt_late_save' => '1', 'qt_late_tick' => '1', 'qt_late_day' => $other ) ); // Window B keeps a day.
+Admin_Workbook::take_flash();
+$r = qp_save( $s6, $o6, array( 'qt_late_save' => '1', 'qt_late_tick' => '0', 'qt_late_day' => '', 'qt_late_drawn' => '' ) ); // Window A, drawn before it: unticked.
+check( 'a window drawn before the other kept a day, Saved unticked: nothing forgotten', $other === Qt_Start::pending_day( $o6 ) && 'changed' === $r['qt_late'], json_encode( $r ) );
+check( '…it says so and the page reloads', false !== strpos( $r['message'], 'Start QT late was changed in another window (QT starts ' . Qt_Start::day_words( $other ) . '): this page was reloaded.' ) && true === $r['reload'] && 'Start QT late was changed in another window (QT starts ' . Qt_Start::day_words( $other ) . '): this page was reloaded.' === ( $r['qt_late_note'] ?? null ), json_encode( $r ) );
+check( '…and the sentence waits for the reloaded page (a warning)', 'Start QT late was changed in another window (QT starts ' . Qt_Start::day_words( $other ) . '): this page was reloaded.' === Admin_Workbook::take_flash() && false === Admin_Workbook::flash_ok() );
+$r = qp_save( $s6, $o6, array( 'qt_late_save' => '1', 'qt_late_tick' => '0', 'qt_late_day' => '', 'qt_late_drawn' => $late ) );
+check( 'drawn with ANOTHER day than the one kept now: nothing forgotten either', $other === Qt_Start::pending_day( $o6 ) && 'changed' === $r['qt_late'], json_encode( $r ) );
+$r = qp_save( $s6, $o6, array( 'qt_late_save' => '1', 'qt_late_tick' => '0', 'qt_late_day' => '', 'qt_late_drawn' => $other ) );
+check( 'drawn with the day kept now, unticked: forgotten', '' === Qt_Start::pending_day( $o6 ) && 'forgotten' === $r['qt_late'] && empty( $r['reload'] ), json_encode( $r ) );
+$r = qp_save( $s6, $o6, array( 'qt_late_save' => '1', 'qt_late_tick' => '0', 'qt_late_day' => '', 'qt_late_drawn' => $other ) );
+check( 'drawn with a day the other window has forgotten since, unticked: nothing kept, nothing to say', '' === Qt_Start::pending_day( $o6 ) && 'forgotten' === $r['qt_late'] && 'Fish order saved.' === $r['message'], json_encode( $r ) );
+qp_save( $s6, $o6, array( 'qt_late_save' => '1', 'qt_late_tick' => '1', 'qt_late_day' => $other ) );
+$r = qp_save( $s6, $o6, array( 'qt_late_save' => '1', 'qt_late_tick' => '1', 'qt_late_day' => $late, 'qt_late_drawn' => '' ) );
+check( 'a ticked Save always sets its own day', 'kept' === $r['qt_late'] && $late === Qt_Start::pending_day( $o6 ), json_encode( $r ) );
+$r = qp_save( $s6, $o6, array( 'qt_late_save' => '1', 'qt_late_tick' => '0', 'qt_late_day' => '' ) );
+check( 'an unticked Save without the drawn day (a page from before): forgotten, as before', 'forgotten' === $r['qt_late'] && '' === Qt_Start::pending_day( $o6 ), json_encode( $r ) );
+
+// The page carries the day it was drawn with; F3: the day box is not part of the order form's own check.
+qp_save( $s6, $o6, array( 'qt_late_save' => '1', 'qt_late_tick' => '1', 'qt_late_day' => $late ) );
+$html = qp_page( $s6, $o6 );
+$dom  = new DOMDocument();
+libxml_use_internal_errors( true );
+$dom->loadHTML( '<?xml encoding="utf-8"?>' . $html );
+libxml_clear_errors();
+$x    = new DOMXPath( $dom );
+$tick = $x->query( '//input[contains(concat(" ", normalize-space(@class), " "), " fh-cr-qtlate-tick ")]' )->item( 0 );
+check( 'the tick carries the day kept when the page was drawn (data-pending)', $tick && $late === $tick->getAttribute( 'data-pending' ) );
+$date = $x->query( '//input[contains(concat(" ", normalize-space(@class), " "), " fh-cr-qtlate-date ")]' )->item( 0 );
+$own  = $date ? (string) $date->getAttribute( 'form' ) : '';
+check( 'the date box names a form that is not on the page: the order\'s Save never checks it (no browser bubble)', '' !== $own && 0 === $x->query( '//*[@id="' . $own . '"]' )->length && $date && null !== $x->query( 'ancestor::form', $date )->item( 0 ), $date ? $dom->saveHTML( $date ) : 'no date box' );
+
 fh_finish();

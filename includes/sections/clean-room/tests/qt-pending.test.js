@@ -100,5 +100,54 @@ var src = require( 'fs' ).readFileSync( path.join( __dirname, '..', 'js', 'clean
 check( 'the QT start card\'s own fields keep their rule (any day typed and not used asks)', /\$\('#fh-cr-qt-date, #fh-cr-qt-arrived'\)\.each\(function \(\) \{\s*typed = typed \|\| String\(this\.value \|\| ''\) !== String\(this\.defaultValue \|\| ''\);/.test( src ) );
 check( 'qtTyped() reads the tick through qtLateTyped()', /var typed = qtLateTyped\(\$order\.find\('\.fh-cr-qtlate-tick'\)\[0\], \$order\.find\('\.fh-cr-qtlate-date'\)\[0\]\);/.test( src ) );
 
+console.log( '4. Round 2: two windows, the warning, the date box' );
+var drawn = control( true, '2026-12-17' );
+drawn.tick.checked = false;
+var dpost = helpers.qtLatePost( drawn.tick, drawn.date, '2026-12-17' );
+check( 'Save also posts the day the page was drawn with', same( dpost.fields, [ { name: 'qt_late_save', value: '1' }, { name: 'qt_late_tick', value: '0' }, { name: 'qt_late_day', value: '' }, { name: 'qt_late_drawn', value: '2026-12-17' } ] ), dpost );
+check( '…drawn with none: posted as ""', same( helpers.qtLatePost( { checked: false }, { value: '' }, '' ).fields[ 3 ], { name: 'qt_late_drawn', value: '' } ) );
+var kept2 = control( false, '' );
+kept2.tick.checked = true;
+kept2.date.value   = '2026-12-18';
+var kpost = helpers.qtLatePost( kept2.tick, kept2.date, '' );
+check( 'after a Save that kept a day, the page goes on drawn with it', '2026-12-18' === helpers.qtLateAfterSave( 'kept', kpost, kept2.tick, kept2.date ) );
+check( '…after one that forgot it, with none', '' === helpers.qtLateAfterSave( 'forgotten', helpers.qtLatePost( { checked: false, defaultChecked: true }, { value: '', defaultValue: '' }, '2026-12-18' ), { checked: false, defaultChecked: true }, { value: '', defaultValue: '' } ) );
+check( '…after one that did not keep it (the older one is forgotten too), with none', '' === helpers.qtLateAfterSave( 'not_kept', helpers.qtLatePost( { checked: true, defaultChecked: true }, { value: '2026-01-01', defaultValue: '2026-12-18' }, '2026-12-18' ), { checked: true, defaultChecked: true }, { value: '2026-01-01', defaultValue: '2026-12-18' } ) );
+var other = control( false, '' );
+var opost = helpers.qtLatePost( other.tick, other.date, '' );
+check( 'changed in another window: the drawn day stays, leaving does not ask (the page reloads)', '' === helpers.qtLateAfterSave( 'changed', opost, other.tick, other.date ) && false === asks( other ) );
+var was2 = control( true, '2026-12-17' );
+was2.tick.checked = false;
+helpers.qtLateAfterSave( 'changed', helpers.qtLatePost( was2.tick, was2.date, '2026-12-17' ), was2.tick, was2.date );
+check( '…also when it was drawn ticked and unticked here', false === asks( was2 ) );
+
+var note = 'Start QT late was not kept: QT cannot start before the fish were received (12-14-26).';
+var split = 'function' === typeof helpers.qtLateSaid ? helpers.qtLateSaid( { status: 'Fish order saved. ' + note, lasting: '' }, note ) : null;
+check( 'not kept: "Fish order saved." as it is, the not-kept sentence apart (the warning style)', !! split && 'Fish order saved.' === split.status && note === split.warning && '' === split.lasting, split );
+var lasting = 'function' === typeof helpers.qtLateSaid ? helpers.qtLateSaid( { status: 'Fish order saved.', lasting: 'Fish order saved. 2 groups took the supplier Reef Supply Co. ' + note }, note ) : null;
+check( '…out of a lasting notice too', !! lasting && 'Fish order saved. 2 groups took the supplier Reef Supply Co.' === lasting.lasting && note === lasting.warning, lasting );
+var plain = 'function' === typeof helpers.qtLateSaid ? helpers.qtLateSaid( { status: 'Fish order saved.', lasting: '' }, '' ) : null;
+check( '…no note: nothing apart', !! plain && 'Fish order saved.' === plain.status && '' === plain.warning, plain );
+check( 'the page shows the warning beside the status, in the error style, read out', /\$\('<span class="fh-cr-status is-error fh-cr-qtlate-said" role="alert"><\/span>'\)/.test( src ) && -1 !== src.indexOf( "qtLateSaid(saveReply(d, i18n.saved || 'Saved.'), String(d.qt_late_note || ''))" ) );
+// The page's tick holds the day kept when it was drawn (data-pending): Save posts it, the answer moves it.
+var page = { checked: false, defaultChecked: true, dataset: { pending: '2026-12-17' } };
+var pagePost = helpers.qtLatePost( page, { value: '', defaultValue: '2026-12-17' } );
+check( 'the tick\'s own data-pending is posted as the day the page was drawn with', same( pagePost.fields[ 3 ], { name: 'qt_late_drawn', value: '2026-12-17' } ), pagePost );
+helpers.qtLateAfterSave( 'forgotten', pagePost, page, { value: '', defaultValue: '2026-12-17' } );
+check( '…and follows the answer (forgotten: none now)', '' === page.dataset.pending, page );
+var page2 = { checked: true, defaultChecked: false, dataset: { pending: '' } };
+helpers.qtLateAfterSave( 'kept', helpers.qtLatePost( page2, { value: '2026-12-19', defaultValue: '' } ), page2, { value: '2026-12-19', defaultValue: '' } );
+check( '…(kept: that day)', '2026-12-19' === page2.dataset.pending, page2 );
+
+var view = require( 'fs' ).readFileSync( path.join( __dirname, '..', 'views', 'order.php' ), 'utf8' );
+// Plain text search (no pattern over the view, which holds text that is not plain ASCII).
+var at   = view.indexOf( '<input type="date" class="fh-cr-input fh-cr-qtlate-date"' );
+var box  = -1 === at ? '' : view.slice( at, view.indexOf( 'value=', at ) );
+var from = box.indexOf( ' form="' );
+var name = -1 === from ? '' : box.slice( from + 7, box.indexOf( '"', from + 7 ) );
+check( 'the date box is out of the order form\'s own check (a form attribute naming no form): Save is never stopped by it', '' !== name && -1 === view.indexOf( 'id="' + name + '"' ), box || 'no date box' );
+check( '…its window is still shown (min / max set by the page, the live hint)', -1 !== src.indexOf( "var $date = $qtLate.find('.fh-cr-qtlate-date').attr({ min: win.min, max: win.max });" ) );
+check( 'Check in received fish keeps its own check of the day', -1 !== src.indexOf( "var why = qtCheck(qt.day, received, cfg.today || '');" ) );
+
 console.log( failures ? failures + ' of ' + checks + ' checks FAILED' : 'All ' + checks + ' checks passed' );
 process.exit( failures ? 1 : 0 );

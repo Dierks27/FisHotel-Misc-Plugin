@@ -1393,24 +1393,35 @@
 	 * whether it is ticked and its day — and what was posted, for the
 	 * answer.
 	 *
-	 * @param {Object} tick The checkbox, or nothing.
-	 * @param {Object} date The date input, or nothing.
-	 * @return {{fields: Object[], ticked: boolean, day: string}}
+	 * @param {Object} tick  The checkbox, or nothing.
+	 * @param {Object} date  The date input, or nothing.
+	 * @param {string} drawn The day kept for the order when the page was drawn (or last saved), '' for
+	 *                       none — posted as qt_late_drawn so an unticked Save forgets only that (round 2).
+	 *                       Not given: the tick's own data-pending (dataset.pending), when it has one.
+	 * @return {{fields: Object[], ticked: boolean, day: string, drawn: string}}
 	 */
-	function qtLatePost(tick, date) {
+	function qtLatePost(tick, date, drawn) {
 		if (!tick) {
-			return { fields: [], ticked: false, day: '' };
+			return { fields: [], ticked: false, day: '', drawn: '' };
+		}
+		if (typeof drawn !== 'string' && tick.dataset && typeof tick.dataset.pending === 'string') {
+			drawn = tick.dataset.pending;
 		}
 		var ticked = !!tick.checked;
 		var day = ticked && date ? String(date.value || '') : '';
+		var fields = [
+			{ name: 'qt_late_save', value: '1' },
+			{ name: 'qt_late_tick', value: ticked ? '1' : '0' },
+			{ name: 'qt_late_day', value: day }
+		];
+		if (typeof drawn === 'string') {
+			fields.push({ name: 'qt_late_drawn', value: drawn });
+		}
 		return {
-			fields: [
-				{ name: 'qt_late_save', value: '1' },
-				{ name: 'qt_late_tick', value: ticked ? '1' : '0' },
-				{ name: 'qt_late_day', value: day }
-			],
+			fields: fields,
 			ticked: ticked,
-			day: day
+			day: day,
+			drawn: typeof drawn === 'string' ? drawn : ''
 		};
 	}
 
@@ -1425,25 +1436,78 @@
 	 * @param {Object} posted qtLatePost() of that Save.
 	 * @param {Object} tick   The checkbox.
 	 * @param {Object} date   The date input.
+	 * @return {string} The day kept for the order now, as far as this page knows: what the next Save posts as
+	 *                  the day it was drawn with ('' for none). Changed in another window: the page reloads
+	 *                  on it, and leaving does not ask (round 2).
 	 */
 	function qtLateAfterSave(state, posted, tick, date) {
+		var drawn = qtLateFollow(state, posted, tick, date);
+		if (tick && tick.dataset && typeof tick.dataset.pending === 'string') {
+			tick.dataset.pending = drawn; // What the next Save posts as the day the page knows of.
+		}
+		return drawn;
+	}
+
+	/** The body of qtLateAfterSave(): the defaults follow the answer; the day kept now is returned. */
+	function qtLateFollow(state, posted, tick, date) {
+		var drawn = posted && typeof posted.drawn === 'string' ? posted.drawn : '';
 		if (!tick || !posted || !posted.fields.length) {
-			return;
+			return drawn;
 		}
 		if (state === 'kept' && posted.ticked) {
 			tick.defaultChecked = true;
 			if (date) {
 				date.defaultValue = posted.day;
 			}
-		} else if (state === 'forgotten' && !posted.ticked) {
-			tick.defaultChecked = false;
+			return posted.day;
 		}
+		if (state === 'forgotten' && !posted.ticked) {
+			tick.defaultChecked = false;
+			return '';
+		}
+		if (state === 'not_kept') {
+			return ''; // An older day is forgotten with it.
+		}
+		if (state === 'changed') {
+			tick.defaultChecked = tick.checked; // The page reloads on what the other window kept.
+			if (date) {
+				date.defaultValue = date.value;
+			}
+		}
+		return drawn;
+	}
+
+	/**
+	 * The Save's words with the Start QT late warning taken apart (pure;
+	 * round 2 of 0.46.38): "Fish order saved." stays as it is (green); the
+	 * not-kept or changed-in-another-window sentence is shown on its own, in
+	 * the page's warning / error style.
+	 *
+	 * @param {{status: string, lasting: string}} said saveReply().
+	 * @param {string}                           note The answer's qt_late_note ('' = none).
+	 * @return {{status: string, lasting: string, warning: string}}
+	 */
+	function qtLateSaid(said, note) {
+		var out = { status: String((said && said.status) || ''), lasting: String((said && said.lasting) || ''), warning: '' };
+		note = String(note || '');
+		if (!note) {
+			return out;
+		}
+		['status', 'lasting'].forEach(function (key) {
+			var at = out[key].indexOf(note);
+			if (at !== -1) {
+				out[key] = (out[key].slice(0, at) + out[key].slice(at + note.length)).replace(/\s+$/, '').replace(/^\s+/, '');
+			}
+		});
+		out.warning = note;
+		return out;
 	}
 
 	var api = {
 		qtLateTyped: qtLateTyped,
 		qtLatePost: qtLatePost,
 		qtLateAfterSave: qtLateAfterSave,
+		qtLateSaid: qtLateSaid,
 		takeNonces: takeNonces,
 		beforeLeave: beforeLeave,
 		savedAfterReply: savedAfterReply,
@@ -2644,6 +2708,7 @@
 				var $btn = $order.find('.fh-cr-order-save').prop('disabled', true);
 				$orderStatus.removeClass('is-error is-ok').text('…');
 				$('.fh-cr-flash--save').remove(); // A new Save: the last one's notice goes.
+				$('.fh-cr-qtlate-said').remove(); // …and the last Start QT late warning (round 2 of 0.46.38).
 				$.post(ajaxUrl(), $.param(packLines(data)))
 					.done(function (res) {
 						if (!res || !res.success) {
@@ -2666,6 +2731,7 @@
 						// something was typed while the Save was waiting: that is not saved, and leaving asks.
 						watch.saved = savedAfterReply(posted, atReply, snapNow());
 						// Start QT late as the answer left it: kept (or forgotten, unticked) is no longer typing (0.46.38).
+						// Round 2: the tick also remembers the day kept for the order now (data-pending: what the next Save posts as drawn).
 						qtLateAfterSave(d.qt_late, qtPost, $order.find('.fh-cr-qtlate-tick')[0], $order.find('.fh-cr-qtlate-date')[0]);
 						if (Array.isArray(d.shares)) {
 							boxShares = d.shares; // What this save taught: the chips of the lines still without a percent follow.
@@ -2678,8 +2744,12 @@
 							// Received counts typed and saved: the check-in is offered without a reload.
 							$order.find('.fh-cr-checkin').prop('disabled', !d.can_checkin);
 						}
-						var said = saveReply(d, i18n.saved || 'Saved.');
+						// "Fish order saved." green as ever; a Start QT late warning apart, in the error style (round 2).
+						var said = qtLateSaid(saveReply(d, i18n.saved || 'Saved.'), String(d.qt_late_note || ''));
 						$orderStatus.addClass('is-ok').text(said.status);
+						if (said.warning) {
+							$('<span class="fh-cr-status is-error fh-cr-qtlate-said" role="alert"></span>').text(said.warning).insertAfter($orderStatus);
+						}
 						if (said.lasting) {
 							// Shown like the page's other lasting notices (the flash under the tabs); it stays.
 							$('<div class="fishotel-misc-notice fh-cr-flash fh-cr-flash--save fishotel-misc-notice--success" role="status"></div>')

@@ -2086,10 +2086,14 @@ class Admin_Workbook {
 			$tokens[] = isset( $kept[ (int) $line['id'] ] ) ? $seen[ (int) $line['id'] ] : Identify::seen( $line );
 		}
 
-		$reload = $followed > 0 || $labeled > 0 || count( $kept ) > 0;
+		// Start QT late changed in another window (0.46.38): nothing of it changed here, the page reloads on it.
+		$qt_changed = 'changed' === $qt_late['state'];
+		$reload     = $followed > 0 || $labeled > 0 || count( $kept ) > 0 || $qt_changed;
 		if ( $suppliered > 0 && $reload ) {
 			// The page reloads after this Save: the sentence about the supplier waits for it (the flash).
 			self::flash( $message, true );
+		} elseif ( $qt_changed ) {
+			self::flash( $qt_late['text'] ); // Its sentence waits for the reloaded page, as a warning.
 		} elseif ( $suppliered > 0 && in_array( isset( $raw['then'] ) && is_scalar( $raw['then'] ) ? (string) $raw['then'] : '', array( 'checkin', 'tie', 'identify' ), true ) ) {
 			// This Save goes first for Check in received fish, Tie or Correct the fish, whose own request
 			// reloads the page: the sentence goes with the reloaded page's green message (0.46.37).
@@ -2115,7 +2119,10 @@ class Admin_Workbook {
 			'followed'    => $followed,
 			'kept'        => count( $kept ),
 			'reload'      => $reload,
-			'qt_late'     => $qt_late['state'], // kept | not_kept | forgotten | '' — the page's leave question follows it (0.46.38).
+			'qt_late'     => $qt_late['state'], // kept | not_kept | forgotten | changed | '' — the page's leave question follows it (0.46.38).
+			// The Start QT late sentence that is a warning, not "saved" (not kept / changed in another window): the
+			// page shows it apart from "Fish order saved.", in its warning style (round 2 of 0.46.38).
+			'qt_late_note' => in_array( $qt_late['state'], array( 'not_kept', 'changed' ), true ) ? $qt_late['text'] : '',
 		);
 	}
 

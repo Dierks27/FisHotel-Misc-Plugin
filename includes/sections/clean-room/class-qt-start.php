@@ -175,7 +175,9 @@ class Qt_Start {
 	 * QT_START_MAX_LATE days after it, not too far ahead): kept. Ticked
 	 * with a day it would refuse, or none: not kept, an older one is
 	 * forgotten, and the check-in's own reason is given. Unticked:
-	 * forgotten. Without qt_late_save (a page without the control, or a
+	 * forgotten — but when the page says which day it was drawn with
+	 * (qt_late_drawn) and another day was kept since (another window),
+	 * nothing changes: state changed. Without qt_late_save (a page without the control, or a
 	 * script from before 0.46.38): nothing.
 	 *
 	 * @param int           $order_id The order.
@@ -183,7 +185,7 @@ class Qt_Start {
 	 * @param string        $received The Received day the check-in would use (the one being saved, else today).
 	 * @param string        $today    Site date.
 	 * @param callable|null $exists   order id → whether that order still exists.
-	 * @return array{state: string, day: string, text: string} state kept | not_kept | forgotten | '' (nothing posted);
+	 * @return array{state: string, day: string, text: string} state kept | not_kept | forgotten | changed | '' (nothing posted);
 	 *         text: the sentence the Save adds ('' for none).
 	 */
 	public static function save_pending( $order_id, array $raw, $received, $today, $exists = null ) {
@@ -197,6 +199,17 @@ class Qt_Start {
 		}
 		$ticked = isset( $raw['qt_late_tick'] ) && is_scalar( $raw['qt_late_tick'] ) && '1' === (string) $raw['qt_late_tick'];
 		if ( ! $ticked ) {
+			// Round 2 (0.46.38): the page posts the day it was drawn with (qt_late_drawn, '' = none). An unticked
+			// Save forgets only that: a day kept since in another window stays, and this page is reloaded.
+			$stored = self::pending_day( $order_id );
+			$drawn  = isset( $raw['qt_late_drawn'] ) && is_scalar( $raw['qt_late_drawn'] ) ? trim( (string) $raw['qt_late_drawn'] ) : null;
+			if ( null !== $drawn && '' !== $stored && $stored !== $drawn ) {
+				$out['state'] = 'changed';
+				$out['day']   = $stored;
+				/* translators: %s: "QT starts Wed 12-16-26" */
+				$out['text'] = sprintf( __( 'Start QT late was changed in another window (%s): this page was reloaded.', 'fishotel-misc-plugin' ), self::starts_words( $stored ) );
+				return $out;
+			}
 			self::keep_pending( $order_id, '', $exists );
 			$out['state'] = 'forgotten';
 			return $out;
@@ -217,8 +230,20 @@ class Qt_Start {
 		$out['state'] = 'kept';
 		$out['day']   = $typed;
 		/* translators: %s: "QT starts Mon 12-14-26" */
-		$out['text'] = sprintf( __( 'Start QT late kept for Check in received fish: %s.', 'fishotel-misc-plugin' ), self::phrase( $typed, $today, true ) );
+		$out['text'] = sprintf( __( 'Start QT late kept for Check in received fish: %s.', 'fishotel-misc-plugin' ), self::starts_words( $typed ) );
 		return $out;
+	}
+
+	/**
+	 * "QT starts Wed 12-16-26" whatever the day: a choice kept before any
+	 * fish are checked in has not started anything yet (0.46.38).
+	 *
+	 * @param string $ymd The day.
+	 * @return string
+	 */
+	public static function starts_words( $ymd ) {
+		/* translators: %s: date */
+		return sprintf( __( 'QT starts %s', 'fishotel-misc-plugin' ), self::day_words( $ymd ) );
 	}
 
 	/**
