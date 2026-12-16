@@ -752,7 +752,9 @@ system temp directory (`FH_TEST_TMP` overrides).
   `Replay::count_undo_elsewhere()` itself. Section 11: every History Undo
   that went through (a whole split, a whole bag, one row) is kept for the
   reloaded page (`flash`), a refusal is not; the History tab includes
-  views/tabs.php, which shows it.
+  views/tabs.php, which shows it. Section 12: a count's Undo with a loss
+  stamped 10 minutes ahead (a clock that went back) gives the step back
+  from the fish now (2), its row written after that loss.
 - **undo-whole-test.php** (0.46.37) — an Undo of several rows is whole
   or not at all. The refusal table: the phone's Undo of a bag and of a
   bag split over two tanks; the tank screen's Undo of a move, a split and

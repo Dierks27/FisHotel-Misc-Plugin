@@ -1016,7 +1016,10 @@ class Fake_Store {
 				$comp['to_tank_id'] = $back; // As the real Store.
 			}
 		}
-		return $this->record_event( (int) $stay['id'], array_merge( $base, $comp, array( 'event_at' => $this->event_now() ) ), $today, $settings );
+		// A count's Undo is a step back from the fish now, so it sorts after every event on the group,
+		// also one stamped later than now (a server clock that went back): never before what it counted in.
+		$at = 'count' === (string) $comp['type'] ? Replay::after_events( $events, $this->event_now(), $this->event_now() ) : $this->event_now();
+		return $this->record_event( (int) $stay['id'], array_merge( $base, $comp, array( 'event_at' => $at ) ), $today, $settings );
 	}
 
 	public function split_stay( array $stay, $qty, array $to_tank, array $base, $today, array $settings, $reason = '' ) {

@@ -2872,7 +2872,10 @@ class Store {
 			}
 		}
 
-		return $this->record_event( (int) $stay['id'], array_merge( $base, $comp, array( 'event_at' => gmdate( 'Y-m-d H:i:s' ) ) ), $today, $settings );
+		// A count's Undo is a step back from the fish now, so it sorts after every event on the group,
+		// also one stamped later than now (a server clock that went back): never before what it counted in.
+		$at = 'count' === (string) $comp['type'] ? Replay::after_events( $events, gmdate( 'Y-m-d H:i:s' ), gmdate( 'Y-m-d H:i:s' ) ) : gmdate( 'Y-m-d H:i:s' );
+		return $this->record_event( (int) $stay['id'], array_merge( $base, $comp, array( 'event_at' => $at ) ), $today, $settings );
 	}
 
 	/**
