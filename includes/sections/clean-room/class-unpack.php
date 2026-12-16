@@ -135,22 +135,85 @@ class Unpack {
 	 * @return array{key: string, inches: float|null, cost: float|null}|null
 	 */
 	public static function parse_bag_note( $note ) {
+		// Plain string functions on purpose (0.46.37): no pattern holding a
+		// non-ASCII character, which a PCRE library may read differently.
+		// The same answers as the pattern it replaces: "bag:", a key of 6
+		// to 32 letters and digits, then parts, each Replay::NOTE_PART and
+		// a text (no middle dot in it, never empty), up to the end (a last
+		// line break allowed).
 		$note = (string) $note;
-		if ( 1 !== preg_match( '/^bag:([A-Za-z0-9]{6,32})((?: · [^·]+)*)$/u', $note, $m ) ) {
+		if ( 0 !== strpos( $note, self::BAG_NOTE ) || 1 !== preg_match( '//u', $note ) ) {
+			return null; // Not a bag's, or not UTF-8 text.
+		}
+		$rest = (string) substr( $note, strlen( self::BAG_NOTE ) );
+		$len  = strspn( $rest, 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789' );
+		if ( $len < 6 || $len > 32 ) {
 			return null;
 		}
+		$key   = (string) substr( $rest, 0, $len );
+		$parts = (string) substr( $rest, $len );
+		if ( "\n" === $parts ) {
+			$parts = '';
+		} elseif ( '' !== $parts ) {
+			$dot    = trim( Replay::NOTE_PART );
+			$pieces = explode( $dot, $parts );
+			$last   = count( $pieces ) - 1;
+			if ( $last < 1 || ' ' !== $pieces[0] ) {
+				return null;
+			}
+			for ( $i = 1; $i <= $last; $i++ ) {
+				$text = (string) $pieces[ $i ];
+				if ( $i < $last ) {
+					if ( strlen( $text ) < 3 || ' ' !== $text[0] || ' ' !== substr( $text, -1 ) ) {
+						return null;
+					}
+				} elseif ( strlen( $text ) < 2 || ' ' !== $text[0] ) {
+					return null;
+				}
+			}
+		}
 		$out = array(
-			'key'    => $m[1],
+			'key'    => $key,
 			'inches' => null,
 			'cost'   => null,
 		);
-		if ( 1 === preg_match( '/ · (\d+(?:\.\d+)?) in\b/u', $m[2], $i ) ) {
-			$out['inches'] = (float) $i[1];
-		}
-		if ( 1 === preg_match( '/ · cost (\d+(?:\.\d+)?)/u', $m[2], $c ) ) {
-			$out['cost'] = (float) $c[1];
+		foreach ( explode( Replay::NOTE_PART, $parts ) as $index => $part ) {
+			if ( 0 === $index ) {
+				continue; // Before the first part: nothing.
+			}
+			if ( null === $out['inches'] ) {
+				$number = self::leading_number( $part );
+				$after  = (string) substr( $part, strlen( $number ) );
+				if ( '' !== $number && 0 === strpos( $after, ' in' ) && ( 3 === strlen( $after ) || false === strpos( 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_', $after[3] ) ) ) {
+					$out['inches'] = (float) $number;
+				}
+			}
+			if ( null === $out['cost'] && 0 === strpos( $part, 'cost ' ) ) {
+				$number = self::leading_number( (string) substr( $part, 5 ) );
+				if ( '' !== $number ) {
+					$out['cost'] = (float) $number;
+				}
+			}
 		}
 		return $out;
+	}
+
+	/**
+	 * The number a text starts with (pure): digits, then a point and
+	 * digits when a digit follows the point — '' when it does not start
+	 * with a digit.
+	 *
+	 * @param string $text Text.
+	 * @return string
+	 */
+	private static function leading_number( $text ) {
+		$text  = (string) $text;
+		$whole = strspn( $text, '0123456789' );
+		if ( 0 === $whole ) {
+			return '';
+		}
+		$fraction = '.' === substr( $text, $whole, 1 ) ? strspn( $text, '0123456789', $whole + 1 ) : 0;
+		return (string) substr( $text, 0, $whole + ( $fraction > 0 ? 1 + $fraction : 0 ) );
 	}
 
 	/**
