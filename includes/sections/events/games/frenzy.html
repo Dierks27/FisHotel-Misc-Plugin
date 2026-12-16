@@ -125,6 +125,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;displa
       <div class="score" id="fs">0</div>
       <p class="best" id="best"></p>
       <p class="best" id="rank" style="color:var(--gold)"></p>
+      <p class="best" id="roundsLeft" hidden></p>
       <div class="stats">
         <div><b id="sF">0</b><span>food</span></div>
         <div><b id="sG">0</b><span>presents</span></div>
@@ -417,7 +418,7 @@ requestAnimationFrame(frame);
 // ---------- name + leaderboard (saved on FisHotel.com) ----------
 const API = '__FHE_API__';
 const esc = v => String(v).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'})[c]);
-let token = null, open = true;
+let token = null, open = true, refused = '', quota = null;
 async function call(path, body) {
   const r = await fetch(API + path, body ? {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body), credentials: 'omit'} : {credentials: 'omit', cache: 'no-store'});
   const j = await r.json().catch(() => ({}));
@@ -432,16 +433,26 @@ function renderLb(d) {
 }
 const loadLb = () => call('/board').then(renderLb).catch(() => { $('lbUpd').textContent = 'Leaderboard could not load. Try refreshing.'; });
 loadLb(); setInterval(() => { if (state !== 'play') loadLb(); }, 30000);
-onRoundStart = () => { token = null; if (open) call('/start', {}).then(j => { token = j.token; }).catch(() => {}); };
+onRoundStart = () => {
+  token = null; refused = ''; quota = null;
+  if (open) call('/start', {}).then(j => { token = j.token; quota = typeof j.left === 'number' ? {left: j.left, wait: +j.wait || 1, at: Date.now()} : null; })
+    .catch(e => { refused = e.code && e.message !== 'Request failed' ? e.message : ''; });
+};
 onRoundEnd = async () => {
-  const el = $('rank');
+  const el = $('rank'), q = quota, ln = $('roundsLeft');
+  ln.hidden = true; ln.textContent = '';
   if (!open) { el.textContent = 'Scores are closed, so this round was not saved.'; return; }
-  if (!token) { el.textContent = 'This round could not be saved. Check your connection and play again.'; return; }
+  if (!token) { el.textContent = refused ? 'This round was not saved: ' + refused : 'This round could not be saved. Check your connection and play again.'; return; }
   el.textContent = 'Saving your score…';
   try {
     const j = await call('/submit', {token, name: player, score});
     el.textContent = j.rank ? `#${j.rank} on the leaderboard` + (j.best > score ? ` (your best: ${j.best})` : '') : 'Score saved!';
     renderLb(j.board);
+    if (q && q.left <= 5) {
+      const m = Math.max(1, q.wait - Math.floor((Date.now() - q.at) / 60000));
+      ln.textContent = q.left > 0 ? q.left + (q.left === 1 ? ' round' : ' rounds') + ' left this hour.' : 'That was the last round this hour. Scores save again in ' + m + (m === 1 ? ' minute.' : ' minutes.');
+      ln.hidden = false;
+    }
   } catch (e) { el.textContent = 'Could not save this round: ' + e.message; }
   token = null;
 };

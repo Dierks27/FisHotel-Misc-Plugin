@@ -98,7 +98,7 @@ function page( start, submit, opts ) {
 		},
 		rank: function () { return d.document.getElementById( 'rank' ).textContent; },
 		line: function () {
-			var el = d.document.getElementById( 'left' );
+			var el = d.document.getElementById( 'roundsLeft' );
 			return el && ! el.hidden ? el.textContent : '';
 		}
 	};
@@ -113,7 +113,7 @@ async function main() {
 	ok( 'the round ended and was posted', 1 === p.calls.filter( function ( u ) { return /\/submit$/.test( u ); } ).length && ! p.d.document.getElementById( 'end' ).hidden );
 	ok( 'the rank as before', '#2 on the leaderboard' === p.rank(), p.rank() );
 	ok( 'left 3: "3 rounds left this hour."', '3 rounds left this hour.' === p.line(), p.line() );
-	var el = p.d.document.getElementById( 'left' );
+	var el = p.d.document.getElementById( 'roundsLeft' );
 	ok( '… the line sits right under the rank', !! el && el.parentNode === p.d.document.getElementById( 'rank' ).parentNode && el.parentNode.childNodes.filter( function ( c ) { return c.nodeType === 1; } ).indexOf( el ) === el.parentNode.childNodes.filter( function ( c ) { return c.nodeType === 1; } ).indexOf( p.d.document.getElementById( 'rank' ) ) + 1 );
 
 	p = page( { token: 'Tok1', left: 1, wait: 23 }, SUB );
