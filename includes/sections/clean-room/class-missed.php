@@ -1989,8 +1989,9 @@ class Missed {
 		$med   = self::item_medication( $item );
 		$unit  = '';
 		if ( '' !== $med ) {
+			// The unit a dose of it is logged in ("Metronidazole 5.1 g"), else the medication's own.
 			$row  = Medications::get( $med, Medications::from_settings( $settings ) );
-			$unit = is_array( $row ) && '' !== (string) ( $row['unit'] ?? '' ) ? (string) $row['unit'] : ( 'copper' === $med ? 'ml' : 'g' );
+			$unit = isset( Protocol::MEDICATIONS[ $med ]['unit'] ) ? (string) Protocol::MEDICATIONS[ $med ]['unit'] : ( is_array( $row ) && '' !== (string) ( $row['unit'] ?? '' ) ? (string) $row['unit'] : 'g' );
 		}
 		$amount = '' !== $med ? array(
 			'med'  => $med,

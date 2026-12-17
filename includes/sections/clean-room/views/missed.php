@@ -19,6 +19,7 @@
 defined( 'ABSPATH' ) || exit;
 
 use FisHotel\Misc\Dates;
+use FisHotel\Misc\Sections\Clean_Room\Medications;
 use FisHotel\Misc\Sections\Clean_Room\Missed;
 
 $fh_missed_by = array();
@@ -42,7 +43,11 @@ foreach ( (array) ( $missed['items'] ?? array() ) as $fh_item ) {
 								<?php endif; ?>
 								<?php if ( null !== $fh_offer['amount'] ) : ?>
 									<input type="number" class="fh-cr-missed__amount" name="amount" min="0" step="any"<?php echo empty( $fh_offer['amount']['optional'] ) ? ' required' : ''; ?> placeholder="<?php echo esc_attr( empty( $fh_offer['amount']['optional'] ) ? __( 'amount', 'fishotel-misc-plugin' ) : __( 'amount, if none is logged that day', 'fishotel-misc-plugin' ) ); ?>" aria-label="<?php esc_attr_e( 'Amount', 'fishotel-misc-plugin' ); ?>">
-									<input type="hidden" name="unit" value="<?php echo esc_attr( (string) $fh_offer['amount']['unit'] ); ?>"><span class="fh-cr-muted"><?php echo esc_html( (string) $fh_offer['amount']['unit'] ); ?></span>
+									<select name="unit" aria-label="<?php esc_attr_e( 'Unit', 'fishotel-misc-plugin' ); ?>">
+										<?php foreach ( Medications::UNITS as $fh_unit ) : ?>
+											<option value="<?php echo esc_attr( $fh_unit ); ?>"<?php echo $fh_unit === (string) $fh_offer['amount']['unit'] ? ' selected' : ''; ?>><?php echo esc_html( $fh_unit ); ?></option>
+										<?php endforeach; ?>
+									</select>
 								<?php endif; ?>
 								<?php if ( ! empty( $fh_offer['value'] ) ) : ?>
 									<input type="number" class="fh-cr-missed__value" name="value" min="0" max="10" step="0.01" required placeholder="<?php esc_attr_e( 'reading', 'fishotel-misc-plugin' ); ?>" aria-label="<?php esc_attr_e( 'Copper reading', 'fishotel-misc-plugin' ); ?>">

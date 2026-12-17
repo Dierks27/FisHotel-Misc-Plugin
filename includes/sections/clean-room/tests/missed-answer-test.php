@@ -229,6 +229,7 @@ perfect( $s, d( 1 ), d( 7 ), array( 'metro@' . d( 6 ) ) );
 $m  = room_on( $s, d( 7 ) );
 $it = item( $m, 'b5|course:metro|' . d( 6 ) );
 check( 'the run alert, with log it now (an amount) and not done — never "done late" (the run follows real doses)', null !== $it && array( 'done', 'skip' ) === array_column( Missed::offers( $it, d( 7 ), $settings ), 'verb' ) && 1 === $m['shift'][ $a ] );
+check( '…the amount in the unit a dose of it is logged in (g, as "Metronidazole 5.1 g"), not the rate\'s', 'g' === Missed::offers( $it, d( 7 ), $settings )[0]['amount']['unit'] );
 $n   = count( $s->logs );
 $r   = answer( $s, d( 7 ), $it, 'done', array( 'amount' => '5.1', 'unit' => 'g' ) );
 $new = since( $s, $n );
