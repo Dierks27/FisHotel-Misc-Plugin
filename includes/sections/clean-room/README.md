@@ -2478,7 +2478,9 @@ shop's midnight; feeding and the bath / move step are never an alert.
   from the change day on the new schedule asks; a run it has is read from
   the real doses (five in a row and so on), so the finish follows the last
   needed dose as always. A held group stays held, a finished group stays
-  finished, a red line stays until answered.
+  finished, a red line stays until answered. A run kept from a stint
+  before that a later dose finishes moves the bath day only when that
+  dose came before the day the group finished without it.
 - **A temporary tank's stint is a stint.** Every group in a tank is a
   clock of its own, on the tank's first treatment day (the owner's rule),
   for the days it stood in it: it carries in what was open (a kept run,
@@ -2490,7 +2492,10 @@ shop's midnight; feeding and the bath / move step are never an alert.
   its first day); a group that started on its own and moves into a tank
   not started yet keeps what it carried in and is asked nothing of the
   tank until it starts ("Nothing of this run is asked in TEMP 1 · 901
-  until its treatment starts."). The tank's one To do list is what any of
+  until its treatment starts."). Once that tank starts (its first day on
+  or after the day the group came in), a red run line the group carried in
+  stays beside the tank's run until answered or a dose of it comes: the
+  tank's plan has none of those days. The tank's one To do list is what any of
   its groups is asked that day. A tank's days before its first treatment
   day as it is now (moved later by an answer) are no treatment days.
 - **Finished is finished.** A group that reaches its bath and move day
