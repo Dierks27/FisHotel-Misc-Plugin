@@ -2249,7 +2249,9 @@ class Missed {
 			}
 			list( $d, $a, $as ) = $doses( $med );
 			$days               = (int) $c['walk']['shift']; // As it stood when it left: doses of other water's own steps never move it.
-			if ( isset( $out['done'][ $med ] ) ) {
+			if ( 'done' === $c['walk']['state'] ) {
+				$walk = $c['walk']; // Done there: as it was there (its shift on that stint's plan, as the stint's finish read it).
+			} elseif ( isset( $out['done'][ $med ] ) ) {
 				$walk = $out['done'][ $med ];
 				$days = (int) $walk['shift'];
 			} else {
@@ -3124,7 +3126,8 @@ class Missed {
 			$then  = self::plan_at( $option, $w, $first );
 			$step  = self::copper_start_step( (array) ( null !== $then ? $then['steps'] : $waters[ $w ]['steps'] ), '' );
 			$tank  = $facts[ $w . '|' . self::COPPER_START . '|' . $first ] ?? null;
-			if ( ( null !== $step && self::copper_in( $pools[ $w ][ $first ] ?? array(), (float) Dose::step_level( (string) $step['label'] ) ) ) || ( null !== $tank && in_array( $tank['verb'], array( 'hadcu', 'started' ), true ) ) ) {
+			// (A tank whose schedule starts without copper started on its first day.)
+			if ( null === $step || self::copper_in( $pools[ $w ][ $first ] ?? array(), (float) Dose::step_level( (string) $step['label'] ) ) || ( null !== $tank && in_array( $tank['verb'], array( 'hadcu', 'started' ), true ) ) ) {
 				$tank_on = $first;
 				break;
 			}

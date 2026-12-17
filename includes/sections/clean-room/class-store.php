@@ -1556,13 +1556,23 @@ class Store {
 		if ( ! $ids ) {
 			return array();
 		}
+		$option = Missed::ensure_since( (string) $today );
+		foreach ( (array) ( $option['plans'] ?? array() ) as $water => $plan ) {
+			// A temporary tank a group stood in (taken down since, too): its first treatment day's rows say whether it
+			// started, and the groups that started with it started then (0.46.39, the plan log keeps its day 1).
+			if ( 'temp' === (string) ( $plan['type'] ?? '' ) ) {
+				foreach ( (array) $plan['log'] as $entry ) {
+					$extra[] = (string) ( $option['bodies'][ $entry[1] ]['start'] ?? '' );
+				}
+			}
+		}
 		$from = self::missed_read_from( (string) $today, $open, $extra );
 		$rows = method_exists( $reader, 'missed_rows' ) ? (array) $reader->missed_rows( $from, $ids ) : array(
 			'logs'   => $reader->logs_since( $from ),
 			'events' => $reader->clock_events( $ids ),
 		);
 		return array(
-			'option' => Missed::ensure_since( (string) $today ),
+			'option' => $option,
 			'logs'   => (array) ( $rows['logs'] ?? array() ),
 			'events' => (array) ( $rows['events'] ?? array() ),
 		);
