@@ -1,14 +1,18 @@
 <?php
 /**
  * Missed steps (0.46.39, round 3): the invariants, checked every morning
- * of random quarantines, and the seven faults of round 2 as small cases
- * worked by hand.
+ * of random quarantines, and the seven faults of round 2 and the faults
+ * the checks of round 3 found (Part A2: a fact judged on the schedule of
+ * the water and day it is about) as small cases worked by hand.
  *
  * The invariants (I1–I8, as the round-3 brief names them):
  * - I1 every group whose run is broken, or red on its last day, and not
  *   answered, is covered by exactly one listed line of that kind, until
  *   answered or it leaves quarantine ("Count missed steps from today"
  *   excepted: it takes red lines out by itself);
+ *   and a red run line not answered stays listed, however its group moves
+ *   (into water whose schedule has no such run too), until a dose of it is
+ *   logged;
  * - I2 the ids on a screen are unique (desk, phone, the room read);
  * - I3 every listed line has an answer that is accepted; an accepted
  *   answer closes or changes that line; the same press again is refused
@@ -29,9 +33,10 @@
  * - I8 with nothing missed, nothing is listed (the golden tests hold the
  *   payloads).
  *
- * The worlds are invented: Spa 500 (b5, tanks 511–513) and Spa 600 (b6,
- * 611, 621) on 14 Day CM, the temporary tank 901 set up for quarantine on
- * 14 Day CM, Tank 121 in the Clean Room. Groups come in on random days,
+ * The worlds are invented: Spa 500 (b5, tanks 511–513) on 14 Day CM and
+ * Spa 600 (b6, 611, 621) on 14 Day CM, 14 Day CF, CQ or Trifecta, the
+ * temporary tank 901 set up for quarantine on 14 Day CM, Tank 121 in the
+ * Clean Room. Groups come in on random days,
  * some typed in late, some with no copper on their first day; each day
  * the To do is done with a few steps left out; groups move between the
  * two Spas, into and out of the temporary tank, and to the Clean Room.
@@ -333,6 +338,198 @@ check( 'accepted; the copper dose is written in Spa 500 on 12-04', isset( $r['me
 check( '…QT start 12-04; not held on 12-05 nor 12-06', d( 4 ) === $s->stay( $g, d( 5 ), $settings )['qt_start_date'] && array() === m( $s, d( 5 ) )['held'] && array() === m( $s, d( 6 ) )['held'] );
 
 /* ================================================================== */
+/*  Part A2 — round 3's checks: a fact is judged in the water and on    */
+/*  the plan of the day it is about, never of the water it is in now    */
+/* ================================================================== */
+
+/** Everything the To do asks on a day, done (the shop's work with nothing left out). */
+function inv_all( $s, $day ) {
+	global $settings, $protocols;
+	$s->clock = $day . ' 15:00:00';
+	inv_work( $s, $day, $s->room( $day, $settings, $protocols ), 1.0, 1.0 );
+}
+
+/** The run lines of a medication that cover a group: "subject|due" each. */
+function inv_runs( array $m, $stay, $med ) {
+	$out = array();
+	foreach ( $m['items'] as $item ) {
+		if ( 'run' === $item['kind'] && $med === $item['med'] && in_array( (int) $stay, array_map( 'intval', $item['groups'] ), true ) ) {
+			$out[] = $item['subject'] . '|' . $item['due'];
+		}
+	}
+	return $out;
+}
+
+/** Building 600's schedule (a template name; '' = the default 14 Day CM), set before anything happened. */
+function inv_b6( $s, $template ) {
+	$s->buildings[6]['schedule'] = $template;
+	Missed::mark_plan( array( 'b6' ), '2026-11-02' );
+}
+
+echo "A8. A hold is judged in its QT start day's water, never the water it stands in now (REVIEW-3 MUST-1, READY-3 W9)\n";
+// Building 600 on Trifecta (it starts without copper). The group came into 611 and was moved to 511 on 12-01 (its QT
+// start), no copper anywhere: Building 500 starts with copper, so it is held — every day, one line, however it moves.
+$s = fresh();
+inv_b6( $s, 'Trifecta' );
+$g = group( $s, 611, 'Test Goby', 3, d( 1 ) );
+move( $s, $g, 611, 511, d( 1 ) );
+$seen = array( 2 => m( $s, d( 2 ) ) );
+move( $s, $g, 511, 621, d( 3 ) );
+$seen[3] = m( $s, d( 3 ) );
+$seen[4] = m( $s, d( 4 ) );
+move( $s, $g, 621, 512, d( 5 ) );
+$seen[5] = m( $s, d( 5 ) );
+$ok      = true;
+foreach ( $seen as $n => $m ) {
+	$ok = $ok && array( $g ) === $m['held'] && 1 === count( array_filter( $m['items'], static function ( $i ) { return 'copper_start' === $i['kind']; } ) );
+}
+check( 'held on 12-02 (in 500), 12-03 and 12-04 (moved to Trifecta 600), 12-05 (back in 500): one line each day', $ok, json_encode( array_map( static function ( $m ) { return array( $m['held'], texts( $m ) ); }, $seen ) ) );
+check( '…and nothing of the days it was held is listed', 1 === $seen[4]['count'], json_encode( texts( $seen[4] ) ) );
+// The reverse: into 511 and moved to 611 the same day: held in 600 too, and still after it moves back to 500.
+$s = fresh();
+inv_b6( $s, 'Trifecta' );
+$g = group( $s, 511, 'Test Goby', 3, d( 1 ) );
+move( $s, $g, 511, 611, d( 1 ) );
+$m2 = m( $s, d( 2 ) );
+move( $s, $g, 611, 512, d( 3 ) );
+$m3 = m( $s, d( 3 ) );
+check( 'into 500 and on to Trifecta 600 on its QT start: held in 600 on 12-02 and in 500 on 12-03', array( $g ) === $m2['held'] && array( $g ) === $m3['held'], json_encode( array( texts( $m2 ), texts( $m3 ) ) ) );
+
+echo "A9. A run's red line stays when the group moves into water whose schedule has no such run (REVIEW-3 MUST-2, FUZZ-3 R3W, READY-3 W8)\n";
+// Building 600 on 14 Day CF or CQ (no Metronidazole run). In 511 from 12-01, everything done but Metronidazole on 12-06
+// and 12-08: on 12-10 the run is broken (due 12-06). Moved to 611 on 12-10: the line stays, unanswered, and the
+// bath day it put in force stays (12-24); answered "Not done", it goes.
+foreach ( array( '14 Day CF', 'CQ' ) as $tpl ) {
+	$s = fresh();
+	inv_b6( $s, $tpl );
+	$g = group( $s, 511, 'Test Goby', 3, d( 1 ) );
+	perfect( $s, 5, d( 1 ), d( 1 ), d( 9 ), array( 'metro@' . d( 6 ), 'metro@' . d( 8 ) ) );
+	$before = m( $s, d( 10 ) );
+	move( $s, $g, 511, 611, d( 10 ) );
+	$after = array( m( $s, d( 10 ) ), m( $s, d( 11 ) ), m( $s, d( 14 ) ) );
+	$want  = array( 'broken:metro|' . d( 6 ) );
+	$ok    = $want === inv_runs( $before, $g, 'metro' );
+	foreach ( $after as $m ) {
+		$ok = $ok && $want === inv_runs( $m, $g, 'metro' ) && 8 === (int) ( $m['shift'][ $g ] ?? 0 );
+	}
+	check( "Building 600 on $tpl: the broken Metronidazole line of 12-06 listed on 12-10 before and after the move, 12-11 and 12-14; shift 8", $ok, json_encode( array_map( static function ( $m ) { return array( $m['shift'], texts( $m ) ); }, $after ) ) );
+	$it = null;
+	foreach ( $after[1]['items'] as $i ) {
+		$it = 'run' === $i['kind'] && 'metro' === $i['med'] ? $i : $it;
+	}
+	check( '…it names Building 500, where it was due', null !== $it && false !== strpos( $it['text'], 'Building 500' ), json_encode( $it ) );
+	$r = null !== $it ? answer( $s, d( 11 ), $it, 'skip', array( 'reason' => 'out of stock' ) ) : array();
+	check( '…answered "Not done" on 12-11: gone on 12-12', isset( $r['message'] ) && array() === inv_runs( m( $s, d( 12 ) ), $g, 'metro' ), json_encode( array( $r, texts( m( $s, d( 12 ) ) ) ) ) );
+}
+// The last day: Metronidazole of 12-08 missed, red on 12-09 (the last day it holds), moved to 611 on 12-09: on 12-10
+// it is still listed (now broken, as it would be in Building 500).
+$s = fresh();
+inv_b6( $s, '14 Day CF' );
+$g = group( $s, 511, 'Test Goby', 3, d( 1 ) );
+perfect( $s, 5, d( 1 ), d( 1 ), d( 8 ), array( 'metro@' . d( 8 ) ) );
+$m9 = m( $s, d( 9 ) );
+move( $s, $g, 511, 611, d( 9 ) );
+$m10 = m( $s, d( 10 ) );
+check( 'the dose of 12-08: red on 12-09, still listed on 12-10 after the move', array( 'course:metro|' . d( 8 ) ) === inv_runs( $m9, $g, 'metro' ) && array( 'broken:metro|' . d( 8 ) ) === inv_runs( $m10, $g, 'metro' ), json_encode( array( texts( $m9 ), texts( $m10 ) ) ) );
+// A run that was on time when the group moved is never red for a dose the new water's To do never asked.
+$s = fresh();
+inv_b6( $s, 'CQ' );
+$g = group( $s, 511, 'Test Goby', 3, d( 1 ) );
+perfect( $s, 5, d( 1 ), d( 1 ), d( 5 ) );
+move( $s, $g, 511, 611, d( 5 ) );
+check( 'on time when moved to CQ 600 on 12-05: no Metronidazole line on 12-09 or 12-15', array() === inv_runs( m( $s, d( 9 ) ), $g, 'metro' ) && array() === inv_runs( m( $s, d( 15 ) ), $g, 'metro' ), json_encode( texts( m( $s, d( 15 ) ) ) ) );
+
+echo "A10. A copper test missed in the temporary tank stays listed when the group leaves it (REVIEW-3 MUST-3)\n";
+// TEMP 1 · 901 on 14 Day CM from 12-01, its runs never given (its finish moves, so its copper tests run past day 15).
+// Test Blenny comes from 511 into the tank on 12-20; the tests of 12-20 and 12-21 are not logged. Moved out to 621 on
+// 12-22: both stay listed on 12-22 and 12-23.
+$s        = fresh();
+$s->clock = d( 1 ) . ' 07:30:00';
+Front_Desk::perform( 'setup', array( 'store' => $s, 'settings' => $settings, 'today' => d( 1 ), 'tank' => null, 'base' => array( 'actor_id' => 8, 'source' => 'qr' ) ), array( 'slot' => 901, 'name' => 'Hospital', 'kind' => 'quarantine', 'gallons' => 10, 'template' => '14 Day CM', 'start_date' => d( 1 ) ) );
+$t = $s->tank_by_number( 901 );
+$a = group( $s, 901, 'Test Goby', 3, d( 1 ) );
+$s->log_tank( $t['id'], array( 'kind' => 'dose', 'value' => 30, 'note' => Protocol::dose_text( 'copper', 30, 'ml' ), 'logged_at' => Store::site_noon_utc( d( 1 ) ) ) );
+move( $s, $a, 901, 611, d( 2 ) );
+perfect( $s, 6, d( 1 ), d( 1 ), d( 23 ) );
+$b = group( $s, 511, 'Test Blenny', 2, d( 10 ) );
+perfect( $s, 5, d( 10 ), d( 10 ), d( 23 ) );
+move( $s, $b, 511, 901, d( 20 ) );
+$tests = static function ( array $m ) {
+	return array_values( array_filter( inv_ids( $m ), static function ( $id ) { return false !== strpos( $id, '|copper test|' ); } ) );
+};
+$in = $tests( m( $s, d( 22 ) ) );
+move( $s, $b, 901, 621, d( 22 ) );
+$out = array( $tests( m( $s, d( 22 ) ) ), $tests( m( $s, d( 23 ) ) ) );
+$want = array( 's1|copper test|' . d( 20 ), 's1|copper test|' . d( 21 ) );
+check( 'the tank\'s tests of 12-20 and 12-21 listed on 12-22 in the tank, and after the move on 12-22 and 12-23', $want === array_values( array_intersect( $in, $want ) ) && $want === array_values( array_intersect( $out[0], $want ) ) && $want === array_values( array_intersect( $out[1], $want ) ), json_encode( array( $in, $out ) ) );
+
+echo "A11. Missed one-day steps of a water stay listed after a move, on that water's shift (FUZZ-3 R3V)\n";
+// No Metronidazole or fluke treatment ever in 511: the runs wait, the finish moves, the copper tests run on past
+// day 15. The tests of 12-16 and 12-17 not logged; moved to 611 (CQ) on 12-18: on 12-19 all four lines are listed.
+$s = fresh();
+inv_b6( $s, 'CQ' );
+$g = group( $s, 511, 'Test Goby', 3, d( 1 ) );
+perfect( $s, 5, d( 1 ), d( 1 ), d( 15 ), array(), false ); // The finish moved: the tests of 12-16 and 12-17 are asked too.
+$m18 = m( $s, d( 18 ) );
+move( $s, $g, 511, 611, d( 18 ) );
+$m19 = m( $s, d( 19 ) );
+// (Its copper test of 12-18 in Building 600, the day it came, is that water's own: not logged here, so listed too.)
+$fact = static function ( $id ) {
+	return substr( $id, strpos( $id, '|' ) );
+};
+check( '12-18 before the move: four lines; 12-19 after it: the same four still listed', 4 === $m18['count'] && array() === array_diff( array_map( $fact, inv_ids( $m18 ) ), array_map( $fact, inv_ids( $m19 ) ) ), json_encode( array( texts( $m18 ), texts( $m19 ) ) ) );
+check( '…and the shift stays', (int) $m18['shift'][ $g ] === (int) ( $m19['shift'][ $g ] ?? -1 ), json_encode( array( $m18['shift'], $m19['shift'] ) ) );
+
+echo "A12. Done is done: a group that finished in CQ water is judged for nothing more when it moves (FUZZ-3 R3X)\n";
+// The whole QT in 611 on CQ (no runs), everything done; its bath day (12-16) passes; moved to 511 (14 Day CM) on
+// 12-18, back to 611 on 12-20: nothing listed on 12-19, 12-20, 12-21, and its finish stays.
+$s = fresh();
+inv_b6( $s, 'CQ' );
+$g = group( $s, 611, 'Test Goby', 3, d( 1 ) );
+for ( $n = 1; $n <= 17; $n++ ) {
+	inv_all( $s, d( $n ) );
+}
+$m17 = m( $s, d( 17 ) );
+move( $s, $g, 611, 511, d( 18 ) );
+inv_all( $s, d( 18 ) );
+$m19 = m( $s, d( 19 ) );
+inv_all( $s, d( 19 ) );
+$m20 = m( $s, d( 20 ) );
+move( $s, $g, 511, 611, d( 20 ) );
+$m21 = m( $s, d( 21 ) );
+check( 'nothing listed on 12-17, 12-19, 12-20, 12-21', 0 === $m17['count'] + $m19['count'] + $m20['count'] + $m21['count'], json_encode( array( texts( $m19 ), texts( $m20 ), texts( $m21 ) ) ) );
+check( '…and the shift stays 0 in Building 500', 0 === (int) ( $m19['shift'][ $g ] ?? 0 ) && 0 === (int) ( $m20['shift'][ $g ] ?? 0 ), json_encode( array( $m19['shift'], $m20['shift'] ) ) );
+
+echo "A13. The steps of the bath and move day itself are judged (FUZZ-3 R3Y)\n";
+// 14 Day CF in 611 (no runs), everything done to 12-14; on 12-15 the To do asks the copper test (and the move); not
+// logged: listed on 12-16 and 12-17.
+$s = fresh();
+inv_b6( $s, '14 Day CF' );
+$g = group( $s, 611, 'Test Goby', 3, d( 1 ) );
+for ( $n = 1; $n <= 14; $n++ ) {
+	inv_all( $s, d( $n ) );
+}
+$want = 'b6|copper test|' . d( 15 );
+check( 'the copper test of 12-15 listed on 12-16 and 12-17', in_array( $want, inv_ids( m( $s, d( 16 ) ) ), true ) && in_array( $want, inv_ids( m( $s, d( 17 ) ) ), true ), json_encode( array( texts( m( $s, d( 16 ) ) ), texts( m( $s, d( 17 ) ) ) ) ) );
+
+echo "A14. Done is done: a schedule changed long after never holds a group that finished (FUZZ-3 R3Z)\n";
+// QT starts in 611 on Trifecta (no copper start) on 12-01; moved to 511 on 12-02; everything done, the runs finish,
+// the bath day passes. On 12-22 Building 600's schedule becomes 14 Day CM: not held on 12-23, shift kept.
+$s = fresh();
+inv_b6( $s, 'Trifecta' );
+$g = group( $s, 611, 'Test Goby', 3, d( 1 ) );
+inv_all( $s, d( 1 ) );
+move( $s, $g, 611, 511, d( 2 ) );
+for ( $n = 2; $n <= 21; $n++ ) {
+	inv_all( $s, d( $n ) );
+}
+$m22 = m( $s, d( 22 ) );
+$s->buildings[6]['schedule'] = '';
+Missed::mark_plan( array( 'b6' ), d( 22 ) );
+$m23 = m( $s, d( 23 ) );
+check( 'finished in 500; 600 changed to 14 Day CM on 12-22: not held on 12-23, nothing listed, shift kept', array() === $m22['held'] && array() === $m23['held'] && 0 === $m23['count'] && ( $m22['shift'][ $g ] ?? null ) === ( $m23['shift'][ $g ] ?? null ), json_encode( array( $m22['shift'], $m23['held'], $m23['shift'], texts( $m23 ) ) ) );
+
+/* ================================================================== */
 /*  Part B — random quarantines                                        */
 /* ================================================================== */
 // 32 worlds in CI (about 20 seconds); FH_INV_WORLDS / FH_INV_FROM run more by hand.
@@ -403,8 +600,15 @@ function inv_world( $seed ) {
 	$perfect  = 0 === $seed % 8;
 	$p        = $perfect ? 1.0 : 0.86;
 	$p_cu1    = $perfect ? 1.0 : 0.75;
-	$p_move   = $perfect ? 0.0 : 0.14;
+	$p_move   = $perfect ? 0.0 : ( mt_rand( 0, 99 ) < 30 ? 0.35 : 0.14 );
 	$use_temp = ! $perfect && mt_rand( 0, 99 ) < 30;
+	// Building 600 on its own schedule in some worlds (runs and a copper start that Building 500's 14 Day CM has
+	// not, or none): a group moved between them is judged on the schedule of each day's water.
+	$b6 = array( '', '', '14 Day CF', 'CQ', 'Trifecta' )[ mt_rand( 0, 4 ) ];
+	if ( '' !== $b6 ) {
+		$s->buildings[6]['schedule'] = $b6;
+		Missed::mark_plan( array( 'b6' ), d( -10 ) );
+	}
 
 	$plan = array();
 	$n    = mt_rand( 2, 4 );
@@ -425,11 +629,14 @@ function inv_world( $seed ) {
 	$answered  = array(); // "stay|kind|due" of run lines answered Not done
 	$asked     = array(); // ids answered today
 	$yesterday = array(); // one-day lines listed this morning: id => item
+	$run_was   = array(); // "stay|med" => the id of the run line that covered it this morning
+	$logs_was  = 0;
 	$held_was  = array();
 	$qt_was    = array();
 	$reset     = '';
 	$fenced    = false;   // something that moves the alert line was pressed (or a hold ended) since yesterday
 	$copper_by = false;   // an answer since yesterday wrote copper on a past day (it may start another group too)
+	$redosed   = array(); // groups whose run an answer since yesterday logged a dose for (their finish may move back)
 	for ( $n = 1; $n <= INV_DAYS; $n++ ) {
 		$day      = d( $n );
 		$s->clock = $day . ' 07:00:00';
@@ -522,6 +729,35 @@ function inv_world( $seed ) {
 			}
 		}
 
+		// I1 (a run fact stays): a group's red run line of yesterday, not answered, is covered by a line of that
+		// medication today — unless a dose of it was logged since in a water the group stood in, or it left quarantine.
+		foreach ( $run_was as $k => $id ) {
+			list( $stay, $med ) = explode( '|', $k );
+			if ( isset( $asked[ $id ] ) || $fenced || isset( $redosed[ (int) $stay ] ) || ! isset( $open[ (int) $stay ] ) || array() !== inv_runs( $m, (int) $stay, $med ) ) {
+				continue;
+			}
+			$dosed = false;
+			$line  = inv_timeline( $s, (int) $stay, $day );
+			foreach ( $s->logs as $lid => $row ) {
+				$rday = substr( (string) $row['logged_at'], 0, 10 );
+				if ( $lid > $logs_was && 'dose' === $row['kind'] && $med === Protocol::medication_key( (string) $row['note'] ) && in_array( inv_row_water( $s, $row ), Missed::waters_on( $line, $rday ), true ) ) {
+					$dosed = true;
+				}
+			}
+			if ( ! $dosed ) {
+				inv_break( 'I1-stays', "seed $seed $day: $id (group $stay) vanished unanswered" );
+			}
+		}
+		$run_was  = array();
+		$logs_was = $s->logs ? max( array_keys( $s->logs ) ) : 0; // The rows written from here on (today's, or dated earlier).
+		foreach ( $m['items'] as $item ) {
+			if ( 'run' === $item['kind'] ) {
+				foreach ( (array) $item['groups'] as $stay ) {
+					$run_was[ (int) $stay . '|' . $item['med'] ] = $item['id'];
+				}
+			}
+		}
+
 		// I7: yesterday's one-day lines.
 		foreach ( $yesterday as $id => $item ) {
 			if ( null !== inv_line( $m, $id ) || isset( $asked[ $id ] ) || $fenced ) {
@@ -543,6 +779,9 @@ function inv_world( $seed ) {
 				$row       = $s->stay( (int) $stay, $day, $settings );
 				$moved_day = $moved_day || ( $row && ( $qt_was[ $stay ] ?? '' ) !== (string) $row['qt_start_date'] );
 			}
+			foreach ( (array) $item['groups'] as $stay ) {
+				$moved_day = $moved_day || isset( $redosed[ (int) $stay ] ); // A late dose logged: the steps after it moved.
+			}
 			if ( ! $gone && ! $logged && ! $moved_day && strcmp( $item['due'], Replay::add_days( $day, -Missed::LOOK_BACK ) ) >= 0 ) {
 				inv_break( 'I7', "seed $seed $day: $id vanished unanswered" );
 			}
@@ -562,6 +801,7 @@ function inv_world( $seed ) {
 		$asked     = array();
 		$fenced    = false;
 		$copper_by = false;
+		$redosed   = array();
 
 		// ---- I3 / I4 on a copy of the store, for every line; then some answers for real.
 		foreach ( $m['items'] as $item ) {
@@ -642,6 +882,11 @@ function inv_world( $seed ) {
 					foreach ( (array) ( $r['log_ids'] ?? array() ) as $lid ) {
 						$row       = $s->logs[ (int) $lid ] ?? array();
 						$copper_by = $copper_by || ( 'copper' === ( $row['kind'] ?? '' ) || ( 'dose' === ( $row['kind'] ?? '' ) && 'copper' === Protocol::medication_key( (string) $row['note'] ) ) );
+						if ( 'run' === $item['kind'] && 'dose' === ( $row['kind'] ?? '' ) ) {
+							foreach ( (array) $now['groups'] as $stay ) {
+								$redosed[ (int) $stay ] = true;
+							}
+						}
 					}
 					if ( 'copper_start' === $item['kind'] ) {
 						$fenced = true;
@@ -752,6 +997,7 @@ for ( $seed = INV_FROM; $seed < INV_FROM + INV_WORLDS; $seed++ ) {
 }
 $names = array(
 	'I1'               => 'I1 every broken or red last-day run not answered is in exactly one line of its kind',
+	'I1-stays'         => 'I1 a red run line not answered stays listed while its group is in quarantine, however it moves',
 	'I2'               => 'I2 the ids of a screen are unique',
 	'places'           => 'the desk, the phone and the room read show the same lines, same ids',
 	'I3-unanswerable'  => 'I3 every listed line has an answer that is accepted',

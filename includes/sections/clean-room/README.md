@@ -2374,7 +2374,10 @@ shop's midnight; feeding and the bath / move step are never an alert.
   quarantine water the group stood in that day (morning and evening of a
   move day) and only there; a group that stood in none (the Clean Room) is
   judged on the first day it stood in quarantine water, and the line says
-  that day. The group is held (fed, nothing else due) until it is
+  that day. It is judged on the schedule of the water of that day (the
+  evening's when it starts with copper, else the morning's that does;
+  neither does: it has started) — never on the schedule of the water the
+  group stands in now, so a move never ends or starts a hold. The group is held (fed, nothing else due) until it is
   answered, however long ago its day was — one line, listed under the
   water it is in now, naming the water of its QT start when that is
   another ("no copper since 12-01-26 in Building 600"). Groups held from
@@ -2421,7 +2424,19 @@ shop's midnight; feeding and the bath / move step are never an alert.
   another group's break. "Not done" on the last-day line never hides the
   broken-run line. A run that read finished stays finished in any water
   the group moves to, and a group that reached its bath and move day with
-  every run finished is judged for nothing more.
+  every run finished is judged for nothing more after that day (the
+  steps of that day itself are judged; its finish day and shift stay as
+  they were, wherever it moves; a schedule changed later never holds it).
+- A group's days in a water it stood in before are judged on THAT
+  water's schedule as it stood on the day the group left it
+  (`Missed::history()`): its one-day steps on that water's finish shift
+  then (a temporary tank's own), and a run of a medication the water it
+  stands in now has no run of (14 Day CF, CQ, Trifecta) is kept: a dose
+  missed there stays red (on its last day, then broken, as it would be
+  there) until answered — naming that water ("Metronidazole in Building
+  500: no dose since 12-04-26 — the run is broken.") — and the bath day
+  it moved stays; a dose due after the group left was never asked and is
+  never red.
 - Extras (the planned 6th metronidazole, one offered after a late dose)
   are listed on their day and lapse quietly when not given. When the
   water was dosed for another group in between, an extra goes on the

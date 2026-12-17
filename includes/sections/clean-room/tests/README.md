@@ -66,7 +66,7 @@ php  includes/sections/clean-room/tests/missed-room-test.php    # 0.46.39: what 
 php  includes/sections/clean-room/tests/missed-water-random-test.php # 0.46.39: 120 invented weeks of one water: one rhythm, never asked closer than the gap, the finish after the last needed dose, the button on a random day changes nothing but the lines
 php  includes/sections/clean-room/tests/missed-lines-test.php   # 0.46.39: the alert line and the assumption line, the water a group stood in, every dose read, one line per medication and kind (round 2's faults, the owner's runs by hand)
 php  includes/sections/clean-room/tests/missed-alert-test.php   # 0.46.39: round 2's second part — no bag or same-day retype hides a red line, reads once per request, the bath day said at once, every answer pressed twice
-php  includes/sections/clean-room/tests/missed-invariants-test.php # 0.46.39 round 3: I1–I8 every morning of 32 random quarantines (two Spas, a temporary tank, every answer, every press) and round 2's seven faults by hand
+php  includes/sections/clean-room/tests/missed-invariants-test.php # 0.46.39 round 3: I1–I8 every morning of 32 random quarantines (two Spas on their own schedules, a temporary tank, every answer, every press), round 2's seven faults and round 3's checks by hand
 php  includes/sections/clean-room/tests/missed-facts-test.php   # 0.46.39 round 3: the cases by hand — the owner's runs, the install day, a group typed in late, presses that change nothing, a schedule really changed, the copper start answered each way, groups and lines
 php  includes/sections/clean-room/tests/todo-missed-golden-test.php # 0.46.39: nothing missed reads exactly as 0.46.38 (golden file written by 0.46.38); the desk's red box, read only
 php  includes/sections/clean-room/tests/missed-agree-test.php  # 0.46.39: the runs drive what is due; desk, phone, tank screen, Dose sheet and Board agree
@@ -963,12 +963,22 @@ system temp directory (`FH_TEST_TMP` overrides).
   broken run or ends a hold; one group's "Not done" hides another's break;
   two held lines with one id; "the water already had copper" lost on a
   move; a missed step lost on a move; "copper went in on this day" written
-  in another water). Part B: 32 seeded worlds × 24 mornings — groups come
+  in another water). Part A2: what the checks of round 3 found, by hand —
+  a hold judged on the schedule of its QT start day's water (Spa 600 on
+  Trifecta), a run's red line kept when the group moves into water with
+  no such run (14 Day CF, CQ) and a run on time never red there, a
+  temporary tank's missed copper tests kept after the group leaves it,
+  missed steps kept on their own water's shift after a move, done is done
+  (a group finished on CQ moved into 14 Day CM; a schedule changed after
+  a group finished), the steps of the bath and move day itself. Part B:
+  32 seeded worlds × 24 mornings, Spa 600 on 14 Day CM, 14 Day CF, CQ or
+  Trifecta, more moves in some — groups come
   into Spa 500, Spa 600 or the temporary tank 901 (some typed in late,
   some with no copper on their first day), the To do done with steps left
   out, moves between the waters and to the Clean Room; every morning the
   invariants: I1 every broken / red last-day run not answered in exactly
-  one line of its kind; I2 unique ids (and the desk, the phone and the
+  one line of its kind, and a red run line not answered still listed the
+  next morning however the group moved; I2 unique ids (and the desk, the phone and the
   room read show the same ids); I3 every line has an answer that is
   accepted (tried on a copy of the store), an accepted answer closes or
   changes its line, the same press again is refused and writes nothing;
