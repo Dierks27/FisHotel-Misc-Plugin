@@ -1216,7 +1216,9 @@ class Missed {
 			$merged = array();
 			foreach ( $judged as $at => $clock ) {
 				$walk = $walks[ $med ][ $at ];
-				$late = 'last_day' === $walk['state'] && ! empty( $info['rule']['late_red'] );
+				// A late dose is red where the rule says so; a missed FIRST dose always is (the second dose's
+				// grace, such as the fluke treatment's day 7, is about the gap after a dose, not the first).
+				$late = 'last_day' === $walk['state'] && ( ! empty( $info['rule']['late_red'] ) || '' === (string) $walk['last'] );
 				if ( ! $late && 'broken' !== $walk['state'] ) {
 					continue;
 				}
@@ -1463,7 +1465,7 @@ class Missed {
 			'med'     => (string) $med,
 			'n'       => (int) $walk['n'],
 			'needed'  => $needed,
-			'red'     => ! empty( $rule['late_red'] ) || 'broken' === $walk['state'],
+			'red'     => ! empty( $rule['late_red'] ) || 'broken' === $walk['state'] || '' === (string) $walk['last'],
 			'text'    => $text,
 		);
 	}
@@ -1523,14 +1525,14 @@ class Missed {
 		if ( 'temp' === $water['type'] ) {
 			$text = $days > 1
 				/* translators: 1: tank, 2: date, 3: days */
-				? sprintf( __( '%1$s · QT has not started: no copper since %2$s (%3$d days), the tank\'s first treatment day. Nothing else is due until it starts.', 'fishotel-misc-plugin' ), $where, \FisHotel\Misc\Dates::us( $start ), $days )
+				? sprintf( __( '%1$s · QT has not started: no copper since %2$s, the tank\'s first treatment day (%3$d days). Nothing else is due until it starts.', 'fishotel-misc-plugin' ), $where, \FisHotel\Misc\Dates::us( $start ), $days )
 				/* translators: 1: tank, 2: date */
 				: sprintf( __( '%1$s · QT has not started: no copper was logged on %2$s, the tank\'s first treatment day. Nothing else is due until it starts.', 'fishotel-misc-plugin' ), $where, \FisHotel\Misc\Dates::us( $start ) );
 		} else {
 			$groups = self::groups_text( $stays );
 			$text   = $days > 1
 				/* translators: 1: water, 2: groups, 3: date, 4: days */
-				? sprintf( __( '%1$s · QT has not started for %2$s: no copper since %3$s (%4$d days), their QT start day. Nothing else is due for them until it starts.', 'fishotel-misc-plugin' ), $where, $groups, \FisHotel\Misc\Dates::us( $start ), $days )
+				? sprintf( __( '%1$s · QT has not started for %2$s: no copper since %3$s, their QT start day (%4$d days). Nothing else is due for them until it starts.', 'fishotel-misc-plugin' ), $where, $groups, \FisHotel\Misc\Dates::us( $start ), $days )
 				/* translators: 1: water, 2: groups, 3: date */
 				: sprintf( __( '%1$s · QT has not started for %2$s: no copper was logged on %3$s, their QT start day. Nothing else is due for them until it starts.', 'fishotel-misc-plugin' ), $where, $groups, \FisHotel\Misc\Dates::us( $start ) );
 		}

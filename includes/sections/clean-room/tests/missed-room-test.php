@@ -173,7 +173,7 @@ check( '…a held group has no steps and no runs here', ! isset( $m['steps'][ $a
 // Three days: 12-04 → still one item, "since 12-01-26 (3 days)"; a copper dose on 12-03 does not start it by itself.
 cu_dose( $s, 5, d( 3 ) );
 $m = missed( $s, d( 4 ) );
-check_same( 'three days on (copper went in 12-03, the QT start not moved): one item, 3 days', array( 'Building 500 · QT has not started for 4 × Test Goby, Tank 511: no copper since 12-01-26 (3 days), their QT start day. Nothing else is due for them until it starts.' ), texts( $m ) );
+check_same( 'three days on (copper went in 12-03, the QT start not moved): one item, 3 days', array( 'Building 500 · QT has not started for 4 × Test Goby, Tank 511: no copper since 12-01-26, their QT start day (3 days). Nothing else is due for them until it starts.' ), texts( $m ) );
 check( '…it knows copper went in on 12-03', d( 3 ) === $m['items'][0]['copper']['went_in'] && 3 === $m['items'][0]['copper']['days'] );
 // On the QT start day itself: not over yet, not held.
 $s = fresh();
@@ -308,6 +308,24 @@ perfect( $s, 5, d( 1 ), d( 15 ), array( 'fluke@' . d( 14 ) ) );
 fluke( $s, 5, d( 15 ) );
 $m = missed( $s, d( 16 ) );
 check( 'given on 12-15: no alert, the bath one day later', 0 === $m['count'] && 1 === $m['shift'][ $a ] );
+// The FIRST fluke dose (12-08) not given. Day 7 is the grace of the SECOND dose only: a missed first dose is a
+// red alert the morning after (12-09), as metro's is. Window 08..09 (slack 7 − gap 6 = 1 day): last_day.
+// (Rules check cases A26 and B16.)
+$s = fresh();
+$a = group( $s, 511, 'Test Goby', 4, d( 1 ) );
+perfect( $s, 5, d( 1 ), d( 9 ), array( 'fluke@' . d( 8 ) ) );
+$m = missed( $s, d( 8 ) );
+check( 'the first fluke dose on its own day (12-08): due, no alert', 0 === $m['count'], json_encode( texts( $m ) ) );
+$m = missed( $s, d( 9 ) );
+check_same( 'the first fluke dose not given on 12-08: a red alert on 12-09', array( 'Building 500 · ' . $name . ' dose 1 of 2 was due 12-08-26 and is not logged. Today is the last day this run holds; the doses after it move one day later.' ), texts( $m ) );
+check( '…kind run, red, last_day, subject course:<fluke>, due 12-08', 1 === $m['count'] && 'run' === $m['items'][0]['kind'] && true === $m['items'][0]['red'] && 'last_day' === $m['items'][0]['state'] && 'course:' . $fk === $m['items'][0]['subject'] && d( 8 ) === $m['items'][0]['due'] );
+// Metro dose 4 (12-08) skipped too: two alerts on 12-09, one per medication (rules check case B4).
+$s = fresh();
+$a = group( $s, 511, 'Test Goby', 4, d( 1 ) );
+perfect( $s, 5, d( 1 ), d( 9 ), array( 'fluke@' . d( 8 ), 'metro@' . d( 8 ) ) );
+$m = missed( $s, d( 9 ) );
+check( 'metro dose 4 and the first fluke dose both missed on 12-08: two red alerts on 12-09', array( 'course:metro', 'course:' . $fk ) === array_column( $m['items'], 'subject' ) && array( true, true ) === array_column( $m['items'], 'red' ) && array( d( 8 ), d( 8 ) ) === array_column( $m['items'], 'due' ), json_encode( texts( $m ) ) );
+// The day-7 grace of the second dose is unchanged (above: no alert on 12-15).
 
 /* ------------------------------------------------------------------ */
 echo "7. Two QT days in one water: one rhythm\n";
