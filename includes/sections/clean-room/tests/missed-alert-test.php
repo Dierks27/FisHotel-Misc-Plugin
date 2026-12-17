@@ -339,4 +339,114 @@ foreach ( $m['items'] as $i ) {
 }
 check( 'fluke after an assumed first dose: "was due by 12-15-26; no dose is logged for this run", never "7 days after 12-08-26"', null !== $it && false !== strpos( $it['text'], 'dose 2 was due by 12-15-26; no dose is logged for this run.' ) && false === strpos( $it['text'], '12-08-26' ), json_encode( texts( $m ) ) );
 
+/* ------------------------------------------------------------------ */
+echo "10. Every answer of every kind of line, pressed twice: taken once, the second refused, nothing written twice\n";
+
+/** Rows and events of a store: what an answer writes. */
+function written( $store ) {
+	return count( $store->logs ) . '/' . count( $store->events );
+}
+$worlds = array(
+	'copper reading (missed 12-06), on 12-07'           => static function () {
+		$s = fresh();
+		group( $s, 511, 'Test Goby', 3, d( 1 ) );
+		perfect( $s, 5, d( 1 ), d( 1 ), d( 7 ), array( 'cu@' . d( 6 ) ) );
+		return array( $s, d( 7 ), 'copper_test', 'b5' );
+	},
+	'copper step to 2.4 (missed 12-02), on 12-03'       => static function () {
+		$s = fresh();
+		group( $s, 511, 'Test Goby', 3, d( 1 ) );
+		perfect( $s, 5, d( 1 ), d( 1 ), d( 3 ), array( 'cudose@' . d( 2 ), 'cu@' . d( 2 ), 'cu@' . d( 3 ) ) );
+		return array( $s, d( 3 ), 'copper_step', 'b5' );
+	},
+	'metro on its last day (12-06 missed), on 12-07'    => static function () {
+		$s = fresh();
+		group( $s, 511, 'Test Goby', 3, d( 1 ) );
+		perfect( $s, 5, d( 1 ), d( 1 ), d( 7 ), array( 'metro@' . d( 6 ) ) );
+		return array( $s, d( 7 ), 'run', 'b5' );
+	},
+	'metro broken (06 and 08 missed), on 12-08'         => static function () {
+		$s = fresh();
+		group( $s, 511, 'Test Goby', 3, d( 1 ) );
+		perfect( $s, 5, d( 1 ), d( 1 ), d( 8 ), array( 'metro@' . d( 6 ), 'metro@' . d( 8 ) ) );
+		return array( $s, d( 8 ), 'run', 'b5' );
+	},
+	'metro broken in the water it left (moved 12-07)'   => static function () {
+		$s = fresh();
+		$g = group( $s, 611, 'Test Goby', 3, d( 1 ) );
+		perfect( $s, 6, d( 1 ), d( 1 ), d( 6 ), array( 'metro@' . d( 6 ) ) );
+		move( $s, $g, 611, 511, d( 7 ) );
+		perfect( $s, 5, d( 1 ), d( 7 ), d( 8 ), array(), false );
+		return array( $s, d( 8 ), 'run', 'b5' );
+	},
+	'a dose step that is not a run (Formalin, 14 Day CF)' => static function () {
+		$s                           = fresh();
+		$s->buildings[6]['schedule'] = '14 Day CF';
+		group( $s, 611, 'Test Blenny', 2, d( 1 ) );
+		cu_dose( $s, 6, d( 1 ) );
+		cu_dose( $s, 6, d( 2 ) );
+		for ( $i = 2; $i <= 6; $i++ ) {
+			cu_read( $s, 6, d( $i ) );
+		}
+		log_on( $s, 6, d( 6 ), 'dose', \FisHotel\Misc\Sections\Clean_Room\Protocol::dose_text( 'formalin', 10, 'ml' ), 10 ); // So "done late, on 12-06" may be answered.
+		return array( $s, d( 6 ), 'step', 'b6' );
+	},
+	'no copper on the QT start day (Spa 500)'           => static function () {
+		$s = fresh();
+		group( $s, 511, 'Test Goby', 3, d( 1 ) );
+		cu_read( $s, 5, d( 0 ), 2.4 ); // The water had copper the day before: "already had copper" is offered.
+		return array( $s, d( 4 ), 'copper_start', 'b5' );
+	},
+	'no copper on a temporary tank\'s first day'        => static function () {
+		global $settings;
+		$s = fresh();
+		\FisHotel\Misc\Sections\Clean_Room\Front_Desk::perform( 'setup', array( 'store' => $s, 'settings' => $settings, 'today' => d( 1 ), 'tank' => null, 'base' => array( 'actor_id' => 8, 'source' => 'qr' ) ), array( 'slot' => 901, 'name' => 'Hospital', 'kind' => 'quarantine', 'gallons' => 10, 'template' => '14 Day CM', 'start_date' => d( 1 ) ) );
+		group( $s, 901, 'Test Wrasse', 1, d( 1 ) );
+		return array( $s, d( 4 ), 'copper_start', '' );
+	},
+);
+$pressed = 0;
+foreach ( $worlds as $label => $make ) {
+	list( $s, $today, $kind, $water ) = $make();
+	$item = item_of( m( $s, $today ), $kind, $water );
+	if ( null === $item ) {
+		check( $label . ': the line is there', false, json_encode( texts( m( $s, $today ) ) ) );
+		continue;
+	}
+	foreach ( Missed::offers( $item, $today, $settings ) as $offer ) {
+		list( $s, $today, $kind, $water ) = $make();
+		$item = item_of( m( $s, $today ), $kind, $water );
+		$more = array();
+		if ( null !== $offer['date'] ) {
+			$more['date'] = $offer['date']['value'];
+		}
+		if ( null !== $offer['amount'] ) {
+			$more['amount'] = '34';
+		}
+		if ( $offer['value'] ) {
+			$more['value'] = '2.4';
+		}
+		if ( $offer['reason'] ) {
+			$more['reason'] = 'kit empty';
+		}
+		$r1   = answer( $s, $today, $item, $offer['verb'], $more );
+		$once = written( $s );
+		$r2   = answer( $s, $today, $item, $offer['verb'], $more );
+		check( $label . ' — "' . $offer['label'] . '": taken once; again refused, nothing more written', isset( $r1['message'] ) && isset( $r2['error'] ) && written( $s ) === $once, json_encode( array( $r1, $r2 ) ) );
+		$pressed++;
+		if ( 'skip' === $offer['verb'] ) {
+			// "Take back" pressed twice: the second is refused.
+			$back = null;
+			foreach ( m( $s, $today )['answered'] as $a ) {
+				$back = $a;
+			}
+			$t1   = null === $back ? array() : answer( $s, $today, $item, 'off', array( 'row' => (string) $back['id'] ) );
+			$once = written( $s );
+			$t2   = null === $back ? array() : answer( $s, $today, $item, 'off', array( 'row' => (string) $back['id'] ) );
+			check( $label . ' — "Take back" twice: taken once, again refused', isset( $t1['message'] ) && isset( $t2['error'] ) && written( $s ) === $once, json_encode( array( $t1, $t2 ) ) );
+		}
+	}
+}
+check( 'every answer of the eight kinds of line was pressed', $pressed >= 20, (string) $pressed );
+
 fh_finish();
