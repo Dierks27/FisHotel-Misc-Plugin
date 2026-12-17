@@ -289,6 +289,18 @@ $s  = fresh();
 $a  = group( $s, 511, 'Test Goby', 4, d( 1 ) );
 $it = item( room_on( $s, d( 2 ) ), 'b5|copper start|' . d( 1 ) );
 check( 'held on 12-02: the answers offered', null !== $it && array( 'qt_today', 'logcu', 'qt_later' ) === array_column( Missed::offers( $it, d( 2 ), $settings ), 'verb' ) );
+ob_start();
+Admin_Temp::render_todo(
+	array(
+		'store'        => $s,
+		'settings'     => $settings,
+		'today'        => d( 2 ),
+		'tables_ok'    => true,
+		'can_settings' => true,
+	)
+);
+$html = (string) ob_get_clean();
+check( '…the desk\'s block says why the group has nothing due, and points to the answer', false !== strpos( $html, '<p class="fh-cr-fast fh-cr-qt-held">QT not started (no copper yet): 4 × Test Goby, Tank 511. Fed; nothing else is due for them. <a href="#fh-missed">' ) );
 $n = count( $s->logs );
 $e = count( $s->events );
 $r = answer( $s, d( 2 ), $it, 'qt_today' );

@@ -211,6 +211,10 @@ $fh_pull_first = isset( $list['pull'] ) && is_array( $list['pull'] ) && (int) ( 
 				<?php endif; ?>
 			<?php endif; ?>
 
+			<?php if ( ! empty( $fh_block['held']['text'] ) ) : // No copper on their QT start day (0.46.39): fed, nothing else due; answered in the red box. ?>
+				<p class="fh-cr-fast fh-cr-qt-held"><?php echo esc_html( $fh_block['held']['text'] ); ?> <a href="#fh-missed"><?php esc_html_e( 'Answer above', 'fishotel-misc-plugin' ); ?> &uarr;</a></p>
+			<?php endif; ?>
+
 			<?php if ( ! $fh_block['items'] && empty( $fh_block['fast'] ) ) : ?>
 				<p class="fh-cr-building__empty">
 					<?php
