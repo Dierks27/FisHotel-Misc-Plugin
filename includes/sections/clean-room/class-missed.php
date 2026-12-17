@@ -1934,6 +1934,33 @@ class Missed {
 	}
 
 	/**
+	 * A finish shift with the runs kept from a stint before that a later
+	 * dose finished (pure): each moves it to its own shift only when its
+	 * last needed dose came before the day the group finishes without it
+	 * — a group that reached that day had finished (finished is finished).
+	 *
+	 * @param int     $days   The shift without them.
+	 * @param array[] $kept   [ { bump, on }, … ] (history()'s keep).
+	 * @param string  $rstart The plan's day 1.
+	 * @param int     $end    end_day() of the plan (0 = none).
+	 * @return int
+	 */
+	private static function kept_bump( $days, array $kept, $rstart, $end ) {
+		$days = (int) $days;
+		foreach ( $kept as $k ) {
+			$bump = (int) ( $k['bump'] ?? 0 );
+			if ( $bump <= $days ) {
+				continue;
+			}
+			$fin = (int) $end > 0 && Replay::is_date( $rstart ) ? Replay::add_days( (string) $rstart, (int) $end - 1 + $days ) : '';
+			if ( '' === $fin || strcmp( (string) ( $k['on'] ?? '' ), $fin ) < 0 ) {
+				$days = $bump;
+			}
+		}
+		return $days;
+	}
+
+	/**
 	 * The days a water was dosed with a medication (pure).
 	 *
 	 * @param array  $med_doses medication => [ [ day, water ], … ].
@@ -2205,6 +2232,7 @@ class Missed {
 			'fin_walks' => array(),
 			'now'       => null,
 			'prev'      => array(),
+			'carried'   => array(),
 		);
 		$start = (string) $clock['start'];
 		$today = (string) $today;
@@ -2269,12 +2297,15 @@ class Missed {
 				$then  = $after ? self::stint_walk( $c['rule'], $c['plan'], $c['start'], $c['from'], $d, $a, max( $after ), $as, $c['prev'], $c['join'] ) : null;
 				$walk  = null !== $then && ! in_array( $then['state'], array( 'last_day', 'broken' ), true ) ? $then : $c['walk'];
 			}
-			if ( 'done' === $walk['state'] ) {
-				$days = max( $days, (int) $walk['shift'] ); // Done since by a later dose: the finish follows it.
-			}
+			// Done since by a later dose: the finish follows its last needed dose — when that dose came before the
+			// day the group finished without it (finished is finished: a dose on or after that day moves nothing).
+			$bump = 'done' === $walk['state'] ? (int) $walk['shift'] : 0;
+			$on   = 'done' === $walk['state'] && array() !== $walk['counted'] ? (string) end( $walk['counted'] )['date'] : '';
 			return array(
 				'walk' => $walk,
 				'days' => $days,
+				'bump' => $bump,
+				'on'   => $on,
 			);
 		};
 		foreach ( $stints as $st ) {
@@ -2339,11 +2370,18 @@ class Missed {
 				$seg[ $med ]['walk'] = $walk;
 			}
 			// Its finish shift then: each run of it, and each run kept from a stint before (read on the day it left).
-			$days = 0;
+			$days  = 0;
+			$bumps = array();
 			foreach ( $cur as $med => $c ) {
-				$days = max( $days, isset( $seg[ $med ] ) ? $of( $med, $c['walk'] ) : $keep( $med, $c, $left )['days'] );
+				if ( isset( $seg[ $med ] ) ) {
+					$days = max( $days, $of( $med, $c['walk'] ) );
+					continue;
+				}
+				$k       = $keep( $med, $c, $left );
+				$days    = max( $days, $k['days'] );
+				$bumps[] = $k;
 			}
-			$days = $follow ? $days : 0;
+			$days = $follow ? self::kept_bump( $days, $bumps, $rstart, self::end_day( (array) $body['steps'] ) ) : 0;
 			$all  = true;
 			foreach ( $seg as $med => $run ) {
 				$all = $all && ( isset( $out['done'][ $med ] ) || 'done' === $run['walk']['state'] );
@@ -2367,6 +2405,31 @@ class Missed {
 		}
 		// The runs the stint it is in now has none of (any, once it finished): kept from the last stint that had them.
 		$here = null !== $out['now'] && ! $no_here ? self::runs_of( $out['now'][3], $option ) : array();
+		// A run it has here too, on a plan whose day 1 came on or after the day it left the stint before (a temporary
+		// tank that started after it came in): none of that stint's days is on this plan, so what it missed there is
+		// carried in as it stood — red until answered or a dose of it comes — beside its run here.
+		if ( $here && '' === $out['finished'] ) {
+			$nw     = (string) $out['now'][2];
+			$nbody  = (array) $out['now'][3];
+			$nstart = 'temp' === (string) ( $waters[ $nw ]['type'] ?? '' ) && Replay::is_date( $nbody['start'] ?? null ) ? (string) $nbody['start'] : $start;
+			if ( 'temp' === (string) ( $waters[ $nw ]['type'] ?? '' ) && Replay::is_date( $waters[ $nw ]['start'] ?? null ) ) {
+				$nstart = self::latest( array( $nstart, (string) $waters[ $nw ]['start'] ) );
+			}
+			foreach ( $here as $med => $run ) {
+				if ( ! isset( $cur[ $med ] ) || strcmp( $nstart, (string) $cur[ $med ]['until'] ) < 0 ) {
+					continue;
+				}
+				$c = $cur[ $med ];
+				if ( ! in_array( $c['walk']['state'], array( 'last_day', 'broken' ), true ) || strcmp( (string) $c['walk']['next_due'], (string) $c['until'] ) >= 0 ) {
+					continue;
+				}
+				$out['carried'][ $med ] = array(
+					'rule'  => $c['rule'],
+					'until' => $c['until'],
+					'walk'  => $keep( $med, $c, $today )['walk'],
+				);
+			}
+		}
 		foreach ( $cur as $med => $c ) {
 			if ( isset( $here[ $med ] ) && '' === $out['finished'] ) {
 				continue;
@@ -2374,6 +2437,8 @@ class Missed {
 			$k    = $keep( $med, $c, $today );
 			$walk = $k['walk'];
 			$days = $k['days'];
+			$bump = $k['bump'];
+			$on   = $k['on'];
 			$out['kept'][ $med ] = array(
 				'rule'  => $c['rule'],
 				'plan'  => $c['plan'],
@@ -2381,6 +2446,8 @@ class Missed {
 				'until' => $c['until'],
 				'walk'  => $walk,
 				'shift' => $follow ? $days : 0,
+				'bump'  => $follow ? $bump : 0,
+				'on'    => $on,
 			);
 		}
 		return $out;
@@ -2667,6 +2734,16 @@ class Missed {
 					$shift[ $at ] = (int) $k['shift'];
 				}
 			}
+			$was = (int) ( $shift[ $at ] ?? 0 );
+			$now = self::kept_bump( $was, array_values( $hist['kept'] ), $clock['rstart'], $end_day );
+			if ( $now > $was ) {
+				foreach ( $hist['kept'] as $med => $k ) {
+					if ( (int) ( $k['bump'] ?? 0 ) === $now ) {
+						$why[ $at ] = self::moved_why( $med, $k['walk'] );
+					}
+				}
+				$shift[ $at ] = $now;
+			}
 		}
 		// Extras are listed before the (moved) finish only.
 		$out_runs = array();
@@ -2833,6 +2910,34 @@ class Missed {
 					'due'   => $due,
 					'stood' => self::water_on( $clock['timeline'], $due ),
 					'here'  => in_array( $key, self::waters_on( $clock['timeline'], $due ), true ), // It stood in this water that day.
+				);
+			}
+			// What a group carried into a tank that started after it came (history(): carried), as it stood there.
+			foreach ( $judged as $at => $clock ) {
+				$car = $clock['hist']['carried'][ $med ] ?? null;
+				if ( null === $car || ! empty( $clock['tank_wait'] ) ) {
+					continue;
+				}
+				$walk = $car['walk'];
+				$late = 'last_day' === $walk['state'] && ( ! empty( $car['rule']['late_red'] ) || '' === (string) $walk['last'] );
+				if ( ( ! $late && 'broken' !== $walk['state'] ) || strcmp( (string) $walk['next_due'], (string) $car['until'] ) >= 0 ) {
+					continue;
+				}
+				if ( Replay::is_date( $reset ) && strcmp( (string) $walk['last_ok'], $reset ) < 0 ) {
+					continue;
+				}
+				$subject = ( 'broken' === $walk['state'] ? 'broken:' : 'course:' ) . $med;
+				$due     = (string) $walk['next_due'];
+				$answer  = $facts[ $clock['member'] . '|' . $subject . '|' . $due ] ?? null;
+				if ( null !== $answer && in_array( $answer['verb'], array( 'skip', 'late' ), true ) ) {
+					continue;
+				}
+				$cands[ $walk['state'] ][] = array(
+					'walk'  => $walk,
+					'at'    => $at,
+					'due'   => $due,
+					'stood' => self::water_on( $clock['timeline'], $due ),
+					'here'  => in_array( $key, self::waters_on( $clock['timeline'], $due ), true ),
 				);
 			}
 			foreach ( array( 'broken', 'last_day' ) as $state ) {
