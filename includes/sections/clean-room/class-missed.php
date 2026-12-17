@@ -2718,7 +2718,8 @@ class Missed {
 				ksort( $baths );
 				$subject        = ( 'broken' === $state ? 'broken:' : 'course:' ) . $med;
 				$there          = $rep['stood'] !== $key && $doses_it ? (string) $waters[ $rep['stood'] ]['label'] : '';
-				$item           = self::run_item( $water, $med, $info['rule'], $rep['walk'], (string) $rep['due'], $subject, $rep['stood'] === $key || $rep['here'], array_keys( $baths ), $there, ! isset( $runs[ $med ] ), $doses );
+				$none           = ! isset( $runs[ $med ] ) ? true : ( ! empty( $judged[ $rep['at'] ]['tank_wait'] ) ? 'tank' : false );
+				$item           = self::run_item( $water, $med, $info['rule'], $rep['walk'], (string) $rep['due'], $subject, $rep['stood'] === $key || $rep['here'], array_keys( $baths ), $there, $none, $doses );
 				$item['groups'] = array_values( array_unique( $groups ) );
 				$item['members'] = $members;
 				$item['log_ok'] = $one;
@@ -3519,8 +3520,9 @@ class Missed {
 	 * @param bool   $here    Whether the group stood in this water the day the dose was due.
 	 * @param string[] $baths  The bath and move days now in force for its groups (a shift; [] = as planned).
 	 * @param string   $there  The water the dose was due in, when another one ('' = this water).
-	 * @param bool     $none_here Whether the schedule of this water (as it is now) has no run of it: the line is about
-	 *                            a stint before, and no next dose of it is asked here.
+	 * @param bool|string $none_here Whether no next dose of it is asked here: true = the schedule of this water (as
+	 *                            it is now) has no run of it; 'tank' = a temporary tank not started yet. The line
+	 *                            is about a stint before.
 	 * @param array[]  $doses  [ [ group, its dose ], … ] of every group of the line (named when they differ).
 	 * @return array
 	 */
@@ -3597,8 +3599,11 @@ class Missed {
 			if ( false !== $cut ) {
 				$text = substr( $text, 0, $cut );
 			}
-			/* translators: 1: water, 2: medication */
-			$text .= ' ' . sprintf( __( 'The schedule of %1$s has no %2$s run now: nothing more of this run is asked there.', 'fishotel-misc-plugin' ), $where, $label );
+			$text .= ' ' . ( 'tank' === $none_here
+				/* translators: %s: water */
+				? sprintf( __( 'Nothing of this run is asked in %s until its treatment starts.', 'fishotel-misc-plugin' ), $where )
+				/* translators: 1: water, 2: medication */
+				: sprintf( __( 'The schedule of %1$s has no %2$s run now: nothing more of this run is asked there.', 'fishotel-misc-plugin' ), $where, $label ) );
 		}
 		if ( $mixed ) {
 			// One line for groups at different doses: each group with its own.
