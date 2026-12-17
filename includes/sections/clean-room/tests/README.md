@@ -68,6 +68,8 @@ php  includes/sections/clean-room/tests/todo-missed-golden-test.php # 0.46.39: n
 php  includes/sections/clean-room/tests/missed-agree-test.php  # 0.46.39: the runs drive what is due; desk, phone, tank screen, Dose sheet and Board agree
 php  includes/sections/clean-room/tests/missed-answer-test.php # 0.46.39: the answers — the rows each writes, refused when no longer open / stale, late rows on their day, the QT start through Qt_Start, History's words, Take back, No extra dose
 node includes/sections/clean-room/tests/missed-desk.test.js    # 0.46.39: what a red-box answer posts (missedFields()) and Take back
+php  includes/sections/clean-room/tests/missed-phone-test.php  # 0.46.39: the phone is handed the desk's red box; the act missed writes through the desk's writer; the tank strip
+node includes/sections/clean-room/tests/missed-phone.test.js   # 0.46.39: the phone's red box, its answers opening in place, the tank strip, nothing new on a day with nothing missed
 php  includes/sections/clean-room/tests/qt-pending-test.php   # 0.46.38: the fish order's Save keeps Start QT late — kept / not kept / forgotten / changed in another window, "QT starts", the page draws it, the date box out of the form's check, check-in and delete forget it
 php  includes/sections/clean-room/tests/voice-readback-test.php # 0.46.36: the parser's read-back of spoken arrivals (size in inches, day, QT start) kept in fixtures/voice-readback.json
 php  includes/sections/clean-room/tests/unpack-rules-test.php  # 0.46.36: Unpack — the bag note, the Undo rule for two arrivals, a line's state, the numbers of a bag, check_in()'s bag options
@@ -945,6 +947,22 @@ system temp directory (`FH_TEST_TMP` overrides).
   day 1; the red box's forms (native date boxes held to their days).
 - **missed-desk.test.js** (0.46.39) — `missedFields()`: what a red-box
   answer posts, only the fields its form has; the page uses it.
+- **missed-phone-test.php** (0.46.39) — what the phone is handed
+  (`Front_Desk::todo_screen()` → `Missed::screen()`): the desk's title,
+  lead, lines, ids, fingerprints and answers word for word, the units;
+  none of the room's working; the red strip of a tank whose water has an
+  open line (`Missed::strip_text()`), none on a Clean Room tank; the act
+  `missed` (`Front_Desk::perform()`) writes through `Missed::answer()`
+  (a note row, source qr), refuses a line no longer open / a stale page /
+  a short reason, Take back, "log it now" as a real dose on its day; a
+  day with nothing missed: no new key anywhere.
+- **missed-phone.test.js** (0.46.39) — js/front-desk.js on the stand-in
+  DOM: `missedHeadline()` / `missedPost()`; the red box first on the
+  day's list (role alert, named by its title), " · 2 missed" after the
+  count, Take back; an answer's boxes open in place (a native date box
+  held to its days, labels, one open at a time, what was typed kept),
+  nothing sent while something is missing; the tank strip opens the list;
+  nothing missed: the screens as before.
 - **todo-dose-test.php** (0.46.38) — the desk's To do and a medication
   dosed to a level, numbers worked out by hand on 205 and 100 gallons:
   "test first: each 0.1 below 2.00 takes 14.2 ml for 205 gal" (6.9 ml on

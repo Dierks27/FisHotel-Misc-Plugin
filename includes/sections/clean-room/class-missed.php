@@ -2499,4 +2499,272 @@ class Missed {
 		$note = sprintf( __( 'logged late %s', 'fishotel-misc-plugin' ), \FisHotel\Misc\Dates::us( $today ) );
 		return $store->log_dose( $place['building'], $place['tank'], $med, (float) $amount, (string) $unit, $note, (int) $base['actor_id'], (string) $base['source'], Store::site_noon_utc( $day ) );
 	}
+
+	/* ============================================================== */
+	/*  The same words on the phone, the Board and Today (0.46.39)     */
+	/* ============================================================== */
+
+	/**
+	 * What a missed line is called in a short list (pure): the medication
+	 * of a run, "copper reading" for a missed reading, "QT not started" for
+	 * a copper start, else the step's own label. One name for one thing on
+	 * the phone's strip, the Board and the Today line.
+	 *
+	 * @param array $item An item of room().
+	 * @return string
+	 */
+	public static function short_name( array $item ) {
+		$kind = (string) ( $item['kind'] ?? '' );
+		if ( 'run' === $kind ) {
+			return (string) ( $item['step'] ?? '' );
+		}
+		if ( 'copper_test' === $kind ) {
+			return __( 'copper reading', 'fishotel-misc-plugin' );
+		}
+		if ( 'copper_start' === $kind ) {
+			return __( 'QT not started', 'fishotel-misc-plugin' );
+		}
+		return (string) ( $item['step'] ?? '' );
+	}
+
+	/**
+	 * Missed lines as short parts (pure): one per name (and water, when
+	 * $with_where), in the order of the list, with its days —
+	 * "Metronidazole (12-06-26)", "copper reading in Building 500
+	 * (12-05-26, 12-06-26)".
+	 *
+	 * @param array[] $items      Items of room().
+	 * @param bool    $with_where Name the water too.
+	 * @return string[]
+	 */
+	public static function short_parts( array $items, $with_where = false ) {
+		$by = array();
+		foreach ( $items as $item ) {
+			$name = self::short_name( (array) $item );
+			$key  = ( $with_where ? (string) ( $item['water'] ?? '' ) : '' ) . '|' . $name;
+			if ( ! isset( $by[ $key ] ) ) {
+				$by[ $key ] = array(
+					/* translators: 1: what was missed, 2: water */
+					'name' => $with_where ? sprintf( __( '%1$s in %2$s', 'fishotel-misc-plugin' ), $name, (string) ( $item['where'] ?? '' ) ) : $name,
+					'days' => array(),
+				);
+			}
+			$day = (string) ( $item['due'] ?? '' );
+			if ( '' !== $day ) {
+				$by[ $key ]['days'][ $day ] = \FisHotel\Misc\Dates::us( $day );
+			}
+		}
+		$out = array();
+		foreach ( $by as $part ) {
+			ksort( $part['days'] );
+			$out[] = $part['days'] ? $part['name'] . ' (' . implode( ', ', $part['days'] ) . ')' : $part['name'];
+		}
+		return $out;
+	}
+
+	/**
+	 * The open items of one water (pure).
+	 *
+	 * @param array  $missed room() (or the list's 'missed').
+	 * @param string $water  'b12' / 's40'.
+	 * @return array[]
+	 */
+	public static function items_of( array $missed, $water ) {
+		$out = array();
+		foreach ( (array) ( $missed['items'] ?? array() ) as $item ) {
+			if ( (string) ( $item['water'] ?? '' ) === (string) $water && '' !== (string) $water ) {
+				$out[] = $item;
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * The water key of a room tank (a slot: its setup; '' for a free slot).
+	 *
+	 * @param array $tank Room tank (building_id, setup, number, building).
+	 * @return string
+	 */
+	public static function tank_water( array $tank ) {
+		if ( Layout::is_slot( $tank ) ) {
+			return ! empty( $tank['setup']['id'] ) ? 's' . (int) $tank['setup']['id'] : '';
+		}
+		return (int) ( $tank['building_id'] ?? 0 ) > 0 ? 'b' . (int) $tank['building_id'] : '';
+	}
+
+	/**
+	 * The red strip under a tank's title on the phone (pure): "Missed in
+	 * this water: Metronidazole (12-06-26) — answer on To do"; '' when
+	 * nothing in its water is open.
+	 *
+	 * @param array  $missed room().
+	 * @param string $water  The tank's water.
+	 * @return string
+	 */
+	public static function strip_text( array $missed, $water ) {
+		$items = self::items_of( $missed, $water );
+		if ( ! $items ) {
+			return '';
+		}
+		/* translators: %s: what was missed, with its days */
+		return sprintf( __( 'Missed in this water: %s — answer on To do', 'fishotel-misc-plugin' ), implode( ' · ', self::short_parts( $items ) ) );
+	}
+
+	/**
+	 * The red line under a building's (or a temporary tank's) header on
+	 * the Board (pure): "Missed: Metronidazole (12-06-26) · copper reading
+	 * (12-05-26) — answer on To do"; '' when nothing is open there.
+	 *
+	 * @param array  $missed room().
+	 * @param string $water  'b12' / 's40'.
+	 * @return string
+	 */
+	public static function board_text( array $missed, $water ) {
+		$items = self::items_of( $missed, $water );
+		if ( ! $items ) {
+			return '';
+		}
+		/* translators: %s: what was missed, with its days */
+		return sprintf( __( 'Missed: %s — answer on To do', 'fishotel-misc-plugin' ), implode( ' · ', self::short_parts( $items ) ) );
+	}
+
+	/**
+	 * "· 3 missed" for a count (pure); '' for none.
+	 *
+	 * @param int $count Open items.
+	 * @return string
+	 */
+	public static function count_text( $count ) {
+		$count = (int) $count;
+		/* translators: %d: missed steps */
+		return $count > 0 ? sprintf( _n( '%d missed', '%d missed', $count, 'fishotel-misc-plugin' ), $count ) : '';
+	}
+
+	/**
+	 * The Tools Today line's key.
+	 *
+	 * @var string
+	 */
+	const TODAY_KEY = 'clean-room-missed';
+
+	/**
+	 * The most characters of the Today line (as Past_Due's lines).
+	 *
+	 * @var int
+	 */
+	const LINE_MAX = 160;
+
+	/**
+	 * The Tools Today line (pure): "Missed in the fish room: 3 —
+	 * Metronidazole in Building 500 (12-06-26), copper reading in Building
+	 * 500 (12-05-26)." — at most LINE_MAX characters, the rest "… and 2
+	 * more"; linked to the red box on To do. Null when nothing is open.
+	 *
+	 * @param array  $missed room().
+	 * @param string $url    The To do tab.
+	 * @return array|null
+	 */
+	public static function today_line( array $missed, $url ) {
+		$count = (int) ( $missed['count'] ?? 0 );
+		if ( $count <= 0 ) {
+			return null;
+		}
+		$parts = self::short_parts( (array) ( $missed['items'] ?? array() ), true );
+		/* translators: %d: missed steps */
+		$lead = sprintf( __( 'Missed in the fish room: %d — ', 'fishotel-misc-plugin' ), $count );
+		$text = '';
+		$n    = count( $parts );
+		for ( $shown = $n; $shown >= 1; $shown-- ) {
+			$more = $n - $shown;
+			/* translators: %d: how many more */
+			$tail = $more > 0 ? ' ' . sprintf( __( '… and %d more', 'fishotel-misc-plugin' ), $more ) . '.' : '.';
+			$text = $lead . implode( ', ', array_slice( $parts, 0, $shown ) ) . $tail;
+			if ( strlen( $text ) <= self::LINE_MAX ) {
+				break;
+			}
+		}
+		if ( strlen( $text ) > self::LINE_MAX ) {
+			$text = function_exists( 'mb_strcut' ) ? mb_strcut( $text, 0, self::LINE_MAX - 3, 'UTF-8' ) . '…' : substr( $text, 0, self::LINE_MAX );
+		}
+		return array(
+			'key'    => self::TODAY_KEY,
+			'group'  => 'fish-room',
+			'text'   => $text,
+			'detail' => __( 'Each one needs an answer on To do.', 'fishotel-misc-plugin' ),
+			'url'    => '' !== (string) $url ? (string) $url . '#fh-missed' : '',
+			'count'  => $count,
+			'tone'   => 'bad',
+		);
+	}
+
+	/**
+	 * The Today section's lines with the missed line (pure): one already
+	 * there under its key is replaced, never doubled; none when null.
+	 *
+	 * @param mixed      $lines What the filter carries so far.
+	 * @param array|null $line  today_line().
+	 * @return array[]
+	 */
+	public static function with_today_line( $lines, $line ) {
+		$out = array();
+		foreach ( is_array( $lines ) ? $lines : array() as $existing ) {
+			if ( is_array( $existing ) && self::TODAY_KEY === (string) ( $existing['key'] ?? '' ) ) {
+				continue;
+			}
+			$out[] = $existing;
+		}
+		if ( is_array( $line ) ) {
+			$out[] = $line;
+		}
+		return $out;
+	}
+
+	/**
+	 * The phone's red box (pure; Front_Desk::todo_screen()): the same
+	 * lines, answers and words as the desk's, ready to draw — each line its
+	 * id, fingerprint (sig), text and answers (offers()); the answers of
+	 * the last days with Take back; the units an amount may be in. Empty
+	 * when nothing is open and nothing was answered lately.
+	 *
+	 * @param array  $missed   room().
+	 * @param string $today    Site date.
+	 * @param array  $settings Settings.
+	 * @return array
+	 */
+	public static function screen( array $missed, $today, array $settings = array() ) {
+		$count    = (int) ( $missed['count'] ?? 0 );
+		$answered = (array) ( $missed['answered'] ?? array() );
+		if ( $count <= 0 && ! $answered ) {
+			return array();
+		}
+		$items = array();
+		foreach ( (array) ( $missed['items'] ?? array() ) as $item ) {
+			$items[] = array(
+				'id'     => (string) $item['id'],
+				'sig'    => self::sig( $item ),
+				'water'  => (string) $item['water'],
+				'kind'   => (string) $item['kind'],
+				'text'   => (string) $item['text'],
+				'offers' => self::offers( $item, (string) $today, $settings ),
+			);
+		}
+		$lately = array();
+		foreach ( $answered as $answer ) {
+			$lately[] = array(
+				'id'   => (int) $answer['id'],
+				'text' => (string) $answer['text'],
+				'day'  => \FisHotel\Misc\Dates::us( (string) ( $answer['day'] ?? '' ) ),
+			);
+		}
+		return array(
+			'count'     => $count,
+			/* translators: %d: missed steps */
+			'title'     => sprintf( __( 'Missed — each one needs an answer (%d)', 'fishotel-misc-plugin' ), $count ),
+			'lead'      => __( 'Nothing here moves by itself. History keeps every answer.', 'fishotel-misc-plugin' ),
+			'countText' => self::count_text( $count ),
+			'items'     => $items,
+			'answered'  => $lately,
+			'units'     => array_values( Medications::UNITS ),
+		);
+	}
 }

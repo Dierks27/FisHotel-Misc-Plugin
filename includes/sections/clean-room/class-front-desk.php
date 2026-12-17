@@ -119,6 +119,14 @@ class Front_Desk {
 	const UNPACK_ACTS = array( 'bag', 'not_came', 'came_after_all', 'rest_not_came' );
 
 	/**
+	 * The act that answers a missed line on the phone (0.46.39,
+	 * Missed::answer()): it names no tank — the line names its water.
+	 *
+	 * @var string
+	 */
+	const MISSED_ACT = 'missed';
+
+	/**
 	 * Register hooks. The AJAX hooks are registered on every request
 	 * (admin-ajax.php is is_admin()); the page hooks only matter on the
 	 * front end; the cookie filter only on a login bound for this page.
@@ -558,6 +566,21 @@ class Front_Desk {
 			'todoLeftOne'        => __( '%d thing left to do', 'fishotel-misc-plugin' ),
 			'todoAllDone'        => __( 'All done', 'fishotel-misc-plugin' ),
 			'todoNothing'        => __( 'Nothing is due today', 'fishotel-misc-plugin' ),
+			// What was missed in quarantine (0.46.39): the red box's own words (the lines and answers come with the list).
+			'missedAnswered'     => __( 'Answered lately', 'fishotel-misc-plugin' ),
+			'missedTakeBack'     => __( 'Take back', 'fishotel-misc-plugin' ),
+			/* translators: 1: date, 2: date */
+			'missedDay'          => __( 'Pick a day between %1$s and %2$s.', 'fishotel-misc-plugin' ),
+			'missedAmount'       => __( 'How much went in? Type the amount.', 'fishotel-misc-plugin' ),
+			'missedValue'        => __( 'Type the reading (0 to 10).', 'fishotel-misc-plugin' ),
+			'missedReason'       => __( 'Why was it not done? A few words.', 'fishotel-misc-plugin' ),
+			'missedDayLabel'     => __( 'Day', 'fishotel-misc-plugin' ),
+			'missedAmountLabel'  => __( 'Amount', 'fishotel-misc-plugin' ),
+			'missedAmountIfNone' => __( 'Amount, if none is logged that day', 'fishotel-misc-plugin' ),
+			'missedUnit'         => __( 'Unit', 'fishotel-misc-plugin' ),
+			'missedValueLabel'   => __( 'Copper reading', 'fishotel-misc-plugin' ),
+			'missedReasonLabel'  => __( 'Why it was not done', 'fishotel-misc-plugin' ),
+			'missedReasonHint'   => __( 'why? a few words', 'fishotel-misc-plugin' ),
 			/* translators: 1: the feeding step, 2: number of tanks (one) */
 			'feedOne'            => __( '%1$s — %2$d tank with fish', 'fishotel-misc-plugin' ),
 			/* translators: 1: the feeding step, 2: number of tanks */
@@ -681,7 +704,7 @@ class Front_Desk {
 		$data['recent']   = $store->recent_species( 10 );
 		$data['sizes']    = Sizes::standard( $store, $settings )['sizes'];
 		$data['picks']    = self::picks( $store );
-		$data['todoList'] = is_array( $room['todo'] ) ? self::todo_screen( $room['todo'] ) : null;
+		$data['todoList'] = is_array( $room['todo'] ) ? self::todo_screen( $room['todo'], $settings ) : null;
 		$data['temp']     = self::temp_sheet( $tanks, $protocols, $today );
 
 		if ( ! $current ) {
@@ -748,6 +771,11 @@ class Front_Desk {
 			'url'         => Clean_Room::front_desk_url( (int) $current['number'] ),
 			'temp'        => $slot ? self::slot_screen( $current, $today ) : null,
 		);
+		// Something missed in this tank's water (0.46.39): the red strip under its title, linked to the day's list.
+		$strip = isset( $room['todo']['missed'] ) && is_array( $room['todo']['missed'] ) ? Missed::strip_text( $room['todo']['missed'], Missed::tank_water( $current ) ) : '';
+		if ( '' !== $strip ) {
+			$data['tank']['missed'] = $strip;
+		}
 
 		return $data;
 	}
@@ -894,12 +922,16 @@ class Front_Desk {
 
 	/**
 	 * The day's list as the page shows it: Todo::build() with the age of
-	 * every copper reading in words.
+	 * every copper reading in words — and, when something was missed in
+	 * quarantine (0.46.39), the red box as the phone draws it
+	 * (Missed::screen(): the lines, their answers, the answers of the last
+	 * days); nothing of it on a day with nothing to say.
 	 *
-	 * @param array $list Todo::build().
+	 * @param array $list     Todo::build().
+	 * @param array $settings Settings (the units an answer's amount is in).
 	 * @return array
 	 */
-	public static function todo_screen( array $list ) {
+	public static function todo_screen( array $list, array $settings = array() ) {
 		$ago = static function ( $logged_at ) {
 			return '' !== (string) $logged_at ? self::relative_age( max( 0, time() - (int) strtotime( $logged_at . ' UTC' ) ) ) : '';
 		};
@@ -917,6 +949,13 @@ class Front_Desk {
 			$list['pull'] = Reserve::pull_words( $list['pull'], ! empty( $list['fast']['hint'] ) );
 		}
 		$list['lost_text'] = ! empty( $list['lost'] ) ? Reserve::lost_text( Reserve_Shop::lost_fish( (array) $list['lost'] ) ) : '';
+		if ( isset( $list['missed'] ) ) {
+			$missed = is_array( $list['missed'] ) ? Missed::screen( $list['missed'], (string) ( $list['date'] ?? '' ), $settings ) : array();
+			unset( $list['missed'] );
+			if ( $missed ) {
+				$list['missed'] = $missed; // What was missed in quarantine (0.46.39): the red box first on the list.
+			}
+		}
 		return $list;
 	}
 
@@ -1262,7 +1301,7 @@ class Front_Desk {
 		$today    = Clean_Room::today();
 		$tank     = $tankn > 0 ? $store->tank_by_number( $tankn ) : null;
 
-		if ( ! in_array( $act, array_merge( array( 'undo', 'alias' ), self::UNPACK_ACTS ), true ) && ! in_array( $act, Temp_Tanks::ACTS, true ) && ( ! $tank || 'offline' === $tank['status'] ) ) {
+		if ( ! in_array( $act, array_merge( array( 'undo', 'alias', self::MISSED_ACT ), self::UNPACK_ACTS ), true ) && ! in_array( $act, Temp_Tanks::ACTS, true ) && ( ! $tank || 'offline' === $tank['status'] ) ) {
 			wp_send_json_error( array( 'message' => __( 'That tank is not in the layout.', 'fishotel-misc-plugin' ) ), 400 );
 		}
 
@@ -1291,6 +1330,9 @@ class Front_Desk {
 			}
 			if ( ! empty( $result['keep_undo'] ) ) {
 				$error['keepUndo'] = true; // An Undo refused for what stands since: the phone keeps its button (fix round 7).
+			}
+			if ( self::MISSED_ACT === $act ) {
+				$error['screen'] = self::screen_data( $tankn ); // The day's list as it is now: a line answered elsewhere is gone, what was typed stays on the page.
 			}
 			if ( ! empty( $result['ask'] ) ) {
 				$error['ask'] = (string) $result['ask']; // Unpack: "changed since this screen was drawn" / "may be these fish" / "look again".
@@ -1410,6 +1452,11 @@ class Front_Desk {
 				case 'not_came':
 				case 'came_after_all':
 					$result = Unpack_Bag::not_came( $ctx['store'], self::int( $raw, 'order_id' ), self::int( $raw, 'line_id' ), 'came_after_all' === (string) $act, $ctx['today'], $ctx['settings'] );
+					break;
+				case self::MISSED_ACT:
+					// What was missed in quarantine (0.46.39): an answer, "No extra dose" or "Take back" — the desk's
+					// writer, which works the line out again and writes only while it is open.
+					$result = Missed::answer( $ctx['store'], $raw, (array) $ctx['base'], (string) $ctx['today'], (array) $ctx['settings'] );
 					break;
 				case 'rest_not_came':
 					$result = Unpack_Bag::rest_not_came( $ctx['store'], self::int( $raw, 'order_id' ), $ctx['today'], $ctx['settings'] );

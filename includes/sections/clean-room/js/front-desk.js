@@ -839,6 +839,72 @@
 	}
 
 	/**
+	 * What follows the day's count when something was missed in quarantine
+	 * (0.46.39): " · 2 missed"; '' on a day with nothing missed.
+	 *
+	 * @param {Object|null} list The day's list (missed: count, countText).
+	 * @return {string}
+	 */
+	function missedHeadline(list) {
+		var missed = list && list.missed ? list.missed : null;
+		var count = missed ? parseInt(missed.count, 10) || 0 : 0;
+		return count > 0 ? ' · ' + (missed.countText || String(count)) : '';
+	}
+
+	/**
+	 * What an answer to a missed line posts (pure; 0.46.39): the act, the
+	 * answer (verb), the line (id) and how the page showed it (sig), and
+	 * only what the answer asks for — or, when something it asks for is
+	 * missing or out of its range, the sentence that says so (nothing is
+	 * sent). The server checks it all again.
+	 *
+	 * @param {Object} item    The line: id, sig.
+	 * @param {Object} offer   The answer: verb, date {min, max}, amount {unit, optional}, value, reason.
+	 * @param {Object} draft   What was typed: date, amount, unit, value, reason.
+	 * @param {Object} strings missedDay, missedAmount, missedValue, missedReason.
+	 * @return {{fields: Object}|{error: string}}
+	 */
+	function missedPost(item, offer, draft, strings) {
+		var s = strings || {};
+		var d = draft || {};
+		var fields = { act: 'missed', verb: String(offer.verb || ''), id: String(item.id || ''), sig: String(item.sig || ''), via: 'qr' };
+		if (offer.date) {
+			var day = String(d.date || offer.date.value || '');
+			if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || day < offer.date.min || day > offer.date.max) {
+				return { error: fmt(s.missedDay || 'Pick a day between %1$s and %2$s.', usDate(offer.date.min), usDate(offer.date.max)) };
+			}
+			fields.date = day;
+		}
+		if (offer.amount) {
+			var amount = String(d.amount === null || typeof d.amount === 'undefined' ? '' : d.amount).trim();
+			if (amount !== '' || !offer.amount.optional) {
+				var n = parseFloat(amount);
+				if (!(n > 0) || n >= 100000 || !/^\d*\.?\d+$/.test(amount)) {
+					return { error: s.missedAmount || 'How much went in? Type the amount.' };
+				}
+				fields.amount = amount;
+				fields.unit = String(d.unit || offer.amount.unit || '');
+			}
+		}
+		if (offer.value) {
+			var value = String(d.value === null || typeof d.value === 'undefined' ? '' : d.value).trim();
+			var v = parseFloat(value);
+			if (value === '' || !/^\d*\.?\d+$/.test(value) || v < 0 || v > 10) {
+				return { error: s.missedValue || 'Type the reading (0 to 10).' };
+			}
+			fields.value = value;
+		}
+		if (offer.reason) {
+			var reason = String(d.reason || '').trim();
+			if (reason.length < 3 || reason.length > 200) {
+				return { error: s.missedReason || 'Why was it not done? A few words.' };
+			}
+			fields.reason = reason;
+		}
+		return { fields: fields };
+	}
+
+	/**
 	 * The one line of a tank's "Today" strip: "Today · 2 to do", "Today ·
 	 * all done", and — on a day the tank goes without food because fish
 	 * ship from its water — "· no feeding" ("Today · no feeding" when
@@ -1157,6 +1223,8 @@
 	api.feedText = feedText;
 	api.flagText = flagText;
 	api.todoHeadline = todoHeadline;
+	api.missedHeadline = missedHeadline;
+	api.missedPost = missedPost;
 	api.stripLine = stripLine;
 	api.moveClears = moveClears;
 	api.gridTanks = gridTanks;
@@ -1195,7 +1263,9 @@
 		note: null, // An error, or a "Saved" with nothing to undo, in its seconds: { text, error, at, until, tap }.
 		last: null, // The last thing done on this page: { text, at }.
 		msg: null,  // The whole message, while its sheet is open.
-		openFeeds: {}
+		openFeeds: {},
+		missedOpen: '', // The answer to a missed line whose boxes are open: "<line id>|<verb>" (0.46.39).
+		missedDraft: {} // What was typed into those boxes, kept through a redraw.
 	};
 
 	var TODAY_KEY = 'fhFrontDeskTodayOpen';
@@ -2058,6 +2128,10 @@
 		var tk = tank();
 		var occ = tk.occupants || [];
 		app.appendChild(header(tankHeading(tk), tankSub()));
+		if (tk.missed) {
+			// Something missed in this tank's water (0.46.39): a red strip that opens the day's list at its red box.
+			app.appendChild(el('button', { type: 'button', class: 'fh-fd-missed-strip', text: tk.missed + ' ▸', on: { click: function () { go('today'); } } }));
+		}
 
 		// The fish rows first: "−1 lost" must be the first thing under the title.
 		if (!occ.length) {
@@ -4545,7 +4619,7 @@
 			on: { click: function () { go('today'); } }
 		}, [
 			el('span', { class: 'fh-fd-today-entry__title', text: t('today', 'Today') }),
-			el('span', { class: 'fh-fd-today-entry__count', text: todoHeadline(list, i18n) + (flags ? ' · ' + flagsText(flags, i18n) : '') }),
+			el('span', { class: 'fh-fd-today-entry__count', text: todoHeadline(list, i18n) + missedHeadline(list) + (flags ? ' · ' + flagsText(flags, i18n) : '') }),
 			el('span', { class: 'fh-fd-today__caret', text: '▸' })
 		]);
 	}
@@ -4558,7 +4632,7 @@
 	function renderTodayList() {
 		var list = state.screen.todoList;
 		var tk = tank();
-		app.appendChild(header(t('today', 'Today'), [todoHeadline(list, i18n) + (list && list.date ? ' · ' + usDate(list.date) : '')]));
+		app.appendChild(header(t('today', 'Today'), [todoHeadline(list, i18n) + missedHeadline(list) + (list && list.date ? ' · ' + usDate(list.date) : '')]));
 		function tick(fields) {
 			fields.act = 'todo_tick';
 			fields.tank = tk ? tk.number : 0;
@@ -4572,6 +4646,9 @@
 		if (!list) {
 			app.appendChild(el('div', { class: 'fh-fd-empty', text: t('todoNothing', 'Nothing is due today') }));
 		} else {
+			if (list.missed) {
+				app.appendChild(missedBox(list.missed)); // What was missed in quarantine (0.46.39): first, above everything else.
+			}
 			if (list.flags && list.flags.length) {
 				app.appendChild(el('div', { class: 'fh-fd-flags' }, list.flags.map(function (flag) {
 					return el('span', { class: 'fh-fd-flag' + (flag.low || flag.overdue ? ' is-bad' : ''), text: flagText(flag, i18n) });
@@ -4606,6 +4683,153 @@
 				}).catch(sayFailed).then(function () { busy(false); });
 			} } })
 		]));
+	}
+
+	/*
+	 * What was missed in quarantine (0.46.39): the desk's red box, on the
+	 * phone — the same lines and the same answers. An answer that asks for
+	 * nothing is sent on the tap; one that asks for a day, an amount, a
+	 * reading or a reason opens its boxes in place, with Save and Cancel.
+	 * With nothing open it shows only the answers of the last days, grey,
+	 * each with Take back.
+	 */
+	function missedBox(missed) {
+		var open = (missed.items || []).length > 0;
+		var node = el('section', open
+			? { id: 'fh-fd-missed', class: 'fh-fd-missed', role: 'alert', 'aria-labelledby': 'fh-fd-missed-title' }
+			: { id: 'fh-fd-missed', class: 'fh-fd-missed fh-fd-missed--quiet', 'aria-labelledby': 'fh-fd-missed-answered' });
+		if (open) {
+			node.appendChild(el('h2', { id: 'fh-fd-missed-title', class: 'fh-fd-missed__title', text: missed.title || '' }));
+			node.appendChild(el('p', { class: 'fh-fd-missed__lead', text: missed.lead || '' }));
+			(missed.items || []).forEach(function (item) {
+				node.appendChild(missedLine(item, missed.units || []));
+			});
+		}
+		if ((missed.answered || []).length) {
+			node.appendChild(el('h3', { id: 'fh-fd-missed-answered', class: 'fh-fd-missed__subtitle', text: t('missedAnswered', 'Answered lately') }));
+			(missed.answered || []).forEach(function (answer) {
+				node.appendChild(el('div', { class: 'fh-fd-missed__done' }, [
+					el('span', { text: answer.text + (answer.day ? ' (' + answer.day + ')' : '') + ' ' }),
+					el('button', { type: 'button', class: 'fh-fd-missed__off', text: t('missedTakeBack', 'Take back'), on: { click: function () {
+						missedSend({ act: 'missed', verb: 'off', row: String(answer.id), via: 'qr' });
+					} } })
+				]));
+			});
+		}
+		return node;
+	}
+
+	function missedLine(item, units) {
+		var line = el('div', { class: 'fh-fd-missed__item is-' + String(item.kind || '').replace(/_/g, '-') }, [
+			el('p', { class: 'fh-fd-missed__text', text: item.text })
+		]);
+		var row = el('div', { class: 'fh-fd-missed__answers' });
+		(item.offers || []).forEach(function (offer) {
+			var key = item.id + '|' + offer.verb;
+			var asks = !!(offer.date || offer.amount || offer.value || offer.reason);
+			if (asks && state.missedOpen === key) {
+				row.appendChild(missedForm(item, offer, key, units));
+				return;
+			}
+			row.appendChild(el('button', { type: 'button', class: 'fh-fd-chip fh-fd-missed__answer', 'aria-expanded': asks ? 'false' : null, text: offer.label, on: { click: function () {
+				if (asks) {
+					state.missedOpen = key;
+					renderKeepingScroll();
+					return;
+				}
+				missedSend(missedPost(item, offer, {}, i18n).fields);
+			} } }));
+		});
+		line.appendChild(row);
+		return line;
+	}
+
+	function missedForm(item, offer, key, units) {
+		var draft = state.missedDraft[key] = state.missedDraft[key] || {};
+		var id = 'fh-fd-missed-' + String(key).replace(/[^A-Za-z0-9]+/g, '-');
+		var bits = [el('p', { class: 'fh-fd-missed__ask', text: offer.label })];
+		function keep(name) {
+			return function (e) { draft[name] = e.target.value; };
+		}
+		if (offer.date) {
+			if (!draft.date) {
+				draft.date = offer.date.value;
+			}
+			bits.push(el('label', { for: id + '-date', text: t('missedDayLabel', 'Day') }));
+			bits.push(el('input', { id: id + '-date', class: 'fh-fd-input', type: 'date', required: 'required', min: offer.date.min, max: offer.date.max, value: draft.date, on: { change: keep('date'), input: keep('date') } }));
+		}
+		if (offer.amount) {
+			if (!draft.unit) {
+				draft.unit = offer.amount.unit;
+			}
+			bits.push(el('label', { for: id + '-amount', text: offer.amount.optional ? t('missedAmountIfNone', 'Amount, if none is logged that day') : t('missedAmountLabel', 'Amount') }));
+			bits.push(el('div', { class: 'fh-fd-missed__amount' }, [
+				el('input', { id: id + '-amount', class: 'fh-fd-input', type: 'number', inputmode: 'decimal', min: '0', step: 'any', value: draft.amount || '', on: { input: keep('amount'), change: keep('amount') } }),
+				el('select', { class: 'fh-fd-input', 'aria-label': t('missedUnit', 'Unit'), on: { change: keep('unit') } }, units.map(function (unit) {
+					return el('option', { value: unit, selected: unit === draft.unit ? 'selected' : null, text: unit });
+				}))
+			]));
+		}
+		if (offer.value) {
+			bits.push(el('label', { for: id + '-value', text: t('missedValueLabel', 'Copper reading') }));
+			bits.push(el('input', { id: id + '-value', class: 'fh-fd-input', type: 'number', inputmode: 'decimal', min: '0', max: '10', step: '0.01', value: draft.value || '', on: { input: keep('value'), change: keep('value') } }));
+		}
+		if (offer.reason) {
+			bits.push(el('label', { for: id + '-reason', text: t('missedReasonLabel', 'Why it was not done') }));
+			bits.push(el('input', { id: id + '-reason', class: 'fh-fd-input', type: 'text', minlength: '3', maxlength: '200', placeholder: t('missedReasonHint', 'why? a few words'), value: draft.reason || '', on: { input: keep('reason'), change: keep('reason') } }));
+		}
+		bits.push(el('div', { class: 'fh-fd-missed__buttons' }, [
+			el('button', { type: 'button', class: 'fh-fd-btn fh-fd-btn--primary fh-fd-missed__save', text: t('save', 'Save'), on: { click: function () {
+				var out = missedPost(item, offer, draft, i18n);
+				if (out.error) {
+					say(out.error, null, true);
+					return;
+				}
+				missedSend(out.fields, key);
+			} } }),
+			el('button', { type: 'button', class: 'fh-fd-btn fh-fd-missed__cancel', text: t('cancel', 'Cancel'), on: { click: function () {
+				state.missedOpen = '';
+				renderKeepingScroll();
+			} } })
+		]));
+		return el('div', { class: 'fh-fd-missed__form', role: 'group', 'aria-label': offer.label }, bits);
+	}
+
+	/*
+	 * An answer goes to the same writer as the desk's. Saved: the day's
+	 * list is drawn again from the answer's screen, the boxes closed and
+	 * what was typed forgotten. Refused: the list as it is now comes with
+	 * the refusal (a line answered on the desk is gone), what was typed
+	 * stays, and the refusal is said.
+	 */
+	function missedSend(fields, key) {
+		if (!fields || state.sending) {
+			return;
+		}
+		state.sending = true;
+		busy(true);
+		post('fishotel_cleanroom_act', fields).then(function (data) {
+			if (data.screen) {
+				state.screen = data.screen;
+			}
+			if (key) {
+				delete state.missedDraft[key];
+			}
+			state.missedOpen = '';
+			state.view = 'today';
+			renderKeepingScroll();
+			say(data.message || t('saved', 'Saved'), null);
+		}).catch(function (err) {
+			if (err && err.data && err.data.screen) {
+				state.screen = err.data.screen;
+				state.view = 'today';
+				renderKeepingScroll();
+			}
+			sayFailed(err);
+		}).then(function () {
+			state.sending = false;
+			busy(false);
+		});
 	}
 
 	/*
