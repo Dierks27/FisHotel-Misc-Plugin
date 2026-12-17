@@ -70,6 +70,7 @@ php  includes/sections/clean-room/tests/missed-answer-test.php # 0.46.39: the an
 node includes/sections/clean-room/tests/missed-desk.test.js    # 0.46.39: what a red-box answer posts (missedFields()) and Take back
 php  includes/sections/clean-room/tests/missed-phone-test.php  # 0.46.39: the phone is handed the desk's red box; the act missed writes through the desk's writer; the tank strip
 node includes/sections/clean-room/tests/missed-phone.test.js   # 0.46.39: the phone's red box, its answers opening in place, the tank strip, nothing new on a day with nothing missed
+php  includes/sections/clean-room/tests/missed-board-test.php  # 0.46.39: the Board's red line and chip, a temporary tank's card, the Tools Today line; nothing missed = the Board byte for byte
 php  includes/sections/clean-room/tests/qt-pending-test.php   # 0.46.38: the fish order's Save keeps Start QT late — kept / not kept / forgotten / changed in another window, "QT starts", the page draws it, the date box out of the form's check, check-in and delete forget it
 php  includes/sections/clean-room/tests/voice-readback-test.php # 0.46.36: the parser's read-back of spoken arrivals (size in inches, day, QT start) kept in fixtures/voice-readback.json
 php  includes/sections/clean-room/tests/unpack-rules-test.php  # 0.46.36: Unpack — the bag note, the Undo rule for two arrivals, a line's state, the numbers of a bag, check_in()'s bag options
@@ -963,6 +964,19 @@ system temp directory (`FH_TEST_TMP` overrides).
   held to its days, labels, one open at a time, what was typed kept),
   nothing sent while something is missing; the tank strip opens the list;
   nothing missed: the screens as before.
+- **missed-board-test.php** (0.46.39) — one name for one thing
+  (`Missed::short_parts()`: the medication, "copper reading", "QT not
+  started", the step's label, with its days) on the Board line, the phone
+  strip and Today; the Board (views/board.php drawn here): the red line
+  in Building 500's header linked to `#fh-missed`, only there; the chip
+  "2 missed" right after the To do chip (`Admin::summary_counts()`, the
+  Shop App's `App_Board::counts()` opening the day's list); a temporary
+  quarantine tank's card; the Today line (`Missed::today_line()`: key,
+  group, tone, link, words, at most 160 characters with "… and N more",
+  `with_today_line()`), the To do line's detail "2 missed" and tone bad;
+  nothing missed: the Board's HTML, the summary and the Today line byte
+  for byte as without the missed reads; the red kept under the dark
+  admin look.
 - **todo-dose-test.php** (0.46.38) — the desk's To do and a medication
   dosed to a level, numbers worked out by hand on 205 and 100 gallons:
   "test first: each 0.1 below 2.00 takes 14.2 ml for 205 gal" (6.9 ml on

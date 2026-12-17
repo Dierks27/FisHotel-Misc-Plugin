@@ -31,6 +31,7 @@ use FisHotel\Misc\Sections\Clean_Room\Admin_Temp;
 use FisHotel\Misc\Sections\Clean_Room\Board_Lines;
 use FisHotel\Misc\Sections\Clean_Room\Clean_Room;
 use FisHotel\Misc\Sections\Clean_Room\Layout;
+use FisHotel\Misc\Sections\Clean_Room\Missed;
 use FisHotel\Misc\Sections\Clean_Room\Past_Due;
 use FisHotel\Misc\Sections\Clean_Room\Protocol;
 use FisHotel\Misc\Sections\Clean_Room\Reserve;
@@ -85,6 +86,7 @@ $fh_temp_done = false;
 		// Board draws. Only where each leads and its tooltip are this page's.
 		$fh_chip_view = array(
 			'todo'         => array( Admin_Temp::todo_url(), __( 'Everything due today, by water system — the To do tab.', 'fishotel-misc-plugin' ) ),
+			'missed'       => array( Admin_Temp::todo_url() . '#fh-missed', __( 'Steps in quarantine that were due and are not logged. Each one needs an answer on the To do tab.', 'fishotel-misc-plugin' ) ),
 			'in_qt'        => array( '', Reserve::state_words( 'in_qt' )['help'] ),
 			'cleared'      => array( '', Reserve::state_words( 'cleared' )['help'] ),
 			'ready'        => array( '', Reserve::state_words( 'ready' )['help'] ),
@@ -104,7 +106,7 @@ $fh_temp_done = false;
 			$fh_class = 'fh-cr-chip' . ( 'todo' === $fh_chip['key'] ? ' fh-cr-chip--todo' : '' ) . ( '' !== $fh_chip['tone'] ? ' fh-cr-chip--' . $fh_chip['tone'] : '' ) . ( 'no_product' === $fh_chip['key'] ? ' fh-cr-chip--noproduct' : '' );
 			$fh_tag   = '' !== $fh_href ? 'a' : 'span';
 			?>
-			<<?php echo esc_attr( $fh_tag ); ?> class="<?php echo esc_attr( $fh_class ); ?>"<?php echo '' !== $fh_href ? ' href="' . esc_url( $fh_href ) . '"' : ''; ?><?php echo '' !== $fh_title ? ' title="' . esc_attr( $fh_title ) . '"' : ''; ?>><?php echo null !== $fh_chip['n'] ? '<strong>' . esc_html( (int) $fh_chip['n'] ) . '</strong> ' : ''; ?><?php echo esc_html( $fh_chip['label'] ); ?><?php echo '' !== $fh_href && in_array( $fh_chip['key'], array( 'todo', 'no_product' ), true ) ? ' &rarr;' : ''; ?></<?php echo esc_attr( $fh_tag ); ?>>
+			<<?php echo esc_attr( $fh_tag ); ?> class="<?php echo esc_attr( $fh_class ); ?>"<?php echo '' !== $fh_href ? ' href="' . esc_url( $fh_href ) . '"' : ''; ?><?php echo '' !== $fh_title ? ' title="' . esc_attr( $fh_title ) . '"' : ''; ?>><?php echo null !== $fh_chip['n'] ? '<strong>' . esc_html( (int) $fh_chip['n'] ) . '</strong> ' : ''; ?><?php echo esc_html( $fh_chip['label'] ); ?><?php echo '' !== $fh_href && in_array( $fh_chip['key'], array( 'todo', 'missed', 'no_product' ), true ) ? ' &rarr;' : ''; ?></<?php echo esc_attr( $fh_tag ); ?>>
 		<?php endforeach; ?>
 		<span class="fh-cr-summary__meta"><?php echo esc_html( Dates::us( $today ) ); ?></span>
 	</div>
@@ -154,6 +156,10 @@ $fh_temp_done = false;
 						<span class="fh-cr-building__meta"><?php echo esc_html( implode( ' · ', Admin::system_meta( $fh_building, $fh_entry['tanks'], $protocols ) ) ); ?></span>
 						<?php if ( '' !== Admin::dose_line( $fh_doses ) ) : ?>
 							<span class="fh-cr-building__doses"><?php echo esc_html( Admin::dose_line( $fh_doses ) ); ?></span>
+						<?php endif; ?>
+						<?php $fh_missed = isset( $todo['missed'] ) && is_array( $todo['missed'] ) ? Missed::board_text( $todo['missed'], 'b' . (int) $fh_building['id'] ) : ''; ?>
+						<?php if ( '' !== $fh_missed ) : // What was missed in this water (0.46.39): answered in the red box on To do. ?>
+							<a class="fh-cr-building__missed" href="<?php echo esc_url( Admin_Temp::todo_url() . '#fh-missed' ); ?>"><?php echo esc_html( $fh_missed ); ?> &rarr;</a>
 						<?php endif; ?>
 					</header>
 

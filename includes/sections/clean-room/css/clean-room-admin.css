@@ -2995,3 +2995,54 @@ body.fh-dark-admin .fh-cr-metabox .fh-cr-pastdue {
 .fh-cr-unpack__progress {
 	margin: 8px 0;
 }
+
+/* What was missed in quarantine (0.46.39): a red line under a building's header (and on a temporary tank's card), and a red chip. */
+.fh-cr-building__missed {
+	display: block;
+	flex-basis: 100%;
+	margin-top: 4px;
+	font-size: 13px;
+	font-weight: 600;
+	line-height: 1.4;
+	color: #ffb4a8;
+	text-decoration: none;
+	overflow-wrap: anywhere;
+}
+
+.fh-cr-building__missed--card {
+	margin: 4px 0;
+	font-size: 12px;
+}
+
+a.fh-cr-building__missed:hover,
+a.fh-cr-building__missed:focus {
+	color: #ffffff;
+	text-decoration: underline;
+}
+
+.fh-cr-chip--missed {
+	color: #ffb4a8;
+	font-weight: 600;
+	text-decoration: none;
+	background: #2a1b1b;
+	border-color: #c0392b;
+	border-left-color: #e5484d;
+}
+
+a.fh-cr-chip--missed:hover,
+a.fh-cr-chip--missed:focus {
+	color: #ffffff;
+}
+
+/* The dark admin look paints every link blue (body.fh-dark-admin a): these stay red. */
+body.fh-dark-admin a.fh-cr-building__missed,
+body.fh-dark-admin a.fh-cr-chip--missed {
+	color: #ffb4a8;
+}
+
+body.fh-dark-admin a.fh-cr-building__missed:hover,
+body.fh-dark-admin a.fh-cr-building__missed:focus,
+body.fh-dark-admin a.fh-cr-chip--missed:hover,
+body.fh-dark-admin a.fh-cr-chip--missed:focus {
+	color: #ffffff;
+}

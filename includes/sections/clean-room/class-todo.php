@@ -1484,6 +1484,10 @@ class Todo {
 		if ( '' !== $fast ) {
 			$detail[] = $fast;
 		}
+		$missed = (int) ( $summary['missed'] ?? 0 );
+		if ( $missed > 0 ) {
+			$detail[] = Missed::count_text( $missed ); // What was missed in quarantine (0.46.39): "3 missed", and the line turns red.
+		}
 		return array(
 			'key'    => self::TODAY_LINE_KEY,
 			'group'  => 'fish-room',
@@ -1491,7 +1495,7 @@ class Todo {
 			'detail' => implode( ' · ', $detail ),
 			'url'    => (string) ( $summary['url'] ?? '' ),
 			'count'  => $left,
-			'tone'   => $flags > 0 ? 'bad' : ( $left > 0 ? 'todo' : 'done' ),
+			'tone'   => $flags > 0 || $missed > 0 ? 'bad' : ( $left > 0 ? 'todo' : 'done' ),
 		);
 	}
 
@@ -1550,6 +1554,9 @@ class Todo {
 		);
 		if ( is_array( $pull ) ) {
 			$out['pull'] = $pull; // Only on a day with fish to pull: the shape is otherwise as before.
+		}
+		if ( (int) ( $list['missed']['count'] ?? 0 ) > 0 ) {
+			$out['missed'] = (int) $list['missed']['count']; // What was missed in quarantine (0.46.39); absent on a day with nothing.
 		}
 		return $out;
 	}

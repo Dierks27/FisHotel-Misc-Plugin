@@ -12,6 +12,7 @@
  * @var string  $today    Site date.
  * @var string  $fh_species The Board's species filter.
  * @var array   $origins  Admin::origins(): stay id => the quarantine tank a cleared group came out of.
+ * @var array   $todo     The day's list (its 'missed', 0.46.39: what was missed in each tank's own water).
  */
 
 defined( 'ABSPATH' ) || exit;
@@ -22,6 +23,7 @@ use FisHotel\Misc\Sections\Clean_Room\Admin_Temp;
 use FisHotel\Misc\Sections\Clean_Room\Board_Lines;
 use FisHotel\Misc\Sections\Clean_Room\Clean_Room;
 use FisHotel\Misc\Sections\Clean_Room\Layout;
+use FisHotel\Misc\Sections\Clean_Room\Missed;
 use FisHotel\Misc\Sections\Clean_Room\Protocol;
 use FisHotel\Misc\Sections\Clean_Room\Temp_Tanks;
 
@@ -188,6 +190,10 @@ foreach ( $temp['slots'] as $fh_slot ) {
 						· <strong><?php echo esc_html( Temp_Tanks::day_text( $fh_setup, $today ) ); ?></strong>
 						<span class="fh-cr-muted">· <?php echo esc_html( sprintf( /* translators: %s: date */ __( 'since %s', 'fishotel-misc-plugin' ), Dates::us( $fh_setup['start_date'] ) ) ); ?></span>
 					</div>
+					<?php $fh_missed = isset( $todo['missed'] ) && is_array( $todo['missed'] ) ? Missed::board_text( $todo['missed'], 's' . (int) $fh_setup['id'] ) : ''; ?>
+					<?php if ( '' !== $fh_missed ) : // What was missed in this tank's own water (0.46.39): answered in the red box on To do. ?>
+						<a class="fh-cr-building__missed fh-cr-building__missed--card" href="<?php echo esc_url( Admin_Temp::todo_url() . '#fh-missed' ); ?>"><?php echo esc_html( $fh_missed ); ?> &rarr;</a>
+					<?php endif; ?>
 					<?php if ( '' !== trim( $fh_setup['note'] ) ) : ?>
 						<p class="fh-cr-temp-note"><?php echo esc_html( $fh_setup['note'] ); ?></p>
 					<?php endif; ?>

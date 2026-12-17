@@ -596,6 +596,10 @@ class Admin {
 				'tone'  => $tone,
 			);
 		};
+		$missed = (int) ( $todo['missed']['count'] ?? 0 );
+		if ( $missed > 0 ) { // What was missed in quarantine (0.46.39): red, right after the To do chip; none on a day with nothing.
+			$add( 'missed', $missed, _n( 'missed', 'missed', $missed, 'fishotel-misc-plugin' ), 'missed' );
+		}
 		$add( 'in_qt', $totals['in_qt'], _n( 'group in QT', 'groups in QT', (int) $totals['in_qt'], 'fishotel-misc-plugin' ) );
 		$add( 'cleared', $totals['cleared'], _n( 'group finished QT', 'groups finished QT', (int) $totals['cleared'], 'fishotel-misc-plugin' ) );
 		$add( 'ready', $totals['ready'], _n( 'group ready', 'groups ready', (int) $totals['ready'], 'fishotel-misc-plugin' ), 'ready' );

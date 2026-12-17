@@ -822,6 +822,14 @@ namespace FisHotel\Misc\Sections\Clean_Room {
 			$lines   = is_array( $summary ) ? Todo::with_today_line( $lines, Todo::today_line( $summary ) ) : $lines;
 			// ACTION NEEDED: one red line per group past due (linked to it), the unrecorded Finished QT days as one.
 			$room = self::today_room();
+			if ( is_array( $room ) ) {
+				try {
+					// What was missed in quarantine (0.46.39): one red line, linked to the red box on To do.
+					$lines = Missed::with_today_line( $lines, isset( $room['todo']['missed'] ) && is_array( $room['todo']['missed'] ) ? Missed::today_line( $room['todo']['missed'], self::todo_url() ) : null );
+				} catch ( \Throwable $e ) {
+					unset( $e ); // The other lines still go out.
+				}
+			}
 			try {
 				return is_array( $room ) ? Past_Due::with_today_lines( $lines, Past_Due::today_lines( (array) ( $room['tanks'] ?? array() ) ) ) : $lines;
 			} catch ( \Throwable $e ) {

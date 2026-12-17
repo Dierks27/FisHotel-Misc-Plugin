@@ -196,7 +196,7 @@ class App_Board {
 	public static function counts( array $totals, array $todo, $no_product ) {
 		$out = array();
 		foreach ( Admin::summary_counts( $totals, $todo, $no_product ) as $row ) {
-			$row['open'] = 'todo' === $row['key'] ? 'list' : '';
+			$row['open'] = in_array( $row['key'], array( 'todo', 'missed' ), true ) ? 'list' : ''; // What was missed opens the day's list too (0.46.39).
 			$out[]       = $row;
 		}
 		return $out;
