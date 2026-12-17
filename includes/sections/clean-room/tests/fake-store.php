@@ -1089,6 +1089,8 @@ class Fake_Store {
 			'logged_at'   => Store::utc_datetime( $log['logged_at'] ?? '' ),
 			'actor_id'    => (int) ( $log['actor_id'] ?? 0 ),
 			'source'      => in_array( (string) ( $log['source'] ?? '' ), Store::SOURCES, true ) ? (string) $log['source'] : 'manual',
+			// As the real Store: the clock (a test seam: a 'created_at' in the log is kept, to write a late entry).
+			'created_at'  => isset( $log['created_at'] ) && '' !== (string) $log['created_at'] ? (string) $log['created_at'] : $this->stamp(),
 		);
 
 		return $id;
@@ -1116,6 +1118,62 @@ class Fake_Store {
 		}
 		return $rows;
 	}
+
+	/**
+	 * Every log row from a site day on, the feeding left out, oldest first
+	 * (Store::logs_since()). Counts its calls (one query on the real Store).
+	 */
+	public function logs_since( $from ) {
+		$this->reads['logs_since'] = ( $this->reads['logs_since'] ?? 0 ) + 1;
+		if ( ! Replay::is_date( $from ) ) {
+			return array();
+		}
+		list( $start ) = Store::site_day_bounds( (string) $from );
+		$rows          = array();
+		foreach ( $this->logs as $row ) {
+			if ( strcmp( $row['logged_at'], $start ) >= 0 && 'feed' !== (string) $row['kind'] ) {
+				$rows[] = array_intersect_key( $row, array_flip( array( 'id', 'tank_id', 'building_id', 'setup_id', 'kind', 'value', 'note', 'logged_at', 'created_at' ) ) );
+			}
+		}
+		usort(
+			$rows,
+			static function ( $a, $b ) {
+				$c = strcmp( $a['logged_at'], $b['logged_at'] );
+				return 0 !== $c ? $c : $a['id'] - $b['id'];
+			}
+		);
+		return $rows;
+	}
+
+	/**
+	 * The events of a set of groups, oldest first (Store::clock_events()).
+	 * Counts its calls.
+	 */
+	public function clock_events( array $stay_ids ) {
+		$this->reads['clock_events'] = ( $this->reads['clock_events'] ?? 0 ) + 1;
+		$ids                         = array_map( 'intval', $stay_ids );
+		$out                         = array();
+		foreach ( $this->events as $row ) {
+			if ( in_array( (int) $row['stay_id'], $ids, true ) ) {
+				$out[] = Store::clock_event( $row );
+			}
+		}
+		usort(
+			$out,
+			static function ( $a, $b ) {
+				$c = strcmp( $a['event_at'], $b['event_at'] );
+				return 0 !== $c ? $c : $a['id'] - $b['id'];
+			}
+		);
+		return $out;
+	}
+
+	/**
+	 * How many times each counted reader was called (logs_since, clock_events).
+	 *
+	 * @var int[]
+	 */
+	public $reads = array();
 
 	/**
 	 * The latest log entries (every tank, or one), newest first, hydrated.

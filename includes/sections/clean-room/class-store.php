@@ -3590,6 +3590,105 @@ class Store {
 	}
 
 	/**
+	 * Every tank-log row from a site day on (0.46.39, Missed): what the
+	 * runs and the missed steps are worked out from — one query on the
+	 * logged_at key, the feeding left out (feeding is never missed). The
+	 * caller caps $from (60 days back).
+	 *
+	 * @param string $from Site date (Y-m-d): rows logged on or after its start.
+	 * @return array[] id, tank_id, building_id, setup_id, kind, value, note, logged_at, created_at; oldest first.
+	 */
+	public function logs_since( $from ) {
+		if ( ! self::tables_exist() || ! Replay::is_date( $from ) ) {
+			return array();
+		}
+
+		global $wpdb;
+
+		try {
+			list( $start ) = self::site_day_bounds( (string) $from );
+			$rows          = $wpdb->get_results(
+				$wpdb->prepare( 'SELECT id, tank_id, building_id, setup_id, kind, value, note, logged_at, created_at FROM ' . self::table( 'tank_logs' ) . " WHERE logged_at >= %s AND kind <> 'feed' ORDER BY logged_at ASC, id ASC LIMIT %d", $start, self::LOGS_SINCE_LIMIT ), // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+				ARRAY_A
+			);
+		} catch ( \Throwable $e ) {
+			return array();
+		}
+
+		return is_array( $rows ) ? $rows : array();
+	}
+
+	/**
+	 * Most rows logs_since() reads (a safety cap far above two months of
+	 * a busy fish room).
+	 *
+	 * @var int
+	 */
+	const LOGS_SINCE_LIMIT = 20000;
+
+	/**
+	 * The events of a set of groups (0.46.39, Missed): where each stood on
+	 * each day (arrivals, moves — with what Replay needs to tell a split
+	 * from a move), when its Received day and QT start were last written
+	 * ("checkin:" / "qt_start:" notes, created_at) and what was undone.
+	 * One query on the stay_id key, without the joins of events().
+	 *
+	 * @param int[] $stay_ids Stay ids.
+	 * @return array[] id, stay_id, type, qty, from_tank_id, to_tank_id, from_setup_id, to_setup_id, note,
+	 *                 event_at, created_at; oldest first.
+	 */
+	public function clock_events( array $stay_ids ) {
+		$stay_ids = array_values(
+			array_unique(
+				array_filter(
+					array_map( 'intval', $stay_ids ),
+					static function ( $id ) {
+						return $id > 0;
+					}
+				)
+			)
+		);
+		if ( ! self::tables_exist() || ! $stay_ids ) {
+			return array();
+		}
+
+		global $wpdb;
+
+		try {
+			$rows = $wpdb->get_results(
+				'SELECT id, stay_id, type, qty, from_tank_id, to_tank_id, from_setup_id, to_setup_id, note, event_at, created_at FROM ' . self::table( 'stay_events' ) . ' WHERE stay_id IN (' . implode( ',', $stay_ids ) . ') ORDER BY event_at ASC, id ASC LIMIT ' . (int) self::LOGS_SINCE_LIMIT, // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- integers only.
+				ARRAY_A
+			);
+		} catch ( \Throwable $e ) {
+			return array();
+		}
+
+		return array_map( array( self::class, 'clock_event' ), is_array( $rows ) ? $rows : array() );
+	}
+
+	/**
+	 * One clock_events() row, typed (pure).
+	 *
+	 * @param array $row Row.
+	 * @return array
+	 */
+	public static function clock_event( array $row ) {
+		return array(
+			'id'            => (int) ( $row['id'] ?? 0 ),
+			'stay_id'       => (int) ( $row['stay_id'] ?? 0 ),
+			'type'          => (string) ( $row['type'] ?? '' ),
+			'qty'           => isset( $row['qty'] ) && null !== $row['qty'] ? (int) $row['qty'] : null,
+			'from_tank_id'  => ! empty( $row['from_tank_id'] ) ? (int) $row['from_tank_id'] : null,
+			'to_tank_id'    => ! empty( $row['to_tank_id'] ) ? (int) $row['to_tank_id'] : null,
+			'from_setup_id' => ! empty( $row['from_setup_id'] ) ? (int) $row['from_setup_id'] : null,
+			'to_setup_id'   => ! empty( $row['to_setup_id'] ) ? (int) $row['to_setup_id'] : null,
+			'note'          => (string) ( $row['note'] ?? '' ),
+			'event_at'      => (string) ( $row['event_at'] ?? '' ),
+			'created_at'    => (string) ( $row['created_at'] ?? '' ),
+		);
+	}
+
+	/**
 	 * The UTC bounds of a site date.
 	 *
 	 * @param string $date Y-m-d.
