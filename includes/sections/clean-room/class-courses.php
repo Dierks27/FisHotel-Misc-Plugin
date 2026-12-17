@@ -472,11 +472,17 @@ class Courses {
 		$cur            = $projected;
 		for ( $k = 0; $k < $planned_extras + $offered; $k++ ) {
 			$given = '';
+			$near  = '';
 			if ( $done ) {
 				// A real dose after the run, gap to slack days after the one before it, is this extra given.
+				// With none, one closer than the gap (the water dosed for another group) puts the extra on the
+				// water's days: an extra is never asked the day after the water was dosed.
 				while ( $i < $total ) {
 					$d = $list[ $i ];
 					if ( self::apart( $cur, $d ) < $gap ) {
+						if ( strcmp( $d, $cur ) > 0 ) {
+							$near = $d;
+						}
 						$i++;
 						continue;
 					}
@@ -487,7 +493,7 @@ class Courses {
 					break;
 				}
 			}
-			$date     = '' !== $given ? $given : Replay::add_days( $cur, $gap );
+			$date     = '' !== $given ? $given : Replay::add_days( '' !== $near ? $near : $cur, $gap );
 			$cur      = $date;
 			$extras[] = array(
 				'date'  => $date,

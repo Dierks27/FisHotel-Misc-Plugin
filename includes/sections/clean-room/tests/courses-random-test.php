@@ -14,7 +14,8 @@
  * - the finish (the last needed dose) is never before the last needed
  *   dose: projected ≥ the last counted dose, and an extra is never part
  *   of the run;
- * - a dose closer than the gap, or the same day twice, changes nothing;
+ * - a dose closer than the gap, or the same day twice, changes nothing
+ *   (after the run, the extras follow such a dose: the water's days);
  * - one more day with no new dose never takes anything back;
  * - (round 2) an assumed dose is never closer than the gap to a real one,
  *   and moving the assumption line never breaks a run that real doses
@@ -171,6 +172,7 @@ function naive( array $rule, array $plan, $start, array $doses, $today, $fence, 
 	$want   = $plan['planned_extras'] + ( $rule['extra'] ? $runlate : 0 );
 	for ( $k = 0; $k < $want; $k++ ) {
 		$given = null;
+		$near  = null;
 		if ( 'done' === $state ) {
 			for ( $x = $cur + $gap; $x <= $cur + $slack && $x <= $t_end; $x++ ) {
 				if ( ! empty( $on[ $x ] ) ) {
@@ -178,8 +180,14 @@ function naive( array $rule, array $plan, $start, array $doses, $today, $fence, 
 					break;
 				}
 			}
+			// None given: the last dose closer than the gap after the one before puts it on the water's days.
+			for ( $x = $cur + 1; null === $given && $x < $cur + $gap && $x <= $t_end; $x++ ) {
+				if ( ! empty( $on[ $x ] ) ) {
+					$near = $x;
+				}
+			}
 		}
-		$cur = null !== $given ? $given : $cur + $gap;
+		$cur = null !== $given ? $given : ( null !== $near ? $near : $cur ) + $gap;
 		if ( '' === $finish || $cur < day_of( $finish ) ) {
 			$extras[] = ymd_of( $cur ) . ( $k < $plan['planned_extras'] ? ' planned' : ' offered' ) . ( null !== $given ? ' given' : '' );
 		}
@@ -378,7 +386,12 @@ for ( $c = 0; $c < $cases; $c++ ) {
 				// Only when no later dose of the list would be read differently: the next listed dose is
 				// at least gap after the counted one anyway (the extra sits strictly between them).
 				$more = Courses::run( $rule, $plan, $start, array_merge( $doses, array( $extra_day ) ), $today, $fence, $join, $finish, $arrive );
-				if ( shape( $more ) !== $got ) {
+				$a    = shape( $more );
+				$b    = $got;
+				if ( strcmp( $extra_day, (string) $r['last'] ) > 0 ) {
+					unset( $a['extras'], $b['extras'] ); // After the run the extras follow the water's days (by design).
+				}
+				if ( $a !== $b ) {
 					$note( 'a dose closer than the gap changed the answer', $case, $extra_day );
 				}
 			}

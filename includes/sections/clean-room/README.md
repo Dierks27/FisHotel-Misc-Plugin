@@ -2382,7 +2382,9 @@ shop's midnight; feeding and the bath / move step are never an alert.
   last-day line and the broken-run line are two lines, so "Not done" on
   the one never hides the other.
 - Extras (the planned 6th metronidazole, one offered after a late dose)
-  are listed on their day and lapse quietly when not given.
+  are listed on their day and lapse quietly when not given. When the
+  water was dosed for another group in between, an extra goes on the
+  water's days (never the day after the water's dose).
 - Two lines. The ALERT line only decides what is listed: no one-day step
   older than 30 days, nothing before the first day 0.46.39 ran, the day a
   building's schedule (or its template) changed, "Count missed steps from

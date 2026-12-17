@@ -490,6 +490,17 @@ $m  = m( $s, d( 6 ) );
 $wg = walk( $m, 'b6', 'metro', $g );
 check( 'G into Spa 600 on 12-04, Spa 600 dosed 12-05: next 12-07 with H, none asked on 12-06', '12-02 12-05' === counted( $wg ) && d( 7 ) === $wg['next_due'] && null === line_of( $m, $g, 'metro' ) && 0 === $m['count'], json_encode( array( $wg, texts( $m ) ) ) );
 
+// After the run, an extra follows the water's days: A's run is done on 12-10 (planned extra 12-12); C comes in on
+// 12-11 and the water is dosed that day for C's first. A's extra moves to 12-13 with C — never asked on 12-12.
+$s = fresh();
+$a = group( $s, 511, 'Test Goby', 3, d( 1 ) );
+perfect( $s, 5, d( 1 ), d( 1 ), d( 11 ) );
+$c = group( $s, 512, 'Test Blenny', 2, d( 11 ) );
+metro( $s, 5, d( 11 ) );
+$m  = m( $s, d( 12 ) );
+$wa = walk( $m, 'b5', 'metro', $a );
+check( 'A\'s planned extra follows the water (12-13 with C), nothing asked on 12-12', null === line_of( $m, $a, 'metro' ) && null === line_of( $m, $c, 'metro' ) && d( 13 ) === $wa['extras'][0]['date'] && d( 13 ) === walk( $m, 'b5', 'metro', $c )['next_due'], json_encode( array( $wa['extras'], walk( $m, 'b5', 'metro', $c ) ) ) );
+
 /* ------------------------------------------------------------------ */
 echo "7. One red line per medication per water; last day and broken are two lines (FUZZ F, G)\n";
 
