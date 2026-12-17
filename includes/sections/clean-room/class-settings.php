@@ -579,21 +579,22 @@ class Settings {
 	}
 
 	/**
-	 * A change of schedule: the missed steps of the waters it touches are
-	 * counted from today (Missed::mark_plan()). Never in the way of the
-	 * save itself.
+	 * A change of schedule (0.46.39): the plan log gets the schedules as
+	 * they were before it and as they are after it (Missed::note_plans()),
+	 * so each day is judged on the schedule its water had that day. Never
+	 * in the way of the save itself.
 	 *
-	 * @param string[] $keys Plan keys (Missed::protocol_fences()).
+	 * @param Store|null $store Store (null = a new one).
 	 * @return void
 	 */
-	public static function fence_missed( array $keys ) {
-		if ( ! $keys || ! class_exists( __NAMESPACE__ . '\\Missed' ) ) {
+	public static function note_plans( $store = null ) {
+		if ( ! class_exists( __NAMESPACE__ . '\\Missed' ) ) {
 			return;
 		}
 		try {
-			Missed::mark_plan( $keys, Clean_Room::today() );
+			Missed::note_plans( null !== $store ? $store : new Store(), Clean_Room::today(), self::protocols() );
 		} catch ( \Throwable $e ) {
-			unset( $e ); // The schedule is saved; the fence is a convenience.
+			unset( $e ); // The schedule is saved; the log catches up on the next read.
 		}
 	}
 
@@ -753,17 +754,15 @@ class Settings {
 			wp_send_json_error( array( 'message' => (string) $result['error'] ), 400 );
 		}
 
+		$store = new Store();
+		self::note_plans( $store ); // The schedules as they were (0.46.39: each day keeps the schedule it had).
 		$protocols = self::save_protocols( $result['protocols'] );
-		$before    = array();
 		if ( ! empty( $result['renamed'] ) ) {
-			$store  = new Store();
-			$before = $store->buildings();
 			$store->rename_schedule( (string) $result['renamed'][0], (string) $result['renamed'][1] );
 		}
-		$fences = Missed::protocol_fences( $op, $result, $before );
-		self::fence_missed( $fences );
+		self::note_plans( $store ); // And as they are from today.
 		self::follow_template_tags( $op, $result, $raw, $protocols );
-		$words = self::fence_words( $op, $fences );
+		$words = self::plan_words( $op );
 
 		wp_send_json_success(
 			array(
@@ -784,21 +783,17 @@ class Settings {
 	const MISSED_ACTION = 'fishotel_cleanroom_missed';
 
 	/**
-	 * What a schedule change adds to its message (pure): the missed steps
-	 * of the waters it touches are counted from today (fence_missed()).
+	 * What a schedule change adds to its message (pure, 0.46.39): the
+	 * missed steps of the days before it keep the schedule they had.
 	 *
-	 * @param string   $op     The protocol operation.
-	 * @param string[] $fences Missed::protocol_fences().
-	 * @return string '' when nothing was fenced.
+	 * @param string $op The protocol operation.
+	 * @return string '' when the operation changes no schedule a water runs.
 	 */
-	public static function fence_words( $op, array $fences ) {
-		if ( ! $fences ) {
-			return '';
+	public static function plan_words( $op ) {
+		if ( in_array( (string) $op, array( 'save', 'reset', 'make_default', 'delete' ), true ) ) {
+			return __( 'Missed steps: the days before today keep the schedule they had; from today this one counts.', 'fishotel-misc-plugin' );
 		}
-		if ( in_array( (string) $op, array( 'save', 'reset', 'rename' ), true ) ) {
-			return __( 'Missed steps before today are not counted for the buildings on this schedule.', 'fishotel-misc-plugin' );
-		}
-		return __( 'Missed steps before today are not counted for the buildings this change touches.', 'fishotel-misc-plugin' );
+		return '';
 	}
 
 	/**
@@ -1016,13 +1011,16 @@ class Settings {
 			return array( 'errors' => array( __( 'A building with tanks keeps its number (the tank numbers depend on it). Retire it and add a new one instead.', 'fishotel-misc-plugin' ) ) );
 		}
 
+		$schedule = $current && ( (string) $current['schedule'] !== (string) $building['schedule'] || (string) $current['area'] !== (string) $building['area'] );
+		if ( $schedule ) {
+			self::note_plans( $store ); // The schedule it had, kept for the days before today (0.46.39).
+		}
 		$saved = $store->save_building( $building );
 		if ( ! $saved ) {
 			return array( 'errors' => array( __( 'The building could not be saved.', 'fishotel-misc-plugin' ) ) );
 		}
-		if ( $current && (string) $current['schedule'] !== (string) $building['schedule'] ) {
-			// Another schedule: its missed steps are counted from today (0.46.39).
-			self::fence_missed( array( 'b' . (int) $saved ) );
+		if ( $schedule ) {
+			self::note_plans( $store ); // From today on, the new one.
 		}
 
 		return array(

@@ -65,6 +65,13 @@ function d( $day ) {
 }
 
 function fresh() {
+	// A new store is another shop: its schedules have no history yet (0.46.39 round 4: the plan log lives in the
+	// option, beside the first day judged, which stays).
+	$option = get_option( Missed::OPTION );
+	if ( is_array( $option ) ) {
+		unset( $option['plans'], $option['bodies'] );
+		update_option( Missed::OPTION, $option );
+	}
 	$store        = new Fake_Store();
 	$store->clock = '2026-11-20 18:00:00';
 	return $store;

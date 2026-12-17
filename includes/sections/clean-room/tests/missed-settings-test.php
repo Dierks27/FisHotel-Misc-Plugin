@@ -211,7 +211,9 @@ $t = texts( $s, d( 7 ) );
 check( 'a full run of 4: "dose 3 of 4"', isset( $t[0] ) && false !== strpos( $t[0], 'Metronidazole dose 3 of 4 was due 12-06-26' ), json_encode( $t ) );
 Medications_Admin::request( metro_form( array( 'gap' => '2', 'slack' => '3', 'run' => '' ) ) );
 $t = texts( $s, d( 7 ) );
-check( 'no run: the schedule\'s own step, missed like any one-day step', isset( $t[0] ) && 'Building 500 · Metronidazole was due 12-06-26 and is not logged.' === substr( $t[0], 0, strlen( 'Building 500 · Metronidazole was due 12-06-26 and is not logged.' ) ), json_encode( $t ) );
+// Round 4: a run rule is part of what a schedule is judged by (the plan log). Switched off on 12-07, the days before
+// keep the run they had: dose 3 of 5 (due 12-06) stays the run's line, saying no run is asked here now.
+check( 'no run from today: the days before keep the run — dose 3 of 5 of 12-06 still its line, no run asked now', isset( $t[0] ) && 0 === strpos( $t[0], 'Building 500 · Metronidazole dose 3 of 5 was due 12-06-26 and is not logged. The schedule of Building 500 has no Metronidazole run now' ), json_encode( $t ) );
 Medications_Admin::request( metro_form( array( 'gap' => '2', 'slack' => '3', 'run' => '5', 'late_red' => '1', 'extra' => '1' ) ) );
 
 echo "4. Protocol: the finish follows, and \"Count missed steps from today\"\n";
@@ -261,7 +263,7 @@ $off = Missed::with_rule( Missed::option(), 'metro', null );
 check_same( 'metro with no run: no metro sentence', array( $fluke . ': 2 on this schedule — a full run.' ), Missed::template_sentences( $protocols['templates']['14 Day CM'], $off ) );
 $two = Missed::template_sentences( $protocols['templates']['14 Day CM'], Missed::with_rule( Missed::option(), 'metro', array( 'gap' => 2, 'slack' => 3, 'run' => 4, 'late_red' => true, 'extra' => true ) ) );
 check_same( 'a run of four: the 5th and 6th are planned extras', 'Metronidazole: 6 on this schedule; a full run is 4 — the 5th and 6th are planned extras.', $two[0] ?? '' );
-check_same( 'a schedule change: its words', array( 'Missed steps before today are not counted for the buildings on this schedule.', '', 'Missed steps before today are not counted for the buildings this change touches.' ), array( Settings::fence_words( 'save', array( 't:14 Day CM' ) ), Settings::fence_words( 'add', array() ), Settings::fence_words( 'make_default', array( 'default' ) ) ) );
+check_same( 'a schedule change: its words (round 4: the days before keep the schedule they had)', array( 'Missed steps: the days before today keep the schedule they had; from today this one counts.', '', 'Missed steps: the days before today keep the schedule they had; from today this one counts.' ), array( Settings::plan_words( 'save' ), Settings::plan_words( 'add' ), Settings::plan_words( 'make_default' ) ) );
 
 echo "6. The page\n";
 $protocol      = $protocols['templates']['14 Day CM'];

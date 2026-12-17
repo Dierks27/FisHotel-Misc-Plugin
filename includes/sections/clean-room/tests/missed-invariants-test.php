@@ -701,11 +701,12 @@ for ( $n = 1; $n <= 17; $n++ ) {
 	inv_all( $s, d( $n ) );
 }
 $m18 = m( $s, d( 18 ) );
+$f18 = inv_finish( $s, $m18, $g, d( 18 ) );
 inv_sched( $s, 6, '', d( 18 ) );
 $m19 = m( $s, d( 19 ) );
 inv_all( $s, d( 19 ) );
 $m20 = m( $s, d( 20 ) );
-check( 'on 12-18: nothing listed, Clean Room day 12-15', 0 === $m18['count'] && d( 15 ) === inv_finish( $s, $m18, $g, d( 18 ) ), json_encode( array( texts( $m18 ), inv_finish( $s, $m18, $g, d( 18 ) ) ) ) );
+check( 'on 12-18: nothing listed, Clean Room day 12-15', 0 === $m18['count'] && d( 15 ) === $f18, json_encode( array( texts( $m18 ), $f18 ) ) );
 check( 'changed to 14 Day CM on 12-18: 12-19 and 12-20 not held, nothing listed', array() === $m19['held'] && array() === $m20['held'] && 0 === $m19['count'] + $m20['count'], json_encode( array( $m19['held'], texts( $m19 ), texts( $m20 ) ) ) );
 check( '…the Clean Room day stays 12-15 and the To do asks nothing', d( 15 ) === inv_finish( $s, $m19, $g, d( 19 ) ) && d( 15 ) === inv_finish( $s, $m20, $g, d( 20 ) ) && array() === inv_asks( $m20, $g, d( 1 ), d( 20 ) ), json_encode( array( inv_finish( $s, $m19, $g, d( 19 ) ), inv_finish( $s, $m20, $g, d( 20 ) ), inv_asks( $m20, $g, d( 1 ), d( 20 ) ) ) ) );
 

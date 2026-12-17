@@ -581,7 +581,8 @@ class Line_Dates_Shop {
 		$day   = (string) Line_Dates::finished_plan( $start, $plan );
 		// A late medication run moves the bath and the move by its shift (0.46.39, Missed::room(); a staff day).
 		$shift = (int) ( $ctx['shift'][ (int) ( $stay['id'] ?? 0 ) ] ?? 0 );
-		return '' !== $day && $shift > 0 ? Public_Facts::add_days( $day, $shift ) : $day;
+		// (Below 0 for a group that finished on an earlier schedule's day than this one plans: it stays that day.)
+		return '' !== $day && 0 !== $shift ? Public_Facts::add_days( $day, $shift ) : $day;
 	}
 
 	/**

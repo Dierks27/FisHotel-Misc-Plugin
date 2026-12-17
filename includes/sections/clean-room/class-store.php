@@ -1665,6 +1665,8 @@ class Store {
 						'today'     => (string) $today,
 					)
 				);
+				Missed::keep_plans( $missed ); // A schedule changed with no save of ours: logged the day it is first read.
+				unset( $missed['option'], $missed['plans_changed'] ); // Not for the screens.
 			} catch ( \Throwable $e ) {
 				$missed = null; // The room draws on the schedules rather than not at all.
 			}

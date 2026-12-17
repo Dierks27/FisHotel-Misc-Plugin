@@ -16,7 +16,7 @@ use FisHotel\Misc\Dates;
 use FisHotel\Misc\Sections\Clean_Room\Missed;
 
 $fh_missed_option = Missed::option();
-$fh_missed_from   = Missed::fence( $fh_missed_option, '' );
+$fh_missed_from   = Missed::fence( $fh_missed_option );
 ?>
 <div class="fishotel-misc-card fh-cr-card fh-cr-card--wide" id="fishotel-cleanroom-missed">
 	<div class="fishotel-misc-card-header">
@@ -41,7 +41,7 @@ $fh_missed_from   = Missed::fence( $fh_missed_option, '' );
 			);
 			?>
 			</span>
-			<?php esc_html_e( 'A changed schedule is counted from the day it changed.', 'fishotel-misc-plugin' ); ?>
+			<?php esc_html_e( 'A changed schedule asks from the day it changed; the days before keep the schedule they had.', 'fishotel-misc-plugin' ); ?>
 		</span>
 	</p>
 	<p class="fh-cr-status fh-cr-missed-status" aria-live="polite"></p>

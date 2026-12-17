@@ -439,7 +439,7 @@ group( $s, 121, 'Test Wrasse', 1, d( 1 ) );
 check( 'a group in the Clean Room: nothing', 0 === missed( $s, d( 9 ) )['count'] );
 
 /* ------------------------------------------------------------------ */
-echo "11. No flood: the fences, the typing day, the 30-day look-back, a group gone\n";
+echo "11. No flood: the first day judged, the typing day, the 30-day look-back, a group gone\n";
 
 // A history with every reading missing from 12-02 to 12-09 (8 misses), metro broken (nothing since day 1: dose 1
 // due 12-02 held to 12-03) and the first fluke dose (due 12-08, held to 12-09) not given: 10 items.
@@ -451,13 +451,11 @@ $m = missed( $s, d( 10 ) );
 check( 'a bad history, judged since 11-01: copper tests 12-02 … 12-09 and the two runs', 10 === $m['count'] && 8 === count( array_keys( kinds( $m ), 'copper_test', true ) ), json_encode( texts( $m ) ) );
 check( 'the first day judged is today: nothing at all', 0 === missed( $s, d( 10 ), array( 'since' => d( 10 ) ) )['count'] );
 check( '"Count missed steps from today" (reset) does the same', 0 === missed( $s, d( 10 ), array( 'since' => '2026-11-01', 'reset' => d( 10 ) ) )['count'] );
-// The template saved on 12-06: no one-day step before 12-06 is listed (tests 06 … 09 = 4). The runs are read from
-// the real doses (round 3: a save is never an assumption line): metro dose 1 (due 02, held to 03) never given →
-// broken, one item; the fluke's first dose (due 08, held to 09) one more: 6.
+// Round 4: a schedule save is no fence (each day keeps the schedule it had: the plan log). An option a round-3 build
+// stored, with its plan fences (plan{}), is read without them: the same 10 items, the first day judged 11-01.
 $m = missed( $s, d( 10 ), array( 'since' => '2026-11-01', 'plan' => array( 't:14 Day CM' => d( 6 ) ) ) );
-check( 'the template saved on 12-06: the copper tests of 12-06 … 12-09 and the two runs', 6 === $m['count'] && d( 6 ) === $m['waters']['b5']['fence'], json_encode( texts( $m ) ) );
-check( '…the building\'s own schedule change fences the same way', 6 === missed( $s, d( 10 ), array( 'since' => '2026-11-01', 'plan' => array( 'b5' => d( 6 ) ) ) )['count'] );
-check( '…another template\'s save does not', 10 === missed( $s, d( 10 ), array( 'since' => '2026-11-01', 'plan' => array( 't:14 Day CF' => d( 6 ) ) ) )['count'] );
+check( 'a stored round-3 plan fence of 12-06 is not read: the same 10 items, judged since 11-01', 10 === $m['count'] && '2026-11-01' === $m['waters']['b5']['fence'], json_encode( texts( $m ) ) );
+check( '…nor a building\'s', 10 === missed( $s, d( 10 ), array( 'since' => '2026-11-01', 'plan' => array( 'b5' => d( 6 ) ) ) )['count'] );
 // Typed on 12-07 (the Received day written then): no one-day step before 12-07 for that group: tests 07, 08, 09;
 // the runs from the real doses (the typing day is never an assumption line): metro broken since its dose 1 (due
 // 02), shown; the fluke's first: 5.
@@ -541,32 +539,72 @@ log_on( $s, 5, d( 2 ), 'note', 'The water already had copper' . Missed::marker( 
 check( 'the copper start answered "the water already had copper": closed', 0 === missed( $s, d( 2 ) )['count'] );
 
 /* ------------------------------------------------------------------ */
-echo "13. The option and the fences it holds\n";
+echo "13. The option and the plan log it holds\n";
 
-check_same( 'nothing stored: no first day, the finish follows the runs', array( 'since' => '', 'reset' => '', 'plan' => array(), 'rules' => array(), 'finish_follows' => true ), Missed::normalize_option( null ) );
+check_same( 'nothing stored: no first day, the finish follows the runs, no plan log', array( 'since' => '', 'reset' => '', 'rules' => array(), 'finish_follows' => true, 'plans' => array(), 'bodies' => array() ), Missed::normalize_option( null ) );
+check_same( 'an option from a round-3 build (its plan{} fences) is read without them, and without a notice', array( 'since' => d( 3 ), 'reset' => '', 'rules' => array(), 'finish_follows' => true, 'plans' => array(), 'bodies' => array() ), Missed::normalize_option( array( 'since' => d( 3 ), 'plan' => array( 'b5' => d( 4 ), 't:14 Day CM' => d( 5 ) ) ) ) );
 $GLOBALS['fh_options'] = array();
 $o = Missed::ensure_since( d( 17 ) );
 check( 'the first boot writes since = today, once', d( 17 ) === $o['since'] && d( 17 ) === get_option( Missed::OPTION )['since'] );
 $o = Missed::ensure_since( d( 20 ) );
 check( '…a later boot keeps it', d( 17 ) === $o['since'] );
-Missed::mark_plan( array( 't:14 Day CM', 'b5' ), d( 18 ) );
-check( 'a schedule change fences its template and building', array( 't:14 Day CM' => d( 18 ), 'b5' => d( 18 ) ) === get_option( Missed::OPTION )['plan'] && d( 17 ) === get_option( Missed::OPTION )['since'] );
-check( 'the fence of a water is the latest that applies to it', d( 18 ) === Missed::fence( Missed::option(), 'b5', '14 Day CF' ) && d( 18 ) === Missed::fence( Missed::option(), 'b6', '14 Day CM' ) && d( 17 ) === Missed::fence( Missed::option(), 'b6', '14 Day CF' ) );
-$buildings = array( array( 'id' => 5, 'schedule' => '14 Day CM' ), array( 'id' => 6, 'schedule' => '' ) );
-check_same( 'a template saved: its key', array( 't:14 Day CM' ), Missed::protocol_fences( 'save', array( 'template' => '14 Day CM' ), $buildings ) );
-check_same( 'renamed: both names and the buildings that named it', array( 't:14 Day CM', 't:CM 2', 'b5' ), Missed::protocol_fences( 'rename', array( 'template' => 'CM 2', 'renamed' => array( '14 Day CM', 'CM 2' ) ), $buildings ) );
-check_same( 'deleted: its name, its buildings and the default (they run it now)', array( 't:14 Day CM', 'b5', 'default' ), Missed::protocol_fences( 'delete', array( 'template' => 'CQ', 'renamed' => array( '14 Day CM', '' ) ), $buildings ) );
-check_same( 'a new default: the buildings on the default', array( 'default' ), Missed::protocol_fences( 'make_default', array( 'template' => 'CQ' ), $buildings ) );
-check( 'a building on the default is fenced by "default"', '2026-12-19' === Missed::fence( Missed::with_plan( Missed::option(), array( 'default' ), '2026-12-19' ), 'b6', '14 Day CM', true ) );
+check( 'the first day judged: the latest of since and "Count missed steps from today"', d( 17 ) === Missed::fence( $o ) && d( 19 ) === Missed::fence( array( 'since' => d( 17 ), 'reset' => d( 19 ) ) ) );
 
-// The saves that write the fences (the AJAX handlers are not run here: read from the source).
+// The plan log (round 4): the schedule each water had on each day.
+$cm   = Protocol::templates()['14 Day CM'];
+$cq   = Protocol::templates()['CQ'];
+$spa  = static function ( array $steps ) {
+	return array(
+		'steps'      => $steps,
+		'area'       => 'spa',
+		'quarantine' => true,
+		'type'       => 'system',
+		'start'      => '',
+	);
+};
+$opt  = Missed::normalize_option( array( 'since' => d( 1 ) ) );
+$bcm  = Missed::plan_body( $spa( $cm ), $opt );
+$bcq  = Missed::plan_body( $spa( $cq ), $opt );
+$now  = static function ( array $body ) {
+	return array( 'b5' => $body + array( 'label' => 'Building 500', 'type' => 'system' ) );
+};
+$renamed = $cm;
+$renamed[3]['label'] = strtoupper( $renamed[3]['label'] );
+$renamed[3]['note']  = 'another note';
+$late = $cm;
+$late[4]['day'] = 4;
+check( 'the signature: a label in other letters or a note is the same schedule; a step on another day is not', $bcm['sig'] === Missed::plan_body( $spa( array_reverse( $renamed ) ), $opt )['sig'] && $bcm['sig'] !== Missed::plan_body( $spa( $late ), $opt )['sig'] && $bcm['sig'] !== $bcq['sig'] );
+$ruled = Missed::with_rule( $opt, 'metro', array( 'gap' => 2, 'slack' => 4, 'run' => 5 ) );
+check( '…a run rule changed is another schedule too (it is judged)', $bcm['sig'] !== Missed::plan_body( $spa( $cm ), $ruled )['sig'] );
+$o1 = Missed::with_plans( $opt, $now( $bcm ), d( 5 ) );
+check( 'a water seen the first time: logged since ever', array( array( '', $bcm['sig'] ) ) === $o1['plans']['b5']['log'] && isset( $o1['bodies'][ $bcm['sig'] ] ) );
+$o2 = Missed::with_plans( $o1, $now( $bcq ), d( 8 ) );
+check( 'changed on 12-08: an entry dated 12-08; 12-07 keeps 14 Day CM, 12-08 on is CQ', array( array( '', $bcm['sig'] ), array( d( 8 ), $bcq['sig'] ) ) === $o2['plans']['b5']['log'] && $bcm['sig'] === Missed::plan_at( $o2, 'b5', d( 7 ) )['sig'] && $bcq['sig'] === Missed::plan_at( $o2, 'b5', d( 8 ) )['sig'] && $bcm['sig'] === Missed::plan_at( $o2, 'b5', '2026-01-01' )['sig'] );
+check( '…and back the same day: nothing left of it', $o1['plans'] === Missed::with_plans( $o2, $now( $bcm ), d( 8 ) )['plans'] );
+$o3 = Missed::with_plans( Missed::with_plans( $o2, $now( $bcm ), d( 11 ) ), $now( $bcq ), d( 11 ) );
+check( '…changed back on 12-11 and again the same day: the last of the day wins (CQ goes on)', $o2['plans'] === $o3['plans'] );
+$o4 = Missed::with_plans( $o2, $now( $bcm ), d( 11 ) );
+check( 'three days on CQ and back: 12-08 … 12-10 judged on CQ, 12-11 on 14 Day CM', $bcq['sig'] === Missed::plan_at( $o4, 'b5', d( 10 ) )['sig'] && $bcm['sig'] === Missed::plan_at( $o4, 'b5', d( 11 ) )['sig'] );
+check( 'a screen reading a day before the last change writes nothing', $o2['plans'] === Missed::with_plans( $o2, $now( $bcm ), d( 6 ) )['plans'] );
+$pruned = Missed::with_plans( $o4, $now( $bcm ), d( 30 ), d( 9 ) );
+check( 'pruned to the earliest day an open group can reach (12-09): the entry in force then is kept', array( array( d( 8 ), $bcq['sig'] ), array( d( 11 ), $bcm['sig'] ) ) === $pruned['plans']['b5']['log'] );
+$gone = $o4;
+$gone['plans']['s7'] = array( 'label' => 'TEMP 1 · 901', 'type' => 'temp', 'log' => array( array( '', $bcq['sig'] ) ) );
+check( 'a water gone is dropped once no open group stood in it; kept while one did', ! isset( Missed::with_plans( $gone, $now( $bcm ), d( 30 ), d( 9 ) )['plans']['s7'] ) && isset( Missed::with_plans( $gone, $now( $bcm ), d( 30 ), d( 9 ), array( 's7' ) )['plans']['s7'] ) );
+check( '…and the bodies no entry names go', array( $bcm['sig'] ) === array_keys( Missed::with_plans( $o1, $now( $bcm ), d( 30 ), d( 9 ) )['bodies'] ) );
+
+// The saves that record it (the AJAX handlers are not run here: read from the source).
 $GLOBALS['fh_options'] = array();
-Settings::fence_missed( array( 'b6' ) );
-$today_site = \FisHotel\Misc\Sections\Clean_Room\Clean_Room::today();
-check( 'Settings::fence_missed(): the first day judged and the water\'s fence, both today', $today_site === get_option( Missed::OPTION )['since'] && array( 'b6' => $today_site ) === get_option( Missed::OPTION )['plan'] );
+$fresh_store           = new Fake_Store();
+Missed::note_plans( $fresh_store, d( 12 ), $protocols );
+$stored = get_option( Missed::OPTION );
+check( 'Missed::note_plans(): the first day judged and every water\'s schedule, since ever', d( 12 ) === $stored['since'] && isset( $stored['plans']['b5'], $stored['plans']['b6'] ) && '' === $stored['plans']['b5']['log'][0][0] );
 $src = file_get_contents( FISHOTEL_MISC_PATH . 'includes/sections/clean-room/class-settings.php' );
-check( 'Settings → Protocol fences what each operation touched (the buildings read before a rename or delete)', 1 === substr_count( $src, '$fences = Missed::protocol_fences( $op, $result, $before );' ) && 1 === substr_count( $src, 'self::fence_missed( $fences );' ) && false !== strpos( $src, "\$before = \$store->buildings();\n\t\t\t\$store->rename_schedule(" ) );
-check( 'Settings → Layout fences a building whose schedule changed', 1 === substr_count( $src, "if ( \$current && (string) \$current['schedule'] !== (string) \$building['schedule'] ) {" ) && 1 === substr_count( $src, "self::fence_missed( array( 'b' . (int) \$saved ) );" ) );
+check( 'Settings → Schedules records the schedules before and after a change', false !== strpos( $src, "self::note_plans( \$store ); // The schedules as they were" ) && false !== strpos( $src, "self::note_plans( \$store ); // And as they are from today." ) );
+check( 'Settings → Layout records a building whose schedule or area changed, before and after', false !== strpos( $src, "self::note_plans( \$store ); // The schedule it had" ) && false !== strpos( $src, "self::note_plans( \$store ); // From today on, the new one." ) );
+$src = file_get_contents( FISHOTEL_MISC_PATH . 'includes/sections/clean-room/class-temp-tanks.php' );
+check( 'a temporary tank\'s day 1 or steps changed: recorded before and after', 4 === substr_count( $src, 'Missed::note_plans( $store,' ) );
+check( 'the fences of round 3 are gone', ! method_exists( Missed::class, 'mark_plan' ) && ! method_exists( Missed::class, 'with_plan' ) && ! method_exists( Missed::class, 'protocol_fences' ) && ! method_exists( Settings::class, 'fence_missed' ) );
 
 /* ------------------------------------------------------------------ */
 echo "14. effective_steps() and copper_start() on their own\n";

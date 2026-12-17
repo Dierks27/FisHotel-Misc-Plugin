@@ -1077,12 +1077,19 @@ class Temp_Tanks {
 				'message' => __( 'Nothing changed.', 'fishotel-misc-plugin' ),
 			);
 		}
+		$plans = isset( $fields['start_date'] ) && class_exists( __NAMESPACE__ . '\\Missed' ); // Its day 1 is part of its schedule (0.46.39).
+		if ( $plans ) {
+			Missed::note_plans( $store, '' !== $today ? $today : Clean_Room::today() );
+		}
 		if ( ! $store->update_setup( (int) $setup['id'], $fields ) ) {
 			return array(
 				'ok'      => false,
 				'errors'  => array( __( 'The setup could not be saved.', 'fishotel-misc-plugin' ) ),
 				'message' => '',
 			);
+		}
+		if ( $plans ) {
+			Missed::note_plans( $store, '' !== $today ? $today : Clean_Room::today() ); // From today on, the new day 1.
 		}
 
 		return array(
@@ -1114,6 +1121,10 @@ class Temp_Tanks {
 				'steps'   => (array) ( $setup['steps'] ?? array() ),
 			);
 		}
+		$plans = class_exists( __NAMESPACE__ . '\\Missed' ); // Each day is judged on the steps it had (0.46.39).
+		if ( $plans ) {
+			Missed::note_plans( $store, Clean_Room::today() );
+		}
 		if ( ! $store->update_setup( (int) $setup['id'], array( 'steps' => $result['steps'] ) ) ) {
 			return array(
 				'ok'      => false,
@@ -1121,6 +1132,9 @@ class Temp_Tanks {
 				'message' => '',
 				'steps'   => (array) ( $setup['steps'] ?? array() ),
 			);
+		}
+		if ( $plans ) {
+			Missed::note_plans( $store, Clean_Room::today() );
 		}
 		return array(
 			'ok'      => true,

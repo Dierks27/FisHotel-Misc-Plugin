@@ -46,9 +46,24 @@ function ids( array $m ) {
 }
 
 /** The template every Spa runs. */
-function template_key( $s ) {
+/**
+ * A press that changes no schedule (0.46.39 round 4: recorded in the plan log, as Settings records it): Building
+ * 500's template saved with nothing changed, or Building 500's schedule changed to CQ and back on the same day.
+ */
+function press_unchanged( $s, $what, $day ) {
 	global $protocols;
-	return 't:' . Protocol::template_for( $s->buildings[5], $protocols );
+	Missed::note_plans( $s, $day, $protocols );
+	if ( 'template' === $what ) {
+		$name      = Protocol::template_for( $s->buildings[5], $protocols );
+		$r         = \FisHotel\Misc\Sections\Clean_Room\Settings::apply_protocol_op( $protocols, 'save', array( 'template' => $name, 'steps' => $protocols['templates'][ $name ] ) );
+		$protocols = \FisHotel\Misc\Sections\Clean_Room\Settings::save_protocols( $r['protocols'] );
+	} else {
+		$was                         = $s->buildings[5]['schedule'];
+		$s->buildings[5]['schedule'] = 'CQ';
+		Missed::note_plans( $s, $day, $protocols );
+		$s->buildings[5]['schedule'] = $was;
+	}
+	Missed::note_plans( $s, $day, $protocols );
 }
 
 /* ------------------------------------------------------------------ */
@@ -180,27 +195,30 @@ echo "3. Presses that change nothing, and a schedule that really changed\n";
 
 // The 4-apart run above (broken on 12-08, shift 6). The template saved with nothing changed, Building 500's schedule
 // changed and changed back, on 12-08: walk, shift, finish, the block's words and the red line all stay.
-foreach ( array( 'template' => null, 'schedule' => array( 'b5' ) ) as $label => $keys ) {
+foreach ( array( 'template', 'schedule' ) as $label ) {
 	$s      = fresh();
 	$g      = group( $s, 511, 'Test Goby', 3, d( 1 ) );
 	perfect( $s, 5, d( 1 ), d( 1 ), d( 7 ), array( 'metro@' . d( 6 ) ) );
 	$before = m( $s, d( 8 ) );
-	Missed::mark_plan( null === $keys ? array( template_key( $s ) ) : $keys, d( 8 ) );
+	press_unchanged( $s, $label, d( 8 ) );
 	$after = m( $s, d( 8 ) );
 	check_same( 'broken run, ' . $label . ' saved unchanged on 12-08: nothing changes', array( plan_facts( $before ), ids( $before ) ), array( plan_facts( $after ), ids( $after ) ) );
 }
 // A held group (no copper on 12-01): the same two presses on 12-05: still held, one line, on 12-05 and 12-06.
-foreach ( array( 'template' => null, 'schedule' => array( 'b5' ) ) as $label => $keys ) {
+foreach ( array( 'template', 'schedule' ) as $label ) {
 	$s = fresh();
 	$g = group( $s, 511, 'Test Goby', 3, d( 1 ) );
-	Missed::mark_plan( null === $keys ? array( template_key( $s ) ) : $keys, d( 5 ) );
+	press_unchanged( $s, $label, d( 5 ) );
 	check( 'held group, ' . $label . ' saved unchanged on 12-05: held and listed on 12-05 and 12-06', array( $g ) === m( $s, d( 5 ) )['held'] && array( $g ) === m( $s, d( 6 ) )['held'] && 1 === m( $s, d( 6 ) )['count'] );
 }
 
 // A schedule that really changed: Building 500 is given "Early M" on 12-04 — 14 Day CM with Metronidazole from day 1
 // (days 1, 3, 5, 7, 9, 11). The group came in on 12-03 (day 1 = 12-03), copper logged; no metro. Under the old plan
-// its dose 1 was due 12-04 (today); the new plan puts it on 12-03, a day already gone: on 12-04 it is late, on its
-// last day — red. 12-03 + 1 … the run moves one day: its 5th 12-12 against the planned 12-11 → the bath 12-19.
+// its dose 1 was due 12-04 (today). Round 4 (a schedule change never asks for a step on a day already gone; the day
+// of the change is the new schedule's): Early M's day 1 (12-03) was a day of the old schedule, which asked nothing
+// of Metronidazole that day; the run begins on Early M's first Metronidazole day on or after 12-04 — its day 3,
+// 12-05. Nothing is red on 12-04; five doses 05, 07, 09, 11, 13 against the planned fifth on day 9 (12-11): the bath
+// (day 16, 12-18) moves 2 days, to 12-20.
 $s     = fresh();
 $early = array();
 foreach ( $protocols['templates']['14 Day CM'] as $step ) {
@@ -216,11 +234,11 @@ $g                                       = group( $s, 511, 'Test Goby', 3, d( 3 
 cu_dose( $s, 5, d( 3 ) );
 $before = Missed::for_request( $s, d( 4 ), $settings, $protocols );
 $s->buildings[5]['schedule'] = 'Early M';
-Missed::mark_plan( array( 'b5' ), d( 4 ) );
 $m  = Missed::for_request( $s, d( 4 ), $settings, $protocols_early );
 $ml = run_lines( $m, 'metro' );
+$w  = walk( $m, 'b5', 'metro', $g );
 check( 'the old plan: dose 1 due today (12-04), nothing red', 0 === count( run_lines( $before, 'metro' ) ) && 'due' === walk( $before, 'b5', 'metro', $g )['state'] );
-check( 'the new plan puts dose 1 on 12-03, a day already gone: one red line, today its last day, the bath 12-19', 1 === count( $ml ) && 'last_day' === $ml[0]['state'] && d( 3 ) === $ml[0]['due'] && false !== strpos( $ml[0]['text'], 'The bath moves to 12-19-26.' ), json_encode( texts( $m ) ) );
+check( 'the new plan from 12-04: nothing red, dose 1 due 12-05 (its day 3), the bath moves to 12-20', 0 === count( $ml ) && 'upcoming' === $w['state'] && d( 5 ) === $w['next_due'] && 2 === (int) $m['shift'][ $g ] && d( 20 ) === $m['moves'][ $g ]['now'], json_encode( array( texts( $m ), $w['state'], $w['next_due'], $m['shift'], $m['moves'] ) ) );
 
 /* ------------------------------------------------------------------ */
 echo "4. The copper start\n";

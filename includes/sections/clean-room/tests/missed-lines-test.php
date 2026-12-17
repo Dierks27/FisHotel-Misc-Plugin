@@ -217,8 +217,11 @@ check( '…and the group is not held any more', array() === m( $s, d( 3 ) )['hel
 echo "5. A run line belongs to the water of its day (FUZZ B, B2)\n";
 
 // B: Spa 600 on CQ (no Metronidazole) from 12-01, moved to Spa 500 (14 Day CM) on 12-08. Metro was never asked
-// where it stood. On 12-09: ONE line says the run has to start, in Spa 500, with no "log it now" for a day it
-// was in Spa 600. The fluke's first dose (12-08) was due the day it came: that line is Spa 500's, logged once.
+// where it stood. Round 4 (nothing due in a water before a group came into it is a fact about that group): its run
+// starts on Spa 500's first Metronidazole day on or after 12-08 — 12-08 (its day 8) itself; not dosed, so on 12-09
+// ONE line says dose 1 of 5 was due 12-08 (a day it stood in Spa 500: "log it now" writes there), on its last day
+// (12-08 + 1 = 12-09); five doses from 12-09 end 12-17 against the planned 12-10: the bath moves 7 days, to 12-23.
+// The fluke's first dose (12-08) was due the day it came: that line is Spa 500's, logged once.
 $s                           = fresh();
 $s->buildings[6]['schedule'] = 'CQ';
 $g                           = group( $s, 611, 'Test Goby', 3, d( 1 ) );
@@ -232,9 +235,9 @@ $m     = m( $s, d( 9 ) );
 $runs  = array_values( array_filter( $m['items'], static function ( $i ) {
 	return 'run' === $i['kind'] && 'metro' === $i['med'];
 } ) );
-check( 'B: one Metronidazole line, in Spa 500, broken (the run never started), no "log it now"', 1 === count( $runs ) && 'b5' === $runs[0]['water'] && 'broken' === $runs[0]['state'] && ! in_array( 'done', verbs( $runs[0], d( 9 ) ), true ), json_encode( texts( $m ) ) );
-check_same( '…in words that name no day it stood elsewhere', 'Building 500 · Metronidazole: no dose is logged for this run; it was due before these fish came into this water. The next dose starts the run: it and 4 more, every other day. The bath moves to 12-23-26.', $runs[0]['text'] );
-check( '…the block says the next dose starts the run', says( $m, $g, 'metro', 'Dose 1 of 5, late (it was due 12-02-26): this dose starts the run.' ), (string) line_of( $m, $g, 'metro' ) );
+check( 'B: one Metronidazole line, in Spa 500, its dose 1 due 12-08 (the day it came) on its last day, "log it now" offered', 1 === count( $runs ) && 'b5' === $runs[0]['water'] && 'last_day' === $runs[0]['state'] && d( 8 ) === $runs[0]['due'] && in_array( 'done', verbs( $runs[0], d( 9 ) ), true ), json_encode( texts( $m ) ) );
+check_same( '…in words that name only its days in Spa 500', 'Building 500 · Metronidazole dose 1 of 5 was due 12-08-26 and is not logged. Today is the last day this run holds; the doses after it move one day later. The bath moves to 12-23-26.', $runs[0]['text'] );
+check( '…the block says today is the last day', says( $m, $g, 'metro', 'Dose 1 of 5 was due 12-08-26: today is the last day this run holds.' ), (string) line_of( $m, $g, 'metro' ) );
 $fl = null;
 foreach ( $m['items'] as $i ) {
 	if ( 'run' === $i['kind'] && $fk === $i['med'] ) {
