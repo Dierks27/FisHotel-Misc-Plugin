@@ -54,8 +54,8 @@ $fh_pull_first = isset( $list['pull'] ) && is_array( $list['pull'] ) && (int) ( 
 	<?php endif; ?>
 
 	<?php
-	if ( ! empty( $missed['count'] ) ) {
-		include Clean_Room::path() . 'views/missed.php'; // What was missed in quarantine (0.46.39): first, above everything else.
+	if ( ! empty( $missed['count'] ) || ! empty( $missed['answered'] ) ) {
+		include Clean_Room::path() . 'views/missed.php'; // What was missed in quarantine (0.46.39): first, above everything else; its answers of the last days, grey.
 	}
 	if ( $fh_pull_first ) :
 		?>

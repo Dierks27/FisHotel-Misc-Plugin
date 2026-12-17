@@ -66,6 +66,8 @@ php  includes/sections/clean-room/tests/missed-room-test.php    # 0.46.39: what 
 php  includes/sections/clean-room/tests/missed-water-random-test.php # 0.46.39: 120 invented weeks of one water: one rhythm, never asked closer than the gap, the finish after the last needed dose
 php  includes/sections/clean-room/tests/todo-missed-golden-test.php # 0.46.39: nothing missed reads exactly as 0.46.38 (golden file written by 0.46.38); the desk's red box, read only
 php  includes/sections/clean-room/tests/missed-agree-test.php  # 0.46.39: the runs drive what is due; desk, phone, tank screen, Dose sheet and Board agree
+php  includes/sections/clean-room/tests/missed-answer-test.php # 0.46.39: the answers — the rows each writes, refused when no longer open / stale, late rows on their day, the QT start through Qt_Start, History's words, Take back, No extra dose
+node includes/sections/clean-room/tests/missed-desk.test.js    # 0.46.39: what a red-box answer posts (missedFields()) and Take back
 php  includes/sections/clean-room/tests/qt-pending-test.php   # 0.46.38: the fish order's Save keeps Start QT late — kept / not kept / forgotten / changed in another window, "QT starts", the page draws it, the date box out of the form's check, check-in and delete forget it
 php  includes/sections/clean-room/tests/voice-readback-test.php # 0.46.36: the parser's read-back of spoken arrivals (size in inches, day, QT start) kept in fixtures/voice-readback.json
 php  includes/sections/clean-room/tests/unpack-rules-test.php  # 0.46.36: Unpack — the bag note, the Undo rule for two arrivals, a line's state, the numbers of a bag, check_in()'s bag options
@@ -927,6 +929,22 @@ system temp directory (`FH_TEST_TMP` overrides).
   ship day unchanged), two days late (a new run), the fluke treatment's
   day 7 and day 8, no copper on the QT start day (fed only), two QT days
   in one water (never daily).
+- **missed-answer-test.php** (0.46.39) — `Missed::answer()` and the desk's
+  act `todo_missed`: "log it now" writes the real row on its day (a
+  reading, a dose " · logged late …", a tick) and the run and the Dose
+  sheet read it; "Done late" (a dose only with that day's dose logged),
+  "Not done" (a reason of 3–200 letters), "Take back" (open again, never
+  twice), "No extra dose"; a line no longer open, a stale page (its
+  fingerprint), an answer not offered, someone without the right or the
+  nonce: refused, nothing written; the copper start: QT starts today / on
+  a past day (the copper logged that day first, an amount then needed) /
+  later, "log it now" (the QT start stays), "the water already had
+  copper"; past 14 days after Received Qt_Start refuses in its own words
+  before anything is written; History's Undo brings the alert back;
+  History's words carry no marker; the 0.46.38 desk lines on the moved
+  day 1; the red box's forms (native date boxes held to their days).
+- **missed-desk.test.js** (0.46.39) — `missedFields()`: what a red-box
+  answer posts, only the fields its form has; the page uses it.
 - **todo-dose-test.php** (0.46.38) — the desk's To do and a medication
   dosed to a level, numbers worked out by hand on 205 and 100 gallons:
   "test first: each 0.1 below 2.00 takes 14.2 ml for 205 gal" (6.9 ml on

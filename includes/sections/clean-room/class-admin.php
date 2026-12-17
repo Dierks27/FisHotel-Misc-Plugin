@@ -3850,13 +3850,16 @@ class Admin {
 	 * @return string
 	 */
 	public static function log_text( array $log ) {
-		$kind  = (string) ( $log['kind'] ?? 'note' );
-		$note  = Import::strip_marker( (string) ( $log['note'] ?? '' ) );
-		$where = '';
+		$kind   = (string) ( $log['kind'] ?? 'note' );
+		$raw    = (string) ( $log['note'] ?? '' );
+		$answer = null !== Missed::parse( $raw ); // An answer to a missed step (0.46.39): its sentence, never its marker.
+		$note   = Missed::strip( Import::strip_marker( $raw ) );
+		$where  = '';
 		if ( (int) ( $log['tank_id'] ?? 0 ) <= 0 && ! empty( $log['building_id'] ) ) {
 			/* translators: %s: building label */
 			$where = ' · ' . sprintf( __( '%s, whole system', 'fishotel-misc-plugin' ), Layout::building_label( array( 'number' => (int) ( $log['building_number'] ?? 0 ), 'name' => '' ) ) );
 		}
+		$where .= self::entered_text( $log );
 		if ( 'copper' === $kind ) {
 			return 'copper ' . ( null !== ( $log['value'] ?? null ) ? rtrim( rtrim( number_format( (float) $log['value'], 2, '.', '' ), '0' ), '.' ) : '?' ) . $where;
 		}
@@ -3864,8 +3867,30 @@ class Admin {
 			return $note . $where;
 		}
 		if ( 'note' === $kind ) {
-			return 'note: ' . $note . $where;
+			return ( $answer ? '' : 'note: ' ) . $note . $where;
 		}
 		return str_replace( '_', ' ', $kind ) . ': ' . $note . $where;
+	}
+
+	/**
+	 * " (entered 12-16-26)" for a tank-log row typed on another day than
+	 * the day it is about (0.46.39: a step done and logged later is the real
+	 * row on its day); '' when both are the same site day or either is not
+	 * known. An imported row (its day is the workbook's) never says it.
+	 *
+	 * @param array $log logged_at, created_at (UTC), source.
+	 * @return string
+	 */
+	public static function entered_text( array $log ) {
+		$at    = (string) ( $log['logged_at'] ?? '' );
+		$typed = (string) ( $log['created_at'] ?? '' );
+		if ( '' === $at || '' === $typed || 'import' === (string) ( $log['source'] ?? '' ) ) {
+			return '';
+		}
+		$tz  = Clean_Room::timezone();
+		$day = Replay::event_date( $at, $tz );
+		$on  = Replay::event_date( $typed, $tz );
+		/* translators: %s: date */
+		return '' !== $day && '' !== $on && $day !== $on ? ' ' . sprintf( __( '(entered %s)', 'fishotel-misc-plugin' ), \FisHotel\Misc\Dates::us( $on ) ) : '';
 	}
 }

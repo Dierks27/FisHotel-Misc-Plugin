@@ -341,7 +341,7 @@ foreach ( $fh_rooms as $name => $store ) {
 }
 check( 'every room on nine days: the page is byte for byte the page without the reads (the shared water\'s run days apart), and no red box', ! $same, implode( ', ', $same ) );
 
-echo "3. With a miss: the red box first, read only\n";
+echo "3. With a miss: the red box first, with its answers\n";
 
 $s = fh_store();
 fh_group( $s, 511, 'Test Goby', 4, fh_day( 0 ) );
@@ -356,11 +356,17 @@ $xp  = new DOMXPath( $dom );
 $box = $xp->query( '//section[@id="fh-missed"]' );
 check( 'one red box, an alert, titled with the count', 1 === $box->length && 'alert' === $box->item( 0 )->getAttribute( 'role' ) && 'Missed — each one needs an answer (2)' === trim( $xp->query( './/h2', $box->item( 0 ) )->item( 0 )->textContent ), $html );
 $lines = array();
+$verbs = array();
 foreach ( $xp->query( './/li[contains(@class,"fh-cr-missed__item")]', $box->item( 0 ) ) as $li ) {
-	$lines[] = trim( $li->textContent );
+	$lines[] = trim( $li->firstChild->textContent ); // The line's own words; its answers follow (step 6).
+	$one     = array();
+	foreach ( $xp->query( './/form', $li ) as $form ) {
+		$one[] = $form->getAttribute( 'data-verb' );
+	}
+	$verbs[] = implode( ',', $one );
 }
 check_same( '…the lines: the run first, then the copper test of the day it was not read', array( 'Building 500 · Metronidazole dose 3 of 5 was due 03-08-31 and is not logged. Today is the last day this run holds; the doses after it move one day later.', 'Building 500 · No copper reading on 03-08-31.' ), $lines );
-check( '…no button, no form, no field in it (read only)', 0 === $xp->query( './/button|.//form|.//input|.//select|.//textarea', $box->item( 0 ) )->length );
+check_same( '…each line with its answers (0.46.39 step 6): the run — log it now, not done; the copper test — log it now, done late, not done', array( 'done,skip', 'done,late,skip' ), $verbs );
 check( '…first on the page: before the count line and every block', false !== strpos( $html, 'id="fh-missed"' ) && strpos( $html, 'id="fh-missed"' ) < strpos( $html, 'fh-cr-todo-top' ) );
 check( '…and the count line says "· 2 missed", linked to the box', 1 === $xp->query( '//a[@class="fh-cr-todo-missed" and @href="#fh-missed" and normalize-space(.)="· 2 missed"]' )->length );
 

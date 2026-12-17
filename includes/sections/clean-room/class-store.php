@@ -3376,9 +3376,11 @@ class Store {
 	 * @param string $note        Optional typed note.
 	 * @param int    $actor_id    User.
 	 * @param string $source      manual|voice|qr|import|order.
+	 * @param string $logged_at   UTC 'Y-m-d H:i:s' of the day it went in ('' = now; 0.46.39: a dose logged late is
+	 *                            the real row on its day, Missed::answer()).
 	 * @return int|false Log id.
 	 */
-	public function log_dose( $building_id, $tank_id, $medication, $amount, $unit, $note = '', $actor_id = 0, $source = 'manual' ) {
+	public function log_dose( $building_id, $tank_id, $medication, $amount, $unit, $note = '', $actor_id = 0, $source = 'manual', $logged_at = '' ) {
 		$text = Protocol::dose_text( $medication, $amount, $unit );
 		$note = trim( (string) $note );
 		$log  = array(
@@ -3388,6 +3390,9 @@ class Store {
 			'actor_id' => (int) $actor_id,
 			'source'   => (string) $source,
 		);
+		if ( '' !== (string) $logged_at ) {
+			$log['logged_at'] = (string) $logged_at;
+		}
 		if ( (int) $tank_id > 0 ) {
 			return $this->log_tank( (int) $tank_id, $log );
 		}
@@ -7783,6 +7788,7 @@ class Store {
 			'actor_name'      => (string) ( $row['actor_name'] ?? '' ),
 			'source'          => (string) ( $row['source'] ?? 'manual' ),
 			'setup_id'        => ! empty( $row['setup_id'] ) ? (int) $row['setup_id'] : null,
+			'created_at'      => (string) ( $row['created_at'] ?? '' ), // When it was typed (History: "entered", 0.46.39).
 		);
 	}
 

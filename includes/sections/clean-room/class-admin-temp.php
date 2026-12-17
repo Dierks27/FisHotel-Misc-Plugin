@@ -47,7 +47,7 @@ class Admin_Temp {
 	 *
 	 * @var string[]
 	 */
-	const DESK_ACTS = array( 'todo_reading', 'todo_dose' );
+	const DESK_ACTS = array( 'todo_reading', 'todo_dose', 'todo_missed' );
 
 	/**
 	 * How many days a reading keeps a block's reading box when the
@@ -180,6 +180,9 @@ class Admin_Temp {
 				$result = self::desk_reading( $ctx, $raw );
 			} elseif ( 'todo_dose' === $act ) {
 				$result = self::desk_dose( $ctx, $raw );
+			} elseif ( 'todo_missed' === $act ) {
+				// An answer to a missed line, "No extra dose" or "Take back" (0.46.39): worked out again fresh there.
+				$result = Missed::answer( $ctx['store'], $raw, (array) $ctx['base'], (string) $ctx['today'], (array) $ctx['settings'] );
 			} else {
 				$result = Temp_Tanks::perform( $act, $ctx, $raw );
 			}

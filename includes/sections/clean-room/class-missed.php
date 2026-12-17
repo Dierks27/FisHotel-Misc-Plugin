@@ -880,6 +880,7 @@ class Missed {
 			'todo_steps'   => array(),
 			'water_steps'  => array(),
 			'held'         => array(),
+			'extras'       => array(),
 		);
 		if ( ! Replay::is_date( $today ) ) {
 			return $out;
@@ -999,7 +1000,10 @@ class Missed {
 			foreach ( $result['held'] as $stay_id ) {
 				$out['held'][] = (int) $stay_id;
 			}
-			unset( $result['steps'], $result['shift'], $result['todo_steps'], $result['water_steps'] );
+			foreach ( $result['extras'] as $extra ) {
+				$out['extras'][] = $extra;
+			}
+			unset( $result['steps'], $result['shift'], $result['todo_steps'], $result['water_steps'], $result['extras'] );
 			$out['waters'][ $key ] = $result;
 			foreach ( $result['missed'] as $item ) {
 				$out['items'][] = $item;
@@ -1022,7 +1026,25 @@ class Missed {
 	 * @return array room(), or an empty room when nothing is in quarantine.
 	 */
 	public static function for_request( $store, $today, $settings = null, $protocols = null ) {
-		$empty = self::room( array() );
+		$read = self::read( $store, $today, $settings, $protocols );
+		return $read['room'];
+	}
+
+	/**
+	 * for_request() with what it read: room, logs (the rows the room was worked out from), tanks.
+	 *
+	 * @param object     $store     Store.
+	 * @param string     $today     Site date.
+	 * @param array|null $settings  Settings.
+	 * @param array|null $protocols Protocols.
+	 * @return array{room: array, logs: array[], tanks: array[]}
+	 */
+	private static function read( $store, $today, $settings = null, $protocols = null ) {
+		$empty = array(
+			'room'  => self::room( array() ),
+			'logs'  => array(),
+			'tanks' => array(),
+		);
 		if ( ! Replay::is_date( $today ) || ! is_object( $store ) || ! method_exists( $store, 'open_stays' ) || ! empty( $store->missed_off ) ) {
 			return $empty; // missed_off: the tests' fake store reading as before 0.46.39.
 		}
@@ -1032,6 +1054,7 @@ class Missed {
 		$stays     = (array) $store->open_stays( array(), (string) $today, $settings );
 		$history   = Store::missed_history( $store, (string) $today, $stays, $tanks );
 		if ( ! $history ) {
+			$empty['tanks'] = $tanks;
 			return $empty;
 		}
 		$by_tank = array();
@@ -1041,7 +1064,7 @@ class Missed {
 		foreach ( $tanks as $at => $tank ) {
 			$tanks[ $at ]['occupants'] = $by_tank[ (int) ( $tank['id'] ?? 0 ) ] ?? array();
 		}
-		return self::room(
+		$room = self::room(
 			array(
 				'buildings' => (array) $store->buildings(),
 				'tanks'     => $tanks,
@@ -1052,6 +1075,11 @@ class Missed {
 				'events'    => (array) ( $history['events'] ?? array() ),
 				'today'     => (string) $today,
 			)
+		);
+		return array(
+			'room'  => $room,
+			'logs'  => (array) ( $history['logs'] ?? array() ),
+			'tanks' => $tanks,
 		);
 	}
 
@@ -1234,8 +1262,9 @@ class Missed {
 
 		$steps_out = array();
 		$shift_out = array();
-		$todo_out  = array();
-		$water_out = null;
+		$todo_out   = array();
+		$water_out  = null;
+		$extras_out = array();
 		$candidate = array();
 		$days_on   = array();
 		foreach ( $held as $clock ) {
@@ -1255,6 +1284,18 @@ class Missed {
 				$day_walks[ $med ] = $walks[ $med ][ $at ];
 			}
 			$now = self::today_steps( $steps, $runs, $day_walks, $clock['start'], $today, (int) ( $shift[ $at ] ?? 0 ), $move_day, $key, $live );
+			foreach ( $runs as $med => $run ) {
+				foreach ( self::run_lines_today( (string) $med, $run['rule'], $run['plan'], $day_walks[ $med ], $clock['start'], $today, $key, $live ) as $line ) {
+					if ( 'extra' === $line['kind'] ) {
+						$extras_out[ $key . '|course:' . $med . '|' . $today ] = array(
+							'id'    => $key . '|course:' . $med . '|' . $today,
+							'water' => $key,
+							'med'   => (string) $med,
+							'date'  => (string) $today,
+						);
+					}
+				}
+			}
 			foreach ( $clock['stays'] as $stay_id ) {
 				$steps_out[ $stay_id ] = $eff;
 				$shift_out[ $stay_id ] = (int) ( $shift[ $at ] ?? 0 );
@@ -1360,7 +1401,7 @@ class Missed {
 					$ids[] = $stay_id;
 				}
 			}
-			$items_held[] = self::held_item( $water, (string) $start, $stays, $ids, $clocks[0]['copper'], $today );
+			$items_held[] = self::held_item( $water, (string) $start, $stays, $ids, $clocks[0]['copper'] + array( 'level' => $level ), $today );
 		}
 
 		ksort( $candidate );
@@ -1392,7 +1433,7 @@ class Missed {
 			sort( $days );
 			sort( $all );
 			$for = count( $all ) > 1 && $days !== $all ? Todo::days_text( $days, ' group' ) : '';
-			$items_step[] = self::step_item( $water, $kind, $subject, $item['label'], $date, $for, array_values( array_unique( $c['groups'] ) ) );
+			$items_step[] = self::step_item( $water, $kind, $subject, $item['label'], $date, $for, array_values( array_unique( $c['groups'] ) ) ) + array( 'step_kind' => (string) $item['kind'] );
 		}
 
 		$held_ids = array();
@@ -1414,6 +1455,7 @@ class Missed {
 			'shift'       => $shift_out,
 			'todo_steps'  => $todo_out,
 			'water_steps' => $water_out,
+			'extras'      => array_values( $extras_out ),
 		);
 	}
 
@@ -1873,5 +1915,584 @@ class Missed {
 			'copper'  => $copper,
 			'text'    => $text,
 		);
+	}
+
+	/* ============================================================== */
+	/*  The answers (desk and phone)                                   */
+	/* ============================================================== */
+
+	/**
+	 * A short fingerprint of a line as a page showed it: an answer posted
+	 * from a page drawn before the line changed is refused (stale page).
+	 *
+	 * @param array $item An item of room().
+	 * @return string
+	 */
+	public static function sig( array $item ) {
+		return substr( sha1( (string) ( $item['id'] ?? '' ) . '|' . (string) ( $item['text'] ?? '' ) ), 0, 12 );
+	}
+
+	/**
+	 * The medication a line doses ('' when it doses none, or several).
+	 *
+	 * @param array $item Item.
+	 * @return string
+	 */
+	public static function item_medication( array $item ) {
+		$kind = (string) ( $item['kind'] ?? '' );
+		if ( 'run' === $kind ) {
+			return (string) ( $item['med'] ?? '' );
+		}
+		if ( 'copper_step' === $kind || 'copper_start' === $kind ) {
+			return 'copper';
+		}
+		if ( 'step' === $kind && 'dose' === (string) ( $item['step_kind'] ?? '' ) && ! Todo::combo( (string) $item['step'] ) ) {
+			return (string) Protocol::medication_key( (string) $item['step'] );
+		}
+		return '';
+	}
+
+	/**
+	 * What a line is called in an answer: "Water change 25 %", "Metronidazole dose 3", "copper on the QT start day".
+	 *
+	 * @param array $item Item.
+	 * @return string
+	 */
+	public static function item_name( array $item ) {
+		$kind = (string) ( $item['kind'] ?? '' );
+		if ( 'run' === $kind ) {
+			/* translators: 1: medication, 2: dose number */
+			return sprintf( __( '%1$s dose %2$d', 'fishotel-misc-plugin' ), (string) $item['step'], (int) ( $item['n'] ?? 1 ) );
+		}
+		if ( 'copper_start' === $kind ) {
+			return __( 'copper on the QT start day', 'fishotel-misc-plugin' );
+		}
+		if ( 'copper_test' === $kind ) {
+			return __( 'Copper test', 'fishotel-misc-plugin' );
+		}
+		return (string) ( $item['step'] ?? '' );
+	}
+
+	/**
+	 * The answers offered for a line (pure), in the order the page shows
+	 * them: verb, label, and what it asks for — a day (min, max, the day
+	 * it defaults to), an amount (medication, unit), a reading, a reason.
+	 *
+	 * @param array  $item     An item of room().
+	 * @param string $today    Site date.
+	 * @param array  $settings Settings (medications).
+	 * @return array[]
+	 */
+	public static function offers( array $item, $today, array $settings = array() ) {
+		$kind  = (string) ( $item['kind'] ?? '' );
+		$due   = (string) ( $item['due'] ?? '' );
+		$med   = self::item_medication( $item );
+		$unit  = '';
+		if ( '' !== $med ) {
+			$row  = Medications::get( $med, Medications::from_settings( $settings ) );
+			$unit = is_array( $row ) && '' !== (string) ( $row['unit'] ?? '' ) ? (string) $row['unit'] : ( 'copper' === $med ? 'ml' : 'g' );
+		}
+		$amount = '' !== $med ? array(
+			'med'  => $med,
+			'unit' => $unit,
+		) : null;
+		$out = array();
+		$add = static function ( $verb, $label, array $needs = array() ) use ( &$out ) {
+			$out[] = array_merge(
+				array(
+					'verb'   => $verb,
+					'label'  => $label,
+					'date'   => null,
+					'amount' => null,
+					'value'  => false,
+					'reason' => false,
+				),
+				$needs
+			);
+		};
+		$us = \FisHotel\Misc\Dates::us( $due );
+		if ( 'copper_start' === $kind ) {
+			$copper = (array) ( $item['copper'] ?? array() );
+			$add( 'qt_today', __( 'Copper went in today — QT starts today', 'fishotel-misc-plugin' ) );
+			if ( strcmp( Replay::add_days( $due, 1 ), Replay::add_days( (string) $today, -1 ) ) <= 0 ) {
+				$add(
+					'qt_on',
+					__( 'Copper went in on this day — QT starts that day', 'fishotel-misc-plugin' ),
+					array(
+						'date'   => array(
+							'min'   => Replay::add_days( $due, 1 ),
+							'max'   => Replay::add_days( (string) $today, -1 ),
+							'value' => Replay::add_days( (string) $today, -1 ),
+						),
+						'amount' => is_array( $amount ) ? $amount + array( 'optional' => true ) : null,
+					)
+				);
+			}
+			/* translators: %s: date */
+			$add( 'logcu', sprintf( __( 'It went in on %s — log it now', 'fishotel-misc-plugin' ), $us ), array( 'amount' => $amount ) );
+			$last = isset( $copper['last_reading'] ) && is_array( $copper['last_reading'] ) ? $copper['last_reading'] : null;
+			if ( null !== $last && strcmp( (string) $last['date'], Replay::add_days( $due, -3 ) ) >= 0 && (float) $last['value'] + 0.0001 >= (float) ( $copper['level'] ?? 0 ) ) {
+				/* translators: 1: reading, 2: date */
+				$add( 'hadcu', sprintf( __( 'The water already had copper (%1$s on %2$s)', 'fishotel-misc-plugin' ), Dose::level_text( (float) $last['value'] ), \FisHotel\Misc\Dates::us( (string) $last['date'] ) ) );
+			}
+			$add(
+				'qt_later',
+				__( 'QT starts later, on this day', 'fishotel-misc-plugin' ),
+				array(
+					'date' => array(
+						'min'   => Replay::add_days( (string) $today, 1 ),
+						'max'   => Replay::add_days( (string) $today, Replay::QT_START_MAX_AHEAD ),
+						'value' => Replay::add_days( (string) $today, 1 ),
+					),
+				)
+			);
+			return $out;
+		}
+		/* translators: %s: date */
+		$done_label = sprintf( __( 'It was done on %s — log it now', 'fishotel-misc-plugin' ), $us );
+		if ( 'copper_test' === $kind ) {
+			$add( 'done', $done_label, array( 'value' => true ) );
+		} elseif ( null !== $amount ) {
+			$add( 'done', $done_label, array( 'amount' => $amount ) );
+		} else {
+			$add( 'done', $done_label );
+		}
+		if ( 'run' !== $kind && strcmp( Replay::add_days( $due, 1 ), (string) $today ) <= 0 ) {
+			$add(
+				'late',
+				__( 'Done late, on this day', 'fishotel-misc-plugin' ),
+				array(
+					'date' => array(
+						'min'   => Replay::add_days( $due, 1 ),
+						'max'   => (string) $today,
+						'value' => (string) $today,
+					),
+				)
+			);
+		}
+		$add( 'skip', __( 'Not done', 'fishotel-misc-plugin' ), array( 'reason' => true ) );
+		return $out;
+	}
+
+	/**
+	 * The answer to a missed line, or "No extra dose", or "Take back" — the
+	 * one writer the desk and the phone share. Everything is worked out
+	 * again here, fresh, before anything is written: a line that is no
+	 * longer open, or that changed since the page was drawn (sig), is
+	 * refused and nothing is written. A thing done and not logged is
+	 * written as the row it should have been, on its day (noon, shop time;
+	 * a dose " · logged late …"); an answer is one note row on the water
+	 * with the hidden marker; a QT start moves through Qt_Start::set() (a
+	 * temporary tank: its first treatment day, Temp_Tanks::edit()).
+	 *
+	 * @param object     $store     Store (or the tests' fake).
+	 * @param array      $raw       verb, id, sig, date, amount, unit, value, reason, row.
+	 * @param array      $base      actor_id, source.
+	 * @param string     $today     Site date.
+	 * @param array      $settings  Settings.
+	 * @param array|null $protocols Settings::protocols() (null = read).
+	 * @return array{message?: string, error?: string, log_ids?: int[]}
+	 */
+	public static function answer( $store, array $raw, array $base, $today, array $settings, $protocols = null ) {
+		// Who may answer is the caller's: the desk's request() (Clean_Room::CAPABILITY and the nonce), the phone's guard.
+		$text  = static function ( $key ) use ( $raw ) {
+			return isset( $raw[ $key ] ) && is_scalar( $raw[ $key ] ) ? trim( sanitize_text_field( (string) $raw[ $key ] ) ) : '';
+		};
+		$verb  = sanitize_key( $text( 'verb' ) );
+		$gone  = array( 'error' => __( 'That is no longer open — the list was redrawn.', 'fishotel-misc-plugin' ) );
+		$read  = self::read( $store, (string) $today, $settings, $protocols );
+		$room  = $read['room'];
+		$base  = array(
+			'actor_id' => (int) ( $base['actor_id'] ?? 0 ),
+			'source'   => (string) ( $base['source'] ?? 'manual' ),
+		);
+
+		if ( 'off' === $verb ) {
+			$row = (int) $text( 'row' );
+			foreach ( (array) $room['answered'] as $answer ) {
+				if ( (int) $answer['id'] === $row && $row > 0 ) {
+					$id = self::write_note( $store, $read['tanks'], (string) $answer['water'], __( 'Taken back:', 'fishotel-misc-plugin' ) . ' ' . (string) $answer['text'] . self::marker_off( $row ), $base );
+					return false === $id ? array( 'error' => __( 'It could not be saved.', 'fishotel-misc-plugin' ) ) : array(
+						'message' => __( 'Taken back. It is open again.', 'fishotel-misc-plugin' ),
+						'log_ids' => array( (int) $id ),
+					);
+				}
+			}
+			return $gone;
+		}
+
+		$id = $text( 'id' );
+		if ( 'noextra' === $verb ) {
+			foreach ( (array) $room['extras'] as $extra ) {
+				if ( (string) $extra['id'] === $id ) {
+					$name = Protocol::medication_label( (string) $extra['med'] );
+					/* translators: 1: medication, 2: date */
+					$note = sprintf( __( 'No extra dose (%1$s, offered for %2$s)', 'fishotel-misc-plugin' ), $name, \FisHotel\Misc\Dates::us( (string) $extra['date'] ) ) . self::marker( 'noextra', (string) $extra['water'], 'course:' . $extra['med'], (string) $extra['date'] );
+					$log  = self::write_note( $store, $read['tanks'], (string) $extra['water'], $note, $base );
+					/* translators: %s: medication */
+					return false === $log ? array( 'error' => __( 'It could not be saved.', 'fishotel-misc-plugin' ) ) : array( 'message' => sprintf( __( 'No extra %s dose.', 'fishotel-misc-plugin' ), $name ), 'log_ids' => array( (int) $log ) );
+				}
+			}
+			return $gone;
+		}
+
+		$item = null;
+		foreach ( (array) $room['items'] as $candidate ) {
+			if ( (string) $candidate['id'] === $id ) {
+				$item = $candidate;
+			}
+		}
+		if ( null === $item || self::sig( $item ) !== $text( 'sig' ) ) {
+			return $gone; // No longer open, or the page showed it otherwise (a stale page).
+		}
+		$offer = null;
+		foreach ( self::offers( $item, (string) $today, $settings ) as $candidate ) {
+			if ( $candidate['verb'] === $verb ) {
+				$offer = $candidate;
+			}
+		}
+		if ( null === $offer ) {
+			return array( 'error' => __( 'That answer is not offered for this line.', 'fishotel-misc-plugin' ) );
+		}
+
+		$due   = (string) $item['due'];
+		$water = (string) $item['water'];
+		$name  = self::item_name( $item );
+		$date  = '';
+		if ( null !== $offer['date'] ) {
+			$date = Replay::is_date( $text( 'date' ) ) ? $text( 'date' ) : '';
+			if ( '' === $date || strcmp( $date, $offer['date']['min'] ) < 0 || strcmp( $date, $offer['date']['max'] ) > 0 ) {
+				/* translators: 1: date, 2: date */
+				return array( 'error' => sprintf( __( 'Pick a day between %1$s and %2$s.', 'fishotel-misc-plugin' ), \FisHotel\Misc\Dates::us( $offer['date']['min'] ), \FisHotel\Misc\Dates::us( $offer['date']['max'] ) ) );
+			}
+		}
+		$amount = null;
+		if ( null !== $offer['amount'] && ( empty( $offer['amount']['optional'] ) || '' !== $text( 'amount' ) ) ) {
+			$amount = is_numeric( $text( 'amount' ) ) ? (float) $text( 'amount' ) : 0.0;
+			if ( $amount <= 0 || $amount >= 100000 ) {
+				return array( 'error' => __( 'How much went in? Type the amount.', 'fishotel-misc-plugin' ) );
+			}
+		}
+		$unit = in_array( $text( 'unit' ), Medications::UNITS, true ) ? $text( 'unit' ) : (string) ( $offer['amount']['unit'] ?? 'g' );
+
+		switch ( $verb ) {
+			case 'done':
+				return self::answer_done( $store, $read, $item, $offer, $amount, $unit, $text( 'value' ), $base, (string) $today );
+			case 'late':
+				if ( 'step' === $item['kind'] && '' !== self::item_medication( $item ) && ! self::dosed_on( $read, $water, self::item_medication( $item ), $date ) ) {
+					/* translators: %s: medication */
+					return array( 'error' => sprintf( __( 'Log the %s dose first, then answer.', 'fishotel-misc-plugin' ), Protocol::medication_label( self::item_medication( $item ) ) ) );
+				}
+				/* translators: 1: date, 2: step, 3: date */
+				$note = sprintf( __( 'Done late on %1$s (%2$s, due %3$s)', 'fishotel-misc-plugin' ), \FisHotel\Misc\Dates::us( $date ), $name, \FisHotel\Misc\Dates::us( $due ) ) . self::marker( 'late', $water, (string) $item['subject'], $due, $date );
+				$log  = self::write_note( $store, $read['tanks'], $water, $note, $base );
+				/* translators: 1: step, 2: date, 3: date */
+				return false === $log ? array( 'error' => __( 'It could not be saved.', 'fishotel-misc-plugin' ) ) : array( 'message' => sprintf( __( 'Answered: %1$s of %2$s — done late, %3$s.', 'fishotel-misc-plugin' ), $name, \FisHotel\Misc\Dates::us( $due ), \FisHotel\Misc\Dates::us( $date ) ), 'log_ids' => array( (int) $log ) );
+			case 'skip':
+				$reason = $text( 'reason' );
+				if ( strlen( $reason ) < 3 || strlen( $reason ) > 200 ) {
+					return array( 'error' => __( 'Why was it not done? A few words.', 'fishotel-misc-plugin' ) );
+				}
+				/* translators: 1: reason, 2: step, 3: date */
+				$note = sprintf( __( 'Not done: %1$s (%2$s, due %3$s)', 'fishotel-misc-plugin' ), $reason, $name, \FisHotel\Misc\Dates::us( $due ) ) . self::marker( 'skip', $water, (string) $item['subject'], $due );
+				$log  = self::write_note( $store, $read['tanks'], $water, $note, $base );
+				/* translators: 1: step, 2: date, 3: reason */
+				return false === $log ? array( 'error' => __( 'It could not be saved.', 'fishotel-misc-plugin' ) ) : array( 'message' => sprintf( __( 'Answered: %1$s of %2$s — not done: %3$s.', 'fishotel-misc-plugin' ), $name, \FisHotel\Misc\Dates::us( $due ), $reason ), 'log_ids' => array( (int) $log ) );
+			case 'hadcu':
+				$last = (array) $item['copper']['last_reading'];
+				/* translators: 1: reading, 2: date, 3: date */
+				$note = sprintf( __( 'The water already had copper, %1$s on %2$s (QT start %3$s)', 'fishotel-misc-plugin' ), Dose::level_text( (float) $last['value'] ), \FisHotel\Misc\Dates::us( (string) $last['date'] ), \FisHotel\Misc\Dates::us( $due ) ) . self::marker( 'hadcu', $water, self::COPPER_START, $due, implode( ',', array_map( 'intval', (array) $item['groups'] ) ) );
+				$log  = self::write_note( $store, $read['tanks'], $water, $note, $base );
+				/* translators: %s: date */
+				return false === $log ? array( 'error' => __( 'It could not be saved.', 'fishotel-misc-plugin' ) ) : array( 'message' => sprintf( __( 'Noted: the water already had copper. QT start stays %s.', 'fishotel-misc-plugin' ), \FisHotel\Misc\Dates::us( $due ) ), 'log_ids' => array( (int) $log ) );
+			case 'logcu':
+				$log = self::late_dose( $store, $read['tanks'], $water, 'copper', (float) $amount, $unit, $due, $base, (string) $today );
+				/* translators: 1: date, 2: the dose, 3: date */
+				return false === $log ? array( 'error' => __( 'It could not be saved.', 'fishotel-misc-plugin' ) ) : array( 'message' => sprintf( __( 'Logged for %1$s: %2$s. QT start stays %3$s.', 'fishotel-misc-plugin' ), \FisHotel\Misc\Dates::us( $due ), Protocol::dose_text( 'copper', (float) $amount, $unit ), \FisHotel\Misc\Dates::us( $due ) ), 'log_ids' => array( (int) $log ) );
+			case 'qt_today':
+			case 'qt_on':
+			case 'qt_later':
+				$day = 'qt_today' === $verb ? (string) $today : $date;
+				return self::answer_start( $store, $read, $item, $verb, $day, $amount, $unit, $base, (string) $today, $settings );
+		}
+		return array( 'error' => __( 'That answer is not offered for this line.', 'fishotel-misc-plugin' ) );
+	}
+
+	/**
+	 * "It was done on <day> — log it now": the row that should have been
+	 * written that day — a dose (amount), a reading (value) or a tick.
+	 *
+	 * @param object     $store  Store.
+	 * @param array      $read   read().
+	 * @param array      $item   Item.
+	 * @param array      $offer  offers() entry.
+	 * @param float|null $amount Amount.
+	 * @param string     $unit   Unit.
+	 * @param string     $value  Posted reading.
+	 * @param array      $base   actor_id, source.
+	 * @param string     $today  Site date.
+	 * @return array
+	 */
+	private static function answer_done( $store, array $read, array $item, array $offer, $amount, $unit, $value, array $base, $today ) {
+		$due   = (string) $item['due'];
+		$water = (string) $item['water'];
+		$name  = self::item_name( $item );
+		$late  = sprintf( /* translators: %s: date */ __( 'logged late %s', 'fishotel-misc-plugin' ), \FisHotel\Misc\Dates::us( $today ) );
+		if ( ! empty( $offer['value'] ) ) {
+			if ( ! is_numeric( $value ) || (float) $value < 0 || (float) $value > 10 ) {
+				return array( 'error' => __( 'Type the reading (0 to 10).', 'fishotel-misc-plugin' ) );
+			}
+			$log  = self::write_row( $store, $read['tanks'], $water, array( 'kind' => 'copper', 'value' => round( (float) $value, 2 ), 'note' => $late, 'logged_at' => Store::site_noon_utc( $due ) ), $base );
+			$what = 'copper ' . Dose::level_text( (float) $value );
+		} elseif ( null !== $offer['amount'] ) {
+			$med  = (string) $offer['amount']['med'];
+			$log  = self::late_dose( $store, $read['tanks'], $water, $med, (float) $amount, $unit, $due, $base, $today );
+			$what = Protocol::dose_text( $med, (float) $amount, $unit );
+		} else {
+			$kind = in_array( (string) ( $item['step_kind'] ?? '' ), Todo::TICK_KINDS, true ) ? (string) $item['step_kind'] : 'other';
+			$log  = self::write_row( $store, $read['tanks'], $water, array( 'kind' => $kind, 'value' => null, 'note' => (string) $item['subject'], 'logged_at' => Store::site_noon_utc( $due ) ), $base );
+			$what = $name;
+		}
+		if ( false === $log ) {
+			return array( 'error' => __( 'It could not be saved.', 'fishotel-misc-plugin' ) );
+		}
+		return array(
+			/* translators: 1: date, 2: what, 3: date */
+			'message' => sprintf( __( 'Logged for %1$s: %2$s (entered %3$s).', 'fishotel-misc-plugin' ), \FisHotel\Misc\Dates::us( $due ), $what, \FisHotel\Misc\Dates::us( $today ) ),
+			'log_ids' => array( (int) $log ),
+		);
+	}
+
+	/**
+	 * The copper-start answers that move the QT start: today, a past day
+	 * (copper logged on it first when that day had none — an amount is then
+	 * needed), or a later day. Every group is checked BEFORE anything is
+	 * written (Replay::qt_start_check(), Qt_Start's own words); a temporary
+	 * tank moves its first treatment day (Temp_Tanks::edit()), not the
+	 * fish's own QT start.
+	 *
+	 * @param object     $store    Store.
+	 * @param array      $read     read().
+	 * @param array      $item     The copper-start item.
+	 * @param string     $verb     qt_today|qt_on|qt_later.
+	 * @param string     $day      The new QT start.
+	 * @param float|null $amount   Copper that went in that day (qt_on).
+	 * @param string     $unit     Unit.
+	 * @param array      $base     actor_id, source.
+	 * @param string     $today    Site date.
+	 * @param array      $settings Settings.
+	 * @return array
+	 */
+	private static function answer_start( $store, array $read, array $item, $verb, $day, $amount, $unit, array $base, $today, array $settings ) {
+		$water = (string) $item['water'];
+		$level = (float) ( $item['copper']['level'] ?? 0 );
+		$need  = false;
+		if ( 'qt_on' === $verb ) {
+			$rows = array();
+			foreach ( $read['logs'] as $row ) {
+				if ( self::row_water( $row, self::tanks_by_id( $read['tanks'] ) ) === $water && self::site_day( (string) ( $row['logged_at'] ?? '' ), Clean_Room::timezone() ) === $day ) {
+					$rows[] = $row;
+				}
+			}
+			$need = ! self::copper_in( $rows, $level );
+			if ( $need && null === $amount ) {
+				/* translators: %s: date */
+				return array( 'error' => sprintf( __( 'No copper is logged on %s. Type how much went in: it is logged on that day.', 'fishotel-misc-plugin' ), \FisHotel\Misc\Dates::us( $day ) ) );
+			}
+		}
+		if ( 0 === strpos( $water, 's' ) ) {
+			$setup = null;
+			foreach ( $read['tanks'] as $tank ) {
+				if ( Layout::is_slot( $tank ) && ! empty( $tank['setup']['id'] ) && 's' . (int) $tank['setup']['id'] === $water ) {
+					$setup = (array) $tank['setup'];
+				}
+			}
+			if ( null === $setup ) {
+				return array( 'error' => __( 'That is no longer open — the list was redrawn.', 'fishotel-misc-plugin' ) );
+			}
+			if ( ! Temp_Tanks::start_in_range( $day, $today ) ) {
+				/* translators: 1: earliest date, 2: latest date */
+				return array( 'error' => sprintf( __( 'Pick a start date from %1$s to %2$s.', 'fishotel-misc-plugin' ), \FisHotel\Misc\Dates::us( Replay::add_days( $today, -Temp_Tanks::START_BACK ) ), \FisHotel\Misc\Dates::us( Replay::add_days( $today, Temp_Tanks::START_AHEAD ) ) ) );
+			}
+			$ids = array();
+			if ( $need ) {
+				$ids[] = self::late_dose( $store, $read['tanks'], $water, 'copper', (float) $amount, $unit, $day, $base, $today );
+			}
+			$done = Temp_Tanks::edit( $store, $setup, array( 'start_date' => $day ), array( 'today' => $today ) );
+			if ( empty( $done['ok'] ) ) {
+				return array( 'error' => implode( ' ', (array) ( $done['errors'] ?? array() ) ) );
+			}
+			return array(
+				/* translators: %s: date */
+				'message' => sprintf( __( 'The tank\'s first treatment day is now %s. The fish\'s own QT start did not change.', 'fishotel-misc-plugin' ), \FisHotel\Misc\Dates::us( $day ) ),
+				'log_ids' => array_values( array_filter( array_map( 'intval', $ids ) ) ),
+			);
+		}
+		// Every group checked first: nothing is written when one of them cannot start that day.
+		foreach ( (array) $item['groups'] as $stay_id ) {
+			$stay = $store->stay( (int) $stay_id, $today, $settings );
+			if ( ! $stay ) {
+				return array( 'error' => __( 'That is no longer open — the list was redrawn.', 'fishotel-misc-plugin' ) );
+			}
+			$check = Replay::qt_start_check( $day, $stay['qt_start_override'] ?? null, (string) $stay['checkin_date'], $today, (string) $stay['status'] );
+			if ( 'ok' !== $check && 'same' !== $check ) {
+				return array( 'error' => Qt_Start::refusal( $check, (string) $stay['checkin_date'] ) );
+			}
+		}
+		$ids = array();
+		if ( $need ) {
+			$ids[] = self::late_dose( $store, $read['tanks'], $water, 'copper', (float) $amount, $unit, $day, $base, $today );
+		}
+		$done = Qt_Start::set( $store, array_map( 'intval', (array) $item['groups'] ), $day, $base, $today, $settings );
+		if ( '' !== (string) $done['error'] ) {
+			return array( 'error' => (string) $done['error'] );
+		}
+		if ( 'qt_today' === $verb ) {
+			$message = Qt_Start::today_message( $done );
+		} else {
+			$received = array();
+			foreach ( $done['stays'] as $stay ) {
+				$received[ (string) $stay['checkin_date'] ] = true;
+			}
+			$n       = count( $done['set'] );
+			/* translators: 1: date, 2: groups */
+			$message = sprintf( _n( 'QT now starts %1$s for %2$d group.', 'QT now starts %1$s for %2$d groups.', max( 1, $n ), 'fishotel-misc-plugin' ), \FisHotel\Misc\Dates::us( $day ), $n );
+			if ( 1 === count( $received ) ) {
+				/* translators: %s: date */
+				$message .= ' ' . sprintf( __( 'Received stays %s.', 'fishotel-misc-plugin' ), \FisHotel\Misc\Dates::us( (string) array_keys( $received )[0] ) );
+			}
+		}
+		return array(
+			'message'   => $message,
+			'log_ids'   => array_values( array_filter( array_map( 'intval', $ids ) ) ),
+			'event_ids' => (array) $done['event_ids'],
+		);
+	}
+
+	/**
+	 * Tanks by id.
+	 *
+	 * @param array[] $tanks Tanks.
+	 * @return array
+	 */
+	private static function tanks_by_id( array $tanks ) {
+		$out = array();
+		foreach ( $tanks as $tank ) {
+			$out[ (int) $tank['id'] ] = $tank;
+		}
+		return $out;
+	}
+
+	/**
+	 * Whether a dose of a medication was logged in a water on a day.
+	 *
+	 * @param array  $read  read().
+	 * @param string $water Water key.
+	 * @param string $med   Medication key.
+	 * @param string $day   Y-m-d.
+	 * @return bool
+	 */
+	private static function dosed_on( array $read, $water, $med, $day ) {
+		$by_id = self::tanks_by_id( $read['tanks'] );
+		foreach ( $read['logs'] as $row ) {
+			if ( 'dose' === (string) ( $row['kind'] ?? '' ) && (string) $med === (string) Protocol::medication_key( (string) ( $row['note'] ?? '' ) ) && self::row_water( $row, $by_id ) === $water && self::site_day( (string) ( $row['logged_at'] ?? '' ), Clean_Room::timezone() ) === $day ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Where a water's rows are written: a building's on the building, a
+	 * temporary tank's on its slot. Null when the water is gone.
+	 *
+	 * @param array[] $tanks Tanks (slots with their setup).
+	 * @param string  $water Water key.
+	 * @return array{building: int, tank: int}|null
+	 */
+	private static function water_place( array $tanks, $water ) {
+		if ( 0 === strpos( (string) $water, 'b' ) ) {
+			return array(
+				'building' => (int) substr( (string) $water, 1 ),
+				'tank'     => 0,
+			);
+		}
+		foreach ( $tanks as $tank ) {
+			if ( Layout::is_slot( $tank ) && ! empty( $tank['setup']['id'] ) && 's' . (int) $tank['setup']['id'] === (string) $water ) {
+				return array(
+					'building' => (int) ( $tank['building_id'] ?? 0 ),
+					'tank'     => (int) $tank['id'],
+				);
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * One row on a water (log_building() / log_tank()).
+	 *
+	 * @param object  $store Store.
+	 * @param array[] $tanks Tanks.
+	 * @param string  $water Water key.
+	 * @param array   $log   kind, value, note, logged_at.
+	 * @param array   $base  actor_id, source.
+	 * @return int|false
+	 */
+	private static function write_row( $store, array $tanks, $water, array $log, array $base ) {
+		$place = self::water_place( $tanks, $water );
+		if ( null === $place ) {
+			return false;
+		}
+		$log = array_merge( $log, $base );
+		return $place['tank'] > 0 ? $store->log_tank( $place['tank'], $log ) : $store->log_building( $place['building'], $log );
+	}
+
+	/**
+	 * An answer note on a water (now).
+	 *
+	 * @param object  $store Store.
+	 * @param array[] $tanks Tanks.
+	 * @param string  $water Water key.
+	 * @param string  $note  The sentence and its marker.
+	 * @param array   $base  actor_id, source.
+	 * @return int|false
+	 */
+	private static function write_note( $store, array $tanks, $water, $note, array $base ) {
+		return self::write_row(
+			$store,
+			$tanks,
+			$water,
+			array(
+				'kind'  => 'note',
+				'value' => null,
+				'note'  => (string) $note,
+			),
+			$base
+		);
+	}
+
+	/**
+	 * A dose that went in on a past day, written as the real dose row of
+	 * that day (noon, shop time), its note " · logged late <today>".
+	 *
+	 * @param object  $store  Store.
+	 * @param array[] $tanks  Tanks.
+	 * @param string  $water  Water key.
+	 * @param string  $med    Medication key.
+	 * @param float   $amount Amount.
+	 * @param string  $unit   Unit.
+	 * @param string  $day    The day it went in.
+	 * @param array   $base   actor_id, source.
+	 * @param string  $today  Site date.
+	 * @return int|false
+	 */
+	private static function late_dose( $store, array $tanks, $water, $med, $amount, $unit, $day, array $base, $today ) {
+		$place = self::water_place( $tanks, $water );
+		if ( null === $place ) {
+			return false;
+		}
+		/* translators: %s: date */
+		$note = sprintf( __( 'logged late %s', 'fishotel-misc-plugin' ), \FisHotel\Misc\Dates::us( $today ) );
+		return $store->log_dose( $place['building'], $place['tank'], $med, (float) $amount, (string) $unit, $note, (int) $base['actor_id'], (string) $base['source'], Store::site_noon_utc( $day ) );
 	}
 }

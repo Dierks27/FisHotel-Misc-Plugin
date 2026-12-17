@@ -236,7 +236,7 @@ $settings              = Settings::get();
  * A store whose dose log fails after the reading went in.
  */
 class Fh_Dose_Fails extends Fake_Store {
-	public function log_dose( $building_id, $tank_id, $medication, $amount, $unit, $note = '', $actor_id = 0, $source = 'manual' ) {
+	public function log_dose( $building_id, $tank_id, $medication, $amount, $unit, $note = '', $actor_id = 0, $source = 'manual', $logged_at = '' ) {
 		return false;
 	}
 }

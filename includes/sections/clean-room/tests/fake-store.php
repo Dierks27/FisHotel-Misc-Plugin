@@ -1063,7 +1063,7 @@ class Fake_Store {
 		return $this->insert_log( 0, (int) $building_id, $log );
 	}
 
-	public function log_dose( $building_id, $tank_id, $medication, $amount, $unit, $note = '', $actor_id = 0, $source = 'manual' ) {
+	public function log_dose( $building_id, $tank_id, $medication, $amount, $unit, $note = '', $actor_id = 0, $source = 'manual', $logged_at = '' ) {
 		$note = trim( (string) $note );
 		$log  = array(
 			'kind'     => 'dose',
@@ -1072,6 +1072,9 @@ class Fake_Store {
 			'actor_id' => (int) $actor_id,
 			'source'   => (string) $source,
 		);
+		if ( '' !== (string) $logged_at ) {
+			$log['logged_at'] = (string) $logged_at;
+		}
 		return (int) $tank_id > 0 ? $this->log_tank( (int) $tank_id, $log ) : $this->log_building( (int) $building_id, $log );
 	}
 

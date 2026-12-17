@@ -558,6 +558,41 @@ span.fh-cr-todo-tank.is-done {
 	color: var(--fh-text-secondary, #a0a0a0);
 }
 
+/* Nothing open: only the answers of the last days, grey (0.46.39). */
+.fh-cr-missed--quiet {
+	border-color: var(--fh-border, #3a3a3a);
+	background: transparent;
+}
+
+/* Each answer a small form with only what it asks for (0.46.39). */
+.fh-cr-missed__answers {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px 10px;
+	margin: 4px 0 2px;
+}
+
+.fh-cr-missed__form {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 4px;
+	max-width: 100%;
+}
+
+.fh-cr-missed__form input[type="number"] {
+	width: 90px;
+}
+
+.fh-cr-missed__form input[type="text"] {
+	width: 200px;
+	max-width: 100%;
+}
+
+.fh-cr-missed-off {
+	color: #ff8080;
+}
+
 .fh-cr-todo-missed {
 	margin-left: 6px;
 	font-weight: 600;
