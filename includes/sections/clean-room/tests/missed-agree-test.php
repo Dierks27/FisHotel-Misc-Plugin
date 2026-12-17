@@ -270,7 +270,8 @@ $x = agree( '12-06 (not given yet: due)', $s, d( 6 ), array( 'Metronidazole' ) )
 $x = agree( '12-07, before the late dose: due, the last day it holds', $s, d( 7 ), array( 'Metronidazole' ) );
 check_same( '…with the words before the schedule\'s note', 'Dose 3 of 5 was due 12-06-26: today is the last day this run holds. ' . $metro_note, note_of( $x['block'], 'Metronidazole' ) );
 metro( $s, d( 7 ) );
-agree( '12-07, dosed: done', $s, d( 7 ), array( 'Metronidazole (done)' ) );
+$x = agree( '12-07, dosed: done', $s, d( 7 ), array( 'Metronidazole (done)' ) );
+check_same( '…said to be given late, the rest one day later', 'Dose 3 of 5, given late (planned 12-06-26): the doses after it move one day later. ' . $metro_note, note_of( $x['block'], 'Metronidazole' ) );
 agree( '12-08: no metro (the schedule\'s day 8 moved to 12-09); the first fluke dose', $s, d( 8 ), array( $p1 . ' (done)' ) );
 $x = agree( '12-09: dose 4', $s, d( 9 ), array( 'Metronidazole' ) );
 check_same( '…its words', 'Dose 4 of 5 (planned 12-08-26; the run moved after a late dose). ' . $metro_note, note_of( $x['block'], 'Metronidazole' ) );

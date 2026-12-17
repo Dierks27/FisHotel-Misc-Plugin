@@ -1594,7 +1594,10 @@ class Missed {
 			$plain = 1 === (int) $row['run'] && ( $planned_on( $k - 1 ) === (string) $today || ! $behind );
 			$out[] = array(
 				'label' => $label_of( $k - 1 ),
-				'words' => $plain ? '' : self::dose_words( $name, $k, $needed, (int) $row['run'], $planned_on( $k - 1 ) ),
+				'words' => $plain ? '' : ( ! empty( $row['late'] ) && 1 === (int) $row['run'] && '' !== $planned_on( $k - 1 )
+					/* translators: 1: dose number, 2: doses in a run, 3: date */
+					? sprintf( __( 'Dose %1$d of %2$d, given late (planned %3$s): the doses after it move one day later.', 'fishotel-misc-plugin' ), $k, $needed, \FisHotel\Misc\Dates::us( $planned_on( $k - 1 ) ) )
+					: self::dose_words( $name, $k, $needed, (int) $row['run'], $planned_on( $k - 1 ) ) ),
 				'n'     => $k,
 				'kind'  => 'dose',
 			);
