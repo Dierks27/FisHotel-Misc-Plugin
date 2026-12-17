@@ -231,7 +231,7 @@ check( 'there is more missed on 12-09 before the count is reset (copper readings
 $GLOBALS['fh_test_today'] = d( 9 );
 $before_reset = Missed::for_request( $s, d( 9 ), $settings, $protocols );
 $r = Settings::missed_request( array( '_wpnonce' => $nonce, 'op' => 'reset' ) );
-check_same( '"Count missed steps from today": its answer', array( 200, 'From today on: steps missed before today are no longer shown. Medication runs, the bath and move days and QT starts are as they were.' ), array( $r['status'], $r['message'] ) );
+check_same( '"Count missed steps from today": its answer (round 2: what it does now)', array( 200, 'From today on: the red lines of the days before today are out of the list. A late or broken medication run stays as it is, with its doses as logged; the bath and move days and QT starts are as they were.', 'Missed steps are counted from 12-09-26.' ), array( $r['status'], $r['message'], $r['from_text'] ?? '' ) );
 check_same( '…the option holds today', d( 9 ), Missed::option()['reset'] );
 $left = texts( $s, d( 9 ) );
 // Round 2: the button only decides what is listed. The Metronidazole run broke on 12-08 (no dose since 12-04): its

@@ -837,7 +837,9 @@ class Settings {
 		} elseif ( 'reset' === $op ) {
 			$option['reset'] = Clean_Room::today();
 			Missed::store( $option );
-			$out['message'] = __( 'From today on: steps missed before today are no longer shown. Medication runs, the bath and move days and QT starts are as they were.', 'fishotel-misc-plugin' );
+			$out['message'] = __( 'From today on: the red lines of the days before today are out of the list. A late or broken medication run stays as it is, with its doses as logged; the bath and move days and QT starts are as they were.', 'fishotel-misc-plugin' );
+			/* translators: %s: date */
+			$out['from_text'] = sprintf( __( 'Missed steps are counted from %s.', 'fishotel-misc-plugin' ), \FisHotel\Misc\Dates::us( (string) $option['reset'] ) );
 		} else {
 			$out['status']  = 400;
 			$out['message'] = __( 'Unknown action.', 'fishotel-misc-plugin' );
@@ -856,7 +858,7 @@ class Settings {
 		if ( ! $outcome['ok'] ) {
 			wp_send_json_error( array( 'message' => $outcome['message'] ), $outcome['status'] );
 		}
-		wp_send_json_success( array( 'message' => $outcome['message'] ) );
+		wp_send_json_success( array( 'message' => $outcome['message'] ) + ( isset( $outcome['from_text'] ) ? array( 'from_text' => $outcome['from_text'] ) : array() ) );
 	}
 
 	/**
@@ -1274,7 +1276,7 @@ class Settings {
 		if ( ! $outcome['ok'] ) {
 			wp_send_json_error( array( 'message' => $outcome['message'] ), $outcome['status'] );
 		}
-		wp_send_json_success( array( 'message' => $outcome['message'] ) );
+		wp_send_json_success( array( 'message' => $outcome['message'] ) + ( isset( $outcome['from_text'] ) ? array( 'from_text' => $outcome['from_text'] ) : array() ) );
 	}
 
 	/* ============================================================== */

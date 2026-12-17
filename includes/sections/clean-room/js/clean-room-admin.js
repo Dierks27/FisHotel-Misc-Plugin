@@ -1955,8 +1955,8 @@
 		/*
 		 * Missed steps in quarantine (0.46.39): the tick (the bath and the
 		 * move wait for late medication runs) is saved as it changes;
-		 * "Count missed steps from today" asks first, then reloads so the
-		 * day it counts from reads right.
+		 * "Count missed steps from today" asks first, then says what it did
+		 * and the day it counts from, in place.
 		 */
 		var $missed = $('#fishotel-cleanroom-missed');
 
@@ -1970,7 +1970,7 @@
 					}
 					$status.addClass('is-ok').text(res.data && res.data.message ? res.data.message : (i18n.saved || 'Saved.'));
 					if (then) {
-						then();
+						then(res.data || {});
 					}
 				})
 				.fail(function (xhr) {
@@ -1984,11 +1984,14 @@
 		});
 
 		$missed.on('click', '.fh-cr-missed-reset', function () {
-			if (!root.confirm(i18n.confirmMissedReset || 'Count missed steps from today? Steps missed before today are no longer shown in the red box. Nothing else changes: a late or broken medication run stays late or broken, the bath and the move stay where it put them, and fish whose QT has not started still wait for copper.')) {
+			if (!root.confirm(i18n.confirmMissedReset || 'Count missed steps from today? The red lines of the days before today leave the list. Nothing else changes: a medication run that is late or broken stays late or broken, its doses stay as they are logged, the bath and the move stay where the run put them, and fish whose QT has not started stay on the list until it starts.')) {
 				return;
 			}
-			missedPost({ op: 'reset' }, $missed.find('.fh-cr-missed-status'), function () {
-				root.setTimeout(function () { root.location.reload(); }, 900);
+			missedPost({ op: 'reset' }, $missed.find('.fh-cr-missed-status'), function (data) {
+				// The day it counts from, said in place: the answer stays on the screen to be read (no reload).
+				if (data && data.from_text) {
+					$missed.find('.fh-cr-missed-from').text(data.from_text);
+				}
 			});
 		});
 

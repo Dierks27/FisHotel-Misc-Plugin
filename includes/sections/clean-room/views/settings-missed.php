@@ -31,6 +31,7 @@ $fh_missed_from   = Missed::fence( $fh_missed_option, '' );
 	<p class="fh-cr-actions-row">
 		<button type="button" class="button fh-cr-missed-reset"><?php esc_html_e( 'Count missed steps from today', 'fishotel-misc-plugin' ); ?></button>
 		<span class="fh-cr-sub fh-cr-sub--inline">
+			<span class="fh-cr-missed-from">
 			<?php
 			echo esc_html(
 				'' !== $fh_missed_from
@@ -39,6 +40,7 @@ $fh_missed_from   = Missed::fence( $fh_missed_option, '' );
 					: __( 'Missed steps are counted from the first day this version runs.', 'fishotel-misc-plugin' )
 			);
 			?>
+			</span>
 			<?php esc_html_e( 'A changed schedule is counted from the day it changed.', 'fishotel-misc-plugin' ); ?>
 		</span>
 	</p>
