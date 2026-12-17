@@ -9,7 +9,12 @@
  * - the water is never asked to dose closer than the gap;
  * - every group's finish (its bath and move) comes after the last needed
  *   dose of each of its runs, and never moves for an extra dose;
- * - nothing is held while copper is read every day.
+ * - nothing is held while copper is read every day;
+ * - (round 2) "Count missed steps from today" pressed on a random day
+ *   never changes a walk, a shift or a finish day — it only takes lines
+ *   out of the red box;
+ * - one red line per medication in the water at most; a "Not done" on a
+ *   dose's last day never hides the broken run that follows.
  *
  * Seeded, so a failure is the same every run.
  *
@@ -29,6 +34,21 @@ use FisHotel\Misc\Sections\Clean_Room\Tests\Fake_Store;
 
 mt_srand( 4639 );
 
+/** What no line that only decides what is listed may change: the walks, the shifts, the steps of today. */
+function facts( array $m ) {
+	$out = array(
+		'shift' => $m['shift'],
+		'steps' => $m['todo_steps'],
+		'held'  => $m['held'],
+	);
+	foreach ( $m['waters'] as $key => $water ) {
+		foreach ( $water['courses'] as $med => $run ) {
+			$out[ $key . '|' . $med ] = $run['per_group'];
+		}
+	}
+	return $out;
+}
+
 $settings  = Settings::get();
 $protocols = Settings::protocols();
 $meds      = array( 'metro', Courses::fluke_key() );
@@ -36,8 +56,10 @@ $move_day  = Line_Dates::move_day( $protocols['templates']['14 Day CM'] );
 $names     = array( 'Test Goby', 'Test Blenny', 'Test Clownfish', 'Blue Test Wrasse' );
 $tanks     = array( 511, 512, 513, 521 );
 
-$runs     = 120;
-$days_run = 0;
+$runs         = 120;
+$days_run     = 0;
+$pressed_once = 0;
+$skipped      = 0;
 $seen     = array();
 $joined   = 0;
 $fail     = array();
@@ -72,22 +94,59 @@ for ( $r = 0; $r < $runs; $r++ ) {
 				$ids[] = (int) $stay['id'];
 			}
 		}
-		$m = Missed::room(
-			array(
-				'buildings' => $store->buildings(),
-				'tanks'     => $room['tanks'],
-				'protocols' => $protocols,
-				'settings'  => $settings,
-				'option'    => array( 'since' => '2026-11-01' ),
-				'logs'      => $store->logs_since( Replay::add_days( $today, -Missed::READ_FLOOR ) ),
-				'events'    => $store->clock_events( $ids ),
-				'today'     => $today,
-			)
+		$in = array(
+			'buildings' => $store->buildings(),
+			'tanks'     => $room['tanks'],
+			'protocols' => $protocols,
+			'settings'  => $settings,
+			'option'    => array( 'since' => '2026-11-01' ),
+			'logs'      => $store->logs_since( Replay::add_days( $today, -Missed::READ_FLOOR ) ),
+			'events'    => $store->clock_events( $ids ),
+			'today'     => $today,
 		);
+		$m = Missed::room( $in );
 		$days_run++;
 		$water = $m['waters']['b5'] ?? null;
 		if ( null === $water ) {
 			continue;
+		}
+		// The button pressed on a random day up to today: the same walks, shifts and steps; fewer lines only.
+		$pressed         = $in;
+		$pressed['option'] = array(
+			'since' => '2026-11-01',
+			'reset' => Replay::add_days( $first, mt_rand( 0, $i ) ),
+		);
+		$p = Missed::room( $pressed );
+		if ( facts( $p ) !== facts( $m ) ) {
+			$note( "run $r $today: the button (" . $pressed['option']['reset'] . ') changed a walk, a shift or a step' );
+		}
+		if ( array_diff( array_column( $p['items'], 'id' ), array_column( $m['items'], 'id' ) ) ) {
+			$note( "run $r $today: the button added a line" );
+		}
+		$pressed_once++;
+		// One red line per medication; a broken run is always said (no broken line is ever answered here).
+		foreach ( $meds as $med ) {
+			$lines  = array();
+			$broken = false;
+			foreach ( $m['items'] as $item ) {
+				if ( 'run' === $item['kind'] && $med === $item['med'] ) {
+					$lines[] = $item;
+				}
+			}
+			foreach ( $water['courses'][ $med ]['per_group'] ?? array() as $walk ) {
+				$broken = $broken || 'broken' === $walk['state'];
+			}
+			if ( count( $lines ) > 1 ) {
+				$note( "run $r $today: " . count( $lines ) . " red lines for $med in one water" );
+			}
+			if ( $broken && ( ! $lines || 'broken' !== $lines[0]['state'] ) ) {
+				$note( "run $r $today: a broken $med run with no broken line" );
+			}
+			// Sometimes "Not done" on a dose's last day (its own key; the broken line that may follow is another).
+			if ( $lines && 'last_day' === $lines[0]['state'] && 0 === mt_rand( 0, 1 ) ) {
+				$store->log_building( 5, array( 'kind' => 'note', 'value' => null, 'note' => 'Not done: test' . Missed::marker( 'skip', 'b5', $lines[0]['subject'], $lines[0]['due'] ), 'logged_at' => Store::site_noon_utc( $today ) ) );
+				$skipped++;
+			}
 		}
 		if ( $water['held'] ) {
 			$note( "run $r $today: held although copper is read every day" );
@@ -134,9 +193,9 @@ for ( $r = 0; $r < $runs; $r++ ) {
 	}
 }
 
-echo "Invented weeks: $runs waters, $days_run days read, $joined walks joined the water's rhythm\n";
+echo "Invented weeks: $runs waters, $days_run days read, $joined walks joined the water's rhythm, the button pressed $pressed_once times, $skipped last-day lines answered \"Not done\"\n";
 ksort( $seen );
 check( 'the weeks reach every state of a started run (upcoming, due, last day, broken, done) and groups join', array( 'broken', 'done', 'due', 'last_day', 'upcoming' ) === array_keys( $seen ) && $joined > 0, json_encode( array_keys( $seen ) ) );
-check( 'one rhythm per water, never asked closer than the gap, the finish after the last needed dose, nothing held', ! $fail, implode( "\n       ", $fail ) );
+check( 'one rhythm per water, never asked closer than the gap, the finish after the last needed dose, nothing held; the button changes no walk, shift or step; one red line per medication; a broken run always said', ! $fail && $pressed_once > 0 && $skipped > 0, implode( "\n       ", $fail ) );
 
 fh_finish();
