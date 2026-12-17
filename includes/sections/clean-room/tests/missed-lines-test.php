@@ -408,6 +408,7 @@ $runs  = array_values( array_filter( $m['items'], static function ( $i ) {
 	return 'run' === $i['kind'] && 'metro' === $i['med'];
 } ) );
 check( 'B: one Metronidazole line, in Spa 500, broken (the run never started), no "log it now"', 1 === count( $runs ) && 'b5' === $runs[0]['water'] && 'broken' === $runs[0]['state'] && ! in_array( 'done', verbs( $runs[0], d( 9 ) ), true ), json_encode( texts( $m ) ) );
+check_same( '…in words that name no day it stood elsewhere', 'Building 500 · Metronidazole: no dose is logged for this run; it was due before these fish came into this water. The next dose starts the run: it and 4 more, every other day.', $runs[0]['text'] );
 check( '…the block says the next dose starts the run', says( $m, $g, 'metro', 'Dose 1 of 5, late (it was due 12-02-26): this dose starts the run.' ), (string) line_of( $m, $g, 'metro' ) );
 $fl = null;
 foreach ( $m['items'] as $i ) {

@@ -1719,7 +1719,7 @@ class Missed {
 			if ( isset( $live[ $key . '|' . $subject . '|' . $due ] ) && in_array( $live[ $key . '|' . $subject . '|' . $due ]['verb'], array( 'skip', 'late' ), true ) ) {
 				continue;
 			}
-			$item           = self::run_item( $water, $med, $info['rule'], $rep['walk'], $due, $subject );
+			$item           = self::run_item( $water, $med, $info['rule'], $rep['walk'], $due, $subject, (bool) $rep['stood'] );
 			$item['groups'] = array_values( array_unique( $groups ) );
 			$item['log_ok'] = (bool) $rep['stood'];
 			$items_run[]    = $item;
@@ -2213,9 +2213,10 @@ class Missed {
 	 * @param array  $walk  Courses::run().
 	 * @param string $due     The due day it is about.
 	 * @param string $subject 'course:<med>' (a dose on its last day) or 'broken:<med>' (the run broke): two lines.
+	 * @param bool   $here    Whether the group stood in this water the day the dose was due.
 	 * @return array
 	 */
-	private static function run_item( array $water, $med, array $rule, array $walk, $due, $subject = '' ) {
+	private static function run_item( array $water, $med, array $rule, array $walk, $due, $subject = '', $here = true ) {
 		$subject = '' !== (string) $subject ? (string) $subject : 'course:' . $med;
 		$where  = (string) $water['label'];
 		$label  = Protocol::medication_label( $med );
@@ -2230,6 +2231,10 @@ class Missed {
 		if ( 'last_day' === $walk['state'] ) {
 			/* translators: 1: water, 2: medication, 3: dose number, 4: doses in a run, 5: date */
 			$text = sprintf( __( '%1$s · %2$s dose %3$d of %4$d was due %5$s and is not logged. Today is the last day this run holds; the doses after it move one day later.', 'fishotel-misc-plugin' ), $where, $label, (int) $walk['n'], $needed, \FisHotel\Misc\Dates::us( $due ) );
+		} elseif ( '' === (string) $walk['last'] && ! $here ) {
+			// Its first dose was due while it stood in other water: said from today's facts, here.
+			/* translators: 1: water, 2: medication, 3: doses after the first, 4: "every other day" */
+			$text = sprintf( __( '%1$s · %2$s: no dose is logged for this run; it was due before these fish came into this water. The next dose starts the run: it and %3$d more, %4$s.', 'fishotel-misc-plugin' ), $where, $label, $needed - 1, self::every_words( (int) $rule['gap'], (int) $rule['slack'] ) );
 		} elseif ( '' === (string) $walk['last'] ) {
 			/* translators: 1: water, 2: medication, 3: doses in a run, 4: date, 5: doses after the first, 6: "every other day" */
 			$text = sprintf( __( '%1$s · %2$s dose 1 of %3$d was due %4$s and is not logged. The next dose starts the run: it and %5$d more, %6$s.', 'fishotel-misc-plugin' ), $where, $label, $needed, \FisHotel\Misc\Dates::us( $due ), $needed - 1, self::every_words( (int) $rule['gap'], (int) $rule['slack'] ) );
