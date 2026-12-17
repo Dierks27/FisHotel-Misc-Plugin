@@ -1069,6 +1069,7 @@ class Missed {
 			'items'        => array(),
 			'steps'        => array(),
 			'shift'        => array(),
+			'shift_why'    => array(),
 			'course_lines' => array(),
 			'count'        => 0,
 			'answered'     => array(),
@@ -1186,6 +1187,9 @@ class Missed {
 			foreach ( $result['shift'] as $stay_id => $days ) {
 				$out['shift'][ $stay_id ] = $days;
 			}
+			foreach ( $result['shift_why'] as $stay_id => $words ) {
+				$out['shift_why'][ $stay_id ] = $words;
+			}
 			foreach ( $result['todo_steps'] as $stay_id => $steps ) {
 				$out['todo_steps'][ $stay_id ] = $steps;
 			}
@@ -1198,7 +1202,7 @@ class Missed {
 			foreach ( $result['extras'] as $extra ) {
 				$out['extras'][] = $extra;
 			}
-			unset( $result['steps'], $result['shift'], $result['todo_steps'], $result['water_steps'], $result['extras'] );
+			unset( $result['steps'], $result['shift'], $result['shift_why'], $result['todo_steps'], $result['water_steps'], $result['extras'] );
 			$out['waters'][ $key ] = $result;
 			foreach ( $result['missed'] as $item ) {
 				$out['items'][] = $item;
@@ -1287,12 +1291,61 @@ class Missed {
 	 * @return array<int, int>
 	 */
 	public static function shifts_for_request( $store, $today ) {
+		return self::moves_for_request( $store, $today )['shift'];
+	}
+
+	/**
+	 * Each group's finish shift and why, for a screen without the room
+	 * (Past_Due::annotate_from_store()): shift (stay id => days) and why
+	 * (stay id => "the Metronidazole run started over"); both empty when
+	 * nothing is late, or should the read fail.
+	 *
+	 * @param object $store Store.
+	 * @param string $today Site date.
+	 * @return array{shift: array<int, int>, why: array<int, string>}
+	 */
+	public static function moves_for_request( $store, $today ) {
 		try {
 			$room = self::for_request( $store, $today );
-			return (array) $room['shift'];
+			return array(
+				'shift' => (array) $room['shift'],
+				'why'   => (array) ( $room['shift_why'] ?? array() ),
+			);
 		} catch ( \Throwable $e ) {
-			return array();
+			return array(
+				'shift' => array(),
+				'why'   => array(),
+			);
 		}
+	}
+
+	/**
+	 * Why a run moved the finish, in words (pure): "the first
+	 * Metronidazole dose is not logged yet", "the Metronidazole run started
+	 * over", "the Metronidazole run is broken" (not dosed again yet), else
+	 * "a Metronidazole dose was late".
+	 *
+	 * @param string $med  Medication key.
+	 * @param array  $walk Courses::run().
+	 * @return string
+	 */
+	public static function moved_why( $med, array $walk ) {
+		$name = Protocol::medication_label( (string) $med );
+		$name = '' !== $name ? $name : (string) $med;
+		if ( '' === (string) ( $walk['last'] ?? '' ) ) {
+			/* translators: %s: medication */
+			return sprintf( __( 'the first %s dose is not logged yet', 'fishotel-misc-plugin' ), $name );
+		}
+		if ( (int) ( $walk['run_no'] ?? 1 ) > 1 ) {
+			/* translators: %s: medication */
+			return sprintf( __( 'the %s run started over', 'fishotel-misc-plugin' ), $name );
+		}
+		if ( 'broken' === (string) ( $walk['state'] ?? '' ) ) {
+			/* translators: %s: medication */
+			return sprintf( __( 'the %s run is broken', 'fishotel-misc-plugin' ), $name );
+		}
+		/* translators: %s: medication */
+		return sprintf( __( 'a %s dose was late', 'fishotel-misc-plugin' ), $name );
 	}
 
 	/**
@@ -1416,6 +1469,7 @@ class Missed {
 			}
 		}
 		$shift = array();
+		$why   = array();
 		foreach ( $runs as $med => $run ) {
 			foreach ( $judged as $at => $clock ) {
 				$walk = $walks[ $med ][ $at ];
@@ -1436,6 +1490,9 @@ class Missed {
 					}
 				}
 				if ( ! empty( $option['finish_follows'] ) ) {
+					if ( (int) $walks[ $med ][ $at ]['shift'] > (int) ( $shift[ $at ] ?? 0 ) ) {
+						$why[ $at ] = self::moved_why( $med, $walks[ $med ][ $at ] ); // Why the finish moved (Past_Due's finish_after_ready).
+					}
 					$shift[ $at ] = max( $shift[ $at ] ?? 0, (int) $walks[ $med ][ $at ]['shift'] );
 				}
 			}
@@ -1457,6 +1514,7 @@ class Missed {
 
 		$steps_out = array();
 		$shift_out = array();
+		$why_out   = array();
 		$todo_out   = array();
 		$water_out  = null;
 		$extras_out = array();
@@ -1494,6 +1552,9 @@ class Missed {
 			foreach ( $clock['stays'] as $stay_id ) {
 				$steps_out[ $stay_id ] = $eff;
 				$shift_out[ $stay_id ] = (int) ( $shift[ $at ] ?? 0 );
+				if ( isset( $why[ $at ] ) && (int) ( $shift[ $at ] ?? 0 ) > 0 ) {
+					$why_out[ $stay_id ] = $why[ $at ];
+				}
 				$todo_out[ $stay_id ]  = $now;
 			}
 			if ( $slot ) {
@@ -1648,6 +1709,7 @@ class Missed {
 			'missed'   => array_merge( $items_run, $items_held, $items_step ),
 			'steps'       => $steps_out,
 			'shift'       => $shift_out,
+			'shift_why'   => $why_out,
 			'todo_steps'  => $todo_out,
 			'water_steps' => $water_out,
 			'extras'      => array_values( $extras_out ),

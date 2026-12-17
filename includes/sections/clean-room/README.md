@@ -2326,6 +2326,106 @@ Room 2 (ship day)", or both), url, count, tone ('todo' / 'done' /
 something due, or on which a clean system goes without food. With the
 Today section off nobody asks; with the Clean Room off there is no line.
 
+## Missed steps in quarantine (0.46.39)
+
+The owner's rules, in his words: "If I miss something it needs to get a
+high alert and made sure it was addressed when it comes to the QT
+tanks... there isn't much room for wiggle room." "Feeding I don't need to
+run over to the next day." Copper "starts the whole QT. That is when the
+timer starts", and "the only time copper really bumps is the first day".
+Metronidazole is "more or less 5 treatments in a row every other day. If
+we miss a day we have to bump the rest of the doses by at most one day
+(if it goes past that we have to restart and do 4 more doses every other
+day)"; three days between two doses is acceptable but not wanted, so one
+extra dose is offered at the end when there is time. The schedule lists
+six on purpose: "the 6th is a planned extra". The flatworm treatment is
+"6 or 7 days apart. ... If we miss the window we have to redo another
+treatment from the last day, 6-7 days later." The bath and the move to
+the Clean Room follow the last dose that is NEEDED; extras never move it.
+
+**Where it is worked out.** `Missed::room()` (class-missed.php, pure),
+fresh on every request, from what is stored: the tank log
+(`Store::logs_since()`), the groups' events (`Store::clock_events()`),
+the schedules and today. The run rules are `Courses` (class-courses.php,
+pure). No table, no cache. Only quarantine water raises anything: a Spa
+building, or a temporary tank set up as quarantine. A day is over at the
+shop's midnight; feeding and the bath / move step are never an alert.
+
+**What counts as missed.**
+- A one-day step (a test, a water change, a dose of a medication with no
+  run): not done that day, and not answered.
+- Copper on the QT start day: QT has not started. The group is held
+  (fed, nothing else due) until copper goes in; the answer moves the QT
+  start through `Qt_Start::set()` (History, Undo).
+- Copper on a later day: an alert only; it ends by itself on a reading at
+  or above the copper floor.
+- A run (metronidazole, the flatworm treatment, any medication given a
+  run in Settings): a dose late within the days it still holds is red on
+  its last day; past that the run is broken and the next dose starts a
+  new one. A dose closer than the gap does not count and does not break
+  the run (shared water dosed for another group). Every group in one water
+  counts the water's doses from its own QT start.
+- Extras (the planned 6th metronidazole, one offered after a late dose)
+  are listed on their day and lapse quietly when not given.
+- Nothing older than 30 days, nothing before the fence: the first day
+  0.46.39 ran, the day a building's schedule (or its template) changed,
+  "Count missed steps from today", and the day a group's Received day or
+  QT start was last written.
+
+**Where it shows (the same words everywhere).**
+- To do (desk): the red box first, "Missed — each one needs an answer
+  (3)", each line with its answers; the count line " · 3 missed". Answers
+  of the last 7 days stay grey with Take back.
+- The phone's day's list: the same box, the same answers (the act
+  `missed`, the desk's writer). An answer that asks for a day, an amount,
+  a reading or a reason opens its boxes in place. The heading reads "3
+  things left to do · 2 missed". A tank whose water has an open line has a
+  red strip under its title: "Missed in this water: Metronidazole
+  (12-06-26) — answer on To do", which opens the list.
+- The Board: a red line under the building's header (and on a temporary
+  tank's card): "Missed: Metronidazole (12-06-26) · copper reading
+  (12-05-26) — answer on To do →"; a red chip "2 missed" after To do.
+- Tools Today: one red line, "Missed in the fish room: 3 — Metronidazole
+  in Building 500 (12-06-26), …", at most 160 characters; the To do line's
+  detail adds "3 missed".
+- Past_Due (ACTION NEEDED), case `finish_after_ready`: a late run moved
+  the move to the Clean Room past the Ready to ship day customers read:
+  "Clean Room move now 12-22-26 (the Metronidazole run started over) —
+  after Ready to ship 12-20-26, which customers read. Change the Ready to
+  ship day, or keep it." Nothing changes by itself.
+
+**The answers** (`Missed::answer()`, desk act `todo_missed`, phone act
+`missed`; the Systems right and the nonce): "It was done on 12-09-26 —
+log it now" writes the real row on that day (a dose " · logged late", a
+reading, a tick); "Done late, on this day"; "Not done" with a reason;
+"No extra dose"; for the copper start "Copper went in today — QT starts
+today", "Copper went in on this day — QT starts that day", "It went in on
+12-01-26 — log it now", "The water already had copper", "QT starts later,
+on this day"; Take back. An answer is a note on the water with a hidden
+marker (" · missed:…"), which History never shows. A line answered or
+changed elsewhere is refused: "That is no longer open — the list was
+redrawn."
+
+**Settings.**
+- Medications → Edit → **Treatment run**: days between doses, still
+  holds up to, doses in a full run (empty = no run: a missed dose is then
+  a one-day alert and nothing moves), a late dose is red, offer one extra.
+  Stored in the option `fishotel_cleanroom_missed` (`rules`), never in the
+  medication row, so the medication list is stored exactly as 0.46.38
+  stores it. The alerts follow the numbers at once.
+- **Missed steps in quarantine** (after the treatment schedules): the
+  tick "The bath and the move to the Clean Room wait for late medication
+  runs" (on), and **Count missed steps from today** (a dose that still
+  holds today stays listed).
+- Beside a schedule, read only: "Metronidazole: 6 on this schedule; a full
+  run is 5 — the 6th is a planned extra." A schedule whose own spacing is
+  not that run (14 Day CF) is followed day by day, and says so.
+
+**Rolled back to 0.46.38**: nothing of it is read; late rows are true
+rows on their day; answers read as notes; a medication saved there loses
+nothing. Forward again, the days in between are judged — "Count missed
+steps from today" clears them in one press.
+
 ## Ready, Reserved, Shipped
 
 "Eventually I am hopeful that everything will be brought in and logged
@@ -5820,7 +5920,14 @@ clean-room/
 │                           the groups in one read, kept for the request
 ├── class-past-due.php      PURE: ACTION NEEDED — which groups are past due (a planned day customers see has
 │                           passed: Finished QT in the Spa, Ready to ship in the Spa, the suggested day, a
-│                           Finished QT day not recorded), in words, for the staff screens and the Today page
+│                           Finished QT day not recorded; 0.46.39: a late run moved the move past the Ready
+│                           to ship day), in words, for the staff screens and the Today page
+├── class-courses.php       PURE (0.46.39): a medication's run — its rule, its plan on a schedule, the walk
+│                           of the real doses (due, last day, broken, done, the shift of the finish, extras)
+├── class-missed.php        (0.46.39) what was missed in quarantine: the option and fences, the answer
+│                           marker, Missed::room() (pure: every water's runs, missed lines, held groups,
+│                           today's steps, the finish shift), the answers (desk and phone), the words the
+│                           phone, the Board and Today share, the Settings rules
 ├── class-store.php         the ONLY $wpdb file: eleven tables, seed, stays / events / logs, record_event
 │                           (append + replay), splits, species search + candidates, aliases, facts,
 │                           the species master, the orders and their lines, stay figures, the box

@@ -1603,7 +1603,8 @@ class Store {
 			try {
 				$plans = Past_Due::context( $protocol, $tanks, $buildings );
 				if ( null !== $missed ) {
-					$plans['shift'] = (array) $missed['shift']; // A late medication run moves the bath and the move (0.46.39).
+					$plans['shift']     = (array) $missed['shift']; // A late medication run moves the bath and the move (0.46.39).
+					$plans['shift_why'] = (array) ( $missed['shift_why'] ?? array() ); // And why (Past_Due's finish_after_ready).
 				}
 			} catch ( \Throwable $e ) {
 				$plans = null;

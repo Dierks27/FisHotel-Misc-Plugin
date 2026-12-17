@@ -72,6 +72,7 @@ php  includes/sections/clean-room/tests/missed-phone-test.php  # 0.46.39: the ph
 node includes/sections/clean-room/tests/missed-phone.test.js   # 0.46.39: the phone's red box, its answers opening in place, the tank strip, nothing new on a day with nothing missed
 php  includes/sections/clean-room/tests/missed-board-test.php  # 0.46.39: the Board's red line and chip, a temporary tank's card, the Tools Today line; nothing missed = the Board byte for byte
 php  includes/sections/clean-room/tests/missed-settings-test.php # 0.46.39: Settings — a medication's Treatment run (kept out of the medication row), the alerts following it, the finish tick, Count missed steps from today, the sentences beside a template
+php  includes/sections/clean-room/tests/missed-past-due-test.php # 0.46.39: Past_Due finish_after_ready — a late run moved the move past the Ready to ship day customers read
 php  includes/sections/clean-room/tests/qt-pending-test.php   # 0.46.38: the fish order's Save keeps Start QT late — kept / not kept / forgotten / changed in another window, "QT starts", the page draws it, the date box out of the form's check, check-in and delete forget it
 php  includes/sections/clean-room/tests/voice-readback-test.php # 0.46.36: the parser's read-back of spoken arrivals (size in inches, day, QT start) kept in fixtures/voice-readback.json
 php  includes/sections/clean-room/tests/unpack-rules-test.php  # 0.46.36: Unpack — the bag note, the Undo rule for two arrivals, a line's state, the numbers of a bag, check_in()'s bag options
@@ -995,6 +996,14 @@ system temp directory (`FH_TEST_TMP` overrides).
   `Settings::fence_words()`; views/settings-missed.php and the run block
   of views/medication-form.php drawn (labels, values, tick boxes, none on
   "Add a medication").
+- **missed-past-due-test.php** (0.46.39) — `Past_Due::reasons()` with
+  the move moved (`$moved`: shift, why): the case `finish_after_ready` and
+  its words; not when the move stays on or before the Ready to ship day,
+  not when the schedule alone put it after (0.46.38's answer), not once
+  that day has passed (the older cases say it), not in the Clean Room; the
+  suggested day when none is set; the room (a broken metro run: move 12-22,
+  Ready to ship 12-20 unchanged) and `annotate_from_store()` agree; a
+  changed Ready to ship day ends it; on time: nothing.
 - **todo-dose-test.php** (0.46.38) — the desk's To do and a medication
   dosed to a level, numbers worked out by hand on 205 and 100 gallons:
   "test first: each 0.1 below 2.00 takes 14.2 ml for 205 gal" (6.9 ml on

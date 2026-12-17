@@ -18,6 +18,12 @@
  *              Received + the "Move to the Clean Room" step of the plan its
  *              tank runs). A staff day only: no customer reads it, and its
  *              words never use the customers' "Finished QT";
+ *   finish_after_ready (0.46.39) still in quarantine, and a late medication
+ *              run (Missed) moved its planned move to the Clean Room past
+ *              the Ready to ship day customers read (set, else suggested),
+ *              which is still to come — and the plan alone did not put it
+ *              there. Nothing changes by itself: the owner changes the
+ *              Ready to ship day, or keeps it;
  *   ready_spa  (b) its Ready to ship day has come while it stands in a Spa
  *              tank — whatever its status: a finished group moved back for
  *              treatment, or one whose Finished QT day was typed while it
@@ -65,12 +71,13 @@ class Past_Due {
 	/**
 	 * The cases (reasons()).
 	 */
-	const FINISH    = 'finish';
-	const READY_SPA = 'ready_spa';
-	const EARLY     = 'early';
-	const SUGGESTED = 'suggested';
-	const RECORD    = 'record';
-	const CASES     = array( self::FINISH, self::READY_SPA, self::SUGGESTED, self::RECORD );
+	const FINISH             = 'finish';
+	const FINISH_AFTER_READY = 'finish_after_ready';
+	const READY_SPA          = 'ready_spa';
+	const EARLY              = 'early';
+	const SUGGESTED          = 'suggested';
+	const RECORD             = 'record';
+	const CASES              = array( self::FINISH, self::FINISH_AFTER_READY, self::READY_SPA, self::SUGGESTED, self::RECORD );
 
 	/**
 	 * The notes (notes()): what the screens show grey beside a group — the
@@ -112,9 +119,11 @@ class Past_Due {
 	 * @param string      $finish_planned The planned move to the Clean Room (finish_planned(); '' = no plan gives one).
 	 * @param string|null $where          Where its fish stand (clean|spa|''); null = Reserve::where( $stay ).
 	 * @param int|null    $days           Kept for the callers of 0.46.31; the early day is a note now (notes()).
+	 * @param array       $moved          0.46.39: how far a late medication run moved $finish_planned (shift, days)
+	 *                                    and why ("the Metronidazole run started over"); empty = not moved.
 	 * @return array[]
 	 */
-	public static function reasons( array $stay, $today, $finish_planned = '', $where = null, $days = null ) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.FoundAfterLastUsed -- kept for callers.
+	public static function reasons( array $stay, $today, $finish_planned = '', $where = null, $days = null, array $moved = array() ) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found -- $days kept for callers.
 		$today = (string) $today;
 		if ( ! Replay::is_date( $today ) || 'closed' === (string) ( $stay['status'] ?? '' ) || (int) ( $stay['qty_live'] ?? 0 ) <= 0 ) {
 			return array();
@@ -137,6 +146,17 @@ class Past_Due {
 		// The Ready to ship day customers read (as "Finished QT"): the set day, never one before the Received day.
 		$sale = Replay::is_date( $stay['sale_ready_date'] ?? null ) ? (string) $stay['sale_ready_date'] : '';
 		$set  = '' !== $sale && strcmp( $sale, $checkin ) >= 0 ? $sale : '';
+
+		// 0.46.39: a late medication run moved the move to the Clean Room past the Ready to ship day customers read (set,
+		// else suggested), still to come; the plan alone did not put it there. Nothing changes by itself.
+		$shift     = (int) ( $moved['shift'] ?? 0 );
+		$suggested = Replay::is_date( $stay['sale_ready_suggested'] ?? null ) && strcmp( (string) $stay['sale_ready_suggested'], $checkin ) >= 0 ? (string) $stay['sale_ready_suggested'] : '';
+		$read      = '' !== $set ? $set : $suggested;
+		$to_come   = '' !== $read && ( '' !== $set ? strcmp( $read, $today ) > 0 : strcmp( $read, $today ) >= 0 );
+		if ( $shift > 0 && 'clean' !== $where && 'in_qt' === $status && '' === $cleared && '' !== $finish && $to_come
+			&& strcmp( $finish, $read ) > 0 && strcmp( Replay::add_days( $finish, -$shift ), $read ) <= 0 ) {
+			$out[] = self::reason( self::FINISH_AFTER_READY, $finish, $read, (string) ( $moved['why'] ?? '' ) );
+		}
 
 		// (b) Its Ready to ship day has come while it stands in a Spa tank, whatever its status.
 		if ( 'clean' !== $where && '' !== $set && strcmp( $set, $today ) <= 0 ) {
@@ -162,13 +182,25 @@ class Past_Due {
 	/**
 	 * One reason in words.
 	 *
-	 * @param string $case One of CASES.
-	 * @param string $due  Y-m-d ('' for record).
+	 * @param string $case  One of CASES.
+	 * @param string $due   Y-m-d ('' for record).
+	 * @param string $ready finish_after_ready: the Ready to ship day customers read.
+	 * @param string $why   finish_after_ready: why the move moved ('' = not said).
 	 * @return array{case: string, due: string, head: string, todo: string, text: string}
 	 */
-	private static function reason( $case, $due ) {
+	private static function reason( $case, $due, $ready = '', $why = '' ) {
 		$day = '' !== $due ? \FisHotel\Misc\Dates::us( $due ) : '';
 		switch ( $case ) {
+			case self::FINISH_AFTER_READY:
+				/* translators: 1: the moved Clean Room move (12-22-26), 2: the Ready to ship day (12-20-26) */
+				$head = sprintf( __( 'Clean Room move now %1$s — after Ready to ship %2$s', 'fishotel-misc-plugin' ), $day, \FisHotel\Misc\Dates::us( $ready ) );
+				$todo = __( 'Change the Ready to ship day, or keep it.', 'fishotel-misc-plugin' );
+				$text = '' !== $why
+					/* translators: 1: the moved Clean Room move, 2: why it moved ("the Metronidazole run started over"), 3: the Ready to ship day */
+					? sprintf( __( 'Clean Room move now %1$s (%2$s) — after Ready to ship %3$s, which customers read.', 'fishotel-misc-plugin' ), $day, $why, \FisHotel\Misc\Dates::us( $ready ) ) . ' ' . $todo
+					/* translators: 1: the moved Clean Room move, 2: the Ready to ship day */
+					: sprintf( __( 'Clean Room move now %1$s — after Ready to ship %2$s, which customers read.', 'fishotel-misc-plugin' ), $day, \FisHotel\Misc\Dates::us( $ready ) ) . ' ' . $todo;
+				break;
 			case self::FINISH:
 				/* translators: %s: the day the quarantine plan moves the fish to the Clean Room (11-28-26) */
 				$head = sprintf( __( 'Clean Room move was due %s — still in the Spa', 'fishotel-misc-plugin' ), $day );
@@ -359,7 +391,17 @@ class Past_Due {
 			$planned                       = self::finish_planned( $ctx, $stay );
 			$where                         = self::where_of( $ctx, $stay );
 			$stays[ $i ]['finish_planned'] = $planned;
-			$stays[ $i ]['past_due']       = self::reasons( $stay, $today, $planned, $where );
+			$stays[ $i ]['past_due']       = self::reasons(
+				$stay,
+				$today,
+				$planned,
+				$where,
+				null,
+				array(
+					'shift' => (int) ( $ctx['shift'][ (int) ( $stay['id'] ?? 0 ) ] ?? 0 ), // A late medication run moved the move (0.46.39).
+					'why'   => (string) ( $ctx['shift_why'][ (int) ( $stay['id'] ?? 0 ) ] ?? '' ),
+				)
+			);
 			$stays[ $i ]['ready_notes']    = self::notes( $stay, $today, $where );
 		}
 		return $stays;
@@ -429,7 +471,9 @@ class Past_Due {
 		}
 		try {
 			$ctx          = self::context( Settings::protocols(), (array) $store->tanks(), (array) $store->buildings() );
-			$ctx['shift'] = Missed::shifts_for_request( $store, (string) $today ); // A late medication run moves the move (0.46.39).
+			$moves            = Missed::moves_for_request( $store, (string) $today ); // A late medication run moves the move (0.46.39).
+			$ctx['shift']     = $moves['shift'];
+			$ctx['shift_why'] = $moves['why'];
 			return self::annotate( $stays, $ctx, $today );
 		} catch ( \Throwable $e ) {
 			return $stays;
