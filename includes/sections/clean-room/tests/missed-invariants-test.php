@@ -1654,7 +1654,9 @@ function inv_world( $seed ) {
 					foreach ( (array) ( $r['log_ids'] ?? array() ) as $lid ) {
 						$row       = $s->logs[ (int) $lid ] ?? array();
 						$copper_by = $copper_by || ( 'copper' === ( $row['kind'] ?? '' ) || ( 'dose' === ( $row['kind'] ?? '' ) && 'copper' === Protocol::medication_key( (string) $row['note'] ) ) );
-						if ( 'run' === $item['kind'] && 'dose' === ( $row['kind'] ?? '' ) ) {
+						// A dose logged by an answer for an earlier day (a run's line, or a one-day step of a medication with a
+						// run): real doses are the record, the run is read again from it.
+						if ( 'dose' === ( $row['kind'] ?? '' ) && ! in_array( Protocol::medication_key( (string) ( $row['note'] ?? '' ) ), array( null, 'copper' ), true ) && ( 'run' === $item['kind'] || substr( (string) $row['logged_at'], 0, 10 ) < $day ) ) {
 							foreach ( (array) $now['groups'] as $stay ) {
 								$redosed[ (int) $stay ]      = true;
 								$redosed_ever[ (int) $stay ] = true;
