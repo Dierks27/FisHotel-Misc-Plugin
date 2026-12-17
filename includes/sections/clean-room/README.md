@@ -2467,8 +2467,12 @@ shop's midnight; feeding and the bath / move step are never an alert.
   stint began, or when what it missed was asked in the stint before;
   otherwise nothing due before the stint began is a fact about the group:
   the run starts on the new plan's first day of it on or after that day,
-  with the doses from that day on ("Dose 2 of 5 (planned 12-04-26; this
-  run began on 12-08-26).").
+  with the doses from that day on — and the last real dose given no more
+  than the gap before it, so the next dose is never asked the day after a
+  dose ("Dose 2 of 5 (planned 12-04-26; this run began on 12-08-26).").
+  A dose given on the change day is the new schedule's: the stint before
+  is read without it, the morning before it is logged and every morning
+  after.
 - **A schedule change never counts a dose as given and never asks for a
   step on a day already gone.** Earlier days keep the schedule they had;
   from the change day on the new schedule asks; a run it has is read from
