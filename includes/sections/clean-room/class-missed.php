@@ -2318,16 +2318,18 @@ class Missed {
 				$walk = $out['done'][ $med ];
 				$days = (int) $walk['shift'];
 			} else {
-				// What that stint asked by the day it left, read on today: a dose it missed there is red as it would be
-				// there (on its last day, then broken); a dose due after it left was never asked.
-				$until = static function ( array $days ) use ( $c ) {
-					return array_values( array_filter( $days, static function ( $day ) use ( $c ) {
-						return strcmp( (string) $day, (string) $c['until'] ) <= 0;
+				// What that stint asked by the day it left, read on today with every dose of it the group got since,
+				// wherever it stood (real doses are the record: a late dose given in other water closes it): a dose it
+				// missed there is red as it would be there (on its last day, then broken) until a dose of it comes; a
+				// dose due on or after the day it left was never asked there.
+				$walk = self::stint_walk( $c['rule'], $c['plan'], $c['start'], $c['from'], $d, $a, $today, $as, $c['prev'], $c['join'] );
+				if ( in_array( $walk['state'], array( 'last_day', 'broken' ), true ) && strcmp( (string) $walk['next_due'], (string) $c['until'] ) >= 0 ) {
+					// Broken only after it left: as it stood after its last dose since, else as it stood when it left.
+					$after = array_values( array_filter( $d, static function ( $day ) use ( $c, $today ) {
+						return strcmp( (string) $day, (string) $c['until'] ) >= 0 && strcmp( (string) $day, $today ) <= 0;
 					} ) );
-				};
-				$walk = self::stint_walk( $c['rule'], $c['plan'], $c['start'], $c['from'], $until( $d ), $until( $a ), $today, $as, $c['prev'], $c['join'] );
-				if ( ! in_array( $walk['state'], array( 'last_day', 'broken' ), true ) || strcmp( (string) $walk['next_due'], (string) $c['until'] ) >= 0 ) {
-					$walk = $c['walk']; // Nothing it was asked for there is missed (the day it left is the next stint's): as it stood when it left.
+					$then  = $after ? self::stint_walk( $c['rule'], $c['plan'], $c['start'], $c['from'], $d, $a, max( $after ), $as, $c['prev'], $c['join'] ) : null;
+					$walk  = null !== $then && ! in_array( $then['state'], array( 'last_day', 'broken' ), true ) ? $then : $c['walk'];
 				}
 			}
 			$out['kept'][ $med ] = array(
