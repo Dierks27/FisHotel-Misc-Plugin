@@ -2921,7 +2921,8 @@ class Missed {
 				$all = $all && 'done' === $walks[ $med ][ $at ]['state'];
 			}
 			$finish   = $end_day > 0 ? Replay::add_days( $clock['rstart'], $end_day - 1 + (int) ( $shift[ $at ] ?? 0 ) ) : '';
-			$finished = $all && '' !== $finish && strcmp( $today, $finish ) >= 0 && empty( $clock['tank_wait'] ) ? $finish : '';
+			// (Never before its own QT start: a group that starts in a tank whose plan had ended has not finished there.)
+			$finished = $all && '' !== $finish && strcmp( $today, $finish ) >= 0 && strcmp( $finish, (string) $clock['start'] ) >= 0 && empty( $clock['tank_wait'] ) ? $finish : '';
 			$shown    = $finished;
 			if ( '' !== $finished ) {
 				// Judged for nothing more from the day it reached that day standing here (one that came in after this
