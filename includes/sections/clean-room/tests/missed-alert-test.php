@@ -152,4 +152,32 @@ cu_read( $s, 5, d( 10 ) );
 m( $s, d( 10 ) );
 check( '…a write in the same request (a reading) is seen by the next read', 2 === ( $s->reads['logs_since'] ?? 0 ) );
 
+/* ------------------------------------------------------------------ */
+echo "3. A temporary tank's \"copper went in on this day\": every check before any write (Other fix 4)\n";
+
+/** A store that refuses to save a setup (the one refusal Temp_Tanks::edit() can still give after the checks). */
+class Refusing_Store extends Lines_Store {
+	public $refuse_setup = false;
+	public function update_setup( $id, array $fields ) {
+		return $this->refuse_setup ? false : parent::update_setup( $id, $fields );
+	}
+}
+$temp_world = static function () use ( $settings ) {
+	update_option( Missed::OPTION, array( 'since' => '2026-11-01' ) );
+	$s        = new Refusing_Store();
+	$s->clock = '2026-11-20 18:00:00';
+	\FisHotel\Misc\Sections\Clean_Room\Front_Desk::perform( 'setup', array( 'store' => $s, 'settings' => $settings, 'today' => d( 1 ), 'tank' => null, 'base' => array( 'actor_id' => 8, 'source' => 'qr' ) ), array( 'slot' => 901, 'name' => 'Hospital', 'kind' => 'quarantine', 'gallons' => 10, 'template' => '14 Day CM', 'start_date' => d( 1 ) ) );
+	group( $s, 901, 'Test Wrasse', 1, d( 1 ) );
+	return $s;
+};
+$s    = $temp_world();
+$item = item_of( m( $s, d( 4 ) ), 'copper_start' );
+$logs = count( $s->logs );
+$s->refuse_setup = true;
+$r    = answer( $s, d( 4 ), $item, 'qt_on', array( 'date' => d( 2 ), 'amount' => '1.4' ) );
+check( 'the store refuses to move the first treatment day: refused, and no copper row written', isset( $r['error'] ) && $logs === count( $s->logs ) && d( 1 ) === $s->tank_by_number( 901 )['setup']['start_date'], json_encode( $r ) );
+$s->refuse_setup = false;
+$r    = answer( $s, d( 4 ), $item, 'qt_on', array( 'date' => d( 2 ), 'amount' => '1.4' ) );
+check( '…taken once the store saves: the day moved and one copper row on 12-02', isset( $r['message'] ) && $logs + 1 === count( $s->logs ) && d( 2 ) === $s->tank_by_number( 901 )['setup']['start_date'], json_encode( $r ) );
+
 fh_finish();

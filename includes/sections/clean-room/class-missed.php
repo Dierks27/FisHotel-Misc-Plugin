@@ -2859,13 +2859,22 @@ class Missed {
 				/* translators: 1: earliest date, 2: latest date */
 				return array( 'error' => sprintf( __( 'Pick a start date from %1$s to %2$s.', 'fishotel-misc-plugin' ), \FisHotel\Misc\Dates::us( Replay::add_days( $today, -Temp_Tanks::START_BACK ) ), \FisHotel\Misc\Dates::us( Replay::add_days( $today, Temp_Tanks::START_AHEAD ) ) ) );
 			}
-			$ids = array();
-			if ( $need ) {
-				$ids[] = self::late_dose( $store, $read['tanks'], $water, 'copper', (float) $amount, $unit, $day, $base, $today );
+			if ( $day === (string) ( $setup['start_date'] ?? '' ) ) {
+				return array( 'error' => __( 'That is no longer open — the list was redrawn.', 'fishotel-misc-plugin' ) );
 			}
+			// Every check is made before anything is written: the first treatment day moves first (it can still
+			// be refused by the store); the copper of that day is logged only once it moved.
 			$done = Temp_Tanks::edit( $store, $setup, array( 'start_date' => $day ), array( 'today' => $today ) );
 			if ( empty( $done['ok'] ) ) {
 				return array( 'error' => implode( ' ', (array) ( $done['errors'] ?? array() ) ) );
+			}
+			$ids = array();
+			if ( $need ) {
+				$ids[] = self::late_dose( $store, $read['tanks'], $water, 'copper', (float) $amount, $unit, $day, $base, $today );
+				if ( false === $ids[0] ) {
+					/* translators: %s: date */
+					return array( 'error' => sprintf( __( 'The tank\'s first treatment day is now %s, but its copper could not be logged. Log it on that day.', 'fishotel-misc-plugin' ), \FisHotel\Misc\Dates::us( $day ) ) );
+				}
 			}
 			return array(
 				/* translators: %s: date */
@@ -2874,6 +2883,9 @@ class Missed {
 			);
 		}
 		// Every group checked first: nothing is written when one of them cannot start that day.
+		if ( ! Qt_Start::ready() ) {
+			return array( 'error' => Qt_Start::updating_text() );
+		}
 		foreach ( (array) $item['groups'] as $stay_id ) {
 			$stay = $store->stay( (int) $stay_id, $today, $settings );
 			if ( ! $stay ) {
