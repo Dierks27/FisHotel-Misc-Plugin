@@ -1802,16 +1802,6 @@ class Missed {
 			}
 			$asof = $left;
 			$seg  = self::runs_of( $waters[ $w ], $option );
-			foreach ( $cur as $med => $c ) {
-				// A run of an earlier water that this one has none of, finished meanwhile (a dose given here): done.
-				if ( ! isset( $seg[ $med ] ) && ! isset( $out['done'][ $med ] ) ) {
-					list( $d, $a, $as ) = $doses( $med );
-					$then               = Courses::run( $c['rule'], $c['plan'], $start, $d, $asof, $as, '', '', $a );
-					if ( 'done' === $then['state'] ) {
-						$out['done'][ $med ] = $then;
-					}
-				}
-			}
 			foreach ( $seg as $med => $run ) {
 				list( $d, $a, $as ) = $doses( $med );
 				$walk               = Courses::run( $run['rule'], $run['plan'], $start, $d, $asof, $as, '', '', $a );
@@ -1857,7 +1847,7 @@ class Missed {
 			}
 			list( $d, $a, $as ) = $doses( $med );
 			$walk               = Courses::run( $c['rule'], $c['plan'], $start, $d, $today, $as, '', '', $a );
-			$days               = 'done' === $walk['state'] ? (int) $walk['shift'] : (int) $c['walk']['shift']; // Finished since: as it finished.
+			$days               = (int) $c['walk']['shift']; // As it stood when it left: doses of other water's own steps never move it.
 			if ( isset( $out['done'][ $med ] ) ) {
 				$walk = $out['done'][ $med ];
 				$days = (int) $walk['shift'];
