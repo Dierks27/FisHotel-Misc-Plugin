@@ -1420,7 +1420,7 @@ class Missed {
 	 *   (Store::clock_events()), today: string, tz: zone (optional), qt_start_fence: int (optional,
 	 *   Replay::state()'s; read from its option when not given)
 	 * }
-	 * @return array{waters: array, items: array[], steps: array, shift: array, course_lines: array, count: int, answered: array[]}
+	 * @return array{waters: array, items: array[], steps: array, shift: array, course_lines: array, count: int, answered: array[], finished: array} finished: stay id => the day it finished (judged for nothing more).
 	 */
 	public static function room( array $in ) {
 		$today     = (string) ( $in['today'] ?? '' );
@@ -1443,6 +1443,7 @@ class Missed {
 			'water_steps'  => array(),
 			'held'         => array(),
 			'extras'       => array(),
+			'finished'     => array(),
 		);
 		if ( ! Replay::is_date( $today ) ) {
 			return $out;
@@ -1571,7 +1572,10 @@ class Missed {
 			foreach ( $result['moves'] as $stay_id => $move ) {
 				$out['moves'][ $stay_id ] = $move;
 			}
-			unset( $result['steps'], $result['shift'], $result['shift_why'], $result['todo_steps'], $result['water_steps'], $result['extras'], $result['moves'] );
+			foreach ( $result['finished'] as $stay_id => $day ) {
+				$out['finished'][ $stay_id ] = $day;
+			}
+			unset( $result['steps'], $result['shift'], $result['shift_why'], $result['todo_steps'], $result['water_steps'], $result['extras'], $result['moves'], $result['finished'] );
 			$out['waters'][ $key ] = $result;
 		}
 		// The one-day steps: facts about a water and a day, listed where their groups are now.
@@ -2223,9 +2227,9 @@ class Missed {
 			$move = self::end_day( (array) $body['steps'] );
 			$fin  = $move > 0 && $all ? Replay::add_days( $rstart, $move - 1 + $days ) : '';
 			$out['shifts'][] = array( $from, $left, $days, $w );
-			if ( '' !== $fin && strcmp( $fin, $left ) < 0 ) {
-				// It reached that stint's bath and move day with every run of it finished, and ended that day there (a
-				// day it moved on, or its schedule changed, is the next stint's): done is done.
+			if ( '' !== $fin && strcmp( $fin, $left ) <= 0 ) {
+				// It reached that stint's bath and move day with every run of it finished (that day came while it stood
+				// there, also when it moved on that day): finished is finished, on that day.
 				$out['finished']  = self::latest( array( $fin, $from ) );
 				$out['fin_shift'] = $days;
 				$out['fin_day']   = $fin;
@@ -2610,8 +2614,9 @@ class Missed {
 		$shift_out  = array();
 		$why_out    = array();
 		$todo_out   = array();
-		$water_out  = null;
-		$extras_out = array();
+		$water_out    = null;
+		$extras_out   = array();
+		$finished_out = array();
 		foreach ( $held as $clock ) {
 			// A held group is fed; nothing else is due for it until its QT starts.
 			$fed = self::feed_only( $steps );
@@ -2673,6 +2678,12 @@ class Missed {
 				'shifts'   => (array) $clock['hist']['shifts'],
 				'finished' => $finished,
 			);
+			if ( '' !== $finished ) {
+				foreach ( $clock['stays'] as $stay_id ) {
+					// Its Clean Room day (the day it finished, in the stint it did): the screens show it.
+					$finished_out[ $stay_id ] = '' !== (string) $clock['hist']['fin_day'] ? (string) $clock['hist']['fin_day'] : $finished;
+				}
+			}
 		}
 		foreach ( $shadows as $clock ) {
 			$step_clocks[] = $clock + array(
@@ -2830,6 +2841,7 @@ class Missed {
 			'todo_steps'  => $todo_out,
 			'water_steps' => $water_out,
 			'extras'      => array_values( $extras_out ),
+			'finished'    => $finished_out,
 			'clocks'      => $step_clocks,
 			'reach'       => $reach,
 		);

@@ -1391,7 +1391,8 @@ function inv_world( $seed ) {
 			$row = $s->stay( (int) $stay, $day, $settings );
 			// (The temporary tank's first treatment day moved by an answer: the tank's own clock, the owner's rule.)
 			$tank_moved = ( 901 === (int) ( $where[ $stay ] ?? 0 ) || 901 === (int) ( $where_was[ $stay ] ?? 0 ) ) && $tank_was !== (string) ( $s->tank_by_number( 901 )['setup']['start_date'] ?? '' );
-			$day_one    = 901 === (int) ( $where[ $stay ] ?? 0 ) ? (string) ( $s->tank_by_number( 901 )['setup']['start_date'] ?? '' ) : (string) ( $row['qt_start_date'] ?? '' );
+			$day_one    = (string) ( $row['qt_start_date'] ?? '' ); // In the temporary tank: the later of it and the tank's first day.
+			$day_one    = 901 === (int) ( $where[ $stay ] ?? 0 ) && strcmp( (string) ( $s->tank_by_number( 901 )['setup']['start_date'] ?? '' ), $day_one ) > 0 ? (string) $s->tank_by_number( 901 )['setup']['start_date'] : $day_one;
 			if ( isset( $qt_was[ $stay ] ) && ! isset( $held_was[ $stay ] ) && $row && ! $tank_moved && $qt_was[ $stay ] === (string) $row['qt_start_date'] && strcmp( $day_one, Replay::add_days( $day, -1 ) ) < 0 ) {
 				inv_break( 'I9-held', "seed $seed $day: group $stay held, not held yesterday" . ( '' !== $changed ? " (schedule changed $changed)" : '' ) );
 			}
@@ -1429,34 +1430,35 @@ function inv_world( $seed ) {
 			}
 		}
 
-		// I11: a finished group's Clean Room day stays the day it showed when it finished, and no new line names it.
+		// I11: a finished group's Clean Room day stays the day it finished, it is judged again for nothing, and no new
+		// line names it for a day after it.
 		foreach ( array_keys( $open ) as $stay ) {
 			$fin   = inv_finish( $s, $m, $stay, $day );
-			inv_trace( "$day group $stay finish $fin shift " . ( $m['shift'][ $stay ] ?? '-' ) . ' in ' . ( $where[ $stay ] ?? '' ) );
+			inv_trace( "$day group $stay finish $fin shift " . ( $m['shift'][ $stay ] ?? '-' ) . ' in ' . ( $where[ $stay ] ?? '' ) . ( getenv( 'FH_INV_WALKS' ) ? ' ' . json_encode( array_map( static function ( $w ) use ( $stay ) { $out = array(); foreach ( (array) $w['courses'] as $med => $r ) { if ( isset( $r['per_group'][ $stay ] ) ) { $x = $r['per_group'][ $stay ]; $out[ $med ] = $x['state'] . ' ' . $x['next_due'] . ' ' . counted( $x ) . ' sh' . $x['shift']; } } return $out; }, (array) $m['waters'] ) ) : '' ) );
 			$lines = inv_named( $m, $stay );
 			if ( isset( $finished[ $stay ] ) && ! isset( $redosed_ever[ $stay ] ) ) {
 				if ( $fin !== $finished[ $stay ] ) {
 					inv_break( 'I11', "seed $seed $day: finished group $stay shows $fin, it finished on {$finished[ $stay ]}" );
 				}
-				foreach ( $lines as $id ) {
-					if ( ! isset( $named[ $stay ][ $id ] ) ) {
-						inv_break( 'I11', "seed $seed $day: finished group $stay ({$finished[ $stay ]}) named by a new line $id" );
+				if ( ! isset( $m['finished'][ $stay ] ) ) {
+					inv_break( 'I11', "seed $seed $day: finished group $stay ({$finished[ $stay ]}) is judged again" );
+				}
+				foreach ( $m['items'] as $item ) {
+					// Judged for nothing after its finish day (the steps of that day itself are judged: R3Y).
+					if ( in_array( (int) $stay, array_map( 'intval', (array) $item['groups'] ), true ) && ! isset( $named[ $stay ][ $item['id'] ] ) && strcmp( (string) $item['due'], $finished[ $stay ] ) > 0 ) {
+						inv_break( 'I11', "seed $seed $day: finished group $stay ({$finished[ $stay ]}) named by a new line {$item['id']}" );
 					}
 				}
 			}
 			foreach ( $lines as $id ) {
 				$named[ $stay ][ $id ] = true;
 			}
-			$runs_done = true;
-			foreach ( (array) $m['waters'] as $water ) {
-				foreach ( (array) ( $water['courses'] ?? array() ) as $run ) {
-					$w         = $run['per_group'][ $stay ] ?? null;
-					$runs_done = $runs_done && ( null === $w || 'done' === $w['state'] );
-				}
-			}
-			$held_now = in_array( (int) $stay, array_map( 'intval', $m['held'] ), true );
-			if ( ! isset( $finished[ $stay ] ) && '' !== $fin && strcmp( $day, $fin ) > 0 && $runs_done && ! $held_now ) {
+			// Finished as the room says it (judged for nothing more from that day).
+			if ( ! isset( $finished[ $stay ] ) && isset( $m['finished'][ $stay ] ) ) {
 				$finished[ $stay ] = $fin;
+				if ( $fin !== (string) $m['finished'][ $stay ] ) {
+					inv_break( 'I11', "seed $seed $day: finished group $stay finished on {$m['finished'][ $stay ]}, shows $fin" );
+				}
 			}
 		}
 
