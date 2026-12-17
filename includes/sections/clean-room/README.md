@@ -2374,10 +2374,13 @@ shop's midnight; feeding and the bath / move step are never an alert.
   quarantine water the group stood in that day (morning and evening of a
   move day) and only there; a group that stood in none (the Clean Room) is
   judged on the first day it stood in quarantine water, and the line says
-  that day. It is judged on the schedule of the water of that day (the
-  evening's when it starts with copper, else the morning's that does;
-  neither does: it has started) — never on the schedule of the water the
-  group stands in now, so a move never ends or starts a hold. The group is held (fed, nothing else due) until it is
+  that day. It is judged on the schedule that water had THAT day (the plan
+  log, below; the evening's when it starts with copper, else the
+  morning's that does; neither does: it has started) — never on the
+  schedule of the water the group stands in now, nor on one its water was
+  given later, so neither a move nor a schedule change ever ends or
+  starts a hold. A group whose QT start day was spent in a temporary tank
+  that had started has started with the tank, also after it leaves it. The group is held (fed, nothing else due) until it is
   answered, however long ago its day was — one line, listed under the
   water it is in now, naming the water of its QT start when that is
   another ("no copper since 12-01-26 in Building 600"). Groups held from
@@ -2430,24 +2433,77 @@ shop's midnight; feeding and the bath / move step are never an alert.
   in the water it moves to; a schedule with no move step, Trifecta, ends
   on the last day one of its steps runs — the planned Clean Room day the
   screens show).
-- A group's days in a water it stood in before are judged on THAT
-  water's schedule as it stood on the day the group left it
-  (`Missed::history()`): its one-day steps on that water's finish shift
-  then (a temporary tank's own), and a run of a medication the water it
-  stands in now has no run of (14 Day CF, CQ, Trifecta) is kept: a dose
+- **A past day is judged on the schedule its water had that day** (round
+  4). The option keeps a plan log: per water (a Spa building, a temporary
+  tank's setup) the days its schedule changed and each schedule seen — as
+  the checks read it: the steps' kinds, days, repeats, areas and the label
+  they are matched by, the area, a tank's first treatment day, the run
+  rules that apply. A rename, a Save with nothing changed, a note: the same
+  schedule. It is written the first time 0.46.39 reads a water ("since
+  ever"), at every save that changes a schedule (Settings → Schedules and
+  Layout, a temporary tank's steps or first day: before and after, so the
+  old one is kept) and, as a backstop, on the next read (dated that day).
+  A change made and undone on one day leaves nothing. It is pruned to what
+  an open group can still reach (the earliest QT start or Received of the
+  open groups in quarantine water, never past the 30-day look-back), so
+  the option stays small. `Missed::plan_at()` gives a water's schedule on
+  a day; every read of a past day goes through it (the copper start, the
+  one-day steps, the runs, a tank's day numbers); only today's To do reads
+  the schedule as it is (the same).
+- **A group is walked stint by stint** (`Missed::history()`): a stint is a
+  water under one schedule — a move starts one, and so does a real change
+  of that water's schedule (its day is the new schedule's, as a move day
+  is the new water's). Each stint is judged on its own schedule, on its
+  plan's own day 1 (a temporary tank's own clock), for the days the group
+  stood there: its one-day steps on that stint's finish shift then; a run
+  of a medication the stint it is in now has no run of is kept — a dose
   missed there stays red (on its last day, then broken, as it would be
-  there) until answered — naming that water ("Metronidazole in Building
-  500: no dose since 12-04-26 — the run is broken.") — and the bath day
-  it moved stays; a dose due after the group left was never asked and is
-  never red.
+  there) until answered, naming that water ("Metronidazole in Building
+  500: no dose since 12-04-26 — the run is broken. The schedule of
+  Building 600 has no Metronidazole run now: nothing more of this run is
+  asked there."), and the bath day it moved stays; a dose due on or after
+  the day it left was never asked there and is never red. A run the new
+  stint also has goes on (the arrival rule) when it still held the day the
+  stint began, or when what it missed was asked in the stint before;
+  otherwise nothing due before the stint began is a fact about the group:
+  the run starts on the new plan's first day of it on or after that day,
+  with the doses from that day on ("Dose 2 of 5 (planned 12-04-26; this
+  run began on 12-08-26).").
+- **A schedule change never counts a dose as given and never asks for a
+  step on a day already gone.** Earlier days keep the schedule they had;
+  from the change day on the new schedule asks; a run it has is read from
+  the real doses (five in a row and so on), so the finish follows the last
+  needed dose as always. A held group stays held, a finished group stays
+  finished, a red line stays until answered.
+- **A temporary tank's stint is a stint.** Every group in a tank is a
+  clock of its own, on the tank's first treatment day (the owner's rule),
+  for the days it stood in it: it carries in what was open (a kept run,
+  done, finished) and carries out what was open about its days there.
+  Nothing due in a water before a group came into it — Spa or tank — is a
+  fact about that group: a newcomer joins the tank's (or the Spa's) days
+  from its arrival, by the arrival rule, and needs its own full run. The
+  tank's own clock says only whether the tank has started (its copper on
+  its first day); a group that started on its own and moves into a tank
+  not started yet keeps what it carried in and is asked nothing of the
+  tank until it starts ("Nothing of this run is asked in TEMP 1 · 901
+  until its treatment starts."). The tank's one To do list is what any of
+  its groups is asked that day. A tank's days before its first treatment
+  day as it is now (moved later by an answer) are no treatment days.
+- **Finished is finished.** A group that reaches its bath and move day
+  with every run of that stint finished — in whatever stint, also when it
+  moves on or its schedule changes that same day — has finished on that
+  day: every screen shows that Clean Room day from then on, in any water
+  (the shift may be below 0 when the water it moves to plans a later day),
+  and it is judged for nothing after it (the steps of that day itself are
+  judged; one-day lines from before it stay until answered).
 - Extras (the planned 6th metronidazole, one offered after a late dose)
   are listed on their day and lapse quietly when not given. When the
   water was dosed for another group in between, an extra goes on the
   water's days (never the day after the water's dose).
 - Two lines. The ALERT line only decides which one-day steps are listed:
-  none older than 30 days, nothing before the first day 0.46.39 ran, the
-  day a building's schedule (or its template) changed, "Count missed
-  steps from today", the day the group was first entered, the day its day
+  none older than 30 days, nothing before the first day 0.46.39 ran,
+  "Count missed steps from today", the day the group was first entered
+  (a temporary tank: the day it was set up), the day its day
   1 really changed (`Missed::day_one_changed()`: a QT start moved by an
   answer or retyped to another day, or its undo — the days before were
   never shown on those day numbers) and the day an answer ended its hold.
@@ -2463,9 +2519,8 @@ shop's midnight; feeding and the bath / move step are never an alert.
   changed back, the button, a bag, a day retyped, the day a group was
   typed in: none of them ever makes a dose count as given or a QT count
   as started, so none heals a broken run, ends a hold, moves a shift or a
-  finish day, or changes "dose N of M". A schedule that really changed is
-  read from the real doses against the new plan: a dose it puts on a day
-  already gone is late or missed, in red like any other.
+  finish day, or changes "dose N of M" — and none of them hides a line. A
+  schedule that really changed is a stint boundary (above), never a fence.
 
 - The words. The red line of a run on its last day or broken ends with the
   new bath day ("The bath moves to 12-22-26."), and while a shift is in
@@ -2476,7 +2531,15 @@ shop's midnight; feeding and the bath / move step are never an alert.
   of 2: today is day 7, the last day that still counts." "The doses after
   it move one day later" is said only when there are doses after it; the
   answer to a broken line names the dose that was missed ("Metronidazole
-  dose 3 of 12-06-26"), never "dose 1".
+  dose 3 of 12-06-26"), never "dose 1". One line for groups at different
+  doses names each group with its own ("(Test Goby, Tank 511: dose 4 of
+  5; Test Blenny, Tank 512: dose 3 of 5)"), never one number for both. "(planned
+  …; the run moved after a late dose)" only when a dose really was logged
+  late; a run that began later says "this run began on …". A run line kept
+  from another stint, where the group now stands in water with no run of
+  it, never says "The next dose starts a new run". "It was due before
+  these fish came into this water" is never said for a day they stood
+  there.
 
 **Where it shows (the same words everywhere).**
 - To do (desk): the red box first, "Missed — each one needs an answer
@@ -2533,7 +2596,12 @@ A day out of a one-day range reads "Pick 12-07-26."
   a one-day alert and nothing moves), a late dose is red, offer one extra.
   Stored in the option `fishotel_cleanroom_missed` (`rules`), never in the
   medication row, so the medication list is stored exactly as 0.46.38
-  stores it. The alerts follow the numbers at once.
+  stores it. The alerts follow the numbers from the day they change (the
+  rules are part of a schedule in the plan log: the days before keep the
+  run they had).
+- A schedule saved (Settings → Schedules, Layout, a temporary tank)
+  says "Missed steps: the days before today keep the schedule they had;
+  from today this one counts." when it changed a schedule a water runs.
 - **Missed steps in quarantine** (after the treatment schedules): the
   tick "The bath and the move to the Clean Room wait for late medication
   runs" (on), and **Count missed steps from today**: the red lines of the
@@ -2547,12 +2615,16 @@ A day out of a one-day range reads "Pick 12-07-26."
   not that run (14 Day CF) is followed day by day, and says so.
 
 **Tested** every morning of random quarantines
-(`tests/missed-invariants-test.php`: I1–I8 — every broken run in exactly
+(`tests/missed-invariants-test.php`: I1–I11 — every broken run in exactly
 one line until answered, unique ids, every line answerable and closed by
 its answer, rows only in water the group stood in, a hold ended only by
 an answer, the presses that change nothing, one-day lines that stay,
-nothing listed when nothing was missed) and case by case
-(`tests/missed-facts-test.php`).
+nothing listed when nothing was missed, a real schedule change changing
+nothing about the days before it, no line for a day a group did not
+stand in that water, a finished group staying finished — through moves
+into and out of the temporary tank and schedules really changed) and case
+by case (`tests/missed-facts-test.php`, the hand cases of the invariants
+test).
 
 **Rolled back to 0.46.38**: nothing of it is read; late rows are true
 rows on their day; answers read as notes; a medication saved there loses
