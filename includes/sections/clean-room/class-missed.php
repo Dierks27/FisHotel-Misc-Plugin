@@ -1511,11 +1511,12 @@ class Missed {
 	 * Each group's finish shift and why, for a screen without the room
 	 * (Past_Due::annotate_from_store()): shift (stay id => days) and why
 	 * (stay id => "the Metronidazole run started over"); both empty when
-	 * nothing is late, or should the read fail.
+	 * nothing is late, or should the read fail; held (the stay ids whose
+	 * QT has not started: no Clean Room move is due for them).
 	 *
 	 * @param object $store Store.
 	 * @param string $today Site date.
-	 * @return array{shift: array<int, int>, why: array<int, string>}
+	 * @return array{shift: array<int, int>, why: array<int, string>, held: int[]}
 	 */
 	public static function moves_for_request( $store, $today ) {
 		try {
@@ -1523,11 +1524,13 @@ class Missed {
 			return array(
 				'shift' => (array) $room['shift'],
 				'why'   => (array) ( $room['shift_why'] ?? array() ),
+				'held'  => array_map( 'intval', (array) ( $room['held'] ?? array() ) ),
 			);
 		} catch ( \Throwable $e ) {
 			return array(
 				'shift' => array(),
 				'why'   => array(),
+				'held'  => array(),
 			);
 		}
 	}
@@ -1782,6 +1785,33 @@ class Missed {
 				$walks[ $med ][ $at ]            = Courses::run( $run['rule'], $run['plan'], $clock['start'], $doses, $today, $judged[ $at ]['assume'][ $med ], '', '', $arrive );
 			}
 		}
+		// Done is done: a run that read finished in a water the group stood in before stays finished here.
+		$done = array();
+		foreach ( $runs as $med => $run ) {
+			foreach ( $judged as $at => $clock ) {
+				if ( 'done' === $walks[ $med ][ $at ]['state'] || $slot ) {
+					continue;
+				}
+				$entries = $clock['timeline'];
+				foreach ( $entries as $i => $entry ) {
+					$w = (string) $entry[1];
+					if ( $w === $key || empty( $waters[ $w ]['quarantine'] ) || 'temp' === $waters[ $w ]['type'] ) {
+						continue;
+					}
+					$there = self::runs_of( $waters[ $w ], $option );
+					if ( ! isset( $there[ $med ] ) ) {
+						continue;
+					}
+					$left = isset( $entries[ $i + 1 ] ) ? (string) $entries[ $i + 1 ][0] : (string) $today;
+					$then = Courses::run( $there[ $med ]['rule'], $there[ $med ]['plan'], $clock['start'], $judged[ $at ]['doses'][ $med ], strcmp( $left, $today ) < 0 ? $left : $today, $judged[ $at ]['assume'][ $med ], '', '', $judged[ $at ]['arrive'][ $med ] );
+					if ( 'done' === $then['state'] ) {
+						$done[ $med ][ $at ] = $then;
+						$walks[ $med ][ $at ] = $then;
+						break;
+					}
+				}
+			}
+		}
 		$shift = array();
 		$why   = array();
 		foreach ( $runs as $med => $run ) {
@@ -1815,7 +1845,7 @@ class Missed {
 		$out_runs = array();
 		foreach ( $runs as $med => $run ) {
 			foreach ( $judged as $at => $clock ) {
-				if ( $move_day > 0 ) {
+				if ( $move_day > 0 && ! isset( $done[ $med ][ $at ] ) ) {
 					$finish               = Replay::add_days( $clock['start'], $move_day - 1 + ( $shift[ $at ] ?? 0 ) );
 					$walks[ $med ][ $at ] = Courses::run( $run['rule'], $run['plan'], $clock['start'], $judged[ $at ]['doses'][ $med ], $today, $judged[ $at ]['assume'][ $med ], self::join_of( $walks[ $med ][ $at ] ), $finish, $judged[ $at ]['arrive'][ $med ] );
 				}
@@ -1889,13 +1919,23 @@ class Missed {
 			if ( $slot ) {
 				$water_out = $now;
 			}
-			$step_clocks[] = $clock + array( 'shift' => (int) ( $shift[ $at ] ?? 0 ) );
+			// A group that reached its bath and move day with every run finished is judged for nothing more.
+			$all = true;
+			foreach ( $runs as $med => $run ) {
+				$all = $all && 'done' === $walks[ $med ][ $at ]['state'];
+			}
+			$finish        = $move_day > 0 ? Replay::add_days( $clock['start'], $move_day - 1 + (int) ( $shift[ $at ] ?? 0 ) ) : '';
+			$step_clocks[] = $clock + array(
+				'shift'    => (int) ( $shift[ $at ] ?? 0 ),
+				'finished' => $all && '' !== $finish && strcmp( $today, $finish ) >= 0 ? $finish : '',
+			);
 		}
 		foreach ( $shadows as $clock ) {
 			$step_clocks[] = $clock + array(
 				'shift'       => 0,
 				'answered_on' => '',
 				'cu_judged'   => false,
+				'finished'    => '',
 			);
 		}
 
@@ -2084,6 +2124,9 @@ class Missed {
 		$days_on   = array();
 		foreach ( $clocks as $clock ) {
 			for ( $date = self::latest( array( $clock['start'], $look_back ) ); '' !== $date && strcmp( $date, $today ) < 0; $date = Replay::add_days( $date, 1 ) ) {
+				if ( '' !== (string) ( $clock['finished'] ?? '' ) && strcmp( $date, (string) $clock['finished'] ) >= 0 ) {
+					break; // Its bath and move day came with every run finished: nothing more is judged.
+				}
 				$v = $clock['slot'] ? (string) $clock['water'] : self::water_on( $clock['timeline'], $date );
 				if ( ! isset( $waters[ $v ] ) || empty( $waters[ $v ]['quarantine'] ) ) {
 					continue;

@@ -137,9 +137,10 @@ class Past_Due {
 		$cleared = Replay::is_date( $stay['cleared_date'] ?? null ) ? (string) $stay['cleared_date'] : '';
 		$out     = array();
 
-		// (a) Not finished QT, not in a Clean Room tank, the day its plan moves it to the Clean Room passed.
+		// (a) Not finished QT, not in a Clean Room tank, the day its plan moves it to the Clean Room passed — never for
+		// a group whose QT has not started (no copper on its QT start day, 0.46.39): "QT not started" is what is said.
 		$finish = Replay::is_date( $finish_planned ) && strcmp( (string) $finish_planned, $checkin ) >= 0 ? (string) $finish_planned : '';
-		if ( 'clean' !== $where && 'in_qt' === $status && '' === $cleared && '' !== $finish && strcmp( $finish, $today ) < 0 ) {
+		if ( 'clean' !== $where && 'in_qt' === $status && '' === $cleared && '' !== $finish && strcmp( $finish, $today ) < 0 && empty( $stay['qt_held'] ) ) {
 			$out[] = self::reason( self::FINISH, $finish );
 		}
 
@@ -474,6 +475,12 @@ class Past_Due {
 			$moves            = Missed::moves_for_request( $store, (string) $today ); // A late medication run moves the move (0.46.39).
 			$ctx['shift']     = $moves['shift'];
 			$ctx['shift_why'] = $moves['why'];
+			$held             = array_flip( (array) ( $moves['held'] ?? array() ) );
+			foreach ( $stays as $i => $stay ) {
+				if ( is_array( $stay ) && isset( $held[ (int) ( $stay['id'] ?? 0 ) ] ) ) {
+					$stays[ $i ]['qt_held'] = true; // QT not started: no Clean Room move is due.
+				}
+			}
 			return self::annotate( $stays, $ctx, $today );
 		} catch ( \Throwable $e ) {
 			return $stays;
