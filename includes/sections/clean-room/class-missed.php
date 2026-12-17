@@ -2453,7 +2453,7 @@ class Missed {
 					$days = max( $days, $of( $med, $c['walk'] ) );
 					continue;
 				}
-				$k       = $keep( $med, $c, $left );
+				$k       = $keep( $med, $c, Replay::add_days( $left, -1 ) ); // As it stood on its last day there.
 				$days    = max( $days, $k['days'] );
 				$bumps[] = $k;
 			}
