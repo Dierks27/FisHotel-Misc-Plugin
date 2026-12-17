@@ -1534,6 +1534,28 @@ class Missed {
 			$events_by_stay[ (int) ( $event['stay_id'] ?? 0 ) ][] = $event;
 		}
 
+		// A temporary tank that has not started (its copper start held today): a group's days in it are judged for
+		// nothing — it carried its runs through, as it does while it stands there (history()).
+		foreach ( $waters as $key => $water ) {
+			if ( 'temp' !== (string) ( $water['type'] ?? '' ) || empty( $water['quarantine'] ) || ! Replay::is_date( $water['start'] ?? null ) || strcmp( (string) $water['start'], $today ) > 0 ) {
+				continue;
+			}
+			$tclock = array(
+				'id'       => 0,
+				'member'   => $key,
+				'stays'    => array(),
+				'groups'   => array(),
+				'start'    => (string) $water['start'],
+				'rstart'   => (string) $water['start'],
+				'personal' => '',
+				'timeline' => array( array( (string) $water['start'], $key ) ),
+				'water'    => $key,
+				'slot'     => true,
+			);
+			$tcs    = self::start_check( $tclock, $waters, $pools, (array) $answers['facts'], $option, $today );
+			$waters[ $key ]['held'] = is_array( $tcs ) && 'held' === $tcs['state'];
+		}
+
 		$clocks  = array();
 		$reaches = array();
 		foreach ( $waters as $key => $water ) {
@@ -2100,7 +2122,7 @@ class Missed {
 				};
 				$counts        = $since( $doses );
 				$walk          = Courses::run( $rule, $plan, (string) $start, $counts, (string) $asof, $assume, Replay::is_date( $join ) ? (string) $join : $first, $finish, array_values( array_intersect( $arrive, $counts ) ) );
-				$walk['fresh'] = $from;
+				$walk['fresh'] = $counts && strcmp( (string) $counts[0], $from ) < 0 ? (string) $counts[0] : $from; // Counted from then on.
 				$walk['first'] = $first;
 				return $walk;
 			}
@@ -2280,12 +2302,16 @@ class Missed {
 				return array(
 					'walk' => $c['walk'], // Done there: as it was there (its shift on that stint's plan).
 					'days' => $days,
+					'bump' => 0,
+					'on'   => '',
 				);
 			}
 			if ( isset( $out['done'][ $med ] ) ) {
 				return array(
 					'walk' => $out['done'][ $med ],
 					'days' => (int) $out['done'][ $med ]['shift'],
+					'bump' => 0,
+					'on'   => '',
 				);
 			}
 			$walk = self::stint_walk( $c['rule'], $c['plan'], $c['start'], $c['from'], $d, $a, (string) $asof, $as, $c['prev'], $c['join'] );
@@ -2322,6 +2348,9 @@ class Missed {
 			$tank   = 'temp' === (string) ( $waters[ $w ]['type'] ?? '' );
 			$rstart = $tank && Replay::is_date( $body['start'] ?? null ) ? (string) $body['start'] : $start;
 			$begin  = self::latest( array( $from, $start ) );
+			if ( $tank && ! empty( $waters[ $w ]['held'] ) ) {
+				continue; // A temporary tank that has not started yet (held today): its days are judged for nothing.
+			}
 			if ( $tank && Replay::is_date( $waters[ $w ]['start'] ) ) {
 				if ( strcmp( $left, (string) $waters[ $w ]['start'] ) <= 0 ) {
 					continue; // Days of a temporary tank before its first treatment day as it is now: it had not started.
@@ -2641,6 +2670,10 @@ class Missed {
 		foreach ( $judged as $at => $clock ) {
 			$now                         = $clock['hist']['now'];
 			$judged[ $at ]['begin']      = null !== $now ? self::latest( array( (string) $now[0], $clock['start'] ) ) : $clock['start'];
+			if ( $slot ) {
+				// In a temporary tank: its days before its first treatment day as it is now were no treatment days.
+				$judged[ $at ]['begin'] = self::latest( array( $judged[ $at ]['begin'], (string) $clock['rstart'] ) );
+			}
 		}
 		foreach ( $runs as $med => $run ) {
 			$rules[ $med ] = $run['rule'];
@@ -3155,8 +3188,8 @@ class Missed {
 					continue;
 				}
 				$tank = 'temp' === $waters[ $v ]['type'];
-				if ( $tank && ! $clock['slot'] && ! empty( $clock['shadow'] ) ) {
-					continue; // A tank not started yet: nothing of its days is judged.
+				if ( $tank && ! $clock['slot'] && ( ! empty( $clock['shadow'] ) || ! empty( $waters[ $v ]['held'] ) ) ) {
+					continue; // A tank not started yet (also one it has left): nothing of its days is judged.
 				}
 				$meta = self::plan_at( $option, $v, $date );
 				$meta = null !== $meta ? $meta : $waters[ $v ];
