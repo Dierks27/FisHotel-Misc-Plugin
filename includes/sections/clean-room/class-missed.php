@@ -1144,7 +1144,7 @@ class Missed {
 	 *   protocols: array (Settings::protocols()), settings: array (copper_floor), option: array
 	 *   (normalize_option()), logs: array[] (Store::logs_since()), events: array[]
 	 *   (Store::clock_events()), today: string, tz: zone (optional), qt_start_fence: int (optional,
-	 *   Replay::state()'s)
+	 *   Replay::state()'s; read from its option when not given)
 	 * }
 	 * @return array{waters: array, items: array[], steps: array, shift: array, course_lines: array, count: int, answered: array[]}
 	 */
@@ -1174,6 +1174,8 @@ class Missed {
 			return $out;
 		}
 		$look_back = Replay::add_days( $today, -self::LOOK_BACK );
+		// Replay::state()'s fence (old "qt_start:" notes are plain notes), for day_one_changed(): every screen the same.
+		$qt_fence = isset( $in['qt_start_fence'] ) ? (int) $in['qt_start_fence'] : ( function_exists( 'get_option' ) ? (int) get_option( Store::QT_START_FENCE_OPTION, 0 ) : 0 );
 
 		$buildings = array();
 		foreach ( (array) ( $in['buildings'] ?? array() ) as $building ) {
@@ -1272,7 +1274,7 @@ class Missed {
 			if ( ! $water['quarantine'] || ! $water['groups'] ) {
 				continue;
 			}
-			$result = self::water( $water, $waters, $pools, $med_doses, $events_by_stay, $by_id, $answers['live'], $option, $today, $look_back, $floor, $tz, (int) ( $in['qt_start_fence'] ?? 0 ) );
+			$result = self::water( $water, $waters, $pools, $med_doses, $events_by_stay, $by_id, $answers['live'], $option, $today, $look_back, $floor, $tz, $qt_fence );
 			foreach ( $result['steps'] as $stay_id => $steps ) {
 				$out['steps'][ $stay_id ] = $steps;
 			}
@@ -1407,8 +1409,6 @@ class Missed {
 				'logs'      => (array) ( $history['logs'] ?? array() ),
 				'events'    => (array) ( $history['events'] ?? array() ),
 				'today'     => (string) $today,
-				// Replay::state()'s fence (old "qt_start:" notes are plain notes): day_one_changed().
-				'qt_start_fence' => (int) get_option( Store::QT_START_FENCE_OPTION, 0 ),
 			)
 		);
 		return array(

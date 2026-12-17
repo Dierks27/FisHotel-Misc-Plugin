@@ -3491,6 +3491,9 @@ class Admin {
 	 * @return string
 	 */
 	public static function day_text( array $stay, $qt = false ) {
+		if ( ! empty( $stay['qt_held'] ) ) {
+			return __( 'QT not started', 'fishotel-misc-plugin' ); // No copper on its QT start day (0.46.39).
+		}
 		if ( ! empty( $stay['qt_waiting'] ) ) {
 			// QT starts later than the fish arrived (0.46.36): no treatment day yet — never "day 0".
 			return __( 'waiting', 'fishotel-misc-plugin' );

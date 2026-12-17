@@ -231,6 +231,12 @@ class Board_Lines {
 			if ( ! empty( $stay['needs_id'] ) ) {
 				$lines[ $at ]['unknown'] = true;
 			}
+			// Every group of the line held (no copper on its QT start day, 0.46.39): "QT not started", never "day N".
+			if ( ! empty( $stay['qt_held'] ) && ( 1 === count( $lines[ $at ]['stays'] ) || ! empty( $lines[ $at ]['qt_held'] ) ) ) {
+				$lines[ $at ]['qt_held'] = true;
+			} else {
+				unset( $lines[ $at ]['qt_held'] ); // Absent unless every group of the line is held: the line as before.
+			}
 			if ( ! empty( $stay['qt_waiting'] ) ) {
 				$lines[ $at ]['qt_waiting'] = (string) ( $stay['qt_start_date'] ?? '' ); // The QT start it waits for (no day yet).
 			} elseif ( isset( $stay['day'] ) && null !== $stay['day'] ) {
@@ -276,6 +282,9 @@ class Board_Lines {
 	 * @return string
 	 */
 	public static function day_text( array $line, $qt = false ) {
+		if ( ! empty( $line['qt_held'] ) ) {
+			return __( 'QT not started', 'fishotel-misc-plugin' ); // No copper on its QT start day (0.46.39): the To do says so too.
+		}
 		if ( isset( $line['qt_waiting'] ) && '' !== (string) $line['qt_waiting'] ) {
 			/* translators: %s: date */
 			return sprintf( __( 'waiting · QT starts %s', 'fishotel-misc-plugin' ), \FisHotel\Misc\Dates::us( (string) $line['qt_waiting'] ) );

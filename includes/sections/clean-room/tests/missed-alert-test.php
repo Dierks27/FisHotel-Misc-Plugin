@@ -239,4 +239,31 @@ $g = group( $s, 511, 'Test Goby', 3, d( 1 ) );
 perfect( $s, 5, d( 1 ), d( 1 ), d( 7 ) );
 check( 'every dose on its day: no moved line in the block', ! isset( block_of( $s, d( 7 ), 5 )['moved'] ) );
 
+/* ------------------------------------------------------------------ */
+echo "6. The Board's tank card of a held group says \"QT not started\" (Other fix 5)\n";
+
+$s    = fresh();
+$g    = group( $s, 511, 'Test Goby', 3, d( 1 ) );
+$room = $s->room( d( 2 ), $settings, $protocols );
+$tank = null;
+foreach ( $room['tanks'] as $t ) {
+	if ( 511 === (int) $t['number'] ) {
+		$tank = $t;
+	}
+}
+$card = \FisHotel\Misc\Sections\Clean_Room\Board_Lines::card( (array) $tank['occupants'], array() );
+check_same( 'held (no copper on 12-01): the card\'s day reads "QT not started", not "day 2"', 'QT not started', \FisHotel\Misc\Sections\Clean_Room\Board_Lines::day_text( $card['lines'][0] ) );
+check_same( '…and the group\'s own day in the line\'s list', 'QT not started', \FisHotel\Misc\Sections\Clean_Room\Admin::day_text( $tank['occupants'][0] ) );
+require_once dirname( __DIR__ ) . '/class-app-board.php';
+$app = \FisHotel\Misc\Sections\Clean_Room\App_Board::collect( $s, d( 2 ) );
+check( '…the phone\'s Board card too', false !== strpos( json_encode( $app ), 'QT not started' ) && false === strpos( json_encode( $app ), '"day 2"' ), substr( json_encode( $app ), 0, 300 ) );
+cu_dose( $s, 5, d( 1 ) );
+$room = $s->room( d( 2 ), $settings, $protocols );
+foreach ( $room['tanks'] as $t ) {
+	if ( 511 === (int) $t['number'] ) {
+		$tank = $t;
+	}
+}
+check_same( 'copper logged on 12-01: "day 2" again', 'day 2', \FisHotel\Misc\Sections\Clean_Room\Board_Lines::day_text( \FisHotel\Misc\Sections\Clean_Room\Board_Lines::card( (array) $tank['occupants'], array() )['lines'][0] ) );
+
 fh_finish();

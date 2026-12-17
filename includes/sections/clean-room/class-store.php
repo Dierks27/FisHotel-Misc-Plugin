@@ -1690,9 +1690,13 @@ class Store {
 		foreach ( $tanks as $tank ) {
 			$id                  = (int) $tank['id'];
 			$tank['occupants']   = isset( $by_tank[ $id ] ) ? $by_tank[ $id ] : array();
+			$held_ids            = null !== $missed ? array_flip( array_map( 'intval', (array) $missed['held'] ) ) : array();
 			foreach ( $tank['occupants'] as $at => $stay ) {
 				// Where its fish stand — a temporary tank as what it is set up as — for the badge (Reserve::where()).
 				$tank['occupants'][ $at ]['stand_area'] = (string) ( $tank['effective_area'] ?? ( $tank['building']['area'] ?? '' ) );
+				if ( isset( $held_ids[ (int) ( $stay['id'] ?? 0 ) ] ) ) {
+					$tank['occupants'][ $at ]['qt_held'] = true; // No copper on its QT start day (0.46.39): "QT not started", never "day N".
+				}
 			}
 			if ( null !== $plans && $tank['occupants'] ) {
 				try {
