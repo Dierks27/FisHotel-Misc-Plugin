@@ -1069,7 +1069,7 @@ class Missed {
 	 * @param string  $area  Area ('' for a temporary tank: its own place).
 	 * @param array[] $rows  The water's rows of that day.
 	 * @param string  $date  That day.
-	 * @param bool    $slot  A temporary tank (its own ticks only).
+	 * @param bool    $slot  A temporary tank (its own place: no step's area applies).
 	 * @return array<string, array> key => { label, kind, step, done }
 	 */
 	public static function day_items( array $steps, $day, $area, array $rows, $date, $slot ) {
@@ -1091,7 +1091,8 @@ class Missed {
 				continue;
 			}
 			$key  = Protocol::tick_key( (string) $item['label'] );
-			$done = ! empty( $item['done'] ) || ( ! $slot && Todo::ticked( $key, $rows ) );
+			// A tick of the step (a temporary tank's rows are its own: "log it now" ticks it there too).
+			$done = ! empty( $item['done'] ) || Todo::ticked( $key, $rows );
 			if ( isset( $out[ $key ] ) ) {
 				$out[ $key ]['done'] = $out[ $key ]['done'] || $done;
 				continue;
@@ -1582,17 +1583,30 @@ class Missed {
 			}
 		}
 		$out['count'] = count( $out['items'] );
-		// The plan log, pruned to what an open group can still reach (its earliest day read, the waters it stood in).
+		// The plan log, pruned to what an open group can still reach: the earliest QT start or Received of the open
+		// groups in quarantine water (a QT start still to come too: an Undo may bring it back) or a temporary tank's
+		// day 1, three days before, never later than the look-back, never more than the read floor; the waters the
+		// groups judged stood in. Nothing open: nothing is pruned.
 		$reach = '';
 		$keep  = array();
 		foreach ( $reaches as $one ) {
-			$reach = '' === $reach || strcmp( (string) $one[0], $reach ) < 0 ? (string) $one[0] : $reach;
 			foreach ( $one[1] as $water ) {
 				$keep[ (string) $water ] = true;
 			}
 		}
-		$reach                = Replay::is_date( $reach ) ? Replay::add_days( $reach, -3 ) : $today;
-		$reach                = strcmp( $reach, Replay::add_days( $today, -self::READ_FLOOR ) ) < 0 ? Replay::add_days( $today, -self::READ_FLOOR ) : $reach;
+		foreach ( $waters as $water ) {
+			$days = array( (string) $water['start'] );
+			foreach ( $water['groups'] as $stay ) {
+				$days[] = (string) ( $stay['qt_start_date'] ?? '' );
+				$days[] = (string) ( $stay['checkin_date'] ?? '' );
+			}
+			foreach ( $water['groups'] ? $days : array() as $day ) {
+				$reach = Replay::is_date( $day ) && ( '' === $reach || strcmp( $day, $reach ) < 0 ) ? $day : $reach;
+			}
+		}
+		$reach                = Replay::is_date( $reach ) ? self::latest( array( '0000-01-01', Replay::add_days( $reach, -3 ) ) ) : '';
+		$reach                = '' !== $reach && strcmp( $reach, $look_back ) > 0 ? $look_back : $reach;
+		$reach                = '' !== $reach && strcmp( $reach, Replay::add_days( $today, -self::READ_FLOOR ) ) < 0 ? Replay::add_days( $today, -self::READ_FLOOR ) : $reach;
 		$option               = self::with_plans( $option, $now, $today, $reach, array_keys( $keep ) );
 		$out['option']        = array(
 			'since'  => (string) $option['since'],
@@ -1959,7 +1973,13 @@ class Missed {
 			$fresh  = null === $prev;
 			$first  = '';
 			if ( null !== $prev ) {
-				$old = Courses::run( $prev['rule'], $prev['plan'], (string) $prev['start'], $before( $doses ), $from, $assume, '', '', $before( $arrive ) );
+				// That stint's own run (from the day it began afresh, when it did), read on the day this one began.
+				$since_prev = static function ( array $days ) use ( $prev ) {
+					return array_values( array_filter( $days, static function ( $day ) use ( $prev ) {
+						return '' === (string) ( $prev['fresh'] ?? '' ) || strcmp( (string) $day, (string) $prev['fresh'] ) >= 0;
+					} ) );
+				};
+				$old = Courses::run( $prev['rule'], $prev['plan'], (string) $prev['start'], $since_prev( $before( $doses ) ), $from, $assume, (string) ( $prev['join'] ?? '' ), '', $since_prev( $before( $arrive ) ) );
 				if ( in_array( $old['state'], array( 'broken', 'last_day' ), true ) ) {
 					if ( strcmp( (string) $old['next_due'], (string) $prev['until'] ) >= 0 ) {
 						$fresh = true; // It broke on a day no water of it asked (the day it left is the next stint's).
@@ -2123,6 +2143,8 @@ class Missed {
 				'plan'  => $c['plan'],
 				'start' => $c['start'],
 				'until' => $c['until'],
+				'fresh' => (string) ( $c['walk']['fresh'] ?? '' ),
+				'join'  => (string) ( $c['walk']['join'] ?? '' ),
 			);
 		};
 		$cache = array();
@@ -2134,10 +2156,15 @@ class Missed {
 			return $cache[ $med ];
 		};
 		$cur   = array(); // med => { rule, plan, water, until, walk (as of the day it left), start, from }
-		$shift = static function () use ( &$cur, &$out, $follow ) {
+		// A run's shift in a stint: its walk there — or, when that walk is not done but the run was done in a stint
+		// before (done is done), as it was when it was done (water() reads it so too).
+		$of    = static function ( $med, array $walk ) use ( &$out ) {
+			return (int) ( 'done' !== $walk['state'] && isset( $out['done'][ $med ] ) ? $out['done'][ $med ]['shift'] : $walk['shift'] );
+		};
+		$shift = static function () use ( &$cur, $of, $follow ) {
 			$max = 0;
 			foreach ( $cur as $med => $c ) {
-				$max = max( $max, (int) ( isset( $out['done'][ $med ] ) ? $out['done'][ $med ]['shift'] : $c['walk']['shift'] ) );
+				$max = max( $max, $of( $med, $c['walk'] ) );
 			}
 			return $follow ? $max : 0;
 		};
@@ -2152,8 +2179,12 @@ class Missed {
 				$out['prev'] = array_map( $prev, $cur );
 				break;
 			}
-			$rstart = 'temp' === (string) ( $waters[ $w ]['type'] ?? '' ) && Replay::is_date( $body['start'] ?? null ) ? (string) $body['start'] : $start;
+			$tank   = 'temp' === (string) ( $waters[ $w ]['type'] ?? '' );
+			$rstart = $tank && Replay::is_date( $body['start'] ?? null ) ? (string) $body['start'] : $start;
 			$begin  = self::latest( array( $from, $start ) );
+			if ( $tank && Replay::is_date( $waters[ $w ]['start'] ) && strcmp( $left, (string) $waters[ $w ]['start'] ) <= 0 ) {
+				continue; // Days of a temporary tank before its first treatment day as it is now: it had not started.
+			}
 			$seg    = self::runs_of( $body, $option );
 			foreach ( $seg as $med => $run ) {
 				list( $d, $a, $as ) = $doses( $med );
@@ -2176,7 +2207,7 @@ class Missed {
 			$days = $shift();
 			$all  = true;
 			foreach ( $seg as $med => $run ) {
-				$days = $follow ? max( $days, (int) ( isset( $out['done'][ $med ] ) ? $out['done'][ $med ]['shift'] : $run['walk']['shift'] ) ) : 0;
+				$days = $follow ? max( $days, $of( $med, $run['walk'] ) ) : 0;
 				$all  = $all && ( isset( $out['done'][ $med ] ) || 'done' === $run['walk']['state'] );
 			}
 			$move = self::end_day( (array) $body['steps'] );
@@ -2381,7 +2412,9 @@ class Missed {
 					$judged[]             = $clock;
 					continue;
 				}
-				$shadows[] = $clock + array( 'shadow' => true );
+				if ( null === $cs || 'answered' === ( $cs['state'] ?? '' ) ) {
+					$shadows[] = $clock + array( 'shadow' => true ); // Started: its days in other water are judged.
+				}
 			}
 			if ( $tank['stays'] ) {
 				$held[] = $tank;
@@ -2907,8 +2940,10 @@ class Missed {
 				$start = $tank && Replay::is_date( $meta['start'] ?? null ) ? (string) $meta['start'] : (string) $clock['start'];
 				$alert = self::latest( array( self::fence( $option ), $clock['personal'], $clock['answered_on'], $start, $clock['start'] ) );
 				if ( $tank && ! $clock['slot'] ) {
-					// A tank typed in later than its day 1: its days before it existed are not listed (as a group's).
-					$alert = self::latest( array( $alert, self::site_day( (string) ( $waters[ $v ]['setup']['created_at'] ?? '' ), $tz ) ) );
+					// A tank typed in later than its day 1: its days before it existed are not listed (as a group's). Its
+					// days before its first treatment day as it is now were no treatment days (a day 1 moved later by
+					// an answer: it had not started).
+					$alert = self::latest( array( $alert, self::site_day( (string) ( $waters[ $v ]['setup']['created_at'] ?? '' ), $tz ), (string) $waters[ $v ]['start'] ) );
 				}
 				if ( strcmp( $date, $alert ) < 0 ) {
 					continue;
@@ -3046,22 +3081,30 @@ class Missed {
 				'verb'  => (string) $answer['verb'],
 			);
 		}
-		// A group that stood in a temporary quarantine tank on the tank's own first day, on or after its QT start,
-		// started with the tank when the tank started (copper that day, or its answer): the tank's clock is theirs.
+		$tank_on = '';
+		// A group that stood in a temporary quarantine tank on the tank's own first day, on or after its QT start —
+		// or whose QT start day was spent in a tank that had started by then — started with the tank when the tank
+		// started (copper that day, or its answer): the tank's clock is theirs, also after they leave it.
 		foreach ( (array) $clock['timeline'] as $entry ) {
 			$w = (string) $entry[1];
 			if ( empty( $waters[ $w ]['quarantine'] ) || 'temp' !== (string) ( $waters[ $w ]['type'] ?? '' ) || ! empty( $clock['slot'] ) ) {
 				continue;
 			}
 			$first = (string) $waters[ $w ]['start'];
-			if ( ! Replay::is_date( $first ) || strcmp( $first, $start ) < 0 || strcmp( $first, (string) $today ) > 0 || ! in_array( $w, self::waters_on( $clock['timeline'], $first ), true ) ) {
+			if ( ! Replay::is_date( $first ) || strcmp( $first, (string) $today ) > 0 ) {
+				continue;
+			}
+			$on_first = strcmp( $first, $start ) >= 0 && in_array( $w, self::waters_on( $clock['timeline'], $first ), true );
+			$on_start = strcmp( $first, $start ) <= 0 && in_array( $w, self::waters_on( $clock['timeline'], $start ), true );
+			if ( ! $on_first && ! $on_start ) {
 				continue;
 			}
 			$then  = self::plan_at( $option, $w, $first );
 			$step  = self::copper_start_step( (array) ( null !== $then ? $then['steps'] : $waters[ $w ]['steps'] ), '' );
 			$tank  = $facts[ $w . '|' . self::COPPER_START . '|' . $first ] ?? null;
 			if ( ( null !== $step && self::copper_in( $pools[ $w ][ $first ] ?? array(), (float) Dose::step_level( (string) $step['label'] ) ) ) || ( null !== $tank && in_array( $tank['verb'], array( 'hadcu', 'started' ), true ) ) ) {
-				return null;
+				$tank_on = $first;
+				break;
 			}
 		}
 		$day   = '';
@@ -3114,6 +3157,15 @@ class Missed {
 		$cs = self::copper_start( array( 'start' => $day ), $rows, $level, $today );
 		if ( 'held' !== $cs['state'] ) {
 			return null;
+		}
+		if ( '' !== $tank_on ) {
+			// Held on its own day, it started with the tank: from the tank's first day (the days before were no
+			// treatment days for it — as after an answer).
+			return array(
+				'state' => 'answered',
+				'on'    => $tank_on,
+				'verb'  => 'tank',
+			);
 		}
 		return $cs + array(
 			'water' => $judge,

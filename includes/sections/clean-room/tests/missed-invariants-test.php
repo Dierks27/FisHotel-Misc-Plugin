@@ -1255,6 +1255,8 @@ function inv_world( $seed ) {
 	$changed  = '';      // the day of a real change since yesterday's morning ('' none)
 	$finished = array(); // stay => the Clean Room day it showed the morning it was first seen finished
 	$named    = array(); // stay => [ line id => true ] of every line that named it
+	$where_was = array(); // stay => tank number yesterday morning
+	$tank_was  = '';      // the temporary tank's first treatment day yesterday morning
 	$scheds   = array(); // water => [ [ from, steps ] ] (inv_log_scheds())
 	$redosed_ever = array(); // groups a late dose was logged for by an answer (a finished group's day may move back)
 
@@ -1377,7 +1379,8 @@ function inv_world( $seed ) {
 			$stay_row = $s->stay( (int) $stay, $day, $settings );
 			$waiting  = $stay_row && strcmp( (string) $stay_row['qt_start_date'], $day ) >= 0;
 			// A group in the temporary tank runs on the tank's own clock (the owner's rule): the tank's start is its.
-			if ( ! in_array( (int) $stay, array_map( 'intval', $m['held'] ), true ) && ! isset( $ended[ $stay ] ) && isset( $open[ $stay ] ) && ! $waiting && ! $copper_by && 901 !== (int) $where[ $stay ] ) {
+			// (Held by the temporary tank's own clock yesterday — in it, or in it then: the owner's rule.)
+			if ( ! in_array( (int) $stay, array_map( 'intval', $m['held'] ), true ) && ! isset( $ended[ $stay ] ) && isset( $open[ $stay ] ) && ! $waiting && ! $copper_by && 901 !== (int) $where[ $stay ] && 901 !== (int) ( $where_was[ $stay ] ?? 0 ) ) {
 				inv_break( 'I5-ended', "seed $seed $day: group $stay no longer held, no answer" );
 			}
 		}
@@ -1386,7 +1389,10 @@ function inv_world( $seed ) {
 		// was typed in since) — a real schedule change above all never holds a group whose QT start was before it.
 		foreach ( (array) $m['held'] as $stay ) {
 			$row = $s->stay( (int) $stay, $day, $settings );
-			if ( isset( $qt_was[ $stay ] ) && ! isset( $held_was[ $stay ] ) && $row && $qt_was[ $stay ] === (string) $row['qt_start_date'] && strcmp( (string) $row['qt_start_date'], Replay::add_days( $day, -1 ) ) < 0 ) {
+			// (The temporary tank's first treatment day moved by an answer: the tank's own clock, the owner's rule.)
+			$tank_moved = ( 901 === (int) ( $where[ $stay ] ?? 0 ) || 901 === (int) ( $where_was[ $stay ] ?? 0 ) ) && $tank_was !== (string) ( $s->tank_by_number( 901 )['setup']['start_date'] ?? '' );
+			$day_one    = 901 === (int) ( $where[ $stay ] ?? 0 ) ? (string) ( $s->tank_by_number( 901 )['setup']['start_date'] ?? '' ) : (string) ( $row['qt_start_date'] ?? '' );
+			if ( isset( $qt_was[ $stay ] ) && ! isset( $held_was[ $stay ] ) && $row && ! $tank_moved && $qt_was[ $stay ] === (string) $row['qt_start_date'] && strcmp( $day_one, Replay::add_days( $day, -1 ) ) < 0 ) {
 				inv_break( 'I9-held', "seed $seed $day: group $stay held, not held yesterday" . ( '' !== $changed ? " (schedule changed $changed)" : '' ) );
 			}
 		}
@@ -1426,6 +1432,7 @@ function inv_world( $seed ) {
 		// I11: a finished group's Clean Room day stays the day it showed when it finished, and no new line names it.
 		foreach ( array_keys( $open ) as $stay ) {
 			$fin   = inv_finish( $s, $m, $stay, $day );
+			inv_trace( "$day group $stay finish $fin shift " . ( $m['shift'][ $stay ] ?? '-' ) . ' in ' . ( $where[ $stay ] ?? '' ) );
 			$lines = inv_named( $m, $stay );
 			if ( isset( $finished[ $stay ] ) && ! isset( $redosed_ever[ $stay ] ) ) {
 				if ( $fin !== $finished[ $stay ] ) {
@@ -1518,7 +1525,9 @@ function inv_world( $seed ) {
 			}
 		}
 		$held_was = array_fill_keys( array_map( 'intval', $m['held'] ), true );
-		$qt_was   = array();
+		$qt_was    = array();
+		$where_was = $where;
+		$tank_was  = (string) ( $s->tank_by_number( 901 )['setup']['start_date'] ?? '' );
 		foreach ( array_keys( $where ) as $stay ) {
 			$row             = $s->stay( (int) $stay, $day, $settings );
 			$qt_was[ $stay ] = $row ? (string) $row['qt_start_date'] : '';
@@ -1541,6 +1550,7 @@ function inv_world( $seed ) {
 			$taken = null;
 			$why   = array();
 			foreach ( $offers as $offer ) {
+				$keep_o = get_option( Missed::OPTION ); // A copy shares the site's options: what its reads write is undone.
 				$c      = clone $s;
 				$raw    = inv_raw( $item, $offer );
 				$h0     = inv_hash( $c );
@@ -1551,6 +1561,7 @@ function inv_world( $seed ) {
 					if ( inv_hash( $c ) !== $h0 ) {
 						inv_break( 'I3-refused-wrote', "seed $seed $day {$item['id']} {$offer['verb']}: " . json_encode( $r ) );
 					}
+					update_option( Missed::OPTION, $keep_o );
 					continue;
 				}
 				$taken = array( $offer, $raw );
@@ -1589,6 +1600,7 @@ function inv_world( $seed ) {
 				if ( isset( $r2['message'] ) || inv_hash( $c ) !== $h1 ) {
 					inv_break( 'I3-twice', "seed $seed $day {$item['id']} {$offer['verb']}" );
 				}
+				update_option( Missed::OPTION, $keep_o );
 				break;
 			}
 			if ( null === $taken ) {
