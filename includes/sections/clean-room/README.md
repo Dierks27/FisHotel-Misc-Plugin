@@ -2481,11 +2481,10 @@ shop's midnight; feeding and the bath / move step are never an alert.
   finished, a red line stays until answered. The run in progress is
   worked out again with the new numbers from its own first dose; a run
   that broke before the change stays broken, and a broken run stays as
-  it stood until its next dose starts it. A group is finished only when
-  the runs it carries from a stint before are finished too (a red one is
-  a fact and does not keep it open); a later dose that finishes such a
-  run moves the bath day after it when that dose came on or before the
-  day the group would have finished without it.
+  it stood until its next dose starts it. A run kept from a stint before
+  that a later dose finishes moves the bath day after that dose only when
+  it came before the day the group finished without it: a group that
+  reached that day stays finished.
 - **A temporary tank's stint is a stint.** Every group in a tank is a
   clock of its own, on the tank's first treatment day (the owner's rule),
   for the days it stood in it: it carries in what was open (a kept run,
