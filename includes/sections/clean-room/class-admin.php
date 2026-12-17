@@ -1432,6 +1432,7 @@ class Admin {
 					'confirmAlias'   => __( 'Forget this alias?', 'fishotel-misc-plugin' ),
 					'confirmReset'   => __( 'Replace this template\'s steps with its seed (the workbook\'s schedule, or the daily feeding for a template of your own)?', 'fishotel-misc-plugin' ),
 					'confirmTemplate' => __( 'Delete this template? Buildings that run it go back to the default.', 'fishotel-misc-plugin' ),
+					'confirmMissedReset' => __( 'Count missed steps from today? Steps missed before today are no longer shown; a medication dose that still holds today stays.', 'fishotel-misc-plugin' ),
 					'templateName'   => __( 'Name of the new template? (A seeded name — 14 Day CF, Xtra 14 Day CF, CQ, Trifecta — brings its schedule back.)', 'fishotel-misc-plugin' ),
 					'templateRename' => __( 'New name for this template?', 'fishotel-misc-plugin' ),
 					'confirmZero'    => __( 'Set the count to 0 and close this group?', 'fishotel-misc-plugin' ),

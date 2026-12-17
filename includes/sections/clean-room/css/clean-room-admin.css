@@ -3046,3 +3046,8 @@ body.fh-dark-admin a.fh-cr-chip--missed:hover,
 body.fh-dark-admin a.fh-cr-chip--missed:focus {
 	color: #ffffff;
 }
+
+/* Settings beside a template (0.46.39): how its medication runs are counted, read only. */
+.fh-cr-run-sentence {
+	margin: 4px 0;
+}

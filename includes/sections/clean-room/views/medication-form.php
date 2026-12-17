@@ -13,8 +13,10 @@
 
 defined( 'ABSPATH' ) || exit;
 
+use FisHotel\Misc\Sections\Clean_Room\Courses;
 use FisHotel\Misc\Sections\Clean_Room\Dose;
 use FisHotel\Misc\Sections\Clean_Room\Medications;
+use FisHotel\Misc\Sections\Clean_Room\Missed;
 
 $fh_modes   = array(
 	'per_gallon' => __( 'Per gallon — an amount for so many gallons', 'fishotel-misc-plugin' ),
@@ -108,6 +110,35 @@ $fh_number  = static function ( $value ) {
 			</select>
 		</span>
 	</div>
+
+	<?php if ( 'save' === $fh_op && '' !== (string) $fh_med['key'] ) : ?>
+		<?php
+		// Its treatment run (0.46.39): kept in the missed option, never in the medication row (Medications_Admin::request()).
+		$fh_run      = Courses::rule( (string) $fh_med['key'], Missed::option() );
+		$fh_run_seed = Courses::seed_rule( (string) $fh_med['key'] );
+		$fh_run_show = null !== $fh_run ? $fh_run : ( null !== $fh_run_seed ? $fh_run_seed : array( 'gap' => 2, 'slack' => 3, 'run' => 0, 'late_red' => true, 'extra' => false ) );
+		?>
+		<fieldset class="fh-cr-med-block fh-cr-med-run">
+			<legend class="fh-cr-med-block__title"><?php esc_html_e( 'Treatment run', 'fishotel-misc-plugin' ); ?></legend>
+			<input type="hidden" name="run_present" value="1">
+			<span class="fh-cr-med-dose">
+				<label for="fh-cr-med-gap-<?php echo esc_attr( $fh_uid ); ?>"><?php esc_html_e( 'Days between doses', 'fishotel-misc-plugin' ); ?></label>
+				<input type="number" id="fh-cr-med-gap-<?php echo esc_attr( $fh_uid ); ?>" class="fh-cr-input fh-cr-input--num" name="run[gap]" min="1" max="30" step="1" value="<?php echo esc_attr( (string) (int) $fh_run_show['gap'] ); ?>">
+			</span>
+			<span class="fh-cr-med-dose">
+				<label for="fh-cr-med-slack-<?php echo esc_attr( $fh_uid ); ?>"><?php esc_html_e( 'Still holds up to', 'fishotel-misc-plugin' ); ?></label>
+				<input type="number" id="fh-cr-med-slack-<?php echo esc_attr( $fh_uid ); ?>" class="fh-cr-input fh-cr-input--num" name="run[slack]" min="1" max="60" step="1" value="<?php echo esc_attr( (string) (int) $fh_run_show['slack'] ); ?>">
+				<span><?php esc_html_e( 'days apart', 'fishotel-misc-plugin' ); ?></span>
+			</span>
+			<span class="fh-cr-med-dose">
+				<label for="fh-cr-med-run-<?php echo esc_attr( $fh_uid ); ?>"><?php esc_html_e( 'Doses in a full run', 'fishotel-misc-plugin' ); ?></label>
+				<input type="number" id="fh-cr-med-run-<?php echo esc_attr( $fh_uid ); ?>" class="fh-cr-input fh-cr-input--num" name="run[run]" min="0" max="30" step="1" value="<?php echo esc_attr( null !== $fh_run ? (string) (int) $fh_run['run'] : '' ); ?>">
+			</span>
+			<label class="fh-cr-med-check"><input type="checkbox" name="run[late_red]" value="1"<?php echo ! empty( $fh_run_show['late_red'] ) ? ' checked="checked"' : ''; ?>> <?php esc_html_e( 'A dose later than planned is a red alert', 'fishotel-misc-plugin' ); ?></label>
+			<label class="fh-cr-med-check"><input type="checkbox" name="run[extra]" value="1"<?php echo ! empty( $fh_run_show['extra'] ) ? ' checked="checked"' : ''; ?>> <?php esc_html_e( 'After such a dose, offer one extra at the end when it fits before the bath', 'fishotel-misc-plugin' ); ?></label>
+			<span class="fh-cr-sub"><?php esc_html_e( 'Past that, the late dose starts a new run: it counts as dose 1 and the rest follow. Leave "Doses in a full run" empty for no run: a missed dose is then an alert and nothing moves.', 'fishotel-misc-plugin' ); ?></span>
+		</fieldset>
+	<?php endif; ?>
 
 	<p class="fh-cr-actions-row">
 		<button type="submit" class="button button-primary fh-cr-med-save"><?php echo esc_html( 'add' === $fh_op ? __( 'Add medication', 'fishotel-misc-plugin' ) : __( 'Save', 'fishotel-misc-plugin' ) ); ?></button>

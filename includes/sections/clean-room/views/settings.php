@@ -39,6 +39,7 @@ use FisHotel\Misc\Sections\Clean_Room\Layout;
 use FisHotel\Misc\Sections\Clean_Room\Line_Dates;
 use FisHotel\Misc\Sections\Clean_Room\Line_Dates_Shop;
 use FisHotel\Misc\Sections\Clean_Room\Loss_Stock;
+use FisHotel\Misc\Sections\Clean_Room\Missed;
 use FisHotel\Misc\Sections\Clean_Room\Protocol;
 use FisHotel\Misc\Sections\Clean_Room\Public_Store;
 use FisHotel\Misc\Sections\Clean_Room\Reserve;
@@ -210,6 +211,9 @@ $fh_from_attr = Sizes::SOURCE_ATTRIBUTE === $fh_standard['source'];
 				<button type="button" class="button button-small fh-cr-template-default" <?php disabled( $template_name === $protocols['default'] ); ?>><?php esc_html_e( 'Make default', 'fishotel-misc-plugin' ); ?></button>
 				<button type="button" class="button button-small fh-cr-template-delete" <?php disabled( count( $protocols['templates'] ) <= 1 ); ?>><?php esc_html_e( 'Delete', 'fishotel-misc-plugin' ); ?></button>
 			</div>
+			<?php foreach ( Missed::template_sentences( $protocol, Missed::option() ) as $fh_run_sentence ) : // How its medication runs are counted (0.46.39): read only. ?>
+				<p class="fh-cr-sub fh-cr-run-sentence"><?php echo esc_html( $fh_run_sentence ); ?></p>
+			<?php endforeach; ?>
 
 			<div class="fh-cr-field fh-cr-used-for">
 				<label class="fh-cr-label" for="fh-cr-used-for"><?php esc_html_e( 'Used for', 'fishotel-misc-plugin' ); ?></label>
@@ -263,6 +267,9 @@ $fh_from_attr = Sizes::SOURCE_ATTRIBUTE === $fh_standard['source'];
 				<button type="button" class="button fh-cr-protocol-reset"><?php echo esc_html( null !== Protocol::seed_template( $template_name ) ? __( 'Reset to the workbook\'s schedule', 'fishotel-misc-plugin' ) : __( 'Reset to the daily feeding', 'fishotel-misc-plugin' ) ); ?></button>
 			</p>
 		</form>
+
+		<?php /* ── Missed steps in quarantine (0.46.39) ─────────── */ ?>
+		<?php include Clean_Room::path() . 'views/settings-missed.php'; ?>
 
 		<?php /* ── Layout ────────────────────────────────────────── */ ?>
 		<div class="fishotel-misc-card fh-cr-card fh-cr-card--wide">

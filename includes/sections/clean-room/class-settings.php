@@ -128,6 +128,7 @@ class Settings {
 	public function init() {
 		add_action( 'wp_ajax_fishotel_cleanroom_save', array( $this, 'save_settings' ) );
 		add_action( 'wp_ajax_fishotel_cleanroom_protocol', array( $this, 'save_protocol' ) );
+		add_action( 'wp_ajax_' . self::MISSED_ACTION, array( $this, 'save_missed' ) );
 
 		// Settings → Medications (the list's editor) and the Board's Calculator.
 		require_once Clean_Room::path() . 'class-medications-admin.php';
@@ -759,18 +760,103 @@ class Settings {
 			$before = $store->buildings();
 			$store->rename_schedule( (string) $result['renamed'][0], (string) $result['renamed'][1] );
 		}
-		self::fence_missed( Missed::protocol_fences( $op, $result, $before ) );
+		$fences = Missed::protocol_fences( $op, $result, $before );
+		self::fence_missed( $fences );
 		self::follow_template_tags( $op, $result, $raw, $protocols );
+		$words = self::fence_words( $op, $fences );
 
 		wp_send_json_success(
 			array(
-				'message'   => (string) $result['message'],
+				'message'   => (string) $result['message'] . ( '' !== $words ? ' ' . $words : '' ),
 				'template'  => (string) $result['template'],
 				'default'   => (string) $protocols['default'],
 				'templates' => array_keys( $protocols['templates'] ),
 				'steps'     => isset( $protocols['templates'][ $result['template'] ] ) ? $protocols['templates'][ $result['template'] ] : array(),
 			)
 		);
+	}
+
+	/**
+	 * The AJAX action of Settings → "Missed steps in quarantine" (0.46.39).
+	 *
+	 * @var string
+	 */
+	const MISSED_ACTION = 'fishotel_cleanroom_missed';
+
+	/**
+	 * What a schedule change adds to its message (pure): the missed steps
+	 * of the waters it touches are counted from today (fence_missed()).
+	 *
+	 * @param string   $op     The protocol operation.
+	 * @param string[] $fences Missed::protocol_fences().
+	 * @return string '' when nothing was fenced.
+	 */
+	public static function fence_words( $op, array $fences ) {
+		if ( ! $fences ) {
+			return '';
+		}
+		if ( in_array( (string) $op, array( 'save', 'reset', 'rename' ), true ) ) {
+			return __( 'Missed steps before today are not counted for the buildings on this schedule.', 'fishotel-misc-plugin' );
+		}
+		return __( 'Missed steps before today are not counted for the buildings this change touches.', 'fishotel-misc-plugin' );
+	}
+
+	/**
+	 * Settings → "Missed steps in quarantine" (0.46.39) — the testable half
+	 * of save_missed(): the Settings right and the nonce first; then op
+	 * finish (on = 1 | 0: the bath and the move wait for late medication
+	 * runs) or reset ("Count missed steps from today"). Stored in the
+	 * missed option, nothing else.
+	 *
+	 * @param array $raw Unslashed POST: _wpnonce, op, on.
+	 * @return array{status: int, ok: bool, message: string}
+	 */
+	public static function missed_request( array $raw ) {
+		$out = array(
+			'status'  => 403,
+			'ok'      => false,
+			'message' => __( 'Unauthorized.', 'fishotel-misc-plugin' ),
+		);
+		if ( ! current_user_can( Clean_Room::SETTINGS_CAPABILITY ) ) {
+			return $out;
+		}
+		$nonce = isset( $raw['_wpnonce'] ) && is_scalar( $raw['_wpnonce'] ) ? (string) $raw['_wpnonce'] : '';
+		if ( ! wp_verify_nonce( $nonce, self::NONCE_ACTION ) ) {
+			$out['message'] = __( 'This form has expired. Reload the page and try again.', 'fishotel-misc-plugin' );
+			return $out;
+		}
+		$op     = isset( $raw['op'] ) && is_scalar( $raw['op'] ) ? sanitize_key( (string) $raw['op'] ) : '';
+		$option = Missed::stored();
+		if ( 'finish' === $op ) {
+			$on                       = isset( $raw['on'] ) && is_scalar( $raw['on'] ) && '1' === (string) $raw['on'];
+			$option['finish_follows'] = $on;
+			Missed::store( $option );
+			$out['message'] = $on
+				? __( 'Saved. The bath and the move to the Clean Room wait for late medication runs.', 'fishotel-misc-plugin' )
+				: __( 'Saved. The bath and the move to the Clean Room keep the schedule\'s days.', 'fishotel-misc-plugin' );
+		} elseif ( 'reset' === $op ) {
+			$option['reset'] = Clean_Room::today();
+			Missed::store( $option );
+			$out['message'] = __( 'From today on. Earlier days are not counted.', 'fishotel-misc-plugin' );
+		} else {
+			$out['status']  = 400;
+			$out['message'] = __( 'Unknown action.', 'fishotel-misc-plugin' );
+			return $out;
+		}
+		$out['status'] = 200;
+		$out['ok']     = true;
+		return $out;
+	}
+
+	/**
+	 * AJAX: Settings → "Missed steps in quarantine" (missed_request()).
+	 */
+	public function save_missed() {
+		$outcome = self::missed_request( wp_unslash( $_POST ) ); // phpcs:ignore WordPress.Security.NonceVerification.Missing -- verified in missed_request().
+		if ( ! $outcome['ok'] ) {
+			wp_send_json_error( array( 'message' => $outcome['message'] ), $outcome['status'] );
+		}
+		wp_send_json_success( array( 'message' => $outcome['message'] ) );
 	}
 
 	/**

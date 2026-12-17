@@ -551,7 +551,7 @@ Settings::fence_missed( array( 'b6' ) );
 $today_site = \FisHotel\Misc\Sections\Clean_Room\Clean_Room::today();
 check( 'Settings::fence_missed(): the first day judged and the water\'s fence, both today', $today_site === get_option( Missed::OPTION )['since'] && array( 'b6' => $today_site ) === get_option( Missed::OPTION )['plan'] );
 $src = file_get_contents( FISHOTEL_MISC_PATH . 'includes/sections/clean-room/class-settings.php' );
-check( 'Settings → Protocol fences what each operation touched (the buildings read before a rename or delete)', 1 === substr_count( $src, 'self::fence_missed( Missed::protocol_fences( $op, $result, $before ) );' ) && false !== strpos( $src, "\$before = \$store->buildings();\n\t\t\t\$store->rename_schedule(" ) );
+check( 'Settings → Protocol fences what each operation touched (the buildings read before a rename or delete)', 1 === substr_count( $src, '$fences = Missed::protocol_fences( $op, $result, $before );' ) && 1 === substr_count( $src, 'self::fence_missed( $fences );' ) && false !== strpos( $src, "\$before = \$store->buildings();\n\t\t\t\$store->rename_schedule(" ) );
 check( 'Settings → Layout fences a building whose schedule changed', 1 === substr_count( $src, "if ( \$current && (string) \$current['schedule'] !== (string) \$building['schedule'] ) {" ) && 1 === substr_count( $src, "self::fence_missed( array( 'b' . (int) \$saved ) );" ) );
 
 /* ------------------------------------------------------------------ */

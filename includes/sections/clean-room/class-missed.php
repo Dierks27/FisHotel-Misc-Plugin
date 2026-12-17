@@ -266,6 +266,201 @@ class Missed {
 	}
 
 	/* ============================================================== */
+	/*  Settings: the run rules, the finish, counting from today       */
+	/* ============================================================== */
+
+	/**
+	 * A medication's "Treatment run" as Settings → Medications posts it
+	 * (pure): days between doses, still holds up to, doses in a full run
+	 * (empty or 0 = no run), the two tick boxes (not sent = off). Every
+	 * number is checked; a refusal says which box, in words.
+	 *
+	 * @param array $raw gap, slack, run, late_red, extra.
+	 * @return array{rule: array|null, error: string}
+	 */
+	public static function rule_from_form( array $raw ) {
+		$text  = static function ( $key ) use ( $raw ) {
+			return isset( $raw[ $key ] ) && is_scalar( $raw[ $key ] ) ? trim( (string) $raw[ $key ] ) : '';
+		};
+		$whole = static function ( $value ) {
+			return '' !== $value && ctype_digit( $value ) ? (int) $value : null;
+		};
+		$out   = array(
+			'rule'  => null,
+			'error' => '',
+		);
+		$gap   = $whole( $text( 'gap' ) );
+		if ( null === $gap || $gap < 1 || $gap > 30 ) {
+			$out['error'] = __( 'Days between doses: a whole number from 1 to 30.', 'fishotel-misc-plugin' );
+			return $out;
+		}
+		$slack = $whole( $text( 'slack' ) );
+		if ( null !== $slack && $slack < $gap ) {
+			$out['error'] = __( '"Still holds up to" cannot be fewer days than "Days between doses".', 'fishotel-misc-plugin' );
+			return $out;
+		}
+		if ( null === $slack || $slack > $gap + 30 ) {
+			$out['error'] = __( 'Still holds up to: a whole number of days, at most 30 more than the days between doses.', 'fishotel-misc-plugin' );
+			return $out;
+		}
+		$run = $text( 'run' );
+		if ( '' === $run || '0' === $run ) {
+			return $out; // No run: a missed dose is an alert and nothing moves.
+		}
+		$run = $whole( $run );
+		if ( null === $run || $run < 1 || $run > 30 ) {
+			$out['error'] = __( 'Doses in a full run: a whole number from 1 to 30, or empty for no run.', 'fishotel-misc-plugin' );
+			return $out;
+		}
+		$out['rule'] = array(
+			'gap'      => $gap,
+			'slack'    => $slack,
+			'run'      => $run,
+			'late_red' => ! empty( $raw['late_red'] ),
+			'extra'    => ! empty( $raw['extra'] ),
+		);
+		return $out;
+	}
+
+	/**
+	 * The option with one medication's rule (pure): the seeded rule is
+	 * stored as nothing (absent = the seed); no run is 'off' for a
+	 * medication that has a seed, nothing for one that has none.
+	 *
+	 * @param array      $option normalize_option().
+	 * @param string     $key    Medication key.
+	 * @param array|null $rule   rule_from_form()['rule'].
+	 * @return array
+	 */
+	public static function with_rule( array $option, $key, $rule ) {
+		$option = self::normalize_option( $option );
+		$key    = (string) $key;
+		$seed   = Courses::seed_rule( $key );
+		unset( $option['rules'][ $key ] );
+		if ( null === $rule ) {
+			if ( null !== $seed ) {
+				$option['rules'][ $key ] = 'off';
+			}
+			return $option;
+		}
+		$rule = Courses::normalize_rule( $rule, $seed );
+		if ( null !== $rule && $rule !== $seed ) {
+			$option['rules'][ $key ] = $rule;
+		}
+		return $option;
+	}
+
+	/**
+	 * Store the option (its first day judged kept, or written now).
+	 *
+	 * @param array $option normalize_option().
+	 * @return void
+	 */
+	public static function store( array $option ) {
+		if ( function_exists( 'update_option' ) ) {
+			update_option( self::OPTION, self::normalize_option( $option ), true );
+		}
+	}
+
+	/**
+	 * The option as stored, with its first day judged (written today
+	 * when there is none yet).
+	 *
+	 * @return array normalize_option().
+	 */
+	public static function stored() {
+		return self::ensure_since( Clean_Room::today() );
+	}
+
+	/**
+	 * "Metronidazole: 6 on this schedule; a full run is 5 — the 6th is a
+	 * planned extra." — the read-only sentences beside a template in
+	 * Settings (pure): one per medication with a run that the schedule
+	 * doses, in the schedule's order; a schedule whose own spacing is not
+	 * that run says its days are followed as they are.
+	 *
+	 * @param array[] $steps  The template's steps.
+	 * @param array   $option normalize_option().
+	 * @return string[]
+	 */
+	public static function template_sentences( array $steps, array $option ) {
+		$keys = array();
+		foreach ( $steps as $step ) {
+			if ( 'dose' !== (string) ( $step['kind'] ?? '' ) || Todo::combo( (string) ( $step['label'] ?? '' ) ) ) {
+				continue;
+			}
+			$key = Protocol::medication_key( (string) ( $step['label'] ?? '' ) );
+			if ( null !== $key && ! in_array( (string) $key, $keys, true ) ) {
+				$keys[] = (string) $key;
+			}
+		}
+		$out = array();
+		foreach ( $keys as $key ) {
+			$rule = Courses::rule( $key, $option );
+			if ( null === $rule ) {
+				continue;
+			}
+			$plan = Courses::plan( $steps, $key, 'spa', $rule );
+			if ( null === $plan ) {
+				continue;
+			}
+			$name  = Protocol::medication_label( $key );
+			$name  = '' !== $name ? $name : $key;
+			$count = count( $plan['days'] );
+			if ( ! $plan['fits'] ) {
+				$aparts = array();
+				for ( $i = 1; $i < $count; $i++ ) {
+					$aparts[] = (string) ( $plan['days'][ $i ] - $plan['days'][ $i - 1 ] );
+				}
+				$aparts = array_values( array_unique( $aparts ) );
+				$last   = array_pop( $aparts );
+				$apart  = $aparts ? implode( ', ', $aparts ) . ' ' . __( 'and', 'fishotel-misc-plugin' ) . ' ' . $last : (string) $last;
+				$needs  = (int) $rule['slack'] > (int) $rule['gap'] ? sprintf( /* translators: 1: days, 2: days */ __( '%1$d to %2$d', 'fishotel-misc-plugin' ), (int) $rule['gap'], (int) $rule['slack'] ) : (string) (int) $rule['gap'];
+				/* translators: 1: medication, 2: "5 and 2", 3: "6 to 7" */
+				$out[] = sprintf( __( '%1$s here is %2$s days apart; its run needs %3$s — this schedule\'s days are followed as they are.', 'fishotel-misc-plugin' ), $name, $apart, $needs );
+				continue;
+			}
+			$run = (int) $rule['run'];
+			if ( $count > $run ) {
+				$nths = array();
+				for ( $n = $run + 1; $n <= $count; $n++ ) {
+					$nths[] = self::nth( $n );
+				}
+				$last = array_pop( $nths );
+				$list = $nths ? implode( ', ', $nths ) . ' ' . __( 'and', 'fishotel-misc-plugin' ) . ' ' . $last : $last;
+				$out[] = 1 === $count - $run
+					/* translators: 1: medication, 2: doses on the schedule, 3: doses in a run, 4: "6th" */
+					? sprintf( __( '%1$s: %2$d on this schedule; a full run is %3$d — the %4$s is a planned extra.', 'fishotel-misc-plugin' ), $name, $count, $run, $list )
+					/* translators: 1: medication, 2: doses on the schedule, 3: doses in a run, 4: "5th and 6th" */
+					: sprintf( __( '%1$s: %2$d on this schedule; a full run is %3$d — the %4$s are planned extras.', 'fishotel-misc-plugin' ), $name, $count, $run, $list );
+			} elseif ( $count === $run ) {
+				/* translators: 1: medication, 2: doses */
+				$out[] = sprintf( __( '%1$s: %2$d on this schedule — a full run.', 'fishotel-misc-plugin' ), $name, $count );
+			} else {
+				/* translators: 1: medication, 2: doses on the schedule, 3: doses in a full run */
+				$out[] = sprintf( __( '%1$s: %2$d on this schedule; a full run is %3$d — here the run is %2$d.', 'fishotel-misc-plugin' ), $name, $count, $run );
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * "1st", "2nd", "3rd", "6th", "11th", "22nd".
+	 *
+	 * @param int $n Number.
+	 * @return string
+	 */
+	private static function nth( $n ) {
+		$n    = (int) $n;
+		$tens = $n % 100;
+		if ( $tens >= 11 && $tens <= 13 ) {
+			return $n . 'th';
+		}
+		$ends = array( 1 => 'st', 2 => 'nd', 3 => 'rd' );
+		return $n . ( $ends[ $n % 10 ] ?? 'th' );
+	}
+
+	/* ============================================================== */
 	/*  The marker an answer note carries                              */
 	/* ============================================================== */
 

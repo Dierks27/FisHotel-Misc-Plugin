@@ -71,6 +71,7 @@ node includes/sections/clean-room/tests/missed-desk.test.js    # 0.46.39: what a
 php  includes/sections/clean-room/tests/missed-phone-test.php  # 0.46.39: the phone is handed the desk's red box; the act missed writes through the desk's writer; the tank strip
 node includes/sections/clean-room/tests/missed-phone.test.js   # 0.46.39: the phone's red box, its answers opening in place, the tank strip, nothing new on a day with nothing missed
 php  includes/sections/clean-room/tests/missed-board-test.php  # 0.46.39: the Board's red line and chip, a temporary tank's card, the Tools Today line; nothing missed = the Board byte for byte
+php  includes/sections/clean-room/tests/missed-settings-test.php # 0.46.39: Settings — a medication's Treatment run (kept out of the medication row), the alerts following it, the finish tick, Count missed steps from today, the sentences beside a template
 php  includes/sections/clean-room/tests/qt-pending-test.php   # 0.46.38: the fish order's Save keeps Start QT late — kept / not kept / forgotten / changed in another window, "QT starts", the page draws it, the date box out of the form's check, check-in and delete forget it
 php  includes/sections/clean-room/tests/voice-readback-test.php # 0.46.36: the parser's read-back of spoken arrivals (size in inches, day, QT start) kept in fixtures/voice-readback.json
 php  includes/sections/clean-room/tests/unpack-rules-test.php  # 0.46.36: Unpack — the bag note, the Undo rule for two arrivals, a line's state, the numbers of a bag, check_in()'s bag options
@@ -977,6 +978,23 @@ system temp directory (`FH_TEST_TMP` overrides).
   nothing missed: the Board's HTML, the summary and the Today line byte
   for byte as without the missed reads; the red kept under the dark
   admin look.
+- **missed-settings-test.php** (0.46.39) — `Missed::rule_from_form()`
+  (every box checked, refusals in words, empty = no run) and
+  `with_rule()` (the seed stored as nothing, "off" for a seeded
+  medication); Medications → Edit → "Treatment run" through
+  `Medications_Admin::request()`: stored in the missed option only, the
+  medication list stored exactly as before (class-medications.php is
+  0.46.38's, sha1 checked), a form without the block keeps the rule, a
+  refusal stores nothing, the Settings right; the alerts follow the
+  numbers (holds 3 days → last day; 2 → broken; a run of 4; no run → a
+  one-day step); `Settings::missed_request()`: the finish tick (the
+  shift 1 → 0 → 1) and "Count missed steps from today" (a run dose that
+  still holds today stays), nonce, right, unknown op;
+  `Missed::template_sentences()` (14 Day CM: the 6th a planned extra; 14
+  Day CF: its days followed as they are; a run of 4; no run);
+  `Settings::fence_words()`; views/settings-missed.php and the run block
+  of views/medication-form.php drawn (labels, values, tick boxes, none on
+  "Add a medication").
 - **todo-dose-test.php** (0.46.38) — the desk's To do and a medication
   dosed to a level, numbers worked out by hand on 205 and 100 gallons:
   "test first: each 0.1 below 2.00 takes 14.2 ml for 205 gal" (6.9 ml on

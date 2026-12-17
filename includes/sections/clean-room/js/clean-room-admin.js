@@ -1952,6 +1952,46 @@
 			templateOp('reset');
 		});
 
+		/*
+		 * Missed steps in quarantine (0.46.39): the tick (the bath and the
+		 * move wait for late medication runs) is saved as it changes;
+		 * "Count missed steps from today" asks first, then reloads so the
+		 * day it counts from reads right.
+		 */
+		var $missed = $('#fishotel-cleanroom-missed');
+
+		function missedPost(fields, $status, then) {
+			$status.removeClass('is-error is-ok').text('…');
+			$.post(ajaxUrl(), $.extend({ action: 'fishotel_cleanroom_missed', _wpnonce: cfg.settingsNonce }, fields))
+				.done(function (res) {
+					if (!res || !res.success) {
+						$status.addClass('is-error').text(res && res.data && res.data.message ? res.data.message : (i18n.error || 'Something went wrong. Please try again.'));
+						return;
+					}
+					$status.addClass('is-ok').text(res.data && res.data.message ? res.data.message : (i18n.saved || 'Saved.'));
+					if (then) {
+						then();
+					}
+				})
+				.fail(function (xhr) {
+					var data = xhr && xhr.responseJSON && xhr.responseJSON.data;
+					$status.addClass('is-error').text(data && data.message ? data.message : (i18n.error || 'Something went wrong. Please try again.'));
+				});
+		}
+
+		$missed.on('change', '.fh-cr-finish-follows', function () {
+			missedPost({ op: 'finish', on: this.checked ? '1' : '0' }, $missed.find('.fh-cr-missed-status'));
+		});
+
+		$missed.on('click', '.fh-cr-missed-reset', function () {
+			if (!root.confirm(i18n.confirmMissedReset || 'Count missed steps from today? Steps missed before today are no longer shown; a medication dose that still holds today stays.')) {
+				return;
+			}
+			missedPost({ op: 'reset' }, $missed.find('.fh-cr-missed-status'), function () {
+				root.setTimeout(function () { root.location.reload(); }, 900);
+			});
+		});
+
 		// Box rates editor.
 		var $rates = $('#fishotel-cleanroom-box-rates');
 
