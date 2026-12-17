@@ -79,7 +79,7 @@ for ( $r = 0; $r < $runs; $r++ ) {
 				'protocols' => $protocols,
 				'settings'  => $settings,
 				'option'    => array( 'since' => '2026-11-01' ),
-				'logs'      => $store->logs_since( Replay::add_days( $today, -Missed::READ_BACK ) ),
+				'logs'      => $store->logs_since( Replay::add_days( $today, -Missed::READ_FLOOR ) ),
 				'events'    => $store->clock_events( $ids ),
 				'today'     => $today,
 			)

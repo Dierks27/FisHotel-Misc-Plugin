@@ -1984,7 +1984,7 @@
 		});
 
 		$missed.on('click', '.fh-cr-missed-reset', function () {
-			if (!root.confirm(i18n.confirmMissedReset || 'Count missed steps from today? Steps missed before today are no longer shown; a medication dose that still holds today stays.')) {
+			if (!root.confirm(i18n.confirmMissedReset || 'Count missed steps from today? Steps missed before today are no longer shown in the red box. Nothing else changes: a late or broken medication run stays late or broken, the bath and the move stay where it put them, and fish whose QT has not started still wait for copper.')) {
 				return;
 			}
 			missedPost({ op: 'reset' }, $missed.find('.fh-cr-missed-status'), function () {

@@ -198,8 +198,8 @@ $r = Medications_Admin::request( metro_form( array( 'gap' => '2', 'slack' => '3'
 check( 'back to the seeded numbers: nothing stored for metro', 200 === $r['status'] && ! isset( Missed::option()['rules']['metro'] ) );
 
 echo "3. The alerts follow the numbers\n";
-$s = fresh();
-group( $s, 511, 'Test Goby', 4, d( 1 ) );
+$s  = fresh();
+$sg = group( $s, 511, 'Test Goby', 4, d( 1 ) );
 perfect( $s, d( 1 ), d( 7 ), array( 'metro@' . d( 6 ) ) );
 $t = texts( $s, d( 7 ) );
 check( 'seeded (holds up to 3 days): dose 3 of 5 was due 12-06, today is the last day', isset( $t[0] ) && false !== strpos( $t[0], 'Metronidazole dose 3 of 5 was due 12-06-26 and is not logged. Today is the last day this run holds' ), json_encode( $t ) );
@@ -229,11 +229,17 @@ $r = Settings::missed_request( array( '_wpnonce' => $nonce, 'op' => 'finish', 'o
 check( 'on again', 200 === $r['status'] && true === Missed::option()['finish_follows'] && 'Saved. The bath and the move to the Clean Room wait for late medication runs.' === $r['message'] );
 check( 'there is more missed on 12-09 before the count is reset (copper readings of 12-08 too)', count( texts( $s, d( 9 ) ) ) > 2, json_encode( texts( $s, d( 9 ) ) ) );
 $GLOBALS['fh_test_today'] = d( 9 );
+$before_reset = Missed::for_request( $s, d( 9 ), $settings, $protocols );
 $r = Settings::missed_request( array( '_wpnonce' => $nonce, 'op' => 'reset' ) );
-check_same( '"Count missed steps from today": its answer', array( 200, 'From today on. Earlier days are not counted.' ), array( $r['status'], $r['message'] ) );
+check_same( '"Count missed steps from today": its answer', array( 200, 'From today on: steps missed before today are no longer shown. Medication runs, the bath and move days and QT starts are as they were.' ), array( $r['status'], $r['message'] ) );
 check_same( '…the option holds today', d( 9 ), Missed::option()['reset'] );
 $left = texts( $s, d( 9 ) );
-check( '…nothing before today is open any more, but a run dose that still holds today (its last day)', 2 === count( $left ) && 2 === count( array_filter( $left, static function ( $text ) { return false !== strpos( $text, 'was due 12-08-26 and is not logged. Today is the last day this run holds' ); } ) ), json_encode( $left ) );
+// Round 2: the button only decides what is listed. The Metronidazole run broke on 12-08 (no dose since 12-04): its
+// line goes, the run stays broken (the shift, the block's "New run" line); the fluke treatment's first dose (due
+// 12-08) still holds today, so it stays.
+check( '…nothing before today is open any more, but a run dose that still holds today (its last day)', 1 === count( $left ) && 1 === count( array_filter( $left, static function ( $text ) { return false !== strpos( $text, 'was due 12-08-26 and is not logged. Today is the last day this run holds' ); } ) ), json_encode( $left ) );
+$after_reset = Missed::for_request( $s, d( 9 ), $settings, $protocols );
+check( '…the broken run stays broken: the same shift and the same walk', $before_reset['shift'] === $after_reset['shift'] && 7 === (int) $after_reset['shift'][ $sg ] && 'broken' === $after_reset['waters']['b5']['courses']['metro']['per_group'][ $sg ]['state'], json_encode( array( $before_reset['shift'], $after_reset['shift'] ) ) );
 check_same( '…the first day 0.46.39 ran is kept', '2026-11-01', Missed::option()['since'] );
 $r = Settings::missed_request( array( '_wpnonce' => 'nope', 'op' => 'reset' ) );
 check( 'a wrong nonce: 403', 403 === $r['status'] );

@@ -203,7 +203,11 @@ check( '…and the first day judged is written then, once', '2026-12-17' === $h[
 $reader->calls = array();
 $stays[0]['checkin_date'] = '2026-08-01';
 Store::missed_history( $reader, '2026-12-17', $stays, $store->tanks() );
-check_same( 'never more than 60 days back', array( 'logs_since 2026-10-18', 'clock_events 7' ), $reader->calls );
+check_same( 'every dose a run needs, however long ago: from three days before the earliest Received day', array( 'logs_since 2026-07-29', 'clock_events 7' ), $reader->calls );
+$reader->calls = array();
+$stays[0]['checkin_date'] = '2025-06-01';
+Store::missed_history( $reader, '2026-12-17', $stays, $store->tanks() );
+check_same( '…but never more than 400 days back', array( 'logs_since 2025-11-12', 'clock_events 7' ), $reader->calls );
 $reader->calls = array();
 check( 'no group in quarantine water: nothing is read at all', array() === Store::missed_history( $reader, '2026-12-17', array( $stays[1] ), $store->tanks() ) && array() === $reader->calls );
 $src = file_get_contents( FISHOTEL_MISC_PATH . 'includes/sections/clean-room/class-store.php' );

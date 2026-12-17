@@ -837,7 +837,7 @@ class Settings {
 		} elseif ( 'reset' === $op ) {
 			$option['reset'] = Clean_Room::today();
 			Missed::store( $option );
-			$out['message'] = __( 'From today on. Earlier days are not counted.', 'fishotel-misc-plugin' );
+			$out['message'] = __( 'From today on: steps missed before today are no longer shown. Medication runs, the bath and move days and QT starts are as they were.', 'fishotel-misc-plugin' );
 		} else {
 			$out['status']  = 400;
 			$out['message'] = __( 'Unknown action.', 'fishotel-misc-plugin' );

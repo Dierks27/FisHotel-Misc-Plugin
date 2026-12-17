@@ -1472,9 +1472,9 @@ class Store {
 	 * The reads the missed steps are worked out from (0.46.39, Missed):
 	 * the option (its first day judged written once, the first time), the
 	 * tank log from the earliest QT start of a group in quarantine water
-	 * (three days earlier, for the reading before it; never more than
-	 * Missed::READ_BACK days back) and those groups' events. No group in
-	 * quarantine water: nothing is read at all. The fake store calls it too.
+	 * (missed_read_from(): every dose a run needs, however long ago) and
+	 * those groups' events. No group in quarantine water: nothing is read
+	 * at all. The fake store calls it too.
 	 *
 	 * @param object  $reader Store (or the tests' fake): logs_since(), clock_events().
 	 * @param string  $today  Site date.
@@ -1487,39 +1487,61 @@ class Store {
 			return array();
 		}
 		$quarantine = array();
-		$from       = '';
 		foreach ( $tanks as $tank ) {
 			$slot = Layout::is_slot( $tank );
 			if ( $slot ? ( ! empty( $tank['setup'] ) && Temp_Tanks::KIND_QUARANTINE === Temp_Tanks::kind( $tank['setup']['kind'] ?? '' ) ) : 'spa' === (string) ( $tank['building']['area'] ?? '' ) ) {
 				$quarantine[ (int) $tank['id'] ] = $slot ? (string) ( $tank['setup']['start_date'] ?? '' ) : '';
 			}
 		}
-		$ids = array();
+		$ids   = array();
+		$open  = array();
+		$extra = array();
 		foreach ( $stays as $stay ) {
 			$tank = (int) ( $stay['tank_id'] ?? 0 );
 			if ( ! isset( $quarantine[ $tank ] ) || 'in_qt' !== (string) ( $stay['status'] ?? '' ) || (int) ( $stay['qty_live'] ?? 0 ) <= 0 ) {
 				continue;
 			}
-			$ids[] = (int) $stay['id'];
-			foreach ( array( (string) ( $stay['qt_start_date'] ?? '' ), (string) ( $stay['checkin_date'] ?? '' ), $quarantine[ $tank ] ) as $day ) {
-				if ( Replay::is_date( $day ) && ( '' === $from || strcmp( $day, $from ) < 0 ) ) {
-					$from = $day;
-				}
-			}
+			$ids[]   = (int) $stay['id'];
+			$open[]  = $stay;
+			$extra[] = $quarantine[ $tank ];
 		}
 		if ( ! $ids ) {
 			return array();
 		}
-		$floor = Replay::add_days( (string) $today, -Missed::READ_BACK );
-		$from  = '' === $from ? $floor : Replay::add_days( $from, -3 );
-		if ( strcmp( $from, $floor ) < 0 ) {
-			$from = $floor;
-		}
 		return array(
 			'option' => Missed::ensure_since( (string) $today ),
-			'logs'   => $reader->logs_since( $from ),
+			'logs'   => $reader->logs_since( self::missed_read_from( (string) $today, $open, $extra ) ),
 			'events' => $reader->clock_events( $ids ),
 		);
+	}
+
+	/**
+	 * The first day of the tank log the missed steps read (pure): three
+	 * days before the earliest QT start / Received day of the open groups
+	 * in quarantine water (and a temporary tank's first treatment day) —
+	 * so a run's doses are read however long ago they went in, and the
+	 * reading before a QT start is there —, never more than
+	 * Missed::READ_FLOOR days back. No day known: the floor.
+	 *
+	 * @param string   $today Site date.
+	 * @param array[]  $stays The open groups in quarantine water (qt_start_date, checkin_date).
+	 * @param string[] $days  More days (a temporary tank's start).
+	 * @return string Y-m-d.
+	 */
+	public static function missed_read_from( $today, array $stays, array $days = array() ) {
+		foreach ( $stays as $stay ) {
+			$days[] = (string) ( $stay['qt_start_date'] ?? '' );
+			$days[] = (string) ( $stay['checkin_date'] ?? '' );
+		}
+		$from = '';
+		foreach ( $days as $day ) {
+			if ( Replay::is_date( $day ) && ( '' === $from || strcmp( (string) $day, $from ) < 0 ) ) {
+				$from = (string) $day;
+			}
+		}
+		$floor = Replay::add_days( (string) $today, -Missed::READ_FLOOR );
+		$from  = '' === $from ? $floor : Replay::add_days( $from, -3 );
+		return strcmp( $from, $floor ) < 0 ? $floor : $from;
 	}
 
 	/**
@@ -3711,7 +3733,7 @@ class Store {
 	 * Every tank-log row from a site day on (0.46.39, Missed): what the
 	 * runs and the missed steps are worked out from — one query on the
 	 * logged_at key, the feeding left out (feeding is never missed). The
-	 * caller caps $from (60 days back).
+	 * caller caps $from (missed_read_from()).
 	 *
 	 * @param string $from Site date (Y-m-d): rows logged on or after its start.
 	 * @return array[] id, tank_id, building_id, setup_id, kind, value, note, logged_at, created_at; oldest first.

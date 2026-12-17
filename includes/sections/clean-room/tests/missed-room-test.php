@@ -120,7 +120,7 @@ function missed( Fake_Store $store, $today, array $option = array( 'since' => '2
 			'protocols' => $protocols,
 			'settings'  => $settings,
 			'option'    => $option,
-			'logs'      => $store->logs_since( Replay::add_days( $today, -Missed::READ_BACK ) ),
+			'logs'      => $store->logs_since( Replay::add_days( $today, -Missed::READ_FLOOR ) ),
 			'events'    => $store->clock_events( $ids ),
 			'today'     => $today,
 		)
@@ -392,8 +392,10 @@ check( '…dosed 12-06: it counts for both; both next on 12-08', array( d( 6 ) )
 echo "9. A group moved mid-run counts each water's doses on its days there\n";
 
 // G in Spa 500 from 12-01: metro 02, 04 there. Moved to 611 (Spa 600) on 12-05. Spa 600 doses metro on 12-05
-// and 12-07. For G: 05 is 1 after 04 (ignored), 07 is 3 after 04: late, counted. On 12-07 before 600's dose:
-// the last day — the item is in Spa 600, where G is now.
+// and 12-07. Round 2 (ROUND-2 S2, FUZZ E): a dose in water G came into that day counts for G — Spa 600's 05
+// takes the place of G's 04 (one dose, on the new water's day), so G runs with Spa 600: its next dose is 12-07,
+// due today on 12-07, not late; Spa 600 is never dosed two days running because G came in. (Round 1 ignored 05
+// and called 12-07 a late dose 3.)
 $s = fresh();
 $g = group( $s, 511, 'Test Goby', 4, d( 1 ) );
 perfect( $s, 5, d( 1 ), d( 4 ) );
@@ -403,13 +405,14 @@ for ( $i = 5; $i <= 7; $i++ ) {
 	cu_read( $s, 6, d( $i ) );
 }
 $m = missed( $s, d( 7 ) );
-check_same( 'on 12-07: dose 3 of 5 was due 12-06 — in Spa 600', array( 'Building 600 · Metronidazole dose 3 of 5 was due 12-06-26 and is not logged. Today is the last day this run holds; the doses after it move one day later.' ), texts( $m ) );
+$w = $m['waters']['b6']['courses']['metro']['per_group'][ $g ];
+check( 'on 12-07: nothing missed; dose 3 of 5 is due today with Spa 600 (05 took the place of 04)', 0 === $m['count'] && 'due' === $w['state'] && d( 7 ) === $w['next_due'] && 3 === $w['n'], json_encode( array( texts( $m ), $w ) ) );
 check( '…nothing of G is left in Spa 500 (it is not there today); its copper start was read in Spa 500', ! isset( $m['waters']['b5'] ) && array() === $m['waters']['b6']['held'] );
 metro( $s, 6, d( 7 ) );
 $m = missed( $s, d( 8 ) );
 $w = $m['waters']['b6']['courses']['metro']['per_group'][ $g ];
-// 02, 04, 07 (late) → next 09, projected 09 + 2 = 11 → shift 1.
-check( 'dosed in Spa 600 on 12-07: 02, 04, 07 counted (05 ignored), next 12-09, shift 1', array( d( 2 ), d( 4 ), d( 7 ) ) === array_column( $w['counted'], 'date' ) && d( 9 ) === $w['next_due'] && 1 === $m['shift'][ $g ] && 0 === $m['count'], json_encode( $w ) );
+// 02, 05 (in the place of 04), 07 → next 09, projected 09 + 2 = 11 → shift 1.
+check( 'dosed in Spa 600 on 12-07: 02, 05 (for 04), 07 counted, next 12-09, shift 1', array( d( 2 ), d( 5 ), d( 7 ) ) === array_column( $w['counted'], 'date' ) && d( 4 ) === $w['counted'][1]['was'] && d( 9 ) === $w['next_due'] && 1 === $m['shift'][ $g ] && 0 === $m['count'], json_encode( $w ) );
 
 /* ------------------------------------------------------------------ */
 echo "10. A temporary quarantine tank runs on its own clock\n";
@@ -470,9 +473,18 @@ $s->clock = '2026-10-01 18:00:00';
 $o = group( $s, 511, 'Test Goby', 4, '2026-10-20' );
 cu_dose( $s, 5, '2026-10-20' );
 $m = missed( $s, '2026-11-25', array( 'since' => '2026-10-01' ) );
-$dues = array_column( $m['items'], 'due' );
+$dues = array();
+foreach ( $m['items'] as $item ) {
+	if ( 'run' !== $item['kind'] ) {
+		$dues[] = $item['due'];
+	}
+}
 sort( $dues );
-check( 'nothing older than 30 days is shown (the oldest item is 10-26)', '2026-10-26' === $dues[0], json_encode( $dues ) );
+check( 'no one-day step older than 30 days is shown (the oldest is 10-26)', '2026-10-26' === $dues[0], json_encode( $dues ) );
+// Round 2: a broken run is said once and stays until answered, however long ago it broke (one line each).
+check( '…the two broken runs are listed, once each', array( 'broken:metro', 'broken:' . $fk ) === array_column( array_values( array_filter( $m['items'], static function ( $i ) {
+	return 'run' === $i['kind'];
+} ) ), 'subject' ), json_encode( texts( $m ) ) );
 // A group gone from the water: its items are gone.
 $s = fresh();
 $a = group( $s, 511, 'Test Goby', 4, d( 1 ) );
