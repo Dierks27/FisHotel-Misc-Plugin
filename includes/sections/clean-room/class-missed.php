@@ -2879,6 +2879,12 @@ class Missed {
 			}
 			$finish   = $end_day > 0 ? Replay::add_days( $clock['rstart'], $end_day - 1 + (int) ( $shift[ $at ] ?? 0 ) ) : '';
 			$finished = $all && '' !== $finish && strcmp( $today, $finish ) >= 0 && empty( $clock['tank_wait'] ) ? $finish : '';
+			$shown    = $finished;
+			if ( '' !== $finished ) {
+				// Judged for nothing more from the day it reached that day standing here (one that came in after this
+				// water's plan had ended finished the day it came: what was due before that day stays).
+				$finished = self::latest( array( $finished, (string) $clock['begin'] ) );
+			}
 			if ( '' !== $clock['hist']['finished'] ) {
 				$finished = (string) $clock['hist']['finished']; // Finished in a stint before this one.
 			}
@@ -2890,7 +2896,7 @@ class Missed {
 			if ( '' !== $finished ) {
 				foreach ( $clock['stays'] as $stay_id ) {
 					// Its Clean Room day (the day it finished, in the stint it did): the screens show it.
-					$finished_out[ $stay_id ] = '' !== (string) $clock['hist']['fin_day'] ? (string) $clock['hist']['fin_day'] : $finished;
+					$finished_out[ $stay_id ] = '' !== (string) $clock['hist']['fin_day'] ? (string) $clock['hist']['fin_day'] : $shown;
 				}
 			}
 		}
