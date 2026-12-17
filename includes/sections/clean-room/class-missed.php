@@ -1802,6 +1802,16 @@ class Missed {
 			}
 			$asof = $left;
 			$seg  = self::runs_of( $waters[ $w ], $option );
+			foreach ( $cur as $med => $c ) {
+				// A run of an earlier water that this one has none of, finished meanwhile (a dose given here): done.
+				if ( ! isset( $seg[ $med ] ) && ! isset( $out['done'][ $med ] ) ) {
+					list( $d, $a, $as ) = $doses( $med );
+					$then               = Courses::run( $c['rule'], $c['plan'], $start, $d, $asof, $as, '', '', $a );
+					if ( 'done' === $then['state'] ) {
+						$out['done'][ $med ] = $then;
+					}
+				}
+			}
 			foreach ( $seg as $med => $run ) {
 				list( $d, $a, $as ) = $doses( $med );
 				$walk               = Courses::run( $run['rule'], $run['plan'], $start, $d, $asof, $as, '', '', $a );
@@ -1826,8 +1836,9 @@ class Missed {
 			$move = self::end_day( (array) $waters[ $w ]['steps'] );
 			$fin  = $move > 0 && $all ? Replay::add_days( $start, $move - 1 + $days ) : '';
 			$out['shifts'][] = array( $from, $left, $days, $w );
-			if ( '' !== $fin && strcmp( $fin, $asof ) <= 0 ) {
-				// It reached that water's bath and move day with every run of it finished: done is done.
+			if ( '' !== $fin && strcmp( $fin, $asof ) < 0 ) {
+				// It reached that water's bath and move day with every run of it finished, and ended that day there (a
+				// day it moved on is the next water's): done is done.
 				$out['finished']  = self::latest( array( $fin, $from ) );
 				$out['fin_shift'] = $days;
 				$out['fin_day']   = $fin;
@@ -1846,8 +1857,10 @@ class Missed {
 			}
 			list( $d, $a, $as ) = $doses( $med );
 			$walk               = Courses::run( $c['rule'], $c['plan'], $start, $d, $today, $as, '', '', $a );
+			$days               = 'done' === $walk['state'] ? (int) $walk['shift'] : (int) $c['walk']['shift']; // Finished since: as it finished.
 			if ( isset( $out['done'][ $med ] ) ) {
 				$walk = $out['done'][ $med ];
+				$days = (int) $walk['shift'];
 			} elseif ( 'done' !== $walk['state'] ) {
 				// What that water asked by the day it left, read on today: a dose it missed there is red as it
 				// would be there (on its last day, then broken); a dose due after it left was never asked.
@@ -1867,7 +1880,7 @@ class Missed {
 				'water' => $c['water'],
 				'until' => $c['until'],
 				'walk'  => $walk,
-				'shift' => $follow ? (int) ( isset( $out['done'][ $med ] ) ? $out['done'][ $med ]['shift'] : $c['walk']['shift'] ) : 0,
+				'shift' => $follow ? $days : 0,
 			);
 		}
 		return $out;
