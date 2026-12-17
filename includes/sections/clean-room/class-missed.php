@@ -1956,18 +1956,6 @@ class Missed {
 	}
 
 	/**
-	 * A run kept from a stint before that still has a dose to be given
-	 * (pure): not finished, not red (a red one is a fact until answered:
-	 * nothing more of it is asked where the group is now).
-	 *
-	 * @param array $walk Courses::run()'s shape.
-	 * @return bool
-	 */
-	private static function still_runs( array $walk ) {
-		return ! empty( $walk['counted'] ) && in_array( (string) $walk['state'], array( 'upcoming', 'due', 'waiting' ), true );
-	}
-
-	/**
 	 * A finish shift with the runs kept from a stint before that a later
 	 * dose finished (pure): each moves it to its own shift only when its
 	 * last needed dose came before the day the group finishes without it
@@ -1987,7 +1975,7 @@ class Missed {
 				continue;
 			}
 			$fin = (int) $end > 0 && Replay::is_date( $rstart ) ? Replay::add_days( (string) $rstart, (int) $end - 1 + $days ) : '';
-			if ( '' === $fin || strcmp( (string) ( $k['on'] ?? '' ), $fin ) <= 0 ) {
+			if ( '' === $fin || strcmp( (string) ( $k['on'] ?? '' ), $fin ) < 0 ) {
 				$days = $bump;
 			}
 		}
@@ -2138,22 +2126,7 @@ class Missed {
 				$walk['first'] = $first;
 				return $walk;
 			}
-			// The run goes on from the stint before: from the day that one began afresh, when it did.
-			if ( null !== $prev && '' !== (string) ( $prev['fresh'] ?? '' ) ) {
-				$doses  = $since_prev( $doses );
-				$arrive = $since_prev( $arrive );
-				$first  = '' !== $first ? $first : (string) ( $prev['join'] ?? '' );
-				$walk   = Courses::run( $rule, $plan, (string) $start, $doses, (string) $asof, $assume, Replay::is_date( $join ) ? (string) $join : $first, $finish, $arrive );
-				$walk['fresh'] = (string) $prev['fresh'];
-				$walk['first'] = $first;
-				return $walk;
-			}
-			if ( '' !== $first ) {
-				$walk          = Courses::run( $rule, $plan, (string) $start, $doses, (string) $asof, $assume, Replay::is_date( $join ) ? (string) $join : $first, $finish, $arrive );
-				$walk['first'] = $first;
-				return $walk;
-			}
-			if ( null !== $prev && ! empty( $prev['same'] ) && 'done' !== $old['state'] ) {
+			if ( null !== $prev && ! empty( $prev['same'] ) && '' === $first && 'done' !== $old['state'] ) {
 				// The same water under a changed schedule (a run's numbers too): the days before keep the rule they had —
 				// the run goes on from where it stood (a broken run from its next dose), read with the new rule from there.
 				$from_day = '';
@@ -2184,6 +2157,21 @@ class Missed {
 					$walk['fresh'] = $from_day;
 					return $walk;
 				}
+			}
+			// The run goes on from the stint before: from the day that one began afresh, when it did.
+			if ( null !== $prev && '' !== (string) ( $prev['fresh'] ?? '' ) ) {
+				$doses  = $since_prev( $doses );
+				$arrive = $since_prev( $arrive );
+				$first  = '' !== $first ? $first : (string) ( $prev['join'] ?? '' );
+				$walk   = Courses::run( $rule, $plan, (string) $start, $doses, (string) $asof, $assume, Replay::is_date( $join ) ? (string) $join : $first, $finish, $arrive );
+				$walk['fresh'] = (string) $prev['fresh'];
+				$walk['first'] = $first;
+				return $walk;
+			}
+			if ( '' !== $first ) {
+				$walk          = Courses::run( $rule, $plan, (string) $start, $doses, (string) $asof, $assume, Replay::is_date( $join ) ? (string) $join : $first, $finish, $arrive );
+				$walk['first'] = $first;
+				return $walk;
 			}
 		}
 		return Courses::run( $rule, $plan, (string) $start, $doses, (string) $asof, $assume, $join, $finish, $arrive );
@@ -2461,9 +2449,6 @@ class Missed {
 			$all  = true;
 			foreach ( $seg as $med => $run ) {
 				$all = $all && ( isset( $out['done'][ $med ] ) || 'done' === $run['walk']['state'] );
-			}
-			foreach ( $bumps as $k ) {
-				$all = $all && ! self::still_runs( $k['walk'] ); // A run kept from before still to be given.
 			}
 			$move = self::end_day( (array) $body['steps'] );
 			$fin  = $move > 0 && $all ? Replay::add_days( $rstart, $move - 1 + $days ) : '';
@@ -2926,9 +2911,6 @@ class Missed {
 			$all = true;
 			foreach ( $runs as $med => $run ) {
 				$all = $all && 'done' === $walks[ $med ][ $at ]['state'];
-			}
-			foreach ( (array) $clock['hist']['kept'] as $k ) {
-				$all = $all && ! self::still_runs( $k['walk'] ); // A run kept from before still to be given.
 			}
 			$finish   = $end_day > 0 ? Replay::add_days( $clock['rstart'], $end_day - 1 + (int) ( $shift[ $at ] ?? 0 ) ) : '';
 			$finished = $all && '' !== $finish && strcmp( $today, $finish ) >= 0 && empty( $clock['tank_wait'] ) ? $finish : '';
