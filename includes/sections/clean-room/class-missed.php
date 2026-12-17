@@ -977,36 +977,56 @@ class Missed {
 	}
 
 	/**
-	 * The day the system last learned a group's Received day or QT start
-	 * (pure): the typing day (created_at) of its arrival and of its latest
-	 * "checkin:" / "qt_start:" note (or the undo of one). A day before it
-	 * is not judged for that group: nobody could have seen it due.
+	 * The typing day on which a group's day 1 last CHANGED (pure): the
+	 * created_at of the latest record after which its QT start (or, with
+	 * none of its own, its Received day) is another day than before it — a
+	 * QT start or Received retyped to another day, an answer that moves the
+	 * QT start, or the undo of one. A record that leaves day 1 where it was
+	 * (a later bag, a Received or QT start retyped to the same day, a move)
+	 * never counts, and neither does the first record (first_known() is
+	 * that day). '' when day 1 never changed.
 	 *
-	 * @param array[]                   $events The group's events.
-	 * @param \DateTimeZone|string|null $tz     Zone.
+	 * Day 1 changed is new plan for that group alone: the days before it
+	 * were shown on other day numbers (or not at all, while it was held),
+	 * so nothing due before it is LISTED (the alert line). The walk never
+	 * sees it.
+	 *
+	 * @param array                     $stay     The stay row (Replay::state()'s fallbacks).
+	 * @param array[]                   $events   The group's events.
+	 * @param string                    $today    Site date.
+	 * @param \DateTimeZone|string|null $tz       Zone.
+	 * @param int                       $qt_fence Replay::state()'s qt_start_fence.
 	 * @return string
 	 */
-	public static function known_on( array $events, $tz = null ) {
-		$tz    = null === $tz ? Clean_Room::timezone() : $tz;
-		$clock = array();
-		foreach ( $events as $event ) {
-			$note = (string) ( $event['note'] ?? '' );
-			if ( 'arrival' === (string) ( $event['type'] ?? '' ) && (int) ( $event['qty'] ?? 0 ) > 0 ) {
-				$clock[ (int) ( $event['id'] ?? 0 ) ] = true;
-			} elseif ( 'note' === (string) ( $event['type'] ?? '' ) && ( 0 === strpos( $note, Replay::NOTE_CHECKIN ) || 0 === strpos( $note, Replay::NOTE_QT_START ) ) ) {
-				$clock[ (int) ( $event['id'] ?? 0 ) ] = true;
+	public static function day_one_changed( array $stay, array $events, $today, $tz = null, $qt_fence = 0 ) {
+		$tz = null === $tz ? Clean_Room::timezone() : $tz;
+		usort(
+			$events,
+			static function ( $a, $b ) {
+				return (int) ( $a['id'] ?? 0 ) - (int) ( $b['id'] ?? 0 );
 			}
-		}
-		$days = array();
+		);
+		$opts = array(
+			'tz'             => $tz,
+			'qt_start_fence' => (int) $qt_fence,
+		);
+		$seen = array();
+		$was  = null;
+		$out  = '';
 		foreach ( $events as $event ) {
-			$id   = (int) ( $event['id'] ?? 0 );
-			$note = (string) ( $event['note'] ?? '' );
-			$undo = 0 === strpos( $note, Replay::NOTE_UNDO ) && ctype_digit( substr( $note, strlen( Replay::NOTE_UNDO ) ) ) ? (int) substr( $note, strlen( Replay::NOTE_UNDO ) ) : 0;
-			if ( isset( $clock[ $id ] ) || ( $undo > 0 && isset( $clock[ $undo ] ) ) ) {
-				$days[] = self::site_day( (string) ( $event['created_at'] ?? '' ), $tz );
+			$seen[] = $event;
+			$type   = (string) ( $event['type'] ?? '' );
+			$note   = (string) ( $event['note'] ?? '' );
+			if ( 'arrival' !== $type && ! ( 'note' === $type && ( 0 === strpos( $note, Replay::NOTE_CHECKIN ) || 0 === strpos( $note, Replay::NOTE_QT_START ) || 0 === strpos( $note, Replay::NOTE_UNDO ) ) ) ) {
+				continue; // Nothing else moves day 1.
 			}
+			$now = (string) Replay::state( $stay, $seen, (string) $today, $opts )['qt_start_date'];
+			if ( null !== $was && $now !== $was ) {
+				$out = self::latest( array( $out, self::site_day( (string) ( $event['created_at'] ?? '' ), $tz ) ) );
+			}
+			$was = $now;
 		}
-		return self::latest( $days );
+		return $out;
 	}
 
 	/**
@@ -1123,7 +1143,8 @@ class Missed {
 	 *   buildings: array[] (Store::buildings()), tanks: array[] (room tanks: occupants, setup),
 	 *   protocols: array (Settings::protocols()), settings: array (copper_floor), option: array
 	 *   (normalize_option()), logs: array[] (Store::logs_since()), events: array[]
-	 *   (Store::clock_events()), today: string, tz: zone (optional)
+	 *   (Store::clock_events()), today: string, tz: zone (optional), qt_start_fence: int (optional,
+	 *   Replay::state()'s)
 	 * }
 	 * @return array{waters: array, items: array[], steps: array, shift: array, course_lines: array, count: int, answered: array[]}
 	 */
@@ -1250,7 +1271,7 @@ class Missed {
 			if ( ! $water['quarantine'] || ! $water['groups'] ) {
 				continue;
 			}
-			$result = self::water( $water, $waters, $pools, $med_doses, $events_by_stay, $by_id, $answers['live'], $option, $today, $look_back, $floor, $tz );
+			$result = self::water( $water, $waters, $pools, $med_doses, $events_by_stay, $by_id, $answers['live'], $option, $today, $look_back, $floor, $tz, (int) ( $in['qt_start_fence'] ?? 0 ) );
 			foreach ( $result['steps'] as $stay_id => $steps ) {
 				$out['steps'][ $stay_id ] = $steps;
 			}
@@ -1343,6 +1364,8 @@ class Missed {
 				'logs'      => (array) ( $history['logs'] ?? array() ),
 				'events'    => (array) ( $history['events'] ?? array() ),
 				'today'     => (string) $today,
+				// Replay::state()'s fence (old "qt_start:" notes are plain notes): day_one_changed().
+				'qt_start_fence' => (int) get_option( Store::QT_START_FENCE_OPTION, 0 ),
 			)
 		);
 		return array(
@@ -1422,8 +1445,10 @@ class Missed {
 	 * One quarantine water's part of room() (pure).
 	 *
 	 * Two lines per group. The ALERT line (the install day, "Count missed
-	 * steps from today", a schedule change, the day the group was typed
-	 * in) only decides what is LISTED. The ASSUMPTION line (the install
+	 * steps from today", a schedule change, the day the group was first
+	 * entered, the day its day 1 last changed — day_one_changed(); never a
+	 * later bag or a day retyped to the same day) only decides what is
+	 * LISTED. The ASSUMPTION line (the install
 	 * day, a schedule change, the day the group was FIRST entered) is the
 	 * only one a run's walk sees (Courses::run()). So nothing pressed ever
 	 * changes a walk, a shift or a finish day; it only takes lines out of
@@ -1449,9 +1474,10 @@ class Missed {
 	 * @param string $look_back      today − LOOK_BACK (one-day steps only).
 	 * @param float  $floor          Copper floor.
 	 * @param mixed  $tz             Zone.
+	 * @param int    $qt_fence       Replay::state()'s qt_start_fence (day_one_changed()).
 	 * @return array
 	 */
-	private static function water( array $water, array $waters, array $pools, array $med_doses, array $events_by_stay, array $by_id, array $live, array $option, $today, $look_back, $floor, $tz ) {
+	private static function water( array $water, array $waters, array $pools, array $med_doses, array $events_by_stay, array $by_id, array $live, array $option, $today, $look_back, $floor, $tz, $qt_fence = 0 ) {
 		$key       = (string) $water['key'];
 		$pool      = $pools[ $key ] ?? array();
 		$slot      = 'temp' === $water['type'];
@@ -1516,7 +1542,7 @@ class Missed {
 					'stays'    => array( (int) $stay['id'] ),
 					'groups'   => array( $stay ),
 					'start'    => $start,
-					'alert'    => self::latest( array( $fence, self::known_on( $events, $tz ) ) ),
+					'alert'    => self::latest( array( $fence, self::first_known( $events, $tz, $events_by_stay ), self::day_one_changed( $stay, $events, $today, $tz, $qt_fence ) ) ),
 					'assume'   => self::latest( array( $plan_line, self::first_known( $events, $tz, $events_by_stay ) ) ),
 					'timeline' => $line,
 				);
