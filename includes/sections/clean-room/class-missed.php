@@ -2319,6 +2319,23 @@ class Missed {
 				'verb'  => (string) $answer['verb'],
 			);
 		}
+		// A group that stood in a temporary quarantine tank on the tank's own first day, on or after its QT start,
+		// started with the tank when the tank started (copper that day, or its answer): the tank's clock is theirs.
+		foreach ( (array) $clock['timeline'] as $entry ) {
+			$w = (string) $entry[1];
+			if ( empty( $waters[ $w ]['quarantine'] ) || 'temp' !== (string) ( $waters[ $w ]['type'] ?? '' ) || ! empty( $clock['slot'] ) ) {
+				continue;
+			}
+			$first = (string) $waters[ $w ]['start'];
+			if ( ! Replay::is_date( $first ) || strcmp( $first, $start ) < 0 || strcmp( $first, (string) $today ) > 0 || ! in_array( $w, self::waters_on( $clock['timeline'], $first ), true ) ) {
+				continue;
+			}
+			$step  = self::copper_start_step( (array) $waters[ $w ]['steps'], '' );
+			$tank  = $facts[ $w . '|' . self::COPPER_START . '|' . $first ] ?? null;
+			if ( ( null !== $step && self::copper_in( $pools[ $w ][ $first ] ?? array(), (float) Dose::step_level( (string) $step['label'] ) ) ) || ( null !== $tank && in_array( $tank['verb'], array( 'hadcu', 'started' ), true ) ) ) {
+				return null;
+			}
+		}
 		$day   = '';
 		$there = array();
 		for ( $date = $start; strcmp( $date, (string) $today ) <= 0; $date = Replay::add_days( $date, 1 ) ) {

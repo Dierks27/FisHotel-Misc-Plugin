@@ -516,7 +516,8 @@ function inv_world( $seed ) {
 		foreach ( $held_was as $stay => $true ) {
 			$stay_row = $s->stay( (int) $stay, $day, $settings );
 			$waiting  = $stay_row && strcmp( (string) $stay_row['qt_start_date'], $day ) >= 0;
-			if ( ! in_array( (int) $stay, array_map( 'intval', $m['held'] ), true ) && ! isset( $ended[ $stay ] ) && isset( $open[ $stay ] ) && ! $waiting && ! $copper_by ) {
+			// A group in the temporary tank runs on the tank's own clock (the owner's rule): the tank's start is its.
+			if ( ! in_array( (int) $stay, array_map( 'intval', $m['held'] ), true ) && ! isset( $ended[ $stay ] ) && isset( $open[ $stay ] ) && ! $waiting && ! $copper_by && 901 !== (int) $where[ $stay ] ) {
 				inv_break( 'I5-ended', "seed $seed $day: group $stay no longer held, no answer" );
 			}
 		}
