@@ -289,6 +289,7 @@ check( '"Not done": the act, the answer, the line, its fingerprint and the reaso
 check( '…a reason of two letters is refused, with the desk\'s words', 'Why was it not done? A few words.' === H.missedPost( item, item.offers[2], { reason: 'no' } ).error );
 got = H.missedPost( item, item.offers[1], {} );
 check( '"Done late": the day it offers is sent when none is picked', '2026-12-07' === got.fields.date, JSON.stringify( got ) );
+check( 'a one-day range is named alone: "Pick 12-07-26." (round 2)', 'Pick 12-07-26.' === H.missedPost( item, { verb: 'late', date: { min: '2026-12-07', max: '2026-12-07', value: '2026-12-07' } }, { date: '2026-12-05' } ).error, H.missedPost( item, { verb: 'late', date: { min: '2026-12-07', max: '2026-12-07', value: '2026-12-07' } }, { date: '2026-12-05' } ).error );
 check( '…a day before its first is refused: "Pick a day between 12-06-26 and 12-07-26."', 'Pick a day between 12-06-26 and 12-07-26.' === H.missedPost( item, item.offers[1], { date: '2026-12-05' } ).error, H.missedPost( item, item.offers[1], { date: '2026-12-05' } ).error );
 check( '…and a day after today', !! H.missedPost( item, item.offers[1], { date: '2026-12-08' } ).error );
 check( 'a reading: needed, 0 to 10', !! H.missedPost( item, item.offers[0], {} ).error && !! H.missedPost( item, item.offers[0], { value: '11' } ).error && '2.31' === H.missedPost( item, item.offers[0], { value: '2.31' } ).fields.value );

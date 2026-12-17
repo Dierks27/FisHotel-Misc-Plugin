@@ -2182,7 +2182,11 @@ class Missed {
 			$n = (int) $walk['n'];
 			if ( 'due' === $walk['state'] || 'last_day' === $walk['state'] || 'broken' === $walk['state'] ) {
 				$words = '';
-				if ( 'last_day' === $walk['state'] ) {
+				if ( 'last_day' === $walk['state'] && empty( $rule['late_red'] ) && '' !== (string) $walk['last'] ) {
+					// A rule whose late dose is not red (the fluke treatment's day 7): its last day is fine, not late.
+					/* translators: 1: dose number, 2: doses in a run, 3: days after the dose before */
+					$words = sprintf( __( 'Dose %1$d of %2$d: today is day %3$d, the last day that still counts.', 'fishotel-misc-plugin' ), $n, $needed, (int) Replay::day_number( (string) $walk['last'], (string) $today ) - 1 );
+				} elseif ( 'last_day' === $walk['state'] ) {
 					/* translators: 1: dose number, 2: doses in a run, 3: date */
 					$words = sprintf( __( 'Dose %1$d of %2$d was due %3$s: today is the last day this run holds.', 'fishotel-misc-plugin' ), $n, $needed, \FisHotel\Misc\Dates::us( (string) $walk['next_due'] ) );
 				} elseif ( 'broken' === $walk['state'] && '' !== (string) $walk['last'] ) {
@@ -2780,8 +2784,7 @@ class Missed {
 		if ( null !== $offer['date'] ) {
 			$date = Replay::is_date( $text( 'date' ) ) ? $text( 'date' ) : '';
 			if ( '' === $date || strcmp( $date, $offer['date']['min'] ) < 0 || strcmp( $date, $offer['date']['max'] ) > 0 ) {
-				/* translators: 1: date, 2: date */
-				return array( 'error' => sprintf( __( 'Pick a day between %1$s and %2$s.', 'fishotel-misc-plugin' ), \FisHotel\Misc\Dates::us( $offer['date']['min'] ), \FisHotel\Misc\Dates::us( $offer['date']['max'] ) ) );
+				return array( 'error' => self::pick_words( (string) $offer['date']['min'], (string) $offer['date']['max'] ) );
 			}
 		}
 		$amount = null;
@@ -2838,6 +2841,23 @@ class Missed {
 				return self::answer_start( $store, $read, $item, $verb, $day, $amount, $unit, $base, (string) $today, $settings );
 		}
 		return array( 'error' => __( 'That answer is not offered for this line.', 'fishotel-misc-plugin' ) );
+	}
+
+	/**
+	 * The words of a day out of range (pure): "Pick a day between 12-06-26
+	 * and 12-07-26." — "Pick 12-06-26." when the range is one day.
+	 *
+	 * @param string $min First day.
+	 * @param string $max Last day.
+	 * @return string
+	 */
+	public static function pick_words( $min, $max ) {
+		if ( (string) $min === (string) $max ) {
+			/* translators: %s: date */
+			return sprintf( __( 'Pick %s.', 'fishotel-misc-plugin' ), \FisHotel\Misc\Dates::us( (string) $min ) );
+		}
+		/* translators: 1: date, 2: date */
+		return sprintf( __( 'Pick a day between %1$s and %2$s.', 'fishotel-misc-plugin' ), \FisHotel\Misc\Dates::us( (string) $min ), \FisHotel\Misc\Dates::us( (string) $max ) );
 	}
 
 	/**

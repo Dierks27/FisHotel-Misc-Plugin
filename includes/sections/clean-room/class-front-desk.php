@@ -571,6 +571,8 @@ class Front_Desk {
 			'missedTakeBack'     => __( 'Take back', 'fishotel-misc-plugin' ),
 			/* translators: 1: date, 2: date */
 			'missedDay'          => __( 'Pick a day between %1$s and %2$s.', 'fishotel-misc-plugin' ),
+			/* translators: %s: date */
+			'missedDayOne'       => __( 'Pick %s.', 'fishotel-misc-plugin' ),
 			'missedAmount'       => __( 'How much went in? Type the amount.', 'fishotel-misc-plugin' ),
 			'missedValue'        => __( 'Type the reading (0 to 10).', 'fishotel-misc-plugin' ),
 			'missedReason'       => __( 'Why was it not done? A few words.', 'fishotel-misc-plugin' ),

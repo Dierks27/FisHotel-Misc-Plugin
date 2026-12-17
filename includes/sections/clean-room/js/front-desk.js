@@ -871,7 +871,10 @@
 		if (offer.date) {
 			var day = String(d.date || offer.date.value || '');
 			if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || day < offer.date.min || day > offer.date.max) {
-				return { error: fmt(s.missedDay || 'Pick a day between %1$s and %2$s.', usDate(offer.date.min), usDate(offer.date.max)) };
+				// The desk's words (Missed::pick_words()): one day is named alone.
+				return { error: offer.date.min === offer.date.max
+					? fmt(s.missedDayOne || 'Pick %s.', usDate(offer.date.min))
+					: fmt(s.missedDay || 'Pick a day between %1$s and %2$s.', usDate(offer.date.min), usDate(offer.date.max)) };
 			}
 			fields.date = day;
 		}

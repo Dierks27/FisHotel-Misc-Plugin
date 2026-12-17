@@ -339,7 +339,7 @@ $s = fresh();
 $a = group( $s, 511, 'Test Goby', 4, d( 1 ) );
 perfect( $s, d( 1 ), d( 15 ), array( 'fluke@' . d( 14 ) ) );
 $x = agree( '12-15 (7 days after 12-08): the second dose still due', $s, d( 15 ), array( $p2 ) );
-check( '…said to be the last day it holds', 0 === strpos( note_of( $x['block'], $p2 ), 'Dose 2 of 2 was due 12-14-26: today is the last day this run holds.' ), note_of( $x['block'], $p2 ) );
+check( '…said to be day 7, the last day that still counts (round 2: never "was due" for a day that is fine)', 0 === strpos( note_of( $x['block'], $p2 ), 'Dose 2 of 2: today is day 7, the last day that still counts.' ), note_of( $x['block'], $p2 ) );
 $x = agree( '12-16: the dose starts it over (a new first dose); the bath is not today', $s, d( 16 ), array( $p1 ) );
 check( '…no bath on 12-16', ! in_array( 'Bath, then move to the Clean Room', labels( $x['block'] ), true ) );
 

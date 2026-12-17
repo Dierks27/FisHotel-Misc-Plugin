@@ -280,4 +280,28 @@ $m8 = m( $s, d( 8 ) );
 check_same( '12-08: the Board line names the day the desk names ("no dose since 12-04-26")', 'Missed: Metronidazole (no dose since 12-04-26) — answer on To do', Missed::board_text( $m8, 'b5' ) );
 check( '…the phone\'s strip and the Today line too', false !== strpos( Missed::strip_text( $m8, 'b5' ), 'Metronidazole (no dose since 12-04-26)' ) && false !== strpos( (string) Missed::today_line( $m8, 'https://example.test/todo' )['text'] . ' ' . (string) ( Missed::today_line( $m8, 'https://example.test/todo' )['detail'] ?? '' ), 'Metronidazole in Building 500 (no dose since 12-04-26)' ), json_encode( array( Missed::strip_text( $m8, 'b5' ), Missed::today_line( $m8, 'https://example.test/todo' ) ) ) );
 
+/* ------------------------------------------------------------------ */
+echo "8. The grey day-7 words and the one-day range (Other fix 7)\n";
+
+// The fluke treatment's first dose 12-08, none on 12-14. On 12-15 (day 7 after it, fine by the owner): the grey
+// block line says so, never "was due".
+$s = fresh();
+$g = group( $s, 511, 'Test Goby', 3, d( 1 ) );
+perfect( $s, 5, d( 1 ), d( 1 ), d( 15 ), array( 'fluke@' . d( 14 ) ) );
+$m = m( $s, d( 15 ) );
+check( 'day 7: "Dose 2 of 2: today is day 7, the last day that still counts."', says( $m, $g, $fk, 'Dose 2 of 2: today is day 7, the last day that still counts.' ) && 0 === $m['count'], (string) line_of( $m, $g, $fk ) );
+// Metro keeps its words: a red late dose.
+$s = fresh();
+$g = group( $s, 511, 'Test Goby', 3, d( 1 ) );
+perfect( $s, 5, d( 1 ), d( 1 ), d( 7 ), array( 'metro@' . d( 6 ) ) );
+check( '…metro on its last day keeps "was due 12-06-26: today is the last day this run holds."', says( m( $s, d( 7 ) ), $g, 'metro', 'Dose 3 of 5 was due 12-06-26: today is the last day this run holds.' ) );
+// A copper reading missed on 12-06, answered on 12-07: "Done late, on this day" can only be 12-07.
+$s = fresh();
+$g = group( $s, 511, 'Test Goby', 3, d( 1 ) );
+perfect( $s, 5, d( 1 ), d( 1 ), d( 7 ), array( 'cu@' . d( 6 ) ) );
+$it = item_of( m( $s, d( 7 ) ), 'copper_test' );
+$r  = answer( $s, d( 7 ), $it, 'late', array( 'date' => d( 5 ) ) );
+check_same( 'a one-day range reads "Pick 12-07-26."', 'Pick 12-07-26.', $r['error'] ?? $r );
+check_same( '…a longer one as before', 'Pick a day between 12-06-26 and 12-08-26.', Missed::pick_words( d( 6 ), d( 8 ) ) );
+
 fh_finish();
