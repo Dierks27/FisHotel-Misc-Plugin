@@ -1933,6 +1933,53 @@ class Missed {
 	}
 
 	/**
+	 * The days a water was dosed with a medication (pure).
+	 *
+	 * @param array  $med_doses medication => [ [ day, water ], … ].
+	 * @param string $med       Medication key.
+	 * @param string $water     Water key.
+	 * @return string[]
+	 */
+	private static function water_days( array $med_doses, $med, $water ) {
+		$out = array();
+		foreach ( $med_doses[ $med ] ?? array() as $dose ) {
+			if ( (string) $dose[1] === (string) $water ) {
+				$out[] = (string) $dose[0];
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * The rhythm of a water's run that a group with no dose of it yet joins
+	 * (pure, the owner's rule: new fish in water already on a run): the
+	 * water's next dose after its last dose before the group's stint began
+	 * (that dose + the gap; not before the stint began), when the water's
+	 * run still held that day and that day lies within the slack of the
+	 * group's own first day. The same fact every morning after (it reads
+	 * only the water's doses before the group came). '' = none.
+	 *
+	 * @param array    $rule  Courses::rule().
+	 * @param string   $first The group's own first due day of it.
+	 * @param string   $begin The day its stint began.
+	 * @param string[] $days  The water's doses of it.
+	 * @return string
+	 */
+	private static function rhythm_join( array $rule, $first, $begin, array $days ) {
+		$last = '';
+		foreach ( $days as $day ) {
+			if ( strcmp( (string) $day, (string) $begin ) < 0 && strcmp( (string) $day, $last ) > 0 ) {
+				$last = (string) $day;
+			}
+		}
+		if ( '' === $last || strcmp( Replay::add_days( $last, (int) $rule['slack'] ), (string) $begin ) < 0 ) {
+			return '';
+		}
+		$next = self::latest( array( Replay::add_days( $last, (int) $rule['gap'] ), (string) $begin ) );
+		return Courses::apart( (string) $first, $next ) <= (int) $rule['slack'] - (int) $rule['gap'] ? $next : '';
+	}
+
+	/**
 	 * One group's run of one medication on one stint's plan (pure).
 	 * Courses::run() on the plan's own day 1 ($start: the group's QT start,
 	 * a temporary tank's day 1), on the doses that count for the group.
@@ -2196,13 +2243,28 @@ class Missed {
 			$tank   = 'temp' === (string) ( $waters[ $w ]['type'] ?? '' );
 			$rstart = $tank && Replay::is_date( $body['start'] ?? null ) ? (string) $body['start'] : $start;
 			$begin  = self::latest( array( $from, $start ) );
-			if ( $tank && Replay::is_date( $waters[ $w ]['start'] ) && strcmp( $left, (string) $waters[ $w ]['start'] ) <= 0 ) {
-				continue; // Days of a temporary tank before its first treatment day as it is now: it had not started.
+			if ( $tank && Replay::is_date( $waters[ $w ]['start'] ) ) {
+				if ( strcmp( $left, (string) $waters[ $w ]['start'] ) <= 0 ) {
+					continue; // Days of a temporary tank before its first treatment day as it is now: it had not started.
+				}
+				// A first day moved later (an answer: it had not started): its days count from that day.
+				$rstart = self::latest( array( $rstart, (string) $waters[ $w ]['start'] ) );
+				$begin  = self::latest( array( $begin, (string) $waters[ $w ]['start'] ) );
 			}
 			$seg    = self::runs_of( $body, $option );
 			foreach ( $seg as $med => $run ) {
 				list( $d, $a, $as ) = $doses( $med );
-				$walk               = self::stint_walk( $run['rule'], $run['plan'], $rstart, $begin, $d, $a, $left, $as, isset( $cur[ $med ] ) ? $prev( $cur[ $med ] ) : null );
+				$pv                 = isset( $cur[ $med ] ) ? $prev( $cur[ $med ] ) : null;
+				$walk               = self::stint_walk( $run['rule'], $run['plan'], $rstart, $begin, $d, $a, $left, $as, $pv );
+				$join               = '';
+				if ( array() === $walk['counted'] ) {
+					// No dose of its own there: it joined that water's rhythm, as water() read it then.
+					$first = (string) ( $walk['first'] ?? Replay::add_days( $rstart, (int) $run['plan']['days'][0] - 1 ) );
+					$join  = self::rhythm_join( $run['rule'], $first, $begin, self::water_days( $med_doses, (string) $med, $w ) );
+					if ( '' !== $join ) {
+						$walk = self::stint_walk( $run['rule'], $run['plan'], $rstart, $begin, $d, $a, $left, $as, $pv, $join );
+					}
+				}
 				if ( 'done' === $walk['state'] && ! isset( $out['done'][ $med ] ) ) {
 					$out['done'][ $med ] = $walk;
 				}
@@ -2214,7 +2276,8 @@ class Missed {
 					'walk'  => $walk,
 					'start' => $rstart,
 					'from'  => $begin,
-					'prev'  => isset( $cur[ $med ] ) ? $prev( $cur[ $med ] ) : null,
+					'prev'  => $pv,
+					'join'  => $join,
 				);
 				$seg[ $med ]['walk'] = $walk;
 			}
@@ -2235,7 +2298,7 @@ class Missed {
 				$out['fin_day']   = $fin;
 				foreach ( $cur as $med => $c ) {
 					list( $d, $a, $as ) = $doses( $med );
-					$then               = self::stint_walk( $c['rule'], $c['plan'], $c['start'], $c['from'], $d, $a, $out['finished'], $as, $c['prev'] );
+					$then               = self::stint_walk( $c['rule'], $c['plan'], $c['start'], $c['from'], $d, $a, $out['finished'], $as, $c['prev'], $c['join'] );
 					$out['fin_walks'][ $med ] = $out['done'][ $med ] ?? ( 'done' === $then['state'] ? $then : $c['walk'] );
 				}
 				break;
@@ -2262,7 +2325,7 @@ class Missed {
 						return strcmp( (string) $day, (string) $c['until'] ) <= 0;
 					} ) );
 				};
-				$walk = self::stint_walk( $c['rule'], $c['plan'], $c['start'], $c['from'], $until( $d ), $until( $a ), $today, $as, $c['prev'] );
+				$walk = self::stint_walk( $c['rule'], $c['plan'], $c['start'], $c['from'], $until( $d ), $until( $a ), $today, $as, $c['prev'], $c['join'] );
 				if ( ! in_array( $walk['state'], array( 'last_day', 'broken' ), true ) || strcmp( (string) $walk['next_due'], (string) $c['until'] ) >= 0 ) {
 					$walk = $c['walk']; // Nothing it was asked for there is missed (the day it left is the next stint's): as it stood when it left.
 				}
@@ -2531,19 +2594,9 @@ class Missed {
 				$finished = '' !== $clock['hist']['finished'] || ! empty( $clock['tank_wait'] );
 				$walk     = $walks[ $med ][ $at ];
 				if ( array() === $walk['counted'] && ! $finished ) {
-					// No dose of its own yet: it joins the rhythm of another group of this water that is running it,
-					// when that is within the slack of its own first day.
-					$join  = '';
+					// No dose of its own yet: it joins the rhythm of this water's run (rhythm_join()).
 					$first = (string) ( $walk['first'] ?? Replay::add_days( $clock['rstart'], (int) $run['plan']['days'][0] - 1 ) );
-					foreach ( $walks[ $med ] as $other => $theirs ) {
-						if ( $other === $at || ! in_array( $theirs['state'], array( 'upcoming', 'due', 'last_day' ), true ) || array() === $theirs['counted'] || isset( $kept[ $med ][ $other ] ) ) {
-							continue;
-						}
-						$next = strcmp( $theirs['next_due'], $clock['begin'] ) < 0 ? $clock['begin'] : $theirs['next_due'];
-						if ( Courses::apart( $first, $next ) <= (int) $run['rule']['slack'] - (int) $run['rule']['gap'] && ( '' === $join || strcmp( $next, $join ) < 0 ) ) {
-							$join = $next;
-						}
-					}
+					$join  = self::rhythm_join( $run['rule'], $first, $clock['begin'], self::water_days( $med_doses, (string) $med, $key ) );
 					if ( '' !== $join ) {
 						$walks[ $med ][ $at ] = self::stint_walk( $run['rule'], $run['plan'], $clock['rstart'], $clock['begin'], $clock['doses'][ $med ], $clock['arrive'][ $med ], $today, $clock['assume'][ $med ], $clock['hist']['prev'][ $med ] ?? null, $join );
 					}
@@ -2961,7 +3014,7 @@ class Missed {
 				if ( empty( $meta['quarantine'] ) ) {
 					continue;
 				}
-				$start = $tank && Replay::is_date( $meta['start'] ?? null ) ? (string) $meta['start'] : (string) $clock['start'];
+				$start = $tank && Replay::is_date( $meta['start'] ?? null ) ? self::latest( array( (string) $meta['start'], (string) $waters[ $v ]['start'] ) ) : (string) $clock['start'];
 				$alert = self::latest( array( self::fence( $option ), $clock['personal'], $clock['answered_on'], $start, $clock['start'] ) );
 				if ( $tank && ! $clock['slot'] ) {
 					// A tank typed in later than its day 1: its days before it existed are not listed (as a group's). Its
