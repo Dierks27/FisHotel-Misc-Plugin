@@ -153,8 +153,12 @@ class Admin_Workbook {
 	 * Keep a notice for the user's next Clean Room page.
 	 *
 	 * @param string $message The notice.
+	 * @param bool   $ok      Whether it says something was done (green).
+	 * @param array  $link    url, text (optional).
+	 * @param string $at      Where on the page it belongs besides the top ('' = the top only): the To do
+	 *                        tab's reading row of a water, "b<building id>" / "t<tank number>" (0.46.38).
 	 */
-	public static function flash( $message, $ok = false, $link = null ) {
+	public static function flash( $message, $ok = false, $link = null, $at = '' ) {
 		// A notice of something done is kept with that word (shown green); any other stays a plain text (yellow).
 		// A link (url, text) rides along where the notice points somewhere (a loss that left an order short: Lost Fish).
 		$keep = $ok ? array( 'message' => (string) $message, 'ok' => true ) : (string) $message;
@@ -167,6 +171,13 @@ class Admin_Workbook {
 					'text' => (string) ( $link['text'] ?? '' ),
 				),
 			);
+		}
+		if ( '' !== (string) $at ) {
+			$keep       = is_array( $keep ) ? $keep : array(
+				'message' => (string) $message,
+				'ok'      => (bool) $ok,
+			);
+			$keep['at'] = (string) $at;
 		}
 		set_transient( self::FLASH_TRANSIENT . (int) get_current_user_id(), $keep, 2 * MINUTE_IN_SECONDS );
 	}
@@ -185,6 +196,23 @@ class Admin_Workbook {
 	 */
 	public static function flash_link() {
 		return self::$flash_link;
+	}
+
+	/**
+	 * Where on the page the notice last taken belongs besides the top ('').
+	 *
+	 * @var string
+	 */
+	private static $flash_at = '';
+
+	/**
+	 * Where on the page the notice last taken belongs besides the top: the
+	 * To do tab's reading row it answers ("b5", "t901"), else '' (0.46.38).
+	 *
+	 * @return string
+	 */
+	public static function flash_at() {
+		return self::$flash_at;
 	}
 
 	/**
@@ -207,6 +235,7 @@ class Admin_Workbook {
 		}
 		self::$flash_ok   = is_array( $message ) && ! empty( $message['ok'] );
 		self::$flash_link = is_array( $message ) && isset( $message['link'] ) && is_array( $message['link'] ) ? $message['link'] : null;
+		self::$flash_at   = is_array( $message ) && isset( $message['at'] ) && is_string( $message['at'] ) ? $message['at'] : '';
 		if ( is_array( $message ) ) {
 			$message = (string) ( $message['message'] ?? '' );
 		}
@@ -1263,6 +1292,7 @@ class Admin_Workbook {
 					}
 					Box_Shares::release_lines( $store, (array) ( $current['lines'] ?? array() ) ); // Its percents are no longer remembered.
 					Splits::forget( array_column( (array) ( $current['lines'] ?? array() ), 'id' ) );
+					Qt_Start::forget_pending( $id );
 					$result = array(
 						'message'  => __( 'Fish order deleted.', 'fishotel-misc-plugin' ),
 						'redirect' => Admin::page_url( 'arrivals' ),
@@ -1393,6 +1423,9 @@ class Admin_Workbook {
 				// Start QT late shown and left unticked: these fish start QT on Received, and so do the
 				// bags put in later — the day kept for the order is forgotten (0.46.37).
 				Qt_Start::keep_order_day( (int) $current['id'], '', $today );
+			}
+			if ( $outcome['created'] ) {
+				Qt_Start::forget_pending( (int) $current['id'] ); // Used, or taken off on the page: the groups say now (0.46.38).
 			}
 			$held      = array_intersect_key( $hold, array_flip( $outcome['held'] ) );
 			if ( $held ) {
@@ -1836,7 +1869,7 @@ class Admin_Workbook {
 	 * @return array message, order_id, is_new, redirect (new), line_ids, seen (their tokens), figures,
 	 *               can_checkin, shares, warnings, followed (stays corrected with their lines), kept
 	 *               (lines that kept a fish corrected elsewhere), reload (the page shows labels,
-	 *               stays or fish that changed) — or error.
+	 *               stays or fish that changed), qt_late (Qt_Start::save_pending()'s state) — or error.
 	 */
 	public static function save_order( $store, array $raw, $id, $today ) {
 		if ( ! empty( $raw['lines_unread'] ) ) {
@@ -2005,6 +2038,18 @@ class Admin_Workbook {
 		// An order checked in while its Supplier box was empty: its groups take the supplier now (0.46.36).
 		$suppliered = self::supplier_to_groups( $store, (array) $store->order( $saved_id ), (string) $header['supplier'], $today );
 
+		// "Start QT late" beside Check in received fish (0.46.38): kept when the check-in would take its day for
+		// the Received day saved now, forgotten when unticked; a page without the control posts nothing about it.
+		$qt_late = Qt_Start::save_pending(
+			(int) $id,
+			$raw,
+			Replay::is_date( $header['received_date'] ?? null ) ? (string) $header['received_date'] : (string) $today,
+			$today,
+			static function ( $order_id ) use ( $store ) {
+				return (bool) $store->order( (int) $order_id );
+			}
+		);
+
 		$message  = __( 'Fish order saved.', 'fishotel-misc-plugin' );
 		$supplied = '';
 		if ( $suppliered > 0 ) {
@@ -2030,6 +2075,9 @@ class Admin_Workbook {
 			/* translators: %s: what was not saved */
 			$message .= ' ' . sprintf( __( 'Not saved: %s.', 'fishotel-misc-plugin' ), implode( '; ', $warnings ) );
 		}
+		if ( '' !== $qt_late['text'] ) {
+			$message .= ' ' . $qt_late['text'];
+		}
 
 		// The tokens the page goes on with: the lines as saved — but a line that kept a fish corrected
 		// elsewhere still shows the old one on that page, so it stays stale there until the reload.
@@ -2038,10 +2086,14 @@ class Admin_Workbook {
 			$tokens[] = isset( $kept[ (int) $line['id'] ] ) ? $seen[ (int) $line['id'] ] : Identify::seen( $line );
 		}
 
-		$reload = $followed > 0 || $labeled > 0 || count( $kept ) > 0;
+		// Start QT late changed in another window (0.46.38): nothing of it changed here, the page reloads on it.
+		$qt_changed = 'changed' === $qt_late['state'];
+		$reload     = $followed > 0 || $labeled > 0 || count( $kept ) > 0 || $qt_changed;
 		if ( $suppliered > 0 && $reload ) {
 			// The page reloads after this Save: the sentence about the supplier waits for it (the flash).
 			self::flash( $message, true );
+		} elseif ( $qt_changed ) {
+			self::flash( $qt_late['text'] ); // Its sentence waits for the reloaded page, as a warning.
 		} elseif ( $suppliered > 0 && in_array( isset( $raw['then'] ) && is_scalar( $raw['then'] ) ? (string) $raw['then'] : '', array( 'checkin', 'tie', 'identify' ), true ) ) {
 			// This Save goes first for Check in received fish, Tie or Correct the fish, whose own request
 			// reloads the page: the sentence goes with the reloaded page's green message (0.46.37).
@@ -2067,6 +2119,10 @@ class Admin_Workbook {
 			'followed'    => $followed,
 			'kept'        => count( $kept ),
 			'reload'      => $reload,
+			'qt_late'     => $qt_late['state'], // kept | not_kept | forgotten | changed | '' — the page's leave question follows it (0.46.38).
+			// The Start QT late sentence that is a warning, not "saved" (not kept / changed in another window): the
+			// page shows it apart from "Fish order saved.", in its warning style (round 2 of 0.46.38).
+			'qt_late_note' => in_array( $qt_late['state'], array( 'not_kept', 'changed' ), true ) ? $qt_late['text'] : '',
 		);
 	}
 

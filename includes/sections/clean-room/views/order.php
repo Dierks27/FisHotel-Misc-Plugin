@@ -44,8 +44,9 @@
  * @var bool    $can_checkin   Whether a line can be checked in.
  * @var bool    $is_new        Whether the order is unsaved.
  * @var array   $batch         Admin_Workbook::batch_sale_panel() (empty for a new order).
- * @var array   $qt            Qt_Start::order_panel(): card, other, dosing (empty for a new order) — the
- *                             Start QT late tick beside Check in and the QT start card (0.46.36).
+ * @var array   $qt            Qt_Start::order_panel(): card, other, dosing, pending (empty for a new order) —
+ *                             the Start QT late tick beside Check in and the QT start card (0.46.36); the
+ *                             tick is drawn from what a Save kept (pending, 0.46.38), else from other.
  * @var array   $view          Admin_Workbook::order_view(): view (entry|numbers), stage, more.
  * @var array   $split         Admin_Workbook::split_panel(): tanks, fields, offers.
  * @var array   $tie           Admin_Workbook::tie_panel(): panel, looks, guard (views/order-tie.php).
@@ -270,11 +271,13 @@ $fh_line_row = static function ( $i, array $line, array $fig ) use ( $spa_tanks,
 				<button type="submit" class="button button-primary fh-cr-order-save"><?php esc_html_e( 'Save', 'fishotel-misc-plugin' ); ?></button>
 				<?php if ( ! $is_new ) : ?>
 					<button type="button" class="button fh-cr-checkin" <?php disabled( ! $can_checkin ); ?> data-lines="<?php echo esc_attr( (string) $fh_checkin_lines ); ?>" title="<?php esc_attr_e( 'Each line with received fish becomes a group in a Spa (quarantine) tank, received on this order\'s Received date (today when it is empty); lines already in a tank are skipped.', 'fishotel-misc-plugin' ); ?>"><?php esc_html_e( 'Check in received fish', 'fishotel-misc-plugin' ); ?></button>
-					<?php if ( $can_checkin && ! empty( $qt ) ) : // Start QT late (0.46.36): no name — it goes with Check in only, never with Save. ?>
+					<?php if ( $can_checkin && ! empty( $qt ) ) : // Start QT late (0.46.36): no name — Check in posts it, and since 0.46.38 Save adds it too (kept for the order until the check-in). ?>
+						<?php $fh_qt_day = '' !== (string) ( $qt['pending'] ?? '' ) ? (string) $qt['pending'] : (string) $qt['other']; // A choice a Save kept comes first. ?>
+						<?php // The day box names a form that is not on the page (form="fh-cr-qtlate-own"): its min / max never stop the order's Save in the browser; the server says why a day is not kept, and Check in keeps its own check (0.46.38). ?>
 						<span class="fh-cr-qtlate" data-other="<?php echo esc_attr( (string) $qt['other'] ); ?>" data-dosing="<?php echo esc_attr( (string) $qt['dosing'] ); ?>">
-							<label class="fh-cr-qtlate__tick"><input type="checkbox" class="fh-cr-qtlate-tick" <?php checked( '' !== (string) $qt['other'] ); ?>> <?php esc_html_e( 'Start QT late', 'fishotel-misc-plugin' ); ?></label>
-							<span class="fh-cr-qtlate__day" <?php echo '' === (string) $qt['other'] ? 'hidden' : ''; ?>>
-								<label><?php esc_html_e( 'QT starts on', 'fishotel-misc-plugin' ); ?> <input type="date" class="fh-cr-input fh-cr-qtlate-date" value="<?php echo esc_attr( (string) $qt['other'] ); ?>"></label>
+							<label class="fh-cr-qtlate__tick"><input type="checkbox" class="fh-cr-qtlate-tick" data-pending="<?php echo esc_attr( (string) ( $qt['pending'] ?? '' ) ); ?>" <?php checked( '' !== $fh_qt_day ); ?>> <?php esc_html_e( 'Start QT late', 'fishotel-misc-plugin' ); ?></label>
+							<span class="fh-cr-qtlate__day" <?php echo '' === $fh_qt_day ? 'hidden' : ''; ?>>
+								<label><?php esc_html_e( 'QT starts on', 'fishotel-misc-plugin' ); ?> <input type="date" class="fh-cr-input fh-cr-qtlate-date" form="fh-cr-qtlate-own" value="<?php echo esc_attr( $fh_qt_day ); ?>"></label>
 								<span class="fh-cr-sub fh-cr-sub--inline fh-cr-qtlate-when" aria-live="polite"></span>
 							</span>
 							<span class="fh-cr-sub fh-cr-qtlate-hint"></span>

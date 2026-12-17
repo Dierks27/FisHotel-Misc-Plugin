@@ -100,6 +100,153 @@ class Qt_Start {
 	}
 
 	/**
+	 * Option (0.46.38, not autoloaded): "Start QT late" as the fish order
+	 * page's Save left it, before the fish are checked in — order id →
+	 * Y-m-d. The page draws the tick from it; "Check in received fish"
+	 * still uses what is on the page, and a check-in that made groups
+	 * forgets it (so does deleting the order). It does NOT lapse when its
+	 * day is over: it is what the person chose, until they change it.
+	 * Entries of orders that no longer exist are dropped at each write.
+	 *
+	 * @var string
+	 */
+	const PENDING_OPTION = 'fishotel_cleanroom_order_qt_pending';
+
+	/**
+	 * The "Start QT late" day a Save kept for a fish order ('' = none).
+	 *
+	 * @param int $order_id The order.
+	 * @return string Y-m-d or ''.
+	 */
+	public static function pending_day( $order_id ) {
+		$all = get_option( self::PENDING_OPTION, array() );
+		$day = is_array( $all ) && isset( $all[ (int) $order_id ] ) && is_string( $all[ (int) $order_id ] ) ? $all[ (int) $order_id ] : '';
+		return Replay::is_date( $day ) ? $day : '';
+	}
+
+	/**
+	 * Keep (or, with anything that is no day, forget) the "Start QT late"
+	 * day of a fish order. Entries of other orders that $exists says are
+	 * gone are dropped.
+	 *
+	 * @param int           $order_id The order.
+	 * @param string        $day      Y-m-d, or '' to forget.
+	 * @param callable|null $exists   order id → whether that order still exists (null = keep the others as they are).
+	 */
+	public static function keep_pending( $order_id, $day, $exists = null ) {
+		if ( (int) $order_id <= 0 ) {
+			return;
+		}
+		$all  = get_option( self::PENDING_OPTION, array() );
+		$all  = is_array( $all ) ? $all : array();
+		$keep = array();
+		foreach ( $all as $id => $kept ) {
+			if ( (int) $id > 0 && (int) $id !== (int) $order_id && is_string( $kept ) && Replay::is_date( $kept ) && ( ! is_callable( $exists ) || call_user_func( $exists, (int) $id ) ) ) {
+				$keep[ (int) $id ] = $kept;
+			}
+		}
+		if ( is_string( $day ) && Replay::is_date( $day ) ) {
+			$keep[ (int) $order_id ] = $day;
+		}
+		if ( $keep === $all ) {
+			return;
+		}
+		if ( $keep ) {
+			update_option( self::PENDING_OPTION, $keep, false );
+		} else {
+			delete_option( self::PENDING_OPTION );
+		}
+	}
+
+	/**
+	 * Forget the "Start QT late" day kept for a fish order.
+	 *
+	 * @param int $order_id The order.
+	 */
+	public static function forget_pending( $order_id ) {
+		self::keep_pending( $order_id, '' );
+	}
+
+	/**
+	 * What the order page's Save does with "Start QT late" (0.46.38): the
+	 * page posts qt_late_save (the control is on the page), qt_late_tick
+	 * (1 / 0) and qt_late_day. Ticked with a day the check-in would take
+	 * for the Received day being saved (checkin_day(): from Received up to
+	 * QT_START_MAX_LATE days after it, not too far ahead): kept. Ticked
+	 * with a day it would refuse, or none: not kept, an older one is
+	 * forgotten, and the check-in's own reason is given. Unticked:
+	 * forgotten — but when the page says which day it was drawn with
+	 * (qt_late_drawn) and another day was kept since (another window),
+	 * nothing changes: state changed. Without qt_late_save (a page without the control, or a
+	 * script from before 0.46.38): nothing.
+	 *
+	 * @param int           $order_id The order.
+	 * @param array         $raw      The Save's post.
+	 * @param string        $received The Received day the check-in would use (the one being saved, else today).
+	 * @param string        $today    Site date.
+	 * @param callable|null $exists   order id → whether that order still exists.
+	 * @return array{state: string, day: string, text: string} state kept | not_kept | forgotten | changed | '' (nothing posted);
+	 *         text: the sentence the Save adds ('' for none).
+	 */
+	public static function save_pending( $order_id, array $raw, $received, $today, $exists = null ) {
+		$out = array(
+			'state' => '',
+			'day'   => '',
+			'text'  => '',
+		);
+		if ( (int) $order_id <= 0 || empty( $raw['qt_late_save'] ) || ! is_scalar( $raw['qt_late_save'] ) ) {
+			return $out;
+		}
+		$ticked = isset( $raw['qt_late_tick'] ) && is_scalar( $raw['qt_late_tick'] ) && '1' === (string) $raw['qt_late_tick'];
+		if ( ! $ticked ) {
+			// Round 2 (0.46.38): the page posts the day it was drawn with (qt_late_drawn, '' = none). An unticked
+			// Save forgets only that: a day kept since in another window stays, and this page is reloaded.
+			$stored = self::pending_day( $order_id );
+			$drawn  = isset( $raw['qt_late_drawn'] ) && is_scalar( $raw['qt_late_drawn'] ) ? trim( (string) $raw['qt_late_drawn'] ) : null;
+			if ( null !== $drawn && '' !== $stored && $stored !== $drawn ) {
+				$out['state'] = 'changed';
+				$out['day']   = $stored;
+				/* translators: %s: "QT starts Wed 12-16-26" */
+				$out['text'] = sprintf( __( 'Start QT late was changed in another window (%s): this page was reloaded.', 'fishotel-misc-plugin' ), self::starts_words( $stored ) );
+				return $out;
+			}
+			self::keep_pending( $order_id, '', $exists );
+			$out['state'] = 'forgotten';
+			return $out;
+		}
+		$typed = isset( $raw['qt_late_day'] ) && is_scalar( $raw['qt_late_day'] ) ? Dates::field( sanitize_text_field( (string) $raw['qt_late_day'] ) ) : '';
+		$check = '' === $typed ? array(
+			'day'   => '',
+			'error' => self::refusal( '' ),
+		) : self::checkin_day( $typed, (string) $received, (string) $today );
+		if ( '' !== $check['error'] || ! Replay::is_date( $typed ) ) {
+			self::keep_pending( $order_id, '', $exists );
+			$out['state'] = 'not_kept';
+			/* translators: %s: why (the check-in's own words) */
+			$out['text'] = sprintf( __( 'Start QT late was not kept: %s', 'fishotel-misc-plugin' ), '' !== $check['error'] ? $check['error'] : self::refusal( '' ) );
+			return $out;
+		}
+		self::keep_pending( $order_id, $typed, $exists );
+		$out['state'] = 'kept';
+		$out['day']   = $typed;
+		/* translators: %s: "QT starts Mon 12-14-26" */
+		$out['text'] = sprintf( __( 'Start QT late kept for Check in received fish: %s.', 'fishotel-misc-plugin' ), self::starts_words( $typed ) );
+		return $out;
+	}
+
+	/**
+	 * "QT starts Wed 12-16-26" whatever the day: a choice kept before any
+	 * fish are checked in has not started anything yet (0.46.38).
+	 *
+	 * @param string $ymd The day.
+	 * @return string
+	 */
+	public static function starts_words( $ymd ) {
+		/* translators: %s: date */
+		return sprintf( __( 'QT starts %s', 'fishotel-misc-plugin' ), self::day_words( $ymd ) );
+	}
+
+	/**
 	 * Whether the 1.9 column is there: until then nothing is written.
 	 *
 	 * @return bool
@@ -336,7 +483,8 @@ class Qt_Start {
 	 * @param string  $today     Site date.
 	 * @param array   $settings  Settings.
 	 * @param array   $protocols Settings::protocols().
-	 * @return array card (card()), other (the QT start the order's groups already have, ''), dosing (dosing_sentence()).
+	 * @return array card (card()), other (the QT start the order's groups already have, ''), dosing (dosing_sentence()),
+	 *               pending (pending_day(): Start QT late as a Save kept it, '').
 	 */
 	public static function order_panel( $store, array $order, array $groups, $today, array $settings, array $protocols ) {
 		$open = array();
@@ -400,9 +548,11 @@ class Qt_Start {
 		}
 		$dosing = implode( ' ', $sentences );
 		return array(
-			'card'   => self::card( $order, $open, $today ),
-			'other'  => $other,
-			'dosing' => $dosing,
+			'card'    => self::card( $order, $open, $today ),
+			'other'   => $other,
+			'dosing'  => $dosing,
+			// "Start QT late" as a Save of the order page left it (0.46.38): the tick is drawn from it.
+			'pending' => self::pending_day( (int) ( $order['id'] ?? 0 ) ),
 		);
 	}
 

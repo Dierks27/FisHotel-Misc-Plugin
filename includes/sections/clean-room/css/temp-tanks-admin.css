@@ -377,6 +377,47 @@ a.fh-cr-chip--todo {
 	color: var(--fh-accent, #00a0d2);
 }
 
+/* A copper reading in a block's water, any day (0.46.38), and "Log this dose" on a line. */
+.fh-cr-reading {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px 10px;
+	margin: 0 0 8px;
+	font-size: 13px;
+	color: var(--fh-text-primary, #e0e0e0);
+}
+
+.fh-cr-reading label {
+	font-weight: 600;
+}
+
+.fh-cr-reading .fh-cr-reading__value {
+	width: 6em;
+}
+
+.fh-cr-reading__last {
+	font-size: 12px;
+	color: var(--fh-text-secondary, #a0a0a0);
+}
+
+.fh-cr-todo-dose {
+	align-self: center;
+}
+
+/* The answer of Log reading / Log this dose beside its water: at once, and kept across the reload (0.46.38). */
+.fh-cr-said {
+	margin: 0 0 8px;
+}
+
+.fh-cr-said:empty {
+	display: none;
+}
+
+.fh-cr-todo-block .fh-cr-said-kept {
+	margin: 0 0 8px;
+}
+
 .fh-cr-todo-line__for {
 	padding: 1px 8px;
 	border-radius: 999px;

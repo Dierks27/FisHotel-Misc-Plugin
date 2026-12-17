@@ -2340,22 +2340,52 @@ class Front_Desk {
 	 * A copper reading on the tank.
 	 */
 	private static function act_copper( array $ctx, array $raw ) {
+		return self::log_copper( $ctx['store'], array( 'tank' => $ctx['tank'] ), $raw, $ctx['base'], (array) $ctx['settings'] );
+	}
+
+	/**
+	 * A copper reading — the one write behind the phone's Copper screen
+	 * (on the page's tank) and the desk's reading box on To do (0.46.38: on
+	 * a building — the whole system, every tank of it reads it — or on a
+	 * temporary tank, its own water). The same rule and the same words for
+	 * both: a number from 0 to 99, else "How much? A reading like 2.4.".
+	 * The caller has checked the capability and the nonce, and that the
+	 * place is one a reading may go on.
+	 *
+	 * @param object $store Store (or stand-in): log_tank(), log_building().
+	 * @param array  $where tank (the tank row) or building (the building row).
+	 * @param array  $raw   value.
+	 * @param array  $base  actor_id, source.
+	 * @param array  $settings Settings (copper_floor).
+	 * @return array message, event_ids — or error.
+	 */
+	public static function log_copper( $store, array $where, array $raw, array $base, array $settings ) {
 		$value = isset( $raw['value'] ) && is_scalar( $raw['value'] ) && is_numeric( $raw['value'] ) ? round( (float) $raw['value'], 3 ) : null;
 		if ( null === $value || $value < 0 || $value > 99 ) {
 			return array( 'error' => __( 'How much? A reading like 2.4.', 'fishotel-misc-plugin' ) );
 		}
 
-		$id = $ctx['store']->log_tank( (int) $ctx['tank']['id'], array_merge( $ctx['base'], array( 'kind' => 'copper', 'value' => $value ) ) );
+		$log      = array_merge( $base, array( 'kind' => 'copper', 'value' => $value ) );
+		$building = isset( $where['building'] ) && is_array( $where['building'] ) ? $where['building'] : null;
+		$id       = $building ? $store->log_building( (int) $building['id'], $log ) : $store->log_tank( (int) $where['tank']['id'], $log );
 		if ( ! $id ) {
 			return array( 'error' => __( 'The reading could not be saved. Try again.', 'fishotel-misc-plugin' ) );
 		}
 
-		$state = Protocol::copper_state( $value, (float) $ctx['settings']['copper_floor'] );
+		$state = Protocol::copper_state( $value, (float) ( $settings['copper_floor'] ?? 0 ) );
 		$text  = rtrim( rtrim( number_format( $value, 2, '.', '' ), '0' ), '.' );
+		$low   = 'low' === $state ? ' · ' . __( 'too low', 'fishotel-misc-plugin' ) : '';
 
+		if ( $building ) {
+			return array(
+				/* translators: 1: reading, 2: building label */
+				'message'   => sprintf( __( 'Copper %1$s logged · %2$s, whole system', 'fishotel-misc-plugin' ), $text, Layout::building_label( $building ) ) . $low,
+				'event_ids' => array(),
+			);
+		}
 		return array(
 			/* translators: 1: reading, 2: tank number */
-			'message'   => sprintf( __( 'Copper %1$s in Tank %2$d', 'fishotel-misc-plugin' ), $text, (int) $ctx['tank']['number'] ) . ( 'low' === $state ? ' · ' . __( 'too low', 'fishotel-misc-plugin' ) : '' ),
+			'message'   => sprintf( __( 'Copper %1$s in Tank %2$d', 'fishotel-misc-plugin' ), $text, (int) $where['tank']['number'] ) . $low,
 			'event_ids' => array(),
 		);
 	}
@@ -2389,6 +2419,20 @@ class Front_Desk {
 	 * to add") logs the reading alone — once, by the same rule.
 	 */
 	private static function act_dose( array $ctx, array $raw ) {
+		return self::save_dose( $ctx, $raw );
+	}
+
+	/**
+	 * The body of act_dose(), shared with the desk's "Log this dose" on To
+	 * do (0.46.38, Admin_Temp::desk_dose()): the same checks, the same
+	 * rows, the same answers. The caller has checked the capability and
+	 * the nonce.
+	 *
+	 * @param array $ctx store, settings, today, tank (the tank row), base (actor_id, source).
+	 * @param array $raw The dose payload (see act_dose()).
+	 * @return array message, event_ids, reading — or error (with stale / confirm).
+	 */
+	public static function save_dose( array $ctx, array $raw ) {
 		$tank       = $ctx['tank'];
 		$store      = $ctx['store'];
 		$medication = Medications::get( Medications::clean_key( $raw['medication'] ?? '' ), Medications::from_settings( (array) $ctx['settings'] ) );

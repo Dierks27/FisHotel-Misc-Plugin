@@ -16,6 +16,9 @@
  * @var object $store        The store (the pull list's pickers).
  * @var array  $settings     Settings.
  * @var string $flash        What a correction just did ('' = nothing).
+ * @var array  $said         The answer of the To do tab's own Log reading / Log this dose kept across the reload
+ *                           (text, ok, at = the reading row: Admin_Temp::place_key()), also shown at the top by
+ *                           tabs.php; empty for any other notice (0.46.38).
  * @var array  $past_due     Past_Due::todo_list(): the groups ACTION NEEDED (each with what to do, linked to its row on the
  *                           Fish groups tab) and the count of unrecorded Finished QT days (one line).
  */
@@ -25,6 +28,7 @@ defined( 'ABSPATH' ) || exit;
 use FisHotel\Misc\Dates;
 use FisHotel\Misc\Sections\Clean_Room\Admin_Temp;
 use FisHotel\Misc\Sections\Clean_Room\Clean_Room;
+use FisHotel\Misc\Sections\Clean_Room\Dose;
 use FisHotel\Misc\Sections\Clean_Room\Layout;
 use FisHotel\Misc\Sections\Clean_Room\Past_Due;
 
@@ -163,6 +167,21 @@ $fh_pull_first = isset( $list['pull'] ) && is_array( $list['pull'] ) && (int) ( 
 				<?php endif; ?>
 			</header>
 
+			<?php if ( ! empty( $fh_block['reading']['show'] ) ) : // A reading of this water, any day — "if I test on an off day" (0.46.38). ?>
+				<?php $fh_rid = 'fh-cr-reading-' . ( 'tank' === $fh_block['reading']['scope'] ? 't' . (int) $fh_block['reading']['tank'] : 'b' . (int) $fh_block['reading']['building'] ); ?>
+				<form class="fh-cr-reading" data-scope="<?php echo esc_attr( $fh_block['reading']['scope'] ); ?>" data-building="<?php echo esc_attr( (int) $fh_block['reading']['building'] ); ?>" data-tank="<?php echo esc_attr( (int) $fh_block['reading']['tank'] ); ?>" onsubmit="return false;">
+					<label for="<?php echo esc_attr( $fh_rid ); ?>"><?php esc_html_e( 'Copper reading:', 'fishotel-misc-plugin' ); ?></label>
+					<input type="text" inputmode="decimal" autocomplete="off" size="6" maxlength="8" id="<?php echo esc_attr( $fh_rid ); ?>" class="fh-cr-input fh-cr-reading__value" aria-describedby="<?php echo esc_attr( $fh_rid . '-last' ); ?>">
+					<button type="submit" class="button fh-cr-reading__log"><?php esc_html_e( 'Log reading', 'fishotel-misc-plugin' ); ?></button>
+					<span class="fh-cr-reading__last" id="<?php echo esc_attr( $fh_rid . '-last' ); ?>"><?php echo esc_html( $fh_block['reading']['last'] ); ?></span>
+				</form>
+				<?php if ( ! empty( $said ) && Admin_Temp::place_key( $fh_block['reading'] ) === $said['at'] ) : // The answer of Log reading / Log this dose, kept across the reload: here too, beside its water (0.46.38). ?>
+					<?php $fh_said_ok = ! empty( $said['ok'] ); ?>
+					<div class="fishotel-misc-notice fh-cr-flash fh-cr-said-kept fishotel-misc-notice--<?php echo esc_attr( $fh_said_ok ? 'success' : 'warning' ); ?>" role="<?php echo esc_attr( $fh_said_ok ? 'status' : 'alert' ); ?>"><?php echo esc_html( $said['text'] ); ?></div>
+				<?php endif; ?>
+				<p class="fh-cr-status fh-cr-said" aria-live="polite"></p>
+			<?php endif; ?>
+
 			<?php if ( ! empty( $fh_block['fast'] ) ) : // Its fish ship today: the reason it has no Feed. Not a line to tick, not counted. ?>
 				<p class="fh-cr-fast"><?php echo esc_html( $fh_block['fast']['text'] ); ?></p>
 			<?php endif; ?>
@@ -208,6 +227,9 @@ $fh_pull_first = isset( $list['pull'] ) && is_array( $list['pull'] ) && (int) ( 
 								<span class="fh-cr-todo-line__step"><?php echo esc_html( $fh_feed ? Admin_Temp::feed_text( $fh_item ) : $fh_item['label'] ); ?></span>
 								<?php if ( '' !== $fh_detail ) : ?>
 									<span class="fh-cr-todo-line__dose"><?php echo esc_html( $fh_detail ); ?></span>
+								<?php endif; ?>
+								<?php if ( empty( $fh_item['done'] ) && 'add' === (string) ( $fh_item['level']['state'] ?? '' ) ) : // The Dose sheet's sum for this water, logged as its Save logs it (0.46.38). ?>
+									<button type="button" class="button button-small fh-cr-todo-dose" data-scope="<?php echo esc_attr( 'tank' === $fh_item['scope'] ? 'tank' : 'system' ); ?>" data-building="<?php echo esc_attr( $fh_item['building_id'] ); ?>" data-tank="<?php echo esc_attr( $fh_item['tank'] ); ?>" data-key="<?php echo esc_attr( $fh_item['key'] ); ?>" data-label="<?php echo esc_attr( $fh_item['label'] ); ?>" data-seen="<?php echo esc_attr( (string) $fh_item['level']['seen'] ); ?>"<?php foreach ( Admin_Temp::shown_fields( $fh_item['level'] ) as $fh_field => $fh_shown ) : // What the line shows: posted back to be compared, never logged (0.46.38). ?> data-<?php echo esc_attr( str_replace( '_', '-', $fh_field ) ); ?>="<?php echo esc_attr( $fh_shown ); ?>"<?php endforeach; ?> aria-label="<?php echo esc_attr( sprintf( /* translators: 1: amount with unit, 2: the step, 3: the block */ __( 'Log this dose: %1$s for %2$s, %3$s', 'fishotel-misc-plugin' ), Dose::amount_text( (float) $fh_item['level']['amount'], (string) $fh_item['level']['unit'] ), (string) $fh_item['label'], (string) $fh_block['title'] ) ); ?>"><?php esc_html_e( 'Log this dose', 'fishotel-misc-plugin' ); ?></button>
 								<?php endif; ?>
 								<?php if ( '' !== $fh_item['for'] ) : ?>
 									<span class="fh-cr-todo-line__for"><?php echo esc_html( sprintf( /* translators: %s: "day 2 group" */ __( 'for the %s', 'fishotel-misc-plugin' ), $fh_item['for'] ) ); ?></span>

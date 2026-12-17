@@ -5,8 +5,13 @@
  *
  * Every write is one AJAX action (fishotel_cleanroom_temp) carrying an
  * `act` — the same acts the phone posts: setup, setup_edit, setup_steps,
- * takedown, todo_tick. The server answers with the sentence to show; the
- * page then reloads on the room as it is.
+ * takedown, todo_tick — and the To do tab's own two (0.46.38, not phone
+ * acts): todo_reading (a copper reading in a block's water, any day) and
+ * todo_dose ("Log this dose" on a dose to a level: the server works the
+ * amount out again and logs it only when it is what the line showed —
+ * the page posts what it showed, to compare). The server answers with the
+ * sentence to show; the page then reloads on the room as it is, and the
+ * answer of those two is shown again after the reload (0.46.38).
  *
  * "Set up a temporary tank": choosing what it is for offers the treatment
  * schedules that carry that word first, and whichever schedule is picked
@@ -92,10 +97,55 @@
 		return out;
 	}
 
+	/**
+	 * What "Log this dose" posts (pure; 0.46.38): the place and the step,
+	 * what the page knew (seen) and what its line showed (shown_*: the
+	 * amount, the reading, the level, the gallons). The server works every
+	 * number out again and only compares these: when its answer differs,
+	 * it writes nothing and the page is reloaded.
+	 *
+	 * @param {function(string): (string|undefined)} attr The button's attribute by name.
+	 * @return {Object}
+	 */
+	function doseFields(attr) {
+		function get(name, fallback) {
+			var value = attr(name);
+			return String(value === null || typeof value === 'undefined' ? fallback : value);
+		}
+		return {
+			act: 'todo_dose',
+			scope: get('data-scope', 'system'),
+			building: get('data-building', '0'),
+			tank: get('data-tank', '0'),
+			key: get('data-key', ''),
+			label: get('data-label', ''),
+			seen: get('data-seen', ''), // The latest dose of it in that water the page knew of.
+			shown_dose: get('data-shown-dose', ''),
+			shown_now: get('data-shown-now', ''),
+			shown_target: get('data-shown-target', ''),
+			shown_gallons: get('data-shown-gallons', '')
+		};
+	}
+
+	/**
+	 * Whether a refused answer asks for the page to be reloaded (pure;
+	 * 0.46.38): a To do line that is out of date. The answer is kept by the
+	 * server and shown again after the reload.
+	 *
+	 * @param {Object} res The answer (an AJAX body, or the failed request with responseJSON).
+	 * @return {boolean}
+	 */
+	function answerReloads(res) {
+		var body = res && res.responseJSON ? res.responseJSON : res;
+		return !!(body && body.data && body.data.reload);
+	}
+
 	var api = {
 		offer: offer,
 		previewLines: previewLines,
-		stepsFromRows: stepsFromRows
+		stepsFromRows: stepsFromRows,
+		doseFields: doseFields,
+		answerReloads: answerReloads
 	};
 
 	root.fhCleanRoomTempHelpers = api;
@@ -124,6 +174,10 @@
 			.done(function (res) {
 				if (!res || !res.success) {
 					say($status, false, (res && res.data && res.data.message) || i18n.error || 'Something went wrong.');
+					if (answerReloads(res)) {
+						root.setTimeout(function () { root.location.reload(); }, 700); // Out of date: the answer is shown again after it.
+						return;
+					}
 					if ($buttons) {
 						$buttons.prop('disabled', false);
 					}
@@ -134,6 +188,12 @@
 			})
 			.fail(function (res) {
 				say($status, false, (res && res.responseJSON && res.responseJSON.data && res.responseJSON.data.message) || i18n.error || 'Something went wrong.');
+				if (answerReloads(res)) {
+					// A To do line out of date (0.46.38): the server kept the sentence; the page shows it again,
+					// at the top and beside the block, with the line as it is now.
+					root.setTimeout(function () { root.location.reload(); }, 700);
+					return;
+				}
 				if ($buttons) {
 					$buttons.prop('disabled', false);
 				}
@@ -352,5 +412,32 @@
 				label: String($button.attr('data-label') || '')
 			}, $('.fh-cr-todo-status'), $button);
 		});
+
+		/* The To do tab (0.46.38): a copper reading in a block's water, any day. The server reads it as the phone's reading. */
+		$(document).on('submit', '.fh-cr-reading', function (e) {
+			e.preventDefault();
+			var $form = $(this);
+			post({
+				act: 'todo_reading',
+				scope: String($form.attr('data-scope') || 'system'),
+				building: String($form.attr('data-building') || '0'),
+				tank: String($form.attr('data-tank') || '0'),
+				value: String($form.find('.fh-cr-reading__value').val() || '')
+			}, blockStatus($form), $form.find('button, input'));
+			return false;
+		});
+
+		/* "Log this dose": the server works the amount out again and logs it only when it is what the line showed. */
+		$(document).on('click', '.fh-cr-todo-dose', function () {
+			var $button = $(this);
+			post(doseFields(function (name) { return $button.attr(name); }), blockStatus($button), $button.closest('li').find('button'));
+		});
+
+		/* The answer of a desk write: at the top of the tab and beside the block's reading row (.fh-cr-said, 0.46.38). */
+		function blockStatus($from) {
+			var $block = $from.closest('.fh-cr-todo-block');
+			$block.find('.fh-cr-said-kept').remove(); // The last answer kept across a reload goes.
+			return $('.fh-cr-todo-status').add($block.find('.fh-cr-said'));
+		}
 	});
 })(typeof window !== 'undefined' ? window : globalThis, typeof jQuery !== 'undefined' ? jQuery : null);
