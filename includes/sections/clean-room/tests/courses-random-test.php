@@ -15,7 +15,11 @@
  *   dose: projected ≥ the last counted dose, and an extra is never part
  *   of the run;
  * - a dose closer than the gap, or the same day twice, changes nothing;
- * - one more day with no new dose never takes anything back.
+ * - one more day with no new dose never takes anything back;
+ * - (round 2) an assumed dose is never closer than the gap to a real one,
+ *   and moving the assumption line never breaks a run that real doses
+ *   keep whole; a dose in water a group came into that day takes its last
+ *   dose's place, never one dose more.
  *
  * Seeded, so a failure is the same every run.
  *
@@ -43,7 +47,7 @@ function ymd_of( $n ) {
  * The plain walk: whole day numbers, one day at a time from the start to
  * today. Written apart from Courses::run() on purpose.
  */
-function naive( array $rule, array $plan, $start, array $doses, $today, $fence, $join, $finish ) {
+function naive( array $rule, array $plan, $start, array $doses, $today, $fence, $join, $finish, array $arrive = array() ) {
 	$gap    = $rule['gap'];
 	$slack  = $rule['slack'];
 	$needed = $plan['needed'];
@@ -55,6 +59,19 @@ function naive( array $rule, array $plan, $start, array $doses, $today, $fence, 
 	foreach ( $doses as $x ) {
 		$on[ day_of( $x ) ] = true;
 	}
+	$came = array();
+	foreach ( $arrive as $x ) {
+		$came[ day_of( $x ) ] = true;
+	}
+	// A real dose from day $from on (up to today) closer than the gap to day $due: that dose is the one due then.
+	$near = static function ( $from, $due ) use ( $on, $s, $t_end, $gap ) {
+		for ( $x = max( $from, $s ); $x <= $t_end; $x++ ) {
+			if ( ! empty( $on[ $x ] ) ) {
+				return $x - $due < $gap;
+			}
+		}
+		return false;
+	};
 
 	$first   = $s + $plan['days'][0] - 1;
 	$p_last  = $s + $plan['days'][ $needed - 1 ] - 1;
@@ -70,8 +87,9 @@ function naive( array $rule, array $plan, $start, array $doses, $today, $fence, 
 
 	$t = $s;
 	for ( ; $t <= $t_end && $count < $needed; $t++ ) {
-		// Every window that is over (yesterday or before) and before the fence, with no dose: assumed.
-		while ( $count < $needed && null !== $f && $ok < $f && $ok < $t ) {
+		// Every window that is over (yesterday or before) and before the fence, with no dose: assumed — unless
+		// the next real dose lies closer to its day than the gap.
+		while ( $count < $needed && null !== $f && $ok < $f && $ok < $t && ! $near( $t, $due ) ) {
 			$counted[] = array( $due, 'assumed', $run );
 			$last      = $due;
 			$count++;
@@ -85,6 +103,13 @@ function naive( array $rule, array $plan, $start, array $doses, $today, $fence, 
 			continue;
 		}
 		if ( null !== $last && $t - $last < $gap ) {
+			if ( ! empty( $came[ $t ] ) && $counted && 'logged' === $counted[ count( $counted ) - 1 ][1] ) {
+				// In water it came into that day: this dose takes its last dose's place.
+				$counted[ count( $counted ) - 1 ][0] = $t;
+				$last                                = $t;
+				$due                                 = $t + $gap;
+				$ok                                  = $t + $slack;
+			}
 			continue;
 		}
 		if ( $t <= $ok ) {
@@ -107,7 +132,7 @@ function naive( array $rule, array $plan, $start, array $doses, $today, $fence, 
 		$ok        = $t + $slack;
 	}
 	// Past today, windows before the fence (the fence is never after today here).
-	while ( $count < $needed && null !== $f && $ok < $f && $ok < $t_end + 1 ) {
+	while ( $count < $needed && null !== $f && $ok < $f && $ok < $t_end + 1 && ! $near( $t_end + 1, $due ) ) {
 		$counted[] = array( $due, 'assumed', $run );
 		$last      = $due;
 		$count++;
@@ -245,7 +270,13 @@ function random_case() {
 	$fence  = 0 === mt_rand( 0, 2 ) ? '' : ymd_of( mt_rand( day_of( '2026-11-01' ), day_of( $today ) ) );
 	$join   = 0 === mt_rand( 0, 2 ) ? ymd_of( day_of( $start ) + mt_rand( 0, 3 ) ) : '';
 	$finish = 0 === mt_rand( 0, 1 ) ? '' : ymd_of( day_of( $start ) + end( $days ) + mt_rand( 0, 8 ) );
-	return array( $rule, $plan, $start, $doses, $today, $fence, $join, $finish );
+	$arrive = array();
+	foreach ( $doses as $x ) {
+		if ( 0 === mt_rand( 0, 7 ) ) {
+			$arrive[] = $x; // Given in water the group came into that day.
+		}
+	}
+	return array( $rule, $plan, $start, $doses, $today, $fence, $join, $finish, $arrive );
 }
 
 $cases    = 3000;
@@ -262,10 +293,10 @@ $tally = array();
 
 for ( $c = 0; $c < $cases; $c++ ) {
 	$case = random_case();
-	list( $rule, $plan, $start, $doses, $today, $fence, $join, $finish ) = $case;
-	$r     = Courses::run( $rule, $plan, $start, $doses, $today, $fence, $join, $finish );
+	list( $rule, $plan, $start, $doses, $today, $fence, $join, $finish, $arrive ) = $case;
+	$r     = Courses::run( $rule, $plan, $start, $doses, $today, $fence, $join, $finish, $arrive );
 	$got   = shape( $r );
-	$want  = naive( $rule, $plan, $start, $doses, $today, $fence, $join, $finish );
+	$want  = naive( $rule, $plan, $start, $doses, $today, $fence, $join, $finish, $arrive );
 	$tally[ $got['state'] ] = ( $tally[ $got['state'] ] ?? 0 ) + 1;
 	if ( $got === $want ) {
 		$agree++;
@@ -277,7 +308,8 @@ for ( $c = 0; $c < $cases; $c++ ) {
 	$prev = null;
 	foreach ( $r['counted'] as $row ) {
 		if ( null !== $prev ) {
-			$apart = Courses::apart( $prev['date'], $row['date'] );
+			// A dose that took the place of another (water the group came into) kept the rule on its own day.
+			$apart = Courses::apart( $prev['date'], $row['was'] ?? $row['date'] );
 			if ( $row['run'] === $prev['run'] && ( $apart < $rule['gap'] || $apart > $rule['slack'] ) ) {
 				$note( 'a gap inside a run outside the rule', $case, $prev['date'] . ' → ' . $row['date'] );
 			}
@@ -287,6 +319,22 @@ for ( $c = 0; $c < $cases; $c++ ) {
 		}
 		$prev = $row;
 	}
+	// A dose is taken as given only before the assumption line, and never closer than the gap before a real
+	// dose (that real dose is the dose, given late).
+	foreach ( $r['counted'] as $row ) {
+		if ( 'assumed' !== $row['how'] ) {
+			continue;
+		}
+		if ( '' === $fence || strcmp( Replay::add_days( $row['date'], $rule['slack'] - $rule['gap'] ), $fence ) >= 0 ) {
+			$note( 'a dose assumed whose window did not close before the assumption line', $case, $row['date'] );
+		}
+		foreach ( $doses as $x ) {
+			if ( strcmp( $x, $row['date'] ) > 0 && strcmp( $x, $today ) <= 0 && Courses::apart( $row['date'], $x ) < $rule['gap'] ) {
+				$note( 'a dose assumed closer than the gap before a real one', $case, $row['date'] . ' / ' . $x );
+			}
+		}
+	}
+
 	// One next due day, a dose number within the run.
 	if ( $r['n'] < 1 || $r['n'] > $r['needed'] ) {
 		$note( 'n out of the run', $case, (string) $r['n'] );
@@ -316,7 +364,7 @@ for ( $c = 0; $c < $cases; $c++ ) {
 	}
 
 	// The same day twice changes nothing.
-	$twice = Courses::run( $rule, $plan, $start, array_merge( $doses, $doses ), $today, $fence, $join, $finish );
+	$twice = Courses::run( $rule, $plan, $start, array_merge( $doses, $doses ), $today, $fence, $join, $finish, $arrive );
 	if ( shape( $twice ) !== $got ) {
 		$note( 'duplicate rows changed the answer', $case );
 	}
@@ -329,7 +377,7 @@ for ( $c = 0; $c < $cases; $c++ ) {
 			if ( strcmp( $extra_day, $today ) <= 0 && ! in_array( $extra_day, $doses, true ) ) {
 				// Only when no later dose of the list would be read differently: the next listed dose is
 				// at least gap after the counted one anyway (the extra sits strictly between them).
-				$more = Courses::run( $rule, $plan, $start, array_merge( $doses, array( $extra_day ) ), $today, $fence, $join, $finish );
+				$more = Courses::run( $rule, $plan, $start, array_merge( $doses, array( $extra_day ) ), $today, $fence, $join, $finish, $arrive );
 				if ( shape( $more ) !== $got ) {
 					$note( 'a dose closer than the gap changed the answer', $case, $extra_day );
 				}
@@ -338,7 +386,7 @@ for ( $c = 0; $c < $cases; $c++ ) {
 	}
 
 	// One more day with no new dose takes nothing back: the same doses counted, the shift not smaller.
-	$later = Courses::run( $rule, $plan, $start, $doses, Replay::add_days( $today, 1 ), $fence, $join, $finish );
+	$later = Courses::run( $rule, $plan, $start, $doses, Replay::add_days( $today, 1 ), $fence, $join, $finish, $arrive );
 	$tomorrow_dose = in_array( Replay::add_days( $today, 1 ), $doses, true );
 	if ( ! $tomorrow_dose && ( $later['counted'] !== $r['counted'] || $later['shift'] < $r['shift'] ) ) {
 		$note( 'one more day took something back', $case, json_encode( shape( $later ) ) );
@@ -370,10 +418,21 @@ for ( $c = 0; $c < $cases; $c++ ) {
 			foreach ( $sorted as $x ) {
 				$delayed[] = $x === $moved_from ? $moved_to : $x;
 			}
-			$d2 = Courses::run( $rule, $plan, $start, $delayed, $today, $fence, $join, $finish );
+			$came = array();
+			foreach ( $arrive as $x ) {
+				$came[] = $x === $moved_from ? $moved_to : $x; // The dose keeps where it was given.
+			}
+			$d2 = Courses::run( $rule, $plan, $start, $delayed, $today, $fence, $join, $finish, $came );
 			// A broken run is projected from today (a new run could start today); a later last dose can
-			// keep a run from breaking at all, so the two are compared only while neither is broken.
-			if ( 'broken' !== $r['state'] && 'broken' !== $d2['state'] && $d2['shift'] < $r['shift'] ) {
+			// keep a run from breaking at all, so the two are compared only while neither is broken. Nor
+			// when either walk took a dose as given (a later real dose can leave a window to be assumed:
+			// the plan's day then counts), nor for a dose in water the group came into that day (closer
+			// than the gap it takes the last dose's place; a day later it is a dose of its own).
+			$assumed = false;
+			foreach ( array_merge( $r['counted'], $d2['counted'] ) as $row ) {
+				$assumed = $assumed || 'assumed' === $row['how'];
+			}
+			if ( ! $assumed && ! in_array( $moved_from, $arrive, true ) && 'broken' !== $r['state'] && 'broken' !== $d2['state'] && $d2['shift'] < $r['shift'] ) {
 				$note( 'a later dose made the shift smaller', $case, $moved_from . ' → ' . $moved_to . ': ' . $r['shift'] . ' → ' . $d2['shift'] );
 			}
 		}
@@ -385,6 +444,6 @@ ksort( $tally );
 echo '  states seen: ' . json_encode( $tally ) . "\n";
 check( 'every state is reached by the invented histories', 6 === count( $tally ), json_encode( $tally ) );
 check( "Courses::run() agrees with the plain day-by-day walk on all $cases histories", $cases === $agree, ( $cases - $agree ) . ' differ' );
-check( 'the rules hold for every history (gaps, restarts, one due day, finish after the last needed dose, duplicates, closer doses, one more day, a later dose)', ! $failures, implode( "\n       ", array_slice( $failures, 0, 12 ) ) . ( count( $failures ) > 12 ? "\n       … " . count( $failures ) . ' in all' : '' ) );
+check( 'the rules hold for every history (gaps, restarts, assumed doses, one due day, finish after the last needed dose, duplicates, closer doses, one more day, a later dose)', ! $failures, implode( "\n       ", array_slice( $failures, 0, 12 ) ) . ( count( $failures ) > 12 ? "\n       … " . count( $failures ) . ' in all' : '' ) );
 
 fh_finish();

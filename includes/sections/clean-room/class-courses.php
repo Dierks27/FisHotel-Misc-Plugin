@@ -287,33 +287,49 @@ class Courses {
 	 * medication for another group, else the plan's first day). After the
 	 * last counted dose L, a dose closer than the gap is ignored; one gap
 	 * to slack days later is counted (later than the gap = a late dose);
-	 * later than slack, the run is broken and that dose starts a new run. A
-	 * dose window that closed before $fence with no dose gets an assumed
-	 * dose on its due day (days before the fence are not judged). The run
-	 * is done at the needed-th dose of the run it is in.
+	 * later than slack, the run is broken and that dose starts a new run.
+	 *
+	 * Real doses are the truth of a run. Only a plan dose whose whole
+	 * window closed before the ASSUMPTION line ($assume: the install day,
+	 * a change of the schedule, the day the group was first entered —
+	 * never "Count missed steps from today", never what only decides what
+	 * is listed) and that has no real dose is taken as given, on its due
+	 * day — and not even then when a real dose lies closer to that day
+	 * than the gap: that real dose IS the dose, given early or late. So a
+	 * run really broken after the line stays broken, and a late first dose
+	 * is never "too close" to an assumed one.
+	 *
+	 * A dose in water the group came into that day ($arrive) that is
+	 * closer than the gap to its last counted dose takes that dose's place
+	 * (the group now runs on the new water's days; it is not a dose more):
+	 * the water is never dosed two days running because a group came in.
+	 *
+	 * The run is done at the needed-th dose of the run it is in.
 	 *
 	 * @param array    $rule   rule().
 	 * @param array    $plan   plan().
 	 * @param string   $start  The group's QT start (day 1), Y-m-d.
 	 * @param string[] $doses  Site dates of the doses that count for this group (any order, duplicates allowed).
 	 * @param string   $today  Site date.
-	 * @param string   $fence  The first day judged ('' = none).
+	 * @param string   $assume The assumption line ('' = none).
 	 * @param string   $join   The water's next dose day when it runs the medication for another group ('' = none).
 	 * @param string   $finish The (moved) finish day: extras are listed only before it ('' = all listed).
+	 * @param string[] $arrive Days of $doses given in water the group came into that day.
 	 * @return array {
 	 *   state: waiting|upcoming|due|last_day|broken|done, n, needed, run_no, last, next_due, last_ok,
-	 *   counted[] {date, how: logged|assumed, late, run}, late[], breaks[] {after, due, by},
+	 *   counted[] {date, how: logged|assumed, late, run, was?}, late[], breaks[] {after, due, by},
 	 *   planned_last, projected_last, shift, extras[] {date, kind: planned|offered, given}, join (as given)
 	 * }
 	 */
-	public static function run( array $rule, array $plan, $start, array $doses, $today, $fence = '', $join = '', $finish = '' ) {
+	public static function run( array $rule, array $plan, $start, array $doses, $today, $assume = '', $join = '', $finish = '', array $arrive = array() ) {
 		$gap    = max( 1, (int) $rule['gap'] );
 		$slack  = max( $gap, (int) $rule['slack'] );
 		$needed = max( 1, (int) ( $plan['needed'] ?? $rule['run'] ) );
 		$days   = array_values( array_map( 'intval', (array) ( $plan['days'] ?? array() ) ) );
 		$start  = (string) $start;
 		$today  = (string) $today;
-		$fence  = Replay::is_date( $fence ) ? (string) $fence : '';
+		$assume = Replay::is_date( $assume ) ? (string) $assume : '';
+		$arrive = array_flip( array_map( 'strval', $arrive ) );
 
 		$first_planned = Replay::add_days( $start, ( $days ? $days[0] : 1 ) - 1 );
 		$planned_last  = Replay::add_days( $start, ( isset( $days[ $needed - 1 ] ) ? $days[ $needed - 1 ] : ( $days ? end( $days ) : 1 ) ) - 1 );
@@ -343,8 +359,9 @@ class Courses {
 
 		while ( $in_run < $needed ) {
 			$d = $i < $total ? $list[ $i ] : '';
-			// A window that closed before the fence with no dose in it: assumed given on its due day.
-			if ( '' !== $fence && strcmp( $last_ok, $fence ) < 0 && ( '' === $d || strcmp( $d, $last_ok ) > 0 ) ) {
+			// A window that closed before the assumption line with no dose in it: assumed given on its due
+			// day — unless a real dose lies closer to that day than the gap (the real one is that dose).
+			if ( '' !== $assume && strcmp( $last_ok, $assume ) < 0 && ( '' === $d || strcmp( $d, $last_ok ) > 0 ) && ( '' === $d || self::apart( $next_due, $d ) >= $gap ) ) {
 				$counted[] = array(
 					'date' => $next_due,
 					'how'  => 'assumed',
@@ -362,6 +379,16 @@ class Courses {
 			}
 			$i++;
 			if ( '' !== $last && self::apart( $last, $d ) < $gap ) {
+				if ( isset( $arrive[ $d ] ) && $counted && 'logged' === $counted[ count( $counted ) - 1 ]['how'] ) {
+					// The water it came into that day: this dose takes the place of its last (one dose, the
+					// new water's day), so the run goes on with the water's rhythm.
+					$at                     = count( $counted ) - 1;
+					$counted[ $at ]['was']  = $counted[ $at ]['was'] ?? $counted[ $at ]['date'];
+					$counted[ $at ]['date'] = $d;
+					$last                   = $d;
+					$next_due               = Replay::add_days( $last, $gap );
+					$last_ok                = Replay::add_days( $last, $slack );
+				}
 				continue; // Closer than the gap: shared water dosed for someone else. Not counted, nothing broken.
 			}
 			if ( strcmp( $d, $last_ok ) <= 0 ) {
