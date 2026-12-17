@@ -2206,7 +2206,7 @@ class Missed {
 				}
 				$dn                            = (int) Replay::day_number( $start, $date );
 				$days_on[ $v ][ $date ][ $dn ] = true;
-				$items                         = self::day_items( $get( $v, (int) $clock['shift'], ! empty( $clock['cu_judged'] ) && $v === (string) $clock['water'] ), $dn, (string) $waters[ $v ]['area'], $pools[ $v ][ $date ] ?? array(), $date, $tank );
+				$items                         = self::day_items( $get( $v, (int) $clock['shift'], ! empty( $clock['cu_judged'] ) ), $dn, (string) $waters[ $v ]['area'], $pools[ $v ][ $date ] ?? array(), $date, $tank );
 				foreach ( $items as $item_key => $item ) {
 					if ( $item['done'] ) {
 						continue;
