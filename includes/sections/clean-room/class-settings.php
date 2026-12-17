@@ -578,6 +578,25 @@ class Settings {
 	}
 
 	/**
+	 * A change of schedule: the missed steps of the waters it touches are
+	 * counted from today (Missed::mark_plan()). Never in the way of the
+	 * save itself.
+	 *
+	 * @param string[] $keys Plan keys (Missed::protocol_fences()).
+	 * @return void
+	 */
+	public static function fence_missed( array $keys ) {
+		if ( ! $keys || ! class_exists( __NAMESPACE__ . '\\Missed' ) ) {
+			return;
+		}
+		try {
+			Missed::mark_plan( $keys, Clean_Room::today() );
+		} catch ( \Throwable $e ) {
+			unset( $e ); // The schedule is saved; the fence is a convenience.
+		}
+	}
+
+	/**
 	 * One Settings → Protocol operation on the schedules (pure): save the
 	 * steps of a template, add one (a seeded name gets its seed back, any
 	 * other the daily feeding alone), rename, delete (never the last one;
@@ -734,10 +753,13 @@ class Settings {
 		}
 
 		$protocols = self::save_protocols( $result['protocols'] );
+		$before    = array();
 		if ( ! empty( $result['renamed'] ) ) {
-			$store = new Store();
+			$store  = new Store();
+			$before = $store->buildings();
 			$store->rename_schedule( (string) $result['renamed'][0], (string) $result['renamed'][1] );
 		}
+		self::fence_missed( Missed::protocol_fences( $op, $result, $before ) );
 		self::follow_template_tags( $op, $result, $raw, $protocols );
 
 		wp_send_json_success(
@@ -909,6 +931,10 @@ class Settings {
 		$saved = $store->save_building( $building );
 		if ( ! $saved ) {
 			return array( 'errors' => array( __( 'The building could not be saved.', 'fishotel-misc-plugin' ) ) );
+		}
+		if ( $current && (string) $current['schedule'] !== (string) $building['schedule'] ) {
+			// Another schedule: its missed steps are counted from today (0.46.39).
+			self::fence_missed( array( 'b' . (int) $saved ) );
 		}
 
 		return array(

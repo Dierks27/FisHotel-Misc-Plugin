@@ -303,7 +303,7 @@ class Courses {
 	 * @return array {
 	 *   state: waiting|upcoming|due|last_day|broken|done, n, needed, run_no, last, next_due, last_ok,
 	 *   counted[] {date, how: logged|assumed, late, run}, late[], breaks[] {after, due, by},
-	 *   planned_last, projected_last, shift, extras[] {date, kind: planned|offered, given}
+	 *   planned_last, projected_last, shift, extras[] {date, kind: planned|offered, given}, join (as given)
 	 * }
 	 */
 	public static function run( array $rule, array $plan, $start, array $doses, $today, $fence = '', $join = '', $finish = '' ) {
@@ -493,6 +493,7 @@ class Courses {
 			'projected_last' => $projected,
 			'shift'          => $shift,
 			'extras'         => $extras,
+			'join'           => Replay::is_date( $join ) ? (string) $join : '',
 		);
 	}
 }
