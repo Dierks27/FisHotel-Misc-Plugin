@@ -65,6 +65,7 @@ php  includes/sections/clean-room/tests/missed-timeline-test.php # 0.46.39: the 
 php  includes/sections/clean-room/tests/missed-room-test.php    # 0.46.39: what was missed — the copper start, later copper, one-day steps, runs, shared water, moves, a temporary tank, the fences, answers, the option
 php  includes/sections/clean-room/tests/missed-water-random-test.php # 0.46.39: 120 invented weeks of one water: one rhythm, never asked closer than the gap, the finish after the last needed dose
 php  includes/sections/clean-room/tests/todo-missed-golden-test.php # 0.46.39: nothing missed reads exactly as 0.46.38 (golden file written by 0.46.38); the desk's red box, read only
+php  includes/sections/clean-room/tests/missed-agree-test.php  # 0.46.39: the runs drive what is due; desk, phone, tank screen, Dose sheet and Board agree
 php  includes/sections/clean-room/tests/qt-pending-test.php   # 0.46.38: the fish order's Save keeps Start QT late — kept / not kept / forgotten / changed in another window, "QT starts", the page draws it, the date box out of the form's check, check-in and delete forget it
 php  includes/sections/clean-room/tests/voice-readback-test.php # 0.46.36: the parser's read-back of spoken arrivals (size in inches, day, QT start) kept in fixtures/voice-readback.json
 php  includes/sections/clean-room/tests/unpack-rules-test.php  # 0.46.36: Unpack — the bag note, the Undo rule for two arrivals, a line's state, the numbers of a bag, check_in()'s bag options
@@ -912,6 +913,20 @@ system temp directory (`FH_TEST_TMP` overrides).
   this file run inside a copy of 0.46.38 with `FH_GOLDEN_WRITE=<path>`),
   the new 'missed' place empty; the desk's To do page the same with and
   without the missed reads; with a miss, the red box first, read only.
+  Since the runs drive what is due: also what the Dose sheet finds due;
+  the rooms with one QT day per water read exactly as 0.46.38, the two
+  rooms with two QT days in one water exactly so but for the treatment-run
+  lines (they follow the water's one rhythm: the fluke treatment on the
+  water's two days only, for both groups).
+- **missed-agree-test.php** (0.46.39) — the runs drive what is due today
+  and every screen agrees: the desk's list, the phone's list, a tank's
+  phone screen, the Dose sheet and the Board's card, on time (the
+  schedule's own days and words), one day late (the rest one day later,
+  the planned extra, the offered extra, the bath and the copper test,
+  ACTION NEEDED's planned day from the room and without it, the Ready to
+  ship day unchanged), two days late (a new run), the fluke treatment's
+  day 7 and day 8, no copper on the QT start day (fed only), two QT days
+  in one water (never daily).
 - **todo-dose-test.php** (0.46.38) — the desk's To do and a medication
   dosed to a level, numbers worked out by hand on 205 and 100 gallons:
   "test first: each 0.1 below 2.00 takes 14.2 ml for 205 gal" (6.9 ml on

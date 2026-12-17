@@ -2,345 +2,681 @@
     "seeded": {
         "2031-03-02": {
             "tanks": "47e77449c64b4dd2b3fdc8e57d79086e0af78c94",
-            "todo": "72011b9f2faad43589efdf4a3683173d04f54d36"
+            "todo": "72011b9f2faad43589efdf4a3683173d04f54d36",
+            "dose": "0ce9ecb61e4b3a6ca49fe8db1d093a712592f200",
+            "tanks_norun": "47e77449c64b4dd2b3fdc8e57d79086e0af78c94",
+            "todo_norun": "2ca5bcd94655f48e2f02ac9545f11c58dde382f6",
+            "dose_norun": "0ce9ecb61e4b3a6ca49fe8db1d093a712592f200"
         },
         "2031-03-03": {
             "tanks": "e2ef6ece91813632c870cb3aa297324af8c363f8",
-            "todo": "68ddbfb5329e8e400e93c9dfdbaaabb95a1a38aa"
+            "todo": "68ddbfb5329e8e400e93c9dfdbaaabb95a1a38aa",
+            "dose": "9f8535fc1daf539c41cb6b8097d3a4a227a5860b",
+            "tanks_norun": "e2ef6ece91813632c870cb3aa297324af8c363f8",
+            "todo_norun": "ed6bc1f013b5348bc581d3963383f3e235d08a61",
+            "dose_norun": "9f8535fc1daf539c41cb6b8097d3a4a227a5860b"
         },
         "2031-03-04": {
             "tanks": "f6259368625306dc1b5c9b520628bedda8fb779b",
-            "todo": "e06d20520599ff76f6220f38c7eb186c99384e75"
+            "todo": "e06d20520599ff76f6220f38c7eb186c99384e75",
+            "dose": "a58c3405cf4a7be2c92cd65248c1783ace56cc18",
+            "tanks_norun": "e5d67d46ed51d9a973ca8deca4860cd0c2f45722",
+            "todo_norun": "cad20077aa38cc075d508d7d02f0c9147122589e",
+            "dose_norun": "18d5802c077941af3d7ff4d88f03c6531aa727c6"
         },
         "2031-03-05": {
             "tanks": "44fc6b676da4d816cef9f03ecff3c072cd9484e3",
-            "todo": "978fa00e548bfe44c740cf844ad069579de3ba69"
+            "todo": "978fa00e548bfe44c740cf844ad069579de3ba69",
+            "dose": "9b9e82841cd9cd7e2a29b98b38d47aa4eb49860e",
+            "tanks_norun": "44fc6b676da4d816cef9f03ecff3c072cd9484e3",
+            "todo_norun": "b6aa3ae3d71d7b026fc2a5972e4a7a294a633f91",
+            "dose_norun": "9b9e82841cd9cd7e2a29b98b38d47aa4eb49860e"
         },
         "2031-03-06": {
             "tanks": "0ee3dc955f3a0ec70e49a125693a6976eea48cc3",
-            "todo": "532669612ed06f845c7137f191ea26bb630bf0d2"
+            "todo": "532669612ed06f845c7137f191ea26bb630bf0d2",
+            "dose": "399491d5c3f4aa2803f2ae1db41345a428bd5c56",
+            "tanks_norun": "c2f47508ba217ef39acac14f4d83b8fc22bdaf89",
+            "todo_norun": "881dbe32e6934f5610113caaac0b75dfc93bce7f",
+            "dose_norun": "da3b8146aafb566c01cdf09f9879e02d7e9f3dd6"
         },
         "2031-03-07": {
             "tanks": "c51cb8f72654899c0382156e153199a1527e79b9",
-            "todo": "034c4094297cefc7b9a050882c4a5a05d88a622f"
+            "todo": "034c4094297cefc7b9a050882c4a5a05d88a622f",
+            "dose": "0ce9ecb61e4b3a6ca49fe8db1d093a712592f200",
+            "tanks_norun": "c51cb8f72654899c0382156e153199a1527e79b9",
+            "todo_norun": "64ff6edce3a1e5a01b3c0045f45d8382dd635bf4",
+            "dose_norun": "0ce9ecb61e4b3a6ca49fe8db1d093a712592f200"
         },
         "2031-03-08": {
             "tanks": "fade053dadb3191a340e12eec0dbe8d86e9b46ab",
-            "todo": "ba7cb3e55f4012f032c7a3d4a2457b3f6addcaf5"
+            "todo": "ba7cb3e55f4012f032c7a3d4a2457b3f6addcaf5",
+            "dose": "5f54039a836fd142334f4a6bf1561073a3e5e336",
+            "tanks_norun": "5b95becd62278929f47f0a7d8679cf4f9e61560a",
+            "todo_norun": "a9627ea04eda2d42a80aa00bfae726d86230db02",
+            "dose_norun": "0ce9ecb61e4b3a6ca49fe8db1d093a712592f200"
         },
         "2031-03-09": {
             "tanks": "76ac1a18eeae1e74506c95ed6734dfbce63f169b",
-            "todo": "fff68de0f72fb77bf87df214ba2ba5533daeb5db"
+            "todo": "fff68de0f72fb77bf87df214ba2ba5533daeb5db",
+            "dose": "0ce9ecb61e4b3a6ca49fe8db1d093a712592f200",
+            "tanks_norun": "76ac1a18eeae1e74506c95ed6734dfbce63f169b",
+            "todo_norun": "c14fee47474d645e6888c87777a15b79eb36e692",
+            "dose_norun": "0ce9ecb61e4b3a6ca49fe8db1d093a712592f200"
         },
         "2031-03-10": {
             "tanks": "67ee27154255006321ccec4fa7b3f27751daf247",
-            "todo": "7c8376c2996f417eeb93a19e9517fc77199d45cd"
+            "todo": "7c8376c2996f417eeb93a19e9517fc77199d45cd",
+            "dose": "976279b34ade2366c15d0b33502c854047ca263f",
+            "tanks_norun": "e8a74f02ede94ac4a000c94fc290c389ffd1851a",
+            "todo_norun": "06c610266c36f55584c107b9573aa68069ff54aa",
+            "dose_norun": "0ce9ecb61e4b3a6ca49fe8db1d093a712592f200"
         },
         "2031-03-11": {
             "tanks": "b90fc0c03ce0bdab2c8375d0a26123e754752d9c",
-            "todo": "7c6bf9f73bb837de33f1ea470283ceedbeffb84a"
+            "todo": "7c6bf9f73bb837de33f1ea470283ceedbeffb84a",
+            "dose": "0ce9ecb61e4b3a6ca49fe8db1d093a712592f200",
+            "tanks_norun": "b90fc0c03ce0bdab2c8375d0a26123e754752d9c",
+            "todo_norun": "bea25ab06574028a0a81662626fea64f7d22bd86",
+            "dose_norun": "0ce9ecb61e4b3a6ca49fe8db1d093a712592f200"
         },
         "2031-03-12": {
             "tanks": "15e0d9dc837f8883471cbc8cec3c1da653648d48",
-            "todo": "582206d370deca751b58544ccdaecf106fb62e53"
+            "todo": "582206d370deca751b58544ccdaecf106fb62e53",
+            "dose": "38b6600ca7c220471de6ecd43e8917e4c31e38ac",
+            "tanks_norun": "c2bcadead5fd0a879adb1fa4fe7cc0e9dfb7f029",
+            "todo_norun": "ae891000eab0e5b78a711279f971d9758f11d402",
+            "dose_norun": "0ce9ecb61e4b3a6ca49fe8db1d093a712592f200"
         },
         "2031-03-13": {
             "tanks": "28da3e688f520d11363346d0b180aafad2dbfe7b",
-            "todo": "fab1ab91d19b391b431062b678e03704a89f0572"
+            "todo": "fab1ab91d19b391b431062b678e03704a89f0572",
+            "dose": "0ce9ecb61e4b3a6ca49fe8db1d093a712592f200",
+            "tanks_norun": "28da3e688f520d11363346d0b180aafad2dbfe7b",
+            "todo_norun": "1a78c9324ca48390bcc2d9440deacd9a1ba926b6",
+            "dose_norun": "0ce9ecb61e4b3a6ca49fe8db1d093a712592f200"
         },
         "2031-03-14": {
             "tanks": "74b686561eddafe16fcbbdcc85bed1cd3cd83a34",
-            "todo": "b8d3d07fc5b143279efdb16e33d6d830dd48f458"
+            "todo": "b8d3d07fc5b143279efdb16e33d6d830dd48f458",
+            "dose": "e9d78f4460658bec5444794c44a297728b0ff09f",
+            "tanks_norun": "ae35c4c516f3457e95c84c6d4cf32489a7d50323",
+            "todo_norun": "01ccac15958e1d9822d7973d466a326b9d8a624e",
+            "dose_norun": "0ce9ecb61e4b3a6ca49fe8db1d093a712592f200"
         },
         "2031-03-15": {
             "tanks": "679771da7b267c62c01ee0a33c7b468c09cf8250",
-            "todo": "33bc7b5da74373dedcac15661c7fc9d511154895"
+            "todo": "33bc7b5da74373dedcac15661c7fc9d511154895",
+            "dose": "0ce9ecb61e4b3a6ca49fe8db1d093a712592f200",
+            "tanks_norun": "679771da7b267c62c01ee0a33c7b468c09cf8250",
+            "todo_norun": "2d6694ee8423907ae4f9f4002d93f2c2f15830a6",
+            "dose_norun": "0ce9ecb61e4b3a6ca49fe8db1d093a712592f200"
         },
         "2031-03-16": {
             "tanks": "7deac028522a6581ee9b84274a53b069ea583e7d",
-            "todo": "677aedebaa5a9062a703f26a5506b64165d51ad4"
+            "todo": "677aedebaa5a9062a703f26a5506b64165d51ad4",
+            "dose": "bd8d3b488b545f9457333498cdd03ba3490c8fd3",
+            "tanks_norun": "c6e9fffc8a63e51a4e20074a5244431dc59328d0",
+            "todo_norun": "7438df16281348b530a0dbfc2fdf88e377ee9e03",
+            "dose_norun": "0ce9ecb61e4b3a6ca49fe8db1d093a712592f200"
         },
         "2031-03-17": {
             "tanks": "16a334af3c13f2e7d85745c282fa1b0a1e0366f7",
-            "todo": "c3675f1c73bad8b4331f96b1939e4435fffc0906"
+            "todo": "c3675f1c73bad8b4331f96b1939e4435fffc0906",
+            "dose": "0ce9ecb61e4b3a6ca49fe8db1d093a712592f200",
+            "tanks_norun": "16a334af3c13f2e7d85745c282fa1b0a1e0366f7",
+            "todo_norun": "40f4bc38dd73966215684e67c02dfec342d4e539",
+            "dose_norun": "0ce9ecb61e4b3a6ca49fe8db1d093a712592f200"
         },
         "2031-03-18": {
             "tanks": "db9c8bb4023506b22828be8f1cbd0a353421d87a",
-            "todo": "14c11c4d7a6843a9680e3eba8106470a70d5bf2f"
+            "todo": "14c11c4d7a6843a9680e3eba8106470a70d5bf2f",
+            "dose": "c4075ec276f735053d94d2746aed2eb6b2b74a30",
+            "tanks_norun": "a604a946e33b613cdb98645ec63bfbf926447c2f",
+            "todo_norun": "836721a326f881836bc1eebcc5d29098cc26b591",
+            "dose_norun": "0ce9ecb61e4b3a6ca49fe8db1d093a712592f200"
         },
         "2031-03-19": {
             "tanks": "0644ad3437527e654e1b097975f80f50a50c5eed",
-            "todo": "cecd4e222af37eebfbb86062e999460008c570fc"
+            "todo": "cecd4e222af37eebfbb86062e999460008c570fc",
+            "dose": "0ce9ecb61e4b3a6ca49fe8db1d093a712592f200",
+            "tanks_norun": "0644ad3437527e654e1b097975f80f50a50c5eed",
+            "todo_norun": "d992d476edca3bb91f08a1363f866cb722c49724",
+            "dose_norun": "0ce9ecb61e4b3a6ca49fe8db1d093a712592f200"
         },
         "2031-03-20": {
             "tanks": "82c85d26357f2fde5a9b9b07c63ed7b9b2e75986",
-            "todo": "3b9d1d9f55e4ef7111ea63e30484f49bf797ea86"
+            "todo": "3b9d1d9f55e4ef7111ea63e30484f49bf797ea86",
+            "dose": "0ce9ecb61e4b3a6ca49fe8db1d093a712592f200",
+            "tanks_norun": "82c85d26357f2fde5a9b9b07c63ed7b9b2e75986",
+            "todo_norun": "b3283fe18ea41b3f9bb182cb38d786b13b9d0b29",
+            "dose_norun": "0ce9ecb61e4b3a6ca49fe8db1d093a712592f200"
         },
         "2031-03-21": {
             "tanks": "c983b132bdf8f48a41a2c6894b9b55e06991289f",
-            "todo": "1a56c1772352d58af8cbb4d25f709c6dff8971ec"
+            "todo": "1a56c1772352d58af8cbb4d25f709c6dff8971ec",
+            "dose": "0ce9ecb61e4b3a6ca49fe8db1d093a712592f200",
+            "tanks_norun": "c983b132bdf8f48a41a2c6894b9b55e06991289f",
+            "todo_norun": "2f899fe277ec448a781df45a18e226c88157a34d",
+            "dose_norun": "0ce9ecb61e4b3a6ca49fe8db1d093a712592f200"
         },
         "2031-03-22": {
             "tanks": "91f2e7ba80ab1bbb48e59219d85a7418f4bc9951",
-            "todo": "6e2caf840247969c65e439d87d9633d2abf42fea"
+            "todo": "6e2caf840247969c65e439d87d9633d2abf42fea",
+            "dose": "0ce9ecb61e4b3a6ca49fe8db1d093a712592f200",
+            "tanks_norun": "91f2e7ba80ab1bbb48e59219d85a7418f4bc9951",
+            "todo_norun": "8ced20585da20717d7eeba2f37cd3d566407cf20",
+            "dose_norun": "0ce9ecb61e4b3a6ca49fe8db1d093a712592f200"
         }
     },
     "cm-cf": {
         "2031-03-02": {
             "tanks": "a234976e3b8ea813d15925f55440e524545f0908",
-            "todo": "c09b6df968454233eb3b1bbe502e3bd3c0d6cf02"
+            "todo": "c09b6df968454233eb3b1bbe502e3bd3c0d6cf02",
+            "dose": "19e908a9cd0b2e65daa49e179a49f1d21f635ff3",
+            "tanks_norun": "a234976e3b8ea813d15925f55440e524545f0908",
+            "todo_norun": "8ee9cd6fb0503bb327c6a581adfd2e3135e5126d",
+            "dose_norun": "19e908a9cd0b2e65daa49e179a49f1d21f635ff3"
         },
         "2031-03-03": {
             "tanks": "a74a40ef664c7bd3b295f81026b98207cb46c05f",
-            "todo": "4d39710d572ca878c9bea85cfe28929adb32da20"
+            "todo": "4d39710d572ca878c9bea85cfe28929adb32da20",
+            "dose": "f2eb414221a734f038e785660f610f78d208e6c1",
+            "tanks_norun": "a74a40ef664c7bd3b295f81026b98207cb46c05f",
+            "todo_norun": "f29d5c76b0ff44a349989bc03939df3d34971d65",
+            "dose_norun": "f2eb414221a734f038e785660f610f78d208e6c1"
         },
         "2031-03-04": {
             "tanks": "d2fb87b6592d72b994d72792fa2c2e7fb703dce4",
-            "todo": "32fff472204a0ba2b8998c49755770fc7f17c4a9"
+            "todo": "32fff472204a0ba2b8998c49755770fc7f17c4a9",
+            "dose": "75fe86fefaee29b155397d528d7e1f56f5233e0d",
+            "tanks_norun": "d2fb87b6592d72b994d72792fa2c2e7fb703dce4",
+            "todo_norun": "bc1124030152ffb55fafd615fc9c00b0033f7ecc",
+            "dose_norun": "75fe86fefaee29b155397d528d7e1f56f5233e0d"
         },
         "2031-03-05": {
             "tanks": "8f7b3709b4077114a2123bece462f2fa9c12df72",
-            "todo": "9eabe8ad7c10689ac6dc10b8543e13abb2fbd158"
+            "todo": "9eabe8ad7c10689ac6dc10b8543e13abb2fbd158",
+            "dose": "88128a9c40e4386f376111b50c792ddfbc70034f",
+            "tanks_norun": "fcdf8f9335372999062026538900182b02b9f2b2",
+            "todo_norun": "b970f82e47c927f68fa3a6b3abe3d734d24ff262",
+            "dose_norun": "afc6d0378835bb59482835772cf8f5c00adad78a"
         },
         "2031-03-06": {
             "tanks": "0e9a8a780de9a560d5012794270ae088326ac909",
-            "todo": "c22fc5de8e3917acb182819c06bc78cef7602da4"
+            "todo": "c22fc5de8e3917acb182819c06bc78cef7602da4",
+            "dose": "19e908a9cd0b2e65daa49e179a49f1d21f635ff3",
+            "tanks_norun": "0e9a8a780de9a560d5012794270ae088326ac909",
+            "todo_norun": "77af99a74f1bab6067cac832e9fa05eab3458f50",
+            "dose_norun": "19e908a9cd0b2e65daa49e179a49f1d21f635ff3"
         },
         "2031-03-07": {
             "tanks": "b09bbd24c6425fd1664259699b4049ccbfa870e3",
-            "todo": "51cb8a307f98d40d4daee30e1bf698fd9de07b70"
+            "todo": "51cb8a307f98d40d4daee30e1bf698fd9de07b70",
+            "dose": "c4facf9f4f099ca0d671110dde1eb5eefb0f6bdb",
+            "tanks_norun": "98bb7f37c7e160d26b1b0e378db12628db496a9b",
+            "todo_norun": "a6a4a2b2eaece51b295e396e7236ffa65acb463f",
+            "dose_norun": "4f7ad1c3e096e1a3313c82eb17b7e5bb382ff678"
         },
         "2031-03-08": {
             "tanks": "6207c83c89a0c8ee7c7c61b89d7a2f9929c305ea",
-            "todo": "a6cdfe8017a302bef48d62651792327d7457816a"
+            "todo": "a6cdfe8017a302bef48d62651792327d7457816a",
+            "dose": "589dc35f2e99451aeb7171c59d23b310f1fab45f",
+            "tanks_norun": "6207c83c89a0c8ee7c7c61b89d7a2f9929c305ea",
+            "todo_norun": "1e00883e329e2b87adb1673f4e88f9465e35b8e4",
+            "dose_norun": "589dc35f2e99451aeb7171c59d23b310f1fab45f"
         },
         "2031-03-09": {
             "tanks": "38603769d60156244899e756b754477d870e1709",
-            "todo": "059cf063e7f0593514211361273dd4523072af7c"
+            "todo": "059cf063e7f0593514211361273dd4523072af7c",
+            "dose": "967d2bf3680267fff1d3fd5415e03dad605f8005",
+            "tanks_norun": "bed279a35fa7b7ce61b251f598d9bc215e35367c",
+            "todo_norun": "373d50a5eca7f55e531bdb1a4177e97285faf251",
+            "dose_norun": "a12b0331fccae0037ee540089689cedabe8531f1"
         },
         "2031-03-10": {
             "tanks": "b59c2ac0380a3059709bb50c17dd44f2fa7a55bf",
-            "todo": "d1b3be11e128a1feabd1122aaf0f258f841325ed"
+            "todo": "d1b3be11e128a1feabd1122aaf0f258f841325ed",
+            "dose": "01ab914f9fbc21db874654620f3d4a842bca3be6",
+            "tanks_norun": "b59c2ac0380a3059709bb50c17dd44f2fa7a55bf",
+            "todo_norun": "156efc73e51935098e9d2c94861f954a2c4d2b59",
+            "dose_norun": "01ab914f9fbc21db874654620f3d4a842bca3be6"
         },
         "2031-03-11": {
             "tanks": "53a2c771f85a26259301a1761934445848f6f7f0",
-            "todo": "55871a87bc4ef9a959318c4922ccd54bcb9dc51c"
+            "todo": "55871a87bc4ef9a959318c4922ccd54bcb9dc51c",
+            "dose": "5399728a22dc679a56c7b3265e132aa0f066470c",
+            "tanks_norun": "9f728259d1ab9a1060293b935b9bab23e79716d6",
+            "todo_norun": "3e83c17e65d942086201fc6a1c4331cdf8a0e029",
+            "dose_norun": "a947918dc6c2b63159c39d01d3c668c0f49bb37d"
         },
         "2031-03-12": {
             "tanks": "8f3393e0a18db91597d7de7e714700592b60d73f",
-            "todo": "3f83605ec90aba873c5f879242211cbbabeec288"
+            "todo": "3f83605ec90aba873c5f879242211cbbabeec288",
+            "dose": "2b7f11c20418b8eabb95cc2de10dac652c53492d",
+            "tanks_norun": "8f3393e0a18db91597d7de7e714700592b60d73f",
+            "todo_norun": "b249c821f4093b4d89f1f35bbd90fd5399c3eb02",
+            "dose_norun": "2b7f11c20418b8eabb95cc2de10dac652c53492d"
         },
         "2031-03-13": {
             "tanks": "baa197959ab178ed8d3fd93f6cc6f6e8d3ac11d4",
-            "todo": "34bd3ef9c2d986aa39a4365159ee473215d088d1"
+            "todo": "34bd3ef9c2d986aa39a4365159ee473215d088d1",
+            "dose": "8ff7bb13bed263e502124d1756c0d706770f6e1e",
+            "tanks_norun": "0b66167274c90e6440de0bfc3fe2d79791431683",
+            "todo_norun": "3a0a99ceb16ab97fcb49a6c7f36e7d88b8c566cb",
+            "dose_norun": "ed3d063ed10610be04c9a8c2fcf2cddb263b4780"
         },
         "2031-03-14": {
             "tanks": "50048e63ebfeda2b95ecddd171b99ef2a260658e",
-            "todo": "8aa0ab42a2aed6a3fab22423a1a33ae3ec87977a"
+            "todo": "8aa0ab42a2aed6a3fab22423a1a33ae3ec87977a",
+            "dose": "0b61a28588d9a1b2b56c272ad640b75a6c4cc506",
+            "tanks_norun": "dc83e6a7b9c617928b5e27a609465670aa9c2768",
+            "todo_norun": "da137f3ab84df570844590ef3992d91aa025d3a9",
+            "dose_norun": "274a903a2575e084cb9fe3128a63dc8e81b7b277"
         },
         "2031-03-15": {
             "tanks": "aa2810e511e752c4226f1b13f02d4069ee644813",
-            "todo": "6447421219628ead83b76489ec69b17acc0b65af"
+            "todo": "6447421219628ead83b76489ec69b17acc0b65af",
+            "dose": "3d061328ac2f1c898c1e7c6092cee710705476ec",
+            "tanks_norun": "3b06d53301fe26a3ba30b334459b276b3ad9e0f7",
+            "todo_norun": "4d5f42442949d7e43d685a3a52929a6d1897b501",
+            "dose_norun": "4d1541cb126441130a47ddf1ca347dd7d02e12c3"
         },
         "2031-03-16": {
             "tanks": "b45d4a96099c8f3761f98321e4a12584b8e4ddc7",
-            "todo": "725a1341bcfea58bb7123d2a23bdb95d6c3e5272"
+            "todo": "725a1341bcfea58bb7123d2a23bdb95d6c3e5272",
+            "dose": "7e2adc8a0f923db0043ddfa9421cfc1cc2dfa0fa",
+            "tanks_norun": "06a8276a19733bd300ced82094dad5e6f9978ce1",
+            "todo_norun": "a233a5d02b920d4a97852026ee1b752d7fe9ce27",
+            "dose_norun": "8d55fe039680b69347c734f36b83e643a2f47899"
         },
         "2031-03-17": {
             "tanks": "e2282d5fa00db354dbce99b6bd09d0ca421d7795",
-            "todo": "290d8bb55733316ecb64154b27c26aff62daeff7"
+            "todo": "290d8bb55733316ecb64154b27c26aff62daeff7",
+            "dose": "f4c22eb8a27d5e168cc656c1e3dd072497e09996",
+            "tanks_norun": "0a0678e8a4ae03f8a10a79dc99dd6afab80d6d53",
+            "todo_norun": "4bfeab34f982b5f57ee9c1b2dc96dc0071a8da24",
+            "dose_norun": "19e908a9cd0b2e65daa49e179a49f1d21f635ff3"
         },
         "2031-03-18": {
             "tanks": "6efa4493c18d50fb64a3ab43548678fd2d2624b5",
-            "todo": "57873828262a8dc367d4db35b28fe93599cf50bb"
+            "todo": "57873828262a8dc367d4db35b28fe93599cf50bb",
+            "dose": "19e908a9cd0b2e65daa49e179a49f1d21f635ff3",
+            "tanks_norun": "6efa4493c18d50fb64a3ab43548678fd2d2624b5",
+            "todo_norun": "2f8befe2b866b52c3a4462c7bb345c7c4d36500d",
+            "dose_norun": "19e908a9cd0b2e65daa49e179a49f1d21f635ff3"
         },
         "2031-03-19": {
             "tanks": "9d5720838ea841aa0d08feca4921de47c1689bc2",
-            "todo": "d743dc037cc7d5f10329d3436a3dad61a2d073d0"
+            "todo": "d743dc037cc7d5f10329d3436a3dad61a2d073d0",
+            "dose": "19e908a9cd0b2e65daa49e179a49f1d21f635ff3",
+            "tanks_norun": "9d5720838ea841aa0d08feca4921de47c1689bc2",
+            "todo_norun": "8c7a32b7beeb8ed463b09b4329479fd394f0c338",
+            "dose_norun": "19e908a9cd0b2e65daa49e179a49f1d21f635ff3"
         },
         "2031-03-20": {
             "tanks": "f8d1d90c924b33751f70bd0182d24a517a82d2a9",
-            "todo": "5ebbb5fd75632da9f95573ea03d68bb3f269c080"
+            "todo": "5ebbb5fd75632da9f95573ea03d68bb3f269c080",
+            "dose": "19e908a9cd0b2e65daa49e179a49f1d21f635ff3",
+            "tanks_norun": "f8d1d90c924b33751f70bd0182d24a517a82d2a9",
+            "todo_norun": "c88b29c2611cf3422c9b4c3efc0339a23f4a272a",
+            "dose_norun": "19e908a9cd0b2e65daa49e179a49f1d21f635ff3"
         },
         "2031-03-21": {
             "tanks": "63e9b7eb3b578cb1bbb4adb1112f23a3a318fe49",
-            "todo": "31b42a392be8a9f6e47617ef801375c0ef36945b"
+            "todo": "31b42a392be8a9f6e47617ef801375c0ef36945b",
+            "dose": "19e908a9cd0b2e65daa49e179a49f1d21f635ff3",
+            "tanks_norun": "63e9b7eb3b578cb1bbb4adb1112f23a3a318fe49",
+            "todo_norun": "6d6150aad566cf033f052591fdc84f8e29e0c7f3",
+            "dose_norun": "19e908a9cd0b2e65daa49e179a49f1d21f635ff3"
         },
         "2031-03-22": {
             "tanks": "5f99ff338f3dd31b4e4a739f61df0ba03a954cc0",
-            "todo": "7e35cba985f531b9478c8332a9d7e5101ce480e6"
+            "todo": "7e35cba985f531b9478c8332a9d7e5101ce480e6",
+            "dose": "19e908a9cd0b2e65daa49e179a49f1d21f635ff3",
+            "tanks_norun": "5f99ff338f3dd31b4e4a739f61df0ba03a954cc0",
+            "todo_norun": "57d4e5ffcdc8d3b04a23a685f2fc268baf99fb53",
+            "dose_norun": "19e908a9cd0b2e65daa49e179a49f1d21f635ff3"
         }
     },
     "temp": {
         "2031-03-02": {
             "tanks": "c4480993c56ad5322936c5b42f562fc5fef198f9",
-            "todo": "07ed8cf017597285d91482c9bb74a8dbfcffe1af"
+            "todo": "07ed8cf017597285d91482c9bb74a8dbfcffe1af",
+            "dose": "483607cff5db466ec657233444f2652a93f82e6f",
+            "tanks_norun": "8057f6d65a12f51db5e6acbdfd0ce13c87461330",
+            "todo_norun": "39f97770a33c1eaa427420fc747afbbd68acc1d0",
+            "dose_norun": "483607cff5db466ec657233444f2652a93f82e6f"
         },
         "2031-03-03": {
             "tanks": "9de7613aac3ea9888c147ee28c8adb6c8985df58",
-            "todo": "a7819abf7d1626e9ef4d9ce50619758bff914f1c"
+            "todo": "a7819abf7d1626e9ef4d9ce50619758bff914f1c",
+            "dose": "65a1889ece3a863dc6ebf77a5d0ff6f15bb3c312",
+            "tanks_norun": "3197f883eb5c784db39c0766eccfb39c8085233e",
+            "todo_norun": "4f04e622946a410242110cb4c2bca8d03d178cd2",
+            "dose_norun": "65a1889ece3a863dc6ebf77a5d0ff6f15bb3c312"
         },
         "2031-03-04": {
             "tanks": "c3fa51a538dc5b846fddb75e0f90b43defb10653",
-            "todo": "fc49c8a0c927c8a1c2f92be3e19ad65bc8f7da94"
+            "todo": "fc49c8a0c927c8a1c2f92be3e19ad65bc8f7da94",
+            "dose": "1c293361cc4079f0a8c34222173868e52c4955a3",
+            "tanks_norun": "6264109d9be1648c0e0298d71bdf0c3bc7f45b5f",
+            "todo_norun": "178032ddf08242e2872a1f77b800e4f1bd8a5d43",
+            "dose_norun": "632db0c8ece809154e32fb152a58e21b0e3061c7"
         },
         "2031-03-05": {
             "tanks": "c03d16501b5ca3bb862a6e62ced9322400ead880",
-            "todo": "2fd0e0f10fc6dfc044183457566039076ada0651"
+            "todo": "2fd0e0f10fc6dfc044183457566039076ada0651",
+            "dose": "10830696a7f3aacbcd45fe08a7e51e2ff1bffe7c",
+            "tanks_norun": "476704bbb1976309f6fd5ade3414bf7130eaf2a8",
+            "todo_norun": "accbacd134c87ac217275f3cbe54b62c35ef1e68",
+            "dose_norun": "10830696a7f3aacbcd45fe08a7e51e2ff1bffe7c"
         },
         "2031-03-06": {
             "tanks": "807b6b3243509d45a0d8a7bb2a73f518e35b9cb8",
-            "todo": "c30d9df52cfe8c7555d50e8d7e1d5a6df0d5a550"
+            "todo": "c30d9df52cfe8c7555d50e8d7e1d5a6df0d5a550",
+            "dose": "b9fc5bb7b9e5a5718c0c9ac95ccdaedae5e7733a",
+            "tanks_norun": "3eb71816622fe1919410539a5229068d02b15336",
+            "todo_norun": "1556e2e453becc5ed09ba223c9d7ba10c82ef436",
+            "dose_norun": "483607cff5db466ec657233444f2652a93f82e6f"
         },
         "2031-03-07": {
             "tanks": "b04114230b0f7d428787d4d7b9f28bb176952ea0",
-            "todo": "15ac1d28b8a5393e34c3cc92cd26fc78341d1954"
+            "todo": "15ac1d28b8a5393e34c3cc92cd26fc78341d1954",
+            "dose": "ac94f29bf2f6d6454908fa5e61b1b85cb0fa5329",
+            "tanks_norun": "aa9bc5d40d22f0112e8c389577fa818d181a94b6",
+            "todo_norun": "687d9def9d1eecfba4345e14e86d1b1cbecaac72",
+            "dose_norun": "ac94f29bf2f6d6454908fa5e61b1b85cb0fa5329"
         },
         "2031-03-08": {
             "tanks": "93f492f4bea96af9fd80ab536751d29d94ad1963",
-            "todo": "4a407a38c45c4fb2201adc6ee4c8d63d85241516"
+            "todo": "4a407a38c45c4fb2201adc6ee4c8d63d85241516",
+            "dose": "096d8475dd6d862c6f0030a732b64c4d320559df",
+            "tanks_norun": "dc006cfa6cb7b3d6d1c8adfe819a53d97cf97e65",
+            "todo_norun": "8cf55b181c81fa18916ce2ddb20f8e5dd444cc59",
+            "dose_norun": "483607cff5db466ec657233444f2652a93f82e6f"
         },
         "2031-03-09": {
             "tanks": "13d2ac3c7fe142339e9e8231285f0552dcb22cd4",
-            "todo": "9af9593744513371584b799affb36059c034875d"
+            "todo": "9af9593744513371584b799affb36059c034875d",
+            "dose": "25744546db9d62323d999833907999d9f3b76afc",
+            "tanks_norun": "f1814b1d03c143bc9f448ffe24d47ed305acdaf5",
+            "todo_norun": "2df29e7466e3fd80be5fc11f954a19fb889aa02e",
+            "dose_norun": "25744546db9d62323d999833907999d9f3b76afc"
         },
         "2031-03-10": {
             "tanks": "922a9852c10ac6fab515200dbf981b4f7d5fa062",
-            "todo": "ce0ed9aa6f37e461164c7cc9a0ac5aae85f24a5b"
+            "todo": "ce0ed9aa6f37e461164c7cc9a0ac5aae85f24a5b",
+            "dose": "61eb822f84260645a1d03fc6b68f803ac5680f65",
+            "tanks_norun": "032afd1816d608ae86599945779e8017ef35465f",
+            "todo_norun": "453d6e28ad72f126d9bb652da138ba0ae8e32da5",
+            "dose_norun": "483607cff5db466ec657233444f2652a93f82e6f"
         },
         "2031-03-11": {
             "tanks": "1c15219fc3d6649d36d8651197bd1f8e275fa0a3",
-            "todo": "e19090bd63cc1ca27ff9964898fcf42a9766fc2f"
+            "todo": "e19090bd63cc1ca27ff9964898fcf42a9766fc2f",
+            "dose": "a2d17ec11787be57475510206b352e5f02e3b785",
+            "tanks_norun": "63f42d503c69b570cddc72080a16810e60cec28a",
+            "todo_norun": "3d04b6e15cb2ea19784f9c5a5b99e363f0e5a565",
+            "dose_norun": "a2d17ec11787be57475510206b352e5f02e3b785"
         },
         "2031-03-12": {
             "tanks": "47dae353a66e5afd596904e527ebe1022e69f171",
-            "todo": "87130c3592859ec552f840ed37052e05e4dbb5dd"
+            "todo": "87130c3592859ec552f840ed37052e05e4dbb5dd",
+            "dose": "d13ee3d6d4b26e31ff6c91a6da75ab06eecdd7b5",
+            "tanks_norun": "f08e0eb9e7c4baea4c12fc3220baa2091fac2a9a",
+            "todo_norun": "06c70e2da175f333610eee3e76f2c6aee43ea38c",
+            "dose_norun": "483607cff5db466ec657233444f2652a93f82e6f"
         },
         "2031-03-13": {
             "tanks": "d0555b3ba4dfa31c93756e33874221d47dad28e2",
-            "todo": "f6c3805610c1fb3b91e403ee617be6023d751ed0"
+            "todo": "f6c3805610c1fb3b91e403ee617be6023d751ed0",
+            "dose": "cf999141f5c77f86d15b3c4ab6ed5001c6197c2c",
+            "tanks_norun": "30af38f81a5f8997292ab1f3dc21c73f3b6bb64f",
+            "todo_norun": "6b5d5b0213a6d4bf4c5f77028d771ca3869c5ef4",
+            "dose_norun": "cf999141f5c77f86d15b3c4ab6ed5001c6197c2c"
         },
         "2031-03-14": {
             "tanks": "ee210173c31ac83e1d66fb07e6599f50af799ab9",
-            "todo": "a382f4478c885e47f89f22baeaf9fcc03cfe896e"
+            "todo": "a382f4478c885e47f89f22baeaf9fcc03cfe896e",
+            "dose": "a66df5648e6571cb49e7ca5077cb6246c26d7450",
+            "tanks_norun": "dfbc089083f43389179ec3dd09afb0df0ff0eb19",
+            "todo_norun": "c4ab56c43f20033d6f8a76f0d1a7d44d7bf5c671",
+            "dose_norun": "483607cff5db466ec657233444f2652a93f82e6f"
         },
         "2031-03-15": {
             "tanks": "c1cb285154a3e70dfa8ce81a77bc84f2039ca2df",
-            "todo": "98a280200d7089131fb25ffb8ace4acb00476ec5"
+            "todo": "98a280200d7089131fb25ffb8ace4acb00476ec5",
+            "dose": "a162b81960d0ba039b5a04024a5051ec8a59454c",
+            "tanks_norun": "d87eaa28ef6f0edd99f4393375a844eb47419c5f",
+            "todo_norun": "4173051e1b53e4bbdf4b6f674039bf42a0594d6b",
+            "dose_norun": "a162b81960d0ba039b5a04024a5051ec8a59454c"
         },
         "2031-03-16": {
             "tanks": "93aa9a25822ca65ef0b468109a1587a53e75476f",
-            "todo": "77dac839b9331515b2537393d3b42437a8eaa804"
+            "todo": "77dac839b9331515b2537393d3b42437a8eaa804",
+            "dose": "3d3cda1433d2063273ade4393acb6ff5d7bdb7a5",
+            "tanks_norun": "0fd9bc634d1a0ccd87850fd149dcd093f5d58a62",
+            "todo_norun": "d8b3d6bec0e4c552ba5cd0145f4d2db60d529afb",
+            "dose_norun": "483607cff5db466ec657233444f2652a93f82e6f"
         },
         "2031-03-17": {
             "tanks": "6f169543bf67de03af87bc41197d3e23c10b3874",
-            "todo": "8bd0ed0af425b5fd334289ffd561a9232a7094f3"
+            "todo": "8bd0ed0af425b5fd334289ffd561a9232a7094f3",
+            "dose": "138e246cdbef101d72896dd74310d7ad2b1a1f0a",
+            "tanks_norun": "75d582f86eee8b4bdd77c33bb65f171a0837dee1",
+            "todo_norun": "a124e9220df3e0411db2360934496fc45a993696",
+            "dose_norun": "138e246cdbef101d72896dd74310d7ad2b1a1f0a"
         },
         "2031-03-18": {
             "tanks": "9eeadd85797e6b06631a6cb7469c6e041057f65f",
-            "todo": "9ae5eab579cbbcf45829408837596097926b6280"
+            "todo": "9ae5eab579cbbcf45829408837596097926b6280",
+            "dose": "483607cff5db466ec657233444f2652a93f82e6f",
+            "tanks_norun": "ac5a08edd94404df16f0c85998c221d7b7a5640b",
+            "todo_norun": "6724f48dd044e55474e4d2acd9c4ee6d4bd88ca7",
+            "dose_norun": "483607cff5db466ec657233444f2652a93f82e6f"
         },
         "2031-03-19": {
             "tanks": "ac0ff7b18c5f34eca136e193663cd176bcbd8751",
-            "todo": "bc8cc4ecf8db4e4f98335b8be216ac883e330cff"
+            "todo": "bc8cc4ecf8db4e4f98335b8be216ac883e330cff",
+            "dose": "483607cff5db466ec657233444f2652a93f82e6f",
+            "tanks_norun": "e579bbb905ef1b97c4909c9d66e62506caea983c",
+            "todo_norun": "59958a3bc4b9a3acf637a3fa8b86092bdbe08283",
+            "dose_norun": "483607cff5db466ec657233444f2652a93f82e6f"
         },
         "2031-03-20": {
             "tanks": "157961ef613f65ab8bd2e47c967f8d39e0681c99",
-            "todo": "abe9a7d2267b62186ff21d7a7bbc54106fa42130"
+            "todo": "abe9a7d2267b62186ff21d7a7bbc54106fa42130",
+            "dose": "483607cff5db466ec657233444f2652a93f82e6f",
+            "tanks_norun": "89faa43005dfca8fe158fc6cd0b093bf8c9cec34",
+            "todo_norun": "f5a16462e0b0ef87d2ab9e8d783458202b13c6e8",
+            "dose_norun": "483607cff5db466ec657233444f2652a93f82e6f"
         },
         "2031-03-21": {
             "tanks": "12cdce4a19382a36d3aa89b0ecd880af08733efb",
-            "todo": "3763860c54bde9b31f2ccea191901765d21e6c4a"
+            "todo": "3763860c54bde9b31f2ccea191901765d21e6c4a",
+            "dose": "483607cff5db466ec657233444f2652a93f82e6f",
+            "tanks_norun": "a4c5a5680919130d414b01441e864b70ce5ecb25",
+            "todo_norun": "a0870bf634355653b16efee41faca4a8ae123411",
+            "dose_norun": "483607cff5db466ec657233444f2652a93f82e6f"
         },
         "2031-03-22": {
             "tanks": "ac230848bb5593682a4ecab3e96edf06f88dda18",
-            "todo": "e443350bf572a7c6d703251e91f2f13ca7416a78"
+            "todo": "e443350bf572a7c6d703251e91f2f13ca7416a78",
+            "dose": "483607cff5db466ec657233444f2652a93f82e6f",
+            "tanks_norun": "8b6dbcbf01688739d5d039b3963403bcfe402bf3",
+            "todo_norun": "9fe706e9cd19f887a8f97276c96f9ecf0ff76b42",
+            "dose_norun": "483607cff5db466ec657233444f2652a93f82e6f"
         }
     },
     "moves": {
         "2031-03-02": {
             "tanks": "bd39cfa229b9cdfee46f60d5d82a77d9b7f4ec2f",
-            "todo": "2f6e5f8e9f9a01781d89b59901690f0022425a50"
+            "todo": "2f6e5f8e9f9a01781d89b59901690f0022425a50",
+            "dose": "19bf83566c91b68dcdc30669c45b812ddd9407e1",
+            "tanks_norun": "bd39cfa229b9cdfee46f60d5d82a77d9b7f4ec2f",
+            "todo_norun": "a310508f7e2fab684952d81b04bfd659db8a30e6",
+            "dose_norun": "19bf83566c91b68dcdc30669c45b812ddd9407e1"
         },
         "2031-03-03": {
             "tanks": "e7d59a04b6a53895a761176199e0dc66af2acdc0",
-            "todo": "ffc7fa26497e755ef00989d5b9c6e9ace3021927"
+            "todo": "ffc7fa26497e755ef00989d5b9c6e9ace3021927",
+            "dose": "facb3211c789c1ee8e3b23e4e4a597f89d27fa89",
+            "tanks_norun": "e7d59a04b6a53895a761176199e0dc66af2acdc0",
+            "todo_norun": "e174cdd8f6ea7d5c76ee63608d0ad261f0fa2fd4",
+            "dose_norun": "facb3211c789c1ee8e3b23e4e4a597f89d27fa89"
         },
         "2031-03-04": {
             "tanks": "54ba4b2d0542a91fcf7d970d9f1e714e059a3bf8",
-            "todo": "fc870d11fba8562f008b6ed8785f0650973bf5bb"
+            "todo": "fc870d11fba8562f008b6ed8785f0650973bf5bb",
+            "dose": "cba1ea997ed2ca7a1b3897b538ac9883bf02f145",
+            "tanks_norun": "95d6352979f4c2cb154dad4bdb05a36d51eb3614",
+            "todo_norun": "1b29995188166d2f471d45e73144689347f3fba8",
+            "dose_norun": "740726d5cc37d1b8d6e765dffd27ab186e37f261"
         },
         "2031-03-05": {
             "tanks": "438c856dc235ebdb0b43363ffc1ed60190289352",
-            "todo": "e0a0ffe789cba4abe49a75196558384efcdbf226"
+            "todo": "e0a0ffe789cba4abe49a75196558384efcdbf226",
+            "dose": "19bf83566c91b68dcdc30669c45b812ddd9407e1",
+            "tanks_norun": "438c856dc235ebdb0b43363ffc1ed60190289352",
+            "todo_norun": "52e504f1fbd745a5d1b6e38246bdbcfd0d355880",
+            "dose_norun": "19bf83566c91b68dcdc30669c45b812ddd9407e1"
         },
         "2031-03-06": {
             "tanks": "dc01dc4161cea33cdc6b0a40f14873eca37a7b74",
-            "todo": "cfa02e255e29af31de1cbad1f087467ab8a729f8"
+            "todo": "cfa02e255e29af31de1cbad1f087467ab8a729f8",
+            "dose": "ede13e43e85f8bd6f2f2cdf6703cb3ee23f7a41b",
+            "tanks_norun": "7d9c498173f1884a1b1b6006790faac45a4b02e4",
+            "todo_norun": "1ad6329406610e89b032fa342ddc8a2b73abc85e",
+            "dose_norun": "bae9ae2fa3c3918e1e8297b5a3a17176f136788f"
         },
         "2031-03-07": {
             "tanks": "4830d42511468061b84180377ccebc6e9c800829",
-            "todo": "a49204b56e34998770fcca8032c171915143b7b5"
+            "todo": "a49204b56e34998770fcca8032c171915143b7b5",
+            "dose": "3bc48c7bb8c21e622f7b7e50d673a675ec8462ea",
+            "tanks_norun": "481805b27ec4a670cddd8126c8f5b009b7dd0001",
+            "todo_norun": "f140d234f644550bd5aa7af5ffb0a4813f13d519",
+            "dose_norun": "6edf40517f5c3f0ca96e78dd30480c5b8132f29b"
         },
         "2031-03-08": {
             "tanks": "182eb01d613e80c90648baef7b675e4e76803a34",
-            "todo": "ba6b3d560ea91db412bf2195afec9ed8ed4e2ccc"
+            "todo": "ba6b3d560ea91db412bf2195afec9ed8ed4e2ccc",
+            "dose": "5cb092d761192993696b4f21ccf28cc723c7535f",
+            "tanks_norun": "c0ebf89873f86b284b1cf184657701b0eaa12ac9",
+            "todo_norun": "de6046cae7db731efbd6af34ec192742d0b933f3",
+            "dose_norun": "19bf83566c91b68dcdc30669c45b812ddd9407e1"
         },
         "2031-03-09": {
             "tanks": "e04cac9ab74fe0187eaa670572428d7be8a4160d",
-            "todo": "9ab7baee8e84e9bf7f8cb5eb8cbc1c85971e29fc"
+            "todo": "9ab7baee8e84e9bf7f8cb5eb8cbc1c85971e29fc",
+            "dose": "c1965aef937113f850c3cd9a032707a54bf5b0cc",
+            "tanks_norun": "1b378b734012ca08401be910801155565561f0ca",
+            "todo_norun": "dc9628cdcba3c174e55061c268df37abe5f04fe1",
+            "dose_norun": "19bf83566c91b68dcdc30669c45b812ddd9407e1"
         },
         "2031-03-10": {
             "tanks": "20c6e08b4f47148dbbfde263aa4e100adda5fbe3",
-            "todo": "9acf2cac3a8fabb645dcabc7bd71b8bc558e2464"
+            "todo": "9acf2cac3a8fabb645dcabc7bd71b8bc558e2464",
+            "dose": "d3b364b302ac0e2a69ab629db184b09cda1b0d8b",
+            "tanks_norun": "fa6ccbca4c855100ae5151aa9f9e6858e82f794b",
+            "todo_norun": "7c71e4fbdb1e4306ceac1535fe75e1a0e9fd191f",
+            "dose_norun": "19bf83566c91b68dcdc30669c45b812ddd9407e1"
         },
         "2031-03-11": {
             "tanks": "3eb937a242c98b016b05d4d0ad3415b29bfc3010",
-            "todo": "25cedfc1594d0044b9339e39e312b72a5ab74869"
+            "todo": "25cedfc1594d0044b9339e39e312b72a5ab74869",
+            "dose": "f80f8d0104e93dcfe52e7905745d712ad75947f7",
+            "tanks_norun": "250aab718cdc8108c106fcf463990933ffe55acb",
+            "todo_norun": "f3cb90bbd6d6ed91870b6df9b7e32f417ee95f0b",
+            "dose_norun": "19bf83566c91b68dcdc30669c45b812ddd9407e1"
         },
         "2031-03-12": {
             "tanks": "4f8052b3df9c85a12a00fab07947d5816e624197",
-            "todo": "9fb1e664a96d52de22088367dabc9ad67a59e754"
+            "todo": "9fb1e664a96d52de22088367dabc9ad67a59e754",
+            "dose": "d7bab839adc37295ad056fd4e6201f987642307c",
+            "tanks_norun": "c4ad5f01df6c6910e66ed609717263277ea8d7ff",
+            "todo_norun": "680a6541af7f2080ad87af0b448a7ee4e322c46b",
+            "dose_norun": "19bf83566c91b68dcdc30669c45b812ddd9407e1"
         },
         "2031-03-13": {
             "tanks": "51d2ddf1213bf19ac0b9af515679b4633f34dcc0",
-            "todo": "ea3a93854173372e7956158136a820c5dee7af8b"
+            "todo": "ea3a93854173372e7956158136a820c5dee7af8b",
+            "dose": "bf847c38955e354715d69080b5c61a41e64e6c0f",
+            "tanks_norun": "5f1af7363ee038afa73d854c44d4bf3305b4e99b",
+            "todo_norun": "221a685017783ba0ce0f34eb58b2c45458b9b5c0",
+            "dose_norun": "19bf83566c91b68dcdc30669c45b812ddd9407e1"
         },
         "2031-03-14": {
             "tanks": "dd5be3fe78f86e405a55d4f9ffe6b590413505bd",
-            "todo": "42db801f20513ba523f844f752b436b0650bb0ba"
+            "todo": "42db801f20513ba523f844f752b436b0650bb0ba",
+            "dose": "98b1ccd81c024b58a90d6064b9509ffec8775c2c",
+            "tanks_norun": "422526c17eebcf34b139b4c17655dff02886dd15",
+            "todo_norun": "b6b38cb343b20a11ede81d14446431ebfbe1add8",
+            "dose_norun": "19bf83566c91b68dcdc30669c45b812ddd9407e1"
         },
         "2031-03-15": {
             "tanks": "0f26cc837512de8b66a74218e9c44bc72acdaf74",
-            "todo": "d69f3df1302faccb944e59f4cb445d3ca8f92735"
+            "todo": "d69f3df1302faccb944e59f4cb445d3ca8f92735",
+            "dose": "cb78716d11ae58f30a575c209b605f2700373fe9",
+            "tanks_norun": "8baf8862f3435cd1bd98f4b25ad516f436cf3aeb",
+            "todo_norun": "2f6103b829050c5d427593fa5ac6a48457df524d",
+            "dose_norun": "19bf83566c91b68dcdc30669c45b812ddd9407e1"
         },
         "2031-03-16": {
             "tanks": "ffb7ffb90116950b1f0a6433ccdc557546347441",
-            "todo": "983807cbd36cec3407b9203a281b58ca9a95edff"
+            "todo": "983807cbd36cec3407b9203a281b58ca9a95edff",
+            "dose": "152660d29e09d79da62028647921105778fe4754",
+            "tanks_norun": "d4e1498b864e70ebc9c0669b33a8fbf9f16da2a5",
+            "todo_norun": "979e3a97f29f3e790de9a1790f6fe39ede25e75e",
+            "dose_norun": "19bf83566c91b68dcdc30669c45b812ddd9407e1"
         },
         "2031-03-17": {
             "tanks": "92a19828ed0338044970dbd6b33da631fd9120c4",
-            "todo": "93be01f8d9e2beab9662c2bcd93e4280fb68a715"
+            "todo": "93be01f8d9e2beab9662c2bcd93e4280fb68a715",
+            "dose": "7e77539c72f12f4d32a4dc6aafbb61bcf553cb8d",
+            "tanks_norun": "9b61e309738d94eca2f97d0b86c8dbc0d3007542",
+            "todo_norun": "bb96f98c4cae2c725c44d504328e1da9744d4b74",
+            "dose_norun": "19bf83566c91b68dcdc30669c45b812ddd9407e1"
         },
         "2031-03-18": {
             "tanks": "84426d6fa48ac4b96f951e61d57c1d846986c757",
-            "todo": "f7e13da45abb593e7801e97d37026e1ea5e43429"
+            "todo": "f7e13da45abb593e7801e97d37026e1ea5e43429",
+            "dose": "19bf83566c91b68dcdc30669c45b812ddd9407e1",
+            "tanks_norun": "84426d6fa48ac4b96f951e61d57c1d846986c757",
+            "todo_norun": "88416f47829c29249477fc78c14b296e752f4a7d",
+            "dose_norun": "19bf83566c91b68dcdc30669c45b812ddd9407e1"
         },
         "2031-03-19": {
             "tanks": "7cad1bf1d06dd388b28e933069063208521cd30f",
-            "todo": "c1762c002d1aaa1b20d431b0e776f3d5caf45fdf"
+            "todo": "c1762c002d1aaa1b20d431b0e776f3d5caf45fdf",
+            "dose": "7c7c81fd7ee969cac4b82508430367101cb7e145",
+            "tanks_norun": "cafba36ff91fc2498f3135a79fc6f47b80f69210",
+            "todo_norun": "23d3683ab47304505380b8798c3544deb09cefcf",
+            "dose_norun": "19bf83566c91b68dcdc30669c45b812ddd9407e1"
         },
         "2031-03-20": {
             "tanks": "d82dc028520c232300ad8f207605bb73c140ce3c",
-            "todo": "0640a6d25afd72daf55ae1813f892430587ea27f"
+            "todo": "0640a6d25afd72daf55ae1813f892430587ea27f",
+            "dose": "19bf83566c91b68dcdc30669c45b812ddd9407e1",
+            "tanks_norun": "d82dc028520c232300ad8f207605bb73c140ce3c",
+            "todo_norun": "8793142e2b95991346b94a1cff4e3980f3bb9cf6",
+            "dose_norun": "19bf83566c91b68dcdc30669c45b812ddd9407e1"
         },
         "2031-03-21": {
             "tanks": "abe2624ca5ec26552df73229d157ef678c9da019",
-            "todo": "da95bd787f2a0ed4930900e3347ddf31c0058f98"
+            "todo": "da95bd787f2a0ed4930900e3347ddf31c0058f98",
+            "dose": "19bf83566c91b68dcdc30669c45b812ddd9407e1",
+            "tanks_norun": "abe2624ca5ec26552df73229d157ef678c9da019",
+            "todo_norun": "3bab47b2d88dad660a14d5e6c8c5081b1b6c6b54",
+            "dose_norun": "19bf83566c91b68dcdc30669c45b812ddd9407e1"
         },
         "2031-03-22": {
             "tanks": "5930c0360702123aa039d1fdff2c838a6e5de024",
-            "todo": "68be8ef6f327e5c90e0d8f923b0299eeae7b13a8"
+            "todo": "68be8ef6f327e5c90e0d8f923b0299eeae7b13a8",
+            "dose": "19bf83566c91b68dcdc30669c45b812ddd9407e1",
+            "tanks_norun": "5930c0360702123aa039d1fdff2c838a6e5de024",
+            "todo_norun": "e89dbdb045360d160bc6e6f916a45371b91e8500",
+            "dose_norun": "19bf83566c91b68dcdc30669c45b812ddd9407e1"
         }
     }
 }

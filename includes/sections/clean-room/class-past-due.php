@@ -428,7 +428,8 @@ class Past_Due {
 			return $stays;
 		}
 		try {
-			$ctx = self::context( Settings::protocols(), (array) $store->tanks(), (array) $store->buildings() );
+			$ctx          = self::context( Settings::protocols(), (array) $store->tanks(), (array) $store->buildings() );
+			$ctx['shift'] = Missed::shifts_for_request( $store, (string) $today ); // A late medication run moves the move (0.46.39).
 			return self::annotate( $stays, $ctx, $today );
 		} catch ( \Throwable $e ) {
 			return $stays;

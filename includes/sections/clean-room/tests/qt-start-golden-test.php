@@ -126,6 +126,10 @@ use FisHotel\Misc\Sections\Clean_Room\Store;
 use FisHotel\Misc\Sections\Clean_Room\Tests\Fake_Store;
 
 $fh_store = new Fake_Store( array( 31 => 'Blonde Test Tang' ) );
+// This corpus logs no copper and no dose at all: under 0.46.39 every quarantine group would be held (copper
+// starts the QT) and every medication run broken. The readers compared here are the QT start's; the missed
+// rules have their own goldens (todo-missed-golden-test.php, missed-agree-test.php).
+$fh_store->missed_off = true;
 $fh_map   = array(
 	10 => (int) $fh_store->tank_by_number( 511 )['id'],
 	11 => (int) $fh_store->tank_by_number( 512 )['id'],

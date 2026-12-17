@@ -549,7 +549,7 @@ class Line_Dates_Shop {
 	 *
 	 * Public for the staff screens' past-due rule.
 	 *
-	 * @param array $ctx     plan_context().
+	 * @param array $ctx     plan_context() (+ shift: stay id => days a late medication run moved it, 0.46.39).
 	 * @param array $stay    Hydrated stay.
 	 * @param int   $tank_id The tank it was in (now, or on the day its fish went).
 	 * @return string Y-m-d ('' = no plan gives a day).
@@ -578,7 +578,10 @@ class Line_Dates_Shop {
 		}
 		// The plan counts treatment days: from the QT start when QT started later than the fish arrived (0.46.36).
 		$start = ! empty( $stay['qt_start_late'] ) && Public_Facts::is_day( $stay['qt_start_date'] ?? null ) ? (string) $stay['qt_start_date'] : (string) $stay['checkin_date'];
-		return (string) Line_Dates::finished_plan( $start, $plan );
+		$day   = (string) Line_Dates::finished_plan( $start, $plan );
+		// A late medication run moves the bath and the move by its shift (0.46.39, Missed::room(); a staff day).
+		$shift = (int) ( $ctx['shift'][ (int) ( $stay['id'] ?? 0 ) ] ?? 0 );
+		return '' !== $day && $shift > 0 ? Public_Facts::add_days( $day, $shift ) : $day;
 	}
 
 	/**

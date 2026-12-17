@@ -708,19 +708,22 @@ class Dose {
 	 * @param array[] $steps The schedule's steps.
 	 * @param string  $today Site date.
 	 * @param string  $area  The tanks' area.
+	 * @param array   $by_stay Stay id => the steps it runs today (0.46.39; empty = the schedule for all).
 	 * @return array[] label, kind, day.
 	 */
-	public static function due_items( array $stays, array $steps, $today, $area = '' ) {
+	public static function due_items( array $stays, array $steps, $today, $area = '', array $by_stay = array() ) {
 		$out = array();
 		foreach ( $stays as $stay ) {
 			if ( (int) ( $stay['qty_live'] ?? 0 ) <= 0 ) {
 				continue;
 			}
+			// The steps this group runs today (0.46.39, Missed::room() 'todo_steps'), else the schedule.
+			$mine = isset( $stay['id'] ) && isset( $by_stay[ (int) $stay['id'] ] ) ? (array) $by_stay[ (int) $stay['id'] ] : $steps;
 			$day = isset( $stay['day'] ) && null !== $stay['day'] ? (int) $stay['day'] : Replay::day_number( (string) ( $stay['checkin_date'] ?? '' ), (string) $today );
 			if ( null === $day ) {
 				continue;
 			}
-			foreach ( Protocol::due( $steps, $day, $area ) as $step ) {
+			foreach ( Protocol::due( $mine, $day, $area ) as $step ) {
 				if ( 'dose' !== (string) ( $step['kind'] ?? '' ) ) {
 					continue;
 				}
@@ -907,6 +910,15 @@ class Dose {
 		$tanks       = (array) $store->tanks();
 		$logs        = (array) $store->logs_on_date( $today );
 
+		// How the medication runs stand today, and which groups are held (0.46.39): the same answer the To do runs on.
+		$missed = array();
+		try {
+			$missed = Missed::for_request( $store, (string) $today, $settings, is_array( $protocols ) ? $protocols : null );
+		} catch ( \Throwable $e ) {
+			$missed = array();
+		}
+		$by_stay = (array) ( $missed['todo_steps'] ?? array() );
+
 		if ( Layout::is_slot( $tank ) ) {
 			$setup = ! empty( $tank['setup'] ) && is_array( $tank['setup'] ) ? $tank['setup'] : array();
 			$day   = $setup ? Replay::day_number( (string) ( $setup['start_date'] ?? '' ), (string) $today ) : null;
@@ -933,7 +945,7 @@ class Dose {
 					'gallons' => (float) max( 0, (int) ( $setup['gallons'] ?? 0 ) ),
 					'reading' => self::reading_today( $rows, $today ),
 					'doses'   => self::doses_today( $rows, $today, $list ),
-					'items'   => self::due_items( $clock, isset( $setup['steps'] ) && is_array( $setup['steps'] ) ? $setup['steps'] : array(), $today ),
+					'items'   => self::due_items( $clock, isset( $missed['water_steps'][ 's' . (int) ( $setup['id'] ?? 0 ) ] ) ? (array) $missed['water_steps'][ 's' . (int) ( $setup['id'] ?? 0 ) ] : ( isset( $setup['steps'] ) && is_array( $setup['steps'] ) ? $setup['steps'] : array() ), $today ),
 				),
 			);
 		}
@@ -967,13 +979,13 @@ class Dose {
 				'gallons' => (float) Layout::system_gallons( is_array( $building ) ? $building : (array) ( $tank['building'] ?? array() ), $tanks ),
 				'reading' => self::reading_today( $system_rows, $today ),
 				'doses'   => self::doses_today( $system_rows, $today, $list ),
-				'items'   => self::due_items( $system_stays, $steps, $today, $area ),
+				'items'   => self::due_items( $system_stays, $steps, $today, $area, $by_stay ),
 			),
 			'tank'        => array(
 				'gallons' => (float) max( 0, (int) ( $tank['gallons'] ?? 0 ) ),
 				'reading' => self::reading_today( $tank_rows, $today ),
 				'doses'   => self::doses_today( $tank_rows, $today, $list ),
-				'items'   => self::due_items( $tank_stays, $steps, $today, $area ),
+				'items'   => self::due_items( $tank_stays, $steps, $today, $area, $by_stay ),
 			),
 		);
 	}

@@ -22,6 +22,7 @@
 require_once __DIR__ . '/wp-stubs.php';
 
 use FisHotel\Misc\Sections\Clean_Room\Admin_Temp;
+use FisHotel\Misc\Sections\Clean_Room\Dose;
 use FisHotel\Misc\Sections\Clean_Room\Front_Desk;
 use FisHotel\Misc\Sections\Clean_Room\Protocol;
 use FisHotel\Misc\Sections\Clean_Room\Replay;
@@ -177,6 +178,54 @@ $fh_rooms = array(
 	'moves'  => $r4,
 );
 
+// The medications this schedule runs as a treatment run (0.46.39): every plain dose that is not copper. Found from
+// the template, so the same code runs inside a copy of 0.46.38 to write the fixture.
+$fh_run_keys = array();
+foreach ( $cm as $fh_step ) {
+	$fh_key = 'dose' === (string) $fh_step['kind'] ? Protocol::medication_key( (string) $fh_step['label'] ) : null;
+	if ( null !== $fh_key && 'copper' !== $fh_key ) {
+		$fh_run_keys[ $fh_key ] = true;
+	}
+}
+
+/**
+ * The same data without the lines of those medications and without the counts they are in (left, total,
+ * all_done): what must stay as 0.46.38 built it where two QT days share one water — there the runs follow the
+ * water's one rhythm on purpose (a group counts every dose the water got on or after its QT start).
+ */
+function fh_norun( $value ) {
+	global $fh_run_keys;
+	if ( ! is_array( $value ) ) {
+		return $value;
+	}
+	$list = array_keys( $value ) === range( 0, count( $value ) - 1 );
+	$out  = array();
+	foreach ( $value as $k => $v ) {
+		if ( in_array( (string) $k, array( 'left', 'total', 'all_done' ), true ) ) {
+			continue;
+		}
+		if ( is_array( $v ) && 'dose' === ( $v['kind'] ?? '' ) && isset( $v['label'] ) && isset( $fh_run_keys[ (string) Protocol::medication_key( (string) $v['label'] ) ] ) ) {
+			continue;
+		}
+		$out[ $k ] = fh_norun( $v );
+	}
+	return $list ? array_values( $out ) : $out;
+}
+
+/** What the Dose sheet finds due in every water with fish (Dose::waters(): the system's and the tank's). */
+function fh_dose_items( Fake_Store $s, array $tanks, $today ) {
+	global $fh_settings, $fh_protocols;
+	$out = array();
+	foreach ( $tanks as $tank ) {
+		if ( ! $tank['occupants'] ) {
+			continue;
+		}
+		$w                               = Dose::waters( $s, $tank, $today, $fh_settings, $fh_protocols );
+		$out[ (int) $tank['number'] ] = array( $w['system']['items'], $w['tank']['items'] );
+	}
+	return $out;
+}
+
 $got     = array();
 $missing = array();
 foreach ( $fh_rooms as $name => $store ) {
@@ -190,9 +239,14 @@ foreach ( $fh_rooms as $name => $store ) {
 			}
 			unset( $todo['missed'] );
 		}
+		$dose                   = fh_dose_items( $store, $room['tanks'], $today );
 		$got[ $name ][ $today ] = array(
-			'tanks' => sha1( json_encode( fh_untimed( $room['tanks'] ) ) ),
-			'todo'  => sha1( json_encode( fh_untimed( $todo ) ) ),
+			'tanks'        => sha1( json_encode( fh_untimed( $room['tanks'] ) ) ),
+			'todo'         => sha1( json_encode( fh_untimed( $todo ) ) ),
+			'dose'         => sha1( json_encode( $dose ) ),
+			'tanks_norun'  => sha1( json_encode( fh_norun( fh_untimed( $room['tanks'] ) ) ) ),
+			'todo_norun'   => sha1( json_encode( fh_norun( fh_untimed( $todo ) ) ) ),
+			'dose_norun'   => sha1( json_encode( fh_norun( $dose ) ) ),
 		);
 	}
 }
@@ -208,17 +262,50 @@ if ( is_string( $write ) && '' !== $write ) {
 echo "1. Nothing missed: the room and the list as 0.46.38 built them\n";
 
 $old = json_decode( (string) file_get_contents( $fixture ), true );
-$bad = array();
+// One QT day per water (cm-cf, temp): everything as 0.46.38 built it — every tank, its occupants (with their
+// planned Clean Room day and ACTION NEEDED) and its own to-do, the day's list, what the Dose sheet finds due.
+// Two QT days in one water (seeded, moves): everything but the treatment-run lines as 0.46.38 built it; those
+// follow the water's one rhythm (checked below).
+$fh_shared = array( 'seeded', 'moves' );
+$bad       = array();
+$moved     = array();
 foreach ( $old as $name => $days ) {
 	foreach ( $days as $today => $parts ) {
 		foreach ( $parts as $part => $sha ) {
-			if ( ( $got[ $name ][ $today ][ $part ] ?? '' ) !== $sha ) {
-				$bad[] = "$name $today $part";
+			if ( ( $got[ $name ][ $today ][ $part ] ?? '' ) === $sha ) {
+				continue;
+			}
+			if ( in_array( $name, $fh_shared, true ) && false === strpos( $part, '_norun' ) ) {
+				$moved[ "$name $today" ] = true;
+				continue;
+			}
+			$bad[] = "$name $today $part";
+		}
+	}
+}
+check( 'four rooms, 21 days each: every tank, its occupants and its own to-do, the day\'s list and the Dose sheet\'s due doses, as 0.46.38 (' . count( $old ) . ' rooms; the run lines of two QT days in one water apart)', 4 === count( $old ) && 84 === array_sum( array_map( 'count', $old ) ) && ! $bad, implode( ', ', array_slice( $bad, 0, 12 ) ) );
+check( '…one QT day per water: not one difference at all', ! array_filter( array_keys( $moved ), static function ( $k ) { return 0 === strpos( $k, 'cm-cf' ) || 0 === strpos( $k, 'temp' ); } ) );
+// Two QT days in one water, the seeded room: the first group starts 03-03 (its fluke doses 03-10 and 03-16), the
+// second 03-05 (its own plan: 03-12 and 03-18). The second counts the water's 03-10 and 03-16 doses (on or after
+// its QT start, 6 days apart): the fluke treatment is listed on those two days only, for both groups.
+$fh_fluke = array();
+for ( $i = -1; $i <= 19; $i++ ) {
+	$room = $r1->room( fh_day( $i ), $fh_settings, $fh_protocols );
+	foreach ( $room['todo']['blocks'] as $block ) {
+		if ( 'system' !== $block['type'] || 500 !== (int) $block['number'] ) {
+			continue; // Spa 500's water only (the Clean Room's group is on day 14 on 03-06: its own line, as before).
+		}
+		foreach ( $block['items'] as $item ) {
+			if ( 'dose' === $item['kind'] && isset( $fh_run_keys[ (string) Protocol::medication_key( $item['label'] ) ] ) && 'metro' !== Protocol::medication_key( $item['label'] ) ) {
+				$fh_fluke[] = fh_day( $i ) . ' ' . $item['label'] . ( '' !== $item['for'] ? ' [' . $item['for'] . ']' : '' );
 			}
 		}
 	}
 }
-check( 'four rooms, 21 days each: every tank, its occupants and its own to-do, and the day\'s list, as 0.46.38 (' . count( $old ) . ' rooms)', 4 === count( $old ) && 84 === array_sum( array_map( 'count', $old ) ) && ! $bad, implode( ', ', array_slice( $bad, 0, 12 ) ) );
+$fh_p = $cm[5]['label'];
+$fh_q = $cm[6]['label'];
+check_same( '…the seeded room\'s shared water: the fluke treatment on the water\'s two days only, for both groups (never on the second group\'s own 03-12 / 03-18)', array( '2031-03-10 ' . $fh_p, '2031-03-16 ' . $fh_q ), $fh_fluke );
+check( '…the days that changed are days of the two shared waters\' runs: ' . implode( ', ', array_keys( $moved ) ), array( 'seeded 2031-03-10', 'seeded 2031-03-12', 'seeded 2031-03-16', 'seeded 2031-03-18', 'moves 2031-03-06', 'moves 2031-03-07', 'moves 2031-03-08', 'moves 2031-03-09', 'moves 2031-03-10', 'moves 2031-03-11', 'moves 2031-03-12', 'moves 2031-03-13', 'moves 2031-03-14', 'moves 2031-03-15', 'moves 2031-03-16', 'moves 2031-03-19' ) === array_keys( $moved ) );
 check( '…and on every one of those days the new place is there and empty: nothing missed', ! $missing, implode( "\n       ", array_slice( $missing, 0, 6 ) ) );
 
 echo "2. The desk's To do page: the same with and without the missed reads\n";
@@ -246,12 +333,13 @@ foreach ( $fh_rooms as $name => $store ) {
 		$store->missed_off = true;
 		$without           = fh_desk( $store, fh_day( $i ) );
 		$store->missed_off = false;
-		if ( $with !== $without || false !== strpos( $with, 'fh-missed' ) ) {
+		// A day a shared water's run moved a line (above) draws that line where the run has it.
+		if ( ( $with !== $without && ! isset( $moved[ $name . ' ' . fh_day( $i ) ] ) ) || false !== strpos( $with, 'fh-missed' ) ) {
 			$same[] = $name . ' ' . fh_day( $i );
 		}
 	}
 }
-check( 'every room on nine days: the page is byte for byte the page without the reads, and no red box', ! $same, implode( ', ', $same ) );
+check( 'every room on nine days: the page is byte for byte the page without the reads (the shared water\'s run days apart), and no red box', ! $same, implode( ', ', $same ) );
 
 echo "3. With a miss: the red box first, read only\n";
 

@@ -877,6 +877,9 @@ class Missed {
 			'course_lines' => array(),
 			'count'        => 0,
 			'answered'     => array(),
+			'todo_steps'   => array(),
+			'water_steps'  => array(),
+			'held'         => array(),
 		);
 		if ( ! Replay::is_date( $today ) ) {
 			return $out;
@@ -987,7 +990,16 @@ class Missed {
 			foreach ( $result['shift'] as $stay_id => $days ) {
 				$out['shift'][ $stay_id ] = $days;
 			}
-			unset( $result['steps'], $result['shift'] );
+			foreach ( $result['todo_steps'] as $stay_id => $steps ) {
+				$out['todo_steps'][ $stay_id ] = $steps;
+			}
+			if ( 'temp' === $result['type'] && null !== $result['water_steps'] ) {
+				$out['water_steps'][ $key ] = $result['water_steps'];
+			}
+			foreach ( $result['held'] as $stay_id ) {
+				$out['held'][] = (int) $stay_id;
+			}
+			unset( $result['steps'], $result['shift'], $result['todo_steps'], $result['water_steps'] );
 			$out['waters'][ $key ] = $result;
 			foreach ( $result['missed'] as $item ) {
 				$out['items'][] = $item;
@@ -995,6 +1007,69 @@ class Missed {
 		}
 		$out['count'] = count( $out['items'] );
 		return $out;
+	}
+
+	/**
+	 * room() for a screen that does not build the whole room (the Dose
+	 * sheet, Past_Due on the group screens): the tanks, the open groups and
+	 * the two missed reads (Store::missed_history(); nothing at all when no
+	 * group is in quarantine). The same answer the room gives.
+	 *
+	 * @param object     $store     Store (or the tests' fake): tanks(), buildings(), open_stays(), logs_since(), clock_events().
+	 * @param string     $today     Site date.
+	 * @param array|null $settings  Settings (null = read).
+	 * @param array|null $protocols Settings::protocols() (null = read).
+	 * @return array room(), or an empty room when nothing is in quarantine.
+	 */
+	public static function for_request( $store, $today, $settings = null, $protocols = null ) {
+		$empty = self::room( array() );
+		if ( ! Replay::is_date( $today ) || ! is_object( $store ) || ! method_exists( $store, 'open_stays' ) || ! empty( $store->missed_off ) ) {
+			return $empty; // missed_off: the tests' fake store reading as before 0.46.39.
+		}
+		$settings  = is_array( $settings ) ? $settings : Settings::get();
+		$protocols = is_array( $protocols ) && isset( $protocols['templates'] ) ? $protocols : Settings::protocols();
+		$tanks     = (array) $store->tanks();
+		$stays     = (array) $store->open_stays( array(), (string) $today, $settings );
+		$history   = Store::missed_history( $store, (string) $today, $stays, $tanks );
+		if ( ! $history ) {
+			return $empty;
+		}
+		$by_tank = array();
+		foreach ( $stays as $stay ) {
+			$by_tank[ (int) ( $stay['tank_id'] ?? 0 ) ][] = $stay;
+		}
+		foreach ( $tanks as $at => $tank ) {
+			$tanks[ $at ]['occupants'] = $by_tank[ (int) ( $tank['id'] ?? 0 ) ] ?? array();
+		}
+		return self::room(
+			array(
+				'buildings' => (array) $store->buildings(),
+				'tanks'     => $tanks,
+				'protocols' => $protocols,
+				'settings'  => $settings,
+				'option'    => (array) ( $history['option'] ?? array() ),
+				'logs'      => (array) ( $history['logs'] ?? array() ),
+				'events'    => (array) ( $history['events'] ?? array() ),
+				'today'     => (string) $today,
+			)
+		);
+	}
+
+	/**
+	 * Each group's finish shift for a screen without the room: stay id =>
+	 * days (empty when nothing is late, or should the read fail).
+	 *
+	 * @param object $store Store.
+	 * @param string $today Site date.
+	 * @return array<int, int>
+	 */
+	public static function shifts_for_request( $store, $today ) {
+		try {
+			$room = self::for_request( $store, $today );
+			return (array) $room['shift'];
+		} catch ( \Throwable $e ) {
+			return array();
+		}
 	}
 
 	/**
@@ -1159,13 +1234,34 @@ class Missed {
 
 		$steps_out = array();
 		$shift_out = array();
+		$todo_out  = array();
+		$water_out = null;
 		$candidate = array();
 		$days_on   = array();
+		foreach ( $held as $clock ) {
+			// A held group is fed; nothing else is due for it until its QT starts.
+			$fed = self::feed_only( $steps );
+			foreach ( $clock['stays'] as $stay_id ) {
+				$todo_out[ $stay_id ] = $fed;
+			}
+			if ( $slot ) {
+				$water_out = $fed;
+			}
+		}
 		foreach ( $judged as $at => $clock ) {
 			$eff = self::effective_steps( $steps, array_keys( $runs ), $shift[ $at ] ?? 0, $move_day );
+			$day_walks = array();
+			foreach ( $runs as $med => $run ) {
+				$day_walks[ $med ] = $walks[ $med ][ $at ];
+			}
+			$now = self::today_steps( $steps, $runs, $day_walks, $clock['start'], $today, (int) ( $shift[ $at ] ?? 0 ), $move_day, $key, $live );
 			foreach ( $clock['stays'] as $stay_id ) {
 				$steps_out[ $stay_id ] = $eff;
 				$shift_out[ $stay_id ] = (int) ( $shift[ $at ] ?? 0 );
+				$todo_out[ $stay_id ]  = $now;
+			}
+			if ( $slot ) {
+				$water_out = $now;
 			}
 			$judge = array();
 			foreach ( $eff as $step ) {
@@ -1314,9 +1410,237 @@ class Missed {
 			'held'     => $held_ids,
 			'courses'  => $out_runs,
 			'missed'   => array_merge( $items_run, $items_held, $items_step ),
-			'steps'    => $steps_out,
-			'shift'    => $shift_out,
+			'steps'       => $steps_out,
+			'shift'       => $shift_out,
+			'todo_steps'  => $todo_out,
+			'water_steps' => $water_out,
 		);
+	}
+
+	/**
+	 * Only the feeding steps of a schedule (what a held group still has).
+	 *
+	 * @param array[] $steps Schedule.
+	 * @return array[]
+	 */
+	public static function feed_only( array $steps ) {
+		$out = array();
+		foreach ( $steps as $step ) {
+			if ( 'feed' === (string) ( $step['kind'] ?? '' ) ) {
+				$out[] = $step;
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * The steps a group's To do runs TODAY (pure): the schedule in its own
+	 * order, each step as it runs now (effective_steps(): the finish and
+	 * what follows it later by the shift), and in the place of a run
+	 * medication's steps the doses the run asks for today — the dose due
+	 * (on its day, or late on the last day it holds, or the first of a new
+	 * run), a dose already given today, an extra on its day. Each is a
+	 * one-day step on today's day number with the label the schedule gives
+	 * that dose ("…2" for the second of two) and its note. When the run
+	 * keeps to the plan, these are exactly the steps of the plan for today
+	 * (same label, same note, same place): the list reads as before. Only
+	 * a run that is late, broken or moved adds a few words before the note.
+	 *
+	 * @param array[] $steps    The schedule (the water's).
+	 * @param array   $runs     med => { rule, plan } (plans that fit).
+	 * @param array   $walks    med => Courses::run() of this group (with the finish).
+	 * @param string  $start    The group's day 1.
+	 * @param string  $today    Site date.
+	 * @param int     $shift    Days the finish moved.
+	 * @param int     $move_day Line_Dates::move_day() of the schedule.
+	 * @param string  $water    Water key (the answers).
+	 * @param array   $live     answers()['live'].
+	 * @return array[]
+	 */
+	public static function today_steps( array $steps, array $runs, array $walks, $start, $today, $shift, $move_day, $water = '', array $live = array() ) {
+		$dn    = (int) Replay::day_number( (string) $start, (string) $today );
+		$lines = array();
+		foreach ( $runs as $med => $run ) {
+			$walk = $walks[ $med ] ?? null;
+			if ( null === $walk ) {
+				continue;
+			}
+			foreach ( self::run_lines_today( (string) $med, $run['rule'], $run['plan'], $walk, (string) $start, (string) $today, (string) $water, $live ) as $line ) {
+				$lines[ (string) $med ][ $line['label'] ] = $line;
+			}
+		}
+		$out  = array();
+		$seen = array();
+		foreach ( $steps as $step ) {
+			$med = null;
+			foreach ( array_keys( $runs ) as $key ) {
+				if ( Courses::names_only( $step, (string) $key ) ) {
+					$med = (string) $key;
+					break;
+				}
+			}
+			if ( null === $med ) {
+				$moved = self::effective_steps( array( $step ), array(), $shift, $move_day );
+				$moved = $moved[0];
+				if ( $shift > 0 && self::is_move_step( $step ) ) {
+					$planned       = Replay::add_days( (string) $start, (int) ( $step['day'] ?? 1 ) - 1 );
+					$words         = sprintf( /* translators: %s: date */ __( 'Planned for %s; it waits for the late medication run.', 'fishotel-misc-plugin' ), \FisHotel\Misc\Dates::us( $planned ) );
+					$moved['note'] = '' !== trim( (string) ( $step['note'] ?? '' ) ) ? $words . ' ' . (string) $step['note'] : $words;
+				}
+				$out[] = $moved;
+				continue;
+			}
+			$label = (string) ( $step['label'] ?? '' );
+			if ( isset( $seen[ $med . '|' . $label ] ) || ! isset( $lines[ $med ][ $label ] ) ) {
+				continue;
+			}
+			$seen[ $med . '|' . $label ] = true;
+			$line          = $lines[ $med ][ $label ];
+			$one           = $step;
+			$one['day']    = $dn;
+			$one['every']  = 0;
+			$one['until']  = null;
+			if ( '' !== $line['words'] ) {
+				$one['note'] = '' !== trim( (string) ( $step['note'] ?? '' ) ) ? $line['words'] . ' ' . (string) $step['note'] : $line['words'];
+			}
+			$out[] = $one;
+		}
+		return $out;
+	}
+
+	/**
+	 * The lines one run puts on today's list for a group (pure): label (the
+	 * schedule's label of that dose) and words ('' when the run keeps to
+	 * the plan).
+	 *
+	 * @param string $med   Medication key.
+	 * @param array  $rule  Courses::rule().
+	 * @param array  $plan  Courses::plan().
+	 * @param array  $walk  Courses::run() (with the finish).
+	 * @param string $start Day 1.
+	 * @param string $today Site date.
+	 * @param string $water Water key.
+	 * @param array  $live  answers()['live'].
+	 * @return array[] { label, words, n, kind: dose|extra }
+	 */
+	public static function run_lines_today( $med, array $rule, array $plan, array $walk, $start, $today, $water = '', array $live = array() ) {
+		$labels = array_values( (array) ( $plan['labels'] ?? array() ) );
+		$days   = array_values( (array) ( $plan['days'] ?? array() ) );
+		$needed = (int) $walk['needed'];
+		if ( ! $labels ) {
+			return array();
+		}
+		$label_of = static function ( $index ) use ( $labels ) {
+			return $labels[ max( 0, min( count( $labels ) - 1, (int) $index ) ) ];
+		};
+		$planned_on = static function ( $index ) use ( $days, $start ) {
+			return isset( $days[ $index ] ) ? Replay::add_days( (string) $start, (int) $days[ $index ] - 1 ) : '';
+		};
+		$behind = (int) $walk['shift'] > 0;
+		$name   = Protocol::medication_label( $med );
+		$name   = '' !== $name ? $name : (string) $med;
+		$out    = array();
+
+		// A dose of the run already given today: its line stands (done by that dose).
+		$in_run = array();
+		foreach ( (array) $walk['counted'] as $row ) {
+			$in_run[ (int) $row['run'] ] = ( $in_run[ (int) $row['run'] ] ?? 0 ) + 1;
+			if ( (string) $row['date'] !== (string) $today ) {
+				continue;
+			}
+			$k     = $in_run[ (int) $row['run'] ];
+			$plain = 1 === (int) $row['run'] && ( $planned_on( $k - 1 ) === (string) $today || ! $behind );
+			$out[] = array(
+				'label' => $label_of( $k - 1 ),
+				'words' => $plain ? '' : self::dose_words( $name, $k, $needed, (int) $row['run'], $planned_on( $k - 1 ) ),
+				'n'     => $k,
+				'kind'  => 'dose',
+			);
+		}
+		if ( 'done' !== $walk['state'] && ! $out ) {
+			$n = (int) $walk['n'];
+			if ( 'due' === $walk['state'] || 'last_day' === $walk['state'] || 'broken' === $walk['state'] ) {
+				$words = '';
+				if ( 'last_day' === $walk['state'] ) {
+					/* translators: 1: dose number, 2: doses in a run, 3: date */
+					$words = sprintf( __( 'Dose %1$d of %2$d was due %3$s: today is the last day this run holds.', 'fishotel-misc-plugin' ), $n, $needed, \FisHotel\Misc\Dates::us( (string) $walk['next_due'] ) );
+				} elseif ( 'broken' === $walk['state'] && '' !== (string) $walk['last'] ) {
+					/* translators: 1: doses in a run, 2: date */
+					$words = sprintf( __( 'New run, dose 1 of %1$d (no dose since %2$s).', 'fishotel-misc-plugin' ), $needed, \FisHotel\Misc\Dates::us( (string) $walk['last'] ) );
+				} elseif ( 'broken' === $walk['state'] ) {
+					/* translators: 1: doses in a run, 2: date */
+					$words = sprintf( __( 'Dose 1 of %1$d, late (it was due %2$s): this dose starts the run.', 'fishotel-misc-plugin' ), $needed, \FisHotel\Misc\Dates::us( (string) $walk['next_due'] ) );
+				} elseif ( (int) $walk['run_no'] > 1 || $planned_on( $n - 1 ) !== (string) $today ) {
+					$words = $behind || (int) $walk['run_no'] > 1 ? self::dose_words( $name, $n, $needed, (int) $walk['run_no'], $planned_on( $n - 1 ) ) : '';
+				}
+				$out[] = array(
+					'label' => $label_of( 'broken' === $walk['state'] ? 0 : $n - 1 ),
+					'words' => $words,
+					'n'     => 'broken' === $walk['state'] ? 1 : $n,
+					'kind'  => 'dose',
+				);
+			}
+		}
+		if ( 'done' === $walk['state'] && ! $out ) {
+			$planned_extras = max( 0, (int) ( $plan['planned_extras'] ?? 0 ) );
+			foreach ( (array) $walk['extras'] as $j => $extra ) {
+				if ( (string) $extra['date'] !== (string) $today ) {
+					continue;
+				}
+				$answer = $live[ $water . '|course:' . $med . '|' . $today ] ?? null;
+				if ( empty( $extra['given'] ) && null !== $answer && 'noextra' === $answer['verb'] ) {
+					continue; // "No extra dose" was answered for this day.
+				}
+				if ( 'planned' === $extra['kind'] ) {
+					$plain = $planned_on( $needed + (int) $j ) === (string) $today || ! $behind;
+					$out[] = array(
+						'label' => $label_of( $needed + (int) $j ),
+						/* translators: %d: dose number */
+						'words' => $plain ? '' : sprintf( __( 'The planned extra (dose %d), not part of the run; optional.', 'fishotel-misc-plugin' ), $needed + (int) $j + 1 ),
+						'n'     => $needed + (int) $j + 1,
+						'kind'  => 'extra',
+					);
+				} else {
+					$late  = (array) $walk['late'];
+					$out[] = array(
+						'label' => $label_of( count( $labels ) - 1 ),
+						/* translators: %s: date */
+						'words' => sprintf( __( 'One extra dose today, because of the late dose on %s; optional.', 'fishotel-misc-plugin' ), \FisHotel\Misc\Dates::us( (string) ( $late ? end( $late ) : $today ) ) ),
+						'n'     => $needed + $planned_extras + 1,
+						'kind'  => 'extra',
+					);
+				}
+				break;
+			}
+		}
+		// One line per label (a run never asks the same dose twice in a day).
+		$by = array();
+		foreach ( $out as $line ) {
+			if ( ! isset( $by[ $line['label'] ] ) ) {
+				$by[ $line['label'] ] = $line;
+			}
+		}
+		return array_values( $by );
+	}
+
+	/**
+	 * "Dose 4 of 5 today (planned 12-08-26)." / "Dose 2 of 5 of the new run today."
+	 *
+	 * @param string $name    Medication name.
+	 * @param int    $n       Dose number.
+	 * @param int    $needed  Doses in a run.
+	 * @param int    $run_no  Which run.
+	 * @param string $planned The plan's day of that dose ('' = none).
+	 * @return string
+	 */
+	private static function dose_words( $name, $n, $needed, $run_no, $planned ) {
+		unset( $name );
+		if ( (int) $run_no > 1 || '' === (string) $planned ) {
+			/* translators: 1: dose number, 2: doses in a run */
+			return sprintf( __( 'Dose %1$d of %2$d of the new run.', 'fishotel-misc-plugin' ), (int) $n, (int) $needed );
+		}
+		/* translators: 1: dose number, 2: doses in a run, 3: date */
+		return sprintf( __( 'Dose %1$d of %2$d (planned %3$s; the run moved after a late dose).', 'fishotel-misc-plugin' ), (int) $n, (int) $needed, \FisHotel\Misc\Dates::us( (string) $planned ) );
 	}
 
 	/**

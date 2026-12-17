@@ -1568,12 +1568,43 @@ class Store {
 			$by_id[ (int) $building['id'] ] = $building;
 		}
 
+		// What was missed in quarantine, and how the medication runs stand (0.46.39): worked out first, so every
+		// group's To do, its planned Clean Room day and the list all run on the same answer.
+		$missed = null;
+		if ( $per_building && $history ) {
+			$seen = array();
+			foreach ( $tanks as $tank ) {
+				$tank['occupants'] = isset( $by_tank[ (int) $tank['id'] ] ) ? $by_tank[ (int) $tank['id'] ] : array();
+				$seen[]            = $tank;
+			}
+			try {
+				$missed = Missed::room(
+					array(
+						'buildings' => $buildings,
+						'tanks'     => $seen,
+						'protocols' => $protocol,
+						'settings'  => $settings,
+						'option'    => (array) ( $history['option'] ?? array() ),
+						'logs'      => (array) ( $history['logs'] ?? array() ),
+						'events'    => (array) ( $history['events'] ?? array() ),
+						'today'     => (string) $today,
+					)
+				);
+			} catch ( \Throwable $e ) {
+				$missed = null; // The room draws on the schedules rather than not at all.
+			}
+		}
+		$own_steps = null !== $missed ? (array) $missed['todo_steps'] : array();
+
 		// ACTION NEEDED (Past_Due): each group's planned Clean Room day (a staff day; no customer sees it), from the plan
 		// its tank runs — worked out here, where the tanks and buildings are read, never stored.
 		$plans = null;
 		if ( $per_building ) {
 			try {
 				$plans = Past_Due::context( $protocol, $tanks, $buildings );
+				if ( null !== $missed ) {
+					$plans['shift'] = (array) $missed['shift']; // A late medication run moves the bath and the move (0.46.39).
+				}
 			} catch ( \Throwable $e ) {
 				$plans = null;
 			}
@@ -1610,7 +1641,8 @@ class Store {
 
 			if ( Layout::is_slot( $tank ) ) {
 				// Its own schedule, its own clock — and nothing at all while it is free.
-				$tank['todo'] = ! empty( $tank['setup'] ) && $protocol ? Todo::temp_todo( (array) $tank['setup'], $tank['occupants'], $today, $mine ) : array();
+				$water        = ! empty( $tank['setup']['id'] ) ? 's' . (int) $tank['setup']['id'] : '';
+				$tank['todo'] = ! empty( $tank['setup'] ) && $protocol ? Todo::temp_todo( (array) $tank['setup'], $tank['occupants'], $today, $mine, null !== $missed && isset( $missed['water_steps'][ $water ] ) ? $missed['water_steps'][ $water ] : null ) : array();
 			} else {
 				if ( $per_building ) {
 					$building = isset( $by_id[ (int) $tank['building_id'] ] ) ? $by_id[ (int) $tank['building_id'] ] : array();
@@ -1619,7 +1651,7 @@ class Store {
 					$steps = $protocol;
 				}
 				// A step naming several medications is not done by one of them (Todo::settle_combos()).
-				$tank['todo'] = $steps ? Todo::settle_combos( Protocol::todo( $steps, $tank['occupants'], $today, (string) $tank['building']['area'], $mine ), $mine ) : array();
+				$tank['todo'] = Todo::tank_todo( $steps, $tank['occupants'], $today, (string) $tank['building']['area'], $mine, $own_steps );
 			}
 			// Its fish ship today (or a shipping fish is in no tank the site knows): no Feed.
 			$why = $fast ? Feeding::for_tank( $fast, $tank ) : null;
@@ -1637,7 +1669,7 @@ class Store {
 			);
 		}
 
-		$list = Todo::build( $buildings, $out, $protocol, $rows, $today, $settings, $fast );
+		$list = Todo::build( $buildings, $out, $protocol, $rows, $today, $settings, $fast, $missed );
 		if ( $reserve ) {
 			$list['pull'] = isset( $reserve['pull'] ) ? $reserve['pull'] : null; // Reserve::pull(): which tank each fish of today's boxes comes out of.
 			$list['lost'] = isset( $reserve['lost'] ) ? $reserve['lost'] : array(); // The fish that shipped and whose tank was not found.
@@ -1645,24 +1677,8 @@ class Store {
 			$list['suggest'] = isset( $reserve['suggest'] ) ? $reserve['suggest'] : array(); // "Is #1240 the order for the fish held for Mike S.?"
 			$list['closed']  = isset( $reserve['closed'] ) ? $reserve['closed'] : array(); // Holds ended lately ("taken by order #1240").
 		}
-		if ( $history ) {
-			// What was missed in quarantine (0.46.39): read only here, nothing on the list changes by it.
-			try {
-				$list['missed'] = Missed::room(
-					array(
-						'buildings' => $buildings,
-						'tanks'     => $out,
-						'protocols' => $protocol,
-						'settings'  => $settings,
-						'option'    => (array) ( $history['option'] ?? array() ),
-						'logs'      => (array) ( $history['logs'] ?? array() ),
-						'events'    => (array) ( $history['events'] ?? array() ),
-						'today'     => (string) $today,
-					)
-				);
-			} catch ( \Throwable $e ) {
-				unset( $e ); // The list draws without it rather than not at all.
-			}
+		if ( null !== $missed ) {
+			$list['missed'] = $missed; // What was missed in quarantine (0.46.39), and the runs.
 		}
 
 		return array(
