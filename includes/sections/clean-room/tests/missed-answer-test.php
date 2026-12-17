@@ -288,7 +288,7 @@ echo "5. No copper on the QT start day: the answers move the QT start through Qt
 // No copper on 12-01 (the QT start). 12-02: held.
 $s  = fresh();
 $a  = group( $s, 511, 'Test Goby', 4, d( 1 ) );
-$it = item( room_on( $s, d( 2 ) ), 'b5|copper start|' . d( 1 ) );
+$it = item( room_on( $s, d( 2 ) ), 'b5|copper start|' . d( 1 ) . '|' . $a );
 check( 'held on 12-02: the answers offered', null !== $it && array( 'qt_today', 'logcu', 'qt_later' ) === array_column( Missed::offers( $it, d( 2 ), $settings ), 'verb' ) );
 ob_start();
 Admin_Temp::render_todo(
@@ -305,10 +305,12 @@ check( '…the desk\'s block says why the group has nothing due, and points to t
 $n = count( $s->logs );
 $e = count( $s->events );
 $r = answer( $s, d( 2 ), $it, 'qt_today' );
-check_same( '"Copper went in today — QT starts today": Qt_Start\'s own words, and how far after Received', 'QT started today for 1 group (4 fish). Received stays 12-01-26. That is 1 day after Received.', $r['message'] ?? $r );
+// Round 3: the answer is the record that the QT started (it ends the hold by itself, with or without a copper row): one
+// note row; and with no copper logged today it says to log it.
+check_same( '"Copper went in today — QT starts today": Qt_Start\'s own words, how far after Received, and to log today\'s copper', 'QT started today for 1 group (4 fish). Received stays 12-01-26. That is 1 day after Received. Log today\'s copper on the To do list.', $r['message'] ?? $r );
 $stay = $s->stay( $a, d( 2 ), $settings );
-check( '…one qt_start note event (12-02), no log row; the QT start is 12-02, Received stays 12-01', count( $s->events ) === $e + 1 && count( $s->logs ) === $n && d( 2 ) === $stay['qt_start_date'] && d( 1 ) === $stay['checkin_date'] && Replay::NOTE_QT_START . d( 2 ) === end( $s->events )['note'] );
-check( '…the alert has ended (12-02 is its day 1 now)', null === item( room_on( $s, d( 2 ) ), 'b5|copper start|' . d( 1 ) ) && 0 === room_on( $s, d( 2 ) )['count'] );
+check( '…one qt_start note event (12-02) and one answer note; the QT start is 12-02, Received stays 12-01', count( $s->events ) === $e + 1 && count( $s->logs ) === $n + 1 && 'note' === end( $s->logs )['kind'] && false !== strpos( end( $s->logs )['note'], 'missed:started|b5|copper%20start|2026-12-02|' . $a ) && d( 2 ) === $stay['qt_start_date'] && d( 1 ) === $stay['checkin_date'] && Replay::NOTE_QT_START . d( 2 ) === end( $s->events )['note'] );
+check( '…the alert has ended (12-02 is its day 1 now)', null === item( room_on( $s, d( 2 ) ), 'b5|copper start|' . d( 1 ) . '|' . $a ) && 0 === room_on( $s, d( 2 ) )['count'] );
 $sold = Replay::add_days( d( 2 ), (int) $settings['sale_ready_days'] );
 check( '…the suggested Ready to ship day moved with the QT start (QT start + ' . (int) $settings['sale_ready_days'] . ' days)', false !== strpos( json_encode( $stay ), $sold ), json_encode( array_intersect_key( $stay, array_flip( array_filter( array_keys( $stay ), static function ( $k ) { return false !== strpos( $k, 'sale' ); } ) ) ) ) );
 // The 0.46.38 desk lines on the moved day 1: "Copper Power to 2.0" due today with its level words and "Log this dose".
@@ -324,16 +326,16 @@ Admin_Temp::render_todo(
 	)
 );
 $html = (string) ob_get_clean();
-check( '…the desk on 12-02: the Copper reading row, "Copper Power to 2.0" for the moved day 1 with its level words and "Log this dose"', false !== strpos( $html, 'fh-cr-reading' ) && false !== strpos( $html, 'Copper Power to 2.0' ) && false !== strpos( $html, 'fh-cr-todo-dose' ) && false !== strpos( $html, '1.60' ) && false === strpos( $html, 'id="fh-missed"' ) );
+check( '…the desk on 12-02: the Copper reading row, "Copper Power to 2.0" for the moved day 1 with its level words and "Log this dose"', false !== strpos( $html, 'fh-cr-reading' ) && false !== strpos( $html, 'Copper Power to 2.0' ) && false !== strpos( $html, 'fh-cr-todo-dose' ) && false !== strpos( $html, '1.60' ) && false === strpos( $html, 'fh-cr-missed__item' ) ); // No red line (the answer is under "Answered lately").
 // History's Undo of that QT start: the alert is back.
 $event = end( $s->events );
 $s->undo_event( $s->stay( $a, d( 3 ), $settings ), $event, $base, d( 3 ), $settings );
-check( 'History\'s Undo of the QT start: held again on 12-03', null !== item( room_on( $s, d( 3 ) ), 'b5|copper start|' . d( 1 ) ) );
+check( 'History\'s Undo of the QT start: held again on 12-03', null !== item( room_on( $s, d( 3 ) ), 'b5|copper start|' . d( 1 ) . '|' . $a ) );
 
 // Three days on, copper went in on 12-03 with nothing logged: "on 12-03" needs the amount.
 $s  = fresh();
 $a  = group( $s, 511, 'Test Goby', 4, d( 1 ) );
-$it = item( room_on( $s, d( 4 ) ), 'b5|copper start|' . d( 1 ) );
+$it = item( room_on( $s, d( 4 ) ), 'b5|copper start|' . d( 1 ) . '|' . $a );
 check( 'on 12-04: "went in on <day>" offered for 12-02 … 12-03', in_array( 'qt_on', array_column( Missed::offers( $it, d( 4 ), $settings ), 'verb' ), true ) );
 $n = count( $s->logs );
 $e = count( $s->events );
@@ -342,21 +344,22 @@ check( '"Copper went in on 12-03" with no copper logged that day and no amount: 
 $r   = answer( $s, d( 4 ), $it, 'qt_on', array( 'date' => d( 3 ), 'amount' => '34', 'unit' => 'ml' ) );
 $new = since( $s, $n );
 check_same( '…with 34 ml: the toast', 'QT now starts 12-03-26 for 1 group. Received stays 12-01-26. That is 2 days after Received.', $r['message'] ?? $r );
-check( '…a copper dose ON 12-03 first, then the QT start 12-03 (one note event); the alert ends', 1 === count( $new ) && 'Copper Power 34 ml · logged late 12-04-26' === $new[0]['note'] && Store::site_noon_utc( d( 3 ) ) === $new[0]['logged_at'] && count( $s->events ) === $e + 1 && d( 3 ) === $s->stay( $a, d( 4 ), $settings )['qt_start_date'] && null === item( room_on( $s, d( 4 ) ), 'b5|copper start|' . d( 1 ) ) );
+check( '…a copper dose ON 12-03 first, then the QT start 12-03 (one note event) and the answer note; the alert ends', 2 === count( $new ) && 'Copper Power 34 ml · logged late 12-04-26' === $new[0]['note'] && 'note' === $new[1]['kind'] && Store::site_noon_utc( d( 3 ) ) === $new[0]['logged_at'] && count( $s->events ) === $e + 1 && d( 3 ) === $s->stay( $a, d( 4 ), $settings )['qt_start_date'] && null === item( room_on( $s, d( 4 ) ), 'b5|copper start|' . d( 1 ) . '|' . $a ) );
 
 // "It went in on 12-01 — log it now": the QT start stays.
 $s  = fresh();
 $a  = group( $s, 511, 'Test Goby', 4, d( 1 ) );
-$it = item( room_on( $s, d( 2 ) ), 'b5|copper start|' . d( 1 ) );
+$it = item( room_on( $s, d( 2 ) ), 'b5|copper start|' . d( 1 ) . '|' . $a );
 $r  = answer( $s, d( 2 ), $it, 'logcu', array( 'amount' => '34', 'unit' => 'ml' ) );
 check_same( '"It went in on 12-01-26 — log it now": the toast', 'Logged for 12-01-26: Copper Power 34 ml. QT start stays 12-01-26.', $r['message'] ?? $r );
-check( '…the copper dose ON 12-01; no QT start note; the alert ends', Store::site_noon_utc( d( 1 ) ) === end( $s->logs )['logged_at'] && '' === (string) ( $s->stay( $a, d( 2 ), $settings )['qt_start_override'] ?? '' ) && 0 === room_on( $s, d( 2 ) )['count'] );
+$dose = array_values( array_filter( $s->logs, static function ( $row ) { return 'dose' === $row['kind']; } ) );
+check( '…the copper dose ON 12-01 (and the answer note); no QT start note; the alert ends', 1 === count( $dose ) && Store::site_noon_utc( d( 1 ) ) === $dose[0]['logged_at'] && 'note' === end( $s->logs )['kind'] && '' === (string) ( $s->stay( $a, d( 2 ), $settings )['qt_start_override'] ?? '' ) && 0 === room_on( $s, d( 2 ) )['count'] );
 
 // The water already had copper (2.31 on 11-30): offered only then.
 $s = fresh();
 $a = group( $s, 511, 'Test Goby', 4, d( 1 ) );
 log_on( $s, '2026-11-30', 'copper', '', 2.31 );
-$it = item( room_on( $s, d( 2 ) ), 'b5|copper start|' . d( 1 ) );
+$it = item( room_on( $s, d( 2 ) ), 'b5|copper start|' . d( 1 ) . '|' . $a );
 $o  = array_column( Missed::offers( $it, d( 2 ), $settings ), 'label', 'verb' );
 check_same( '"The water already had copper" offered with its reading', 'The water already had copper (2.31 on 11-30-26)', $o['hadcu'] ?? '' );
 $r = answer( $s, d( 2 ), $it, 'hadcu' );
@@ -367,17 +370,17 @@ check( '…answered: one note row with the groups; the QT start stays; the alert
 // missed-alert-test.php.)
 $s  = fresh();
 $a  = group( $s, 511, 'Test Goby', 4, d( 1 ) );
-$it = item( room_on( $s, d( 17 ) ), 'b5|copper start|' . d( 1 ) );
+$it = item( room_on( $s, d( 17 ) ), 'b5|copper start|' . d( 1 ) . '|' . $a );
 $n  = count( $s->logs );
 $e  = count( $s->events );
 $r  = answer( $s, d( 17 ), $it, 'qt_on', array( 'date' => d( 16 ), 'amount' => '34' ) );
 check_same( 'on 12-17 (16 days after Received): "went in on 12-16" with an amount is taken', 'QT now starts 12-16-26 for 1 group. Received stays 12-01-26. That is 15 days after Received.', $r['message'] ?? $r );
-check( '…one copper row on 12-16 and one QT start event; the alert ends', count( $s->logs ) === $n + 1 && count( $s->events ) === $e + 1 && null === item( room_on( $s, d( 17 ) ), 'b5|copper start|' . d( 1 ) ) );
+check( '…one copper row on 12-16, the answer note and one QT start event; the alert ends', count( $s->logs ) === $n + 2 && count( $s->events ) === $e + 1 && null === item( room_on( $s, d( 17 ) ), 'b5|copper start|' . d( 1 ) . '|' . $a ) );
 
 // QT starts later.
 $s  = fresh();
 $a  = group( $s, 511, 'Test Goby', 4, d( 1 ) );
-$it = item( room_on( $s, d( 2 ) ), 'b5|copper start|' . d( 1 ) );
+$it = item( room_on( $s, d( 2 ) ), 'b5|copper start|' . d( 1 ) . '|' . $a );
 $r  = answer( $s, d( 2 ), $it, 'qt_later', array( 'date' => d( 4 ) ) );
 check( '"QT starts later, on 12-04": the QT start is 12-04, the group waits, nothing is held', isset( $r['message'] ) && d( 4 ) === $s->stay( $a, d( 2 ), $settings )['qt_start_date'] && 0 === room_on( $s, d( 2 ) )['count'] );
 

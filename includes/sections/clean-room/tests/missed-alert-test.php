@@ -183,7 +183,7 @@ $r    = answer( $s, d( 4 ), $item, 'qt_on', array( 'date' => d( 2 ), 'amount' =>
 check( 'the store refuses to move the first treatment day: refused, and no copper row written', isset( $r['error'] ) && $logs === count( $s->logs ) && d( 1 ) === $s->tank_by_number( 901 )['setup']['start_date'], json_encode( $r ) );
 $s->refuse_setup = false;
 $r    = answer( $s, d( 4 ), $item, 'qt_on', array( 'date' => d( 2 ), 'amount' => '1.4' ) );
-check( '…taken once the store saves: the day moved and one copper row on 12-02', isset( $r['message'] ) && $logs + 1 === count( $s->logs ) && d( 2 ) === $s->tank_by_number( 901 )['setup']['start_date'], json_encode( $r ) );
+check( '…taken once the store saves: the day moved, one copper row on 12-02 and the answer note (round 3: the record that it started)', isset( $r['message'] ) && $logs + 2 === count( $s->logs ) && 0 === strpos( (string) array_values( array_slice( $s->logs, $logs ) )[0]['logged_at'], d( 2 ) ) && d( 2 ) === $s->tank_by_number( 901 )['setup']['start_date'], json_encode( $r ) );
 
 /* ------------------------------------------------------------------ */
 echo "4. The copper-start answers stay answerable however long after Received (Other fix 2)\n";

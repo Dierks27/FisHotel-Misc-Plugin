@@ -526,11 +526,12 @@ perfect( $s2, 5, d( 1 ), d( 6 ), array( 'cu@' . d( 5 ) ) );
 log_on( $s2, 5, d( 6 ), 'note', 'x' . Missed::marker( 'skip', 'b6', 'copper test', d( 5 ) ) );
 log_on( $s2, 5, d( 6 ), 'note', 'x' . Missed::marker( 'skip', 'b5', 'copper test', d( 4 ) ) );
 check( 'an answer naming another water or another day closes nothing', 1 === missed( $s2, d( 6 ) )['count'] );
-// A run alert answered "not done" for its due day; the run itself still follows the doses.
+// A run alert answered "not done" for its due day — for the group the line named (round 3: an answer is stored for
+// each group of its line); the run itself still follows the doses.
 $s = fresh();
 $a = group( $s, 511, 'Test Goby', 4, d( 1 ) );
 perfect( $s, 5, d( 1 ), d( 6 ), array( 'metro@' . d( 6 ) ) );
-log_on( $s, 5, d( 7 ), 'note', 'Not done: out of stock' . Missed::marker( 'skip', 'b5', 'course:metro', d( 6 ) ) );
+log_on( $s, 5, d( 7 ), 'note', 'Not done: out of stock' . Missed::marker( 'skip', 'b5', 'course:metro', d( 6 ), (string) $a ) );
 $m = missed( $s, d( 7 ) );
 check( 'a run alert answered "not done": closed; the run still one day late', 0 === $m['count'] && 1 === $m['shift'][ $a ] );
 // The copper start answered "the water already had copper": closed.
