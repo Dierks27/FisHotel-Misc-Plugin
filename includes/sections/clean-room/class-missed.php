@@ -2892,6 +2892,7 @@ class Missed {
 				'shift'    => (int) ( $shift[ $at ] ?? 0 ),
 				'shifts'   => (array) $clock['hist']['shifts'],
 				'finished' => $finished,
+				'fin_day'  => (string) $clock['hist']['fin_day'],
 			);
 			if ( '' !== $finished ) {
 				foreach ( $clock['stays'] as $stay_id ) {
@@ -3228,6 +3229,14 @@ class Missed {
 				$days_on[ $v ][ $date ][ $dn ] = true;
 				// The finish shift of THAT water then (a stint before the water it stands in now, a temporary tank's own).
 				$days = (int) $clock['shift'];
+				if ( Replay::is_date( $clock['fin_day'] ?? null ) ) {
+					// Finished in a stint before (the steps of its finish day are judged): on the plan of that day, its
+					// finish day stays the day it finished.
+					$end = self::end_day( (array) $meta['steps'] );
+					if ( $end > 0 ) {
+						$days = Courses::apart( Replay::add_days( $start, $end - 1 ), (string) $clock['fin_day'] );
+					}
+				}
 				foreach ( (array) ( $clock['shifts'] ?? array() ) as $stint ) {
 					if ( $v === (string) $stint[3] && strcmp( (string) $stint[0], $date ) <= 0 && strcmp( $date, (string) $stint[1] ) < 0 ) {
 						$days = (int) $stint[2];
