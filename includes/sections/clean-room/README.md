@@ -2495,7 +2495,9 @@ shop's midnight; feeding and the bath / move step are never an alert.
   until its treatment starts."). Once that tank starts (its first day on
   or after the day the group came in), a red run line the group carried in
   stays beside the tank's run until answered or a dose of it comes: the
-  tank's plan has none of those days. The tank's one To do list is what any of
+  tank's plan has none of those days. A group's days in a tank that has
+  not started (its copper start held today) are judged for nothing, also
+  after it left: it carried its runs through. The tank's one To do list is what any of
   its groups is asked that day. A tank's days before its first treatment
   day as it is now (moved later by an answer) are no treatment days.
 - **Finished is finished.** A group that reaches its bath and move day
