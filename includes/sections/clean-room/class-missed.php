@@ -2165,6 +2165,7 @@ class Missed {
 		// Extras are listed before the (moved) finish only.
 		$out_runs = array();
 		foreach ( $runs as $med => $run ) {
+			$out_runs[ $med ]['per_group'] = array();
 			foreach ( $judged as $at => $clock ) {
 				if ( $move_day > 0 && ! isset( $done[ $med ][ $at ] ) && '' === ( $clock['hist']['finished'] ?? '' ) ) {
 					$finish               = Replay::add_days( $clock['start'], $move_day - 1 + ( $shift[ $at ] ?? 0 ) );
