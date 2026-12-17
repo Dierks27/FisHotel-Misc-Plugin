@@ -1996,7 +1996,8 @@ class Missed {
 	 * - broken on a day no water of it asked (the group stood where there
 	 *   is no such run), or not begun yet, or no stint before had the run:
 	 *   it starts here, on this plan's first day of it on or after $from
-	 *   ($from itself when none is left), with the doses from $from on;
+	 *   ($from itself when none is left), with the doses from $from on and
+	 *   a real dose given no more than the gap before it (it counts);
 	 * - else (still holding) one run with the doses before (the arrival
 	 *   rule).
 	 *
@@ -2050,9 +2051,12 @@ class Missed {
 						break;
 					}
 				}
-				$since = static function ( array $days ) use ( $from ) {
-					return array_values( array_filter( $days, static function ( $day ) use ( $from ) {
-						return strcmp( (string) $day, $from ) >= 0;
+				// The doses from then on — and a real dose given no more than the gap before (in the water before, or
+				// before the schedule came in force): the dose is real, it counts (never two days running).
+				$near  = Replay::add_days( $from, -max( 1, (int) $rule['gap'] ) );
+				$since = static function ( array $days ) use ( $near ) {
+					return array_values( array_filter( $days, static function ( $day ) use ( $near ) {
+						return strcmp( (string) $day, $near ) >= 0;
 					} ) );
 				};
 				$walk          = Courses::run( $rule, $plan, (string) $start, $since( $doses ), (string) $asof, $assume, Replay::is_date( $join ) ? (string) $join : $first, $finish, $since( $arrive ) );
