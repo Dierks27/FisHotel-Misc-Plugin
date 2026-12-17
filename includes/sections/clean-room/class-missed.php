@@ -2387,22 +2387,30 @@ class Missed {
 				$in_run++;
 			}
 		}
+		// The day the line names, as the short texts name it too (Board, Today, the phone's strip): '' = none.
+		$shown = array( (string) $due, \FisHotel\Misc\Dates::us( $due ) );
 		if ( 'last_day' === $walk['state'] ) {
 			/* translators: 1: water, 2: medication, 3: dose number, 4: doses in a run, 5: date */
 			$text = sprintf( __( '%1$s · %2$s dose %3$d of %4$d was due %5$s and is not logged. Today is the last day this run holds; the doses after it move one day later.', 'fishotel-misc-plugin' ), $where, $label, (int) $walk['n'], $needed, \FisHotel\Misc\Dates::us( $due ) );
 		} elseif ( '' === (string) $walk['last'] && ! $here ) {
 			// Its first dose was due while it stood in other water: said from today's facts, here.
 			/* translators: 1: water, 2: medication, 3: doses after the first, 4: "every other day" */
-			$text = sprintf( __( '%1$s · %2$s: no dose is logged for this run; it was due before these fish came into this water. The next dose starts the run: it and %3$d more, %4$s.', 'fishotel-misc-plugin' ), $where, $label, $needed - 1, self::every_words( (int) $rule['gap'], (int) $rule['slack'] ) );
+			$text  = sprintf( __( '%1$s · %2$s: no dose is logged for this run; it was due before these fish came into this water. The next dose starts the run: it and %3$d more, %4$s.', 'fishotel-misc-plugin' ), $where, $label, $needed - 1, self::every_words( (int) $rule['gap'], (int) $rule['slack'] ) );
+			$shown = array( '', '' );
 		} elseif ( '' === (string) $walk['last'] ) {
 			/* translators: 1: water, 2: medication, 3: doses in a run, 4: date, 5: doses after the first, 6: "every other day" */
 			$text = sprintf( __( '%1$s · %2$s dose 1 of %3$d was due %4$s and is not logged. The next dose starts the run: it and %5$d more, %6$s.', 'fishotel-misc-plugin' ), $where, $label, $needed, \FisHotel\Misc\Dates::us( $due ), $needed - 1, self::every_words( (int) $rule['gap'], (int) $rule['slack'] ) );
 		} elseif ( empty( $rule['late_red'] ) ) {
 			/* translators: 1: water, 2: medication, 3: dose number, 4: last day it held, 5: days, 6: last dose, 7: gap, 8: slack */
-			$text = sprintf( __( '%1$s · %2$s: dose %3$d was due by %4$s (%5$d days after %6$s). The next dose counts as a new first dose; another follows %7$d to %8$d days after it.', 'fishotel-misc-plugin' ), $where, $label, $in_run + 1, \FisHotel\Misc\Dates::us( Replay::add_days( (string) $walk['last'], (int) $rule['slack'] ) ), (int) $rule['slack'], \FisHotel\Misc\Dates::us( (string) $walk['last'] ), (int) $rule['gap'], (int) $rule['slack'] );
+			$text  = sprintf( __( '%1$s · %2$s: dose %3$d was due by %4$s (%5$d days after %6$s). The next dose counts as a new first dose; another follows %7$d to %8$d days after it.', 'fishotel-misc-plugin' ), $where, $label, $in_run + 1, \FisHotel\Misc\Dates::us( Replay::add_days( (string) $walk['last'], (int) $rule['slack'] ) ), (int) $rule['slack'], \FisHotel\Misc\Dates::us( (string) $walk['last'] ), (int) $rule['gap'], (int) $rule['slack'] );
+			$by    = Replay::add_days( (string) $walk['last'], (int) $rule['slack'] );
+			/* translators: %s: date */
+			$shown = array( $by, sprintf( __( 'due by %s', 'fishotel-misc-plugin' ), \FisHotel\Misc\Dates::us( $by ) ) );
 		} else {
 			/* translators: 1: water, 2: medication, 3: last dose, 4: doses after the first, 5: "every other day" */
-			$text = sprintf( __( '%1$s · %2$s: no dose since %3$s — the run is broken. The next dose starts a new run: it and %4$d more, %5$s.', 'fishotel-misc-plugin' ), $where, $label, \FisHotel\Misc\Dates::us( (string) $walk['last'] ), $needed - 1, self::every_words( (int) $rule['gap'], (int) $rule['slack'] ) );
+			$text  = sprintf( __( '%1$s · %2$s: no dose since %3$s — the run is broken. The next dose starts a new run: it and %4$d more, %5$s.', 'fishotel-misc-plugin' ), $where, $label, \FisHotel\Misc\Dates::us( (string) $walk['last'] ), $needed - 1, self::every_words( (int) $rule['gap'], (int) $rule['slack'] ) );
+			/* translators: %s: date */
+			$shown = array( (string) $walk['last'], sprintf( __( 'no dose since %s', 'fishotel-misc-plugin' ), \FisHotel\Misc\Dates::us( (string) $walk['last'] ) ) );
 		}
 		if ( $baths ) {
 			// The new bath and move day, as soon as it moves (the day it is if the next dose goes in today).
@@ -2427,6 +2435,7 @@ class Missed {
 			'n'       => (int) $walk['n'],
 			'needed'  => $needed,
 			'red'     => ! empty( $rule['late_red'] ) || 'broken' === $walk['state'] || '' === (string) $walk['last'],
+			'shown'   => $shown,
 			'text'    => $text,
 		);
 	}
@@ -3210,9 +3219,10 @@ class Missed {
 					'days' => array(),
 				);
 			}
-			$day = (string) ( $item['due'] ?? '' );
-			if ( '' !== $day ) {
-				$by[ $key ]['days'][ $day ] = \FisHotel\Misc\Dates::us( $day );
+			// The day the desk line names (a run: "no dose since …", "due by …", or none), else the day it was due.
+			$shown = isset( $item['shown'] ) && is_array( $item['shown'] ) ? $item['shown'] : array( (string) ( $item['due'] ?? '' ), \FisHotel\Misc\Dates::us( (string) ( $item['due'] ?? '' ) ) );
+			if ( '' !== (string) $shown[0] ) {
+				$by[ $key ]['days'][ (string) $shown[0] ] = (string) $shown[1];
 			}
 		}
 		$out = array();

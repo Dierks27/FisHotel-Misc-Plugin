@@ -266,4 +266,18 @@ foreach ( $room['tanks'] as $t ) {
 }
 check_same( 'copper logged on 12-01: "day 2" again', 'day 2', \FisHotel\Misc\Sections\Clean_Room\Board_Lines::day_text( \FisHotel\Misc\Sections\Clean_Room\Board_Lines::card( (array) $tank['occupants'], array() )['lines'][0] ) );
 
+/* ------------------------------------------------------------------ */
+echo "7. The Board, Today and the phone's strip name the day the desk line names (Other fix 6)\n";
+
+// Metro 02, 04; 06 missed. 12-07 (last day): the desk says "was due 12-06-26"; 12-08 (broken): "no dose since
+// 12-04-26". The short texts say the same day, in the same words.
+$s = fresh();
+$g = group( $s, 511, 'Test Goby', 3, d( 1 ) );
+perfect( $s, 5, d( 1 ), d( 1 ), d( 8 ), array( 'metro@' . d( 6 ), 'metro@' . d( 8 ) ) );
+$m7 = m( $s, d( 7 ) );
+check_same( '12-07: the Board line names 12-06-26 (the desk: "was due 12-06-26")', 'Missed: Metronidazole (12-06-26) — answer on To do', Missed::board_text( $m7, 'b5' ) );
+$m8 = m( $s, d( 8 ) );
+check_same( '12-08: the Board line names the day the desk names ("no dose since 12-04-26")', 'Missed: Metronidazole (no dose since 12-04-26) — answer on To do', Missed::board_text( $m8, 'b5' ) );
+check( '…the phone\'s strip and the Today line too', false !== strpos( Missed::strip_text( $m8, 'b5' ), 'Metronidazole (no dose since 12-04-26)' ) && false !== strpos( (string) Missed::today_line( $m8, 'https://example.test/todo' )['text'] . ' ' . (string) ( Missed::today_line( $m8, 'https://example.test/todo' )['detail'] ?? '' ), 'Metronidazole in Building 500 (no dose since 12-04-26)' ), json_encode( array( Missed::strip_text( $m8, 'b5' ), Missed::today_line( $m8, 'https://example.test/todo' ) ) ) );
+
 fh_finish();
