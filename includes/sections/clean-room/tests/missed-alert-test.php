@@ -180,4 +180,29 @@ $s->refuse_setup = false;
 $r    = answer( $s, d( 4 ), $item, 'qt_on', array( 'date' => d( 2 ), 'amount' => '1.4' ) );
 check( '…taken once the store saves: the day moved and one copper row on 12-02', isset( $r['message'] ) && $logs + 1 === count( $s->logs ) && d( 2 ) === $s->tank_by_number( 901 )['setup']['start_date'], json_encode( $r ) );
 
+/* ------------------------------------------------------------------ */
+echo "4. The copper-start answers stay answerable however long after Received (Other fix 2)\n";
+
+// A group received 12-01 with no copper ever: on 01-15-27 (day 46) it is held. Each answer that sets a QT start is
+// taken, whatever the distance to Received, and says how far it is; every other way of setting a QT start keeps
+// the 14-day limit.
+foreach ( array(
+	'qt_today' => array( array(), '2027-01-15', 'That is 45 days after Received.' ),
+	'qt_on'    => array( array( 'date' => '2027-01-10', 'amount' => '34' ), '2027-01-10', 'That is 40 days after Received.' ),
+	'qt_later' => array( array( 'date' => '2027-01-16' ), '2027-01-16', 'That is 46 days after Received.' ),
+) as $verb => $case ) {
+	$s    = fresh();
+	$g    = group( $s, 511, 'Test Goby', 3, d( 1 ) );
+	$item = item_of( m( $s, '2027-01-15' ), 'copper_start' );
+	$r    = answer( $s, '2027-01-15', $item, $verb, $case[0] );
+	check( $verb . ' 45 days after Received: taken, the QT start set, the words say how far', isset( $r['message'] ) && false !== strpos( $r['message'], $case[2] ) && $case[1] === $s->stay( $g, '2027-01-15', $settings )['qt_start_date'], json_encode( $r ) );
+	$r2 = answer( $s, '2027-01-15', $item, $verb, $case[0] );
+	check( '…the same press again is refused and writes nothing', isset( $r2['error'] ) );
+}
+$s    = fresh();
+$g    = group( $s, 511, 'Test Goby', 3, d( 1 ) );
+$done = \FisHotel\Misc\Sections\Clean_Room\Qt_Start::set( $s, array( $g ), '2027-01-15', $base, '2027-01-15', $settings );
+check( 'Qt_Start::set() anywhere else: still refused more than 14 days after Received', array( $g => 'late' ) === $done['refused'] && array() === $done['event_ids'], json_encode( $done ) );
+check( '…and Replay::qt_start_check() by default too', 'late' === Replay::qt_start_check( '2027-01-15', null, d( 1 ), '2027-01-15', 'in_qt' ) && 'ok' === Replay::qt_start_check( '2027-01-15', null, d( 1 ), '2027-01-15', 'in_qt', null ) );
+
 fh_finish();

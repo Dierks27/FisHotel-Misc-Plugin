@@ -2891,7 +2891,8 @@ class Missed {
 			if ( ! $stay ) {
 				return array( 'error' => __( 'That is no longer open — the list was redrawn.', 'fishotel-misc-plugin' ) );
 			}
-			$check = Replay::qt_start_check( $day, $stay['qt_start_override'] ?? null, (string) $stay['checkin_date'], $today, (string) $stay['status'] );
+			// However long after Received (the fish were held all along): the answer is always answerable.
+			$check = Replay::qt_start_check( $day, $stay['qt_start_override'] ?? null, (string) $stay['checkin_date'], $today, (string) $stay['status'], null );
 			if ( 'ok' !== $check && 'same' !== $check ) {
 				return array( 'error' => Qt_Start::refusal( $check, (string) $stay['checkin_date'] ) );
 			}
@@ -2900,17 +2901,17 @@ class Missed {
 		if ( $need ) {
 			$ids[] = self::late_dose( $store, $read['tanks'], $water, 'copper', (float) $amount, $unit, $day, $base, $today );
 		}
-		$done = Qt_Start::set( $store, array_map( 'intval', (array) $item['groups'] ), $day, $base, $today, $settings );
+		$done = Qt_Start::set( $store, array_map( 'intval', (array) $item['groups'] ), $day, $base, $today, $settings, true );
 		if ( '' !== (string) $done['error'] ) {
 			return array( 'error' => (string) $done['error'] );
+		}
+		$received = array();
+		foreach ( $done['stays'] as $stay ) {
+			$received[ (string) $stay['checkin_date'] ] = true;
 		}
 		if ( 'qt_today' === $verb ) {
 			$message = Qt_Start::today_message( $done );
 		} else {
-			$received = array();
-			foreach ( $done['stays'] as $stay ) {
-				$received[ (string) $stay['checkin_date'] ] = true;
-			}
 			$n       = count( $done['set'] );
 			/* translators: 1: date, 2: groups */
 			$message = sprintf( _n( 'QT now starts %1$s for %2$d group.', 'QT now starts %1$s for %2$d groups.', max( 1, $n ), 'fishotel-misc-plugin' ), \FisHotel\Misc\Dates::us( $day ), $n );
@@ -2918,6 +2919,12 @@ class Missed {
 				/* translators: %s: date */
 				$message .= ' ' . sprintf( __( 'Received stays %s.', 'fishotel-misc-plugin' ), \FisHotel\Misc\Dates::us( (string) array_keys( $received )[0] ) );
 			}
+		}
+		// How far after Received that is (any distance is taken for this answer: the fish were held).
+		$after = 1 === count( $received ) && Replay::is_date( (string) array_keys( $received )[0] ) ? (int) Replay::day_number( (string) array_keys( $received )[0], $day ) - 1 : 0;
+		if ( $after > 0 ) {
+			/* translators: %d: days */
+			$message .= ' ' . sprintf( _n( 'That is %d day after Received.', 'That is %d days after Received.', $after, 'fishotel-misc-plugin' ), $after );
 		}
 		return array(
 			'message'   => $message,
