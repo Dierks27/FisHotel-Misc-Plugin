@@ -150,9 +150,12 @@ echo "2. The Board: the building's red line and the chip\n";
 $html = board_html( $s, d( 7 ) );
 $url  = Admin_Temp::todo_url() . '#fh-missed';
 check( 'Building 500\'s header has the red line, linked to the red box', false !== strpos( $html, '<a class="fh-cr-building__missed" href="' . esc_url( $url ) . '">Missed: Metronidazole (12-06-26) · copper reading (12-05-26) — answer on To do &rarr;</a>' ), substr( $html, (int) strpos( $html, 'fh-cr-building__missed' ) - 20, 300 ) );
-check( '…inside the header, after its doses line', 1 === preg_match( '/<header class="fh-cr-building__head">\s*<h3>Building 500<\/h3>.*?<a class="fh-cr-building__missed"[^>]*>[^<]*<\/a>\s*<\/header>/s', $html ) );
+$fh_head = (string) strstr( (string) strstr( $html, '<h3>Building 500</h3>' ), '</header>', true );
+check( '…inside the header, after its doses line', '' !== $fh_head && false !== strpos( $fh_head, 'fh-cr-building__missed' ) && strpos( $fh_head, 'fh-cr-building__missed' ) > (int) strpos( $fh_head, 'fh-cr-building__meta' ) && '&rarr;</a>' === substr( rtrim( $fh_head ), -10 ) );
 check( 'only Building 500 has one', 1 === substr_count( $html, 'fh-cr-building__missed' ) );
-check( 'the chip "2 missed", red, right after the To do chip, linked to the red box', 1 === preg_match( '/<a class="fh-cr-chip fh-cr-chip--todo[^"]*"[^>]*>[^<]*(?:&rarr;)?<\/a>\s*<a class="fh-cr-chip fh-cr-chip--missed" href="' . preg_quote( esc_url( $url ), '/' ) . '" title="[^"]+"><strong>2<\/strong> missed &rarr;<\/a>/', $html ), substr( $html, (int) strpos( $html, 'fh-cr-summary' ), 900 ) );
+$fh_todo_end = strpos( $html, '</a>', (int) strpos( $html, 'fh-cr-chip--todo' ) );
+$fh_next     = false !== $fh_todo_end ? ltrim( substr( $html, $fh_todo_end + 4, 400 ) ) : '';
+check( 'the chip "2 missed", red, right after the To do chip, linked to the red box', 0 === strpos( $fh_next, '<a class="fh-cr-chip fh-cr-chip--missed" href="' . esc_url( $url ) . '" title="' ) && false !== strpos( $fh_next, '"><strong>2</strong> missed &rarr;</a>' ), substr( $fh_next, 0, 300 ) );
 $chips = Admin::summary_counts( Admin::totals( $room['tanks'] ), $room['todo'], 0 );
 check_same( 'summary_counts(): the missed chip second, with its number and tone', array( 'todo', 'missed', 2, 'missed', 'missed' ), array( $chips[0]['key'], $chips[1]['key'], $chips[1]['n'], $chips[1]['label'], $chips[1]['tone'] ) );
 $app = App_Board::counts( Admin::totals( $room['tanks'] ), $room['todo'], 0 );
@@ -184,7 +187,8 @@ foreach ( array( 'Water change 25 %', 'Formalin', 'Copper Power to 2.4', 'Copper
 	$many[] = array( 'kind' => 'step', 'step' => $label, 'due' => d( 2 + $i ), 'water' => 'b' . ( 5 + $i ), 'where' => 'Building ' . ( 500 + 100 * $i ) );
 }
 $long = Missed::today_line( array( 'count' => 5, 'items' => $many ), '' );
-check( 'too long: cut at a whole part, "… and N more", at most 160 characters', strlen( $long['text'] ) <= 160 && 1 === preg_match( '/, [^,]+ \(12-0\d-26\) … and \d more\.$/', $long['text'] ), $long['text'] . ' (' . strlen( $long['text'] ) . ')' );
+$fh_tail = (string) strrchr( $long['text'], ',' );
+check( 'too long: cut at a whole part, "… and N more", at most 160 characters', strlen( $long['text'] ) <= 160 && false !== strpos( $fh_tail, '-26) … and ' ) && ' more.' === substr( $long['text'], -6 ), $long['text'] . ' (' . strlen( $long['text'] ) . ')' );
 check_same( 'nothing open: no line', null, Missed::today_line( array( 'count' => 0, 'items' => array() ), '' ) );
 $with = Missed::with_today_line( array( array( 'key' => 'clean-room-todo' ), array( 'key' => 'clean-room-missed', 'text' => 'old' ) ), $line );
 check( 'with_today_line(): the old one replaced, never doubled', 2 === count( $with ) && $line === $with[1] );
@@ -192,7 +196,7 @@ check_same( 'with_today_line( null ): the lines as they were (an old one taken a
 $summary = Todo::summary( $room['todo'], 'https://example.test/todo' );
 $todo_line = Todo::today_line( $summary );
 check_same( 'the To do line: "2 missed" in its detail, tone bad', array( 2, 'bad' ), array( $summary['missed'] ?? null, $todo_line['tone'] ) );
-check( '…the detail ends with "2 missed"', 1 === preg_match( '/(^|· )2 missed$/', $todo_line['detail'] ), $todo_line['detail'] );
+check( '…the detail ends with "2 missed"', '2 missed' === $todo_line['detail'] || ' · 2 missed' === substr( $todo_line['detail'], -strlen( ' · 2 missed' ) ), $todo_line['detail'] );
 $cr = (string) file_get_contents( dirname( __DIR__ ) . '/class-clean-room.php' );
 check( 'the Today filter adds the line (Clean_Room::filter_today_lines() → Missed::today_line())', 1 === preg_match( '/function filter_today_lines.*?Missed::with_today_line\(.*?Missed::today_line\(/s', $cr ) );
 
