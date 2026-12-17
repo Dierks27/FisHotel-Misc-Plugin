@@ -174,4 +174,39 @@ $events = $store->clock_events( array( $g, $h ) );
 check( 'both groups\' events in one call, oldest first', 1 === $store->reads['clock_events'] && 3 === count( $events ) && array( $g, $h, $g ) === array_column( $events, 'stay_id' ), json_encode( $events ) );
 check_same( 'the goby: Spa 500 from 12-01, Spa 600 from 12-05', array( array( '2026-12-01', 'b5' ), array( '2026-12-05', 'b6' ) ), Missed::timeline( $store->stay( $g, '2026-12-10', $settings ), $events, $tanks ) );
 
+/* ------------------------------------------------------------------ */
+echo "5. What room() reads for the missed steps: twice at most, once per request\n";
+
+$reader = new class() {
+	public $calls = array();
+	public function logs_since( $from ) {
+		$this->calls[] = 'logs_since ' . $from;
+		return array();
+	}
+	public function clock_events( array $ids ) {
+		$this->calls[] = 'clock_events ' . implode( ',', $ids );
+		return array();
+	}
+};
+$store = new Fake_Store();
+$spa   = $store->tank_by_number( 511 );
+$cr    = $store->tank_by_number( 121 );
+$stays = array(
+	array( 'id' => 7, 'tank_id' => (int) $spa['id'], 'status' => 'in_qt', 'qty_live' => 3, 'checkin_date' => '2026-12-01', 'qt_start_date' => '2026-12-04' ),
+	array( 'id' => 8, 'tank_id' => (int) $cr['id'], 'status' => 'in_qt', 'qty_live' => 2, 'checkin_date' => '2026-10-01', 'qt_start_date' => '2026-10-01' ),
+	array( 'id' => 9, 'tank_id' => (int) $spa['id'], 'status' => 'in_qt', 'qty_live' => 0, 'checkin_date' => '2026-09-01', 'qt_start_date' => '2026-09-01' ),
+);
+$GLOBALS['fh_options'] = array();
+$h = Store::missed_history( $reader, '2026-12-17', $stays, $store->tanks() );
+check_same( 'the groups in quarantine water only (not the Clean Room, not an empty group); the log from the earliest of their days, three days before', array( 'logs_since 2026-11-28', 'clock_events 7' ), $reader->calls );
+check( '…and the first day judged is written then, once', '2026-12-17' === $h['option']['since'] && '2026-12-17' === get_option( \FisHotel\Misc\Sections\Clean_Room\Missed::OPTION )['since'] );
+$reader->calls = array();
+$stays[0]['checkin_date'] = '2026-08-01';
+Store::missed_history( $reader, '2026-12-17', $stays, $store->tanks() );
+check_same( 'never more than 60 days back', array( 'logs_since 2026-10-18', 'clock_events 7' ), $reader->calls );
+$reader->calls = array();
+check( 'no group in quarantine water: nothing is read at all', array() === Store::missed_history( $reader, '2026-12-17', array( $stays[1] ), $store->tanks() ) && array() === $reader->calls );
+$src = file_get_contents( FISHOTEL_MISC_PATH . 'includes/sections/clean-room/class-store.php' );
+check( 'Store::room() keeps the reads for the rest of the request; a log or an event written by the same instance clears them', 1 === substr_count( $src, '$this->missed_reads = array( $memo => self::missed_history( $this, $today, $stays, $tanks ) );' ) && 2 === substr_count( $src, '$this->missed_reads  = array(); // What this instance read' ) + substr_count( $src, '$this->missed_reads = array(); // What this instance read' ) );
+
 fh_finish();

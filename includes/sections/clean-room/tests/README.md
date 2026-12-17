@@ -59,6 +59,12 @@ php  includes/sections/clean-room/tests/supplier-fill-test.php # 0.46.36: a fish
 php  includes/sections/clean-room/tests/qt-start-order-day-test.php # 0.46.37: the QT start day chosen for a whole order is kept for the bags put in later
 php  includes/sections/clean-room/tests/words-0-46-37-test.php # 0.46.37: "1 day ago", groups counted as groups, lines to go, a short line, the card's button and refusals, costs as money, the Edit's QT start limits
 php  includes/sections/clean-room/tests/todo-dose-test.php   # 0.46.38: the desk's To do — a dose to a level in words (the Dose sheet's own sum), the reading box any day, Log this dose (only what its line showed), done lines, the answer after the reload
+php  includes/sections/clean-room/tests/courses-run-test.php   # 0.46.39: medication runs — the rules, a schedule's plan, the walk through the real doses (every case worked by hand, the owner's own examples)
+php  includes/sections/clean-room/tests/courses-random-test.php # 0.46.39: medication runs against 3,000 invented dose histories and a plain day-by-day walk
+php  includes/sections/clean-room/tests/missed-timeline-test.php # 0.46.39: the two reads (one query each) and where a group stood day by day
+php  includes/sections/clean-room/tests/missed-room-test.php    # 0.46.39: what was missed — the copper start, later copper, one-day steps, runs, shared water, moves, a temporary tank, the fences, answers, the option
+php  includes/sections/clean-room/tests/missed-water-random-test.php # 0.46.39: 120 invented weeks of one water: one rhythm, never asked closer than the gap, the finish after the last needed dose
+php  includes/sections/clean-room/tests/todo-missed-golden-test.php # 0.46.39: nothing missed reads exactly as 0.46.38 (golden file written by 0.46.38); the desk's red box, read only
 php  includes/sections/clean-room/tests/qt-pending-test.php   # 0.46.38: the fish order's Save keeps Start QT late — kept / not kept / forgotten / changed in another window, "QT starts", the page draws it, the date box out of the form's check, check-in and delete forget it
 php  includes/sections/clean-room/tests/voice-readback-test.php # 0.46.36: the parser's read-back of spoken arrivals (size in inches, day, QT start) kept in fixtures/voice-readback.json
 php  includes/sections/clean-room/tests/unpack-rules-test.php  # 0.46.36: Unpack — the bag note, the Undo rule for two arrivals, a line's state, the numbers of a bag, check_in()'s bag options
@@ -864,6 +870,48 @@ system temp directory (`FH_TEST_TMP` overrides).
   green message, alone or after what Tie says; a plain Save carries
   nothing; the action refused after the Save: the sentence is not shown
   again (`follow_on_done()`).
+- **courses-run-test.php** (0.46.39) — `Courses`: the run rules seeded in
+  code (Metronidazole 2 days apart, 3 still holds, 5 in a run, a late dose
+  red with one extra offered; the fluke treatment 6 apart, 7 still fine, 2
+  in a run — found by its rate, never by name), switched off or changed in
+  the option; the plan 14 Day CM gives (six metro: 5 needed, the 6th the
+  planned extra) and 14 Day CF's fluke doses that do not fit (5 and 2
+  apart: no run); the walk: on time, due, one day late, two days late
+  (broken), late twice, a restart then late, a dose closer than the gap,
+  the same day twice, days before the fence assumed, the first dose, the
+  fluke treatment's days 5 to 8, the owner's 12-10 / 12-19 example, a group
+  joining the water's rhythm — every date worked out by hand.
+- **courses-random-test.php** (0.46.39) — 3,000 seeded dose histories:
+  `Courses::run()` agrees with a plain day-by-day walk written in the
+  test; gaps inside a run within the rule, a restart only past the slack,
+  one next due day, the finish never before the last needed dose,
+  duplicates and closer doses change nothing, one more day takes nothing
+  back, a later last dose never shortens the shift.
+- **missed-timeline-test.php** (0.46.39) — `Store::logs_since()` and
+  `Store::clock_events()` on a `$wpdb` double (one query each, on their
+  keys) and their fake twins; `Missed::timeline()`: a move inside a
+  building keeps the water, a move to another building or a slot's setup
+  is new water, an undone move and a split change nothing.
+- **missed-room-test.php** (0.46.39) — `Missed::room()` over the fake
+  store, every date by hand: a whole 14 Day CM on time misses nothing; the
+  copper start (held one day, three days, a reading at the level, a moved
+  QT start, the fence, a group typed in late); a later copper step ended
+  by a reading at the floor; one-day steps (a late entry closes one, a
+  combo needs every part); metro late / broken / its first dose; the fluke
+  treatment's day 7 and 8; two QT days in one water; fish added mid-run;
+  a group moved mid-run; a temporary tank; the fences, the typing day, the
+  30-day look-back, a group gone; the answer marker; the option and the
+  Settings saves that fence.
+- **missed-water-random-test.php** (0.46.39) — 120 invented weeks of one
+  water with 1–3 groups, the shop dosing when a run asks and sometimes
+  forgetting: one rhythm per water, never asked closer than the gap, the
+  finish after every run's last needed dose, nothing held.
+- **todo-missed-golden-test.php** (0.46.39) — four invented rooms with
+  every step on its day, read on 21 days each: every tank and the day's
+  list as `fixtures/todo-missed-golden.json` (WRITTEN BY THE 0.46.38 CODE:
+  this file run inside a copy of 0.46.38 with `FH_GOLDEN_WRITE=<path>`),
+  the new 'missed' place empty; the desk's To do page the same with and
+  without the missed reads; with a miss, the red box first, read only.
 - **todo-dose-test.php** (0.46.38) — the desk's To do and a medication
   dosed to a level, numbers worked out by hand on 205 and 100 gallons:
   "test first: each 0.1 below 2.00 takes 14.2 ml for 205 gal" (6.9 ml on

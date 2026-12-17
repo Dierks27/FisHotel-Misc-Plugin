@@ -505,7 +505,9 @@ class Fake_Store {
 			$fast = null !== $this->ship ? Feeding::plan( $this->ship, $stays, $tanks, $gone() ) : Ship_Lines::fast( $today, $settings, $stays, $tanks, $gone );
 		}
 		$reserve = \FisHotel\Misc\Sections\Clean_Room\Reserve_Shop::room_data( $this, $today, $settings, $stays, $tanks, isset( $protocol['templates'] ) );
-		return Store::assemble_room( $tanks, $this->buildings(), $stays, $this->latest_copper( $tanks ), $this->day_logs( $today ), $today, $settings, $protocol, $fast, $reserve );
+		// What was missed in quarantine (0.46.39): the same two reads as the real Store (no memo here).
+		$history = isset( $protocol['templates'] ) && ! $this->missed_off ? Store::missed_history( $this, $today, $stays, $tanks ) : array();
+		return Store::assemble_room( $tanks, $this->buildings(), $stays, $this->latest_copper( $tanks ), $this->day_logs( $today ), $today, $settings, $protocol, $fast, $reserve, $history );
 	}
 
 	public function tanks_with_occupants( $today, array $settings, array $protocol = array() ) {
@@ -1174,6 +1176,14 @@ class Fake_Store {
 	 * @var int[]
 	 */
 	public $reads = array();
+
+	/**
+	 * A test seam: true = room() reads nothing for the missed steps (the
+	 * list exactly as 0.46.38 built it), to compare a page with and without.
+	 *
+	 * @var bool
+	 */
+	public $missed_off = false;
 
 	/**
 	 * The latest log entries (every tank, or one), newest first, hydrated.

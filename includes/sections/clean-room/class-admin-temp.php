@@ -834,6 +834,8 @@ class Admin_Temp {
 
 		$room = $tables_ok ? $store->room( $today, $settings, Settings::protocols() ) : array( 'todo' => null );
 		$list  = Front_Desk::todo_screen( is_array( $room['todo'] ) ? $room['todo'] : Todo::build( array(), array(), array(), array(), $today, $settings ) );
+		// What was missed in quarantine (0.46.39): the red box first on the page, drawn only when something is.
+		$missed = isset( $list['missed'] ) && is_array( $list['missed'] ) ? $list['missed'] : array();
 		// The desk's own: the reading box of each water, and what a dose to a level comes to (0.46.38).
 		$list = $tables_ok ? self::desk_doses( $store, $list, $today, $settings ) : $list;
 		// ACTION NEEDED: every group past due on a planned day, and the unrecorded Finished QT days as one line.

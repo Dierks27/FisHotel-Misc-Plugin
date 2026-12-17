@@ -800,6 +800,7 @@ class Missed {
 					'id'         => (int) ( $row['id'] ?? 0 ),
 					'text'       => self::strip( (string) ( $row['note'] ?? '' ) ),
 					'created_at' => (string) ( $row['created_at'] ?? '' ),
+					'day'        => self::site_day( (string) ( $row['created_at'] ?? '' ), $tz ),
 					'water_row'  => $row,
 				)
 			);
@@ -819,7 +820,7 @@ class Missed {
 			}
 			unset( $answer['water_row'] );
 			$live[ $answer['water'] . '|' . $answer['subject'] . '|' . $answer['due'] ] = $answer;
-			$day = self::site_day( $answer['created_at'], $tz );
+			$day = (string) $answer['day'];
 			if ( '' !== $day && strcmp( $day, $from ) >= 0 ) {
 				$lately[] = $answer;
 			}
@@ -1058,10 +1059,18 @@ class Missed {
 					continue; // Its QT start is still to come: nothing of it is judged.
 				}
 				$start  = Replay::is_date( $stay['qt_start_date'] ?? null ) ? (string) $stay['qt_start_date'] : (string) ( $stay['checkin_date'] ?? '' );
-				$events = $events_by_stay[ (int) $stay['id'] ] ?? array();
-				$line   = self::timeline( $stay, $events, array_values( $by_id ), $tz );
-				if ( ! $line || $key !== self::water_on( $line, $today ) ) {
-					$line = array( array( $start, $key ) ); // The records say less than the room: where it is now.
+				$events = array();
+				foreach ( $events_by_stay[ (int) $stay['id'] ] ?? array() as $event ) {
+					// What happened by today (a day read again later never sees what came after it).
+					if ( strcmp( Replay::event_day( $event, $tz ), $today ) <= 0 ) {
+						$events[] = $event;
+					}
+				}
+				$line = self::timeline( $stay, $events, array_values( $by_id ), $tz );
+				if ( ! $line ) {
+					$line = array( array( $start, $key ) ); // No record says where it went in: here, since its QT start.
+				} elseif ( $key !== self::water_on( $line, $today ) ) {
+					$line[] = array( $today, $key ); // The room has it here and no record says since when: from today.
 				}
 				$clocks[] = array(
 					'id'       => (int) $stay['id'],

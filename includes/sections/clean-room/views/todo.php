@@ -21,6 +21,7 @@
  *                           tabs.php; empty for any other notice (0.46.38).
  * @var array  $past_due     Past_Due::todo_list(): the groups ACTION NEEDED (each with what to do, linked to its row on the
  *                           Fish groups tab) and the count of unrecorded Finished QT days (one line).
+ * @var array  $missed       Missed::room() (0.46.39): what was missed in quarantine — the red box, when count > 0.
  */
 
 defined( 'ABSPATH' ) || exit;
@@ -52,7 +53,12 @@ $fh_pull_first = isset( $list['pull'] ) && is_array( $list['pull'] ) && (int) ( 
 		</div>
 	<?php endif; ?>
 
-	<?php if ( $fh_pull_first ) : ?>
+	<?php
+	if ( ! empty( $missed['count'] ) ) {
+		include Clean_Room::path() . 'views/missed.php'; // What was missed in quarantine (0.46.39): first, above everything else.
+	}
+	if ( $fh_pull_first ) :
+		?>
 		<?php include Clean_Room::path() . 'views/pull-today.php'; // Which tank each fish of today's boxes comes out of — first, on a day with fish to pull. ?>
 	<?php endif; ?>
 
@@ -66,7 +72,14 @@ $fh_pull_first = isset( $list['pull'] ) && is_array( $list['pull'] ) && (int) ( 
 				<strong><?php echo esc_html( $fh_left ); ?></strong>
 				<?php echo esc_html( _n( 'thing left to do', 'things left to do', $fh_left, 'fishotel-misc-plugin' ) ); ?>
 				<span class="fh-cr-muted"><?php echo esc_html( sprintf( /* translators: %d: every line of the list */ __( 'of %d', 'fishotel-misc-plugin' ), $fh_total ) ); ?></span>
-			<?php endif; ?>
+			<?php
+			endif;
+			if ( ! empty( $missed['count'] ) ) :
+				?>
+				<a class="fh-cr-todo-missed" href="#fh-missed"><?php echo esc_html( '· ' . sprintf( /* translators: %d: missed steps */ _n( '%d missed', '%d missed', (int) $missed['count'], 'fishotel-misc-plugin' ), (int) $missed['count'] ) ); ?></a>
+				<?php
+			endif;
+			?>
 		</p>
 		<?php foreach ( (array) $list['flags'] as $fh_flag ) : ?>
 			<span class="fh-cr-todo-flag<?php echo ( ! empty( $fh_flag['low'] ) || ! empty( $fh_flag['overdue'] ) ) ? ' is-bad' : ''; ?>"><?php echo esc_html( Admin_Temp::flag_text( $fh_flag ) ); ?></span>

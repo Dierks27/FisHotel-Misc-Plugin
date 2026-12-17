@@ -280,6 +280,11 @@ function fh_golden_same( $old, $new, $path, array &$bad ) {
 			fh_golden_same( $v, $new[ $k ], $path . '.' . $k, $bad );
 		}
 		foreach ( array_diff_key( $new, $old ) as $k => $v ) {
+			if ( 'missed' === (string) $k && '.todo' === substr( $path, -5 ) && is_array( $v ) && isset( $v['count'] ) ) {
+				// 0.46.39: what was missed in quarantine — a new place beside the list (this corpus logs no copper
+				// and no dose at all, so it holds items); everything else on the list is compared as before.
+				continue;
+			}
 			if ( ! in_array( (string) $k, array( 'qt_start_override', 'qt_start_date', 'qt_start_late', 'qt_waiting', 'qt_start_ignored', 'waiting' ), true ) ) {
 				$bad[] = $path . '.' . $k . ' (new key)';
 			}
