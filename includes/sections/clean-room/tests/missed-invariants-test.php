@@ -1083,6 +1083,37 @@ check( 'answered on 12-04; on 12-07 no "before these fish came into this water",
 	return false !== strpos( $t, 'before these fish came' );
 } ) && null !== $w && d( 7 ) === (string) $w['next_due'], json_encode( array( $r, texts( $m7 ), $w['next_due'] ?? null ) ) );
 
+echo "A31. A run that begins afresh starts at the last real dose before it\n";
+// Building 600 on CQ (no Metronidazole run); Test Goby in 611 from 12-01; Metronidazole given in its water anyway on
+// 12-05 and 12-06. 14 Day CM comes in force on 12-07. The run begins afresh: of the two doses given within the gap
+// before it only 12-06 counts (the run starts there), so the next dose is due 12-08, never 12-07 (two days running).
+$s = fresh();
+inv_b6( $s, 'CQ' );
+$g = group( $s, 611, 'Test Goby', 3, d( 1 ) );
+for ( $n = 1; $n <= 6; $n++ ) {
+	inv_all( $s, d( $n ) );
+}
+metro( $s, 6, d( 5 ) );
+metro( $s, 6, d( 6 ) );
+inv_sched( $s, 6, '', d( 7 ) );
+$w7 = walk( m( $s, d( 7 ) ), 'b6', 'metro', $g );
+check( 'counted 12-06 only; the next dose due 12-08', null !== $w7 && '12-06' === counted( $w7 ) && d( 8 ) === (string) $w7['next_due'], json_encode( null === $w7 ? null : array( counted( $w7 ), $w7['next_due'] ) ) );
+// The day a schedule changes is the new schedule's: a dose given that day is read the same the morning after as
+// the morning it was due. Test Goby in 511 (14 Day CM from 12-01), Metronidazole 12-02, 12-04, 12-06, 12-08; on
+// 12-09 at 3 PM a Metronidazole run is made 6 doses (Settings → Medications; the next read dates it 12-10); the
+// dose of 12-10 is logged. On 12-10 the run asks dose 5 of 6; on 12-11 it still needs one more — the dose of the
+// change day never finishes the run of 5 the days before had.
+$s = fresh();
+$g = group( $s, 511, 'Test Goby', 3, d( 1 ) );
+perfect( $s, 5, d( 1 ), d( 1 ), d( 8 ), array() );
+m( $s, d( 9 ) );
+Missed::store( Missed::with_rule( Missed::stored(), 'metro', array( 'gap' => 2, 'slack' => 3, 'run' => 6, 'late_red' => true, 'extra' => true ) ) );
+$w10 = walk( m( $s, d( 10 ) ), 'b5', 'metro', $g );
+metro( $s, 5, d( 10 ) );
+$w11 = walk( m( $s, d( 11 ) ), 'b5', 'metro', $g );
+check( '…a dose on the change day: 12-10 dose 5 of 6 due, 12-11 the run not finished (12-02 … 12-10 counted)', null !== $w10 && null !== $w11 && 'due' === $w10['state'] && 5 === (int) $w10['n'] && 'done' !== $w11['state'] && '12-02 12-04 12-06 12-08 12-10' === counted( $w11 ), json_encode( array( null === $w10 ? null : array( $w10['state'], $w10['n'] ), null === $w11 ? null : array( $w11['state'], counted( $w11 ) ) ) ) );
+Missed::store( Missed::with_rule( Missed::stored(), 'metro', Courses::seed_rule( 'metro' ) ) );
+
 /* ================================================================== */
 /*  Part B — random quarantines                                        */
 /* ================================================================== */
@@ -1627,6 +1658,18 @@ function inv_world( $seed ) {
 							foreach ( (array) $now['groups'] as $stay ) {
 								$redosed[ (int) $stay ]      = true;
 								$redosed_ever[ (int) $stay ] = true;
+							}
+							// The dose is a fact of its water: a group that came into that water after the dose's day
+							// joins its rhythm from it (the late dose re-reads its days too — the same exemption).
+							$rday = substr( (string) $row['logged_at'], 0, 10 );
+							foreach ( array_keys( $open ) as $other ) {
+								for ( $on = $rday; strcmp( $on, $day ) <= 0; $on = Replay::add_days( $on, 1 ) ) {
+									if ( in_array( inv_row_water( $s, $row ), Missed::waters_on( inv_timeline( $s, (int) $other, $day ), $on ), true ) ) {
+										$redosed[ (int) $other ]      = true;
+										$redosed_ever[ (int) $other ] = true;
+										break;
+									}
+								}
 							}
 						}
 					}
