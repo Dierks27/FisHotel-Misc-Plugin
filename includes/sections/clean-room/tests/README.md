@@ -997,7 +997,10 @@ system temp directory (`FH_TEST_TMP` overrides).
   Clean Room day and fluke run its own); a tank newcomer while the tank's
   run is on time; the words (A30: groups at different doses, the true
   reason a dose is not on its planned day, never "before these fish came
-  into this water" for a day they stood there). Part B:
+  into this water" for a day they stood there); A31: a run that begins
+  afresh counts only the last real dose given within the gap before it,
+  and a dose on the day a run's numbers change is the new schedule's.
+  Part B:
   32 seeded worlds × 24 mornings — Spa 500 and Spa 600 each on 14 Day CM,
   14 Day CF, CQ or Trifecta, changed for real now and then (for good,
   back the same day with a page read between or not, back three days
