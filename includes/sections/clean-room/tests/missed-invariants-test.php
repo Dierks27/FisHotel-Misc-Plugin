@@ -1390,7 +1390,8 @@ function inv_world( $seed ) {
 		foreach ( (array) $m['held'] as $stay ) {
 			$row = $s->stay( (int) $stay, $day, $settings );
 			// (The temporary tank's first treatment day moved by an answer: the tank's own clock, the owner's rule.)
-			$tank_moved = ( 901 === (int) ( $where[ $stay ] ?? 0 ) || 901 === (int) ( $where_was[ $stay ] ?? 0 ) ) && $tank_was !== (string) ( $s->tank_by_number( 901 )['setup']['start_date'] ?? '' );
+			// (In the temporary tank yesterday: its hold was the tank's clock's then — the owner's rule —, its own from today.)
+			$tank_moved = 901 === (int) ( $where_was[ $stay ] ?? 0 ) || ( 901 === (int) ( $where[ $stay ] ?? 0 ) && $tank_was !== (string) ( $s->tank_by_number( 901 )['setup']['start_date'] ?? '' ) );
 			$day_one    = (string) ( $row['qt_start_date'] ?? '' ); // In the temporary tank: the later of it and the tank's first day.
 			$day_one    = 901 === (int) ( $where[ $stay ] ?? 0 ) && strcmp( (string) ( $s->tank_by_number( 901 )['setup']['start_date'] ?? '' ), $day_one ) > 0 ? (string) $s->tank_by_number( 901 )['setup']['start_date'] : $day_one;
 			if ( isset( $qt_was[ $stay ] ) && ! isset( $held_was[ $stay ] ) && $row && ! $tank_moved && $qt_was[ $stay ] === (string) $row['qt_start_date'] && strcmp( $day_one, Replay::add_days( $day, -1 ) ) < 0 ) {
