@@ -62,11 +62,11 @@ php  includes/sections/clean-room/tests/todo-dose-test.php   # 0.46.38: the desk
 php  includes/sections/clean-room/tests/courses-run-test.php   # 0.46.39: medication runs — the rules, a schedule's plan, the walk through the real doses (every case worked by hand, the owner's own examples)
 php  includes/sections/clean-room/tests/courses-random-test.php # 0.46.39: medication runs against 3,000 invented dose histories and a plain day-by-day walk
 php  includes/sections/clean-room/tests/missed-timeline-test.php # 0.46.39: the two reads (one query each) and where a group stood day by day
-php  includes/sections/clean-room/tests/missed-room-test.php    # 0.46.39: what was missed — the copper start, later copper, one-day steps, runs, shared water, moves, a temporary tank, the fences, answers, the option
+php  includes/sections/clean-room/tests/missed-room-test.php    # 0.46.39: what was missed — the copper start, later copper, one-day steps, runs, shared water, moves, a temporary tank, the first day judged, answers, the option and its plan log
 php  includes/sections/clean-room/tests/missed-water-random-test.php # 0.46.39: 120 invented weeks of one water: one rhythm, never asked closer than the gap, the finish after the last needed dose, the button on a random day changes nothing but the lines
 php  includes/sections/clean-room/tests/missed-lines-test.php   # 0.46.39: the alert line and the assumption line, the water a group stood in, every dose read, one line per medication and kind (round 2's faults, the owner's runs by hand)
 php  includes/sections/clean-room/tests/missed-alert-test.php   # 0.46.39: round 2's second part — no bag or same-day retype hides a red line, reads once per request, the bath day said at once, every answer pressed twice
-php  includes/sections/clean-room/tests/missed-invariants-test.php # 0.46.39 round 3: I1–I8 every morning of 32 random quarantines (two Spas on their own schedules, a temporary tank, every answer, every press), round 2's seven faults and round 3's checks by hand
+php  includes/sections/clean-room/tests/missed-invariants-test.php # 0.46.39 rounds 3–4: I1–I11 every morning of 32 random quarantines (two Spas and a temporary tank on any schedule, schedules really changed, every answer, every press), the faults of rounds 2–4 by hand
 php  includes/sections/clean-room/tests/missed-facts-test.php   # 0.46.39 round 3: the cases by hand — the owner's runs, the install day, a group typed in late, presses that change nothing, a schedule really changed, the copper start answered each way, groups and lines
 php  includes/sections/clean-room/tests/todo-missed-golden-test.php # 0.46.39: nothing missed reads exactly as 0.46.38 (golden file written by 0.46.38); the desk's red box, read only
 php  includes/sections/clean-room/tests/missed-agree-test.php  # 0.46.39: the runs drive what is due; desk, phone, tank screen, Dose sheet and Board agree
@@ -915,9 +915,17 @@ system temp directory (`FH_TEST_TMP` overrides).
   by a reading at the floor; one-day steps (a late entry closes one, a
   combo needs every part); metro late / broken / its first dose; the fluke
   treatment's day 7 and 8; two QT days in one water; fish added mid-run;
-  a group moved mid-run; a temporary tank; the fences, the typing day, the
-  30-day look-back, a group gone; the answer marker; the option and the
-  Settings saves that fence.
+  a group moved mid-run; a temporary tank; the first day judged (a stored
+  round-3 plan fence is not read), the typing day, the 30-day look-back, a
+  group gone; the answer marker; the option and its plan log (round 4:
+  the signature — a label in other letters, a note, the steps' order are
+  the same schedule, a step on another day or a run rule changed is not;
+  first seen "since ever", a change dated its day, undone the same day
+  leaving nothing, a screen reading the past writing nothing, pruned to
+  what an open group can reach, a water gone dropped once no open group
+  stood in it; `Missed::note_plans()`; the Settings and temporary-tank
+  saves that record before and after a change; the fences of round 3
+  gone).
 - **missed-water-random-test.php** (0.46.39) — 120 invented weeks of one
   water with 1–3 groups, the shop dosing when a run asks and sometimes
   forgetting: one rhythm per water, never asked closer than the gap, the
@@ -958,7 +966,7 @@ system temp directory (`FH_TEST_TMP` overrides).
   and the strip naming the desk line's day; day 7 of the fluke treatment
   and "Pick 12-07-26."; no "no dose since" an assumed day; every answer of
   every kind of line (and Take back) pressed twice.
-- **missed-invariants-test.php** (0.46.39, round 3) — Part A: the seven
+- **missed-invariants-test.php** (0.46.39, rounds 3 and 4) — Part A: the seven
   faults of round 2 worked by hand (a template saved unchanged heals a
   broken run or ends a hold; one group's "Not done" hides another's break;
   two held lines with one id; "the water already had copper" lost on a
@@ -972,33 +980,65 @@ system temp directory (`FH_TEST_TMP` overrides).
   (a group finished on CQ, or on Trifecta — its last step's day —, moved
   into 14 Day CM: nothing listed, no dose asked), the steps of the bath
   and move day itself, a held group in water dosed for others still held
-  past its bath day with the template saved. Part B:
-  32 seeded worlds × 24 mornings, Spa 600 on 14 Day CM, 14 Day CF, CQ or
-  Trifecta, more moves in some — groups come
-  into Spa 500, Spa 600 or the temporary tank 901 (some typed in late,
-  some with no copper on their first day), the To do done with steps left
-  out, moves between the waters and to the Clean Room; every morning the
-  invariants: I1 every broken / red last-day run not answered in exactly
-  one line of its kind, and a red run line not answered still listed the
-  next morning however the group moved; I2 unique ids (and the desk, the phone and the
-  room read show the same ids); I3 every line has an answer that is
-  accepted (tried on a copy of the store), an accepted answer closes or
-  changes its line, the same press again is refused and writes nothing;
-  I4 every row an answer writes is in a water its group stood in that
-  day; I5 a held group in one line every day until an answer, never held
-  again after it; I6 a template saved unchanged, a building's schedule
-  changed and back, the button, a bag, Received or the QT start retyped
-  to the same day change no walk, shift, hold, finish day or step; I7 an
-  unanswered one-day line stays listed; I8 nothing missed, nothing
-  listed. Some answers and presses are kept for real, so the worlds go on
-  from them. About 20 seconds; FH_INV_WORLDS=400 FH_INV_FROM=1001 runs more by hand.
+  past its bath day with the template saved. Part A3 (round 4, the dates
+  worked on paper in the comments): a finished group whose first
+  building's schedule changes, with a move and without (R3Z, seed 30274);
+  a run line kept when the building's schedule changes to one with no
+  such run (seed 32536), its words; a run the new schedule has read from
+  the change day on, nothing red before it; a QT start judged on its
+  day's schedule, a group starting after the change on the new one; a
+  held group through a change; a Save unchanged, a rename, a change
+  undone the same day (a page read between or not) change nothing; three
+  days on another schedule and back; a finished group not reopened (seed
+  30013); its Clean Room day in any water; a temporary tank's run line
+  carried out of the tank (into CF, CQ, Trifecta, CM) and a Spa's into
+  the tank (each schedule); a group that finished its runs in a Spa moved
+  into an undosed tank (no line for the tank's days before it came, its
+  Clean Room day and fluke run its own); a tank newcomer while the tank's
+  run is on time; the words (A30: groups at different doses, the true
+  reason a dose is not on its planned day, never "before these fish came
+  into this water" for a day they stood there). Part B:
+  32 seeded worlds × 24 mornings — Spa 500 and Spa 600 each on 14 Day CM,
+  14 Day CF, CQ or Trifecta, changed for real now and then (for good,
+  back the same day with a page read between or not, back three days
+  later) and templates edited (Metronidazole taken out or added, the
+  first copper taken out), the temporary tank 901 on any schedule, more
+  moves in some — groups come into Spa 500, Spa 600 or the tank (some
+  typed in late, some with no copper on their first day), the To do done
+  with steps left out, moves between the waters, into and out of the tank
+  both ways and to the Clean Room; every morning the invariants: I1 every
+  broken / red last-day run not answered in exactly one line of its kind,
+  and a red run line not answered still listed the next morning however
+  the group moved and whatever schedule changed; I2 unique ids (and the
+  desk, the phone and the room read show the same ids); I3 every line has
+  an answer that is accepted (tried on a copy of the store), an accepted
+  answer closes or changes its line, the same press again is refused and
+  writes nothing; I4 every row an answer writes is in a water its group
+  stood in that day; I5 a held group in one line every day until an
+  answer, never held again after it; I6 a template saved unchanged, a
+  building's schedule changed and back, a bag, Received or the QT start
+  retyped to the same day change no line, walk, shift, hold, finish day or
+  step (the button no walk); I7 an unanswered one-day line stays listed
+  (only the button excuses it); I8 nothing missed, nothing listed; I9 a
+  group not held yesterday is not held today unless its QT start (or its
+  tank's first day) is new; I10 a line names a group only for a day it
+  stood in the water the line is about (a run's: water whose schedule
+  then had that run, as the test itself logged the schedules), on or after
+  its QT start; I11 a finished group keeps its Clean Room day and no new
+  line names it. The exemptions kept, and why: a late dose an answer
+  logged re-reads the run (real doses are the record); the temporary
+  tank's own clock (its first day moved by an answer) for I5 / I9. Some
+  answers and presses are kept for real, so the worlds go on from them.
+  About 20 seconds; FH_INV_WORLDS=400 FH_INV_FROM=1001 runs more by hand.
 - **missed-facts-test.php** (0.46.39, round 3) — the cases worked by hand:
   metro on time, 3 apart, 4 apart; the fluke treatment's day 6, 7, 9; a
   held group answered each way; the install day with no dose before it
   and with one; a group typed in three days late (the red line, "log it
   now" written on its day); the template and a building's schedule saved
-  unchanged on a broken run and on a held group; a schedule that really
-  changed (a dose day moved to a day already gone); a held group moved
+  unchanged on a broken run and on a held group (made for real, recorded
+  as Settings records them); a schedule that really changed (round 4: a
+  day already gone keeps the schedule it had — the new schedule's run
+  begins on its first dose day after the change, nothing red); a held group moved
   twice, answered "the water already had copper", moved again; "QT starts
   today" with no copper; a hold of 20 days ended by "log it now" (its
   words, what is listed); two groups held from one day, one moved; a QT

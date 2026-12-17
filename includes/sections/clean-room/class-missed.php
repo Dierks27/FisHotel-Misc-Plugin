@@ -1970,15 +1970,15 @@ class Missed {
 					return strcmp( (string) $day, $from ) < 0;
 				} ) );
 			};
-			$fresh  = null === $prev;
-			$first  = '';
+			$fresh      = null === $prev;
+			$first      = '';
+			$since_prev = static function ( array $days ) use ( $prev ) {
+				return array_values( array_filter( $days, static function ( $day ) use ( $prev ) {
+					return null === $prev || '' === (string) ( $prev['fresh'] ?? '' ) || strcmp( (string) $day, (string) $prev['fresh'] ) >= 0;
+				} ) );
+			};
 			if ( null !== $prev ) {
 				// That stint's own run (from the day it began afresh, when it did), read on the day this one began.
-				$since_prev = static function ( array $days ) use ( $prev ) {
-					return array_values( array_filter( $days, static function ( $day ) use ( $prev ) {
-						return '' === (string) ( $prev['fresh'] ?? '' ) || strcmp( (string) $day, (string) $prev['fresh'] ) >= 0;
-					} ) );
-				};
 				$old = Courses::run( $prev['rule'], $prev['plan'], (string) $prev['start'], $since_prev( $before( $doses ) ), $from, $assume, (string) ( $prev['join'] ?? '' ), '', $since_prev( $before( $arrive ) ) );
 				if ( in_array( $old['state'], array( 'broken', 'last_day' ), true ) ) {
 					if ( strcmp( (string) $old['next_due'], (string) $prev['until'] ) >= 0 ) {
@@ -2006,6 +2006,16 @@ class Missed {
 				};
 				$walk          = Courses::run( $rule, $plan, (string) $start, $since( $doses ), (string) $asof, $assume, Replay::is_date( $join ) ? (string) $join : $first, $finish, $since( $arrive ) );
 				$walk['fresh'] = $from;
+				$walk['first'] = $first;
+				return $walk;
+			}
+			// The run goes on from the stint before: from the day that one began afresh, when it did.
+			if ( null !== $prev && '' !== (string) ( $prev['fresh'] ?? '' ) ) {
+				$doses  = $since_prev( $doses );
+				$arrive = $since_prev( $arrive );
+				$first  = '' !== $first ? $first : (string) ( $prev['join'] ?? '' );
+				$walk   = Courses::run( $rule, $plan, (string) $start, $doses, (string) $asof, $assume, Replay::is_date( $join ) ? (string) $join : $first, $finish, $arrive );
+				$walk['fresh'] = (string) $prev['fresh'];
 				$walk['first'] = $first;
 				return $walk;
 			}
@@ -2397,7 +2407,7 @@ class Missed {
 			foreach ( $own as $clock ) {
 				$cs = self::start_check( $clock, $waters, $pools, $facts, $option, $today );
 				$in = self::came_into( $clock['timeline'], $key, $today );
-				if ( ( null === $cs || 'answered' === ( $cs['state'] ?? '' ) ) && '' !== $in && strcmp( (string) $clock['start'], $in ) < 0 ) {
+				if ( ( null === $cs || 'answered' === ( $cs['state'] ?? '' ) ) && '' !== $in && strcmp( (string) $clock['start'], $in ) <= 0 ) {
 					$tank['stays']  = array_values( array_diff( $tank['stays'], array( (int) $clock['id'] ) ) );
 					$tank['groups'] = array_values( array_filter( $tank['groups'], static function ( $stay ) use ( $clock ) {
 						return (int) $stay['id'] !== (int) $clock['id'];
