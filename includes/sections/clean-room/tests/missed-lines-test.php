@@ -8,10 +8,11 @@
  *   schedule save, the day a group was typed in) only decides what is
  *   LISTED in the red box. It never changes a walk, a shift, a finish day
  *   or the words "dose N of M".
- * - The ASSUMPTION line (the install day, a change of the schedule the
- *   water follows, the day the group was FIRST entered) is the only one
- *   that takes a missing plan dose as given — and a real dose closer than
- *   the rule's gap wins over an assumed one.
+ * - The ASSUMPTION line is the install day and nothing else (round 3):
+ *   with no dose of a medication logged before it, the plan doses whose
+ *   window closed before it count as given — and a real dose closer than
+ *   the rule's gap wins over an assumed one. A schedule change or the day
+ *   a group was typed in never assumes anything.
  * - A group is judged day by day in the water it stood in: a run line, a
  *   one-day step and the copper start belong to the water of their day;
  *   "log it now" writes there, once.
@@ -85,10 +86,10 @@ $w = walk( $m, 'b5', 'metro', $g );
 check( '4 apart (04 → 08): a new run from 08, next 12-10, the finish 6 days later', 2 === $w['run_no'] && d( 10 ) === $w['next_due'] && 6 === $m['shift'][ $g ], json_encode( $w ) );
 opt( array( 'since' => '2026-11-01', 'reset' => d( 9 ) ) );
 check_same( '…"Count missed steps from today" on 12-09 changes nothing of it', plan_facts( $m ), plan_facts( m( $s, d( 9 ) ) ) );
-// A change of the schedule itself is new plan: windows closed before it with no dose are taken as given.
+// Round 3: a schedule saved (here unchanged) is never an assumption line — only the install day is. The run read from
+// the real doses stays broken: 02 04, then 08 (4 apart) starts run 2.
 opt( array( 'since' => '2026-11-01', 'plan' => array( 't:14 Day CM' => d( 9 ) ) ) );
-$w = walk( m( $s, d( 9 ) ), 'b5', 'metro', $g );
-check( '…the schedule saved on 12-09 is new plan: the 06 window is taken as given (06a), the run whole', 1 === $w['run_no'] && '12-02 12-04 12-06a 12-08' === counted( $w ), json_encode( $w ) );
+check_same( '…the schedule saved on 12-09 changes nothing of it either (run 2 from 08, shift 6)', plan_facts( $m ), plan_facts( m( $s, d( 9 ) ) ) );
 
 /* ------------------------------------------------------------------ */
 echo "2. A real dose wins over an assumed one (FUZZ D)\n";

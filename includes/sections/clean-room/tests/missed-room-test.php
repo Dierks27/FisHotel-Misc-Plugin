@@ -451,15 +451,16 @@ $m = missed( $s, d( 10 ) );
 check( 'a bad history, judged since 11-01: copper tests 12-02 … 12-09 and the two runs', 10 === $m['count'] && 8 === count( array_keys( kinds( $m ), 'copper_test', true ) ), json_encode( texts( $m ) ) );
 check( 'the first day judged is today: nothing at all', 0 === missed( $s, d( 10 ), array( 'since' => d( 10 ) ) )['count'] );
 check( '"Count missed steps from today" (reset) does the same', 0 === missed( $s, d( 10 ), array( 'since' => '2026-11-01', 'reset' => d( 10 ) ) )['count'] );
-// The template saved on 12-06: nothing before 12-06 (tests 06 … 09 = 4). The metro run: its windows that closed
-// before 12-06 are assumed given (02, 04), dose 3 (due 06) holds to 07 → broken on 12-10: one item; the fluke's
-// first dose (due 08) one more: 6.
+// The template saved on 12-06: no one-day step before 12-06 is listed (tests 06 … 09 = 4). The runs are read from
+// the real doses (round 3: a save is never an assumption line): metro dose 1 (due 02, held to 03) never given →
+// broken, one item; the fluke's first dose (due 08, held to 09) one more: 6.
 $m = missed( $s, d( 10 ), array( 'since' => '2026-11-01', 'plan' => array( 't:14 Day CM' => d( 6 ) ) ) );
 check( 'the template saved on 12-06: the copper tests of 12-06 … 12-09 and the two runs', 6 === $m['count'] && d( 6 ) === $m['waters']['b5']['fence'], json_encode( texts( $m ) ) );
 check( '…the building\'s own schedule change fences the same way', 6 === missed( $s, d( 10 ), array( 'since' => '2026-11-01', 'plan' => array( 'b5' => d( 6 ) ) ) )['count'] );
 check( '…another template\'s save does not', 10 === missed( $s, d( 10 ), array( 'since' => '2026-11-01', 'plan' => array( 't:14 Day CF' => d( 6 ) ) ) )['count'] );
-// Typed on 12-07 (the Received day written then): nothing before 12-07 for that group: tests 07, 08, 09; metro's
-// windows closed before 12-07 are assumed (02, 04), dose 3 (due 06) held to 07 → broken, shown; the fluke's first: 5.
+// Typed on 12-07 (the Received day written then): no one-day step before 12-07 for that group: tests 07, 08, 09;
+// the runs from the real doses (the typing day is never an assumption line): metro broken since its dose 1 (due
+// 02), shown; the fluke's first: 5.
 $s        = fresh();
 $s->clock = '2026-12-07 18:00:00';
 $a        = group( $s, 511, 'Test Goby', 4, d( 1 ) );

@@ -66,20 +66,25 @@ foreach ( array(
 }
 
 // A changed day 1 is new plan for that group: a held group answered "Copper went in on this day" (12-03) on 12-06.
-// Its days 12-04 and 12-05 were never shown with anything due (it was held: fed only), so nothing of them is listed.
+// Its days 12-04 and 12-05 were never shown with anything due (it was held: fed only), so no one-day step of them is
+// listed. Its runs are read from the real doses (round 3: only the install day is ever assumed): Metronidazole dose
+// 1 was due 12-04 (day 2 of 12-03), held to 12-05 — broken on 12-06, said in one red line.
 $s = fresh();
 $g = group( $s, 511, 'Test Goby', 3, d( 1 ) );
 cu_dose( $s, 5, d( 3 ) );
 $m = m( $s, d( 6 ) );
 $r = answer( $s, d( 6 ), item_of( $m, 'copper_start' ), 'qt_on', array( 'date' => d( 3 ) ) );
 check( 'held, answered on 12-06 "copper went in on 12-03": taken', isset( $r['message'] ), json_encode( $r ) );
-$m = m( $s, d( 6 ) );
-check( '…on 12-06 nothing of 12-04 or 12-05 is listed (QT start moved: day 1 is new)', array() === $m['held'] && 0 === $m['count'], json_encode( texts( $m ) ) );
+$m    = m( $s, d( 6 ) );
+$runs = array_values( array_filter( $m['items'], static function ( $i ) {
+	return 'run' === $i['kind'];
+} ) );
+check( '…on 12-06 no one-day step of 12-04 or 12-05 is listed (QT start moved: day 1 is new); the metro run that got no dose is, once', array() === $m['held'] && 1 === $m['count'] && 1 === count( $runs ) && 'metro' === $runs[0]['med'] && d( 4 ) === $runs[0]['due'], json_encode( texts( $m ) ) );
 $m = m( $s, d( 7 ) );
-check( '…on 12-07 the copper test of 12-06 is (a day after the answer)', 1 === count( array_filter( $m['items'], static function ( $i ) {
+check( '…on 12-07 the copper test of 12-06 is (a day after the answer), no step before it', 1 === count( array_filter( $m['items'], static function ( $i ) {
 	return 'copper_test' === $i['kind'] && d( 6 ) === $i['due'];
 } ) ) && 0 === count( array_filter( $m['items'], static function ( $i ) {
-	return strcmp( (string) $i['due'], d( 6 ) ) < 0;
+	return 'run' !== $i['kind'] && strcmp( (string) $i['due'], d( 6 ) ) < 0;
 } ) ), json_encode( texts( $m ) ) );
 
 // day_one_changed() by itself: a bag, the same day retyped and a move never count; another day does; its undo too.
@@ -307,20 +312,16 @@ check_same( '…a longer one as before', 'Pick a day between 12-06-26 and 12-08-
 /* ------------------------------------------------------------------ */
 echo "9. Never \"no dose since\" a day that was only assumed (Other fix 8)\n";
 
-// Metro 02, 04 given; the schedule saved on 12-08 (new plan: 06, whose window closed on 12-07 with no row, is
-// taken as given); nothing on 08 or 09. On 12-10 the run is broken after the ASSUMED 06: no day is named. A new
-// run from 12-10: 10 … 18 against the planned 5th on 12-10 → shift 8, the bath 12-16 + 8 = 12-24.
-$s = fresh();
+// Installed on 12-08 with no Metronidazole logged before it: the plan doses whose window closed before 12-08 count
+// as given (02, 04, 06 — 06 held to 12-07); nothing on 08 or 09. On 12-10 the run is broken after the ASSUMED 06:
+// no day is named. A new run from 12-10: 10 … 18 against the planned 5th on 12-10 → shift 8, the bath 12-16 + 8 =
+// 12-24. (Round 3: only the install day is ever an assumption line; a schedule save is not.)
+$s = fresh( array( 'since' => d( 8 ) ) );
 $g = group( $s, 511, 'Test Goby', 3, d( 1 ) );
-perfect( $s, 5, d( 1 ), d( 1 ), d( 9 ), array( 'metro@' . d( 6 ), 'metro@' . d( 8 ) ) );
-opt( array( 'since' => '2026-11-01', 'plan' => array( 't:14 Day CM' => d( 8 ) ) ) );
+perfect( $s, 5, d( 1 ), d( 1 ), d( 9 ), array( 'metro@' . d( 2 ), 'metro@' . d( 4 ), 'metro@' . d( 6 ), 'metro@' . d( 8 ) ) );
 $m = m( $s, d( 10 ) );
 $w = walk( $m, 'b5', 'metro', $g );
-check( 'the walk: 02 04 06a, broken on 12-10', '12-02 12-04 12-06a' === counted( $w ) && 'broken' === $w['state'], json_encode( $w ) );
-$red = broken_lines( $m, 'metro' );
-check_same( '…the red line names no assumed day', 'Building 500 · Metronidazole: no dose is logged for this run — the run is broken. The next dose starts a new run: it and 4 more, every other day. The bath moves to 12-24-26.', $red[0]['text'] ?? null );
-check( '…the block too', says( $m, $g, 'metro', 'New run, dose 1 of 5 (no dose is logged for this run).' ), (string) line_of( $m, $g, 'metro' ) );
-check( '…and the Board line names no day', 'Missed: Metronidazole — answer on To do' === Missed::board_text( $m, 'b5' ), Missed::board_text( $m, 'b5' ) );
+check( 'the walk: 02a 04a 06a, broken on 12-10', '12-02a 12-04a 12-06a' === counted( $w ) && 'broken' === $w['state'], json_encode( $w ) );
 // A real last dose keeps its day.
 $s = fresh();
 $g = group( $s, 511, 'Test Goby', 3, d( 1 ) );

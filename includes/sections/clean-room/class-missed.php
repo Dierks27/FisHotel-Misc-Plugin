@@ -269,20 +269,30 @@ class Missed {
 	}
 
 	/**
-	 * The plan line of one water (pure): the latest of the install day and
-	 * the days the schedule it follows was last changed — never "Count
-	 * missed steps from today". A plan dose whose window closed before it
-	 * (or before the day its group was first entered) with no dose is
-	 * taken as given; nothing else ever is. '' = none.
+	 * The assumption line of one group's run of one medication (pure): the
+	 * install day — the only thing ever taken as done is what happened
+	 * before 0.46.39 was installed — when the log holds no dose of it
+	 * before that day (from the group's day 1, in the water it stood in):
+	 * then the plan doses whose window closed before the install day count
+	 * as given. When it holds even one, the log is the record and nothing
+	 * is assumed ('' ). A schedule save, the button, the day a group was
+	 * typed in: none of them is ever an assumption line.
 	 *
-	 * @param array  $option       normalize_option().
-	 * @param string $water        'b12' / 's40'.
-	 * @param string $template     The template it runs ('' for a slot).
-	 * @param bool   $runs_default Whether it runs the default.
+	 * @param string   $since The install day ('' = none).
+	 * @param string   $start The group's day 1.
+	 * @param string[] $doses Days of the doses that count for it.
 	 * @return string
 	 */
-	public static function plan_line( array $option, $water, $template = '', $runs_default = false ) {
-		return self::fence( $option, $water, $template, $runs_default, false );
+	public static function assume_line( $since, $start, array $doses ) {
+		if ( ! Replay::is_date( $since ) ) {
+			return '';
+		}
+		foreach ( $doses as $day ) {
+			if ( strcmp( (string) $day, (string) $start ) >= 0 && strcmp( (string) $day, (string) $since ) < 0 ) {
+				return '';
+			}
+		}
+		return (string) $since;
 	}
 
 	/* ============================================================== */
@@ -1526,12 +1536,12 @@ class Missed {
 	 * Two lines per group. The ALERT line (the install day, "Count missed
 	 * steps from today", a schedule change, the day the group was first
 	 * entered, the day its day 1 last changed — day_one_changed(); never a
-	 * later bag or a day retyped to the same day) only decides what is
-	 * LISTED. The ASSUMPTION line (the install
-	 * day, a schedule change, the day the group was FIRST entered) is the
-	 * only one a run's walk sees (Courses::run()). So nothing pressed ever
-	 * changes a walk, a shift or a finish day; it only takes lines out of
-	 * the red box.
+	 * later bag or a day retyped to the same day) only decides which
+	 * one-day steps are LISTED (a run's red line: only the button). The
+	 * ASSUMPTION line is the install day and nothing else (assume_line()),
+	 * the only one a run's walk sees (Courses::run()). So nothing pressed
+	 * ever changes a walk, a shift or a finish day; it only takes lines out
+	 * of the red box.
 	 *
 	 * A group is judged day by day in the water it stood in: its doses are
 	 * read per day from that water (a move day: both; the first dose of a
@@ -1563,7 +1573,6 @@ class Missed {
 		$area      = (string) $water['area'];
 		$steps     = (array) $water['steps'];
 		$fence     = self::fence( $option, $key, (string) $water['template'], ! empty( $water['runs_default'] ) );
-		$plan_line = self::plan_line( $option, $key, (string) $water['template'], ! empty( $water['runs_default'] ) );
 		$move_day  = Line_Dates::move_day( $steps );
 		$cu_step   = self::copper_start_step( $steps, $area );
 		ksort( $pool );
@@ -1594,7 +1603,6 @@ class Missed {
 				'groups'   => $water['groups'],
 				'start'    => (string) $water['start'],
 				'alert'    => self::latest( array( $fence, $known ) ),
-				'assume'   => self::latest( array( $plan_line, $known ) ),
 				'timeline' => array( array( (string) $water['start'], $key ) ),
 			);
 		} else {
@@ -1622,7 +1630,6 @@ class Missed {
 					'groups'   => array( $stay ),
 					'start'    => $start,
 					'alert'    => self::latest( array( $fence, self::first_known( $events, $tz, $events_by_stay ), self::day_one_changed( $stay, $events, $today, $tz, $qt_fence ) ) ),
-					'assume'   => self::latest( array( $plan_line, self::first_known( $events, $tz, $events_by_stay ) ) ),
 					'timeline' => $line,
 				);
 			}
@@ -1667,7 +1674,8 @@ class Missed {
 				}
 				$judged[ $at ]['doses'][ $med ]  = $doses;
 				$judged[ $at ]['arrive'][ $med ] = $arrive;
-				$walks[ $med ][ $at ]            = Courses::run( $run['rule'], $run['plan'], $clock['start'], $doses, $today, $clock['assume'], '', '', $arrive );
+				$judged[ $at ]['assume'][ $med ] = self::assume_line( (string) $option['since'], $clock['start'], $doses );
+				$walks[ $med ][ $at ]            = Courses::run( $run['rule'], $run['plan'], $clock['start'], $doses, $today, $judged[ $at ]['assume'][ $med ], '', '', $arrive );
 			}
 		}
 		$shift = array();
@@ -1688,7 +1696,7 @@ class Missed {
 						}
 					}
 					if ( '' !== $join ) {
-						$walks[ $med ][ $at ] = Courses::run( $run['rule'], $run['plan'], $clock['start'], $judged[ $at ]['doses'][ $med ], $today, $clock['assume'], $join, '', $judged[ $at ]['arrive'][ $med ] );
+						$walks[ $med ][ $at ] = Courses::run( $run['rule'], $run['plan'], $clock['start'], $judged[ $at ]['doses'][ $med ], $today, $judged[ $at ]['assume'][ $med ], $join, '', $judged[ $at ]['arrive'][ $med ] );
 					}
 				}
 				if ( ! empty( $option['finish_follows'] ) ) {
@@ -1704,7 +1712,7 @@ class Missed {
 			foreach ( $judged as $at => $clock ) {
 				if ( $move_day > 0 ) {
 					$finish               = Replay::add_days( $clock['start'], $move_day - 1 + ( $shift[ $at ] ?? 0 ) );
-					$walks[ $med ][ $at ] = Courses::run( $run['rule'], $run['plan'], $clock['start'], $judged[ $at ]['doses'][ $med ], $today, $clock['assume'], self::join_of( $walks[ $med ][ $at ] ), $finish, $judged[ $at ]['arrive'][ $med ] );
+					$walks[ $med ][ $at ] = Courses::run( $run['rule'], $run['plan'], $clock['start'], $judged[ $at ]['doses'][ $med ], $today, $judged[ $at ]['assume'][ $med ], self::join_of( $walks[ $med ][ $at ] ), $finish, $judged[ $at ]['arrive'][ $med ] );
 				}
 				foreach ( $clock['stays'] as $stay_id ) {
 					$out_runs[ $med ]['per_group'][ $stay_id ] = $walks[ $med ][ $at ];
@@ -1838,8 +1846,8 @@ class Missed {
 				if ( ! $late && 'broken' !== $walk['state'] ) {
 					continue;
 				}
-				if ( strcmp( (string) $walk['last_ok'], (string) $clock['alert'] ) < 0 ) {
-					continue; // Before the alert line: not listed (the walk itself is untouched).
+				if ( Replay::is_date( $option['reset'] ) && strcmp( (string) $walk['last_ok'], (string) $option['reset'] ) < 0 ) {
+					continue; // "Count missed steps from today": not listed (the walk itself is untouched).
 				}
 				$stood = $slot || in_array( $key, self::waters_on( $clock['timeline'], (string) $walk['next_due'] ), true );
 				if ( $late && ! $stood ) {
@@ -1973,9 +1981,10 @@ class Missed {
 	 * stood in that day (the morning's and the evening's on a move day) —
 	 * and only those: no rows there is no copper. A group that stood in no
 	 * quarantine water that day (the Clean Room) is judged on the first day
-	 * on or after its QT start that it did. A day before the plan line of
-	 * the water it is judged in (the install day, a schedule change) is
-	 * taken as started. "The water already had copper" ends the hold. The
+	 * on or after its QT start that it did. A QT start before the install
+	 * day has started (nothing else ever is taken as started: a schedule
+	 * change, the day it was typed in). "The water already had copper"
+	 * ends the hold. The
 	 * 30-day look-back never applies: a held group stays held, and listed.
 	 *
 	 * @param array  $clock  A clock (start, timeline).
@@ -2019,8 +2028,11 @@ class Missed {
 				}
 			}
 		}
-		$line = self::plan_line( $option, $judge, (string) ( $meta['template'] ?? '' ), ! empty( $meta['runs_default'] ) );
-		$cs   = self::copper_start( array( 'start' => $day ), $rows, $level, $today, $line );
+		// Only what happened before 0.46.39 was installed is taken as done: a QT start before that day started.
+		if ( Replay::is_date( $option['since'] ) && strcmp( (string) $clock['start'], (string) $option['since'] ) < 0 ) {
+			return null;
+		}
+		$cs = self::copper_start( array( 'start' => $day ), $rows, $level, $today );
 		if ( 'held' !== $cs['state'] ) {
 			return null;
 		}

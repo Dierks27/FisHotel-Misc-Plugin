@@ -291,9 +291,10 @@ class Courses {
 	 *
 	 * Real doses are the truth of a run. Only a plan dose whose whole
 	 * window closed before the ASSUMPTION line ($assume: the install day,
-	 * a change of the schedule, the day the group was first entered —
-	 * never "Count missed steps from today", never what only decides what
-	 * is listed) and that has no real dose is taken as given, on its due
+	 * when no dose of it is logged before that day — Missed::assume_line();
+	 * never a schedule change, the day a group was typed in, "Count missed
+	 * steps from today" or what only decides what is listed) and that has
+	 * no real dose is taken as given, on its due
 	 * day — and not even then when a real dose lies closer to that day
 	 * than the gap: that real dose IS the dose, given early or late. So a
 	 * run really broken after the line stays broken, and a late first dose
