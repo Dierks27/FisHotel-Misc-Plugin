@@ -1722,8 +1722,10 @@ class Missed {
 				'slot'     => true,
 			);
 			foreach ( $water['groups'] as $stay ) {
+				$own                                     = $personal( $stay );
+				$clocks[0]['lines'][ (int) $stay['id'] ] = $own['timeline']; // Which of them stood in the tank on a day.
 				if ( empty( $stay['qt_waiting'] ) ) {
-					$shadows[] = $personal( $stay ) + array( 'shadow' => true );
+					$shadows[] = $own + array( 'shadow' => true );
 				}
 			}
 		} else {
@@ -1756,6 +1758,48 @@ class Missed {
 			// "QT starts today" answered with no copper: the day-1 copper step is due that day like any step.
 			$clock['cu_judged'] = is_array( $cs ) && 'answered' === $cs['state'] && 'started' === $cs['verb'] && (string) $cs['on'] === (string) $clock['start'];
 			$judged[]           = $clock;
+		}
+		if ( $slot && $held ) {
+			// The tank has not started: it holds the groups whose QT starts with it. A group that started on its own
+			// before it came in (its copper start in other water, copper in or answered) is not held again by the
+			// tank: nothing of it is judged here until the tank starts.
+			foreach ( $shadows as $clock ) {
+				$cs = self::start_check( $clock, array( $key => $water ) + $waters, $pools, $facts, $option, $today );
+				$in = self::came_into( $clock['timeline'], $key, $today );
+				if ( ( null === $cs || 'answered' === ( $cs['state'] ?? '' ) ) && '' !== $in && strcmp( (string) $clock['start'], $in ) < 0 ) {
+					$held[0]['stays']  = array_values( array_diff( $held[0]['stays'], array( (int) $clock['id'] ) ) );
+					$held[0]['groups'] = array_values( array_filter( $held[0]['groups'], static function ( $stay ) use ( $clock ) {
+						return (int) $stay['id'] !== (int) $clock['id'];
+					} ) );
+				}
+			}
+			if ( ! $held[0]['stays'] ) {
+				$held = array();
+			}
+		}
+		if ( $slot && $judged ) {
+			// A group held before it came into the tank (no copper on its own QT start, unanswered) stays held in
+			// it, in a line of its own, until it is answered; the tank runs on for the others. (When the tank itself
+			// is held, its one line is for all of them.)
+			foreach ( $shadows as $at => $clock ) {
+				if ( ! Replay::is_date( $clock['start'] ) || strcmp( $clock['start'], $today ) > 0 ) {
+					continue;
+				}
+				$cs = self::start_check( $clock, array( $key => $water ) + $waters, $pools, $facts, $option, $today );
+				if ( ! is_array( $cs ) || 'held' !== $cs['state'] || $key === (string) $cs['water'] ) {
+					continue; // Started — or judged in this tank, whose own clock says it.
+				}
+				$clock['copper'] = $cs;
+				$held[]          = $clock;
+				unset( $shadows[ $at ] );
+				$judged[0]['stays']  = array_values( array_diff( $judged[0]['stays'], array( (int) $clock['id'] ) ) );
+				$judged[0]['groups'] = array_values( array_filter( $judged[0]['groups'], static function ( $stay ) use ( $clock ) {
+					return (int) $stay['id'] !== (int) $clock['id'];
+				} ) );
+			}
+			if ( ! $judged[0]['stays'] ) {
+				$judged = array(); // Every group in it is held: nothing of the tank is judged for them.
+			}
 		}
 
 		// The runs: each clock's own walk, on the doses of the water it stood in each day; one that has no
@@ -2001,6 +2045,11 @@ class Missed {
 				// The water of that day doses it too (its own schedule): it is named, and "log it now" writes there.
 				$doses_it = isset( $waters[ $rep['stood'] ] ) && ( $rep['stood'] === $key || isset( self::runs_of( $waters[ $rep['stood'] ], $option )[ $med ] ) );
 				$one      = $one && $doses_it && ! empty( $waters[ $rep['stood'] ]['quarantine'] );
+				if ( $slot ) {
+					foreach ( (array) ( $judged[ $rep['at'] ]['lines'] ?? array() ) as $line ) {
+						$one = $one && in_array( $key, self::waters_on( $line, (string) $rep['due'] ), true ); // Each group of the tank was in it that day.
+					}
+				}
 				ksort( $baths );
 				$subject        = ( 'broken' === $state ? 'broken:' : 'course:' ) . $med;
 				$there          = $rep['stood'] !== $key && $doses_it ? (string) $waters[ $rep['stood'] ]['label'] : '';
@@ -2043,7 +2092,7 @@ class Missed {
 			}
 			sort( $members );
 			$cs   = $list[0]['copper'];
-			$item = self::held_item( $water, (string) $cs['day'], $stays, $ids, $cs, $today, (string) $list[0]['start'], $waters[ $cs['water'] ] ?? $water, $members[0] );
+			$item = self::held_item( $water, (string) $cs['day'], $stays, $ids, $cs, $today, (string) $list[0]['start'], $waters[ $cs['water'] ] ?? $water, $members[0], $slot && in_array( $key, $members, true ) );
 			$item['members']  = $members;
 			$item['at']       = (string) $cs['water'];
 			$item['timeline'] = $list[0]['timeline'];
@@ -2144,6 +2193,17 @@ class Missed {
 				if ( strcmp( $date, $alert ) < 0 ) {
 					continue;
 				}
+				// The groups the fact is about: those that stood in that water that day (a temporary tank's own clock
+				// carries every group in it now; one that came in later was not there).
+				$stood = array();
+				foreach ( $clock['stays'] as $stay_id ) {
+					if ( ! $clock['slot'] || ! isset( $clock['lines'][ $stay_id ] ) || in_array( $v, self::waters_on( $clock['lines'][ $stay_id ], $date ), true ) ) {
+						$stood[] = (int) $stay_id;
+					}
+				}
+				if ( ! $stood ) {
+					continue; // None of the groups in it now stood there that day.
+				}
 				$dn                            = (int) Replay::day_number( $start, $date );
 				$days_on[ $v ][ $date ][ $dn ] = true;
 				$items                         = self::day_items( $get( $v, (int) $clock['shift'], ! empty( $clock['cu_judged'] ) && $v === (string) $clock['water'] ), $dn, (string) $waters[ $v ]['area'], $pools[ $v ][ $date ] ?? array(), $date, $tank );
@@ -2165,7 +2225,7 @@ class Missed {
 					}
 					$candidate[ $id ]['days'][ $dn ]                         = true;
 					$candidate[ $id ]['now'][ (string) $clock['water'] ] = true;
-					foreach ( $clock['stays'] as $stay_id ) {
+					foreach ( $stood as $stay_id ) {
 						$candidate[ $id ]['groups'][] = (int) $stay_id;
 					}
 				}
@@ -2815,9 +2875,11 @@ class Missed {
 	 * @param string  $qt     Their QT start, when the day judged is a later one (the first day in quarantine water).
 	 * @param array   $judge  The water it is judged in (null = this one).
 	 * @param string  $member The first of its groups (the line's id).
+	 * @param bool    $tank   The line of a temporary tank's own clock (null = when the water is one).
 	 * @return array
 	 */
-	private static function held_item( array $water, $start, array $stays, array $ids, array $copper, $today, $qt = '', $judge = null, $member = '' ) {
+	private static function held_item( array $water, $start, array $stays, array $ids, array $copper, $today, $qt = '', $judge = null, $member = '', $tank = null ) {
+		$tank  = null === $tank ? 'temp' === $water['type'] : (bool) $tank;
 		$label = (string) $water['label'];
 		$judge = is_array( $judge ) ? $judge : $water;
 		$where = $label;
@@ -2827,14 +2889,14 @@ class Missed {
 			? sprintf( __( '%1$s in %2$s', 'fishotel-misc-plugin' ), \FisHotel\Misc\Dates::us( $start ), (string) $judge['label'] )
 			: \FisHotel\Misc\Dates::us( $start );
 		$days  = (int) $copper['days'];
-		if ( 'temp' !== $water['type'] && Replay::is_date( $qt ) && $qt !== (string) $start ) {
+		if ( ! $tank && Replay::is_date( $qt ) && $qt !== (string) $start ) {
 			$groups = self::groups_text( $stays );
 			$text   = $days > 1
 				/* translators: 1: water, 2: groups, 3: date, 4: days, 5: date */
 				? sprintf( __( '%1$s · QT has not started for %2$s: no copper since %3$s, the first day they were in quarantine water (%4$d days; QT start %5$s). Nothing else is due for them until it starts.', 'fishotel-misc-plugin' ), $where, $groups, $on, $days, \FisHotel\Misc\Dates::us( $qt ) )
 				/* translators: 1: water, 2: groups, 3: date, 4: date */
 				: sprintf( __( '%1$s · QT has not started for %2$s: no copper was logged on %3$s, the first day they were in quarantine water (QT start %4$s). Nothing else is due for them until it starts.', 'fishotel-misc-plugin' ), $where, $groups, $on, \FisHotel\Misc\Dates::us( $qt ) );
-		} elseif ( 'temp' === $water['type'] ) {
+		} elseif ( $tank ) {
 			$text = $days > 1
 				/* translators: 1: tank, 2: date, 3: days */
 				? sprintf( __( '%1$s · QT has not started: no copper since %2$s, the tank\'s first treatment day (%3$d days). Nothing else is due until it starts.', 'fishotel-misc-plugin' ), $where, $on, $days )
@@ -3281,7 +3343,9 @@ class Missed {
 		$here    = (string) $item['water'];
 		$level   = (float) ( $item['copper']['level'] ?? 0 );
 		$members = array_map( 'strval', (array) ( $item['members'] ?? array() ) );
-		$tank    = 0 === strpos( $here, 's' );
+		// A temporary tank's own line (its clock: the member is the tank); a group held before it came into a tank
+		// has a line of its own, answered as any group's.
+		$tank = 0 === strpos( $here, 's' ) && in_array( $here, $members, true );
 		// The water of that day: where its groups stood (the tank itself, on its own clock).
 		if ( $tank ) {
 			$water = $here;
@@ -3319,7 +3383,18 @@ class Missed {
 			}
 			$need = true;
 		}
-		$started = 'qt_later' === $verb ? '' : self::marker( 'hadcu' === $verb ? 'hadcu' : 'started', $water, self::COPPER_START, $day, implode( ',', $members ) );
+		$for = array_fill_keys( $members, $day );
+		if ( $tank ) {
+			// The tank's answer is the record for each fish in it too, at the fish's own QT start (that start does
+			// not change): moved out of the tank later, a group is not held again for it.
+			foreach ( (array) $item['groups'] as $stay_id ) {
+				$stay = $store->stay( (int) $stay_id, $today, $settings );
+				if ( $stay && Replay::is_date( $stay['qt_start_date'] ?? null ) ) {
+					$for[ (string) (int) $stay_id ] = (string) $stay['qt_start_date'];
+				}
+			}
+		}
+		$started = 'qt_later' === $verb ? '' : self::marker( 'hadcu' === $verb ? 'hadcu' : 'started', $water, self::COPPER_START, $day, self::members_extra( $for, $day ) );
 		if ( $tank ) {
 			$setup = null;
 			foreach ( $read['tanks'] as $one ) {

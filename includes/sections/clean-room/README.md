@@ -2344,7 +2344,8 @@ treatment from the last day, 6-7 days later." The bath and the move to
 the Clean Room follow the last dose that is NEEDED; extras never move it.
 
 **Where it is worked out.** `Missed::room()` (class-missed.php, pure),
-fresh on every request, from what is stored: the tank log
+fresh on every request, group by group (an alert is a fact about a group,
+never keyed by the water it stands in now), from what is stored: the tank log
 (`Store::logs_since()`, from three days before the earliest open QT start,
 never more than 400 days back: every dose a run needs, however long ago),
 the groups' events (`Store::clock_events()`),
@@ -2361,20 +2362,45 @@ shop's midnight; feeding and the bath / move step are never an alert.
 **What counts as missed.**
 - A one-day step (a test, a water change, a dose of a medication with no
   run): not done that day, and not answered.
+- A one-day step is a fact about the water and the day it was due
+  (water, step, day), whoever stood there; each group is walked through
+  its own days in the water it ended each day in, on that water's
+  schedule. It stays listed until it is answered or logged, while one of
+  its groups is in quarantine, for 30 days; a move changes nothing. It is
+  listed under the water one of its groups stands in now (its own water
+  when one does) and then names the water of its day: "Building 500 · No
+  copper reading in Building 600 on 12-05-26.".
 - Copper on the QT start day: QT has not started. It is read in every
   quarantine water the group stood in that day (morning and evening of a
   move day) and only there; a group that stood in none (the Clean Room) is
   judged on the first day it stood in quarantine water, and the line says
-  that day. The group is held (fed, nothing else due) until copper goes
-  in, however long ago its day was; the line belongs to the water of that
-  day. The answer moves the QT start through `Qt_Start::set()` (History,
-  Undo) whatever the distance to Received — the fish were held all along —
-  and says how far ("That is 45 days after Received."); every other way of
-  setting a QT start keeps the 14-day limit. "The water already had
-  copper" ends the hold. On the Board a held group's day reads "QT not
-  started", never "day 2".
+  that day. The group is held (fed, nothing else due) until it is
+  answered, however long ago its day was — one line, listed under the
+  water it is in now, naming the water of its QT start when that is
+  another ("no copper since 12-01-26 in Building 600"). Groups held from
+  one day, judged in one water, that moved together share a line; each
+  line has its own id (it names its first group). A QT start before the
+  install day has started; a QT start older than the log is read (400
+  days) has started and is judged for nothing. Every answer but "QT starts
+  later" ends the hold by itself — it is written as the record for that
+  group and that QT start (a note), so the group is never held again for
+  it, the next morning or after any move, with or without a copper row.
+  "QT starts today" with no copper logged says "Log today's copper on the
+  To do list."; that copper step is then due that day like any step.
+  After an answer, no one-day step of the days it was held is listed; its
+  runs are read from the real doses, so a run that got no dose is said,
+  and the answer says how long ago the QT start is ("Their QT start
+  12-01-26 is 20 days ago. The medication doses since then are not
+  logged: 2 red lines say which."). A QT start spent in the Clean Room
+  moves to the day judged (or the later day chosen). The answer moves the
+  QT start through `Qt_Start::set()` (History, Undo) whatever the distance
+  to Received — the fish were held all along — and says how far ("That is
+  45 days after Received."); every other way of setting a QT start keeps
+  the 14-day limit. On the Board a held group's day reads "QT not
+  started", never "day 2", and no screen says its Clean Room move is due.
 - Copper on a later day: an alert only; it ends by itself on a reading at
-  or above the copper floor.
+  or above the copper floor, and is never raised when a reading at its
+  level was logged in that water on its day.
 - A run (metronidazole, the flatworm treatment, any medication given a
   run in Settings): a dose late within the days it still holds is red on
   its last day; past that the run is broken and the next dose starts a
@@ -2385,32 +2411,43 @@ shop's midnight; feeding and the bath / move step are never an alert.
   of its last one when it came the day after it (more exactly: when its
   next dose then still falls within the slack of that real dose): the
   water is not dosed two days running for it. A group is
-  judged day by day in the water it stood in: a dose on its last day is
-  listed only in the water it stood in when it was due; a broken run is
-  said once, in the water it is in now. One red line per medication per
-  water (the earliest due, the worst state, naming the groups); the
-  last-day line and the broken-run line are two lines, so "Not done" on
-  the one never hides the other.
+  judged day by day in the water it stood in. A run's red line is a fact
+  about the group (medication, kind — on its last day, or broken —, the
+  due day missed), listed under the water it is in now, naming the water
+  of the due day when that is another ("was due 12-02-26 in Building
+  600"). The groups of one water share one line per medication and kind
+  (its day the earliest of them, naming the groups); an answer is stored
+  for each group of the line, so one group's "Not done" never stands for
+  another group's break. "Not done" on the last-day line never hides the
+  broken-run line. A run that read finished stays finished in any water
+  the group moves to, and a group that reached its bath and move day with
+  every run finished is judged for nothing more.
 - Extras (the planned 6th metronidazole, one offered after a late dose)
   are listed on their day and lapse quietly when not given. When the
   water was dosed for another group in between, an extra goes on the
   water's days (never the day after the water's dose).
-- Two lines. The ALERT line only decides what is listed: no one-day step
-  older than 30 days, nothing before the first day 0.46.39 ran, the day a
-  building's schedule (or its template) changed, "Count missed steps from
-  today", the day the group was first entered, and the day its day 1
-  really changed (`Missed::day_one_changed()`: a QT start moved by an
+- Two lines. The ALERT line only decides which one-day steps are listed:
+  none older than 30 days, nothing before the first day 0.46.39 ran, the
+  day a building's schedule (or its template) changed, "Count missed
+  steps from today", the day the group was first entered, the day its day
+  1 really changed (`Missed::day_one_changed()`: a QT start moved by an
   answer or retyped to another day, or its undo — the days before were
-  never shown on those day numbers). A later bag, a split, a move or a
-  Received / QT start retyped to the same day never move it, so they
-  never hide a red line.
-  The ASSUMPTION line is the only one a run sees: a planned dose whose
-  window closed before the first day 0.46.39 ran, a change of the
-  schedule, or the day the group was first entered, with no real dose, is
-  taken as given — never when a real dose lies closer to its day than the
-  gap (that real dose is the dose). So nothing pressed or typed later
-  heals a broken run, moves a shift or a finish day, or changes "dose N of
-  M".
+  never shown on those day numbers) and the day an answer ended its hold.
+  A later bag, a split, a move or a Received / QT start retyped to the
+  same day never move it, so they never hide a red line. A run's red line
+  is taken out only by "Count missed steps from today".
+  The ASSUMPTION line is the install day and nothing else: for one group
+  and one medication, when the log holds no dose of it before that day,
+  a planned dose whose window closed before it is taken as given — never
+  when a real dose lies closer to its day than the gap (that real dose is
+  the dose); when the log holds even one, only real doses count. A
+  schedule saved (even unchanged), a building's schedule changed and
+  changed back, the button, a bag, a day retyped, the day a group was
+  typed in: none of them ever makes a dose count as given or a QT count
+  as started, so none heals a broken run, ends a hold, moves a shift or a
+  finish day, or changes "dose N of M". A schedule that really changed is
+  read from the real doses against the new plan: a dose it puts on a day
+  already gone is late or missed, in red like any other.
 
 - The words. The red line of a run on its last day or broken ends with the
   new bath day ("The bath moves to 12-22-26."), and while a shift is in
@@ -2418,7 +2455,10 @@ shop's midnight; feeding and the bath / move step are never an alert.
   "Bath and move to the Clean Room: now 12-22-26 (planned 12-16-26).". A
   run whose last counted dose was only assumed names no day of it: "no
   dose is logged for this run". The fluke treatment's day 7 reads "Dose 2
-  of 2: today is day 7, the last day that still counts."
+  of 2: today is day 7, the last day that still counts." "The doses after
+  it move one day later" is said only when there are doses after it; the
+  answer to a broken line names the dose that was missed ("Metronidazole
+  dose 3 of 12-06-26"), never "dose 1".
 
 **Where it shows (the same words everywhere).**
 - To do (desk): the red box first, "Missed — each one needs an answer
@@ -2452,13 +2492,19 @@ reading, a tick); "Done late, on this day"; "Not done" with a reason;
 "No extra dose"; for the copper start "Copper went in today — QT starts
 today", "Copper went in on this day — QT starts that day", "It went in on
 12-01-26 — log it now", "The water already had copper", "QT starts later,
-on this day"; Take back. An answer is a note on the water with a hidden
-marker (" · missed:…"), which History never shows. A line answered or
-changed elsewhere is refused: "That is no longer open — the list was
-redrawn." Every answer of every kind of line pressed twice is taken once
-and refused the second time, writing nothing; "log it now" writes in the
-water the group stood in that day, or is not offered (a broken run said in
-the water a group moved to offers "Not done" only); a late row already
+on this day"; Take back. An answer is a note on a water the line's groups
+stand in now, with a hidden marker (" · missed:…") naming what it answers
+— the water and day of a one-day step, or each group of a run or copper
+start line ("345@2026-12-06,346@…") — which History never shows. An
+answer names its line by id; the line's groups are found again and the
+answer is refused when the line changed: "That is no longer open — the
+list was redrawn." Every answer of every kind of line pressed twice is
+taken once and refused the second time, writing nothing. Every answer
+reads and writes in the water the group stood in on the day it is about
+("log it now" for a step, a dose or a reading; "copper went in on this
+day"; a temporary tank's own), and is refused before anything is written
+when that was no quarantine water; a run line offers "log it now" only
+when its groups stood in one water dosing it that day; a late row already
 there is never written again. Every check comes before any write (a
 temporary tank's first treatment day moves before its copper is logged).
 A day out of a one-day range reads "Pick 12-07-26."
@@ -2481,6 +2527,14 @@ A day out of a one-day range reads "Pick 12-07-26."
 - Beside a schedule, read only: "Metronidazole: 6 on this schedule; a full
   run is 5 — the 6th is a planned extra." A schedule whose own spacing is
   not that run (14 Day CF) is followed day by day, and says so.
+
+**Tested** every morning of random quarantines
+(`tests/missed-invariants-test.php`: I1–I8 — every broken run in exactly
+one line until answered, unique ids, every line answerable and closed by
+its answer, rows only in water the group stood in, a hold ended only by
+an answer, the presses that change nothing, one-day lines that stay,
+nothing listed when nothing was missed) and case by case
+(`tests/missed-facts-test.php`).
 
 **Rolled back to 0.46.38**: nothing of it is read; late rows are true
 rows on their day; answers read as notes; a medication saved there loses

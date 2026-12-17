@@ -40,6 +40,12 @@ check( '"It was done on … — log it now" with an amount: the amount and its u
 got = board.missedFields( function () { return undefined; }, function () { return ''; } );
 check( 'a form with nothing on it: empty strings, never "undefined"', '' === got.verb && '' === got.id && '' === got.sig && 'todo_missed' === got.act, got );
 
+// Round 3: a line id is unique on the screen — a copper start names its first group — and is posted as it is.
+attrs  = { 'data-verb': 'qt_today', 'data-id': 'b5|copper start|2026-12-01|42', 'data-sig': '0123456789ab' };
+fields = {};
+got    = board.missedFields( function ( name ) { return attrs[ name ]; }, function ( name ) { return undefined === fields[ name ] ? '' : fields[ name ]; } );
+check( 'a copper-start line of round 3 (its id names its first group): the id posted as it is', 'b5|copper start|2026-12-01|42' === got.id && 'qt_today' === got.verb, got );
+
 console.log( '2. The page uses it' );
 var src = fs.readFileSync( path.join( __dirname, '..', 'js', 'temp-tanks-admin.js' ), 'utf8' );
 check( 'a red-box form posts missedFields() of its own attributes and fields', -1 !== src.indexOf( "$(document).on('submit', '.fh-cr-missed__form'" ) && -1 !== src.indexOf( 'post(missedFields(function (name) { return $form.attr(name); }' ) );

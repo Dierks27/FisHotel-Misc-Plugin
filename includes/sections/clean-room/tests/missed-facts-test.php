@@ -271,6 +271,29 @@ check_same( 'two held from one day, one moved: two lines, two ids', array( 'b5|c
 $r = answer( $s, d( 4 ), $m['items'][1], 'qt_today' );
 check( '…the line of 611 answered alone: 611 not held, 511 still held and listed', isset( $r['message'] ) && array( $g2 ) === m( $s, d( 4 ) )['held'] && array( 'b5|copper start|2026-12-01|' . $g2 ) === ids( m( $s, d( 4 ) ) ) );
 
+// The temporary tank 901 (set up 12-01 for quarantine on 14 Day CM, its copper logged that day). A group held in Spa
+// 600 (QT start 12-01, no copper there) is moved into it on 12-03: still held on 12-04, one line, in the tank's
+// list, naming Spa 600; "QT starts today" on 12-04 → QT start 12-04, not held on 12-05.
+$s = fresh();
+\FisHotel\Misc\Sections\Clean_Room\Front_Desk::perform( 'setup', array( 'store' => $s, 'settings' => $settings, 'today' => d( 1 ), 'tank' => null, 'base' => array( 'actor_id' => 8, 'source' => 'qr' ) ), array( 'slot' => 901, 'name' => 'Hospital', 'kind' => 'quarantine', 'gallons' => 10, 'template' => '14 Day CM', 'start_date' => d( 1 ) ) );
+$tank = $s->tank_by_number( 901 );
+$s->log_tank( (int) $tank['id'], array( 'kind' => 'dose', 'value' => 1.4, 'note' => Protocol::dose_text( 'copper', 1.4, 'ml' ), 'logged_at' => Store::site_noon_utc( d( 1 ) ) ) );
+$g = group( $s, 611, 'Test Goby', 3, d( 1 ) );
+move( $s, $g, 611, 901, d( 3 ) );
+$m = m( $s, d( 4 ) );
+check( 'held in Spa 600, moved into the temporary tank: still held on 12-04, one line under the tank naming Spa 600', array( $g ) === $m['held'] && 1 === $m['count'] && 's' . $tank['setup']['id'] === $m['items'][0]['water'] && false !== strpos( $m['items'][0]['text'], '12-01-26 in Building 600' ), json_encode( texts( $m ) ) );
+$r = answer( $s, d( 4 ), $m['items'][0], 'qt_today' );
+check( '…"QT starts today" on 12-04: its QT start 12-04, not held on 12-05', isset( $r['message'] ) && d( 4 ) === $s->stay( $g, d( 5 ), $settings )['qt_start_date'] && array() === m( $s, d( 5 ) )['held'], json_encode( $r ) );
+// The tank held itself (no copper on its first day, 12-01, with a group in it from 12-01); "copper went in today" on
+// 12-02 moves the tank's first day to 12-02 (the fish's own QT start stays 12-01). The group moved to 511 on 12-03 is
+// not held again for its own 12-01: the tank's answer is its record too.
+$s = fresh();
+\FisHotel\Misc\Sections\Clean_Room\Front_Desk::perform( 'setup', array( 'store' => $s, 'settings' => $settings, 'today' => d( 1 ), 'tank' => null, 'base' => array( 'actor_id' => 8, 'source' => 'qr' ) ), array( 'slot' => 901, 'name' => 'Hospital', 'kind' => 'quarantine', 'gallons' => 10, 'template' => '14 Day CM', 'start_date' => d( 1 ) ) );
+$g = group( $s, 901, 'Test Goby', 3, d( 1 ) );
+$r = answer( $s, d( 2 ), item_of( m( $s, d( 2 ) ), 'copper_start' ), 'qt_today' );
+move( $s, $g, 901, 511, d( 3 ) );
+check( 'the tank answered "copper went in today" on 12-02, the group moved to Spa 500 on 12-03: not held on 12-03 nor 12-04; its QT start stays 12-01', isset( $r['message'] ) && array() === m( $s, d( 3 ) )['held'] && array() === m( $s, d( 4 ) )['held'] && d( 1 ) === $s->stay( $g, d( 4 ), $settings )['qt_start_date'], json_encode( array( $r, texts( m( $s, d( 4 ) ) ) ) ) );
+
 // A QT start older than the log is read (400 days): started, judged for nothing.
 $s        = fresh();
 $s->clock = '2025-10-01 18:00:00';

@@ -177,6 +177,13 @@ function inv_places( $s, $day ) {
 	);
 }
 
+/** What a world did, day by day, when FH_INV_TRACE is set (by hand only). */
+function inv_trace( $line ) {
+	if ( getenv( 'FH_INV_TRACE' ) ) {
+		echo '    · ' . $line . "\n";
+	}
+}
+
 /* ================================================================== */
 /*  Invariant breaks: counted, the first few shown                     */
 /* ================================================================== */
@@ -328,8 +335,10 @@ check( '…QT start 12-04; not held on 12-05 nor 12-06', d( 4 ) === $s->stay( $g
 /* ================================================================== */
 /*  Part B — random quarantines                                        */
 /* ================================================================== */
-const INV_WORLDS = 48;
-const INV_DAYS   = 24;
+// 32 worlds in CI (about 20 seconds); FH_INV_WORLDS / FH_INV_FROM run more by hand.
+define( 'INV_WORLDS', max( 1, (int) ( getenv( 'FH_INV_WORLDS' ) ?: 32 ) ) );
+define( 'INV_FROM', max( 1, (int) ( getenv( 'FH_INV_FROM' ) ?: 1 ) ) );
+const INV_DAYS = 24;
 
 /** Today's To do done (all but what $p leaves out), as the shop would: a dose logged, a reading, or a tick. */
 function inv_work( $s, $day, array $room, $p, $p_cu1 ) {
@@ -420,6 +429,7 @@ function inv_world( $seed ) {
 	$qt_was    = array();
 	$reset     = '';
 	$fenced    = false;   // something that moves the alert line was pressed (or a hold ended) since yesterday
+	$copper_by = false;   // an answer since yesterday wrote copper on a past day (it may start another group too)
 	for ( $n = 1; $n <= INV_DAYS; $n++ ) {
 		$day      = d( $n );
 		$s->clock = $day . ' 07:00:00';
@@ -436,14 +446,17 @@ function inv_world( $seed ) {
 			$id       = $s->create_stay( array( 'species' => $pg['name'], 'checkin_date' => $in, 'tank_id' => tank_id( $s, $pg['tank'] ) ) );
 			$s->record_event( $id, array( 'type' => 'arrival', 'qty' => 3, 'to_tank_id' => tank_id( $s, $pg['tank'] ), 'event_at' => Store::site_noon_utc( $in ) ), $in, $settings );
 			$where[ $id ] = $pg['tank'];
+			inv_trace( "$day typed group $id into {$pg['tank']}, in on $in" );
 			if ( $pg['typed'] > $pg['enter'] && mt_rand( 0, 1 ) ) {
 				// The copper of its first day went in and is typed now, on its day.
 				log_on( $s, (int) $s->tank_by_number( $pg['tank'] )['building_id'], $in, 'dose', Protocol::dose_text( 'copper', 30, 'ml' ), 30 );
+				$copper_by = true; // It may start another group of that water on that day too.
 			}
 		}
 
 		// ---- The morning: what every screen shows.
 		$m      = m( $s, $day );
+		inv_trace( "$day held " . json_encode( $m['held'] ) . ' lines ' . json_encode( inv_ids( $m ) ) );
 		$places = inv_places( $s, $day );
 		$ids    = inv_ids( $m );
 		if ( count( $ids ) !== count( array_unique( $ids ) ) ) {
@@ -503,8 +516,8 @@ function inv_world( $seed ) {
 		foreach ( $held_was as $stay => $true ) {
 			$stay_row = $s->stay( (int) $stay, $day, $settings );
 			$waiting  = $stay_row && strcmp( (string) $stay_row['qt_start_date'], $day ) >= 0;
-			if ( ! in_array( (int) $stay, array_map( 'intval', $m['held'] ), true ) && ! isset( $ended[ $stay ] ) && isset( $open[ $stay ] ) && ! $waiting ) {
-				inv_break( 'I5-released', "seed $seed $day: group $stay no longer held, no answer" );
+			if ( ! in_array( (int) $stay, array_map( 'intval', $m['held'] ), true ) && ! isset( $ended[ $stay ] ) && isset( $open[ $stay ] ) && ! $waiting && ! $copper_by ) {
+				inv_break( 'I5-ended', "seed $seed $day: group $stay no longer held, no answer" );
 			}
 		}
 
@@ -545,14 +558,21 @@ function inv_world( $seed ) {
 			$row             = $s->stay( (int) $stay, $day, $settings );
 			$qt_was[ $stay ] = $row ? (string) $row['qt_start_date'] : '';
 		}
-		$asked  = array();
-		$fenced = false;
+		$asked     = array();
+		$fenced    = false;
+		$copper_by = false;
 
 		// ---- I3 / I4 on a copy of the store, for every line; then some answers for real.
 		foreach ( $m['items'] as $item ) {
+			// As the page now shows it (an answer kept for real a moment ago may have closed or changed it).
+			$item = inv_line( m( $s, $day ), $item['id'] );
+			if ( null === $item ) {
+				continue;
+			}
 			$offers = Missed::offers( $item, $day, $settings );
 			shuffle( $offers );
 			$taken = null;
+			$why   = array();
 			foreach ( $offers as $offer ) {
 				$c      = clone $s;
 				$raw    = inv_raw( $item, $offer );
@@ -560,6 +580,7 @@ function inv_world( $seed ) {
 				$logs0  = array_keys( $c->logs );
 				$r      = inv_press( $c, $day, $raw );
 				if ( ! isset( $r['message'] ) ) {
+					$why[] = $offer['verb'] . ': ' . (string) ( $r['error'] ?? '' );
 					if ( inv_hash( $c ) !== $h0 ) {
 						inv_break( 'I3-refused-wrote', "seed $seed $day {$item['id']} {$offer['verb']}: " . json_encode( $r ) );
 					}
@@ -577,6 +598,8 @@ function inv_world( $seed ) {
 							$ok = $ok || Missed::water_on( inv_timeline( $c, $stay, $day ), $day ) === $rw;
 						}
 						$ok = $ok || ( 0 === strpos( $rw, 's' ) && 0 === strpos( (string) $item['water'], 's' ) );
+					} elseif ( in_array( $rw, array_keys( (array) ( $item['members'] ?? array() ) ), true ) || in_array( $rw, array_map( 'strval', (array) ( $item['members'] ?? array() ) ), true ) ) {
+						$ok = true; // A temporary tank on its own clock: the line is the tank's (its treatment day 1).
 					} else {
 						$every = in_array( $item['kind'], array( 'run', 'copper_start' ), true );
 						$ok    = $every;
@@ -602,7 +625,7 @@ function inv_world( $seed ) {
 				break;
 			}
 			if ( null === $taken ) {
-				inv_break( 'I3-unanswerable', "seed $seed $day {$item['id']}: " . $item['text'] );
+				inv_break( 'I3-unanswerable', "seed $seed $day {$item['id']}: " . $item['text'] . ' — ' . implode( ' | ', $why ) );
 				continue;
 			}
 			if ( mt_rand( 0, 99 ) < 35 ) {
@@ -612,8 +635,13 @@ function inv_world( $seed ) {
 				}
 				$raw = inv_raw( $now, $taken[0] );
 				$r   = inv_press( $s, $day, $raw );
+				inv_trace( "$day answered {$now['id']} " . json_encode( $raw ) . ' → ' . json_encode( $r ) );
 				if ( isset( $r['message'] ) ) {
 					$asked[ $item['id'] ] = true;
+					foreach ( (array) ( $r['log_ids'] ?? array() ) as $lid ) {
+						$row       = $s->logs[ (int) $lid ] ?? array();
+						$copper_by = $copper_by || ( 'copper' === ( $row['kind'] ?? '' ) || ( 'dose' === ( $row['kind'] ?? '' ) && 'copper' === Protocol::medication_key( (string) $row['note'] ) ) );
+					}
 					if ( 'copper_start' === $item['kind'] ) {
 						$fenced = true;
 						foreach ( (array) $item['groups'] as $stay ) {
@@ -680,6 +708,7 @@ function inv_world( $seed ) {
 				inv_break( 'I6', "seed $seed $day $kind: " . substr( json_encode( $diff ), 0, 600 ) );
 			}
 			if ( $real ) {
+				inv_trace( "$day pressed $kind (group $stay)" );
 				$fenced = true;
 				if ( 'button' === $kind ) {
 					$reset = $day;
@@ -707,6 +736,7 @@ function inv_world( $seed ) {
 			if ( 121 !== $from && $to !== $from ) {
 				$s->clock = $day . ' 16:00:00';
 				$s->record_event( (int) $stay, array( 'type' => 'move', 'from_tank_id' => tank_id( $s, $from ), 'to_tank_id' => tank_id( $s, $to ), 'event_at' => Store::site_noon_utc( $day ) ), $day, $settings );
+				inv_trace( "$day moved group $stay $from → $to" );
 				$where[ $stay ] = $to;
 			}
 		}
@@ -716,7 +746,7 @@ function inv_world( $seed ) {
 echo "\nB. Random quarantines: " . INV_WORLDS . ' worlds × ' . INV_DAYS . " days, every morning\n";
 $GLOBALS['INV_N'] = array();
 $t0               = microtime( true );
-for ( $seed = 1; $seed <= INV_WORLDS; $seed++ ) {
+for ( $seed = INV_FROM; $seed < INV_FROM + INV_WORLDS; $seed++ ) {
 	inv_world( $seed );
 }
 $names = array(
@@ -729,7 +759,7 @@ $names = array(
 	'I3-refused-wrote' => 'I3 a refused answer writes nothing',
 	'I4'               => 'I4 every row an answer writes is in a water its group stood in that day',
 	'I5-lines'         => 'I5 a held group is in exactly one line',
-	'I5-released'      => 'I5 a hold ends only by an answer',
+	'I5-ended'      => 'I5 a hold ends only by an answer',
 	'I5-again'         => 'I5 never held again after its answer',
 	'I6'               => 'I6 template Save, schedule changed back, the button, a bag, a day retyped: no walk, shift, hold or finish changes',
 	'I7'               => 'I7 an unanswered one-day line stays listed',

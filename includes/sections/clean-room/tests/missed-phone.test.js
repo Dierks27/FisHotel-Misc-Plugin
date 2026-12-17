@@ -297,6 +297,9 @@ var run = missed( true ).items[0];
 check( 'an amount: needed, above 0, with its unit', !! H.missedPost( run, run.offers[0], {} ).error && !! H.missedPost( run, run.offers[0], { amount: '0' } ).error && 'g' === H.missedPost( run, run.offers[0], { amount: '5.1' } ).fields.unit );
 var optional = { verb: 'qt_on', label: 'x', date: { min: '2026-12-02', max: '2026-12-06', value: '2026-12-06' }, amount: { med: 'copper', unit: 'ml', optional: true }, value: false, reason: false };
 check( 'an amount that is only needed when none is logged: left empty, nothing sent for it', undefined === H.missedPost( run, optional, {} ).fields.amount && '34' === H.missedPost( run, optional, { amount: '34' } ).fields.amount );
+// Round 3: a line id is unique on the screen — a copper start names its first group — and is posted as it is.
+var held = { id: 'b5|copper start|2026-12-01|42', sig: 'cccccccccccc', water: 'b5', kind: 'copper_start', text: 'x', offers: [ { verb: 'qt_today', label: 'x', date: null, amount: null, value: false, reason: false } ] };
+check( 'a copper-start line of round 3: its id posted as it is', 'b5|copper start|2026-12-01|42' === H.missedPost( held, held.offers[0], {} ).fields.id && 'qt_today' === H.missedPost( held, held.offers[0], {} ).fields.verb, JSON.stringify( H.missedPost( held, held.offers[0], {} ) ) );
 
 /* ------------------------------------------------------------------ */
 console.log( '2. The day\'s list: the red box first' );
