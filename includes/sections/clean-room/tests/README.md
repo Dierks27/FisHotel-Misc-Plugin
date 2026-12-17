@@ -65,6 +65,7 @@ php  includes/sections/clean-room/tests/missed-timeline-test.php # 0.46.39: the 
 php  includes/sections/clean-room/tests/missed-room-test.php    # 0.46.39: what was missed — the copper start, later copper, one-day steps, runs, shared water, moves, a temporary tank, the fences, answers, the option
 php  includes/sections/clean-room/tests/missed-water-random-test.php # 0.46.39: 120 invented weeks of one water: one rhythm, never asked closer than the gap, the finish after the last needed dose, the button on a random day changes nothing but the lines
 php  includes/sections/clean-room/tests/missed-lines-test.php   # 0.46.39: the alert line and the assumption line, the water a group stood in, every dose read, one line per medication (round 2's faults, the owner's runs by hand)
+php  includes/sections/clean-room/tests/missed-alert-test.php   # 0.46.39: round 2's second part — no bag or same-day retype hides a red line, reads once per request, the bath day said at once, every answer pressed twice
 php  includes/sections/clean-room/tests/todo-missed-golden-test.php # 0.46.39: nothing missed reads exactly as 0.46.38 (golden file written by 0.46.38); the desk's red box, read only
 php  includes/sections/clean-room/tests/missed-agree-test.php  # 0.46.39: the runs drive what is due; desk, phone, tank screen, Dose sheet and Board agree
 php  includes/sections/clean-room/tests/missed-answer-test.php # 0.46.39: the answers — the rows each writes, refused when no longer open / stale, late rows on their day, the QT start through Qt_Start, History's words, Take back, No extra dose
@@ -187,8 +188,9 @@ row-2 totals, the right-hand label block, a second unused "DOA" block,
 box-rate blocks, FishSheetStock, a `PW` sheet that must never be read)
 with `xlsx-builder.php`, a tiny .xlsx writer of hand-written XML parts.
 The CI job runs every `tests/*.php`, so both builders (and
-`fake-store.php`, and `dose-helpers.php` — what the two dose tests
-share) exit 0 when run directly. Temporary files go to the
+`fake-store.php`, `dose-helpers.php` — what the two dose tests
+share —, and `missed-helpers.php` — the round-2 missed-steps world) exit 0
+when run directly. Temporary files go to the
 system temp directory (`FH_TEST_TMP` overrides).
 
 - **layout-test.php** — the seed (six buildings, 22 tanks, 100–400
@@ -933,7 +935,22 @@ system temp directory (`FH_TEST_TMP` overrides).
   twice); the first dose of the water a group came into; one red line per
   medication, the last day and the broken run two lines; the owner's runs
   by hand (on time, 3 apart, 4 apart, the fluke treatment's day 6 / 7 / 9,
-  a late first dose and the button, two groups a day apart).
+  a late first dose and the button, two groups a day apart). Its world
+  (the fake store dating answers and events on its own clock, groups,
+  moves and 14 Day CM's rows) is `missed-helpers.php`.
+- **missed-alert-test.php** (0.46.39, round 2 second part) — the rules
+  check's fault and the round-2 list: a later bag, a Received or QT start
+  retyped to the same day never hide a broken run's line, a QT start moved
+  by an answer is a new day 1 (`Missed::day_one_changed()`); the desk To
+  do and the Dose sheet read the history once (the fake store's read
+  counts against 0.46.38's); a temporary tank's copper-start answer checks
+  before it writes; the copper-start answers taken 45 days after Received
+  and saying how far, every other QT start still limited to 14 days; the
+  new bath day on the red line and the grey block line (desk and phone);
+  "QT not started" on the Board's card of a held group; the Board, Today
+  and the strip naming the desk line's day; day 7 of the fluke treatment
+  and "Pick 12-07-26."; no "no dose since" an assumed day; every answer of
+  every kind of line (and Take back) pressed twice.
 - **todo-missed-golden-test.php** (0.46.39) — four invented rooms with
   every step on its day, read on 21 days each: every tank and the day's
   list as `fixtures/todo-missed-golden.json` (WRITTEN BY THE 0.46.38 CODE:
@@ -1708,6 +1725,12 @@ system temp directory (`FH_TEST_TMP` overrides).
   shop's day (`Tie::families( $stays, $tz )`). It passes under
   `faketime` on any day from 2026-12 to 2030-12, for example
   `TZ=UTC faketime '2027-03-01 15:00:00' php includes/sections/clean-room/tests/tie-order-test.php`.
+- **missed-helpers.php** — not a test (exits 0 when run directly): the
+  world `missed-lines-test.php` and `missed-alert-test.php` share — the
+  fake store with an answer's rows and events dated on its clock
+  (`Lines_Store`), `d()`, `fresh()`, `group()`, `move()`, the rows of 14 Day
+  CM's days (`perfect()`), the reads every screen makes and the facts no
+  fence may change (`plan_facts()`).
 - **fake-store.php** — not a test (exits 0 when run directly): the
   in-memory store the above drives (tanks and buildings from the seed,
   stays — joined with their batch's order and sale date like the real
@@ -1718,7 +1741,10 @@ system temp directory (`FH_TEST_TMP` overrides).
   `update_line_fields()`, the remembered box shares, and what the real
   Store reads from WooCommerce for the sizes, seeded by a test). Its
   rows are stamped with the real clock, as the real Store's are, unless
-  a test sets `$store->clock` (UTC `Y-m-d H:i:s`). It also
+  a test sets `$store->clock` (UTC `Y-m-d H:i:s`). As the real Store (0.46.39 round 2) it
+  keeps what the missed steps read (`missed_rows()`) and gives
+  `missed_generation()`; since a test may change its arrays by hand, the
+  data itself is the key, so a change is always read again. It also
   fakes WooCommerce's order tables for Real sales — `sale()`, `refund()`
   and `full_refund()` seed the order stats, the lookup rows and the order
   items with their meta; `sales_rows()` joins them as the real query does

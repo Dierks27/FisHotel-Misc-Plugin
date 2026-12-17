@@ -2349,7 +2349,12 @@ fresh on every request, from what is stored: the tank log
 never more than 400 days back: every dose a run needs, however long ago),
 the groups' events (`Store::clock_events()`),
 the schedules and today. The run rules are `Courses` (class-courses.php,
-pure). No table, no cache. Only quarantine water raises anything: a Spa
+pure). No table. Within one request the two reads and the room are made
+once (`Store::missed_rows()`, `Missed::request()`): the desk's To do with
+its dose lines reads the open groups no more often than 0.46.38 did and
+the log and the events once; the phone's Dose sheet reads each once. They
+are read again after any Store write in the request, and an answer always
+reads fresh. Only quarantine water raises anything: a Spa
 building, or a temporary tank set up as quarantine. A day is over at the
 shop's midnight; feeding and the bath / move step are never an alert.
 
@@ -2363,7 +2368,11 @@ shop's midnight; feeding and the bath / move step are never an alert.
   that day. The group is held (fed, nothing else due) until copper goes
   in, however long ago its day was; the line belongs to the water of that
   day. The answer moves the QT start through `Qt_Start::set()` (History,
-  Undo); "The water already had copper" ends the hold.
+  Undo) whatever the distance to Received — the fish were held all along —
+  and says how far ("That is 45 days after Received."); every other way of
+  setting a QT start keeps the 14-day limit. "The water already had
+  copper" ends the hold. On the Board a held group's day reads "QT not
+  started", never "day 2".
 - Copper on a later day: an alert only; it ends by itself on a reading at
   or above the copper floor.
 - A run (metronidazole, the flatworm treatment, any medication given a
@@ -2389,7 +2398,12 @@ shop's midnight; feeding and the bath / move step are never an alert.
 - Two lines. The ALERT line only decides what is listed: no one-day step
   older than 30 days, nothing before the first day 0.46.39 ran, the day a
   building's schedule (or its template) changed, "Count missed steps from
-  today", the day a group's Received day or QT start was last written.
+  today", the day the group was first entered, and the day its day 1
+  really changed (`Missed::day_one_changed()`: a QT start moved by an
+  answer or retyped to another day, or its undo — the days before were
+  never shown on those day numbers). A later bag, a split, a move or a
+  Received / QT start retyped to the same day never move it, so they
+  never hide a red line.
   The ASSUMPTION line is the only one a run sees: a planned dose whose
   window closed before the first day 0.46.39 ran, a change of the
   schedule, or the day the group was first entered, with no real dose, is
@@ -2397,6 +2411,14 @@ shop's midnight; feeding and the bath / move step are never an alert.
   gap (that real dose is the dose). So nothing pressed or typed later
   heals a broken run, moves a shift or a finish day, or changes "dose N of
   M".
+
+- The words. The red line of a run on its last day or broken ends with the
+  new bath day ("The bath moves to 12-22-26."), and while a shift is in
+  force the building's To do block (desk and phone) has one grey line
+  "Bath and move to the Clean Room: now 12-22-26 (planned 12-16-26).". A
+  run whose last counted dose was only assumed names no day of it: "no
+  dose is logged for this run". The fluke treatment's day 7 reads "Dose 2
+  of 2: today is day 7, the last day that still counts."
 
 **Where it shows (the same words everywhere).**
 - To do (desk): the red box first, "Missed — each one needs an answer
@@ -2410,7 +2432,10 @@ shop's midnight; feeding and the bath / move step are never an alert.
   (12-06-26) — answer on To do", which opens the list.
 - The Board: a red line under the building's header (and on a temporary
   tank's card): "Missed: Metronidazole (12-06-26) · copper reading
-  (12-05-26) — answer on To do →"; a red chip "2 missed" after To do.
+  (12-05-26) — answer on To do →"; a red chip "2 missed" after To do. A
+  run line names the day its desk line names: "Metronidazole (no dose
+  since 12-04-26)", "… (due by 12-15-26)" — on the Board, Today and the
+  phone's strip alike.
 - Tools Today: one red line, "Missed in the fish room: 3 — Metronidazole
   in Building 500 (12-06-26), …", at most 160 characters; the To do line's
   detail adds "3 missed".
@@ -2430,7 +2455,13 @@ today", "Copper went in on this day — QT starts that day", "It went in on
 on this day"; Take back. An answer is a note on the water with a hidden
 marker (" · missed:…"), which History never shows. A line answered or
 changed elsewhere is refused: "That is no longer open — the list was
-redrawn."
+redrawn." Every answer of every kind of line pressed twice is taken once
+and refused the second time, writing nothing; "log it now" writes in the
+water the group stood in that day, or is not offered (a broken run said in
+the water a group moved to offers "Not done" only); a late row already
+there is never written again. Every check comes before any write (a
+temporary tank's first treatment day moves before its copper is logged).
+A day out of a one-day range reads "Pick 12-07-26."
 
 **Settings.**
 - Medications → Edit → **Treatment run**: days between doses, still
@@ -2441,10 +2472,12 @@ redrawn."
   stores it. The alerts follow the numbers at once.
 - **Missed steps in quarantine** (after the treatment schedules): the
   tick "The bath and the move to the Clean Room wait for late medication
-  runs" (on), and **Count missed steps from today**: it takes the older
-  lines out of the red box and nothing else — a late or broken run stays
-  so (its block line, the moved bath), fish whose QT has not started still
-  wait for copper, a dose that still holds today stays listed.
+  runs" (on), and **Count missed steps from today**: the red lines of the
+  days before today leave the list and nothing else changes — a late or
+  broken run stays late or broken, its doses as logged (its block line,
+  the moved bath), fish whose QT has not started stay listed until it
+  starts, a dose that still holds today stays listed. Its answer stays on
+  the screen with the new "counted from" day (no reload).
 - Beside a schedule, read only: "Metronidazole: 6 on this schedule; a full
   run is 5 — the 6th is a planned extra." A schedule whose own spacing is
   not that run (14 Day CF) is followed day by day, and says so.
