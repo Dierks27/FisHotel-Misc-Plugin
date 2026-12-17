@@ -1926,7 +1926,8 @@ class Missed {
 						'sig'        => '',
 					);
 				}
-				$out[] = array( $cut, isset( $cuts[ $k + 1 ] ) ? $cuts[ $k + 1 ] : $to, $w, $body );
+				// The fifth part: it ends with a schedule change of the same water (not a move).
+				$out[] = array( $cut, isset( $cuts[ $k + 1 ] ) ? $cuts[ $k + 1 ] : $to, $w, $body, isset( $cuts[ $k + 1 ] ) );
 			}
 		}
 		return $out;
@@ -2053,13 +2054,25 @@ class Missed {
 				}
 				// The doses from then on — and a real dose given no more than the gap before (in the water before, or
 				// before the schedule came in force): the dose is real, it counts (never two days running).
+				// Of those given before, only the last one (the run starts there: never a dose asked the day after it).
 				$near  = Replay::add_days( $from, -max( 1, (int) $rule['gap'] ) );
-				$since = static function ( array $days ) use ( $near ) {
-					return array_values( array_filter( $days, static function ( $day ) use ( $near ) {
-						return strcmp( (string) $day, $near ) >= 0;
-					} ) );
+				$since = static function ( array $days ) use ( $near, $from ) {
+					$last = '';
+					$out  = array();
+					foreach ( $days as $day ) {
+						if ( strcmp( (string) $day, $from ) >= 0 ) {
+							$out[] = (string) $day;
+						} elseif ( strcmp( (string) $day, $near ) >= 0 && strcmp( (string) $day, $last ) > 0 ) {
+							$last = (string) $day;
+						}
+					}
+					if ( '' !== $last ) {
+						array_unshift( $out, $last );
+					}
+					return $out;
 				};
-				$walk          = Courses::run( $rule, $plan, (string) $start, $since( $doses ), (string) $asof, $assume, Replay::is_date( $join ) ? (string) $join : $first, $finish, $since( $arrive ) );
+				$counts        = $since( $doses );
+				$walk          = Courses::run( $rule, $plan, (string) $start, $counts, (string) $asof, $assume, Replay::is_date( $join ) ? (string) $join : $first, $finish, array_values( array_intersect( $arrive, $counts ) ) );
 				$walk['fresh'] = $from;
 				$walk['first'] = $first;
 				return $walk;
@@ -2265,7 +2278,7 @@ class Missed {
 			);
 		};
 		foreach ( $stints as $st ) {
-			list( $from, $left, $w, $body ) = $st;
+			list( $from, $left, $w, $body, $changed ) = $st;
 			$now                            = '' === $left;
 			if ( ( ! $now && strcmp( $left, $start ) <= 0 ) || empty( $body['quarantine'] ) ) {
 				continue; // Left before its QT start, or no quarantine water.
@@ -2287,8 +2300,17 @@ class Missed {
 				$begin  = self::latest( array( $begin, (string) $waters[ $w ]['start'] ) );
 			}
 			$seg    = self::runs_of( $body, $option );
+			// A stint that ends with a schedule change: the change day is the new schedule's, so a dose given that day
+			// is the new stint's, never this one's (read the same before and after it is logged).
+			$upto = static function ( array $days ) use ( $changed, $left ) {
+				return ! $changed ? $days : array_values( array_filter( $days, static function ( $day ) use ( $left ) {
+					return strcmp( (string) $day, (string) $left ) < 0;
+				} ) );
+			};
 			foreach ( $seg as $med => $run ) {
 				list( $d, $a, $as ) = $doses( $med );
+				$d                  = $upto( $d );
+				$a                  = $upto( $a );
 				$pv                 = isset( $cur[ $med ] ) ? $prev( $cur[ $med ] ) : null;
 				$walk               = self::stint_walk( $run['rule'], $run['plan'], $rstart, $begin, $d, $a, $left, $as, $pv );
 				$join               = '';
