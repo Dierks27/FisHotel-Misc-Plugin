@@ -2426,7 +2426,7 @@ shop's midnight; feeding and the bath / move step are never an alert.
   the group moves to, and a group that reached its bath and move day with
   every run finished is judged for nothing more after that day (the
   steps of that day itself are judged; its finish day and shift stay as
-  they were, wherever it moves; a schedule changed later never holds it).
+  they were, wherever it moves).
 - A group's days in a water it stood in before are judged on THAT
   water's schedule as it stood on the day the group left it
   (`Missed::history()`): its one-day steps on that water's finish shift

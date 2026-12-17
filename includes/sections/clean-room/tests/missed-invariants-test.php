@@ -512,22 +512,20 @@ for ( $n = 1; $n <= 14; $n++ ) {
 $want = 'b6|copper test|' . d( 15 );
 check( 'the copper test of 12-15 listed on 12-16 and 12-17', in_array( $want, inv_ids( m( $s, d( 16 ) ) ), true ) && in_array( $want, inv_ids( m( $s, d( 17 ) ) ), true ), json_encode( array( texts( m( $s, d( 16 ) ) ), texts( m( $s, d( 17 ) ) ) ) ) );
 
-echo "A14. Done is done: a schedule changed long after never holds a group that finished (FUZZ-3 R3Z)\n";
-// QT starts in 611 on Trifecta (no copper start) on 12-01; moved to 511 on 12-02; everything done, the runs finish,
-// the bath day passes. On 12-22 Building 600's schedule becomes 14 Day CM: not held on 12-23, shift kept.
+echo "A14. A held group in water dosed for others stays held past its bath day, a Save pressed or not (FUZZ-3 R3Z, decided)\n";
+// 512's group came in with 511's on 12-01, no copper on its QT start: held. Building 500 is dosed for 511's group on
+// every day of the plan (those doses would count for it too). On 12-20 the template is saved unchanged: still held on
+// 12-20 and 12-21, one line. (A schedule that really changed after a group finished is read against the new plan,
+// as ROUND-3 T2.4 says: the plan fences are never read by the copper-start check, T2.6.)
 $s = fresh();
-inv_b6( $s, 'Trifecta' );
-$g = group( $s, 611, 'Test Goby', 3, d( 1 ) );
-inv_all( $s, d( 1 ) );
-move( $s, $g, 611, 511, d( 2 ) );
-for ( $n = 2; $n <= 21; $n++ ) {
-	inv_all( $s, d( $n ) );
-}
-$m22 = m( $s, d( 22 ) );
-$s->buildings[6]['schedule'] = '';
-Missed::mark_plan( array( 'b6' ), d( 22 ) );
-$m23 = m( $s, d( 23 ) );
-check( 'finished in 500; 600 changed to 14 Day CM on 12-22: not held on 12-23, nothing listed, shift kept', array() === $m22['held'] && array() === $m23['held'] && 0 === $m23['count'] && ( $m22['shift'][ $g ] ?? null ) === ( $m23['shift'][ $g ] ?? null ), json_encode( array( $m22['shift'], $m23['held'], $m23['shift'], texts( $m23 ) ) ) );
+$a = group( $s, 511, 'Test Goby', 3, d( 1 ) );
+$g = group( $s, 512, 'Test Blenny', 2, d( 1 ) );
+perfect( $s, 5, d( 1 ), d( 2 ), d( 19 ), array(), true );
+$before = m( $s, d( 20 ) );
+Missed::mark_plan( array( inv_template( $s, 5 ) ), d( 20 ) );
+$after = array( m( $s, d( 20 ) ), m( $s, d( 21 ) ) );
+check( 'held on 12-20 before and after the Save, and on 12-21', in_array( $g, $before['held'], true ) && in_array( $g, $after[0]['held'], true ) && in_array( $g, $after[1]['held'], true ), json_encode( array( $before['held'], $after[0]['held'], $after[1]['held'] ) ) );
+check_same( '…the Save changes no walk, shift or hold', inv_facts( $before ), inv_facts( $after[0] ) );
 
 /* ================================================================== */
 /*  Part B — random quarantines                                        */
