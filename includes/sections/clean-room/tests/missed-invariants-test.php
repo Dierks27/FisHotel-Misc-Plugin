@@ -1026,6 +1026,63 @@ foreach ( $m18['waters'] as $water ) {
 check( 'nothing listed on any morning 12-01 … 12-18', array() === $red, json_encode( $red ) );
 check( '…Blenny\'s run 06 08 10 12 14; Clean Room days: Goby 12-16, Blenny 12-20', null !== $bw && '12-06 12-08 12-10 12-12 12-14' === counted( $bw ) && d( 16 ) === inv_finish( $s, m( $s, d( 12 ) ), $a, d( 12 ) ) && d( 20 ) === inv_finish( $s, m( $s, d( 12 ) ), $b, d( 12 ) ), json_encode( array( counted( $bw ), inv_finish( $s, m( $s, d( 12 ) ), $a, d( 12 ) ), inv_finish( $s, m( $s, d( 12 ) ), $b, d( 12 ) ) ) ) );
 
+echo "A30. The words (round 4)\n";
+// (2) Two groups in Spa 500 at different doses, one line: Test Goby (511, day 1 = 12-01: Metronidazole 02, 04, 06)
+// and Test Blenny (512, day 1 = 12-03: its days 04, 06). The water's dose of 12-08 not given: Goby's dose 4 and
+// Blenny's dose 3 were both due 12-08. On 12-09 one line names each with its own dose — never one number for both.
+$s = fresh();
+$a = group( $s, 511, 'Test Goby', 3, d( 1 ) );
+$s->clock = d( 3 ) . ' 08:00:00';
+$b = group( $s, 512, 'Test Blenny', 2, d( 3 ) );
+perfect( $s, 5, d( 1 ), d( 1 ), d( 8 ), array( 'metro@' . d( 8 ) ) );
+cu_dose( $s, 5, d( 3 ) );
+$m9   = m( $s, d( 9 ) );
+$runs = array_values( array_filter( $m9['items'], static function ( $i ) {
+	return 'run' === $i['kind'] && 'metro' === $i['med'];
+} ) );
+check( 'one Metronidazole line for both, each group with its own dose (4 of 5, 3 of 5), no one number for both', 1 === count( $runs ) && false !== strpos( $runs[0]['text'], 'Test Goby' ) && false !== strpos( $runs[0]['text'], 'dose 4 of 5' ) && false !== strpos( $runs[0]['text'], 'dose 3 of 5' ) && false === strpos( $runs[0]['text'], 'of 5 was due' ), json_encode( texts( $m9 ) ) );
+// (3) The A19 world: the run began on 12-08 (the day 14 Day CM came in force on 12-07 was a day of no Metronidazole);
+// nothing was late. On 12-10 the To do's words give the true reason, not "after a late dose".
+$s = fresh();
+inv_b6( $s, 'CQ' );
+$g = group( $s, 611, 'Test Goby', 3, d( 1 ) );
+for ( $n = 1; $n <= 6; $n++ ) {
+	inv_all( $s, d( $n ) );
+}
+inv_sched( $s, 6, '', d( 7 ) );
+for ( $n = 7; $n <= 9; $n++ ) {
+	inv_all( $s, d( $n ) );
+}
+$line = (string) line_of( m( $s, d( 10 ) ), $g, 'metro' );
+check( 'the To do on 12-10: "Dose 2 of 5 (planned 12-04-26; this run began on 12-08-26)." — no late dose named', 0 === strpos( $line, 'Dose 2 of 5 (planned 12-04-26; this run began on 12-08-26).' ) && false === strpos( $line, 'late dose' ), $line );
+// …and a dose really logged late still says so: 14 Day CM in 511, Metronidazole 12-02, then 12-05 (one day late).
+$s = fresh();
+$g = group( $s, 511, 'Test Goby', 3, d( 1 ) );
+perfect( $s, 5, d( 1 ), d( 1 ), d( 6 ), array( 'metro@' . d( 4 ), 'metro@' . d( 6 ) ) );
+metro( $s, 5, d( 5 ) );
+$line = (string) line_of( m( $s, d( 7 ) ), $g, 'metro' );
+check( '…a late dose (12-05 for 12-04): on 12-07 "Dose 3 of 5 (planned 12-06-26; the run moved after a late dose)."', 0 === strpos( $line, 'Dose 3 of 5 (planned 12-06-26; the run moved after a late dose).' ), $line );
+// (4) W9 mirror: the group came into 611 (Building 600 on Trifecta) and was moved to 511 on 12-01, back to 611 on
+// 12-02, to 511 on 12-03; held, answered "QT starts today" on 12-04 (its QT start 12-04, in Spa 500). Moved to 621 on
+// 12-05, back to 512 on 12-06. Its Metronidazole (14 Day CM from 12-04: due 12-05) was due on the day it moved into
+// Trifecta water — that day is Building 600's (no such run): no line says a dose was due "before these fish came
+// into this water" for a day it stood in Spa 500, and none names Spa 500's 12-05 as missed; its run begins on 12-07.
+$s = fresh();
+inv_b6( $s, 'Trifecta' );
+$g = group( $s, 611, 'Test Wrasse', 2, d( 1 ) );
+move( $s, $g, 611, 511, d( 1 ) );
+move( $s, $g, 511, 611, d( 2 ) );
+move( $s, $g, 611, 511, d( 3 ) );
+$it = item_of( m( $s, d( 4 ) ), 'copper_start' );
+$r  = null !== $it ? answer( $s, d( 4 ), $it, 'qt_today' ) : array();
+move( $s, $g, 511, 621, d( 5 ) );
+move( $s, $g, 621, 512, d( 6 ) );
+$m7 = m( $s, d( 7 ) );
+$w  = walk( $m7, 'b5', 'metro', $g );
+check( 'answered on 12-04; on 12-07 no "before these fish came into this water", no Metronidazole line; the run due 12-07', isset( $r['message'] ) && array() === inv_runs( $m7, $g, 'metro' ) && array() === array_filter( texts( $m7 ), static function ( $t ) {
+	return false !== strpos( $t, 'before these fish came' );
+} ) && null !== $w && d( 7 ) === (string) $w['next_due'], json_encode( array( $r, texts( $m7 ), $w['next_due'] ?? null ) ) );
+
 /* ================================================================== */
 /*  Part B — random quarantines                                        */
 /* ================================================================== */
@@ -1125,6 +1182,49 @@ function inv_restore_template( $s, $name, $day ) {
 	inv_note( $s, $day, array( 't:' . $name ) );
 }
 
+/**
+ * The schedules each water had, day by day, as the test itself made them (never read back from Missed): water =>
+ * [ [ from, steps ], … ], appended whenever a building's schedule, a template or the tank changes.
+ */
+function inv_log_scheds( $s, $day, array &$log ) {
+	global $protocols;
+	$now = array(
+		'b5' => Protocol::steps_for( $s->buildings[5], $protocols ),
+		'b6' => Protocol::steps_for( $s->buildings[6], $protocols ),
+	);
+	$tank = $s->tank_by_number( 901 );
+	if ( ! empty( $tank['setup']['id'] ) ) {
+		$now[ 's' . (int) $tank['setup']['id'] ] = (array) $tank['setup']['steps'];
+	}
+	foreach ( $now as $w => $steps ) {
+		$last = isset( $log[ $w ] ) ? $log[ $w ][ count( $log[ $w ] ) - 1 ] : null;
+		if ( null !== $last && $last[1] === $steps ) {
+			continue;
+		}
+		if ( null !== $last && $last[0] === $day ) {
+			array_pop( $log[ $w ] ); // The day's last schedule counts.
+			$last = $log[ $w ] ? $log[ $w ][ count( $log[ $w ] ) - 1 ] : null;
+			if ( null !== $last && $last[1] === $steps ) {
+				continue;
+			}
+		}
+		$log[ $w ][] = array( null === $last ? '0000-00-00' : $day, $steps );
+	}
+}
+
+/** Whether a water's schedule on a day (inv_log_scheds()) has a run of a medication. */
+function inv_has_run( array $log, $w, $day, $med ) {
+	$steps = array();
+	foreach ( (array) ( $log[ $w ] ?? array() ) as $entry ) {
+		if ( strcmp( $entry[0], $day ) <= 0 ) {
+			$steps = $entry[1];
+		}
+	}
+	$rule = Courses::rule( (string) $med, Missed::option() );
+	$plan = null !== $rule ? Courses::plan( $steps, (string) $med, 0 === strpos( (string) $w, 's' ) ? '' : 'spa', $rule ) : null;
+	return null !== $plan && ! empty( $plan['fits'] );
+}
+
 /** One random world, checked every morning. */
 function inv_world( $seed ) {
 	global $settings, $protocols, $fk;
@@ -1155,6 +1255,7 @@ function inv_world( $seed ) {
 	$changed  = '';      // the day of a real change since yesterday's morning ('' none)
 	$finished = array(); // stay => the Clean Room day it showed the morning it was first seen finished
 	$named    = array(); // stay => [ line id => true ] of every line that named it
+	$scheds   = array(); // water => [ [ from, steps ] ] (inv_log_scheds())
 	$redosed_ever = array(); // groups a late dose was logged for by an answer (a finished group's day may move back)
 
 	$plan = array();
@@ -1211,6 +1312,7 @@ function inv_world( $seed ) {
 		if ( $tank_on === $n ) {
 			inv_setup( $s, $day, $tank_tpl );
 		}
+		inv_log_scheds( $s, $day, $scheds );
 
 		// ---- The morning: what every screen shows.
 		$m      = m( $s, $day );
@@ -1312,7 +1414,8 @@ function inv_world( $seed ) {
 					$ok = (string) ( $item['at'] ?? $item['water'] ) === $was;
 				}
 				if ( $ok && 'run' === $item['kind'] ) {
-					$ok = 0 === strpos( $was, 's' ) || in_array( $was, array( 'b5', 'b6' ), true );
+					// A run's fact: the water it stood in that day had that run on its schedule then.
+					$ok = inv_has_run( $scheds, $was, $due, (string) $item['med'] );
 				}
 				if ( ! $ok ) {
 					inv_break( 'I10', "seed $seed $day: {$item['id']} names group $stay, due $due, it stood in '$was'" . ( $row ? ', QT start ' . $row['qt_start_date'] : '' ) );
@@ -1603,6 +1706,7 @@ function inv_world( $seed ) {
 				inv_restore_template( $s, $u[1], $day );
 			}
 			$changed = $day;
+			inv_log_scheds( $s, $day, $scheds );
 			inv_trace( "$day undone " . json_encode( $u ) );
 		}
 		if ( $p_sched > 0 && mt_rand( 0, 999 ) / 1000 < $p_sched ) {
@@ -1637,6 +1741,7 @@ function inv_world( $seed ) {
 			}
 			$changed = $day;
 		}
+		inv_log_scheds( $s, $day, $scheds );
 
 		// ---- The day's work, then moves.
 		$room = $s->room( $day, $settings, $protocols );

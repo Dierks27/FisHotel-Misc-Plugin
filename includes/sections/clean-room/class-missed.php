@@ -1961,8 +1961,8 @@ class Missed {
 			if ( null !== $prev ) {
 				$old = Courses::run( $prev['rule'], $prev['plan'], (string) $prev['start'], $before( $doses ), $from, $assume, '', '', $before( $arrive ) );
 				if ( in_array( $old['state'], array( 'broken', 'last_day' ), true ) ) {
-					if ( strcmp( (string) $old['next_due'], (string) $prev['until'] ) > 0 ) {
-						$fresh = true; // It broke on a day no water of it asked.
+					if ( strcmp( (string) $old['next_due'], (string) $prev['until'] ) >= 0 ) {
+						$fresh = true; // It broke on a day no water of it asked (the day it left is the next stint's).
 					} elseif ( array() === $old['counted'] ) {
 						$first = (string) $old['next_due']; // Its first dose was asked there, on that day.
 					}
@@ -2216,8 +2216,8 @@ class Missed {
 					} ) );
 				};
 				$walk = self::stint_walk( $c['rule'], $c['plan'], $c['start'], $c['from'], $until( $d ), $until( $a ), $today, $as, $c['prev'] );
-				if ( ! in_array( $walk['state'], array( 'last_day', 'broken' ), true ) || strcmp( (string) $walk['next_due'], (string) $c['until'] ) > 0 ) {
-					$walk = $c['walk']; // Nothing it was asked for there is missed: as it stood when it left.
+				if ( ! in_array( $walk['state'], array( 'last_day', 'broken' ), true ) || strcmp( (string) $walk['next_due'], (string) $c['until'] ) >= 0 ) {
+					$walk = $c['walk']; // Nothing it was asked for there is missed (the day it left is the next stint's): as it stood when it left.
 				}
 			}
 			$out['kept'][ $med ] = array(
@@ -2662,8 +2662,8 @@ class Missed {
 				if ( ! $late && 'broken' !== $walk['state'] ) {
 					continue;
 				}
-				if ( isset( $kept[ $med ][ $at ] ) && strcmp( (string) $walk['next_due'], $kept[ $med ][ $at ] ) > 0 ) {
-					continue; // Due after it left the stint that runs it: never asked.
+				if ( isset( $kept[ $med ][ $at ] ) && strcmp( (string) $walk['next_due'], $kept[ $med ][ $at ] ) >= 0 ) {
+					continue; // Due on or after the day it left the stint that runs it: never asked there.
 				}
 				if ( Replay::is_date( $reset ) && strcmp( (string) $walk['last_ok'], $reset ) < 0 ) {
 					continue; // "Count missed steps from today": not listed (the walk itself is untouched).
@@ -2679,6 +2679,7 @@ class Missed {
 					'at'    => $at,
 					'due'   => $due,
 					'stood' => self::water_on( $clock['timeline'], $due ),
+					'here'  => in_array( $key, self::waters_on( $clock['timeline'], $due ), true ), // It stood in this water that day.
 				);
 			}
 			foreach ( array( 'broken', 'last_day' ) as $state ) {
@@ -2717,7 +2718,7 @@ class Missed {
 				ksort( $baths );
 				$subject        = ( 'broken' === $state ? 'broken:' : 'course:' ) . $med;
 				$there          = $rep['stood'] !== $key && $doses_it ? (string) $waters[ $rep['stood'] ]['label'] : '';
-				$item           = self::run_item( $water, $med, $info['rule'], $rep['walk'], (string) $rep['due'], $subject, $rep['stood'] === $key, array_keys( $baths ), $there, ! isset( $runs[ $med ] ), $doses );
+				$item           = self::run_item( $water, $med, $info['rule'], $rep['walk'], (string) $rep['due'], $subject, $rep['stood'] === $key || $rep['here'], array_keys( $baths ), $there, ! isset( $runs[ $med ] ), $doses );
 				$item['groups'] = array_values( array_unique( $groups ) );
 				$item['members'] = $members;
 				$item['log_ok'] = $one;
@@ -3259,7 +3260,7 @@ class Missed {
 				'words' => $plain ? '' : ( ! empty( $row['late'] ) && 1 === (int) $row['run'] && '' !== $planned_on( $k - 1 )
 					/* translators: 1: dose number, 2: doses in a run, 3: date */
 					? sprintf( __( 'Dose %1$d of %2$d, given late (planned %3$s): the doses after it move one day later.', 'fishotel-misc-plugin' ), $k, $needed, \FisHotel\Misc\Dates::us( $planned_on( $k - 1 ) ) )
-					: self::dose_words( $name, $k, $needed, (int) $row['run'], $planned_on( $k - 1 ) ) ),
+					: self::dose_words( $name, $k, $needed, (int) $row['run'], $planned_on( $k - 1 ), $walk, $planned_on( 0 ) ) ),
 				'n'     => $k,
 				'kind'  => 'dose',
 			);
@@ -3286,7 +3287,7 @@ class Missed {
 					/* translators: 1: doses in a run, 2: date */
 					$words = sprintf( __( 'Dose 1 of %1$d, late (it was due %2$s): this dose starts the run.', 'fishotel-misc-plugin' ), $needed, \FisHotel\Misc\Dates::us( (string) $walk['next_due'] ) );
 				} elseif ( (int) $walk['run_no'] > 1 || $planned_on( $n - 1 ) !== (string) $today ) {
-					$words = $behind || (int) $walk['run_no'] > 1 ? self::dose_words( $name, $n, $needed, (int) $walk['run_no'], $planned_on( $n - 1 ) ) : '';
+					$words = $behind || (int) $walk['run_no'] > 1 ? self::dose_words( $name, $n, $needed, (int) $walk['run_no'], $planned_on( $n - 1 ), $walk, $planned_on( 0 ) ) : '';
 				}
 				$out[] = array(
 					'label' => $label_of( 'broken' === $walk['state'] ? 0 : $n - 1 ),
@@ -3339,23 +3340,41 @@ class Missed {
 	}
 
 	/**
-	 * "Dose 4 of 5 today (planned 12-08-26)." / "Dose 2 of 5 of the new run today."
+	 * "Dose 4 of 5 (planned 12-08-26; the run moved after a late dose)." /
+	 * "Dose 2 of 5 (planned 12-04-26; this run began on 12-08-26)." / "Dose 2 of 5 of the new run."
 	 *
 	 * @param string $name    Medication name.
 	 * @param int    $n       Dose number.
 	 * @param int    $needed  Doses in a run.
 	 * @param int    $run_no  Which run.
 	 * @param string $planned The plan's day of that dose ('' = none).
+	 * @param array  $walk    Courses::run() (the reason: a late dose, or a run that began later).
+	 * @param string $first_planned The plan's day of its first dose.
 	 * @return string
 	 */
-	private static function dose_words( $name, $n, $needed, $run_no, $planned ) {
+	private static function dose_words( $name, $n, $needed, $run_no, $planned, array $walk = array(), $first_planned = '' ) {
 		unset( $name );
 		if ( (int) $run_no > 1 || '' === (string) $planned ) {
 			/* translators: 1: dose number, 2: doses in a run */
 			return sprintf( __( 'Dose %1$d of %2$d of the new run.', 'fishotel-misc-plugin' ), (int) $n, (int) $needed );
 		}
+		// The true reason it is not on its planned day: a dose logged late, or a run that began later than the plan's
+		// first day (the fish came into this water, or this schedule came in force, or they joined the water's days).
+		$counted = (array) ( $walk['counted'] ?? array() );
+		$due     = (string) ( $walk['first'] ?? '' );
+		$due     = '' !== $due ? $due : ( '' !== (string) ( $walk['join'] ?? '' ) ? (string) $walk['join'] : (string) $first_planned );
+		$late    = ! empty( $walk['late'] ) || ( $counted && 'logged' === (string) $counted[0]['how'] && '' !== $due && strcmp( (string) ( $counted[0]['was'] ?? $counted[0]['date'] ), $due ) > 0 );
+		if ( $late || ! $walk ) {
+			/* translators: 1: dose number, 2: doses in a run, 3: date */
+			return sprintf( __( 'Dose %1$d of %2$d (planned %3$s; the run moved after a late dose).', 'fishotel-misc-plugin' ), (int) $n, (int) $needed, \FisHotel\Misc\Dates::us( (string) $planned ) );
+		}
+		$began = $counted ? (string) $counted[0]['date'] : $due;
+		if ( '' !== $began && '' !== (string) $first_planned && $began !== (string) $first_planned ) {
+			/* translators: 1: dose number, 2: doses in a run, 3: date, 4: date */
+			return sprintf( __( 'Dose %1$d of %2$d (planned %3$s; this run began on %4$s).', 'fishotel-misc-plugin' ), (int) $n, (int) $needed, \FisHotel\Misc\Dates::us( (string) $planned ), \FisHotel\Misc\Dates::us( $began ) );
+		}
 		/* translators: 1: dose number, 2: doses in a run, 3: date */
-		return sprintf( __( 'Dose %1$d of %2$d (planned %3$s; the run moved after a late dose).', 'fishotel-misc-plugin' ), (int) $n, (int) $needed, \FisHotel\Misc\Dates::us( (string) $planned ) );
+		return sprintf( __( 'Dose %1$d of %2$d (planned %3$s).', 'fishotel-misc-plugin' ), (int) $n, (int) $needed, \FisHotel\Misc\Dates::us( (string) $planned ) );
 	}
 
 	/**
