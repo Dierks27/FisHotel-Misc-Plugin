@@ -2371,9 +2371,10 @@ shop's midnight; feeding and the bath / move step are never an alert.
   its last day; past that the run is broken and the next dose starts a
   new one. A dose closer than the gap does not count and does not break
   the run (shared water dosed for another group). Every group in one water
-  counts the water's doses from its own QT start, and a dose given in the
-  water on the day a group came in counts for it (in the place of its
-  last one: the water is never dosed two days running for it). A group is
+  counts the water's doses from its own QT start, and the first dose of
+  water a group came into (that day or after) counts for it (in the place
+  of its last one when closer than the gap: the water is never dosed two
+  days running for it). A group is
   judged day by day in the water it stood in: a dose on its last day is
   listed only in the water it stood in when it was due; a broken run is
   said once, in the water it is in now. One red line per medication per

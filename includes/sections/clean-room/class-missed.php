@@ -712,6 +712,28 @@ class Missed {
 		return array_values( array_unique( $out ) );
 	}
 
+	/**
+	 * The day a group last came into a water, on or before a day it stood
+	 * in it ('' = never).
+	 *
+	 * @param array[] $timeline timeline().
+	 * @param string  $water    Water key.
+	 * @param string  $date     Y-m-d.
+	 * @return string
+	 */
+	public static function came_into( array $timeline, $water, $date ) {
+		$out = '';
+		foreach ( $timeline as $entry ) {
+			if ( strcmp( (string) $entry[0], (string) $date ) > 0 ) {
+				break;
+			}
+			if ( (string) $water === (string) $entry[1] ) {
+				$out = (string) $entry[0];
+			}
+		}
+		return $out;
+	}
+
 	/* ============================================================== */
 	/*  Copper starts the QT                                           */
 	/* ============================================================== */
@@ -1408,7 +1430,8 @@ class Missed {
 	 * the red box.
 	 *
 	 * A group is judged day by day in the water it stood in: its doses are
-	 * read per day from that water (a move day: both), and a run line, a
+	 * read per day from that water (a move day: both; the first dose of a
+	 * water it came into puts it on that water's days), and a run line, a
 	 * one-day step and the copper start are listed only for a day it stood
 	 * in the water they name. A run that broke is said ONCE, in the water
 	 * the group is in now.
@@ -1523,12 +1546,18 @@ class Missed {
 			foreach ( $judged as $at => $clock ) {
 				$doses  = array();
 				$arrive = array();
+				$stint  = array();
 				foreach ( $med_doses[ $med ] ?? array() as $dose ) {
-					if ( in_array( $dose[1], self::waters_on( $clock['timeline'], $dose[0] ), true ) ) {
-						$doses[] = $dose[0];
-						if ( $dose[1] !== self::water_on( $clock['timeline'], Replay::add_days( $dose[0], -1 ) ) ) {
-							$arrive[] = $dose[0]; // Water it came into that day.
-						}
+					if ( ! in_array( $dose[1], self::waters_on( $clock['timeline'], $dose[0] ), true ) ) {
+						continue;
+					}
+					$doses[] = $dose[0];
+					// The first dose of the water it came into (on that day or after): the group now runs on
+					// that water's days (Courses::run(), $arrive).
+					$came = self::came_into( $clock['timeline'], $dose[1], $dose[0] );
+					if ( ! isset( $stint[ $dose[1] . '|' . $came ] ) ) {
+						$stint[ $dose[1] . '|' . $came ] = true;
+						$arrive[]                         = $dose[0];
 					}
 				}
 				$judged[ $at ]['doses'][ $med ]  = $doses;

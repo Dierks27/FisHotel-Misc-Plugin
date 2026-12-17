@@ -299,10 +299,11 @@ class Courses {
 	 * run really broken after the line stays broken, and a late first dose
 	 * is never "too close" to an assumed one.
 	 *
-	 * A dose in water the group came into that day ($arrive) that is
-	 * closer than the gap to its last counted dose takes that dose's place
-	 * (the group now runs on the new water's days; it is not a dose more):
-	 * the water is never dosed two days running because a group came in.
+	 * The first dose of water the group came into ($arrive: on the day it
+	 * came, or the first one after) that is closer than the gap to its
+	 * last counted dose takes that dose's place (the group now runs on the
+	 * new water's days; it is not a dose more): the water is never dosed
+	 * two days running because a group came in.
 	 *
 	 * The run is done at the needed-th dose of the run it is in.
 	 *
@@ -314,7 +315,7 @@ class Courses {
 	 * @param string   $assume The assumption line ('' = none).
 	 * @param string   $join   The water's next dose day when it runs the medication for another group ('' = none).
 	 * @param string   $finish The (moved) finish day: extras are listed only before it ('' = all listed).
-	 * @param string[] $arrive Days of $doses given in water the group came into that day.
+	 * @param string[] $arrive Days of $doses that were the first of a water the group came into.
 	 * @return array {
 	 *   state: waiting|upcoming|due|last_day|broken|done, n, needed, run_no, last, next_due, last_ok,
 	 *   counted[] {date, how: logged|assumed, late, run, was?}, late[], breaks[] {after, due, by},
@@ -380,8 +381,8 @@ class Courses {
 			$i++;
 			if ( '' !== $last && self::apart( $last, $d ) < $gap ) {
 				if ( isset( $arrive[ $d ] ) && $counted && 'logged' === $counted[ count( $counted ) - 1 ]['how'] ) {
-					// The water it came into that day: this dose takes the place of its last (one dose, the
-					// new water's day), so the run goes on with the water's rhythm.
+					// The first dose of water it came into: it takes the place of its last (one dose, the new
+					// water's day), so the run goes on with that water's rhythm.
 					$at                     = count( $counted ) - 1;
 					$counted[ $at ]['was']  = $counted[ $at ]['was'] ?? $counted[ $at ]['date'];
 					$counted[ $at ]['date'] = $d;

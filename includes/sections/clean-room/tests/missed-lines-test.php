@@ -461,7 +461,7 @@ $r2     = answer( $s, d( 7 ), $item, 'done', array( 'amount' => '5', 'unit' => '
 check( 'metro due 12-06 logged late on 12-07: one row; the same press again refused', isset( $r1['message'] ) && isset( $r2['error'] ) && 1 === count( $s->logs ) - $before && 0 === m( $s, d( 7 ) )['count'] );
 
 /* ------------------------------------------------------------------ */
-echo "6. A dose in the water the day a group arrived counts for it (FUZZ E)\n";
+echo "6. The first dose of the water a group came into counts for it (FUZZ E)\n";
 
 // G in Spa 500 from 12-01: metro 02, 04. H in Spa 600 from 12-02 (its metro days 03, 05, 07 …), dosed 03 and 05.
 // G moves to Spa 600 on 12-05 (dosed that day): Spa 600's 05 counts for G in the place of its 04 — its next dose
@@ -477,6 +477,18 @@ $m  = m( $s, d( 6 ) );
 $wg = walk( $m, 'b6', 'metro', $g );
 check( 'G (moved into Spa 600 on 12-05, dosed that day): next metro 12-07 with H, none asked on 12-06', d( 7 ) === $wg['next_due'] && d( 7 ) === walk( $m, 'b6', 'metro', $h )['next_due'] && null === line_of( $m, $g, 'metro' ) && 0 === $m['count'], json_encode( $wg ) );
 check( '…the run counts two doses so far (02 and 05), the finish one day later', '12-02 12-05' === counted( $wg ) && 1 === $m['shift'][ $g ], json_encode( $wg ) );
+// The same when the new water is dosed the day AFTER the group came in: G (Spa 500: 02, 04) moves to Spa 600 on
+// 12-04; H there (from 12-02) is dosed 03, 05. Spa 600's 05 is G's first dose there: in the place of 04, next 07.
+$s = fresh();
+$g = group( $s, 511, 'Test Goby', 3, d( 1 ) );
+perfect( $s, 5, d( 1 ), d( 1 ), d( 4 ) );
+$h = group( $s, 611, 'Test Blenny', 2, d( 2 ) );
+perfect( $s, 6, d( 2 ), d( 2 ), d( 5 ) );
+move( $s, $g, 511, 611, d( 4 ) );
+cu_read( $s, 6, d( 6 ) );
+$m  = m( $s, d( 6 ) );
+$wg = walk( $m, 'b6', 'metro', $g );
+check( 'G into Spa 600 on 12-04, Spa 600 dosed 12-05: next 12-07 with H, none asked on 12-06', '12-02 12-05' === counted( $wg ) && d( 7 ) === $wg['next_due'] && null === line_of( $m, $g, 'metro' ) && 0 === $m['count'], json_encode( array( $wg, texts( $m ) ) ) );
 
 /* ------------------------------------------------------------------ */
 echo "7. One red line per medication per water; last day and broken are two lines (FUZZ F, G)\n";

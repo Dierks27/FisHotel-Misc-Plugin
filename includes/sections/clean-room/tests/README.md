@@ -897,7 +897,7 @@ system temp directory (`FH_TEST_TMP` overrides).
   duplicates and closer doses change nothing, one more day takes nothing
   back, a later last dose never shortens the shift; an assumed dose only
   before the assumption line and never closer than the gap before a real
-  one; a dose in water the group came into that day takes its last dose's
+  one; the first dose of water the group came into takes its last dose's
   place.
 - **missed-timeline-test.php** (0.46.39) — `Store::logs_since()` and
   `Store::clock_events()` on a `$wpdb` double (one query each, on their
@@ -930,7 +930,7 @@ system temp directory (`FH_TEST_TMP` overrides).
   Clean Room first, "already had copper" ends the hold, held 45 days, "log
   it now" written there once); a run line belongs to the water of its day
   (moved from CQ, moved the day after a missed dose, "log it now" refused
-  twice); a dose in the water the day a group came in; one red line per
+  twice); the first dose of the water a group came into; one red line per
   medication, the last day and the broken run two lines; the owner's runs
   by hand (on time, 3 apart, 4 apart, the fluke treatment's day 6 / 7 / 9,
   a late first dose and the button, two groups a day apart).
