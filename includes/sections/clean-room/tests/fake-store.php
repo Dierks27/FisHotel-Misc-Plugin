@@ -1189,6 +1189,35 @@ class Fake_Store {
 	public $missed_off = false;
 
 	/**
+	 * As the real Store (0.46.39): what the missed steps read, kept until
+	 * something they read changes. The real Store clears it on its own
+	 * writes; here a test may also change the arrays by hand, so the data
+	 * itself is the key.
+	 *
+	 * @var array<string, array>
+	 */
+	private $missed_memo = array();
+
+	/** Store::missed_generation(): here, a fingerprint of everything the missed steps read. */
+	public function missed_generation() {
+		return md5( serialize( array( $this->tanks, $this->stays, $this->events, $this->logs, $this->setups, $this->buildings ) ) );
+	}
+
+	/** Store::missed_rows(): the tank log from a day and the events of some groups, once until they change. */
+	public function missed_rows( $from, array $ids ) {
+		$key = (string) $from . '|' . implode( ',', array_map( 'intval', $ids ) ) . '|' . md5( serialize( array( $this->logs, $this->events ) ) );
+		if ( ! isset( $this->missed_memo[ $key ] ) ) {
+			$this->missed_memo = array(
+				$key => array(
+					'logs'   => $this->logs_since( (string) $from ),
+					'events' => $this->clock_events( $ids ),
+				),
+			);
+		}
+		return $this->missed_memo[ $key ];
+	}
+
+	/**
 	 * The latest log entries (every tank, or one), newest first, hydrated.
 	 */
 	public function tank_logs( $tank_id = 0, $limit = 50 ) {

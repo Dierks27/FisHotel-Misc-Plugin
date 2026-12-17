@@ -211,6 +211,23 @@ check_same( '…but never more than 400 days back', array( 'logs_since 2025-11-1
 $reader->calls = array();
 check( 'no group in quarantine water: nothing is read at all', array() === Store::missed_history( $reader, '2026-12-17', array( $stays[1] ), $store->tanks() ) && array() === $reader->calls );
 $src = file_get_contents( FISHOTEL_MISC_PATH . 'includes/sections/clean-room/class-store.php' );
-check( 'Store::room() keeps the reads for the rest of the request; a log or an event written by the same instance clears them', 1 === substr_count( $src, '$this->missed_reads = array( $memo => self::missed_history( $this, $today, $stays, $tanks ) );' ) && 2 === substr_count( $src, '$this->missed_reads  = array(); // What this instance read' ) + substr_count( $src, '$this->missed_reads = array(); // What this instance read' ) );
+// Round 2: the two reads are kept by Store::missed_rows() for the whole request (room(), the desk's dose lines, the
+// Dose sheet: Missed::request()), keyed on the request's write count — every write of a Store bumps it.
+$writes = array();
+foreach ( array( 'record_event', 'insert_log', 'create_stay', 'update_stay_fields', 'seam_write', 'save_building', 'save_tank', 'rename_schedule', 'insert_setup', 'update_setup', 'close_setup' ) as $fn ) {
+	$at       = strpos( $src, 'function ' . $fn . '(' );
+	$next     = false === $at ? false : strpos( $src, "\n\t}\n", $at );
+	$writes[] = false !== $at && false !== $next && false !== strpos( substr( $src, $at, $next - $at ), '$this->missed_touched();' );
+}
+check( 'Store::missed_rows() keeps the reads for the rest of the request; every write a missed read depends on clears them', 1 === substr_count( $src, "\$key = (string) \$from . '|' . implode( ',', array_map( 'intval', \$ids ) ) . '|' . self::\$missed_gen;" ) && false !== strpos( $src, "method_exists( \$reader, 'missed_rows' )" ) && ! in_array( false, $writes, true ), json_encode( $writes ) );
+$reader->calls = array();
+$memo          = new Fake_Store();
+$memo->clock   = '2026-12-10 12:00:00';
+$mrow          = $memo->missed_rows( '2026-11-28', array( 7 ) );
+$memo->missed_rows( '2026-11-28', array( 7 ) );
+check( '…the fake does the same: one read of each until a row changes', 1 === $memo->reads['logs_since'] && 1 === $memo->reads['clock_events'] );
+$memo->log_building( 5, array( 'kind' => 'note', 'note' => 'x' ) );
+$memo->missed_rows( '2026-11-28', array( 7 ) );
+check( '…and read again after a log', 2 === $memo->reads['logs_since'] );
 
 fh_finish();

@@ -1316,24 +1316,62 @@ class Missed {
 	 * @return array room(), or an empty room when nothing is in quarantine.
 	 */
 	public static function for_request( $store, $today, $settings = null, $protocols = null ) {
-		$read = self::read( $store, $today, $settings, $protocols );
+		$read = self::request( $store, $today, $settings, $protocols );
 		return $read['room'];
 	}
 
 	/**
-	 * for_request() with what it read: room, logs (the rows the room was worked out from), tanks.
+	 * What for_request() read and worked out, kept for the rest of the
+	 * request (one entry): the desk's dose lines and the Dose sheet ask for
+	 * it once per block or line, and read the room's history once. Kept
+	 * while the store has written nothing since (missed_generation()) and
+	 * the option, settings and schedules are the same; a store without
+	 * missed_generation() is read every time. An answer never uses it
+	 * (answer() reads fresh).
+	 *
+	 * @var array<string, array>
+	 */
+	private static $memo = array();
+
+	/**
+	 * read(), once per request (see $memo): room, logs, tanks (with their
+	 * occupants), stays (every open group, as open_stays() gave them; null
+	 * when nothing was read).
+	 *
+	 * @param object     $store     Store.
+	 * @param string     $today     Site date.
+	 * @param array|null $settings  Settings (null = read).
+	 * @param array|null $protocols Settings::protocols() (null = read).
+	 * @return array{room: array, logs: array[], tanks: array[], stays: array[]|null}
+	 */
+	public static function request( $store, $today, $settings = null, $protocols = null ) {
+		if ( ! is_object( $store ) || ! method_exists( $store, 'missed_generation' ) || ! empty( $store->missed_off ) ) {
+			return self::read( $store, $today, $settings, $protocols );
+		}
+		$settings  = is_array( $settings ) ? $settings : Settings::get();
+		$protocols = is_array( $protocols ) && isset( $protocols['templates'] ) ? $protocols : Settings::protocols();
+		$key       = spl_object_hash( $store ) . '|' . (string) $today . '|' . (string) $store->missed_generation() . '|' . md5( serialize( array( $settings, $protocols, get_option( self::OPTION, null ), get_option( Store::QT_START_FENCE_OPTION, 0 ) ) ) );
+		if ( ! isset( self::$memo[ $key ] ) ) {
+			self::$memo = array( $key => self::read( $store, $today, $settings, $protocols ) );
+		}
+		return self::$memo[ $key ];
+	}
+
+	/**
+	 * for_request() with what it read: room, logs (the rows the room was worked out from), tanks, stays.
 	 *
 	 * @param object     $store     Store.
 	 * @param string     $today     Site date.
 	 * @param array|null $settings  Settings.
 	 * @param array|null $protocols Protocols.
-	 * @return array{room: array, logs: array[], tanks: array[]}
+	 * @return array{room: array, logs: array[], tanks: array[], stays: array[]|null}
 	 */
 	private static function read( $store, $today, $settings = null, $protocols = null ) {
 		$empty = array(
 			'room'  => self::room( array() ),
 			'logs'  => array(),
 			'tanks' => array(),
+			'stays' => null,
 		);
 		if ( ! Replay::is_date( $today ) || ! is_object( $store ) || ! method_exists( $store, 'open_stays' ) || ! empty( $store->missed_off ) ) {
 			return $empty; // missed_off: the tests' fake store reading as before 0.46.39.
@@ -1345,6 +1383,7 @@ class Missed {
 		$history   = Store::missed_history( $store, (string) $today, $stays, $tanks );
 		if ( ! $history ) {
 			$empty['tanks'] = $tanks;
+			$empty['stays'] = $stays;
 			return $empty;
 		}
 		$by_tank = array();
@@ -1372,6 +1411,7 @@ class Missed {
 			'room'  => $room,
 			'logs'  => (array) ( $history['logs'] ?? array() ),
 			'tanks' => $tanks,
+			'stays' => $stays,
 		);
 	}
 

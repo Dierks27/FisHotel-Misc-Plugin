@@ -103,4 +103,53 @@ $last     = $ev();
 $s->undo_event( $s->stay( $g, d( 7 ), $settings ), end( $last ), $base, d( 7 ), $settings );
 check( '…and taken back on 12-07: 12-07 (day 1 is 12-01 again: changed once more)', d( 7 ) === Missed::day_one_changed( $st, $ev(), d( 9 ), 'UTC' ) );
 
+/* ------------------------------------------------------------------ */
+echo "2. The desk To do and the phone Dose sheet read the room's history once (Other fix 3)\n";
+
+/** The fake store, counting its two reads of open groups and tanks too. */
+class Counting_Store extends Lines_Store {
+	public $n = array();
+	public function open_stays( array $filters, $today, array $settings ) {
+		$this->n['open_stays'] = ( $this->n['open_stays'] ?? 0 ) + 1;
+		return parent::open_stays( $filters, $today, $settings );
+	}
+}
+// Four groups checked in on 12-09 (Spa 500 and Spa 600), copper on day 1: on 12-10 each water has the day-2 copper
+// step to a level ("Copper Power to 2.4"), so the desk draws a dose line per water. 0.46.38 read the open groups
+// 3 times for this page (the room, then once per dose line) and the phone's Dose sheet once; 2d31c11 read 5 and
+// 2, and the tank log and the events 3 times on the desk.
+$cost = static function () {
+	global $settings;
+	update_option( Missed::OPTION, array( 'since' => '2026-11-01' ) );
+	$s        = new Counting_Store();
+	$s->clock = '2026-11-28 12:00:00';
+	foreach ( array( 511, 512, 611, 621 ) as $num ) {
+		$t  = $s->tank_by_number( $num );
+		$id = $s->create_stay( array( 'species' => 'Test Goby', 'checkin_date' => d( 9 ), 'tank_id' => $t['id'] ) );
+		$s->record_event( $id, array( 'type' => 'arrival', 'qty' => 3, 'to_tank_id' => $t['id'], 'event_at' => Store::site_noon_utc( d( 9 ) ) ), d( 9 ), $settings );
+		cu_dose( $s, (int) $t['building_id'], d( 9 ) );
+	}
+	$s->n     = array();
+	$s->reads = array();
+	$r        = new ReflectionProperty( Missed::class, 'memo' );
+	$r->setAccessible( true );
+	$r->setValue( null, array() ); // A new request.
+	return $s;
+};
+$s    = $cost();
+$room = $s->room( d( 10 ), $settings, $protocols );
+$desk = \FisHotel\Misc\Sections\Clean_Room\Admin_Temp::desk_doses( $s, \FisHotel\Misc\Sections\Clean_Room\Front_Desk::todo_screen( $room['todo'] ), d( 10 ), $settings, $protocols );
+check( 'the desk To do with a dose line in each water: the history read once, the open groups no more than 0.46.38 (3)', 1 === ( $s->reads['logs_since'] ?? 0 ) && 1 === ( $s->reads['clock_events'] ?? 0 ) && ( $s->n['open_stays'] ?? 0 ) <= 3, json_encode( $s->n + $s->reads ) );
+$s = $cost();
+\FisHotel\Misc\Sections\Clean_Room\Dose::waters( $s, $s->tank_by_number( 511 ), d( 10 ), $settings, $protocols );
+check( 'the phone Dose sheet: the history once, the open groups once (as 0.46.38)', 1 === ( $s->reads['logs_since'] ?? 0 ) && 1 === ( $s->reads['clock_events'] ?? 0 ) && 1 === ( $s->n['open_stays'] ?? 0 ), json_encode( $s->n + $s->reads ) );
+// The answer never uses what the request read: after a write it reads again.
+$s     = $cost();
+$first = m( $s, d( 10 ) );
+m( $s, d( 10 ) );
+check( '…the same read twice in a request: the history once', 1 === ( $s->reads['logs_since'] ?? 0 ) );
+cu_read( $s, 5, d( 10 ) );
+m( $s, d( 10 ) );
+check( '…a write in the same request (a reading) is seen by the next read', 2 === ( $s->reads['logs_since'] ?? 0 ) );
+
 fh_finish();

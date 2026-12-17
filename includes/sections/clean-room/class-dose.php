@@ -911,9 +911,13 @@ class Dose {
 		$logs        = (array) $store->logs_on_date( $today );
 
 		// How the medication runs stand today, and which groups are held (0.46.39): the same answer the To do runs on.
+		// Read once per request (Missed::request()): its open groups serve this sheet too.
 		$missed = array();
+		$open   = null;
 		try {
-			$missed = Missed::for_request( $store, (string) $today, $settings, is_array( $protocols ) ? $protocols : null );
+			$request = Missed::request( $store, (string) $today, $settings, is_array( $protocols ) ? $protocols : null );
+			$missed  = (array) $request['room'];
+			$open    = $request['stays'];
 		} catch ( \Throwable $e ) {
 			$missed = array();
 		}
@@ -959,7 +963,7 @@ class Dose {
 
 		$system_stays = array();
 		$tank_stays   = array();
-		foreach ( (array) $store->open_stays( array( 'building_id' => $building_id ), $today, $settings ) as $stay ) {
+		foreach ( is_array( $open ) ? $open : (array) $store->open_stays( array( 'building_id' => $building_id ), $today, $settings ) as $stay ) {
 			if ( (int) ( $stay['building_id'] ?? 0 ) !== $building_id ) {
 				continue; // A stand-in store may not filter by building.
 			}

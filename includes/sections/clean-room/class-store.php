@@ -919,6 +919,7 @@ class Store {
 	 * @return bool
 	 */
 	public function rename_schedule( $old, $new ) {
+		$this->missed_touched(); // The missed steps read it (0.46.39).
 		$old = (string) $old;
 		if ( ! self::tables_exist() || '' === $old || $old === (string) $new ) {
 			return false;
@@ -1101,6 +1102,7 @@ class Store {
 	 * @return int|false Row id.
 	 */
 	public function save_building( array $building ) {
+		$this->missed_touched(); // The missed steps read it (0.46.39).
 		if ( ! self::tables_exist() ) {
 			return false;
 		}
@@ -1270,6 +1272,7 @@ class Store {
 	 * @return int|false Row id.
 	 */
 	public function save_tank( array $tank ) {
+		$this->missed_touched(); // The missed steps read it (0.46.39).
 		if ( ! self::tables_exist() ) {
 			return false;
 		}
@@ -1434,15 +1437,9 @@ class Store {
 		// The fish reserved for open orders (Reserve) — and, where the day's list is built, the pull list.
 		$reserve = Reserve_Shop::room_data( $this, $today, $settings, $stays, $tanks, isset( $protocol['templates'] ) );
 
-		// What was missed in quarantine (0.46.39): two reads, kept for the rest of this request by this instance.
-		$history = array();
-		if ( isset( $protocol['templates'] ) ) {
-			$memo = (string) $today;
-			if ( ! isset( $this->missed_reads[ $memo ] ) ) {
-				$this->missed_reads = array( $memo => self::missed_history( $this, $today, $stays, $tanks ) );
-			}
-			$history = $this->missed_reads[ $memo ];
-		}
+		// What was missed in quarantine (0.46.39): two reads, kept for the rest of this request by this instance
+		// (missed_rows(): every other screen of the request that asks reads the same rows).
+		$history = isset( $protocol['templates'] ) ? self::missed_history( $this, $today, $stays, $tanks ) : array();
 
 		return self::assemble_room(
 			$tanks,
@@ -1461,12 +1458,63 @@ class Store {
 	}
 
 	/**
-	 * What room() read for the missed steps, by site date (one entry):
-	 * cleared by every log or event this instance writes.
+	 * The tank log and the events the missed steps read (missed_rows()),
+	 * one entry, kept while nothing was written (missed_touched()).
 	 *
 	 * @var array<string, array>
 	 */
 	private $missed_reads = array();
+
+	/**
+	 * How many times a Store of this request wrote something the missed
+	 * steps are worked out from (missed_touched()) — shared by every
+	 * instance, so a write through one makes what another read out of
+	 * date. Missed::for_request() keeps its answer while it stays the same.
+	 *
+	 * @var int
+	 */
+	private static $missed_gen = 0;
+
+	/**
+	 * See $missed_gen.
+	 *
+	 * @return int
+	 */
+	public function missed_generation() {
+		return self::$missed_gen;
+	}
+
+	/**
+	 * Something the missed steps read was written: what was read for them
+	 * is out of date.
+	 */
+	private function missed_touched() {
+		$this->missed_reads = array();
+		self::$missed_gen++;
+	}
+
+	/**
+	 * The two reads of the missed steps (0.46.39) — the tank log from a day
+	 * and the events of some groups — once per request: a second screen of
+	 * the same request (the desk's dose lines, the Dose sheet) gets the
+	 * rows the first one read, until a Store writes.
+	 *
+	 * @param string $from First day of the log.
+	 * @param int[]  $ids  Stay ids.
+	 * @return array{logs: array[], events: array[]}
+	 */
+	public function missed_rows( $from, array $ids ) {
+		$key = (string) $from . '|' . implode( ',', array_map( 'intval', $ids ) ) . '|' . self::$missed_gen;
+		if ( ! isset( $this->missed_reads[ $key ] ) ) {
+			$this->missed_reads = array(
+				$key => array(
+					'logs'   => $this->logs_since( (string) $from ),
+					'events' => $this->clock_events( $ids ),
+				),
+			);
+		}
+		return $this->missed_reads[ $key ];
+	}
 
 	/**
 	 * The reads the missed steps are worked out from (0.46.39, Missed):
@@ -1508,10 +1556,15 @@ class Store {
 		if ( ! $ids ) {
 			return array();
 		}
+		$from = self::missed_read_from( (string) $today, $open, $extra );
+		$rows = method_exists( $reader, 'missed_rows' ) ? (array) $reader->missed_rows( $from, $ids ) : array(
+			'logs'   => $reader->logs_since( $from ),
+			'events' => $reader->clock_events( $ids ),
+		);
 		return array(
 			'option' => Missed::ensure_since( (string) $today ),
-			'logs'   => $reader->logs_since( self::missed_read_from( (string) $today, $open, $extra ) ),
-			'events' => $reader->clock_events( $ids ),
+			'logs'   => (array) ( $rows['logs'] ?? array() ),
+			'events' => (array) ( $rows['events'] ?? array() ),
 		);
 	}
 
@@ -2250,6 +2303,7 @@ class Store {
 	 * @return int|false Stay id.
 	 */
 	public function create_stay( array $fields ) {
+		$this->missed_touched(); // The missed steps read it (0.46.39).
 		if ( ! self::tables_exist() ) {
 			return false;
 		}
@@ -2317,6 +2371,7 @@ class Store {
 	 * @return bool
 	 */
 	public function update_stay_fields( $stay_id, array $fields ) {
+		$this->missed_touched(); // The missed steps read it (0.46.39).
 		if ( ! self::tables_exist() || (int) $stay_id <= 0 ) {
 			return false;
 		}
@@ -2446,6 +2501,7 @@ class Store {
 	 * @return bool
 	 */
 	private function seam_write( $stay_id, array $data, $when, $ok ) {
+		$this->missed_touched(); // The missed steps read it (0.46.39).
 		if ( ! $ok || ! self::tables_exist() || (int) $stay_id <= 0 ) {
 			return false;
 		}
@@ -2815,7 +2871,7 @@ class Store {
 		}
 
 		$event_id            = (int) $wpdb->insert_id;
-		$this->missed_reads  = array(); // What this instance read for the missed steps is out of date.
+		$this->missed_touched(); // What this instance read for the missed steps is out of date.
 		$state               = $this->replay( (int) $stay_id, $today, $settings );
 
 		do_action( 'fishotel_cleanroom_event_recorded', (int) $stay_id, $event_id, $data, $state ); // What other sections listen to (Lost Fish: a `loss` and its undo).
@@ -3462,7 +3518,7 @@ class Store {
 		} catch ( \Throwable $e ) {
 			return false;
 		}
-		$this->missed_reads = array(); // What this instance read for the missed steps is out of date.
+		$this->missed_touched(); // What this instance read for the missed steps is out of date.
 
 		return $ok ? (int) $wpdb->insert_id : false;
 	}
@@ -4060,6 +4116,7 @@ class Store {
 	 * @return int|false Setup id.
 	 */
 	public function insert_setup( array $setup ) {
+		$this->missed_touched(); // The missed steps read it (0.46.39).
 		$tank_id = (int) ( $setup['tank_id'] ?? 0 );
 		if ( ! self::tables_exist() || $tank_id <= 0 ) {
 			return false;
@@ -4115,6 +4172,7 @@ class Store {
 	 * @return bool
 	 */
 	public function update_setup( $id, array $fields ) {
+		$this->missed_touched(); // The missed steps read it (0.46.39).
 		if ( ! self::tables_exist() || (int) $id <= 0 ) {
 			return false;
 		}
@@ -4172,6 +4230,7 @@ class Store {
 	 * @return bool Whether a standing setup was closed.
 	 */
 	public function close_setup( $id, $actor_id = 0 ) {
+		$this->missed_touched(); // The missed steps read it (0.46.39).
 		if ( ! self::tables_exist() || (int) $id <= 0 ) {
 			return false;
 		}
