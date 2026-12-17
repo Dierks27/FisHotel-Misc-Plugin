@@ -2345,7 +2345,9 @@ the Clean Room follow the last dose that is NEEDED; extras never move it.
 
 **Where it is worked out.** `Missed::room()` (class-missed.php, pure),
 fresh on every request, from what is stored: the tank log
-(`Store::logs_since()`), the groups' events (`Store::clock_events()`),
+(`Store::logs_since()`, from three days before the earliest open QT start,
+never more than 400 days back: every dose a run needs, however long ago),
+the groups' events (`Store::clock_events()`),
 the schedules and today. The run rules are `Courses` (class-courses.php,
 pure). No table, no cache. Only quarantine water raises anything: a Spa
 building, or a temporary tank set up as quarantine. A day is over at the
@@ -2354,9 +2356,14 @@ shop's midnight; feeding and the bath / move step are never an alert.
 **What counts as missed.**
 - A one-day step (a test, a water change, a dose of a medication with no
   run): not done that day, and not answered.
-- Copper on the QT start day: QT has not started. The group is held
-  (fed, nothing else due) until copper goes in; the answer moves the QT
-  start through `Qt_Start::set()` (History, Undo).
+- Copper on the QT start day: QT has not started. It is read in every
+  quarantine water the group stood in that day (morning and evening of a
+  move day) and only there; a group that stood in none (the Clean Room) is
+  judged on the first day it stood in quarantine water, and the line says
+  that day. The group is held (fed, nothing else due) until copper goes
+  in, however long ago its day was; the line belongs to the water of that
+  day. The answer moves the QT start through `Qt_Start::set()` (History,
+  Undo); "The water already had copper" ends the hold.
 - Copper on a later day: an alert only; it ends by itself on a reading at
   or above the copper floor.
 - A run (metronidazole, the flatworm treatment, any medication given a
@@ -2364,13 +2371,28 @@ shop's midnight; feeding and the bath / move step are never an alert.
   its last day; past that the run is broken and the next dose starts a
   new one. A dose closer than the gap does not count and does not break
   the run (shared water dosed for another group). Every group in one water
-  counts the water's doses from its own QT start.
+  counts the water's doses from its own QT start, and a dose given in the
+  water on the day a group came in counts for it (in the place of its
+  last one: the water is never dosed two days running for it). A group is
+  judged day by day in the water it stood in: a dose on its last day is
+  listed only in the water it stood in when it was due; a broken run is
+  said once, in the water it is in now. One red line per medication per
+  water (the earliest due, the worst state, naming the groups); the
+  last-day line and the broken-run line are two lines, so "Not done" on
+  the one never hides the other.
 - Extras (the planned 6th metronidazole, one offered after a late dose)
   are listed on their day and lapse quietly when not given.
-- Nothing older than 30 days, nothing before the fence: the first day
-  0.46.39 ran, the day a building's schedule (or its template) changed,
-  "Count missed steps from today", and the day a group's Received day or
-  QT start was last written.
+- Two lines. The ALERT line only decides what is listed: no one-day step
+  older than 30 days, nothing before the first day 0.46.39 ran, the day a
+  building's schedule (or its template) changed, "Count missed steps from
+  today", the day a group's Received day or QT start was last written.
+  The ASSUMPTION line is the only one a run sees: a planned dose whose
+  window closed before the first day 0.46.39 ran, a change of the
+  schedule, or the day the group was first entered, with no real dose, is
+  taken as given — never when a real dose lies closer to its day than the
+  gap (that real dose is the dose). So nothing pressed or typed later
+  heals a broken run, moves a shift or a finish day, or changes "dose N of
+  M".
 
 **Where it shows (the same words everywhere).**
 - To do (desk): the red box first, "Missed — each one needs an answer
@@ -2415,8 +2437,10 @@ redrawn."
   stores it. The alerts follow the numbers at once.
 - **Missed steps in quarantine** (after the treatment schedules): the
   tick "The bath and the move to the Clean Room wait for late medication
-  runs" (on), and **Count missed steps from today** (a dose that still
-  holds today stays listed).
+  runs" (on), and **Count missed steps from today**: it takes the older
+  lines out of the red box and nothing else — a late or broken run stays
+  so (its block line, the moved bath), fish whose QT has not started still
+  wait for copper, a dose that still holds today stays listed.
 - Beside a schedule, read only: "Metronidazole: 6 on this schedule; a full
   run is 5 — the 6th is a planned extra." A schedule whose own spacing is
   not that run (14 Day CF) is followed day by day, and says so.
