@@ -302,8 +302,11 @@ class Courses {
 	 * The first dose of water the group came into ($arrive: on the day it
 	 * came, or the first one after) that is closer than the gap to its
 	 * last counted dose takes that dose's place (the group now runs on the
-	 * new water's days; it is not a dose more): the water is never dosed
-	 * two days running because a group came in.
+	 * new water's days; it is not a dose more) when its next dose then
+	 * still falls within the slack of that real dose (no more than slack −
+	 * gap days after it: Metronidazole and the fluke treatment, the next
+	 * day): the water is never dosed two days running because a group came
+	 * in, and no group waits past its rule for another water's rhythm.
 	 *
 	 * The run is done at the needed-th dose of the run it is in.
 	 *
@@ -380,7 +383,7 @@ class Courses {
 			}
 			$i++;
 			if ( '' !== $last && self::apart( $last, $d ) < $gap ) {
-				if ( isset( $arrive[ $d ] ) && $counted && 'logged' === $counted[ count( $counted ) - 1 ]['how'] ) {
+				if ( isset( $arrive[ $d ] ) && self::apart( $last, $d ) <= $slack - $gap && $counted && 'logged' === $counted[ count( $counted ) - 1 ]['how'] ) {
 					// The first dose of water it came into: it takes the place of its last (one dose, the new
 					// water's day), so the run goes on with that water's rhythm.
 					$at                     = count( $counted ) - 1;

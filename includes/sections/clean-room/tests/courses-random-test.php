@@ -104,7 +104,7 @@ function naive( array $rule, array $plan, $start, array $doses, $today, $fence, 
 			continue;
 		}
 		if ( null !== $last && $t - $last < $gap ) {
-			if ( ! empty( $came[ $t ] ) && $counted && 'logged' === $counted[ count( $counted ) - 1 ][1] ) {
+			if ( ! empty( $came[ $t ] ) && $t - $last <= $slack - $gap && $counted && 'logged' === $counted[ count( $counted ) - 1 ][1] ) {
 				// In water it came into that day: this dose takes its last dose's place.
 				$counted[ count( $counted ) - 1 ][0] = $t;
 				$last                                = $t;

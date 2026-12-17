@@ -898,7 +898,7 @@ system temp directory (`FH_TEST_TMP` overrides).
   back, a later last dose never shortens the shift; an assumed dose only
   before the assumption line and never closer than the gap before a real
   one; the first dose of water the group came into takes its last dose's
-  place.
+  place when its next dose still falls within the slack of that dose.
 - **missed-timeline-test.php** (0.46.39) — `Store::logs_since()` and
   `Store::clock_events()` on a `$wpdb` double (one query each, on their
   keys) and their fake twins; `Missed::timeline()`: a move inside a

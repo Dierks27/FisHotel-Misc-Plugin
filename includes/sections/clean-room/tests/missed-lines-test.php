@@ -490,6 +490,18 @@ $m  = m( $s, d( 6 ) );
 $wg = walk( $m, 'b6', 'metro', $g );
 check( 'G into Spa 600 on 12-04, Spa 600 dosed 12-05: next 12-07 with H, none asked on 12-06', '12-02 12-05' === counted( $wg ) && d( 7 ) === $wg['next_due'] && null === line_of( $m, $g, 'metro' ) && 0 === $m['count'], json_encode( array( $wg, texts( $m ) ) ) );
 
+// Never further than the rule allows: G's first fluke dose 12-08 in Spa 500, moved to Spa 600 on 12-09, where H's
+// first goes in on 12-12 (4 days after G's — closer than 6, more than one day later). G keeps its own second dose
+// (12-14, 6 days after the dose it really had), it does not wait for Spa 600's 12-18.
+$s = fresh();
+$g = group( $s, 511, 'Test Goby', 3, d( 1 ) );
+perfect( $s, 5, d( 1 ), d( 1 ), d( 8 ) );
+$h = group( $s, 611, 'Test Blenny', 2, d( 5 ) );
+perfect( $s, 6, d( 5 ), d( 5 ), d( 12 ) );
+move( $s, $g, 511, 611, d( 9 ) );
+$wg = walk( m( $s, d( 13 ) ), 'b6', $fk, $g );
+check( 'G\'s fluke run keeps 12-08 (Spa 600\'s 12-12 is 4 days after it): its second due 12-14', '12-08' === counted( $wg ) && d( 14 ) === $wg['next_due'], json_encode( $wg ) );
+
 // After the run, an extra follows the water's days: A's run is done on 12-10 (planned extra 12-12); C comes in on
 // 12-11 and the water is dosed that day for C's first. A's extra moves to 12-13 with C — never asked on 12-12.
 $s = fresh();
