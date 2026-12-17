@@ -2155,6 +2155,14 @@ class Missed {
 					};
 					$walk          = Courses::run( $rule, $plan, (string) $start, $keep_from( $doses ), (string) $asof, $assume, $from_day, $finish, $keep_from( $arrive ) );
 					$walk['fresh'] = $from_day;
+					// Its runs are numbered on from those before (a broken run's next dose starts the next one).
+					$offset = max( 0, (int) $old['run_no'] - ( 'broken' === $old['state'] ? 0 : 1 ) );
+					if ( $offset > 0 ) {
+						$walk['run_no'] = (int) $walk['run_no'] + $offset;
+						foreach ( $walk['counted'] as $i => $c ) {
+							$walk['counted'][ $i ]['run'] = (int) ( $c['run'] ?? 1 ) + $offset;
+						}
+					}
 					return $walk;
 				}
 			}
