@@ -2226,12 +2226,43 @@ class Missed {
 		$of    = static function ( $med, array $walk ) use ( &$out ) {
 			return (int) ( 'done' !== $walk['state'] && isset( $out['done'][ $med ] ) ? $out['done'][ $med ]['shift'] : $walk['shift'] );
 		};
-		$shift = static function () use ( &$cur, $of, $follow ) {
-			$max = 0;
-			foreach ( $cur as $med => $c ) {
-				$max = max( $max, $of( $med, $c['walk'] ) );
+		// A run kept from the last stint that had it (the stint it is in has none), read on a day: what that stint
+		// asked by the day it left, with every dose of it the group got since, wherever it stood (real doses are the
+		// record: a late dose given in other water closes it) — a dose it missed there is red as it would be there
+		// (on its last day, then broken) until a dose of it comes; a dose due on or after the day it left was never
+		// asked there. Its shift: as it stood when it left (doses of other water's own steps never move it) — or,
+		// once a later dose finished it, its last needed dose's.
+		$keep  = static function ( $med, array $c, $asof ) use ( &$out, $doses ) {
+			list( $d, $a, $as ) = $doses( $med );
+			$days               = (int) $c['walk']['shift'];
+			if ( 'done' === $c['walk']['state'] ) {
+				return array(
+					'walk' => $c['walk'], // Done there: as it was there (its shift on that stint's plan).
+					'days' => $days,
+				);
 			}
-			return $follow ? $max : 0;
+			if ( isset( $out['done'][ $med ] ) ) {
+				return array(
+					'walk' => $out['done'][ $med ],
+					'days' => (int) $out['done'][ $med ]['shift'],
+				);
+			}
+			$walk = self::stint_walk( $c['rule'], $c['plan'], $c['start'], $c['from'], $d, $a, (string) $asof, $as, $c['prev'], $c['join'] );
+			if ( in_array( $walk['state'], array( 'last_day', 'broken' ), true ) && strcmp( (string) $walk['next_due'], (string) $c['until'] ) >= 0 ) {
+				// Broken only after it left: as it stood after its last dose since, else as it stood when it left.
+				$after = array_values( array_filter( $d, static function ( $day ) use ( $c, $asof ) {
+					return strcmp( (string) $day, (string) $c['until'] ) >= 0 && strcmp( (string) $day, (string) $asof ) <= 0;
+				} ) );
+				$then  = $after ? self::stint_walk( $c['rule'], $c['plan'], $c['start'], $c['from'], $d, $a, max( $after ), $as, $c['prev'], $c['join'] ) : null;
+				$walk  = null !== $then && ! in_array( $then['state'], array( 'last_day', 'broken' ), true ) ? $then : $c['walk'];
+			}
+			if ( 'done' === $walk['state'] ) {
+				$days = max( $days, (int) $walk['shift'] ); // Done since by a later dose: the finish follows it.
+			}
+			return array(
+				'walk' => $walk,
+				'days' => $days,
+			);
 		};
 		foreach ( $stints as $st ) {
 			list( $from, $left, $w, $body ) = $st;
@@ -2285,11 +2316,15 @@ class Missed {
 				);
 				$seg[ $med ]['walk'] = $walk;
 			}
-			$days = $shift();
+			// Its finish shift then: each run of it, and each run kept from a stint before (read on the day it left).
+			$days = 0;
+			foreach ( $cur as $med => $c ) {
+				$days = max( $days, isset( $seg[ $med ] ) ? $of( $med, $c['walk'] ) : $keep( $med, $c, $left )['days'] );
+			}
+			$days = $follow ? $days : 0;
 			$all  = true;
 			foreach ( $seg as $med => $run ) {
-				$days = $follow ? max( $days, $of( $med, $run['walk'] ) ) : 0;
-				$all  = $all && ( isset( $out['done'][ $med ] ) || 'done' === $run['walk']['state'] );
+				$all = $all && ( isset( $out['done'][ $med ] ) || 'done' === $run['walk']['state'] );
 			}
 			$move = self::end_day( (array) $body['steps'] );
 			$fin  = $move > 0 && $all ? Replay::add_days( $rstart, $move - 1 + $days ) : '';
@@ -2314,28 +2349,9 @@ class Missed {
 			if ( isset( $here[ $med ] ) && '' === $out['finished'] ) {
 				continue;
 			}
-			list( $d, $a, $as ) = $doses( $med );
-			$days               = (int) $c['walk']['shift']; // As it stood when it left: doses of other water's own steps never move it.
-			if ( 'done' === $c['walk']['state'] ) {
-				$walk = $c['walk']; // Done there: as it was there (its shift on that stint's plan, as the stint's finish read it).
-			} elseif ( isset( $out['done'][ $med ] ) ) {
-				$walk = $out['done'][ $med ];
-				$days = (int) $walk['shift'];
-			} else {
-				// What that stint asked by the day it left, read on today with every dose of it the group got since,
-				// wherever it stood (real doses are the record: a late dose given in other water closes it): a dose it
-				// missed there is red as it would be there (on its last day, then broken) until a dose of it comes; a
-				// dose due on or after the day it left was never asked there.
-				$walk = self::stint_walk( $c['rule'], $c['plan'], $c['start'], $c['from'], $d, $a, $today, $as, $c['prev'], $c['join'] );
-				if ( in_array( $walk['state'], array( 'last_day', 'broken' ), true ) && strcmp( (string) $walk['next_due'], (string) $c['until'] ) >= 0 ) {
-					// Broken only after it left: as it stood after its last dose since, else as it stood when it left.
-					$after = array_values( array_filter( $d, static function ( $day ) use ( $c, $today ) {
-						return strcmp( (string) $day, (string) $c['until'] ) >= 0 && strcmp( (string) $day, $today ) <= 0;
-					} ) );
-					$then  = $after ? self::stint_walk( $c['rule'], $c['plan'], $c['start'], $c['from'], $d, $a, max( $after ), $as, $c['prev'], $c['join'] ) : null;
-					$walk  = null !== $then && ! in_array( $then['state'], array( 'last_day', 'broken' ), true ) ? $then : $c['walk'];
-				}
-			}
+			$k    = $keep( $med, $c, $today );
+			$walk = $k['walk'];
+			$days = $k['days'];
 			$out['kept'][ $med ] = array(
 				'rule'  => $c['rule'],
 				'plan'  => $c['plan'],
