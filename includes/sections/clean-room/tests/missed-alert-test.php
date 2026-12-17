@@ -304,4 +304,39 @@ $r  = answer( $s, d( 7 ), $it, 'late', array( 'date' => d( 5 ) ) );
 check_same( 'a one-day range reads "Pick 12-07-26."', 'Pick 12-07-26.', $r['error'] ?? $r );
 check_same( '…a longer one as before', 'Pick a day between 12-06-26 and 12-08-26.', Missed::pick_words( d( 6 ), d( 8 ) ) );
 
+/* ------------------------------------------------------------------ */
+echo "9. Never \"no dose since\" a day that was only assumed (Other fix 8)\n";
+
+// Metro 02, 04 given; the schedule saved on 12-08 (new plan: 06, whose window closed on 12-07 with no row, is
+// taken as given); nothing on 08 or 09. On 12-10 the run is broken after the ASSUMED 06: no day is named. A new
+// run from 12-10: 10 … 18 against the planned 5th on 12-10 → shift 8, the bath 12-16 + 8 = 12-24.
+$s = fresh();
+$g = group( $s, 511, 'Test Goby', 3, d( 1 ) );
+perfect( $s, 5, d( 1 ), d( 1 ), d( 9 ), array( 'metro@' . d( 6 ), 'metro@' . d( 8 ) ) );
+opt( array( 'since' => '2026-11-01', 'plan' => array( 't:14 Day CM' => d( 8 ) ) ) );
+$m = m( $s, d( 10 ) );
+$w = walk( $m, 'b5', 'metro', $g );
+check( 'the walk: 02 04 06a, broken on 12-10', '12-02 12-04 12-06a' === counted( $w ) && 'broken' === $w['state'], json_encode( $w ) );
+$red = broken_lines( $m, 'metro' );
+check_same( '…the red line names no assumed day', 'Building 500 · Metronidazole: no dose is logged for this run — the run is broken. The next dose starts a new run: it and 4 more, every other day. The bath moves to 12-24-26.', $red[0]['text'] ?? null );
+check( '…the block too', says( $m, $g, 'metro', 'New run, dose 1 of 5 (no dose is logged for this run).' ), (string) line_of( $m, $g, 'metro' ) );
+check( '…and the Board line names no day', 'Missed: Metronidazole — answer on To do' === Missed::board_text( $m, 'b5' ), Missed::board_text( $m, 'b5' ) );
+// A real last dose keeps its day.
+$s = fresh();
+$g = group( $s, 511, 'Test Goby', 3, d( 1 ) );
+perfect( $s, 5, d( 1 ), d( 1 ), d( 7 ), array( 'metro@' . d( 6 ) ) );
+check( 'a real last dose (12-04): "no dose since 12-04-26" as before', false !== strpos( broken_lines( m( $s, d( 8 ) ), 'metro' )[0]['text'], 'no dose since 12-04-26' ) );
+// The fluke treatment: its first dose (12-08) assumed before the install day 12-10; no second by 12-15.
+$s = fresh( array( 'since' => d( 10 ) ) );
+$g = group( $s, 511, 'Test Goby', 3, d( 1 ) );
+perfect( $s, 5, d( 1 ), d( 1 ), d( 15 ), array( 'fluke@' . d( 8 ), 'fluke@' . d( 14 ) ) );
+$m  = m( $s, d( 16 ) );
+$it = null;
+foreach ( $m['items'] as $i ) {
+	if ( 'run' === $i['kind'] && $fk === $i['med'] ) {
+		$it = $i;
+	}
+}
+check( 'fluke after an assumed first dose: "was due by 12-15-26; no dose is logged for this run", never "7 days after 12-08-26"', null !== $it && false !== strpos( $it['text'], 'dose 2 was due by 12-15-26; no dose is logged for this run.' ) && false === strpos( $it['text'], '12-08-26' ), json_encode( texts( $m ) ) );
+
 fh_finish();
