@@ -1113,6 +1113,20 @@ metro( $s, 5, d( 10 ) );
 $w11 = walk( m( $s, d( 11 ) ), 'b5', 'metro', $g );
 check( '…a dose on the change day: 12-10 dose 5 of 6 due, 12-11 the run not finished (12-02 … 12-10 counted)', null !== $w10 && null !== $w11 && 'due' === $w10['state'] && 5 === (int) $w10['n'] && 'done' !== $w11['state'] && '12-02 12-04 12-06 12-08 12-10' === counted( $w11 ), json_encode( array( null === $w10 ? null : array( $w10['state'], $w10['n'] ), null === $w11 ? null : array( $w11['state'], counted( $w11 ) ) ) ) );
 Missed::store( Missed::with_rule( Missed::stored(), 'metro', Courses::seed_rule( 'metro' ) ) );
+// The days before a run's numbers change keep the numbers they had; the running treatment is worked out with the new
+// ones. Test Goby in 511 (14 Day CM from 12-01): Metronidazole 12-02, then 12-06 (4 days: the run broke, 12-06 began
+// run 2), 12-08, 12-10. On 12-10 at 3 PM "how late still holds" becomes 4 days; 12-12 is given. On 12-13 the run
+// is 12-06 12-08 12-10 12-12, dose 5 due 12-14: the break of 12-05 is not read again with the new numbers.
+$s = fresh();
+$g = group( $s, 511, 'Test Goby', 3, d( 1 ) );
+perfect( $s, 5, d( 1 ), d( 1 ), d( 10 ), array( 'metro@' . d( 4 ) ) );
+m( $s, d( 10 ) );
+Missed::store( Missed::with_rule( Missed::stored(), 'metro', array( 'gap' => 2, 'slack' => 4, 'run' => 5, 'late_red' => true, 'extra' => true ) ) );
+m( $s, d( 11 ) );
+metro( $s, 5, d( 12 ) );
+$w13 = walk( m( $s, d( 13 ) ), 'b5', 'metro', $g );
+check( '…"how late still holds" made 4 days on 12-10: on 12-13 the run is 12-06 … 12-12 (the break of 12-05 stays), dose 5 due 12-14', null !== $w13 && '12-06 12-08 12-10 12-12' === counted( $w13 ) && d( 14 ) === (string) $w13['next_due'], json_encode( null === $w13 ? null : array( counted( $w13 ), $w13['next_due'], $w13['state'], $w13['run_no'], $w13['n'] ) ) );
+Missed::store( Missed::with_rule( Missed::stored(), 'metro', Courses::seed_rule( 'metro' ) ) );
 
 /* ================================================================== */
 /*  Part B — random quarantines                                        */
