@@ -969,7 +969,8 @@ system temp directory (`FH_TEST_TMP` overrides).
   no such run (14 Day CF, CQ) and a run on time never red there, a
   temporary tank's missed copper tests kept after the group leaves it,
   missed steps kept on their own water's shift after a move, done is done
-  (a group finished on CQ moved into 14 Day CM), the steps of the bath
+  (a group finished on CQ, or on Trifecta — its last step's day —, moved
+  into 14 Day CM: nothing listed, no dose asked), the steps of the bath
   and move day itself, a held group in water dosed for others still held
   past its bath day with the template saved. Part B:
   32 seeded worlds × 24 mornings, Spa 600 on 14 Day CM, 14 Day CF, CQ or

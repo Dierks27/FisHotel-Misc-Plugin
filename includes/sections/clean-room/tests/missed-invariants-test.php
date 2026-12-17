@@ -527,6 +527,20 @@ $after = array( m( $s, d( 20 ) ), m( $s, d( 21 ) ) );
 check( 'held on 12-20 before and after the Save, and on 12-21', in_array( $g, $before['held'], true ) && in_array( $g, $after[0]['held'], true ) && in_array( $g, $after[1]['held'], true ), json_encode( array( $before['held'], $after[0]['held'], $after[1]['held'] ) ) );
 check_same( '…the Save changes no walk, shift or hold', inv_facts( $before ), inv_facts( $after[0] ) );
 
+echo "A15. Done is done on a schedule with no move step: Trifecta ends on its last step's day (FUZZ-3 R3X family)\n";
+// The whole of Trifecta in 611 (its last step on day 15, 12-15), everything done; moved to 511 (14 Day CM) on 12-18:
+// nothing listed on 12-19 or 12-22, and its To do there asks no Metronidazole or fluke treatment.
+$s = fresh();
+inv_b6( $s, 'Trifecta' );
+$g = group( $s, 611, 'Test Goby', 3, d( 1 ) );
+for ( $n = 1; $n <= 17; $n++ ) {
+	inv_all( $s, d( $n ) );
+}
+move( $s, $g, 611, 511, d( 18 ) );
+$m19 = m( $s, d( 19 ) );
+$m22 = m( $s, d( 22 ) );
+check( 'nothing listed on 12-19 nor 12-22; no run dose asked', 0 === $m19['count'] + $m22['count'] && null === line_of( $m19, $g, 'metro' ) && null === line_of( $m22, $g, $fk ), json_encode( array( texts( $m19 ), texts( $m22 ), $m22['todo_steps'][ $g ] ?? null ) ) );
+
 /* ================================================================== */
 /*  Part B — random quarantines                                        */
 /* ================================================================== */

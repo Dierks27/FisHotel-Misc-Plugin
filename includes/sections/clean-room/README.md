@@ -2425,8 +2425,11 @@ shop's midnight; feeding and the bath / move step are never an alert.
   broken-run line. A run that read finished stays finished in any water
   the group moves to, and a group that reached its bath and move day with
   every run finished is judged for nothing more after that day (the
-  steps of that day itself are judged; its finish day and shift stay as
-  they were, wherever it moves).
+  steps of that day itself are judged; its bath and move day stays the
+  day it finished, wherever it moves, and no dose of a run is asked of it
+  in the water it moves to; a schedule with no move step, Trifecta, ends
+  on the last day one of its steps runs — the planned Clean Room day the
+  screens show).
 - A group's days in a water it stood in before are judged on THAT
   water's schedule as it stood on the day the group left it
   (`Missed::history()`): its one-day steps on that water's finish shift
