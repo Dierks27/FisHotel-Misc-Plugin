@@ -205,4 +205,38 @@ $done = \FisHotel\Misc\Sections\Clean_Room\Qt_Start::set( $s, array( $g ), '2027
 check( 'Qt_Start::set() anywhere else: still refused more than 14 days after Received', array( $g => 'late' ) === $done['refused'] && array() === $done['event_ids'], json_encode( $done ) );
 check( '…and Replay::qt_start_check() by default too', 'late' === Replay::qt_start_check( '2027-01-15', null, d( 1 ), '2027-01-15', 'in_qt' ) && 'ok' === Replay::qt_start_check( '2027-01-15', null, d( 1 ), '2027-01-15', 'in_qt', null ) );
 
+/* ------------------------------------------------------------------ */
+echo "5. The new bath and move day is said as soon as it moves (Other fix 1)\n";
+
+/** The block of a building on a day's To do (the list the desk and the phone draw). */
+function block_of( $store, $today, $building_id ) {
+	global $settings, $protocols;
+	foreach ( $store->room( $today, $settings, $protocols )['todo']['blocks'] as $block ) {
+		if ( (int) ( $block['building_id'] ?? 0 ) === (int) $building_id ) {
+			return $block;
+		}
+	}
+	return null;
+}
+// Metro 02, 04 given, 06 missed. On 12-07 the dose still holds: given today, the doses after it move one day, and
+// the bath (planned day 16 = 12-16) moves to 12-17. On 12-08 the run is broken: a new run 08 … 16, the bath on
+// 12-16 + 6 = 12-22.
+$s = fresh();
+$g = group( $s, 511, 'Test Goby', 3, d( 1 ) );
+perfect( $s, 5, d( 1 ), d( 1 ), d( 8 ), array( 'metro@' . d( 6 ), 'metro@' . d( 8 ) ) );
+$m7 = m( $s, d( 7 ) );
+check_same( 'the last-day line says the new bath day', array( 'Building 500 · Metronidazole dose 3 of 5 was due 12-06-26 and is not logged. Today is the last day this run holds; the doses after it move one day later. The bath moves to 12-17-26.' ), texts( $m7 ) );
+$b7 = block_of( $s, d( 7 ), 5 );
+check_same( '…and the block a grey line', 'Bath and move to the Clean Room: now 12-17-26 (planned 12-16-26).', $b7['moved']['text'] ?? null );
+$phone = \FisHotel\Misc\Sections\Clean_Room\Front_Desk::todo_screen( $s->room( d( 7 ), $settings, $protocols )['todo'], $settings );
+check( '…the phone\'s list carries the same block line', 'Bath and move to the Clean Room: now 12-17-26 (planned 12-16-26).' === ( $phone['blocks'][0]['moved']['text'] ?? ( $phone['blocks'][1]['moved']['text'] ?? '' ) ), json_encode( array_column( $phone['blocks'], 'moved' ) ) );
+$m8 = m( $s, d( 8 ) );
+check_same( 'broken on 12-08: the broken line says the bath moves to 12-22', array( 'Building 500 · Metronidazole: no dose since 12-04-26 — the run is broken. The next dose starts a new run: it and 4 more, every other day. The bath moves to 12-22-26.' ), texts( $m8 ) );
+check_same( '…the block: now 12-22-26', 'Bath and move to the Clean Room: now 12-22-26 (planned 12-16-26).', block_of( $s, d( 8 ), 5 )['moved']['text'] ?? null );
+// Nothing moved: no line, the block as before.
+$s = fresh();
+$g = group( $s, 511, 'Test Goby', 3, d( 1 ) );
+perfect( $s, 5, d( 1 ), d( 1 ), d( 7 ) );
+check( 'every dose on its day: no moved line in the block', ! isset( block_of( $s, d( 7 ), 5 )['moved'] ) );
+
 fh_finish();

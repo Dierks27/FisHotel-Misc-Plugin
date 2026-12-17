@@ -822,6 +822,7 @@ class Todo {
 		$clocks = array();
 		$mixed  = false;
 		$held_stays = array();
+		$day_stays  = array();
 		foreach ( $tanks as $tank ) {
 			$ids[]   = (int) $tank['id'];
 			$has_any = false;
@@ -839,8 +840,10 @@ class Todo {
 					continue;
 				}
 				if ( isset( $stay['day'] ) && null !== $stay['day'] && empty( $stay['qt_waiting'] ) ) {
-					$days[] = (int) $stay['day'];
-					$mine   = $own[ (int) ( $stay['id'] ?? 0 ) ] ?? $steps;
+					$stay['tank_number'] = (int) ( $tank['number'] ?? 0 );
+					$day_stays[]         = $stay;
+					$days[]              = (int) $stay['day'];
+					$mine                = $own[ (int) ( $stay['id'] ?? 0 ) ] ?? $steps;
 					if ( isset( $own[ (int) ( $stay['id'] ?? 0 ) ] ) ) {
 						$mixed = true;
 					}
@@ -896,7 +899,23 @@ class Todo {
 			'fast'        => self::fast_note( $fast, $building, $label ),
 			// Fish waiting for their QT start, or starting it today (0.46.36): shown, never ticked, never counted.
 			'waiting'     => $waiting,
-		) + ( $held_stays ? array( 'held' => self::held_note( $held_stays ) ) : array() );
+		) + ( $held_stays ? array( 'held' => self::held_note( $held_stays ) ) : array() ) + self::moved_note( $missed, $day_stays, $today );
+	}
+
+	/**
+	 * The grey line of a block while a late medication run moves its bath
+	 * and move day (0.46.39): { text } — "Bath and move to the Clean Room:
+	 * now 12-17-26 (planned 12-16-26)." Shown, never ticked, never counted;
+	 * nothing at all while nothing moved (the block as before).
+	 *
+	 * @param array|null $missed Missed::room().
+	 * @param array[]    $stays  The block's groups on a treatment day (tank_number set).
+	 * @param string     $today  Site date.
+	 * @return array
+	 */
+	public static function moved_note( $missed, array $stays, $today ) {
+		$text = is_array( $missed ) && ! empty( $missed['moves'] ) ? Missed::moved_line( (array) $missed['moves'], $stays, (string) $today ) : '';
+		return '' !== $text ? array( 'moved' => array( 'text' => $text ) ) : array();
 	}
 
 	/**
@@ -1074,13 +1093,16 @@ class Todo {
 		$groups  = 0;
 		$held    = is_array( $missed ) ? array_flip( array_map( 'intval', (array) ( $missed['held'] ?? array() ) ) ) : array();
 		$held_stays = array();
+		$day_stays  = array();
 		foreach ( (array) ( $tank['occupants'] ?? array() ) as $stay ) {
 			if ( (int) ( $stay['qty_live'] ?? 0 ) > 0 ) {
 				$fish += (int) $stay['qty_live'];
 				$groups++;
+				$stay['tank_number'] = (int) ( $tank['number'] ?? 0 );
 				if ( isset( $held[ (int) ( $stay['id'] ?? 0 ) ] ) ) {
-					$stay['tank_number'] = (int) ( $tank['number'] ?? 0 );
-					$held_stays[]        = $stay;
+					$held_stays[] = $stay;
+				} else {
+					$day_stays[] = $stay;
 				}
 			}
 		}
@@ -1138,7 +1160,7 @@ class Todo {
 			'fast'        => isset( $tank['fast'] ) && is_array( $tank['fast'] ) ? $tank['fast'] : null,
 			// A quarantine temporary tank with fish waiting for their QT start: shown, never counted.
 			'waiting'     => self::waiting_note( array( $tank ), $today ),
-		) + ( $held_stays ? array( 'held' => self::held_note( $held_stays ) ) : array() );
+		) + ( $held_stays ? array( 'held' => self::held_note( $held_stays ) ) : array() ) + self::moved_note( $missed, $day_stays, $today );
 	}
 
 	/**

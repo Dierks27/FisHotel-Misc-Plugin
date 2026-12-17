@@ -4940,6 +4940,10 @@
 		if (block.waiting && block.waiting.start_text) {
 			node.appendChild(el('p', { class: 'fh-fd-fast', text: block.waiting.start_text }));
 		}
+		if (block.moved && block.moved.text) {
+			// A late medication run moved the bath and the move (0.46.39): grey, never ticked, never counted.
+			node.appendChild(el('p', { class: 'fh-fd-fast fh-fd-moved', text: block.moved.text }));
+		}
 		if (!items.length) {
 			if (!fast) {
 				node.appendChild(el('p', { class: 'fh-fd-muted', text: temp ? t('nothingDueHere', 'Nothing is due on this tank today.') : t('noFishSystem', 'No fish in this system — nothing is due.') }));

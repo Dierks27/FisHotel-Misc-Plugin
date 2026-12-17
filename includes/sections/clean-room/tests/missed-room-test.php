@@ -264,7 +264,7 @@ $s = fresh();
 $a = group( $s, 511, 'Test Goby', 4, d( 1 ) );
 perfect( $s, 5, d( 1 ), d( 6 ), array( 'metro@' . d( 6 ) ) );
 $m = missed( $s, d( 7 ) );
-check_same( 'one day late, on 12-07: the run line, in his words', array( 'Building 500 · Metronidazole dose 3 of 5 was due 12-06-26 and is not logged. Today is the last day this run holds; the doses after it move one day later.' ), texts( $m ) );
+check_same( 'one day late, on 12-07: the run line, in his words', array( 'Building 500 · Metronidazole dose 3 of 5 was due 12-06-26 and is not logged. Today is the last day this run holds; the doses after it move one day later. The bath moves to 12-17-26.' ), texts( $m ) );
 check( '…kind run, red, subject course:metro, due 12-06; the finish moves 1 day', 'run' === $m['items'][0]['kind'] && true === $m['items'][0]['red'] && 'course:metro' === $m['items'][0]['subject'] && d( 6 ) === $m['items'][0]['due'] && 1 === $m['shift'][ $a ] );
 $steps = array_column( $m['steps'][ $a ], null, 'label' );
 check( '…the bath moves to day 17 (12-17), the copper test runs on to day 16', 17 === $steps['Bath, then move to the Clean Room']['day'] && 16 === $steps['Copper test']['until'] );
@@ -278,14 +278,14 @@ $s = fresh();
 $a = group( $s, 511, 'Test Goby', 4, d( 1 ) );
 perfect( $s, 5, d( 1 ), d( 7 ), array( 'metro@' . d( 6 ) ) );
 $m = missed( $s, d( 8 ) );
-check_same( 'two days late, on 12-08: broken', array( 'Building 500 · Metronidazole: no dose since 12-04-26 — the run is broken. The next dose starts a new run: it and 4 more, every other day.' ), texts( $m ) );
+check_same( 'two days late, on 12-08: broken', array( 'Building 500 · Metronidazole: no dose since 12-04-26 — the run is broken. The next dose starts a new run: it and 4 more, every other day. The bath moves to 12-22-26.' ), texts( $m ) );
 check( '…the finish moves 6 days', 6 === $m['shift'][ $a ] && 'broken' === $m['items'][0]['state'] );
 // The first dose missed: 12-02 no metro; on 12-03 the last day for dose 1, on 12-04 the next dose starts the run.
 $s = fresh();
 $a = group( $s, 511, 'Test Goby', 4, d( 1 ) );
 perfect( $s, 5, d( 1 ), d( 3 ), array( 'metro@' . d( 2 ) ) );
-check_same( 'the first dose missed, on 12-03', array( 'Building 500 · Metronidazole dose 1 of 5 was due 12-02-26 and is not logged. Today is the last day this run holds; the doses after it move one day later.' ), texts( missed( $s, d( 3 ) ) ) );
-check_same( '…on 12-04', array( 'Building 500 · Metronidazole dose 1 of 5 was due 12-02-26 and is not logged. The next dose starts the run: it and 4 more, every other day.' ), texts( missed( $s, d( 4 ) ) ) );
+check_same( 'the first dose missed, on 12-03', array( 'Building 500 · Metronidazole dose 1 of 5 was due 12-02-26 and is not logged. Today is the last day this run holds; the doses after it move one day later. The bath moves to 12-17-26.' ), texts( missed( $s, d( 3 ) ) ) );
+check_same( '…on 12-04', array( 'Building 500 · Metronidazole dose 1 of 5 was due 12-02-26 and is not logged. The next dose starts the run: it and 4 more, every other day. The bath moves to 12-18-26.' ), texts( missed( $s, d( 4 ) ) ) );
 
 /* ------------------------------------------------------------------ */
 echo "6. The fluke treatment: day 7 is fine, day 8 starts over\n";
@@ -298,7 +298,7 @@ $m = missed( $s, d( 15 ) );
 check( 'second fluke dose not given by 12-15 (day 7 after 12-08): no alert yet', 0 === $m['count'], json_encode( texts( $m ) ) );
 $m = missed( $s, d( 16 ) );
 $name = Protocol::medication_label( $fk );
-check_same( 'on 12-16 (day 8): the item', array( 'Building 500 · ' . $name . ': dose 2 was due by 12-15-26 (7 days after 12-08-26). The next dose counts as a new first dose; another follows 6 to 7 days after it.' ), texts( $m ) );
+check_same( 'on 12-16 (day 8): the item', array( 'Building 500 · ' . $name . ': dose 2 was due by 12-15-26 (7 days after 12-08-26). The next dose counts as a new first dose; another follows 6 to 7 days after it. The bath moves to 12-24-26.' ), texts( $m ) );
 // Projected: a new first dose today 12-16, the second 12-22 → planned 12-14 → shift 8. The bath day 16 + 8 = 24.
 check( '…the finish moves 8 days', 8 === $m['shift'][ $a ] );
 // Given on 12-15 (day 7): fine; the bath keeps its 2 days → shift 1.
@@ -317,7 +317,7 @@ perfect( $s, 5, d( 1 ), d( 9 ), array( 'fluke@' . d( 8 ) ) );
 $m = missed( $s, d( 8 ) );
 check( 'the first fluke dose on its own day (12-08): due, no alert', 0 === $m['count'], json_encode( texts( $m ) ) );
 $m = missed( $s, d( 9 ) );
-check_same( 'the first fluke dose not given on 12-08: a red alert on 12-09', array( 'Building 500 · ' . $name . ' dose 1 of 2 was due 12-08-26 and is not logged. Today is the last day this run holds; the doses after it move one day later.' ), texts( $m ) );
+check_same( 'the first fluke dose not given on 12-08: a red alert on 12-09', array( 'Building 500 · ' . $name . ' dose 1 of 2 was due 12-08-26 and is not logged. Today is the last day this run holds; the doses after it move one day later. The bath moves to 12-17-26.' ), texts( $m ) );
 check( '…kind run, red, last_day, subject course:<fluke>, due 12-08', 1 === $m['count'] && 'run' === $m['items'][0]['kind'] && true === $m['items'][0]['red'] && 'last_day' === $m['items'][0]['state'] && 'course:' . $fk === $m['items'][0]['subject'] && d( 8 ) === $m['items'][0]['due'] );
 // Metro dose 4 (12-08) skipped too: two alerts on 12-09, one per medication (rules check case B4).
 $s = fresh();

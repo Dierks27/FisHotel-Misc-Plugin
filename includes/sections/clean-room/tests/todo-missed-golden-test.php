@@ -365,7 +365,7 @@ foreach ( $xp->query( './/li[contains(@class,"fh-cr-missed__item")]', $box->item
 	}
 	$verbs[] = implode( ',', $one );
 }
-check_same( '…the lines: the run first, then the copper test of the day it was not read', array( 'Building 500 · Metronidazole dose 3 of 5 was due 03-08-31 and is not logged. Today is the last day this run holds; the doses after it move one day later.', 'Building 500 · No copper reading on 03-08-31.' ), $lines );
+check_same( '…the lines: the run first, then the copper test of the day it was not read', array( 'Building 500 · Metronidazole dose 3 of 5 was due 03-08-31 and is not logged. Today is the last day this run holds; the doses after it move one day later. The bath moves to 03-19-31.', 'Building 500 · No copper reading on 03-08-31.' ), $lines );
 check_same( '…each line with its answers (0.46.39 step 6): the run — log it now, not done; the copper test — log it now, done late, not done', array( 'done,skip', 'done,late,skip' ), $verbs );
 check( '…first on the page: before the count line and every block', false !== strpos( $html, 'id="fh-missed"' ) && strpos( $html, 'id="fh-missed"' ) < strpos( $html, 'fh-cr-todo-top' ) );
 check( '…and the count line says "· 2 missed", linked to the box', 1 === $xp->query( '//a[@class="fh-cr-todo-missed" and @href="#fh-missed" and normalize-space(.)="· 2 missed"]' )->length );

@@ -215,6 +215,10 @@ $fh_pull_first = isset( $list['pull'] ) && is_array( $list['pull'] ) && (int) ( 
 				<p class="fh-cr-fast fh-cr-qt-held"><?php echo esc_html( $fh_block['held']['text'] ); ?> <a href="#fh-missed"><?php esc_html_e( 'Answer above', 'fishotel-misc-plugin' ); ?> &uarr;</a></p>
 			<?php endif; ?>
 
+			<?php if ( ! empty( $fh_block['moved']['text'] ) ) : // A late medication run moved the bath and the move (0.46.39): said as soon as it moves. ?>
+				<p class="fh-cr-fast fh-cr-moved"><?php echo esc_html( $fh_block['moved']['text'] ); ?></p>
+			<?php endif; ?>
+
 			<?php if ( ! $fh_block['items'] && empty( $fh_block['fast'] ) ) : ?>
 				<p class="fh-cr-building__empty">
 					<?php

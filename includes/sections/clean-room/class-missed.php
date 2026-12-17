@@ -1161,6 +1161,7 @@ class Missed {
 			'steps'        => array(),
 			'shift'        => array(),
 			'shift_why'    => array(),
+			'moves'        => array(),
 			'course_lines' => array(),
 			'count'        => 0,
 			'answered'     => array(),
@@ -1293,7 +1294,10 @@ class Missed {
 			foreach ( $result['extras'] as $extra ) {
 				$out['extras'][] = $extra;
 			}
-			unset( $result['steps'], $result['shift'], $result['shift_why'], $result['todo_steps'], $result['water_steps'], $result['extras'] );
+			foreach ( $result['moves'] as $stay_id => $move ) {
+				$out['moves'][ $stay_id ] = $move;
+			}
+			unset( $result['steps'], $result['shift'], $result['shift_why'], $result['todo_steps'], $result['water_steps'], $result['extras'], $result['moves'] );
 			$out['waters'][ $key ] = $result;
 			foreach ( $result['missed'] as $item ) {
 				$out['items'][] = $item;
@@ -1479,6 +1483,41 @@ class Missed {
 		}
 		/* translators: %s: medication */
 		return sprintf( __( 'a %s dose was late', 'fishotel-misc-plugin' ), $name );
+	}
+
+	/**
+	 * The grey line a building's To do block and the phone show while a
+	 * shift is in force (pure): "Bath and move to the Clean Room: now
+	 * 12-17-26 (planned 12-16-26)." — one per day pair, naming its groups
+	 * when the block has more than one pair; nothing on or after the new
+	 * day (the To do's own bath line says it then).
+	 *
+	 * @param array   $moves room()['moves']: stay id => { planned, now }.
+	 * @param array[] $stays The block's groups (id, tank_number, species, qty_live, batch_order_ref).
+	 * @param string  $today Site date.
+	 * @return string '' when nothing moved.
+	 */
+	public static function moved_line( array $moves, array $stays, $today ) {
+		$pairs = array();
+		foreach ( $stays as $stay ) {
+			$move = $moves[ (int) ( $stay['id'] ?? 0 ) ] ?? null;
+			if ( ! is_array( $move ) || strcmp( (string) $today, (string) $move['now'] ) >= 0 ) {
+				continue;
+			}
+			$pairs[ $move['now'] . '|' . $move['planned'] ][] = $stay;
+		}
+		ksort( $pairs );
+		$lines = array();
+		foreach ( $pairs as $pair => $list ) {
+			list( $now, $planned ) = explode( '|', $pair );
+			/* translators: 1: date, 2: date */
+			$line = sprintf( __( 'Bath and move to the Clean Room: now %1$s (planned %2$s).', 'fishotel-misc-plugin' ), \FisHotel\Misc\Dates::us( $now ), \FisHotel\Misc\Dates::us( $planned ) );
+			if ( count( $pairs ) > 1 ) {
+				$line = rtrim( $line, '.' ) . ' — ' . self::groups_text( $list ) . '.';
+			}
+			$lines[] = $line;
+		}
+		return implode( ' ', $lines );
 	}
 
 	/**
@@ -1675,6 +1714,18 @@ class Missed {
 			}
 		}
 
+		// The bath and the move day a shift puts in force, said as soon as it moves (planned → now).
+		$bath = array();
+		foreach ( $judged as $at => $clock ) {
+			if ( $move_day > 0 && (int) ( $shift[ $at ] ?? 0 ) > 0 ) {
+				$planned     = Replay::add_days( $clock['start'], $move_day - 1 );
+				$bath[ $at ] = array(
+					'planned' => $planned,
+					'now'     => Replay::add_days( $planned, (int) $shift[ $at ] ),
+				);
+			}
+		}
+		$moves_out  = array();
 		$steps_out  = array();
 		$shift_out  = array();
 		$why_out    = array();
@@ -1717,6 +1768,9 @@ class Missed {
 				$shift_out[ $stay_id ] = (int) ( $shift[ $at ] ?? 0 );
 				if ( isset( $why[ $at ] ) && (int) ( $shift[ $at ] ?? 0 ) > 0 ) {
 					$why_out[ $stay_id ] = $why[ $at ];
+				}
+				if ( isset( $bath[ $at ] ) ) {
+					$moves_out[ $stay_id ] = $bath[ $at ];
 				}
 				$todo_out[ $stay_id ] = $now;
 			}
@@ -1794,6 +1848,7 @@ class Missed {
 				$cands[ $walk['state'] ][] = array(
 					'walk'  => $walk,
 					'stood' => $stood,
+					'at'    => $at,
 				);
 				foreach ( $clock['stays'] as $stay_id ) {
 					$groups[] = (int) $stay_id;
@@ -1814,7 +1869,14 @@ class Missed {
 			if ( isset( $live[ $key . '|' . $subject . '|' . $due ] ) && in_array( $live[ $key . '|' . $subject . '|' . $due ]['verb'], array( 'skip', 'late' ), true ) ) {
 				continue;
 			}
-			$item           = self::run_item( $water, $med, $info['rule'], $rep['walk'], $due, $subject, (bool) $rep['stood'] );
+			$baths = array();
+			foreach ( $cands[ $state ] as $cand ) {
+				if ( isset( $bath[ $cand['at'] ] ) ) {
+					$baths[ $bath[ $cand['at'] ]['now'] ] = true;
+				}
+			}
+			ksort( $baths );
+			$item           = self::run_item( $water, $med, $info['rule'], $rep['walk'], $due, $subject, (bool) $rep['stood'], array_keys( $baths ) );
 			$item['groups'] = array_values( array_unique( $groups ) );
 			$item['log_ok'] = (bool) $rep['stood'];
 			$items_run[]    = $item;
@@ -1895,6 +1957,7 @@ class Missed {
 			'steps'       => $steps_out,
 			'shift'       => $shift_out,
 			'shift_why'   => $why_out,
+			'moves'       => $moves_out,
 			'todo_steps'  => $todo_out,
 			'water_steps' => $water_out,
 			'extras'      => array_values( $extras_out ),
@@ -2309,9 +2372,10 @@ class Missed {
 	 * @param string $due     The due day it is about.
 	 * @param string $subject 'course:<med>' (a dose on its last day) or 'broken:<med>' (the run broke): two lines.
 	 * @param bool   $here    Whether the group stood in this water the day the dose was due.
+	 * @param string[] $baths  The bath and move days now in force for its groups (a shift; [] = as planned).
 	 * @return array
 	 */
-	private static function run_item( array $water, $med, array $rule, array $walk, $due, $subject = '', $here = true ) {
+	private static function run_item( array $water, $med, array $rule, array $walk, $due, $subject = '', $here = true, array $baths = array() ) {
 		$subject = '' !== (string) $subject ? (string) $subject : 'course:' . $med;
 		$where  = (string) $water['label'];
 		$label  = Protocol::medication_label( $med );
@@ -2339,6 +2403,14 @@ class Missed {
 		} else {
 			/* translators: 1: water, 2: medication, 3: last dose, 4: doses after the first, 5: "every other day" */
 			$text = sprintf( __( '%1$s · %2$s: no dose since %3$s — the run is broken. The next dose starts a new run: it and %4$d more, %5$s.', 'fishotel-misc-plugin' ), $where, $label, \FisHotel\Misc\Dates::us( (string) $walk['last'] ), $needed - 1, self::every_words( (int) $rule['gap'], (int) $rule['slack'] ) );
+		}
+		if ( $baths ) {
+			// The new bath and move day, as soon as it moves (the day it is if the next dose goes in today).
+			$text .= ' ' . ( 1 === count( $baths )
+				/* translators: %s: date */
+				? sprintf( __( 'The bath moves to %s.', 'fishotel-misc-plugin' ), \FisHotel\Misc\Dates::us( (string) $baths[0] ) )
+				/* translators: %s: dates */
+				: sprintf( __( 'The baths move to %s.', 'fishotel-misc-plugin' ), implode( ', ', array_map( array( '\FisHotel\Misc\Dates', 'us' ), $baths ) ) ) );
 		}
 		return array(
 			'id'      => $water['key'] . '|' . $subject . '|' . $due,
