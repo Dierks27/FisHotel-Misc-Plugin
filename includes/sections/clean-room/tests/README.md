@@ -72,6 +72,8 @@ php  includes/sections/clean-room/tests/unpack-bag-order-test.php # 0.46.37: Unp
 php  includes/sections/clean-room/tests/unpack-split-undo-test.php # 0.46.37: History's Undo of a split row takes back the whole split; a bag's Undo sees a count of the part it split off; the Undo of a bag that moved an emptied group puts it back
 php  includes/sections/clean-room/tests/undo-whole-test.php     # 0.46.37: an Undo of several rows is whole or not at all — the refusal table (every kind of Undo × every later thing)
 php  includes/sections/clean-room/tests/unpack-bag-note-test.php # 0.46.37: Unpack::parse_bag_note() without a pattern over the middle dot, the same answers as before
+php  includes/sections/clean-room/tests/unpack-late-test.php    # 0.46.38.1: Unpack days after Received — the 14-day rule, "4 days ago", the order on the phone, phone = desk (groups, day numbers, Ready to ship, lines, To do, exports, the saved Start QT late)
+php  includes/sections/clean-room/tests/unpack-voice-test.php   # 0.46.38.1: Unpack — the lead words, every way a size is written, "24 inch" asked as "2 fish · 4 in?"
 php  includes/sections/clean-room/tests/stats-test.php
 php  includes/sections/clean-room/tests/stats-prices-test.php
 php  includes/sections/clean-room/tests/stats-sales-test.php
@@ -149,6 +151,7 @@ node includes/sections/clean-room/tests/todo-dose.test.js       # 0.46.38: the d
 node includes/sections/clean-room/tests/qt-start-phone.test.js  # 0.46.36: the phone — waiting / QT started words, the strip, which groups move, the read-back (never counted down), voice
 node includes/sections/clean-room/tests/front-desk-unpack.test.js # 0.46.36: the Unpack screens — sizes as the server's, the draft, the read-back's words, the list, what Yes posts, the wiring
 node includes/sections/clean-room/tests/front-desk-unpack-screens.test.js # 0.46.37: the Unpack screens mounted — "did not come" for one of two lines, Yes ready after a refusal, the once-per-order question's first answers
+node includes/sections/clean-room/tests/front-desk-unpack-late.test.js # 0.46.38.1: the Unpack screens days after Received — "4 days ago", the order's day first, the saved Start QT late, the tank scanned, "24 inch", nextStep(), What you can say
 node includes/sections/clean-room/tests/sizes-tidy.test.js
 node includes/sections/clean-room/tests/dose-math.test.js
 node includes/sections/clean-room/tests/front-desk-dose.test.js
@@ -855,6 +858,42 @@ system temp directory (`FH_TEST_TMP` overrides).
   while it is today or still to come (`whenDefaults()`); every bag
   undone: the question is asked again, the old answer is not sent (the
   phone forgets it once a bag is in).
+- **unpack-late-test.php** (0.46.38.1) — the fish unpacked at the desk on
+  the Received day (a Received number typed on every line, nothing checked
+  in) and confirmed on the phone 4 days later: `Unpack::LATE_BAG_DAYS` is
+  `Replay::QT_START_MAX_LATE` (14), 14 days allowed, 15 refused with "more
+  than 14 days ago"; `late_note()` ("Received 12-14-26, 4 days ago", none
+  for today / yesterday); the order listed, its screen (`earliest`,
+  `lateNote`, `qtPending`), the desk's card; the same order confirmed on
+  the phone (Start QT late on a day already over, a bag per tank, one line
+  in two tanks, one dead, one typed 0) and checked in at the desk with the
+  same tanks and QT start ends with the same groups (Received day, QT
+  start, day number, Ready to ship suggestion, landed cost), lines, order
+  header, dates of every arrival and loss, To do and tank cards and three
+  exports, and the saved Start QT late forgotten in both; an all-dead
+  first bag keeps the QT start for the next lines; unticked, the saved day
+  is forgotten; a day still to come is kept as before; the answer refused
+  for a day still to come or 15 days back, nothing written. Fails on
+  0.46.38.
+- **unpack-voice-test.php** (0.46.38.1) — `Unpack_Parser` with the owner's
+  lead words (Confirmed received, Received, Confirm, Check in) in any
+  capitals and with filler words; every way a speech engine writes a size
+  (4", 4 inch, 4 inches, 4 in, four inch, 4-inch, 4 and a half inch, 4.5,
+  4 1/2, 4-1/2, 4½); "6 in tank 522" and "6 inch" as before; "24 inch",
+  "24"", "twenty four inch", "24 inches", "24-inch": never taken, the split
+  reading offered (and the whole one only when a size holds it); 12 / 36 /
+  99; 20 and 10 and a count said apart: a size question; within the chips:
+  no split; the alternative with nothing to ask wins. Fails on 0.46.38.
+- **front-desk-unpack-late.test.js** (0.46.38.1) — `lateNote()` /
+  `daysAgo()` / `addDays()` (the server's words); `whenDefaults()` /
+  `whenChoices()` / `whenNotes()`: the order's own day first and chosen up
+  to 14 days back, the saved Start QT late ticked (not when outside
+  Received … +14), "This changes the order's Received date …"; the
+  read-back's late line; the tank scanned (`bagDraft(read, line,
+  pageTank)`, "the tank you scanned", a said tank wins); the split taps
+  (`splitChoices()`, `applySplit()`, Yes waits); `nextStep()`; the screens
+  mounted: the question, the list's late line, What you can say, the bag
+  sheet's late line, what Yes posts (12-14 and 12-16), the tank page.
 - **supplier-fill-test.php** (0.46.36) — an order checked in with an empty
   Supplier box, then saved with one: the groups (split-off ones too) that
   have none take it and the message says how many; a supplier a group had

@@ -729,17 +729,39 @@ phone — 12 of 31 lines in, 2 did not come, 17 to go." A spoken arrival on
 a tank screen that has inches in it is never confirmed by the countdown
 (`Parser::parse()` → `no_auto`) and, while an order waits, offers
 "Unpack order 2026-14 instead" (the sentence is read there).
+**From a tank's QR code** (0.46.38.1): a Spa tank's screen lists the
+orders waiting under its fish rows (the picker's rows), and its rows, the
+Arrival band and the voice chip open the Unpack screen with the tank
+(`&tank=521&unpack=<id>`, `unpackHref()` in `js/front-desk.js`): a bag
+said or tapped without a tank goes into that tank, before the line's own
+tank ("Tank 522 — the tank you scanned. Tap another if not."); a tank
+said wins, and a Clean Room tank's page is no tank for a bag. Another bag
+of a line already in Tank 521, scanned at 522, goes into 522 (the server
+splits it off the line's group, as before).
 
 **Waiting order**: status draft / ordered / received, a line still in its
-bags, and a Received day empty, today or yesterday.
+bags, and a Received day empty, or from 14 days ago to today (decision 5;
+until 0.46.38.1 today or yesterday).
 
 **Once per order** (before the first bag, while nothing of the order is
-in): "When did these fish come in?" — Today, the order's Received date
-when it is yesterday, or another day (a native date input, yesterday to
-today). The answer goes with the first bag and becomes the order's one
-Received day. Here too: **Start QT late** with its "QT starts on" day,
+in): "When did these fish come in?" — the order's own Received date
+first, one tap, whenever a bag may still take it (up to 14 days back;
+0.46.38.1, `whenChoices()`), then Today, or another day (a native date
+input, 14 days back to today; a day still to come is refused). It comes
+chosen on the order's day. Under it the phone says "Received 12-14-26,
+4 days ago. The fish are put in dated that day." and, when the day picked
+is not the order's, "This changes the order's Received date from 12-14-26
+to 12-18-26." (`whenNotes()`). Until 0.46.38.1 an order received two or
+more days back was offered only Today, and answering it moved the order's
+Received day to today without a word. The answer goes with the first bag
+and becomes the order's one Received day. Here too: **Start QT late** with its "QT starts on" day,
 the same rules and words as the tick beside Check in received fish
-(Received … +14 days; *Start QT late*). The first bag of every line then
+(Received … +14 days; *Start QT late*). It comes ticked with the order's
+QT start, else with the order page's saved Start QT late
+(`Unpack_Bag::pending_qt()`, the screen's `qtPending`, 0.46.38.1) when it
+falls from the Received day up to 14 days after it — a day already over
+included (fish confirmed on the phone days after they came in, QT started
+meanwhile: 12-16 for fish received 12-14, confirmed 12-18). The first bag of every line then
 writes the QT start; a later bag joins a group that has it already; the
 desk's Check in received fish offers the same day for the lines still to
 check in. "Nothing of the order is in" means no line's group holds a fish
@@ -751,18 +773,35 @@ the order's QT start when it has none of its own (the one late day the
 order's groups share, split-off groups included — `shared_qt_start()`,
 also what the read-back and a line's first bag use; `refill_qt_start()`:
 written after the arrival and its DOA loss, before the splits, and taken
-back with the bag's Undo), and the answer says "QT starts …". A bag
+back with the bag's Undo), and the answer says "QT starts …". A QT start already
+over is never kept by `Qt_Start::order_day()`; the phone's answer keeps it
+as the order page's Start QT late instead while lines wait, and a line's
+first bag takes it while no group of the order holds fish
+(`Unpack_Bag::order_qt()`: the day kept for the order → the one day the
+groups share → that saved day) — so a first bag that was all dead does not
+lose it. Once no line waits it is forgotten, as the desk's check-in
+forgets it (`finish_order()`); answered without Start QT late it is
+forgotten at once. The same order confirmed on the phone and checked in at
+the desk with the same counts, tanks and QT start ends with the same
+groups, day numbers, Ready to ship suggestions, lines, To do and exports
+(tests/unpack-late-test.php). A bag
 taken back from a group that still holds another bag's fish leaves the
 group's QT start as it is (`Front_Desk::act_undo()` skips that bag's
 `qt_start:` note): those fish started QT on it too.
 
-**The list**: what the last bag did, whole (the status line at the foot
+**The list**: when the Received day is more than one day back, first and
+in the warning colour, "Received 12-14-26, 4 days ago — every bag goes in
+dated 12-14-26." (`Unpack::late_note()`, the phone's twin `lateNote()`;
+0.46.38.1), and every bag's read-back says "Received 12-14-26, 4 days
+ago — these fish go in dated 12-14-26."; what the last bag did, whole (the status line at the foot
 holds one line); *Still to unpack* (a line in but short stays there, grey),
 *In* (folded), *Did not come* (folded, each with **It came after all**),
 a *Find a fish…* box (name, scientific name, the supplier's wording, the
 code), **Not on this order…** and **Done — the rest did not come** (one
 confirm listing them). **Say a bag** (**Type a bag** where the browser
-cannot listen) and its "Say it like" line show only while a line is
+cannot listen), its "Say it like" line and a folded **What you can say**
+(0.46.38.1: the lead words — Confirmed received, Received, Confirm, Check
+in — and four sentences in the owner's words; `SAY_EXAMPLES`) show only while a line is
 still to unpack — waiting, or in but short (`offerSayBag()`). The header
 says "2 to go", or "1 short" when only short lines are left
 (`leftText()`). With nothing left it says "nothing left to unpack" and
@@ -819,6 +858,9 @@ aliases (`Unpack_Parser`):
 | `three powder blues two in 611 one in 621` | 2 → 611, 1 → 621 (no "and" needed between tanks) |
 | `a six line wrasse into 512` | one fish of the line "Six Line …" — a number word that belongs to a line's name stays with the name |
 | `a naso and two anthias` · `a six inch and a four inch blonde naso` | "One bag at a time: say one fish, then the next." |
+| `Confirmed received 2 4 inch Purple Firefish in tank 521` · `Received 2 four inch purple firefish into tank 521` · `Confirm 1 six inch blonde naso tank 511` (0.46.38.1) | the lead words Confirmed received / Received / Confirm / Check in, in any capitals, with or without "a", "the", "of", "please" — never part of a fish name (`Unpack_Parser::NOT_NAME`) |
+| `4"` · `4 inch` · `4 inches` · `4 in` · `four inch` · `4 and a half inch` · `4.5 inch` · `4 1/2 inch` · `4½ inch` | the size; "4 1/2", "4-1/2" and the half sign are 4.5 (`Unpack_Parser::halves()`) |
+| `Confirmed received 24 inch Purple Firefish in tank 521` · `twenty four inch` | never taken: "Did you say 2 fish · 4 in? Tap what you said." with a tap **2 fish · 4 in**, and **1 fish · 24 in (…)** only when a size on the list holds 24 in; Yes waits for the tap |
 
 A number followed by an inch word or mark is a **size, never a count**
 ("two in 511" stays two fish into 511). The count said first is the whole
@@ -833,12 +875,33 @@ a Spa tank, a size no list size holds, a count larger than the line
 expects: all said, never guessed. Speech errors in plain words: no
 connection, the microphone not allowed, nothing heard.
 
+**"24 inch"** (0.46.38.1). A speech engine may write "two four inch" as
+"24 inch" (or "twenty four inch", read the same). A size said in two digits
+above the phone's largest inch choice (8: `Unpack_Parser::MAX_INCH_CHOICE`,
+the chips' `INCH_CHOICES`) with no count said apart from it is never taken
+and never refused flatly: the reading carries `split` (2 fish · 4 in, with
+the size 4 in lands on) and `needs` holds `split`
+(`Unpack_Parser::split_reading()`); the read-back asks "Did you say 2 fish
+· 4 in? Tap what you said." and Yes waits. "1 fish · 24 in" is offered too
+only when a size on the list holds 24 in. "20 inch" and "10 inch" (no
+inches left over) and "3 24 inch" / "a 24 inch" (a count said apart) are
+asked as a size. Of three alternatives, the one with nothing to ask wins
+("2 4 inch" over "24 inch"). "6 inch" is still a size, never 6 fish.
+
+**One place for what was heard** (0.46.38.1). `nextStep()` in
+`js/front-desk-unpack.js` turns the server's reading into the next
+screen — the bag sheet with its draft, "Did not come", "Which fish?", "One
+bag at a time" or "Nothing heard" — and posts nothing. Say a bag and Type
+a bag go through it; a listener that hears sentences by itself later can
+hand them to the same function. Saving still needs the tap on **Yes, put
+it in**: a spoken yes is never taken.
+
 **The owner's decisions** (each in one place):
 
 | # | Decision | Built | Where to flip it |
 |---|----------|-------|------------------|
 | 4 | a fish exactly on the line between two sizes | the size typed on the order's line when it is one of the two (a line's first bag; "the size the order says"), else the smaller; the other a tap away on the read-back | `Parser::BOUNDARY_PICKS_SMALLER` (the phone's twin `BOUNDARY_PICKS_SMALLER` in `js/front-desk-unpack.js`; the line's size: `keepLineSize()` there) |
-| 5 | a bag more than one day after the order's Received day | refused: "Fish order 2026-14 was received on 12-10-26. Fish that came on another day go on a fish order of their own." | `Unpack::LATE_BAG_DAYS` (1) |
+| 5 | a bag more than 14 days after the order's Received day (0.46.38.1; was one day) | allowed up to 14 days, still dated the Received day, and said: "Received 12-14-26, 4 days ago"; later refused: "Fish order 2026-14 was received on 11-30-26, more than 14 days ago. Fish that came on another day go on a fish order of their own." | `Unpack::LATE_BAG_DAYS` (= `Replay::QT_START_MAX_LATE`, 14) |
 | 6 | a later bag of a line measured at another size | in at the line's size; the inches in its history; the read-back says so | `Unpack::LATER_BAG_TAKES_LINE_SIZE` |
 
 **What a bag writes** — what *Check in received fish* writes for one line
