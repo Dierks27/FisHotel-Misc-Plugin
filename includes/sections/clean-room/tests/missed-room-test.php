@@ -328,11 +328,11 @@ check( 'metro dose 4 and the first fluke dose both missed on 12-08: two red aler
 // The day-7 grace of the second dose is unchanged (above: no alert on 12-15).
 
 /* ------------------------------------------------------------------ */
-echo "7. Two QT days in one water: one rhythm\n";
+echo "7. Two QT days in one water: the later one came into a running quarantine (ROUND-5 B)\n";
 
-// A starts 12-01 (511), B starts 12-04 (512). The water doses metro 02, 04 … 14; copper read 2.4 every day.
-// A: 02 04 06 08 10 → done 12-10. B counts 04 (its QT start day) as its first: 04 06 08 10 12 → done 12-12.
-// B's "Copper Power to 2.4" (its day 2 = 12-05) is not dosed, but 2.4 is read every day after: back at level.
+// A starts 12-01 (511), B starts 12-04 (512): B came into Building 500's quarantine, running since 12-01 — the owner
+// never does that (ROUND-5 Addendum B1): B is not judged (no walk, no shift, nothing names it; on the Not checked
+// list). A is judged as ever: the water doses metro 02, 04 … 14; copper read 2.4 every day; A done 12-10.
 $s = fresh();
 $a = group( $s, 511, 'Test Goby', 4, d( 1 ) );
 $b = group( $s, 512, 'Test Clownfish', 2, d( 4 ) );
@@ -348,45 +348,44 @@ fluke( $s, 5, d( 8 ) );
 fluke( $s, 5, d( 14 ) );
 $m  = missed( $s, d( 15 ) );
 $wa = $m['waters']['b5']['courses']['metro']['per_group'][ $a ];
-$wb = $m['waters']['b5']['courses']['metro']['per_group'][ $b ];
-check( 'A done 12-10; B (QT start 12-04) done 12-12 — one rhythm, metro never daily', d( 10 ) === $wa['last'] && d( 12 ) === $wb['last'] && 'done' === $wb['state'] && array( d( 4 ), d( 6 ), d( 8 ), d( 10 ), d( 12 ) ) === array_column( $wb['counted'], 'date' ) );
-// B's fluke: A's dose on 12-08 is on or after B's QT start → B's first; 12-14 its second (6 apart). Done.
-$fb = $m['waters']['b5']['courses'][ $fk ]['per_group'][ $b ];
-check( 'B\'s fluke run: the water\'s 12-08 and 12-14', 'done' === $fb['state'] && array( d( 8 ), d( 14 ) ) === array_column( $fb['counted'], 'date' ) );
-check( 'nothing missed for either group; neither finish moves', 0 === $m['count'] && 0 === $m['shift'][ $a ] && 0 === $m['shift'][ $b ], json_encode( texts( $m ) ) );
-// The "for" words: copper read 2.1 every day (the tests done, never at level). A's "to 2.4" (12-02) and B's (12-05) missed.
+check( 'A done 12-10; B (QT start 12-04) has no walk', d( 10 ) === $wa['last'] && 'done' === $wa['state'] && ! isset( $m['waters']['b5']['courses']['metro']['per_group'][ $b ] ) && ! isset( $m['waters']['b5']['courses'][ $fk ]['per_group'][ $b ] ) );
+check( 'nothing missed; A\'s finish does not move, B has no shift; B on the Not checked list', 0 === $m['count'] && 0 === $m['shift'][ $a ] && ! isset( $m['shift'][ $b ] ) && array( $b ) === array_map( 'intval', array_column( $m['not_checked'], 'id' ) ), json_encode( array( texts( $m ), $m['not_checked'] ) ) );
+// The "for" words: two groups judged in one water on different days — A from 12-01 in Spa 600 (all done there),
+// moved into Spa 500 on 12-04 with B, whose QT starts there that day (neither came into a running quarantine). Copper
+// read 2.1 in Spa 500 every day (the tests done, never at level): B's "to 2.4" (its day 2, 12-05) missed — A is on
+// day 5 that day, so the line is "for the day 2 group".
 $s = fresh();
-$a = group( $s, 511, 'Test Goby', 4, d( 1 ) );
+$a = group( $s, 611, 'Test Goby', 4, d( 1 ) );
+cu_dose( $s, 6, d( 1 ) );
+cu_dose( $s, 6, d( 2 ) );
+metro( $s, 6, d( 2 ) );
+cu_read( $s, 6, d( 2 ) );
+cu_read( $s, 6, d( 3 ) );
+$s->record_event( $a, array( 'type' => 'move', 'from_tank_id' => tank_id( $s, 611 ), 'to_tank_id' => tank_id( $s, 511 ), 'event_at' => Store::site_noon_utc( d( 4 ) ) ), d( 4 ), $settings );
 $b = group( $s, 512, 'Test Clownfish', 2, d( 4 ) );
-cu_dose( $s, 5, d( 1 ) );
-foreach ( array( 2, 4 ) as $i ) {
-	metro( $s, 5, d( $i ) );
-}
-for ( $i = 1; $i <= 5; $i++ ) {
+cu_dose( $s, 5, d( 4 ) );
+metro( $s, 5, d( 4 ) );
+for ( $i = 4; $i <= 5; $i++ ) {
 	cu_read( $s, 5, d( $i ), 2.1 );
 }
 $m = missed( $s, d( 6 ) );
-check_same( 'a step due for one group of two days: "for the day 2 group"; a day with one group: no words', array( 'Building 500 · Copper Power to 2.4 was due 12-02-26 and is not logged. Copper does not move the schedule: dose it back up.', 'Building 500 · Copper Power to 2.4 was due 12-05-26 and is not logged. Copper does not move the schedule: dose it back up — for the day 2 group.' ), texts( $m ) );
-check( '…each names its group', array( array( $a ), array( $b ) ) === array_column( $m['items'], 'groups' ) );
+check_same( 'a step due for one group of two days: "for the day 2 group"', array( 'Building 500 · Copper Power to 2.4 was due 12-05-26 and is not logged. Copper does not move the schedule: dose it back up — for the day 2 group.' ), texts( $m ) );
+check( '…it names its group', array( array( $b ) ) === array_column( $m['items'], 'groups' ) && array() === $m['not_checked'] );
 
 /* ------------------------------------------------------------------ */
-echo "8. Fish added mid-run join the water's next dose\n";
+echo "8. Fish added mid-run: not judged (ROUND-5 B1)\n";
 
-// A starts 12-01: metro 02, 04. B starts 12-06 (the water's next dose day); its own first would be 12-07.
-// On 12-06: B's dose 1 is due today (the water's day), not 12-07.
+// A starts 12-01: metro 02, 04. B starts 12-06 in the same water: it came into a running quarantine. Not judged: no
+// walk, no line, as 0.46.38; A's run goes on.
 $s = fresh();
 $a = group( $s, 511, 'Test Goby', 4, d( 1 ) );
 perfect( $s, 5, d( 1 ), d( 5 ) );
 $b = group( $s, 512, 'Test Clownfish', 2, d( 6 ) );
 cu_read( $s, 5, d( 6 ) );
-$m  = missed( $s, d( 6 ) );
-$wb = $m['waters']['b5']['courses']['metro']['per_group'][ $b ];
-check( 'B (QT start 12-06): dose 1 due 12-06 with the water, not its own 12-07', 'due' === $wb['state'] && d( 6 ) === $wb['next_due'] && d( 6 ) === $wb['join'], json_encode( $wb ) );
 metro( $s, 5, d( 6 ) );
 $m  = missed( $s, d( 7 ) );
-$wb = $m['waters']['b5']['courses']['metro']['per_group'][ $b ];
 $wa = $m['waters']['b5']['courses']['metro']['per_group'][ $a ];
-check( '…dosed 12-06: it counts for both; both next on 12-08', array( d( 6 ) ) === array_column( $wb['counted'], 'date' ) && d( 8 ) === $wb['next_due'] && d( 8 ) === $wa['next_due'] );
+check( 'B (QT start 12-06): no walk; A next on 12-08; nothing listed', ! isset( $m['waters']['b5']['courses']['metro']['per_group'][ $b ] ) && d( 8 ) === $wa['next_due'] && 0 === $m['count'], json_encode( texts( $m ) ) );
 
 /* ------------------------------------------------------------------ */
 echo "9. A group moved mid-run counts each water's doses on its days there\n";

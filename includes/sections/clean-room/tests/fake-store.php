@@ -1203,6 +1203,17 @@ class Fake_Store {
 		return md5( serialize( array( $this->tanks, $this->stays, $this->events, $this->logs, $this->setups, $this->buildings ) ) );
 	}
 
+	/** Store::missed_closed(): the groups closed on or after a day. */
+	public function missed_closed( $from ) {
+		$out = array();
+		foreach ( $this->stays as $row ) {
+			if ( 'closed' === (string) $row['status'] && strcmp( (string) ( $row['closed_date'] ?? '' ), (string) $from ) >= 0 ) {
+				$out[] = array_intersect_key( $row, array_flip( array( 'id', 'checkin_date', 'qt_start_date', 'tank_id', 'status' ) ) );
+			}
+		}
+		return $out;
+	}
+
 	/** Store::missed_rows(): the tank log from a day and the events of some groups, once until they change. */
 	public function missed_rows( $from, array $ids ) {
 		$key = (string) $from . '|' . implode( ',', array_map( 'intval', $ids ) ) . '|' . md5( serialize( array( $this->logs, $this->events ) ) );

@@ -970,64 +970,123 @@ class Missed {
 	}
 
 	/**
+	 * The day a group's day numbers count from (pure): its QT start, else
+	 * its Received day.
+	 *
+	 * @param array $stay The group (qt_start_date, checkin_date).
+	 * @return string
+	 */
+	private static function start_of( array $stay ) {
+		return Replay::is_date( $stay['qt_start_date'] ?? null ) ? (string) $stay['qt_start_date'] : (string) ( $stay['checkin_date'] ?? '' );
+	}
+
+	/**
 	 * The gate (pure, worked out once per read, before anything else of the
 	 * missed-steps code looks at a group): '' when the group is judged; else
 	 * why not —
+	 * - 'past': a past order — its planned bath / move day (no shift), on
+	 *   the schedule its water had on the morning of the install day, came
+	 *   before the install day. Never flagged, never listed;
 	 * - 'tank': it stood in a temporary tank (is_tank()) on a day from its
 	 *   QT start up to today. Such a group, and the tank, read exactly as
 	 *   before 0.46.39; it stays so when it comes back to a Spa;
-	 * - 'past': a past order — its planned bath / move day (no shift), on
-	 *   the schedule its water had on the install day, came before the
-	 *   install day. Never flagged.
+	 * - 'join': it came into a Spa building's water (from its QT start up to
+	 *   today; its first day there in that span) while another open group
+	 *   stood there with its quarantine running since before that day — the
+	 *   owner never adds fish to a quarantine once it started (joiner()).
+	 *   Read as before 0.46.39 too.
 	 * A group whose QT start is still to come is judged (nothing of it is
 	 * judged until then: water()).
 	 *
-	 * @param array   $stay   The group (qt_start_date, checkin_date).
+	 * @param array   $stay   The group (id, qt_start_date, checkin_date).
 	 * @param array[] $line   stay_line().
 	 * @param string  $today  Site date.
 	 * @param array   $option normalize_option() with the plan log (since).
 	 * @param array   $waters Every water (a water the plan log does not know: as it is now).
-	 * @return string '' | 'tank' | 'past'
+	 * @param array   $others Every open group: id => [ start_of(), stay_line() ].
+	 * @return string '' | 'past' | 'tank' | 'join'
 	 */
-	private static function judged( array $stay, array $line, $today, array $option, array $waters ) {
-		$start = Replay::is_date( $stay['qt_start_date'] ?? null ) ? (string) $stay['qt_start_date'] : (string) ( $stay['checkin_date'] ?? '' );
+	private static function judged( array $stay, array $line, $today, array $option, array $waters, array $others = array() ) {
+		$start = self::start_of( $stay );
 		if ( ! Replay::is_date( $start ) ) {
 			return '';
 		}
 		$entries = array_values( $line );
-		foreach ( $entries as $i => $entry ) {
-			$to = isset( $entries[ $i + 1 ] ) ? (string) $entries[ $i + 1 ][0] : (string) $today;
-			if ( self::is_tank( $entry[1] ) && strcmp( (string) $entry[0], (string) $today ) <= 0 && strcmp( $to, $start ) >= 0 ) {
-				return 'tank';
-			}
-		}
-		$since = (string) ( $option['since'] ?? '' );
+		$since   = (string) ( $option['since'] ?? '' );
 		if ( $entries && Replay::is_date( $since ) && strcmp( $start, $since ) < 0 ) {
-			$w    = self::water_on( $entries, $since );
+			// The morning of the install day: the water it ended the day before in, that water's schedule then.
+			$eve  = Replay::add_days( $since, -1 );
+			$w    = self::water_on( $entries, $eve );
 			$w    = '' !== $w ? $w : (string) $entries[0][1];
-			$then = self::plan_at( $option, $w, $since );
+			$then = self::plan_at( $option, $w, $eve );
 			$then = null !== $then ? $then : ( $waters[ $w ] ?? null );
 			$end  = is_array( $then ) ? self::end_day( (array) $then['steps'] ) : 0;
 			if ( $end > 0 && strcmp( Replay::add_days( $start, $end - 1 ), $since ) < 0 ) {
 				return 'past';
 			}
 		}
-		return '';
+		foreach ( $entries as $i => $entry ) {
+			$to = isset( $entries[ $i + 1 ] ) ? (string) $entries[ $i + 1 ][0] : (string) $today;
+			if ( self::is_tank( $entry[1] ) && strcmp( (string) $entry[0], (string) $today ) <= 0 && strcmp( $to, $start ) >= 0 ) {
+				return 'tank';
+			}
+		}
+		return null !== self::joiner( (int) ( $stay['id'] ?? 0 ), $start, $entries, $today, $others ) ? 'join' : '';
+	}
+
+	/**
+	 * Whether a group came into a quarantine already running (pure, ROUND-5
+	 * B1): for each Spa water it stood in from its QT start up to today, its
+	 * entry day there is its first day there in that span (the QT start
+	 * itself when it already stood there). It joined when, on an entry day,
+	 * another open group stood in that water at the end of the day before,
+	 * its QT start before the entry day. Two groups with one QT start, in
+	 * the water together from the start, did not; groups that came in
+	 * together where no quarantine ran did not.
+	 *
+	 * @param int     $id      The group.
+	 * @param string  $start   Its start_of().
+	 * @param array[] $entries Its stay_line().
+	 * @param string  $today   Site date.
+	 * @param array   $others  Every open group: id => [ start_of(), stay_line() ].
+	 * @return array{0: string, 1: string}|null [ water, entry day ], or null.
+	 */
+	private static function joiner( $id, $start, array $entries, $today, array $others ) {
+		$seen = array();
+		foreach ( array_values( $entries ) as $i => $entry ) {
+			$w    = (string) $entry[1];
+			$to   = isset( $entries[ $i + 1 ] ) ? (string) $entries[ $i + 1 ][0] : '';
+			$from = self::latest( array( (string) $entry[0], (string) $start ) );
+			if ( self::is_tank( $w ) || isset( $seen[ $w ] ) || ( '' !== $to && strcmp( $to, $from ) <= 0 ) || strcmp( $from, (string) $today ) > 0 ) {
+				continue; // A tank, a water seen before, a stay that ended before its QT start, a day still to come.
+			}
+			$seen[ $w ] = true;
+			$eve        = Replay::add_days( $from, -1 );
+			foreach ( $others as $other => $info ) {
+				if ( (int) $other !== (int) $id && Replay::is_date( $info[0] ) && strcmp( (string) $info[0], $from ) < 0 && self::water_on( (array) $info[1], $eve ) === $w ) {
+					return array( $w, $from );
+				}
+			}
+		}
+		return null;
 	}
 
 	/**
 	 * One entry of the Not checked list (pure): { id, text } — "Test Goby ·
-	 * order 2026-4 · in TEMP 1 · 901 since 12-13-26", or "… · back in
-	 * Building 500, was in TEMP 2 · 902".
+	 * order 2026-4 · in TEMP 1 · 901 since 12-13-26", "… · back in
+	 * Building 500, was in TEMP 2 · 902", or "… · came into Building 500 on
+	 * 12-16-26 after its quarantine had started".
 	 *
 	 * @param array   $stay   The group.
 	 * @param array[] $line   stay_line().
 	 * @param string  $key    The water it stands in now.
 	 * @param array   $waters Every water (label).
 	 * @param string  $today  Site date.
+	 * @param string  $why    judged(): 'tank' or 'join'.
+	 * @param array   $others Every open group (judged()).
 	 * @return array{id: int, text: string}
 	 */
-	private static function not_checked_entry( array $stay, array $line, $key, array $waters, $today ) {
+	private static function not_checked_entry( array $stay, array $line, $key, array $waters, $today, $why = 'tank', array $others = array() ) {
 		$name = '' !== (string) ( $stay['species'] ?? '' ) ? (string) $stay['species'] : __( 'fish', 'fishotel-misc-plugin' );
 		if ( '' !== (string) ( $stay['batch_order_ref'] ?? '' ) ) {
 			/* translators: %s: fish order ref */
@@ -1036,7 +1095,11 @@ class Missed {
 		$label = static function ( $w ) use ( $waters ) {
 			return isset( $waters[ $w ] ) ? (string) $waters[ $w ]['label'] : __( 'a temporary tank', 'fishotel-misc-plugin' );
 		};
-		if ( self::is_tank( $key ) ) {
+		if ( 'join' === $why ) {
+			$came = (array) self::joiner( (int) $stay['id'], self::start_of( $stay ), $line, $today, $others );
+			/* translators: 1: building, 2: date */
+			$where = sprintf( __( 'came into %1$s on %2$s after its quarantine had started', 'fishotel-misc-plugin' ), $label( (string) ( $came[0] ?? $key ) ), \FisHotel\Misc\Dates::us( (string) ( $came[1] ?? $today ) ) );
+		} elseif ( self::is_tank( $key ) ) {
 			/* translators: 1: tank, 2: date */
 			$where = sprintf( __( 'in %1$s since %2$s', 'fishotel-misc-plugin' ), $label( $key ), \FisHotel\Misc\Dates::us( self::came_into( $line, $key, $today ) ) );
 		} else {
@@ -1066,7 +1129,7 @@ class Missed {
 		if ( ! $list ) {
 			return '';
 		}
-		return __( 'Not checked for missed steps (fish that are or were in a temporary tank):', 'fishotel-misc-plugin' ) . ' ' . implode( '; ', $list ) . '. ' . __( 'Count their doses by hand.', 'fishotel-misc-plugin' );
+		return __( 'Not checked for missed steps (fish that are or were in a temporary tank, or came into a quarantine already running):', 'fishotel-misc-plugin' ) . ' ' . implode( '; ', $list ) . '. ' . __( 'Count their doses by hand.', 'fishotel-misc-plugin' );
 	}
 
 	/**
@@ -1692,7 +1755,8 @@ class Missed {
 		// The groups in quarantine water today — only the judged ones (judged(): the gate). A group that is or was in a
 		// temporary tank during its quarantine, and a past order, read exactly as before 0.46.39; the first kind is
 		// named in the Not checked list while its quarantine runs.
-		$ctx = Line_Dates_Shop::plan_ctx( $protocols, array_values( $by_id ), array_values( $buildings ) );
+		$ctx  = Line_Dates_Shop::plan_ctx( $protocols, array_values( $by_id ), array_values( $buildings ) );
+		$open = array(); // [ stay, water now, stay_line(), tank id ] of every open group in a water
 		foreach ( $by_id as $tank ) {
 			$key = Layout::is_slot( $tank ) ? ( ! empty( $tank['setup']['id'] ) ? 's' . (int) $tank['setup']['id'] : '' ) : 'b' . (int) ( $tank['building_id'] ?? 0 );
 			if ( ! isset( $waters[ $key ] ) || ! empty( $waters[ $key ]['gone'] ) ) {
@@ -1703,16 +1767,32 @@ class Missed {
 					continue;
 				}
 				$stay['tank_number'] = (int) ( $tank['number'] ?? 0 );
-				$line                = self::stay_line( $stay, $key, $events_by_stay, $by_id, $today, $tz );
-				$why                 = self::judged( $stay, $line, $today, $option, $waters );
-				if ( '' === $why ) {
-					$waters[ $key ]['groups'][] = $stay;
-					continue;
+				$open[]              = array( $stay, $key, self::stay_line( $stay, $key, $events_by_stay, $by_id, $today, $tz ), (int) $tank['id'] );
+			}
+		}
+		$others = array(); // Every group, also one out of quarantine or closed since (in 'others'): [ start, timeline ].
+		foreach ( (array) ( $in['others'] ?? array() ) as $stay ) {
+			$events = array();
+			foreach ( $events_by_stay[ (int) ( $stay['id'] ?? 0 ) ] ?? array() as $event ) {
+				if ( strcmp( Replay::event_day( $event, $tz ), $today ) <= 0 ) {
+					$events[] = $event;
 				}
-				$planned = (string) Line_Dates_Shop::plan_for( $ctx, $stay, (int) $tank['id'] ); // 0.46.38's own day.
-				if ( 'tank' === $why && ! empty( $waters[ $key ]['quarantine'] ) && ( '' === $planned || strcmp( $today, $planned ) <= 0 ) ) {
-					$out['not_checked'][] = self::not_checked_entry( $stay, $line, $key, $waters, $today );
-				}
+			}
+			$others[ (int) ( $stay['id'] ?? 0 ) ] = array( self::start_of( $stay ), self::timeline( $stay, $events, array_values( $by_id ), $tz ) );
+		}
+		foreach ( $open as $one ) {
+			$others[ (int) $one[0]['id'] ] = array( self::start_of( $one[0] ), $one[2] );
+		}
+		foreach ( $open as $one ) {
+			list( $stay, $key, $line ) = $one;
+			$why = self::judged( $stay, $line, $today, $option, $waters, $others );
+			if ( '' === $why ) {
+				$waters[ $key ]['groups'][] = $stay;
+				continue;
+			}
+			$planned = (string) Line_Dates_Shop::plan_for( $ctx, $stay, (int) $one[3] ); // 0.46.38's own day.
+			if ( 'past' !== $why && ! empty( $waters[ $key ]['quarantine'] ) && ( '' === $planned || strcmp( $today, $planned ) <= 0 ) ) {
+				$out['not_checked'][] = self::not_checked_entry( $stay, $line, $key, $waters, $today, $why, $others );
 			}
 		}
 
@@ -1901,6 +1981,7 @@ class Missed {
 				'option'    => (array) ( $history['option'] ?? array() ),
 				'logs'      => (array) ( $history['logs'] ?? array() ),
 				'events'    => (array) ( $history['events'] ?? array() ),
+				'others'    => (array) ( $history['others'] ?? array() ),
 				'today'     => (string) $today,
 			)
 		);
@@ -2809,40 +2890,6 @@ class Missed {
 				if ( isset( $clock['hist']['done'][ $med ] ) && '' === $clock['hist']['finished'] ) {
 					$done[ $med ][ $at ]  = $clock['hist']['done'][ $med ];
 					$walks[ $med ][ $at ] = $clock['hist']['done'][ $med ];
-				}
-			}
-		}
-		// Day one (the install day): a dose of this water's run that is only taken as given (another group's plan dose
-		// before the install day, no row) counts like a given one for a group that stood here on or after its QT start
-		// that day — when that group had no dose of its own taken as given and would be red for a dose due before the
-		// install day (the owner's rule: a dose given on or after a newcomer's QT start counts for it).
-		foreach ( $runs as $med => $run ) {
-			$taken = array();
-			foreach ( $judged as $at => $clock ) {
-				foreach ( (array) $walks[ $med ][ $at ]['counted'] as $c ) {
-					if ( 'assumed' === (string) $c['how'] && strcmp( (string) $c['date'], (string) $judged[ $at ]['begin'] ) >= 0 ) {
-						$taken[ (string) $c['date'] ] = true;
-					}
-				}
-			}
-			foreach ( $taken ? $judged : array() as $at => $clock ) {
-				$walk = $walks[ $med ][ $at ];
-				// (Only a run that would be red for a dose due before the install day: with nothing missed the To do stays
-				// the schedule's.)
-				if ( ! in_array( $walk['state'], array( 'last_day', 'broken' ), true ) || strcmp( (string) $walk['next_due'], (string) $option['since'] ) >= 0 || isset( $done[ $med ][ $at ] ) || '' !== $clock['hist']['finished'] || in_array( 'assumed', array_column( (array) $walk['counted'], 'how' ), true ) ) {
-					continue;
-				}
-				$add = array();
-				foreach ( array_keys( $taken ) as $day ) {
-					if ( strcmp( $day, (string) $clock['begin'] ) >= 0 && ! in_array( $day, $clock['doses'][ $med ], true ) ) {
-						$add[] = $day;
-					}
-				}
-				if ( $add ) {
-					$list = array_merge( $clock['doses'][ $med ], $add );
-					sort( $list );
-					$judged[ $at ]['doses'][ $med ] = $list;
-					$walks[ $med ][ $at ]           = self::stint_walk( $run['rule'], $run['plan'], $clock['rstart'], $clock['begin'], $list, $clock['arrive'][ $med ], $today, $clock['assume'][ $med ], $clock['hist']['prev'][ $med ] ?? null );
 				}
 			}
 		}

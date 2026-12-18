@@ -234,18 +234,28 @@ check_same( 'words: a late dose is said', 'a Metronidazole dose was late', (stri
 
 // S6.4 Day one — installed 12-18. Test Goby (511) QT 12-09: Metronidazole days 2, 4, 6, 8 = 12-10, 12, 14, 16, none
 // logged — each window closed before 12-18, so all four are taken as given (the install day assumption); dose 5 is due
-// 12-18. Test Blenny (512) QT 12-16 in the same water: the water's dose of 12-16 (Goby's dose 4, taken as given) is on
-// its QT start: it counts for Blenny — its dose 2 is due 12-18. Nothing is red on day one.
+// 12-18. Test Blenny (512) QT 12-16 in the same water: it came into a quarantine running since 12-09 (ROUND-5 Addendum
+// B1, a joiner; REVIEW-5 must 2 is such a case, B5): it is not judged — no walk, nothing names it, on the Not checked
+// list ("… came into Building 500 on 12-16-26 …"). Nothing is red on day one.
 $s = fresh( array( 'since' => d( 18 ) ) );
 $a = group( $s, 511, 'Test Goby', 3, d( 9 ) );
 $b = group( $s, 512, 'Test Blenny', 3, d( 16 ) );
 perfect( $s, 5, d( 9 ), d( 9 ), d( 17 ), array(), false );
 cu_dose( $s, 5, d( 16 ) );
 cu_dose( $s, 5, d( 17 ) );
-$mm = m( $s, d( 18 ) );
-check_same( "day one: Goby's doses before the install day are taken as given", 'due [12-10a 12-12a 12-14a 12-16a]', w5( $mm, 'b5', 'metro', $a ) );
-check( "day one: the water's dose of 12-16 counts for Blenny", 0 === strpos( w5( $mm, 'b5', 'metro', $b ), 'due [12-16' ), w5( $mm, 'b5', 'metro', $b ) );
-check( 'day one: nothing is listed', 0 === (int) $mm['count'], json_encode( texts( $mm ) ) );
+foreach ( array( 18, 19, 20, 21 ) as $n ) {
+	if ( 19 === $n || 21 === $n ) {
+		metro( $s, 5, d( $n - 1 ) ); // The water's run: 12-18, 12-20.
+	}
+	$mm = m( $s, d( $n ) );
+	if ( 18 === $n ) {
+		check_same( "day one: Goby's doses before the install day are taken as given", 'due [12-10a 12-12a 12-14a 12-16a]', w5( $mm, 'b5', 'metro', $a ) );
+	}
+	check_same( "day one 12-$n: Blenny is not judged (no walk, no shift)", '-', w5( $mm, 'b5', 'metro', $b ) . ( isset( $mm['shift'][ $b ] ) ? ' shift' : '' ) );
+	check_same( "day one 12-$n: Blenny on the Not checked list", array( 'Test Blenny · came into Building 500 on 12-16-26 after its quarantine had started' ), array_column( $mm['not_checked'], 'text' ) );
+	check( "day one 12-$n: no line names Blenny", array() === naming5( $mm, $b ), json_encode( texts( $mm ) ) );
+}
+check( 'day one: nothing is listed on 12-18', 0 === (int) m( $s, d( 18 ) )['count'], json_encode( texts( m( $s, d( 18 ) ) ) ) );
 
 // S6.5 A change day — Test Goby in 611 from 12-03 (day N = 12-(N+2)), every step of 14 Day CM done to 12-17 but the
 // copper reading of 12-15. Building 600 changed to 14 Day CF on 12-15 at 3 PM (its To do that morning was CM's). CF
@@ -356,7 +366,7 @@ $w = walk( m( $s, d( 14 ) ), 'b5', 'metro', $g );
 check_same( 'the tick off and on: the run keeps its number (run 2 of 12-09 12-11 12-13)', 'run 2 [12-09 12-11 12-13]', 'run ' . $w['run_no'] . ' [' . counted( $w ) . ']' );
 
 // S6.7 Done is done after a move between the Spas — Test Goby (511) from 12-01: Metronidazole 12-02, 04, 07 (late), 09,
-// 11 — done on 12-11, shift 1. Test Blenny (611) from 12-05 gets its own in Building 600 on 12-06, 08, 10, 12, 14.
+// 11 — done on 12-11, shift 1. Building 600 doses its own run (as for a group from 12-05) on 12-06, 08, 10, 12, 14.
 // Goby moves to 621 on 12-12. Its run stays done with 02 04 07 09 11 on every morning after (Building 600's doses never
 // re-read it), its shift stays 1. (Its fluke treatment: 12-08 in Building 500, 12-14 in Building 600 for it.)
 $s = fresh();
@@ -366,8 +376,7 @@ foreach ( array( 2, 4, 7, 9, 11 ) as $n ) {
 	metro( $s, 5, d( $n ) );
 }
 fluke( $s, 5, d( 8 ) );
-$b = group( $s, 611, 'Test Blenny', 3, d( 5 ) );
-perfect( $s, 6, d( 5 ), d( 5 ), d( 20 ) );
+perfect( $s, 6, d( 5 ), d( 5 ), d( 20 ) ); // Building 600's own run (no fish there: Goby joins no quarantine, ROUND-5 B1).
 fluke( $s, 6, d( 14 ) );
 move( $s, $a, 511, 621, d( 12 ) );
 foreach ( array( 13, 15, 17 ) as $n ) {

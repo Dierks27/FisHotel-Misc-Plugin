@@ -97,9 +97,10 @@ check( 'the day-1 steps "for the day 1 group" on the right day', in_array( 'Copp
 list( $b13 ) = qt_block( $store, '2026-12-13', $settings, $protocols );
 check( 'the day before: no day-1 steps yet', ! in_array( 'Copper Power to 2.0 [day 1 group]', qt_labels( $b13 ), true ) && ! in_array( 'Copper Power to 2.0', qt_labels( $b13 ), true ) );
 list( $b15 ) = qt_block( $store, '2026-12-15', $settings, $protocols );
-// 0.46.39: copper starts the QT. Nothing logged copper on 12-14, so on 12-15 the new groups have not started:
-// they add no day, and the block says why.
-check( 'the day after, with no copper logged on the QT start day: QT not started, "day 13" only', null === $b15['waiting'] && 'day 13' === $b15['day_text'] && 0 === strpos( (string) ( $b15['held']['text'] ?? '' ), 'QT not started (no copper yet): 2 groups of fish order 2026-14 (Tank 512, 513). Fed; nothing else is due for them.' ), $b15['day_text'] . ' / ' . json_encode( $b15['held'] ?? null ) );
+// 0.46.39: copper starts the QT — but these two groups start their QT in a building whose quarantine runs since
+// 12-03 (they came into a running quarantine, ROUND-5 Addendum B1): they are not judged and read as 0.46.38, with
+// nothing logged on 12-14 too: "days 2 and 13", no held line.
+check( 'the day after, with no copper logged on the QT start day: as 0.46.38 (they joined a running quarantine), "days 2 and 13"', null === $b15['waiting'] && 'days 2 and 13' === $b15['day_text'] && ! isset( $b15['held'] ), $b15['day_text'] . ' / ' . json_encode( $b15['held'] ?? null ) );
 $store->log_building( $spa500, array( 'kind' => 'dose', 'value' => 34, 'note' => Protocol::dose_text( 'copper', 34, 'ml' ), 'logged_at' => Store::site_noon_utc( '2026-12-14' ) ) );
 list( $b15 ) = qt_block( $store, '2026-12-15', $settings, $protocols );
 check( 'the day after, copper in on 12-14: no line at all; day 2 and 13', null === $b15['waiting'] && 'days 2 and 13' === $b15['day_text'] && ! isset( $b15['held'] ) );

@@ -1567,15 +1567,56 @@ class Store {
 			}
 		}
 		$from = self::missed_read_from( (string) $today, $open, $extra );
-		$rows = method_exists( $reader, 'missed_rows' ) ? (array) $reader->missed_rows( $from, $ids ) : array(
+		// The other groups (0.46.39, ROUND-5 B1: whether a group came into a quarantine already running reads where the
+		// others stood): every other open group, and those closed since the log is read from — with their events.
+		$others = array();
+		$all    = $ids;
+		foreach ( $stays as $stay ) {
+			if ( ! in_array( (int) $stay['id'], $ids, true ) ) {
+				$others[] = $stay;
+				$all[]    = (int) $stay['id'];
+			}
+		}
+		foreach ( method_exists( $reader, 'missed_closed' ) ? (array) $reader->missed_closed( $from ) : array() as $stay ) {
+			if ( ! in_array( (int) $stay['id'], $all, true ) ) {
+				$others[] = $stay;
+				$all[]    = (int) $stay['id'];
+			}
+		}
+		$rows = method_exists( $reader, 'missed_rows' ) ? (array) $reader->missed_rows( $from, $all ) : array(
 			'logs'   => $reader->logs_since( $from ),
-			'events' => $reader->clock_events( $ids ),
+			'events' => $reader->clock_events( $all ),
 		);
 		return array(
 			'option' => $option,
 			'logs'   => (array) ( $rows['logs'] ?? array() ),
 			'events' => (array) ( $rows['events'] ?? array() ),
+			'others' => $others,
 		);
+	}
+
+	/**
+	 * The groups closed on or after a day (0.46.39, Missed: where they stood
+	 * still tells whether another group came into a quarantine already
+	 * running): id, checkin_date, qt_start_date, tank_id, status.
+	 *
+	 * @param string $from Y-m-d.
+	 * @return array[]
+	 */
+	public function missed_closed( $from ) {
+		if ( ! Replay::is_date( $from ) || ! self::tables_exist() ) {
+			return array();
+		}
+		global $wpdb;
+		try {
+			$rows = $wpdb->get_results(
+				$wpdb->prepare( 'SELECT id, checkin_date, qt_start_date, tank_id, status FROM ' . self::table( 'stays' ) . " WHERE status = 'closed' AND closed_date >= %s ORDER BY id ASC LIMIT 500", (string) $from ), // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+				ARRAY_A
+			);
+		} catch ( \Throwable $e ) {
+			return array();
+		}
+		return is_array( $rows ) ? $rows : array();
 	}
 
 	/**
@@ -1672,6 +1713,7 @@ class Store {
 						'option'    => (array) ( $history['option'] ?? array() ),
 						'logs'      => (array) ( $history['logs'] ?? array() ),
 						'events'    => (array) ( $history['events'] ?? array() ),
+						'others'    => (array) ( $history['others'] ?? array() ),
 						'today'     => (string) $today,
 					)
 				);

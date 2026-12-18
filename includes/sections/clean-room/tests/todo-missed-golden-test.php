@@ -264,9 +264,9 @@ echo "1. Nothing missed: the room and the list as 0.46.38 built them\n";
 $old = json_decode( (string) file_get_contents( $fixture ), true );
 // One QT day per water (cm-cf, temp): everything as 0.46.38 built it — every tank, its occupants (with their
 // planned Clean Room day and ACTION NEEDED) and its own to-do, the day's list, what the Dose sheet finds due.
-// Two QT days in one water (seeded, moves): everything but the treatment-run lines as 0.46.38 built it; those
-// follow the water's one rhythm (checked below).
-$fh_shared = array( 'seeded', 'moves' );
+// Two QT days in one water (seeded, moves): the later group came into a quarantine already running there (ROUND-5
+// Addendum B1): it is not judged, so those rooms too read exactly as 0.46.38 built them.
+$fh_shared = array();
 $bad       = array();
 $moved     = array();
 foreach ( $old as $name => $days ) {
@@ -286,8 +286,8 @@ foreach ( $old as $name => $days ) {
 check( 'four rooms, 21 days each: every tank, its occupants and its own to-do, the day\'s list and the Dose sheet\'s due doses, as 0.46.38 (' . count( $old ) . ' rooms; the run lines of two QT days in one water apart)', 4 === count( $old ) && 84 === array_sum( array_map( 'count', $old ) ) && ! $bad, implode( ', ', array_slice( $bad, 0, 12 ) ) );
 check( '…one QT day per water: not one difference at all', ! array_filter( array_keys( $moved ), static function ( $k ) { return 0 === strpos( $k, 'cm-cf' ) || 0 === strpos( $k, 'temp' ); } ) );
 // Two QT days in one water, the seeded room: the first group starts 03-03 (its fluke doses 03-10 and 03-16), the
-// second 03-05 (its own plan: 03-12 and 03-18). The second counts the water's 03-10 and 03-16 doses (on or after
-// its QT start, 6 days apart): the fluke treatment is listed on those two days only, for both groups.
+// second 03-05 (its own plan: 03-12 and 03-18). The second came into a running quarantine (not judged): each day as
+// 0.46.38 lists it, for the group whose day it is.
 $fh_fluke = array();
 for ( $i = -1; $i <= 19; $i++ ) {
 	$room = $r1->room( fh_day( $i ), $fh_settings, $fh_protocols );
@@ -304,8 +304,8 @@ for ( $i = -1; $i <= 19; $i++ ) {
 }
 $fh_p = $cm[5]['label'];
 $fh_q = $cm[6]['label'];
-check_same( '…the seeded room\'s shared water: the fluke treatment on the water\'s two days only, for both groups (never on the second group\'s own 03-12 / 03-18)', array( '2031-03-10 ' . $fh_p, '2031-03-16 ' . $fh_q ), $fh_fluke );
-check( '…the days that changed are days of the two shared waters\' runs: ' . implode( ', ', array_keys( $moved ) ), array( 'seeded 2031-03-10', 'seeded 2031-03-12', 'seeded 2031-03-16', 'seeded 2031-03-18', 'moves 2031-03-06', 'moves 2031-03-07', 'moves 2031-03-08', 'moves 2031-03-09', 'moves 2031-03-10', 'moves 2031-03-11', 'moves 2031-03-12', 'moves 2031-03-13', 'moves 2031-03-14', 'moves 2031-03-15', 'moves 2031-03-16', 'moves 2031-03-19' ) === array_keys( $moved ) );
+check_same( '…the seeded room\'s shared water: the fluke treatment on each group\'s own days, as 0.46.38', array( '2031-03-10 ' . $fh_p . ' [day 8 group]', '2031-03-12 ' . $fh_p . ' [day 8 group]', '2031-03-16 ' . $fh_q . ' [day 14 group]', '2031-03-18 ' . $fh_q . ' [day 14 group]' ), $fh_fluke );
+check( '…not one day differs: ' . implode( ', ', array_keys( $moved ) ), array() === array_keys( $moved ) );
 check( '…and on every one of those days the new place is there and empty: nothing missed', ! $missing, implode( "\n       ", array_slice( $missing, 0, 6 ) ) );
 
 echo "2. The desk's To do page: the same with and without the missed reads\n";

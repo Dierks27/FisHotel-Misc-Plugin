@@ -362,23 +362,24 @@ $w = Dose::waters( $s, $s->tank_by_number( 511 ), d( 2 ), $settings, $protocols 
 check( '…the Dose sheet finds nothing due', array() === $w['system']['items'] && array() === $w['tank']['items'] );
 
 /* ------------------------------------------------------------------ */
-echo "6. Two QT days in one water: one rhythm, never daily\n";
+echo "6. Two QT days in one water: the later one came into a running quarantine (ROUND-5 B): as before 0.46.39\n";
 
-// A starts 12-01 in 511, B starts 12-04 in 512. The water is dosed on A's days. B counts 12-04 (its QT start) as its
-// first: 04, 06, 08, 10, 12. 0.46.38 listed metro for B on 05, 07 … as well (every day); now never on an odd day.
+// A starts 12-01 in 511, B starts 12-04 in 512 — Building 500's quarantine ran since 12-01: B joined it. The owner never
+// does that (ROUND-5 Addendum B), so B is not judged: every screen reads as 0.46.38 for both, and B is on the Not
+// checked list.
 $s = fresh();
 $a = group( $s, 511, 'Test Goby', 4, d( 1 ) );
 $b = group( $s, 512, 'Test Blenny', 2, d( 4 ) );
 perfect( $s, d( 1 ), d( 12 ) );
-foreach ( array( 5, 7, 9, 11 ) as $day ) {
-	agree( d( $day ) . ': no metro for either group', $s, d( $day ), array(), array( 511, 512 ) );
+foreach ( array( 5, 6, 7, 9, 11, 12 ) as $day ) {
+	$on            = screens( $s, d( $day ), array( 511, 512 ) );
+	$s->missed_off = true;
+	$off           = screens( $s, d( $day ), array( 511, 512 ) );
+	$s->missed_off = false;
+	$keys          = array_flip( array( 'desk', 'phone', 'tank', 'dose', 'board' ) );
+	check( d( $day ) . ': desk, phone, tank screen, Dose sheet and Board as 0.46.38', array_intersect_key( $on, $keys ) === array_intersect_key( $off, $keys ), json_encode( array( array_intersect_key( $on, $keys ), array_intersect_key( $off, $keys ) ) ) );
 }
-$x = agree( '12-06: metro, for both groups', $s, d( 6 ), array( 'Metronidazole (done)' ), array( 511, 512 ) );
-foreach ( $x['block']['items'] as $item ) {
-	if ( 'Metronidazole' === $item['label'] ) {
-		check( '…one line, for every group (no "for the day … group")', '' === $item['for'] && array( 3, 6 ) === $item['days'], json_encode( $item ) );
-	}
-}
-$x = agree( '12-12: B\'s fifth dose and A\'s planned extra, one line', $s, d( 12 ), array( 'Metronidazole (done)' ), array( 511, 512 ) );
+$m = \FisHotel\Misc\Sections\Clean_Room\Missed::for_request( $s, d( 6 ), $settings, $protocols );
+check( '…B is on the Not checked list, nothing names it', array( $b ) === array_map( 'intval', array_column( $m['not_checked'], 'id' ) ) && array() === $m['items'] && ! isset( $m['shift'][ $b ] ), json_encode( $m['not_checked'] ) );
 
 fh_finish();

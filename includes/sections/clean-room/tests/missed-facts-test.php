@@ -335,15 +335,16 @@ check( '…the Fish groups tab too', ! empty( $fish[0]['qt_held'] ) && ! in_arra
 /* ------------------------------------------------------------------ */
 echo "5. Groups and lines\n";
 
-// Group A (511) broken since 12-04 (dose 1 due 12-02), answered "Not done" on 12-04. Group B in 512 from 12-05 never
-// gets Metronidazole: 12-07 its dose 1 (due 12-06) on its last day, 12-08 broken — each listed for B.
+// Group A (511) broken since 12-04 (dose 1 due 12-02), answered "Not done" on 12-04. Group B in 611 from 12-05 (a
+// group in 512 then would have come into Building 500's running quarantine: not judged, ROUND-5 B1) never gets
+// Metronidazole: 12-07 its dose 1 (due 12-06) on its last day, 12-08 broken — each listed for B.
 $s = fresh();
 $a = group( $s, 511, 'Test Goby', 3, d( 1 ) );
 perfect( $s, 5, d( 1 ), d( 1 ), d( 4 ), array(), false );
 $r = answer( $s, d( 4 ), run_lines( m( $s, d( 4 ) ), 'metro' )[0], 'skip', array( 'reason' => 'out of stock' ) );
-$b = group( $s, 512, 'Test Blenny', 2, d( 5 ) );
-cu_dose( $s, 5, d( 5 ) );
-cu_dose( $s, 5, d( 6 ) );
+$b = group( $s, 611, 'Test Blenny', 2, d( 5 ) );
+cu_dose( $s, 6, d( 5 ) );
+cu_dose( $s, 6, d( 6 ) );
 perfect( $s, 5, d( 1 ), d( 5 ), d( 7 ), array(), false );
 check( 'A answered; B\'s last day 12-07 and its broken run 12-08 each one line for B', isset( $r['message'] ) && array( array( $b ) ) === array_column( run_lines( m( $s, d( 7 ) ), 'metro' ), 'groups' ) && array( array( $b ) ) === array_column( run_lines( m( $s, d( 8 ) ), 'metro' ), 'groups' ), json_encode( array( texts( m( $s, d( 7 ) ) ), texts( m( $s, d( 8 ) ) ) ) ) );
 // The broken line's answer names the dose that was missed: for 4 apart above it is dose 3, never "dose 1".

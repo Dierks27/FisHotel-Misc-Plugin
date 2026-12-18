@@ -78,7 +78,9 @@ for ( $r = 0; $r < $runs; $r++ ) {
 	$count        = mt_rand( 1, 3 );
 	$first        = '2026-12-01';
 	for ( $g = 0; $g < $count; $g++ ) {
-		$start = Replay::add_days( $first, 0 === $g ? 0 : mt_rand( 0, 9 ) );
+		// Every other week the groups share one QT day: a later QT day in the same water is a group that came into a
+		// running quarantine, not judged (ROUND-5 B1) — those weeks check the first group with the others beside it.
+		$start = Replay::add_days( $first, 0 === $g || 0 === $r % 2 ? 0 : mt_rand( 0, 9 ) );
 		$tank  = $tanks[ $g ];
 		$id    = $store->create_stay( array( 'species' => $names[ $g ], 'checkin_date' => $start, 'tank_id' => (int) $store->tank_by_number( $tank )['id'] ) );
 		$store->record_event( $id, array( 'type' => 'arrival', 'qty' => 2, 'to_tank_id' => (int) $store->tank_by_number( $tank )['id'], 'event_at' => Store::site_noon_utc( $start ) ), $start, $settings );
@@ -202,7 +204,7 @@ for ( $r = 0; $r < $runs; $r++ ) {
 
 echo "Invented weeks: $runs waters, $days_run days read, $joined walks joined the water's rhythm, the button pressed $pressed_once times, $skipped last-day lines answered \"Not done\"\n";
 ksort( $seen );
-check( 'the weeks reach every state of a started run (upcoming, due, last day, broken, done) and groups join', array( 'broken', 'done', 'due', 'last_day', 'upcoming' ) === array_keys( $seen ) && $joined > 0, json_encode( array_keys( $seen ) ) );
+check( 'the weeks reach every state of a started run (upcoming, due, last day, broken, done)', array( 'broken', 'done', 'due', 'last_day', 'upcoming' ) === array_keys( $seen ), json_encode( array_keys( $seen ) ) );
 check( 'one rhythm per water, never asked closer than the gap, the finish after the last needed dose, nothing held; the button changes no walk, shift or step; one red line per medication and kind; a broken run always said', ! $fail && $pressed_once > 0 && $skipped > 0, implode( "\n       ", $fail ) );
 
 fh_finish();

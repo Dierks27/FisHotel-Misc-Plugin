@@ -297,55 +297,54 @@ check( 'metro due 12-06 logged late on 12-07: one row; the same press again refu
 /* ------------------------------------------------------------------ */
 echo "6. The first dose of the water a group came into counts for it (FUZZ E)\n";
 
-// G in Spa 500 from 12-01: metro 02, 04. H in Spa 600 from 12-02 (its metro days 03, 05, 07 …), dosed 03 and 05.
-// G moves to Spa 600 on 12-05 (dosed that day): Spa 600's 05 counts for G in the place of its 04 — its next dose
-// is 07 with H, never 06; its run is one day behind its plan (02, 05, 07, 09, 11 → shift 1).
+// G in Spa 500 from 12-01: metro 02, 04. Spa 600 runs its own metro on 03, 05, 07 … (as for a group from 12-02; no
+// fish there — a group already in quarantine there would make G one that came into a running quarantine, not judged:
+// ROUND-5 B1), dosed 03 and 05. G moves to Spa 600 on 12-05 (dosed that day): Spa 600's 05 counts for G in the place
+// of its 04 — its next dose is 07 with the water, never 06; its run is one day behind its plan (02, 05, 07, 09, 11 →
+// shift 1).
 $s = fresh();
 $g = group( $s, 511, 'Test Goby', 3, d( 1 ) );
 perfect( $s, 5, d( 1 ), d( 1 ), d( 4 ) );
-$h = group( $s, 611, 'Test Blenny', 2, d( 2 ) );
 perfect( $s, 6, d( 2 ), d( 2 ), d( 5 ) );
 move( $s, $g, 511, 611, d( 5 ) );
 cu_read( $s, 6, d( 6 ) );
 $m  = m( $s, d( 6 ) );
 $wg = walk( $m, 'b6', 'metro', $g );
-check( 'G (moved into Spa 600 on 12-05, dosed that day): next metro 12-07 with H, none asked on 12-06', d( 7 ) === $wg['next_due'] && d( 7 ) === walk( $m, 'b6', 'metro', $h )['next_due'] && null === line_of( $m, $g, 'metro' ) && 0 === $m['count'], json_encode( $wg ) );
+check( 'G (moved into Spa 600 on 12-05, dosed that day): next metro 12-07 with the water, none asked on 12-06', d( 7 ) === $wg['next_due'] && null === line_of( $m, $g, 'metro' ) && 0 === $m['count'], json_encode( $wg ) );
 check( '…the run counts two doses so far (02 and 05), the finish one day later', '12-02 12-05' === counted( $wg ) && 1 === $m['shift'][ $g ], json_encode( $wg ) );
 // The same when the new water is dosed the day AFTER the group came in: G (Spa 500: 02, 04) moves to Spa 600 on
-// 12-04; H there (from 12-02) is dosed 03, 05. Spa 600's 05 is G's first dose there: in the place of 04, next 07.
+// 12-04; Spa 600 is dosed 03, 05. Spa 600's 05 is G's first dose there: in the place of 04, next 07.
 $s = fresh();
 $g = group( $s, 511, 'Test Goby', 3, d( 1 ) );
 perfect( $s, 5, d( 1 ), d( 1 ), d( 4 ) );
-$h = group( $s, 611, 'Test Blenny', 2, d( 2 ) );
 perfect( $s, 6, d( 2 ), d( 2 ), d( 5 ) );
 move( $s, $g, 511, 611, d( 4 ) );
 cu_read( $s, 6, d( 6 ) );
 $m  = m( $s, d( 6 ) );
 $wg = walk( $m, 'b6', 'metro', $g );
-check( 'G into Spa 600 on 12-04, Spa 600 dosed 12-05: next 12-07 with H, none asked on 12-06', '12-02 12-05' === counted( $wg ) && d( 7 ) === $wg['next_due'] && null === line_of( $m, $g, 'metro' ) && 0 === $m['count'], json_encode( array( $wg, texts( $m ) ) ) );
+check( 'G into Spa 600 on 12-04, Spa 600 dosed 12-05: next 12-07 with the water, none asked on 12-06', '12-02 12-05' === counted( $wg ) && d( 7 ) === $wg['next_due'] && null === line_of( $m, $g, 'metro' ) && 0 === $m['count'], json_encode( array( $wg, texts( $m ) ) ) );
 
-// Never further than the rule allows: G's first fluke dose 12-08 in Spa 500, moved to Spa 600 on 12-09, where H's
+// Never further than the rule allows: G's first fluke dose 12-08 in Spa 500, moved to Spa 600 on 12-09, whose
 // first goes in on 12-12 (4 days after G's — closer than 6, more than one day later). G keeps its own second dose
 // (12-14, 6 days after the dose it really had), it does not wait for Spa 600's 12-18.
 $s = fresh();
 $g = group( $s, 511, 'Test Goby', 3, d( 1 ) );
 perfect( $s, 5, d( 1 ), d( 1 ), d( 8 ) );
-$h = group( $s, 611, 'Test Blenny', 2, d( 5 ) );
 perfect( $s, 6, d( 5 ), d( 5 ), d( 12 ) );
 move( $s, $g, 511, 611, d( 9 ) );
 $wg = walk( m( $s, d( 13 ) ), 'b6', $fk, $g );
 check( 'G\'s fluke run keeps 12-08 (Spa 600\'s 12-12 is 4 days after it): its second due 12-14', '12-08' === counted( $wg ) && d( 14 ) === $wg['next_due'], json_encode( $wg ) );
 
-// After the run, an extra follows the water's days: A's run is done on 12-10 (planned extra 12-12); C comes in on
-// 12-11 and the water is dosed that day for C's first. A's extra moves to 12-13 with C — never asked on 12-12.
+// After the run, an extra follows the water's days: A's run is done on 12-10 (planned extra 12-12); the water is dosed
+// on 12-11 (C, coming in on 12-11, would have come into a running quarantine: not judged, ROUND-5 B1 — the water's dose
+// is what counts here). A's extra moves to 12-13 — never asked on 12-12.
 $s = fresh();
 $a = group( $s, 511, 'Test Goby', 3, d( 1 ) );
 perfect( $s, 5, d( 1 ), d( 1 ), d( 11 ) );
-$c = group( $s, 512, 'Test Blenny', 2, d( 11 ) );
 metro( $s, 5, d( 11 ) );
 $m  = m( $s, d( 12 ) );
 $wa = walk( $m, 'b5', 'metro', $a );
-check( 'A\'s planned extra follows the water (12-13 with C), nothing asked on 12-12', null === line_of( $m, $a, 'metro' ) && null === line_of( $m, $c, 'metro' ) && d( 13 ) === $wa['extras'][0]['date'] && d( 13 ) === walk( $m, 'b5', 'metro', $c )['next_due'], json_encode( array( $wa['extras'], walk( $m, 'b5', 'metro', $c ) ) ) );
+check( 'A\'s planned extra follows the water (12-13), nothing asked on 12-12', null === line_of( $m, $a, 'metro' ) && d( 13 ) === $wa['extras'][0]['date'], json_encode( array( $wa['extras'] ) ) );
 
 /* ------------------------------------------------------------------ */
 echo "7. One red line per medication, water and kind; last day and broken are two lines (FUZZ F, G)\n";
@@ -363,11 +362,13 @@ $r = $m8['items'] ? answer( $s, d( 8 ), $m8['items'][0], 'skip', array( 'reason'
 check( '…answered, it stays answered while the run waits (12-09, 12-10)', isset( $r['message'] ) && 0 === m( $s, d( 9 ) )['count'] && 0 === m( $s, d( 10 ) )['count'] );
 check( '…and the block still asks a new run', says( m( $s, d( 10 ) ), $g, 'metro', 'New run, dose 1 of 5 (no dose since 12-04-26).' ) );
 // G: two groups a day apart (QT 12-01 and 12-02), copper in each day, no metro at all. Round 3: one line per
-// medication and KIND. 12-03: A's dose 1 (due 02) on its last day — one line; B's is due today. 12-04: A broken,
-// B on its last day (due 03) — two lines. 12-05: both broken — one line naming both.
+// medication and KIND. A starts in Spa 600 and comes into Spa 500 on 12-02 with B, whose QT starts that day there
+// (neither came into a running quarantine: ROUND-5 B1). 12-03: A's dose 1 (due 02) on its last day — one line; B's is
+// due today. 12-04: A broken, B on its last day (due 03) — two lines. 12-05: both broken — one line naming both.
 $s = fresh();
-$a = group( $s, 511, 'Test Goby', 3, d( 1 ) );
-cu_dose( $s, 5, d( 1 ) );
+$a = group( $s, 611, 'Test Goby', 3, d( 1 ) );
+cu_dose( $s, 6, d( 1 ) );
+move( $s, $a, 611, 511, d( 2 ) );
 $b = group( $s, 512, 'Test Blenny', 2, d( 2 ) );
 cu_dose( $s, 5, d( 2 ) );
 cu_read( $s, 5, d( 2 ) );
