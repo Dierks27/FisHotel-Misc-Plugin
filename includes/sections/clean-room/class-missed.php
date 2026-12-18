@@ -4145,8 +4145,7 @@ class Missed {
 	 * refused and nothing is written. A thing done and not logged is
 	 * written as the row it should have been, on its day (noon, shop time;
 	 * a dose " · logged late …"); an answer is one note row on the water
-	 * with the hidden marker; a QT start moves through Qt_Start::set() (a
-	 * temporary tank: its first treatment day, Temp_Tanks::edit()).
+	 * with the hidden marker; a QT start moves through Qt_Start::set().
 	 *
 	 * @param object     $store     Store (or the tests' fake).
 	 * @param array      $raw       verb, id, sig, date, amount, unit, value, reason, row.
@@ -4372,8 +4371,7 @@ class Missed {
 	 * with or without a copper row. A QT start spent in the Clean Room
 	 * moves to the day judged (or the later day chosen). Every group is
 	 * checked BEFORE anything is written (Replay::qt_start_check(),
-	 * Qt_Start's own words); a temporary tank moves its first treatment day
-	 * (Temp_Tanks::edit()), not the fish's own QT start.
+	 * Qt_Start's own words).
 	 *
 	 * @param object     $store     Store.
 	 * @param array      $read      read().
