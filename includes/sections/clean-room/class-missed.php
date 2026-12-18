@@ -2176,7 +2176,7 @@ class Missed {
 		$counted = (array) ( $walk['counted'] ?? array() );
 		$first   = $counted ? $counted[0] : null;
 		// Its first due day: the later of its own and the day it was first asked (a water's days it joined, the day
-		// after the day it came — open_day()).
+		// after its schedule changed — open_day()).
 		$due     = self::latest( array( (string) ( $walk['first'] ?? '' ), (string) ( $walk['join'] ?? '' ) ) );
 		$due     = '' !== $due ? $due : (string) ( $walk['first_planned'] ?? '' );
 		$late    = ! empty( $walk['late'] ) || ( null !== $first && 'logged' === (string) $first['how'] && '' !== $due && strcmp( (string) ( $first['was'] ?? $first['date'] ), $due ) > 0 );
@@ -2278,10 +2278,10 @@ class Missed {
 	 * change is a stint boundary like a move, and its day belongs to the
 	 * new schedule. Each: [ from, to (the next stint's first day; '' = it
 	 * stands there now), water, body (plan_at()), it ends with a change,
-	 * a morning ]. A morning (from = to) is a schedule a day had in that
-	 * water while the group stood there that morning that is not the day's
-	 * last: one of the day's earlier entries, or one dated the day it left
-	 * (its To do that morning was this water's) — only its finish counts.
+	 * a morning ]. A morning (from = to) is one of the day's earlier
+	 * schedules of that water (the day's To do may have been drawn on it) —
+	 * only its finish counts. A judged group stood in one water from its
+	 * QT start (judged()): no water it left is ever finish-checked.
 	 *
 	 * @param array[] $timeline timeline().
 	 * @param array   $waters   Every water (a water the log does not know: as it is now).
@@ -2308,8 +2308,9 @@ class Missed {
 				}
 				$last = ! isset( $log[ $at + 1 ] ) || $log[ $at + 1 ][0] !== $one[0];
 				if ( (string) $one[0] === $to ) {
-					$morning[ $to ][] = (string) $one[1]; // The morning of the day it left: still here, on that day's schedule.
-				} elseif ( $last ) {
+					continue; // The day it left belongs to the water it came into.
+				}
+				if ( $last ) {
 					$cuts[] = (string) $one[0];
 				} else {
 					$morning[ (string) $one[0] ][] = (string) $one[1];
@@ -2339,9 +2340,6 @@ class Missed {
 				}
 				// The fifth part: it ends with a schedule change of the same water (not a move).
 				$out[] = array( $cut, isset( $cuts[ $k + 1 ] ) ? $cuts[ $k + 1 ] : $to, $w, $body, isset( $cuts[ $k + 1 ] ), false );
-			}
-			foreach ( '' !== $to ? ( $morning[ $to ] ?? array() ) : array() as $sig ) {
-				$out[] = array( $to, $to, $w, ( (array) ( $option['bodies'][ $sig ] ?? array() ) ) + array( 'sig' => $sig ), false, true );
 			}
 		}
 		return $out;
@@ -2427,59 +2425,39 @@ class Missed {
 
 	/**
 	 * The first day a To do could show a run's first dose in a stint
-	 * (pure, ROUND-5 S6.5): on the day a group came into a water, or its
-	 * water's schedule changed, the To do of that morning was the water's or
-	 * schedule's before; when that one did not ask this medication that day,
-	 * the dose is first shown the day after. '' = the stint's own first day
-	 * (the group's first day anywhere, a stint begun otherwise, a dose the
-	 * morning asked too).
+	 * (pure, ROUND-5 S6.5): on the day its water's schedule changed, the To
+	 * do of that morning was the schedule's before; when that one did not
+	 * ask this medication that day, the dose is first shown the day after.
+	 * '' = the stint's own first day (the group's first day, a dose the
+	 * morning asked too). A judged group stood in one water from its QT
+	 * start (judged()): a stint never begins with a move.
 	 *
-	 * @param array[] $timeline The group's timeline.
-	 * @param string  $begin    The day the stint began.
-	 * @param string  $water    The stint's water.
-	 * @param string  $sig      The stint's schedule (plan log sig).
-	 * @param string  $med      Medication key.
-	 * @param array   $waters   Every water.
-	 * @param array   $option   normalize_option() (the plan log).
-	 * @param string  $start    The group's day 1.
+	 * @param string $begin  The day the stint began.
+	 * @param string $water  The stint's water.
+	 * @param string $sig    The stint's schedule (plan log sig).
+	 * @param string $med    Medication key.
+	 * @param array  $option normalize_option() (the plan log).
+	 * @param string $start  The group's day 1.
 	 * @return string
 	 */
-	private static function open_day( array $timeline, $begin, $water, $sig, $med, array $waters, array $option, $start ) {
+	private static function open_day( $begin, $water, $sig, $med, array $option, $start ) {
 		if ( ! Replay::is_date( $begin ) || strcmp( (string) $begin, (string) $start ) < 0 ) {
 			return '';
 		}
-		$eve = Replay::add_days( (string) $begin, -1 );
-		$was = (string) ( self::waters_on( $timeline, (string) $begin )[0] ?? $water );
-		$plans = array();
-		if ( $was !== (string) $water ) {
-			// The morning's water: its schedule of the day before, and of that day when it changed that day too.
-			$then    = self::plan_at( $option, $was, $eve );
-			$plans[] = null !== $then ? $then : ( $waters[ $was ] ?? null );
-			$plans[] = self::plan_at( $option, $was, (string) $begin );
-		} else {
-			if ( strcmp( (string) $begin, (string) $start ) <= 0 ) {
+		if ( strcmp( (string) $begin, (string) $start ) <= 0 ) {
+			return '';
+		}
+		$then = self::plan_at( $option, (string) $water, Replay::add_days( (string) $begin, -1 ) );
+		if ( null === $then || (string) $then['sig'] === (string) $sig ) {
+			return '';
+		}
+		$dn = (int) Replay::day_number( (string) $start, (string) $begin );
+		foreach ( ! empty( $then['quarantine'] ) ? (array) $then['steps'] : array() as $step ) {
+			if ( 'dose' === (string) ( $step['kind'] ?? '' ) && Courses::names_only( $step, (string) $med ) && Protocol::applies( $step, (string) $then['area'] ) && Protocol::is_due( $step, $dn ) ) {
 				return '';
 			}
-			$then = self::plan_at( $option, (string) $water, $eve );
-			if ( null === $then || (string) $then['sig'] === (string) $sig ) {
-				return '';
-			}
-			$plans[] = $then;
 		}
-		$dn    = (int) Replay::day_number( (string) $start, (string) $begin );
-		$asked = static function ( $then ) use ( $med, $dn ) {
-			foreach ( is_array( $then ) && ! empty( $then['quarantine'] ) ? (array) $then['steps'] : array() as $step ) {
-				if ( 'dose' === (string) ( $step['kind'] ?? '' ) && Courses::names_only( $step, (string) $med ) && Protocol::applies( $step, (string) $then['area'] ) && Protocol::is_due( $step, $dn ) ) {
-					return true;
-				}
-			}
-			return false;
-		};
-		$all = true;
-		foreach ( $plans as $then ) {
-			$all = $all && ( null === $then && count( $plans ) > 1 ? true : $asked( $then ) );
-		}
-		return $all ? '' : Replay::add_days( (string) $begin, 1 );
+		return Replay::add_days( (string) $begin, 1 );
 	}
 
 	/**
@@ -2864,7 +2842,7 @@ class Missed {
 				$d                  = $upto( $d );
 				$a                  = $upto( $a );
 				$pv                 = isset( $cur[ $med ] ) ? $prev( $cur[ $med ] ) + array( 'same' => (string) $cur[ $med ]['water'] === (string) $w && (string) $cur[ $med ]['until'] === (string) $from ) : null;
-				$open               = self::open_day( $line, $begin, $w, (string) ( $body['sig'] ?? '' ), (string) $med, $waters, $option, $start );
+				$open               = self::open_day( $begin, $w, (string) ( $body['sig'] ?? '' ), (string) $med, $option, $start );
 				$walk               = self::stint_walk( $run['rule'], $run['plan'], $rstart, $begin, $d, $a, $left, $as, $pv, '', '', $open );
 				$join               = '';
 				if ( array() === $walk['counted'] ) {
@@ -3086,7 +3064,7 @@ class Missed {
 				$judged[ $at ]['doses'][ $med ]   = $doses;
 				$judged[ $at ]['arrive'][ $med ]  = $arrive;
 				$judged[ $at ]['assume'][ $med ]  = self::assume_line( (string) $option['since'], $clock['start'], $doses, $entered );
-				$judged[ $at ]['open'][ $med ]    = self::open_day( $clock['timeline'], $judged[ $at ]['begin'], $key, null !== $clock['hist']['now'] ? (string) ( $clock['hist']['now'][3]['sig'] ?? '' ) : (string) ( $water['sig'] ?? '' ), (string) $med, $waters, $option, $clock['start'] );
+				$judged[ $at ]['open'][ $med ]    = self::open_day( $judged[ $at ]['begin'], $key, null !== $clock['hist']['now'] ? (string) ( $clock['hist']['now'][3]['sig'] ?? '' ) : (string) ( $water['sig'] ?? '' ), (string) $med, $option, $clock['start'] );
 				$hist                            = $clock['hist'];
 				if ( '' !== $hist['finished'] ) {
 					// Finished: what it missed before stays red; else done as it was, or nothing at all.
@@ -3333,8 +3311,6 @@ class Missed {
 					'walk'  => $walk,
 					'at'    => $at,
 					'due'   => $due,
-					'stood' => self::water_on( $clock['timeline'], $due ),
-					'here'  => in_array( $key, self::waters_on( $clock['timeline'], $due ), true ), // It stood in this water that day.
 				);
 			}
 			foreach ( array( 'broken', 'last_day' ) as $state ) {
@@ -3364,15 +3340,15 @@ class Missed {
 					if ( isset( $bath[ $cand['at'] ] ) ) {
 						$baths[ $bath[ $cand['at'] ]['now'] ] = true;
 					}
-					$one = $one && $cand['due'] === $rep['due'] && $cand['stood'] === $rep['stood'];
+					$one = $one && $cand['due'] === $rep['due'];
 				}
-				// The water of that day doses it too (its schedule that day): it is named, and "log it now" writes there.
-				$then     = isset( $waters[ $rep['stood'] ] ) ? self::plan_at( $option, $rep['stood'], (string) $rep['due'] ) : null;
-				$doses_it = isset( $waters[ $rep['stood'] ] ) && ( ( $rep['stood'] === $key && isset( $runs[ $med ] ) ) || isset( self::runs_of( null !== $then ? $then : $waters[ $rep['stood'] ], $option )[ $med ] ) );
-				$one      = $one && $doses_it && ! empty( $waters[ $rep['stood'] ]['quarantine'] );
+				// Its groups stood in this water on the day it was due (judged()): when this water's schedule of that day
+				// doses it, "log it now" writes here.
+				$then     = self::plan_at( $option, $key, (string) $rep['due'] );
+				$doses_it = isset( $runs[ $med ] ) || isset( self::runs_of( null !== $then ? $then : $water, $option )[ $med ] );
+				$one      = $one && $doses_it && ! empty( $water['quarantine'] );
 				ksort( $baths );
 				$subject        = ( 'broken' === $state ? 'broken:' : 'course:' ) . $med;
-				$there          = $rep['stood'] !== $key && $doses_it ? (string) $waters[ $rep['stood'] ]['label'] : '';
 				$none           = ! isset( $runs[ $med ] );
 				$ended          = '';
 				foreach ( $cands[ $state ] as $cand ) {
@@ -3384,12 +3360,12 @@ class Missed {
 					}
 				}
 				$ended          = 'no' === $ended ? '' : $ended;
-				$item           = self::run_item( $water, $med, $info['rule'], $rep['walk'], (string) $rep['due'], $subject, $rep['stood'] === $key || $rep['here'], '' !== $ended ? array() : array_keys( $baths ), $there, $none || '' !== $ended, $doses, $ended );
+				$item           = self::run_item( $water, $med, $info['rule'], $rep['walk'], (string) $rep['due'], $subject, '' !== $ended ? array() : array_keys( $baths ), $none || '' !== $ended, $doses, $ended );
 				$item['groups'] = array_values( array_unique( $groups ) );
 				$item['members'] = $members;
 				$item['log_ok'] = $one;
-				$item['at']     = $one ? (string) $rep['stood'] : $key;
-				$item['at_where'] = $one && isset( $waters[ $rep['stood'] ] ) ? (string) $waters[ $rep['stood'] ]['label'] : (string) $water['label'];
+				$item['at']     = $key;
+				$item['at_where'] = (string) $water['label'];
 				$items_run[]    = $item;
 			}
 		}
@@ -3477,14 +3453,11 @@ class Missed {
 	 * The one-day steps missed in the room (pure): what a water's To do
 	 * asked on a day and nobody logged — a fact about that water and day
 	 * (its key: the water of the DUE day, the step, the day), whoever
-	 * stood there. Each group is walked through its own days, in the water
-	 * it stood in each day (the water it ended the day in), on that
-	 * water's schedule. A fact stays
-	 * listed until it is answered or logged, while one of its groups is
-	 * in quarantine, for LOOK_BACK days; a move changes nothing. It is
-	 * listed under the water one of its groups stands in now (its own
-	 * water when one does), and its words name the water of the day when
-	 * that is another one.
+	 * stood there. Each group is walked through its own days on the
+	 * schedule its water had each day. A fact stays listed until it is
+	 * answered or logged, while one of its groups is in quarantine, for
+	 * LOOK_BACK days. A judged group stood in one water from its QT start
+	 * (judged()): a fact is listed under that water.
 	 *
 	 * @param array[] $clocks  Every judged clock of the room (water(): 'clocks').
 	 * @param array   $waters  Every water.
@@ -3497,7 +3470,6 @@ class Missed {
 	 * @return array<string, array[]> listing water => items.
 	 */
 	private static function step_lines( array $clocks, array $waters, array $pools, array $live, array $option, $today, $look_back, $floor ) {
-		$order = array_flip( array_keys( $waters ) );
 		$judge = array();
 		// What a water's To do asked on a day: its schedule THAT day (the plan log), as the shift then moved it.
 		$get   = static function ( array $meta, $shift, $with_cu ) use ( &$judge, $option ) {
@@ -3523,26 +3495,14 @@ class Missed {
 				if ( '' !== (string) ( $clock['finished'] ?? '' ) && strcmp( $date, (string) $clock['finished'] ) > 0 ) {
 					break; // Its bath and move day came with every run finished: nothing after it is judged.
 				}
-				$v = self::water_on( $clock['timeline'], $date );
-				// A move day is judged in the water of the morning — the To do that showed the group that day — and
-				// only for what the evening's water asked too (below). The first day a group stands anywhere, it stood
-				// in that water that morning.
+				// A judged group stood in one water from its QT start (judged()): no day of it is a move day.
+				$v     = self::water_on( $clock['timeline'], $date );
 				$start = (string) $clock['start'];
 				$eve   = Replay::add_days( $date, -1 );
-				$was   = (string) ( self::waters_on( $clock['timeline'], $date )[0] ?? $v );
-				$moved = $was !== $v && isset( $waters[ $was ] );
-				$then  = null; // The other water's or schedule's plan that day, and its water.
-				$tw    = '';
-				if ( $moved ) {
-					$then = isset( $waters[ $v ] ) ? self::plan_at( $option, $v, $date ) : null;
-					$then = null !== $then || ! isset( $waters[ $v ] ) ? $then : $waters[ $v ];
-					$tw   = $v;
-					$v    = $was;
-				}
 				if ( ! isset( $waters[ $v ] ) || empty( $waters[ $v ]['quarantine'] ) ) {
 					continue;
 				}
-				$meta = self::plan_at( $option, $v, $moved ? $eve : $date );
+				$meta = self::plan_at( $option, $v, $date );
 				$meta = null !== $meta ? $meta : $waters[ $v ];
 				if ( empty( $meta['quarantine'] ) ) {
 					continue;
@@ -3571,21 +3531,16 @@ class Missed {
 					}
 					return $days;
 				};
-				$days  = $shift_on( $meta, $v, $moved ? $eve : $date );
+				$days  = $shift_on( $meta, $v, $date );
 				$items = self::day_items( $get( $meta, $days, ! empty( $clock['cu_judged'] ) ), $dn, (string) $meta['area'], $pools[ $v ][ $date ] ?? array(), $date );
-				// A move day or a schedule's change day: only what the To do of the morning showed is a fact, and only
-				// a step the water or schedule of the evening asked as well (the To do never showed the other ones
-				// after the move or the change), done in neither water. A change day is judged on the new schedule
-				// (its day belongs to it), against the morning's.
-				$also = array(); // [ plan, water, the day its shift is read on, its rows of the day ]
-				if ( $moved ) {
-					$also[] = array( $then, $tw, $date, $pools[ $tw ][ $date ] ?? array() );
-				}
-				// The schedule of the morning's water that day, when it changed that day (saved before or after the To
-				// do was drawn: either may have been shown).
-				$other = self::plan_at( $option, $v, $moved ? $date : $eve );
+				// A schedule's change day: only what the To do of the morning showed is a fact, and only a step the
+				// schedule of the evening asked as well (the To do never showed the other ones after the change). A
+				// change day is judged on the new schedule (its day belongs to it), against the morning's (saved
+				// before or after the To do was drawn: either may have been shown).
+				$also  = array(); // [ plan, water, the day its shift is read on, its rows of the day ]
+				$other = self::plan_at( $option, $v, $eve );
 				if ( null !== $other && (string) $other['sig'] !== (string) ( $meta['sig'] ?? '' ) ) {
-					$also[] = array( $other, $v, $moved ? $date : $eve, array() );
+					$also[] = array( $other, $v, $eve, array() );
 				}
 				foreach ( $also as $one ) {
 					$asked = ! is_array( $one[0] ) || empty( $one[0]['quarantine'] ) ? array() : self::day_items( $get( $one[0], $shift_on( $one[0], $one[1], $one[2] ), ! empty( $clock['cu_judged'] ) ), $dn, (string) $one[0]['area'], $one[3], $date );
@@ -3607,11 +3562,9 @@ class Missed {
 							'item'   => $item,
 							'days'   => array(),
 							'groups' => array(),
-							'now'    => array(),
 						);
 					}
-					$candidate[ $id ]['days'][ $dn ]                         = true;
-					$candidate[ $id ]['now'][ (string) $clock['water'] ] = true;
+					$candidate[ $id ]['days'][ $dn ] = true;
 					foreach ( $stood as $stay_id ) {
 						$candidate[ $id ]['groups'][] = (int) $stay_id;
 					}
@@ -3648,16 +3601,8 @@ class Missed {
 			sort( $days );
 			sort( $all );
 			$for = count( $all ) > 1 && $days !== $all ? Todo::days_text( $days, ' group' ) : '';
-			// Listed where one of its groups stands now: its own water when one does.
-			$now = array_keys( $c['now'] );
-			usort(
-				$now,
-				static function ( $a, $b ) use ( $order ) {
-					return ( $order[ $a ] ?? 0 ) - ( $order[ $b ] ?? 0 );
-				}
-			);
-			$list            = isset( $c['now'][ $v ] ) ? $v : (string) $now[0];
-			$out[ $list ][] = self::step_item( $waters[ $list ], $kind, $subject, $item['label'], $date, $for, array_values( array_unique( $c['groups'] ) ), $waters[ $v ] ) + array( 'step_kind' => (string) $item['kind'] );
+			// Listed in its own water: its groups stood there from their QT start (judged()) and stand there now.
+			$out[ $v ][] = self::step_item( $waters[ $v ], $kind, $subject, $item['label'], $date, $for, array_values( array_unique( $c['groups'] ) ) ) + array( 'step_kind' => (string) $item['kind'] );
 		}
 		return $out;
 	}
@@ -4103,25 +4048,16 @@ class Missed {
 	 * @param string $date    Due day.
 	 * @param string $for     "day 4 group" ('' = every group).
 	 * @param int[]  $groups  Stay ids.
-	 * @param array  $at      The water of the day it was due (null = the same water).
 	 * @return array
 	 */
-	private static function step_item( array $water, $kind, $subject, $label, $date, $for, array $groups, $at = null ) {
+	private static function step_item( array $water, $kind, $subject, $label, $date, $for, array $groups ) {
 		$where = (string) $water['label'];
-		$at    = is_array( $at ) ? $at : $water;
-		$other = (string) $at['key'] !== (string) $water['key'];
 		if ( 'copper_test' === $kind ) {
-			$text = $other
-				/* translators: 1: water now, 2: date, 3: the water of that day */
-				? sprintf( __( '%1$s · No copper reading in %3$s on %2$s.', 'fishotel-misc-plugin' ), $where, \FisHotel\Misc\Dates::us( $date ), (string) $at['label'] )
-				/* translators: 1: water, 2: date */
-				: sprintf( __( '%1$s · No copper reading on %2$s.', 'fishotel-misc-plugin' ), $where, \FisHotel\Misc\Dates::us( $date ) );
+			/* translators: 1: water, 2: date */
+			$text = sprintf( __( '%1$s · No copper reading on %2$s.', 'fishotel-misc-plugin' ), $where, \FisHotel\Misc\Dates::us( $date ) );
 		} else {
-			$text = $other
-				/* translators: 1: water now, 2: step, 3: date, 4: the water of that day */
-				? sprintf( __( '%1$s · %2$s in %4$s was due %3$s and is not logged.', 'fishotel-misc-plugin' ), $where, $label, \FisHotel\Misc\Dates::us( $date ), (string) $at['label'] )
-				/* translators: 1: water, 2: step, 3: date */
-				: sprintf( __( '%1$s · %2$s was due %3$s and is not logged.', 'fishotel-misc-plugin' ), $where, $label, \FisHotel\Misc\Dates::us( $date ) );
+			/* translators: 1: water, 2: step, 3: date */
+			$text = sprintf( __( '%1$s · %2$s was due %3$s and is not logged.', 'fishotel-misc-plugin' ), $where, $label, \FisHotel\Misc\Dates::us( $date ) );
 			if ( 'copper_step' === $kind ) {
 				$text .= ' ' . __( 'Copper does not move the schedule: dose it back up.', 'fishotel-misc-plugin' );
 			}
@@ -4130,10 +4066,10 @@ class Missed {
 			$text = rtrim( $text, '.' ) . ' — ' . sprintf( /* translators: %s: "day 4 group" */ __( 'for the %s', 'fishotel-misc-plugin' ), $for ) . '.';
 		}
 		return array(
-			'id'      => $at['key'] . '|' . $subject . '|' . $date,
+			'id'      => $water['key'] . '|' . $subject . '|' . $date,
 			'water'   => (string) $water['key'],
-			'at'      => (string) $at['key'],
-			'at_where' => (string) $at['label'],
+			'at'      => (string) $water['key'],
+			'at_where' => $where,
 			'where'   => $where,
 			'kind'    => (string) $kind,
 			'subject' => (string) $subject,
@@ -4176,9 +4112,7 @@ class Missed {
 	 * @param array  $walk  Courses::run().
 	 * @param string $due     The due day it is about.
 	 * @param string $subject 'course:<med>' (a dose on its last day) or 'broken:<med>' (the run broke): two lines.
-	 * @param bool   $here    Whether the group stood in this water the day the dose was due.
 	 * @param string[] $baths  The bath and move days now in force for its groups (a shift; [] = as planned).
-	 * @param string   $there  The water the dose was due in, when another one ('' = this water).
 	 * @param bool        $none_here Whether no next dose of it is asked here: the schedule of this water (as
 	 *                            it is now) has no run of it. The line
 	 *                            is about a stint before.
@@ -4187,7 +4121,7 @@ class Missed {
 	 *                         more of the run is asked of them.
 	 * @return array
 	 */
-	private static function run_item( array $water, $med, array $rule, array $walk, $due, $subject = '', $here = true, array $baths = array(), $there = '', $none_here = false, array $doses = array(), $ended = '' ) {
+	private static function run_item( array $water, $med, array $rule, array $walk, $due, $subject = '', array $baths = array(), $none_here = false, array $doses = array(), $ended = '' ) {
 		$subject = '' !== (string) $subject ? (string) $subject : 'course:' . $med;
 		$where  = (string) $water['label'];
 		$label  = Protocol::medication_label( $med );
@@ -4208,10 +4142,9 @@ class Missed {
 		$mixed = count( $numbers ) > 1; // Groups at different doses: no one dose number in the sentence.
 		/* translators: %d: dose number */
 		$which = $mixed ? __( 'the next dose', 'fishotel-misc-plugin' ) : sprintf( __( 'dose %d', 'fishotel-misc-plugin' ), $in_run + 1 );
-		// The day it was due, and the water when that was another one ("12-06-26 in Building 600").
-		$on = '' !== (string) $there ? sprintf( /* translators: 1: date, 2: water */ __( '%1$s in %2$s', 'fishotel-misc-plugin' ), \FisHotel\Misc\Dates::us( $due ), (string) $there ) : \FisHotel\Misc\Dates::us( $due );
-		// The medication, and the water when the run is another water's ("Metronidazole in Building 500").
-		$named = '' !== (string) $there ? sprintf( /* translators: 1: medication, 2: water */ __( '%1$s in %2$s', 'fishotel-misc-plugin' ), $label, (string) $there ) : $label;
+		// (A judged group stood in this water from its QT start, judged(): the dose was due here.)
+		$on    = \FisHotel\Misc\Dates::us( $due );
+		$named = $label;
 		if ( 'last_day' === $walk['state'] ) {
 			// The doses after it move one day later only when there are doses after it.
 			$moves = (int) $walk['n'] < $needed ? ' ' . __( 'Today is the last day this run holds; the doses after it move one day later.', 'fishotel-misc-plugin' ) : ' ' . __( 'Today is the last day this run holds.', 'fishotel-misc-plugin' );
@@ -4220,11 +4153,6 @@ class Missed {
 				? sprintf( __( '%1$s · %2$s was due %3$s and is not logged.', 'fishotel-misc-plugin' ), $where, $label, $on ) . $moves
 				/* translators: 1: water, 2: medication, 3: dose number, 4: doses in a run, 5: date */
 				: sprintf( __( '%1$s · %2$s dose %3$d of %4$d was due %5$s and is not logged.', 'fishotel-misc-plugin' ), $where, $label, (int) $walk['n'], $needed, $on ) . $moves;
-		} elseif ( '' === (string) $walk['last'] && ! $here && '' === (string) $there ) {
-			// Its first dose was due while it stood in other water: said from today's facts, here.
-			/* translators: 1: water, 2: medication, 3: doses after the first, 4: "every other day" */
-			$text  = sprintf( __( '%1$s · %2$s: no dose is logged for this run; it was due before these fish came into this water. The next dose starts the run: it and %3$d more, %4$s.', 'fishotel-misc-plugin' ), $where, $label, $needed - 1, self::every_words( (int) $rule['gap'], (int) $rule['slack'] ) );
-			$shown = array( '', '' );
 		} elseif ( '' === (string) $walk['last'] ) {
 			/* translators: 1: water, 2: medication, 3: doses in a run, 4: date, 5: doses after the first, 6: "every other day" */
 			$text = sprintf( __( '%1$s · %2$s dose 1 of %3$d was due %4$s and is not logged. The next dose starts the run: it and %5$d more, %6$s.', 'fishotel-misc-plugin' ), $where, $label, $needed, $on, $needed - 1, self::every_words( (int) $rule['gap'], (int) $rule['slack'] ) );
