@@ -1105,8 +1105,9 @@ class Missed {
 	 * not one a group comes into); and copper went into a water it stood in
 	 * on a day from its QT start to that day, at the level of the first
 	 * copper step of the schedule it started on (a QT start before the
-	 * install day: taken as in; a schedule that starts without copper: it
-	 * runs from its QT start). A group whose QT has not started (held: no
+	 * install day, or in a temporary tank — whose rows are never read:
+	 * taken as in; a schedule that starts without copper: it runs from its
+	 * QT start). A group whose QT has not started (held: no
 	 * copper) is no quarantine running.
 	 *
 	 * @param string  $start  Its start_of().
@@ -1138,6 +1139,9 @@ class Missed {
 		}
 		$first = self::water_on( $line, $start );
 		$first = '' !== $first ? $first : ( $line ? (string) $line[0][1] : (string) $w );
+		if ( self::is_tank( $first ) ) {
+			return true; // It started in a temporary tank, whose rows are never read: taken as started.
+		}
 		$began = $body( $first, $start );
 		$step  = is_array( $began ) ? self::copper_start_step( (array) $began['steps'], (string) $began['area'] ) : null;
 		if ( null === $step ) {

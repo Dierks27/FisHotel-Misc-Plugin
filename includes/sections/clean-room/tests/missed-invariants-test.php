@@ -1333,8 +1333,8 @@ function inv_judged( $s, $stay_id, $day, array $scheds ) {
  * ROUND-5 B1, the model of "still in quarantine there, with its QT running" at the end of $eve for a group with QT
  * start $os and timeline $ol: $os by $eve; the entry day ($eve + 1) not after its bath / move day on the schedule
  * water $w had on $eve (no shift); copper in a water it stood in on a day from $os to $eve, at the level of the first
- * copper step of the schedule it started on — taken as in before the install day; none needed when that schedule
- * starts without copper.
+ * copper step of the schedule it started on — taken as in before the install day or when it started in a temporary
+ * tank; none needed when that schedule starts without copper.
  */
 function inv_ran_on( $s, $os, array $ol, $w, $eve, array $scheds ) {
 	if ( strcmp( $os, $eve ) > 0 ) {
@@ -1361,6 +1361,9 @@ function inv_ran_on( $s, $os, array $ol, $w, $eve, array $scheds ) {
 	}
 	$first = Missed::water_on( $ol, $os );
 	$first = '' !== $first ? $first : (string) $ol[0][1];
+	if ( 0 === strpos( $first, 's' ) ) {
+		return true; // Started in a temporary tank (its rows are never read): taken as started.
+	}
 	$step  = Missed::copper_start_step( $sched( $first, $os ), 0 === strpos( $first, 's' ) ? '' : 'spa' );
 	if ( null === $step ) {
 		return true;
