@@ -2219,7 +2219,7 @@
 			return [];
 		}
 		// The scanned tank's building first; another building's order is marked and opens without the tank (0.46.38.1 review).
-		var rows = root.fhUnpack.unpackChoices(list, tankNumber && tank() ? tank().buildingId : 0).slice(0, 3).map(function (row) {
+		var rows = root.fhUnpack.unpackChoices(list, tankNumber && tank() ? tank().buildingId : 0, !!(tankNumber && tank())).slice(0, 3).map(function (row) {
 			var o = row.order;
 			return el('a', { class: 'fh-fd-unpack-entry' + (row.note ? ' is-other' : ''), href: unpackHref(o.id, row.withTank ? tankNumber : 0) }, [fmt(1 === o.lines ? t('unpackRowOne', 'Unpack %1$s · %2$d line, %3$d to go') : t('unpackRow', 'Unpack %1$s · %2$d lines, %3$d to go'), o.ref, o.lines, o.waiting) + (row.note ? ' · ' + row.note : '')]);
 		});

@@ -322,6 +322,9 @@ var sizes = [ { slug: '2-3', label: '2-3"' }, { slug: '3-4', label: '3-4"' }, { 
 	check( '…the other is marked with its building', '' === rows[ 0 ].note && 'Building 600 — not this tank\'s building' === rows[ 2 ].note, rows );
 	rows = api.unpackChoices( waiting, 0 );
 	check( 'no tank (the picker): the list as it was, newest first, none marked', '2026-99,2026-98,2026-97' === rows.map( function ( r ) { return r.order.ref; } ).join( ',' ) && rows.every( function ( r ) { return '' === r.note && ! r.withTank; } ), rows );
+	rows = api.unpackChoices( waiting, 0, true );
+	check( 'a scanned tank with no building (a Spa tank outside the layout\'s buildings, a temporary tank): every order carries it, none marked, as sameBuilding() says', '2026-99,2026-98,2026-97' === rows.map( function ( r ) { return r.order.ref; } ).join( ',' ) && rows.every( function ( r ) { return '' === r.note && r.withTank; } ), rows );
+	check( '…the tank screen tells unpackChoices() a tank was scanned', /root\.fhUnpack\.unpackChoices\(list, tankNumber && tank\(\) \? tank\(\)\.buildingId : 0, !!\(tankNumber && tank\(\)\)\)/.test( desk ), '' );
 	check( 'the tank screen lists through unpackChoices(); the Arrival band and the voice chip take the tank only through tankFor()', /root\.fhUnpack\.unpackChoices\(list, /.test( desk ) && /href: unpackHref\(o\.id, row\.withTank \? tankNumber : 0\)/.test( desk ) && ( desk.match( /tankFor\(/g ) || [] ).length >= 4 && ! /tank\(\) && isSpaTank\(tank\(\)\.number\) \? tank\(\)\.number : 0/.test( desk ), '' );
 	var srcU = fs.readFileSync( require( 'path' ).join( __dirname, '..', 'js', 'front-desk-unpack.js' ), 'utf8' );
 	check( 'an order of another building never takes the scanned tank by itself (pageTank())', /if \(tk && u\.screen && u\.screen\.order && !sameBuilding\(state\.screen\.tank\.buildingId, u\.screen\.order\.buildingId\)\) \{\s*return 0;/.test( srcU ) );

@@ -743,18 +743,23 @@
 	 * tank — one tap never puts fish on another building's order. With no
 	 * tank: the list as it is, newest Received first.
 	 *
+	 * A scanned tank with no building carries itself to every order, as
+	 * sameBuilding() says.
+	 *
 	 * @param {Array} list The orders waiting (Unpack_Bag::waiting_orders(): buildingId, building).
-	 * @param {number} tankBuilding The scanned tank's building id (0 = no tank).
+	 * @param {number} tankBuilding The scanned tank's building id (0 = none).
+	 * @param {boolean} [scanned] Whether a tank was scanned (default: tankBuilding > 0).
 	 * @return {Array<{order: Object, withTank: boolean, note: string}>}
 	 */
-	function unpackChoices(list, tankBuilding) {
+	function unpackChoices(list, tankBuilding, scanned) {
 		var b = parseInt(tankBuilding, 10) || 0;
+		var hasTank = typeof scanned === 'undefined' ? b > 0 : !!scanned;
 		var mine = [];
 		var others = [];
 		(list || []).forEach(function (o) {
 			var ob = parseInt(o.buildingId, 10) || 0;
 			if (!b) {
-				mine.push({ order: o, withTank: false, note: '' });
+				mine.push({ order: o, withTank: hasTank, note: '' });
 			} else if (!ob || ob === b) {
 				mine.push({ order: o, withTank: true, note: '' });
 			} else {
