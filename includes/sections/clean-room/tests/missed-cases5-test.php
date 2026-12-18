@@ -88,6 +88,32 @@ function w5( array $m, $water, $med, $g ) {
 	return null === $w ? '-' : $w['state'] . ' [' . counted( $w ) . ']';
 }
 
+/** Every step a building's To do block shows on a day, done as asked (the feeding aside); returns the labels shown. */
+function do5( $s, $bid, $day ) {
+	global $settings, $protocols;
+	$labels = array();
+	foreach ( $s->room( $day, $settings, $protocols )['todo']['blocks'] as $b ) {
+		if ( 'system' !== $b['type'] || (int) $bid !== (int) $b['building_id'] ) {
+			continue;
+		}
+		foreach ( $b['items'] as $it ) {
+			$labels[] = (string) $it['label'];
+			if ( 'feed' === $it['kind'] || ! empty( $it['done'] ) ) {
+				continue;
+			}
+			if ( 'test' === $it['kind'] ) {
+				cu_read( $s, $bid, $day );
+			} elseif ( 'dose' === $it['kind'] ) {
+				$med = Protocol::medication_key( (string) $it['label'] );
+				log_on( $s, $bid, $day, 'dose', Protocol::dose_text( null !== $med ? $med : 'copper', 2, 'g' ), 2 );
+			} else {
+				log_on( $s, $bid, $day, $it['kind'], Protocol::tick_key( (string) $it['label'] ) );
+			}
+		}
+	}
+	return $labels;
+}
+
 echo "A. The gate: Spa buildings only (ROUND-5 S1–S4)\n";
 
 // Test Goby (511) and Test Blenny (512) from 12-01; everything done but the Metronidazole of 12-06 and 12-08 (dose 3
@@ -454,6 +480,67 @@ foreach ( array( 13, 15, 17 ) as $n ) {
 	check_same( "done after a move, 12-$n: the run stays as it was done", 'done [12-02 12-04 12-07 12-09 12-11]', w5( $mm, 'b6', 'metro', $a ) );
 	check_same( "done after a move, 12-$n: shift 1", 1, (int) ( $mm['shift'][ $a ] ?? 0 ) );
 }
+
+
+echo "\nD. Round-5 checks (FUZZ-5 MC, SC): only what that day's To do showed turns red\n";
+
+// MC (FUZZ-5 seed 12) — Building 600 on CQ (no Metronidazole), Building 500 on 14 Day CM. Test Goby in 611 from 12-01,
+// everything Building 600's To do shows done through 12-06 (the copper reading of 12-06 too), moved to 511 in the
+// evening of 12-06 (Building 500's To do that day had no fish). 12-06 is judged by what that day's To do showed: the
+// reading was taken in Building 600 — nothing to say; Building 500's Metronidazole (its day 6) was never on a To do
+// that day: the run starts the day after (12-07), not late. 12-07: nothing listed.
+$s = fresh();
+$s->buildings[6]['schedule'] = 'CQ';
+$g = group( $s, 611, 'Test Goby', 3, d( 1 ) );
+for ( $n = 1; $n <= 6; $n++ ) {
+	$s->clock = d( $n ) . ' 09:00:00';
+	do5( $s, 6, d( $n ) );
+}
+$s->clock = d( 6 ) . ' 18:00:00';
+move( $s, $g, 611, 511, d( 6 ) );
+$mm = m( $s, d( 7 ) );
+check_same( 'MC 12-07: nothing listed', array(), texts( $mm ) );
+check( 'MC 12-07: Metronidazole dose 1 due today (12-07), the first day a To do could show it', null !== walk( $mm, 'b5', 'metro', $g ) && d( 7 ) === walk( $mm, 'b5', 'metro', $g )['next_due'] && 'due' === walk( $mm, 'b5', 'metro', $g )['state'], json_encode( walk( $mm, 'b5', 'metro', $g ) ) );
+$s->clock = d( 7 ) . ' 09:00:00';
+do5( $s, 5, d( 7 ) );
+$mm = m( $s, d( 8 ) );
+check_same( 'MC 12-08: nothing listed', array(), texts( $mm ) );
+
+// SC (FUZZ-5 seed 156) — Test Goby in 511 from 12-01 on 14 Day CM; its To do of 12-01 showed "Copper Power to 2.0"
+// (given). Building 500 changed to Trifecta in the evening of 12-01 (A: the first read of the missed steps that day;
+// B: read once on 11-30 too). Trifecta's day-1 combo was on no To do: nothing is red on 12-02.
+foreach ( array( 'A', 'B' ) as $variant ) {
+	$GLOBALS['fh_options'] = array_intersect_key( $GLOBALS['fh_options'], array( 'fishotel_cleanroom_db_version' => 1 ) );
+	update_option( Store::DB_VERSION_OPTION, Store::DB_VERSION );
+	$s = fresh();
+	if ( 'B' === $variant ) {
+		$s->clock = d( 0 ) . ' 09:00:00';
+		m( $s, d( 0 ) );
+	}
+	$g        = group( $s, 511, 'Test Goby', 3, d( 1 ) );
+	$s->clock = d( 1 ) . ' 09:00:00';
+	do5( $s, 5, d( 1 ) );
+	sched5( $s, 5, 'Trifecta', d( 1 ) );
+	$s->clock = d( 2 ) . ' 09:00:00';
+	check_same( "SC $variant 12-02: nothing listed (Trifecta's day 1 was on no To do)", array(), texts( m( $s, d( 2 ) ) ) );
+}
+
+// SC (FUZZ-5 seed 50015) — Test Goby in 511 from 12-01 on 14 Day CM, everything on time; 12-16's To do: "Bath, then
+// move to the Clean Room". Building 500 changed to 14 Day CF in the evening of 12-16. 12-17: finished 12-16, nothing
+// listed (CF's copper reading of day 16 was on no To do).
+$GLOBALS['fh_options'] = array_intersect_key( $GLOBALS['fh_options'], array( 'fishotel_cleanroom_db_version' => 1 ) );
+update_option( Store::DB_VERSION_OPTION, Store::DB_VERSION );
+$s = fresh();
+$g = group( $s, 511, 'Test Goby', 3, d( 1 ) );
+for ( $n = 1; $n <= 16; $n++ ) {
+	$s->clock = d( $n ) . ' 09:00:00';
+	m( $s, d( $n ) );
+	perfect( $s, 5, d( 1 ), d( $n ), d( $n ) );
+}
+sched5( $s, 5, '14 Day CF', d( 16 ) );
+$mm = m( $s, d( 17 ) );
+check_same( 'SC 12-17: nothing listed', array(), texts( $mm ) );
+check_same( 'SC 12-17: finished 12-16', d( 16 ), (string) ( $mm['finished'][ $g ] ?? '' ) );
 
 echo "\nC. Shoulds of round 4 (ROUND-5 S7)\n";
 

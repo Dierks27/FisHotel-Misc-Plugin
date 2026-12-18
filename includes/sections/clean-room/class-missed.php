@@ -2304,6 +2304,52 @@ class Missed {
 	}
 
 	/**
+	 * The first day a To do could show a run's first dose in a stint
+	 * (pure, ROUND-5 S6.5): on the day a group came into a water, or its
+	 * water's schedule changed, the To do of that morning was the water's or
+	 * schedule's before; when that one did not ask this medication that day,
+	 * the dose is first shown the day after. '' = the stint's own first day
+	 * (the group's first day anywhere, a stint begun otherwise, a dose the
+	 * morning asked too).
+	 *
+	 * @param array[] $timeline The group's timeline.
+	 * @param string  $begin    The day the stint began.
+	 * @param string  $water    The stint's water.
+	 * @param string  $sig      The stint's schedule (plan log sig).
+	 * @param string  $med      Medication key.
+	 * @param array   $waters   Every water.
+	 * @param array   $option   normalize_option() (the plan log).
+	 * @param string  $start    The group's day 1.
+	 * @return string
+	 */
+	private static function open_day( array $timeline, $begin, $water, $sig, $med, array $waters, array $option, $start ) {
+		if ( ! Replay::is_date( $begin ) || strcmp( (string) $begin, (string) $start ) <= 0 ) {
+			return '';
+		}
+		$eve = Replay::add_days( (string) $begin, -1 );
+		$was = self::water_on( $timeline, $eve );
+		$was = '' === $was ? (string) $water : $was;
+		if ( $was !== (string) $water ) {
+			$then = self::plan_at( $option, $was, (string) $begin );
+			$then = null !== $then ? $then : ( $waters[ $was ] ?? null );
+		} else {
+			$then = self::plan_at( $option, (string) $water, $eve );
+			if ( null === $then || (string) $then['sig'] === (string) $sig ) {
+				return '';
+			}
+		}
+		if ( is_array( $then ) && ! empty( $then['quarantine'] ) ) {
+			$dn = (int) Replay::day_number( (string) $start, (string) $begin );
+			foreach ( (array) $then['steps'] as $step ) {
+				if ( 'dose' === (string) ( $step['kind'] ?? '' ) && Courses::names_only( $step, (string) $med ) && Protocol::applies( $step, (string) $then['area'] ) && Protocol::is_due( $step, $dn ) ) {
+					return '';
+				}
+			}
+		}
+		return Replay::add_days( (string) $begin, 1 );
+	}
+
+	/**
 	 * One group's run of one medication on one stint's plan (pure).
 	 * Courses::run() on the plan's own day 1 ($start: the group's QT start),
 	 * on the doses that count for the group.
@@ -2336,9 +2382,10 @@ class Missed {
 	 * @param array|null $prev   The stint before that had the run: { rule, plan, start, until } (null = none).
 	 * @param string     $join   A water's rhythm to join ('' = none).
 	 * @param string     $finish The (moved) finish ('' = none).
+	 * @param string     $open   The first day a To do could show its first dose in this stint (open_day(); '' = any).
 	 * @return array Courses::run() (+ fresh: the day it started from, first: its first due day, when it did).
 	 */
-	private static function stint_walk( array $rule, array $plan, $start, $from, array $doses, array $arrive, $asof, $assume, $prev = null, $join = '', $finish = '' ) {
+	private static function stint_walk( array $rule, array $plan, $start, $from, array $doses, array $arrive, $asof, $assume, $prev = null, $join = '', $finish = '', $open = '' ) {
 		$from = (string) $from;
 		if ( Replay::is_date( $from ) && strcmp( $from, (string) $start ) > 0 ) {
 			$before = static function ( array $days ) use ( $from ) {
@@ -2395,7 +2442,9 @@ class Missed {
 					return $out;
 				};
 				$counts        = $since( $doses );
-				$walk          = Courses::run( $rule, $plan, (string) $start, $counts, (string) $asof, $assume, Replay::is_date( $join ) ? (string) $join : $first, $finish, array_values( array_intersect( $arrive, $counts ) ) );
+				$next          = Replay::is_date( $join ) ? (string) $join : $first;
+				$next          = Replay::is_date( $open ) && strcmp( $next, (string) $open ) < 0 ? (string) $open : $next; // Never before a To do could show it.
+				$walk          = Courses::run( $rule, $plan, (string) $start, $counts, (string) $asof, $assume, $next, $finish, array_values( array_intersect( $arrive, $counts ) ) );
 				$walk['fresh'] = $counts && strcmp( (string) $counts[0], $from ) < 0 ? (string) $counts[0] : $from; // Counted from then on.
 				$walk['first'] = $first;
 				return $walk;
@@ -2630,13 +2679,13 @@ class Missed {
 					'on'   => '',
 				);
 			}
-			$walk = self::stint_walk( $c['rule'], $c['plan'], $c['start'], $c['from'], $d, $a, (string) $asof, $as, $c['prev'], $c['join'] );
+			$walk = self::stint_walk( $c['rule'], $c['plan'], $c['start'], $c['from'], $d, $a, (string) $asof, $as, $c['prev'], $c['join'], '', (string) ( $c['open'] ?? '' ) );
 			if ( in_array( $walk['state'], array( 'last_day', 'broken' ), true ) && strcmp( (string) $walk['next_due'], (string) $c['until'] ) >= 0 ) {
 				// Broken only after it left: as it stood after its last dose since, else as it stood when it left.
 				$after = array_values( array_filter( $d, static function ( $day ) use ( $c, $asof ) {
 					return strcmp( (string) $day, (string) $c['until'] ) >= 0 && strcmp( (string) $day, (string) $asof ) <= 0;
 				} ) );
-				$then  = $after ? self::stint_walk( $c['rule'], $c['plan'], $c['start'], $c['from'], $d, $a, max( $after ), $as, $c['prev'], $c['join'] ) : null;
+				$then  = $after ? self::stint_walk( $c['rule'], $c['plan'], $c['start'], $c['from'], $d, $a, max( $after ), $as, $c['prev'], $c['join'], '', (string) ( $c['open'] ?? '' ) ) : null;
 				$walk  = null !== $then && ! in_array( $then['state'], array( 'last_day', 'broken' ), true ) ? $then : $c['walk'];
 			}
 			// Done since by a later dose: the finish follows its last needed dose — when that dose came before the
@@ -2679,14 +2728,15 @@ class Missed {
 				$d                  = $upto( $d );
 				$a                  = $upto( $a );
 				$pv                 = isset( $cur[ $med ] ) ? $prev( $cur[ $med ] ) + array( 'same' => (string) $cur[ $med ]['water'] === (string) $w && (string) $cur[ $med ]['until'] === (string) $from ) : null;
-				$walk               = self::stint_walk( $run['rule'], $run['plan'], $rstart, $begin, $d, $a, $left, $as, $pv );
+				$open               = self::open_day( $line, $begin, $w, (string) ( $body['sig'] ?? '' ), (string) $med, $waters, $option, $start );
+				$walk               = self::stint_walk( $run['rule'], $run['plan'], $rstart, $begin, $d, $a, $left, $as, $pv, '', '', $open );
 				$join               = '';
 				if ( array() === $walk['counted'] ) {
 					// No dose of its own there: it joined that water's rhythm, as water() read it then.
 					$first = (string) ( $walk['first'] ?? Replay::add_days( $rstart, (int) $run['plan']['days'][0] - 1 ) );
 					$join  = self::rhythm_join( $run['rule'], $first, $begin, self::water_days( $med_doses, (string) $med, $w ) );
 					if ( '' !== $join ) {
-						$walk = self::stint_walk( $run['rule'], $run['plan'], $rstart, $begin, $d, $a, $left, $as, $pv, $join );
+						$walk = self::stint_walk( $run['rule'], $run['plan'], $rstart, $begin, $d, $a, $left, $as, $pv, $join, '', $open );
 					}
 				}
 				if ( 'done' === $walk['state'] && ! isset( $out['done'][ $med ] ) ) {
@@ -2702,6 +2752,7 @@ class Missed {
 					'from'  => $begin,
 					'prev'  => $pv,
 					'join'  => $join,
+					'open'  => $open,
 				);
 				$seg[ $med ]['walk'] = $walk;
 			}
@@ -2734,7 +2785,7 @@ class Missed {
 				$out['fin_day']   = $out['finished']; // Never a day before it came into that water (water() shows the same).
 				foreach ( $cur as $med => $c ) {
 					list( $d, $a, $as ) = $doses( $med );
-					$then               = self::stint_walk( $c['rule'], $c['plan'], $c['start'], $c['from'], $d, $a, $out['finished'], $as, $c['prev'], $c['join'] );
+					$then               = self::stint_walk( $c['rule'], $c['plan'], $c['start'], $c['from'], $d, $a, $out['finished'], $as, $c['prev'], $c['join'], '', (string) ( $c['open'] ?? '' ) );
 					$out['fin_walks'][ $med ] = $out['done'][ $med ] ?? ( 'done' === $then['state'] ? $then : $c['walk'] );
 				}
 				break;
@@ -2891,6 +2942,7 @@ class Missed {
 				$judged[ $at ]['doses'][ $med ]   = $doses;
 				$judged[ $at ]['arrive'][ $med ]  = $arrive;
 				$judged[ $at ]['assume'][ $med ]  = self::assume_line( (string) $option['since'], $clock['start'], $doses, $entered );
+				$judged[ $at ]['open'][ $med ]    = self::open_day( $clock['timeline'], $judged[ $at ]['begin'], $key, null !== $clock['hist']['now'] ? (string) ( $clock['hist']['now'][3]['sig'] ?? '' ) : (string) ( $water['sig'] ?? '' ), (string) $med, $waters, $option, $clock['start'] );
 				$hist                            = $clock['hist'];
 				if ( '' !== $hist['finished'] ) {
 					// Finished: what it missed before stays red; else done as it was, or nothing at all.
@@ -2904,7 +2956,7 @@ class Missed {
 					$walks[ $med ][ $at ] = $then;
 					continue;
 				}
-				$walks[ $med ][ $at ] = self::stint_walk( $run['rule'], $run['plan'], $clock['rstart'], $judged[ $at ]['begin'], $doses, $arrive, $today, $judged[ $at ]['assume'][ $med ], $hist['prev'][ $med ] ?? null );
+				$walks[ $med ][ $at ] = self::stint_walk( $run['rule'], $run['plan'], $clock['rstart'], $judged[ $at ]['begin'], $doses, $arrive, $today, $judged[ $at ]['assume'][ $med ], $hist['prev'][ $med ] ?? null, '', '', $judged[ $at ]['open'][ $med ] );
 			}
 		}
 		// Done is done: a run that read finished in a stint before this one stays finished here, as it was then — a
@@ -2942,7 +2994,7 @@ class Missed {
 					$first = (string) ( $walk['first'] ?? Replay::add_days( $clock['rstart'], (int) $run['plan']['days'][0] - 1 ) );
 					$join  = self::rhythm_join( $run['rule'], $first, $clock['begin'], self::water_days( $med_doses, (string) $med, $key ) );
 					if ( '' !== $join ) {
-						$walks[ $med ][ $at ] = self::stint_walk( $run['rule'], $run['plan'], $clock['rstart'], $clock['begin'], $clock['doses'][ $med ], $clock['arrive'][ $med ], $today, $clock['assume'][ $med ], $clock['hist']['prev'][ $med ] ?? null, $join );
+						$walks[ $med ][ $at ] = self::stint_walk( $run['rule'], $run['plan'], $clock['rstart'], $clock['begin'], $clock['doses'][ $med ], $clock['arrive'][ $med ], $today, $clock['assume'][ $med ], $clock['hist']['prev'][ $med ] ?? null, $join, '', $clock['open'][ $med ] );
 					}
 				}
 				if ( ! empty( $option['finish_follows'] ) && ! $finished && ! isset( $kept[ $med ][ $at ] ) ) {
@@ -2985,7 +3037,7 @@ class Missed {
 			foreach ( $judged as $at => $clock ) {
 				if ( $move_day > 0 && ! isset( $done[ $med ][ $at ] ) && '' === $clock['hist']['finished'] ) {
 					$finish               = Replay::add_days( $clock['rstart'], $move_day - 1 + ( $shift[ $at ] ?? 0 ) );
-					$walks[ $med ][ $at ] = self::stint_walk( $run['rule'], $run['plan'], $clock['rstart'], $clock['begin'], $judged[ $at ]['doses'][ $med ], $judged[ $at ]['arrive'][ $med ], $today, $judged[ $at ]['assume'][ $med ], $clock['hist']['prev'][ $med ] ?? null, self::join_of( $walks[ $med ][ $at ] ), $finish );
+					$walks[ $med ][ $at ] = self::stint_walk( $run['rule'], $run['plan'], $clock['rstart'], $clock['begin'], $judged[ $at ]['doses'][ $med ], $judged[ $at ]['arrive'][ $med ], $today, $judged[ $at ]['assume'][ $med ], $clock['hist']['prev'][ $med ] ?? null, self::join_of( $walks[ $med ][ $at ] ), $finish, $judged[ $at ]['open'][ $med ] );
 				}
 				foreach ( $clock['stays'] as $stay_id ) {
 					if ( empty( $walks[ $med ][ $at ]['idle'] ) ) {
@@ -3334,37 +3386,45 @@ class Missed {
 				$stood = array_map( 'intval', $clock['stays'] ); // The fact is about the groups that stood in that water that day.
 				$dn                            = (int) Replay::day_number( $start, $date );
 				$days_on[ $v ][ $date ][ $dn ] = true;
-				// The finish shift of THAT water then (a stint before the water it stands in now).
-				$days = (int) $clock['shift'];
-				if ( Replay::is_date( $clock['fin_day'] ?? null ) ) {
-					// Finished in a stint before (the steps of its finish day are judged): on the plan of that day, its
-					// finish day stays the day it finished.
-					$end = self::end_day( (array) $meta['steps'] );
-					if ( $end > 0 ) {
-						$days = Courses::apart( Replay::add_days( $start, $end - 1 ), (string) $clock['fin_day'] );
+				// The finish shift of a water's plan on a day: a finished group's finish day stays the day it finished
+				// (on any plan, the difference to that plan's own end); else the shift of the stint of that water and
+				// day (a stint before the water it stands in now), else the one it has now.
+				$fin      = Replay::is_date( $clock['fin_day'] ?? null ) ? (string) $clock['fin_day'] : (string) ( $clock['finished'] ?? '' );
+				$shift_on = static function ( array $plan, $water, $day ) use ( $clock, $start, $fin ) {
+					$end = self::end_day( (array) $plan['steps'] );
+					if ( Replay::is_date( $fin ) && $end > 0 ) {
+						return Courses::apart( Replay::add_days( $start, $end - 1 ), $fin );
 					}
-				}
-				foreach ( (array) ( $clock['shifts'] ?? array() ) as $stint ) {
-					if ( $v === (string) $stint[3] && strcmp( (string) $stint[0], $date ) <= 0 && strcmp( $date, (string) $stint[1] ) < 0 ) {
-						$days = (int) $stint[2];
+					$days = (int) $clock['shift'];
+					foreach ( (array) ( $clock['shifts'] ?? array() ) as $stint ) {
+						if ( (string) $water === (string) $stint[3] && strcmp( (string) $stint[0], (string) $day ) <= 0 && strcmp( (string) $day, (string) $stint[1] ) < 0 ) {
+							$days = (int) $stint[2];
+						}
 					}
-				}
-				$items                         = self::day_items( $get( $meta, $days, ! empty( $clock['cu_judged'] ) ), $dn, (string) $meta['area'], $pools[ $v ][ $date ] ?? array(), $date );
-				// A move day or a schedule's change day: only what the To do asked all day long is a fact — a step the
-				// water or schedule of the morning asked as well (the To do never showed the other ones before the
-				// move or the change, and may not have shown them at all).
+					return $days;
+				};
+				$days  = $shift_on( $meta, $v, $date );
+				$items = self::day_items( $get( $meta, $days, ! empty( $clock['cu_judged'] ) ), $dn, (string) $meta['area'], $pools[ $v ][ $date ] ?? array(), $date );
+				// A move day or a schedule's change day: only what the To do of the morning showed is a fact — a step
+				// the water or schedule of the morning asked as well (the To do never showed the other ones before the
+				// move or the change, and may not have shown them at all), and only when it was done in neither water.
+				// The first day a group stands anywhere, it stood in that water that morning.
 				$eve  = Replay::add_days( $date, -1 );
 				$was  = self::water_on( $clock['timeline'], $eve );
+				$was  = '' === $was ? $v : $was;
 				$then = null;
-				if ( '' !== $was && $was !== $v && isset( $waters[ $was ] ) && strcmp( $eve, (string) $clock['start'] ) >= 0 ) {
+				if ( $was !== $v && isset( $waters[ $was ] ) && strcmp( $eve, (string) $clock['start'] ) >= 0 ) {
 					$then = self::plan_at( $option, $was, $date );
 					$then = null !== $then ? $then : $waters[ $was ];
 				} elseif ( $was === $v && null !== self::plan_at( $option, $v, $eve ) && (string) self::plan_at( $option, $v, $eve )['sig'] !== (string) ( $meta['sig'] ?? '' ) ) {
 					$then = self::plan_at( $option, $v, $eve );
 				}
 				if ( null !== $then ) {
-					$asked = empty( $then['quarantine'] ) ? array() : self::day_items( $get( $then, $days, ! empty( $clock['cu_judged'] ) ), $dn, (string) $then['area'], array(), $date );
+					$asked = empty( $then['quarantine'] ) ? array() : self::day_items( $get( $then, $shift_on( $then, $was, $eve ), ! empty( $clock['cu_judged'] ) ), $dn, (string) $then['area'], $was !== $v ? ( $pools[ $was ][ $date ] ?? array() ) : array(), $date );
 					$items = array_intersect_key( $items, $asked );
+					foreach ( $items as $item_key => $item ) {
+						$items[ $item_key ]['done'] = ! empty( $item['done'] ) || ! empty( $asked[ $item_key ]['done'] );
+					}
 				}
 				foreach ( $items as $item_key => $item ) {
 					if ( $item['done'] ) {

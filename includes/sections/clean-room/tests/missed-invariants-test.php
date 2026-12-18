@@ -851,8 +851,9 @@ echo "A23. Three days on another schedule and back: those days are judged on the
 // Building 600 on 14 Day CM; the group in 611 from 12-01, everything done to 12-04 (Metronidazole 02, 04). From
 // 12-05 to 12-07 the building runs 14 Day CF (Formalin daily from day 5), back to CM on 12-08. Everything done but the
 // Formalin of 12-06. On 12-09: the Formalin of 12-06 is listed (a CF day); no Metronidazole line for 12-06 (CF has
-// none, and the run of 02, 04 broke on a day no water of it asked): the run starts again on CM's 12-08, 12-10 …,
-// five doses 08 … 16 against the plan's fifth on 12-10: shift 6.
+// none, and the run of 02, 04 broke on a day no water of it asked): the run starts again from CM — CM came back at
+// 3 PM on 12-08, and that morning's To do (CF) had no Metronidazole: its first dose is asked on 12-09 (ROUND-5 S6.5:
+// only what a To do could show), five doses 09 … 17 against the plan's fifth on 12-10: shift 7.
 $s = fresh();
 $g = group( $s, 611, 'Test Goby', 3, d( 1 ) );
 for ( $n = 1; $n <= 4; $n++ ) {
@@ -874,7 +875,7 @@ inv_sched( $s, 6, '', d( 8 ) );
 inv_all( $s, d( 8 ) );
 $m9 = m( $s, d( 9 ) );
 check( 'on 12-09: only the Formalin of 12-06 listed', array( 'b6|formalin|' . d( 6 ) ) === inv_ids( $m9 ), json_encode( texts( $m9 ) ) );
-check( '…the Metronidazole run 08 (new run from CM\'s 12-08), shift 6', '12-08' === counted( walk( $m9, 'b6', 'metro', $g ) ) && 6 === (int) ( $m9['shift'][ $g ] ?? -1 ), json_encode( array( counted( walk( $m9, 'b6', 'metro', $g ) ), $m9['shift'] ) ) );
+check( '…the Metronidazole run starts 12-09 (CM back in the afternoon of 12-08), shift 7', 'due' === walk( $m9, 'b6', 'metro', $g )['state'] && d( 9 ) === walk( $m9, 'b6', 'metro', $g )['next_due'] && 7 === (int) ( $m9['shift'][ $g ] ?? -1 ), json_encode( array( walk( $m9, 'b6', 'metro', $g ), $m9['shift'] ) ) );
 
 echo "A24. A finished group is not reopened when a building it stood in changes its schedule (VERIFY-3 seed 30013)\n";
 // Building 600 on CQ; the group's whole quarantine in 611, everything done: CQ's bath and move day 16 (12-16).
