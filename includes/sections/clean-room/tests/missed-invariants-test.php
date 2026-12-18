@@ -1469,7 +1469,10 @@ function inv_j6_view( array $m, $day ) {
 		if ( is_array( $members ) ) {
 			ksort( $members );
 		}
-		$items[] = array( $item['id'], $item['kind'], $item['due'] ?? '', $groups, $members, str_replace( array( '511', '512', '513', '611', '621' ), '#', (string) $item['text'] ), array_column( Missed::offers( $item, $day, $settings ), 'verb' ) );
+		// The words name each group with its tank, in the order of the tanks: the tank numbers and that order left out.
+		$words = explode( ' ', str_replace( array( '511', '512', '513', '611', '621' ), '#', (string) $item['text'] ) );
+		sort( $words );
+		$items[] = array( $item['id'], $item['kind'], $item['due'] ?? '', $groups, $members, implode( ' ', $words ), array_column( Missed::offers( $item, $day, $settings ), 'verb' ) );
 	}
 	$out = array( 'items' => $items, 'count' => $m['count'] );
 	foreach ( array( 'shift', 'held', 'finished', 'todo_steps', 'moves' ) as $part ) {
