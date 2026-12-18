@@ -182,6 +182,24 @@ foreach ( array(
 	check( '"' . $said . '"', $want === said_as( heard( $said ) ), said_as( heard( $said ) ) );
 }
 
+echo "3d. \"N in\" before a place word is a tank, never inches; \"in\" is inches only before a fish on the order (0.46.38.1 review)\n";
+foreach ( array( 'spa', 'SPA', 'QT', 'quarantine', 'system', 'bin', 'number', 'thank' ) as $place ) {
+	$said = 'Received 2 purple firefish 2 in ' . $place . ' 521';
+	check( '"' . $said . '": 2 fish, no size, Tank 521', 'bag line 1 qty 2 in NULL size - tanks 521:NULL needs ' === said_as( heard( $said ) ), said_as( heard( $said ) ) );
+}
+foreach ( array(
+	'Received 1 in spa 521 yellow test tang'                     => 'bag line 3 qty 1 in NULL size - tanks 521:NULL needs ',
+	'Received 3 yellow test tang 2 in spa 521 and 1 in spa 522'  => 'bag line 3 qty 3 in NULL size - tanks 521:NULL,522:NULL needs ',
+	'Received 3 in six line test wrasse'                          => 'bag line 4 qty 3 in NULL size - tanks  needs ',
+	'Received 2 4 in purple firefish into tank 521'               => 'bag line 1 qty 2 in 4.0 size 3-4 tanks 521:NULL needs ',
+	'Received 2 4 in purple firefish in spa 521'                  => 'bag line 1 qty 2 in 4.0 size 3-4 tanks 521:NULL needs ',
+	'Received a 4 in yellow test tang in QT 512'                  => 'bag line 3 qty 1 in 4.0 size 3-4 tanks 512:NULL needs ',
+) as $said => $want ) {
+	check( '"' . $said . '"', $want === said_as( heard( $said ) ), said_as( heard( $said ) ) );
+}
+$r = heard( 'Received 2 in spa 521 4 inch yellow test tang' );
+check( '"Received 2 in spa 521 4 inch yellow test tang": one bag of 2 at 4 in, never "one bag at a time"', 'bag' === $r['intent'] && 2 === $r['qty'] && 4.0 === $r['inches'] && 3 === $r['line_id'], said_as( $r ) );
+
 echo "4. Three alternatives: the reading with nothing to ask wins\n";
 $r = Unpack_Parser::bag( array( 'confirmed received 24 inch purple firefish in tank 521', 'confirmed received 2 4 inch purple firefish in tank 521' ), $lines, $tanks, $sizes );
 check( '"24 inch" first, "2 4 inch" second: the second is taken (nothing to ask)', 2 === $r['qty'] && 4.0 === $r['inches'] && null === $r['split'], said_as( $r ) );

@@ -185,8 +185,9 @@ class Unpack_Parser {
 			}
 		}
 		$named = self::named( $tokens, $pairs ); // Token index => true.
+		$pool  = Unpack::candidates( $lines, $aliases );
 		// "a 4 in six line wrasse", "24 in purple firefish": "in" there is inches (0.46.38.1 review).
-		$inched = self::inch_in( $tokens, $named );
+		$inched = self::inch_in( $tokens, $named, $pool );
 		if ( $inched !== $tokens ) {
 			$tokens = self::joined( $inched ); // "twenty four in …" → "24 inch …", asked like "24 inch".
 			$named  = self::named( $tokens, $pairs );
@@ -443,7 +444,6 @@ class Unpack_Parser {
 		$words    = array_slice( $words, 0, Parser::MAX_SPECIES_WORDS );
 
 		$out['words'] = implode( ' ', $words );
-		$pool         = Unpack::candidates( $lines, $aliases );
 		$by_id        = array();
 		foreach ( $lines as $line ) {
 			$by_id[ (int) $line['id'] ] = $line;
@@ -726,38 +726,79 @@ class Unpack_Parser {
 	}
 
 	/**
-	 * "in" after a number read as inches (pure, 0.46.38.1): when a fish's
-	 * name follows it ("a 4 in six line wrasse", "24 in purple firefish"),
-	 * never a tank ("two in 511", "6 in tank 522", "two in the 511", "two in
-	 * five eleven"). A number after "in" is a tank unless it starts the
-	 * name of a line on the order; "tank" after "in" is a tank unless a
-	 * name word follows it ("3 in tank test blenny"). The word becomes "inch" in place, so no
-	 * number is ever dropped.
+	 * "in" after a number read as inches (pure, 0.46.38.1): only when the
+	 * words after it start the name of a fish on the order ("a 4 in six
+	 * line wrasse", "2 4 in purple firefish", "3 4 in tank test blenny" —
+	 * scored like the fish itself), and only when a count was said before
+	 * the size ("a", "2") or the size is above the phone's inch choices
+	 * ("24 in purple firefish", asked about as "2 fish · 4 in"). Never a
+	 * place: "2 in 511", "2 in tank 522", "2 in spa 521", "2 in QT 521" —
+	 * one word and then a number is a tank, whatever the word. "3 in six
+	 * line wrasse" with no count stays 3 fish, as before. The word becomes
+	 * "inch" in place, so no number is ever dropped.
 	 *
 	 * @param string[] $tokens Tokens.
 	 * @param array    $named  named().
+	 * @param array    $pool   Unpack::candidates() of the order's lines.
 	 * @return string[]
 	 */
-	private static function inch_in( array $tokens, array $named ) {
+	private static function inch_in( array $tokens, array $named, array $pool ) {
 		$n = count( $tokens );
 		for ( $i = 1; $i + 1 < $n; $i++ ) {
-			if ( 'in' !== $tokens[ $i ] || isset( $named[ $i - 1 ] ) || ( ! Parser::is_number_token( $tokens[ $i - 1 ] ) && ! Parser::is_decimal_token( $tokens[ $i - 1 ] ) ) ) {
+			$size = $tokens[ $i - 1 ];
+			if ( 'in' !== $tokens[ $i ] || isset( $named[ $i - 1 ] ) || ( ! Parser::is_number_token( $size ) && ! Parser::is_decimal_token( $size ) ) ) {
 				continue;
 			}
-			$next = $tokens[ $i + 1 ];
-			$then = $i + 2 < $n ? $tokens[ $i + 2 ] : '';
-			if ( Parser::is_number_token( $next ) || Parser::is_decimal_token( $next ) ) {
-				$name = isset( $named[ $i + 1 ] );
-			} elseif ( in_array( $next, array( 'tank', 'tanks' ), true ) ) {
-				$name = '' !== $then && ! Parser::is_number_token( $then ) && ! Parser::is_decimal_token( $then ) && ! in_array( $then, Parser::FILLER_WORDS, true ) && ! in_array( $then, self::NOT_NAME, true ); // "3 in tank test blenny": a fish called Tank …
+			$before  = $i >= 2 ? $tokens[ $i - 2 ] : '';
+			$counted = '' !== $before && ! isset( $named[ $i - 2 ] ) && ( in_array( $before, array( 'a', 'an' ), true ) || Parser::is_number_token( $before ) );
+			$value   = Parser::is_decimal_token( $size ) ? (float) $size : (float) self::number_of( $size );
+			if ( ! $counted && $value <= self::MAX_INCH_CHOICE ) {
+				continue; // "3 in six line wrasse": 3 fish, as it always read.
+			}
+			if ( Parser::is_number_token( $tokens[ $i + 1 ] ) || Parser::is_decimal_token( $tokens[ $i + 1 ] ) ) {
+				$name = isset( $named[ $i + 1 ] ); // "2 in 511" is a tank; "a 4 in six line wrasse" a name.
 			} else {
-				$name = ! in_array( $next, self::NOT_NAME, true ) && ! in_array( $next, Parser::FILLER_WORDS, true ) && ! Parser::is_verb( $next ) && ! Parser::is_day_word( $next );
+				$name = self::starts_name( $tokens, $i + 1, $pool );
 			}
 			if ( $name ) {
 				$tokens[ $i ] = 'inch';
 			}
 		}
 		return $tokens;
+	}
+
+	/**
+	 * Whether the words from $from on start the name of a fish on the order
+	 * (pure, 0.46.38.1): the run of name words there ("tank" may be one:
+	 * Tank Test Blenny) scored like the fish itself. One word and then a
+	 * number is a place ("spa 521", "QT 512", "thank 521"), never a name.
+	 *
+	 * @param string[] $tokens Tokens.
+	 * @param int      $from   First index.
+	 * @param array    $pool   Unpack::candidates().
+	 * @return bool
+	 */
+	private static function starts_name( array $tokens, $from, array $pool ) {
+		$n     = count( $tokens );
+		$words = array();
+		$k     = $from;
+		for ( ; $k < $n && count( $words ) < Parser::MAX_SPECIES_WORDS; $k++ ) {
+			$t = $tokens[ $k ];
+			if ( in_array( $t, array( 'tank', 'tanks' ), true ) ) {
+				$words[] = $t;
+				continue;
+			}
+			if ( Parser::is_number_token( $t ) || Parser::is_decimal_token( $t ) || in_array( $t, self::NOT_NAME, true ) || in_array( $t, Parser::FILLER_WORDS, true ) || Parser::is_verb( $t ) || Parser::is_day_word( $t ) ) {
+				break;
+			}
+			$words[] = $t;
+		}
+		$plain = array_diff( $words, array( 'tank', 'tanks' ) );
+		if ( ! $plain || ( 1 === count( $words ) && $k < $n && ( Parser::is_number_token( $tokens[ $k ] ) || Parser::is_decimal_token( $tokens[ $k ] ) ) ) ) {
+			return false;
+		}
+		$scored = Parser::match_species( $words, $pool );
+		return $scored && $scored[0]['score'] >= self::MIN_SCORE;
 	}
 
 	/**

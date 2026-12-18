@@ -883,7 +883,9 @@ system temp directory (`FH_TEST_TMP` overrides).
   "24"", "twenty four inch", "24 inches", "24-inch": never taken, the split
   reading offered (and the whole one only when a size holds it); 12 / 36 /
   99; 20 and 10 and a count said apart: a size question; within the chips:
-  no split; the alternative with nothing to ask wins. Fails on 0.46.38.
+  no split; the alternative with nothing to ask wins; "N in" before a
+  place word ("2 in spa 521", QT, quarantine, system, bin, number, thank)
+  is a tank, never inches, and "3 in six line wrasse" is 3 fish. Fails on 0.46.38.
 - **front-desk-unpack-late.test.js** (0.46.38.1) — `lateNote()` /
   `daysAgo()` / `addDays()` (the server's words); `whenDefaults()` /
   `whenChoices()` / `whenNotes()`: the order's own day first and chosen up

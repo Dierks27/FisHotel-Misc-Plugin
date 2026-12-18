@@ -908,12 +908,19 @@ alternatives, the one with nothing to ask wins ("2 4 inch" over "24
 inch"). "6 inch" is still a size, never 6 fish; one-digit sizes (8, 8.5, 9)
 are taken as said.
 
-**"in" after a number** (0.46.38.1 review). "in" is inches when a fish's
-name follows it — "a 4 in six line wrasse", "3 4 in two spot goby", "24 in
-purple firefish", "3 in tank test blenny" (a fish called Tank …) — and a
-tank otherwise: "two in 511", "6 in tank 522", "two in the 511", "two in
-five eleven". A number after "in" is a tank unless it starts the name of a
-line on the order (`Unpack_Parser::inch_in()`); no number is ever dropped.
+**"in" after a number** (0.46.38.1 review). "in" is inches only when a
+fish on the order follows it (the words after it scored like the fish
+itself) and a count was said before the size — "a 4 in six line wrasse",
+"3 4 in two spot goby", "2 4 in purple firefish", "3 4 in tank test
+blenny" (a fish called Tank …) — or when the size is above the inch
+choices ("24 in purple firefish", asked about as above). Otherwise "in" is
+a place: "two in 511", "6 in tank 522", "two in the 511", "two in five
+eleven", and one word then a number is always a tank, whatever the word —
+"2 in spa 521", "2 in QT 521", "1 in spa 521 yellow tang", "3 yellow tang 2
+in spa 521 and 1 in spa 522". "3 in six line wrasse" with no other count is
+3 fish, as before. A number after "in" is a tank unless it starts the name
+of a line on the order (`Unpack_Parser::inch_in()`, `starts_name()`); no
+number is ever dropped.
 "2 for inch", "2 fore inch", "3 to inch", "3 too inch" are how a phone writes
 four and two before an inch word, and read so (`Unpack_Parser::SOUNDS_LIKE`).
 
