@@ -1409,6 +1409,18 @@ function inv_water_now( $s, array $row ) {
 }
 
 /**
+ * Put the stored option back as it was before a read on a copy: an option that was not there yet is taken away
+ * again (written back as false, a later first read could never add it — the install day would move every day).
+ */
+function inv_put_option( $keep ) {
+	if ( false === $keep || null === $keep ) {
+		delete_option( Missed::OPTION );
+	} else {
+		update_option( Missed::OPTION, $keep );
+	}
+}
+
+/**
  * ROUND-5 J2, first half: what the missed-steps reads say about the judged groups, as a read of the same world with
  * the not-judged groups' stays (and their events) taken out says it. The stored option is put back after (that
  * read must write nothing the real one sees).
@@ -1425,7 +1437,7 @@ function inv_without( $s, $day, array $gone ) {
 		}
 	}
 	$m = m( $c, $day );
-	update_option( Missed::OPTION, $keep );
+	inv_put_option( $keep );
 	return $m;
 }
 
@@ -1800,7 +1812,7 @@ function inv_world( $seed ) {
 				$c->clock = $day . ' 07:30:00';
 				$c->record_event( (int) $id, array( 'type' => 'move', 'from_tank_id' => tank_id( $c, $from ), 'to_tank_id' => tank_id( $c, $to ), 'event_at' => Store::site_noon_utc( $day ) ), $day, $settings );
 				$mc = m( $c, $day );
-				update_option( Missed::OPTION, $keep );
+				inv_put_option( $keep );
 				if ( inv_j6_view( $m, $day ) !== inv_j6_view( $mc, $day ) ) {
 					$v0   = inv_j6_view( $m, $day );
 					$v1   = inv_j6_view( $mc, $day );
@@ -1839,7 +1851,7 @@ function inv_world( $seed ) {
 			$s->missed_off = true;
 			$off    = inv_shares( $s->room( $day, $settings, $protocols ), $share );
 			$s->missed_off = false;
-			update_option( Missed::OPTION, $keep_o );
+			inv_put_option( $keep_o );
 			foreach ( $share as $id ) {
 				if ( ( $on[ $id ] ?? null ) !== ( $off[ $id ] ?? null ) ) {
 					inv_break( 'J2', "seed $seed $day: not judged ({$why_not[ $id ]}) group $id reads otherwise than 0.46.38: " . substr( json_encode( array( $on[ $id ] ?? null, $off[ $id ] ?? null ) ), 0, 700 ) );
@@ -2100,7 +2112,7 @@ function inv_world( $seed ) {
 					if ( inv_hash( $c ) !== $h0 ) {
 						inv_break( 'I3-refused-wrote', "seed $seed $day {$item['id']} {$offer['verb']}: " . json_encode( $r ) );
 					}
-					update_option( Missed::OPTION, $keep_o );
+					inv_put_option( $keep_o );
 					continue;
 				}
 				$taken = array( $offer, $raw );
@@ -2139,7 +2151,7 @@ function inv_world( $seed ) {
 				if ( isset( $r2['message'] ) || inv_hash( $c ) !== $h1 ) {
 					inv_break( 'I3-twice', "seed $seed $day {$item['id']} {$offer['verb']}" );
 				}
-				update_option( Missed::OPTION, $keep_o );
+				inv_put_option( $keep_o );
 				break;
 			}
 			if ( null === $taken ) {
@@ -2256,7 +2268,7 @@ function inv_world( $seed ) {
 					$reset  = $day;
 				}
 			} else {
-				update_option( Missed::OPTION, $keep );
+				inv_put_option( $keep );
 				$protocols = \FisHotel\Misc\Sections\Clean_Room\Settings::save_protocols( $keep_p );
 			}
 		}
