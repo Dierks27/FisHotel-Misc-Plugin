@@ -75,6 +75,7 @@ class Unpack_Bag {
 			}
 		}
 		$figures = Orders::figures_for( $store, $own_ids );
+		$names   = self::building_names( $store );
 		$out     = array();
 		foreach ( $heads as $id => $order ) {
 			$states = array();
@@ -94,7 +95,27 @@ class Unpack_Bag {
 				'waiting'   => $counts['waiting'],
 				'orderDate' => Replay::is_date( $order['order_date'] ?? null ) ? (string) $order['order_date'] : '',
 				'received'  => Replay::is_date( $order['received_date'] ?? null ) ? (string) $order['received_date'] : '',
+				// Its Spa building (0.46.38.1 review): a tank screen lists its own building's orders first.
+				'buildingId' => (int) ( $order['building_id'] ?? 0 ),
+				'building'   => $names[ (int) ( $order['building_id'] ?? 0 ) ] ?? '',
 			);
+		}
+		return $out;
+	}
+
+	/**
+	 * Building id → its name as the screens show it ("Building 500").
+	 *
+	 * @param object $store Store.
+	 * @return array
+	 */
+	private static function building_names( $store ) {
+		$out = array();
+		if ( ! method_exists( $store, 'buildings' ) ) {
+			return $out;
+		}
+		foreach ( (array) $store->buildings() as $building ) {
+			$out[ (int) ( $building['id'] ?? 0 ) ] = Layout::building_label( (array) $building );
 		}
 		return $out;
 	}
@@ -251,6 +272,8 @@ class Unpack_Bag {
 				'qtMax'        => Replay::QT_START_MAX_LATE,
 				'maxTanks'     => Unpack::MAX_TANKS,
 				'dosing'       => (object) $dosing,
+				'buildingId'   => (int) ( $order['building_id'] ?? 0 ), // 0.46.38.1 review: the read-back says a tank of another building.
+				'building'     => self::building_names( $store )[ (int) ( $order['building_id'] ?? 0 ) ] ?? '',
 			),
 			'lines'  => $rows,
 			'counts' => $counts,

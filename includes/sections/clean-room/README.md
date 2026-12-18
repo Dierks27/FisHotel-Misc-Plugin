@@ -737,7 +737,21 @@ said or tapped without a tank goes into that tank, before the line's own
 tank ("Tank 522 — the tank you scanned. Tap another if not."); a tank
 said wins, and a Clean Room tank's page is no tank for a bag. Another bag
 of a line already in Tank 521, scanned at 522, goes into 522 (the server
-splits it off the line's group, as before).
+splits it off the line's group, as before) and the read-back says so as a
+warning: "Tank 522 — the tank you scanned. This line's fish are in Tank
+521: this bag starts a group of its own in 522. Tap 521 if not."
+**Never the wrong order by one tap** (0.46.38.1 review): the orders of the
+tank's own Spa building, or of none, are listed first and carry the tank;
+an order of another building comes last, marked "Building 600 — not this
+tank's building", and opens without the tank (`unpackChoices()` in
+`js/front-desk-unpack.js`, `tankFor()` in `js/front-desk.js`; the Arrival
+band, the voice chip and the "Which fish order?" list follow it, and the
+Unpack screen never takes a tank of another building by itself —
+`pageTank()`). Every bag's read-back names the order: "Fish order 2026-98
+· Received 12-14-26"; a tank of another building, said or tapped, is a
+warning: "Tank 611 is in Building 600. Fish order 2026-98 is for Building
+500." (`Unpack_Bag::waiting_orders()` / `screen()` carry `buildingId` and
+`building`; the phone's Spa tanks carry `buildingId`).
 
 **Waiting order**: status draft / ordered / received, a line still in its
 bags, and a Received day empty, or from 14 days ago to today (decision 5;

@@ -2218,8 +2218,10 @@
 		if (!unpackUi || !list.length) {
 			return [];
 		}
-		var rows = list.slice(0, 3).map(function (o) {
-			return el('a', { class: 'fh-fd-unpack-entry', href: unpackHref(o.id, tankNumber) }, [fmt(1 === o.lines ? t('unpackRowOne', 'Unpack %1$s · %2$d line, %3$d to go') : t('unpackRow', 'Unpack %1$s · %2$d lines, %3$d to go'), o.ref, o.lines, o.waiting)]);
+		// The scanned tank's building first; another building's order is marked and opens without the tank (0.46.38.1 review).
+		var rows = root.fhUnpack.unpackChoices(list, tankNumber && tank() ? tank().buildingId : 0).slice(0, 3).map(function (row) {
+			var o = row.order;
+			return el('a', { class: 'fh-fd-unpack-entry' + (row.note ? ' is-other' : ''), href: unpackHref(o.id, row.withTank ? tankNumber : 0) }, [fmt(1 === o.lines ? t('unpackRowOne', 'Unpack %1$s · %2$d line, %3$d to go') : t('unpackRow', 'Unpack %1$s · %2$d lines, %3$d to go'), o.ref, o.lines, o.waiting) + (row.note ? ' · ' + row.note : '')]);
 		});
 		if (list.length > 3) {
 			rows.push(el('a', { class: 'fh-fd-unpack-entry is-more', href: unpackHref('waiting', tankNumber), text: t('unpackAnother', 'Unpack another order…') }));
@@ -2233,6 +2235,22 @@
 	 */
 	function unpackHref(order, tankNumber) {
 		return cfg.baseUrl + (tankNumber ? '&tank=' + parseInt(tankNumber, 10) : '') + '&unpack=' + order;
+	}
+
+	/*
+	 * The tank to open an order's Unpack with (0.46.38.1 review): this
+	 * screen's Spa tank when the order is of its building (or either has
+	 * none), else none — so a bag is never put in another building's tank
+	 * by itself.
+	 */
+	function tankFor(order) {
+		var tk = tank();
+		if (!tk || !isSpaTank(tk.number) || !order) {
+			return 0;
+		}
+		var a = parseInt(tk.buildingId, 10) || 0;
+		var b = parseInt(order.buildingId, 10) || 0;
+		return !a || !b || a === b ? tk.number : 0;
 	}
 
 	/* Whether a tank number is a Spa tank that takes bags (the bag sheet's tank list). */
@@ -2339,7 +2357,7 @@
 		if (unpackUi && (cfg.waiting || []).length) {
 			// A fish order waits (0.46.36): its fish are checked in with Unpack, so they count with the order.
 			var waitingOrder = cfg.waiting[0];
-			app.appendChild(el('a', { class: 'fh-fd-unpack-band', href: unpackHref(cfg.waiting.length === 1 ? waitingOrder.id : 'waiting', tank() && isSpaTank(tank().number) ? tank().number : 0) }, [fmt(t('unpackBand', 'Fish from fish order %s? Unpack it — so they count with the order.'), cfg.waiting.length === 1 ? waitingOrder.ref : cfg.waiting.map(function (o) { return o.ref; }).join(' / '))]));
+			app.appendChild(el('a', { class: 'fh-fd-unpack-band', href: unpackHref(cfg.waiting.length === 1 ? waitingOrder.id : 'waiting', cfg.waiting.length === 1 ? tankFor(waitingOrder) : tankFor({ buildingId: 0 })) }, [fmt(t('unpackBand', 'Fish from fish order %s? Unpack it — so they count with the order.'), cfg.waiting.length === 1 ? waitingOrder.ref : cfg.waiting.map(function (o) { return o.ref; }).join(' / '))]));
 		}
 
 		var screen = el('div', { class: 'fh-fd-screen' });
@@ -3877,7 +3895,7 @@
 				try {
 					root.sessionStorage.setItem('fhUnpackSay', String(v.heard || ''));
 				} catch (e) { /* the Unpack screen opens without the sentence */ }
-				root.location.href = unpackHref(w.id, tank() && isSpaTank(tank().number) ? tank().number : 0);
+				root.location.href = unpackHref(w.id, tankFor(w));
 			} } })]));
 		}
 		if (ready && seconds > 0 && !p.no_auto) { // A fish measured in inches waits for a tap (0.46.36).

@@ -1165,6 +1165,7 @@ class Front_Desk {
 			$entry = array(
 				'number'    => (int) $tank['number'],
 				'label'     => Layout::building_label( $tank['building'] ),
+				'buildingId' => (int) ( $tank['building_id'] ?? 0 ), // 0.46.38.1 review: which building's orders this tank takes.
 				'sizeLabel' => (string) $tank['size_label'],
 				'empty'     => empty( $tank['occupants'] ),
 				'count'     => count( (array) $tank['occupants'] ),

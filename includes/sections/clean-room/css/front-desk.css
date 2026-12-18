@@ -1283,6 +1283,13 @@ button.fh-fd-occ:active {
 	color: var(--fd-muted);
 }
 
+/* An order of another building on a tank's screen (0.46.38.1 review): listed last, quieter, never the tank's. */
+.fh-fd-unpack-entry.is-other {
+	font-weight: 400;
+	color: var(--fd-muted);
+	border-style: dashed;
+}
+
 .fh-fd-say-bag {
 	display: block;
 	width: 100%;

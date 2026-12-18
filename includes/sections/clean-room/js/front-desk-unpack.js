@@ -609,9 +609,18 @@
 			}
 			if (d.tankAuto) {
 				add('Tank ' + parts[0].tank + ' — chosen by itself: ' + (tanks[parts[0].tank] && tanks[parts[0].tank].empty ? 'an empty Spa tank' : 'the tank offered for this line') + '. Tap another if not.', true);
+			} else if (d.tankHere && parts.length === 1 && line && line.tank && line.tank !== parts[0].tank) {
+				// A later bag of a line whose fish are in another tank (0.46.38.1 review): said, never quietly split.
+				add('Tank ' + parts[0].tank + ' — the tank you scanned. This line\'s fish are in Tank ' + line.tank + ': this bag starts a group of its own in ' + parts[0].tank + '. Tap ' + line.tank + ' if not.', true);
 			} else if (d.tankHere && parts.length === 1) {
 				add('Tank ' + parts[0].tank + ' — the tank you scanned. Tap another if not.', false);
 			}
+			parts.forEach(function (p) {
+				var t = tanks[p.tank];
+				if (t && order.buildingId && !sameBuilding(t.buildingId, order.buildingId)) {
+					add('Tank ' + p.tank + ' is in ' + (t.label || 'another building') + '. Fish order ' + order.ref + ' is for ' + (order.building || 'another building') + '.', true);
+				}
+			});
 			parts.forEach(function (p) {
 				var t = tanks[p.tank];
 				if (t && !t.empty && !(line && line.tank === p.tank)) {
@@ -704,6 +713,10 @@
 			// Fish confirmed days after they came in (0.46.38.1): said every time, never silently.
 			add(late + ' — these fish go in dated ' + us(dayOf) + '.', true);
 		}
+		if (order.ref) {
+			// Which order the bag goes on, every time (0.46.38.1 review): a tank screen lists more than one.
+			add('Fish order ' + order.ref + ' · Received ' + us(dayOf || ctx.today), false);
+		}
 		if (d.heard) {
 			add('You said: "' + d.heard + '"', false);
 		}
@@ -717,6 +730,49 @@
 			qt: qt
 		};
 		return out;
+	}
+
+	/**
+	 * The fish orders waiting, as a tank screen lists them (pure, 0.46.38.1
+	 * review): with a Spa tank scanned (its building > 0), the orders of that
+	 * building or of none come first and carry the tank; an order of another
+	 * building comes last, marked with its building, and opens without the
+	 * tank — one tap never puts fish on another building's order. With no
+	 * tank: the list as it is, newest Received first.
+	 *
+	 * @param {Array} list The orders waiting (Unpack_Bag::waiting_orders(): buildingId, building).
+	 * @param {number} tankBuilding The scanned tank's building id (0 = no tank).
+	 * @return {Array<{order: Object, withTank: boolean, note: string}>}
+	 */
+	function unpackChoices(list, tankBuilding) {
+		var b = parseInt(tankBuilding, 10) || 0;
+		var mine = [];
+		var others = [];
+		(list || []).forEach(function (o) {
+			var ob = parseInt(o.buildingId, 10) || 0;
+			if (!b) {
+				mine.push({ order: o, withTank: false, note: '' });
+			} else if (!ob || ob === b) {
+				mine.push({ order: o, withTank: true, note: '' });
+			} else {
+				others.push({ order: o, withTank: false, note: (o.building || 'Another building') + ' — not this tank\'s building' });
+			}
+		});
+		return mine.concat(others);
+	}
+
+	/**
+	 * Whether a tank may be "the tank you scanned" for an order (pure): the
+	 * same building, or either has none.
+	 *
+	 * @param {number} tankBuilding The tank's building id.
+	 * @param {number} orderBuilding The order's building id.
+	 * @return {boolean}
+	 */
+	function sameBuilding(tankBuilding, orderBuilding) {
+		var a = parseInt(tankBuilding, 10) || 0;
+		var b = parseInt(orderBuilding, 10) || 0;
+		return !a || !b || a === b;
 	}
 
 	/**
@@ -901,6 +957,8 @@
 	];
 
 	var api = {
+		unpackChoices: unpackChoices,
+		sameBuilding: sameBuilding,
 		INCH_CHOICES: INCH_CHOICES,
 		SAY_EXAMPLES: SAY_EXAMPLES,
 		addDays: addDays,
@@ -993,10 +1051,18 @@
 			return null;
 		}
 
+		/* Whether a tank number is a Spa tank that takes bags. */
+		function pageTankSpa(number) {
+			return ((state.screen && state.screen.spaTanks) || []).some(function (x) { return parseInt(x.number, 10) === parseInt(number, 10); });
+		}
+
 		/* The tank page this screen was opened from (a tank's QR code, 0.46.38.1), when it takes bags: 0 = none. */
 		function pageTank() {
 			var tk = state.screen && state.screen.tank ? parseInt(state.screen.tank.number, 10) || 0 : 0;
 			var spa = (state.screen && state.screen.spaTanks) || [];
+			if (tk && u.screen && u.screen.order && !sameBuilding(state.screen.tank.buildingId, u.screen.order.buildingId)) {
+				return 0; // A tank of another building is never taken for this order by itself (0.46.38.1 review).
+			}
 			for (var i = 0; tk && i < spa.length; i++) {
 				if (parseInt(spa[i].number, 10) === tk) {
 					return tk;
@@ -1082,10 +1148,12 @@
 			if (!list.length) {
 				app.appendChild(el('div', { class: 'fh-fd-empty', text: t('unpackNone', 'No fish order is waiting to unpack. Enter it at the desk first (Systems → Fish orders), or use Arrival for fish that are on no order.') }));
 			}
-			app.appendChild(el('div', { class: 'fh-fd-list' }, list.map(function (o) {
+			var tk = state.screen && state.screen.tank ? state.screen.tank : null;
+			app.appendChild(el('div', { class: 'fh-fd-list' }, unpackChoices(list, tk && pageTankSpa(tk.number) ? tk.buildingId : 0).map(function (row) {
+				var o = row.order;
 				return el('button', { type: 'button', class: 'fh-fd-unpack-order', on: { click: function () { open(o.id, u.thenOpen); } } }, [
 					el('strong', { text: o.ref }),
-					' · ' + [o.supplier, o.origin, o.lines + (1 === o.lines ? ' line' : ' lines'), o.orderDate ? 'ordered ' + kit.usDate(o.orderDate) : ''].filter(Boolean).join(' · ')
+					' · ' + [o.supplier, o.origin, o.lines + (1 === o.lines ? ' line' : ' lines'), o.received ? 'received ' + kit.usDate(o.received) : (o.orderDate ? 'ordered ' + kit.usDate(o.orderDate) : ''), row.note].filter(Boolean).join(' · ')
 				]);
 			})));
 			kit.bar([wetButton(t('allTanks', 'All tanks'), 'fh-fd-btn--quiet', function () { root.location.href = cfg.baseUrl; })]);

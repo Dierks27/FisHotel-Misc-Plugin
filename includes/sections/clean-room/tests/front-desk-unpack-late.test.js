@@ -305,7 +305,51 @@ var sizes = [ { slug: '2-3', label: '2-3"' }, { slug: '3-4', label: '3-4"' }, { 
 	check( 'a Clean Room tank page is no tank for a bag: the line\'s offered tank, as before', -1 === all.indexOf( 'tank you scanned' ) && -1 !== all.indexOf( 'into Tank 513' ), all );
 	var desk = fs.readFileSync( require( 'path' ).join( __dirname, '..', 'js', 'front-desk.js' ), 'utf8' );
 	check( 'the Spa tank screen lists the orders waiting, each linked with its tank', /if \(isSpaTank\(tk\.number\)\) \{\s*unpackRows\(tk\.number\)/.test( desk ) && /function unpackHref\(order, tankNumber\) \{\s*return cfg\.baseUrl \+ \(tankNumber \? '&tank=' \+ parseInt\(tankNumber, 10\) : ''\) \+ '&unpack=' \+ order;/.test( desk ) );
-	check( 'the Arrival band and the voice chip carry the tank too', ( desk.match( /unpackHref\([^)]*tank\(\) && isSpaTank\(tank\(\)\.number\) \? tank\(\)\.number : 0\)/g ) || [] ).length >= 2 );
+	check( 'the Arrival band and the voice chip carry the tank too (when the order may go in it)', /unpackHref\(w\.id, tankFor\(w\)\)/.test( desk ) && /cfg\.waiting\.length === 1 \? tankFor\(waitingOrder\)/.test( desk ) );
+
+	console.log( '10. Two orders waiting, a tank scanned: never the wrong order by one tap (review M1)' );
+	var waiting = [
+		{ id: 9, ref: '2026-99', lines: 3, waiting: 3, received: today, buildingId: 6, building: 'Building 600' },
+		{ id: 7, ref: '2026-98', lines: 31, waiting: 20, received: '2026-12-14', buildingId: 5, building: 'Building 500' },
+		{ id: 8, ref: '2026-97', lines: 2, waiting: 2, received: today, buildingId: 0, building: '' }
+	];
+	var rows = api.unpackChoices( waiting, 5 );
+	check( 'Tank 521 (Building 500): 2026-98 first, then the order with no building, the Building 600 order last', '2026-98,2026-97,2026-99' === rows.map( function ( r ) { return r.order.ref; } ).join( ',' ), rows );
+	check( '…the two that may go in this tank carry it; the other does not', true === rows[ 0 ].withTank && true === rows[ 1 ].withTank && false === rows[ 2 ].withTank, rows );
+	check( '…the other is marked with its building', '' === rows[ 0 ].note && 'Building 600 — not this tank\'s building' === rows[ 2 ].note, rows );
+	rows = api.unpackChoices( waiting, 0 );
+	check( 'no tank (the picker): the list as it was, newest first, none marked', '2026-99,2026-98,2026-97' === rows.map( function ( r ) { return r.order.ref; } ).join( ',' ) && rows.every( function ( r ) { return '' === r.note && ! r.withTank; } ), rows );
+	check( 'the tank screen lists through unpackChoices(); the Arrival band and the voice chip take the tank only through tankFor()', /root\.fhUnpack\.unpackChoices\(list, /.test( desk ) && /href: unpackHref\(o\.id, row\.withTank \? tankNumber : 0\)/.test( desk ) && ( desk.match( /tankFor\(/g ) || [] ).length >= 4 && ! /tank\(\) && isSpaTank\(tank\(\)\.number\) \? tank\(\)\.number : 0/.test( desk ), '' );
+	var srcU = fs.readFileSync( require( 'path' ).join( __dirname, '..', 'js', 'front-desk-unpack.js' ), 'utf8' );
+	check( 'an order of another building never takes the scanned tank by itself (pageTank())', /if \(tk && u\.screen && u\.screen\.order && !sameBuilding\(state\.screen\.tank\.buildingId, u\.screen\.order\.buildingId\)\) \{\s*return 0;/.test( srcU ) );
+	check( 'sameBuilding(): same, or either has none', api.sameBuilding( 5, 5 ) && api.sameBuilding( 0, 6 ) && api.sameBuilding( 5, 0 ) && ! api.sameBuilding( 5, 6 ) );
+
+	kit = mount( makeKit( today ) );
+	kit.state.screen.spaTanks = [ { number: 521, count: 0, empty: true, buildingId: 5, label: 'Building 500' }, { number: 611, count: 0, empty: true, buildingId: 6, label: 'Building 600' } ];
+	kit.state.screen.tank = { number: 611, area: 'spa', buildingId: 6 };
+	sc = screen( [ line( 1, 1 ) ], { nothingIn: false, buildingId: 5, building: 'Building 500' } );
+	kit.answer( function () { return Promise.resolve( { unpack: JSON.parse( JSON.stringify( sc ) ) } ); } );
+	kit.answer( function () { return Promise.resolve( { unpack: JSON.parse( JSON.stringify( sc ) ), read: { intent: 'bag', line_id: 1, qty: 2, parts: [], needs: [], heard: 'received 2 purple firefish', split: null } } ); } );
+	kit.screens.readText( '7', 'received 2 purple firefish' );
+	await settle();
+	await settle();
+	all = walk( kit.app ).map( text ).join( ' | ' );
+	check( 'opened from Tank 611 (Building 600) for an order of Building 500: Tank 611 is not taken — the line\'s offered tank, and the order named', 'bag' === kit.state.view && -1 === all.indexOf( 'tank you scanned' ) && -1 !== all.indexOf( 'into Tank 513' ) && -1 !== all.indexOf( 'Fish order 2026-98 · Received 12-14-26' ), all );
+
+	var lnB = line( 1, 1 );
+	d  = api.bagDraft( { intent: 'bag', line_id: 1, qty: 1, parts: [], heard: 'received 1 purple firefish' }, lnB, 521 );
+	rb = api.bagReadback( d, lnB, { order: Object.assign( {}, o, { nothingIn: false, received: today, ref: '2026-99', buildingId: 6, building: 'Building 600' } ), today: today, usDate: us, tanks: [ { number: 521, buildingId: 5, label: 'Building 500', empty: true, count: 0 } ] } );
+	words = rb.lines.map( function ( l ) { return l.text; } );
+	check( 'every bag\'s read-back names the order: "Fish order 2026-99 · Received 12-18-26"', -1 !== words.indexOf( 'Fish order 2026-99 · Received 12-18-26' ), words );
+	check( '…and a tank in another building is a warning: "Tank 521 is in Building 500. Fish order 2026-99 is for Building 600."', rb.lines.some( function ( l ) { return 'Tank 521 is in Building 500. Fish order 2026-99 is for Building 600.' === l.text && l.warn; } ), words );
+	rb = api.bagReadback( d, lnB, { order: Object.assign( {}, o, { nothingIn: false, buildingId: 5, building: 'Building 500' } ), today: today, usDate: us, tanks: [ { number: 521, buildingId: 5, label: 'Building 500', empty: true, count: 0 } ] } );
+	words = rb.lines.map( function ( l ) { return l.text; } );
+	check( 'the order\'s own building: no building warning; the order named with its Received day', ! words.some( function ( t ) { return /is for Building/.test( t ); } ) && -1 !== words.indexOf( 'Fish order 2026-98 · Received 12-14-26' ), words );
+
+	var lnIn = line( 1, 1, { tank: 521, state: 'in', in: 2, firstBag: false, live: 2 } );
+	d  = api.bagDraft( { intent: 'bag', line_id: 1, qty: 1, parts: [] }, lnIn, 522 );
+	rb = api.bagReadback( d, lnIn, { order: Object.assign( {}, o, { nothingIn: false } ), today: today, usDate: us } );
+	check( 'a later bag of a line in Tank 521, scanned at 522: a warning that it starts a second group (review should)', rb.lines.some( function ( l ) { return 'Tank 522 — the tank you scanned. This line\'s fish are in Tank 521: this bag starts a group of its own in 522. Tap 521 if not.' === l.text && l.warn; } ), rb.lines );
 
 	console.log( '\n' + ( failures ? failures + ' of ' + checks + ' checks FAILED' : 'All ' + checks + ' checks passed' ) );
 	process.exit( failures ? 1 : 0 );
