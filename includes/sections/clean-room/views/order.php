@@ -90,6 +90,8 @@ foreach ( $order['lines'] as $fh_l ) {
 $fh_checkin_lines = Admin_Workbook::check_in_lines( $order, isset( $emptied ) && is_array( $emptied ) ? $emptied : array() );
 $tie        = isset( $tie ) && is_array( $tie ) ? $tie : array( 'panel' => array(), 'looks' => array(), 'guard' => array() );
 $fh_unknown = Admin_Workbook::unknown_lines( $order );
+// Line ids with a "sent as" note under an empty Sci name (0.46.38.1): the amber count beside "?? N to identify".
+$fh_sci_look = Identify::sci_to_look_up( (array) $order['lines'] );
 $fh_view    = in_array( (string) ( $view['view'] ?? '' ), Admin_Workbook::VIEWS, true ) ? (string) $view['view'] : 'entry';
 $fh_more    = ! empty( $view['more'] );
 $fh_cols    = 26; // Every column of the grid, shown or not: a row that opens under a line spans them all.
@@ -134,6 +136,8 @@ $fh_line_row = static function ( $i, array $line, array $fig ) use ( $spa_tanks,
 	$typed   = 'typed' === (string) ( $fig['shop_from'] ?? '' );
 	// The notes under the fish, without the supplier's code: that has its own field behind "More columns".
 	$notes   = Order_Import::note_with( $value( 'notes' ), Order_Import::NOTE_CODE, '' );
+	// "sent as": the scientific name a correction left empty (0.46.38.1); '' = no note.
+	$sent    = $line ? Identify::sent_as( $line ) : '';
 	?>
 	<tr class="fh-cr-line<?php echo $linked ? ' is-linked' : ''; ?><?php echo $unknown ? ' is-unknown' : ''; ?>" data-line="<?php echo esc_attr( $id ); ?>"<?php echo '' !== $offer ? ' data-split-offer="' . esc_attr( $offer ) . '" data-split-last="' . esc_attr( $last ) . '"' : ''; ?>>
 		<td class="fh-cr-num fh-cr-line__n"><span class="fh-cr-line__num"><?php echo esc_html( is_int( $i ) ? (string) ( $i + 1 ) : '' ); ?></span><input type="hidden" name="<?php echo esc_attr( $name( 'id' ) ); ?>" value="<?php echo esc_attr( $id ); ?>"><input type="hidden" name="<?php echo esc_attr( $name( 'species_id' ) ); ?>" value="<?php echo esc_attr( $value( 'species_id' ) ); ?>"><input type="hidden" name="<?php echo esc_attr( $name( 'seen' ) ); ?>" value="<?php echo esc_attr( $id > 0 ? Identify::seen( $line ) : '' ); ?>"><?php if ( ! $linked ) : ?><input type="hidden" class="fh-cr-split-field" name="<?php echo esc_attr( $name( 'split' ) ); ?>" value="<?php echo esc_attr( $plan ); ?>"><?php endif; ?></td>
@@ -158,10 +162,15 @@ $fh_line_row = static function ( $i, array $line, array $fig ) use ( $spa_tanks,
 			<?php endif; ?>
 			<?php do_action( 'fishotel_cleanroom_order_line', $line ); // Other sections add a line under the fish (Requests: "Requested by: …"). ?>
 			<?php if ( $correct ) : ?>
-				<button type="button" class="button-link fh-cr-identify-open fh-cr-c-entry" data-line="<?php echo esc_attr( $id ); ?>" data-size="<?php echo esc_attr( $value( 'size_slug' ) ); ?>" data-size-label="<?php echo esc_attr( $value( 'size_label' ) ); ?>" title="<?php esc_attr_e( 'Name the real fish and its size. The line keeps what the label said, its groups in the tanks are corrected with it, and the remembered box share is written for the corrected fish.', 'fishotel-misc-plugin' ); ?>"><?php echo esc_html( $unknown ? __( 'Identify…', 'fishotel-misc-plugin' ) : __( 'Correct the fish…', 'fishotel-misc-plugin' ) ); ?></button>
+				<button type="button" class="button-link fh-cr-identify-open fh-cr-c-entry" data-line="<?php echo esc_attr( $id ); ?>" data-size="<?php echo esc_attr( $value( 'size_slug' ) ); ?>" data-size-label="<?php echo esc_attr( $value( 'size_label' ) ); ?>" data-name="<?php echo esc_attr( $value( 'species' ) ); ?>" data-sci="<?php echo esc_attr( $value( 'sci_name' ) ); ?>" data-sent-as="<?php echo esc_attr( $sent ); ?>" data-sci-box="1" title="<?php esc_attr_e( 'Name the real fish and its size. The line keeps what the label said, its groups in the tanks are corrected with it, and the remembered box share is written for the corrected fish.', 'fishotel-misc-plugin' ); ?>"><?php echo esc_html( $unknown ? __( 'Identify…', 'fishotel-misc-plugin' ) : __( 'Correct the fish…', 'fishotel-misc-plugin' ) ); ?></button>
 			<?php endif; ?>
 		</td>
-		<td class="fh-cr-c-entry fh-cr-c-sci"><input type="text" class="fh-cr-input fh-cr-input--sci" name="<?php echo esc_attr( $name( 'sci_name' ) ); ?>" value="<?php echo esc_attr( $value( 'sci_name' ) ); ?>" maxlength="120"></td>
+		<td class="fh-cr-c-entry fh-cr-c-sci"><input type="text" class="fh-cr-input fh-cr-input--sci"<?php echo $id > 0 ? ' id="' . esc_attr( 'fh-cr-sci-' . $id ) . '"' : ''; ?> name="<?php echo esc_attr( $name( 'sci_name' ) ); ?>" value="<?php echo esc_attr( $value( 'sci_name' ) ); ?>" maxlength="120">
+			<?php // The scientific name the line had before a correction left it empty (0.46.38.1): "Use it" puts it back in the box, "none" hides the note; Save keeps either. ?>
+			<?php if ( '' !== $sent ) : ?>
+				<span class="fh-cr-sub fh-cr-sent" data-sent="<?php echo esc_attr( $sent ); ?>"><?php echo esc_html( sprintf( /* translators: %s: a scientific name */ __( 'sent as: %s', 'fishotel-misc-plugin' ), $sent ) ); ?> <button type="button" class="button-link fh-cr-sent-use"><?php esc_html_e( 'Use it', 'fishotel-misc-plugin' ); ?></button> · <button type="button" class="button-link fh-cr-sent-off" title="<?php esc_attr_e( 'No scientific name for this fish: the note goes (Save keeps that). What it was sent as is still kept.', 'fishotel-misc-plugin' ); ?>"><?php esc_html_e( 'none', 'fishotel-misc-plugin' ); ?></button><input type="hidden" class="fh-cr-sent-field" name="<?php echo esc_attr( $name( 'sci_sent_off' ) ); ?>" value=""></span>
+			<?php endif; ?>
+		</td>
 		<td class="fh-cr-c-entry">
 			<select class="fh-cr-input fh-cr-input--size" name="<?php echo esc_attr( $name( 'size_slug' ) ); ?>">
 				<option value="">—</option>
@@ -264,6 +273,9 @@ $fh_line_row = static function ( $i, array $line, array $fig ) use ( $spa_tanks,
 				<span class="fh-cr-badge fh-cr-badge--order-<?php echo esc_attr( $order['status'] ); ?> fh-cr-order__status"><?php echo esc_html( $order['status'] ); ?></span>
 				<?php if ( $fh_unknown > 0 ) : ?>
 					<span class="fh-cr-warn fh-cr-unknown"><?php echo esc_html( sprintf( /* translators: %d: order lines */ __( '?? %d to identify', 'fishotel-misc-plugin' ), $fh_unknown ) ); ?></span>
+				<?php endif; ?>
+				<?php if ( $fh_sci_look ) : // 0.46.38.1: lines whose Sci name a correction left empty, with the name they were sent as. ?>
+					<a class="fh-cr-warn fh-cr-unknown fh-cr-sci-count" href="#fh-cr-sci-<?php echo esc_attr( (int) $fh_sci_look[0] ); ?>"><?php echo esc_html( sprintf( /* translators: %d: order lines */ _n( '%d sci name to look up', '%d sci names to look up', count( $fh_sci_look ), 'fishotel-misc-plugin' ), count( $fh_sci_look ) ) ); ?></a>
 				<?php endif; ?>
 			</h2>
 			<div class="fh-cr-actions">

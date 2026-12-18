@@ -431,6 +431,7 @@ class Orders {
 				'said'    => array_key_exists( 'split', $row ), // An emptied field forgets the plan; a missing one says nothing.
 				'live'    => Splits::live_of( $line ),
 				'code'    => isset( $row['code'] ) && is_scalar( $row['code'] ) && ! is_bool( $row['code'] ) ? (string) substr( trim( preg_replace( '/\s+/', ' ', preg_replace( '/[\x00-\x1F\x7F<>]/', ' ', (string) $row['code'] ) ) ), 0, 40 ) : null,
+				'sci_off' => isset( $row['sci_sent_off'] ) && is_scalar( $row['sci_sent_off'] ) && '1' === trim( (string) $row['sci_sent_off'] ), // "none" under a "sent as" note (0.46.38.1).
 				'species' => $line['species'],
 				'id'      => (int) $line['id'],
 			);

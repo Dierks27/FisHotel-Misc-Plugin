@@ -1992,8 +1992,23 @@ class Admin_Workbook {
 		$followed = 0;
 		$labeled  = 0;
 		$stored   = $store->order( $saved_id );
+		$sci_off  = array();
+		foreach ( $extras as $extra ) {
+			if ( ! empty( $extra['sci_off'] ) && (int) $extra['id'] > 0 ) {
+				$sci_off[ (int) $extra['id'] ] = true;
+			}
+		}
 		foreach ( (array) ( $stored['lines'] ?? array() ) as $line ) {
 			$line_id = (int) $line['id'];
+			if ( isset( $before[ $line_id ] ) ) {
+				// A Sci name emptied in the grid keeps the old one as "sent as"; "none" hides that note (0.46.38.1).
+				$sent = Identify::sent_fields( $before[ $line_id ], (string) $line['sci_name'], isset( $sci_off[ $line_id ] ) );
+				unset( $sent['sci_name'] );
+				$sent = Identify::sci_changes( $line, $sent );
+				if ( $sent ) {
+					$store->update_line_fields( $line_id, $sent );
+				}
+			}
 			if ( ! isset( $before[ $line_id ] ) || ! Identify::line_differs( $before[ $line_id ], $line ) ) {
 				continue;
 			}

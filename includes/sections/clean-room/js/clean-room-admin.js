@@ -792,6 +792,58 @@
 	}
 
 	/**
+	 * The "Correct the fish…" panel's Sci name box after the fish changed
+	 * (pure, 0.46.38.1): a box the owner typed in (or filled with "Use
+	 * it") is never touched; a fish picked from the list puts in the
+	 * scientific name the list shows; the line's own fish typed again keeps
+	 * its Sci name; any other fish typed empties the box. The note under
+	 * the box shows what the line was sent as while the box is empty.
+	 *
+	 * @param {Object}  state {orig: the line's Sci name, sent: its "sent as", was: its fish, typed, off, box}.
+	 * @param {string}  text  The fish as typed now.
+	 * @param {?Object} item  The suggestion picked (null when typed).
+	 * @return {{box: string, note: string, pick: boolean, typed: boolean}}
+	 */
+	function sciAfterFish(state, text, item) {
+		var st = state || {};
+		var trim = function (value) { return String(value === null || typeof value === 'undefined' ? '' : value).replace(/^\s+|\s+$/g, ''); };
+		var out = { box: trim(st.box), pick: false, typed: !!st.typed };
+		if (!st.typed) {
+			if (item) {
+				out.box = trim(item.sci);
+				// A fish of the shop or the species list: the server works its name out again. A fish only a
+				// fish order or a tank knows is the owner's own: its name goes as typed.
+				out.pick = !!(item.product_id || item.species_id);
+				out.typed = !out.pick && out.box !== '';
+			} else if (nameKeyOf(text) !== '' && nameKeyOf(text) === nameKeyOf(st.was)) {
+				out.box = trim(st.orig);
+			} else {
+				out.box = '';
+			}
+		}
+		out.note = sentNote(st, out.box);
+		return out;
+	}
+
+	/**
+	 * The "sent as" note under an empty Sci name box (pure): the name the
+	 * line had (its Sci name before this correction, else the one kept as
+	 * "sent as"), while the box is empty and "none" was not pressed.
+	 *
+	 * @param {Object} state orig, sent, off.
+	 * @param {string} box   The box now.
+	 * @return {string} '' = no note.
+	 */
+	function sentNote(state, box) {
+		var st = state || {};
+		var trim = function (value) { return String(value === null || typeof value === 'undefined' ? '' : value).replace(/^\s+|\s+$/g, ''); };
+		if (trim(box) !== '' || st.off) {
+			return '';
+		}
+		return trim(st.orig) || trim(st.sent);
+	}
+
+	/**
 	 * A short note (Admin::short_html(): a Board card's red line, the
 	 * Fish groups row's red line and grey note) after a click, a tap,
 	 * Enter or Space on its head (pure): open when it was closed, closed
@@ -1541,6 +1593,8 @@
 		suggestTag: suggestTag,
 		suggestPlace: suggestPlace,
 		linePick: linePick,
+		sciAfterFish: sciAfterFish,
+		sentNote: sentNote,
 		existingPost: existingPost,
 		noProductPost: noProductPost,
 		emptyText: emptyText,
@@ -2411,8 +2465,77 @@
 			$size.val(slug);
 			$panel.data('target', { stay: $btn.attr('data-stay') || '', line: $btn.attr('data-line') || '' });
 			$panel.find('.fh-cr-identify-search').attr('placeholder', i18n.fishHint || '');
+			// The Sci name box (0.46.38.1): only where a correction can write one (an order line, a group of one).
+			if ($btn.attr('data-sci-box') === '1') {
+				$panel.data('sci', {
+					orig: String($btn.attr('data-sci') || ''),
+					sent: String($btn.attr('data-sent-as') || ''),
+					was: String($btn.attr('data-name') || $row.find('.fh-cr-species').val() || $row.find('strong').first().text() || ''),
+					typed: false,
+					pick: false,
+					off: false,
+					box: String($btn.attr('data-sci') || '')
+				});
+				$panel.find('.fh-cr-identify-sci').val(String($btn.attr('data-sci') || ''));
+				sciShow($panel);
+			} else {
+				$panel.find('.fh-cr-identify__sci').remove();
+			}
 			$row.after($panel);
 			$panel.find('.fh-cr-identify-search').focus();
+		});
+
+		/* The Sci name box and its "sent as" note as the panel's state says (0.46.38.1). */
+		function sciShow($panel) {
+			var st = $panel.data('sci');
+			if (!st) {
+				return;
+			}
+			var note = sentNote(st, $panel.find('.fh-cr-identify-sci').val());
+			$panel.find('.fh-cr-identify__sent').prop('hidden', note === '').find('.fh-cr-identify__sent-text').text(note === '' ? '' : fmt(i18n.sentAs || 'sent as: %s', note));
+		}
+
+		/* The fish changed (typed, or picked from the list): the Sci name box follows unless the owner typed in it. */
+		function sciFollow($panel, item) {
+			var st = $panel.data('sci');
+			if (!st) {
+				return;
+			}
+			st.box = $panel.find('.fh-cr-identify-sci').val();
+			var next = sciAfterFish(st, $panel.find('.fh-cr-identify-search').val(), item || null);
+			st.pick = next.pick;
+			st.typed = next.typed;
+			st.box = next.box;
+			$panel.find('.fh-cr-identify-sci').val(next.box);
+			sciShow($panel);
+		}
+
+		$(document).on('input', '.fh-cr-identify-sci', function () {
+			var $panel = $(this).closest('.fh-cr-identify');
+			var st = $panel.data('sci');
+			if (st) {
+				st.typed = true; // The owner's own text: stored as typed.
+				st.pick = false;
+			}
+			sciShow($panel);
+		});
+		$(document).on('click', '.fh-cr-identify-sent-use', function () {
+			var $panel = $(this).closest('.fh-cr-identify');
+			var st = $panel.data('sci');
+			if (st) {
+				$panel.find('.fh-cr-identify-sci').val(sentNote(st, ''));
+				st.typed = true;
+				st.pick = false;
+			}
+			sciShow($panel);
+		});
+		$(document).on('click', '.fh-cr-identify-sent-off', function () {
+			var $panel = $(this).closest('.fh-cr-identify');
+			var st = $panel.data('sci');
+			if (st) {
+				st.off = true;
+			}
+			sciShow($panel);
 		});
 
 		$(document).on('click', '.fh-cr-identify-cancel', closeIdentify);
@@ -2424,6 +2547,7 @@
 			if (picked && picked.name !== this.value) {
 				$panel.removeData('picked');
 			}
+			sciFollow($panel, null);
 		});
 
 		// Enter saves the panel (on the order page it would otherwise submit the order form).
@@ -2436,11 +2560,15 @@
 
 		$(document).on('change', '.fh-cr-identify-unknown', function () {
 			$(this).closest('.fh-cr-identify').find('.fh-cr-identify-search').attr('placeholder', this.checked ? (i18n.unknownHint || '') : (i18n.fishHint || ''));
+			// Still unknown (??): no scientific name, as before (0.46.38.1: the box says so by being off).
+			$(this).closest('.fh-cr-identify').find('.fh-cr-identify-sci').prop('disabled', this.checked);
 		});
 
 		attachSuggest($(document), '.fh-cr-identify-search', 'suggest', function ($input, item) {
 			$input.val(item.name || '');
-			$input.closest('.fh-cr-identify').data('picked', { name: item.name || '', product_id: item.product_id || 0 });
+			var $panel = $input.closest('.fh-cr-identify');
+			$panel.data('picked', { name: item.name || '', product_id: item.product_id || 0 });
+			sciFollow($panel, item); // The scientific name the list shows goes into the box.
 		});
 
 		$(document).on('click', '.fh-cr-identify-save', function () {
@@ -2450,6 +2578,10 @@
 			var picked = $panel.data('picked');
 			var text = $.trim($panel.find('.fh-cr-identify-search').val());
 			var unknown = $panel.find('.fh-cr-identify-unknown').prop('checked');
+			var sciState = $panel.data('sci');
+			if (!text && !unknown && sciState && sciState.typed && $.trim(sciState.was)) {
+				text = $.trim(sciState.was); // Only the Sci name was changed ("Use it", or typed): the fish stays what it is.
+			}
 			if (!text && !unknown) {
 				notice('fishotel-misc-notice--warning', i18n.whichFish || 'Which fish?');
 				return;
@@ -2460,6 +2592,14 @@
 				size: $panel.find('.fh-cr-identify-size').val() || '',
 				unknown: unknown ? 1 : 0
 			};
+			var sci = $panel.data('sci');
+			if (sci) {
+				// What the Sci name box holds is what is stored: typed, or worked out again by the server for a picked fish.
+				fields.sci_name = String($panel.find('.fh-cr-identify-sci').val() || '');
+				fields.sci_typed = sci.typed ? 1 : 0;
+				fields.sci_pick = sci.pick && picked && picked.name === text ? 1 : 0;
+				fields.sci_sent_off = sci.off ? 1 : 0;
+			}
 			function done(res) {
 				if (!res || !res.success) {
 					fail(res);

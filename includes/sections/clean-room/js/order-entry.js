@@ -564,6 +564,32 @@
 			$row.find('.fh-cr-line__sci').text($.trim(String($row.find('input[name$="[sci_name]"]').val() || '')));
 		});
 
+		/* ---- "sent as" under an empty Sci name (0.46.38.1) ---- */
+
+		// The note shows while the Sci name box is empty; "Use it" puts the name back in the box, "none"
+		// hides the note (Save keeps either). Nothing is saved until Save.
+		function sentShow($row) {
+			var $note = $row.find('.fh-cr-sent');
+			if (!$note.length) {
+				return;
+			}
+			var empty = $.trim(String($row.find('input[name$="[sci_name]"]').val() || '')) === '';
+			$note.prop('hidden', !empty || $note.find('.fh-cr-sent-field').val() === '1');
+		}
+		$order.on('input change', 'tr.fh-cr-line input[name$="[sci_name]"]', function () {
+			sentShow($(this).closest('tr.fh-cr-line'));
+		});
+		$order.on('click', '.fh-cr-sent-use', function () {
+			var $row = $(this).closest('tr.fh-cr-line');
+			$row.find('input[name$="[sci_name]"]').val(String($(this).closest('.fh-cr-sent').attr('data-sent') || '')).trigger('input').trigger('focus');
+		});
+		$order.on('click', '.fh-cr-sent-off', function () {
+			var $row = $(this).closest('tr.fh-cr-line');
+			$row.find('.fh-cr-sent-field').val('1');
+			sentShow($row);
+			$row.find('input[name$="[sci_name]"]').trigger('focus');
+		});
+
 		/* ---- Split ---- */
 
 		function fieldEl($row) {

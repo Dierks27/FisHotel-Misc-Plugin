@@ -1456,6 +1456,8 @@ class Admin {
 					'whichFish'      => __( 'Which fish? Type or pick one — or tick "Still unknown (??)".', 'fishotel-misc-plugin' ),
 					'fishHint'       => __( 'the real fish: type for products, the species list and the fish of your fish orders, or a name of your own', 'fishotel-misc-plugin' ),
 					'unknownHint'    => __( 'what it looks like (optional)', 'fishotel-misc-plugin' ),
+					/* translators: %s: a scientific name */
+					'sentAs'         => __( 'sent as: %s', 'fishotel-misc-plugin' ), // Under an empty Sci name (0.46.38.1).
 					'notStandard'    => __( 'not a standard size', 'fishotel-misc-plugin' ),
 					'box'            => Admin_Workbook::box_strings(),
 				),

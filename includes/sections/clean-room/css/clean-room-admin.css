@@ -1648,6 +1648,38 @@ a.fh-cr-unknown {
 	width: 100%;
 }
 
+/* 0.46.38.1: the fish's scientific name, with "sent as … Use it · none" under it while it is empty. */
+.fh-cr-identify__sci {
+	display: flex;
+	flex-direction: column;
+	gap: 3px;
+	flex: 0 1 220px;
+}
+
+.fh-cr-identify__sci .fh-cr-input {
+	width: 100%;
+}
+
+.fh-cr-identify__sent,
+.fh-cr-grid .fh-cr-sent {
+	display: block;
+	white-space: normal;
+	font-size: 11px;
+	line-height: 1.35;
+	color: var(--fh-warning, #996300);
+}
+
+.fh-cr-identify__sent[hidden],
+.fh-cr-grid .fh-cr-sent[hidden] {
+	display: none;
+}
+
+.fh-cr-identify__sent .button-link,
+.fh-cr-grid .fh-cr-sent .button-link {
+	font-size: 11px;
+	vertical-align: baseline;
+}
+
 .fh-cr-fields__row .fh-cr-identify__unknown {
 	flex-direction: row;
 	align-items: center;

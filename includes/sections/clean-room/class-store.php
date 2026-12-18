@@ -110,11 +110,14 @@ class Store {
 	 * in; staff only, NULL = none). 1.9 adds the stays' qt_start_date — the
 	 * group's own QT start, the cache of its latest "qt_start:" note (NULL =
 	 * none: QT started on the Received day, which is what every group
-	 * checked in before means; nothing is backfilled).
+	 * checked in before means; nothing is backfilled). 1.10 adds a line's
+	 * sci_sent_as (the scientific name the line had when a correction left
+	 * it empty — "sent as", kept, never lost; NULL = none) and sci_sent_off
+	 * (1 = the owner said "none": the note is no longer shown).
 	 *
 	 * @var string
 	 */
-	const DB_VERSION = '1.9';
+	const DB_VERSION = '1.10';
 
 	/**
 	 * Option: the id of the last "qt_start:" note typed BEFORE 0.46.36 (by
@@ -138,7 +141,7 @@ class Store {
 	 */
 	const REQUIRED_COLUMNS = array(
 		'orders'      => array( 'sale_date', 'forum_url' ),
-		'order_lines' => array( 'size_slug', 'size_label', 'box_no', 'box_pct', 'share_key', 'needs_id', 'label_name' ),
+		'order_lines' => array( 'size_slug', 'size_label', 'box_no', 'box_pct', 'share_key', 'needs_id', 'label_name', 'sci_sent_as', 'sci_sent_off' ),
 		'stays'       => array( 'size_slug', 'size_label', 'needs_id', 'qt_start_date' ),
 		'buildings'   => array( 'own_water' ),
 		'tank_logs'   => array( 'setup_id' ),
@@ -761,6 +764,8 @@ class Store {
 				sci_name VARCHAR(120) NOT NULL DEFAULT '',
 				needs_id TINYINT(1) NOT NULL DEFAULT 0,
 				label_name VARCHAR(120) NULL,
+				sci_sent_as VARCHAR(120) NULL,
+				sci_sent_off TINYINT(1) NOT NULL DEFAULT 0,
 				size_slug VARCHAR(100) NULL,
 				size_label VARCHAR(100) NULL,
 				qty_ordered INT NOT NULL DEFAULT 0,
@@ -1590,7 +1595,7 @@ class Store {
 	 * @return string
 	 */
 	private static function stay_select() {
-		return 'SELECT s.*, t.number AS tank_number, t.size_label AS tank_size, b.id AS building_id, b.number AS building_number, b.area AS building_area, b.name AS building_name, b.own_water AS building_own_water, o.id AS batch_order_id, o.ref AS batch_order_ref, o.sale_date AS batch_sale_date FROM ' . self::table( 'stays' ) . ' s LEFT JOIN ' . self::table( 'tanks' ) . ' t ON t.id = s.tank_id LEFT JOIN ' . self::table( 'buildings' ) . ' b ON b.id = t.building_id LEFT JOIN ' . self::table( 'order_lines' ) . ' ol ON ol.id = s.order_line_id LEFT JOIN ' . self::table( 'orders' ) . ' o ON o.id = ol.order_id';
+		return 'SELECT s.*, t.number AS tank_number, t.size_label AS tank_size, b.id AS building_id, b.number AS building_number, b.area AS building_area, b.name AS building_name, b.own_water AS building_own_water, o.id AS batch_order_id, o.ref AS batch_order_ref, o.sale_date AS batch_sale_date, ol.sci_name AS line_sci_name, ol.sci_sent_as AS line_sci_sent_as, ol.sci_sent_off AS line_sci_sent_off FROM ' . self::table( 'stays' ) . ' s LEFT JOIN ' . self::table( 'tanks' ) . ' t ON t.id = s.tank_id LEFT JOIN ' . self::table( 'buildings' ) . ' b ON b.id = t.building_id LEFT JOIN ' . self::table( 'order_lines' ) . ' ol ON ol.id = s.order_line_id LEFT JOIN ' . self::table( 'orders' ) . ' o ON o.id = ol.order_id';
 	}
 
 	/**
@@ -4782,6 +4787,22 @@ class Store {
 	}
 
 	/**
+	 * A fish product's own scientific name (its "_fh_scientific_name", the
+	 * one the fish search shows beside a product); '' when it has none.
+	 * Products are posts: ordinary post meta.
+	 *
+	 * @param int $product_id Product ID.
+	 * @return string
+	 */
+	public function product_sci( $product_id ) {
+		if ( (int) $product_id <= 0 || ! function_exists( 'get_post_meta' ) ) {
+			return '';
+		}
+		$sci = get_post_meta( (int) $product_id, No_Product::SCI_META, true );
+		return is_scalar( $sci ) ? trim( (string) preg_replace( '/\s+/', ' ', (string) $sci ) ) : '';
+	}
+
+	/**
 	 * A product's title (no WooCommerce needed); '' when there is no such
 	 * product — a stay never assumes one exists.
 	 *
@@ -6171,7 +6192,7 @@ class Store {
 	 *
 	 * @param int   $line_id Line id.
 	 * @param array $fields  Any of species_id, species, sci_name, size_slug, size_label, needs_id,
-	 *                       label_name, notes.
+	 *                       label_name, sci_sent_as, sci_sent_off, notes.
 	 * @return bool
 	 */
 	public function update_line_fields( $line_id, array $fields ) {
@@ -6199,6 +6220,13 @@ class Store {
 		if ( array_key_exists( 'label_name', $fields ) ) {
 			$label              = substr( trim( (string) $fields['label_name'] ), 0, 120 );
 			$data['label_name'] = '' !== $label ? $label : null;
+		}
+		if ( array_key_exists( 'sci_sent_as', $fields ) ) {
+			$sent                = substr( trim( (string) $fields['sci_sent_as'] ), 0, 120 );
+			$data['sci_sent_as'] = '' !== $sent ? $sent : null;
+		}
+		if ( array_key_exists( 'sci_sent_off', $fields ) ) {
+			$data['sci_sent_off'] = ! empty( $fields['sci_sent_off'] ) ? 1 : 0;
 		}
 		if ( array_key_exists( 'notes', $fields ) ) {
 			$data['notes'] = (string) $fields['notes'];
@@ -7501,6 +7529,10 @@ class Store {
 			'batch_order_id'      => ! empty( $row['batch_order_id'] ) ? (int) $row['batch_order_id'] : null,
 			'batch_order_ref'     => isset( $row['batch_order_ref'] ) && null !== $row['batch_order_ref'] && '' !== $row['batch_order_ref'] ? (string) $row['batch_order_ref'] : null,
 			'batch_sale_date'     => $date( $row['batch_sale_date'] ?? null ),
+			// Its order line's scientific name (0.46.38.1: a group keeps none of its own) — Identify::stay_sci().
+			'line_sci_name'       => (string) ( $row['line_sci_name'] ?? '' ),
+			'line_sci_sent_as'    => (string) ( $row['line_sci_sent_as'] ?? '' ),
+			'line_sci_sent_off'   => ! empty( $row['line_sci_sent_off'] ),
 		);
 
 		$effective = Replay::effective(
@@ -7753,6 +7785,8 @@ class Store {
 			'sci_name'           => (string) ( $row['sci_name'] ?? '' ),
 			'needs_id'           => ! empty( $row['needs_id'] ),
 			'label_name'         => isset( $row['label_name'] ) && null !== $row['label_name'] && '' !== trim( (string) $row['label_name'] ) ? (string) $row['label_name'] : null,
+			'sci_sent_as'        => isset( $row['sci_sent_as'] ) && null !== $row['sci_sent_as'] && '' !== trim( (string) $row['sci_sent_as'] ) ? (string) $row['sci_sent_as'] : null,
+			'sci_sent_off'       => ! empty( $row['sci_sent_off'] ),
 			'size_slug'          => self::size_or_null( $row['size_slug'] ?? null ),
 			'size_label'         => null !== self::size_or_null( $row['size_slug'] ?? null ) ? self::size_or_null( $row['size_label'] ?? null ) : null,
 			'qty_ordered'        => (int) ( $row['qty_ordered'] ?? 0 ),
