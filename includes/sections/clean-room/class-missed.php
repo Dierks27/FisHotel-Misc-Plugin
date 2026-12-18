@@ -1141,7 +1141,8 @@ class Missed {
 	 * Building 500, was in TEMP 2 · 902", "… · moved from Building 500 to
 	 * Building 600 on 12-15-26" (its first move from its QT start), or
 	 * "… · came into Building 500 on 12-16-26, where a quarantine was
-	 * already running".
+	 * already running" ("started QT in Building 500 on …" when it stood
+	 * there before its QT start).
 	 *
 	 * @param array   $stay   The group.
 	 * @param array[] $line   stay_line().
@@ -1162,8 +1163,21 @@ class Missed {
 		};
 		$span = self::span( $line, self::start_of( $stay ), $today );
 		if ( 'join' === $why ) {
-			/* translators: 1: building, 2: date */
-			$where = sprintf( __( 'came into %1$s on %2$s, where a quarantine was already running', 'fishotel-misc-plugin' ), $label( (string) ( $span[0][1] ?? $key ) ), \FisHotel\Misc\Dates::us( self::start_of( $stay ) ) );
+			// The day it came into that water and stayed: before its QT start (the QT start typed later), the words say
+			// what happened on the QT start day — it started there — never that it came then.
+			$w  = (string) ( $span[0][1] ?? $key );
+			$in = '';
+			foreach ( $line as $entry ) {
+				if ( strcmp( (string) $entry[0], (string) self::start_of( $stay ) ) > 0 ) {
+					break;
+				}
+				$in = (string) $entry[1] !== $w ? '' : ( '' === $in ? (string) $entry[0] : $in );
+			}
+			$where = Replay::is_date( $in ) && strcmp( $in, (string) self::start_of( $stay ) ) < 0
+				/* translators: 1: building, 2: date */
+				? sprintf( __( 'started QT in %1$s on %2$s, where a quarantine was already running', 'fishotel-misc-plugin' ), $label( $w ), \FisHotel\Misc\Dates::us( self::start_of( $stay ) ) )
+				/* translators: 1: building, 2: date */
+				: sprintf( __( 'came into %1$s on %2$s, where a quarantine was already running', 'fishotel-misc-plugin' ), $label( $w ), \FisHotel\Misc\Dates::us( self::start_of( $stay ) ) );
 		} elseif ( 'moved' === $why && count( $span ) > 1 ) {
 			/* translators: 1: building, 2: building, 3: date */
 			$where = sprintf( __( 'moved from %1$s to %2$s on %3$s', 'fishotel-misc-plugin' ), $label( (string) $span[0][1] ), $label( (string) $span[1][1] ), \FisHotel\Misc\Dates::us( (string) $span[1][0] ) );

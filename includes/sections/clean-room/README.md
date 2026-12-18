@@ -2426,8 +2426,10 @@ for that group; its answers stay stored and are never applied again.
   in TEMP 2 · 902; Test Damsel · moved from Building 500 to Building 600 on
   12-15-26 (its first move from its QT start); Test Wrasse · came into
   Building 500 on 12-16-26, where a quarantine was already running. Count
-  their doses by hand." Past orders are not on it. Nothing of it is
-  stored.
+  their doses by hand." A joiner that stood in that building before its
+  QT start (the QT start set later) reads "started QT in Building 500 on
+  …" instead: it did not come then. Past orders are not on it. Nothing of
+  it is stored.
 Temporary tanks get their own update later, on a design of their own.
 
 **What counts as missed.**

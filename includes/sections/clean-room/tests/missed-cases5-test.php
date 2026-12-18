@@ -718,7 +718,8 @@ check_same( 'a running quarantine: Blenny (12-10) is listed', array( 'Test Blenn
 // 12-02, copper from 12-02, every step done. D2: Goby (held) runs from its stored QT start 12-01 — Blenny came into a
 // running quarantine: listed 12-02 … 12-04. On 12-05 Goby's QT start is set to 12-05 ("QT starts today"): now Blenny
 // was there first (D3: a QT start changed) — Blenny judged, Goby came into Blenny's running quarantine (listed from
-// 12-05). Blenny is never held.
+// 12-05). Blenny is never held. Goby stood in Building 500 from 12-01: it "started QT" there on 12-05 (it did not come
+// then; FIXED-6B should 1).
 $s = fresh();
 $a = group( $s, 511, 'Test Goby', 3, d( 1 ) );
 $b = group( $s, 512, 'Test Blenny', 3, d( 2 ) );
@@ -740,9 +741,9 @@ check_same(
 		'2026-12-02 ["Test Blenny · came into Building 500 on 12-02-26, where a quarantine was already running"]',
 		'2026-12-03 ["Test Blenny · came into Building 500 on 12-02-26, where a quarantine was already running"]',
 		'2026-12-04 ["Test Blenny · came into Building 500 on 12-02-26, where a quarantine was already running"]',
-		'2026-12-05 ["Test Goby · came into Building 500 on 12-05-26, where a quarantine was already running"]',
-		'2026-12-06 ["Test Goby · came into Building 500 on 12-05-26, where a quarantine was already running"]',
-		'2026-12-07 ["Test Goby · came into Building 500 on 12-05-26, where a quarantine was already running"]',
+		'2026-12-05 ["Test Goby · started QT in Building 500 on 12-05-26, where a quarantine was already running"]',
+		'2026-12-06 ["Test Goby · started QT in Building 500 on 12-05-26, where a quarantine was already running"]',
+		'2026-12-07 ["Test Goby · started QT in Building 500 on 12-05-26, where a quarantine was already running"]',
 	),
 	$seen
 );
