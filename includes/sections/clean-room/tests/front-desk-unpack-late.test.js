@@ -205,10 +205,11 @@ var sizes = [ { slug: '2-3', label: '2-3"' }, { slug: '3-4', label: '3-4"' }, { 
 	var read = { intent: 'bag', line_id: 1, qty: null, inches: 24, size: { inches: 24, slug: '', label: '', options: [], ask: true }, parts: [ { tank: 521, qty: null } ], needs: [ 'split' ], split: { qty: 2, inches: 4, size: { inches: 4, slug: '3-4', label: '3-4"', options: [], ask: false }, whole: null }, heard: 'Confirmed received 24 inch Purple Firefish in tank 521' };
 	d  = api.bagDraft( read, ln );
 	rb = api.bagReadback( d, ln, { order: o, today: today, usDate: us } );
-	check( 'Yes waits: "Did you say 2 fish · 4 in? Tap what you said."', 'Did you say 2 fish · 4 in? Tap what you said.' === rb.error, rb.error );
+	check( 'Yes waits: "Tap what you said."', 'Tap what you said.' === rb.error, rb.error );
+	check( '…the first line says what was heard, not what would be stored', 'Heard "24 inch"' === rb.lines[ 0 ].text, rb.lines[ 0 ] );
 	check( '…one question only: "Did you say 2 fish · 4 in?", no size question for 24 in', rb.lines.some( function ( l ) { return 'Did you say 2 fish · 4 in?' === l.text && l.warn; } ) && ! rb.lines.some( function ( l ) { return /Pick a size/.test( l.text ); } ), rb.lines );
 	var srcBag = fs.readFileSync( require( 'path' ).join( __dirname, '..', 'js', 'front-desk-unpack.js' ), 'utf8' );
-	check( '…and the bag sheet draws no size chips while it asks', /if \(!d\.split && \(d\.size && \(d\.size\.options \|\| \[\]\)\.length > 1/.test( srcBag ) );
+	check( '…and the bag sheet draws no size chips while it asks, and puts the taps right under the question', /if \(!d\.split && \(d\.size && \(d\.size\.options \|\| \[\]\)\.length > 1/.test( srcBag ) && /nodes\.splice\(2, 0, el\('div', \{ class: 'fh-fd-row fh-fd-unpack-split' \}/.test( srcBag ) );
 	var choices = api.splitChoices( read.split );
 	check( 'one tap offered (24 in fits no size)', 1 === choices.length && '2 fish · 4 in' === choices[ 0 ].label, choices );
 	api.applySplit( d, choices[ 0 ], ln );

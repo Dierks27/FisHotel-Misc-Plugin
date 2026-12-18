@@ -561,6 +561,9 @@
 		if (line && line.size && d.size && d.size.label && first && line.sizeSlug !== d.size.slug) {
 			what += '  (the order said ' + line.size + ')';
 		}
+		if (d.split) {
+			what = 'Heard "' + inchText(d.inches) + ' inch"'; // Nothing is read back as stored until one reading is tapped.
+		}
 		add(what, false);
 
 		if (d.split) {
@@ -663,7 +666,7 @@
 		}
 		if (d.split) {
 			// "24 inch" may be "two four inch" (0.46.38.1): never taken — one reading is tapped first.
-			out.error = 'Did you say ' + splitChoices(d.split)[0].label + '? Tap what you said.';
+			out.error = 'Tap what you said.';
 		}
 
 		if (line) {
@@ -1343,21 +1346,23 @@
 			app.appendChild(kit.header(rb.head, line ? ['the order says: ' + [line.sci, line.written, line.code ? 'code ' + line.code : '', line.notOrdered ? 'not ordered' : line.ordered + ' ordered'].filter(Boolean).join(' · ')] : null));
 
 			// The read-back: big letters, what Yes will write.
-			var card = el('div', { class: 'fh-fd-readback' + (rb.error ? ' has-error' : '') }, rb.lines.map(function (l, i) {
+			var nodes = rb.lines.map(function (l, i) {
 				return el('p', { class: 'fh-fd-readback__line' + (i === 0 ? ' is-main' : '') + (l.warn ? ' is-warn' : ''), text: l.text });
-			}));
+			});
+			if (d.split) {
+				// "24 inch": the readings right under the question, the first one first (0.46.38.1).
+				nodes.splice(2, 0, el('div', { class: 'fh-fd-row fh-fd-unpack-split' }, splitChoices(d.split).map(function (c, i) {
+					return wetButton(c.label, i === 0 ? 'fh-fd-btn--primary' : 'fh-fd-btn--quiet', function () { applySplit(d, c, line); kit.render(); });
+				})));
+			}
+			var card = el('div', { class: 'fh-fd-readback' + (rb.error ? ' has-error' : '') }, nodes);
 			if (rb.error) {
 				card.appendChild(el('p', { class: 'fh-fd-readback__error', text: rb.error }));
 			}
 			if (rb.fix) {
 				card.appendChild(wetButton('The bag held ' + rb.fix.qty + ' (' + d.dead + ' dead, ' + (rb.fix.qty - d.dead) + ' alive)', 'fh-fd-btn--quiet', function () { d.qty = rb.fix.qty; kit.render(); }));
 			}
-			if (d.split) {
-				// "24 inch": the split reading first, the whole one only when a size holds it (0.46.38.1).
-				card.appendChild(el('div', { class: 'fh-fd-row fh-fd-unpack-split' }, splitChoices(d.split).map(function (c, i) {
-					return wetButton(c.label, i === 0 ? 'fh-fd-btn--primary' : 'fh-fd-btn--quiet', function () { applySplit(d, c, line); kit.render(); });
-				})));
-			}
+
 			if (!d.split && (d.size && (d.size.options || []).length > 1 || (d.size && d.size.ask))) {
 				var opts = d.size.options && d.size.options.length ? d.size.options : sizes;
 				card.appendChild(el('div', { class: 'fh-fd-chips fh-fd-chips--wet' }, opts.map(function (o) {
