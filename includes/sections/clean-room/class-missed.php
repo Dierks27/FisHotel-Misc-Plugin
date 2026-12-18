@@ -417,6 +417,53 @@ class Missed {
 	}
 
 	/**
+	 * Whether a To do of a water could show a run's dose on at least one
+	 * day of a window (pure, ROUND-5 S6.5). A day with one schedule: yes
+	 * (its To do is the walk's). A day whose schedule changed (the plan
+	 * log: the schedule it began with, those it had during the day, the
+	 * one it ended on): only when every one of them has a run of that
+	 * medication — the To do may have been drawn on any of them, and one
+	 * without the run never shows its dose (step_lines() reads a change
+	 * day's one-day steps the same way).
+	 *
+	 * @param array  $option normalize_option() (plans, bodies).
+	 * @param string $water  Water key.
+	 * @param string $med    Medication key.
+	 * @param string $from   First day of the window (the due day).
+	 * @param string $to     Last day of the window ('' or before $from: $from only).
+	 * @return bool
+	 */
+	private static function run_shown( array $option, $water, $med, $from, $to ) {
+		if ( ! Replay::is_date( $from ) ) {
+			return true;
+		}
+		$to = Replay::is_date( $to ) && strcmp( (string) $to, (string) $from ) > 0 ? (string) $to : (string) $from;
+		for ( $day = (string) $from, $n = 0; strcmp( $day, $to ) <= 0 && $n < 62; $day = Replay::add_days( $day, 1 ), $n++ ) {
+			$sigs = array();
+			foreach ( array( self::plan_at( $option, $water, Replay::add_days( $day, -1 ) ), self::plan_at( $option, $water, $day ) ) as $body ) {
+				if ( null !== $body ) {
+					$sigs[ (string) $body['sig'] ] = true;
+				}
+			}
+			foreach ( self::day_schedules( $option, $water, $day ) as $sig ) {
+				$sigs[ (string) $sig ] = true;
+			}
+			if ( count( $sigs ) < 2 ) {
+				return true;
+			}
+			$all = true;
+			foreach ( array_keys( $sigs ) as $sig ) {
+				$body = $option['bodies'][ $sig ] ?? null;
+				$all  = $all && is_array( $body ) && ! empty( $body['quarantine'] ) && isset( self::runs_of( $body + array( 'sig' => $sig ), $option )[ (string) $med ] );
+			}
+			if ( $all ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
 	 * Record every water's schedule as it is now in the plan log and store
 	 * it (a Settings save calls it before and after the change: the old
 	 * schedule is logged before the new one, which is dated today). Never
@@ -3372,6 +3419,9 @@ class Missed {
 				}
 				if ( isset( $kept[ $med ][ $at ] ) && strcmp( (string) $walk['next_due'], $kept[ $med ][ $at ] ) >= 0 ) {
 					continue; // Due on or after the day it left the stint that runs it: never asked there.
+				}
+				if ( ! self::run_shown( $option, $key, (string) $med, (string) $walk['next_due'], 'broken' === $walk['state'] ? (string) $walk['last_ok'] : Replay::add_days( $today, -1 ) ) ) {
+					continue; // No To do of those days could show the dose (ROUND-5 S6.5): the walk itself is untouched.
 				}
 				if ( Replay::is_date( $reset ) && strcmp( (string) $walk['last_ok'], $reset ) < 0 ) {
 					continue; // "Count missed steps from today": not listed (the walk itself is untouched).

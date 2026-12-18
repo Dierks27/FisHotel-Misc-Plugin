@@ -2568,7 +2568,11 @@ Temporary tanks get their own update later, on a design of their own.
   was drawn and back (or on) that evening counts too, so a one-day step is
   a fact only when every schedule of that day asked it. A day that ends on
   the schedule it began with is no change otherwise: no run, shift or
-  finish moves.
+  finish moves. A run's missed dose is red only when a To do of its
+  days could show it: on a day whose schedule changed, every schedule
+  that day had must have a run of that medication (a dose due on a day
+  whose To do was 14 Day CF's is never "was due … and is not logged";
+  the walk itself is untouched).
 - **Day one.** The install-day assumption (a plan dose whose window closed
   before the install day, with no dose of that run in the log from the
   group's day 1 to the install day, counts as given) is decided by the log

@@ -1056,7 +1056,10 @@ system temp directory (`FH_TEST_TMP` overrides).
   broken keeps the run's number and lines (driver seed 651910); A33: one
   run line for groups at different doses names them in the order they
   were entered, the same words after a move between two tanks of one
-  building but for the tank named.
+  building but for the tank named; A34: a Metronidazole dose due on a day
+  whose To do was drawn on 14 Day CF (changed that morning, or the
+  evening before, and back that evening) is not red the next morning;
+  the same dose not given under the building's own schedule is.
   Part B:
   32 seeded worlds × 24 mornings — Spa 500 and Spa 600 each on 14 Day CM,
   14 Day CF, CQ or Trifecta, changed for real now and then (for good,

@@ -2529,6 +2529,50 @@ foreach ( array( 'none', 'moveA', 'moveB' ) as $how ) {
 check( 'the Goby (dose 3 of 5) named before the Blenny (dose 1 of 5)', false !== strpos( $texts['none'], 'Test Goby, Tank 6x1: dose 3 of 5; 5 × Test Blenny, Tank 6x1: dose 1 of 5' ), $texts['none'] );
 check( '…the same words after either move, the tank aside', $texts['none'] === $texts['moveA'] && $texts['none'] === $texts['moveB'], json_encode( $texts ) );
 
+echo "A34. A run's dose due on a day whose To do was drawn on a schedule without that run is never red (ROUND-5 S6.5)\n";
+// Building 600 on its own schedule (Metronidazole every other day); the Goby in 621 from 12-05 (QT start), every step
+// the To do shows is done. Dose 3 is due 12-10 (day 6). 14 Day CF has no Metronidazole run.
+// - morning: 12-10 at 6:30 AM the building goes to 14 Day CF, the To do (CF) is done, at 7 PM back.
+// - evening: 12-09 at 7 PM to 14 Day CF, 12-10 the To do (CF) is done, at 7 PM back.
+// - none:    (control) no change; the 12-10 To do asked the dose and it was not given: red on 12-11.
+// The 12-10 To do of the first two never showed a Metronidazole dose: no "dose 3 of 5 was due 12-10-26" on 12-11.
+foreach ( array( 'morning', 'evening', 'none' ) as $how ) {
+	$s = fresh();
+	inv_b6( $s, '' );
+	$g = group( $s, 621, 'Test Goby', 2, d( 5 ) );
+	for ( $n = 5; $n <= 9; $n++ ) {
+		m( $s, d( $n ) );
+		inv_all( $s, d( $n ) );
+	}
+	if ( 'evening' === $how ) {
+		inv_sched( $s, 6, '14 Day CF', d( 9 ), '19:00:00' );
+	} elseif ( 'morning' === $how ) {
+		inv_sched( $s, 6, '14 Day CF', d( 10 ), '06:30:00' );
+	}
+	m( $s, d( 10 ) );
+	$s->clock = d( 10 ) . ' 15:00:00';
+	$room     = $s->room( d( 10 ), $settings, $protocols );
+	$asked    = false;
+	foreach ( $room['todo']['blocks'] as $bk => $block ) {
+		foreach ( (array) $block['items'] as $ik => $item ) {
+			if ( 0 === strpos( (string) $item['label'], 'Metronidazole' ) ) {
+				$asked = true;
+				unset( $room['todo']['blocks'][ $bk ]['items'][ $ik ] ); // Never given.
+			}
+		}
+	}
+	inv_work( $s, d( 10 ), $room, 1.0, 1.0 );
+	if ( 'none' !== $how ) {
+		inv_sched( $s, 6, '', d( 10 ), '19:00:00' );
+	}
+	$m11 = m( $s, d( 11 ) );
+	$red = array_values( array_filter( texts( $m11 ), static function ( $t ) {
+		return false !== strpos( $t, 'Metronidazole dose 3 of 5 was due 12-10-26' );
+	} ) );
+	check( "$how: the To do of 12-10 " . ( 'none' === $how ? 'asked' : 'did not ask' ) . ' a Metronidazole dose', ( 'none' === $how ) === $asked, json_encode( $asked ) );
+	check( "…$how: " . ( 'none' === $how ? 'red on 12-11' : 'no red on 12-11' ), ( 'none' === $how ) === ( array() !== $red ), json_encode( texts( $m11 ) ) );
+}
+
 echo "\nB. Random quarantines: " . INV_WORLDS . ' worlds × ' . INV_DAYS . " days, every morning\n";
 $GLOBALS['INV_N'] = array();
 $t0               = microtime( true );
