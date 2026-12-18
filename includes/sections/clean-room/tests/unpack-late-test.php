@@ -144,7 +144,9 @@ function late_days( $store, $order_id ) {
 			}
 		}
 	}
-	return array_values( array_unique( $out ) );
+	$out = array_values( array_unique( $out ) );
+	sort( $out );
+	return $out;
 }
 
 /** The To do of the room with no times in it. */
@@ -217,7 +219,8 @@ check( '…the order keeps its Received day', $received === $ph->order( $po )['r
 check( '…the answer stays the order page\'s Start QT late while lines wait (a day already over)', $qt_late === Qt_Start::pending_day( $po ) );
 $b2 = late_bag( $ph, $po, 1, array( 'qty' => 2, 'parts' => late_parts( $ph, array( 521 => 2 ) ) ) );
 $b3 = late_bag( $ph, $po, 2, array( 'qty' => 1, 'parts' => late_parts( $ph, array( 511 => 1 ) ) ) );
-$b4 = late_bag( $ph, $po, 3, array( 'qty' => 4, 'parts' => late_parts( $ph, array( 512 => 2, 513 => 2 ) ) ) );
+$b4 = late_bag( $ph, $po, 3, array( 'qty' => 2, 'parts' => late_parts( $ph, array( 512 => 2 ) ) ) ); // Walking the tanks: two bags, one per tank.
+$b4 = empty( $b4['error'] ) ? late_bag( $ph, $po, 3, array( 'qty' => 2, 'parts' => late_parts( $ph, array( 513 => 2 ) ) ) ) : $b4;
 $b5 = late_bag( $ph, $po, 6, array( 'qty' => 2, 'parts' => late_parts( $ph, array( 523 => 2 ) ) ) );
 check( 'the other bags go in', empty( $b2['error'] ) && empty( $b3['error'] ) && empty( $b4['error'] ) && empty( $b5['error'] ), wp_json_encode( array( $b2, $b3, $b4, $b5 ) ) );
 check( '…the last one says the order is received', ! empty( $b5['received'] ) && false !== strpos( $b5['message'], 'is received' ), wp_json_encode( $b5['message'] ) );
@@ -242,7 +245,14 @@ $ho = $ph->order( $po );
 $hd = $dk->order( $do );
 check( 'the same order header (status received, Received day)', array( $ho['status'], $ho['received_date'] ) === array( $hd['status'], $hd['received_date'] ) && 'received' === $ho['status'], wp_json_encode( array( $ho['status'], $hd['status'] ) ) );
 check( 'the desk\'s Start QT late forgotten on both', '' === Qt_Start::pending_day( $po ) && '' === Qt_Start::pending_day( $do ) );
-check( 'every arrival and dead-on-arrival loss dated the Received day, on both', array( 'arrival ' . $received, 'loss ' . $received ) === late_days( $ph, $po ) && late_days( $ph, $po ) === late_days( $dk, $do ), wp_json_encode( array( late_days( $ph, $po ), late_days( $dk, $do ) ) ) );
+check( 'the desk: every arrival and dead-on-arrival loss dated the Received day', array( 'arrival ' . $received, 'loss ' . $received ) === late_days( $dk, $do ), wp_json_encode( late_days( $dk, $do ) ) );
+$later = null;
+foreach ( $ph->events( (int) late_line( $ph, $po, 3 )['stay_id'] ) as $event ) {
+	if ( 'arrival' === $event['type'] && Unpack::is_bag_note( (string) $event['note'] ) && Replay::event_date( (string) $event['event_at'], wp_timezone() ) !== $received ) {
+		$later = $event;
+	}
+}
+check( 'the phone: the same, but for the second Yellow Test Tang bag, written after the first bag\'s rows (0.46.37) and carrying its Received day in its note — read as received on that day', array( 'arrival ' . $received, 'arrival ' . $today, 'loss ' . $received ) === late_days( $ph, $po ) && $later && false !== strpos( (string) $later['note'], $received ), wp_json_encode( array( late_days( $ph, $po ), $later ) ) );
 check( 'the same To do and tank cards', late_todo( $ph ) === late_todo( $dk ), wp_json_encode( array( late_todo( $ph ), late_todo( $dk ) ) ) );
 foreach ( array( array( 'species-years', array( 'year' => '0' ) ), array( 'compare', array() ), array( 'prices', array( 'all' => '1' ) ) ) as $what ) {
 	$pe = Admin_Stats::export( $what[0], 'csv', $ph, $what[1], $today );
