@@ -325,6 +325,18 @@
 	}
 
 	/**
+	 * "QT started " for a day today or over, else "QT starts " (pure,
+	 * 0.46.38.1; the server's Qt_Start::phrase()).
+	 *
+	 * @param {string} day
+	 * @param {string} today
+	 * @return {string}
+	 */
+	function qtWord(day, today) {
+		return day && today && String(day) <= String(today) ? 'QT started ' : 'QT starts ';
+	}
+
+	/**
 	 * The question's day buttons (pure, 0.46.38.1): the order's own Received
 	 * day first — one tap — whenever a bag may still take it and it is not
 	 * today, then today. A day still to come is never offered.
@@ -884,6 +896,7 @@
 		lateNote: lateNote,
 		whenChoices: whenChoices,
 		whenNotes: whenNotes,
+		qtWord: qtWord,
 		splitChoices: splitChoices,
 		applySplit: applySplit,
 		nextStep: nextStep,
@@ -1150,7 +1163,7 @@
 			var c = u.screen.counts;
 			var received = (u.when && u.when.received) || o.received;
 			app.appendChild(kit.header(kit.fmt(t('unpackTitle', 'Unpacking %s'), o.ref) + (o.supplier ? ' · ' + o.supplier : ''), [
-				(received ? 'Received ' + kit.usDate(received) + ' · ' : '') + c.in + ' of ' + c.total + ' lines in · ' + leftText(c, u.screen.lines) + (u.when && u.when.qtLate && o.nothingIn ? ' · QT starts ' + kit.usDate(u.when.qtStart) : (o.qtStart ? ' · QT starts ' + kit.usDate(o.qtStart) : ''))
+				(received ? 'Received ' + kit.usDate(received) + ' · ' : '') + c.in + ' of ' + c.total + ' lines in · ' + leftText(c, u.screen.lines) + (u.when && u.when.qtLate && o.nothingIn ? ' · ' + qtWord(u.when.qtStart, state.screen.today) + kit.usDate(u.when.qtStart) : (o.qtStart ? ' · ' + qtWord(o.qtStart, state.screen.today) + kit.usDate(o.qtStart) : ''))
 			]));
 			var late = lateNote(received, state.screen.today, kit.usDate);
 			if (late && !o.closed) {

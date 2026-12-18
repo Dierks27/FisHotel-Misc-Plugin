@@ -222,6 +222,7 @@ $b5 = late_bag( $ph, $po, 6, array( 'qty' => 2, 'parts' => late_parts( $ph, arra
 check( 'the other bags go in', empty( $b2['error'] ) && empty( $b3['error'] ) && empty( $b4['error'] ) && empty( $b5['error'] ), wp_json_encode( array( $b2, $b3, $b4, $b5 ) ) );
 check( '…the last one says the order is received', ! empty( $b5['received'] ) && false !== strpos( $b5['message'], 'is received' ), wp_json_encode( $b5['message'] ) );
 check( 'nothing waits: the desk\'s Start QT late is forgotten, as its check-in forgets it', '' === Qt_Start::pending_day( $po ) );
+check( 'the dosing warning never counts the order\'s own groups (the yellow tangs split off into Tank 513) as another group', array() === (array) Unpack_Bag::screen( $ph, $po, $today, $settings )['order']['dosing'], wp_json_encode( Unpack_Bag::screen( $ph, $po, $today, $settings )['order']['dosing'] ) );
 
 // The desk: the same order, the same tanks (typed on the lines, line 3 split 2 + 2), "Start QT late" and "Check in received fish".
 list( $dk, $do ) = late_store( $lines, $received, array( 1 => 521, 2 => 511, 3 => 512, 4 => 522, 6 => 523 ) );

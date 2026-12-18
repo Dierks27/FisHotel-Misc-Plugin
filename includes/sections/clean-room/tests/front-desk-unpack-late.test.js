@@ -90,7 +90,7 @@ function makeKit( today ) {
 		usDate: function ( v ) { return v ? v.slice( 5, 7 ) + '-' + v.slice( 8 ) + '-' + v.slice( 2, 4 ) : ''; },
 		plusDays: function ( v, n ) { var d = new Date( v + 'T12:00:00Z' ); d.setUTCDate( d.getUTCDate() + n ); return d.toISOString().slice( 0, 10 ); },
 		button: function ( label, cls, onClick, disabled ) { return node( 'button', { class: 'fh-fd-btn ' + ( cls || '' ), text: label, disabled: !!disabled, on: { click: onClick } } ); },
-		header: function ( title ) { return node( 'header', { text: title } ); },
+		header: function ( title, sub ) { return node( 'header', { text: title + ( sub ? ' · ' + sub.filter( Boolean ).join( ' · ' ) : '' ) } ); },
 		busy: function () {},
 		say: function ( m ) { kit.said.push( m ); },
 		sayFailed: function ( err ) { kit.said.push( err && err.message ); },
@@ -257,6 +257,8 @@ var sizes = [ { slug: '2-3', label: '2-3"' }, { slug: '3-4', label: '3-4"' }, { 
 	check( 'Go on: the list', 'unpack' === kit.state.view, kit.state.view );
 	all = walk( kit.app ).map( text ).join( ' | ' );
 	check( '…"Received 12-14-26, 4 days ago — every bag goes in dated 12-14-26." at the top', -1 !== all.indexOf( 'Received 12-14-26, 4 days ago — every bag goes in dated 12-14-26.' ), all );
+	check( '…and the header says "QT started 12-16-26" (a day over), never "QT starts"', -1 !== all.indexOf( 'QT started 12-16-26' ) && -1 === all.indexOf( 'QT starts 12-16-26' ), all );
+	check( 'qtWord(): started for today or a day over, starts for a day to come', 'QT started ' === api.qtWord( '2026-12-16', today ) && 'QT started ' === api.qtWord( today, today ) && 'QT starts ' === api.qtWord( '2026-12-20', today ) );
 	var help = walk( kit.app ).filter( function ( n ) { return 'details' === n.tag && /fh-fd-say-help/.test( n.attrs.class || '' ); } )[ 0 ];
 	check( '…"What you can say", folded, with the owner\'s sentence first', help && 'What you can say' === text( help.children[ 0 ] ) && -1 !== text( help ).indexOf( '"Confirmed received 2 4 inch Purple Firefish in tank 521"' ) && -1 !== text( help ).indexOf( 'Start with Confirmed received, Received, Confirm or Check in.' ), help && text( help ) );
 	var php2 = fs.readFileSync( require( 'path' ).join( __dirname, '..', 'class-front-desk.php' ), 'utf8' );

@@ -210,13 +210,16 @@ class Unpack_Bag {
 		$dosing    = array();
 		$sentences = array();
 		$protocols = Settings::protocols();
+		// The order's own groups are no "other group" — split-off ones included (0.46.38.1: a bag split
+		// into a second tank counted its own sister group as another group being dosed).
+		$not_other = array_merge( $own_ids, array_keys( Qt_Start::order_groups( $store, $order, $today, $settings ) ) );
 		foreach ( (array) $store->tanks() as $tank ) {
 			$bid = (int) ( $tank['building_id'] ?? 0 );
 			if ( $bid <= 0 ) {
 				continue;
 			}
 			if ( ! array_key_exists( $bid, $sentences ) ) {
-				$sentences[ $bid ] = Qt_Start::building_dosing( $store, $bid, $own_ids, $today, $settings, $protocols );
+				$sentences[ $bid ] = Qt_Start::building_dosing( $store, $bid, $not_other, $today, $settings, $protocols );
 			}
 			if ( '' !== $sentences[ $bid ] ) {
 				$dosing[ (string) (int) $tank['number'] ] = $sentences[ $bid ];
