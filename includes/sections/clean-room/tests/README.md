@@ -66,7 +66,7 @@ php  includes/sections/clean-room/tests/missed-room-test.php    # 0.46.39: what 
 php  includes/sections/clean-room/tests/missed-water-random-test.php # 0.46.39: 120 invented weeks of one water: one rhythm, never asked closer than the gap, the finish after the last needed dose, the button on a random day changes nothing but the lines
 php  includes/sections/clean-room/tests/missed-lines-test.php   # 0.46.39: the alert line and the assumption line, the water a group stood in, every dose read, one line per medication and kind (round 2's faults, the owner's runs by hand)
 php  includes/sections/clean-room/tests/missed-alert-test.php   # 0.46.39: round 2's second part — no bag or same-day retype hides a red line, reads once per request, the bath day said at once, every answer pressed twice
-php  includes/sections/clean-room/tests/missed-invariants-test.php # 0.46.39 rounds 3–5: the judged() model, J1–J4 and I1–I11 every morning of 32 random quarantines (two Spas and a temporary tank on any schedule, past orders, schedules really changed, every answer, every press), the faults of rounds 2–4 by hand
+php  includes/sections/clean-room/tests/missed-invariants-test.php # 0.46.39 rounds 3–5: the judged() model, J1–J4 and I1–I12 every morning of 32 random quarantines (two Spas and a temporary tank on any schedule, past orders, schedules really changed, every answer, every press), the faults of rounds 2–4 by hand
 php  includes/sections/clean-room/tests/missed-cases5-test.php  # 0.46.39 round 5: only Spa buildings judged (the gate, the Not checked line), a past order, a run done stays done after a rule change, the words, day one, a change day, the finish tick, should 2 and 5, by hand
 php  includes/sections/clean-room/tests/missed-facts-test.php   # 0.46.39 round 3: the cases by hand — the owner's runs, the install day, a group typed in late, presses that change nothing, a schedule really changed, the copper start answered each way, groups and lines
 php  includes/sections/clean-room/tests/todo-missed-golden-test.php # 0.46.39: nothing missed reads exactly as 0.46.38 (golden file written by 0.46.38); the desk's red box, read only
@@ -915,7 +915,9 @@ system temp directory (`FH_TEST_TMP` overrides).
   QT start, the fence, a group typed in late); a later copper step ended
   by a reading at the floor; one-day steps (a late entry closes one, a
   combo needs every part); metro late / broken / its first dose; the fluke
-  treatment's day 7 and 8; two QT days in one water; fish added mid-run;
+  treatment's day 7 and 8; two QT days in one water and fish added mid-run
+  (round 5: the later one came into a running quarantine — not judged;
+  the "for the day 2 group" words with two groups that came in together);
   a group moved mid-run; a temporary tank; the first day judged (a stored
   round-3 plan fence is not read), the typing day, the 30-day look-back, a
   group gone; the answer marker; the option and its plan log (round 4:
@@ -928,7 +930,8 @@ system temp directory (`FH_TEST_TMP` overrides).
   saves that record before and after a change; the fences of round 3
   gone).
 - **missed-water-random-test.php** (0.46.39) — 120 invented weeks of one
-  water with 1–3 groups, the shop dosing when a run asks and sometimes
+  water with 1–3 groups (every other week on one QT day; a later QT day is
+  a group that came into a running quarantine, not judged), the shop dosing when a run asks and sometimes
   forgetting: one rhythm per water, never asked closer than the gap, the
   finish after every run's last needed dose, nothing held; "Count missed
   steps from today" pressed on a random day changes no walk, shift or
@@ -969,15 +972,20 @@ system temp directory (`FH_TEST_TMP` overrides).
   every kind of line (and Take back) pressed twice.
 - **missed-invariants-test.php** (0.46.39, rounds 3 to 5) — Round 5: a
   `judged()` model written from the brief (a group is judged only when it
-  has a QT start, is no past order and stood in no temporary tank from its
-  QT start to today) and J1 (no line, hold, shift, finish or steps for a
+  has a QT start, is no past order, stood in no temporary tank from its
+  QT start to today and came into no quarantine already running) and J1
+  (no line, hold, shift, finish or steps for a
   group that is not judged; no line of a tank), J2 (every judged group
   reads the same with the other groups' stays taken out; the tank's To do
   block is the one built with the missed-steps code off), J3 (the Not
-  checked list holds exactly the groups in or back from a tank still in
-  quarantine) and J4 (a past order — one in every fifth world — has no
-  line); I1–I11 below check the judged groups (the one exemption: a group
-  that went into a tank leaves the lines that named only it). The tank
+  checked list holds exactly the groups in or back from a tank, or come
+  into a running quarantine, still in quarantine) and J4 (a past order has
+  no line); I1–I12 below check the judged groups (the one exemption: a
+  group that went into a tank leaves the lines that named only it). I12:
+  a one-day line is about a step the To do of its water showed on its day.
+  Three worlds in four have judged groups only (no temporary tank; a
+  building's groups come in on one day; no group moves into a building
+  another stands in); the run says how many. The tank
   cases of rounds 3 and 4 (A10, A26–A29) now say "not judged, as
   0.46.38". Part A: the seven
   faults of round 2 worked by hand (a template saved unchanged heals a
@@ -1058,13 +1066,20 @@ system temp directory (`FH_TEST_TMP` overrides).
   the install day: nothing, its 0.46.38 past-due line kept (day 10: judged
   from the log); RF — a run done before Settings changed its numbers stays
   done with its doses, shift and bath day; the reason a bath day moved
-  ("began on" vs "a dose was late"); day one (a newcomer counts the
-  water's dose taken as given on its QT start); a change day's step that
+  ("began on" vs "a dose was late"); day one (a group whose QT starts in a
+  water whose quarantine already runs is not judged and is on the Not
+  checked list); the install-day plan kept for a past order while it is
+  open (B6); "log it now" on day one never later than "Not done" (M1); a
+  change day's step that
   the morning's schedule never asked is not red, one both asked is; the
   finish tick off and on (finished on its day, the line kept); done after
-  a move between the Spas. C: a custom schedule with Metronidazole every
+  a move between the Spas; TB — a hold's answer taken back never makes the
+  feeding-only days red. C: a custom schedule with Metronidazole every
   3 days asked day by day; a plan-log entry written by a save while a
-  screen was working is kept.
+  screen was working is kept. D (round-5 checks): a move day judged in the
+  morning's water (a reading taken there; the new water's first dose not
+  red the next morning), a change on the evening of day 1 or of the bath
+  day never red.
 - **missed-facts-test.php** (0.46.39, round 3) — the cases worked by hand:
   metro on time, 3 apart, 4 apart; the fluke treatment's day 6, 7, 9; a
   held group answered each way; the install day with no dose before it
@@ -1089,10 +1104,9 @@ system temp directory (`FH_TEST_TMP` overrides).
   the new 'missed' place empty; the desk's To do page the same with and
   without the missed reads; with a miss, the red box first, read only.
   Since the runs drive what is due: also what the Dose sheet finds due;
-  the rooms with one QT day per water read exactly as 0.46.38, the two
-  rooms with two QT days in one water exactly so but for the treatment-run
-  lines (they follow the water's one rhythm: the fluke treatment on the
-  water's two days only, for both groups).
+  every room reads exactly as 0.46.38 (round 5: in the two rooms with two
+  QT days in one water the later group came into a running quarantine and
+  is not judged, so their treatment-run lines are 0.46.38's too).
 - **missed-agree-test.php** (0.46.39) — the runs drive what is due today
   and every screen agrees: the desk's list, the phone's list, a tank's
   phone screen, the Dose sheet and the Board's card, on time (the
@@ -1101,7 +1115,8 @@ system temp directory (`FH_TEST_TMP` overrides).
   ACTION NEEDED's planned day from the room and without it, the Ready to
   ship day unchanged), two days late (a new run), the fluke treatment's
   day 7 and day 8, no copper on the QT start day (fed only), two QT days
-  in one water (never daily).
+  in one water (round 5: the later one came into a running quarantine —
+  every screen as 0.46.38).
 - **missed-answer-test.php** (0.46.39) — `Missed::answer()` and the desk's
   act `todo_missed`: "log it now" writes the real row on its day (a
   reading, a dose " · logged late …", a tick) and the run and the Dose

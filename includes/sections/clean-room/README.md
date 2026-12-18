@@ -2363,8 +2363,9 @@ buildings** only. One gate, worked out once per read before anything else
 looks at a group (`Missed::judged()`, pure: the stays, the QT start, the
 plan log, the install day), says which groups are judged. A group is
 judged only when it is checked in and has a QT start, is not a past order,
-and has not stood in a temporary tank on any day from its QT start up to
-today (`Missed::is_tank()`: a slot water of the own-water building). The
+has not stood in a temporary tank on any day from its QT start up to
+today (`Missed::is_tank()`: a slot water of the own-water building), and
+did not come into a quarantine already running. The
 others read exactly as on 0.46.38 — no line, hold, run, shift or "finished"
 of the missed-steps code; their day number, To do steps, bath / move day,
 past-due line, the Board, Today, the phone and the exports are 0.46.38's:
@@ -2375,20 +2376,35 @@ past-due line, the Board, Today, the phone and the exports are 0.46.38's:
   tank leaves every line that named only it (a line that also names judged
   groups stays for them) — the one way a line goes away unanswered; its
   answers stay stored and are never applied again.
+- **A group that came into a quarantine already running** (the owner: "I
+  do not add fish into QT's once they are started"): for each Spa water it
+  stood in from its QT start up to today, its first day there in that span
+  (its QT start when it already stood there); on such a day another group
+  stood there at the end of the day before, with fish in it and its QT
+  start before that day. Two groups with one QT start, in the water
+  together from the start, did not; groups that came in together where no
+  quarantine ran did not. Read from where every group stood — also one
+  moved out or closed since (`Store::missed_history()` gives their events
+  too) — so it stays true. The group that was there first stays judged.
 - **A past order** (the owner: "if it's a past order, then we don't want
   to flag them"): its planned bath / move day (no shift), on the schedule
-  its water had on the install day, came before the install day. Its
-  0.46.38 past-due line ("Clean Room move was due … — still in the Spa")
-  stays.
+  its water had on the morning of the install day (in a temporary tank:
+  from the later of its QT start and the tank's day 1), came before the
+  install day. Its 0.46.38 past-due line ("Clean Room move was due … —
+  still in the Spa") stays. The plan log keeps the install morning's
+  schedules while any group open then is still open.
 - **Not checked** — so nobody takes them as checked: on the desk To do
   and the phone's To do, under the red box, one quiet line (never red,
   never counted, no answer, its own key `not_checked_text` on the phone)
-  names the groups in or back from a temporary tank whose quarantine still
-  runs (0.46.38's own bath / move day not passed): "Not checked for missed
-  steps (fish that are or were in a temporary tank): Test Goby · order
-  2026-4 · in TEMP 1 · 901 since 12-13-26; Test Blenny · order 2026-5 ·
-  back in Building 500, was in TEMP 2 · 902. Count their doses by hand."
-  Past orders are not on it. Nothing of it is stored.
+  names the groups in or back from a temporary tank, and those that came
+  into a quarantine already running, whose quarantine still runs (0.46.38's
+  own bath / move day not passed): "Not checked for missed steps (fish that
+  are or were in a temporary tank, or came into a quarantine already
+  running): Test Goby · order 2026-4 · in TEMP 1 · 901 since 12-13-26; Test
+  Blenny · order 2026-5 · back in Building 500, was in TEMP 2 · 902; Test
+  Wrasse · came into Building 500 on 12-16-26 after its quarantine had
+  started. Count their doses by hand." Past orders are not on it. Nothing
+  of it is stored.
 Temporary tanks get their own update later, on a design of their own.
 
 **What counts as missed.**
@@ -2521,17 +2537,25 @@ Temporary tanks get their own update later, on a design of their own.
   reached that day stays finished. A run that was done in a stint before
   stays done with the doses it counted — a changed rule, a later dose in
   its water or another plan never reads it again (round 5).
-- **A move day or a change day.** On the day a group moved, or its water's
-  schedule changed, a one-day step is a fact only when the water or
-  schedule of that morning asked it as well: the To do never showed the
-  others before the move or the change (a schedule saved in the evening:
-  never at all).
-- **Day one.** On the install day a plan dose taken as given (no row,
-  window closed before the install day) is a dose of that water: a group
-  that stood there on or after its QT start that day, with no dose of its
-  own taken as given and whose run would be red for a dose due before the
-  install day, counts it like a given one (the owner's rule for new fish
-  in water already on a run).
+- **A move day or a change day.** Only what the To do of that morning
+  showed turns red. A move day is judged in the water the group stood in
+  that morning (also on its first day), and a one-day step there is a fact
+  only when the evening's water asked it as well and it was done in
+  neither; on a change day, only when the schedule of the morning asked it
+  as well (each schedule read with its own finish shift; a schedule saved
+  in the evening: never at all). A run's first dose in the new water or
+  schedule that the morning's To do did not ask that day is first asked
+  the day after — never red for the day it came.
+- **Day one.** The install-day assumption (a plan dose whose window closed
+  before the install day, with no dose of that run in the log from the
+  group's day 1 to the install day, counts as given) is decided by the log
+  as it stood on the install day: a dose entered on or after it ("log it
+  now", a late entry) counts like any dose but never takes the assumption
+  away — logging a missed dose never gives a later bath than "Not done".
+- **A copper start entered late.** When every entry saying copper went in
+  on the QT start day was made two or more days later (a hold's answer
+  taken back leaves its row), the days in between — whose To do showed the
+  feeding only — are judged for nothing.
 - **A run only at the rule's own rhythm.** A schedule whose run days are
   not the rule's days between doses apart (a custom one with
   Metronidazole every 3 days) is asked day by day, as on 0.46.38, never at
@@ -2675,13 +2699,15 @@ line, hold, shift or finish for a group that is not judged, no line of a
 tank; J2 the judged groups read the same with the others taken out, a
 tank's To do block is the one built with the missed-steps code off; J3 the
 Not checked list; J4 a past order has no line; and for the judged groups
-I1–I11 — every broken run in exactly
+I1–I12 — every broken run in exactly
 one line until answered, unique ids, every line answerable and closed by
 its answer, rows only in water the group stood in, a hold ended only by
 an answer, the presses that change nothing, one-day lines that stay,
 nothing listed when nothing was missed, a real schedule change changing
 nothing about the days before it, no line for a day a group did not
-stand in that water, a finished group staying finished — through moves
+stand in that water, a finished group staying finished, a one-day line
+only for a step the To do of its water showed that day — three worlds in
+four with judged groups only; through moves
 between the Spas, into and out of the temporary tank and schedules really
 changed) and case by case (`tests/missed-cases5-test.php` for round 5,
 `tests/missed-facts-test.php`, the hand cases of the invariants test).
