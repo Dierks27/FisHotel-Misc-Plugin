@@ -2346,9 +2346,12 @@ class Missed {
 		}
 		$eve = Replay::add_days( (string) $begin, -1 );
 		$was = (string) ( self::waters_on( $timeline, (string) $begin )[0] ?? $water );
+		$plans = array();
 		if ( $was !== (string) $water ) {
-			$then = self::plan_at( $option, $was, $eve );
-			$then = null !== $then ? $then : ( $waters[ $was ] ?? null );
+			// The morning's water: its schedule of the day before, and of that day when it changed that day too.
+			$then    = self::plan_at( $option, $was, $eve );
+			$plans[] = null !== $then ? $then : ( $waters[ $was ] ?? null );
+			$plans[] = self::plan_at( $option, $was, (string) $begin );
 		} else {
 			if ( strcmp( (string) $begin, (string) $start ) <= 0 ) {
 				return '';
@@ -2357,16 +2360,22 @@ class Missed {
 			if ( null === $then || (string) $then['sig'] === (string) $sig ) {
 				return '';
 			}
+			$plans[] = $then;
 		}
-		if ( is_array( $then ) && ! empty( $then['quarantine'] ) ) {
-			$dn = (int) Replay::day_number( (string) $start, (string) $begin );
-			foreach ( (array) $then['steps'] as $step ) {
+		$dn    = (int) Replay::day_number( (string) $start, (string) $begin );
+		$asked = static function ( $then ) use ( $med, $dn ) {
+			foreach ( is_array( $then ) && ! empty( $then['quarantine'] ) ? (array) $then['steps'] : array() as $step ) {
 				if ( 'dose' === (string) ( $step['kind'] ?? '' ) && Courses::names_only( $step, (string) $med ) && Protocol::applies( $step, (string) $then['area'] ) && Protocol::is_due( $step, $dn ) ) {
-					return '';
+					return true;
 				}
 			}
+			return false;
+		};
+		$all = true;
+		foreach ( $plans as $then ) {
+			$all = $all && ( null === $then && count( $plans ) > 1 ? true : $asked( $then ) );
 		}
-		return Replay::add_days( (string) $begin, 1 );
+		return $all ? '' : Replay::add_days( (string) $begin, 1 );
 	}
 
 	/**
@@ -3443,12 +3452,18 @@ class Missed {
 				// a step the water or schedule of the evening asked as well (the To do never showed the other ones
 				// after the move or the change), done in neither water. A change day is judged on the new schedule
 				// (its day belongs to it), against the morning's.
-				if ( ! $moved && null !== self::plan_at( $option, $v, $eve ) && (string) self::plan_at( $option, $v, $eve )['sig'] !== (string) ( $meta['sig'] ?? '' ) ) {
-					$then = self::plan_at( $option, $v, $eve );
-					$tw   = $v;
+				$also = array(); // [ plan, water, the day its shift is read on, its rows of the day ]
+				if ( $moved ) {
+					$also[] = array( $then, $tw, $date, $pools[ $tw ][ $date ] ?? array() );
 				}
-				if ( '' !== $tw ) {
-					$asked = ! is_array( $then ) || empty( $then['quarantine'] ) ? array() : self::day_items( $get( $then, $shift_on( $then, $tw, $moved ? $date : $eve ), ! empty( $clock['cu_judged'] ) ), $dn, (string) $then['area'], $moved ? ( $pools[ $tw ][ $date ] ?? array() ) : array(), $date );
+				// The schedule of the morning's water that day, when it changed that day (saved before or after the To
+				// do was drawn: either may have been shown).
+				$other = self::plan_at( $option, $v, $moved ? $date : $eve );
+				if ( null !== $other && (string) $other['sig'] !== (string) ( $meta['sig'] ?? '' ) ) {
+					$also[] = array( $other, $v, $moved ? $date : $eve, array() );
+				}
+				foreach ( $also as $one ) {
+					$asked = ! is_array( $one[0] ) || empty( $one[0]['quarantine'] ) ? array() : self::day_items( $get( $one[0], $shift_on( $one[0], $one[1], $one[2] ), ! empty( $clock['cu_judged'] ) ), $dn, (string) $one[0]['area'], $one[3], $date );
 					$items = array_intersect_key( $items, $asked );
 					foreach ( $items as $item_key => $item ) {
 						$items[ $item_key ]['done'] = ! empty( $item['done'] ) || ! empty( $asked[ $item_key ]['done'] );
