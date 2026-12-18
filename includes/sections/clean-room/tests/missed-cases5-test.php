@@ -642,6 +642,93 @@ $asks = static function ( $day ) use ( $s ) {
 check( '…its To do asks it on the schedule\'s days: 12-05 yes, 12-04 no', true === $asks( d( 5 ) ) && false === $asks( d( 4 ) ) );
 $protocols = \FisHotel\Misc\Sections\Clean_Room\Settings::save_protocols( $keep_protocols );
 
+// ROUND-5 B1, "still in quarantine there ... with its QT running" (verify5b heldjoin / turn, site proof J-PAST). The
+// group that was there first counts only while its quarantine runs: copper went into its water on or after its QT
+// start (a day before the install day is taken as in), and the entry day is not after its bath / move day (its QT start
+// + the schedule's end day − 1, on the schedule the water had the evening before; no shift).
+// (a) Test Goby (511) checked in 12-01, no copper ever: its QT has not started (held). Test Blenny (512) checked in
+// 12-03, copper from 12-03 on, every step of its To do done: no quarantine ran in Building 500 on 12-02 — Blenny is
+// judged, never on the Not checked list; Goby stays held.
+$s = fresh();
+$a = group( $s, 511, 'Test Goby', 3, d( 1 ) );
+$b = group( $s, 512, 'Test Blenny', 3, d( 3 ) );
+perfect( $s, 5, d( 3 ), d( 3 ), d( 6 ) );
+$nc = array();
+foreach ( array( 3, 4, 5, 6 ) as $n ) {
+	$mm = m( $s, d( $n ) );
+	foreach ( $mm['not_checked'] as $e ) {
+		$nc[] = d( $n ) . ' ' . $e['text'];
+	}
+}
+check_same( 'held first group: Blenny is not on the Not checked list', array(), $nc );
+check( '…Goby is still held on 12-06', in_array( (int) $a, array_map( 'intval', (array) $mm['held'] ), true ), json_encode( $mm['held'] ) );
+// (b) Batch turnover. Test Goby (511) QT 12-01, every step done, bath and move day 12-16. Test Blenny (512) checked in
+// 12-17 (or 12-18), while Goby still sits in the building (moved to the Clean Room 12-17, 12-18 or 12-20): Goby's
+// quarantine was over (its bath day 12-16 came before Blenny's entry day) — Blenny is judged, not listed. Goby out
+// 12-16, Blenny in 12-17: the same.
+foreach ( array( array( 16, 17 ), array( 17, 17 ), array( 18, 17 ), array( 20, 18 ) ) as $c ) {
+	$s = fresh();
+	$a = group( $s, 511, 'Test Goby', 3, d( 1 ) );
+	perfect( $s, 5, d( 1 ), d( 1 ), d( 16 ) );
+	$b  = 0;
+	$nc = array();
+	for ( $n = 16; $n <= 21; $n++ ) {
+		if ( $n === $c[1] ) {
+			$s->clock = d( $n ) . ' 08:00:00';
+			$b        = group( $s, 512, 'Test Blenny', 3, d( $n ) );
+		}
+		if ( $n === $c[0] ) {
+			$s->clock = d( $n ) . ' 16:00:00';
+			move( $s, $a, 511, 122, d( $n ) );
+		}
+		if ( $b ) {
+			perfect( $s, 5, d( $c[1] ), d( $n ), d( $n ) );
+		}
+		$s->clock = d( $n ) . ' 18:00:00';
+		foreach ( m( $s, d( $n ) )['not_checked'] as $e ) {
+			$nc[] = d( $n ) . ' ' . $e['text'];
+		}
+	}
+	check_same( "turnover: Goby out 12-{$c[0]}, Blenny in 12-{$c[1]}: Blenny is judged, nobody listed", array(), $nc );
+}
+// (c) The same with Blenny checked in 12-10, while Goby's quarantine runs: Blenny came into it (a joiner, listed).
+$s = fresh();
+$a = group( $s, 511, 'Test Goby', 3, d( 1 ) );
+perfect( $s, 5, d( 1 ), d( 1 ), d( 12 ) );
+$b = group( $s, 512, 'Test Blenny', 3, d( 10 ) );
+check_same( 'a running quarantine: Blenny (12-10) is listed', array( 'Test Blenny · came into Building 500 on 12-10-26 after its quarantine had started' ), array_column( m( $s, d( 12 ) )['not_checked'], 'text' ) );
+// (d) Driver seed 120638's shape. Test Goby (511) checked in 12-01, no copper (held). Test Blenny (512) checked in
+// 12-02, copper from 12-02, every step done: judged from 12-02 on. On 12-05 Goby's QT start is set to 12-05 ("QT starts
+// today"): Goby came into Blenny's running quarantine then (listed from 12-05); Blenny stays judged every morning and
+// is never held.
+$s = fresh();
+$a = group( $s, 511, 'Test Goby', 3, d( 1 ) );
+$b = group( $s, 512, 'Test Blenny', 3, d( 2 ) );
+perfect( $s, 5, d( 2 ), d( 2 ), d( 4 ) );
+$seen = array();
+foreach ( array( 2, 3, 4, 5, 6, 7 ) as $n ) {
+	if ( 5 === $n ) {
+		\FisHotel\Misc\Sections\Clean_Room\Qt_Start::set( $s, array( $a ), d( 5 ), array( 'actor_id' => 8, 'source' => 'manual' ), d( 5 ), $settings );
+	}
+	if ( $n >= 5 ) {
+		perfect( $s, 5, d( 2 ), d( $n ), d( $n ) );
+	}
+	$mm     = m( $s, d( $n ) );
+	$seen[] = d( $n ) . ' ' . json_encode( array_column( $mm['not_checked'], 'text' ), JSON_UNESCAPED_UNICODE ) . ( in_array( (int) $b, array_map( 'intval', (array) $mm['held'] ), true ) ? ' Blenny held' : '' );
+}
+check_same(
+	'QT start set later: Blenny judged throughout, Goby listed from 12-05',
+	array(
+		'2026-12-02 []',
+		'2026-12-03 []',
+		'2026-12-04 []',
+		'2026-12-05 ["Test Goby · came into Building 500 on 12-05-26 after its quarantine had started"]',
+		'2026-12-06 ["Test Goby · came into Building 500 on 12-05-26 after its quarantine had started"]',
+		'2026-12-07 ["Test Goby · came into Building 500 on 12-05-26 after its quarantine had started"]',
+	),
+	$seen
+);
+
 // REVIEW-4 should 2 — two writers of the plan log. A screen reads the room on 12-05 (Building 600 on 14 Day CM, its
 // schedule changed by nobody); while it works, Settings changes Building 600 to 14 Day CF and logs it (12-05). The
 // screen then stores what it worked out: the Settings entry stays (read, merge, write), and a later read keeps it.

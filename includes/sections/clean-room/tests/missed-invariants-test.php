@@ -1293,8 +1293,8 @@ function inv_judged( $s, $stay_id, $day, array $scheds ) {
 		}
 	}
 	// B1: it came into a Spa water (its first day there from its QT start on) that held, the evening before, another
-	// group whose QT start came before that day (once true it stays true: that group may have left since). Spa
-	// buildings only: the Clean Room is not a quarantine water.
+	// group whose QT start came before that day, still in quarantine there with its QT running (inv_ran_on()) — that
+	// group may have left since. Spa buildings only: the Clean Room is not a quarantine water.
 	$spa = array();
 	foreach ( $s->buildings() as $b ) {
 		if ( 'spa' === (string) ( $b['area'] ?? '' ) ) {
@@ -1321,12 +1321,58 @@ function inv_judged( $s, $stay_id, $day, array $scheds ) {
 			$os = Replay::is_date( $o['qt_start_date'] ?? null ) ? (string) $o['qt_start_date'] : (string) $o['checkin_date'];
 			$ol = inv_timeline( $s, (int) $other, $day );
 			$ol = $ol ? $ol : array( array( $os, inv_water_now( $s, $o ) ) );
-			if ( strcmp( $os, $from ) < 0 && Missed::water_on( $ol, Replay::add_days( $from, -1 ) ) === $w && inv_live_on( $s, (int) $other, Replay::add_days( $from, -1 ) ) ) {
+			if ( strcmp( $os, $from ) < 0 && Missed::water_on( $ol, Replay::add_days( $from, -1 ) ) === $w && inv_live_on( $s, (int) $other, Replay::add_days( $from, -1 ) ) && inv_ran_on( $s, $os, $ol, $w, Replay::add_days( $from, -1 ), $scheds ) ) {
 				return 'join';
 			}
 		}
 	}
 	return '';
+}
+
+/**
+ * ROUND-5 B1, the model of "still in quarantine there, with its QT running" at the end of $eve for a group with QT
+ * start $os and timeline $ol: $os by $eve; the entry day ($eve + 1) not after its bath / move day on the schedule
+ * water $w had on $eve (no shift); copper in a water it stood in on a day from $os to $eve, at the level of the first
+ * copper step of the schedule it started on — taken as in before the install day; none needed when that schedule
+ * starts without copper.
+ */
+function inv_ran_on( $s, $os, array $ol, $w, $eve, array $scheds ) {
+	if ( strcmp( $os, $eve ) > 0 ) {
+		return false;
+	}
+	$sched = static function ( $water, $on ) use ( $scheds ) {
+		$steps = array();
+		foreach ( (array) ( $scheds[ $water ] ?? array() ) as $entry ) {
+			if ( strcmp( $entry[0], $on ) <= 0 ) {
+				$steps = $entry[1];
+			}
+		}
+		return $steps;
+	};
+	$steps = $sched( $w, $eve );
+	$end   = \FisHotel\Misc\Sections\Clean_Room\Line_Dates::move_day( $steps );
+	$end   = $end > 0 ? $end : \FisHotel\Misc\Sections\Clean_Room\Line_Dates::plan_end( $steps );
+	if ( $end > 0 && strcmp( Replay::add_days( $os, $end - 1 ), Replay::add_days( $eve, 1 ) ) < 0 ) {
+		return false;
+	}
+	$since = (string) ( Missed::option()['since'] ?? '' );
+	if ( Replay::is_date( $since ) && strcmp( $os, $since ) < 0 ) {
+		return true;
+	}
+	$first = Missed::water_on( $ol, $os );
+	$first = '' !== $first ? $first : (string) $ol[0][1];
+	$step  = Missed::copper_start_step( $sched( $first, $os ), 0 === strpos( $first, 's' ) ? '' : 'spa' );
+	if ( null === $step ) {
+		return true;
+	}
+	$level = (float) \FisHotel\Misc\Sections\Clean_Room\Dose::step_level( (string) $step['label'] );
+	foreach ( $s->logs as $row ) {
+		$rday = substr( (string) $row['logged_at'], 0, 10 );
+		if ( strcmp( $rday, $os ) >= 0 && strcmp( $rday, $eve ) <= 0 && in_array( inv_row_water( $s, $row ), Missed::waters_on( $ol, $rday ), true ) && Missed::copper_in( array( $row ), $level ) ) {
+			return true;
+		}
+	}
+	return false;
 }
 
 /** Whether a group had fish at the end of a day (its arrivals less its losses and sales by then). */

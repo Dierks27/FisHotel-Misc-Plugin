@@ -1055,7 +1055,8 @@ class Missed {
 	 * entry day there is its first day there in that span (the QT start
 	 * itself when it already stood there). It joined when, on an entry day,
 	 * another open group stood in that water at the end of the day before,
-	 * its QT start before the entry day, with fish in it then. Two groups with one QT start, in
+	 * its QT start before the entry day, with fish in it then, and still in
+	 * quarantine there with its QT running (ran_on()). Two groups with one QT start, in
 	 * the water together from the start, did not; groups that came in
 	 * together where no quarantine ran did not. Only a Spa building's
 	 * quarantine water counts (on the entry day, by the plan log): the
@@ -1065,7 +1066,7 @@ class Missed {
 	 * @param string  $start   Its start_of().
 	 * @param array[] $entries Its stay_line().
 	 * @param string  $today   Site date.
-	 * @param array   $others  Every group: id => [ start_of(), stay_line(), with fish on a day (callable) ].
+	 * @param array   $others  Every group: id => [ start_of(), stay_line(), with fish on a day (callable), its quarantine ran in a water on a day (callable: ran_on()) ].
 	 * @param array   $option  normalize_option() with the plan log.
 	 * @param array   $waters  Every water (a water the plan log does not know: as it is now).
 	 * @return array{0: string, 1: string}|null [ water, entry day ], or null.
@@ -1087,12 +1088,70 @@ class Missed {
 			}
 			$eve        = Replay::add_days( $from, -1 );
 			foreach ( $others as $other => $info ) {
-				if ( (int) $other !== (int) $id && Replay::is_date( $info[0] ) && strcmp( (string) $info[0], $from ) < 0 && self::water_on( (array) $info[1], $eve ) === $w && ( ! isset( $info[2] ) || ( $info[2] )( $eve ) ) ) {
+				if ( (int) $other !== (int) $id && Replay::is_date( $info[0] ) && strcmp( (string) $info[0], $from ) < 0 && self::water_on( (array) $info[1], $eve ) === $w && ( ! isset( $info[2] ) || ( $info[2] )( $eve ) ) && ( ! isset( $info[3] ) || ( $info[3] )( $w, $eve ) ) ) {
 					return array( $w, $from );
 				}
 			}
 		}
 		return null;
+	}
+
+	/**
+	 * Whether a group's quarantine ran in a water at the end of a day (pure,
+	 * ROUND-5 B1 "still in quarantine there ... with its QT running"): its
+	 * QT start came by that day; the next day is not after its bath / move
+	 * day there (its QT start + the end day − 1 of the schedule that water
+	 * had that day: no shift — a quarantine whose planned days are over is
+	 * not one a group comes into); and copper went into a water it stood in
+	 * on a day from its QT start to that day, at the level of the first
+	 * copper step of the schedule it started on (a QT start before the
+	 * install day: taken as in; a schedule that starts without copper: it
+	 * runs from its QT start). A group whose QT has not started (held: no
+	 * copper) is no quarantine running.
+	 *
+	 * @param string  $start  Its start_of().
+	 * @param array[] $line   Its stay_line() / timeline().
+	 * @param string  $w      The water.
+	 * @param string  $day    The day (the evening before an entry day).
+	 * @param array   $option normalize_option() with the plan log (since).
+	 * @param array   $waters Every water (a water the plan log does not know: as it is now).
+	 * @param array   $pools  Every water's rows by day (Spa waters).
+	 * @return bool
+	 */
+	private static function ran_on( $start, array $line, $w, $day, array $option, array $waters, array $pools ) {
+		$start = (string) $start;
+		$day   = (string) $day;
+		if ( ! Replay::is_date( $start ) || ! Replay::is_date( $day ) || strcmp( $start, $day ) > 0 ) {
+			return false;
+		}
+		$body = static function ( $water, $on ) use ( $option, $waters ) {
+			$then = self::plan_at( $option, (string) $water, (string) $on );
+			return null !== $then ? $then : ( $waters[ (string) $water ] ?? null );
+		};
+		$then = $body( $w, $day );
+		$end  = is_array( $then ) ? self::end_day( (array) $then['steps'] ) : 0;
+		if ( $end > 0 && strcmp( Replay::add_days( $start, $end - 1 ), Replay::add_days( $day, 1 ) ) < 0 ) {
+			return false; // Its planned days there were over by the entry day.
+		}
+		if ( Replay::is_date( $option['since'] ?? null ) && strcmp( $start, (string) $option['since'] ) < 0 ) {
+			return true; // Before the install day: taken as in (copper_start()'s fence).
+		}
+		$first = self::water_on( $line, $start );
+		$first = '' !== $first ? $first : ( $line ? (string) $line[0][1] : (string) $w );
+		$began = $body( $first, $start );
+		$step  = is_array( $began ) ? self::copper_start_step( (array) $began['steps'], (string) $began['area'] ) : null;
+		if ( null === $step ) {
+			return true; // Its schedule starts without copper: it runs from its QT start.
+		}
+		$level = (float) Dose::step_level( (string) $step['label'] );
+		for ( $on = $start; strcmp( $on, $day ) <= 0; $on = Replay::add_days( $on, 1 ) ) {
+			foreach ( self::waters_on( $line, $on ) as $x ) {
+				if ( self::copper_in( $pools[ $x ][ $on ] ?? array(), $level ) ) {
+					return true;
+				}
+			}
+		}
+		return false;
 	}
 
 	/**
@@ -1800,8 +1859,14 @@ class Missed {
 				$open[]              = array( $stay, $key, self::stay_line( $stay, $key, $events_by_stay, $by_id, $today, $tz ), (int) $tank['id'] );
 			}
 		}
-		// Every group, also one out of quarantine or closed since (in 'others'): [ start, timeline, alive on a day ].
+		// Every group, also one out of quarantine or closed since (in 'others'): [ start, timeline, alive on a day, its
+		// quarantine ran in a water on a day ].
 		$others = array();
+		$ran    = static function ( $start, array $line ) use ( $option, &$waters, $pools ) {
+			return static function ( $w, $day ) use ( $start, $line, $option, &$waters, $pools ) {
+				return self::ran_on( $start, $line, $w, $day, $option, $waters, $pools );
+			};
+		};
 		$alive  = static function ( array $stay ) use ( $events_by_stay, $tz ) {
 			return static function ( $day ) use ( $stay, $events_by_stay, $tz ) {
 				$events = array();
@@ -1821,10 +1886,11 @@ class Missed {
 					$events[] = $event;
 				}
 			}
-			$others[ (int) ( $stay['id'] ?? 0 ) ] = array( self::start_of( $stay ), self::timeline( $stay, $events, array_values( $by_id ), $tz ), $alive( $stay ) );
+			$line                                 = self::timeline( $stay, $events, array_values( $by_id ), $tz );
+			$others[ (int) ( $stay['id'] ?? 0 ) ] = array( self::start_of( $stay ), $line, $alive( $stay ), $ran( self::start_of( $stay ), $line ) );
 		}
 		foreach ( $open as $one ) {
-			$others[ (int) $one[0]['id'] ] = array( self::start_of( $one[0] ), $one[2], $alive( $one[0] ) );
+			$others[ (int) $one[0]['id'] ] = array( self::start_of( $one[0] ), $one[2], $alive( $one[0] ), $ran( self::start_of( $one[0] ), $one[2] ) );
 		}
 		foreach ( $open as $one ) {
 			list( $stay, $key, $line ) = $one;
