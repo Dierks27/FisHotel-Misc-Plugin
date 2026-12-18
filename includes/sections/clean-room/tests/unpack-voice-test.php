@@ -127,4 +127,27 @@ echo "4. Three alternatives: the reading with nothing to ask wins\n";
 $r = Unpack_Parser::bag( array( 'confirmed received 24 inch purple firefish in tank 521', 'confirmed received 2 4 inch purple firefish in tank 521' ), $lines, $tanks, $sizes );
 check( '"24 inch" first, "2 4 inch" second: the second is taken (nothing to ask)', 2 === $r['qty'] && 4.0 === $r['inches'] && null === $r['split'], said_as( $r ) );
 
+echo "5. The sentences under \"What you can say\" read as they say\n";
+$js = (string) file_get_contents( __DIR__ . '/../js/front-desk-unpack.js' );
+preg_match( '/var SAY_EXAMPLES = \[([^\]]*)\]/', $js, $m );
+preg_match_all( "/'([^']+)'/", $m[1] ?? '', $said );
+$owner = array(
+	array( 'id' => 1, 'species' => 'Purple Firefish', 'notes' => '' ),
+	array( 'id' => 2, 'species' => 'Blonde Naso Tang', 'notes' => '' ),
+	array( 'id' => 3, 'species' => 'Yellow Tang', 'notes' => '' ),
+	array( 'id' => 4, 'species' => 'Sample Chromis', 'notes' => '' ),
+);
+$want = array(
+	'bag line 1 qty 2 in 4.0 size 3-4 tanks 521:NULL needs ',
+	'bag line 3 qty 3 in 4.0 size 3-4 tanks 522:NULL needs ',
+	'bag line 3 qty 4 in NULL size - tanks 512:2,513:2 needs ',
+	'not_came line 4 qty NULL in NULL size - tanks  needs ',
+);
+check( 'four sentences', 4 === count( $said[1] ), wp_json_encode( $said[1] ) );
+foreach ( $said[1] as $i => $sentence ) {
+	$r = Unpack_Parser::bag( array( $sentence ), $owner, $tanks, $sizes );
+	check( '"' . $sentence . '"', ( $want[ $i ] ?? '' ) === said_as( $r ), said_as( $r ) );
+}
+check( '…the one with "one dead": 1 of the 3 dead', 1 === Unpack_Parser::bag( array( $said[1][1] ?? '' ), $owner, $tanks, $sizes )['dead'] );
+
 fh_finish();

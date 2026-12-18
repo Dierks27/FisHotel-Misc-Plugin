@@ -886,7 +886,7 @@
 	 */
 	var SAY_EXAMPLES = [
 		'Confirmed received 2 4 inch Purple Firefish in tank 521',
-		'Received 1 six inch Blonde Naso, one dead, tank 511',
+		'Received 3 four inch Yellow Tang, one dead, tank 522',
 		'Confirm 4 Yellow Tang, 2 in 512 and 2 in 513',
 		'The Sample Chromis did not come'
 	];
