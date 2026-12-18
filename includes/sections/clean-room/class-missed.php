@@ -4280,7 +4280,14 @@ class Missed {
 				: sprintf( __( 'The schedule of %1$s has no %2$s run now: nothing more of this run is asked there.', 'fishotel-misc-plugin' ), $where, $label ) );
 		}
 		if ( $mixed ) {
-			// One line for groups at different doses: each group with its own.
+			// One line for groups at different doses: each group with its own, the group entered first first (never the
+			// order of the tanks: a move between two tanks of one building changes only the tank named, J6).
+			usort(
+				$doses,
+				static function ( $a, $b ) {
+					return (int) ( $a[0]['id'] ?? 0 ) - (int) ( $b[0]['id'] ?? 0 );
+				}
+			);
 			$parts = array();
 			foreach ( $doses as $one ) {
 				/* translators: 1: group, 2: dose number, 3: doses in a run */

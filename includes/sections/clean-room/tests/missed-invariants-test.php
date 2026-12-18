@@ -2468,6 +2468,36 @@ foreach ( array( 'tick', 'none' ) as $how ) {
 check( 'run 2, broken, on 12-14 … 12-16 with the tick switched', array( 'broken', 2 ) === array_slice( $runs['tick'][ d( 14 ) ], 0, 2 ) && array( 'broken', 2 ) === array_slice( $runs['tick'][ d( 16 ) ], 0, 2 ), json_encode( $runs['tick'] ) );
 check_same( '…the same lines, run state and number as with the tick left alone', $runs['none'], $runs['tick'] );
 
+echo "A33. One run line for groups at different doses names them in the order they were entered (VERIFY-6B should 2)\n";
+// Building 600 on 14 Day CM. Test Goby (entered first) in 621 from 12-01, no Metronidazole until a new run 12-16, 12-18;
+// dose 3 due 12-20 not given. Test Blenny checked in 12-19 into 621; its dose 1 due 12-20 not given. On 12-22 one
+// broken line names both: Goby (dose 3 of 5) first, Blenny (dose 1 of 5) second — also when the Goby was moved to 611
+// on 12-13, or the Blenny on the evening of 12-19 (one building: only the tank named changes, J6).
+$texts = array();
+foreach ( array( 'none', 'moveA', 'moveB' ) as $how ) {
+	$s = fresh();
+	$a = group( $s, 621, 'Test Goby', 5, d( 1 ) );
+	perfect( $s, 6, d( 1 ), d( 1 ), d( 23 ), array(), false );
+	metro( $s, 6, d( 16 ) );
+	metro( $s, 6, d( 18 ) );
+	$s->clock = d( 19 ) . ' 10:00:00';
+	$b        = group( $s, 621, 'Test Blenny', 5, d( 19 ) );
+	cu_dose( $s, 6, d( 19 ) );
+	cu_dose( $s, 6, d( 20 ) );
+	if ( 'moveA' === $how ) {
+		$s->clock = d( 13 ) . ' 18:00:00';
+		move( $s, $a, 621, 611, d( 13 ) );
+	} elseif ( 'moveB' === $how ) {
+		$s->clock = d( 19 ) . ' 18:00:00';
+		move( $s, $b, 621, 611, d( 19 ) );
+	}
+	$s->clock = d( 22 ) . ' 09:00:00';
+	$line     = inv_line( m( $s, d( 22 ) ), 'b6|broken:metro|' . d( 20 ) );
+	$texts[ $how ] = null === $line ? '' : str_replace( array( 'Tank 611', 'Tank 621' ), 'Tank 6x1', (string) $line['text'] );
+}
+check( 'the Goby (dose 3 of 5) named before the Blenny (dose 1 of 5)', false !== strpos( $texts['none'], 'Test Goby, Tank 6x1: dose 3 of 5; 5 × Test Blenny, Tank 6x1: dose 1 of 5' ), $texts['none'] );
+check( '…the same words after either move, the tank aside', $texts['none'] === $texts['moveA'] && $texts['none'] === $texts['moveB'], json_encode( $texts ) );
+
 echo "\nB. Random quarantines: " . INV_WORLDS . ' worlds × ' . INV_DAYS . " days, every morning\n";
 $GLOBALS['INV_N'] = array();
 $t0               = microtime( true );
