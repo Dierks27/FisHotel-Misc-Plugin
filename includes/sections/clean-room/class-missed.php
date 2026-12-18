@@ -1930,8 +1930,10 @@ class Missed {
 	/**
 	 * Why a run moved the finish, in words (pure): "the first
 	 * Metronidazole dose is not logged yet", "the Metronidazole run started
-	 * over", "the Metronidazole run is broken" (not dosed again yet), else
-	 * "a Metronidazole dose was late".
+	 * over", "the Metronidazole run is broken" (not dosed again yet), "a
+	 * Metronidazole dose was late" when one really was, else "the
+	 * Metronidazole run began on 12-08-26" (it began later than planned:
+	 * the fish came into this water, or this schedule came in force).
 	 *
 	 * @param string $med  Medication key.
 	 * @param array  $walk Courses::run().
@@ -1951,6 +1953,16 @@ class Missed {
 		if ( 'broken' === (string) ( $walk['state'] ?? '' ) ) {
 			/* translators: %s: medication */
 			return sprintf( __( 'the %s run is broken', 'fishotel-misc-plugin' ), $name );
+		}
+		// "Late" only when a dose really came late: more days after the one before than the rule's days between
+		// doses, or a first dose logged after the day it was due (its own, its stint's, or the water's it joined).
+		$counted = (array) ( $walk['counted'] ?? array() );
+		$first   = $counted ? $counted[0] : null;
+		$due     = '' !== (string) ( $walk['first'] ?? '' ) ? (string) $walk['first'] : ( '' !== (string) ( $walk['join'] ?? '' ) ? (string) $walk['join'] : (string) ( $walk['first_planned'] ?? '' ) );
+		$late    = ! empty( $walk['late'] ) || ( null !== $first && 'logged' === (string) $first['how'] && '' !== $due && strcmp( (string) ( $first['was'] ?? $first['date'] ), $due ) > 0 );
+		if ( ! $late && null !== $first ) {
+			/* translators: 1: medication, 2: date */
+			return sprintf( __( 'the %1$s run began on %2$s', 'fishotel-misc-plugin' ), $name, \FisHotel\Misc\Dates::us( (string) $first['date'] ) );
 		}
 		/* translators: %s: medication */
 		return sprintf( __( 'a %s dose was late', 'fishotel-misc-plugin' ), $name );

@@ -527,6 +527,7 @@ class Courses {
 			'counted'        => $counted,
 			'late'           => $late,
 			'breaks'         => $breaks,
+			'first_planned'  => $first_planned,
 			'planned_last'   => $planned_last,
 			'projected_last' => $projected,
 			'shift'          => $shift,
