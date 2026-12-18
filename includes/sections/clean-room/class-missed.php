@@ -2788,8 +2788,8 @@ class Missed {
 		}
 		// Day one (the install day): a dose of this water's run that is only taken as given (another group's plan dose
 		// before the install day, no row) counts like a given one for a group that stood here on or after its QT start
-		// that day — when that group had no dose of its own taken as given (the owner's rule: a dose given on or after
-		// a newcomer's QT start counts for it).
+		// that day — when that group had no dose of its own taken as given and would be red for a dose due before the
+		// install day (the owner's rule: a dose given on or after a newcomer's QT start counts for it).
 		foreach ( $runs as $med => $run ) {
 			$taken = array();
 			foreach ( $judged as $at => $clock ) {
@@ -2801,7 +2801,9 @@ class Missed {
 			}
 			foreach ( $taken ? $judged : array() as $at => $clock ) {
 				$walk = $walks[ $med ][ $at ];
-				if ( 'done' === $walk['state'] || isset( $done[ $med ][ $at ] ) || '' !== $clock['hist']['finished'] || in_array( 'assumed', array_column( (array) $walk['counted'], 'how' ), true ) ) {
+				// (Only a run that would be red for a dose due before the install day: with nothing missed the To do stays
+				// the schedule's.)
+				if ( ! in_array( $walk['state'], array( 'last_day', 'broken' ), true ) || strcmp( (string) $walk['next_due'], (string) $option['since'] ) >= 0 || isset( $done[ $med ][ $at ] ) || '' !== $clock['hist']['finished'] || in_array( 'assumed', array_column( (array) $walk['counted'], 'how' ), true ) ) {
 					continue;
 				}
 				$add = array();
