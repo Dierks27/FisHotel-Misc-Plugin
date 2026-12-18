@@ -1483,7 +1483,8 @@ function inv_world( $seed ) {
 			}
 			$kind = 'past' === $why ? 'J4' : 'J1';
 			foreach ( $m['items'] as $item ) {
-				if ( in_array( (int) $id, array_map( 'intval', (array) $item['groups'] ), true ) || isset( $item['members'][ (string) $id ] ) ) {
+				$members = 'copper_start' === $item['kind'] ? (array) ( $item['members'] ?? array() ) : array_keys( (array) ( $item['members'] ?? array() ) ); // (A held line lists its members; a run line keys them.)
+				if ( in_array( (int) $id, array_map( 'intval', (array) $item['groups'] ), true ) || in_array( (string) $id, array_map( 'strval', $members ), true ) ) {
 					inv_break( $kind, "seed $seed $day: not judged ($why) group $id named by {$item['id']}" );
 				}
 			}
