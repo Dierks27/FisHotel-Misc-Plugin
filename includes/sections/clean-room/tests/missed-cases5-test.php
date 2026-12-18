@@ -305,6 +305,18 @@ $mm = m( $s, d( 17 ) );
 check_same( 'tick off after its planned day: finished on 12-17 (the day of the change), shown 12-17', array( '2026-12-17', '2026-12-17' ), array( (string) ( $mm['finished'][ $g ] ?? '' ), due5( $s, d( 17 ), $g )[0] ) );
 check( '…the copper reading of 12-16 is still listed', in_array( 'b5|copper test|' . d( 16 ), array_column( $mm['items'], 'id' ), true ), json_encode( texts( $mm ) ) );
 
+// Finished on the day it came, kept after a move (driver seed 95872): Building 500 on Trifecta (no run; its last step
+// day 15). Test Goby received 12-01 into the Clean Room (Tank 121), moved into 511 on 12-17 — after Trifecta's day 15
+// (12-15). It finished the day it came, 12-17, and every screen shows 12-17; moved to 611 (14 Day CM) on 12-19, still 12-17.
+$s                           = fresh();
+$s->buildings[5]['schedule'] = 'Trifecta';
+$g                           = group( $s, 121, 'Test Goby', 3, d( 1 ) );
+move( $s, $g, 121, 511, d( 17 ) );
+$f18 = array( (string) ( m( $s, d( 18 ) )['finished'][ $g ] ?? '' ), due5( $s, d( 18 ), $g )[0] );
+move( $s, $g, 511, 611, d( 19 ) );
+$f20 = array( (string) ( m( $s, d( 20 ) )['finished'][ $g ] ?? '' ), due5( $s, d( 20 ), $g )[0] );
+check_same( 'came in after the plan had ended: finished 12-17, shown 12-17, also after a move', array( array( '2026-12-17', '2026-12-17' ), array( '2026-12-17', '2026-12-17' ) ), array( $f18, $f20 ) );
+
 // Done is done through a rule change AND a move (driver seed 95234): Test Goby (511) from 12-01, Metronidazole 12-02,
 // 04, 06, 08, 10 — done on 12-10 with five; on 12-12 Settings make a full run 4 doses; on 12-13 Goby moves to 611
 // (Building 600 on Trifecta, no Metronidazole run). On 12-14 its run is still the five-dose run done on 12-10.

@@ -2625,7 +2625,7 @@ class Missed {
 				// there, also when it moved on that day): finished is finished, on that day.
 				$out['finished']  = self::latest( array( $fin, $from ) );
 				$out['fin_shift'] = $days;
-				$out['fin_day']   = $fin;
+				$out['fin_day']   = $out['finished']; // Never a day before it came into that water (water() shows the same).
 				foreach ( $cur as $med => $c ) {
 					list( $d, $a, $as ) = $doses( $med );
 					$then               = self::stint_walk( $c['rule'], $c['plan'], $c['start'], $c['from'], $d, $a, $out['finished'], $as, $c['prev'], $c['join'] );
