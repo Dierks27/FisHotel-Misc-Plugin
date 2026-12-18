@@ -3432,19 +3432,19 @@ class Missed {
 				$stood = array_map( 'intval', $clock['stays'] ); // The fact is about the groups that stood in that water that day.
 				$dn                            = (int) Replay::day_number( $start, $date );
 				$days_on[ $v ][ $date ][ $dn ] = true;
-				// The finish shift of a water's plan on a day: a finished group's finish day stays the day it finished
-				// (on any plan, the difference to that plan's own end); else the shift of the stint of that water and
-				// day (a stint before the water it stands in now), else the one it has now.
+				// The finish shift of a water's plan on a day: the shift of the stint of that water and day (a stint before
+				// the one it is in now); else a finished group's finish day stays the day it finished (the difference to
+				// that plan's own end); else the one it has now.
 				$fin      = Replay::is_date( $clock['fin_day'] ?? null ) ? (string) $clock['fin_day'] : (string) ( $clock['finished'] ?? '' );
 				$shift_on = static function ( array $plan, $water, $day ) use ( $clock, $start, $fin ) {
-					$end = self::end_day( (array) $plan['steps'] );
-					if ( Replay::is_date( $fin ) && $end > 0 ) {
-						return Courses::apart( Replay::add_days( $start, $end - 1 ), $fin );
-					}
 					$days = (int) $clock['shift'];
+					$end  = self::end_day( (array) $plan['steps'] );
+					if ( Replay::is_date( $fin ) && $end > 0 ) {
+						$days = Courses::apart( Replay::add_days( $start, $end - 1 ), $fin );
+					}
 					foreach ( (array) ( $clock['shifts'] ?? array() ) as $stint ) {
 						if ( (string) $water === (string) $stint[3] && strcmp( (string) $stint[0], (string) $day ) <= 0 && strcmp( (string) $day, (string) $stint[1] ) < 0 ) {
-							$days = (int) $stint[2];
+							$days = (int) $stint[2]; // A stint before the one it is in: its own shift then.
 						}
 					}
 					return $days;
