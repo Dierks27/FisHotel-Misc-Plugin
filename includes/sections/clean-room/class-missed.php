@@ -1050,7 +1050,7 @@ class Missed {
 	 * entry day there is its first day there in that span (the QT start
 	 * itself when it already stood there). It joined when, on an entry day,
 	 * another open group stood in that water at the end of the day before,
-	 * its QT start before the entry day. Two groups with one QT start, in
+	 * its QT start before the entry day, with fish in it then. Two groups with one QT start, in
 	 * the water together from the start, did not; groups that came in
 	 * together where no quarantine ran did not.
 	 *
@@ -1058,7 +1058,7 @@ class Missed {
 	 * @param string  $start   Its start_of().
 	 * @param array[] $entries Its stay_line().
 	 * @param string  $today   Site date.
-	 * @param array   $others  Every open group: id => [ start_of(), stay_line() ].
+	 * @param array   $others  Every group: id => [ start_of(), stay_line(), with fish on a day (callable) ].
 	 * @return array{0: string, 1: string}|null [ water, entry day ], or null.
 	 */
 	private static function joiner( $id, $start, array $entries, $today, array $others ) {
@@ -1073,7 +1073,7 @@ class Missed {
 			$seen[ $w ] = true;
 			$eve        = Replay::add_days( $from, -1 );
 			foreach ( $others as $other => $info ) {
-				if ( (int) $other !== (int) $id && Replay::is_date( $info[0] ) && strcmp( (string) $info[0], $from ) < 0 && self::water_on( (array) $info[1], $eve ) === $w ) {
+				if ( (int) $other !== (int) $id && Replay::is_date( $info[0] ) && strcmp( (string) $info[0], $from ) < 0 && self::water_on( (array) $info[1], $eve ) === $w && ( ! isset( $info[2] ) || ( $info[2] )( $eve ) ) ) {
 					return array( $w, $from );
 				}
 			}
@@ -1785,7 +1785,20 @@ class Missed {
 				$open[]              = array( $stay, $key, self::stay_line( $stay, $key, $events_by_stay, $by_id, $today, $tz ), (int) $tank['id'] );
 			}
 		}
-		$others = array(); // Every group, also one out of quarantine or closed since (in 'others'): [ start, timeline ].
+		// Every group, also one out of quarantine or closed since (in 'others'): [ start, timeline, alive on a day ].
+		$others = array();
+		$alive  = static function ( array $stay ) use ( $events_by_stay, $tz ) {
+			return static function ( $day ) use ( $stay, $events_by_stay, $tz ) {
+				$events = array();
+				foreach ( $events_by_stay[ (int) ( $stay['id'] ?? 0 ) ] ?? array() as $event ) {
+					if ( strcmp( Replay::event_day( $event, $tz ), (string) $day ) <= 0 ) {
+						$events[] = $event;
+					}
+				}
+				// No event at all: as the row has it (fish in it, not closed).
+				return $events ? (int) Replay::state( array( 'checkin_date' => $stay['checkin_date'] ?? null ), $events, (string) $day, array( 'tz' => $tz ) )['qty_live'] > 0 : (int) ( $stay['qty_live'] ?? 1 ) > 0;
+			};
+		};
 		foreach ( (array) ( $in['others'] ?? array() ) as $stay ) {
 			$events = array();
 			foreach ( $events_by_stay[ (int) ( $stay['id'] ?? 0 ) ] ?? array() as $event ) {
@@ -1793,10 +1806,10 @@ class Missed {
 					$events[] = $event;
 				}
 			}
-			$others[ (int) ( $stay['id'] ?? 0 ) ] = array( self::start_of( $stay ), self::timeline( $stay, $events, array_values( $by_id ), $tz ) );
+			$others[ (int) ( $stay['id'] ?? 0 ) ] = array( self::start_of( $stay ), self::timeline( $stay, $events, array_values( $by_id ), $tz ), $alive( $stay ) );
 		}
 		foreach ( $open as $one ) {
-			$others[ (int) $one[0]['id'] ] = array( self::start_of( $one[0] ), $one[2] );
+			$others[ (int) $one[0]['id'] ] = array( self::start_of( $one[0] ), $one[2], $alive( $one[0] ) );
 		}
 		foreach ( $open as $one ) {
 			list( $stay, $key, $line ) = $one;

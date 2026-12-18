@@ -1314,12 +1314,25 @@ function inv_judged( $s, $stay_id, $day, array $scheds ) {
 			$os = Replay::is_date( $o['qt_start_date'] ?? null ) ? (string) $o['qt_start_date'] : (string) $o['checkin_date'];
 			$ol = inv_timeline( $s, (int) $other, $day );
 			$ol = $ol ? $ol : array( array( $os, inv_water_now( $s, $o ) ) );
-			if ( strcmp( $os, $from ) < 0 && Missed::water_on( $ol, Replay::add_days( $from, -1 ) ) === $w ) {
+			if ( strcmp( $os, $from ) < 0 && Missed::water_on( $ol, Replay::add_days( $from, -1 ) ) === $w && inv_live_on( $s, (int) $other, Replay::add_days( $from, -1 ) ) ) {
 				return 'join';
 			}
 		}
 	}
 	return '';
+}
+
+/** Whether a group had fish at the end of a day (its arrivals less its losses and sales by then). */
+function inv_live_on( $s, $stay_id, $day ) {
+	$live = 0;
+	foreach ( $s->clock_events( array( (int) $stay_id ) ) as $e ) {
+		if ( strcmp( Replay::event_day( $e, 'UTC' ), (string) $day ) > 0 ) {
+			continue;
+		}
+		$type  = (string) ( $e['type'] ?? '' );
+		$live += 'arrival' === $type ? (int) $e['qty'] : ( in_array( $type, array( 'loss', 'sold', 'sale' ), true ) ? -(int) $e['qty'] : 0 );
+	}
+	return $live > 0;
 }
 
 /** The water a group stands in now ('b5', 's3'). */
