@@ -2507,7 +2507,7 @@ class Missed {
 		$keep  = static function ( $med, array $c, $asof ) use ( &$out, $doses ) {
 			list( $d, $a, $as ) = $doses( $med );
 			$days               = (int) $c['walk']['shift'];
-			if ( 'done' === $c['walk']['state'] ) {
+			if ( 'done' === $c['walk']['state'] && ! isset( $out['done'][ $med ] ) ) {
 				return array(
 					'walk' => $c['walk'], // Done there: as it was there (its shift on that stint's plan).
 					'days' => $days,
@@ -2516,6 +2516,7 @@ class Missed {
 				);
 			}
 			if ( isset( $out['done'][ $med ] ) ) {
+				// Done in a stint before (done is done: the first time it read done, with the doses it counted then).
 				return array(
 					'walk' => $out['done'][ $med ],
 					'days' => (int) $out['done'][ $med ]['shift'],

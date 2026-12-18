@@ -287,6 +287,25 @@ foreach ( array( 18, 19, 20, 21 ) as $n ) {
 }
 check_same( 'finish tick: finished on 12-18, shown 12-18, every morning, off and on', array( '2026-12-18 "2026-12-18" 2026-12-18', '2026-12-19 "2026-12-18" 2026-12-18', '2026-12-20 "2026-12-18" 2026-12-18', '2026-12-21 "2026-12-18" 2026-12-18' ), $fins );
 
+// Done is done through a rule change AND a move (driver seed 95234): Test Goby (511) from 12-01, Metronidazole 12-02,
+// 04, 06, 08, 10 — done on 12-10 with five; on 12-12 Settings make a full run 4 doses; on 12-13 Goby moves to 611
+// (Building 600 on Trifecta, no Metronidazole run). On 12-14 its run is still the five-dose run done on 12-10.
+$s                           = fresh();
+$s->buildings[6]['schedule'] = 'Trifecta';
+$g                           = group( $s, 511, 'Test Goby', 3, d( 1 ) );
+perfect( $s, 5, d( 1 ), d( 1 ), d( 12 ) );
+m( $s, d( 11 ) );
+$r = Missed::rule_from_form( array( 'gap' => '2', 'slack' => '3', 'run' => '4', 'late_red' => '1', 'extra' => '1' ) );
+Missed::store( Missed::with_rule( Missed::stored(), 'metro', $r['rule'] ) );
+Missed::note_plans( $s, d( 12 ), $protocols );
+m( $s, d( 12 ) );
+move( $s, $g, 511, 611, d( 13 ) );
+$mm = m( $s, d( 14 ) );
+check_same( 'done before a rule change, then moved: still the run it was done with', 'done [12-02 12-04 12-06 12-08 12-10]', w5( $mm, 'b6', 'metro', $g ) );
+check_same( '…its shift stays 0', 0, (int) ( $mm['shift'][ $g ] ?? 0 ) );
+// (Settings back as they were for the cases below.)
+Missed::store( Missed::with_rule( Missed::stored(), 'metro', \FisHotel\Misc\Sections\Clean_Room\Courses::seed_rule( 'metro' ) ) );
+
 // The finish tick off and on again keeps a run's number: Test Goby (511) from 12-01, Metronidazole 12-02, 12-04, then
 // none until 12-09 (broken: run 2 begins 12-09), 12-11, 12-13. Tick off on 12-10, on again on 12-12: on 12-14 its run is
 // still run 2 (12-09 12-11 12-13), never run 1 again.
