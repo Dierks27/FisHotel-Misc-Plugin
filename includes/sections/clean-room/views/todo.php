@@ -217,15 +217,18 @@ $fh_pull_first = isset( $list['pull'] ) && is_array( $list['pull'] ) && (int) ( 
 				<?php endif; ?>
 			<?php endif; ?>
 
-			<?php if ( ! empty( $fh_block['held']['text'] ) ) : // No copper on their QT start day (0.46.39): fed, nothing else due; answered in the red box. ?>
-				<p class="fh-cr-fast fh-cr-qt-held"><?php echo esc_html( $fh_block['held']['text'] ); ?> <a href="#fh-missed"><?php esc_html_e( 'Answer above', 'fishotel-misc-plugin' ); ?> &uarr;</a></p>
-			<?php endif; ?>
-
-			<?php if ( ! empty( $fh_block['moved']['text'] ) ) : // A late medication run moved the bath and the move (0.46.39): said as soon as it moves. ?>
-				<p class="fh-cr-fast fh-cr-moved"><?php echo esc_html( $fh_block['moved']['text'] ); ?></p>
-			<?php endif; ?>
-
-			<?php if ( ! $fh_block['items'] && empty( $fh_block['fast'] ) ) : ?>
+			<?php
+			// (0.46.39) Two lines a block may add — and not a byte more when it has neither, so a block reads as before.
+			if ( ! empty( $fh_block['held']['text'] ) ) {
+				// No copper on their QT start day: fed, nothing else due; answered in the red box.
+				echo '<p class="fh-cr-fast fh-cr-qt-held">' . esc_html( $fh_block['held']['text'] ) . ' <a href="#fh-missed">' . esc_html__( 'Answer above', 'fishotel-misc-plugin' ) . " &uarr;</a></p>\n\t\t\t";
+			}
+			if ( ! empty( $fh_block['moved']['text'] ) ) {
+				// A late medication run moved the bath and the move: said as soon as it moves.
+				echo '<p class="fh-cr-fast fh-cr-moved">' . esc_html( $fh_block['moved']['text'] ) . "</p>\n\t\t\t";
+			}
+			if ( ! $fh_block['items'] && empty( $fh_block['fast'] ) ) :
+				?>
 				<p class="fh-cr-building__empty">
 					<?php
 					if ( $fh_temp ) {
