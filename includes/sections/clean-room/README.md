@@ -2542,9 +2542,10 @@ Temporary tanks get their own update later, on a design of their own.
   day: every screen shows that Clean Room day from then on, in any water
   (the shift may be below 0 when the water it moves to plans a later day),
   and it is judged for nothing after it (the steps of that day itself are
-  judged; one-day lines from before it stay until answered). When a change
-  (the finish tick switched off, a schedule changed, a move) puts its bath
-  day on a day already gone, it finished on the day that stint began —
+  judged; one-day lines from before it stay until answered). When it came
+  into water after that water's plan had ended, or a change (the finish
+  tick switched off, a schedule changed) puts its bath day on a day
+  already gone, it finished on the day that stint began —
   the days before kept the rule they had, which had not ended it — and
   every screen shows that day. A run keeps its number ("run 2") through
   any number of such changes.
