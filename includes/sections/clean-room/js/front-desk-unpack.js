@@ -551,7 +551,10 @@
 		}
 		add(what, false);
 
-		if (d.size && d.size.ask && d.inches !== null && typeof d.inches !== 'undefined') {
+		if (d.split) {
+			// "24 inch" (0.46.38.1): one question only — which reading — never a size question for 24 in as well.
+			add('Did you say ' + splitChoices(d.split).map(function (c) { return c.label; }).join(', or ') + '?', true);
+		} else if (d.size && d.size.ask && d.inches !== null && typeof d.inches !== 'undefined') {
 			add((d.size.options || []).length ? inchText(d.inches) + ' in fits ' + d.size.options.map(function (o) { return o.label; }).join(' and ') + '. Pick a size:' : inchText(d.inches) + ' in: no single size on the list holds it. Pick a size:', true);
 		} else if (d.size && (d.size.options || []).length > 1 && d.size.label) {
 			var both = d.size.options.slice().sort(function (a, b) { return ((sizeRange(a.label) || [0])[0]) - ((sizeRange(b.label) || [0])[0]); });
@@ -1342,7 +1345,7 @@
 					return wetButton(c.label, i === 0 ? 'fh-fd-btn--primary' : 'fh-fd-btn--quiet', function () { applySplit(d, c, line); kit.render(); });
 				})));
 			}
-			if (d.size && (d.size.options || []).length > 1 || (d.size && d.size.ask)) {
+			if (!d.split && (d.size && (d.size.options || []).length > 1 || (d.size && d.size.ask))) {
 				var opts = d.size.options && d.size.options.length ? d.size.options : sizes;
 				card.appendChild(el('div', { class: 'fh-fd-chips fh-fd-chips--wet' }, opts.map(function (o) {
 					return el('button', { type: 'button', class: 'fh-fd-chip' + (o.slug === d.size.slug ? ' is-on' : ''), text: o.label + (o.slug === d.size.slug ? '' : ' instead'), on: { click: function () { d.size = { slug: o.slug, label: o.label, options: d.size.options, ask: false }; kit.render(); } } });
