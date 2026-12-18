@@ -1029,7 +1029,9 @@ class Missed {
 			$then = self::plan_at( $option, $w, $eve );
 			$then = null !== $then ? $then : ( $waters[ $w ] ?? null );
 			$end  = is_array( $then ) ? self::end_day( (array) $then['steps'] ) : 0;
-			if ( $end > 0 && strcmp( Replay::add_days( $start, $end - 1 ), $since ) < 0 ) {
+			// (In a temporary tank that morning: 0.46.38's day 1 there is the later of its QT start and the tank's.)
+			$one = self::is_tank( $w ) && is_array( $then ) && Replay::is_date( $then['start'] ?? null ) ? self::latest( array( $start, (string) $then['start'] ) ) : $start;
+			if ( $end > 0 && strcmp( Replay::add_days( $one, $end - 1 ), $since ) < 0 ) {
 				return 'past';
 			}
 		}
