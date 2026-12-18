@@ -1211,13 +1211,12 @@ class Missed {
 	 *
 	 * @param array[] $steps Steps.
 	 * @param int     $day   The group's day number that day.
-	 * @param string  $area  Area ('' for a temporary tank: its own place).
+	 * @param string  $area  Area.
 	 * @param array[] $rows  The water's rows of that day.
 	 * @param string  $date  That day.
-	 * @param bool    $slot  A temporary tank (its own place: no step's area applies).
 	 * @return array<string, array> key => { label, kind, step, done }
 	 */
-	public static function day_items( array $steps, $day, $area, array $rows, $date, $slot ) {
+	public static function day_items( array $steps, $day, $area, array $rows, $date ) {
 		$clock = array(
 			array(
 				'id'       => 0,
@@ -1231,12 +1230,12 @@ class Missed {
 			$by_label[ (string) $step['label'] ] = $step;
 		}
 		$out = array();
-		foreach ( Todo::settle_combos( Protocol::todo( $steps, $clock, $date, $slot ? '' : (string) $area, $rows ), $rows ) as $item ) {
+		foreach ( Todo::settle_combos( Protocol::todo( $steps, $clock, $date, (string) $area, $rows ), $rows ) as $item ) {
 			if ( 'feed' === (string) $item['kind'] ) {
 				continue;
 			}
 			$key  = Protocol::tick_key( (string) $item['label'] );
-			// A tick of the step (a temporary tank's rows are its own: "log it now" ticks it there too).
+			// A tick of the step ("log it now" ticks it too).
 			$done = ! empty( $item['done'] ) || Todo::ticked( $key, $rows );
 			if ( isset( $out[ $key ] ) ) {
 				$out[ $key ]['done'] = $out[ $key ]['done'] || $done;
@@ -1734,7 +1733,7 @@ class Missed {
 			$out['waters'][ $key ] = $result;
 		}
 		// The one-day steps: facts about a water and a day, listed where their groups are now.
-		$listed = self::step_lines( $clocks, $waters, $pools, $answers['live'], $option, $today, $look_back, $floor, $tz );
+		$listed = self::step_lines( $clocks, $waters, $pools, $answers['live'], $option, $today, $look_back, $floor );
 		foreach ( $out['waters'] as $key => $result ) {
 			$out['waters'][ $key ]['missed'] = array_merge( $result['missed'], $listed[ $key ] ?? array() );
 			foreach ( $out['waters'][ $key ]['missed'] as $item ) {
@@ -2164,8 +2163,8 @@ class Missed {
 
 	/**
 	 * One group's run of one medication on one stint's plan (pure).
-	 * Courses::run() on the plan's own day 1 ($start: the group's QT start,
-	 * a temporary tank's day 1), on the doses that count for the group.
+	 * Courses::run() on the plan's own day 1 ($start: the group's QT start),
+	 * on the doses that count for the group.
 	 *
 	 * A stint that began after that day 1 ($from: the group came into this
 	 * water, or this schedule came in force) is read so that nothing due
@@ -2390,8 +2389,7 @@ class Missed {
 	/**
 	 * What a group's stints BEFORE the one it is in now say (pure). Each
 	 * stint (a water, under the schedule it had then: stints()) is judged
-	 * on that schedule, on that plan's own day 1 (a temporary tank's own
-	 * clock), for the days the group stood there — never on the schedule of
+	 * on that schedule, on the group's own day 1, for the days the group stood there — never on the schedule of
 	 * the water it stands in now:
 	 *
 	 * - shifts: each stint's finish shift then ([ from, to, shift, water ]),
@@ -2628,10 +2626,8 @@ class Missed {
 	 * (step_lines()): they are facts about a water and a day, wherever the
 	 * groups are now.
 	 *
-	 * Every group is a clock of its own, also in a temporary tank: there
-	 * it runs on the tank's day 1 (the owner's rule), for the days it stood
-	 * in it. The tank's own clock (its day 1, all its groups) says only
-	 * whether the tank has started (its copper start, one line).
+	 * Every group is a clock of its own, on its own QT start. Only judged
+	 * groups come here (judged()): a Spa building's water.
 	 *
 	 * Two lines per group. The ALERT line (the install day, "Count missed
 	 * steps from today", the day the group was first entered, the day its
@@ -3121,7 +3117,7 @@ class Missed {
 	 * (its key: the water of the DUE day, the step, the day), whoever
 	 * stood there. Each group is walked through its own days, in the water
 	 * it stood in each day (the water it ended the day in), on that
-	 * water's schedule; a temporary tank on its own clock. A fact stays
+	 * water's schedule. A fact stays
 	 * listed until it is answered or logged, while one of its groups is
 	 * in quarantine, for LOOK_BACK days; a move changes nothing. It is
 	 * listed under the water one of its groups stands in now (its own
@@ -3136,10 +3132,9 @@ class Missed {
 	 * @param string  $today   Site date.
 	 * @param string  $look_back today − LOOK_BACK.
 	 * @param float   $floor   Copper floor.
-	 * @param mixed   $tz      Zone.
 	 * @return array<string, array[]> listing water => items.
 	 */
-	private static function step_lines( array $clocks, array $waters, array $pools, array $live, array $option, $today, $look_back, $floor, $tz ) {
+	private static function step_lines( array $clocks, array $waters, array $pools, array $live, array $option, $today, $look_back, $floor ) {
 		$order = array_flip( array_keys( $waters ) );
 		$judge = array();
 		// What a water's To do asked on a day: its schedule THAT day (the plan log), as the shift then moved it.
@@ -3183,7 +3178,7 @@ class Missed {
 				$stood = array_map( 'intval', $clock['stays'] ); // The fact is about the groups that stood in that water that day.
 				$dn                            = (int) Replay::day_number( $start, $date );
 				$days_on[ $v ][ $date ][ $dn ] = true;
-				// The finish shift of THAT water then (a stint before the water it stands in now, a temporary tank's own).
+				// The finish shift of THAT water then (a stint before the water it stands in now).
 				$days = (int) $clock['shift'];
 				if ( Replay::is_date( $clock['fin_day'] ?? null ) ) {
 					// Finished in a stint before (the steps of its finish day are judged): on the plan of that day, its
@@ -3198,7 +3193,7 @@ class Missed {
 						$days = (int) $stint[2];
 					}
 				}
-				$items                         = self::day_items( $get( $meta, $days, ! empty( $clock['cu_judged'] ) ), $dn, (string) $meta['area'], $pools[ $v ][ $date ] ?? array(), $date, false );
+				$items                         = self::day_items( $get( $meta, $days, ! empty( $clock['cu_judged'] ) ), $dn, (string) $meta['area'], $pools[ $v ][ $date ] ?? array(), $date );
 				foreach ( $items as $item_key => $item ) {
 					if ( $item['done'] ) {
 						continue;
