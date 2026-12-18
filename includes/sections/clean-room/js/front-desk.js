@@ -2068,6 +2068,11 @@
 			})));
 		}
 
+		// A fish order waits (0.46.38.1): from a Spa tank's QR code straight to its Unpack, this tank chosen for the bags.
+		if (isSpaTank(tk.number)) {
+			unpackRows(tk.number).forEach(function (node) { app.appendChild(node); });
+		}
+
 		app.appendChild(todayStrip(tk));
 
 		if (tk.temp && tk.temp.setup) {
@@ -2208,18 +2213,31 @@
 	 * Unpack a fish order (0.46.36): one big row per order waiting to be
 	 * unpacked (at most three, then "Unpack another order…").
 	 */
-	function unpackRows() {
+	function unpackRows(tankNumber) {
 		var list = cfg.waiting || [];
 		if (!unpackUi || !list.length) {
 			return [];
 		}
 		var rows = list.slice(0, 3).map(function (o) {
-			return el('a', { class: 'fh-fd-unpack-entry', href: cfg.baseUrl + '&unpack=' + o.id }, [fmt(1 === o.lines ? t('unpackRowOne', 'Unpack %1$s · %2$d line, %3$d to go') : t('unpackRow', 'Unpack %1$s · %2$d lines, %3$d to go'), o.ref, o.lines, o.waiting)]);
+			return el('a', { class: 'fh-fd-unpack-entry', href: unpackHref(o.id, tankNumber) }, [fmt(1 === o.lines ? t('unpackRowOne', 'Unpack %1$s · %2$d line, %3$d to go') : t('unpackRow', 'Unpack %1$s · %2$d lines, %3$d to go'), o.ref, o.lines, o.waiting)]);
 		});
 		if (list.length > 3) {
-			rows.push(el('a', { class: 'fh-fd-unpack-entry is-more', href: cfg.baseUrl + '&unpack=waiting', text: t('unpackAnother', 'Unpack another order…') }));
+			rows.push(el('a', { class: 'fh-fd-unpack-entry is-more', href: unpackHref('waiting', tankNumber), text: t('unpackAnother', 'Unpack another order…') }));
 		}
 		return rows;
+	}
+
+	/*
+	 * The Unpack screen's address (0.46.38.1): opened from a Spa tank, the
+	 * tank goes with it, so a bag said without a tank goes into that tank.
+	 */
+	function unpackHref(order, tankNumber) {
+		return cfg.baseUrl + (tankNumber ? '&tank=' + parseInt(tankNumber, 10) : '') + '&unpack=' + order;
+	}
+
+	/* Whether a tank number is a Spa tank that takes bags (the bag sheet's tank list). */
+	function isSpaTank(number) {
+		return ((state.screen && state.screen.spaTanks) || []).some(function (x) { return parseInt(x.number, 10) === parseInt(number, 10); });
 	}
 
 	/*
@@ -2321,7 +2339,7 @@
 		if (unpackUi && (cfg.waiting || []).length) {
 			// A fish order waits (0.46.36): its fish are checked in with Unpack, so they count with the order.
 			var waitingOrder = cfg.waiting[0];
-			app.appendChild(el('a', { class: 'fh-fd-unpack-band', href: cfg.baseUrl + '&unpack=' + (cfg.waiting.length === 1 ? waitingOrder.id : 'waiting') }, [fmt(t('unpackBand', 'Fish from fish order %s? Unpack it — so they count with the order.'), cfg.waiting.length === 1 ? waitingOrder.ref : cfg.waiting.map(function (o) { return o.ref; }).join(' / '))]));
+			app.appendChild(el('a', { class: 'fh-fd-unpack-band', href: unpackHref(cfg.waiting.length === 1 ? waitingOrder.id : 'waiting', tank() && isSpaTank(tank().number) ? tank().number : 0) }, [fmt(t('unpackBand', 'Fish from fish order %s? Unpack it — so they count with the order.'), cfg.waiting.length === 1 ? waitingOrder.ref : cfg.waiting.map(function (o) { return o.ref; }).join(' / '))]));
 		}
 
 		var screen = el('div', { class: 'fh-fd-screen' });
@@ -3859,7 +3877,7 @@
 				try {
 					root.sessionStorage.setItem('fhUnpackSay', String(v.heard || ''));
 				} catch (e) { /* the Unpack screen opens without the sentence */ }
-				root.location.href = cfg.baseUrl + '&unpack=' + w.id;
+				root.location.href = unpackHref(w.id, tank() && isSpaTank(tank().number) ? tank().number : 0);
 			} } })]));
 		}
 		if (ready && seconds > 0 && !p.no_auto) { // A fish measured in inches waits for a tap (0.46.36).

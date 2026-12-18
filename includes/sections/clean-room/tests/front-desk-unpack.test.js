@@ -145,7 +145,7 @@ check( 'a line picked after a miss: the words are learned only on the tap "Remem
 	var src = require( 'fs' ).readFileSync( require( 'path' ).join( __dirname, '../js/front-desk-unpack.js' ), 'utf8' );
 	var pick = /function pick\(line\) \{[\s\S]*?\n\t\t\t\}/.exec( src );
 	check( '…picking a line posts nothing by itself (no alias act inside pick())', !! pick && -1 === pick[0].indexOf( 'kit.post' ) );
-	check( '…and hands the words to the bag sheet before it is drawn (openBag( line, draft, remember ))', !! pick && /openBag\(line, bagDraft\(r, line\), spoken && line \?/.test( pick[0] ) && /function openBag\(line, draft, remember\) \{[\s\S]{0,120}u\.remember = remember \|\| null;/.test( src ) );
+	check( '…and hands the words to the bag sheet before it is drawn (openBag( line, draft, remember ))', !! pick && /openBag\(line, bagDraft\(r, line, pageTank\(\)\), spoken && line \?/.test( pick[0] ) && /function openBag\(line, draft, remember\) \{[\s\S]{0,120}u\.remember = remember \|\| null;/.test( src ) );
 }());
 check( 'three alternatives on the Unpack screen; the tank screen keeps one', /rec\.maxAlternatives = 3;/.test( src ) && /rec\.maxAlternatives = 1;/.test( desk ) );
 check( 'no countdown on a bag (no timer in the Unpack screens)', -1 === src.indexOf( 'setInterval' ) && -1 === src.indexOf( 'confirmIn' ) );
@@ -154,7 +154,7 @@ check( 'a spoken "yes" is never taken: what is heard only ever goes to read(), n
 check( 'the key is made once per bag sheet, kept across a retry', /u\.draft\.key = u\.draft\.key \|\| bagKey\(\);/.test( src ) );
 check( 'no connection: the bag stays on the screen (no view change on a failed write)', /catch\(function \(err\) \{[^}]*?state\.sending = false;\s*if \(onError && err && err\.data\) \{\s*onError\(err\);\s*\}\s*kit\.sayFailed\(err\);/.test( src ) );
 check( 'the tank screen: a phrase with inches waits for a tap (no_auto); "Unpack order … instead" while an order waits', /if \(ready && seconds > 0 && !p\.no_auto\)/.test( desk ) && /unpackOrder/.test( desk ) );
-check( 'the picker rows and the Arrival band', /function unpackRows\(\)/.test( desk ) && /unpackBand/.test( desk ) );
+check( 'the picker rows and the Arrival band', /function unpackRows\(tankNumber\)/.test( desk ) && /unpackBand/.test( desk ) );
 
 console.log( 'Say a bag only while something is left to unpack' );
 check( 'offerSayBag(): shown while a line waits, hidden when nothing is left or bags cannot go in', 'function' === typeof u.offerSayBag && true === u.offerSayBag( true, { waiting: 2 } ) && false === u.offerSayBag( true, { waiting: 0 } ) && false === u.offerSayBag( false, { waiting: 3 } ) && false === u.offerSayBag( true, null ) );

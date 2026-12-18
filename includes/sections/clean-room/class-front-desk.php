@@ -3390,6 +3390,10 @@ class Front_Desk {
 			'remembered'     => __( 'Remembered: "%1$s" is %2$s.', 'fishotel-misc-plugin' ),
 			'typeAgain'      => __( 'Type it again', 'fishotel-misc-plugin' ),
 			'typeLike'       => __( 'Type it like: "Check in a 6 inch Blonde naso into Tank 511"', 'fishotel-misc-plugin' ),
+			// 0.46.38.1: "What you can say", folded under Say a bag.
+			'whatYouCanSay'  => __( 'What you can say', 'fishotel-misc-plugin' ),
+			'sayLead'        => __( 'Start with Confirmed received, Received, Confirm or Check in. Then how many, the size, the fish and the tank. Then tap Yes.', 'fishotel-misc-plugin' ),
+			'sayTankHere'    => __( 'Opened from a tank\'s QR code? Leave the tank out: the bag goes into that tank.', 'fishotel-misc-plugin' ),
 		);
 	}
 

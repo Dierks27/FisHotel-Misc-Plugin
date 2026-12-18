@@ -1303,6 +1303,46 @@ button.fh-fd-occ:active {
 	font-size: 15px;
 }
 
+/* "What you can say" (0.46.38.1): folded under Say a bag. */
+.fh-fd-say-help {
+	margin: 0 0 12px;
+	font-size: 16px;
+}
+
+.fh-fd-say-help > summary {
+	min-height: 44px;
+	padding: 10px 0;
+	font-weight: 700;
+	color: var(--fd-accent, inherit);
+	cursor: pointer;
+}
+
+.fh-fd-say-help__list {
+	margin: 4px 0 8px;
+	padding-left: 20px;
+	line-height: 1.4;
+	overflow-wrap: anywhere;
+}
+
+/* Fish confirmed days after they came in (0.46.38.1): never missed. */
+.fh-fd-unpack-late {
+	margin: 10px 0;
+	padding: 12px 14px;
+	border-left: 6px solid var(--fd-warn);
+	border-radius: var(--fd-radius);
+	background: var(--fd-card);
+	font-size: 18px;
+	line-height: 1.35;
+}
+
+/* "24 inch": the two readings, one tap each. */
+.fh-fd-unpack-split {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	margin-top: 10px;
+}
+
 .fh-fd-unpack-q {
 	font-size: 22px;
 	margin: 8px 0 12px;
