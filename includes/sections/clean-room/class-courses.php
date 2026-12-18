@@ -250,8 +250,11 @@ class Courses {
 		$slack  = (int) $rule['slack'];
 		$count  = count( $days );
 		for ( $i = 1; $i < $count; $i++ ) {
+			// A run is read only on a schedule that keeps the rule's own rhythm: days farther apart (even within
+			// "still holds up to") would be asked at the rule's gap with nothing missed — another To do than the
+			// schedule's. Such a schedule is asked day by day, as before 0.46.39.
 			$apart = $days[ $i ] - $days[ $i - 1 ];
-			if ( $apart < $gap || $apart > $slack ) {
+			if ( $apart !== $gap ) {
 				$fits = false;
 			}
 		}
