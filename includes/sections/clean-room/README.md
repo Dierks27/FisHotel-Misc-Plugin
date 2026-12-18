@@ -743,7 +743,8 @@ warning: "Tank 522 — the tank you scanned. This line's fish are in Tank
 **Never the wrong order by one tap** (0.46.38.1 review): the orders of the
 tank's own Spa building, or of none, are listed first and carry the tank;
 an order of another building comes last, marked "Building 600 — not this
-tank's building", and opens without the tank (`unpackChoices()` in
+tank's building", and opens without the tank; a scanned tank with no
+building carries itself to every order, as `sameBuilding()` says (`unpackChoices()` in
 `js/front-desk-unpack.js`, `tankFor()` in `js/front-desk.js`; the Arrival
 band, the voice chip and the "Which fish order?" list follow it, and the
 Unpack screen never takes a tank of another building by itself —
@@ -775,7 +776,11 @@ QT start, else with the order page's saved Start QT late
 (`Unpack_Bag::pending_qt()`, the screen's `qtPending`, 0.46.38.1) when it
 falls from the Received day up to 14 days after it — a day already over
 included (fish confirmed on the phone days after they came in, QT started
-meanwhile: 12-16 for fish received 12-14, confirmed 12-18). The first bag of every line then
+meanwhile: 12-16 for fish received 12-14, confirmed 12-18). A QT day
+outside the window is said under the dates as soon as it is so — "QT
+cannot start before the fish were received (12-18-26). Change the QT day
+or the day they came in." (`qtNote()`) — and Go on refuses it as before.
+The first bag of every line then
 writes the QT start; a later bag joins a group that has it already; the
 desk's Check in received fish offers the same day for the lines still to
 check in. "Nothing of the order is in" means no line's group holds a fish
