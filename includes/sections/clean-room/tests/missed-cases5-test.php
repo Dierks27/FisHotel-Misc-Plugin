@@ -354,4 +354,24 @@ $asks = static function ( $day ) use ( $s ) {
 check( '…its To do asks it on the schedule\'s days: 12-05 yes, 12-04 no', true === $asks( d( 5 ) ) && false === $asks( d( 4 ) ) );
 $protocols = \FisHotel\Misc\Sections\Clean_Room\Settings::save_protocols( $keep_protocols );
 
+// REVIEW-4 should 2 — two writers of the plan log. A screen reads the room on 12-05 (Building 600 on 14 Day CM, its
+// schedule changed by nobody); while it works, Settings changes Building 600 to 14 Day CF and logs it (12-05). The
+// screen then stores what it worked out: the Settings entry stays (read, merge, write), and a later read keeps it.
+$s = fresh();
+$g = group( $s, 611, 'Test Goby', 3, d( 1 ) );
+m( $s, d( 4 ) );
+$stays = $s->open_stays( array(), d( 5 ), $settings );
+$tanks = $s->tanks();
+foreach ( $tanks as $at => $tank ) {
+	$tanks[ $at ]['occupants'] = array_values( array_filter( $stays, static function ( $st ) use ( $tank ) { return (int) $st['tank_id'] === (int) $tank['id']; } ) );
+}
+$hist  = Store::missed_history( $s, d( 5 ), $stays, $tanks );
+$early = Missed::room( array( 'buildings' => $s->buildings(), 'tanks' => $tanks, 'protocols' => $protocols, 'settings' => $settings, 'option' => $hist['option'], 'logs' => $hist['logs'], 'events' => $hist['events'], 'today' => d( 5 ) ) );
+sched5( $s, 6, '14 Day CF', d( 5 ) );
+$logged = Missed::stored()['plans']['b6']['log'];
+$early['plans_changed'] = true; // (As if this read had a change of its own to store.)
+Missed::keep_plans( $early );
+check_same( 'the screen\'s store keeps the entry Settings logged meanwhile', $logged, Missed::stored()['plans']['b6']['log'] );
+check( '…and it is a real entry dated 12-05', 2 === count( $logged ) && d( 5 ) === $logged[1][0], json_encode( $logged ) );
+
 fh_finish();

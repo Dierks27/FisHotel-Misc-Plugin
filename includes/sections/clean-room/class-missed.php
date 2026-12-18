@@ -417,9 +417,30 @@ class Missed {
 		if ( (string) $stored['since'] !== (string) ( $room['option']['since'] ?? '' ) ) {
 			return; // Another option meanwhile (a test's fresh start): nothing of the old one is written.
 		}
-		$stored['plans']  = (array) $room['option']['plans'];
-		$stored['bodies'] = (array) $room['option']['bodies'];
-		update_option( self::OPTION, $stored, true );
+		// Read, merge, write: the schedules as this read saw them go onto the log AS STORED NOW — and a water whose log
+		// another writer (a Settings save) changed since this read began keeps that writer's log: this read's view of
+		// it is older.
+		$from = (array) ( $room['option']['from'] ?? array() );
+		if ( 5 === count( $from ) ) {
+			foreach ( array_keys( (array) $from[0] ) as $water ) {
+				if ( ( $stored['plans'][ $water ] ?? null ) !== ( $from[4][ $water ] ?? null ) ) {
+					unset( $from[0][ $water ] );
+					$from[3][] = $water;
+				}
+			}
+		}
+		$after = 5 === count( $from ) ? self::with_plans( $stored, (array) $from[0], (string) $from[1], (string) $from[2], (array) $from[3] ) : array_merge(
+			$stored,
+			array(
+				'plans'  => (array) $room['option']['plans'],
+				'bodies' => (array) $room['option']['bodies'],
+			)
+		);
+		if ( $after['plans'] !== $stored['plans'] || $after['bodies'] !== $stored['bodies'] ) {
+			$stored['plans']  = $after['plans'];
+			$stored['bodies'] = $after['bodies'];
+			update_option( self::OPTION, $stored, true );
+		}
 	}
 
 	/**
@@ -1774,6 +1795,8 @@ class Missed {
 			'since'  => (string) $option['since'],
 			'plans'  => $option['plans'],
 			'bodies' => $option['bodies'],
+			// What it was worked out from (keep_plans() works it out again on the option as stored by then).
+			'from'   => array( $now, $today, $reach, array_keys( $keep ), $stored['plans'] ),
 		);
 		$out['plans_changed'] = $option['plans'] !== $stored['plans'] || $option['bodies'] !== $stored['bodies'];
 		return $out;
