@@ -1035,7 +1035,9 @@ system temp directory (`FH_TEST_TMP` overrides).
   the change day on, nothing red before it; a QT start judged on its
   day's schedule, a group starting after the change on the new one; a
   held group through a change; a Save unchanged, a rename, a change
-  undone the same day (a page read between or not) change nothing; three
+  undone the same day (a page read between or not) change no walk,
+  shift, hold or finish (round 6: the day keeps the other schedule in the
+  plan log, so that day's one-day steps are those both asked); three
   days on another schedule and back; a finished group not reopened (seed
   30013); its Clean Room day in any water; a temporary tank's run line
   carried out of the tank (into CF, CQ, Trifecta, CM) and a Spa's into
@@ -1044,9 +1046,15 @@ system temp directory (`FH_TEST_TMP` overrides).
   Clean Room day and fluke run its own); a tank newcomer while the tank's
   run is on time; the words (A30: groups at different doses, the true
   reason a dose is not on its planned day, never "before these fish came
-  into this water" for a day they stood there); A31: a run that begins
-  afresh counts only the last real dose given within the gap before it,
-  and a dose on the day a run's numbers change is the new schedule's.
+  into this water" for a day they stood there); A31 (round 6, pass C): a
+  building's schedule changed before the To do was drawn and back (or on)
+  that evening — nothing the To do of that day did not show is listed (no
+  "No copper reading" under 14 Day CF when the To do was Trifecta's), the
+  Clean Room day as before; A32: the finish tick switched while a run is
+  broken keeps the run's number and lines (driver seed 651910); A33: one
+  run line for groups at different doses names them in the order they
+  were entered, the same words after a move between two tanks of one
+  building but for the tank named.
   Part B:
   32 seeded worlds × 24 mornings — Spa 500 and Spa 600 each on 14 Day CM,
   14 Day CF, CQ or Trifecta, changed for real now and then (for good,

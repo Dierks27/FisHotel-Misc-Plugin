@@ -2563,7 +2563,12 @@ Temporary tanks get their own update later, on a design of their own.
   as well (each schedule read with its own finish shift; a schedule saved
   in the evening: never at all). A run's first dose in the new schedule
   that the morning's To do did not ask that day is first asked the day
-  after — never red for the day of the change.
+  after — never red for the day of the change. The plan log keeps every
+  schedule a day had (up to four): a schedule changed before the To do
+  was drawn and back (or on) that evening counts too, so a one-day step is
+  a fact only when every schedule of that day asked it. A day that ends on
+  the schedule it began with is no change otherwise: no run, shift or
+  finish moves.
 - **Day one.** The install-day assumption (a plan dose whose window closed
   before the install day, with no dose of that run in the log from the
   group's day 1 to the install day, counts as given) is decided by the log
