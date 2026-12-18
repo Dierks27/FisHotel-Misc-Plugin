@@ -287,6 +287,24 @@ foreach ( array( 18, 19, 20, 21 ) as $n ) {
 }
 check_same( 'finish tick: finished on 12-18, shown 12-18, every morning, off and on', array( '2026-12-18 "2026-12-18" 2026-12-18', '2026-12-19 "2026-12-18" 2026-12-18', '2026-12-20 "2026-12-18" 2026-12-18', '2026-12-21 "2026-12-18" 2026-12-18' ), $fins );
 
+// The finish tick switched off before a late group's moved bath day (driver seed 95378): Test Goby (511) from 12-01,
+// Metronidazole 12-07 one day late (shift 2: bath 12-18), its copper tests asked to 12-17; the reading of 12-16 not
+// logged. On 12-17 the tick goes off: with it off its bath day would be 12-16, a day already gone that the days before
+// (tick on) never made its bath day. It finished on 12-17, the day the change came, and every screen shows 12-17; the
+// line of 12-16 stays.
+$s = fresh();
+$g = group( $s, 511, 'Test Goby', 3, d( 1 ) );
+perfect( $s, 5, d( 1 ), d( 1 ), d( 30 ), array( 'metro@' . d( 6 ), 'cu@' . d( 16 ) ) );
+metro( $s, 5, d( 7 ) );
+m( $s, d( 16 ) );
+$o                   = Missed::stored();
+$o['finish_follows'] = false;
+Missed::store( $o );
+Missed::note_plans( $s, d( 17 ), $protocols );
+$mm = m( $s, d( 17 ) );
+check_same( 'tick off after its planned day: finished on 12-17 (the day of the change), shown 12-17', array( '2026-12-17', '2026-12-17' ), array( (string) ( $mm['finished'][ $g ] ?? '' ), due5( $s, d( 17 ), $g )[0] ) );
+check( '…the copper reading of 12-16 is still listed', in_array( 'b5|copper test|' . d( 16 ), array_column( $mm['items'], 'id' ), true ), json_encode( texts( $mm ) ) );
+
 // Done is done through a rule change AND a move (driver seed 95234): Test Goby (511) from 12-01, Metronidazole 12-02,
 // 04, 06, 08, 10 — done on 12-10 with five; on 12-12 Settings make a full run 4 doses; on 12-13 Goby moves to 611
 // (Building 600 on Trifecta, no Metronidazole run). On 12-14 its run is still the five-dose run done on 12-10.

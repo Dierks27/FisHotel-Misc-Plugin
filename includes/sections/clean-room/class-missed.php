@@ -2962,6 +2962,28 @@ class Missed {
 		}
 		$step_clocks = array();
 		foreach ( $judged as $at => $clock ) {
+			// A group that reached its bath and move day with every run finished is judged for nothing more.
+			$all = true;
+			foreach ( $runs as $med => $run ) {
+				$all = $all && 'done' === $walks[ $med ][ $at ]['state'];
+			}
+			$finish   = $end_day > 0 ? Replay::add_days( $clock['rstart'], $end_day - 1 + (int) ( $shift[ $at ] ?? 0 ) ) : '';
+			$finished = $all && '' !== $finish && strcmp( $today, $finish ) >= 0 ? $finish : '';
+			$shown    = $finished;
+			if ( '' !== $finished ) {
+				// Judged for nothing more from the day it reached that day standing here (one that came in after this
+				// water's plan had ended, or whose schedule or finish tick changed after it, finished the day this stint
+				// began: that is its day, and every screen shows it — never a day the stint before did not end it on;
+				// what was due before that day stays).
+				$finished = self::latest( array( $finished, (string) $clock['begin'] ) );
+				if ( '' === $clock['hist']['finished'] && strcmp( $finished, $finish ) > 0 ) {
+					$shift[ $at ] = Courses::apart( Replay::add_days( $clock['rstart'], $end_day - 1 ), $finished );
+					$shown        = $finished;
+				}
+			}
+			if ( '' !== $clock['hist']['finished'] ) {
+				$finished = (string) $clock['hist']['finished']; // Finished in a stint before this one.
+			}
 			$eff       = self::effective_steps( $steps, array_keys( $runs ), max( 0, (int) ( $shift[ $at ] ?? 0 ) ), $move_day );
 			$day_walks = array();
 			foreach ( $runs as $med => $run ) {
@@ -2991,22 +3013,6 @@ class Missed {
 					$moves_out[ $stay_id ] = $bath[ $at ];
 				}
 				$todo_out[ $stay_id ] = $now;
-			}
-			// A group that reached its bath and move day with every run finished is judged for nothing more.
-			$all = true;
-			foreach ( $runs as $med => $run ) {
-				$all = $all && 'done' === $walks[ $med ][ $at ]['state'];
-			}
-			$finish   = $end_day > 0 ? Replay::add_days( $clock['rstart'], $end_day - 1 + (int) ( $shift[ $at ] ?? 0 ) ) : '';
-			$finished = $all && '' !== $finish && strcmp( $today, $finish ) >= 0 ? $finish : '';
-			$shown    = $finished;
-			if ( '' !== $finished ) {
-				// Judged for nothing more from the day it reached that day standing here (one that came in after this
-				// water's plan had ended finished the day it came: what was due before that day stays).
-				$finished = self::latest( array( $finished, (string) $clock['begin'] ) );
-			}
-			if ( '' !== $clock['hist']['finished'] ) {
-				$finished = (string) $clock['hist']['finished']; // Finished in a stint before this one.
 			}
 			$step_clocks[] = $clock + array(
 				'shift'    => (int) ( $shift[ $at ] ?? 0 ),
