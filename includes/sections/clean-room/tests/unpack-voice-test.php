@@ -200,6 +200,17 @@ foreach ( array(
 $r = heard( 'Received 2 in spa 521 4 inch yellow test tang' );
 check( '"Received 2 in spa 521 4 inch yellow test tang": one bag of 2 at 4 in, never "one bag at a time"', 'bag' === $r['intent'] && 2 === $r['qty'] && 4.0 === $r['inches'] && 3 === $r['line_id'], said_as( $r ) );
 
+foreach ( array(
+	'received 2 for in purple firefish tank 521'  => 'bag line 1 qty 2 in 4.0 size 3-4 tanks 521:NULL needs ',
+	'received two fore in purple firefish in 521' => 'bag line 1 qty 2 in 4.0 size 3-4 tanks 521:NULL needs ',
+	'received 3 to in purple firefish tank 521'   => 'bag line 1 qty 3 in 2.0 size 1-2 tanks 521:NULL needs ',
+	'received 2 ate inch purple firefish tank 521' => 'bag line 1 qty 2 in 8.0 size  tanks 521:NULL needs size',
+	'received 2 ate in purple firefish tank 521'  => 'bag line 1 qty 2 in 8.0 size  tanks 521:NULL needs size',
+	'received 2 purple firefish 2 to in spa 521'  => 'bag line 1 qty 2 in NULL size - tanks 521:NULL needs ',
+) as $said => $want ) {
+	check( '"' . $said . '": a sound-alike before "in" / "inch" is the number', $want === said_as( heard( $said ) ), said_as( heard( $said ) ) );
+}
+
 echo "4. Three alternatives: the reading with nothing to ask wins\n";
 $r = Unpack_Parser::bag( array( 'confirmed received 24 inch purple firefish in tank 521', 'confirmed received 2 4 inch purple firefish in tank 521' ), $lines, $tanks, $sizes );
 check( '"24 inch" first, "2 4 inch" second: the second is taken (nothing to ask)', 2 === $r['qty'] && 4.0 === $r['inches'] && null === $r['split'], said_as( $r ) );

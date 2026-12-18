@@ -70,8 +70,10 @@ class Unpack_Parser {
 	const MAX_INCH_CHOICE = 8;
 
 	/**
-	 * How a speech engine writes "four" and "two" just before an inch word
-	 * ("2 for inch", "3 to inch"); read as the number (tokens()).
+	 * How a speech engine writes "four", "two" and "eight" just before an
+	 * inch word ("2 for inch", "3 to inch", "2 ate inch"); read as the number
+	 * (tokens()), and before "in" when a count comes before it and a fish on
+	 * the order after it ("2 for in purple firefish", inch_in()).
 	 *
 	 * @var array
 	 */
@@ -80,6 +82,7 @@ class Unpack_Parser {
 		'fore' => 'four',
 		'to'   => 'two',
 		'too'  => 'two',
+		'ate'  => 'eight',
 	);
 
 	/**
@@ -745,7 +748,11 @@ class Unpack_Parser {
 	private static function inch_in( array $tokens, array $named, array $pool ) {
 		$n = count( $tokens );
 		for ( $i = 1; $i + 1 < $n; $i++ ) {
-			$size = $tokens[ $i - 1 ];
+			$size  = $tokens[ $i - 1 ];
+			$sound = 'in' === $tokens[ $i ] && isset( self::SOUNDS_LIKE[ $size ] ) && $i >= 2 && Parser::is_number_token( $tokens[ $i - 2 ] ) && ! isset( $named[ $i - 2 ] );
+			if ( $sound ) {
+				$size = self::SOUNDS_LIKE[ $size ]; // "2 for in purple firefish": 2 fish · 4 in, when a fish follows.
+			}
 			if ( 'in' !== $tokens[ $i ] || isset( $named[ $i - 1 ] ) || ( ! Parser::is_number_token( $size ) && ! Parser::is_decimal_token( $size ) ) ) {
 				continue;
 			}
@@ -761,7 +768,8 @@ class Unpack_Parser {
 				$name = self::starts_name( $tokens, $i + 1, $pool );
 			}
 			if ( $name ) {
-				$tokens[ $i ] = 'inch';
+				$tokens[ $i - 1 ] = $size;
+				$tokens[ $i ]     = 'inch';
 			}
 		}
 		return $tokens;

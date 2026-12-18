@@ -921,8 +921,10 @@ in spa 521 and 1 in spa 522". "3 in six line wrasse" with no other count is
 3 fish, as before. A number after "in" is a tank unless it starts the name
 of a line on the order (`Unpack_Parser::inch_in()`, `starts_name()`); no
 number is ever dropped.
-"2 for inch", "2 fore inch", "3 to inch", "3 too inch" are how a phone writes
-four and two before an inch word, and read so (`Unpack_Parser::SOUNDS_LIKE`).
+"2 for inch", "2 fore inch", "3 to inch", "3 too inch", "2 ate inch" are how a
+phone writes four, two and eight before an inch word, and read so
+(`Unpack_Parser::SOUNDS_LIKE`); before "in" too, when a count comes before
+it and a fish on the order after it ("2 for in purple firefish").
 
 **One place for what was heard** (0.46.38.1). `nextStep()` in
 `js/front-desk-unpack.js` turns the server's reading into the next
