@@ -542,6 +542,33 @@ $mm = m( $s, d( 17 ) );
 check_same( 'SC 12-17: nothing listed', array(), texts( $mm ) );
 check_same( 'SC 12-17: finished 12-16', d( 16 ), (string) ( $mm['finished'][ $g ] ?? '' ) );
 
+
+// TB (FUZZ-5 seed 50792, ROUND-3 T3.3) — Test Goby in 511 from 12-01 with no copper that day: held, its To do of 12-02
+// and 12-03 "Feed" only. 12-04 the hold is answered "It went in on 12-01-26 — log it now" (a copper row dated 12-01,
+// entered 12-04); copper read from 12-04 on. 12-06 that answer is taken back: the copper row stays (a log row is the
+// record), so the group stays started — and the days its To do showed "Feed" only (12-02, 12-03) are never red.
+$s = fresh();
+$g = group( $s, 511, 'Test Goby', 3, d( 1 ) );
+$mm   = m( $s, d( 4 ) );
+$hold = item_of( $mm, 'copper_start' );
+check( 'TB 12-04: held', null !== $hold && in_array( $g, $mm['held'], true ), json_encode( texts( $mm ) ) );
+$r = null !== $hold ? answer( $s, d( 4 ), $hold, 'logcu', array( 'amount' => '3.3', 'unit' => 'ml' ) ) : array();
+check( 'TB "log it now" taken', isset( $r['message'] ), json_encode( $r ) );
+cu_read( $s, 5, d( 4 ) );
+cu_read( $s, 5, d( 5 ) );
+$mm = m( $s, d( 6 ) );
+foreach ( (array) $mm['answered'] as $ans ) {
+	$s->clock = d( 6 ) . ' 15:00:00';
+	$r        = Missed::answer( $s, array( 'verb' => 'off', 'row' => (string) $ans['id'] ), $base, d( 6 ), $settings, $protocols );
+	check( 'TB 12-06 the answer taken back', isset( $r['message'] ), json_encode( $r ) );
+}
+cu_read( $s, 5, d( 6 ) );
+$mm   = m( $s, d( 7 ) );
+$feed = array_values( array_filter( texts( $mm ), static function ( $t ) {
+	return false !== strpos( $t, '12-02-26' ) && false === strpos( $t, 'Metronidazole' ) || false !== strpos( $t, '12-03-26' );
+} ) );
+check_same( 'TB 12-07: nothing red for 12-02 or 12-03 but the run line (the To do showed "Feed" only)', array(), $feed );
+
 echo "\nC. Shoulds of round 4 (ROUND-5 S7)\n";
 
 // REVIEW-4 should 5 — a custom schedule "Metro every 3": 14 Day CM with Metronidazole on days 2, 5, 8, 11, 14 (3 apart,

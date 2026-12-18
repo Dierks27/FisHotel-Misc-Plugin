@@ -48,7 +48,9 @@
  * - I10 no line names a group for a due day on which it did not stand in
  *   the water the line is about, or before its QT start;
  * - I11 a finished group's Clean Room day is the same every morning after,
- *   through every move, change and Save, and no new line names it.
+ *   through every move, change and Save, and no new line names it;
+ * - I12 (round 5, S6.5) a one-day line is about a step that the To do of
+ *   its water showed on its day.
  *
  * The worlds are invented: Spa 500 (b5, tanks 511–513) and Spa 600 (b6,
  * 611, 621), each on 14 Day CM, 14 Day CF, CQ or Trifecta (changed now and
@@ -1452,8 +1454,10 @@ function inv_world( $seed ) {
 		);
 	}
 
-	$where     = array(); // stay => tank number
-	$ever_held = array();
+	$where      = array(); // stay => tank number
+	$todo_shown = array(); // day => water => the labels its To do showed ('#test' for a copper reading)
+	$why_prev   = array(); // stay => judged()'s answer yesterday morning
+	$ever_held  = array();
 	$ended     = array(); // stay => true once a copper-start answer other than "later" was accepted
 	$answered  = array(); // "stay|kind|due" of run lines answered Not done
 	$asked     = array(); // ids answered today
@@ -1599,6 +1603,17 @@ function inv_world( $seed ) {
 			}
 		}
 
+		// I12 (ROUND-5 S6.5): a one-day line is about a step the To do of its water showed on its day.
+		foreach ( $m['items'] as $item ) {
+			if ( ! in_array( $item['kind'], array( 'step', 'copper_test', 'copper_step' ), true ) || ! isset( $todo_shown[ $item['due'] ] ) ) {
+				continue;
+			}
+			$want = 'copper_test' === $item['kind'] ? '#test' : (string) $item['step'];
+			if ( ! in_array( $want, (array) ( $todo_shown[ $item['due'] ][ (string) $item['at'] ] ?? array() ), true ) ) {
+				inv_break( 'I12', "seed $seed $day: {$item['id']} — never on that day's To do of {$item['at']}" );
+			}
+		}
+
 		// I1: every broken (or red last-day) run not answered is in exactly one line of its kind.
 		foreach ( (array) $m['waters'] as $w => $water ) {
 			foreach ( (array) ( $water['courses'] ?? array() ) as $med => $run ) {
@@ -1656,7 +1671,10 @@ function inv_world( $seed ) {
 			$tank_moved = 901 === (int) ( $where_was[ $stay ] ?? 0 ) || ( 901 === (int) ( $where[ $stay ] ?? 0 ) && $tank_was !== (string) ( $s->tank_by_number( 901 )['setup']['start_date'] ?? '' ) );
 			$day_one    = (string) ( $row['qt_start_date'] ?? '' ); // In the temporary tank: the later of it and the tank's first day.
 			$day_one    = 901 === (int) ( $where[ $stay ] ?? 0 ) && strcmp( (string) ( $s->tank_by_number( 901 )['setup']['start_date'] ?? '' ), $day_one ) > 0 ? (string) $s->tank_by_number( 901 )['setup']['start_date'] : $day_one;
-			if ( isset( $qt_was[ $stay ] ) && ! isset( $held_was[ $stay ] ) && $row && ! $tank_moved && $qt_was[ $stay ] === (string) $row['qt_start_date'] && strcmp( $day_one, Replay::add_days( $day, -1 ) ) < 0 ) {
+			// (Not judged yesterday — it came into a running quarantine by the QT starts then: another group's QT start
+			// moved later by an answer can make it the first one there, judged from today.)
+			$joined_was = 'join' === (string) ( $why_prev[ $stay ] ?? '' );
+			if ( isset( $qt_was[ $stay ] ) && ! isset( $held_was[ $stay ] ) && $row && ! $tank_moved && ! $joined_was && $qt_was[ $stay ] === (string) $row['qt_start_date'] && strcmp( $day_one, Replay::add_days( $day, -1 ) ) < 0 ) {
 				inv_break( 'I9-held', "seed $seed $day: group $stay held, not held yesterday" . ( '' !== $changed ? " (schedule changed $changed)" : '' ) );
 			}
 		}
@@ -1681,7 +1699,8 @@ function inv_world( $seed ) {
 				$was  = Missed::water_on( $line, $due );
 				$ok   = $row && strcmp( $due, (string) $row['qt_start_date'] ) >= 0 && '' !== $was;
 				if ( $ok && 'run' !== $item['kind'] ) {
-					$ok = (string) ( $item['at'] ?? $item['water'] ) === $was;
+					// A one-day step: a water it stood in that day (round 5: a move day is judged in the morning's water).
+					$ok = in_array( (string) ( $item['at'] ?? $item['water'] ), Missed::waters_on( $line, $due ), true );
 				}
 				if ( $ok && 'run' === $item['kind'] ) {
 					// A run's fact: the water it stood in that day had that run on its schedule then.
@@ -1692,6 +1711,7 @@ function inv_world( $seed ) {
 				}
 			}
 		}
+		$why_prev = $why_not;
 
 		// I11: a finished group's Clean Room day stays the day it finished, it is judged again for nothing, and no new
 		// line names it for a day after it.
@@ -2036,6 +2056,14 @@ function inv_world( $seed ) {
 
 		// ---- The day's work, then moves.
 		$room = $s->room( $day, $settings, $protocols );
+		// I12: what each Spa building's To do showed today (drawn before the day's work and moves).
+		foreach ( (array) ( $room['todo']['blocks'] ?? array() ) as $block ) {
+			if ( 'system' === $block['type'] ) {
+				foreach ( (array) $block['items'] as $item ) {
+					$todo_shown[ $day ][ 'b' . (int) $block['building_id'] ][] = 'test' === $item['kind'] ? '#test' : (string) $item['label'];
+				}
+			}
+		}
 		inv_work( $s, $day, $room, $p, $p_cu1 );
 		if ( $where && mt_rand( 0, 999 ) / 1000 < $p_move ) {
 			$stays = array_keys( $where );
@@ -2092,6 +2120,7 @@ $names = array(
 	'I9-held'          => 'I9 a group not held yesterday is not held today (a real schedule change never holds one)',
 	'I10'              => 'I10 a line names a group only for a day it stood in that water, on or after its QT start',
 	'I11'              => 'I11 a finished group keeps its Clean Room day and no new line names it',
+	'I12'              => 'I12 a one-day line is about a step the To do of its water showed on its day',
 	'J1'               => 'J1 a group that is or was in a temporary tank, or came into a running quarantine: no line, hold, shift or finish; a tank has no line',
 	'J2'               => 'J2 the judged groups read the same without the others; a tank\'s To do is 0.46.38\'s',
 	'J3'               => 'J3 the Not checked list holds exactly the groups in or back from a tank, or come into a running quarantine, still in quarantine',

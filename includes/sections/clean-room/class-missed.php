@@ -1745,6 +1745,9 @@ class Missed {
 			if ( '' === $water || '' === $day || self::is_tank( $water ) ) {
 				continue; // A temporary tank's rows are never read (0.46.39 checks fish in Spa buildings only).
 			}
+			// The day it was entered ('' = not known): a row entered after its day was not there for the To do of the
+			// days between (start_check()).
+			$row['entered_day']        = '' !== (string) ( $row['created_at'] ?? '' ) ? self::site_day( (string) $row['created_at'], $tz ) : '';
 			$pools[ $water ][ $day ][] = $row;
 			if ( 'dose' === (string) ( $row['kind'] ?? '' ) ) {
 				$med = Protocol::medication_key( (string) ( $row['note'] ?? '' ) );
@@ -2323,16 +2326,18 @@ class Missed {
 	 * @return string
 	 */
 	private static function open_day( array $timeline, $begin, $water, $sig, $med, array $waters, array $option, $start ) {
-		if ( ! Replay::is_date( $begin ) || strcmp( (string) $begin, (string) $start ) <= 0 ) {
+		if ( ! Replay::is_date( $begin ) || strcmp( (string) $begin, (string) $start ) < 0 ) {
 			return '';
 		}
 		$eve = Replay::add_days( (string) $begin, -1 );
-		$was = self::water_on( $timeline, $eve );
-		$was = '' === $was ? (string) $water : $was;
+		$was = (string) ( self::waters_on( $timeline, (string) $begin )[0] ?? $water );
 		if ( $was !== (string) $water ) {
-			$then = self::plan_at( $option, $was, (string) $begin );
+			$then = self::plan_at( $option, $was, $eve );
 			$then = null !== $then ? $then : ( $waters[ $was ] ?? null );
 		} else {
+			if ( strcmp( (string) $begin, (string) $start ) <= 0 ) {
+				return '';
+			}
 			$then = self::plan_at( $option, (string) $water, $eve );
 			if ( null === $then || (string) $then['sig'] === (string) $sig ) {
 				return '';
@@ -3370,15 +3375,29 @@ class Missed {
 					break; // Its bath and move day came with every run finished: nothing after it is judged.
 				}
 				$v = self::water_on( $clock['timeline'], $date );
+				// A move day is judged in the water of the morning — the To do that showed the group that day — and
+				// only for what the evening's water asked too (below). The first day a group stands anywhere, it stood
+				// in that water that morning.
+				$start = (string) $clock['start'];
+				$eve   = Replay::add_days( $date, -1 );
+				$was   = (string) ( self::waters_on( $clock['timeline'], $date )[0] ?? $v );
+				$moved = $was !== $v && isset( $waters[ $was ] );
+				$then  = null; // The other water's or schedule's plan that day, and its water.
+				$tw    = '';
+				if ( $moved ) {
+					$then = isset( $waters[ $v ] ) ? self::plan_at( $option, $v, $date ) : null;
+					$then = null !== $then || ! isset( $waters[ $v ] ) ? $then : $waters[ $v ];
+					$tw   = $v;
+					$v    = $was;
+				}
 				if ( ! isset( $waters[ $v ] ) || empty( $waters[ $v ]['quarantine'] ) ) {
 					continue;
 				}
-				$meta = self::plan_at( $option, $v, $date );
+				$meta = self::plan_at( $option, $v, $moved ? $eve : $date );
 				$meta = null !== $meta ? $meta : $waters[ $v ];
 				if ( empty( $meta['quarantine'] ) ) {
 					continue;
 				}
-				$start = (string) $clock['start'];
 				$alert = self::latest( array( self::fence( $option ), $clock['personal'], $clock['answered_on'], $start ) );
 				if ( strcmp( $date, $alert ) < 0 ) {
 					continue;
@@ -3403,24 +3422,18 @@ class Missed {
 					}
 					return $days;
 				};
-				$days  = $shift_on( $meta, $v, $date );
+				$days  = $shift_on( $meta, $v, $moved ? $eve : $date );
 				$items = self::day_items( $get( $meta, $days, ! empty( $clock['cu_judged'] ) ), $dn, (string) $meta['area'], $pools[ $v ][ $date ] ?? array(), $date );
-				// A move day or a schedule's change day: only what the To do of the morning showed is a fact — a step
-				// the water or schedule of the morning asked as well (the To do never showed the other ones before the
-				// move or the change, and may not have shown them at all), and only when it was done in neither water.
-				// The first day a group stands anywhere, it stood in that water that morning.
-				$eve  = Replay::add_days( $date, -1 );
-				$was  = self::water_on( $clock['timeline'], $eve );
-				$was  = '' === $was ? $v : $was;
-				$then = null;
-				if ( $was !== $v && isset( $waters[ $was ] ) && strcmp( $eve, (string) $clock['start'] ) >= 0 ) {
-					$then = self::plan_at( $option, $was, $date );
-					$then = null !== $then ? $then : $waters[ $was ];
-				} elseif ( $was === $v && null !== self::plan_at( $option, $v, $eve ) && (string) self::plan_at( $option, $v, $eve )['sig'] !== (string) ( $meta['sig'] ?? '' ) ) {
+				// A move day or a schedule's change day: only what the To do of the morning showed is a fact, and only
+				// a step the water or schedule of the evening asked as well (the To do never showed the other ones
+				// after the move or the change), done in neither water. A change day is judged on the new schedule
+				// (its day belongs to it), against the morning's.
+				if ( ! $moved && null !== self::plan_at( $option, $v, $eve ) && (string) self::plan_at( $option, $v, $eve )['sig'] !== (string) ( $meta['sig'] ?? '' ) ) {
 					$then = self::plan_at( $option, $v, $eve );
+					$tw   = $v;
 				}
-				if ( null !== $then ) {
-					$asked = empty( $then['quarantine'] ) ? array() : self::day_items( $get( $then, $shift_on( $then, $was, $eve ), ! empty( $clock['cu_judged'] ) ), $dn, (string) $then['area'], $was !== $v ? ( $pools[ $was ][ $date ] ?? array() ) : array(), $date );
+				if ( '' !== $tw ) {
+					$asked = ! is_array( $then ) || empty( $then['quarantine'] ) ? array() : self::day_items( $get( $then, $shift_on( $then, $tw, $moved ? $date : $eve ), ! empty( $clock['cu_judged'] ) ), $dn, (string) $then['area'], $moved ? ( $pools[ $tw ][ $date ] ?? array() ) : array(), $date );
 					$items = array_intersect_key( $items, $asked );
 					foreach ( $items as $item_key => $item ) {
 						$items[ $item_key ]['done'] = ! empty( $item['done'] ) || ! empty( $asked[ $item_key ]['done'] );
@@ -3587,7 +3600,24 @@ class Missed {
 		}
 		$cs = self::copper_start( array( 'start' => $day ), $rows, $level, $today );
 		if ( 'held' !== $cs['state'] ) {
-			return null;
+			// Started — but when every entry that says copper went in on that day was made later, the To do of the days
+			// between held the group (feeding only): those days are judged for nothing, as after an answer that ended
+			// a hold (FUZZ-5 TB: the answer that logged it taken back, the row still there).
+			$entered = '';
+			foreach ( 'ok' === $cs['state'] && $cs['went_in'] === $day ? ( $rows[ $day ] ?? array() ) : array() as $row ) {
+				if ( self::copper_in( array( $row ), $level ) ) {
+					$at = (string) ( $row['entered_day'] ?? '' );
+					if ( '' === $at || strcmp( $at, $day ) <= 0 ) {
+						return null; // In the log on its day.
+					}
+					$entered = '' === $entered || strcmp( $at, $entered ) < 0 ? $at : $entered;
+				}
+			}
+			return '' !== $entered && strcmp( $entered, Replay::add_days( $day, 1 ) ) > 0 ? array(
+				'state' => 'answered',
+				'on'    => $entered,
+				'verb'  => 'entered',
+			) : null;
 		}
 		return $cs + array(
 			'water' => $judge,
