@@ -486,6 +486,22 @@ function inv_all( $s, $day ) {
 	inv_work( $s, $day, $s->room( $day, $settings, $protocols ), 1.0, 1.0 );
 }
 
+/** Every walk's counted doses: "water|med|group" => [ "date how run", … ]. */
+function inv_counted( array $m ) {
+	$out = array();
+	foreach ( (array) ( $m['waters'] ?? array() ) as $w => $water ) {
+		foreach ( (array) ( $water['courses'] ?? array() ) as $med => $course ) {
+			foreach ( (array) ( $course['per_group'] ?? array() ) as $g => $walk ) {
+				foreach ( (array) ( $walk['counted'] ?? array() ) as $c ) {
+					$out[ "$w|$med|$g" ][] = $c['date'] . ' ' . $c['how'] . ' ' . (int) ( $c['run'] ?? 0 );
+				}
+			}
+		}
+	}
+	ksort( $out );
+	return $out;
+}
+
 /** The run lines of a medication that cover a group: "subject|due" each. */
 function inv_runs( array $m, $stay, $med ) {
 	$out = array();
@@ -2296,9 +2312,18 @@ function inv_world( $seed ) {
 			} else {
 				$o['finish_follows'] = ! $o['finish_follows'];
 				inv_trace( "$day finish tick " . ( $o['finish_follows'] ? 'on' : 'off' ) );
+				$tick_was = inv_counted( m( $s, $day ) );
 			}
 			Missed::store( $o );
 			inv_note( $s, $day, array() );
+			if ( isset( $tick_was ) ) {
+				// I6: the finish tick moves only bath days — never a dose counted, given or taken as given (ROUND-3 T2.2).
+				$tick_now = inv_counted( m( $s, $day ) );
+				if ( $tick_now !== $tick_was ) {
+					inv_break( 'I6', "seed $seed $day finish tick: counted " . substr( json_encode( array( $tick_was, $tick_now ) ), 0, 600 ) );
+				}
+				unset( $tick_was );
+			}
 			$changed = $day;
 		}
 		inv_log_scheds( $s, $day, $scheds );
@@ -2370,7 +2395,7 @@ $names = array(
 	'I5-lines'         => 'I5 a held group is in exactly one line',
 	'I5-ended'      => 'I5 a hold ends only by an answer',
 	'I5-again'         => 'I5 never held again after its answer',
-	'I6'               => 'I6 template Save, schedule changed back, the button, a bag, a day retyped: no walk, shift, hold or finish changes',
+	'I6'               => 'I6 template Save, schedule changed back, the button, a bag, a day retyped: no walk, shift, hold or finish changes; the finish tick: no dose counted changes',
 	'I7'               => 'I7 an unanswered one-day line stays listed',
 	'I8'               => 'I8 nothing missed: nothing listed',
 	'I9-held'          => 'I9 a group not held yesterday is not held today (a real schedule change never holds one)',

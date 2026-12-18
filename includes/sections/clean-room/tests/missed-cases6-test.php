@@ -275,6 +275,48 @@ check( 'batch of three 12-08 (CQ since 12-07): the same two lines, naming all th
 check_same( 'batch of three 12-08: each shift 1', array( 1, 1, 1 ), array( $m8['shift'][ $gs[0] ] ?? null, $m8['shift'][ $gs[1] ] ?? null, $m8['shift'][ $gs[2] ] ?? null ) );
 
 /* ================================================================== */
+/*  Round 6, pass B                                                    */
+/* ================================================================== */
+echo "\nE. The finish tick keeps the install day's assumption\n";
+
+// (TA, seed 602755) Installed 12-04. Test Goby in 611 (Building 600) from 12-01; Metronidazole dose 1 (12-02) is not in
+// the log and came before the install day with no dose of it logged before then: taken as given (12-02a); dose 2 given
+// 12-04. On the evening of 12-05 the finish tick is switched (off, and in a second world on). Doses 12-06, 12-08, 12-10
+// given, 12-12 (the planned extra) not. The tick moves bath days only: 12-06 still counts 02a 04; the run is done on
+// 12-10 (02a 04 06 08 10), and on 12-13 and 12-14 no Metronidazole line names the Goby — as without the switch.
+foreach ( array( '0' => 'off', '1' => 'on' ) as $to => $word ) {
+	$s = fresh( array( 'since' => d( 4 ) ) + ( '1' === $to ? array( 'finish_follows' => false ) : array() ) );
+	$g = group( $s, 611, 'Test Goby', 2, d( 1 ) );
+	cu_dose( $s, 6, d( 1 ) );
+	cu_dose( $s, 6, d( 2 ) );
+	metro( $s, 6, d( 4 ) );
+	$s->clock = d( 4 ) . ' 09:00:00';
+	m( $s, d( 4 ) );
+	$s->clock = d( 5 ) . ' 09:00:00';
+	$before   = counted( walk( m( $s, d( 5 ) ), 'b6', 'metro', $g ) );
+	$s->clock = d( 5 ) . ' 19:00:00';
+	$o        = Missed::stored();
+	$o['finish_follows'] = '1' === $to;
+	Missed::store( $o );
+	$same     = counted( walk( m( $s, d( 5 ) ), 'b6', 'metro', $g ) );
+	$s->clock = d( 6 ) . ' 09:00:00';
+	$m6       = m( $s, d( 6 ) );
+	foreach ( array( 6, 8, 10 ) as $n ) {
+		metro( $s, 6, d( $n ) );
+	}
+	$m13 = m( $s, d( 13 ) );
+	$m14 = m( $s, d( 14 ) );
+	check_same( "TA tick $word 12-05: the counted doses before and after the switch, and on 12-06", array( '12-02a 12-04', '12-02a 12-04', '12-02a 12-04' ), array( $before, $same, counted( walk( $m6, 'b6', 'metro', $g ) ) ) );
+	check_same( "TA tick $word 12-13: the run done on 12-10 (02a 04 06 08 10)", array( 'done', '12-02a 12-04 12-06 12-08 12-10' ), array( (string) ( walk( $m13, 'b6', 'metro', $g )['state'] ?? '' ), counted( walk( $m13, 'b6', 'metro', $g ) ) ) );
+	$metro = static function ( array $m ) use ( $g ) {
+		return array_values( array_filter( naming6( $m, $g ), static function ( $id ) {
+			return false !== strpos( $id, 'metro' );
+		} ) );
+	};
+	check_same( "TA tick $word 12-13 and 12-14: no Metronidazole line", array( array(), array() ), array( $metro( $m13 ), $metro( $m14 ) ) );
+}
+
+/* ================================================================== */
 /*  The list's words                                                   */
 /* ================================================================== */
 echo "\nD. The Not checked block\n";

@@ -2580,6 +2580,13 @@ class Missed {
 							$from_day = (string) $c['date'];
 						}
 					}
+					// A dose of the run taken as given before it (the install day's assumption) stays as it was: the run
+					// goes on from there, so a change never takes back a day already gone (ROUND-3 T2.2).
+					foreach ( '' !== $from_day ? (array) $old['counted'] : array() as $c ) {
+						if ( (int) ( $c['run'] ?? 0 ) === (int) $old['run_no'] && 'assumed' === (string) ( $c['how'] ?? '' ) && strcmp( (string) $c['date'], $from_day ) < 0 ) {
+							$from_day = (string) $c['date'];
+						}
+					}
 				}
 				if ( Replay::is_date( $from_day ) ) {
 					$keep_from = static function ( array $days ) use ( $from_day ) {
