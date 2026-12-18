@@ -691,6 +691,10 @@
 		} else {
 			add('Added as a fish that was not ordered (no cost yet — type it on the order page if the supplier charged for it).', true);
 		}
+		if (d.split) {
+			// "24 inch": no count, tank or "of N" until one reading is tapped — they would contradict the question.
+			out.lines = out.lines.slice(0, 2);
+		}
 		if (order.nothingIn && !order.received && !ctx.received) {
 			add('This order has no Received date yet — it becomes today, ' + us(ctx.today) + '.', true);
 		}
@@ -717,8 +721,9 @@
 
 	/**
 	 * The taps a split reading offers (pure, 0.46.38.1): "2 fish · 4 in"
-	 * first, then "1 fish · 24 in (7\"+)" only when a size on the list holds
-	 * it (split.whole).
+	 * first (split.qty; none for "20 inch" or "245 inch"), then "1 fish ·
+	 * 24 in (7\"+)" only when a size on the list holds it (split.whole, with
+	 * the count said just before the size).
 	 *
 	 * @param {Object} split The read's split: qty, inches, size, whole.
 	 * @return {Array<{label: string, qty: number, inches: number, size: Object}>}
@@ -727,9 +732,13 @@
 		if (!split) {
 			return [];
 		}
-		var out = [{ label: split.qty + ' fish · ' + inchText(split.inches) + ' in', qty: parseInt(split.qty, 10), inches: Number(split.inches), size: split.size || null }];
+		var out = [];
+		if (split.qty) {
+			out.push({ label: split.qty + ' fish · ' + inchText(split.inches) + ' in', qty: parseInt(split.qty, 10), inches: Number(split.inches), size: split.size || null });
+		}
 		if (split.whole) {
-			out.push({ label: '1 fish · ' + inchText(split.whole.inches) + ' in (' + split.whole.label + ')', qty: 1, inches: Number(split.whole.inches), size: { inches: Number(split.whole.inches), slug: String(split.whole.slug), label: String(split.whole.label), options: [], ask: false } });
+			var many = parseInt(split.whole.qty, 10) || 1; // The count said just before the size ("a", "1", "3"), else 1.
+			out.push({ label: many + ' fish · ' + inchText(split.whole.inches) + ' in (' + split.whole.label + ')', qty: many, inches: Number(split.whole.inches), size: { inches: Number(split.whole.inches), slug: String(split.whole.slug), label: String(split.whole.label), options: [], ask: false } });
 		}
 		return out;
 	}

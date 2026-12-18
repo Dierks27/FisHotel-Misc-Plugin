@@ -860,7 +860,8 @@ aliases (`Unpack_Parser`):
 | `a naso and two anthias` · `a six inch and a four inch blonde naso` | "One bag at a time: say one fish, then the next." |
 | `Confirmed received 2 4 inch Purple Firefish in tank 521` · `Received 2 four inch purple firefish into tank 521` · `Confirm 1 six inch blonde naso tank 511` (0.46.38.1) | the lead words Confirmed received / Received / Confirm / Check in, in any capitals, with or without "a", "the", "of", "please" — never part of a fish name (`Unpack_Parser::NOT_NAME`) |
 | `4"` · `4 inch` · `4 inches` · `4 in` · `four inch` · `4 and a half inch` · `4.5 inch` · `4 1/2 inch` · `4½ inch` | the size; "4 1/2", "4-1/2" and the half sign are 4.5 (`Unpack_Parser::halves()`) |
-| `Confirmed received 24 inch Purple Firefish in tank 521` · `twenty four inch` | never taken: "Did you say 2 fish · 4 in? Tap what you said." with a tap **2 fish · 4 in**, and **1 fish · 24 in (…)** only when a size on the list holds 24 in; Yes waits for the tap |
+| `Confirmed received 24 inch Purple Firefish in tank 521` · `twenty four inch` · `24 in` · `a 24 inch` · `24.5 inch` | never taken: "Did you say 2 fish · 4 in? Tap what you said." with a tap **2 fish · 4 in**, and **1 fish · 24 in (…)** only when a size on the list holds 24 in; Yes waits for the tap |
+| `Check in a 4 in six line wrasse into tank 512` · `received 2 for inch purple firefish` | 1 fish · 4 in, Six Line …; 2 fish · 4 in |
 
 A number followed by an inch word or mark is a **size, never a count**
 ("two in 511" stays two fish into 511). The count said first is the whole
@@ -876,17 +877,31 @@ expects: all said, never guessed. Speech errors in plain words: no
 connection, the microphone not allowed, nothing heard.
 
 **"24 inch"** (0.46.38.1). A speech engine may write "two four inch" as
-"24 inch" (or "twenty four inch", read the same). A size said in two digits
-above the phone's largest inch choice (8: `Unpack_Parser::MAX_INCH_CHOICE`,
-the chips' `INCH_CHOICES`) with no count said apart from it is never taken
-and never refused flatly: the reading carries `split` (2 fish · 4 in, with
-the size 4 in lands on) and `needs` holds `split`
-(`Unpack_Parser::split_reading()`); the read-back asks "Did you say 2 fish
-· 4 in? Tap what you said." and Yes waits. "1 fish · 24 in" is offered too
-only when a size on the list holds 24 in. "20 inch" and "10 inch" (no
-inches left over) and "3 24 inch" / "a 24 inch" (a count said apart) are
-asked as a size. Of three alternatives, the one with nothing to ask wins
-("2 4 inch" over "24 inch"). "6 inch" is still a size, never 6 fish.
+"24 inch" (or "twenty four inch", "24 in", read the same). A size of 10
+inches or more — above the phone's largest inch choice (8:
+`Unpack_Parser::MAX_INCH_CHOICE`, the chips' `INCH_CHOICES`) — is never
+taken and never refused flatly, whatever was said around it: the reading
+carries `split` and `needs` holds `split` (`Unpack_Parser::split_reading()`);
+the read-back shows only what was heard and "Did you say 2 fish · 4 in?
+Tap what you said." (no count, tank or "of N" until a tap), and Yes waits.
+The taps: **2 fish · 4 in** when the whole inches are two digits and
+neither is 0 ("24 and a half", "24.5", "24 1/2" → 2 fish · 4.5 in); **N fish
+· 24 in (…)** only when a size on the list holds 24 in, N being the count
+said just before the size ("a 24 inch", "1 24 inch", "3 24 inch",
+"2 twenty four inch") or 1. "20 inch" or "245 inch" offer only that second
+tap, and when no size holds them the size itself is asked. Of three
+alternatives, the one with nothing to ask wins ("2 4 inch" over "24
+inch"). "6 inch" is still a size, never 6 fish; one-digit sizes (8, 8.5, 9)
+are taken as said.
+
+**"in" after a number** (0.46.38.1 review). "in" is inches when a fish's
+name follows it — "a 4 in six line wrasse", "3 4 in two spot goby", "24 in
+purple firefish", "3 in tank test blenny" (a fish called Tank …) — and a
+tank otherwise: "two in 511", "6 in tank 522", "two in the 511", "two in
+five eleven". A number after "in" is a tank unless it starts the name of a
+line on the order (`Unpack_Parser::inch_in()`); no number is ever dropped.
+"2 for inch", "2 fore inch", "3 to inch", "3 too inch" are how a phone writes
+four and two before an inch word, and read so (`Unpack_Parser::SOUNDS_LIKE`).
 
 **One place for what was heard** (0.46.38.1). `nextStep()` in
 `js/front-desk-unpack.js` turns the server's reading into the next

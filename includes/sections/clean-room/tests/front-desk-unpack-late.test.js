@@ -219,6 +219,13 @@ var sizes = [ { slug: '2-3', label: '2-3"' }, { slug: '3-4', label: '3-4"' }, { 
 	check( 'with a size that holds 24 in: "1 fish · 24 in (7"+)" offered second', 2 === choices.length && '1 fish · 24 in (7"+)' === choices[ 1 ].label );
 	d = api.applySplit( api.bagDraft( read, ln ), choices[ 1 ], ln );
 	check( '…tapped: 1 fish, 24 in, size 7"+', 1 === d.qty && 24 === d.inches && '7-up' === d.size.slug && 1 === d.parts[ 0 ].qty && null === d.split, d );
+	d  = api.bagDraft( read, ln );
+	rb = api.bagReadback( d, ln, { order: o, today: today, usDate: us } );
+	check( 'before a reading is tapped: no count, no tank, no "of N" — only what was heard and the question (review S4)', ! rb.lines.some( function ( l ) { return /into Tank|First bag|Another bag|That makes|dead on arrival|tank you scanned/.test( l.text ); } ) && 'Did you say 2 fish · 4 in?' === rb.lines[ 1 ].text, rb.lines );
+	choices = api.splitChoices( { qty: 2, inches: 4, size: read.split.size, whole: { qty: 3, inches: 24, slug: '7-up', label: '7"+' } } );
+	check( '"3 24 inch": the count said is the whole reading\'s count — 3 fish · 24 in (7"+)', 2 === choices.length && '3 fish · 24 in (7"+)' === choices[ 1 ].label && 3 === choices[ 1 ].qty, choices );
+	choices = api.splitChoices( { qty: null, inches: null, size: null, whole: { qty: 1, inches: 20, slug: '7-up', label: '7"+' } } );
+	check( '"20 inch" (no split): one tap, 1 fish · 20 in (7"+)', 1 === choices.length && '1 fish · 20 in (7"+)' === choices[ 0 ].label, choices );
 	check( 'the inch choices end at the server\'s MAX_INCH_CHOICE (8)', 8 === api.INCH_CHOICES[ api.INCH_CHOICES.length - 1 ] && /const MAX_INCH_CHOICE = 8;/.test( fs.readFileSync( require( 'path' ).join( __dirname, '..', 'class-unpack-parser.php' ), 'utf8' ) ) );
 
 	console.log( '7. nextStep(): heard words → the next screen, in one place' );
