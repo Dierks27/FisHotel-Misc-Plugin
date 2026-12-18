@@ -1646,7 +1646,15 @@ system temp directory (`FH_TEST_TMP` overrides).
   a table cell (the order grid's `overflow: hidden` left one fish of
   the list showing) — and `suggestPlace()` (under the input, above it
   at the bottom of a table's scrolling wrapper, shortened to fit when
-  neither side has room), called as every list opens.
+  neither side has room), called as every list opens; the fish order's frozen
+  column headings, read from the stylesheet with its `@media` /
+  `@container` blocks: sticky under the admin bar's height variable,
+  opaque, layered under an open suggestion list, screen only, top 0 on a
+  phone, the lines wrapper no scroll box while the table fits and no
+  other rule making a box around the headings scroll, and for Entry,
+  More columns and Numbers one narrow-box block each whose threshold is
+  the min-width it gives that table (1040 / 1020 px = the min-widths
+  those views already had).
 - **sizes-tidy.test.js** — the tidy-up page's helpers (`js/sizes-tidy.js`):
   which rows count as set by hand, the fields of a request, and the loop
   that steps a run — to the end, through a failed step that is asked

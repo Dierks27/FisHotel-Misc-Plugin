@@ -3343,7 +3343,13 @@ tabs above it:
   (kept in the line's notes as `[code …]`, where an import writes it;
   the field edits it there). The switch is remembered, so a row **still
   fits 1280 px with it on** (the other columns tighten); only on a
-  narrower window does the table then scroll. **Received: all as ordered** sits in
+  narrower window does the table then scroll. **The column headings
+  stay in sight** while the lines scroll, like a frozen top row in a
+  spreadsheet: under WordPress's admin bar while the whole table fits
+  its box (Entry from about 730 px, More columns and Numbers from
+  1280 px); a table wider than its box scrolls in that box, sideways and
+  down, no taller than the window, with the headings at its top. An open
+  fish search list lies over them; printing is unchanged. **Received: all as ordered** sits in
   Entry's head too. **Enter goes down a column** in every number box and
   never saves by accident; **Tab goes down** the receiving columns —
   Received, then DOA, Box #, % of box (or Bags) — while Tab in Ordered

@@ -497,7 +497,8 @@ $fh_line_row = static function ( $i, array $line, array $fig ) use ( $spa_tanks,
 			<p class="fh-cr-sub fh-cr-numbers-panel__rule"><span data-t="worth_rule"><?php echo esc_html( $fh_totals['worth_rule'] ); ?></span> <?php esc_html_e( 'The shop price is read from the fish\'s product (else the species list) every time this page loads; the pencil types a price of your own.', 'fishotel-misc-plugin' ); ?></p>
 		</div>
 
-		<div class="fh-cr-grid-wrap">
+		<?php // The frame is the box the stylesheet measures: while the whole table fits it, the column headings stay at the top of the window as the lines scroll. ?>
+		<div class="fh-cr-lines-frame"><div class="fh-cr-grid-wrap fh-cr-lines-wrap">
 			<table class="widefat fh-cr-table fh-cr-grid" id="fh-cr-lines" data-cols="<?php echo esc_attr( $fh_cols ); ?>" data-split-tanks="<?php echo esc_attr( (string) wp_json_encode( $split['tanks'] ) ); ?>">
 				<thead>
 					<tr>
@@ -565,7 +566,7 @@ $fh_line_row = static function ( $i, array $line, array $fig ) use ( $spa_tanks,
 					</tr>
 				</tfoot>
 			</table>
-		</div>
+		</div></div>
 		<template id="fh-cr-line-template"><?php $fh_line_row( '__i__', array(), array() ); ?></template>
 		<p class="fh-cr-actions-row">
 			<button type="button" class="button fh-cr-line-add fh-cr-c-entry"><?php esc_html_e( 'Add line', 'fishotel-misc-plugin' ); ?></button>

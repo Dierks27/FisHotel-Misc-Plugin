@@ -405,5 +405,113 @@ check( 'suggestPlace(): a list that just fits stays where it is', JSON.stringify
 var renderSrc = crSrc.slice( crSrc.indexOf( 'function renderSuggest(' ), crSrc.indexOf( 'function attachSuggest(' ) );
 check( 'every suggestion list is placed as it opens (renderSuggest → placeSuggest)', /\$input\.after\(\$list\);\s*placeSuggest\(\$list, \$input\);/.test( renderSrc ) );
 
+console.log( 'The fish order\'s column headings stay in sight while the lines scroll (the owner, 12-18-26: "like an excel sheet")' );
+// The stylesheet read with its @media / @container blocks: every rule knows the at-rules around it.
+function nestedRules( css ) {
+	var out = [];
+	var stack = [];
+	var buf = '';
+	for ( var i = 0; i < css.length; i++ ) {
+		var c = css.charAt( i );
+		if ( '{' === c ) {
+			var pre = buf.trim();
+			buf = '';
+			if ( '@' === pre.charAt( 0 ) ) {
+				stack.push( pre.replace( /\s+/g, ' ' ) );
+			} else {
+				var end = css.indexOf( '}', i );
+				out.push( { selectors: pre.split( ',' ).map( function ( x ) { return x.trim().replace( /\s+/g, ' ' ); } ), body: css.slice( i + 1, end ), at: stack.slice() } );
+				i = end;
+			}
+		} else if ( '}' === c ) {
+			stack.pop();
+			buf = '';
+		} else if ( ';' === c ) {
+			buf = '';
+		} else {
+			buf += c;
+		}
+	}
+	return out;
+}
+function decl( body, prop ) {
+	var m = new RegExp( '(?:^|;|\\s)' + prop + '\\s*:\\s*([^;]+)' ).exec( body );
+	return m ? m[1].trim() : null;
+}
+var nested = nestedRules( adminCss );
+var orderView = fs.readFileSync( path.join( __dirname, '..', 'views', 'order.php' ), 'utf8' );
+check( 'the lines table sits in its own frame and wrapper (views/order.php): the frame is what the stylesheet measures',
+	/<div class="fh-cr-lines-frame"><div class="fh-cr-grid-wrap fh-cr-lines-wrap">\s*<table class="widefat fh-cr-table fh-cr-grid" id="fh-cr-lines"/.test( orderView ) && /<\/table>\s*<\/div><\/div>\s*<template id="fh-cr-line-template">/.test( orderView ) );
+var HEAD = '.fh-cr-order .fh-cr-lines-wrap > .fh-cr-grid > thead > tr > th';
+var headRules = nested.filter( function ( r ) { return r.selectors.indexOf( HEAD ) >= 0; } );
+var stickyRule = headRules.filter( function ( r ) { return 'sticky' === decl( r.body, 'position' ); } )[0];
+var listRule = nested.filter( function ( r ) { return r.selectors.indexOf( '.fh-cr-suggest' ) >= 0 && decl( r.body, 'z-index' ); } )[0];
+var headZ = stickyRule ? parseInt( decl( stickyRule.body, 'z-index' ), 10 ) : NaN;
+var listZ = listRule ? parseInt( decl( listRule.body, 'z-index' ), 10 ) : NaN;
+check( 'each heading is position: sticky under WordPress\'s admin bar (its own height variable: 32 px, 46 px on a narrow screen)',
+	!! stickyRule && /^var\(--wp-admin--admin-bar--height\b/.test( decl( stickyRule.body, 'top' ) || '' ) );
+check( 'the headings are opaque: the table\'s own colour (dark admin\'s raised grey, else the section\'s table colour, else a plain colour) — lines never show through them',
+	!! stickyRule && /^var\(--fh-da-raised, var\(--fh-bg-secondary, #[0-9a-f]{6}\)\)$/i.test( decl( stickyRule.body, 'background-color' ) || '' ) );
+check( 'one order of layers: page < the headings < an open suggestion list ("Correct the fish…" stays readable over them) < WordPress\'s admin bar and menus (9990 and up)',
+	headZ > 0 && headZ < listZ && listZ < 9990, 'headings ' + headZ + ', list ' + listZ );
+var stickyAt = nested.filter( function ( r ) { return /position\s*:\s*sticky/.test( r.body ) && r.selectors.some( function ( x ) { return x.indexOf( 'fh-cr-lines' ) >= 0; } ); } );
+check( 'printing is unchanged: everything of the frozen headings is screen only',
+	stickyAt.length > 0 && nested.every( function ( r ) {
+		var ours = r.selectors.some( function ( x ) { return /fh-cr-lines-(frame|wrap)/.test( x ); } );
+		return ! ours || r.at.some( function ( a ) { return /^@media screen\b/.test( a ); } );
+	} ) );
+check( 'on a phone (below 601 px WordPress\'s admin bar is not fixed) the headings stick to the very top',
+	headRules.some( function ( r ) { return '0' === decl( r.body, 'top' ) && r.at.join( ' ' ).indexOf( '@media screen and (max-width: 600px)' ) >= 0; } ) );
+var frameRule = nested.filter( function ( r ) { return r.selectors.indexOf( '.fh-cr-order .fh-cr-lines-frame' ) >= 0; } )[0];
+check( 'the frame is a size container named fh-cr-lines', !! frameRule && /^fh-cr-lines\s*\/\s*inline-size$/.test( decl( frameRule.body, 'container' ) || '' ) );
+var windowMode = nested.filter( function ( r ) { return 0 === r.at.filter( function ( a ) { return /^@container/.test( a ); } ).length && r.selectors.indexOf( '.fh-cr-order .fh-cr-lines-frame > .fh-cr-lines-wrap' ) >= 0; } )[0];
+check( 'while the table fits, its wrapper is no scroll box (a box that scrolls, even only sideways, would hold the headings inside it) — and that beats the wrappers\' overflow-x: auto',
+	!! windowMode && 'visible' === decl( windowMode.body, 'overflow' ) && specificity( '.fh-cr-order .fh-cr-lines-frame > .fh-cr-lines-wrap' ) > specificity( '.fh-cr-grid-wrap' ) );
+// Nothing else between a heading and the window may scroll or clip: no rule outside the narrow-box blocks gives the
+// order form, the page wrapper, the frame or the lines wrapper an overflow (cells and the panel are not ancestors of a heading).
+var clipsAncestor = [];
+nested.forEach( function ( r ) {
+	var ov = /(^|;|\s)overflow(-x|-y)?\s*:\s*(?!\s|visible)/.test( r.body );
+	if ( ! ov || r.at.some( function ( a ) { return /^@container fh-cr-lines/.test( a ); } ) ) {
+		return;
+	}
+	r.selectors.forEach( function ( x ) {
+		if ( /(\.fh-cr-order|#fh-cr-order|\.fh-cr-wrap|\.fh-cr-lines-frame|\.fh-cr-lines-wrap|#fh-cr-lines|\.fh-cr-grid|thead|> tr)$/.test( x ) && ! /\.fh-cr-grid-wrap$/.test( x ) ) {
+			clipsAncestor.push( x );
+		}
+	} );
+} );
+check( 'no other rule makes a box around the headings scroll or clip (that would quietly unfreeze them)', 0 === clipsAncestor.length, JSON.stringify( clipsAncestor ) );
+// Too narrow for the whole table: one block per view, each threshold = the min-width it gives that table.
+var VIEWS = {
+	entry: '.fh-cr-order[data-view="entry"]:not([data-more="1"])',
+	more: '.fh-cr-order[data-view="entry"][data-more="1"]',
+	numbers: '.fh-cr-order[data-view="numbers"]'
+};
+Object.keys( VIEWS ).forEach( function ( v ) {
+	var pre = VIEWS[ v ];
+	var inBlock = nested.filter( function ( r ) { return r.at.some( function ( a ) { return /^@container fh-cr-lines \(max-width: \d+\.98px\)$/.test( a ); } ) && r.selectors.some( function ( x ) { return 0 === x.indexOf( pre + ' ' ); } ); } );
+	var at = inBlock.length ? inBlock[0].at.filter( function ( a ) { return /^@container/.test( a ); } )[0] : '';
+	var limit = at ? parseInt( /max-width: (\d+)\.98px/.exec( at )[1], 10 ) + 1 : 0;
+	var same = inBlock.every( function ( r ) { return r.at.indexOf( at ) >= 0; } );
+	var box = inBlock.filter( function ( r ) { return r.selectors.indexOf( pre + ' .fh-cr-lines-frame > .fh-cr-lines-wrap' ) >= 0; } )[0];
+	var table = inBlock.filter( function ( r ) { return r.selectors.indexOf( pre + ' .fh-cr-lines-wrap > .fh-cr-grid' ) >= 0; } )[0];
+	var head = inBlock.filter( function ( r ) { return r.selectors.indexOf( pre + ' .fh-cr-lines-wrap > .fh-cr-grid > thead > tr > th' ) >= 0; } )[0];
+	check( v + ': narrower than ' + limit + ' px the table keeps ' + limit + ' px and scrolls in its own box (sideways and down, no taller than the window), the headings at that box\'s top — never wider than a wrapper that does not scroll',
+		limit > 0 && same && !! box && 'auto' === decl( box.body, 'overflow' ) && /^calc\(100vh - var\(--wp-admin--admin-bar--height, 32px\)/.test( decl( box.body, 'max-height' ) || '' )
+			&& !! table && limit + 'px' === decl( table.body, 'min-width' ) && !! head && '0' === decl( head.body, 'top' ),
+		JSON.stringify( { at: at, rules: inBlock.length } ) );
+	// A min-width this view's table has anywhere else must not exceed the block's threshold (else it spills in the window mode).
+	var wider = nested.filter( function ( r ) {
+		var mw = decl( r.body, 'min-width' );
+		return mw && /px$/.test( mw ) && parseInt( mw, 10 ) > limit && r.selectors.some( function ( x ) { return new RegExp( '^' + pre.replace( /[.*+?^${}()|[\]\\]/g, '\\$&' ).replace( ':not\\(\\[data-more="1"\\]\\)', '(:not\\(\\[data-more="1"\\]\\))?' ) + ' \\.fh-cr-grid$' ).test( x ); } );
+	} );
+	check( v + ': no min-width elsewhere makes this view\'s table wider than ' + limit + ' px', limit > 0 && 0 === wider.length, JSON.stringify( wider.map( function ( r ) { return r.selectors.join( ',' ) + ' ' + decl( r.body, 'min-width' ); } ) ) );
+} );
+var minMore = /\.fh-cr-order\[data-view="entry"\]\[data-more="1"\] \.fh-cr-grid \{\s*min-width: (\d+)px;/.exec( adminCss );
+var minNumbers = /\.fh-cr-order\[data-view="numbers"\] \.fh-cr-grid \{\s*min-width: (\d+)px;/.exec( adminCss );
+check( 'More columns and Numbers: the width at which they start to scroll in their box is exactly the min-width their table already has (1040 / 1020 px)',
+	!! minMore && !! minNumbers && adminCss.indexOf( '@container fh-cr-lines (max-width: ' + ( minMore[1] - 1 ) + '.98px)' ) >= 0 && adminCss.indexOf( '@container fh-cr-lines (max-width: ' + ( minNumbers[1] - 1 ) + '.98px)' ) >= 0 );
+
 console.log( failures ? failures + ' of ' + checks + ' checks FAILED' : 'All ' + checks + ' checks passed' );
 process.exit( failures ? 1 : 0 );

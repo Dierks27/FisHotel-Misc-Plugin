@@ -2352,6 +2352,112 @@ a.fh-cr-unknown {
 	}
 }
 
+/*
+ * The column headings stay in sight while the lines scroll, like a frozen
+ * top row in a spreadsheet (the owner, 12-18-26: on a 31-line order he kept
+ * scrolling up to see which column was which).
+ *
+ * A heading can only stick to the window when no box between it and the
+ * window scrolls — and the table's wrapper scrolls sideways. So:
+ * - the whole table fits its box (Entry at every width from about 730 px;
+ *   More columns and Numbers from 1280 px): the wrapper does not scroll,
+ *   and each heading sticks under WordPress's admin bar (its own height
+ *   variable: 32 px, 46 px on a narrow screen; on a phone the bar scrolls
+ *   away, so the top of the window);
+ * - the table is wider than its box: it keeps its width and scrolls in its
+ *   own box, sideways and down, no taller than the window, with the
+ *   headings at the top of that box — still over their own columns.
+ * The box is measured with a container query on .fh-cr-lines-frame
+ * (views/order.php). Each threshold is the narrowest that view's table gets
+ * and is also given to the table as its min-width there — so no table is
+ * ever wider than a wrapper that does not scroll (a column made wider must
+ * raise its number; tests/clean-room-admin.test.js checks they agree).
+ *
+ * Stacking: page < the headings (3) < an open suggestion list (50) <
+ * WordPress's admin bar and menus. A heading is opaque (the table's own
+ * colour, light or dark) with its line under it; nothing moves when it
+ * starts to stick. Screen only: a printed order is as before.
+ */
+@media screen {
+	.fh-cr-order .fh-cr-lines-frame {
+		container: fh-cr-lines / inline-size;
+	}
+
+	.fh-cr-order .fh-cr-lines-frame > .fh-cr-lines-wrap {
+		overflow: visible;
+	}
+
+	.fh-cr-order .fh-cr-lines-wrap > .fh-cr-grid > thead > tr > th {
+		position: sticky;
+		top: var(--wp-admin--admin-bar--height, 32px);
+		z-index: 3;
+		background-color: var(--fh-da-raised, var(--fh-bg-secondary, #2d2d2d));
+	}
+
+	/* A field reached with Enter, Tab or a click never stops under the headings. */
+	.fh-cr-order .fh-cr-lines-wrap > .fh-cr-grid > tbody input,
+	.fh-cr-order .fh-cr-lines-wrap > .fh-cr-grid > tbody select,
+	.fh-cr-order .fh-cr-lines-wrap > .fh-cr-grid > tbody textarea,
+	.fh-cr-order .fh-cr-lines-wrap > .fh-cr-grid > tbody button,
+	.fh-cr-order .fh-cr-lines-wrap > .fh-cr-grid > tbody a {
+		scroll-margin-top: 80px;
+	}
+}
+
+/* On a phone WordPress's admin bar scrolls away with the page (it is not fixed below 601 px). */
+@media screen and (max-width: 600px) {
+	.fh-cr-order .fh-cr-lines-wrap > .fh-cr-grid > thead > tr > th {
+		top: 0;
+	}
+}
+
+@media screen {
+	@container fh-cr-lines (max-width: 679.98px) {
+		.fh-cr-order[data-view="entry"]:not([data-more="1"]) .fh-cr-lines-frame > .fh-cr-lines-wrap {
+			overflow: auto;
+			max-height: calc(100vh - var(--wp-admin--admin-bar--height, 32px) - 24px);
+		}
+
+		.fh-cr-order[data-view="entry"]:not([data-more="1"]) .fh-cr-lines-wrap > .fh-cr-grid {
+			min-width: 680px;
+		}
+
+		.fh-cr-order[data-view="entry"]:not([data-more="1"]) .fh-cr-lines-wrap > .fh-cr-grid > thead > tr > th {
+			top: 0;
+		}
+	}
+
+	@container fh-cr-lines (max-width: 1039.98px) {
+		.fh-cr-order[data-view="entry"][data-more="1"] .fh-cr-lines-frame > .fh-cr-lines-wrap {
+			overflow: auto;
+			max-height: calc(100vh - var(--wp-admin--admin-bar--height, 32px) - 24px);
+		}
+
+		.fh-cr-order[data-view="entry"][data-more="1"] .fh-cr-lines-wrap > .fh-cr-grid {
+			min-width: 1040px;
+		}
+
+		.fh-cr-order[data-view="entry"][data-more="1"] .fh-cr-lines-wrap > .fh-cr-grid > thead > tr > th {
+			top: 0;
+		}
+	}
+
+	@container fh-cr-lines (max-width: 1019.98px) {
+		.fh-cr-order[data-view="numbers"] .fh-cr-lines-frame > .fh-cr-lines-wrap {
+			overflow: auto;
+			max-height: calc(100vh - var(--wp-admin--admin-bar--height, 32px) - 24px);
+		}
+
+		.fh-cr-order[data-view="numbers"] .fh-cr-lines-wrap > .fh-cr-grid {
+			min-width: 1020px;
+		}
+
+		.fh-cr-order[data-view="numbers"] .fh-cr-lines-wrap > .fh-cr-grid > thead > tr > th {
+			top: 0;
+		}
+	}
+}
+
 /* Reserved (Reserve::state(), one rule for every screen): a tag in the
    RESERVED badge's purple — "1 of 2 reserved (#1234)" beside a CLEARED or
    READY badge says the split at a glance; "all 1 reserved (#1234)" says
