@@ -4629,8 +4629,22 @@ class Missed {
 					$id   = null !== $place
 						? self::write_at( $store, $place, array( 'kind' => 'note', 'value' => null, 'note' => $note ), $base )
 						: self::write_note( $store, $read['tanks'], (string) $answer['water'], $note, $base );
+					// A copper-start answer that logged the copper: that entry stays in the log (a row of the water), and
+					// it is what ends the hold — so the hold does not come back (FUZZ-5 TB: say so, never "open again").
+					$stays = '';
+					if ( self::COPPER_START === (string) $answer['subject'] ) {
+						foreach ( $read['logs'] as $log ) {
+							$kind = (string) ( $log['kind'] ?? '' );
+							if ( ( 'copper' === $kind || ( 'dose' === $kind && 'copper' === Protocol::medication_key( (string) ( $log['note'] ?? '' ) ) ) ) && self::site_day( (string) ( $log['logged_at'] ?? '' ), Clean_Room::timezone() ) === (string) $answer['due'] && self::site_day( (string) ( $log['created_at'] ?? '' ), Clean_Room::timezone() ) === (string) $answer['day'] ) {
+								$stays = (string) $answer['due'];
+							}
+						}
+					}
 					return false === $id ? array( 'error' => __( 'It could not be saved.', 'fishotel-misc-plugin' ) ) : array(
-						'message' => __( 'Taken back. It is open again.', 'fishotel-misc-plugin' ),
+						'message' => '' !== $stays
+							/* translators: %s: date */
+							? sprintf( __( 'Taken back. The copper it logged for %s stays in the log, so these fish are not held again; delete that entry if no copper went in.', 'fishotel-misc-plugin' ), \FisHotel\Misc\Dates::us( $stays ) )
+							: __( 'Taken back. It is open again.', 'fishotel-misc-plugin' ),
 						'log_ids' => array( (int) $id ),
 					);
 				}

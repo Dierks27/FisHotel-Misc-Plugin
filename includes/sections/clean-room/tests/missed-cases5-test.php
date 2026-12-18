@@ -848,6 +848,22 @@ check_same( 'RF off and on again: the kept run done on 12-15 stays done with its
 // (they are the ones no entry day can still reach).
 check( 'Store::missed_closed() keeps the newest when there are more than 500', false !== strpos( (string) file_get_contents( dirname( __DIR__ ) . '/class-store.php' ), "closed_date >= %s ORDER BY closed_date DESC, id DESC LIMIT 500" ) );
 
+// Take back of a hold answer that logged the copper (FUZZ-5 TB, rp/takeback5): Test Goby (511) checked in 12-01, no
+// copper — held on 12-04; answered "It went in on 12-01-26 — log it now" (a copper dose logged for 12-01). Taken back
+// on 12-06: the note goes, the copper entry stays and keeps the QT started, so the answer says that (not "open again").
+$s    = fresh();
+$a    = group( $s, 511, 'Test Goby', 3, d( 1 ) );
+$s->clock = d( 4 ) . ' 15:00:00';
+$hold = item_of( m( $s, d( 4 ) ), 'copper_start' );
+$r    = answer( $s, d( 4 ), $hold, 'logcu', array( 'amount' => '3.3', 'unit' => 'ml' ) );
+$back = array();
+$s->clock = d( 6 ) . ' 15:00:00';
+foreach ( (array) m( $s, d( 6 ) )['answered'] as $ans ) {
+	$back[] = Missed::answer( $s, array( 'verb' => 'off', 'row' => (string) $ans['id'] ), array( 'actor_id' => 8, 'source' => 'manual' ), d( 6 ), $settings, $protocols )['message'] ?? '';
+}
+check_same( 'take back of "log it now" on a hold: says the copper entry stays', array( 'Taken back. The copper it logged for 12-01-26 stays in the log, so these fish are not held again; delete that entry if no copper went in.' ), $back );
+check( '…and so it is: not held on 12-07', array() === (array) m( $s, d( 7 ) )['held'] );
+
 // REVIEW-4 should 2 — two writers of the plan log. A screen reads the room on 12-05 (Building 600 on 14 Day CM, its
 // schedule changed by nobody); while it works, Settings changes Building 600 to 14 Day CF and logs it (12-05). The
 // screen then stores what it worked out: the Settings entry stays (read, merge, write), and a later read keeps it.
