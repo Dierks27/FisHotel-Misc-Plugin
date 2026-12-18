@@ -1596,9 +1596,10 @@ class Store {
 	}
 
 	/**
-	 * The groups closed on or after a day (0.46.39, Missed: where they stood
-	 * still tells whether another group came into a quarantine already
-	 * running): id, checkin_date, qt_start_date, tank_id, status.
+	 * The groups closed on or after a day, the newest first — at most 500
+	 * (0.46.39, Missed: where they stood still tells whether another group
+	 * came into a quarantine already running): id, checkin_date,
+	 * qt_start_date, tank_id, status.
 	 *
 	 * @param string $from Y-m-d.
 	 * @return array[]
@@ -1610,7 +1611,7 @@ class Store {
 		global $wpdb;
 		try {
 			$rows = $wpdb->get_results(
-				$wpdb->prepare( 'SELECT id, checkin_date, qt_start_date, tank_id, status FROM ' . self::table( 'stays' ) . " WHERE status = 'closed' AND closed_date >= %s ORDER BY id ASC LIMIT 500", (string) $from ), // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+				$wpdb->prepare( 'SELECT id, checkin_date, qt_start_date, tank_id, status FROM ' . self::table( 'stays' ) . " WHERE status = 'closed' AND closed_date >= %s ORDER BY closed_date DESC, id DESC LIMIT 500", (string) $from ), // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
 				ARRAY_A
 			);
 		} catch ( \Throwable $e ) {

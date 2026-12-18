@@ -844,6 +844,10 @@ for ( $n = 15; $n <= 22; $n++ ) {
 }
 check_same( 'RF off and on again: the kept run done on 12-15 stays done with its doses; bath 12-21', $want, $got );
 
+// verify5b should: the groups closed since the log is read from are read newest first — past 500 of them, the oldest go
+// (they are the ones no entry day can still reach).
+check( 'Store::missed_closed() keeps the newest when there are more than 500', false !== strpos( (string) file_get_contents( dirname( __DIR__ ) . '/class-store.php' ), "closed_date >= %s ORDER BY closed_date DESC, id DESC LIMIT 500" ) );
+
 // REVIEW-4 should 2 — two writers of the plan log. A screen reads the room on 12-05 (Building 600 on 14 Day CM, its
 // schedule changed by nobody); while it works, Settings changes Building 600 to 14 Day CF and logs it (12-05). The
 // screen then stores what it worked out: the Settings entry stays (read, merge, write), and a later read keeps it.
