@@ -2781,6 +2781,38 @@ class Missed {
 				}
 			}
 		}
+		// Day one (the install day): a dose of this water's run that is only taken as given (another group's plan dose
+		// before the install day, no row) counts like a given one for a group that stood here on or after its QT start
+		// that day — when that group had no dose of its own taken as given (the owner's rule: a dose given on or after
+		// a newcomer's QT start counts for it).
+		foreach ( $runs as $med => $run ) {
+			$taken = array();
+			foreach ( $judged as $at => $clock ) {
+				foreach ( (array) $walks[ $med ][ $at ]['counted'] as $c ) {
+					if ( 'assumed' === (string) $c['how'] && strcmp( (string) $c['date'], (string) $judged[ $at ]['begin'] ) >= 0 ) {
+						$taken[ (string) $c['date'] ] = true;
+					}
+				}
+			}
+			foreach ( $taken ? $judged : array() as $at => $clock ) {
+				$walk = $walks[ $med ][ $at ];
+				if ( 'done' === $walk['state'] || isset( $done[ $med ][ $at ] ) || '' !== $clock['hist']['finished'] || in_array( 'assumed', array_column( (array) $walk['counted'], 'how' ), true ) ) {
+					continue;
+				}
+				$add = array();
+				foreach ( array_keys( $taken ) as $day ) {
+					if ( strcmp( $day, (string) $clock['begin'] ) >= 0 && ! in_array( $day, $clock['doses'][ $med ], true ) ) {
+						$add[] = $day;
+					}
+				}
+				if ( $add ) {
+					$list = array_merge( $clock['doses'][ $med ], $add );
+					sort( $list );
+					$judged[ $at ]['doses'][ $med ] = $list;
+					$walks[ $med ][ $at ]           = self::stint_walk( $run['rule'], $run['plan'], $clock['rstart'], $clock['begin'], $list, $clock['arrive'][ $med ], $today, $clock['assume'][ $med ], $clock['hist']['prev'][ $med ] ?? null );
+				}
+			}
+		}
 		// The runs of a medication this stint has none of, kept from the stint the group last stood in that had it.
 		$extra_runs = array();
 		foreach ( $judged as $at => $clock ) {
