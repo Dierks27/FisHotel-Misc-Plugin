@@ -1361,8 +1361,10 @@ function inv_ran_on( $s, $os, array $ol, $w, $eve, array $scheds ) {
 	}
 	$first = Missed::water_on( $ol, $os );
 	$first = '' !== $first ? $first : (string) $ol[0][1];
-	if ( 0 === strpos( $first, 's' ) ) {
-		return true; // Started in a temporary tank (its rows are never read): taken as started.
+	foreach ( array_merge( array( $first ), Missed::waters_on( $ol, $os ) ) as $x ) {
+		if ( 0 === strpos( (string) $x, 's' ) ) {
+			return true; // Started in a temporary tank, that morning too (its rows are never read): taken as started.
+		}
 	}
 	$step  = Missed::copper_start_step( $sched( $first, $os ), 0 === strpos( $first, 's' ) ? '' : 'spa' );
 	if ( null === $step ) {

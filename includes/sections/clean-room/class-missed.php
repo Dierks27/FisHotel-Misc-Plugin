@@ -1156,8 +1156,10 @@ class Missed {
 		}
 		$first = self::water_on( $line, $start );
 		$first = '' !== $first ? $first : ( $line ? (string) $line[0][1] : (string) $w );
-		if ( self::is_tank( $first ) ) {
-			return true; // It started in a temporary tank, whose rows are never read: taken as started.
+		foreach ( array_merge( array( $first ), self::waters_on( $line, $start ) ) as $x ) {
+			if ( self::is_tank( $x ) ) {
+				return true; // It started in a temporary tank (that morning too), whose rows are never read: taken as started.
+			}
 		}
 		$began = $body( $first, $start );
 		$step  = is_array( $began ) ? self::copper_start_step( (array) $began['steps'], (string) $began['area'] ) : null;
