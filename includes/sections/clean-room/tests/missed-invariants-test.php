@@ -2382,6 +2382,57 @@ function inv_world( $seed ) {
 	}
 }
 
+echo "A31. A schedule changed before the To do was drawn, and back (or on) that evening: only what that To do showed is red (ROUND-5 S6.5)\n";
+// Building 600 on 14 Day CF; the Goby in 621 from 12-05 (QT start), every step the To do shows is done. Day 15 is
+// 12-19: CF asks a copper test that day, Trifecta does not ("25 % water change, then the combo").
+// - back:  12-19 at 6:30 AM the building goes to Trifecta, the To do (Trifecta) is done, at 7 PM back to 14 Day CF.
+// - cq:    12-18 at 7 PM to CQ; 12-19 at 6:30 AM to Trifecta, the To do done, at 7 PM back to CQ.
+// - on:    12-19 at 6:30 AM to Trifecta, the To do done, at 7 PM on to CQ (a day with three schedules).
+// - eve:   (control) 12-18 at 7 PM to Trifecta, 12-19 the To do (Trifecta) done, at 7 PM back to 14 Day CF.
+// - after: 12-19 the To do (CF) done at 3 PM, then to Trifecta and back at 4 PM: nothing to list either.
+// The 12-19 To do never showed a copper test: no "No copper reading on 12-19-26." on 12-20 or 12-21 (0.46.38 has
+// none). The Clean Room day is the one each world had before: a change made and undone moves no finish (I6); "on"
+// keeps 12-19, the day 15 of the morning's Trifecta (a group that finished on a morning's schedule finished, f75a575).
+foreach ( array( 'back', 'cq', 'on', 'eve', 'after' ) as $how ) {
+	$s = fresh();
+	inv_b6( $s, '14 Day CF' );
+	$g = group( $s, 621, 'Test Goby', 2, d( 5 ) );
+	for ( $n = 5; $n <= 18; $n++ ) {
+		m( $s, d( $n ) );
+		inv_all( $s, d( $n ) );
+	}
+	if ( 'cq' === $how ) {
+		inv_sched( $s, 6, 'CQ', d( 18 ), '19:00:00' );
+	} elseif ( 'eve' === $how ) {
+		inv_sched( $s, 6, 'Trifecta', d( 18 ), '19:00:00' );
+	}
+	if ( in_array( $how, array( 'back', 'cq', 'on' ), true ) ) {
+		inv_sched( $s, 6, 'Trifecta', d( 19 ), '06:30:00' );
+	}
+	m( $s, d( 19 ) );
+	$shown = array();
+	foreach ( (array) ( $s->room( d( 19 ), $settings, $protocols )['todo']['blocks'] ?? array() ) as $block ) {
+		if ( 'system' === $block['type'] && 6 === (int) $block['building_id'] ) {
+			foreach ( (array) $block['items'] as $item ) {
+				$shown[] = (string) $item['kind'];
+			}
+		}
+	}
+	inv_all( $s, d( 19 ) );
+	if ( 'after' === $how ) {
+		inv_sched( $s, 6, 'Trifecta', d( 19 ), '16:00:00' );
+		inv_sched( $s, 6, '14 Day CF', d( 19 ), '16:05:00' );
+	} else {
+		inv_sched( $s, 6, array( 'back' => '14 Day CF', 'cq' => 'CQ', 'on' => 'CQ', 'eve' => '14 Day CF' )[ $how ], d( 19 ), '19:00:00' );
+	}
+	$m20 = m( $s, d( 20 ) );
+	$m21 = m( $s, d( 21 ) );
+	check( "$how: the To do of 12-19 " . ( 'after' === $how ? 'asked' : 'did not ask' ) . ' a copper test', ( 'after' === $how ) === in_array( 'test', $shown, true ), json_encode( $shown ) );
+	check( "…$how: nothing listed on 12-20 and 12-21", array() === inv_ids( $m20 ) && array() === inv_ids( $m21 ), json_encode( array( texts( $m20 ), texts( $m21 ) ) ) );
+	$f = inv_finish( $s, $m20, $g, d( 20 ) );
+	check( "…$how: the Clean Room day " . ( 'cq' === $how ? '12-20 (CQ)' : '12-19' ), ( 'cq' === $how ? d( 20 ) : d( 19 ) ) === $f, $f );
+}
+
 echo "\nB. Random quarantines: " . INV_WORLDS . ' worlds × ' . INV_DAYS . " days, every morning\n";
 $GLOBALS['INV_N'] = array();
 $t0               = microtime( true );

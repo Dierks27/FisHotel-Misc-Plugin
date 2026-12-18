@@ -276,12 +276,13 @@ class Missed {
 	 * The plan log with the schedules as they are now (pure). A water seen
 	 * for the first time is logged "since ever" (day ''); one whose
 	 * signature differs from its last entry gets an entry dated today — the
-	 * day of the change belongs to the new schedule. A change made and
-	 * undone on one day leaves nothing (the day's last entry wins; an entry
-	 * equal to the one before it is dropped); a day that ends on another
-	 * schedule keeps its earlier entries too (up to DAY_ENTRIES in all),
-	 * for the finish of that day's To do only — back to one the day already
-	 * had, what came after it that day goes. A day earlier than the last
+	 * day of the change belongs to the new schedule. The day's last entry is
+	 * the day's schedule (plan_at()); the day's other schedules stay before
+	 * it (up to DAY_ENTRIES in all, each once) as what that day's To do may
+	 * have been drawn on — also when the day ends on the schedule it began
+	 * with: such a day is no change (stints(): no stint, no finish, no run
+	 * moves, I6), only its one-day facts are the steps every schedule of
+	 * the day asked (step_lines()). A day earlier than the last
 	 * entry (a screen reading the past) writes nothing. Entries no open
 	 * group can reach any more ($floor: the earliest day read) are pruned,
 	 * the last one on or before it kept; waters $keep does not name with no
@@ -306,19 +307,24 @@ class Missed {
 				$log = array( array( '', $sig ) );
 			} elseif ( $last[1] !== $sig && Replay::is_date( $today ) && ( '' === $last[0] || strcmp( (string) $today, $last[0] ) >= 0 ) ) {
 				// The day's last entry is the day's schedule; the day's earlier ones stay as what that day's To do may
-				// have been drawn on (stints(): its finish), unless the day ends on the schedule it began with — a
-				// change made and undone on one day leaves nothing.
+				// have been drawn on (stints(): its finish; step_lines(): its one-day facts).
 				$day = array();
 				while ( $log && (string) $today === $log[ count( $log ) - 1 ][0] ) {
 					array_unshift( $day, array_pop( $log ) );
 				}
 				$before = $log ? $log[ count( $log ) - 1 ] : null;
-				if ( null === $before || $before[1] !== $sig ) {
-					// Back to a schedule the day already had: what came after it that day is undone.
-					$at = array_search( $sig, array_column( $day, 1 ), true );
-					if ( false !== $at ) {
-						$day = array_slice( $day, 0, (int) $at );
-					}
+				// Every other schedule the day had stays: the day's To do may have been drawn on any of them (ROUND-5
+				// S6.5, step_lines()) — also when the day ends on the schedule it began with (stints() then reads the
+				// day as unchanged: nothing about its finish or its runs moves, I6).
+				$day = array_values(
+					array_filter(
+						$day,
+						static function ( $entry ) use ( $sig ) {
+							return $entry[1] !== $sig;
+						}
+					)
+				);
+				if ( $day || null === $before || $before[1] !== $sig ) {
 					$day   = array_slice( $day, -( self::DAY_ENTRIES - 1 ) );
 					$day[] = array( (string) $today, $sig );
 					foreach ( $day as $entry ) {
@@ -388,6 +394,26 @@ class Missed {
 		}
 		$body = $option['bodies'][ $sig ] ?? null;
 		return is_array( $body ) ? $body + array( 'sig' => $sig ) : null;
+	}
+
+	/**
+	 * The schedules a water had on a day before its last one (pure): the
+	 * plan log's entries of that day but the last, each once.
+	 *
+	 * @param array  $option normalize_option() (plans).
+	 * @param string $water  Water key.
+	 * @param string $day    Y-m-d.
+	 * @return string[] Signatures.
+	 */
+	private static function day_schedules( array $option, $water, $day ) {
+		$sigs = array();
+		foreach ( (array) ( $option['plans'][ (string) $water ]['log'] ?? array() ) as $entry ) {
+			if ( (string) $entry[0] === (string) $day ) {
+				$sigs[] = (string) $entry[1];
+			}
+		}
+		array_pop( $sigs );
+		return array_values( array_unique( $sigs ) );
 	}
 
 	/**
@@ -2294,8 +2320,10 @@ class Missed {
 	 * stands there now), water, body (plan_at()), it ends with a change,
 	 * a morning ]. A morning (from = to) is one of the day's earlier
 	 * schedules of that water (the day's To do may have been drawn on it) —
-	 * only its finish counts. A judged group stood in one water from its
-	 * QT start (judged()): no water it left is ever finish-checked.
+	 * only its finish counts. A day that ends on the schedule it began with
+	 * is no change: no stint, no morning (with_plans()). A judged group
+	 * stood in one water from its QT start (judged()): no water it left is
+	 * ever finish-checked.
 	 *
 	 * @param array[] $timeline timeline().
 	 * @param array   $waters   Every water (a water the log does not know: as it is now).
@@ -2316,7 +2344,20 @@ class Missed {
 			$cuts    = array( $from );
 			$morning = array(); // cut => [ sig, … ]: the day's schedules before its last (the To do of that morning).
 			$log     = array_values( (array) ( $option['plans'][ $w ]['log'] ?? array() ) );
+			$same    = array(); // The days that end on the schedule they began with: no change (with_plans()).
+			$was     = '';
 			foreach ( $log as $at => $one ) {
+				if ( ! isset( $log[ $at + 1 ] ) || $log[ $at + 1 ][0] !== $one[0] ) {
+					if ( '' !== $one[0] && $one[1] === $was ) {
+						$same[ (string) $one[0] ] = true;
+					}
+					$was = (string) $one[1];
+				}
+			}
+			foreach ( $log as $at => $one ) {
+				if ( isset( $same[ (string) $one[0] ] ) ) {
+					continue;
+				}
 				if ( '' === $one[0] || strcmp( $one[0], $from ) <= 0 || ( '' !== $to && strcmp( $one[0], $to ) > 0 ) || strcmp( $one[0], (string) $today ) > 0 ) {
 					continue;
 				}
@@ -3565,6 +3606,13 @@ class Missed {
 				$other = self::plan_at( $option, $v, $eve );
 				if ( null !== $other && (string) $other['sig'] !== (string) ( $meta['sig'] ?? '' ) ) {
 					$also[] = array( $other, $v, $eve, array() );
+				}
+				// The day's other schedules (one before the To do was drawn and gone by the evening, also back to the
+				// one the day began with): the To do may have been drawn on any of them.
+				foreach ( self::day_schedules( $option, $v, $date ) as $sig ) {
+					if ( $sig !== (string) ( $meta['sig'] ?? '' ) && ( null === $other || $sig !== (string) $other['sig'] ) && is_array( $option['bodies'][ $sig ] ?? null ) ) {
+						$also[] = array( $option['bodies'][ $sig ] + array( 'sig' => $sig ), $v, $date, array() );
+					}
 				}
 				foreach ( $also as $one ) {
 					$asked = ! is_array( $one[0] ) || empty( $one[0]['quarantine'] ) ? array() : self::day_items( $get( $one[0], $shift_on( $one[0], $one[1], $one[2] ), ! empty( $clock['cu_judged'] ) ), $dn, (string) $one[0]['area'], $one[3], $date );

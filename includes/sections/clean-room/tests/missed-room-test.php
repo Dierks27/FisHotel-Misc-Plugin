@@ -577,9 +577,13 @@ $o1 = Missed::with_plans( $opt, $now( $bcm ), d( 5 ) );
 check( 'a water seen the first time: logged since ever', array( array( '', $bcm['sig'] ) ) === $o1['plans']['b5']['log'] && isset( $o1['bodies'][ $bcm['sig'] ] ) );
 $o2 = Missed::with_plans( $o1, $now( $bcq ), d( 8 ) );
 check( 'changed on 12-08: an entry dated 12-08; 12-07 keeps 14 Day CM, 12-08 on is CQ', array( array( '', $bcm['sig'] ), array( d( 8 ), $bcq['sig'] ) ) === $o2['plans']['b5']['log'] && $bcm['sig'] === Missed::plan_at( $o2, 'b5', d( 7 ) )['sig'] && $bcq['sig'] === Missed::plan_at( $o2, 'b5', d( 8 ) )['sig'] && $bcm['sig'] === Missed::plan_at( $o2, 'b5', '2026-01-01' )['sig'] );
-check( '…and back the same day: nothing left of it', $o1['plans'] === Missed::with_plans( $o2, $now( $bcm ), d( 8 ) )['plans'] );
+// Round 6 (ROUND-5 S6.5): a change undone the same day keeps the day's other schedule before the day's last entry — the
+// To do of 12-08 may have been drawn on CQ — while every day still reads 14 Day CM (plan_at(); stints() reads no change).
+$ob = Missed::with_plans( $o2, $now( $bcm ), d( 8 ) );
+check( '…and back the same day: CQ stays as what the To do of 12-08 may have been drawn on; every day reads 14 Day CM', array( array( '', $bcm['sig'] ), array( d( 8 ), $bcq['sig'] ), array( d( 8 ), $bcm['sig'] ) ) === $ob['plans']['b5']['log'] && $bcm['sig'] === Missed::plan_at( $ob, 'b5', d( 7 ) )['sig'] && $bcm['sig'] === Missed::plan_at( $ob, 'b5', d( 8 ) )['sig'] && $bcm['sig'] === Missed::plan_at( $ob, 'b5', d( 9 ) )['sig'], json_encode( $ob['plans']['b5']['log'] ) );
 $o3 = Missed::with_plans( Missed::with_plans( $o2, $now( $bcm ), d( 11 ) ), $now( $bcq ), d( 11 ) );
-check( '…changed back on 12-11 and again the same day: the last of the day wins (CQ goes on)', $o2['plans'] === $o3['plans'] );
+check( '…changed back on 12-11 and again the same day: the last of the day wins (CQ goes on), 14 Day CM kept before it', array( array( '', $bcm['sig'] ), array( d( 8 ), $bcq['sig'] ), array( d( 11 ), $bcm['sig'] ), array( d( 11 ), $bcq['sig'] ) ) === $o3['plans']['b5']['log'] && $bcq['sig'] === Missed::plan_at( $o3, 'b5', d( 10 ) )['sig'] && $bcq['sig'] === Missed::plan_at( $o3, 'b5', d( 11 ) )['sig'], json_encode( $o3['plans']['b5']['log'] ) );
+check( '…a Save with nothing changed after it writes nothing', $o3['plans'] === Missed::with_plans( $o3, $now( $bcq ), d( 11 ) )['plans'] && $ob['plans'] === Missed::with_plans( $ob, $now( $bcm ), d( 8 ) )['plans'] );
 $o4 = Missed::with_plans( $o2, $now( $bcm ), d( 11 ) );
 check( 'three days on CQ and back: 12-08 … 12-10 judged on CQ, 12-11 on 14 Day CM', $bcq['sig'] === Missed::plan_at( $o4, 'b5', d( 10 ) )['sig'] && $bcm['sig'] === Missed::plan_at( $o4, 'b5', d( 11 ) )['sig'] );
 check( 'a screen reading a day before the last change writes nothing', $o2['plans'] === Missed::with_plans( $o2, $now( $bcm ), d( 6 ) )['plans'] );

@@ -799,8 +799,9 @@ Missed::note_plans( $s, d( 22 ), $protocols );
 check_same( 'the round-5 shape (moved from Building 600 on 12-10): not judged, as 0.46.38, 12-22 … 12-25', '', apart_on( $s, $g, array( d( 22 ), d( 23 ), d( 24 ), d( 25 ) ), null ) );
 $o['finish_follows'] = true;
 Missed::store( $o );
-// …and a change made and undone the same day leaves nothing (I6): Building 500 to 14 Day CF on 12-14 at 3 PM and back
-// to Trifecta at 4 PM — the log of Building 500 is as before (no entry dated 12-14).
+// …and a change made and undone the same day changes no day's schedule (I6): Building 500 to 14 Day CF on 12-14 at 3 PM
+// and back to Trifecta at 4 PM — every day reads Trifecta; the log keeps 14 Day CF before Trifecta on 12-14 only as
+// what that day's To do may have been drawn on (round 6, ROUND-5 S6.5: its one-day facts are those both asked).
 $s = fresh();
 $s->buildings[5]['schedule'] = 'Trifecta';
 $g = group( $s, 511, 'Test Goby', 3, d( 1 ) );
@@ -810,9 +811,13 @@ sched5( $s, 5, '14 Day CF', d( 14 ) );
 m( $s, d( 14 ) );
 sched5( $s, 5, 'Trifecta', d( 14 ) );
 m( $s, d( 14 ) );
-check_same( 'a change undone the same day leaves no entry', $before, Missed::stored()['plans']['b5']['log'] );
+$undone = Missed::stored();
+$cf_sig = array_values( array_diff( array_column( $undone['plans']['b5']['log'], 1 ), array_column( $before, 1 ) ) );
+check_same( 'a change undone the same day: the log as before, then 14 Day CF and Trifecta dated 12-14', array_merge( $before, array( array( d( 14 ), $cf_sig[0] ?? '?' ), array( d( 14 ), $before[ count( $before ) - 1 ][1] ) ) ), $undone['plans']['b5']['log'] );
+check( '…every day reads Trifecta', $before[ count( $before ) - 1 ][1] === Missed::plan_at( $undone, 'b5', d( 13 ) )['sig'] && $before[ count( $before ) - 1 ][1] === Missed::plan_at( $undone, 'b5', d( 14 ) )['sig'] && $before[ count( $before ) - 1 ][1] === Missed::plan_at( $undone, 'b5', d( 15 ) )['sig'] );
 // …also after a real change earlier that day (driver seed 131653, a fence check): Building 500 to 14 Day CF at 9 AM on
-// 12-15 (read), then to CQ at 3 PM (read) and back to 14 Day CF: the log is as it was after 9 AM — one entry of 12-15.
+// 12-15 (read), then to CQ at 3 PM (read) and back to 14 Day CF: every day reads as after 9 AM, the day ends on 14 Day
+// CF, CQ kept before it.
 sched5( $s, 5, '14 Day CF', d( 15 ) );
 m( $s, d( 15 ) );
 $after9 = Missed::stored()['plans']['b5']['log'];
@@ -820,7 +825,15 @@ sched5( $s, 5, 'CQ', d( 15 ) );
 m( $s, d( 15 ) );
 sched5( $s, 5, '14 Day CF', d( 15 ) );
 m( $s, d( 15 ) );
-check_same( 'a change undone the same day after a real one: as after the real one', $after9, Missed::stored()['plans']['b5']['log'] );
+$after3 = Missed::stored();
+$read9  = array();
+$read3  = array();
+foreach ( array( 13, 14, 15, 16 ) as $n ) {
+	$read9[] = Missed::plan_at( array( 'plans' => array( 'b5' => array( 'log' => $after9 ) ) ) + $after3, 'b5', d( $n ) )['sig'];
+	$read3[] = Missed::plan_at( $after3, 'b5', d( $n ) )['sig'];
+}
+$last15 = array_values( array_filter( $after3['plans']['b5']['log'], static function ( $e ) { return d( 15 ) === $e[0]; } ) );
+check( 'a change undone the same day after a real one: every day reads as after the real one; 12-15 ends on 14 Day CF with CQ before it', $read9 === $read3 && 2 === count( $last15 ) && $after9[ count( $after9 ) - 1 ] === $last15[1] && $last15[0][1] !== $last15[1][1], json_encode( array( $read9, $read3, $after3['plans']['b5']['log'] ) ) );
 
 // S6.2 RF, done is done when a run is switched off and on (verify5b rfmove, driver seed 120121). Test Goby in 511 from
 // 12-01, QT 12-03 (day N = 12-(N+2)); moved to 512 on 12-10 at 5 PM, back to 511 on 12-13 at 7 AM (one building).
