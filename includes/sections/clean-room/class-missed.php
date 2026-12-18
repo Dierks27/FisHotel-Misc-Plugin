@@ -1867,6 +1867,18 @@ class Missed {
 				$reach = Replay::is_date( $day ) && ( '' === $reach || strcmp( $day, $reach ) < 0 ) ? $day : $reach;
 			}
 		}
+		// The install day's plan, while a group that was open then is still open (judged or not: a past order is judged
+		// for nothing on the schedule its water had that morning — ROUND-5 B6).
+		foreach ( $open as $one ) {
+			$day = self::start_of( $one[0] );
+			if ( Replay::is_date( $option['since'] ) && Replay::is_date( $day ) && strcmp( $day, (string) $option['since'] ) < 0 ) {
+				$eve   = Replay::add_days( (string) $option['since'], -1 );
+				$reach = '' === $reach || strcmp( $eve, $reach ) < 0 ? $eve : $reach;
+				foreach ( $one[2] as $entry ) {
+					$keep[ (string) $entry[1] ] = true;
+				}
+			}
+		}
 		$reach                = Replay::is_date( $reach ) ? self::latest( array( '0000-01-01', Replay::add_days( $reach, -3 ) ) ) : '';
 		$reach                = '' !== $reach && strcmp( $reach, $look_back ) > 0 ? $look_back : $reach;
 		$reach                = '' !== $reach && strcmp( $reach, Replay::add_days( $today, -self::READ_FLOOR ) ) < 0 ? Replay::add_days( $today, -self::READ_FLOOR ) : $reach;

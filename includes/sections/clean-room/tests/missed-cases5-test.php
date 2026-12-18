@@ -171,6 +171,49 @@ foreach ( array( 'Goby day 20' => 1, 'Blenny day 10' => 11 ) as $label => $start
 	}
 }
 
+// B6 (REVIEW-5 must 3) — the install-day plan is never pruned while a group open on the install day is still open.
+// Installed 12-20. Test Goby (511) from 12-01, one Metronidazole dose (12-02): a past order. On 12-22 Building 500
+// changes to a custom schedule with the bath and move on day 45. Test Blenny comes into 611 (Building 600) on 01-19
+// (judged, it alone in its water). The log is read from 30 days back: from 01-22 a log cut there would know Building
+// 500 only from 12-22 on, the 45-day schedule — Goby would then be judged on it. It is not: to 02-13 nothing names
+// Goby, it has no shift, and Building 500's log keeps its install-day entry.
+$s    = fresh( array( 'since' => d( 20 ) ) );
+$g    = group( $s, 511, 'Test Goby', 3, d( 1 ) );
+perfect( $s, 5, d( 1 ), d( 1 ), d( 19 ), array(), false );
+metro( $s, 5, d( 2 ) );
+$keep = $protocols;
+$long = $protocols['templates']['14 Day CM'];
+foreach ( $long as $i => $st ) {
+	if ( 1 === preg_match( \FisHotel\Misc\Sections\Clean_Room\Line_Dates::MOVE_STEP, (string) $st['label'] ) ) {
+		$long[ $i ]['day'] = 45;
+	}
+}
+$protocols['templates']['Long Test'] = $long;
+$named = array();
+$shift = array();
+for ( $n = 20; $n <= 75; $n++ ) {
+	$s->clock = d( $n ) . ' 15:00:00';
+	if ( 22 === $n ) {
+		Missed::note_plans( $s, d( $n ), $protocols );
+		$s->buildings[5]['schedule'] = 'Long Test';
+		Missed::note_plans( $s, d( $n ), $protocols );
+	}
+	if ( 50 === $n ) {
+		group( $s, 611, 'Test Blenny', 3, d( 50 ) );
+	}
+	$mm = Missed::for_request( $s, d( $n ), $settings, $protocols );
+	if ( naming5( $mm, $g ) ) {
+		$named[] = d( $n );
+	}
+	if ( isset( $mm['shift'][ $g ] ) ) {
+		$shift[] = d( $n );
+	}
+}
+$protocols = $keep;
+check_same( 'B6 a past order after the log is read from past the install day: nothing names it', array(), $named );
+check_same( 'B6 …no shift', array(), $shift );
+check_same( 'B6 …Building 500 keeps its install-day entry', '', (string) ( get_option( Missed::OPTION )['plans']['b5']['log'][0][0] ?? 'x' ) );
+
 // S6.2 RF — a run done is done with the doses it counted, also after its rule changes. Test Goby (511) from 12-01:
 // Metronidazole 12-02, 04, 07 (3 apart: allowed, one day late), 09, 11 — done on 12-11 (planned last 12-10: shift 1,
 // bath 12-17); the fluke treatment 12-08 and 12-14. Test Blenny (512) from 12-10 gets its own doses 12-13, 15, 17
