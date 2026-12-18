@@ -823,9 +823,12 @@ class Settings {
 		$op     = isset( $raw['op'] ) && is_scalar( $raw['op'] ) ? sanitize_key( (string) $raw['op'] ) : '';
 		$option = Missed::stored();
 		if ( 'finish' === $op ) {
-			$on                       = isset( $raw['on'] ) && is_scalar( $raw['on'] ) && '1' === (string) $raw['on'];
+			$on = isset( $raw['on'] ) && is_scalar( $raw['on'] ) && '1' === (string) $raw['on'];
+			self::note_plans(); // The tick is part of each schedule as the missed steps read it: the days before keep it.
+			$option                   = Missed::stored();
 			$option['finish_follows'] = $on;
 			Missed::store( $option );
+			self::note_plans();
 			$out['message'] = $on
 				? __( 'Saved. The bath and the move to the Clean Room wait for late medication runs.', 'fishotel-misc-plugin' )
 				: __( 'Saved. The bath and the move to the Clean Room keep the schedule\'s days.', 'fishotel-misc-plugin' );

@@ -186,7 +186,7 @@ class Missed {
 					'quarantine' => ! empty( $body['quarantine'] ),
 					'start'      => Replay::is_date( $body['start'] ?? null ) ? (string) $body['start'] : '',
 					'runs'       => is_array( $body['runs'] ?? null ) ? array_filter( $body['runs'], 'is_array' ) : array(),
-				);
+				) + ( array_key_exists( 'follows', $body ) ? array( 'follows' => ! empty( $body['follows'] ) ) : array() );
 			}
 		}
 		$out_plans = array();
@@ -218,10 +218,13 @@ class Missed {
 	 * whose plan fits it. The signature covers only what is judged: the
 	 * steps' kinds, days, repeats, areas and the label they are matched by
 	 * (case and spacing aside, in any order), the area, the day 1, the
-	 * rules. A rename, a Save with nothing changed, a note: the same.
+	 * rules, and the tick "the bath day follows the runs" (so turning it
+	 * on or off is a change like any other: the days before keep the tick
+	 * they had, a group that finished stays finished). A rename, a Save
+	 * with nothing changed, a note: the same.
 	 *
 	 * @param array $water  A water of room() (steps, area, quarantine, start, type).
-	 * @param array $option normalize_option() (rules).
+	 * @param array $option normalize_option() (rules, finish_follows).
 	 * @return array{sig: string, body: array}
 	 */
 	public static function plan_body( array $water, array $option ) {
@@ -248,13 +251,14 @@ class Missed {
 			'quarantine' => ! empty( $water['quarantine'] ),
 			'start'      => 'temp' === (string) ( $water['type'] ?? '' ) && Replay::is_date( $water['start'] ?? null ) ? (string) $water['start'] : '',
 			'runs'       => array(),
+			'follows'    => ! empty( $option['finish_follows'] ), // "The bath day follows the runs" as it was (P3).
 		);
 		foreach ( self::runs_of( array( 'steps' => $steps, 'area' => $body['area'] ), $option ) as $med => $run ) {
 			$body['runs'][ $med ] = $run['rule'];
 		}
 		ksort( $body['runs'] );
 		sort( $parts );
-		$sig = substr( md5( serialize( array( $parts, $body['area'], $body['quarantine'], $body['start'], $body['runs'] ) ) ), 0, 12 );
+		$sig = substr( md5( serialize( array( $parts, $body['area'], $body['quarantine'], $body['start'], $body['runs'], $body['follows'] ) ) ), 0, 12 );
 		return array(
 			'sig'  => $sig,
 			'body' => $body,
@@ -2581,7 +2585,8 @@ class Missed {
 				$days    = max( $days, $k['days'] );
 				$bumps[] = $k;
 			}
-			$days = $follow ? self::kept_bump( $days, $bumps, $rstart, self::end_day( (array) $body['steps'] ) ) : 0;
+			// The tick "the bath day follows the runs" as it was in that stint (a change of it is a change of schedule).
+			$days = ( array_key_exists( 'follows', $body ) ? ! empty( $body['follows'] ) : $follow ) ? self::kept_bump( $days, $bumps, $rstart, self::end_day( (array) $body['steps'] ) ) : 0;
 			$all  = true;
 			foreach ( $seg as $med => $run ) {
 				$all = $all && ( isset( $out['done'][ $med ] ) || 'done' === $run['walk']['state'] );
