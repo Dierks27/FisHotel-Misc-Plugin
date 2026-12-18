@@ -453,17 +453,25 @@ class Missed {
 	 * is assumed ('' ). A schedule save, the button, the day a group was
 	 * typed in: none of them is ever an assumption line.
 	 *
-	 * @param string   $since The install day ('' = none).
-	 * @param string   $start The group's day 1.
-	 * @param string[] $doses Days of the doses that count for it.
+	 * The log of the install day is what decides: a dose entered on or
+	 * after that day (a late entry, an answer's "log it now") counts as a
+	 * dose like any other, but never takes the assumption away (READY-5
+	 * M1: logging a missed dose must never give a later bath than "Not
+	 * done").
+	 *
+	 * @param string   $since   The install day ('' = none).
+	 * @param string   $start   The group's day 1.
+	 * @param string[] $doses   Days of the doses that count for it.
+	 * @param array    $entered Dose day => the site day its first entry was made ('' or missing = not known: before).
 	 * @return string
 	 */
-	public static function assume_line( $since, $start, array $doses ) {
+	public static function assume_line( $since, $start, array $doses, array $entered = array() ) {
 		if ( ! Replay::is_date( $since ) ) {
 			return '';
 		}
 		foreach ( $doses as $day ) {
-			if ( strcmp( (string) $day, (string) $start ) >= 0 && strcmp( (string) $day, (string) $since ) < 0 ) {
+			$at = (string) ( $entered[ (string) $day ] ?? '' );
+			if ( strcmp( (string) $day, (string) $start ) >= 0 && strcmp( (string) $day, (string) $since ) < 0 && ( '' === $at || strcmp( $at, (string) $since ) < 0 ) ) {
 				return '';
 			}
 		}
@@ -1741,7 +1749,9 @@ class Missed {
 			if ( 'dose' === (string) ( $row['kind'] ?? '' ) ) {
 				$med = Protocol::medication_key( (string) ( $row['note'] ?? '' ) );
 				if ( null !== $med ) {
-					$med_doses[ $med ][] = array( $day, $water );
+					// The day it was entered too ('' = not known): an entry made on or after the install day was not in the
+					// log that day (assume_line()).
+					$med_doses[ $med ][] = array( $day, $water, '' !== (string) ( $row['created_at'] ?? '' ) ? self::site_day( (string) $row['created_at'], $tz ) : '' );
 				}
 			}
 		}
@@ -2457,17 +2467,20 @@ class Missed {
 	 *
 	 * @param array[] $timeline  timeline().
 	 * @param string  $med       Medication key.
-	 * @param array   $med_doses medication => [ [ day, water ], … ].
-	 * @return array [ string[] doses, string[] arrive ]
+	 * @param array   $med_doses medication => [ [ day, water, entered ], … ].
+	 * @return array [ string[] doses, string[] arrive, array day => the day its first entry was made ('' = not known) ]
 	 */
 	private static function clock_doses( array $timeline, $med, array $med_doses ) {
-		$doses  = array();
-		$arrive = array();
-		$stint  = array();
+		$doses   = array();
+		$arrive  = array();
+		$stint   = array();
+		$entered = array();
 		foreach ( $med_doses[ $med ] ?? array() as $dose ) {
 			if ( ! in_array( $dose[1], self::waters_on( $timeline, $dose[0] ), true ) ) {
 				continue;
 			}
+			$at                 = (string) ( $dose[2] ?? '' );
+			$entered[ $dose[0] ] = isset( $entered[ $dose[0] ] ) && ( '' === $entered[ $dose[0] ] || ( '' !== $at && strcmp( $entered[ $dose[0] ], $at ) < 0 ) ) ? $entered[ $dose[0] ] : $at;
 			$doses[] = $dose[0];
 			// The first dose of the water it came into (on that day or after): the group now runs on that water's
 			// days (Courses::run(), $arrive).
@@ -2477,7 +2490,7 @@ class Missed {
 				$arrive[]                         = $dose[0];
 			}
 		}
-		return array( $doses, $arrive );
+		return array( $doses, $arrive, $entered );
 	}
 
 	/**
@@ -2580,8 +2593,8 @@ class Missed {
 		$cache = array();
 		$doses = static function ( $med ) use ( &$cache, $line, $med_doses, $since, $start ) {
 			if ( ! isset( $cache[ $med ] ) ) {
-				list( $d, $a )  = self::clock_doses( $line, (string) $med, $med_doses );
-				$cache[ $med ] = array( $d, $a, self::assume_line( $since, $start, $d ) );
+				list( $d, $a, $e ) = self::clock_doses( $line, (string) $med, $med_doses );
+				$cache[ $med ]    = array( $d, $a, self::assume_line( $since, $start, $d, $e ) );
 			}
 			return $cache[ $med ];
 		};
@@ -2874,10 +2887,10 @@ class Missed {
 		foreach ( $runs as $med => $run ) {
 			$rules[ $med ] = $run['rule'];
 			foreach ( $judged as $at => $clock ) {
-				list( $doses, $arrive )          = self::clock_doses( $clock['timeline'], (string) $med, $med_doses );
-				$judged[ $at ]['doses'][ $med ]  = $doses;
-				$judged[ $at ]['arrive'][ $med ] = $arrive;
-				$judged[ $at ]['assume'][ $med ] = self::assume_line( (string) $option['since'], $clock['start'], $doses );
+				list( $doses, $arrive, $entered ) = self::clock_doses( $clock['timeline'], (string) $med, $med_doses );
+				$judged[ $at ]['doses'][ $med ]   = $doses;
+				$judged[ $at ]['arrive'][ $med ]  = $arrive;
+				$judged[ $at ]['assume'][ $med ]  = self::assume_line( (string) $option['since'], $clock['start'], $doses, $entered );
 				$hist                            = $clock['hist'];
 				if ( '' !== $hist['finished'] ) {
 					// Finished: what it missed before stays red; else done as it was, or nothing at all.

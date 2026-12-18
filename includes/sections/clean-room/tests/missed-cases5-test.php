@@ -214,6 +214,33 @@ check_same( 'B6 a past order after the log is read from past the install day: no
 check_same( 'B6 …no shift', array(), $shift );
 check_same( 'B6 …Building 500 keeps its install-day entry', '', (string) ( get_option( Missed::OPTION )['plans']['b5']['log'][0][0] ?? 'x' ) );
 
+// READY-5 M1 — day one, "log it now" never gives a later bath than "Not done". Installed 12-18. Test Goby (511) QT
+// 12-14, copper as asked, no Metronidazole logged before the install day: its dose 1 of 12-15 (window closed before
+// 12-18) is taken as given; dose 2 (12-17) holds to 12-18 — red. Answered "It was done on 12-17-26 — log it now" (a
+// row dated 12-17, entered 12-18): 12-15 still counts as given (an entry made on or after the install day is not a log
+// the install day had), so the run is 12-15, 12-17 — on time, shift 0, bath 12-29. Answered "Not done": shift 1 (read
+// again on 12-18, after each answer).
+$shifts = array();
+foreach ( array( 'done', 'skip' ) as $verb ) {
+	$s = fresh( array( 'since' => d( 18 ) ) );
+	$g = group( $s, 511, 'Test Goby', 3, d( 14 ) );
+	perfect( $s, 5, d( 14 ), d( 14 ), d( 17 ), array(), false );
+	$mm   = m( $s, d( 18 ) );
+	$item = null;
+	foreach ( $mm['items'] as $it ) {
+		$item = 'run' === $it['kind'] && 'metro' === $it['med'] ? $it : $item;
+	}
+	check( "M1 12-18: one red Metronidazole line, dose 2 of 5 due 12-17 ($verb)", null !== $item && false !== strpos( (string) $item['text'], 'dose 2 of 5 was due 12-17-26' ), json_encode( texts( $mm ) ) );
+	$r = null !== $item ? answer( $s, d( 18 ), $item, $verb, 'done' === $verb ? array( 'amount' => '5.1', 'unit' => 'g' ) : array( 'reason' => 'ran out of it' ) ) : array();
+	check( "M1 \"$verb\" is taken", isset( $r['message'] ), json_encode( $r ) );
+	$mm               = m( $s, d( 18 ) );
+	$shifts[ $verb ]  = (int) ( $mm['shift'][ $g ] ?? 0 );
+	if ( 'done' === $verb ) {
+		check_same( 'M1 log it now: 12-15 (taken as given) and 12-17 count, next 12-19', 'upcoming [12-15a 12-17]', w5( $mm, 'b5', 'metro', $g ) );
+	}
+}
+check_same( 'M1 shifts: log it now 0, Not done 1', array( 'done' => 0, 'skip' => 1 ), $shifts );
+
 // S6.2 RF — a run done is done with the doses it counted, also after its rule changes. Test Goby (511) from 12-01:
 // Metronidazole 12-02, 04, 07 (3 apart: allowed, one day late), 09, 11 — done on 12-11 (planned last 12-10: shift 1,
 // bath 12-17); the fluke treatment 12-08 and 12-14. Test Blenny (512) from 12-10 gets its own doses 12-13, 15, 17
