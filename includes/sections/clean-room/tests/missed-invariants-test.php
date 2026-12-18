@@ -48,7 +48,9 @@
  * - I10 no line names a group for a due day on which it did not stand in
  *   the water the line is about, or before its QT start;
  * - I11 a finished group's Clean Room day is the same every morning after,
- *   through every move, change and Save, and no new line names it;
+ *   through every move, change and Save, and no new line names it (a day
+ *   that ends on the schedule it began with is no change: a finish seen
+ *   that morning on the schedule of the morning is read again, as 0.46.38);
  * - I12 (round 5, S6.5) a one-day line is about a step that the To do of
  *   its water showed on its day.
  *
@@ -1548,6 +1550,7 @@ function inv_world( $seed ) {
 	$changed  = '';      // the day of a real change since yesterday's morning ('' none)
 	$morning  = array(); // day => [ building, schedule ] changed before that morning's To do
 	$finished = array(); // stay => the Clean Room day it showed the morning it was first seen finished
+	$finished_on = array(); // stay => the morning it was first seen finished
 	$named    = array(); // stay => [ line id => true ] of every line that named it
 	$where_was = array(); // stay => tank number yesterday morning
 	$tank_was  = '';      // the temporary tank's first treatment day yesterday morning
@@ -1648,9 +1651,11 @@ function inv_world( $seed ) {
 		if ( $tank_on === $n ) {
 			inv_setup( $s, $day, $tank_tpl );
 		}
+		$began = array(); // building => its schedule before a change made before the morning's To do
 		if ( isset( $morning[ $n ] ) ) {
 			// A change made before the morning's To do is drawn; another schedule follows that evening (P3: a group the
 			// morning's To do showed finished stays finished — FUZZ-5 FR, seed 52912).
+			$began[ $morning[ $n ][0] ] = (string) $s->buildings[ $morning[ $n ][0] ]['schedule'];
 			inv_sched( $s, $morning[ $n ][0], $morning[ $n ][1], $day, '06:30:00' );
 			$changed = $day;
 			inv_trace( "$day morning: building {$morning[ $n ][0]} → '{$morning[ $n ][1]}'" );
@@ -1986,7 +1991,8 @@ function inv_world( $seed ) {
 			}
 			// Finished as the room says it (judged for nothing more from that day).
 			if ( ! isset( $finished[ $stay ] ) && isset( $m['finished'][ $stay ] ) ) {
-				$finished[ $stay ] = $fin;
+				$finished[ $stay ]    = $fin;
+				$finished_on[ $stay ] = $day;
 				if ( $fin !== (string) $m['finished'][ $stay ] ) {
 					inv_break( 'I11', "seed $seed $day: finished group $stay finished on {$m['finished'][ $stay ]}, shows $fin" );
 				}
@@ -2333,6 +2339,19 @@ function inv_world( $seed ) {
 			$changed = $day;
 		}
 		inv_log_scheds( $s, $day, $scheds );
+		foreach ( $began as $bid => $was_tpl ) {
+			// The evening went back to the schedule the day began with: the day is no change (I6) — its finish neither
+			// (as 0.46.38: the Clean Room day of the schedule in force; seed 870436). A group seen finished that morning
+			// on the morning's schedule is read again the next morning.
+			if ( (string) $s->buildings[ $bid ]['schedule'] === $was_tpl ) {
+				foreach ( $finished_on as $stay => $on ) {
+					if ( $on === $day && isset( $where[ $stay ] ) && (int) floor( (int) $where[ $stay ] / 100 ) === (int) $bid ) {
+						unset( $finished[ $stay ], $finished_on[ $stay ] );
+						inv_trace( "$day group $stay: its morning finish undone with the schedule" );
+					}
+				}
+			}
+		}
 		} // ! $pre
 
 		// ---- The day's work, then moves.

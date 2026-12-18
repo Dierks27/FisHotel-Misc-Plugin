@@ -1009,7 +1009,9 @@ system temp directory (`FH_TEST_TMP` overrides).
   a one-day line is about a step the To do of its water showed on its day.
   Some worlds change a building's schedule before a morning's To do and to
   another that evening (I11 then: a group that morning showed finished
-  stays finished). Three worlds in four have judged groups only (no temporary tank; a
+  stays finished; when that evening goes back to the schedule the day
+  began with, the day is no change and the finish is read again the next
+  morning, as 0.46.38 — seed 870436). Three worlds in four have judged groups only (no temporary tank; a
   building's groups come in on one day; no group moves into a building
   another stands in); the run says how many. The tank
   cases of rounds 3 and 4 (A10, A26–A29) now say "not judged, as
