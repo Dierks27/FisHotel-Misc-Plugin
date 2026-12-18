@@ -280,7 +280,8 @@ class Missed {
 	 * undone on one day leaves nothing (the day's last entry wins; an entry
 	 * equal to the one before it is dropped); a day that ends on another
 	 * schedule keeps its earlier entries too (up to DAY_ENTRIES in all),
-	 * for the finish of that day's To do only. A day earlier than the last
+	 * for the finish of that day's To do only — back to one the day already
+	 * had, what came after it that day goes. A day earlier than the last
 	 * entry (a screen reading the past) writes nothing. Entries no open
 	 * group can reach any more ($floor: the earliest day read) are pruned,
 	 * the last one on or before it kept; waters $keep does not name with no
@@ -313,6 +314,11 @@ class Missed {
 				}
 				$before = $log ? $log[ count( $log ) - 1 ] : null;
 				if ( null === $before || $before[1] !== $sig ) {
+					// Back to a schedule the day already had: what came after it that day is undone.
+					$at = array_search( $sig, array_column( $day, 1 ), true );
+					if ( false !== $at ) {
+						$day = array_slice( $day, 0, (int) $at );
+					}
 					$day   = array_slice( $day, -( self::DAY_ENTRIES - 1 ) );
 					$day[] = array( (string) $today, $sig );
 					foreach ( $day as $entry ) {

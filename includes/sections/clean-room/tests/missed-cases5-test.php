@@ -793,6 +793,16 @@ m( $s, d( 14 ) );
 sched5( $s, 5, 'Trifecta', d( 14 ) );
 m( $s, d( 14 ) );
 check_same( 'a change undone the same day leaves no entry', $before, Missed::stored()['plans']['b5']['log'] );
+// …also after a real change earlier that day (driver seed 131653, a fence check): Building 500 to 14 Day CF at 9 AM on
+// 12-15 (read), then to CQ at 3 PM (read) and back to 14 Day CF: the log is as it was after 9 AM — one entry of 12-15.
+sched5( $s, 5, '14 Day CF', d( 15 ) );
+m( $s, d( 15 ) );
+$after9 = Missed::stored()['plans']['b5']['log'];
+sched5( $s, 5, 'CQ', d( 15 ) );
+m( $s, d( 15 ) );
+sched5( $s, 5, '14 Day CF', d( 15 ) );
+m( $s, d( 15 ) );
+check_same( 'a change undone the same day after a real one: as after the real one', $after9, Missed::stored()['plans']['b5']['log'] );
 
 // S6.2 RF, done is done also for a run kept from a stint before (verify5b rfmove, driver seed 120121). Test Goby in
 // 511 from 12-01, QT 12-03 (day N = 12-(N+2)); moved to 611 on 12-10 at 5 PM, back to 511 on 12-13 at 7 AM.
