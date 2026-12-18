@@ -955,7 +955,10 @@ order, the line and the tanks read again):
 **The line's counts follow the events — only for a bagged line.** A line
 whose own group has a `bag:` arrival has its received (the group's net
 arrivals; empty again when 0, so an undone first bag reads "still to
-unpack") and DOA worked out again after every bag and after any Undo of
+unpack" — or, when a Received number was typed at the desk before the
+first bag, that number again: the first bag keeps it in its note, "·
+typed at the desk 4", `Unpack::typed_before()`, 0.46.38.1 review) and DOA
+worked out again after every bag and after any Undo of
 an arrival or a DOA loss on it — the phone's, the History tab's
 (`Unpack_Bag::on_event_recorded()` on `fishotel_cleanroom_event_recorded`;
 any other event returns without a query). A line checked in at the desk,

@@ -275,6 +275,52 @@ class Unpack {
 	}
 
 	/**
+	 * The part of a first bag's note that keeps the Received number typed
+	 * at the desk for its line (0.46.38.1 review): "typed at the desk 4".
+	 *
+	 * @var string
+	 */
+	const TYPED_BEFORE = 'typed at the desk ';
+
+	/**
+	 * The Received number typed at the desk before a line's bags (pure):
+	 * the latest bag that came into an empty group (its line's first bag)
+	 * keeps it in its note (TYPED_BEFORE). Null when it holds none — every
+	 * bag taken back then leaves the line with no Received number, as
+	 * before.
+	 *
+	 * @param array[] $events The line's own group's events.
+	 * @return int|null
+	 */
+	public static function typed_before( array $events ) {
+		usort(
+			$events,
+			static function ( $a, $b ) {
+				return (int) ( $a['id'] ?? 0 ) <=> (int) ( $b['id'] ?? 0 );
+			}
+		);
+		$net   = 0;
+		$typed = null;
+		foreach ( $events as $event ) {
+			$note = (string) ( $event['note'] ?? '' );
+			if ( 'arrival' !== (string) ( $event['type'] ?? '' ) || 0 === strpos( $note, 'split from #' ) || false !== strpos( $note, ' · split from #' ) ) {
+				continue;
+			}
+			$qty = (int) ( $event['qty'] ?? 0 );
+			if ( $qty > 0 && $net <= 0 && self::is_bag_note( $note ) ) {
+				$typed = null; // The line's latest first bag.
+				foreach ( explode( Replay::NOTE_PART, $note ) as $part ) {
+					if ( 0 === strpos( $part, self::TYPED_BEFORE ) && ctype_digit( (string) substr( $part, strlen( self::TYPED_BEFORE ) ) ) ) {
+						$typed = (int) substr( $part, strlen( self::TYPED_BEFORE ) );
+					}
+				}
+			}
+			$net += $qty;
+		}
+		return $typed;
+	}
+
+	/**
 	 * Whether a note is a bag's.
 	 *
 	 * @param string $note Note.

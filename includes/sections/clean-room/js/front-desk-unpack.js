@@ -374,7 +374,10 @@
 		if (late) {
 			out.push({ text: late + '. The fish are put in dated that day.', warn: true });
 		}
-		if (o && o.received && picked && o.received !== picked) {
+		if (o && o.received && picked && o.received !== picked && o.earliest && o.received < o.earliest) {
+			// Past 14 days (0.46.38.1 review): going on is not "late" — said plainly, the fish become new fish.
+			out.push({ text: 'Going on makes them new fish: the order\'s Received date moves from ' + us(o.received) + ' to ' + us(picked) + ', and their QT days count from ' + us(picked) + '.', warn: true });
+		} else if (o && o.received && picked && o.received !== picked) {
 			out.push({ text: 'This changes the order\'s Received date from ' + us(o.received) + ' to ' + us(picked) + '.', warn: true });
 		}
 		return out;
@@ -1243,7 +1246,7 @@
 			var c = u.screen.counts;
 			var received = (u.when && u.when.received) || o.received;
 			app.appendChild(kit.header(kit.fmt(t('unpackTitle', 'Unpacking %s'), o.ref) + (o.supplier ? ' · ' + o.supplier : ''), [
-				(received ? 'Received ' + kit.usDate(received) + ' · ' : '') + c.in + ' of ' + c.total + ' lines in · ' + leftText(c, u.screen.lines) + (u.when && u.when.qtLate && o.nothingIn ? ' · ' + qtWord(u.when.qtStart, state.screen.today) + kit.usDate(u.when.qtStart) : (o.qtStart ? ' · ' + qtWord(o.qtStart, state.screen.today) + kit.usDate(o.qtStart) : ''))
+				(received ? 'Received ' + kit.usDate(received) + ' · ' : '') + c.in + ' of ' + c.total + ' lines in · ' + leftText(c, u.screen.lines) + (u.when && o.nothingIn ? (u.when.qtLate ? ' · ' + qtWord(u.when.qtStart, state.screen.today) + kit.usDate(u.when.qtStart) : '') : (o.qtStart ? ' · ' + qtWord(o.qtStart, state.screen.today) + kit.usDate(o.qtStart) : ''))
 			]));
 			var late = lateNote(received, state.screen.today, kit.usDate);
 			if (late && !o.closed) {

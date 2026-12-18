@@ -708,7 +708,8 @@ class Unpack_Bag {
 			'parts'         => $parts ? array( (int) $line['id'] => array_map( static function ( $p ) { return array( 'qty' => (int) $p['qty'], 'tank_id' => (int) $p['tank_id'] ); }, $parts ) ) : array(),
 			'status'        => false,
 			// A line marked "did not come" says so in its first bag: its Undo marks it so again (0.46.37).
-			'arrival_note'  => Unpack::bag_note( $bag['key'], $bag['inches'], $cost ) . ( isset( $line['qty_received'] ) && null !== $line['qty_received'] && 0 === (int) $line['qty_received'] ? ' · ' . Unpack::NOT_CAME_BEFORE : '' ),
+			// A Received number typed at the desk is kept in it too: its Undo gives the number back (0.46.38.1 review).
+			'arrival_note'  => Unpack::bag_note( $bag['key'], $bag['inches'], $cost ) . ( isset( $line['qty_received'] ) && null !== $line['qty_received'] && 0 === (int) $line['qty_received'] ? ' · ' . Unpack::NOT_CAME_BEFORE : ( isset( $line['qty_received'] ) && (int) $line['qty_received'] > 0 ? ' · ' . Unpack::TYPED_BEFORE . (int) $line['qty_received'] : '' ) ),
 			'expected'      => true,
 		);
 		if ( '' !== $qt ) {
@@ -1385,7 +1386,7 @@ class Unpack_Bag {
 		$figures  = Orders::figures_for( $store, array( $own ) );
 		$f        = $figures[ $own ] ?? Orders::figures_from_events( $events );
 		$arrived  = (int) $f['arrived'];
-		$received = $arrived > 0 ? $arrived : ( Unpack::not_came_before( $events ) ? 0 : null ); // Every bag taken back: as the line was before them.
+		$received = $arrived > 0 ? $arrived : ( Unpack::not_came_before( $events ) ? 0 : Unpack::typed_before( $events ) ); // Every bag taken back: as the line was before them (the number typed at the desk, 0.46.38.1 review).
 		$doa      = (int) $f['doa'];
 		if ( $received === $line['qty_received'] && $doa === (int) $line['qty_doa'] ) {
 			return false;

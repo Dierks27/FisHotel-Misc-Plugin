@@ -297,4 +297,19 @@ check( 'tomorrow: refused', false !== strpos( (string) ( $r['error'] ?? '' ), 'd
 $r = late_bag( $s, $o, 1, array( 'qty' => 2, 'received' => Replay::add_days( $today, -15 ), 'parts' => late_parts( $s, array( 521 => 2 ) ) ) );
 check( '15 days ago: refused with the late words, the order\'s day unchanged', false !== strpos( (string) ( $r['error'] ?? '' ), 'more than 14 days ago' ) && $n0 === $s->event_count() && $received === $s->order( $o )['received_date'], wp_json_encode( $r ) );
 
+echo "7. Undo of a line's only bag gives back the number typed at the desk (review S2)\n";
+list( $s, $o ) = late_store( $lines, $received );
+$typed = late_line( $s, $o, 3 )['qty_received'];
+$b     = late_bag( $s, $o, 3, array( 'qty' => 3, 'received' => $received, 'qt_start' => $qt_late, 'parts' => late_parts( $s, array( 512 => 3 ) ) ) );
+check( 'a bag of 3 on a line typed ' . $typed . ' at the desk: 3 received', '' === (string) ( $b['error'] ?? '' ) && 3 === late_line( $s, $o, 3 )['qty_received'], wp_json_encode( $b ) );
+$ctx = array( 'store' => $s, 'settings' => $settings, 'today' => $today, 'tank' => null, 'base' => array( 'actor_id' => 5, 'source' => 'qr' ) );
+$u   = \FisHotel\Misc\Sections\Clean_Room\Front_Desk::perform( 'undo', $ctx, array( 'event_ids' => $b['event_ids'] ) );
+check( '…Undo: the line expects the typed ' . $typed . ' again, never "ordered"', empty( $u['error'] ) && $typed === late_line( $s, $o, 3 )['qty_received'], wp_json_encode( array( $u, late_line( $s, $o, 3 )['qty_received'] ) ) );
+$b = late_bag( $s, $o, 3, array( 'qty' => 2, 'received' => $received, 'qt_start' => $qt_late, 'parts' => late_parts( $s, array( 512 => 2 ) ) ) );
+$u = \FisHotel\Misc\Sections\Clean_Room\Front_Desk::perform( 'undo', $ctx, array( 'event_ids' => $b['event_ids'] ) );
+check( '…and again after a second first bag and its Undo', empty( $u['error'] ) && $typed === late_line( $s, $o, 3 )['qty_received'], wp_json_encode( late_line( $s, $o, 3 ) ) );
+$b = late_bag( $s, $o, 5, array( 'qty' => 1, 'received' => $received, 'qt_start' => $qt_late, 'parts' => late_parts( $s, array( 513 => 1 ) ) ) );
+$u = \FisHotel\Misc\Sections\Clean_Room\Front_Desk::perform( 'undo', $ctx, array( 'event_ids' => $b['event_ids'] ) );
+check( 'a line typed 0 (did not come), a bag, its Undo: did not come again (0.46.37, unchanged)', 0 === late_line( $s, $o, 5 )['qty_received'], wp_json_encode( late_line( $s, $o, 5 ) ) );
+
 fh_finish();

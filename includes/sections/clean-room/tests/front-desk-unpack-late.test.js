@@ -165,6 +165,8 @@ var sizes = [ { slug: '2-3', label: '2-3"' }, { slug: '3-4', label: '3-4"' }, { 
 	check( 'the order\'s day picked: "Received 12-14-26, 4 days ago. The fish are put in dated that day."', 1 === notes.length && 'Received 12-14-26, 4 days ago. The fish are put in dated that day.' === notes[ 0 ].text && notes[ 0 ].warn, notes );
 	notes = api.whenNotes( o, today, today, us );
 	check( 'today picked: it says the order\'s Received date would move', 1 === notes.length && 'This changes the order\'s Received date from 12-14-26 to 12-18-26.' === notes[ 0 ].text, notes );
+	notes = api.whenNotes( Object.assign( {}, o, { received: '2026-11-30' } ), today, today, us );
+	check( 'past 14 days, today picked: said plainly that they become new fish (review S5)', 1 === notes.length && 'Going on makes them new fish: the order\'s Received date moves from 11-30-26 to 12-18-26, and their QT days count from 12-18-26.' === notes[ 0 ].text && notes[ 0 ].warn, notes );
 	check( 'no Received day on the order, today picked: nothing to say', 0 === api.whenNotes( Object.assign( {}, o, { received: '' } ), today, today, us ).length );
 
 	console.log( '3. The desk\'s saved Start QT late comes ticked' );
@@ -266,6 +268,7 @@ var sizes = [ { slug: '2-3', label: '2-3"' }, { slug: '3-4', label: '3-4"' }, { 
 	all = walk( kit.app ).map( text ).join( ' | ' );
 	check( '…"Received 12-14-26, 4 days ago — every bag goes in dated 12-14-26." at the top', -1 !== all.indexOf( 'Received 12-14-26, 4 days ago — every bag goes in dated 12-14-26.' ), all );
 	check( '…and the header says "QT started 12-16-26" (a day over), never "QT starts"', -1 !== all.indexOf( 'QT started 12-16-26' ) && -1 === all.indexOf( 'QT starts 12-16-26' ), all );
+	check( '…and with Start QT late unticked, the header names no QT day (those bags start QT on Received — review S1)', /\(u\.when && o\.nothingIn \? \(u\.when\.qtLate \? ' · ' \+ qtWord\(u\.when\.qtStart, state\.screen\.today\) \+ kit\.usDate\(u\.when\.qtStart\) : ''\)/.test( fs.readFileSync( require( 'path' ).join( __dirname, '..', 'js', 'front-desk-unpack.js' ), 'utf8' ) ) );
 	check( 'qtWord(): started for today or a day over, starts for a day to come', 'QT started ' === api.qtWord( '2026-12-16', today ) && 'QT started ' === api.qtWord( today, today ) && 'QT starts ' === api.qtWord( '2026-12-20', today ) );
 	var help = walk( kit.app ).filter( function ( n ) { return 'details' === n.tag && /fh-fd-say-help/.test( n.attrs.class || '' ); } )[ 0 ];
 	check( '…"What you can say", folded, with the owner\'s sentence first', help && 'What you can say' === text( help.children[ 0 ] ) && -1 !== text( help ).indexOf( '"Confirmed received 2 4 inch Purple Firefish in tank 521"' ) && -1 !== text( help ).indexOf( 'Start with Confirmed received, Received, Confirm or Check in.' ), help && text( help ) );
