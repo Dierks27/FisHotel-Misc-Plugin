@@ -1293,13 +1293,20 @@ function inv_judged( $s, $stay_id, $day, array $scheds ) {
 		}
 	}
 	// B1: it came into a Spa water (its first day there from its QT start on) that held, the evening before, another
-	// group whose QT start came before that day (once true it stays true: that group may have left since).
+	// group whose QT start came before that day (once true it stays true: that group may have left since). Spa
+	// buildings only: the Clean Room is not a quarantine water.
+	$spa = array();
+	foreach ( $s->buildings() as $b ) {
+		if ( 'spa' === (string) ( $b['area'] ?? '' ) ) {
+			$spa[ 'b' . (int) $b['id'] ] = true;
+		}
+	}
 	$seen = array();
 	foreach ( $line as $i => $entry ) {
 		$w    = (string) $entry[1];
 		$to   = isset( $line[ $i + 1 ] ) ? (string) $line[ $i + 1 ][0] : '';
 		$from = strcmp( (string) $entry[0], $start ) > 0 ? (string) $entry[0] : $start;
-		if ( 0 === strpos( $w, 's' ) || isset( $seen[ $w ] ) || ( '' !== $to && strcmp( $to, $from ) <= 0 ) || strcmp( $from, $day ) > 0 ) {
+		if ( ! isset( $spa[ $w ] ) || isset( $seen[ $w ] ) || ( '' !== $to && strcmp( $to, $from ) <= 0 ) || strcmp( $from, $day ) > 0 ) {
 			continue;
 		}
 		$seen[ $w ] = true;

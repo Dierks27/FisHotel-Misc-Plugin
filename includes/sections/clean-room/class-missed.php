@@ -1046,7 +1046,7 @@ class Missed {
 				return 'tank';
 			}
 		}
-		return null !== self::joiner( (int) ( $stay['id'] ?? 0 ), $start, $entries, $today, $others ) ? 'join' : '';
+		return null !== self::joiner( (int) ( $stay['id'] ?? 0 ), $start, $entries, $today, $others, $option, $waters ) ? 'join' : '';
 	}
 
 	/**
@@ -1057,16 +1057,20 @@ class Missed {
 	 * another open group stood in that water at the end of the day before,
 	 * its QT start before the entry day, with fish in it then. Two groups with one QT start, in
 	 * the water together from the start, did not; groups that came in
-	 * together where no quarantine ran did not.
+	 * together where no quarantine ran did not. Only a Spa building's
+	 * quarantine water counts (on the entry day, by the plan log): the
+	 * Clean Room is none.
 	 *
 	 * @param int     $id      The group.
 	 * @param string  $start   Its start_of().
 	 * @param array[] $entries Its stay_line().
 	 * @param string  $today   Site date.
 	 * @param array   $others  Every group: id => [ start_of(), stay_line(), with fish on a day (callable) ].
+	 * @param array   $option  normalize_option() with the plan log.
+	 * @param array   $waters  Every water (a water the plan log does not know: as it is now).
 	 * @return array{0: string, 1: string}|null [ water, entry day ], or null.
 	 */
-	private static function joiner( $id, $start, array $entries, $today, array $others ) {
+	private static function joiner( $id, $start, array $entries, $today, array $others, array $option = array(), array $waters = array() ) {
 		$seen = array();
 		foreach ( array_values( $entries ) as $i => $entry ) {
 			$w    = (string) $entry[1];
@@ -1076,6 +1080,11 @@ class Missed {
 				continue; // A tank, a water seen before, a stay that ended before its QT start, a day still to come.
 			}
 			$seen[ $w ] = true;
+			$then       = self::plan_at( $option, $w, $from );
+			$then       = null !== $then ? $then : ( $waters[ $w ] ?? null );
+			if ( is_array( $then ) && empty( $then['quarantine'] ) ) {
+				continue; // Not a quarantine water that day (the Clean Room): nobody's quarantine runs there.
+			}
 			$eve        = Replay::add_days( $from, -1 );
 			foreach ( $others as $other => $info ) {
 				if ( (int) $other !== (int) $id && Replay::is_date( $info[0] ) && strcmp( (string) $info[0], $from ) < 0 && self::water_on( (array) $info[1], $eve ) === $w && ( ! isset( $info[2] ) || ( $info[2] )( $eve ) ) ) {
@@ -1099,9 +1108,10 @@ class Missed {
 	 * @param string  $today  Site date.
 	 * @param string  $why    judged(): 'tank' or 'join'.
 	 * @param array   $others Every open group (judged()).
+	 * @param array   $option normalize_option() with the plan log (judged()).
 	 * @return array{id: int, text: string}
 	 */
-	private static function not_checked_entry( array $stay, array $line, $key, array $waters, $today, $why = 'tank', array $others = array() ) {
+	private static function not_checked_entry( array $stay, array $line, $key, array $waters, $today, $why = 'tank', array $others = array(), array $option = array() ) {
 		$name = '' !== (string) ( $stay['species'] ?? '' ) ? (string) $stay['species'] : __( 'fish', 'fishotel-misc-plugin' );
 		if ( '' !== (string) ( $stay['batch_order_ref'] ?? '' ) ) {
 			/* translators: %s: fish order ref */
@@ -1111,7 +1121,7 @@ class Missed {
 			return isset( $waters[ $w ] ) ? (string) $waters[ $w ]['label'] : __( 'a temporary tank', 'fishotel-misc-plugin' );
 		};
 		if ( 'join' === $why ) {
-			$came = (array) self::joiner( (int) $stay['id'], self::start_of( $stay ), $line, $today, $others );
+			$came = (array) self::joiner( (int) $stay['id'], self::start_of( $stay ), $line, $today, $others, $option, $waters );
 			/* translators: 1: building, 2: date */
 			$where = sprintf( __( 'came into %1$s on %2$s after its quarantine had started', 'fishotel-misc-plugin' ), $label( (string) ( $came[0] ?? $key ) ), \FisHotel\Misc\Dates::us( (string) ( $came[1] ?? $today ) ) );
 		} elseif ( self::is_tank( $key ) ) {
@@ -1825,7 +1835,7 @@ class Missed {
 			}
 			$planned = (string) Line_Dates_Shop::plan_for( $ctx, $stay, (int) $one[3] ); // 0.46.38's own day.
 			if ( 'past' !== $why && ! empty( $waters[ $key ]['quarantine'] ) && ( '' === $planned || strcmp( $today, $planned ) <= 0 ) ) {
-				$out['not_checked'][] = self::not_checked_entry( $stay, $line, $key, $waters, $today, $why, $others );
+				$out['not_checked'][] = self::not_checked_entry( $stay, $line, $key, $waters, $today, $why, $others, $option );
 			}
 		}
 

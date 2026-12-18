@@ -353,6 +353,18 @@ foreach ( array( 18, 19, 20, 21 ) as $n ) {
 }
 check( 'day one: nothing is listed on 12-18', 0 === (int) m( $s, d( 18 ) )['count'], json_encode( texts( m( $s, d( 18 ) ) ) ) );
 
+// B1 counts Spa waters only (random test seed 97490). Test Goby (511) QT 12-01 goes to the Clean Room (122) on 12-05.
+// Test Blenny is received into the Clean Room on 12-06 (its QT start) and moves to 512 on 12-08, where nobody stands:
+// it came into no running quarantine — the Clean Room is not a Spa water — so it is judged and not on the list.
+$s = fresh();
+$a = group( $s, 511, 'Test Goby', 3, d( 1 ) );
+move( $s, $a, 511, 122, d( 5 ) );
+$b = group( $s, 122, 'Test Blenny', 3, d( 6 ) );
+move( $s, $b, 122, 512, d( 8 ) );
+$mm = m( $s, d( 10 ) );
+check_same( 'Clean Room: Blenny is not on the Not checked list', array(), array_column( $mm['not_checked'], 'text' ) );
+check( 'Clean Room: Blenny is judged in Building 500 (nothing logged there: its copper start is held)', array() !== naming5( $mm, $b ), json_encode( texts( $mm ) ) );
+
 // S6.5 A change day — Test Goby in 611 from 12-03 (day N = 12-(N+2)), every step of 14 Day CM done to 12-17 but the
 // copper reading of 12-15. Building 600 changed to 14 Day CF on 12-15 at 3 PM (its To do that morning was CM's). CF
 // asks Formalin daily on days 5–14: day 13 is 12-15 — never on the To do that day, so never red. The copper test of
