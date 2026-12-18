@@ -353,5 +353,57 @@ check( 'saveReply(): no words in the reply → the fallback', said && said.statu
 check( 'the notice is shown like the page\'s lasting ones (the flash under the tabs), never faded out', /\$\('<div class="fishotel-misc-notice fh-cr-flash fh-cr-flash--save fishotel-misc-notice--success" role="status"><\/div>'\)\s*\.text\(said\.lasting\)\s*\.insertAfter\(\$\('\.fh-cr-wrap \.fh-cr-tabs'\)\.first\(\)\);/.test( saveSrc ) && -1 === saveSrc.indexOf( 'fadeOut' ) );
 check( 'a new Save takes the last notice away first', /\$orderStatus\.removeClass\('is-error is-ok'\)\.text\('…'\);\s*\$\('\.fh-cr-flash--save'\)\.remove\(\);/.test( saveSrc ) );
 
+console.log( 'The fish search\'s suggestion list is never cut off (the owner: "Correct the fish…" showed one fish of the list)' );
+var adminCss = fs.readFileSync( path.join( __dirname, '..', 'css', 'clean-room-admin.css' ), 'utf8' ).replace( /\/\*[\s\S]*?\*\//g, '' );
+var cssRules = [];
+adminCss.replace( /([^{}]+)\{([^{}]*)\}/g, function ( all, sel, body ) {
+	cssRules.push( { selectors: sel.split( ',' ).map( function ( s ) { return s.trim(); } ), body: body } );
+	return all;
+} );
+function specificity( sel ) {
+	var s = sel.replace( /::?[a-z-]+\([^)]*\)/g, ' .x ' ).replace( /::[a-z-]+/g, ' x ' );
+	var ids = ( s.match( /#[\w-]+/g ) || [] ).length;
+	var cls = ( s.match( /\.[\w-]+|\[[^\]]+\]|:[a-z-]+/g ) || [] ).length;
+	var els = ( s.replace( /#[\w-]+|\.[\w-]+|\[[^\]]+\]|:[a-z-]+/g, ' ' ).match( /[a-z][\w-]*/gi ) || [] ).length;
+	return ids * 10000 + cls * 100 + els;
+}
+// Every rule that clips any cell of a table (a selector ending in a bare "td").
+var clipping = [];
+cssRules.forEach( function ( r ) {
+	if ( /overflow\s*:\s*hidden/.test( r.body ) ) {
+		r.selectors.forEach( function ( s ) {
+			if ( /(^|\s|>)td$/.test( s ) ) {
+				clipping.push( s );
+			}
+		} );
+	}
+} );
+var panelOpen = [];
+cssRules.forEach( function ( r ) {
+	if ( /overflow\s*:\s*visible/.test( r.body ) ) {
+		r.selectors.forEach( function ( s ) {
+			if ( /tr\.fh-cr-identify\s*>?\s*td$/.test( s ) ) {
+				panelOpen.push( s );
+			}
+		} );
+	}
+} );
+check( 'the stylesheet still clips the order grid\'s cells (what the next check guards against)', clipping.indexOf( '.fh-cr-order .fh-cr-grid td' ) >= 0, JSON.stringify( clipping ) );
+var unbeaten = clipping.filter( function ( c ) {
+	return ! panelOpen.some( function ( o ) { return specificity( o ) > specificity( c ); } );
+} );
+check( 'the "Identify… / Correct the fish…" panel\'s cell is overflow: visible over EVERY rule that clips a table cell — '
+	+ 'its fish search\'s list hangs out of that cell over the following lines; clipped, only its first fish shows (0.46.38 on the fish order page)',
+	panelOpen.length > 0 && 0 === unbeaten.length, 'not beaten: ' + JSON.stringify( unbeaten ) + ' by ' + JSON.stringify( panelOpen ) );
+var upRule = cssRules.filter( function ( r ) { return r.selectors.indexOf( '.fh-cr-suggest.fh-cr-suggest--up' ) >= 0; } )[0];
+check( 'a list with no room under its input in the table\'s scrolling wrapper can open above it', upRule && /top\s*:\s*auto/.test( upRule.body ) && /bottom\s*:\s*100%/.test( upRule.body ) );
+var place = typeof helpers.suggestPlace === 'function' ? helpers.suggestPlace : function () { return null; };
+check( 'suggestPlace(): room under the input → under it, height as the stylesheet says', JSON.stringify( { up: false, maxHeight: null } ) === JSON.stringify( place( 250, 600, 100, 12 ) ) );
+check( 'suggestPlace(): the last line of a table (no room under it, room above) → above', JSON.stringify( { up: true, maxHeight: null } ) === JSON.stringify( place( 250, 90, 700, 12 ) ) );
+check( 'suggestPlace(): no room either side → the roomier side, the list shortened to fit it (its own padding and gap counted), it scrolls inside', JSON.stringify( { up: true, maxHeight: 125 } ) === JSON.stringify( place( 250, 60, 137, 12 ) ) && JSON.stringify( { up: false, maxHeight: 40 } ) === JSON.stringify( place( 250, 20, 10, 12 ) ) );
+check( 'suggestPlace(): a list that just fits stays where it is', JSON.stringify( { up: false, maxHeight: null } ) === JSON.stringify( place( 88, 100, 900, 12 ) ) );
+var renderSrc = crSrc.slice( crSrc.indexOf( 'function renderSuggest(' ), crSrc.indexOf( 'function attachSuggest(' ) );
+check( 'every suggestion list is placed as it opens (renderSuggest → placeSuggest)', /\$input\.after\(\$list\);\s*placeSuggest\(\$list, \$input\);/.test( renderSrc ) );
+
 console.log( failures ? failures + ' of ' + checks + ' checks FAILED' : 'All ' + checks + ' checks passed' );
 process.exit( failures ? 1 : 0 );

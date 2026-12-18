@@ -1217,6 +1217,13 @@ a.fh-cr-chip--muted {
 	color: var(--fh-text-secondary, #a0a0a0);
 }
 
+/* No room under the input inside the table's scrolling wrapper: the list opens above it (js: placeSuggest()). */
+.fh-cr-suggest.fh-cr-suggest--up {
+	top: auto;
+	bottom: 100%;
+	margin: 0 0 2px;
+}
+
 /* A product of that name outside the fish categories: said under the answers, never offered. */
 .fh-cr-suggest__hint {
 	border-top: 1px solid var(--fh-border, rgba(255, 255, 255, 0.15));
@@ -1617,10 +1624,15 @@ a.fh-cr-unknown {
 	white-space: nowrap;
 }
 
-/* The panel the "Identify… / Correct the fish…" button opens under a row. */
-.fh-cr-identify td {
+/* The panel the "Identify… / Correct the fish…" button opens under a row.
+   Its cell never cuts anything off: the fish search's suggestion list hangs
+   out of it over the next rows (on the order page every other cell of the
+   grid is overflow: hidden, which left only the list's first fish showing). */
+.fh-cr-identify td,
+.fh-cr-order .fh-cr-grid tr.fh-cr-identify > td {
 	background: var(--fh-bg-primary, #1a1a1a) !important;
 	white-space: normal;
+	overflow: visible;
 }
 
 .fh-cr-identify__fish {

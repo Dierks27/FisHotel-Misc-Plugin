@@ -1539,6 +1539,7 @@
 		shortOpen: shortOpen,
 		stayDateAsk: stayDateAsk,
 		suggestTag: suggestTag,
+		suggestPlace: suggestPlace,
 		linePick: linePick,
 		existingPost: existingPost,
 		noProductPost: noProductPost,
@@ -1737,6 +1738,54 @@
 		return tag;
 	}
 
+	/**
+	 * Where a suggestion list opens (pure): under its input, unless the box
+	 * that clips it (a table's sideways-scrolling wrapper) has no room for
+	 * it there and more above — then above. When the side it opens on is
+	 * still too short, the list is made that tall (it scrolls inside), so
+	 * no fish in it is ever out of reach.
+	 *
+	 * @param {number} height The height of the list's items (px).
+	 * @param {number} below  Room under the input inside the clipping box (px).
+	 * @param {number} above  Room over the input inside the clipping box (px).
+	 * @param {number} chrome The list's own gap, padding and border, top and bottom together (px).
+	 * @return {{up: boolean, maxHeight: (number|null)}} maxHeight (of the items) null = as the stylesheet says.
+	 */
+	function suggestPlace(height, below, above, chrome) {
+		var need = height + (chrome || 0);
+		var up = need > below && above > below;
+		var room = up ? above : below;
+		return { up: up, maxHeight: need > room ? Math.max(40, Math.floor(room - (chrome || 0))) : null };
+	}
+
+	/**
+	 * Puts an open suggestion list where it can be seen whole: the nearest
+	 * box around it that cuts off what overflows it sets the room
+	 * (suggestPlace()). Nothing else on the page moves.
+	 */
+	function placeSuggest($list, $input) {
+		var list = $list[0];
+		var box = null;
+		for (var el = list.parentElement; el && el !== root.document.body; el = el.parentElement) {
+			var cs = root.getComputedStyle(el);
+			if (cs.overflowY !== 'visible' || cs.overflowX !== 'visible') {
+				box = el;
+				break;
+			}
+		}
+		if (!box) {
+			return;
+		}
+		var b = box.getBoundingClientRect();
+		var top = b.top + box.clientTop;
+		var i = $input[0].getBoundingClientRect();
+		var place = suggestPlace($list.height(), top + box.clientHeight - i.bottom, i.top - top, $list.outerHeight(true) - $list.height());
+		$list.toggleClass('fh-cr-suggest--up', place.up);
+		if (place.maxHeight !== null) {
+			$list.css('max-height', place.maxHeight + 'px');
+		}
+	}
+
 	function renderSuggest($input, items, onPick, hint, op) {
 		closeSuggest();
 		var $list = $('<ul class="fh-cr-suggest"></ul>');
@@ -1762,6 +1811,7 @@
 			$list.append($('<li class="fh-cr-suggest__empty fh-cr-suggest__hint"></li>').text(hint));
 		}
 		$input.after($list);
+		placeSuggest($list, $input);
 	}
 
 	function attachSuggest($scope, selector, op, onPick) {

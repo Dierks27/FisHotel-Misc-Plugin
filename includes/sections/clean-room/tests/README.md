@@ -1640,7 +1640,13 @@ system temp directory (`FH_TEST_TMP` overrides).
   `fixtures/unknown-names.json`; `existingPost()` (the Stays tab's
   "Add fish already here": Unknown when empty, "still in QT" in a
   quarantine tank, a picked product kept only while its name stands, an
-  unknown fish as "??").
+  unknown fish as "??"); the fish search's suggestion list never cut
+  off: the stylesheet read rule by rule — the "Identify… / Correct the
+  fish…" panel's cell is `overflow: visible` over every rule that clips
+  a table cell (the order grid's `overflow: hidden` left one fish of
+  the list showing) — and `suggestPlace()` (under the input, above it
+  at the bottom of a table's scrolling wrapper, shortened to fit when
+  neither side has room), called as every list opens.
 - **sizes-tidy.test.js** — the tidy-up page's helpers (`js/sizes-tidy.js`):
   which rows count as set by hand, the fields of a request, and the loop
   that steps a run — to the end, through a failed step that is asked
