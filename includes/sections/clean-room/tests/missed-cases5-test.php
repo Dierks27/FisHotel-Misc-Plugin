@@ -885,6 +885,33 @@ $s->clock = d( 18 ) . ' 10:00:00';
 $mm = m( $s, d( 18 ) );
 check_same( 'the shift\'s reason: the dose that is behind', array( 1, 'Metronidazole dose 2 was due 12-17-26 and is not logged yet' ), array( (int) ( $mm['shift'][ $g ] ?? 0 ), (string) ( $mm['shift_why'][ $g ] ?? '' ) ) );
 
+// Batch turnover, the runs (review2 probe p4's shape). Test Goby (511) QT 12-01, every step done (the fluke treatment
+// 12-08 and 12-14), moved to the Clean Room 12-17 at 4 PM. Test Blenny checked into 512 on 12-17 (judged: Goby's
+// quarantine was over) and every step of its own schedule done: the fluke treatment on its days 8 and 14 (12-24,
+// 12-30). The water's doses of Goby's quarantine (before Blenny's QT start) are not a run Blenny joins: nothing is red,
+// its first fluke dose is due 12-24.
+$s = fresh();
+$a = group( $s, 511, 'Test Goby', 3, d( 1 ) );
+perfect( $s, 5, d( 1 ), d( 1 ), d( 16 ) );
+$s->clock = d( 17 ) . ' 08:00:00';
+$b        = group( $s, 512, 'Test Blenny', 3, d( 17 ) );
+$s->clock = d( 17 ) . ' 16:00:00';
+move( $s, $a, 511, 122, d( 17 ) );
+$red   = array();
+$first = '';
+for ( $n = 17; $n <= 31; $n++ ) {
+	perfect( $s, 5, d( 17 ), d( $n ), d( $n ) );
+	$s->clock = d( $n ) . ' 18:00:00';
+	$mm       = m( $s, d( $n ) );
+	foreach ( $mm['items'] as $it ) {
+		$red[] = d( $n ) . ' ' . $it['text'];
+	}
+	if ( 17 === $n ) {
+		$first = (string) ( walk( $mm, 'b5', $fk, $b )['next_due'] ?? '' );
+	}
+}
+check_same( 'turnover: the new batch\'s fluke run is its own (first due 12-24), nothing red', array( '2026-12-24', array() ), array( $first, $red ) );
+
 // REVIEW-4 should 2 — two writers of the plan log. A screen reads the room on 12-05 (Building 600 on 14 Day CM, its
 // schedule changed by nobody); while it works, Settings changes Building 600 to 14 Day CF and logs it (12-05). The
 // screen then stores what it worked out: the Settings entry stays (read, merge, write), and a later read keeps it.

@@ -2440,18 +2440,22 @@ class Missed {
 	 * (that dose + the gap; not before the stint began), when the water's
 	 * run still held that day and that day lies within the slack of the
 	 * group's own first day. The same fact every morning after (it reads
-	 * only the water's doses before the group came). '' = none.
+	 * only the water's doses before the group came). Only a dose given on
+	 * or after the group's own QT start is one of its quarantine: the
+	 * doses of a quarantine before it (a batch that finished there) are
+	 * no run it joins. '' = none.
 	 *
 	 * @param array    $rule  Courses::rule().
 	 * @param string   $first The group's own first due day of it.
 	 * @param string   $begin The day its stint began.
 	 * @param string[] $days  The water's doses of it.
+	 * @param string   $start The group's day 1.
 	 * @return string
 	 */
-	private static function rhythm_join( array $rule, $first, $begin, array $days ) {
+	private static function rhythm_join( array $rule, $first, $begin, array $days, $start ) {
 		$last = '';
 		foreach ( $days as $day ) {
-			if ( strcmp( (string) $day, (string) $begin ) < 0 && strcmp( (string) $day, $last ) > 0 ) {
+			if ( strcmp( (string) $day, (string) $start ) >= 0 && strcmp( (string) $day, (string) $begin ) < 0 && strcmp( (string) $day, $last ) > 0 ) {
 				$last = (string) $day;
 			}
 		}
@@ -2907,7 +2911,7 @@ class Missed {
 				if ( array() === $walk['counted'] ) {
 					// No dose of its own there: it joined that water's rhythm, as water() read it then.
 					$first = (string) ( $walk['first'] ?? Replay::add_days( $rstart, (int) $run['plan']['days'][0] - 1 ) );
-					$join  = self::rhythm_join( $run['rule'], $first, $begin, self::water_days( $med_doses, (string) $med, $w ) );
+					$join  = self::rhythm_join( $run['rule'], $first, $begin, self::water_days( $med_doses, (string) $med, $w ), $rstart );
 					if ( '' !== $join ) {
 						$walk = self::stint_walk( $run['rule'], $run['plan'], $rstart, $begin, $d, $a, $left, $as, $pv, $join, '', $open );
 					}
@@ -3173,7 +3177,7 @@ class Missed {
 				if ( array() === $walk['counted'] && ! $finished ) {
 					// No dose of its own yet: it joins the rhythm of this water's run (rhythm_join()).
 					$first = (string) ( $walk['first'] ?? Replay::add_days( $clock['rstart'], (int) $run['plan']['days'][0] - 1 ) );
-					$join  = self::rhythm_join( $run['rule'], $first, $clock['begin'], self::water_days( $med_doses, (string) $med, $key ) );
+					$join  = self::rhythm_join( $run['rule'], $first, $clock['begin'], self::water_days( $med_doses, (string) $med, $key ), $clock['rstart'] );
 					if ( '' !== $join ) {
 						$walks[ $med ][ $at ] = self::stint_walk( $run['rule'], $run['plan'], $clock['rstart'], $clock['begin'], $clock['doses'][ $med ], $clock['arrive'][ $med ], $today, $clock['assume'][ $med ], $clock['hist']['prev'][ $med ] ?? null, $join, '', $clock['open'][ $med ] );
 					}
