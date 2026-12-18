@@ -2926,6 +2926,11 @@ class Missed {
 				$k       = $keep( $med, $c, Replay::add_days( $left, -1 ) ); // As it stood on its last day there.
 				$days    = max( $days, $k['days'] );
 				$bumps[] = $k;
+				if ( 'done' === $k['walk']['state'] && ! isset( $out['done'][ $med ] ) ) {
+					// Done by its doses since, in a stint that has no run of it: done is done from here on too — a
+					// rule switched on again, with other numbers or not, never reads it again (S6.2).
+					$out['done'][ $med ] = $k['walk'];
+				}
 			}
 			// The tick "the bath day follows the runs" as it was in that stint (a change of it is a change of schedule).
 			$days = ( array_key_exists( 'follows', $body ) ? ! empty( $body['follows'] ) : $follow ) ? self::kept_bump( $days, $bumps, $rstart, self::end_day( (array) $body['steps'] ) ) : 0;

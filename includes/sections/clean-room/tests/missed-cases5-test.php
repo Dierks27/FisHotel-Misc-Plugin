@@ -794,6 +794,56 @@ sched5( $s, 5, 'Trifecta', d( 14 ) );
 m( $s, d( 14 ) );
 check_same( 'a change undone the same day leaves no entry', $before, Missed::stored()['plans']['b5']['log'] );
 
+// S6.2 RF, done is done also for a run kept from a stint before (verify5b rfmove, driver seed 120121). Test Goby in
+// 511 from 12-01, QT 12-03 (day N = 12-(N+2)); moved to 611 on 12-10 at 5 PM, back to 511 on 12-13 at 7 AM.
+// Metronidazole in Building 500 12-04, 12-06, 12-09, 12-13, 12-15 and in Building 600 12-12. On 12-07 the
+// Metronidazole run is switched off in Settings → Medications (the schedules from then have no run of it: the run is
+// kept from the stint that had it, and read from the real doses): done on 12-15 with 04 06 09 13 15 — planned last
+// 12-12 (day 10), so shift 3, bath 12-21. On 12-19 it is switched on again with other numbers (4 in a run, 3 days
+// apart allowed): the run that was done stays done with the doses it counted, the bath stays 12-21, and the group is
+// not finished before 12-21.
+$s = fresh();
+$g = group( $s, 511, 'Test Goby', 3, d( 3 ) );
+perfect( $s, 5, d( 3 ), d( 3 ), d( 30 ), array(), false );
+perfect( $s, 6, d( 3 ), d( 10 ), d( 12 ), array(), false );
+foreach ( array( 4, 6, 9, 13, 15 ) as $n ) {
+	metro( $s, 5, d( $n ) );
+}
+metro( $s, 6, d( 12 ) );
+fluke( $s, 5, d( 10 ) );
+fluke( $s, 5, d( 16 ) );
+$got = array();
+for ( $n = 4; $n <= 22; $n++ ) {
+	if ( 10 === $n ) {
+		$s->clock = d( $n ) . ' 17:00:00';
+		move( $s, $g, 511, 611, d( $n ) );
+	}
+	if ( 13 === $n ) {
+		$s->clock = d( $n ) . ' 07:00:00';
+		move( $s, $g, 611, 511, d( $n ) );
+	}
+	$o = Missed::stored();
+	if ( 7 === $n ) {
+		$o['rules']['metro'] = 'off';
+		Missed::store( $o );
+	}
+	if ( 19 === $n ) {
+		$o['rules']['metro'] = array( 'gap' => 2, 'slack' => 3, 'run' => 4, 'late_red' => true, 'extra' => true );
+		Missed::store( $o );
+	}
+	$s->clock = d( $n ) . ' 18:00:00';
+	$mm       = m( $s, d( $n ) );
+	if ( $n >= 15 ) {
+		$w     = walk( $mm, 'b5', 'metro', $g );
+		$got[] = d( $n ) . ' ' . ( $w ? $w['state'] . ' [' . counted( $w ) . ']' : '-' ) . ' shift ' . json_encode( $mm['shift'][ $g ] ?? null ) . ' fin ' . json_encode( $mm['finished'][ $g ] ?? null ) . ' ' . due5( $s, d( $n ), $g )[0];
+	}
+}
+$want = array();
+for ( $n = 15; $n <= 22; $n++ ) {
+	$want[] = d( $n ) . ' done [12-04 12-06 12-09 12-13 12-15] shift 3 fin ' . ( $n >= 21 ? '"2026-12-21"' : 'null' ) . ' 2026-12-21';
+}
+check_same( 'RF off and on again: the kept run done on 12-15 stays done with its doses; bath 12-21', $want, $got );
+
 // REVIEW-4 should 2 — two writers of the plan log. A screen reads the room on 12-05 (Building 600 on 14 Day CM, its
 // schedule changed by nobody); while it works, Settings changes Building 600 to 14 Day CF and logs it (12-05). The
 // screen then stores what it worked out: the Settings entry stays (read, merge, write), and a later read keeps it.
