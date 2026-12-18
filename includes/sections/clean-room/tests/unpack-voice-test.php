@@ -1,0 +1,130 @@
+<?php
+/**
+ * Unpack on the phone (0.46.38.1) — the owner's lead words ("Confirmed
+ * received", "Received", "Confirm", "Check in"), read by Unpack_Parser in
+ * any capitals, with or without "a", "the", "of", "please"; every way a
+ * speech engine writes a size (4", 4 inch, 4 inches, 4 in, four inch,
+ * 4 and a half inch, 4.5 inch, 4 1/2 inch, 4½ inch); and the trap: "two
+ * four inch" heard as "24 inch" — a two-digit size above the phone's
+ * largest inch choice is never taken silently and never refused flatly:
+ * the split reading (2 fish · 4 in) is offered as a tap.
+ *
+ * Run from the plugin root:  php includes/sections/clean-room/tests/unpack-voice-test.php
+ */
+
+require_once __DIR__ . '/wp-stubs.php';
+
+use FisHotel\Misc\Sections\Clean_Room\Unpack_Parser;
+
+$sizes = array(
+	array( 'slug' => 'small', 'label' => 'Small' ),
+	array( 'slug' => '1-2', 'label' => '1-2"' ),
+	array( 'slug' => '2-3', 'label' => '2-3"' ),
+	array( 'slug' => '3-4', 'label' => '3-4"' ),
+	array( 'slug' => '4-5', 'label' => '4-5"' ),
+	array( 'slug' => '5-6', 'label' => '5-6"' ),
+	array( 'slug' => '6-7', 'label' => '6-7"' ),
+);
+$lines = array(
+	array( 'id' => 1, 'species' => 'Purple Test Firefish', 'sci_name' => '', 'label_name' => 'Purple Firefish', 'notes' => '', 'size_label' => null, 'size_slug' => null, 'species_product_id' => null ),
+	array( 'id' => 2, 'species' => 'Blonde Naso Tang', 'sci_name' => '', 'label_name' => null, 'notes' => '', 'size_label' => null, 'size_slug' => null, 'species_product_id' => null ),
+	array( 'id' => 3, 'species' => 'Yellow Test Tang', 'sci_name' => '', 'label_name' => null, 'notes' => '', 'size_label' => null, 'size_slug' => null, 'species_product_id' => null ),
+	array( 'id' => 4, 'species' => 'Six Line Test Wrasse', 'sci_name' => '', 'label_name' => null, 'notes' => '', 'size_label' => null, 'size_slug' => null, 'species_product_id' => null ),
+);
+$tanks = array();
+foreach ( array( 511, 512, 513, 521, 522, 523 ) as $n ) {
+	$tanks[] = array( 'number' => $n, 'area' => 'spa', 'status' => 'active' );
+}
+
+function heard( $text ) {
+	global $lines, $tanks, $sizes;
+	return Unpack_Parser::bag( array( $text ), $lines, $tanks, $sizes );
+}
+
+/** line, qty, inches, tanks, needs — as one string to compare. */
+function said_as( array $r ) {
+	return $r['intent'] . ' line ' . $r['line_id'] . ' qty ' . var_export( $r['qty'], true ) . ' in ' . var_export( $r['inches'], true ) . ' size ' . ( $r['size'] ? $r['size']['slug'] : '-' ) . ' tanks ' . implode( ',', array_map( static function ( $p ) { return $p['tank'] . ':' . var_export( $p['qty'], true ); }, $r['parts'] ) ) . ' needs ' . implode( ',', $r['needs'] );
+}
+
+echo "1. The owner's sentences\n";
+$want = 'bag line 1 qty 2 in 4.0 size 3-4 tanks 521:NULL needs ';
+foreach ( array(
+	'Confirmed received 2 4 inch Purple Firefish in tank 521',
+	'confirmed received 2 4 inch purple firefish in tank 521',
+	'CONFIRMED RECEIVED 2 4 INCH PURPLE FIREFISH IN TANK 521',
+	'Received 2 four inch purple firefish into tank 521',
+	'Please confirm the 2 of the 4 inch Purple Firefish in tank 521',
+	'Confirmed received two four inch purple firefish in tank five twenty one',
+	'Confirmed, received 2 4" Purple Firefish in tank 521.',
+	'Confirm received 2 4 inches Purple Firefish into tank 521',
+	'Confirmed received 2 4 in Purple Firefish in tank 521',
+) as $said ) {
+	check( '"' . $said . '": 2 fish, 4 in, Purple Firefish, Tank 521', $want === said_as( heard( $said ) ), said_as( heard( $said ) ) );
+}
+check( '"Confirm 1 six inch blonde naso tank 511": 1 fish, 6 in, Blonde Naso, Tank 511', 'bag line 2 qty 1 in 6.0 size 5-6 tanks 511:NULL needs ' === said_as( heard( 'Confirm 1 six inch blonde naso tank 511' ) ), said_as( heard( 'Confirm 1 six inch blonde naso tank 511' ) ) );
+check( '"Check in a 6 inch Blonde naso into Tank 511" (unchanged)', 'bag line 2 qty 1 in 6.0 size 5-6 tanks 511:NULL needs ' === said_as( heard( 'Check in a 6 inch Blonde naso into Tank 511' ) ), said_as( heard( 'Check in a 6 inch Blonde naso into Tank 511' ) ) );
+check( '"the yellow test tang did not come" (unchanged)', 'not_came' === heard( 'the yellow test tang did not come' )['intent'] && 3 === heard( 'the yellow test tang did not come' )['line_id'] );
+check( '"confirmed the yellow test tang did not come": still did not come', 'not_came' === heard( 'confirmed the yellow test tang did not come' )['intent'] && 3 === heard( 'confirmed the yellow test tang did not come' )['line_id'] );
+check( 'the lead words are no part of a fish name', 'purple firefish' === heard( 'Confirmed received 2 4 inch Purple Firefish in tank 521' )['words'] && 'blonde naso' === heard( 'Confirm 1 six inch blonde naso tank 511' )['words'], heard( 'Confirm 1 six inch blonde naso tank 511' )['words'] );
+check( 'a lead word scores the line as well as no lead word', heard( 'Confirmed received 2 4 inch Purple Firefish in tank 521' )['score'] === heard( '2 4 inch Purple Firefish in tank 521' )['score'] );
+
+echo "2. A size, every way it is written\n";
+foreach ( array(
+	'4"'                => 4.0,
+	'4 inch'            => 4.0,
+	'4 inches'          => 4.0,
+	'4 in'              => 4.0,
+	'four inch'         => 4.0,
+	'4-inch'            => 4.0,
+	'4 and a half inch' => 4.5,
+	'four and a half inch' => 4.5,
+	'4.5 inch'          => 4.5,
+	'4 1/2 inch'        => 4.5,
+	'4 1/2"'            => 4.5,
+	'4-1/2 inch'        => 4.5,
+	'4½ inch'           => 4.5,
+	'4 ½ inch'          => 4.5,
+) as $size => $inches ) {
+	$r = heard( 'Received 2 ' . $size . ' Purple Firefish in tank 521' );
+	check( '"' . $size . '" = ' . $inches . ' in, 2 fish', $inches === $r['inches'] && 2 === $r['qty'] && 1 === $r['line_id'] && array() === $r['needs'], said_as( $r ) );
+}
+$r = heard( 'Received a 4 1/2 inch blonde naso tank 511' );
+check( '"a 4 1/2 inch": 1 fish, 4.5 in (the 1 and the 2 are no count, no tank)', 1 === $r['qty'] && 4.5 === $r['inches'] && 2 === $r['line_id'] && array( 511 ) === array_column( $r['parts'], 'tank' ), said_as( $r ) );
+$r = heard( 'six line test wrasse 6 in tank 522' );
+check( '"6 in tank 522" is still six into 522, and "six line" a name (unchanged)', null === $r['inches'] && 4 === $r['line_id'] && array( array( 'tank' => 522, 'qty' => 6 ) ) === $r['parts'], said_as( $r ) );
+$r = heard( 'received a six inch blonde naso tank 511' );
+check( '"6 inch is a size, never 6 fish" (unchanged)', 1 === $r['qty'] && 6.0 === $r['inches'], said_as( $r ) );
+
+echo "3. The trap: \"two four inch\" heard as \"24 inch\"\n";
+check( 'the phone\'s largest inch choice is 8 (Unpack_Parser::MAX_INCH_CHOICE)', 8 === Unpack_Parser::MAX_INCH_CHOICE );
+foreach ( array( 'Confirmed received 24 inch Purple Firefish in tank 521', 'Confirmed received 24" purple firefish tank 521', 'received twenty four inch purple firefish in tank 521', 'received twenty-four inch purple firefish in tank 521', 'received 24 inches purple firefish tank 521', 'received 24-inch purple firefish tank 521' ) as $said ) {
+	$r = heard( $said );
+	check( '"' . $said . '": never taken — asked, the split reading 2 fish · 4 in offered', in_array( 'split', $r['needs'], true ) && is_array( $r['split'] ) && 2 === $r['split']['qty'] && 4.0 === $r['split']['inches'] && '3-4' === $r['split']['size']['slug'] && 1 === $r['line_id'] && array( 521 ) === array_column( $r['parts'], 'tank' ), wp_json_encode( $r ) );
+}
+$r = heard( 'Confirmed received 24 inch Purple Firefish in tank 521' );
+check( '…24 in is no size on the list: offered only as the split (whole: none)', null === $r['split']['whole'], wp_json_encode( $r['split'] ) );
+$big = array_merge( $sizes, array( array( 'slug' => '7-up', 'label' => '7"+' ) ) );
+$r2  = Unpack_Parser::bag( array( 'received 24 inch purple firefish tank 521' ), $lines, $tanks, $big );
+check( 'a list with a size that holds 24 in ("7"+"): still asked, both offered — 2 fish · 4 in, or 1 fish · 24 in (7"+)', in_array( 'split', $r2['needs'], true ) && 2 === $r2['split']['qty'] && array( 'qty' => 1, 'inches' => 24.0, 'slug' => '7-up', 'label' => '7"+' ) === $r2['split']['whole'], wp_json_encode( $r2['split'] ) );
+foreach ( array( 'received 12 inch purple firefish tank 521' => array( 1, 2.0 ), 'received 36 inch purple firefish tank 521' => array( 3, 6.0 ), 'received 99 inch purple firefish tank 521' => array( 9, 9.0 ) ) as $said => $split ) {
+	$r = heard( $said );
+	check( '"' . $said . '": offered as ' . $split[0] . ' fish · ' . $split[1] . ' in', $split[0] === $r['split']['qty'] && $split[1] === $r['split']['inches'], wp_json_encode( $r['split'] ) );
+}
+foreach ( array( 'received 20 inch purple firefish tank 521', 'received 10 inch purple firefish tank 521' ) as $said ) {
+	$r = heard( $said );
+	check( '"' . $said . '": no split (0 inches is no size) — the size is asked, never taken', null === $r['split'] && in_array( 'size', $r['needs'], true ), wp_json_encode( $r ) );
+}
+foreach ( array( 'received 3 24 inch purple firefish tank 521', 'received a 24 inch purple firefish tank 521' ) as $said ) {
+	$r = heard( $said );
+	check( '"' . $said . '": a count said apart — no split, the size is asked', null === $r['split'] && in_array( 'size', $r['needs'], true ), wp_json_encode( $r ) );
+}
+foreach ( array( 'received 8 inch purple firefish tank 521', 'received 7 inch purple firefish tank 521', 'received 2 6 inch purple firefish tank 521' ) as $said ) {
+	check( '"' . $said . '": a size within the choices: no split', null === heard( $said )['split'] );
+}
+check( 'every reading carries split (null when none)', array_key_exists( 'split', heard( '' ) ) && null === heard( 'a blonde naso' )['split'] );
+
+echo "4. Three alternatives: the reading with nothing to ask wins\n";
+$r = Unpack_Parser::bag( array( 'confirmed received 24 inch purple firefish in tank 521', 'confirmed received 2 4 inch purple firefish in tank 521' ), $lines, $tanks, $sizes );
+check( '"24 inch" first, "2 4 inch" second: the second is taken (nothing to ask)', 2 === $r['qty'] && 4.0 === $r['inches'] && null === $r['split'], said_as( $r ) );
+
+fh_finish();

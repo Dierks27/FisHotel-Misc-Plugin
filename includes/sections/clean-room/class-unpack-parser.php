@@ -50,8 +50,23 @@ class Unpack_Parser {
 	const MIN_SCORE = 0.5;
 	const MIN_GAP   = 0.15;
 
-	/** Words that are no part of a fish name in a bag. */
-	const NOT_NAME = array( 'bag', 'bags', 'fish', 'both', 'dead', 'doa', 'died', 'die', 'arrival', 'came', 'come', 'did', 'didn', 'not', 'never', 'missing', 't', 'no', 'code', 'measured', 'measuring', 'long', 'size', 'alive', 'live', 'and' );
+	/**
+	 * Words that are no part of a fish name in a bag. The owner's lead
+	 * words (0.46.38.1) — "Confirmed received …", "Received …", "Confirm …",
+	 * "Check in …" — are among them ("received" is an arrival verb,
+	 * "check in" becomes it: Parser::check_in_tokens()).
+	 */
+	const NOT_NAME = array( 'bag', 'bags', 'fish', 'both', 'dead', 'doa', 'died', 'die', 'arrival', 'came', 'come', 'did', 'didn', 'not', 'never', 'missing', 't', 'no', 'code', 'measured', 'measuring', 'long', 'size', 'alive', 'live', 'and', 'confirm', 'confirmed', 'confirming', 'confirms' );
+
+	/**
+	 * The phone's largest inch choice on the bag sheet (the chips 1 to 8 in
+	 * js/front-desk-unpack.js, INCH_CHOICES). A size said in two digits
+	 * above it ("24 inch") may be a count and a size run together ("two
+	 * four inch"): never taken, the split reading offered (split_reading()).
+	 *
+	 * @var int
+	 */
+	const MAX_INCH_CHOICE = 8;
 
 	/**
 	 * Read a bag from the browser's alternatives; the best one wins.
@@ -104,7 +119,8 @@ class Unpack_Parser {
 	 * @return array{intent: string, heard: string, line_id: int, score: float, candidates: array[],
 	 *               qty: int|null, dead: int|null, dead_all: bool, inches: float|null, size: array|null,
 	 *               parts: array[], unknown_tanks: int[], not_spa: int[], code: string, words: string,
-	 *               not_on_order: string, needs: string[]}
+	 *               not_on_order: string, needs: string[], split: array|null}
+	 *               split (0.46.38.1): split_reading() — needs then holds 'split'.
 	 */
 	public static function read( $text, array $lines, array $tanks, array $sizes, array $aliases = array() ) {
 		$out = array(
@@ -125,6 +141,7 @@ class Unpack_Parser {
 			'words'         => '',
 			'not_on_order'  => '',
 			'needs'         => array(),
+			'split'         => null,
 		);
 		$tokens = self::tokens( $out['heard'] );
 		if ( ! $tokens ) {
@@ -478,7 +495,10 @@ class Unpack_Parser {
 
 		// 9. What still has to be asked.
 		if ( 'bag' === $out['intent'] ) {
-			if ( $out['size'] && ! empty( $out['size']['ask'] ) ) {
+			$out['split'] = self::split_reading( $out['inches'], $out['qty'], $sizes );
+			if ( null !== $out['split'] ) {
+				$out['needs'][] = 'split'; // "24 inch": 2 fish · 4 in? Asked, never taken (0.46.38.1).
+			} elseif ( $out['size'] && ! empty( $out['size']['ask'] ) ) {
 				$out['needs'][] = 'size';
 			}
 			if ( $out['unknown_tanks'] || $out['not_spa'] ) {
@@ -554,18 +574,76 @@ class Unpack_Parser {
 	}
 
 	/**
+	 * The split reading of a size said in two digits above the phone's
+	 * largest inch choice (pure, 0.46.38.1): "24 inch" may be "two four
+	 * inch" run together by the speech engine — 2 fish · 4 in. Offered only
+	 * when no count was said apart from the size (qty null) and both digits
+	 * are 1 or more; the whole reading (1 fish · 24 in) only when a size on
+	 * the list holds it. Null when there is nothing to ask.
+	 *
+	 * @param float|null $inches The inches heard.
+	 * @param int|null   $qty    The count heard apart from the size.
+	 * @param array[]    $sizes  The standard sizes.
+	 * @return array{qty: int, inches: float, size: array, whole: array|null}|null
+	 *         size: Parser::size_for_inches() of the split inches; whole: qty 1, inches, slug, label.
+	 */
+	public static function split_reading( $inches, $qty, array $sizes ) {
+		if ( null === $inches || null !== $qty || (float) $inches !== floor( (float) $inches ) ) {
+			return null;
+		}
+		$whole = (int) $inches;
+		if ( $whole < 10 || $whole > 99 || $whole <= self::MAX_INCH_CHOICE || 0 === $whole % 10 ) {
+			return null;
+		}
+		$as_one = Parser::size_for_inches( (float) $whole, $sizes );
+		$split  = (float) ( $whole % 10 );
+		return array(
+			'qty'    => (int) floor( $whole / 10 ),
+			'inches' => $split,
+			'size'   => Parser::size_for_inches( $split, $sizes ),
+			'whole'  => empty( $as_one['ask'] ) ? array(
+				'qty'    => 1,
+				'inches' => (float) $whole,
+				'slug'   => (string) $as_one['slug'],
+				'label'  => (string) $as_one['label'],
+			) : null,
+		);
+	}
+
+	/**
+	 * A sentence's fractions of an inch as a speech engine or a keyboard
+	 * writes them, as decimals (pure, 0.46.38.1): "4 1/2" / "4-1/2" / "4½" /
+	 * "4 ½" → "4.5". Plain string work and an ASCII-only pattern: the
+	 * half sign is turned into " 1/2" by str_replace() first.
+	 *
+	 * @param string $text Text.
+	 * @return string
+	 */
+	public static function halves( $text ) {
+		$text = str_replace( "\xC2\xBD", ' 1/2', (string) $text ); // The half sign (U+00BD) in UTF-8.
+		return (string) preg_replace( '/(\d)[ \t-]+1\/2(?![\d\/])/', '$1.5', $text );
+	}
+
+	/**
 	 * The tokens of a bag sentence: Parser's (inch marks, "check in"),
-	 * with "two and a half" → 2.5 and "two point five" → 2.5.
+	 * with "two and a half" → 2.5 and "two point five" → 2.5; "4 1/2" →
+	 * 4.5 (halves()); "twenty four inch" → "24 inch", so a count and a size
+	 * run together are asked about like "24 inch" (0.46.38.1).
 	 *
 	 * @param string $text Text.
 	 * @return string[]
 	 */
 	public static function tokens( $text ) {
-		$tokens = Parser::check_in_tokens( Parser::tokenize( Parser::inch_marks( (string) $text ) ) );
+		$tokens = Parser::check_in_tokens( Parser::tokenize( Parser::inch_marks( self::halves( (string) $text ) ) ) );
 		$out    = array();
 		$n      = count( $tokens );
 		for ( $i = 0; $i < $n; $i++ ) {
 			$value = self::number_of( $tokens[ $i ] );
+			if ( null !== $value && $value >= 20 && $value <= 90 && 0 === $value % 10 && ! ctype_digit( (string) $tokens[ $i ] ) && $i + 2 < $n && null !== self::number_of( $tokens[ $i + 1 ] ) && self::number_of( $tokens[ $i + 1 ] ) >= 1 && self::number_of( $tokens[ $i + 1 ] ) <= 9 && ! ctype_digit( (string) $tokens[ $i + 1 ] ) && in_array( $tokens[ $i + 2 ], array( 'inch', 'inches' ), true ) ) {
+				$out[] = (string) ( $value + self::number_of( $tokens[ $i + 1 ] ) ); // "twenty four inch" = "24 inch".
+				$i++;
+				continue;
+			}
 			if ( null !== $value && $i + 3 < $n && 'and' === $tokens[ $i + 1 ] && 'a' === $tokens[ $i + 2 ] && 'half' === $tokens[ $i + 3 ] ) {
 				$out[] = $value . '.5';
 				$i    += 3;
