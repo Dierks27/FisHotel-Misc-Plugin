@@ -1,0 +1,310 @@
+<?php
+/**
+ * Missed steps (0.46.39, round 5): only fish in Spa buildings are judged.
+ * A group that is or was in a temporary tank during its quarantine, and a
+ * past order, read exactly as on 0.46.38; the Not checked list names the
+ * first kind. Then the round-4 findings that stay in scope, each worked by
+ * hand with its dates on paper in the comment over it.
+ *
+ * Spa 500 (Building 500, water b5, tanks 511–513) and Spa 600 (b6, tanks
+ * 611, 621) run 14 Day CM unless said. A group checked in on 12-01-26 is
+ * day 1, so day N = 12-N-26: copper to 2.0 day 1, to 2.4 day 2, the copper
+ * test days 2–15, Metronidazole days 2, 4, 6, 8, 10 (5 in a run, every
+ * other day; 3 apart still holds; the 6th, day 12, a planned extra), the
+ * fluke treatment days 8 and 14, the bath and move day 16. TEMP 1 · 901 is
+ * the temporary tank. Installed 11-01-26 unless said.
+ *
+ * Run from the plugin root:  php includes/sections/clean-room/tests/missed-cases5-test.php
+ */
+
+require_once __DIR__ . '/wp-stubs.php';
+require_once __DIR__ . '/missed-helpers.php';
+
+use FisHotel\Misc\Sections\Clean_Room\Front_Desk;
+use FisHotel\Misc\Sections\Clean_Room\Missed;
+use FisHotel\Misc\Sections\Clean_Room\Protocol;
+use FisHotel\Misc\Sections\Clean_Room\Store;
+
+/** The temporary tank 901 set up for quarantine on $day on $template, its first copper logged. */
+function tank5( $s, $day, $template = '14 Day CM' ) {
+	global $settings;
+	$s->clock = $day . ' 07:30:00';
+	Front_Desk::perform( 'setup', array( 'store' => $s, 'settings' => $settings, 'today' => $day, 'tank' => null, 'base' => array( 'actor_id' => 8, 'source' => 'qr' ) ), array( 'slot' => 901, 'name' => 'Hospital', 'kind' => 'quarantine', 'gallons' => 10, 'template' => $template, 'start_date' => $day ) );
+	$t = $s->tank_by_number( 901 );
+	$s->log_tank( (int) $t['id'], array( 'kind' => 'dose', 'value' => 30, 'note' => Protocol::dose_text( 'copper', 30, 'ml' ), 'logged_at' => Store::site_noon_utc( $day ) ) );
+	$s->clock = '2026-11-20 18:00:00';
+}
+
+/** A building's schedule changed in Settings on $day (3 PM), as a save does it (the plan log before and after). */
+function sched5( $s, $bid, $template, $day ) {
+	global $protocols;
+	$s->clock = $day . ' 15:00:00';
+	Missed::note_plans( $s, $day, $protocols );
+	$s->buildings[ $bid ]['schedule'] = $template;
+	Missed::note_plans( $s, $day, $protocols );
+}
+
+/** The ids of the lines that name a group. */
+function naming5( array $m, $g ) {
+	$out = array();
+	foreach ( $m['items'] as $item ) {
+		if ( in_array( (int) $g, array_map( 'intval', (array) ( $item['groups'] ?? array() ) ), true ) ) {
+			$out[] = (string) $item['id'];
+		}
+	}
+	return $out;
+}
+
+/** The temporary tank's To do block as drawn, with the missed-steps code on ($off false) or switched off. */
+function tank_block5( $s, $day, $off = false ) {
+	global $settings, $protocols;
+	$s->missed_off = $off;
+	$room          = $s->room( $day, $settings, $protocols );
+	$s->missed_off = false;
+	foreach ( (array) ( $room['todo']['blocks'] ?? array() ) as $b ) {
+		if ( 'temp' === $b['type'] ) {
+			return $b;
+		}
+	}
+	return null;
+}
+
+/** A group's planned Clean Room day and its past-due words as the room's tanks carry them. */
+function due5( $s, $day, $g ) {
+	global $settings, $protocols;
+	foreach ( $s->room( $day, $settings, $protocols )['tanks'] as $t ) {
+		foreach ( $t['occupants'] as $o ) {
+			if ( (int) $o['id'] === (int) $g ) {
+				return array( (string) ( $o['finish_planned'] ?? '' ), json_encode( $o['past_due'] ?? array() ) );
+			}
+		}
+	}
+	return array( '', '' );
+}
+
+/** "state [counted]" of a group's walk of a medication in a water. */
+function w5( array $m, $water, $med, $g ) {
+	$w = walk( $m, $water, $med, $g );
+	return null === $w ? '-' : $w['state'] . ' [' . counted( $w ) . ']';
+}
+
+echo "A. The gate: Spa buildings only (ROUND-5 S1–S4)\n";
+
+// Test Goby (511) and Test Blenny (512) from 12-01; everything done but the Metronidazole of 12-06 and 12-08 (dose 3
+// of 5): 12-07 is the last day it holds, 12-08 the run is broken — one line naming both. TEMP 1 · 901 (14 Day CM) set up on
+// 12-01. Goby moves into the tank on 12-07 (noon): from 12-08 it is not judged — the line names Blenny only, Goby has
+// no hold, shift, finish or steps of the missed-steps code, and the Not checked block names it, "since 12-07-26".
+// The tank's To do is what the To do builds with the missed-steps code switched off. Goby moves back to 511 on 12-09:
+// still not judged ("back in Building 500, was in TEMP 1"). Its 0.46.38 bath day is 12-16: listed to 12-16, not on 12-17.
+$s     = fresh();
+tank5( $s, d( 1 ) );
+$goby  = group( $s, 511, 'Test Goby', 3, d( 1 ) );
+$blen  = group( $s, 512, 'Test Blenny', 3, d( 1 ) );
+perfect( $s, 5, d( 1 ), d( 1 ), d( 20 ), array( 'metro@' . d( 6 ), 'metro@' . d( 8 ) ) );
+$m7 = m( $s, d( 7 ) );
+check( '12-07: the last-day Metronidazole line names both groups', 1 === count( naming5( $m7, $goby ) ) && naming5( $m7, $goby ) === naming5( $m7, $blen ), json_encode( texts( $m7 ) ) );
+move( $s, $goby, 511, 901, d( 7 ) );
+$m8 = m( $s, d( 8 ) );
+check( '12-08: no line names Goby (it went into the tank)', array() === naming5( $m8, $goby ), json_encode( texts( $m8 ) ) );
+check( '12-08: the broken Metronidazole line names Blenny', 1 === count( naming5( $m8, $blen ) ), json_encode( texts( $m8 ) ) );
+check( '12-08: Goby has no hold, shift, finish or steps of its own', ! in_array( $goby, $m8['held'], true ) && ! isset( $m8['shift'][ $goby ] ) && ! isset( $m8['finished'][ $goby ] ) && ! isset( $m8['todo_steps'][ $goby ] ) && ! isset( $m8['shift_why'][ $goby ] ), json_encode( array( $m8['shift'], $m8['held'] ) ) );
+check( '12-08: no line is about the tank', array() === array_filter( $m8['items'], static function ( $i ) { return 0 === strpos( (string) $i['water'], 's' ); } ) );
+check( '12-08: Not checked names Goby only', array( $goby ) === array_map( 'intval', array_column( (array) ( $m8['not_checked'] ?? array() ), 'id' ) ), json_encode( $m8['not_checked'] ?? null ) );
+$nc = method_exists( Missed::class, 'not_checked_text' ) ? Missed::not_checked_text( $m8 ) : ''; // (Not on b7c1f15.)
+check_contains( '12-08: the words name it and the day it went in', 'Test Goby · in TEMP 1', $nc );
+check_contains( '12-08: … since 12-07-26', 'since 12-07-26', $nc );
+check_contains( '12-08: … and say what to do', 'Count their doses by hand.', $nc );
+$phone = Front_Desk::todo_screen( $s->room( d( 8 ), $settings, $protocols )['todo'], $settings );
+check_same( '12-08: the phone\'s list carries the block under its own key, the same words', $nc, $phone['not_checked_text'] ?? '' );
+check( '…and the red box carries none of it', false === strpos( json_encode( $phone['missed'] ?? array() ), 'Not checked' ) );
+check( '12-08: the Not checked block is counted nowhere (count = the red lines)', count( $m8['items'] ) === (int) $m8['count'] && 1 === (int) $m8['count'], (string) $m8['count'] );
+for ( $n = 8; $n <= 12; $n++ ) {
+	check_same( '12-' . sprintf( '%02d', $n ) . ": the tank's To do block is 0.46.38's", tank_block5( $s, d( $n ), true ), tank_block5( $s, d( $n ) ) );
+}
+move( $s, $goby, 901, 511, d( 9 ) );
+$m10 = m( $s, d( 10 ) );
+check( '12-10: back in Building 500, still not judged', array() === naming5( $m10, $goby ) && ! isset( $m10['shift'][ $goby ] ) && ! isset( $m10['todo_steps'][ $goby ] ) );
+check_contains( '12-10: Not checked says where it is and where it was', 'Test Goby · back in Building 500, was in TEMP 1', method_exists( Missed::class, 'not_checked_text' ) ? Missed::not_checked_text( $m10 ) : '' );
+check( "12-16: listed on its 0.46.38 bath day", array( $goby ) === array_map( 'intval', array_column( (array) ( m( $s, d( 16 ) )['not_checked'] ?? array() ), 'id' ) ) );
+check( "12-17: not listed after it", array() === (array) ( m( $s, d( 17 ) )['not_checked'] ?? array() ) );
+
+// A group that came into the tank on its QT start day and stands there: never judged, its tank's To do is 0.46.38's
+// whatever is missed (no copper on the tank's day 1 either — 0.46.38 holds nothing).
+$s = fresh();
+$s->clock = d( 1 ) . ' 07:30:00';
+Front_Desk::perform( 'setup', array( 'store' => $s, 'settings' => $settings, 'today' => d( 1 ), 'tank' => null, 'base' => array( 'actor_id' => 8, 'source' => 'qr' ) ), array( 'slot' => 901, 'name' => 'Hospital', 'kind' => 'quarantine', 'gallons' => 10, 'template' => '14 Day CM', 'start_date' => d( 1 ) ) );
+$t1 = group( $s, 901, 'Test Wrasse', 2, d( 1 ) );
+$bad = array();
+for ( $n = 1; $n <= 18; $n++ ) {
+	$mm = m( $s, d( $n ) );
+	if ( $mm['count'] > 0 || $mm['held'] || $mm['shift'] || ! empty( $mm['water_steps'] ) ) {
+		$bad[] = d( $n ) . ' ' . json_encode( array( texts( $mm ), $mm['held'], $mm['shift'] ) );
+	}
+	if ( tank_block5( $s, d( $n ), true ) !== tank_block5( $s, d( $n ) ) ) {
+		$bad[] = d( $n ) . ' tank block differs';
+	}
+}
+check( 'nothing logged in the tank for 18 days: no line, no hold, no shift, the To do as on 0.46.38', array() === $bad, implode( "\n", $bad ) );
+
+echo "\nB. Round-4 findings in scope (ROUND-5 S6)\n";
+
+// S6.1 A1 — a past order. Installed 12-20 (since). Test Goby from 12-01: day 20 of a 16-day schedule on the install
+// day (its bath and move day 12-16 came before 12-20). Copper as asked to 12-19, one Metronidazole dose (12-02), four
+// not. On 12-20 and 12-22: nothing names it, no shift, its Clean Room day is still 12-16 and 0.46.38's past-due line
+// "Clean Room move was due 12-16-26" is there. Test Blenny from 12-11 (day 10 on the install day), the same log: judged
+// from the log — its run is broken (no dose since 12-12).
+foreach ( array( 'Goby day 20' => 1, 'Blenny day 10' => 11 ) as $label => $start ) {
+	$s = fresh( array( 'since' => d( 20 ) ) );
+	$g = group( $s, 511, 'Test Goby', 3, d( $start ) );
+	perfect( $s, 5, d( $start ), d( $start ), d( 19 ), array(), false );
+	metro( $s, 5, d( $start + 1 ) );
+	foreach ( array( 20, 22 ) as $n ) {
+		$mm  = m( $s, d( $n ) );
+		$due = due5( $s, d( $n ), $g );
+		if ( 1 === $start ) {
+			check( "A1 $label, 12-$n: nothing names it, no shift", array() === naming5( $mm, $g ) && ! isset( $mm['shift'][ $g ] ), json_encode( texts( $mm ) ) );
+			check( "A1 $label, 12-$n: its Clean Room day is 12-16 and the 0.46.38 past-due line is there", '2026-12-16' === $due[0] && false !== strpos( $due[1], 'Clean Room move was due' ), json_encode( $due ) );
+			check( "A1 $label, 12-$n: not on the Not checked list", array() === (array) ( $mm['not_checked'] ?? array() ) );
+		} else {
+			check( "A1 $label, 12-$n: judged from the log — the run is broken", false !== strpos( implode( ' / ', texts( $mm ) ), 'Metronidazole: no dose since 12-12-26 — the run is broken' ), json_encode( texts( $mm ) ) );
+		}
+	}
+}
+
+// S6.2 RF — a run done is done with the doses it counted, also after its rule changes. Test Goby (511) from 12-01:
+// Metronidazole 12-02, 04, 07 (3 apart: allowed, one day late), 09, 11 — done on 12-11 (planned last 12-10: shift 1,
+// bath 12-17); the fluke treatment 12-08 and 12-14. Test Blenny (512) from 12-10 gets its own doses 12-13, 15, 17
+// (12-11 was Goby's). On 12-13 Settings → Medications: Metronidazole "still holds up to" 2 days. Goby's run stays done
+// with 02 04 07 09 11, shift 1, bath 12-17 on every morning after (Blenny's doses never re-read it).
+$s = fresh();
+$a = group( $s, 511, 'Test Goby', 3, d( 1 ) );
+perfect( $s, 5, d( 1 ), d( 1 ), d( 16 ), array(), false );
+foreach ( array( 2, 4, 7, 9, 11 ) as $n ) {
+	metro( $s, 5, d( $n ) );
+}
+fluke( $s, 5, d( 8 ) );
+fluke( $s, 5, d( 14 ) );
+$b = group( $s, 512, 'Test Blenny', 3, d( 10 ) );
+foreach ( array( 13, 15, 17 ) as $n ) {
+	metro( $s, 5, d( $n ) );
+}
+m( $s, d( 13 ) );
+$r = Missed::rule_from_form( array( 'gap' => '2', 'slack' => '2', 'run' => '5', 'late_red' => '1', 'extra' => '1' ) );
+Missed::store( Missed::with_rule( Missed::stored(), 'metro', $r['rule'] ) );
+Missed::note_plans( $s, d( 13 ), $protocols ); // Settings → Medications writes the plan log (S6.2: the save does it).
+foreach ( array( 14, 16, 17, 18 ) as $n ) {
+	$mm = m( $s, d( $n ) );
+	check_same( "RF 12-$n: Goby's run is done with the doses it counted", 'done [12-02 12-04 12-07 12-09 12-11]', w5( $mm, 'b5', 'metro', $a ) );
+	check_same( "RF 12-$n: Goby's shift stays 1 (bath 12-17)", 1, (int) ( $mm['shift'][ $a ] ?? 0 ) );
+	check_same( "RF 12-$n: its Clean Room day stays 12-17", '2026-12-17', due5( $s, d( $n ), $a )[0] );
+}
+check( 'RF 12-18: no line names Goby', array() === naming5( m( $s, d( 18 ) ), $a ), json_encode( texts( m( $s, d( 18 ) ) ) ) );
+
+// S6.3 Words — Building 500 on 14 Day CF (no Metronidazole run) from before 12-01, changed to 14 Day CM on 12-07 (3 PM).
+// Test Goby from 12-01: CM's Metronidazole run starts with the change — its first day on or after 12-07 is 12-08 (day
+// 8), then 12-10, 12, 14, 16; planned last 12-10 → shift 6. No dose was late: the reason is "the Metronidazole run
+// began on 12-08-26", never "a Metronidazole dose was late", and the To do never says "late dose".
+$s = fresh();
+$s->buildings[5]['schedule'] = '14 Day CF';
+$g = group( $s, 511, 'Test Goby', 3, d( 1 ) );
+m( $s, d( 1 ) );
+perfect( $s, 5, d( 1 ), d( 1 ), d( 7 ), array(), false );
+sched5( $s, 5, '', d( 7 ) );
+$words = array();
+foreach ( array( 8, 10, 12, 14 ) as $n ) {
+	$mm      = m( $s, d( $n ) );
+	$words[] = (string) ( $mm['shift_why'][ $g ] ?? '' ) . ' | ' . (string) line_of( $mm, $g, 'metro' );
+	metro( $s, 5, d( $n ) );
+	perfect( $s, 5, d( 1 ), d( $n ), d( $n + 1 ), array(), false );
+}
+check( 'words: the reason never says a dose was late', array() === array_filter( $words, static function ( $w ) { return false !== strpos( $w, 'was late' ) || false !== strpos( $w, 'late dose' ); } ), implode( "\n", $words ) );
+check_contains( 'words: the reason says when the run began', 'the Metronidazole run began on 12-08-26', $words[1] );
+// And a dose that really was late still says so: Test Blenny (512) from 12-01 on 14 Day CM, Metronidazole 12-02, 04,
+// 07 (one day late), 09: on 12-10 its reason is "a Metronidazole dose was late" and the To do says the run moved.
+$s = fresh();
+$g = group( $s, 512, 'Test Blenny', 3, d( 1 ) );
+perfect( $s, 5, d( 1 ), d( 1 ), d( 10 ), array(), false );
+foreach ( array( 2, 4, 7, 9 ) as $n ) {
+	metro( $s, 5, d( $n ) );
+}
+fluke( $s, 5, d( 8 ) );
+$mm = m( $s, d( 11 ) );
+check_same( 'words: a late dose is said', 'a Metronidazole dose was late', (string) ( $mm['shift_why'][ $g ] ?? '' ) );
+
+// S6.4 Day one — installed 12-18. Test Goby (511) QT 12-09: Metronidazole days 2, 4, 6, 8 = 12-10, 12, 14, 16, none
+// logged — each window closed before 12-18, so all four are taken as given (the install day assumption); dose 5 is due
+// 12-18. Test Blenny (512) QT 12-16 in the same water: the water's dose of 12-16 (Goby's dose 4, taken as given) is on
+// its QT start: it counts for Blenny — its dose 2 is due 12-18. Nothing is red on day one.
+$s = fresh( array( 'since' => d( 18 ) ) );
+$a = group( $s, 511, 'Test Goby', 3, d( 9 ) );
+$b = group( $s, 512, 'Test Blenny', 3, d( 16 ) );
+perfect( $s, 5, d( 9 ), d( 9 ), d( 17 ), array(), false );
+cu_dose( $s, 5, d( 16 ) );
+cu_dose( $s, 5, d( 17 ) );
+$mm = m( $s, d( 18 ) );
+check_same( "day one: Goby's doses before the install day are taken as given", 'due [12-10a 12-12a 12-14a 12-16a]', w5( $mm, 'b5', 'metro', $a ) );
+check( "day one: the water's dose of 12-16 counts for Blenny", 0 === strpos( w5( $mm, 'b5', 'metro', $b ), 'due [12-16' ), w5( $mm, 'b5', 'metro', $b ) );
+check( 'day one: nothing is listed', 0 === (int) $mm['count'], json_encode( texts( $mm ) ) );
+
+// S6.5 A change day — Test Goby in 611 from 12-03 (day N = 12-(N+2)), every step of 14 Day CM done to 12-17 but the
+// copper reading of 12-15. Building 600 changed to 14 Day CF on 12-15 at 3 PM (its To do that morning was CM's). CF
+// asks Formalin daily on days 5–14: day 13 is 12-15 — never on the To do that day, so never red. The copper test of
+// 12-15 (day 13) both schedules asked: listed on 12-16.
+$s = fresh();
+$g = group( $s, 611, 'Test Goby', 3, d( 3 ) );
+perfect( $s, 6, d( 3 ), d( 3 ), d( 17 ), array( 'cu@' . d( 15 ) ) );
+m( $s, d( 15 ) );
+sched5( $s, 6, '14 Day CF', d( 15 ) );
+$mm  = m( $s, d( 16 ) );
+$all = implode( ' / ', texts( $mm ) );
+check( 'change day: Formalin of 12-15 (never on that day\'s To do) is not red', false === strpos( $all, 'Formalin was due 12-15-26' ), $all );
+check_contains( 'change day: the copper reading of 12-15 (both schedules asked it) is listed', 'No copper reading on 12-15-26', $all );
+
+// S6.6 The finish tick — Test Goby (511) from 12-01, every step done but the Metronidazole of 12-06, given 12-07 (one
+// day late): the run counts 02 04 07 10 12 (12-08 is closer than the gap to 12-07), done 12-12, planned last 12-10 →
+// shift 2, bath 12-18; the copper tests run to 12-17 and 12-16/12-17 are not logged. On 12-18 the tick "the bath day
+// follows the runs" is switched off, on 12-20 on again. Goby finished on 12-18 (with the tick as it was then) and stays
+// so; the line listed on 12-17 is still listed on 12-18 (unanswered).
+$s = fresh();
+$g = group( $s, 511, 'Test Goby', 3, d( 1 ) );
+perfect( $s, 5, d( 1 ), d( 1 ), d( 30 ), array( 'metro@' . d( 6 ) ) );
+metro( $s, 5, d( 7 ) );
+$ids17 = array_column( m( $s, d( 17 ) )['items'], 'id' );
+$fins  = array();
+foreach ( array( 18, 19, 20, 21 ) as $n ) {
+	if ( 18 === $n || 20 === $n ) {
+		$o                   = Missed::stored();
+		$o['finish_follows'] = 20 === $n;
+		Missed::store( $o );
+		Missed::note_plans( $s, d( $n ), $protocols ); // The Settings save writes the plan log (the tick is part of it).
+	}
+	$mm     = m( $s, d( $n ) );
+	$fins[] = d( $n ) . ' ' . json_encode( $mm['finished'][ $g ] ?? null ) . ' ' . due5( $s, d( $n ), $g )[0];
+	if ( 18 === $n ) {
+		check( 'finish tick: the line of 12-17 is still listed on 12-18', array() === array_diff( $ids17, array_column( $mm['items'], 'id' ) ), json_encode( array( $ids17, texts( $mm ) ) ) );
+	}
+}
+check_same( 'finish tick: finished on 12-18, shown 12-18, every morning, off and on', array( '2026-12-18 "2026-12-18" 2026-12-18', '2026-12-19 "2026-12-18" 2026-12-18', '2026-12-20 "2026-12-18" 2026-12-18', '2026-12-21 "2026-12-18" 2026-12-18' ), $fins );
+
+// S6.7 Done is done after a move between the Spas — Test Goby (511) from 12-01: Metronidazole 12-02, 04, 07 (late), 09,
+// 11 — done on 12-11, shift 1. Test Blenny (611) from 12-05 gets its own in Building 600 on 12-06, 08, 10, 12, 14.
+// Goby moves to 621 on 12-12. Its run stays done with 02 04 07 09 11 on every morning after (Building 600's doses never
+// re-read it), its shift stays 1. (Its fluke treatment: 12-08 in Building 500, 12-14 in Building 600 for it.)
+$s = fresh();
+$a = group( $s, 511, 'Test Goby', 3, d( 1 ) );
+perfect( $s, 5, d( 1 ), d( 1 ), d( 11 ), array(), false );
+foreach ( array( 2, 4, 7, 9, 11 ) as $n ) {
+	metro( $s, 5, d( $n ) );
+}
+fluke( $s, 5, d( 8 ) );
+$b = group( $s, 611, 'Test Blenny', 3, d( 5 ) );
+perfect( $s, 6, d( 5 ), d( 5 ), d( 20 ) );
+fluke( $s, 6, d( 14 ) );
+move( $s, $a, 511, 621, d( 12 ) );
+foreach ( array( 13, 15, 17 ) as $n ) {
+	$mm = m( $s, d( $n ) );
+	check_same( "done after a move, 12-$n: the run stays as it was done", 'done [12-02 12-04 12-07 12-09 12-11]', w5( $mm, 'b6', 'metro', $a ) );
+	check_same( "done after a move, 12-$n: shift 1", 1, (int) ( $mm['shift'][ $a ] ?? 0 ) );
+}
+
+fh_finish();

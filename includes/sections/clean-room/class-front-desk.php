@@ -952,6 +952,10 @@ class Front_Desk {
 		}
 		$list['lost_text'] = ! empty( $list['lost'] ) ? Reserve::lost_text( Reserve_Shop::lost_fish( (array) $list['lost'] ) ) : '';
 		if ( isset( $list['missed'] ) ) {
+			$unchecked = is_array( $list['missed'] ) ? Missed::not_checked_text( $list['missed'] ) : '';
+			if ( '' !== $unchecked ) {
+				$list['not_checked_text'] = $unchecked; // Fish in or back from a temporary tank: not checked (0.46.39) — its own key, quiet.
+			}
 			$missed = is_array( $list['missed'] ) ? Missed::screen( $list['missed'], (string) ( $list['date'] ?? '' ), $settings ) : array();
 			unset( $list['missed'] );
 			if ( $missed ) {

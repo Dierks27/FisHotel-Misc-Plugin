@@ -31,6 +31,7 @@ use FisHotel\Misc\Sections\Clean_Room\Admin_Temp;
 use FisHotel\Misc\Sections\Clean_Room\Clean_Room;
 use FisHotel\Misc\Sections\Clean_Room\Dose;
 use FisHotel\Misc\Sections\Clean_Room\Layout;
+use FisHotel\Misc\Sections\Clean_Room\Missed;
 use FisHotel\Misc\Sections\Clean_Room\Past_Due;
 
 $fh_left  = (int) $list['left'];
@@ -57,6 +58,12 @@ $fh_pull_first = isset( $list['pull'] ) && is_array( $list['pull'] ) && (int) ( 
 	if ( ! empty( $missed['count'] ) || ! empty( $missed['answered'] ) ) {
 		include Clean_Room::path() . 'views/missed.php'; // What was missed in quarantine (0.46.39): first, above everything else; its answers of the last days, grey.
 	}
+	$fh_unchecked = is_array( $missed ) ? Missed::not_checked_text( $missed ) : '';
+	if ( '' !== $fh_unchecked ) :
+		?>
+		<p class="fh-cr-missed-unchecked"><?php echo esc_html( $fh_unchecked ); // Fish in or back from a temporary tank: not checked (0.46.39), quiet, no answer. ?></p>
+		<?php
+	endif;
 	if ( $fh_pull_first ) :
 		?>
 		<?php include Clean_Room::path() . 'views/pull-today.php'; // Which tank each fish of today's boxes comes out of — first, on a day with fish to pull. ?>

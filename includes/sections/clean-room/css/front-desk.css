@@ -1549,6 +1549,16 @@ button.fh-fd-occ:active {
 	background: transparent;
 }
 
+/* Fish in or back from a temporary tank: not checked for missed steps (0.46.39) — quiet, never red. */
+.fh-fd-missed-unchecked {
+	margin: 0 0 12px;
+	padding: 8px 10px;
+	border: 1px solid var(--fd-border);
+	border-radius: var(--fd-radius);
+	color: var(--fd-muted, var(--fd-text));
+	overflow-wrap: anywhere;
+}
+
 .fh-fd-missed__title {
 	margin: 0 0 4px;
 	font-size: 18px;

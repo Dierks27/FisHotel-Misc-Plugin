@@ -4652,6 +4652,10 @@
 			if (list.missed) {
 				app.appendChild(missedBox(list.missed)); // What was missed in quarantine (0.46.39): first, above everything else.
 			}
+			if (list.not_checked_text) {
+				// Fish in or back from a temporary tank (0.46.39): not checked for missed steps — quiet, no answer.
+				app.appendChild(el('p', { class: 'fh-fd-missed-unchecked', text: list.not_checked_text }));
+			}
 			if (list.flags && list.flags.length) {
 				app.appendChild(el('div', { class: 'fh-fd-flags' }, list.flags.map(function (flag) {
 					return el('span', { class: 'fh-fd-flag' + (flag.low || flag.overdue ? ' is-bad' : ''), text: flagText(flag, i18n) });

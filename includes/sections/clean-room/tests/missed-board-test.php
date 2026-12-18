@@ -174,9 +174,10 @@ $t->log_tank( (int) $slot['id'], array( 'kind' => 'copper', 'value' => 2.4, 'not
 $tm   = $t->room( d( 4 ), $settings, $protocols )['todo']['missed'];
 $sw   = 's' . (int) $slot['setup']['id'];
 $line = Missed::board_text( $tm, $sw );
-check( 'its water has an open line (the 12-03 copper reading)', '' !== $line && false !== strpos( $line, 'copper reading (12-03-26)' ), $line );
+// Round 5: a temporary tank is not judged — its card is 0.46.38's (no red line, whatever its log misses).
+check( 'its water has no line (the 12-03 copper reading is not checked in a tank)', '' === $line, $line );
 $thtml = board_html( $t, d( 4 ) );
-check( 'the card shows the same red line, linked to the red box', false !== strpos( $thtml, '<a class="fh-cr-building__missed fh-cr-building__missed--card" href="' . esc_url( $url ) . '">' . esc_html( $line ) . ' &rarr;</a>' ) );
+check( 'the card has no red line', false === strpos( $thtml, 'fh-cr-building__missed--card' ) );
 
 echo "4. Tools Today\n";
 $line = Missed::today_line( $missed, 'https://example.test/todo' );

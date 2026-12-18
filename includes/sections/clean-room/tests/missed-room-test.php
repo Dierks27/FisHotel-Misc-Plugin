@@ -415,7 +415,7 @@ $w = $m['waters']['b6']['courses']['metro']['per_group'][ $g ];
 check( 'dosed in Spa 600 on 12-07: 02, 05 (for 04), 07 counted, next 12-09, shift 1', array( d( 2 ), d( 5 ), d( 7 ) ) === array_column( $w['counted'], 'date' ) && d( 4 ) === $w['counted'][1]['was'] && d( 9 ) === $w['next_due'] && 1 === $m['shift'][ $g ] && 0 === $m['count'], json_encode( $w ) );
 
 /* ------------------------------------------------------------------ */
-echo "10. A temporary quarantine tank runs on its own clock\n";
+echo "10. A temporary quarantine tank is not judged (round 5: Spa buildings only, the tank as 0.46.38)\n";
 
 $s     = fresh();
 $r     = \FisHotel\Misc\Sections\Clean_Room\Front_Desk::perform( 'setup', array( 'store' => $s, 'settings' => $settings, 'today' => d( 1 ), 'tank' => null, 'base' => array( 'actor_id' => 8, 'source' => 'qr' ) ), array( 'slot' => 901, 'name' => 'Hospital', 'kind' => 'quarantine', 'gallons' => 10, 'template' => '14 Day CM', 'start_date' => d( 1 ) ) );
@@ -423,11 +423,8 @@ $setup = $s->tank_by_number( 901 )['setup'];
 check( 'a quarantine setup in slot 901, 14 Day CM from 12-01', ! empty( $setup['id'] ) && d( 1 ) === $setup['start_date'], json_encode( $r ) );
 $h = group( $s, 901, 'Test Wrasse', 1, d( 1 ) );
 $m = missed( $s, d( 2 ) );
-check_same( 'no copper in it on 12-01: held, in the tank\'s words', array( 'TEMP 1 · 901 · Hospital · QT has not started: no copper was logged on 12-01-26, the tank\'s first treatment day. Nothing else is due until it starts.' ), texts( $m ) );
-check( '…its water is the setup (s<id>), its fish held', isset( $m['waters'][ 's' . $setup['id'] ] ) && array( $h ) === $m['waters'][ 's' . $setup['id'] ]['held'] );
-$s->log_tank( tank_id( $s, 901 ), array( 'kind' => 'dose', 'value' => 1.4, 'note' => Protocol::dose_text( 'copper', 1.4, 'ml' ), 'logged_at' => Store::site_noon_utc( d( 1 ) ) ) );
-$m = missed( $s, d( 2 ) );
-check( 'copper logged on the tank on 12-01: not held, nothing missed', 0 === $m['count'] && array() === $m['waters'][ 's' . $setup['id'] ]['held'] );
+check_same( 'no copper in it on 12-01: no line, nobody held', array( array(), array() ), array( texts( $m ), $m['held'] ) );
+check( '…the water is not worked out at all; its group is on the Not checked list', ! isset( $m['waters'][ 's' . $setup['id'] ] ) && array( $h ) === array_map( 'intval', array_column( $m['not_checked'], 'id' ) ) );
 // A clean setup never raises anything.
 $s = fresh();
 \FisHotel\Misc\Sections\Clean_Room\Front_Desk::perform( 'setup', array( 'store' => $s, 'settings' => $settings, 'today' => d( 1 ), 'tank' => null, 'base' => array( 'actor_id' => 8, 'source' => 'qr' ) ), array( 'slot' => 902, 'kind' => 'clean', 'gallons' => 10, 'template' => '14 Day CM', 'start_date' => d( 1 ) ) );

@@ -564,6 +564,16 @@ span.fh-cr-todo-tank.is-done {
 	background: transparent;
 }
 
+/* Fish in or back from a temporary tank: not checked for missed steps (0.46.39) — quiet, never red. */
+.fh-cr-missed-unchecked {
+	margin: 0 0 12px;
+	padding: 8px 12px;
+	border: 1px solid var(--fh-border, #3a3a3a);
+	border-radius: 4px;
+	color: var(--fh-text-secondary, #a0a0a0);
+	overflow-wrap: anywhere;
+}
+
 /* Each answer a small form with only what it asks for (0.46.39). */
 .fh-cr-missed__answers {
 	display: flex;
