@@ -2327,7 +2327,8 @@ class Missed {
 					$walk          = Courses::run( $rule, $plan, (string) $start, $keep_from( $doses ), (string) $asof, $assume, $from_day, $finish, $keep_from( $arrive ) );
 					$walk['fresh'] = $from_day;
 					// Its runs are numbered on from those before (a broken run's next dose starts the next one).
-					$offset = max( 0, (int) $old['run_no'] - ( 'broken' === $old['state'] ? 0 : 1 ) );
+					// (The stint before may itself have been numbered on from one before it: its own number counts.)
+					$offset = max( 0, (int) $old['run_no'] - ( 'broken' === $old['state'] ? 0 : 1 ) + max( 0, (int) ( $prev['run'] ?? $old['run_no'] ) - (int) $old['run_no'] ) );
 					if ( $offset > 0 ) {
 						$walk['run_no'] = (int) $walk['run_no'] + $offset;
 						foreach ( $walk['counted'] as $i => $c ) {
@@ -2480,6 +2481,7 @@ class Missed {
 				'until' => $c['until'],
 				'fresh' => (string) ( $c['walk']['fresh'] ?? '' ),
 				'join'  => (string) ( $c['walk']['join'] ?? '' ),
+				'run'   => (int) ( $c['walk']['run_no'] ?? 1 ), // Its run number as that stint read it (numbered on from before).
 			);
 		};
 		$cache = array();

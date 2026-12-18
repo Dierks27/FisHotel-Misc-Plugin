@@ -287,6 +287,25 @@ foreach ( array( 18, 19, 20, 21 ) as $n ) {
 }
 check_same( 'finish tick: finished on 12-18, shown 12-18, every morning, off and on', array( '2026-12-18 "2026-12-18" 2026-12-18', '2026-12-19 "2026-12-18" 2026-12-18', '2026-12-20 "2026-12-18" 2026-12-18', '2026-12-21 "2026-12-18" 2026-12-18' ), $fins );
 
+// The finish tick off and on again keeps a run's number: Test Goby (511) from 12-01, Metronidazole 12-02, 12-04, then
+// none until 12-09 (broken: run 2 begins 12-09), 12-11, 12-13. Tick off on 12-10, on again on 12-12: on 12-14 its run is
+// still run 2 (12-09 12-11 12-13), never run 1 again.
+$s = fresh();
+$g = group( $s, 511, 'Test Goby', 3, d( 1 ) );
+perfect( $s, 5, d( 1 ), d( 1 ), d( 16 ), array(), false );
+foreach ( array( 2, 4, 9, 11, 13 ) as $n ) {
+	metro( $s, 5, d( $n ) );
+}
+foreach ( array( 10 => false, 12 => true ) as $n => $on ) {
+	m( $s, d( $n ) );
+	$o                   = Missed::stored();
+	$o['finish_follows'] = $on;
+	Missed::store( $o );
+	Missed::note_plans( $s, d( $n ), $protocols );
+}
+$w = walk( m( $s, d( 14 ) ), 'b5', 'metro', $g );
+check_same( 'the tick off and on: the run keeps its number (run 2 of 12-09 12-11 12-13)', 'run 2 [12-09 12-11 12-13]', 'run ' . $w['run_no'] . ' [' . counted( $w ) . ']' );
+
 // S6.7 Done is done after a move between the Spas — Test Goby (511) from 12-01: Metronidazole 12-02, 04, 07 (late), 09,
 // 11 — done on 12-11, shift 1. Test Blenny (611) from 12-05 gets its own in Building 600 on 12-06, 08, 10, 12, 14.
 // Goby moves to 621 on 12-12. Its run stays done with 02 04 07 09 11 on every morning after (Building 600's doses never
