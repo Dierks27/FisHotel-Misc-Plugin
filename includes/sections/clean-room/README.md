@@ -2383,15 +2383,26 @@ past-due line, the Board, Today, the phone and the exports are 0.46.38's:
   that day; the Clean Room is none), its first day there in that span
   (its QT start when it already stood there); on such a day another group
   stood there at the end of the day before, with fish in it and its QT
-  start (as the reader gives it now) before that day. Two groups with one
-  QT start, in the water together from the start, did not; groups that
-  came in together where no quarantine ran did not. Read from where every
-  group stood — also one moved out or closed since
-  (`Store::missed_history()` gives their events too) — so once true it
-  stays true; it can become true later only when another group's QT start
-  is changed to an earlier day (moved to the Clean Room before its QT
-  start, its QT start reads as its Received day). The group that was there
-  first stays judged.
+  start (as the reader gives it now) before that day, still in quarantine
+  there with its QT running (`Missed::ran_on()`): that day is not after
+  its bath / move day there (its QT start + the schedule's end day − 1, on
+  the schedule the water had that evening, no shift), and copper went
+  into a water it stood in on a day from its QT start to that evening (a
+  QT start before the install day or in a temporary tank: taken as in; a
+  schedule that starts without copper: none needed). So a group checked in
+  beside one that is still held ("QT has not started"), a past order, or a
+  finished batch still sitting in the building is judged. Two groups with
+  one QT start, in the water together from the start, did not; groups
+  that came in together where no quarantine ran did not. Read from where
+  every group stood — also one moved out or closed since
+  (`Store::missed_history()` gives their events too; the closed ones
+  newest first, at most 500). It reads the QT starts and the log as they
+  are now: a group judged until then becomes one when its own QT start is
+  set later into a quarantine that runs ("QT starts today" for fish that
+  sat beside a group whose copper went in), or when another group's QT
+  start is changed to an earlier day (moved to the Clean Room before its
+  QT start, its QT start reads as its Received day). The group that was
+  there first stays judged.
 - **A past order** (the owner: "if it's a past order, then we don't want
   to flag them"): its planned bath / move day (no shift), on the schedule
   its water had on the morning of the install day (in a temporary tank:
@@ -2500,7 +2511,11 @@ Temporary tanks get their own update later, on a design of their own.
   a backstop, on the next read (dated that day). A screen stores its log
   by reading the option again and merging: an entry a save wrote while
   the screen was working is kept.
-  A change made and undone on one day leaves nothing. It is pruned to what
+  A change made and undone on one day leaves nothing. A day changed twice
+  (to one schedule, then to another) keeps its earlier entries too, at
+  most four a day: the day is judged on its last one (`plan_at()`), but a
+  group that finished on an earlier one that morning — the To do may have
+  been drawn on it — stays finished on that day. It is pruned to what
   an open group can still reach (the earliest QT start or Received of the
   open groups in quarantine water, never past the 30-day look-back), so
   the option stays small. `Missed::plan_at()` gives a water's schedule on
@@ -2511,7 +2526,10 @@ Temporary tanks get their own update later, on a design of their own.
   water under one schedule — a move starts one, and so does a real change
   of that water's schedule (its day is the new schedule's, as a move day
   is the new water's). Each stint is judged on its own schedule, on the
-  group's own day 1, for the days the group stood there: its one-day steps on that stint's finish shift then; a run
+  group's own day 1, for the days the group stood there (the morning of
+  the day it left counts too: a group that finished on that morning's
+  schedule there finished then, also when it moves or the schedule changes
+  that evening): its one-day steps on that stint's finish shift then; a run
   of a medication the stint it is in now has no run of is kept — a dose
   missed there stays red (on its last day, then broken, as it would be
   there) until answered, naming that water ("Metronidazole in Building
@@ -2622,7 +2640,12 @@ Temporary tanks get their own update later, on a design of their own.
   day moved says "a Metronidazole dose was late" only when one really
   came late, else "the Metronidazole run began on 12-08-26". A run line kept
   from another stint, where the group now stands in water with no run of
-  it, never says "The next dose starts a new run". "It was due before
+  it, never says "The next dose starts a new run" — nor when all its
+  groups finished in a stint before and now stand in water with that run:
+  "These fish finished their quarantine on 12-22-26: nothing more of this
+  run is asked." A run kept that way and done by its doses since stays
+  done with them: a rule switched on again, with other numbers or not,
+  never reads it again. "It was due before
   these fish came into this water" is never said for a day they stood
   there.
 
@@ -2648,7 +2671,12 @@ Temporary tanks get their own update later, on a design of their own.
   the move to the Clean Room past the Ready to ship day customers read:
   "Clean Room move now 12-22-26 (the Metronidazole run started over) —
   after Ready to ship 12-20-26, which customers read. Change the Ready to
-  ship day, or keep it." Nothing changes by itself.
+  ship day, or keep it." Nothing changes by itself. The reason in
+  brackets is what moved it: the run started over, is broken, a dose was
+  late, the run began on a later day than planned ("the Metronidazole run
+  began on 12-08-26"), or — a run that began on its day — the dose asked
+  now is past its day ("Metronidazole dose 2 was due 12-17-26 and is not
+  logged yet").
 
 **The answers** (`Missed::answer()`, desk act `todo_missed`, phone act
 `missed`; the Systems right and the nonce): "It was done on 12-09-26 —
@@ -2657,7 +2685,11 @@ reading, a tick); "Done late, on this day"; "Not done" with a reason;
 "No extra dose"; for the copper start "Copper went in today — QT starts
 today", "Copper went in on this day — QT starts that day", "It went in on
 12-01-26 — log it now", "The water already had copper", "QT starts later,
-on this day"; Take back. An answer is a note on a water the line's groups
+on this day"; Take back ("Taken back. It is open again." — the note goes;
+for "It went in on 12-01-26 — log it now" the copper entry it wrote
+stays in the log and still ends the hold, so it says so: "Taken back. The
+copper it logged for 12-01-26 stays in the log, so these fish are not
+held again; delete that entry if no copper went in."). An answer is a note on a water the line's groups
 stand in now, with a hidden marker (" · missed:…") naming what it answers
 — the water and day of a one-day step, or each group of a run or copper
 start line ("345@2026-12-06,346@…") — which History never shows. An

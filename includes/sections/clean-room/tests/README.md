@@ -67,7 +67,7 @@ php  includes/sections/clean-room/tests/missed-water-random-test.php # 0.46.39: 
 php  includes/sections/clean-room/tests/missed-lines-test.php   # 0.46.39: the alert line and the assumption line, the water a group stood in, every dose read, one line per medication and kind (round 2's faults, the owner's runs by hand)
 php  includes/sections/clean-room/tests/missed-alert-test.php   # 0.46.39: round 2's second part — no bag or same-day retype hides a red line, reads once per request, the bath day said at once, every answer pressed twice
 php  includes/sections/clean-room/tests/missed-invariants-test.php # 0.46.39 rounds 3–5: the judged() model, J1–J4 and I1–I12 every morning of 32 random quarantines (two Spas and a temporary tank on any schedule, past orders, schedules really changed, every answer, every press), the faults of rounds 2–4 by hand
-php  includes/sections/clean-room/tests/missed-cases5-test.php  # 0.46.39 round 5: only Spa buildings judged (the gate, the Not checked line), a past order, a run done stays done after a rule change, the words, day one, a change day, the finish tick, should 2 and 5, by hand
+php  includes/sections/clean-room/tests/missed-cases5-test.php  # 0.46.39 round 5: only Spa buildings judged (the gate, the Not checked line), a past order, a run done stays done after a rule change, the words, day one, a change day, the finish tick, who came into a running quarantine, finished on a morning, should 2 and 5, by hand
 php  includes/sections/clean-room/tests/missed-facts-test.php   # 0.46.39 round 3: the cases by hand — the owner's runs, the install day, a group typed in late, presses that change nothing, a schedule really changed, the copper start answered each way, groups and lines
 php  includes/sections/clean-room/tests/todo-missed-golden-test.php # 0.46.39: nothing missed reads exactly as 0.46.38 (golden file written by 0.46.38); the desk's red box, read only
 php  includes/sections/clean-room/tests/missed-agree-test.php  # 0.46.39: the runs drive what is due; desk, phone, tank screen, Dose sheet and Board agree
@@ -973,7 +973,9 @@ system temp directory (`FH_TEST_TMP` overrides).
 - **missed-invariants-test.php** (0.46.39, rounds 3 to 5) — Round 5: a
   `judged()` model written from the brief (a group is judged only when it
   has a QT start, is no past order, stood in no temporary tank from its
-  QT start to today and came into no quarantine already running) and J1
+  QT start to today and came into no quarantine already running — one
+  whose quarantine runs there: its QT start before, its bath / move day
+  not passed, its copper in) and J1
   (no line, hold, shift, finish or steps for a
   group that is not judged; no line of a tank), J2 (every judged group
   reads the same with the other groups' stays taken out; the tank's To do
@@ -983,7 +985,9 @@ system temp directory (`FH_TEST_TMP` overrides).
   no line); I1–I12 below check the judged groups (the one exemption: a
   group that went into a tank leaves the lines that named only it). I12:
   a one-day line is about a step the To do of its water showed on its day.
-  Three worlds in four have judged groups only (no temporary tank; a
+  Some worlds change a building's schedule before a morning's To do and to
+  another that evening (I11 then: a group that morning showed finished
+  stays finished). Three worlds in four have judged groups only (no temporary tank; a
   building's groups come in on one day; no group moves into a building
   another stands in); the run says how many. The tank
   cases of rounds 3 and 4 (A10, A26–A29) now say "not judged, as
@@ -1074,7 +1078,15 @@ system temp directory (`FH_TEST_TMP` overrides).
   the morning's schedule never asked is not red, one both asked is; the
   finish tick off and on (finished on its day, the line kept); done after
   a move between the Spas; TB — a hold's answer taken back never makes the
-  feeding-only days red. C: a custom schedule with Metronidazole every
+  feeding-only days red; B1 read whole — a group checked in beside one
+  still held, a batch that finished (moved out that day, later, or still
+  there), a running quarantine, a QT start set later; finished on a
+  morning whose schedule changed again or that the group left that
+  evening (moved back, changed back, neither; a change undone the same
+  day leaves no entry); RF off and on again with other numbers (a kept
+  run done stays done); the take back of a hold's "log it now" (the copper
+  entry stays, and it says so); the shift's reason when the dose asked now
+  is behind; the closed groups read newest first. C: a custom schedule with Metronidazole every
   3 days asked day by day; a plan-log entry written by a save while a
   screen was working is kept. D (round-5 checks): a move day judged in the
   morning's water (a reading taken there; the new water's first dose not
