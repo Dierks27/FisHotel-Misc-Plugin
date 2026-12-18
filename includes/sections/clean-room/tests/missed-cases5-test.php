@@ -864,6 +864,17 @@ foreach ( (array) m( $s, d( 6 ) )['answered'] as $ans ) {
 check_same( 'take back of "log it now" on a hold: says the copper entry stays', array( 'Taken back. The copper it logged for 12-01-26 stays in the log, so these fish are not held again; delete that entry if no copper went in.' ), $back );
 check( '…and so it is: not held on 12-07', array() === (array) m( $s, d( 7 ) )['held'] );
 
+// The shift's reason when the next dose is what is behind (verify5b m1, should). Installed 12-18. Test Goby (511) QT
+// 12-14: Metronidazole dose 1 (day 2, 12-15) taken as given on the install day; dose 2 was planned for day 4 (12-17)
+// and is not logged on 12-18, the last day the run holds — the bath is one day later. The reason is that dose, not
+// "the run began on 12-15-26" (it began on its planned day).
+$s = fresh( array( 'since' => d( 18 ) ) );
+$g = group( $s, 511, 'Test Goby', 3, d( 14 ) );
+perfect( $s, 5, d( 14 ), d( 14 ), d( 17 ), array(), false );
+$s->clock = d( 18 ) . ' 10:00:00';
+$mm = m( $s, d( 18 ) );
+check_same( 'the shift\'s reason: the dose that is behind', array( 1, 'Metronidazole dose 2 was due 12-17-26 and is not logged yet' ), array( (int) ( $mm['shift'][ $g ] ?? 0 ), (string) ( $mm['shift_why'][ $g ] ?? '' ) ) );
+
 // REVIEW-4 should 2 — two writers of the plan log. A screen reads the room on 12-05 (Building 600 on 14 Day CM, its
 // schedule changed by nobody); while it works, Settings changes Building 600 to 14 Day CF and logs it (12-05). The
 // screen then stores what it worked out: the Settings entry stays (read, merge, write), and a later read keeps it.

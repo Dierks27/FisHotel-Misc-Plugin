@@ -2213,6 +2213,12 @@ class Missed {
 		$due     = self::latest( array( (string) ( $walk['first'] ?? '' ), (string) ( $walk['join'] ?? '' ) ) );
 		$due     = '' !== $due ? $due : (string) ( $walk['first_planned'] ?? '' );
 		$late    = ! empty( $walk['late'] ) || ( null !== $first && 'logged' === (string) $first['how'] && '' !== $due && strcmp( (string) ( $first['was'] ?? $first['date'] ), $due ) > 0 );
+		$plan1 = (string) ( $walk['first_planned'] ?? '' );
+		if ( ! $late && null !== $first && '' !== $plan1 && strcmp( (string) $first['date'], $plan1 ) <= 0 && in_array( (string) ( $walk['state'] ?? '' ), array( 'due', 'last_day' ), true ) && Replay::is_date( $walk['next_due'] ?? null ) ) {
+			// It began on the plan's own first day: what is behind is the dose asked now.
+			/* translators: 1: medication, 2: dose number, 3: date */
+			return sprintf( __( '%1$s dose %2$d was due %3$s and is not logged yet', 'fishotel-misc-plugin' ), $name, (int) $walk['n'], \FisHotel\Misc\Dates::us( (string) $walk['next_due'] ) );
+		}
 		if ( ! $late && null !== $first ) {
 			/* translators: 1: medication, 2: date */
 			return sprintf( __( 'the %1$s run began on %2$s', 'fishotel-misc-plugin' ), $name, \FisHotel\Misc\Dates::us( (string) $first['date'] ) );
