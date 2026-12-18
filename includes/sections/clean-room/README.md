@@ -2371,7 +2371,8 @@ of the missed-steps code; their day number, To do steps, bath / move day,
 past-due line, the Board, Today, the phone and the exports are 0.46.38's:
 - **A temporary tank**, every group in it, and every group that was in one
   during its quarantine (also when it is back in a Spa: it stays not
-  judged). A tank's To do block is its own schedule, as on 0.46.38; its
+  judged; one that left the tank on its QT start day stood in it that
+  morning, so it counts too). A tank's To do block is its own schedule, as on 0.46.38; its
   rows are never read by the missed-steps code. A group that goes into a
   tank leaves every line that named only it (a line that also names judged
   groups stays for them) — the one way a line goes away unanswered; its

@@ -569,6 +569,17 @@ $feed = array_values( array_filter( texts( $mm ), static function ( $t ) {
 } ) );
 check_same( 'TB 12-07: nothing red for 12-02 or 12-03 but the run line (the To do showed "Feed" only)', array(), $feed );
 
+
+// REVIEW-5 should 2 — the gate's boundary: a group that leaves the temporary tank on its QT start day stood in it that
+// morning: not judged (the safe side, 0.46.38), on the Not checked list "back in Building 500, was in TEMP 1".
+$s = fresh();
+tank5( $s, d( 1 ) );
+$g = group( $s, 901, 'Test Goby', 3, d( 1 ) );
+move( $s, $g, 901, 511, d( 1 ) );
+cu_dose( $s, 5, d( 1 ) );
+$mm = m( $s, d( 3 ) );
+check( 'tank on its QT start day only: not judged, back from the tank on the Not checked list', ! isset( $mm['shift'][ $g ] ) && array() === naming5( $mm, $g ) && 1 === count( $mm['not_checked'] ) && false !== strpos( (string) $mm['not_checked'][0]['text'], 'back in Building 500, was in TEMP 1' ), json_encode( $mm['not_checked'] ) );
+
 echo "\nC. Shoulds of round 4 (ROUND-5 S7)\n";
 
 // REVIEW-4 should 5 — a custom schedule "Metro every 3": 14 Day CM with Metronidazole on days 2, 5, 8, 11, 14 (3 apart,
