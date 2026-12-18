@@ -2480,7 +2480,10 @@ Temporary tanks get their own update later, on a design of their own.
   water a group came into (that day or after) counts for it in the place
   of its last one when it came the day after it (more exactly: when its
   next dose then still falls within the slack of that real dose): the
-  water is not dosed two days running for it. A group is
+  water is not dosed two days running for it — only the water's doses
+  given on or after its own QT start: the run of a batch that finished
+  there before it is no run a new batch joins (it starts on its own days).
+  A group is
   judged day by day in the water it stood in. A run's red line is a fact
   about the group (medication, kind — on its last day, or broken —, the
   due day missed), listed under the water it is in now, naming the water
