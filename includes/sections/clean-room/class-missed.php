@@ -3239,6 +3239,22 @@ class Missed {
 					}
 				}
 				$items                         = self::day_items( $get( $meta, $days, ! empty( $clock['cu_judged'] ) ), $dn, (string) $meta['area'], $pools[ $v ][ $date ] ?? array(), $date );
+				// A move day or a schedule's change day: only what the To do asked all day long is a fact — a step the
+				// water or schedule of the morning asked as well (the To do never showed the other ones before the
+				// move or the change, and may not have shown them at all).
+				$eve  = Replay::add_days( $date, -1 );
+				$was  = self::water_on( $clock['timeline'], $eve );
+				$then = null;
+				if ( '' !== $was && $was !== $v && isset( $waters[ $was ] ) && strcmp( $eve, (string) $clock['start'] ) >= 0 ) {
+					$then = self::plan_at( $option, $was, $date );
+					$then = null !== $then ? $then : $waters[ $was ];
+				} elseif ( $was === $v && null !== self::plan_at( $option, $v, $eve ) && (string) self::plan_at( $option, $v, $eve )['sig'] !== (string) ( $meta['sig'] ?? '' ) ) {
+					$then = self::plan_at( $option, $v, $eve );
+				}
+				if ( null !== $then ) {
+					$asked = empty( $then['quarantine'] ) ? array() : self::day_items( $get( $then, $days, ! empty( $clock['cu_judged'] ) ), $dn, (string) $then['area'], array(), $date );
+					$items = array_intersect_key( $items, $asked );
+				}
 				foreach ( $items as $item_key => $item ) {
 					if ( $item['done'] ) {
 						continue;
