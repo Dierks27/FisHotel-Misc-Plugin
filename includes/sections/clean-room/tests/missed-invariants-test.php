@@ -486,14 +486,20 @@ function inv_all( $s, $day ) {
 	inv_work( $s, $day, $s->room( $day, $settings, $protocols ), 1.0, 1.0 );
 }
 
-/** Every walk's counted doses: "water|med|group" => [ "date how run", … ]. */
+/**
+ * Every walk's counted doses of the run it is in: "water|med|group" => [ "date how run", … ] (the doses of a run
+ * broken before are read by nothing: the run is numbered on from them).
+ */
 function inv_counted( array $m ) {
 	$out = array();
 	foreach ( (array) ( $m['waters'] ?? array() ) as $w => $water ) {
 		foreach ( (array) ( $water['courses'] ?? array() ) as $med => $course ) {
 			foreach ( (array) ( $course['per_group'] ?? array() ) as $g => $walk ) {
+				$run = (int) ( $walk['run_no'] ?? 0 );
 				foreach ( (array) ( $walk['counted'] ?? array() ) as $c ) {
-					$out[ "$w|$med|$g" ][] = $c['date'] . ' ' . $c['how'] . ' ' . (int) ( $c['run'] ?? 0 );
+					if ( (int) ( $c['run'] ?? 0 ) === $run ) {
+						$out[ "$w|$med|$g" ][] = $c['date'] . ' ' . $c['how'] . ' ' . $run;
+					}
 				}
 			}
 		}
@@ -2395,7 +2401,7 @@ $names = array(
 	'I5-lines'         => 'I5 a held group is in exactly one line',
 	'I5-ended'      => 'I5 a hold ends only by an answer',
 	'I5-again'         => 'I5 never held again after its answer',
-	'I6'               => 'I6 template Save, schedule changed back, the button, a bag, a day retyped: no walk, shift, hold or finish changes; the finish tick: no dose counted changes',
+	'I6'               => 'I6 template Save, schedule changed back, the button, a bag, a day retyped: no walk, shift, hold or finish changes; the finish tick: no dose of a run changes',
 	'I7'               => 'I7 an unanswered one-day line stays listed',
 	'I8'               => 'I8 nothing missed: nothing listed',
 	'I9-held'          => 'I9 a group not held yesterday is not held today (a real schedule change never holds one)',
