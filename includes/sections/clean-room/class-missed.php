@@ -83,6 +83,13 @@ class Missed {
 	 */
 	const COPPER_START = 'copper start';
 
+	/**
+	 * At most this many plan log entries of one water for one day (with_plans()).
+	 *
+	 * @var int
+	 */
+	const DAY_ENTRIES = 4;
+
 	/* ============================================================== */
 	/*  The option and the fences                                      */
 	/* ============================================================== */
@@ -271,7 +278,9 @@ class Missed {
 	 * signature differs from its last entry gets an entry dated today — the
 	 * day of the change belongs to the new schedule. A change made and
 	 * undone on one day leaves nothing (the day's last entry wins; an entry
-	 * equal to the one before it is dropped). A day earlier than the last
+	 * equal to the one before it is dropped); a day that ends on another
+	 * schedule keeps its earlier entries too (up to DAY_ENTRIES in all),
+	 * for the finish of that day's To do only. A day earlier than the last
 	 * entry (a screen reading the past) writes nothing. Entries no open
 	 * group can reach any more ($floor: the earliest day read) are pruned,
 	 * the last one on or before it kept; waters $keep does not name with no
@@ -295,12 +304,20 @@ class Missed {
 			if ( null === $last ) {
 				$log = array( array( '', $sig ) );
 			} elseif ( $last[1] !== $sig && Replay::is_date( $today ) && ( '' === $last[0] || strcmp( (string) $today, $last[0] ) >= 0 ) ) {
-				if ( (string) $today === $last[0] ) {
-					array_pop( $log ); // The day's last entry wins.
+				// The day's last entry is the day's schedule; the day's earlier ones stay as what that day's To do may
+				// have been drawn on (stints(): its finish), unless the day ends on the schedule it began with — a
+				// change made and undone on one day leaves nothing.
+				$day = array();
+				while ( $log && (string) $today === $log[ count( $log ) - 1 ][0] ) {
+					array_unshift( $day, array_pop( $log ) );
 				}
 				$before = $log ? $log[ count( $log ) - 1 ] : null;
 				if ( null === $before || $before[1] !== $sig ) {
-					$log[] = array( (string) $today, $sig );
+					$day   = array_slice( $day, -( self::DAY_ENTRIES - 1 ) );
+					$day[] = array( (string) $today, $sig );
+					foreach ( $day as $entry ) {
+						$log[] = $entry;
+					}
 				}
 				if ( ! $log ) {
 					$log = array( array( '', $sig ) );
@@ -2287,7 +2304,11 @@ class Missed {
 	 * schedule of the water it stood in really changed (the plan log) — a
 	 * change is a stint boundary like a move, and its day belongs to the
 	 * new schedule. Each: [ from, to (the next stint's first day; '' = it
-	 * stands there now), water, body (plan_at()) ].
+	 * stands there now), water, body (plan_at()), it ends with a change,
+	 * a morning ]. A morning (from = to) is a schedule a day had in that
+	 * water while the group stood there that morning that is not the day's
+	 * last: one of the day's earlier entries, or one dated the day it left
+	 * (its To do that morning was this water's) — only its finish counts.
 	 *
 	 * @param array[] $timeline timeline().
 	 * @param array   $waters   Every water (a water the log does not know: as it is now).
@@ -2305,13 +2326,28 @@ class Missed {
 			if ( strcmp( $from, (string) $today ) > 0 ) {
 				break;
 			}
-			$cuts = array( $from );
-			foreach ( (array) ( $option['plans'][ $w ]['log'] ?? array() ) as $log ) {
-				if ( '' !== $log[0] && strcmp( $log[0], $from ) > 0 && ( '' === $to || strcmp( $log[0], $to ) < 0 ) && strcmp( $log[0], (string) $today ) <= 0 ) {
-					$cuts[] = (string) $log[0];
+			$cuts    = array( $from );
+			$morning = array(); // cut => [ sig, … ]: the day's schedules before its last (the To do of that morning).
+			$log     = array_values( (array) ( $option['plans'][ $w ]['log'] ?? array() ) );
+			foreach ( $log as $at => $one ) {
+				if ( '' === $one[0] || strcmp( $one[0], $from ) <= 0 || ( '' !== $to && strcmp( $one[0], $to ) > 0 ) || strcmp( $one[0], (string) $today ) > 0 ) {
+					continue;
+				}
+				$last = ! isset( $log[ $at + 1 ] ) || $log[ $at + 1 ][0] !== $one[0];
+				if ( (string) $one[0] === $to ) {
+					$morning[ $to ][] = (string) $one[1]; // The morning of the day it left: still here, on that day's schedule.
+				} elseif ( $last ) {
+					$cuts[] = (string) $one[0];
+				} else {
+					$morning[ (string) $one[0] ][] = (string) $one[1];
 				}
 			}
 			foreach ( $cuts as $k => $cut ) {
+				foreach ( $k > 0 ? ( $morning[ $cut ] ?? array() ) : array() as $sig ) {
+					// A schedule the day had before its last one: its To do may have been drawn on it — a group that
+					// finished on it that morning finished (history(): its finish only).
+					$out[] = array( $cut, $cut, $w, ( (array) ( $option['bodies'][ $sig ] ?? array() ) ) + array( 'sig' => $sig ), false, true );
+				}
 				$body = self::plan_at( $option, $w, $cut );
 				if ( null === $body ) {
 					$body = isset( $waters[ $w ] ) ? array(
@@ -2329,7 +2365,10 @@ class Missed {
 					);
 				}
 				// The fifth part: it ends with a schedule change of the same water (not a move).
-				$out[] = array( $cut, isset( $cuts[ $k + 1 ] ) ? $cuts[ $k + 1 ] : $to, $w, $body, isset( $cuts[ $k + 1 ] ) );
+				$out[] = array( $cut, isset( $cuts[ $k + 1 ] ) ? $cuts[ $k + 1 ] : $to, $w, $body, isset( $cuts[ $k + 1 ] ), false );
+			}
+			foreach ( '' !== $to ? ( $morning[ $to ] ?? array() ) : array() as $sig ) {
+				$out[] = array( $to, $to, $w, ( (array) ( $option['bodies'][ $sig ] ?? array() ) ) + array( 'sig' => $sig ), false, true );
 			}
 		}
 		return $out;
@@ -2819,9 +2858,12 @@ class Missed {
 		foreach ( $stints as $st ) {
 			list( $from, $left, $w, $body, $changed ) = $st;
 			$now                            = '' === $left;
-			if ( ( ! $now && strcmp( $left, $start ) <= 0 ) || empty( $body['quarantine'] ) ) {
+			$morning                        = ! empty( $st[5] );
+			if ( ( ! $now && strcmp( $left, $start ) <= 0 ) || empty( $body['quarantine'] ) || ( $morning && strcmp( $from, $start ) < 0 ) ) {
 				continue; // Left before its QT start, or no quarantine water.
 			}
+			// A morning (stints()): only whether the group finished on it; nothing else of it is kept.
+			$saved = $morning ? array( $cur, $out ) : null;
 			if ( $now ) {
 				$out['now']  = $st; // The stint it is in now: water() walks it.
 				$out['prev'] = array_map( static function ( array $c ) use ( $prev, $w, $from ) {
@@ -2906,6 +2948,9 @@ class Missed {
 					$out['fin_walks'][ $med ] = $out['done'][ $med ] ?? ( 'done' === $then['state'] ? $then : $c['walk'] );
 				}
 				break;
+			}
+			if ( null !== $saved ) {
+				list( $cur, $out ) = $saved;
 			}
 		}
 		// The runs the stint it is in now has none of (any, once it finished): kept from the last stint that had them.
@@ -3347,7 +3392,17 @@ class Missed {
 				$subject        = ( 'broken' === $state ? 'broken:' : 'course:' ) . $med;
 				$there          = $rep['stood'] !== $key && $doses_it ? (string) $waters[ $rep['stood'] ]['label'] : '';
 				$none           = ! isset( $runs[ $med ] );
-				$item           = self::run_item( $water, $med, $info['rule'], $rep['walk'], (string) $rep['due'], $subject, $rep['stood'] === $key || $rep['here'], array_keys( $baths ), $there, $none, $doses );
+				$ended          = '';
+				foreach ( $cands[ $state ] as $cand ) {
+					// Every group of the line finished in a stint before: no next dose is asked of it anywhere.
+					$fin   = (string) $judged[ $cand['at'] ]['hist']['finished'];
+					$ended = '' !== $fin && ( '' === $ended || strcmp( $fin, $ended ) > 0 ) ? $fin : ( '' === $fin ? 'no' : $ended );
+					if ( 'no' === $ended ) {
+						break;
+					}
+				}
+				$ended          = 'no' === $ended ? '' : $ended;
+				$item           = self::run_item( $water, $med, $info['rule'], $rep['walk'], (string) $rep['due'], $subject, $rep['stood'] === $key || $rep['here'], '' !== $ended ? array() : array_keys( $baths ), $there, $none || '' !== $ended, $doses, $ended );
 				$item['groups'] = array_values( array_unique( $groups ) );
 				$item['members'] = $members;
 				$item['log_ok'] = $one;
@@ -4146,9 +4201,11 @@ class Missed {
 	 *                            it is now) has no run of it. The line
 	 *                            is about a stint before.
 	 * @param array[]  $doses  [ [ group, its dose ], … ] of every group of the line (named when they differ).
+	 * @param string   $ended  The day its groups finished in a stint before ('' = they did not): nothing
+	 *                         more of the run is asked of them.
 	 * @return array
 	 */
-	private static function run_item( array $water, $med, array $rule, array $walk, $due, $subject = '', $here = true, array $baths = array(), $there = '', $none_here = false, array $doses = array() ) {
+	private static function run_item( array $water, $med, array $rule, array $walk, $due, $subject = '', $here = true, array $baths = array(), $there = '', $none_here = false, array $doses = array(), $ended = '' ) {
 		$subject = '' !== (string) $subject ? (string) $subject : 'course:' . $med;
 		$where  = (string) $water['label'];
 		$label  = Protocol::medication_label( $med );
@@ -4221,8 +4278,11 @@ class Missed {
 			if ( false !== $cut ) {
 				$text = substr( $text, 0, $cut );
 			}
-			/* translators: 1: water, 2: medication */
-			$text .= ' ' . sprintf( __( 'The schedule of %1$s has no %2$s run now: nothing more of this run is asked there.', 'fishotel-misc-plugin' ), $where, $label );
+			$text .= ' ' . ( '' !== (string) $ended
+				/* translators: %s: date */
+				? sprintf( __( 'These fish finished their quarantine on %s: nothing more of this run is asked.', 'fishotel-misc-plugin' ), \FisHotel\Misc\Dates::us( (string) $ended ) )
+				/* translators: 1: water, 2: medication */
+				: sprintf( __( 'The schedule of %1$s has no %2$s run now: nothing more of this run is asked there.', 'fishotel-misc-plugin' ), $where, $label ) );
 		}
 		if ( $mixed ) {
 			// One line for groups at different doses: each group with its own.

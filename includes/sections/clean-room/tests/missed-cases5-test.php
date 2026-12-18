@@ -88,8 +88,8 @@ function w5( array $m, $water, $med, $g ) {
 	return null === $w ? '-' : $w['state'] . ' [' . counted( $w ) . ']';
 }
 
-/** Every step a building's To do block shows on a day, done as asked (the feeding aside); returns the labels shown. */
-function do5( $s, $bid, $day ) {
+/** Every step a building's To do block shows on a day, done as asked (the feeding aside, and medication $but); returns the labels shown. */
+function do5( $s, $bid, $day, $but = '' ) {
 	global $settings, $protocols;
 	$labels = array();
 	foreach ( $s->room( $day, $settings, $protocols )['todo']['blocks'] as $b ) {
@@ -101,10 +101,13 @@ function do5( $s, $bid, $day ) {
 			if ( 'feed' === $it['kind'] || ! empty( $it['done'] ) ) {
 				continue;
 			}
+			$med = Protocol::medication_key( (string) $it['label'] );
+			if ( '' !== $but && $but === $med ) {
+				continue;
+			}
 			if ( 'test' === $it['kind'] ) {
 				cu_read( $s, $bid, $day );
 			} elseif ( 'dose' === $it['kind'] ) {
-				$med = Protocol::medication_key( (string) $it['label'] );
 				log_on( $s, $bid, $day, 'dose', Protocol::dose_text( null !== $med ? $med : 'copper', 2, 'g' ), 2 );
 			} else {
 				log_on( $s, $bid, $day, $it['kind'], Protocol::tick_key( (string) $it['label'] ) );
@@ -728,6 +731,68 @@ check_same(
 	),
 	$seen
 );
+
+// P3, finished is finished — the morning of a day a change came and went (verify5b finmove3, driver seed 120267; FR,
+// driver seed 52912). Test Goby in 611 (Building 600, 14 Day CM) from 12-01: Metronidazole 12-02 and 12-04, none after
+// (the run breaks); moved to 511 (Building 500, Trifecta: no Metronidazole run) on 12-10 at 8 AM; every other step
+// the To do shows is done. On the morning of 12-22 "the bath day follows the runs" is switched off: that morning the
+// group reads finished on 12-22 (Trifecta's day 15 was 12-15; the kept broken run no longer holds the finish). That
+// evening (a) it is moved back to 611, or (b) Building 500 is changed to 14 Day CM, or (c) nothing happens. The plan
+// log keeps a change of the day the day's own To do was drawn on, and a move day's morning is in the water of that
+// morning: on 12-23, 12-24 and 12-25 it is still finished on 12-22, its bath and move day shown 12-22; the two red
+// lines of the broken run (from before it finished) stay until answered — and, back in water whose schedule has the
+// run, say that nothing more of the run is asked (not "the next dose starts a new run").
+foreach ( array( 'move', 'change', 'none' ) as $how ) {
+	$s = fresh();
+	$s->buildings[5]['schedule'] = 'Trifecta';
+	$g = group( $s, 611, 'Test Goby', 3, d( 1 ) );
+	perfect( $s, 6, d( 1 ), d( 1 ), d( 9 ), array(), false );
+	metro( $s, 6, d( 2 ) );
+	metro( $s, 6, d( 4 ) );
+	$s->clock = d( 10 ) . ' 08:00:00';
+	move( $s, $g, 611, 511, d( 10 ) );
+	$fins = array();
+	for ( $n = 10; $n <= 25; $n++ ) {
+		$bid = 'move' === $how && $n > 22 ? 6 : 5;
+		if ( 22 === $n ) {
+			$s->clock            = d( $n ) . ' 07:00:00';
+			$o                   = Missed::stored();
+			$o['finish_follows'] = false;
+			Missed::store( $o );
+			Missed::note_plans( $s, d( $n ), $protocols );
+		}
+		$s->clock = d( $n ) . ' 09:00:00';
+		$mm       = m( $s, d( $n ) );
+		do5( $s, $bid, d( $n ), 'metro' );
+		if ( $n >= 22 ) {
+			$fins[] = d( $n ) . ' ' . json_encode( $mm['finished'][ $g ] ?? null ) . ' ' . due5( $s, d( $n ), $g )[0] . ' red ' . count( array_filter( $mm['items'], static function ( $it ) { return 'run' === $it['kind']; } ) );
+		}
+		if ( 22 === $n && 'move' === $how ) {
+			$s->clock = d( $n ) . ' 17:00:00';
+			move( $s, $g, 511, 611, d( $n ) );
+		}
+		if ( 22 === $n && 'change' === $how ) {
+			sched5( $s, 5, '14 Day CM', d( $n ) );
+		}
+	}
+	if ( 'move' === $how ) {
+		// Back in 611, whose schedule has the run: the broken line no longer promises a new run of a finished group.
+		check_contains( 'finished, then moved back into water with the run: the line says it finished', 'These fish finished their quarantine on 12-22-26: nothing more of this run is asked.', implode( ' / ', texts( $mm ) ) );
+	}
+	check_same( "finished on a morning ($how that evening): still 12-22 every morning after", array( '2026-12-22 "2026-12-22" 2026-12-22 red 2', '2026-12-23 "2026-12-22" 2026-12-22 red 2', '2026-12-24 "2026-12-22" 2026-12-22 red 2', '2026-12-25 "2026-12-22" 2026-12-22 red 2' ), $fins );
+}
+// …and a change made and undone the same day leaves nothing (I6): Building 500 to 14 Day CF on 12-14 at 3 PM and back
+// to Trifecta at 4 PM — the log of Building 500 is as before (no entry dated 12-14).
+$s = fresh();
+$s->buildings[5]['schedule'] = 'Trifecta';
+$g = group( $s, 511, 'Test Goby', 3, d( 1 ) );
+m( $s, d( 13 ) );
+$before = Missed::stored()['plans']['b5']['log'];
+sched5( $s, 5, '14 Day CF', d( 14 ) );
+m( $s, d( 14 ) );
+sched5( $s, 5, 'Trifecta', d( 14 ) );
+m( $s, d( 14 ) );
+check_same( 'a change undone the same day leaves no entry', $before, Missed::stored()['plans']['b5']['log'] );
 
 // REVIEW-4 should 2 — two writers of the plan log. A screen reads the room on 12-05 (Building 600 on 14 Day CM, its
 // schedule changed by nobody); while it works, Settings changes Building 600 to 14 Day CF and logs it (12-05). The

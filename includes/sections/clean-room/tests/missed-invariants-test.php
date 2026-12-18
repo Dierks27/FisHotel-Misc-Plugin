@@ -218,9 +218,9 @@ function inv_note( $s, $day, array $keys ) {
 	}
 }
 
-/** Building $bid runs $tpl ('' = the default, 14 Day CM) from $day on: changed in Settings at 3 PM. */
-function inv_sched( $s, $bid, $tpl, $day ) {
-	$s->clock = $day . ' 15:00:00';
+/** Building $bid runs $tpl ('' = the default, 14 Day CM) from $day on: changed in Settings at 3 PM (or $time). */
+function inv_sched( $s, $bid, $tpl, $day, $time = '15:00:00' ) {
+	$s->clock = $day . ' ' . $time;
 	inv_note( $s, $day, array() ); // The page the owner saved from had read the schedules as they were.
 	$s->buildings[ $bid ]['schedule'] = $tpl;
 	inv_note( $s, $day, array( 'b' . $bid ) );
@@ -1482,6 +1482,7 @@ function inv_world( $seed ) {
 	$tank_on  = $use_temp ? mt_rand( 1, 4 ) : 0;
 	$undo     = array(); // day => [ 'b', bid, template ] | [ 't', name ]
 	$changed  = '';      // the day of a real change since yesterday's morning ('' none)
+	$morning  = array(); // day => [ building, schedule ] changed before that morning's To do
 	$finished = array(); // stay => the Clean Room day it showed the morning it was first seen finished
 	$named    = array(); // stay => [ line id => true ] of every line that named it
 	$where_was = array(); // stay => tank number yesterday morning
@@ -1565,6 +1566,13 @@ function inv_world( $seed ) {
 
 		if ( $tank_on === $n ) {
 			inv_setup( $s, $day, $tank_tpl );
+		}
+		if ( isset( $morning[ $n ] ) ) {
+			// A change made before the morning's To do is drawn; another schedule follows that evening (P3: a group the
+			// morning's To do showed finished stays finished — FUZZ-5 FR, seed 52912).
+			inv_sched( $s, $morning[ $n ][0], $morning[ $n ][1], $day, '06:30:00' );
+			$changed = $day;
+			inv_trace( "$day morning: building {$morning[ $n ][0]} → '{$morning[ $n ][1]}'" );
 		}
 		inv_log_scheds( $s, $day, $scheds );
 
@@ -2105,6 +2113,12 @@ function inv_world( $seed ) {
 					inv_sched( $s, $bid, $was, $day );
 				} elseif ( $back > 0 && ! isset( $undo[ $n + $back ] ) ) {
 					$undo[ $n + $back ] = array( 'b', $bid, $was );
+				} elseif ( $back < 0 && ! isset( $undo[ $n + 1 ] ) && ! isset( $morning[ $n + 1 ] ) && mt_rand( 0, 1 ) ) {
+					// The next morning, before its To do: a third schedule; that evening a fourth (or back to this one).
+					$third              = array_values( array_diff( array( '', '14 Day CF', 'CQ', 'Trifecta' ), array( $to ) ) )[ mt_rand( 0, 2 ) ];
+					$fourth             = array_values( array_diff( array( '', '14 Day CF', 'CQ', 'Trifecta' ), array( $third ) ) )[ mt_rand( 0, 2 ) ];
+					$morning[ $n + 1 ]  = array( $bid, $third );
+					$undo[ $n + 1 ]     = array( 'b', $bid, $fourth );
 				}
 			} else {
 				$name = array( '14 Day CM', '14 Day CF', 'CQ' )[ mt_rand( 0, 2 ) ];
