@@ -148,13 +148,13 @@ $g = group( $s, 611, 'Test Goby', 3, d( 1 ) );
 cu_dose( $s, 5, d( 1 ) );
 $m = m( $s, d( 2 ) );
 check( 'A: held on 12-02 in Spa 600', array( $g ) === $m['held'] && 'b6' === $m['items'][0]['water'] );
-// Round 3: the line is listed under the water the group stands in now, and names the water of its QT start.
+// Round 6: moved to Spa 500 on 12-02 (round 3 held it there, judged in Spa 600), it stood in two Spa buildings from
+// its QT start — not judged: never held, no line, listed, as 0.46.38 on 12-03.
 move( $s, $g, 611, 511, d( 2 ) );
 cu_read( $s, 5, d( 2 ) );
-$m = m( $s, d( 3 ) );
-check( 'A: moved to Spa 500 on 12-02: still held on 12-03, listed in Spa 500, judged in Spa 600 (the water of 12-01)', array( $g ) === $m['held'] && 1 === $m['count'] && 'copper_start' === $m['items'][0]['kind'] && 'b5' === $m['items'][0]['water'] && 'b6' === $m['items'][0]['at'] && false !== strpos( $m['items'][0]['text'], 'no copper since 12-01-26 in Building 600' ) && d( 1 ) === $m['items'][0]['due'], json_encode( texts( $m ) ) );
-// A2: the other way: held from the start (Spa 500 had nothing on 12-01; the copper went into Spa 600), moved to
-// Spa 600 on 12-03. A reading logged later in Spa 500 changes nothing.
+check_same( 'A: moved to Spa 500 on 12-02: not judged, listed, as 0.46.38 on 12-03', '', apart_on( $s, $g, array( d( 3 ) ), 'Test Goby · moved from Building 600 to Building 500 on 12-02-26' ) );
+// A2: the other way: Spa 500 had nothing on 12-01 (the copper went into Spa 600), moved to Spa 600 on 12-03 — round 6:
+// not judged on 12-12 and 12-13 (a reading logged in Spa 500 on 12-12 changes nothing).
 $s = fresh();
 $g = group( $s, 511, 'Test Goby', 3, d( 1 ) );
 cu_dose( $s, 6, d( 1 ) );
@@ -162,24 +162,34 @@ move( $s, $g, 511, 611, d( 3 ) );
 for ( $i = 3; $i <= 11; $i++ ) {
 	cu_read( $s, 6, d( $i ) );
 }
+$a2 = apart_on( $s, $g, array( d( 12 ) ), 'Test Goby · moved from Building 500 to Building 600 on 12-03-26' );
+cu_read( $s, 5, d( 12 ), 1.6 );
+check_same( 'A2: not judged, listed, as 0.46.38 on 12-12 and 12-13', array( '', '' ), array( $a2, apart_on( $s, $g, array( d( 13 ) ), 'Test Goby · moved from Building 500 to Building 600 on 12-03-26' ) ) );
+// One water: held from the start in 511 (Spa 500 had nothing on 12-01; the copper went into Spa 600), moved to 512 on
+// 12-03; a reading logged in Spa 500 on 12-12 (1.6, below the 2.0 the start asks): held on 12-12 and 12-13 alike.
+$s = fresh();
+$g = group( $s, 511, 'Test Goby', 3, d( 1 ) );
+cu_dose( $s, 6, d( 1 ) );
+move( $s, $g, 511, 512, d( 3 ) );
 $m12 = m( $s, d( 12 ) );
 cu_read( $s, 5, d( 12 ), 1.6 );
 $m13 = m( $s, d( 13 ) );
-check( 'A2: held on 12-12 and 12-13 alike, one line each day, listed in Spa 600 (where it is), judged in Spa 500', array( $g ) === $m12['held'] && array( $g ) === $m13['held'] && 1 === $m12['count'] && 1 === $m13['count'] && 'b6' === $m13['items'][0]['water'] && 'b5' === $m13['items'][0]['at'], json_encode( array( texts( $m12 ), texts( $m13 ) ) ) );
+check( 'held in Building 500 on 12-12 and 12-13 alike, one line each day', array( $g ) === $m12['held'] && array( $g ) === $m13['held'] && 1 === $m12['count'] && 1 === $m13['count'] && 'b5' === $m13['items'][0]['water'], json_encode( array( texts( $m12 ), texts( $m13 ) ) ) );
 // A move on the QT start day: copper in the morning water counts.
 $s = fresh();
 $g = group( $s, 511, 'Test Goby', 3, d( 1 ) );
 cu_dose( $s, 5, d( 1 ) );
 move( $s, $g, 511, 611, d( 1 ) );
 check( 'moved to Spa 600 on its QT start day, copper went into Spa 500 that morning: started', array() === m( $s, d( 2 ) )['held'] );
-// A group received into the Clean Room (no quarantine water) and moved into Spa 500 on 12-03: judged on 12-03.
+// A group received into the Clean Room (no quarantine water) on 12-01, its QT start that day, moved into Spa 500 on
+// 12-03. Round 6: it stood in two waters from its QT start — not judged: never held, listed "moved from Building 100
+// to Building 500 on 12-03-26", as 0.46.38 (with or without copper in Spa 500 on 12-03).
 $s = fresh();
 $g = group( $s, 121, 'Test Goby', 3, d( 1 ) );
 move( $s, $g, 121, 511, d( 3 ) );
-$m = m( $s, d( 4 ) );
-check( 'in the Clean Room on its QT start day, into Spa 500 on 12-03 with no copper: held, judged on 12-03', array( $g ) === $m['held'] && d( 3 ) === $m['items'][0]['due'] && false !== strpos( $m['items'][0]['text'], '12-03-26' ), json_encode( texts( $m ) ) );
+$c1 = apart_on( $s, $g, array( d( 4 ) ), 'Test Goby · moved from Building 100 to Building 500 on 12-03-26' );
 cu_dose( $s, 5, d( 3 ) );
-check( '…copper in Spa 500 on 12-03: started', array() === m( $s, d( 4 ) )['held'] );
+check_same( 'in the Clean Room on its QT start day, into Spa 500 on 12-03: not judged, listed, as 0.46.38, copper or not', array( '', '' ), array( $c1, apart_on( $s, $g, array( d( 4 ) ), 'Test Goby · moved from Building 100 to Building 500 on 12-03-26' ) ) );
 // C: "The water already had copper" ends the hold (it used to hide the line and leave the fish fed only, for good).
 $s = fresh();
 cu_read( $s, 5, '2026-11-30', 2.39 );
@@ -197,32 +207,30 @@ $m = m( $s, d( 46 ) );
 check( 'no copper ever, 45 days on: still held, one line', array( $g ) === $m['held'] && 1 === $m['count'] && 'copper_start' === $m['items'][0]['kind'], json_encode( texts( $m ) ) );
 opt( array( 'since' => '2026-11-01', 'reset' => d( 46 ) ) );
 check( '…"Count missed steps from today" does not start a QT: still held and listed', array( $g ) === m( $s, d( 46 ) )['held'] && 1 === m( $s, d( 46 ) )['count'] );
-// "It went in on 12-01 — log it now" for a group that has moved since: written in the water of 12-01, once.
+// "It went in on 12-01 — log it now" for a group that has moved since (to another tank of its building; round 6: a
+// group moved to the other Spa building is not judged): written in the water of 12-01, once.
 $s = fresh();
 $g = group( $s, 611, 'Test Goby', 3, d( 1 ) );
-move( $s, $g, 611, 511, d( 2 ) );
+move( $s, $g, 611, 621, d( 2 ) );
 $m      = m( $s, d( 3 ) );
 $item   = item_of( $m, 'copper_start' );
 $before = count( $s->logs );
 $r1     = answer( $s, d( 3 ), $item, 'logcu', array( 'amount' => '30', 'unit' => 'ml' ) );
 $r2     = answer( $s, d( 3 ), $item, 'logcu', array( 'amount' => '30', 'unit' => 'ml' ) );
 $rows   = array_slice( $s->logs, $before );
-// Round 3: the answer note (the record that it started) is written where the group is (Spa 500); the words say the
+// Round 3: the answer note (the record that it started) is written where the group is (Spa 600); the words say the
 // QT start is 2 days ago and that a medication run got no dose since (metro dose 1 was due 12-02).
-check( '"log it now" for the copper start: one copper row, in Spa 600 on 12-01, and the answer note in Spa 500; the same press again is refused', isset( $r1['message'] ) && isset( $r2['error'] ) && 2 === count( $rows ) && 6 === (int) $rows[0]['building_id'] && 'dose' === $rows[0]['kind'] && 0 === strpos( $rows[0]['logged_at'], d( 1 ) ) && 5 === (int) $rows[1]['building_id'] && 'note' === $rows[1]['kind'], json_encode( array( $r1, $r2, $rows ) ) );
+check( '"log it now" for the copper start: one copper row, in Spa 600 on 12-01, and the answer note in Spa 600; the same press again is refused', isset( $r1['message'] ) && isset( $r2['error'] ) && 2 === count( $rows ) && 6 === (int) $rows[0]['building_id'] && 'dose' === $rows[0]['kind'] && 0 === strpos( $rows[0]['logged_at'], d( 1 ) ) && 6 === (int) $rows[1]['building_id'] && 'note' === $rows[1]['kind'], json_encode( array( $r1, $r2, $rows ) ) );
 check_same( '…its words', 'Logged for 12-01-26: Copper Power 30 ml. QT start stays 12-01-26. Their QT start 12-01-26 is 2 days ago. The medication doses since then are not logged: 1 red line says which.', $r1['message'] ?? '' );
 check( '…and the group is not held any more', array() === m( $s, d( 3 ) )['held'] );
 
 /* ------------------------------------------------------------------ */
-echo "5. A run line belongs to the water of its day (FUZZ B, B2)\n";
+echo "5. A run line belongs to the water of its day (FUZZ B, B2; round 6: a group moved to the other Spa is not judged)\n";
 
-// B: Spa 600 on CQ (no Metronidazole) from 12-01, moved to Spa 500 (14 Day CM) on 12-08. Metro was never asked
-// where it stood. Round 4 (nothing due in a water before a group came into it is a fact about that group): its run
-// starts in Spa 500. Round 5 (S6.5, FUZZ-5 MC): Spa 500's day-8 doses were on no To do of 12-08 (that morning it
-// stood in Spa 600, whose schedule has neither): the run and the fluke treatment start on 12-09, the first day a To
-// do could show them — nothing is red on 12-09. Not dosed on 12-09: on 12-10 ONE line says dose 1 of 5 was due 12-09
-// (a day it stood in Spa 500: "log it now" writes there), on its last day; five doses from 12-10 end 12-18 against
-// the planned 12-10: the bath moves 8 days, to 12-24. The fluke's first dose (due 12-09) is Spa 500's, logged once.
+// B: Spa 600 on CQ (no Metronidazole) from 12-01, moved to Spa 500 (14 Day CM) on 12-08. Round 5 started its run in
+// Spa 500 on 12-09 and listed dose 1 on 12-10. Round 6: it stood in two Spa buildings from its QT start — not judged:
+// no line, no shift, listed "moved from Building 600 to Building 500 on 12-08-26", its card and To do as 0.46.38, on
+// 12-09 and 12-10.
 $s                           = fresh();
 $s->buildings[6]['schedule'] = 'CQ';
 $g                           = group( $s, 611, 'Test Goby', 3, d( 1 ) );
@@ -232,32 +240,10 @@ for ( $i = 2; $i <= 7; $i++ ) {
 }
 move( $s, $g, 611, 511, d( 8 ) );
 cu_read( $s, 5, d( 8 ) );
-$m9 = m( $s, d( 9 ) );
-check( 'B 12-09: no Metronidazole or fluke line (their day 8 was on no To do); the block asks dose 1 today', array() === array_filter( $m9['items'], static function ( $i ) {
-	return 'run' === $i['kind'];
-} ) && says( $m9, $g, 'metro', 'Dose 1 of 5' ), json_encode( array( texts( $m9 ), line_of( $m9, $g, 'metro' ) ) ) );
 cu_read( $s, 5, d( 9 ) );
-$m     = m( $s, d( 10 ) );
-$runs  = array_values( array_filter( $m['items'], static function ( $i ) {
-	return 'run' === $i['kind'] && 'metro' === $i['med'];
-} ) );
-check( 'B 12-10: one Metronidazole line, in Spa 500, its dose 1 due 12-09 on its last day, "log it now" offered', 1 === count( $runs ) && 'b5' === $runs[0]['water'] && 'last_day' === $runs[0]['state'] && d( 9 ) === $runs[0]['due'] && in_array( 'done', verbs( $runs[0], d( 10 ) ), true ), json_encode( texts( $m ) ) );
-check_same( '…in words that name only its days in Spa 500', 'Building 500 · Metronidazole dose 1 of 5 was due 12-09-26 and is not logged. Today is the last day this run holds; the doses after it move one day later. The bath moves to 12-24-26.', $runs[0]['text'] ?? null );
-check( '…the block says today is the last day', says( $m, $g, 'metro', 'Dose 1 of 5 was due 12-09-26: today is the last day this run holds.' ), (string) line_of( $m, $g, 'metro' ) );
-$fl = null;
-foreach ( $m['items'] as $i ) {
-	if ( 'run' === $i['kind'] && $fk === $i['med'] ) {
-		$fl = $i;
-	}
-}
-$before = count( $s->logs );
-$r1     = null !== $fl ? answer( $s, d( 10 ), $fl, 'done', array( 'amount' => '2', 'unit' => 'g' ) ) : array();
-$r2     = null !== $fl ? answer( $s, d( 10 ), $fl, 'done', array( 'amount' => '2', 'unit' => 'g' ) ) : array();
-$rows   = array_slice( $s->logs, $before );
-check( '…the fluke line of 12-09 (it stood in Spa 500 that day): logged once in Spa 500, the same press refused', null !== $fl && isset( $r1['message'] ) && isset( $r2['error'] ) && 1 === count( $rows ) && 5 === (int) $rows[0]['building_id'], json_encode( array( texts( $m ), $r1, $r2, $rows ) ) );
-// B2: both on 14 Day CM. Metro due 12-02 missed in Spa 600; moved to Spa 500 on 12-03. Round 3 (a run fact is the
-// group's, wherever it is now): on 12-03 the last-day line is listed in Spa 500, naming Spa 600, and "log it now"
-// writes in Spa 600 on 12-02; on 12-04 one broken line in Spa 500, the same.
+check_same( 'B: not judged, listed, as 0.46.38 on 12-09 and 12-10', '', apart_on( $s, $g, array( d( 9 ), d( 10 ) ), 'Test Goby · moved from Building 600 to Building 500 on 12-08-26' ) );
+// B2: both on 14 Day CM. Metro due 12-02 missed in Spa 600; moved to Spa 500 on 12-03. Round 3 listed the run line in
+// Spa 500 (naming Spa 600). Round 6: not judged from the move — no line on 12-03 or 12-04, listed, as 0.46.38.
 $s = fresh();
 $g = group( $s, 611, 'Test Goby', 3, d( 1 ) );
 cu_dose( $s, 6, d( 1 ) );
@@ -265,30 +251,39 @@ cu_dose( $s, 6, d( 2 ) );
 cu_read( $s, 6, d( 2 ) );
 move( $s, $g, 611, 511, d( 3 ) );
 cu_read( $s, 5, d( 3 ) );
-$m3 = m( $s, d( 3 ) );
-$m4 = m( $s, d( 4 ) );
+check_same( 'B2: not judged, listed, as 0.46.38 on 12-03 and 12-04', '', apart_on( $s, $g, array( d( 3 ), d( 4 ) ), 'Test Goby · moved from Building 600 to Building 500 on 12-03-26' ) );
+// The same within one building: Metro due 12-02 missed in 611, moved to 621 on 12-03: on 12-03 the last-day line, on
+// 12-04 one broken line; "It was done on 12-02 — log it now" writes in Spa 600 on 12-02.
+$s = fresh();
+$g = group( $s, 611, 'Test Goby', 3, d( 1 ) );
+cu_dose( $s, 6, d( 1 ) );
+cu_dose( $s, 6, d( 2 ) );
+cu_read( $s, 6, d( 2 ) );
+move( $s, $g, 611, 621, d( 3 ) );
+cu_read( $s, 6, d( 3 ) );
+$m3   = m( $s, d( 3 ) );
+$m4   = m( $s, d( 4 ) );
 $item = item_of( $m3, 'run' );
-check( 'B2: on 12-03 one last-day line in Spa 500 for 12-02 in Spa 600, "log it now" writing in Spa 600', 1 === $m3['count'] && null !== $item && 'b5' === $item['water'] && 'b6' === $item['at'] && 'last_day' === $item['state'] && false !== strpos( $item['text'], 'was due 12-02-26 in Building 600' ) && in_array( 'done', verbs( $item, d( 3 ) ), true ), json_encode( texts( $m3 ) ) );
+check( 'moved 611 → 621: on 12-03 one last-day line in Spa 600 for 12-02, "log it now" offered', 1 === $m3['count'] && null !== $item && 'b6' === $item['water'] && 'last_day' === $item['state'] && in_array( 'done', verbs( $item, d( 3 ) ), true ), json_encode( texts( $m3 ) ) );
 $item = item_of( $m4, 'run' );
-check( '…on 12-04 one broken line in Spa 500', 1 === count( array_filter( $m4['items'], static function ( $i ) {
+check( '…on 12-04 one broken line in Spa 600', 1 === count( array_filter( $m4['items'], static function ( $i ) {
 	return 'run' === $i['kind'];
-} ) ) && 'b5' === $item['water'] && 'broken' === $item['state'], json_encode( texts( $m4 ) ) );
+} ) ) && 'b6' === $item['water'] && 'broken' === $item['state'], json_encode( texts( $m4 ) ) );
 $before = count( $s->logs );
 $r      = answer( $s, d( 4 ), $item, 'done', array( 'amount' => '5', 'unit' => 'g' ) );
 $rows   = array_slice( $s->logs, $before );
 check( '…"It was done on 12-02 — log it now": written in Spa 600 on 12-02', isset( $r['message'] ) && 1 === count( $rows ) && 6 === (int) $rows[0]['building_id'] && 0 === strpos( $rows[0]['logged_at'], d( 2 ) ), json_encode( array( $r, $rows ) ) );
-// A group moved the day after a missed dose (metro 06 missed in Spa 500, moved to Spa 600 on 12-07).
+// A group moved to the other Spa the day after a missed dose (metro 06 missed in Spa 500, moved to Spa 600 on 12-07):
+// red on 12-06's last day before the move; not judged from 12-07 (its line named only it: it goes, ROUND-6 D5).
 $s = fresh();
 $g = group( $s, 511, 'Test Goby', 3, d( 1 ) );
 perfect( $s, 5, d( 1 ), d( 1 ), d( 6 ), array( 'metro@' . d( 6 ) ) );
+$m7 = m( $s, d( 7 ) );
 move( $s, $g, 511, 611, d( 7 ) );
 cu_read( $s, 6, d( 7 ) );
-$m7 = m( $s, d( 7 ) );
-check( 'moved the day after a missed dose: on 12-07 its last-day line is listed in Spa 600, naming Spa 500 (round 3); the block says today is its last day', 1 === $m7['count'] && 'b5' === $m7['items'][0]['at'] && says( $m7, $g, 'metro', 'Dose 3 of 5 was due 12-06-26: today is the last day this run holds.' ), json_encode( array( texts( $m7 ), line_of( $m7, $g, 'metro' ) ) ) );
 cu_read( $s, 6, d( 8 ) );
-$m8   = m( $s, d( 8 ) );
-$item = item_of( $m8, 'run' );
-check( '…on 12-08 one broken line in Spa 600, "log it now" writing in Spa 500 (the water of 12-06); the block: a new run', null !== $item && 'b6' === $item['water'] && 'b5' === $item['at'] && 'broken' === $item['state'] && in_array( 'done', verbs( $item, d( 8 ) ), true ) && says( $m8, $g, 'metro', 'New run, dose 1 of 5 (no dose since 12-04-26).' ), json_encode( texts( $m8 ) ) );
+check( 'moved the day after a missed dose: on 12-07 before the move one last-day line', 1 === $m7['count'] && 'last_day' === $m7['items'][0]['state'], json_encode( texts( $m7 ) ) );
+check_same( '…not judged from the move, listed, as 0.46.38 on 12-07 and 12-08', '', apart_on( $s, $g, array( d( 7 ), d( 8 ) ), 'Test Goby · moved from Building 500 to Building 600 on 12-07-26' ) );
 // A run line of a day it stood here: "log it now" writes here, once; the row already there is never written twice.
 $s = fresh();
 $g = group( $s, 511, 'Test Goby', 3, d( 1 ) );
@@ -301,45 +296,27 @@ $r2     = answer( $s, d( 7 ), $item, 'done', array( 'amount' => '5', 'unit' => '
 check( 'metro due 12-06 logged late on 12-07: one row; the same press again refused', isset( $r1['message'] ) && isset( $r2['error'] ) && 1 === count( $s->logs ) - $before && 0 === m( $s, d( 7 ) )['count'] );
 
 /* ------------------------------------------------------------------ */
-echo "6. The first dose of the water a group came into counts for it (FUZZ E)\n";
+echo "6. A group moved into another Spa's run (FUZZ E; round 6: not judged)\n";
 
-// G in Spa 500 from 12-01: metro 02, 04. Spa 600 runs its own metro on 03, 05, 07 … (as for a group from 12-02; no
-// fish there — a group already in quarantine there would make G one that came into a running quarantine, not judged:
-// ROUND-5 B1), dosed 03 and 05. G moves to Spa 600 on 12-05 (dosed that day): Spa 600's 05 counts for G in the place
-// of its 04 — its next dose is 07 with the water, never 06; its run is one day behind its plan (02, 05, 07, 09, 11 →
-// shift 1).
-$s = fresh();
-$g = group( $s, 511, 'Test Goby', 3, d( 1 ) );
-perfect( $s, 5, d( 1 ), d( 1 ), d( 4 ) );
-perfect( $s, 6, d( 2 ), d( 2 ), d( 5 ) );
-move( $s, $g, 511, 611, d( 5 ) );
-cu_read( $s, 6, d( 6 ) );
-$m  = m( $s, d( 6 ) );
-$wg = walk( $m, 'b6', 'metro', $g );
-check( 'G (moved into Spa 600 on 12-05, dosed that day): next metro 12-07 with the water, none asked on 12-06', d( 7 ) === $wg['next_due'] && null === line_of( $m, $g, 'metro' ) && 0 === $m['count'], json_encode( $wg ) );
-check( '…the run counts two doses so far (02 and 05), the finish one day later', '12-02 12-05' === counted( $wg ) && 1 === $m['shift'][ $g ], json_encode( $wg ) );
-// The same when the new water is dosed the day AFTER the group came in: G (Spa 500: 02, 04) moves to Spa 600 on
-// 12-04; Spa 600 is dosed 03, 05. Spa 600's 05 is G's first dose there: in the place of 04, next 07.
-$s = fresh();
-$g = group( $s, 511, 'Test Goby', 3, d( 1 ) );
-perfect( $s, 5, d( 1 ), d( 1 ), d( 4 ) );
-perfect( $s, 6, d( 2 ), d( 2 ), d( 5 ) );
-move( $s, $g, 511, 611, d( 4 ) );
-cu_read( $s, 6, d( 6 ) );
-$m  = m( $s, d( 6 ) );
-$wg = walk( $m, 'b6', 'metro', $g );
-check( 'G into Spa 600 on 12-04, Spa 600 dosed 12-05: next 12-07 with the water, none asked on 12-06', '12-02 12-05' === counted( $wg ) && d( 7 ) === $wg['next_due'] && null === line_of( $m, $g, 'metro' ) && 0 === $m['count'], json_encode( array( $wg, texts( $m ) ) ) );
-
-// Never further than the rule allows: G's first fluke dose 12-08 in Spa 500, moved to Spa 600 on 12-09, whose
-// first goes in on 12-12 (4 days after G's — closer than 6, more than one day later). G keeps its own second dose
-// (12-14, 6 days after the dose it really had), it does not wait for Spa 600's 12-18.
+// G in Spa 500 from 12-01: metro 02, 04. Spa 600 runs its own metro on 03, 05, 07 … (no fish there), dosed 03 and 05.
+// G moves to Spa 600 on 12-05 (dosed that day). Round 4 counted Spa 600's 05 for G. Round 6: G moved between Spa
+// buildings — not judged: no walk, no shift, listed, as 0.46.38 on 12-06; the same when it moves on 12-04.
+foreach ( array( 5, 4 ) as $day ) {
+	$s = fresh();
+	$g = group( $s, 511, 'Test Goby', 3, d( 1 ) );
+	perfect( $s, 5, d( 1 ), d( 1 ), d( 4 ) );
+	perfect( $s, 6, d( 2 ), d( 2 ), d( 5 ) );
+	move( $s, $g, 511, 611, d( $day ) );
+	cu_read( $s, 6, d( 6 ) );
+	check_same( "G into Spa 600 on 12-0$day: not judged, listed, as 0.46.38 on 12-06", '', apart_on( $s, $g, array( d( 6 ) ), "Test Goby · moved from Building 500 to Building 600 on 12-0$day-26" ) );
+}
+// G's first fluke dose 12-08 in Spa 500, moved to Spa 600 on 12-09 (its first there 12-12): not judged on 12-13.
 $s = fresh();
 $g = group( $s, 511, 'Test Goby', 3, d( 1 ) );
 perfect( $s, 5, d( 1 ), d( 1 ), d( 8 ) );
 perfect( $s, 6, d( 5 ), d( 5 ), d( 12 ) );
 move( $s, $g, 511, 611, d( 9 ) );
-$wg = walk( m( $s, d( 13 ) ), 'b6', $fk, $g );
-check( 'G\'s fluke run keeps 12-08 (Spa 600\'s 12-12 is 4 days after it): its second due 12-14', '12-08' === counted( $wg ) && d( 14 ) === $wg['next_due'], json_encode( $wg ) );
+check_same( 'G moved to Spa 600 on 12-09: not judged, listed, as 0.46.38 on 12-13', '', apart_on( $s, $g, array( d( 13 ) ), 'Test Goby · moved from Building 500 to Building 600 on 12-09-26' ) );
 
 // After the run, an extra follows the water's days: A's run is done on 12-10 (planned extra 12-12); the water is dosed
 // on 12-11 (C, coming in on 12-11, would have come into a running quarantine: not judged, ROUND-5 B1 — the water's dose
@@ -367,32 +344,38 @@ check( '…12-08: the broken run is its own red line', 1 === $m8['count'] && 'br
 $r = $m8['items'] ? answer( $s, d( 8 ), $m8['items'][0], 'skip', array( 'reason' => 'still out of it' ) ) : array();
 check( '…answered, it stays answered while the run waits (12-09, 12-10)', isset( $r['message'] ) && 0 === m( $s, d( 9 ) )['count'] && 0 === m( $s, d( 10 ) )['count'] );
 check( '…and the block still asks a new run', says( m( $s, d( 10 ) ), $g, 'metro', 'New run, dose 1 of 5 (no dose since 12-04-26).' ) );
-// G: two groups a day apart (QT 12-01 and 12-02), copper in each day, no metro at all. Round 3: one line per
-// medication and KIND. A starts in Spa 600 and comes into Spa 500 on 12-02 with B, whose QT starts that day there
-// (neither came into a running quarantine: ROUND-5 B1). 12-03: A's dose 1 (due 02) on its last day — one line; B's is
-// due today. 12-04: A broken, B on its last day (due 03) — two lines. 12-05: both broken — one line naming both.
+// G: two groups in one water at different points of their runs (round 6: one water each, neither came into a running
+// quarantine — Test Blenny comes into 512 on 12-18, after Test Goby's planned move day 12-16; Goby runs late). Round 3:
+// one line per medication and KIND. Goby (511, day 1 = 12-01): Metronidazole 02, 04, then a new run 12, 14, 16 — dose 4
+// due 12-18. Blenny (day 1 = 12-18): its dose 1 due 12-19. No Metronidazole from 12-17. 12-19: Goby's dose 4 (due 18) on
+// its last day (16 + 3) — one line; Blenny's is due today. 12-20: Goby broken, Blenny on its last day (due 19) — two
+// lines. 12-21: both broken — one line naming both. One dose on 12-21 answers it for both: next 12-23 for each.
 $s = fresh();
-$a = group( $s, 611, 'Test Goby', 3, d( 1 ) );
-cu_dose( $s, 6, d( 1 ) );
-move( $s, $a, 611, 511, d( 2 ) );
-$b = group( $s, 512, 'Test Blenny', 2, d( 2 ) );
-cu_dose( $s, 5, d( 2 ) );
-cu_read( $s, 5, d( 2 ) );
-cu_read( $s, 5, d( 3 ) );
-foreach ( array( 3, 4, 5 ) as $day ) {
+$a = group( $s, 511, 'Test Goby', 3, d( 1 ) );
+perfect( $s, 5, d( 1 ), d( 1 ), d( 15 ), array(), false );
+foreach ( array( 2, 4, 12, 14, 16 ) as $n ) {
+	metro( $s, 5, d( $n ) );
+}
+fluke( $s, 5, d( 8 ) );
+fluke( $s, 5, d( 14 ) );
+$b = group( $s, 512, 'Test Blenny', 2, d( 18 ) );
+cu_dose( $s, 5, d( 18 ) );
+for ( $n = 16; $n <= 21; $n++ ) {
+	cu_read( $s, 5, d( $n ) );
+}
+foreach ( array( 19, 20, 21 ) as $day ) {
 	$m    = m( $s, d( $day ) );
 	$runs = array_values( array_filter( $m['items'], static function ( $i ) {
 		return 'run' === $i['kind'] && 'metro' === $i['med'];
 	} ) );
-	$want = array( 3 => array( array( $a ) ), 4 => array( array( $a ), array( $b ) ), 5 => array( array( $a, $b ) ) );
-	check( 'G: on ' . d( $day ) . ' the Metronidazole lines of Spa 500, one per kind, naming the groups they are for', $want[ $day ] === array_column( $runs, 'groups' ), json_encode( texts( $m ) ) );
-	cu_read( $s, 5, d( $day ) );
+	$want = array( 19 => array( array( $a ) ), 20 => array( array( $a ), array( $b ) ), 21 => array( array( $a, $b ) ) );
+	check( 'G: on ' . d( $day ) . ' the Metronidazole lines of Spa 500, one per kind, naming the groups they are for', $want[ $day ] === array_column( $runs, 'groups' ) && array() === $m['not_checked'], json_encode( texts( $m ) ) );
 }
-metro( $s, 5, d( 5 ) );
-$m = m( $s, d( 5 ) );
-check( '…one dose on 12-05 answers it for both', 0 === count( array_filter( $m['items'], static function ( $i ) {
+metro( $s, 5, d( 21 ) );
+$m = m( $s, d( 21 ) );
+check( '…one dose on 12-21 answers it for both', 0 === count( array_filter( $m['items'], static function ( $i ) {
 	return 'run' === $i['kind'];
-} ) ) && d( 7 ) === walk( $m, 'b5', 'metro', $a )['next_due'] && d( 7 ) === walk( $m, 'b5', 'metro', $b )['next_due'], json_encode( texts( $m ) ) );
+} ) ) && d( 23 ) === walk( $m, 'b5', 'metro', $a )['next_due'] && d( 23 ) === walk( $m, 'b5', 'metro', $b )['next_due'], json_encode( texts( $m ) ) );
 
 /* ------------------------------------------------------------------ */
 echo "8. The owner's runs, worked by hand\n";

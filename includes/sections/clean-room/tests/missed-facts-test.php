@@ -243,18 +243,26 @@ check( 'the new plan from 12-04: nothing red, dose 1 due 12-05 (its day 3), the 
 /* ------------------------------------------------------------------ */
 echo "4. The copper start\n";
 
-// Held from 12-01 in 611 (Spa 600), with a reading of 2.40 in Spa 600 on 11-30. Moved to 511 (Spa 500) on 12-02, to
-// 621 (Spa 600) on 12-03. Answered on 12-04 "the water already had copper"; moved to 512 (Spa 500) on 12-05. Never
-// held again: 12-04 after the answer, 12-05, 12-06. QT start stays 12-01.
+// Held from 12-01 in 611 (Spa 600), with a reading of 2.40 in Spa 600 on 11-30. Moved to 621 on 12-02, to 611 on
+// 12-03 (one building: one water). Answered on 12-04 "the water already had copper"; moved to 621 on 12-05. Never held
+// again: 12-04 after the answer, 12-05, 12-06. QT start stays 12-01. (Round 6: the same moves through Spa 500 — 511 on
+// 12-02, 621 on 12-03, 512 on 12-05 — make it a group moved between Spa buildings: not judged, never held, listed,
+// as 0.46.38.)
+$s = fresh();
+cu_read( $s, 6, '2026-11-30', 2.4 );
+$g = group( $s, 611, 'Test Goby', 3, d( 1 ) );
+move( $s, $g, 611, 621, d( 2 ) );
+move( $s, $g, 621, 611, d( 3 ) );
+$it = item_of( m( $s, d( 4 ) ), 'copper_start' );
+$r  = null !== $it ? answer( $s, d( 4 ), $it, 'hadcu' ) : array();
+move( $s, $g, 611, 621, d( 5 ) );
+check( 'moved twice, "the water already had copper" on 12-04, moved again on 12-05: never held again', isset( $r['message'] ) && array() === m( $s, d( 4 ) )['held'] && array() === m( $s, d( 5 ) )['held'] && array() === m( $s, d( 6 ) )['held'] && d( 1 ) === $s->stay( $g, d( 6 ), $settings )['qt_start_date'], json_encode( array( $r, texts( m( $s, d( 6 ) ) ) ) ) );
 $s = fresh();
 cu_read( $s, 6, '2026-11-30', 2.4 );
 $g = group( $s, 611, 'Test Goby', 3, d( 1 ) );
 move( $s, $g, 611, 511, d( 2 ) );
 move( $s, $g, 511, 621, d( 3 ) );
-$it = item_of( m( $s, d( 4 ) ), 'copper_start' );
-$r  = null !== $it ? answer( $s, d( 4 ), $it, 'hadcu' ) : array();
-move( $s, $g, 621, 512, d( 5 ) );
-check( 'moved twice, "the water already had copper" on 12-04, moved again on 12-05: never held again', isset( $r['message'] ) && array() === m( $s, d( 4 ) )['held'] && array() === m( $s, d( 5 ) )['held'] && array() === m( $s, d( 6 ) )['held'] && d( 1 ) === $s->stay( $g, d( 6 ), $settings )['qt_start_date'], json_encode( array( $r, texts( m( $s, d( 6 ) ) ) ) ) );
+check_same( '…through Spa 500 instead: not judged, listed, as 0.46.38 on 12-02 … 12-04', '', apart_on( $s, $g, array( d( 2 ), d( 3 ), d( 4 ) ), 'Test Goby · moved from Building 600 to Building 500 on 12-02-26' ) );
 
 // "QT starts today" on 12-03 with no copper logged: the answer says to log it; 12-04 the group is not held, and the
 // day-1 copper step of 12-03 (Copper Power to 2.0) is listed like any step missed.
@@ -279,13 +287,13 @@ check_same( '…"log it now" on 12-21: its words', 'Logged for 12-01-26: Copper 
 $m = m( $s, d( 22 ) );
 check( '…12-22: not held; one red line per medication and the copper test of the answer day, nothing of the held days', array() === $m['held'] && 3 === $m['count'] && 1 === count( run_lines( $m, 'metro' ) ) && 1 === count( run_lines( $m, $fk ) ) && 'Building 500 · No copper reading on 12-21-26.' === $m['items'][2]['text'], json_encode( texts( $m ) ) );
 
-// Two groups held from 12-01 in Spa 600; 621's moves to 511 on 12-03: two lines, each answered on its own.
+// Two groups held from 12-01: Goby in Spa 600, Blenny in Spa 500: two lines, each answered on its own. (Round 6: a
+// group held in Spa 600 and moved to Spa 500 is not judged — see the invariants test, A4.)
 $s  = fresh();
 $g1 = group( $s, 611, 'Test Goby', 3, d( 1 ) );
-$g2 = group( $s, 621, 'Test Blenny', 3, d( 1 ) );
-move( $s, $g2, 621, 511, d( 3 ) );
-$m = m( $s, d( 4 ) );
-check_same( 'two held from one day, one moved: two lines, two ids', array( 'b5|copper start|2026-12-01|' . $g2, 'b6|copper start|2026-12-01|' . $g1 ), ids( $m ) );
+$g2 = group( $s, 511, 'Test Blenny', 3, d( 1 ) );
+$m  = m( $s, d( 4 ) );
+check_same( 'two held from one day in two buildings: two lines, two ids', array( 'b5|copper start|2026-12-01|' . $g2, 'b6|copper start|2026-12-01|' . $g1 ), ids( $m ) );
 $r = answer( $s, d( 4 ), $m['items'][1], 'qt_today' );
 check( '…the line of 611 answered alone: 611 not held, 511 still held and listed', isset( $r['message'] ) && array( $g2 ) === m( $s, d( 4 ) )['held'] && array( 'b5|copper start|2026-12-01|' . $g2 ) === ids( m( $s, d( 4 ) ) ) );
 
@@ -367,23 +375,32 @@ perfect( $s, 5, d( 1 ), d( 1 ), d( 2 ), array( 'cudose@' . d( 2 ), 'cu@' . d( 2 
 cu_read( $s, 5, d( 2 ), 2.45 );
 check( 'Copper Power to 2.4 not dosed on 12-02, 2.45 read that day: nothing listed on 12-03', 0 === m( $s, d( 3 ) )['count'], json_encode( texts( m( $s, d( 3 ) ) ) ) );
 
-// A copper test missed in Spa 600 on 12-05; the group moved to Spa 500 on 12-06 morning: the line stays, listed in
-// Spa 500, naming Spa 600; "log it now" writes the reading in Spa 600 on 12-05.
+// A copper test missed in Spa 600 on 12-05; the group moved to 621 (the same building) on 12-06 morning: the line
+// stays; "log it now" writes the reading in Spa 600 on 12-05. (Round 6: moved to Spa 500 instead, the group is not
+// judged — the line named only it and goes; listed "moved", as 0.46.38.)
+$s = fresh();
+$g = group( $s, 611, 'Test Goby', 3, d( 1 ) );
+perfect( $s, 6, d( 1 ), d( 1 ), d( 5 ), array( 'cu@' . d( 5 ) ) );
+move( $s, $g, 611, 621, d( 6 ) );
+perfect( $s, 6, d( 1 ), d( 6 ), d( 7 ) );
+$m = m( $s, d( 8 ) );
+check_same( 'copper test of 12-05 in Spa 600, moved to 621 on 12-06: listed on 12-08', array( 'Building 600 · No copper reading on 12-05-26.' ), texts( $m ) );
+$n = count( $s->logs );
+$r = answer( $s, d( 8 ), $m['items'][0], 'done', array( 'value' => '2.4' ) );
+$new = array_slice( array_values( $s->logs ), $n );
+check( '…"log it now" 2.40: written in Spa 600 on 12-05; the line ends', isset( $r['message'] ) && 1 === count( $new ) && 6 === (int) $new[0]['building_id'] && 0 === strpos( $new[0]['logged_at'], d( 5 ) ) && 0 === m( $s, d( 8 ) )['count'], json_encode( array( $r, $new ) ) );
 $s = fresh();
 $g = group( $s, 611, 'Test Goby', 3, d( 1 ) );
 perfect( $s, 6, d( 1 ), d( 1 ), d( 5 ), array( 'cu@' . d( 5 ) ) );
 move( $s, $g, 611, 511, d( 6 ) );
 perfect( $s, 5, d( 1 ), d( 6 ), d( 7 ) );
-$m = m( $s, d( 8 ) );
-check_same( 'copper test of 12-05 in Spa 600, moved on 12-06: listed on 12-08 in Spa 500', array( 'Building 500 · No copper reading in Building 600 on 12-05-26.' ), texts( $m ) );
-$n = count( $s->logs );
-$r = answer( $s, d( 8 ), $m['items'][0], 'done', array( 'value' => '2.4' ) );
-$new = array_slice( array_values( $s->logs ), $n );
-check( '…"log it now" 2.40: written in Spa 600 on 12-05; the line ends', isset( $r['message'] ) && 1 === count( $new ) && 6 === (int) $new[0]['building_id'] && 0 === strpos( $new[0]['logged_at'], d( 5 ) ) && 0 === m( $s, d( 8 ) )['count'], json_encode( array( $r, $new ) ) );
+check_same( '…moved to Spa 500 on 12-06 instead: not judged, listed, as 0.46.38 on 12-08', '', apart_on( $s, $g, array( d( 8 ) ), 'Test Goby · moved from Building 600 to Building 500 on 12-06-26' ) );
 
 // Done is done: Building 600 runs "Short M" — 14 Day CM with three Metronidazole doses (days 2, 4, 6: a run of 3).
 // The group finished it there (02, 04, 06), had its fluke 08 and 14, and on its bath day (12-16) was moved into
-// Spa 500 (14 Day CM: a run of 5). It is finished: not broken there, nothing listed, the finish where it was.
+// Spa 500 (14 Day CM: a run of 5). Round 5: finished, nothing listed. Round 6: it stood in two Spa buildings from its
+// QT start (on its bath day) — not judged: nothing listed, no walk, no shift, as 0.46.38; listed on 12-16 (0.46.38's
+// own move day there), not after.
 $s     = fresh();
 $short = array();
 foreach ( $protocols['templates']['14 Day CM'] as $step ) {
@@ -398,10 +415,11 @@ $s->buildings[6]['schedule']             = 'Short M';
 $g                                       = group( $s, 611, 'Test Goby', 3, d( 1 ) );
 perfect( $s, 6, d( 1 ), d( 1 ), d( 15 ), array( 'metro@' . d( 8 ), 'metro@' . d( 10 ), 'metro@' . d( 12 ) ) );
 move( $s, $g, 611, 511, d( 16 ) );
+$protocols_keep = $protocols;
+$protocols      = $protocols_short;
 foreach ( array( 16, 17, 20 ) as $n ) {
-	$m = Missed::for_request( $s, d( $n ), $settings, $protocols_short );
-	$w = walk( $m, 'b5', 'metro', $g );
-	check( 'finished in Spa 600 (Short M), moved into Spa 500 on 12-16: on ' . d( $n ) . ' its run reads done, nothing listed, shift 0', null !== $w && 'done' === $w['state'] && 0 === $m['count'] && 0 === $m['shift'][ $g ], json_encode( array( $w, texts( $m ) ) ) );
+	check_same( 'finished in Spa 600 (Short M), moved into Spa 500 on 12-16: on ' . d( $n ) . ' not judged, nothing listed, as 0.46.38', '', apart_on( $s, $g, array( d( $n ) ), 16 === $n ? 'Test Goby · moved from Building 600 to Building 500 on 12-16-26' : null ) );
 }
+$protocols = $protocols_keep;
 
 fh_finish();

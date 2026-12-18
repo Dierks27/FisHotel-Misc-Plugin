@@ -351,22 +351,21 @@ foreach ( array( 18, 19, 20, 21 ) as $n ) {
 		check_same( "day one: Goby's doses before the install day are taken as given", 'due [12-10a 12-12a 12-14a 12-16a]', w5( $mm, 'b5', 'metro', $a ) );
 	}
 	check_same( "day one 12-$n: Blenny is not judged (no walk, no shift)", '-', w5( $mm, 'b5', 'metro', $b ) . ( isset( $mm['shift'][ $b ] ) ? ' shift' : '' ) );
-	check_same( "day one 12-$n: Blenny on the Not checked list", array( 'Test Blenny · came into Building 500 on 12-16-26 after its quarantine had started' ), array_column( $mm['not_checked'], 'text' ) );
+	check_same( "day one 12-$n: Blenny on the Not checked list", array( 'Test Blenny · came into Building 500 on 12-16-26, where a quarantine was already running' ), array_column( $mm['not_checked'], 'text' ) );
 	check( "day one 12-$n: no line names Blenny", array() === naming5( $mm, $b ), json_encode( texts( $mm ) ) );
 }
 check( 'day one: nothing is listed on 12-18', 0 === (int) m( $s, d( 18 ) )['count'], json_encode( texts( m( $s, d( 18 ) ) ) ) );
 
-// B1 counts Spa waters only (random test seed 97490). Test Goby (511) QT 12-01 goes to the Clean Room (122) on 12-05.
-// Test Blenny is received into the Clean Room on 12-06 (its QT start) and moves to 512 on 12-08, where nobody stands:
-// it came into no running quarantine — the Clean Room is not a Spa water — so it is judged and not on the list.
+// Random test seed 97490. Test Goby (511) QT 12-01 goes to the Clean Room (122) on 12-05. Test Blenny is received into
+// the Clean Room on 12-06 (its QT start) and moves to 512 on 12-08. Round 5 judged Blenny in Building 500. Round 6:
+// from its QT start it stood in two waters (the Clean Room's, then Building 500's) — not judged, listed "moved from
+// Building 100 to Building 500 on 12-08-26", as 0.46.38.
 $s = fresh();
 $a = group( $s, 511, 'Test Goby', 3, d( 1 ) );
 move( $s, $a, 511, 122, d( 5 ) );
 $b = group( $s, 122, 'Test Blenny', 3, d( 6 ) );
 move( $s, $b, 122, 512, d( 8 ) );
-$mm = m( $s, d( 10 ) );
-check_same( 'Clean Room: Blenny is not on the Not checked list', array(), array_column( $mm['not_checked'], 'text' ) );
-check( 'Clean Room: Blenny is judged in Building 500 (nothing logged there: its copper start is held)', array() !== naming5( $mm, $b ), json_encode( texts( $mm ) ) );
+check_same( 'Clean Room, then Building 500: Blenny not judged, listed, as 0.46.38 on 12-10', '', apart_on( $s, $b, array( d( 10 ) ), 'Test Blenny · moved from Building 100 to Building 500 on 12-08-26' ) );
 
 // S6.5 A change day — Test Goby in 611 from 12-03 (day N = 12-(N+2)), every step of 14 Day CM done to 12-17 but the
 // copper reading of 12-15. Building 600 changed to 14 Day CF on 12-15 at 3 PM (its To do that morning was CM's). CF
@@ -426,17 +425,17 @@ $mm = m( $s, d( 17 ) );
 check_same( 'tick off after its planned day: finished on 12-17 (the day of the change), shown 12-17', array( '2026-12-17', '2026-12-17' ), array( (string) ( $mm['finished'][ $g ] ?? '' ), due5( $s, d( 17 ), $g )[0] ) );
 check( '…the copper reading of 12-16 is still listed', in_array( 'b5|copper test|' . d( 16 ), array_column( $mm['items'], 'id' ), true ), json_encode( texts( $mm ) ) );
 
-// Finished on the day it came, kept after a move (driver seed 95872): Building 500 on Trifecta (no run; its last step
-// day 15). Test Goby received 12-01 into the Clean Room (Tank 121), moved into 511 on 12-17 — after Trifecta's day 15
-// (12-15). It finished the day it came, 12-17, and every screen shows 12-17; moved to 611 (14 Day CM) on 12-19, still 12-17.
+// Driver seed 95872: Building 500 on Trifecta (no run; its last step day 15). Test Goby received 12-01 into the Clean
+// Room (Tank 121), moved into 511 on 12-17, to 611 (14 Day CM) on 12-19. Round 5 judged it finished on 12-17. Round 6:
+// from its QT start (12-01) it stood in more than one water — not judged; its planned days over by 0.46.38's own day,
+// it is not listed; as 0.46.38 on 12-18 and 12-20.
 $s                           = fresh();
 $s->buildings[5]['schedule'] = 'Trifecta';
 $g                           = group( $s, 121, 'Test Goby', 3, d( 1 ) );
 move( $s, $g, 121, 511, d( 17 ) );
-$f18 = array( (string) ( m( $s, d( 18 ) )['finished'][ $g ] ?? '' ), due5( $s, d( 18 ), $g )[0] );
+$f18 = apart_on( $s, $g, array( d( 18 ) ), null );
 move( $s, $g, 511, 611, d( 19 ) );
-$f20 = array( (string) ( m( $s, d( 20 ) )['finished'][ $g ] ?? '' ), due5( $s, d( 20 ), $g )[0] );
-check_same( 'came in after the plan had ended: finished 12-17, shown 12-17, also after a move', array( array( '2026-12-17', '2026-12-17' ), array( '2026-12-17', '2026-12-17' ) ), array( $f18, $f20 ) );
+check_same( 'came in after the plan had ended, from the Clean Room: not judged, as 0.46.38 on 12-18 and 12-20', array( '', '' ), array( $f18, apart_on( $s, $g, array( d( 20 ) ), null ) ) );
 
 // Done is done through a rule change AND a move (driver seed 95234): Test Goby (511) from 12-01, Metronidazole 12-02,
 // 04, 06, 08, 10 — done on 12-10 with five; on 12-12 Settings make a full run 4 doses; on 12-13 Goby moves to 611
@@ -450,10 +449,13 @@ $r = Missed::rule_from_form( array( 'gap' => '2', 'slack' => '3', 'run' => '4', 
 Missed::store( Missed::with_rule( Missed::stored(), 'metro', $r['rule'] ) );
 Missed::note_plans( $s, d( 12 ), $protocols );
 m( $s, d( 12 ) );
-move( $s, $g, 511, 611, d( 13 ) );
+move( $s, $g, 511, 512, d( 13 ) );
 $mm = m( $s, d( 14 ) );
-check_same( 'done before a rule change, then moved: still the run it was done with', 'done [12-02 12-04 12-06 12-08 12-10]', w5( $mm, 'b6', 'metro', $g ) );
+check_same( 'done before a rule change, then moved to 512: still the run it was done with', 'done [12-02 12-04 12-06 12-08 12-10]', w5( $mm, 'b5', 'metro', $g ) );
 check_same( '…its shift stays 0', 0, (int) ( $mm['shift'][ $g ] ?? 0 ) );
+// (Round 6: moved to 611 — Building 600 on Trifecta — on 12-13 instead, it is not judged from then: listed, as 0.46.38.)
+move( $s, $g, 512, 611, d( 14 ) );
+check_same( '…moved on to 611 on 12-14: not judged, listed, as 0.46.38 on 12-14', '', apart_on( $s, $g, array( d( 14 ) ), 'Test Goby · moved from Building 500 to Building 600 on 12-14-26' ) );
 // (Settings back as they were for the cases below.)
 Missed::store( Missed::with_rule( Missed::stored(), 'metro', \FisHotel\Misc\Sections\Clean_Room\Courses::seed_rule( 'metro' ) ) );
 
@@ -476,10 +478,11 @@ foreach ( array( 10 => false, 12 => true ) as $n => $on ) {
 $w = walk( m( $s, d( 14 ) ), 'b5', 'metro', $g );
 check_same( 'the tick off and on: the run keeps its number (run 2 of 12-09 12-11 12-13)', 'run 2 [12-09 12-11 12-13]', 'run ' . $w['run_no'] . ' [' . counted( $w ) . ']' );
 
-// S6.7 Done is done after a move between the Spas — Test Goby (511) from 12-01: Metronidazole 12-02, 04, 07 (late), 09,
-// 11 — done on 12-11, shift 1. Building 600 doses its own run (as for a group from 12-05) on 12-06, 08, 10, 12, 14.
-// Goby moves to 621 on 12-12. Its run stays done with 02 04 07 09 11 on every morning after (Building 600's doses never
-// re-read it), its shift stays 1. (Its fluke treatment: 12-08 in Building 500, 12-14 in Building 600 for it.)
+// S6.7 Done is done after a move — Test Goby (511) from 12-01: Metronidazole 12-02, 04, 07 (late), 09, 11 — done on
+// 12-11, shift 1. Building 600 doses its own run (as for a group from 12-05) on 12-06, 08, 10, 12, 14. Goby moves to
+// 621 on 12-12. Round 5: its run stayed done, shift 1. Round 6: moved between Spa buildings — not judged from 12-12:
+// no walk, no shift, listed while 0.46.38's own day (12-16 in Building 600) has not passed, as 0.46.38. Moved to 512
+// instead (its own building): its run stays done with 02 04 07 09 11, shift 1, every morning after.
 $s = fresh();
 $a = group( $s, 511, 'Test Goby', 3, d( 1 ) );
 perfect( $s, 5, d( 1 ), d( 1 ), d( 11 ), array(), false );
@@ -489,11 +492,18 @@ foreach ( array( 2, 4, 7, 9, 11 ) as $n ) {
 fluke( $s, 5, d( 8 ) );
 perfect( $s, 6, d( 5 ), d( 5 ), d( 20 ) ); // Building 600's own run (no fish there: Goby joins no quarantine, ROUND-5 B1).
 fluke( $s, 6, d( 14 ) );
+$t = unserialize( serialize( $s ) );
 move( $s, $a, 511, 621, d( 12 ) );
 foreach ( array( 13, 15, 17 ) as $n ) {
+	check_same( "moved to 621, 12-$n: not judged, as 0.46.38", '', apart_on( $s, $a, array( d( $n ) ), 17 === $n ? null : 'Test Goby · moved from Building 500 to Building 600 on 12-12-26' ) );
+}
+$s = $t;
+fluke( $s, 5, d( 14 ) ); // (In its own building its second fluke dose is Building 500's.)
+move( $s, $a, 511, 512, d( 12 ) );
+foreach ( array( 13, 15, 17 ) as $n ) {
 	$mm = m( $s, d( $n ) );
-	check_same( "done after a move, 12-$n: the run stays as it was done", 'done [12-02 12-04 12-07 12-09 12-11]', w5( $mm, 'b6', 'metro', $a ) );
-	check_same( "done after a move, 12-$n: shift 1", 1, (int) ( $mm['shift'][ $a ] ?? 0 ) );
+	check_same( "done, then moved to 512, 12-$n: the run stays as it was done", 'done [12-02 12-04 12-07 12-09 12-11]', w5( $mm, 'b5', 'metro', $a ) );
+	check_same( "done, then moved to 512, 12-$n: shift 1", 1, (int) ( $mm['shift'][ $a ] ?? 0 ) );
 }
 
 
@@ -513,17 +523,20 @@ for ( $n = 1; $n <= 6; $n++ ) {
 }
 $s->clock = d( 6 ) . ' 18:00:00';
 move( $s, $g, 611, 511, d( 6 ) );
+// Round 6: a group moved from one Spa building to another is not judged — nothing listed, no walk, listed "moved", its
+// To do as 0.46.38, on 12-07, 12-08 and 12-09.
 $mm = m( $s, d( 7 ) );
 check_same( 'MC 12-07: nothing listed', array(), texts( $mm ) );
-check( 'MC 12-07: Metronidazole dose 1 due today (12-07), the first day a To do could show it', null !== walk( $mm, 'b5', 'metro', $g ) && d( 7 ) === walk( $mm, 'b5', 'metro', $g )['next_due'] && 'due' === walk( $mm, 'b5', 'metro', $g )['state'], json_encode( walk( $mm, 'b5', 'metro', $g ) ) );
+$mc = array( apart_on( $s, $g, array( d( 7 ) ), 'Test Goby · moved from Building 600 to Building 500 on 12-06-26' ) );
 $s->clock = d( 7 ) . ' 09:00:00';
 do5( $s, 5, d( 7 ) );
 $mm = m( $s, d( 8 ) );
 check_same( 'MC 12-08: nothing listed', array(), texts( $mm ) );
+$mc[]     = apart_on( $s, $g, array( d( 8 ) ), 'Test Goby · moved from Building 600 to Building 500 on 12-06-26' );
 $s->clock = d( 8 ) . ' 09:00:00';
 do5( $s, 5, d( 8 ) );
-$mm = m( $s, d( 9 ) );
-check( 'MC 12-09: the To do says when the run began, never a late dose (REVIEW-5 must 1 words)', says( $mm, $g, 'metro', 'Dose 2 of 5 (planned 12-04-26; this run began on 12-07-26).' ) && false === strpos( (string) ( $mm['shift_why'][ $g ] ?? '' ), 'late' ), json_encode( array( line_of( $mm, $g, 'metro' ), $mm['shift_why'] ) ) );
+$mc[] = apart_on( $s, $g, array( d( 9 ) ), 'Test Goby · moved from Building 600 to Building 500 on 12-06-26' );
+check_same( 'MC 12-07, 12-08, 12-09: not judged, listed, as 0.46.38', array( '', '', '' ), $mc );
 
 // SC (FUZZ-5 seed 156) — Test Goby in 511 from 12-01 on 14 Day CM; its To do of 12-01 showed "Copper Power to 2.0"
 // (given). Building 500 changed to Trifecta in the evening of 12-01 (A: the first read of the missed steps that day;
@@ -650,8 +663,8 @@ $protocols = \FisHotel\Misc\Sections\Clean_Room\Settings::save_protocols( $keep_
 // start (a day before the install day is taken as in), and the entry day is not after its bath / move day (its QT start
 // + the schedule's end day − 1, on the schedule the water had the evening before; no shift).
 // (a) Test Goby (511) checked in 12-01, no copper ever: its QT has not started (held). Test Blenny (512) checked in
-// 12-03, copper from 12-03 on, every step of its To do done: no quarantine ran in Building 500 on 12-02 — Blenny is
-// judged, never on the Not checked list; Goby stays held.
+// 12-03, copper from 12-03 on, every step of its To do done. ROUND-6 D2: a held group counts as running from its stored
+// QT start — Blenny came into a running quarantine: listed 12-03 … 12-06, never judged; Goby stays held.
 $s = fresh();
 $a = group( $s, 511, 'Test Goby', 3, d( 1 ) );
 $b = group( $s, 512, 'Test Blenny', 3, d( 3 ) );
@@ -663,7 +676,8 @@ foreach ( array( 3, 4, 5, 6 ) as $n ) {
 		$nc[] = d( $n ) . ' ' . $e['text'];
 	}
 }
-check_same( 'held first group: Blenny is not on the Not checked list', array(), $nc );
+check_same( 'held first group: Blenny is on the Not checked list (D2)', array( '2026-12-03 Test Blenny · came into Building 500 on 12-03-26, where a quarantine was already running', '2026-12-04 Test Blenny · came into Building 500 on 12-03-26, where a quarantine was already running', '2026-12-05 Test Blenny · came into Building 500 on 12-03-26, where a quarantine was already running', '2026-12-06 Test Blenny · came into Building 500 on 12-03-26, where a quarantine was already running' ), $nc );
+check_same( '…and nothing of Blenny is judged on 12-06', '', judged_in( $mm, $b ) );
 check( '…Goby is still held on 12-06', in_array( (int) $a, array_map( 'intval', (array) $mm['held'] ), true ), json_encode( $mm['held'] ) );
 // (b) Batch turnover. Test Goby (511) QT 12-01, every step done, bath and move day 12-16. Test Blenny (512) checked in
 // 12-17 (or 12-18), while Goby still sits in the building (moved to the Clean Room 12-17, 12-18 or 12-20): Goby's
@@ -699,11 +713,12 @@ $s = fresh();
 $a = group( $s, 511, 'Test Goby', 3, d( 1 ) );
 perfect( $s, 5, d( 1 ), d( 1 ), d( 12 ) );
 $b = group( $s, 512, 'Test Blenny', 3, d( 10 ) );
-check_same( 'a running quarantine: Blenny (12-10) is listed', array( 'Test Blenny · came into Building 500 on 12-10-26 after its quarantine had started' ), array_column( m( $s, d( 12 ) )['not_checked'], 'text' ) );
+check_same( 'a running quarantine: Blenny (12-10) is listed', array( 'Test Blenny · came into Building 500 on 12-10-26, where a quarantine was already running' ), array_column( m( $s, d( 12 ) )['not_checked'], 'text' ) );
 // (d) Driver seed 120638's shape. Test Goby (511) checked in 12-01, no copper (held). Test Blenny (512) checked in
-// 12-02, copper from 12-02, every step done: judged from 12-02 on. On 12-05 Goby's QT start is set to 12-05 ("QT starts
-// today"): Goby came into Blenny's running quarantine then (listed from 12-05); Blenny stays judged every morning and
-// is never held.
+// 12-02, copper from 12-02, every step done. D2: Goby (held) runs from its stored QT start 12-01 — Blenny came into a
+// running quarantine: listed 12-02 … 12-04. On 12-05 Goby's QT start is set to 12-05 ("QT starts today"): now Blenny
+// was there first (D3: a QT start changed) — Blenny judged, Goby came into Blenny's running quarantine (listed from
+// 12-05). Blenny is never held.
 $s = fresh();
 $a = group( $s, 511, 'Test Goby', 3, d( 1 ) );
 $b = group( $s, 512, 'Test Blenny', 3, d( 2 ) );
@@ -720,67 +735,69 @@ foreach ( array( 2, 3, 4, 5, 6, 7 ) as $n ) {
 	$seen[] = d( $n ) . ' ' . json_encode( array_column( $mm['not_checked'], 'text' ), JSON_UNESCAPED_UNICODE ) . ( in_array( (int) $b, array_map( 'intval', (array) $mm['held'] ), true ) ? ' Blenny held' : '' );
 }
 check_same(
-	'QT start set later: Blenny judged throughout, Goby listed from 12-05',
+	'QT start set later: Blenny listed to 12-04, Goby listed from 12-05',
 	array(
-		'2026-12-02 []',
-		'2026-12-03 []',
-		'2026-12-04 []',
-		'2026-12-05 ["Test Goby · came into Building 500 on 12-05-26 after its quarantine had started"]',
-		'2026-12-06 ["Test Goby · came into Building 500 on 12-05-26 after its quarantine had started"]',
-		'2026-12-07 ["Test Goby · came into Building 500 on 12-05-26 after its quarantine had started"]',
+		'2026-12-02 ["Test Blenny · came into Building 500 on 12-02-26, where a quarantine was already running"]',
+		'2026-12-03 ["Test Blenny · came into Building 500 on 12-02-26, where a quarantine was already running"]',
+		'2026-12-04 ["Test Blenny · came into Building 500 on 12-02-26, where a quarantine was already running"]',
+		'2026-12-05 ["Test Goby · came into Building 500 on 12-05-26, where a quarantine was already running"]',
+		'2026-12-06 ["Test Goby · came into Building 500 on 12-05-26, where a quarantine was already running"]',
+		'2026-12-07 ["Test Goby · came into Building 500 on 12-05-26, where a quarantine was already running"]',
 	),
 	$seen
 );
 
 // P3, finished is finished — the morning of a day a change came and went (verify5b finmove3, driver seed 120267; FR,
-// driver seed 52912). Test Goby in 611 (Building 600, 14 Day CM) from 12-01: Metronidazole 12-02 and 12-04, none after
-// (the run breaks); moved to 511 (Building 500, Trifecta: no Metronidazole run) on 12-10 at 8 AM; every other step
-// the To do shows is done. On the morning of 12-22 "the bath day follows the runs" is switched off: that morning the
-// group reads finished on 12-22 (Trifecta's day 15 was 12-15; the kept broken run no longer holds the finish). That
-// evening (a) it is moved back to 611, or (b) Building 500 is changed to 14 Day CM, or (c) nothing happens. The plan
-// log keeps a change of the day the day's own To do was drawn on, and a move day's morning is in the water of that
-// morning: on 12-23, 12-24 and 12-25 it is still finished on 12-22, its bath and move day shown 12-22; the two red
-// lines of the broken run (from before it finished) stay until answered — and, back in water whose schedule has the
-// run, say that nothing more of the run is asked (not "the next dose starts a new run").
+// driver seed 52912), in one building. Test Goby (511) from 12-01, Metronidazole 12-07 one day late (shift 2: bath
+// 12-18), every other step done, the copper reading of 12-16 not logged. On the morning of 12-17 "the bath day follows
+// the runs" is switched off: that morning the group reads finished on 12-17 (S6.6). That evening (a) it is moved to 512
+// (its own building), or (b) Building 500 is changed to Trifecta, or (c) nothing happens. On 12-18, 12-19 and 12-20 it is
+// still finished on 12-17, its bath and move day shown 12-17, and the line of 12-16 stays.
 foreach ( array( 'move', 'change', 'none' ) as $how ) {
 	$s = fresh();
-	$s->buildings[5]['schedule'] = 'Trifecta';
-	$g = group( $s, 611, 'Test Goby', 3, d( 1 ) );
-	perfect( $s, 6, d( 1 ), d( 1 ), d( 9 ), array(), false );
-	metro( $s, 6, d( 2 ) );
-	metro( $s, 6, d( 4 ) );
-	$s->clock = d( 10 ) . ' 08:00:00';
-	move( $s, $g, 611, 511, d( 10 ) );
+	$g = group( $s, 511, 'Test Goby', 3, d( 1 ) );
+	perfect( $s, 5, d( 1 ), d( 1 ), d( 30 ), array( 'metro@' . d( 6 ), 'cu@' . d( 16 ) ) );
+	metro( $s, 5, d( 7 ) );
+	m( $s, d( 16 ) );
+	$s->clock            = d( 17 ) . ' 07:00:00';
+	$o                   = Missed::stored();
+	$o['finish_follows'] = false;
+	Missed::store( $o );
+	Missed::note_plans( $s, d( 17 ), $protocols );
 	$fins = array();
-	for ( $n = 10; $n <= 25; $n++ ) {
-		$bid = 'move' === $how && $n > 22 ? 6 : 5;
-		if ( 22 === $n ) {
-			$s->clock            = d( $n ) . ' 07:00:00';
-			$o                   = Missed::stored();
-			$o['finish_follows'] = false;
-			Missed::store( $o );
-			Missed::note_plans( $s, d( $n ), $protocols );
-		}
+	for ( $n = 17; $n <= 20; $n++ ) {
 		$s->clock = d( $n ) . ' 09:00:00';
 		$mm       = m( $s, d( $n ) );
-		do5( $s, $bid, d( $n ), 'metro' );
-		if ( $n >= 22 ) {
-			$fins[] = d( $n ) . ' ' . json_encode( $mm['finished'][ $g ] ?? null ) . ' ' . due5( $s, d( $n ), $g )[0] . ' red ' . count( array_filter( $mm['items'], static function ( $it ) { return 'run' === $it['kind']; } ) );
-		}
-		if ( 22 === $n && 'move' === $how ) {
+		$fins[]   = json_encode( $mm['finished'][ $g ] ?? null ) . ' ' . due5( $s, d( $n ), $g )[0] . ' ' . json_encode( in_array( 'b5|copper test|' . d( 16 ), array_column( $mm['items'], 'id' ), true ) );
+		if ( 17 === $n && 'move' === $how ) {
 			$s->clock = d( $n ) . ' 17:00:00';
-			move( $s, $g, 511, 611, d( $n ) );
+			move( $s, $g, 511, 512, d( $n ) );
 		}
-		if ( 22 === $n && 'change' === $how ) {
-			sched5( $s, 5, '14 Day CM', d( $n ) );
+		if ( 17 === $n && 'change' === $how ) {
+			sched5( $s, 5, 'Trifecta', d( $n ) );
 		}
 	}
-	if ( 'move' === $how ) {
-		// Back in 611, whose schedule has the run: the broken line no longer promises a new run of a finished group.
-		check_contains( 'finished, then moved back into water with the run: the line says it finished', 'These fish finished their quarantine on 12-22-26: nothing more of this run is asked.', implode( ' / ', texts( $mm ) ) );
-	}
-	check_same( "finished on a morning ($how that evening): still 12-22 every morning after", array( '2026-12-22 "2026-12-22" 2026-12-22 red 2', '2026-12-23 "2026-12-22" 2026-12-22 red 2', '2026-12-24 "2026-12-22" 2026-12-22 red 2', '2026-12-25 "2026-12-22" 2026-12-22 red 2' ), $fins );
+	check_same( "finished on a morning ($how that evening): still 12-17 every morning after, the line of 12-16 stays", array_fill( 0, 4, '"2026-12-17" 2026-12-17 true' ), $fins );
 }
+Missed::store( array_merge( Missed::stored(), array( 'finish_follows' => true ) ) );
+// The round-5 shape: Test Goby in 611 (Building 600) from 12-01, moved to 511 (Building 500 on Trifecta) on 12-10, the
+// tick off on 12-22. Moved between Spa buildings: not judged — never finished by the missed steps, no line, its day as
+// 0.46.38 (Trifecta's day 15: 12-15, passed: not listed), 12-22 … 12-25.
+$s = fresh();
+$s->buildings[5]['schedule'] = 'Trifecta';
+$g = group( $s, 611, 'Test Goby', 3, d( 1 ) );
+perfect( $s, 6, d( 1 ), d( 1 ), d( 9 ), array(), false );
+metro( $s, 6, d( 2 ) );
+metro( $s, 6, d( 4 ) );
+$s->clock = d( 10 ) . ' 08:00:00';
+move( $s, $g, 611, 511, d( 10 ) );
+$o                   = Missed::stored();
+$o['finish_follows'] = false;
+Missed::store( $o );
+Missed::note_plans( $s, d( 22 ), $protocols );
+check_same( 'the round-5 shape (moved from Building 600 on 12-10): not judged, as 0.46.38, 12-22 … 12-25', '', apart_on( $s, $g, array( d( 22 ), d( 23 ), d( 24 ), d( 25 ) ), null ) );
+$o['finish_follows'] = true;
+Missed::store( $o );
 // …and a change made and undone the same day leaves nothing (I6): Building 500 to 14 Day CF on 12-14 at 3 PM and back
 // to Trifecta at 4 PM — the log of Building 500 is as before (no entry dated 12-14).
 $s = fresh();
@@ -804,33 +821,34 @@ sched5( $s, 5, '14 Day CF', d( 15 ) );
 m( $s, d( 15 ) );
 check_same( 'a change undone the same day after a real one: as after the real one', $after9, Missed::stored()['plans']['b5']['log'] );
 
-// S6.2 RF, done is done also for a run kept from a stint before (verify5b rfmove, driver seed 120121). Test Goby in
-// 511 from 12-01, QT 12-03 (day N = 12-(N+2)); moved to 611 on 12-10 at 5 PM, back to 511 on 12-13 at 7 AM.
-// Metronidazole in Building 500 12-04, 12-06, 12-09, 12-13, 12-15 and in Building 600 12-12. On 12-07 the
-// Metronidazole run is switched off in Settings → Medications (the schedules from then have no run of it: the run is
-// kept from the stint that had it, and read from the real doses): done on 12-15 with 04 06 09 13 15 — planned last
-// 12-12 (day 10), so shift 3, bath 12-21. On 12-19 it is switched on again with other numbers (4 in a run, 3 days
-// apart allowed): the run that was done stays done with the doses it counted, the bath stays 12-21, and the group is
-// not finished before 12-21.
-$s = fresh();
-$g = group( $s, 511, 'Test Goby', 3, d( 3 ) );
-perfect( $s, 5, d( 3 ), d( 3 ), d( 30 ), array(), false );
-perfect( $s, 6, d( 3 ), d( 10 ), d( 12 ), array(), false );
-foreach ( array( 4, 6, 9, 13, 15 ) as $n ) {
-	metro( $s, 5, d( $n ) );
-}
-metro( $s, 6, d( 12 ) );
-fluke( $s, 5, d( 10 ) );
-fluke( $s, 5, d( 16 ) );
-$got = array();
+// S6.2 RF, done is done when a run is switched off and on (verify5b rfmove, driver seed 120121). Test Goby in 511 from
+// 12-01, QT 12-03 (day N = 12-(N+2)); moved to 512 on 12-10 at 5 PM, back to 511 on 12-13 at 7 AM (one building).
+// Metronidazole 12-04, 12-06, 12-09, 12-12, 12-15 (all in Building 500). On 12-07 the Metronidazole run is switched off in
+// Settings → Medications; on 12-19 it is switched on again with other numbers (4 in a run, 3 days apart allowed). Done
+// on 12-15 with 04 06 09 12 15 — planned last 12-12 (day 10), so shift 3, bath 12-21: the run that was done stays done
+// with the doses it counted, the bath stays 12-21, and the group is not finished before 12-21. (Round 5 had it moved to
+// 611 — Building 600 — and back; round 6: such a group is not judged: listed, as 0.46.38, from 12-10.)
+$rf = static function ( $to ) {
+	$s = fresh();
+	$g = group( $s, 511, 'Test Goby', 3, d( 3 ) );
+	perfect( $s, 5, d( 3 ), d( 3 ), d( 30 ), array(), false );
+	foreach ( array( 4, 6, 9, 12, 15 ) as $n ) {
+		metro( $s, 5, d( $n ) );
+	}
+	fluke( $s, 5, d( 10 ) );
+	fluke( $s, 5, d( 16 ) );
+	return array( $s, $g, $to );
+};
+list( $s, $g ) = $rf( 512 );
+$got           = array();
 for ( $n = 4; $n <= 22; $n++ ) {
 	if ( 10 === $n ) {
 		$s->clock = d( $n ) . ' 17:00:00';
-		move( $s, $g, 511, 611, d( $n ) );
+		move( $s, $g, 511, 512, d( $n ) );
 	}
 	if ( 13 === $n ) {
 		$s->clock = d( $n ) . ' 07:00:00';
-		move( $s, $g, 611, 511, d( $n ) );
+		move( $s, $g, 512, 511, d( $n ) );
 	}
 	$o = Missed::stored();
 	if ( 7 === $n ) {
@@ -850,9 +868,16 @@ for ( $n = 4; $n <= 22; $n++ ) {
 }
 $want = array();
 for ( $n = 15; $n <= 22; $n++ ) {
-	$want[] = d( $n ) . ' done [12-04 12-06 12-09 12-13 12-15] shift 3 fin ' . ( $n >= 21 ? '"2026-12-21"' : 'null' ) . ' 2026-12-21';
+	$want[] = d( $n ) . ' done [12-04 12-06 12-09 12-12 12-15] shift 3 fin ' . ( $n >= 21 ? '"2026-12-21"' : 'null' ) . ' 2026-12-21';
 }
-check_same( 'RF off and on again: the kept run done on 12-15 stays done with its doses; bath 12-21', $want, $got );
+check_same( 'RF off and on again: the run done on 12-15 stays done with its doses; bath 12-21', $want, $got );
+Missed::store( array_merge( Missed::stored(), array( 'rules' => array() ) ) );
+list( $s, $g ) = $rf( 611 );
+$s->clock      = d( 10 ) . ' 17:00:00';
+move( $s, $g, 511, 611, d( 10 ) );
+$s->clock = d( 13 ) . ' 07:00:00';
+move( $s, $g, 611, 511, d( 13 ) );
+check_same( '…moved to 611 and back instead: not judged, listed, as 0.46.38 on 12-15', '', apart_on( $s, $g, array( d( 15 ) ), 'Test Goby · moved from Building 500 to Building 600 on 12-10-26' ) );
 
 // verify5b should: the groups closed since the log is read from are read newest first — past 500 of them, the oldest go
 // (they are the ones no entry day can still reach).

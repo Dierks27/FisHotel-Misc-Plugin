@@ -209,3 +209,84 @@ function plan_facts( array $m ) {
 	$out['steps'] = $m['todo_steps'];
 	return $out;
 }
+
+/** The Not checked list (round 6): group id => its words. */
+function not_checked_of( array $m ) {
+	$out = array();
+	foreach ( (array) ( $m['not_checked'] ?? array() ) as $entry ) {
+		$out[ (int) $entry['id'] ] = (string) $entry['text'];
+	}
+	ksort( $out );
+	return $out;
+}
+
+/** Where a read judges a group ('' = nowhere): a shift, To do steps, a finish, a hold, a line naming it. */
+function judged_in( array $m, $g ) {
+	foreach ( array( 'shift', 'shift_why', 'finished', 'todo_steps', 'moves' ) as $part ) {
+		if ( isset( $m[ $part ][ $g ] ) ) {
+			return $part;
+		}
+	}
+	if ( in_array( (int) $g, array_map( 'intval', (array) $m['held'] ), true ) ) {
+		return 'held';
+	}
+	foreach ( $m['items'] as $item ) {
+		$members = array_map( 'strval', 'copper_start' === $item['kind'] ? (array) ( $item['members'] ?? array() ) : array_keys( (array) ( $item['members'] ?? array() ) ) );
+		if ( in_array( (int) $g, array_map( 'intval', (array) ( $item['groups'] ?? array() ) ), true ) || in_array( (string) $g, $members, true ) ) {
+			return 'a line';
+		}
+	}
+	return '';
+}
+
+/** A group's card and its tank's To do lines as the room shows them ($off: the missed-steps code switched off = 0.46.38). */
+function share_of( Fake_Store $s, $day, $g, $off = false ) {
+	global $settings, $protocols;
+	$was           = $s->missed_off;
+	$s->missed_off = $off;
+	$room          = $s->room( $day, $settings, $protocols );
+	$s->missed_off = $was;
+	foreach ( (array) $room['tanks'] as $tank ) {
+		foreach ( (array) ( $tank['occupants'] ?? array() ) as $occ ) {
+			if ( (int) $occ['id'] === (int) $g ) {
+				$todo = array_values( array_filter( (array) ( $tank['todo'] ?? array() ), static function ( $item ) use ( $g ) {
+					return (int) ( $item['stay_id'] ?? 0 ) === (int) $g;
+				} ) );
+				return array( $occ, $todo );
+			}
+		}
+	}
+	return null;
+}
+
+/** Whether a group reads as on 0.46.38 on a day: its card and its To do lines (round 6, D4). */
+function reads_as_before( Fake_Store $s, $day, $g ) {
+	$keep = get_option( Missed::OPTION );
+	$on   = share_of( $s, $day, $g );
+	$off  = share_of( $s, $day, $g, true );
+	update_option( Missed::OPTION, $keep );
+	return null !== $on && $on === $off;
+}
+
+/**
+ * Round 6: a group moved between Spa buildings, or come into a running quarantine, is not judged — on each of the
+ * days: no line, shift, hold, finish or To do steps of the missed-steps code; on the Not checked list ($words, or
+ * not listed when null); its card and its To do lines as on 0.46.38. '' when so, else what differs.
+ */
+function apart_on( Fake_Store $s, $g, array $days, $words ) {
+	foreach ( $days as $day ) {
+		$m = m( $s, $day );
+		if ( '' !== judged_in( $m, $g ) ) {
+			return "$day: judged (" . judged_in( $m, $g ) . ')';
+		}
+		$listed = not_checked_of( $m )[ (int) $g ] ?? null;
+		if ( $listed !== $words ) {
+			return "$day: listed " . json_encode( $listed );
+		}
+		if ( ! reads_as_before( $s, $day, $g ) ) {
+			return "$day: reads otherwise than 0.46.38";
+		}
+	}
+	return '';
+}
+

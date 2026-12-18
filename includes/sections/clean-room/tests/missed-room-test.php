@@ -350,26 +350,24 @@ $m  = missed( $s, d( 15 ) );
 $wa = $m['waters']['b5']['courses']['metro']['per_group'][ $a ];
 check( 'A done 12-10; B (QT start 12-04) has no walk', d( 10 ) === $wa['last'] && 'done' === $wa['state'] && ! isset( $m['waters']['b5']['courses']['metro']['per_group'][ $b ] ) && ! isset( $m['waters']['b5']['courses'][ $fk ]['per_group'][ $b ] ) );
 check( 'nothing missed; A\'s finish does not move, B has no shift; B on the Not checked list', 0 === $m['count'] && 0 === $m['shift'][ $a ] && ! isset( $m['shift'][ $b ] ) && array( $b ) === array_map( 'intval', array_column( $m['not_checked'], 'id' ) ), json_encode( array( texts( $m ), $m['not_checked'] ) ) );
-// The "for" words: two groups judged in one water on different days — A from 12-01 in Spa 600 (all done there),
-// moved into Spa 500 on 12-04 with B, whose QT starts there that day (neither came into a running quarantine). Copper
-// read 2.1 in Spa 500 every day (the tests done, never at level): B's "to 2.4" (its day 2, 12-05) missed — A is on
-// day 5 that day, so the line is "for the day 2 group".
+// The "for" words: two groups judged in one water on different days (round 6: one water each, neither came into a
+// running quarantine) — Test Goby (511) from 12-01, its Metronidazole run late (02, 04, then 12, 14 … 20: its bath
+// moved 10 days), Test Clownfish into 512 on 12-18, after Goby's planned move day 12-16. Copper read 2.1 every day (the
+// tests done, never at level): the Clownfish's "to 2.4" (its day 2, 12-19) missed — Goby is on day 19 that day, so the
+// line is "for the day 2 group".
 $s = fresh();
-$a = group( $s, 611, 'Test Goby', 4, d( 1 ) );
-cu_dose( $s, 6, d( 1 ) );
-cu_dose( $s, 6, d( 2 ) );
-metro( $s, 6, d( 2 ) );
-cu_read( $s, 6, d( 2 ) );
-cu_read( $s, 6, d( 3 ) );
-$s->record_event( $a, array( 'type' => 'move', 'from_tank_id' => tank_id( $s, 611 ), 'to_tank_id' => tank_id( $s, 511 ), 'event_at' => Store::site_noon_utc( d( 4 ) ) ), d( 4 ), $settings );
-$b = group( $s, 512, 'Test Clownfish', 2, d( 4 ) );
-cu_dose( $s, 5, d( 4 ) );
-metro( $s, 5, d( 4 ) );
-for ( $i = 4; $i <= 5; $i++ ) {
+$a = group( $s, 511, 'Test Goby', 4, d( 1 ) );
+perfect( $s, 5, d( 1 ), d( 15 ), array( 'metro@' . d( 6 ), 'metro@' . d( 8 ), 'metro@' . d( 10 ) ) );
+foreach ( array( 14, 16, 18, 20 ) as $n ) {
+	metro( $s, 5, d( $n ) );
+}
+$b = group( $s, 512, 'Test Clownfish', 2, d( 18 ) );
+cu_dose( $s, 5, d( 18 ) );
+for ( $i = 16; $i <= 19; $i++ ) {
 	cu_read( $s, 5, d( $i ), 2.1 );
 }
-$m = missed( $s, d( 6 ) );
-check_same( 'a step due for one group of two days: "for the day 2 group"', array( 'Building 500 · Copper Power to 2.4 was due 12-05-26 and is not logged. Copper does not move the schedule: dose it back up — for the day 2 group.' ), texts( $m ) );
+$m = missed( $s, d( 20 ) );
+check_same( 'a step due for one group of two days: "for the day 2 group"', array( 'Building 500 · Copper Power to 2.4 was due 12-19-26 and is not logged. Copper does not move the schedule: dose it back up — for the day 2 group.' ), texts( $m ) );
 check( '…it names its group', array( array( $b ) ) === array_column( $m['items'], 'groups' ) && array() === $m['not_checked'] );
 
 /* ------------------------------------------------------------------ */
@@ -388,13 +386,12 @@ $wa = $m['waters']['b5']['courses']['metro']['per_group'][ $a ];
 check( 'B (QT start 12-06): no walk; A next on 12-08; nothing listed', ! isset( $m['waters']['b5']['courses']['metro']['per_group'][ $b ] ) && d( 8 ) === $wa['next_due'] && 0 === $m['count'], json_encode( texts( $m ) ) );
 
 /* ------------------------------------------------------------------ */
-echo "9. A group moved mid-run counts each water's doses on its days there\n";
+echo "9. A group moved mid-run to the other Spa (round 6: not judged)\n";
 
-// G in Spa 500 from 12-01: metro 02, 04 there. Moved to 611 (Spa 600) on 12-05. Spa 600 doses metro on 12-05
-// and 12-07. Round 2 (ROUND-2 S2, FUZZ E): a dose in water G came into that day counts for G — Spa 600's 05
-// takes the place of G's 04 (one dose, on the new water's day), so G runs with Spa 600: its next dose is 12-07,
-// due today on 12-07, not late; Spa 600 is never dosed two days running because G came in. (Round 1 ignored 05
-// and called 12-07 a late dose 3.)
+// G in Spa 500 from 12-01: metro 02, 04 there. Moved to 611 (Spa 600) on 12-05. Spa 600 doses metro on 12-05 and
+// 12-07. Round 2 counted Spa 600's 05 for G (in the place of its 04). Round 6: a group moved from one Spa building to
+// another is not judged — no walk, no line, no shift, listed "moved from Building 500 to Building 600 on 12-05-26", its
+// card and To do as 0.46.38, on 12-07 and 12-08.
 $s = fresh();
 $g = group( $s, 511, 'Test Goby', 4, d( 1 ) );
 perfect( $s, 5, d( 1 ), d( 4 ) );
@@ -403,15 +400,19 @@ metro( $s, 6, d( 5 ) );
 for ( $i = 5; $i <= 7; $i++ ) {
 	cu_read( $s, 6, d( $i ) );
 }
-$m = missed( $s, d( 7 ) );
-$w = $m['waters']['b6']['courses']['metro']['per_group'][ $g ];
-check( 'on 12-07: nothing missed; dose 3 of 5 is due today with Spa 600 (05 took the place of 04)', 0 === $m['count'] && 'due' === $w['state'] && d( 7 ) === $w['next_due'] && 3 === $w['n'], json_encode( array( texts( $m ), $w ) ) );
-check( '…nothing of G is left in Spa 500 (it is not there today); its copper start was read in Spa 500', ! isset( $m['waters']['b5'] ) && array() === $m['waters']['b6']['held'] );
+$apart = static function ( array $m ) use ( $g ) {
+	$walks = 0;
+	foreach ( $m['waters'] as $water ) {
+		foreach ( $water['courses'] as $run ) {
+			$walks += isset( $run['per_group'][ $g ] ) ? 1 : 0;
+		}
+	}
+	return array( $walks, $m['count'], $m['shift'][ $g ] ?? null, array_column( $m['not_checked'], 'text' ) );
+};
+$want = array( 0, 0, null, array( 'Test Goby · moved from Building 500 to Building 600 on 12-05-26' ) );
+$m7   = missed( $s, d( 7 ) );
 metro( $s, 6, d( 7 ) );
-$m = missed( $s, d( 8 ) );
-$w = $m['waters']['b6']['courses']['metro']['per_group'][ $g ];
-// 02, 05 (in the place of 04), 07 → next 09, projected 09 + 2 = 11 → shift 1.
-check( 'dosed in Spa 600 on 12-07: 02, 05 (for 04), 07 counted, next 12-09, shift 1', array( d( 2 ), d( 5 ), d( 7 ) ) === array_column( $w['counted'], 'date' ) && d( 4 ) === $w['counted'][1]['was'] && d( 9 ) === $w['next_due'] && 1 === $m['shift'][ $g ] && 0 === $m['count'], json_encode( $w ) );
+check_same( 'moved to Spa 600 on 12-05: no walk, no line, no shift, listed on 12-07 and 12-08', array( $want, $want ), array( $apart( $m7 ), $apart( missed( $s, d( 8 ) ) ) ) );
 
 /* ------------------------------------------------------------------ */
 echo "10. A temporary quarantine tank is not judged (round 5: Spa buildings only, the tank as 0.46.38)\n";

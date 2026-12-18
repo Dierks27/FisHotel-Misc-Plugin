@@ -358,13 +358,15 @@ $worlds = array(
 		perfect( $s, 5, d( 1 ), d( 1 ), d( 8 ), array( 'metro@' . d( 6 ), 'metro@' . d( 8 ) ) );
 		return array( $s, d( 8 ), 'run', 'b5' );
 	},
-	'metro broken in the water it left (moved 12-07)'   => static function () {
+	// (Round 6: a group moved to the other Spa building is not judged — the line of the water it left is no more; a
+	// move to another tank of its own building keeps it.)
+	'metro broken, moved to another tank of its building (12-07)' => static function () {
 		$s = fresh();
 		$g = group( $s, 611, 'Test Goby', 3, d( 1 ) );
 		perfect( $s, 6, d( 1 ), d( 1 ), d( 6 ), array( 'metro@' . d( 6 ) ) );
-		move( $s, $g, 611, 511, d( 7 ) );
-		perfect( $s, 5, d( 1 ), d( 7 ), d( 8 ), array(), false );
-		return array( $s, d( 8 ), 'run', 'b5' );
+		move( $s, $g, 611, 621, d( 7 ) );
+		perfect( $s, 6, d( 1 ), d( 7 ), d( 8 ), array(), false );
+		return array( $s, d( 8 ), 'run', 'b6' );
 	},
 	'a dose step that is not a run (Formalin, 14 Day CF)' => static function () {
 		$s                           = fresh();
