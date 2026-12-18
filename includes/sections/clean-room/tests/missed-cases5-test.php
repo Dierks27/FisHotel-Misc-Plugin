@@ -308,4 +308,50 @@ foreach ( array( 13, 15, 17 ) as $n ) {
 	check_same( "done after a move, 12-$n: shift 1", 1, (int) ( $mm['shift'][ $a ] ?? 0 ) );
 }
 
+echo "\nC. Shoulds of round 4 (ROUND-5 S7)\n";
+
+// REVIEW-4 should 5 — a custom schedule "Metro every 3": 14 Day CM with Metronidazole on days 2, 5, 8, 11, 14 (3 apart,
+// farther than the rule's 2). Building 500 runs it; Test Goby from 12-01 gets every dose on the schedule's days. It is
+// asked day by day as before 0.46.39: no run is read, its To do asks Metronidazole on 12-05, not on 12-04, and nothing
+// is ever listed.
+$tpl = array();
+foreach ( $protocols['templates']['14 Day CM'] as $step ) {
+	if ( 'Metronidazole' === $step['label'] ) {
+		$step['every'] = 3;
+		$step['until'] = 14;
+	}
+	$tpl[] = $step;
+}
+$keep_protocols                       = $protocols;
+$protocols['templates']['Metro every 3'] = $tpl;
+$protocols                            = \FisHotel\Misc\Sections\Clean_Room\Settings::save_protocols( $protocols );
+$s                                    = fresh();
+$s->buildings[5]['schedule']          = 'Metro every 3';
+$g                                    = group( $s, 511, 'Test Goby', 3, d( 1 ) );
+perfect( $s, 5, d( 1 ), d( 1 ), d( 16 ), array(), false );
+foreach ( array( 2, 5, 8, 11, 14 ) as $n ) {
+	metro( $s, 5, d( $n ) );
+}
+fluke( $s, 5, d( 8 ) );
+fluke( $s, 5, d( 14 ) );
+$listed = array();
+for ( $n = 2; $n <= 17; $n++ ) {
+	$mm = m( $s, d( $n ) );
+	if ( isset( $mm['waters']['b5']['courses']['metro'] ) || $mm['count'] > 0 ) {
+		$listed[] = d( $n ) . ' ' . json_encode( texts( $mm ) );
+	}
+}
+check( 'Metronidazole every 3 days: no run is read, nothing listed', array() === $listed, implode( "\n", $listed ) );
+$asks = static function ( $day ) use ( $s ) {
+	global $settings, $protocols;
+	foreach ( $s->room( $day, $settings, $protocols )['todo']['blocks'] as $blk ) {
+		if ( 5 === (int) ( $blk['building_id'] ?? 0 ) ) {
+			return in_array( 'Metronidazole', array_column( $blk['items'], 'label' ), true );
+		}
+	}
+	return null;
+};
+check( '…its To do asks it on the schedule\'s days: 12-05 yes, 12-04 no', true === $asks( d( 5 ) ) && false === $asks( d( 4 ) ) );
+$protocols = \FisHotel\Misc\Sections\Clean_Room\Settings::save_protocols( $keep_protocols );
+
 fh_finish();
