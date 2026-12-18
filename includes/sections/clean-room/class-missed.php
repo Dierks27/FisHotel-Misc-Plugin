@@ -2106,7 +2106,10 @@ class Missed {
 		// doses, or a first dose logged after the day it was due (its own, its stint's, or the water's it joined).
 		$counted = (array) ( $walk['counted'] ?? array() );
 		$first   = $counted ? $counted[0] : null;
-		$due     = '' !== (string) ( $walk['first'] ?? '' ) ? (string) $walk['first'] : ( '' !== (string) ( $walk['join'] ?? '' ) ? (string) $walk['join'] : (string) ( $walk['first_planned'] ?? '' ) );
+		// Its first due day: the later of its own and the day it was first asked (a water's days it joined, the day
+		// after the day it came — open_day()).
+		$due     = self::latest( array( (string) ( $walk['first'] ?? '' ), (string) ( $walk['join'] ?? '' ) ) );
+		$due     = '' !== $due ? $due : (string) ( $walk['first_planned'] ?? '' );
 		$late    = ! empty( $walk['late'] ) || ( null !== $first && 'logged' === (string) $first['how'] && '' !== $due && strcmp( (string) ( $first['was'] ?? $first['date'] ), $due ) > 0 );
 		if ( ! $late && null !== $first ) {
 			/* translators: 1: medication, 2: date */
@@ -3896,8 +3899,8 @@ class Missed {
 		// The true reason it is not on its planned day: a dose logged late, or a run that began later than the plan's
 		// first day (the fish came into this water, or this schedule came in force, or they joined the water's days).
 		$counted = (array) ( $walk['counted'] ?? array() );
-		$due     = (string) ( $walk['first'] ?? '' );
-		$due     = '' !== $due ? $due : ( '' !== (string) ( $walk['join'] ?? '' ) ? (string) $walk['join'] : (string) $first_planned );
+		$due     = self::latest( array( (string) ( $walk['first'] ?? '' ), (string) ( $walk['join'] ?? '' ) ) );
+		$due     = '' !== $due ? $due : (string) $first_planned;
 		$late    = ! empty( $walk['late'] ) || ( $counted && 'logged' === (string) $counted[0]['how'] && '' !== $due && strcmp( (string) ( $counted[0]['was'] ?? $counted[0]['date'] ), $due ) > 0 );
 		if ( $late || ! $walk ) {
 			/* translators: 1: dose number, 2: doses in a run, 3: date */

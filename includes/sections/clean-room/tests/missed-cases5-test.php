@@ -505,6 +505,10 @@ $s->clock = d( 7 ) . ' 09:00:00';
 do5( $s, 5, d( 7 ) );
 $mm = m( $s, d( 8 ) );
 check_same( 'MC 12-08: nothing listed', array(), texts( $mm ) );
+$s->clock = d( 8 ) . ' 09:00:00';
+do5( $s, 5, d( 8 ) );
+$mm = m( $s, d( 9 ) );
+check( 'MC 12-09: the To do says when the run began, never a late dose (REVIEW-5 must 1 words)', says( $mm, $g, 'metro', 'Dose 2 of 5 (planned 12-04-26; this run began on 12-07-26).' ) && false === strpos( (string) ( $mm['shift_why'][ $g ] ?? '' ), 'late' ), json_encode( array( line_of( $mm, $g, 'metro' ), $mm['shift_why'] ) ) );
 
 // SC (FUZZ-5 seed 156) — Test Goby in 511 from 12-01 on 14 Day CM; its To do of 12-01 showed "Copper Power to 2.0"
 // (given). Building 500 changed to Trifecta in the evening of 12-01 (A: the first read of the missed steps that day;
