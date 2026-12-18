@@ -277,7 +277,7 @@ check_same( 'batch of three 12-08: each shift 1', array( 1, 1, 1 ), array( $m8['
 /* ================================================================== */
 /*  Round 6, pass B                                                    */
 /* ================================================================== */
-echo "\nE. The finish tick keeps the install day's assumption\n";
+echo "\nE. The finish tick keeps the install day's assumption; a move inside a building changes no word\n";
 
 // (TA, seed 602755) Installed 12-04. Test Goby in 611 (Building 600) from 12-01; Metronidazole dose 1 (12-02) is not in
 // the log and came before the install day with no dose of it logged before then: taken as given (12-02a); dose 2 given
@@ -315,6 +315,45 @@ foreach ( array( '0' => 'off', '1' => 'on' ) as $to => $word ) {
 	};
 	check_same( "TA tick $word 12-13 and 12-14: no Metronidazole line", array( array(), array() ), array( $metro( $m13 ), $metro( $m14 ) ) );
 }
+
+// (J6H, seed 600055) Building 600. Test Goby in 621 from 12-01, everything done but Metronidazole until a new run
+// starts 12-16 (doses 12-16, 12-18). Test Blenny checked in to 621 on 12-19 with its copper (after the Goby's planned
+// move day 12-16 while the Goby runs late: judged, D1). Both miss Metronidazole due 12-20: on 12-22 one line names both,
+// b6|broken:metro|2026-12-20, speaking for the group entered first (the Goby: "no dose since 12-18-26 — the run is
+// broken"). In a second world the Goby was moved 621 → 611 on 12-13 (inside Building 600): the same words, the tanks
+// and the order of the groups in the brackets aside.
+$j6h     = array();
+$sorted6 = static function ( array $ids ) {
+	$ids = array_map( 'intval', $ids );
+	sort( $ids );
+	return $ids;
+};
+foreach ( array( 'stay', 'moved' ) as $how ) {
+	$s = fresh();
+	$a = group( $s, 621, 'Test Goby', 5, d( 1 ) );
+	perfect( $s, 6, d( 1 ), d( 1 ), d( 23 ), array(), false );
+	metro( $s, 6, d( 16 ) );
+	metro( $s, 6, d( 18 ) );
+	if ( 'moved' === $how ) {
+		$s->clock = d( 13 ) . ' 18:00:00';
+		move( $s, $a, 621, 611, d( 13 ) );
+	}
+	$s->clock = d( 19 ) . ' 10:00:00';
+	$b        = group( $s, 621, 'Test Blenny', 5, d( 19 ) );
+	cu_dose( $s, 6, d( 19 ) );
+	cu_dose( $s, 6, d( 20 ) );
+	$s->clock = d( 22 ) . ' 09:00:00';
+	$m        = m( $s, d( 22 ) );
+	$line     = null;
+	foreach ( $m['items'] as $item ) {
+		if ( 'b6|broken:metro|' . d( 20 ) === $item['id'] ) {
+			$line = $item;
+		}
+	}
+	$j6h[ $how ] = null === $line ? '' : (string) strtok( (string) $line['text'], '(' );
+	check( "J6H ($how) 12-22: one broken Metronidazole line names both, the Goby's words", null !== $line && false !== strpos( (string) $line['text'], 'no dose since 12-18-26 — the run is broken' ) && array( $a, $b ) === $sorted6( (array) $line['groups'] ), null === $line ? json_encode( texts( $m ) ) : (string) $line['text'] );
+}
+check_same( 'J6H: the words before the brackets are the same with and without the move', $j6h['stay'], $j6h['moved'] );
 
 /* ================================================================== */
 /*  The list's words                                                   */

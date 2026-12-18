@@ -3324,9 +3324,12 @@ class Missed {
 				if ( ! $cands[ $state ] ) {
 					continue;
 				}
+				// The line speaks for the group whose missed dose is the earliest — of two on one day, the group entered
+				// first (never the order of the tanks: a move between two tanks of one building changes no word, J6).
 				$rep = $cands[ $state ][0];
 				foreach ( $cands[ $state ] as $cand ) {
-					if ( strcmp( (string) $cand['due'], (string) $rep['due'] ) < 0 ) {
+					$by = strcmp( (string) $cand['due'], (string) $rep['due'] );
+					if ( $by < 0 || ( 0 === $by && (int) $judged[ $cand['at'] ]['id'] < (int) $judged[ $rep['at'] ]['id'] ) ) {
 						$rep = $cand;
 					}
 				}
