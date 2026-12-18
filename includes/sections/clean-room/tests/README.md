@@ -1068,7 +1068,7 @@ system temp directory (`FH_TEST_TMP` overrides).
   done with its doses, shift and bath day; the reason a bath day moved
   ("began on" vs "a dose was late"); day one (a group whose QT starts in a
   water whose quarantine already runs is not judged and is on the Not
-  checked list); the install-day plan kept for a past order while it is
+  checked list; the Clean Room is no such water); the install-day plan kept for a past order while it is
   open (B6); "log it now" on day one never later than "Not done" (M1); a
   change day's step that
   the morning's schedule never asked is not red, one both asked is; the

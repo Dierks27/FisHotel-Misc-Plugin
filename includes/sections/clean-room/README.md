@@ -2379,14 +2379,19 @@ past-due line, the Board, Today, the phone and the exports are 0.46.38's:
   answers stay stored and are never applied again.
 - **A group that came into a quarantine already running** (the owner: "I
   do not add fish into QT's once they are started"): for each Spa water it
-  stood in from its QT start up to today, its first day there in that span
+  stood in from its QT start up to today (a Spa building's quarantine water
+  that day; the Clean Room is none), its first day there in that span
   (its QT start when it already stood there); on such a day another group
   stood there at the end of the day before, with fish in it and its QT
-  start before that day. Two groups with one QT start, in the water
-  together from the start, did not; groups that came in together where no
-  quarantine ran did not. Read from where every group stood — also one
-  moved out or closed since (`Store::missed_history()` gives their events
-  too) — so it stays true. The group that was there first stays judged.
+  start (as the reader gives it now) before that day. Two groups with one
+  QT start, in the water together from the start, did not; groups that
+  came in together where no quarantine ran did not. Read from where every
+  group stood — also one moved out or closed since
+  (`Store::missed_history()` gives their events too) — so once true it
+  stays true; it can become true later only when another group's QT start
+  is changed to an earlier day (moved to the Clean Room before its QT
+  start, its QT start reads as its Received day). The group that was there
+  first stays judged.
 - **A past order** (the owner: "if it's a past order, then we don't want
   to flag them"): its planned bath / move day (no shift), on the schedule
   its water had on the morning of the install day (in a temporary tank:
