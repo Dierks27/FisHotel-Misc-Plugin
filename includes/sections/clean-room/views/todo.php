@@ -58,7 +58,7 @@ $fh_pull_first = isset( $list['pull'] ) && is_array( $list['pull'] ) && (int) ( 
 	if ( ! empty( $missed['count'] ) || ! empty( $missed['answered'] ) ) {
 		include Clean_Room::path() . 'views/missed.php'; // What was missed in quarantine (0.46.39): first, above everything else; its answers of the last days, grey.
 	}
-	$fh_unchecked = is_array( $missed ) ? Missed::not_checked_text( $missed ) : '';
+	$fh_unchecked = isset( $missed ) && is_array( $missed ) ? Missed::not_checked_text( $missed ) : '';
 	if ( '' !== $fh_unchecked ) {
 		// Fish in or back from a temporary tank: not checked for missed steps (0.46.39) — one quiet line, no answer.
 		echo '<p class="fh-cr-missed-unchecked">' . esc_html( $fh_unchecked ) . "</p>\n";
