@@ -384,6 +384,30 @@
 	}
 
 	/**
+	 * Why the Start QT late day cannot be taken, in full (pure, 0.46.38.1
+	 * review): shown under the dates as soon as it is so, not only in the
+	 * bar after Go on. '' when the day is fine or Start QT late is off.
+	 *
+	 * @param {Object} w The form: received, qtLate, qtStart.
+	 * @param {number} qtMax Days QT may start after Received.
+	 * @param {Function} [us] YYYY-MM-DD → MM-DD-YY.
+	 * @return {string}
+	 */
+	function qtNote(w, qtMax, us) {
+		us = us || function (v) { return v; };
+		if (!w || !w.qtLate || !w.qtStart || !w.received) {
+			return '';
+		}
+		if (w.qtStart < w.received) {
+			return 'QT cannot start before the fish were received (' + us(w.received) + '). Change the QT day or the day they came in.';
+		}
+		if (w.qtStart > addDays(w.received, qtMax)) {
+			return 'QT can start at most ' + qtMax + ' days after the fish were received (' + us(w.received) + ').';
+		}
+		return '';
+	}
+
+	/**
 	 * The size a LATER bag goes in at: its group's (the line's when the
 	 * screen did not say).
 	 *
@@ -974,6 +998,7 @@
 		lateNote: lateNote,
 		whenChoices: whenChoices,
 		whenNotes: whenNotes,
+		qtNote: qtNote,
 		qtWord: qtWord,
 		splitChoices: splitChoices,
 		applySplit: applySplit,
@@ -1195,6 +1220,7 @@
 			}
 			// Start QT late (0.46.36): the same rules and words as the desk's tick beside Check in.
 			var max = kit.plusDays(w.received, o.qtMax || kit.qtMaxLate);
+			var qn = qtNote(w, o.qtMax || kit.qtMaxLate, kit.usDate); // Said under the dates, whole (0.46.38.1 review).
 			box.appendChild(el('div', { class: 'fh-fd-field' }, [
 				el('label', { class: 'fh-fd-check fh-fd-check--wet' }, [
 					el('input', { type: 'checkbox', checked: !!w.qtLate, on: { change: function (e) {
@@ -1207,7 +1233,8 @@
 					' ' + t('unpackQtLate', 'Start QT late')
 				]),
 				w.qtLate ? el('label', { class: 'fh-fd-label', for: 'fh-fd-unpack-qt', text: t('unpackQtOn', 'QT starts on') }) : null,
-				w.qtLate ? el('input', { id: 'fh-fd-unpack-qt', class: 'fh-fd-input fh-fd-input--wet', type: 'date', value: w.qtStart, min: w.received, max: max, on: { change: function (e) { w.qtStart = e.target.value; } } }) : null,
+				w.qtLate ? el('input', { id: 'fh-fd-unpack-qt', class: 'fh-fd-input fh-fd-input--wet', type: 'date', value: w.qtStart, min: w.received, max: max, on: { change: function (e) { w.qtStart = e.target.value; kit.render(); } } }) : null,
+				qn ? el('p', { class: 'fh-fd-warn fh-fd-unpack-late', text: qn }) : null,
 				w.qtLate ? el('p', { class: 'fh-fd-muted', text: t('unpackQtHint', 'Until then the fish are fed and nothing is dosed for them. Received stays the day they came in.') }) : null
 			]));
 			app.appendChild(box);

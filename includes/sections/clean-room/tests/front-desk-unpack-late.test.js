@@ -169,6 +169,12 @@ var sizes = [ { slug: '2-3', label: '2-3"' }, { slug: '3-4', label: '3-4"' }, { 
 	check( 'past 14 days, today picked: said plainly that they become new fish (review S5)', 1 === notes.length && 'Going on makes them new fish: the order\'s Received date moves from 11-30-26 to 12-18-26, and their QT days count from 12-18-26.' === notes[ 0 ].text && notes[ 0 ].warn, notes );
 	check( 'no Received day on the order, today picked: nothing to say', 0 === api.whenNotes( Object.assign( {}, o, { received: '' } ), today, today, us ).length );
 
+	check( 'Start QT late on 12-16, Today picked: said under the dates before Go on, whole (review S-b5)', 'QT cannot start before the fish were received (12-18-26). Change the QT day or the day they came in.' === api.qtNote( { received: today, qtLate: true, qtStart: '2026-12-16' }, 14, us ), api.qtNote( { received: today, qtLate: true, qtStart: '2026-12-16' }, 14, us ) );
+	check( '…more than 14 days after Received: said too', 'QT can start at most 14 days after the fish were received (12-14-26).' === api.qtNote( { received: '2026-12-14', qtLate: true, qtStart: '2026-12-29' }, 14, us ) );
+	check( '…a QT day within the window, or Start QT late not ticked: nothing', '' === api.qtNote( { received: '2026-12-14', qtLate: true, qtStart: '2026-12-16' }, 14, us ) && '' === api.qtNote( { received: today, qtLate: false, qtStart: '2026-12-16' }, 14, us ) );
+	var srcWhen = fs.readFileSync( require( 'path' ).join( __dirname, '..', 'js', 'front-desk-unpack.js' ), 'utf8' );
+	check( '…the When screen draws it as a warning line and redraws when the QT day changes', /var qn = qtNote\(w, o\.qtMax \|\| kit\.qtMaxLate, kit\.usDate\);/.test( srcWhen ) && /on: \{ change: function \(e\) \{ w\.qtStart = e\.target\.value; kit\.render\(\); \} \}/.test( srcWhen ) );
+
 	console.log( '3. The desk\'s saved Start QT late comes ticked' );
 	var wd = api.whenDefaults( Object.assign( {}, o, { qtPending: '2026-12-16' } ), today );
 	check( 'QT start 12-16-26 (already over, after Received): ticked with it', true === wd.qtLate && '2026-12-16' === wd.qtStart, wd );
