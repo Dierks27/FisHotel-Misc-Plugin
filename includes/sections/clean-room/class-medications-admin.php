@@ -110,8 +110,12 @@ class Medications_Admin {
 			$option = Missed::stored();
 			$after  = Missed::with_rule( $option, $out['key'], $run['rule'] );
 			if ( Courses::rule( $out['key'], $after ) !== Courses::rule( $out['key'], $option ) ) {
-				Missed::store( $after );
-				$out['message'] .= ' ' . __( 'Running treatments are worked out again with these numbers.', 'fishotel-misc-plugin' );
+				// The plan log written by the save itself (the numbers are part of each schedule's): the days before
+				// today keep the numbers they had, a run done stays done.
+				Settings::note_plans();
+				Missed::store( Missed::with_rule( Missed::stored(), $out['key'], $run['rule'] ) );
+				Settings::note_plans();
+				$out['message'] .= ' ' . __( 'Missed steps: the days before today keep the numbers they had and a finished run stays finished; from today these numbers count.', 'fishotel-misc-plugin' );
 			}
 		}
 		return $out;

@@ -178,7 +178,8 @@ echo "2. Saved from Medications, kept out of the medication row\n";
 $before = Settings::medications();
 $r      = Medications_Admin::request( metro_form( array( 'gap' => '2', 'slack' => '3', 'run' => '4', 'late_red' => '1', 'extra' => '1' ) ) );
 check( 'saved: 200', 200 === $r['status'] && $r['ok'], json_encode( $r ) );
-check( '…the message says the runs follow', false !== strpos( $r['message'], 'Running treatments are worked out again with these numbers.' ), $r['message'] );
+// (Round 5, P1: the days before the save keep the numbers they had, a finished run stays finished.)
+check( '…the message says the days before today keep the numbers they had', false !== strpos( $r['message'], 'Missed steps: the days before today keep the numbers they had and a finished run stays finished; from today these numbers count.' ), $r['message'] );
 check_same( '…the rule is in the missed option', array( 'gap' => 2, 'slack' => 3, 'run' => 4, 'late_red' => true, 'extra' => true ), Missed::option()['rules']['metro'] ?? null );
 check( '…the first day judged is kept', '2026-11-01' === Missed::option()['since'] );
 check( '…and the medication list is stored as it was: no run in the row', $before === Settings::medications() );
@@ -187,7 +188,7 @@ foreach ( Settings::medications() as $fh_row ) {
 }
 check_same( 'class-medications.php is 0.46.38\'s, byte for byte (its normalize_row() is what a swap back saves with)', 'f8db33783a35f1fe2b1bc830163926a8245da2d0', sha1_file( dirname( __DIR__ ) . '/class-medications.php' ) );
 $r = Medications_Admin::request( metro_form() );
-check( 'a save from a form without the run block (as 0.46.38 posts it): the rule stays', 200 === $r['status'] && 4 === ( Missed::option()['rules']['metro']['run'] ?? 0 ) && false === strpos( $r['message'], 'Running treatments' ) );
+check( 'a save from a form without the run block (as 0.46.38 posts it): the rule stays', 200 === $r['status'] && 4 === ( Missed::option()['rules']['metro']['run'] ?? 0 ) && false === strpos( $r['message'], 'Missed steps:' ) );
 $r = Medications_Admin::request( metro_form( array( 'gap' => '2', 'slack' => '1', 'run' => '5' ) ) );
 check( 'a refused run: 400, nothing stored — not the medication either', 400 === $r['status'] && 4 === ( Missed::option()['rules']['metro']['run'] ?? 0 ) && $before === Settings::medications() && false !== strpos( $r['message'], 'Nothing was changed.' ), json_encode( $r ) );
 $GLOBALS['fh_current_user'] = 2;

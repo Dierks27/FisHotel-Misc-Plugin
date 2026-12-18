@@ -184,6 +184,7 @@ foreach ( array( 2, 4, 7, 9, 11 ) as $n ) {
 }
 fluke( $s, 5, d( 8 ) );
 fluke( $s, 5, d( 14 ) );
+cu_read( $s, 5, d( 16 ) ); // Its shift 1 runs its copper test to day 16.
 $b = group( $s, 512, 'Test Blenny', 3, d( 10 ) );
 foreach ( array( 13, 15, 17 ) as $n ) {
 	metro( $s, 5, d( $n ) );

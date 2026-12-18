@@ -325,11 +325,24 @@ function fh_desk( Fake_Store $s, $today ) {
 	return (string) ob_get_clean();
 }
 
+/**
+ * The page without its "Not checked for missed steps" block (round 5, S4: fish in or back from a temporary tank are
+ * not checked; that block is the one thing the page may add for them). Cut by plain string search.
+ */
+function fh_without_unchecked( $html ) {
+	$at = strpos( $html, '<p class="fh-cr-missed-unchecked">' );
+	if ( false === $at ) {
+		return $html;
+	}
+	$to = strpos( $html, "</p>\n", $at );
+	return substr( $html, 0, $at ) . substr( $html, $to + 5 );
+}
+
 $same = array();
 foreach ( $fh_rooms as $name => $store ) {
 	foreach ( array( 0, 1, 2, 5, 8, 9, 14, 16, 17 ) as $i ) {
 		$store->missed_off = false;
-		$with              = fh_desk( $store, fh_day( $i ) );
+		$with              = fh_without_unchecked( fh_desk( $store, fh_day( $i ) ) );
 		$store->missed_off = true;
 		$without           = fh_desk( $store, fh_day( $i ) );
 		$store->missed_off = false;

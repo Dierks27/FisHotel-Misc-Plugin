@@ -588,8 +588,8 @@ class Settings {
 	 * @return void
 	 */
 	public static function note_plans( $store = null ) {
-		if ( ! class_exists( __NAMESPACE__ . '\\Missed' ) ) {
-			return;
+		if ( ! class_exists( __NAMESPACE__ . '\\Missed' ) || ( null === $store && empty( $GLOBALS['wpdb'] ) ) ) {
+			return; // (No database to read the schedules from: a test without one.)
 		}
 		try {
 			Missed::note_plans( null !== $store ? $store : new Store(), Clean_Room::today(), self::protocols() );

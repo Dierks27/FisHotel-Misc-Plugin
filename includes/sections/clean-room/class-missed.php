@@ -2455,7 +2455,7 @@ class Missed {
 		// A run's shift in a stint: its walk there — or, when that walk is not done but the run was done in a stint
 		// before (done is done), as it was when it was done (water() reads it so too).
 		$of    = static function ( $med, array $walk ) use ( &$out ) {
-			return (int) ( 'done' !== $walk['state'] && isset( $out['done'][ $med ] ) ? $out['done'][ $med ]['shift'] : $walk['shift'] );
+			return (int) ( isset( $out['done'][ $med ] ) ? $out['done'][ $med ]['shift'] : $walk['shift'] );
 		};
 		// A run kept from the last stint that had it (the stint it is in has none), read on a day: what that stint
 		// asked by the day it left, with every dose of it the group got since, wherever it stood (real doses are the
@@ -2758,11 +2758,12 @@ class Missed {
 				$walks[ $med ][ $at ] = self::stint_walk( $run['rule'], $run['plan'], $clock['rstart'], $judged[ $at ]['begin'], $doses, $arrive, $today, $judged[ $at ]['assume'][ $med ], $hist['prev'][ $med ] ?? null );
 			}
 		}
-		// Done is done: a run that read finished in a stint before this one stays finished here.
+		// Done is done: a run that read finished in a stint before this one stays finished here, as it was then — a
+		// later dose in this water, a changed rule or another plan never reads it again, not even as done another way.
 		$done = array();
 		foreach ( $runs as $med => $run ) {
 			foreach ( $judged as $at => $clock ) {
-				if ( isset( $clock['hist']['done'][ $med ] ) && '' === $clock['hist']['finished'] && 'done' !== $walks[ $med ][ $at ]['state'] ) {
+				if ( isset( $clock['hist']['done'][ $med ] ) && '' === $clock['hist']['finished'] ) {
 					$done[ $med ][ $at ]  = $clock['hist']['done'][ $med ];
 					$walks[ $med ][ $at ] = $clock['hist']['done'][ $med ];
 				}
