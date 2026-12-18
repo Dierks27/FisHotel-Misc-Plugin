@@ -20,8 +20,9 @@
  * The owner's three decisions of this feature, one place each:
  *  - a fish measured exactly on the line between two sizes: the smaller
  *    one, the other a tap away — Parser::BOUNDARY_PICKS_SMALLER;
- *  - a bag more than one day after the order's Received day: refused,
- *    "make a fish order of its own" — LATE_BAG_DAYS;
+ *  - a bag more than LATE_BAG_DAYS days after the order's Received day:
+ *    refused, "make a fish order of its own" (0.46.38.1: 14 days, the
+ *    same number as a late QT start; was 1);
  *  - a later bag of a line measured at another size: it goes in at the
  *    line's size, the inches in its history — LATER_BAG_TAKES_LINE_SIZE.
  *
@@ -58,16 +59,32 @@ class Unpack {
 	const MAX_TANKS = 6;
 
 	/**
-	 * The owner's decision 5 (0.46.36): a bag may come in on the order's
-	 * Received day and the day after (unpacking past midnight) — never
-	 * later: its fish would count their quarantine days from the wrong
-	 * day. Refused with "Fish that came on another day go on a fish order
-	 * of their own." Raise it here to allow later bags (they are still
-	 * dated the Received day).
+	 * The owner's decision 5 (0.46.36, changed 0.46.38.1): a bag may come
+	 * in up to this many days after the order's Received day — the fish
+	 * were unpacked at the desk on the day and are confirmed later on the
+	 * phone, tank by tank. The bags are still dated the Received day (noon,
+	 * or the day kept in the note), so the fish count their quarantine days
+	 * from the day they came in, never from the day they were confirmed.
+	 * Until 0.46.38.1 this was 1 ("its fish would count their quarantine
+	 * days from the wrong day"); the one escape it left — answering "Today"
+	 * to "When did these fish come in?" — moved the order's Received day,
+	 * which is what that rule feared. The same number as a late QT start
+	 * (Replay::QT_START_MAX_LATE), so one number says how late is late.
+	 * Later than that: refused with late_text().
 	 *
 	 * @var int
 	 */
-	const LATE_BAG_DAYS = 1;
+	const LATE_BAG_DAYS = Replay::QT_START_MAX_LATE;
+
+	/**
+	 * A Received day more than this many days before today is said on the
+	 * phone wherever a bag is read back (late_note()): "Received 12-14-26,
+	 * 4 days ago". Today and yesterday (unpacking past midnight) say nothing
+	 * more, as before.
+	 *
+	 * @var int
+	 */
+	const LATE_NOTE_DAYS = 1;
 
 	/**
 	 * The owner's decision 6 (0.46.36): a later bag of a line measured at
@@ -1087,7 +1104,7 @@ class Unpack {
 	 * Whether a bag may come in today for an order received on a day
 	 * (decision 5, LATE_BAG_DAYS): no Received day, today, a day still to
 	 * come (it is today, as at the desk: Tie::checkin_day()), or up to
-	 * LATE_BAG_DAYS days before today.
+	 * LATE_BAG_DAYS days before today (14 since 0.46.38.1).
 	 *
 	 * @param string|null $received The order's Received day.
 	 * @param string      $today    Site date.
@@ -1101,15 +1118,52 @@ class Unpack {
 	}
 
 	/**
-	 * The refusal of a bag that comes too long after its order's Received day.
+	 * The refusal of a bag that comes too long after its order's Received
+	 * day (more than LATE_BAG_DAYS days).
 	 *
 	 * @param string $ref      The order's ref.
 	 * @param string $received Its Received day.
 	 * @return string
 	 */
 	public static function late_text( $ref, $received ) {
-		/* translators: 1: order ref, 2: date */
-		return sprintf( __( 'Fish order %1$s was received on %2$s. Fish that came on another day go on a fish order of their own.', 'fishotel-misc-plugin' ), (string) $ref, Dates::us( (string) $received ) );
+		/* translators: 1: order ref, 2: date, 3: days */
+		return sprintf( __( 'Fish order %1$s was received on %2$s, more than %3$d days ago. Fish that came on another day go on a fish order of their own.', 'fishotel-misc-plugin' ), (string) $ref, Dates::us( (string) $received ), self::LATE_BAG_DAYS );
+	}
+
+	/**
+	 * Whole days from a Received day to today (pure): 0 for today, a day
+	 * still to come or no day.
+	 *
+	 * @param string|null $received The Received day.
+	 * @param string      $today    Site date.
+	 * @return int
+	 */
+	public static function days_ago( $received, $today ) {
+		if ( ! Replay::is_date( $received ) || ! Replay::is_date( $today ) || strcmp( (string) $received, (string) $today ) >= 0 ) {
+			return 0;
+		}
+		$from = strtotime( (string) $received . ' 12:00:00 UTC' );
+		$to   = strtotime( (string) $today . ' 12:00:00 UTC' );
+		return false === $from || false === $to ? 0 : (int) round( ( $to - $from ) / 86400 );
+	}
+
+	/**
+	 * What the phone says about an old Received day (pure, 0.46.38.1):
+	 * "Received 12-14-26, 4 days ago" when it is more than LATE_NOTE_DAYS
+	 * days before today, else ''. Shown on the order's Unpack screen and in
+	 * every bag's read-back, so a late confirmation is never silent.
+	 *
+	 * @param string|null $received The Received day.
+	 * @param string      $today    Site date.
+	 * @return string
+	 */
+	public static function late_note( $received, $today ) {
+		$days = self::days_ago( $received, $today );
+		if ( $days <= self::LATE_NOTE_DAYS ) {
+			return '';
+		}
+		/* translators: 1: date, 2: days */
+		return sprintf( __( 'Received %1$s, %2$d days ago', 'fishotel-misc-plugin' ), Dates::us( (string) $received ), $days );
 	}
 
 	/**
