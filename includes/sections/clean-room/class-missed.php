@@ -2627,7 +2627,9 @@ class Missed {
 						}
 					}
 					if ( '' === $from_day ) {
-						return Courses::run( $prev['rule'], $prev['plan'], (string) $prev['start'], $since_prev( $doses ), (string) $asof, $assume, (string) ( $prev['join'] ?? '' ), '', $since_prev( $arrive ) );
+						$walk = Courses::run( $prev['rule'], $prev['plan'], (string) $prev['start'], $since_prev( $doses ), (string) $asof, $assume, (string) ( $prev['join'] ?? '' ), '', $since_prev( $arrive ) );
+						// Numbered as that stint numbered it (its own run may have been numbered on from one before).
+						return self::run_numbered( $walk, max( 0, (int) ( $prev['run'] ?? $old['run_no'] ) - (int) $old['run_no'] ) );
 					}
 				} else {
 					foreach ( (array) $old['counted'] as $c ) {
@@ -2653,14 +2655,7 @@ class Missed {
 					$walk['fresh'] = $from_day;
 					// Its runs are numbered on from those before (a broken run's next dose starts the next one).
 					// (The stint before may itself have been numbered on from one before it: its own number counts.)
-					$offset = max( 0, (int) $old['run_no'] - ( 'broken' === $old['state'] ? 0 : 1 ) + max( 0, (int) ( $prev['run'] ?? $old['run_no'] ) - (int) $old['run_no'] ) );
-					if ( $offset > 0 ) {
-						$walk['run_no'] = (int) $walk['run_no'] + $offset;
-						foreach ( $walk['counted'] as $i => $c ) {
-							$walk['counted'][ $i ]['run'] = (int) ( $c['run'] ?? 1 ) + $offset;
-						}
-					}
-					return $walk;
+					return self::run_numbered( $walk, max( 0, (int) $old['run_no'] - ( 'broken' === $old['state'] ? 0 : 1 ) + max( 0, (int) ( $prev['run'] ?? $old['run_no'] ) - (int) $old['run_no'] ) ) );
 				}
 			}
 			// The run goes on from the stint before: from the day that one began afresh, when it did.
@@ -2680,6 +2675,24 @@ class Missed {
 			}
 		}
 		return Courses::run( $rule, $plan, (string) $start, $doses, (string) $asof, $assume, $join, $finish, $arrive );
+	}
+
+	/**
+	 * A walk numbered on from the runs before it (pure): its run number and
+	 * its counted doses' run numbers moved up by $offset.
+	 *
+	 * @param array $walk   Courses::run().
+	 * @param int   $offset Runs before it.
+	 * @return array
+	 */
+	private static function run_numbered( array $walk, $offset ) {
+		if ( (int) $offset > 0 ) {
+			$walk['run_no'] = (int) $walk['run_no'] + (int) $offset;
+			foreach ( (array) $walk['counted'] as $i => $c ) {
+				$walk['counted'][ $i ]['run'] = (int) ( $c['run'] ?? 1 ) + (int) $offset;
+			}
+		}
+		return $walk;
 	}
 
 	/**

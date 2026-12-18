@@ -2433,6 +2433,41 @@ foreach ( array( 'back', 'cq', 'on', 'eve', 'after' ) as $how ) {
 	check( "…$how: the Clean Room day " . ( 'cq' === $how ? '12-20 (CQ)' : '12-19' ), ( 'cq' === $how ? d( 20 ) : d( 19 ) ) === $f, $f );
 }
 
+echo "A32. The finish tick switched while a run is broken: the run keeps its number (VERIFY-6B, driver seed 651910)\n";
+// Building 600 on 14 Day CM, the Goby in 611 from 12-01 (QT start), copper every day. Metronidazole on 12-02 (run 1),
+// none on 12-04 / 12-05: broken; a new run 12-06, then 12-09 (late, last day), none on 12-11 / 12-12: run 2 broken
+// on 12-13. The finish tick off on the evening of 12-08, on 12-09, off again on 12-13 (each a change of the plan):
+// 12-14 … 12-16 read run 2, broken, as the same world with the tick left alone (the bath no longer follows the runs:
+// only the line's last sentence differs).
+$runs = array();
+foreach ( array( 'tick', 'none' ) as $how ) {
+	$s = fresh();
+	$s->buildings[6]['schedule'] = '';
+	$g = group( $s, 611, 'Test Goby', 3, d( 1 ) );
+	for ( $n = 1; $n <= 16; $n++ ) {
+		cu_dose( $s, 6, d( $n ) );
+		cu_read( $s, 6, d( $n ) );
+		if ( in_array( $n, array( 2, 6, 9 ), true ) ) {
+			metro( $s, 6, d( $n ) );
+		}
+		$m = m( $s, d( $n ) );
+		if ( $n >= 14 ) {
+			$w                       = walk( $m, 'b6', 'metro', $g );
+			$runs[ $how ][ d( $n ) ] = array( $w['state'] ?? '', (int) ( $w['run_no'] ?? 0 ), inv_ids( $m ) );
+		}
+		if ( 'tick' === $how && in_array( $n, array( 8, 9, 13 ), true ) ) {
+			$s->clock = d( $n ) . ' 19:00:00';
+			inv_note( $s, d( $n ), array() );
+			$o                   = Missed::stored();
+			$o['finish_follows'] = ! $o['finish_follows'];
+			Missed::store( $o );
+			inv_note( $s, d( $n ), array() );
+		}
+	}
+}
+check( 'run 2, broken, on 12-14 … 12-16 with the tick switched', array( 'broken', 2 ) === array_slice( $runs['tick'][ d( 14 ) ], 0, 2 ) && array( 'broken', 2 ) === array_slice( $runs['tick'][ d( 16 ) ], 0, 2 ), json_encode( $runs['tick'] ) );
+check_same( '…the same lines, run state and number as with the tick left alone', $runs['none'], $runs['tick'] );
+
 echo "\nB. Random quarantines: " . INV_WORLDS . ' worlds × ' . INV_DAYS . " days, every morning\n";
 $GLOBALS['INV_N'] = array();
 $t0               = microtime( true );
