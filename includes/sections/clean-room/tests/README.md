@@ -67,7 +67,7 @@ php  includes/sections/clean-room/tests/missed-water-random-test.php # 0.46.39: 
 php  includes/sections/clean-room/tests/missed-lines-test.php   # 0.46.39: the alert line and the assumption line, the water a group stood in, every dose read, one line per medication and kind (round 2's faults, the owner's runs by hand)
 php  includes/sections/clean-room/tests/missed-alert-test.php   # 0.46.39: round 2's second part — no bag or same-day retype hides a red line, reads once per request, the bath day said at once, every answer pressed twice
 php  includes/sections/clean-room/tests/missed-invariants-test.php # 0.46.39 rounds 3–6: the judged() model, J1–J6 and I1–I12 every morning of 32 random quarantines (six in ten "plain": one batch per Spa building; the others two Spas and a temporary tank on any schedule, past orders, schedules really changed, every answer, every press), the faults of rounds 2–4 by hand
-php  includes/sections/clean-room/tests/missed-cases6-test.php  # 0.46.39 round 6: one batch, one Spa building — moved between Spa buildings and came into a running quarantine read as 0.46.38 and are listed (crjoin, closejoin, latejoin, heldjoin, leftchange, a move with a line open, a batch of three), by hand
+php  includes/sections/clean-room/tests/missed-cases6-test.php  # 0.46.39 round 6: one batch, one Spa building — moved between Spa buildings and came into a running quarantine read as 0.46.38 and are listed (crjoin, closejoin, latejoin, heldjoin, leftchange, a move with a line open, a batch of three, the finish tick and the install day, one line's words after a move in one building), by hand
 php  includes/sections/clean-room/tests/missed-cases5-test.php  # 0.46.39 round 5: only Spa buildings judged (the gate, the Not checked line), a past order, a run done stays done after a rule change, the words, day one, a change day, the finish tick, who came into a running quarantine, finished on a morning, should 2 and 5, by hand
 php  includes/sections/clean-room/tests/missed-facts-test.php   # 0.46.39 round 3: the cases by hand — the owner's runs, the install day, a group typed in late, presses that change nothing, a schedule really changed, the copper start answered each way, groups and lines
 php  includes/sections/clean-room/tests/todo-missed-golden-test.php # 0.46.39: nothing missed reads exactly as 0.46.38 (golden file written by 0.46.38); the desk's red box, read only
@@ -1068,7 +1068,9 @@ system temp directory (`FH_TEST_TMP` overrides).
   answer, never held again after it; I6 a template saved unchanged, a
   building's schedule changed and back, a bag, Received or the QT start
   retyped to the same day change no line, walk, shift, hold, finish day or
-  step (the button no walk); I7 an unanswered one-day line stays listed
+  step (the button no walk), and switching the finish tick changes no dose
+  of the run a walk is in (counted, or taken as given before the install
+  day); I7 an unanswered one-day line stays listed
   (only the button excuses it); I8 nothing missed, nothing listed; I9 a
   group not held yesterday is not held today unless its QT start (or its
   tank's first day) is new; I10 a line names a group only for a day it
@@ -1092,7 +1094,11 @@ system temp directory (`FH_TEST_TMP` overrides).
   "Clean Room move was due"); a judged group moved to the other Spa with
   two lines open (the lines stay for the group still judged, as in the
   world without the move); a batch of three with a schedule change mid-run
-  (all judged, the rules as before); the Not checked heading.
+  (all judged, the rules as before); the finish tick switched off and on
+  after the install day keeps a dose taken as given before it (seed
+  602755); two groups at different doses of one run in one line: the words
+  are the first-entered group's with and without a move between two tanks
+  of the building (seed 600055); the Not checked heading.
 - **missed-cases5-test.php** (0.46.39, round 5) — the cases worked by hand,
   dates on paper in the comments. A: a group moved into the temporary tank
   leaves the run line it shared (the line stays for the other group), has
