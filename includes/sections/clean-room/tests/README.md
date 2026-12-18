@@ -66,7 +66,8 @@ php  includes/sections/clean-room/tests/missed-room-test.php    # 0.46.39: what 
 php  includes/sections/clean-room/tests/missed-water-random-test.php # 0.46.39: 120 invented weeks of one water: one rhythm, never asked closer than the gap, the finish after the last needed dose, the button on a random day changes nothing but the lines
 php  includes/sections/clean-room/tests/missed-lines-test.php   # 0.46.39: the alert line and the assumption line, the water a group stood in, every dose read, one line per medication and kind (round 2's faults, the owner's runs by hand)
 php  includes/sections/clean-room/tests/missed-alert-test.php   # 0.46.39: round 2's second part — no bag or same-day retype hides a red line, reads once per request, the bath day said at once, every answer pressed twice
-php  includes/sections/clean-room/tests/missed-invariants-test.php # 0.46.39 rounds 3–5: the judged() model, J1–J4 and I1–I12 every morning of 32 random quarantines (two Spas and a temporary tank on any schedule, past orders, schedules really changed, every answer, every press), the faults of rounds 2–4 by hand
+php  includes/sections/clean-room/tests/missed-invariants-test.php # 0.46.39 rounds 3–6: the judged() model, J1–J6 and I1–I12 every morning of 32 random quarantines (six in ten "plain": one batch per Spa building; the others two Spas and a temporary tank on any schedule, past orders, schedules really changed, every answer, every press), the faults of rounds 2–4 by hand
+php  includes/sections/clean-room/tests/missed-cases6-test.php  # 0.46.39 round 6: one batch, one Spa building — moved between Spa buildings and came into a running quarantine read as 0.46.38 and are listed (crjoin, closejoin, latejoin, heldjoin, leftchange, a move with a line open, a batch of three), by hand
 php  includes/sections/clean-room/tests/missed-cases5-test.php  # 0.46.39 round 5: only Spa buildings judged (the gate, the Not checked line), a past order, a run done stays done after a rule change, the words, day one, a change day, the finish tick, who came into a running quarantine, finished on a morning, should 2 and 5, by hand
 php  includes/sections/clean-room/tests/missed-facts-test.php   # 0.46.39 round 3: the cases by hand — the owner's runs, the install day, a group typed in late, presses that change nothing, a schedule really changed, the copper start answered each way, groups and lines
 php  includes/sections/clean-room/tests/todo-missed-golden-test.php # 0.46.39: nothing missed reads exactly as 0.46.38 (golden file written by 0.46.38); the desk's red box, read only
@@ -970,7 +971,28 @@ system temp directory (`FH_TEST_TMP` overrides).
   and the strip naming the desk line's day; day 7 of the fluke treatment
   and "Pick 12-07-26."; no "no dose since" an assumed day; every answer of
   every kind of line (and Take back) pressed twice.
-- **missed-invariants-test.php** (0.46.39, rounds 3 to 5) — Round 5: a
+- **missed-invariants-test.php** (0.46.39, rounds 3 to 6) — Round 6: the
+  `judged()` model rewritten from ROUND-6 G1 — a group is judged only when
+  it stood in ONE water from its QT start to today (a temporary tank:
+  'tank'; more than one water: 'moved') and did not come into a quarantine
+  running there ('join': another group with an earlier QT start stood in
+  that water the evening before its QT start, with fish, and its planned
+  bath / move day — no shift, the schedule of that evening — is not
+  before it; no copper read). J1–J3 for the three reasons; J2 also: a
+  group not judged has 0.46.38's card and To do lines (the room read with
+  the missed-steps code off), beside judged groups too; J5: with every QT
+  start as it was yesterday, a group not judged never becomes judged
+  again and a judged one stops only by its own move, and the Not checked
+  list keeps a group while its quarantine runs; J6: a move between two
+  tanks of one building (on a copy) changes no line, id, answer, shift,
+  finish or count. Six worlds in ten are "plain": each building one batch
+  (one QT start), moves only within a building (to the Clean Room from its
+  planned day), 0.46.39 installed mid-run in some, Metronidazole's numbers
+  or the finish tick changed in Settings now and then, a past order still
+  in a building, the next batch after the first one's planned days. The
+  hand cases about a group moved between the Spas say "not judged, listed,
+  as 0.46.38" (`apart_on()` in missed-helpers.php), each with a variant in
+  one building that keeps what it checked. Round 5: a
   `judged()` model written from the brief (a group is judged only when it
   has a QT start, is no past order, stood in no temporary tank from its
   QT start to today and came into no quarantine already running — one
@@ -1058,6 +1080,19 @@ system temp directory (`FH_TEST_TMP` overrides).
   tank's own clock (its first day moved by an answer) for I5 / I9. Some
   answers and presses are kept for real, so the worlds go on from them.
   About 20 seconds; FH_INV_WORLDS=400 FH_INV_FROM=1001 runs more by hand.
+- **missed-cases6-test.php** (0.46.39, round 6) — one batch, one Spa
+  building, by hand: crjoin and closejoin (a group moved into Building 500,
+  two groups checked in there beside it: listed as come into a running
+  quarantine, and still listed after the first one goes to the Clean Room
+  or loses its fish — no line, no shift); latejoin (beside a group running
+  late, past its planned day: judged, its lines true); heldjoin (beside a
+  held group: listed, until an answer moves the held group's QT start to
+  the newcomer's day); leftchange (a group moved to Building 600, Building
+  500 changed that afternoon: listed, its bath day and card as 0.46.38, no
+  "Clean Room move was due"); a judged group moved to the other Spa with
+  two lines open (the lines stay for the group still judged, as in the
+  world without the move); a batch of three with a schedule change mid-run
+  (all judged, the rules as before); the Not checked heading.
 - **missed-cases5-test.php** (0.46.39, round 5) — the cases worked by hand,
   dates on paper in the comments. A: a group moved into the temporary tank
   leaves the run line it shared (the line stays for the other group), has
