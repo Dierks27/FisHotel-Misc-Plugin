@@ -1612,7 +1612,31 @@
 		return out;
 	}
 
+	/**
+	 * The words a Save that did not go through leaves beside the Save
+	 * button (0.46.38.1): they stay there — no fading — until the next Save
+	 * or the next thing typed, because a Save no longer moves the page and
+	 * the notice at the top may be out of sight. A message that already
+	 * says nothing was saved is kept as it is.
+	 *
+	 * @param {string} message What the server or the browser said.
+	 * @param {Object} [words] The page's i18n (notSaved).
+	 * @return {string}
+	 */
+	function saveFailedText(message, words) {
+		var lead = (words && words.notSaved) || 'Not saved.';
+		var msg = String(message || '').replace(/^\s+|\s+$/g, '');
+		if (msg === '') {
+			return lead;
+		}
+		if (/^(nothing was saved|not saved)\b/i.test(msg)) {
+			return msg;
+		}
+		return lead + ' ' + msg;
+	}
+
 	var api = {
+		saveFailedText: saveFailedText,
 		qtLateTyped: qtLateTyped,
 		qtLatePost: qtLatePost,
 		qtLateAfterSave: qtLateAfterSave,
@@ -1780,6 +1804,15 @@
 			.insertAfter($wrap.find('.fh-cr-tabs'))
 			.delay(4000)
 			.fadeOut(300, function () { $(this).remove(); });
+	}
+
+	/* What fail() says, in words (0.46.38.1: the failed Save's status line says it too). */
+	function failMessage(res) {
+		var stale = staleReply(res);
+		if (stale) {
+			return stale === 'login' ? (i18n.staleLogin || 'You are logged out.') : (i18n.staleNonce || 'This page is too old to save.');
+		}
+		return (res && res.data && res.data.message) || (res && res.responseJSON && res.responseJSON.data && res.responseJSON.data.message) || (i18n.error || 'Something went wrong.');
 	}
 
 	function fail(res) {
@@ -2968,15 +3001,18 @@
 				if (then) {
 					data.push({ name: 'then', value: then }); // Check in / Tie / Correct reload the page: what this Save says goes with it (0.46.37).
 				}
+				// Where the owner is (a field of the lines, e.g. Enter far down the page): a failed Save says so there too (0.46.38.1).
+				var active = root.document.activeElement;
+				var $near = active && $lines.has(active).length ? $(active).closest('td') : $();
 				var $btn = $order.find('.fh-cr-order-save').prop('disabled', true);
+				clearSaveFailed();
 				$orderStatus.removeClass('is-error is-ok').text('…');
 				$('.fh-cr-flash--save').remove(); // A new Save: the last one's notice goes.
 				$('.fh-cr-qtlate-said').remove(); // …and the last Start QT late warning (round 2 of 0.46.38).
 				$.post(ajaxUrl(), $.param(packLines(data)))
 					.done(function (res) {
 						if (!res || !res.success) {
-							$orderStatus.addClass('is-error').text('');
-							fail(res);
+							saveFailed(res, $near);
 							if (failed) {
 								failed();
 							}
@@ -3033,14 +3069,39 @@
 						}
 					})
 					.fail(function (res) {
-						$orderStatus.addClass('is-error').text('');
-						fail(res);
+						saveFailed(res, $near);
 						if (failed) {
 							failed();
 						}
 					})
 					.always(function () { $btn.prop('disabled', false); });
 			}
+
+			/*
+			 * A Save that did not go through (0.46.38.1): the status beside the
+			 * Save button says so and stays — the notice at the top still comes
+			 * and goes — and the same words stand in the line's cell where the
+			 * owner was. Both go at the next Save or the next thing typed.
+			 */
+			function saveFailed(res, $where) {
+				var text = saveFailedText(failMessage(res), i18n);
+				$orderStatus.removeClass('is-ok').addClass('is-error').text(text);
+				if ($where && $where.length) {
+					$('<span class="fh-cr-status is-error fh-cr-save-failed-near" aria-hidden="true"></span>').text(text).appendTo($where.first());
+				}
+				fail(res);
+			}
+			function clearSaveFailed() {
+				$order.find('.fh-cr-save-failed-near').remove();
+				if ($orderStatus.hasClass('is-error')) {
+					$orderStatus.removeClass('is-error').text('');
+				}
+			}
+			$order.on('input', function () {
+				if ($orderStatus.hasClass('is-error') || $order.find('.fh-cr-save-failed-near').length) {
+					clearSaveFailed();
+				}
+			});
 
 			$order.on('submit', function (e) {
 				e.preventDefault();

@@ -1419,6 +1419,7 @@ class Admin {
 					'holdTyped'     => __( 'A name typed, no account: no order takes these by itself — you will be asked when one comes in.', 'fishotel-misc-plugin' ),
 					'saved'          => __( 'Saved.', 'fishotel-misc-plugin' ),
 					'error'          => __( 'Something went wrong. Please try again.', 'fishotel-misc-plugin' ),
+					'notSaved'       => __( 'Not saved.', 'fishotel-misc-plugin' ), // A fish order Save that did not go through: beside the Save button until the next Save or typing (0.46.38.1).
 					'forumMoved'     => __( 'Moved. Press Save to keep it.', 'fishotel-misc-plugin' ),
 					// A request refused because the page's security key is old, or the login ended (staleReply()).
 					'staleNonce'     => __( 'Nothing was saved: this page has been open a long time and its security key ran out. What you typed is still here. The page is getting a new key now — press the button again in a moment. (If WordPress asks you to log in, log in in that box first.)', 'fishotel-misc-plugin' ),

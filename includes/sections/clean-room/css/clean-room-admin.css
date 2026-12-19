@@ -115,6 +115,13 @@
 
 .fh-cr-status.is-error { color: var(--fh-danger, #dc3232); }
 .fh-cr-status.is-ok    { color: var(--fh-success, #46b450); }
+/* A fish order Save that did not go through, said again in the line's cell where the owner was (0.46.38.1). */
+.fh-cr-status.fh-cr-save-failed-near {
+	display: block;
+	margin-top: 4px;
+	font-weight: 600;
+	white-space: normal;
+}
 
 .fh-cr-summary {
 	display: flex;

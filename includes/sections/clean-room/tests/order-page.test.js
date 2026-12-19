@@ -158,5 +158,22 @@ var markAt  = saveSrc.indexOf( 'watch.saved = savedAfterReply(posted, atReply, s
 check( 'the Save marks the page saved again AFTER the tidy (fhcr:saved), before done(), with the same "typed while waiting" rule',
 	tidyAt > 0 && markAt > tidyAt && markAt < saveSrc.indexOf( 'if (done)', tidyAt ) );
 
+console.log( 'B1. A Save that did not go through stays said (0.46.38.1 leftover)' );
+var failedText = fn( admin, 'saveFailedText' );
+check( 'saveFailedText(): "Not saved." and what the server said, beside the Save button',
+	'Not saved. That tank is not in the layout.' === failedText( 'That tank is not in the layout.', { notSaved: 'Not saved.' } ), json( failedText( 'That tank is not in the layout.', { notSaved: 'Not saved.' } ) ) );
+check( 'saveFailedText(): no message → "Not saved."; a message that already says nothing was saved is kept as it is',
+	'Not saved.' === failedText( '', {} ) && 'Nothing was saved: you are logged out.' === failedText( 'Nothing was saved: you are logged out.', { notSaved: 'Not saved.' } ) );
+var saveFn = slice( adminSrc, 'function saveOrder(', '$order.on(\'submit\'' );
+check( 'a failed Save no longer empties the status beside the Save button (it used to say nothing there)',
+	'' !== saveFn && ! /\$orderStatus\.addClass\('is-error'\)\.text\(''\)/.test( saveFn ) && 2 === ( saveFn.match( /saveFailed\(res, \$near\);/g ) || [] ).length, saveFn.slice( 0, 80 ) );
+var failedFn = slice( adminSrc, 'function saveFailed(', 'function clearSaveFailed(' );
+check( 'saveFailed(): the status says it in red and stays (no delay, no fade), the line\'s cell where he was says it too, the top notice still comes',
+	/\$orderStatus\.removeClass\('is-ok'\)\.addClass\('is-error'\)\.text\(text\)/.test( failedFn ) && ! /delay\(|fadeOut|setTimeout/.test( failedFn ) && /fh-cr-save-failed-near/.test( failedFn ) && /fail\(res\);/.test( failedFn ) );
+check( 'it goes at the next Save or the next thing typed — never by a timer',
+	/clearSaveFailed\(\);\s*\$orderStatus\.removeClass\('is-error is-ok'\)\.text\('…'\);/.test( saveFn ) && /\$order\.on\('input', function \(\) \{\s*if \(\$orderStatus\.hasClass\('is-error'\)[\s\S]{0,80}clearSaveFailed\(\);/.test( adminSrc ) );
+check( 'a successful Save is as before: green "Fish order saved." text',
+	/\$orderStatus\.addClass\('is-ok'\)\.text\(said\.status\);/.test( saveFn ) );
+
 console.log( failures ? failures + ' of ' + checks + ' checks FAILED' : 'All ' + checks + ' checks passed' );
 process.exit( failures ? 1 : 0 );
