@@ -2858,6 +2858,7 @@ class Missed {
 			'fin_walks' => array(),
 			'now'       => null,
 			'prev'      => array(),
+			'spent'     => array(), // The days it reached a stint's bath and move day, the day its schedule changed.
 		);
 		$start = (string) $clock['start'];
 		$today = (string) $today;
@@ -2939,14 +2940,13 @@ class Missed {
 				'on'   => $on,
 			);
 		};
-		$spent = false; // It reached a stint's bath and move day, every run finished, the day its schedule changed (D6).
 		foreach ( $stints as $st ) {
 			list( $from, $left, $w, $body, $changed ) = $st;
 			$now                            = '' === $left;
 			if ( ( ! $now && strcmp( $left, $start ) <= 0 ) || empty( $body['quarantine'] ) ) {
 				continue; // Left before its QT start, or no quarantine water.
 			}
-			foreach ( $spent ? self::runs_of( $body, $option ) : array() as $med => $run ) {
+			foreach ( array() !== $out['spent'] ? self::runs_of( $body, $option ) : array() as $med => $run ) {
 				// Its treatment was over when the schedule changed: the new one moves its bath and move day (as 0.46.38
 				// reads it), never starts a run again (done is done).
 				$out['done'][ $med ] = $out['done'][ $med ] ?? self::idle_walk( $run['rule'], $run['plan'], $start );
@@ -3028,12 +3028,17 @@ class Missed {
 			$move = self::end_day( (array) $body['steps'] );
 			$fin  = $move > 0 && $all ? Replay::add_days( $rstart, $move - 1 + $days ) : '';
 			$out['shifts'][] = array( $from, $left, $days, $w );
-			$spent           = $spent || ( $changed && '' !== $fin && $fin === $left );
+			$at_fin          = '' !== $fin && in_array( $fin, $out['spent'], true ); // A day it reached one already.
+			if ( $changed && '' !== $fin && $fin === $left ) {
+				$out['spent'][] = $left; // Its treatment was over (D6): see above.
+			}
 			if ( '' !== $fin && ( $changed ? strcmp( $fin, $left ) < 0 : strcmp( $fin, $left ) <= 0 ) ) {
 				// It reached that stint's bath and move day with every run of it finished (that day came while it stood
 				// there, also when it moved on that day): finished is finished, on that day. A day whose schedule changed
-				// is the schedule it ended on (D6): the one before finishes nobody on it.
-				$out['finished']  = self::latest( array( $fin, $from ) );
+				// is the schedule it ended on (D6): the one before finishes nobody on it. A bath and move day before the
+				// stint began is the day it began — unless the group reached a bath and move day on that very day
+				// already (a stint before, the day its schedule changed): then that day, as 0.46.38 reads it.
+				$out['finished']  = $at_fin ? $fin : self::latest( array( $fin, $from ) );
 				$out['fin_shift'] = $days;
 				$out['fin_day']   = $out['finished']; // Never a day before it came into that water (water() shows the same).
 				foreach ( $cur as $med => $c ) {
@@ -3352,7 +3357,9 @@ class Missed {
 				// water's plan had ended, or whose schedule or finish tick changed after it, finished the day this stint
 				// began: that is its day, and every screen shows it — never a day the stint before did not end it on;
 				// what was due before that day stays).
-				$finished = self::latest( array( $finished, (string) $clock['begin'] ) );
+				// (Not when it reached a bath and move day on that very day already, in a stint before, the day its
+				// schedule changed: that day stands, as 0.46.38 reads it — history() the same.)
+				$finished = in_array( $finished, (array) ( $clock['hist']['spent'] ?? array() ), true ) ? $finished : self::latest( array( $finished, (string) $clock['begin'] ) );
 				if ( '' === $clock['hist']['finished'] && strcmp( $finished, $finish ) > 0 ) {
 					$shift[ $at ] = Courses::apart( Replay::add_days( $clock['rstart'], $end_day - 1 ), $finished );
 					$shown        = $finished;

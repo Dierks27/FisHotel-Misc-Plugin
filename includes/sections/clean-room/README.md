@@ -2598,8 +2598,8 @@ Temporary tanks get their own update later, on a design of their own.
   Metronidazole every 3 days) is asked day by day, as on 0.46.38, never at
   the rule's gap.
 - **Finished is finished.** A group that reaches its bath and move day
-  with every run of that stint finished — in whatever stint, also when its
-  schedule changes that same day — has finished on that day: every screen
+  with every run of that stint finished — in whatever stint (a day whose
+  schedule changed is the schedule it ended on, D6) — has finished on that day: every screen
   shows that Clean Room day from then on (the shift may be below 0 when a
   later schedule plans a later day), and it is judged for nothing after it
   (the steps of that day itself are judged; one-day lines from before it
@@ -2607,7 +2607,12 @@ Temporary tanks get their own update later, on a design of their own.
   schedule changed) puts its bath day on a day already gone, it finished
   on the day that stint began —
   the days before kept the rule they had, which had not ended it — and
-  every screen shows that day. A run keeps its number ("run 2") through
+  every screen shows that day; but when the group reached a bath and move
+  day on that very day already (the schedule before it, changed that day:
+  14 Day CF changed to CQ on the evening of CF's move day and back to CF
+  the next morning), that day stands, as 0.46.38 reads it ("Clean Room
+  move was due 12-19-26 — still in the Spa"), and the To do never asks
+  that day's steps again. A run keeps its number ("run 2") through
   any number of such changes.
 - Extras (the planned 6th metronidazole, one offered after a late dose)
   are listed on their day and lapse quietly when not given. When the
