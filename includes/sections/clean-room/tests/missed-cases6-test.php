@@ -356,6 +356,37 @@ foreach ( array( 'stay', 'moved' ) as $how ) {
 check_same( 'J6H: the words before the brackets are the same with and without the move', $j6h['stay'], $j6h['moved'] );
 
 /* ================================================================== */
+/*  A group put in later, dated back                                    */
+/* ================================================================== */
+echo "\nC2. A group put in later, dated back (the phone unpack of 0.46.38.1 dates the fish the Received day)\n";
+
+// Test Goby (511) and Test Blenny (512) checked in to Building 500 on 12-01, typed that day; everything done but the
+// copper test of 12-08: on 12-09 one red line, "No copper reading on 12-08-26", naming both. On 12-10 Test Wrasse is
+// put into 513, dated 11-28 (typed 12-10) — or, the other way the owner may choose, dated 12-10. Either way the
+// Goby and the Blenny were checked, and asked, before the Wrasse was typed: they stay judged and the red line stays
+// until it is answered (ROUND-6 D5: only a move takes a line away unanswered). The Wrasse is the one that came into a
+// quarantine already running (the Goby's: QT 12-01, planned move day 12-16; it stood in Building 500 on 12-09 with
+// fish): listed, no line, no hold.
+foreach ( array( '2026-11-28', '2026-12-10' ) as $dated ) {
+	$s        = fresh();
+	$s->clock = d( 1 ) . ' 10:00:00';
+	$a        = group( $s, 511, 'Test Goby', 3, d( 1 ) );
+	$b        = group( $s, 512, 'Test Blenny', 3, d( 1 ) );
+	perfect( $s, 5, d( 1 ), d( 1 ), d( 9 ), array( 'cu@' . d( 8 ) ) );
+	$s->clock = d( 9 ) . ' 19:00:00';
+	$m9       = m( $s, d( 9 ) );
+	$s->clock = d( 10 ) . ' 09:00:00';
+	$c        = group( $s, 513, 'Test Wrasse', 2, $dated );
+	$m10      = m( $s, d( 10 ) );
+	$words    = '2026-11-28' === $dated ? 'Test Wrasse · put in on 12-10-26 (dated 11-28-26) into Building 500, where a quarantine was already running' : 'Test Wrasse · came into Building 500 on 12-10-26, where a quarantine was already running';
+	check_same( "dated $dated, 12-09: one red line", array( 'Building 500 · No copper reading on 12-08-26.' ), texts( $m9 ) );
+	check_same( "dated $dated, 12-10: the red line stays, nothing else", array( 'Building 500 · No copper reading on 12-08-26.' ), texts( $m10 ) );
+	check( "dated $dated, 12-10: the red line still names the Goby and the Blenny", array( $a, $b ) === $sorted6( (array) ( $m10['items'][0]['groups'] ?? array() ) ) );
+	check_same( "dated $dated, 12-10: only the Wrasse is on the Not checked list", array( $c => $words ), not_checked_of( $m10 ) );
+	check_same( "dated $dated, 12-10: nothing held", array(), $m10['held'] );
+}
+
+/* ================================================================== */
 /*  The list's words                                                   */
 /* ================================================================== */
 echo "\nD. The Not checked block\n";

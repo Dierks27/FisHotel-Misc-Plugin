@@ -1359,7 +1359,11 @@ function inv_has_run( array $log, $w, $day, $med ) {
  *   tanks of one building is the same water);
  * - 'join': with its one water W and its QT start D, another group H (any: open, out of quarantine, closed) with its
  *   QT start before D stood in W at the end of D − 1 with fish, and D is not after H's planned bath / move day there
- *   (H's QT start + the end day − 1 of the schedule W had on D − 1; no shift; no copper asked).
+ *   (H's QT start + the end day − 1 of the schedule W had on D − 1; no shift; no copper asked);
+ * - typed later (the merged build, 0.46.39 on 0.46.38.1): H counts only when its first record was typed no later than
+ *   this group's first record; a group first typed on K after its own D is also a joiner when such an H typed before
+ *   K started before K, stood in W at the end of K − 1 with fish, and K is not after H's planned day (the same test,
+ *   K for D). A typing day not known reads as before.
  */
 function inv_judged( $s, $stay_id, $day, array $scheds ) {
 	global $settings;
@@ -1418,25 +1422,49 @@ function inv_judged( $s, $stay_id, $day, array $scheds ) {
 	if ( ! $span ) {
 		return '';
 	}
-	$w   = (string) array_keys( $span )[0];
-	$eve = Replay::add_days( $start, -1 );
-	$end = $end_of( $sched( $w, $eve ) );
-	foreach ( array_keys( $s->stays ) as $other ) {
-		if ( (int) $other === (int) $stay_id ) {
-			continue;
-		}
-		$o = $s->stay( (int) $other, $day, $settings );
-		if ( ! $o ) {
-			continue;
-		}
-		$os = Replay::is_date( $o['qt_start_date'] ?? null ) ? (string) $o['qt_start_date'] : (string) $o['checkin_date'];
-		$ol = inv_timeline( $s, (int) $other, $day );
-		$ol = $ol ? $ol : array( array( $os, inv_water_now( $s, $o ) ) );
-		if ( strcmp( $os, $start ) < 0 && Missed::water_on( $ol, $eve ) === $w && inv_live_on( $s, (int) $other, $eve ) && ( $end <= 0 || strcmp( $start, Replay::add_days( $os, $end - 1 ) ) <= 0 ) ) {
-			return 'join';
+	$w     = (string) array_keys( $span )[0];
+	$known = inv_typed( $s, (int) $stay_id );
+	$came  = array( $start => false );
+	if ( '' !== $known && strcmp( $known, $start ) > 0 ) {
+		$came[ $known ] = true;
+	}
+	foreach ( $came as $in => $late ) {
+		$in  = (string) $in;
+		$eve = Replay::add_days( $in, -1 );
+		$end = $end_of( $sched( $w, $eve ) );
+		foreach ( array_keys( $s->stays ) as $other ) {
+			if ( (int) $other === (int) $stay_id ) {
+				continue;
+			}
+			$o = $s->stay( (int) $other, $day, $settings );
+			if ( ! $o ) {
+				continue;
+			}
+			$typed = inv_typed( $s, (int) $other );
+			if ( '' !== $typed && '' !== $known && ( $late ? $typed >= $known : $typed > $known ) ) {
+				continue;
+			}
+			$os = Replay::is_date( $o['qt_start_date'] ?? null ) ? (string) $o['qt_start_date'] : (string) $o['checkin_date'];
+			$ol = inv_timeline( $s, (int) $other, $day );
+			$ol = $ol ? $ol : array( array( $os, inv_water_now( $s, $o ) ) );
+			if ( strcmp( $os, $in ) < 0 && Missed::water_on( $ol, $eve ) === $w && inv_live_on( $s, (int) $other, $eve ) && ( $end <= 0 || strcmp( $in, Replay::add_days( $os, $end - 1 ) ) <= 0 ) ) {
+				return 'join';
+			}
 		}
 	}
 	return '';
+}
+
+/** The day a group's first record was typed (the earliest created_at of its events, UTC as the worlds run; '' none). */
+function inv_typed( $s, $stay_id ) {
+	$out = '';
+	foreach ( $s->clock_events( array( (int) $stay_id ) ) as $e ) {
+		$at = substr( (string) ( $e['created_at'] ?? '' ), 0, 10 );
+		if ( Replay::is_date( $at ) && ( '' === $out || strcmp( $at, $out ) < 0 ) ) {
+			$out = $at;
+		}
+	}
+	return $out;
 }
 
 /** Whether a group had fish at the end of a day (its arrivals less its losses and sales by then). */

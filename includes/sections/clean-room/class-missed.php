@@ -1119,7 +1119,7 @@ class Missed {
 	 * @param string  $today  Site date.
 	 * @param array   $option normalize_option() with the plan log (since).
 	 * @param array   $waters Every water (a water the plan log does not know: as it is now).
-	 * @param array   $others Every group: id => [ start_of(), stay_line() / timeline(), with fish on a day (callable) ].
+	 * @param array   $others Every group: id => [ start_of(), stay_line() / timeline(), with fish on a day (callable), first_known() ].
 	 * @return string '' | 'past' | 'tank' | 'moved' | 'join'
 	 */
 	private static function judged( array $stay, array $line, $today, array $option, array $waters, array $others = array() ) {
@@ -1157,7 +1157,7 @@ class Missed {
 		if ( count( array_unique( array_column( $span, 1 ) ) ) > 1 ) {
 			return 'moved';
 		}
-		return $span && self::joiner( (int) ( $stay['id'] ?? 0 ), $start, (string) $span[0][1], $others, $option, $waters ) ? 'join' : '';
+		return $span && '' !== self::joiner( (int) ( $stay['id'] ?? 0 ), $start, (string) $span[0][1], $others, $option, $waters ) ? 'join' : '';
 	}
 
 	/**
@@ -1194,28 +1194,53 @@ class Missed {
 	 * copper) runs from its stored QT start. Two groups with one QT start
 	 * are not joiners of each other.
 	 *
+	 * A group put in later (its first record typed on a later day than
+	 * this group's — first_known()) and dated back never makes this group
+	 * a joiner: the owner's batch was there, checked and asked, before
+	 * that group was typed, and a group typed in dated back is never a
+	 * reason for a real missed step to go away unanswered (the merged
+	 * 0.46.39 on 0.46.38.1, whose phone unpack dates the fish the Received
+	 * day up to 14 days back). Such a group — first typed on K, after its
+	 * own D — is itself the joiner when another group typed before K
+	 * started before K, stood in that water at the end of K − 1 with fish,
+	 * and K is not after that group's planned bath / move day there (the
+	 * same test, with K for D). A group with no typing day known reads as
+	 * before.
+	 *
 	 * @param int    $id     The group.
 	 * @param string $start  Its start_of() (D).
 	 * @param string $w      Its water.
-	 * @param array  $others Every group: id => [ start_of(), timeline, with fish on a day (callable) ].
+	 * @param array  $others Every group: id => [ start_of(), timeline, with fish on a day (callable), first_known() ].
 	 * @param array  $option normalize_option() with the plan log.
 	 * @param array  $waters Every water (a water the plan log does not know: as it is now).
-	 * @return bool
+	 * @return string '' (not a joiner), else the day it came in: D, or K for a group put in later dated back.
 	 */
 	private static function joiner( $id, $start, $w, array $others, array $option, array $waters ) {
-		$eve  = Replay::add_days( (string) $start, -1 );
-		$then = self::plan_at( $option, (string) $w, $eve );
-		$then = null !== $then ? $then : ( $waters[ (string) $w ] ?? null );
-		$end  = is_array( $then ) ? self::end_day( (array) $then['steps'] ) : 0;
-		foreach ( $others as $other => $info ) {
-			if ( (int) $other === (int) $id || ! Replay::is_date( $info[0] ) || strcmp( (string) $info[0], (string) $start ) >= 0 ) {
-				continue;
-			}
-			if ( self::water_on( (array) $info[1], $eve ) === (string) $w && ( ! isset( $info[2] ) || ( $info[2] )( $eve ) ) && ( $end <= 0 || strcmp( (string) $start, Replay::add_days( (string) $info[0], $end - 1 ) ) <= 0 ) ) {
-				return true;
+		$known = (string) ( $others[ (int) $id ][3] ?? '' );
+		$tests = array( (string) $start => false );
+		if ( Replay::is_date( $known ) && strcmp( $known, (string) $start ) > 0 ) {
+			$tests[ $known ] = true;
+		}
+		foreach ( $tests as $day => $late ) {
+			$day  = (string) $day;
+			$eve  = Replay::add_days( $day, -1 );
+			$then = self::plan_at( $option, (string) $w, $eve );
+			$then = null !== $then ? $then : ( $waters[ (string) $w ] ?? null );
+			$end  = is_array( $then ) ? self::end_day( (array) $then['steps'] ) : 0;
+			foreach ( $others as $other => $info ) {
+				if ( (int) $other === (int) $id || ! Replay::is_date( $info[0] ) || strcmp( (string) $info[0], $day ) >= 0 ) {
+					continue;
+				}
+				$typed = (string) ( $info[3] ?? '' );
+				if ( Replay::is_date( $typed ) && Replay::is_date( $known ) && ( $late ? strcmp( $typed, $known ) >= 0 : strcmp( $typed, $known ) > 0 ) ) {
+					continue; // Typed in after this group: never a quarantine this group came into.
+				}
+				if ( self::water_on( (array) $info[1], $eve ) === (string) $w && ( ! isset( $info[2] ) || ( $info[2] )( $eve ) ) && ( $end <= 0 || strcmp( $day, Replay::add_days( (string) $info[0], $end - 1 ) ) <= 0 ) ) {
+					return $day;
+				}
 			}
 		}
-		return false;
+		return '';
 	}
 
 	/**
@@ -1233,9 +1258,12 @@ class Missed {
 	 * @param array   $waters Every water (label).
 	 * @param string  $today  Site date.
 	 * @param string  $why    judged(): 'tank', 'moved' or 'join'.
+	 * @param array   $others judged()'s (a joiner put in later, dated back: "put in on 12-20-26 (dated 12-10-26) into
+	 *                        Building 500, where a quarantine was already running").
+	 * @param array   $option normalize_option() with the plan log.
 	 * @return array{id: int, text: string}
 	 */
-	private static function not_checked_entry( array $stay, array $line, $key, array $waters, $today, $why = 'tank' ) {
+	private static function not_checked_entry( array $stay, array $line, $key, array $waters, $today, $why = 'tank', array $others = array(), array $option = array() ) {
 		$name = '' !== (string) ( $stay['species'] ?? '' ) ? (string) $stay['species'] : __( 'fish', 'fishotel-misc-plugin' );
 		if ( '' !== (string) ( $stay['batch_order_ref'] ?? '' ) ) {
 			/* translators: %s: fish order ref */
@@ -1256,11 +1284,15 @@ class Missed {
 				}
 				$in = (string) $entry[1] !== $w ? '' : ( '' === $in ? (string) $entry[0] : $in );
 			}
-			$where = Replay::is_date( $in ) && strcmp( $in, (string) self::start_of( $stay ) ) < 0
+			$came  = $others ? self::joiner( (int) $stay['id'], self::start_of( $stay ), $w, $others, $option, $waters ) : '';
+			$where = Replay::is_date( $came ) && strcmp( $came, (string) self::start_of( $stay ) ) > 0
+				/* translators: 1: date it was typed in, 2: date it is dated, 3: building */
+				? sprintf( __( 'put in on %1$s (dated %2$s) into %3$s, where a quarantine was already running', 'fishotel-misc-plugin' ), \FisHotel\Misc\Dates::us( $came ), \FisHotel\Misc\Dates::us( self::start_of( $stay ) ), $label( $w ) )
+				: ( Replay::is_date( $in ) && strcmp( $in, (string) self::start_of( $stay ) ) < 0
 				/* translators: 1: building, 2: date */
 				? sprintf( __( 'started QT in %1$s on %2$s, where a quarantine was already running', 'fishotel-misc-plugin' ), $label( $w ), \FisHotel\Misc\Dates::us( self::start_of( $stay ) ) )
 				/* translators: 1: building, 2: date */
-				: sprintf( __( 'came into %1$s on %2$s, where a quarantine was already running', 'fishotel-misc-plugin' ), $label( $w ), \FisHotel\Misc\Dates::us( self::start_of( $stay ) ) );
+				: sprintf( __( 'came into %1$s on %2$s, where a quarantine was already running', 'fishotel-misc-plugin' ), $label( $w ), \FisHotel\Misc\Dates::us( self::start_of( $stay ) ) ) );
 		} elseif ( 'moved' === $why && count( $span ) > 1 ) {
 			/* translators: 1: building, 2: building, 3: date */
 			$where = sprintf( __( 'moved from %1$s to %2$s on %3$s', 'fishotel-misc-plugin' ), $label( (string) $span[0][1] ), $label( (string) $span[1][1] ), \FisHotel\Misc\Dates::us( (string) $span[1][0] ) );
@@ -1962,10 +1994,10 @@ class Missed {
 				}
 			}
 			$line                                 = self::timeline( $stay, $events, array_values( $by_id ), $tz );
-			$others[ (int) ( $stay['id'] ?? 0 ) ] = array( self::start_of( $stay ), $line, $alive( $stay ) );
+			$others[ (int) ( $stay['id'] ?? 0 ) ] = array( self::start_of( $stay ), $line, $alive( $stay ), self::first_known( $events_by_stay[ (int) ( $stay['id'] ?? 0 ) ] ?? array(), $tz, $events_by_stay ) );
 		}
 		foreach ( $open as $one ) {
-			$others[ (int) $one[0]['id'] ] = array( self::start_of( $one[0] ), $one[2], $alive( $one[0] ) );
+			$others[ (int) $one[0]['id'] ] = array( self::start_of( $one[0] ), $one[2], $alive( $one[0] ), self::first_known( $events_by_stay[ (int) $one[0]['id'] ] ?? array(), $tz, $events_by_stay ) );
 		}
 		$apart = array(); // the open groups not judged for a move or a running quarantine: their QT start keeps the plan log
 		foreach ( $open as $one ) {
@@ -1980,7 +2012,7 @@ class Missed {
 			}
 			$planned = (string) Line_Dates_Shop::plan_for( $ctx, $stay, (int) $one[3] ); // 0.46.38's own day.
 			if ( 'past' !== $why && ! empty( $waters[ $key ]['quarantine'] ) && ( '' === $planned || strcmp( $today, $planned ) <= 0 ) ) {
-				$out['not_checked'][] = self::not_checked_entry( $stay, $line, $key, $waters, $today, $why );
+				$out['not_checked'][] = self::not_checked_entry( $stay, $line, $key, $waters, $today, $why, $others, $option );
 			}
 		}
 
