@@ -1223,7 +1223,15 @@ system temp directory (`FH_TEST_TMP` overrides).
   after the install day keeps a dose taken as given before it (seed
   602755); two groups at different doses of one run in one line: the words
   are the first-entered group's with and without a move between two tanks
-  of the building (seed 600055); the Not checked heading.
+  of the building (seed 600055); a group put in later and dated back (the
+  batch already there stays checked, its red line stays; the new group is
+  listed "put in on … (dated …)"); a group typed before its own QT start
+  (Start QT late three ways: listed as come into the batch typed in
+  between, no red line); two batches typed the same day (their QT starts
+  decide); a run that began when the building was switched onto 14 Day CM
+  and never had a dose (evening / morning, one day, three days with both
+  answers: the move day as 0.46.38; one dose given: as before); the Not
+  checked heading.
 - **missed-cases5-test.php** (0.46.39, round 5) — the cases worked by hand,
   dates on paper in the comments. A: a group moved into the temporary tank
   leaves the run line it shared (the line stays for the other group), has

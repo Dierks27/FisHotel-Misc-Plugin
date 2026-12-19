@@ -2564,6 +2564,15 @@ Three reasons, in this order:
   that group's planned day ("put in on 12-20-26 (dated 12-10-26) into
   Building 500, where a quarantine was already running"). The typing day
   is `Missed::first_known()`; none known reads as before.
+  "Typed later" means after the later of that group's own typing day and
+  its QT start: a group typed before its own QT start (Start QT late, a
+  hold answer, a QT-start edit: typed 12-01, QT start 12-10) still comes
+  into a batch typed in between that started before it (typed and started
+  12-05) — not judged, "started QT in Building 500 on 12-10-26, where a
+  quarantine was already running". Two groups first typed on the same day
+  are never told apart by typing order: their QT starts decide, exactly as
+  without the typing rule (the one dated further back is the batch, the
+  other one came into it), so no red line differs from that rule there.
 A judged group that moves to another Spa building (or into a tank) is not
 judged from that day on: every line that named only it goes — the one way
 a line goes away unanswered; a line that also names a judged group stays
@@ -2698,7 +2707,16 @@ Temporary tanks get their own update later, on a design of their own.
   Metronidazole: no dose since 12-04-26 — the run is broken. The schedule
   of Building 500 has no Metronidazole run now: nothing more of this run
   is asked there."), and the bath day it moved stays; a dose due on or
-  after the change was never asked and is never red. A run the new
+  after the change was never asked and is never red. A run that began
+  when the water came onto a schedule and had no dose logged while the
+  water was on it (a dose typed in later for one of those days counts)
+  ends when the water leaves that schedule: from then on it moves no bath
+  or move day, as 0.46.38 reads the schedule, and a dose after that never
+  takes it up again (14 Day CF set to 14 Day CM one evening on day 10 and
+  back the next morning: the move stays on day 15 of 14 Day CF). Its open
+  red line, if it has one, stays until answered, without "The bath moves
+  to …": "Not done" moves nothing; "It was done on … — log it now" logs a
+  real dose, and the run is then read as any run with a dose. A run the new
   stint also has goes on (the arrival rule) when it still held the day the
   stint began, or when what it missed was asked in the stint before;
   otherwise nothing due before the stint began is a fact about the group:
