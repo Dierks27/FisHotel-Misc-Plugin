@@ -39,6 +39,7 @@ php  includes/sections/clean-room/tests/parser-test.php
 php  includes/sections/clean-room/tests/qr-test.php
 php  includes/sections/clean-room/tests/csv-test.php
 php  includes/sections/clean-room/tests/front-desk-test.php
+php  includes/sections/clean-room/tests/front-desk-voice-test.php # 0.46.38.1: the Voice check's switch (&voice=1 only, &calc=1 unchanged), its script on its address only, its words
 php  includes/sections/clean-room/tests/loss-stock-test.php     # 0.46.31: a loss and the shop's stock (Loss_Stock): the switch, every loss path, a recount that finds fewer, the rule, Undo, notes, lock, sizes, check-in DOA, the stock box
 php  includes/sections/clean-room/tests/loss-stock-shop-test.php # 0.46.31: the WooCommerce side (Loss_Stock_Shop): one request per lock, an old lock taken over once, the Trash, the PIN person's name
 php  includes/sections/clean-room/tests/costing-test.php
@@ -151,6 +152,7 @@ node includes/sections/clean-room/tests/qt-start.test.js        # 0.46.36: the o
 node includes/sections/clean-room/tests/qt-pending.test.js     # 0.46.38: the order page's Save and Start QT late — what it posts (the drawn day too), the leave question after kept / not kept / forgotten / changed, the warning apart, the date box
 node includes/sections/clean-room/tests/todo-dose.test.js       # 0.46.38: the desk's To do — what Log this dose posts (what its line showed), which refusals reload, the answer beside the block
 node includes/sections/clean-room/tests/qt-start-phone.test.js  # 0.46.36: the phone — waiting / QT started words, the strip, which groups move, the read-back (never counted down), voice
+node includes/sections/clean-room/tests/front-desk-voice.test.js  # 0.46.38.1: the Voice check — the reader on the owner's sentences, the three wake phrases and the almost ones, a faked recogniser (restarts, give up after 5 quick stops, page hidden), yes only after a read-back with the wake phrase, the report, the wiring
 node includes/sections/clean-room/tests/front-desk-unpack.test.js # 0.46.36: the Unpack screens — sizes as the server's, the draft, the read-back's words, the list, what Yes posts, the wiring
 node includes/sections/clean-room/tests/front-desk-unpack-screens.test.js # 0.46.37: the Unpack screens mounted — "did not come" for one of two lines, Yes ready after a refusal, the once-per-order question's first answers
 node includes/sections/clean-room/tests/front-desk-unpack-late.test.js # 0.46.38.1: the Unpack screens days after Received — "4 days ago", the order's day first, the saved Start QT late, the tank scanned, "24 inch", nextStep(), What you can say
@@ -894,7 +896,10 @@ system temp directory (`FH_TEST_TMP` overrides).
   size and the name ("a 4 in the six line wrasse" = 1 fish · 4 in, "24 in
   the purple firefish" asked). Fails on 0.46.38.
 - **sci-name-test.php** (0.46.38.1) — the Sci name on "Correct the
-  fish…", on the in-memory store: a picked product with no species-list
+  fish…", on the in-memory store (9a / 9b, leftovers: `stay_others()` and
+  `Store::line_groups()` agree with what the server does for a split
+  group; a split group of another fish corrected back keeps the line's
+  own Sci name): a picked product with no species-list
   row brings the product's own name (it used to blank the line's), a
   picked species-list fish its name, worked out again by the server
   (never taken from the post); a name typed in the box is stored as typed
@@ -1586,7 +1591,29 @@ system temp directory (`FH_TEST_TMP` overrides).
   leaves nothing "unsaved" (`formSnapshot()` reads fields by name; the
   page is marked saved again after the tidy), and the amber "N sci names
   to look up" redrawn after a Save (`sciLookText()`), its link opening
-  Entry. Fails on 0.46.38.
+  Entry. Fails on 0.46.38. Leftovers of the same update (fail on
+  d6812e0): a Save that did not go through stays said beside the Save
+  button and in the line's cell until the next Save or typing
+  (`saveFailedText()`, the handler's wiring), and a split group's
+  "Correct fish…" hides its Sci name box for a fish the line would not
+  follow (`sciBoxHidden()`).
+- **front-desk-voice.test.js** (0.46.38.1) — the Voice check
+  (`js/front-desk-voice.js`) in node: the reader on the owner's sentences
+  (4", 4″, 4 inches, 4 in, 4-inch, 4.5, 4 and a half, 4 1/2, filler words,
+  "6 inch" a size never 6 fish, "24 inch" → 2 fish · 4 in?, "10 inch" not
+  split, did not come), the three wake phrases and the almost ones; the
+  session with a faked recogniser and its own clock: interim and final
+  results with three alternatives, a wake phrase alone then the command
+  in the next session, restart counting, the give-up after 5 quick stops,
+  the page hidden stops and never restarts, yes only after a read-back,
+  in 10 seconds and with the wake phrase, what is heard while it talks
+  never acted on, the screen lock, the report, a browser that cannot
+  listen; the wiring (its own view, the picker's link, no request in it).
+- **front-desk-voice-test.php** (0.46.38.1) — `Front_Desk::view_param()`
+  (voice only for the literal &voice=1, calc as before and first, nothing
+  otherwise), `script_files()` (the same four scripts for every other
+  address, the Voice check's just before front-desk.js), every word the
+  screen asks for sent by `voice_i18n()`, the picker's link words.
 - **order-entry.test.js** — the Entry view's pure helpers
   (`js/order-entry.js`), held to the same expectations as
   splits-test.php: a line's `split` field read and written, what is

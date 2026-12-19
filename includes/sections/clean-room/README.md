@@ -1473,6 +1473,32 @@ at `/?fh_front_desk=1&calc=1`) — a medication and any number of gallons
 tank are one tap away) give the same result and working. Nothing is
 saved.
 
+**Voice check** (0.46.38.1; the tank picker's small link "Voice check
+(practice)", at `/?fh_front_desk=1&voice=1`, the same login as every
+Front Desk screen) — practice for a hands-free "Okay Finn" later on: can
+this phone keep listening in the fish room? **Start listening** (tap
+again to stop), *I heard* live (grey while he is still talking), *Wake
+phrase caught* and *Almost (not taken)* ("okay fine", "okay thin"), the
+*Command understood* by a small reader in the page ("2 fish · 4 in ·
+Purple Firefish · Tank 521"; "24 inch" also shows "2 fish · 4 in?"),
+"Okay Finn, yes" within 10 seconds of a read-back shown as heard
+(practice), *Kept the screen on*, how often the browser stopped and was
+restarted (it gives up after 5 stops in a row that come at once), the
+listening time, *Read it back aloud* and *Heard itself talking*, what
+this browser is missing ("This browser cannot listen. Try Chrome on
+Android or Safari on iPhone." without speech recognition), the choice of
+wake phrase (Okay Finn · Hey Fish Hotel · Finn, listen), the list of
+what happened and **Copy this report**. It stops when the page is
+hidden. It makes **no request and saves nothing**; the top says so, and
+that while it listens the phone's browser sends the sound to its maker's
+speech service, as *Say a bag* does. Its script
+(`js/front-desk-voice.js`: the reader, the session with everything it
+needs from the browser handed in, the screen) and its look
+(`css/front-desk-voice.css`, the Front Desk's own colours) are inlined
+on that address only (`Front_Desk::view_param()`, `script_files()`);
+its words are `Front_Desk::voice_i18n()`. In the page its view is
+`voicecheck` (`voice` is the Mic screen's).
+
 **Arrival** — species search with instant suggestions (products, common
 names, scientific names, learned aliases), recent-species chips, "use as
 an unlisted fish" and, beside it, **Unknown fish (??)** — the group is
@@ -3398,6 +3424,12 @@ tabs above it:
   `foldAfterSave()`, the `fhcr:saved` event). A line the Save moves is
   never the one kept in place. *Correct the fish…*, which reloads the
   page, opens it at the same line again (sessionStorage, two minutes).
+  A Save that **did not go through** (refused, or no connection) says
+  "Not saved." and why beside the Save button, in red, and the same
+  words in the line's cell where he pressed Enter; they stay until the
+  next Save or the next thing typed (the notice at the top still comes
+  and goes — a Save no longer moves the page, so it may be out of
+  sight). A Save that goes through is unchanged.
   A refused Save folds nothing and loses nothing typed.
   **Received: all as ordered** sits in
   Entry's head too. **Enter goes down a column** in every number box and
@@ -4492,7 +4524,16 @@ Stays tab — until a Sci name is saved, or **none** dismisses it
 (`sci_sent_off`). A group's Sci name is its line's: a split group
 corrected to another fish (its line says "part of this line is …") has
 no Sci name box and never writes its line's — the name rule and the Sci
-name rule are the same (`Identify::stay_sci()`, `stay()`). The same fish typed
+name rule are the same (`Identify::stay_sci()`, `stay()`). On the Fish
+groups tab a group of a split line whose other group is still the
+line's fish hides the box as soon as the fish picked or typed is not
+the line's — "No Sci name: as another fish, this group keeps none of its
+own. Its fish order line keeps its own Sci name." — unless every other
+group is already that fish (then the line follows and stores it); a
+hidden box posts nothing (`Identify::stay_others()` from one read of the
+lines' groups, `Store::line_groups()`; the page's `sciBoxHidden()`). A
+split group of another fish corrected back to its line's fish keeps the
+line's own Sci name (the record's no longer overwrites it). The same fish typed
 again (`Identify::same_fish()`, to set a size) changes no Sci name; what
 the box holds at Save is stored; *Still unknown (??)* keeps its rule. The
 top of the order counts the lines with a fish, an empty Sci name and a

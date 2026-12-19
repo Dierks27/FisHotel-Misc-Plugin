@@ -1047,7 +1047,7 @@
 			app.appendChild(screen);
 
 			kit.bar([
-				kit.button(t('vcBack', 'Back to the Front Desk'), 'fh-fd-btn--quiet', function () {
+				kit.button(t('vcBack', 'Back to the Front Desk'), 'fh-fd-btn--quiet fh-fd-btn--row', function () {
 					if (s.st.on) {
 						s.stop();
 					}
