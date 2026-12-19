@@ -582,6 +582,21 @@ $done_moves = move_days6( $s, 16, 40 );
 list( $s4, $g4, $red4 ) = cf_cm6( array( array( 10, '19:00', '14 Day CM' ), array( 13, '07:00', '14 Day CF' ) ), array( 12 ) );
 check_same( 'one dose given on CM: the move day as before this pass (12-24), and as after "log it now"', array( array( d( 24 ) ), array( d( 24 ) ) ), array( move_days6( $s4, 13, 40 ), $done_moves ) );
 
+// (5) The only real dose given on the day the water left 14 Day CM (VERIFY-F must 1, driver seed 961620). 12-10 (day 6)
+// at 7 PM CM; 12-11 back to CF at 7 PM (or 3 PM): the day 12-11 ended on CF, but its To do was drawn at 9 AM on CM
+// and asked Metronidazole dose 1 (the day after the change, open_day()), and it was given at noon. 14 Day CF asks no
+// Metronidazole that day, so that dose is this run's: a run with a real dose, read as in (4): dose 1 on 12-11, 5 doses
+// every other day end 12-19, 5 days past CM's last Metronidazole day 12-14 — the move asked on 12-24 (12-19 + 5), as
+// 0.46.39 read it before pass F (efd7c7b). (Pass F read it as a run with no dose: 12-19.)
+// The same with dose 1 missed on 12-11 and given on 12-12, the day the water left (7 PM): red on 12-12 "Today is the
+// last day this run holds" (as before), dose 1 on 12-12, the run ends 12-20, shift 6: the move asked on 12-25.
+foreach ( array( '19:00', '15:00' ) as $back ) {
+	list( $s5 ) = cf_cm6( array( array( 10, '19:00', '14 Day CM' ), array( 11, $back, '14 Day CF' ) ) );
+	check_same( "dose given on the day it left CM (back at $back): the move asked on 12-24, as a run with a dose", array( d( 24 ) ), move_days6( $s5, 12, 40 ) );
+}
+list( $s5 ) = cf_cm6( array( array( 10, '19:00', '14 Day CM' ), array( 12, '19:00', '14 Day CF' ) ), array( 11 ) );
+check_same( 'dose 1 missed, given late on the day it left CM: the move asked on 12-25', array( d( 25 ) ), move_days6( $s5, 13, 40 ) );
+
 /* ================================================================== */
 /*  The list's words                                                   */
 /* ================================================================== */

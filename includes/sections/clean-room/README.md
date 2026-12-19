@@ -2709,7 +2709,11 @@ Temporary tanks get their own update later, on a design of their own.
   is asked there."), and the bath day it moved stays; a dose due on or
   after the change was never asked and is never red. A run that began
   when the water came onto a schedule and had no dose logged while the
-  water was on it (a dose typed in later for one of those days counts)
+  water was on it (a dose typed in later for one of those days counts;
+  so does a dose logged on the day the water left it — that morning's
+  To do was drawn on the schedule the day began with, as when the switch
+  back comes in the afternoon or evening — unless the schedule the water
+  came onto asks a dose of that medication itself that day)
   ends when the water leaves that schedule: from then on it moves no bath
   or move day, as 0.46.38 reads the schedule, and a dose after that never
   takes it up again (14 Day CF set to 14 Day CM one evening on day 10 and

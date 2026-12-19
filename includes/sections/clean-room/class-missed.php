@@ -474,6 +474,34 @@ class Missed {
 	}
 
 	/**
+	 * Whether a schedule asks a dose of a medication on a day (pure): it has
+	 * a run of it, or one of its own steps doses it that day (run_shown()
+	 * reads a schedule the same way).
+	 *
+	 * @param array  $body   A plan body (+ sig).
+	 * @param array  $option normalize_option().
+	 * @param string $med    Medication key.
+	 * @param string $start  The group's day 1.
+	 * @param string $day    Y-m-d.
+	 * @return bool
+	 */
+	private static function asks_dose( array $body, array $option, $med, $start, $day ) {
+		if ( empty( $body['quarantine'] ) ) {
+			return false;
+		}
+		if ( isset( self::runs_of( $body, $option )[ (string) $med ] ) ) {
+			return true;
+		}
+		$dn = Replay::is_date( $start ) && Replay::is_date( $day ) ? (int) Replay::day_number( (string) $start, (string) $day ) : 0;
+		foreach ( $dn > 0 ? (array) ( $body['steps'] ?? array() ) : array() as $step ) {
+			if ( 'dose' === (string) ( $step['kind'] ?? '' ) && Courses::names_only( $step, (string) $med ) && Protocol::applies( $step, (string) ( $body['area'] ?? '' ) ) && Protocol::is_due( $step, $dn ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
 	 * Record every water's schedule as it is now in the plan log and store
 	 * it (a Settings save calls it before and after the change: the old
 	 * schedule is logged before the new one, which is dated today). Never
@@ -2981,14 +3009,30 @@ class Missed {
 		// schedule, a dose typed in later included) ended when the water left: from then on it moves no bath or move
 		// day, as 0.46.38 reads the schedule; a dose after that never takes it up again. Its open red line stays until
 		// answered ("log it now" logs a dose on its day: then it is a run with a dose, read as before).
-		$ended = static function ( $med, array $c ) use ( $doses ) {
+		// The day it left counts too: that morning's To do was drawn on the schedule the day began with (a switch back
+		// in the afternoon or evening), so a dose of it logged that day is this run's — unless the schedule the group
+		// came onto that day asks a dose of that medication itself that day (then the dose is that schedule's).
+		$ended = static function ( $med, array $c ) use ( $doses, $stints, $option, $start ) {
 			$fresh = (string) ( $c['walk']['fresh'] ?? '' );
 			if ( '' === $fresh ) {
 				return false;
 			}
+			$until = (string) $c['until'];
 			foreach ( $doses( $med )[0] as $day ) {
-				if ( strcmp( (string) $day, $fresh ) >= 0 && strcmp( (string) $day, (string) $c['until'] ) < 0 ) {
+				if ( strcmp( (string) $day, $fresh ) >= 0 && strcmp( (string) $day, $until ) < 0 ) {
 					return false;
+				}
+				if ( (string) $day === $until ) {
+					$after = null;
+					foreach ( $stints as $st ) {
+						if ( (string) $st[0] === $until ) {
+							$after = (array) $st[3];
+							break;
+						}
+					}
+					if ( null === $after || ! self::asks_dose( $after, $option, (string) $med, $start, $until ) ) {
+						return false;
+					}
 				}
 			}
 			return true;
