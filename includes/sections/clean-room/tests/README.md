@@ -71,7 +71,7 @@ php  includes/sections/clean-room/tests/missed-invariants-test.php # 0.46.39 rou
 php  includes/sections/clean-room/tests/missed-cases6-test.php  # 0.46.39 round 6: one batch, one Spa building — moved between Spa buildings and came into a running quarantine read as 0.46.38 and are listed (crjoin, closejoin, latejoin, heldjoin, leftchange, a move with a line open, a batch of three, the finish tick and the install day, one line's words after a move in one building), by hand
 php  includes/sections/clean-room/tests/missed-cases5-test.php  # 0.46.39 round 5: only Spa buildings judged (the gate, the Not checked line), a past order, a run done stays done after a rule change, the words, day one, a change day, the finish tick, who came into a running quarantine, finished on a morning (the schedule the day ended on), should 2 and 5, by hand
 php  includes/sections/clean-room/tests/missed-facts-test.php   # 0.46.39 round 3: the cases by hand — the owner's runs, the install day, a group typed in late, presses that change nothing, a schedule really changed, the copper start answered each way, groups and lines
-php  includes/sections/clean-room/tests/todo-missed-golden-test.php # 0.46.39: nothing missed reads exactly as 0.46.38 (golden file written by 0.46.38); the desk's red box, read only
+php  includes/sections/clean-room/tests/todo-missed-golden-test.php # 0.46.39: nothing missed reads exactly as 0.46.38 (golden file written by 0.46.38.1); the desk's red box, read only
 php  includes/sections/clean-room/tests/missed-agree-test.php  # 0.46.39: the runs drive what is due; desk, phone, tank screen, Dose sheet and Board agree
 php  includes/sections/clean-room/tests/missed-answer-test.php # 0.46.39: the answers — the rows each writes, refused when no longer open / stale, late rows on their day, the QT start through Qt_Start, History's words, Take back, No extra dose
 node includes/sections/clean-room/tests/missed-desk.test.js    # 0.46.39: what a red-box answer posts (missedFields()) and Take back
@@ -1278,8 +1278,11 @@ system temp directory (`FH_TEST_TMP` overrides).
   Spa and the group moved; a finished group moved into the other Spa.
 - **todo-missed-golden-test.php** (0.46.39) — four invented rooms with
   every step on its day, read on 21 days each: every tank and the day's
-  list as `fixtures/todo-missed-golden.json` (WRITTEN BY THE 0.46.38 CODE:
-  this file run inside a copy of 0.46.38 with `FH_GOLDEN_WRITE=<path>`),
+  list as `fixtures/todo-missed-golden.json` (WRITTEN BY THE 0.46.38.1
+  CODE: this file run inside a copy of 0.46.38.1, with that copy's own
+  `fake-store.php`, and `FH_GOLDEN_WRITE=<path>`; 0.46.38.1 only adds its
+  order line's five fields to every occupant, and the same run inside a
+  copy of 0.46.38 gives the earlier file byte for byte),
   the new 'missed' place empty; the desk's To do page the same with and
   without the missed reads; with a miss, the red box first, read only.
   Since the runs drive what is due: also what the Dose sheet finds due;

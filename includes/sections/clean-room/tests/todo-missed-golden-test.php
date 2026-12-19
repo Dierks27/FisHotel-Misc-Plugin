@@ -10,8 +10,12 @@
  * the last bath, and the room (every tank with its occupants and its own
  * to-do) and the day's list are compared with
  * tests/fixtures/todo-missed-golden.json, which was WRITTEN BY THE
- * 0.46.38 CODE (this same file run inside a copy of 0.46.38 with
- * FH_GOLDEN_WRITE=<path>). The list's new 'missed' place is the only
+ * 0.46.38.1 CODE (this same file run inside a copy of 0.46.38.1, with
+ * that copy's own fake-store.php, and FH_GOLDEN_WRITE=<path>). 0.46.38.1
+ * only adds its order line's five fields to every occupant (line_species
+ * … line_sci_sent_off); the same run inside a copy of 0.46.38 gives,
+ * byte for byte, the file written before 0.46.38.1 came under 0.46.39.
+ * The list's new 'missed' place is the only
  * difference allowed, and it must be empty. The desk's To do page is then
  * drawn with and without the missed reads: the same page, and no red box.
  * One more room with a miss shows the box, first, with no button in it.
