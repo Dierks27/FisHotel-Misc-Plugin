@@ -1634,6 +1634,7 @@ function inv_world( $seed ) {
 	$qt_was    = array();
 	$reset     = '';
 	$fenced    = false;   // something that moves the alert line was pressed (or a hold ended) since yesterday
+	$renumbered = array(); // medication => true: its numbers changed in Settings since yesterday (a run follows them)
 	$copper_by = false;   // an answer since yesterday wrote copper on a past day (it may start another group too)
 	$redosed   = array(); // groups whose run an answer since yesterday logged a dose for (their finish may move back)
 	for ( $n = 1; $n <= INV_DAYS; $n++ ) {
@@ -2016,7 +2017,8 @@ function inv_world( $seed ) {
 		foreach ( $run_was as $k => $id ) {
 			list( $stay, $med ) = explode( '|', $k );
 			// (A late dose an answer logged re-reads the run: real doses are the record — the one exemption kept.)
-			if ( isset( $asked[ $id ] ) || $fenced || isset( $redosed[ (int) $stay ] ) || ! isset( $open[ (int) $stay ] ) || array() !== inv_runs( $m, (int) $stay, $med ) ) {
+			// (A medication's numbers changed since: the run in progress is read with them — A35, missed-settings-test 3.)
+			if ( isset( $asked[ $id ] ) || $fenced || isset( $renumbered[ $med ] ) || isset( $redosed[ (int) $stay ] ) || ! isset( $open[ (int) $stay ] ) || array() !== inv_runs( $m, (int) $stay, $med ) ) {
 				continue;
 			}
 			$dosed = false;
@@ -2085,6 +2087,7 @@ function inv_world( $seed ) {
 		}
 		$asked     = array();
 		$fenced    = false;
+		$renumbered = array();
 		$copper_by = false;
 		$redosed   = array();
 		$changed   = '';
@@ -2332,6 +2335,7 @@ function inv_world( $seed ) {
 			if ( mt_rand( 0, 1 ) ) {
 				$rule = array( 'gap' => 2, 'slack' => mt_rand( 3, 4 ), 'run' => mt_rand( 5, 6 ), 'late_red' => true, 'extra' => true );
 				$o    = Missed::with_rule( $o, 'metro', $rule );
+				$renumbered['metro'] = true;
 				inv_trace( "$day metro rule " . json_encode( $rule ) );
 			} else {
 				$o['finish_follows'] = ! $o['finish_follows'];
@@ -2571,6 +2575,64 @@ foreach ( array( 'morning', 'evening', 'none' ) as $how ) {
 	} ) );
 	check( "$how: the To do of 12-10 " . ( 'none' === $how ? 'asked' : 'did not ask' ) . ' a Metronidazole dose', ( 'none' === $how ) === $asked, json_encode( $asked ) );
 	check( "…$how: " . ( 'none' === $how ? 'red on 12-11' : 'no red on 12-11' ), ( 'none' === $how ) === ( array() !== $red ), json_encode( texts( $m11 ) ) );
+}
+
+echo "A35. A medication's numbers changed on the last day of a missed dose: the run in progress follows them (seed 941570)\n";
+// Building 500 on its own schedule; Metronidazole's numbers 6 doses, 2 days apart, 3 days' slack (from 12-04). The Goby
+// in 511 from 12-05 (QT start), every step the To do shows done but Metronidazole dose 6 of 6, due 12-16, and on
+// 12-17 (its last day). On 12-17 at 3:30 PM the numbers become 5 doses, 4 days' slack.
+// - rule:  the run in progress is read with the numbers saved (missed-settings-test 3, "the alerts follow the numbers";
+//          the Save says "from today these numbers count"): its five doses make it done — no Metronidazole line on
+//          12-18. The invariant I1 lets a run line of a medication whose numbers changed since the day before go.
+// - none:  (control) no change: the dose of 12-16 still listed on 12-18 (the run broken).
+// - dosed: no change, Metronidazole given 12-18: on 12-19 no Metronidazole line (a real dose closes it).
+$a35_rule = static function ( $s, $day, $rule ) {
+	$s->clock = $day . ' 15:30:00';
+	inv_note( $s, $day, array() );
+	Missed::store( Missed::with_rule( Missed::stored(), 'metro', $rule ) );
+	inv_note( $s, $day, array() );
+};
+$a35_work = static function ( $s, $day, $metro ) use ( $settings, $protocols ) {
+	$s->clock = $day . ' 15:00:00';
+	$room     = $s->room( $day, $settings, $protocols );
+	foreach ( $room['todo']['blocks'] as $bk => $block ) {
+		foreach ( (array) $block['items'] as $ik => $item ) {
+			if ( ! $metro && 0 === strpos( (string) $item['label'], 'Metronidazole' ) ) {
+				unset( $room['todo']['blocks'][ $bk ]['items'][ $ik ] );
+			}
+		}
+	}
+	inv_work( $s, $day, $room, 1.0, 1.0 );
+};
+$a35 = array();
+foreach ( array( 'rule', 'none', 'dosed' ) as $how ) {
+	$s = fresh();
+	$s->buildings[5]['schedule'] = '';
+	$a35_rule( $s, d( 4 ), array( 'gap' => 2, 'slack' => 3, 'run' => 6, 'late_red' => true, 'extra' => true ) );
+	$g = group( $s, 511, 'Test Goby', 2, d( 5 ) );
+	for ( $n = 5; $n <= 17; $n++ ) {
+		m( $s, d( $n ) );
+		$a35_work( $s, d( $n ), $n < 16 );
+	}
+	if ( 'rule' === $how ) {
+		$a35_rule( $s, d( 17 ), array( 'gap' => 2, 'slack' => 4, 'run' => 5, 'late_red' => true, 'extra' => true ) );
+	}
+	$m18 = m( $s, d( 18 ) );
+	$a35[ $how ] = array_values( array_filter( inv_ids( $m18 ), static function ( $id ) {
+		return false !== strpos( $id, 'metro|' . d( 16 ) );
+	} ) );
+	if ( 'dosed' === $how ) {
+		$a35_work( $s, d( 18 ), true );
+		$m19 = m( $s, d( 19 ) );
+		check( '…dosed: no Metronidazole line on 12-19 after the dose of 12-18', array() === array_filter( inv_ids( $m19 ), static function ( $id ) {
+			return false !== strpos( $id, 'metro' );
+		} ), json_encode( texts( $m19 ) ) );
+	} elseif ( 'rule' === $how ) {
+		$w = walk( $m18, 'b5', 'metro', $g );
+		check( 'rule: no Metronidazole line on 12-18, the run done with its five doses', array() === $a35['rule'] && 'done' === ( $w['state'] ?? '' ), json_encode( array( texts( $m18 ), $w['state'] ?? '' ) ) );
+	} else {
+		check( 'none: the dose of 12-16 still listed on 12-18', array() !== $a35['none'], json_encode( texts( $m18 ) ) );
+	}
 }
 
 echo "\nB. Random quarantines: " . INV_WORLDS . ' worlds × ' . INV_DAYS . " days, every morning\n";
