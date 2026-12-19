@@ -62,7 +62,8 @@ $tab = 'stays';
  */
 // Which stays have no product yet (Admin_No_Product::stay_states(): one read for the page).
 $fh_states = isset( $product_states ) && is_array( $product_states ) ? $product_states : array();
-$fh_table  = static function ( array $rows, $open ) use ( $today, $sizes, $fh_states ) {
+$fh_line_groups = isset( $line_groups ) && is_array( $line_groups ) ? $line_groups : array(); // Identify::stay_others() (0.46.38.1).
+$fh_table  = static function ( array $rows, $open ) use ( $today, $sizes, $fh_states, $fh_line_groups ) {
 	$fh_unknown = '<span class="fh-cr-muted">' . esc_html__( 'unknown', 'fishotel-misc-plugin' ) . '</span>';
 	if ( ! $rows ) {
 		echo '<div class="fishotel-misc-empty"><span class="dashicons dashicons-location-alt"></span><p>' . esc_html__( 'Nothing here.', 'fishotel-misc-plugin' ) . '</p></div>';
@@ -183,7 +184,7 @@ $fh_table  = static function ( array $rows, $open ) use ( $today, $sizes, $fh_st
 							<?php if ( $fh_stay['product_id'] && Replay::is_date( $fh_stay['sale_ready_date'] ) ) : ?>
 								<button type="button" class="button button-small fh-cr-release" title="<?php esc_attr_e( 'Set the product\'s Coming Soon countdown to end on this Ready to ship day', 'fishotel-misc-plugin' ); ?>"><?php esc_html_e( 'Coming Soon', 'fishotel-misc-plugin' ); ?></button>
 							<?php endif; ?>
-							<button type="button" class="button button-small fh-cr-identify-open<?php echo ! empty( $fh_stay['needs_id'] ) ? ' button-primary' : ''; ?>" data-stay="<?php echo esc_attr( $fh_stay['id'] ); ?>" data-size="<?php echo esc_attr( (string) $fh_stay['size_slug'] ); ?>" data-size-label="<?php echo esc_attr( (string) $fh_stay['size_label'] ); ?>" data-name="<?php echo esc_attr( (string) $fh_stay['species'] ); ?>" data-sci="<?php echo esc_attr( $fh_sci['sci'] ); ?>" data-sent-as="<?php echo esc_attr( $fh_sci['sent'] ); ?>" data-sci-box="<?php echo $fh_sci['box'] ? '1' : '0'; ?>" data-sci-others="<?php echo esc_attr( (string) wp_json_encode( Identify::stay_others( $fh_stay, $line_groups[ (int) $fh_stay['order_line_id'] ] ?? array() ) ) ); ?>" title="<?php esc_attr_e( 'Name the real fish and its size: this group and its fish order line are corrected together.', 'fishotel-misc-plugin' ); ?>"><?php echo esc_html( ! empty( $fh_stay['needs_id'] ) ? __( 'Identify…', 'fishotel-misc-plugin' ) : __( 'Correct fish…', 'fishotel-misc-plugin' ) ); ?></button>
+							<button type="button" class="button button-small fh-cr-identify-open<?php echo ! empty( $fh_stay['needs_id'] ) ? ' button-primary' : ''; ?>" data-stay="<?php echo esc_attr( $fh_stay['id'] ); ?>" data-size="<?php echo esc_attr( (string) $fh_stay['size_slug'] ); ?>" data-size-label="<?php echo esc_attr( (string) $fh_stay['size_label'] ); ?>" data-name="<?php echo esc_attr( (string) $fh_stay['species'] ); ?>" data-sci="<?php echo esc_attr( $fh_sci['sci'] ); ?>" data-sent-as="<?php echo esc_attr( $fh_sci['sent'] ); ?>" data-sci-box="<?php echo $fh_sci['box'] ? '1' : '0'; ?>" data-sci-others="<?php echo esc_attr( (string) wp_json_encode( Identify::stay_others( $fh_stay, $fh_line_groups[ (int) $fh_stay['order_line_id'] ] ?? array() ) ) ); ?>" title="<?php esc_attr_e( 'Name the real fish and its size: this group and its fish order line are corrected together.', 'fishotel-misc-plugin' ); ?>"><?php echo esc_html( ! empty( $fh_stay['needs_id'] ) ? __( 'Identify…', 'fishotel-misc-plugin' ) : __( 'Correct fish…', 'fishotel-misc-plugin' ) ); ?></button>
 							<button type="button" class="button button-small fh-cr-fields-toggle"><?php esc_html_e( 'Edit', 'fishotel-misc-plugin' ); ?></button>
 						<?php endif; ?>
 					</td>
