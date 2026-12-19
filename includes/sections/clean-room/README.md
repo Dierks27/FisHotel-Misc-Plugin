@@ -2554,6 +2554,16 @@ Three reasons, in this order:
   change the answer; a group leaving quarantine, being closed or losing
   its fish never does. The plan log keeps the day before its QT start
   while it is open.
+  A group put in later and dated back (its first record typed on a later
+  day K than its QT start D: the phone unpack dates the fish the Received
+  day, up to 14 days back; the desk's Received day typed late) never makes
+  a group typed before it a joiner: that batch was checked, and asked,
+  before it was typed, and its open red lines stay until they are
+  answered. It is itself the joiner when a group typed before K started
+  before K, stood in W at the end of K − 1 with fish, and K is not after
+  that group's planned day ("put in on 12-20-26 (dated 12-10-26) into
+  Building 500, where a quarantine was already running"). The typing day
+  is `Missed::first_known()`; none known reads as before.
 A judged group that moves to another Spa building (or into a tank) is not
 judged from that day on: every line that named only it goes — the one way
 a line goes away unanswered; a line that also names a judged group stays
