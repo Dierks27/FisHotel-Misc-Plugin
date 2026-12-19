@@ -115,6 +115,13 @@
 
 .fh-cr-status.is-error { color: var(--fh-danger, #dc3232); }
 .fh-cr-status.is-ok    { color: var(--fh-success, #46b450); }
+/* A fish order Save that did not go through, said again in the line's cell where the owner was (0.46.38.1). */
+.fh-cr-status.fh-cr-save-failed-near {
+	display: block;
+	margin-top: 4px;
+	font-weight: 600;
+	white-space: normal;
+}
 
 .fh-cr-summary {
 	display: flex;
@@ -1217,6 +1224,13 @@ a.fh-cr-chip--muted {
 	color: var(--fh-text-secondary, #a0a0a0);
 }
 
+/* No room under the input inside the table's scrolling wrapper: the list opens above it (js: placeSuggest()). */
+.fh-cr-suggest.fh-cr-suggest--up {
+	top: auto;
+	bottom: 100%;
+	margin: 0 0 2px;
+}
+
 /* A product of that name outside the fish categories: said under the answers, never offered. */
 .fh-cr-suggest__hint {
 	border-top: 1px solid var(--fh-border, rgba(255, 255, 255, 0.15));
@@ -1617,10 +1631,15 @@ a.fh-cr-unknown {
 	white-space: nowrap;
 }
 
-/* The panel the "Identify… / Correct the fish…" button opens under a row. */
-.fh-cr-identify td {
+/* The panel the "Identify… / Correct the fish…" button opens under a row.
+   Its cell never cuts anything off: the fish search's suggestion list hangs
+   out of it over the next rows (on the order page every other cell of the
+   grid is overflow: hidden, which left only the list's first fish showing). */
+.fh-cr-identify td,
+.fh-cr-order .fh-cr-grid tr.fh-cr-identify > td {
 	background: var(--fh-bg-primary, #1a1a1a) !important;
 	white-space: normal;
+	overflow: visible;
 }
 
 .fh-cr-identify__fish {
@@ -1634,6 +1653,50 @@ a.fh-cr-unknown {
 
 .fh-cr-identify__fish .fh-cr-input {
 	width: 100%;
+}
+
+/* 0.46.38.1: the fish's scientific name, with "sent as … Use it · none" under it while it is empty. */
+.fh-cr-identify__sci {
+	display: flex;
+	flex-direction: column;
+	gap: 3px;
+	flex: 0 1 220px;
+}
+
+.fh-cr-identify__sci .fh-cr-input {
+	width: 100%;
+}
+
+.fh-cr-identify__sci-box[hidden],
+.fh-cr-identify__sci-none[hidden] {
+	display: none;
+}
+
+.fh-cr-identify__sci-none {
+	white-space: normal;
+	font-size: 12px;
+	line-height: 1.35;
+}
+
+.fh-cr-identify__sent,
+.fh-cr-grid .fh-cr-sent {
+	display: block;
+	white-space: normal;
+	font-size: 11px;
+	line-height: 1.35;
+	color: var(--fh-warning, #996300);
+}
+
+.fh-cr-identify__sent[hidden],
+.fh-cr-grid .fh-cr-sent[hidden],
+.fh-cr-sci-count[hidden] {
+	display: none;
+}
+
+.fh-cr-identify__sent .button-link,
+.fh-cr-grid .fh-cr-sent .button-link {
+	font-size: 11px;
+	vertical-align: baseline;
 }
 
 .fh-cr-fields__row .fh-cr-identify__unknown {
@@ -2340,6 +2403,92 @@ a.fh-cr-unknown {
 	}
 }
 
+/*
+ * The column headings stay in sight while the lines scroll, like a frozen
+ * top row in a spreadsheet (the owner, 12-18-26: on a 31-line order he kept
+ * scrolling up to see which column was which).
+ *
+ * A heading can only stick to the window when no box between it and the
+ * window scrolls — and the table's wrapper scrolls sideways. So:
+ * - the whole table fits its box (Entry at every width from about 730 px;
+ *   More columns and Numbers from 1280 px): the wrapper does not scroll,
+ *   and each heading sticks under WordPress's admin bar (its own height
+ *   variable: 32 px, 46 px on a narrow screen; on a phone the bar scrolls
+ *   away, so the top of the window);
+ * - the table is wider than its box (More columns / Numbers under 1280 px,
+ *   Entry on a phone): it keeps its width and the PAGE scrolls sideways.
+ *   Never a box of its own: once such a box reached its end the page went
+ *   on scrolling and took the headings out of the window with it.
+ * The box is measured with a container query on .fh-cr-lines-frame
+ * (views/order.php); each threshold is the min-width that view's table
+ * gets there (a column made wider must raise its number;
+ * tests/clean-room-admin.test.js checks they agree). The frame is its own
+ * formatting context, so the 12 px under the table are its margin: one on
+ * the wrapper inside it would no longer merge with the next paragraph's.
+ *
+ * Stacking: page < the headings (3) < an open suggestion list (50) <
+ * WordPress's admin bar and menus. A heading is opaque (the table's own
+ * colour, light or dark) with its line under it; nothing moves when it
+ * starts to stick. Screen only: a printed order is as before.
+ */
+@media screen {
+	.fh-cr-order .fh-cr-lines-frame {
+		container: fh-cr-lines / inline-size;
+	}
+
+	.fh-cr-order .fh-cr-lines-frame {
+		margin: 0 0 12px;
+	}
+
+	.fh-cr-order .fh-cr-lines-frame > .fh-cr-lines-wrap {
+		overflow: visible;
+		margin-bottom: 0;
+	}
+
+	.fh-cr-order .fh-cr-lines-wrap > .fh-cr-grid > thead > tr > th {
+		position: sticky;
+		top: var(--wp-admin--admin-bar--height, 32px);
+		z-index: 3;
+		background-color: var(--fh-da-raised, var(--fh-bg-secondary, #2d2d2d));
+	}
+
+	/* A field reached with Enter, Tab or a click never stops under the headings. */
+	.fh-cr-order .fh-cr-lines-wrap > .fh-cr-grid > tbody input,
+	.fh-cr-order .fh-cr-lines-wrap > .fh-cr-grid > tbody select,
+	.fh-cr-order .fh-cr-lines-wrap > .fh-cr-grid > tbody textarea,
+	.fh-cr-order .fh-cr-lines-wrap > .fh-cr-grid > tbody button,
+	.fh-cr-order .fh-cr-lines-wrap > .fh-cr-grid > tbody a {
+		scroll-margin-top: 80px;
+	}
+}
+
+/* On a phone WordPress's admin bar scrolls away with the page (it is not fixed below 601 px). */
+@media screen and (max-width: 600px) {
+	.fh-cr-order .fh-cr-lines-wrap > .fh-cr-grid > thead > tr > th {
+		top: 0;
+	}
+}
+
+@media screen {
+	@container fh-cr-lines (max-width: 679.98px) {
+		.fh-cr-order[data-view="entry"]:not([data-more="1"]) .fh-cr-lines-wrap > .fh-cr-grid {
+			min-width: 680px;
+		}
+	}
+
+	@container fh-cr-lines (max-width: 1039.98px) {
+		.fh-cr-order[data-view="entry"][data-more="1"] .fh-cr-lines-wrap > .fh-cr-grid {
+			min-width: 1040px;
+		}
+	}
+
+	@container fh-cr-lines (max-width: 1019.98px) {
+		.fh-cr-order[data-view="numbers"] .fh-cr-lines-wrap > .fh-cr-grid {
+			min-width: 1020px;
+		}
+	}
+}
+
 /* Reserved (Reserve::state(), one rule for every screen): a tag in the
    RESERVED badge's purple — "1 of 2 reserved (#1234)" beside a CLEARED or
    READY badge says the split at a glance; "all 1 reserved (#1234)" says
@@ -2994,4 +3143,65 @@ body.fh-dark-admin .fh-cr-metabox .fh-cr-pastdue {
 
 .fh-cr-unpack__progress {
 	margin: 8px 0;
+}
+
+/* ------------------------------------------------------------------ */
+/*  The fish order page, 0.46.38.1                                     */
+/* ------------------------------------------------------------------ */
+
+/* A box still needed before check-in (a line with live fish whose Tank says "auto" or Size says "—"):
+   the slightest red tone, over whatever the box's own background is (dark or light, its arrow kept),
+   and a red edge. Its title and a screen-reader text say "needed before check-in" (not colour alone).
+   It goes the moment the box is filled. */
+.fh-cr-order .fh-cr-grid select.is-needed {
+	border-color: rgba(220, 50, 50, 0.6);
+	box-shadow: inset 0 0 0 999px rgba(220, 50, 50, 0.13);
+}
+
+.fh-cr-order .fh-cr-grid select.is-needed:focus {
+	box-shadow: inset 0 0 0 999px rgba(220, 50, 50, 0.13), 0 0 0 1px var(--fh-accent, #2271b1);
+}
+
+/* "3 lines still need a tank or a size" beside Check in received fish (a link to the first one). */
+.fh-cr-needed-count {
+	margin-left: 8px;
+	font-size: 12px;
+	font-weight: 600;
+	color: var(--fh-text-danger, #ff8a8a);
+	text-decoration: none;
+	white-space: nowrap;
+}
+
+body.fh-dark-admin a.fh-cr-needed-count,
+body.fh-dark-admin a.fh-cr-needed-count:hover,
+body.fh-dark-admin a.fh-cr-needed-count:focus {
+	color: var(--fh-text-danger, #ff8a8a);
+}
+
+.fh-cr-needed-count[hidden] {
+	display: none;
+}
+
+/* The lines that did not come (Received 0), at the bottom under "Did not come · N": dimmed, not hidden.
+   The divider is an ordinary row: it scrolls under the frozen headings like any line. */
+.fh-cr-order .fh-cr-grid tr.fh-cr-gone-head > td {
+	padding: 8px 10px 6px;
+	border-top: 2px solid var(--fh-border, #3a3a3a);
+	background: var(--fh-bg-secondary, #2d2d2d);
+	color: var(--fh-text-secondary, #a0a0a0);
+	font-size: 12px;
+	font-weight: 600;
+	white-space: normal;
+}
+
+.fh-cr-order .fh-cr-grid tr.fh-cr-line.is-gone > td {
+	color: var(--fh-text-secondary, #a0a0a0);
+}
+
+.fh-cr-order .fh-cr-grid tr.fh-cr-line.is-gone .fh-cr-input {
+	opacity: 0.6;
+}
+
+.fh-cr-order .fh-cr-grid tr.fh-cr-line.is-gone .fh-cr-input:focus {
+	opacity: 1;
 }

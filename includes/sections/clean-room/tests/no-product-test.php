@@ -507,7 +507,7 @@ check( '… and a "??" group says "needs identifying", not "no product"', false 
 $store->update_stay_fields( $trashed, array( 'product_id' => 0 ) );
 $store->stays[ $trashed ]['status'] = 'closed'; // Out of the room again: the lists below count what the world() made.
 $stays_src = (string) file_get_contents( Clean_Room::path() . 'views/stays.php' );
-check( '… where an open stay\'s "no product" now reads "no product yet" and links to the list, from the states read once for the page', false !== strpos( $stays_src, 'No_Product::tag_text()' ) && false !== strpos( $stays_src, 'Admin_No_Product::url()' ) && false !== strpos( $stays_src, 'use ( $today, $sizes, $fh_states )' ) && false !== strpos( $stays_src, '$fh_states[ (int) $fh_stay[\'id\'] ]' ) );
+check( '… where an open stay\'s "no product" now reads "no product yet" and links to the list, from the states read once for the page', false !== strpos( $stays_src, 'No_Product::tag_text()' ) && false !== strpos( $stays_src, 'Admin_No_Product::url()' ) && false !== strpos( $stays_src, 'use ( $today, $sizes, $fh_states, $fh_line_groups )' ) && false !== strpos( $stays_src, '$fh_states[ (int) $fh_stay[\'id\'] ]' ) );
 check( '… a closed stay is history: it keeps the quiet "no product", unmarked', false !== strpos( $stays_src, "'none' === \$fh_np && ! \$open" ) );
 
 /* ------------------------------------------------------------------ */

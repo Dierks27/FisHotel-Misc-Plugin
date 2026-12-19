@@ -431,6 +431,7 @@ class Orders {
 				'said'    => array_key_exists( 'split', $row ), // An emptied field forgets the plan; a missing one says nothing.
 				'live'    => Splits::live_of( $line ),
 				'code'    => isset( $row['code'] ) && is_scalar( $row['code'] ) && ! is_bool( $row['code'] ) ? (string) substr( trim( preg_replace( '/\s+/', ' ', preg_replace( '/[\x00-\x1F\x7F<>]/', ' ', (string) $row['code'] ) ) ), 0, 40 ) : null,
+				'sci_off' => isset( $row['sci_sent_off'] ) && is_scalar( $row['sci_sent_off'] ) && '1' === trim( (string) $row['sci_sent_off'] ), // "none" under a "sent as" note (0.46.38.1).
 				'species' => $line['species'],
 				'id'      => (int) $line['id'],
 			);
@@ -1133,6 +1134,24 @@ class Orders {
 	}
 
 	/**
+	 * The groups of a check-in that came in with no live fish — every fish
+	 * dead on arrival (pure, 0.46.38.1). Such a group gets no QT start, so
+	 * the result says why its QT start count is smaller.
+	 *
+	 * @param array[] $created check_in()['created'] rows (qty, doa, splits).
+	 * @return int
+	 */
+	public static function no_live_groups( array $created ) {
+		$n = 0;
+		foreach ( $created as $row ) {
+			if ( (int) ( $row['qty'] ?? 0 ) <= (int) ( $row['doa'] ?? 0 ) ) {
+				$n += 1 + count( (array) ( $row['splits'] ?? array() ) );
+			}
+		}
+		return $n;
+	}
+
+	/**
 	 * The check-in result in one line.
 	 *
 	 * @param array $result check_in().
@@ -1155,7 +1174,7 @@ class Orders {
 		if ( ! $result['created'] && ! empty( $result['held'] ) ) {
 			$text = __( 'Nothing was checked in.', 'fishotel-misc-plugin' ); // Tie::held_text() says why.
 		} elseif ( ! $result['created'] ) {
-			$text = __( 'Nothing to check in: every line with fish is already in a tank.', 'fishotel-misc-plugin' );
+			$text = __( 'Nothing to check in: every line with fish was already checked in.', 'fishotel-misc-plugin' );
 		} else {
 			/* translators: 1: stays created, 2: tank numbers */
 			$text = sprintf( _n( '%1$d group checked in to Tank %2$s.', '%1$d groups checked in to Tank %2$s.', $n, 'fishotel-misc-plugin' ), $n, implode( ', ', $tanks ) );
@@ -1184,10 +1203,17 @@ class Orders {
 		if ( $qt_groups > 0 && '' !== (string) ( $result['qt_start'] ?? '' ) ) {
 			// Start QT late: "QT starts Mon 12-14-26 for these 6 groups."
 			$text .= ' ' . Qt_Start::checkin_sentence( (string) $result['qt_start'], $qt_groups, (string) ( $result['today'] ?? $result['qt_start'] ) );
+			// Why the two numbers differ (0.46.38.1: "50 groups checked in … for these 45 groups"): a group with
+			// no live fish — every fish dead on arrival — gets no QT start.
+			$dead = self::no_live_groups( (array) $result['created'] );
+			if ( $dead > 0 && $qt_groups < $n ) {
+				/* translators: %d: groups */
+				$text .= ' ' . sprintf( _n( '%d group came in with no live fish (all dead on arrival), so it has no QT start.', '%d groups came in with no live fish (all dead on arrival), so they have no QT start.', $dead, 'fishotel-misc-plugin' ), $dead );
+			}
 		}
 		if ( (int) $result['skipped'] > 0 ) {
 			/* translators: %d: lines skipped */
-			$text .= ' ' . sprintf( _n( '%d line skipped (already in a tank, or nothing received).', '%d lines skipped (already in a tank, or nothing received).', (int) $result['skipped'], 'fishotel-misc-plugin' ), (int) $result['skipped'] );
+			$text .= ' ' . sprintf( _n( '%d line skipped (already checked in, or nothing received).', '%d lines skipped (already checked in, or nothing received).', (int) $result['skipped'], 'fishotel-misc-plugin' ), (int) $result['skipped'] );
 		}
 		foreach ( (array) $result['created'] as $row ) {
 			if ( '' !== (string) ( $row['stock'] ?? '' ) ) {
