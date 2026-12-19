@@ -2855,6 +2855,24 @@ check_same(
 	array( '12-19 todo ["Copper test"] card 2026-12-20 [] today [] red []', $a36_cm[1], $a36_cm[2] ),
 	$a36( '14 Day CF', array( array( 19, '06:30:00', '14 Day CM' ) ), false, null, 21 )
 );
+// - g1 (pass D check, must A): on CQ, everything done; 12-19 (CQ's day 15) at 7:45 AM to 14 Day CF (the To do of
+//   12-19 is CF's day 15: "Copper test", "Move to the Clean Room"), at 3:30 PM to 14 Day CM. The day ended on CM.
+//   CM's Metronidazole days are 2, 4, … 12 (12-06 … 12-16): every one is gone by 12-19, so the change asks none of
+//   them (ROUND-4 P1.7) and starts no run — CM's day 16 (12-20) is the Clean Room day, as 0.46.38: the To do of 12-20
+//   asks "Bath, then move to the Clean Room", nothing past due on 12-20, on 12-21 "move was due 12-20-26".
+// - g2: the same with CQ to 14 Day CM at 3:30 PM only (no CF that morning; the To do of 12-19 is CQ's "Copper test"):
+//   the same days (0.46.38: the same).
+$a36_g = '12-19 todo ["Copper test","Move to the Clean Room"] card 2026-12-19 [] today [] red []';
+check_same(
+	'g1: CQ, CF at 7:45 AM and CM at 3:30 PM of CQ\'s day 15: CM\'s day 16 the next morning, no Metronidazole asked',
+	array( $a36_g, $a36_cm[1], $a36_cm[2] ),
+	$a36( 'CQ', array( array( 19, '07:45:00', '14 Day CF' ), array( 19, '15:30:00', '14 Day CM' ) ), false, null, 21 )
+);
+check_same(
+	'g2: CQ to 14 Day CM at 3:30 PM of CQ\'s day 15 (its Metronidazole days all gone): CM\'s day 16, no run started',
+	array( '12-19 todo ["Copper test"] card 2026-12-20 [] today [] red []', $a36_cm[1], $a36_cm[2] ),
+	$a36( 'CQ', array( array( 19, '15:30:00', '14 Day CM' ) ), false, null, 21 )
+);
 foreach ( array( 'd1' => 'CQ', 'd2' => '14 Day CM' ) as $k => $tpl ) {
 	$got = $a36( '14 Day CF', array( array( 19, '19:00:00', $tpl ) ), false, array( 19, '12:00:00', 121 ), 21 );
 	check_same(

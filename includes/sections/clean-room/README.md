@@ -2541,7 +2541,11 @@ Temporary tanks get their own update later, on a design of their own.
   stint also has goes on (the arrival rule) when it still held the day the
   stint began, or when what it missed was asked in the stint before;
   otherwise nothing due before the stint began is a fact about the group:
-  the run starts on the new plan's first day of it on or after that day,
+  the run starts on the new plan's first day of it on or after that day
+  (when every day of it on the new plan is already gone, it starts no run
+  at all and the new schedule's own bath day stands, as 0.46.38 — CQ
+  changed to 14 Day CM on day 15 asks no Metronidazole: CM's doses are
+  days 2 to 12 — unless the water is on that run for other fish),
   with the doses from that day on — and the last real dose given no more
   than the gap before it, so the next dose is never asked the day after a
   dose ("Dose 2 of 5 (planned 12-04-26; this run began on 12-08-26).").

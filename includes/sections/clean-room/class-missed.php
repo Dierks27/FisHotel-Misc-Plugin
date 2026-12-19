@@ -2628,7 +2628,7 @@ class Missed {
 				}
 			}
 			if ( $fresh ) {
-				$first = $from;
+				$first = '';
 				foreach ( (array) $plan['days'] as $day ) {
 					$on = Replay::add_days( (string) $start, (int) $day - 1 );
 					if ( strcmp( $on, $from ) >= 0 ) {
@@ -2636,6 +2636,12 @@ class Missed {
 						break;
 					}
 				}
+				if ( '' === $first && ! Replay::is_date( $join ) ) {
+					// Every day of it on this plan is gone: a change never asks a step on a day already gone (ROUND-4
+					// P1.7), so it starts no run here (as 0.46.38 reads the schedule) — unless the water is on it.
+					return self::idle_walk( $rule, $plan, (string) $start );
+				}
+				$first = '' !== $first ? $first : $from;
 				// The doses from then on — and a real dose given no more than the gap before (in the water before, or
 				// before the schedule came in force): the dose is real, it counts (never two days running).
 				// Of those given before, only the last one (the run starts there: never a dose asked the day after it).
@@ -2979,8 +2985,8 @@ class Missed {
 						$walk = self::stint_walk( $run['rule'], $run['plan'], $rstart, $begin, $d, $a, $left, $as, $pv, $join, '', $open );
 					}
 				}
-				if ( 'done' === $walk['state'] && ! isset( $out['done'][ $med ] ) ) {
-					$out['done'][ $med ] = $walk;
+				if ( 'done' === $walk['state'] && empty( $walk['idle'] ) && ! isset( $out['done'][ $med ] ) ) {
+					$out['done'][ $med ] = $walk; // (A run that asked nothing there is not done: a later plan may ask it.)
 				}
 				$cur[ $med ]         = array(
 					'rule'  => $run['rule'],

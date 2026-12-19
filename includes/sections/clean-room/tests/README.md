@@ -1077,7 +1077,9 @@ system temp directory (`FH_TEST_TMP` overrides).
   or held; the same with the day's copper test not done (every schedule
   of the day asked it): listed; 14 Day CF changed to 14 Day CM (it has a
   Metronidazole run) on CF's move day, at 7 PM or at 6:30 AM: CM's day
-  16, no new run started; moved to the Clean Room at noon of its
+  16, no new run started; CQ changed to 14 Day CM on CQ's day 15 (with
+  or without 14 Day CF that morning; CM's Metronidazole days are all
+  gone): CM's day 16, no run started; moved to the Clean Room at noon of its
   move day and the schedule changed that evening: nothing listed or
   asked; a change on a later day: the Clean Room day stays (done is
   done); A35
