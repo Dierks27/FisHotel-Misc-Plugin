@@ -1184,7 +1184,7 @@
 
 	var state = {
 		screen: cfg.screen || {},
-		view: cfg.view === 'calc' ? 'calc' : 'tank',
+		view: cfg.view === 'calc' ? 'calc' : (cfg.view === 'voice' && root.fhVoiceCheck ? 'voicecheck' : 'tank'), // "&voice=1": the Voice check (0.46.38.1) — not the Mic screen, whose view is 'voice'.
 		pending: null,
 		voice: null,
 		form: {},
@@ -1224,6 +1224,20 @@
 		usDate: usDate,
 		plusDays: plusDays,
 		qtMaxLate: QT_START_MAX_LATE
+	}) : null;
+
+	/*
+	 * Voice check (0.46.38.1): js/front-desk-voice.js is inlined only for
+	 * "&voice=1"; the practice screen draws itself with this page's tools
+	 * and makes no request.
+	 */
+	var voiceUi = root.fhVoiceCheck && typeof root.fhVoiceCheck.mount === 'function' ? root.fhVoiceCheck.mount({
+		el: function () { return el.apply(null, arguments); },
+		i18n: i18n,
+		cfg: cfg,
+		header: function (title, sub) { return header(title, sub); },
+		bar: function (buttons) { bar(buttons); },
+		button: function (label, cls, onClick, disabled) { return button(label, cls, onClick, disabled); }
 	}) : null;
 
 	/* The Today strip's open / closed state, kept for the session (a reload or the next tank keeps it). */
@@ -1887,6 +1901,11 @@
 		barNode = null;
 		barInner = null;
 
+		if (voiceUi && voiceUi.isView(state.view)) {
+			voiceUi.render(app); // Voice check (0.46.38.1): practice, needs no table.
+			root.scrollTo(0, 0);
+			return;
+		}
 		if (!state.screen.tablesOk) {
 			app.appendChild(el('div', { class: 'fh-fd-empty', text: t('noTables', 'The Systems tables are missing.') }));
 			return;
@@ -2205,7 +2224,8 @@
 		renderGrid(app, function (tk) { root.location.href = tk.url; }, 0, { setUp: function () { go('setup', {}); } });
 		app.appendChild(el('div', { class: 'fh-fd-links' }, [
 			el('a', { href: cfg.boardUrl, text: t('board', 'Systems board') }),
-			el('button', { type: 'button', text: t('calculator', 'Calculator'), on: { click: function () { go('calc'); } } })
+			el('button', { type: 'button', text: t('calculator', 'Calculator'), on: { click: function () { go('calc'); } } }),
+			el('a', { href: cfg.baseUrl + '&voice=1', text: t('voiceCheckLink', 'Voice check (practice)') }) // Voice check (0.46.38.1): its own address, a page of its own.
 		]));
 	}
 
