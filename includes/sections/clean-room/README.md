@@ -557,7 +557,14 @@ per group, only where the value really changes):
   answer ends "QT started Mon 12-14-26 for these 6 groups." Groups are
   counted as groups in the whole answer: a split line makes one more
   group per further tank ("30 groups checked in … for these 30 groups";
-  until 0.46.37 the first number counted lines).
+  until 0.46.37 the first number counted lines). A group with no live
+  fish (all dead on arrival) gets no QT start, and the answer says so
+  when that is why the numbers differ (0.46.38.1): "5 groups came in
+  with no live fish (all dead on arrival), so they have no QT start."
+  (`Orders::no_live_groups()`). The question, the button's title and the
+  answer say "lines of this order that were already checked in are
+  skipped" / "(already checked in, or nothing received)" — "already in a
+  tank" was read as "a tank that already has fish".
 - **The fish order's QT start card** (under Ready to ship, once the order
   has groups): "QT started on the Received day (12-11-26)." (groups
   received on different days: "QT started on each group's Received
@@ -666,7 +673,11 @@ per group, only where the value really changes):
   toast, when a QT start is set and the Spa building holds another group
   on day 1 or later, say once "Spa 500 is on day 9 of 14 Day CM for 1
   other group. These fish are in that water from today; a later QT start
-  only moves their own schedule." Nothing is refused, nothing is ticked
+  only moves their own schedule." For fish whose Received day is before
+  today (a late check-in, a bag confirmed days later, a desk Arrival
+  dated back) it says since when: "These fish have been in that water
+  since 12-14-26; …" (0.46.38.1, one place for the order page, the
+  phone's read-back and the desk). Nothing is refused, nothing is ticked
   for the owner (`Qt_Start::dosing_sentence()`, `building_dosing()`,
   `dosing_for_tank()`). The Unpack read-back says it too, in amber, for
   each tank of the bag, when these fish start QT late (the screen carries
@@ -922,7 +933,12 @@ choices ("24 in purple firefish", asked about as above). Otherwise "in" is
 a place: "two in 511", "6 in tank 522", "two in the 511", "two in five
 eleven", and one word then a number is always a tank, whatever the word —
 "2 in spa 521", "2 in QT 521", "1 in spa 521 yellow tang", "3 yellow tang 2
-in spa 521 and 1 in spa 522". "3 in six line wrasse" with no other count is
+in spa 521 and 1 in spa 522" — Spa and QT name the tank as "tank" does,
+so the count said before it is that tank's: 2 + 1, as "2 in 521 and 1 in
+522" (`Unpack_Parser::TANK_WORDS`; until the last review it read 0 + 0).
+A "the" / "of" between the size and the name is skipped: "a 4 in the six
+line wrasse" is 1 fish · 4 in, "24 in the purple firefish" is asked like
+"24 in purple firefish". "3 in six line wrasse" with no other count is
 3 fish, as before. A number after "in" is a tank unless it starts the name
 of a line on the order (`Unpack_Parser::inch_in()`, `starts_name()`); no
 number is ever dropped.
@@ -3350,7 +3366,40 @@ tabs above it:
   phone) keeps its width and the page scrolls sideways — never a box of
   its own, which would carry the headings out of the window once it
   reached its end. An open
-  fish search list lies over them; printing is unchanged. **Received: all as ordered** sits in
+  fish search list lies over them; printing is unchanged.
+  **Boxes still needed before check-in** (0.46.38.1): on a line with live
+  fish (Received − DOA above 0) the Tank box while it says "auto" and the
+  Size box while it says "—" get a faint red tone, with the title and
+  screen-reader words "needed before check-in"; it goes as soon as the
+  box is filled (live, as he types) and comes back if it is emptied. A
+  split line counts as having a tank; a line with nothing received, with
+  every fish dead, or already checked in needs nothing. Beside *Check in
+  received fish*: "3 lines still need a tank or a size", a link to the
+  first (`neededOf()`, `neededText()` in `js/order-entry.js`). "auto" is
+  still allowed — the check-in question names those lines: "Lines 4, 9:
+  no tank chosen — the site picks one." (`autoTankText()`).
+  **Did not come** (0.46.38.1): once any line has a Received number above
+  0, the lines whose Received is 0 are shown at the bottom under a
+  divider row "Did not come · N", dimmed, in their own order — in Entry
+  and Numbers. Display only (`shownOrder()`): the line numbers (#), what a
+  Save posts (`packLines()` / `postOrder()`: line order) and the totals
+  never change; rows move when the page loads and after a successful
+  Save, never while he types; Enter and Tab follow what is shown; *Add
+  line* puts a new line above the divider. An order with nothing
+  received yet shows no divider. The divider is an ordinary row: it
+  scrolls under the frozen headings.
+  **Save tidies the page** (0.46.38.1: "the Save at the top seems to work
+  but all the splits still show"): after a successful Save every open
+  split editor folds back to its summary ("2 tanks · Edit split") — an
+  offered split never used stays, as on a reload — and the lines that
+  did not come go to their place; the owner stays where he was: the line
+  he is in (else the first line under the headings) keeps its place on
+  the screen, and the field he was in keeps the focus (`placeAnchor()`,
+  `foldAfterSave()`, the `fhcr:saved` event). A line the Save moves is
+  never the one kept in place. *Correct the fish…*, which reloads the
+  page, opens it at the same line again (sessionStorage, two minutes).
+  A refused Save folds nothing and loses nothing typed.
+  **Received: all as ordered** sits in
   Entry's head too. **Enter goes down a column** in every number box and
   never saves by accident; **Tab goes down** the receiving columns —
   Received, then DOA, Box #, % of box (or Bags) — while Tab in Ordered
@@ -4418,6 +4467,31 @@ one go:
    what and when. A change of size alone writes none;
 4. the **remembered box share** of the corrected fish is written, and
    the one counted under the wrong fish given back.
+
+**The Sci name** (0.46.38.1: "when I Correct a fish … it deletes the sci
+name and simply leaves it blank"). The panel — on the order page and the
+Stays tab — has a **Sci name** box. Picking a fish from the list fills it
+with the name the list shows: the species list's, else the product's own
+(a product with no species-list row used to leave the line's EMPTY). For
+a picked fish the server works the name out again itself
+(`Identify::fish_from()`), never from the post; a name typed in the box
+is the owner's own and is stored as typed (cleaned). A fish typed that is
+on no record (no product, no species-list fish) leaves the box empty, and
+under it "sent as: <the name the line or group had>" with **Use it**,
+which puts that name back in the box. The old name is kept on the line /
+group (`sci_sent_as`, written the first time a name is wiped, never
+overwritten) and shown under the empty Sci name wherever that line or
+group shows it — the order line, the Stays tab — until a Sci name is
+saved, or **none** dismisses it (`sci_sent_off`). The same fish typed
+again (`Identify::same_fish()`, to set a size) changes no Sci name; what
+the box holds at Save is stored; *Still unknown (??)* keeps its rule. The
+top of the order counts the lines with a fish, an empty Sci name and a
+"sent as" note — amber "N sci names to look up" beside "?? N to
+identify", a link to the first. A line blanked before this update has no
+"sent as" (nothing is shown, nothing invented); "as written" / "arrived
+labeled" texts stay as they are. The phone and an older page (no box)
+keep the rule from before, now with the product's own name. Database
+1.10 adds `order_lines.sci_sent_as` and `sci_sent_off` (and the stays').
 
 The same correction runs when the species or the size is changed in the
 Stays tab's **Edit**, and when the species, the ?? box or the size of a
