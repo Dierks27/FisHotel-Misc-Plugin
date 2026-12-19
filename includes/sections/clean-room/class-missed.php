@@ -1195,17 +1195,21 @@ class Missed {
 	 * are not joiners of each other.
 	 *
 	 * A group put in later (its first record typed on a later day than
-	 * this group's — first_known()) and dated back never makes this group
-	 * a joiner: the owner's batch was there, checked and asked, before
-	 * that group was typed, and a group typed in dated back is never a
+	 * this group's — first_known() — and than this group's QT start) and
+	 * dated back never makes this group a joiner: the owner's batch was
+	 * there, checked and asked, before that group was typed, and a group
+	 * typed in dated back is never a
 	 * reason for a real missed step to go away unanswered (the merged
 	 * 0.46.39 on 0.46.38.1, whose phone unpack dates the fish the Received
 	 * day up to 14 days back). Such a group — first typed on K, after its
 	 * own D — is itself the joiner when another group typed before K
 	 * started before K, stood in that water at the end of K − 1 with fish,
 	 * and K is not after that group's planned bath / move day there (the
-	 * same test, with K for D). A group with no typing day known reads as
-	 * before.
+	 * same test, with K for D). A group typed before its own QT start
+	 * (Start QT late, a hold answer, a QT-start edit) counts a group typed
+	 * up to that QT start as before. Two groups first typed on the same
+	 * day are never told apart by typing: their QT starts decide, as
+	 * before. A group with no typing day known reads as before.
 	 *
 	 * @param int    $id     The group.
 	 * @param string $start  Its start_of() (D).
@@ -1232,8 +1236,8 @@ class Missed {
 					continue;
 				}
 				$typed = (string) ( $info[3] ?? '' );
-				if ( Replay::is_date( $typed ) && Replay::is_date( $known ) && ( $late ? strcmp( $typed, $known ) >= 0 : strcmp( $typed, $known ) > 0 ) ) {
-					continue; // Typed in after this group: never a quarantine this group came into.
+				if ( Replay::is_date( $typed ) && Replay::is_date( $known ) && ( $late ? strcmp( $typed, $known ) >= 0 : strcmp( $typed, max( $known, (string) $start ) ) > 0 ) ) {
+					continue; // Typed in after this group and after its QT start: never a quarantine this group came into.
 				}
 				if ( self::water_on( (array) $info[1], $eve ) === (string) $w && ( ! isset( $info[2] ) || ( $info[2] )( $eve ) ) && ( $end <= 0 || strcmp( $day, Replay::add_days( (string) $info[0], $end - 1 ) ) <= 0 ) ) {
 					return $day;

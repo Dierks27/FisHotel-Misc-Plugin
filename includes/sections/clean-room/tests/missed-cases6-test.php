@@ -386,6 +386,66 @@ foreach ( array( '2026-11-28', '2026-12-10' ) as $dated ) {
 	check_same( "dated $dated, 12-10: nothing held", array(), $m10['held'] );
 }
 
+echo "\nC3. A group typed before its own QT start (Start QT late, a hold answer, a QT-start edit)\n";
+
+// Test Goby (511) checked in to Building 500 (14 Day CM) on 12-01, typed that day, with no step logged; its QT start is
+// set to 12-10 — on 12-10, or already on 12-01 for 12-10 — or to 12-06 (set on 12-10). Test Blenny (512) is checked in
+// on 12-05 (typed 12-05, QT 12-05) and every step of its schedule is logged from 12-05 to 12-22. The Blenny's
+// quarantine runs from 12-05 to its planned move day 12-20 (day 16); on 12-09 (or 12-05 for a QT start of 12-06) the
+// Blenny stood in Building 500 with fish. So the Goby started its QT in a quarantine already running: not judged, the
+// same words as 0.46.39 alone ("started QT in Building 500 on 12-10-26 …", it stood there before), no red line on
+// any day up to 12-21, nothing held. Typing order does not change this: the Blenny was typed (12-05) after the Goby
+// (12-01) but before the Goby's QT start, so it is not a group put in later and dated back.
+foreach ( array( 'set 12-10 for 12-10' => array( 10, 10 ), 'set 12-01 for 12-10' => array( 1, 10 ), 'set 12-10 for 12-06' => array( 10, 6 ) ) as $how => $when ) {
+	$s        = fresh();
+	$s->clock = d( 1 ) . ' 10:00:00';
+	$a        = group( $s, 511, 'Test Goby', 3, d( 1 ) );
+	if ( 1 === $when[0] ) {
+		\FisHotel\Misc\Sections\Clean_Room\Qt_Start::set( $s, array( $a ), d( $when[1] ), array( 'actor_id' => 8, 'source' => 'manual' ), d( 1 ), $settings );
+	}
+	$s->clock = d( 5 ) . ' 10:00:00';
+	$b        = group( $s, 512, 'Test Blenny', 3, d( 5 ) );
+	perfect( $s, 5, d( 5 ), d( 5 ), d( 22 ) );
+	if ( 10 === $when[0] ) {
+		$s->clock = d( 10 ) . ' 10:00:00';
+		\FisHotel\Misc\Sections\Clean_Room\Qt_Start::set( $s, array( $a ), d( $when[1] ), array( 'actor_id' => 8, 'source' => 'manual' ), d( 10 ), $settings );
+	}
+	$s->clock = d( 21 ) . ' 19:00:00';
+	$words    = 'Test Goby · started QT in Building 500 on ' . ( 10 === $when[1] ? '12-10-26' : '12-06-26' ) . ', where a quarantine was already running';
+	$red      = array();
+	foreach ( array( 11, 13, 15, 18, 21 ) as $day ) {
+		$red = array_merge( $red, texts( m( $s, d( $day ) ) ) );
+	}
+	check_same( "$how: no red line from 12-11 to 12-21", array(), $red );
+	check_same( "$how: the Goby is not judged and listed in 0.46.39's words, reads as 0.46.38", '', apart_on( $s, $a, array( d( 11 ), d( 15 ), d( 21 ) ), $words ) );
+	check( "$how: the Blenny is judged (not listed)", ! isset( not_checked_of( m( $s, d( 15 ) ) )[ $b ] ) );
+}
+
+echo "\nC4. Two batches typed the same day into one building, one dated back further\n";
+
+// Test Goby and Test Blenny typed on 12-10 into 511, dated 12-01, every step logged 12-01..12-09; Test Wrasse typed
+// the same day 12-10 into 513, dated 11-28, no copper. Typing order cannot tell them apart (one day), so the QT-start
+// order of 0.46.39 alone decides, exactly: the Wrasse (QT 11-28) is judged and held ("QT has not started … no copper
+// since 11-28-26 … (12 days)" on 12-10); the Goby and the Blenny (QT 12-01) came into its quarantine (it stood in
+// Building 500 on 11-30 with fish; its planned move day is 12-13): listed "came into Building 500 on 12-01-26 …".
+$s        = fresh();
+$s->clock = d( 10 ) . ' 09:00:00';
+$a        = group( $s, 511, 'Test Goby', 3, d( 1 ) );
+$b        = group( $s, 511, 'Test Blenny', 3, d( 1 ) );
+perfect( $s, 5, d( 1 ), d( 1 ), d( 9 ), array( 'cu@' . d( 8 ) ) );
+$s->clock = d( 10 ) . ' 10:00:00';
+$c        = group( $s, 513, 'Test Wrasse', 2, '2026-11-28' );
+$m10      = m( $s, d( 10 ) );
+check_same( 'same day: the Wrasse (dated furthest back) is held, as on 0.46.39 alone', array( 'Building 500 · QT has not started for 2 × Test Wrasse, Tank 513: no copper since 11-28-26, their QT start day (12 days). Nothing else is due for them until it starts.' ), texts( $m10 ) );
+check_same(
+	'same day: the Goby and the Blenny are listed, as on 0.46.39 alone',
+	array(
+		$a => 'Test Goby · came into Building 500 on 12-01-26, where a quarantine was already running',
+		$b => 'Test Blenny · came into Building 500 on 12-01-26, where a quarantine was already running',
+	),
+	not_checked_of( $m10 )
+);
+
 /* ================================================================== */
 /*  The list's words                                                   */
 /* ================================================================== */

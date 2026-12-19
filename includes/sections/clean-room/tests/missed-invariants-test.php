@@ -1361,7 +1361,8 @@ function inv_has_run( array $log, $w, $day, $med ) {
  *   QT start before D stood in W at the end of D − 1 with fish, and D is not after H's planned bath / move day there
  *   (H's QT start + the end day − 1 of the schedule W had on D − 1; no shift; no copper asked);
  * - typed later (the merged build, 0.46.39 on 0.46.38.1): H counts only when its first record was typed no later than
- *   this group's first record; a group first typed on K after its own D is also a joiner when such an H typed before
+ *   this group's first record or its QT start D, whichever is later (a group typed the same day as this one always
+ *   counts: the QT starts decide); a group first typed on K after its own D is also a joiner when such an H typed before
  *   K started before K, stood in W at the end of K − 1 with fish, and K is not after H's planned day (the same test,
  *   K for D). A typing day not known reads as before.
  */
@@ -1441,7 +1442,7 @@ function inv_judged( $s, $stay_id, $day, array $scheds ) {
 				continue;
 			}
 			$typed = inv_typed( $s, (int) $other );
-			if ( '' !== $typed && '' !== $known && ( $late ? $typed >= $known : $typed > $known ) ) {
+			if ( '' !== $typed && '' !== $known && ( $late ? $typed >= $known : $typed > max( $known, $start ) ) ) {
 				continue;
 			}
 			$os = Replay::is_date( $o['qt_start_date'] ?? null ) ? (string) $o['qt_start_date'] : (string) $o['checkin_date'];
