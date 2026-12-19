@@ -1652,9 +1652,12 @@ system temp directory (`FH_TEST_TMP` overrides).
   opaque, layered under an open suggestion list, screen only, top 0 on a
   phone, the lines wrapper no scroll box while the table fits and no
   other rule making a box around the headings scroll, and for Entry,
-  More columns and Numbers one narrow-box block each whose threshold is
+  More columns and Numbers one narrow block each whose threshold is
   the min-width it gives that table (1040 / 1020 px = the min-widths
-  those views already had).
+  those views already had) and that gives the wrapper no scroll box (the
+  page scrolls sideways; a box of its own took the headings out of the
+  window); the 12 px under the table are the frame's margin, none on the
+  wrapper inside it (it would not merge with the next paragraph's).
 - **sizes-tidy.test.js** — the tidy-up page's helpers (`js/sizes-tidy.js`):
   which rows count as set by hand, the fields of a request, and the loop
   that steps a run — to the end, through a failed step that is asked

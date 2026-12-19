@@ -2396,14 +2396,16 @@ a.fh-cr-unknown {
  *   and each heading sticks under WordPress's admin bar (its own height
  *   variable: 32 px, 46 px on a narrow screen; on a phone the bar scrolls
  *   away, so the top of the window);
- * - the table is wider than its box: it keeps its width and scrolls in its
- *   own box, sideways and down, no taller than the window, with the
- *   headings at the top of that box — still over their own columns.
+ * - the table is wider than its box (More columns / Numbers under 1280 px,
+ *   Entry on a phone): it keeps its width and the PAGE scrolls sideways.
+ *   Never a box of its own: once such a box reached its end the page went
+ *   on scrolling and took the headings out of the window with it.
  * The box is measured with a container query on .fh-cr-lines-frame
- * (views/order.php). Each threshold is the narrowest that view's table gets
- * and is also given to the table as its min-width there — so no table is
- * ever wider than a wrapper that does not scroll (a column made wider must
- * raise its number; tests/clean-room-admin.test.js checks they agree).
+ * (views/order.php); each threshold is the min-width that view's table
+ * gets there (a column made wider must raise its number;
+ * tests/clean-room-admin.test.js checks they agree). The frame is its own
+ * formatting context, so the 12 px under the table are its margin: one on
+ * the wrapper inside it would no longer merge with the next paragraph's.
  *
  * Stacking: page < the headings (3) < an open suggestion list (50) <
  * WordPress's admin bar and menus. A heading is opaque (the table's own
@@ -2415,8 +2417,13 @@ a.fh-cr-unknown {
 		container: fh-cr-lines / inline-size;
 	}
 
+	.fh-cr-order .fh-cr-lines-frame {
+		margin: 0 0 12px;
+	}
+
 	.fh-cr-order .fh-cr-lines-frame > .fh-cr-lines-wrap {
 		overflow: visible;
+		margin-bottom: 0;
 	}
 
 	.fh-cr-order .fh-cr-lines-wrap > .fh-cr-grid > thead > tr > th {
@@ -2445,47 +2452,20 @@ a.fh-cr-unknown {
 
 @media screen {
 	@container fh-cr-lines (max-width: 679.98px) {
-		.fh-cr-order[data-view="entry"]:not([data-more="1"]) .fh-cr-lines-frame > .fh-cr-lines-wrap {
-			overflow: auto;
-			max-height: calc(100vh - var(--wp-admin--admin-bar--height, 32px) - 24px);
-		}
-
 		.fh-cr-order[data-view="entry"]:not([data-more="1"]) .fh-cr-lines-wrap > .fh-cr-grid {
 			min-width: 680px;
-		}
-
-		.fh-cr-order[data-view="entry"]:not([data-more="1"]) .fh-cr-lines-wrap > .fh-cr-grid > thead > tr > th {
-			top: 0;
 		}
 	}
 
 	@container fh-cr-lines (max-width: 1039.98px) {
-		.fh-cr-order[data-view="entry"][data-more="1"] .fh-cr-lines-frame > .fh-cr-lines-wrap {
-			overflow: auto;
-			max-height: calc(100vh - var(--wp-admin--admin-bar--height, 32px) - 24px);
-		}
-
 		.fh-cr-order[data-view="entry"][data-more="1"] .fh-cr-lines-wrap > .fh-cr-grid {
 			min-width: 1040px;
-		}
-
-		.fh-cr-order[data-view="entry"][data-more="1"] .fh-cr-lines-wrap > .fh-cr-grid > thead > tr > th {
-			top: 0;
 		}
 	}
 
 	@container fh-cr-lines (max-width: 1019.98px) {
-		.fh-cr-order[data-view="numbers"] .fh-cr-lines-frame > .fh-cr-lines-wrap {
-			overflow: auto;
-			max-height: calc(100vh - var(--wp-admin--admin-bar--height, 32px) - 24px);
-		}
-
 		.fh-cr-order[data-view="numbers"] .fh-cr-lines-wrap > .fh-cr-grid {
 			min-width: 1020px;
-		}
-
-		.fh-cr-order[data-view="numbers"] .fh-cr-lines-wrap > .fh-cr-grid > thead > tr > th {
-			top: 0;
 		}
 	}
 }

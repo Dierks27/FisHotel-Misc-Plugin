@@ -472,7 +472,7 @@ check( 'while the table fits, its wrapper is no scroll box (a box that scrolls, 
 var clipsAncestor = [];
 nested.forEach( function ( r ) {
 	var ov = /(^|;|\s)overflow(-x|-y)?\s*:\s*(?!\s|visible)/.test( r.body );
-	if ( ! ov || r.at.some( function ( a ) { return /^@container fh-cr-lines/.test( a ); } ) ) {
+	if ( ! ov ) {
 		return;
 	}
 	r.selectors.forEach( function ( x ) {
@@ -497,9 +497,12 @@ Object.keys( VIEWS ).forEach( function ( v ) {
 	var box = inBlock.filter( function ( r ) { return r.selectors.indexOf( pre + ' .fh-cr-lines-frame > .fh-cr-lines-wrap' ) >= 0; } )[0];
 	var table = inBlock.filter( function ( r ) { return r.selectors.indexOf( pre + ' .fh-cr-lines-wrap > .fh-cr-grid' ) >= 0; } )[0];
 	var head = inBlock.filter( function ( r ) { return r.selectors.indexOf( pre + ' .fh-cr-lines-wrap > .fh-cr-grid > thead > tr > th' ) >= 0; } )[0];
-	check( v + ': narrower than ' + limit + ' px the table keeps ' + limit + ' px and scrolls in its own box (sideways and down, no taller than the window), the headings at that box\'s top — never wider than a wrapper that does not scroll',
-		limit > 0 && same && !! box && 'auto' === decl( box.body, 'overflow' ) && /^calc\(100vh - var\(--wp-admin--admin-bar--height, 32px\)/.test( decl( box.body, 'max-height' ) || '' )
-			&& !! table && limit + 'px' === decl( table.body, 'min-width' ) && !! head && '0' === decl( head.body, 'top' ),
+	// VERIFY of 12-18-26, MUST 1: a box of its own scrolled the headings out of the window once it reached its end
+	// (More columns / Numbers under 1280 px). Too narrow, the table keeps its width and the PAGE scrolls sideways:
+	// nothing between a heading and the window scrolls, so the headings stay under the admin bar at every width.
+	check( v + ': narrower than ' + limit + ' px the table keeps ' + limit + ' px and the page scrolls sideways — no box of its own (it would take the headings out of the window), the headings still under the admin bar',
+		limit > 0 && same && ! box && !! table && limit + 'px' === decl( table.body, 'min-width' ) && ! head
+			&& inBlock.every( function ( r ) { return null === decl( r.body, 'overflow' ) && null === decl( r.body, 'overflow-x' ) && null === decl( r.body, 'overflow-y' ) && null === decl( r.body, 'max-height' ); } ),
 		JSON.stringify( { at: at, rules: inBlock.length } ) );
 	// A min-width this view's table has anywhere else must not exceed the block's threshold (else it spills in the window mode).
 	var wider = nested.filter( function ( r ) {
@@ -508,9 +511,14 @@ Object.keys( VIEWS ).forEach( function ( v ) {
 	} );
 	check( v + ': no min-width elsewhere makes this view\'s table wider than ' + limit + ' px', limit > 0 && 0 === wider.length, JSON.stringify( wider.map( function ( r ) { return r.selectors.join( ',' ) + ' ' + decl( r.body, 'min-width' ); } ) ) );
 } );
+// VERIFY of 12-18-26, MUST 2: the frame is its own formatting context, so a margin on the wrapper inside it no
+// longer merged with the next paragraph's (12 px more under the table). The 12 px are the frame's; the wrapper has none.
+var frameMargin = nested.filter( function ( r ) { return r.selectors.indexOf( '.fh-cr-order .fh-cr-lines-frame' ) >= 0 && decl( r.body, 'margin' ); } )[0];
+check( 'no extra space under the lines table: the frame carries the 12 px margin, the wrapper inside it none (it would not merge with the next paragraph\'s)',
+	!! frameMargin && '0 0 12px' === decl( frameMargin.body, 'margin' ) && !! windowMode && '0' === decl( windowMode.body, 'margin-bottom' ) );
 var minMore = /\.fh-cr-order\[data-view="entry"\]\[data-more="1"\] \.fh-cr-grid \{\s*min-width: (\d+)px;/.exec( adminCss );
 var minNumbers = /\.fh-cr-order\[data-view="numbers"\] \.fh-cr-grid \{\s*min-width: (\d+)px;/.exec( adminCss );
-check( 'More columns and Numbers: the width at which they start to scroll in their box is exactly the min-width their table already has (1040 / 1020 px)',
+check( 'More columns and Numbers: the width at which the page starts to scroll sideways is exactly the min-width their table already has (1040 / 1020 px)',
 	!! minMore && !! minNumbers && adminCss.indexOf( '@container fh-cr-lines (max-width: ' + ( minMore[1] - 1 ) + '.98px)' ) >= 0 && adminCss.indexOf( '@container fh-cr-lines (max-width: ' + ( minNumbers[1] - 1 ) + '.98px)' ) >= 0 );
 
 console.log( failures ? failures + ' of ' + checks + ' checks FAILED' : 'All ' + checks + ' checks passed' );
