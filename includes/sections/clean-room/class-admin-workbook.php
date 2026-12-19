@@ -783,6 +783,13 @@ class Admin_Workbook {
 			'i18n' => array_merge(
 				Splits::strings(),
 				array(
+					/* translators: %d: order lines */
+					'didNotCome'     => __( 'Did not come · %d', 'fishotel-misc-plugin' ), // 0.46.38.1: the lines with Received 0, at the bottom.
+					'needed'         => __( 'needed before check-in', 'fishotel-misc-plugin' ),
+					/* translators: %d: order lines (1) */
+					'neededOne'      => __( '%d line still needs a tank or a size', 'fishotel-misc-plugin' ),
+					/* translators: %d: order lines */
+					'neededMany'     => __( '%d lines still need a tank or a size', 'fishotel-misc-plugin' ),
 					'split'          => __( 'Split', 'fishotel-misc-plugin' ),
 					'edit'           => __( 'Edit split', 'fishotel-misc-plugin' ),
 					/* translators: %s: species */

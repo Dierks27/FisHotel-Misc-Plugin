@@ -1458,6 +1458,10 @@ class Admin {
 					'unknownHint'    => __( 'what it looks like (optional)', 'fishotel-misc-plugin' ),
 					/* translators: %s: a scientific name */
 					'sentAs'         => __( 'sent as: %s', 'fishotel-misc-plugin' ), // Under an empty Sci name (0.46.38.1).
+					/* translators: %s: a line number */
+					'autoTankOne'    => __( 'Line %s: no tank chosen — the site picks one.', 'fishotel-misc-plugin' ),
+					/* translators: %s: line numbers, "4, 9" */
+					'autoTankMany'   => __( 'Lines %s: no tank chosen — the site picks one.', 'fishotel-misc-plugin' ),
 					'notStandard'    => __( 'not a standard size', 'fishotel-misc-plugin' ),
 					'box'            => Admin_Workbook::box_strings(),
 				),

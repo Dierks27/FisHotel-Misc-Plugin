@@ -699,8 +699,52 @@
 			}
 			rows[m[1]][m[2]] = wellFormed(field.value);
 		});
+		// By the row's number, not by where it stands on the page: the lines that did not come are SHOWN
+		// at the bottom (0.46.38.1), and the order a Save posts is the line order — the numbers never move.
+		order.sort(function (a, b) {
+			var na = /^\d+$/.test(a) ? parseInt(a, 10) : Infinity;
+			var nb = /^\d+$/.test(b) ? parseInt(b, 10) : Infinity;
+			return na === nb ? 0 : (na < nb ? -1 : 1);
+		});
 		out.push({ name: 'lines_json', value: JSON.stringify(order.map(function (key) { return rows[key]; })) });
 		return out;
+	}
+
+	/**
+	 * The rows of the order form in LINE order (pure, 0.46.38.1): by the
+	 * number in their field names (lines[N][…]), a row not numbered yet (a
+	 * line just added, "__i__") after the others in the order given. What
+	 * the page renumbers and what a Save's answer is matched to — never
+	 * where a row is shown.
+	 *
+	 * @param {Object[]} rows {key: the number in its names, or '' / '__i__'}, as shown.
+	 * @return {number[]} Indexes into rows.
+	 */
+	function postOrder(rows) {
+		return (rows || []).map(function (row, i) {
+			var key = String(row && row.key !== null && typeof row.key !== 'undefined' ? row.key : '');
+			return { i: i, n: /^\d+$/.test(key) ? parseInt(key, 10) : Infinity };
+		}).sort(function (a, b) {
+			return a.n === b.n ? a.i - b.i : (a.n < b.n ? -1 : 1);
+		}).map(function (x) { return x.i; });
+	}
+
+	/**
+	 * The check-in question's sentence about the lines left on "auto"
+	 * (pure, 0.46.38.1): "Lines 4, 9: no tank chosen — the site picks
+	 * one." '' when every line with live fish has a tank (or a split).
+	 *
+	 * @param {number[]} numbers The line numbers (#) as shown.
+	 * @param {Object}   words   autoTankOne, autoTankMany.
+	 * @return {string}
+	 */
+	function autoTankText(numbers, words) {
+		var w = words || {};
+		var list = (numbers || []).filter(function (n) { return parseInt(n, 10) > 0; });
+		if (!list.length) {
+			return '';
+		}
+		return list.length === 1 ? fmt(w.autoTankOne || 'Line %s: no tank chosen — the site picks one.', String(list[0])) : fmt(w.autoTankMany || 'Lines %s: no tank chosen — the site picks one.', list.join(', '));
 	}
 
 	/**
@@ -885,9 +929,11 @@
 	 * @param {string}   today    Site date.
 	 * @param {Object}   words    confirmCheckinOn / confirmCheckinToday / confirmCheckinFuture.
 	 * @param {Function} us       A date for a person (MM-DD-YY).
+	 * @param {Object}   qt       Start QT late: {day, dosing}, or null.
+	 * @param {string}   auto     autoTankText() (0.46.38.1), or ''.
 	 * @return {string}
 	 */
-	function checkinConfirm(received, today, words, us, qt) {
+	function checkinConfirm(received, today, words, us, qt, auto) {
 		var w = words || {};
 		var show = typeof us === 'function' ? us : function (ymd) { return String(ymd || ''); };
 		var day = checkinDay(received, today);
@@ -905,6 +951,9 @@
 			if (qt.dosing) {
 				text += ' ' + String(qt.dosing);
 			}
+		}
+		if (auto) {
+			text += '\n\n' + String(auto); // The lines left on "auto" (0.46.38.1): the site picks their tank.
 		}
 		return text;
 	}
@@ -1599,6 +1648,8 @@
 		noProductPost: noProductPost,
 		emptyText: emptyText,
 		packLines: packLines,
+		postOrder: postOrder,
+		autoTankText: autoTankText,
 		saveReply: saveReply,
 		wellFormed: wellFormed,
 		renumber: renumber,
@@ -2608,6 +2659,9 @@
 				}
 				notice('fishotel-misc-notice--success', (res.data && res.data.message) || (i18n.saved || 'Saved.'));
 				$('.fh-cr-status').first().removeClass('is-error').addClass('is-ok').text(i18n.reloading || 'Saved. Reloading…');
+				if (target.line && typeof cfg.rememberPlace === 'function') {
+					cfg.rememberPlace(target.line); // The reloaded order opens at this line again (0.46.38.1).
+				}
 				root.setTimeout(function () { root.location.reload(); }, 1200);
 			}
 			function failed(res) {
@@ -2777,20 +2831,31 @@
 				$(this).closest('tr').find('input[name$="[box_pct]"]').val($(this).attr('data-pct')).trigger('input');
 			});
 
+			/* The line rows in LINE order (their numbers), wherever each is shown (0.46.38.1). */
+			function lineRows() {
+				var $rows = $lines.find('tr.fh-cr-line');
+				var keys = $rows.map(function () {
+					var m = /^lines\[([^\]]+)\]/.exec(String($(this).find('[name^="lines["]').first().attr('name') || ''));
+					return { key: m ? m[1] : '' };
+				}).get();
+				return $(postOrder(keys).map(function (i) { return $rows[i]; }));
+			}
+
 			function renumberLines() {
-				$lines.find('tr.fh-cr-line').each(function (row) {
+				lineRows().each(function (row) {
 					$(this).find('[name]').each(function () {
 						this.name = renumber([this.name], row, 'lines')[0];
 					});
 					$(this).find('.fh-cr-line__num').text(row + 1);
 				});
 			}
+			cfg.lineRows = lineRows; // The order editor (order-entry.js) reads the rows the same way.
 
 			function fillFigures(fig, ids, seen, costs) {
 				if (!fig) {
 					return;
 				}
-				$lines.find('tr.fh-cr-line').each(function (i) {
+				lineRows().each(function (i) {
 					var f = (fig.lines || [])[i];
 					var $row = $(this);
 					if (costs) {
@@ -2946,6 +3011,9 @@
 								.text(said.lasting)
 								.insertAfter($('.fh-cr-wrap .fh-cr-tabs').first());
 						}
+						// The page tidies itself as a reload would (0.46.38.1): split editors fold back, the lines
+						// that did not come go to the bottom, the owner stays at the same line (order-entry.js).
+						$order.trigger('fhcr:saved', [d]);
 						if (done) {
 							done(d);
 						} else if (d.reload) {
@@ -2981,7 +3049,12 @@
 					return;
 				}
 				var $row = $(template.innerHTML);
-				$lines.append($row);
+				var $gone = $lines.children('tr.fh-cr-gone-head');
+				if ($gone.length) {
+					$row.insertBefore($gone); // Where new lines go: above "Did not come" (0.46.38.1).
+				} else {
+					$lines.append($row);
+				}
 				renumberLines();
 				$row.find('.fh-cr-species').focus();
 			});
@@ -3150,7 +3223,9 @@
 						qt = null; // The Received day itself: QT starts on Received, nothing to write.
 					}
 				}
-				if (!root.confirm(checkinConfirm(received, cfg.today || '', words, dates ? dates.us : null, qt))) {
+				// The lines left on "auto" (0.46.38.1): the question names them — the site picks their tank.
+				var auto = typeof cfg.autoTankLines === 'function' ? autoTankText(cfg.autoTankLines(), i18n) : '';
+				if (!root.confirm(checkinConfirm(received, cfg.today || '', words, dates ? dates.us : null, qt, auto))) {
 					return;
 				}
 				var $btn = $button.prop('disabled', true);

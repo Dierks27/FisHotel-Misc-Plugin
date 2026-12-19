@@ -375,6 +375,121 @@
 		return whole(live) < 2 ? 'one' : 'tanks';
 	}
 
+	/**
+	 * Where the lines are SHOWN (pure, 0.46.38.1: "If we didnt get any of
+	 * the fish on the order those fish should simply fall down to the
+	 * bottom of the list"): once any line has a Received number above 0,
+	 * the lines whose Received is 0 go to the bottom, in their own order,
+	 * under "Did not come". A line whose Received is empty is not typed yet
+	 * and stays. Display only: the line numbers and the order a Save posts
+	 * never change (postOrder()).
+	 *
+	 * @param {Object[]} rows {key, at: the line's place in the order, received: as typed}.
+	 * @return {{came: string[], gone: string[]}} Keys, in the order to show them.
+	 */
+	function shownOrder(rows) {
+		var list = (rows || []).slice().sort(function (a, b) { return (a.at - b.at) || 0; });
+		var count = function (value) {
+			var text = String(value === null || typeof value === 'undefined' ? '' : value).replace(/^\s+|\s+$/g, '');
+			return /^\d+$/.test(text) ? parseInt(text, 10) : null;
+		};
+		var any = list.some(function (row) { return (count(row.received) || 0) > 0; });
+		var out = { came: [], gone: [] };
+		list.forEach(function (row) {
+			(any && count(row.received) === 0 ? out.gone : out.came).push(String(row.key));
+		});
+		return out;
+	}
+
+	/**
+	 * Which of a line's boxes are still needed before check-in (pure,
+	 * 0.46.38.1): on a line with live fish (Received − DOA above 0), the
+	 * Tank while it says "auto" — unless the line is split — and the Size
+	 * while it says "—". A line already checked in, with nothing received
+	 * or with every fish dead, needs nothing.
+	 *
+	 * @param {Object} row received, doa, tank ('' = auto), split (bool), size ('' = —), linked (bool).
+	 * @return {{tank: boolean, size: boolean}}
+	 */
+	function neededOf(row) {
+		var r = row || {};
+		var live = splitLive(r.received, r.doa);
+		if (r.linked || live === null || live < 1) {
+			return { tank: false, size: false };
+		}
+		return {
+			tank: String(r.tank || '') === '' && !r.split,
+			size: String(r.size || '') === ''
+		};
+	}
+
+	/**
+	 * The words beside "Check in received fish" (pure): '' when no line
+	 * needs anything.
+	 *
+	 * @param {number} n Lines that still need a tank or a size.
+	 * @param {Object} w neededOne, neededMany.
+	 * @return {string}
+	 */
+	function neededText(n, w) {
+		var words = w || {};
+		n = whole(n);
+		if (n < 1) {
+			return '';
+		}
+		return n === 1 ? fmt(words.neededOne || '1 line still needs a tank or a size', n) : fmt(words.neededMany || '%d lines still need a tank or a size', n);
+	}
+
+	/**
+	 * The line to keep in place when the page tidies itself after a Save
+	 * (pure): the line of the field the owner was in, when it is in view;
+	 * else the first line whose bottom is below the frozen headings. A line
+	 * that this Save moves (to or from "Did not come") is never the anchor:
+	 * what he looks at stays where it is, the moved line goes to its place.
+	 *
+	 * @param {Object[]} rows   {top, bottom, moved} of every line, as shown.
+	 * @param {number}   focus  The index of the line the owner was in (-1 = none).
+	 * @param {number}   below  The bottom of the frozen headings (or the admin bar).
+	 * @param {number}   height The window's height.
+	 * @return {number} An index, -1 when there is no line.
+	 */
+	function placeAnchor(rows, focus, below, height) {
+		var list = rows || [];
+		var still = function (i) { return list[i] && !list[i].moved; };
+		if (focus >= 0 && still(focus) && list[focus].bottom > below && list[focus].top < height) {
+			return focus;
+		}
+		for (var i = 0; i < list.length; i++) {
+			if (still(i) && list[i].bottom > below) {
+				return i;
+			}
+		}
+		for (var j = list.length - 1; j >= 0; j--) {
+			if (still(j)) {
+				return j;
+			}
+		}
+		return -1;
+	}
+
+	/**
+	 * The split editors a successful Save folds back to their summary
+	 * (pure): every open one but an offer that was never used — that is
+	 * only a proposal, drawn again as it was when the page loads.
+	 *
+	 * @param {Object[]} panels {offer: bool}.
+	 * @return {number[]} Their indexes.
+	 */
+	function foldAfterSave(panels) {
+		var out = [];
+		(panels || []).forEach(function (panel, i) {
+			if (!(panel && panel.offer)) {
+				out.push(i);
+			}
+		});
+		return out;
+	}
+
 	var api = {
 		offerLaysOut: offerLaysOut,
 		offerWhy: offerWhy,
@@ -388,6 +503,11 @@
 		onePerTank: onePerTank,
 		tanksById: tanksById,
 		nextField: nextField,
+		shownOrder: shownOrder,
+		neededOf: neededOf,
+		neededText: neededText,
+		placeAnchor: placeAnchor,
+		foldAfterSave: foldAfterSave,
 		fmt: fmt
 	};
 	if (typeof module !== 'undefined' && module.exports) {
@@ -432,7 +552,7 @@
 
 		function fitRows() {
 			var n = shownColumns();
-			$grid.children('tr.fh-cr-split-row, tr.fh-cr-identify').children('td').each(function () {
+			$grid.children('tr.fh-cr-split-row, tr.fh-cr-identify, tr.fh-cr-gone-head').children('td').each(function () {
 				if (parseInt(this.getAttribute('colspan'), 10) !== n) {
 					this.setAttribute('colspan', n);
 				}
@@ -653,6 +773,9 @@
 			}).join(' · ');
 			$said.text(split ? (list.length > 1 ? fmt(t.saidTanks || '%d tanks', list.length) : (byId[list[0].tank_id] ? byId[list[0].tank_id].label : '')) : '').attr('title', words);
 			$row.find('.fh-cr-split-open').text(split ? (t.edit || 'Edit') : (t.split || 'Split'));
+			if (typeof refreshNeeded === 'function') {
+				refreshNeeded(); // A split line counts as having a tank (0.46.38.1).
+			}
 		}
 
 		function tankSelect(parts, i) {
@@ -948,6 +1071,230 @@
 			}
 		}
 
+		/* ---- 0.46.38.1: did not come, needed boxes, a tidy Save that keeps the owner's place ---- */
+
+		var orderId = String($order.attr('data-order') || '');
+		var lastField = null; // The grid field the owner was in last.
+		$grid.on('focusin', 'tr.fh-cr-line input, tr.fh-cr-line select', function () {
+			lastField = this;
+		});
+
+		/* The number in a line row's field names (lines[N][…]): its place in the order. */
+		function keyOf($row) {
+			var m = /^lines\[([^\]]+)\]/.exec(String($row.find('[name^="lines["]').first().attr('name') || ''));
+			return m ? m[1] : '';
+		}
+
+		/* A line row with the rows that open under it (its split editor, the Correct the fish… panel). */
+		function withFollowers($row) {
+			return $row.add($row.nextUntil('tr.fh-cr-line, tr.fh-cr-gone-head'));
+		}
+
+		/*
+		 * The lines that did not come go to the bottom under "Did not come · N" (shownOrder()) — only
+		 * when the page loads and after a successful Save, never while the owner types. Display only:
+		 * the field names (the line numbers) stay as they are.
+		 */
+		function plan() {
+			var $rows = $grid.children('tr.fh-cr-line');
+			var byKey = {};
+			var rows = $rows.map(function (i) {
+				var $row = $(this);
+				var key = keyOf($row);
+				var at = /^\d+$/.test(key) ? parseInt(key, 10) : 100000 + i; // A line just added: after the others.
+				byKey[key] = $row;
+				var $received = $row.find('input[name$="[qty_received]"]');
+				return { key: key, at: at, received: $received.length ? $received.val() : $row.find('[data-received]').attr('data-received') };
+			}).get();
+			return { shown: shownOrder(rows), byKey: byKey };
+		}
+
+		function reorder(planned) {
+			var p = planned || plan();
+			var shown = p.shown;
+			var byKey = p.byKey;
+			$grid.children('tr.fh-cr-gone-head').remove();
+			var groups = shown.came.concat(shown.gone).map(function (key) { return withFollowers(byKey[key]); });
+			groups.forEach(function ($group, i) {
+				$group.first().toggleClass('is-gone', i >= shown.came.length);
+				$grid.append($group); // In order: the moves of rows that are already in place are harmless.
+			});
+			if (shown.gone.length) {
+				var $head = $('<tr class="fh-cr-gone-head"><td></td></tr>');
+				$head.find('td').attr('colspan', shownColumns()).text(fmt(t.didNotCome || 'Did not come · %d', shown.gone.length));
+				$head.insertBefore(byKey[shown.gone[0]]);
+			}
+		}
+
+		/* The boxes still needed before check-in: a faint red tone, its words, and the count beside Check in. */
+		var $neededCount = null;
+		function refreshNeeded() {
+			var n = 0;
+			var $first = null;
+			$grid.children('tr.fh-cr-line').each(function () {
+				var $row = $(this);
+				var $tank = $row.find('select[name$="[tank_id]"]');
+				var $size = $row.find('select[name$="[size_slug]"]');
+				var plan = String(fieldEl($row).val() || '');
+				var need = neededOf({
+					received: $row.find('input[name$="[qty_received]"]').val(),
+					doa: $row.find('input[name$="[qty_doa]"]').val(),
+					tank: $tank.val(),
+					split: plan !== '' && plan !== 'none' && partsOf($row).length > 0,
+					size: $size.val(),
+					linked: $row.hasClass('is-linked')
+				});
+				[[$tank, need.tank], [$size, need.size]].forEach(function (pair) {
+					var $box = pair[0];
+					if (!$box.length) {
+						return;
+					}
+					$box.toggleClass('is-needed', pair[1]);
+					if (pair[1]) {
+						$box.attr({ title: t.needed || 'needed before check-in', 'aria-describedby': 'fh-cr-needed-words' });
+					} else if ($box.attr('aria-describedby') === 'fh-cr-needed-words') {
+						$box.removeAttr('title aria-describedby');
+					}
+				});
+				if (need.tank || need.size) {
+					n++;
+					if (!$first) {
+						$first = need.tank ? $tank : $size;
+					}
+				}
+			});
+			var $checkin = $order.find('.fh-cr-checkin');
+			if (!$checkin.length) {
+				return;
+			}
+			if (!$neededCount) {
+				$neededCount = $('<a href="#" class="fh-cr-needed-count" aria-live="polite"></a>').insertAfter($checkin);
+				$('<span id="fh-cr-needed-words" class="screen-reader-text"></span>').text(t.needed || 'needed before check-in').insertAfter($neededCount);
+			}
+			$neededCount.text(neededText(n, t)).prop('hidden', n === 0).data('first', $first);
+		}
+		$order.on('click', '.fh-cr-needed-count', function (e) {
+			e.preventDefault();
+			var $box = $(this).data('first');
+			if ($box && $box.length) {
+				$box[0].scrollIntoView({ block: 'center' });
+				$box.trigger('focus');
+			}
+		});
+		$order.on('input change', 'tr.fh-cr-line input, tr.fh-cr-line select, tr.fh-cr-split-row input, tr.fh-cr-split-row select', function () {
+			refreshNeeded();
+		});
+		$order.on('click', '.fh-cr-split__none, .fh-cr-split__use, .fh-cr-split__ones, .fh-cr-split__remove, .fh-cr-split__add, .fh-cr-line-remove, .fh-cr-line-add', function () {
+			root.setTimeout(refreshNeeded, 0);
+		});
+
+		/* The lines whose tank the check-in would pick itself (line numbers, as shown in #). */
+		admin.autoTankLines = function () {
+			var out = [];
+			$grid.children('tr.fh-cr-line').each(function () {
+				var $row = $(this);
+				var plan = String(fieldEl($row).val() || '');
+				var need = neededOf({
+					received: $row.find('input[name$="[qty_received]"]').val(),
+					doa: $row.find('input[name$="[qty_doa]"]').val(),
+					tank: $row.find('select[name$="[tank_id]"]').val(),
+					split: plan !== '' && plan !== 'none' && partsOf($row).length > 0,
+					size: 'x',
+					linked: $row.hasClass('is-linked') || !$row.find('select[name$="[tank_id]"]').length
+				});
+				if (need.tank) {
+					out.push(parseInt($row.find('.fh-cr-line__num').text(), 10) || 0);
+				}
+			});
+			return out.sort(function (a, b) { return a - b; });
+		};
+
+		/* Where the frozen headings end (the lines scroll under them). */
+		function headBottom() {
+			var head = $table.find('thead')[0];
+			var bar = root.document.getElementById('wpadminbar');
+			var below = bar ? bar.getBoundingClientRect().bottom : 0;
+			return head ? Math.max(below, head.getBoundingClientRect().bottom) : below;
+		}
+
+		/* The line to keep in place, and where it is now. */
+		function anchorNow(prefer, planned) {
+			var $rows = $grid.children('tr.fh-cr-line');
+			var gone = planned ? planned.shown.gone : null;
+			var rects = $rows.map(function () {
+				var r = this.getBoundingClientRect();
+				var moved = !!gone && $(this).hasClass('is-gone') !== (gone.indexOf(keyOf($(this))) >= 0);
+				return { top: r.top, bottom: r.bottom, moved: moved };
+			}).get();
+			var $pref = prefer ? $(prefer).closest('tr.fh-cr-line') : $();
+			var i = placeAnchor(rects, $pref.length ? $rows.index($pref) : -1, headBottom(), root.innerHeight || 0);
+			return i < 0 ? null : { row: $rows[i], top: rects[i].top };
+		}
+
+		function keepPlace(anchor) {
+			if (anchor && anchor.row && anchor.row.isConnected) {
+				root.scrollBy(0, anchor.row.getBoundingClientRect().top - anchor.top);
+			}
+		}
+
+		/*
+		 * After a successful Save (clean-room-admin.js triggers fhcr:saved): the page shows the saved
+		 * state as a reload would — every open split editor folds back to its summary, the lines that
+		 * did not come go to the bottom — and the owner stays at the same line, in the same field.
+		 */
+		$order.on('fhcr:saved', function () {
+			var active = root.document.activeElement;
+			var inGrid = active && $.contains($grid[0], active);
+			var planned = plan();
+			var anchor = anchorNow(inGrid ? active : (lastField && lastField.isConnected ? lastField : null), planned);
+			var caret = inGrid && typeof active.selectionStart === 'number' ? [active.selectionStart, active.selectionEnd] : null;
+			var panels = $grid.children('tr.fh-cr-split-row');
+			foldAfterSave(panels.map(function () { return { offer: !!$(this).data('offer') }; }).get()).forEach(function (i) {
+				close($(panels[i]).prev('tr.fh-cr-line'));
+			});
+			reorder(planned);
+			refreshNeeded();
+			keepPlace(anchor);
+			if (inGrid && active.isConnected) {
+				try {
+					active.focus({ preventScroll: true });
+					if (caret) {
+						active.setSelectionRange(caret[0], caret[1]);
+					}
+				} catch (err) {
+					// A box that takes no selection (a number box): focused is enough.
+				}
+			}
+		});
+
+		/* "Correct the fish…" reloads the page: it opens at the same line again. */
+		var PLACE_KEY = 'fhCleanRoomPlace';
+		admin.rememberPlace = function (lineId) {
+			var $row = $grid.children('tr.fh-cr-line[data-line="' + String(parseInt(lineId, 10) || 0) + '"]');
+			if (!$row.length) {
+				return;
+			}
+			try {
+				root.sessionStorage.setItem(PLACE_KEY, JSON.stringify({ order: orderId, line: String(lineId), top: $row[0].getBoundingClientRect().top, at: Date.now() }));
+			} catch (err) {
+				// No storage (a private window): the reload opens where the browser puts it.
+			}
+		};
+		var place = null;
+		try {
+			place = JSON.parse(root.sessionStorage.getItem(PLACE_KEY) || 'null');
+			root.sessionStorage.removeItem(PLACE_KEY);
+		} catch (err) {
+			place = null;
+		}
+		if (place && place.order === orderId && Date.now() - (place.at || 0) < 120000 && root.history && 'scrollRestoration' in root.history) {
+			root.history.scrollRestoration = 'manual'; // The page puts the line back itself.
+		} else {
+			place = null;
+		}
+
+		reorder();
+
 		// The plans that came with the page: the Tank cell says what each is.
 		$grid.find('tr.fh-cr-line').each(function () {
 			var parts = partsOf($(this));
@@ -957,6 +1304,18 @@
 		});
 		if ($order.attr('data-view') === 'entry') {
 			offerSplits();
+		}
+		refreshNeeded();
+		if (place) {
+			var $back = $grid.children('tr.fh-cr-line[data-line="' + String(parseInt(place.line, 10) || 0) + '"]');
+			if ($back.length) {
+				root.scrollBy(0, $back[0].getBoundingClientRect().top - (parseFloat(place.top) || 0));
+			}
+			root.setTimeout(function () {
+				if (root.history) {
+					root.history.scrollRestoration = 'auto';
+				}
+			}, 0);
 		}
 	});
 })(typeof window !== 'undefined' ? window : globalThis, typeof jQuery !== 'undefined' ? jQuery : null);

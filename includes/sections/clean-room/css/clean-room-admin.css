@@ -3125,3 +3125,64 @@ body.fh-dark-admin .fh-cr-metabox .fh-cr-pastdue {
 .fh-cr-unpack__progress {
 	margin: 8px 0;
 }
+
+/* ------------------------------------------------------------------ */
+/*  The fish order page, 0.46.38.1                                     */
+/* ------------------------------------------------------------------ */
+
+/* A box still needed before check-in (a line with live fish whose Tank says "auto" or Size says "—"):
+   the slightest red tone, over whatever the box's own background is (dark or light, its arrow kept),
+   and a red edge. Its title and a screen-reader text say "needed before check-in" (not colour alone).
+   It goes the moment the box is filled. */
+.fh-cr-order .fh-cr-grid select.is-needed {
+	border-color: rgba(220, 50, 50, 0.6);
+	box-shadow: inset 0 0 0 999px rgba(220, 50, 50, 0.13);
+}
+
+.fh-cr-order .fh-cr-grid select.is-needed:focus {
+	box-shadow: inset 0 0 0 999px rgba(220, 50, 50, 0.13), 0 0 0 1px var(--fh-accent, #2271b1);
+}
+
+/* "3 lines still need a tank or a size" beside Check in received fish (a link to the first one). */
+.fh-cr-needed-count {
+	margin-left: 8px;
+	font-size: 12px;
+	font-weight: 600;
+	color: var(--fh-text-danger, #ff8a8a);
+	text-decoration: none;
+	white-space: nowrap;
+}
+
+body.fh-dark-admin a.fh-cr-needed-count,
+body.fh-dark-admin a.fh-cr-needed-count:hover,
+body.fh-dark-admin a.fh-cr-needed-count:focus {
+	color: var(--fh-text-danger, #ff8a8a);
+}
+
+.fh-cr-needed-count[hidden] {
+	display: none;
+}
+
+/* The lines that did not come (Received 0), at the bottom under "Did not come · N": dimmed, not hidden.
+   The divider is an ordinary row: it scrolls under the frozen headings like any line. */
+.fh-cr-order .fh-cr-grid tr.fh-cr-gone-head > td {
+	padding: 8px 10px 6px;
+	border-top: 2px solid var(--fh-border, #3a3a3a);
+	background: var(--fh-bg-secondary, #2d2d2d);
+	color: var(--fh-text-secondary, #a0a0a0);
+	font-size: 12px;
+	font-weight: 600;
+	white-space: normal;
+}
+
+.fh-cr-order .fh-cr-grid tr.fh-cr-line.is-gone > td {
+	color: var(--fh-text-secondary, #a0a0a0);
+}
+
+.fh-cr-order .fh-cr-grid tr.fh-cr-line.is-gone .fh-cr-input {
+	opacity: 0.6;
+}
+
+.fh-cr-order .fh-cr-grid tr.fh-cr-line.is-gone .fh-cr-input:focus {
+	opacity: 1;
+}

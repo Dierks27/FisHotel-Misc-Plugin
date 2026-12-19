@@ -56,8 +56,85 @@ check( 'sentNote(): the line\'s Sci name, else what it was sent as; none while t
 	'Gobius sentus' === admin.sentNote( { orig: 'Gobius sentus' }, '' ) && 'Old sent' === admin.sentNote( { orig: '', sent: 'Old sent' }, ' ' )
 	&& '' === admin.sentNote( { orig: 'A', sent: 'B' }, 'C' ) && '' === admin.sentNote( { orig: 'A', off: true }, '' ) && '' === admin.sentNote( { orig: '', sent: '' }, '' ) );
 
-if ( typeof entry.shownOrder === 'function' ) {
-	console.log( 'P6. The lines that did not come, at the bottom' );
+var fs        = require( 'fs' );
+var entrySrc  = fs.readFileSync( path.join( __dirname, '..', 'js', 'order-entry.js' ), 'utf8' );
+var adminSrc  = fs.readFileSync( path.join( __dirname, '..', 'js', 'clean-room-admin.js' ), 'utf8' );
+var cssSrc    = fs.readFileSync( path.join( __dirname, '..', 'css', 'clean-room-admin.css' ), 'utf8' ).replace( /\/\*[\s\S]*?\*\//g, '' );
+function fn( obj, name ) {
+	return typeof obj[ name ] === 'function' ? obj[ name ] : function () { return { missing: name }; };
 }
+// The body of the page's handler that starts with `start` (up to the next top-level handler).
+function slice( src, start, end ) {
+	var i = src.indexOf( start );
+	return i < 0 ? '' : src.slice( i, end ? src.indexOf( end, i + start.length ) : i + 4000 );
+}
+
+console.log( 'P4. The top Save tidies the page and keeps the owner at the same line' );
+var fold = fn( entry, 'foldAfterSave' );
+check( 'foldAfterSave(): every open split editor folds back to its summary after a successful Save',
+	'[0,1,3]' === json( fold( [ {}, { offer: false }, { offer: true }, {} ] ) ), json( fold( [ {}, { offer: false }, { offer: true }, {} ] ) ) );
+check( 'foldAfterSave(): an offer never used is a proposal and is drawn again as on a reload — it stays', '[]' === json( fold( [ { offer: true } ] ) ) );
+var anchor = fn( entry, 'placeAnchor' );
+var rects  = [ { top: -300, bottom: -250 }, { top: -250, bottom: 20 }, { top: 20, bottom: 70 }, { top: 70, bottom: 120 }, { top: 900, bottom: 950 } ];
+check( 'placeAnchor(): the line of the field the owner is in, when it is in sight', 3 === anchor( rects, 3, 75, 800 ) );
+check( 'placeAnchor(): a field out of sight (or none) → the first line below the frozen headings', 2 === anchor( rects, 4, 60, 800 ) && 2 === anchor( rects, -1, 60, 800 ) );
+check( 'placeAnchor(): no line → -1', -1 === anchor( [], -1, 75, 800 ) );
+var movedRects = rects.map( function ( r, i ) { return { top: r.top, bottom: r.bottom, moved: 3 === i }; } );
+check( 'placeAnchor(): a line this Save moves to "Did not come" (or back) is never the anchor — the lines he looks at stay put', 2 === anchor( movedRects, 3, 60, 800 ) );
+var saved = slice( entrySrc, "$order.on('fhcr:saved'", '/* "Correct the fish…" reloads the page' );
+check( 'after a successful Save (fhcr:saved) the page folds the editors, puts the lines in place, marks the needed boxes, then scrolls back by the anchor line\'s move and focuses the same field without scrolling',
+	/foldAfterSave\(/.test( saved ) && /reorder\(planned\);\s*refreshNeeded\(\);\s*keepPlace\(anchor\);/.test( saved ) && /preventScroll: true/.test( saved ) );
+var saveSrc = slice( adminSrc, 'function saveOrder(', '$order.on(\'submit\'' );
+var okAt    = saveSrc.indexOf( "$order.trigger('fhcr:saved'" );
+check( 'only a successful Save tidies: fhcr:saved is triggered after the reply was read, never in the refused / failed branches',
+	okAt > saveSrc.indexOf( 'fillFigures(d.figures' ) && okAt > 0 && saveSrc.lastIndexOf( 'fhcr:saved' ) === okAt + "$order.trigger('".length && okAt > saveSrc.indexOf( 'if (!res || !res.success)' ) );
+check( '"Correct the fish…" reloads the page: it remembers the line first, and the page opens at that line again (its own scroll, not the browser\'s)',
+	/cfg\.rememberPlace\(target\.line\);[\s\S]{0,240}root\.location\.reload\(\)/.test( adminSrc ) && /history\.scrollRestoration = 'manual'/.test( entrySrc ) && /PLACE_KEY/.test( entrySrc ) );
+
+console.log( 'P5. The boxes still needed before check-in' );
+var need = fn( entry, 'neededOf' );
+check( 'live fish, Tank "auto", Size "—": both needed', '{"tank":true,"size":true}' === json( need( { received: '6', doa: '1', tank: '', size: '' } ) ) );
+check( 'filled: nothing needed', '{"tank":false,"size":false}' === json( need( { received: '6', doa: '1', tank: '12', size: 'm' } ) ) );
+check( 'a split line counts as having a tank', '{"tank":false,"size":true}' === json( need( { received: '6', doa: '0', tank: '', split: true, size: '' } ) ) );
+check( 'nothing received, nothing typed, every fish dead, or checked in: nothing needed',
+	[ { received: '0', doa: '0' }, { received: '', doa: '' }, { received: '4', doa: '4' }, { received: '4', doa: '0', linked: true } ].every( function ( r ) { return '{"tank":false,"size":false}' === json( need( r ) ); } ) );
+var nt = fn( entry, 'neededText' );
+check( 'neededText(): "3 lines still need a tank or a size", "1 line …", nothing for 0',
+	'3 lines still need a tank or a size' === nt( 3, {} ) && '1 line still needs a tank or a size' === nt( 1, {} ) && '' === nt( 0, {} ) );
+var auto = fn( admin, 'autoTankText' );
+check( 'autoTankText(): the check-in question names the lines left on "auto"',
+	'Lines 4, 9: no tank chosen — the site picks one.' === auto( [ 4, 9 ], {} ) && 'Line 4: no tank chosen — the site picks one.' === auto( [ 4 ], {} ) && '' === auto( [], {} ) );
+var q = typeof admin.checkinConfirm === 'function' ? admin.checkinConfirm( '2026-12-16', '2026-12-16', { confirmCheckinOn: 'Check in on %s?' }, null, null, 'Lines 4, 9: no tank chosen — the site picks one.' ) : '';
+check( 'the question ends with that sentence (and is unchanged without one)', /\n\nLines 4, 9: no tank chosen — the site picks one\.$/.test( q ) && 'Check in on 2026-12-16?' === admin.checkinConfirm( '2026-12-16', '2026-12-16', { confirmCheckinOn: 'Check in on %s?' }, null, null, '' ), json( q ) );
+var neededCss = /\.fh-cr-order \.fh-cr-grid select\.is-needed\s*\{([^}]*)\}/.exec( cssSrc );
+check( 'the faint red tone is laid over the box\'s own colour (dark and light) and is not colour alone: a title and screen-reader words "needed before check-in"',
+	!! neededCss && /box-shadow:\s*inset 0 0 0 999px rgba\(220, 50, 50, 0\.1\d\)/.test( neededCss[1] ) && /title: t\.needed/.test( entrySrc ) && /aria-describedby/.test( entrySrc ) && /screen-reader-text/.test( entrySrc ) );
+check( 'it follows every keystroke and pick (input / change on the line and its split rows)', /\$order\.on\('input change', 'tr\.fh-cr-line input, tr\.fh-cr-line select, tr\.fh-cr-split-row input, tr\.fh-cr-split-row select', function \(\) \{\s*refreshNeeded\(\);/.test( entrySrc ) );
+
+console.log( 'P6. The lines that did not come, at the bottom' );
+var shown = fn( entry, 'shownOrder' );
+var rowsIn = [
+	{ key: '0', at: 0, received: '3' }, { key: '1', at: 1, received: '0' }, { key: '2', at: 2, received: '5' },
+	{ key: '3', at: 3, received: ' 0 ' }, { key: '4', at: 4, received: '' }, { key: '5', at: 5, received: '2' }
+];
+check( 'once any line has fish, the lines with Received 0 go to the bottom in their own order; an empty Received stays',
+	'{"came":["0","2","4","5"],"gone":["1","3"]}' === json( shown( rowsIn ) ), json( shown( rowsIn ) ) );
+check( 'nothing received yet: no divider, no reordering', '{"came":["0","1","2"],"gone":[]}' === json( shown( [ { key: '0', at: 0, received: '0' }, { key: '1', at: 1, received: '' }, { key: '2', at: 2, received: '0' } ] ) ) );
+check( 'shown in line order whatever order the rows come in', '{"came":["0","2"],"gone":["1"]}' === json( shown( [ { key: '2', at: 2, received: '1' }, { key: '1', at: 1, received: '0' }, { key: '0', at: 0, received: '4' } ] ) ) );
+var post = fn( admin, 'postOrder' );
+check( 'postOrder(): the rows in LINE order (their numbers), a new line ("__i__") after them — never where a row is shown',
+	'[2,0,3,1]' === json( post( [ { key: '3' }, { key: '__i__' }, { key: '0' }, { key: '10' } ] ) ), json( post( [ { key: '3' }, { key: '__i__' }, { key: '0' }, { key: '10' } ] ) ) );
+var packed = typeof admin.packLines === 'function' ? admin.packLines( [ { name: 'lines[2][species]', value: 'C' }, { name: 'lines[0][species]', value: 'A' }, { name: 'x', value: '1' }, { name: 'lines[1][species]', value: 'B' } ] ) : [];
+var linesJson = packed.filter( function ( f ) { return 'lines_json' === f.name; } )[0];
+check( 'what a Save posts is in line order even when the rows are shown in another (the numbers never move)',
+	!! linesJson && '["A","B","C"]' === json( JSON.parse( linesJson.value ).map( function ( r ) { return r.species; } ) ), linesJson ? linesJson.value : 'none' );
+var reorderCalls = entrySrc.match( /\breorder\([a-z]*\);/g ) || [];
+check( 'the rows move only when the page loads and after a successful Save — never while he types (reorder() is called twice: on load and in fhcr:saved)',
+	2 === reorderCalls.length && /\$order\.on\('fhcr:saved'[\s\S]*?reorder\(planned\);/.test( entrySrc ) && /\n\t\treorder\(\);\n/.test( entrySrc ), 'calls: ' + json( reorderCalls ) );
+check( 'the line numbers in the page are renumbered by line order, not by where a row is shown (renumberLines → lineRows → postOrder)',
+	/function renumberLines\(\) \{\s*lineRows\(\)\.each/.test( adminSrc ) && /function fillFigures\([^)]*\) \{[\s\S]{0,80}lineRows\(\)\.each/.test( adminSrc ) );
+check( 'Add line puts the new line above "Did not come"', /\$row\.insertBefore\(\$gone\)/.test( adminSrc ) );
+check( 'the divider and its dimmed lines: an ordinary row (it scrolls under the frozen headings), dimmed, still focusable at full strength',
+	/tr\.fh-cr-gone-head > td\s*\{/.test( cssSrc ) && ! /tr\.fh-cr-gone-head[^{]*\{[^}]*position:\s*sticky/.test( cssSrc ) && /tr\.fh-cr-line\.is-gone \.fh-cr-input:focus\s*\{\s*opacity: 1;/.test( cssSrc ) );
 console.log( failures ? failures + ' of ' + checks + ' checks FAILED' : 'All ' + checks + ' checks passed' );
 process.exit( failures ? 1 : 0 );
