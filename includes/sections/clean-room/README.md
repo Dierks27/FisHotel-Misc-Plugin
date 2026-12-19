@@ -2720,7 +2720,11 @@ Temporary tanks get their own update later, on a design of their own.
   back the next morning: the move stays on day 15 of 14 Day CF). Its open
   red line, if it has one, stays until answered, without "The bath moves
   to …": "Not done" moves nothing; "It was done on … — log it now" logs a
-  real dose, and the run is then read as any run with a dose. A run the new
+  real dose, and the run is then read as any run with a dose — unless
+  that answer is entered on or after the group's bath and move day (as
+  read without the run; fish still in the Spa): then the dose is logged
+  on its day and the line goes, but the bath and move day stays (the To
+  do of that day and after was read without it: finished is finished). A run the new
   stint also has goes on (the arrival rule) when it still held the day the
   stint began, or when what it missed was asked in the stint before;
   otherwise nothing due before the stint began is a fact about the group:

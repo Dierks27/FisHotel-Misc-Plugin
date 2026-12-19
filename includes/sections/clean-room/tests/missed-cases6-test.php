@@ -506,9 +506,10 @@ function move_days6( $s, $a, $b ) {
 /**
  * Test Goby (621, Building 600) checked in 12-05 = day 1 on 14 Day CF (no Metronidazole; its move day is day 15 =
  * 12-19), every step its To do asks done each morning at 9 AM, but the Metronidazole doses of $not. $changes: the
- * schedule set on a day (12-N-26 = N) at a time. Returns [ store, group, red lines by day 12-05 … 12-24 ].
+ * schedule set on a day (12-N-26 = N) at a time. $ans: [ N, verb, fields ] — the first run line of Building 600
+ * answered that day at 3 PM, after the day's To do. Returns [ store, group, red lines by day 12-05 … 12-24, answer ].
  */
-function cf_cm6( array $changes, array $not = array() ) {
+function cf_cm6( array $changes, array $not = array(), array $ans = array() ) {
 	$s = fresh();
 	at6( $s, '14 Day CF', d( 1 ), '08:00' );
 	$s->clock = d( 5 ) . ' 08:00:00';
@@ -522,13 +523,17 @@ function cf_cm6( array $changes, array $not = array() ) {
 		}
 		$red[ d( $n ) ] = texts( m( $s, d( $n ) ) );
 		todo6( $s, d( $n ), in_array( $n, $not, true ) ? array( 'metro' ) : array() );
+		if ( $ans && $n === $ans[0] ) {
+			$item = item_of( m( $s, d( $n ) ), 'run', 'b6' );
+			$said = null === $item ? null : answer( $s, d( $n ), $item, $ans[1], $ans[2] );
+		}
 		foreach ( $changes as $c ) {
 			if ( $n === $c[0] && strcmp( $c[1], '09:00' ) >= 0 ) {
 				at6( $s, $c[2], d( $n ), $c[1] );
 			}
 		}
 	}
-	return array( $s, $g, $red );
+	return array( $s, $g, $red, $said ?? null );
 }
 
 // (1) The evening / morning pair (the site prover's case). 12-14 (day 10) at 7 PM Building 600 is set to 14 Day CM, on
@@ -596,6 +601,25 @@ foreach ( array( '19:00', '15:00' ) as $back ) {
 }
 list( $s5 ) = cf_cm6( array( array( 10, '19:00', '14 Day CM' ), array( 12, '19:00', '14 Day CF' ) ), array( 11 ) );
 check_same( 'dose 1 missed, given late on the day it left CM: the move asked on 12-25', array( d( 25 ) ), move_days6( $s5, 13, 40 ) );
+
+// (6) (3)'s world, its open line answered "It was done on 12-11-26 — log it now" only on or after the move day 12-19, the
+// fish still in the Spa (SITE-F must: answered on 12-27 for the dose of 12-22 it moved the bath to 01-04-27 and listed
+// "Formalin was due 12-26-26", a step no To do asked — the To do of 12-26 asked the move). The To do of 12-19 asked the
+// move and nothing after: finished is finished. The dose is logged on its day (the record), the line goes, and the move
+// day stays 12-19; nothing is red on the days after the answer. Answered on 12-21 (move due 12-19, 2 days ago) and on
+// 12-19 itself (after that day's To do, which asked the move). (Before the move day, (3): the bath moves, 12-24.)
+foreach ( array( 21, 19 ) as $n ) {
+	list( $s6, $g6, $red6, $said6 ) = cf_cm6( array( array( 10, '19:00', '14 Day CM' ), array( 13, '07:00', '14 Day CF' ) ), array( 11, 12 ), array( $n, 'done', array( 'amount' => '5.1', 'unit' => 'g' ) ) );
+	$after = array();
+	for ( $k = $n + 1; $k <= 24; $k++ ) {
+		$after = array_merge( $after, $red6[ d( $k ) ] );
+	}
+	check_same(
+		"log it now on 12-$n (after the move day's To do): logged, nothing red after, the move still 12-19",
+		array( 'Logged for 12-11-26: Metronidazole 5.1 g (entered 12-' . $n . '-26).', array(), array( d( 19 ) ) ),
+		array( is_array( $said6 ) ? ( $said6['message'] ?? '' ) : $said6, $after, move_days6( $s6, 13, 40 ) )
+	);
+}
 
 /* ================================================================== */
 /*  The list's words                                                   */

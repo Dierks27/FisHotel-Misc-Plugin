@@ -2948,7 +2948,7 @@ class Missed {
 		$doses = static function ( $med ) use ( &$cache, $line, $med_doses, $since, $start ) {
 			if ( ! isset( $cache[ $med ] ) ) {
 				list( $d, $a, $e ) = self::clock_doses( $line, (string) $med, $med_doses );
-				$cache[ $med ]    = array( $d, $a, self::assume_line( $since, $start, $d, $e ) );
+				$cache[ $med ]    = array( $d, $a, self::assume_line( $since, $start, $d, $e ), $e );
 			}
 			return $cache[ $med ];
 		};
@@ -3012,17 +3012,21 @@ class Missed {
 		// The day it left counts too: that morning's To do was drawn on the schedule the day began with (a switch back
 		// in the afternoon or evening), so a dose of it logged that day is this run's — unless the schedule the group
 		// came onto that day asks a dose of that medication itself that day (then the dose is that schedule's).
+		// Returns null for such a run with no dose, else the first day one of those doses was entered when that was
+		// after the day the water left ('' = a run that did not begin so, a dose entered by the day it left, or on a day
+		// not known): a dose of an ended run entered on or after the day the group reached its bath and move day
+		// without that run moves nothing (finished is finished: kept_cut()).
 		$ended = static function ( $med, array $c ) use ( $doses, $stints, $option, $start ) {
 			$fresh = (string) ( $c['walk']['fresh'] ?? '' );
 			if ( '' === $fresh ) {
-				return false;
+				return '';
 			}
-			$until = (string) $c['until'];
+			$until   = (string) $c['until'];
+			$entered = (array) ( $doses( $med )[3] ?? array() );
+			$first   = null;
 			foreach ( $doses( $med )[0] as $day ) {
-				if ( strcmp( (string) $day, $fresh ) >= 0 && strcmp( (string) $day, $until ) < 0 ) {
-					return false;
-				}
-				if ( (string) $day === $until ) {
+				$counts = strcmp( (string) $day, $fresh ) >= 0 && strcmp( (string) $day, $until ) < 0;
+				if ( ! $counts && (string) $day === $until ) {
 					$after = null;
 					foreach ( $stints as $st ) {
 						if ( (string) $st[0] === $until ) {
@@ -3030,12 +3034,15 @@ class Missed {
 							break;
 						}
 					}
-					if ( null === $after || ! self::asks_dose( $after, $option, (string) $med, $start, $until ) ) {
-						return false;
-					}
+					$counts = null === $after || ! self::asks_dose( $after, $option, (string) $med, $start, $until );
+				}
+				if ( $counts ) {
+					$on    = (string) ( $entered[ $day ] ?? '' );
+					$first = null === $first || '' === $on || ( '' !== $first && strcmp( $on, $first ) < 0 ) ? $on : $first;
 				}
 			}
-			return true;
+			// A dose entered by the day the water left was there for the To do of the days after: a run with a dose.
+			return null !== $first && strcmp( $first, $until ) <= 0 ? '' : $first;
 		};
 		foreach ( $stints as $st ) {
 			list( $from, $left, $w, $body, $changed ) = $st;
@@ -3108,10 +3115,16 @@ class Missed {
 			foreach ( $cur as $med => $c ) {
 				if ( isset( $seg[ $med ] ) ) {
 					$days = max( $days, $of( $med, $seg[ $med ]['walk'] ) );
+				}
+			}
+			$cut = self::kept_cut( $rstart, self::end_day( (array) $body['steps'] ), ( array_key_exists( 'follows', $body ) ? ! empty( $body['follows'] ) : $follow ) ? $days : 0 );
+			foreach ( $cur as $med => $c ) {
+				if ( isset( $seg[ $med ] ) ) {
 					continue;
 				}
 				$k       = $keep( $med, $c, Replay::add_days( $left, -1 ) ); // As it stood on its last day there.
-				if ( $ended( $med, $c ) ) {
+				$late    = $ended( $med, $c );
+				if ( null === $late || ( '' !== $late && '' !== $cut && strcmp( $late, $cut ) >= 0 ) ) {
 					$k['days'] = 0;
 					$k['bump'] = 0;
 				}
@@ -3160,7 +3173,8 @@ class Missed {
 				continue;
 			}
 			$k    = $keep( $med, $c, $today );
-			if ( $ended( $med, $c ) ) {
+			$late = $ended( $med, $c );
+			if ( null === $late ) {
 				$k['days'] = 0;
 				$k['bump'] = 0;
 			}
@@ -3177,9 +3191,26 @@ class Missed {
 				'shift' => $follow ? $days : 0,
 				'bump'  => $follow ? $bump : 0,
 				'on'    => $on,
+				'late'  => (string) $late, // The day its first dose was entered, for a run that ended with none (water()).
 			);
 		}
 		return $out;
+	}
+
+	/**
+	 * The day a group reaches its bath and move day without the runs kept
+	 * from a stint before (pure): a dose of a run that ended with none
+	 * (history()) entered on or after that day moves nothing — the To do
+	 * of that day and after was read without it (finished is finished).
+	 * '' = none (a plan with no end).
+	 *
+	 * @param string $rstart The plan's day 1.
+	 * @param int    $end    end_day() of the plan (0 = none).
+	 * @param int    $days   The finish shift without the kept runs.
+	 * @return string
+	 */
+	private static function kept_cut( $rstart, $end, $days ) {
+		return (int) $end > 0 && Replay::is_date( $rstart ) ? Replay::add_days( (string) $rstart, (int) $end - 1 + (int) $days ) : '';
 	}
 
 	/**
@@ -3378,6 +3409,15 @@ class Missed {
 				// day, before or after it — the shift says the difference, below 0 too).
 				$shift[ $at ] = $end_day > 0 ? Courses::apart( Replay::add_days( $clock['rstart'], $end_day - 1 ), (string) $hist['fin_day'] ) : (int) $hist['fin_shift'];
 				continue;
+			}
+			// A run that ended with no dose, whose first dose was entered on or after the day the group reached its bath and
+			// move day without it, moves nothing (history(), kept_cut()).
+			$cut = self::kept_cut( $clock['rstart'], $end_day, (int) ( $shift[ $at ] ?? 0 ) );
+			foreach ( $hist['kept'] as $med => $k ) {
+				if ( '' !== (string) ( $k['late'] ?? '' ) && '' !== $cut && strcmp( (string) $k['late'], $cut ) >= 0 ) {
+					$hist['kept'][ $med ]['shift'] = 0;
+					$hist['kept'][ $med ]['bump']  = 0;
+				}
 			}
 			foreach ( $hist['kept'] as $med => $k ) {
 				if ( (int) $k['shift'] > (int) ( $shift[ $at ] ?? 0 ) ) {
