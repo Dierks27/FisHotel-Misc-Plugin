@@ -74,7 +74,7 @@ php  includes/sections/clean-room/tests/undo-whole-test.php     # 0.46.37: an Un
 php  includes/sections/clean-room/tests/unpack-bag-note-test.php # 0.46.37: Unpack::parse_bag_note() without a pattern over the middle dot, the same answers as before
 php  includes/sections/clean-room/tests/unpack-late-test.php    # 0.46.38.1: Unpack days after Received — the 14-day rule, "4 days ago", the order on the phone, phone = desk (groups, day numbers, Ready to ship, lines, To do, exports, the saved Start QT late)
 php  includes/sections/clean-room/tests/unpack-voice-test.php   # 0.46.38.1: Unpack — the lead words, every way a size is written, "24 inch" asked as "2 fish · 4 in?"
-php  includes/sections/clean-room/tests/sci-name-test.php       # 0.46.38.1: "Correct the fish…" keeps the Sci name — the list's name, "sent as" kept and shown, Use it / none, the same fish, the count
+php  includes/sections/clean-room/tests/sci-name-test.php       # 0.46.38.1: "Correct the fish…" keeps the Sci name — the list's name, "sent as" kept and shown, Use it / none, the same fish, the count, a split group of another fish
 php  includes/sections/clean-room/tests/checkin-words-test.php  # 0.46.38.1: the check-in's words — "already checked in", groups with no live fish, "in that water since 12-14-26"
 php  includes/sections/clean-room/tests/stats-test.php
 php  includes/sections/clean-room/tests/stats-prices-test.php
@@ -904,7 +904,11 @@ system temp directory (`FH_TEST_TMP` overrides).
   Still unknown (??) as before; the phone and an older page keep the old
   rule with the product's name; the count "N sci names to look up" and
   the note on the order line and the Stays tab; data from before the
-  update shows nothing; schema 1.10 and its gate. Fails on 0.46.38.
+  update shows nothing; schema 1.10 and its gate; a split group corrected
+  to another fish never writes its line's Sci name and has no box
+  (`stay_sci()`); the name the list shows is the one stored — the
+  product's own first, as the search shows it (`record_names()`); a long
+  name cut by whole letters. Fails on 0.46.38.
 - **checkin-words-test.php** (0.46.38.1) — the check-in's question, the
   button's title and the result say "lines of this order that were
   already checked in are skipped" / "(already checked in, or nothing
@@ -1578,7 +1582,11 @@ system temp directory (`FH_TEST_TMP` overrides).
   title and screen-reader words); "Did not come" (`shownOrder()`,
   `postOrder()`, `packLines()` posting in line order, rows moved only on
   load and after a Save, numbers renumbered by line order, Add line above
-  the divider, the divider an ordinary row). Fails on 0.46.38.
+  the divider, the divider an ordinary row); a Save that moves a row
+  leaves nothing "unsaved" (`formSnapshot()` reads fields by name; the
+  page is marked saved again after the tidy), and the amber "N sci names
+  to look up" redrawn after a Save (`sciLookText()`), its link opening
+  Entry. Fails on 0.46.38.
 - **order-entry.test.js** — the Entry view's pure helpers
   (`js/order-entry.js`), held to the same expectations as
   splits-test.php: a line's `split` field read and written, what is

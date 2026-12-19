@@ -3490,7 +3490,10 @@ an empty top card. Since 0.46.35:
   what it posted: anything typed while it waits for its answer stays on
   the page as typed — a Cost box too (the answer's "$12.30" goes only
   into a box left as it was posted) — and counts as not saved
-  (`savedAfterReply()`, `costAfterReply()`).
+  (`savedAfterReply()`, `costAfterReply()`). Where a row stands is no
+  typing (0.46.38.1): `formSnapshot()` reads the fields by name, and the
+  page is marked saved again after a Save tidied it, so a Save that moves
+  a line to or from "Did not come" never leaves the page "unsaved".
 - **A page left open keeps working.** The page's security keys (nonces)
   come again with WordPress's heartbeat, the way wp-admin refreshes the
   post screen's (`Admin::refresh_nonces()` on `wp_refresh_nonces` — the
@@ -4471,23 +4474,31 @@ one go:
 **The Sci name** (0.46.38.1: "when I Correct a fish … it deletes the sci
 name and simply leaves it blank"). The panel — on the order page and the
 Stays tab — has a **Sci name** box. Picking a fish from the list fills it
-with the name the list shows: the species list's, else the product's own
-(a product with no species-list row used to leave the line's EMPTY). For
-a picked fish the server works the name out again itself
-(`Identify::fish_from()`), never from the post; a name typed in the box
+with the name the list shows: the product's own, else the species
+list's (a product with no species-list row used to leave the line's
+EMPTY). For a picked fish the server works the name out again itself
+(`Identify::fish_from()`, `record_names()`): the box's name is stored
+when it is one on record for that fish — a species-list row the search
+shows on its own shows the row's name — else the product's own first,
+never a name from the post that is on no record; a name typed in the box
 is the owner's own and is stored as typed (cleaned). A fish typed that is
 on no record (no product, no species-list fish) leaves the box empty, and
 under it "sent as: <the name the line or group had>" with **Use it**,
 which puts that name back in the box. The old name is kept on the line /
 group (`sci_sent_as`, written the first time a name is wiped, never
-overwritten) and shown under the empty Sci name wherever that line or
-group shows it — the order line, the Stays tab — until a Sci name is
-saved, or **none** dismisses it (`sci_sent_off`). The same fish typed
+overwritten; the panel shows that first name) and shown under the empty
+Sci name wherever that line or group shows it — the order line, the
+Stays tab — until a Sci name is saved, or **none** dismisses it
+(`sci_sent_off`). A group's Sci name is its line's: a split group
+corrected to another fish (its line says "part of this line is …") has
+no Sci name box and never writes its line's — the name rule and the Sci
+name rule are the same (`Identify::stay_sci()`, `stay()`). The same fish typed
 again (`Identify::same_fish()`, to set a size) changes no Sci name; what
 the box holds at Save is stored; *Still unknown (??)* keeps its rule. The
 top of the order counts the lines with a fish, an empty Sci name and a
 "sent as" note — amber "N sci names to look up" beside "?? N to
-identify", a link to the first. A line blanked before this update has no
+identify", a link to the first (it opens the Entry tab; a Save that
+clears a note redraws it). A line blanked before this update has no
 "sent as" (nothing is shown, nothing invented); "as written" / "arrived
 labeled" texts stay as they are. The phone and an older page (no box)
 keep the rule from before, now with the product's own name. Database
