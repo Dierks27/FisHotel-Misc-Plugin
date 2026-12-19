@@ -1142,11 +1142,11 @@ class Tie {
 		return array(
 			'tieCount'             => self::count_words(),
 			/* translators: %s: date */
-			'confirmCheckinOn'     => __( 'Check the received fish in? Each line with fish becomes a group in a Spa (quarantine) tank, received on %s (this order\'s Received date); lines already in a tank are skipped. The order becomes "received".', 'fishotel-misc-plugin' ),
+			'confirmCheckinOn'     => __( 'Check the received fish in? Each line with fish becomes a group in a Spa (quarantine) tank, received on %s (this order\'s Received date); lines of this order that were already checked in are skipped. The order becomes "received".', 'fishotel-misc-plugin' ),
 			/* translators: %s: today's date */
-			'confirmCheckinToday'  => __( 'Check the received fish in? Each line with fish becomes a group in a Spa (quarantine) tank, received today, %s (this order has no Received date yet: it will be set to today); lines already in a tank are skipped. The order becomes "received".', 'fishotel-misc-plugin' ),
+			'confirmCheckinToday'  => __( 'Check the received fish in? Each line with fish becomes a group in a Spa (quarantine) tank, received today, %s (this order has no Received date yet: it will be set to today); lines of this order that were already checked in are skipped. The order becomes "received".', 'fishotel-misc-plugin' ),
 			/* translators: 1: today's date, 2: the order's Received date */
-			'confirmCheckinFuture' => __( 'Check the received fish in? Each line with fish becomes a group in a Spa (quarantine) tank, received today, %1$s (the Received date %2$s is still to come, and a check-in cannot be in the future); lines already in a tank are skipped. The order becomes "received".', 'fishotel-misc-plugin' ),
+			'confirmCheckinFuture' => __( 'Check the received fish in? Each line with fish becomes a group in a Spa (quarantine) tank, received today, %1$s (the Received date %2$s is still to come, and a check-in cannot be in the future); lines of this order that were already checked in are skipped. The order becomes "received".', 'fishotel-misc-plugin' ),
 			/* translators: 1: groups, 2: fish order ref */
 			'tieConfirm'           => __( 'Tie %1$d groups to fish order %2$s? Their fish stay where they are; each tie has its own Undo.', 'fishotel-misc-plugin' ),
 			/* translators: %s: fish order ref */

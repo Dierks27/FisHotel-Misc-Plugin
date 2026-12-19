@@ -699,8 +699,52 @@
 			}
 			rows[m[1]][m[2]] = wellFormed(field.value);
 		});
+		// By the row's number, not by where it stands on the page: the lines that did not come are SHOWN
+		// at the bottom (0.46.38.1), and the order a Save posts is the line order — the numbers never move.
+		order.sort(function (a, b) {
+			var na = /^\d+$/.test(a) ? parseInt(a, 10) : Infinity;
+			var nb = /^\d+$/.test(b) ? parseInt(b, 10) : Infinity;
+			return na === nb ? 0 : (na < nb ? -1 : 1);
+		});
 		out.push({ name: 'lines_json', value: JSON.stringify(order.map(function (key) { return rows[key]; })) });
 		return out;
+	}
+
+	/**
+	 * The rows of the order form in LINE order (pure, 0.46.38.1): by the
+	 * number in their field names (lines[N][…]), a row not numbered yet (a
+	 * line just added, "__i__") after the others in the order given. What
+	 * the page renumbers and what a Save's answer is matched to — never
+	 * where a row is shown.
+	 *
+	 * @param {Object[]} rows {key: the number in its names, or '' / '__i__'}, as shown.
+	 * @return {number[]} Indexes into rows.
+	 */
+	function postOrder(rows) {
+		return (rows || []).map(function (row, i) {
+			var key = String(row && row.key !== null && typeof row.key !== 'undefined' ? row.key : '');
+			return { i: i, n: /^\d+$/.test(key) ? parseInt(key, 10) : Infinity };
+		}).sort(function (a, b) {
+			return a.n === b.n ? a.i - b.i : (a.n < b.n ? -1 : 1);
+		}).map(function (x) { return x.i; });
+	}
+
+	/**
+	 * The check-in question's sentence about the lines left on "auto"
+	 * (pure, 0.46.38.1): "Lines 4, 9: no tank chosen — the site picks
+	 * one." '' when every line with live fish has a tank (or a split).
+	 *
+	 * @param {number[]} numbers The line numbers (#) as shown.
+	 * @param {Object}   words   autoTankOne, autoTankMany.
+	 * @return {string}
+	 */
+	function autoTankText(numbers, words) {
+		var w = words || {};
+		var list = (numbers || []).filter(function (n) { return parseInt(n, 10) > 0; });
+		if (!list.length) {
+			return '';
+		}
+		return list.length === 1 ? fmt(w.autoTankOne || 'Line %s: no tank chosen — the site picks one.', String(list[0])) : fmt(w.autoTankMany || 'Lines %s: no tank chosen — the site picks one.', list.join(', '));
 	}
 
 	/**
@@ -792,6 +836,83 @@
 	}
 
 	/**
+	 * The "Correct the fish…" panel's Sci name box after the fish changed
+	 * (pure, 0.46.38.1): a box the owner typed in (or filled with "Use
+	 * it") is never touched; a fish picked from the list puts in the
+	 * scientific name the list shows; the line's own fish typed again keeps
+	 * its Sci name; any other fish typed empties the box. The note under
+	 * the box shows what the line was sent as while the box is empty.
+	 *
+	 * @param {Object}  state {orig: the line's Sci name, sent: its "sent as", was: its fish, typed, off, box}.
+	 * @param {string}  text  The fish as typed now.
+	 * @param {?Object} item  The suggestion picked (null when typed).
+	 * @return {{box: string, note: string, pick: boolean, typed: boolean}}
+	 */
+	function sciAfterFish(state, text, item) {
+		var st = state || {};
+		var trim = function (value) { return String(value === null || typeof value === 'undefined' ? '' : value).replace(/^\s+|\s+$/g, ''); };
+		var out = { box: trim(st.box), pick: false, typed: !!st.typed };
+		if (!st.typed) {
+			if (item) {
+				out.box = trim(item.sci);
+				// A fish of the shop or the species list: the server works its name out again. A fish only a
+				// fish order or a tank knows is the owner's own: its name goes as typed.
+				out.pick = !!(item.product_id || item.species_id);
+				out.typed = !out.pick && out.box !== '';
+			} else if (nameKeyOf(text) !== '' && nameKeyOf(text) === nameKeyOf(st.was)) {
+				out.box = trim(st.orig);
+			} else {
+				out.box = '';
+			}
+		}
+		out.note = sentNote(st, out.box);
+		return out;
+	}
+
+	/**
+	 * Is the "Correct fish…" panel's Sci name box hidden (pure, 0.46.38.1)?
+	 * A group of a split line (others: the fish of the line's other groups,
+	 * data-sci-others) corrected to a fish that is not the line's changes
+	 * alone unless every other group is already that fish — then it keeps
+	 * no Sci name of its own, and a name in the box would be stored
+	 * nowhere: the box hides. The line's fish again, or nothing typed yet,
+	 * shows it again (Identify::stay()'s rule, the server's twin).
+	 *
+	 * @param {Object}  state {others: string[], was: the line's fish}.
+	 * @param {string}  text  The fish as typed now.
+	 * @param {?Object} item  The suggestion picked (null when typed).
+	 * @return {boolean}
+	 */
+	function sciBoxHidden(state, text, item) {
+		var st = state || {};
+		var others = Array.isArray(st.others) ? st.others : [];
+		var fish = nameKeyOf(item && item.name ? item.name : text);
+		if (!others.length || fish === '' || fish === nameKeyOf(st.was)) {
+			return false;
+		}
+		return others.some(function (other) { return nameKeyOf(other) !== fish; });
+	}
+
+	/**
+	 * The "sent as" note under an empty Sci name box (pure): the name kept
+	 * as "sent as" (the first one a correction left empty — the server
+	 * never overwrites it), else the line's Sci name before this
+	 * correction, while the box is empty and "none" was not pressed.
+	 *
+	 * @param {Object} state orig, sent, off.
+	 * @param {string} box   The box now.
+	 * @return {string} '' = no note.
+	 */
+	function sentNote(state, box) {
+		var st = state || {};
+		var trim = function (value) { return String(value === null || typeof value === 'undefined' ? '' : value).replace(/^\s+|\s+$/g, ''); };
+		if (trim(box) !== '' || st.off) {
+			return '';
+		}
+		return trim(st.sent) || trim(st.orig); // The first name kept as "sent as" is what the server keeps (sent_fields()).
+	}
+
+	/**
 	 * A short note (Admin::short_html(): a Board card's red line, the
 	 * Fish groups row's red line and grey note) after a click, a tap,
 	 * Enter or Space on its head (pure): open when it was closed, closed
@@ -833,9 +954,11 @@
 	 * @param {string}   today    Site date.
 	 * @param {Object}   words    confirmCheckinOn / confirmCheckinToday / confirmCheckinFuture.
 	 * @param {Function} us       A date for a person (MM-DD-YY).
+	 * @param {Object}   qt       Start QT late: {day, dosing}, or null.
+	 * @param {string}   auto     autoTankText() (0.46.38.1), or ''.
 	 * @return {string}
 	 */
-	function checkinConfirm(received, today, words, us, qt) {
+	function checkinConfirm(received, today, words, us, qt, auto) {
 		var w = words || {};
 		var show = typeof us === 'function' ? us : function (ymd) { return String(ymd || ''); };
 		var day = checkinDay(received, today);
@@ -853,6 +976,9 @@
 			if (qt.dosing) {
 				text += ' ' + String(qt.dosing);
 			}
+		}
+		if (auto) {
+			text += '\n\n' + String(auto); // The lines left on "auto" (0.46.38.1): the site picks their tank.
 		}
 		return text;
 	}
@@ -1285,15 +1411,22 @@
 
 	/**
 	 * What a form holds, as one text (pure): every named field and its
-	 * value, in order. Two snapshots that differ mean something was typed.
+	 * value, by name (fields of one name in the order given). Two snapshots
+	 * that differ mean something was typed — where a row stands on the page
+	 * is no typing (0.46.38.1: the lines that did not come are SHOWN at the
+	 * bottom after a Save; the order a Save posts is the line order).
 	 *
 	 * @param {Object[]} fields serializeArray(): {name, value}.
 	 * @return {string}
 	 */
 	function formSnapshot(fields) {
-		return JSON.stringify((fields || []).map(function (f) {
+		return JSON.stringify((fields || []).map(function (f, i) {
 			var value = f ? f.value : '';
-			return [String(f ? f.name : ''), value === null || typeof value === 'undefined' ? '' : String(value)];
+			return [String(f ? f.name : ''), value === null || typeof value === 'undefined' ? '' : String(value), i];
+		}).sort(function (a, b) {
+			return a[0] === b[0] ? a[2] - b[2] : (a[0] < b[0] ? -1 : 1);
+		}).map(function (pair) {
+			return [pair[0], pair[1]];
 		}));
 	}
 
@@ -1503,7 +1636,31 @@
 		return out;
 	}
 
+	/**
+	 * The words a Save that did not go through leaves beside the Save
+	 * button (0.46.38.1): they stay there — no fading — until the next Save
+	 * or the next thing typed, because a Save no longer moves the page and
+	 * the notice at the top may be out of sight. A message that already
+	 * says nothing was saved is kept as it is.
+	 *
+	 * @param {string} message What the server or the browser said.
+	 * @param {Object} [words] The page's i18n (notSaved).
+	 * @return {string}
+	 */
+	function saveFailedText(message, words) {
+		var lead = (words && words.notSaved) || 'Not saved.';
+		var msg = String(message || '').replace(/^\s+|\s+$/g, '');
+		if (msg === '') {
+			return lead;
+		}
+		if (/^(nothing was saved|not saved)\b/i.test(msg)) {
+			return msg;
+		}
+		return lead + ' ' + msg;
+	}
+
 	var api = {
+		saveFailedText: saveFailedText,
 		qtLateTyped: qtLateTyped,
 		qtLatePost: qtLatePost,
 		qtLateAfterSave: qtLateAfterSave,
@@ -1539,11 +1696,17 @@
 		shortOpen: shortOpen,
 		stayDateAsk: stayDateAsk,
 		suggestTag: suggestTag,
+		suggestPlace: suggestPlace,
 		linePick: linePick,
+		sciAfterFish: sciAfterFish,
+		sciBoxHidden: sciBoxHidden,
+		sentNote: sentNote,
 		existingPost: existingPost,
 		noProductPost: noProductPost,
 		emptyText: emptyText,
 		packLines: packLines,
+		postOrder: postOrder,
+		autoTankText: autoTankText,
 		saveReply: saveReply,
 		wellFormed: wellFormed,
 		renumber: renumber,
@@ -1668,6 +1831,15 @@
 			.fadeOut(300, function () { $(this).remove(); });
 	}
 
+	/* What fail() says, in words (0.46.38.1: the failed Save's status line says it too). */
+	function failMessage(res) {
+		var stale = staleReply(res);
+		if (stale) {
+			return stale === 'login' ? (i18n.staleLogin || 'You are logged out.') : (i18n.staleNonce || 'This page is too old to save.');
+		}
+		return (res && res.data && res.data.message) || (res && res.responseJSON && res.responseJSON.data && res.responseJSON.data.message) || (i18n.error || 'Something went wrong.');
+	}
+
 	function fail(res) {
 		var stale = staleReply(res);
 		if (stale) {
@@ -1737,6 +1909,54 @@
 		return tag;
 	}
 
+	/**
+	 * Where a suggestion list opens (pure): under its input, unless the box
+	 * that clips it (a table's sideways-scrolling wrapper) has no room for
+	 * it there and more above — then above. When the side it opens on is
+	 * still too short, the list is made that tall (it scrolls inside), so
+	 * no fish in it is ever out of reach.
+	 *
+	 * @param {number} height The height of the list's items (px).
+	 * @param {number} below  Room under the input inside the clipping box (px).
+	 * @param {number} above  Room over the input inside the clipping box (px).
+	 * @param {number} chrome The list's own gap, padding and border, top and bottom together (px).
+	 * @return {{up: boolean, maxHeight: (number|null)}} maxHeight (of the items) null = as the stylesheet says.
+	 */
+	function suggestPlace(height, below, above, chrome) {
+		var need = height + (chrome || 0);
+		var up = need > below && above > below;
+		var room = up ? above : below;
+		return { up: up, maxHeight: need > room ? Math.max(40, Math.floor(room - (chrome || 0))) : null };
+	}
+
+	/**
+	 * Puts an open suggestion list where it can be seen whole: the nearest
+	 * box around it that cuts off what overflows it sets the room
+	 * (suggestPlace()). Nothing else on the page moves.
+	 */
+	function placeSuggest($list, $input) {
+		var list = $list[0];
+		var box = null;
+		for (var el = list.parentElement; el && el !== root.document.body; el = el.parentElement) {
+			var cs = root.getComputedStyle(el);
+			if (cs.overflowY !== 'visible' || cs.overflowX !== 'visible') {
+				box = el;
+				break;
+			}
+		}
+		if (!box) {
+			return;
+		}
+		var b = box.getBoundingClientRect();
+		var top = b.top + box.clientTop;
+		var i = $input[0].getBoundingClientRect();
+		var place = suggestPlace($list.height(), top + box.clientHeight - i.bottom, i.top - top, $list.outerHeight(true) - $list.height());
+		$list.toggleClass('fh-cr-suggest--up', place.up);
+		if (place.maxHeight !== null) {
+			$list.css('max-height', place.maxHeight + 'px');
+		}
+	}
+
 	function renderSuggest($input, items, onPick, hint, op) {
 		closeSuggest();
 		var $list = $('<ul class="fh-cr-suggest"></ul>');
@@ -1762,6 +1982,7 @@
 			$list.append($('<li class="fh-cr-suggest__empty fh-cr-suggest__hint"></li>').text(hint));
 		}
 		$input.after($list);
+		placeSuggest($list, $input);
 	}
 
 	function attachSuggest($scope, selector, op, onPick) {
@@ -2361,8 +2582,93 @@
 			$size.val(slug);
 			$panel.data('target', { stay: $btn.attr('data-stay') || '', line: $btn.attr('data-line') || '' });
 			$panel.find('.fh-cr-identify-search').attr('placeholder', i18n.fishHint || '');
+			// The Sci name box (0.46.38.1): only where a correction can write one (an order line, a group of one).
+			if ($btn.attr('data-sci-box') === '1') {
+				$panel.data('sci', {
+					orig: String($btn.attr('data-sci') || ''),
+					sent: String($btn.attr('data-sent-as') || ''),
+					was: String($btn.attr('data-name') || $row.find('.fh-cr-species').val() || $row.find('strong').first().text() || ''),
+					typed: false,
+					pick: false,
+					off: false,
+					others: sciOthers($btn.attr('data-sci-others')), // A split group: the fish of its line's other groups (0.46.38.1).
+					hidden: false,
+					box: String($btn.attr('data-sci') || '')
+				});
+				$panel.find('.fh-cr-identify-sci').val(String($btn.attr('data-sci') || ''));
+				sciShow($panel);
+			} else {
+				$panel.find('.fh-cr-identify__sci').remove();
+			}
 			$row.after($panel);
 			$panel.find('.fh-cr-identify-search').focus();
+		});
+
+		/* The fish of a group's line's other groups, as the Fish groups tab gives them ([] = none, or not read). */
+		function sciOthers(attr) {
+			try {
+				var list = JSON.parse(String(attr || '[]'));
+				return Array.isArray(list) ? list.map(String) : [];
+			} catch (e) {
+				return [];
+			}
+		}
+
+		/* The Sci name box and its "sent as" note as the panel's state says (0.46.38.1). */
+		function sciShow($panel) {
+			var st = $panel.data('sci');
+			if (!st) {
+				return;
+			}
+			var note = st.hidden ? '' : sentNote(st, $panel.find('.fh-cr-identify-sci').val());
+			$panel.find('.fh-cr-identify__sent').prop('hidden', note === '').find('.fh-cr-identify__sent-text').text(note === '' ? '' : fmt(i18n.sentAs || 'sent as: %s', note));
+		}
+
+		/* The fish changed (typed, or picked from the list): the Sci name box follows unless the owner typed in it. */
+		function sciFollow($panel, item) {
+			var st = $panel.data('sci');
+			if (!st) {
+				return;
+			}
+			st.box = $panel.find('.fh-cr-identify-sci').val();
+			var next = sciAfterFish(st, $panel.find('.fh-cr-identify-search').val(), item || null);
+			st.pick = next.pick;
+			st.typed = next.typed;
+			st.box = next.box;
+			$panel.find('.fh-cr-identify-sci').val(next.box);
+			// A split group becoming another fish keeps no Sci name of its own: no box, a short note instead (0.46.38.1).
+			st.hidden = sciBoxHidden(st, $panel.find('.fh-cr-identify-search').val(), item || null);
+			$panel.find('.fh-cr-identify__sci-box').prop('hidden', st.hidden);
+			$panel.find('.fh-cr-identify__sci-none').prop('hidden', !st.hidden);
+			sciShow($panel);
+		}
+
+		$(document).on('input', '.fh-cr-identify-sci', function () {
+			var $panel = $(this).closest('.fh-cr-identify');
+			var st = $panel.data('sci');
+			if (st) {
+				st.typed = true; // The owner's own text: stored as typed.
+				st.pick = false;
+			}
+			sciShow($panel);
+		});
+		$(document).on('click', '.fh-cr-identify-sent-use', function () {
+			var $panel = $(this).closest('.fh-cr-identify');
+			var st = $panel.data('sci');
+			if (st) {
+				$panel.find('.fh-cr-identify-sci').val(sentNote(st, ''));
+				st.typed = true;
+				st.pick = false;
+			}
+			sciShow($panel);
+		});
+		$(document).on('click', '.fh-cr-identify-sent-off', function () {
+			var $panel = $(this).closest('.fh-cr-identify');
+			var st = $panel.data('sci');
+			if (st) {
+				st.off = true;
+			}
+			sciShow($panel);
 		});
 
 		$(document).on('click', '.fh-cr-identify-cancel', closeIdentify);
@@ -2374,6 +2680,7 @@
 			if (picked && picked.name !== this.value) {
 				$panel.removeData('picked');
 			}
+			sciFollow($panel, null);
 		});
 
 		// Enter saves the panel (on the order page it would otherwise submit the order form).
@@ -2386,11 +2693,15 @@
 
 		$(document).on('change', '.fh-cr-identify-unknown', function () {
 			$(this).closest('.fh-cr-identify').find('.fh-cr-identify-search').attr('placeholder', this.checked ? (i18n.unknownHint || '') : (i18n.fishHint || ''));
+			// Still unknown (??): no scientific name, as before (0.46.38.1: the box says so by being off).
+			$(this).closest('.fh-cr-identify').find('.fh-cr-identify-sci').prop('disabled', this.checked);
 		});
 
 		attachSuggest($(document), '.fh-cr-identify-search', 'suggest', function ($input, item) {
 			$input.val(item.name || '');
-			$input.closest('.fh-cr-identify').data('picked', { name: item.name || '', product_id: item.product_id || 0 });
+			var $panel = $input.closest('.fh-cr-identify');
+			$panel.data('picked', { name: item.name || '', product_id: item.product_id || 0 });
+			sciFollow($panel, item); // The scientific name the list shows goes into the box.
 		});
 
 		$(document).on('click', '.fh-cr-identify-save', function () {
@@ -2400,6 +2711,10 @@
 			var picked = $panel.data('picked');
 			var text = $.trim($panel.find('.fh-cr-identify-search').val());
 			var unknown = $panel.find('.fh-cr-identify-unknown').prop('checked');
+			var sciState = $panel.data('sci');
+			if (!text && !unknown && sciState && sciState.typed && $.trim(sciState.was)) {
+				text = $.trim(sciState.was); // Only the Sci name was changed ("Use it", or typed): the fish stays what it is.
+			}
 			if (!text && !unknown) {
 				notice('fishotel-misc-notice--warning', i18n.whichFish || 'Which fish?');
 				return;
@@ -2410,6 +2725,14 @@
 				size: $panel.find('.fh-cr-identify-size').val() || '',
 				unknown: unknown ? 1 : 0
 			};
+			var sci = $panel.data('sci');
+			if (sci && !sci.hidden) { // A hidden box (a split group of another fish, 0.46.38.1) posts nothing: there is nothing to store.
+				// What the Sci name box holds is what is stored: typed, or worked out again by the server for a picked fish.
+				fields.sci_name = String($panel.find('.fh-cr-identify-sci').val() || '');
+				fields.sci_typed = sci.typed ? 1 : 0;
+				fields.sci_pick = sci.pick && picked && picked.name === text ? 1 : 0;
+				fields.sci_sent_off = sci.off ? 1 : 0;
+			}
 			function done(res) {
 				if (!res || !res.success) {
 					fail(res);
@@ -2418,6 +2741,9 @@
 				}
 				notice('fishotel-misc-notice--success', (res.data && res.data.message) || (i18n.saved || 'Saved.'));
 				$('.fh-cr-status').first().removeClass('is-error').addClass('is-ok').text(i18n.reloading || 'Saved. Reloading…');
+				if (target.line && typeof cfg.rememberPlace === 'function') {
+					cfg.rememberPlace(target.line); // The reloaded order opens at this line again (0.46.38.1).
+				}
 				root.setTimeout(function () { root.location.reload(); }, 1200);
 			}
 			function failed(res) {
@@ -2587,20 +2913,31 @@
 				$(this).closest('tr').find('input[name$="[box_pct]"]').val($(this).attr('data-pct')).trigger('input');
 			});
 
+			/* The line rows in LINE order (their numbers), wherever each is shown (0.46.38.1). */
+			function lineRows() {
+				var $rows = $lines.find('tr.fh-cr-line');
+				var keys = $rows.map(function () {
+					var m = /^lines\[([^\]]+)\]/.exec(String($(this).find('[name^="lines["]').first().attr('name') || ''));
+					return { key: m ? m[1] : '' };
+				}).get();
+				return $(postOrder(keys).map(function (i) { return $rows[i]; }));
+			}
+
 			function renumberLines() {
-				$lines.find('tr.fh-cr-line').each(function (row) {
+				lineRows().each(function (row) {
 					$(this).find('[name]').each(function () {
 						this.name = renumber([this.name], row, 'lines')[0];
 					});
 					$(this).find('.fh-cr-line__num').text(row + 1);
 				});
 			}
+			cfg.lineRows = lineRows; // The order editor (order-entry.js) reads the rows the same way.
 
 			function fillFigures(fig, ids, seen, costs) {
 				if (!fig) {
 					return;
 				}
-				$lines.find('tr.fh-cr-line').each(function (i) {
+				lineRows().each(function (i) {
 					var f = (fig.lines || [])[i];
 					var $row = $(this);
 					if (costs) {
@@ -2705,15 +3042,18 @@
 				if (then) {
 					data.push({ name: 'then', value: then }); // Check in / Tie / Correct reload the page: what this Save says goes with it (0.46.37).
 				}
+				// Where the owner is (a field of the lines, e.g. Enter far down the page): a failed Save says so there too (0.46.38.1).
+				var active = root.document.activeElement;
+				var $near = active && $lines.has(active).length ? $(active).closest('td') : $();
 				var $btn = $order.find('.fh-cr-order-save').prop('disabled', true);
+				clearSaveFailed();
 				$orderStatus.removeClass('is-error is-ok').text('…');
 				$('.fh-cr-flash--save').remove(); // A new Save: the last one's notice goes.
 				$('.fh-cr-qtlate-said').remove(); // …and the last Start QT late warning (round 2 of 0.46.38).
 				$.post(ajaxUrl(), $.param(packLines(data)))
 					.done(function (res) {
 						if (!res || !res.success) {
-							$orderStatus.addClass('is-error').text('');
-							fail(res);
+							saveFailed(res, $near);
 							if (failed) {
 								failed();
 							}
@@ -2756,6 +3096,11 @@
 								.text(said.lasting)
 								.insertAfter($('.fh-cr-wrap .fh-cr-tabs').first());
 						}
+						// The page tidies itself as a reload would (0.46.38.1): split editors fold back, the lines
+						// that did not come go to the bottom, the owner stays at the same line (order-entry.js).
+						$order.trigger('fhcr:saved', [d]);
+						// The page as the tidy left it is what is saved (the same rule: typing while the Save waited stays unsaved).
+						watch.saved = savedAfterReply(posted, atReply, snapNow());
 						if (done) {
 							done(d);
 						} else if (d.reload) {
@@ -2765,14 +3110,39 @@
 						}
 					})
 					.fail(function (res) {
-						$orderStatus.addClass('is-error').text('');
-						fail(res);
+						saveFailed(res, $near);
 						if (failed) {
 							failed();
 						}
 					})
 					.always(function () { $btn.prop('disabled', false); });
 			}
+
+			/*
+			 * A Save that did not go through (0.46.38.1): the status beside the
+			 * Save button says so and stays — the notice at the top still comes
+			 * and goes — and the same words stand in the line's cell where the
+			 * owner was. Both go at the next Save or the next thing typed.
+			 */
+			function saveFailed(res, $where) {
+				var text = saveFailedText(failMessage(res), i18n);
+				$orderStatus.removeClass('is-ok').addClass('is-error').text(text);
+				if ($where && $where.length) {
+					$('<span class="fh-cr-status is-error fh-cr-save-failed-near" aria-hidden="true"></span>').text(text).appendTo($where.first());
+				}
+				fail(res);
+			}
+			function clearSaveFailed() {
+				$order.find('.fh-cr-save-failed-near').remove();
+				if ($orderStatus.hasClass('is-error')) {
+					$orderStatus.removeClass('is-error').text('');
+				}
+			}
+			$order.on('input', function () {
+				if ($orderStatus.hasClass('is-error') || $order.find('.fh-cr-save-failed-near').length) {
+					clearSaveFailed();
+				}
+			});
 
 			$order.on('submit', function (e) {
 				e.preventDefault();
@@ -2791,7 +3161,12 @@
 					return;
 				}
 				var $row = $(template.innerHTML);
-				$lines.append($row);
+				var $gone = $lines.children('tr.fh-cr-gone-head');
+				if ($gone.length) {
+					$row.insertBefore($gone); // Where new lines go: above "Did not come" (0.46.38.1).
+				} else {
+					$lines.append($row);
+				}
 				renumberLines();
 				$row.find('.fh-cr-species').focus();
 			});
@@ -2960,7 +3335,9 @@
 						qt = null; // The Received day itself: QT starts on Received, nothing to write.
 					}
 				}
-				if (!root.confirm(checkinConfirm(received, cfg.today || '', words, dates ? dates.us : null, qt))) {
+				// The lines left on "auto" (0.46.38.1): the question names them — the site picks their tank.
+				var auto = typeof cfg.autoTankLines === 'function' ? autoTankText(cfg.autoTankLines(), i18n) : '';
+				if (!root.confirm(checkinConfirm(received, cfg.today || '', words, dates ? dates.us : null, qt, auto))) {
 					return;
 				}
 				var $btn = $button.prop('disabled', true);

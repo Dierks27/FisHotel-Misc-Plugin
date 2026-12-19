@@ -14,10 +14,15 @@
             "dayOk": true,
             "refusal": "",
             "qtStart": "",
-            "yesterday": "{D-1}",
+            "yesterday": "{D-14}",
+            "earliest": "{D-14}",
+            "lateNote": "",
+            "qtPending": "",
             "qtMax": 14,
             "maxTanks": 6,
-            "dosing": {}
+            "dosing": {},
+            "buildingId": 0,
+            "building": ""
         },
         "line": {
             "id": 1,
@@ -97,10 +102,15 @@
             "dayOk": true,
             "refusal": "",
             "qtStart": "",
-            "yesterday": "{D-1}",
+            "yesterday": "{D-14}",
+            "earliest": "{D-14}",
+            "lateNote": "",
+            "qtPending": "",
             "qtMax": 14,
             "maxTanks": 6,
-            "dosing": {}
+            "dosing": {},
+            "buildingId": 0,
+            "building": ""
         },
         "line": {
             "id": 1,
@@ -180,10 +190,15 @@
             "dayOk": true,
             "refusal": "",
             "qtStart": "",
-            "yesterday": "{D-1}",
+            "yesterday": "{D-14}",
+            "earliest": "{D-14}",
+            "lateNote": "",
+            "qtPending": "",
             "qtMax": 14,
             "maxTanks": 6,
-            "dosing": {}
+            "dosing": {},
+            "buildingId": 0,
+            "building": ""
         },
         "line": {
             "id": 1,
@@ -263,10 +278,15 @@
             "dayOk": true,
             "refusal": "",
             "qtStart": "",
-            "yesterday": "{D-1}",
+            "yesterday": "{D-14}",
+            "earliest": "{D-14}",
+            "lateNote": "",
+            "qtPending": "",
             "qtMax": 14,
             "maxTanks": 6,
-            "dosing": {}
+            "dosing": {},
+            "buildingId": 0,
+            "building": ""
         },
         "line": {
             "id": 1,
@@ -346,10 +366,15 @@
             "dayOk": true,
             "refusal": "",
             "qtStart": "",
-            "yesterday": "{D-1}",
+            "yesterday": "{D-14}",
+            "earliest": "{D-14}",
+            "lateNote": "",
+            "qtPending": "",
             "qtMax": 14,
             "maxTanks": 6,
-            "dosing": {}
+            "dosing": {},
+            "buildingId": 0,
+            "building": ""
         },
         "line": {
             "id": 1,
@@ -424,10 +449,15 @@
             "dayOk": true,
             "refusal": "",
             "qtStart": "",
-            "yesterday": "{D-1}",
+            "yesterday": "{D-14}",
+            "earliest": "{D-14}",
+            "lateNote": "",
+            "qtPending": "",
             "qtMax": 14,
             "maxTanks": 6,
-            "dosing": {}
+            "dosing": {},
+            "buildingId": 0,
+            "building": ""
         },
         "line": {
             "id": 1,
@@ -515,10 +545,15 @@
             "dayOk": true,
             "refusal": "",
             "qtStart": "",
-            "yesterday": "{D-1}",
+            "yesterday": "{D-14}",
+            "earliest": "{D-14}",
+            "lateNote": "",
+            "qtPending": "",
             "qtMax": 14,
             "maxTanks": 6,
-            "dosing": {}
+            "dosing": {},
+            "buildingId": 0,
+            "building": ""
         },
         "line": {
             "id": 1,
@@ -598,10 +633,15 @@
             "dayOk": true,
             "refusal": "",
             "qtStart": "",
-            "yesterday": "{D-1}",
+            "yesterday": "{D-14}",
+            "earliest": "{D-14}",
+            "lateNote": "",
+            "qtPending": "",
             "qtMax": 14,
             "maxTanks": 6,
-            "dosing": {}
+            "dosing": {},
+            "buildingId": 0,
+            "building": ""
         },
         "line": {
             "id": 1,
@@ -681,10 +721,15 @@
             "dayOk": true,
             "refusal": "",
             "qtStart": "",
-            "yesterday": "{D-1}",
+            "yesterday": "{D-14}",
+            "earliest": "{D-14}",
+            "lateNote": "",
+            "qtPending": "",
             "qtMax": 14,
             "maxTanks": 6,
-            "dosing": {}
+            "dosing": {},
+            "buildingId": 0,
+            "building": ""
         },
         "line": {
             "id": 1,
@@ -764,10 +809,15 @@
             "dayOk": true,
             "refusal": "",
             "qtStart": "",
-            "yesterday": "{D-1}",
+            "yesterday": "{D-14}",
+            "earliest": "{D-14}",
+            "lateNote": "",
+            "qtPending": "",
             "qtMax": 14,
             "maxTanks": 6,
-            "dosing": {}
+            "dosing": {},
+            "buildingId": 0,
+            "building": ""
         },
         "line": {
             "id": 1,
@@ -846,10 +896,15 @@
             "dayOk": true,
             "refusal": "",
             "qtStart": "{D+1}",
-            "yesterday": "{D-1}",
+            "yesterday": "{D-14}",
+            "earliest": "{D-14}",
+            "lateNote": "",
+            "qtPending": "",
             "qtMax": 14,
             "maxTanks": 6,
-            "dosing": {}
+            "dosing": {},
+            "buildingId": 0,
+            "building": ""
         },
         "line": {
             "id": 1,
@@ -924,10 +979,15 @@
             "dayOk": true,
             "refusal": "",
             "qtStart": "{D+1}",
-            "yesterday": "{D-1}",
+            "yesterday": "{D-14}",
+            "earliest": "{D-14}",
+            "lateNote": "",
+            "qtPending": "",
             "qtMax": 14,
             "maxTanks": 6,
-            "dosing": {}
+            "dosing": {},
+            "buildingId": 0,
+            "building": ""
         },
         "line": {
             "id": 2,
@@ -1002,10 +1062,15 @@
             "dayOk": true,
             "refusal": "",
             "qtStart": "",
-            "yesterday": "{D-1}",
+            "yesterday": "{D-14}",
+            "earliest": "{D-14}",
+            "lateNote": "",
+            "qtPending": "",
             "qtMax": 14,
             "maxTanks": 6,
-            "dosing": {}
+            "dosing": {},
+            "buildingId": 0,
+            "building": ""
         },
         "line": {
             "id": 1,
@@ -1085,10 +1150,15 @@
             "dayOk": true,
             "refusal": "",
             "qtStart": "",
-            "yesterday": "{D-1}",
+            "yesterday": "{D-14}",
+            "earliest": "{D-14}",
+            "lateNote": "",
+            "qtPending": "",
             "qtMax": 14,
             "maxTanks": 6,
-            "dosing": {}
+            "dosing": {},
+            "buildingId": 0,
+            "building": ""
         },
         "line": {
             "id": 1,
@@ -1168,10 +1238,15 @@
             "dayOk": true,
             "refusal": "",
             "qtStart": "",
-            "yesterday": "{D-1}",
+            "yesterday": "{D-14}",
+            "earliest": "{D-14}",
+            "lateNote": "",
+            "qtPending": "",
             "qtMax": 14,
             "maxTanks": 6,
-            "dosing": {}
+            "dosing": {},
+            "buildingId": 0,
+            "building": ""
         },
         "line": null,
         "when": null,

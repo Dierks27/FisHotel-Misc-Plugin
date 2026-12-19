@@ -288,13 +288,15 @@ class Identify {
 	 * @param array  $raw      Unslashed payload: species, product_id, unknown, size.
 	 * @param array  $settings Settings (for the standard sizes).
 	 * @param array  $current  The stay or the line being corrected (species, product_id, size_slug, size_label).
-	 * @return array name, unknown, product_id, species_id, sci_name, size_slug, size_label — or error.
+	 * @return array name, unknown, product_id, species_id, sci_name (record_sci()), size_slug, size_label
+	 *               (+ sci_box, sci_typed, sci_pick, sci_names when the payload has a Sci name box; sci_sent_off) — or error.
 	 */
 	public static function fish_from( $store, array $raw, array $settings, array $current = array() ) {
 		$name       = isset( $raw['species'] ) && is_scalar( $raw['species'] ) && ! is_bool( $raw['species'] ) ? sanitize_text_field( (string) preg_replace( '/\s+/', ' ', (string) $raw['species'] ) ) : '';
 		$name       = wp_specialchars_decode( (string) substr( $name, 0, self::MAX_NAME ) ); // "Goby <1in" keeps its "<", as an order line does.
 		$unknown    = isset( $raw['unknown'] ) && is_scalar( $raw['unknown'] ) && ! in_array( strtolower( trim( (string) $raw['unknown'] ) ), array( '', '0', 'false', 'no' ), true );
 		$product_id = isset( $raw['product_id'] ) && is_scalar( $raw['product_id'] ) && is_numeric( $raw['product_id'] ) ? max( 0, (int) $raw['product_id'] ) : 0;
+		$names      = array();
 
 		if ( $unknown || self::is_unknown_name( $name ) ) {
 			$fish = array(
@@ -338,8 +340,21 @@ class Identify {
 				'unknown'    => false,
 				'product_id' => $product_id > 0 ? $product_id : null,
 				'species_id' => $row ? (int) $row['id'] : null,
-				'sci_name'   => $row ? (string) $row['sci_name'] : null,
+				'sci_name'   => self::record_sci( $store, $row, $product_id ),
 			);
+			$names = self::record_names( $store, $row, $product_id );
+		}
+
+		// The panel's Sci name box (0.46.38.1): what it held at Save, whether the owner typed it
+		// (or pressed "Use it") — else it only showed what the site works out — and "none".
+		if ( array_key_exists( 'sci_name', $raw ) ) {
+			$fish['sci_box']   = self::clean_sci( $raw['sci_name'] );
+			$fish['sci_names'] = $names; // The names on record a picked fish's box may hold (record_names()).
+			$fish['sci_typed'] = self::flag( $raw['sci_typed'] ?? '' );
+			$fish['sci_pick']  = self::flag( $raw['sci_pick'] ?? '' ); // The fish was picked from the list, not typed.
+		}
+		if ( self::flag( $raw['sci_sent_off'] ?? '' ) ) {
+			$fish['sci_sent_off'] = true;
 		}
 
 		if ( array_key_exists( 'size', $raw ) ) {
@@ -358,6 +373,278 @@ class Identify {
 		}
 
 		return $fish;
+	}
+
+	/**
+	 * The scientific name the site has on record for a fish (0.46.38.1),
+	 * the one the fish search shows beside it (Species::merge_candidates(),
+	 * Store::fold_species_rows()): the product's own ("_fh_scientific_name")
+	 * first, else the species list's. '' when a record exists but names
+	 * none; null when the fish is on no record at all (no species-list
+	 * row, no product).
+	 *
+	 * @param object     $store      Store (or stand-in); product_sci() when it has one.
+	 * @param array|null $row        The species-list row, or null.
+	 * @param int        $product_id The product, or 0.
+	 * @return string|null
+	 */
+	public static function record_sci( $store, $row, $product_id ) {
+		$names = self::record_names( $store, $row, $product_id );
+		if ( $names ) {
+			return $names[0];
+		}
+		return $row || (int) $product_id > 0 ? '' : null;
+	}
+
+	/**
+	 * Every scientific name the site has on record for a fish, the one the
+	 * search shows first (record_sci()): the product's own, then the
+	 * species list's when it differs. A species-list row the search shows
+	 * on its own (its product's title did not match) shows the row's name:
+	 * a picked fish's box may hold either, and either is stored as shown —
+	 * never a name that is on no record.
+	 *
+	 * @param object     $store      Store (or stand-in).
+	 * @param array|null $row        The species-list row, or null.
+	 * @param int        $product_id The product, or 0.
+	 * @return string[]
+	 */
+	public static function record_names( $store, $row, $product_id ) {
+		$pid    = (int) $product_id > 0 ? (int) $product_id : ( $row ? (int) ( $row['product_id'] ?? 0 ) : 0 );
+		$own    = $pid > 0 && method_exists( $store, 'product_sci' ) ? self::clean_sci( $store->product_sci( $pid ) ) : '';
+		$listed = $row ? self::clean_sci( $row['sci_name'] ?? '' ) : '';
+		$out    = array();
+		foreach ( array( $own, $listed ) as $name ) {
+			if ( '' !== $name && ! in_array( $name, $out, true ) ) {
+				$out[] = $name;
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * A scientific name as typed, cleaned (pure): one line, single spaces,
+	 * at most 120 characters, no tags.
+	 *
+	 * @param mixed $text Posted.
+	 * @return string
+	 */
+	public static function clean_sci( $text ) {
+		if ( ! is_scalar( $text ) || is_bool( $text ) ) {
+			return '';
+		}
+		$text = sanitize_text_field( (string) preg_replace( '/\s+/', ' ', (string) $text ) );
+		$text = wp_specialchars_decode( $text );
+		return trim( (string) ( function_exists( 'mb_substr' ) ? mb_substr( $text, 0, self::MAX_NAME, 'UTF-8' ) : substr( $text, 0, self::MAX_NAME ) ) ); // Whole letters: a cut mid-letter is refused by the database.
+	}
+
+	/**
+	 * A posted yes / no (pure).
+	 *
+	 * @param mixed $value Posted.
+	 * @return bool
+	 */
+	private static function flag( $value ) {
+		return is_scalar( $value ) && ! is_bool( $value ) ? ! in_array( strtolower( trim( (string) $value ) ), array( '', '0', 'false', 'no' ), true ) : true === $value;
+	}
+
+	/**
+	 * What a correction writes about a line's scientific name (pure,
+	 * 0.46.38.1) — the columns sci_name, sci_sent_as, sci_sent_off, only
+	 * those that change:
+	 *
+	 *   - a fish that is still unknown (??): no scientific name (as before);
+	 *   - with the panel's Sci name box: what the owner typed there (or put
+	 *     there with "Use it") is stored as typed; else the same fish typed
+	 *     again (to set its size, say) changes nothing; else a fish picked
+	 *     from the list, or another fish, on
+	 *     record gets its record's name (record_sci() — the site works it
+	 *     out itself, a posted name is never trusted for a picked fish);
+	 *     else (a fish on no record) none;
+	 *   - without the box (the phone, an older page): the record's name,
+	 *     else none for another fish, else nothing changes — as before;
+	 *     except a split group that was another fish corrected back to its
+	 *     line's fish (sci_keep, set by stay()): the line's own name stays.
+	 *
+	 * The name a line had the first time it is left empty is kept as
+	 * sci_sent_as ("sent as") and never overwritten; "none" (sci_sent_off)
+	 * only hides the note.
+	 *
+	 * @param array $line The line before (species, sci_name, sci_sent_as, sci_sent_off).
+	 * @param array $fish fish_from().
+	 * @return array
+	 */
+	public static function sci_fields( array $line, array $fish ) {
+		$same   = empty( $fish['unknown'] ) && empty( $line['needs_id'] ) && self::same_fish( $line['species'] ?? '', $fish['name'] ?? '' );
+		$record = isset( $fish['sci_name'] ) ? $fish['sci_name'] : null;
+		if ( ! empty( $fish['unknown'] ) ) {
+			$new = '';
+		} elseif ( $same && ! empty( $fish['sci_keep'] ) ) {
+			$new = null; // A split group corrected back to its line's fish (stay()): the line's own Sci name stays.
+		} elseif ( array_key_exists( 'sci_box', $fish ) ) {
+			if ( ! empty( $fish['sci_typed'] ) ) {
+				$new = self::clean_sci( $fish['sci_box'] );
+			} elseif ( $same && empty( $fish['sci_pick'] ) ) {
+				$new = null;
+			} elseif ( ! empty( $fish['sci_pick'] ) && in_array( self::clean_sci( $fish['sci_box'] ), (array) ( $fish['sci_names'] ?? array() ), true ) ) {
+				$new = self::clean_sci( $fish['sci_box'] ); // The name the list showed, when it is one on record.
+			} else {
+				$new = null !== $record ? self::clean_sci( $record ) : '';
+			}
+		} elseif ( null !== $record ) {
+			$new = self::clean_sci( $record );
+		} else {
+			$new = $same ? null : '';
+		}
+		return self::sent_fields( $line, $new, ! empty( $fish['sci_sent_off'] ) );
+	}
+
+	/**
+	 * The scientific name a line will have and what is kept of the old one
+	 * (pure): $new null = unchanged. The old name goes into sci_sent_as the
+	 * first time it is left empty; $off hides the note.
+	 *
+	 * @param array       $line The line before.
+	 * @param string|null $new  The new scientific name, or null.
+	 * @param bool        $off  "none" pressed.
+	 * @return array
+	 */
+	public static function sent_fields( array $line, $new, $off = false ) {
+		$out  = array();
+		$old  = self::clean_sci( $line['sci_name'] ?? '' );
+		$sent = self::clean_sci( $line['sci_sent_as'] ?? '' );
+		if ( null !== $new ) {
+			$out['sci_name'] = (string) $new;
+			if ( '' === $new && '' !== $old && '' === $sent ) {
+				$out['sci_sent_as'] = $old; // Kept, never lost: "sent as".
+			}
+		}
+		if ( $off && ( '' !== $sent || isset( $out['sci_sent_as'] ) ) && empty( $line['sci_sent_off'] ) ) {
+			$out['sci_sent_off'] = 1;
+		}
+		return $out;
+	}
+
+	/**
+	 * The fields of sci_fields() that really change the line (pure).
+	 *
+	 * @param array $line   The line.
+	 * @param array $fields sci_fields().
+	 * @return array
+	 */
+	public static function sci_changes( array $line, array $fields ) {
+		$out = array();
+		foreach ( $fields as $key => $value ) {
+			$was = $line[ $key ] ?? null;
+			if ( 'sci_sent_off' === $key ? (int) $was !== (int) $value : self::clean_sci( $was ) !== self::clean_sci( $value ) ) {
+				$out[ $key ] = $value;
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * The "sent as" note a line shows under its empty Sci name (pure): the
+	 * scientific name it had before a correction left it empty, while it is
+	 * still empty and the owner has not said "none". '' = no note. A line
+	 * whose name was blanked before 0.46.38.1 has no such name: nothing is
+	 * shown, nothing invented.
+	 *
+	 * @param array $line sci_name, sci_sent_as, sci_sent_off, needs_id, species.
+	 * @return string
+	 */
+	public static function sent_as( array $line ) {
+		if ( ! empty( $line['needs_id'] ) || '' === trim( (string) ( $line['species'] ?? '' ) ) || '' !== self::clean_sci( $line['sci_name'] ?? '' ) || ! empty( $line['sci_sent_off'] ) ) {
+			return '';
+		}
+		return self::clean_sci( $line['sci_sent_as'] ?? '' );
+	}
+
+	/**
+	 * A group's scientific name, from its fish order line (pure; a group
+	 * keeps none of its own): sci (the line's), sent (sent_as() of the
+	 * line), box (whether a correction of the group can write one: only a
+	 * group checked in from a line that still names the group's fish — a
+	 * split group corrected to another fish has no box and no note, and
+	 * stay() never writes its line's Sci name).
+	 *
+	 * @param array $stay A hydrated stay (order_line_id, species, needs_id, line_species,
+	 *                    line_needs_id, line_sci_name, line_sci_sent_as, line_sci_sent_off).
+	 * @return array{sci: string, sent: string, box: bool}
+	 */
+	public static function stay_sci( array $stay ) {
+		$box = (int) ( $stay['order_line_id'] ?? 0 ) > 0;
+		if ( $box && isset( $stay['line_species'] ) && null !== $stay['line_species'] ) {
+			$box = self::is(
+				array(
+					'species'  => $stay['line_species'],
+					'needs_id' => $stay['line_needs_id'] ?? 0,
+				),
+				array(
+					'name'    => $stay['species'] ?? '',
+					'unknown' => ! empty( $stay['needs_id'] ),
+				)
+			);
+		}
+		$sci = $box ? self::clean_sci( $stay['line_sci_name'] ?? '' ) : '';
+		return array(
+			'sci'  => $sci,
+			'sent' => $box ? self::sent_as(
+				array(
+					'species'      => $stay['species'] ?? '',
+					'needs_id'     => $stay['needs_id'] ?? 0,
+					'sci_name'     => $sci,
+					'sci_sent_as'  => $stay['line_sci_sent_as'] ?? '',
+					'sci_sent_off' => $stay['line_sci_sent_off'] ?? 0,
+				)
+			) : '',
+			'box'  => $box,
+		);
+	}
+
+	/**
+	 * The fish of the OTHER groups of this group's line (pure, 0.46.38.1),
+	 * for the "Correct fish…" panel's Sci name box: corrected to a fish
+	 * that is not the line's, the line follows (and stores the box) only
+	 * when every other group is already that fish (stay()); else the group
+	 * changes alone, keeps no Sci name of its own, and the panel hides the
+	 * box. A group without a box (stay_sci()) gets none: its panel has no
+	 * box to hide. An unknown group is its "??" name, never a fish typed.
+	 *
+	 * @param array   $stay   A hydrated stay (as stay_sci()).
+	 * @param array[] $groups Every group of its line (Store::line_groups(): id, species, needs_id).
+	 * @return string[]
+	 */
+	public static function stay_others( array $stay, array $groups ) {
+		if ( ! self::stay_sci( $stay )['box'] ) {
+			return array();
+		}
+		$out = array();
+		foreach ( $groups as $other ) {
+			if ( (int) ( $other['id'] ?? 0 ) === (int) ( $stay['id'] ?? 0 ) ) {
+				continue;
+			}
+			$name  = (string) ( $other['species'] ?? '' );
+			$out[] = ! empty( $other['needs_id'] ) && ! self::is_unknown_name( $name ) ? '?? ' . $name : $name;
+		}
+		return $out;
+	}
+
+	/**
+	 * The lines of an order whose scientific name is to be looked up
+	 * (pure): a fish, no Sci name, and a "sent as" note (sent_as()).
+	 *
+	 * @param array[] $lines The order's lines.
+	 * @return int[] Their ids, in the order's order.
+	 */
+	public static function sci_to_look_up( array $lines ) {
+		$out = array();
+		foreach ( $lines as $line ) {
+			if ( is_array( $line ) && (int) ( $line['id'] ?? 0 ) > 0 && '' !== self::sent_as( $line ) ) {
+				$out[] = (int) $line['id'];
+			}
+		}
+		return $out;
 	}
 
 	/**
@@ -499,7 +786,17 @@ class Identify {
 		$linked  = (int) ( $stay['product_id'] ?? 0 ) !== (int) ( $fish['product_id'] ?? 0 );
 
 		if ( ! $renamed && ! $resized && ! $linked ) {
-			return $out; // Nothing changed: no write, no event, no message.
+			// The fish is as it was; the panel's Sci name box may still have changed its line's (0.46.38.1).
+			// Only while the line still names this fish: a split group that is another fish now
+			// leaves its line's (the other fish's) Sci name alone, as it leaves its name.
+			$found = self::line_of( $store, $stay );
+			$sci   = $found && self::is( $found[1], $fish ) ? self::sci_changes( $found[1], self::sci_fields( $found[1], $fish ) ) : array();
+			if ( $sci && $store->update_line_fields( (int) $found[1]['id'], $sci ) ) {
+				$out['changed'] = true;
+				$out['line_id'] = (int) $found[1]['id'];
+				$out['message'] = __( 'Sci name saved', 'fishotel-misc-plugin' );
+			}
+			return $out; // Nothing else changed: no event.
 		}
 
 		if ( ! $store->update_stay_fields( $stay_id, self::stay_fields( $fish, true ) ) ) {
@@ -524,8 +821,17 @@ class Identify {
 				}
 			}
 			if ( $agree ) {
+				// A split group that was another fish, corrected BACK to its line's fish (0.46.38.1): its
+				// panel had no Sci name box, so the line keeps its own Sci name — the record's never overwrites it.
+				$back         = ! array_key_exists( 'sci_box', $fish ) && self::is( $line, $fish ) && ! self::is(
+					$line,
+					array(
+						'name'    => (string) ( $stay['species'] ?? '' ),
+						'unknown' => ! empty( $stay['needs_id'] ),
+					)
+				);
 				$out['line']  = 'followed';
-				$out['label'] = self::apply_to_line( $store, $order, $line, $fish, $stays, $ctx );
+				$out['label'] = self::apply_to_line( $store, $order, $line, $back ? array_merge( $fish, array( 'sci_keep' => true ) ) : $fish, $stays, $ctx );
 			} else {
 				$out['line'] = 'part';
 				$notes       = self::part_notes( (string) ( $line['notes'] ?? '' ), (string) $line['species'], ! empty( $line['needs_id'] ), $stays );
@@ -563,9 +869,10 @@ class Identify {
 		$renamed = $old['name'] !== (string) $fish['name'] || $old['unknown'] !== ! empty( $fish['unknown'] );
 		$resized = (string) ( $line['size_slug'] ?? '' ) !== (string) ( $fish['size_slug'] ?? '' );
 		$listed  = empty( $fish['unknown'] ) && null !== ( $fish['species_id'] ?? null ) && (int) $fish['species_id'] !== (int) ( $line['species_id'] ?? 0 );
+		$sci     = self::sci_changes( $line, self::sci_fields( $line, $fish ) ); // The Sci name box alone (0.46.38.1).
 
 		$out['line_id'] = $line_id;
-		if ( $line_id <= 0 || ( ! $renamed && ! $resized && ! $listed ) ) {
+		if ( $line_id <= 0 || ( ! $renamed && ! $resized && ! $listed && ! $sci ) ) {
 			return $out; // Nothing changed: no write, no event, no message.
 		}
 
@@ -625,11 +932,7 @@ class Identify {
 		if ( $unknown || null !== ( $fish['species_id'] ?? null ) || ! $same ) {
 			$fields['species_id'] = $unknown ? null : ( $fish['species_id'] ?? null );
 		}
-		if ( isset( $fish['sci_name'] ) && null !== $fish['sci_name'] ) {
-			$fields['sci_name'] = (string) $fish['sci_name'];
-		} elseif ( ! $same ) {
-			$fields['sci_name'] = ''; // The old scientific name belonged to another fish.
-		}
+		$fields = array_merge( $fields, self::sci_fields( $line, $fish ) );
 		$label = self::label_for( $line, (string) $fish['name'] );
 		if ( null !== $label ) {
 			$fields['label_name'] = $label;

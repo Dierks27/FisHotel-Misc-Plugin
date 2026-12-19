@@ -44,7 +44,7 @@ $result = array(
 );
 $text = Orders::check_in_message( $result );
 check( '2 lines, one split into one more tank: "3 groups checked in …" and "… for these 3 groups"', 0 === strpos( $text, '3 groups checked in to Tank 511, 611.' ) && false !== strpos( $text, 'for these 3 groups.' ), $text );
-check( 'nothing made: the words as before', 'Nothing to check in: every line with fish is already in a tank.' === Orders::check_in_message( array( 'created' => array(), 'skipped' => 0, 'errors' => array() ) ) );
+check( 'nothing made: the words as before (0.46.38.1: "was already checked in", never read as a tank that already has fish)', 'Nothing to check in: every line with fish was already checked in.' === Orders::check_in_message( array( 'created' => array(), 'skipped' => 0, 'errors' => array() ) ) );
 
 echo "3. Lines to go, a short line\n";
 check( '"2 lines to go", "1 line to go" — never "2 to go"', '2 lines to go' === Unpack::left_text( 2 ) && '1 line to go' === Unpack::left_text( 1 ) );
