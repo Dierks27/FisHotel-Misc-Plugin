@@ -2696,7 +2696,7 @@ on this day"; Take back ("Taken back. It is open again." — the note goes;
 for "It went in on 12-01-26 — log it now" the copper entry it wrote
 stays in the log and still ends the hold, so it says so: "Taken back. The
 copper it logged for 12-01-26 stays in the log, so these fish are not
-held again; delete that entry if no copper went in."). An answer is a note on a water the line's groups
+held again."). An answer is a note on a water the line's groups
 stand in now, with a hidden marker (" · missed:…") naming what it answers
 — the water and day of a one-day step, or each group of a run or copper
 start line ("345@2026-12-06,346@…") — which History never shows. An

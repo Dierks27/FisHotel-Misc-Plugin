@@ -912,7 +912,7 @@ $s->clock = d( 6 ) . ' 15:00:00';
 foreach ( (array) m( $s, d( 6 ) )['answered'] as $ans ) {
 	$back[] = Missed::answer( $s, array( 'verb' => 'off', 'row' => (string) $ans['id'] ), array( 'actor_id' => 8, 'source' => 'manual' ), d( 6 ), $settings, $protocols )['message'] ?? '';
 }
-check_same( 'take back of "log it now" on a hold: says the copper entry stays', array( 'Taken back. The copper it logged for 12-01-26 stays in the log, so these fish are not held again; delete that entry if no copper went in.' ), $back );
+check_same( 'take back of "log it now" on a hold: says the copper entry stays', array( 'Taken back. The copper it logged for 12-01-26 stays in the log, so these fish are not held again.' ), $back );
 check( '…and so it is: not held on 12-07', array() === (array) m( $s, d( 7 ) )['held'] );
 
 // The shift's reason when the next dose is what is behind (verify5b m1, should). Installed 12-18. Test Goby (511) QT

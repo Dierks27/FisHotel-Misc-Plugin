@@ -4686,7 +4686,7 @@ class Missed {
 					return false === $id ? array( 'error' => __( 'It could not be saved.', 'fishotel-misc-plugin' ) ) : array(
 						'message' => '' !== $stays
 							/* translators: %s: date */
-							? sprintf( __( 'Taken back. The copper it logged for %s stays in the log, so these fish are not held again; delete that entry if no copper went in.', 'fishotel-misc-plugin' ), \FisHotel\Misc\Dates::us( $stays ) )
+							? sprintf( __( 'Taken back. The copper it logged for %s stays in the log, so these fish are not held again.', 'fishotel-misc-plugin' ), \FisHotel\Misc\Dates::us( $stays ) )
 							: __( 'Taken back. It is open again.', 'fishotel-misc-plugin' ),
 						'log_ids' => array( (int) $id ),
 					);
