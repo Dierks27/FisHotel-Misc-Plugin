@@ -2920,6 +2920,51 @@ foreach ( array( 'e1' => array( 21, '19:00:00' ), 'e2' => array( 20, '06:30:00' 
 	}
 	check_same( "$k: a change on a later day (12-" . $c[0] . '): the Clean Room day stays 12-19, past due, nothing listed, 12-20 … 12-23', array_fill( 0, 4, '2026-12-19 ["finish:2026-12-19"] []' ), $fins );
 }
+// - h1 (fix pass E, driver seed 946061): on 14 Day CM, the Goby in 621 from 12-10 (day N = 12-(N+9)); every step each
+//   morning's To do shows is done but the Metronidazole of 12-17 (day 8: doses 12-11, 12-13, 12-15 given). 12-17 at
+//   7 PM Building 600 to Trifecta (12-17 is Trifecta's day, so that dose was due on no day the run's schedule ended
+//   on: never red); 12-23 (day 14) at 7 PM back to 14 Day CM — its Metronidazole days 2 … 12 are all gone, so no run
+//   starts; 12-25 at 7 PM "the bath day follows the runs" switched off (a change of every schedule). Nothing is ever
+//   listed: never "Metronidazole: no dose since 12-15-26 — the run is broken" (its due day 12-17 was Trifecta's).
+$h1 = static function () use ( $settings, $protocols ) {
+	$s = fresh();
+	inv_b6( $s, '14 Day CM' );
+	group( $s, 621, 'Test Goby', 2, d( 10 ) );
+	$red = array();
+	for ( $n = 10; $n <= 28; $n++ ) {
+		$day      = d( $n );
+		$s->clock = $day . ' 09:00:00';
+		$mm       = m( $s, $day );
+		foreach ( texts( $mm ) as $t ) {
+			$red[] = substr( $day, 5 ) . ' ' . $t;
+		}
+		$room = $s->room( $day, $settings, $protocols );
+		if ( 17 === $n ) {
+			foreach ( $room['todo']['blocks'] as $bk => $block ) {
+				foreach ( (array) $block['items'] as $ik => $item ) {
+					if ( 'dose' === $item['kind'] && 'metro' === Protocol::medication_key( (string) $item['label'] ) ) {
+						unset( $room['todo']['blocks'][ $bk ]['items'][ $ik ] ); // Never given.
+					}
+				}
+			}
+		}
+		$s->clock = $day . ' 11:00:00';
+		inv_work( $s, $day, $room, 1.0, 1.0 );
+		if ( 17 === $n || 23 === $n ) {
+			inv_sched( $s, 6, 17 === $n ? 'Trifecta' : '14 Day CM', $day, '19:00:00' );
+		}
+		if ( 25 === $n ) {
+			$s->clock = $day . ' 19:00:00';
+			inv_note( $s, $day, array() );
+			$o                   = Missed::stored();
+			$o['finish_follows'] = false;
+			Missed::store( $o );
+			inv_note( $s, $day, array() );
+		}
+	}
+	return $red;
+};
+check_same( 'h1: CM, Trifecta from the day of a missed dose, CM again after its Metronidazole days, the tick off: nothing listed', array(), $h1() );
 
 echo "\nB. Random quarantines: " . INV_WORLDS . ' worlds × ' . INV_DAYS . " days, every morning\n";
 $GLOBALS['INV_N'] = array();

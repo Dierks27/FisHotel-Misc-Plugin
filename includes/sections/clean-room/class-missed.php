@@ -2985,8 +2985,12 @@ class Missed {
 						$walk = self::stint_walk( $run['rule'], $run['plan'], $rstart, $begin, $d, $a, $left, $as, $pv, $join, '', $open );
 					}
 				}
-				if ( 'done' === $walk['state'] && empty( $walk['idle'] ) && ! isset( $out['done'][ $med ] ) ) {
-					$out['done'][ $med ] = $walk; // (A run that asked nothing there is not done: a later plan may ask it.)
+				$seg[ $med ]['walk'] = $walk;
+				if ( ! empty( $walk['idle'] ) ) {
+					continue; // It asked nothing there (stint_walk()): for the stints after, a stint with no run of it.
+				}
+				if ( 'done' === $walk['state'] && ! isset( $out['done'][ $med ] ) ) {
+					$out['done'][ $med ] = $walk;
 				}
 				$cur[ $med ]         = array(
 					'rule'  => $run['rule'],
@@ -3000,14 +3004,13 @@ class Missed {
 					'join'  => $join,
 					'open'  => $open,
 				);
-				$seg[ $med ]['walk'] = $walk;
 			}
 			// Its finish shift then: each run of it, and each run kept from a stint before (read on the day it left).
 			$days  = 0;
 			$bumps = array();
 			foreach ( $cur as $med => $c ) {
 				if ( isset( $seg[ $med ] ) ) {
-					$days = max( $days, $of( $med, $c['walk'] ) );
+					$days = max( $days, $of( $med, $seg[ $med ]['walk'] ) );
 					continue;
 				}
 				$k       = $keep( $med, $c, Replay::add_days( $left, -1 ) ); // As it stood on its last day there.

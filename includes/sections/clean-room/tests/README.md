@@ -1081,7 +1081,10 @@ system temp directory (`FH_TEST_TMP` overrides).
   or without 14 Day CF that morning; CM's Metronidazole days are all
   gone): CM's day 16, no run started; 14 Day CF changed to CQ on CF's
   move day and back to CF (or to Xtra 14 Day CF) the next day: the move
-  was due on CF's move day, as 0.46.38, nothing asked again; moved to the Clean Room at noon of its
+  was due on CF's move day, as 0.46.38, nothing asked again; 14 Day CM
+  to Trifecta on the evening of a missed Metronidazole dose, back to CM
+  after its Metronidazole days, then the finish tick off: nothing listed
+  (driver seed 946061); moved to the Clean Room at noon of its
   move day and the schedule changed that evening: nothing listed or
   asked; a change on a later day: the Clean Room day stays (done is
   done); A35
