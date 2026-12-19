@@ -2976,6 +2976,23 @@ class Missed {
 				'on'   => $on,
 			);
 		};
+		// A run that began when the water came onto a schedule (its walk began afresh then) and had no dose logged while
+		// the water was on it (none of the group's doses of it dated from that day to the day the water left that
+		// schedule, a dose typed in later included) ended when the water left: from then on it moves no bath or move
+		// day, as 0.46.38 reads the schedule; a dose after that never takes it up again. Its open red line stays until
+		// answered ("log it now" logs a dose on its day: then it is a run with a dose, read as before).
+		$ended = static function ( $med, array $c ) use ( $doses ) {
+			$fresh = (string) ( $c['walk']['fresh'] ?? '' );
+			if ( '' === $fresh ) {
+				return false;
+			}
+			foreach ( $doses( $med )[0] as $day ) {
+				if ( strcmp( (string) $day, $fresh ) >= 0 && strcmp( (string) $day, (string) $c['until'] ) < 0 ) {
+					return false;
+				}
+			}
+			return true;
+		};
 		foreach ( $stints as $st ) {
 			list( $from, $left, $w, $body, $changed ) = $st;
 			$now                            = '' === $left;
@@ -3050,6 +3067,10 @@ class Missed {
 					continue;
 				}
 				$k       = $keep( $med, $c, Replay::add_days( $left, -1 ) ); // As it stood on its last day there.
+				if ( $ended( $med, $c ) ) {
+					$k['days'] = 0;
+					$k['bump'] = 0;
+				}
 				$days    = max( $days, $k['days'] );
 				$bumps[] = $k;
 				if ( 'done' === $k['walk']['state'] && ! isset( $out['done'][ $med ] ) ) {
@@ -3095,6 +3116,10 @@ class Missed {
 				continue;
 			}
 			$k    = $keep( $med, $c, $today );
+			if ( $ended( $med, $c ) ) {
+				$k['days'] = 0;
+				$k['bump'] = 0;
+			}
 			$walk = $k['walk'];
 			$days = $k['days'];
 			$bump = $k['bump'];

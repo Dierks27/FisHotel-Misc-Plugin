@@ -23,6 +23,7 @@ require_once __DIR__ . '/wp-stubs.php';
 require_once __DIR__ . '/missed-helpers.php';
 
 use FisHotel\Misc\Sections\Clean_Room\Missed;
+use FisHotel\Misc\Sections\Clean_Room\Protocol;
 
 /** A building's schedule changed in Settings on $day (3 PM), as a save does it (the plan log before and after). */
 function sched6( $s, $bid, $template, $day ) {
@@ -445,6 +446,141 @@ check_same(
 	),
 	not_checked_of( $m10 )
 );
+
+/* ================================================================== */
+/*  A schedule the water had for a night or a few days                 */
+/* ================================================================== */
+echo "\nF. A run that began when the water came onto a schedule, and that never had a dose\n";
+
+/** Building 600's schedule set at a time of a day, as a Settings save does it (the plan log before and after). */
+function at6( $s, $template, $day, $time ) {
+	global $protocols;
+	$s->clock = $day . ' ' . $time . ':00';
+	Missed::note_plans( $s, $day, $protocols );
+	$s->buildings[6]['schedule'] = $template;
+	Missed::note_plans( $s, $day, $protocols );
+}
+
+/** Everything Building 600's To do asks on a day, logged at noon — but the doses of the medications in $not. */
+function todo6( $s, $day, array $not = array() ) {
+	global $settings, $protocols;
+	$s->clock = $day . ' 09:00:00';
+	$room     = $s->room( $day, $settings, $protocols );
+	foreach ( $room['todo']['blocks'] as $block ) {
+		if ( 'system' !== $block['type'] || 6 !== (int) $block['building_id'] ) {
+			continue;
+		}
+		foreach ( $block['items'] as $it ) {
+			$med = Protocol::medication_key( (string) $it['label'] );
+			if ( ! empty( $it['done'] ) || 'feed' === $it['kind'] || in_array( $med, $not, true ) ) {
+				continue;
+			}
+			if ( 'test' === $it['kind'] ) {
+				$log = array( 'kind' => 'copper', 'value' => 2.4, 'note' => '' );
+			} elseif ( 'dose' === $it['kind'] && null !== $med && ! \FisHotel\Misc\Sections\Clean_Room\Todo::combo( $it['label'] ) ) {
+				$log = array( 'kind' => 'dose', 'value' => 2, 'note' => Protocol::dose_text( $med, 2, 'g' ) );
+			} else {
+				$log = array( 'kind' => in_array( $it['kind'], \FisHotel\Misc\Sections\Clean_Room\Todo::TICK_KINDS, true ) ? $it['kind'] : 'other', 'value' => null, 'note' => Protocol::tick_key( $it['label'] ) );
+			}
+			$s->log_building( 6, $log + array( 'actor_id' => 8, 'source' => 'manual', 'logged_at' => \FisHotel\Misc\Sections\Clean_Room\Store::site_noon_utc( $day ) ) );
+		}
+	}
+}
+
+/** The days Building 600's To do asks the move to the Clean Room, from day $a to day $b. */
+function move_days6( $s, $a, $b ) {
+	global $settings, $protocols;
+	$out = array();
+	for ( $n = $a; $n <= $b; $n++ ) {
+		foreach ( $s->room( d( $n ), $settings, $protocols )['todo']['blocks'] as $block ) {
+			foreach ( 'system' === $block['type'] && 6 === (int) $block['building_id'] ? $block['items'] : array() as $it ) {
+				if ( 1 === preg_match( \FisHotel\Misc\Sections\Clean_Room\Line_Dates::MOVE_STEP, (string) $it['label'] ) ) {
+					$out[] = d( $n );
+				}
+			}
+		}
+	}
+	return $out;
+}
+
+/**
+ * Test Goby (621, Building 600) checked in 12-05 = day 1 on 14 Day CF (no Metronidazole; its move day is day 15 =
+ * 12-19), every step its To do asks done each morning at 9 AM, but the Metronidazole doses of $not. $changes: the
+ * schedule set on a day (12-N-26 = N) at a time. Returns [ store, group, red lines by day 12-05 … 12-24 ].
+ */
+function cf_cm6( array $changes, array $not = array() ) {
+	$s = fresh();
+	at6( $s, '14 Day CF', d( 1 ), '08:00' );
+	$s->clock = d( 5 ) . ' 08:00:00';
+	$g        = group( $s, 621, 'Test Goby', 2, d( 5 ) );
+	$red      = array();
+	for ( $n = 5; $n <= 24; $n++ ) {
+		foreach ( $changes as $c ) {
+			if ( $n === $c[0] && strcmp( $c[1], '09:00' ) < 0 ) {
+				at6( $s, $c[2], d( $n ), $c[1] );
+			}
+		}
+		$red[ d( $n ) ] = texts( m( $s, d( $n ) ) );
+		todo6( $s, d( $n ), in_array( $n, $not, true ) ? array( 'metro' ) : array() );
+		foreach ( $changes as $c ) {
+			if ( $n === $c[0] && strcmp( $c[1], '09:00' ) >= 0 ) {
+				at6( $s, $c[2], d( $n ), $c[1] );
+			}
+		}
+	}
+	return array( $s, $g, $red );
+}
+
+// (1) The evening / morning pair (the site prover's case). 12-14 (day 10) at 7 PM Building 600 is set to 14 Day CM, on
+// 12-15 at 7 AM back to 14 Day CF, before that morning's To do: no To do ever asked Metronidazole. The day 12-14 ended
+// on CM, so a run began on 12-14 (first dose shown 12-15, open_day()); it never had a dose, and 12-15 left CM: it ends
+// there. From 12-15 the Goby reads as 0.46.38: no red line, the move asked on 12-19 (day 15 of 14 Day CF), its card and
+// To do as with the missed-steps code switched off. (0.46.39 before this pass asked the move on 12-24.)
+// (2) The same pair inside one day: 11 AM CM, 5 PM CF on 12-14 — a day that ends on the schedule it began with is no
+// change (ROUND-6D D6); also as 0.46.38.
+foreach ( array(
+	'evening / morning' => array( array( 14, '19:00', '14 Day CM' ), array( 15, '07:00', '14 Day CF' ) ),
+	'one day'           => array( array( 14, '11:00', '14 Day CM' ), array( 14, '17:00', '14 Day CF' ) ),
+) as $how => $changes ) {
+	list( $s, $g, $red ) = cf_cm6( $changes );
+	check_same( "$how: no red line 12-05 … 12-24", array(), array_merge( ...array_values( $red ) ) );
+	check_same( "$how: the move asked on 12-19 (day 15 of 14 Day CF), as 0.46.38", array( d( 19 ) ), move_days6( $s, 15, 40 ) );
+	$differ = array();
+	foreach ( array( 15, 17, 19, 20, 22 ) as $n ) {
+		if ( ! reads_as_before( $s, d( $n ), $g ) ) {
+			$differ[] = d( $n );
+		}
+	}
+	check_same( "$how: card and To do as 0.46.38 on 12-15 … 12-22", array(), $differ );
+}
+
+// (3) Three days on 14 Day CM with no Metronidazole. 12-10 (day 6) at 7 PM CM; 12-13 at 7 AM back to CF. The To do
+// asked Metronidazole on 12-11 (the run's dose 1, the day after the change: open_day()) and 12-12; neither given (the
+// fluke dose of 12-12 was). 12-12 (still CM): "dose 1 of 5 was due 12-11-26 … Today is the last day this run holds" (as
+// before this pass). From 12-13 the water has left CM and the run never had a dose: it ends — it asks nothing and moves
+// no bath or move day; its open red line stays listed (ROUND-6 D5), without "The bath moves to …" (the bath does not
+// move). The move is asked on 12-19, as 0.46.38. Answering "Not done" takes the line away and moves nothing; answering
+// "It was done on 12-11-26 — log it now" logs a real dose: then the run is one with a dose (below, (4)).
+list( $s, $g, $red ) = cf_cm6( array( array( 10, '19:00', '14 Day CM' ), array( 13, '07:00', '14 Day CF' ) ), array( 11, 12 ) );
+$open = 'Building 600 · Metronidazole dose 1 of 5 was due 12-11-26 and is not logged. The schedule of Building 600 has no Metronidazole run now: nothing more of this run is asked there.';
+check_same( 'three days on CM, no dose: 12-12 (on CM) as before this pass', array( 'Building 600 · Metronidazole dose 1 of 5 was due 12-11-26 and is not logged. Today is the last day this run holds; the doses after it move one day later. The bath moves to 12-26-26.' ), $red[ d( 12 ) ] );
+check_same( 'three days on CM, no dose: 12-13 and 12-24 the open line stays, the bath not moved', array( array( $open ), array( $open ) ), array( $red[ d( 13 ) ], $red[ d( 24 ) ] ) );
+check_same( 'three days on CM, no dose: the move asked on 12-19, as 0.46.38', array( d( 19 ) ), move_days6( $s, 13, 40 ) );
+check( 'three days on CM, no dose: card and To do as 0.46.38 on 12-16', reads_as_before( $s, d( 16 ), $g ) );
+$item = item_of( m( $s, d( 16 ) ), 'run', 'b6' );
+check_same( 'three days on CM, no dose: the line offers log it now / Not done', array( 'done', 'skip' ), null === $item ? null : verbs( $item, d( 16 ) ) );
+$skip = clone $s;
+answer( $skip, d( 16 ), $item, 'skip', array( 'reason' => 'none in stock' ) );
+check_same( '…"Not done": the line goes, nothing red, the move still 12-19', array( array(), array( d( 19 ) ) ), array( texts( m( $skip, d( 17 ) ) ), move_days6( $skip, 16, 40 ) ) );
+answer( $s, d( 16 ), $item, 'done', array( 'amount' => '5.1', 'unit' => 'g' ) );
+$done_moves = move_days6( $s, 16, 40 );
+
+// (4) The same three days with the dose of 12-11 given (and 12-12's not): a run with a real dose keeps its rule (not
+// changed by this pass). Dose 1 on 12-11 (day 7); its 5 doses every other day end 12-19, 5 days after 14 Day CM's last
+// Metronidazole day (day 10 = 12-14): shift 5, the move asked on 12-24 (12-19 + 5), as 0.46.39 read it before this
+// pass — the same after "log it now" above.
+list( $s4, $g4, $red4 ) = cf_cm6( array( array( 10, '19:00', '14 Day CM' ), array( 13, '07:00', '14 Day CF' ) ), array( 12 ) );
+check_same( 'one dose given on CM: the move day as before this pass (12-24), and as after "log it now"', array( array( d( 24 ) ), array( d( 24 ) ) ), array( move_days6( $s4, 13, 40 ), $done_moves ) );
 
 /* ================================================================== */
 /*  The list's words                                                   */
