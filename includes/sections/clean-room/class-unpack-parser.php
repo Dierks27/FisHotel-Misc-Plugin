@@ -70,6 +70,12 @@ class Unpack_Parser {
 	const MAX_INCH_CHOICE = 8;
 
 	/**
+	 * The words that say a tank number follows: "tank 512", "spa 512",
+	 * "QT 512" (0.46.38.1: Spa and QT also inside a split sentence).
+	 */
+	const TANK_WORDS = array( 'tank', 'tanks', 'spa', 'qt' );
+
+	/**
 	 * How a speech engine writes "four", "two" and "eight" just before an
 	 * inch word ("2 for inch", "3 to inch", "2 ate inch"); read as the number
 	 * (tokens()), and before "in" when a count comes before it and a fish on
@@ -304,15 +310,17 @@ class Unpack_Parser {
 			$t     = $tokens[ $i ];
 			$start = $i;
 			$j     = null;
+			// "Spa" and "QT" name a tank as "tank" does (0.46.38.1): "2 in spa 512 and 2 in QT 513" is
+			// 2 + 2, as "2 in 512 and 2 in 513" always was — never 0 + 0.
 			if ( in_array( $t, array( 'in', 'into', 'to' ), true ) ) {
 				$j = $i + 1;
 				if ( $j < $n && 'the' === $tokens[ $j ] ) {
 					$j++;
 				}
-				if ( $j < $n && in_array( $tokens[ $j ], array( 'tank', 'tanks' ), true ) ) {
+				if ( $j < $n && in_array( $tokens[ $j ], self::TANK_WORDS, true ) ) {
 					$j++;
 				}
-			} elseif ( in_array( $t, array( 'tank', 'tanks' ), true ) ) {
+			} elseif ( in_array( $t, self::TANK_WORDS, true ) ) {
 				$j = $i + 1;
 			}
 			$count = null;
@@ -762,10 +770,14 @@ class Unpack_Parser {
 			if ( ! $counted && $value <= self::MAX_INCH_CHOICE ) {
 				continue; // "3 in six line wrasse": 3 fish, as it always read.
 			}
-			if ( Parser::is_number_token( $tokens[ $i + 1 ] ) || Parser::is_decimal_token( $tokens[ $i + 1 ] ) ) {
-				$name = isset( $named[ $i + 1 ] ); // "2 in 511" is a tank; "a 4 in six line wrasse" a name.
+			$next = $i + 1;
+			while ( $next + 1 < $n && in_array( $tokens[ $next ], array( 'the', 'of' ), true ) ) {
+				$next++; // "a 4 in the six line wrasse": the name starts after "the".
+			}
+			if ( Parser::is_number_token( $tokens[ $next ] ) || Parser::is_decimal_token( $tokens[ $next ] ) ) {
+				$name = isset( $named[ $next ] ); // "2 in 511" is a tank; "a 4 in six line wrasse" a name.
 			} else {
-				$name = self::starts_name( $tokens, $i + 1, $pool );
+				$name = self::starts_name( $tokens, $next, $pool );
 			}
 			if ( $name ) {
 				$tokens[ $i - 1 ] = $size;
@@ -777,7 +789,7 @@ class Unpack_Parser {
 
 	/**
 	 * Whether the words from $from on start the name of a fish on the order
-	 * (pure, 0.46.38.1): the run of name words there ("tank" may be one:
+	 * (pure, 0.46.38.1), a leading "the" / "of" skipped: the run of name words there ("tank" may be one:
 	 * Tank Test Blenny) scored like the fish itself. One word and then a
 	 * number is a place ("spa 521", "QT 512", "thank 521"), never a name.
 	 *
@@ -790,6 +802,9 @@ class Unpack_Parser {
 		$n     = count( $tokens );
 		$words = array();
 		$k     = $from;
+		while ( $k < $n && in_array( $tokens[ $k ], array( 'the', 'of' ), true ) ) {
+			$k++; // "a 4 in the six line wrasse" (0.46.38.1): "the" / "of" before a name is no word of it.
+		}
 		for ( ; $k < $n && count( $words ) < Parser::MAX_SPECIES_WORDS; $k++ ) {
 			$t = $tokens[ $k ];
 			if ( in_array( $t, array( 'tank', 'tanks' ), true ) ) {
