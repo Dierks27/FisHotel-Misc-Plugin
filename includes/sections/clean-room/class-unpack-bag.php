@@ -240,7 +240,7 @@ class Unpack_Bag {
 				continue;
 			}
 			if ( ! array_key_exists( $bid, $sentences ) ) {
-				$sentences[ $bid ] = Qt_Start::building_dosing( $store, $bid, $not_other, $today, $settings, $protocols );
+				$sentences[ $bid ] = Qt_Start::building_dosing( $store, $bid, $not_other, $today, $settings, $protocols, (string) ( $order['received_date'] ?? '' ) );
 			}
 			if ( '' !== $sentences[ $bid ] ) {
 				$dosing[ (string) (int) $tank['number'] ] = $sentences[ $bid ];
