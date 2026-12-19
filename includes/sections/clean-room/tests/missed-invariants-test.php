@@ -235,7 +235,7 @@ function inv_note( $s, $day, array $keys ) {
  * the schedule the day began with or on any it had before its last one — every one of those must have the run.
  * A day with no change: yes.
  */
-function inv_run_shown( $w, $med, $from, $to ) {
+function inv_run_shown( $w, $med, $from, $to, $start = '' ) {
 	$all = (array) ( $GLOBALS['inv_day_scheds'][ (string) $w ] ?? array() );
 	for ( $day = (string) $from; strcmp( $day, (string) $to ) <= 0; $day = Replay::add_days( $day, 1 ) ) {
 		$cands = array();
@@ -255,8 +255,14 @@ function inv_run_shown( $w, $med, $from, $to ) {
 			$cands[] = $began;
 		}
 		$ok = true;
+		$dn = Replay::is_date( $start ) ? (int) Replay::day_number( (string) $start, $day ) : 0;
 		foreach ( $cands as $steps ) {
-			$ok = $ok && inv_has_run( array( $w => array( array( '0000-00-00', $steps ) ) ), $w, $day, $med );
+			$asked = inv_has_run( array( $w => array( array( '0000-00-00', $steps ) ) ), $w, $day, $med );
+			foreach ( $asked || $dn < 1 ? array() : (array) $steps as $step ) {
+				// A schedule without the run (switched off in Settings) still lists its own dose days.
+				$asked = $asked || ( 'dose' === (string) ( $step['kind'] ?? '' ) && $med === Protocol::medication_key( (string) $step['label'] ) && ! Todo::combo( (string) $step['label'] ) && Protocol::is_due( $step, $dn ) );
+			}
+			$ok = $ok && $asked;
 		}
 		if ( $ok ) {
 			return true;
@@ -1937,7 +1943,8 @@ function inv_world( $seed ) {
 					if ( isset( $answered[ $stay . '|' . $walk['state'] . '|' . $walk['next_due'] ] ) ) {
 						continue;
 					}
-					if ( 0 === strpos( (string) $w, 'b' ) && ! inv_run_shown( $w, $med, (string) $walk['next_due'], 'broken' === $walk['state'] ? (string) $walk['last_ok'] : Replay::add_days( $day, -1 ) ) ) {
+					$qt_row = $s->stay( (int) $stay, $day, $settings );
+					if ( 0 === strpos( (string) $w, 'b' ) && ! inv_run_shown( $w, $med, (string) $walk['next_due'], 'broken' === $walk['state'] ? (string) $walk['last_ok'] : Replay::add_days( $day, -1 ), $qt_row ? (string) $qt_row['qt_start_date'] : '' ) ) {
 						continue; // No To do of those days could show the dose (S6.5): never listed (A34).
 					}
 					$cover = 0;
@@ -2588,8 +2595,10 @@ echo "A34. A run's dose due on a day whose To do was drawn on a schedule without
 // - morning: 12-10 at 6:30 AM the building goes to 14 Day CF, the To do (CF) is done, at 7 PM back.
 // - evening: 12-09 at 7 PM to 14 Day CF, 12-10 the To do (CF) is done, at 7 PM back.
 // - none:    (control) no change; the 12-10 To do asked the dose and it was not given: red on 12-11.
+// - off:     (control) 12-09 at 7 PM Metronidazole's run switched off in Settings, 12-10 at 7 PM on again: the 12-10
+//            To do lists the schedule's own Metronidazole step (day 6) — it was shown, not given: red on 12-11.
 // The 12-10 To do of the first two never showed a Metronidazole dose: no "dose 3 of 5 was due 12-10-26" on 12-11.
-foreach ( array( 'morning', 'evening', 'none' ) as $how ) {
+foreach ( array( 'morning', 'evening', 'none', 'off' ) as $how ) {
 	$s = fresh();
 	inv_b6( $s, '' );
 	$g = group( $s, 621, 'Test Goby', 2, d( 5 ) );
@@ -2599,6 +2608,11 @@ foreach ( array( 'morning', 'evening', 'none' ) as $how ) {
 	}
 	if ( 'evening' === $how ) {
 		inv_sched( $s, 6, '14 Day CF', d( 9 ), '19:00:00' );
+	} elseif ( 'off' === $how ) {
+		$s->clock = d( 9 ) . ' 19:00:00';
+		inv_note( $s, d( 9 ), array() );
+		Missed::store( Missed::with_rule( Missed::stored(), 'metro', null ) );
+		inv_note( $s, d( 9 ), array() );
 	} elseif ( 'morning' === $how ) {
 		inv_sched( $s, 6, '14 Day CF', d( 10 ), '06:30:00' );
 	}
@@ -2615,15 +2629,21 @@ foreach ( array( 'morning', 'evening', 'none' ) as $how ) {
 		}
 	}
 	inv_work( $s, d( 10 ), $room, 1.0, 1.0 );
-	if ( 'none' !== $how ) {
+	if ( 'off' === $how ) {
+		$s->clock = d( 10 ) . ' 19:00:00';
+		inv_note( $s, d( 10 ), array() );
+		Missed::store( Missed::with_rule( Missed::stored(), 'metro', Courses::rule( 'metro', array( 'rules' => array() ) ) ) );
+		inv_note( $s, d( 10 ), array() );
+	} elseif ( 'none' !== $how ) {
 		inv_sched( $s, 6, '', d( 10 ), '19:00:00' );
 	}
 	$m11 = m( $s, d( 11 ) );
 	$red = array_values( array_filter( texts( $m11 ), static function ( $t ) {
 		return false !== strpos( $t, 'Metronidazole dose 3 of 5 was due 12-10-26' );
 	} ) );
-	check( "$how: the To do of 12-10 " . ( 'none' === $how ? 'asked' : 'did not ask' ) . ' a Metronidazole dose', ( 'none' === $how ) === $asked, json_encode( $asked ) );
-	check( "…$how: " . ( 'none' === $how ? 'red on 12-11' : 'no red on 12-11' ), ( 'none' === $how ) === ( array() !== $red ), json_encode( texts( $m11 ) ) );
+	$shown = in_array( $how, array( 'none', 'off' ), true );
+	check( "$how: the To do of 12-10 " . ( $shown ? 'asked' : 'did not ask' ) . ' a Metronidazole dose', $shown === $asked, json_encode( $asked ) );
+	check( "…$how: " . ( $shown ? 'red on 12-11' : 'no red on 12-11' ), $shown === ( array() !== $red ), json_encode( texts( $m11 ) ) );
 }
 
 echo "A35. A medication's numbers changed on the last day of a missed dose: the run in progress follows them (seed 941570)\n";

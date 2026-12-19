@@ -2571,8 +2571,10 @@ Temporary tanks get their own update later, on a design of their own.
   finish moves. A run's missed dose is red only when a To do of its
   days could show it: on a day whose schedule changed, the schedule the
   day began with and every one it had before its last change must have a
-  run of that medication (a dose due on a day whose To do was 14 Day CF's
-  is never "was due … and is not logged"; the walk itself is untouched).
+  run of that medication, or list a dose of it that day by its own days
+  (a run switched off in Settings) — a dose due on a day whose To do was
+  14 Day CF's is never "was due … and is not logged"; the walk itself is
+  untouched.
 - **Day one.** The install-day assumption (a plan dose whose window closed
   before the install day, with no dose of that run in the log from the
   group's day 1 to the install day, counts as given) is decided by the log

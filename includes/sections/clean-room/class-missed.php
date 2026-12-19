@@ -423,17 +423,21 @@ class Missed {
 	 * its To do was drawn on the schedule the day began with or on one it
 	 * had before its last change (a change and back, or on, the same day;
 	 * the last one may have come after the To do was drawn) — only when
-	 * every one of those has a run of that medication. The schedule the day
-	 * ended on is the stints' (history()): a run it has not is kept there.
+	 * every one of those has a run of that medication, or asks a dose of it
+	 * that day by its own days (a run switched off in Settings: the To do
+	 * shows the schedule's steps; open_day() reads a morning the same way).
+	 * The schedule the day ended on is the stints' (history()): a run it has
+	 * not is kept there.
 	 *
 	 * @param array  $option normalize_option() (plans, bodies).
 	 * @param string $water  Water key.
 	 * @param string $med    Medication key.
 	 * @param string $from   First day of the window (the due day).
 	 * @param string $to     Last day of the window ('' or before $from: $from only).
+	 * @param string $start  The group's day 1 (the day number of a schedule's own steps).
 	 * @return bool
 	 */
-	private static function run_shown( array $option, $water, $med, $from, $to ) {
+	private static function run_shown( array $option, $water, $med, $from, $to, $start = '' ) {
 		if ( ! Replay::is_date( $from ) ) {
 			return true;
 		}
@@ -453,9 +457,14 @@ class Missed {
 				$sigs[] = (string) $before['sig'];
 			}
 			$all = true;
+			$dn  = Replay::is_date( $start ) ? (int) Replay::day_number( (string) $start, $day ) : 0;
 			foreach ( array_unique( $sigs ) as $sig ) {
-				$body = $option['bodies'][ $sig ] ?? null;
-				$all  = $all && is_array( $body ) && ! empty( $body['quarantine'] ) && isset( self::runs_of( $body + array( 'sig' => $sig ), $option )[ (string) $med ] );
+				$body  = $option['bodies'][ $sig ] ?? null;
+				$asked = is_array( $body ) && ! empty( $body['quarantine'] ) && isset( self::runs_of( $body + array( 'sig' => $sig ), $option )[ (string) $med ] );
+				foreach ( ! $asked && is_array( $body ) && ! empty( $body['quarantine'] ) && $dn > 0 ? (array) $body['steps'] : array() as $step ) {
+					$asked = $asked || ( 'dose' === (string) ( $step['kind'] ?? '' ) && Courses::names_only( $step, (string) $med ) && Protocol::applies( $step, (string) $body['area'] ) && Protocol::is_due( $step, $dn ) );
+				}
+				$all = $all && $asked;
 			}
 			if ( $all ) {
 				return true;
@@ -3421,7 +3430,7 @@ class Missed {
 				if ( isset( $kept[ $med ][ $at ] ) && strcmp( (string) $walk['next_due'], $kept[ $med ][ $at ] ) >= 0 ) {
 					continue; // Due on or after the day it left the stint that runs it: never asked there.
 				}
-				if ( ! self::run_shown( $option, $key, (string) $med, (string) $walk['next_due'], 'broken' === $walk['state'] ? (string) $walk['last_ok'] : Replay::add_days( $today, -1 ) ) ) {
+				if ( ! self::run_shown( $option, $key, (string) $med, (string) $walk['next_due'], 'broken' === $walk['state'] ? (string) $walk['last_ok'] : Replay::add_days( $today, -1 ), (string) $clock['rstart'] ) ) {
 					continue; // No To do of those days could show the dose (ROUND-5 S6.5): the walk itself is untouched.
 				}
 				if ( Replay::is_date( $reset ) && strcmp( (string) $walk['last_ok'], $reset ) < 0 ) {
