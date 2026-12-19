@@ -1230,8 +1230,10 @@ system temp directory (`FH_TEST_TMP` overrides).
   between, no red line); two batches typed the same day (their QT starts
   decide); a run that began when the building was switched onto 14 Day CM
   and never had a dose (evening / morning, one day, three days with both
-  answers: the move day as 0.46.38; one dose given: as before); the Not
-  checked heading.
+  answers: the move day as 0.46.38; one dose given: as before; the only
+  dose given on the day it was switched back, in the afternoon or
+  evening: a run with a dose; "log it now" on or after the move day: the
+  dose logged, nothing red, the move day stays); the Not checked heading.
 - **missed-cases5-test.php** (0.46.39, round 5) — the cases worked by hand,
   dates on paper in the comments. A: a group moved into the temporary tank
   leaves the run line it shared (the line stays for the other group), has
