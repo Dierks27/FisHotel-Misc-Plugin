@@ -266,6 +266,24 @@ check( 'a Sci name typed on the goby group never lands on the tang line or the t
 $r = Admin::identify_stay( $store, $store->stay( $s1, $today, $settings ), array( 'species' => 'Blue Test Tang', 'sci_name' => 'Testus corrected', 'sci_typed' => '1' ), $base, $today, $settings );
 check( 'the tang group (the line\'s own fish) still writes its line\'s Sci name', 'Testus corrected' === fh_sci_line( $store, $order_id, 0 )['sci_name'] && ! empty( $r['result']['changed'] ), json_encode( $r ) );
 
+echo "9b. A split group of another fish corrected BACK to its line's fish keeps the line's own Sci name (0.46.38.1 leftover)\n";
+$store    = fh_sci_store();
+$order_id = fh_sci_order( $store, array( array( 'species' => 'Blue Test Tang', 'sci_name' => 'Testus owners', 'qty_received' => 4, 'qty_ordered' => 4 ) ), $today );
+$out      = Orders::check_in( $store, $store->order( $order_id ), $today, $settings, array( 'actor_id' => 7 ) );
+$t1       = (int) $out['created'][0]['stay_id'];
+$split    = $store->split_stay( $store->stay( $t1, $today, $settings ), 2, $store->tank_by_number( 522 ), array( 'actor_id' => 7, 'source' => 'manual' ), $today, $settings, '' );
+$t2       = (int) $split['stay_id'];
+Admin::identify_stay( $store, $store->stay( $t2, $today, $settings ), array( 'species' => 'Nowhere Test Goby' ), $base, $today, $settings );
+check( 'the split group made a goby (no box): the line is still the tang with its own typed Sci name', 'Testus owners' === fh_sci_line( $store, $order_id, 0 )['sci_name'] && false === Identify::stay_sci( $store->stay( $t2, $today, $settings ) )['box'] );
+$r = Admin::identify_stay( $store, $store->stay( $t2, $today, $settings ), array( 'species' => 'Blue Test Tang' ), $base, $today, $settings );
+$line = fh_sci_line( $store, $order_id, 0 );
+check( '…corrected back to the tang (its panel has no box): the line follows and KEEPS "Testus owners" (the species list\'s "Testus caeruleus" never overwrites it), no "sent as"', 'followed' === $r['result']['line'] && 'Blue Test Tang' === $line['species'] && 'Testus owners' === $line['sci_name'] && null === $line['sci_sent_as'], json_encode( array( $r['result']['line'], $line['sci_name'], $line['sci_sent_as'] ) ) );
+check( '…and both groups show the line\'s name again', 'Testus owners' === Identify::stay_sci( $store->stay( $t2, $today, $settings ) )['sci'] && 'Testus owners' === Identify::stay_sci( $store->stay( $t1, $today, $settings ) )['sci'] );
+$store    = fh_sci_store();
+$order_id = fh_sci_order( $store, array( array( 'species' => 'Blue Test Tang', 'sci_name' => 'Testus owners' ) ), $today );
+fh_sci_correct( $store, $order_id, 0, array( 'species' => 'Blue Test Tang' ), $today, $settings );
+check( 'unchanged elsewhere: the line itself corrected to its own fish without a box (the phone, an older page) still takes the list name, as before', 'Testus caeruleus' === fh_sci_line( $store, $order_id, 0 )['sci_name'] );
+
 echo "10. What the list shows is what is stored (the product's own first, as the list)\n";
 $store    = fh_sci_store();
 $listed   = Species::merge_candidates( array( array( 'product_id' => 31, 'name' => 'Lined Test Wrasse', 'common' => '', 'sci' => 'Testus productus' ) ), array( array( 'id' => 1, 'name' => 'Lined Test Wrasse', 'sci_name' => 'Testus lineatus', 'product_id' => 31 ) ) );

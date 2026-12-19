@@ -462,7 +462,9 @@ class Identify {
 	 *     out itself, a posted name is never trusted for a picked fish);
 	 *     else (a fish on no record) none;
 	 *   - without the box (the phone, an older page): the record's name,
-	 *     else none for another fish, else nothing changes — as before.
+	 *     else none for another fish, else nothing changes — as before;
+	 *     except a split group that was another fish corrected back to its
+	 *     line's fish (sci_keep, set by stay()): the line's own name stays.
 	 *
 	 * The name a line had the first time it is left empty is kept as
 	 * sci_sent_as ("sent as") and never overwritten; "none" (sci_sent_off)
@@ -477,6 +479,8 @@ class Identify {
 		$record = isset( $fish['sci_name'] ) ? $fish['sci_name'] : null;
 		if ( ! empty( $fish['unknown'] ) ) {
 			$new = '';
+		} elseif ( $same && ! empty( $fish['sci_keep'] ) ) {
+			$new = null; // A split group corrected back to its line's fish (stay()): the line's own Sci name stays.
 		} elseif ( array_key_exists( 'sci_box', $fish ) ) {
 			if ( ! empty( $fish['sci_typed'] ) ) {
 				$new = self::clean_sci( $fish['sci_box'] );
@@ -789,8 +793,17 @@ class Identify {
 				}
 			}
 			if ( $agree ) {
+				// A split group that was another fish, corrected BACK to its line's fish (0.46.38.1): its
+				// panel had no Sci name box, so the line keeps its own Sci name — the record's never overwrites it.
+				$back         = ! array_key_exists( 'sci_box', $fish ) && self::is( $line, $fish ) && ! self::is(
+					$line,
+					array(
+						'name'    => (string) ( $stay['species'] ?? '' ),
+						'unknown' => ! empty( $stay['needs_id'] ),
+					)
+				);
 				$out['line']  = 'followed';
-				$out['label'] = self::apply_to_line( $store, $order, $line, $fish, $stays, $ctx );
+				$out['label'] = self::apply_to_line( $store, $order, $line, $back ? array_merge( $fish, array( 'sci_keep' => true ) ) : $fish, $stays, $ctx );
 			} else {
 				$out['line'] = 'part';
 				$notes       = self::part_notes( (string) ( $line['notes'] ?? '' ), (string) $line['species'], ! empty( $line['needs_id'] ), $stays );
