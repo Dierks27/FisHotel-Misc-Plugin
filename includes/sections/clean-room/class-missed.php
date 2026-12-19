@@ -2933,11 +2933,17 @@ class Missed {
 				'on'   => $on,
 			);
 		};
+		$spent = false; // It reached a stint's bath and move day, every run finished, the day its schedule changed (D6).
 		foreach ( $stints as $st ) {
 			list( $from, $left, $w, $body, $changed ) = $st;
 			$now                            = '' === $left;
 			if ( ( ! $now && strcmp( $left, $start ) <= 0 ) || empty( $body['quarantine'] ) ) {
 				continue; // Left before its QT start, or no quarantine water.
+			}
+			foreach ( $spent ? self::runs_of( $body, $option ) : array() as $med => $run ) {
+				// Its treatment was over when the schedule changed: the new one moves its bath and move day (as 0.46.38
+				// reads it), never starts a run again (done is done).
+				$out['done'][ $med ] = $out['done'][ $med ] ?? self::idle_walk( $run['rule'], $run['plan'], $start );
 			}
 			if ( $now ) {
 				$out['now']  = $st; // The stint it is in now: water() walks it.
@@ -3016,6 +3022,7 @@ class Missed {
 			$move = self::end_day( (array) $body['steps'] );
 			$fin  = $move > 0 && $all ? Replay::add_days( $rstart, $move - 1 + $days ) : '';
 			$out['shifts'][] = array( $from, $left, $days, $w );
+			$spent           = $spent || ( $changed && '' !== $fin && $fin === $left );
 			if ( '' !== $fin && ( $changed ? strcmp( $fin, $left ) < 0 : strcmp( $fin, $left ) <= 0 ) ) {
 				// It reached that stint's bath and move day with every run of it finished (that day came while it stood
 				// there, also when it moved on that day): finished is finished, on that day. A day whose schedule changed

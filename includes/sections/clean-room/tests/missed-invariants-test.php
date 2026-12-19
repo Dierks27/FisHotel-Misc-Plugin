@@ -2729,6 +2729,11 @@ echo "A36. A day with more than one schedule: the finish follows the schedule th
 //   (that morning the Goby reads finished on 12-19, CF's day 15), at 7 PM Building 600 to CQ. The day ended on CQ:
 //   from 12-20 the Clean Room day is CQ's 12-20, the To do of 12-20 asks the bath, nothing is past due on 12-20 and
 //   nothing is listed or held (0.46.38, CF to CQ at 7 PM: the same days).
+// - c2 / c3: on 14 Day CF, everything done, the Goby left in 621; Building 600 to 14 Day CM (it has a Metronidazole
+//   run, CF has none) at 7 PM of CF's move day 12-19 (c2) or at 6:30 AM that day (c3). The day ended on CM: CM's
+//   day 16 (12-20) is the Clean Room day — the To do of 12-20 asks "Bath, then move to the Clean Room", no
+//   Metronidazole is asked (every run of CF was finished when it reached that day: no new run starts), nothing past
+//   due on 12-20, nothing listed (0.46.38 on the same data: the same days; in c3 the To do of 12-19 is CM's day 15).
 // - d1 / d2 (rule 5): on 14 Day CF; 12-19 the To do (copper test, move) done, the Goby moved to the Clean Room (121) at
 //   noon, at 7 PM Building 600 to CQ / to 14 Day CM (a longer one): on 12-20 and 12-21 nothing is listed, Building
 //   600's To do asks nothing, its card (in 121) has nothing past due (and the day 0.46.38 shows there, 12-20).
@@ -2838,6 +2843,17 @@ check_same(
 	'c1: the tick off before the To do, CQ that evening: the next mornings read CQ — no past due on 12-20, nothing listed or held',
 	array( '12-19 todo ["Copper test","Move to the Clean Room"] card 2026-12-19 [] today [] red []', $a36_cq[1], $a36_cq[2] ),
 	$got
+);
+$a36_cm = array( 1 => '12-20 todo ["Bath, then move to the Clean Room"] card 2026-12-20 [] today [] red []', 2 => '12-21 todo [] card 2026-12-20 ["finish:2026-12-20"] today ["Action needed: Test Goby, tank 621: Clean Room move was due 12-20-26 — still in the Spa"] red []' );
+check_same(
+	'c2: 14 Day CM at 7 PM of CF\'s move day: CM\'s day 16 the next morning, no new Metronidazole run, nothing listed',
+	array( '12-19 todo ["Copper test","Move to the Clean Room"] card 2026-12-19 [] today [] red []', $a36_cm[1], $a36_cm[2] ),
+	$a36( '14 Day CF', array( array( 19, '19:00:00', '14 Day CM' ) ), false, null, 21 )
+);
+check_same(
+	'c3: 14 Day CM at 6:30 AM of CF\'s move day: the To do of 12-19 is CM\'s day 15, then CM\'s day 16, no new run',
+	array( '12-19 todo ["Copper test"] card 2026-12-20 [] today [] red []', $a36_cm[1], $a36_cm[2] ),
+	$a36( '14 Day CF', array( array( 19, '06:30:00', '14 Day CM' ) ), false, null, 21 )
 );
 foreach ( array( 'd1' => 'CQ', 'd2' => '14 Day CM' ) as $k => $tpl ) {
 	$got = $a36( '14 Day CF', array( array( 19, '19:00:00', $tpl ) ), false, array( 19, '12:00:00', 121 ), 21 );

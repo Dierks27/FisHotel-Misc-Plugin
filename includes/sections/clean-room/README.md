@@ -2528,7 +2528,8 @@ Temporary tanks get their own update later, on a design of their own.
   starts one (its day is the new schedule's). Each stint is judged on its
   own schedule, on the group's own day 1 (the schedule a day ended on: a
   schedule changed on a group's bath and move day gives it the new
-  schedule's day, as 0.46.38; a change on a later day moves no finish):
+  schedule's day, as 0.46.38 — its treatment was over, so the new
+  schedule starts no run of it; a change on a later day moves no finish):
   its one-day steps on that stint's
   finish shift then; a run of a medication the stint it is in now has no
   run of is kept — a dose missed then stays red (on its last day, then
