@@ -1828,6 +1828,43 @@ class Store {
 	}
 
 	/**
+	 * The groups of several fish order lines in ONE query (0.46.38.1, the
+	 * Fish groups tab's "Correct fish…" panel): line id => its stays, open
+	 * and closed, oldest first, as id, species and needs_id — what
+	 * Identify::stay_others() needs, as stays_for_line() would give it.
+	 *
+	 * @param int[] $line_ids Order line ids.
+	 * @return array<int, array[]>
+	 */
+	public function line_groups( array $line_ids ) {
+		$ids = array_values( array_unique( array_filter( array_map( 'intval', $line_ids ) ) ) );
+		if ( ! self::tables_exist() || ! $ids ) {
+			return array();
+		}
+
+		global $wpdb;
+
+		try {
+			$rows = $wpdb->get_results(
+				'SELECT id, order_line_id, species, needs_id FROM ' . self::table( 'stays' ) . ' WHERE order_line_id IN (' . implode( ',', $ids ) . ') ORDER BY id ASC LIMIT 5000', // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- whole numbers only.
+				ARRAY_A
+			);
+		} catch ( \Throwable $e ) {
+			return array();
+		}
+
+		$out = array();
+		foreach ( is_array( $rows ) ? $rows : array() as $row ) {
+			$out[ (int) $row['order_line_id'] ][] = array(
+				'id'       => (int) $row['id'],
+				'species'  => (string) $row['species'],
+				'needs_id' => ! empty( $row['needs_id'] ),
+			);
+		}
+		return $out;
+	}
+
+	/**
 	 * Every stay of a fish order line — the stay its check-in made and
 	 * the sister stays split off it —, open and closed, oldest first: what
 	 * a correction of the fish looks at to decide whether the line follows

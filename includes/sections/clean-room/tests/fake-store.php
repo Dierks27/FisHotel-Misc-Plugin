@@ -685,6 +685,23 @@ class Fake_Store {
 	/**
 	 * Every stay of an order line, open and closed, oldest first (Store::stays_for_line()).
 	 */
+	public function line_groups( array $line_ids ) {
+		$ids = array_map( 'intval', $line_ids );
+		$out = array();
+		$all = $this->stays;
+		ksort( $all );
+		foreach ( $all as $row ) {
+			if ( (int) $row['order_line_id'] > 0 && in_array( (int) $row['order_line_id'], $ids, true ) ) {
+				$out[ (int) $row['order_line_id'] ][] = array(
+					'id'       => (int) $row['id'],
+					'species'  => (string) $row['species'],
+					'needs_id' => ! empty( $row['needs_id'] ),
+				);
+			}
+		}
+		return $out;
+	}
+
 	public function stays_for_line( $line_id, $today, array $settings ) {
 		$out = array();
 		foreach ( $this->stays as $row ) {

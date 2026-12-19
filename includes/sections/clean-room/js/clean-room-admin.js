@@ -870,6 +870,30 @@
 	}
 
 	/**
+	 * Is the "Correct fish…" panel's Sci name box hidden (pure, 0.46.38.1)?
+	 * A group of a split line (others: the fish of the line's other groups,
+	 * data-sci-others) corrected to a fish that is not the line's changes
+	 * alone unless every other group is already that fish — then it keeps
+	 * no Sci name of its own, and a name in the box would be stored
+	 * nowhere: the box hides. The line's fish again, or nothing typed yet,
+	 * shows it again (Identify::stay()'s rule, the server's twin).
+	 *
+	 * @param {Object}  state {others: string[], was: the line's fish}.
+	 * @param {string}  text  The fish as typed now.
+	 * @param {?Object} item  The suggestion picked (null when typed).
+	 * @return {boolean}
+	 */
+	function sciBoxHidden(state, text, item) {
+		var st = state || {};
+		var others = Array.isArray(st.others) ? st.others : [];
+		var fish = nameKeyOf(item && item.name ? item.name : text);
+		if (!others.length || fish === '' || fish === nameKeyOf(st.was)) {
+			return false;
+		}
+		return others.some(function (other) { return nameKeyOf(other) !== fish; });
+	}
+
+	/**
 	 * The "sent as" note under an empty Sci name box (pure): the name kept
 	 * as "sent as" (the first one a correction left empty — the server
 	 * never overwrites it), else the line's Sci name before this
@@ -1675,6 +1699,7 @@
 		suggestPlace: suggestPlace,
 		linePick: linePick,
 		sciAfterFish: sciAfterFish,
+		sciBoxHidden: sciBoxHidden,
 		sentNote: sentNote,
 		existingPost: existingPost,
 		noProductPost: noProductPost,
@@ -2566,6 +2591,8 @@
 					typed: false,
 					pick: false,
 					off: false,
+					others: sciOthers($btn.attr('data-sci-others')), // A split group: the fish of its line's other groups (0.46.38.1).
+					hidden: false,
 					box: String($btn.attr('data-sci') || '')
 				});
 				$panel.find('.fh-cr-identify-sci').val(String($btn.attr('data-sci') || ''));
@@ -2577,13 +2604,23 @@
 			$panel.find('.fh-cr-identify-search').focus();
 		});
 
+		/* The fish of a group's line's other groups, as the Fish groups tab gives them ([] = none, or not read). */
+		function sciOthers(attr) {
+			try {
+				var list = JSON.parse(String(attr || '[]'));
+				return Array.isArray(list) ? list.map(String) : [];
+			} catch (e) {
+				return [];
+			}
+		}
+
 		/* The Sci name box and its "sent as" note as the panel's state says (0.46.38.1). */
 		function sciShow($panel) {
 			var st = $panel.data('sci');
 			if (!st) {
 				return;
 			}
-			var note = sentNote(st, $panel.find('.fh-cr-identify-sci').val());
+			var note = st.hidden ? '' : sentNote(st, $panel.find('.fh-cr-identify-sci').val());
 			$panel.find('.fh-cr-identify__sent').prop('hidden', note === '').find('.fh-cr-identify__sent-text').text(note === '' ? '' : fmt(i18n.sentAs || 'sent as: %s', note));
 		}
 
@@ -2599,6 +2636,10 @@
 			st.typed = next.typed;
 			st.box = next.box;
 			$panel.find('.fh-cr-identify-sci').val(next.box);
+			// A split group becoming another fish keeps no Sci name of its own: no box, a short note instead (0.46.38.1).
+			st.hidden = sciBoxHidden(st, $panel.find('.fh-cr-identify-search').val(), item || null);
+			$panel.find('.fh-cr-identify__sci-box').prop('hidden', st.hidden);
+			$panel.find('.fh-cr-identify__sci-none').prop('hidden', !st.hidden);
 			sciShow($panel);
 		}
 
@@ -2685,7 +2726,7 @@
 				unknown: unknown ? 1 : 0
 			};
 			var sci = $panel.data('sci');
-			if (sci) {
+			if (sci && !sci.hidden) { // A hidden box (a split group of another fish, 0.46.38.1) posts nothing: there is nothing to store.
 				// What the Sci name box holds is what is stored: typed, or worked out again by the server for a picked fish.
 				fields.sci_name = String($panel.find('.fh-cr-identify-sci').val() || '');
 				fields.sci_typed = sci.typed ? 1 : 0;

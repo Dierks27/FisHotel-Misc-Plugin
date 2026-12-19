@@ -25,8 +25,10 @@ defined( 'ABSPATH' ) || exit;
 				</label>
 				<?php // 0.46.38.1: the fish's scientific name. Picking a fish fills it with the one the list shows; a fish on no record leaves it empty, with what the line was sent as and "Use it". What it holds at Save is stored. ?>
 				<span class="fh-cr-identify__sci">
-					<label><?php esc_html_e( 'Sci name', 'fishotel-misc-plugin' ); ?>
+					<label class="fh-cr-identify__sci-box"><?php esc_html_e( 'Sci name', 'fishotel-misc-plugin' ); ?>
 						<input type="text" class="fh-cr-input fh-cr-identify-sci" maxlength="120" autocomplete="off" spellcheck="false"></label>
+					<?php // A split group becoming another fish (0.46.38.1): no box — it would keep no Sci name of its own. ?>
+					<span class="fh-cr-sub fh-cr-identify__sci-none" hidden><?php esc_html_e( 'No Sci name: as another fish, this group keeps none of its own. Its fish order line keeps its own Sci name.', 'fishotel-misc-plugin' ); ?></span>
 					<span class="fh-cr-sub fh-cr-identify__sent" hidden><span class="fh-cr-identify__sent-text"></span> <button type="button" class="button-link fh-cr-identify-sent-use"><?php esc_html_e( 'Use it', 'fishotel-misc-plugin' ); ?></button> · <button type="button" class="button-link fh-cr-identify-sent-off" title="<?php esc_attr_e( 'No scientific name for this fish: the note goes. What it was sent as is still kept.', 'fishotel-misc-plugin' ); ?>"><?php esc_html_e( 'none', 'fishotel-misc-plugin' ); ?></button></span>
 				</span>
 				<label>

@@ -1667,6 +1667,17 @@ a.fh-cr-unknown {
 	width: 100%;
 }
 
+.fh-cr-identify__sci-box[hidden],
+.fh-cr-identify__sci-none[hidden] {
+	display: none;
+}
+
+.fh-cr-identify__sci-none {
+	white-space: normal;
+	font-size: 12px;
+	line-height: 1.35;
+}
+
 .fh-cr-identify__sent,
 .fh-cr-grid .fh-cr-sent {
 	display: block;

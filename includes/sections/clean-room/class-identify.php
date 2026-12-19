@@ -603,6 +603,34 @@ class Identify {
 	}
 
 	/**
+	 * The fish of the OTHER groups of this group's line (pure, 0.46.38.1),
+	 * for the "Correct fish…" panel's Sci name box: corrected to a fish
+	 * that is not the line's, the line follows (and stores the box) only
+	 * when every other group is already that fish (stay()); else the group
+	 * changes alone, keeps no Sci name of its own, and the panel hides the
+	 * box. A group without a box (stay_sci()) gets none: its panel has no
+	 * box to hide. An unknown group is its "??" name, never a fish typed.
+	 *
+	 * @param array   $stay   A hydrated stay (as stay_sci()).
+	 * @param array[] $groups Every group of its line (Store::line_groups(): id, species, needs_id).
+	 * @return string[]
+	 */
+	public static function stay_others( array $stay, array $groups ) {
+		if ( ! self::stay_sci( $stay )['box'] ) {
+			return array();
+		}
+		$out = array();
+		foreach ( $groups as $other ) {
+			if ( (int) ( $other['id'] ?? 0 ) === (int) ( $stay['id'] ?? 0 ) ) {
+				continue;
+			}
+			$name  = (string) ( $other['species'] ?? '' );
+			$out[] = ! empty( $other['needs_id'] ) && ! self::is_unknown_name( $name ) ? '?? ' . $name : $name;
+		}
+		return $out;
+	}
+
+	/**
 	 * The lines of an order whose scientific name is to be looked up
 	 * (pure): a fish, no Sci name, and a "sent as" note (sent_as()).
 	 *

@@ -59,6 +59,13 @@ check( 'sentNote(): what it was sent as, else the line\'s Sci name; none while t
 check( 'sentNote(): a line corrected twice shows the FIRST name it was sent as (what the server keeps), not a name typed in between',
 	'First sentus' === admin.sentNote( { orig: 'Later typed', sent: 'First sentus' }, '' ) );
 
+var hidden = fn( admin, 'sciBoxHidden' );
+var splitSt = { others: [ 'Blue Test Tang' ], was: 'Blue Test Tang' };
+check( 'B2. sciBoxHidden(): a split group picking or typing ANOTHER fish hides the box (its name would be stored nowhere)', true === hidden( splitSt, 'Mystery Test Goby', { name: 'Mystery Test Goby', species_id: 9, sci: 'Gobius exemplum' } ) && true === hidden( splitSt, 'Some Typed Goby', null ), json( hidden( splitSt, 'Mystery Test Goby', { name: 'Mystery Test Goby' } ) ) );
+check( 'B2. sciBoxHidden(): the line\'s own fish (any spelling) or nothing typed yet: the box shows', false === hidden( splitSt, ' blue  test TANG ', null ) && false === hidden( splitSt, '', null ) && false === hidden( splitSt, 'x', { name: 'Blue Test Tang' } ) );
+check( 'B2. sciBoxHidden(): every other group already that fish (the line follows and stores it): the box shows; one other group not that fish: hidden',
+	false === hidden( { others: [ 'Mystery Test Goby', 'mystery test goby' ], was: 'Blue Test Tang' }, 'Mystery Test Goby', null ) && true === hidden( { others: [ 'Mystery Test Goby', 'Blue Test Tang' ], was: 'Blue Test Tang' }, 'Mystery Test Goby', null ) );
+check( 'B2. sciBoxHidden(): one group alone (no others), or a line\'s panel: never hidden', false === hidden( { others: [], was: 'Blue Test Tang' }, 'Mystery Test Goby', null ) && false === hidden( { was: 'A' }, 'B', null ) );
 var fs        = require( 'fs' );
 var entrySrc  = fs.readFileSync( path.join( __dirname, '..', 'js', 'order-entry.js' ), 'utf8' );
 var adminSrc  = fs.readFileSync( path.join( __dirname, '..', 'js', 'clean-room-admin.js' ), 'utf8' );
@@ -157,6 +164,12 @@ var tidyAt  = saveSrc.indexOf( "$order.trigger('fhcr:saved'" );
 var markAt  = saveSrc.indexOf( 'watch.saved = savedAfterReply(posted, atReply, snapNow());', tidyAt );
 check( 'the Save marks the page saved again AFTER the tidy (fhcr:saved), before done(), with the same "typed while waiting" rule',
 	tidyAt > 0 && markAt > tidyAt && markAt < saveSrc.indexOf( 'if (done)', tidyAt ) );
+
+var panelSrc = fs.readFileSync( path.join( __dirname, '..', 'views', 'identify-panel.php' ), 'utf8' );
+check( 'B2. the panel hides the box and shows its short note while hidden, and a hidden box posts no Sci name',
+	/st\.hidden = sciBoxHidden\(/.test( adminSrc ) && /\.fh-cr-identify__sci-box'\)\.prop\('hidden', st\.hidden\)/.test( adminSrc ) && /\.fh-cr-identify__sci-none'\)\.prop\('hidden', !st\.hidden\)/.test( adminSrc )
+	&& /if \(sci && !sci\.hidden\) \{[^\n]*\n\s*\/\/ What the Sci name box holds is what is stored[^\n]*\n\s*fields\.sci_name =/.test( adminSrc )
+	&& /class="fh-cr-identify__sci-box"/.test( panelSrc ) && /class="fh-cr-sub fh-cr-identify__sci-none" hidden/.test( panelSrc ) && /others: sciOthers\(\$btn\.attr\('data-sci-others'\)\)/.test( adminSrc ) );
 
 console.log( 'B1. A Save that did not go through stays said (0.46.38.1 leftover)' );
 var failedText = fn( admin, 'saveFailedText' );

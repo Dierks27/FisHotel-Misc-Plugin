@@ -310,6 +310,8 @@ class Admin {
 			$fish_tanks   = $tables_ok ? self::existing_tanks( $store->tanks( false ) ) : array();
 			$picks        = $tables_ok ? Front_Desk::picks( $store ) : array( 'suppliers' => array(), 'origins' => array() );
 			$product_states = Admin_No_Product::stay_states( $store, array_merge( $stays, $closed_stays ) ); // One read: which stays have no product yet.
+			// The groups of their lines, in one read: "Correct fish…" on a split group hides its Sci name box for another fish (0.46.38.1).
+			$line_groups    = $tables_ok ? $store->line_groups( array_column( array_merge( $stays, $closed_stays ), 'order_line_id' ) ) : array();
 			// Where the shop's stock and the tanks differ. Always worked out from EVERY open group of the products
 			// listed — a filter (one tank, "Ready now", past due…) hides groups, and the shop's stock stands for
 			// all of them: counted from the filtered list alone it would say "the shop has more than the tanks can

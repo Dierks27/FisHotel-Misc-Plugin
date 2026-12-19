@@ -266,6 +266,35 @@ check( 'a Sci name typed on the goby group never lands on the tang line or the t
 $r = Admin::identify_stay( $store, $store->stay( $s1, $today, $settings ), array( 'species' => 'Blue Test Tang', 'sci_name' => 'Testus corrected', 'sci_typed' => '1' ), $base, $today, $settings );
 check( 'the tang group (the line\'s own fish) still writes its line\'s Sci name', 'Testus corrected' === fh_sci_line( $store, $order_id, 0 )['sci_name'] && ! empty( $r['result']['changed'] ), json_encode( $r ) );
 
+echo "9a. A split group's panel hides its Sci name box when its name would be stored nowhere (0.46.38.1 leftover)\n";
+$store    = fh_sci_store();
+$order_id = fh_sci_order( $store, array( array( 'species' => 'Blue Test Tang', 'sci_name' => 'Testus caeruleus', 'qty_received' => 6, 'qty_ordered' => 6 ) ), $today );
+$out      = Orders::check_in( $store, $store->order( $order_id ), $today, $settings, array( 'actor_id' => 7 ) );
+$u1       = (int) $out['created'][0]['stay_id'];
+$line_id  = (int) fh_sci_line( $store, $order_id, 0 )['id'];
+$groups   = $store->line_groups( array( $line_id ) );
+check( 'one group of its line: no other groups (a correction moves the line too, the box\'s name is stored)', array() === Identify::stay_others( $store->stay( $u1, $today, $settings ), $groups[ $line_id ] ?? array() ) && 1 === count( $groups[ $line_id ] ?? array() ) );
+$split    = $store->split_stay( $store->stay( $u1, $today, $settings ), 2, $store->tank_by_number( 522 ), array( 'actor_id' => 7, 'source' => 'manual' ), $today, $settings, '' );
+$u2       = (int) $split['stay_id'];
+$split    = $store->split_stay( $store->stay( $u1, $today, $settings ), 2, $store->tank_by_number( 523 ), array( 'actor_id' => 7, 'source' => 'manual' ), $today, $settings, '' );
+$u3       = (int) $split['stay_id'];
+$groups   = $store->line_groups( array( $line_id, 0, $line_id ) );
+check( 'line_groups(): every group of the line, oldest first, in one read', array( $u1, $u2, $u3 ) === array_column( $groups[ $line_id ] ?? array(), 'id' ), json_encode( $groups ) );
+check( 'stay_others(): the fish of the OTHER groups', array( 'Blue Test Tang', 'Blue Test Tang' ) === Identify::stay_others( $store->stay( $u2, $today, $settings ), $groups[ $line_id ] ) );
+$r = Admin::identify_stay( $store, $store->stay( $u2, $today, $settings ), array( 'species' => 'Nowhere Test Goby' ), $base, $today, $settings );
+check( 'the panel\'s rule is the server\'s: another fish while the others are still the tang → the group changes alone ("part")', 'part' === $r['result']['line'] );
+$groups = $store->line_groups( array( $line_id ) );
+check( 'the goby part: no box (as before), so no others either', array() === Identify::stay_others( $store->stay( $u2, $today, $settings ), $groups[ $line_id ] ) );
+check( 'the other tang part sees a tang and a goby', array( 'Blue Test Tang', 'Nowhere Test Goby' ) === Identify::stay_others( $store->stay( $u3, $today, $settings ), $groups[ $line_id ] ) );
+Admin::identify_stay( $store, $store->stay( $u3, $today, $settings ), array( 'species' => 'Nowhere Test Goby' ), $base, $today, $settings );
+$groups = $store->line_groups( array( $line_id ) );
+check( 'the last tang part sees two gobies: picking the goby moves the line (its box is stored), anything else does not', array( 'Nowhere Test Goby', 'Nowhere Test Goby' ) === Identify::stay_others( $store->stay( $u1, $today, $settings ), $groups[ $line_id ] ) );
+$r = Admin::identify_stay( $store, $store->stay( $u1, $today, $settings ), array( 'species' => 'Nowhere Test Goby', 'sci_name' => 'Gobius boxed', 'sci_typed' => '1' ), $base, $today, $settings );
+check( '…and the server agrees: the last part made the goby, the line follows and stores the box', 'followed' === $r['result']['line'] && 'Gobius boxed' === fh_sci_line( $store, $order_id, 0 )['sci_name'], json_encode( array( $r['result']['line'], fh_sci_line( $store, $order_id, 0 )['sci_name'] ) ) );
+check( 'stay_others(): an unknown group is its "??" name; a group from no order line has none', array( '?? Odd Fish' ) === Identify::stay_others( array( 'id' => 1, 'order_line_id' => 4, 'species' => 'Blue Test Tang', 'line_species' => 'Blue Test Tang' ), array( array( 'id' => 2, 'species' => 'Odd Fish', 'needs_id' => true ) ) ) && array() === Identify::stay_others( array( 'id' => 9, 'species' => 'x' ), array( array( 'id' => 8, 'species' => 'x', 'needs_id' => false ) ) ) );
+$stays_view = (string) file_get_contents( dirname( __DIR__ ) . '/views/stays.php' );
+check( 'the Fish groups tab hands the panel the other groups (data-sci-others), from one read of the lines\' groups', false !== strpos( $stays_view, 'data-sci-others="<?php echo esc_attr( (string) wp_json_encode( Identify::stay_others( $fh_stay, $line_groups[' ) && false !== strpos( (string) file_get_contents( dirname( __DIR__ ) . '/class-admin.php' ), '$store->line_groups( array_column(' ) );
+
 echo "9b. A split group of another fish corrected BACK to its line's fish keeps the line's own Sci name (0.46.38.1 leftover)\n";
 $store    = fh_sci_store();
 $order_id = fh_sci_order( $store, array( array( 'species' => 'Blue Test Tang', 'sci_name' => 'Testus owners', 'qty_received' => 4, 'qty_ordered' => 4 ) ), $today );
