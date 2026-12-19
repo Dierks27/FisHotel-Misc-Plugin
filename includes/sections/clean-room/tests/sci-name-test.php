@@ -3,9 +3,9 @@
  * The Sci name on "Correct the fish…" (0.46.38.1). With invented fish,
  * suppliers and numbers on the in-memory Fake_Store:
  *
- *   - the scientific name a correction gives a line: the species list's,
- *     else the product's own (a product with no species-list row used to
- *     leave it EMPTY); what the panel's Sci name box holds at Save is
+ *   - the scientific name a correction gives a line: the one the fish
+ *     search shows — the product's own, else the species list's (a product
+ *     with no species-list row used to leave it EMPTY); what the panel's Sci name box holds at Save is
  *     stored — typed text as typed (cleaned), a picked fish's name worked
  *     out again by the server, never taken from the post;
  *   - a fish on no record leaves the Sci name empty, and the name the line
@@ -20,7 +20,9 @@
  *   - data from before the update: a Sci name blanked earlier has no
  *     "sent as" — nothing is shown, nothing invented; "as written" and
  *     "arrived labeled" texts stay as they are;
- *   - the schema: 1.10 adds the two columns, the gate waits for them.
+ *   - the schema: 1.10 adds the two columns, the gate waits for them;
+ *   - a split group corrected to another fish never writes its line's
+ *     Sci name, and its panel has no box.
  *
  * Run from the plugin root:  php includes/sections/clean-room/tests/sci-name-test.php
  */
@@ -36,6 +38,7 @@ use FisHotel\Misc\Sections\Clean_Room\Identify;
 use FisHotel\Misc\Sections\Clean_Room\Orders;
 use FisHotel\Misc\Sections\Clean_Room\Replay;
 use FisHotel\Misc\Sections\Clean_Room\Settings;
+use FisHotel\Misc\Sections\Clean_Room\Species;
 use FisHotel\Misc\Sections\Clean_Room\Store;
 use FisHotel\Misc\Sections\Clean_Room\Tests\Fake_Store;
 
@@ -113,9 +116,9 @@ function fh_sci_correct( $store, $order_id, $index, array $post, $today, $settin
 	return Admin_Workbook::identify_line( $store, $store->order( $order_id ), array_merge( array( 'line_id' => $line['id'] ), $post ), $today, $settings, 7 );
 }
 
-echo "1. The scientific name on record: the species list's, else the product's own\n";
+echo "1. The scientific name on record: the product's own, else the species list's (as the search shows)\n";
 $store = fh_sci_store();
-check( 'record_sci(): a species-list fish → its name', 'Testus lineatus' === Identify::record_sci( $store, $store->species_by_name( 'Lined Test Wrasse' ), 31 ) );
+check( 'record_sci(): a species-list fish whose product names none → the list\'s name', 'Testus caeruleus' === Identify::record_sci( $store, $store->species_by_name( 'Blue Test Tang' ), 0 ) );
 check( 'record_sci(): a product with no species-list row → the product\'s own, cleaned', 'Pomacanthus exemplum' === Identify::record_sci( $store, null, 32 ) );
 check( 'record_sci(): a product that names none → "" (on record, no name); no record at all → null', '' === Identify::record_sci( $store, null, 33 ) && null === Identify::record_sci( $store, null, 0 ) );
 $fish = Identify::fish_from( $store, array( 'species' => 'Demo Test Angelfish', 'product_id' => 32 ), $settings, array() );
@@ -243,5 +246,39 @@ check( 'schema 1.10: fh_order_lines.sci_sent_as VARCHAR(120) NULL and sci_sent_o
 check( 'the gate waits for both columns', in_array( 'sci_sent_as', Store::REQUIRED_COLUMNS['order_lines'], true ) && in_array( 'sci_sent_off', Store::REQUIRED_COLUMNS['order_lines'], true ) );
 $hyd = Store::hydrate_line( array( 'id' => 1, 'sci_sent_as' => ' Gobius ', 'sci_sent_off' => '1' ) );
 check( 'hydrate_line() carries both', ' Gobius ' === $hyd['sci_sent_as'] && true === $hyd['sci_sent_off'] && null === Store::hydrate_line( array( 'sci_sent_as' => '' ) )['sci_sent_as'] );
+
+echo "9. A split group that is another fish now never writes its line's Sci name\n";
+$store    = fh_sci_store();
+$order_id = fh_sci_order( $store, array( array( 'species' => 'Blue Test Tang', 'sci_name' => 'Testus caeruleus', 'qty_received' => 4, 'qty_ordered' => 4 ) ), $today );
+$out      = Orders::check_in( $store, $store->order( $order_id ), $today, $settings, array( 'actor_id' => 7 ) );
+$s1       = (int) $out['created'][0]['stay_id'];
+$split    = $store->split_stay( $store->stay( $s1, $today, $settings ), 2, $store->tank_by_number( 522 ), array( 'actor_id' => 7, 'source' => 'manual' ), $today, $settings, '' );
+$s2       = (int) $split['stay_id'];
+$r        = Admin::identify_stay( $store, $store->stay( $s2, $today, $settings ), array( 'species' => 'Mystery Test Goby', 'sci_name' => '', 'sci_typed' => '0' ), $base, $today, $settings );
+check( 'the second group corrected to another fish: the line stays the tang (part), its Sci name kept', 'part' === $r['result']['line'] && 'Testus caeruleus' === fh_sci_line( $store, $order_id, 0 )['sci_name'], json_encode( $r ) );
+$goby = $store->stay( $s2, $today, $settings );
+check( 'stay_sci(): the goby group has no box and no note (its line names another fish)', array( 'sci' => '', 'sent' => '', 'box' => false ) === Identify::stay_sci( $goby ), json_encode( Identify::stay_sci( $goby ) ) );
+check( 'stay_sci(): the tang group still has its line\'s box and name', array( 'sci' => 'Testus caeruleus', 'sent' => '', 'box' => true ) === Identify::stay_sci( $store->stay( $s1, $today, $settings ) ) );
+$r = Admin::identify_stay( $store, $goby, array( 'species' => 'Mystery Test Goby', 'sci_name' => 'Testus caeruleus', 'sci_typed' => '0' ), $base, $today, $settings );
+check( 'an untouched Save on the goby group (an old page posting a box) changes nothing on the tang line', 'Testus caeruleus' === fh_sci_line( $store, $order_id, 0 )['sci_name'] && null === fh_sci_line( $store, $order_id, 0 )['sci_sent_as'] && empty( $r['result']['changed'] ), json_encode( array( $r, fh_sci_line( $store, $order_id, 0 ) ) ) );
+Admin::identify_stay( $store, $store->stay( $s2, $today, $settings ), array( 'species' => 'Mystery Test Goby', 'sci_name' => 'Gobius typed', 'sci_typed' => '1' ), $base, $today, $settings );
+check( 'a Sci name typed on the goby group never lands on the tang line or the tang group', 'Testus caeruleus' === fh_sci_line( $store, $order_id, 0 )['sci_name'] && 'Testus caeruleus' === Identify::stay_sci( $store->stay( $s1, $today, $settings ) )['sci'] );
+$r = Admin::identify_stay( $store, $store->stay( $s1, $today, $settings ), array( 'species' => 'Blue Test Tang', 'sci_name' => 'Testus corrected', 'sci_typed' => '1' ), $base, $today, $settings );
+check( 'the tang group (the line\'s own fish) still writes its line\'s Sci name', 'Testus corrected' === fh_sci_line( $store, $order_id, 0 )['sci_name'] && ! empty( $r['result']['changed'] ), json_encode( $r ) );
+
+echo "10. What the list shows is what is stored (the product's own first, as the list)\n";
+$store    = fh_sci_store();
+$listed   = Species::merge_candidates( array( array( 'product_id' => 31, 'name' => 'Lined Test Wrasse', 'common' => '', 'sci' => 'Testus productus' ) ), array( array( 'id' => 1, 'name' => 'Lined Test Wrasse', 'sci_name' => 'Testus lineatus', 'product_id' => 31 ) ) );
+$folded   = Store::fold_species_rows( array( array( 'product_id' => 31, 'name' => 'Lined Test Wrasse', 'sci' => 'Testus productus' ) ), array( $store->species_by_name( 'Lined Test Wrasse' ) ) );
+check( 'the list shows the product\'s own name when both have one', 'Testus productus' === $listed[0]['sci'] && 'Testus productus' === $folded[0]['sci'] );
+check( 'record_sci() gives the same one', 'Testus productus' === Identify::record_sci( $store, $store->species_by_name( 'Lined Test Wrasse' ), 31 ) );
+$order_id = fh_sci_order( $store, array( array( 'species' => 'Old Test Fish', 'sci_name' => 'Oldus' ), array( 'species' => 'Older Test Fish', 'sci_name' => 'Olderus' ), array( 'species' => 'Oldest Test Fish', 'sci_name' => 'Oldestus' ) ), $today );
+fh_sci_correct( $store, $order_id, 0, array( 'species' => 'Lined Test Wrasse', 'product_id' => 31, 'sci_name' => 'Testus productus', 'sci_typed' => '0', 'sci_pick' => '1' ), $today, $settings );
+check( 'picked with both names set: the line stores the name the box showed', 'Testus productus' === fh_sci_line( $store, $order_id, 0 )['sci_name'], json_encode( fh_sci_line( $store, $order_id, 0 ) ) );
+// A species-list row the search shows on its own (its product's title did not match): the list shows the ROW's name.
+fh_sci_correct( $store, $order_id, 1, array( 'species' => 'Lined Test Wrasse', 'product_id' => 31, 'sci_name' => 'Testus lineatus', 'sci_typed' => '0', 'sci_pick' => '1' ), $today, $settings );
+check( 'picked as the species-list row (it showed the row\'s name): that one is stored', 'Testus lineatus' === fh_sci_line( $store, $order_id, 1 )['sci_name'], json_encode( fh_sci_line( $store, $order_id, 1 ) ) );
+fh_sci_correct( $store, $order_id, 2, array( 'species' => 'Lined Test Wrasse', 'product_id' => 31, 'sci_name' => 'Forged name', 'sci_typed' => '0', 'sci_pick' => '1' ), $today, $settings );
+check( 'a posted name that is on no record for a pick is never stored: the list\'s own rule', 'Testus productus' === fh_sci_line( $store, $order_id, 2 )['sci_name'] );
 
 fh_finish();

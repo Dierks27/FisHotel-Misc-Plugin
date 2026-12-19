@@ -581,6 +581,8 @@ class Fake_Store {
 				'batch_order_id'  => $order ? (int) $order['id'] : null,
 				'batch_order_ref' => $order ? (string) $order['ref'] : null,
 				'batch_sale_date' => $order ? ( $order['sale_date'] ?? null ) : null,
+				'line_species'      => $line ? (string) ( $line['species'] ?? '' ) : null,
+				'line_needs_id'     => $line ? (int) ! empty( $line['needs_id'] ) : null,
 				'line_sci_name'     => $line ? ( $line['sci_name'] ?? '' ) : null,
 				'line_sci_sent_as'  => $line ? ( $line['sci_sent_as'] ?? null ) : null,
 				'line_sci_sent_off' => $line ? (int) ( $line['sci_sent_off'] ?? 0 ) : null,

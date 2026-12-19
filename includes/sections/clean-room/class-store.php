@@ -1595,7 +1595,7 @@ class Store {
 	 * @return string
 	 */
 	private static function stay_select() {
-		return 'SELECT s.*, t.number AS tank_number, t.size_label AS tank_size, b.id AS building_id, b.number AS building_number, b.area AS building_area, b.name AS building_name, b.own_water AS building_own_water, o.id AS batch_order_id, o.ref AS batch_order_ref, o.sale_date AS batch_sale_date, ol.sci_name AS line_sci_name, ol.sci_sent_as AS line_sci_sent_as, ol.sci_sent_off AS line_sci_sent_off FROM ' . self::table( 'stays' ) . ' s LEFT JOIN ' . self::table( 'tanks' ) . ' t ON t.id = s.tank_id LEFT JOIN ' . self::table( 'buildings' ) . ' b ON b.id = t.building_id LEFT JOIN ' . self::table( 'order_lines' ) . ' ol ON ol.id = s.order_line_id LEFT JOIN ' . self::table( 'orders' ) . ' o ON o.id = ol.order_id';
+		return 'SELECT s.*, t.number AS tank_number, t.size_label AS tank_size, b.id AS building_id, b.number AS building_number, b.area AS building_area, b.name AS building_name, b.own_water AS building_own_water, o.id AS batch_order_id, o.ref AS batch_order_ref, o.sale_date AS batch_sale_date, ol.species AS line_species, ol.needs_id AS line_needs_id, ol.sci_name AS line_sci_name, ol.sci_sent_as AS line_sci_sent_as, ol.sci_sent_off AS line_sci_sent_off FROM ' . self::table( 'stays' ) . ' s LEFT JOIN ' . self::table( 'tanks' ) . ' t ON t.id = s.tank_id LEFT JOIN ' . self::table( 'buildings' ) . ' b ON b.id = t.building_id LEFT JOIN ' . self::table( 'order_lines' ) . ' ol ON ol.id = s.order_line_id LEFT JOIN ' . self::table( 'orders' ) . ' o ON o.id = ol.order_id';
 	}
 
 	/**
@@ -7530,6 +7530,8 @@ class Store {
 			'batch_order_ref'     => isset( $row['batch_order_ref'] ) && null !== $row['batch_order_ref'] && '' !== $row['batch_order_ref'] ? (string) $row['batch_order_ref'] : null,
 			'batch_sale_date'     => $date( $row['batch_sale_date'] ?? null ),
 			// Its order line's scientific name (0.46.38.1: a group keeps none of its own) — Identify::stay_sci().
+			'line_species'        => isset( $row['line_species'] ) ? (string) $row['line_species'] : null,
+			'line_needs_id'       => ! empty( $row['line_needs_id'] ),
 			'line_sci_name'       => (string) ( $row['line_sci_name'] ?? '' ),
 			'line_sci_sent_as'    => (string) ( $row['line_sci_sent_as'] ?? '' ),
 			'line_sci_sent_off'   => ! empty( $row['line_sci_sent_off'] ),
