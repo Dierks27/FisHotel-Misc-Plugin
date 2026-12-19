@@ -380,13 +380,19 @@ class Qt_Start {
 	 * nothing is refused, nothing ticked for the owner): "Spa 500 is on
 	 * day 9 of 14 Day CM for 1 other group. These fish are in that water
 	 * from today; a later QT start only moves their own schedule."
+	 * Fish received on an earlier day (a late check-in, a bag confirmed days
+	 * after Received — 0.46.38.1): "These fish have been in that water since
+	 * 12-14-26; …". The order page, the phone's bag read-back and the desk's
+	 * Arrival all say it through here.
 	 *
 	 * @param string $label    The building ("Spa 500").
 	 * @param string $schedule Its treatment schedule.
 	 * @param int[]  $days     The day numbers of the groups being dosed there.
+	 * @param string $since    The fish's Received day (Y-m-d); '' or today = from today.
+	 * @param string $today    Site date.
 	 * @return string '' when no group there is on day 1 or later.
 	 */
-	public static function dosing_sentence( $label, $schedule, array $days ) {
+	public static function dosing_sentence( $label, $schedule, array $days, $since = '', $today = '' ) {
 		$days = array_values( array_filter( array_map( 'intval', $days ), static function ( $d ) {
 			return $d >= 1;
 		} ) );
@@ -397,7 +403,12 @@ class Qt_Start {
 		$text = Todo::days_text( $days );
 		$on   = '' !== (string) $schedule ? sprintf( /* translators: 1: day(s), 2: schedule */ __( '%1$s of %2$s', 'fishotel-misc-plugin' ), $text, (string) $schedule ) : $text;
 		/* translators: 1: building, 2: "day 9 of 14 Day CM", 3: groups */
-		return sprintf( _n( '%1$s is on %2$s for %3$d other group.', '%1$s is on %2$s for %3$d other groups.', $n, 'fishotel-misc-plugin' ), (string) $label, $on, $n ) . ' ' . __( 'These fish are in that water from today; a later QT start only moves their own schedule.', 'fishotel-misc-plugin' );
+		$head = sprintf( _n( '%1$s is on %2$s for %3$d other group.', '%1$s is on %2$s for %3$d other groups.', $n, 'fishotel-misc-plugin' ), (string) $label, $on, $n );
+		if ( Replay::is_date( $since ) && Replay::is_date( $today ) && (string) $since < (string) $today ) {
+			/* translators: %s: the fish's Received day */
+			return $head . ' ' . sprintf( __( 'These fish have been in that water since %s; a later QT start only moves their own schedule.', 'fishotel-misc-plugin' ), Dates::us( (string) $since ) );
+		}
+		return $head . ' ' . __( 'These fish are in that water from today; a later QT start only moves their own schedule.', 'fishotel-misc-plugin' );
 	}
 
 	/**
@@ -411,10 +422,11 @@ class Qt_Start {
 	 * @param int[]  $exclude  Stay ids not to count (the fish just put in).
 	 * @param string $today    Site date.
 	 * @param array  $settings Settings.
+	 * @param string $since    The fish's Received day ('' = today).
 	 * @return string
 	 */
-	public static function dosing_for_tank( $store, array $tank, array $exclude, $today, array $settings ) {
-		return self::building_dosing( $store, (int) ( $tank['building_id'] ?? 0 ), $exclude, $today, $settings, Settings::protocols() );
+	public static function dosing_for_tank( $store, array $tank, array $exclude, $today, array $settings, $since = '' ) {
+		return self::building_dosing( $store, (int) ( $tank['building_id'] ?? 0 ), $exclude, $today, $settings, Settings::protocols(), $since );
 	}
 
 	/**
@@ -455,9 +467,10 @@ class Qt_Start {
 	 * @param string  $today     Site date.
 	 * @param array   $settings  Settings.
 	 * @param array   $protocols Settings::protocols().
+	 * @param string  $since     The fish's Received day ('' = today).
 	 * @return string
 	 */
-	public static function building_dosing( $store, $bid, array $exclude, $today, array $settings, array $protocols ) {
+	public static function building_dosing( $store, $bid, array $exclude, $today, array $settings, array $protocols, $since = '' ) {
 		$building = (int) $bid > 0 ? $store->building( (int) $bid ) : null;
 		if ( ! $building || ! empty( $building['own_water'] ) || 'spa' !== (string) ( $building['area'] ?? 'spa' ) ) {
 			return '';
@@ -470,7 +483,7 @@ class Qt_Start {
 			}
 			$days[] = (int) $stay['day'];
 		}
-		return self::dosing_sentence( Layout::area_label( 'spa' ) . ' ' . (int) $building['number'], Protocol::template_for( $building, $protocols ), $days );
+		return self::dosing_sentence( Layout::area_label( 'spa' ) . ' ' . (int) $building['number'], Protocol::template_for( $building, $protocols ), $days, (string) $since, (string) $today );
 	}
 
 	/**
@@ -541,7 +554,7 @@ class Qt_Start {
 		$bids = array_merge( $bids, $others );
 		$sentences = array();
 		foreach ( $bids as $bid ) {
-			$text = self::building_dosing( $store, $bid, array_keys( $open ), $today, $settings, $protocols );
+			$text = self::building_dosing( $store, $bid, array_keys( $open ), $today, $settings, $protocols, (string) ( $order['received_date'] ?? '' ) );
 			if ( '' !== $text ) {
 				$sentences[] = $text;
 			}

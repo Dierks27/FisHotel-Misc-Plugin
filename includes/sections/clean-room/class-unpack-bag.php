@@ -10,7 +10,7 @@
  * A bag, step by step (put()):
  *  0. its key already on an arrival of the order → "Already saved — this
  *     bag is in.", nothing written (a retry after a lost answer);
- *  1. the checks (the order closed, the day — Unpack::LATE_BAG_DAYS —,
+ *  1. the checks (the order closed, the day — Unpack::LATE_BAG_DAYS, 14 —,
  *     the line, the numbers, the tanks, a line tied to a group added by
  *     hand, a group that finished QT, the line changed since the screen
  *     was drawn, a group added by hand that may be these fish);
@@ -75,6 +75,7 @@ class Unpack_Bag {
 			}
 		}
 		$figures = Orders::figures_for( $store, $own_ids );
+		$names   = self::building_names( $store );
 		$out     = array();
 		foreach ( $heads as $id => $order ) {
 			$states = array();
@@ -94,7 +95,27 @@ class Unpack_Bag {
 				'waiting'   => $counts['waiting'],
 				'orderDate' => Replay::is_date( $order['order_date'] ?? null ) ? (string) $order['order_date'] : '',
 				'received'  => Replay::is_date( $order['received_date'] ?? null ) ? (string) $order['received_date'] : '',
+				// Its Spa building (0.46.38.1 review): a tank screen lists its own building's orders first.
+				'buildingId' => (int) ( $order['building_id'] ?? 0 ),
+				'building'   => $names[ (int) ( $order['building_id'] ?? 0 ) ] ?? '',
 			);
+		}
+		return $out;
+	}
+
+	/**
+	 * Building id → its name as the screens show it ("Building 500").
+	 *
+	 * @param object $store Store.
+	 * @return array
+	 */
+	private static function building_names( $store ) {
+		$out = array();
+		if ( ! method_exists( $store, 'buildings' ) ) {
+			return $out;
+		}
+		foreach ( (array) $store->buildings() as $building ) {
+			$out[ (int) ( $building['id'] ?? 0 ) ] = Layout::building_label( (array) $building );
 		}
 		return $out;
 	}
@@ -210,13 +231,16 @@ class Unpack_Bag {
 		$dosing    = array();
 		$sentences = array();
 		$protocols = Settings::protocols();
+		// The order's own groups are no "other group" — split-off ones included (0.46.38.1: a bag split
+		// into a second tank counted its own sister group as another group being dosed).
+		$not_other = array_merge( $own_ids, array_keys( Qt_Start::order_groups( $store, $order, $today, $settings ) ) );
 		foreach ( (array) $store->tanks() as $tank ) {
 			$bid = (int) ( $tank['building_id'] ?? 0 );
 			if ( $bid <= 0 ) {
 				continue;
 			}
 			if ( ! array_key_exists( $bid, $sentences ) ) {
-				$sentences[ $bid ] = Qt_Start::building_dosing( $store, $bid, $own_ids, $today, $settings, $protocols );
+				$sentences[ $bid ] = Qt_Start::building_dosing( $store, $bid, $not_other, $today, $settings, $protocols, (string) ( $order['received_date'] ?? '' ) );
 			}
 			if ( '' !== $sentences[ $bid ] ) {
 				$dosing[ (string) (int) $tank['number'] ] = $sentences[ $bid ];
@@ -239,10 +263,17 @@ class Unpack_Bag {
 				'dayOk'        => $day_ok,
 				'refusal'      => 'closed' === (string) $order['status'] ? self::closed_text( $order ) : ( $day_ok ? '' : Unpack::late_text( (string) $order['ref'], (string) $order['received_date'] ) ),
 				'qtStart'      => $qt,
+				// The earliest Received day a bag may still take (decision 5). 'yesterday' is its name from
+				// 0.46.36, kept for a page drawn before 0.46.38.1; 'earliest' says what it is.
 				'yesterday'    => Replay::add_days( $today, -Unpack::LATE_BAG_DAYS ),
+				'earliest'     => Replay::add_days( $today, -Unpack::LATE_BAG_DAYS ),
+				'lateNote'     => Unpack::late_note( $order['received_date'] ?? null, $today ), // "Received 12-14-26, 4 days ago" (0.46.38.1).
+				'qtPending'    => self::pending_qt( $order, $today ), // Start QT late as the desk's Save kept it (0.46.38.1).
 				'qtMax'        => Replay::QT_START_MAX_LATE,
 				'maxTanks'     => Unpack::MAX_TANKS,
 				'dosing'       => (object) $dosing,
+				'buildingId'   => (int) ( $order['building_id'] ?? 0 ), // 0.46.38.1 review: the read-back says a tank of another building.
+				'building'     => self::building_names( $store )[ (int) ( $order['building_id'] ?? 0 ) ] ?? '',
 			),
 			'lines'  => $rows,
 			'counts' => $counts,
@@ -628,7 +659,17 @@ class Unpack_Bag {
 		}
 		if ( $nothing_in && '' !== (string) $bag['received'] ) {
 			// The once-per-order answer: its QT start is the order's for the bags put in later.
-			Qt_Start::keep_order_day( $order_id, Qt_Start::checkin_day( $bag['qt_start'], $day, $today )['day'], $today );
+			$answered = Qt_Start::checkin_day( $bag['qt_start'], $day, $today )['day'];
+			Qt_Start::keep_order_day( $order_id, $answered, $today );
+			if ( $after['counts']['waiting'] > 0 && '' !== $answered && strcmp( $answered, (string) $today ) < 0 ) {
+				// A day already over (0.46.38.1: fish confirmed days after they came in) is never kept by
+				// keep_order_day(); it is kept as the order page's Start QT late instead, so the next lines'
+				// first bags — here, or the desk's "Check in received fish" — start QT on it too, even when
+				// this bag was all dead. Forgotten once no line waits (finish_order()).
+				Qt_Start::keep_pending( $order_id, $answered );
+			} elseif ( $after['counts']['waiting'] > 0 ) {
+				Qt_Start::forget_pending( $order_id ); // The answer replaces what the desk's Save kept, as its check-in does.
+			}
 		}
 
 		return array(
@@ -667,7 +708,8 @@ class Unpack_Bag {
 			'parts'         => $parts ? array( (int) $line['id'] => array_map( static function ( $p ) { return array( 'qty' => (int) $p['qty'], 'tank_id' => (int) $p['tank_id'] ); }, $parts ) ) : array(),
 			'status'        => false,
 			// A line marked "did not come" says so in its first bag: its Undo marks it so again (0.46.37).
-			'arrival_note'  => Unpack::bag_note( $bag['key'], $bag['inches'], $cost ) . ( isset( $line['qty_received'] ) && null !== $line['qty_received'] && 0 === (int) $line['qty_received'] ? ' · ' . Unpack::NOT_CAME_BEFORE : '' ),
+			// A Received number typed at the desk is kept in it too: its Undo gives the number back (0.46.38.1 review).
+			'arrival_note'  => Unpack::bag_note( $bag['key'], $bag['inches'], $cost ) . ( isset( $line['qty_received'] ) && null !== $line['qty_received'] && 0 === (int) $line['qty_received'] ? ' · ' . Unpack::NOT_CAME_BEFORE : ( isset( $line['qty_received'] ) && (int) $line['qty_received'] > 0 ? ' · ' . Unpack::TYPED_BEFORE . (int) $line['qty_received'] : '' ) ),
 			'expected'      => true,
 		);
 		if ( '' !== $qt ) {
@@ -834,7 +876,36 @@ class Unpack_Bag {
 		if ( '' !== $kept && ( '' === $received || strcmp( $kept, $received ) > 0 ) ) {
 			return $kept;
 		}
-		return self::shared_qt_start( $store, $order, $today, $settings );
+		$shared = self::shared_qt_start( $store, $order, $today, $settings );
+		if ( '' !== $shared || Qt_Start::order_groups( $store, $order, $today, $settings ) ) {
+			return $shared; // Groups of the order hold fish: they say (a QT start changed on them since included).
+		}
+		return self::pending_qt( $order, $today );
+	}
+
+	/**
+	 * "Start QT late" as the fish order page's Save kept it
+	 * (Qt_Start::pending_day()), when the order's Received day takes it
+	 * (Qt_Start::checkin_day(): from Received up to QT_START_MAX_LATE days
+	 * after it), else '' (0.46.38.1). The phone's "When did these fish come
+	 * in?" comes ticked with it, and it is the order's QT start for a line's
+	 * first bag while no group of the order holds fish (order_qt()) — a day
+	 * already over included (fish confirmed days after they came in, QT
+	 * started meanwhile), which Qt_Start::order_day() never keeps. The
+	 * desk's "Check in received fish" uses the same day.
+	 *
+	 * @param array  $order The order.
+	 * @param string $today Site date.
+	 * @return string Y-m-d or ''.
+	 */
+	public static function pending_qt( array $order, $today ) {
+		$day      = Qt_Start::pending_day( (int) ( $order['id'] ?? 0 ) );
+		$received = Replay::is_date( $order['received_date'] ?? null ) ? (string) $order['received_date'] : '';
+		if ( '' === $day || '' === $received ) {
+			return '';
+		}
+		$check = Qt_Start::checkin_day( $day, $received, $today );
+		return '' === $check['error'] ? (string) $check['day'] : '';
 	}
 
 	/**
@@ -1315,7 +1386,7 @@ class Unpack_Bag {
 		$figures  = Orders::figures_for( $store, array( $own ) );
 		$f        = $figures[ $own ] ?? Orders::figures_from_events( $events );
 		$arrived  = (int) $f['arrived'];
-		$received = $arrived > 0 ? $arrived : ( Unpack::not_came_before( $events ) ? 0 : null ); // Every bag taken back: as the line was before them.
+		$received = $arrived > 0 ? $arrived : ( Unpack::not_came_before( $events ) ? 0 : Unpack::typed_before( $events ) ); // Every bag taken back: as the line was before them (the number typed at the desk, 0.46.38.1 review).
 		$doa      = (int) $f['doa'];
 		if ( $received === $line['qty_received'] && $doa === (int) $line['qty_doa'] ) {
 			return false;
@@ -1374,6 +1445,11 @@ class Unpack_Bag {
 		}
 		$counts = Unpack::counts( $states );
 		$done   = '';
+		if ( 0 === $counts['waiting'] ) {
+			// Every line is in or did not come: the order page's "Start QT late" did its work, as the
+			// desk's check-in forgets it once it made the groups (0.46.38.1).
+			Qt_Start::forget_pending( (int) $order_id );
+		}
 		if ( 0 === $counts['waiting'] && in_array( (string) $order['status'], array( 'draft', 'ordered' ), true ) ) {
 			$fields = array( 'status' => 'received' );
 			if ( ! Replay::is_date( $order['received_date'] ?? null ) ) {

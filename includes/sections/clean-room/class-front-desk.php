@@ -50,7 +50,9 @@
  * (js/dose-math.js, inlined before front-desk.js) and again on the server
  * for a spoken dose (dose_preview()). The Calculator is the same sum for
  * any number of gallons and saves nothing; ?fh_front_desk=1&calc=1 opens
- * it directly.
+ * it directly. ?fh_front_desk=1&voice=1 opens the Voice check (0.46.38.1,
+ * js/front-desk-voice.js): practice for a hands-free wake phrase, which
+ * makes no request and saves nothing.
  *
  * The switch behind the action is perform(), which takes the store in its
  * context so tests/front-desk-test.php can drive the guards (Spa-only
@@ -229,7 +231,7 @@ class Front_Desk {
 
 		if ( ! is_user_logged_in() ) {
 			// After the login: the same screen — the day's list when that was asked for.
-			$back = Clean_Room::front_desk_url( $tank_number ) . ( isset( $_GET['list'] ) && '1' === $_GET['list'] ? '&list=1' : '' ) . ( '' !== $unpack ? '&unpack=' . $unpack : '' ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput -- compared, never used.
+			$back = Clean_Room::front_desk_url( $tank_number ) . ( isset( $_GET['list'] ) && '1' === $_GET['list'] ? '&list=1' : '' ) . ( '' !== $unpack ? '&unpack=' . $unpack : '' ) . ( 'voice' === self::view_param( $_GET ) ? '&voice=1' : '' ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput -- compared, never used.
 			wp_safe_redirect( wp_login_url( $back ) );
 			exit;
 		}
@@ -248,14 +250,15 @@ class Front_Desk {
 		header( 'Content-Type: text/html; charset=utf-8' );
 
 		$screen = self::screen_data( $tank_number );
+		$view   = self::view_param( $_GET ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- a read-only page switch, compared with literals.
 		$config = array(
 			'ajaxUrl'  => admin_url( 'admin-ajax.php' ),
 			'nonce'    => wp_create_nonce( self::NONCE ),
 			'screen'   => $screen,
 			'baseUrl'  => Clean_Room::front_desk_url( 0 ),
 			'boardUrl' => admin_url( 'admin.php?page=' . Clean_Room::MENU_SLUG ),
-			'view'     => isset( $_GET['calc'] ) && '1' === $_GET['calc'] ? 'calc' : '', // phpcs:ignore WordPress.Security.NonceVerification.Recommended,WordPress.Security.ValidatedSanitizedInput -- a read-only page switch, compared with a literal.
-			'i18n'     => array_merge( self::i18n(), self::temp_i18n(), self::unpack_i18n() ),
+			'view'     => $view,
+			'i18n'     => 'voice' === $view ? array_merge( self::i18n(), self::temp_i18n(), self::unpack_i18n(), self::voice_i18n() ) : array_merge( self::i18n(), self::temp_i18n(), self::unpack_i18n() ),
 			// Unpack on the phone (0.46.36): the order asked for, and the orders waiting (the picker's rows, the Arrival band).
 			'unpack'   => $unpack,
 			'waiting'  => Store::tables_exist() ? self::waiting_rows() : array(),
@@ -263,11 +266,64 @@ class Front_Desk {
 
 		$css  = (string) file_get_contents( Clean_Room::path() . 'css/front-desk.css' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- our own file, inlined so the page makes no further requests.
 		$css .= "\n" . (string) file_get_contents( Clean_Room::path() . 'css/front-desk-temp.css' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- the temporary tanks and the day's list, inlined the same way.
+		if ( 'voice' === $view ) {
+			$css .= "\n" . (string) file_get_contents( Clean_Room::path() . 'css/front-desk-voice.css' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- the Voice check's own look (0.46.38.1), on its address only.
+		}
 		// The plugin's dates (11-27-26 for a person), the dose maths and the Unpack screens (0.46.36) first: front-desk.js reads them from the global.
-		$js  = (string) file_get_contents( FISHOTEL_MISC_PATH . 'admin/js/fishotel-dates.js' ) . "\n" . (string) file_get_contents( Clean_Room::path() . 'js/dose-math.js' ) . "\n" . (string) file_get_contents( Clean_Room::path() . 'js/front-desk-unpack.js' ) . "\n" . (string) file_get_contents( Clean_Room::path() . 'js/front-desk.js' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
+		$js  = implode(
+			"\n",
+			array_map(
+				function ( $file ) {
+					return (string) file_get_contents( $file ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- our own scripts, inlined.
+				},
+				self::script_files( $view )
+			)
+		);
 
 		include Clean_Room::path() . 'views/front-desk.php';
 		exit;
+	}
+
+	/**
+	 * Which screen the address opens straight away (a read-only switch,
+	 * compared with literals): 'calc' for &calc=1 (the Calculator), 'voice'
+	 * for &voice=1 (the Voice check, 0.46.38.1), '' otherwise. The Calculator
+	 * wins when both are asked for, as before the Voice check.
+	 *
+	 * @param array $get The query ($_GET).
+	 * @return string
+	 */
+	public static function view_param( $get ) {
+		$get = is_array( $get ) ? $get : array();
+		if ( isset( $get['calc'] ) && '1' === $get['calc'] ) {
+			return 'calc';
+		}
+		if ( isset( $get['voice'] ) && '1' === $get['voice'] ) {
+			return 'voice';
+		}
+		return '';
+	}
+
+	/**
+	 * The scripts inlined into the page, in order: the plugin's dates, the
+	 * dose maths and the Unpack screens (0.46.36) first — front-desk.js
+	 * reads them from the global — and, on the Voice check's own address
+	 * only (0.46.38.1), its script just before front-desk.js, which mounts it.
+	 *
+	 * @param string $view view_param()'s answer.
+	 * @return string[] Full paths.
+	 */
+	public static function script_files( $view ) {
+		$files = array(
+			FISHOTEL_MISC_PATH . 'admin/js/fishotel-dates.js',
+			Clean_Room::path() . 'js/dose-math.js',
+			Clean_Room::path() . 'js/front-desk-unpack.js',
+		);
+		if ( 'voice' === $view ) {
+			$files[] = Clean_Room::path() . 'js/front-desk-voice.js';
+		}
+		$files[] = Clean_Room::path() . 'js/front-desk.js';
+		return $files;
 	}
 
 	/**
@@ -466,6 +522,7 @@ class Front_Desk {
 			'dosedAfter'  => __( 'That went in after the reading — read the level again before adding more.', 'fishotel-misc-plugin' ),
 			'noMeds'      => __( 'No medication is offered — add or bring one back in Systems → Settings → Medications.', 'fishotel-misc-plugin' ),
 			'calculator'  => __( 'Calculator', 'fishotel-misc-plugin' ),
+			'voiceCheckLink' => __( 'Voice check (practice)', 'fishotel-misc-plugin' ), // The tank picker's link to the Voice check (0.46.38.1).
 			'calcHint'    => __( 'Any water — a bucket, a tub, a tank that is not set up. Nothing is saved.', 'fishotel-misc-plugin' ),
 			'gallons'     => __( 'Gallons', 'fishotel-misc-plugin' ),
 			'gallonsAsk'  => __( 'Type the gallons.', 'fishotel-misc-plugin' ),
@@ -1210,6 +1267,7 @@ class Front_Desk {
 			$entry = array(
 				'number'    => (int) $tank['number'],
 				'label'     => Layout::building_label( $tank['building'] ),
+				'buildingId' => (int) ( $tank['building_id'] ?? 0 ), // 0.46.38.1 review: which building's orders this tank takes.
 				'sizeLabel' => (string) $tank['size_label'],
 				'empty'     => empty( $tank['occupants'] ),
 				'count'     => count( (array) $tank['occupants'] ),
@@ -1610,7 +1668,7 @@ class Front_Desk {
 				array_unshift( $ids, $noted['event_id'] ); // One Undo for both: the note first, then the arrival.
 				$qtw = ' · ' . Qt_Start::phrase( $qt['day'], (string) $ctx['today'] );
 				// The water may already be dosed for other groups (decision 3: said once, nothing refused).
-				$dosing = Qt_Start::dosing_for_tank( $store, $tank, array( (int) $stay_id ), (string) $ctx['today'], (array) $ctx['settings'] );
+				$dosing = Qt_Start::dosing_for_tank( $store, $tank, array( (int) $stay_id ), (string) $ctx['today'], (array) $ctx['settings'], $date );
 				$qtw   .= '' !== $dosing ? '. ' . $dosing : '';
 			}
 		}
@@ -3386,6 +3444,132 @@ class Front_Desk {
 		wp_send_json_success( array( 'unpack' => $screen ) );
 	}
 
+
+	/**
+	 * The Voice check's words (0.46.38.1), handed to the page only on its
+	 * own address (&voice=1); js/front-desk-voice.js asks for each with t().
+	 *
+	 * @return array<string, string>
+	 */
+	public static function voice_i18n() {
+		return array(
+			'vcNoSize'             => __( 'no size said', 'fishotel-misc-plugin' ),
+			'vcInches'             => __( '%s in', 'fishotel-misc-plugin' ),
+			'vcNotCame'            => __( 'Did not come: %s', 'fishotel-misc-plugin' ),
+			'vcWhichFish'          => __( 'which fish?', 'fishotel-misc-plugin' ),
+			'vcFish'               => __( '%s fish', 'fishotel-misc-plugin' ),
+			'vcCountNotSaid'       => __( '(count not said)', 'fishotel-misc-plugin' ),
+			'vcTank'               => __( 'Tank %s', 'fishotel-misc-plugin' ),
+			'vcNoTank'             => __( 'no tank said', 'fishotel-misc-plugin' ),
+			'vcNotListening'       => __( 'Not listening', 'fishotel-misc-plugin' ),
+			'vcTapStart'           => __( 'Tap Start listening. The phone asks to use the microphone the first time.', 'fishotel-misc-plugin' ),
+			'vcNothingYet'         => __( 'Nothing yet. Say the wake phrase, then for example: "confirmed received 2 four inch purple firefish in tank 521".', 'fishotel-misc-plugin' ),
+			'vcLockNotYet'         => __( 'Kept the screen on: not yet', 'fishotel-misc-plugin' ),
+			'vcSelfNotYet'         => __( 'Heard itself talking: not tested yet (tick "Read it back aloud").', 'fishotel-misc-plugin' ),
+			'vcSayWake'            => __( 'Say "%s", then the command.', 'fishotel-misc-plugin' ),
+			'vcLockOff'            => __( 'Kept the screen on: no (the tick is off)', 'fishotel-misc-plugin' ),
+			'vcLockCannot'         => __( 'Kept the screen on: no — this browser cannot', 'fishotel-misc-plugin' ),
+			'vcLockRefused'        => __( 'Kept the screen on: no — refused (battery saver?)', 'fishotel-misc-plugin' ),
+			'vcLockYes'            => __( 'Kept the screen on: yes', 'fishotel-misc-plugin' ),
+			'vcLockStopped'        => __( 'Kept the screen on: stopped at %s', 'fishotel-misc-plugin' ),
+			'vcPageHiddenShort'    => __( '(page hidden)', 'fishotel-misc-plugin' ),
+			'vcLockNo'             => __( 'Kept the screen on: no — %s (battery saver?)', 'fishotel-misc-plugin' ),
+			'vcRefused'            => __( 'refused', 'fishotel-misc-plugin' ),
+			'vcErrNoSpeech'        => __( '(nothing said for a while)', 'fishotel-misc-plugin' ),
+			'vcErrNetwork'         => __( '(no internet: this browser sends the sound to a server)', 'fishotel-misc-plugin' ),
+			'vcErrNotAllowed'      => __( '(microphone refused — allow it in the browser settings)', 'fishotel-misc-plugin' ),
+			'vcErrService'         => __( '(speech service off — on an iPhone, Siri or Dictation must be on)', 'fishotel-misc-plugin' ),
+			'vcErrNoMic'           => __( '(no microphone)', 'fishotel-misc-plugin' ),
+			'vcErrAborted'         => __( '(stopped)', 'fishotel-misc-plugin' ),
+			'vcListening'          => __( 'Listening', 'fishotel-misc-plugin' ),
+			'vcError'              => __( 'Error:', 'fishotel-misc-plugin' ),
+			'vcMicNotAllowed'      => __( 'The microphone is not allowed', 'fishotel-misc-plugin' ),
+			'vcCouldNotStart'      => __( 'Could not start listening: %s', 'fishotel-misc-plugin' ),
+			'vcLogHiddenEnd'       => __( 'The browser stopped listening (page hidden). Not restarted.', 'fishotel-misc-plugin' ),
+			'vcStoppedHidden'      => __( 'Stopped: the page was hidden. Tap Start listening again.', 'fishotel-misc-plugin' ),
+			'vcLogGaveUp'          => __( 'The browser stopped listening 5 times in a row at once. Not restarted.', 'fishotel-misc-plugin' ),
+			'vcKeepsStopping'      => __( 'It keeps stopping. Tap Start listening again.', 'fishotel-misc-plugin' ),
+			'vcRestarting'         => __( 'Restarting…', 'fishotel-misc-plugin' ),
+			'vcRestartingNote'     => __( 'The browser stopped listening. Starting again.', 'fishotel-misc-plugin' ),
+			'vcLogRestarted'       => __( 'The browser stopped listening. Restarted.', 'fishotel-misc-plugin' ),
+			'vcLogRestartFailed'   => __( 'The browser stopped listening. Restart failed — tap Start listening.', 'fishotel-misc-plugin' ),
+			'vcTapAgain'           => __( 'Tap Start listening again.', 'fishotel-misc-plugin' ),
+			'vcLogHeardSelf'       => __( 'Heard while the phone was talking: "%s" — it heard itself.', 'fishotel-misc-plugin' ),
+			'vcLogHeardTalking'    => __( 'Heard while the phone was talking: "%s"', 'fishotel-misc-plugin' ),
+			'vcLogWake'            => __( 'Wake phrase caught in "%s"', 'fishotel-misc-plugin' ),
+			'vcAwake'              => __( 'Awake: say the command now (8 seconds).', 'fishotel-misc-plugin' ),
+			'vcLogAlmost'          => __( 'Almost the wake phrase, not taken: "%s"', 'fishotel-misc-plugin' ),
+			'vcYesHeard'           => __( 'YES heard for: %s (practice — nothing saved)', 'fishotel-misc-plugin' ),
+			'vcLogYes'             => __( 'Yes heard in time.', 'fishotel-misc-plugin' ),
+			'vcSpokenSaved'        => __( 'Saved. Practice only.', 'fishotel-misc-plugin' ),
+			'vcYesNothing'         => __( 'Yes heard, but nothing was waiting for a yes. Ignored.', 'fishotel-misc-plugin' ),
+			'vcLogYesNothing'      => __( 'Yes with nothing waiting. Ignored.', 'fishotel-misc-plugin' ),
+			'vcCancelled'          => __( 'Cancelled.', 'fishotel-misc-plugin' ),
+			'vcLogCancelled'       => __( 'Cancelled by voice.', 'fishotel-misc-plugin' ),
+			'vcUndo'               => __( 'Undo heard (practice — nothing to undo).', 'fishotel-misc-plugin' ),
+			'vcLogUndo'            => __( 'Undo heard.', 'fishotel-misc-plugin' ),
+			'vcSplitChoice'        => __( '%1$s fish · %2$s in?', 'fishotel-misc-plugin' ),
+			'vcSplitNote'          => __( 'Heard "%1$s inch": no fish order uses that size. Did you say %2$s %3$s inch?', 'fishotel-misc-plugin' ),
+			'vcYesHint'            => __( 'To practice: say "%s, yes" within 10 seconds. Anything else cancels.', 'fishotel-misc-plugin' ),
+			'vcLogCommand'         => __( 'Command: %s', 'fishotel-misc-plugin' ),
+			'vcSpokenSplit'        => __( 'Did you mean %1$s fish, %2$s inch?', 'fishotel-misc-plugin' ),
+			'vcCouldNotTalk'       => __( 'Could not talk: %s', 'fishotel-misc-plugin' ),
+			'vcSelfCount'          => __( 'Heard itself talking: %1$d of %2$d times something was heard while it talked.', 'fishotel-misc-plugin' ),
+			'vcSelfNone'           => __( 'Heard itself talking: nothing heard while it talked (yet).', 'fishotel-misc-plugin' ),
+			'vcStarting'           => __( 'Starting…', 'fishotel-misc-plugin' ),
+			'vcAllowMic'           => __( 'Allow the microphone if the phone asks.', 'fishotel-misc-plugin' ),
+			'vcLogStart'           => __( 'Start tapped.', 'fishotel-misc-plugin' ),
+			'vcCouldNotStartShort' => __( 'Could not start listening.', 'fishotel-misc-plugin' ),
+			'vcStopped'            => __( 'Stopped.', 'fishotel-misc-plugin' ),
+			'vcLogStop'            => __( 'Stop tapped.', 'fishotel-misc-plugin' ),
+			'vcLogHidden'          => __( 'Page hidden: stopped listening.', 'fishotel-misc-plugin' ),
+			'vcLogWakeNow'         => __( 'Wake phrase now: %s', 'fishotel-misc-plugin' ),
+			'vcSelfWatch'          => __( 'Heard itself talking: say a command and watch this line.', 'fishotel-misc-plugin' ),
+			'vcMissListen'         => __( 'listening (speech recognition)', 'fishotel-misc-plugin' ),
+			'vcMissLock'           => __( 'keeping the screen on (wake lock)', 'fishotel-misc-plugin' ),
+			'vcMissTalk'           => __( 'talking (speech synthesis)', 'fishotel-misc-plugin' ),
+			'vcMissHttps'          => __( 'a secure https address', 'fishotel-misc-plugin' ),
+			'vcStopsOne'           => __( 'The browser stopped listening %d time.', 'fishotel-misc-plugin' ),
+			'vcStops'              => __( 'The browser stopped listening %d times.', 'fishotel-misc-plugin' ),
+			'vcRestartsOne'        => __( 'Restarted %d time.', 'fishotel-misc-plugin' ),
+			'vcRestarts'           => __( 'Restarted %d times.', 'fishotel-misc-plugin' ),
+			'vcFailsOne'           => __( 'Could not restart %d time.', 'fishotel-misc-plugin' ),
+			'vcFails'              => __( 'Could not restart %d times.', 'fishotel-misc-plugin' ),
+			'vcTime'               => __( 'Listening time: %s', 'fishotel-misc-plugin' ),
+			'vcMissing'            => __( 'Missing on this browser: %s.', 'fishotel-misc-plugin' ),
+			'vcNothingMissing'     => __( 'Nothing missing: this browser can listen, keep the screen on and talk.', 'fishotel-misc-plugin' ),
+			'vcReportTitle'        => __( 'Voice check report', 'fishotel-misc-plugin' ),
+			'vcReportBrowser'      => __( 'Browser: %s', 'fishotel-misc-plugin' ),
+			'vcReportHome'         => __( 'Opened from the Home Screen: %s', 'fishotel-misc-plugin' ),
+			'vcYes'                => __( 'yes', 'fishotel-misc-plugin' ),
+			'vcNo'                 => __( 'no', 'fishotel-misc-plugin' ),
+			'vcReportWake'         => __( 'Wake phrase: %s', 'fishotel-misc-plugin' ),
+			'vcReportCaught'       => __( 'Caught: %1$d · Almost: %2$d', 'fishotel-misc-plugin' ),
+			'vcStop'               => __( 'Stop listening', 'fishotel-misc-plugin' ),
+			'vcStart'              => __( 'Start listening', 'fishotel-misc-plugin' ),
+			'vcCopied'             => __( 'Copied. Paste it in a message.', 'fishotel-misc-plugin' ),
+			'vcNotCopied'          => __( 'Could not copy: take a screenshot instead.', 'fishotel-misc-plugin' ),
+			'vcTitle'              => __( 'Voice check', 'fishotel-misc-plugin' ),
+			'vcIntro'              => __( 'Practice only: nothing is saved and nothing goes to the shop. It shows whether this phone can keep listening for a wake phrase in the fish room.', 'fishotel-misc-plugin' ),
+			'vcPrivacy'            => __( 'While it listens, the phone\'s browser sends the sound to its maker\'s speech service — the same as "Say a bag".', 'fishotel-misc-plugin' ),
+			'vcCannot'             => __( 'This browser cannot listen. Try Chrome on Android or Safari on iPhone.', 'fishotel-misc-plugin' ),
+			'vcCannotHttps'        => __( 'This page also needs an https address.', 'fishotel-misc-plugin' ),
+			'vcCannotHome'         => __( 'On an iPhone, a page added to the Home Screen cannot listen: open it in Safari itself.', 'fishotel-misc-plugin' ),
+			'vcWakeLabel'          => __( 'Wake phrase', 'fishotel-misc-plugin' ),
+			'vcReadAloud'          => __( 'Read it back aloud', 'fishotel-misc-plugin' ),
+			'vcKeepOn'             => __( 'Keep the screen on', 'fishotel-misc-plugin' ),
+			'vcNow'                => __( 'Now', 'fishotel-misc-plugin' ),
+			'vcIHeard'             => __( 'I heard', 'fishotel-misc-plugin' ),
+			'vcCaught'             => __( 'Wake phrase caught', 'fishotel-misc-plugin' ),
+			'vcAlmost'             => __( 'Almost (not taken)', 'fishotel-misc-plugin' ),
+			'vcUnderstood'         => __( 'Command understood', 'fishotel-misc-plugin' ),
+			'vcChecks'             => __( 'Checks', 'fishotel-misc-plugin' ),
+			'vcHappened'           => __( 'What happened (newest first)', 'fishotel-misc-plugin' ),
+			'vcCopy'               => __( 'Copy this report', 'fishotel-misc-plugin' ),
+			'vcBack'               => __( 'Back to the Front Desk', 'fishotel-misc-plugin' ),
+		);
+	}
+
 	/**
 	 * The words of the Unpack screens (0.46.36).
 	 *
@@ -3443,6 +3627,10 @@ class Front_Desk {
 			'remembered'     => __( 'Remembered: "%1$s" is %2$s.', 'fishotel-misc-plugin' ),
 			'typeAgain'      => __( 'Type it again', 'fishotel-misc-plugin' ),
 			'typeLike'       => __( 'Type it like: "Check in a 6 inch Blonde naso into Tank 511"', 'fishotel-misc-plugin' ),
+			// 0.46.38.1: "What you can say", folded under Say a bag.
+			'whatYouCanSay'  => __( 'What you can say', 'fishotel-misc-plugin' ),
+			'sayLead'        => __( 'Start with Confirmed received, Received, Confirm or Check in. Then how many, the size, the fish and the tank. Then tap Yes.', 'fishotel-misc-plugin' ),
+			'sayTankHere'    => __( 'Opened from a tank\'s QR code? Leave the tank out: the bag goes into that tank.', 'fishotel-misc-plugin' ),
 		);
 	}
 

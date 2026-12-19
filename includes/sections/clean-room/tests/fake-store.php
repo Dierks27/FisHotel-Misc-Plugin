@@ -583,6 +583,11 @@ class Fake_Store {
 				'batch_order_id'  => $order ? (int) $order['id'] : null,
 				'batch_order_ref' => $order ? (string) $order['ref'] : null,
 				'batch_sale_date' => $order ? ( $order['sale_date'] ?? null ) : null,
+				'line_species'      => $line ? (string) ( $line['species'] ?? '' ) : null,
+				'line_needs_id'     => $line ? (int) ! empty( $line['needs_id'] ) : null,
+				'line_sci_name'     => $line ? ( $line['sci_name'] ?? '' ) : null,
+				'line_sci_sent_as'  => $line ? ( $line['sci_sent_as'] ?? null ) : null,
+				'line_sci_sent_off' => $line ? (int) ( $line['sci_sent_off'] ?? 0 ) : null,
 			)
 		);
 	}
@@ -682,6 +687,23 @@ class Fake_Store {
 	/**
 	 * Every stay of an order line, open and closed, oldest first (Store::stays_for_line()).
 	 */
+	public function line_groups( array $line_ids ) {
+		$ids = array_map( 'intval', $line_ids );
+		$out = array();
+		$all = $this->stays;
+		ksort( $all );
+		foreach ( $all as $row ) {
+			if ( (int) $row['order_line_id'] > 0 && in_array( (int) $row['order_line_id'], $ids, true ) ) {
+				$out[ (int) $row['order_line_id'] ][] = array(
+					'id'       => (int) $row['id'],
+					'species'  => (string) $row['species'],
+					'needs_id' => ! empty( $row['needs_id'] ),
+				);
+			}
+		}
+		return $out;
+	}
+
 	public function stays_for_line( $line_id, $today, array $settings ) {
 		$out = array();
 		foreach ( $this->stays as $row ) {
@@ -1422,6 +1444,11 @@ class Fake_Store {
 		return $out;
 	}
 
+	/** A product's own scientific name (Store::product_sci()): its "_fh_scientific_name" meta. */
+	public function product_sci( $product_id ) {
+		return isset( $this->product_meta[ (int) $product_id ]['_fh_scientific_name'] ) ? trim( (string) $this->product_meta[ (int) $product_id ]['_fh_scientific_name'] ) : '';
+	}
+
 	public function product_with_meta( $meta_key, $meta_value ) {
 		$ids = array_keys( $this->products );
 		sort( $ids );
@@ -2075,6 +2102,8 @@ class Fake_Store {
 				'sci_name'     => (string) ( $line['sci_name'] ?? '' ),
 				'needs_id'     => ! empty( $line['needs_id'] ) ? 1 : 0,
 				'label_name'   => $current ? ( $current['label_name'] ?? null ) : null, // Identify owns it (update_line_fields()).
+				'sci_sent_as'  => $current ? ( $current['sci_sent_as'] ?? null ) : null, // Identify owns these two (0.46.38.1).
+				'sci_sent_off' => $current ? (int) ( $current['sci_sent_off'] ?? 0 ) : 0,
 				'size_slug'    => Store::size_or_null( $line['size_slug'] ?? null ),
 				'size_label'   => null !== Store::size_or_null( $line['size_slug'] ?? null ) ? Store::size_or_null( $line['size_label'] ?? null ) : null,
 				'qty_ordered'  => max( 0, (int) ( $line['qty_ordered'] ?? 0 ) ),
@@ -2279,6 +2308,15 @@ class Fake_Store {
 			$label             = substr( trim( (string) $fields['label_name'] ), 0, 120 );
 			$row['label_name'] = '' !== $label ? $label : null;
 			$changed           = true;
+		}
+		if ( array_key_exists( 'sci_sent_as', $fields ) ) {
+			$sent               = substr( trim( (string) $fields['sci_sent_as'] ), 0, 120 );
+			$row['sci_sent_as'] = '' !== $sent ? $sent : null;
+			$changed            = true;
+		}
+		if ( array_key_exists( 'sci_sent_off', $fields ) ) {
+			$row['sci_sent_off'] = ! empty( $fields['sci_sent_off'] ) ? 1 : 0;
+			$changed             = true;
 		}
 		if ( array_key_exists( 'notes', $fields ) ) {
 			$row['notes'] = (string) $fields['notes'];

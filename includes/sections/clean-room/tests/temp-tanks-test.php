@@ -456,11 +456,13 @@ $v15['stays'][]     = 'needs_id';
 $new  = array( 'buildings.own_water', 'tank_logs.setup_id', 'stay_events.from_setup_id', 'stay_events.to_setup_id' );
 $f18  = array( 'orders.forum_url' ); // 1.8 (tests/forum-link-test.php): the orders' forum thread link, first in the gate's order.
 $q19  = array( 'stays.qt_start_date' ); // 1.9 (tests/qt-start-store-test.php): a group's own QT start, after the other stays columns.
-check( 'from 1.5 the gate waits for exactly the four new columns (and 1.8\'s forum link, 1.9\'s QT start)', array_merge( $f18, $q19, $new ) === Store::missing_columns( $v15 ) && ! Store::schema_ready( $v15 ) );
-check( 'from 1.4: those, and what 1.5 added', array_merge( $f18, array( 'order_lines.needs_id', 'order_lines.label_name', 'stays.needs_id' ), $q19, $new ) === Store::missing_columns( $v14 ) && ! Store::schema_ready( $v14 ) );
-check( 'from 1.3: those, and what 1.4 added', array_merge( $f18, array( 'order_lines.size_slug', 'order_lines.size_label', 'order_lines.box_no', 'order_lines.box_pct', 'order_lines.share_key', 'order_lines.needs_id', 'order_lines.label_name', 'stays.size_slug', 'stays.size_label', 'stays.needs_id' ), $q19, $new ) === Store::missing_columns( $v13 ) && ! Store::schema_ready( $v13 ) );
+$s110 = array( 'order_lines.sci_sent_as', 'order_lines.sci_sent_off' ); // 1.10 (tests/sci-name-test.php): what a line's Sci name was sent as, after the other order_lines columns.
+check( 'from 1.5 the gate waits for exactly the four new columns (and 1.8\'s forum link, 1.9\'s QT start, 1.10\'s "sent as")', array_merge( $f18, $s110, $q19, $new ) === Store::missing_columns( $v15 ) && ! Store::schema_ready( $v15 ) );
+check( 'from 1.4: those, and what 1.5 added', array_merge( $f18, array( 'order_lines.needs_id', 'order_lines.label_name' ), $s110, array( 'stays.needs_id' ), $q19, $new ) === Store::missing_columns( $v14 ) && ! Store::schema_ready( $v14 ) );
+check( 'from 1.3: those, and what 1.4 added', array_merge( $f18, array( 'order_lines.size_slug', 'order_lines.size_label', 'order_lines.box_no', 'order_lines.box_pct', 'order_lines.share_key', 'order_lines.needs_id', 'order_lines.label_name' ), $s110, array( 'stays.size_slug', 'stays.size_label', 'stays.needs_id' ), $q19, $new ) === Store::missing_columns( $v13 ) && ! Store::schema_ready( $v13 ) );
 $v16                  = $v15;
 $v16['orders'][]      = 'forum_url';
+$v16['order_lines']   = array_merge( $v16['order_lines'], array( 'sci_sent_as', 'sci_sent_off' ) );
 $v16['stays'][]       = 'qt_start_date';
 $v16['buildings'][]   = 'own_water';
 $v16['tank_logs'][]   = 'setup_id';

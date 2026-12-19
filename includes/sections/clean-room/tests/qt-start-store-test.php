@@ -182,7 +182,7 @@ foreach ( Store::schema() as $sql ) {
 	}
 }
 unset( $GLOBALS['wpdb'] );
-check( 'DB 1.9; fh_stays.qt_start_date DATE NULL right after sale_ready_date', '1.9' === Store::DB_VERSION && 1 === preg_match( "/sale_ready_date DATE NULL,\n\t+qt_start_date DATE NULL,\n/", $stays_sql ) );
+check( 'DB 1.9 or later; fh_stays.qt_start_date DATE NULL right after sale_ready_date', version_compare( Store::DB_VERSION, '1.9', '>=' ) && 1 === preg_match( "/sale_ready_date DATE NULL,\n\t+qt_start_date DATE NULL,\n/", $stays_sql ) );
 check( 'the gate waits for the column', in_array( 'qt_start_date', Store::REQUIRED_COLUMNS['stays'], true ) && array( 'stays.qt_start_date' ) === Store::missing_columns( array( 'orders' => array( 'sale_date', 'forum_url' ), 'order_lines' => Store::REQUIRED_COLUMNS['order_lines'], 'stays' => array( 'size_slug', 'size_label', 'needs_id' ), 'buildings' => array( 'own_water' ), 'tank_logs' => array( 'setup_id' ), 'stay_events' => array( 'from_setup_id', 'to_setup_id' ) ) ) );
 check( 'the fence is looked for only on a site that had an older Systems', Store::needs_qt_start_fence( '1.8' ) && Store::needs_qt_start_fence( '1.2' ) && ! Store::needs_qt_start_fence( '1.9' ) && ! Store::needs_qt_start_fence( false ) && ! Store::needs_qt_start_fence( '' ) );
 $state = Replay::state( array(), array( array( 'id' => 1, 'type' => 'arrival', 'qty' => 2, 'to_tank_id' => 5, 'note' => '', 'event_at' => '2026-12-11 18:00:00' ) ), $today );

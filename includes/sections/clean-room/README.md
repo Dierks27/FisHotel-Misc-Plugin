@@ -557,7 +557,14 @@ per group, only where the value really changes):
   answer ends "QT started Mon 12-14-26 for these 6 groups." Groups are
   counted as groups in the whole answer: a split line makes one more
   group per further tank ("30 groups checked in … for these 30 groups";
-  until 0.46.37 the first number counted lines).
+  until 0.46.37 the first number counted lines). A group with no live
+  fish (all dead on arrival) gets no QT start, and the answer says so
+  when that is why the numbers differ (0.46.38.1): "5 groups came in
+  with no live fish (all dead on arrival), so they have no QT start."
+  (`Orders::no_live_groups()`). The question, the button's title and the
+  answer say "lines of this order that were already checked in are
+  skipped" / "(already checked in, or nothing received)" — "already in a
+  tank" was read as "a tank that already has fish".
 - **The fish order's QT start card** (under Ready to ship, once the order
   has groups): "QT started on the Received day (12-11-26)." (groups
   received on different days: "QT started on each group's Received
@@ -666,7 +673,11 @@ per group, only where the value really changes):
   toast, when a QT start is set and the Spa building holds another group
   on day 1 or later, say once "Spa 500 is on day 9 of 14 Day CM for 1
   other group. These fish are in that water from today; a later QT start
-  only moves their own schedule." Nothing is refused, nothing is ticked
+  only moves their own schedule." For fish whose Received day is before
+  today (a late check-in, a bag confirmed days later, a desk Arrival
+  dated back) it says since when: "These fish have been in that water
+  since 12-14-26; …" (0.46.38.1, one place for the order page, the
+  phone's read-back and the desk). Nothing is refused, nothing is ticked
   for the owner (`Qt_Start::dosing_sentence()`, `building_dosing()`,
   `dosing_for_tank()`). The Unpack read-back says it too, in amber, for
   each tank of the bag, when these fish start QT late (the screen carries
@@ -729,17 +740,58 @@ phone — 12 of 31 lines in, 2 did not come, 17 to go." A spoken arrival on
 a tank screen that has inches in it is never confirmed by the countdown
 (`Parser::parse()` → `no_auto`) and, while an order waits, offers
 "Unpack order 2026-14 instead" (the sentence is read there).
+**From a tank's QR code** (0.46.38.1): a Spa tank's screen lists the
+orders waiting under its fish rows (the picker's rows), and its rows, the
+Arrival band and the voice chip open the Unpack screen with the tank
+(`&tank=521&unpack=<id>`, `unpackHref()` in `js/front-desk.js`): a bag
+said or tapped without a tank goes into that tank, before the line's own
+tank ("Tank 522 — the tank you scanned. Tap another if not."); a tank
+said wins, and a Clean Room tank's page is no tank for a bag. Another bag
+of a line already in Tank 521, scanned at 522, goes into 522 (the server
+splits it off the line's group, as before) and the read-back says so as a
+warning: "Tank 522 — the tank you scanned. This line's fish are in Tank
+521: this bag starts a group of its own in 522. Tap 521 if not."
+**Never the wrong order by one tap** (0.46.38.1 review): the orders of the
+tank's own Spa building, or of none, are listed first and carry the tank;
+an order of another building comes last, marked "Building 600 — not this
+tank's building", and opens without the tank; a scanned tank with no
+building carries itself to every order, as `sameBuilding()` says (`unpackChoices()` in
+`js/front-desk-unpack.js`, `tankFor()` in `js/front-desk.js`; the Arrival
+band, the voice chip and the "Which fish order?" list follow it, and the
+Unpack screen never takes a tank of another building by itself —
+`pageTank()`). Every bag's read-back names the order: "Fish order 2026-98
+· Received 12-14-26"; a tank of another building, said or tapped, is a
+warning: "Tank 611 is in Building 600. Fish order 2026-98 is for Building
+500." (`Unpack_Bag::waiting_orders()` / `screen()` carry `buildingId` and
+`building`; the phone's Spa tanks carry `buildingId`).
 
 **Waiting order**: status draft / ordered / received, a line still in its
-bags, and a Received day empty, today or yesterday.
+bags, and a Received day empty, or from 14 days ago to today (decision 5;
+until 0.46.38.1 today or yesterday).
 
 **Once per order** (before the first bag, while nothing of the order is
-in): "When did these fish come in?" — Today, the order's Received date
-when it is yesterday, or another day (a native date input, yesterday to
-today). The answer goes with the first bag and becomes the order's one
-Received day. Here too: **Start QT late** with its "QT starts on" day,
+in): "When did these fish come in?" — the order's own Received date
+first, one tap, whenever a bag may still take it (up to 14 days back;
+0.46.38.1, `whenChoices()`), then Today, or another day (a native date
+input, 14 days back to today; a day still to come is refused). It comes
+chosen on the order's day. Under it the phone says "Received 12-14-26,
+4 days ago. The fish are put in dated that day." and, when the day picked
+is not the order's, "This changes the order's Received date from 12-14-26
+to 12-18-26." (`whenNotes()`). Until 0.46.38.1 an order received two or
+more days back was offered only Today, and answering it moved the order's
+Received day to today without a word. The answer goes with the first bag
+and becomes the order's one Received day. Here too: **Start QT late** with its "QT starts on" day,
 the same rules and words as the tick beside Check in received fish
-(Received … +14 days; *Start QT late*). The first bag of every line then
+(Received … +14 days; *Start QT late*). It comes ticked with the order's
+QT start, else with the order page's saved Start QT late
+(`Unpack_Bag::pending_qt()`, the screen's `qtPending`, 0.46.38.1) when it
+falls from the Received day up to 14 days after it — a day already over
+included (fish confirmed on the phone days after they came in, QT started
+meanwhile: 12-16 for fish received 12-14, confirmed 12-18). A QT day
+outside the window is said under the dates as soon as it is so — "QT
+cannot start before the fish were received (12-18-26). Change the QT day
+or the day they came in." (`qtNote()`) — and Go on refuses it as before.
+The first bag of every line then
 writes the QT start; a later bag joins a group that has it already; the
 desk's Check in received fish offers the same day for the lines still to
 check in. "Nothing of the order is in" means no line's group holds a fish
@@ -751,18 +803,35 @@ the order's QT start when it has none of its own (the one late day the
 order's groups share, split-off groups included — `shared_qt_start()`,
 also what the read-back and a line's first bag use; `refill_qt_start()`:
 written after the arrival and its DOA loss, before the splits, and taken
-back with the bag's Undo), and the answer says "QT starts …". A bag
+back with the bag's Undo), and the answer says "QT starts …". A QT start already
+over is never kept by `Qt_Start::order_day()`; the phone's answer keeps it
+as the order page's Start QT late instead while lines wait, and a line's
+first bag takes it while no group of the order holds fish
+(`Unpack_Bag::order_qt()`: the day kept for the order → the one day the
+groups share → that saved day) — so a first bag that was all dead does not
+lose it. Once no line waits it is forgotten, as the desk's check-in
+forgets it (`finish_order()`); answered without Start QT late it is
+forgotten at once. The same order confirmed on the phone and checked in at
+the desk with the same counts, tanks and QT start ends with the same
+groups, day numbers, Ready to ship suggestions, lines, To do and exports
+(tests/unpack-late-test.php). A bag
 taken back from a group that still holds another bag's fish leaves the
 group's QT start as it is (`Front_Desk::act_undo()` skips that bag's
 `qt_start:` note): those fish started QT on it too.
 
-**The list**: what the last bag did, whole (the status line at the foot
+**The list**: when the Received day is more than one day back, first and
+in the warning colour, "Received 12-14-26, 4 days ago — every bag goes in
+dated 12-14-26." (`Unpack::late_note()`, the phone's twin `lateNote()`;
+0.46.38.1), and every bag's read-back says "Received 12-14-26, 4 days
+ago — these fish go in dated 12-14-26."; what the last bag did, whole (the status line at the foot
 holds one line); *Still to unpack* (a line in but short stays there, grey),
 *In* (folded), *Did not come* (folded, each with **It came after all**),
 a *Find a fish…* box (name, scientific name, the supplier's wording, the
 code), **Not on this order…** and **Done — the rest did not come** (one
 confirm listing them). **Say a bag** (**Type a bag** where the browser
-cannot listen) and its "Say it like" line show only while a line is
+cannot listen), its "Say it like" line and a folded **What you can say**
+(0.46.38.1: the lead words — Confirmed received, Received, Confirm, Check
+in — and four sentences in the owner's words; `SAY_EXAMPLES`) show only while a line is
 still to unpack — waiting, or in but short (`offerSayBag()`). The header
 says "2 to go", or "1 short" when only short lines are left
 (`leftText()`). With nothing left it says "nothing left to unpack" and
@@ -819,6 +888,10 @@ aliases (`Unpack_Parser`):
 | `three powder blues two in 611 one in 621` | 2 → 611, 1 → 621 (no "and" needed between tanks) |
 | `a six line wrasse into 512` | one fish of the line "Six Line …" — a number word that belongs to a line's name stays with the name |
 | `a naso and two anthias` · `a six inch and a four inch blonde naso` | "One bag at a time: say one fish, then the next." |
+| `Confirmed received 2 4 inch Purple Firefish in tank 521` · `Received 2 four inch purple firefish into tank 521` · `Confirm 1 six inch blonde naso tank 511` (0.46.38.1) | the lead words Confirmed received / Received / Confirm / Check in, in any capitals, with or without "a", "the", "of", "please" — never part of a fish name (`Unpack_Parser::NOT_NAME`) |
+| `4"` · `4 inch` · `4 inches` · `4 in` · `four inch` · `4 and a half inch` · `4.5 inch` · `4 1/2 inch` · `4½ inch` | the size; "4 1/2", "4-1/2" and the half sign are 4.5 (`Unpack_Parser::halves()`) |
+| `Confirmed received 24 inch Purple Firefish in tank 521` · `twenty four inch` · `24 in` · `a 24 inch` · `24.5 inch` | never taken: "Did you say 2 fish · 4 in? Tap what you said." with a tap **2 fish · 4 in**, and **1 fish · 24 in (…)** only when a size on the list holds 24 in; Yes waits for the tap |
+| `Check in a 4 in six line wrasse into tank 512` · `received 2 for inch purple firefish` | 1 fish · 4 in, Six Line …; 2 fish · 4 in |
 
 A number followed by an inch word or mark is a **size, never a count**
 ("two in 511" stays two fish into 511). The count said first is the whole
@@ -833,12 +906,61 @@ a Spa tank, a size no list size holds, a count larger than the line
 expects: all said, never guessed. Speech errors in plain words: no
 connection, the microphone not allowed, nothing heard.
 
+**"24 inch"** (0.46.38.1). A speech engine may write "two four inch" as
+"24 inch" (or "twenty four inch", "24 in", read the same). A size of 10
+inches or more — above the phone's largest inch choice (8:
+`Unpack_Parser::MAX_INCH_CHOICE`, the chips' `INCH_CHOICES`) — is never
+taken and never refused flatly, whatever was said around it: the reading
+carries `split` and `needs` holds `split` (`Unpack_Parser::split_reading()`);
+the read-back shows only what was heard and "Did you say 2 fish · 4 in?
+Tap what you said." (no count, tank or "of N" until a tap), and Yes waits.
+The taps: **2 fish · 4 in** when the whole inches are two digits and
+neither is 0 ("24 and a half", "24.5", "24 1/2" → 2 fish · 4.5 in); **N fish
+· 24 in (…)** only when a size on the list holds 24 in, N being the count
+said just before the size ("a 24 inch", "1 24 inch", "3 24 inch",
+"2 twenty four inch") or 1. "20 inch" or "245 inch" offer only that second
+tap, and when no size holds them the size itself is asked. Of three
+alternatives, the one with nothing to ask wins ("2 4 inch" over "24
+inch"). "6 inch" is still a size, never 6 fish; one-digit sizes (8, 8.5, 9)
+are taken as said.
+
+**"in" after a number** (0.46.38.1 review). "in" is inches only when a
+fish on the order follows it (the words after it scored like the fish
+itself) and a count was said before the size — "a 4 in six line wrasse",
+"3 4 in two spot goby", "2 4 in purple firefish", "3 4 in tank test
+blenny" (a fish called Tank …) — or when the size is above the inch
+choices ("24 in purple firefish", asked about as above). Otherwise "in" is
+a place: "two in 511", "6 in tank 522", "two in the 511", "two in five
+eleven", and one word then a number is always a tank, whatever the word —
+"2 in spa 521", "2 in QT 521", "1 in spa 521 yellow tang", "3 yellow tang 2
+in spa 521 and 1 in spa 522" — Spa and QT name the tank as "tank" does,
+so the count said before it is that tank's: 2 + 1, as "2 in 521 and 1 in
+522" (`Unpack_Parser::TANK_WORDS`; until the last review it read 0 + 0).
+A "the" / "of" between the size and the name is skipped: "a 4 in the six
+line wrasse" is 1 fish · 4 in, "24 in the purple firefish" is asked like
+"24 in purple firefish". "3 in six line wrasse" with no other count is
+3 fish, as before. A number after "in" is a tank unless it starts the name
+of a line on the order (`Unpack_Parser::inch_in()`, `starts_name()`); no
+number is ever dropped.
+"2 for inch", "2 fore inch", "3 to inch", "3 too inch", "2 ate inch" are how a
+phone writes four, two and eight before an inch word, and read so
+(`Unpack_Parser::SOUNDS_LIKE`); before "in" too, when a count comes before
+it and a fish on the order after it ("2 for in purple firefish").
+
+**One place for what was heard** (0.46.38.1). `nextStep()` in
+`js/front-desk-unpack.js` turns the server's reading into the next
+screen — the bag sheet with its draft, "Did not come", "Which fish?", "One
+bag at a time" or "Nothing heard" — and posts nothing. Say a bag and Type
+a bag go through it; a listener that hears sentences by itself later can
+hand them to the same function. Saving still needs the tap on **Yes, put
+it in**: a spoken yes is never taken.
+
 **The owner's decisions** (each in one place):
 
 | # | Decision | Built | Where to flip it |
 |---|----------|-------|------------------|
 | 4 | a fish exactly on the line between two sizes | the size typed on the order's line when it is one of the two (a line's first bag; "the size the order says"), else the smaller; the other a tap away on the read-back | `Parser::BOUNDARY_PICKS_SMALLER` (the phone's twin `BOUNDARY_PICKS_SMALLER` in `js/front-desk-unpack.js`; the line's size: `keepLineSize()` there) |
-| 5 | a bag more than one day after the order's Received day | refused: "Fish order 2026-14 was received on 12-10-26. Fish that came on another day go on a fish order of their own." | `Unpack::LATE_BAG_DAYS` (1) |
+| 5 | a bag more than 14 days after the order's Received day (0.46.38.1; was one day) | allowed up to 14 days, still dated the Received day, and said: "Received 12-14-26, 4 days ago"; later refused: "Fish order 2026-14 was received on 11-30-26, more than 14 days ago. Fish that came on another day go on a fish order of their own." | `Unpack::LATE_BAG_DAYS` (= `Replay::QT_START_MAX_LATE`, 14) |
 | 6 | a later bag of a line measured at another size | in at the line's size; the inches in its history; the read-back says so | `Unpack::LATER_BAG_TAKES_LINE_SIZE` |
 
 **What a bag writes** — what *Check in received fish* writes for one line
@@ -863,7 +985,10 @@ order, the line and the tanks read again):
 **The line's counts follow the events — only for a bagged line.** A line
 whose own group has a `bag:` arrival has its received (the group's net
 arrivals; empty again when 0, so an undone first bag reads "still to
-unpack") and DOA worked out again after every bag and after any Undo of
+unpack" — or, when a Received number was typed at the desk before the
+first bag, that number again: the first bag keeps it in its note, "·
+typed at the desk 4", `Unpack::typed_before()`, 0.46.38.1 review) and DOA
+worked out again after every bag and after any Undo of
 an arrival or a DOA loss on it — the phone's, the History tab's
 (`Unpack_Bag::on_event_recorded()` on `fishotel_cleanroom_event_recorded`;
 any other event returns without a query). A line checked in at the desk,
@@ -1347,6 +1472,32 @@ at `/?fh_front_desk=1&calc=1`) — a medication and any number of gallons
 (a bucket, a tub, a tank that is not set up; the page's own system and
 tank are one tap away) give the same result and working. Nothing is
 saved.
+
+**Voice check** (0.46.38.1; the tank picker's small link "Voice check
+(practice)", at `/?fh_front_desk=1&voice=1`, the same login as every
+Front Desk screen) — practice for a hands-free "Okay Finn" later on: can
+this phone keep listening in the fish room? **Start listening** (tap
+again to stop), *I heard* live (grey while he is still talking), *Wake
+phrase caught* and *Almost (not taken)* ("okay fine", "okay thin"), the
+*Command understood* by a small reader in the page ("2 fish · 4 in ·
+Purple Firefish · Tank 521"; "24 inch" also shows "2 fish · 4 in?"),
+"Okay Finn, yes" within 10 seconds of a read-back shown as heard
+(practice), *Kept the screen on*, how often the browser stopped and was
+restarted (it gives up after 5 stops in a row that come at once), the
+listening time, *Read it back aloud* and *Heard itself talking*, what
+this browser is missing ("This browser cannot listen. Try Chrome on
+Android or Safari on iPhone." without speech recognition), the choice of
+wake phrase (Okay Finn · Hey Fish Hotel · Finn, listen), the list of
+what happened and **Copy this report**. It stops when the page is
+hidden. It makes **no request and saves nothing**; the top says so, and
+that while it listens the phone's browser sends the sound to its maker's
+speech service, as *Say a bag* does. Its script
+(`js/front-desk-voice.js`: the reader, the session with everything it
+needs from the browser handed in, the screen) and its look
+(`css/front-desk-voice.css`, the Front Desk's own colours) are inlined
+on that address only (`Front_Desk::view_param()`, `script_files()`);
+its words are `Front_Desk::voice_i18n()`. In the page its view is
+`voicecheck` (`voice` is the Mic screen's).
 
 **Arrival** — species search with instant suggestions (products, common
 names, scientific names, learned aliases), recent-species chips, "use as
@@ -3690,7 +3841,53 @@ tabs above it:
   (kept in the line's notes as `[code …]`, where an import writes it;
   the field edits it there). The switch is remembered, so a row **still
   fits 1280 px with it on** (the other columns tighten); only on a
-  narrower window does the table then scroll. **Received: all as ordered** sits in
+  narrower window does the table then scroll. **The column headings
+  stay in sight** while the lines scroll, like a frozen top row in a
+  spreadsheet: under WordPress's admin bar at every width. A table wider
+  than the window (More columns or Numbers under 1280 px, Entry on a
+  phone) keeps its width and the page scrolls sideways — never a box of
+  its own, which would carry the headings out of the window once it
+  reached its end. An open
+  fish search list lies over them; printing is unchanged.
+  **Boxes still needed before check-in** (0.46.38.1): on a line with live
+  fish (Received − DOA above 0) the Tank box while it says "auto" and the
+  Size box while it says "—" get a faint red tone, with the title and
+  screen-reader words "needed before check-in"; it goes as soon as the
+  box is filled (live, as he types) and comes back if it is emptied. A
+  split line counts as having a tank; a line with nothing received, with
+  every fish dead, or already checked in needs nothing. Beside *Check in
+  received fish*: "3 lines still need a tank or a size", a link to the
+  first (`neededOf()`, `neededText()` in `js/order-entry.js`). "auto" is
+  still allowed — the check-in question names those lines: "Lines 4, 9:
+  no tank chosen — the site picks one." (`autoTankText()`).
+  **Did not come** (0.46.38.1): once any line has a Received number above
+  0, the lines whose Received is 0 are shown at the bottom under a
+  divider row "Did not come · N", dimmed, in their own order — in Entry
+  and Numbers. Display only (`shownOrder()`): the line numbers (#), what a
+  Save posts (`packLines()` / `postOrder()`: line order) and the totals
+  never change; rows move when the page loads and after a successful
+  Save, never while he types; Enter and Tab follow what is shown; *Add
+  line* puts a new line above the divider. An order with nothing
+  received yet shows no divider. The divider is an ordinary row: it
+  scrolls under the frozen headings.
+  **Save tidies the page** (0.46.38.1: "the Save at the top seems to work
+  but all the splits still show"): after a successful Save every open
+  split editor folds back to its summary ("2 tanks · Edit split") — an
+  offered split never used stays, as on a reload — and the lines that
+  did not come go to their place; the owner stays where he was: the line
+  he is in (else the first line under the headings) keeps its place on
+  the screen, and the field he was in keeps the focus (`placeAnchor()`,
+  `foldAfterSave()`, the `fhcr:saved` event). A line the Save moves is
+  never the one kept in place. *Correct the fish…*, which reloads the
+  page, opens it at the same line again (sessionStorage, two minutes).
+  A Save that **did not go through** (refused, or no connection) says
+  "Not saved." and why beside the Save button, in red, and the same
+  words in the line's cell where he pressed Enter; they stay until the
+  next Save or the next thing typed (the notice at the top still comes
+  and goes — a Save no longer moves the page, so it may be out of
+  sight). A Save that goes through is unchanged.
+  A refused Save folds nothing and loses nothing typed.
+  **Received: all as ordered** sits in
   Entry's head too. **Enter goes down a column** in every number box and
   never saves by accident; **Tab goes down** the receiving columns —
   Received, then DOA, Box #, % of box (or Bags) — while Tab in Ordered
@@ -3781,7 +3978,10 @@ an empty top card. Since 0.46.35:
   what it posted: anything typed while it waits for its answer stays on
   the page as typed — a Cost box too (the answer's "$12.30" goes only
   into a box left as it was posted) — and counts as not saved
-  (`savedAfterReply()`, `costAfterReply()`).
+  (`savedAfterReply()`, `costAfterReply()`). Where a row stands is no
+  typing (0.46.38.1): `formSnapshot()` reads the fields by name, and the
+  page is marked saved again after a Save tidied it, so a Save that moves
+  a line to or from "Did not come" never leaves the page "unsaved".
 - **A page left open keeps working.** The page's security keys (nonces)
   come again with WordPress's heartbeat, the way wp-admin refreshes the
   post screen's (`Admin::refresh_nonces()` on `wp_refresh_nonces` — the
@@ -4758,6 +4958,48 @@ one go:
    what and when. A change of size alone writes none;
 4. the **remembered box share** of the corrected fish is written, and
    the one counted under the wrong fish given back.
+
+**The Sci name** (0.46.38.1: "when I Correct a fish … it deletes the sci
+name and simply leaves it blank"). The panel — on the order page and the
+Stays tab — has a **Sci name** box. Picking a fish from the list fills it
+with the name the list shows: the product's own, else the species
+list's (a product with no species-list row used to leave the line's
+EMPTY). For a picked fish the server works the name out again itself
+(`Identify::fish_from()`, `record_names()`): the box's name is stored
+when it is one on record for that fish — a species-list row the search
+shows on its own shows the row's name — else the product's own first,
+never a name from the post that is on no record; a name typed in the box
+is the owner's own and is stored as typed (cleaned). A fish typed that is
+on no record (no product, no species-list fish) leaves the box empty, and
+under it "sent as: <the name the line or group had>" with **Use it**,
+which puts that name back in the box. The old name is kept on the line /
+group (`sci_sent_as`, written the first time a name is wiped, never
+overwritten; the panel shows that first name) and shown under the empty
+Sci name wherever that line or group shows it — the order line, the
+Stays tab — until a Sci name is saved, or **none** dismisses it
+(`sci_sent_off`). A group's Sci name is its line's: a split group
+corrected to another fish (its line says "part of this line is …") has
+no Sci name box and never writes its line's — the name rule and the Sci
+name rule are the same (`Identify::stay_sci()`, `stay()`). On the Fish
+groups tab a group of a split line whose other group is still the
+line's fish hides the box as soon as the fish picked or typed is not
+the line's — "No Sci name: as another fish, this group keeps none of its
+own. Its fish order line keeps its own Sci name." — unless every other
+group is already that fish (then the line follows and stores it); a
+hidden box posts nothing (`Identify::stay_others()` from one read of the
+lines' groups, `Store::line_groups()`; the page's `sciBoxHidden()`). A
+split group of another fish corrected back to its line's fish keeps the
+line's own Sci name (the record's no longer overwrites it). The same fish typed
+again (`Identify::same_fish()`, to set a size) changes no Sci name; what
+the box holds at Save is stored; *Still unknown (??)* keeps its rule. The
+top of the order counts the lines with a fish, an empty Sci name and a
+"sent as" note — amber "N sci names to look up" beside "?? N to
+identify", a link to the first (it opens the Entry tab; a Save that
+clears a note redraws it). A line blanked before this update has no
+"sent as" (nothing is shown, nothing invented); "as written" / "arrived
+labeled" texts stay as they are. The phone and an older page (no box)
+keep the rule from before, now with the product's own name. Database
+1.10 adds `order_lines.sci_sent_as` and `sci_sent_off` (and the stays').
 
 The same correction runs when the species or the size is changed in the
 Stays tab's **Edit**, and when the species, the ?? box or the size of a

@@ -39,6 +39,63 @@
 	var BOUNDARY_PICKS_SMALLER = true;
 
 	/**
+	 * The bag sheet's inch choices (0.46.38.1: one list). Its largest is the
+	 * server's Unpack_Parser::MAX_INCH_CHOICE: a size said in two digits above
+	 * it ("24 inch") is asked about as "2 fish · 4 in?" (splitChoices()).
+	 */
+	var INCH_CHOICES = [1, 2, 3, 4, 5, 6, 7, 8];
+
+	/**
+	 * A Y-m-d day moved by whole days (pure; dates as text, no clock).
+	 *
+	 * @param {string} ymd
+	 * @param {number} n
+	 * @return {string} '' for no day.
+	 */
+	function addDays(ymd, n) {
+		var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(ymd || ''));
+		if (!m) {
+			return '';
+		}
+		var d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3] + (n || 0)));
+		return d.toISOString().slice(0, 10);
+	}
+
+	/**
+	 * Whole days from a Received day to today (pure): 0 for today, a day
+	 * still to come or no day — Unpack::days_ago()'s twin.
+	 *
+	 * @param {string} received
+	 * @param {string} today
+	 * @return {number}
+	 */
+	function daysAgo(received, today) {
+		if (!addDays(received, 0) || !addDays(today, 0) || received >= today) {
+			return 0;
+		}
+		var a = /^(\d{4})-(\d{2})-(\d{2})$/.exec(received);
+		var b = /^(\d{4})-(\d{2})-(\d{2})$/.exec(today);
+		return Math.round((Date.UTC(+b[1], +b[2] - 1, +b[3]) - Date.UTC(+a[1], +a[2] - 1, +a[3])) / 86400000);
+	}
+
+	/**
+	 * "Received 12-14-26, 4 days ago" when the Received day is more than one
+	 * day back, else '' (pure) — Unpack::late_note()'s twin (0.46.38.1).
+	 *
+	 * @param {string} received
+	 * @param {string} today
+	 * @param {function(string):string} [us] The date as a person reads it.
+	 * @return {string}
+	 */
+	function lateNote(received, today, us) {
+		var n = daysAgo(received, today);
+		if (n <= 1) {
+			return '';
+		}
+		return 'Received ' + (us || function (v) { return v; })(received) + ', ' + n + ' days ago';
+	}
+
+	/**
 	 * The inches a size label holds: [low, high] (high Infinity for "and
 	 * up"), or null for a size in words. Parser::size_range()'s twin.
 	 *
@@ -241,20 +298,113 @@
 
 	/**
 	 * The once-per-order question's first answers: the order's Received day
-	 * when it is today or yesterday, else today; Start QT late ticked with
-	 * the order's QT start (a day kept for the order) while that day is
-	 * today or still to come and later than the Received day (the server
-	 * reads the kept day on the day itself too: Qt_Start::order_day()).
+	 * whenever a bag may still take it (0.46.38.1: up to 14 days back —
+	 * o.earliest; a screen from before says o.yesterday), else today.
+	 * Start QT late ticked with the order's QT start (a day kept for the
+	 * order) while that day is today or still to come and later than the
+	 * Received day (the server reads the kept day on the day itself too:
+	 * Qt_Start::order_day()); else with the desk's saved Start QT late
+	 * (o.qtPending, 0.46.38.1) when it falls from that Received day up to
+	 * QT_START_MAX_LATE days after it — a day already over included.
 	 *
-	 * @param {Object} o     The screen's order (received, yesterday, qtStart).
+	 * @param {Object} o     The screen's order (received, earliest, yesterday, qtStart, qtPending, qtMax).
 	 * @param {string} today Y-m-d.
 	 * @return {{received: string, qtLate: boolean, qtStart: string}}
 	 */
 	function whenDefaults(o, today) {
 		o = o || {};
-		var received = o.received && o.received >= o.yesterday && o.received <= today ? String(o.received) : String(today);
+		var earliest = String(o.earliest || o.yesterday || '');
+		var received = o.received && o.received >= earliest && o.received <= today ? String(o.received) : String(today);
 		var late = !!(o.qtStart && String(o.qtStart) >= today && String(o.qtStart) > received);
-		return { received: received, qtLate: late, qtStart: late ? String(o.qtStart) : '' };
+		var day = late ? String(o.qtStart) : '';
+		if (!late && o.qtPending && String(o.qtPending) > received && (!o.qtMax || String(o.qtPending) <= addDays(received, o.qtMax))) {
+			late = true;
+			day = String(o.qtPending);
+		}
+		return { received: received, qtLate: late, qtStart: day };
+	}
+
+	/**
+	 * "QT started " for a day today or over, else "QT starts " (pure,
+	 * 0.46.38.1; the server's Qt_Start::phrase()).
+	 *
+	 * @param {string} day
+	 * @param {string} today
+	 * @return {string}
+	 */
+	function qtWord(day, today) {
+		return day && today && String(day) <= String(today) ? 'QT started ' : 'QT starts ';
+	}
+
+	/**
+	 * The question's day buttons (pure, 0.46.38.1): the order's own Received
+	 * day first — one tap — whenever a bag may still take it and it is not
+	 * today, then today. A day still to come is never offered.
+	 *
+	 * @param {Object} o     The screen's order (received, earliest, yesterday).
+	 * @param {string} today Y-m-d.
+	 * @return {Array<{value: string, own: boolean}>}
+	 */
+	function whenChoices(o, today) {
+		o = o || {};
+		var earliest = String(o.earliest || o.yesterday || '');
+		var out = [];
+		if (o.received && o.received !== today && o.received >= earliest && o.received < today) {
+			out.push({ value: String(o.received), own: true });
+		}
+		out.push({ value: String(today), own: false });
+		return out;
+	}
+
+	/**
+	 * What the question says under the day picked (pure, 0.46.38.1): how long
+	 * ago it was, and — when the order already has another Received day — that
+	 * the answer moves it. Lines: { text, warn }.
+	 *
+	 * @param {Object} o       The screen's order (received).
+	 * @param {string} picked  The day picked.
+	 * @param {string} today   Y-m-d.
+	 * @param {function(string):string} [us]
+	 * @return {Array<{text: string, warn: boolean}>}
+	 */
+	function whenNotes(o, picked, today, us) {
+		us = us || function (v) { return v; };
+		var out = [];
+		var late = lateNote(picked, today, us);
+		if (late) {
+			out.push({ text: late + '. The fish are put in dated that day.', warn: true });
+		}
+		if (o && o.received && picked && o.received !== picked && o.earliest && o.received < o.earliest) {
+			// Past 14 days (0.46.38.1 review): going on is not "late" — said plainly, the fish become new fish.
+			out.push({ text: 'Going on makes them new fish: the order\'s Received date moves from ' + us(o.received) + ' to ' + us(picked) + ', and their QT days count from ' + us(picked) + '.', warn: true });
+		} else if (o && o.received && picked && o.received !== picked) {
+			out.push({ text: 'This changes the order\'s Received date from ' + us(o.received) + ' to ' + us(picked) + '.', warn: true });
+		}
+		return out;
+	}
+
+	/**
+	 * Why the Start QT late day cannot be taken, in full (pure, 0.46.38.1
+	 * review): shown under the dates as soon as it is so, not only in the
+	 * bar after Go on. '' when the day is fine or Start QT late is off.
+	 *
+	 * @param {Object} w The form: received, qtLate, qtStart.
+	 * @param {number} qtMax Days QT may start after Received.
+	 * @param {Function} [us] YYYY-MM-DD → MM-DD-YY.
+	 * @return {string}
+	 */
+	function qtNote(w, qtMax, us) {
+		us = us || function (v) { return v; };
+		if (!w || !w.qtLate || !w.qtStart || !w.received) {
+			return '';
+		}
+		if (w.qtStart < w.received) {
+			return 'QT cannot start before the fish were received (' + us(w.received) + '). Change the QT day or the day they came in.';
+		}
+		if (w.qtStart > addDays(w.received, qtMax)) {
+			return 'QT can start at most ' + qtMax + ' days after the fish were received (' + us(w.received) + ').';
+		}
+		return '';
 	}
 
 	/**
@@ -326,11 +476,18 @@
 	 * fish the others do not; no tank said = the line's tank (its group's,
 	 * else the one offered), marked "chosen by itself".
 	 *
+	 * A tank page's own tank (0.46.38.1: the Unpack screen opened from a tank's
+	 * QR code) is the tank when none is said, before the line's: "the tank you
+	 * scanned". A size heard in two digits above the inch choices comes with
+	 * read.split (the server's Unpack_Parser::split_reading()): the draft keeps
+	 * it until one reading is tapped (applySplit()).
+	 *
 	 * @param {Object} read The server's read.
 	 * @param {Object|null} line The screen's line (null = a fish not on the order).
+	 * @param {number} [pageTank] The tank page the screen was opened from (0 = none).
 	 * @return {Object} The draft.
 	 */
-	function bagDraft(read, line) {
+	function bagDraft(read, line, pageTank) {
 		read = read || {};
 		var parts = (read.parts || []).map(function (p) { return { tank: parseInt(p.tank, 10), qty: p.qty === null || typeof p.qty === 'undefined' ? null : parseInt(p.qty, 10) }; });
 		var known = 0;
@@ -359,15 +516,19 @@
 			});
 		}
 		var auto = false;
-		if (!parts.length && alive > 0 && line && !(read.unknown_tanks || []).length && !(read.not_spa || []).length) { // A tank said that cannot take them: asked, never replaced.
-			var tank = line.tank || line.suggest;
+		var here = false;
+		if (!parts.length && alive > 0 && (line || pageTank) && !(read.unknown_tanks || []).length && !(read.not_spa || []).length) { // A tank said that cannot take them: asked, never replaced.
+			var tank = pageTank || (line && (line.tank || line.suggest));
 			if (tank) {
 				parts.push({ tank: tank, qty: alive });
-				auto = !line.tank;
+				here = !!pageTank;
+				auto = !pageTank && !(line && line.tank);
 			}
 		}
 		var size = keepLineSize(read.size || null, line);
 		return {
+			split: read.split ? read.split : null,
+			tankHere: here,
 			lineId: line ? line.id : 0,
 			species: line ? '' : String(read.not_on_order || ''),
 			qty: qty,
@@ -427,9 +588,15 @@
 		if (line && line.size && d.size && d.size.label && first && line.sizeSlug !== d.size.slug) {
 			what += '  (the order said ' + line.size + ')';
 		}
+		if (d.split) {
+			what = 'Heard "' + inchText(d.inches) + ' inch"'; // Nothing is read back as stored until one reading is tapped.
+		}
 		add(what, false);
 
-		if (d.size && d.size.ask && d.inches !== null && typeof d.inches !== 'undefined') {
+		if (d.split) {
+			// "24 inch" (0.46.38.1): one question only — which reading — never a size question for 24 in as well.
+			add('Did you say ' + splitChoices(d.split).map(function (c) { return c.label; }).join(', or ') + '?', true);
+		} else if (d.size && d.size.ask && d.inches !== null && typeof d.inches !== 'undefined') {
 			add((d.size.options || []).length ? inchText(d.inches) + ' in fits ' + d.size.options.map(function (o) { return o.label; }).join(' and ') + '. Pick a size:' : inchText(d.inches) + ' in: no single size on the list holds it. Pick a size:', true);
 		} else if (d.size && (d.size.options || []).length > 1 && d.size.label) {
 			var both = d.size.options.slice().sort(function (a, b) { return ((sizeRange(a.label) || [0])[0]) - ((sizeRange(b.label) || [0])[0]); });
@@ -469,7 +636,18 @@
 			}
 			if (d.tankAuto) {
 				add('Tank ' + parts[0].tank + ' — chosen by itself: ' + (tanks[parts[0].tank] && tanks[parts[0].tank].empty ? 'an empty Spa tank' : 'the tank offered for this line') + '. Tap another if not.', true);
+			} else if (d.tankHere && parts.length === 1 && line && line.tank && line.tank !== parts[0].tank) {
+				// A later bag of a line whose fish are in another tank (0.46.38.1 review): said, never quietly split.
+				add('Tank ' + parts[0].tank + ' — the tank you scanned. This line\'s fish are in Tank ' + line.tank + ': this bag starts a group of its own in ' + parts[0].tank + '. Tap ' + line.tank + ' if not.', true);
+			} else if (d.tankHere && parts.length === 1) {
+				add('Tank ' + parts[0].tank + ' — the tank you scanned. Tap another if not.', false);
 			}
+			parts.forEach(function (p) {
+				var t = tanks[p.tank];
+				if (t && order.buildingId && !sameBuilding(t.buildingId, order.buildingId)) {
+					add('Tank ' + p.tank + ' is in ' + (t.label || 'another building') + '. Fish order ' + order.ref + ' is for ' + (order.building || 'another building') + '.', true);
+				}
+			});
 			parts.forEach(function (p) {
 				var t = tanks[p.tank];
 				if (t && !t.empty && !(line && line.tank === p.tank)) {
@@ -522,6 +700,10 @@
 		if (!out.error && d.size && d.size.ask) {
 			out.error = 'Pick a size, or Not measured.';
 		}
+		if (d.split) {
+			// "24 inch" may be "two four inch" (0.46.38.1): never taken — one reading is tapped first.
+			out.error = 'Tap what you said.';
+		}
 
 		if (line) {
 			var before = line.state === 'in' ? line.in : 0;
@@ -545,8 +727,22 @@
 		} else {
 			add('Added as a fish that was not ordered (no cost yet — type it on the order page if the supplier charged for it).', true);
 		}
+		if (d.split) {
+			// "24 inch": no count, tank or "of N" until one reading is tapped — they would contradict the question.
+			out.lines = out.lines.slice(0, 2);
+		}
 		if (order.nothingIn && !order.received && !ctx.received) {
 			add('This order has no Received date yet — it becomes today, ' + us(ctx.today) + '.', true);
+		}
+		var dayOf = (order.nothingIn && ctx.when && ctx.when.received) || order.received || '';
+		var late = lateNote(dayOf, ctx.today, us);
+		if (late) {
+			// Fish confirmed days after they came in (0.46.38.1): said every time, never silently.
+			add(late + ' — these fish go in dated ' + us(dayOf) + '.', true);
+		}
+		if (order.ref) {
+			// Which order the bag goes on, every time (0.46.38.1 review): a tank screen lists more than one.
+			add('Fish order ' + order.ref + ' · Received ' + us(dayOf || ctx.today), false);
 		}
 		if (d.heard) {
 			add('You said: "' + d.heard + '"', false);
@@ -561,6 +757,145 @@
 			qt: qt
 		};
 		return out;
+	}
+
+	/**
+	 * The fish orders waiting, as a tank screen lists them (pure, 0.46.38.1
+	 * review): with a Spa tank scanned (its building > 0), the orders of that
+	 * building or of none come first and carry the tank; an order of another
+	 * building comes last, marked with its building, and opens without the
+	 * tank — one tap never puts fish on another building's order. With no
+	 * tank: the list as it is, newest Received first.
+	 *
+	 * A scanned tank with no building carries itself to every order, as
+	 * sameBuilding() says.
+	 *
+	 * @param {Array} list The orders waiting (Unpack_Bag::waiting_orders(): buildingId, building).
+	 * @param {number} tankBuilding The scanned tank's building id (0 = none).
+	 * @param {boolean} [scanned] Whether a tank was scanned (default: tankBuilding > 0).
+	 * @return {Array<{order: Object, withTank: boolean, note: string}>}
+	 */
+	function unpackChoices(list, tankBuilding, scanned) {
+		var b = parseInt(tankBuilding, 10) || 0;
+		var hasTank = typeof scanned === 'undefined' ? b > 0 : !!scanned;
+		var mine = [];
+		var others = [];
+		(list || []).forEach(function (o) {
+			var ob = parseInt(o.buildingId, 10) || 0;
+			if (!b) {
+				mine.push({ order: o, withTank: hasTank, note: '' });
+			} else if (!ob || ob === b) {
+				mine.push({ order: o, withTank: true, note: '' });
+			} else {
+				others.push({ order: o, withTank: false, note: (o.building || 'Another building') + ' — not this tank\'s building' });
+			}
+		});
+		return mine.concat(others);
+	}
+
+	/**
+	 * Whether a tank may be "the tank you scanned" for an order (pure): the
+	 * same building, or either has none.
+	 *
+	 * @param {number} tankBuilding The tank's building id.
+	 * @param {number} orderBuilding The order's building id.
+	 * @return {boolean}
+	 */
+	function sameBuilding(tankBuilding, orderBuilding) {
+		var a = parseInt(tankBuilding, 10) || 0;
+		var b = parseInt(orderBuilding, 10) || 0;
+		return !a || !b || a === b;
+	}
+
+	/**
+	 * The taps a split reading offers (pure, 0.46.38.1): "2 fish · 4 in"
+	 * first (split.qty; none for "20 inch" or "245 inch"), then "1 fish ·
+	 * 24 in (7\"+)" only when a size on the list holds it (split.whole, with
+	 * the count said just before the size).
+	 *
+	 * @param {Object} split The read's split: qty, inches, size, whole.
+	 * @return {Array<{label: string, qty: number, inches: number, size: Object}>}
+	 */
+	function splitChoices(split) {
+		if (!split) {
+			return [];
+		}
+		var out = [];
+		if (split.qty) {
+			out.push({ label: split.qty + ' fish · ' + inchText(split.inches) + ' in', qty: parseInt(split.qty, 10), inches: Number(split.inches), size: split.size || null });
+		}
+		if (split.whole) {
+			var many = parseInt(split.whole.qty, 10) || 1; // The count said just before the size ("a", "1", "3"), else 1.
+			out.push({ label: many + ' fish · ' + inchText(split.whole.inches) + ' in (' + split.whole.label + ')', qty: many, inches: Number(split.whole.inches), size: { inches: Number(split.whole.inches), slug: String(split.whole.slug), label: String(split.whole.label), options: [], ask: false } });
+		}
+		return out;
+	}
+
+	/**
+	 * The draft once one reading of a split was tapped (pure): its count, its
+	 * inches and their size; the first tank takes the live fish the others
+	 * do not.
+	 *
+	 * @param {Object} d The draft.
+	 * @param {Object} choice splitChoices() entry.
+	 * @param {Object|null} line The line.
+	 * @return {Object} The draft (changed in place).
+	 */
+	function applySplit(d, choice, line) {
+		d.qty = choice.qty;
+		d.dead = Math.min(parseInt(d.dead, 10) || 0, d.qty);
+		d.inches = choice.inches;
+		d.size = choice.size ? keepLineSize(choice.size, line) : null;
+		if (d.size) {
+			d.size = { slug: String(d.size.slug || ''), label: String(d.size.label || ''), options: d.size.options || [], ask: !!d.size.ask, byLine: !!d.size.byLine };
+		}
+		d.split = null;
+		var parts = (d.parts || []).filter(function (p) { return p && p.tank; });
+		var rest = 0;
+		for (var i = 1; i < parts.length; i++) {
+			rest += parseInt(parts[i].qty, 10) || 0;
+		}
+		if (parts.length) {
+			parts[0].qty = Math.max(0, d.qty - d.dead - rest);
+		}
+		return d;
+	}
+
+	/**
+	 * What the phone does next with what was heard (pure, 0.46.38.1): the
+	 * one place that turns the server's reading into the next screen — so a
+	 * listener that hears sentences by itself later hands them to the same
+	 * function and gets the same read-back or question. Nothing is saved
+	 * here: a bag sheet still waits for the tap on Yes.
+	 *
+	 * @param {Object} read  The server's reading (Unpack_Parser).
+	 * @param {Array}  lines The screen's lines.
+	 * @param {number} [pageTank] The tank page the screen was opened from.
+	 * @return {{step: string, line: Object|null, draft: Object|null, say: string}}
+	 *         step: multi (say one fish at a time) | empty (nothing heard) | notCame (its own read-back) |
+	 *         which (which fish?) | bag (the read-back, with its questions: size, split, tank).
+	 */
+	function nextStep(read, lines, pageTank) {
+		read = read || {};
+		var line = null;
+		(lines || []).forEach(function (l) {
+			if (read.line_id && l.id === read.line_id) {
+				line = l;
+			}
+		});
+		if (read.intent === 'multi') {
+			return { step: 'multi', line: null, draft: null, say: 'One bag at a time: say one fish, then the next.' };
+		}
+		if (read.intent === 'empty') {
+			return { step: 'empty', line: null, draft: null, say: 'Nothing heard. Tap Say a bag and speak.' };
+		}
+		if (read.intent === 'not_came' && line) {
+			return { step: 'notCame', line: line, draft: null, say: '' };
+		}
+		if (!line) {
+			return { step: 'which', line: null, draft: null, say: '' };
+		}
+		return { step: 'bag', line: line, draft: bagDraft(read, line, pageTank), say: '' };
 	}
 
 	/**
@@ -642,7 +977,32 @@
 		return n ? n + ' short' : 'nothing left to unpack';
 	}
 
+	/**
+	 * "What you can say" (0.46.38.1): the lead words and a few sentences in
+	 * the owner's words, under "Say a bag".
+	 */
+	var SAY_EXAMPLES = [
+		'Confirmed received 2 4 inch Purple Firefish in tank 521',
+		'Received 3 four inch Yellow Tang, one dead, tank 522',
+		'Confirm 4 Yellow Tang, 2 in 512 and 2 in 513',
+		'The Sample Chromis did not come'
+	];
+
 	var api = {
+		unpackChoices: unpackChoices,
+		sameBuilding: sameBuilding,
+		INCH_CHOICES: INCH_CHOICES,
+		SAY_EXAMPLES: SAY_EXAMPLES,
+		addDays: addDays,
+		daysAgo: daysAgo,
+		lateNote: lateNote,
+		whenChoices: whenChoices,
+		whenNotes: whenNotes,
+		qtNote: qtNote,
+		qtWord: qtWord,
+		splitChoices: splitChoices,
+		applySplit: applySplit,
+		nextStep: nextStep,
 		offerSayBag: offerSayBag,
 		leftText: leftText,
 		sizeRange: sizeRange,
@@ -724,8 +1084,29 @@
 			return null;
 		}
 
+		/* Whether a tank number is a Spa tank that takes bags. */
+		function pageTankSpa(number) {
+			return ((state.screen && state.screen.spaTanks) || []).some(function (x) { return parseInt(x.number, 10) === parseInt(number, 10); });
+		}
+
+		/* The tank page this screen was opened from (a tank's QR code, 0.46.38.1), when it takes bags: 0 = none. */
+		function pageTank() {
+			var tk = state.screen && state.screen.tank ? parseInt(state.screen.tank.number, 10) || 0 : 0;
+			var spa = (state.screen && state.screen.spaTanks) || [];
+			if (tk && u.screen && u.screen.order && !sameBuilding(state.screen.tank.buildingId, u.screen.order.buildingId)) {
+				return 0; // A tank of another building is never taken for this order by itself (0.46.38.1 review).
+			}
+			for (var i = 0; tk && i < spa.length; i++) {
+				if (parseInt(spa[i].number, 10) === tk) {
+					return tk;
+				}
+			}
+			return 0;
+		}
+
 		function ctx() {
 			return {
+				pageTank: pageTank(),
 				order: u.screen ? u.screen.order : {},
 				today: state.screen.today,
 				tanks: u.screen && u.screen.tanks ? u.screen.tanks : (state.screen.spaTanks || []),
@@ -800,10 +1181,12 @@
 			if (!list.length) {
 				app.appendChild(el('div', { class: 'fh-fd-empty', text: t('unpackNone', 'No fish order is waiting to unpack. Enter it at the desk first (Systems → Fish orders), or use Arrival for fish that are on no order.') }));
 			}
-			app.appendChild(el('div', { class: 'fh-fd-list' }, list.map(function (o) {
+			var tk = state.screen && state.screen.tank ? state.screen.tank : null;
+			app.appendChild(el('div', { class: 'fh-fd-list' }, unpackChoices(list, tk && pageTankSpa(tk.number) ? tk.buildingId : 0).map(function (row) {
+				var o = row.order;
 				return el('button', { type: 'button', class: 'fh-fd-unpack-order', on: { click: function () { open(o.id, u.thenOpen); } } }, [
 					el('strong', { text: o.ref }),
-					' · ' + [o.supplier, o.origin, o.lines + (1 === o.lines ? ' line' : ' lines'), o.orderDate ? 'ordered ' + kit.usDate(o.orderDate) : ''].filter(Boolean).join(' · ')
+					' · ' + [o.supplier, o.origin, o.lines + (1 === o.lines ? ' line' : ' lines'), o.received ? 'received ' + kit.usDate(o.received) : (o.orderDate ? 'ordered ' + kit.usDate(o.orderDate) : ''), row.note].filter(Boolean).join(' · ')
 				]);
 			})));
 			kit.bar([wetButton(t('allTanks', 'All tanks'), 'fh-fd-btn--quiet', function () { root.location.href = cfg.baseUrl; })]);
@@ -818,22 +1201,26 @@
 			app.appendChild(kit.header(kit.fmt(t('unpackTitle', 'Unpacking %s'), o.ref), [o.supplier]));
 			var box = el('div', { class: 'fh-fd-screen' });
 			box.appendChild(el('h2', { class: 'fh-fd-unpack-q', text: t('unpackWhen', 'When did these fish come in?') }));
-			var choices = [{ value: today, label: kit.fmt(t('unpackToday', 'Today, %s'), kit.usDate(today)) }];
-			if (o.received && o.received !== today && o.received >= o.yesterday && o.received < today) {
-				choices.push({ value: o.received, label: kit.fmt(t('unpackOrderDay', '%s (the order\'s Received date)'), kit.usDate(o.received)) });
-			}
+			// The order's own Received day first, one tap (0.46.38.1); then today.
+			var choices = whenChoices(o, today).map(function (c) {
+				return { value: c.value, label: c.own ? kit.fmt(t('unpackOrderDay', '%s (the order\'s Received date)'), kit.usDate(c.value)) : kit.fmt(t('unpackToday', 'Today, %s'), kit.usDate(c.value)) };
+			});
 			box.appendChild(el('div', { class: 'fh-fd-chips fh-fd-chips--big fh-fd-chips--wet' }, choices.map(function (c) {
 				return el('button', { type: 'button', class: 'fh-fd-chip' + (w.received === c.value ? ' is-on' : ''), text: c.label, on: { click: function () { w.received = c.value; kit.render(); } } });
 			})));
 			box.appendChild(el('div', { class: 'fh-fd-field' }, [
 				el('label', { class: 'fh-fd-label', for: 'fh-fd-unpack-day', text: t('unpackOtherDay', 'Another day…') }),
-				el('input', { id: 'fh-fd-unpack-day', class: 'fh-fd-input fh-fd-input--wet', type: 'date', value: w.received, min: o.yesterday, max: today, on: { change: function (e) { if (e.target.value) { w.received = e.target.value; kit.render(); } } } })
+				el('input', { id: 'fh-fd-unpack-day', class: 'fh-fd-input fh-fd-input--wet', type: 'date', value: w.received, min: o.earliest || o.yesterday, max: today, on: { change: function (e) { if (e.target.value) { w.received = e.target.value; kit.render(); } } } })
 			]));
+			whenNotes(o, w.received, today, kit.usDate).forEach(function (n) {
+				box.appendChild(el('p', { class: n.warn ? 'fh-fd-warn fh-fd-unpack-late' : 'fh-fd-muted', text: n.text }));
+			});
 			if (!o.dayOk && o.refusal) {
 				box.appendChild(el('p', { class: 'fh-fd-warn', text: o.refusal }));
 			}
 			// Start QT late (0.46.36): the same rules and words as the desk's tick beside Check in.
 			var max = kit.plusDays(w.received, o.qtMax || kit.qtMaxLate);
+			var qn = qtNote(w, o.qtMax || kit.qtMaxLate, kit.usDate); // Said under the dates, whole (0.46.38.1 review).
 			box.appendChild(el('div', { class: 'fh-fd-field' }, [
 				el('label', { class: 'fh-fd-check fh-fd-check--wet' }, [
 					el('input', { type: 'checkbox', checked: !!w.qtLate, on: { change: function (e) {
@@ -846,7 +1233,8 @@
 					' ' + t('unpackQtLate', 'Start QT late')
 				]),
 				w.qtLate ? el('label', { class: 'fh-fd-label', for: 'fh-fd-unpack-qt', text: t('unpackQtOn', 'QT starts on') }) : null,
-				w.qtLate ? el('input', { id: 'fh-fd-unpack-qt', class: 'fh-fd-input fh-fd-input--wet', type: 'date', value: w.qtStart, min: w.received, max: max, on: { change: function (e) { w.qtStart = e.target.value; } } }) : null,
+				w.qtLate ? el('input', { id: 'fh-fd-unpack-qt', class: 'fh-fd-input fh-fd-input--wet', type: 'date', value: w.qtStart, min: w.received, max: max, on: { change: function (e) { w.qtStart = e.target.value; kit.render(); } } }) : null,
+				qn ? el('p', { class: 'fh-fd-warn fh-fd-unpack-late', text: qn }) : null,
 				w.qtLate ? el('p', { class: 'fh-fd-muted', text: t('unpackQtHint', 'Until then the fish are fed and nothing is dosed for them. Received stays the day they came in.') }) : null
 			]));
 			app.appendChild(box);
@@ -874,14 +1262,29 @@
 			return root.SpeechRecognition || root.webkitSpeechRecognition || null;
 		}
 
+		/* "What you can say" (0.46.38.1): folded under Say a bag. */
+		function sayHelp() {
+			return el('details', { class: 'fh-fd-say-help' }, [
+				el('summary', { text: t('whatYouCanSay', 'What you can say') }),
+				el('p', { class: 'fh-fd-muted', text: t('sayLead', 'Start with Confirmed received, Received, Confirm or Check in. Then how many, the size, the fish and the tank. Then tap Yes.') }),
+				el('ul', { class: 'fh-fd-say-help__list' }, SAY_EXAMPLES.map(function (x) { return el('li', { text: '"' + x + '"' }); })),
+				el('p', { class: 'fh-fd-muted', text: t('sayTankHere', 'Opened from a tank\'s QR code? Leave the tank out: the bag goes into that tank.') })
+			]);
+		}
+
 		/* The list: what is still in the bags, what is in, what did not come. */
 		function renderList(app) {
 			var o = u.screen.order;
 			var c = u.screen.counts;
 			var received = (u.when && u.when.received) || o.received;
 			app.appendChild(kit.header(kit.fmt(t('unpackTitle', 'Unpacking %s'), o.ref) + (o.supplier ? ' · ' + o.supplier : ''), [
-				(received ? 'Received ' + kit.usDate(received) + ' · ' : '') + c.in + ' of ' + c.total + ' lines in · ' + leftText(c, u.screen.lines) + (u.when && u.when.qtLate && o.nothingIn ? ' · QT starts ' + kit.usDate(u.when.qtStart) : (o.qtStart ? ' · QT starts ' + kit.usDate(o.qtStart) : ''))
+				(received ? 'Received ' + kit.usDate(received) + ' · ' : '') + c.in + ' of ' + c.total + ' lines in · ' + leftText(c, u.screen.lines) + (u.when && o.nothingIn ? (u.when.qtLate ? ' · ' + qtWord(u.when.qtStart, state.screen.today) + kit.usDate(u.when.qtStart) : '') : (o.qtStart ? ' · ' + qtWord(o.qtStart, state.screen.today) + kit.usDate(o.qtStart) : ''))
 			]));
+			var late = lateNote(received, state.screen.today, kit.usDate);
+			if (late && !o.closed) {
+				// Fish confirmed days after they came in (0.46.38.1): said where it cannot be missed.
+				app.appendChild(el('p', { class: 'fh-fd-warn fh-fd-unpack-late', text: late + ' — every bag goes in dated ' + kit.usDate(received) + '.' }));
+			}
 			if (u.lastSaid) {
 				// What the last bag did, whole: the status line at the foot holds one line only.
 				app.appendChild(el('p', { class: 'fh-fd-unpack-last', text: u.lastSaid }));
@@ -893,6 +1296,7 @@
 			if (offerSayBag(canBag, c, u.screen.lines)) {
 				app.appendChild(el('button', { type: 'button', class: 'fh-fd-say-bag', on: { click: startVoice } }, [voiceApi() ? '🎤  ' + t('sayBag', 'Say a bag') : '⌨  ' + t('typeBag', 'Type a bag')]));
 				app.appendChild(el('p', { class: 'fh-fd-muted fh-fd-say-like', text: t('sayLike', 'Say it like: "Check in a 6 inch Blonde naso into Tank 511"') }));
+				app.appendChild(sayHelp());
 			}
 			var find = el('input', { class: 'fh-fd-input', type: 'search', placeholder: t('findFish', 'Find a fish…'), value: u.filter, autocomplete: 'off' });
 			find.addEventListener('input', function () { u.filter = find.value; drawRows(); });
@@ -999,8 +1403,9 @@
 				dead: 0,
 				inches: null,
 				size: null,
-				parts: line && (line.tank || line.suggest) ? [{ tank: line.tank || line.suggest, qty: 1 }] : [],
+				parts: line && (pageTank() || line.tank || line.suggest) ? [{ tank: pageTank() || line.tank || line.suggest, qty: 1 }] : (pageTank() ? [{ tank: pageTank(), qty: 1 }] : []),
 				tankAuto: false,
+				tankHere: !!pageTank(),
 				unknownTanks: [],
 				notSpa: [],
 				heard: ''
@@ -1053,16 +1458,24 @@
 			app.appendChild(kit.header(rb.head, line ? ['the order says: ' + [line.sci, line.written, line.code ? 'code ' + line.code : '', line.notOrdered ? 'not ordered' : line.ordered + ' ordered'].filter(Boolean).join(' · ')] : null));
 
 			// The read-back: big letters, what Yes will write.
-			var card = el('div', { class: 'fh-fd-readback' + (rb.error ? ' has-error' : '') }, rb.lines.map(function (l, i) {
+			var nodes = rb.lines.map(function (l, i) {
 				return el('p', { class: 'fh-fd-readback__line' + (i === 0 ? ' is-main' : '') + (l.warn ? ' is-warn' : ''), text: l.text });
-			}));
+			});
+			if (d.split) {
+				// "24 inch": the readings right under the question, the first one first (0.46.38.1).
+				nodes.splice(2, 0, el('div', { class: 'fh-fd-row fh-fd-unpack-split' }, splitChoices(d.split).map(function (c, i) {
+					return wetButton(c.label, i === 0 ? 'fh-fd-btn--primary' : 'fh-fd-btn--quiet', function () { applySplit(d, c, line); kit.render(); });
+				})));
+			}
+			var card = el('div', { class: 'fh-fd-readback' + (rb.error ? ' has-error' : '') }, nodes);
 			if (rb.error) {
 				card.appendChild(el('p', { class: 'fh-fd-readback__error', text: rb.error }));
 			}
 			if (rb.fix) {
 				card.appendChild(wetButton('The bag held ' + rb.fix.qty + ' (' + d.dead + ' dead, ' + (rb.fix.qty - d.dead) + ' alive)', 'fh-fd-btn--quiet', function () { d.qty = rb.fix.qty; kit.render(); }));
 			}
-			if (d.size && (d.size.options || []).length > 1 || (d.size && d.size.ask)) {
+
+			if (!d.split && (d.size && (d.size.options || []).length > 1 || (d.size && d.size.ask))) {
 				var opts = d.size.options && d.size.options.length ? d.size.options : sizes;
 				card.appendChild(el('div', { class: 'fh-fd-chips fh-fd-chips--wet' }, opts.map(function (o) {
 					return el('button', { type: 'button', class: 'fh-fd-chip' + (o.slug === d.size.slug ? ' is-on' : ''), text: o.label + (o.slug === d.size.slug ? '' : ' instead'), on: { click: function () { d.size = { slug: o.slug, label: o.label, options: d.size.options, ask: false }; kit.render(); } } });
@@ -1106,7 +1519,7 @@
 					]));
 				}
 				edit.appendChild(stepper(t('howManyBag', 'How many in the bag'), d.qty, 1, 999, function (v) { d.qty = v; d.dead = Math.min(d.dead, v); balance(d); kit.render(); }));
-				var inchChips = [1, 2, 3, 4, 5, 6, 7, 8].map(function (n) {
+				var inchChips = INCH_CHOICES.map(function (n) {
 					var on = d.inches !== null && Math.floor(d.inches) === n;
 					return el('button', { type: 'button', class: 'fh-fd-chip' + (on ? ' is-on' : ''), text: String(n), on: { click: function () { d.inches = n; d.size = keepLineSize(sizeFor(n, sizes), line); kit.render(); } } });
 				});
@@ -1250,30 +1663,30 @@
 			kit.post('fishotel_cleanroom_unpack', { op: 'parse', order_id: u.orderId, texts: texts }).then(function (data) {
 				take(data.unpack);
 				var r = data.read || {};
+				var next = nextStep(r, u.screen ? u.screen.lines : [], pageTank()); // The one place heard words become a screen (0.46.38.1).
 				u.voice = null;
-				if (r.intent === 'multi') {
+				if (next.step === 'multi') {
 					u.voice = { heard: r.heard };
 					kit.go('bagVoice');
-					kit.say(t('oneBagAtATime', 'One bag at a time: say one fish, then the next.'), null, true);
+					kit.say(t('oneBagAtATime', next.say), null, true);
 					return;
 				}
-				if (r.intent === 'empty') {
+				if (next.step === 'empty') {
 					u.voice = { error: 'no-speech' };
 					kit.go('bagVoice');
 					return;
 				}
-				var line = r.line_id ? lineById(r.line_id) : null;
-				if (r.intent === 'not_came' && line) {
-					u.notCame = line;
+				if (next.step === 'notCame') {
+					u.notCame = next.line;
 					kit.go('bagNotCame');
 					return;
 				}
-				if (!line) {
+				if (next.step === 'which') {
 					u.which = r;
 					kit.go('bagWhich');
 					return;
 				}
-				openBag(line, bagDraft(r, line));
+				openBag(next.line, next.draft);
 			}).catch(function (err) {
 				u.voice = { heard: texts[0] };
 				kit.go('bagVoice');
@@ -1353,11 +1766,11 @@
 					return;
 				}
 				// A line picked by hand after a miss: the bag sheet offers "Remember …" as its own tap (nothing learned without it).
-				openBag(line, bagDraft(r, line), spoken && line ? { alias: spoken, lineId: line.id, name: line.name } : null);
+				openBag(line, bagDraft(r, line, pageTank()), spoken && line ? { alias: spoken, lineId: line.id, name: line.name } : null);
 			}
 			kit.bar([
 				// Only a fish name heard that matches no line can be added (never a mumble, never a fish on the order).
-				r.not_on_order ? wetButton(t('addToOrder', 'Add it to this order'), 'fh-fd-btn--primary', function () { var dr = bagDraft(r, null); dr.species = r.not_on_order; openBag(null, dr); u.showEdit = true; kit.render(); }) : null,
+				r.not_on_order ? wetButton(t('addToOrder', 'Add it to this order'), 'fh-fd-btn--primary', function () { var dr = bagDraft(r, null, pageTank()); dr.species = r.not_on_order; openBag(null, dr); u.showEdit = true; kit.render(); }) : null,
 				wetButton(againText(), 'fh-fd-btn--quiet', startVoice),
 				wetButton(t('back', 'Back'), 'fh-fd-btn--quiet', function () { kit.go('unpack'); })
 			]);

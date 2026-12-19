@@ -1,0 +1,195 @@
+/**
+ * Voice check (0.46.38.1) — the Front Desk's practice screen. Inlined
+ * after front-desk.css only on its own address (&voice=1); it uses the
+ * Front Desk's own colours (--fd-*), so it has the page's look.
+ *
+ * @package FisHotel\Misc\Sections\Clean_Room
+ */
+
+.fh-fd-vc {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	min-width: 0;
+}
+
+.fh-fd-vc-card {
+	background: var(--fd-card);
+	border: 1px solid var(--fd-border);
+	border-radius: var(--fd-radius);
+	padding: 12px 14px;
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+.fh-fd-vc-card p {
+	margin: 4px 0;
+}
+
+.fh-fd-vc-card.is-cannot {
+	border-color: var(--fd-danger);
+}
+
+.fh-fd-vc-label {
+	font-size: 13px;
+	text-transform: uppercase;
+	letter-spacing: 0.04em;
+	color: var(--fd-muted);
+	margin: 0 0 4px;
+}
+
+.fh-fd-vc-muted {
+	color: var(--fd-muted);
+	font-size: 15px;
+}
+
+.fh-fd-vc-cannot {
+	font-size: 21px;
+	font-weight: 700;
+	color: var(--fd-danger);
+}
+
+.fh-fd-vc .fh-fd-input {
+	width: 100%;
+	max-width: 100%;
+}
+
+.fh-fd-vc-tick {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	min-height: 48px;
+	font-size: 19px;
+}
+
+.fh-fd-vc-tick input {
+	width: 28px;
+	height: 28px;
+	flex: 0 0 auto;
+	accent-color: var(--fd-accent);
+}
+
+.fh-fd-vc-start {
+	display: block;
+	width: 100%;
+	min-height: 88px;
+	border: 0;
+	border-radius: 16px;
+	background: var(--fd-accent);
+	color: var(--fd-bg);
+	font: inherit;
+	font-size: 26px;
+	font-weight: 800;
+	line-height: 1.2;
+	cursor: pointer;
+}
+
+.fh-fd-vc-start.is-on {
+	background: var(--fd-danger);
+	color: #fff;
+}
+
+.fh-fd-vc-start[disabled] {
+	opacity: 0.45;
+	cursor: default;
+}
+
+.fh-fd-vc-state {
+	font-size: 22px;
+	font-weight: 700;
+}
+
+.fh-fd-vc-state.is-listening {
+	color: var(--fd-ok);
+}
+
+.fh-fd-vc-state.is-waiting {
+	color: var(--fd-warn);
+}
+
+.fh-fd-vc-state.is-off {
+	color: var(--fd-muted);
+}
+
+.fh-fd-vc-heard {
+	font-size: 23px;
+	font-weight: 600;
+	min-height: 1.4em;
+}
+
+.fh-fd-vc-heard.is-interim {
+	color: var(--fd-muted);
+	font-weight: 500;
+}
+
+.fh-fd-vc-row {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 12px;
+}
+
+.fh-fd-vc-row > .fh-fd-vc-card {
+	flex: 1 1 130px;
+}
+
+.fh-fd-vc-count {
+	font-size: 44px;
+	font-weight: 800;
+	line-height: 1;
+}
+
+.fh-fd-vc-command {
+	font-size: 21px;
+	font-weight: 700;
+	border-radius: 10px;
+}
+
+.fh-fd-vc-command.is-lit {
+	background: var(--fd-card-2);
+	padding: 8px;
+}
+
+.fh-fd-vc-command.is-flash {
+	outline: 4px solid var(--fd-accent);
+}
+
+.fh-fd-vc-choice {
+	display: inline-block;
+	margin: 6px 6px 0 0;
+	padding: 10px 14px;
+	border-radius: 10px;
+	border: 2px solid var(--fd-accent);
+	font-weight: 700;
+}
+
+.fh-fd-vc .is-good {
+	color: var(--fd-ok);
+}
+
+.fh-fd-vc .is-warn {
+	color: var(--fd-warn);
+}
+
+.fh-fd-vc .is-bad {
+	color: var(--fd-danger);
+}
+
+.fh-fd-vc-log {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	font-size: 15px;
+}
+
+.fh-fd-vc-log li {
+	padding: 6px 0;
+	border-top: 1px solid var(--fd-border);
+}
+
+.fh-fd-vc-log li:first-child {
+	border-top: 0;
+}
+
+.fh-fd-vc-copy {
+	margin-top: 12px;
+}

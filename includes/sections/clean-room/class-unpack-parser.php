@@ -50,8 +50,46 @@ class Unpack_Parser {
 	const MIN_SCORE = 0.5;
 	const MIN_GAP   = 0.15;
 
-	/** Words that are no part of a fish name in a bag. */
-	const NOT_NAME = array( 'bag', 'bags', 'fish', 'both', 'dead', 'doa', 'died', 'die', 'arrival', 'came', 'come', 'did', 'didn', 'not', 'never', 'missing', 't', 'no', 'code', 'measured', 'measuring', 'long', 'size', 'alive', 'live', 'and' );
+	/**
+	 * Words that are no part of a fish name in a bag. The owner's lead
+	 * words (0.46.38.1) — "Confirmed received …", "Received …", "Confirm …",
+	 * "Check in …" — are among them ("received" is an arrival verb,
+	 * "check in" becomes it: Parser::check_in_tokens()).
+	 */
+	const NOT_NAME = array( 'bag', 'bags', 'fish', 'both', 'dead', 'doa', 'died', 'die', 'arrival', 'came', 'come', 'did', 'didn', 'not', 'never', 'missing', 't', 'no', 'code', 'measured', 'measuring', 'long', 'size', 'alive', 'live', 'and', 'confirm', 'confirmed', 'confirming', 'confirms' );
+
+	/**
+	 * The phone's largest inch choice on the bag sheet (the chips 1 to 8 in
+	 * js/front-desk-unpack.js, INCH_CHOICES). A size of 10 inches or more
+	 * ("24 inch", "24 in", "24.5 inch", "a 24 inch") may be a count and a
+	 * size run together ("two four inch"): never taken, always asked
+	 * (split_reading()).
+	 *
+	 * @var int
+	 */
+	const MAX_INCH_CHOICE = 8;
+
+	/**
+	 * The words that say a tank number follows: "tank 512", "spa 512",
+	 * "QT 512" (0.46.38.1: Spa and QT also inside a split sentence).
+	 */
+	const TANK_WORDS = array( 'tank', 'tanks', 'spa', 'qt' );
+
+	/**
+	 * How a speech engine writes "four", "two" and "eight" just before an
+	 * inch word ("2 for inch", "3 to inch", "2 ate inch"); read as the number
+	 * (tokens()), and before "in" when a count comes before it and a fish on
+	 * the order after it ("2 for in purple firefish", inch_in()).
+	 *
+	 * @var array
+	 */
+	const SOUNDS_LIKE = array(
+		'for'  => 'four',
+		'fore' => 'four',
+		'to'   => 'two',
+		'too'  => 'two',
+		'ate'  => 'eight',
+	);
 
 	/**
 	 * Read a bag from the browser's alternatives; the best one wins.
@@ -104,7 +142,8 @@ class Unpack_Parser {
 	 * @return array{intent: string, heard: string, line_id: int, score: float, candidates: array[],
 	 *               qty: int|null, dead: int|null, dead_all: bool, inches: float|null, size: array|null,
 	 *               parts: array[], unknown_tanks: int[], not_spa: int[], code: string, words: string,
-	 *               not_on_order: string, needs: string[]}
+	 *               not_on_order: string, needs: string[], split: array|null}
+	 *               split (0.46.38.1): split_reading() — needs then holds 'split'.
 	 */
 	public static function read( $text, array $lines, array $tanks, array $sizes, array $aliases = array() ) {
 		$out = array(
@@ -125,6 +164,7 @@ class Unpack_Parser {
 			'words'         => '',
 			'not_on_order'  => '',
 			'needs'         => array(),
+			'split'         => null,
 		);
 		$tokens = self::tokens( $out['heard'] );
 		if ( ! $tokens ) {
@@ -141,7 +181,6 @@ class Unpack_Parser {
 		};
 
 		// 0. A number word that belongs to a fish's name ("six line wrasse"): a name word, never a count.
-		$named = array(); // Token index => true.
 		$pairs = array(); // "6 line" => true, from the order's lines' names.
 		foreach ( $lines as $line ) {
 			foreach ( array( (string) ( $line['species'] ?? '' ), (string) ( $line['label_name'] ?? '' ) ) as $name ) {
@@ -154,13 +193,15 @@ class Unpack_Parser {
 				}
 			}
 		}
-		if ( $pairs ) {
-			for ( $i = 0; $i + 1 < $n; $i++ ) {
-				$value = self::number_of( $tokens[ $i ] );
-				if ( null !== $value && isset( $pairs[ $value . ' ' . $tokens[ $i + 1 ] ] ) ) {
-					$named[ $i ] = true;
-				}
-			}
+		$named = self::named( $tokens, $pairs ); // Token index => true.
+		$pool  = Unpack::candidates( $lines, $aliases );
+		// "a 4 in six line wrasse", "24 in purple firefish": "in" there is inches (0.46.38.1 review).
+		$inched = self::inch_in( $tokens, $named, $pool );
+		if ( $inched !== $tokens ) {
+			$tokens = self::joined( $inched ); // "twenty four in …" → "24 inch …", asked like "24 inch".
+			$named  = self::named( $tokens, $pairs );
+			$n      = count( $tokens );
+			$used   = array_fill( 0, $n, false );
 		}
 
 		// 1. "did not come" / "didn't come" / "never came" / "no yellow tangs" / "missing".
@@ -269,15 +310,17 @@ class Unpack_Parser {
 			$t     = $tokens[ $i ];
 			$start = $i;
 			$j     = null;
+			// "Spa" and "QT" name a tank as "tank" does (0.46.38.1): "2 in spa 512 and 2 in QT 513" is
+			// 2 + 2, as "2 in 512 and 2 in 513" always was — never 0 + 0.
 			if ( in_array( $t, array( 'in', 'into', 'to' ), true ) ) {
 				$j = $i + 1;
 				if ( $j < $n && 'the' === $tokens[ $j ] ) {
 					$j++;
 				}
-				if ( $j < $n && in_array( $tokens[ $j ], array( 'tank', 'tanks' ), true ) ) {
+				if ( $j < $n && in_array( $tokens[ $j ], self::TANK_WORDS, true ) ) {
 					$j++;
 				}
-			} elseif ( in_array( $t, array( 'tank', 'tanks' ), true ) ) {
+			} elseif ( in_array( $t, self::TANK_WORDS, true ) ) {
 				$j = $i + 1;
 			}
 			$count = null;
@@ -412,7 +455,6 @@ class Unpack_Parser {
 		$words    = array_slice( $words, 0, Parser::MAX_SPECIES_WORDS );
 
 		$out['words'] = implode( ' ', $words );
-		$pool         = Unpack::candidates( $lines, $aliases );
 		$by_id        = array();
 		foreach ( $lines as $line ) {
 			$by_id[ (int) $line['id'] ] = $line;
@@ -478,7 +520,10 @@ class Unpack_Parser {
 
 		// 9. What still has to be asked.
 		if ( 'bag' === $out['intent'] ) {
-			if ( $out['size'] && ! empty( $out['size']['ask'] ) ) {
+			$out['split'] = self::split_reading( $out['inches'], $out['qty'], $sizes );
+			if ( null !== $out['split'] ) {
+				$out['needs'][] = 'split'; // "24 inch": 2 fish · 4 in? Asked, never taken (0.46.38.1).
+			} elseif ( $out['size'] && ! empty( $out['size']['ask'] ) ) {
 				$out['needs'][] = 'size';
 			}
 			if ( $out['unknown_tanks'] || $out['not_spa'] ) {
@@ -554,18 +599,103 @@ class Unpack_Parser {
 	}
 
 	/**
+	 * The question for a size of 10 inches or more, above the phone's
+	 * largest inch choice (pure, 0.46.38.1): "24 inch" may be "two four
+	 * inch" run together by the speech engine. Never taken as said:
+	 *   - the split reading (2 fish · 4 in; "24 and a half" → 2 · 4.5) when
+	 *     the whole inches are two digits and neither is 0;
+	 *   - the whole reading (the count said just before the size — "a", "1",
+	 *     "3" — else 1 · 24 in) only when a size on the list holds it.
+	 * Null when neither can be offered ("20 inch", "245 inch" with no size
+	 * holding them): then the size itself is asked. A count said before the
+	 * size never stops the question.
+	 *
+	 * @param float|null $inches The inches heard.
+	 * @param int|null   $qty    The count heard apart from the size.
+	 * @param array[]    $sizes  The standard sizes.
+	 * @return array{qty: int|null, inches: float|null, size: array|null, whole: array|null}|null
+	 *         qty/inches/size: the split (null when none); whole: qty, inches, slug, label.
+	 */
+	public static function split_reading( $inches, $qty, array $sizes ) {
+		if ( null === $inches || (float) $inches < 10.0 || (float) $inches <= self::MAX_INCH_CHOICE ) {
+			return null;
+		}
+		$inches = (float) $inches;
+		$tens   = (int) floor( $inches );
+		$part   = $inches - $tens; // "24 and a half": 2 fish · 4.5 in.
+		$as_one = Parser::size_for_inches( $inches, $sizes );
+		$whole  = empty( $as_one['ask'] ) ? array(
+			'qty'    => null === $qty ? 1 : (int) $qty,
+			'inches' => $inches,
+			'slug'   => (string) $as_one['slug'],
+			'label'  => (string) $as_one['label'],
+		) : null;
+		$can    = $tens <= 99 && 0 !== $tens % 10;
+		if ( ! $can && null === $whole ) {
+			return null; // Nothing to offer: the size is asked ("20 inch", "245 inch" with no size holding it).
+		}
+		$split = $can ? (float) ( $tens % 10 ) + $part : null;
+		return array(
+			'qty'    => $can ? (int) floor( $tens / 10 ) : null,
+			'inches' => $split,
+			'size'   => $can ? Parser::size_for_inches( $split, $sizes ) : null,
+			'whole'  => $whole,
+		);
+	}
+
+	/**
+	 * A sentence's fractions of an inch as a speech engine or a keyboard
+	 * writes them, as decimals (pure, 0.46.38.1): "4 1/2" / "4-1/2" / "4½" /
+	 * "4 ½" → "4.5". Plain string work and an ASCII-only pattern: the
+	 * half sign is turned into " 1/2" by str_replace() first.
+	 *
+	 * @param string $text Text.
+	 * @return string
+	 */
+	public static function halves( $text ) {
+		$text = str_replace( "\xC2\xBD", ' 1/2', (string) $text ); // The half sign (U+00BD) in UTF-8.
+		return (string) preg_replace( '/(\d)[ \t-]+1\/2(?![\d\/])/', '$1.5', $text );
+	}
+
+	/**
 	 * The tokens of a bag sentence: Parser's (inch marks, "check in"),
-	 * with "two and a half" → 2.5 and "two point five" → 2.5.
+	 * with "two and a half" → 2.5 and "two point five" → 2.5; "4 1/2" →
+	 * 4.5 (halves()); "twenty four inch" → "24 inch", so a count and a size
+	 * run together are asked about like "24 inch" (0.46.38.1).
 	 *
 	 * @param string $text Text.
 	 * @return string[]
 	 */
 	public static function tokens( $text ) {
-		$tokens = Parser::check_in_tokens( Parser::tokenize( Parser::inch_marks( (string) $text ) ) );
+		$tokens = Parser::check_in_tokens( Parser::tokenize( Parser::inch_marks( self::halves( (string) $text ) ) ) );
+		$n      = count( $tokens );
+		for ( $i = 1; $i + 1 < $n; $i++ ) {
+			// "2 for inch", "3 to inch": how a speech engine writes "four" and "two" before an inch word.
+			if ( in_array( $tokens[ $i + 1 ], array( 'inch', 'inches' ), true ) && isset( self::SOUNDS_LIKE[ $tokens[ $i ] ] ) ) {
+				$tokens[ $i ] = self::SOUNDS_LIKE[ $tokens[ $i ] ];
+			}
+		}
+		return self::joined( $tokens );
+	}
+
+	/**
+	 * Number words run together into one token (pure): "twenty four inch"
+	 * → "24 inch", "two and a half" → 2.5, "two point five" → 2.5, "didnt"
+	 * → "did not". Running it twice changes nothing.
+	 *
+	 * @param string[] $tokens Tokens.
+	 * @return string[]
+	 */
+	private static function joined( array $tokens ) {
 		$out    = array();
 		$n      = count( $tokens );
 		for ( $i = 0; $i < $n; $i++ ) {
 			$value = self::number_of( $tokens[ $i ] );
+			if ( null !== $value && $value >= 20 && $value <= 90 && 0 === $value % 10 && ! ctype_digit( (string) $tokens[ $i ] ) && $i + 2 < $n && null !== self::number_of( $tokens[ $i + 1 ] ) && self::number_of( $tokens[ $i + 1 ] ) >= 1 && self::number_of( $tokens[ $i + 1 ] ) <= 9 && ! ctype_digit( (string) $tokens[ $i + 1 ] ) && in_array( $tokens[ $i + 2 ], array( 'inch', 'inches' ), true ) ) {
+				$out[] = (string) ( $value + self::number_of( $tokens[ $i + 1 ] ) ); // "twenty four inch" = "24 inch".
+				$i++;
+				continue;
+			}
 			if ( null !== $value && $i + 3 < $n && 'and' === $tokens[ $i + 1 ] && 'a' === $tokens[ $i + 2 ] && 'half' === $tokens[ $i + 3 ] ) {
 				$out[] = $value . '.5';
 				$i    += 3;
@@ -584,6 +714,114 @@ class Unpack_Parser {
 			$out[] = $tokens[ $i ];
 		}
 		return $out;
+	}
+
+	/**
+	 * The tokens that are a number word of a fish's name (pure): "six" in
+	 * "six line wrasse" when a line is called that.
+	 *
+	 * @param string[] $tokens Tokens.
+	 * @param array    $pairs  "6 line" => true, from the order's lines.
+	 * @return array Token index => true.
+	 */
+	private static function named( array $tokens, array $pairs ) {
+		$named = array();
+		$n     = count( $tokens );
+		for ( $i = 0; $pairs && $i + 1 < $n; $i++ ) {
+			$value = self::number_of( $tokens[ $i ] );
+			if ( null !== $value && isset( $pairs[ $value . ' ' . $tokens[ $i + 1 ] ] ) ) {
+				$named[ $i ] = true;
+			}
+		}
+		return $named;
+	}
+
+	/**
+	 * "in" after a number read as inches (pure, 0.46.38.1): only when the
+	 * words after it start the name of a fish on the order ("a 4 in six
+	 * line wrasse", "2 4 in purple firefish", "3 4 in tank test blenny" —
+	 * scored like the fish itself), and only when a count was said before
+	 * the size ("a", "2") or the size is above the phone's inch choices
+	 * ("24 in purple firefish", asked about as "2 fish · 4 in"). Never a
+	 * place: "2 in 511", "2 in tank 522", "2 in spa 521", "2 in QT 521" —
+	 * one word and then a number is a tank, whatever the word. "3 in six
+	 * line wrasse" with no count stays 3 fish, as before. The word becomes
+	 * "inch" in place, so no number is ever dropped.
+	 *
+	 * @param string[] $tokens Tokens.
+	 * @param array    $named  named().
+	 * @param array    $pool   Unpack::candidates() of the order's lines.
+	 * @return string[]
+	 */
+	private static function inch_in( array $tokens, array $named, array $pool ) {
+		$n = count( $tokens );
+		for ( $i = 1; $i + 1 < $n; $i++ ) {
+			$size  = $tokens[ $i - 1 ];
+			$sound = 'in' === $tokens[ $i ] && isset( self::SOUNDS_LIKE[ $size ] ) && $i >= 2 && Parser::is_number_token( $tokens[ $i - 2 ] ) && ! isset( $named[ $i - 2 ] );
+			if ( $sound ) {
+				$size = self::SOUNDS_LIKE[ $size ]; // "2 for in purple firefish": 2 fish · 4 in, when a fish follows.
+			}
+			if ( 'in' !== $tokens[ $i ] || isset( $named[ $i - 1 ] ) || ( ! Parser::is_number_token( $size ) && ! Parser::is_decimal_token( $size ) ) ) {
+				continue;
+			}
+			$before  = $i >= 2 ? $tokens[ $i - 2 ] : '';
+			$counted = '' !== $before && ! isset( $named[ $i - 2 ] ) && ( in_array( $before, array( 'a', 'an' ), true ) || Parser::is_number_token( $before ) );
+			$value   = Parser::is_decimal_token( $size ) ? (float) $size : (float) self::number_of( $size );
+			if ( ! $counted && $value <= self::MAX_INCH_CHOICE ) {
+				continue; // "3 in six line wrasse": 3 fish, as it always read.
+			}
+			$next = $i + 1;
+			while ( $next + 1 < $n && in_array( $tokens[ $next ], array( 'the', 'of' ), true ) ) {
+				$next++; // "a 4 in the six line wrasse": the name starts after "the".
+			}
+			if ( Parser::is_number_token( $tokens[ $next ] ) || Parser::is_decimal_token( $tokens[ $next ] ) ) {
+				$name = isset( $named[ $next ] ); // "2 in 511" is a tank; "a 4 in six line wrasse" a name.
+			} else {
+				$name = self::starts_name( $tokens, $next, $pool );
+			}
+			if ( $name ) {
+				$tokens[ $i - 1 ] = $size;
+				$tokens[ $i ]     = 'inch';
+			}
+		}
+		return $tokens;
+	}
+
+	/**
+	 * Whether the words from $from on start the name of a fish on the order
+	 * (pure, 0.46.38.1), a leading "the" / "of" skipped: the run of name words there ("tank" may be one:
+	 * Tank Test Blenny) scored like the fish itself. One word and then a
+	 * number is a place ("spa 521", "QT 512", "thank 521"), never a name.
+	 *
+	 * @param string[] $tokens Tokens.
+	 * @param int      $from   First index.
+	 * @param array    $pool   Unpack::candidates().
+	 * @return bool
+	 */
+	private static function starts_name( array $tokens, $from, array $pool ) {
+		$n     = count( $tokens );
+		$words = array();
+		$k     = $from;
+		while ( $k < $n && in_array( $tokens[ $k ], array( 'the', 'of' ), true ) ) {
+			$k++; // "a 4 in the six line wrasse" (0.46.38.1): "the" / "of" before a name is no word of it.
+		}
+		for ( ; $k < $n && count( $words ) < Parser::MAX_SPECIES_WORDS; $k++ ) {
+			$t = $tokens[ $k ];
+			if ( in_array( $t, array( 'tank', 'tanks' ), true ) ) {
+				$words[] = $t;
+				continue;
+			}
+			if ( Parser::is_number_token( $t ) || Parser::is_decimal_token( $t ) || in_array( $t, self::NOT_NAME, true ) || in_array( $t, Parser::FILLER_WORDS, true ) || Parser::is_verb( $t ) || Parser::is_day_word( $t ) ) {
+				break;
+			}
+			$words[] = $t;
+		}
+		$plain = array_diff( $words, array( 'tank', 'tanks' ) );
+		if ( ! $plain || ( 1 === count( $words ) && $k < $n && ( Parser::is_number_token( $tokens[ $k ] ) || Parser::is_decimal_token( $tokens[ $k ] ) ) ) ) {
+			return false;
+		}
+		$scored = Parser::match_species( $words, $pool );
+		return $scored && $scored[0]['score'] >= self::MIN_SCORE;
 	}
 
 	/**

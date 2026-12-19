@@ -294,12 +294,12 @@ check( 'it came after all on a received order: the line waits again, the order s
 check( 'and it is a waiting order again (listed on the phone)', in_array( $o5, array_column( Unpack_Bag::waiting_orders( $s5, $today, $settings ), 'id' ), true ) );
 
 echo "7. The day (decision 5) and the once-per-order question with Start QT late\n";
-check( 'decision 5 has one place: Unpack::LATE_BAG_DAYS = 1', 1 === Unpack::LATE_BAG_DAYS );
-check( 'Received today or yesterday: allowed; two days ago: refused; none or still to come: allowed', Unpack::day_ok( $today, $today ) && Unpack::day_ok( Replay::add_days( $today, -1 ), $today ) && ! Unpack::day_ok( Replay::add_days( $today, -2 ), $today ) && Unpack::day_ok( null, $today ) && Unpack::day_ok( Replay::add_days( $today, 3 ), $today ) );
-list( $s6, $o6 ) = up_store( $lines5, array( 'received_date' => Replay::add_days( $today, -2 ) ) );
+check( 'decision 5 has one place: Unpack::LATE_BAG_DAYS = Replay::QT_START_MAX_LATE (14 since 0.46.38.1)', Replay::QT_START_MAX_LATE === Unpack::LATE_BAG_DAYS && 14 === Unpack::LATE_BAG_DAYS );
+check( 'Received today, yesterday or up to 14 days ago: allowed; 15 days ago: refused; none or still to come: allowed', Unpack::day_ok( $today, $today ) && Unpack::day_ok( Replay::add_days( $today, -1 ), $today ) && Unpack::day_ok( Replay::add_days( $today, -14 ), $today ) && ! Unpack::day_ok( Replay::add_days( $today, -15 ), $today ) && Unpack::day_ok( null, $today ) && Unpack::day_ok( Replay::add_days( $today, 3 ), $today ) );
+list( $s6, $o6 ) = up_store( $lines5, array( 'received_date' => Replay::add_days( $today, -15 ) ) );
 $n0 = $s6->event_count();
 $late = up_bag( $s6, $o6, 1, array( 'qty' => 1, 'parts' => array( array( 'tank' => 511, 'qty' => 1 ) ) ) );
-check( 'a bag two days after Received: refused, nothing written', false !== strpos( (string) ( $late['error'] ?? '' ), 'go on a fish order of their own' ) && $n0 === $s6->event_count() );
+check( 'a bag 15 days after Received: refused, nothing written', false !== strpos( (string) ( $late['error'] ?? '' ), 'go on a fish order of their own' ) && $n0 === $s6->event_count() );
 $fix = up_bag( $s6, $o6, 1, array( 'qty' => 1, 'received' => $today, 'parts' => array( array( 'tank' => 511, 'qty' => 1 ) ) ) );
 check( '"When did these fish come in? Today" (nothing in yet): the order\'s Received day becomes today and the bag goes in', '' === (string) ( $fix['error'] ?? '' ) && $today === $s6->order( $o6 )['received_date'], json_encode( $fix ) );
 list( $s7, $o7 ) = up_store( $lines5, array( 'received_date' => null ) );

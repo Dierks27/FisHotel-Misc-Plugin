@@ -310,6 +310,8 @@ class Admin {
 			$fish_tanks   = $tables_ok ? self::existing_tanks( $store->tanks( false ) ) : array();
 			$picks        = $tables_ok ? Front_Desk::picks( $store ) : array( 'suppliers' => array(), 'origins' => array() );
 			$product_states = Admin_No_Product::stay_states( $store, array_merge( $stays, $closed_stays ) ); // One read: which stays have no product yet.
+			// The groups of their lines, in one read: "Correct fish…" on a split group hides its Sci name box for another fish (0.46.38.1).
+			$line_groups    = $tables_ok ? $store->line_groups( array_column( array_merge( $stays, $closed_stays ), 'order_line_id' ) ) : array();
 			// Where the shop's stock and the tanks differ. Always worked out from EVERY open group of the products
 			// listed — a filter (one tank, "Ready now", past due…) hides groups, and the shop's stock stands for
 			// all of them: counted from the filtered list alone it would say "the shop has more than the tanks can
@@ -1423,6 +1425,7 @@ class Admin {
 					'holdTyped'     => __( 'A name typed, no account: no order takes these by itself — you will be asked when one comes in.', 'fishotel-misc-plugin' ),
 					'saved'          => __( 'Saved.', 'fishotel-misc-plugin' ),
 					'error'          => __( 'Something went wrong. Please try again.', 'fishotel-misc-plugin' ),
+					'notSaved'       => __( 'Not saved.', 'fishotel-misc-plugin' ), // A fish order Save that did not go through: beside the Save button until the next Save or typing (0.46.38.1).
 					'forumMoved'     => __( 'Moved. Press Save to keep it.', 'fishotel-misc-plugin' ),
 					// A request refused because the page's security key is old, or the login ended (staleReply()).
 					'staleNonce'     => __( 'Nothing was saved: this page has been open a long time and its security key ran out. What you typed is still here. The page is getting a new key now — press the button again in a moment. (If WordPress asks you to log in, log in in that box first.)', 'fishotel-misc-plugin' ),
@@ -1446,7 +1449,7 @@ class Admin {
 					'howMany'        => __( 'How many?', 'fishotel-misc-plugin' ),
 					'whichTank'      => __( 'Move to which tank number?', 'fishotel-misc-plugin' ),
 					'whyMove'        => __( 'Why? (optional: clear building / bullying / pairing / hospital / other)', 'fishotel-misc-plugin' ),
-					'confirmCheckin' => __( 'Check the received fish in? Each line with fish becomes a group in a Spa (quarantine) tank, received today; lines already in a tank are skipped. The order becomes "received".', 'fishotel-misc-plugin' ),
+					'confirmCheckin' => __( 'Check the received fish in? Each line with fish becomes a group in a Spa (quarantine) tank, received today; lines of this order that were already checked in are skipped. The order becomes "received".', 'fishotel-misc-plugin' ),
 					'confirmDelete'  => __( 'Delete this fish order and its lines?', 'fishotel-misc-plugin' ),
 					'confirmSpecies' => __( 'Remove this species from the list?', 'fishotel-misc-plugin' ),
 					'unsavedLines'   => __( 'Save the order first.', 'fishotel-misc-plugin' ),
@@ -1461,6 +1464,12 @@ class Admin {
 					'whichFish'      => __( 'Which fish? Type or pick one — or tick "Still unknown (??)".', 'fishotel-misc-plugin' ),
 					'fishHint'       => __( 'the real fish: type for products, the species list and the fish of your fish orders, or a name of your own', 'fishotel-misc-plugin' ),
 					'unknownHint'    => __( 'what it looks like (optional)', 'fishotel-misc-plugin' ),
+					/* translators: %s: a scientific name */
+					'sentAs'         => __( 'sent as: %s', 'fishotel-misc-plugin' ), // Under an empty Sci name (0.46.38.1).
+					/* translators: %s: a line number */
+					'autoTankOne'    => __( 'Line %s: no tank chosen — the site picks one.', 'fishotel-misc-plugin' ),
+					/* translators: %s: line numbers, "4, 9" */
+					'autoTankMany'   => __( 'Lines %s: no tank chosen — the site picks one.', 'fishotel-misc-plugin' ),
 					'notStandard'    => __( 'not a standard size', 'fishotel-misc-plugin' ),
 					'box'            => Admin_Workbook::box_strings(),
 				),

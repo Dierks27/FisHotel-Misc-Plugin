@@ -39,6 +39,7 @@ php  includes/sections/clean-room/tests/parser-test.php
 php  includes/sections/clean-room/tests/qr-test.php
 php  includes/sections/clean-room/tests/csv-test.php
 php  includes/sections/clean-room/tests/front-desk-test.php
+php  includes/sections/clean-room/tests/front-desk-voice-test.php # 0.46.38.1: the Voice check's switch (&voice=1 only, &calc=1 unchanged), its script on its address only, its words
 php  includes/sections/clean-room/tests/loss-stock-test.php     # 0.46.31: a loss and the shop's stock (Loss_Stock): the switch, every loss path, a recount that finds fewer, the rule, Undo, notes, lock, sizes, check-in DOA, the stock box
 php  includes/sections/clean-room/tests/loss-stock-shop-test.php # 0.46.31: the WooCommerce side (Loss_Stock_Shop): one request per lock, an old lock taken over once, the Trash, the PIN person's name
 php  includes/sections/clean-room/tests/costing-test.php
@@ -92,6 +93,10 @@ php  includes/sections/clean-room/tests/unpack-bag-order-test.php # 0.46.37: Unp
 php  includes/sections/clean-room/tests/unpack-split-undo-test.php # 0.46.37: History's Undo of a split row takes back the whole split; a bag's Undo sees a count of the part it split off; the Undo of a bag that moved an emptied group puts it back
 php  includes/sections/clean-room/tests/undo-whole-test.php     # 0.46.37: an Undo of several rows is whole or not at all — the refusal table (every kind of Undo × every later thing)
 php  includes/sections/clean-room/tests/unpack-bag-note-test.php # 0.46.37: Unpack::parse_bag_note() without a pattern over the middle dot, the same answers as before
+php  includes/sections/clean-room/tests/unpack-late-test.php    # 0.46.38.1: Unpack days after Received — the 14-day rule, "4 days ago", the order on the phone, phone = desk (groups, day numbers, Ready to ship, lines, To do, exports, the saved Start QT late)
+php  includes/sections/clean-room/tests/unpack-voice-test.php   # 0.46.38.1: Unpack — the lead words, every way a size is written, "24 inch" asked as "2 fish · 4 in?"
+php  includes/sections/clean-room/tests/sci-name-test.php       # 0.46.38.1: "Correct the fish…" keeps the Sci name — the list's name, "sent as" kept and shown, Use it / none, the same fish, the count, a split group of another fish
+php  includes/sections/clean-room/tests/checkin-words-test.php  # 0.46.38.1: the check-in's words — "already checked in", groups with no live fish, "in that water since 12-14-26"
 php  includes/sections/clean-room/tests/stats-test.php
 php  includes/sections/clean-room/tests/stats-prices-test.php
 php  includes/sections/clean-room/tests/stats-sales-test.php
@@ -167,8 +172,10 @@ node includes/sections/clean-room/tests/qt-start.test.js        # 0.46.36: the o
 node includes/sections/clean-room/tests/qt-pending.test.js     # 0.46.38: the order page's Save and Start QT late — what it posts (the drawn day too), the leave question after kept / not kept / forgotten / changed, the warning apart, the date box
 node includes/sections/clean-room/tests/todo-dose.test.js       # 0.46.38: the desk's To do — what Log this dose posts (what its line showed), which refusals reload, the answer beside the block
 node includes/sections/clean-room/tests/qt-start-phone.test.js  # 0.46.36: the phone — waiting / QT started words, the strip, which groups move, the read-back (never counted down), voice
+node includes/sections/clean-room/tests/front-desk-voice.test.js  # 0.46.38.1: the Voice check — the reader on the owner's sentences, the three wake phrases and the almost ones, a faked recogniser (restarts, give up after 5 quick stops, page hidden), yes only after a read-back with the wake phrase, the report, the wiring
 node includes/sections/clean-room/tests/front-desk-unpack.test.js # 0.46.36: the Unpack screens — sizes as the server's, the draft, the read-back's words, the list, what Yes posts, the wiring
 node includes/sections/clean-room/tests/front-desk-unpack-screens.test.js # 0.46.37: the Unpack screens mounted — "did not come" for one of two lines, Yes ready after a refusal, the once-per-order question's first answers
+node includes/sections/clean-room/tests/front-desk-unpack-late.test.js # 0.46.38.1: the Unpack screens days after Received — "4 days ago", the order's day first, the saved Start QT late, the tank scanned, "24 inch", nextStep(), What you can say
 node includes/sections/clean-room/tests/sizes-tidy.test.js
 node includes/sections/clean-room/tests/dose-math.test.js
 node includes/sections/clean-room/tests/front-desk-dose.test.js
@@ -176,6 +183,7 @@ node includes/sections/clean-room/tests/front-desk-status.test.js
 node includes/sections/clean-room/tests/medications-admin.test.js
 node includes/sections/clean-room/tests/order-import.test.js
 node includes/sections/clean-room/tests/order-entry.test.js
+node includes/sections/clean-room/tests/order-page.test.js       # 0.46.38.1: the fish order page — the Sci name box, Save tidies and keeps the line, needed boxes, "Did not come" at the bottom
 node includes/sections/clean-room/tests/temp-tanks.test.js
 node includes/sections/clean-room/tests/front-desk-feeding.test.js
 node includes/sections/clean-room/tests/us-dates.test.js
@@ -876,6 +884,78 @@ system temp directory (`FH_TEST_TMP` overrides).
   while it is today or still to come (`whenDefaults()`); every bag
   undone: the question is asked again, the old answer is not sent (the
   phone forgets it once a bag is in).
+- **unpack-late-test.php** (0.46.38.1) — the fish unpacked at the desk on
+  the Received day (a Received number typed on every line, nothing checked
+  in) and confirmed on the phone 4 days later: `Unpack::LATE_BAG_DAYS` is
+  `Replay::QT_START_MAX_LATE` (14), 14 days allowed, 15 refused with "more
+  than 14 days ago"; `late_note()` ("Received 12-14-26, 4 days ago", none
+  for today / yesterday); the order listed, its screen (`earliest`,
+  `lateNote`, `qtPending`), the desk's card; the same order confirmed on
+  the phone (Start QT late on a day already over, a bag per tank, one line
+  in two tanks, one dead, one typed 0) and checked in at the desk with the
+  same tanks and QT start ends with the same groups (Received day, QT
+  start, day number, Ready to ship suggestion, landed cost), lines, order
+  header, dates of every arrival and loss, To do and tank cards and three
+  exports, and the saved Start QT late forgotten in both; an all-dead
+  first bag keeps the QT start for the next lines; unticked, the saved day
+  is forgotten; a day still to come is kept as before; the answer refused
+  for a day still to come or 15 days back, nothing written. Fails on
+  0.46.38.
+- **unpack-voice-test.php** (0.46.38.1) — `Unpack_Parser` with the owner's
+  lead words (Confirmed received, Received, Confirm, Check in) in any
+  capitals and with filler words; every way a speech engine writes a size
+  (4", 4 inch, 4 inches, 4 in, four inch, 4-inch, 4 and a half inch, 4.5,
+  4 1/2, 4-1/2, 4½); "6 in tank 522" and "6 inch" as before; "24 inch",
+  "24"", "twenty four inch", "24 inches", "24-inch": never taken, the split
+  reading offered (and the whole one only when a size holds it); 12 / 36 /
+  99; 20 and 10 and a count said apart: a size question; within the chips:
+  no split; the alternative with nothing to ask wins; "N in" before a
+  place word ("2 in spa 521", QT, quarantine, system, bin, number, thank)
+  is a tank, never inches, and "3 in six line wrasse" is 3 fish; Spa and
+  QT name a tank as "tank" does, inside a split sentence too ("2 in spa
+  521 and 1 in spa 522" = 2 + 1, never 0 + 0); a "the" / "of" between the
+  size and the name ("a 4 in the six line wrasse" = 1 fish · 4 in, "24 in
+  the purple firefish" asked). Fails on 0.46.38.
+- **sci-name-test.php** (0.46.38.1) — the Sci name on "Correct the
+  fish…", on the in-memory store (9a / 9b, leftovers: `stay_others()` and
+  `Store::line_groups()` agree with what the server does for a split
+  group; a split group of another fish corrected back keeps the line's
+  own Sci name): a picked product with no species-list
+  row brings the product's own name (it used to blank the line's), a
+  picked species-list fish its name, worked out again by the server
+  (never taken from the post); a name typed in the box is stored as typed
+  (cleaned); a fish on no record leaves it empty and keeps the old name as
+  `sci_sent_as` (the first time only, never lost), "Use it" stores it,
+  "none" only hides the note; the same fish typed again changes nothing;
+  Still unknown (??) as before; the phone and an older page keep the old
+  rule with the product's name; the count "N sci names to look up" and
+  the note on the order line and the Stays tab; data from before the
+  update shows nothing; schema 1.10 and its gate; a split group corrected
+  to another fish never writes its line's Sci name and has no box
+  (`stay_sci()`); the name the list shows is the one stored — the
+  product's own first, as the search shows it (`record_names()`); a long
+  name cut by whole letters. Fails on 0.46.38.
+- **checkin-words-test.php** (0.46.38.1) — the check-in's question, the
+  button's title and the result say "lines of this order that were
+  already checked in are skipped" / "(already checked in, or nothing
+  received)" — never "already in a tank"; `Orders::no_live_groups()` and
+  the result's "5 groups came in with no live fish (all dead on arrival),
+  so they have no QT start." only when that is why fewer groups start QT;
+  `Qt_Start::dosing_sentence()` "since 12-14-26" for fish received before
+  today ("from today" on the day, for a day to come and for every caller
+  that gives no day), the order page's panel on the fake store, and the
+  phone's read-back and the desk's Arrival passing their day. Fails on
+  0.46.38.
+- **front-desk-unpack-late.test.js** (0.46.38.1) — `lateNote()` /
+  `daysAgo()` / `addDays()` (the server's words); `whenDefaults()` /
+  `whenChoices()` / `whenNotes()`: the order's own day first and chosen up
+  to 14 days back, the saved Start QT late ticked (not when outside
+  Received … +14), "This changes the order's Received date …"; the
+  read-back's late line; the tank scanned (`bagDraft(read, line,
+  pageTank)`, "the tank you scanned", a said tank wins); the split taps
+  (`splitChoices()`, `applySplit()`, Yes waits); `nextStep()`; the screens
+  mounted: the question, the list's late line, What you can say, the bag
+  sheet's late line, what Yes posts (12-14 and 12-16), the tank page.
 - **supplier-fill-test.php** (0.46.36) — an order checked in with an empty
   Supplier box, then saved with one: the groups (split-off ones too) that
   have none take it and the message says how many; a supplier a group had
@@ -1916,6 +1996,47 @@ system temp directory (`FH_TEST_TMP` overrides).
   (`packLines()`, half an emoji replaced), "1 line", where the focus
   goes back to when the arrived preview is drawn again, and that the
   page code never writes HTML from data.
+- **order-page.test.js** (0.46.38.1) — the fish order page's rules, on
+  `js/clean-room-admin.js` and `js/order-entry.js` without a DOM: the
+  "Correct the fish…" Sci name box (`sciAfterFish()`, `sentNote()`); the
+  Save that tidies — `foldAfterSave()` (every open split editor, an
+  unused offer stays), `placeAnchor()` (the line he is in, else the first
+  under the headings, never a line the Save moves), the `fhcr:saved`
+  wiring after a successful reply only, and "Correct the fish…"
+  remembering the line before its reload; the needed boxes
+  (`neededOf()`: live fish, Tank "auto" unless split, Size "—"; nothing
+  for no fish / all dead / checked in; `neededText()`, `autoTankText()`
+  in the check-in question; the tone over the box's own colour with its
+  title and screen-reader words); "Did not come" (`shownOrder()`,
+  `postOrder()`, `packLines()` posting in line order, rows moved only on
+  load and after a Save, numbers renumbered by line order, Add line above
+  the divider, the divider an ordinary row); a Save that moves a row
+  leaves nothing "unsaved" (`formSnapshot()` reads fields by name; the
+  page is marked saved again after the tidy), and the amber "N sci names
+  to look up" redrawn after a Save (`sciLookText()`), its link opening
+  Entry. Fails on 0.46.38. Leftovers of the same update (fail on
+  d6812e0): a Save that did not go through stays said beside the Save
+  button and in the line's cell until the next Save or typing
+  (`saveFailedText()`, the handler's wiring), and a split group's
+  "Correct fish…" hides its Sci name box for a fish the line would not
+  follow (`sciBoxHidden()`).
+- **front-desk-voice.test.js** (0.46.38.1) — the Voice check
+  (`js/front-desk-voice.js`) in node: the reader on the owner's sentences
+  (4", 4″, 4 inches, 4 in, 4-inch, 4.5, 4 and a half, 4 1/2, filler words,
+  "6 inch" a size never 6 fish, "24 inch" → 2 fish · 4 in?, "10 inch" not
+  split, did not come), the three wake phrases and the almost ones; the
+  session with a faked recogniser and its own clock: interim and final
+  results with three alternatives, a wake phrase alone then the command
+  in the next session, restart counting, the give-up after 5 quick stops,
+  the page hidden stops and never restarts, yes only after a read-back,
+  in 10 seconds and with the wake phrase, what is heard while it talks
+  never acted on, the screen lock, the report, a browser that cannot
+  listen; the wiring (its own view, the picker's link, no request in it).
+- **front-desk-voice-test.php** (0.46.38.1) — `Front_Desk::view_param()`
+  (voice only for the literal &voice=1, calc as before and first, nothing
+  otherwise), `script_files()` (the same four scripts for every other
+  address, the Voice check's just before front-desk.js), every word the
+  screen asks for sent by `voice_i18n()`, the picker's link words.
 - **order-entry.test.js** — the Entry view's pure helpers
   (`js/order-entry.js`), held to the same expectations as
   splits-test.php: a line's `split` field read and written, what is
@@ -2031,7 +2152,24 @@ system temp directory (`FH_TEST_TMP` overrides).
   `fixtures/unknown-names.json`; `existingPost()` (the Stays tab's
   "Add fish already here": Unknown when empty, "still in QT" in a
   quarantine tank, a picked product kept only while its name stands, an
-  unknown fish as "??").
+  unknown fish as "??"); the fish search's suggestion list never cut
+  off: the stylesheet read rule by rule — the "Identify… / Correct the
+  fish…" panel's cell is `overflow: visible` over every rule that clips
+  a table cell (the order grid's `overflow: hidden` left one fish of
+  the list showing) — and `suggestPlace()` (under the input, above it
+  at the bottom of a table's scrolling wrapper, shortened to fit when
+  neither side has room), called as every list opens; the fish order's frozen
+  column headings, read from the stylesheet with its `@media` /
+  `@container` blocks: sticky under the admin bar's height variable,
+  opaque, layered under an open suggestion list, screen only, top 0 on a
+  phone, the lines wrapper no scroll box while the table fits and no
+  other rule making a box around the headings scroll, and for Entry,
+  More columns and Numbers one narrow block each whose threshold is
+  the min-width it gives that table (1040 / 1020 px = the min-widths
+  those views already had) and that gives the wrapper no scroll box (the
+  page scrolls sideways; a box of its own took the headings out of the
+  window); the 12 px under the table are the frame's margin, none on the
+  wrapper inside it (it would not merge with the next paragraph's).
 - **sizes-tidy.test.js** — the tidy-up page's helpers (`js/sizes-tidy.js`):
   which rows count as set by hand, the fields of a request, and the loop
   that steps a run — to the end, through a failed step that is asked
