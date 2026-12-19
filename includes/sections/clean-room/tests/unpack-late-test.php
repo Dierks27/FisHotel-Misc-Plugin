@@ -165,7 +165,38 @@ function late_todo( $store ) {
 		}
 	}
 	ksort( $tanks );
-	return array( 'tanks' => $tanks, 'todo' => json_decode( preg_replace( '/"(id|stay_id|event_id|created_at|updated_at|logged_at)":("[^"]*"|\d+|null)/', '"$1":0', (string) wp_json_encode( $room['todo'] ) ), true ) );
+	$todo = json_decode( preg_replace( '/"(id|stay_id|event_id|created_at|updated_at|logged_at)":("[^"]*"|\d+|null)/', '"$1":0', (string) wp_json_encode( $room['todo'] ) ), true );
+	if ( isset( $todo['missed'] ) ) {
+		$todo['missed'] = late_no_group_ids( $todo['missed'] );
+	}
+	return array( 'tanks' => $tanks, 'todo' => $todo );
+}
+
+/**
+ * What was missed (0.46.39, under 'missed') names groups by stay id: a
+ * missed line's 'groups' (a list of ids) and maps keyed by id ('members',
+ * 'per_group', 'steps', 'shift', 'moves', …). The phone and the desk create
+ * the same groups in another order, so a list of ids is compared as how
+ * many, and a map keyed by id as its values, sorted.
+ */
+function late_no_group_ids( $value ) {
+	if ( ! is_array( $value ) ) {
+		return $value;
+	}
+	foreach ( $value as $k => $v ) {
+		$value[ $k ] = late_no_group_ids( $v );
+	}
+	foreach ( $value as $k => $v ) {
+		if ( 'groups' === $k && is_array( $v ) && array_values( $v ) === $v && count( $v ) === count( array_filter( $v, 'is_int' ) ) ) {
+			$value[ $k ] = count( $v );
+		}
+	}
+	if ( $value && array_values( $value ) !== $value && count( $value ) === count( array_filter( array_keys( $value ), 'is_int' ) ) ) {
+		$all = array_map( 'wp_json_encode', array_values( $value ) );
+		sort( $all );
+		return $all;
+	}
+	return $value;
 }
 
 $lines = array(
