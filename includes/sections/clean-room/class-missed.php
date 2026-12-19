@@ -307,7 +307,7 @@ class Missed {
 				$log = array( array( '', $sig ) );
 			} elseif ( $last[1] !== $sig && Replay::is_date( $today ) && ( '' === $last[0] || strcmp( (string) $today, $last[0] ) >= 0 ) ) {
 				// The day's last entry is the day's schedule; the day's earlier ones stay as what that day's To do may
-				// have been drawn on (stints(): its finish; step_lines(): its one-day facts).
+				// have been drawn on (step_lines(), run_shown(): its one-day facts only — never a finish, D6).
 				$day = array();
 				while ( $log && (string) $today === $log[ count( $log ) - 1 ][0] ) {
 					array_unshift( $day, array_pop( $log ) );
@@ -2374,13 +2374,12 @@ class Missed {
 	 * schedule of the water it stood in really changed (the plan log) — a
 	 * change is a stint boundary like a move, and its day belongs to the
 	 * new schedule. Each: [ from, to (the next stint's first day; '' = it
-	 * stands there now), water, body (plan_at()), it ends with a change,
-	 * a morning ]. A morning (from = to) is one of the day's earlier
-	 * schedules of that water (the day's To do may have been drawn on it) —
-	 * only its finish counts. A day that ends on the schedule it began with
-	 * is no change: no stint, no morning (with_plans()). A judged group
-	 * stood in one water from its QT start (judged()): no water it left is
-	 * ever finish-checked.
+	 * stands there now), water, body (plan_at()), it ends with a change ].
+	 * A day's only boundary is its last schedule (ROUND-6D D6): one it had
+	 * before that is never a stint, and a day that ends on the schedule it
+	 * began with is no change at all (with_plans()). A judged group stood in
+	 * one water from its QT start (judged()): no water it left is ever
+	 * finish-checked.
 	 *
 	 * @param array[] $timeline timeline().
 	 * @param array   $waters   Every water (a water the log does not know: as it is now).
@@ -2399,7 +2398,6 @@ class Missed {
 				break;
 			}
 			$cuts    = array( $from );
-			$morning = array(); // cut => [ sig, … ]: the day's schedules before its last (the To do of that morning).
 			$log     = array_values( (array) ( $option['plans'][ $w ]['log'] ?? array() ) );
 			$same    = array(); // The days that end on the schedule they began with: no change (with_plans()).
 			$was     = '';
@@ -2424,16 +2422,9 @@ class Missed {
 				}
 				if ( $last ) {
 					$cuts[] = (string) $one[0];
-				} else {
-					$morning[ (string) $one[0] ][] = (string) $one[1];
 				}
 			}
 			foreach ( $cuts as $k => $cut ) {
-				foreach ( $k > 0 ? ( $morning[ $cut ] ?? array() ) : array() as $sig ) {
-					// A schedule the day had before its last one: its To do may have been drawn on it — a group that
-					// finished on it that morning finished (history(): its finish only).
-					$out[] = array( $cut, $cut, $w, ( (array) ( $option['bodies'][ $sig ] ?? array() ) ) + array( 'sig' => $sig ), false, true );
-				}
 				$body = self::plan_at( $option, $w, $cut );
 				if ( null === $body ) {
 					$body = isset( $waters[ $w ] ) ? array(
@@ -2451,7 +2442,7 @@ class Missed {
 					);
 				}
 				// The fifth part: it ends with a schedule change of the same water (not a move).
-				$out[] = array( $cut, isset( $cuts[ $k + 1 ] ) ? $cuts[ $k + 1 ] : $to, $w, $body, isset( $cuts[ $k + 1 ] ), false );
+				$out[] = array( $cut, isset( $cuts[ $k + 1 ] ) ? $cuts[ $k + 1 ] : $to, $w, $body, isset( $cuts[ $k + 1 ] ) );
 			}
 		}
 		return $out;
@@ -2945,12 +2936,9 @@ class Missed {
 		foreach ( $stints as $st ) {
 			list( $from, $left, $w, $body, $changed ) = $st;
 			$now                            = '' === $left;
-			$morning                        = ! empty( $st[5] );
-			if ( ( ! $now && strcmp( $left, $start ) <= 0 ) || empty( $body['quarantine'] ) || ( $morning && strcmp( $from, $start ) < 0 ) ) {
+			if ( ( ! $now && strcmp( $left, $start ) <= 0 ) || empty( $body['quarantine'] ) ) {
 				continue; // Left before its QT start, or no quarantine water.
 			}
-			// A morning (stints()): only whether the group finished on it; nothing else of it is kept.
-			$saved = $morning ? array( $cur, $out ) : null;
 			if ( $now ) {
 				$out['now']  = $st; // The stint it is in now: water() walks it.
 				$out['prev'] = array_map( static function ( array $c ) use ( $prev, $w, $from ) {
@@ -3028,9 +3016,10 @@ class Missed {
 			$move = self::end_day( (array) $body['steps'] );
 			$fin  = $move > 0 && $all ? Replay::add_days( $rstart, $move - 1 + $days ) : '';
 			$out['shifts'][] = array( $from, $left, $days, $w );
-			if ( '' !== $fin && strcmp( $fin, $left ) <= 0 ) {
+			if ( '' !== $fin && ( $changed ? strcmp( $fin, $left ) < 0 : strcmp( $fin, $left ) <= 0 ) ) {
 				// It reached that stint's bath and move day with every run of it finished (that day came while it stood
-				// there, also when it moved on that day): finished is finished, on that day.
+				// there, also when it moved on that day): finished is finished, on that day. A day whose schedule changed
+				// is the schedule it ended on (D6): the one before finishes nobody on it.
 				$out['finished']  = self::latest( array( $fin, $from ) );
 				$out['fin_shift'] = $days;
 				$out['fin_day']   = $out['finished']; // Never a day before it came into that water (water() shows the same).
@@ -3040,9 +3029,6 @@ class Missed {
 					$out['fin_walks'][ $med ] = $out['done'][ $med ] ?? ( 'done' === $then['state'] ? $then : $c['walk'] );
 				}
 				break;
-			}
-			if ( null !== $saved ) {
-				list( $cur, $out ) = $saved;
 			}
 		}
 		// The runs the stint it is in now has none of (any, once it finished): kept from the last stint that had them.

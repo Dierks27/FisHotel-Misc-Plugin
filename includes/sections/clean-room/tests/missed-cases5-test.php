@@ -748,12 +748,14 @@ check_same(
 	$seen
 );
 
-// P3, finished is finished — the morning of a day a change came and went (verify5b finmove3, driver seed 120267; FR,
-// driver seed 52912), in one building. Test Goby (511) from 12-01, Metronidazole 12-07 one day late (shift 2: bath
-// 12-18), every other step done, the copper reading of 12-16 not logged. On the morning of 12-17 "the bath day follows
-// the runs" is switched off: that morning the group reads finished on 12-17 (S6.6). That evening (a) it is moved to 512
+// P3, finished is finished — a day a change came in the morning (verify5b finmove3, driver seed 120267; FR, driver
+// seed 52912), in one building. Test Goby (511) from 12-01, Metronidazole 12-07 one day late (shift 2: bath 12-18),
+// every other step done, the copper reading of 12-16 not logged. On the morning of 12-17 "the bath day follows the
+// runs" is switched off: that morning the group reads finished on 12-17 (S6.6). That evening (a) it is moved to 512
 // (its own building), or (b) Building 500 is changed to Trifecta, or (c) nothing happens. On 12-18, 12-19 and 12-20 it is
-// still finished on 12-17, its bath and move day shown 12-17, and the line of 12-16 stays.
+// still finished on 12-17, its bath and move day shown 12-17, and the line of 12-16 stays — in (b) because the schedule
+// the day ended on (Trifecta, the tick off: its day 15 is 12-15, before the day it came in force) finishes it on 12-17
+// too (ROUND-6D D6: the finish follows the schedule the day ended on; A36 c1 has an evening schedule that reads later).
 foreach ( array( 'move', 'change', 'none' ) as $how ) {
 	$s = fresh();
 	$g = group( $s, 511, 'Test Goby', 3, d( 1 ) );

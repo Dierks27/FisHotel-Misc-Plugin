@@ -68,7 +68,7 @@ php  includes/sections/clean-room/tests/missed-lines-test.php   # 0.46.39: the a
 php  includes/sections/clean-room/tests/missed-alert-test.php   # 0.46.39: round 2's second part — no bag or same-day retype hides a red line, reads once per request, the bath day said at once, every answer pressed twice
 php  includes/sections/clean-room/tests/missed-invariants-test.php # 0.46.39 rounds 3–6: the judged() model, J1–J6 and I1–I12 every morning of 32 random quarantines (six in ten "plain": one batch per Spa building; the others two Spas and a temporary tank on any schedule, past orders, schedules really changed, every answer, every press), the faults of rounds 2–4 by hand
 php  includes/sections/clean-room/tests/missed-cases6-test.php  # 0.46.39 round 6: one batch, one Spa building — moved between Spa buildings and came into a running quarantine read as 0.46.38 and are listed (crjoin, closejoin, latejoin, heldjoin, leftchange, a move with a line open, a batch of three, the finish tick and the install day, one line's words after a move in one building), by hand
-php  includes/sections/clean-room/tests/missed-cases5-test.php  # 0.46.39 round 5: only Spa buildings judged (the gate, the Not checked line), a past order, a run done stays done after a rule change, the words, day one, a change day, the finish tick, who came into a running quarantine, finished on a morning, should 2 and 5, by hand
+php  includes/sections/clean-room/tests/missed-cases5-test.php  # 0.46.39 round 5: only Spa buildings judged (the gate, the Not checked line), a past order, a run done stays done after a rule change, the words, day one, a change day, the finish tick, who came into a running quarantine, finished on a morning (the schedule the day ended on), should 2 and 5, by hand
 php  includes/sections/clean-room/tests/missed-facts-test.php   # 0.46.39 round 3: the cases by hand — the owner's runs, the install day, a group typed in late, presses that change nothing, a schedule really changed, the copper start answered each way, groups and lines
 php  includes/sections/clean-room/tests/todo-missed-golden-test.php # 0.46.39: nothing missed reads exactly as 0.46.38 (golden file written by 0.46.38); the desk's red box, read only
 php  includes/sections/clean-room/tests/missed-agree-test.php  # 0.46.39: the runs drive what is due; desk, phone, tank screen, Dose sheet and Board agree
@@ -1008,10 +1008,13 @@ system temp directory (`FH_TEST_TMP` overrides).
   group that went into a tank leaves the lines that named only it). I12:
   a one-day line is about a step the To do of its water showed on its day.
   Some worlds change a building's schedule before a morning's To do and to
-  another that evening (I11 then: a group that morning showed finished
-  stays finished; when that evening goes back to the schedule the day
-  began with, the day is no change and the finish is read again the next
-  morning, as 0.46.38 — seed 870436). Three worlds in four have judged groups only (no temporary tank; a
+  another that evening (I11, ROUND-6D D6.3: a finish day seen on a
+  morning stays every later morning through every change made on a later
+  day; a group first seen finished on the morning of its finish day whose
+  building's schedule — or a medication's numbers, or the finish tick —
+  changed after that read and stayed changed at the day's end is read
+  again the next morning, on the schedule the day ended on, as 0.46.38;
+  seeds 870436, 52912). Three worlds in four have judged groups only (no temporary tank; a
   building's groups come in on one day; no group moves into a building
   another stands in); the run says how many. The tank
   cases of rounds 3 and 4 (A10, A26–A29) now say "not judged, as
@@ -1052,7 +1055,8 @@ system temp directory (`FH_TEST_TMP` overrides).
   building's schedule changed before the To do was drawn and back (or on)
   that evening — nothing the To do of that day did not show is listed (no
   "No copper reading" under 14 Day CF when the To do was Trifecta's), the
-  Clean Room day as before; A32: the finish tick switched while a run is
+  Clean Room day as before (on to CQ that evening: CQ's, the schedule the
+  day ended on — ROUND-6D); A32: the finish tick switched while a run is
   broken keeps the run's number and lines (driver seed 651910); A33: one
   run line for groups at different doses names them in the order they
   were entered, the same words after a move between two tanks of one
@@ -1063,7 +1067,18 @@ system temp directory (`FH_TEST_TMP` overrides).
   is one due the day the run was switched off in Settings and on again
   (the To do lists the schedule's own step) (I1
   leaves out a run whose due days all had such a schedule, from the
-  schedules the test itself made); A35
+  schedules the test itself made); A36 (ROUND-6D D6, the dates on paper
+  in the comments): a day with more than one schedule — an afternoon
+  flip, three changes before the To do, one 6:30 AM change on the move
+  day, the finish tick switched off before the To do and the schedule
+  changed that evening (FUZZ-5 seed 52912's shape) — reads the schedule
+  the day ended on: the Clean Room day, the To do, the card, the Fish
+  groups tab and Today as 0.46.38, nothing past due early, nothing listed
+  or held; the same with the day's copper test not done (every schedule
+  of the day asked it): listed; moved to the Clean Room at noon of its
+  move day and the schedule changed that evening: nothing listed or
+  asked; a change on a later day: the Clean Room day stays (done is
+  done); A35
   (seed 941570): Metronidazole's numbers changed on the last day of a
   missed dose — the run in progress follows the numbers saved (its five
   doses make it done, no line), so I1 lets a run line of a medication
@@ -1143,9 +1158,10 @@ system temp directory (`FH_TEST_TMP` overrides).
   feeding-only days red; B1 read whole — a group checked in beside one
   still held, a batch that finished (moved out that day, later, or still
   there), a running quarantine, a QT start set later; finished on a
-  morning whose schedule changed again or that the group left that
-  evening (moved back, changed back, neither; a change undone the same
-  day leaves no entry); RF off and on again with other numbers (a kept
+  morning the finish tick was switched off, moved or the schedule
+  changed that evening (the schedule the day ended on finishes it that
+  day too) or neither; a change undone the same day keeps the other
+  schedule in the log only for that day's one-day steps; RF off and on again with other numbers (a kept
   run done stays done); the take back of a hold's "log it now" (the copper
   entry stays, and it says so); the shift's reason when the dose asked now
   is behind; the closed groups read newest first. C: a custom schedule with Metronidazole every

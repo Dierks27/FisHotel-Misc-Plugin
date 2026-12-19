@@ -2510,11 +2510,13 @@ Temporary tanks get their own update later, on a design of their own.
   a backstop, on the next read (dated that day). A screen stores its log
   by reading the option again and merging: an entry a save wrote while
   the screen was working is kept.
-  A change made and undone on one day leaves nothing. A day changed twice
-  (to one schedule, then to another) keeps its earlier entries too, at
-  most four a day: the day is judged on its last one (`plan_at()`), but a
-  group that finished on an earlier one that morning — the To do may have
-  been drawn on it — stays finished on that day. It is pruned to what
+  A day changed more than once (to one schedule, then to another, or
+  back) keeps its other schedules too, each once, at most four a day: the
+  day is the schedule it ended on (`plan_at()`) — for the finish, the bath
+  and move day, the runs and every day after, as 0.46.38 reads it — and a
+  day that ends on the schedule it began with is no change. A schedule a
+  day had only in passing finishes nobody; it counts only for that day's
+  one-day steps and run doses (see "A change day"). It is pruned to what
   an open group can still reach (the earliest QT start or Received of the
   open groups in quarantine water, never past the 30-day look-back), so
   the option stays small. `Missed::plan_at()` gives a water's schedule on
@@ -2524,9 +2526,10 @@ Temporary tanks get their own update later, on a design of their own.
 - **A group is walked stint by stint** (`Missed::history()`): a stint is
   its water under one schedule — a real change of that water's schedule
   starts one (its day is the new schedule's). Each stint is judged on its
-  own schedule, on the group's own day 1 (a day's earlier schedules too: a
-  group that finished on that morning's schedule finished then, also when
-  the schedule changes that evening): its one-day steps on that stint's
+  own schedule, on the group's own day 1 (the schedule a day ended on: a
+  schedule changed on a group's bath and move day gives it the new
+  schedule's day, as 0.46.38; a change on a later day moves no finish):
+  its one-day steps on that stint's
   finish shift then; a run of a medication the stint it is in now has no
   run of is kept — a dose missed then stays red (on its last day, then
   broken, as it would have been) until answered ("Building 500 ·

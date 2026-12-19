@@ -47,10 +47,12 @@
  *   starts without a new QT start), a finished group stays finished (I11);
  * - I10 no line names a group for a due day on which it did not stand in
  *   the water the line is about, or before its QT start;
- * - I11 a finished group's Clean Room day is the same every morning after,
- *   through every move, change and Save, and no new line names it (a day
- *   that ends on the schedule it began with is no change: a finish seen
- *   that morning on the schedule of the morning is read again, as 0.46.38);
+ * - I11 a finished group's Clean Room day is the same every later morning,
+ *   through every move, change and Save made on a later day, and no new
+ *   line names it (ROUND-6D D6.3: the finish follows the schedule the day
+ *   ended on — a group first seen finished on the morning of its finish
+ *   day whose schedule then changed later that day is read again the next
+ *   morning, as 0.46.38 reads it);
  * - I12 (round 5, S6.5) a one-day line is about a step that the To do of
  *   its water showed on its day.
  *
@@ -1716,11 +1718,9 @@ function inv_world( $seed ) {
 		if ( $tank_on === $n ) {
 			inv_setup( $s, $day, $tank_tpl );
 		}
-		$began = array(); // building => its schedule before a change made before the morning's To do
 		if ( isset( $morning[ $n ] ) ) {
-			// A change made before the morning's To do is drawn; another schedule follows that evening (P3: a group the
-			// morning's To do showed finished stays finished — FUZZ-5 FR, seed 52912).
-			$began[ $morning[ $n ][0] ] = (string) $s->buildings[ $morning[ $n ][0] ]['schedule'];
+			// A change made before the morning's To do is drawn; another schedule follows that evening (FUZZ-5 FR, seed
+			// 52912; the next morning reads the schedule the day ended on — ROUND-6D D6).
 			inv_sched( $s, $morning[ $n ][0], $morning[ $n ][1], $day, '06:30:00' );
 			$changed = $day;
 			inv_trace( "$day morning: building {$morning[ $n ][0]} → '{$morning[ $n ][1]}'" );
@@ -1731,7 +1731,12 @@ function inv_world( $seed ) {
 		if ( ! $pre ) {
 
 		// ---- The morning: what every screen shows.
-		$m      = m( $s, $day );
+		$read_steps = array(); // building => its schedule as this morning read it (D6.3)
+		foreach ( array( 5, 6 ) as $bid ) {
+			$read_steps[ $bid ] = Protocol::steps_for( $s->buildings[ $bid ], $protocols );
+		}
+		$rule_today = false;
+		$m          = m( $s, $day );
 		inv_trace( "$day held " . json_encode( $m['held'] ) . ' lines ' . json_encode( inv_ids( $m ) ) );
 		$places = inv_places( $s, $day );
 		$ids    = inv_ids( $m );
@@ -2400,6 +2405,7 @@ function inv_world( $seed ) {
 			}
 			Missed::store( $o );
 			inv_note( $s, $day, array() );
+			$rule_today = true;
 			if ( isset( $tick_was ) ) {
 				// I6: the finish tick moves only bath days — never a dose counted, given or taken as given (ROUND-3 T2.2).
 				$tick_now = inv_counted( m( $s, $day ) );
@@ -2411,16 +2417,18 @@ function inv_world( $seed ) {
 			$changed = $day;
 		}
 		inv_log_scheds( $s, $day, $scheds );
-		foreach ( $began as $bid => $was_tpl ) {
-			// The evening went back to the schedule the day began with: the day is no change (I6) — its finish neither
-			// (as 0.46.38: the Clean Room day of the schedule in force; seed 870436). A group seen finished that morning
-			// on the morning's schedule is read again the next morning.
-			if ( (string) $s->buildings[ $bid ]['schedule'] === $was_tpl ) {
-				foreach ( $finished_on as $stay => $on ) {
-					if ( $on === $day && isset( $where[ $stay ] ) && (int) floor( (int) $where[ $stay ] / 100 ) === (int) $bid ) {
-						unset( $finished[ $stay ], $finished_on[ $stay ] );
-						inv_trace( "$day group $stay: its morning finish undone with the schedule" );
-					}
+		foreach ( array( 5, 6 ) as $bid ) {
+			// D6.3 (ROUND-6D): the finish follows the schedule the day ended on. A group first seen finished this
+			// morning on its finish day, whose building's schedule (or a medication's numbers, or the finish tick)
+			// changed after that read and stayed changed at the day's end, is read again the next morning — the owner's
+			// own change on the finish day itself. A change on any later day moves no finish (done is done).
+			if ( ! $rule_today && Protocol::steps_for( $s->buildings[ $bid ], $protocols ) === $read_steps[ $bid ] ) {
+				continue;
+			}
+			foreach ( $finished_on as $stay => $on ) {
+				if ( $on === $day && $finished[ $stay ] === $day && isset( $where[ $stay ] ) && (int) floor( (int) $where[ $stay ] / 100 ) === (int) $bid ) {
+					unset( $finished[ $stay ], $finished_on[ $stay ] );
+					inv_trace( "$day group $stay: finished on this morning's read, the schedule changed later today" );
 				}
 			}
 		}
@@ -2483,7 +2491,7 @@ echo "A31. A schedule changed before the To do was drawn, and back (or on) that 
 // - after: 12-19 the To do (CF) done at 3 PM, then to Trifecta and back at 4 PM: nothing to list either.
 // The 12-19 To do never showed a copper test: no "No copper reading on 12-19-26." on 12-20 or 12-21 (0.46.38 has
 // none). The Clean Room day is the one each world had before: a change made and undone moves no finish (I6); "on"
-// keeps 12-19, the day 15 of the morning's Trifecta (a group that finished on a morning's schedule finished, f75a575).
+// reads CQ's 12-20, the schedule the day ended on (ROUND-6D D6: a schedule a day had only in passing finishes nobody).
 foreach ( array( 'back', 'cq', 'on', 'eve', 'after' ) as $how ) {
 	$s = fresh();
 	inv_b6( $s, '14 Day CF' );
@@ -2521,7 +2529,8 @@ foreach ( array( 'back', 'cq', 'on', 'eve', 'after' ) as $how ) {
 	check( "$how: the To do of 12-19 " . ( 'after' === $how ? 'asked' : 'did not ask' ) . ' a copper test', ( 'after' === $how ) === in_array( 'test', $shown, true ), json_encode( $shown ) );
 	check( "…$how: nothing listed on 12-20 and 12-21", array() === inv_ids( $m20 ) && array() === inv_ids( $m21 ), json_encode( array( texts( $m20 ), texts( $m21 ) ) ) );
 	$f = inv_finish( $s, $m20, $g, d( 20 ) );
-	check( "…$how: the Clean Room day " . ( 'cq' === $how ? '12-20 (CQ)' : '12-19' ), ( 'cq' === $how ? d( 20 ) : d( 19 ) ) === $f, $f );
+	$cq = in_array( $how, array( 'cq', 'on' ), true );
+	check( "…$how: the Clean Room day " . ( $cq ? '12-20 (CQ)' : '12-19' ), ( $cq ? d( 20 ) : d( 19 ) ) === $f, $f );
 }
 
 echo "A32. The finish tick switched while a run is broken: the run keeps its number (VERIFY-6B, driver seed 651910)\n";
@@ -2702,6 +2711,161 @@ foreach ( array( 'rule', 'none', 'dosed' ) as $how ) {
 	} else {
 		check( 'none: the dose of 12-16 still listed on 12-18', array() !== $a35['none'], json_encode( texts( $m18 ) ) );
 	}
+}
+
+echo "A36. A day with more than one schedule: the finish follows the schedule the day ended on (ROUND-6D D6)\n";
+// Building 600, the Goby in 621 from 12-05 (QT start, day N = 12-(N+4)), every step each morning's To do shows is done
+// (at 3 PM). Day 15 is 12-19, day 16 12-20. 14 Day CF moves on day 15 (12-19), 14 Day CM and CQ on day 16 (12-20).
+// What 0.46.38 (f9ffa4a) shows on the same data is written out below; the To do is drawn at 9 AM.
+// - a1: on 14 Day CM; 12-19 at 6:30 AM to CQ, at 3:30 PM to 14 Day CF, at 3:31 PM back to CQ (an afternoon flip).
+// - a2: on 14 Day CM; 12-19 at 6:30 AM to CQ, 6:40 AM to 14 Day CF, 6:50 AM back to CQ (all before the To do).
+// - a3: on 14 Day CF; 12-19 at 6:30 AM to CQ (CF's own move day; one change).
+//   The day ends on CQ each time: the To do of 12-19 is CQ's "Copper test", of 12-20 "Freshwater bath, then move to
+//   the Clean Room"; the Clean Room day is 12-20 on every morning, nothing is past due on 12-19 or 12-20, and on 12-21
+//   "Clean Room move was due 12-20-26 — still in the Spa" (card, Fish groups tab and Today alike). Nothing listed.
+// - b1 … b3: the same, the copper test of 12-19 not done (every schedule those days had asks it on day 15): the same
+//   days and notes, and "Building 600 · No copper reading on 12-19-26." listed on 12-20 and 12-21.
+// - c1 (the FR shape, FUZZ-5 seed 52912): on 14 Day CF; 12-19 at 6:30 AM "the bath day follows the runs" switched off
+//   (that morning the Goby reads finished on 12-19, CF's day 15), at 7 PM Building 600 to CQ. The day ended on CQ:
+//   from 12-20 the Clean Room day is CQ's 12-20, the To do of 12-20 asks the bath, nothing is past due on 12-20 and
+//   nothing is listed or held (0.46.38, CF to CQ at 7 PM: the same days).
+// - d1 / d2 (rule 5): on 14 Day CF; 12-19 the To do (copper test, move) done, the Goby moved to the Clean Room (121) at
+//   noon, at 7 PM Building 600 to CQ / to 14 Day CM (a longer one): on 12-20 and 12-21 nothing is listed, Building
+//   600's To do asks nothing, its card (in 121) has nothing past due (and the day 0.46.38 shows there, 12-20).
+// - e1 / e2 (done is done): on 14 Day CF, everything done, the Goby left in 621 past its move day (12-19); e1 12-21 at
+//   7 PM to CQ, e2 12-20 at 6:30 AM to CQ (a change on a later day): the Clean Room day stays 12-19 on 12-20 … 12-23,
+//   "Clean Room move was due 12-19-26 — still in the Spa", nothing listed. (0.46.38 reads CQ's 12-20 from the change
+//   on; D6.3: a finish seen on a morning stays through every change made on a later day.)
+$a36 = static function ( $init, array $changes, $skip, $move, $last ) use ( $settings, $protocols ) {
+	$sched = static function ( $s, $tpl, $day, $time ) {
+		if ( 'tick' !== $tpl ) {
+			inv_sched( $s, 6, $tpl, $day, $time );
+			return;
+		}
+		// "The bath day follows the runs" switched (Settings → Medications): a change of every schedule.
+		$s->clock = $day . ' ' . $time;
+		inv_note( $s, $day, array() );
+		$o                   = Missed::stored();
+		$o['finish_follows'] = ! $o['finish_follows'];
+		Missed::store( $o );
+		inv_note( $s, $day, array() );
+	};
+	$s = fresh();
+	inv_b6( $s, $init );
+	$g   = group( $s, 621, 'Test Goby', 2, d( 5 ) );
+	$out = array();
+	for ( $n = 5; $n <= $last; $n++ ) {
+		$day   = d( $n );
+		$later = array();
+		foreach ( $changes as $c ) {
+			if ( $n === $c[0] && strcmp( $c[1], '09:00:00' ) < 0 ) {
+				$sched( $s, $c[2], $day, $c[1] );
+			} elseif ( $n === $c[0] ) {
+				$later[] = $c;
+			}
+		}
+		$s->clock = $day . ' 09:00:00';
+		$mm       = m( $s, $day );
+		$room     = $s->room( $day, $settings, $protocols );
+		if ( $n >= 19 ) {
+			$todo = array();
+			foreach ( (array) $room['todo']['blocks'] as $block ) {
+				foreach ( 'system' === $block['type'] && 6 === (int) $block['building_id'] ? (array) $block['items'] : array() as $item ) {
+					if ( 'feed' !== $item['kind'] && empty( $item['done'] ) ) {
+						$todo[] = (string) $item['label'];
+					}
+				}
+			}
+			$card = array( '', array() );
+			foreach ( $room['tanks'] as $t ) {
+				foreach ( $t['occupants'] as $o ) {
+					if ( (int) $o['id'] === (int) $g ) {
+						$card = array( (string) ( $o['finish_planned'] ?? '' ), array_map( static function ( $p ) {
+							return $p['case'] . ':' . ( $p['due'] ?? '' );
+						}, (array) ( $o['past_due'] ?? array() ) ) );
+					}
+				}
+			}
+			$tab   = array_map( static function ( $p ) {
+				return $p['case'] . ':' . ( $p['due'] ?? '' );
+			}, \FisHotel\Misc\Sections\Clean_Room\Past_Due::of( \FisHotel\Misc\Sections\Clean_Room\Past_Due::annotate_from_store( $s, array( $s->stay( $g, $day, $settings ) ), $day )[0] ) );
+			$today = array_column( \FisHotel\Misc\Sections\Clean_Room\Past_Due::today_lines( $room['tanks'] ), 'text' );
+			$out[] = substr( $day, 5 ) . ' todo ' . json_encode( $todo ) . ' card ' . $card[0] . ' ' . json_encode( $card[1] ) . ( $tab === $card[1] ? '' : ' TAB ' . json_encode( $tab ) ) . ' today ' . json_encode( $today, JSON_UNESCAPED_UNICODE ) . ' red ' . json_encode( texts( $mm ), JSON_UNESCAPED_UNICODE ) . ( array() !== (array) ( $mm['held'] ?? array() ) ? ' HELD ' . json_encode( $mm['held'] ) : '' );
+		}
+		if ( $skip && 19 === $n ) {
+			foreach ( $room['todo']['blocks'] as $bk => $block ) {
+				foreach ( (array) $block['items'] as $ik => $item ) {
+					if ( 'test' === $item['kind'] ) {
+						unset( $room['todo']['blocks'][ $bk ]['items'][ $ik ] ); // Never done.
+					}
+				}
+			}
+		}
+		$s->clock = $day . ' 11:00:00';
+		inv_work( $s, $day, $room, 1.0, 1.0 );
+		if ( null !== $move && $n === $move[0] ) {
+			$s->clock = $day . ' ' . $move[1];
+			move( $s, $g, 621, $move[2], $day );
+		}
+		foreach ( $later as $c ) {
+			$sched( $s, $c[2], $day, $c[1] );
+		}
+	}
+	return $out;
+};
+$a36_cq   = array(
+	'12-19 todo ["Copper test"] card 2026-12-20 [] today [] red []',
+	'12-20 todo ["Freshwater bath, then move to the Clean Room"] card 2026-12-20 [] today [] red []',
+	'12-21 todo [] card 2026-12-20 ["finish:2026-12-20"] today ["Action needed: Test Goby, tank 621: Clean Room move was due 12-20-26 — still in the Spa"] red []',
+);
+$a36_red  = array(
+	$a36_cq[0],
+	str_replace( 'red []', 'red ["Building 600 · No copper reading on 12-19-26."]', $a36_cq[1] ),
+	str_replace( 'red []', 'red ["Building 600 · No copper reading on 12-19-26."]', $a36_cq[2] ),
+);
+$a36_days = array(
+	'a1' => array( '14 Day CM', array( array( 19, '06:30:00', 'CQ' ), array( 19, '15:30:00', '14 Day CF' ), array( 19, '15:31:00', 'CQ' ) ) ),
+	'a2' => array( '14 Day CM', array( array( 19, '06:30:00', 'CQ' ), array( 19, '06:40:00', '14 Day CF' ), array( 19, '06:50:00', 'CQ' ) ) ),
+	'a3' => array( '14 Day CF', array( array( 19, '06:30:00', 'CQ' ) ) ),
+);
+foreach ( $a36_days as $k => $w ) {
+	check_same( "$k: the day ended on CQ — the Clean Room day 12-20, the To do, card and Today as 0.46.38, nothing listed", $a36_cq, $a36( $w[0], $w[1], false, null, 21 ) );
+	$b = 'b' . substr( $k, 1 );
+	check_same( "$b: the copper test of 12-19 not done (every schedule of the day asked it): the same days, and it is listed", $a36_red, $a36( $w[0], $w[1], true, null, 21 ) );
+}
+$got = $a36( '14 Day CF', array( array( 19, '06:30:00', 'tick' ), array( 19, '19:00:00', 'CQ' ) ), false, null, 21 );
+check_same(
+	'c1: the tick off before the To do, CQ that evening: the next mornings read CQ — no past due on 12-20, nothing listed or held',
+	array( '12-19 todo ["Copper test","Move to the Clean Room"] card 2026-12-19 [] today [] red []', $a36_cq[1], $a36_cq[2] ),
+	$got
+);
+foreach ( array( 'd1' => 'CQ', 'd2' => '14 Day CM' ) as $k => $tpl ) {
+	$got = $a36( '14 Day CF', array( array( 19, '19:00:00', $tpl ) ), false, array( 19, '12:00:00', 121 ), 21 );
+	check_same(
+		"$k: moved to the Clean Room at noon of its move day, Building 600 to $tpl at 7 PM: nothing listed, nothing asked, nothing past due",
+		array(
+			'12-19 todo ["Copper test","Move to the Clean Room"] card 2026-12-19 [] today [] red []',
+			'12-20 todo [] card 2026-12-20 [] today [] red []',
+			'12-21 todo [] card 2026-12-20 [] today [] red []',
+		),
+		$got
+	);
+}
+$a36_e = static function ( $from, $to ) {
+	$out = array();
+	for ( $n = $from; $n <= $to; $n++ ) {
+		$out[] = d( $n );
+	}
+	return $out;
+};
+foreach ( array( 'e1' => array( 21, '19:00:00' ), 'e2' => array( 20, '06:30:00' ) ) as $k => $c ) {
+	$got  = $a36( '14 Day CF', array( array( $c[0], $c[1], 'CQ' ) ), false, null, 23 );
+	$fins = array();
+	foreach ( array_slice( $got, 1 ) as $line ) {
+		$card   = explode( ' today ', explode( ' card ', $line, 2 )[1], 2 )[0];
+		$fins[] = $card . ' ' . explode( ' red ', $line, 2 )[1];
+	}
+	check_same( "$k: a change on a later day (12-" . $c[0] . '): the Clean Room day stays 12-19, past due, nothing listed, 12-20 … 12-23', array_fill( 0, 4, '2026-12-19 ["finish:2026-12-19"] []' ), $fins );
 }
 
 echo "\nB. Random quarantines: " . INV_WORLDS . ' worlds × ' . INV_DAYS . " days, every morning\n";
