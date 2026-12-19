@@ -218,6 +218,51 @@ function inv_note( $s, $day, array $keys ) {
 	} else {
 		Missed::mark_plan( $keys, $day );
 	}
+	// Every schedule each Spa building had, as the test made them (I1: the schedules a day's To do may be drawn on).
+	foreach ( array( 5, 6 ) as $bid ) {
+		$steps = Protocol::steps_for( $s->buildings[ $bid ], $protocols );
+		$all   = (array) ( $GLOBALS['inv_day_scheds'][ 'b' . $bid ] ?? array() );
+		$last  = $all ? $all[ count( $all ) - 1 ] : null;
+		if ( null === $last || $last[1] !== $steps ) {
+			$GLOBALS['inv_day_scheds'][ 'b' . $bid ][] = array( (string) $day, $steps );
+		}
+	}
+}
+
+/**
+ * I1's model of ROUND-5 S6.5 for a run (from the brief, not the code): a dose is red only when a To do of its days
+ * could show it. A day a Spa building's schedule changed on (inv_note()'s record): the To do may have been drawn on
+ * the schedule the day began with or on any it had before its last one — every one of those must have the run.
+ * A day with no change: yes.
+ */
+function inv_run_shown( $w, $med, $from, $to ) {
+	$all = (array) ( $GLOBALS['inv_day_scheds'][ (string) $w ] ?? array() );
+	for ( $day = (string) $from; strcmp( $day, (string) $to ) <= 0; $day = Replay::add_days( $day, 1 ) ) {
+		$cands = array();
+		$began = null;
+		foreach ( $all as $entry ) {
+			if ( strcmp( $entry[0], $day ) < 0 ) {
+				$began = $entry[1];
+			} elseif ( $entry[0] === $day ) {
+				$cands[] = $entry[1];
+			}
+		}
+		if ( ! $cands ) {
+			return true;
+		}
+		array_pop( $cands ); // The schedule the day ended on: the stints'.
+		if ( null !== $began ) {
+			$cands[] = $began;
+		}
+		$ok = true;
+		foreach ( $cands as $steps ) {
+			$ok = $ok && inv_has_run( array( $w => array( array( '0000-00-00', $steps ) ) ), $w, $day, $med );
+		}
+		if ( $ok ) {
+			return true;
+		}
+	}
+	return false;
 }
 
 /** Building $bid runs $tpl ('' = the default, 14 Day CM) from $day on: changed in Settings at 3 PM (or $time). */
@@ -1567,6 +1612,7 @@ function inv_world( $seed ) {
 	$where_was = array(); // stay => tank number yesterday morning
 	$tank_was  = '';      // the temporary tank's first treatment day yesterday morning
 	$scheds   = array(); // water => [ [ from, steps ] ] (inv_log_scheds())
+	$GLOBALS['inv_day_scheds'] = array(); // inv_note(): every schedule each Spa building had, with its day
 	$redosed_ever = array(); // groups a late dose was logged for by an answer (a finished group's day may move back)
 
 	$plan = array();
@@ -1890,6 +1936,9 @@ function inv_world( $seed ) {
 					}
 					if ( isset( $answered[ $stay . '|' . $walk['state'] . '|' . $walk['next_due'] ] ) ) {
 						continue;
+					}
+					if ( 0 === strpos( (string) $w, 'b' ) && ! inv_run_shown( $w, $med, (string) $walk['next_due'], 'broken' === $walk['state'] ? (string) $walk['last_ok'] : Replay::add_days( $day, -1 ) ) ) {
+						continue; // No To do of those days could show the dose (S6.5): never listed (A34).
 					}
 					$cover = 0;
 					foreach ( $m['items'] as $item ) {

@@ -1059,7 +1059,9 @@ system temp directory (`FH_TEST_TMP` overrides).
   building but for the tank named; A34: a Metronidazole dose due on a day
   whose To do was drawn on 14 Day CF (changed that morning, or the
   evening before, and back that evening) is not red the next morning;
-  the same dose not given under the building's own schedule is; A35
+  the same dose not given under the building's own schedule is (I1
+  leaves out a run whose due days all had such a schedule, from the
+  schedules the test itself made); A35
   (seed 941570): Metronidazole's numbers changed on the last day of a
   missed dose — the run in progress follows the numbers saved (its five
   doses make it done, no line), so I1 lets a run line of a medication
