@@ -1670,7 +1670,8 @@ a.fh-cr-unknown {
 }
 
 .fh-cr-identify__sent[hidden],
-.fh-cr-grid .fh-cr-sent[hidden] {
+.fh-cr-grid .fh-cr-sent[hidden],
+.fh-cr-sci-count[hidden] {
 	display: none;
 }
 

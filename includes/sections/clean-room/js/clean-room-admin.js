@@ -870,9 +870,10 @@
 	}
 
 	/**
-	 * The "sent as" note under an empty Sci name box (pure): the name the
-	 * line had (its Sci name before this correction, else the one kept as
-	 * "sent as"), while the box is empty and "none" was not pressed.
+	 * The "sent as" note under an empty Sci name box (pure): the name kept
+	 * as "sent as" (the first one a correction left empty — the server
+	 * never overwrites it), else the line's Sci name before this
+	 * correction, while the box is empty and "none" was not pressed.
 	 *
 	 * @param {Object} state orig, sent, off.
 	 * @param {string} box   The box now.
@@ -884,7 +885,7 @@
 		if (trim(box) !== '' || st.off) {
 			return '';
 		}
-		return trim(st.orig) || trim(st.sent);
+		return trim(st.sent) || trim(st.orig); // The first name kept as "sent as" is what the server keeps (sent_fields()).
 	}
 
 	/**
@@ -1386,15 +1387,22 @@
 
 	/**
 	 * What a form holds, as one text (pure): every named field and its
-	 * value, in order. Two snapshots that differ mean something was typed.
+	 * value, by name (fields of one name in the order given). Two snapshots
+	 * that differ mean something was typed — where a row stands on the page
+	 * is no typing (0.46.38.1: the lines that did not come are SHOWN at the
+	 * bottom after a Save; the order a Save posts is the line order).
 	 *
 	 * @param {Object[]} fields serializeArray(): {name, value}.
 	 * @return {string}
 	 */
 	function formSnapshot(fields) {
-		return JSON.stringify((fields || []).map(function (f) {
+		return JSON.stringify((fields || []).map(function (f, i) {
 			var value = f ? f.value : '';
-			return [String(f ? f.name : ''), value === null || typeof value === 'undefined' ? '' : String(value)];
+			return [String(f ? f.name : ''), value === null || typeof value === 'undefined' ? '' : String(value), i];
+		}).sort(function (a, b) {
+			return a[0] === b[0] ? a[2] - b[2] : (a[0] < b[0] ? -1 : 1);
+		}).map(function (pair) {
+			return [pair[0], pair[1]];
 		}));
 	}
 
@@ -3014,6 +3022,8 @@
 						// The page tidies itself as a reload would (0.46.38.1): split editors fold back, the lines
 						// that did not come go to the bottom, the owner stays at the same line (order-entry.js).
 						$order.trigger('fhcr:saved', [d]);
+						// The page as the tidy left it is what is saved (the same rule: typing while the Save waited stays unsaved).
+						watch.saved = savedAfterReply(posted, atReply, snapNow());
 						if (done) {
 							done(d);
 						} else if (d.reload) {

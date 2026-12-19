@@ -6183,6 +6183,19 @@ class Store {
 	}
 
 	/**
+	 * A text cut to at most $max characters, never in the middle of a
+	 * letter (pure; mb_substr() when PHP has it).
+	 *
+	 * @param string $text Text.
+	 * @param int    $max  Characters.
+	 * @return string
+	 */
+	public static function cut_chars( $text, $max ) {
+		$text = (string) $text;
+		return (string) ( function_exists( 'mb_substr' ) ? mb_substr( $text, 0, (int) $max, 'UTF-8' ) : substr( $text, 0, (int) $max ) );
+	}
+
+	/**
 	 * Change who a line's fish is — what a correction writes (Identify):
 	 * the species list id, the name, the scientific name, the size
 	 * (size_slug with its size_label; an empty slug clears both), the
@@ -6208,7 +6221,7 @@ class Store {
 			$data['species'] = substr( trim( (string) $fields['species'] ), 0, 120 );
 		}
 		if ( array_key_exists( 'sci_name', $fields ) ) {
-			$data['sci_name'] = substr( trim( (string) $fields['sci_name'] ), 0, 120 );
+			$data['sci_name'] = self::cut_chars( trim( (string) $fields['sci_name'] ), 120 ); // Whole letters (0.46.38.1): a cut mid-letter makes the database refuse the whole line.
 		}
 		if ( array_key_exists( 'size_slug', $fields ) ) {
 			$data['size_slug']  = self::size_or_null( $fields['size_slug'] );
@@ -6222,7 +6235,7 @@ class Store {
 			$data['label_name'] = '' !== $label ? $label : null;
 		}
 		if ( array_key_exists( 'sci_sent_as', $fields ) ) {
-			$sent                = substr( trim( (string) $fields['sci_sent_as'] ), 0, 120 );
+			$sent                = self::cut_chars( trim( (string) $fields['sci_sent_as'] ), 120 );
 			$data['sci_sent_as'] = '' !== $sent ? $sent : null;
 		}
 		if ( array_key_exists( 'sci_sent_off', $fields ) ) {

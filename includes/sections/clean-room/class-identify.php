@@ -434,7 +434,8 @@ class Identify {
 			return '';
 		}
 		$text = sanitize_text_field( (string) preg_replace( '/\s+/', ' ', (string) $text ) );
-		return trim( (string) substr( wp_specialchars_decode( $text ), 0, self::MAX_NAME ) );
+		$text = wp_specialchars_decode( $text );
+		return trim( (string) ( function_exists( 'mb_substr' ) ? mb_substr( $text, 0, self::MAX_NAME, 'UTF-8' ) : substr( $text, 0, self::MAX_NAME ) ) ); // Whole letters: a cut mid-letter is refused by the database.
 	}
 
 	/**

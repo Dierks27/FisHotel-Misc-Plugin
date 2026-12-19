@@ -790,6 +790,10 @@ class Admin_Workbook {
 					'neededOne'      => __( '%d line still needs a tank or a size', 'fishotel-misc-plugin' ),
 					/* translators: %d: order lines */
 					'neededMany'     => __( '%d lines still need a tank or a size', 'fishotel-misc-plugin' ),
+					/* translators: %d: order lines (1) */
+					'sciLookOne'     => __( '%d sci name to look up', 'fishotel-misc-plugin' ),
+					/* translators: %d: order lines */
+					'sciLookMany'    => __( '%d sci names to look up', 'fishotel-misc-plugin' ),
 					'split'          => __( 'Split', 'fishotel-misc-plugin' ),
 					'edit'           => __( 'Edit split', 'fishotel-misc-plugin' ),
 					/* translators: %s: species */

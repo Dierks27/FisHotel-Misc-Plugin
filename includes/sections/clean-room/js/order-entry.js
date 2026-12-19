@@ -441,6 +441,24 @@
 	}
 
 	/**
+	 * The amber count at the top of the order (pure, 0.46.38.1): "2 sci
+	 * names to look up" — the lines whose Sci name is empty with a "sent
+	 * as" note showing. '' when there are none.
+	 *
+	 * @param {number} n The lines.
+	 * @param {Object} w sciLookOne, sciLookMany.
+	 * @return {string}
+	 */
+	function sciLookText(n, w) {
+		var words = w || {};
+		n = whole(n);
+		if (n < 1) {
+			return '';
+		}
+		return n === 1 ? fmt(words.sciLookOne || '%d sci name to look up', n) : fmt(words.sciLookMany || '%d sci names to look up', n);
+	}
+
+	/**
 	 * The line to keep in place when the page tidies itself after a Save
 	 * (pure): the line of the field the owner was in, when it is in view;
 	 * else the first line whose bottom is below the frozen headings. A line
@@ -506,6 +524,7 @@
 		shownOrder: shownOrder,
 		neededOf: neededOf,
 		neededText: neededText,
+		sciLookText: sciLookText,
 		placeAnchor: placeAnchor,
 		foldAfterSave: foldAfterSave,
 		fmt: fmt
@@ -1173,6 +1192,44 @@
 			}
 			$neededCount.text(neededText(n, t)).prop('hidden', n === 0).data('first', $first);
 		}
+		/*
+		 * The amber "N sci names to look up" (0.46.38.1) after a Save: the lines whose note still shows
+		 * (a Sci name typed, "Use it" or "none" made it go), the link to the first of them.
+		 */
+		function refreshSciCount() {
+			var $count = $order.find('.fh-cr-sci-count');
+			if (!$count.length) {
+				return;
+			}
+			var n = 0;
+			var first = '';
+			$grid.children('tr.fh-cr-line').each(function () {
+				var $note = $(this).find('.fh-cr-sent');
+				if ($note.length && !$note.prop('hidden')) {
+					n++;
+					first = first || String($(this).find('input[name$="[sci_name]"]').attr('id') || '');
+				}
+			});
+			$count.text(sciLookText(n, t)).prop('hidden', n === 0);
+			if (first) {
+				$count.attr('href', '#' + first);
+			}
+		}
+		// The count's link opens the Entry tab first: the Sci name boxes are not on Numbers.
+		$order.on('click', '.fh-cr-sci-count', function (e) {
+			var target = root.document.getElementById(String($(this).attr('href') || '').replace(/^#/, ''));
+			if (!target) {
+				return;
+			}
+			e.preventDefault();
+			if ($order.attr('data-view') !== 'entry') {
+				setView('entry');
+				remember({ view: 'entry' });
+			}
+			target.scrollIntoView({ block: 'center' });
+			target.focus();
+		});
+
 		$order.on('click', '.fh-cr-needed-count', function (e) {
 			e.preventDefault();
 			var $box = $(this).data('first');
@@ -1254,6 +1311,7 @@
 			});
 			reorder(planned);
 			refreshNeeded();
+			refreshSciCount();
 			keepPlace(anchor);
 			if (inGrid && active.isConnected) {
 				try {

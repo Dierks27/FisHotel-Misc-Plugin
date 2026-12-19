@@ -12,7 +12,8 @@
  *       autoTankText in the check-in question);
  *   P6  the lines that did not come at the bottom (shownOrder), while the
  *       posted order — the line numbers — never changes (packLines,
- *       postOrder);
+ *       postOrder), and a Save that moves a row leaves nothing "unsaved"
+ *       (formSnapshot);
  *   P7  the check-in question's words (checkinConfirm).
  *
  * Run from the plugin root:  node includes/sections/clean-room/tests/order-page.test.js
@@ -52,9 +53,11 @@ r = admin.sciAfterFish( st, '  mystery   test GOBY ', null );
 check( 'the line\'s own fish typed again: its Sci name stays in the box', 'Gobius sentus' === r.box && '' === r.note );
 r = admin.sciAfterFish( { orig: 'Gobius sentus', was: 'Mystery Test Goby', typed: true, box: 'My own' }, 'Anything', { name: 'X', product_id: 3, sci: 'Other' } );
 check( 'a box the owner typed in is never touched by a pick or by typing', 'My own' === r.box && r.typed );
-check( 'sentNote(): the line\'s Sci name, else what it was sent as; none while the box holds a name or after "none"',
+check( 'sentNote(): what it was sent as, else the line\'s Sci name; none while the box holds a name or after "none"',
 	'Gobius sentus' === admin.sentNote( { orig: 'Gobius sentus' }, '' ) && 'Old sent' === admin.sentNote( { orig: '', sent: 'Old sent' }, ' ' )
 	&& '' === admin.sentNote( { orig: 'A', sent: 'B' }, 'C' ) && '' === admin.sentNote( { orig: 'A', off: true }, '' ) && '' === admin.sentNote( { orig: '', sent: '' }, '' ) );
+check( 'sentNote(): a line corrected twice shows the FIRST name it was sent as (what the server keeps), not a name typed in between',
+	'First sentus' === admin.sentNote( { orig: 'Later typed', sent: 'First sentus' }, '' ) );
 
 var fs        = require( 'fs' );
 var entrySrc  = fs.readFileSync( path.join( __dirname, '..', 'js', 'order-entry.js' ), 'utf8' );
@@ -82,8 +85,14 @@ check( 'placeAnchor(): no line → -1', -1 === anchor( [], -1, 75, 800 ) );
 var movedRects = rects.map( function ( r, i ) { return { top: r.top, bottom: r.bottom, moved: 3 === i }; } );
 check( 'placeAnchor(): a line this Save moves to "Did not come" (or back) is never the anchor — the lines he looks at stay put', 2 === anchor( movedRects, 3, 60, 800 ) );
 var saved = slice( entrySrc, "$order.on('fhcr:saved'", '/* "Correct the fish…" reloads the page' );
-check( 'after a successful Save (fhcr:saved) the page folds the editors, puts the lines in place, marks the needed boxes, then scrolls back by the anchor line\'s move and focuses the same field without scrolling',
-	/foldAfterSave\(/.test( saved ) && /reorder\(planned\);\s*refreshNeeded\(\);\s*keepPlace\(anchor\);/.test( saved ) && /preventScroll: true/.test( saved ) );
+check( 'after a successful Save (fhcr:saved) the page folds the editors, puts the lines in place, marks the needed boxes, redraws the amber sci count, then scrolls back by the anchor line\'s move and focuses the same field without scrolling',
+	/foldAfterSave\(/.test( saved ) && /reorder\(planned\);\s*refreshNeeded\(\);\s*refreshSciCount\(\);\s*keepPlace\(anchor\);/.test( saved ) && /preventScroll: true/.test( saved ) );
+check( 'sciLookText(): the amber count\'s words, singular and plural; none at 0',
+	'1 sci name to look up' === entry.sciLookText( 1, {} ) && '2 sci names to look up' === entry.sciLookText( 2, {} ) && '' === entry.sciLookText( 0, {} ) );
+var sciCount = slice( entrySrc, 'function refreshSciCount()', '$order.on(\'click\', \'.fh-cr-needed-count\'' );
+check( 'the amber count after a Save counts the lines whose "sent as" note still shows, links to the first, hides at 0; its link opens Entry first (the Sci boxes are not on Numbers)',
+	/\.fh-cr-sent'\);[\s\S]*?!\$note\.prop\('hidden'\)/.test( sciCount ) && /\$count\.attr\('href', '#' \+ first\)/.test( sciCount ) && /prop\('hidden', n === 0\)/.test( sciCount ) && /data-view'\) !== 'entry'\) \{\s*setView\('entry'\);/.test( sciCount )
+	&& /\.fh-cr-sci-count\[hidden\]/.test( cssSrc ) );
 var saveSrc = slice( adminSrc, 'function saveOrder(', '$order.on(\'submit\'' );
 var okAt    = saveSrc.indexOf( "$order.trigger('fhcr:saved'" );
 check( 'only a successful Save tidies: fhcr:saved is triggered after the reply was read, never in the refused / failed branches',
@@ -136,5 +145,18 @@ check( 'the line numbers in the page are renumbered by line order, not by where 
 check( 'Add line puts the new line above "Did not come"', /\$row\.insertBefore\(\$gone\)/.test( adminSrc ) );
 check( 'the divider and its dimmed lines: an ordinary row (it scrolls under the frozen headings), dimmed, still focusable at full strength',
 	/tr\.fh-cr-gone-head > td\s*\{/.test( cssSrc ) && ! /tr\.fh-cr-gone-head[^{]*\{[^}]*position:\s*sticky/.test( cssSrc ) && /tr\.fh-cr-line\.is-gone \.fh-cr-input:focus\s*\{\s*opacity: 1;/.test( cssSrc ) );
+// A Save that moves a row to or from "Did not come" leaves nothing unsaved: "Leave site?" never asks after it (review M3).
+var shownBefore = [ { name: 'supplier', value: 'Test Supplier One' }, { name: 'lines[0][species]', value: 'A' }, { name: 'lines[0][qty_received]', value: '2' }, { name: 'lines[1][species]', value: 'B' }, { name: 'lines[1][qty_received]', value: '0' }, { name: 'lines[2][species]', value: 'C' }, { name: 'lines[2][qty_received]', value: '3' }, { name: 'tags[]', value: 'x' }, { name: 'tags[]', value: 'y' } ];
+var shownAfter  = [ shownBefore[0], shownBefore[1], shownBefore[2], shownBefore[5], shownBefore[6], shownBefore[3], shownBefore[4], shownBefore[7], shownBefore[8] ];
+check( 'formSnapshot(): the same fields shown in another row order are the same snapshot (a moved row is no typing)',
+	admin.formSnapshot( shownBefore ) === admin.formSnapshot( shownAfter ) && admin.unsaved( { saved: admin.formSnapshot( shownBefore ), now: admin.formSnapshot( shownAfter ) } ) === false );
+check( 'formSnapshot(): a value typed still differs, and fields of one name keep their own order',
+	admin.formSnapshot( shownBefore ) !== admin.formSnapshot( shownAfter.map( function ( f ) { return 'lines[1][qty_received]' === f.name ? { name: f.name, value: '1' } : f; } ) )
+	&& admin.formSnapshot( shownBefore ) !== admin.formSnapshot( shownBefore.slice( 0, 7 ).concat( [ shownBefore[8], shownBefore[7] ] ) ) );
+var tidyAt  = saveSrc.indexOf( "$order.trigger('fhcr:saved'" );
+var markAt  = saveSrc.indexOf( 'watch.saved = savedAfterReply(posted, atReply, snapNow());', tidyAt );
+check( 'the Save marks the page saved again AFTER the tidy (fhcr:saved), before done(), with the same "typed while waiting" rule',
+	tidyAt > 0 && markAt > tidyAt && markAt < saveSrc.indexOf( 'if (done)', tidyAt ) );
+
 console.log( failures ? failures + ' of ' + checks + ' checks FAILED' : 'All ' + checks + ' checks passed' );
 process.exit( failures ? 1 : 0 );

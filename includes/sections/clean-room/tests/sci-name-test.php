@@ -281,4 +281,10 @@ check( 'picked as the species-list row (it showed the row\'s name): that one is 
 fh_sci_correct( $store, $order_id, 2, array( 'species' => 'Lined Test Wrasse', 'product_id' => 31, 'sci_name' => 'Forged name', 'sci_typed' => '0', 'sci_pick' => '1' ), $today, $settings );
 check( 'a posted name that is on no record for a pick is never stored: the list\'s own rule', 'Testus productus' === fh_sci_line( $store, $order_id, 2 )['sci_name'] );
 
+echo "11. A long name is cut by whole letters\n";
+$long = str_repeat( 'a', 119 ) . "\u{00e9}tus";
+$cut  = Identify::clean_sci( $long );
+check( 'clean_sci(): at most 120 letters, never half a letter (the database would refuse the whole line)', 120 === mb_strlen( $cut, 'UTF-8' ) && mb_check_encoding( $cut, 'UTF-8' ) && "\u{00e9}" === mb_substr( $cut, -1, 1, 'UTF-8' ) );
+check( 'Store::cut_chars(): the same for what the line stores', mb_check_encoding( Store::cut_chars( $long, 120 ), 'UTF-8' ) && 120 === mb_strlen( Store::cut_chars( $long, 120 ), 'UTF-8' ) && 'abc' === Store::cut_chars( 'abc', 120 ) );
+
 fh_finish();
