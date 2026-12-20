@@ -57,8 +57,10 @@
  *   to other numbers, the finish tick) was changed two times or more after
  *   the finish day — on one later day or on several — the day may move
  *   ONE day later, once — never back, never two days, never again after
- *   that, never with a line or a hold (seed 992558); with fewer changes it
- *   never moves;
+ *   that, never with a line or a hold that appears with it (R13: first
+ *   listed on the morning the move is first seen or later; a line listed
+ *   before that morning does not count) (seed 992558); with fewer changes
+ *   it never moves;
  * - I12 (round 5, S6.5) a one-day line is about a step that the To do of
  *   its water showed on its day.
  *
@@ -314,7 +316,8 @@ function inv_runs_template( $s, $name ) {
  * I11 (ROUND-6E R7 amended): a finished group's day first seen moved on morning $on, to $to, is accepted only when it is
  * ONE day later and its building's schedule was changed two times or more after its finish day, before that morning's
  * read (the changes made so far: that morning's own To do is read before the day's other changes); quiet = no line
- * names it and it is not held. Else (a move back, two days, a line or a hold with it, fewer changes) it is a break.
+ * first listed that morning names it and no hold appears that morning (R13: a line listed before it, or a hold already
+ * there the morning before, is no fault of the move). Else (a move back, two days, a line or a hold with it, fewer changes) it is a break.
  * Returns the record kept for the later mornings ('ok' true: it must stay $to; false: it must show its finish day).
  */
 function inv_judge_move( $seed, $stay, $on, $to, $bid, $fin, $quiet ) {
@@ -329,7 +332,7 @@ function inv_judge_move( $seed, $stay, $on, $to, $bid, $fin, $quiet ) {
 		inv_trace( "$on group $stay: finish $fin → $to, the schedule changed $changes times after it (accepted once)" );
 		return $mv;
 	}
-	inv_break( 'I11', "seed $seed $on: finished group $stay shows $to, it finished on $fin (its schedule changed $changes time" . ( 1 === $changes ? '' : 's' ) . ' after it' . ( $quiet ? '' : '; with a line or a hold' ) . ')' );
+	inv_break( 'I11', "seed $seed $on: finished group $stay shows $to, it finished on $fin (its schedule changed $changes time" . ( 1 === $changes ? '' : 's' ) . ' after it' . ( $quiet ? '' : '; with a new line or a hold' ) . ')' );
 	return $mv; // Refused: never accepted later (a change after the move is no reason for it).
 }
 
@@ -1708,7 +1711,8 @@ function inv_world( $seed ) {
 	$GLOBALS['inv_day_scheds'] = array(); // inv_note(): every schedule each Spa building had, with its day
 	$redosed_ever = array(); // groups a late dose was logged for by an answer (a finished group's day may move back)
 	$GLOBALS['inv_chg'] = array(); // building => [ day, … ]: one entry per change of its schedule's steps, a run's numbers or the finish tick
-	$moved    = array(); // stay => [ 'to' => day, 'on' => morning, 'bid' => building, 'ok' => true | false ] (I11, the one-day move)
+	$moved    = array(); // stay => [ 'to' => day, 'on' => morning, 'bid' => building, 'ok' => true | false, 'old' => line ids ] (I11, the one-day move)
+	$held_was = array(); // stay => true: held on yesterday's morning (I11, R13: a hold that APPEARS with the move)
 
 	$plan = array();
 	$n    = mt_rand( 2, 4 );
@@ -2137,18 +2141,24 @@ function inv_world( $seed ) {
 			if ( isset( $finished[ $stay ] ) && ! isset( $redosed_ever[ $stay ] ) ) {
 				// ROUND-6E R7 amended: the day stays the same every later morning; only when the building's schedule was
 				// changed two times or more after it may it move ONE day later, once (inv_judge_move()) — never back, never
-				// two days, never again after that, never with a line or a hold.
-				$quiet = array() === $lines && ! in_array( (int) $stay, array_map( 'intval', (array) $m['held'] ), true );
+				// two days, never again after that, never with a line or a hold that APPEARS with it (R13: a line first
+				// listed on the morning the move is first seen or on a later morning, a hold that was not there the
+				// morning before; a line already listed before that morning, or a hold already there, is no fault of it).
+				$held_now = in_array( (int) $stay, array_map( 'intval', (array) $m['held'] ), true );
 				if ( isset( $moved[ $stay ] ) && false === $moved[ $stay ]['ok'] ) {
 					if ( $fin !== $finished[ $stay ] ) {
 						inv_break( 'I11', "seed $seed $day: finished group $stay shows $fin, it finished on {$finished[ $stay ]}" );
 					}
 				} elseif ( isset( $moved[ $stay ] ) ) {
+					$quiet = array() === array_diff( $lines, $moved[ $stay ]['old'] ) && ! ( $held_now && empty( $held_was[ $stay ] ) );
 					if ( $fin !== $moved[ $stay ]['to'] || ! $quiet ) {
-						inv_break( 'I11', "seed $seed $day: finished group $stay shows $fin, it finished on {$finished[ $stay ]} and moved once to {$moved[ $stay ]['to']}" . ( $quiet ? '' : ' (with a line or a hold)' ) );
+						inv_break( 'I11', "seed $seed $day: finished group $stay shows $fin, it finished on {$finished[ $stay ]} and moved once to {$moved[ $stay ]['to']}" . ( $quiet ? '' : ' (with a new line or a hold)' ) );
 					}
 				} elseif ( $fin !== $finished[ $stay ] ) {
+					$old            = array_map( 'strval', array_keys( (array) ( $named[ $stay ] ?? array() ) ) ); // Listed before this morning.
+					$quiet          = array() === array_diff( $lines, $old ) && ! ( $held_now && empty( $held_was[ $stay ] ) );
 					$moved[ $stay ] = inv_judge_move( $seed, $stay, $day, $fin, (int) floor( (int) ( $where[ $stay ] ?? 0 ) / 100 ), $finished[ $stay ], $quiet );
+					$moved[ $stay ]['old'] = $old;
 				}
 				if ( ! isset( $m['finished'][ $stay ] ) ) {
 					inv_break( 'I11', "seed $seed $day: finished group $stay ({$finished[ $stay ]}) is judged again" );
@@ -2163,6 +2173,7 @@ function inv_world( $seed ) {
 			foreach ( $lines as $id ) {
 				$named[ $stay ][ $id ] = true;
 			}
+			$held_was[ $stay ] = in_array( (int) $stay, array_map( 'intval', (array) $m['held'] ), true );
 			// Finished as the room says it (judged for nothing more from that day).
 			if ( ! isset( $finished[ $stay ] ) && isset( $m['finished'][ $stay ] ) ) {
 				$finished[ $stay ]    = $fin;
