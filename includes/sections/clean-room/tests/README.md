@@ -1260,7 +1260,11 @@ system temp directory (`FH_TEST_TMP` overrides).
   that day and two days later move nothing, ROUND-6E R11); G, a known limit pinned as it is (H1 / H2: a schedule
   changed on the finish day and on the next two days — the "move was due"
   date one day later than 0.46.38 in H1, nothing red, nothing held; the
-  stored plan log and rows the same in H1 and H2); the Not checked heading.
+  stored plan log and rows the same in H1 and H2); H, the finish tick
+  switched off after the building came back onto 14 Day CM after its
+  Metronidazole days (a dose logged meanwhile): no Metronidazole walk
+  before or after the switch (I6, hot invariants seed 911561); the Not
+  checked heading.
 - **missed-cases5-test.php** (0.46.39, round 5) — the cases worked by hand,
   dates on paper in the comments. A: a group moved into the temporary tank
   leaves the run line it shared (the line stays for the other group), has

@@ -2739,7 +2739,9 @@ Temporary tanks get their own update later, on a design of their own.
   at all and the new schedule's own bath day stands, as 0.46.38 — CQ
   changed to 14 Day CM on day 15 asks no Metronidazole: CM's doses are
   days 2 to 12 — unless the water is on that run for other fish; for
-  the stints after it, such a stint is one with no run of it),
+  the stints after it, such a stint is one with no run of it; the next
+  stint, when a change of the plan leaves that run as it was — the finish
+  tick switched — reads it the same: a dose given meanwhile starts no run),
   with the doses from that day on — and the last real dose given no more
   than the gap before it, so the next dose is never asked the day after a
   dose ("Dose 2 of 5 (planned 12-04-26; this run began on 12-08-26).").

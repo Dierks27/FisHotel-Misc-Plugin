@@ -754,6 +754,67 @@ list( $q2 ) = known6( $h2, true );
 $st2        = array( get_option( Missed::OPTION ), $q2->logs );
 check( 'H1 and H2 with nothing logged on 12-20: the same stored plan log and rows', $st1 === $st2, json_encode( array( $st1, $st2 ) ) );
 
+echo "\nH. The finish tick after a change back onto a schedule whose Metronidazole days are gone (I6)\n";
+
+// (Hot invariants seed 911561) Test Goby (611, Building 600, 14 Day CM) from 12-01 = day 1: everything done to 12-09 —
+// Metronidazole 12-02, 12-04, 12-06, 12-08 (doses 1–4), the fluke treatment 12-08. Day 10 = 12-10: the To do asks dose
+// 5; at 3 PM Building 600 is changed to $to (no Metronidazole run): dose 5 not given. 12-13 (day 13) at 3 PM back to 14
+// Day CM: every Metronidazole day of it (2 … 12, the extra on day 12 too) is gone, so the change starts no run (ROUND-6E
+// R3): from 12-14 no Metronidazole walk. A Metronidazole dose is logged on 12-14 all the same. On the evening of 12-15
+// the finish tick is switched off: a change of the plan that leaves the run as it was. The tick moves bath days only —
+// never a dose counted (ROUND-3 T2.2, invariants I6): on 12-15 after the switch and on 12-16 there is still no
+// Metronidazole walk (before this case's fix the walk came back as run 2: 12-02 … 12-08 and 12-14 counted).
+foreach ( array( 'Trifecta', '14 Day CF' ) as $to ) {
+	$s = fresh();
+	$g = group( $s, 611, 'Test Goby', 2, d( 1 ) );
+	perfect( $s, 6, d( 1 ), d( 1 ), d( 9 ) );
+	$all = static function ( array $m ) {
+		$out = array();
+		foreach ( (array) $m['waters'] as $w => $water ) {
+			foreach ( (array) ( $water['courses'] ?? array() ) as $med => $c ) {
+				foreach ( (array) $c['per_group'] as $id => $one ) {
+					$out[ "$w|$med|$id" ] = $one['state'] . ' ' . counted( $one ) . ' run ' . (int) ( $one['run_no'] ?? 0 );
+				}
+			}
+		}
+		ksort( $out );
+		return $out;
+	};
+	$seen = array();
+	for ( $n = 1; $n <= 16; $n++ ) {
+		$s->clock = d( $n ) . ' 09:00:00';
+		$mm       = m( $s, d( $n ) );
+		if ( $n >= 14 ) {
+			$seen[ d( $n ) ] = $all( $mm );
+		}
+		if ( 10 === $n ) {
+			at6( $s, $to, d( 10 ), '15:00' );
+		}
+		if ( 13 === $n ) {
+			at6( $s, '', d( 13 ), '15:00' );
+		}
+		if ( 14 === $n ) {
+			metro( $s, 6, d( 14 ) );
+		}
+		if ( 15 === $n ) {
+			$s->clock            = d( 15 ) . ' 19:00:00';
+			$o                   = Missed::stored();
+			$o['finish_follows'] = false;
+			Missed::store( $o );
+			Missed::note_plans( $s, d( 15 ), $protocols );
+			$seen['tick'] = $all( m( $s, d( 15 ) ) );
+		}
+	}
+	$no_metro = static function ( array $walks ) {
+		return array() === array_filter( array_keys( $walks ), static function ( $k ) {
+			return false !== strpos( $k, '|metro|' );
+		} );
+	};
+	check( "($to) back on 14 Day CM after its Metronidazole days: no Metronidazole walk on 12-14 and 12-15", $no_metro( $seen[ d( 14 ) ] ) && $no_metro( $seen[ d( 15 ) ] ), json_encode( $seen ) );
+	check_same( "($to) the finish tick off on the evening of 12-15: every walk as before it", $seen[ d( 15 ) ], $seen['tick'] );
+	check( "($to) …and on 12-16 still no Metronidazole walk", $no_metro( $seen[ d( 16 ) ] ), json_encode( $seen[ d( 16 ) ] ) );
+}
+
 /* ================================================================== */
 /*  The list's words                                                   */
 /* ================================================================== */

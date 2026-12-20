@@ -2657,7 +2657,9 @@ class Missed {
 	 * @param string[]   $arrive Which of them were the first of a water it came into.
 	 * @param string     $asof   The day it is read on.
 	 * @param string     $assume The assumption line.
-	 * @param array|null $prev   The stint before that had the run: { rule, plan, start, until } (null = none).
+	 * @param array|null $prev   The stint before that had the run: { rule, plan, start, until } (null = none) — and
+	 *                           asof: the day a stint of that water with the same run, which asked nothing of
+	 *                           it, began, right before this one (that stint's run is read as of that day here too).
 	 * @param string     $join   A water's rhythm to join ('' = none).
 	 * @param string     $finish The (moved) finish ('' = none).
 	 * @param string     $open   The first day a To do could show its first dose in this stint (open_day(); '' = any).
@@ -2666,11 +2668,6 @@ class Missed {
 	private static function stint_walk( array $rule, array $plan, $start, $from, array $doses, array $arrive, $asof, $assume, $prev = null, $join = '', $finish = '', $open = '' ) {
 		$from = (string) $from;
 		if ( Replay::is_date( $from ) && strcmp( $from, (string) $start ) > 0 ) {
-			$before = static function ( array $days ) use ( $from ) {
-				return array_values( array_filter( $days, static function ( $day ) use ( $from ) {
-					return strcmp( (string) $day, $from ) < 0;
-				} ) );
-			};
 			$fresh      = null === $prev;
 			$first      = '';
 			$since_prev = static function ( array $days ) use ( $prev ) {
@@ -2680,7 +2677,16 @@ class Missed {
 			};
 			if ( null !== $prev ) {
 				// That stint's own run (from the day it began afresh, when it did), read on the day this one began.
-				$old = Courses::run( $prev['rule'], $prev['plan'], (string) $prev['start'], $since_prev( $before( $doses ) ), $from, $assume, (string) ( $prev['join'] ?? '' ), '', $since_prev( $before( $arrive ) ) );
+				// Read on the day this stint began — or, right after a stint of this water that had the same run and asked
+				// nothing of it (stint_walk() idle: no day of it left), on the day that one began: a change of the plan
+				// that leaves the run as it was (the finish tick) never takes up a dose that stint did not (ROUND-6E R3).
+				$on     = Replay::is_date( $prev['asof'] ?? null ) && strcmp( (string) $prev['asof'], $from ) < 0 ? (string) $prev['asof'] : $from;
+				$before = static function ( array $days ) use ( $on ) {
+					return array_values( array_filter( $days, static function ( $day ) use ( $on ) {
+						return strcmp( (string) $day, $on ) < 0;
+					} ) );
+				};
+				$old    = Courses::run( $prev['rule'], $prev['plan'], (string) $prev['start'], $since_prev( $before( $doses ) ), $on, $assume, (string) ( $prev['join'] ?? '' ), '', $since_prev( $before( $arrive ) ) );
 				if ( in_array( $old['state'], array( 'broken', 'last_day' ), true ) ) {
 					if ( strcmp( (string) $old['next_due'], (string) $prev['until'] ) >= 0 ) {
 						$fresh = true; // It broke on a day no water of it asked (the day it left is the next stint's).
@@ -2954,6 +2960,13 @@ class Missed {
 			return $cache[ $med ];
 		};
 		$cur   = array(); // med => { rule, plan, water, until, walk (as of the day it left), start, from }
+		$idle  = array(); // med => [ water, the day it left, the day it began (or the one before it began), rule, plan ]: the stint that asked nothing of it.
+		// The stint right before this one, in this water, had the same run and asked nothing of it: { asof } (stint_walk()).
+		$asked_nothing = static function ( $med, $w, $from, array $body ) use ( &$idle, $option ) {
+			$was = $idle[ $med ] ?? null;
+			$run = self::runs_of( $body, $option )[ $med ] ?? null;
+			return null !== $was && null !== $run && (string) $was[0] === (string) $w && (string) $was[1] === (string) $from && $was[3] === $run['rule'] && $was[4] === $run['plan'] ? array( 'asof' => (string) $was[2] ) : array();
+		};
 		// A run's shift in a stint: its walk there — or, when that walk is not done but the run was done in a stint
 		// before (done is done), as it was when it was done (water() reads it so too).
 		$of    = static function ( $med, array $walk ) use ( &$out ) {
@@ -3077,6 +3090,9 @@ class Missed {
 					// Right before it in the same water: a schedule change (a run's numbers too), not a move.
 					return $prev( $c ) + array( 'same' => (string) $c['water'] === (string) $w && (string) $c['until'] === (string) $from );
 				}, $cur );
+				foreach ( $out['prev'] as $med => $c ) {
+					$out['prev'][ $med ] += $asked_nothing( $med, $w, $from, $body );
+				}
 				break;
 			}
 			$rstart = $start;
@@ -3099,7 +3115,7 @@ class Missed {
 				list( $d, $a, $as ) = $doses( $med );
 				$d                  = $upto( $d );
 				$a                  = $upto( $a );
-				$pv                 = isset( $cur[ $med ] ) ? $prev( $cur[ $med ] ) + array( 'same' => (string) $cur[ $med ]['water'] === (string) $w && (string) $cur[ $med ]['until'] === (string) $from ) : null;
+				$pv                 = isset( $cur[ $med ] ) ? $prev( $cur[ $med ] ) + array( 'same' => (string) $cur[ $med ]['water'] === (string) $w && (string) $cur[ $med ]['until'] === (string) $from ) + $asked_nothing( $med, $w, $from, $body ) : null;
 				$open               = self::open_day( $begin, $w, (string) ( $body['sig'] ?? '' ), (string) $med, $option, $start );
 				$walk               = self::stint_walk( $run['rule'], $run['plan'], $rstart, $begin, $d, $a, $left, $as, $pv, '', '', $open );
 				$join               = '';
@@ -3113,8 +3129,12 @@ class Missed {
 				}
 				$seg[ $med ]['walk'] = $walk;
 				if ( ! empty( $walk['idle'] ) ) {
-					continue; // It asked nothing there (stint_walk()): for the stints after, a stint with no run of it.
+					// It asked nothing there (stint_walk()): for the stints after, a stint with no run of it — and the
+					// next one, when it has the same run, reads the run before as of the day this one began.
+					$idle[ $med ] = array( (string) $w, (string) $left, (string) ( $pv['asof'] ?? $begin ), $run['rule'], $run['plan'] );
+					continue;
 				}
+				unset( $idle[ $med ] );
 				if ( 'done' === $walk['state'] && ! isset( $out['done'][ $med ] ) ) {
 					$out['done'][ $med ] = $walk;
 				}
