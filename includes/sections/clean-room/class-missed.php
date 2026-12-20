@@ -4592,8 +4592,8 @@ class Missed {
 	 * @param string   $ended  The day its groups finished in a stint before ('' = they did not): nothing
 	 *                         more of the run is asked of them.
 	 * @param bool     $over   This water's schedule has the run, but it is done for its groups (their
-	 *                         schedule came back on a day they reached a bath and move day): nothing more
-	 *                         of it is asked there.
+	 *                         schedule came back on a day they reached a bath and move day): the line ends
+	 *                         "<water> asks nothing more of this run.".
 	 * @return array
 	 */
 	private static function run_item( array $water, $med, array $rule, array $walk, $due, $subject = '', array $baths = array(), $none_here = false, array $doses = array(), $ended = '', $over = false ) {
@@ -4667,7 +4667,8 @@ class Missed {
 				/* translators: %s: date */
 				$text .= ' ' . sprintf( __( 'These fish finished their quarantine on %s: nothing more of this run is asked.', 'fishotel-misc-plugin' ), \FisHotel\Misc\Dates::us( (string) $ended ) );
 			} elseif ( $over ) {
-				$text .= ' ' . __( 'Nothing more of this run is asked there.', 'fishotel-misc-plugin' );
+				/* translators: %s: water (the building the line names) */
+				$text .= ' ' . sprintf( __( '%s asks nothing more of this run.', 'fishotel-misc-plugin' ), $where );
 			} else {
 				/* translators: 1: water, 2: medication */
 				$text .= ' ' . sprintf( __( 'The schedule of %1$s has no %2$s run now: nothing more of this run is asked there.', 'fishotel-misc-plugin' ), $where, $label );

@@ -629,7 +629,7 @@ foreach ( array( 21, 19 ) as $n ) {
 // 12-19 (day 15) is the bath and move day of CF and of Trifecta; that evening (or at 7 AM, before that day's To do)
 // back to 14 Day CM: a day it reached its bath and move day, so CM asks no Metronidazole (done is done) and its bath
 // and move day is CM's day 16 = 12-20, as before this pass. The broken line of 12-14 stays listed every day until
-// answered — the fish are still in 621 — now "Nothing more of this run is asked there." (CM has a Metronidazole run;
+// answered — the fish are still in 621 — now "Building 600 asks nothing more of this run." (CM has a Metronidazole run;
 // none is asked). Before this pass it was gone from 12-20 (12-19 for the 7 AM change), unanswered.
 // Answered on 12-21 (after the move day's To do): "Not done" takes the line away and moves nothing; "log it now" logs
 // the dose on 12-14, the line goes, nothing is red after and the move day stays 12-20 (finished is finished, pass G
@@ -639,7 +639,7 @@ $cm7     = array(
 	'7 AM'    => array( array( 13, '19:00', '14 Day CM' ), array( 16, '19:00', '14 Day CF' ), array( 19, '07:00', '14 Day CM' ) ),
 );
 $open7   = 'Building 600 · Metronidazole dose 1 of 5 was due 12-14-26 and is not logged. The schedule of Building 600 has no Metronidazole run now: nothing more of this run is asked there.';
-$over7   = 'Building 600 · Metronidazole dose 1 of 5 was due 12-14-26 and is not logged. Nothing more of this run is asked there.';
+$over7   = 'Building 600 · Metronidazole dose 1 of 5 was due 12-14-26 and is not logged. Building 600 asks nothing more of this run.';
 $no7     = range( 14, 24 );
 foreach ( $cm7 as $how => $changes ) {
 	list( $s7, , $red7 ) = cf_cm6( $changes, $no7 );

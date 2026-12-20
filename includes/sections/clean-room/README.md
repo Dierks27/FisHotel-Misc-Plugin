@@ -2718,11 +2718,12 @@ Temporary tanks get their own update later, on a design of their own.
   or move day, as 0.46.38 reads the schedule, and a dose after that never
   takes it up again (14 Day CF set to 14 Day CM one evening on day 10 and
   back the next morning: the move stays on day 15 of 14 Day CF). Its open
-  red line, if it has one, stays until answered (or the group moves to
-  another Spa building), through any number of later schedule changes —
+  red line, if it has one, stays until it is answered or the fish move,
+  through any number of later schedule changes —
   also when the water comes back onto that schedule on the day the group
   reached its bath and move day, which then asks no dose of the run:
-  "… Nothing more of this run is asked there." — without "The bath moves
+  "… Building 500 asks nothing more of this run." (the building's own
+  name, as the line names it) — without "The bath moves
   to …": "Not done" moves nothing; "It was done on … — log it now" logs a
   real dose, and the run is then read as any run with a dose — unless
   that answer is entered on or after the group's bath and move day (as

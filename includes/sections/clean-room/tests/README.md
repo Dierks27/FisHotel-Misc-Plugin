@@ -1256,7 +1256,7 @@ system temp directory (`FH_TEST_TMP` overrides).
   move day stays; the water switched on to 14 Day CF and Trifecta and back
   onto 14 Day CM on the day the group reached its bath and move day, in
   the evening or at 7 AM: the broken line stays listed every day until
-  answered, "Nothing more of this run is asked there.", both answers on
+  answered, "Building 600 asks nothing more of this run.", both answers on
   that day and two days later move nothing, ROUND-6E R11); G, a known limit pinned as it is (H1 / H2: a schedule
   changed on the finish day and on the next two days — the "move was due"
   date one day later than 0.46.38 in H1, nothing red, nothing held; the
