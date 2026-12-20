@@ -2981,8 +2981,9 @@ invariants test).
 
 ### Known limits (0.46.39)
 
-Accepted as they are; a later update may change them. None of them turns
-a line red, holds a group or loses a row.
+Accepted as they are; a later update may change them. None of them holds
+a group or loses a row. Only the last two can show a red line that is
+not true (one line; ROUND-6E R14).
 
 - A schedule changed more than once around a group's bath and move day:
   the "Clean Room move was due" date can differ by one day from 0.46.38.
@@ -3014,6 +3015,15 @@ a line red, holds a group or loses a row.
   the day it is put in ("Metronidazole dose 1 of 5 was due 12-17-26 and is
   not logged"): the dose is not logged, so it is true; it stays until
   answered.
+- A batch that came into a Spa building beside a batch held there (QT
+  not started) can, once that hold is answered with a QT start day, show
+  one red line for a step of a day whose To do never asked it of them.
+  Answered "Not done", the line goes and nothing else changes.
+- A Save of a medication's numbers or of the finish tick in Settings,
+  made while a group that already reached its bath and move day is still
+  in the Spa, can read that day again and show one red line for a step
+  never asked. Answered "Not done", the line goes and nothing else
+  changes (the move day stays).
 
 **Rolled back to 0.46.38**: nothing of it is read; late rows are true
 rows on their day; answers read as notes; a medication saved there loses

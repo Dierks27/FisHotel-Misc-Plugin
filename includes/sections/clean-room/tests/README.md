@@ -1210,7 +1210,10 @@ system temp directory (`FH_TEST_TMP` overrides).
   stood in the water the line is about (a run's: water whose schedule
   then had that run, as the test itself logged the schedules), on or after
   its QT start; I11 a finished group keeps its Clean Room day and no new
-  line names it (one move one day later, the known limit above). An open
+  line names it (one move one day later, the known limit above; that move
+  is a fault only when a red line or a hold appears with it — first listed
+  on the morning the move is first seen, or later — and a line already
+  listed before that morning does not count: ROUND-6E R13). An open
   red line of a run stays listed through any number of schedule changes
   (I1-stays; ROUND-6E R11, seed 999866: the water back on the run's
   schedule on the group's finish day). The exemptions kept, and why: a late dose an answer
@@ -1225,7 +1228,24 @@ system temp directory (`FH_TEST_TMP` overrides).
   plain ones — the worlds where the I11 and I1-stays limits are reached:
   `FH_INV_HOT=1 FH_INV_WORLDS=500 FH_INV_FROM=650001 php
   includes/sections/clean-room/tests/missed-invariants-test.php` (other
-  worlds than without it for the same seeds; about 2 seconds a world).
+  worlds than without it for the same seeds; about half a second a world,
+  as without it: 100 worlds from 650001 in 53 s, 20 plain ones in 11 s).
+  **Known high-change breaks** (accepted by the project manager as known
+  limits of 0.46.39, ROUND-6E R14; no code change): with FH_INV_HOT=1,
+  seed 914149 fails I12 — a batch that came in beside a held batch in
+  Building 500, the hold answered with a QT start day ("QT starts
+  12-21-26" on 12-22): from 12-23 "Building 500 · Formalin was due
+  12-21-26 and is not logged." names it, a step of a day whose To do never
+  asked it of that batch; seed 1401055 fails I12 — a Save of a
+  medication's numbers in Settings (and the finish tick) while a group
+  that had reached its move day was still in the Spa: its move day is read
+  again and from 12-23 "Building 600 · No copper reading on 12-20-26."
+  names it, a step never asked. In both worlds either answer, "Not done"
+  or "It was done on … — log it now", on the first day the line is listed
+  or one or three days later, takes the line away and changes nothing
+  else: no other line, no hold, no bath, move or Clean Room day (checked
+  in each seed's own world). Every plain world passes, and CI runs the
+  plain ones.
 - **missed-cases6-test.php** (0.46.39, round 6) — one batch, one Spa
   building, by hand: crjoin and closejoin (a group moved into Building 500,
   two groups checked in there beside it: listed as come into a running
