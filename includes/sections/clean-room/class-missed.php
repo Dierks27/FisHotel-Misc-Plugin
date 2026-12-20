@@ -2923,6 +2923,7 @@ class Missed {
 			'now'       => null,
 			'prev'      => array(),
 			'spent'     => array(), // The days it reached a stint's bath and move day, the day its schedule changed.
+			'open'      => array(), // med => { walk, until }: an open red line of a run the stint it is in now has, done (spent).
 		);
 		$start = (string) $clock['start'];
 		$today = (string) $today;
@@ -2964,7 +2965,8 @@ class Missed {
 		// (on its last day, then broken) until a dose of it comes; a dose due on or after the day it left was never
 		// asked there. Its shift: as it stood when it left (doses of other water's own steps never move it) — or,
 		// once a later dose finished it, its last needed dose's.
-		$keep  = static function ( $med, array $c, $asof ) use ( &$out, $doses ) {
+		$spent = array(); // med => true: done only because a schedule with a run of it came in on a day it reached its bath and move day.
+		$keep  = static function ( $med, array $c, $asof ) use ( &$out, &$spent, &$keep, $doses ) {
 			list( $d, $a, $as ) = $doses( $med );
 			$days               = (int) $c['walk']['shift'];
 			if ( 'done' === $c['walk']['state'] && ! isset( $out['done'][ $med ] ) ) {
@@ -2977,8 +2979,19 @@ class Missed {
 			}
 			if ( isset( $out['done'][ $med ] ) ) {
 				// Done in a stint before (done is done: the first time it read done, with the doses it counted then).
+				$walk = $out['done'][ $med ];
+				if ( isset( $spent[ $med ] ) ) {
+					// Done only because its schedule came back on a day it reached its bath and move day: a dose missed in
+					// the stint that ran it stays red until answered (its walk there); its shift stays the done one.
+					$done = $out['done'][ $med ];
+					unset( $out['done'][ $med ], $spent[ $med ] );
+					$then = $keep( $med, $c, $asof )['walk'];
+					$out['done'][ $med ] = $done;
+					$spent[ $med ]       = true;
+					$walk = in_array( $then['state'], array( 'last_day', 'broken' ), true ) ? $then : $walk;
+				}
 				return array(
-					'walk' => $out['done'][ $med ],
+					'walk' => $walk,
 					'days' => (int) $out['done'][ $med ]['shift'],
 					'bump' => 0,
 					'on'   => '',
@@ -3053,7 +3066,10 @@ class Missed {
 			foreach ( array() !== $out['spent'] ? self::runs_of( $body, $option ) : array() as $med => $run ) {
 				// Its treatment was over when the schedule changed: the new one moves its bath and move day (as 0.46.38
 				// reads it), never starts a run again (done is done).
-				$out['done'][ $med ] = $out['done'][ $med ] ?? self::idle_walk( $run['rule'], $run['plan'], $start );
+				if ( ! isset( $out['done'][ $med ] ) ) {
+					$out['done'][ $med ] = self::idle_walk( $run['rule'], $run['plan'], $start );
+					$spent[ $med ]       = true;
+				}
 			}
 			if ( $now ) {
 				$out['now']  = $st; // The stint it is in now: water() walks it.
@@ -3074,6 +3090,12 @@ class Missed {
 				} ) );
 			};
 			foreach ( $seg as $med => $run ) {
+				if ( isset( $spent[ $med ] ) ) {
+					// Done since its schedule came back on a day it reached its bath and move day: nothing of it is asked
+					// here; the run it last stood in keeps its open red line (keep()).
+					$seg[ $med ]['walk'] = $out['done'][ $med ];
+					continue;
+				}
 				list( $d, $a, $as ) = $doses( $med );
 				$d                  = $upto( $d );
 				$a                  = $upto( $a );
@@ -3170,6 +3192,17 @@ class Missed {
 		$here = null !== $out['now'] ? self::runs_of( $out['now'][3], $option ) : array();
 		foreach ( $cur as $med => $c ) {
 			if ( isset( $here[ $med ] ) && '' === $out['finished'] ) {
+				if ( isset( $spent[ $med ] ) ) {
+					// The schedule it stands in now has this run, done (above): a dose the run it last stood in missed
+					// stays red until answered (ROUND-6E R11) — its line only; its shift stays the done one (water()).
+					$walk = $keep( $med, $c, $today )['walk'];
+					if ( in_array( $walk['state'], array( 'last_day', 'broken' ), true ) ) {
+						$out['open'][ $med ] = array(
+							'walk'  => $walk,
+							'until' => $c['until'],
+						);
+					}
+				}
 				continue;
 			}
 			$k    = $keep( $med, $c, $today );
@@ -3574,14 +3607,22 @@ class Missed {
 				if ( ! isset( $walks[ $med ][ $at ] ) ) {
 					continue;
 				}
-				$walk = $walks[ $med ][ $at ];
+				$walk  = $walks[ $med ][ $at ];
+				$until = $kept[ $med ][ $at ] ?? null;
+				$over  = isset( $done[ $med ][ $at ], $clock['hist']['open'][ $med ] );
+				if ( $over ) {
+					// This water's run is done for it (its schedule came back on a day it reached its bath and move day):
+					// the open line of the run it last stood in stays until answered (history()).
+					$walk  = $clock['hist']['open'][ $med ]['walk'];
+					$until = (string) $clock['hist']['open'][ $med ]['until'];
+				}
 				// A late dose is red where the rule says so; a missed FIRST dose always is (the second dose's
 				// grace, such as the fluke treatment's day 7, is about the gap after a dose, not the first).
 				$late = 'last_day' === $walk['state'] && ( ! empty( $info['rule']['late_red'] ) || '' === (string) $walk['last'] );
 				if ( ! $late && 'broken' !== $walk['state'] ) {
 					continue;
 				}
-				if ( isset( $kept[ $med ][ $at ] ) && strcmp( (string) $walk['next_due'], $kept[ $med ][ $at ] ) >= 0 ) {
+				if ( null !== $until && strcmp( (string) $walk['next_due'], $until ) >= 0 ) {
 					continue; // Due on or after the day it left the stint that runs it: never asked there.
 				}
 				if ( ! self::run_shown( $option, $key, (string) $med, (string) $walk['next_due'], 'broken' === $walk['state'] ? (string) $walk['last_ok'] : Replay::add_days( $today, -1 ), (string) $clock['rstart'] ) ) {
@@ -3600,6 +3641,7 @@ class Missed {
 					'walk'  => $walk,
 					'at'    => $at,
 					'due'   => $due,
+					'over'  => $over,
 				);
 			}
 			foreach ( array( 'broken', 'last_day' ) as $state ) {
@@ -3652,7 +3694,11 @@ class Missed {
 					}
 				}
 				$ended          = 'no' === $ended ? '' : $ended;
-				$item           = self::run_item( $water, $med, $info['rule'], $rep['walk'], (string) $rep['due'], $subject, '' !== $ended ? array() : array_keys( $baths ), $none || '' !== $ended, $doses, $ended );
+				$over           = ! $none && '' === $ended;
+				foreach ( $cands[ $state ] as $cand ) {
+					$over = $over && ! empty( $cand['over'] ); // Every group of the line is done with this water's run.
+				}
+				$item           = self::run_item( $water, $med, $info['rule'], $rep['walk'], (string) $rep['due'], $subject, '' !== $ended ? array() : array_keys( $baths ), $none || '' !== $ended || $over, $doses, $ended, $over );
 				$item['groups'] = array_values( array_unique( $groups ) );
 				$item['members'] = $members;
 				$item['log_ok'] = $one;
@@ -4418,9 +4464,12 @@ class Missed {
 	 * @param array[]  $doses  [ [ group, its dose ], … ] of every group of the line (named when they differ).
 	 * @param string   $ended  The day its groups finished in a stint before ('' = they did not): nothing
 	 *                         more of the run is asked of them.
+	 * @param bool     $over   This water's schedule has the run, but it is done for its groups (their
+	 *                         schedule came back on a day they reached a bath and move day): nothing more
+	 *                         of it is asked there.
 	 * @return array
 	 */
-	private static function run_item( array $water, $med, array $rule, array $walk, $due, $subject = '', array $baths = array(), $none_here = false, array $doses = array(), $ended = '' ) {
+	private static function run_item( array $water, $med, array $rule, array $walk, $due, $subject = '', array $baths = array(), $none_here = false, array $doses = array(), $ended = '', $over = false ) {
 		$subject = '' !== (string) $subject ? (string) $subject : 'course:' . $med;
 		$where  = (string) $water['label'];
 		$label  = Protocol::medication_label( $med );
@@ -4487,11 +4536,15 @@ class Missed {
 			if ( false !== $cut ) {
 				$text = substr( $text, 0, $cut );
 			}
-			$text .= ' ' . ( '' !== (string) $ended
+			if ( '' !== (string) $ended ) {
 				/* translators: %s: date */
-				? sprintf( __( 'These fish finished their quarantine on %s: nothing more of this run is asked.', 'fishotel-misc-plugin' ), \FisHotel\Misc\Dates::us( (string) $ended ) )
+				$text .= ' ' . sprintf( __( 'These fish finished their quarantine on %s: nothing more of this run is asked.', 'fishotel-misc-plugin' ), \FisHotel\Misc\Dates::us( (string) $ended ) );
+			} elseif ( $over ) {
+				$text .= ' ' . __( 'Nothing more of this run is asked there.', 'fishotel-misc-plugin' );
+			} else {
 				/* translators: 1: water, 2: medication */
-				: sprintf( __( 'The schedule of %1$s has no %2$s run now: nothing more of this run is asked there.', 'fishotel-misc-plugin' ), $where, $label ) );
+				$text .= ' ' . sprintf( __( 'The schedule of %1$s has no %2$s run now: nothing more of this run is asked there.', 'fishotel-misc-plugin' ), $where, $label );
+			}
 		}
 		if ( $mixed ) {
 			// One line for groups at different doses: each group with its own, the group entered first first (never the

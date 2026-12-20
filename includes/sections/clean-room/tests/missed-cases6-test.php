@@ -621,6 +621,47 @@ foreach ( array( 21, 19 ) as $n ) {
 	);
 }
 
+// (7) The open line through more changes, the water coming back onto 14 Day CM on the day the Goby reached its bath and
+// move day (ROUND-6E R11; invariants seed 999866). 12-13 (day 9) at 7 PM to 14 Day CM: the run's dose 1 is shown on
+// 12-14 (day 10, CM's last Metronidazole day; open_day()), never given (nor any later Metronidazole). 12-15: "Today is
+// the last day this run holds"; 12-16: the run is broken (due 12-14). 12-16 at 7 PM back to 14 Day CF: the run never
+// had a dose and ends (F2); its line stays, "has no Metronidazole run now". 12-18 at 3 PM to Trifecta, still listed.
+// 12-19 (day 15) is the bath and move day of CF and of Trifecta; that evening (or at 7 AM, before that day's To do)
+// back to 14 Day CM: a day it reached its bath and move day, so CM asks no Metronidazole (done is done) and its bath
+// and move day is CM's day 16 = 12-20, as before this pass. The broken line of 12-14 stays listed every day until
+// answered — the fish are still in 621 — now "Nothing more of this run is asked there." (CM has a Metronidazole run;
+// none is asked). Before this pass it was gone from 12-20 (12-19 for the 7 AM change), unanswered.
+// Answered on 12-21 (after the move day's To do): "Not done" takes the line away and moves nothing; "log it now" logs
+// the dose on 12-14, the line goes, nothing is red after and the move day stays 12-20 (finished is finished, pass G
+// (C)). The same answered on 12-19, the day it reached CF's bath and move day: the move day stays 12-20.
+$cm7     = array(
+	'evening' => array( array( 13, '19:00', '14 Day CM' ), array( 16, '19:00', '14 Day CF' ), array( 18, '15:00', 'Trifecta' ), array( 19, '19:00', '14 Day CM' ) ),
+	'7 AM'    => array( array( 13, '19:00', '14 Day CM' ), array( 16, '19:00', '14 Day CF' ), array( 19, '07:00', '14 Day CM' ) ),
+);
+$open7   = 'Building 600 · Metronidazole dose 1 of 5 was due 12-14-26 and is not logged. The schedule of Building 600 has no Metronidazole run now: nothing more of this run is asked there.';
+$over7   = 'Building 600 · Metronidazole dose 1 of 5 was due 12-14-26 and is not logged. Nothing more of this run is asked there.';
+$no7     = range( 14, 24 );
+foreach ( $cm7 as $how => $changes ) {
+	list( $s7, , $red7 ) = cf_cm6( $changes, $no7 );
+	$want = array();
+	for ( $n = 17; $n <= 24; $n++ ) {
+		$want[ d( $n ) ] = array( $n < ( 'evening' === $how ? 20 : 19 ) ? $open7 : $over7 );
+	}
+	check_same( "back on 14 Day CM on its bath and move day ($how): the broken line of 12-14 listed every day 12-17 … 12-24", $want, array_slice( $red7, 12, 8, true ) );
+	check_same( "…($how) the move asked on 12-20, as before this pass", array( d( 20 ) ), move_days6( $s7, 13, 40 ) );
+	foreach ( array( 21, 19 ) as $n ) {
+		foreach ( array( 'skip' => array( 'reason' => 'none in stock' ), 'done' => array( 'amount' => '5.1', 'unit' => 'g' ) ) as $verb => $more ) {
+			list( $s7a, , $red7a, $said7 ) = cf_cm6( $changes, $no7, array( $n, $verb, $more ) );
+			$after = array();
+			for ( $k = $n + 1; $k <= 24; $k++ ) {
+				$after = array_merge( $after, $red7a[ d( $k ) ] );
+			}
+			$msg = 'skip' === $verb ? 'Answered: Metronidazole dose 1 of 12-14-26 — not done: none in stock.' : 'Logged for 12-14-26: Metronidazole 5.1 g (entered 12-' . $n . '-26).';
+			check_same( "…($how) answered \"$verb\" on 12-$n: nothing red after, the move still 12-20", array( $msg, array(), array( d( 20 ) ) ), array( is_array( $said7 ) ? ( $said7['message'] ?? '' ) : $said7, $after, move_days6( $s7a, 13, 40 ) ) );
+		}
+	}
+}
+
 echo "\nG. A known limit: a schedule changed on the finish day and on the next days (accepted, ROUND-6E R7)\n";
 
 /**
