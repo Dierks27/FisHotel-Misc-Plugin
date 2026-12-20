@@ -2506,7 +2506,8 @@ function inv_world( $seed ) {
 			$s->clock = $day . ' 15:30:00';
 			inv_note( $s, $day, array() );
 			$o    = Missed::stored();
-			$same = false; // A Save that sets the numbers it already had is no change (I11).
+			$same    = false; // A Save that sets the numbers it already had is no change (I11).
+			$is_tick = false;
 			if ( mt_rand( 0, 1 ) ) {
 				$rule = array( 'gap' => 2, 'slack' => mt_rand( 3, 4 ), 'run' => mt_rand( 5, 6 ), 'late_red' => true, 'extra' => true );
 				$o_was = $o;
@@ -2516,13 +2517,27 @@ function inv_world( $seed ) {
 				inv_trace( "$day metro rule " . json_encode( $rule ) );
 			} else {
 				$o['finish_follows'] = ! $o['finish_follows'];
+				$is_tick             = true;
 				inv_trace( "$day finish tick " . ( $o['finish_follows'] ? 'on' : 'off' ) );
 				$tick_was = inv_counted( m( $s, $day ) );
+			}
+			$had_metro = array();
+			foreach ( array( 5, 6 ) as $bid ) {
+				$had_metro[ $bid ] = inv_has_run( array( 'b' . $bid => array( array( '0000-00-00', Protocol::steps_for( $s->buildings[ $bid ], $protocols ) ) ) ), 'b' . $bid, $day, 'metro' );
 			}
 			Missed::store( $o );
 			inv_note( $s, $day, array() );
 			if ( ! $same ) {
 				inv_mark_change( $day, array( 5, 6 ) );
+				// I1's model of S6.5 (ROUND-6D D6.2): this Save is a schedule of the day too for a building whose plan it
+				// changes (the finish tick: every one; a run's numbers: one with that run). The To do may have been drawn
+				// before it, on whatever the building had just before: that one stays among the day's schedules.
+				foreach ( array( 5, 6 ) as $bid ) {
+					$steps = Protocol::steps_for( $s->buildings[ $bid ], $protocols );
+					if ( $is_tick || $had_metro[ $bid ] || inv_has_run( array( 'b' . $bid => array( array( '0000-00-00', $steps ) ) ), 'b' . $bid, $day, 'metro' ) ) {
+						$GLOBALS['inv_day_scheds'][ 'b' . $bid ][] = array( (string) $day, $steps, 'settings' );
+					}
+				}
 			}
 			$rule_today = true;
 			if ( isset( $tick_was ) ) {
