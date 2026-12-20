@@ -822,10 +822,11 @@ echo "\nI. A dose typed in after the bath and move day moves nothing (finished i
  * bath and move day 16 = 12-20), every step its To do asks done each morning at 9 AM but the second fluke dose (day 11
  * = 12-15). At
  * 3 PM on 12-17 (day 13) Building 600 is set to 14 Day CM (its fluke run: days 8 and 14), at 3 PM on 12-20 (day 16,
- * the bath and move day of both) back to CQ. The red line of 12-15 answered on day $ans at 3 PM ($verb). Returns
- * by day 12-19 … 12-25: [ finished, shift, red line ids ].
+ * the bath and move day of both) back to CQ — or, $back false, it stays on 14 Day CM (whose run the To do walks).
+ * The red line of 12-15 answered on day $ans at 3 PM ($verb). Returns by day 12-19 … 12-25: [ finished, shift, red
+ * line ids ].
  */
-function late6( $ans, $verb ) {
+function late6( $ans, $verb, $back = true ) {
 	global $fk;
 	$s = fresh();
 	at6( $s, 'CQ', d( 1 ), '08:00' );
@@ -849,7 +850,7 @@ function late6( $ans, $verb ) {
 		if ( 17 === $n ) {
 			at6( $s, '', d( 17 ), '15:00' );
 		}
-		if ( 20 === $n ) {
+		if ( 20 === $n && $back ) {
 			at6( $s, 'CQ', d( 20 ), '15:00' );
 		}
 	}
@@ -879,6 +880,17 @@ foreach ( array( 20, 21, 23 ) as $ans ) {
 		$want[ substr( d( $n ), 5 ) ] = array( $n >= 20 ? d( 20 ) : '', 0, $n <= $ans ? $open : array() );
 	}
 	check_same( "\"log it now\" on 12-$ans: finished on 12-20 every morning, shift 0, nothing red after the answer", $want, $by );
+}
+// The same with Building 600 left on 14 Day CM (hot invariants seed 1112820: the To do walks that run itself): before
+// this case's fix the late dose put the bath and move day four days later (12-24) and the copper tests of 12-20 and
+// 12-21 were red; now finished on 12-20, nothing red after the answer.
+foreach ( array( 21, 23 ) as $ans ) {
+	$by   = late6( $ans, 'done', false );
+	$want = array();
+	for ( $n = 19; $n <= 25; $n++ ) {
+		$want[ substr( d( $n ), 5 ) ] = array( $n >= 20 ? d( 20 ) : '', 0, $n <= $ans ? $open : array() );
+	}
+	check_same( "(14 Day CM kept) \"log it now\" on 12-$ans: finished on 12-20 every morning, shift 0, nothing red after the answer", $want, $by );
 }
 // Logged on 12-19, the day before the bath and move day: the To do of 12-20 was read with it — as before this case's
 // fix, the fluke run of 14 Day CM goes on (dose 2 due 12-21) and the bath and move day moves to 12-23; nothing red.
