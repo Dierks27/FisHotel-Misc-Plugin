@@ -177,7 +177,8 @@ check( 'a dose of another medication since the reading does not count', 'Copper 
 $w  = two_systems();
 $wb = (int) $w->tank_by_number( 521 )['building_id'];
 $w->log_building( $wb, array( 'kind' => 'dose', 'value' => 10, 'note' => 'Copper Power 10 ml', 'logged_at' => $day_start ) );
-reading( $w, $wb, 1.76 );
+// The reading comes after the dose: now, or a second after midnight when the test runs in midnight's own second.
+reading( $w, $wb, 1.76, gmdate( 'Y-m-d H:i:s', max( time(), strtotime( $day_start . ' UTC' ) + 1 ) ) );
 // The sum: a dose before the reading does not stand in the reading's way (Dose::level_line() for that water).
 $wl = Dose::level_line( $copper, Dose::waters( $w, $w->tank_by_number( 521 ), $today, $settings, $protocols )['system'], 2.0, $settings, $list );
 check( 'a copper dose logged before today\'s reading: the reading stands', 'add' === $wl['state'] && 'now 1.76 → 2.00: add 34 ml for 205 gal' === $wl['words'], json_encode( $wl ) );
