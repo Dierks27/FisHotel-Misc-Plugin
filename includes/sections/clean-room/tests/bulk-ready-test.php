@@ -368,7 +368,9 @@ check( 'the code of the edit: no stock setter, no Loss_Stock, no order, no produ
 check( 'the single edit and the bulk edit go through one function (Admin::stay_ready)', 1 === preg_match( "/case 'ready':\s*\\\$outcome = self::stay_ready\(/", $admin_src ) && false !== strpos( $m2[0] ?? '', 'self::stay_ready(' ) );
 
 // The reminder about a product's Coming Soon countdown, said once per product.
-$GLOBALS['br_release'] = array( 4401 => strtotime( '2026-12-20 15:00:00 UTC' ) );
+// The countdown must still be running by the real clock (the note reads time()),
+// so its end is 30 days from now, never a day written here.
+$GLOBALS['br_release'] = array( 4401 => time() + 30 * 86400 );
 if ( ! function_exists( 'get_post_meta' ) ) {
 	function get_post_meta( $id, $key = '', $single = false ) {
 		return Public_Facts::RELEASE_META === $key ? ( $GLOBALS['br_release'][ (int) $id ] ?? '' ) : '';
