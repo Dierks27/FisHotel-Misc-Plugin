@@ -621,6 +621,98 @@ foreach ( array( 21, 19 ) as $n ) {
 	);
 }
 
+echo "\nG. A known limit: a schedule changed on the finish day and on the next days (accepted, ROUND-6E R7)\n";
+
+/**
+ * Test Goby (621, Building 600) checked in 12-05 = day 1 on Trifecta, every step its To do asks done each morning at
+ * 9 AM (none on 12-20 when $quiet20). $changes as cf_cm6() ('' = the default, 14 Day CM). Returns [ store, group,
+ * by day 12-19 … 12-24: [ the "move was due" date of its card ('' none), the same with the missed-steps code
+ * switched off (0.46.38), its red lines, held ], the labels of the 12-20 To do ].
+ */
+function known6( array $changes, $quiet20 = false ) {
+	$s = fresh();
+	at6( $s, 'Trifecta', d( 1 ), '08:00' );
+	$s->clock = d( 5 ) . ' 08:00:00';
+	$g        = group( $s, 621, 'Test Goby', 2, d( 5 ) );
+	$by       = array();
+	$asked20  = array();
+	$due      = static function ( $occ ) {
+		foreach ( (array) ( $occ['past_due'] ?? array() ) as $p ) {
+			if ( 'finish' === ( $p['case'] ?? '' ) ) {
+				return (string) ( $p['due'] ?? '' );
+			}
+		}
+		return '';
+	};
+	for ( $n = 5; $n <= 24; $n++ ) {
+		foreach ( $changes as $c ) {
+			if ( $n === $c[0] && strcmp( $c[1], '09:00' ) < 0 ) {
+				at6( $s, $c[2], d( $n ), $c[1] );
+			}
+		}
+		if ( $n >= 19 ) {
+			$s->clock = d( $n ) . ' 09:00:00';
+			$mm       = m( $s, d( $n ) );
+			$on       = share_of( $s, d( $n ), $g );
+			$off      = share_of( $s, d( $n ), $g, true );
+			$by[ d( $n ) ] = array( $due( $on[0] ?? array() ), $due( $off[0] ?? array() ), texts( $mm ), in_array( (int) $g, array_map( 'intval', (array) $mm['held'] ), true ) );
+		}
+		if ( 20 === $n ) {
+			$asked20 = move_days6( $s, 20, 20 );
+		}
+		if ( ! ( $quiet20 && 20 === $n ) ) {
+			todo6( $s, d( $n ) );
+		}
+		foreach ( $changes as $c ) {
+			if ( $n === $c[0] && strcmp( $c[1], '09:00' ) >= 0 ) {
+				at6( $s, $c[2], d( $n ), $c[1] );
+			}
+		}
+	}
+	return array( $s, $g, $by, $asked20 );
+}
+
+// The pinned behaviour of 0.46.39 — an accepted known limit (ROUND-6E R7), not a promise: a later change that moves
+// these dates is seen here. QT 12-05 = day 1. Trifecta's Clean Room day is day 15 = 12-19; 14 Day CM's (the default,
+// schedule '') bath and move day is day 16 = 12-20. Nothing is missed, the Goby is past its move day and still in the
+// Spa.
+// H1 (invariants seed 992558): 12-19 3 PM off (14 Day CM); 12-20 7 AM Trifecta again, before that day's To do (Trifecta
+// day 16 asks nothing), 3 PM off again; 12-21 3 PM Trifecta again. Card: "move was due" 12-19 on 12-20; 12-20 from
+// 12-21 on, for good (12-20 is the day CM's To do would ask the move; the clamp, R1). 0.46.38 shows 12-19 on 12-20,
+// 12-20 on 12-21 and 12-19 again from 12-22.
+// H2: the same, but the Trifecta interlude of 12-20 is at 10 AM – 11 AM, after that day's To do, which was drawn on 14
+// Day CM (day 16) and asked "Bath, then move to the Clean Room": no "due" date on 12-20, then 12-20 from 12-21 on, for
+// good (0.46.38 goes back to 12-19 from 12-22, against done is done).
+// With nothing logged on 12-20 the stored plan log and rows are the same in H1 and H2 (the plan log keeps days, not
+// times), so one of the two must differ from the day first seen; 0.46.39 keeps H2 right and H1 one day later than
+// 0.46.38 (nothing red, nothing held). The invariants test (I11) accepts such a move once, by one day, only when the
+// schedule changed on two later days or more.
+$h1 = array( array( 19, '15:00', '' ), array( 20, '07:00', 'Trifecta' ), array( 20, '15:00', '' ), array( 21, '15:00', 'Trifecta' ) );
+$h2 = array( array( 19, '15:00', '' ), array( 20, '10:00', 'Trifecta' ), array( 20, '11:00', '' ), array( 21, '15:00', 'Trifecta' ) );
+list( , , $k1, $a1 ) = known6( $h1 );
+list( , , $k2, $a2 ) = known6( $h2 );
+$col = static function ( array $by, $i ) {
+	$out = array();
+	foreach ( $by as $day => $row ) {
+		$out[ substr( $day, 5 ) ] = $row[ $i ];
+	}
+	return $out;
+};
+$none = array( '12-19' => array(), '12-20' => array(), '12-21' => array(), '12-22' => array(), '12-23' => array(), '12-24' => array() );
+$no   = array( '12-19' => false, '12-20' => false, '12-21' => false, '12-22' => false, '12-23' => false, '12-24' => false );
+check_same( 'H1 (known): "move was due" 12-19 on 12-20, then 12-20 from 12-21 for good', array( '12-19' => '', '12-20' => d( 19 ), '12-21' => d( 20 ), '12-22' => d( 20 ), '12-23' => d( 20 ), '12-24' => d( 20 ) ), $col( $k1, 0 ) );
+check_same( 'H1: 0.46.38 shows 12-19, 12-20, then 12-19 again', array( '12-19' => '', '12-20' => d( 19 ), '12-21' => d( 20 ), '12-22' => d( 19 ), '12-23' => d( 19 ), '12-24' => d( 19 ) ), $col( $k1, 1 ) );
+check_same( 'H1: nothing red, nothing held; the 12-20 To do asks no move', array( $none, $no, array() ), array( $col( $k1, 2 ), $col( $k1, 3 ), $a1 ) );
+check_same( 'H2: the 12-20 To do asks the move; "move was due" 12-20 from 12-21 for good', array( array( d( 20 ) ), array( '12-19' => '', '12-20' => '', '12-21' => d( 20 ), '12-22' => d( 20 ), '12-23' => d( 20 ), '12-24' => d( 20 ) ) ), array( $a2, $col( $k2, 0 ) ) );
+check_same( 'H2: 0.46.38 goes back to 12-19 from 12-22', array( '12-19' => '', '12-20' => '', '12-21' => d( 20 ), '12-22' => d( 19 ), '12-23' => d( 19 ), '12-24' => d( 19 ) ), $col( $k2, 1 ) );
+check_same( 'H2: nothing red, nothing held', array( $none, $no ), array( $col( $k2, 2 ), $col( $k2, 3 ) ) );
+// Why both cannot hold: with nothing logged on 12-20, the stored plan log and rows are the same after 12-21.
+list( $q1 ) = known6( $h1, true );
+$st1        = array( get_option( Missed::OPTION ), $q1->logs );
+list( $q2 ) = known6( $h2, true );
+$st2        = array( get_option( Missed::OPTION ), $q2->logs );
+check( 'H1 and H2 with nothing logged on 12-20: the same stored plan log and rows', $st1 === $st2, json_encode( array( $st1, $st2 ) ) );
+
 /* ================================================================== */
 /*  The list's words                                                   */
 /* ================================================================== */
