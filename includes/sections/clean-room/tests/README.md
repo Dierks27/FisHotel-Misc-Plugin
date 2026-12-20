@@ -1265,9 +1265,10 @@ system temp directory (`FH_TEST_TMP` overrides).
   Metronidazole days (a dose logged meanwhile): no Metronidazole walk
   before or after the switch (I6, hot invariants seed 911561); I, a dose
   typed in on or after the bath and move day ("log it now" on that day,
-  the next, three days later: finished on its day, nothing red after;
+  the next, three days later: finished on its day, nothing red after —
+  also with the building left on 14 Day CM, whose run the To do walks;
   on the day before: read as before; "Not done": nothing moves — hot
-  seeds 912949, 915452); the Not checked heading.
+  seeds 912949, 915452, 1112820); the Not checked heading.
 - **missed-cases5-test.php** (0.46.39, round 5) — the cases worked by hand,
   dates on paper in the comments. A: a group moved into the temporary tank
   leaves the run line it shared (the line stays for the other group), has
