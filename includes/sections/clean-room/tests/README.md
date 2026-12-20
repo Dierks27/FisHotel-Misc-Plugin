@@ -1094,7 +1094,11 @@ system temp directory (`FH_TEST_TMP` overrides).
   building's schedule — or a medication's numbers, or the finish tick —
   changed after that read and stayed changed at the day's end is read
   again the next morning, on the schedule the day ended on, as 0.46.38;
-  seeds 870436, 52912). Three worlds in four have judged groups only (no temporary tank; a
+  seeds 870436, 52912; a known limit, ROUND-6E R7: when the building's
+  schedule — its steps, a medication's numbers or the finish tick —
+  changed on two days or more after the finish day, the day may move by
+  one day, once, and then stays, with no line and no hold: seed 992558;
+  the run counts the worlds where that happened). Three worlds in four have judged groups only (no temporary tank; a
   building's groups come in on one day; no group moves into a building
   another stands in); the run says how many. The tank
   cases of rounds 3 and 4 (A10, A26–A29) now say "not judged, as
@@ -1202,7 +1206,7 @@ system temp directory (`FH_TEST_TMP` overrides).
   stood in the water the line is about (a run's: water whose schedule
   then had that run, as the test itself logged the schedules), on or after
   its QT start; I11 a finished group keeps its Clean Room day and no new
-  line names it. The exemptions kept, and why: a late dose an answer
+  line names it (one move by one day, the known limit above). The exemptions kept, and why: a late dose an answer
   logged re-reads the run (real doses are the record); the temporary
   tank's own clock (its first day moved by an answer) for I5 / I9. Some
   answers and presses are kept for real, so the worlds go on from them.
@@ -1232,8 +1236,12 @@ system temp directory (`FH_TEST_TMP` overrides).
   and never had a dose (evening / morning, one day, three days with both
   answers: the move day as 0.46.38; one dose given: as before; the only
   dose given on the day it was switched back, in the afternoon or
-  evening: a run with a dose; "log it now" on or after the move day: the
-  dose logged, nothing red, the move day stays); the Not checked heading.
+  evening: a run with a dose — the hour of the switch is not read; "log
+  it now" on or after the move day: the dose logged, nothing red, the
+  move day stays); G, a known limit pinned as it is (H1 / H2: a schedule
+  changed on the finish day and on the next two days — the "move was due"
+  date one day later than 0.46.38 in H1, nothing red, nothing held; the
+  stored plan log and rows the same in H1 and H2); the Not checked heading.
 - **missed-cases5-test.php** (0.46.39, round 5) — the cases worked by hand,
   dates on paper in the comments. A: a group moved into the temporary tank
   leaves the run line it shared (the line stays for the other group), has
@@ -3054,6 +3062,31 @@ system temp directory (`FH_TEST_TMP` overrides).
 - **medications-admin.test.js** — the pure parts of
   `js/medications-admin.js`: what 100 gallons take at a rate (the
   editor's hint), the rates the Board's Calculator offers, its sum.
+
+## Known limits of the missed steps (0.46.39)
+
+Accepted as they are (the section README, *Known limits*); the tests hold
+them so that a change is seen, and none of them may turn a line red or
+hold a group:
+
+- the "move was due" date after a schedule changed more than once around
+  the move day: the day a To do asked the move, the change day when the
+  new schedule's move day is behind (A36); changed on two later days or
+  more, it may move by one day, once (I11 in the invariants, seed 992558;
+  missed-cases6 G pins H1 and H2);
+- a dose no To do showed, on a change-and-back day, can move the bath a
+  day; a building changed back to a schedule after its run's days starts
+  no run (A36 g1, g2); a change into a schedule whose fluke treatment has
+  a dose on day 13 or later moves the second dose and the bath; the
+  finish tick on again after the bath day dates a past-due group again;
+  the evening a building is switched onto a schedule with a run asks no
+  dose of it (the next morning does);
+- at most 500 closed groups are read for the Not checked list; a group
+  put in late and dated back can show a run's red line for days before it
+  was put in;
+- a dose logged on the day the water left a schedule counts for that
+  schedule's run whatever the hour of the switch (missed-cases6 F); "log
+  it now" on the move day itself, before that day's To do, moves nothing.
 
 ## The order page in a browser
 

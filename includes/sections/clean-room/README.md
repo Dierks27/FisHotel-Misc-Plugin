@@ -2710,10 +2710,10 @@ Temporary tanks get their own update later, on a design of their own.
   after the change was never asked and is never red. A run that began
   when the water came onto a schedule and had no dose logged while the
   water was on it (a dose typed in later for one of those days counts;
-  so does a dose logged on the day the water left it — that morning's
-  To do was drawn on the schedule the day began with, as when the switch
-  back comes in the afternoon or evening — unless the schedule the water
-  came onto asks a dose of that medication itself that day)
+  so does a dose logged on the day the water left it, whatever the hour
+  of the switch: the stored data cannot tell a morning switch from an
+  evening one — unless the schedule the water came onto asks a dose of
+  that medication itself that day)
   ends when the water leaves that schedule: from then on it moves no bath
   or move day, as 0.46.38 reads the schedule, and a dose after that never
   takes it up again (14 Day CF set to 14 Day CM one evening on day 10 and
@@ -2722,7 +2722,9 @@ Temporary tanks get their own update later, on a design of their own.
   to …": "Not done" moves nothing; "It was done on … — log it now" logs a
   real dose, and the run is then read as any run with a dose — unless
   that answer is entered on or after the group's bath and move day (as
-  read without the run; fish still in the Spa): then the dose is logged
+  read without the run; fish still in the Spa; "log it now" entered on
+  the move day itself, before that day's To do, moves nothing either:
+  finished is finished): then the dose is logged
   on its day and the line goes, but the bath and move day stays (the To
   do of that day and after was read without it: finished is finished). A run the new
   stint also has goes on (the arrival rule) when it still held the day the
@@ -2963,6 +2965,38 @@ into and out of the temporary tank and schedules really changed) and case
 by case (`tests/missed-cases6-test.php` for round 6, `tests/missed-cases5-test.php`
 for round 5, `tests/missed-facts-test.php`, the hand cases of the
 invariants test).
+
+### Known limits (0.46.39)
+
+Accepted as they are; a later update may change them. None of them turns
+a line red, holds a group or loses a row.
+
+- A schedule changed more than once around a group's bath and move day:
+  the "Clean Room move was due" date can differ by one day from 0.46.38.
+  It is the day a To do asked the move — after a change to a schedule
+  whose move day is already behind, the change day. When the schedule is
+  changed on the move day and again on two later days (off, on, off, on),
+  the date can move by one day, once, and then stays: the plan log keeps
+  days, not times, so a change before a morning's To do and one after it
+  read the same (tested: `missed-cases6-test.php` G).
+- A dose that no To do showed, given on a day the schedule was changed and
+  changed back, can still move the bath by a day.
+- A building changed back to a schedule after every day of that
+  schedule's run is gone starts no run and does not go on with a run given
+  in part: changed back to 14 Day CM after its Metronidazole days, no
+  Metronidazole is asked.
+- A change into a schedule whose fluke treatment has a dose on day 13 or
+  later moves the second fluke dose and the bath (the arrival rule).
+- The finish tick turned on again after the bath day dates a past-due
+  group again; the earlier "move was due" note is not kept.
+- On the evening a building is switched onto a schedule with a run, that
+  evening's To do does not ask the run's dose; the next morning's does.
+- At most 500 closed groups are read for the Not checked list (the
+  newest).
+- A group put in late and dated back (the phone unpack, up to 14 days
+  back) can show a run's red line for days before it was put in
+  ("Metronidazole dose 1 of 5 was due 12-17-26 and is not logged"): the
+  dose is not logged, so it is true; it stays until answered.
 
 **Rolled back to 0.46.38**: nothing of it is read; late rows are true
 rows on their day; answers read as notes; a medication saved there loses
