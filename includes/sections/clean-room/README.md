@@ -2993,6 +2993,8 @@ not true (one line; ROUND-6E R14).
   several), the date can move one day later, once, and then stays: the
   plan log keeps days, not times, so a change before a morning's To do
   and one after it read the same (tested: `missed-cases6-test.php` G).
+  After many changes on several days in a row it can show a later day
+  for a while. Nothing turns red and nothing is held.
 - A dose that no To do showed on a day the schedule was changed and
   changed back, and that was not given, can still move the bath by a day
   (given, it does not).
