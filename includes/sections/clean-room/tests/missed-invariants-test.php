@@ -2366,11 +2366,18 @@ function inv_world( $seed ) {
 					}
 					if ( 'run' === $item['kind'] && 'skip' === $raw['verb'] ) {
 						foreach ( (array) $now['groups'] as $stay ) {
+							$seen = false;
 							foreach ( (array) $m['waters'] as $water ) {
 								$walk = $water['courses'][ $now['med'] ]['per_group'][ $stay ] ?? null;
 								if ( null !== $walk ) {
 									$answered[ $stay . '|' . $walk['state'] . '|' . $walk['next_due'] ] = true;
+									$seen = true;
 								}
+							}
+							if ( ! $seen ) {
+								// Answered on a day no walk of the group is read (it reached its bath and move day): the line
+								// itself says which dose (the answer is kept by it), for a walk read again later.
+								$answered[ $stay . '|' . ( 0 === strpos( (string) $now['subject'], 'broken:' ) ? 'broken' : 'last_day' ) . '|' . $now['due'] ] = true;
 							}
 						}
 					}
