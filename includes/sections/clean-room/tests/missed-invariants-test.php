@@ -52,12 +52,13 @@
  *   line names it (ROUND-6D D6.3: the finish follows the schedule the day
  *   ended on — a group first seen finished on the morning of its finish
  *   day whose schedule then changed later that day is read again the next
- *   morning, as 0.46.38 reads it). ROUND-6E R7, a known limit: when its
- *   building's schedule (its steps, a medication's numbers, the finish
- *   tick) changed on two days or more after the finish day, the day may
- *   move by one day, once — never more than one day, never again after
- *   that, never with a line or a hold (seed 992558); with changes on at
- *   most one later day it never moves;
+ *   morning, as 0.46.38 reads it). ROUND-6E R7 amended, a known limit:
+ *   when its building's schedule (its steps, a medication's numbers set
+ *   to other numbers, the finish tick) was changed two times or more after
+ *   the finish day — on one later day or on several — the day may move
+ *   ONE day later, once — never back, never two days, never again after
+ *   that, never with a line or a hold (seed 992558); with fewer changes it
+ *   never moves;
  * - I12 (round 5, S6.5) a one-day line is about a step that the To do of
  *   its water showed on its day.
  *
@@ -287,13 +288,13 @@ function inv_sched( $s, $bid, $tpl, $day, $time = '15:00:00' ) {
 }
 
 /**
- * I11: the buildings whose schedule changed on $day (a building to another template, a template it runs edited or put
- * back, a medication's numbers or the finish tick). A change and back the same day is a change on that day; the
- * I6 press (inv_change_back()) is not counted.
+ * I11: one change of the schedule of buildings $bids on $day (a building to another template, a template it runs edited
+ * or put back, a medication's numbers set to other numbers, or the finish tick). Changes are counted, not days: a change
+ * and back the same day is two. The I6 press (inv_change_back()) and a Save that sets the same numbers are not counted.
  */
 function inv_mark_change( $day, array $bids ) {
 	foreach ( $bids as $bid ) {
-		$GLOBALS['inv_chg'][ (int) $bid ][ $day ] = true;
+		$GLOBALS['inv_chg'][ (int) $bid ][] = $day;
 	}
 }
 
@@ -310,23 +311,26 @@ function inv_runs_template( $s, $name ) {
 }
 
 /**
- * I11 (ROUND-6E R7): a finished group's day seen moved by one day on morning $on is accepted only when its building's
- * schedule changed on two days or more after its finish day, counted up to and with $on itself; else it is a break.
+ * I11 (ROUND-6E R7 amended): a finished group's day first seen moved on morning $on, to $to, is accepted only when it is
+ * ONE day later and its building's schedule was changed two times or more after its finish day, before that morning's
+ * read (the changes made so far: that morning's own To do is read before the day's other changes); quiet = no line
+ * names it and it is not held. Else (a move back, two days, a line or a hold with it, fewer changes) it is a break.
+ * Returns the record kept for the later mornings ('ok' true: it must stay $to; false: it must show its finish day).
  */
-function inv_settle_move( $seed, $stay, array &$moved, array $finished ) {
-	$mv   = $moved[ $stay ];
-	$days = 0;
-	foreach ( array_keys( (array) ( $GLOBALS['inv_chg'][ $mv['bid'] ] ?? array() ) ) as $cd ) {
-		$days += strcmp( (string) $cd, $finished[ $stay ] ) > 0 && strcmp( (string) $cd, $mv['on'] ) <= 0 ? 1 : 0;
+function inv_judge_move( $seed, $stay, $on, $to, $bid, $fin, $quiet ) {
+	$changes = 0;
+	foreach ( (array) ( $GLOBALS['inv_chg'][ $bid ] ?? array() ) as $cd ) {
+		$changes += strcmp( (string) $cd, $fin ) > 0 ? 1 : 0;
 	}
-	if ( $days >= 2 ) {
-		$moved[ $stay ]['ok']                  = true;
+	$mv = array( 'to' => $to, 'on' => $on, 'bid' => $bid, 'ok' => false );
+	if ( $quiet && $to === Replay::add_days( $fin, 1 ) && in_array( $bid, array( 5, 6 ), true ) && $changes >= 2 ) {
+		$mv['ok']                            = true;
 		$GLOBALS['INV_R7'][ $seed ][ $stay ] = true;
-		inv_trace( "{$mv['on']} group $stay: finish {$finished[ $stay ]} → {$mv['to']}, the schedule changed on $days later days (accepted once)" );
-		return;
+		inv_trace( "$on group $stay: finish $fin → $to, the schedule changed $changes times after it (accepted once)" );
+		return $mv;
 	}
-	inv_break( 'I11', "seed $seed {$mv['on']}: finished group $stay shows {$mv['to']}, it finished on {$finished[ $stay ]} (its schedule changed on $days later day" . ( 1 === $days ? '' : 's' ) . ')' );
-	$moved[ $stay ]['ok'] = false; // Refused: never accepted later (a change after the move is no reason for it).
+	inv_break( 'I11', "seed $seed $on: finished group $stay shows $to, it finished on $fin (its schedule changed $changes time" . ( 1 === $changes ? '' : 's' ) . ' after it' . ( $quiet ? '' : '; with a line or a hold' ) . ')' );
+	return $mv; // Refused: never accepted later (a change after the move is no reason for it).
 }
 
 /** The Clean Room day every screen shows for a group (Line_Dates_Shop::plan_for() with the room's shift). */
@@ -1256,9 +1260,13 @@ check_same( 'moved about from its QT start: not judged, listed, as 0.46.38 on 12
 /* ================================================================== */
 /*  Part B — random quarantines                                        */
 /* ================================================================== */
-// 32 worlds in CI (about 20 seconds); FH_INV_WORLDS / FH_INV_FROM run more by hand.
+// 32 worlds in CI (about 20 seconds); FH_INV_WORLDS / FH_INV_FROM run more by hand. FH_INV_HOT=1 (by hand only, off in
+// CI): worlds with many schedule changes — a real change on 45 % of the days in every world that is not a perfect one,
+// and a medication's numbers or the finish tick changed on 12 % of the days of the plain ones (other worlds than
+// without it, for the same seeds).
 define( 'INV_WORLDS', max( 1, (int) ( getenv( 'FH_INV_WORLDS' ) ?: 32 ) ) );
 define( 'INV_FROM', max( 1, (int) ( getenv( 'FH_INV_FROM' ) ?: 1 ) ) );
+define( 'INV_HOT', '' !== (string) getenv( 'FH_INV_HOT' ) && '0' !== (string) getenv( 'FH_INV_HOT' ) );
 const INV_DAYS = 24;
 
 /** Today's To do done (all but what $p leaves out), as the shop would: a dose logged, a reading, or a tick. */
@@ -1675,7 +1683,7 @@ function inv_world( $seed ) {
 	$p_cu1    = $perfect ? 1.0 : 0.75;
 	$p_move   = $perfect ? 0.0 : ( mt_rand( 0, 99 ) < 30 ? 0.35 : 0.14 );
 	$use_temp = ! $plain && ! $perfect && mt_rand( 0, 99 ) < 30 && 1 === $seed % 4; // (ROUND-5 B: three worlds in four judged only)
-	$p_rule   = $plain && ! $perfect ? 0.03 : 0.0; // a medication's numbers, or the finish tick, changed in Settings
+	$p_rule   = $plain && ! $perfect ? ( INV_HOT ? 0.12 : 0.03 ) : 0.0; // a medication's numbers, or the finish tick, changed in Settings
 	// Building 600 on its own schedule in some worlds (runs and a copper start that Building 500's 14 Day CM has
 	// not, or none): a group moved between them is judged on the schedule of each day's water.
 	$b6 = array( '', '', '14 Day CF', 'CQ', 'Trifecta' )[ mt_rand( 0, 4 ) ];
@@ -1685,7 +1693,7 @@ function inv_world( $seed ) {
 	// Real changes (round 4): in some worlds a building's schedule or a template really changes now and then — for
 	// good, back the same day (a page read in between or not), or back three days later. The temporary tank on any
 	// schedule, set up on one of the first days.
-	$p_sched  = $perfect ? 0.0 : ( mt_rand( 0, 99 ) < 45 ? 0.12 : 0.0 );
+	$p_sched  = $perfect ? 0.0 : ( INV_HOT ? 0.45 : ( mt_rand( 0, 99 ) < 45 ? 0.12 : 0.0 ) );
 	$tank_tpl = array( '14 Day CM', '14 Day CM', '14 Day CF', 'CQ', 'Trifecta' )[ mt_rand( 0, 4 ) ];
 	$tank_on  = $use_temp ? mt_rand( 1, 4 ) : 0;
 	$undo     = array(); // day => [ 'b', bid, template ] | [ 't', name ]
@@ -1699,8 +1707,8 @@ function inv_world( $seed ) {
 	$scheds   = array(); // water => [ [ from, steps ] ] (inv_log_scheds())
 	$GLOBALS['inv_day_scheds'] = array(); // inv_note(): every schedule each Spa building had, with its day
 	$redosed_ever = array(); // groups a late dose was logged for by an answer (a finished group's day may move back)
-	$GLOBALS['inv_chg'] = array(); // building => [ day => true ]: its schedule's steps, a run's numbers or the finish tick changed
-	$moved    = array(); // stay => [ 'to' => day, 'on' => morning, 'bid' => building, 'ok' => null | true | false ] (I11, the one-day move)
+	$GLOBALS['inv_chg'] = array(); // building => [ day, … ]: one entry per change of its schedule's steps, a run's numbers or the finish tick
+	$moved    = array(); // stay => [ 'to' => day, 'on' => morning, 'bid' => building, 'ok' => true | false ] (I11, the one-day move)
 
 	$plan = array();
 	$n    = mt_rand( 2, 4 );
@@ -2127,9 +2135,9 @@ function inv_world( $seed ) {
 			inv_trace( "$day group $stay finish $fin shift " . ( $m['shift'][ $stay ] ?? '-' ) . ' in ' . ( $where[ $stay ] ?? '' ) . ( getenv( 'FH_INV_WALKS' ) ? ' ' . json_encode( array_map( static function ( $w ) use ( $stay ) { $out = array(); foreach ( (array) $w['courses'] as $med => $r ) { if ( isset( $r['per_group'][ $stay ] ) ) { $x = $r['per_group'][ $stay ]; $out[ $med ] = $x['state'] . ' ' . $x['next_due'] . ' ' . counted( $x ) . ' sh' . $x['shift']; } } return $out; }, (array) $m['waters'] ) ) : '' ) );
 			$lines = inv_named( $m, $stay );
 			if ( isset( $finished[ $stay ] ) && ! isset( $redosed_ever[ $stay ] ) ) {
-				// ROUND-6E R7: the day stays the same every later morning when the building's schedule changed on at most
-				// one later day; with changes on two later days or more (settled tonight: inv_settle_move()) it may move by
-				// one day, once — never more than one day, never back or on again after that, never with a line or a hold.
+				// ROUND-6E R7 amended: the day stays the same every later morning; only when the building's schedule was
+				// changed two times or more after it may it move ONE day later, once (inv_judge_move()) — never back, never
+				// two days, never again after that, never with a line or a hold.
 				$quiet = array() === $lines && ! in_array( (int) $stay, array_map( 'intval', (array) $m['held'] ), true );
 				if ( isset( $moved[ $stay ] ) && false === $moved[ $stay ]['ok'] ) {
 					if ( $fin !== $finished[ $stay ] ) {
@@ -2140,12 +2148,7 @@ function inv_world( $seed ) {
 						inv_break( 'I11', "seed $seed $day: finished group $stay shows $fin, it finished on {$finished[ $stay ]} and moved once to {$moved[ $stay ]['to']}" . ( $quiet ? '' : ' (with a line or a hold)' ) );
 					}
 				} elseif ( $fin !== $finished[ $stay ] ) {
-					$bid = (int) floor( (int) ( $where[ $stay ] ?? 0 ) / 100 );
-					if ( $quiet && in_array( $fin, array( Replay::add_days( $finished[ $stay ], 1 ), Replay::add_days( $finished[ $stay ], -1 ) ), true ) && in_array( $bid, array( 5, 6 ), true ) ) {
-						$moved[ $stay ] = array( 'to' => $fin, 'on' => $day, 'bid' => $bid, 'ok' => null );
-					} else {
-						inv_break( 'I11', "seed $seed $day: finished group $stay shows $fin, it finished on {$finished[ $stay ]}" );
-					}
+					$moved[ $stay ] = inv_judge_move( $seed, $stay, $day, $fin, (int) floor( (int) ( $where[ $stay ] ?? 0 ) / 100 ), $finished[ $stay ], $quiet );
 				}
 				if ( ! isset( $m['finished'][ $stay ] ) ) {
 					inv_break( 'I11', "seed $seed $day: finished group $stay ({$finished[ $stay ]}) is judged again" );
@@ -2464,6 +2467,7 @@ function inv_world( $seed ) {
 						m( $s, $day ); // A page read in between.
 					}
 					inv_sched( $s, $bid, $was, $day );
+					inv_mark_change( $day, array( $bid ) ); // Changed back: a second change.
 				} elseif ( $back > 0 && ! isset( $undo[ $n + $back ] ) ) {
 					$undo[ $n + $back ] = array( 'b', $bid, $was );
 				} elseif ( $back < 0 && ! isset( $undo[ $n + 1 ] ) && ! isset( $morning[ $n + 1 ] ) && mt_rand( 0, 1 ) ) {
@@ -2482,6 +2486,7 @@ function inv_world( $seed ) {
 					inv_trace( "$day template $name edited: $how" );
 					if ( 0 === $back ) {
 						inv_restore_template( $s, $name, $day );
+						inv_mark_change( $day, inv_runs_template( $s, $name ) ); // Put back: a second change.
 					} elseif ( $back > 0 && ! isset( $undo[ $n + $back ] ) ) {
 						$undo[ $n + $back ] = array( 't', $name );
 					}
@@ -2493,10 +2498,13 @@ function inv_world( $seed ) {
 			// Settings: Metronidazole's numbers (as Medications saves them), or the finish tick.
 			$s->clock = $day . ' 15:30:00';
 			inv_note( $s, $day, array() );
-			$o = Missed::stored();
+			$o    = Missed::stored();
+			$same = false; // A Save that sets the numbers it already had is no change (I11).
 			if ( mt_rand( 0, 1 ) ) {
 				$rule = array( 'gap' => 2, 'slack' => mt_rand( 3, 4 ), 'run' => mt_rand( 5, 6 ), 'late_red' => true, 'extra' => true );
-				$o    = Missed::with_rule( $o, 'metro', $rule );
+				$o_was = $o;
+				$o     = Missed::with_rule( $o, 'metro', $rule );
+				$same  = Missed::normalize_option( $o_was ) === Missed::normalize_option( $o );
 				$renumbered['metro'] = true;
 				inv_trace( "$day metro rule " . json_encode( $rule ) );
 			} else {
@@ -2506,7 +2514,9 @@ function inv_world( $seed ) {
 			}
 			Missed::store( $o );
 			inv_note( $s, $day, array() );
-			inv_mark_change( $day, array( 5, 6 ) );
+			if ( ! $same ) {
+				inv_mark_change( $day, array( 5, 6 ) );
+			}
 			$rule_today = true;
 			if ( isset( $tick_was ) ) {
 				// I6: the finish tick moves only bath days — never a dose counted, given or taken as given (ROUND-3 T2.2).
@@ -2580,11 +2590,6 @@ function inv_world( $seed ) {
 			}
 		}
 		$s->missed_off = false;
-		foreach ( $moved as $stay => $mv ) {
-			if ( null === $mv['ok'] && $mv['on'] === $day ) {
-				inv_settle_move( $seed, $stay, $moved, $finished ); // I11: after the day's changes.
-			}
-		}
 	}
 }
 
@@ -3121,6 +3126,6 @@ foreach ( (array) ( $GLOBALS['INV_WORLD_KIND'] ?? array() ) as $kinds ) {
 	$fh_only += empty( $kinds['tank'] ) && empty( $kinds['moved'] ) && empty( $kinds['join'] ) ? 1 : 0;
 	$fh_two  += count( (array) ( $kinds['judged'] ?? array() ) ) >= 2 ? 1 : 0;
 }
-echo '  (' . round( microtime( true ) - $t0, 1 ) . ' s; worlds with judged groups only: ' . $fh_only . ' of ' . INV_WORLDS . '; with two judged groups or more: ' . $fh_two . '; a finish day moved once by a schedule changed on two later days or more: ' . count( (array) ( $GLOBALS['INV_R7'] ?? array() ) ) . ")\n";
+echo '  (' . round( microtime( true ) - $t0, 1 ) . ' s; worlds with judged groups only: ' . $fh_only . ' of ' . INV_WORLDS . '; with two judged groups or more: ' . $fh_two . '; a finish day moved one day later once, its schedule changed two times or more after it: ' . count( (array) ( $GLOBALS['INV_R7'] ?? array() ) ) . ")\n";
 
 fh_finish();

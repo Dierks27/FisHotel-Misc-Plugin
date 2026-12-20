@@ -1094,10 +1094,14 @@ system temp directory (`FH_TEST_TMP` overrides).
   building's schedule — or a medication's numbers, or the finish tick —
   changed after that read and stayed changed at the day's end is read
   again the next morning, on the schedule the day ended on, as 0.46.38;
-  seeds 870436, 52912; a known limit, ROUND-6E R7: when the building's
-  schedule — its steps, a medication's numbers or the finish tick —
-  changed on two days or more after the finish day, the day may move by
-  one day, once, and then stays, with no line and no hold: seed 992558;
+  seeds 870436, 52912; a known limit, ROUND-6E R7 amended: when the
+  building's schedule — its steps, a medication's numbers set to other
+  numbers, or the finish tick — was changed two times or more after the
+  finish day (changes are counted, not days: a change and back the same
+  day is two; made before the morning read that first shows the move),
+  the day may move ONE day later, once, and then stays, with no line and
+  no hold; a move back, two days or a second move is a break: seed
+  992558, and two changes on one later day (as 0.46.38 there);
   the run counts the worlds where that happened). Three worlds in four have judged groups only (no temporary tank; a
   building's groups come in on one day; no group moves into a building
   another stands in); the run says how many. The tank
@@ -1206,11 +1210,22 @@ system temp directory (`FH_TEST_TMP` overrides).
   stood in the water the line is about (a run's: water whose schedule
   then had that run, as the test itself logged the schedules), on or after
   its QT start; I11 a finished group keeps its Clean Room day and no new
-  line names it (one move by one day, the known limit above). The exemptions kept, and why: a late dose an answer
+  line names it (one move one day later, the known limit above). An open
+  red line of a run stays listed through any number of schedule changes
+  (I1-stays; ROUND-6E R11, seed 999866: the water back on the run's
+  schedule on the group's finish day). The exemptions kept, and why: a late dose an answer
   logged re-reads the run (real doses are the record); the temporary
   tank's own clock (its first day moved by an answer) for I5 / I9. Some
   answers and presses are kept for real, so the worlds go on from them.
   About 20 seconds; FH_INV_WORLDS=400 FH_INV_FROM=1001 runs more by hand.
+  FH_INV_HOT=1 (by hand only; CI leaves it off, so its time is the same)
+  makes the worlds change schedules much more often — a real change on
+  45 % of the days of every world that is not a perfect one, a
+  medication's numbers or the finish tick on 12 % of the days of the
+  plain ones — the worlds where the I11 and I1-stays limits are reached:
+  `FH_INV_HOT=1 FH_INV_WORLDS=500 FH_INV_FROM=650001 php
+  includes/sections/clean-room/tests/missed-invariants-test.php` (other
+  worlds than without it for the same seeds; about 2 seconds a world).
 - **missed-cases6-test.php** (0.46.39, round 6) — one batch, one Spa
   building, by hand: crjoin and closejoin (a group moved into Building 500,
   two groups checked in there beside it: listed as come into a running
