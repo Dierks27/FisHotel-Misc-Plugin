@@ -601,10 +601,13 @@ class Qt_Start {
 	 * @param array  $base     actor_id, source (manual|qr|voice|order).
 	 * @param string $today    Site date.
 	 * @param array  $settings Settings.
+	 * @param bool   $any_late Only the answer to a QT that never started (Missed::answer(), 0.46.39): the
+	 *                         day may be any number of days after Received (the fish were held all along).
+	 *                         Every other caller keeps the QT_START_MAX_LATE limit.
 	 * @return array{error: string, event_ids: int[], set: int[], same: int[], refused: array<int, string>, stays: array<int, array>}
 	 *               stays: every group read (id => hydrated stay, as before the write).
 	 */
-	public static function set( $store, array $stay_ids, $typed, array $base, $today, array $settings ) {
+	public static function set( $store, array $stay_ids, $typed, array $base, $today, array $settings, $any_late = false ) {
 		$out = array(
 			'error'     => '',
 			'event_ids' => array(),
@@ -624,7 +627,7 @@ class Qt_Start {
 				continue;
 			}
 			$out['stays'][ $id ] = $stay;
-			$check               = Replay::qt_start_check( $typed, $stay['qt_start_override'] ?? null, (string) $stay['checkin_date'], $today, (string) $stay['status'] );
+			$check               = Replay::qt_start_check( $typed, $stay['qt_start_override'] ?? null, (string) $stay['checkin_date'], $today, (string) $stay['status'], $any_late ? null : Replay::QT_START_MAX_LATE );
 			if ( 'same' === $check ) {
 				$out['same'][] = $id;
 				continue;

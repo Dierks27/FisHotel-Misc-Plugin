@@ -924,6 +924,7 @@ class Store {
 	 * @return bool
 	 */
 	public function rename_schedule( $old, $new ) {
+		$this->missed_touched(); // The missed steps read it (0.46.39).
 		$old = (string) $old;
 		if ( ! self::tables_exist() || '' === $old || $old === (string) $new ) {
 			return false;
@@ -1106,6 +1107,7 @@ class Store {
 	 * @return int|false Row id.
 	 */
 	public function save_building( array $building ) {
+		$this->missed_touched(); // The missed steps read it (0.46.39).
 		if ( ! self::tables_exist() ) {
 			return false;
 		}
@@ -1275,6 +1277,7 @@ class Store {
 	 * @return int|false Row id.
 	 */
 	public function save_tank( array $tank ) {
+		$this->missed_touched(); // The missed steps read it (0.46.39).
 		if ( ! self::tables_exist() ) {
 			return false;
 		}
@@ -1439,6 +1442,10 @@ class Store {
 		// The fish reserved for open orders (Reserve) — and, where the day's list is built, the pull list.
 		$reserve = Reserve_Shop::room_data( $this, $today, $settings, $stays, $tanks, isset( $protocol['templates'] ) );
 
+		// What was missed in quarantine (0.46.39): two reads, kept for the rest of this request by this instance
+		// (missed_rows(): every other screen of the request that asks reads the same rows).
+		$history = isset( $protocol['templates'] ) ? self::missed_history( $this, $today, $stays, $tanks ) : array();
+
 		return self::assemble_room(
 			$tanks,
 			isset( $protocol['templates'] ) ? $this->buildings() : array(),
@@ -1450,8 +1457,201 @@ class Store {
 			$protocol,
 			// A clean system is not fed on the day its fish ship (Feeding) — asked only where the day's list is built.
 			isset( $protocol['templates'] ) ? Ship_Lines::fast( $today, $settings, $stays, $tanks, $gone ) : array(),
-			$reserve
+			$reserve,
+			$history
 		);
+	}
+
+	/**
+	 * The tank log and the events the missed steps read (missed_rows()),
+	 * one entry, kept while nothing was written (missed_touched()).
+	 *
+	 * @var array<string, array>
+	 */
+	private $missed_reads = array();
+
+	/**
+	 * How many times a Store of this request wrote something the missed
+	 * steps are worked out from (missed_touched()) — shared by every
+	 * instance, so a write through one makes what another read out of
+	 * date. Missed::for_request() keeps its answer while it stays the same.
+	 *
+	 * @var int
+	 */
+	private static $missed_gen = 0;
+
+	/**
+	 * See $missed_gen.
+	 *
+	 * @return int
+	 */
+	public function missed_generation() {
+		return self::$missed_gen;
+	}
+
+	/**
+	 * Something the missed steps read was written: what was read for them
+	 * is out of date.
+	 */
+	private function missed_touched() {
+		$this->missed_reads = array();
+		self::$missed_gen++;
+	}
+
+	/**
+	 * The two reads of the missed steps (0.46.39) — the tank log from a day
+	 * and the events of some groups — once per request: a second screen of
+	 * the same request (the desk's dose lines, the Dose sheet) gets the
+	 * rows the first one read, until a Store writes.
+	 *
+	 * @param string $from First day of the log.
+	 * @param int[]  $ids  Stay ids.
+	 * @return array{logs: array[], events: array[]}
+	 */
+	public function missed_rows( $from, array $ids ) {
+		$key = (string) $from . '|' . implode( ',', array_map( 'intval', $ids ) ) . '|' . self::$missed_gen;
+		if ( ! isset( $this->missed_reads[ $key ] ) ) {
+			$this->missed_reads = array(
+				$key => array(
+					'logs'   => $this->logs_since( (string) $from ),
+					'events' => $this->clock_events( $ids ),
+				),
+			);
+		}
+		return $this->missed_reads[ $key ];
+	}
+
+	/**
+	 * The reads the missed steps are worked out from (0.46.39, Missed):
+	 * the option (its first day judged written once, the first time), the
+	 * tank log from the earliest QT start of a group in quarantine water
+	 * (missed_read_from(): every dose a run needs, however long ago) and
+	 * those groups' events. No group in quarantine water: nothing is read
+	 * at all. The fake store calls it too.
+	 *
+	 * @param object  $reader Store (or the tests' fake): logs_since(), clock_events().
+	 * @param string  $today  Site date.
+	 * @param array[] $stays  Open stays, hydrated.
+	 * @param array[] $tanks  tanks() (slots with their setup).
+	 * @return array{option: array, logs: array[], events: array[]}|array Empty when nothing is in quarantine.
+	 */
+	public static function missed_history( $reader, $today, array $stays, array $tanks ) {
+		if ( ! Replay::is_date( $today ) || ! class_exists( __NAMESPACE__ . '\\Missed' ) ) {
+			return array();
+		}
+		$quarantine = array();
+		foreach ( $tanks as $tank ) {
+			$slot = Layout::is_slot( $tank );
+			if ( $slot ? ( ! empty( $tank['setup'] ) && Temp_Tanks::KIND_QUARANTINE === Temp_Tanks::kind( $tank['setup']['kind'] ?? '' ) ) : 'spa' === (string) ( $tank['building']['area'] ?? '' ) ) {
+				$quarantine[ (int) $tank['id'] ] = $slot ? (string) ( $tank['setup']['start_date'] ?? '' ) : '';
+			}
+		}
+		$ids   = array();
+		$open  = array();
+		$extra = array();
+		foreach ( $stays as $stay ) {
+			$tank = (int) ( $stay['tank_id'] ?? 0 );
+			if ( ! isset( $quarantine[ $tank ] ) || 'in_qt' !== (string) ( $stay['status'] ?? '' ) || (int) ( $stay['qty_live'] ?? 0 ) <= 0 ) {
+				continue;
+			}
+			$ids[]   = (int) $stay['id'];
+			$open[]  = $stay;
+			$extra[] = $quarantine[ $tank ];
+		}
+		if ( ! $ids ) {
+			return array();
+		}
+		$option = Missed::ensure_since( (string) $today );
+		foreach ( (array) ( $option['plans'] ?? array() ) as $water => $plan ) {
+			// A temporary tank a group stood in (taken down since, too): its first treatment day's rows say whether it
+			// started, and the groups that started with it started then (0.46.39, the plan log keeps its day 1).
+			if ( 'temp' === (string) ( $plan['type'] ?? '' ) ) {
+				foreach ( (array) $plan['log'] as $entry ) {
+					$extra[] = (string) ( $option['bodies'][ $entry[1] ]['start'] ?? '' );
+				}
+			}
+		}
+		$from = self::missed_read_from( (string) $today, $open, $extra );
+		// The other groups (0.46.39, ROUND-5 B1: whether a group came into a quarantine already running reads where the
+		// others stood): every other open group, and those closed since the log is read from — with their events.
+		$others = array();
+		$all    = $ids;
+		foreach ( $stays as $stay ) {
+			if ( ! in_array( (int) $stay['id'], $ids, true ) ) {
+				$others[] = $stay;
+				$all[]    = (int) $stay['id'];
+			}
+		}
+		foreach ( method_exists( $reader, 'missed_closed' ) ? (array) $reader->missed_closed( $from ) : array() as $stay ) {
+			if ( ! in_array( (int) $stay['id'], $all, true ) ) {
+				$others[] = $stay;
+				$all[]    = (int) $stay['id'];
+			}
+		}
+		$rows = method_exists( $reader, 'missed_rows' ) ? (array) $reader->missed_rows( $from, $all ) : array(
+			'logs'   => $reader->logs_since( $from ),
+			'events' => $reader->clock_events( $all ),
+		);
+		return array(
+			'option' => $option,
+			'logs'   => (array) ( $rows['logs'] ?? array() ),
+			'events' => (array) ( $rows['events'] ?? array() ),
+			'others' => $others,
+		);
+	}
+
+	/**
+	 * The groups closed on or after a day, the newest first — at most 500
+	 * (0.46.39, Missed: where they stood still tells whether another group
+	 * came into a quarantine already running): id, checkin_date,
+	 * qt_start_date, tank_id, status.
+	 *
+	 * @param string $from Y-m-d.
+	 * @return array[]
+	 */
+	public function missed_closed( $from ) {
+		if ( ! Replay::is_date( $from ) || ! self::tables_exist() ) {
+			return array();
+		}
+		global $wpdb;
+		try {
+			$rows = $wpdb->get_results(
+				$wpdb->prepare( 'SELECT id, checkin_date, qt_start_date, tank_id, status FROM ' . self::table( 'stays' ) . " WHERE status = 'closed' AND closed_date >= %s ORDER BY closed_date DESC, id DESC LIMIT 500", (string) $from ), // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+				ARRAY_A
+			);
+		} catch ( \Throwable $e ) {
+			return array();
+		}
+		return is_array( $rows ) ? $rows : array();
+	}
+
+	/**
+	 * The first day of the tank log the missed steps read (pure): three
+	 * days before the earliest QT start / Received day of the open groups
+	 * in quarantine water (and a temporary tank's first treatment day) —
+	 * so a run's doses are read however long ago they went in, and the
+	 * reading before a QT start is there —, never more than
+	 * Missed::READ_FLOOR days back. No day known: the floor.
+	 *
+	 * @param string   $today Site date.
+	 * @param array[]  $stays The open groups in quarantine water (qt_start_date, checkin_date).
+	 * @param string[] $days  More days (a temporary tank's start).
+	 * @return string Y-m-d.
+	 */
+	public static function missed_read_from( $today, array $stays, array $days = array() ) {
+		foreach ( $stays as $stay ) {
+			$days[] = (string) ( $stay['qt_start_date'] ?? '' );
+			$days[] = (string) ( $stay['checkin_date'] ?? '' );
+		}
+		$from = '';
+		foreach ( $days as $day ) {
+			if ( Replay::is_date( $day ) && ( '' === $from || strcmp( (string) $day, $from ) < 0 ) ) {
+				$from = (string) $day;
+			}
+		}
+		$floor = Replay::add_days( (string) $today, -Missed::READ_FLOOR );
+		$from  = '' === $from ? $floor : Replay::add_days( $from, -3 );
+		return strcmp( $from, $floor ) < 0 ? $floor : $from;
 	}
 
 	/**
@@ -1478,9 +1678,11 @@ class Store {
 	 * @param array   $fast      Feeding::plan() (empty = every tank is fed).
 	 * @param array   $reserve   Reserve_Shop::room_data(): counts (each group's reserved fish — the occupant
 	 *                           carries reserved and reserved_orders), pull and lost (on the list).
+	 * @param array   $history   missed_history() (0.46.39): with it the list carries 'missed' (Missed::room());
+	 *                           empty = the list exactly as before.
 	 * @return array{tanks: array[], todo: array|null}
 	 */
-	public static function assemble_room( array $tanks, array $buildings, array $stays, array $copper, array $rows, $today, array $settings, array $protocol, array $fast = array(), array $reserve = array() ) {
+	public static function assemble_room( array $tanks, array $buildings, array $stays, array $copper, array $rows, $today, array $settings, array $protocol, array $fast = array(), array $reserve = array(), array $history = array() ) {
 		$per_building = isset( $protocol['templates'] );
 		$counts       = isset( $reserve['counts'] ) && is_array( $reserve['counts'] ) ? $reserve['counts'] : array();
 
@@ -1498,12 +1700,47 @@ class Store {
 			$by_id[ (int) $building['id'] ] = $building;
 		}
 
+		// What was missed in quarantine, and how the medication runs stand (0.46.39): worked out first, so every
+		// group's To do, its planned Clean Room day and the list all run on the same answer.
+		$missed = null;
+		if ( $per_building && $history ) {
+			$seen = array();
+			foreach ( $tanks as $tank ) {
+				$tank['occupants'] = isset( $by_tank[ (int) $tank['id'] ] ) ? $by_tank[ (int) $tank['id'] ] : array();
+				$seen[]            = $tank;
+			}
+			try {
+				$missed = Missed::room(
+					array(
+						'buildings' => $buildings,
+						'tanks'     => $seen,
+						'protocols' => $protocol,
+						'settings'  => $settings,
+						'option'    => (array) ( $history['option'] ?? array() ),
+						'logs'      => (array) ( $history['logs'] ?? array() ),
+						'events'    => (array) ( $history['events'] ?? array() ),
+						'others'    => (array) ( $history['others'] ?? array() ),
+						'today'     => (string) $today,
+					)
+				);
+				Missed::keep_plans( $missed ); // A schedule changed with no save of ours: logged the day it is first read.
+				unset( $missed['option'], $missed['plans_changed'] ); // Not for the screens.
+			} catch ( \Throwable $e ) {
+				$missed = null; // The room draws on the schedules rather than not at all.
+			}
+		}
+		$own_steps = null !== $missed ? (array) $missed['todo_steps'] : array();
+
 		// ACTION NEEDED (Past_Due): each group's planned Clean Room day (a staff day; no customer sees it), from the plan
 		// its tank runs — worked out here, where the tanks and buildings are read, never stored.
 		$plans = null;
 		if ( $per_building ) {
 			try {
 				$plans = Past_Due::context( $protocol, $tanks, $buildings );
+				if ( null !== $missed ) {
+					$plans['shift']     = (array) $missed['shift']; // A late medication run moves the bath and the move (0.46.39).
+					$plans['shift_why'] = (array) ( $missed['shift_why'] ?? array() ); // And why (Past_Due's finish_after_ready).
+				}
 			} catch ( \Throwable $e ) {
 				$plans = null;
 			}
@@ -1513,9 +1750,13 @@ class Store {
 		foreach ( $tanks as $tank ) {
 			$id                  = (int) $tank['id'];
 			$tank['occupants']   = isset( $by_tank[ $id ] ) ? $by_tank[ $id ] : array();
+			$held_ids            = null !== $missed ? array_flip( array_map( 'intval', (array) $missed['held'] ) ) : array();
 			foreach ( $tank['occupants'] as $at => $stay ) {
 				// Where its fish stand — a temporary tank as what it is set up as — for the badge (Reserve::where()).
 				$tank['occupants'][ $at ]['stand_area'] = (string) ( $tank['effective_area'] ?? ( $tank['building']['area'] ?? '' ) );
+				if ( isset( $held_ids[ (int) ( $stay['id'] ?? 0 ) ] ) ) {
+					$tank['occupants'][ $at ]['qt_held'] = true; // No copper on its QT start day (0.46.39): "QT not started", never "day N".
+				}
 			}
 			if ( null !== $plans && $tank['occupants'] ) {
 				try {
@@ -1540,7 +1781,8 @@ class Store {
 
 			if ( Layout::is_slot( $tank ) ) {
 				// Its own schedule, its own clock — and nothing at all while it is free.
-				$tank['todo'] = ! empty( $tank['setup'] ) && $protocol ? Todo::temp_todo( (array) $tank['setup'], $tank['occupants'], $today, $mine ) : array();
+				$water        = ! empty( $tank['setup']['id'] ) ? 's' . (int) $tank['setup']['id'] : '';
+				$tank['todo'] = ! empty( $tank['setup'] ) && $protocol ? Todo::temp_todo( (array) $tank['setup'], $tank['occupants'], $today, $mine, null !== $missed && isset( $missed['water_steps'][ $water ] ) ? $missed['water_steps'][ $water ] : null ) : array();
 			} else {
 				if ( $per_building ) {
 					$building = isset( $by_id[ (int) $tank['building_id'] ] ) ? $by_id[ (int) $tank['building_id'] ] : array();
@@ -1549,7 +1791,7 @@ class Store {
 					$steps = $protocol;
 				}
 				// A step naming several medications is not done by one of them (Todo::settle_combos()).
-				$tank['todo'] = $steps ? Todo::settle_combos( Protocol::todo( $steps, $tank['occupants'], $today, (string) $tank['building']['area'], $mine ), $mine ) : array();
+				$tank['todo'] = Todo::tank_todo( $steps, $tank['occupants'], $today, (string) $tank['building']['area'], $mine, $own_steps );
 			}
 			// Its fish ship today (or a shipping fish is in no tank the site knows): no Feed.
 			$why = $fast ? Feeding::for_tank( $fast, $tank ) : null;
@@ -1567,13 +1809,16 @@ class Store {
 			);
 		}
 
-		$list = Todo::build( $buildings, $out, $protocol, $rows, $today, $settings, $fast );
+		$list = Todo::build( $buildings, $out, $protocol, $rows, $today, $settings, $fast, $missed );
 		if ( $reserve ) {
 			$list['pull'] = isset( $reserve['pull'] ) ? $reserve['pull'] : null; // Reserve::pull(): which tank each fish of today's boxes comes out of.
 			$list['lost'] = isset( $reserve['lost'] ) ? $reserve['lost'] : array(); // The fish that shipped and whose tank was not found.
 			$list['holds']   = isset( $reserve['holds'] ) ? $reserve['holds'] : array(); // Every hold by hand (Release), oldest first.
 			$list['suggest'] = isset( $reserve['suggest'] ) ? $reserve['suggest'] : array(); // "Is #1240 the order for the fish held for Mike S.?"
 			$list['closed']  = isset( $reserve['closed'] ) ? $reserve['closed'] : array(); // Holds ended lately ("taken by order #1240").
+		}
+		if ( null !== $missed ) {
+			$list['missed'] = $missed; // What was missed in quarantine (0.46.39), and the runs.
 		}
 
 		return array(
@@ -2159,6 +2404,7 @@ class Store {
 	 * @return int|false Stay id.
 	 */
 	public function create_stay( array $fields ) {
+		$this->missed_touched(); // The missed steps read it (0.46.39).
 		if ( ! self::tables_exist() ) {
 			return false;
 		}
@@ -2226,6 +2472,7 @@ class Store {
 	 * @return bool
 	 */
 	public function update_stay_fields( $stay_id, array $fields ) {
+		$this->missed_touched(); // The missed steps read it (0.46.39).
 		if ( ! self::tables_exist() || (int) $stay_id <= 0 ) {
 			return false;
 		}
@@ -2355,6 +2602,7 @@ class Store {
 	 * @return bool
 	 */
 	private function seam_write( $stay_id, array $data, $when, $ok ) {
+		$this->missed_touched(); // The missed steps read it (0.46.39).
 		if ( ! $ok || ! self::tables_exist() || (int) $stay_id <= 0 ) {
 			return false;
 		}
@@ -2723,8 +2971,9 @@ class Store {
 			return false;
 		}
 
-		$event_id = (int) $wpdb->insert_id;
-		$state    = $this->replay( (int) $stay_id, $today, $settings );
+		$event_id            = (int) $wpdb->insert_id;
+		$this->missed_touched(); // What this instance read for the missed steps is out of date.
+		$state               = $this->replay( (int) $stay_id, $today, $settings );
 
 		do_action( 'fishotel_cleanroom_event_recorded', (int) $stay_id, $event_id, $data, $state ); // What other sections listen to (Lost Fish: a `loss` and its undo).
 
@@ -3307,9 +3556,11 @@ class Store {
 	 * @param string $note        Optional typed note.
 	 * @param int    $actor_id    User.
 	 * @param string $source      manual|voice|qr|import|order.
+	 * @param string $logged_at   UTC 'Y-m-d H:i:s' of the day it went in ('' = now; 0.46.39: a dose logged late is
+	 *                            the real row on its day, Missed::answer()).
 	 * @return int|false Log id.
 	 */
-	public function log_dose( $building_id, $tank_id, $medication, $amount, $unit, $note = '', $actor_id = 0, $source = 'manual' ) {
+	public function log_dose( $building_id, $tank_id, $medication, $amount, $unit, $note = '', $actor_id = 0, $source = 'manual', $logged_at = '' ) {
 		$text = Protocol::dose_text( $medication, $amount, $unit );
 		$note = trim( (string) $note );
 		$log  = array(
@@ -3319,6 +3570,9 @@ class Store {
 			'actor_id' => (int) $actor_id,
 			'source'   => (string) $source,
 		);
+		if ( '' !== (string) $logged_at ) {
+			$log['logged_at'] = (string) $logged_at;
+		}
 		if ( (int) $tank_id > 0 ) {
 			return $this->log_tank( (int) $tank_id, $log );
 		}
@@ -3365,6 +3619,7 @@ class Store {
 		} catch ( \Throwable $e ) {
 			return false;
 		}
+		$this->missed_touched(); // What this instance read for the missed steps is out of date.
 
 		return $ok ? (int) $wpdb->insert_id : false;
 	}
@@ -3632,6 +3887,105 @@ class Store {
 	}
 
 	/**
+	 * Every tank-log row from a site day on (0.46.39, Missed): what the
+	 * runs and the missed steps are worked out from — one query on the
+	 * logged_at key, the feeding left out (feeding is never missed). The
+	 * caller caps $from (missed_read_from()).
+	 *
+	 * @param string $from Site date (Y-m-d): rows logged on or after its start.
+	 * @return array[] id, tank_id, building_id, setup_id, kind, value, note, logged_at, created_at; oldest first.
+	 */
+	public function logs_since( $from ) {
+		if ( ! self::tables_exist() || ! Replay::is_date( $from ) ) {
+			return array();
+		}
+
+		global $wpdb;
+
+		try {
+			list( $start ) = self::site_day_bounds( (string) $from );
+			$rows          = $wpdb->get_results(
+				$wpdb->prepare( 'SELECT id, tank_id, building_id, setup_id, kind, value, note, logged_at, created_at FROM ' . self::table( 'tank_logs' ) . " WHERE logged_at >= %s AND kind <> 'feed' ORDER BY logged_at ASC, id ASC LIMIT %d", $start, self::LOGS_SINCE_LIMIT ), // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+				ARRAY_A
+			);
+		} catch ( \Throwable $e ) {
+			return array();
+		}
+
+		return is_array( $rows ) ? $rows : array();
+	}
+
+	/**
+	 * Most rows logs_since() reads (a safety cap far above two months of
+	 * a busy fish room).
+	 *
+	 * @var int
+	 */
+	const LOGS_SINCE_LIMIT = 20000;
+
+	/**
+	 * The events of a set of groups (0.46.39, Missed): where each stood on
+	 * each day (arrivals, moves — with what Replay needs to tell a split
+	 * from a move), when its Received day and QT start were last written
+	 * ("checkin:" / "qt_start:" notes, created_at) and what was undone.
+	 * One query on the stay_id key, without the joins of events().
+	 *
+	 * @param int[] $stay_ids Stay ids.
+	 * @return array[] id, stay_id, type, qty, from_tank_id, to_tank_id, from_setup_id, to_setup_id, note,
+	 *                 event_at, created_at; oldest first.
+	 */
+	public function clock_events( array $stay_ids ) {
+		$stay_ids = array_values(
+			array_unique(
+				array_filter(
+					array_map( 'intval', $stay_ids ),
+					static function ( $id ) {
+						return $id > 0;
+					}
+				)
+			)
+		);
+		if ( ! self::tables_exist() || ! $stay_ids ) {
+			return array();
+		}
+
+		global $wpdb;
+
+		try {
+			$rows = $wpdb->get_results(
+				'SELECT id, stay_id, type, qty, from_tank_id, to_tank_id, from_setup_id, to_setup_id, note, event_at, created_at FROM ' . self::table( 'stay_events' ) . ' WHERE stay_id IN (' . implode( ',', $stay_ids ) . ') ORDER BY event_at ASC, id ASC LIMIT ' . (int) self::LOGS_SINCE_LIMIT, // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- integers only.
+				ARRAY_A
+			);
+		} catch ( \Throwable $e ) {
+			return array();
+		}
+
+		return array_map( array( self::class, 'clock_event' ), is_array( $rows ) ? $rows : array() );
+	}
+
+	/**
+	 * One clock_events() row, typed (pure).
+	 *
+	 * @param array $row Row.
+	 * @return array
+	 */
+	public static function clock_event( array $row ) {
+		return array(
+			'id'            => (int) ( $row['id'] ?? 0 ),
+			'stay_id'       => (int) ( $row['stay_id'] ?? 0 ),
+			'type'          => (string) ( $row['type'] ?? '' ),
+			'qty'           => isset( $row['qty'] ) && null !== $row['qty'] ? (int) $row['qty'] : null,
+			'from_tank_id'  => ! empty( $row['from_tank_id'] ) ? (int) $row['from_tank_id'] : null,
+			'to_tank_id'    => ! empty( $row['to_tank_id'] ) ? (int) $row['to_tank_id'] : null,
+			'from_setup_id' => ! empty( $row['from_setup_id'] ) ? (int) $row['from_setup_id'] : null,
+			'to_setup_id'   => ! empty( $row['to_setup_id'] ) ? (int) $row['to_setup_id'] : null,
+			'note'          => (string) ( $row['note'] ?? '' ),
+			'event_at'      => (string) ( $row['event_at'] ?? '' ),
+			'created_at'    => (string) ( $row['created_at'] ?? '' ),
+		);
+	}
+
+	/**
 	 * The UTC bounds of a site date.
 	 *
 	 * @param string $date Y-m-d.
@@ -3863,6 +4217,7 @@ class Store {
 	 * @return int|false Setup id.
 	 */
 	public function insert_setup( array $setup ) {
+		$this->missed_touched(); // The missed steps read it (0.46.39).
 		$tank_id = (int) ( $setup['tank_id'] ?? 0 );
 		if ( ! self::tables_exist() || $tank_id <= 0 ) {
 			return false;
@@ -3918,6 +4273,7 @@ class Store {
 	 * @return bool
 	 */
 	public function update_setup( $id, array $fields ) {
+		$this->missed_touched(); // The missed steps read it (0.46.39).
 		if ( ! self::tables_exist() || (int) $id <= 0 ) {
 			return false;
 		}
@@ -3975,6 +4331,7 @@ class Store {
 	 * @return bool Whether a standing setup was closed.
 	 */
 	public function close_setup( $id, $actor_id = 0 ) {
+		$this->missed_touched(); // The missed steps read it (0.46.39).
 		if ( ! self::tables_exist() || (int) $id <= 0 ) {
 			return false;
 		}
@@ -7656,6 +8013,7 @@ class Store {
 			'actor_name'      => (string) ( $row['actor_name'] ?? '' ),
 			'source'          => (string) ( $row['source'] ?? 'manual' ),
 			'setup_id'        => ! empty( $row['setup_id'] ) ? (int) $row['setup_id'] : null,
+			'created_at'      => (string) ( $row['created_at'] ?? '' ), // When it was typed (History: "entered", 0.46.39).
 		);
 	}
 

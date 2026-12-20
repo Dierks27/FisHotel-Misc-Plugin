@@ -622,9 +622,11 @@ class Replay {
 	 * @param string      $checkin The Received day ('' = unknown).
 	 * @param string      $today   Site date.
 	 * @param string      $status  in_qt|cleared|closed.
+	 * @param int|null    $max_late The most days after Received (QT_START_MAX_LATE; null = no limit — only
+	 *                              the answer to a QT that never started, Missed::answer(), 0.46.39).
 	 * @return string invalid | finished | before | late | ahead | same | ok.
 	 */
-	public static function qt_start_check( $typed, $current, $checkin, $today, $status ) {
+	public static function qt_start_check( $typed, $current, $checkin, $today, $status, $max_late = self::QT_START_MAX_LATE ) {
 		$typed   = trim( (string) $typed );
 		$current = self::is_date( $current ) ? (string) $current : '';
 		$checkin = self::is_date( $checkin ) ? (string) $checkin : '';
@@ -638,7 +640,7 @@ class Replay {
 			if ( strcmp( $typed, $checkin ) < 0 ) {
 				return 'before';
 			}
-			if ( strcmp( $typed, self::add_days( $checkin, self::QT_START_MAX_LATE ) ) > 0 ) {
+			if ( null !== $max_late && strcmp( $typed, self::add_days( $checkin, (int) $max_late ) ) > 0 ) {
 				return 'late';
 			}
 		}

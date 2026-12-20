@@ -373,6 +373,53 @@ class Todo {
 	/* ============================================================== */
 
 	/**
+	 * A rack tank's own to-do (Protocol::todo() + the combos), each group
+	 * on the steps it runs today (0.46.39): $by_stay gives a group's own
+	 * steps (Missed::room() 'todo_steps' — a medication run on its real
+	 * days, a held group fed only); a group not in it runs $steps. With no
+	 * group of the tank in $by_stay this is exactly Protocol::todo() over
+	 * the tank, as before. The order is Protocol::todo()'s: the feeding
+	 * first, then each group in turn.
+	 *
+	 * @param array[]    $steps     The building's schedule.
+	 * @param array[]    $occupants The tank's groups.
+	 * @param string     $today     Site date.
+	 * @param string     $area      The tank's area.
+	 * @param array[]    $rows      Its rows of today.
+	 * @param array|null $by_stay   Stay id => steps (null = none).
+	 * @return array[]
+	 */
+	public static function tank_todo( array $steps, array $occupants, $today, $area, array $rows, $by_stay = null ) {
+		$own = false;
+		if ( is_array( $by_stay ) && $by_stay ) {
+			foreach ( $occupants as $stay ) {
+				if ( isset( $by_stay[ (int) ( $stay['id'] ?? 0 ) ] ) ) {
+					$own = true;
+					break;
+				}
+			}
+		}
+		if ( ! $own ) {
+			return $steps ? self::settle_combos( Protocol::todo( $steps, $occupants, $today, (string) $area, $rows ), $rows ) : array();
+		}
+		$out = array();
+		foreach ( Protocol::todo( $steps, $occupants, $today, (string) $area, $rows ) as $item ) {
+			if ( 'feed' === (string) $item['kind'] ) {
+				$out[] = $item;
+			}
+		}
+		foreach ( $occupants as $stay ) {
+			$mine = $by_stay[ (int) ( $stay['id'] ?? 0 ) ] ?? $steps;
+			foreach ( Protocol::todo( $mine, array( $stay ), $today, (string) $area, $rows ) as $item ) {
+				if ( 'feed' !== (string) $item['kind'] ) {
+					$out[] = $item;
+				}
+			}
+		}
+		return self::settle_combos( $out, $rows );
+	}
+
+	/**
 	 * The to-do of a temporary tank today, in the shape Protocol::todo()
 	 * gives a rack tank: from the setup's OWN steps, on the setup's OWN
 	 * clock (day 1 = its treatment start date), ticked by its own
@@ -384,11 +431,13 @@ class Todo {
 	 * @param array[] $occupants The tank's open stays.
 	 * @param string  $today     Site date.
 	 * @param array[] $rows      This setup's entries of today (setup_rows()).
+	 * @param array|null $steps  The steps it runs today (Missed::room() 'water_steps'); null = the setup's.
 	 * @return array[] key, label, kind, note, stay_id (0), species (''), day, done.
 	 */
-	public static function temp_todo( array $setup, array $occupants, $today, array $rows ) {
+	public static function temp_todo( array $setup, array $occupants, $today, array $rows, $steps = null ) {
 		$day   = Temp_Tanks::day( $setup, $today );
-		$steps = isset( $setup['steps'] ) && is_array( $setup['steps'] ) ? $setup['steps'] : array();
+		// The steps as the tank runs them today (0.46.39, Missed::room()), else the setup's own.
+		$steps = is_array( $steps ) ? $steps : ( isset( $setup['steps'] ) && is_array( $setup['steps'] ) ? $setup['steps'] : array() );
 		if ( null === $day || ! $steps ) {
 			return array();
 		}
@@ -466,9 +515,11 @@ class Todo {
 	 * @param string  $today       Site date.
 	 * @param int     $gallons     System gallons.
 	 * @param int     $building_id Building id.
+	 * @param array[]|null $clocks [ { day, steps } ] — each group day with the steps it runs today
+	 *                             (0.46.39, Missed::room()); null = every day on $steps.
 	 * @return array[] Items (scope 'system'), template order.
 	 */
-	public static function system_items( array $steps, array $days, $area, array $pool, $today, $gallons, $building_id ) {
+	public static function system_items( array $steps, array $days, $area, array $pool, $today, $gallons, $building_id, $clocks = null ) {
 		$days = array_values( array_unique( array_map( 'intval', $days ) ) );
 		sort( $days );
 		if ( ! $days ) {
@@ -485,8 +536,35 @@ class Todo {
 			);
 		}
 
+		if ( is_array( $clocks ) ) {
+			// Each day with the steps its groups run today (0.46.39): one run of the rules per clock, day by
+			// day — the same order as one run over every day when the steps are the same.
+			usort(
+				$clocks,
+				static function ( $a, $b ) {
+					return (int) $a['day'] - (int) $b['day'];
+				}
+			);
+			$raws = array();
+			foreach ( $clocks as $clock ) {
+				$one = array(
+					array(
+						'id'       => 0,
+						'species'  => '',
+						'qty_live' => 1,
+						'day'      => (int) $clock['day'],
+					),
+				);
+				foreach ( Protocol::todo( (array) $clock['steps'], $one, $today, (string) $area, $pool ) as $raw ) {
+					$raws[] = $raw;
+				}
+			}
+		} else {
+			$raws = Protocol::todo( $steps, $groups, $today, (string) $area, $pool );
+		}
+
 		$items = array();
-		foreach ( self::settle_combos( Protocol::todo( $steps, $groups, $today, (string) $area, $pool ), $pool ) as $raw ) {
+		foreach ( self::settle_combos( $raws, $pool ) as $raw ) {
 			if ( 'feed' === (string) $raw['kind'] ) {
 				continue;
 			}
@@ -729,13 +807,22 @@ class Todo {
 	 * @param string  $today     Site date.
 	 * @param array   $settings  Settings (copper_floor).
 	 * @param array   $fast      Feeding::plan(): the waters that go without food today (empty = none).
+	 * @param array|null $missed Missed::room() (0.46.39): each group on the steps it runs today, the held
+	 *                           groups out of the day count; null = the schedule for every group.
 	 * @return array|null
 	 */
-	public static function system_block( array $building, array $tanks, array $protocols, array $rows, $today, array $settings, array $fast = array() ) {
-		$live = array();
-		$days = array();
-		$ids  = array();
-		$fish = 0;
+	public static function system_block( array $building, array $tanks, array $protocols, array $rows, $today, array $settings, array $fast = array(), $missed = null ) {
+		$live   = array();
+		$days   = array();
+		$ids    = array();
+		$fish   = 0;
+		$held   = is_array( $missed ) ? array_flip( array_map( 'intval', (array) ( $missed['held'] ?? array() ) ) ) : array();
+		$own    = is_array( $missed ) ? (array) ( $missed['todo_steps'] ?? array() ) : array();
+		$steps  = Protocol::steps_for( $building, $protocols );
+		$clocks = array();
+		$mixed  = false;
+		$held_stays = array();
+		$day_stays  = array();
 		foreach ( $tanks as $tank ) {
 			$ids[]   = (int) $tank['id'];
 			$has_any = false;
@@ -746,8 +833,24 @@ class Todo {
 				$has_any = true;
 				$fish   += (int) $stay['qty_live'];
 				// A group waiting for its QT start (0.46.36) has no treatment day yet: never "day 0".
+				// A group whose QT has not started (no copper on its first day, 0.46.39) adds no day either.
+				if ( isset( $held[ (int) ( $stay['id'] ?? 0 ) ] ) ) {
+					$stay['tank_number'] = (int) ( $tank['number'] ?? 0 );
+					$held_stays[]        = $stay;
+					continue;
+				}
 				if ( isset( $stay['day'] ) && null !== $stay['day'] && empty( $stay['qt_waiting'] ) ) {
-					$days[] = (int) $stay['day'];
+					$stay['tank_number'] = (int) ( $tank['number'] ?? 0 );
+					$day_stays[]         = $stay;
+					$days[]              = (int) $stay['day'];
+					$mine                = $own[ (int) ( $stay['id'] ?? 0 ) ] ?? $steps;
+					if ( isset( $own[ (int) ( $stay['id'] ?? 0 ) ] ) ) {
+						$mixed = true;
+					}
+					$clocks[ (int) $stay['day'] . '|' . md5( serialize( $mine ) ) ] = array(
+						'day'   => (int) $stay['day'],
+						'steps' => $mine,
+					);
 				}
 			}
 			if ( $has_any ) {
@@ -764,7 +867,7 @@ class Todo {
 		$gallons = Layout::system_gallons( $building, $tanks );
 		$pool    = self::pool( $rows, (int) $building['id'], $ids );
 		$items   = array_merge(
-			self::system_items( Protocol::steps_for( $building, $protocols ), $days, $area, $pool, $today, $gallons, (int) $building['id'] ),
+			self::system_items( $steps, $days, $area, $pool, $today, $gallons, (int) $building['id'], $mixed ? array_values( $clocks ) : null ),
 			self::feed_lines( $live, (int) $building['id'] )
 		);
 		$label   = Layout::building_label( $building );
@@ -796,6 +899,38 @@ class Todo {
 			'fast'        => self::fast_note( $fast, $building, $label ),
 			// Fish waiting for their QT start, or starting it today (0.46.36): shown, never ticked, never counted.
 			'waiting'     => $waiting,
+		) + ( $held_stays ? array( 'held' => self::held_note( $held_stays ) ) : array() ) + self::moved_note( $missed, $day_stays, $today );
+	}
+
+	/**
+	 * The grey line of a block while a late medication run moves its bath
+	 * and move day (0.46.39): { text } — "Bath and move to the Clean Room:
+	 * now 12-17-26 (planned 12-16-26)." Shown, never ticked, never counted;
+	 * nothing at all while nothing moved (the block as before).
+	 *
+	 * @param array|null $missed Missed::room().
+	 * @param array[]    $stays  The block's groups on a treatment day (tank_number set).
+	 * @param string     $today  Site date.
+	 * @return array
+	 */
+	public static function moved_note( $missed, array $stays, $today ) {
+		$text = is_array( $missed ) && ! empty( $missed['moves'] ) ? Missed::moved_line( (array) $missed['moves'], $stays, (string) $today ) : '';
+		return '' !== $text ? array( 'moved' => array( 'text' => $text ) ) : array();
+	}
+
+	/**
+	 * The line a block shows for groups whose QT has not started because
+	 * no copper went in on their QT start day (0.46.39) — shown, never
+	 * ticked, never counted: "QT not started (no copper yet): 6 groups of
+	 * fish order 2026-14. Fed; nothing else is due for them."
+	 *
+	 * @param array[] $stays The held groups (tank_number set).
+	 * @return array{text: string, stay_ids: int[]}
+	 */
+	public static function held_note( array $stays ) {
+		return array(
+			'text'     => __( 'QT not started (no copper yet):', 'fishotel-misc-plugin' ) . ' ' . Missed::groups_text( $stays ) . '. ' . __( 'Fed; nothing else is due for them.', 'fishotel-misc-plugin' ),
+			'stay_ids' => array_values( array_map( 'intval', array_column( $stays, 'id' ) ) ),
 		);
 	}
 
@@ -951,15 +1086,24 @@ class Todo {
 	 * @param array[] $rows     The day's log rows (a copper dose after a low reading).
 	 * @return array
 	 */
-	public static function temp_block( array $tank, $today, array $settings, array $rows = array() ) {
+	public static function temp_block( array $tank, $today, array $settings, array $rows = array(), $missed = null ) {
 		$setup   = (array) $tank['setup'];
 		$gallons = (int) ( $setup['gallons'] ?? 0 );
 		$fish    = 0;
 		$groups  = 0;
+		$held    = is_array( $missed ) ? array_flip( array_map( 'intval', (array) ( $missed['held'] ?? array() ) ) ) : array();
+		$held_stays = array();
+		$day_stays  = array();
 		foreach ( (array) ( $tank['occupants'] ?? array() ) as $stay ) {
 			if ( (int) ( $stay['qty_live'] ?? 0 ) > 0 ) {
 				$fish += (int) $stay['qty_live'];
 				$groups++;
+				$stay['tank_number'] = (int) ( $tank['number'] ?? 0 );
+				if ( isset( $held[ (int) ( $stay['id'] ?? 0 ) ] ) ) {
+					$held_stays[] = $stay;
+				} else {
+					$day_stays[] = $stay;
+				}
 			}
 		}
 
@@ -1016,7 +1160,7 @@ class Todo {
 			'fast'        => isset( $tank['fast'] ) && is_array( $tank['fast'] ) ? $tank['fast'] : null,
 			// A quarantine temporary tank with fish waiting for their QT start: shown, never counted.
 			'waiting'     => self::waiting_note( array( $tank ), $today ),
-		);
+		) + ( $held_stays ? array( 'held' => self::held_note( $held_stays ) ) : array() ) + self::moved_note( $missed, $day_stays, $today );
 	}
 
 	/**
@@ -1035,7 +1179,7 @@ class Todo {
 	 *                           own ('fast': text, hint, words).
 	 * @return array{date: string, blocks: array[], left: int, total: int, all_done: bool, flags: array[], fast: array|null}
 	 */
-	public static function build( array $buildings, array $tanks, array $protocols, array $rows, $today, array $settings = array(), array $fast = array() ) {
+	public static function build( array $buildings, array $tanks, array $protocols, array $rows, $today, array $settings = array(), array $fast = array(), $missed = null ) {
 		$by_building = array();
 		foreach ( $tanks as $tank ) {
 			if ( 'offline' === (string) ( $tank['status'] ?? 'active' ) ) {
@@ -1056,13 +1200,13 @@ class Todo {
 			if ( Layout::is_own_water( $building ) ) {
 				foreach ( Temp_Tanks::slots( $mine ) as $tank ) {
 					if ( ! empty( $tank['setup'] ) ) {
-						$temporary[] = self::temp_block( $tank, $today, $settings, $rows );
+						$temporary[] = self::temp_block( $tank, $today, $settings, $rows, $missed );
 					}
 				}
 				continue;
 			}
 
-			$block = self::system_block( $building, $mine, $protocols, $rows, $today, $settings, $fast );
+			$block = self::system_block( $building, $mine, $protocols, $rows, $today, $settings, $fast, $missed );
 			if ( null === $block && ! $active ) {
 				continue;
 			}
@@ -1362,6 +1506,10 @@ class Todo {
 		if ( '' !== $fast ) {
 			$detail[] = $fast;
 		}
+		$missed = (int) ( $summary['missed'] ?? 0 );
+		if ( $missed > 0 ) {
+			$detail[] = Missed::count_text( $missed ); // What was missed in quarantine (0.46.39): "3 missed", and the line turns red.
+		}
 		return array(
 			'key'    => self::TODAY_LINE_KEY,
 			'group'  => 'fish-room',
@@ -1369,7 +1517,7 @@ class Todo {
 			'detail' => implode( ' · ', $detail ),
 			'url'    => (string) ( $summary['url'] ?? '' ),
 			'count'  => $left,
-			'tone'   => $flags > 0 ? 'bad' : ( $left > 0 ? 'todo' : 'done' ),
+			'tone'   => $flags > 0 || $missed > 0 ? 'bad' : ( $left > 0 ? 'todo' : 'done' ),
 		);
 	}
 
@@ -1428,6 +1576,9 @@ class Todo {
 		);
 		if ( is_array( $pull ) ) {
 			$out['pull'] = $pull; // Only on a day with fish to pull: the shape is otherwise as before.
+		}
+		if ( (int) ( $list['missed']['count'] ?? 0 ) > 0 ) {
+			$out['missed'] = (int) $list['missed']['count']; // What was missed in quarantine (0.46.39); absent on a day with nothing.
 		}
 		return $out;
 	}

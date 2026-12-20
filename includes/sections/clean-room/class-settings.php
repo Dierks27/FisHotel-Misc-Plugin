@@ -128,6 +128,7 @@ class Settings {
 	public function init() {
 		add_action( 'wp_ajax_fishotel_cleanroom_save', array( $this, 'save_settings' ) );
 		add_action( 'wp_ajax_fishotel_cleanroom_protocol', array( $this, 'save_protocol' ) );
+		add_action( 'wp_ajax_' . self::MISSED_ACTION, array( $this, 'save_missed' ) );
 
 		// Settings → Medications (the list's editor) and the Board's Calculator.
 		require_once Clean_Room::path() . 'class-medications-admin.php';
@@ -578,6 +579,26 @@ class Settings {
 	}
 
 	/**
+	 * A change of schedule (0.46.39): the plan log gets the schedules as
+	 * they were before it and as they are after it (Missed::note_plans()),
+	 * so each day is judged on the schedule its water had that day. Never
+	 * in the way of the save itself.
+	 *
+	 * @param Store|null $store Store (null = a new one).
+	 * @return void
+	 */
+	public static function note_plans( $store = null ) {
+		if ( ! class_exists( __NAMESPACE__ . '\\Missed' ) || ( null === $store && empty( $GLOBALS['wpdb'] ) ) ) {
+			return; // (No database to read the schedules from: a test without one.)
+		}
+		try {
+			Missed::note_plans( null !== $store ? $store : new Store(), Clean_Room::today(), self::protocols() );
+		} catch ( \Throwable $e ) {
+			unset( $e ); // The schedule is saved; the log catches up on the next read.
+		}
+	}
+
+	/**
 	 * One Settings → Protocol operation on the schedules (pure): save the
 	 * steps of a template, add one (a seeded name gets its seed back, any
 	 * other the daily feeding alone), rename, delete (never the last one;
@@ -733,22 +754,109 @@ class Settings {
 			wp_send_json_error( array( 'message' => (string) $result['error'] ), 400 );
 		}
 
+		$store = new Store();
+		self::note_plans( $store ); // The schedules as they were (0.46.39: each day keeps the schedule it had).
 		$protocols = self::save_protocols( $result['protocols'] );
 		if ( ! empty( $result['renamed'] ) ) {
-			$store = new Store();
 			$store->rename_schedule( (string) $result['renamed'][0], (string) $result['renamed'][1] );
 		}
+		self::note_plans( $store ); // And as they are from today.
 		self::follow_template_tags( $op, $result, $raw, $protocols );
+		$words = self::plan_words( $op );
 
 		wp_send_json_success(
 			array(
-				'message'   => (string) $result['message'],
+				'message'   => (string) $result['message'] . ( '' !== $words ? ' ' . $words : '' ),
 				'template'  => (string) $result['template'],
 				'default'   => (string) $protocols['default'],
 				'templates' => array_keys( $protocols['templates'] ),
 				'steps'     => isset( $protocols['templates'][ $result['template'] ] ) ? $protocols['templates'][ $result['template'] ] : array(),
 			)
 		);
+	}
+
+	/**
+	 * The AJAX action of Settings → "Missed steps in quarantine" (0.46.39).
+	 *
+	 * @var string
+	 */
+	const MISSED_ACTION = 'fishotel_cleanroom_missed';
+
+	/**
+	 * What a schedule change adds to its message (pure, 0.46.39): the
+	 * missed steps of the days before it keep the schedule they had.
+	 *
+	 * @param string $op The protocol operation.
+	 * @return string '' when the operation changes no schedule a water runs.
+	 */
+	public static function plan_words( $op ) {
+		if ( in_array( (string) $op, array( 'save', 'reset', 'make_default', 'delete' ), true ) ) {
+			return __( 'Missed steps: the days before today keep the schedule they had; from today this one counts.', 'fishotel-misc-plugin' );
+		}
+		return '';
+	}
+
+	/**
+	 * Settings → "Missed steps in quarantine" (0.46.39) — the testable half
+	 * of save_missed(): the Settings right and the nonce first; then op
+	 * finish (on = 1 | 0: the bath and the move wait for late medication
+	 * runs) or reset ("Count missed steps from today"). Stored in the
+	 * missed option, nothing else.
+	 *
+	 * @param array $raw Unslashed POST: _wpnonce, op, on.
+	 * @return array{status: int, ok: bool, message: string}
+	 */
+	public static function missed_request( array $raw ) {
+		$out = array(
+			'status'  => 403,
+			'ok'      => false,
+			'message' => __( 'Unauthorized.', 'fishotel-misc-plugin' ),
+		);
+		if ( ! current_user_can( Clean_Room::SETTINGS_CAPABILITY ) ) {
+			return $out;
+		}
+		$nonce = isset( $raw['_wpnonce'] ) && is_scalar( $raw['_wpnonce'] ) ? (string) $raw['_wpnonce'] : '';
+		if ( ! wp_verify_nonce( $nonce, self::NONCE_ACTION ) ) {
+			$out['message'] = __( 'This form has expired. Reload the page and try again.', 'fishotel-misc-plugin' );
+			return $out;
+		}
+		$op     = isset( $raw['op'] ) && is_scalar( $raw['op'] ) ? sanitize_key( (string) $raw['op'] ) : '';
+		$option = Missed::stored();
+		if ( 'finish' === $op ) {
+			$on = isset( $raw['on'] ) && is_scalar( $raw['on'] ) && '1' === (string) $raw['on'];
+			self::note_plans(); // The tick is part of each schedule as the missed steps read it: the days before keep it.
+			$option                   = Missed::stored();
+			$option['finish_follows'] = $on;
+			Missed::store( $option );
+			self::note_plans();
+			$out['message'] = $on
+				? __( 'Saved. The bath and the move to the Clean Room wait for late medication runs.', 'fishotel-misc-plugin' )
+				: __( 'Saved. The bath and the move to the Clean Room keep the schedule\'s days.', 'fishotel-misc-plugin' );
+		} elseif ( 'reset' === $op ) {
+			$option['reset'] = Clean_Room::today();
+			Missed::store( $option );
+			$out['message'] = __( 'From today on: the red lines of the days before today are out of the list. A late or broken medication run stays as it is, with its doses as logged; the bath and move days and QT starts are as they were.', 'fishotel-misc-plugin' );
+			/* translators: %s: date */
+			$out['from_text'] = sprintf( __( 'Missed steps are counted from %s.', 'fishotel-misc-plugin' ), \FisHotel\Misc\Dates::us( (string) $option['reset'] ) );
+		} else {
+			$out['status']  = 400;
+			$out['message'] = __( 'Unknown action.', 'fishotel-misc-plugin' );
+			return $out;
+		}
+		$out['status'] = 200;
+		$out['ok']     = true;
+		return $out;
+	}
+
+	/**
+	 * AJAX: Settings → "Missed steps in quarantine" (missed_request()).
+	 */
+	public function save_missed() {
+		$outcome = self::missed_request( wp_unslash( $_POST ) ); // phpcs:ignore WordPress.Security.NonceVerification.Missing -- verified in missed_request().
+		if ( ! $outcome['ok'] ) {
+			wp_send_json_error( array( 'message' => $outcome['message'] ), $outcome['status'] );
+		}
+		wp_send_json_success( array( 'message' => $outcome['message'] ) + ( isset( $outcome['from_text'] ) ? array( 'from_text' => $outcome['from_text'] ) : array() ) );
 	}
 
 	/**
@@ -906,9 +1014,16 @@ class Settings {
 			return array( 'errors' => array( __( 'A building with tanks keeps its number (the tank numbers depend on it). Retire it and add a new one instead.', 'fishotel-misc-plugin' ) ) );
 		}
 
+		$schedule = $current && ( (string) $current['schedule'] !== (string) $building['schedule'] || (string) $current['area'] !== (string) $building['area'] );
+		if ( $schedule ) {
+			self::note_plans( $store ); // The schedule it had, kept for the days before today (0.46.39).
+		}
 		$saved = $store->save_building( $building );
 		if ( ! $saved ) {
 			return array( 'errors' => array( __( 'The building could not be saved.', 'fishotel-misc-plugin' ) ) );
+		}
+		if ( $schedule ) {
+			self::note_plans( $store ); // From today on, the new one.
 		}
 
 		return array(
@@ -1162,7 +1277,7 @@ class Settings {
 		if ( ! $outcome['ok'] ) {
 			wp_send_json_error( array( 'message' => $outcome['message'] ), $outcome['status'] );
 		}
-		wp_send_json_success( array( 'message' => $outcome['message'] ) );
+		wp_send_json_success( array( 'message' => $outcome['message'] ) + ( isset( $outcome['from_text'] ) ? array( 'from_text' => $outcome['from_text'] ) : array() ) );
 	}
 
 	/* ============================================================== */

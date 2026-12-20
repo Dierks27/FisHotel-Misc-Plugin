@@ -1579,3 +1579,126 @@ button.fh-fd-occ:active {
 .fh-fd-stepper--x {
 	grid-template-columns: 64px 1fr 64px 56px;
 }
+
+/* What was missed in quarantine (0.46.39): the red box first on the day's list, the strip under a tank's title. */
+.fh-fd-missed {
+	margin: 0 0 14px;
+	padding: 12px 14px;
+	border: 2px solid var(--fd-danger);
+	border-radius: var(--fd-radius);
+	background: rgba(255, 92, 92, 0.12);
+	color: var(--fd-text);
+	overflow-wrap: anywhere;
+}
+
+.fh-fd-missed--quiet {
+	border: 1px solid var(--fd-border);
+	background: transparent;
+}
+
+/* Fish in or back from a temporary tank: not checked for missed steps (0.46.39) — quiet, never red. */
+.fh-fd-missed-unchecked {
+	margin: 0 0 12px;
+	padding: 8px 10px;
+	border: 1px solid var(--fd-border);
+	border-radius: var(--fd-radius);
+	color: var(--fd-muted, var(--fd-text));
+	overflow-wrap: anywhere;
+}
+
+.fh-fd-missed__title {
+	margin: 0 0 4px;
+	font-size: 18px;
+	color: #ff8080;
+}
+
+.fh-fd-missed__lead,
+.fh-fd-missed__subtitle,
+.fh-fd-missed__done {
+	margin: 0 0 8px;
+	font-size: 14px;
+	color: var(--fd-muted);
+}
+
+.fh-fd-missed__item {
+	margin: 0 0 12px;
+	padding: 0 0 10px;
+	border-bottom: 1px solid var(--fd-border);
+}
+
+.fh-fd-missed__text {
+	margin: 0 0 6px;
+	font-size: 15px;
+	line-height: 1.4;
+}
+
+.fh-fd-missed__answers {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+
+.fh-fd-missed__answer {
+	min-height: 44px;
+	text-align: left;
+}
+
+.fh-fd-missed__form {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	width: 100%;
+	padding: 10px;
+	border: 1px solid var(--fd-border);
+	border-radius: var(--fd-radius);
+	background: var(--fd-card);
+}
+
+.fh-fd-missed__ask {
+	margin: 0;
+	font-weight: 600;
+}
+
+.fh-fd-missed__form label {
+	font-size: 13px;
+	color: var(--fd-muted);
+}
+
+.fh-fd-missed__amount {
+	display: flex;
+	gap: 6px;
+}
+
+.fh-fd-missed__amount input {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+.fh-fd-missed__buttons {
+	display: flex;
+	gap: 8px;
+}
+
+.fh-fd-missed__off {
+	min-height: 44px;
+	border: 0;
+	background: transparent;
+	color: #ff8080;
+	font: inherit;
+	text-decoration: underline;
+}
+
+.fh-fd-missed-strip {
+	display: block;
+	width: 100%;
+	margin: 0 0 10px;
+	padding: 10px 12px;
+	border: 2px solid var(--fd-danger);
+	border-radius: var(--fd-radius);
+	background: rgba(255, 92, 92, 0.12);
+	color: #ff8080;
+	font: inherit;
+	font-weight: 600;
+	text-align: left;
+	overflow-wrap: anywhere;
+}

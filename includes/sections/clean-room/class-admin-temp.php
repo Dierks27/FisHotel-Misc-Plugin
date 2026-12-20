@@ -47,7 +47,7 @@ class Admin_Temp {
 	 *
 	 * @var string[]
 	 */
-	const DESK_ACTS = array( 'todo_reading', 'todo_dose' );
+	const DESK_ACTS = array( 'todo_reading', 'todo_dose', 'todo_missed' );
 
 	/**
 	 * How many days a reading keeps a block's reading box when the
@@ -180,6 +180,9 @@ class Admin_Temp {
 				$result = self::desk_reading( $ctx, $raw );
 			} elseif ( 'todo_dose' === $act ) {
 				$result = self::desk_dose( $ctx, $raw );
+			} elseif ( 'todo_missed' === $act ) {
+				// An answer to a missed line, "No extra dose" or "Take back" (0.46.39): worked out again fresh there.
+				$result = Missed::answer( $ctx['store'], $raw, (array) $ctx['base'], (string) $ctx['today'], (array) $ctx['settings'] );
 			} else {
 				$result = Temp_Tanks::perform( $act, $ctx, $raw );
 			}
@@ -833,7 +836,9 @@ class Admin_Temp {
 		$tab          = self::TAB;
 
 		$room = $tables_ok ? $store->room( $today, $settings, Settings::protocols() ) : array( 'todo' => null );
-		$list  = Front_Desk::todo_screen( is_array( $room['todo'] ) ? $room['todo'] : Todo::build( array(), array(), array(), array(), $today, $settings ) );
+		// What was missed in quarantine (0.46.39): the red box first on the page, drawn only when something is.
+		$missed = isset( $room['todo']['missed'] ) && is_array( $room['todo']['missed'] ) ? $room['todo']['missed'] : array();
+		$list   = Front_Desk::todo_screen( is_array( $room['todo'] ) ? $room['todo'] : Todo::build( array(), array(), array(), array(), $today, $settings ), $settings );
 		// The desk's own: the reading box of each water, and what a dose to a level comes to (0.46.38).
 		$list = $tables_ok ? self::desk_doses( $store, $list, $today, $settings ) : $list;
 		// ACTION NEEDED: every group past due on a planned day, and the unrecorded Finished QT days as one line.

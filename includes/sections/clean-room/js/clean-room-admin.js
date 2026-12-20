@@ -2173,6 +2173,49 @@
 			templateOp('reset');
 		});
 
+		/*
+		 * Missed steps in quarantine (0.46.39): the tick (the bath and the
+		 * move wait for late medication runs) is saved as it changes;
+		 * "Count missed steps from today" asks first, then says what it did
+		 * and the day it counts from, in place.
+		 */
+		var $missed = $('#fishotel-cleanroom-missed');
+
+		function missedPost(fields, $status, then) {
+			$status.removeClass('is-error is-ok').text('…');
+			$.post(ajaxUrl(), $.extend({ action: 'fishotel_cleanroom_missed', _wpnonce: cfg.settingsNonce }, fields))
+				.done(function (res) {
+					if (!res || !res.success) {
+						$status.addClass('is-error').text(res && res.data && res.data.message ? res.data.message : (i18n.error || 'Something went wrong. Please try again.'));
+						return;
+					}
+					$status.addClass('is-ok').text(res.data && res.data.message ? res.data.message : (i18n.saved || 'Saved.'));
+					if (then) {
+						then(res.data || {});
+					}
+				})
+				.fail(function (xhr) {
+					var data = xhr && xhr.responseJSON && xhr.responseJSON.data;
+					$status.addClass('is-error').text(data && data.message ? data.message : (i18n.error || 'Something went wrong. Please try again.'));
+				});
+		}
+
+		$missed.on('change', '.fh-cr-finish-follows', function () {
+			missedPost({ op: 'finish', on: this.checked ? '1' : '0' }, $missed.find('.fh-cr-missed-status'));
+		});
+
+		$missed.on('click', '.fh-cr-missed-reset', function () {
+			if (!root.confirm(i18n.confirmMissedReset || 'Count missed steps from today? The red lines of the days before today leave the list. Nothing else changes: a medication run that is late or broken stays late or broken, its doses stay as they are logged, the bath and the move stay where the run put them, and fish whose QT has not started stay on the list until it starts.')) {
+				return;
+			}
+			missedPost({ op: 'reset' }, $missed.find('.fh-cr-missed-status'), function (data) {
+				// The day it counts from, said in place: the answer stays on the screen to be read (no reload).
+				if (data && data.from_text) {
+					$missed.find('.fh-cr-missed-from').text(data.from_text);
+				}
+			});
+		});
+
 		// Box rates editor.
 		var $rates = $('#fishotel-cleanroom-box-rates');
 

@@ -122,7 +122,7 @@ function br_early( array $more = array() ) {
 /* ------------------------------------------------------------------ */
 echo "1. Earlier than 28 days after Received: the owner's choice, never \"action needed\"\n";
 
-check( 'the early case is no longer one of the past-due cases', ! in_array( Past_Due::EARLY, Past_Due::CASES, true ) && array( 'finish', 'ready_spa', 'suggested', 'record' ) === Past_Due::CASES );
+check( 'the early case is no longer one of the past-due cases', ! in_array( Past_Due::EARLY, Past_Due::CASES, true ) && array( 'finish', 'finish_after_ready', 'ready_spa', 'suggested', 'record' ) === Past_Due::CASES ); // finish_after_ready: 0.46.39 (a late medication run moved the move past the Ready to ship day).
 check_same( 'an early group in a Clean Room tank, its Ready to ship day passed: no reason at all', array(), Past_Due::reasons( br_early(), $today, '2026-11-28' ) );
 check_same( '… nor on the day itself, nor before it', array( array(), array() ), array( Past_Due::reasons( br_early( array( 'sale_ready_date' => '2026-12-03' ) ), $today, '2026-11-28' ), Past_Due::reasons( br_early( array( 'sale_ready_date' => '2026-12-05' ) ), $today, '2026-11-28' ) ) );
 $note = Past_Due::notes( br_early(), $today );

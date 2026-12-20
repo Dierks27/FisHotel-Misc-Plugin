@@ -78,7 +78,20 @@ class Medications_Admin {
 			return $out;
 		}
 
-		$op     = isset( $raw['op'] ) && is_scalar( $raw['op'] ) ? sanitize_key( (string) $raw['op'] ) : '';
+		$op = isset( $raw['op'] ) && is_scalar( $raw['op'] ) ? sanitize_key( (string) $raw['op'] ) : '';
+
+		// Its "Treatment run" (0.46.39): checked before anything is stored, and kept in the missed option — never in
+		// the medication row, so the list is stored exactly as before and a save on an older version loses nothing.
+		$run = null;
+		if ( 'save' === $op && ! empty( $raw['run_present'] ) ) {
+			$run = Missed::rule_from_form( isset( $raw['run'] ) && is_array( $raw['run'] ) ? $raw['run'] : array() );
+			if ( '' !== $run['error'] ) {
+				$out['status']  = 400;
+				$out['message'] = $run['error'] . ' ' . __( 'Nothing was changed.', 'fishotel-misc-plugin' );
+				return $out;
+			}
+		}
+
 		$result = Medications::apply_op( Settings::medications(), $op, $raw );
 		if ( ! empty( $result['error'] ) ) {
 			$out['status']  = 400;
@@ -92,6 +105,19 @@ class Medications_Admin {
 		$out['ok']      = true;
 		$out['message'] = (string) $result['message'];
 		$out['key']     = (string) $result['key'];
+
+		if ( null !== $run && '' !== $out['key'] ) {
+			$option = Missed::stored();
+			$after  = Missed::with_rule( $option, $out['key'], $run['rule'] );
+			if ( Courses::rule( $out['key'], $after ) !== Courses::rule( $out['key'], $option ) ) {
+				// The plan log written by the save itself (the numbers are part of each schedule's): the days before
+				// today keep the numbers they had, a run done stays done.
+				Settings::note_plans();
+				Missed::store( Missed::with_rule( Missed::stored(), $out['key'], $run['rule'] ) );
+				Settings::note_plans();
+				$out['message'] .= ' ' . __( 'Missed steps: the days before today keep the numbers they had and a finished run stays finished; from today these numbers count.', 'fishotel-misc-plugin' );
+			}
+		}
 		return $out;
 	}
 

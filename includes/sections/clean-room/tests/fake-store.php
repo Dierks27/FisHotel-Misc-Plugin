@@ -505,7 +505,9 @@ class Fake_Store {
 			$fast = null !== $this->ship ? Feeding::plan( $this->ship, $stays, $tanks, $gone() ) : Ship_Lines::fast( $today, $settings, $stays, $tanks, $gone );
 		}
 		$reserve = \FisHotel\Misc\Sections\Clean_Room\Reserve_Shop::room_data( $this, $today, $settings, $stays, $tanks, isset( $protocol['templates'] ) );
-		return Store::assemble_room( $tanks, $this->buildings(), $stays, $this->latest_copper( $tanks ), $this->day_logs( $today ), $today, $settings, $protocol, $fast, $reserve );
+		// What was missed in quarantine (0.46.39): the same two reads as the real Store (no memo here).
+		$history = isset( $protocol['templates'] ) && ! $this->missed_off ? Store::missed_history( $this, $today, $stays, $tanks ) : array();
+		return Store::assemble_room( $tanks, $this->buildings(), $stays, $this->latest_copper( $tanks ), $this->day_logs( $today ), $today, $settings, $protocol, $fast, $reserve, $history );
 	}
 
 	public function tanks_with_occupants( $today, array $settings, array $protocol = array() ) {
@@ -1083,7 +1085,7 @@ class Fake_Store {
 		return $this->insert_log( 0, (int) $building_id, $log );
 	}
 
-	public function log_dose( $building_id, $tank_id, $medication, $amount, $unit, $note = '', $actor_id = 0, $source = 'manual' ) {
+	public function log_dose( $building_id, $tank_id, $medication, $amount, $unit, $note = '', $actor_id = 0, $source = 'manual', $logged_at = '' ) {
 		$note = trim( (string) $note );
 		$log  = array(
 			'kind'     => 'dose',
@@ -1092,6 +1094,9 @@ class Fake_Store {
 			'actor_id' => (int) $actor_id,
 			'source'   => (string) $source,
 		);
+		if ( '' !== (string) $logged_at ) {
+			$log['logged_at'] = (string) $logged_at;
+		}
 		return (int) $tank_id > 0 ? $this->log_tank( (int) $tank_id, $log ) : $this->log_building( (int) $building_id, $log );
 	}
 
@@ -1111,6 +1116,8 @@ class Fake_Store {
 			'logged_at'   => Store::utc_datetime( $log['logged_at'] ?? '' ),
 			'actor_id'    => (int) ( $log['actor_id'] ?? 0 ),
 			'source'      => in_array( (string) ( $log['source'] ?? '' ), Store::SOURCES, true ) ? (string) $log['source'] : 'manual',
+			// As the real Store: the clock (a test seam: a 'created_at' in the log is kept, to write a late entry).
+			'created_at'  => isset( $log['created_at'] ) && '' !== (string) $log['created_at'] ? (string) $log['created_at'] : $this->stamp(),
 		);
 
 		return $id;
@@ -1137,6 +1144,110 @@ class Fake_Store {
 			}
 		}
 		return $rows;
+	}
+
+	/**
+	 * Every log row from a site day on, the feeding left out, oldest first
+	 * (Store::logs_since()). Counts its calls (one query on the real Store).
+	 */
+	public function logs_since( $from ) {
+		$this->reads['logs_since'] = ( $this->reads['logs_since'] ?? 0 ) + 1;
+		if ( ! Replay::is_date( $from ) ) {
+			return array();
+		}
+		list( $start ) = Store::site_day_bounds( (string) $from );
+		$rows          = array();
+		foreach ( $this->logs as $row ) {
+			if ( strcmp( $row['logged_at'], $start ) >= 0 && 'feed' !== (string) $row['kind'] ) {
+				$rows[] = array_intersect_key( $row, array_flip( array( 'id', 'tank_id', 'building_id', 'setup_id', 'kind', 'value', 'note', 'logged_at', 'created_at' ) ) );
+			}
+		}
+		usort(
+			$rows,
+			static function ( $a, $b ) {
+				$c = strcmp( $a['logged_at'], $b['logged_at'] );
+				return 0 !== $c ? $c : $a['id'] - $b['id'];
+			}
+		);
+		return $rows;
+	}
+
+	/**
+	 * The events of a set of groups, oldest first (Store::clock_events()).
+	 * Counts its calls.
+	 */
+	public function clock_events( array $stay_ids ) {
+		$this->reads['clock_events'] = ( $this->reads['clock_events'] ?? 0 ) + 1;
+		$ids                         = array_map( 'intval', $stay_ids );
+		$out                         = array();
+		foreach ( $this->events as $row ) {
+			if ( in_array( (int) $row['stay_id'], $ids, true ) ) {
+				$out[] = Store::clock_event( $row );
+			}
+		}
+		usort(
+			$out,
+			static function ( $a, $b ) {
+				$c = strcmp( $a['event_at'], $b['event_at'] );
+				return 0 !== $c ? $c : $a['id'] - $b['id'];
+			}
+		);
+		return $out;
+	}
+
+	/**
+	 * How many times each counted reader was called (logs_since, clock_events).
+	 *
+	 * @var int[]
+	 */
+	public $reads = array();
+
+	/**
+	 * A test seam: true = room() reads nothing for the missed steps (the
+	 * list exactly as 0.46.38 built it), to compare a page with and without.
+	 *
+	 * @var bool
+	 */
+	public $missed_off = false;
+
+	/**
+	 * As the real Store (0.46.39): what the missed steps read, kept until
+	 * something they read changes. The real Store clears it on its own
+	 * writes; here a test may also change the arrays by hand, so the data
+	 * itself is the key.
+	 *
+	 * @var array<string, array>
+	 */
+	private $missed_memo = array();
+
+	/** Store::missed_generation(): here, a fingerprint of everything the missed steps read. */
+	public function missed_generation() {
+		return md5( serialize( array( $this->tanks, $this->stays, $this->events, $this->logs, $this->setups, $this->buildings ) ) );
+	}
+
+	/** Store::missed_closed(): the groups closed on or after a day. */
+	public function missed_closed( $from ) {
+		$out = array();
+		foreach ( $this->stays as $row ) {
+			if ( 'closed' === (string) $row['status'] && strcmp( (string) ( $row['closed_date'] ?? '' ), (string) $from ) >= 0 ) {
+				$out[] = array_intersect_key( $row, array_flip( array( 'id', 'checkin_date', 'qt_start_date', 'tank_id', 'status' ) ) );
+			}
+		}
+		return $out;
+	}
+
+	/** Store::missed_rows(): the tank log from a day and the events of some groups, once until they change. */
+	public function missed_rows( $from, array $ids ) {
+		$key = (string) $from . '|' . implode( ',', array_map( 'intval', $ids ) ) . '|' . md5( serialize( array( $this->logs, $this->events ) ) );
+		if ( ! isset( $this->missed_memo[ $key ] ) ) {
+			$this->missed_memo = array(
+				$key => array(
+					'logs'   => $this->logs_since( (string) $from ),
+					'events' => $this->clock_events( $ids ),
+				),
+			);
+		}
+		return $this->missed_memo[ $key ];
 	}
 
 	/**

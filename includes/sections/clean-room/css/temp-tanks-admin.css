@@ -514,3 +514,98 @@ span.fh-cr-todo-tank.is-done {
 .fh-cr-pull__form select {
 	max-width: 100%;
 }
+
+/* What was missed in quarantine (0.46.39): the red box first on To do. */
+.fh-cr-missed {
+	margin: 0 0 16px;
+	padding: 14px 16px;
+	border: 2px solid var(--fh-danger, #dc3232);
+	border-radius: var(--fh-radius, 8px);
+	background: rgba(220, 50, 50, 0.1);
+	color: var(--fh-text-primary, #e0e0e0);
+}
+
+.fh-cr-missed__title {
+	margin: 0 0 4px;
+	font-size: 18px;
+	color: #ff8080; /* The danger red lightened to read at 4.5 : 1 on the dark card. */
+}
+
+.fh-cr-missed__lead {
+	margin: 0 0 10px;
+	font-size: 13px;
+	color: var(--fh-text-secondary, #a0a0a0);
+}
+
+.fh-cr-missed__list,
+.fh-cr-missed__answered {
+	margin: 0 0 8px;
+	padding: 0 0 0 18px;
+}
+
+.fh-cr-missed__item {
+	margin: 0 0 6px;
+	overflow-wrap: anywhere;
+}
+
+.fh-cr-missed__subtitle {
+	margin: 10px 0 4px;
+	font-size: 14px;
+	color: var(--fh-text-secondary, #a0a0a0);
+}
+
+.fh-cr-missed__done {
+	color: var(--fh-text-secondary, #a0a0a0);
+}
+
+/* Nothing open: only the answers of the last days, grey (0.46.39). */
+.fh-cr-missed--quiet {
+	border-color: var(--fh-border, #3a3a3a);
+	background: transparent;
+}
+
+/* Fish in or back from a temporary tank: not checked for missed steps (0.46.39) — quiet, never red. */
+.fh-cr-missed-unchecked {
+	margin: 0 0 12px;
+	padding: 8px 12px;
+	border: 1px solid var(--fh-border, #3a3a3a);
+	border-radius: 4px;
+	color: var(--fh-text-secondary, #a0a0a0);
+	overflow-wrap: anywhere;
+}
+
+/* Each answer a small form with only what it asks for (0.46.39). */
+.fh-cr-missed__answers {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px 10px;
+	margin: 4px 0 2px;
+}
+
+.fh-cr-missed__form {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 4px;
+	max-width: 100%;
+}
+
+.fh-cr-missed__form input[type="number"] {
+	width: 90px;
+}
+
+.fh-cr-missed__form input[type="text"] {
+	width: 200px;
+	max-width: 100%;
+}
+
+.fh-cr-missed-off {
+	color: #ff8080;
+}
+
+.fh-cr-todo-missed {
+	margin-left: 6px;
+	font-weight: 600;
+	color: #ff8080;
+	text-decoration: none;
+}

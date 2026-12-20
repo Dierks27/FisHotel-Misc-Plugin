@@ -128,6 +128,30 @@
 	}
 
 	/**
+	 * What an answer to a missed line posts (pure; 0.46.39): the line (id),
+	 * how the page showed it (sig — a page drawn before the line changed is
+	 * refused), the answer (verb) and only the fields its form has.
+	 *
+	 * @param {function(string): (string|undefined)} attr  The form's attribute by name.
+	 * @param {function(string): string}              field A field's value by name ('' when the form has none).
+	 * @return {Object}
+	 */
+	function missedFields(attr, field) {
+		function get(name) {
+			var value = attr(name);
+			return String(value === null || typeof value === 'undefined' ? '' : value);
+		}
+		var out = { act: 'todo_missed', verb: get('data-verb'), id: get('data-id'), sig: get('data-sig') };
+		['date', 'amount', 'unit', 'value', 'reason'].forEach(function (name) {
+			var value = field(name);
+			if (value !== '') {
+				out[name] = value;
+			}
+		});
+		return out;
+	}
+
+	/**
 	 * Whether a refused answer asks for the page to be reloaded (pure;
 	 * 0.46.38): a To do line that is out of date. The answer is kept by the
 	 * server and shown again after the reload.
@@ -145,6 +169,7 @@
 		previewLines: previewLines,
 		stepsFromRows: stepsFromRows,
 		doseFields: doseFields,
+		missedFields: missedFields,
 		answerReloads: answerReloads
 	};
 
@@ -431,6 +456,23 @@
 		$(document).on('click', '.fh-cr-todo-dose', function () {
 			var $button = $(this);
 			post(doseFields(function (name) { return $button.attr(name); }), blockStatus($button), $button.closest('li').find('button'));
+		});
+
+		/* An answer to a missed line (0.46.39): the server works the line out again and writes only while it is open. */
+		$(document).on('submit', '.fh-cr-missed__form', function (e) {
+			e.preventDefault();
+			var $form = $(this);
+			post(missedFields(function (name) { return $form.attr(name); }, function (name) {
+				var $field = $form.find('[name="' + name + '"]');
+				return $field.length ? String($field.val() || '') : '';
+			}), $('.fh-cr-todo-status'), $form.closest('li').find('button, input'));
+			return false;
+		});
+
+		/* "Take back" an answer of the last days (0.46.39): it is open again. */
+		$(document).on('click', '.fh-cr-missed-off', function () {
+			var $button = $(this);
+			post({ act: 'todo_missed', verb: 'off', row: String($button.attr('data-row') || '') }, $('.fh-cr-todo-status'), $button);
 		});
 
 		/* The answer of a desk write: at the top of the tab and beside the block's reading row (.fh-cr-said, 0.46.38). */

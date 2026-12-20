@@ -126,6 +126,10 @@ use FisHotel\Misc\Sections\Clean_Room\Store;
 use FisHotel\Misc\Sections\Clean_Room\Tests\Fake_Store;
 
 $fh_store = new Fake_Store( array( 31 => 'Blonde Test Tang' ) );
+// This corpus logs no copper and no dose at all: under 0.46.39 every quarantine group would be held (copper
+// starts the QT) and every medication run broken. The readers compared here are the QT start's; the missed
+// rules have their own goldens (todo-missed-golden-test.php, missed-agree-test.php).
+$fh_store->missed_off = true;
 $fh_map   = array(
 	10 => (int) $fh_store->tank_by_number( 511 )['id'],
 	11 => (int) $fh_store->tank_by_number( 512 )['id'],
@@ -280,6 +284,11 @@ function fh_golden_same( $old, $new, $path, array &$bad ) {
 			fh_golden_same( $v, $new[ $k ], $path . '.' . $k, $bad );
 		}
 		foreach ( array_diff_key( $new, $old ) as $k => $v ) {
+			if ( 'missed' === (string) $k && '.todo' === substr( $path, -5 ) && is_array( $v ) && isset( $v['count'] ) ) {
+				// 0.46.39: what was missed in quarantine — a new place beside the list (this corpus logs no copper
+				// and no dose at all, so it holds items); everything else on the list is compared as before.
+				continue;
+			}
 			if ( ! in_array( (string) $k, array( 'qt_start_override', 'qt_start_date', 'qt_start_late', 'qt_waiting', 'qt_start_ignored', 'waiting' ), true ) ) {
 				$bad[] = $path . '.' . $k . ' (new key)';
 			}

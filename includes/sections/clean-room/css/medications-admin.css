@@ -248,3 +248,21 @@
 		min-width: 0;
 	}
 }
+
+/* A medication's treatment run (0.46.39): a block like the named doses, its tick boxes on lines of their own. */
+.fh-cr-med-run {
+	margin: 0;
+	padding: 0;
+	border: 0;
+	min-width: 0;
+}
+
+.fh-cr-med-run legend {
+	float: left;
+	width: 100%;
+	padding: 0;
+}
+
+.fh-cr-med-check {
+	flex: 1 1 100%;
+}

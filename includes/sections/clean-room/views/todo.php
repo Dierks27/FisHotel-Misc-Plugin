@@ -21,6 +21,7 @@
  *                           tabs.php; empty for any other notice (0.46.38).
  * @var array  $past_due     Past_Due::todo_list(): the groups ACTION NEEDED (each with what to do, linked to its row on the
  *                           Fish groups tab) and the count of unrecorded Finished QT days (one line).
+ * @var array  $missed       Missed::room() (0.46.39): what was missed in quarantine — the red box, when count > 0.
  */
 
 defined( 'ABSPATH' ) || exit;
@@ -30,6 +31,7 @@ use FisHotel\Misc\Sections\Clean_Room\Admin_Temp;
 use FisHotel\Misc\Sections\Clean_Room\Clean_Room;
 use FisHotel\Misc\Sections\Clean_Room\Dose;
 use FisHotel\Misc\Sections\Clean_Room\Layout;
+use FisHotel\Misc\Sections\Clean_Room\Missed;
 use FisHotel\Misc\Sections\Clean_Room\Past_Due;
 
 $fh_left  = (int) $list['left'];
@@ -52,7 +54,17 @@ $fh_pull_first = isset( $list['pull'] ) && is_array( $list['pull'] ) && (int) ( 
 		</div>
 	<?php endif; ?>
 
-	<?php if ( $fh_pull_first ) : ?>
+	<?php
+	if ( ! empty( $missed['count'] ) || ! empty( $missed['answered'] ) ) {
+		include Clean_Room::path() . 'views/missed.php'; // What was missed in quarantine (0.46.39): first, above everything else; its answers of the last days, grey.
+	}
+	$fh_unchecked = isset( $missed ) && is_array( $missed ) ? Missed::not_checked_text( $missed ) : '';
+	if ( '' !== $fh_unchecked ) {
+		// Fish in or back from a temporary tank: not checked for missed steps (0.46.39) — one quiet line, no answer.
+		echo '<p class="fh-cr-missed-unchecked">' . esc_html( $fh_unchecked ) . "</p>\n";
+	}
+	if ( $fh_pull_first ) :
+		?>
 		<?php include Clean_Room::path() . 'views/pull-today.php'; // Which tank each fish of today's boxes comes out of — first, on a day with fish to pull. ?>
 	<?php endif; ?>
 
@@ -66,7 +78,14 @@ $fh_pull_first = isset( $list['pull'] ) && is_array( $list['pull'] ) && (int) ( 
 				<strong><?php echo esc_html( $fh_left ); ?></strong>
 				<?php echo esc_html( _n( 'thing left to do', 'things left to do', $fh_left, 'fishotel-misc-plugin' ) ); ?>
 				<span class="fh-cr-muted"><?php echo esc_html( sprintf( /* translators: %d: every line of the list */ __( 'of %d', 'fishotel-misc-plugin' ), $fh_total ) ); ?></span>
-			<?php endif; ?>
+			<?php
+			endif;
+			if ( ! empty( $missed['count'] ) ) :
+				?>
+				<a class="fh-cr-todo-missed" href="#fh-missed"><?php echo esc_html( '· ' . sprintf( /* translators: %d: missed steps */ _n( '%d missed', '%d missed', (int) $missed['count'], 'fishotel-misc-plugin' ), (int) $missed['count'] ) ); ?></a>
+				<?php
+			endif;
+			?>
 		</p>
 		<?php foreach ( (array) $list['flags'] as $fh_flag ) : ?>
 			<span class="fh-cr-todo-flag<?php echo ( ! empty( $fh_flag['low'] ) || ! empty( $fh_flag['overdue'] ) ) ? ' is-bad' : ''; ?>"><?php echo esc_html( Admin_Temp::flag_text( $fh_flag ) ); ?></span>
@@ -198,7 +217,18 @@ $fh_pull_first = isset( $list['pull'] ) && is_array( $list['pull'] ) && (int) ( 
 				<?php endif; ?>
 			<?php endif; ?>
 
-			<?php if ( ! $fh_block['items'] && empty( $fh_block['fast'] ) ) : ?>
+			<?php
+			// (0.46.39) Two lines a block may add — and not a byte more when it has neither, so a block reads as before.
+			if ( ! empty( $fh_block['held']['text'] ) ) {
+				// No copper on their QT start day: fed, nothing else due; answered in the red box.
+				echo '<p class="fh-cr-fast fh-cr-qt-held">' . esc_html( $fh_block['held']['text'] ) . ' <a href="#fh-missed">' . esc_html__( 'Answer above', 'fishotel-misc-plugin' ) . " &uarr;</a></p>\n\t\t\t";
+			}
+			if ( ! empty( $fh_block['moved']['text'] ) ) {
+				// A late medication run moved the bath and the move: said as soon as it moves.
+				echo '<p class="fh-cr-fast fh-cr-moved">' . esc_html( $fh_block['moved']['text'] ) . "</p>\n\t\t\t";
+			}
+			if ( ! $fh_block['items'] && empty( $fh_block['fast'] ) ) :
+				?>
 				<p class="fh-cr-building__empty">
 					<?php
 					if ( $fh_temp ) {
