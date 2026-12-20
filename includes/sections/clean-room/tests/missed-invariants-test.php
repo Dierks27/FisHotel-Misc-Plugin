@@ -326,7 +326,7 @@ function inv_settle_move( $seed, $stay, array &$moved, array $finished ) {
 		return;
 	}
 	inv_break( 'I11', "seed $seed {$mv['on']}: finished group $stay shows {$mv['to']}, it finished on {$finished[ $stay ]} (its schedule changed on $days later day" . ( 1 === $days ? '' : 's' ) . ')' );
-	unset( $moved[ $stay ] );
+	$moved[ $stay ]['ok'] = false; // Refused: never accepted later (a change after the move is no reason for it).
 }
 
 /** The Clean Room day every screen shows for a group (Line_Dates_Shop::plan_for() with the room's shift). */
@@ -1700,7 +1700,7 @@ function inv_world( $seed ) {
 	$GLOBALS['inv_day_scheds'] = array(); // inv_note(): every schedule each Spa building had, with its day
 	$redosed_ever = array(); // groups a late dose was logged for by an answer (a finished group's day may move back)
 	$GLOBALS['inv_chg'] = array(); // building => [ day => true ]: its schedule's steps, a run's numbers or the finish tick changed
-	$moved    = array(); // stay => [ 'to' => day, 'on' => morning, 'bid' => building, 'ok' => null | true ] (I11, the one-day move)
+	$moved    = array(); // stay => [ 'to' => day, 'on' => morning, 'bid' => building, 'ok' => null | true | false ] (I11, the one-day move)
 
 	$plan = array();
 	$n    = mt_rand( 2, 4 );
@@ -2131,7 +2131,11 @@ function inv_world( $seed ) {
 				// one later day; with changes on two later days or more (settled tonight: inv_settle_move()) it may move by
 				// one day, once — never more than one day, never back or on again after that, never with a line or a hold.
 				$quiet = array() === $lines && ! in_array( (int) $stay, array_map( 'intval', (array) $m['held'] ), true );
-				if ( isset( $moved[ $stay ] ) ) {
+				if ( isset( $moved[ $stay ] ) && false === $moved[ $stay ]['ok'] ) {
+					if ( $fin !== $finished[ $stay ] ) {
+						inv_break( 'I11', "seed $seed $day: finished group $stay shows $fin, it finished on {$finished[ $stay ]}" );
+					}
+				} elseif ( isset( $moved[ $stay ] ) ) {
 					if ( $fin !== $moved[ $stay ]['to'] || ! $quiet ) {
 						inv_break( 'I11', "seed $seed $day: finished group $stay shows $fin, it finished on {$finished[ $stay ]} and moved once to {$moved[ $stay ]['to']}" . ( $quiet ? '' : ' (with a line or a hold)' ) );
 					}
