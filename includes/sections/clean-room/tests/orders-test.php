@@ -185,8 +185,21 @@ check( 'product_named: exact apart from case and spacing, one match only', 12 ==
 check( 'a store without the product list (an older stand-in) still checks in', null === Orders::line_product_id( new \stdClass(), array( 'species' => 'Blue Test Wrasse' ) ) && 7 === Orders::line_product_id( new \stdClass(), array( 'species' => 'x', 'species_product_id' => 7 ) ) );
 
 echo "8. Lists, years and refs\n";
-check( 'orders newest first by received / order date; the year filter; the supplier filter', array( '2026-3', '2026-1', '2026-2' ) === array_column( $store->orders(), 'ref' ) && 3 === count( $store->orders( array( 'year' => 2026 ) ) ) && 0 === count( $store->orders( array( 'year' => 2025 ) ) ) && array( '2026-2' ) === array_column( $store->orders( array( 'supplier' => 'Test Supplier Two' ) ), 'ref' ) );
-check( 'order_years, order_refs, pick lists', array( 2026 ) === $store->order_years() && array( '2026-1', '2026-2', '2026-3' ) === $store->order_refs() && array( 'Test Supplier One', 'Test Supplier Two' ) === $store->order_pick_lists()['suppliers'] );
+// The three orders file under their received days: 2026-1 today (its check-in), 2026-2 three days
+// ago, 2026-3 five days ahead. Near New Year those days fall in two years, so the years expected
+// are worked out from the days themselves, never written here.
+$per_year = array();
+foreach ( array( $today, Replay::add_days( $today, -3 ), Replay::add_days( $today, 5 ) ) as $filed_on ) {
+	$y              = (int) substr( $filed_on, 0, 4 );
+	$per_year[ $y ] = ( $per_year[ $y ] ?? 0 ) + 1;
+}
+krsort( $per_year );
+$year_counts_ok = true;
+foreach ( $per_year as $y => $n ) {
+	$year_counts_ok = $year_counts_ok && $n === count( $store->orders( array( 'year' => $y ) ) );
+}
+check( 'orders newest first by received / order date; the year filter; the supplier filter', array( '2026-3', '2026-1', '2026-2' ) === array_column( $store->orders(), 'ref' ) && $year_counts_ok && 0 === count( $store->orders( array( 'year' => min( array_keys( $per_year ) ) - 1 ) ) ) && array( '2026-2' ) === array_column( $store->orders( array( 'supplier' => 'Test Supplier Two' ) ), 'ref' ) );
+check( 'order_years, order_refs, pick lists', array_keys( $per_year ) === $store->order_years() && array( '2026-1', '2026-2', '2026-3' ) === $store->order_refs() && array( 'Test Supplier One', 'Test Supplier Two' ) === $store->order_pick_lists()['suppliers'] );
 check( 'status filter and order_by_ref', 3 === count( $store->orders( array( 'status' => 'received' ) ) ) && 2 === $store->order_by_ref( '2026-2' )['id'] && null === $store->order_by_ref( 'nope' ) );
 $draft = $store->save_order( Orders::normalize_order( array( 'ref' => '2026-4' ) ) );
 $store->save_order_lines( $draft, Orders::normalize_lines( array( array( 'species' => 'Test Fish', 'qty_ordered' => 1 ) ) ) );
