@@ -2730,7 +2730,13 @@ Temporary tanks get their own update later, on a design of their own.
   the move day itself, before that day's To do, moves nothing either:
   finished is finished): then the dose is logged
   on its day and the line goes, but the bath and move day stays (the To
-  do of that day and after was read without it: finished is finished). A run the new
+  do of that day and after was read without it: finished is finished).
+  The same for any dose entered on or after the day the group reached
+  its bath and move day as read with the doses in the log before then:
+  it never moves that day later, nor makes a step after it red — also a
+  dose that reads a run of the group again (a fluke dose given between
+  two of a run); a dose that brings the day earlier is read as before.
+  A run the new
   stint also has goes on (the arrival rule) when it still held the day the
   stint began, or when what it missed was asked in the stint before;
   otherwise nothing due before the stint began is a fact about the group:

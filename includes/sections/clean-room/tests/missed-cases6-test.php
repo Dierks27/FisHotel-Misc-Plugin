@@ -815,6 +815,83 @@ foreach ( array( 'Trifecta', '14 Day CF' ) as $to ) {
 	check( "($to) …and on 12-16 still no Metronidazole walk", $no_metro( $seen[ d( 16 ) ] ), json_encode( $seen[ d( 16 ) ] ) );
 }
 
+echo "\nI. A dose typed in after the bath and move day moves nothing (finished is finished, ROUND-6E R8)\n";
+
+/**
+ * Test Goby (621, Building 600) checked in 12-05 = day 1 on CQ (the fluke medication on days 7, 11, 13; the freshwater
+ * bath and move day 16 = 12-20), every step its To do asks done each morning at 9 AM but the second fluke dose (day 11
+ * = 12-15). At
+ * 3 PM on 12-17 (day 13) Building 600 is set to 14 Day CM (its fluke run: days 8 and 14), at 3 PM on 12-20 (day 16,
+ * the bath and move day of both) back to CQ. The red line of 12-15 answered on day $ans at 3 PM ($verb). Returns
+ * by day 12-19 … 12-25: [ finished, shift, red line ids ].
+ */
+function late6( $ans, $verb ) {
+	global $fk;
+	$s = fresh();
+	at6( $s, 'CQ', d( 1 ), '08:00' );
+	$s->clock = d( 5 ) . ' 08:00:00';
+	$g        = group( $s, 621, 'Test Goby', 2, d( 5 ) );
+	$by       = array();
+	for ( $n = 5; $n <= 25; $n++ ) {
+		$s->clock = d( $n ) . ' 08:30:00';
+		$mm       = m( $s, d( $n ) );
+		if ( $n >= 19 ) {
+			$by[ substr( d( $n ), 5 ) ] = array( (string) ( $mm['finished'][ $g ] ?? '' ), (int) ( $mm['shift'][ $g ] ?? -1 ), array_column( $mm['items'], 'id' ) );
+		}
+		todo6( $s, d( $n ), 15 === $n ? array( $fk ) : array() );
+		if ( $n === $ans ) {
+			foreach ( m( $s, d( $n ) )['items'] as $item ) {
+				if ( late6_id() === (string) $item['id'] ) {
+					answer( $s, d( $n ), $item, $verb, 'done' === $verb ? array( 'amount' => '2', 'unit' => 'g' ) : array( 'reason' => 'none in stock' ) );
+				}
+			}
+		}
+		if ( 17 === $n ) {
+			at6( $s, '', d( 17 ), '15:00' );
+		}
+		if ( 20 === $n ) {
+			at6( $s, 'CQ', d( 20 ), '15:00' );
+		}
+	}
+	return $by;
+}
+
+/** The id of the red line of the second fluke dose of CQ (day 11 = 12-15), as the To do names that step. */
+function late6_id() {
+	global $fk;
+	foreach ( Protocol::templates()['CQ'] as $step ) {
+		if ( 'dose' === $step['kind'] && 11 === (int) $step['day'] && $fk === Protocol::medication_key( (string) $step['label'] ) ) {
+			return 'b6|' . Protocol::tick_key( (string) $step['label'] ) . '|' . d( 15 );
+		}
+	}
+	return '';
+}
+
+// (Hot invariants seeds 912949, 915452) Logged on 12-20 (the bath and move day, after its To do), 12-21 or 12-23:
+// before this case's fix the late dose read the 14 Day CM fluke run again (dose 1 on 12-15, dose 2 due 12-21: shift 3),
+// the group was not finished any more and the copper tests of 12-20 … 12-22, which no To do had asked (the group had
+// finished), were red. Now: finished on 12-20 every morning, shift 0, nothing red after the answer.
+$open = array( late6_id() );
+foreach ( array( 20, 21, 23 ) as $ans ) {
+	$by   = late6( $ans, 'done' );
+	$want = array();
+	for ( $n = 19; $n <= 25; $n++ ) {
+		$want[ substr( d( $n ), 5 ) ] = array( $n >= 20 ? d( 20 ) : '', 0, $n <= $ans ? $open : array() );
+	}
+	check_same( "\"log it now\" on 12-$ans: finished on 12-20 every morning, shift 0, nothing red after the answer", $want, $by );
+}
+// Logged on 12-19, the day before the bath and move day: the To do of 12-20 was read with it — as before this case's
+// fix, the fluke run of 14 Day CM goes on (dose 2 due 12-21) and the bath and move day moves to 12-23; nothing red.
+$by = late6( 19, 'done' );
+check_same( '"log it now" on 12-19: as before — finished on 12-23 (shift 3), nothing red', array( '12-19' => array( '', 0, $open ), '12-20' => array( '', 3, array() ), '12-23' => array( d( 23 ), 3, array() ), '12-25' => array( d( 23 ), 3, array() ) ), array_intersect_key( $by, array_flip( array( '12-19', '12-20', '12-23', '12-25' ) ) ) );
+// "Not done" on 12-21: nothing moves.
+$by   = late6( 21, 'skip' );
+$want = array();
+for ( $n = 19; $n <= 25; $n++ ) {
+	$want[ substr( d( $n ), 5 ) ] = array( $n >= 20 ? d( 20 ) : '', 0, $n <= 21 ? $open : array() );
+}
+check_same( '"Not done" on 12-21: finished on 12-20, nothing red after', $want, $by );
+
 /* ================================================================== */
 /*  The list's words                                                   */
 /* ================================================================== */

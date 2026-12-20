@@ -1263,8 +1263,11 @@ system temp directory (`FH_TEST_TMP` overrides).
   stored plan log and rows the same in H1 and H2); H, the finish tick
   switched off after the building came back onto 14 Day CM after its
   Metronidazole days (a dose logged meanwhile): no Metronidazole walk
-  before or after the switch (I6, hot invariants seed 911561); the Not
-  checked heading.
+  before or after the switch (I6, hot invariants seed 911561); I, a dose
+  typed in on or after the bath and move day ("log it now" on that day,
+  the next, three days later: finished on its day, nothing red after;
+  on the day before: read as before; "Not done": nothing moves — hot
+  seeds 912949, 915452); the Not checked heading.
 - **missed-cases5-test.php** (0.46.39, round 5) — the cases worked by hand,
   dates on paper in the comments. A: a group moved into the temporary tank
   leaves the run line it shared (the line stays for the other group), has

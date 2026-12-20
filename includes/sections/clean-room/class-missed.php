@@ -3251,6 +3251,92 @@ class Missed {
 	}
 
 	/**
+	 * history() with finished is finished for a dose typed in later (pure):
+	 * a group that had reached its bath and move day, read with the doses
+	 * in the log before a day, keeps that day when a dose entered on that
+	 * day or later (a "log it now", a dose typed in late, dated back) would
+	 * read a run of it again and move the day later — the To do of the days
+	 * between was read without that dose (ROUND-6E R8; an ended run's dose
+	 * the same: kept_cut()). Only the finish keeps what it was then (its
+	 * day, its shift, the stints' shifts, the shifts of the runs kept from
+	 * before); the walks, lines and answers read every dose, as before. A
+	 * dose that moves the day earlier is read as before. Known here: a day
+	 * it finished in a stint before, or the end of a stint whose schedule
+	 * has no run of its own; in one with its own runs (water() walks them)
+	 * every dose is read as before.
+	 *
+	 * @param array  $clock     A clock (start, timeline).
+	 * @param array  $waters    Every water.
+	 * @param array  $med_doses medication => [ [ day, water, entered ], … ].
+	 * @param array  $option    normalize_option() (with the plan log).
+	 * @param string $today     Site date.
+	 * @return array history().
+	 */
+	private static function history_seen( array $clock, array $waters, array $med_doses, array $option, $today ) {
+		$all = self::history( $clock, $waters, $med_doses, $option, $today );
+		if ( ! Replay::is_date( $clock['start'] ?? null ) ) {
+			return $all;
+		}
+		// The days a dose of this group's waters was entered after its own day (on or after its QT start).
+		$late = array();
+		foreach ( $med_doses as $list ) {
+			foreach ( $list as $dose ) {
+				$on = (string) ( $dose[2] ?? '' );
+				if ( '' !== $on && strcmp( $on, (string) $dose[0] ) > 0 && strcmp( $on, (string) $clock['start'] ) > 0 && strcmp( $on, (string) $today ) <= 0 && in_array( $dose[1], self::waters_on( $clock['timeline'], $dose[0] ), true ) ) {
+					$late[ $on ] = true;
+				}
+			}
+		}
+		if ( ! $late ) {
+			return $all;
+		}
+		// Its bath and move day as history() reads it: the day it finished — or, in a stint whose schedule has no run
+		// of its own (water() walks those), the schedule's end moved by the runs kept from before. '' = not known here.
+		$fin_of = static function ( array $h ) use ( $clock, $option ) {
+			if ( '' !== $h['finished'] ) {
+				return (string) $h['finished'];
+			}
+			$end = null !== $h['now'] && ! self::runs_of( $h['now'][3], $option ) ? self::end_day( (array) $h['now'][3]['steps'] ) : 0;
+			if ( $end <= 0 ) {
+				return '';
+			}
+			$days = 0;
+			foreach ( $h['kept'] as $k ) {
+				$days = max( $days, (int) $k['shift'] );
+			}
+			return Replay::add_days( (string) $clock['rstart'], $end - 1 + self::kept_bump( $days, array_values( $h['kept'] ), (string) $clock['rstart'], $end ) );
+		};
+		$now = $fin_of( $all );
+		ksort( $late );
+		foreach ( array_keys( $late ) as $on ) {
+			$before = array();
+			foreach ( $med_doses as $med => $list ) {
+				$before[ $med ] = array_values( array_filter( $list, static function ( $dose ) use ( $on ) {
+					$at = (string) ( $dose[2] ?? '' );
+					return '' === $at || strcmp( $at, $on ) < 0 || strcmp( $at, (string) $dose[0] ) <= 0;
+				} ) );
+			}
+			$then = self::history( $clock, $waters, $before, $option, $today );
+			$fin  = $fin_of( $then );
+			if ( '' === $fin || strcmp( $fin, (string) $on ) > 0 ) {
+				continue; // Not at its bath and move day yet by then: that dose is read as before.
+			}
+			if ( '' === $now || strcmp( $now, $fin ) > 0 ) {
+				// Finished is finished: the day it reached then stays.
+				foreach ( array( 'finished', 'fin_shift', 'fin_day', 'fin_walks', 'shifts' ) as $key ) {
+					$all[ $key ] = $then[ $key ];
+				}
+				foreach ( $all['kept'] as $med => $k ) {
+					$all['kept'][ $med ]['shift'] = (int) ( $then['kept'][ $med ]['shift'] ?? 0 );
+					$all['kept'][ $med ]['bump']  = (int) ( $then['kept'][ $med ]['bump'] ?? 0 );
+				}
+			}
+			return $all;
+		}
+		return $all;
+	}
+
+	/**
 	 * The day a group reaches its bath and move day without the runs kept
 	 * from a stint before (pure): a dose of a run that ended with none
 	 * (history()) entered on or after that day moves nothing — the To do
@@ -3349,7 +3435,7 @@ class Missed {
 				'timeline' => self::stay_line( $stay, $key, $events_by_stay, $by_id, $today, $tz ),
 				'water'    => $key,
 			);
-			$clock  += array( 'hist' => self::history( $clock, $waters, $med_doses, $option, $today ) );
+			$clock  += array( 'hist' => self::history_seen( $clock, $waters, $med_doses, $option, $today ) );
 			$own[]   = $clock;
 			$reach[] = array( $clock['start'], array_values( array_unique( array_column( $clock['timeline'], 1 ) ) ) );
 		}
