@@ -3090,19 +3090,20 @@ hold a group:
 
 - the "move was due" date after a schedule changed more than once around
   the move day: the day a To do asked the move, the change day when the
-  new schedule's move day is behind (A36); changed on two later days or
-  more, it may move by one day, once (I11 in the invariants, seed 992558;
-  missed-cases6 G pins H1 and H2);
-- a dose no To do showed, on a change-and-back day, can move the bath a
-  day; a building changed back to a schedule after its run's days starts
-  no run (A36 g1, g2); a change into a schedule whose fluke treatment has
-  a dose on day 13 or later moves the second dose and the bath; the
-  finish tick on again after the bath day dates a past-due group again;
-  the evening a building is switched onto a schedule with a run asks no
-  dose of it (the next morning does);
+  new schedule's move day is behind (A36); changed two times or more after
+  the move day, it may move one day later, once (I11 in the invariants,
+  seed 992558; missed-cases6 G pins H1 and H2);
+- a dose no To do showed on a change-and-back day, not given, can move the
+  bath a day; a building changed back to a schedule after its run's days
+  starts no run (A36 g1, g2); a change into a schedule whose fluke
+  treatment has a dose on day 13 or later can move the second dose and
+  the bath; the finish tick on again after the bath day dates a past-due
+  group again; the evening a building is first switched onto a schedule
+  with a run asks no dose of it (the next morning does; switched off and
+  back on again while that run is open, the evening can ask it);
 - at most 500 closed groups are read for the Not checked list; a group
-  put in late and dated back can show a run's red line for days before it
-  was put in;
+  put in late and dated back can show a red line about a dose due before
+  it was put in, from the day it is put in;
 - a dose logged on the day the water left a schedule counts for that
   schedule's run whatever the hour of the switch (missed-cases6 F); "log
   it now" on the move day itself, before that day's To do, moves nothing.

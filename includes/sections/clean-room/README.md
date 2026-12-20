@@ -2979,28 +2979,32 @@ a line red, holds a group or loses a row.
   the "Clean Room move was due" date can differ by one day from 0.46.38.
   It is the day a To do asked the move — after a change to a schedule
   whose move day is already behind, the change day. When the schedule is
-  changed on the move day and again on two later days (off, on, off, on),
-  the date can move by one day, once, and then stays: the plan log keeps
-  days, not times, so a change before a morning's To do and one after it
-  read the same (tested: `missed-cases6-test.php` G).
-- A dose that no To do showed, given on a day the schedule was changed and
-  changed back, can still move the bath by a day.
+  changed two times or more after the move day (on one later day or on
+  several), the date can move one day later, once, and then stays: the
+  plan log keeps days, not times, so a change before a morning's To do
+  and one after it read the same (tested: `missed-cases6-test.php` G).
+- A dose that no To do showed on a day the schedule was changed and
+  changed back, and that was not given, can still move the bath by a day
+  (given, it does not).
 - A building changed back to a schedule after every day of that
   schedule's run is gone starts no run and does not go on with a run given
   in part: changed back to 14 Day CM after its Metronidazole days, no
   Metronidazole is asked.
 - A change into a schedule whose fluke treatment has a dose on day 13 or
-  later moves the second fluke dose and the bath (the arrival rule).
+  later can move the second fluke dose and the bath (the arrival rule).
 - The finish tick turned on again after the bath day dates a past-due
   group again; the earlier "move was due" note is not kept.
-- On the evening a building is switched onto a schedule with a run, that
-  evening's To do does not ask the run's dose; the next morning's does.
+- On the evening a building is first switched onto a schedule with a run,
+  that evening's To do does not ask the run's dose; the next morning's
+  does. Switched off and back onto it again while that run is still open,
+  the evening's To do can ask it.
 - At most 500 closed groups are read for the Not checked list (the
   newest).
 - A group put in late and dated back (the phone unpack, up to 14 days
-  back) can show a run's red line for days before it was put in
-  ("Metronidazole dose 1 of 5 was due 12-17-26 and is not logged"): the
-  dose is not logged, so it is true; it stays until answered.
+  back) can show a red line about a dose due before it was put in, from
+  the day it is put in ("Metronidazole dose 1 of 5 was due 12-17-26 and is
+  not logged"): the dose is not logged, so it is true; it stays until
+  answered.
 
 **Rolled back to 0.46.38**: nothing of it is read; late rows are true
 rows on their day; answers read as notes; a medication saved there loses
