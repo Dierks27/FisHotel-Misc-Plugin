@@ -164,4 +164,74 @@ foreach ( array( 18, 20, 24, 27 ) as $n ) {
 }
 check_same( "owner's shape: both orders checked, nothing red, no Not checked line", array_fill_keys( array( 18, 20, 24, 27 ), array( array(), '', true ) ), $seen );
 
+/* ================================================================== */
+/*  N: the Not checked block, one line per fish order and reason       */
+/* ================================================================== */
+echo "\nN. 45 groups of one fish order: ONE line\n";
+
+// Fish order TEST-A: Test Goby (511) typed and checked in on 12-11 (QT start 12-11; its move day 12-26). Fish order
+// TEST-C: 45 groups (9 each of five fish, tanks 511–513 and 521–524) typed on 12-18 and dated 12-09 — before TEST-A's
+// QT start: the dated-back case (missed-cases6 C2), each group "put in on 12-18-26 (dated 12-09-26) into Building 500"
+// (TEST-A started 12-11, before 12-18; it stood in Building 500 on 12-17 with fish; 12-18 is not after 12-26). On 12-19:
+// 45 entries in room()'s not_checked, ONE line naming TEST-A and its QT start, the fish behind it by name.
+$s        = fresh();
+$s->clock = d( 11 ) . ' 10:00:00';
+$ga       = order_group7( $s, 511, 'Test Goby', 2, d( 11 ), 'TEST-A' );
+perfect( $s, 5, d( 11 ), d( 11 ), d( 18 ) );
+$s->clock = d( 18 ) . ' 08:00:00';
+$fish7    = array( 'Test Wrasse', 'Test Blenny', 'Test Damsel', 'Test Angel', 'Test Chromis' );
+$tanks7   = array( 511, 512, 513, 521, 522, 523, 524 );
+$ids7     = array();
+for ( $i = 0; $i < 45; $i++ ) {
+	$ids7[] = order_group7( $s, $tanks7[ $i % 7 ], $fish7[ $i % 5 ], 1, '2026-12-09', 'TEST-C' );
+}
+$s->clock = d( 19 ) . ' 19:00:00';
+$m19      = m( $s, d( 19 ) );
+$lines    = Missed::not_checked_lines( $m19 );
+$line7    = 'Fish order TEST-C · 45 groups · put in on 12-18-26 (dated 12-09-26) into Building 500, where fish order TEST-A was already in quarantine (QT start 12-11-26)';
+check_same( '45 entries stay in room()\'s not_checked, one per group', ints7( $ids7 ), ints7( array_column( $m19['not_checked'], 'id' ) ) );
+check_same( '…the per-group words as on 0.46.39', 'Test Wrasse · order TEST-C · put in on 12-18-26 (dated 12-09-26) into Building 500, where a quarantine was already running', not_checked_of( $m19 )[ $ids7[0] ] ?? '' );
+check_same( 'ONE line, naming the batch that was already there and its QT start', array( $line7 ), array_column( $lines, 'text' ) );
+check_same( '…room() carries the same lines', $lines, $m19['not_checked_lines'] );
+check_same( '…its count, and the fish behind it by name with how many groups', array( 45, 'Show the 45 groups', array( 'Test Angel × 9 groups', 'Test Blenny × 9 groups', 'Test Chromis × 9 groups', 'Test Damsel × 9 groups', 'Test Wrasse × 9 groups' ) ), array( $lines[0]['count'], $lines[0]['more'], array_column( $lines[0]['fish'], 'text' ) ) );
+check_same( 'the text: the opening words, the line, "Count their doses by hand." once', 'Not checked for missed steps: ' . $line7 . '. Count their doses by hand.', Missed::not_checked_text( $m19 ) );
+$html = Missed::not_checked_html( $m19 );
+check( 'the desk: one line, a closed details "Show the 45 groups", the five fish, the last words once', 1 === substr_count( $html, '<li>Fish order TEST-C' ) && 1 === substr_count( $html, '<details class="fh-cr-missed-unchecked__fish"><summary>Show the 45 groups</summary>' ) && false === strpos( $html, ' open' ) && 1 === substr_count( $html, '<li>Test Angel × 9 groups</li>' ) && 1 === substr_count( $html, 'Count their doses by hand.' ) && 6 === substr_count( $html, '<li>' ), $html );
+check( 'TEST-A is judged, the red box is empty', isset( $m19['shift'][ $ga ] ) && array() === texts( $m19 ), json_encode( texts( $m19 ) ) );
+$phone = \FisHotel\Misc\Sections\Clean_Room\Front_Desk::todo_screen( $s->room( d( 19 ), $settings, $protocols )['todo'], $settings );
+check_same( 'the phone: the block as lines, the same words', array( 'head' => 'Not checked for missed steps:', 'lines' => array( array( 'text' => $line7, 'more' => 'Show the 45 groups', 'fish' => array( 'Test Angel × 9 groups', 'Test Blenny × 9 groups', 'Test Chromis × 9 groups', 'Test Damsel × 9 groups', 'Test Wrasse × 9 groups' ) ) ), 'foot' => 'Count their doses by hand.' ), $phone['not_checked'] ?? null );
+check_same( '…and the text key as before, the same words as the desk', Missed::not_checked_text( $m19 ), $phone['not_checked_text'] ?? '' );
+
+echo "\nN2. The lines, pure\n";
+
+// Entries as room() gives them: two reasons for fish order TEST-B (a tank, a move), two groups of one fish with no fish
+// order, one group of a fish order alone, and an old-shape entry (no reason): each kept apart, in the order listed.
+$entries = array(
+	array( 'id' => 1, 'text' => 'x', 'name' => 'Test Goby', 'ref' => 'TEST-B', 'reason' => 'in TEMP 1 · 901 since 12-13-26' ),
+	array( 'id' => 2, 'text' => 'x', 'name' => 'Test Goby', 'ref' => 'TEST-B', 'reason' => 'moved from Building 500 to Building 600 on 12-15-26' ),
+	array( 'id' => 3, 'text' => 'x', 'name' => 'Test Blenny', 'ref' => 'TEST-B', 'reason' => 'in TEMP 1 · 901 since 12-13-26' ),
+	array( 'id' => 4, 'text' => 'x', 'name' => 'Test Damsel', 'ref' => '', 'reason' => 'came into Building 500 on 12-16-26, where Test Goby was already in quarantine (QT start 12-10-26)' ),
+	array( 'id' => 5, 'text' => 'x', 'name' => 'Test Damsel', 'ref' => '', 'reason' => 'came into Building 500 on 12-16-26, where Test Goby was already in quarantine (QT start 12-10-26)' ),
+	array( 'id' => 6, 'text' => 'x', 'name' => 'Test Angel', 'ref' => 'TEST-D', 'reason' => 'back in Building 500, was in TEMP 2 · 902' ),
+	array( 'id' => 7, 'text' => 'Test Chromis · moved from Building 500 to Building 600 on 12-15-26' ),
+);
+$got = Missed::not_checked_lines( array( 'not_checked' => $entries ) );
+check_same(
+	'one line per fish order and reason, a fish with no order under its name, an old entry as it is',
+	array(
+		'Fish order TEST-B · 2 groups · in TEMP 1 · 901 since 12-13-26',
+		'Fish order TEST-B · Test Goby · moved from Building 500 to Building 600 on 12-15-26',
+		'Test Damsel · 2 groups · came into Building 500 on 12-16-26, where Test Goby was already in quarantine (QT start 12-10-26)',
+		'Fish order TEST-D · Test Angel · back in Building 500, was in TEMP 2 · 902',
+		'Test Chromis · moved from Building 500 to Building 600 on 12-15-26',
+	),
+	array_column( $got, 'text' )
+);
+check_same( '…"Show the N groups" only under a line of several groups of one fish order', array( 'Show the 2 groups', '', '', '', '' ), array_column( $got, 'more' ) );
+check_same( '…the fish by name', array( 'Test Blenny', 'Test Goby' ), array_column( $got[0]['fish'], 'text' ) );
+$bad  = array( array( 'id' => 8, 'text' => 'x', 'name' => 'Test <b>Goby</b> & "Co"', 'ref' => 'TEST-<i>', 'reason' => 'in <script>x</script>' ), array( 'id' => 9, 'text' => 'x', 'name' => 'Test <b>Goby</b> & "Co"', 'ref' => 'TEST-<i>', 'reason' => 'in <script>x</script>' ) );
+$html = Missed::not_checked_html( array( 'not_checked' => $bad ) );
+check( 'the desk escapes every word', false === strpos( $html, '<b>' ) && false === strpos( $html, '<script>' ) && false === strpos( $html, '<i>' ) && false !== strpos( $html, '&lt;script&gt;' ) && false !== strpos( $html, '&quot;Co&quot;' ), $html );
+check_same( 'nobody listed: no block', array( '', '', array() ), array( Missed::not_checked_html( array( 'not_checked' => array() ) ), Missed::not_checked_text( array() ), Missed::not_checked_lines( array() ) ) );
+
 fh_finish();

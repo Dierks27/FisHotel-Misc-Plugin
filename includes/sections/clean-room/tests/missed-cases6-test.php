@@ -909,6 +909,6 @@ check_same( '"Not done" on 12-21: finished on 12-20, nothing red after', $want, 
 /* ================================================================== */
 echo "\nD. The Not checked block\n";
 $text = Missed::not_checked_text( array( 'not_checked' => array( array( 'id' => 1, 'text' => 'Test Goby · moved from Building 500 to Building 600 on 12-15-26' ) ) ) );
-check( 'the heading names all three kinds and ends with what to do', false !== strpos( $text, 'temporary tank' ) && false !== strpos( $text, 'moved from one Spa building to another' ) && false !== strpos( $text, 'came into a quarantine already running' ) && 'Count their doses by hand.' === substr( $text, -strlen( 'Count their doses by hand.' ) ), $text );
+check_same( 'the opening words (0.46.39.1: short), the entry, what to do once', 'Not checked for missed steps: Test Goby · moved from Building 500 to Building 600 on 12-15-26. Count their doses by hand.', $text );
 
 fh_finish();
