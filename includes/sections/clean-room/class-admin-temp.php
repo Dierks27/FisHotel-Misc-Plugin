@@ -233,6 +233,38 @@ class Admin_Temp {
 	}
 
 	/**
+	 * Whether a copper reading is owed today in a To do block's water (pure;
+	 * 0.46.39.1): its list holds a copper test today, ticked or not; its
+	 * copper chip is raised (Todo::copper_flag()); its fish are held for
+	 * "QT has not started"; or an open red line of that water is about
+	 * copper (a missed copper test or copper dose, or the hold). On such a
+	 * day the reading box is open; on every other day it is folded behind
+	 * "Log a copper reading" — the owner: an open box on a day with no test
+	 * reads as "it needs a reading".
+	 *
+	 * @param array $block  A To do block (type, building_id / setup_id, items, flag, held).
+	 * @param array $missed Missed::room() (its open items: water, kind).
+	 * @return bool
+	 */
+	public static function reading_owed( array $block, array $missed = array() ) {
+		if ( ! empty( $block['flag'] ) || ! empty( $block['held'] ) ) {
+			return true;
+		}
+		foreach ( (array) ( $block['items'] ?? array() ) as $item ) {
+			if ( is_array( $item ) && Protocol::is_copper_test( $item ) ) {
+				return true;
+			}
+		}
+		$water = 'temp' === (string) ( $block['type'] ?? '' ) ? 's' . (int) ( $block['setup_id'] ?? 0 ) : 'b' . (int) ( $block['building_id'] ?? 0 );
+		foreach ( (array) ( $missed['items'] ?? array() ) as $item ) {
+			if ( is_array( $item ) && $water === (string) ( $item['water'] ?? '' ) && in_array( (string) ( $item['kind'] ?? '' ), array( 'copper_test', 'copper_step', 'copper_start' ), true ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
 	 * AJAX: one temporary-tank or to-do write (request()).
 	 */
 	public function ajax() {

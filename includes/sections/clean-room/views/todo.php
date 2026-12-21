@@ -186,14 +186,28 @@ $fh_pull_first = isset( $list['pull'] ) && is_array( $list['pull'] ) && (int) ( 
 			</header>
 
 			<?php if ( ! empty( $fh_block['reading']['show'] ) ) : // A reading of this water, any day — "if I test on an off day" (0.46.38). ?>
-				<?php $fh_rid = 'fh-cr-reading-' . ( 'tank' === $fh_block['reading']['scope'] ? 't' . (int) $fh_block['reading']['tank'] : 'b' . (int) $fh_block['reading']['building'] ); ?>
+				<?php
+				$fh_rid  = 'fh-cr-reading-' . ( 'tank' === $fh_block['reading']['scope'] ? 't' . (int) $fh_block['reading']['tank'] : 'b' . (int) $fh_block['reading']['building'] );
+				$fh_here = ! empty( $said ) && Admin_Temp::place_key( $fh_block['reading'] ) === $said['at'];
+				// 0.46.39.1: open on a day a reading is owed; on every other day folded behind a quiet line (the owner:
+				// an open box reads as "it needs a reading"), open on the one load after a reading logged from it.
+				$fh_fold = ! Admin_Temp::reading_owed( $fh_block, isset( $missed ) && is_array( $missed ) ? $missed : array() );
+				?>
+				<?php if ( $fh_fold ) : ?>
+				<details class="fh-cr-reading-fold"<?php echo $fh_here ? ' open' : ''; ?>>
+					<summary><?php esc_html_e( 'Log a copper reading', 'fishotel-misc-plugin' ); ?></summary>
+				<?php endif; ?>
 				<form class="fh-cr-reading" data-scope="<?php echo esc_attr( $fh_block['reading']['scope'] ); ?>" data-building="<?php echo esc_attr( (int) $fh_block['reading']['building'] ); ?>" data-tank="<?php echo esc_attr( (int) $fh_block['reading']['tank'] ); ?>" onsubmit="return false;">
 					<label for="<?php echo esc_attr( $fh_rid ); ?>"><?php esc_html_e( 'Copper reading:', 'fishotel-misc-plugin' ); ?></label>
 					<input type="text" inputmode="decimal" autocomplete="off" size="6" maxlength="8" id="<?php echo esc_attr( $fh_rid ); ?>" class="fh-cr-input fh-cr-reading__value" aria-describedby="<?php echo esc_attr( $fh_rid . '-last' ); ?>">
 					<button type="submit" class="button fh-cr-reading__log"><?php esc_html_e( 'Log reading', 'fishotel-misc-plugin' ); ?></button>
 					<span class="fh-cr-reading__last" id="<?php echo esc_attr( $fh_rid . '-last' ); ?>"><?php echo esc_html( $fh_block['reading']['last'] ); ?></span>
 				</form>
-				<?php if ( ! empty( $said ) && Admin_Temp::place_key( $fh_block['reading'] ) === $said['at'] ) : // The answer of Log reading / Log this dose, kept across the reload: here too, beside its water (0.46.38). ?>
+				<?php if ( $fh_fold ) : ?>
+					<p class="fh-cr-reading-fold__none"><?php esc_html_e( 'No copper test is due today.', 'fishotel-misc-plugin' ); ?></p>
+				</details>
+				<?php endif; ?>
+				<?php if ( $fh_here ) : // The answer of Log reading / Log this dose, kept across the reload: here too, beside its water (0.46.38). ?>
 					<?php $fh_said_ok = ! empty( $said['ok'] ); ?>
 					<div class="fishotel-misc-notice fh-cr-flash fh-cr-said-kept fishotel-misc-notice--<?php echo esc_attr( $fh_said_ok ? 'success' : 'warning' ); ?>" role="<?php echo esc_attr( $fh_said_ok ? 'status' : 'alert' ); ?>"><?php echo esc_html( $said['text'] ); ?></div>
 				<?php endif; ?>
