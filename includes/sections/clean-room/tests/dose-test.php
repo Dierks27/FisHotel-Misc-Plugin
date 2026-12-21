@@ -197,6 +197,12 @@ check( '…two groups on days 3 and 6: the lower rate (12) first, both offered',
 
 echo "9. The two waters of a tank's page (the in-memory store)\n";
 $store   = new Fake_Store();
+// The rows below are stamped a few seconds ahead of the real clock and must stay in the
+// shop's today: when that day ends within 15 seconds, wait for the next one to begin.
+$day_left = ( new \DateTimeImmutable( 'tomorrow', wp_timezone() ) )->getTimestamp() - time();
+if ( $day_left > 0 && $day_left <= 15 ) {
+	sleep( $day_left + 1 );
+}
 $now_day = Replay::date_in_zone( time(), wp_timezone() );
 $t521    = $store->tank_by_number( 521 );
 $t523    = $store->tank_by_number( 523 );

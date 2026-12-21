@@ -282,9 +282,12 @@ add_action(
 );
 Public_Store::reset();
 // The invented Coming Soon moment is years ahead: the reminder is only for a moment still to come, and the
-// code asks the real clock (a moment in 2026 stopped being "to come" on 12-05-26 and failed this test).
-$GLOBALS['fh_meta'][503][ Public_Facts::RELEASE_META ] = ( new DateTimeImmutable( '2037-12-05 09:00:00', new DateTimeZone( 'America/Chicago' ) ) )->getTimestamp();
-$out = Admin_Workbook::sale_date_request( $store, array( 'order_id' => $order_id, '_wpnonce' => wp_create_nonce( Admin_Workbook::NONCE_SALE_DATE . $order_id ), 'op' => 'save', 'sale_date' => '2037-12-08' ), '2037-11-28' );
+// code asks the real clock (a moment in 2026 stopped being "to come" on 12-05-26 and failed this test; one
+// written as 2037 would stop on 12-05-37). So it is 5 December, 9:00 AM shop time, eleven years from now.
+$cs_year = (int) ( new DateTimeImmutable( 'now', new DateTimeZone( 'America/Chicago' ) ) )->format( 'Y' ) + 11;
+$cs_ends = ( new DateTimeImmutable( $cs_year . '-12-05 09:00:00', new DateTimeZone( 'America/Chicago' ) ) )->format( 'D m-d-y g:i A' ); // As the sentence shows it, e.g. "Sat 12-05-37 9:00 AM".
+$GLOBALS['fh_meta'][503][ Public_Facts::RELEASE_META ] = ( new DateTimeImmutable( $cs_year . '-12-05 09:00:00', new DateTimeZone( 'America/Chicago' ) ) )->getTimestamp();
+$out = Admin_Workbook::sale_date_request( $store, array( 'order_id' => $order_id, '_wpnonce' => wp_create_nonce( Admin_Workbook::NONCE_SALE_DATE . $order_id ), 'op' => 'save', 'sale_date' => $cs_year . '-12-08' ), $cs_year . '-11-28' );
 check_same( 'saved: the action fired with the fish order', array( true, array( $order_id ) ), array( $out['ok'], $fired ) );
 check_same( '… and that order is collected: its products are worked out at shutdown', array( $order_id => true ), Public_Store::pending()['orders'] );
 check_same( '… its product among them', array( 503 ), Public_Store::products_of( $store, Public_Store::pending() ) );
@@ -292,17 +295,17 @@ check_same( '… its product among them', array( 503 ), Public_Store::products_o
 /* ------------------------------------------------------------------ */
 echo "72. The Coming Soon reminder on a sale-date save\n";
 
-check_contains( 'a batch date on another day than the moment: the sentence is added', 'The Coming Soon countdown of Sunset Test Wrasse still ends Sat 12-05-37 9:00 AM: press Coming Soon on the Fish groups tab (Systems) to move it. Until you do, the shop starts selling it then, before its Ready to ship day.', $out['message'] );
-$out = Admin_Workbook::sale_date_request( $store, array( 'order_id' => $order_id, '_wpnonce' => wp_create_nonce( Admin_Workbook::NONCE_SALE_DATE . $order_id ), 'op' => 'save', 'sale_date' => '2037-12-05' ), '2037-11-28' );
+check_contains( 'a batch date on another day than the moment: the sentence is added', 'The Coming Soon countdown of Sunset Test Wrasse still ends ' . $cs_ends . ': press Coming Soon on the Fish groups tab (Systems) to move it. Until you do, the shop starts selling it then, before its Ready to ship day.', $out['message'] );
+$out = Admin_Workbook::sale_date_request( $store, array( 'order_id' => $order_id, '_wpnonce' => wp_create_nonce( Admin_Workbook::NONCE_SALE_DATE . $order_id ), 'op' => 'save', 'sale_date' => $cs_year . '-12-05' ), $cs_year . '-11-28' );
 check( 'the same day as the moment: nothing added', $out['ok'] && false === strpos( $out['message'], 'Coming Soon' ), $out['message'] );
-$out = Admin_Workbook::sale_date_request( $store, array( 'order_id' => $order_id, '_wpnonce' => wp_create_nonce( Admin_Workbook::NONCE_SALE_DATE . $order_id ), 'op' => 'clear' ), '2037-11-28' );
+$out = Admin_Workbook::sale_date_request( $store, array( 'order_id' => $order_id, '_wpnonce' => wp_create_nonce( Admin_Workbook::NONCE_SALE_DATE . $order_id ), 'op' => 'clear' ), $cs_year . '-11-28' );
 check( 'cleared: nothing added', $out['ok'] && false === strpos( $out['message'], 'Coming Soon' ), $out['message'] );
 $own = array_column( $checked['created'], 'stay_id' )[0];
-$store->record_event( $own, array( 'type' => 'note', 'note' => Replay::NOTE_SALE_READY . '2037-12-09', 'event_at' => gmdate( 'Y-m-d H:i:s' ) ), $today, $settings );
-check_contains( 'the product box\'s save: a group\'s own date on another day adds it', 'still ends Sat 12-05-37 9:00 AM', Admin::sale_reminder( $store, 503, array( $own ), $today ) );
-$store->record_event( $own, array( 'type' => 'note', 'note' => Replay::NOTE_SALE_READY . '2037-12-05', 'event_at' => gmdate( 'Y-m-d H:i:s' ) ), $today, $settings );
+$store->record_event( $own, array( 'type' => 'note', 'note' => Replay::NOTE_SALE_READY . $cs_year . '-12-09', 'event_at' => gmdate( 'Y-m-d H:i:s' ) ), $today, $settings );
+check_contains( 'the product box\'s save: a group\'s own date on another day adds it', 'still ends ' . $cs_ends, Admin::sale_reminder( $store, 503, array( $own ), $today ) );
+$store->record_event( $own, array( 'type' => 'note', 'note' => Replay::NOTE_SALE_READY . $cs_year . '-12-05', 'event_at' => gmdate( 'Y-m-d H:i:s' ) ), $today, $settings );
 check_same( '… the same day: nothing', '', Admin::sale_reminder( $store, 503, array( $own ), $today ) );
-check_same( 'a moment that passed: nothing to remind', '', Public_Facts::moment_mismatch_note( array( 503 ), '2037-12-08', ( new DateTimeImmutable( '2037-12-06 09:00:00', new DateTimeZone( 'America/Chicago' ) ) )->getTimestamp() ) );
+check_same( 'a moment that passed: nothing to remind', '', Public_Facts::moment_mismatch_note( array( 503 ), $cs_year . '-12-08', ( new DateTimeImmutable( $cs_year . '-12-06 09:00:00', new DateTimeZone( 'America/Chicago' ) ) )->getTimestamp() ) );
 check_same( 'it works with the switch off (it only reminds)', true, ( function () {
 	update_option( Clean_Room::OPTION_KEY, array_merge( Settings::DEFAULTS, array( 'public_dates' => false ) ) );
 	$note = Public_Facts::moment_mismatch_note( array( 503 ), '2026-12-08', ( new DateTimeImmutable( '2026-11-28 12:00:00', new DateTimeZone( 'America/Chicago' ) ) )->getTimestamp() );

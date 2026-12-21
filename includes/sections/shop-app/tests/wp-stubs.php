@@ -656,8 +656,18 @@ function wp_hash( $data, $scheme = 'auth' ) {
 	return hash_hmac( 'md5', $data, wp_salt( $scheme ) );
 }
 
+/**
+ * The nonce tick, fixed when the first process of a test starts and handed
+ * to the pages it renders in child processes (page-child.php) through the
+ * environment: a page compared byte for byte with another must not change
+ * because the half-day tick turned over between the two.
+ */
+if ( false === getenv( 'FH_SHOP_APP_TEST_TICK' ) ) {
+	putenv( 'FH_SHOP_APP_TEST_TICK=' . (int) ceil( time() / ( 86400 / 2 ) ) );
+}
+
 function wp_nonce_tick( $action = -1 ) {
-	return ceil( time() / ( 86400 / 2 ) );
+	return (int) getenv( 'FH_SHOP_APP_TEST_TICK' );
 }
 
 function wp_get_session_token() {
@@ -983,8 +993,23 @@ Http::$header_sender = static function ( $line ) {
 
 /**
  * The clock every Access in the tests reads; a test moves it.
+ *
+ * It starts at 1800000000 (a Friday, 08:00 UTC), moved on by whole weeks
+ * until it is at least a day past the real clock: the cookie code and
+ * fh_cookies_set() compare a cookie's end with time(), so a session that
+ * ends two hours after this clock (or a device cookie a year after it)
+ * must not already be over by the real clock. Same weekday, same time.
  */
 $GLOBALS['fh_now'] = 1800000000;
+while ( $GLOBALS['fh_now'] < time() + 86400 ) {
+	$GLOBALS['fh_now'] += 7 * 86400;
+}
+// A page rendered in a child process (page-child.php) starts from the same clock.
+if ( false !== getenv( 'FH_SHOP_APP_TEST_NOW' ) ) {
+	$GLOBALS['fh_now'] = (int) getenv( 'FH_SHOP_APP_TEST_NOW' );
+} else {
+	putenv( 'FH_SHOP_APP_TEST_NOW=' . $GLOBALS['fh_now'] );
+}
 
 function fh_clock() {
 	return (int) $GLOBALS['fh_now'];

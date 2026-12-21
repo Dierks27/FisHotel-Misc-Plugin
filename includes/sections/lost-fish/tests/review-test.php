@@ -318,6 +318,9 @@ Lost_Fish::$today = null;
 /* ================================================================== */
 echo "\nThe customer's Confirm reads the order again\n";
 list( $cases, $store, $rooms ) = fh_shop();
+// Opened before order 501's box ships (03-11-31): from that day on, opening a case flags it
+// "due to ship today or earlier", so the day is pinned, never the real today.
+Lost_Fish::$today              = '2031-03-01';
 $case                          = $cases->open_by_hand( 501, 'i:51', 1, 5 )['case']['id'];
 $cases->send( $case, 5 );
 $tokens                             = fh_last_tokens();

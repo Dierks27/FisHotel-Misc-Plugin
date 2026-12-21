@@ -19,6 +19,7 @@ require_once __DIR__ . '/fakes.php';
 
 use FisHotel\Misc\Sections\Lost_Fish\Cases;
 use FisHotel\Misc\Sections\Lost_Fish\Customer_Page;
+use FisHotel\Misc\Sections\Lost_Fish\Lost_Fish;
 use FisHotel\Misc\Sections\Lost_Fish\Shipping;
 use FisHotel\Misc\Sections\Lost_Fish\Store;
 use FisHotel\Misc\Sections\Lost_Fish\Token;
@@ -34,6 +35,9 @@ function fh_two_sent() {
 	fh_reset();
 	$GLOBALS['fh_options'][ Store::DB_VERSION_OPTION ] = Store::DB_VERSION;
 	Shipping::$rater                                   = 'fh_rater';
+	// The day these tests are read on: before order 501's box ships (03-11-31). The sentence
+	// about when the rest ships names only a day still to come, so it is never the real today.
+	Lost_Fish::$today = '2031-03-01';
 
 	fh_product( 812, array( 'class' => 'premium' ) );
 	fh_product( 813, array( 'class' => 'premium' ) );
