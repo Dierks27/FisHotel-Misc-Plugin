@@ -1249,9 +1249,11 @@ class Missed {
 	 * @param array  $others Every group: id => [ start_of(), timeline, with fish on a day (callable), first_known() ].
 	 * @param array  $option normalize_option() with the plan log.
 	 * @param array  $waters Every water (a water the plan log does not know: as it is now).
+	 * @param array  $who    Set to the groups (ids) whose quarantine it came into on that day (0.46.39.1: the Not checked line names them).
 	 * @return string '' (not a joiner), else the day it came in: D, or K for a group put in later dated back.
 	 */
-	private static function joiner( $id, $start, $w, array $others, array $option, array $waters ) {
+	private static function joiner( $id, $start, $w, array $others, array $option, array $waters, &$who = null ) {
+		$who   = array();
 		$known = (string) ( $others[ (int) $id ][3] ?? '' );
 		$tests = array( (string) $start => false );
 		if ( Replay::is_date( $known ) && strcmp( $known, (string) $start ) > 0 ) {
@@ -1263,6 +1265,7 @@ class Missed {
 			$then = self::plan_at( $option, (string) $w, $eve );
 			$then = null !== $then ? $then : ( $waters[ (string) $w ] ?? null );
 			$end  = is_array( $then ) ? self::end_day( (array) $then['steps'] ) : 0;
+			$found = array();
 			foreach ( $others as $other => $info ) {
 				if ( (int) $other === (int) $id || ! Replay::is_date( $info[0] ) || strcmp( (string) $info[0], $day ) >= 0 ) {
 					continue;
@@ -1275,8 +1278,12 @@ class Missed {
 					continue; // Typed in after this group and after its QT start: never a quarantine this group came into.
 				}
 				if ( self::water_on( (array) $info[1], $eve ) === (string) $w && ( ! isset( $info[2] ) || ( $info[2] )( $eve ) ) && ( $end <= 0 || strcmp( $day, Replay::add_days( (string) $info[0], $end - 1 ) ) <= 0 ) ) {
-					return $day;
+					$found[] = (int) $other;
 				}
+			}
+			if ( $found ) {
+				$who = $found;
+				return $day;
 			}
 		}
 		return '';
@@ -1300,10 +1307,19 @@ class Missed {
 	 * @param array   $others judged()'s (a joiner put in later, dated back: "put in on 12-20-26 (dated 12-10-26) into
 	 *                        Building 500, where a quarantine was already running").
 	 * @param array   $option normalize_option() with the plan log.
-	 * @return array{id: int, text: string}
+	 * Since 0.46.39.1 also: name (the fish), ref (its fish order, '' none)
+	 * and reason — the words after the name, with the batch a joiner came
+	 * into named ("… where fish order 2026-T2 was already in quarantine (QT
+	 * start 12-11-26)"); the block shows one line per fish order and reason
+	 * (not_checked_lines()). text stays as it was.
+	 *
+	 * @return array{id: int, text: string, name: string, ref: string, reason: string}
 	 */
 	private static function not_checked_entry( array $stay, array $line, $key, array $waters, $today, $why = 'tank', array $others = array(), array $option = array() ) {
 		$name = '' !== (string) ( $stay['species'] ?? '' ) ? (string) $stay['species'] : __( 'fish', 'fishotel-misc-plugin' );
+		$fish = $name;
+		$ref  = (string) ( $stay['batch_order_ref'] ?? '' );
+		$why_words = null;
 		if ( '' !== (string) ( $stay['batch_order_ref'] ?? '' ) ) {
 			/* translators: %s: fish order ref */
 			$name .= ' · ' . sprintf( __( 'order %s', 'fishotel-misc-plugin' ), (string) $stay['batch_order_ref'] );
@@ -1323,7 +1339,9 @@ class Missed {
 				}
 				$in = (string) $entry[1] !== $w ? '' : ( '' === $in ? (string) $entry[0] : $in );
 			}
-			$came  = $others ? self::joiner( (int) $stay['id'], self::start_of( $stay ), $w, $others, $option, $waters ) : '';
+			$who   = array();
+			$came  = $others ? self::joiner( (int) $stay['id'], self::start_of( $stay ), $w, $others, $option, $waters, $who ) : '';
+			$batch = self::batch_words( $who, $others );
 			$where = Replay::is_date( $came ) && strcmp( $came, (string) self::start_of( $stay ) ) > 0
 				/* translators: 1: date it was typed in, 2: date it is dated, 3: building */
 				? sprintf( __( 'put in on %1$s (dated %2$s) into %3$s, where a quarantine was already running', 'fishotel-misc-plugin' ), \FisHotel\Misc\Dates::us( $came ), \FisHotel\Misc\Dates::us( self::start_of( $stay ) ), $label( $w ) )
@@ -1332,6 +1350,7 @@ class Missed {
 				? sprintf( __( 'started QT in %1$s on %2$s, where a quarantine was already running', 'fishotel-misc-plugin' ), $label( $w ), \FisHotel\Misc\Dates::us( self::start_of( $stay ) ) )
 				/* translators: 1: building, 2: date */
 				: sprintf( __( 'came into %1$s on %2$s, where a quarantine was already running', 'fishotel-misc-plugin' ), $label( $w ), \FisHotel\Misc\Dates::us( self::start_of( $stay ) ) ) );
+			$why_words = '' === $batch ? $where : str_replace( __( 'where a quarantine was already running', 'fishotel-misc-plugin' ), $batch, $where );
 		} elseif ( 'moved' === $why && count( $span ) > 1 ) {
 			/* translators: 1: building, 2: building, 3: date */
 			$where = sprintf( __( 'moved from %1$s to %2$s on %3$s', 'fishotel-misc-plugin' ), $label( (string) $span[0][1] ), $label( (string) $span[1][1] ), \FisHotel\Misc\Dates::us( (string) $span[1][0] ) );
@@ -1347,9 +1366,130 @@ class Missed {
 			$where = sprintf( __( 'back in %1$s, was in %2$s', 'fishotel-misc-plugin' ), $label( $key ), $label( $was ) );
 		}
 		return array(
-			'id'   => (int) $stay['id'],
-			'text' => $name . ' · ' . $where,
+			'id'     => (int) $stay['id'],
+			'text'   => $name . ' · ' . $where,
+			'name'   => $fish,
+			'ref'    => $ref,
+			'reason' => null !== $why_words ? $why_words : $where,
 		);
+	}
+
+	/**
+	 * The batch a joiner came into, in words (pure; '' when none is known):
+	 * "where fish order 2026-T2 was already in quarantine (QT start
+	 * 12-11-26)" — its fish order(s), else the fish's name; at most three
+	 * named, the rest counted; every QT start of them.
+	 *
+	 * @param int[] $who    joiner()'s groups.
+	 * @param array $others room()'s: id => [ start, timeline, alive, typed, [ ref, name ] ].
+	 * @return string
+	 */
+	private static function batch_words( array $who, array $others ) {
+		$names  = array();
+		$starts = array();
+		foreach ( $who as $id ) {
+			$info = $others[ (int) $id ] ?? null;
+			if ( ! is_array( $info ) ) {
+				continue;
+			}
+			$ref  = (string) ( $info[4][0] ?? '' );
+			$fish = (string) ( $info[4][1] ?? '' );
+			/* translators: %s: fish order ref */
+			$one = '' !== $ref ? sprintf( __( 'fish order %s', 'fishotel-misc-plugin' ), $ref ) : ( '' !== $fish ? $fish : __( 'fish', 'fishotel-misc-plugin' ) );
+			if ( ! in_array( $one, $names, true ) ) {
+				$names[] = $one;
+			}
+			if ( Replay::is_date( $info[0] ) && ! in_array( (string) $info[0], $starts, true ) ) {
+				$starts[] = (string) $info[0];
+			}
+		}
+		if ( ! $names ) {
+			return '';
+		}
+		sort( $starts );
+		$more = count( $names ) - 3;
+		$list = array_slice( $names, 0, 3 );
+		if ( $more > 0 ) {
+			/* translators: %d: how many more */
+			$list[] = sprintf( _n( '%d more', '%d more', $more, 'fishotel-misc-plugin' ), $more );
+		}
+		$and  = static function ( array $parts ) {
+			$last = array_pop( $parts );
+			/* translators: 1: a list, 2: its last part */
+			return $parts ? sprintf( __( '%1$s and %2$s', 'fishotel-misc-plugin' ), implode( ', ', $parts ), $last ) : (string) $last;
+		};
+		$days = $and( array_map( array( \FisHotel\Misc\Dates::class, 'us' ), $starts ) );
+		return 1 === count( $list )
+			/* translators: 1: fish order or fish, 2: date(s) */
+			? sprintf( _n( 'where %1$s was already in quarantine (QT start %2$s)', 'where %1$s was already in quarantine (QT starts %2$s)', count( $starts ), 'fishotel-misc-plugin' ), $list[0], $days )
+			/* translators: 1: fish orders or fish, 2: date(s) */
+			: sprintf( _n( 'where %1$s were already in quarantine (QT start %2$s)', 'where %1$s were already in quarantine (QT starts %2$s)', count( $starts ), 'fishotel-misc-plugin' ), $and( $list ), $days );
+	}
+
+	/**
+	 * The Not checked block, one line per fish order (else per fish name),
+	 * reason and its dates (pure; 0.46.39.1 — 45 groups of one fish order
+	 * put in one day are ONE line, never 45): text ("Fish order 2026-T3 ·
+	 * 45 groups · put in on …", "Fish order 2026-T3 · Test Goby · …" for
+	 * one group, "Test Goby · 2 groups · …" with no fish order), count,
+	 * fish (name, groups, text "Test Goby × 3 groups"; by name), ids, more
+	 * ("Show the 45 groups"; '' for a line of one group or of a fish with
+	 * no fish order). In the order the groups are listed.
+	 *
+	 * @param array $missed room() (not_checked; not_checked_lines when there).
+	 * @return array[]
+	 */
+	public static function not_checked_lines( array $missed ) {
+		if ( isset( $missed['not_checked_lines'] ) && is_array( $missed['not_checked_lines'] ) ) {
+			return $missed['not_checked_lines'];
+		}
+		$by = array();
+		foreach ( (array) ( $missed['not_checked'] ?? array() ) as $entry ) {
+			$entry = (array) $entry;
+			if ( ! isset( $entry['reason'] ) ) {
+				$by[ 't|' . count( $by ) ] = array( 'text' => (string) ( $entry['text'] ?? '' ), 'ref' => '', 'reason' => '', 'fish' => array(), 'ids' => array( (int) ( $entry['id'] ?? 0 ) ), 'plain' => true );
+				continue;
+			}
+			$ref  = (string) ( $entry['ref'] ?? '' );
+			$name = (string) ( $entry['name'] ?? '' );
+			$key  = ( '' !== $ref ? 'r|' . $ref : 'n|' . $name ) . '|' . (string) $entry['reason'];
+			if ( ! isset( $by[ $key ] ) ) {
+				$by[ $key ] = array( 'text' => '', 'ref' => $ref, 'reason' => (string) $entry['reason'], 'fish' => array(), 'ids' => array(), 'plain' => false );
+			}
+			$by[ $key ]['fish'][ $name ] = ( $by[ $key ]['fish'][ $name ] ?? 0 ) + 1;
+			$by[ $key ]['ids'][]         = (int) ( $entry['id'] ?? 0 );
+		}
+		$out = array();
+		foreach ( $by as $line ) {
+			$count = count( $line['ids'] );
+			$fish  = $line['fish'];
+			uksort( $fish, 'strnatcasecmp' );
+			$names = array_map( 'strval', array_keys( $fish ) );
+			/* translators: %d: how many groups */
+			$groups = sprintf( _n( '%d group', '%d groups', $count, 'fishotel-misc-plugin' ), $count );
+			if ( $line['plain'] ) {
+				$text = $line['text'];
+			} elseif ( '' !== $line['ref'] ) {
+				/* translators: 1: fish order ref, 2: one fish name or how many groups, 3: why */
+				$text = sprintf( __( 'Fish order %1$s · %2$s · %3$s', 'fishotel-misc-plugin' ), $line['ref'], 1 === $count ? $names[0] : $groups, $line['reason'] );
+			} else {
+				$text = $names[0] . ' · ' . ( 1 === $count ? '' : $groups . ' · ' ) . $line['reason'];
+			}
+			$list = array();
+			foreach ( $fish as $name => $n ) {
+				/* translators: 1: fish name, 2: how many groups */
+				$list[] = array( 'name' => (string) $name, 'groups' => (int) $n, 'text' => 1 === (int) $n ? (string) $name : sprintf( _n( '%1$s × %2$d group', '%1$s × %2$d groups', (int) $n, 'fishotel-misc-plugin' ), (string) $name, (int) $n ) );
+			}
+			$out[] = array(
+				'text'  => $text,
+				'count' => $count,
+				'fish'  => $list,
+				'ids'   => $line['ids'],
+				/* translators: %d: how many groups */
+				'more'  => ! $line['plain'] && '' !== $line['ref'] && $count > 1 ? sprintf( _n( 'Show the %d group', 'Show the %d groups', $count, 'fishotel-misc-plugin' ), $count ) : '',
+			);
+		}
+		return $out;
 	}
 
 	/**
@@ -1361,11 +1501,53 @@ class Missed {
 	 * @return string
 	 */
 	public static function not_checked_text( array $missed ) {
-		$list = array_column( (array) ( $missed['not_checked'] ?? array() ), 'text' );
+		$list = array_column( self::not_checked_lines( $missed ), 'text' );
 		if ( ! $list ) {
 			return '';
 		}
-		return __( 'Not checked for missed steps (fish that are or were in a temporary tank, moved from one Spa building to another, or came into a quarantine already running):', 'fishotel-misc-plugin' ) . ' ' . implode( '; ', $list ) . '. ' . __( 'Count their doses by hand.', 'fishotel-misc-plugin' );
+		return self::not_checked_head() . ' ' . implode( '; ', $list ) . '. ' . self::not_checked_foot();
+	}
+
+	/** The Not checked block's opening words (0.46.39.1). */
+	public static function not_checked_head() {
+		return __( 'Not checked for missed steps:', 'fishotel-misc-plugin' );
+	}
+
+	/** The Not checked block's last words. */
+	public static function not_checked_foot() {
+		return __( 'Count their doses by hand.', 'fishotel-misc-plugin' );
+	}
+
+	/**
+	 * The Not checked block for the desk To do (0.46.39.1; '' when nobody
+	 * is on the list): quiet, never red, never counted, no answer — the
+	 * opening words, one line per fish order and reason
+	 * (not_checked_lines()), under a line of several groups of one fish
+	 * order a closed native details ("Show the 45 groups": fish name × how
+	 * many groups, by name), and "Count their doses by hand." once. Every
+	 * word escaped.
+	 *
+	 * @param array $missed room() (not_checked).
+	 * @return string HTML.
+	 */
+	public static function not_checked_html( array $missed ) {
+		$lines = self::not_checked_lines( $missed );
+		if ( ! $lines ) {
+			return '';
+		}
+		$out = '<div class="fh-cr-missed-unchecked"><p class="fh-cr-missed-unchecked__head">' . esc_html( self::not_checked_head() ) . '</p><ul class="fh-cr-missed-unchecked__lines">';
+		foreach ( $lines as $line ) {
+			$out .= '<li>' . esc_html( (string) $line['text'] );
+			if ( '' !== (string) $line['more'] ) {
+				$out .= '<details class="fh-cr-missed-unchecked__fish"><summary>' . esc_html( (string) $line['more'] ) . '</summary><ul>';
+				foreach ( (array) $line['fish'] as $fish ) {
+					$out .= '<li>' . esc_html( (string) $fish['text'] ) . '</li>';
+				}
+				$out .= '</ul></details>';
+			}
+			$out .= '</li>';
+		}
+		return $out . '</ul><p class="fh-cr-missed-unchecked__foot">' . esc_html( self::not_checked_foot() ) . "</p></div>\n";
 	}
 
 	/**
@@ -1912,6 +2094,7 @@ class Missed {
 			'extras'       => array(),
 			'finished'     => array(),
 			'not_checked'  => array(),
+			'not_checked_lines' => array(),
 		);
 		if ( ! Replay::is_date( $today ) ) {
 			return $out;
@@ -2033,10 +2216,10 @@ class Missed {
 				}
 			}
 			$line                                 = self::timeline( $stay, $events, array_values( $by_id ), $tz );
-			$others[ (int) ( $stay['id'] ?? 0 ) ] = array( self::start_of( $stay ), $line, $alive( $stay ), self::first_known( $events_by_stay[ (int) ( $stay['id'] ?? 0 ) ] ?? array(), $tz, $events_by_stay ) );
+			$others[ (int) ( $stay['id'] ?? 0 ) ] = array( self::start_of( $stay ), $line, $alive( $stay ), self::first_known( $events_by_stay[ (int) ( $stay['id'] ?? 0 ) ] ?? array(), $tz, $events_by_stay ), array( (string) ( $stay['batch_order_ref'] ?? '' ), (string) ( $stay['species'] ?? '' ) ) );
 		}
 		foreach ( $open as $one ) {
-			$others[ (int) $one[0]['id'] ] = array( self::start_of( $one[0] ), $one[2], $alive( $one[0] ), self::first_known( $events_by_stay[ (int) $one[0]['id'] ] ?? array(), $tz, $events_by_stay ) );
+			$others[ (int) $one[0]['id'] ] = array( self::start_of( $one[0] ), $one[2], $alive( $one[0] ), self::first_known( $events_by_stay[ (int) $one[0]['id'] ] ?? array(), $tz, $events_by_stay ), array( (string) ( $one[0]['batch_order_ref'] ?? '' ), (string) ( $one[0]['species'] ?? '' ) ) );
 		}
 		$apart = array(); // the open groups not judged for a move or a running quarantine: their QT start keeps the plan log
 		foreach ( $open as $one ) {
@@ -2054,6 +2237,8 @@ class Missed {
 				$out['not_checked'][] = self::not_checked_entry( $stay, $line, $key, $waters, $today, $why, $others, $option );
 			}
 		}
+
+		$out['not_checked_lines'] = self::not_checked_lines( array( 'not_checked' => $out['not_checked'] ) ); // One line per fish order and reason (0.46.39.1).
 
 		$clocks  = array();
 		$reaches = array();

@@ -574,6 +574,20 @@ span.fh-cr-todo-tank.is-done {
 	overflow-wrap: anywhere;
 }
 
+/* One line per fish order and reason; the fish behind a line in a closed details (0.46.39.1). */
+.fh-cr-missed-unchecked p {
+	margin: 0;
+}
+
+.fh-cr-missed-unchecked ul {
+	margin: 4px 0;
+	padding-left: 20px;
+}
+
+.fh-cr-missed-unchecked summary {
+	cursor: pointer;
+}
+
 /* Each answer a small form with only what it asks for (0.46.39). */
 .fh-cr-missed__answers {
 	display: flex;

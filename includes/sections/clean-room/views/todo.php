@@ -58,11 +58,10 @@ $fh_pull_first = isset( $list['pull'] ) && is_array( $list['pull'] ) && (int) ( 
 	if ( ! empty( $missed['count'] ) || ! empty( $missed['answered'] ) ) {
 		include Clean_Room::path() . 'views/missed.php'; // What was missed in quarantine (0.46.39): first, above everything else; its answers of the last days, grey.
 	}
-	$fh_unchecked = isset( $missed ) && is_array( $missed ) ? Missed::not_checked_text( $missed ) : '';
-	if ( '' !== $fh_unchecked ) {
-		// Fish in or back from a temporary tank: not checked for missed steps (0.46.39) — one quiet line, no answer.
-		echo '<p class="fh-cr-missed-unchecked">' . esc_html( $fh_unchecked ) . "</p>\n";
-	}
+	// Fish not checked for missed steps (0.46.39) — quiet, no answer; one line per fish order and reason, the fish behind
+	// a line in a closed details (0.46.39.1). Every word escaped in not_checked_html().
+	echo isset( $missed ) && is_array( $missed ) ? Missed::not_checked_html( $missed ) : ''; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+
 	if ( $fh_pull_first ) :
 		?>
 		<?php include Clean_Room::path() . 'views/pull-today.php'; // Which tank each fish of today's boxes comes out of — first, on a day with fish to pull. ?>
