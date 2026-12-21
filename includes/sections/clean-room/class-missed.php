@@ -1233,7 +1233,11 @@ class Missed {
 	 * own D — is itself the joiner when another group typed before K
 	 * started before K, stood in that water at the end of K − 1 with fish,
 	 * and K is not after that group's planned bath / move day there (the
-	 * same test, with K for D). A group typed before its own QT start
+	 * same test, with K for D) — but never because of a group with the
+	 * same QT start D: one QT start in one water is one batch, whenever its
+	 * groups were typed in (0.46.39.1; the owner: "Same day per building" —
+	 * he types fish in days after they went into the tanks, dated to the day
+	 * the building's quarantine started). A group typed before its own QT start
 	 * (Start QT late, a hold answer, a QT-start edit) counts a group typed
 	 * up to that QT start as before. Two groups first typed on the same
 	 * day are never told apart by typing: their QT starts decide, as
@@ -1262,6 +1266,9 @@ class Missed {
 			foreach ( $others as $other => $info ) {
 				if ( (int) $other === (int) $id || ! Replay::is_date( $info[0] ) || strcmp( (string) $info[0], $day ) >= 0 ) {
 					continue;
+				}
+				if ( $late && (string) $info[0] === (string) $start ) {
+					continue; // One QT start in one water is one batch, whenever its groups were typed in (the owner: "Same day per building").
 				}
 				$typed = (string) ( $info[3] ?? '' );
 				if ( Replay::is_date( $typed ) && Replay::is_date( $known ) && ( $late ? strcmp( $typed, $known ) >= 0 : strcmp( $typed, max( $known, (string) $start ) ) > 0 ) ) {

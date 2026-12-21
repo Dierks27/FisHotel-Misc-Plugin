@@ -1505,6 +1505,9 @@ function inv_judged( $s, $stay_id, $day, array $scheds ) {
 				continue;
 			}
 			$os = Replay::is_date( $o['qt_start_date'] ?? null ) ? (string) $o['qt_start_date'] : (string) $o['checkin_date'];
+			if ( $late && $os === $start ) {
+				continue; // 0.46.39.1: one QT start in one water is one batch, whenever it was typed.
+			}
 			$ol = inv_timeline( $s, (int) $other, $day );
 			$ol = $ol ? $ol : array( array( $os, inv_water_now( $s, $o ) ) );
 			if ( strcmp( $os, $in ) < 0 && Missed::water_on( $ol, $eve ) === $w && inv_live_on( $s, (int) $other, $eve ) && ( $end <= 0 || strcmp( $in, Replay::add_days( $os, $end - 1 ) ) <= 0 ) ) {
