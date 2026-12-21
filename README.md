@@ -131,7 +131,7 @@ fishotel-misc-plugin/
 └── README.md
 ```
 
-**The update zip has no tests.** A site updates from GitHub's zip of the main branch, which leaves out what `.gitattributes` marks `export-ignore`: every folder named `tests`, `.github`, the git files and `includes/sections/shop-app/tools/` (since 0.46.39.1). To run the tests, use a full copy: `git clone` the repository (or GitHub's Code → Download ZIP is the same archive, so it has no tests either).
+**The update zip has no tests.** A site updates from GitHub's zip of the main branch, which leaves out what `.gitattributes` marks `export-ignore`: every folder named `tests`, `.github`, the git files and `includes/sections/shop-app/tools/` (since 0.46.39.1). GitHub's Download ZIP leaves them out too; use `git clone` for a full copy with the tests.
 
 Each section is switched on and off in **FisHotel Tools → Dashboard** and is described in its own folder: `README.md` (what it does, its screens, its tables and options, its hooks and functions for other code) and, where it has headless tests, `tests/README.md` (how to run them and what each covers, plus what to check by hand on a real site). The sections added in 0.46 — `requests/`, `lost-fish/`, `invoices/`, `packing/`, `foam-cuts/`, `shop-app/` — each have one; so do `clean-room/` (the dose calculator, the temporary tanks, the To do list and the Stats views are chapters of its README), `today/`, `health/`, `weather/`, `lottery-draw/`, `events/`, `site-snippets/`, `sticker-giveaway/`, `announcer/` and `dark-admin/`.
 

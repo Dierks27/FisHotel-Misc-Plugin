@@ -10,7 +10,9 @@
  * A reading is owed today in a water when its list holds a copper test
  * today (ticked or not), its copper chip is raised, or an open red line of
  * that water is about copper (a missed copper test or copper dose, or "QT
- * has not started"). Then the box is open, as before. On every other day
+ * has not started"), or an open dose to a level says "test first" (day 1,
+ * the copper that starts the QT, not dosed yet). Then the box is open, as
+ * before. On every other day
  * the same form sits in a closed <details> whose summary is "Log a copper
  * reading", with one quiet line "No copper test is due today."; after a
  * reading logged from it the answer kept across the reload is shown and
@@ -207,6 +209,14 @@ list( $blk )      = block_of( $st, $bid );
 $b                = box( desk_page( $st ), $bid );
 check( 'day 3, no copper on the QT start day: the hold, and the box open', ! empty( $blk['held']['text'] ) && false !== strpos( $b['red_text'], 'QT has not started' ) && 1 === $b['forms'] && 0 === $b['folded'], json_encode( $b ) );
 
+// Day 1, the QT start day, copper not dosed yet: "Copper Power to 2.0" says "test first" and "Log this dose" needs today's reading.
+list( $st, $bid ) = world( 1, array(), true );
+$b                = box( desk_page( $st ), $bid );
+check( 'day 1, the copper dose to 2.0 still open ("test first"): the box open', 1 === $b['forms'] && 0 === $b['folded'], json_encode( $b ) );
+list( $st, $bid ) = world( 1 );
+$b                = box( desk_page( $st ), $bid );
+check( 'day 1, the copper dose logged: the box folded again', 1 === $b['forms'] && 1 === $b['folded'] && false === $b['open'], json_encode( $b ) );
+
 echo "4. The rule itself (Admin_Temp::reading_owed)\n";
 
 list( $st, $bid ) = world( 3 );
@@ -220,6 +230,10 @@ foreach ( array( 'copper_test', 'copper_step', 'copper_start' ) as $kind ) {
 check( 'an open copper line of ANOTHER water: not owed', false === Admin_Temp::reading_owed( $blk, array( 'items' => array( array( 'water' => 'b' . ( $bid + 1 ), 'kind' => 'copper_test' ) ) ) ) );
 check( 'an open line of this water about something else (a missed step): not owed', false === Admin_Temp::reading_owed( $blk, array( 'items' => array( array( 'water' => 'b' . $bid, 'kind' => 'step' ) ) ) ) );
 check( 'a temporary tank\'s block is its setup\'s water ("s<setup id>")', true === Admin_Temp::reading_owed( array( 'type' => 'temp', 'setup_id' => 4, 'items' => array() ), array( 'items' => array( array( 'water' => 's4', 'kind' => 'copper_test' ) ) ) ) && false === Admin_Temp::reading_owed( array( 'type' => 'temp', 'setup_id' => 4, 'items' => array() ), array( 'items' => array( array( 'water' => 'b4', 'kind' => 'copper_test' ) ) ) ) );
+$fh_dose = array( 'label' => 'Copper Power to 2.0', 'kind' => 'dose', 'done' => false, 'level' => array( 'state' => 'test_first', 'words' => 'test first' ) );
+check( 'an open dose to a level that says "test first": owed', true === Admin_Temp::reading_owed( array_merge( $blk, array( 'items' => array( $fh_dose ) ) ), $mi ) );
+check( 'an open dose to a level dosed since the reading ("test again"): owed', true === Admin_Temp::reading_owed( array_merge( $blk, array( 'items' => array( array_merge( $fh_dose, array( 'level' => array( 'state' => 'dosed' ) ) ) ) ) ), $mi ) );
+check( 'the same dose line done, or already read today ("add …"): not owed', false === Admin_Temp::reading_owed( array_merge( $blk, array( 'items' => array( array_merge( $fh_dose, array( 'done' => true ) ), array_merge( $fh_dose, array( 'level' => array( 'state' => 'add' ) ) ) ) ) ), $mi ) );
 list( $st6, $bid6 ) = world( 6 );
 list( $blk6, $mi6 ) = block_of( $st6, $bid6 );
 check( 'a test day: owed (its block holds the Copper test line; its chip is raised, no reading yet today)', true === Admin_Temp::reading_owed( $blk6, $mi6 ) && ! empty( $blk6['flag'] ) );

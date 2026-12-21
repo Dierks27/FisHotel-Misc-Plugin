@@ -64,7 +64,7 @@ php  includes/sections/clean-room/tests/supplier-fill-test.php # 0.46.36: a fish
 php  includes/sections/clean-room/tests/qt-start-order-day-test.php # 0.46.37: the QT start day chosen for a whole order is kept for the bags put in later
 php  includes/sections/clean-room/tests/words-0-46-37-test.php # 0.46.37: "1 day ago", groups counted as groups, lines to go, a short line, the card's button and refusals, costs as money, the Edit's QT start limits
 php  includes/sections/clean-room/tests/todo-dose-test.php   # 0.46.38: the desk's To do — a dose to a level in words (the Dose sheet's own sum), the reading box any day, Log this dose (only what its line showed), done lines, the answer after the reload
-php  includes/sections/clean-room/tests/todo-reading-fold-test.php # 0.46.39.1: the desk's copper reading row open on a day a reading is owed (a copper test today, a raised chip, a missed copper line, the hold), folded behind "Log a copper reading" on every other day, open after a reading logged from it
+php  includes/sections/clean-room/tests/todo-reading-fold-test.php # 0.46.39.1: the desk's copper reading row open on a day a reading is owed (a copper test today, a raised chip, a missed copper line, the hold, a copper dose that says "test first"), folded behind "Log a copper reading" on every other day, open after a reading logged from it
 php  includes/sections/clean-room/tests/courses-run-test.php   # 0.46.39: medication runs — the rules, a schedule's plan, the walk through the real doses (every case worked by hand, the owner's own examples)
 php  includes/sections/clean-room/tests/courses-random-test.php # 0.46.39: medication runs against 3,000 invented dose histories and a plain day-by-day walk
 php  includes/sections/clean-room/tests/missed-timeline-test.php # 0.46.39: the two reads (one query each) and where a group stood day by day
@@ -1465,9 +1465,12 @@ system temp directory (`FH_TEST_TMP` overrides).
   closed details, summary "Log a copper reading", the same form (id, last
   reading) and "No copper test is due today.". Day 7 with the day 6 test
   missed (a red copper line) and day 3 with no copper on the QT start day
-  (the hold): open. `Admin_Temp::reading_owed()` case by case (chip, hold,
-  each copper line kind, another water's line, a temporary tank's
-  "s<setup id>"). A reading logged from the folded row: the answer beside
+  (the hold): open. Day 1 with the copper not dosed yet ("Copper Power
+  to 2.0" says "test first"): open; dosed: folded.
+  `Admin_Temp::reading_owed()` case by case (chip, hold, each copper line
+  kind, another water's line, a temporary tank's "s<setup id>", an open
+  dose to a level saying "test first" / "test again", the same line done
+  or already read today). A reading logged from the folded row: the answer beside
   it and the details open on that load, closed again on the next.
 
 - **todo-dose-test.php** (0.46.38) — the desk's To do and a medication

@@ -237,12 +237,14 @@ class Admin_Temp {
 	 * 0.46.39.1): its list holds a copper test today, ticked or not; its
 	 * copper chip is raised (Todo::copper_flag()); its fish are held for
 	 * "QT has not started"; or an open red line of that water is about
-	 * copper (a missed copper test or copper dose, or the hold). On such a
+	 * copper (a missed copper test or copper dose, or the hold); or an open
+	 * dose to a level says "test first" / "test again" (its 'level' from
+	 * desk_doses(): the dose needs today's reading). On such a
 	 * day the reading box is open; on every other day it is folded behind
 	 * "Log a copper reading" — the owner: an open box on a day with no test
 	 * reads as "it needs a reading".
 	 *
-	 * @param array $block  A To do block (type, building_id / setup_id, items, flag, held).
+	 * @param array $block  A To do block (type, building_id / setup_id, items with their level, flag, held).
 	 * @param array $missed Missed::room() (its open items: water, kind).
 	 * @return bool
 	 */
@@ -252,6 +254,11 @@ class Admin_Temp {
 		}
 		foreach ( (array) ( $block['items'] ?? array() ) as $item ) {
 			if ( is_array( $item ) && Protocol::is_copper_test( $item ) ) {
+				return true;
+			}
+			// An open dose to a level whose line asks for a test (desk_doses()): "test first" (no reading yet
+			// today; "Log this dose" needs one — day 1's copper starts the QT) or "test again" (dosed since it).
+			if ( is_array( $item ) && empty( $item['done'] ) && in_array( (string) ( $item['level']['state'] ?? '' ), array( 'test_first', 'dosed' ), true ) ) {
 				return true;
 			}
 		}

@@ -2242,14 +2242,17 @@ phone (*Today* on the tank picker).
   on a day with no test reads as "it needs a reading"): a copper test is
   on that water's list today (ticked or not), its copper chip is raised,
   its fish are held for "QT has not started", or an open red line of that
-  water is about copper (a missed copper test or copper dose, or the hold)
-  — `Admin_Temp::reading_owed()`. On every other day the same row sits
+  water is about copper (a missed copper test or copper dose, or the hold),
+  or an open dose to a level on that water's list says "test first" or
+  "test again" (its Log this dose needs today's reading — day 1's copper
+  dose that starts the QT is one) — `Admin_Temp::reading_owed()`. On every other day the same row sits
   in a closed box under the quiet line "Log a copper reading"; clicked
   (or Enter on it), it opens to the same row and "No copper test is due
   today." It needs no script. After a reading logged from it, the answer
   is shown beside it as before and the box is open on that one load.
   Nothing stored changes. On the owner's schedule (Copper test, Day 2,
-  Every 4, Until 15) the row is open on days 2, 6, 10 and 14. The phone
+  Every 4, Until 15) the row is open on days 2, 6, 10 and 14, and on day
+  1 until the copper dose is logged. The phone
   is unchanged: its reading is already one tap away (the Copper button
   and the Cu chip on a tank's screen open the Copper screen), and its day
   list has no reading row.
@@ -3063,6 +3066,10 @@ not true (one line; ROUND-6E R14).
 - A group typed later with the same QT start as the batch in its Spa
   building is still listed under Not checked when a group that came into
   that batch later (a joiner) stands in the same building (0.46.39.1).
+- Fish under Not checked (in or back from a temporary tank, moved between
+  buildings, joined a running quarantine) get no red copper line, so the
+  day after their missed copper test the desk's reading box is folded
+  again under "No copper test is due today." (0.46.39.1).
 - A group put in late and dated back (the phone unpack, up to 14 days
   back) can show a red line about a dose due before it was put in, from
   the day it is put in ("Metronidazole dose 1 of 5 was due 12-17-26 and is
