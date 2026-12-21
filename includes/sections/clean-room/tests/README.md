@@ -69,6 +69,7 @@ php  includes/sections/clean-room/tests/missed-lines-test.php   # 0.46.39: the a
 php  includes/sections/clean-room/tests/missed-alert-test.php   # 0.46.39: round 2's second part — no bag or same-day retype hides a red line, reads once per request, the bath day said at once, every answer pressed twice
 php  includes/sections/clean-room/tests/missed-invariants-test.php # 0.46.39 rounds 3–6: the judged() model, J1–J6 and I1–I12 every morning of 32 random quarantines (six in ten "plain": one batch per Spa building; the others two Spas and a temporary tank on any schedule, past orders, schedules really changed, every answer, every press), the faults of rounds 2–4 by hand
 php  includes/sections/clean-room/tests/missed-cases6-test.php  # 0.46.39 round 6: one batch, one Spa building — moved between Spa buildings and came into a running quarantine read as 0.46.38 and are listed (crjoin, closejoin, latejoin, heldjoin, leftchange, a move with a line open, a batch of three, the finish tick and the install day, one line's words after a move in one building), by hand
+php  includes/sections/clean-room/tests/missed-cases7-test.php  # 0.46.39.1: one QT start in one Spa building is one batch, whenever typed (S1, with a hold, the owner's two fish orders); the Not checked block, one line per fish order and reason (45 groups = one line), by hand
 php  includes/sections/clean-room/tests/missed-cases5-test.php  # 0.46.39 round 5: only Spa buildings judged (the gate, the Not checked line), a past order, a run done stays done after a rule change, the words, day one, a change day, the finish tick, who came into a running quarantine, finished on a morning (the schedule the day ended on), should 2 and 5, by hand
 php  includes/sections/clean-room/tests/missed-facts-test.php   # 0.46.39 round 3: the cases by hand — the owner's runs, the install day, a group typed in late, presses that change nothing, a schedule really changed, the copper start answered each way, groups and lines
 php  includes/sections/clean-room/tests/todo-missed-golden-test.php # 0.46.39: nothing missed reads exactly as 0.46.38 (golden file written by 0.46.38.1); the desk's red box, read only
@@ -1246,6 +1247,23 @@ system temp directory (`FH_TEST_TMP` overrides).
   else: no other line, no hold, no bath, move or Clean Room day (checked
   in each seed's own world). Every plain world passes, and CI runs the
   plain ones.
+- **missed-cases7-test.php** (0.46.39.1) — by hand. S1: a group typed two
+  days after its batch, dated to the batch's QT start, is checked with it
+  (every step logged: nothing red, nobody listed; a copper test missed
+  after it was typed: one red line naming all three; one missed before it
+  was typed: one red line naming the two typed then); with a hold (no
+  copper: one hold line for both; copper on the QT start day: not held);
+  the owner's shape (fish order TEST-A typed 12-16 with QT start 12-16,
+  TEST-B typed 12-18 dated 12-16 into the same building: both checked, no
+  Not checked line). S2 stays as missed-cases6 C2 (dated back further than
+  the running batch), C3 (QT start after it) and C4 (typed the same day)
+  hold it. N: 45 groups of one fish order put in later, dated back: 45
+  entries in room()'s `not_checked`, ONE line naming the batch already
+  there and its QT start, the fish behind it by name; the desk's HTML
+  (closed details, escaped words) and the phone's `not_checked`. N2: the
+  lines from entries, pure. missed-phone.test.js section 6 prints the
+  phone's block (a closed details, text only, the old text key alone as
+  before).
 - **missed-cases6-test.php** (0.46.39, round 6) — one batch, one Spa
   building, by hand: crjoin and closejoin (a group moved into Building 500,
   two groups checked in there beside it: listed as come into a running

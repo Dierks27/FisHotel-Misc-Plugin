@@ -2564,6 +2564,18 @@ Three reasons, in this order:
   that group's planned day ("put in on 12-20-26 (dated 12-10-26) into
   Building 500, where a quarantine was already running"). The typing day
   is `Missed::first_known()`; none known reads as before.
+  One QT start in one water is one batch, whenever its groups were typed
+  (0.46.39.1; the owner: "Same day per building" — he types fish in days
+  after they went into the tanks, dated to the day the building's
+  quarantine started): a group typed later with the SAME QT start as the
+  batch already there is never a joiner because of it. It is checked with
+  that batch from its QT start; the doses logged for the building count
+  for it as for the others. A step of a day after it was typed that was
+  not logged is one red line naming the whole batch; a step of a day
+  before it was typed names the groups typed by then (that day's To do
+  never showed it) — never two lines. While the batch is held ("QT has
+  not started"), one hold line names it too; when the building's copper
+  went in on the QT start day it is not held.
   "Typed later" means after the later of that group's own typing day and
   its QT start: a group typed before its own QT start (Start QT late, a
   hold answer, a QT-start edit: typed 12-01, QT start 12-10) still comes
@@ -2585,21 +2597,39 @@ for that group; its answers stay stored and are never applied again.
   still in the Spa") stays. The plan log keeps the install morning's
   schedules while any group open then is still open.
 - **Not checked** — so nobody takes them as checked: on the desk To do
-  and the phone's To do, under the red box, one quiet line (never red,
-  never counted, no answer, its own key `not_checked_text` on the phone)
-  names the groups not judged for one of the three reasons whose
-  quarantine still runs (0.46.38's own bath / move day not passed), one
-  reason each: "Not checked for missed steps (fish that are or were in a
-  temporary tank, moved from one Spa building to another, or came into a
-  quarantine already running): Test Goby · order 2026-4 · in TEMP 1 · 901
-  since 12-13-26; Test Blenny · order 2026-5 · back in Building 500, was
-  in TEMP 2 · 902; Test Damsel · moved from Building 500 to Building 600 on
-  12-15-26 (its first move from its QT start); Test Wrasse · came into
-  Building 500 on 12-16-26, where a quarantine was already running. Count
-  their doses by hand." A joiner that stood in that building before its
-  QT start (the QT start set later) reads "started QT in Building 500 on
-  …" instead: it did not come then. Past orders are not on it. Nothing of
-  it is stored.
+  and the phone's To do, under the red box, one quiet block (never red,
+  never counted, no answer) names the groups not judged for one of the
+  three reasons whose quarantine still runs (0.46.38's own bath / move day
+  not passed). Since 0.46.39.1 it is ONE short line per fish order (a
+  group with no fish order: per fish name), water, reason and its dates,
+  with a count (`Missed::not_checked_lines()`; 45 groups of one fish order
+  put in on one day are one line):
+  "Not checked for missed steps:
+  - Fish order 2026-T3 · 45 groups · put in on 12-18-26 (dated 12-09-26)
+    into Building 500, where fish order 2026-T2 was already in quarantine
+    (QT start 12-11-26)
+  - Fish order 2026-4 · Test Goby · in TEMP 1 · 901 since 12-13-26
+  - Test Blenny · back in Building 500, was in TEMP 2 · 902
+  - Test Damsel · 2 groups · moved from Building 500 to Building 600 on
+    12-15-26 (its first move from its QT start)
+  - Test Wrasse · came into Building 500 on 12-16-26, where Test Goby was
+    already in quarantine (QT start 12-10-26)
+  Count their doses by hand."
+  A line of a group that came into a running quarantine names that batch
+  — its fish order(s), else its fish; at most three, the rest counted —
+  and its QT start(s), so the owner can see why. A joiner that stood in
+  that building before its QT start (the QT start set later) reads
+  "started QT in Building 500 on …" instead: it did not come then. Under a
+  line of several groups of one fish order a closed native details
+  ("Show the 45 groups") lists the fish by name, each with how many
+  groups ("Test Goby × 3 groups"). The desk prints it with
+  `Missed::not_checked_html()`; the phone gets the same lines under the
+  key `not_checked` (`head`, `lines[]` of `text`, `more`, `fish[]`,
+  `foot`) and still the plain text under `not_checked_text`. room() keeps
+  one entry per group in `not_checked` (`id`, `text` in 0.46.39's words,
+  `name`, `ref`, `reason`) and the lines beside it in
+  `not_checked_lines`. Past orders are not on it. Nothing of it is
+  stored.
 Temporary tanks get their own update later, on a design of their own.
 
 **What counts as missed.**
