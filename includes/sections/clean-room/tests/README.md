@@ -1,5 +1,9 @@
 # Clean Room — headless tests
 
+These files are in the repository only: the update zip a site installs
+leaves every `tests` folder out (`.gitattributes`). Run them from a
+`git clone`.
+
 All run without WordPress, WooCommerce or a database. `wp-stubs.php`
 supplies the handful of WordPress functions the classes touch (the
 translation helpers, `sanitize_*`, options, transients, `current_time`,

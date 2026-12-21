@@ -479,7 +479,7 @@ user meta, no REST route, no cron. Deactivating keeps everything.
 | `js/scanner.js` | Scan a tank: what a label is, the camera, the number pad (inlined in front of `js/app.js`) |
 | `js/vendor/jsQR.js`, `js/vendor/jsQR-LICENSE.txt` | jsQR 1.4.0 (Apache-2.0), the QR reader for browsers without one, loaded only by the scanner |
 | `js/sw.js` | the service worker |
-| `assets/` | the icons; `tools/make-icons.php` draws them (by hand, needs GD) |
+| `assets/` | the icons; `tools/make-icons.php` draws them (by hand, needs GD; in the repository only — the update zip leaves `tools/` out) |
 | `tests/` | see `tests/README.md` |
 
 ## By hand, once, on the real site
