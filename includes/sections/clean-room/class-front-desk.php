@@ -1012,6 +1012,21 @@ class Front_Desk {
 			$unchecked = is_array( $list['missed'] ) ? Missed::not_checked_text( $list['missed'] ) : '';
 			if ( '' !== $unchecked ) {
 				$list['not_checked_text'] = $unchecked; // Fish in or back from a temporary tank: not checked (0.46.39) — its own key, quiet.
+				// 0.46.39.1: the same block as lines — one per fish order and reason, the fish behind a line a tap away.
+				$list['not_checked'] = array(
+					'head'  => Missed::not_checked_head(),
+					'lines' => array_map(
+						static function ( array $line ) {
+							return array(
+								'text' => (string) $line['text'],
+								'more' => (string) $line['more'],
+								'fish' => array_values( array_column( (array) $line['fish'], 'text' ) ),
+							);
+						},
+						Missed::not_checked_lines( $list['missed'] )
+					),
+					'foot'  => Missed::not_checked_foot(),
+				);
 			}
 			$missed = is_array( $list['missed'] ) ? Missed::screen( $list['missed'], (string) ( $list['date'] ?? '' ), $settings ) : array();
 			unset( $list['missed'] );

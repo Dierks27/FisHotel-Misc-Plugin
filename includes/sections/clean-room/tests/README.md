@@ -1,5 +1,9 @@
 # Clean Room — headless tests
 
+These files are in the repository only: the update zip a site installs
+leaves every `tests` folder out (`.gitattributes`). Run them from a
+`git clone`.
+
 All run without WordPress, WooCommerce or a database. `wp-stubs.php`
 supplies the handful of WordPress functions the classes touch (the
 translation helpers, `sanitize_*`, options, transients, `current_time`,
@@ -60,6 +64,7 @@ php  includes/sections/clean-room/tests/supplier-fill-test.php # 0.46.36: a fish
 php  includes/sections/clean-room/tests/qt-start-order-day-test.php # 0.46.37: the QT start day chosen for a whole order is kept for the bags put in later
 php  includes/sections/clean-room/tests/words-0-46-37-test.php # 0.46.37: "1 day ago", groups counted as groups, lines to go, a short line, the card's button and refusals, costs as money, the Edit's QT start limits
 php  includes/sections/clean-room/tests/todo-dose-test.php   # 0.46.38: the desk's To do — a dose to a level in words (the Dose sheet's own sum), the reading box any day, Log this dose (only what its line showed), done lines, the answer after the reload
+php  includes/sections/clean-room/tests/todo-reading-fold-test.php # 0.46.39.1: the desk's copper reading row open on a day a reading is owed (a copper test today, a raised chip, a missed copper line, the hold, a copper dose that says "test first"), folded behind "Log a copper reading" on every other day, open after a reading logged from it
 php  includes/sections/clean-room/tests/courses-run-test.php   # 0.46.39: medication runs — the rules, a schedule's plan, the walk through the real doses (every case worked by hand, the owner's own examples)
 php  includes/sections/clean-room/tests/courses-random-test.php # 0.46.39: medication runs against 3,000 invented dose histories and a plain day-by-day walk
 php  includes/sections/clean-room/tests/missed-timeline-test.php # 0.46.39: the two reads (one query each) and where a group stood day by day
@@ -69,6 +74,7 @@ php  includes/sections/clean-room/tests/missed-lines-test.php   # 0.46.39: the a
 php  includes/sections/clean-room/tests/missed-alert-test.php   # 0.46.39: round 2's second part — no bag or same-day retype hides a red line, reads once per request, the bath day said at once, every answer pressed twice
 php  includes/sections/clean-room/tests/missed-invariants-test.php # 0.46.39 rounds 3–6: the judged() model, J1–J6 and I1–I12 every morning of 32 random quarantines (six in ten "plain": one batch per Spa building; the others two Spas and a temporary tank on any schedule, past orders, schedules really changed, every answer, every press), the faults of rounds 2–4 by hand
 php  includes/sections/clean-room/tests/missed-cases6-test.php  # 0.46.39 round 6: one batch, one Spa building — moved between Spa buildings and came into a running quarantine read as 0.46.38 and are listed (crjoin, closejoin, latejoin, heldjoin, leftchange, a move with a line open, a batch of three, the finish tick and the install day, one line's words after a move in one building), by hand
+php  includes/sections/clean-room/tests/missed-cases7-test.php  # 0.46.39.1: one QT start in one Spa building is one batch, whenever typed (S1, with a hold, the owner's two fish orders); the Not checked block, one line per fish order and reason (45 groups = one line), by hand
 php  includes/sections/clean-room/tests/missed-cases5-test.php  # 0.46.39 round 5: only Spa buildings judged (the gate, the Not checked line), a past order, a run done stays done after a rule change, the words, day one, a change day, the finish tick, who came into a running quarantine, finished on a morning (the schedule the day ended on), should 2 and 5, by hand
 php  includes/sections/clean-room/tests/missed-facts-test.php   # 0.46.39 round 3: the cases by hand — the owner's runs, the install day, a group typed in late, presses that change nothing, a schedule really changed, the copper start answered each way, groups and lines
 php  includes/sections/clean-room/tests/todo-missed-golden-test.php # 0.46.39: nothing missed reads exactly as 0.46.38 (golden file written by 0.46.38.1); the desk's red box, read only
@@ -1246,6 +1252,23 @@ system temp directory (`FH_TEST_TMP` overrides).
   else: no other line, no hold, no bath, move or Clean Room day (checked
   in each seed's own world). Every plain world passes, and CI runs the
   plain ones.
+- **missed-cases7-test.php** (0.46.39.1) — by hand. S1: a group typed two
+  days after its batch, dated to the batch's QT start, is checked with it
+  (every step logged: nothing red, nobody listed; a copper test missed
+  after it was typed: one red line naming all three; one missed before it
+  was typed: one red line naming the two typed then); with a hold (no
+  copper: one hold line for both; copper on the QT start day: not held);
+  the owner's shape (fish order TEST-A typed 12-16 with QT start 12-16,
+  TEST-B typed 12-18 dated 12-16 into the same building: both checked, no
+  Not checked line). S2 stays as missed-cases6 C2 (dated back further than
+  the running batch), C3 (QT start after it) and C4 (typed the same day)
+  hold it. N: 45 groups of one fish order put in later, dated back: 45
+  entries in room()'s `not_checked`, ONE line naming the batch already
+  there and its QT start, the fish behind it by name; the desk's HTML
+  (closed details, escaped words) and the phone's `not_checked`. N2: the
+  lines from entries, pure. missed-phone.test.js section 6 prints the
+  phone's block (a closed details, text only, the old text key alone as
+  before).
 - **missed-cases6-test.php** (0.46.39, round 6) — one batch, one Spa
   building, by hand: crjoin and closejoin (a group moved into Building 500,
   two groups checked in there beside it: listed as come into a running
@@ -1435,6 +1458,21 @@ system temp directory (`FH_TEST_TMP` overrides).
   suggested day when none is set; the room (a broken metro run: move 12-22,
   Ready to ship 12-20 unchanged) and `annotate_from_store()` agree; a
   changed Ready to ship day ends it; on time: nothing.
+- **todo-reading-fold-test.php** (0.46.39.1) — the owner's schedule
+  (Copper test, Day 2, Every 4, Until 15), every day built from today. Test
+  days 2, 6, 10, 14 (also with today's reading, the line ticked by it):
+  the reading row open, no fold. Days 1, 3, 4, 5, 7, 9, 11, 13, 15: one
+  closed details, summary "Log a copper reading", the same form (id, last
+  reading) and "No copper test is due today.". Day 7 with the day 6 test
+  missed (a red copper line) and day 3 with no copper on the QT start day
+  (the hold): open. Day 1 with the copper not dosed yet ("Copper Power
+  to 2.0" says "test first"): open; dosed: folded.
+  `Admin_Temp::reading_owed()` case by case (chip, hold, each copper line
+  kind, another water's line, a temporary tank's "s<setup id>", an open
+  dose to a level saying "test first" / "test again", the same line done
+  or already read today). A reading logged from the folded row: the answer beside
+  it and the details open on that load, closed again on the next.
+
 - **todo-dose-test.php** (0.46.38) — the desk's To do and a medication
   dosed to a level, numbers worked out by hand on 205 and 100 gallons:
   "test first: each 0.1 below 2.00 takes 14.2 ml for 205 gal" (6.9 ml on

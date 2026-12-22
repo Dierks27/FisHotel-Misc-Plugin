@@ -233,6 +233,45 @@ class Admin_Temp {
 	}
 
 	/**
+	 * Whether a copper reading is owed today in a To do block's water (pure;
+	 * 0.46.39.1): its list holds a copper test today, ticked or not; its
+	 * copper chip is raised (Todo::copper_flag()); its fish are held for
+	 * "QT has not started"; or an open red line of that water is about
+	 * copper (a missed copper test or copper dose, or the hold); or an open
+	 * dose to a level says "test first" / "test again" (its 'level' from
+	 * desk_doses(): the dose needs today's reading). On such a
+	 * day the reading box is open; on every other day it is folded behind
+	 * "Log a copper reading" — the owner: an open box on a day with no test
+	 * reads as "it needs a reading".
+	 *
+	 * @param array $block  A To do block (type, building_id / setup_id, items with their level, flag, held).
+	 * @param array $missed Missed::room() (its open items: water, kind).
+	 * @return bool
+	 */
+	public static function reading_owed( array $block, array $missed = array() ) {
+		if ( ! empty( $block['flag'] ) || ! empty( $block['held'] ) ) {
+			return true;
+		}
+		foreach ( (array) ( $block['items'] ?? array() ) as $item ) {
+			if ( is_array( $item ) && Protocol::is_copper_test( $item ) ) {
+				return true;
+			}
+			// An open dose to a level whose line asks for a test (desk_doses()): "test first" (no reading yet
+			// today; "Log this dose" needs one — day 1's copper starts the QT) or "test again" (dosed since it).
+			if ( is_array( $item ) && empty( $item['done'] ) && in_array( (string) ( $item['level']['state'] ?? '' ), array( 'test_first', 'dosed' ), true ) ) {
+				return true;
+			}
+		}
+		$water = 'temp' === (string) ( $block['type'] ?? '' ) ? 's' . (int) ( $block['setup_id'] ?? 0 ) : 'b' . (int) ( $block['building_id'] ?? 0 );
+		foreach ( (array) ( $missed['items'] ?? array() ) as $item ) {
+			if ( is_array( $item ) && $water === (string) ( $item['water'] ?? '' ) && in_array( (string) ( $item['kind'] ?? '' ), array( 'copper_test', 'copper_step', 'copper_start' ), true ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
 	 * AJAX: one temporary-tank or to-do write (request()).
 	 */
 	public function ajax() {

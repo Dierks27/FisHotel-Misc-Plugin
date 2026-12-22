@@ -4688,6 +4688,30 @@
 	 * building (a due step once for the whole system, the feeding as one
 	 * line that opens to the tanks) and a block per temporary tank.
 	 */
+	/**
+	 * The Not checked block (0.46.39.1): its opening words, one line per
+	 * fish order and reason, under a line of several groups a closed
+	 * native details ("Show the 45 groups") with the fish, and the last
+	 * words once. Text only, never markup.
+	 */
+	function notCheckedBlock(block) {
+		return el('div', { class: 'fh-fd-missed-unchecked' }, [
+			el('p', { class: 'fh-fd-missed-unchecked__head', text: block.head || '' }),
+			el('ul', { class: 'fh-fd-missed-unchecked__lines' }, block.lines.map(function (line) {
+				return el('li', null, [
+					document.createTextNode(String(line.text || '')),
+					line.more && line.fish && line.fish.length ? el('details', { class: 'fh-fd-missed-unchecked__fish' }, [
+						el('summary', { text: line.more }),
+						el('ul', null, line.fish.map(function (fish) {
+							return el('li', { text: fish });
+						}))
+					]) : null
+				]);
+			})),
+			el('p', { class: 'fh-fd-missed-unchecked__foot', text: block.foot || '' })
+		]);
+	}
+
 	function renderTodayList() {
 		var list = state.screen.todoList;
 		var tk = tank();
@@ -4708,7 +4732,10 @@
 			if (list.missed) {
 				app.appendChild(missedBox(list.missed)); // What was missed in quarantine (0.46.39): first, above everything else.
 			}
-			if (list.not_checked_text) {
+			if (list.not_checked && list.not_checked.lines && list.not_checked.lines.length) {
+				// Not checked for missed steps (0.46.39.1): one line per fish order and reason, the fish behind it closed.
+				app.appendChild(notCheckedBlock(list.not_checked));
+			} else if (list.not_checked_text) {
 				// Fish in or back from a temporary tank (0.46.39): not checked for missed steps — quiet, no answer.
 				app.appendChild(el('p', { class: 'fh-fd-missed-unchecked', text: list.not_checked_text }));
 			}

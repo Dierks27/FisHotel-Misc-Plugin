@@ -334,12 +334,12 @@ function fh_desk( Fake_Store $s, $today ) {
  * not checked; that block is the one thing the page may add for them). Cut by plain string search.
  */
 function fh_without_unchecked( $html ) {
-	$at = strpos( $html, '<p class="fh-cr-missed-unchecked">' );
+	$at = strpos( $html, '<div class="fh-cr-missed-unchecked">' ); // 0.46.39.1: a block of lines.
 	if ( false === $at ) {
 		return $html;
 	}
-	$to = strpos( $html, "</p>\n", $at );
-	return substr( $html, 0, $at ) . substr( $html, $to + 5 );
+	$to = strpos( $html, "</p></div>\n", $at );
+	return substr( $html, 0, $at ) . substr( $html, $to + 11 );
 }
 
 $same = array();

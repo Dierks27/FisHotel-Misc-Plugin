@@ -1606,6 +1606,22 @@ button.fh-fd-occ:active {
 	overflow-wrap: anywhere;
 }
 
+/* One line per fish order and reason; the fish behind a line in a closed details (0.46.39.1). */
+.fh-fd-missed-unchecked p {
+	margin: 0;
+}
+
+.fh-fd-missed-unchecked ul {
+	margin: 4px 0;
+	padding-left: 20px;
+}
+
+.fh-fd-missed-unchecked summary {
+	cursor: pointer;
+	min-height: 32px;
+	line-height: 32px;
+}
+
 .fh-fd-missed__title {
 	margin: 0 0 4px;
 	font-size: 18px;

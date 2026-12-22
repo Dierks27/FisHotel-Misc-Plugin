@@ -1,0 +1,16 @@
+# What "git archive" leaves out — and so GitHub's zip of the main branch,
+# which is what the plugin's updater installs on a site. The tests, the
+# CI files and tools that only serve development stay in the repository;
+# the site gets only what the plugin loads, links to or describes.
+# tests/archive-contents-test.php fails the build if one of them would ship.
+
+# Every folder named tests, at any depth (the plugin's own and each section's).
+tests export-ignore
+
+# Git and CI files.
+/.gitattributes export-ignore
+/.gitignore export-ignore
+/.github export-ignore
+
+# Development tools (run by hand from a full copy; the site never runs them).
+/includes/sections/shop-app/tools export-ignore

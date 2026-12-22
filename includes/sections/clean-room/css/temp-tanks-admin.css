@@ -401,6 +401,45 @@ a.fh-cr-chip--todo {
 	color: var(--fh-text-secondary, #a0a0a0);
 }
 
+/* A day with no copper test (0.46.39.1): the same box folded behind a quiet, link-like line. */
+.fh-cr-reading-fold {
+	margin: 0 0 8px;
+	font-size: 13px;
+}
+
+.fh-cr-reading-fold > summary {
+	display: inline-block;
+	list-style: none;
+	cursor: pointer;
+	font-size: 12px;
+	color: var(--fh-text-secondary, #a0a0a0);
+	text-decoration: underline;
+	text-underline-offset: 2px;
+}
+
+.fh-cr-reading-fold > summary::-webkit-details-marker {
+	display: none;
+}
+
+.fh-cr-reading-fold > summary:hover {
+	color: var(--fh-accent, #00a0d2);
+}
+
+.fh-cr-reading-fold > summary:focus-visible {
+	outline: 2px solid var(--fh-accent, #00a0d2);
+	outline-offset: 2px;
+}
+
+.fh-cr-reading-fold[open] > summary {
+	margin-bottom: 6px;
+}
+
+.fh-cr-reading-fold__none {
+	margin: 0;
+	font-size: 12px;
+	color: var(--fh-text-secondary, #a0a0a0);
+}
+
 .fh-cr-todo-dose {
 	align-self: center;
 }
@@ -572,6 +611,20 @@ span.fh-cr-todo-tank.is-done {
 	border-radius: 4px;
 	color: var(--fh-text-secondary, #a0a0a0);
 	overflow-wrap: anywhere;
+}
+
+/* One line per fish order and reason; the fish behind a line in a closed details (0.46.39.1). */
+.fh-cr-missed-unchecked p {
+	margin: 0;
+}
+
+.fh-cr-missed-unchecked ul {
+	margin: 4px 0;
+	padding-left: 20px;
+}
+
+.fh-cr-missed-unchecked summary {
+	cursor: pointer;
 }
 
 /* Each answer a small form with only what it asks for (0.46.39). */
