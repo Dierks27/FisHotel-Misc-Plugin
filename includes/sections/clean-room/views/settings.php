@@ -243,7 +243,7 @@ $fh_from_attr = Sizes::SOURCE_ATTRIBUTE === $fh_standard['source'];
 							return 'name="steps[' . esc_attr( $fh_i ) . '][' . esc_attr( $name ) . ']"';
 						};
 						?>
-						<tr class="fh-cr-step" data-when="<?php echo esc_attr( $fh_step['rule']['type'] ?? 'day' ); ?>">
+						<tr class="fh-cr-step" data-when="<?php echo esc_attr( $fh_step['rule']['type'] ?? 'day' ); ?>" data-once="<?php echo (int) $fh_step['every'] > 0 ? '0' : '1'; ?>">
 							<td><input type="text" class="fh-cr-input" name="steps[<?php echo esc_attr( $fh_i ); ?>][label]" value="<?php echo esc_attr( $fh_step['label'] ); ?>" maxlength="80"></td>
 							<td>
 								<select class="fh-cr-input" name="steps[<?php echo esc_attr( $fh_i ); ?>][kind]">
@@ -288,6 +288,7 @@ $fh_from_attr = Sizes::SOURCE_ATTRIBUTE === $fh_standard['source'];
 				<button type="submit" class="button button-primary fh-cr-protocol-save"><?php echo esc_html( sprintf( /* translators: %s: template name */ __( 'Save "%s"', 'fishotel-misc-plugin' ), $template_name ) ); ?></button>
 				<button type="button" class="button fh-cr-protocol-reset"><?php echo esc_html( null !== Protocol::seed_template( $template_name ) ? __( 'Reset to the workbook\'s schedule', 'fishotel-misc-plugin' ) : __( 'Reset to the daily feeding', 'fishotel-misc-plugin' ) ); ?></button>
 			</p>
+			<p class="fh-cr-status fh-cr-protocol-said" role="status"></p>
 		</form>
 
 		<?php /* ── Missed steps in quarantine (0.46.39) ─────────── */ ?>

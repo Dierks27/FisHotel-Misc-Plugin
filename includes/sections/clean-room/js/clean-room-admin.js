@@ -205,6 +205,31 @@
 	}
 
 	/**
+	 * Until, when the way a step's day is given changes (pure, 0.46.41): by
+	 * a day number it is the last day number, by a rule the days in all, so
+	 * the same stretch is another number. Day 8 with 3 days in all is Until
+	 * 10. A last day before the day itself says nothing: empty. What is no
+	 * whole number stays as typed.
+	 *
+	 * @param {string} was   day|weekday|after, as it was.
+	 * @param {string} now   …and as it is chosen.
+	 * @param {*}      day   The day number (of a rule: the latest it gives).
+	 * @param {*}      until What Until holds.
+	 * @return {string}
+	 */
+	function untilFor(was, now, day, until) {
+		var text = String(until === null || typeof until === 'undefined' ? '' : until).replace(/^\s+|\s+$/g, '');
+		var from = parseInt(day, 10) || 1;
+		if ((was === 'day') === (now === 'day') || !/^\d+$/.test(text)) {
+			return text;
+		}
+		if (now === 'day') {
+			return String(Math.min(120, from + parseInt(text, 10) - 1));
+		}
+		return parseInt(text, 10) >= from ? String(parseInt(text, 10) - from + 1) : '';
+	}
+
+	/**
 	 * The import & re-ox fees a box count suggests: boxes × (per box +
 	 * re-ox) for the supplier / origin (case-insensitive; a rate with no
 	 * origin stands for every origin of the supplier), or null when no
@@ -1748,6 +1773,7 @@
 		wellFormed: wellFormed,
 		renumber: renumber,
 		followOptions: followOptions,
+		untilFor: untilFor,
 		bulkReadyFields: bulkReadyFields,
 		bulkCountText: bulkCountText,
 		suggestImportFees: suggestImportFees,
@@ -2126,6 +2152,7 @@
 				});
 				$after.val(offered.value);
 				$row.attr('data-when', when);
+				$row.attr('data-once', parseInt($row.find('[name$="[every]"], [data-field="every"]').val(), 10) > 0 ? '0' : '1'); // "days in all" says nothing of a step done once.
 				// A box the choice does not use can hold anything: it is not sent, and never stops the save.
 				$row.find('.fh-cr-stepday__part').each(function () {
 					var $part = $(this);
@@ -2142,10 +2169,13 @@
 		});
 
 		$(document).on('change', '.fh-cr-stepday__how', function () {
+			var $row = $(this).closest('tr');
+			var $until = $row.find('[name$="[until]"], [data-field="until"]');
+			$until.val(untilFor($row.attr('data-when') || 'day', this.value, $row.find('[name$="[day]"], [data-field="day"]').val(), $until.val()));
 			refreshSteps($(this).closest('.fh-cr-steps')); // The focus stays: the arrow keys walk through the choices.
 		});
 
-		$(document).on('input', '.fh-cr-steps [name$="[label]"], .fh-cr-steps [data-field="label"]', function () {
+		$(document).on('input', '.fh-cr-steps [name$="[label]"], .fh-cr-steps [data-field="label"], .fh-cr-steps [name$="[every]"], .fh-cr-steps [data-field="every"]', function () {
 			refreshSteps($(this).closest('.fh-cr-steps'));
 		});
 
@@ -2160,6 +2190,7 @@
 		// Protocol editor.
 		var $protocol = $('#fishotel-cleanroom-protocol');
 		var $weekLine = $protocol.find('.fh-cr-week-line');
+		var $saidHere = $protocol.find('.fh-cr-protocol-said'); // What Save answered, by its button: the notice is far up the page.
 		var weekAsk = 0;
 		var weekTimer = null;
 
@@ -2172,7 +2203,12 @@
 			if (weekTimer) {
 				root.clearTimeout(weekTimer);
 			}
-			if (!$protocol.find('tr[data-when="weekday"], tr[data-when="after"]').length) {
+			$saidHere.text(''); // Something was changed since.
+			// Read from the choices themselves: the rows' data-when is set by a handler that runs after this one.
+			var ruled = $protocol.find('.fh-cr-stepday__how').filter(function () {
+				return this.value === 'weekday' || this.value === 'after';
+			});
+			if (!ruled.length) {
 				weekAsk++;
 				showLine('', true);
 				return;
@@ -2191,6 +2227,10 @@
 		}
 
 		$protocol.on('input change', '.fh-cr-steps input, .fh-cr-steps select', askWeek);
+
+		$protocol.on('input change', '[name="used_for"]', function () {
+			$saidHere.text('');
+		});
 
 		function renumberRows() {
 			$('#fh-cr-protocol-table tbody tr').each(function (row) {
@@ -2239,6 +2279,7 @@
 		$protocol.on('submit', function (e) {
 			e.preventDefault();
 			renumberRows();
+			$saidHere.text('');
 			var $btn = $protocol.find('.fh-cr-protocol-save').prop('disabled', true);
 			$.post(ajaxUrl(), $protocol.serialize())
 				.done(function (res) {
@@ -2248,6 +2289,7 @@
 					}
 					weekAsk++;
 					showLine(res.data.line, true);
+					$saidHere.removeClass('is-error').addClass('is-ok').text(res.data.message || (i18n.saved || 'Saved.'));
 					notice('fishotel-misc-notice--success', res.data.message || (i18n.saved || 'Saved.'));
 				})
 				.fail(function (res) {

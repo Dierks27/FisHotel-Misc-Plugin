@@ -781,6 +781,7 @@ class Settings {
 		}
 
 		$store = new Store();
+		$was   = self::protocols()['templates'][ (string) $result['template'] ] ?? array();
 		self::note_plans( $store ); // The schedules as they were (0.46.39: each day keeps the schedule it had).
 		$protocols = self::save_protocols( $result['protocols'] );
 		if ( ! empty( $result['renamed'] ) ) {
@@ -789,6 +790,9 @@ class Settings {
 		self::note_plans( $store ); // And as they are from today.
 		self::follow_template_tags( $op, $result, $raw, $protocols );
 		$words = self::plan_words( $op );
+		if ( 'save' === $op ) {
+			$words = trim( $words . ' ' . self::today_words( $was, $protocols['templates'][ $result['template'] ] ?? array(), Missed::option() ) );
+		}
 
 		wp_send_json_success(
 			array(
@@ -819,6 +823,28 @@ class Settings {
 	public static function plan_words( $op ) {
 		if ( in_array( (string) $op, array( 'save', 'reset', 'make_default', 'delete' ), true ) ) {
 			return __( 'Missed steps: the days before today keep the schedule they had; from today this one counts.', 'fishotel-misc-plugin' );
+		}
+		return '';
+	}
+
+	/**
+	 * What the save of a schedule with a treatment run on a rule for its day
+	 * adds (pure, 0.46.41): a first dose the change puts on the very day it
+	 * is made was not on that morning's To do, so it is asked from the next
+	 * day (Missed::open_day(), as for every changed schedule). '' for a
+	 * schedule of day numbers, or when nothing was changed.
+	 *
+	 * @param array[] $was    The schedule as it was.
+	 * @param array[] $now    The schedule as it is saved.
+	 * @param array   $option Missed::option() (the run rules).
+	 * @return string
+	 */
+	public static function today_words( array $was, array $now, array $option ) {
+		foreach ( $was === $now ? array() : $now as $step ) {
+			$med = isset( $step['rule'] ) ? Protocol::medication_key( (string) $step['label'] ) : null;
+			if ( null !== $med && Courses::names_only( $step, $med ) && null !== Courses::rule( $med, $option ) ) {
+				return __( 'A first dose that this change puts on today is asked from tomorrow: to keep it on today, give it and log it today.', 'fishotel-misc-plugin' );
+			}
 		}
 		return '';
 	}
