@@ -294,6 +294,39 @@ class Shelf_Book {
 	}
 
 	/**
+	 * The day's ticks of a step that puts a medication in without naming it
+	 * or saying how much (Shelf::redosed()), so far. A count made after one
+	 * remembers it: when its amount is logged later that day, or the step is
+	 * ticked again, it is known for a dose from before the count. A tick that
+	 * names its medication needs no remembering.
+	 *
+	 * @param object $store Store.
+	 * @param string $day   Site date.
+	 * @param string $med   Medication key.
+	 * @param array  $meds  key => medication.
+	 * @return int[] Log row ids.
+	 */
+	private static function blind_ticks( $store, $day, $med, array $meds ) {
+		$by_id = self::by_id( $store );
+		$out   = array();
+		foreach ( (array) $store->day_logs( $day ) as $row ) {
+			if ( isset( $row['value'] ) || ! in_array( (string) $row['kind'], array( 'dose', 'water_change', 'other' ), true ) ) {
+				continue;
+			}
+			$tank = $by_id[ (int) ( $row['tank_id'] ?? 0 ) ] ?? null;
+			if ( $tank && Layout::is_slot( $tank ) ) {
+				$steps = (int) ( $tank['setup']['id'] ?? 0 ) === (int) ( $row['setup_id'] ?? 0 ) ? (array) ( $tank['setup']['steps'] ?? array() ) : array();
+			} else {
+				$steps = Protocol::steps_for( (array) $store->building( (int) ( $tank ? $tank['building_id'] : ( $row['building_id'] ?? 0 ) ) ) );
+			}
+			if ( in_array( (string) $med, Shelf::redosed( Import::strip_marker( (string) ( $row['note'] ?? '' ) ), (string) $row['kind'], $steps, $meds ), true ) ) {
+				$out[] = (int) $row['id'];
+			}
+		}
+		return $out;
+	}
+
+	/**
 	 * "5.1 g" as a page posted it → 5.1, "g"; null for anything else.
 	 *
 	 * @param mixed $text Posted.
@@ -330,9 +363,10 @@ class Shelf_Book {
 				$key  = isset( $raw['item'] ) && is_scalar( $raw['item'] ) ? (string) $raw['item'] : '';
 				$verb = isset( $raw['verb'] ) && is_scalar( $raw['verb'] ) ? (string) $raw['verb'] : '';
 				$row  = null;
+				$med  = Shelf::med_of( $key );
+				$now  = (string) $store->stamp();
 				if ( isset( $option['items'][ $key ] ) ) {
 					$needs = array();
-					$med   = Shelf::med_of( $key );
 					if ( 'count' === $verb && '' !== $med && isset( $meds[ $med ] ) && '' !== $option['items'][ $key ]['ordered'] && method_exists( $store, 'room_seen' ) ) {
 						// Whether the order is still waited for depends on what the quarantines need.
 						$protocols = Settings::protocols();
@@ -349,13 +383,14 @@ class Shelf_Book {
 					$option,
 					$raw,
 					array(
-						'now'     => (string) $store->stamp(),
+						'now'     => $now,
 						'today'   => $today,
 						'by'      => $by,
 						'who'     => $who,
 						'last_id' => (int) $store->last_log_id(),
 						'meds'    => $meds,
 						'row'     => $row,
+						'gone'    => 'count' === $verb && isset( $meds[ $med ] ) ? self::blind_ticks( $store, Replay::event_date( $now, Clean_Room::timezone() ), $med, $meds ) : array(),
 					)
 				);
 				return $result['option'] ?? null;

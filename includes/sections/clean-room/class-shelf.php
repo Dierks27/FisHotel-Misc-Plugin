@@ -47,7 +47,8 @@
  *            rev      counts every change (a press from an older page is refused)
  *            log      the last 20 changes: what, qty, left, at, by (the user's id), who (the name then)
  *   ticks  tank log row id => medication key => [ amount, unit ]; amount null = a dose nobody can tell the amount of
- *          (a step that says only "the combo", redosed())
+ *          (a step that says only "the combo", redosed()); one of those from before the count is kept when it was
+ *          ticked on the count's own day
  *
  * @package FisHotel\Misc\Sections\Clean_Room
  */
@@ -785,7 +786,8 @@ class Shelf {
 	 * @param array  $raw    verb, item, qty, unit, boxes, box, rev (the page's revision of the item), noted (with 'used': the
 	 *                       newest dose with no amount the page named, noted()).
 	 * @param array  $ctx    now (UTC), today (site date), by (user id), who (their name), last_id (the highest log id), meds,
-	 *                       row (the item's status() row now, null = not counted yet).
+	 *                       row (the item's status() row now, null = not counted yet), gone (with 'count' of a medication: the
+	 *                       log ids of the day's ticks that put it in without saying how much, Shelf_Book::blind_ticks()).
 	 * @return array{option: array, message: string}|array{error: string, reload?: bool}
 	 */
 	public static function press( array $option, array $raw, array $ctx ) {
@@ -879,6 +881,12 @@ class Shelf {
 				'added' => 0.0,
 			) + $was;
 			$note = array( 'count', (float) $qty, (float) $qty );
+			foreach ( array_keys( $tests ? array() : $option['ticks'] ) as $id ) {
+				unset( $option['ticks'][ $id ][ $med ] ); // From before this count …
+			}
+			foreach ( (array) ( $ctx['gone'] ?? array() ) as $id ) {
+				$option['ticks'][ (int) $id ][ $med ] = array( null, '' ); // … but the day's doses with no amount stay known: not one of them went in after it.
+			}
 			if ( '' !== $item['ordered'] ) {
 				// Counted above the level: the order is here (or not needed any more).
 				$now = self::judge(
@@ -970,7 +978,9 @@ class Shelf {
 
 	/**
 	 * The option without the amounts of ticks from before their medication's
-	 * count: they are never read again.
+	 * count: they are never read again. A tick with no amount stays: it says
+	 * that such a dose of the count's own day went in before it (press() has
+	 * taken out the older ones).
 	 *
 	 * @param array $option normalize().
 	 * @return array
@@ -978,7 +988,7 @@ class Shelf {
 	public static function prune( array $option ) {
 		foreach ( $option['ticks'] as $id => $amounts ) {
 			foreach ( array_keys( $amounts ) as $med ) {
-				if ( ! isset( $option['items'][ self::MED . $med ] ) || (int) $id <= (int) $option['items'][ self::MED . $med ]['id'] ) {
+				if ( ! isset( $option['items'][ self::MED . $med ] ) || ( null !== $option['ticks'][ $id ][ $med ][0] && (int) $id <= (int) $option['items'][ self::MED . $med ]['id'] ) ) {
 					unset( $option['ticks'][ $id ][ $med ] );
 				}
 			}

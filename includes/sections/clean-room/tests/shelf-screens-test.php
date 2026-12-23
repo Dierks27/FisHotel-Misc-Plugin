@@ -279,6 +279,34 @@ press_shelf( $s, d( 4 ), 'count', $metro_item, array( 'qty' => '39', 'unit' => '
 $row = shelf_now( $s, d( 4 ) )[ $metro_item ];
 check( 'counted again after it: the note is gone', 39000.0 === $row['left'] && 0 === $row['unknown'], json_encode( $row['uses'] ) );
 
+phone_act( $s, d( 4 ), 'dose', 901, array( 'medication' => 'metro', 'amount' => '0.8', 'unit' => 'g', 'whole' => 0, 'seen' => '' ) );
+check( '…its amount logged after that count: it was gone when he counted, still 39 g', 39000.0 === left( $s, d( 4 ), $metro_item ), json_encode( shelf_now( $s, d( 4 ) )[ $metro_item ]['uses'] ) );
+phone_act( $s, d( 4 ), 'dose', 901, array( 'medication' => 'metro', 'amount' => '0.5', 'unit' => 'g', 'whole' => 0, 'seen' => $s->clock ) );
+check( '…a second dose logged is a dose', 38500.0 === left( $s, d( 4 ), $metro_item ) );
+foreach ( $ways as $where => $press ) {
+	$s = $combo( 3 );
+	$press( $s );
+	press_shelf( $s, d( 4 ), 'count', $metro_item, array( 'qty' => '39', 'unit' => 'g' ) );
+	$tick( $s );
+	$row = shelf_now( $s, d( 4 ) )[ $metro_item ];
+	check( "ticked on $where, counted, ticked again: a dose from before the count, no note", 39000.0 === $row['left'] && 0 === $row['unknown'], json_encode( $row['uses'] ) );
+}
+delete_option( Shelf_Book::OPTION ); // Ticked before anything was counted at all: nothing is kept then.
+$tick( $s );
+press_shelf( $s, d( 4 ), 'count', $metro_item, array( 'qty' => '39', 'unit' => 'g' ) );
+phone_act( $s, d( 4 ), 'dose', 901, array( 'medication' => 'metro', 'amount' => '0.8', 'unit' => 'g', 'whole' => 0, 'seen' => '' ) );
+check( 'the very first count after such a tick: the same, still 39 g', 39000.0 === left( $s, d( 4 ), $metro_item ) );
+$s->buildings[6]['schedule'] = 'Trifecta';
+press_shelf( $s, d( 4 ), 'count', Shelf::MED . 'testaway', array( 'qty' => '5', 'unit' => 'g' ) );
+$s->log_building( 6, array( 'kind' => 'water_change', 'value' => null, 'note' => strtolower( $again ) ) );
+press_shelf( $s, d( 4 ), 'count', $metro_item, array( 'qty' => '39', 'unit' => 'g' ) );
+phone_act( $s, d( 4 ), 'dose', 611, array( 'medication' => 'metro', 'amount' => '2.5', 'unit' => 'g', 'whole' => 1, 'seen' => '' ) );
+check( '…ticked on a Spa building: the same; and never a medication that is not of the combo', 39000.0 === left( $s, d( 4 ), $metro_item ) && 0 === shelf_now( $s, d( 4 ) )[ Shelf::MED . 'testaway' ]['unknown'] );
+unset( $s->buildings[6]['schedule'] );
+$s->clock = d( 5 ) . ' 14:00:00';
+press_shelf( $s, d( 5 ), 'count', $metro_item, array( 'qty' => '38', 'unit' => 'g' ) );
+check( 'the next day\'s count keeps nothing of the days before', array() === Shelf_Book::option()['ticks'], json_encode( Shelf_Book::option()['ticks'] ) );
+
 // Such a dose taken off by hand ("Used some, not logged"): the panel no longer asks for it.
 $used = static function ( Shelf_Store $s, $today, $grams, array $more = array() ) use ( $metro_item ) {
 	return press_shelf( $s, $today, 'used', $metro_item, $more + array( 'qty' => $grams, 'unit' => 'g' ) );
