@@ -667,11 +667,17 @@ class Shelf {
 	 * What the quarantines still need of an item ('' when it cannot be told
 	 * exactly, or nothing is to come): "The quarantines running now need 6
 	 * more tests." and, when that is more than there is, how it compares.
+	 * When it cannot be told exactly but the part that is known is already
+	 * more than what is left, only that is said, with no number: the row is
+	 * red, and this is why.
 	 *
 	 * @param array $row status() row.
 	 * @return string
 	 */
 	public static function need_text( array $row ) {
+		if ( null === $row['need'] && '' !== $row['med'] && $row['left'] < ( $row['least'] ?? 0 ) ) {
+			return __( 'The quarantines running now need more than that.', 'fishotel-misc-plugin' );
+		}
 		if ( null === $row['need'] || $row['need'] <= 0 ) {
 			return '';
 		}

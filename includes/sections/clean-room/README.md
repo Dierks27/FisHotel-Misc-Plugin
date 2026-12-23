@@ -2612,8 +2612,9 @@ rather than guessed: a medication dosed to a level (Copper Power: it
 depends on the reading of the day) or typed, a water whose gallons are not
 known, a step that repeats with no last day, and the medications of "…,
 then the combo" while such a step is still to come. The sentence is then
-left out for that medication; the part that is known still makes it low
-when less than that is left. Fish held for "QT has not started" are not in it.
+left out for that medication; when the part that is known is already more
+than what is left, it is low all the same and the panel says "The
+quarantines running now need more than that." Fish held for "QT has not started" are not in it.
 
 **The reminder.** The copper tests are low at or below "Remind me at" (10
 to start with; 0 = never); a need larger than what is left is said on the

@@ -481,7 +481,7 @@ foreach ( array( '4.1' => true, '60' => false ) as $grams => $low ) {
 	$s = counted_room( 4, array( $metro_item => $grams ) );
 	shelf_temp( $s, 'Trifecta', 30, d( 4 ) );
 	$row_now = shelf_now( $s, d( 4 ) )[ $metro_item ];
-	check( "$grams g left, a need that cannot be told whole: " . ( $low ? 'low all the same (five doses of 5.1 g are known)' : 'not low' ) . ', and no sentence about it', $low === $row_now['low'] && null === $row_now['need'] && false === strpos( $row( shelf_dom( shelf_page( $s, d( 4 ) ) ), $metro_item ), 'The quarantines running now need' ), json_encode( array( $row_now['need'], $row_now['least'] ) ) );
+	check( "$grams g left, a need that cannot be told whole: " . ( $low ? 'low all the same (five doses of 5.1 g are known); the panel says why, without a number' : 'not low, and no sentence about it' ), $low === $row_now['low'] && null === $row_now['need'] && ( $low ? 0 === strpos( $row( shelf_dom( shelf_page( $s, d( 4 ) ) ), $metro_item ), 'Metronidazole: 4.1 g left The quarantines running now need more than that. Count' ) : false === strpos( $row( shelf_dom( shelf_page( $s, d( 4 ) ) ), $metro_item ), 'The quarantines running now need' ) ), json_encode( array( $row_now['need'], $row_now['least'] ) ) . $row( shelf_dom( shelf_page( $s, d( 4 ) ) ), $metro_item ) );
 }
 
 // The Today filter itself, against the class's own reads.
