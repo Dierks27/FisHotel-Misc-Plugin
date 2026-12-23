@@ -2,8 +2,11 @@
 /**
  * On the shelf, the book (0.46.40): the one place the count is read and
  * written. The rules are Shelf's, the look ahead is Shelf_Need's; here are
- * the option, the one query for the rows since the count, the amount a
- * tick stands for, the panel's presses and the Today line.
+ * the option, the query for the rows since the count, the amount a tick
+ * stands for, the panel's presses and the Today line. A screen that shows
+ * the count makes two small queries for it: the option and those rows —
+ * the tanks and the buildings are the ones its room was just read from
+ * (Store::room_seen()).
  *
  * Never shop stock: no product, price or stock of the shop is read or
  * changed here.
@@ -129,6 +132,19 @@ class Shelf_Book {
 	}
 
 	/**
+	 * The tanks or the buildings as the room of this request was read from
+	 * them; read here only when no room was (a press on the panel).
+	 *
+	 * @param object $store Store.
+	 * @param string $what  tanks | buildings.
+	 * @return array[]
+	 */
+	private static function layout( $store, $what ) {
+		$seen = method_exists( $store, 'room_seen' ) ? $store->room_seen() : null;
+		return ! empty( $seen[ $what ] ) ? (array) $seen[ $what ] : (array) $store->$what();
+	}
+
+	/**
 	 * Tanks by id.
 	 *
 	 * @param object $store Store.
@@ -136,7 +152,7 @@ class Shelf_Book {
 	 */
 	private static function by_id( $store ) {
 		$out = array();
-		foreach ( (array) $store->tanks() as $tank ) {
+		foreach ( self::layout( $store, 'tanks' ) as $tank ) {
 			$out[ (int) $tank['id'] ] = $tank;
 		}
 		return $out;
@@ -284,9 +300,12 @@ class Shelf_Book {
 		$today    = (string) $ctx['today'];
 		$meds     = Medications::from_settings( $settings );
 		$result   = array( 'error' => __( 'It could not be saved. Try again.', 'fishotel-misc-plugin' ) );
+		$by       = (int) ( $ctx['base']['actor_id'] ?? 0 );
+		$user     = $by > 0 && function_exists( 'get_userdata' ) ? get_userdata( $by ) : null; // Who presses is in memory; whoever looks at it later would cost a query.
+		$who      = is_object( $user ) ? (string) ( $user->display_name ?? '' ) : '';
 		self::change(
 			$store,
-			static function ( array $option ) use ( $store, $settings, $today, $meds, $ctx, $raw, &$result ) {
+			static function ( array $option ) use ( $store, $settings, $today, $meds, $by, $who, $raw, &$result ) {
 				$key  = isset( $raw['item'] ) && is_scalar( $raw['item'] ) ? (string) $raw['item'] : '';
 				$verb = isset( $raw['verb'] ) && is_scalar( $raw['verb'] ) ? (string) $raw['verb'] : '';
 				$row  = null;
@@ -311,7 +330,8 @@ class Shelf_Book {
 					array(
 						'now'     => (string) $store->stamp(),
 						'today'   => $today,
-						'by'      => (int) ( $ctx['base']['actor_id'] ?? 0 ),
+						'by'      => $by,
+						'who'     => $who,
 						'last_id' => (int) $store->last_log_id(),
 						'meds'    => $meds,
 						'row'     => $row,
@@ -459,10 +479,10 @@ class Shelf_Book {
 	 */
 	private static function water_names( $store ) {
 		$out = array();
-		foreach ( (array) $store->buildings() as $building ) {
+		foreach ( self::layout( $store, 'buildings' ) as $building ) {
 			$out[ 'b' . (int) $building['id'] ] = Layout::building_label( $building );
 		}
-		foreach ( (array) $store->tanks() as $tank ) {
+		foreach ( self::layout( $store, 'tanks' ) as $tank ) {
 			if ( Layout::is_slot( $tank ) && ! empty( $tank['setup']['id'] ) ) {
 				$out[ 's' . (int) $tank['setup']['id'] ] = Layout::tank_label( $tank );
 			}
@@ -483,7 +503,7 @@ class Shelf_Book {
 	/**
 	 * One change in words: "12-18-26 09:05 · counted: 2 · Pat".
 	 *
-	 * @param array $entry what, qty, left, at, by.
+	 * @param array $entry what, qty, left, at, by, who.
 	 * @param array $row   status() row.
 	 * @return string
 	 */
@@ -514,9 +534,8 @@ class Shelf_Book {
 			/* translators: %s: how much */
 			$bits[] = sprintf( __( 'then %s left', 'fishotel-misc-plugin' ), Shelf::qty( $entry['left'], $row['unit'] ) );
 		}
-		$user = $entry['by'] > 0 && function_exists( 'get_userdata' ) ? get_userdata( $entry['by'] ) : null;
-		if ( is_object( $user ) && '' !== (string) ( $user->display_name ?? '' ) ) {
-			$bits[] = (string) $user->display_name;
+		if ( '' !== (string) ( $entry['who'] ?? '' ) ) {
+			$bits[] = (string) $entry['who'];
 		}
 		return implode( ' · ', $bits );
 	}

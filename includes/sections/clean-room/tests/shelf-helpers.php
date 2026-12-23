@@ -41,9 +41,35 @@ foreach ( array( 'selected', 'checked', 'disabled' ) as $fh_word ) {
 	}
 }
 
+// Who pressed: a user that is not in memory costs the real get_userdata() two queries, so its calls are counted.
+if ( ! function_exists( 'get_userdata' ) ) {
+	function get_userdata( $id ) {
+		$GLOBALS['fh_userdata_calls'] = ( $GLOBALS['fh_userdata_calls'] ?? 0 ) + 1;
+		return (object) array( 'ID' => (int) $id, 'display_name' => 'Test Keeper' );
+	}
+}
+
 /** The stand-in store with a database that can fail: no row with an id of fail_after or higher is written. */
 class Shelf_Store extends Lines_Store {
 	public $fail_after = 0;
+	/** How often each read that is a query of its own on the real Store ran. */
+	public $calls = array();
+	public function tanks( $include_offline = true ) {
+		$this->calls['tanks'] = ( $this->calls['tanks'] ?? 0 ) + 1;
+		return parent::tanks( $include_offline );
+	}
+	public function buildings() {
+		$this->calls['buildings'] = ( $this->calls['buildings'] ?? 0 ) + 1;
+		return parent::buildings();
+	}
+	public function day_logs( $date ) {
+		$this->calls['day_logs'] = ( $this->calls['day_logs'] ?? 0 ) + 1;
+		return parent::day_logs( $date );
+	}
+	public function shelf_rows( $from ) {
+		$this->calls['shelf_rows'] = ( $this->calls['shelf_rows'] ?? 0 ) + 1;
+		return parent::shelf_rows( $from );
+	}
 	public function next_id() {
 		return $this->last_log_id() + 1;
 	}

@@ -347,13 +347,49 @@ check( '…nothing while Systems is switched off', array() === $filter() );
 
 echo "6. The queries\n";
 
-$s        = counted_room( 6, array( 'copper_test' => 20, $metro_item => 43.2, $fluke_item => 10 ) );
-$s->reads = array();
-shelf_page( $s, d( 6 ) );
-$desk_reads = $s->reads;
-$s->reads   = array();
-Front_Desk::screen_from( $s, 521, $settings, d( 6 ) );
-check( 'three things counted: one query on the desk\'s To do, one on the phone', 1 === ( $desk_reads['shelf_rows'] ?? 0 ) && 1 === ( $s->reads['shelf_rows'] ?? 0 ), json_encode( array( $desk_reads, $s->reads ) ) );
+// The option is one query (it is not autoloaded); beside it only the rows since the count. The tanks, the buildings and
+// the day's log are what the room was just read from; who pressed is in the change itself.
+$cost = static function ( Shelf_Store $s ) use ( $settings, $protocols ) {
+	$out = array();
+	foreach (
+		array(
+			'desk'  => static function () use ( $s ) { shelf_page( $s, d( 6 ) ); },
+			'phone' => static function () use ( $s, $settings ) { Front_Desk::screen_from( $s, 521, $settings, d( 6 ) ); },
+			'today' => static function () use ( $s, $settings, $protocols ) {
+				$s->room( d( 6 ), $settings, $protocols );
+				$status = Shelf_Book::status( $s, d( 6 ), $settings );
+				null === $status ? null : Shelf_Book::today_line( $status, '' );
+			},
+		) as $screen => $draw
+	) {
+		$s->calls                     = array();
+		$GLOBALS['fh_userdata_calls'] = 0;
+		$draw();
+		$out[ $screen ] = $s->calls + array( 'shelf_rows' => 0, 'users' => $GLOBALS['fh_userdata_calls'] );
+		ksort( $out[ $screen ] );
+	}
+	return $out;
+};
+$s = counted_room( 6, array( 'copper_test' => 20, $metro_item => 43.2, $fluke_item => 10 ) );
+shelf_post( $s, d( 6 ), array( 'act' => 'todo_reading', 'scope' => 'system', 'building' => '5', 'value' => '2.4' ) );
+press_done( $s, d( 6 ), 'b5', shelf_line( $s, d( 6 ), 'b5', 'Metronidazole' ) );
+$cost( $s ); // What a first screen of a request keeps is kept: only the count differs between the next two.
+$counted = $cost( $s );
+$option  = get_option( Shelf_Book::OPTION );
+delete_option( Shelf_Book::OPTION );
+$nothing = $cost( $s );
+update_option( Shelf_Book::OPTION, $option );
+foreach ( $counted as $screen => $calls ) {
+	$more = array();
+	foreach ( $calls as $what => $n ) {
+		if ( $n !== ( $nothing[ $screen ][ $what ] ?? 0 ) ) {
+			$more[ $what ] = $n - ( $nothing[ $screen ][ $what ] ?? 0 );
+		}
+	}
+	check_same( "three things counted, a reading and a dose since: $screen reads the rows since the count and nothing more", array( 'shelf_rows' => 1 ), $more );
+}
+check( '…and the day\'s log once for the whole To do (as the room reads it)', ( $counted['desk']['day_logs'] ?? 0 ) === ( $counted['today']['day_logs'] ?? 0 ), json_encode( $counted ) );
+check( 'a change says who made it', false !== strpos( shelf_page( $s, d( 6 ) ), 'counted: 20 · Test Keeper' ) );
 $src = (string) file_get_contents( dirname( __DIR__ ) . '/class-store.php' );
 check( '…the one of the store: what it reads, never the imported rows', false !== strpos( $src, "WHERE logged_at >= %s AND kind IN ('copper','dose') AND source <> 'import'" ) );
 $where = array();

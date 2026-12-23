@@ -44,7 +44,7 @@
  *            remind   "Remind me at" (null = not set)
  *            ordered  the day "I ordered more" was pressed ('' = not)
  *            rev      counts every change (a press from an older page is refused)
- *            log      the last 20 changes: what, qty, left, at, by
+ *            log      the last 20 changes: what, qty, left, at, by (the user's id), who (the name then)
  *   ticks  tank log row id => medication key => [ amount, unit ]
  *
  * @package FisHotel\Misc\Sections\Clean_Room
@@ -125,6 +125,7 @@ class Shelf {
 						'left' => isset( $entry['left'] ) && is_numeric( $entry['left'] ) ? (float) $entry['left'] : null,
 						'at'   => (string) ( $entry['at'] ?? '' ),
 						'by'   => (int) ( $entry['by'] ?? 0 ),
+						'who'  => (string) ( $entry['who'] ?? '' ),
 					);
 				}
 			}
@@ -687,7 +688,7 @@ class Shelf {
 	 *
 	 * @param array  $option normalize().
 	 * @param array  $raw    verb, item, qty, unit, boxes, box, remind, rev (the page's revision of the item).
-	 * @param array  $ctx    now (UTC), today (site date), by (user id), last_id (the highest log id), meds,
+	 * @param array  $ctx    now (UTC), today (site date), by (user id), who (their name), last_id (the highest log id), meds,
 	 *                       row (the item's status() row now, null = not counted yet).
 	 * @return array{option: array, message: string}|array{error: string, reload?: bool}
 	 */
@@ -843,6 +844,7 @@ class Shelf {
 				'left' => $note[2],
 				'at'   => (string) $ctx['now'],
 				'by'   => (int) $ctx['by'],
+				'who'  => (string) ( $ctx['who'] ?? '' ),
 			)
 		);
 		$item['log']             = array_slice( $item['log'], 0, self::KEEP );

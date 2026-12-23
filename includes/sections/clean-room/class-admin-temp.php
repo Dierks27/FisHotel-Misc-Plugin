@@ -352,7 +352,8 @@ class Admin_Temp {
 		$protocols = is_array( $protocols ) ? $protocols : Settings::protocols();
 		$meds      = Medications::from_settings( $settings );
 		$tanks     = (array) $store->tanks();
-		$day       = null; // The day's log rows, read once for every block.
+		$seen      = method_exists( $store, 'room_seen' ) ? $store->room_seen() : null;
+		$day       = is_array( $seen ) && (string) $seen['today'] === (string) $today ? (array) $seen['rows'] : null; // The day's log rows: the ones the room was just read from, else read once for every block.
 		foreach ( (array) ( $list['blocks'] ?? array() ) as $b => $block ) {
 			$temp    = 'temp' === (string) ( $block['type'] ?? '' );
 			$tank    = $temp ? self::tank_of( $tanks, (int) ( $block['tank_id'] ?? 0 ) ) : self::water_tank( $tanks, (int) ( $block['building_id'] ?? 0 ) );
