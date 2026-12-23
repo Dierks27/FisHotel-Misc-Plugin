@@ -2313,7 +2313,11 @@ phone (*Today* on the tank picker).
   The phone's Dose sheet and voice ask nothing of the kind: they are as
   they were. Nothing is written when the line was ticked or dosed since the
   page was drawn, when the suggestion changed (the gallons, the rate) or
-  when the step is not due: the answer says so and the page reloads.
+  when the step is not due: the answer says so ("Metronidazole 7 g was
+  logged in this water at 09:00, after this page was opened. Nothing was
+  logged now.") and the page reloads. The answer stands on its line at full
+  strength, though a done line is faded. A press that is refused takes the
+  answer of the press before off the page.
 - **At the top**: how many things are left ("8 things left to do of
   11"), "All done" when it is, and the copper flags, worded as the tank
   screen flags them: a last reading below the floor ("Building 500 · Cu
@@ -2540,7 +2544,8 @@ was done".
 
 - **One copper reading is one test.** The same number typed again in the
   same water within 10 minutes is the same test, also with the dot in
-  another place (24, then 2.4: a slip). Any other number is another test —
+  another place (24, then 2.4: a slip), also over midnight. Any other number
+  is another test —
   counting one too many reminds early, one too few reminds too late. The
   same water = a building and all its tanks; a temporary tank is its own.
 - **One dose is one dose.** A logged amount is taken off as it is. A line
@@ -2552,8 +2557,19 @@ was done".
   nobody can tell is not guessed: "1 dose with no amount — take it off by
   hand." A unit that does not convert (tsp against g) is not taken off and
   is listed as not counted.
-- **Never counted:** imported rows, a dose as a test, a test without a
-  number, "Not done", anything from before the count.
+- **A step that only says "the combo"** (`Shelf::redosed()`). Trifecta doses
+  "Metronidazole + Kanamycin + Furan-2" on day 1 and again on days 3 to 15
+  with "25 % water change, then the combo", which names no medication and no
+  amount. Ticked, it is 1 dose with no amount for each counted medication of
+  the schedule's "A + B + C" line (with no such line: of all its dose
+  lines). The same for a water change that says "then" and names the
+  medication. Log the amount on the Dose sheet that day, or take it off by
+  hand.
+- **Never counted:** imported rows, a dose as a test, "Not done", anything
+  from before the count, and a copper test with no number: the desk's
+  "Copper test" ticked Done, or a missed one answered "Done late, on this
+  day". Type the reading instead, or press "Used one, not logged". The panel
+  says so.
 - **How a tick's amount is kept.** In this feature's own option, by the
   log row's id (`Shelf_Book::ticked()`), fixed when it is ticked: the
   gallons or the rate changed later never change it. The log row stays the
@@ -2590,11 +2606,14 @@ more tests." / "… 25.5 g more." is not a rate: `Shelf_Need::look()` draws
 tomorrow's To do and the day after's with the plugin's own code
 (`Missed::room()`, `Todo::build()`), each day's lines taken as done, until
 nothing is asked any more, and adds up what those lists ask. So a run that
-moved or started over, a planned extra and two batches in one water are in
-it as To do will show them. Not told rather than guessed: a medication
-dosed to a level (Copper Power: it depends on the reading of the day) or
-typed, a water whose gallons are not known, a step that repeats with no
-last day. Fish held for "QT has not started" are not in it.
+moved or started over (also past the schedule's last day), a planned extra
+and two batches in one water are in it as To do will show them. Not told
+rather than guessed: a medication dosed to a level (Copper Power: it
+depends on the reading of the day) or typed, a water whose gallons are not
+known, a step that repeats with no last day, and the medications of "…,
+then the combo" while such a step is still to come. The sentence is then
+left out for that medication; the part that is known still makes it low
+when less than that is left. Fish held for "QT has not started" are not in it.
 
 **The reminder.** The copper tests are low at or below "Remind me at" (10
 to start with; 0 = never); a need larger than what is left is said on the
@@ -2620,9 +2639,11 @@ its stock.
 **Stored:** one option, `fishotel_cleanroom_shelf`, not autoloaded; its
 shape stands at the head of `class-shelf.php`. No table, nothing written
 by an update. Deleting the option puts everything back to "not counted
-yet". **Read:** the option alone while nothing is counted; then one query
-on the `logged_at` key on the desk's To do, the phone's screens and Today —
-nowhere else, and never on the shop's pages.
+yet". **Read:** two small queries on the desk's To do, on each of the
+phone's screens and on Today — the option, and the rows since the count (on
+the `logged_at` key); while nothing is counted the option alone. The tanks,
+the buildings and the day's log are the ones that screen's room was just
+read from. Nowhere else, and never on the shop's pages.
 
 ### Known limits (0.46.40)
 
@@ -2632,6 +2653,13 @@ nowhere else, and never on the shop's pages.
   as one.
 - A dose ticked Done with more or less than suggested counts as suggested:
   type the amount on the line before pressing.
+- While a tank runs Trifecta, what the quarantines need of its medications
+  is not told: the schedule does not say how much goes in again. Set "Remind
+  me at" for them. Only the words "combo", "combination" and "then <a
+  medication>" are understood; any other wording of the owner's own ("water
+  change, dose again") is not, and nothing is counted for it.
+- A missed line of several medications answered "Done late, on this day"
+  takes nothing off (one medication: the dose is logged first, so it does).
 - The need knows the quarantines running now (and groups whose QT start is
   already set for a later day), not a fish order still to come.
 - Two medications in one jar, or one medication in two rows of the list,

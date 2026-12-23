@@ -67,7 +67,7 @@ php  includes/sections/clean-room/tests/todo-dose-test.php   # 0.46.38: the desk
 php  includes/sections/clean-room/tests/todo-reading-fold-test.php # 0.46.39.1: the desk's copper reading row open on a day a reading is owed (a copper test today, a raised chip, a missed copper line, the hold, a copper dose that says "test first"), folded behind "Log a copper reading" on every other day, open after a reading logged from it
 php  includes/sections/clean-room/tests/reading-once-test.php  # 0.46.40: one copper reading is written once when a dose for the whole building follows it
 php  includes/sections/clean-room/tests/shelf-test.php         # 0.46.40: On the shelf, the rules — what a test and a dose use up, since the count, the level, the one line, every press and refusal, the stored shape
-php  includes/sections/clean-room/tests/shelf-need-test.php    # 0.46.40: what the quarantines still need, by hand and against the real To do walked day by day (FH_NEED_ROOMS=<n> for more random rooms)
+php  includes/sections/clean-room/tests/shelf-need-test.php    # 0.46.40: what the quarantines still need, by hand and against the real To do walked day by day (FH_NEED_ROOMS=<n> for more random rooms, FH_NEED_MISSED=all for every way of missing the first eight doses)
 php  includes/sections/clean-room/tests/shelf-dose-line-test.php # 0.46.40: the amount on a dose line — the same row as the phone's Dose sheet, Done, the question above 1.5 times, several medications, stale pages
 php  includes/sections/clean-room/tests/shelf-screens-test.php # 0.46.40: every path counts, the panel, the reminder on three screens, the queries; every other screen the same with and without counts
 php  includes/sections/clean-room/tests/courses-run-test.php   # 0.46.39: medication runs — the rules, a schedule's plan, the walk through the real doses (every case worked by hand, the owner's own examples)
@@ -1495,10 +1495,13 @@ system temp directory (`FH_TEST_TMP` overrides).
 - **shelf-need-test.php** (0.46.40) — `Shelf_Need` on the owner's schedule
   (days 1, 2, 3, 6, 7, 14, 15; two waters; two batches in one water;
   Metronidazole with days done, a missed day that moved the run, two waters
-  of different gallons, a planned extra, a temporary tank) and on 25 seeded
-  random rooms: each is also WALKED on the real `Store` stand-in, every
-  morning's open lines counted from the words of the line and logged, and
-  the need of the first morning must be that sum, day by day.
+  of different gallons, a planned extra, a temporary tank, Trifecta's "then
+  the combo") and on 15 seeded random rooms: each is also WALKED on the real
+  `Store` stand-in, every morning's open lines counted from the words of the
+  line and logged. The need told on EVERY morning, also past the schedule's
+  last day, must be the sum of what is asked from there on; and one group of
+  each kind must give what every group on its own gives, with fish lost and
+  counted again.
 
 - **shelf-dose-line-test.php** (0.46.40) — the amount box on the desk page;
   Log dose against the phone's Dose sheet: the same row and, on five days,
@@ -1509,8 +1512,11 @@ system temp directory (`FH_TEST_TMP` overrides).
   every way a page can be out of date; what is refused.
 
 - **shelf-screens-test.php** (0.46.40) — nothing before the first count
-  (no query either); every real write path; the amount of a tick kept while
-  the gallons change; the panel's words; the reminder on the desk, Today and
+  (only the option is read); every real write path; the amount of a tick kept
+  while the gallons change, before and after the press; "then the combo"; a
+  test typed again over midnight; what 100000 typed into each box of the
+  panel answers; every read that is a query, on three screens; the panel's
+  words; the reminder on the desk, Today and
   the phone; and six days of work played twice, with four things counted and
   with none: every row, answer and screen the same.
 
