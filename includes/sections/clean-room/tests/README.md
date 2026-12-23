@@ -69,6 +69,7 @@ php  includes/sections/clean-room/tests/reading-once-test.php  # 0.46.40: one co
 php  includes/sections/clean-room/tests/shelf-test.php         # 0.46.40: On the shelf, the rules — what a test and a dose use up, since the count, the level, the one line, every press and refusal, the stored shape
 php  includes/sections/clean-room/tests/schedule-rule-test.php # 0.46.41: a step's day by a rule — the resolver against the calendar, the stored shape, the words, the editor's rows
 php  includes/sections/clean-room/tests/schedule-rule-room-test.php # 0.46.41: the rule in the whole room, the real first dose, and a schedule changed to it (FH_RULE_ROOMS=<n> for more random rooms)
+php  includes/sections/clean-room/tests/schedule-rule-change-test.php # 0.46.41: a schedule changed to a rule once doses were given — the bath day, a batch that is not checked, two batches a week apart
 php  includes/sections/clean-room/tests/schedule-rule-screens-test.php # 0.46.41: the schedule editor in Settings, a temporary tank's own copy
 node includes/sections/clean-room/tests/schedule-rule-editor.test.js # 0.46.41: the schedule editor's own script on a small page: the line before Save, Until, what Save answers
 php  includes/sections/clean-room/tests/shelf-need-test.php    # 0.46.40: what the quarantines still need, by hand and against the real To do walked day by day (FH_NEED_ROOMS=<n> for more random rooms, FH_NEED_MISSED=all for every way of missing the first eight doses)
@@ -1546,7 +1547,13 @@ system temp directory (`FH_TEST_TMP` overrides).
   The bath day by a rule (who came into a running quarantine, a past
   order), a rule put in and taken out against its own day numbers — also
   when the two doses are no run for that QT start —, and two batches of
-  which only one has a run on its days.
+  which only one has a run on its days. A temporary tank by its own
+  treatment start: the shelf's need, a past order, a group's own read.
+- **schedule-rule-change-test.php** (0.46.41) — the rule saved once doses
+  were given, the numbers the README names: between the two doses the bath
+  moves, from the day after the second it stays; a batch that is not
+  checked for missed steps is asked the second dose too soon or never; two
+  batches in one building a week apart.
 - **schedule-rule-screens-test.php** (0.46.41) — the editor as drawn posts
   back what it was drawn from, the line before Save, the right and the
   nonce, what a save says, a temporary tank's copy, moves by hand, its log.

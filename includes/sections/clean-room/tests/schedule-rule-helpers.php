@@ -41,6 +41,27 @@ function rr_owner_steps( $weekday = 3, $days = 6 ) {
 	return Protocol::normalize( $steps );
 }
 
+/** The fluke lines a building's To do has open on a day: "<label>". */
+function asked_on( Lines_Store $s, $building, $today ) {
+	global $settings, $protocols, $fname;
+	$out = array();
+	foreach ( $s->room( $today, $settings, $protocols )['todo']['blocks'] as $block ) {
+		foreach ( 'system' === $block['type'] && (int) $building === (int) $block['building_id'] ? $block['items'] : array() as $item ) {
+			if ( 0 === strpos( $item['label'], $fname ) && empty( $item['done'] ) ) {
+				$out[] = $item['label'];
+			}
+		}
+	}
+	return $out;
+}
+
+/** Everything but the fluke treatment done for a building from a day through a day: copper, tests, metro on the plan's days of $start. */
+function others_done( Lines_Store $s, $bid, $start, $from, $through ) {
+	for ( $date = $from; strcmp( $date, $through ) <= 0; $date = Replay::add_days( $date, 1 ) ) {
+		perfect( $s, $bid, $start, $date, $date, array( 'fluke@' . $date ) );
+	}
+}
+
 /** Save the schedules as Settings does (the plan log before and after), on a day. */
 function rr_save( Lines_Store $s, array $option, $today ) {
 	global $protocols;

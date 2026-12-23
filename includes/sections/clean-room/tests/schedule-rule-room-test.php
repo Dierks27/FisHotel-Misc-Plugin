@@ -12,7 +12,8 @@
  *   whose QT started on a Wednesday is in quarantine: every screen the
  *   same, day by day, before, on and after the change, in random rooms.
  * - Another QT start: what a changed schedule always does (README) — also
- *   to the bath, and on the very day of the change.
+ *   to the bath, and on the very day of the change. (Saved between the
+ *   two doses, and two batches a week apart: schedule-rule-change-test.php.)
  *
  * FH_RULE_ROOMS=300 lives more rooms (CI: 10).
  *
@@ -42,27 +43,6 @@ $ruled['templates']['14 Day CM'] = rr_owner_steps();
 /** The next given weekday after a date, by PHP's own calendar. */
 function model_next( $date, $day = 'wednesday' ) {
 	return ( new DateTimeImmutable( $date, new DateTimeZone( 'UTC' ) ) )->modify( 'next ' . $day )->format( 'Y-m-d' );
-}
-
-/** The fluke lines a building's To do has open on a day: "<label>". */
-function asked_on( Lines_Store $s, $building, $today ) {
-	global $settings, $protocols, $fname;
-	$out = array();
-	foreach ( $s->room( $today, $settings, $protocols )['todo']['blocks'] as $block ) {
-		foreach ( 'system' === $block['type'] && (int) $building === (int) $block['building_id'] ? $block['items'] : array() as $item ) {
-			if ( 0 === strpos( $item['label'], $fname ) && empty( $item['done'] ) ) {
-				$out[] = $item['label'];
-			}
-		}
-	}
-	return $out;
-}
-
-/** Everything but the fluke treatment done for a building from a day through a day: copper, tests, metro on the plan's days of $start. */
-function others_done( Lines_Store $s, $bid, $start, $from, $through ) {
-	for ( $date = $from; strcmp( $date, $through ) <= 0; $date = Replay::add_days( $date, 1 ) ) {
-		perfect( $s, $bid, $start, $date, $date, array( 'fluke@' . $date ) );
-	}
 }
 
 echo "1. Every QT start day, both Spa buildings: asked on the Wednesday and the Tuesday, on no other day\n";
@@ -578,5 +558,56 @@ check( 'the Wednesday batch runs it; the Monday batch keeps the broken run it ha
 $said = implode( ' / ', texts( m( $s, '2026-12-26' ) ) );
 check( '…its line says so, and To do asks the medication of nobody', false !== strpos( $said, 'dose 2 was due by 12-21-26' ) && false !== strpos( $said, 'nothing more of this run is asked there' ) && array() === asked_on( $s, 5, '2026-12-26' ), $said );
 check( '…on 12-30 it is asked once, for the Wednesday batch', array( $one ) === asked_on( $s, 5, '2026-12-30' ), json_encode( asked_on( $s, 5, '2026-12-30' ) ) );
+
+echo "13. A temporary tank's own treatment start, wherever a tank is read\n";
+$tank_in = static function ( $s, $steps, $start ) {
+	$s->insert_setup( array( 'tank_id' => tank_id( $s, 901 ), 'slot' => 1, 'name' => 'Hospital', 'kind' => 'quarantine', 'purpose' => 'test', 'gallons' => 30, 'template' => '14 Day CM', 'steps' => $steps, 'start_date' => $start ) );
+};
+// The shelf's need: nothing but a tank from Wednesday 12-09 — day 8 and 14, the last thing it asks.
+$looked = static function ( array $steps ) use ( $tank_in ) {
+	global $settings, $protocols, $fk;
+	$s        = fresh();
+	$s->clock = '2026-12-09 15:00:00';
+	$tank_in( $s, $steps, '2026-12-09' );
+	$out = array();
+	foreach ( array( '2026-12-09', '2026-12-17', '2026-12-21', '2026-12-22', '2026-12-23' ) as $today ) {
+		$s->clock = $today . ' 15:00:00';
+		$s->room( $today, $settings, $protocols );
+		$need  = Shelf_Need::look( $s->room_seen(), $today, $settings, $protocols, true, array( $fk ), Medications::from_settings( $settings ) );
+		$out[] = $need['meds'][ $fk ];
+	}
+	return $out;
+};
+$fluke_only = static function ( array $steps ) {
+	return array_values( array_intersect_key( $steps, array( 5 => 1, 6 => 1 ) ) );
+};
+$by_number  = $looked( $fluke_only( Protocol::seed() ) );
+check( 'the need of a tank on day numbers: two doses, then one, then none', 5 === count( $by_number ) && $by_number[0] > 0 && $by_number[0] > $by_number[1] && $by_number[1] > 0 && $by_number[1] === $by_number[3] && 0.0 === (float) $by_number[4], json_encode( $by_number ) );
+check_same( '…by the rule: the same', $by_number, $looked( $fluke_only( rr_owner_steps() ) ) );
+
+// A past order: a tank from Monday 12-07, its bath by the rule on day 11 (12-17; stored as day 16, 12-22). A group with a
+// QT start of its own (Wed 12-09) stood in it when missed steps began, and went to a building later.
+foreach ( array( '2026-12-18' => true, '2026-12-17' => false ) as $since => $past ) {
+	$s        = fresh( array( 'since' => $since ) );
+	$s->clock = '2026-12-07 15:00:00';
+	$tank_in( $s, $bath_steps['templates']['14 Day CM'], '2026-12-07' );
+	$id       = group( $s, 901, 'Test Goby', 2, '2026-12-09' );
+	$s->clock = '2026-12-18 15:00:00';
+	move( $s, $id, 901, 511, '2026-12-18' );
+	check( "missed steps counted from $since, the tank's bath of 12-17 " . ( $past ? 'before it: a past order, not on the list' : 'not before it: on the "Not checked" list' ), $past === ! isset( not_checked_of( m( $s, '2026-12-19' ) )[ $id ] ), json_encode( not_checked_of( m( $s, '2026-12-19' ) ) ) );
+}
+
+// Every water a group's clock is read with is on ITS days, but a tank's own are its own treatment start's.
+$steps_on = new ReflectionMethod( Missed::class, 'water_steps_on' );
+if ( PHP_VERSION_ID < 80100 ) {
+	$steps_on->setAccessible( true );
+}
+$days_of = static function ( $start ) use ( $steps_on ) {
+	$water = array( 'key' => 's1', 'type' => 'temp', 'steps' => rr_owner_steps(), 'area' => 'spa', 'quarantine' => true, 'start' => $start );
+	return array_column( $steps_on->invoke( null, $water, Missed::option(), '2026-12-09' )['steps'], 'day', 'label' );
+};
+$tank_days = $days_of( '2026-12-07' );
+$home_days = $days_of( '' );
+check( 'read for a group on QT start Wed 12-09: a tank from Mon 12-07 has day 3 and 9, a building the group\'s day 8 and 14', array( 3, 9 ) === array( $tank_days[ $one ], $tank_days[ $two ] ) && array( 8, 14 ) === array( $home_days[ $one ], $home_days[ $two ] ), json_encode( array( $tank_days, $home_days ) ) );
 
 fh_finish();

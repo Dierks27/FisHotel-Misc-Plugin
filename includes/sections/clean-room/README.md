@@ -2574,32 +2574,52 @@ The bath and move day waits as many days as the run is late, as ever, also
 when the second dose still comes well before it.
 
 **Changing a schedule to a rule** is a change like any other (Missed steps
-in quarantine, below): the days before it keep the schedule they had, a
-dose already given is never asked again, and a day already gone is never
-asked. It is judged per group on the days it comes to
-(`Missed::option_on()`): for a group whose days are the same before and
-after — "day 8 / day 14" changed to the first Wednesday and 6 days after
-it, QT started on a Wednesday — there is no change at all. A group on
-another QT start moves to its new days: when its Wednesday is already gone
-and it has had no dose, the next day of the medication still to come is
-its first (QT start on a Friday, changed on day 7: day 12, then 6 days
-later).
+in quarantine, below): the days before it keep the schedule they had, a day
+already gone is never asked, and for a group that is checked for missed
+steps the second dose stays 6 days after the first one it had. It is judged
+per group on the days it comes to (`Missed::option_on()`): for a group whose
+days are the same before and after — "day 8 / day 14" changed to the first
+Wednesday and 6 days after it, QT started on a Wednesday — there is no
+change at all. A group on another QT start moves to its new days: when its
+Wednesday is already gone and it has had no dose, the next day of the
+medication still to come is its first (QT start on a Friday, changed on day
+7: day 12, then 6 days later).
 
-Two things to know before changing it in the middle of a quarantine (any
-changed schedule does the same, plain day numbers too):
+**Change it on a day when no fish are in quarantine, when those that are
+started on a Wednesday, or from the day AFTER they had both doses.** In
+between, four things happen (any changed schedule does the same, plain day
+numbers too):
 
-- **The bath and move day goes with a dose that comes later.** In the
-  example above — QT start on a Friday, saved on day 7, no dose given yet
-  — the doses are on day 12 and 18 and the bath on day 22 instead of 16.
-- **Saved ON the Wednesday it falls on**, the dose is asked the next day,
-  not that day (it was not on that morning's To do): QT start on a Friday,
-  saved on day 6, is day 7 and day 13, the bath a day later. Given and
-  logged that Wednesday all the same, the second is on its Tuesday and the
-  bath stays. The saved message says it. Saved a day earlier, nothing of
+- **No dose given yet: the bath and move day goes with a dose that comes
+  later.** In the example above — QT start on a Friday, saved on day 7 —
+  the doses are on day 12 and 18 and the bath on day 22 instead of 16.
+- **The first dose given, the second not: the second stays on its day, and
+  the bath still moves.** It counts from the second dose of the new plan.
+  First dose on day 8, the rule saved on any day from 8 to 14: the second is
+  on day 14, and the bath on day 21 (QT start Mon), 22 (Tue), 17 (Thu), 18
+  (Fri), 19 (Sat) or 20 (Sun) instead of 16. Saved on day 15 or later it
+  stays on day 16.
+- **A group on the list "Not checked for missed steps"** (it was moved
+  between buildings, or came into a building where a quarantine was already
+  running) has no run that keeps the two doses apart: it goes by the new
+  days alone. First dose on day 8 and the rule saved that day: the second is
+  asked on day 9 (QT start Mon), 10 (Sun), 11 (Sat), 12 (Fri) or 13 (Thu),
+  and never for a QT start on Tuesday. The saved message says it when there
+  is such a group. Count its days by hand, 6 days from the first dose.
+- **Saved ON the Wednesday it falls on**, the first dose is asked the next
+  day, not that day (it was not on that morning's To do): QT start on a
+  Friday, saved on day 6, is day 7 and day 13, the bath a day later. Given
+  and logged that Wednesday all the same, the second is on its Tuesday and
+  the bath stays. The saved message says it. Saved a day earlier, nothing of
   this happens.
 
-So the best day to change it is one when no fish are in quarantine, when
-those that are started on a Wednesday, or when they had their first dose.
+**Two batches in one building go by their own days**, as they always did,
+but with a weekday the days now meet: when the second batch starts QT on one
+of the days from the first batch's first dose to its second (2 to 8 days
+later when the first one started on a Monday), To do asks the first batch's
+second dose on Tuesday and the second batch's first dose on Wednesday — two
+days running in the same water. For batches a week apart that is the normal
+case. The rule does not hold one back for the other.
 
 **Saving.** A step that follows another is saved by that step's name: a
 followed step renamed in the same save keeps its chain. A save is refused
@@ -2625,7 +2645,8 @@ there) leaves the step on that day number. The seeds have no rule, and
 Reset to the workbook's schedule takes it off.
 
 Tests: `schedule-rule-test.php`, `schedule-rule-room-test.php`,
-`schedule-rule-screens-test.php`, `schedule-rule-editor.test.js`.
+`schedule-rule-change-test.php`, `schedule-rule-screens-test.php`,
+`schedule-rule-editor.test.js`.
 
 ## On the shelf — copper tests and medications (0.46.40)
 
