@@ -2694,6 +2694,7 @@ class Front_Desk {
 		if ( ! $id ) {
 			return array( 'error' => __( 'That could not be saved. Try again.', 'fishotel-misc-plugin' ) );
 		}
+		Shelf_Book::ticked( $ctx['store'], (int) $id, $kind, $key, 0, (int) $ctx['tank']['id'] ); // What the line suggested, for what is on the shelf (0.46.40).
 
 		return array(
 			/* translators: %s: to-do item */

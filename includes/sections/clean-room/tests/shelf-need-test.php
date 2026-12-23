@@ -1,0 +1,319 @@
+<?php
+/**
+ * On the shelf (0.46.40), the look ahead (Shelf_Need, pure): "The
+ * quarantines running now need 6 more tests." / "… 25.5 g more."
+ *
+ * It must be exactly what To do will show, day by day. So beside the
+ * numbers worked out by hand on the owner's schedule (Copper test Day 2,
+ * Every 4, Until 15; Metronidazole every other day from day 2, six doses),
+ * every room here — and 25 random ones — is WALKED: each morning the real
+ * room is read, every open copper test and dose is counted and then really
+ * logged, until nothing is asked any more; the sum must be the need told
+ * on the first morning.
+ *
+ * Run from the plugin root:  php includes/sections/clean-room/tests/shelf-need-test.php
+ * FH_NEED_ROOMS=<n> walks more random rooms.
+ */
+
+require_once __DIR__ . '/wp-stubs.php';
+require_once __DIR__ . '/missed-helpers.php';
+
+use FisHotel\Misc\Sections\Clean_Room\Dose;
+use FisHotel\Misc\Sections\Clean_Room\Medications;
+use FisHotel\Misc\Sections\Clean_Room\Missed;
+use FisHotel\Misc\Sections\Clean_Room\Protocol;
+use FisHotel\Misc\Sections\Clean_Room\Replay;
+use FisHotel\Misc\Sections\Clean_Room\Settings;
+use FisHotel\Misc\Sections\Clean_Room\Shelf_Need;
+use FisHotel\Misc\Sections\Clean_Room\Todo;
+
+// The owner's schedule, and a second one with a daily medication and a line of three.
+$owner = array(
+	Protocol::feed_step(),
+	Protocol::step( 'Copper Power to 2.0', 'dose', 1, 0, null, 'spa', '' ),
+	Protocol::step( 'Copper test', 'test', 2, 4, 15, 'spa', '' ),
+	Protocol::step( 'Metronidazole', 'dose', 2, 2, 12, 'spa', '' ),
+	Protocol::step( $fname . ' 1', 'dose', 8, 0, null, 'any', '' ),
+	Protocol::step( $fname . ' 2', 'dose', 14, 0, null, 'any', '' ),
+	Protocol::step( 'Bath, then move to the Clean Room', 'water_change', 16, 0, null, 'spa', '' ),
+);
+$other = array(
+	Protocol::feed_step(),
+	Protocol::step( 'Copper Power to 2.0', 'dose', 1, 0, null, 'spa', '' ),
+	Protocol::step( 'Copper test', 'test', 2, 1, 15, 'spa', '' ),
+	Protocol::step( 'Formalin', 'dose', 5, 1, 14, 'spa', '' ),
+	Protocol::step( 'Move to the Clean Room', 'other', 15, 0, null, 'spa', '' ),
+);
+$three = array(
+	Protocol::feed_step(),
+	Protocol::step( 'Metronidazole + Kanamycin + Furan-2', 'dose', 1, 0, null, 'any', '' ),
+	Protocol::step( 'Metronidazole 40 mg/gal', 'dose', 3, 2, 7, 'any', '' ),
+);
+Settings::save_protocols( array( 'default' => 'Owner', 'templates' => array( 'Owner' => $owner, 'Other' => $other, 'Three' => $three ) ) );
+$protocols = Settings::protocols();
+$meds      = Medications::from_settings( $settings );
+$wanted    = array( 'metro', $fk, 'formalin', 'copper' );
+$b5        = 5; // Building 500 (205 gal) and 600 (100 gal) of the seeded layout.
+$b6        = 6;
+
+/** The need told on a morning. */
+function need( Lines_Store $s, $today, $each = false ) {
+	global $settings, $protocols, $wanted, $meds;
+	$s->room( $today, $settings, $protocols );
+	return Shelf_Need::look( $s->room_seen(), $today, $settings, $protocols, true, $wanted, $meds, $each );
+}
+
+/**
+ * What the real To do asks from $today on, everything logged on its day:
+ * the same shape as look()'s days.
+ */
+function walked( Lines_Store $s, $today, $through = 60 ) {
+	global $settings, $protocols, $wanted, $meds;
+	$s    = clone $s;
+	$opt  = get_option( Missed::OPTION );
+	$days = array();
+	for ( $n = 0; $n < $through; $n++ ) {
+		$date     = Replay::add_days( $today, $n );
+		$s->clock = $date . ' 18:00:00';
+		$room     = $s->room( $date, $settings, $protocols );
+		foreach ( $room['todo']['blocks'] as $block ) {
+			$temp  = 'temp' === $block['type'];
+			$water = $temp ? 's' . $block['setup_id'] : 'b' . $block['building_id'];
+			$write = static function ( array $log ) use ( $s, $temp, $block ) {
+				$temp ? $s->log_tank( (int) $block['tank_id'], $log ) : $s->log_building( (int) $block['building_id'], $log );
+			};
+			foreach ( $block['items'] as $item ) {
+				if ( ! empty( $item['done'] ) || 'feed' === $item['kind'] ) {
+					continue;
+				}
+				if ( Protocol::is_copper_test( $item ) ) {
+					$days[ $date ][ $water ]['copper_tests'] = 1;
+					$write( array( 'kind' => 'copper', 'value' => 2.4 ) );
+					continue;
+				}
+				if ( 'dose' === $item['kind'] ) {
+					// The amount as the line itself writes it: "suggested 5.1 g for 205 gal", "Metronidazole: 40 mg/gal = 8.2 g for 205 gal; …".
+					foreach ( explode( '; ', (string) $item['dose'] ) as $text ) {
+						$words = explode( ' ', (string) substr( $text, 0, (int) strrpos( $text, ' for ' ) ) );
+						$unit  = array_pop( $words );
+						$med   = Medications::key_for( Todo::combo( $item['label'] ) ? explode( ':', $text )[0] : $item['label'], $meds );
+						if ( null !== $med && in_array( $med, $wanted, true ) && in_array( $unit, Medications::UNITS, true ) ) {
+							$days[ $date ][ $water ][ $med ] = Dose::convert( (float) array_pop( $words ), $unit, $meds[ $med ]['unit'] );
+						}
+					}
+				}
+				$write( array( 'kind' => $item['kind'], 'note' => Protocol::tick_key( $item['label'] ), 'value' => null ) );
+			}
+		}
+	}
+	update_option( Missed::OPTION, $opt );
+	return $days;
+}
+
+/** The need and the walk say the same, day by day and in sum: '' — else what differs. */
+function agrees( Lines_Store $s, $today ) {
+	global $wanted;
+	$need = need( $s, $today );
+	$real = walked( $s, $today );
+	$flat = static function ( array $days ) {
+		$out = array();
+		foreach ( $days as $date => $waters ) {
+			foreach ( $waters as $water => $what ) {
+				foreach ( $what as $key => $amount ) {
+					$out[ "$date $water $key" ] = round( (float) $amount, 3 );
+				}
+			}
+		}
+		ksort( $out );
+		return $out;
+	};
+	$a = $flat( $need['days'] );
+	$b = $flat( $real );
+	if ( $a !== $b ) {
+		return 'need only ' . json_encode( array_diff_assoc( $a, $b ) ) . ', To do only ' . json_encode( array_diff_assoc( $b, $a ) );
+	}
+	$sum = array( 'copper_tests' => 0 ) + array_fill_keys( $wanted, 0.0 );
+	foreach ( $b as $key => $amount ) {
+		$sum[ explode( ' ', $key )[2] ] += $amount;
+	}
+	if ( $sum['copper_tests'] !== $need['copper_tests'] && (int) $sum['copper_tests'] !== $need['copper_tests'] ) {
+		return 'tests ' . $sum['copper_tests'] . ' / ' . json_encode( $need['copper_tests'] );
+	}
+	foreach ( $wanted as $med ) {
+		if ( 'copper' !== $med && ( null === $need['meds'][ $med ] || abs( $need['meds'][ $med ] - $sum[ $med ] ) > 0.01 ) ) {
+			return $med . ' ' . $sum[ $med ] . ' / ' . json_encode( $need['meds'][ $med ] );
+		}
+	}
+	$each = need( $s, $today, true );
+	return $each === $need ? '' : 'one group of each kind reads otherwise than every group';
+}
+
+/** A group in a tank from day 1 = 12-01, everything of the schedule logged up to (not with) day $day, but the days in $skip. */
+function on_day( $day, array $skip = array(), $tank = 521, $s = null ) {
+	global $settings, $protocols;
+	$s = null === $s ? fresh() : $s;
+	group( $s, $tank, 'Test Goby', 2, d( 1 ) );
+	$building = (int) $s->tank_by_number( $tank )['building_id'];
+	for ( $n = 1; $n < $day; $n++ ) {
+		$s->clock = d( $n ) . ' 18:00:00';
+		if ( 1 === $n ) {
+			cu_dose( $s, $building, d( 1 ) );
+		}
+		if ( in_array( $n, array( 2, 6, 10, 14 ), true ) && ! in_array( "test$n", $skip, true ) ) {
+			cu_read( $s, $building, d( $n ) );
+		}
+		if ( $n >= 2 && $n <= 12 && 0 === $n % 2 && ! in_array( "metro$n", $skip, true ) ) {
+			metro( $s, $building, d( $n ) );
+		}
+		if ( 8 === $n || 14 === $n ) {
+			fluke( $s, $building, d( $n ) );
+		}
+	}
+	$s->clock = d( $day ) . ' 15:00:00';
+	return $s;
+}
+function grams( $need, $med ) {
+	return null === $need['meds'][ $med ] ? null : round( $need['meds'][ $med ] / 1000, 4 );
+}
+
+/* ------------------------------------------------------------------ */
+echo "1. Copper tests on Day 2, Every 4, Until 15 (days 2, 6, 10, 14)\n";
+
+foreach ( array( 1 => 4, 2 => 4, 3 => 3, 6 => 3, 7 => 2, 14 => 1, 15 => 0 ) as $day => $n ) {
+	$s = on_day( $day );
+	check_same( "one water on day $day, today's not read yet: $n more", $n, need( $s, d( $day ) )['copper_tests'] );
+	check_same( '…as To do shows it, day by day', '', agrees( $s, d( $day ) ) );
+}
+$s = on_day( 6 );
+cu_read( $s, $b5, d( 6 ) );
+check_same( 'day 6, today\'s reading logged: 2 more', 2, need( $s, d( 6 ) )['copper_tests'] );
+$s = on_day( 6, array(), 611, on_day( 6 ) );
+check_same( 'two waters on day 6: 6 more', 6, need( $s, d( 6 ) )['copper_tests'] );
+check_same( '…as To do shows it', '', agrees( $s, d( 6 ) ) );
+$s = on_day( 3 );
+group( $s, 511, 'Late Goby', 2, d( 3 ) );
+check_same( 'two batches in one water, days 3 and 1: each day either asks for one, one reading (12-04, 06, 08, 10, 12, 14, 16)', 7, need( $s, d( 3 ) )['copper_tests'] );
+check_same( '…as To do shows it', '', agrees( $s, d( 3 ) ) );
+$s = on_day( 3 );
+group( $s, 511, 'Same Goby', 2, d( 1 ) );
+check_same( 'two groups that started together: one reading a day', 3, need( $s, d( 3 ) )['copper_tests'] );
+$s = fresh();
+check_same( 'no fish in quarantine: 0', 0, need( $s, d( 3 ) )['copper_tests'] );
+
+echo "2. A medication every other day, six doses\n";
+
+$s = on_day( 3 );
+check_same( 'day 3, one dose given: five to come at 5.1 g', 25.5, grams( need( $s, d( 3 ) ), 'metro' ) );
+check_same( '…the two fluke doses at 1.9 g', 3.8, grams( need( $s, d( 3 ) ), $fk ) );
+check_same( '…as To do shows it', '', agrees( $s, d( 3 ) ) );
+check_same( 'day 4, today\'s dose still open: it counts', 25.5, grams( need( on_day( 4 ), d( 4 ) ), 'metro' ) );
+$s = on_day( 4 );
+metro( $s, $b5, d( 4 ) );
+check_same( '…given: four to come', 20.4, grams( need( $s, d( 4 ) ), 'metro' ) );
+$s = on_day( 4 );
+$s->log_building( $b5, array( 'kind' => 'dose', 'note' => 'metronidazole' ) );
+check_same( '…ticked: four to come', 20.4, grams( need( $s, d( 4 ) ), 'metro' ) );
+$s = on_day( 7, array( 'metro6' ) );
+$n = need( $s, d( 7 ) );
+check( 'day 6 missed: the run moved, and the need is what the moved run asks', grams( $n, 'metro' ) >= 20.4 && '' === agrees( $s, d( 7 ) ), json_encode( array( grams( $n, 'metro' ), agrees( $s, d( 7 ) ) ) ) );
+$last = array_keys( array_filter( $n['days'], static function ( $w ) { return isset( $w['b5']['metro'] ); } ) );
+check( '…its last dose comes after the plan\'s last day (12-12)', strcmp( (string) end( $last ), d( 12 ) ) > 0, json_encode( $last ) );
+$s = on_day( 9, array( 'metro6', 'metro8' ) );
+check_same( 'two in a row missed, the run starts over: as To do shows it', '', agrees( $s, d( 9 ) ) );
+$s = on_day( 3, array(), 611, on_day( 3 ) );
+check_same( 'two waters of 205 and 100 gallons: 5 × 5.1 + 5 × 2.5', 38.0, grams( need( $s, d( 3 ) ), 'metro' ) );
+check_same( '…as To do shows it', '', agrees( $s, d( 3 ) ) );
+
+echo "3. A planned extra treatment, a temporary tank, a line of three\n";
+
+$s = on_day( 3 );
+$extra = $owner;
+$extra[3] = Protocol::step( 'Metronidazole', 'dose', 2, 2, 14, 'spa', '' );
+Settings::save_protocols( array( 'default' => 'Owner', 'templates' => array( 'Owner' => $extra, 'Other' => $other, 'Three' => $three ) ) );
+$protocols = Settings::protocols();
+check_same( 'seven doses in the schedule (one more than the run): the extra is needed too', 30.6, grams( need( $s, d( 3 ) ), 'metro' ) );
+check_same( '…as To do shows it', '', agrees( $s, d( 3 ) ) );
+Settings::save_protocols( array( 'default' => 'Owner', 'templates' => array( 'Owner' => $owner, 'Other' => $other, 'Three' => $three ) ) );
+$protocols = Settings::protocols();
+
+/** A temporary tank set up on a schedule. */
+function temp_tank( Lines_Store $s, $template, $gallons, $start ) {
+	global $protocols;
+	return $s->insert_setup( array( 'tank_id' => tank_id( $s, 901 ), 'name' => 'Hospital', 'kind' => 'bucket', 'purpose' => 'test', 'gallons' => $gallons, 'template' => $template, 'steps' => $protocols['templates'][ $template ], 'start_date' => $start, 'opened_at' => $start . ' 12:00:00', 'actor_id' => 8 ) );
+}
+$s        = fresh();
+$s->clock = d( 1 ) . ' 15:00:00';
+temp_tank( $s, 'Three', 10, d( 1 ) );
+$n = need( $s, d( 1 ) );
+check_same( 'a 10-gallon tank: 0.25 g on the line of three, 0.4 g on days 3, 5 and 7', 1.45, grams( $n, 'metro' ) );
+check_same( '…as To do shows it', '', agrees( $s, d( 1 ) ) );
+$s->log_dose( (int) $s->tank_by_number( 901 )['building_id'], tank_id( $s, 901 ), 'metro', 0.25, 'g', '', 8 );
+check_same( '…that one of the three logged already: not needed again', 1.2, grams( need( $s, d( 1 ) ), 'metro' ) );
+
+echo "4. What cannot be told exactly is not told\n";
+
+$s = on_day( 3 );
+check( 'a medication dosed to a level (the amount depends on the reading): null', null === need( $s, d( 3 ) )['meds']['copper'] );
+$s = fresh();
+$s->clock = d( 1 ) . ' 15:00:00';
+temp_tank( $s, 'Three', 0, d( 1 ) );
+check( 'a water whose gallons are not known: null for what it is dosed with, the rest is told', null === need( $s, d( 1 ) )['meds']['metro'] && 0.0 === need( $s, d( 1 ) )['meds'][ $fk ], json_encode( need( $s, d( 1 ) )['meds'] ) );
+$open = $owner;
+$open[2] = Protocol::step( 'Copper test', 'test', 2, 4, null, 'spa', '' );
+Settings::save_protocols( array( 'default' => 'Owner', 'templates' => array( 'Owner' => $open, 'Other' => $other, 'Three' => $three ) ) );
+$protocols = Settings::protocols();
+$s = on_day( 3 );
+check( 'a copper test that repeats with no last day: null', null === need( $s, d( 3 ) )['copper_tests'] && 25.5 === grams( need( $s, d( 3 ) ), 'metro' ) );
+Settings::save_protocols( array( 'default' => 'Owner', 'templates' => array( 'Owner' => $owner, 'Other' => $other, 'Three' => $three ) ) );
+$protocols = Settings::protocols();
+check( 'no date, no schedules: nothing told', null === Shelf_Need::look( array(), '', $settings, $protocols, true, array( 'metro' ), $meds )['copper_tests'] );
+
+echo "5. Random rooms, each walked to its end\n";
+
+$rooms = max( 1, (int) ( getenv( 'FH_NEED_ROOMS' ) ?: 25 ) );
+$bad   = array();
+mt_srand( 4640 );
+for ( $r = 0; $r < $rooms; $r++ ) {
+	$s     = fresh();
+	$today = d( mt_rand( 2, 24 ) );
+	$text  = array();
+	foreach ( array( 5, 6 ) as $b ) {
+		$s->buildings[ $b ]['schedule'] = 0 === mt_rand( 0, 2 ) ? 'Other' : '';
+		$groups = mt_rand( 0, 3 );
+		for ( $g = 0; $g < $groups; $g++ ) {
+			$start = d( mt_rand( 1, 20 ) );
+			if ( strcmp( $start, $today ) > 0 ) {
+				continue;
+			}
+			$tanks = $s->tanks_in_building( $b );
+			group( $s, $tanks[ mt_rand( 0, count( $tanks ) - 1 ) ]['number'], 'Test Goby ' . $g, mt_rand( 1, 4 ), $start );
+			$text[] = "b$b $start";
+		}
+	}
+	if ( 0 === mt_rand( 0, 3 ) ) {
+		temp_tank( $s, 0 === mt_rand( 0, 1 ) ? 'Three' : 'Owner', mt_rand( 5, 40 ), $today );
+	}
+	// The days before, as they were really worked: most steps done, some missed, some dosed on another day.
+	for ( $date = d( 1 ); strcmp( $date, $today ) < 0; $date = Replay::add_days( $date, 1 ) ) {
+		$s->clock = $date . ' 18:00:00';
+		foreach ( $s->room( $date, $settings, $protocols )['todo']['blocks'] as $block ) {
+			if ( 'temp' === $block['type'] ) {
+				continue;
+			}
+			foreach ( $block['items'] as $item ) {
+				if ( ! empty( $item['done'] ) || 'feed' === $item['kind'] || 0 === mt_rand( 0, 7 ) ) {
+					continue;
+				}
+				$s->log_building( (int) $block['building_id'], Protocol::is_copper_test( $item ) ? array( 'kind' => 'copper', 'value' => 2.4 ) : array( 'kind' => $item['kind'], 'note' => Protocol::tick_key( $item['label'] ), 'value' => null ) );
+			}
+		}
+	}
+	$s->clock = $today . ' 15:00:00';
+	$say      = agrees( $s, $today );
+	if ( '' !== $say ) {
+		$bad[] = "room $r on $today (" . implode( ', ', $text ) . "): $say";
+	}
+}
+check( "$rooms rooms: the need told on the first morning is what To do asks, day by day, to the end", ! $bad, count( $bad ) . ' differ: ' . implode( "\n       ", array_slice( $bad, 0, 5 ) ) );
+
+fh_finish();

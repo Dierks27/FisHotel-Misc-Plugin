@@ -507,7 +507,50 @@ class Fake_Store {
 		$reserve = \FisHotel\Misc\Sections\Clean_Room\Reserve_Shop::room_data( $this, $today, $settings, $stays, $tanks, isset( $protocol['templates'] ) );
 		// What was missed in quarantine (0.46.39): the same two reads as the real Store (no memo here).
 		$history = isset( $protocol['templates'] ) && ! $this->missed_off ? Store::missed_history( $this, $today, $stays, $tanks ) : array();
+		// What is on the shelf looks ahead from these reads (0.46.40), as the real Store keeps them.
+		$this->room_seen = array(
+			'today'     => (string) $today,
+			'tanks'     => $tanks,
+			'buildings' => $this->buildings(),
+			'stays'     => $stays,
+			'rows'      => $this->day_logs( $today ),
+			'history'   => $history,
+		);
 		return Store::assemble_room( $tanks, $this->buildings(), $stays, $this->latest_copper( $tanks ), $this->day_logs( $today ), $today, $settings, $protocol, $fast, $reserve, $history );
+	}
+
+	/** Store::room_seen() (0.46.40). */
+	private $room_seen = null;
+
+	public function room_seen() {
+		return $this->room_seen;
+	}
+
+	/** Store::shelf_rows() (0.46.40): the copper readings and doses from a moment on, the imported ones left out. */
+	public function shelf_rows( $from ) {
+		$this->reads['shelf_rows'] = ( $this->reads['shelf_rows'] ?? 0 ) + 1;
+		$rows                      = array();
+		foreach ( $this->logs as $row ) {
+			if ( strcmp( $row['logged_at'], (string) $from ) >= 0 && in_array( $row['kind'], array( 'copper', 'dose' ), true ) && 'import' !== $row['source'] ) {
+				$rows[] = array_intersect_key( $row, array_flip( array( 'id', 'tank_id', 'building_id', 'setup_id', 'kind', 'value', 'note', 'logged_at' ) ) );
+			}
+		}
+		return $rows;
+	}
+
+	/** Store::last_log_id() (0.46.40). */
+	public function last_log_id() {
+		return $this->logs ? (int) max( array_keys( $this->logs ) ) : 0;
+	}
+
+	/** Store::all_or_none() (0.46.40): what was written is taken out again when one failed. */
+	public function all_or_none( $write ) {
+		$was = $this->logs;
+		$ok  = true === call_user_func( $write );
+		if ( ! $ok ) {
+			$this->logs = $was;
+		}
+		return $ok;
 	}
 
 	public function tanks_with_occupants( $today, array $settings, array $protocol = array() ) {

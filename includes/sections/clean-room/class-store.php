@@ -1445,13 +1445,24 @@ class Store {
 		// What was missed in quarantine (0.46.39): two reads, kept for the rest of this request by this instance
 		// (missed_rows(): every other screen of the request that asks reads the same rows).
 		$history = isset( $protocol['templates'] ) ? self::missed_history( $this, $today, $stays, $tanks ) : array();
+		$rows    = $this->day_logs( $today );
+
+		// Kept for this request: what is on the shelf looks ahead from the same reads (0.46.40, room_seen()).
+		$this->room_seen = array(
+			'today'     => (string) $today,
+			'tanks'     => $tanks,
+			'buildings' => isset( $protocol['templates'] ) ? $this->buildings() : array(),
+			'stays'     => $stays,
+			'rows'      => $rows,
+			'history'   => $history,
+		);
 
 		return self::assemble_room(
 			$tanks,
-			isset( $protocol['templates'] ) ? $this->buildings() : array(),
+			$this->room_seen['buildings'],
 			$stays,
 			$this->latest_copper( $tanks ),
-			$this->day_logs( $today ),
+			$rows,
 			$today,
 			$settings,
 			$protocol,
@@ -1460,6 +1471,25 @@ class Store {
 			$reserve,
 			$history
 		);
+	}
+
+	/**
+	 * What room() was last worked out from (0.46.40), null before it ran:
+	 * today, tanks, buildings, stays, rows (the day's log rows), history
+	 * (missed_history()).
+	 *
+	 * @var array|null
+	 */
+	private $room_seen = null;
+
+	/**
+	 * See $room_seen: what is on the shelf (Shelf_Need) looks ahead from the
+	 * reads the room made, and makes none of its own.
+	 *
+	 * @return array|null
+	 */
+	public function room_seen() {
+		return $this->room_seen;
 	}
 
 	/**
@@ -3913,6 +3943,71 @@ class Store {
 		}
 
 		return is_array( $rows ) ? $rows : array();
+	}
+
+	/**
+	 * The copper readings and the doses from a moment on (0.46.40, Shelf):
+	 * what was used since something on the shelf was counted — one query on
+	 * the logged_at key; the workbook's old rows are never of the shelf.
+	 *
+	 * @param string $from UTC 'Y-m-d H:i:s'.
+	 * @return array[] id, tank_id, building_id, setup_id, kind, value, note, logged_at; as written.
+	 */
+	public function shelf_rows( $from ) {
+		if ( ! self::tables_exist() ) {
+			return array();
+		}
+		global $wpdb;
+		$rows = $wpdb->get_results(
+			$wpdb->prepare( 'SELECT id, tank_id, building_id, setup_id, kind, value, note, logged_at FROM ' . self::table( 'tank_logs' ) . " WHERE logged_at >= %s AND kind IN ('copper','dose') AND source <> 'import' ORDER BY id ASC", (string) $from ), // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+			ARRAY_A
+		);
+		return is_array( $rows ) ? $rows : array();
+	}
+
+	/**
+	 * The highest id of the tank log (0.46.40): a row written after a count
+	 * has a higher one.
+	 *
+	 * @return int
+	 */
+	public function last_log_id() {
+		if ( ! self::tables_exist() ) {
+			return 0;
+		}
+		global $wpdb;
+		return (int) $wpdb->get_var( 'SELECT MAX(id) FROM ' . self::table( 'tank_logs' ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+	}
+
+	/**
+	 * Now, as a row written now is stamped.
+	 *
+	 * @return string UTC 'Y-m-d H:i:s'.
+	 */
+	public function stamp() {
+		return gmdate( 'Y-m-d H:i:s' );
+	}
+
+	/**
+	 * Several log rows that belong together (0.46.40: a dose line of several
+	 * medications): all are written, or none.
+	 *
+	 * @param callable $write Writes them; answers true when every one was.
+	 * @return bool
+	 */
+	public function all_or_none( $write ) {
+		global $wpdb;
+		$wpdb->query( 'START TRANSACTION' );
+		try {
+			$ok = true === call_user_func( $write );
+		} catch ( \Throwable $e ) {
+			$ok = false;
+		}
+		$wpdb->query( $ok ? 'COMMIT' : 'ROLLBACK' );
+		if ( ! $ok ) {
+			$this->missed_touched();
+		}
+		return $ok;
 	}
 
 	/**
@@ -7944,20 +8039,35 @@ class Store {
 			'line_sci_sent_off'   => ! empty( $row['line_sci_sent_off'] ),
 		);
 
-		$effective = Replay::effective(
-			array(
-				'status'            => $stay['stored_status'],
-				'checkin_date'      => $stay['checkin_date'],
-				'cleared_date'      => $stay['cleared_date'],
-				'sale_ready_date'   => $stay['sale_ready_override'],
-				'batch_sale_date'   => $stay['batch_sale_date'],
-				'qt_start_override' => $stay['qt_start_override'],
-			),
-			'' !== (string) $today ? (string) $today : Clean_Room::today(), // The SITE date: a sale date flips at local midnight.
-			array( 'sale_ready_days' => (int) ( $settings['sale_ready_days'] ?? Replay::DEFAULT_SALE_READY_DAYS ) )
-		);
+		return self::stay_on( $stay, '' !== (string) $today ? (string) $today : Clean_Room::today(), $settings ); // The SITE date: a sale date flips at local midnight.
+	}
 
-		return array_merge( $stay, $effective );
+	/**
+	 * A hydrated group as it reads on a day (pure): its day number, whether
+	 * its QT start is still to come, its state — the one place they are
+	 * worked out (hydrate_stay() for today, Shelf_Need for the days ahead).
+	 *
+	 * @param array  $stay     Group (hydrate_stay()'s fields).
+	 * @param string $day      Y-m-d.
+	 * @param array  $settings Settings (sale_ready_days).
+	 * @return array
+	 */
+	public static function stay_on( array $stay, $day, array $settings = array() ) {
+		return array_merge(
+			$stay,
+			Replay::effective(
+				array(
+					'status'            => $stay['stored_status'],
+					'checkin_date'      => $stay['checkin_date'],
+					'cleared_date'      => $stay['cleared_date'],
+					'sale_ready_date'   => $stay['sale_ready_override'],
+					'batch_sale_date'   => $stay['batch_sale_date'],
+					'qt_start_override' => $stay['qt_start_override'],
+				),
+				(string) $day,
+				array( 'sale_ready_days' => (int) ( $settings['sale_ready_days'] ?? Replay::DEFAULT_SALE_READY_DAYS ) )
+			)
+		);
 	}
 
 	/**
