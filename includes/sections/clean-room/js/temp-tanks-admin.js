@@ -283,6 +283,9 @@
 	var i18n = cfg.i18n || {};
 
 	function say($status, ok, message) {
+		if (!ok) {
+			$('.fh-cr-flash').remove(); // Refused: the answer of the press before, kept across the reload, is not this one's.
+		}
 		$status.removeClass('is-ok is-error').addClass(ok ? 'is-ok' : 'is-error').text(message);
 	}
 

@@ -702,6 +702,16 @@ span.fh-cr-todo-tank.is-done {
 	margin: 4px 0 0;
 }
 
+/* A done line is faded, the answer of Log dose on it is not: then its other parts are, one by one. */
+.fh-cr-todo-line.is-done.has-said {
+	opacity: 1;
+}
+
+.fh-cr-todo-line.is-done.has-said .fh-cr-todo-check,
+.fh-cr-todo-line.is-done.has-said .fh-cr-todo-line__body > :not(.fh-cr-amount__kept) {
+	opacity: 0.55;
+}
+
 /* On the shelf (0.46.40): the one reminder line, "N tests left" beside a reading box, the panel at the foot. */
 .fh-cr-shelf-line {
 	margin: 0 0 12px;

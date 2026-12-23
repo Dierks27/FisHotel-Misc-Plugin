@@ -294,6 +294,8 @@ post = desk.shelfFields( function ( name ) { return { 'data-verb': 'count', 'dat
 check( 'a press on the panel: what, which, how much, from which page', JSON.stringify( { act: 'todo_shelf', verb: 'count', item: 'med:metro', rev: '0', qty: '43.2', unit: 'g' } ) === JSON.stringify( post ), post );
 var src = fs.readFileSync( path.join( __dirname, '..', 'js', 'temp-tanks-admin.js' ), 'utf8' );
 check( 'Done asks the boxes of its own line first', -1 !== src.indexOf( "if ($amount.length && !$button.hasClass('fh-cr-todo-tank') && amountChanged(boxesOf($amount))) {" ) );
+var sayAt = src.indexOf( 'function say($status, ok, message) {' );
+check( 'a press that is refused takes the answer of the press before off the page', sayAt > -1 && src.slice( sayAt, src.indexOf( 'function post(' ) ).indexOf( "$('.fh-cr-flash').remove();" ) > -1 );
 
 console.log( '\n' + ( failures ? failures + ' of ' + checks + ' checks FAILED' : 'All ' + checks + ' checks passed' ) );
 process.exit( failures ? 1 : 0 );

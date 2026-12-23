@@ -66,6 +66,15 @@ foreach ( array( '5.1', '7' ) as $amount ) {
 $xp = shelf_dom( shelf_page( $desk, d( 4 ) ) );
 check( 'the line is done and reads "dosed 7 g at 09:00", no box, no button', 1 === $xp->query( $li . '[contains(@class,"is-done")]' )->length && false !== strpos( shelf_words( $xp->query( $li )->item( 0 ) ), 'Metronidazole dosed 7 g at 09:00' ) && 0 === $xp->query( $li . '//form' )->length && 0 === $xp->query( $li . '//button' )->length, shelf_words( $xp->query( $li )->item( 0 ) ) );
 check( '…and what it answered stands on the line after the reload, once', 1 === $xp->query( $li . '//*[contains(@class,"fh-cr-amount__kept") and @role="status"]' )->length && 0 === shelf_dom( shelf_page( $desk, d( 4 ) ) )->query( '//*[contains(@class,"fh-cr-amount__kept")]' )->length );
+// The done line is drawn faded: its answer must not fade with it.
+$say = static function ( Shelf_Store $s ) use ( $li ) {
+	$node = shelf_dom( shelf_page( $s, d( 4 ) ) )->query( $li )->item( 0 );
+	return $node ? $node->getAttribute( 'class' ) : '';
+};
+press_dose( $desk, d( 4 ), 'b5', $page, array( 'metro' => '7' ) ); // A page left open: its yellow answer.
+check( 'the line that carries an answer says so (has-said), on that one load', 'fh-cr-todo-line is-done has-said' === $say( $desk ) && 'fh-cr-todo-line is-done' === $say( $desk ), $say( $desk ) );
+$css = (string) preg_replace( '/\s+/', ' ', (string) file_get_contents( dirname( __DIR__ ) . '/css/temp-tanks-admin.css' ) );
+check( '…and then only its other parts are faded', false !== strpos( $css, '.fh-cr-todo-line.is-done.has-said { opacity: 1; }' ) && false !== strpos( $css, '.fh-cr-todo-line.is-done.has-said .fh-cr-todo-check, .fh-cr-todo-line.is-done.has-said .fh-cr-todo-line__body > :not(.fh-cr-amount__kept) { opacity: 0.55; }' ) );
 $xp = shelf_dom( shelf_page( $phone, d( 4 ) ) );
 check( 'a dose logged on the phone reads the same on the desk', false !== strpos( shelf_words( $xp->query( $li )->item( 0 ) ), 'Metronidazole dosed 7 g at 09:00' ) );
 
@@ -181,7 +190,7 @@ $page = shelf_line( $s, d( 4 ), 'b5', 'Metronidazole' );
 $one  = press_dose( $s, d( 4 ), 'b5', $page, array( 'metro' => '7' ) );
 $n    = count( $s->logs );
 $two  = press_dose( $s, d( 4 ), 'b5', $page, array( 'metro' => '7' ) );
-check( 'pressed twice: one dose; the second says it was logged, and reloads', ! empty( $one['ok'] ) && empty( $two['ok'] ) && ! empty( $two['reload'] ) && count( $s->logs ) === $n && false !== strpos( $two['message'], 'Metronidazole 7 g was logged in this water' ), json_encode( $two ) );
+check( 'pressed twice: one dose; the second says it was logged, and reloads', ! empty( $one['ok'] ) && empty( $two['ok'] ) && ! empty( $two['reload'] ) && count( $s->logs ) === $n && 'Metronidazole 7 g was logged in this water at 09:00, after this page was opened. Nothing was logged now.' === $two['message'], json_encode( $two ) );
 $s = shelf_room( 4 );
 $n = count( $s->logs );
 $s->lock( Admin_Temp::DOSE_LOCK );

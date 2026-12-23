@@ -1110,10 +1110,18 @@ class Admin_Temp {
 				'rate'       => (string) $box['rate'],
 				'dose_label' => $named,
 			) : array() );
+			$newer = Dose::newer_dose( $water, (string) $med, $save['seen'] );
+			if ( $newer ) {
+				return array(
+					/* translators: 1: the dose as it was logged, 2: clock time */
+					'error'  => sprintf( __( '%1$s was logged in this water at %2$s, after this page was opened. Nothing was logged now.', 'fishotel-misc-plugin' ), $newer['text'], $newer['at'] ),
+					'reload' => true,
+				);
+			}
 			// Everything a Save checks, before the first row is written.
 			$checked = Front_Desk::save_dose( array_merge( $ctx, array( 'tank' => $tank, 'check' => true ) ), $save );
 			if ( ! empty( $checked['error'] ) ) {
-				return array( 'error' => ( $combo && empty( $checked['stale'] ) ? $name . ': ' : '' ) . $checked['error'] ) + ( ! empty( $checked['stale'] ) ? array( 'reload' => true ) : array() );
+				return array( 'error' => ( $combo ? $name . ': ' : '' ) . $checked['error'] );
 			}
 			$sure[] = (string) $med . '=' . round( (float) $typed, 2 );
 			$far    = '' !== $box['amount'] && abs( (float) $typed - (float) $box['amount'] ) > 1e-9 ? self::far_off( (float) $typed, $box['exact'], $now ) : ''; // The box as it was filled is never a slip.

@@ -276,8 +276,10 @@ $fh_shelf_tests = ! empty( $shelf ) ? Shelf::beside_reading( $shelf ) : null;
 						<?php
 						$fh_feed   = 'feed' === $fh_item['scope'];
 						$fh_detail = Admin_Temp::line_detail( $fh_item );
+						// The answer of Log dose stands on its line (0.46.40): on a done line at full strength.
+						$fh_told = ! empty( $said ) && ! $fh_feed && Admin_Temp::place_key( array( 'scope' => 'tank' === $fh_item['scope'] ? 'tank' : 'system', 'building' => $fh_item['building_id'], 'tank' => $fh_item['tank'] ) ) . '|' . $fh_item['key'] === $said['at'];
 						?>
-						<li class="fh-cr-todo-line<?php echo ! empty( $fh_item['done'] ) ? ' is-done' : ''; ?>">
+						<li class="fh-cr-todo-line<?php echo ! empty( $fh_item['done'] ) ? ' is-done' : ''; ?><?php echo $fh_told ? ' has-said' : ''; ?>">
 							<?php if ( ! empty( $fh_item['done'] ) ) : ?>
 								<span class="fh-cr-todo-check" aria-label="<?php esc_attr_e( 'done', 'fishotel-misc-plugin' ); ?>">&#10003;</span>
 							<?php else : ?>
@@ -310,7 +312,7 @@ $fh_shelf_tests = ! empty( $shelf ) ? Shelf::beside_reading( $shelf ) : null;
 										<span class="fh-cr-status fh-cr-amount__said" aria-live="polite"></span>
 									</form>
 								<?php endif; ?>
-								<?php if ( ! empty( $said ) && ! $fh_feed && Admin_Temp::place_key( array( 'scope' => 'tank' === $fh_item['scope'] ? 'tank' : 'system', 'building' => $fh_item['building_id'], 'tank' => $fh_item['tank'] ) ) . '|' . $fh_item['key'] === $said['at'] ) : // The answer of Log dose, kept across the reload, on its line. ?>
+								<?php if ( $fh_told ) : // The answer of Log dose, kept across the reload, on its line. ?>
 									<span class="fishotel-misc-notice fh-cr-flash fh-cr-amount__kept fishotel-misc-notice--<?php echo esc_attr( ! empty( $said['ok'] ) ? 'success' : 'warning' ); ?>" role="<?php echo esc_attr( ! empty( $said['ok'] ) ? 'status' : 'alert' ); ?>"><?php echo esc_html( $said['text'] ); ?></span>
 								<?php endif; ?>
 								<?php if ( '' !== $fh_item['for'] ) : ?>
