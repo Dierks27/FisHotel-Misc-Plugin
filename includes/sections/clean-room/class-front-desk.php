@@ -2606,7 +2606,7 @@ class Front_Desk {
 				if ( null === $now || 'nothing' !== Dose::plan( $medication, $args )['state'] ) {
 					return array( 'error' => __( 'How much? An amount above 0 and at most 9999.', 'fishotel-misc-plugin' ) );
 				}
-				$reading = Dose::save_reading( $store, $tank, $whole, $now, $waters['tank']['reading'], $ctx['base'] );
+				$reading = Dose::save_reading( $store, $tank, $whole, $now, Dose::logged_reading( $waters, $whole, $now ), $ctx['base'] );
 				if ( 'failed' === $reading ) {
 					return array( 'error' => __( 'The reading could not be saved. Try again.', 'fishotel-misc-plugin' ) );
 				}
@@ -2643,7 +2643,7 @@ class Front_Desk {
 
 			$note = Dose::working_note( $medication, $args );
 			if ( null !== $now ) {
-				$reading = Dose::save_reading( $store, $tank, $whole, $now, $waters['tank']['reading'], $ctx['base'] );
+				$reading = Dose::save_reading( $store, $tank, $whole, $now, Dose::logged_reading( $waters, $whole, $now ), $ctx['base'] );
 			}
 		}
 

@@ -1894,11 +1894,12 @@ gallon, 100 gal", "Loading: 40 mg per gallon, 100 gal", "… · top-up
 after a 25 % water change". For the copper product it also logs the
 copper READING — the "Now" value, on the same water (the building for
 the system, else the tank) — unless that value is today's latest reading
-there already. "There" is what the page's tank shows: its own readings
-and the building's. A reading taken on a sibling tank fills "Now" for
-the whole system (it is one water) but is not the system's reading yet:
-the whole-system Save logs it on the building, so every tank of the
-system has it and its copper test is ticked. The day's to-do then ticks
+there already. For the whole system "there" is the building: a reading
+typed on any of its tanks is the system's reading, so it is not written
+a second time (0.46.40; until then a dose from another tank's page, or
+"Log this dose" on the desk, wrote it once more). Every tank of the
+building shows that reading and has its copper test ticked, whichever
+tank it was typed on. The day's to-do then ticks
 as it always did: the dose step that names the medication, and the
 copper test by the reading. A plain typed dose (no sum behind it) logs
 exactly what it always logged.

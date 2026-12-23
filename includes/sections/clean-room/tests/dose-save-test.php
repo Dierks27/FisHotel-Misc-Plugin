@@ -121,16 +121,22 @@ Front_Desk::perform( 'copper', array( 'store' => $sib, 'settings' => $settings, 
 check( 'a reading on the sibling tank 611 fills "Now" for the whole system on 621\'s page (one water) — and not for 621 alone', 2.16 === Dose::waters( $sib, $s621, $today, $settings )['system']['reading']['value'] && null === Dose::waters( $sib, $s621, $today, $settings )['tank']['reading'] );
 $n = count( $sib->logs );
 $r = fh_act( $sib, 621, $post );
-check( '…but it is not the system\'s reading yet: the whole-system Save logs 2.16 on the building, then the dose', array( 'copper|0|' . $sb . '|2.16|', 'dose|0|' . $sb . '|16.6|Copper Power 16.6 ml · 2.16 → 2.40 ppm, 100 gal' ) === fh_new_logs( $sib, $n ) && 'logged' === $r['reading'] && false !== strpos( $r['message'], 'copper reading 2.16 logged' ), json_encode( fh_new_logs( $sib, $n ) ) );
-$sdone = $sib->logs_on_date( $today );
-$sby   = array();
-foreach ( Protocol::todo( Protocol::seed(), array( $sib->open_stays( array(), $today, $settings )[0] ), $today, 'spa', $sdone[ (int) $s621['id'] ] ) as $item ) {
-	$sby[ $item['label'] ] = $item['done'];
+// 0.46.40: a reading on any tank of the building is the system's — one reading is written once (reading-once-test.php).
+check( '…and it is the system\'s reading: the whole-system Save writes the dose only, no second 2.16', array( 'dose|0|' . $sb . '|16.6|Copper Power 16.6 ml · 2.16 → 2.40 ppm, 100 gal' ) === fh_new_logs( $sib, $n ) && 'already' === $r['reading'] && false !== strpos( $r['message'], 'copper reading 2.16 was logged already' ), json_encode( fh_new_logs( $sib, $n ) ) );
+$sby  = array();
+$scup = null;
+foreach ( $sib->room( $today, $settings, Settings::protocols() )['tanks'] as $stank ) {
+	if ( 621 === (int) $stank['number'] ) {
+		$scup = $stank['copper'];
+		foreach ( $stank['todo'] as $item ) {
+			$sby[ $item['label'] ] = $item['done'];
+		}
+	}
 }
-check( '…so 621\'s own "Copper test" is ticked, and its copper chip has the reading', true === $sby['Copper test'] && true === $sby['Copper Power to 2.4'] && 2.16 === Dose::waters( $sib, $s621, $today, $settings )['tank']['reading']['value'], json_encode( $sby ) );
+check( '…621\'s own "Copper test" is ticked all the same, and its copper chip has the reading', true === ( $sby['Copper test'] ?? null ) && true === ( $sby['Copper Power to 2.4'] ?? null ) && 2.16 === ( $scup['value'] ?? null ), json_encode( $sby ) );
 $n = count( $sib->logs );
 $r = fh_act( $sib, 621, array_merge( $post, array( 'amount' => '3' ) ) );
-check( '…once: the building has it now, a second Save writes no second reading', array( 'dose|0|' . $sb . '|3|Copper Power 3 ml · 2.16 → 2.40 ppm, 100 gal' ) === fh_new_logs( $sib, $n ) && 'already' === $r['reading'] );
+check( '…once: a second Save writes no second reading either', array( 'dose|0|' . $sb . '|3|Copper Power 3 ml · 2.16 → 2.40 ppm, 100 gal' ) === fh_new_logs( $sib, $n ) && 'already' === $r['reading'] );
 $old = new Fake_Store();
 $old->log_building( (int) $old->tank_by_number( 621 )['building_id'], array( 'kind' => 'copper', 'value' => 2.16, 'logged_at' => gmdate( 'Y-m-d H:i:s', time() - 2 * 86400 ) ) );
 $n = count( $old->logs );
