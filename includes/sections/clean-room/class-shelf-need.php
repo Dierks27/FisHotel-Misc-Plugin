@@ -22,7 +22,10 @@
  * Left out (null) rather than guessed: a medication dosed to a level (the
  * amount depends on the reading of the day), typed or without a rate, a
  * water whose gallons are not known, two different amounts of it asked in
- * one water on one day, and a step that repeats with no last day.
+ * one water on one day, a step that repeats with no last day, and the
+ * medications of a step that only says "the combo" (Shelf::redosed())
+ * while one is still to come. The part that is known is handed on beside it
+ * ('least'): it decides whether there is enough, never what is said.
  *
  * @package FisHotel\Misc\Sections\Clean_Room
  */
@@ -55,14 +58,15 @@ class Shelf_Need {
 	 * @param string[] $wanted    The medications asked for (keys).
 	 * @param array    $meds      key => medication.
 	 * @param bool     $each      Every group on its own (the tests' check of alike()); false = one of each kind.
-	 * @return array{copper_tests: int|null, meds: array<string, float|null>, days: array<string, array>} meds in each medication's
-	 *         own unit; days: date => [ water => [ 'copper_tests' => 1, key => amount ] ] (what each day's list asks).
+	 * @return array{copper_tests: int|null, meds: array<string, float|null>, least: array<string, float>, days: array<string, array>}
+	 *         meds and least in each medication's own unit; days: date => [ water => [ 'copper_tests' => 1, key => amount ] ] (what each day's list asks).
 	 */
 	public static function look( array $seen, $today, array $settings, array $protocols, $tests, array $wanted, array $meds, $each = false ) {
 		$wanted = array_values( array_unique( array_map( 'strval', $wanted ) ) );
 		$none   = array(
 			'copper_tests' => null,
 			'meds'  => array_fill_keys( $wanted, null ),
+			'least' => array(),
 			'days'  => array(),
 		);
 		if ( ! Replay::is_date( $today ) || ! isset( $protocols['templates'] ) ) {
@@ -129,11 +133,15 @@ class Shelf_Need {
 					'building_id' => $temp ? null : (int) $block['building_id'],
 					'setup_id'    => $temp ? (int) $block['setup_id'] : null,
 				);
+				$steps = $temp ? (array) ( $by_id[ $place['tank_id'] ]['setup']['steps'] ?? array() ) : Protocol::steps_for( $by_building[ $place['building_id'] ] ?? array(), $protocols );
 				foreach ( (array) $block['items'] as $item ) {
 					if ( ! empty( $item['done'] ) || 'feed' === (string) $item['kind'] ) {
 						continue;
 					}
 					$test = Protocol::is_copper_test( $item );
+					foreach ( $test ? array() : Shelf::redosed( (string) $item['label'], (string) $item['kind'], $steps, $meds ) as $med ) {
+						$unknown[ $med ] = true; // "… then the combo": it goes in, and nothing says how much.
+					}
 					if ( $test ) {
 						$asked[ $water ]['copper_tests'] = 1; // One reading a day in one water, whichever batch asks.
 					} elseif ( 'dose' === (string) $item['kind'] ) {
@@ -180,11 +188,13 @@ class Shelf_Need {
 		$out = array(
 			'copper_tests' => $tests && empty( $unknown['copper_tests'] ) ? (int) $total['copper_tests'] : null,
 			'meds'  => array(),
+			'least' => array(),
 			'days'  => $days,
 		);
 		foreach ( $wanted as $med ) {
 			$to_level            = 'per_gallon' !== (string) ( $meds[ $med ]['mode'] ?? '' ); // To a level, or typed: no amount can be told ahead.
 			$out['meds'][ $med ] = $to_level || ! empty( $unknown[ $med ] ) ? null : round( $total[ $med ], 4 );
+			$out['least'][ $med ] = round( $total[ $med ], 4 );
 		}
 		return $out;
 	}
@@ -395,6 +405,9 @@ class Shelf_Need {
 			$every = (int) ( $step['every'] ?? 0 );
 			$until = isset( $step['until'] ) && null !== $step['until'] ? (int) $step['until'] : null;
 			if ( $every > 0 && null === $until ) {
+				foreach ( Shelf::redosed( (string) $step['label'], (string) $step['kind'], $steps, $meds ) as $med ) {
+					$unknown[ $med ] = true;
+				}
 				if ( Protocol::is_copper_test( $step ) ) {
 					$unknown['copper_tests'] = true;
 				} elseif ( 'dose' === (string) $step['kind'] ) {

@@ -45,7 +45,8 @@
  *            ordered  the day "I ordered more" was pressed ('' = not)
  *            rev      counts every change (a press from an older page is refused)
  *            log      the last 20 changes: what, qty, left, at, by (the user's id), who (the name then)
- *   ticks  tank log row id => medication key => [ amount, unit ]
+ *   ticks  tank log row id => medication key => [ amount, unit ]; amount null = a dose nobody can tell the amount of
+ *          (a step that says only "the combo", redosed())
  *
  * @package FisHotel\Misc\Sections\Clean_Room
  */
@@ -144,8 +145,8 @@ class Shelf {
 		$ticks = array();
 		foreach ( (array) ( $raw['ticks'] ?? array() ) as $id => $amounts ) {
 			foreach ( is_array( $amounts ) ? $amounts : array() as $med => $amount ) {
-				if ( (int) $id > 0 && is_array( $amount ) && isset( $amount[0], $amount[1] ) && is_numeric( $amount[0] ) ) {
-					$ticks[ (int) $id ][ (string) $med ] = array( (float) $amount[0], (string) $amount[1] );
+				if ( (int) $id > 0 && is_array( $amount ) && array_key_exists( 0, $amount ) && isset( $amount[1] ) && ( null === $amount[0] || is_numeric( $amount[0] ) ) ) {
+					$ticks[ (int) $id ][ (string) $med ] = array( null === $amount[0] ? null : (float) $amount[0], (string) $amount[1] );
 				}
 			}
 		}
@@ -224,12 +225,13 @@ class Shelf {
 	 * @param array[] $rows  Tank log rows.
 	 * @param array   $by_id Tanks by id.
 	 * @param string  $kind  copper | dose.
+	 * @param array   $too   Row ids taken as well, whatever their kind (id => anything).
 	 * @return array[]
 	 */
-	private static function rows_of( array $rows, array $by_id, $kind ) {
+	private static function rows_of( array $rows, array $by_id, $kind, array $too = array() ) {
 		$out = array();
 		foreach ( $rows as $row ) {
-			if ( $kind !== (string) ( $row['kind'] ?? '' ) || 'import' === (string) ( $row['source'] ?? '' ) ) {
+			if ( ( $kind !== (string) ( $row['kind'] ?? '' ) && ! isset( $too[ (int) ( $row['id'] ?? 0 ) ] ) ) || 'import' === (string) ( $row['source'] ?? '' ) ) {
 				continue;
 			}
 			$row['water'] = Missed::row_water( $row, $by_id );
@@ -338,6 +340,52 @@ class Shelf {
 	}
 
 	/**
+	 * The medications a step puts in without a word about how much (pure):
+	 * "25 % water change, then the combo" of the Trifecta schedule means the
+	 * medications of that schedule's "A + B + C" line (with no such line,
+	 * every medication its dose lines name); "Water change, then
+	 * Metronidazole" means that one. Never one dosed to a level. Such a dose
+	 * is not guessed: the panel says "1 dose with no amount", and what the
+	 * quarantines need of it is not told. Empty for every other step: a dose
+	 * line that names its medications has its own amounts (step_meds()).
+	 *
+	 * @param string  $label Step label, or a tick's note.
+	 * @param string  $kind  Its kind.
+	 * @param array[] $steps The schedule it stands in.
+	 * @param array   $meds  key => medication.
+	 * @return string[] Medication keys.
+	 */
+	public static function redosed( $label, $kind, array $steps, array $meds ) {
+		if ( ! in_array( (string) $kind, array( 'dose', 'water_change', 'other' ), true ) ) {
+			return array();
+		}
+		$label = Todo::key_label( $label );
+		$words = explode( ' ', str_replace( array( ',', '.', ';', ':', '(', ')', '/' ), ' ', strtolower( $label ) ) );
+		$found = array_keys( self::step_meds( $label, $meds ) );
+		if ( $found ) {
+			$found = 'water_change' === (string) $kind && in_array( 'then', $words, true ) ? $found : array();
+		} elseif ( array_intersect( array( 'combo', 'combination' ), $words ) ) {
+			$all = array();
+			foreach ( $steps as $step ) {
+				if ( 'dose' !== (string) ( $step['kind'] ?? '' ) ) {
+					continue;
+				}
+				$named = array_keys( self::step_meds( (string) $step['label'], $meds ) );
+				$all   = array_merge( $all, $named );
+				$found = Todo::combo( (string) $step['label'] ) ? array_merge( $found, $named ) : $found;
+			}
+			$found = $found ? $found : $all;
+		}
+		$out = array();
+		foreach ( array_unique( array_map( 'strval', $found ) ) as $med ) {
+			if ( 'to_level' !== (string) $meds[ $med ]['mode'] ) {
+				$out[] = $med;
+			}
+		}
+		return $out;
+	}
+
+	/**
 	 * The doses of one medication since the count. Per water and day: every
 	 * logged amount is a dose; a tick with no logged amount is one dose of
 	 * the amount kept for it; a tick beside a logged amount is that same
@@ -355,16 +403,22 @@ class Shelf {
 	 *         doses with no amount.
 	 */
 	public static function doses_used( array $rows, array $by_id, array $item, $med, array $meds, array $ticks, $tz = null ) {
-		$med  = (string) $med;
-		$days = array();
-		foreach ( self::rows_of( $rows, $by_id, 'dose' ) as $row ) {
+		$med   = (string) $med;
+		$days  = array();
+		$blind = array(); // Ticks of a step that says no amount and no name, kept as such (redosed()).
+		foreach ( $ticks as $id => $amounts ) {
+			if ( array_key_exists( $med, $amounts ) && null === $amounts[ $med ][0] ) {
+				$blind[ (int) $id ] = true;
+			}
+		}
+		foreach ( self::rows_of( $rows, $by_id, 'dose', $blind ) as $row ) {
 			$note = trim( Import::strip_marker( (string) ( $row['note'] ?? '' ) ) );
 			$at   = $row['water'] . '|' . self::day_of( (string) $row['logged_at'], $tz );
 			if ( isset( $row['value'] ) && is_numeric( $row['value'] ) ) {
 				if ( (string) Medications::key_for( $note, $meds ) === $med ) {
 					$days[ $at ]['logs'][] = $row;
 				}
-			} elseif ( isset( self::step_meds( $note, $meds )[ $med ] ) ) {
+			} elseif ( isset( $blind[ (int) $row['id'] ] ) || isset( self::step_meds( $note, $meds )[ $med ] ) ) {
 				$days[ $at ]['ticks'][] = $row;
 			}
 		}
@@ -393,7 +447,7 @@ class Shelf {
 			}
 			$kept = null;
 			foreach ( $marks as $row ) {
-				if ( isset( $ticks[ (int) $row['id'] ][ $med ] ) ) {
+				if ( isset( $ticks[ (int) $row['id'] ][ $med ][0] ) ) {
 					$kept = $ticks[ (int) $row['id'] ][ $med ];
 					break; // Ticked twice (a double press, two tanks' own screens): one dose, the first one's amount.
 				}
@@ -445,10 +499,11 @@ class Shelf {
 	 * @param array[]  $rows    Tank log rows (copper and dose, not imported) from the day of the earliest count on.
 	 * @param array    $by_id   Tanks by id.
 	 * @param array    $meds    key => medication.
-	 * @param array    $needs   Shelf_Need::look(): copper_tests (int|null), meds (key => amount in the medication's unit | null).
+	 * @param array    $needs   Shelf_Need::look(): copper_tests (int|null), meds (key => amount in the medication's unit | null),
+	 *                          least (key => the part of it that is known).
 	 * @param mixed    $tz      Site zone.
 	 * @return array[] key, med, name, unit, type_in (the unit its amounts are typed for: the medication's own when that was
-	 *         changed since to one the count does not convert to), left (never below 0), raw, over, need, remind, low, ordered, red, unknown, uses, item.
+	 *         changed since to one the count does not convert to), left (never below 0), raw, over, need, least, remind, low, ordered, red, unknown, uses, item.
 	 */
 	public static function status( array $option, array $rows, array $by_id, array $meds, array $needs = array(), $tz = null ) {
 		$keys = array( self::TESTS );
@@ -466,10 +521,13 @@ class Shelf {
 			$raw  = round( $item['qty'] + $item['added'] - $use['used'], 4 );
 			$left = max( 0.0, $raw );
 			$need = '' === $med ? ( $needs['copper_tests'] ?? null ) : ( $needs['meds'][ $med ] ?? null );
-			if ( null !== $need && '' !== $med ) {
-				$need = Dose::convert( (float) $need, (string) $meds[ $med ]['unit'], (string) $item['unit'] );
+			$sure = '' === $med ? null : ( $needs['least'][ $med ] ?? null );
+			if ( '' !== $med ) {
+				$need = null === $need ? null : Dose::convert( (float) $need, (string) $meds[ $med ]['unit'], (string) $item['unit'] );
+				$sure = null === $sure ? null : Dose::convert( (float) $sure, (string) $meds[ $med ]['unit'], (string) $item['unit'] );
 			}
 			$need = null === $need ? null : round( (float) $need, 4 );
+			$sure = null === $sure ? null : round( (float) $sure, 4 );
 			$out[] = self::judge(
 				array(
 					'key'     => $key,
@@ -481,6 +539,7 @@ class Shelf {
 					'raw'     => $raw,
 					'over'    => $raw < 0,
 					'need'    => $need,
+					'least'   => $sure,
 					'remind'  => $item['remind'],
 					'ordered' => $item['ordered'],
 					'unknown' => (int) $use['unknown'],
@@ -510,16 +569,19 @@ class Shelf {
 	 * at or below "Remind me at" (0 = never) — a need larger than what is left
 	 * is said, but reddens nothing. A medication is low when less is left than
 	 * the quarantines running now need, or at or below its own "Remind me at"
-	 * (blank or 0 = only the need decides). Low is red until "I ordered more"
+	 * (blank or 0 = only the need decides). When the whole need cannot be told
+	 * (need null: the sentence is left out), less than the part that is known
+	 * is low all the same. Low is red until "I ordered more"
 	 * is pressed, and red again with nothing left.
 	 *
-	 * @param array $row left, need, remind, med, ordered.
+	 * @param array $row left, need, least, remind, med, ordered.
 	 * @return array The same with low and red.
 	 */
 	public static function judge( array $row ) {
 		$level      = null !== $row['remind'] ? (float) $row['remind'] : ( '' === $row['med'] ? (float) self::REMIND : 0.0 );
 		$row['low'] = $level > 0 && $row['left'] <= $level;
-		if ( '' !== $row['med'] && null !== $row['need'] && $row['left'] < $row['need'] ) {
+		$need       = $row['need'] ?? ( $row['least'] ?? null );
+		if ( '' !== $row['med'] && null !== $need && $row['left'] < $need ) {
 			$row['low'] = true;
 		}
 		$row['red'] = $row['low'] && ( '' === $row['ordered'] || $row['left'] <= 0 );
@@ -789,6 +851,7 @@ class Shelf {
 						'med'     => $med,
 						'left'    => (float) $qty,
 						'need'    => is_array( $ctx['row'] ?? null ) ? $ctx['row']['need'] : null,
+						'least'   => is_array( $ctx['row'] ?? null ) ? ( $ctx['row']['least'] ?? null ) : null,
 						'remind'  => $item['remind'],
 						'ordered' => '',
 					)

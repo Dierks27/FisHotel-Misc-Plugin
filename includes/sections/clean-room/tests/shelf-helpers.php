@@ -66,9 +66,9 @@ class Shelf_Store extends Lines_Store {
 		$this->calls['day_logs'] = ( $this->calls['day_logs'] ?? 0 ) + 1;
 		return parent::day_logs( $date );
 	}
-	public function shelf_rows( $from ) {
+	public function shelf_rows( $from, array $ids = array() ) {
 		$this->calls['shelf_rows'] = ( $this->calls['shelf_rows'] ?? 0 ) + 1;
-		return parent::shelf_rows( $from );
+		return parent::shelf_rows( $from, $ids );
 	}
 	public function next_id() {
 		return $this->last_log_id() + 1;
@@ -96,6 +96,8 @@ Settings::save_protocols(
 			),
 			'Three' => array( Protocol::feed_step(), Protocol::step( 'Metronidazole + Testaway + Kanamycin', 'dose', 1, 0, null, 'any', '' ) ),
 			'Named' => array( Protocol::feed_step(), Protocol::step( Medications::seed()['chloroquine']['label'] . ' 40 mg/gal', 'dose', 1, 0, null, 'any', '' ) ),
+			'Trifecta' => Protocol::templates()['Trifecta'], // As it is seeded: the combo on day 1, "25 % water change, then the combo" on days 3 to 15.
+			'Apart' => array( Protocol::feed_step(), Protocol::step( 'Metronidazole', 'dose', 1, 0, null, 'any', '' ), Protocol::step( 'Testaway', 'dose', 1, 0, null, 'any', '' ), Protocol::step( 'The combo again', 'other', 2, 0, null, 'any', '' ), Protocol::step( '10 % water change, then Metronidazole', 'water_change', 3, 0, null, 'any', '' ), Protocol::step( '50 % water change', 'water_change', 3, 0, null, 'any', '' ) ),
 			'Drops' => array( Protocol::feed_step(), Protocol::step( 'Dropaway', 'dose', 1, 1, 5, 'any', '' ) ),
 		),
 	)
@@ -201,7 +203,7 @@ function press_done( Shelf_Store $s, $today, $water, array $line ) {
 	foreach ( (array) ( $line['amounts'] ?? array() ) as $box ) {
 		$shown[ $box['med'] ] = trim( $box['amount'] . ' ' . $box['unit'] );
 	}
-	return shelf_post( $s, $today, array( 'act' => 'todo_tick', 'scope' => 'b' === $water[0] ? 'system' : 'tank', 'building' => (string) $line['building_id'], 'tick_tank' => (string) $line['tank'], 'key' => $line['key'], 'kind' => 'dose', 'label' => $line['label'], 'shown' => $shown ) );
+	return shelf_post( $s, $today, array( 'act' => 'todo_tick', 'scope' => 'b' === $water[0] ? 'system' : 'tank', 'building' => (string) $line['building_id'], 'tick_tank' => (string) $line['tank'], 'key' => $line['key'], 'kind' => (string) ( $line['kind'] ?? 'dose' ), 'label' => $line['label'], 'shown' => $shown ) );
 }
 /** A press on the panel, from the page as it is now. */
 function press_shelf( Shelf_Store $s, $today, $verb, $item, array $more = array() ) {

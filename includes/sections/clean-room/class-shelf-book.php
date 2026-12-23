@@ -128,7 +128,15 @@ class Shelf_Book {
 			$from = '' === $from || strcmp( $item['at'], $from ) < 0 ? $item['at'] : $from;
 		}
 		$day = Replay::event_date( $from, Clean_Room::timezone() );
-		return '' !== $day && method_exists( $store, 'shelf_rows' ) ? (array) $store->shelf_rows( Store::site_day_bounds( $day )[0] ) : array();
+		$ids = array(); // Ticks of a step that is no dose line but puts medications in (Shelf::redosed()): rows of another kind.
+		foreach ( $option['ticks'] as $id => $amounts ) {
+			foreach ( $amounts as $amount ) {
+				if ( null === $amount[0] ) {
+					$ids[ (int) $id ] = (int) $id;
+				}
+			}
+		}
+		return '' !== $day && method_exists( $store, 'shelf_rows' ) ? (array) $store->shelf_rows( Store::site_day_bounds( $day )[0], array_values( $ids ) ) : array();
 	}
 
 	/**
@@ -199,8 +207,10 @@ class Shelf_Book {
 	 * A dose line was ticked Done: keep the amount it suggested, by the log
 	 * row's id, for each medication it names that is counted. The log row is
 	 * not touched, so nothing else of the plugin reads the tick as a logged
-	 * dose. Nothing is read or written when the row is no dose, and nothing
-	 * written while none of its medications is counted. Never stops the tick.
+	 * dose. A step that puts medications in without saying how much ("25 %
+	 * water change, then the combo", Shelf::redosed()) is kept as a dose with
+	 * no amount. Nothing is written while none of its medications is counted.
+	 * Never stops the tick.
 	 *
 	 * @param object   $store Store.
 	 * @param int      $id    The tick's log row.
@@ -212,8 +222,8 @@ class Shelf_Book {
 	 *                        no amount is ignored and the amount is worked out here).
 	 */
 	public static function ticked( $store, $id, $kind, $key, $building_id, $tank_id, array $shown = array() ) {
-		if ( 'dose' !== (string) $kind || (int) $id <= 0 ) {
-			return;
+		if ( ! in_array( (string) $kind, array( 'dose', 'water_change', 'other' ), true ) || (int) $id <= 0 ) {
+			return; // The feeding and a test put nothing in.
 		}
 		try {
 			$option = self::option();
@@ -222,8 +232,9 @@ class Shelf_Book {
 			}
 			$settings = Settings::get();
 			$meds     = Medications::from_settings( $settings );
-			$parts    = array_intersect_key( Shelf::step_meds( $key, $meds ), array_flip( self::counted( $option, $meds ) ) );
-			if ( ! $parts ) {
+			$counted  = self::counted( $option, $meds );
+			$parts    = 'dose' === (string) $kind ? array_intersect_key( Shelf::step_meds( $key, $meds ), array_flip( $counted ) ) : array();
+			if ( ! $counted ) {
 				return;
 			}
 			$tank = null;
@@ -237,8 +248,13 @@ class Shelf_Book {
 				return;
 			}
 			$slot    = Layout::is_slot( $tank );
-			$gallons = $slot ? (float) ( $tank['setup']['gallons'] ?? 0 ) : (float) Layout::system_gallons( (array) $store->building( (int) $tank['building_id'] ), (array) $store->tanks() );
 			$kept    = array();
+			foreach ( Shelf::redosed( $key, $kind, $slot ? (array) ( $tank['setup']['steps'] ?? array() ) : Protocol::steps_for( (array) $store->building( (int) $tank['building_id'] ) ), $meds ) as $med ) {
+				if ( in_array( $med, $counted, true ) ) {
+					$kept[ $med ] = array( null, '' );
+				}
+			}
+			$gallons = ! $parts ? 0.0 : ( $slot ? (float) ( $tank['setup']['gallons'] ?? 0 ) : (float) Layout::system_gallons( (array) $store->building( (int) $tank['building_id'] ), (array) $store->tanks() ) );
 			foreach ( $parts as $med => $part ) {
 				$amount = self::shown_amount( $shown[ $med ] ?? '' );
 				if ( null === $amount && 'to_level' === (string) $meds[ $med ]['mode'] ) {

@@ -301,6 +301,41 @@ $s = fresh();
 $s->clock = d( 1 ) . ' 15:00:00';
 temp_tank( $s, 'Three', 0, d( 1 ) );
 check( 'a water whose gallons are not known: null for what it is dosed with, the rest is told', null === need( $s, d( 1 ) )['meds']['metro'] && 0.0 === need( $s, d( 1 ) )['meds'][ $fk ], json_encode( need( $s, d( 1 ) )['meds'] ) );
+// Trifecta: from day 3 on "25 % water change, then the combo" — the step says neither which medications nor how much.
+$with = static function ( array $extra ) use ( $owner, $other, $three ) {
+	global $protocols;
+	Settings::save_protocols( array( 'default' => 'Owner', 'templates' => array( 'Owner' => $owner, 'Other' => $other, 'Three' => $three ) + $extra ) );
+	$protocols = Settings::protocols();
+};
+$with( array( 'Trifecta' => Protocol::templates()['Trifecta'] ) );
+foreach ( array( 1 => null, 2 => null, 14 => null, 15 => null, 16 => 0.0 ) as $day => $is ) {
+	$s        = fresh();
+	$s->clock = d( $day ) . ' 15:00:00';
+	temp_tank( $s, 'Trifecta', 30, d( 1 ) );
+	$n = need( $s, d( $day ) );
+	check( "Trifecta, day $day: " . ( null === $is ? 'the combo still to come cannot be told, so nothing is said' : 'over, nothing to come: 0' ), $is === $n['meds']['metro'] && 0.0 === $n['meds'][ $fk ] && 0 === $n['copper_tests'], json_encode( $n['meds'] ) );
+}
+$s = on_day( 3 );
+temp_tank( $s, 'Trifecta', 30, d( 3 ) );
+$n = need( $s, d( 3 ) );
+check( '…beside a building on the owner\'s schedule: not told for that medication, the others and the tests as before', null === $n['meds']['metro'] && 3.8 === grams( $n, $fk ) && 3 === $n['copper_tests'], json_encode( $n['meds'] ) );
+$s->clock = d( 4 ) . ' 15:00:00';
+$tri      = Protocol::templates()['Trifecta'];
+$tri[3]   = Protocol::step( '25 % water change, then the combo', 'water_change', 3, 0, null, 'any', '' );
+$with( array( 'Trifecta' => $tri ) );
+$s        = fresh();
+$s->clock = d( 3 ) . ' 15:00:00';
+temp_tank( $s, 'Trifecta', 30, d( 1 ) );
+check( 'the last such step open today: not told', null === need( $s, d( 3 ) )['meds']['metro'] );
+$s->log_tank( tank_id( $s, 901 ), array( 'kind' => 'water_change', 'note' => '25 % water change, then the combo #0' ) );
+check( '…ticked: told again', 0.0 === need( $s, d( 3 ) )['meds']['metro'] );
+$tri[3] = Protocol::step( 'Water change, then the combo', 'water_change', 3, 2, null, 'any', '' );
+$with( array( 'Trifecta' => $tri ) );
+$s        = fresh();
+$s->clock = d( 1 ) . ' 15:00:00';
+temp_tank( $s, 'Trifecta', 30, d( 1 ) );
+check( 'one that repeats with no last day: not told', null === need( $s, d( 1 ) )['meds']['metro'] );
+$with( array() );
 $open = $owner;
 $open[2] = Protocol::step( 'Copper test', 'test', 2, 4, null, 'spa', '' );
 Settings::save_protocols( array( 'default' => 'Owner', 'templates' => array( 'Owner' => $open, 'Other' => $other, 'Three' => $three ) ) );

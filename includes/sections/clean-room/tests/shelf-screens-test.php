@@ -168,6 +168,13 @@ check( '…that row taken out of the log: the tick\'s 5.1 g again', 38100.0 === 
 unset( $s->logs[ $row['id'] ] );
 check( '…the tick taken out too: everything is back', 43200.0 === left( $s, d( 4 ), $metro_item ) );
 
+// A page drawn before the gallons were changed: the owner put in what the line in front of him said.
+$s    = counted_room( 4, array( $metro_item => 43.2 ) );
+$line = shelf_line( $s, d( 4 ), 'b5', 'Metronidazole' );
+$s->buildings[5]['system_gallons'] = 100;
+check( 'Done pressed on a page that still showed 5.1 g (it would be 2.5 g now): 5.1 g', '2.5' === shelf_line( $s, d( 4 ), 'b5', 'Metronidazole' )['amounts'][0]['amount'] && ! empty( press_done( $s, d( 4 ), 'b5', $line )['ok'] ) && 38100.0 === left( $s, d( 4 ), $metro_item ), json_encode( Shelf_Book::option()['ticks'] ) );
+$s->buildings[5]['system_gallons'] = 205;
+
 $s = counted_room( 4, array( $metro_item => 43.2 ) );
 $base_phone = array( 'store' => $s, 'settings' => $settings, 'today' => d( 4 ), 'tank' => null, 'base' => array( 'actor_id' => 8, 'source' => 'qr' ) );
 Temp_Tanks::perform( 'todo_tick', $base_phone, array( 'scope' => 'system', 'building' => '5', 'key' => 'metronidazole', 'kind' => 'dose', 'label' => 'Metronidazole' ) );
@@ -209,6 +216,87 @@ shelf_temp( $s, 'Three', 0, d( 3 ) );
 press_done( $s, d( 3 ), 's1', shelf_line( $s, d( 3 ), 's1', 'Metronidazole + Testaway + Kanamycin' ) );
 $xp = shelf_dom( shelf_page( $s, d( 3 ) ) );
 check( 'a tank whose gallons are not known: nothing guessed, the panel says "1 dose with no amount — take it off by hand."', 10000.0 === left( $s, d( 3 ), $metro_item ) && false !== strpos( shelf_words( $xp->query( '//section[@id="fh-shelf"]' )->item( 0 ) ), '1 dose with no amount — take it off by hand.' ) );
+
+// "25 % water change, then the combo" (Trifecta, days 3 to 15): the medications go in again, and no step says how much.
+$again = '25 % water change, then the combo';
+$combo = static function ( $day, $template = 'Trifecta', array $counts = array() ) use ( $metro_item ) {
+	$s = counted_room( 4, $counts + array( $metro_item => 40 ) );
+	shelf_temp( $s, $template, 30, d( 5 - $day ) );
+	return $s;
+};
+$said = static function ( Shelf_Store $s, $item ) {
+	$node = shelf_dom( shelf_page( $s, d( 4 ) ) )->query( '//div[@data-item="' . $item . '"]' )->item( 0 );
+	return $node ? shelf_words( $node ) : '';
+};
+$s = $combo( 1 );
+press_done( $s, d( 4 ), 's1', shelf_line( $s, d( 4 ), 's1', 'Metronidazole + Kanamycin + Furan-2' ) );
+check( 'Trifecta day 1, 30 gallons, ticked: 0.75 g', 39250.0 === left( $s, d( 4 ), $metro_item ) );
+$ways = array(
+	'the desk'                => static function ( $s ) use ( $again ) { press_done( $s, d( 4 ), 's1', shelf_line( $s, d( 4 ), 's1', $again ) ); },
+	'the phone\'s day list'   => static function ( $s ) use ( $again, $settings ) { Temp_Tanks::perform( 'todo_tick', array( 'store' => $s, 'settings' => $settings, 'today' => d( 4 ), 'tank' => null, 'base' => array( 'actor_id' => 8, 'source' => 'qr' ) ), array( 'scope' => 'tank', 'tick_tank' => '901', 'key' => strtolower( $again ) . ' #0', 'kind' => 'water_change', 'label' => $again ) ); },
+	'the tank\'s own screen' => static function ( $s ) use ( $again ) { phone_act( $s, d( 4 ), 'tick', 901, array( 'key' => strtolower( $again ) . ' #0', 'kind' => 'water_change', 'label' => $again ) ); },
+);
+foreach ( $ways as $where => $tick ) {
+	$s = $combo( 3, 'Trifecta', array( Shelf::MED . 'testaway' => 5 ) );
+	check( "…day 3: the line is there ($where)", null !== shelf_line( $s, d( 4 ), 's1', $again ) );
+	$tick( $s );
+	$row = shelf_now( $s, d( 4 ) );
+	check( "…ticked on $where: nothing guessed, 1 dose with no amount — and only for a medication of the combo", 'water_change' === end( $s->logs )['kind'] && 40000.0 === $row[ $metro_item ]['left'] && 1 === $row[ $metro_item ]['unknown'] && 0 === $row[ Shelf::MED . 'testaway' ]['unknown'], json_encode( array( end( $s->logs ), $row[ $metro_item ]['unknown'] ) ) );
+}
+$words = $said( $s, $metro_item );
+check( '…the panel says so, and the list which', false !== strpos( $words, '1 dose with no amount — take it off by hand.' ) && false !== strpos( $words, 'TEMP 1 · 901 · ticked Done, no amount known: not counted' ) && false === strpos( $words, 'None yet.' ), $words );
+$tick_row = end( $s->logs );
+$tick( $s );
+check( '…ticked twice: one dose', 1 === shelf_now( $s, d( 4 ) )[ $metro_item ]['unknown'] );
+phone_act( $s, d( 4 ), 'dose', 901, array( 'medication' => 'metro', 'amount' => '0.75', 'unit' => 'g', 'whole' => 0, 'seen' => '' ) );
+$row = shelf_now( $s, d( 4 ) )[ $metro_item ];
+check( '…its amount logged on the Dose sheet: 0.75 g, and nothing left to take off by hand', 39250.0 === $row['left'] && 0 === $row['unknown'], json_encode( $row['uses'] ) );
+foreach ( $s->logs as $id => $one ) {
+	if ( $id >= $tick_row['id'] ) {
+		unset( $s->logs[ $id ] );
+	}
+}
+$row = shelf_now( $s, d( 4 ) )[ $metro_item ];
+check( '…the rows taken out of the log: as before', 40000.0 === $row['left'] && 0 === $row['unknown'] );
+$tick( $s );
+press_shelf( $s, d( 4 ), 'count', $metro_item, array( 'qty' => '39', 'unit' => 'g' ) );
+$row = shelf_now( $s, d( 4 ) )[ $metro_item ];
+check( 'counted again after it: the note is gone, nothing of it is kept', 39000.0 === $row['left'] && 0 === $row['unknown'] && array() === Shelf_Book::option()['ticks'], json_encode( Shelf_Book::option()['ticks'] ) );
+$s = $combo( 2, 'Apart', array( Shelf::MED . 'testaway' => 5, $copper_med => 100 ) );
+press_done( $s, d( 4 ), 's1', array( 'building_id' => 0, 'tank' => 901, 'key' => 'the combo again', 'label' => 'The combo again', 'kind' => 'other' ) );
+$row = shelf_now( $s, d( 4 ) );
+check( 'a schedule of single doses and "The combo again": each of its medications, never the copper product', 1 === $row[ $metro_item ]['unknown'] && 1 === $row[ Shelf::MED . 'testaway' ]['unknown'] && 0 === $row[ $copper_med ]['unknown'] );
+$s = $combo( 3, 'Apart', array( Shelf::MED . 'testaway' => 5 ) );
+foreach ( array( '10 % water change, then Metronidazole', '50 % water change' ) as $label ) {
+	press_done( $s, d( 4 ), 's1', array( 'building_id' => 0, 'tank' => 901, 'key' => strtolower( $label ), 'label' => $label, 'kind' => 'water_change' ) );
+}
+$row = shelf_now( $s, d( 4 ) );
+check( 'a water change that names the medication it is followed by: that one; a plain water change: none', 1 === $row[ $metro_item ]['unknown'] && 0 === $row[ Shelf::MED . 'testaway' ]['unknown'] );
+
+// Missed on a Spa building and answered the next day "It was done": what it stood for is known to the shelf too.
+$missed_day = static function ( $template, $start, $label ) use ( $metro_item, $settings, $protocols ) {
+	delete_option( Shelf_Book::OPTION );
+	fresh();
+	$s                            = new Shelf_Store();
+	$s->clock                     = '2026-11-20 18:00:00';
+	$s->buildings[5]['schedule']  = $template;
+	group( $s, 521, 'Test Goby', 2, d( $start ) );
+	$s->clock = d( 3 ) . ' 14:00:00';
+	foreach ( array( $metro_item => '40', Shelf::MED . 'testaway' => '5' ) as $item => $qty ) {
+		press_shelf( $s, d( 3 ), 'count', $item, array( 'qty' => $qty, 'unit' => 'g' ) );
+	}
+	foreach ( m( $s, d( 5 ) )['items'] as $item ) {
+		if ( $label === ( $item['step'] ?? '' ) && d( 4 ) === $item['due'] ) {
+			$res = answer( $s, d( 5 ), $item, 'done' );
+			return array( shelf_now( $s, d( 5 ) ), $res, end( $s->logs ) );
+		}
+	}
+	return array( null, m( $s, d( 5 ) )['items'], null );
+};
+list( $row, $res, $log ) = $missed_day( 'Three', 4, 'Metronidazole + Testaway + Kanamycin' );
+check( 'a missed line of several medications answered "It was done": each at its own amount for 205 gallons (5.1 and 2.1 g)', null !== $row && 34900.0 === $row[ $metro_item ]['left'] && 2.9 === $row[ Shelf::MED . 'testaway' ]['left'] && 0 === $row[ $metro_item ]['unknown'], json_encode( array( $res, $log ) ) );
+list( $row, $res, $log ) = $missed_day( 'Trifecta', 2, $again );
+check( 'a missed "…, then the combo" answered so: 1 dose with no amount', null !== $row && 40000.0 === $row[ $metro_item ]['left'] && 1 === $row[ $metro_item ]['unknown'] && 0 === $row[ Shelf::MED . 'testaway' ]['unknown'], json_encode( array( $res, $log ) ) );
 
 // The copper product itself, dosed to a level.
 $s = counted_room( 2, array( $copper_med => 500 ), array( 'tank' => 521 ) );
@@ -371,6 +459,14 @@ press_shelf( $s, d( 4 ), 'add', 'copper_test', array( 'boxes' => '1' ) );
 press_shelf( $s, d( 4 ), 'add', $metro_item, array( 'qty' => '100', 'unit' => 'g' ) );
 check( '…the box and the bag are here: no line anywhere', null === $today_lines( $s, d( 4 ) ) && 0 === shelf_dom( shelf_page( $s, d( 4 ) ) )->query( '//p[@class="fh-cr-shelf-line"]' )->length );
 
+// The whole need cannot be told (a hospital tank's "…, then the combo"), but what is known of it is more than is left.
+foreach ( array( '4.1' => true, '60' => false ) as $grams => $low ) {
+	$s = counted_room( 4, array( $metro_item => $grams ) );
+	shelf_temp( $s, 'Trifecta', 30, d( 4 ) );
+	$row_now = shelf_now( $s, d( 4 ) )[ $metro_item ];
+	check( "$grams g left, a need that cannot be told whole: " . ( $low ? 'low all the same (five doses of 5.1 g are known)' : 'not low' ) . ', and no sentence about it', $low === $row_now['low'] && null === $row_now['need'] && false === strpos( $row( shelf_dom( shelf_page( $s, d( 4 ) ) ), $metro_item ), 'The quarantines running now need' ), json_encode( array( $row_now['need'], $row_now['least'] ) ) );
+}
+
 // The Today filter itself, against the class's own reads.
 $s = counted_room( 4, array( 'copper_test' => 2 ) );
 $today_lines( $s, Clean_Room::today() );
@@ -434,7 +530,7 @@ foreach ( $counted as $screen => $calls ) {
 check( '…and the day\'s log once for the whole To do (as the room reads it)', ( $counted['desk']['day_logs'] ?? 0 ) === ( $counted['today']['day_logs'] ?? 0 ), json_encode( $counted ) );
 check( 'a change says who made it', false !== strpos( shelf_page( $s, d( 6 ) ), 'counted: 20 · Test Keeper' ) );
 $src = (string) file_get_contents( dirname( __DIR__ ) . '/class-store.php' );
-check( '…the one of the store: what it reads, never the imported rows', false !== strpos( $src, "WHERE logged_at >= %s AND kind IN ('copper','dose') AND source <> 'import'" ) );
+check( '…the one of the store: what it reads, never the imported rows', false !== strpos( $src, "WHERE logged_at >= %s AND (kind IN ('copper','dose')\" . \$or . \") AND source <> 'import'" ) );
 $where = array();
 foreach ( glob( dirname( __DIR__ ) . '/{class-*.php,views/*.php}', GLOB_BRACE ) as $file ) {
 	$code = (string) file_get_contents( $file );

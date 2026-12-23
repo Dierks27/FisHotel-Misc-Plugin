@@ -526,12 +526,12 @@ class Fake_Store {
 		return $this->room_seen;
 	}
 
-	/** Store::shelf_rows() (0.46.40): the copper readings and doses from a moment on, the imported ones left out. */
-	public function shelf_rows( $from ) {
+	/** Store::shelf_rows() (0.46.40): the copper readings and doses (and the rows of these ids) from a moment on, the imported ones left out. */
+	public function shelf_rows( $from, array $ids = array() ) {
 		$this->reads['shelf_rows'] = ( $this->reads['shelf_rows'] ?? 0 ) + 1;
 		$rows                      = array();
 		foreach ( $this->logs as $row ) {
-			if ( strcmp( $row['logged_at'], (string) $from ) >= 0 && in_array( $row['kind'], array( 'copper', 'dose' ), true ) && 'import' !== $row['source'] ) {
+			if ( strcmp( $row['logged_at'], (string) $from ) >= 0 && ( in_array( $row['kind'], array( 'copper', 'dose' ), true ) || in_array( (int) $row['id'], array_map( 'intval', $ids ), true ) ) && 'import' !== $row['source'] ) {
 				$rows[] = array_intersect_key( $row, array_flip( array( 'id', 'tank_id', 'building_id', 'setup_id', 'kind', 'value', 'note', 'logged_at' ) ) );
 			}
 		}

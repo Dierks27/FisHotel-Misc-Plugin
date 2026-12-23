@@ -3951,15 +3951,18 @@ class Store {
 	 * the logged_at key; the workbook's old rows are never of the shelf.
 	 *
 	 * @param string $from UTC 'Y-m-d H:i:s'.
+	 * @param int[]  $ids  Rows of another kind to read as well (a ticked "water change, then the combo").
 	 * @return array[] id, tank_id, building_id, setup_id, kind, value, note, logged_at; as written.
 	 */
-	public function shelf_rows( $from ) {
+	public function shelf_rows( $from, array $ids = array() ) {
 		if ( ! self::tables_exist() ) {
 			return array();
 		}
 		global $wpdb;
+		$ids  = implode( ',', array_filter( array_map( 'intval', $ids ) ) );
+		$or   = '' !== $ids ? ' OR id IN (' . $ids . ')' : '';
 		$rows = $wpdb->get_results(
-			$wpdb->prepare( 'SELECT id, tank_id, building_id, setup_id, kind, value, note, logged_at FROM ' . self::table( 'tank_logs' ) . " WHERE logged_at >= %s AND kind IN ('copper','dose') AND source <> 'import' ORDER BY id ASC", (string) $from ), // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+			$wpdb->prepare( 'SELECT id, tank_id, building_id, setup_id, kind, value, note, logged_at FROM ' . self::table( 'tank_logs' ) . " WHERE logged_at >= %s AND (kind IN ('copper','dose')" . $or . ") AND source <> 'import' ORDER BY id ASC", (string) $from ), // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- $or: integers only.
 			ARRAY_A
 		);
 		return is_array( $rows ) ? $rows : array();
