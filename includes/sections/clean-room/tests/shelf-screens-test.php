@@ -351,6 +351,9 @@ $s = $combo( 2, 'Apart', array( Shelf::MED . 'testaway' => 5, $copper_med => 100
 press_done( $s, d( 4 ), 's1', array( 'building_id' => 0, 'tank' => 901, 'key' => 'the combo again', 'label' => 'The combo again', 'kind' => 'other' ) );
 $row = shelf_now( $s, d( 4 ) );
 check( 'a schedule of single doses and "The combo again": each of its medications, never the copper product', 1 === $row[ $metro_item ]['unknown'] && 1 === $row[ Shelf::MED . 'testaway' ]['unknown'] && 0 === $row[ $copper_med ]['unknown'] );
+press_shelf( $s, d( 4 ), 'count', Shelf::MED . 'testaway', array( 'qty' => '4', 'unit' => 'g' ) );
+phone_act( $s, d( 4 ), 'dose', 901, array( 'medication' => 'testaway', 'amount' => '0.3', 'unit' => 'g', 'whole' => 0, 'seen' => '' ) );
+check( '…one of them counted, then its amount logged: by the tank\'s own schedule that dose was from before the count', 4.0 === left( $s, d( 4 ), Shelf::MED . 'testaway' ) );
 $s = $combo( 3, 'Apart', array( Shelf::MED . 'testaway' => 5 ) );
 foreach ( array( '10 % water change, then Metronidazole', '50 % water change' ) as $label ) {
 	press_done( $s, d( 4 ), 's1', array( 'building_id' => 0, 'tank' => 901, 'key' => strtolower( $label ), 'label' => $label, 'kind' => 'water_change' ) );
