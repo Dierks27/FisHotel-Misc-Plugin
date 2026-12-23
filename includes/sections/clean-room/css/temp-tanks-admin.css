@@ -771,6 +771,11 @@ span.fh-cr-todo-tank.is-done {
 	border-top: 1px solid var(--fh-border, rgba(255, 255, 255, 0.08));
 }
 
+/* The line above the first counted medication, while the copper tests are not counted: not against their box. */
+.fh-cr-shelf__first + .fh-cr-shelf__item {
+	margin-top: 10px;
+}
+
 .fh-cr-shelf__left {
 	display: flex;
 	flex-wrap: wrap;
