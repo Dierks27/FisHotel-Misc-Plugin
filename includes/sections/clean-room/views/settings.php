@@ -211,9 +211,11 @@ $fh_from_attr = Sizes::SOURCE_ATTRIBUTE === $fh_standard['source'];
 				<button type="button" class="button button-small fh-cr-template-default" <?php disabled( $template_name === $protocols['default'] ); ?>><?php esc_html_e( 'Make default', 'fishotel-misc-plugin' ); ?></button>
 				<button type="button" class="button button-small fh-cr-template-delete" <?php disabled( count( $protocols['templates'] ) <= 1 ); ?>><?php esc_html_e( 'Delete', 'fishotel-misc-plugin' ); ?></button>
 			</div>
-			<?php foreach ( Missed::template_sentences( $protocol, Missed::option() ) as $fh_run_sentence ) : // How its medication runs are counted (0.46.39): read only. ?>
-				<p class="fh-cr-sub fh-cr-run-sentence"><?php echo esc_html( $fh_run_sentence ); ?></p>
-			<?php endforeach; ?>
+			<div class="fh-cr-run-sentences">
+				<?php foreach ( Missed::template_sentences( $protocol, Missed::option() ) as $fh_run_sentence ) : // How its medication runs are counted (0.46.39): read only. ?>
+					<p class="fh-cr-sub fh-cr-run-sentence"><?php echo esc_html( $fh_run_sentence ); ?></p>
+				<?php endforeach; ?>
+			</div>
 
 			<div class="fh-cr-field fh-cr-used-for">
 				<label class="fh-cr-label" for="fh-cr-used-for"><?php esc_html_e( 'Used for', 'fishotel-misc-plugin' ); ?></label>

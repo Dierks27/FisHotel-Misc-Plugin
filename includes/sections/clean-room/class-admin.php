@@ -1434,7 +1434,7 @@ class Admin {
 					'forumFilled'    => __( 'The forum thread link is filled in already: empty it first.', 'fishotel-misc-plugin' ),
 					'confirmAlias'   => __( 'Forget this alias?', 'fishotel-misc-plugin' ),
 					'stepChoose'     => __( 'choose a step', 'fishotel-misc-plugin' ),
-					'stepGone'       => __( 'that step is gone — choose one', 'fishotel-misc-plugin' ),
+					'stepGone'       => __( 'gone — choose one', 'fishotel-misc-plugin' ),
 					'daysInAll'      => __( 'days in all', 'fishotel-misc-plugin' ),
 					'confirmReset'   => __( 'Replace this template\'s steps with its seed (the workbook\'s schedule, or the daily feeding for a template of your own)?', 'fishotel-misc-plugin' ),
 					'confirmTemplate' => __( 'Delete this template? Buildings that run it go back to the default.', 'fishotel-misc-plugin' ),

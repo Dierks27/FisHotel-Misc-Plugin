@@ -1209,6 +1209,24 @@ class Temp_Tanks {
 	}
 
 	/**
+	 * What the rows of a tank's schedule editor mean there, before anything
+	 * is saved (pure, 0.46.41): the days its rules come to on its treatment
+	 * start (Protocol::days_line()), or what is wrong with them, in the words
+	 * a save would say.
+	 *
+	 * @param array $setup The open setup (start_date).
+	 * @param array $raw   steps[].
+	 * @return array{fine: bool, line: string}
+	 */
+	public static function days_preview( array $setup, array $raw ) {
+		$read = Protocol::from_form( self::clean_steps( $raw['steps'] ?? array() ) );
+		return array(
+			'fine' => array() === $read['errors'],
+			'line' => $read['errors'] ? implode( ' ', $read['errors'] ) : Protocol::days_line( $read['steps'], (string) ( $setup['start_date'] ?? '' ) ),
+		);
+	}
+
+	/**
 	 * Change a running setup's own steps (apply_step_op()) and store them.
 	 *
 	 * @param object $store Store (or stand-in) with update_setup().
@@ -1626,6 +1644,9 @@ class Temp_Tanks {
 			$done = self::edit( $store, $setup, $raw, $call );
 		} elseif ( 'setup_steps' === $act ) {
 			$op   = isset( $raw['op'] ) && is_scalar( $raw['op'] ) ? sanitize_key( (string) $raw['op'] ) : '';
+			if ( 'preview' === $op ) {
+				return array( 'message' => '', 'event_ids' => array(), 'tank' => (int) $setup['tank_number'] ) + self::days_preview( $setup, $raw ); // Writes nothing.
+			}
 			$done = self::change_steps( $store, $setup, $op, $raw );
 		} else {
 			$done = self::take_down( $store, $setup, $call );

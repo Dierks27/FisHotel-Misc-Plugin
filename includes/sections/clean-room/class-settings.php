@@ -789,10 +789,7 @@ class Settings {
 		}
 		self::note_plans( $store ); // And as they are from today.
 		self::follow_template_tags( $op, $result, $raw, $protocols );
-		$words = self::plan_words( $op );
-		if ( 'save' === $op ) {
-			$words = trim( $words . ' ' . self::today_words( $was, $protocols['templates'][ $result['template'] ] ?? array(), Missed::option() ) );
-		}
+		$words = self::save_words( $store, $op, $was, $protocols['templates'][ $result['template'] ] ?? array(), $protocols, Clean_Room::today() );
 
 		wp_send_json_success(
 			array(
@@ -801,6 +798,7 @@ class Settings {
 				'default'   => (string) $protocols['default'],
 				'templates' => array_keys( $protocols['templates'] ),
 				'steps'     => isset( $protocols['templates'][ $result['template'] ] ) ? $protocols['templates'][ $result['template'] ] : array(),
+				'runs'      => Missed::template_sentences( isset( $protocols['templates'][ $result['template'] ] ) ? $protocols['templates'][ $result['template'] ] : array(), Missed::option() ),
 				'line'      => Protocol::week_line( isset( $protocols['templates'][ $result['template'] ] ) ? $protocols['templates'][ $result['template'] ] : array() ),
 			)
 		);
@@ -825,6 +823,62 @@ class Settings {
 			return __( 'Missed steps: the days before today keep the schedule they had; from today this one counts.', 'fishotel-misc-plugin' );
 		}
 		return '';
+	}
+
+	/**
+	 * Everything a schedule change adds to its message: plan_words(), and
+	 * after the save of a schedule with a treatment run on a rule for its day
+	 * (0.46.41) today_words() and, when it reaches fish nobody checks
+	 * (unchecked_fish()), what that means for them: they have no run that
+	 * keeps the two doses apart, so saved between them the second is asked on
+	 * its new day, however close to the first — or that day is gone.
+	 *
+	 * @param object  $store     Store (or stand-in), read only.
+	 * @param string  $op        The protocol operation.
+	 * @param array[] $was       The schedule as it was.
+	 * @param array[] $now       The schedule as it is saved.
+	 * @param array   $protocols Every schedule, as saved.
+	 * @param string  $today     Site date.
+	 * @return string
+	 */
+	public static function save_words( $store, $op, array $was, array $now, array $protocols, $today ) {
+		$words = self::plan_words( $op );
+		$extra = 'save' === $op ? self::today_words( $was, $now, Missed::option() ) : '';
+		if ( '' === $extra ) {
+			return $words;
+		}
+		try {
+			if ( self::unchecked_fish( $store, $now, $protocols, (string) $today ) ) {
+				$extra .= ' ' . __( 'Fish on To do\'s list "Not checked for missed steps" go by the new days alone: when they had their first dose and not yet the second, the second can be asked too soon, or not at all. Count its days by hand from the first dose.', 'fishotel-misc-plugin' );
+			}
+		} catch ( \Throwable $e ) {
+			unset( $e ); // The schedule is saved; To do shows the list all the same.
+		}
+		return trim( $words . ' ' . $extra );
+	}
+
+	/**
+	 * Whether a group on the "Not checked for missed steps" list stands in a
+	 * building that runs a schedule (0.46.41). A temporary tank keeps its own
+	 * copy: a change never reaches it.
+	 *
+	 * @param object  $store     Store (or stand-in), read only.
+	 * @param array[] $steps     The schedule, as saved.
+	 * @param array   $protocols Every schedule, as saved.
+	 * @param string  $today     Site date.
+	 * @return bool
+	 */
+	private static function unchecked_fish( $store, array $steps, array $protocols, $today ) {
+		$read  = Missed::request( $store, $today, self::get(), $protocols );
+		$ids   = array_column( (array) ( $read['room']['not_checked'] ?? array() ), 'id', 'id' );
+		$tanks = array_column( (array) $read['tanks'], null, 'id' );
+		foreach ( $ids ? (array) $read['stays'] : array() as $stay ) {
+			$tank = $tanks[ (int) ( $stay['tank_id'] ?? 0 ) ] ?? null;
+			if ( isset( $ids[ (int) $stay['id'] ] ) && $tank && ! Layout::is_slot( $tank ) && $steps === Protocol::steps_for( (array) $store->building( (int) $tank['building_id'] ), $protocols ) ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**

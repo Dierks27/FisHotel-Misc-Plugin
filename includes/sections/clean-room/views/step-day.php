@@ -4,9 +4,10 @@
  * a day number, the first weekday after QT start, or so many days after a
  * step above it. Settings → Treatment schedules posts the fields by name;
  * a temporary tank's own schedule reads them by data-field. Every control
- * is there and filled in without JavaScript; the script only hides the
- * ones the choice does not use (the row's data-when) and keeps the list of
- * steps above in step with the rows.
+ * is there, seen and filled in without JavaScript. Where scripts run the
+ * style sheet hides the ones the choice does not use (the row's data-when,
+ * which the script keeps), and the script keeps the list of steps above in
+ * step with the rows.
  *
  * @package FisHotel\Misc\Sections\Clean_Room
  *

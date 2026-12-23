@@ -186,16 +186,43 @@ check( '…what is wrong, in the words a save says', $reply->success && false ==
 check( '…not without the right, nor with a wrong nonce', 403 === $ajax( array( 'op' => 'preview', 'steps' => $rows ), 9 )[0]->status && 403 === $ajax( array( 'op' => 'preview', 'steps' => $rows ), 8, 'x' )[0]->status );
 list( $reply, $same ) = $ajax( array( 'op' => 'save', 'template' => '14 Day CM', 'steps' => array_diff_key( $rows, array( 5 => 1 ) ) ) );
 $GLOBALS['wpdb'] = (object) array( 'prefix' => 'wp_' );
-$first_save = $ajax( array( 'op' => 'save', 'template' => '14 Day CM', 'steps' => $rows ) )[0]->data['message'];
+$first_reply = $ajax( array( 'op' => 'save', 'template' => '14 Day CM', 'steps' => $rows ) )[0];
+$first_save = $first_reply->data['message'];
 $again      = $ajax( array( 'op' => 'save', 'template' => '14 Day CM', 'steps' => $rows ) )[0]->data['message'];
 $tomorrow   = 'A first dose that this change puts on today is asked from tomorrow: to keep it on today, give it and log it today.';
 check( 'a rule saved: the message says what becomes of a dose that falls on today', '"14 Day CM" saved: ' . count( $rule ) . ' steps. ' . Settings::plan_words( 'save' ) . ' ' . $tomorrow === $first_save, $first_save );
 check( '…not when nothing changed', false === strpos( $again, $tomorrow ), $again );
+check( '…and hands back the sentences above the table, as they are now', Missed::template_sentences( $rule, Missed::option() ) === ( $first_reply->data['runs'] ?? null ) && array() !== $first_reply->data['runs'] );
 Settings::save_protocols( $plain );
 $as_ever = $ajax( array( 'op' => 'save', 'template' => '14 Day CM', 'steps' => $mine_rows ) )[0]->data['message'];
 check( '…nor for a schedule of day numbers: the words of before', '"14 Day CM" saved: ' . count( $rule ) . ' steps. ' . Settings::plan_words( 'save' ) === $as_ever, $as_ever );
 Settings::save_protocols( $plain );
 unset( $GLOBALS['wpdb'] );
+$by_hand = 'Fish on To do\'s list "Not checked for missed steps" go by the new days alone: when they had their first dose and not yet the second, the second can be asked too soon, or not at all. Count its days by hand from the first dose.';
+/** What a save of the owner's rule says on the day of a batch's first dose; $joined: the batch came into a quarantine already running ('tank': into a temporary tank; 'other': the building runs another schedule). */
+$said_with = static function ( array $was, array $now, $joined ) use ( $plain ) {
+	$protocols = Settings::save_protocols( $plain );
+	$s         = fresh( array( 'since' => '2026-11-01' ) );
+	$s->clock  = '2026-12-01 12:00:00';
+	if ( true === $joined || 'other' === $joined ) {
+		group( $s, 511, 'Test Goby', 2, '2026-12-01' );
+	}
+	$s->buildings[5]['schedule'] = 'other' === $joined ? 'Trifecta' : '';
+	$s->clock                    = '2026-12-07 12:00:00';
+	if ( 'tank' === $joined ) {
+		$s->insert_setup( array( 'tank_id' => tank_id( $s, 901 ), 'slot' => 1, 'name' => 'Hospital', 'kind' => 'quarantine', 'purpose' => 'test', 'gallons' => 30, 'template' => '14 Day CM', 'steps' => Protocol::seed(), 'start_date' => '2026-12-07' ) );
+	}
+	$who = group( $s, 'tank' === $joined ? 901 : 512, 'Test Wrasse', 2, '2026-12-07' );
+	check( 'the batch is on the list, or not', (bool) $joined === isset( not_checked_of( m( $s, '2026-12-14' ) )[ $who ] ) );
+	$protocols['templates']['14 Day CM'] = $now;
+	return Settings::save_words( $s, 'save', $was, $now, $protocols, '2026-12-14' );
+};
+$words = Settings::plan_words( 'save' ) . ' ' . $tomorrow;
+check_same( 'a batch that is not checked for missed steps is in quarantine: the message says to count its second dose by hand', $words . ' ' . $by_hand, $said_with( Protocol::seed(), $rule, true ) );
+check_same( '…none is: not a word of it', $words, $said_with( Protocol::seed(), $rule, false ) );
+check_same( '…one in a temporary tank, or in a building on another schedule: this change does not reach it, not a word', array( $words, $words ), array( $said_with( Protocol::seed(), $rule, 'tank' ), $said_with( Protocol::seed(), $rule, 'other' ) ) );
+check_same( '…nothing changed, or a schedule of day numbers: the words of before', array( Settings::plan_words( 'save' ), Settings::plan_words( 'save' ) ), array( $said_with( $rule, $rule, true ), $said_with( $rule, Protocol::seed(), true ) ) );
+Settings::save_protocols( $plain );
 check( 'a refused save: 400, the sentence, nothing written', ! $reply->success && 400 === $reply->status && false !== strpos( $reply->data['message'], 'Nothing was saved.' ) && $same );
 
 echo "3. A temporary tank: its own copy, on its own treatment start\n";
@@ -309,9 +336,30 @@ unset( $new[5] );
 $was = $s->setup( 1 )['steps'];
 $r   = $post( $s, $new );
 check( 'the followed row removed: refused in words, nothing changes', empty( $r['ok'] ) && false !== strpos( json_encode( $r ), 'not in the list any more' ) && $was === $s->setup( 1 )['steps'], json_encode( $r ) );
+$look = static function ( $s, array $rows, $nonce = null ) use ( $start ) {
+	global $settings;
+	return Admin_Temp::request( $s, array( 'nonce' => null === $nonce ? wp_create_nonce( Admin::NONCE_AJAX ) : $nonce, 'act' => 'setup_steps', 'op' => 'preview', 'tank' => 901, 'setup_id' => 1, 'seen' => Temp_Tanks::seen( $s->setup( 1 ) ), 'steps' => $rows ), $start, $settings );
+};
+$kept = serialize( array( $s->setups, get_option( Missed::OPTION, null ) ) );
+$typed               = $rows;
+$typed[5]['weekday'] = '5'; // Friday: after a Friday start a week later, day 8.
+$r                   = $look( $s, $typed );
+check( 'the days of the rows as they are typed, before Save: this tank\'s', ! empty( $r['ok'] ) && true === $r['fine'] && "$one day 8 (Fri 12-18-26) · $two day 14 (Thu 12-24-26)" === $r['line'], json_encode( $r ) );
+$r = $look( $s, $new );
+check( '…what is wrong, in the words a save says', ! empty( $r['ok'] ) && false === $r['fine'] && false !== strpos( $r['line'], 'not in the list any more' ), json_encode( $r ) );
+check( '…no rule, no line; a wrong nonce: 403; nothing is written by any of them', '' === $look( $s, array_slice( $rows, 0, 5 ) )['line'] && 403 === $look( $s, $typed, 'x' )['status'] && $kept === serialize( array( $s->setups, get_option( Missed::OPTION, null ) ) ) );
 check( 'the template never changes the tank: a schedule saved after the set-up', ( static function () use ( $s, $plain, $was ) {
 	Settings::save_protocols( $plain );
 	return $was === $s->setup( 1 )['steps'];
 } )() );
+
+echo "6. Under the tank's rows: a place for the answer, and for the days\n";
+$x = dom_of( $html );
+check( 'an answer by the button, and the days line, each read out', 1 === $x->query( '//form[contains(@class,"fh-cr-temp-steps")]//p[contains(@class,"fh-cr-temp-steps__said")][@role="status"]' )->length && 0 === strpos( trim( $x->query( '//form[contains(@class,"fh-cr-temp-steps")]//p[contains(@class,"fh-cr-days-line")][@aria-live="polite"]' )->item( 0 )->textContent ), 'In this tank: ' . $one ) );
+check( '…for a tank without a rule the days line is there, empty', 1 === preg_match( '/<p class="[^"]*fh-cr-days-line"[^>]*><\/p>/', $board( $set_up( Protocol::seed() ), $start ) ) );
+// Without a script a choice changed there must not leave its box unseen: the style sheet hides none of them then.
+$css   = (string) file_get_contents( dirname( __DIR__ ) . '/css/clean-room-admin.css' );
+$parts = preg_grep( '/data-when.*stepday__part/', explode( "\n", $css ) );
+check( 'the boxes a choice does not use are hidden only where scripts run', 6 === count( $parts ) && 6 === count( preg_grep( '/^\.js \.fh-cr-steps /', $parts ) ), json_encode( array_values( $parts ) ) );
 
 fh_finish();

@@ -305,14 +305,13 @@ foreach ( $temp['slots'] as $fh_slot ) {
 							include Clean_Room::path() . 'views/step-day.php';
 							?>
 						</template>
-						<?php $fh_days_line = Protocol::days_line( (array) $fh_setup['steps'], (string) $fh_setup['start_date'] ); // What its rules come to in this tank. ?>
-						<?php if ( '' !== $fh_days_line ) : ?>
-							<p class="fh-cr-sub fh-cr-days-line"><?php echo esc_html( __( 'In this tank:', 'fishotel-misc-plugin' ) . ' ' . $fh_days_line ); ?></p>
-						<?php endif; ?>
+						<?php $fh_days_line = Protocol::days_line( (array) $fh_setup['steps'], (string) $fh_setup['start_date'] ); // What its rules come to in this tank; the script keeps it with the rows. ?>
+						<p class="fh-cr-sub fh-cr-days-line" role="status" aria-live="polite"><?php echo '' !== $fh_days_line ? esc_html( __( 'In this tank:', 'fishotel-misc-plugin' ) . ' ' . $fh_days_line ) : ''; ?></p>
 						<p class="fh-cr-actions-row">
 							<button type="button" class="button button-small fh-cr-temp-step-add"><?php esc_html_e( 'Add step', 'fishotel-misc-plugin' ); ?></button>
 							<button type="submit" class="button button-small button-primary"><?php esc_html_e( 'Save this tank\'s schedule', 'fishotel-misc-plugin' ); ?></button>
 						</p>
+						<p class="fh-cr-status fh-cr-temp-steps__said" role="status"></p>
 					</form>
 				</div>
 			<?php endforeach; ?>

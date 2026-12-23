@@ -197,7 +197,7 @@
 		});
 		if (target && value === '') {
 			value = 'gone';
-			out.unshift({ value: 'gone', text: w.stepGone || 'that step is gone — choose one' });
+			out.unshift({ value: 'gone', text: w.stepGone || 'gone — choose one' });
 		} else if (!target) {
 			out.unshift({ value: '', text: w.stepChoose || 'choose a step' });
 		}
@@ -2280,6 +2280,8 @@
 			e.preventDefault();
 			renumberRows();
 			$saidHere.text('');
+			root.clearTimeout(weekTimer); // A box left by the press on Save asked for the line: Save answers now, nothing after it.
+			weekAsk++;
 			var $btn = $protocol.find('.fh-cr-protocol-save').prop('disabled', true);
 			$.post(ajaxUrl(), $protocol.serialize())
 				.done(function (res) {
@@ -2289,6 +2291,12 @@
 					}
 					weekAsk++;
 					showLine(res.data.line, true);
+					if (Array.isArray(res.data.runs)) {
+						// How its medication runs are counted, as it is now saved.
+						$protocol.find('.fh-cr-run-sentences').empty().append(res.data.runs.map(function (text) {
+							return $('<p class="fh-cr-sub fh-cr-run-sentence"></p>').text(text);
+						}));
+					}
 					$saidHere.removeClass('is-error').addClass('is-ok').text(res.data.message || (i18n.saved || 'Saved.'));
 					notice('fishotel-misc-notice--success', res.data.message || (i18n.saved || 'Saved.'));
 				})

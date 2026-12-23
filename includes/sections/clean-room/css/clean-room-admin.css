@@ -956,14 +956,16 @@ a.fh-cr-chip--muted {
 	min-width: 128px;
 }
 
-.fh-cr-steps tr[data-when="day"] .fh-cr-stepday__part--weekday,
-.fh-cr-steps tr[data-when="day"] .fh-cr-stepday__part--after,
-.fh-cr-steps tr[data-when="weekday"] .fh-cr-stepday__part--day,
-.fh-cr-steps tr[data-when="weekday"] .fh-cr-stepday__part--after,
-.fh-cr-steps tr[data-when="after"] .fh-cr-stepday__part--day,
-.fh-cr-steps tr[data-when="after"] .fh-cr-stepday__part--weekday,
+/* Only where scripts run (the class wp-admin puts on the page): without one every box stays, so a choice changed there
+   is not saved with a box nobody saw. */
+.js .fh-cr-steps tr[data-when="day"] .fh-cr-stepday__part--weekday,
+.js .fh-cr-steps tr[data-when="day"] .fh-cr-stepday__part--after,
+.js .fh-cr-steps tr[data-when="weekday"] .fh-cr-stepday__part--day,
+.js .fh-cr-steps tr[data-when="weekday"] .fh-cr-stepday__part--after,
+.js .fh-cr-steps tr[data-when="after"] .fh-cr-stepday__part--day,
+.js .fh-cr-steps tr[data-when="after"] .fh-cr-stepday__part--weekday,
 .fh-cr-steps tr[data-when="day"] .fh-cr-stepday__until,
-.fh-cr-steps tr[data-once="1"] .fh-cr-stepday__until {
+.js .fh-cr-steps tr[data-once="1"] .fh-cr-stepday__until {
 	display: none;
 }
 
@@ -975,10 +977,13 @@ a.fh-cr-chip--muted {
 }
 
 .fh-cr-protocol-said:empty,
+.fh-cr-temp-steps__said:empty,
+.fh-cr-days-line:empty,
 .fh-cr-week-line:empty {
 	display: none;
 }
 
+.fh-cr-days-line.is-error,
 .fh-cr-week-line.is-error {
 	color: #ffb4a8;
 }
