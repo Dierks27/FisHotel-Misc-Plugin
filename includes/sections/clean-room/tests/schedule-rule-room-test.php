@@ -11,7 +11,8 @@
  * - A schedule changed from "day 8 / day 14" to the rule while a group
  *   whose QT started on a Wednesday is in quarantine: every screen the
  *   same, day by day, before, on and after the change, in random rooms.
- * - Another QT start: what a changed schedule always does (README).
+ * - Another QT start: what a changed schedule always does (README) — also
+ *   to the bath, and on the very day of the change.
  *
  * FH_RULE_ROOMS=300 lives more rooms (CI: 10).
  *
@@ -376,6 +377,32 @@ check( 'changed on day 10, the first dose given on day 8: it is not asked again;
 check( 'changed on day 16, both given: nothing more', array( 8, 14 ) === $swap( '2026-12-11', 16, array() ), json_encode( $swap( '2026-12-11', 16, array() ) ) );
 check( 'changed on day 7, its Wednesday (day 6) gone by: no day already gone is asked or red; the next day of it, day 12, then 6 days later', array( 12, 18 ) === $swap( '2026-12-11', 7, array() ), json_encode( $swap( '2026-12-11', 7, array() ) ) );
 
+/** The day number the bath and move is asked on, for a QT start on Friday 12-11 with the rule saved on day $on; the first dose given on day $gave (null = when it is asked). */
+$bath_of = static function ( $on, $gave = null ) use ( $plain, $ruled ) {
+	global $protocols;
+	$protocols = Settings::save_protocols( $plain );
+	$s         = fresh();
+	$id        = group( $s, 511, 'Test Goby', 2, '2026-12-11' );
+	$doses     = array();
+	for ( $n = 1; $n <= 24; $n++ ) {
+		$today    = Replay::add_days( '2026-12-11', $n - 1 );
+		$s->clock = $today . ' 15:00:00';
+		if ( $n === $on ) {
+			rr_save( $s, $ruled, $today );
+		}
+		others_done( $s, 5, '2026-12-11', $today, $today );
+		if ( asked_on( $s, 5, $today ) || $n === $gave ) {
+			$doses[] = $n;
+			fluke( $s, 5, $today );
+		}
+	}
+	return array( $doses, 16 + (int) ( m( $s, Replay::add_days( '2026-12-11', 19 ) )['shift'][ $id ] ?? -99 ) );
+};
+check( 'saved on day 7, after its Wednesday: the doses on day 12 and 18, the bath on day 22 instead of 16', array( array( 12, 18 ), 22 ) === $bath_of( 7 ), json_encode( $bath_of( 7 ) ) );
+check( 'saved ON its Wednesday, day 6: asked the day after, day 7, then day 13; the bath a day later', array( array( 7, 13 ), 17 ) === $bath_of( 6 ), json_encode( $bath_of( 6 ) ) );
+check( '…given and logged on that Wednesday all the same: the second on day 12, the bath stays', array( array( 6, 12 ), 16 ) === $bath_of( 6, 6 ), json_encode( $bath_of( 6, 6 ) ) );
+check( 'saved the day before: day 6 and 12, the bath stays', array( array( 6, 12 ), 16 ) === $bath_of( 5 ), json_encode( $bath_of( 5 ) ) );
+
 echo "8. A schedule with a rule, changed back to day numbers: the same way back\n";
 $protocols = Settings::save_protocols( $ruled );
 $bad       = array();
@@ -424,5 +451,132 @@ $m = m( $s, '2026-12-14' );
 check( 'the one that follows it: two days later', in_array( '2026-12-13', array_column( array_filter( $m['items'], static function ( $item ) {
 	return 'Test rinse' === $item['step'];
 } ), 'due' ), true ), json_encode( texts( $m ) ) );
+
+echo "10. The bath day by a rule: who came into a running quarantine, and what is a past order\n";
+// The fluke dose on the first Wednesday, 6 days later, the bath 2 days after that: QT start Monday 12-07 — day 3 and 9, the
+// bath on day 11 (Thu 12-17). Its stored day is the latest, 16 (12-22): nothing here may read that one.
+$bath_steps            = $ruled;
+$steps                 = rr_owner_steps();
+$steps[7]['rule']      = array( 'type' => 'after', 'days' => 2, 'step' => $two );
+$bath_steps['templates']['14 Day CM'] = Protocol::normalize( $steps );
+check( 'the bath is stored on day 16', 16 === $bath_steps['templates']['14 Day CM'][7]['day'] );
+$protocols = Settings::save_protocols( $bath_steps );
+$bad       = array();
+foreach ( array( '2026-12-07' => '2026-12-17', '2026-12-09' => '2026-12-24', '2026-12-13' => '2026-12-24' ) as $start => $ends ) { // Mon day 11, Wed day 16, Sun day 12.
+	foreach ( array( -1 => true, 0 => true, 1 => false, 2 => false ) as $off => $joins ) {
+		$s   = fresh();
+		$a   = group( $s, 511, 'Test Goby', 2, $start );
+		$b   = group( $s, 512, 'Test Blenny', 2, Replay::add_days( $ends, $off ) );
+		$got = isset( not_checked_of( m( $s, Replay::add_days( $ends, $off + 1 ) ) )[ $b ] );
+		if ( $joins !== $got ) {
+			$bad[] = "$start, the next batch on " . Replay::add_days( $ends, $off ) . ': ' . json_encode( $got );
+		}
+	}
+}
+check( 'the next batch came into a running quarantine up to the bath day of the OTHER batch\'s own QT start, not after it', array() === $bad, implode( ' | ', $bad ) );
+foreach ( array( '2026-12-18' => true, '2026-12-17' => false ) as $since => $past ) {
+	$s = fresh( array( 'since' => $since ) );
+	$a = group( $s, 511, 'Test Goby', 2, '2026-12-07' );
+	perfect( $s, 5, '2026-12-07', '2026-12-07', '2026-12-17', array(), false ); // The copper, no treatment.
+	metro( $s, 5, '2026-12-08' );
+	check( "missed steps counted from $since, the bath of 12-17 " . ( $past ? 'before it: a past order, no line' : 'not before it: judged' ), $past === ( array() === m( $s, '2026-12-19' )['items'] ), json_encode( texts( m( $s, '2026-12-19' ) ) ) );
+}
+
+echo "11. A schedule on a rule changed later: the days before it are still read on the group's own days\n";
+/** Every screen, the red lines and the need on each day, for a Monday start that forgets some steps; the schedule is changed on day $on. */
+$walked = static function ( array $from, array $to, $on, array $dosed ) use ( $plain ) {
+	global $protocols;
+	$one       = $plain;
+	$two       = $plain;
+	$one['templates']['14 Day CM'] = Protocol::normalize( $from );
+	$two['templates']['14 Day CM'] = Protocol::normalize( $to );
+	$protocols = Settings::save_protocols( $one );
+	$s         = fresh();
+	$texts     = array();
+	group( $s, 511, 'Test Goby', 2, '2026-12-07' );
+	for ( $n = 1; $n <= 24; $n++ ) {
+		$today    = Replay::add_days( '2026-12-07', $n - 1 );
+		$s->clock = $today . ' 15:00:00';
+		if ( $n === $on ) {
+			rr_save( $s, $two, $today );
+		}
+		$texts[ $today ] = array( rr_day( $s, $today, 0 === $n % 5, false ), array_column( m( $s, $today )['items'], 'due', 'step' ) );
+		others_done( $s, 5, '2026-12-07', $today, $today );
+		if ( in_array( $n, $dosed, true ) ) {
+			fluke( $s, 5, $today );
+		}
+	}
+	return $texts;
+};
+$extra_step = static function ( $label, $day, $rule = null ) {
+	return array( 'label' => $label, 'kind' => 'other', 'day' => $day, 'where' => 'any' ) + ( null === $rule ? array() : array( 'rule' => $rule ) );
+};
+$with = static function ( array $more ) {
+	return array_merge( Protocol::seed(), $more );
+};
+$friday = array( 'type' => 'weekday', 'weekday' => 5 ); // Day 5 for this group; stored as day 8.
+$r      = $walked( $with( array( $extra_step( 'Test bath', 1, $friday ) ) ), $with( array( $extra_step( 'Test bath', 1, $friday ), $extra_step( 'Test rinse', 20 ) ) ), 10, array( 8, 14 ) );
+check( 'forgotten on its Friday 12-11, the schedule changed on 12-16: the line is still the one of 12-11', '2026-12-11' === ( $r['2026-12-17'][1]['Test bath'] ?? '' ) && '2026-12-11' === ( $r['2026-12-14'][1]['Test bath'] ?? '' ), json_encode( $r['2026-12-17'][1] ) );
+$bad = array();
+$odd = static function ( $first, $second, $bath ) use ( $one, $two ) {
+	$steps = Protocol::seed();
+	foreach ( array( 5 => $first, 6 => $second, 7 => $bath ) as $at => $day ) {
+		if ( is_array( $day ) ) {
+			$steps[ $at ]['rule'] = $day;
+		} else {
+			$steps[ $at ]['day'] = $day;
+		}
+	}
+	return $steps;
+};
+$wed  = array( 'type' => 'weekday', 'weekday' => 3 );
+$six  = array( 'type' => 'after', 'days' => 6, 'step' => $one );
+$then = array( 'type' => 'after', 'days' => 2, 'step' => $two );
+foreach ( array(
+	'two doses 11 days apart are no run (Wed, day 14)' => array( $odd( $wed, 14, 16 ), $odd( 3, 14, 16 ) ),
+	'the bath by a rule'                               => array( $odd( $wed, $six, $then ), $odd( 3, 9, 11 ) ),
+	'an extra step on the Friday'                      => array( $with( array( $extra_step( 'Test bath', 1, $friday ) ) ), $with( array( $extra_step( 'Test bath', 5 ) ) ) ),
+) as $what => $pair ) {
+	foreach ( array( array( 6, array( 3, 9 ) ), array( 10, array( 4 ) ), array( 12, array( 3, 14 ) ) ) as list( $on, $dosed ) ) {
+		$same  = $walked( $pair[1], $pair[1], $on, $dosed );
+		$tries = array(
+			'the rule to its own days' => array( $walked( $pair[0], $pair[1], $on, $dosed ), $same ),
+			'its own days to the rule' => array( $walked( $pair[1], $pair[0], $on, $dosed ), $same ),
+		);
+		if ( 10 === $on ) {
+			$tries['taken out'] = array( $walked( $pair[0], Protocol::seed(), $on, $dosed ), $walked( $pair[1], Protocol::seed(), $on, $dosed ) );
+			$tries['put in']    = array( $walked( Protocol::seed(), $pair[0], $on, $dosed ), $walked( Protocol::seed(), $pair[1], $on, $dosed ) );
+		}
+		foreach ( $tries as $how => $texts ) {
+			foreach ( $texts[1] as $date => $text ) {
+				if ( $text !== $texts[0][ $date ] ) {
+					$bad[] = "$what, $how on day $on, doses on day " . implode( ', ', $dosed ) . ": $date";
+					break;
+				}
+			}
+		}
+	}
+}
+check( 'a rule changed to its own day numbers and back, put in, taken out — doses on their day, late, far apart: every screen, every day, as with those day numbers', array() === $bad, count( $bad ) . ': ' . implode( ' | ', array_slice( $bad, 0, 5 ) ) );
+
+echo "12. Two batches in one water, and only one has a run of it on its days\n";
+// Wednesday and day 14: for a Wednesday start day 8 and 14, a run; for a Monday start day 3 and 14, 11 days apart, none.
+$protocols = Settings::save_protocols( $plain );
+$apart     = $plain;
+$apart['templates']['14 Day CM'] = Protocol::normalize( $odd( $wed, 14, 16 ) );
+$s         = fresh();
+$b         = group( $s, 511, 'Test Goby', 2, '2026-12-07' ); // Monday. Its second dose, 12-20, is forgotten.
+perfect( $s, 5, '2026-12-07', '2026-12-07', '2026-12-22', array( 'fluke@2026-12-20' ) );
+$a         = group( $s, 512, 'Test Blenny', 2, '2026-12-23' ); // Wednesday, the day after the first batch's bath day.
+perfect( $s, 5, '2026-12-23', '2026-12-23', '2026-12-26' );
+$s->clock  = '2026-12-24 15:00:00';
+rr_save( $s, $apart, '2026-12-24' );
+$run       = m( $s, '2026-12-26' )['waters']['b5']['courses'][ $fk ];
+check( 'the Wednesday batch runs it; the Monday batch keeps the broken run it had, marked as one that is not asked here', 'upcoming' === $run['per_group'][ $a ]['state'] && 'broken' === $run['per_group'][ $b ]['state'] && array( $b => true ) === ( $run['kept_of'] ?? null ) && empty( $run['kept'] ), json_encode( array( array_map( static function ( $walk ) {
+	return $walk['state'];
+}, $run['per_group'] ), $run['kept_of'] ?? null ) ) );
+$said = implode( ' / ', texts( m( $s, '2026-12-26' ) ) );
+check( '…its line says so, and To do asks the medication of nobody', false !== strpos( $said, 'dose 2 was due by 12-21-26' ) && false !== strpos( $said, 'nothing more of this run is asked there' ) && array() === asked_on( $s, 5, '2026-12-26' ), $said );
+check( '…on 12-30 it is asked once, for the Wednesday batch', array( $one ) === asked_on( $s, 5, '2026-12-30' ), json_encode( asked_on( $s, 5, '2026-12-30' ) ) );
 
 fh_finish();
