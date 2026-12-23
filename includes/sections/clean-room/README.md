@@ -2564,7 +2564,13 @@ was done".
   the schedule's "A + B + C" line (with no such line: of all its dose
   lines). The same for a water change that says "then" and names the
   medication. Log the amount on the Dose sheet that day, or take it off by
-  hand.
+  hand — one of the two, not both. "Used some, not logged" settles every
+  dose with no amount the panel named at that press (the item's `hand`, a log
+  row id): the note is gone, the list says "taken off by hand", and the
+  answer says how many it settled. One ticked on another screen since that
+  page was drawn is still asked for. A new count settles them too, and
+  remembers the day's ticks of such a step (`Shelf_Book::blind_ticks()`): an
+  amount logged later that day is of a dose that was gone when he counted.
 - **Never counted:** imported rows, a dose as a test, "Not done", anything
   from before the count, and a copper test with no number: the desk's
   "Copper test" ticked Done, or a missed one answered "Done late, on this
@@ -2588,18 +2594,18 @@ was done".
   back" on a missed line takes back the answer, not a dose or reading it
   logged: that row stays in the log (as it always did), and stays counted.
 
-**The panel.** Before the first count: one quiet line, "Copper tests on
-the shelf: not counted yet." with a box, and "Count another medication"
-(every medication of Settings → Medications that is not retired). Then per
-row: the number; **Count them / Count** (sets the real number); **Add
-boxes** (how many, the box size a setting, 25) or **Add** (what came in);
-**Used one, not logged** / **Used some, not logged**; **I ordered more**
-("ordered 12-18-26" until something is added or a count above the level);
-**Remind me at**; and a closed list of the last 20 changes and of every
-reading or dose since the count, so the number can be checked by eye. An
-amount is typed in grams or milligrams for a weight (else in the
-medication's unit), with at most two decimals. Never below 0: "0 left —
-count them again".
+**The panel.** Before the first count: one quiet line, "Copper tests on the
+shelf: not counted yet." with a box, and "Count another medication" (every
+medication of Settings → Medications that is not retired). Then per row: the
+number; **Count them / Count** (sets the real number); **Add boxes** (how
+many, the box size a setting, 25) or **Add** (what came in); **Used one, not
+logged** / **Used some, not logged**; **I ordered more** ("ordered 12-18-26"
+until something is added or a count above the level); **Remind me at**; and
+a closed list of the last 20 changes and of every reading or dose since the
+count, so the number can be checked by eye (a new box size stands there as
+"a box holds: 50"). An amount is typed in grams or milligrams for a weight
+(else in the medication's unit), up to 100000 with at most two decimals.
+Never below 0: "0 left — count them again".
 
 **What the quarantines still need.** "The quarantines running now need 6
 more tests." / "… 25.5 g more." is not a rate: `Shelf_Need::look()` draws
@@ -2659,6 +2665,17 @@ read from. Nowhere else, and never on the shop's pages.
   me at" for them. Only the words "combo", "combination" and "then <a
   medication>" are understood; any other wording of the owner's own ("water
   change, dose again") is not, and nothing is counted for it.
+- "Used some, not logged" cannot know what it was for: pressed for something
+  else (spilled, thrown away) while the panel names a dose with no amount, it
+  settles that dose all the same, and the answer says so. Press it once more
+  for the dose. And a dose taken off by hand AND logged that day comes off
+  twice.
+- Every press on To do draws the page again: an amount typed in another line's
+  box, or in the panel, and not logged yet is lost and shows the suggestion
+  again (the reading rows have always done so). Press line by line.
+- After "I ordered more" the line and the panel are quiet, but the small "2
+  tests left" beside the reading box stays red while the tests are at the
+  level.
 - A missed line of several medications answered "Done late, on this day"
   takes nothing off (one medication: the dose is logged first, so it does).
 - The need knows the quarantines running now (and groups whose QT start is

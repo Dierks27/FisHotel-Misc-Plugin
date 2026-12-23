@@ -1481,7 +1481,8 @@ system temp directory (`FH_TEST_TMP` overrides).
 
 - **reading-once-test.php** (0.46.40) — a reading typed on tank 512, then
   a dose for the whole building from the desk, from another tank's Dose
-  sheet and with nothing to add: one reading in the log, every tank of the
+  sheet, from the reading's own tank when another tank has a later one, and
+  with nothing to add: one reading in the log, every tank of the
   building still ticked. Fails on 0.46.39.1.
 
 - **shelf-test.php** (0.46.40) — `Shelf` on rows built by hand (the count
@@ -1490,7 +1491,9 @@ system temp directory (`FH_TEST_TMP` overrides).
   rows entered before / after and stamped before / after the count, tick and
   logged amount in both orders, a line of three, the level at, above and
   below, "ordered", the one line, every press with what it refuses, a unit
-  changed in Settings, junk in the option.
+  changed in Settings (also mg to g after the count, with a need), a dose
+  with no amount taken off by hand, a new box size in the list, junk in the
+  option.
 
 - **shelf-need-test.php** (0.46.40) — `Shelf_Need` on the owner's schedule
   (days 1, 2, 3, 6, 7, 14, 15; two waters; two batches in one water;
@@ -1513,7 +1516,10 @@ system temp directory (`FH_TEST_TMP` overrides).
 
 - **shelf-screens-test.php** (0.46.40) — nothing before the first count
   (only the option is read); every real write path; the amount of a tick kept
-  while the gallons change, before and after the press; "then the combo"; a
+  while the gallons change, before and after the press; "then the combo",
+  taken off by hand day after day (also from an older page) and counted
+  before its amount is logged; what comes in after the count went below 0;
+  the option never autoloaded; markup in a name; a
   test typed again over midnight; what 100000 typed into each box of the
   panel answers; every read that is a query, on three screens; the panel's
   words; the reminder on the desk, Today and
