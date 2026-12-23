@@ -935,12 +935,14 @@ a.fh-cr-chip--muted {
 	}
 
 	.fh-cr-wrap .fh-cr-protocol.fh-cr-steps select.fh-cr-input[name$="[kind]"] {
-		min-width: 110px;
+		min-width: 112px;
+		padding-right: 22px;
 		font-size: 12px;
 	}
 
 	.fh-cr-wrap .fh-cr-protocol.fh-cr-steps select.fh-cr-input[name$="[where]"] {
-		min-width: 88px;
+		min-width: 90px;
+		padding-right: 22px;
 		font-size: 12px;
 	}
 
@@ -948,6 +950,19 @@ a.fh-cr-chip--muted {
 		min-width: 144px; /* "… to 2.0" and "… to 2.4" are two steps: the end of the name is read. */
 		padding-left: 8px;
 		padding-right: 8px;
+	}
+
+	/* The hint gets what the gaps between the boxes give up: a dozen letters of it are read. */
+	.fh-cr-wrap .fh-cr-protocol.fh-cr-steps td {
+		padding-left: 2px;
+		padding-right: 2px;
+	}
+
+	.fh-cr-wrap .fh-cr-protocol.fh-cr-steps .fh-cr-input[name$="[note]"] {
+		min-width: 84px;
+		padding-left: 6px;
+		padding-right: 4px;
+		font-size: 12px;
 	}
 }
 

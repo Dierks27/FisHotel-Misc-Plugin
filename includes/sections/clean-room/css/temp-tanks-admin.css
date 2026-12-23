@@ -192,10 +192,10 @@
 
 .fh-cr-temp-steps__table tr {
 	display: grid;
-	grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.4fr) auto;
-	gap: 6px;
+	grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(112px, 1.1fr) auto;
+	gap: 6px 4px;
 	align-items: start;
-	padding: 8px;
+	padding: 8px 6px;
 	border-bottom: 1px solid var(--fh-border, rgba(255, 255, 255, 0.1));
 }
 
@@ -252,8 +252,18 @@
 	max-width: none;
 }
 
-.fh-cr-temp-steps__table [data-field="label"] {
+.fh-cr-wrap .fh-cr-temp-steps__table .fh-cr-input[data-field="label"] {
 	min-width: 0;
+	padding-left: 5px;
+	padding-right: 1px;
+	font-size: 12px;
+}
+
+/* "water change" is read whole beside its arrow. */
+.fh-cr-wrap .fh-cr-table.fh-cr-temp-steps__table select.fh-cr-input[data-field="kind"] {
+	padding-left: 8px;
+	padding-right: 22px;
+	font-size: 12px;
 }
 
 .fh-cr-building__doses {
