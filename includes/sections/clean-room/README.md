@@ -2548,9 +2548,12 @@ Wednesday and then 6 days later is the Tuesday after: day 2 to 8 and day 8
 to 14, whatever day QT starts, so both fit the 14 day schedules. "Every"
 goes on from the day the step falls on; "Until" of such a step is how many
 days in all ("Every 1, Until 3": that day and the two after it), and both
-may be left empty. Under the table one line says what it means for a QT
-start on each day of the week, worked out by the server as the rows stand,
-before anything is saved.
+may be left empty. When a step goes from a rule to a day number or back,
+the page writes Until as the same stretch: day 8 with 3 days in all is
+Until 10. "days in all" stands under Until only when the step repeats.
+Under the table one line says what it means for a QT start on each day of
+the week, worked out by the server as the rows stand, before anything is
+saved. What Save answered stands under its button until the next change.
 
 **One place turns a rule into a day**: `Protocol::resolve( $steps,
 $start )` (pure) gives ordinary steps with day numbers for one QT start;
@@ -2559,7 +2562,8 @@ QT start, so two groups in one water have different days; a temporary tank
 on its own treatment start; a group whose QT has not started has no such
 day at all. Where a schedule itself is shown (the set-up sheet of a
 temporary tank) the rule is written out; where a tank's days are shown,
-the day and the rule ("day 8 · first Wednesday after QT start").
+the day and the rule. A temporary tank counts from its treatment start and
+says that: "day 8 · first Wednesday after treatment start".
 
 **The plan is only where a run starts.** The second dose follows the real
 first dose by the run rule in force ("Medication runs", below): given a day
@@ -2581,14 +2585,32 @@ and it has had no dose, the next day of the medication still to come is
 its first (QT start on a Friday, changed on day 7: day 12, then 6 days
 later).
 
+Two things to know before changing it in the middle of a quarantine (any
+changed schedule does the same, plain day numbers too):
+
+- **The bath and move day goes with a dose that comes later.** In the
+  example above — QT start on a Friday, saved on day 7, no dose given yet
+  — the doses are on day 12 and 18 and the bath on day 22 instead of 16.
+- **Saved ON the Wednesday it falls on**, the dose is asked the next day,
+  not that day (it was not on that morning's To do): QT start on a Friday,
+  saved on day 6, is day 7 and day 13, the bath a day later. Given and
+  logged that Wednesday all the same, the second is on its Tuesday and the
+  bath stays. The saved message says it. Saved a day earlier, nothing of
+  this happens.
+
+So the best day to change it is one when no fish are in quarantine, when
+those that are started on a Wednesday, or when they had their first dose.
+
 **Saving.** A step that follows another is saved by that step's name: a
 followed step renamed in the same save keeps its chain. A save is refused
 in words, with nothing written and everything typed still there, when the
 followed step was removed, is not above the step, has a name two steps
 above have, or when the day could fall after day 120. On a temporary tank
 a step with a rule moved by hand (−1 / +1 day) becomes an ordinary day
-number, the one that follows it moves with it, and Remove leaves the one
-that followed on the day it had, as a day number; the answer says each.
+number, every step that follows it moves with it, and Remove leaves the one
+that followed on the day it had, as a day number; the answer says each,
+what is new first ("Now day number 5; … 2 moves too.": the phone's line
+shows its beginning, a tap the rest).
 A template's change never reaches a tank already set up.
 
 **Stored** beside the step's ordinary keys as `rule`: `{ type: weekday,
@@ -2603,7 +2625,7 @@ there) leaves the step on that day number. The seeds have no rule, and
 Reset to the workbook's schedule takes it off.
 
 Tests: `schedule-rule-test.php`, `schedule-rule-room-test.php`,
-`schedule-rule-screens-test.php`.
+`schedule-rule-screens-test.php`, `schedule-rule-editor.test.js`.
 
 ## On the shelf — copper tests and medications (0.46.40)
 
@@ -3257,6 +3279,9 @@ A day out of a one-day range reads "Pick 12-07-26."
 - A schedule saved (Settings → Schedules, Layout, a temporary tank)
   says "Missed steps: the days before today keep the schedule they had;
   from today this one counts." when it changed a schedule a water runs.
+  With a treatment run on a rule for its day (0.46.41) also: "A first dose
+  that this change puts on today is asked from tomorrow: to keep it on
+  today, give it and log it today."
 - **Missed steps in quarantine** (after the treatment schedules): the
   tick "The bath and the move to the Clean Room wait for late medication
   runs" (on), and **Count missed steps from today**: the red lines of the
