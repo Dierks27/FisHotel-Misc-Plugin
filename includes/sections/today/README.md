@@ -149,6 +149,7 @@ a link). They are shown under four plain headings, in this order:
 | Heading | Line | From |
 |---|---|---|
 | Fish room | **Tanks: 3 things to do** (copper flags beside it) | Clean Room → To do |
+| Fish room | **Time to order: copper tests (2 left), Metronidazole (4.1 g left).** (what is ordered already beside it; only while something is low) | Systems → To do → On the shelf |
 | Customers | **Invoices: 2 published and not paid for 7 days or more** | Invoices (the days are a setting: Invoices → Settings → On the Today page) |
 | Customers | **Requests: 3 need you** (to approve · payments overdue · people to tell · owed fish to send) | Requests → "Needs you" |
 | Customers | **Lost fish: 2 cases need you** (to send · answers that came in · with no answer) | Lost Fish → Cases |

@@ -65,6 +65,11 @@ php  includes/sections/clean-room/tests/qt-start-order-day-test.php # 0.46.37: t
 php  includes/sections/clean-room/tests/words-0-46-37-test.php # 0.46.37: "1 day ago", groups counted as groups, lines to go, a short line, the card's button and refusals, costs as money, the Edit's QT start limits
 php  includes/sections/clean-room/tests/todo-dose-test.php   # 0.46.38: the desk's To do — a dose to a level in words (the Dose sheet's own sum), the reading box any day, Log this dose (only what its line showed), done lines, the answer after the reload
 php  includes/sections/clean-room/tests/todo-reading-fold-test.php # 0.46.39.1: the desk's copper reading row open on a day a reading is owed (a copper test today, a raised chip, a missed copper line, the hold, a copper dose that says "test first"), folded behind "Log a copper reading" on every other day, open after a reading logged from it
+php  includes/sections/clean-room/tests/reading-once-test.php  # 0.46.40: one copper reading is written once when a dose for the whole building follows it
+php  includes/sections/clean-room/tests/shelf-test.php         # 0.46.40: On the shelf, the rules — what a test and a dose use up, since the count, the level, the one line, every press and refusal, the stored shape
+php  includes/sections/clean-room/tests/shelf-need-test.php    # 0.46.40: what the quarantines still need, by hand and against the real To do walked day by day (FH_NEED_ROOMS=<n> for more random rooms)
+php  includes/sections/clean-room/tests/shelf-dose-line-test.php # 0.46.40: the amount on a dose line — the same row as the phone's Dose sheet, Done, the question above 1.5 times, several medications, stale pages
+php  includes/sections/clean-room/tests/shelf-screens-test.php # 0.46.40: every path counts, the panel, the reminder on three screens, the queries; every other screen the same with and without counts
 php  includes/sections/clean-room/tests/courses-run-test.php   # 0.46.39: medication runs — the rules, a schedule's plan, the walk through the real doses (every case worked by hand, the owner's own examples)
 php  includes/sections/clean-room/tests/courses-random-test.php # 0.46.39: medication runs against 3,000 invented dose histories and a plain day-by-day walk
 php  includes/sections/clean-room/tests/missed-timeline-test.php # 0.46.39: the two reads (one query each) and where a group stood day by day
@@ -177,6 +182,7 @@ node includes/sections/clean-room/tests/clean-room-admin.test.js
 node includes/sections/clean-room/tests/qt-start.test.js        # 0.46.36: the order page's Start QT late — the date's window, the write check, the question, the leave-page question, the wiring
 node includes/sections/clean-room/tests/qt-pending.test.js     # 0.46.38: the order page's Save and Start QT late — what it posts (the drawn day too), the leave question after kept / not kept / forgotten / changed, the warning apart, the date box
 node includes/sections/clean-room/tests/todo-dose.test.js       # 0.46.38: the desk's To do — what Log this dose posts (what its line showed), which refusals reload, the answer beside the block
+node includes/sections/clean-room/tests/shelf.test.js           # 0.46.40: the phone's shelf line, part and "N tests left"; what the desk's Log dose, Done and the panel post
 node includes/sections/clean-room/tests/qt-start-phone.test.js  # 0.46.36: the phone — waiting / QT started words, the strip, which groups move, the read-back (never counted down), voice
 node includes/sections/clean-room/tests/front-desk-voice.test.js  # 0.46.38.1: the Voice check — the reader on the owner's sentences, the three wake phrases and the almost ones, a faked recogniser (restarts, give up after 5 quick stops, page hidden), yes only after a read-back with the wake phrase, the report, the wiring
 node includes/sections/clean-room/tests/front-desk-unpack.test.js # 0.46.36: the Unpack screens — sizes as the server's, the draft, the read-back's words, the list, what Yes posts, the wiring
@@ -1472,6 +1478,45 @@ system temp directory (`FH_TEST_TMP` overrides).
   dose to a level saying "test first" / "test again", the same line done
   or already read today). A reading logged from the folded row: the answer beside
   it and the details open on that load, closed again on the next.
+
+- **reading-once-test.php** (0.46.40) — a reading typed on tank 512, then
+  a dose for the whole building from the desk, from another tank's Dose
+  sheet and with nothing to add: one reading in the log, every tank of the
+  building still ticked. Fails on 0.46.39.1.
+
+- **shelf-test.php** (0.46.40) — `Shelf` on rows built by hand (the count
+  at 15:00 UTC on 12-18-26, row 100 the last one then): each reading and
+  dose path's row, the 10-minute rule at 600 and 601 seconds, 24 then 2.4,
+  rows entered before / after and stamped before / after the count, tick and
+  logged amount in both orders, a line of three, the level at, above and
+  below, "ordered", the one line, every press with what it refuses, a unit
+  changed in Settings, junk in the option.
+
+- **shelf-need-test.php** (0.46.40) — `Shelf_Need` on the owner's schedule
+  (days 1, 2, 3, 6, 7, 14, 15; two waters; two batches in one water;
+  Metronidazole with days done, a missed day that moved the run, two waters
+  of different gallons, a planned extra, a temporary tank) and on 25 seeded
+  random rooms: each is also WALKED on the real `Store` stand-in, every
+  morning's open lines counted from the words of the line and logged, and
+  the need of the first morning must be that sum, day by day.
+
+- **shelf-dose-line-test.php** (0.46.40) — the amount box on the desk page;
+  Log dose against the phone's Dose sheet: the same row and, on five days,
+  the same room, missed steps, Board, tank screens and History; Done with
+  the box unchanged: the row it always wrote; the question at 1.5 times,
+  just above it, at a third, against the unrounded suggestion; several
+  medications (all or none, also when the database refuses the second);
+  every way a page can be out of date; what is refused.
+
+- **shelf-screens-test.php** (0.46.40) — nothing before the first count
+  (no query either); every real write path; the amount of a tick kept while
+  the gallons change; the panel's words; the reminder on the desk, Today and
+  the phone; and six days of work played twice, with four things counted and
+  with none: every row, answer and screen the same.
+
+- **shelf.test.js** (0.46.40) — the phone's part on the stand-in DOM and the
+  desk's `amountFields()`, `amountChanged()`, `shelfFields()`.
+  `shelf-helpers.php` holds what the shelf's PHP tests share.
 
 - **todo-dose-test.php** (0.46.38) — the desk's To do and a medication
   dosed to a level, numbers worked out by hand on 205 and 100 gallons:
