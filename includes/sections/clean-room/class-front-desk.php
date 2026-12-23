@@ -2554,7 +2554,9 @@ class Front_Desk {
 	 * rows, the same answers. The caller has checked the capability and
 	 * the nonce.
 	 *
-	 * @param array $ctx store, settings, today, tank (the tank row), base (actor_id, source).
+	 * @param array $ctx store, settings, today, tank (the tank row), base (actor_id, source); check (0.46.40) =
+	 *                   true: only the checks, for a payload with `seen` (a line of several medications is
+	 *                   checked whole before the first is written).
 	 * @param array $raw The dose payload (see act_dose()).
 	 * @return array message, event_ids, reading — or error (with stale / confirm).
 	 */
@@ -2641,6 +2643,9 @@ class Front_Desk {
 				);
 			}
 
+			if ( ! empty( $ctx['check'] ) ) {
+				return array( 'message' => '', 'event_ids' => array() ); // Everything a Save checks is right; nothing is written.
+			}
 			$note = Dose::working_note( $medication, $args );
 			if ( null !== $now ) {
 				$reading = Dose::save_reading( $store, $tank, $whole, $now, Dose::logged_reading( $waters, $whole, $now ), $ctx['base'] );

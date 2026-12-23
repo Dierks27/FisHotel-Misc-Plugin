@@ -274,6 +274,26 @@ $fh_pull_first = isset( $list['pull'] ) && is_array( $list['pull'] ) && (int) ( 
 								<?php if ( empty( $fh_item['done'] ) && 'add' === (string) ( $fh_item['level']['state'] ?? '' ) ) : // The Dose sheet's sum for this water, logged as its Save logs it (0.46.38). ?>
 									<button type="button" class="button button-small fh-cr-todo-dose" data-scope="<?php echo esc_attr( 'tank' === $fh_item['scope'] ? 'tank' : 'system' ); ?>" data-building="<?php echo esc_attr( $fh_item['building_id'] ); ?>" data-tank="<?php echo esc_attr( $fh_item['tank'] ); ?>" data-key="<?php echo esc_attr( $fh_item['key'] ); ?>" data-label="<?php echo esc_attr( $fh_item['label'] ); ?>" data-seen="<?php echo esc_attr( (string) $fh_item['level']['seen'] ); ?>"<?php foreach ( Admin_Temp::shown_fields( $fh_item['level'] ) as $fh_field => $fh_shown ) : // What the line shows: posted back to be compared, never logged (0.46.38). ?> data-<?php echo esc_attr( str_replace( '_', '-', $fh_field ) ); ?>="<?php echo esc_attr( $fh_shown ); ?>"<?php endforeach; ?> aria-label="<?php echo esc_attr( sprintf( /* translators: 1: amount with unit, 2: the step, 3: the block */ __( 'Log this dose: %1$s for %2$s, %3$s', 'fishotel-misc-plugin' ), Dose::amount_text( (float) $fh_item['level']['amount'], (string) $fh_item['level']['unit'] ), (string) $fh_item['label'], (string) $fh_block['title'] ) ); ?>"><?php esc_html_e( 'Log this dose', 'fishotel-misc-plugin' ); ?></button>
 								<?php endif; ?>
+								<?php if ( empty( $fh_item['done'] ) && ! empty( $fh_item['amounts'] ) ) : // The amount that goes in (0.46.40): the suggestion in the box, logged as the Dose sheet logs it. ?>
+									<?php $fh_aid = 'fh-cr-amount-' . md5( $fh_item['scope'] . '|' . $fh_item['building_id'] . '|' . $fh_item['tank'] . '|' . $fh_item['key'] ); ?>
+									<form class="fh-cr-amount" data-scope="<?php echo esc_attr( 'tank' === $fh_item['scope'] ? 'tank' : 'system' ); ?>" data-building="<?php echo esc_attr( $fh_item['building_id'] ); ?>" data-tank="<?php echo esc_attr( $fh_item['tank'] ); ?>" data-key="<?php echo esc_attr( $fh_item['key'] ); ?>" data-label="<?php echo esc_attr( $fh_item['label'] ); ?>" onsubmit="return false;">
+										<?php if ( '' !== (string) ( $fh_item['given'] ?? '' ) ) : ?>
+											<span class="fh-cr-amount__given"><?php echo esc_html( $fh_item['given'] ); ?></span>
+										<?php endif; ?>
+										<?php foreach ( $fh_item['amounts'] as $fh_n => $fh_box ) : ?>
+											<span class="fh-cr-amount__box">
+												<label for="<?php echo esc_attr( $fh_aid . '-' . $fh_n ); ?>"><?php echo esc_html( '' !== $fh_box['name'] ? $fh_box['name'] . ':' : __( 'Amount:', 'fishotel-misc-plugin' ) ); ?></label>
+												<input type="text" inputmode="decimal" autocomplete="off" size="6" maxlength="8" id="<?php echo esc_attr( $fh_aid . '-' . $fh_n ); ?>" class="fh-cr-input fh-cr-amount__value" value="<?php echo esc_attr( $fh_box['amount'] ); ?>" data-med="<?php echo esc_attr( $fh_box['med'] ); ?>" data-suggested="<?php echo esc_attr( $fh_box['amount'] ); ?>" data-unit="<?php echo esc_attr( $fh_box['unit'] ); ?>" data-seen="<?php echo esc_attr( $fh_box['seen'] ); ?>">
+												<span><?php echo esc_html( $fh_box['unit'] ); ?></span>
+											</span>
+										<?php endforeach; ?>
+										<button type="submit" class="button button-small fh-cr-amount__log" aria-label="<?php echo esc_attr( sprintf( /* translators: 1: the step, 2: the block */ __( 'Log dose: %1$s, %2$s', 'fishotel-misc-plugin' ), (string) $fh_item['label'], (string) $fh_block['title'] ) ); ?>"><?php esc_html_e( 'Log dose', 'fishotel-misc-plugin' ); ?></button>
+										<span class="fh-cr-status fh-cr-amount__said" aria-live="polite"></span>
+									</form>
+								<?php endif; ?>
+								<?php if ( ! empty( $said ) && ! $fh_feed && Admin_Temp::place_key( array( 'scope' => 'tank' === $fh_item['scope'] ? 'tank' : 'system', 'building' => $fh_item['building_id'], 'tank' => $fh_item['tank'] ) ) . '|' . $fh_item['key'] === $said['at'] ) : // The answer of Log dose, kept across the reload, on its line. ?>
+									<span class="fishotel-misc-notice fh-cr-flash fh-cr-amount__kept fishotel-misc-notice--<?php echo esc_attr( ! empty( $said['ok'] ) ? 'success' : 'warning' ); ?>" role="<?php echo esc_attr( ! empty( $said['ok'] ) ? 'status' : 'alert' ); ?>"><?php echo esc_html( $said['text'] ); ?></span>
+								<?php endif; ?>
 								<?php if ( '' !== $fh_item['for'] ) : ?>
 									<span class="fh-cr-todo-line__for"><?php echo esc_html( sprintf( /* translators: %s: "day 2 group" */ __( 'for the %s', 'fishotel-misc-plugin' ), $fh_item['for'] ) ); ?></span>
 								<?php endif; ?>
