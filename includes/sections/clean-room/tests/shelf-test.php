@@ -250,6 +250,19 @@ foreach ( array( '0', '101', '1.5', 'x', '' ) as $bad ) {
 check( 'the settings: level and box', 'Saved: the reminder comes at 6 copper tests left. A box holds 50.' === $go( array( 'verb' => 'remind', 'item' => 'copper_test', 'qty' => '6', 'box' => '50' ) ) && 'Added 100 copper tests. You now have 126.' === $go( array( 'verb' => 'add', 'item' => 'copper_test', 'boxes' => '2' ) ) );
 check( '…0 = never; a half, a word and an empty level refused; a box of 0 refused', 0 === strpos( $go( array( 'verb' => 'remind', 'item' => 'copper_test', 'qty' => '0', 'box' => '25' ) ), 'Saved: no reminder' ) && 0 === strpos( $go( array( 'verb' => 'remind', 'item' => 'copper_test', 'qty' => '1.5' ) ), 'NO Remind me at how many?' ) && 0 === strpos( $go( array( 'verb' => 'remind', 'item' => 'copper_test', 'qty' => '' ) ), 'NO Remind' ) && 0 === strpos( $go( array( 'verb' => 'remind', 'item' => 'copper_test', 'qty' => '5', 'box' => '0' ) ), 'NO How many tests are in a box?' ) );
 $go( array( 'verb' => 'remind', 'item' => 'copper_test', 'qty' => '10', 'box' => '25' ) );
+$said = static function ( $n ) use ( &$opt ) {
+	$out = array();
+	foreach ( array_slice( $opt['items']['copper_test']['log'], 0, $n ) as $entry ) {
+		$out[] = explode( ' · ', Shelf_Book::change_text( $entry, array( 'unit' => 'test' ) ) )[1];
+	}
+	return $out;
+};
+$go( array( 'verb' => 'remind', 'item' => 'copper_test', 'qty' => '10', 'box' => '50' ) );
+check_same( 'a new box size alone: the list of changes says that, not "remind me at"', array( 'a box holds: 50' ), $said( 1 ) );
+$go( array( 'verb' => 'remind', 'item' => 'copper_test', 'qty' => '8', 'box' => '25' ) );
+check_same( '…the level and the box size in one press: both', array( 'remind me at: 8', 'a box holds: 25', 'a box holds: 50' ), $said( 3 ) );
+$go( array( 'verb' => 'remind', 'item' => 'copper_test', 'qty' => '10', 'box' => '25' ) );
+check_same( '…the level alone: only that', array( 'remind me at: 10', 'remind me at: 8' ), $said( 2 ) );
 $go( array( 'verb' => 'ordered', 'item' => 'copper_test' ) );
 $go( array( 'verb' => 'count', 'item' => 'copper_test', 'qty' => '10' ) );
 $still = $opt['items']['copper_test']['ordered'];
@@ -261,8 +274,8 @@ check_same( 'a medication: 43.2 g', 'Counted: 43.2 g of Metronidazole on the she
 check( '…kept in its own unit (mg)', near( 43200, $opt['items'][ $m ]['qty'] ) && 'mg' === $opt['items'][ $m ]['unit'] && null === $opt['items'][ $m ]['remind'] );
 check_same( '…100 g came in', 'Added 100 g of Metronidazole. You now have 143.2 g.', $go( array( 'verb' => 'add', 'item' => $m, 'qty' => '100', 'unit' => 'g' ) ) );
 check_same( '…500 mg used, not logged', 'Taken off: 0.5 g of Metronidazole. You now have 142.7 g.', $go( array( 'verb' => 'used', 'item' => $m, 'qty' => '500', 'unit' => 'mg' ) ) );
-foreach ( array( '0', '1.234', '-2', '1e5', 'abc', '', '100001' ) as $bad ) {
-	check( 'an amount of "' . $bad . '" came in: refused', 0 === strpos( $go( array( 'verb' => 'add', 'item' => $m, 'qty' => $bad, 'unit' => 'g' ) ), 'NO How much? A number like 43.2' ) );
+foreach ( array( '0', '1.234', '-2', '1e5', 'abc', '', '100001', '1000000' ) as $bad ) {
+	check_same( 'an amount of "' . $bad . '" came in: refused, and the sentence names the most it may be', "NO How much? A number up to 100000, like 43.2 (at most two decimals), in the medication's unit.", $go( array( 'verb' => 'add', 'item' => $m, 'qty' => $bad, 'unit' => 'g' ) ) );
 }
 check( '…a unit that does not convert, or none there is: refused', 0 === strpos( $go( array( 'verb' => 'add', 'item' => $m, 'qty' => '5', 'unit' => 'ml' ) ), 'NO How much?' ) && 0 === strpos( $go( array( 'verb' => 'add', 'item' => $m, 'qty' => '5', 'unit' => '<b>' ) ), 'NO How much?' ) );
 check( '…its level: 20 g, then blank', 0 === strpos( $go( array( 'verb' => 'remind', 'item' => $m, 'qty' => '20', 'unit' => 'g' ) ), 'Saved: Metronidazole reminds you at 20 g left' ) && near( 20000, $opt['items'][ $m ]['remind'] ) && 0 === strpos( $go( array( 'verb' => 'remind', 'item' => $m, 'qty' => '' ) ), 'Saved: Metronidazole reminds you when' ) && null === $opt['items'][ $m ]['remind'] );

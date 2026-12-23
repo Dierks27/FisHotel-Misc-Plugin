@@ -45,7 +45,7 @@
  *            remind   "Remind me at" (null = not set)
  *            ordered  the day "I ordered more" was pressed ('' = not)
  *            rev      counts every change (a press from an older page is refused)
- *            log      the last 20 changes: what, qty, left, at, by (the user's id), who (the name then)
+ *            log      the last 20 changes: what (a verb, or 'box' = a new box size), qty, left, at, by (the user's id), who (the name then)
  *   ticks  tank log row id => medication key => [ amount, unit ]; amount null = a dose nobody can tell the amount of
  *          (a step that says only "the combo", redosed()); one of those from before the count is kept when it was
  *          ticked on the count's own day
@@ -821,7 +821,8 @@ class Shelf {
 		}
 		$left = is_array( $ctx['row'] ?? null ) ? (float) $ctx['row']['left'] : 0.0;
 		$raw_left = is_array( $ctx['row'] ?? null ) ? (float) $ctx['row']['raw'] : 0.0;
-		$note = null;
+		$note     = null;
+		$box_note = null;
 
 		if ( 'remind' === $verb ) {
 			$typed = $text( 'qty' );
@@ -834,6 +835,7 @@ class Shelf {
 				if ( null === $box ) {
 					return array( 'error' => __( 'How many tests are in a box? A whole number from 1 to 1000.', 'fishotel-misc-plugin' ) );
 				}
+				$new_box       = $box !== (int) $option['box'];
 				$option['box'] = $box;
 				$message       = $level > 0
 					/* translators: 1: tests, 2: tests in a box */
@@ -851,8 +853,14 @@ class Shelf {
 					/* translators: %s: medication */
 					: sprintf( __( 'Saved: %s reminds you when the quarantines need more than is left.', 'fishotel-misc-plugin' ), $name );
 			}
+			$was            = $tests && null === $item['remind'] ? (float) self::REMIND : $item['remind'];
 			$item['remind'] = $tests || $level > 0 ? (float) $level : null;
 			$note           = array( 'remind', (float) $level, null );
+			$box_note       = $tests && $new_box ? array( 'box', (float) $box, null ) : null; // Written down as what it is; with a new level as well, both.
+			if ( null !== $box_note && $was === $item['remind'] ) {
+				$note     = $box_note;
+				$box_note = null;
+			}
 		} elseif ( 'ordered' === $verb ) {
 			$item['ordered'] = (string) $ctx['today'];
 			$note            = array( 'ordered', null, null );
@@ -957,17 +965,19 @@ class Shelf {
 		}
 
 		$item['rev'] = (int) $item['rev'] + 1;
-		array_unshift(
-			$item['log'],
-			array(
-				'what' => $note[0],
-				'qty'  => $note[1],
-				'left' => $note[2],
-				'at'   => (string) $ctx['now'],
-				'by'   => (int) $ctx['by'],
-				'who'  => (string) ( $ctx['who'] ?? '' ),
-			)
-		);
+		foreach ( array_filter( array( $box_note, $note ) ) as $one ) {
+			array_unshift(
+				$item['log'],
+				array(
+					'what' => $one[0],
+					'qty'  => $one[1],
+					'left' => $one[2],
+					'at'   => (string) $ctx['now'],
+					'by'   => (int) $ctx['by'],
+					'who'  => (string) ( $ctx['who'] ?? '' ),
+				)
+			);
+		}
 		$item['log']             = array_slice( $item['log'], 0, self::KEEP );
 		$option['items'][ $key ] = $item;
 		return array(
@@ -1045,6 +1055,7 @@ class Shelf {
 	 * @return string
 	 */
 	private static function amount_words() {
-		return __( 'How much? A number like 43.2 (at most two decimals), in the medication\'s unit.', 'fishotel-misc-plugin' );
+		/* translators: %d: the most an amount may be */
+		return sprintf( __( 'How much? A number up to %d, like 43.2 (at most two decimals), in the medication\'s unit.', 'fishotel-misc-plugin' ), self::MAX_AMOUNT );
 	}
 }

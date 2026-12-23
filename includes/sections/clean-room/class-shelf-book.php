@@ -581,6 +581,10 @@ class Shelf_Book {
 			case 'ordered':
 				$what = __( 'ordered more', 'fishotel-misc-plugin' );
 				break;
+			case 'box':
+				/* translators: %s: tests in a box */
+				$what = sprintf( __( 'a box holds: %s', 'fishotel-misc-plugin' ), $qty );
+				break;
 			default:
 				/* translators: %s: how much */
 				$what = $entry['qty'] > 0 ? sprintf( __( 'remind me at: %s', 'fishotel-misc-plugin' ), $qty ) : __( 'remind me at: not set', 'fishotel-misc-plugin' );
