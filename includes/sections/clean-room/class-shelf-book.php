@@ -312,7 +312,7 @@ class Shelf_Book {
 	 * the nonce were checked by Admin_Temp::request().
 	 *
 	 * @param array $ctx store, settings, today, base (actor_id).
-	 * @param array $raw verb, item, qty, unit, boxes, box, rev.
+	 * @param array $raw verb, item, qty, unit, boxes, box, rev, noted.
 	 * @return array message — or error (reload).
 	 */
 	public static function press( array $ctx, array $raw ) {
@@ -588,6 +588,8 @@ class Shelf_Book {
 			$bits[] = __( 'ticked Done: the suggested amount', 'fishotel-misc-plugin' );
 		} elseif ( 'none' === $use['why'] ) {
 			$bits[] = __( 'ticked Done, no amount known: not counted', 'fishotel-misc-plugin' );
+		} elseif ( 'hand' === $use['why'] ) {
+			$bits[] = __( 'ticked Done, no amount known: taken off by hand', 'fishotel-misc-plugin' );
 		} elseif ( 'unit' === $use['why'] ) {
 			/* translators: %s: unit */
 			$bits[] = sprintf( __( 'not counted: this unit does not convert to %s', 'fishotel-misc-plugin' ), (string) $row['unit'] );

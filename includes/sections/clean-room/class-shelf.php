@@ -40,6 +40,7 @@
  *            qty      the number last counted
  *            at       when, UTC 'Y-m-d H:i:s'
  *            id       the highest tank log id at that moment
+ *            hand     the highest log id of the doses with no amount that a "Used some, not logged" settled (0 = none)
  *            added    what was added since, less what was used and not logged
  *            remind   "Remind me at" (null = not set)
  *            ordered  the day "I ordered more" was pressed ('' = not)
@@ -135,6 +136,7 @@ class Shelf {
 				'qty'     => (float) $item['qty'],
 				'at'      => (string) $item['at'],
 				'id'      => (int) ( $item['id'] ?? 0 ),
+				'hand'    => (int) ( $item['hand'] ?? 0 ),
 				'added'   => (float) ( $item['added'] ?? 0 ),
 				'remind'  => isset( $item['remind'] ) && is_numeric( $item['remind'] ) ? max( 0.0, (float) $item['remind'] ) : null,
 				'ordered' => Replay::is_date( $item['ordered'] ?? '' ) ? (string) $item['ordered'] : '',
@@ -389,7 +391,9 @@ class Shelf {
 	 * The doses of one medication since the count. Per water and day: every
 	 * logged amount is a dose; a tick with no logged amount is one dose of
 	 * the amount kept for it; a tick beside a logged amount is that same
-	 * dose (the earlier of the two says when it went in).
+	 * dose (the earlier of the two says when it went in). A tick whose amount
+	 * nobody knows is one to take off by hand, until "Used some, not logged"
+	 * was pressed for it (the item's `hand`, press()).
 	 *
 	 * @param array[] $rows  Tank log rows from the day of the count on.
 	 * @param array   $by_id Tanks by id.
@@ -399,8 +403,8 @@ class Shelf {
 	 * @param array   $ticks The option's ticks.
 	 * @param mixed   $tz    Site zone.
 	 * @return array{used: float, uses: array[], unknown: int, other: array[]} uses: id, at, water, amount, unit, qty (in the
-	 *         item's unit), why ('' | tick | none = no amount known | unit = a unit that does not convert); unknown = the
-	 *         doses with no amount.
+	 *         item's unit), why ('' | tick | none = no amount known | hand = none, and taken off by hand since | unit = a unit that
+	 *         does not convert); unknown = the doses with no amount still to be taken off by hand.
 	 */
 	public static function doses_used( array $rows, array $by_id, array $item, $med, array $meds, array $ticks, $tz = null ) {
 		$med   = (string) $med;
@@ -446,7 +450,14 @@ class Shelf {
 				continue;
 			}
 			$kept = null;
+			$hand = false; // Taken off by hand: the marks there were at that press had no amount. Ticked again since, it is the same dose.
 			foreach ( $marks as $row ) {
+				$hand = $hand || (int) $row['id'] <= (int) ( $item['hand'] ?? 0 );
+			}
+			foreach ( $marks as $row ) {
+				$hand = $hand && ! ( isset( $ticks[ (int) $row['id'] ][ $med ][0] ) && (int) $row['id'] <= (int) $item['hand'] );
+			}
+			foreach ( $hand ? array() : $marks as $row ) {
 				if ( isset( $ticks[ (int) $row['id'] ][ $med ][0] ) ) {
 					$kept = $ticks[ (int) $row['id'] ][ $med ];
 					break; // Ticked twice (a double press, two tanks' own screens): one dose, the first one's amount.
@@ -463,7 +474,7 @@ class Shelf {
 				'amount' => null !== $kept ? $kept[0] : null,
 				'unit'   => null !== $kept ? $kept[1] : '',
 				'qty'    => null !== $qty ? (float) $qty : 0.0,
-				'why'    => null === $kept ? 'none' : ( null === $qty ? 'unit' : 'tick' ),
+				'why'    => null === $kept ? ( $hand ? 'hand' : 'none' ) : ( null === $qty ? 'unit' : 'tick' ),
 			);
 		}
 		usort(
@@ -712,6 +723,22 @@ class Shelf {
 	}
 
 	/**
+	 * The newest dose with no amount a row names, as its log id (0 = none):
+	 * what "Used some, not logged" posts, so that it settles what the owner
+	 * was shown and nothing that came after.
+	 *
+	 * @param array $row status() row.
+	 * @return int
+	 */
+	public static function noted( array $row ) {
+		$id = 0;
+		foreach ( $row['uses'] as $use ) {
+			$id = 'none' === $use['why'] ? max( $id, (int) $use['id'] ) : $id;
+		}
+		return $id;
+	}
+
+	/**
 	 * The one reminder line in all: what to order (red), and what is ordered
 	 * already (quiet). Null when nothing is low.
 	 *
@@ -755,7 +782,8 @@ class Shelf {
 	 * checked here; a refusal says what to type and changes nothing.
 	 *
 	 * @param array  $option normalize().
-	 * @param array  $raw    verb, item, qty, unit, boxes, box, remind, rev (the page's revision of the item).
+	 * @param array  $raw    verb, item, qty, unit, boxes, box, rev (the page's revision of the item), noted (with 'used': the
+	 *                       newest dose with no amount the page named, noted()).
 	 * @param array  $ctx    now (UTC), today (site date), by (user id), who (their name), last_id (the highest log id), meds,
 	 *                       row (the item's status() row now, null = not counted yet).
 	 * @return array{option: array, message: string}|array{error: string, reload?: bool}
@@ -847,6 +875,7 @@ class Shelf {
 				'qty'   => (float) $qty,
 				'at'    => (string) $ctx['now'],
 				'id'    => (int) $ctx['last_id'],
+				'hand'  => 0,
 				'added' => 0.0,
 			) + $was;
 			$note = array( 'count', (float) $qty, (float) $qty );
@@ -901,6 +930,21 @@ class Shelf {
 			} else {
 				/* translators: 1: amount, 2: medication, 3: amount now */
 				$message = sprintf( 'add' === $verb ? __( 'Added %1$s of %2$s. You now have %3$s.', 'fishotel-misc-plugin' ) : __( 'Taken off: %1$s of %2$s. You now have %3$s.', 'fishotel-misc-plugin' ), self::qty( $qty, $unit ), $name, self::qty( $now, $unit ) );
+			}
+			if ( 'used' === $verb && ! $tests && is_array( $ctx['row'] ?? null ) ) {
+				// The doses with no amount the page named are taken off with this: the panel asks for them no more. One that was
+				// ticked elsewhere since that page was drawn is still to do.
+				$page    = self::noted( $ctx['row'] );
+				$page    = ctype_digit( $text( 'noted' ) ) ? min( $page, (int) $text( 'noted' ) ) : $page;
+				$settled = 0;
+				foreach ( $ctx['row']['uses'] as $use ) {
+					$settled += 'none' === $use['why'] && $use['id'] <= $page ? 1 : 0;
+				}
+				if ( $settled > 0 ) {
+					$item['hand'] = max( (int) ( $item['hand'] ?? 0 ), $page );
+					/* translators: %d: doses */
+					$message .= ' ' . ( 1 === $settled ? __( 'That settles the dose with no amount: do not log it as well.', 'fishotel-misc-plugin' ) : sprintf( __( 'That settles the %d doses with no amount: if it was for one of them only, take the rest off too. Do not log them as well.', 'fishotel-misc-plugin' ), $settled ) );
+				}
 			}
 		}
 

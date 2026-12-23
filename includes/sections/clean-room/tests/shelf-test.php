@@ -144,6 +144,15 @@ check( '…in another building: another dose', near( 35600, med_row( 'metro', 43
 check( '…the next day: another dose', near( 33000, med_row( 'metro', 43200, array( $tick( 101, '16:00:00', 'metronidazole', in_b( $b5 ) ), $tick( 102, '2026-12-19 16:01:00', 'metronidazole', in_b( $b5 ) ) ), $kept + array( 102 => array( 'metro' => array( 5.1, 'g' ) ) ) )['left'] ) );
 $r = med_row( 'metro', 43200, array( $tick( 101, '16:00:00', 'metronidazole', in_b( $b5 ) ) ) );
 check( 'a tick with no amount known: nothing guessed, and the row says it', near( 43200, $r['left'] ) && '1 dose with no amount — take it off by hand.' === Shelf::unknown_text( $r ) );
+$hand = static function ( $id, array $rows, array $ticks ) {
+	$r = med_row( 'metro', 43200, $rows, $ticks, array(), array( 'hand' => $id, 'added' => -5000 ) );
+	return array( $r['left'], $r['unknown'], implode( ',', array_column( $r['uses'], 'why' ) ) );
+};
+$two = array( $tick( 101, '16:00:00', 'metronidazole', in_b( $b5 ) ), $tick( 103, '16:30:00', 'metronidazole #12', in_t( $t512 ) ) );
+check_same( '…taken off by hand since (5 g): not asked for again', array( 38200.0, 0, 'hand' ), $hand( 101, array( $two[0] ), array() ) );
+check_same( '…ticked again after that, now with an amount: the same dose, not taken off a second time', array( 38200.0, 0, 'hand' ), $hand( 101, $two, array( 103 => array( 'metro' => array( 5.1, 'g' ) ) ) ) );
+check_same( '…its amount was known when another dose was taken off by hand: it counts at that amount', array( 33100.0, 0, 'tick' ), $hand( 104, $two, array( 103 => array( 'metro' => array( 5.1, 'g' ) ) ) ) );
+check_same( '…a tick after the one taken off, in another water: still to take off', array( 38200.0, 1, 'hand,none' ), $hand( 101, array( $two[0], $tick( 102, '16:10:00', 'metronidazole', in_b( $b6 ) ) ), array() ) );
 check( 'a tick from before the count: nothing', near( 43200, med_row( 'metro', 43200, array( $tick( 99, '14:00:00', 'metronidazole', in_b( $b5 ) ) ), array( 99 => array( 'metro' => array( 5.1, 'g' ) ) ) )['left'] ) );
 check( 'ticked before the count, its amount typed after it: one dose, from before', near( 43200, med_row( 'metro', 43200, array( $tick( 99, '14:00:00', 'metronidazole', in_b( $b5 ) ), $dose( 101, '16:00:00', 'metro', 7, 'g', in_b( $b5 ) ) ), array() )['left'] ) );
 check( '…a second dose after that is a dose', near( 41200, med_row( 'metro', 43200, array( $tick( 99, '14:00:00', 'metronidazole', in_b( $b5 ) ), $dose( 101, '16:00:00', 'metro', 7, 'g', in_b( $b5 ) ), $dose( 102, '17:00:00', 'metro', 2, 'g', in_b( $b5 ) ) ), array() )['left'] ) );

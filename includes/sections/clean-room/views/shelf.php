@@ -96,6 +96,7 @@ $fh_shelf_meds = false;
 					<?php if ( $fh_tests ) : ?>
 						<button type="submit" class="button button-small"><?php esc_html_e( 'Used one, not logged', 'fishotel-misc-plugin' ); ?></button>
 					<?php else : ?>
+						<input type="hidden" name="noted" value="<?php echo esc_attr( (string) Shelf::noted( $fh_row ) ); ?>">
 						<label for="<?php echo esc_attr( $fh_sid . '-used' ); ?>"><?php esc_html_e( 'Took', 'fishotel-misc-plugin' ); ?></label>
 						<input type="text" inputmode="decimal" autocomplete="off" size="6" maxlength="10" id="<?php echo esc_attr( $fh_sid . '-used' ); ?>" name="qty" class="fh-cr-input">
 						<?php $fh_unit(); ?>

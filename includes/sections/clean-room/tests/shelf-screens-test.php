@@ -277,7 +277,48 @@ check( '…the rows taken out of the log: as before', 40000.0 === $row['left'] &
 $tick( $s );
 press_shelf( $s, d( 4 ), 'count', $metro_item, array( 'qty' => '39', 'unit' => 'g' ) );
 $row = shelf_now( $s, d( 4 ) )[ $metro_item ];
-check( 'counted again after it: the note is gone, nothing of it is kept', 39000.0 === $row['left'] && 0 === $row['unknown'] && array() === Shelf_Book::option()['ticks'], json_encode( Shelf_Book::option()['ticks'] ) );
+check( 'counted again after it: the note is gone', 39000.0 === $row['left'] && 0 === $row['unknown'], json_encode( $row['uses'] ) );
+
+// Such a dose taken off by hand ("Used some, not logged"): the panel no longer asks for it.
+$used = static function ( Shelf_Store $s, $today, $grams, array $more = array() ) use ( $metro_item ) {
+	return press_shelf( $s, $today, 'used', $metro_item, $more + array( 'qty' => $grams, 'unit' => 'g' ) );
+};
+$noted = static function ( Shelf_Store $s, $today ) use ( $metro_item ) {
+	$input = shelf_dom( shelf_page( $s, $today ) )->query( '//div[@data-item="' . $metro_item . '"]//form[@data-verb="used"]//input[@name="noted"]' )->item( 0 );
+	return $input ? $input->getAttribute( 'value' ) : null;
+};
+$s = $combo( 3 );
+$tick( $s );
+$res = $used( $s, d( 4 ), '0.75' );
+$row = shelf_now( $s, d( 4 ) )[ $metro_item ];
+check( 'its 0.75 g taken off by hand: 39.25 g, and no dose is left to take off', 39250.0 === $row['left'] && 0 === $row['unknown'] && false === strpos( $said( $s, $metro_item ), 'no amount —' ), $said( $s, $metro_item ) );
+check_same( '…the answer says so, and not to log it as well', 'Taken off: 0.75 g of Metronidazole. You now have 39.25 g. That settles the dose with no amount: do not log it as well.', $res['message'] );
+check( '…the list says what became of it', false !== strpos( $said( $s, $metro_item ), 'TEMP 1 · 901 · ticked Done, no amount known: taken off by hand' ), $said( $s, $metro_item ) );
+$tick( $s );
+check( '…the same line ticked again: still that dose, no new note', 0 === shelf_now( $s, d( 4 ) )[ $metro_item ]['unknown'] );
+$s->clock = d( 6 ) . ' 15:00:00';
+press_done( $s, d( 6 ), 's1', shelf_line( $s, d( 6 ), 's1', $again ) );
+$row = shelf_now( $s, d( 6 ) )[ $metro_item ];
+check( 'the next one, two days later: 1 dose with no amount, not 2', 39250.0 === $row['left'] && 1 === $row['unknown'], json_encode( $row['uses'] ) );
+$page     = $noted( $s, d( 6 ) );
+$s->clock = d( 8 ) . ' 15:00:00';
+press_done( $s, d( 8 ), 's1', shelf_line( $s, d( 8 ), 's1', $again ) );
+check( '…and one more: 2', 2 === shelf_now( $s, d( 8 ) )[ $metro_item ]['unknown'] );
+$res = $used( $s, d( 8 ), '0.75', array( 'noted' => $page ) );
+$row = shelf_now( $s, d( 8 ) )[ $metro_item ];
+check( 'pressed on a page from before the last one was ticked: that page named one, so one is still to take off', ! empty( $res['ok'] ) && 38500.0 === $row['left'] && 1 === $row['unknown'], json_encode( array( $page, $res ) ) );
+$s->clock = d( 10 ) . ' 15:00:00';
+press_done( $s, d( 10 ), 's1', shelf_line( $s, d( 10 ), 's1', $again ) );
+$res = $used( $s, d( 10 ), '1.5', array( 'noted' => $noted( $s, d( 10 ) ) ) );
+$row = shelf_now( $s, d( 10 ) )[ $metro_item ];
+check( 'two at once: both, and the answer says what to do when it was only one', 37000.0 === $row['left'] && 0 === $row['unknown'] && false !== strpos( $res['message'], 'That settles the 2 doses with no amount: if it was for one of them only, take the rest off too. Do not log them as well.' ), $res['message'] );
+$res = $used( $s, d( 10 ), '1', array( 'noted' => $noted( $s, d( 10 ) ) ) );
+check_same( 'with no such dose on the panel the answer is as before', 'Taken off: 1 g of Metronidazole. You now have 36 g.', $res['message'] );
+$s->clock = d( 12 ) . ' 15:00:00';
+press_done( $s, d( 12 ), 's1', shelf_line( $s, d( 12 ), 's1', $again ) );
+check( '…and it settles nothing that comes later', 1 === shelf_now( $s, d( 12 ) )[ $metro_item ]['unknown'] );
+$res = $used( $s, d( 12 ), '500' );
+check( 'a press that is refused settles nothing', empty( $res['ok'] ) && 1 === shelf_now( $s, d( 12 ) )[ $metro_item ]['unknown'], $res['message'] );
 $s = $combo( 2, 'Apart', array( Shelf::MED . 'testaway' => 5, $copper_med => 100 ) );
 press_done( $s, d( 4 ), 's1', array( 'building_id' => 0, 'tank' => 901, 'key' => 'the combo again', 'label' => 'The combo again', 'kind' => 'other' ) );
 $row = shelf_now( $s, d( 4 ) );
@@ -404,7 +445,7 @@ check( 'a name with markup in it is printed escaped', false === strpos( $html, '
 // A box that cuts a number short saves another number than was typed: every one holds more than any that is taken.
 $boxes = static function ( Shelf_Store $s ) {
 	$out = array();
-	foreach ( shelf_dom( shelf_page( $s, d( 6 ) ) )->query( '//section[@id="fh-shelf"]//input' ) as $input ) {
+	foreach ( shelf_dom( shelf_page( $s, d( 6 ) ) )->query( '//section[@id="fh-shelf"]//input[@type="text"]' ) as $input ) {
 		$out[ $input->getAttribute( 'id' ) ] = (int) $input->getAttribute( 'maxlength' );
 	}
 	return $out;
