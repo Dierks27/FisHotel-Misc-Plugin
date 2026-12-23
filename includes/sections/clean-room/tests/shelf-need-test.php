@@ -335,6 +335,8 @@ $s        = fresh();
 $s->clock = d( 1 ) . ' 15:00:00';
 temp_tank( $s, 'Trifecta', 30, d( 1 ) );
 check( 'one that repeats with no last day: not told', null === need( $s, d( 1 ) )['meds']['metro'] );
+$s->clock = d( 16 ) . ' 15:00:00';
+check( '…nor on a day between two of them, after everything else has ended (day 16)', null === need( $s, d( 16 ) )['meds']['metro'] );
 $with( array() );
 $open = $owner;
 $open[2] = Protocol::step( 'Copper test', 'test', 2, 4, null, 'spa', '' );
@@ -411,6 +413,9 @@ check_same( '…and the need is as To do shows it, and as every group on its own
 happened( $s, $ids[5], 'loss', 5, 2, 13 );
 happened( $s, $ids[5], 'arrival', 2, 3, 13, '', tank_id( $s, 521 ) );
 check_same( 'a group that was empty for a day stands on its own', 3, looked_at( $s, d( 4 ) ) );
+happened( $s, $ids[6], 'loss', 5, 2, 14 );
+happened( $s, $ids[6], 'count', 2, 3, 14 );
+check_same( '…also when only a recount put fish back in it', 4, looked_at( $s, d( 4 ) ) );
 check_same( '…as To do shows it', '', agrees( $s, d( 4 ) ) );
 
 echo "7. Random rooms, each walked to its end\n";
