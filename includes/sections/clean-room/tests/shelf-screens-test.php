@@ -216,6 +216,28 @@ phone_act( $s, d( 2 ), 'dose', 521, array( 'medication' => 'copper', 'amount' =>
 $c = shelf_now( $s, d( 2 ) )[ $copper_med ];
 check( 'the copper product can be counted: 34 ml logged, 466 left; its need is not told', 466.0 === $c['left'] && null === $c['need'] );
 
+// Its line ticked Done counts as what the line said (on the day Clean_Room::today() gives here: that line reads today's reading).
+$now  = Clean_Room::today();
+$real = static function ( $value ) use ( $now, $settings, $copper_med ) {
+	delete_option( Shelf_Book::OPTION );
+	fresh();
+	$s        = new Shelf_Store();
+	$s->clock = $now . ' 15:00:00';
+	group( $s, 521, 'Test Goby', 2, \FisHotel\Misc\Sections\Clean_Room\Replay::add_days( $now, -1 ) );
+	press_shelf( $s, $now, 'count', $copper_med, array( 'qty' => '500', 'unit' => 'ml' ) );
+	if ( null !== $value ) {
+		$s->log_building( 5, array( 'kind' => 'copper', 'value' => $value ) );
+	}
+	shelf_post( $s, $now, array( 'act' => 'todo_tick', 'scope' => 'system', 'building' => '5', 'tick_tank' => '0', 'key' => 'copper power to 2.0', 'kind' => 'dose', 'label' => 'Copper Power to 2.0' ) );
+	return shelf_now( $s, $now )[ $copper_med ];
+};
+$c = $real( 1.76 );
+check( '…ticked Done at "now 1.76 → 2.00: add 34 ml for 205 gal": 34 ml', 466.0 === $c['left'] && 0 === $c['unknown'], json_encode( array( $c['left'], $c['uses'] ) ) );
+$c = $real( 2.1 );
+check( '…at "nothing to add": nothing', 500.0 === $c['left'] && 0 === $c['unknown'] );
+$c = $real( null );
+check( '…with no reading today: not guessed, "1 dose with no amount"', 500.0 === $c['left'] && 1 === $c['unknown'] );
+
 // A missed dose answered "It was done", with its amount.
 delete_option( Shelf_Book::OPTION );
 $s        = shelf_room( 6 );
