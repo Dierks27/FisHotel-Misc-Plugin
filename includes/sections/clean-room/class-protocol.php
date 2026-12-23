@@ -799,19 +799,25 @@ class Protocol {
 	 * A rule in words: "first Wednesday after QT start", "6 days after
 	 * Copper test", with ", every 2 days for 5 days" (or ", then daily")
 	 * when it repeats.
-	 * '' for a step with a day number.
+	 * '' for a step with a day number. In a temporary tank day 1 is its
+	 * treatment start, and the words say that: "first Wednesday after
+	 * treatment start".
 	 *
 	 * @param array $step Step.
+	 * @param bool  $tank Whether it is a temporary tank's.
 	 * @return string
 	 */
-	public static function rule_text( array $step ) {
+	public static function rule_text( array $step, $tank = false ) {
 		if ( ! isset( $step['rule'] ) ) {
 			return '';
 		}
 		$rule = (array) $step['rule'];
 		if ( 'weekday' === (string) ( $rule['type'] ?? '' ) ) {
-			/* translators: %s: weekday */
-			$text = sprintf( __( 'first %s after QT start', 'fishotel-misc-plugin' ), self::weekday_name( (int) $rule['weekday'] ) );
+			$text = sprintf(
+				/* translators: %s: weekday */
+				$tank ? __( 'first %s after treatment start', 'fishotel-misc-plugin' ) : __( 'first %s after QT start', 'fishotel-misc-plugin' ),
+				self::weekday_name( (int) $rule['weekday'] )
+			);
 		} else {
 			/* translators: 1: days, 2: step */
 			$text = sprintf( _n( '%1$d day after %2$s', '%1$d days after %2$s', (int) $rule['days'], 'fishotel-misc-plugin' ), (int) $rule['days'], (string) $rule['step'] );

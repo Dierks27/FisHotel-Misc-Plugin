@@ -100,7 +100,8 @@ check( 'every field of every row names its own row', false === strpos( $told, 'F
 $read = Protocol::from_form( $rows );
 check( 'the owner\'s rules: the same steps, byte for byte', array() === $read['errors'] && serialize( $rule ) === serialize( $read['steps'] ), json_encode( $read['errors'] ) );
 ob_start();
-$mine = rows_of( dom_of( form_of( Protocol::seed() ) ), 'name' );
+$mine      = rows_of( dom_of( form_of( Protocol::seed() ) ), 'name' );
+$mine_rows = $mine;
 ob_end_clean();
 check( 'a schedule without a rule: the same, byte for byte', serialize( Protocol::seed() ) === serialize( Protocol::from_form( $mine )['steps'] ) );
 $long = Protocol::normalize( array( Protocol::step( 'Up', 'other', 2, 3, 9 ), array( 'label' => 'Me <b>"', 'kind' => 'test', 'day' => 1, 'every' => 2, 'rule' => array( 'type' => 'after', 'days' => 4, 'step' => 'up', 'for' => 5 ) ) ) );
@@ -117,6 +118,17 @@ check( 'every box of the choice has a name for a screen reader', 0 === $x->query
 $line = "$one, $two — QT start Mon: day 3 and day 9 (Wed, Tue) · Tue: day 2 and day 8 · Wed: day 8 and day 14 · Thu: day 7 and day 13 · Fri: day 6 and day 12 · Sat: day 5 and day 11 · Sun: day 4 and day 10";
 check( 'the quiet line under the table, read out when it changes', $line === trim( $x->query( '//p[contains(@class,"fh-cr-week-line")][@aria-live="polite"]' )->item( 0 )->textContent ) );
 check( '…empty for a schedule without a rule', false !== strpos( form_of( Protocol::seed() ), 'aria-live="polite"></p>' ) );
+$when_text = static function ( $steps ) {
+	$x = dom_of( form_of( $steps ) );
+	return array_map( static function ( $tr ) {
+		return $tr->getAttribute( 'data-once' );
+	}, iterator_to_array( $x->query( '//table[@id="fh-cr-protocol-table"]/tbody/tr' ) ) );
+};
+check( '"days in all" stands by a step that repeats only (the row says which is done once)', array( '1', '0' ) === $when_text( Protocol::normalize( array(
+	array( 'label' => 'Once', 'kind' => 'test', 'day' => 1, 'rule' => array( 'type' => 'weekday', 'weekday' => 3 ) ),
+	array( 'label' => 'Again', 'kind' => 'test', 'day' => 1, 'every' => 2, 'rule' => array( 'type' => 'weekday', 'weekday' => 3, 'for' => 5 ) ),
+) ) ) );
+check( 'a place by the Save button for what it answered', 1 === $x->query( '//p[contains(@class,"fh-cr-protocol-said")][@role="status"]' )->length );
 check( 'no code of a rule is on the page for a person to read', 0 === preg_match( '/>[^<]*(weekday|after_days|"type")[^<]*</', str_replace( 'first weekday after', '', form_of( $rule ) ) ) );
 check( 'the run\'s sentence: a full run, for every QT start day', array( $fname . ': 2 on this schedule — a full run.' ) === array_values( array_filter( Missed::template_sentences( $rule, Missed::option() ), static function ( $text ) use ( $fname ) {
 	return 0 === strpos( $text, $fname );
@@ -173,6 +185,17 @@ list( $reply, $same ) = $ajax( array( 'op' => 'preview', 'steps' => array_diff_k
 check( '…what is wrong, in the words a save says', $reply->success && false === $reply->data['ok'] && false !== strpos( $reply->data['line'], 'not in the list any more' ) && $same );
 check( '…not without the right, nor with a wrong nonce', 403 === $ajax( array( 'op' => 'preview', 'steps' => $rows ), 9 )[0]->status && 403 === $ajax( array( 'op' => 'preview', 'steps' => $rows ), 8, 'x' )[0]->status );
 list( $reply, $same ) = $ajax( array( 'op' => 'save', 'template' => '14 Day CM', 'steps' => array_diff_key( $rows, array( 5 => 1 ) ) ) );
+$GLOBALS['wpdb'] = (object) array( 'prefix' => 'wp_' );
+$first_save = $ajax( array( 'op' => 'save', 'template' => '14 Day CM', 'steps' => $rows ) )[0]->data['message'];
+$again      = $ajax( array( 'op' => 'save', 'template' => '14 Day CM', 'steps' => $rows ) )[0]->data['message'];
+$tomorrow   = 'A first dose that this change puts on today is asked from tomorrow: to keep it on today, give it and log it today.';
+check( 'a rule saved: the message says what becomes of a dose that falls on today', '"14 Day CM" saved: ' . count( $rule ) . ' steps. ' . Settings::plan_words( 'save' ) . ' ' . $tomorrow === $first_save, $first_save );
+check( '…not when nothing changed', false === strpos( $again, $tomorrow ), $again );
+Settings::save_protocols( $plain );
+$as_ever = $ajax( array( 'op' => 'save', 'template' => '14 Day CM', 'steps' => $mine_rows ) )[0]->data['message'];
+check( '…nor for a schedule of day numbers: the words of before', '"14 Day CM" saved: ' . count( $rule ) . ' steps. ' . Settings::plan_words( 'save' ) === $as_ever, $as_ever );
+Settings::save_protocols( $plain );
+unset( $GLOBALS['wpdb'] );
 check( 'a refused save: 400, the sentence, nothing written', ! $reply->success && 400 === $reply->status && false !== strpos( $reply->data['message'], 'Nothing was saved.' ) && $same );
 
 echo "3. A temporary tank: its own copy, on its own treatment start\n";
@@ -204,15 +227,15 @@ $asked = static function ( $s, $from, $days = 24 ) {
 };
 check( 'its To do: 12-16 (Wed) and 12-22 (Tue)', array( '2026-12-16', '2026-12-22' ) === $asked( $s, $start ), json_encode( $asked( $s, $start ) ) );
 $screen = Front_Desk::slot_screen( $s->tank_by_number( 901 ), $start )['setup']['steps'];
-check( 'the phone: the day here, and the rule in words', 6 === $screen[5]['day'] && 'day 6 · first Wednesday after QT start' === $screen[5]['when'] && 'day 12 · 6 days after ' . $one === $screen[6]['when'] && 'day 16' === $screen[7]['when'], json_encode( array_column( $screen, 'when' ) ) );
+check( 'the phone: the day here, and the rule in words', 6 === $screen[5]['day'] && 'day 6 · first Wednesday after treatment start' === $screen[5]['when'] && 'day 12 · 6 days after ' . $one === $screen[6]['when'] && 'day 16' === $screen[7]['when'], json_encode( array_column( $screen, 'when' ) ) );
 $shown = Temp_Tanks::preview( $mine['templates']['14 Day CM'] );
-check( 'the set-up sheet, before there is a day 1: the rule', 'first Wednesday after QT start' === array_column( $shown, 'when', 'label' )[ $one ] );
+check( 'the set-up sheet, before there is a day 1: the rule, on ITS treatment start', 'first Wednesday after treatment start' === array_column( $shown, 'when', 'label' )[ $one ] );
 Temp_Tanks::edit( $s, $s->setup( 1 ), array( 'start_date' => '2026-12-14' ), array( 'today' => '2026-12-14' ) );
 check( 'the treatment start moved to Monday 12-14: the days are that start\'s', array( '2026-12-16', '2026-12-22' ) === $asked( $s, '2026-12-14' ) && 3 === Front_Desk::slot_screen( $s->tank_by_number( 901 ), $start )['setup']['steps'][5]['day'] );
 $s = $set_up();
 $s->log_tank( tank_id( $s, 901 ), array( 'kind' => 'dose', 'value' => 0.3, 'note' => Protocol::dose_text( $fk, 0.3, 'g' ), 'logged_at' => Store::site_noon_utc( '2026-12-16' ) ) );
 $ran = Temp_Tanks::history( $s, $s->setup( 1 ) );
-check( 'its log: the dose of 12-16 is on the step\'s day 6', false !== strpos( json_encode( $ran, JSON_UNESCAPED_UNICODE ), '"when":"day 6 · first Wednesday after QT start","done":[6]' ), json_encode( $ran, JSON_UNESCAPED_UNICODE ) );
+check( 'its log: the dose of 12-16 is on the step\'s day 6', false !== strpos( json_encode( $ran, JSON_UNESCAPED_UNICODE ), '"when":"day 6 · first Wednesday after treatment start","done":[6]' ), json_encode( $ran, JSON_UNESCAPED_UNICODE ) );
 
 echo "4. Moved by hand: an ordinary day number, and the page says so\n";
 $step = static function ( $s, $op, array $raw ) {
@@ -222,19 +245,32 @@ $step = static function ( $s, $op, array $raw ) {
 $s    = $set_up();
 $said = $step( $s, 'move', array( 'index' => 5, 'days' => 1 ) );
 check( '+1 day on the first dose: day 7, no rule any more', 7 === $s->setup( 1 )['steps'][5]['day'] && ! isset( $s->setup( 1 )['steps'][5]['rule'] ) );
-check( '…the second still follows it, so it moves too — all of it said', "$one is now day 7, for this tank only. It is an ordinary day number now, no longer \"first Wednesday after QT start\". $two comes 6 days after $one, so it moves too: day 13." === $said, $said );
+check( '…the second still follows it, so it moves too — all of it said', "Now day number 7; $two moves too. $one no longer goes by \"first Wednesday after treatment start\". $two comes 6 days after $one: day 13 now. For this tank only." === $said, $said );
 check( '…and To do asks them there', array( '2026-12-17', '2026-12-23' ) === $asked( $s, $start ) );
 $s    = $set_up();
 $said = $step( $s, 'move', array( 'index' => 6, 'days' => -2 ) );
-check( 'the second moved alone: day 10, no chain any more; the first stays', "$two is now day 10, for this tank only. It is an ordinary day number now, no longer \"6 days after $one\"." === $said && array( '2026-12-16', '2026-12-20' ) === $asked( $s, $start ), $said );
+check( 'the second moved alone: day 10, no chain any more; the first stays', "Now day number 10. $two no longer goes by \"6 days after $one\". For this tank only." === $said && array( '2026-12-16', '2026-12-20' ) === $asked( $s, $start ), $said );
 $s    = $set_up();
 $said = $step( $s, 'remove', array( 'index' => 5 ) );
 check( 'the first removed: the second stays on its day, as a day number', "Removed: $one, for this tank only. $two followed it and stays on day 12." === $said && 12 === $s->setup( 1 )['steps'][5]['day'] && ! isset( $s->setup( 1 )['steps'][5]['rule'] ) && array( '2026-12-22' ) === $asked( $s, $start ), $said );
+$chain = rr_owner_steps();
+$chain = Protocol::normalize( array_merge( array_slice( $chain, 0, 7 ), array( array( 'label' => 'Rinse', 'kind' => 'other', 'day' => 1, 'every' => 2, 'rule' => array( 'type' => 'after', 'days' => 1, 'step' => $two, 'for' => 5 ) ) ) ) );
+$s     = $set_up( $chain );
+$said  = $step( $s, 'move', array( 'index' => 5, 'days' => 1 ) );
+check( 'a chain on a chain: every step that moved is named, the new part first', "Now day number 7; $two and Rinse move too. $one no longer goes by \"first Wednesday after treatment start\". $two comes 6 days after $one: day 13 now. Rinse comes 1 day after $two, every 2 days for 5 days: days 14, 16, 18 now. For this tank only." === $said, $said );
+$said  = $step( $s, 'move', array( 'index' => 7, 'days' => 1 ) );
+check( 'a repeat moved by hand: its day numbers', "Now by day number: days 15, 17, 19. Rinse no longer goes by \"1 day after $two, every 2 days for 5 days\". For this tank only." === $said, $said );
+$said  = $step( $s, 'move', array( 'index' => 5, 'days' => 1 ) );
+check( 'a day number that another step follows: that first too', "Now day 8; $two moves too. $two comes 6 days after $one: day 14 now. For this tank only." === $said, $said );
 $far  = Protocol::normalize( array( Protocol::step( 'Up', 'other', 2 ), array( 'label' => 'Me', 'kind' => 'other', 'day' => 1, 'rule' => array( 'type' => 'after', 'days' => 118, 'step' => 'Up' ) ) ) );
 $s    = $set_up( $far );
 check( 'a move that would push the one that follows past day 120: refused, nothing changes', 'ERROR Me follows it and would fall after day 120.' === $step( $s, 'move', array( 'index' => 0, 'days' => 1 ) ) && $far === $s->setup( 1 )['steps'] );
 $s    = $set_up( Protocol::seed() );
 check( 'a schedule without a rule: the words and the steps as before', "$one is now day 9, for this tank only." === $step( $s, 'move', array( 'index' => 5, 'days' => 1 ) ) && "Removed: $one, for this tank only." === $step( $s, 'remove', array( 'index' => 5 ) ) );
+
+$far  = Protocol::normalize( array( Protocol::step( 'Up', 'other', 2 ), array( 'label' => 'Me', 'kind' => 'other', 'day' => 1, 'rule' => array( 'type' => 'after', 'days' => 8, 'step' => 'Up' ) ), array( 'label' => 'Too', 'kind' => 'other', 'day' => 1, 'rule' => array( 'type' => 'after', 'days' => 110, 'step' => 'Me' ) ) ) );
+$s    = $set_up( $far );
+check( '…also when it is the one after that: named, nothing changes', 'ERROR Too follows it and would fall after day 120.' === $step( $s, 'move', array( 'index' => 0, 'days' => 1 ) ) && $far === $s->setup( 1 )['steps'] );
 
 echo "5. The tank's own editor on the Board\n";
 $s     = $set_up();
@@ -257,6 +293,7 @@ check( 'the page says what the rules come to in this tank', false !== strpos( ht
 check( 'its rows, as drawn, are its steps (a tank is its own place: "anywhere", as ever)', array_map( static function ( $one_step ) {
 	return array_merge( $one_step, array( 'where' => 'any' ) );
 }, $rule ) === Protocol::from_form( $rows )['steps'], json_encode( Protocol::from_form( $rows )['errors'] ) );
+check( 'it counts from its treatment start, and says so — never "QT start"', false === strpos( $x->query( '//form[@data-panel="steps"]' )->item( 0 )->textContent, 'QT start' ) && 0 < substr_count( $x->query( '//form[@data-panel="steps"]' )->item( 0 )->textContent, 'after treatment start' ) );
 $post = static function ( $s, array $rows ) use ( $start ) {
 	global $settings;
 	$setup = $s->setup( 1 );

@@ -621,7 +621,7 @@ class Temp_Tanks {
 	/**
 	 * 'day 1', 'days 2, 4, 6, 8, 10, 12, 14', 'days 2–60, every 2 days',
 	 * 'daily from day 1' — when a step falls due; a day given by a rule
-	 * says the rule ('first Wednesday after QT start'). For a tank, whose
+	 * says the rule ('first Wednesday after treatment start'). For a tank, whose
 	 * day 1 is known, see when_on().
 	 *
 	 * @param array $step Step.
@@ -629,7 +629,7 @@ class Temp_Tanks {
 	 */
 	public static function when_text( array $step ) {
 		if ( isset( $step['rule'] ) ) {
-			return Protocol::rule_text( $step );
+			return Protocol::rule_text( $step, true );
 		}
 		$day   = max( 1, (int) ( $step['day'] ?? 1 ) );
 		$every = (int) ( $step['every'] ?? 0 );
@@ -660,14 +660,14 @@ class Temp_Tanks {
 	/**
 	 * When a step falls due in one tank, whose day 1 is known: the days it
 	 * falls on there, and the rule that gives them when it has one ('day 8
-	 * · first Wednesday after QT start').
+	 * · first Wednesday after treatment start').
 	 *
 	 * @param array $step The step as the tank keeps it.
 	 * @param array $real The same step from Protocol::resolve().
 	 * @return string
 	 */
 	public static function when_on( array $step, array $real ) {
-		return self::when_text( $real ) . ( isset( $step['rule'] ) ? ' · ' . Protocol::rule_text( $step ) : '' );
+		return self::when_text( $real ) . ( isset( $step['rule'] ) ? ' · ' . Protocol::rule_text( $step, true ) : '' );
 	}
 
 	/**
@@ -781,7 +781,8 @@ class Temp_Tanks {
 	 * ordinary day number, counted from the day it falls on in this tank; a
 	 * step that follows it still does, so it moves too. When the followed
 	 * step is removed, the one that followed it stays on the day it had, as
-	 * a day number. The message says each of them.
+	 * a day number. The message says each of them, what is new first: the
+	 * phone's line shows its beginning until it is tapped.
 	 *
 	 * @param array[] $steps The setup's steps.
 	 * @param string  $op    save|add|remove|move.
@@ -844,10 +845,11 @@ class Temp_Tanks {
 				if ( 0 === $days ) {
 					return array( 'error' => __( 'Move it by how many days?', 'fishotel-misc-plugin' ) );
 				}
-				$was   = $steps[ $index ];
-				$after = Protocol::followers( $steps, $index );
-				$step  = self::steps_on( $steps, $start )[ $index ];
-				$day   = (int) $step['day'] + $days;
+				$was  = $steps[ $index ];
+				$had  = $steps;
+				$from = self::steps_on( $steps, $start );
+				$step = $from[ $index ];
+				$day  = (int) $step['day'] + $days;
 				if ( $day < 1 || $day > Protocol::MAX_DAY ) {
 					/* translators: %d: last day */
 					return array( 'error' => sprintf( __( 'A step falls on day 1 to %d.', 'fishotel-misc-plugin' ), Protocol::MAX_DAY ) );
@@ -857,24 +859,48 @@ class Temp_Tanks {
 					$step['until'] = max( $day, min( Protocol::MAX_DAY, (int) $step['until'] + $days ) );
 				}
 				$steps[ $index ] = $step;
-				/* translators: 1: step, 2: when */
-				$message = sprintf( __( '%1$s is now %2$s, for this tank only.', 'fishotel-misc-plugin' ), $step['label'], self::when_text( $step ) );
-				if ( isset( $was['rule'] ) ) {
-					/* translators: %s: "first Wednesday after QT start" */
-					$message .= ' ' . sprintf( __( 'It is an ordinary day number now, no longer "%s".', 'fishotel-misc-plugin' ), Protocol::rule_text( $was ) );
-				}
-				if ( $after ) {
-					$steps = Protocol::normalize( $steps );
-					$real  = self::steps_on( $steps, $start );
-					foreach ( $after as $at ) {
-						if ( ! isset( $steps[ $at ]['rule'] ) ) {
-							/* translators: 1: step, 2: last day */
-							return array( 'error' => sprintf( __( '%1$s follows it and would fall after day %2$d.', 'fishotel-misc-plugin' ), $steps[ $at ]['label'], Protocol::MAX_DAY ) );
-						}
+				$steps           = Protocol::normalize( $steps );
+				$real            = self::steps_on( $steps, $start );
+				$names           = array();
+				$moved           = '';
+				foreach ( $steps as $at => $one ) {
+					if ( isset( $had[ $at ]['rule'] ) && $at !== $index && ! isset( $one['rule'] ) ) {
+						/* translators: 1: step, 2: last day */
+						return array( 'error' => sprintf( __( '%1$s follows it and would fall after day %2$d.', 'fishotel-misc-plugin' ), $one['label'], Protocol::MAX_DAY ) );
+					}
+					if ( $at !== $index && (int) $real[ $at ]['day'] !== (int) $from[ $at ]['day'] ) {
+						$names[] = (string) $one['label'];
 						/* translators: 1: step, 2: "6 days after …", 3: when */
-						$message .= ' ' . sprintf( __( '%1$s comes %2$s, so it moves too: %3$s.', 'fishotel-misc-plugin' ), $steps[ $at ]['label'], Protocol::rule_text( $steps[ $at ] ), self::when_text( $real[ $at ] ) );
+						$moved .= ' ' . sprintf( __( '%1$s comes %2$s: %3$s now.', 'fishotel-misc-plugin' ), $one['label'], Protocol::rule_text( $one, true ), self::when_text( $real[ $at ] ) );
 					}
 				}
+				if ( ! isset( $was['rule'] ) && ! $names ) {
+					/* translators: 1: step, 2: when */
+					$message = sprintf( __( '%1$s is now %2$s, for this tank only.', 'fishotel-misc-plugin' ), $step['label'], self::when_text( $step ) );
+					break;
+				}
+				if ( ! isset( $was['rule'] ) ) {
+					/* translators: %s: "day 8" */
+					$message = sprintf( __( 'Now %s', 'fishotel-misc-plugin' ), self::when_text( $step ) );
+				} elseif ( (int) $step['every'] > 0 ) {
+					/* translators: %s: "days 5, 7, 9" */
+					$message = sprintf( __( 'Now by day number: %s', 'fishotel-misc-plugin' ), self::when_text( $step ) );
+				} else {
+					/* translators: %d: day number */
+					$message = sprintf( __( 'Now day number %d', 'fishotel-misc-plugin' ), $day );
+				}
+				if ( $names ) {
+					$last = array_pop( $names );
+					$list = $names ? implode( ', ', $names ) . ' ' . __( 'and', 'fishotel-misc-plugin' ) . ' ' . $last : $last;
+					/* translators: %s: one step, or several */
+					$message .= '; ' . sprintf( _n( '%s moves too', '%s move too', count( $names ) + 1, 'fishotel-misc-plugin' ), $list );
+				}
+				$message .= '.';
+				if ( isset( $was['rule'] ) ) {
+					/* translators: 1: step, 2: "first Wednesday after treatment start" */
+					$message .= ' ' . sprintf( __( '%1$s no longer goes by "%2$s".', 'fishotel-misc-plugin' ), $step['label'], Protocol::rule_text( $was, true ) );
+				}
+				$message .= $moved . ' ' . __( 'For this tank only.', 'fishotel-misc-plugin' );
 				break;
 
 			default:

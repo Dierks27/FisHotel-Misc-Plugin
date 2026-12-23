@@ -13,6 +13,7 @@
  * @var array|null $fh_step  The step (null = an empty row).
  * @var array      $fh_above Row key => name of every step above it.
  * @var callable   $fh_field field => the attribute that names it, escaped.
+ * @var bool       $fh_in_tank Set and true: a temporary tank's own schedule, which counts from its treatment start.
  */
 
 namespace FisHotel\Misc\Sections\Clean_Room;
@@ -44,7 +45,7 @@ foreach ( $fh_above as $fh_key => $fh_name ) {
 				<option value="<?php echo esc_attr( $fh_n ); ?>" <?php selected( (int) ( $fh_rule['weekday'] ?? 3 ), $fh_n ); ?>><?php echo esc_html( Protocol::weekday_name( $fh_n ) ); ?></option>
 			<?php endfor; ?>
 		</select>
-		<span><?php esc_html_e( 'after QT start', 'fishotel-misc-plugin' ); ?></span>
+		<span><?php echo esc_html( empty( $fh_in_tank ) ? __( 'after QT start', 'fishotel-misc-plugin' ) : __( 'after treatment start', 'fishotel-misc-plugin' ) ); ?></span>
 	</span>
 	<span class="fh-cr-stepday__part fh-cr-stepday__part--after">
 		<input type="number" class="fh-cr-input fh-cr-input--num" <?php echo $fh_field( 'after_days' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped by the closure. ?> min="1" max="<?php echo esc_attr( Protocol::MAX_DAY ); ?>" value="<?php echo esc_attr( $fh_rule['days'] ?? '' ); ?>" aria-label="<?php esc_attr_e( 'How many days after', 'fishotel-misc-plugin' ); ?>">

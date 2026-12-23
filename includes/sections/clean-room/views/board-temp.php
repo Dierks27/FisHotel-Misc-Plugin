@@ -269,13 +269,14 @@ foreach ( $temp['slots'] as $fh_slot ) {
 							</thead>
 							<tbody>
 								<?php
-								$fh_above = array();
-								$fh_field = static function ( $name ) {
+								$fh_above   = array();
+								$fh_in_tank = true; // Day 1 is the tank's treatment start.
+								$fh_field   = static function ( $name ) {
 									return 'data-field="' . esc_attr( $name ) . '"';
 								};
 								foreach ( array_values( (array) $fh_setup['steps'] ) as $fh_i => $fh_step ) :
 									?>
-									<tr class="fh-cr-temp-step" data-when="<?php echo esc_attr( $fh_step['rule']['type'] ?? 'day' ); ?>">
+									<tr class="fh-cr-temp-step" data-when="<?php echo esc_attr( $fh_step['rule']['type'] ?? 'day' ); ?>" data-once="<?php echo (int) $fh_step['every'] > 0 ? '0' : '1'; ?>">
 										<td><input type="text" class="fh-cr-input" data-field="label" aria-label="<?php esc_attr_e( 'Step', 'fishotel-misc-plugin' ); ?>" value="<?php echo esc_attr( $fh_step['label'] ); ?>" maxlength="80"></td>
 										<td>
 											<select class="fh-cr-input" data-field="kind" aria-label="<?php esc_attr_e( 'Kind', 'fishotel-misc-plugin' ); ?>">
