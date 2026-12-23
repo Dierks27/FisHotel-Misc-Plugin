@@ -2553,7 +2553,9 @@ the page writes Until as the same stretch: day 8 with 3 days in all is
 Until 10. "days in all" stands under Until only when the step repeats.
 Under the table one line says what it means for a QT start on each day of
 the week, worked out by the server as the rows stand, before anything is
-saved. What Save answered stands under its button until the next change.
+saved. On a temporary tank the line says the days in that tank ("In this
+tank: …"). What Save answered stands under its button until the next change,
+on a tank too; after a refusal no days stand there.
 
 **One place turns a rule into a day**: `Protocol::resolve( $steps,
 $start )` (pure) gives ordinary steps with day numbers for one QT start;
