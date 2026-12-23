@@ -25,6 +25,14 @@
  * A step is due on day d when d == day, or when it repeats (every > 0)
  * and d >= day, (d − day) % every == 0 and d <= until (when set).
  *
+ * A step's day can also be a RULE (0.46.41): "the first Wednesday after QT
+ * start" or "6 days after <a step above it>". The step then carries 'rule'
+ * beside its ordinary keys, and resolve() — the one place that does — turns
+ * the schedule plus a group's QT start into ordinary steps with day numbers.
+ * Everything else reads day numbers only. Its stored day (and until) is the
+ * latest the rule can give, day 8 for a weekday, so a version that does not
+ * know the rule still has a sane day number.
+ *
  * Doses: the medications are an editable list now (Medications — Settings
  * → Medications); MEDICATIONS and DOSE_RATES below are the fixed list it
  * is seeded from, so nothing changes until somebody edits it. The
@@ -67,6 +75,23 @@ class Protocol {
 	const MAX_DAY       = 120;
 	const MAX_TEMPLATES = 20;
 	const MAX_NAME      = 40;
+
+	/**
+	 * The latest day "the first <weekday> after QT start" can be (a QT that
+	 * starts on that weekday: seven days later). The day number such a step
+	 * is stored with.
+	 *
+	 * @var int
+	 */
+	const LAST_WEEKDAY = 8;
+
+	/**
+	 * A Monday: the seven days from it are one QT start of each weekday
+	 * (what week_line() and the schedule-wide questions are worked out on).
+	 *
+	 * @var string
+	 */
+	const A_MONDAY = '2024-01-01';
 
 	/**
 	 * The template a building without one runs, and the first seed.
@@ -518,12 +543,435 @@ class Protocol {
 				$until = null;
 			}
 			$note  = isset( $step['note'] ) && is_scalar( $step['note'] ) ? trim( (string) $step['note'] ) : '';
-			$out[] = self::step( substr( $label, 0, 80 ), $kind, $day, $every, $until, $where, substr( $note, 0, 200 ) );
+			$one   = self::step( substr( $label, 0, 80 ), $kind, $day, $every, $until, $where, substr( $note, 0, 200 ) );
+			$out[] = isset( $step['rule'] ) ? self::with_rule( $one, $step['rule'], $out ) : $one;
 			if ( count( $out ) >= self::MAX_STEPS ) {
 				break;
 			}
 		}
 		return $out;
+	}
+
+	/* ============================================================== */
+	/*  A day given by a rule (0.46.41)                                */
+	/* ============================================================== */
+
+	/**
+	 * A step with a rule for its day (pure). The rule, cleaned:
+	 * { type: 'weekday', weekday: 1 (Monday) – 7 (Sunday), for } or
+	 * { type: 'after', days: 1 up, step: the name of a step above it, for };
+	 * for = how many days a repeat goes on, the step's own day being the
+	 * first (null = no last day, or done once). The step's ordinary day and
+	 * until become the latest the rule can give (0.46.40 reads only those).
+	 * A rule that cannot be read — no such weekday, a followed step that is
+	 * not above it — is left out: the step keeps the day number it has.
+	 *
+	 * @param array   $step  An ordinary step (normalize()).
+	 * @param mixed   $rule  Raw rule.
+	 * @param array[] $above The steps above it, normalised.
+	 * @return array
+	 */
+	private static function with_rule( array $step, $rule, array $above ) {
+		if ( ! is_array( $rule ) ) {
+			return $step;
+		}
+		$whole = static function ( $key ) use ( $rule ) {
+			return isset( $rule[ $key ] ) && is_scalar( $rule[ $key ] ) && 1 === preg_match( '/^\d{1,4}$/', trim( (string) $rule[ $key ] ) ) ? (int) $rule[ $key ] : 0;
+		};
+		$type = (string) ( is_scalar( $rule['type'] ?? null ) ? $rule['type'] : '' );
+		if ( 'weekday' === $type && $whole( 'weekday' ) >= 1 && $whole( 'weekday' ) <= 7 ) {
+			$day  = self::LAST_WEEKDAY;
+			$kept = array(
+				'type'    => 'weekday',
+				'weekday' => $whole( 'weekday' ),
+			);
+		} elseif ( 'after' === $type && $whole( 'days' ) >= 1 ) {
+			$at = self::followed( $above, $rule['step'] ?? '' );
+			if ( null === $at ) {
+				return $step;
+			}
+			$day  = (int) $above[ $at ]['day'] + $whole( 'days' );
+			$kept = array(
+				'type' => 'after',
+				'days' => $whole( 'days' ),
+				'step' => (string) $above[ $at ]['label'],
+			);
+		} else {
+			return $step;
+		}
+		if ( $day > self::MAX_DAY ) {
+			return $step;
+		}
+		$for           = (int) $step['every'] > 0 && $whole( 'for' ) >= 1 ? min( $whole( 'for' ), self::MAX_DAY - $day + 1 ) : null;
+		$step['day']   = $day;
+		$step['until'] = null === $for ? null : $day + $for - 1;
+		$step['rule']  = $kept + array( 'for' => $for );
+		return $step;
+	}
+
+	/**
+	 * The step a chain follows: the nearest one above with that name (case
+	 * and spacing aside), or null.
+	 *
+	 * @param array[] $above Steps above it.
+	 * @param mixed   $name  The name.
+	 * @return int|null Its index in $above.
+	 */
+	private static function followed( array $above, $name ) {
+		$key = is_scalar( $name ) ? self::tick_key( substr( trim( (string) $name ), 0, 80 ) ) : '';
+		if ( '' === $key ) {
+			return null;
+		}
+		foreach ( array_reverse( array_keys( $above ) ) as $at ) {
+			if ( self::tick_key( (string) ( $above[ $at ]['label'] ?? '' ) ) === $key ) {
+				return $at;
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * The steps that follow one directly (a chain on it), by index (pure).
+	 *
+	 * @param array[] $steps Steps (normalize()).
+	 * @param int     $index The followed step.
+	 * @return int[]
+	 */
+	public static function followers( array $steps, $index ) {
+		$steps = array_values( $steps );
+		$out   = array();
+		foreach ( $steps as $at => $step ) {
+			if ( $at > (int) $index && 'after' === (string) ( $step['rule']['type'] ?? '' ) && self::followed( array_slice( $steps, 0, $at ), $step['rule']['step'] ) === (int) $index ) {
+				$out[] = $at;
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * The days a schedule's rules give for one real day 1, in words (pure):
+	 * "Copper test day 8 (Wed 12-16-26) · Bath day 14 (Tue 12-22-26)". ''
+	 * when no step has a rule, or there is no day 1.
+	 *
+	 * @param array[] $steps Steps (normalize()).
+	 * @param string  $start Day 1, Y-m-d.
+	 * @return string
+	 */
+	public static function days_line( array $steps, $start ) {
+		if ( ! self::has_rules( $steps ) || ! Replay::is_date( (string) $start ) ) {
+			return '';
+		}
+		$steps = array_values( $steps );
+		$parts = array();
+		foreach ( self::resolve( $steps, $start ) as $at => $real ) {
+			if ( isset( $steps[ $at ]['rule'] ) ) {
+				$on      = Replay::add_days( (string) $start, (int) $real['day'] - 1 );
+				/* translators: 1: step, 2: day number, 3: weekday, 4: date */
+				$parts[] = sprintf( __( '%1$s day %2$d (%3$s %4$s)', 'fishotel-misc-plugin' ), (string) $real['label'], (int) $real['day'], self::weekday_name( self::weekday_of( $on ), true ), \FisHotel\Misc\Dates::us( $on ) );
+			}
+		}
+		return implode( ' · ', $parts );
+	}
+
+	/**
+	 * Whether any step of a schedule gives its day by a rule.
+	 *
+	 * @param array[] $steps Steps.
+	 * @return bool
+	 */
+	public static function has_rules( array $steps ) {
+		foreach ( $steps as $step ) {
+			if ( is_array( $step ) && isset( $step['rule'] ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * THE place that turns a schedule and a QT start into ordinary steps
+	 * with day numbers (pure): "the first Wednesday after QT start" is the
+	 * day number of that Wednesday (AFTER: a QT that starts on a Wednesday
+	 * has it a week later, day 8), "6 days after <step>" that step's day + 6
+	 * (its first day, when it repeats). A repeat goes on from the day the
+	 * step falls on. A schedule without a rule comes back as it is.
+	 *
+	 * With no QT start there is no such day: the steps with a rule are left
+	 * out (nothing of them is due on any day).
+	 *
+	 * Give it the WHOLE schedule (a chain looks at the steps above it) and
+	 * the QT start of the group it is read for: two groups in one water have
+	 * their own.
+	 *
+	 * @param array[] $steps Steps (normalize()).
+	 * @param string  $start Day 1, Y-m-d: the group's QT start (a temporary tank's treatment start).
+	 * @return array[] Steps without 'rule'.
+	 */
+	public static function resolve( array $steps, $start ) {
+		if ( ! self::has_rules( $steps ) ) {
+			return $steps;
+		}
+		$known = Replay::is_date( (string) $start );
+		$out   = array();
+		$above = array();
+		foreach ( $steps as $step ) {
+			if ( ! is_array( $step ) || ! isset( $step['rule'] ) ) {
+				$out[]   = $step;
+				$above[] = $step;
+				continue;
+			}
+			$rule = (array) $step['rule'];
+			unset( $step['rule'] );
+			if ( ! $known ) {
+				continue;
+			}
+			if ( 'weekday' === (string) ( $rule['type'] ?? '' ) ) {
+				$step['day'] = 1 + self::days_to( (string) $start, (int) $rule['weekday'] );
+			} else {
+				$at          = self::followed( $above, $rule['step'] ?? '' );
+				$step['day'] = null === $at ? (int) $step['day'] : (int) $above[ $at ]['day'] + (int) $rule['days'];
+			}
+			$step['until'] = isset( $rule['for'] ) ? (int) $step['day'] + (int) $rule['for'] - 1 : null;
+			$out[]         = $step;
+			$above[]       = $step;
+		}
+		return $out;
+	}
+
+	/**
+	 * How many days after a date the first given weekday comes, 1–7 (never
+	 * the date itself).
+	 *
+	 * @param string $ymd     Y-m-d.
+	 * @param int    $weekday 1 (Monday) – 7 (Sunday).
+	 * @return int
+	 */
+	private static function days_to( $ymd, $weekday ) {
+		$days = ( (int) $weekday - self::weekday_of( $ymd ) + 7 ) % 7;
+		return 0 === $days ? 7 : $days;
+	}
+
+	/**
+	 * The weekday of a calendar date, 1 (Monday) – 7 (Sunday): no clock and
+	 * no zone in it, so no daylight-saving change moves it.
+	 *
+	 * @param string $ymd Y-m-d.
+	 * @return int
+	 */
+	public static function weekday_of( $ymd ) {
+		return (int) gmdate( 'N', (int) strtotime( (string) $ymd . ' 00:00:00 UTC' ) );
+	}
+
+	/**
+	 * One QT start of each weekday, Monday first.
+	 *
+	 * @return string[] Y-m-d.
+	 */
+	public static function week_starts() {
+		$out = array();
+		for ( $i = 0; $i < 7; $i++ ) {
+			$out[] = Replay::add_days( self::A_MONDAY, $i );
+		}
+		return $out;
+	}
+
+	/**
+	 * A weekday's name.
+	 *
+	 * @param int  $weekday 1 (Monday) – 7 (Sunday).
+	 * @param bool $short   "Wed" instead of "Wednesday".
+	 * @return string
+	 */
+	public static function weekday_name( $weekday, $short = false ) {
+		$names = array(
+			1 => array( __( 'Monday', 'fishotel-misc-plugin' ), __( 'Mon', 'fishotel-misc-plugin' ) ),
+			2 => array( __( 'Tuesday', 'fishotel-misc-plugin' ), __( 'Tue', 'fishotel-misc-plugin' ) ),
+			3 => array( __( 'Wednesday', 'fishotel-misc-plugin' ), __( 'Wed', 'fishotel-misc-plugin' ) ),
+			4 => array( __( 'Thursday', 'fishotel-misc-plugin' ), __( 'Thu', 'fishotel-misc-plugin' ) ),
+			5 => array( __( 'Friday', 'fishotel-misc-plugin' ), __( 'Fri', 'fishotel-misc-plugin' ) ),
+			6 => array( __( 'Saturday', 'fishotel-misc-plugin' ), __( 'Sat', 'fishotel-misc-plugin' ) ),
+			7 => array( __( 'Sunday', 'fishotel-misc-plugin' ), __( 'Sun', 'fishotel-misc-plugin' ) ),
+		);
+		return $names[ max( 1, min( 7, (int) $weekday ) ) ][ $short ? 1 : 0 ];
+	}
+
+	/**
+	 * A rule in words: "first Wednesday after QT start", "6 days after
+	 * Copper test", with ", every 2 days for 5 days" (or ", then daily")
+	 * when it repeats.
+	 * '' for a step with a day number.
+	 *
+	 * @param array $step Step.
+	 * @return string
+	 */
+	public static function rule_text( array $step ) {
+		if ( ! isset( $step['rule'] ) ) {
+			return '';
+		}
+		$rule = (array) $step['rule'];
+		if ( 'weekday' === (string) ( $rule['type'] ?? '' ) ) {
+			/* translators: %s: weekday */
+			$text = sprintf( __( 'first %s after QT start', 'fishotel-misc-plugin' ), self::weekday_name( (int) $rule['weekday'] ) );
+		} else {
+			/* translators: 1: days, 2: step */
+			$text = sprintf( _n( '%1$d day after %2$s', '%1$d days after %2$s', (int) $rule['days'], 'fishotel-misc-plugin' ), (int) $rule['days'], (string) $rule['step'] );
+		}
+		$every = (int) ( $step['every'] ?? 0 );
+		if ( $every > 0 ) {
+			/* translators: %d: days */
+			$often = 1 === $every ? __( 'daily', 'fishotel-misc-plugin' ) : sprintf( __( 'every %d days', 'fishotel-misc-plugin' ), $every );
+			$text .= isset( $rule['for'] )
+				/* translators: 1: "daily" or "every 2 days", 2: days in all, the first one counted */
+				? ', ' . sprintf( _n( '%1$s for %2$d day', '%1$s for %2$d days', (int) $rule['for'], 'fishotel-misc-plugin' ), $often, (int) $rule['for'] )
+				/* translators: %s: "daily" or "every 2 days" */
+				: ', ' . sprintf( __( 'then %s', 'fishotel-misc-plugin' ), $often );
+		}
+		return $text;
+	}
+
+	/**
+	 * What a schedule's rules mean in a real week, one line for every QT
+	 * start day, worked out by resolve() itself: "Copper test, Bath — QT
+	 * start Mon: day 3 and day 9 (Wed, Tue) · Tue: day 2 and day 8 · …".
+	 * The weekdays are said again only where they are others. '' when no
+	 * step has a rule.
+	 *
+	 * @param array[] $steps Steps (normalize()).
+	 * @return string
+	 */
+	public static function week_line( array $steps ) {
+		$names = array();
+		foreach ( $steps as $at => $step ) {
+			if ( isset( $step['rule'] ) ) {
+				$names[ $at ] = (string) $step['label'];
+			}
+		}
+		if ( ! $names ) {
+			return '';
+		}
+		$parts = array();
+		$said  = null;
+		foreach ( self::week_starts() as $start ) {
+			$real  = self::resolve( array_values( $steps ), $start );
+			$days  = array();
+			$on    = array();
+			$index = 0;
+			foreach ( $steps as $at => $step ) {
+				if ( isset( $names[ $at ] ) ) {
+					$day    = (int) $real[ $index ]['day'];
+					/* translators: %d: day number */
+					$days[] = sprintf( __( 'day %d', 'fishotel-misc-plugin' ), $day );
+					$on[]   = self::weekday_name( self::weekday_of( Replay::add_days( $start, $day - 1 ) ), true );
+				}
+				$index++;
+			}
+			$last  = array_pop( $days );
+			$text  = $days ? implode( ', ', $days ) . ' ' . __( 'and', 'fishotel-misc-plugin' ) . ' ' . $last : $last;
+			$text  = self::weekday_name( self::weekday_of( $start ), true ) . ': ' . $text;
+			if ( $on !== $said ) {
+				$text .= ' (' . implode( ', ', $on ) . ')';
+				$said  = $on;
+			}
+			$parts[] = $text;
+		}
+		return implode( ', ', $names ) . ' — ' . __( 'QT start', 'fishotel-misc-plugin' ) . ' ' . implode( ' · ', $parts );
+	}
+
+	/**
+	 * The rows of a schedule editor as steps (pure): what Settings and a
+	 * temporary tank's own schedule post. A row says how its day is given
+	 * in 'when': 'day' (or nothing: the day number, as before 0.46.41),
+	 * 'weekday' (with 'weekday' 1–7) or 'after' (with 'after_days' and
+	 * 'after', the KEY of the row it follows: a followed step renamed in the
+	 * same save keeps its chain). 'until' of such a row counts from the day
+	 * the step falls on. A rule that cannot hold is never dropped quietly:
+	 * errors says which step and why, and nothing is to be saved.
+	 *
+	 * @param mixed $rows Rows, in order.
+	 * @return array{steps: array[], errors: string[]}
+	 */
+	public static function from_form( $rows ) {
+		$rows   = is_array( $rows ) ? $rows : array();
+		$text   = static function ( $row, $key ) {
+			return is_array( $row ) && isset( $row[ $key ] ) && is_scalar( $row[ $key ] ) ? trim( (string) $row[ $key ] ) : '';
+		};
+		$errors = array();
+		$out    = array();
+		$above  = array(); // Row key => its name, the rows read so far.
+		$asked  = array(); // Names of the steps that must keep a rule.
+		foreach ( $rows as $key => $row ) {
+			$label = substr( $text( $row, 'label' ), 0, 80 );
+			$when  = $text( $row, 'when' );
+			if ( '' === $label ) {
+				continue;
+			}
+			if ( 'weekday' !== $when && 'after' !== $when ) {
+				if ( '' !== $when ) {
+					unset( $row['rule'] ); // A day number.
+				}
+				$out[]                  = $row;
+				$above[ (string) $key ] = $label;
+				continue;
+			}
+			$until = $text( $row, 'until' );
+			$rule  = array(
+				'type' => $when,
+				'for'  => $until,
+			);
+			$why   = '';
+			if ( 'weekday' === $when ) {
+				$rule['weekday'] = $text( $row, 'weekday' );
+				if ( 1 !== preg_match( '/^[1-7]$/', $rule['weekday'] ) ) {
+					/* translators: %s: step */
+					$why = sprintf( __( '"%s": choose the weekday.', 'fishotel-misc-plugin' ), $label );
+				}
+			} else {
+				$ref          = $text( $row, 'after' );
+				$rule['days'] = $text( $row, 'after_days' );
+				$rule['step'] = $above[ $ref ] ?? '';
+				if ( '' === $rule['step'] ) {
+					$why = '' !== $ref && isset( $rows[ $ref ] ) && '' !== $text( $rows[ $ref ], 'label' )
+						/* translators: %s: step */
+						? sprintf( __( '"%s" can only follow a step above it in the list.', 'fishotel-misc-plugin' ), $label )
+						/* translators: %s: step */
+						: sprintf( __( '"%s" follows a step that is not in the list any more. Choose the step it follows, or give it a day number.', 'fishotel-misc-plugin' ), $label );
+				} elseif ( count( array_keys( array_map( array( __CLASS__, 'tick_key' ), $above ), self::tick_key( $rule['step'] ), true ) ) > 1 ) {
+					/* translators: 1: step, 2: the name two steps have */
+					$why = sprintf( __( '"%1$s" follows "%2$s", and two steps above it have that name. Give them different names.', 'fishotel-misc-plugin' ), $label, $rule['step'] );
+				} elseif ( 1 !== preg_match( '/^[1-9]\d{0,3}$/', $rule['days'] ) ) {
+					/* translators: 1: step, 2: the step it follows */
+					$why = sprintf( __( '"%1$s": type how many days after "%2$s", a whole number from 1 up.', 'fishotel-misc-plugin' ), $label, $rule['step'] );
+				}
+			}
+			if ( '' === $why && '' !== $until && (int) $text( $row, 'every' ) > 0 && 1 !== preg_match( '/^[1-9]\d{0,3}$/', $until ) ) {
+				/* translators: %s: step */
+				$why = sprintf( __( '"%s": Until is how many days it goes on, a whole number from 1 up, or empty.', 'fishotel-misc-plugin' ), $label );
+			}
+			if ( '' !== $why ) {
+				$errors[] = $why;
+				$out[]    = array_merge( $row, array( 'rule' => null ) );
+			} else {
+				$out[]               = array_merge( $row, array( 'rule' => $rule ) );
+				$asked[ count( $out ) - 1 ] = $label;
+			}
+			$above[ (string) $key ] = $label;
+		}
+
+		$steps = self::normalize( $out );
+		foreach ( $errors ? array() : $asked as $at => $label ) {
+			if ( ! isset( $steps[ $at ] ) ) {
+				continue; // Past the most steps a schedule holds: cut off, as ever.
+			}
+			$rule = $steps[ $at ]['rule'] ?? null;
+			if ( null === $rule || ( null !== $rule['for'] && (int) $rule['for'] < (int) $out[ $at ]['rule']['for'] ) ) {
+				/* translators: 1: step, 2: last day */
+				$errors[] = sprintf( __( '"%1$s" could fall after day %2$d. A step falls on day 1 to %2$d.', 'fishotel-misc-plugin' ), $label, self::MAX_DAY );
+			}
+		}
+		return array(
+			'steps'  => $steps,
+			'errors' => $errors,
+		);
 	}
 
 	/**
@@ -651,7 +1099,8 @@ class Protocol {
 			if ( null === $day ) {
 				continue;
 			}
-			foreach ( self::due( $steps, $day, $area ) as $step ) {
+			// Each group on its own day 1 (a rule for a step's day gives two groups in one water two days).
+			foreach ( self::due( self::resolve( $steps, Replay::add_days( (string) $today, 1 - $day ) ), $day, $area ) as $step ) {
 				if ( 'feed' === (string) $step['kind'] ) {
 					continue;
 				}
@@ -713,7 +1162,9 @@ class Protocol {
 		$every = (int) ( $step['every'] ?? 0 );
 		$until = isset( $step['until'] ) && null !== $step['until'] ? (int) $step['until'] : null;
 
-		if ( $every <= 0 ) {
+		if ( isset( $step['rule'] ) ) {
+			$when = self::rule_text( $step );
+		} elseif ( $every <= 0 ) {
 			$when = 'day ' . $day;
 		} else {
 			$when = 'days ' . $day . '–' . ( null === $until ? '…' : $until ) . ', ' . ( 1 === $every ? 'daily' : 'every ' . $every . ' days' );
