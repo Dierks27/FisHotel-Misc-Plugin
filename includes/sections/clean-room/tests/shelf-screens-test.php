@@ -1,0 +1,395 @@
+<?php
+/**
+ * On the shelf (0.46.40) on the real paths: every way a copper reading, a
+ * dose or a tick is written (the desk, the phone, voice, the Dose sheet,
+ * a missed step answered "It was done") counts, and none of them changes.
+ *
+ * Nothing shows, is read or is written before the first count. Then: the
+ * count under each path; the amount of a tick kept as the line showed it;
+ * the panel, its presses and who may press; the one reminder line on the
+ * desk, the Tools Today page and the phone; "N tests left" beside the
+ * reading box; the queries; and — with everything counted and with nothing
+ * counted — every screen's output about doses, ticks and missed steps the
+ * same, byte for byte.
+ *
+ * Run from the plugin root:  php includes/sections/clean-room/tests/shelf-screens-test.php
+ */
+
+require_once __DIR__ . '/wp-stubs.php';
+require_once __DIR__ . '/missed-helpers.php';
+require_once __DIR__ . '/shelf-helpers.php';
+
+use FisHotel\Misc\Sections\Clean_Room\Admin;
+use FisHotel\Misc\Sections\Clean_Room\Admin_Temp;
+use FisHotel\Misc\Sections\Clean_Room\Clean_Room;
+use FisHotel\Misc\Sections\Clean_Room\Front_Desk;
+use FisHotel\Misc\Sections\Clean_Room\Missed;
+use FisHotel\Misc\Sections\Clean_Room\Shelf;
+use FisHotel\Misc\Sections\Clean_Room\Shelf_Book;
+use FisHotel\Misc\Sections\Clean_Room\Temp_Tanks;
+
+$metro_item = Shelf::MED . 'metro';
+$fluke_item = Shelf::MED . $fk;
+$copper_med = Shelf::MED . 'copper';
+
+/** The counted items as the screens read them: key => status row. */
+function shelf_now( Shelf_Store $s, $today ) {
+	global $settings, $protocols;
+	$s->room( $today, $settings, $protocols );
+	$out = array();
+	foreach ( (array) Shelf_Book::status( $s, $today, $settings ) as $row ) {
+		$out[ $row['key'] ] = $row;
+	}
+	return $out;
+}
+function left( Shelf_Store $s, $today, $item = 'copper_test' ) {
+	return shelf_now( $s, $today )[ $item ]['left'] ?? null;
+}
+/** A room with things counted (at 08:00, before the day's work). */
+function counted_room( $day, array $counts, array $how = array() ) {
+	delete_option( Shelf_Book::OPTION );
+	$s        = shelf_room( $day, $how );
+	$s->clock = d( $day ) . ' 14:00:00';
+	foreach ( $counts as $item => $qty ) {
+		$res = press_shelf( $s, d( $day ), 'count', $item, array( 'qty' => (string) $qty, 'unit' => 'copper_test' === $item ? '' : ( Shelf::MED . 'copper' === $item || Shelf::MED . 'dropaway' === $item ? 'ml' : 'g' ) ) );
+		if ( empty( $res['ok'] ) ) {
+			throw new RuntimeException( $res['message'] );
+		}
+	}
+	$s->clock = d( $day ) . ' 15:00:00';
+	return $s;
+}
+function phone_act( Shelf_Store $s, $today, $act, $number, array $raw, $source = 'qr' ) {
+	global $settings;
+	return Front_Desk::perform( $act, array( 'store' => $s, 'settings' => $settings, 'today' => $today, 'tank' => $s->tank_by_number( $number ), 'base' => array( 'actor_id' => 8, 'source' => $source ) ), $raw );
+}
+function at( Shelf_Store $s, $clock ) {
+	$s->clock = substr( $s->clock, 0, 11 ) . $clock;
+}
+/** A page without the panel, the reminder line and the "N tests left" (what the shelf adds; plain string cuts). */
+function without_shelf( $html ) {
+	foreach ( array( array( '<section id="fh-shelf"', '</section>' ), array( '<p class="fh-cr-shelf-line">', '</p>' ) ) as $cut ) {
+		$at = strpos( $html, $cut[0] );
+		if ( false !== $at ) {
+			$to   = strpos( $html, $cut[1], $at ) + strlen( $cut[1] );
+			$html = substr( $html, 0, $at ) . substr( $html, $to );
+		}
+	}
+	while ( false !== ( $at = strpos( $html, '<span class="fh-cr-tests-left' ) ) ) {
+		$html = substr( $html, 0, $at ) . substr( $html, strpos( $html, '</span>', $at ) + 7 );
+	}
+	return (string) preg_replace( '/\s+/', ' ', $html );
+}
+
+/* ------------------------------------------------------------------ */
+echo "1. Before the first count\n";
+
+delete_option( Shelf_Book::OPTION );
+$s        = shelf_room( 6 );
+$s->reads = array();
+$xp       = shelf_dom( shelf_page( $s, d( 6 ) ) );
+check( 'the desk: one quiet line at the foot with a box, and the medications to choose from', 0 === strpos( shelf_words( $xp->query( '//section[@id="fh-shelf"]' )->item( 0 ) ), 'On the shelf Copper tests on the shelf: not counted yet. Save Count another medication' ), substr( shelf_words( $xp->query( '//section[@id="fh-shelf"]' )->item( 0 ) ), 0, 120 ) );
+check( '…it is the last block; no reminder, nothing beside the reading box, nothing red', 0 === $xp->query( '//*[contains(@class,"fh-cr-shelf-line") or contains(@class,"fh-cr-tests-left")]' )->length && 0 === $xp->query( '//section[@id="fh-shelf"]/following-sibling::section' )->length && 1 === $xp->query( '//section[@id="fh-shelf" and contains(@class,"is-quiet")]' )->length );
+check( '…not one query for it', ! isset( $s->reads['shelf_rows'] ) );
+$screen = Front_Desk::screen_from( $s, 521, $settings, d( 6 ) );
+check( 'the phone: no key at all', ! array_key_exists( 'shelf', $screen ) );
+phone_act( $s, d( 6 ), 'copper', 521, array( 'value' => '2.4' ) );
+press_done( $s, d( 6 ), 'b5', shelf_line( $s, d( 6 ), 'b5', 'Metronidazole' ) );
+check( 'readings and ticks write nothing of it', false === get_option( Shelf_Book::OPTION, false ) );
+$res = press_shelf( $s, d( 6 ), 'count', 'copper_test', array( 'qty' => '20' ) );
+check( 'the first count: 20', ! empty( $res['ok'] ) && 'Counted: 20 copper tests on the shelf.' === $res['message'] && 20.0 === left( $s, d( 6 ) ), json_encode( $res ) );
+press_shelf( $s, d( 6 ), 'count', $metro_item, array( 'qty' => '43.2', 'unit' => 'g' ) );
+check( '…today\'s reading and tick, from before it, are not taken off', 20.0 === left( $s, d( 6 ) ) && 43200.0 === left( $s, d( 6 ), $metro_item ) );
+
+echo "2. Every path a copper reading takes\n";
+
+$s = counted_room( 6, array( 'copper_test' => 20 ) );
+at( $s, '15:00:00' );
+shelf_post( $s, d( 6 ), array( 'act' => 'todo_reading', 'scope' => 'system', 'building' => '5', 'value' => '2.4' ) );
+check_same( 'the desk\'s Log reading: 19', 19.0, left( $s, d( 6 ) ) );
+at( $s, '15:09:00' );
+phone_act( $s, d( 6 ), 'copper', 512, array( 'value' => '2.4' ) );
+check_same( 'the same number again on the phone, another tank of the building, 9 minutes later: still 19', 19.0, left( $s, d( 6 ) ) );
+at( $s, '16:00:00' );
+phone_act( $s, d( 6 ), 'copper', 512, array( 'value' => '2.4' ) );
+check_same( 'the phone\'s Copper screen an hour later: 18', 18.0, left( $s, d( 6 ) ) );
+phone_act( $s, d( 6 ), 'copper', 611, array( 'value' => '2.3' ), 'voice' );
+check_same( 'by voice, the other building: 17', 17.0, left( $s, d( 6 ) ) );
+at( $s, '17:00:00' );
+phone_act( $s, d( 6 ), 'dose', 521, array( 'medication' => 'copper', 'amount' => '10', 'unit' => 'ml', 'whole' => 1, 'calc' => 1, 'now' => '2.2', 'target' => '2.4', 'seen' => '' ) );
+check_same( 'the Dose sheet with a new "Now": the reading is one test, the dose is none: 16', 16.0, left( $s, d( 6 ) ) );
+phone_act( $s, d( 6 ), 'dose', 511, array( 'medication' => 'copper', 'amount' => '5', 'unit' => 'ml', 'whole' => 1, 'calc' => 1, 'now' => '2.2', 'target' => '2.4', 'seen' => $s->clock ) );
+check_same( '…a dose from another tank with that same reading: no second test (R9)', 16.0, left( $s, d( 6 ) ) );
+$s->log_building( 5, array( 'kind' => 'copper', 'value' => 2.4, 'source' => 'import' ) );
+check_same( 'an imported row: 16', 16.0, left( $s, d( 6 ) ) );
+
+// Day 6's reading missed; on day 7 it is answered "It was done". Counted on day 5 / on day 7.
+$late = static function ( $count_day ) use ( $settings, $protocols ) {
+	delete_option( Shelf_Book::OPTION );
+	$s        = shelf_room( 6 );
+	$s->clock = d( 5 ) . ' 20:00:00';
+	if ( 5 === $count_day ) {
+		press_shelf( $s, d( 5 ), 'count', 'copper_test', array( 'qty' => '20' ) );
+	}
+	$s->clock = d( 6 ) . ' 15:00:00';
+	metro( $s, 5, d( 6 ) );
+	$s->clock = d( 7 ) . ' 14:00:00';
+	if ( 7 === $count_day ) {
+		press_shelf( $s, d( 7 ), 'count', 'copper_test', array( 'qty' => '20' ) );
+	}
+	$item = item_of( m( $s, d( 7 ) ), 'copper_test' );
+	return array( $s, $item );
+};
+list( $s, $item ) = $late( 5 );
+$res = $item ? answer( $s, d( 7 ), $item, 'done', array( 'value' => '2.4' ) ) : array();
+check( 'a missed test answered "It was done" for day 6, counted on day 5: one test', ! empty( $res['log_ids'] ) && 19.0 === left( $s, d( 7 ) ), json_encode( array( $res, left( $s, d( 7 ) ) ) ) );
+list( $s, $item ) = $late( 7 );
+answer( $s, d( 7 ), $item, 'done', array( 'value' => '2.4' ) );
+check_same( '…counted on day 7: that packet was gone when he counted, still 20', 20.0, left( $s, d( 7 ) ) );
+list( $s, $item ) = $late( 5 );
+$res = answer( $s, d( 7 ), $item, 'skip', array( 'reason' => 'no tests here' ) );
+check( '…answered "Not done": none', ! empty( $res['log_ids'] ) && 20.0 === left( $s, d( 7 ) ), json_encode( $res ) );
+
+echo "3. Every path a dose takes\n";
+
+$s    = counted_room( 4, array( $metro_item => 43.2 ) );
+$line = shelf_line( $s, d( 4 ), 'b5', 'Metronidazole' );
+press_done( $s, d( 4 ), 'b5', $line );
+check( 'Done on the desk, 205 gallons: 43.2 − 5.1 = 38.1 g', 38100.0 === left( $s, d( 4 ), $metro_item ) );
+$row = end( $s->logs );
+check( '…the row in the log is the plain tick it always was; the amount is in the shelf\'s own option by its id', null === $row['value'] && 'metronidazole' === $row['note'] && array( $row['id'] => array( 'metro' => array( 5.1, 'g' ) ) ) === Shelf_Book::option()['ticks'] );
+$s->buildings[5]['system_gallons'] = 100;
+check( '…the gallons changed afterwards: still 5.1 g', 38100.0 === left( $s, d( 4 ), $metro_item ) );
+$s->buildings[5]['system_gallons'] = 205;
+phone_act( $s, d( 4 ), 'dose', 521, array( 'medication' => 'metro', 'amount' => '7', 'unit' => 'g', 'whole' => 1, 'calc' => 1, 'rate' => '25', 'seen' => $s->clock ) );
+check( '…then the real amount on the phone\'s Dose sheet: one dose, 7 g', 36200.0 === left( $s, d( 4 ), $metro_item ) );
+unset( $s->logs[ max( array_keys( $s->logs ) ) ] );
+check( '…that row taken out of the log: the tick\'s 5.1 g again', 38100.0 === left( $s, d( 4 ), $metro_item ) );
+unset( $s->logs[ $row['id'] ] );
+check( '…the tick taken out too: everything is back', 43200.0 === left( $s, d( 4 ), $metro_item ) );
+
+$s = counted_room( 4, array( $metro_item => 43.2 ) );
+$base_phone = array( 'store' => $s, 'settings' => $settings, 'today' => d( 4 ), 'tank' => null, 'base' => array( 'actor_id' => 8, 'source' => 'qr' ) );
+Temp_Tanks::perform( 'todo_tick', $base_phone, array( 'scope' => 'system', 'building' => '5', 'key' => 'metronidazole', 'kind' => 'dose', 'label' => 'Metronidazole' ) );
+check( 'the phone\'s day list (it posts no amount): the same 5.1 g', 38100.0 === left( $s, d( 4 ), $metro_item ) );
+phone_act( $s, d( 4 ), 'tick', 521, array( 'key' => 'metronidazole #1', 'kind' => 'dose', 'label' => 'Metronidazole' ) );
+check( '…and on the tank\'s own screen as well: one dose', 38100.0 === left( $s, d( 4 ), $metro_item ) );
+$s = counted_room( 4, array( $metro_item => 43.2 ) );
+phone_act( $s, d( 4 ), 'tick', 521, array( 'key' => 'metronidazole #1', 'kind' => 'dose', 'label' => 'Metronidazole' ) );
+check( 'the tank\'s own screen alone: the building\'s 5.1 g', 38100.0 === left( $s, d( 4 ), $metro_item ) );
+$s = counted_room( 4, array( $metro_item => 43.2 ) );
+press_dose( $s, d( 4 ), 'b5', $line, array( 'metro' => '7' ) );
+check( 'the desk\'s Log dose with 7 g: 36.2 g', 36200.0 === left( $s, d( 4 ), $metro_item ) );
+$s = counted_room( 4, array( $metro_item => 43.2 ) );
+shelf_post( $s, d( 4 ), array( 'act' => 'todo_tick', 'scope' => 'system', 'building' => '5', 'tick_tank' => '0', 'key' => 'metronidazole', 'kind' => 'dose', 'label' => 'Metronidazole', 'shown' => array( 'metro' => 'lots' ) ) );
+check( 'a post whose amount is no amount: worked out here', 38100.0 === left( $s, d( 4 ), $metro_item ) );
+
+// Two waters of different gallons, and a temporary tank.
+$s = counted_room( 4, array( $metro_item => 43.2, Shelf::MED . 'dropaway' => 10 ) );
+group( $s, 611, 'Test Goby', 2, d( 1 ) );
+$s->clock = d( 1 ) . ' 18:00:00';
+cu_dose( $s, 6, d( 1 ) );
+$s->clock = d( 4 ) . ' 15:00:00';
+shelf_temp( $s, 'Drops', 500, d( 3 ) );
+foreach ( array( 'b5' => 'Metronidazole', 'b6' => 'Metronidazole', 's1' => 'Dropaway' ) as $water => $label ) {
+	$one = shelf_line( $s, d( 4 ), $water, $label );
+	if ( $one ) {
+		press_done( $s, d( 4 ), $water, $one );
+	}
+}
+check( 'two buildings (5.1 and 2.5 g) and a temporary tank (0.5 ml), each its own dose', 35600.0 === left( $s, d( 4 ), $metro_item ) && 9.5 === left( $s, d( 4 ), Shelf::MED . 'dropaway' ), json_encode( array( left( $s, d( 4 ), $metro_item ), left( $s, d( 4 ), Shelf::MED . 'dropaway' ) ) ) );
+
+// A line of three, ticked.
+$s = counted_room( 3, array( $metro_item => 10, Shelf::MED . 'testaway' => 10 ) );
+shelf_temp( $s, 'Three', 10, d( 3 ) );
+press_done( $s, d( 3 ), 's1', shelf_line( $s, d( 3 ), 's1', 'Metronidazole + Testaway + Kanamycin' ) );
+check( 'a line of three ticked: each at its own amount (0.25 and 0.1 g)', 9750.0 === left( $s, d( 3 ), $metro_item ) && 9.9 === left( $s, d( 3 ), Shelf::MED . 'testaway' ) );
+$s = counted_room( 3, array( $metro_item => 10 ) );
+shelf_temp( $s, 'Three', 0, d( 3 ) );
+press_done( $s, d( 3 ), 's1', shelf_line( $s, d( 3 ), 's1', 'Metronidazole + Testaway + Kanamycin' ) );
+$xp = shelf_dom( shelf_page( $s, d( 3 ) ) );
+check( 'a tank whose gallons are not known: nothing guessed, the panel says "1 dose with no amount — take it off by hand."', 10000.0 === left( $s, d( 3 ), $metro_item ) && false !== strpos( shelf_words( $xp->query( '//section[@id="fh-shelf"]' )->item( 0 ) ), '1 dose with no amount — take it off by hand.' ) );
+
+// The copper product itself, dosed to a level.
+$s = counted_room( 2, array( $copper_med => 500 ), array( 'tank' => 521 ) );
+phone_act( $s, d( 2 ), 'dose', 521, array( 'medication' => 'copper', 'amount' => '34', 'unit' => 'ml', 'whole' => 1, 'seen' => '' ) );
+$c = shelf_now( $s, d( 2 ) )[ $copper_med ];
+check( 'the copper product can be counted: 34 ml logged, 466 left; its need is not told', 466.0 === $c['left'] && null === $c['need'] );
+
+// A missed dose answered "It was done", with its amount.
+delete_option( Shelf_Book::OPTION );
+$s        = shelf_room( 6 );
+$s->clock = d( 5 ) . ' 20:00:00';
+press_shelf( $s, d( 5 ), 'count', $metro_item, array( 'qty' => '43.2', 'unit' => 'g' ) );
+$s->clock = d( 7 ) . ' 14:00:00';
+$run      = item_of( m( $s, d( 7 ) ), 'run' );
+$res      = $run ? answer( $s, d( 7 ), $run, 'done', array( 'amount' => '6', 'unit' => 'g' ) ) : array();
+check( 'a missed dose answered "It was done" with 6 g: 37.2 g', ! empty( $res['log_ids'] ) && 37200.0 === left( $s, d( 7 ), $metro_item ), json_encode( $res ) );
+
+echo "4. The panel\n";
+
+$s    = counted_room( 6, array( 'copper_test' => 23, $metro_item => 43.2 ) );
+$html = shelf_page( $s, d( 6 ) );
+$xp   = shelf_dom( $html );
+$row  = static function ( $xp, $item ) {
+	$node = $xp->query( '//section[@id="fh-shelf"]//div[@data-item="' . $item . '"]' )->item( 0 );
+	return $node ? shelf_words( $node ) : '';
+};
+check( 'one row per counted thing, the tests first', 0 === strpos( $row( $xp, 'copper_test' ), 'Copper tests: 23 left' ) && 0 === strpos( $row( $xp, $metro_item ), 'Metronidazole: 43.2 g left' ) && 2 === $xp->query( '//section[@id="fh-shelf"]//div[contains(@class,"fh-cr-shelf__item")]' )->length );
+check( '…what the quarantines need', false !== strpos( $row( $xp, 'copper_test' ), 'The quarantines running now need 3 more tests.' ) && false !== strpos( $row( $xp, $metro_item ), 'The quarantines running now need 20.4 g more.' ), $row( $xp, $metro_item ) );
+foreach ( array( 'Count them', 'Boxes of 25', 'Add boxes', 'Used one, not logged', 'I ordered more', 'Remind me at' ) as $words ) {
+	check( "…the tests' row has \"$words\"", false !== strpos( $row( $xp, 'copper_test' ), $words ) );
+}
+foreach ( array( 'Count ', 'Came in', 'Used some, not logged', 'I ordered more', 'Remind me at' ) as $words ) {
+	check( "…a medication's row has \"$words\"", false !== strpos( $row( $xp, $metro_item ), $words ) );
+}
+check( '…the list is closed; it holds the count', 2 === $xp->query( '//section[@id="fh-shelf"]//details[contains(@class,"fh-cr-shelf__list") and not(@open)]' )->length && false !== strpos( $row( $xp, 'copper_test' ), '12-06-26 08:00 · counted: 23' ), $row( $xp, 'copper_test' ) );
+$foot = shelf_words( $xp->query( '//section[@id="fh-shelf"]' )->item( 0 ) );
+check( '…the two rules, once each', 1 === substr_count( $foot, 'The same number typed again in the same water within 10 minutes is the same test' ) && 1 === substr_count( $foot, 'A dose ticked Done counts as the suggested amount. If you used more or less, type the amount on the dose line before you press.' ) );
+$more = array();
+foreach ( $xp->query( '//section[@id="fh-shelf"]//select[@name="item"]/option' ) as $o ) {
+	$more[] = $o->getAttribute( 'value' );
+}
+check( '…the medications not counted yet, by the plugin\'s own list', ! in_array( $metro_item, $more, true ) && in_array( $fluke_item, $more, true ) && in_array( Shelf::MED . 'salt', $more, true ), json_encode( $more ) );
+check( 'beside the reading box: "23 tests left", quiet', '23 tests left' === shelf_words( $xp->query( '//form[@class="fh-cr-reading"]//span[contains(@class,"fh-cr-tests-left") and not(contains(@class,"is-red"))]' )->item( 0 ) ) );
+check( '…nothing low: no reminder line', 0 === $xp->query( '//*[contains(@class,"fh-cr-shelf-line")]' )->length );
+shelf_post( $s, d( 6 ), array( 'act' => 'todo_reading', 'scope' => 'system', 'building' => '5', 'value' => '2.4' ) );
+$xp = shelf_dom( shelf_page( $s, d( 6 ) ) );
+check( 'after a reading: 22, and the list says which', 0 === strpos( $row( $xp, 'copper_test' ), 'Copper tests: 22 left' ) && false !== strpos( $row( $xp, 'copper_test' ), '12-06-26 09:00 · Building 500 · copper 2.4 · 1 test' ), $row( $xp, 'copper_test' ) );
+$opt = Shelf_Book::option();
+$a   = press_shelf( $s, d( 6 ), 'add', 'copper_test', array( 'boxes' => '1' ) );
+$b   = press_shelf( $s, d( 6 ), 'add', 'copper_test', array( 'boxes' => '1', 'rev' => (string) $opt['items']['copper_test']['rev'] ) );
+check( 'a box added; the same press again adds nothing, says so and reloads', 'Added 25 copper tests. You now have 47.' === $a['message'] && empty( $b['ok'] ) && ! empty( $b['reload'] ) && 47.0 === left( $s, d( 6 ) ), json_encode( $b ) );
+$xp = shelf_dom( shelf_page( $s, d( 6 ) ) );
+check( '…the answer stands on the panel after the reload', 1 === $xp->query( '//section[@id="fh-shelf"]//*[contains(@class,"fh-cr-shelf__kept") and @role="alert"]' )->length );
+$raw = array( 'act' => 'todo_shelf', 'verb' => 'count', 'item' => 'copper_test', 'qty' => '5', 'rev' => (string) Shelf_Book::option()['items']['copper_test']['rev'] );
+$bad = Admin_Temp::request( $s, $raw + array( 'nonce' => 'no' ), d( 6 ), $settings );
+$GLOBALS['fh_current_user'] = 9;
+$who = Admin_Temp::request( $s, $raw + array( 'nonce' => wp_create_nonce( Admin::NONCE_AJAX ) ), d( 6 ), $settings );
+$GLOBALS['fh_current_user'] = 8;
+check( 'without the nonce, or without the capability: 403, nothing changed', 403 === $bad['status'] && 403 === $who['status'] && 47.0 === left( $s, d( 6 ) ) );
+check( 'the phone cannot press it: it is no act of the phone\'s', ! in_array( 'todo_shelf', Temp_Tanks::ACTS, true ) && ! empty( phone_act( $s, d( 6 ), 'todo_shelf', 521, $raw )['error'] ) );
+$evil = $settings;
+$evil['medications'][ $fk ]['label'] = 'Bad <script>alert(1)</script> & "Med"';
+$panel = Shelf_Book::panel( Shelf_Book::status( $s, d( 6 ), $evil ), $evil, $s );
+check( 'a name with markup in it is printed escaped', false === strpos( $html, '<script' ) && is_array( $panel ) );
+
+echo "5. The one reminder line, on the desk, Today and the phone\n";
+
+$s = counted_room( 4, array( 'copper_test' => 2, $metro_item => 4.1, $fluke_item => 100 ) );
+group( $s, 611, 'Test Goby', 2, d( 4 ) );
+$say  = 'Time to order: copper tests (2 left), Metronidazole (4.1 g left).';
+$html = shelf_page( $s, d( 4 ) );
+$xp   = shelf_dom( $html );
+check( 'two things low, two buildings: one line, at the top, linked to the panel', 1 === $xp->query( '//p[@class="fh-cr-shelf-line"]' )->length && $say . ' On the shelf ↓' === shelf_words( $xp->query( '//p[@class="fh-cr-shelf-line"]' )->item( 0 ) ) && 1 === substr_count( $html, 'Time to order:' ) && strpos( $html, 'fh-cr-shelf-line' ) < strpos( $html, 'fh-cr-todo-block' ) && 1 === $xp->query( '//p[@class="fh-cr-shelf-line"]/a[@href="#fh-shelf"]' )->length );
+$screen = Front_Desk::screen_from( $s, 521, $settings, d( 4 ) );
+check( 'the phone: the same line once, one line per item, the tests beside its Copper box', $say === $screen['shelf']['red'] && '' === $screen['shelf']['quiet'] && 3 === count( $screen['shelf']['items'] ) && 'Copper tests: 2 left' === $screen['shelf']['items'][0]['text'] && array( 'text' => '2 tests left', 'red' => true ) === $screen['shelf']['copper_tests'] );
+$today_lines = static function ( Shelf_Store $s, $today ) use ( $settings, $protocols ) {
+	Clean_Room::line_tanks_reset();
+	foreach ( array( 'booted' => true, 'today_room' => $s->room( $today, $settings, $protocols ), 'today_store' => $s ) as $name => $value ) {
+		$prop = new ReflectionProperty( Clean_Room::class, $name );
+		$prop->setAccessible( true );
+		$prop->setValue( null, $value );
+	}
+	$status = Shelf_Book::status( $s, $today, $settings );
+	return null === $status ? null : Shelf_Book::today_line( $status, Clean_Room::todo_url() );
+};
+$t = $today_lines( $s, d( 4 ) );
+check( 'Tools → Today: one red line under Fish room, linked to the panel', $say === $t['text'] && 'fish-room' === $t['group'] && 'bad' === $t['tone'] && '#fh-shelf' === substr( $t['url'], -9 ), json_encode( $t ) );
+press_shelf( $s, d( 4 ), 'ordered', 'copper_test' );
+$xp = shelf_dom( shelf_page( $s, d( 4 ) ) );
+check( '"I ordered more": it moves to the quiet part with its day; its row says so and is not red', 'Time to order: Metronidazole (4.1 g left). Ordered: copper tests (2 left) 12-04-26. On the shelf ↓' === shelf_words( $xp->query( '//p[@class="fh-cr-shelf-line"]' )->item( 0 ) ) && 1 === $xp->query( '//div[@data-item="copper_test" and not(contains(@class,"is-red"))]' )->length && false !== strpos( $row( $xp, 'copper_test' ), 'ordered 12-04-26' ), shelf_words( $xp->query( '//p[@class="fh-cr-shelf-line"]' )->item( 0 ) ) );
+press_shelf( $s, d( 4 ), 'ordered', $metro_item );
+$t = $today_lines( $s, d( 4 ) );
+check( '…everything ordered: Today says so, quietly', 'todo' === $t['tone'] && 0 === strpos( $t['text'], 'Ordered: copper tests (2 left) 12-04-26, Metronidazole' ) );
+press_shelf( $s, d( 4 ), 'add', 'copper_test', array( 'boxes' => '1' ) );
+press_shelf( $s, d( 4 ), 'add', $metro_item, array( 'qty' => '100', 'unit' => 'g' ) );
+check( '…the box and the bag are here: no line anywhere', null === $today_lines( $s, d( 4 ) ) && 0 === shelf_dom( shelf_page( $s, d( 4 ) ) )->query( '//p[@class="fh-cr-shelf-line"]' )->length );
+
+// The Today filter itself, against the class's own reads.
+$s = counted_room( 4, array( 'copper_test' => 2 ) );
+$today_lines( $s, Clean_Room::today() );
+$filter = static function () {
+	return array_values( array_filter( Clean_Room::filter_today_lines( array( array( 'key' => 'other', 'text' => 'x' ) ) ), static function ( $l ) { return 'clean-room-shelf' === $l['key']; } ) );
+};
+$lines = $filter();
+check( 'the filter the Today page runs: one line, the other lines kept', 1 === count( $lines ) && 'Time to order: copper tests (2 left).' === $lines[0]['text'], json_encode( $lines ) );
+$GLOBALS['fh_current_user'] = 9;
+check( '…nothing for someone without the capability', array() === $filter() );
+$GLOBALS['fh_current_user'] = 8;
+Clean_Room::line_tanks_reset();
+$prop = new ReflectionProperty( Clean_Room::class, 'booted' );
+$prop->setAccessible( true );
+$prop->setValue( null, false );
+check( '…nothing while Systems is switched off', array() === $filter() );
+
+echo "6. The queries\n";
+
+$s        = counted_room( 6, array( 'copper_test' => 20, $metro_item => 43.2, $fluke_item => 10 ) );
+$s->reads = array();
+shelf_page( $s, d( 6 ) );
+$desk_reads = $s->reads;
+$s->reads   = array();
+Front_Desk::screen_from( $s, 521, $settings, d( 6 ) );
+check( 'three things counted: one query on the desk\'s To do, one on the phone', 1 === ( $desk_reads['shelf_rows'] ?? 0 ) && 1 === ( $s->reads['shelf_rows'] ?? 0 ), json_encode( array( $desk_reads, $s->reads ) ) );
+$src = (string) file_get_contents( dirname( __DIR__ ) . '/class-store.php' );
+check( '…the one of the store: what it reads, never the imported rows', false !== strpos( $src, "WHERE logged_at >= %s AND kind IN ('copper','dose') AND source <> 'import'" ) );
+$where = array();
+foreach ( glob( dirname( __DIR__ ) . '/{class-*.php,views/*.php}', GLOB_BRACE ) as $file ) {
+	$code = (string) file_get_contents( $file );
+	if ( 1 === preg_match( '/Shelf_Book::(?:status|ticked)\( /', $code ) ) {
+		$where[] = basename( $file );
+	}
+}
+sort( $where );
+check_same( 'it is read or written by the desk\'s To do, the phone, Today and the three places a tick is written — nowhere else', array( 'class-admin-temp.php', 'class-clean-room.php', 'class-front-desk.php', 'class-missed.php', 'class-todo.php' ), $where );
+check( 'never the shop\'s: no product, price or stock function in its three files', 0 === preg_match( '/wc_|get_post|update_post|_stock|_price|WC_/', implode( '', array_map( 'file_get_contents', glob( dirname( __DIR__ ) . '/class-shelf*.php' ) ) ) ) );
+
+echo "7. Nothing else reads otherwise, with and without counts\n";
+
+$play = static function ( $counted ) use ( $settings, $metro_item, $fluke_item, $copper_med ) {
+	delete_option( Shelf_Book::OPTION );
+	$s   = shelf_room( 3 );
+	$out = array();
+	if ( $counted ) {
+		foreach ( array( 'copper_test' => '9', $metro_item => '20', $fluke_item => '1', $copper_med => '500' ) as $item => $qty ) {
+			press_shelf( $s, d( 3 ), 'count', $item, array( 'qty' => $qty, 'unit' => $copper_med === $item ? 'ml' : 'g' ) );
+		}
+		shelf_page( $s, d( 3 ) ); // The answer of the last press is shown once.
+	}
+	$look = static function ( $day ) use ( $s, &$out ) {
+		$out[ "everything $day" ] = shelf_everything( $s, d( $day ) );
+		$out[ "page $day" ]       = without_shelf( shelf_page( $s, d( $day ) ) );
+	};
+	$look( 3 );
+	$s->clock = d( 4 ) . ' 15:00:00';
+	$out[]    = press_done( $s, d( 4 ), 'b5', shelf_line( $s, d( 4 ), 'b5', 'Metronidazole' ) );
+	$look( 4 );
+	$s->clock = d( 6 ) . ' 15:00:00';
+	$out[]    = phone_act( $s, d( 6 ), 'copper', 512, array( 'value' => '2.4' ) );
+	$look( 6 );
+	$s->clock = d( 7 ) . ' 15:00:00'; // Day 6's Metronidazole was missed.
+	$look( 7 );
+	$run      = item_of( m( $s, d( 7 ) ), 'run' );
+	$out[]    = answer( $s, d( 7 ), $run, 'done', array( 'amount' => '6', 'unit' => 'g' ) );
+	$look( 7 );
+	$s->clock = d( 8 ) . ' 15:00:00';
+	$out[]    = press_dose( $s, d( 8 ), 'b5', shelf_line( $s, d( 8 ), 'b5', 'Metronidazole' ), array( 'metro' => '5.2' ) );
+	$out[]    = phone_act( $s, d( 8 ), 'tick', 521, array( 'key' => strtolower( \FisHotel\Misc\Sections\Clean_Room\Protocol::medication_label( \FisHotel\Misc\Sections\Clean_Room\Courses::fluke_key() ) ) . ' 1 #1', 'kind' => 'dose' ) );
+	$look( 8 );
+	$out['logs'] = $s->logs;
+	return $out;
+};
+$with    = $play( true );
+$without = $play( false );
+$differ  = array();
+foreach ( $with as $key => $value ) {
+	if ( ( $without[ $key ] ?? null ) !== $value ) {
+		$differ[] = $key;
+	}
+}
+check( 'six days of ticks, doses, readings, a missed dose and its answer: every row, answer, room, run, Board, History, Dose sheet and phone screen, and the desk\'s page without the shelf\'s own parts — the same', ! $differ && array_keys( $with ) === array_keys( $without ), implode( ', ', $differ ) );
+delete_option( Shelf_Book::OPTION );
+check( 'the option deleted: "not counted yet" again', false !== strpos( shelf_page( shelf_room( 4 ), d( 4 ) ), 'Copper tests on the shelf: not counted yet.' ) );
+
+fh_finish();

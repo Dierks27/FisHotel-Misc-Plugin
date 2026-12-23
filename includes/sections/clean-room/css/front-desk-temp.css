@@ -458,3 +458,43 @@ a.fh-fd-todo-block__title {
 .fh-fd-hold-tie {
 	margin: 6px 0 0;
 }
+
+/* On the shelf (0.46.40): the reminder line, the small part at the foot of the day's list, the Copper screen's line. */
+.fh-fd-shelf-line {
+	margin: 0 0 12px;
+	font-size: 15px;
+	color: var(--fd-muted, var(--fd-text));
+	overflow-wrap: anywhere;
+}
+
+.fh-fd-shelf-line strong,
+.fh-fd-shelf .is-red,
+.fh-fd-tests-left.is-red {
+	color: #ffb3b3;
+}
+
+.fh-fd-tests-left {
+	margin: 8px 0 0;
+}
+
+.fh-fd-shelf {
+	margin: 0 0 14px;
+	padding: 10px 12px;
+	border: 1px solid var(--fd-border);
+	border-radius: var(--fd-radius);
+	font-size: 14px;
+	color: var(--fd-muted, var(--fd-text));
+}
+
+.fh-fd-shelf__title {
+	margin: 0 0 4px;
+	font-size: 14px;
+	font-weight: 700;
+	color: var(--fd-text);
+}
+
+.fh-fd-shelf ul {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}

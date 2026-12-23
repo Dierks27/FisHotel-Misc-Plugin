@@ -3178,6 +3178,47 @@
 		]);
 	}
 
+	/*
+	 * What is on the shelf (0.46.40): the server's words, shown here and
+	 * changed on the desk. Nothing at all while nothing is counted.
+	 */
+	function shelfOf() {
+		var shelf = state.screen && state.screen.shelf;
+		return shelf && typeof shelf === 'object' ? shelf : null;
+	}
+
+	/* "23 tests left", small under the reading box; red at the reminder level. */
+	function testsLeft() {
+		var shelf = shelfOf();
+		return shelf && shelf.copper_tests ? el('p', { class: 'fh-fd-muted fh-fd-tests-left' + (shelf.copper_tests.red ? ' is-red' : ''), text: shelf.copper_tests.text }) : null;
+	}
+
+	/* The one reminder line of the day's list: what to order (red), what is ordered already (quiet). */
+	function shelfLine() {
+		var shelf = shelfOf();
+		if (!shelf || (!shelf.red && !shelf.quiet)) {
+			return null;
+		}
+		return el('p', { class: 'fh-fd-shelf-line' }, [
+			shelf.red ? el('strong', { text: shelf.red + ' ' }) : null,
+			shelf.quiet ? el('span', { text: shelf.quiet }) : null
+		]);
+	}
+
+	/* The small part at the foot of the day's list: one line per counted item. */
+	function shelfPart() {
+		var shelf = shelfOf();
+		if (!shelf || !(shelf.items || []).length) {
+			return null;
+		}
+		return el('section', { class: 'fh-fd-shelf' }, [
+			el('h2', { class: 'fh-fd-shelf__title', text: shelf.title || '' }),
+			el('ul', null, shelf.items.map(function (item) {
+				return el('li', { class: item.red ? 'is-red' : null, text: item.text });
+			}))
+		]);
+	}
+
 	/* Copper reading */
 	function renderCopper() {
 		var tk = tank();
@@ -3187,7 +3228,8 @@
 		app.appendChild(el('div', { class: 'fh-fd-screen' }, [
 			el('div', { class: 'fh-fd-field' }, [
 				el('label', { class: 'fh-fd-label', text: fmt(t('copperHint', 'Reading (target %s, hold at %s or higher)'), settings().copperTarget, settings().copperFloor) }),
-				input
+				input,
+				testsLeft()
 			])
 		]));
 		root.setTimeout(function () { input.focus(); }, 50);
@@ -4726,7 +4768,11 @@
 			});
 		}
 
+		var order = shelfLine(); // What to order (0.46.40): one line, under what was missed.
 		if (!list) {
+			if (order) {
+				app.appendChild(order);
+			}
 			app.appendChild(el('div', { class: 'fh-fd-empty', text: t('todoNothing', 'Nothing is due today') }));
 		} else {
 			if (list.missed) {
@@ -4738,6 +4784,9 @@
 			} else if (list.not_checked_text) {
 				// Fish in or back from a temporary tank (0.46.39): not checked for missed steps — quiet, no answer.
 				app.appendChild(el('p', { class: 'fh-fd-missed-unchecked', text: list.not_checked_text }));
+			}
+			if (order) {
+				app.appendChild(order);
 			}
 			if (list.flags && list.flags.length) {
 				app.appendChild(el('div', { class: 'fh-fd-flags' }, list.flags.map(function (flag) {
@@ -4757,6 +4806,10 @@
 			if (!(list.blocks || []).length) {
 				app.appendChild(el('div', { class: 'fh-fd-empty', text: t('todoNothing', 'Nothing is due today') }));
 			}
+		}
+		var onShelf = shelfPart();
+		if (onShelf) {
+			app.appendChild(onShelf);
 		}
 
 		app.appendChild(el('div', { class: 'fh-fd-links' }, [

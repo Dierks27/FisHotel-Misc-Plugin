@@ -333,6 +333,14 @@ namespace FisHotel\Misc\Sections\Clean_Room {
 		private static $today_room = null;
 
 		/**
+		 * The store it was read with (0.46.40: the shelf looks ahead from the
+		 * same reads).
+		 *
+		 * @var object|null
+		 */
+		private static $today_store = null;
+
+		/**
 		 * Whether the section is switched on (it booted in this request).
 		 *
 		 * @return bool
@@ -649,8 +657,9 @@ namespace FisHotel\Misc\Sections\Clean_Room {
 				if ( ! Store::tables_exist() ) {
 					return null;
 				}
-				$store            = new Store();
-				self::$today_room = $store->room( self::today(), Settings::get(), Settings::protocols() );
+				$store             = new Store();
+				self::$today_room  = $store->room( self::today(), Settings::get(), Settings::protocols() );
+				self::$today_store = $store;
 			} catch ( \Throwable $e ) {
 				self::$today_room = false;
 			}
@@ -669,8 +678,9 @@ namespace FisHotel\Misc\Sections\Clean_Room {
 		 * Forget what this request read (a test, or a long-running script).
 		 */
 		public static function line_tanks_reset() {
-			self::$memo       = array();
-			self::$today_room = null;
+			self::$memo        = array();
+			self::$today_room  = null;
+			self::$today_store = null;
 		}
 
 		/**
@@ -832,12 +842,42 @@ namespace FisHotel\Misc\Sections\Clean_Room {
 				} catch ( \Throwable $e ) {
 					unset( $e ); // The other lines still go out.
 				}
+				try {
+					$lines = self::with_shelf_line( $lines ); // What to order for the fish room (0.46.40): one line, only while something is low.
+				} catch ( \Throwable $e ) {
+					unset( $e );
+				}
 			}
 			try {
 				return is_array( $room ) ? Past_Due::with_today_lines( $lines, Past_Due::today_lines( (array) ( $room['tanks'] ?? array() ) ) ) : $lines;
 			} catch ( \Throwable $e ) {
 				return $lines;
 			}
+		}
+
+		/**
+		 * The Today lines with the shelf's one (0.46.40, Shelf_Book), read
+		 * once per request: there while something counted is low, replacing
+		 * one already there under its key.
+		 *
+		 * @param array[] $lines The lines so far.
+		 * @return array[]
+		 */
+		private static function with_shelf_line( array $lines ) {
+			if ( ! array_key_exists( 'shelf', self::$memo ) ) {
+				$status              = null !== self::$today_store ? Shelf_Book::status( self::$today_store, self::today(), Settings::get() ) : null;
+				self::$memo['shelf'] = null !== $status ? Shelf_Book::today_line( $status, self::todo_url() ) : null;
+			}
+			$out = array();
+			foreach ( $lines as $line ) {
+				if ( ! is_array( $line ) || Shelf_Book::TODAY_KEY !== (string) ( $line['key'] ?? '' ) ) {
+					$out[] = $line;
+				}
+			}
+			if ( null !== self::$memo['shelf'] ) {
+				$out[] = self::$memo['shelf'];
+			}
+			return $out;
 		}
 
 		/**

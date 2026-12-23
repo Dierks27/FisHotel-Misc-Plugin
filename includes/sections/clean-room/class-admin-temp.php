@@ -1285,6 +1285,9 @@ class Admin_Temp {
 		$list   = Front_Desk::todo_screen( is_array( $room['todo'] ) ? $room['todo'] : Todo::build( array(), array(), array(), array(), $today, $settings ), $settings );
 		// The desk's own: the reading box of each water, and what a dose to a level comes to (0.46.38).
 		$list = $tables_ok ? self::desk_doses( $store, $list, $today, $settings ) : $list;
+		// On the shelf (0.46.40): the reminder line, "N tests left" beside a reading box, and the panel at the foot.
+		$shelf       = $tables_ok ? Shelf_Book::status( $store, $today, $settings ) : null;
+		$shelf_panel = $tables_ok ? Shelf_Book::panel( $shelf, $settings, $store ) : null;
 		// ACTION NEEDED: every group past due on a planned day, and the unrecorded Finished QT days as one line.
 		$past_due = Past_Due::todo_list( (array) ( $room['tanks'] ?? array() ) );
 		$flash = class_exists( Admin_Workbook::class, false ) ? Admin_Workbook::take_flash() : ''; // What a Pull today correction just did.

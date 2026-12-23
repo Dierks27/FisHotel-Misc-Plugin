@@ -765,6 +765,11 @@ class Front_Desk {
 		$data['picks']    = self::picks( $store );
 		$data['todoList'] = is_array( $room['todo'] ) ? self::todo_screen( $room['todo'], $settings ) : null;
 		$data['temp']     = self::temp_sheet( $tanks, $protocols, $today );
+		// What is on the shelf (0.46.40): no key at all while nothing is counted.
+		$shelf = Shelf_Book::status( $store, $today, $settings, $protocols );
+		if ( null !== $shelf ) {
+			$data['shelf'] = Shelf_Book::screen( $shelf );
+		}
 
 		if ( ! $current ) {
 			return $data;
