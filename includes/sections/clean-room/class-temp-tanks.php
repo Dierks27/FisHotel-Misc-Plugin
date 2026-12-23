@@ -620,12 +620,17 @@ class Temp_Tanks {
 
 	/**
 	 * 'day 1', 'days 2, 4, 6, 8, 10, 12, 14', 'days 2–60, every 2 days',
-	 * 'daily from day 1' — when a step falls due.
+	 * 'daily from day 1' — when a step falls due; a day given by a rule
+	 * says the rule ('first Wednesday after QT start'). For a tank, whose
+	 * day 1 is known, see when_on().
 	 *
 	 * @param array $step Step.
 	 * @return string
 	 */
 	public static function when_text( array $step ) {
+		if ( isset( $step['rule'] ) ) {
+			return Protocol::rule_text( $step );
+		}
 		$day   = max( 1, (int) ( $step['day'] ?? 1 ) );
 		$every = (int) ( $step['every'] ?? 0 );
 		$until = isset( $step['until'] ) && null !== $step['until'] ? (int) $step['until'] : null;
@@ -650,6 +655,41 @@ class Temp_Tanks {
 			return 'days ' . implode( ', ', $days );
 		}
 		return 'days ' . $day . '–' . $until . ', every ' . $every . ' days';
+	}
+
+	/**
+	 * When a step falls due in one tank, whose day 1 is known: the days it
+	 * falls on there, and the rule that gives them when it has one ('day 8
+	 * · first Wednesday after QT start').
+	 *
+	 * @param array $step The step as the tank keeps it.
+	 * @param array $real The same step from Protocol::resolve().
+	 * @return string
+	 */
+	public static function when_on( array $step, array $real ) {
+		return self::when_text( $real ) . ( isset( $step['rule'] ) ? ' · ' . Protocol::rule_text( $step ) : '' );
+	}
+
+	/**
+	 * A setup's steps on the days they fall on there: a step whose day is a
+	 * rule is read for the tank's own treatment start (0.46.41). In the same
+	 * order, one for one.
+	 *
+	 * @param array[] $steps The setup's steps.
+	 * @param string  $start Its treatment start (day 1), Y-m-d.
+	 * @return array[]
+	 */
+	public static function steps_on( array $steps, $start ) {
+		if ( ! Protocol::has_rules( $steps ) ) {
+			return $steps;
+		}
+		if ( Replay::is_date( (string) $start ) ) {
+			return Protocol::resolve( $steps, (string) $start );
+		}
+		foreach ( $steps as $at => $step ) {
+			unset( $steps[ $at ]['rule'] ); // No day 1 at all: the day number it is stored with.
+		}
+		return $steps;
 	}
 
 	/**
@@ -711,17 +751,21 @@ class Temp_Tanks {
 	}
 
 	/**
-	 * Raw steps with their names cleaned (step_text()).
+	 * Raw steps with their names cleaned (step_text()), under the keys they
+	 * came with (a row may name the row it follows by its key).
 	 *
 	 * @param mixed $steps Raw steps.
 	 * @return array[]
 	 */
 	public static function clean_steps( $steps ) {
 		$out = array();
-		foreach ( is_array( $steps ) ? $steps : array() as $step ) {
+		foreach ( is_array( $steps ) ? $steps : array() as $at => $step ) {
 			if ( is_array( $step ) ) {
 				$step['label'] = self::step_text( $step['label'] ?? '' );
-				$out[]         = $step;
+				if ( isset( $step['rule']['step'] ) ) {
+					$step['rule']['step'] = self::step_text( $step['rule']['step'] ); // The name it follows, cleaned the same way.
+				}
+				$out[ $at ] = $step;
 			}
 		}
 		return $out;
@@ -733,18 +777,29 @@ class Temp_Tanks {
 	 * appends a step, `remove` drops one, `move` shifts one by so many
 	 * days (its last day with it).
 	 *
+	 * With a day given by a rule (0.46.41): a step moved by hand becomes an
+	 * ordinary day number, counted from the day it falls on in this tank; a
+	 * step that follows it still does, so it moves too. When the followed
+	 * step is removed, the one that followed it stays on the day it had, as
+	 * a day number. The message says each of them.
+	 *
 	 * @param array[] $steps The setup's steps.
 	 * @param string  $op    save|add|remove|move.
-	 * @param array   $raw   steps[] (save); label, kind, day, every, until, note (add); index (remove / move); days (move).
+	 * @param array   $raw   steps[] (save: Protocol::from_form()'s rows); label, kind, day, every, until, note (add); index (remove / move); days (move).
+	 * @param string  $start The tank's treatment start (day 1), Y-m-d.
 	 * @return array{steps: array[], message: string}|array{error: string}
 	 */
-	public static function apply_step_op( array $steps, $op, array $raw ) {
+	public static function apply_step_op( array $steps, $op, array $raw, $start = '' ) {
 		$steps = Protocol::normalize( $steps );
 		$index = isset( $raw['index'] ) && is_scalar( $raw['index'] ) && is_numeric( $raw['index'] ) ? (int) $raw['index'] : -1;
 
 		switch ( (string) $op ) {
 			case 'save':
-				$steps = Protocol::normalize( self::clean_steps( $raw['steps'] ?? array() ) );
+				$read = Protocol::from_form( self::clean_steps( $raw['steps'] ?? array() ) );
+				if ( $read['errors'] ) {
+					return array( 'error' => implode( ' ', $read['errors'] ) . ' ' . __( 'Nothing was saved.', 'fishotel-misc-plugin' ) );
+				}
+				$steps = $read['steps'];
 				/* translators: %d: number of steps */
 				$message = sprintf( __( 'Schedule saved: %d steps, for this tank only.', 'fishotel-misc-plugin' ), count( $steps ) );
 				break;
@@ -769,9 +824,16 @@ class Temp_Tanks {
 					return array( 'error' => __( 'That step is no longer in the schedule — reload.', 'fishotel-misc-plugin' ) );
 				}
 				$label = (string) $steps[ $index ]['label'];
+				$real  = self::steps_on( $steps, $start );
+				$left  = '';
+				foreach ( Protocol::followers( $steps, $index ) as $at ) {
+					$steps[ $at ] = $real[ $at ];
+					/* translators: 1: step, 2: when */
+					$left .= ' ' . sprintf( __( '%1$s followed it and stays on %2$s.', 'fishotel-misc-plugin' ), $real[ $at ]['label'], self::when_text( $real[ $at ] ) );
+				}
 				array_splice( $steps, $index, 1 );
 				/* translators: %s: step */
-				$message = sprintf( __( 'Removed: %s, for this tank only.', 'fishotel-misc-plugin' ), $label );
+				$message = sprintf( __( 'Removed: %s, for this tank only.', 'fishotel-misc-plugin' ), $label ) . $left;
 				break;
 
 			case 'move':
@@ -782,8 +844,10 @@ class Temp_Tanks {
 				if ( 0 === $days ) {
 					return array( 'error' => __( 'Move it by how many days?', 'fishotel-misc-plugin' ) );
 				}
-				$step = $steps[ $index ];
-				$day  = (int) $step['day'] + $days;
+				$was   = $steps[ $index ];
+				$after = Protocol::followers( $steps, $index );
+				$step  = self::steps_on( $steps, $start )[ $index ];
+				$day   = (int) $step['day'] + $days;
 				if ( $day < 1 || $day > Protocol::MAX_DAY ) {
 					/* translators: %d: last day */
 					return array( 'error' => sprintf( __( 'A step falls on day 1 to %d.', 'fishotel-misc-plugin' ), Protocol::MAX_DAY ) );
@@ -795,6 +859,22 @@ class Temp_Tanks {
 				$steps[ $index ] = $step;
 				/* translators: 1: step, 2: when */
 				$message = sprintf( __( '%1$s is now %2$s, for this tank only.', 'fishotel-misc-plugin' ), $step['label'], self::when_text( $step ) );
+				if ( isset( $was['rule'] ) ) {
+					/* translators: %s: "first Wednesday after QT start" */
+					$message .= ' ' . sprintf( __( 'It is an ordinary day number now, no longer "%s".', 'fishotel-misc-plugin' ), Protocol::rule_text( $was ) );
+				}
+				if ( $after ) {
+					$steps = Protocol::normalize( $steps );
+					$real  = self::steps_on( $steps, $start );
+					foreach ( $after as $at ) {
+						if ( ! isset( $steps[ $at ]['rule'] ) ) {
+							/* translators: 1: step, 2: last day */
+							return array( 'error' => sprintf( __( '%1$s follows it and would fall after day %2$d.', 'fishotel-misc-plugin' ), $steps[ $at ]['label'], Protocol::MAX_DAY ) );
+						}
+						/* translators: 1: step, 2: "6 days after …", 3: when */
+						$message .= ' ' . sprintf( __( '%1$s comes %2$s, so it moves too: %3$s.', 'fishotel-misc-plugin' ), $steps[ $at ]['label'], Protocol::rule_text( $steps[ $at ] ), self::when_text( $real[ $at ] ) );
+					}
+				}
 				break;
 
 			default:
@@ -1112,7 +1192,7 @@ class Temp_Tanks {
 	 * @return array{ok: bool, errors: string[], message: string, steps: array[]}
 	 */
 	public static function change_steps( $store, array $setup, $op, array $raw ) {
-		$result = self::apply_step_op( (array) ( $setup['steps'] ?? array() ), $op, $raw );
+		$result = self::apply_step_op( (array) ( $setup['steps'] ?? array() ), $op, $raw, (string) ( $setup['start_date'] ?? '' ) );
 		if ( ! empty( $result['error'] ) ) {
 			return array(
 				'ok'      => false,
@@ -1284,8 +1364,9 @@ class Temp_Tanks {
 	 * @return array[] label, kind, when, done (day numbers, ascending).
 	 */
 	public static function run_of( array $setup, array $ticks, array $doses = array(), array $reads = array() ) {
-		$out = array();
-		foreach ( (array) ( $setup['steps'] ?? array() ) as $step ) {
+		$out  = array();
+		$kept = (array) ( $setup['steps'] ?? array() );
+		foreach ( self::steps_on( $kept, (string) ( $setup['start_date'] ?? '' ) ) as $at => $step ) {
 			if ( ! is_array( $step ) ) {
 				continue;
 			}
@@ -1317,7 +1398,7 @@ class Temp_Tanks {
 			$out[] = array(
 				'label' => $label,
 				'kind'  => (string) ( $step['kind'] ?? 'other' ),
-				'when'  => 'feed' === (string) ( $step['kind'] ?? '' ) ? 'daily' : self::when_text( $step ),
+				'when'  => 'feed' === (string) ( $step['kind'] ?? '' ) ? 'daily' : self::when_on( $kept[ $at ], $step ),
 				'done'  => $days,
 			);
 		}
