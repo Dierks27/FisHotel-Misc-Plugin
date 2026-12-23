@@ -662,3 +662,192 @@ span.fh-cr-todo-tank.is-done {
 	color: #ff8080;
 	text-decoration: none;
 }
+
+/* The amount on a per-gallon dose line (0.46.40): the look of the copper reading row. */
+.fh-cr-amount {
+	display: flex;
+	flex: 1 1 100%;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px 10px;
+	margin: 2px 0 0;
+	font-size: 13px;
+	color: var(--fh-text-primary, #e0e0e0);
+}
+
+.fh-cr-amount__box {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.fh-cr-amount label {
+	font-weight: 600;
+}
+
+.fh-cr-amount .fh-cr-amount__value {
+	width: 6em;
+}
+
+.fh-cr-amount__given {
+	color: var(--fh-text-secondary, #a0a0a0);
+}
+
+.fh-cr-amount__said:empty {
+	display: none;
+}
+
+.fh-cr-todo-line .fh-cr-amount__kept {
+	flex: 1 1 100%;
+	margin: 4px 0 0;
+}
+
+/* A done line is faded, the answer of Log dose on it is not: then its other parts are, one by one. */
+.fh-cr-todo-line.is-done.has-said {
+	opacity: 1;
+}
+
+.fh-cr-todo-line.is-done.has-said .fh-cr-todo-check,
+.fh-cr-todo-line.is-done.has-said .fh-cr-todo-line__body > :not(.fh-cr-amount__kept) {
+	opacity: 0.55;
+}
+
+/* On the shelf (0.46.40): the one reminder line, "N tests left" beside a reading box, the panel at the foot. */
+.fh-cr-shelf-line {
+	margin: 0 0 12px;
+	font-size: 14px;
+}
+
+.fh-cr-wrap .fh-cr-shelf-line .fh-cr-shelf-line__red,
+.fh-cr-wrap .fh-cr-shelf__item.is-red .fh-cr-shelf__left strong,
+.fh-cr-wrap .fh-cr-tests-left.is-red {
+	color: #ff8080;
+}
+
+.fh-cr-shelf-line,
+.fh-cr-shelf-line__quiet,
+.fh-cr-tests-left {
+	color: var(--fh-text-secondary, #a0a0a0);
+}
+
+.fh-cr-tests-left {
+	font-size: 12px;
+}
+
+.fh-cr-tests-left.is-red {
+	font-weight: 600;
+}
+
+.fh-cr-shelf {
+	margin: 24px 0 12px;
+	padding: 14px 16px;
+	border: 1px solid var(--fh-border, rgba(255, 255, 255, 0.08));
+	border-radius: 8px;
+	font-size: 13px;
+	color: var(--fh-text-primary, #e0e0e0);
+}
+
+.fh-cr-shelf h2 {
+	margin: 0 0 8px;
+	font-size: 16px;
+	color: var(--fh-text-primary, #e0e0e0);
+}
+
+.fh-cr-shelf.is-quiet {
+	color: var(--fh-text-secondary, #a0a0a0);
+}
+
+.fh-cr-shelf.is-quiet h2 {
+	font-size: 13px;
+	color: var(--fh-text-secondary, #a0a0a0);
+}
+
+.fh-cr-shelf__status:empty {
+	display: none;
+}
+
+.fh-cr-shelf__item {
+	padding: 10px 0;
+	border-top: 1px solid var(--fh-border, rgba(255, 255, 255, 0.08));
+}
+
+/* The line above the first counted medication, while the copper tests are not counted: not against their box. */
+.fh-cr-shelf__first + .fh-cr-shelf__item {
+	margin-top: 10px;
+}
+
+.fh-cr-shelf__left {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 4px 12px;
+	margin: 0 0 8px;
+}
+
+.fh-cr-shelf__left strong {
+	font-size: 16px;
+}
+
+.fh-cr-shelf__ordered,
+.fh-cr-shelf__need {
+	color: var(--fh-text-secondary, #a0a0a0);
+}
+
+.fh-cr-shelf__unknown {
+	color: var(--fh-warning, #ffb900);
+}
+
+.fh-cr-shelf__forms {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px 20px;
+}
+
+.fh-cr-shelf__form {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px;
+}
+
+.fh-cr-shelf__form .fh-cr-input {
+	width: auto;
+}
+
+.fh-cr-shelf__form select.fh-cr-input {
+	height: 32px;
+	min-height: 32px;
+	padding-top: 0;
+	padding-bottom: 0;
+}
+
+.fh-cr-shelf__set {
+	flex: 1 1 100%;
+}
+
+.fh-cr-shelf__list,
+.fh-cr-shelf__more {
+	margin: 8px 0 0;
+}
+
+.fh-cr-shelf__list > summary,
+.fh-cr-shelf__more > summary {
+	cursor: pointer;
+	font-size: 12px;
+	color: var(--fh-text-secondary, #a0a0a0);
+}
+
+.fh-cr-shelf__list ul {
+	margin: 6px 0;
+	font-size: 12px;
+}
+
+.fh-cr-shelf__more .fh-cr-shelf__form {
+	margin-top: 8px;
+}
+
+.fh-cr-shelf .fh-cr-shelf__rule {
+	margin: 8px 0 0;
+	font-size: 12px;
+	color: var(--fh-text-secondary, #a0a0a0);
+}

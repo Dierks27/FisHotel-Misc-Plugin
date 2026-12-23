@@ -765,6 +765,11 @@ class Front_Desk {
 		$data['picks']    = self::picks( $store );
 		$data['todoList'] = is_array( $room['todo'] ) ? self::todo_screen( $room['todo'], $settings ) : null;
 		$data['temp']     = self::temp_sheet( $tanks, $protocols, $today );
+		// What is on the shelf (0.46.40): no key at all while nothing is counted.
+		$shelf = Shelf_Book::status( $store, $today, $settings, $protocols );
+		if ( null !== $shelf ) {
+			$data['shelf'] = Shelf_Book::screen( $shelf );
+		}
 
 		if ( ! $current ) {
 			return $data;
@@ -2554,7 +2559,9 @@ class Front_Desk {
 	 * rows, the same answers. The caller has checked the capability and
 	 * the nonce.
 	 *
-	 * @param array $ctx store, settings, today, tank (the tank row), base (actor_id, source).
+	 * @param array $ctx store, settings, today, tank (the tank row), base (actor_id, source); check (0.46.40) =
+	 *                   true: only the checks, for a payload with `seen` (a line of several medications is
+	 *                   checked whole before the first is written).
 	 * @param array $raw The dose payload (see act_dose()).
 	 * @return array message, event_ids, reading — or error (with stale / confirm).
 	 */
@@ -2606,7 +2613,7 @@ class Front_Desk {
 				if ( null === $now || 'nothing' !== Dose::plan( $medication, $args )['state'] ) {
 					return array( 'error' => __( 'How much? An amount above 0 and at most 9999.', 'fishotel-misc-plugin' ) );
 				}
-				$reading = Dose::save_reading( $store, $tank, $whole, $now, $waters['tank']['reading'], $ctx['base'] );
+				$reading = Dose::save_reading( $store, $tank, $whole, $now, Dose::logged_reading( $waters, $whole, $now ), $ctx['base'] );
 				if ( 'failed' === $reading ) {
 					return array( 'error' => __( 'The reading could not be saved. Try again.', 'fishotel-misc-plugin' ) );
 				}
@@ -2641,9 +2648,12 @@ class Front_Desk {
 				);
 			}
 
+			if ( ! empty( $ctx['check'] ) ) {
+				return array( 'message' => '', 'event_ids' => array() ); // Everything a Save checks is right; nothing is written.
+			}
 			$note = Dose::working_note( $medication, $args );
 			if ( null !== $now ) {
-				$reading = Dose::save_reading( $store, $tank, $whole, $now, $waters['tank']['reading'], $ctx['base'] );
+				$reading = Dose::save_reading( $store, $tank, $whole, $now, Dose::logged_reading( $waters, $whole, $now ), $ctx['base'] );
 			}
 		}
 
@@ -2694,6 +2704,7 @@ class Front_Desk {
 		if ( ! $id ) {
 			return array( 'error' => __( 'That could not be saved. Try again.', 'fishotel-misc-plugin' ) );
 		}
+		Shelf_Book::ticked( $ctx['store'], (int) $id, $kind, $key, 0, (int) $ctx['tank']['id'] ); // What the line suggested, for what is on the shelf (0.46.40).
 
 		return array(
 			/* translators: %s: to-do item */

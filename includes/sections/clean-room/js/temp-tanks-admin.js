@@ -11,7 +11,9 @@
  * amount out again and logs it only when it is what the line showed —
  * the page posts what it showed, to compare). The server answers with the
  * sentence to show; the page then reloads on the room as it is, and the
- * answer of those two is shown again after the reload (0.46.38).
+ * answer of those two is shown again after the reload (0.46.38). And two
+ * of 0.46.40: todo_amount (the amount typed on a per-gallon dose line) and
+ * todo_shelf (a press on "On the shelf").
  *
  * "Set up a temporary tank": choosing what it is for offers the treatment
  * schedules that carry that word first, and whichever schedule is picked
@@ -152,6 +154,96 @@
 	}
 
 	/**
+	 * What an open dose line's boxes post (pure; 0.46.40): the place, the
+	 * step, and per medication what is typed, what the line suggested and the
+	 * latest dose of it the page knew of. "sure" is what the server asked
+	 * about last (its `ask`): it goes through when the amounts are still
+	 * those.
+	 *
+	 * @param {function(string): (string|undefined)} attr  The form's attribute by name.
+	 * @param {Object[]}                             boxes med, value, suggested, unit, seen.
+	 * @param {string}                               sure  The answer to the server's question ('' = none).
+	 * @return {Object}
+	 */
+	function amountFields(attr, boxes, sure) {
+		function get(name, fallback) {
+			var value = attr(name);
+			return String(value === null || typeof value === 'undefined' ? fallback : value);
+		}
+		var out = {
+			act: 'todo_amount',
+			scope: get('data-scope', 'system'),
+			building: get('data-building', '0'),
+			tank: get('data-tank', '0'),
+			key: get('data-key', ''),
+			label: get('data-label', ''),
+			amounts: {},
+			shown: shownFields(boxes),
+			seen: {}
+		};
+		(boxes || []).forEach(function (box) {
+			out.amounts[box.med] = String(box.value).replace(/^\s+|\s+$/g, '');
+			out.seen[box.med] = String(box.seen || '');
+		});
+		if (sure) {
+			out.sure = String(sure);
+		}
+		return out;
+	}
+
+	/**
+	 * What a line's boxes suggested, medication => "5.1 g" (pure; 0.46.40):
+	 * a box with nothing suggested says its unit alone.
+	 *
+	 * @param {Object[]} boxes med, suggested, unit.
+	 * @return {Object}
+	 */
+	function shownFields(boxes) {
+		var out = {};
+		(boxes || []).forEach(function (box) {
+			out[box.med] = (box.suggested !== '' ? box.suggested + ' ' : '') + box.unit;
+		});
+		return out;
+	}
+
+	/**
+	 * Whether an amount in a line's boxes is another one than suggested
+	 * (pure; 0.46.40): Done then logs it. 5.10 is 5.1; an emptied box is a
+	 * change too (the server asks how much).
+	 *
+	 * @param {Object[]} boxes value, suggested.
+	 * @return {boolean}
+	 */
+	function amountChanged(boxes) {
+		return (boxes || []).some(function (box) {
+			var typed = String(box.value).replace(/^\s+|\s+$/g, '');
+			var suggested = String(box.suggested);
+			if (typed === suggested) {
+				return false;
+			}
+			return typed === '' || suggested === '' || !(Number(typed) === Number(suggested));
+		});
+	}
+
+	/**
+	 * What a press on the panel "On the shelf" posts (pure; 0.46.40): what is
+	 * done to which item, the revision the page showed, and the form's own
+	 * fields.
+	 *
+	 * @param {function(string): (string|undefined)} attr   The form's attribute by name.
+	 * @param {Object}                               fields Its fields by name.
+	 * @return {Object}
+	 */
+	function shelfFields(attr, fields) {
+		var out = { act: 'todo_shelf', verb: String(attr('data-verb') || ''), item: String(attr('data-item') || ''), rev: String(attr('data-rev') || '0') };
+		Object.keys(fields || {}).forEach(function (name) {
+			var value = String(fields[name] === null || typeof fields[name] === 'undefined' ? '' : fields[name]).replace(/^\s+|\s+$/g, '');
+			out[name] = value;
+		});
+		return out;
+	}
+
+	/**
 	 * Whether a refused answer asks for the page to be reloaded (pure;
 	 * 0.46.38): a To do line that is out of date. The answer is kept by the
 	 * server and shown again after the reload.
@@ -170,6 +262,10 @@
 		stepsFromRows: stepsFromRows,
 		doseFields: doseFields,
 		missedFields: missedFields,
+		amountFields: amountFields,
+		shownFields: shownFields,
+		amountChanged: amountChanged,
+		shelfFields: shelfFields,
 		answerReloads: answerReloads
 	};
 
@@ -187,6 +283,9 @@
 	var i18n = cfg.i18n || {};
 
 	function say($status, ok, message) {
+		if (!ok) {
+			$('.fh-cr-flash').remove(); // Refused: the answer of the press before, kept across the reload, is not this one's.
+		}
 		$status.removeClass('is-ok is-error').addClass(ok ? 'is-ok' : 'is-error').text(message);
 	}
 
@@ -427,6 +526,11 @@
 		/* The To do tab: one tick per line — for the whole system, or for one tank. */
 		$(document).on('click', '.fh-cr-todo-tick', function () {
 			var $button = $(this);
+			var $amount = $button.closest('li').find('.fh-cr-amount');
+			if ($amount.length && !$button.hasClass('fh-cr-todo-tank') && amountChanged(boxesOf($amount))) {
+				postAmount($amount); // Another amount in the box: Done logs it, never throws it away (0.46.40).
+				return;
+			}
 			post({
 				act: 'todo_tick',
 				scope: $button.data('scope'),
@@ -434,8 +538,61 @@
 				tick_tank: $button.data('tank') || 0,
 				key: String($button.attr('data-key') || ''), // As written: .data() would turn "12" into a number.
 				kind: String($button.attr('data-kind') || ''),
-				label: String($button.attr('data-label') || '')
-			}, $('.fh-cr-todo-status'), $button);
+				label: String($button.attr('data-label') || ''),
+				shown: $amount.length ? shownFields(boxesOf($amount)) : {} // What the line suggested, for what is on the shelf.
+			}, $('.fh-cr-todo-status'), $button.add($amount.find('button, input')));
+		});
+
+		/* The amount boxes of a per-gallon dose line (0.46.40). */
+		function boxesOf($form) {
+			return $form.find('.fh-cr-amount__value').map(function () {
+				var $box = $(this);
+				return {
+					med: String($box.attr('data-med') || ''),
+					value: String($box.val() || ''),
+					suggested: String($box.attr('data-suggested') || ''),
+					unit: String($box.attr('data-unit') || ''),
+					seen: String($box.attr('data-seen') || '')
+				};
+			}).get();
+		}
+
+		/* Log dose — and Done with another amount in the box. A question (more than 1.5 times the suggestion …) goes through when the same amounts are pressed again. */
+		function postAmount($form) {
+			post(amountFields(function (name) { return $form.attr(name); }, boxesOf($form), $form.attr('data-sure') || ''), $('.fh-cr-todo-status').add($form.find('.fh-cr-amount__said')), $form.closest('li').find('button, input'))
+				.fail(function (res) {
+					var data = res && res.responseJSON && res.responseJSON.data ? res.responseJSON.data : {};
+					if (data.ask) {
+						$form.attr('data-sure', String(data.ask));
+					}
+				});
+		}
+
+		$(document).on('submit', '.fh-cr-amount', function (e) {
+			e.preventDefault();
+			postAmount($(this));
+			return false;
+		});
+
+		/* On the shelf (0.46.40): one form per press. */
+		$(document).on('submit', '.fh-cr-shelf__form', function (e) {
+			e.preventDefault();
+			var $form = $(this);
+			var fields = {};
+			$form.find('[name]').each(function () {
+				fields[$(this).attr('name')] = $(this).val();
+			});
+			post(shelfFields(function (name) { return $form.attr(name); }, fields), $('.fh-cr-shelf__status'), $('.fh-cr-shelf').find('button, input, select'));
+			return false;
+		});
+
+		/* Another medication picked: the units it may be typed in. */
+		$(document).on('change', '.fh-cr-shelf__pick', function () {
+			var units = String($(this).find('option:selected').attr('data-units') || '').split(' ');
+			var $units = $(this).closest('form').find('.fh-cr-shelf__units').empty();
+			units.forEach(function (unit) {
+				$('<option></option>').attr('value', unit).text(unit).appendTo($units);
+			});
 		});
 
 		/* The To do tab (0.46.38): a copper reading in a block's water, any day. The server reads it as the phone's reading. */

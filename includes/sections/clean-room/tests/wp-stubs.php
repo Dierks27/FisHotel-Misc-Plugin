@@ -132,7 +132,8 @@ function get_option( $key, $default = false ) {
 }
 
 function update_option( $key, $value, $autoload = null ) {
-	$GLOBALS['fh_options'][ $key ] = $value;
+	$GLOBALS['fh_options'][ $key ]  = $value;
+	$GLOBALS['fh_autoload'][ $key ] = $autoload; // As it was asked for: a test reads what a write said.
 	return true;
 }
 
@@ -360,6 +361,9 @@ require_once FISHOTEL_MISC_PATH . 'includes/sections/clean-room/class-tie.php';
 require_once FISHOTEL_MISC_PATH . 'includes/sections/clean-room/class-qt-start.php';
 require_once FISHOTEL_MISC_PATH . 'includes/sections/clean-room/class-courses.php';
 require_once FISHOTEL_MISC_PATH . 'includes/sections/clean-room/class-missed.php';
+require_once FISHOTEL_MISC_PATH . 'includes/sections/clean-room/class-shelf.php';
+require_once FISHOTEL_MISC_PATH . 'includes/sections/clean-room/class-shelf-need.php';
+require_once FISHOTEL_MISC_PATH . 'includes/sections/clean-room/class-shelf-book.php';
 require_once FISHOTEL_MISC_PATH . 'includes/sections/clean-room/class-unpack.php';
 require_once FISHOTEL_MISC_PATH . 'includes/sections/clean-room/class-unpack-parser.php';
 require_once FISHOTEL_MISC_PATH . 'includes/sections/clean-room/class-unpack-bag.php';

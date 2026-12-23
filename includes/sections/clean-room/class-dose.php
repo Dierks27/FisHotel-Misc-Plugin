@@ -1299,20 +1299,40 @@ class Dose {
 	}
 
 	/**
+	 * Today's reading a dose's "Now" is compared with before it is logged
+	 * (pure; 0.46.40): the latest of the water that is dosed. For the whole
+	 * system that is the building's — a reading typed on ANY of its tanks:
+	 * it is one water, and every tank of it shows that reading and has its
+	 * copper test ticked. (Until 0.46.39.1 it was the page's own tank's
+	 * only, so a reading typed on tank 512 was written a second time by a
+	 * dose from tank 511's page or from the desk.) When the page's own tank
+	 * has the very number and a later one stands on another tank, it is
+	 * there already too.
+	 *
+	 * @param array $waters waters().
+	 * @param bool  $whole  The whole system.
+	 * @param float $now    The reading the Save carries.
+	 * @return array|null
+	 */
+	public static function logged_reading( array $waters, $whole, $now ) {
+		$own = $waters['tank']['reading'] ?? null;
+		if ( ! $whole || ( is_array( $own ) && abs( (float) $own['value'] - round( (float) $now, 3 ) ) < 0.0005 ) ) {
+			return $own;
+		}
+		return $waters['system']['reading'] ?? null;
+	}
+
+	/**
 	 * The copper reading a dose of the copper product brings along: the
 	 * "Now" value, logged on the water that was dosed (the building for the
 	 * whole system, else the tank) — unless it is today's latest reading
-	 * there already. "There" is what the page's tank shows: its own
-	 * readings and the building's. A reading on a sibling tank fills "Now"
-	 * for the whole system (it is one water) but does not count as logged:
-	 * the system's reading then goes on the building, so every tank of it
-	 * has it and its copper test is ticked.
+	 * there already (logged_reading()): one reading is written once.
 	 *
 	 * @param object     $store  Store (or stand-in): log_tank(), log_building().
 	 * @param array      $tank   The tank row.
 	 * @param bool       $whole  The whole system.
 	 * @param float      $now    The reading.
-	 * @param array|null $latest Today's latest reading the page's tank shows (waters()['tank']['reading']), or null.
+	 * @param array|null $latest Today's reading that water has already (logged_reading()), or null.
 	 * @param array      $base   actor_id, source.
 	 * @return string logged | already | failed.
 	 */

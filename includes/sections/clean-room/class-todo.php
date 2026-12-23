@@ -1393,7 +1393,8 @@ class Todo {
 	 *
 	 * @param object $store Store (or stand-in) with building(), tank_by_number(), log_building(), log_tank().
 	 * @param array  $raw   scope (system|tank), building (id) or tick_tank (the tank's number — not `tank`,
-	 *                      which is the page the phone is on), key, kind, label.
+	 *                      which is the page the phone is on), key, kind, label; shown (0.46.40, the desk: what the
+	 *                      line suggested per medication — only for what is on the shelf, Shelf_Book::ticked()).
 	 * @param array  $base  actor_id, source.
 	 * @return array message, event_ids — or error.
 	 */
@@ -1425,9 +1426,11 @@ class Todo {
 			if ( Layout::is_own_water( $building ) ) {
 				return array( 'error' => __( 'A temporary tank is its own water — tick it on that tank.', 'fishotel-misc-plugin' ) );
 			}
-			if ( ! $store->log_building( (int) $building['id'], $log ) ) {
+			$id = $store->log_building( (int) $building['id'], $log );
+			if ( ! $id ) {
 				return array( 'error' => __( 'That could not be saved. Try again.', 'fishotel-misc-plugin' ) );
 			}
+			Shelf_Book::ticked( $store, (int) $id, $kind, $key, (int) $building['id'], 0, is_array( $raw['shown'] ?? null ) ? $raw['shown'] : array() );
 			return array(
 				/* translators: 1: to-do item, 2: building label */
 				'message'   => sprintf( __( 'Done: %1$s · %2$s, whole system', 'fishotel-misc-plugin' ), '' !== $label ? $label : $key, Layout::building_label( $building ) ),
@@ -1443,9 +1446,11 @@ class Todo {
 		if ( '' !== $refused ) {
 			return array( 'error' => $refused );
 		}
-		if ( ! $store->log_tank( (int) $tank['id'], $log ) ) {
+		$id = $store->log_tank( (int) $tank['id'], $log );
+		if ( ! $id ) {
 			return array( 'error' => __( 'That could not be saved. Try again.', 'fishotel-misc-plugin' ) );
 		}
+		Shelf_Book::ticked( $store, (int) $id, $kind, $key, 0, (int) $tank['id'], is_array( $raw['shown'] ?? null ) ? $raw['shown'] : array() );
 		return array(
 			/* translators: 1: to-do item, 2: tank label */
 			'message'   => sprintf( __( 'Done: %1$s · %2$s', 'fishotel-misc-plugin' ), '' !== $label ? $label : self::key_label( $key ), Layout::tank_label( $tank ) ),

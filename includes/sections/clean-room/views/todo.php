@@ -22,6 +22,8 @@
  * @var array  $past_due     Past_Due::todo_list(): the groups ACTION NEEDED (each with what to do, linked to its row on the
  *                           Fish groups tab) and the count of unrecorded Finished QT days (one line).
  * @var array  $missed       Missed::room() (0.46.39): what was missed in quarantine — the red box, when count > 0.
+ * @var array[]|null $shelf  Shelf_Book::status() (0.46.40): what is left on the shelf; null while nothing is counted.
+ * @var array|null $shelf_panel Shelf_Book::panel(): the panel "On the shelf" at the foot.
  */
 
 defined( 'ABSPATH' ) || exit;
@@ -33,11 +35,16 @@ use FisHotel\Misc\Sections\Clean_Room\Dose;
 use FisHotel\Misc\Sections\Clean_Room\Layout;
 use FisHotel\Misc\Sections\Clean_Room\Missed;
 use FisHotel\Misc\Sections\Clean_Room\Past_Due;
+use FisHotel\Misc\Sections\Clean_Room\Shelf;
+use FisHotel\Misc\Sections\Clean_Room\Shelf_Book;
 
 $fh_left  = (int) $list['left'];
 $fh_total = (int) $list['total'];
 // A day with fish to pull: Pull today is the first block of the tab, above everything else (0.46.28.1).
 $fh_pull_first = isset( $list['pull'] ) && is_array( $list['pull'] ) && (int) ( $list['pull']['fish'] ?? 0 ) > 0;
+// On the shelf (0.46.40): the one reminder line, and how many copper tests are left beside a reading box.
+$fh_shelf_line  = ! empty( $shelf ) ? Shelf::line( $shelf ) : null;
+$fh_shelf_tests = ! empty( $shelf ) ? Shelf::beside_reading( $shelf ) : null;
 ?>
 <div class="wrap fishotel-misc-wrap fh-cr-wrap">
 
@@ -95,6 +102,15 @@ $fh_pull_first = isset( $list['pull'] ) && is_array( $list['pull'] ) && (int) ( 
 		</span>
 	</div>
 	<p class="fh-cr-status fh-cr-todo-status" aria-live="polite"></p>
+	<?php
+	if ( null !== $fh_shelf_line ) {
+		// One line in all, whatever is low and however many buildings: what to order (red), what is ordered already (quiet).
+		echo '<p class="fh-cr-shelf-line">'
+			. ( '' !== $fh_shelf_line['red'] ? '<strong class="fh-cr-shelf-line__red">' . esc_html( $fh_shelf_line['red'] ) . '</strong> ' : '' )
+			. ( '' !== $fh_shelf_line['quiet'] ? '<span class="fh-cr-shelf-line__quiet">' . esc_html( $fh_shelf_line['quiet'] ) . '</span> ' : '' )
+			. '<a href="#' . esc_attr( Shelf_Book::ANCHOR ) . '">' . esc_html__( 'On the shelf', 'fishotel-misc-plugin' ) . " &darr;</a></p>\n";
+	}
+	?>
 
 	<?php if ( ! empty( $list['fast']['text'] ) ) : // A fish ships today and no tank group answers for it: no clean system is fed. ?>
 		<p class="fh-cr-fast fh-cr-fast--all">
@@ -202,6 +218,9 @@ $fh_pull_first = isset( $list['pull'] ) && is_array( $list['pull'] ) && (int) ( 
 					<input type="text" inputmode="decimal" autocomplete="off" size="6" maxlength="8" id="<?php echo esc_attr( $fh_rid ); ?>" class="fh-cr-input fh-cr-reading__value" aria-describedby="<?php echo esc_attr( $fh_rid . '-last' ); ?>">
 					<button type="submit" class="button fh-cr-reading__log"><?php esc_html_e( 'Log reading', 'fishotel-misc-plugin' ); ?></button>
 					<span class="fh-cr-reading__last" id="<?php echo esc_attr( $fh_rid . '-last' ); ?>"><?php echo esc_html( $fh_block['reading']['last'] ); ?></span>
+					<?php if ( null !== $fh_shelf_tests ) : // The tests on the shelf (0.46.40): small and quiet, red at the reminder level. ?>
+						<span class="fh-cr-tests-left<?php echo $fh_shelf_tests['red'] ? ' is-red' : ''; ?>"><?php echo esc_html( $fh_shelf_tests['text'] ); ?></span>
+					<?php endif; ?>
 				</form>
 				<?php if ( $fh_fold ) : ?>
 					<p class="fh-cr-reading-fold__none"><?php esc_html_e( 'No copper test is due today.', 'fishotel-misc-plugin' ); ?></p>
@@ -257,8 +276,10 @@ $fh_pull_first = isset( $list['pull'] ) && is_array( $list['pull'] ) && (int) ( 
 						<?php
 						$fh_feed   = 'feed' === $fh_item['scope'];
 						$fh_detail = Admin_Temp::line_detail( $fh_item );
+						// The answer of Log dose stands on its line (0.46.40): on a done line at full strength.
+						$fh_told = ! empty( $said ) && ! $fh_feed && Admin_Temp::place_key( array( 'scope' => 'tank' === $fh_item['scope'] ? 'tank' : 'system', 'building' => $fh_item['building_id'], 'tank' => $fh_item['tank'] ) ) . '|' . $fh_item['key'] === $said['at'];
 						?>
-						<li class="fh-cr-todo-line<?php echo ! empty( $fh_item['done'] ) ? ' is-done' : ''; ?>">
+						<li class="fh-cr-todo-line<?php echo ! empty( $fh_item['done'] ) ? ' is-done' : ''; ?><?php echo $fh_told ? ' has-said' : ''; ?>">
 							<?php if ( ! empty( $fh_item['done'] ) ) : ?>
 								<span class="fh-cr-todo-check" aria-label="<?php esc_attr_e( 'done', 'fishotel-misc-plugin' ); ?>">&#10003;</span>
 							<?php else : ?>
@@ -273,6 +294,26 @@ $fh_pull_first = isset( $list['pull'] ) && is_array( $list['pull'] ) && (int) ( 
 								<?php endif; ?>
 								<?php if ( empty( $fh_item['done'] ) && 'add' === (string) ( $fh_item['level']['state'] ?? '' ) ) : // The Dose sheet's sum for this water, logged as its Save logs it (0.46.38). ?>
 									<button type="button" class="button button-small fh-cr-todo-dose" data-scope="<?php echo esc_attr( 'tank' === $fh_item['scope'] ? 'tank' : 'system' ); ?>" data-building="<?php echo esc_attr( $fh_item['building_id'] ); ?>" data-tank="<?php echo esc_attr( $fh_item['tank'] ); ?>" data-key="<?php echo esc_attr( $fh_item['key'] ); ?>" data-label="<?php echo esc_attr( $fh_item['label'] ); ?>" data-seen="<?php echo esc_attr( (string) $fh_item['level']['seen'] ); ?>"<?php foreach ( Admin_Temp::shown_fields( $fh_item['level'] ) as $fh_field => $fh_shown ) : // What the line shows: posted back to be compared, never logged (0.46.38). ?> data-<?php echo esc_attr( str_replace( '_', '-', $fh_field ) ); ?>="<?php echo esc_attr( $fh_shown ); ?>"<?php endforeach; ?> aria-label="<?php echo esc_attr( sprintf( /* translators: 1: amount with unit, 2: the step, 3: the block */ __( 'Log this dose: %1$s for %2$s, %3$s', 'fishotel-misc-plugin' ), Dose::amount_text( (float) $fh_item['level']['amount'], (string) $fh_item['level']['unit'] ), (string) $fh_item['label'], (string) $fh_block['title'] ) ); ?>"><?php esc_html_e( 'Log this dose', 'fishotel-misc-plugin' ); ?></button>
+								<?php endif; ?>
+								<?php if ( empty( $fh_item['done'] ) && ! empty( $fh_item['amounts'] ) ) : // The amount that goes in (0.46.40): the suggestion in the box, logged as the Dose sheet logs it. ?>
+									<?php $fh_aid = 'fh-cr-amount-' . md5( $fh_item['scope'] . '|' . $fh_item['building_id'] . '|' . $fh_item['tank'] . '|' . $fh_item['key'] ); ?>
+									<form class="fh-cr-amount" data-scope="<?php echo esc_attr( 'tank' === $fh_item['scope'] ? 'tank' : 'system' ); ?>" data-building="<?php echo esc_attr( $fh_item['building_id'] ); ?>" data-tank="<?php echo esc_attr( $fh_item['tank'] ); ?>" data-key="<?php echo esc_attr( $fh_item['key'] ); ?>" data-label="<?php echo esc_attr( $fh_item['label'] ); ?>" onsubmit="return false;">
+										<?php if ( '' !== (string) ( $fh_item['given'] ?? '' ) ) : ?>
+											<span class="fh-cr-amount__given"><?php echo esc_html( $fh_item['given'] ); ?></span>
+										<?php endif; ?>
+										<?php foreach ( $fh_item['amounts'] as $fh_n => $fh_box ) : ?>
+											<span class="fh-cr-amount__box">
+												<label for="<?php echo esc_attr( $fh_aid . '-' . $fh_n ); ?>"><?php echo esc_html( '' !== $fh_box['name'] ? $fh_box['name'] . ':' : __( 'Amount:', 'fishotel-misc-plugin' ) ); ?></label>
+												<input type="text" inputmode="decimal" autocomplete="off" size="6" maxlength="8" id="<?php echo esc_attr( $fh_aid . '-' . $fh_n ); ?>" class="fh-cr-input fh-cr-amount__value" value="<?php echo esc_attr( $fh_box['amount'] ); ?>" data-med="<?php echo esc_attr( $fh_box['med'] ); ?>" data-suggested="<?php echo esc_attr( $fh_box['amount'] ); ?>" data-unit="<?php echo esc_attr( $fh_box['unit'] ); ?>" data-seen="<?php echo esc_attr( $fh_box['seen'] ); ?>">
+												<span><?php echo esc_html( $fh_box['unit'] ); ?></span>
+											</span>
+										<?php endforeach; ?>
+										<button type="submit" class="button button-small fh-cr-amount__log" aria-label="<?php echo esc_attr( sprintf( /* translators: 1: the step, 2: the block */ __( 'Log dose: %1$s, %2$s', 'fishotel-misc-plugin' ), (string) $fh_item['label'], (string) $fh_block['title'] ) ); ?>"><?php esc_html_e( 'Log dose', 'fishotel-misc-plugin' ); ?></button>
+										<span class="fh-cr-status fh-cr-amount__said" aria-live="polite"></span>
+									</form>
+								<?php endif; ?>
+								<?php if ( $fh_told ) : // The answer of Log dose, kept across the reload, on its line. ?>
+									<span class="fishotel-misc-notice fh-cr-flash fh-cr-amount__kept fishotel-misc-notice--<?php echo esc_attr( ! empty( $said['ok'] ) ? 'success' : 'warning' ); ?>" role="<?php echo esc_attr( ! empty( $said['ok'] ) ? 'status' : 'alert' ); ?>"><?php echo esc_html( $said['text'] ); ?></span>
 								<?php endif; ?>
 								<?php if ( '' !== $fh_item['for'] ) : ?>
 									<span class="fh-cr-todo-line__for"><?php echo esc_html( sprintf( /* translators: %s: "day 2 group" */ __( 'for the %s', 'fishotel-misc-plugin' ), $fh_item['for'] ) ); ?></span>
@@ -299,6 +340,12 @@ $fh_pull_first = isset( $list['pull'] ) && is_array( $list['pull'] ) && (int) ( 
 			<?php endif; ?>
 		</section>
 	<?php endforeach; ?>
+
+	<?php
+	if ( ! empty( $shelf_panel ) ) {
+		include Clean_Room::path() . 'views/shelf.php'; // On the shelf (0.46.40): copper tests and medications, counted here.
+	}
+	?>
 
 	<p class="fh-cr-footnote">
 		<?php esc_html_e( 'A building is one water: a dose, a test or a water change is listed once for the whole system and ticked once — here, on any of its tanks\' own screens, by a dose logged on the Front Desk or by a copper reading taken on any tank of that building; every tank then shows it done. The feeding is per tank: one line per building that opens to the tanks. A temporary tank is its own water, runs its own schedule and counts its days from its own treatment start.', 'fishotel-misc-plugin' ); ?>

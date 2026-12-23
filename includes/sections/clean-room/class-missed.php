@@ -1989,7 +1989,7 @@ class Missed {
 	 * @param array $by_id Tanks by id.
 	 * @return string
 	 */
-	private static function row_water( array $row, array $by_id ) {
+	public static function row_water( array $row, array $by_id ) {
 		$tank = (int) ( $row['tank_id'] ?? 0 );
 		if ( $tank > 0 ) {
 			if ( ! isset( $by_id[ $tank ] ) ) {
@@ -5388,6 +5388,8 @@ class Missed {
 		} else {
 			$kind = in_array( (string) ( $item['step_kind'] ?? '' ), Todo::TICK_KINDS, true ) ? (string) $item['step_kind'] : 'other';
 			$log  = self::write_row( $store, $read['tanks'], $water, array( 'kind' => $kind, 'value' => null, 'note' => (string) $item['subject'], 'logged_at' => Store::site_noon_utc( $due ) ), $base );
+			$at   = self::water_place( $read['tanks'], $water );
+			Shelf_Book::ticked( $store, (int) $log, $kind, (string) $item['subject'], $at['building'], $at['tank'] ); // A tick like any other (0.46.40).
 			$what = $name;
 		}
 		if ( false === $log ) {

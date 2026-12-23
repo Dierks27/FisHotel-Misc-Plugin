@@ -44,10 +44,35 @@ class Admin_Temp {
 	 * shares (Temp_Tanks::ACTS): a copper reading in a block's water any
 	 * day, and a due dose of a medication dosed to a level logged from its
 	 * line. Not phone acts: the phone has its Copper screen and Dose sheet.
+	 * 0.46.40: todo_amount (the amount typed on a per-gallon dose line,
+	 * logged as the Dose sheet logs it) and todo_shelf (On the shelf).
 	 *
 	 * @var string[]
 	 */
-	const DESK_ACTS = array( 'todo_reading', 'todo_dose', 'todo_missed' );
+	const DESK_ACTS = array( 'todo_reading', 'todo_dose', 'todo_missed', 'todo_amount', 'todo_shelf' );
+
+	/**
+	 * On a dose line's amount box (0.46.40): MORE than so many times the
+	 * suggested amount is asked about once — the owner's own number: "if its
+	 * 1.5x more than what I should be dosing its slip". Exactly 1.5 times goes
+	 * straight through: some medications are dosed stronger on purpose.
+	 *
+	 * @var float
+	 */
+	const SLIP_OVER = 1.5;
+
+	/**
+	 * … and so is this part of the suggestion, or less.
+	 *
+	 * @var float
+	 */
+	const SLIP_UNDER = 1 / 3;
+
+	/**
+	 * The lock "Log dose" holds while it checks and writes: two presses that
+	 * arrive in the same instant cannot both find the line open.
+	 */
+	const DOSE_LOCK = 'desk-dose';
 
 	/**
 	 * How many days a reading keeps a block's reading box when the
@@ -183,6 +208,10 @@ class Admin_Temp {
 			} elseif ( 'todo_missed' === $act ) {
 				// An answer to a missed line, "No extra dose" or "Take back" (0.46.39): worked out again fresh there.
 				$result = Missed::answer( $ctx['store'], $raw, (array) $ctx['base'], (string) $ctx['today'], (array) $ctx['settings'] );
+			} elseif ( 'todo_amount' === $act ) {
+				$result = self::desk_amount( $ctx, $raw );
+			} elseif ( 'todo_shelf' === $act ) {
+				$result = Shelf_Book::press( $ctx, $raw );
 			} else {
 				$result = Temp_Tanks::perform( $act, $ctx, $raw );
 			}
@@ -193,7 +222,7 @@ class Admin_Temp {
 		// The desk's own writes on To do (0.46.38): the page reloads after the answer, so the answer is kept for
 		// the next page — at the top of the tab and beside the reading row of that water (Admin_Workbook::flash()).
 		$desk  = in_array( $act, self::DESK_ACTS, true );
-		$place = self::place_key( $raw );
+		$place = 'todo_shelf' === $act ? 'shelf' : self::place_key( $raw ) . ( 'todo_amount' === $act ? '|' . Todo::posted_key( $raw['key'] ?? '' ) : '' );
 
 		if ( ! is_array( $result ) || ! empty( $result['error'] ) ) {
 			$out['status']  = 400;
@@ -201,6 +230,9 @@ class Admin_Temp {
 			if ( $desk && is_array( $result ) && ! empty( $result['reload'] ) ) {
 				$out['reload'] = true; // What the line showed is out of date: the page shows the line as it is now.
 				Admin_Workbook::flash( $out['message'], false, null, $place );
+			}
+			if ( $desk && is_array( $result ) && isset( $result['ask'] ) ) {
+				$out['ask'] = (string) $result['ask']; // A question: the same press again goes through (0.46.40).
 			}
 			return $out;
 		}
@@ -281,7 +313,7 @@ class Admin_Temp {
 				array(
 					'message' => $outcome['message'],
 					'reload'  => ! empty( $outcome['reload'] ), // A desk refusal whose line is out of date (0.46.38).
-				),
+				) + ( isset( $outcome['ask'] ) ? array( 'ask' => $outcome['ask'] ) : array() ),
 				$outcome['status']
 			);
 		}
@@ -320,6 +352,8 @@ class Admin_Temp {
 		$protocols = is_array( $protocols ) ? $protocols : Settings::protocols();
 		$meds      = Medications::from_settings( $settings );
 		$tanks     = (array) $store->tanks();
+		$seen      = method_exists( $store, 'room_seen' ) ? $store->room_seen() : null;
+		$day       = is_array( $seen ) && (string) $seen['today'] === (string) $today ? (array) $seen['rows'] : null; // The day's log rows: the ones the room was just read from, else read once for every block.
 		foreach ( (array) ( $list['blocks'] ?? array() ) as $b => $block ) {
 			$temp    = 'temp' === (string) ( $block['type'] ?? '' );
 			$tank    = $temp ? self::tank_of( $tanks, (int) ( $block['tank_id'] ?? 0 ) ) : self::water_tank( $tanks, (int) ( $block['building_id'] ?? 0 ) );
@@ -343,7 +377,18 @@ class Admin_Temp {
 			$rows  = null;
 			foreach ( (array) ( $block['items'] ?? array() ) as $i => $item ) {
 				$label = (string) ( $item['label'] ?? '' );
-				if ( 'dose' !== (string) ( $item['kind'] ?? '' ) || Todo::combo( $label ) ) {
+				if ( 'dose' !== (string) ( $item['kind'] ?? '' ) ) {
+					continue;
+				}
+				if ( self::per_gallon( $label, $meds ) ) {
+					// Dosed per gallon (0.46.40): an open line gets its amount box, a dosed one says what went in.
+					if ( null === $rows ) {
+						$rows = self::water_rows( $store, $tanks, $tank, $temp, $today, $day );
+					}
+					$list['blocks'][ $b ]['items'][ $i ] = self::amount_line( $item, (float) ( $block['gallons'] ?? 0 ), $rows, $today, $meds );
+					continue;
+				}
+				if ( Todo::combo( $label ) ) {
 					continue;
 				}
 				$medication = Medications::get( (string) Medications::key_for( $label, $meds ), $meds );
@@ -353,7 +398,7 @@ class Admin_Temp {
 				if ( ! empty( $item['done'] ) ) {
 					// A done line says what happened and no more (0.46.38): a newer reading is in the reading row.
 					if ( null === $rows ) {
-						$rows = self::water_rows( $store, $tanks, $tank, $temp, $today );
+						$rows = self::water_rows( $store, $tanks, $tank, $temp, $today, $day );
 					}
 					$words = self::done_words( $rows, $medication, (string) ( $item['key'] ?? '' ), $meds );
 					if ( '' !== $words ) {
@@ -388,10 +433,14 @@ class Admin_Temp {
 	 * @param array   $tank  The tank the water is read through.
 	 * @param bool    $temp  Whether it is a temporary tank's own water.
 	 * @param string  $today Site date.
+	 * @param array[]|null $day The day's rows as read before (null = read them, and hand them back).
 	 * @return array[]
 	 */
-	private static function water_rows( $store, array $tanks, array $tank, $temp, $today ) {
-		$rows = (array) $store->day_logs( $today );
+	private static function water_rows( $store, array $tanks, array $tank, $temp, $today, &$day = null ) {
+		if ( null === $day ) {
+			$day = (array) $store->day_logs( $today );
+		}
+		$rows = $day;
 		if ( $temp ) {
 			return Todo::setup_rows( $rows, (int) $tank['id'], (int) ( $tank['setup']['id'] ?? 0 ) );
 		}
@@ -769,37 +818,402 @@ class Admin_Temp {
 	 * @return string
 	 */
 	public static function done_words( array $rows, array $medication, $key, array $meds ) {
-		$dose = null;
-		$tick = null;
+		$dosed = self::dosed_words( $rows, $medication, $meds );
+		$tick  = null;
 		foreach ( $rows as $row ) {
 			if ( 'dose' !== (string) ( $row['kind'] ?? '' ) ) {
 				continue;
 			}
-			$at   = (string) ( $row['logged_at'] ?? '' );
-			$note = trim( Import::strip_marker( (string) ( $row['note'] ?? '' ) ) );
-			if ( isset( $row['value'] ) && is_numeric( $row['value'] ) && (string) Medications::key_for( $note, $meds ) === (string) $medication['key'] ) {
-				if ( null === $dose || strcmp( $at, $dose['at'] ) >= 0 ) {
-					$dose = array(
-						'at'   => $at,
-						'note' => $note,
-					);
-				}
-			} elseif ( ! isset( $row['value'] ) && Todo::ticked( (string) $key, array( $row ) ) && ( null === $tick || strcmp( $at, $tick ) >= 0 ) ) {
+			$at = (string) ( $row['logged_at'] ?? '' );
+			if ( ! isset( $row['value'] ) && Todo::ticked( (string) $key, array( $row ) ) && ( null === $tick || strcmp( $at, $tick ) >= 0 ) ) {
 				$tick = $at;
 			}
 		}
-		if ( $dose ) {
-			$text  = explode( ' · ', $dose['note'], 2 )[0];
-			$label = (string) ( $medication['label'] ?? '' );
-			if ( '' !== $label && 0 === strpos( $text, $label . ' ' ) ) {
-				$text = substr( $text, strlen( $label ) + 1 ); // The line names the medication already.
-			}
-			/* translators: 1: the dose as it was logged ("34 ml"), 2: clock time */
-			return sprintf( __( 'dosed %1$s at %2$s', 'fishotel-misc-plugin' ), $text, Dose::site_clock( $dose['at'] ) );
+		if ( '' !== $dosed ) {
+			return $dosed;
 		}
 		if ( null !== $tick ) {
 			/* translators: %s: clock time */
 			return sprintf( __( 'ticked done at %s, no dose logged', 'fishotel-misc-plugin' ), Dose::site_clock( $tick ) );
+		}
+		return '';
+	}
+
+	/**
+	 * "dosed 34 ml at 16:54": the latest dose of a medication logged with an
+	 * amount in a water's rows of the day (pure) — '' when there is none (a
+	 * tick is not a dose).
+	 *
+	 * @param array[] $rows       The water's log rows of the day.
+	 * @param array   $medication The medication.
+	 * @param array   $meds       key => medication.
+	 * @return string
+	 */
+	public static function dosed_words( array $rows, array $medication, array $meds ) {
+		$dose = null;
+		foreach ( $rows as $row ) {
+			if ( 'dose' !== (string) ( $row['kind'] ?? '' ) || ! isset( $row['value'] ) || ! is_numeric( $row['value'] ) ) {
+				continue;
+			}
+			$at   = (string) ( $row['logged_at'] ?? '' );
+			$note = trim( Import::strip_marker( (string) ( $row['note'] ?? '' ) ) );
+			if ( (string) Medications::key_for( $note, $meds ) === (string) $medication['key'] && ( null === $dose || strcmp( $at, $dose['at'] ) >= 0 ) ) {
+				$dose = array(
+					'at'   => $at,
+					'note' => $note,
+				);
+			}
+		}
+		if ( null === $dose ) {
+			return '';
+		}
+		$text  = explode( ' · ', $dose['note'], 2 )[0];
+		$label = (string) ( $medication['label'] ?? '' );
+		if ( '' !== $label && 0 === strpos( $text, $label . ' ' ) ) {
+			$text = substr( $text, strlen( $label ) + 1 ); // The line names the medication already.
+		}
+		/* translators: 1: the dose as it was logged ("34 ml"), 2: clock time */
+		return sprintf( __( 'dosed %1$s at %2$s', 'fishotel-misc-plugin' ), $text, Dose::site_clock( $dose['at'] ) );
+	}
+
+	/* ============================================================== */
+	/*  The amount on a dose line (0.46.40)                            */
+	/* ============================================================== */
+
+	/**
+	 * The medications of a dose step that are dosed per gallon (pure): key =>
+	 * the part of the label that names it. Not a retired one, not one dosed to
+	 * a level or typed.
+	 *
+	 * @param string $label Step label.
+	 * @param array  $meds  key => medication.
+	 * @return array<string, string>
+	 */
+	public static function per_gallon( $label, array $meds ) {
+		$out = array();
+		foreach ( Shelf::step_meds( $label, $meds ) as $med => $part ) {
+			if ( 'per_gallon' === (string) $meds[ $med ]['mode'] && empty( $meds[ $med ]['retired'] ) ) {
+				$out[ (string) $med ] = $part;
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * What a per-gallon dose line suggests for one medication in a water
+	 * (pure): the line's own sum (Dose::step_dose()) as the text of the box.
+	 * With the gallons not known the box is empty, in the unit an amount is
+	 * typed in; null when the step's rate is in a unit the medication does not
+	 * convert to (the line shows its own words, and no box).
+	 *
+	 * @param string $part       The part of the step that names it.
+	 * @param array  $medication The medication.
+	 * @param float  $gallons    The water.
+	 * @param array  $meds       key => medication.
+	 * @return array{amount: string, unit: string, rate: float, exact: float}|null exact = the sum before it is rounded for
+	 *         the box, in the box's unit (0 = the gallons are not known).
+	 */
+	private static function suggestion( $part, array $medication, $gallons, array $meds ) {
+		$step = Dose::step_dose( $part, $gallons, $meds );
+		if ( null === $step['rate'] || (string) $step['unit'] !== (string) $medication['unit'] || ! is_array( $step['plan'] ) ) {
+			return null;
+		}
+		$ok   = 'ok' === (string) $step['plan']['state'];
+		$unit = $ok ? (string) $step['plan']['unit'] : Shelf::typed_unit( (string) $medication['unit'] );
+		return array(
+			'amount' => $ok ? Dose::num( (float) $step['plan']['amount'], 4 ) : '',
+			'unit'   => $unit,
+			'rate'   => (float) $step['rate'],
+			'exact'  => $ok ? (float) Dose::convert( (float) $gallons * (float) $step['rate'] / (float) $step['per'], (string) $step['unit'], $unit ) : 0.0,
+		);
+	}
+
+	/**
+	 * A per-gallon dose line as the desk shows it (pure). Open: 'amounts' —
+	 * one box per medication whose amount the line tells and that was not
+	 * dosed today yet (med, name, amount, unit, seen = its latest dose in
+	 * that water the page knows of). Done by a logged dose: 'level' with what
+	 * went in ("dosed 7 g at 16:54"), as a line dosed to a level says it. A
+	 * line ticked done, and any line with nothing to fill in, is as it was.
+	 *
+	 * @param array   $item    A Todo item.
+	 * @param float   $gallons The water.
+	 * @param array[] $rows    The water's rows of today.
+	 * @param string  $today   Site date.
+	 * @param array   $meds    key => medication.
+	 * @return array The item.
+	 */
+	public static function amount_line( array $item, $gallons, array $rows, $today, array $meds ) {
+		$label = (string) $item['label'];
+		$combo = (bool) Todo::combo( $label );
+		$parts = self::per_gallon( $label, $meds );
+		$said  = array();
+		foreach ( $parts as $med => $part ) {
+			$words = self::dosed_words( $rows, $meds[ $med ], $meds );
+			if ( '' !== $words ) {
+				$said[ $med ] = $combo ? $meds[ $med ]['label'] . ': ' . $words : $words;
+			}
+		}
+		if ( ! empty( $item['done'] ) ) {
+			if ( $said ) {
+				$item['level'] = array(
+					'state' => 'done',
+					'words' => implode( '; ', $said ),
+				);
+			}
+			return $item;
+		}
+		$doses = Dose::doses_today( $rows, $today, $meds );
+		$boxes = array();
+		foreach ( $parts as $med => $part ) {
+			$box = isset( $said[ $med ] ) ? null : self::suggestion( $part, $meds[ $med ], $gallons, $meds );
+			if ( null !== $box ) {
+				$boxes[] = array(
+					'med'    => (string) $med,
+					'name'   => $combo ? (string) $meds[ $med ]['label'] : '',
+					'amount' => $box['amount'],
+					'unit'   => $box['unit'],
+					'seen'   => (string) ( $doses[ $med ]['logged_at'] ?? '' ),
+				);
+			}
+		}
+		if ( $boxes ) {
+			$item['amounts'] = $boxes;
+			$item['given']   = implode( '; ', $said ); // A line of several: what went in already.
+		}
+		return $item;
+	}
+
+	/**
+	 * "Log dose" on a per-gallon dose line, or Done with another amount in
+	 * the box (act todo_amount; 0.46.40): each medication's typed amount
+	 * logged exactly as the phone's Dose sheet Save logs it for that water
+	 * and rate (Front_Desk::save_dose(): the same checks, the same row with
+	 * its working, the same refusal when a dose of it was logged after the
+	 * page was drawn). A line of several medications is written whole or not
+	 * at all; one of them that has no box (its amount is not known here) is
+	 * then ticked with the line, so the line is done.
+	 *
+	 * Worked out again before anything is written: the line must be due and
+	 * open, and what it suggested must be what the page showed — else nothing
+	 * is written and the page is reloaded. An amount far from the suggestion
+	 * (far_off()) is asked about once (`ask`; the same amounts posted again as
+	 * `sure` go through).
+	 *
+	 * @param array $ctx store, settings, today, base.
+	 * @param array $raw scope, building, tank, key, label, amounts[med], shown[med] ("5.1 g"), seen[med], sure.
+	 * @return array message — or error (reload, ask).
+	 */
+	public static function desk_amount( array $ctx, array $raw ) {
+		$store = $ctx['store'];
+		$lock  = method_exists( $store, 'lock' ) ? $store->lock( self::DOSE_LOCK ) : null;
+		if ( false === $lock ) {
+			return array(
+				'error'  => __( 'Another press on a dose is being saved. Look at the line, then press again if it is still open.', 'fishotel-misc-plugin' ),
+				'reload' => true,
+			);
+		}
+		try {
+			return self::desk_amount_now( $ctx, $raw );
+		} finally {
+			if ( true === $lock ) {
+				$store->unlock( self::DOSE_LOCK );
+			}
+		}
+	}
+
+	/**
+	 * desk_amount() with the lock held.
+	 *
+	 * @param array $ctx store, settings, today, base.
+	 * @param array $raw The post.
+	 * @return array
+	 */
+	private static function desk_amount_now( array $ctx, array $raw ) {
+		$store    = $ctx['store'];
+		$settings = (array) $ctx['settings'];
+		$place    = self::desk_place( $store, $raw );
+		if ( ! empty( $place['error'] ) ) {
+			return array( 'error' => $place['error'] );
+		}
+		$tank = $place['tank'];
+		if ( ! $tank ) {
+			return array( 'error' => __( 'That building has no tanks.', 'fishotel-misc-plugin' ) );
+		}
+		$whole = null !== $place['building'];
+		$meds  = Medications::from_settings( $settings );
+		$key   = Todo::posted_key( $raw['key'] ?? '' );
+		$water = Dose::waters( $store, $tank, (string) $ctx['today'], $settings )[ $whole ? 'system' : 'tank' ];
+		$label = '';
+		foreach ( (array) $water['items'] as $due ) {
+			if ( Protocol::tick_key( (string) $due['label'] ) === Todo::key_label( $key ) ) {
+				$label = (string) $due['label'];
+				break;
+			}
+		}
+		if ( '' === $label ) {
+			return array(
+				'error'  => __( 'That dose is not due in this water today.', 'fishotel-misc-plugin' ),
+				'reload' => true,
+			);
+		}
+		$rows = self::water_rows( $store, (array) $store->tanks(), $tank, ! $whole, (string) $ctx['today'] );
+		foreach ( $rows as $row ) {
+			if ( Todo::ticked( Protocol::tick_key( $label ), array( $row ) ) ) {
+				return array(
+					/* translators: 1: the step, 2: clock time */
+					'error'  => sprintf( __( '%1$s was ticked done at %2$s, after this page was opened. Nothing was logged.', 'fishotel-misc-plugin' ), $label, Dose::site_clock( (string) $row['logged_at'] ) ),
+					'reload' => true,
+				);
+			}
+		}
+
+		$get   = static function ( $field, $med ) use ( $raw ) {
+			return isset( $raw[ $field ] ) && is_array( $raw[ $field ] ) && isset( $raw[ $field ][ $med ] ) && is_scalar( $raw[ $field ][ $med ] ) ? trim( sanitize_text_field( (string) $raw[ $field ][ $med ] ) ) : null;
+		};
+		$combo = Todo::combo( $label );
+		$saves = array();
+		$asks  = array();
+		$sure  = array();
+		foreach ( self::per_gallon( $label, $meds ) as $med => $part ) {
+			$typed = $get( 'amounts', $med );
+			$box   = self::suggestion( $part, $meds[ $med ], (float) $water['gallons'], $meds );
+			if ( null === $typed || null === $box ) {
+				continue; // It had no box on the page (dosed already, or an amount nobody can tell).
+			}
+			$name  = (string) $meds[ $med ]['label'];
+			$shown = $get( 'shown', $med );
+			$now   = trim( $box['amount'] . ' ' . $box['unit'] );
+			if ( null === $shown || $shown !== $now ) {
+				return array(
+					'error'  => '' === $box['amount'] || null === $shown
+						? __( 'This page is out of date. It was reloaded: check the amount and press again.', 'fishotel-misc-plugin' )
+						/* translators: 1: medication, 2: amount now, 3: amount the page showed, 4: what was typed */
+						: sprintf( __( 'The suggested amount of %1$s is %2$s now, not the %3$s this page showed. You had %4$s in the box; nothing was logged. Check it and press again.', 'fishotel-misc-plugin' ), $name, $now, $shown, '' !== $typed ? $typed . ' ' . $box['unit'] : '—' ),
+					'reload' => true,
+				);
+			}
+			$named = ''; // The named dose that stands at this rate ("Loading"), as the sheet picks it: its name is in the row's working.
+			foreach ( (array) $meds[ $med ]['doses'] as $dose ) {
+				if ( '' === $named && abs( (float) $dose['rate'] - $box['rate'] ) < 1e-6 ) {
+					$named = (string) $dose['label'];
+				}
+			}
+			$save = array(
+				'medication' => (string) $med,
+				'whole'      => $whole ? '1' : '0',
+				'amount'     => $typed,
+				'unit'       => $box['unit'],
+				'seen'       => (string) $get( 'seen', $med ),
+			) + ( '' !== $box['amount'] ? array(
+				'calc'       => '1',
+				'rate'       => (string) $box['rate'],
+				'dose_label' => $named,
+			) : array() );
+			$newer = Dose::newer_dose( $water, (string) $med, $save['seen'] );
+			if ( $newer ) {
+				return array(
+					/* translators: 1: the dose as it was logged, 2: clock time */
+					'error'  => sprintf( __( '%1$s was logged in this water at %2$s, after this page was opened. Nothing was logged now.', 'fishotel-misc-plugin' ), $newer['text'], $newer['at'] ),
+					'reload' => true,
+				);
+			}
+			// Everything a Save checks, before the first row is written.
+			$checked = Front_Desk::save_dose( array_merge( $ctx, array( 'tank' => $tank, 'check' => true ) ), $save );
+			if ( ! empty( $checked['error'] ) ) {
+				return array( 'error' => ( $combo ? $name . ': ' : '' ) . $checked['error'] );
+			}
+			$sure[] = (string) $med . '=' . round( (float) $typed, 2 );
+			$far    = '' !== $box['amount'] && abs( (float) $typed - (float) $box['amount'] ) > 1e-9 ? self::far_off( (float) $typed, $box['exact'], $now ) : ''; // The box as it was filled is never a slip.
+			if ( '' !== $far ) {
+				$asks[] = $combo ? $name . ': ' . $far : $far;
+			}
+			$saves[] = $save;
+		}
+		if ( ! $saves ) {
+			return array(
+				'error'  => __( 'This page is out of date. It was reloaded: check the amount and press again.', 'fishotel-misc-plugin' ),
+				'reload' => true,
+			);
+		}
+		$sure = implode( ',', $sure );
+		if ( $asks && ( ! isset( $raw['sure'] ) || ! is_scalar( $raw['sure'] ) || (string) $raw['sure'] !== $sure ) ) {
+			return array(
+				'error' => implode( ' ', $asks ) . ' ' . __( 'Press Log dose again if it is right.', 'fishotel-misc-plugin' ),
+				'ask'   => $sure,
+			);
+		}
+
+		$said  = array();
+		$wrong = '';
+		$tick  = 0;
+		$write = static function () use ( $ctx, $tank, $store, $whole, $saves, $combo, $label, $rows, &$said, &$wrong, &$tick ) {
+			foreach ( $saves as $save ) {
+				$done = Front_Desk::save_dose( array_merge( $ctx, array( 'tank' => $tank ) ), $save );
+				if ( ! empty( $done['error'] ) ) {
+					$wrong = (string) $done['error'];
+					return false;
+				}
+				$said[] = (string) $done['message'];
+			}
+			if ( $combo && count( $saves ) < count( $combo ) ) {
+				$rows = array_merge( $rows, array_map( static function ( $save ) {
+					return array(
+						'kind' => 'dose',
+						'note' => Medications::label( $save['medication'], Medications::current() ),
+					);
+				}, $saves ) );
+				foreach ( $combo as $part ) {
+					if ( ! Todo::part_dosed( $part, $rows ) ) {
+						// A medication of the line whose amount nobody can tell here: ticked with the line.
+						$log  = array_merge( (array) $ctx['base'], array( 'kind' => 'dose', 'note' => Protocol::tick_key( $label ) ) );
+						$tick = (int) ( $whole ? $store->log_building( (int) $tank['building_id'], $log ) : $store->log_tank( (int) $tank['id'], $log ) );
+						return $tick > 0;
+					}
+				}
+			}
+			return true;
+		};
+		if ( ! ( 1 === count( $saves ) && ! $combo ? $write() : $store->all_or_none( $write ) ) ) {
+			return array( 'error' => '' !== $wrong ? $wrong : __( 'The dose could not be saved.', 'fishotel-misc-plugin' ) );
+		}
+		if ( $tick > 0 ) {
+			Shelf_Book::ticked( $store, $tick, 'dose', Protocol::tick_key( $label ), $whole ? (int) $tank['building_id'] : 0, $whole ? 0 : (int) $tank['id'] );
+		}
+		return array(
+			'message'   => implode( '; ', $said ),
+			'event_ids' => array(),
+		);
+	}
+
+	/**
+	 * What is asked about an amount far from the suggestion (pure): more than
+	 * SLIP_OVER times it, or SLIP_UNDER of it or less — '' for anything
+	 * between, exactly 1.5 times included. Compared with the sum before it was
+	 * rounded for the box.
+	 *
+	 * @param float  $typed The amount typed.
+	 * @param float  $exact The suggested amount, not rounded, in the same unit.
+	 * @param string $shown The suggestion as the line shows it ("5.1 g").
+	 * @return string
+	 */
+	public static function far_off( $typed, $exact, $shown ) {
+		if ( $exact <= 0 || $typed <= 0 ) {
+			return '';
+		}
+		$times = (float) $typed / (float) $exact;
+		if ( $times > self::SLIP_OVER + 1e-9 ) {
+			$text = Dose::num( $times, 1 );
+			if ( (float) $text <= self::SLIP_OVER ) {
+				/* translators: %s: how many times ("1.5") */
+				$text = sprintf( __( 'a little more than %s', 'fishotel-misc-plugin' ), Dose::num( self::SLIP_OVER, 2 ) );
+			}
+			/* translators: 1: how many times ("1.8"), 2: the suggested amount ("5.1 g") */
+			return sprintf( __( 'That is %1$s times the suggested %2$s.', 'fishotel-misc-plugin' ), $text, (string) $shown );
+		}
+		if ( $times <= self::SLIP_UNDER + 1e-9 ) {
+			/* translators: %s: the suggested amount ("5.1 g") */
+			return sprintf( __( 'That is a third of the suggested %s, or less.', 'fishotel-misc-plugin' ), (string) $shown );
 		}
 		return '';
 	}
@@ -880,6 +1294,9 @@ class Admin_Temp {
 		$list   = Front_Desk::todo_screen( is_array( $room['todo'] ) ? $room['todo'] : Todo::build( array(), array(), array(), array(), $today, $settings ), $settings );
 		// The desk's own: the reading box of each water, and what a dose to a level comes to (0.46.38).
 		$list = $tables_ok ? self::desk_doses( $store, $list, $today, $settings ) : $list;
+		// On the shelf (0.46.40): the reminder line, "N tests left" beside a reading box, and the panel at the foot.
+		$shelf       = $tables_ok ? Shelf_Book::status( $store, $today, $settings ) : null;
+		$shelf_panel = $tables_ok ? Shelf_Book::panel( $shelf, $settings, $store ) : null;
 		// ACTION NEEDED: every group past due on a planned day, and the unrecorded Finished QT days as one line.
 		$past_due = Past_Due::todo_list( (array) ( $room['tanks'] ?? array() ) );
 		$flash = class_exists( Admin_Workbook::class, false ) ? Admin_Workbook::take_flash() : ''; // What a Pull today correction just did.
