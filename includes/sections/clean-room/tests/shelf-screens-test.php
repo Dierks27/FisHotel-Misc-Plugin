@@ -513,6 +513,29 @@ check_same(
 );
 check( '…and nothing of it is saved', 23.0 === left( $s, d( 6 ) ) && 25 === Shelf_Book::option()['box'] );
 
+// More was used than was counted: what comes in counts from an empty shelf, as the answer says.
+$s = counted_room( 6, array( 'copper_test' => 1, $metro_item => 1 ) );
+foreach ( array( '2.4', '2.3', '2.2' ) as $value ) {
+	phone_act( $s, d( 6 ), 'copper', 521, array( 'value' => $value ) );
+}
+press_done( $s, d( 6 ), 'b5', shelf_line( $s, d( 6 ), 'b5', 'Metronidazole' ) );
+$row_now = shelf_now( $s, d( 6 ) );
+check( '1 counted, 3 readings since; 1 g counted, 5.1 g ticked: both at 0', -2.0 === $row_now['copper_test']['raw'] && -4100.0 === $row_now[ $metro_item ]['raw'] );
+$a = press_shelf( $s, d( 6 ), 'add', 'copper_test', array( 'boxes' => '1' ) );
+$b = press_shelf( $s, d( 6 ), 'add', $metro_item, array( 'qty' => '10', 'unit' => 'g' ) );
+check( '…a box and 10 g come in: "You now have 25." and "10 g", and the panel says the same', 'Added 25 copper tests. You now have 25.' === $a['message'] && 'Added 10 g of Metronidazole. You now have 10 g.' === $b['message'] && 25.0 === left( $s, d( 6 ) ) && 10000.0 === left( $s, d( 6 ), $metro_item ), json_encode( array( $a['message'], left( $s, d( 6 ) ), $b['message'], left( $s, d( 6 ), $metro_item ) ) ) );
+
+// The two lists: who pressed, and the name of a building.
+$opt = Shelf_Book::option();
+$opt['items']['copper_test']['log'][0]['who'] = 'Pat <img src=x>';
+update_option( Shelf_Book::OPTION, $opt );
+$name                       = $s->buildings[5]['name'];
+$s->buildings[5]['name'] = 'Spa <img src=y>';
+$html                    = shelf_page( $s, d( 6 ) );
+$html                    = substr( $html, (int) strpos( $html, '<section id="fh-shelf"' ) );
+$s->buildings[5]['name'] = $name;
+check( 'the lists of changes and of readings print a name with markup in it escaped', false === strpos( $html, '<img' ) && false !== strpos( $html, 'Pat &lt;img src=x&gt;' ) && false !== strpos( $html, 'Spa &lt;img src=y&gt;' ) );
+
 echo "5. The one reminder line, on the desk, Today and the phone\n";
 
 $s = counted_room( 4, array( 'copper_test' => 2, $metro_item => 4.1, $fluke_item => 100 ) );
@@ -603,6 +626,13 @@ $counted = $cost( $s );
 $option  = get_option( Shelf_Book::OPTION );
 delete_option( Shelf_Book::OPTION );
 $nothing = $cost( $s );
+update_option( Shelf_Book::OPTION, $option );
+$GLOBALS['fh_autoload'] = array();
+press_shelf( $s, d( 6 ), 'used', 'copper_test' );
+$pressed                = $GLOBALS['fh_autoload'];
+$GLOBALS['fh_autoload'] = array();
+Shelf_Book::ticked( $s, 999, 'dose', 'metronidazole', 5, 0 );
+check( 'a press and a tick both write the option, and never to be loaded on every page', array( Shelf_Book::OPTION => false ) === array_intersect_key( $pressed, array( Shelf_Book::OPTION => 1 ) ) && array( Shelf_Book::OPTION => false ) === array_intersect_key( $GLOBALS['fh_autoload'], array( Shelf_Book::OPTION => 1 ) ), json_encode( array( $pressed, $GLOBALS['fh_autoload'] ) ) );
 update_option( Shelf_Book::OPTION, $option );
 foreach ( $counted as $screen => $calls ) {
 	$more = array();

@@ -182,6 +182,15 @@ check( 'a medication: low when less is left than is needed, not at exactly as mu
 check( '…low at its own level; blank and nothing needed: never', true === med_row( 'metro', 20000, array(), array(), array(), array( 'remind' => 20000 ) )['low'] && false === med_row( 'metro', 20010, array(), array(), array(), array( 'remind' => 20000 ) )['low'] && false === med_row( 'metro', 0, array() )['low'] );
 check( '…its need in grams', 'The quarantines running now need 25.5 g more.' === Shelf::need_text( med_row( 'metro', 43200, array(), array(), array( 'meds' => array( 'metro' => 25500 ) ) ) ) );
 
+// Settings changed the medication's unit from g to mg after the count: the need is told in mg, the count stays in g.
+$g = static function ( array $needs ) {
+	return med_row( 'metro', 43.2, array(), array(), $needs, array( 'unit' => 'g' ) );
+};
+$r = $g( array( 'meds' => array( 'metro' => 25500 ) ) );
+check( 'counted 43.2 in g, the need told in mg: 25.5 g more, not low', near( 25.5, $r['need'] ) && false === $r['low'] && 'The quarantines running now need 25.5 g more.' === Shelf::need_text( $r ), json_encode( $r['need'] ) );
+check( '…a need of 50 g: low', true === $g( array( 'meds' => array( 'metro' => 50000 ) ) )['low'] );
+check( '…the part of a need that is known: 25.5 g is not more than is left, 50 g is', false === $g( array( 'least' => array( 'metro' => 25500 ) ) )['low'] && true === $g( array( 'least' => array( 'metro' => 50000 ) ) )['low'] );
+
 echo "7. One line in all\n";
 
 $all = Shelf::status(

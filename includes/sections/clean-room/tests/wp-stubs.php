@@ -132,7 +132,8 @@ function get_option( $key, $default = false ) {
 }
 
 function update_option( $key, $value, $autoload = null ) {
-	$GLOBALS['fh_options'][ $key ] = $value;
+	$GLOBALS['fh_options'][ $key ]  = $value;
+	$GLOBALS['fh_autoload'][ $key ] = $autoload; // As it was asked for: a test reads what a write said.
 	return true;
 }
 

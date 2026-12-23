@@ -112,6 +112,16 @@ $s = room_with( 512 );
 Front_Desk::perform( 'copper', $ctx( $s, 511 ), array( 'value' => '2.2' ) );
 $r = Front_Desk::perform( 'dose', $ctx( $s, 512 ), $sheet );
 check( 'the page\'s own tank has it, a later one stands on another tank: still not written again', 'already' === ( $r['reading'] ?? '' ) && 2 === count( readings( $s ) ), json_encode( readings( $s ) ) );
+foreach ( array( array( 511, 512 ), array( 512, 511 ) ) as $pair ) {
+	$s = room_with( $pair[0] );
+	Front_Desk::perform( 'copper', $ctx( $s, $pair[1] ), array( 'value' => '2.2' ) );
+	foreach ( array_keys( $s->logs ) as $n => $id ) { // A minute between the rows: the other tank's reading is the later one.
+		$s->logs[ $id ]['logged_at'] = 'copper' === $s->logs[ $id ]['kind'] ? gmdate( 'Y-m-d H:i:s', strtotime( Store::site_noon_utc( $today ) . ' UTC' ) + 60 * $n ) : $s->logs[ $id ]['logged_at'];
+	}
+	$seen = \FisHotel\Misc\Sections\Clean_Room\Dose::waters( $s, $s->tank_by_number( $pair[0] ), $today, $settings );
+	$r    = Front_Desk::perform( 'dose', $ctx( $s, $pair[0] ), $sheet );
+	check( "tank {$pair[0]} has 2.16, tank {$pair[1]} a later 2.2, a dose from tank {$pair[0]}'s page with its own 2.16: not written again", 2.2 === $seen['system']['reading']['value'] && 2.16 === $seen['tank']['reading']['value'] && 'already' === ( $r['reading'] ?? '' ) && 2 === count( readings( $s ) ), json_encode( array( $r, readings( $s ) ) ) );
+}
 
 echo "3. As before\n";
 $s = room_with( 512 );
