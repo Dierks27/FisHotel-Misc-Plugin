@@ -135,6 +135,18 @@ check( 'a row without a name is left out', 3 === steps.length && same( [ 'Feed',
 check( 'numbers are numbers; an empty "until" stays empty (the step is open-ended)', 1 === steps[0].day && 1 === steps[0].every && '' === steps[0].until && 2 === steps[1].day && 2 === steps[1].every && 12 === steps[1].until );
 check( 'junk falls back: day 1, no repeat, kind "other", no note', 1 === steps[2].day && 0 === steps[2].every && '' === steps[2].until && 'other' === steps[2].kind && '' === steps[2].note );
 check( 'a temporary tank is its own place: every step is "anywhere"', steps.every( function ( s ) { return 'any' === s.where; } ) );
+var ruled = board.stepsFromRows( [
+	{ label: 'Up', kind: 'other', when: 'day', day: '2', weekday: '3', after_days: '', after: '', every: '0', until: '' },
+	{ label: ' ', kind: 'dose', when: 'day', day: '1' },
+	{ label: 'First', kind: 'dose', when: 'weekday', day: '8', weekday: '3', after_days: '6', after: '0', every: '0', until: '' },
+	{ label: 'Second', kind: 'dose', when: 'after', day: '14', weekday: '3', after_days: '6', after: '2', every: '1', until: '3' },
+	{ label: 'Third', kind: 'dose', when: 'after', after_days: '1', after: '1' },
+	{ label: 'Fourth', kind: 'dose', when: 'after', after_days: '1', after: 'gone' }
+] );
+check( 'a day number goes as before 0.46.41 (no new field)', same( { label: 'Up', kind: 'other', day: 2, every: 0, until: '', where: 'any', note: '' }, ruled[0] ) );
+check( '"first Wednesday after QT start" goes as when + weekday', 'weekday' === ruled[1].when && '3' === ruled[1].weekday && undefined === ruled[1].after );
+check( '"6 days after": the place of the followed row among the rows sent (a row without a name is left out)', 'after' === ruled[2].when && '6' === ruled[2].after_days && '1' === ruled[2].after && 3 === ruled[2].until );
+check( 'a followed row that is gone, or has no name, is said to be gone', 'gone' === ruled[3].after && 'gone' === ruled[4].after );
 check( 'no rows: no steps', same( [], board.stepsFromRows( [] ) ) && same( [], board.stepsFromRows( null ) ) );
 
 console.log( 'The words on the grid and beside the day\'s headline' );

@@ -221,7 +221,8 @@ $fh_from_attr = Sizes::SOURCE_ATTRIBUTE === $fh_standard['source'];
 				<p class="fh-cr-sub"><?php esc_html_e( 'Setting up a temporary tank asks "What is it for?" and offers these words; choosing one offers the schedules that carry it. Saved with the template. Only Trifecta comes with one (bacterial infection) — the rest are yours to fill.', 'fishotel-misc-plugin' ); ?></p>
 			</div>
 
-			<table class="widefat fh-cr-table fh-cr-protocol" id="fh-cr-protocol-table">
+			<p class="fh-cr-sub"><?php esc_html_e( 'A step\'s day is a day number, the first weekday after QT start (never the QT start day itself), or so many days after a step above it (counted from that step\'s first day).', 'fishotel-misc-plugin' ); ?></p>
+			<table class="widefat fh-cr-table fh-cr-protocol fh-cr-steps" id="fh-cr-protocol-table">
 				<thead>
 					<tr>
 						<th scope="col"><?php esc_html_e( 'Step', 'fishotel-misc-plugin' ); ?></th>
@@ -235,8 +236,14 @@ $fh_from_attr = Sizes::SOURCE_ATTRIBUTE === $fh_standard['source'];
 					</tr>
 				</thead>
 				<tbody>
-					<?php foreach ( $protocol as $fh_i => $fh_step ) : ?>
-						<tr class="fh-cr-step">
+					<?php
+					$fh_above = array();
+					foreach ( $protocol as $fh_i => $fh_step ) :
+						$fh_field = static function ( $name ) use ( $fh_i ) {
+							return 'name="steps[' . esc_attr( $fh_i ) . '][' . esc_attr( $name ) . ']"';
+						};
+						?>
+						<tr class="fh-cr-step" data-when="<?php echo esc_attr( $fh_step['rule']['type'] ?? 'day' ); ?>">
 							<td><input type="text" class="fh-cr-input" name="steps[<?php echo esc_attr( $fh_i ); ?>][label]" value="<?php echo esc_attr( $fh_step['label'] ); ?>" maxlength="80"></td>
 							<td>
 								<select class="fh-cr-input" name="steps[<?php echo esc_attr( $fh_i ); ?>][kind]">
@@ -245,9 +252,9 @@ $fh_from_attr = Sizes::SOURCE_ATTRIBUTE === $fh_standard['source'];
 									<?php endforeach; ?>
 								</select>
 							</td>
-							<td><input type="number" class="fh-cr-input fh-cr-input--num" name="steps[<?php echo esc_attr( $fh_i ); ?>][day]" min="1" max="<?php echo esc_attr( Protocol::MAX_DAY ); ?>" value="<?php echo esc_attr( $fh_step['day'] ); ?>"></td>
+							<td><?php include Clean_Room::path() . 'views/step-day.php'; ?></td>
 							<td><input type="number" class="fh-cr-input fh-cr-input--num" name="steps[<?php echo esc_attr( $fh_i ); ?>][every]" min="0" max="60" value="<?php echo esc_attr( $fh_step['every'] ); ?>"></td>
-							<td><input type="number" class="fh-cr-input fh-cr-input--num" name="steps[<?php echo esc_attr( $fh_i ); ?>][until]" min="1" max="<?php echo esc_attr( Protocol::MAX_DAY ); ?>" value="<?php echo esc_attr( null === $fh_step['until'] ? '' : $fh_step['until'] ); ?>"></td>
+							<td><input type="number" class="fh-cr-input fh-cr-input--num" name="steps[<?php echo esc_attr( $fh_i ); ?>][until]" min="1" max="<?php echo esc_attr( Protocol::MAX_DAY ); ?>" value="<?php echo esc_attr( isset( $fh_step['rule'] ) ? ( $fh_step['rule']['for'] ?? '' ) : ( null === $fh_step['until'] ? '' : $fh_step['until'] ) ); ?>"><small class="fh-cr-stepday__until"><?php esc_html_e( 'days in all', 'fishotel-misc-plugin' ); ?></small></td>
 							<td>
 								<select class="fh-cr-input" name="steps[<?php echo esc_attr( $fh_i ); ?>][where]">
 									<?php foreach ( Protocol::WHERES as $fh_where ) : ?>
@@ -258,9 +265,24 @@ $fh_from_attr = Sizes::SOURCE_ATTRIBUTE === $fh_standard['source'];
 							<td><input type="text" class="fh-cr-input" name="steps[<?php echo esc_attr( $fh_i ); ?>][note]" value="<?php echo esc_attr( $fh_step['note'] ); ?>" maxlength="200"></td>
 							<td><button type="button" class="button button-small fh-cr-step-remove">&times;</button></td>
 						</tr>
-					<?php endforeach; ?>
+						<?php
+						$fh_above[ $fh_i ] = (string) $fh_step['label'];
+					endforeach;
+					?>
 				</tbody>
 			</table>
+			<template class="fh-cr-step-day">
+				<?php
+				// An empty row's Day cell, for "Add step" on an empty schedule.
+				$fh_step  = null;
+				$fh_above = array();
+				$fh_field = static function ( $name ) {
+					return 'name="steps[0][' . esc_attr( $name ) . ']"';
+				};
+				include Clean_Room::path() . 'views/step-day.php';
+				?>
+			</template>
+			<p class="fh-cr-sub fh-cr-week-line" role="status" aria-live="polite"><?php echo esc_html( Protocol::week_line( $protocol ) ); ?></p>
 			<p class="fh-cr-actions-row">
 				<button type="button" class="button fh-cr-step-add"><?php esc_html_e( 'Add step', 'fishotel-misc-plugin' ); ?></button>
 				<button type="submit" class="button button-primary fh-cr-protocol-save"><?php echo esc_html( sprintf( /* translators: %s: template name */ __( 'Save "%s"', 'fishotel-misc-plugin' ), $template_name ) ); ?></button>

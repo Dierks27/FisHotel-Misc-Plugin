@@ -143,6 +143,10 @@ class Admin_Temp {
 					'justFeeding'  => __( 'Only the daily feeding, while fish are in it.', 'fishotel-misc-plugin' ),
 					'whatItDoes'   => __( 'What it does — nothing is saved yet:', 'fishotel-misc-plugin' ),
 					'feedingToo'   => __( 'plus the daily feeding', 'fishotel-misc-plugin' ),
+					'every'        => __( 'Every', 'fishotel-misc-plugin' ),
+					'until'        => __( 'Until', 'fishotel-misc-plugin' ),
+					'hint'         => __( 'Hint', 'fishotel-misc-plugin' ),
+					'daysInAll'    => __( 'days in all', 'fishotel-misc-plugin' ),
 				),
 			)
 		);

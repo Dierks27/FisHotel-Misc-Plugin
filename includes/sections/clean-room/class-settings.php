@@ -625,7 +625,11 @@ class Settings {
 				if ( ! $known ) {
 					return array( 'error' => __( 'That template no longer exists — reload the page.', 'fishotel-misc-plugin' ) );
 				}
-				$templates[ $template ] = Protocol::normalize( isset( $raw['steps'] ) && is_array( $raw['steps'] ) ? $raw['steps'] : array() );
+				$read = Protocol::from_form( $raw['steps'] ?? array() );
+				if ( $read['errors'] ) {
+					return array( 'error' => implode( ' ', $read['errors'] ) . ' ' . __( 'Nothing was saved.', 'fishotel-misc-plugin' ) );
+				}
+				$templates[ $template ] = $read['steps'];
 				/* translators: 1: template name, 2: number of steps */
 				$message = sprintf( __( '"%1$s" saved: %2$d steps.', 'fishotel-misc-plugin' ), $template, count( $templates[ $template ] ) );
 				break;
@@ -733,10 +737,28 @@ class Settings {
 	}
 
 	/**
+	 * What the rows of the schedule editor mean, before anything is saved
+	 * (pure, 0.46.41): the line of a real week (Protocol::week_line()), or
+	 * what is wrong with them, in the words a save would say.
+	 *
+	 * @param array $raw steps[].
+	 * @return array{ok: bool, line: string}
+	 */
+	public static function week_preview( array $raw ) {
+		$read = Protocol::from_form( $raw['steps'] ?? array() );
+		return array(
+			'ok'   => array() === $read['errors'],
+			'line' => $read['errors'] ? implode( ' ', $read['errors'] ) : Protocol::week_line( $read['steps'] ),
+		);
+	}
+
+	/**
 	 * AJAX handler — one operation on the schedules (apply_protocol_op()):
 	 * `op` save (steps[n][label|kind|day|every|until|where|note] for
-	 * `template`; an empty list is allowed), add / rename (`name`), delete,
-	 * make_default, reset. A rename or delete follows through to the
+	 * `template`, a rule for the day in when|weekday|after_days|after; an
+	 * empty list is allowed), add / rename (`name`), delete,
+	 * make_default, reset; `preview` writes nothing and answers with the
+	 * line of a real week (week_preview()). A rename or delete follows through to the
 	 * buildings that named the template.
 	 */
 	public function save_protocol() {
@@ -748,6 +770,10 @@ class Settings {
 
 		$raw = wp_unslash( $_POST ); // phpcs:ignore WordPress.Security.NonceVerification.Missing -- verified above.
 		$op  = isset( $raw['op'] ) ? sanitize_key( $raw['op'] ) : ( ! empty( $raw['reset'] ) ? 'reset' : 'save' );
+
+		if ( 'preview' === $op ) {
+			wp_send_json_success( self::week_preview( $raw ) ); // Reads the rows, writes nothing.
+		}
 
 		$result = self::apply_protocol_op( self::protocols(), $op, $raw );
 		if ( ! empty( $result['error'] ) ) {
@@ -771,6 +797,7 @@ class Settings {
 				'default'   => (string) $protocols['default'],
 				'templates' => array_keys( $protocols['templates'] ),
 				'steps'     => isset( $protocols['templates'][ $result['template'] ] ) ? $protocols['templates'][ $result['template'] ] : array(),
+				'line'      => Protocol::week_line( isset( $protocols['templates'][ $result['template'] ] ) ? $protocols['templates'][ $result['template'] ] : array() ),
 			)
 		);
 	}
