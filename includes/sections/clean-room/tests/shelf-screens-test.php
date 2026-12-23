@@ -233,6 +233,14 @@ press_done( $s, d( 3 ), 's1', shelf_line( $s, d( 3 ), 's1', 'Metronidazole + Tes
 $xp = shelf_dom( shelf_page( $s, d( 3 ) ) );
 check( 'a tank whose gallons are not known: nothing guessed, the panel says "1 dose with no amount — take it off by hand."', 10000.0 === left( $s, d( 3 ), $metro_item ) && false !== strpos( shelf_words( $xp->query( '//section[@id="fh-shelf"]' )->item( 0 ) ), '1 dose with no amount — take it off by hand.' ) );
 
+// One medication of that line counted again: the ticked amount of the other one is not touched.
+$s = counted_room( 3, array( $metro_item => 10, Shelf::MED . 'testaway' => 10 ) );
+shelf_temp( $s, 'Three', 10, d( 3 ) );
+press_done( $s, d( 3 ), 's1', shelf_line( $s, d( 3 ), 's1', 'Metronidazole + Testaway + Kanamycin' ) );
+press_shelf( $s, d( 3 ), 'count', $metro_item, array( 'qty' => '9', 'unit' => 'g' ) );
+$row = shelf_now( $s, d( 3 ) );
+check( '…one of them counted again: 9 g; the other keeps its ticked 0.1 g, with no note', 9000.0 === $row[ $metro_item ]['left'] && 9.9 === $row[ Shelf::MED . 'testaway' ]['left'] && 0 === $row[ Shelf::MED . 'testaway' ]['unknown'], json_encode( array( $row[ $metro_item ]['left'], $row[ Shelf::MED . 'testaway' ]['left'], $row[ Shelf::MED . 'testaway' ]['unknown'] ) ) );
+
 // "25 % water change, then the combo" (Trifecta, days 3 to 15): the medications go in again, and no step says how much.
 $again = '25 % water change, then the combo';
 $combo = static function ( $day, $template = 'Trifecta', array $counts = array() ) use ( $metro_item ) {
@@ -306,6 +314,29 @@ unset( $s->buildings[6]['schedule'] );
 $s->clock = d( 5 ) . ' 14:00:00';
 press_shelf( $s, d( 5 ), 'count', $metro_item, array( 'qty' => '38', 'unit' => 'g' ) );
 check( 'the next day\'s count keeps nothing of the days before', array() === Shelf_Book::option()['ticks'], json_encode( Shelf_Book::option()['ticks'] ) );
+
+// In the evening at the shop it is the next day in UTC already: the day of a count is the shop's day.
+$s        = $combo( 3 );
+$s->clock = d( 5 ) . ' 01:00:00'; // 7 PM in Chicago, still day 4.
+$tick( $s );
+$s->clock = d( 5 ) . ' 02:00:00'; // 8 PM.
+press_shelf( $s, d( 4 ), 'count', $metro_item, array( 'qty' => '39', 'unit' => 'g' ) );
+$s->clock = d( 5 ) . ' 02:10:00';
+phone_act( $s, d( 4 ), 'dose', 901, array( 'medication' => 'metro', 'amount' => '0.8', 'unit' => 'g', 'whole' => 0, 'seen' => '' ) );
+$row = shelf_now( $s, d( 4 ) )[ $metro_item ];
+check( 'ticked at 7 PM, counted at 8 PM, then its amount logged: gone when he counted, still 39 g', 39000.0 === $row['left'] && 0 === $row['unknown'], json_encode( $row['uses'] ) );
+
+// A slot closed and set up again on the same day: the combo of the earlier setup (Trifecta) is not the new schedule's combo.
+$s = $combo( 3, 'Trifecta', array( Shelf::MED . 'testaway' => 5 ) );
+$tick( $s );
+$old = (int) end( $s->logs )['id'];
+$s->close_setup( 1 );
+$s->clock = d( 4 ) . ' 17:00:00';
+shelf_temp( $s, 'Apart', 30, d( 3 ) );
+press_done( $s, d( 4 ), 's2', array( 'building_id' => 0, 'tank' => 901, 'key' => 'the combo again', 'label' => 'The combo again', 'kind' => 'other' ) );
+$new = (int) end( $s->logs )['id'];
+press_shelf( $s, d( 4 ), 'count', Shelf::MED . 'testaway', array( 'qty' => '4', 'unit' => 'g' ) );
+check( 'counted after both: the new setup\'s combo is remembered, the earlier one\'s is not read with the new schedule', 1 === $s->logs[ $old ]['setup_id'] && 2 === $s->logs[ $new ]['setup_id'] && ! isset( Shelf_Book::option()['ticks'][ $old ]['testaway'] ) && isset( Shelf_Book::option()['ticks'][ $new ]['testaway'] ), json_encode( Shelf_Book::option()['ticks'] ) );
 
 // Such a dose taken off by hand ("Used some, not logged"): the panel no longer asks for it.
 $used = static function ( Shelf_Store $s, $today, $grams, array $more = array() ) use ( $metro_item ) {

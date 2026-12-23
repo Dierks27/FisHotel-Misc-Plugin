@@ -1518,7 +1518,9 @@ system temp directory (`FH_TEST_TMP` overrides).
   (only the option is read); every real write path; the amount of a tick kept
   while the gallons change, before and after the press; "then the combo",
   taken off by hand day after day (also from an older page) and counted
-  before its amount is logged; what comes in after the count went below 0;
+  before its amount is logged (also in the evening, when it is the next day
+  in UTC, and in a slot set up again that day); one medication of a line
+  counted again; what comes in after the count went below 0;
   the option never autoloaded; markup in a name; a
   test typed again over midnight; what 100000 typed into each box of the
   panel answers; every read that is a query, on three screens; the panel's

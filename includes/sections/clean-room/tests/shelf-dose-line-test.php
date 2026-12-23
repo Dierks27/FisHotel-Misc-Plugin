@@ -134,6 +134,18 @@ foreach (
 	$again = press_dose( $s, d( 4 ), 'b6', $page, array( 'metro' => (string) $amount ), array( 'sure' => $res['ask'] ) );
 	check( '…another amount than the one asked about is asked about too; the same pressed again is logged', isset( $other['ask'] ) && ! empty( $again['ok'] ) && (float) $amount === end( $s->logs )['value'], json_encode( array( $other, $again ) ) );
 }
+// Exactly a third is on the asking side (exactly 1.5 times is not): 120 gallons, 3 g.
+$third = static function ( $amount ) {
+	$s = shelf_room( 4 );
+	$s->buildings[5]['system_gallons'] = 120;
+	$page = shelf_line( $s, d( 4 ), 'b5', 'Metronidazole' );
+	$n    = count( $s->logs );
+	$res  = press_dose( $s, d( 4 ), 'b5', $page, array( 'metro' => $amount ) );
+	return array( $page['amounts'][0]['amount'], $res['message'] ?? '', isset( $res['ask'] ), count( $s->logs ) - $n );
+};
+check_same( '1 g for 3 g suggested, exactly a third: asked about, nothing written', array( '3', 'That is a third of the suggested 3 g, or less. Press Log dose again if it is right.', true, 0 ), $third( '1' ) );
+list( $was, , $asked, $n ) = $third( '1.01' );
+check( '…1.01 g: straight through', '3' === $was && ! $asked && 1 === $n );
 // Building 500: 205 gallons, 5.125 g, shown as 5.1: compared with 5.125.
 check( '205 gallons: 7.68 g (1.499 of 5.125) goes through, though it is more than 1.5 of the rounded 5.1', ! empty( $ask( '7.68', 'b5' )[0]['ok'] ) );
 check( '…7.69 g asks', isset( $ask( '7.69', 'b5' )[0]['ask'] ) );
