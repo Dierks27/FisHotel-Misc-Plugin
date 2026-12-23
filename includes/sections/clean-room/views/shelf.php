@@ -164,7 +164,7 @@ $fh_shelf_meds = false;
 	<?php endif; ?>
 
 	<?php if ( ! empty( $shelf_panel['copper_tests'] ) ) : ?>
-		<p class="fh-cr-muted fh-cr-shelf__rule"><?php esc_html_e( 'One copper reading is one test. The same number typed again in the same water within 10 minutes is the same test, also with the dot in another place (24, then 2.4).', 'fishotel-misc-plugin' ); ?></p>
+		<p class="fh-cr-muted fh-cr-shelf__rule"><?php esc_html_e( 'One copper reading is one test. The same number typed again in the same water within 10 minutes is the same test, also with the dot in another place (24, then 2.4). A copper test ticked Done with no number (also "Done late, on this day") takes no test off: type the reading, or press "Used one, not logged".', 'fishotel-misc-plugin' ); ?></p>
 	<?php endif; ?>
 	<?php if ( $fh_shelf_meds ) : ?>
 		<p class="fh-cr-muted fh-cr-shelf__rule"><?php esc_html_e( 'A dose ticked Done counts as the suggested amount. If you used more or less, type the amount on the dose line before you press.', 'fishotel-misc-plugin' ); ?></p>

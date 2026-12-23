@@ -116,7 +116,9 @@ class Shelf_Book {
 
 	/**
 	 * The log rows from the start of the day of the earliest count on (that
-	 * whole day: a dose ticked before the count may get its amount after).
+	 * whole day: a dose ticked before the count may get its amount after),
+	 * and the ten minutes before it: a reading typed again just after
+	 * midnight is the test of just before it.
 	 *
 	 * @param object $store  Store.
 	 * @param array  $option Option.
@@ -136,7 +138,10 @@ class Shelf_Book {
 				}
 			}
 		}
-		return '' !== $day && method_exists( $store, 'shelf_rows' ) ? (array) $store->shelf_rows( Store::site_day_bounds( $day )[0], array_values( $ids ) ) : array();
+		if ( '' === $day || ! method_exists( $store, 'shelf_rows' ) ) {
+			return array();
+		}
+		return (array) $store->shelf_rows( gmdate( 'Y-m-d H:i:s', (int) strtotime( Store::site_day_bounds( $day )[0] . ' UTC' ) - Shelf::SAME_SECONDS ), array_values( $ids ) );
 	}
 
 	/**

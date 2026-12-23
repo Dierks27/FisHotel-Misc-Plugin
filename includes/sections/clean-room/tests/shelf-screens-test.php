@@ -123,6 +123,22 @@ check_same( '…a dose from another tank with that same reading: no second test 
 $s->log_building( 5, array( 'kind' => 'copper', 'value' => 2.4, 'source' => 'import' ) );
 check_same( 'an imported row: 16', 16.0, left( $s, d( 6 ) ) );
 
+// Over midnight: 2.4 at 23:58, counted at 00:01, the same 2.4 pressed again at 00:04 — the packet was gone when he counted.
+$night = static function ( $first, $again ) use ( $settings ) {
+	delete_option( Shelf_Book::OPTION );
+	$s        = shelf_room( 6 );
+	$s->clock = d( 7 ) . ' ' . $first;
+	phone_act( $s, d( 6 ), 'copper', 521, array( 'value' => '2.4' ) );
+	$s->clock = d( 7 ) . ' 06:01:00';
+	press_shelf( $s, d( 7 ), 'count', 'copper_test', array( 'qty' => '20' ) );
+	$s->clock = d( 7 ) . ' ' . $again;
+	phone_act( $s, d( 7 ), 'copper', 521, array( 'value' => '2.4' ) );
+	return left( $s, d( 7 ) );
+};
+check_same( 'the same test typed again over midnight, a count in between: still 20', 20.0, $night( '05:58:00', '06:04:00' ) );
+check_same( '…at the ten minutes exactly (23:54:30 and 00:04:30)', 20.0, $night( '05:54:30', '06:04:30' ) );
+check_same( '…more than ten minutes apart: another test', 19.0, $night( '05:53:00', '06:04:00' ) );
+
 // Day 6's reading missed; on day 7 it is answered "It was done". Counted on day 5 / on day 7.
 $late = static function ( $count_day ) use ( $settings, $protocols ) {
 	delete_option( Shelf_Book::OPTION );
@@ -355,6 +371,7 @@ foreach ( array( 'Count ', 'Came in', 'Used some, not logged', 'I ordered more',
 }
 check( '…the list is closed; it holds the count', 2 === $xp->query( '//section[@id="fh-shelf"]//details[contains(@class,"fh-cr-shelf__list") and not(@open)]' )->length && false !== strpos( $row( $xp, 'copper_test' ), '12-06-26 08:00 · counted: 23' ), $row( $xp, 'copper_test' ) );
 $foot = shelf_words( $xp->query( '//section[@id="fh-shelf"]' )->item( 0 ) );
+check( '…a copper test ticked with no number takes none off: the panel says it, and what to do', 1 === substr_count( $foot, 'A copper test ticked Done with no number (also "Done late, on this day") takes no test off: type the reading, or press "Used one, not logged".' ), $foot );
 check( '…the two rules, once each', 1 === substr_count( $foot, 'The same number typed again in the same water within 10 minutes is the same test' ) && 1 === substr_count( $foot, 'A dose ticked Done counts as the suggested amount. If you used more or less, type the amount on the dose line before you press.' ) );
 $more = array();
 foreach ( $xp->query( '//section[@id="fh-shelf"]//select[@name="item"]/option' ) as $o ) {
