@@ -296,6 +296,49 @@ $evil['medications'][ $fk ]['label'] = 'Bad <script>alert(1)</script> & "Med"';
 $panel = Shelf_Book::panel( Shelf_Book::status( $s, d( 6 ), $evil ), $evil, $s );
 check( 'a name with markup in it is printed escaped', false === strpos( $html, '<script' ) && is_array( $panel ) );
 
+// A box that cuts a number short saves another number than was typed: every one holds more than any that is taken.
+$boxes = static function ( Shelf_Store $s ) {
+	$out = array();
+	foreach ( shelf_dom( shelf_page( $s, d( 6 ) ) )->query( '//section[@id="fh-shelf"]//input' ) as $input ) {
+		$out[ $input->getAttribute( 'id' ) ] = (int) $input->getAttribute( 'maxlength' );
+	}
+	return $out;
+};
+delete_option( Shelf_Book::OPTION );
+$s     = shelf_room( 6 );
+$first = $boxes( $s );
+$res   = array();
+foreach ( array( '100000', '10000000000', '1e3', '-1', '2.5' ) as $typed ) {
+	$cut           = substr( $typed, 0, max( 1, $first['fh-shelf-first'] ) ); // What the browser lets into the box.
+	$res[ $typed ] = press_shelf( $s, d( 6 ), 'count', 'copper_test', array( 'qty' => $cut ) )['message'];
+}
+check( 'a first count of 100000 (and other nonsense) typed into the box: a plain sentence, nothing stored', array( 'How many tests are on the shelf? A whole number from 0 to 9999.' ) === array_values( array_unique( $res ) ) && false === get_option( Shelf_Book::OPTION, false ), json_encode( $res ) );
+$s     = counted_room( 6, array( 'copper_test' => 23, $metro_item => 43.2 ) );
+$all   = $boxes( $s ) + $first;
+check( 'every number box of the panel holds 10 characters', $all && array( 10 ) === array_values( array_unique( $all ) ), json_encode( $all ) );
+$tests = shelf_dom( shelf_page( $s, d( 6 ) ) )->query( '//div[@data-item="copper_test"]//input' );
+$say   = array();
+foreach ( $tests as $input ) {
+	$form  = $input;
+	while ( 'form' !== $form->nodeName ) {
+		$form = $form->parentNode;
+	}
+	$post = array( $input->getAttribute( 'name' ) => substr( '100000', 0, (int) $input->getAttribute( 'maxlength' ) ) );
+	$res  = press_shelf( $s, d( 6 ), $form->getAttribute( 'data-verb' ), 'copper_test', $post + ( 'box' === $input->getAttribute( 'name' ) ? array( 'qty' => '10' ) : array() ) );
+	$say[ $input->getAttribute( 'name' ) . ' ' . $form->getAttribute( 'data-verb' ) ] = empty( $res['ok'] ) ? $res['message'] : 'SAVED: ' . $res['message'];
+}
+check_same(
+	'100000 typed into each box of the tests\' row: refused with what to type',
+	array(
+		'qty count'  => 'How many tests are on the shelf? A whole number from 0 to 9999.',
+		'boxes add'  => 'How many boxes? A whole number from 1 to 100.',
+		'qty remind' => 'Remind me at how many? A whole number from 0 to 9999 (0 = never).',
+		'box remind' => 'How many tests are in a box? A whole number from 1 to 1000.',
+	),
+	$say
+);
+check( '…and nothing of it is saved', 23.0 === left( $s, d( 6 ) ) && 25 === Shelf_Book::option()['box'] );
+
 echo "5. The one reminder line, on the desk, Today and the phone\n";
 
 $s = counted_room( 4, array( 'copper_test' => 2, $metro_item => 4.1, $fluke_item => 100 ) );

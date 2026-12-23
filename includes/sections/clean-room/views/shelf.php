@@ -34,7 +34,7 @@ $fh_shelf_meds = false;
 	<?php if ( empty( $shelf_panel['copper_tests'] ) ) : ?>
 		<form class="fh-cr-shelf__form fh-cr-shelf__first" data-verb="count" data-item="<?php echo esc_attr( Shelf::TESTS ); ?>" data-rev="0" onsubmit="return false;">
 			<label for="fh-shelf-first"><?php esc_html_e( 'Copper tests on the shelf: not counted yet.', 'fishotel-misc-plugin' ); ?></label>
-			<input type="text" inputmode="numeric" autocomplete="off" size="5" maxlength="4" id="fh-shelf-first" name="qty" class="fh-cr-input" placeholder="<?php esc_attr_e( 'how many', 'fishotel-misc-plugin' ); ?>">
+			<input type="text" inputmode="numeric" autocomplete="off" size="5" maxlength="10" id="fh-shelf-first" name="qty" class="fh-cr-input" placeholder="<?php esc_attr_e( 'how many', 'fishotel-misc-plugin' ); ?>">
 			<button type="submit" class="button button-small"><?php esc_html_e( 'Save', 'fishotel-misc-plugin' ); ?></button>
 		</form>
 	<?php endif; ?>
@@ -83,7 +83,7 @@ $fh_shelf_meds = false;
 				<form class="fh-cr-shelf__form" data-verb="add"<?php echo $fh_data; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped above. ?>>
 					<?php if ( $fh_tests ) : ?>
 						<label for="<?php echo esc_attr( $fh_sid . '-add' ); ?>"><?php echo esc_html( sprintf( /* translators: %d: tests in a box */ __( 'Boxes of %d', 'fishotel-misc-plugin' ), (int) $shelf_panel['box'] ) ); ?></label>
-						<input type="text" inputmode="numeric" autocomplete="off" size="3" maxlength="3" id="<?php echo esc_attr( $fh_sid . '-add' ); ?>" name="boxes" class="fh-cr-input" value="1">
+						<input type="text" inputmode="numeric" autocomplete="off" size="4" maxlength="10" id="<?php echo esc_attr( $fh_sid . '-add' ); ?>" name="boxes" class="fh-cr-input" value="1">
 						<button type="submit" class="button button-small"><?php esc_html_e( 'Add boxes', 'fishotel-misc-plugin' ); ?></button>
 					<?php else : ?>
 						<label for="<?php echo esc_attr( $fh_sid . '-add' ); ?>"><?php esc_html_e( 'Came in', 'fishotel-misc-plugin' ); ?></label>
@@ -111,7 +111,7 @@ $fh_shelf_meds = false;
 					<?php $fh_unit(); ?>
 					<?php if ( $fh_tests ) : ?>
 						<label for="<?php echo esc_attr( $fh_sid . '-box' ); ?>"><?php esc_html_e( 'tests. A box holds', 'fishotel-misc-plugin' ); ?></label>
-						<input type="text" inputmode="numeric" autocomplete="off" size="4" maxlength="4" id="<?php echo esc_attr( $fh_sid . '-box' ); ?>" name="box" class="fh-cr-input" value="<?php echo esc_attr( (string) (int) $shelf_panel['box'] ); ?>">
+						<input type="text" inputmode="numeric" autocomplete="off" size="4" maxlength="10" id="<?php echo esc_attr( $fh_sid . '-box' ); ?>" name="box" class="fh-cr-input" value="<?php echo esc_attr( (string) (int) $shelf_panel['box'] ); ?>">
 					<?php endif; ?>
 					<button type="submit" class="button button-small"><?php esc_html_e( 'Save', 'fishotel-misc-plugin' ); ?></button>
 					<span class="fh-cr-muted"><?php echo esc_html( $fh_tests ? __( '0 = never', 'fishotel-misc-plugin' ) : __( 'blank = only when the quarantines need more than is left', 'fishotel-misc-plugin' ) ); ?></span>

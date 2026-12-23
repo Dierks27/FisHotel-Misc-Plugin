@@ -731,7 +731,7 @@ class Shelf {
 				$level = self::whole( $typed, 0, self::MAX_TESTS );
 				$box   = '' === $text( 'box' ) ? (int) $option['box'] : self::whole( $text( 'box' ), 1, self::MAX_BOX );
 				if ( null === $level ) {
-					return array( 'error' => __( 'Remind me at how many? A whole number, 0 or more (0 = never).', 'fishotel-misc-plugin' ) );
+					return array( 'error' => __( 'Remind me at how many? A whole number from 0 to 9999 (0 = never).', 'fishotel-misc-plugin' ) );
 				}
 				if ( null === $box ) {
 					return array( 'error' => __( 'How many tests are in a box? A whole number from 1 to 1000.', 'fishotel-misc-plugin' ) );
