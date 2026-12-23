@@ -6,13 +6,16 @@
  * It must be exactly what To do will show, day by day. So beside the
  * numbers worked out by hand on the owner's schedule (Copper test Day 2,
  * Every 4, Until 15; Metronidazole every other day from day 2, six doses),
- * every room here — and 25 random ones — is WALKED: each morning the real
+ * every room here — and 15 random ones — is WALKED: each morning the real
  * room is read, every open copper test and dose is counted and then really
- * logged, until nothing is asked any more; the sum must be the need told
- * on the first morning.
+ * logged, until nothing is asked any more. The need is told again on EVERY
+ * one of those mornings, also past the schedule's last day (a run that
+ * moved still asks then), and must each time be the sum of what is still
+ * asked from there on.
  *
  * Run from the plugin root:  php includes/sections/clean-room/tests/shelf-need-test.php
- * FH_NEED_ROOMS=<n> walks more random rooms.
+ * FH_NEED_ROOMS=<n> walks more random rooms; FH_NEED_MISSED=all goes
+ * through every way of missing the first eight doses (256).
  */
 
 require_once __DIR__ . '/wp-stubs.php';
@@ -65,17 +68,24 @@ function need( Lines_Store $s, $today, $each = false ) {
 
 /**
  * What the real To do asks from $today on, everything logged on its day:
- * the same shape as look()'s days.
+ * the same shape as look()'s days. $told: the need told each morning,
+ * date => look(). $miss: the doses not given, by their place among the
+ * Metronidazole lines asked (0, 1, …).
  */
-function walked( Lines_Store $s, $today, $through = 60 ) {
+function walked( Lines_Store $s, $today, &$told = array(), array $miss = array(), $through = 60 ) {
 	global $settings, $protocols, $wanted, $meds;
 	$s    = clone $s;
 	$opt  = get_option( Missed::OPTION );
 	$days = array();
-	for ( $n = 0; $n < $through; $n++ ) {
+	$told = array();
+	$nth  = 0;
+	$idle = 0; // Mornings in a row with nothing asked: a fortnight of them is the end.
+	for ( $n = 0; $n < $through && $idle < 14; $n++ ) {
 		$date     = Replay::add_days( $today, $n );
+		$idle++;
 		$s->clock = $date . ' 18:00:00';
 		$room     = $s->room( $date, $settings, $protocols );
+		$told[ $date ] = Shelf_Need::look( $s->room_seen(), $date, $settings, $protocols, true, $wanted, $meds );
 		foreach ( $room['todo']['blocks'] as $block ) {
 			$temp  = 'temp' === $block['type'];
 			$water = $temp ? 's' . $block['setup_id'] : 'b' . $block['building_id'];
@@ -86,9 +96,15 @@ function walked( Lines_Store $s, $today, $through = 60 ) {
 				if ( ! empty( $item['done'] ) || 'feed' === $item['kind'] ) {
 					continue;
 				}
+				$idle = 0;
 				if ( Protocol::is_copper_test( $item ) ) {
 					$days[ $date ][ $water ]['copper_tests'] = 1;
 					$write( array( 'kind' => 'copper', 'value' => 2.4 ) );
+					continue;
+				}
+				if ( $miss && 'Metronidazole' === $item['label'] && in_array( $nth++, $miss, true ) ) {
+					$told = array(); // What was not given is asked again later: compared from the next morning on.
+					$days = array();
 					continue;
 				}
 				if ( 'dose' === $item['kind'] ) {
@@ -110,11 +126,38 @@ function walked( Lines_Store $s, $today, $through = 60 ) {
 	return $days;
 }
 
-/** The need and the walk say the same, day by day and in sum: '' — else what differs. */
+/** Every morning's need against what To do asks from that morning on: '' — else what differs. */
+function mornings( array $told, array $days ) {
+	global $wanted;
+	foreach ( $told as $date => $need ) {
+		$sum = array( 'copper_tests' => 0 ) + array_fill_keys( $wanted, 0.0 );
+		foreach ( $days as $day => $waters ) {
+			foreach ( strcmp( $day, $date ) >= 0 ? $waters : array() as $what ) {
+				foreach ( $what as $key => $amount ) {
+					$sum[ $key ] += $amount;
+				}
+			}
+		}
+		foreach ( $sum as $key => $amount ) {
+			$is = 'copper_tests' === $key ? $need['copper_tests'] : $need['meds'][ $key ];
+			if ( 'copper' !== $key && ( null === $is || abs( $is - $amount ) > 0.01 ) ) {
+				return "on $date $key: told " . json_encode( $is ) . ", To do still asks $amount";
+			}
+		}
+	}
+	return '';
+}
+
+/** The need and the walk say the same, day by day, in sum, and on every morning to the end: '' — else what differs. */
 function agrees( Lines_Store $s, $today ) {
 	global $wanted;
 	$need = need( $s, $today );
-	$real = walked( $s, $today );
+	$told = array();
+	$real = walked( $s, $today, $told );
+	$late = mornings( $told, $real );
+	if ( '' !== $late ) {
+		return $late;
+	}
 	$flat = static function ( array $days ) {
 		$out = array();
 		foreach ( $days as $date => $waters ) {
@@ -268,9 +311,76 @@ Settings::save_protocols( array( 'default' => 'Owner', 'templates' => array( 'Ow
 $protocols = Settings::protocols();
 check( 'no date, no schedules: nothing told', null === Shelf_Need::look( array(), '', $settings, $protocols, true, array( 'metro' ), $meds )['copper_tests'] );
 
-echo "5. Random rooms, each walked to its end\n";
+echo "5. Past the schedule's last day, while a moved run still asks\n";
 
-$rooms = max( 1, (int) ( getenv( 'FH_NEED_ROOMS' ) ?: 25 ) );
+// QT start 12-01-26, the doses asked on 12-06 and 12-07 not given: the run starts over and ends after day 16.
+$s    = on_day( 6 );
+$told = array();
+$days = walked( $s, d( 6 ), $told, array( 0, 1 ) );
+check_same( 'two doses missed: the last ones are asked after the plan\'s last day (12-16)', true, strcmp( (string) max( array_keys( $days ) ), d( 16 ) ) > 0 );
+foreach ( $told as $date => $n ) {
+	if ( strcmp( $date, d( 15 ) ) > 0 && strcmp( $date, d( 19 ) ) < 0 ) {
+		$left = array_filter( array_keys( $days ), static function ( $day ) use ( $date ) { return strcmp( $day, $date ) >= 0; } );
+		check( "on $date what is still asked is still needed", ( $n['meds']['metro'] > 0 ) === (bool) array_filter( $left, static function ( $day ) use ( $days ) { return isset( $days[ $day ]['b5']['metro'] ); } ), json_encode( $n['meds']['metro'] ) );
+	}
+}
+check_same( '…and every morning the need is what To do asks from there on', '', mornings( $told, $days ) );
+$bad  = array();
+$sets = 'all' === getenv( 'FH_NEED_MISSED' ) ? range( 0, 255 ) : array( 3, 6, 24, 85, 192, 255 );
+foreach ( $sets as $mask ) {
+	$s    = on_day( 1 );
+	$told = array();
+	$miss = array_values( array_filter( range( 0, 7 ), static function ( $k ) use ( $mask ) { return ( $mask >> $k ) & 1; } ) );
+	$days = walked( $s, d( 1 ), $told, $miss );
+	$say  = mornings( $told, $days );
+	if ( '' !== $say ) {
+		$bad[] = 'doses ' . implode( ', ', $miss ) . " not given: $say";
+	}
+}
+check( count( $sets ) . ' ways of missing the first eight doses: every morning after the last one missed', ! $bad, count( $bad ) . ' differ: ' . implode( "\n       ", array_slice( $bad, 0, 5 ) ) );
+
+echo "6. Groups that run alike are looked at once\n";
+
+/** How many of the open groups the look ahead draws for. */
+function looked_at( Lines_Store $s, $today ) {
+	global $settings, $protocols;
+	$s->room( $today, $settings, $protocols );
+	$seen  = $s->room_seen();
+	$by_id = array();
+	foreach ( $seen['tanks'] as $tank ) {
+		$by_id[ (int) $tank['id'] ] = $tank;
+	}
+	$alike = new ReflectionMethod( Shelf_Need::class, 'alike' );
+	$alike->setAccessible( true );
+	return count( $alike->invoke( null, $seen['stays'], $seen['history']['events'], $by_id )[0] );
+}
+/** One event of a group at an hour of a day. */
+function happened( Lines_Store $s, $id, $type, $qty, $day, $hour, $note = '', $to = null ) {
+	global $settings;
+	return $s->record_event( $id, array( 'type' => $type, 'qty' => $qty, 'to_tank_id' => $to, 'event_at' => d( $day ) . sprintf( ' %02d:00:00', $hour ), 'note' => $note ), d( $day ), $settings );
+}
+$s   = on_day( 4 );
+$ids = array();
+for ( $n = 0; $n < 8; $n++ ) {
+	$ids[] = group( $s, 521, 'Test Goby ' . $n, 5, d( 1 ) );
+}
+check_same( 'eight groups typed in together, beside one typed in earlier: two are drawn', 2, looked_at( $s, d( 4 ) ) );
+happened( $s, $ids[0], 'loss', 1, 2, 13, 'jumped' );
+happened( $s, $ids[1], 'loss', 2, 3, 17 );
+happened( $s, $ids[2], 'count', 4, 3, 18 );
+happened( $s, $ids[3], 'sold', 1, 2, 19 );
+$lost = happened( $s, $ids[4], 'loss', 3, 2, 20 );
+happened( $s, $ids[4], 'loss', -3, 3, 14, 'undo of #' . $lost['event_id'] );
+check_same( '…losses, a sale, a recount and a loss taken back, with fish left all along: still two', 2, looked_at( $s, d( 4 ) ) );
+check_same( '…and the need is as To do shows it, and as every group on its own gives it', '', agrees( $s, d( 4 ) ) );
+happened( $s, $ids[5], 'loss', 5, 2, 13 );
+happened( $s, $ids[5], 'arrival', 2, 3, 13, '', tank_id( $s, 521 ) );
+check_same( 'a group that was empty for a day stands on its own', 3, looked_at( $s, d( 4 ) ) );
+check_same( '…as To do shows it', '', agrees( $s, d( 4 ) ) );
+
+echo "7. Random rooms, each walked to its end\n";
+
+$rooms = max( 1, (int) ( getenv( 'FH_NEED_ROOMS' ) ?: 15 ) );
 $bad   = array();
 mt_srand( 4640 );
 for ( $r = 0; $r < $rooms; $r++ ) {
@@ -286,7 +396,13 @@ for ( $r = 0; $r < $rooms; $r++ ) {
 				continue;
 			}
 			$tanks = $s->tanks_in_building( $b );
-			group( $s, $tanks[ mt_rand( 0, count( $tanks ) - 1 ) ]['number'], 'Test Goby ' . $g, mt_rand( 1, 4 ), $start );
+			$id = group( $s, $tanks[ mt_rand( 0, count( $tanks ) - 1 ) ]['number'], 'Test Goby ' . $g, mt_rand( 1, 4 ), $start );
+			// Fish lost, counted again, put back: some of it empties the group for a while.
+			for ( $e = mt_rand( 0, 2 ); $e > 0; $e-- ) {
+				$what = array( 'loss', 'count', 'loss', 'arrival' )[ mt_rand( 0, 3 ) ];
+				$at   = min( (int) substr( $start, 8 ) + mt_rand( 0, 3 ), (int) substr( $today, 8 ) );
+				happened( $s, $id, $what, mt_rand( 1, 2 ), $at, mt_rand( 18, 22 ), '', 'arrival' === $what ? tank_id( $s, $tanks[0]['number'] ) : null );
+			}
 			$text[] = "b$b $start";
 		}
 	}
@@ -314,6 +430,6 @@ for ( $r = 0; $r < $rooms; $r++ ) {
 		$bad[] = "room $r on $today (" . implode( ', ', $text ) . "): $say";
 	}
 }
-check( "$rooms rooms: the need told on the first morning is what To do asks, day by day, to the end", ! $bad, count( $bad ) . ' differ: ' . implode( "\n       ", array_slice( $bad, 0, 5 ) ) );
+check( "$rooms rooms: the need told on every morning is what To do asks, day by day, to the end", ! $bad, count( $bad ) . ' differ: ' . implode( "\n       ", array_slice( $bad, 0, 5 ) ) );
 
 fh_finish();

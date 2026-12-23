@@ -102,6 +102,10 @@ class Shelf_Need {
 			}
 		}
 
+		// Past the plan's last day today is drawn all the same: a run that moved or started over still asks then, and only
+		// its day's read (reach_of(), in the loop) says how far it goes.
+		$reach = '' !== $reach ? self::later( $reach, (string) $today ) : '';
+
 		$rows   = (array) ( $seen['rows'] ?? array() );
 		$logs   = (array) ( $history['logs'] ?? array() );
 		$target = isset( $settings['copper_target'] ) && is_numeric( $settings['copper_target'] ) ? (float) $settings['copper_target'] : 2.5;
@@ -243,7 +247,8 @@ class Shelf_Need {
 	 * arrived together runs one schedule, so one of them is looked at and the
 	 * others only stand beside it (whether a group came into a running
 	 * quarantine reads where every other group stood). Alike = the same
-	 * water, the same days and the same history day by day.
+	 * water, the same days and the same history day by day. Fish lost, sold
+	 * or counted again are no difference while fish were left (steady()).
 	 *
 	 * @param array[] $stays  Open groups.
 	 * @param array[] $events Store::clock_events().
@@ -254,17 +259,24 @@ class Shelf_Need {
 		$water = static function ( $tank_id, $setup_id = 0 ) use ( $by_id ) {
 			return (int) $tank_id > 0 && isset( $by_id[ (int) $tank_id ] ) ? Missed::water_key( $by_id[ (int) $tank_id ], (int) $setup_id ) . ( Layout::is_slot( $by_id[ (int) $tank_id ] ) ? 't' . (int) $tank_id : '' ) : '';
 		};
+		$of    = array();
 		$lives = array();
 		foreach ( $events as $event ) {
-			$lives[ (int) $event['stay_id'] ][] = array(
-				$event['type'],
-				(int) $event['qty'] > 0,
-				$water( $event['from_tank_id'], $event['from_setup_id'] ),
-				$water( $event['to_tank_id'], $event['to_setup_id'] ),
-				$event['note'],
-				substr( (string) $event['event_at'], 0, 13 ),
-				substr( (string) $event['created_at'], 0, 13 ),
-			);
+			$of[ (int) $event['stay_id'] ][] = $event;
+		}
+		foreach ( $of as $id => $own ) {
+			$lives[ $id ] = array( substr( (string) min( array_column( $own, 'created_at' ) ), 0, 13 ) ); // First known (Missed::first_known()).
+			foreach ( self::steady( $own ) as $event ) {
+				$lives[ $id ][] = array(
+					$event['type'],
+					(int) $event['qty'] > 0,
+					$water( $event['from_tank_id'], $event['from_setup_id'] ),
+					$water( $event['to_tank_id'], $event['to_setup_id'] ),
+					$event['note'],
+					substr( (string) $event['event_at'], 0, 13 ),
+					substr( (string) $event['created_at'], 0, 13 ),
+				);
+			}
 		}
 		$seen  = array();
 		$kept  = array();
@@ -299,6 +311,49 @@ class Shelf_Need {
 			$kept[]        = $stay;
 		}
 		return array( $kept, $other );
+	}
+
+	/**
+	 * A group's events without the ones that move no step of it: fish lost,
+	 * sold or counted again while at least one was left all along. How many
+	 * there are decides nothing here; whether there were any does, and so
+	 * does the number a split is taken from — a group that was ever empty,
+	 * or was split, keeps every event.
+	 *
+	 * @param array[] $events One group's events.
+	 * @return array[]
+	 */
+	private static function steady( array $events ) {
+		$live = 0;
+		$in   = false; // Whether it has arrived.
+		$kept = array();
+		foreach ( Replay::sort_events( $events ) as $event ) {
+			$qty = null === $event['qty'] ? null : (int) $event['qty'];
+			switch ( (string) $event['type'] ) {
+				case 'arrival':
+					$live += (int) $qty;
+					$in    = $in || $qty > 0;
+					break;
+				case 'loss':
+				case 'sold':
+					$live -= null === $qty ? 1 : $qty;
+					break;
+				case 'count':
+					$live = null !== $qty && $qty >= 0 ? $qty : $live;
+					break;
+				case 'move':
+					if ( $qty ) {
+						return $events;
+					}
+			}
+			if ( $in ? $live <= 0 : $live > 0 ) {
+				return $events; // Empty for a while — or fish in it before it arrived.
+			}
+			if ( ! in_array( (string) $event['type'], array( 'loss', 'sold', 'count' ), true ) || ! empty( $event['to_tank_id'] ) ) {
+				$kept[] = $event;
+			}
+		}
+		return $kept;
 	}
 
 	/**
