@@ -1993,7 +1993,8 @@ the setup. From then on the two are separate lists: the tank's steps can
 be changed for this tank alone — on the phone step by step (−1 day /
 +1 day, Remove, Add a step), on the Board as a small table — without
 touching the template, and a later edit of the template never changes a
-tank that is already running. A step's "where" does not apply: the tank
+tank that is already running. A step whose day is a rule (0.46.41) falls
+on the tank's own treatment start's day. A step's "where" does not apply: the tank
 is its own place. A step's name is kept as plain text (tags dropped, a
 "<" as typed — "Keep salinity < 1.015" — so the tick the page posts
 finds it again).
@@ -2527,6 +2528,83 @@ Room 2 (ship day)", or both), url, count, tone ('todo' / 'done' /
 something due, or on which a clean system goes without food. With the
 Today section off nobody asks; with the Clean Room off there is no line.
 
+## A step's day by a rule (0.46.41)
+
+The owner: "the first treatment to happen the first Wednesday after QT
+starts, then chain a second dose 6 days later. That way we always make
+sure it doesn't line up with any weekend." In a schedule (Settings →
+Treatment schedules, or a temporary tank's own copy) a step's Day is given
+in one of three ways:
+
+- a **day number**, as ever;
+- **First [Wednesday] after QT start** — any of the seven weekdays. AFTER
+  means after: a QT that starts on a Wednesday has its first Wednesday 7
+  days later, on day 8, never on day 1. So it is always day 2 to 8;
+- **[6] days after [a step above it]** — a whole number from 1 up, counted
+  from the day that step falls on (its first day, when it repeats). A
+  chain may follow a chain.
+
+Wednesday and then 6 days later is the Tuesday after: day 2 to 8 and day 8
+to 14, whatever day QT starts, so both fit the 14 day schedules. "Every"
+goes on from the day the step falls on; "Until" of such a step is how many
+days in all ("Every 1, Until 3": that day and the two after it), and both
+may be left empty. Under the table one line says what it means for a QT
+start on each day of the week, worked out by the server as the rows stand,
+before anything is saved.
+
+**One place turns a rule into a day**: `Protocol::resolve( $steps,
+$start )` (pure) gives ordinary steps with day numbers for one QT start;
+everything else reads day numbers as before. Every group is read on its own
+QT start, so two groups in one water have different days; a temporary tank
+on its own treatment start; a group whose QT has not started has no such
+day at all. Where a schedule itself is shown (the set-up sheet of a
+temporary tank) the rule is written out; where a tank's days are shown,
+the day and the rule ("day 8 · first Wednesday after QT start").
+
+**The plan is only where a run starts.** The second dose follows the real
+first dose by the run rule in force ("Medication runs", below): given a day
+late, the second is due 6 days after the day it was given (7 still fine);
+later than 7 days, the next dose is a new first dose. A dose moved like
+that can fall on a weekend: the rule sets the plan, not the moved run.
+The bath and move day waits as many days as the run is late, as ever, also
+when the second dose still comes well before it.
+
+**Changing a schedule to a rule** is a change like any other (Missed steps
+in quarantine, below): the days before it keep the schedule they had, a
+dose already given is never asked again, and a day already gone is never
+asked. It is judged per group on the days it comes to
+(`Missed::option_on()`): for a group whose days are the same before and
+after — "day 8 / day 14" changed to the first Wednesday and 6 days after
+it, QT started on a Wednesday — there is no change at all. A group on
+another QT start moves to its new days: when its Wednesday is already gone
+and it has had no dose, the next day of the medication still to come is
+its first (QT start on a Friday, changed on day 7: day 12, then 6 days
+later).
+
+**Saving.** A step that follows another is saved by that step's name: a
+followed step renamed in the same save keeps its chain. A save is refused
+in words, with nothing written and everything typed still there, when the
+followed step was removed, is not above the step, has a name two steps
+above have, or when the day could fall after day 120. On a temporary tank
+a step with a rule moved by hand (−1 / +1 day) becomes an ordinary day
+number, the one that follows it moves with it, and Remove leaves the one
+that followed on the day it had, as a day number; the answer says each.
+A template's change never reaches a tank already set up.
+
+**Stored** beside the step's ordinary keys as `rule`: `{ type: weekday,
+weekday: 1–7 (Monday first), for }` or `{ type: after, days, step (the
+name), for }`; `for` = the days in all of a repeat, or null. A step
+without a rule has no such key and is stored byte for byte as before. The
+step's `day` (and `until`) hold the latest day the rule can give: day 8
+for a weekday, that + 6 for the second dose. **Rolled back to 0.46.40**,
+which reads only those, the schedule is day 8 and day 14; a Save there
+drops the rule. A rule that cannot be read (damaged, the followed step not
+there) leaves the step on that day number. The seeds have no rule, and
+Reset to the workbook's schedule takes it off.
+
+Tests: `schedule-rule-test.php`, `schedule-rule-room-test.php`,
+`schedule-rule-screens-test.php`.
+
 ## On the shelf — copper tests and medications (0.46.40)
 
 The owner found 2 copper tests left in the box and asked for a reminder
@@ -2907,8 +2985,9 @@ Temporary tanks get their own update later, on a design of their own.
   Clean Room day the screens show).
 - **A past day is judged on the schedule its water had that day** (round
   4). The option keeps a plan log: per water the days its schedule changed
-  and each schedule seen — as the checks read it: the steps' kinds, days,
-  repeats, areas and the label they are matched by, the area, the run
+  and each schedule seen — as the checks read it: the steps' kinds, days
+  (or the rule that gives them, 0.46.41; each group reads the log on its
+  own days), repeats, areas and the label they are matched by, the area, the run
   rules that apply and the tick "the bath day follows the runs" (round 5:
   turning it on or off is a change like any other, so a group that had
   finished stays finished and a listed line stays). A rename, a Save with
@@ -7063,6 +7142,7 @@ clean-room/
 │          settings-import-layouts.php (Settings → Saved import layouts),
 │          identify-panel.php (the Identify… panel of the Stays tab and the order page),
 │          medications.php + medication-form.php (Settings → Medications),
+│          step-day.php (the Day cell of both schedule editors, 0.46.41),
 │          board-temp.php (the Board's Temporary area), board-lines.php (the lines of one tank
 │          card, rack or temporary), todo.php (the To do tab), pull-today.php (its Pull today
 │          block and the not-found list, Reserve),
