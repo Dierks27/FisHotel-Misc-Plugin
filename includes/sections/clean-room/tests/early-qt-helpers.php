@@ -1,0 +1,272 @@
+<?php
+/**
+ * Helpers the tests of "the QT runs before the count" (0.46.42) share: a
+ * fish order typed and saved as the order page posts it, its check-in as
+ * the page's button makes it — on the tests' clock —, and what every
+ * screen reads of a room, with the names of groups taken out so that a
+ * room whose fish are not counted yet and its twin, checked in at once,
+ * can be compared line by line. They need missed-helpers.php before them.
+ *
+ * @package FisHotel\Misc\Sections\Clean_Room
+ */
+
+use FisHotel\Misc\Sections\Clean_Room\Admin_Temp;
+use FisHotel\Misc\Sections\Clean_Room\Admin_Workbook;
+use FisHotel\Misc\Sections\Clean_Room\Dose;
+use FisHotel\Misc\Sections\Clean_Room\Early_Qt;
+use FisHotel\Misc\Sections\Clean_Room\Early_Qt_Order;
+use FisHotel\Misc\Sections\Clean_Room\Medications;
+use FisHotel\Misc\Sections\Clean_Room\Missed;
+use FisHotel\Misc\Sections\Clean_Room\Orders;
+use FisHotel\Misc\Sections\Clean_Room\Protocol;
+use FisHotel\Misc\Sections\Clean_Room\Replay;
+use FisHotel\Misc\Sections\Clean_Room\Shelf_Need;
+
+// Helper, not a test: the CI job runs every tests/*.php with php.
+if ( ! empty( $_SERVER['SCRIPT_FILENAME'] ) && realpath( $_SERVER['SCRIPT_FILENAME'] ) === __FILE__ ) {
+	exit( 0 );
+}
+
+/** A fish order as typed: lines [ species, ordered, tank number (0 = auto) ]. */
+function eq_order( $store, $ref, array $lines, $received, $building = 0, $supplier = 'Reef Supply Co' ) {
+	$id  = $store->save_order( Orders::normalize_order( array( 'ref' => $ref, 'supplier' => $supplier, 'status' => 'ordered', 'received_date' => $received ) + ( $building ? array( 'building_id' => $building ) : array() ) ) );
+	$out = array();
+	foreach ( $lines as $line ) {
+		$out[] = Orders::normalize_line( array( 'species' => $line[0], 'qty_ordered' => $line[1], 'unit_price' => 10, 'worth' => 40, 'per_box' => 6 ) + ( ! empty( $line[2] ) ? array( 'tank_id' => tank_id( $store, $line[2] ) ) : array() ) );
+	}
+	$store->save_order_lines( $id, $out );
+	return $id;
+}
+
+/**
+ * The order's Save as the page posts it. $post: qt (the day in "QT starts on"; null = the tick is off; absent = the
+ * control is as the page drew it), where (ticked buildings; absent = as drawn), then, header, lines (line id => fields),
+ * control (false = a page without it), gen.
+ */
+function eq_save( $store, $id, $today, array $post = array() ) {
+	global $settings;
+	$order = $store->order( $id );
+	$lines = array();
+	foreach ( $order['lines'] as $line ) {
+		$lines[] = array_merge(
+			array(
+				'id'           => (int) $line['id'],
+				'species'      => (string) $line['species'],
+				'qty_ordered'  => (string) $line['qty_ordered'],
+				'qty_received' => (string) $line['qty_received'],
+				'qty_doa'      => (string) $line['qty_doa'],
+				'unit_price'   => (string) $line['unit_price'],
+				'worth'        => (string) $line['worth'],
+				'per_box'      => (string) $line['per_box'],
+				'tank_id'      => (string) $line['tank_id'],
+			),
+			$post['lines'][ (int) $line['id'] ] ?? array()
+		);
+	}
+	$spas  = array_filter( $store->buildings(), static function ( $b ) { return 'spa' === (string) $b['area']; } );
+	$panel = Early_Qt_Order::panel( $store, $order, Orders::emptied_lines( $store, $order['lines'], $today, $settings ), $spas, $today, $settings );
+	$drawn = array_column( array_filter( $panel['boxes'], static function ( $box ) { return $box['on']; } ), 'id' );
+	$day   = $panel['running'] ? $panel['day'] : \FisHotel\Misc\Sections\Clean_Room\Qt_Start::pending_day( $id );
+	$qt    = array_key_exists( 'qt', $post ) ? $post['qt'] : ( '' !== $day ? $day : null );
+	$raw   = array_merge(
+		array(
+			'ref'           => (string) $order['ref'],
+			'supplier'      => (string) $order['supplier'],
+			'status'        => (string) $order['status'],
+			'received_date' => (string) $order['received_date'],
+			'building_id'   => (string) $order['building_id'],
+			'cost_mode'     => (string) $order['cost_mode'],
+			'lines'         => $lines,
+		),
+		false === ( $post['control'] ?? true ) ? array() : array(
+			'qt_late_save'      => '1',
+			'qt_late_tick'      => null === $qt ? '0' : '1',
+			'qt_late_day'       => (string) $qt,
+			'qt_late_drawn'     => $day,
+			'early_where_save'  => $panel['boxes'] ? '1' : '',
+			'early_where_drawn' => implode( ',', $drawn ),
+			'early_where'       => array_map( 'strval', $post['where'] ?? $drawn ),
+			'early_gen'         => (string) ( $post['gen'] ?? $panel['gen'] ),
+		),
+		isset( $post['then'] ) ? array( 'then' => $post['then'] ) : array(),
+		$post['header'] ?? array()
+	);
+	return Admin_Workbook::save_order( $store, $raw, $id, $today );
+}
+
+/**
+ * "Check in received fish" as the page does it: the counts saved first (then = checkin), then the check-in. $counts:
+ * line id => [ received, doa, tank number ]. $qt: the day the page posts ('' = none). What it writes "now" is put on the
+ * tests' clock (the code asks the machine's).
+ */
+function eq_checkin( $store, $id, $today, array $counts, $qt = '' ) {
+	global $settings;
+	$lines = array();
+	foreach ( $counts as $line_id => $count ) {
+		$lines[ $line_id ] = array( 'qty_received' => (string) $count[0], 'qty_doa' => (string) ( $count[1] ?? 0 ) ) + ( ! empty( $count[2] ) ? array( 'tank_id' => (string) tank_id( $store, $count[2] ) ) : array() );
+	}
+	$saved = eq_save( $store, $id, $today, array( 'lines' => $lines, 'then' => 'checkin' ) );
+	if ( ! empty( $saved['error'] ) ) {
+		return $saved;
+	}
+	$from = $store->events ? max( array_keys( $store->events ) ) : 0;
+	$out  = Admin_Workbook::checkin_request( $store, $store->order( $id ), array( 'different' => array_keys( $counts ) ) + ( '' !== $qt ? array( 'qt_start' => $qt ) : array() ), $today, $settings, 8 );
+	$now  = gmdate( 'Y-m-d' );
+	$hit  = array();
+	foreach ( $store->events as $event_id => $event ) {
+		if ( $event_id > $from && $now === substr( (string) $event['event_at'], 0, 10 ) && $now !== $today ) {
+			$store->events[ $event_id ]['event_at'] = (string) $store->clock;
+			$hit[ (int) $event['stay_id'] ]         = true;
+		}
+	}
+	foreach ( array_keys( $hit ) as $stay_id ) {
+		$store->replay( $stay_id, $today, $settings );
+	}
+	return $out;
+}
+
+/** The groups' and stand-ins' names taken out of a sentence. */
+function eq_plain( $text ) {
+	$one = '(?:\d+ × [^;:,]+, Tank \d+|\d+ groups? of fish order [^ ();,.]+(?: \(Tank [0-9, ]+\))?|fish order [^ ();,.]+ \(not checked in yet\))';
+	return (string) preg_replace( '/' . $one . '(?:; ' . $one . ')*/', '<fish>', (string) $text );
+}
+
+/**
+ * What every screen says of the waters of a room on a day, whoever is counted: per water the To do lines (without the
+ * feeding's tanks), the day, the moved bath, the hold; the missed lines with their answers and fingerprints; the runs of
+ * each order's fish; the Not checked reasons; the doses the sheet has due.
+ */
+function eq_view( $store, $today, array $waters = array(), $need = false ) {
+	global $settings, $protocols, $fk;
+	$room = $store->room( $today, $settings, $protocols );
+	$list = $room['todo'];
+	$out  = array( 'todo' => array(), 'missed' => array(), 'runs' => array(), 'apart' => array(), 'due' => array() );
+	$missed = (array) ( $list['missed'] ?? array() );
+	$owner  = array();
+	foreach ( (array) ( $store->room_seen()['history']['early'] ?? array() ) as $one ) {
+		$owner[ $one['id'] ] = $one['batch_order_ref'] . '@' . $one['water'];
+	}
+	foreach ( $store->stays as $stay_id => $row ) {
+		$stay = $store->stay( $stay_id, $today, $settings );
+		if ( $stay && (int) $stay['tank_id'] > 0 ) {
+			$owner[ $stay_id ] = ( '' !== (string) ( $stay['batch_order_ref'] ?? '' ) ? $stay['batch_order_ref'] : $stay['species'] ) . '@' . Missed::tank_water( $store->tank( $stay['tank_id'] ) );
+		}
+	}
+	// Two groups on one QT day whose dose words differ (one is not checked for missed steps): the line says the words of
+	// the first by tank, as on 0.46.41 — fish not counted have no tank. So the words of every group of the water are compared.
+	$words = array();
+	foreach ( (array) ( $missed['todo_steps'] ?? array() ) as $id => $steps ) {
+		foreach ( (array) $steps as $step ) {
+			$words[ explode( '@', $owner[ $id ] )[1] ][ Protocol::tick_key( $step['label'] ) ][ (string) $step['note'] ] = true;
+		}
+	}
+	foreach ( $list['blocks'] as $block ) {
+		$water = 'temp' === $block['type'] ? 's' . $block['setup_id'] : 'b' . $block['building_id'];
+		if ( ( $waters && ! in_array( $water, $waters, true ) ) || 'clean' === $block['area'] ) {
+			continue;
+		}
+		$items = array();
+		foreach ( $block['items'] as $item ) {
+			$said = $words[ $water ][ $item['key'] ] ?? array();
+			if ( count( $said ) > 0 && 1 < count( $said + array( $item['note'] => true ) ) ) {
+				ksort( $said );
+				$item['note'] = implode( ' / ', array_keys( $said ) );
+			}
+			$items[] = 'feed' === $item['kind'] ? array( 'feed', $item['key'] ) : array( $item['key'], $item['label'], $item['kind'], $item['note'], $item['dose'], $item['days'], $item['for'], $item['done'], $item['scope'] );
+		}
+		$out['todo'][ $water ] = array( 'items' => $items, 'days' => $block['days'], 'day_text' => $block['day_text'], 'moved' => eq_plain( $block['moved']['text'] ?? '' ), 'flag' => $block['flag'], 'open' => Admin_Temp::reading_owed( $block, (array) ( $list['missed'] ?? array() ) ) );
+	}
+	foreach ( (array) ( $missed['items'] ?? array() ) as $item ) {
+		if ( $waters && ! in_array( $item['water'], $waters, true ) ) {
+			continue;
+		}
+		$who = array_values( array_unique( array_map( static function ( $id ) use ( $owner ) { return $owner[ $id ] ?? '?'; }, $item['groups'] ) ) );
+		sort( $who );
+		$out['missed'][] = array( eq_item_id( $item ), eq_plain( $item['text'] ), $item['kind'], $item['due'], $item['at'] ?? '', $item['log_ok'] ?? null, $who, array_column( Missed::offers( $item, $today, $settings ), 'verb' ) );
+	}
+	foreach ( (array) ( $missed['waters'] ?? array() ) as $water => $info ) {
+		foreach ( $waters && ! in_array( $water, $waters, true ) ? array() : (array) $info['courses'] as $med => $run ) {
+			foreach ( $run['per_group'] as $id => $walk ) {
+				$out['runs'][ $owner[ $id ] . '|' . $med ][ json_encode( array( $walk['state'], $walk['n'], $walk['needed'], $walk['run_no'], $walk['last'], $walk['next_due'], $walk['shift'], $walk['projected_last'], counted( $walk ) ) ) ] = true;
+			}
+		}
+	}
+	foreach ( array( 'shift', 'moves', 'finished', 'todo_steps' ) as $part ) {
+		foreach ( (array) ( $missed[ $part ] ?? array() ) as $id => $value ) {
+			if ( ! $waters || in_array( explode( '@', $owner[ $id ] ?? '@' )[1], $waters, true ) ) {
+				$out['runs'][ $owner[ $id ] . '|' . $part ][ json_encode( $value ) ] = true;
+			}
+		}
+	}
+	foreach ( (array) ( $missed['held'] ?? array() ) as $id ) {
+		if ( ! $waters || in_array( explode( '@', $owner[ $id ] )[1], $waters, true ) ) {
+			$out['runs'][ $owner[ $id ] . '|held' ] = true;
+		}
+	}
+	ksort( $out['runs'] );
+	foreach ( (array) ( $missed['not_checked'] ?? array() ) as $entry ) {
+		if ( ! $waters || in_array( explode( '@', $owner[ $entry['id'] ] )[1], $waters, true ) ) {
+			// (The batches a joiner came into are named in the order of their tanks: which come first is no difference.)
+			$reason = (string) preg_replace_callback( '/where (.+?) (was|were) already/', static function ( $m ) {
+				$names = preg_split( '/, | and /', $m[1] );
+				sort( $names );
+				return 'where ' . implode( ', ', $names ) . ' already';
+			}, $entry['reason'] );
+			$out['apart'][ $owner[ $entry['id'] ] . '|' . $entry['ref'] . '|' . $reason ] = true;
+		}
+	}
+	ksort( $out['apart'] );
+	foreach ( array( 5 => 511, 6 => 611 ) as $building => $number ) {
+		if ( ! $waters || in_array( 'b' . $building, $waters, true ) ) {
+			$due = array_map( 'json_encode', Dose::waters( $store, $store->tank_by_number( $number ), $today, $settings, $protocols )['system']['items'] );
+			$due = array_values( array_unique( $due ) );
+			sort( $due );
+			$out['due'][ 'b' . $building ] = $due;
+		}
+	}
+	if ( $need ) {
+		$out['need'] = Shelf_Need::look( $store->room_seen(), $today, $settings, $protocols, true, array( 'metro', $fk, 'formalin', 'copper' ), Medications::from_settings( $settings ) );
+	}
+	return $out;
+}
+
+/** A line's id without the group it names (a hold's line is named after its first group). */
+function eq_item_id( array $item ) {
+	return 'copper_start' === $item['kind'] ? implode( '|', array_slice( explode( '|', $item['id'] ), 0, 3 ) ) : (string) $item['id'];
+}
+
+/** The first difference of two views, in words ('' = none). */
+function eq_diff( array $a, array $b, $path = '' ) {
+	foreach ( array_unique( array_merge( array_keys( $a ), array_keys( $b ) ) ) as $key ) {
+		$x = $a[ $key ] ?? '(none)';
+		$y = $b[ $key ] ?? '(none)';
+		if ( $x === $y ) {
+			continue;
+		}
+		return is_array( $x ) && is_array( $y ) && 'apart' !== $key ? eq_diff( $x, $y, $path . '/' . $key ) : $path . '/' . $key . ': ' . json_encode( $x, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES ) . ' <> ' . json_encode( $y, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES );
+	}
+	return '';
+}
+
+/** Everything stored of the fish and the orders (what nothing may write before the count). */
+function eq_stored( $store ) {
+	return array(
+		'stays'  => $store->stays,
+		'events' => $store->events,
+		'lines'  => $store->lines,
+		'orders' => $store->orders,
+		'shares' => $store->box_shares ?? null,
+	);
+}
+
+/** The early lines of a day's list: water => texts. */
+function eq_grey( $store, $today ) {
+	global $settings, $protocols;
+	$out = array();
+	foreach ( $store->room( $today, $settings, $protocols )['todo']['blocks'] as $block ) {
+		foreach ( (array) ( $block['early'] ?? array() ) as $line ) {
+			$out[ 'temp' === $block['type'] ? 's' . $block['setup_id'] : 'b' . $block['building_id'] ][] = $line['text'];
+		}
+	}
+	return $out;
+}

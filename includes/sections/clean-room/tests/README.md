@@ -3968,3 +3968,20 @@ walks the new words.
   asked only to read; the counts row and each system's line drawn by both
   from `Admin::summary_counts()` / `Admin::system_meta()` (which chip shows
   when, "N groups ready" on a system's line).
+
+- **early-qt-twin-test.php** — the QT runs before the count (0.46.42), the
+  hand-over: random fish rooms live twice, one with the fish checked in at
+  once, one with only the QT start saved and the fish counted days later.
+  Every morning and right after each check-in To do, missed lines and
+  their answers, runs, bath day, holds, Not checked, the doses due and the
+  shelf's need are the same. `FH_EQ_WORLDS=<n>` runs more worlds.
+- **early-qt-golden-test.php** — nothing of it used: twelve random rooms,
+  day by day, screens, stored values, options and reads as 0.46.41 gave
+  them (`fixtures/early-qt-golden.json`, written by that code).
+- **early-qt-order-test.php** — one fish order, press by press: what Save
+  starts, keeps and refuses, nothing stored of the fish, every odd case,
+  the check-in's checks, the phone, the words.
+- **early-qt-test.php**, **early-qt.test.js** — the pure parts: marker,
+  presses, the group's note, who stands in which water, the index, and
+  that no file of stock, prices, costs or customers names it.
+- **early-qt-helpers.php** — what they share.
