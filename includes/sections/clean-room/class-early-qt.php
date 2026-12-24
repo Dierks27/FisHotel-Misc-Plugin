@@ -14,7 +14,9 @@
  *   (Take back). The newest one still standing says what runs;
  * - the index (OPTION): fish order => the ids of its notes. It only says
  *   whether to look; without it every screen reads and shows exactly what
- *   it did before;
+ *   it did before. An order whose uncounted lines all say "did not come"
+ *   sleeps in it (asleep()): nothing is read for it, and a count corrected
+ *   later wakes it as it was;
  * - at the check-in one hidden note per new group (Replay::NOTE_EARLY),
  *   which carries the record's days into the group's own events.
  *
@@ -42,7 +44,8 @@ class Early_Qt {
 	 * Option (autoload — so a site that has none asks nothing for it,
 	 * index()): fish order id => the tank-log ids of its record. Absent
 	 * while no order's QT runs before its count. Lost, it is built again
-	 * from the notes (find_again()).
+	 * from the notes (find_again()). An order that sleeps has { ids, lines }
+	 * instead of the ids (asleep()).
 	 *
 	 * @var string
 	 */
@@ -68,42 +71,103 @@ class Early_Qt {
 	/* ============================================================== */
 
 	/**
-	 * The index: order id => note ids (empty = nothing runs early). Read
-	 * from the options WordPress loads with every page: no query of its own
-	 * when there is none.
+	 * The option as stored: order id => { ids, lines } (lines: null = its QT
+	 * may run; else it sleeps, see asleep()). Read from the options
+	 * WordPress loads with every page: no query of its own when there is
+	 * none.
 	 *
-	 * @return array<int, int[]>
+	 * @return array<int, array{ids: int[], lines: int[]|null}>
 	 */
-	public static function index() {
+	private static function entries() {
 		if ( function_exists( 'wp_load_alloptions' ) ) {
 			$loaded = wp_load_alloptions();
 			if ( is_array( $loaded ) && ! isset( $loaded[ self::OPTION ] ) ) {
 				return array();
 			}
 		}
-		$raw = function_exists( 'get_option' ) ? get_option( self::OPTION, array() ) : array();
-		$out = array();
-		foreach ( is_array( $raw ) ? $raw : array() as $order_id => $ids ) {
-			$ids = array_values( array_unique( array_filter( array_map( 'intval', (array) $ids ) ) ) );
+		$ints = static function ( $list ) {
+			return array_values( array_unique( array_filter( array_map( 'intval', array_filter( (array) $list, 'is_scalar' ) ) ) ) );
+		};
+		$raw  = function_exists( 'get_option' ) ? get_option( self::OPTION, array() ) : array();
+		$out  = array();
+		foreach ( is_array( $raw ) ? $raw : array() as $order_id => $entry ) {
+			$sleeps = is_array( $entry ) && isset( $entry['ids'], $entry['lines'] );
+			$ids    = $ints( $sleeps ? $entry['ids'] : $entry );
 			if ( (int) $order_id > 0 && $ids ) {
-				$out[ (int) $order_id ] = $ids;
+				$out[ (int) $order_id ] = array(
+					'ids'   => $ids,
+					'lines' => $sleeps ? $ints( $entry['lines'] ) : null,
+				);
 			}
 		}
 		return $out;
 	}
 
 	/**
-	 * Keep (or, with none, drop) one order's note ids. No entry left: the
-	 * option goes.
+	 * The index: order id => note ids (empty = nothing runs early).
 	 *
-	 * @param int   $order_id Order.
-	 * @param int[] $ids      Its notes.
+	 * @return array<int, int[]>
 	 */
-	public static function keep_index( $order_id, array $ids ) {
-		$all = self::index();
+	public static function index() {
+		$out = array();
+		foreach ( self::entries() as $order_id => $entry ) {
+			if ( null === $entry['lines'] ) {
+				$out[ $order_id ] = $entry['ids'];
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * An order whose QT ran and that has no fish left to count, but a line
+	 * that says "did not come" (Received 0): its note ids and those lines —
+	 * null for any other order. No screen reads anything for it; when one of
+	 * those lines waits for its fish again the QT goes on as it was
+	 * (Early_Qt_Order::settle()).
+	 *
+	 * @param int $order_id Order.
+	 * @return array{ids: int[], lines: int[]}|null
+	 */
+	public static function asleep( $order_id ) {
+		$entry = self::entries()[ (int) $order_id ] ?? null;
+		return null !== $entry && null !== $entry['lines'] ? $entry : null;
+	}
+
+	/**
+	 * Forget what this request loaded of the options at its start: the next
+	 * read says what is stored now. Every press does it once it holds the
+	 * lock, so two people pressing at the same moment never lose one
+	 * another's (both options are read and written whole).
+	 */
+	public static function fresh() {
+		if ( function_exists( 'wp_cache_delete' ) ) {
+			wp_cache_delete( 'alloptions', 'options' );
+			wp_cache_delete( 'notoptions', 'options' );
+			wp_cache_delete( self::OPTION, 'options' );
+			wp_cache_delete( Qt_Start::PENDING_OPTION, 'options' );
+		}
+	}
+
+	/**
+	 * Keep (or, with none, drop) one order's note ids. No entry left: the
+	 * option goes. The caller holds the lock and called fresh().
+	 *
+	 * @param int        $order_id Order.
+	 * @param int[]      $ids      Its notes.
+	 * @param int[]|null $lines    Lines that "did not come": it sleeps (asleep()).
+	 */
+	public static function keep_index( $order_id, array $ids, $lines = null ) {
+		$all = array();
+		foreach ( self::entries() as $id => $entry ) {
+			$all[ $id ] = null === $entry['lines'] ? $entry['ids'] : $entry;
+		}
 		$was = $all;
 		if ( $ids ) {
-			$all[ (int) $order_id ] = array_values( array_unique( array_map( 'intval', $ids ) ) );
+			$ids                    = array_values( array_unique( array_map( 'intval', $ids ) ) );
+			$all[ (int) $order_id ] = null === $lines ? $ids : array(
+				'ids'   => $ids,
+				'lines' => array_values( array_unique( array_map( 'intval', $lines ) ) ),
+			);
 		} else {
 			unset( $all[ (int) $order_id ] );
 		}
@@ -139,7 +203,9 @@ class Early_Qt {
 	 * " · earlyqt:run|o41|3|2027-01-02|b12t2027-01-04,b14l2027-01-04" —
 	 * the order, the press (1, 2, …), Received, and every water of that
 	 * press with the QT start there ("t": a building ticked for the lines
-	 * with no tank, "l": only lines that name a tank in it);
+	 * with no tank, "l": only lines that name a tank in it) — and, where a
+	 * check-in was taken back, "~<first>~<known>": the two days of states()
+	 * as that group had them (Early_Qt_Order::given_back());
 	 * " · earlyqt:stop|o41|4"; " · earlyqt:off|o41|5|4" (press 5 takes back
 	 * press 4).
 	 *
@@ -147,7 +213,7 @@ class Early_Qt {
 	 * @param int    $order_id Order.
 	 * @param int    $gen      The press.
 	 * @param string $received Received day (run).
-	 * @param array  $set      water => { tick, qt } (run).
+	 * @param array  $set      water => { tick, qt, days? [ first, known ] } (run).
 	 * @param int    $of       The press taken back (off).
 	 * @return string
 	 */
@@ -156,7 +222,7 @@ class Early_Qt {
 		if ( 'run' === $verb ) {
 			$waters = array();
 			foreach ( $set as $water => $info ) {
-				$waters[] = $water . ( ! empty( $info['tick'] ) ? 't' : 'l' ) . $info['qt'];
+				$waters[] = $water . ( ! empty( $info['tick'] ) ? 't' : 'l' ) . $info['qt'] . ( ! empty( $info['days'] ) ? '~' . implode( '~', $info['days'] ) : '' );
 			}
 			$parts[] = (string) $received;
 			$parts[] = implode( ',', $waters );
@@ -203,13 +269,14 @@ class Early_Qt {
 		if ( 'run' === $out['verb'] ) {
 			$out['received'] = $parts[3];
 			foreach ( explode( ',', $parts[4] ) as $one ) {
-				if ( 1 !== preg_match( '/^([bs][1-9][0-9]*)([tl])([0-9]{4}-[0-9]{2}-[0-9]{2})$/', $one, $m ) || ! Replay::is_date( $m[3] ) ) {
+				$day = '[0-9]{4}-[0-9]{2}-[0-9]{2}';
+				if ( 1 !== preg_match( "/^([bs][1-9][0-9]*)([tl])($day)(?:~($day)~($day))?$/", $one, $m ) || count( array_filter( array_slice( $m, 3 ), array( Replay::class, 'is_date' ) ) ) !== count( $m ) - 3 ) {
 					return null;
 				}
 				$out['set'][ $m[1] ] = array(
 					'tick' => 't' === $m[2],
 					'qt'   => $m[3],
-				);
+				) + ( isset( $m[5] ) ? array( 'days' => array( $m[4], $m[5] ) ) : array() );
 			}
 			if ( ! Replay::is_date( $out['received'] ) || ! $out['set'] ) {
 				return null;
@@ -238,7 +305,7 @@ class Early_Qt {
 	 * interrupted since by a Stop or another building: a day To do asked
 	 * nothing is never a missed one), known = the later of it and the day
 	 * their QT start there last changed (as Missed reads a group's own
-	 * events: first_known(), day_one_changed()).
+	 * events: first_known(), day_one_changed()). ids = its notes.
 	 *
 	 * @param array[] $rows Log rows (id, note, created_at).
 	 * @param mixed   $tz   Zone (null = the site's).
@@ -247,6 +314,7 @@ class Early_Qt {
 	public static function states( array $rows, $tz = null ) {
 		$tz   = null === $tz ? Clean_Room::timezone() : $tz;
 		$gens = array();
+		$ids  = array();
 		usort(
 			$rows,
 			static function ( $a, $b ) {
@@ -255,6 +323,9 @@ class Early_Qt {
 		);
 		foreach ( $rows as $row ) {
 			$mark = self::parse( (string) ( $row['note'] ?? '' ) );
+			if ( null !== $mark ) {
+				$ids[ $mark['order'] ][] = (int) ( $row['id'] ?? 0 );
+			}
 			if ( null !== $mark && ! isset( $gens[ $mark['order'] ][ $mark['gen'] ] ) ) {
 				$gens[ $mark['order'] ][ $mark['gen'] ] = $mark + array(
 					'at'  => (string) ( $row['created_at'] ?? '' ),
@@ -284,6 +355,16 @@ class Early_Qt {
 				foreach ( array_unique( array_merge( array_keys( $track ), array_keys( $set ) ) ) as $water ) {
 					$was = $track[ $water ] ?? null;
 					$qt  = isset( $set[ $water ] ) ? (string) $set[ $water ]['qt'] : '';
+					if ( 'run' === $one['verb'] && ! empty( $set[ $water ]['days'] ) ) {
+						$track[ $water ] = array(
+							'qt'      => $qt,
+							'last'    => $qt,
+							'first'   => (string) $set[ $water ]['days'][0], // Said by the press itself: fish of a check-in taken back.
+							'changed' => (string) $set[ $water ]['days'][1],
+							'gone'    => '',
+						);
+						continue;
+					}
 					if ( null === $was || ( '' === $was['qt'] && '' !== $qt && $was['gone'] !== $day ) ) {
 						$track[ $water ] = array(
 							'qt'      => $qt,
@@ -307,6 +388,7 @@ class Early_Qt {
 			$run  = null !== $now && 'run' === $now['verb'];
 			$out[ $order_id ] = array(
 				'order'    => (int) $order_id,
+				'ids'      => $ids[ $order_id ],
 				'gen'      => (int) $last['gen'],
 				'last'     => array(
 					'verb' => (string) $last['verb'],
@@ -319,6 +401,7 @@ class Early_Qt {
 				'set'      => array(),
 			);
 			foreach ( $run ? $now['set'] : array() as $water => $info ) {
+				unset( $info['days'] );
 				$out[ $order_id ]['set'][ $water ] = $info + array(
 					'first' => (string) $track[ $water ]['first'],
 					'known' => max( (string) $track[ $water ]['first'], (string) $track[ $water ]['changed'] ),
@@ -342,6 +425,23 @@ class Early_Qt {
 			return null;
 		}
 		return self::states( (array) $store->early_rows( $ids ) )[ (int) $order_id ] ?? null;
+	}
+
+	/**
+	 * An order's record also when the index does not name it any more (every
+	 * fish was counted, or the index was lost): from its notes. A new start
+	 * goes on from there — the next press, and the days these fish were
+	 * known since —, it never begins at press 1 again. Reads the log once
+	 * for an order the index does not know; never for a screen drawn every
+	 * day.
+	 *
+	 * @param object $store    Store.
+	 * @param int    $order_id Order.
+	 * @return array|null states()'s entry.
+	 */
+	public static function record( $store, $order_id ) {
+		$state = self::of( $store, $order_id );
+		return null !== $state || ! method_exists( $store, 'early_notes' ) ? $state : ( self::states( (array) $store->early_notes( (int) $order_id ) )[ (int) $order_id ] ?? null );
 	}
 
 	/**
@@ -369,23 +469,20 @@ class Early_Qt {
 
 	/**
 	 * Build the index entry of one order again from its notes (a lost index;
-	 * an Undo that gives a line back). Reads the log once.
+	 * an Undo that gives a line back). Reads the log once. The caller holds
+	 * the lock and called fresh().
 	 *
 	 * @param object $store    Store.
 	 * @param int    $order_id Order.
 	 * @return array|null Its record.
 	 */
 	public static function find_again( $store, $order_id ) {
-		if ( ! method_exists( $store, 'early_notes' ) ) {
+		$state = self::record( $store, $order_id );
+		if ( null === $state || ( ! $state['run'] && ! $state['stopped'] ) ) {
 			return null;
 		}
-		$rows  = (array) $store->early_notes( (int) $order_id );
-		$state = self::states( $rows )[ (int) $order_id ] ?? null;
-		if ( null !== $state && ( $state['run'] || $state['stopped'] ) ) {
-			self::keep_index( $order_id, array_column( $rows, 'id' ) );
-			return $state;
-		}
-		return null;
+		self::keep_index( $order_id, $state['ids'] );
+		return $state;
 	}
 
 	/**
@@ -404,25 +501,9 @@ class Early_Qt {
 			return;
 		}
 		try {
-			self::given_back( new Store(), (int) $stay_id );
+			Early_Qt_Order::given_back( new Store(), (int) $stay_id, Clean_Room::today(), (int) ( $data['actor_id'] ?? 0 ) );
 		} catch ( \Throwable $e ) {
 			unset( $e ); // Never a broken write for the screen that made it.
-		}
-	}
-
-	/**
-	 * The store half of on_event_recorded().
-	 *
-	 * @param object $store   Store.
-	 * @param int    $stay_id Group.
-	 */
-	public static function given_back( $store, $stay_id ) {
-		foreach ( (array) $store->events( (int) $stay_id ) as $event ) {
-			$note = self::group_note( (string) ( $event['note'] ?? '' ) );
-			if ( null !== $note && ! isset( self::index()[ $note['order'] ] ) ) {
-				self::find_again( $store, $note['order'] );
-				return;
-			}
 		}
 	}
 
@@ -938,16 +1019,44 @@ class Early_Qt {
 	}
 
 	/**
+	 * What the list of fish orders says beside an order whose QT runs before
+	 * its count: order id => "QT since 01-04-27 · not checked in yet" (its
+	 * earliest building). [] at once, without a query, when there is none.
+	 *
+	 * @param object $store Store.
+	 * @param string $today Site date.
+	 * @return array<int, string>
+	 */
+	public static function list_notes( $store, $today ) {
+		$index = self::index();
+		$out   = array();
+		foreach ( $index ? self::states( (array) $store->early_rows( array_merge( ...array_values( $index ) ) ) ) : array() as $order_id => $state ) {
+			if ( isset( $index[ $order_id ] ) && $state['run'] ) {
+				$day              = self::main_day( $state['set'] );
+				/* translators: %s: date */
+				$text             = strcmp( $day, (string) $today ) > 0 ? __( 'QT starts %s', 'fishotel-misc-plugin' ) : __( 'QT since %s', 'fishotel-misc-plugin' );
+				$out[ $order_id ] = sprintf( $text, Dates::us( $day ) ) . ' · ' . __( 'not checked in yet', 'fishotel-misc-plugin' );
+			}
+		}
+		return $out;
+	}
+
+	/**
 	 * What the phone says of a bag of such an order: it is checked in at the
 	 * desk ('' = no such order).
 	 *
-	 * @param object $store Store.
-	 * @param array  $order The order (id, ref).
-	 * @param string $today Site date.
+	 * @param object $store   Store.
+	 * @param array  $order   The order (id, ref).
+	 * @param string $today   Site date.
+	 * @param int    $line_id The line the phone acts on (one that "did not come" is the desk's too: asleep()).
 	 * @return string
 	 */
-	public static function phone_text( $store, array $order, $today ) {
+	public static function phone_text( $store, array $order, $today, $line_id = 0 ) {
 		$state = self::of( $store, (int) ( $order['id'] ?? 0 ) );
+		$quiet = null === $state && (int) $line_id > 0 ? self::asleep( (int) ( $order['id'] ?? 0 ) ) : null;
+		if ( null !== $quiet && in_array( (int) $line_id, $quiet['lines'], true ) ) {
+			$state = self::states( (array) $store->early_rows( $quiet['ids'] ) )[ (int) $order['id'] ] ?? null;
+		}
 		if ( null === $state || ! $state['run'] ) {
 			return '';
 		}

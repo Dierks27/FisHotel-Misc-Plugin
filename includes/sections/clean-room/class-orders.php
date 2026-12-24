@@ -967,7 +967,7 @@ class Orders {
 			$parts = isset( $plans[ (int) $line['id'] ] ) && is_array( $plans[ (int) $line['id'] ] ) ? $plans[ (int) $line['id'] ] : array();
 			$tank  = Splits::first_tank( $store, $parts );
 			if ( ! $tank ) {
-				$tank = self::pick_tank( null !== $over ? $over['spa'] : $spa, $occupied, $order['building_id'] ?? null, $line['tank_id'] ?? null );
+				$tank = self::pick_tank( null !== $over ? Early_Qt_Order::tanks_for( $over, $line, $spa ) : $spa, $occupied, $order['building_id'] ?? null, $line['tank_id'] ?? null );
 			}
 			if ( ! $tank ) {
 				/* translators: %s: species */
@@ -1165,9 +1165,7 @@ class Orders {
 				// landed cost of the order as it now stands, as when the last line goes in through a bag.
 				Unpack_Bag::refresh_landed( $store, (int) $order['id'], $today, $settings );
 			}
-			if ( null !== $over ) {
-				Early_Qt_Order::settle( $store, (int) $order['id'], $today, $settings );
-			}
+			Early_Qt_Order::settle( $store, (int) $order['id'], $today, $settings, 'import' !== (string) ( $base['source'] ?? '' ) ); // Its last fish to count: its QT record is not read any more (also one that was stopped). Every check-in but the import's runs under the lock.
 		}
 
 		return $result;

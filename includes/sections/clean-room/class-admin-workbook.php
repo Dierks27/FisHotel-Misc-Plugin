@@ -415,6 +415,7 @@ class Admin_Workbook {
 		$year  = isset( $_GET['year'] ) ? absint( wp_unslash( $_GET['year'] ) ) : ( $years ? (int) $years[0] : 0 ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 		$rows   = array();
 		$counts = $store->batch_sale_counts();
+		$early  = Early_Qt::list_notes( $store, $today ); // Orders whose QT runs before their fish are counted (0.46.42).
 		// The fish of each order that have no product yet: one read of the products' statuses for the whole list.
 		foreach ( Admin_No_Product::mark_orders( $store, self::resolved_orders( $store, $year > 0 ? array( 'year' => $year ) : array() ) ) as $order ) {
 			$rows[] = array_merge(
@@ -423,7 +424,7 @@ class Admin_Workbook {
 					'summary'     => Orders::summary( $order ),
 					'on_sale'     => self::on_sale_cell( $order, isset( $counts[ (int) $order['id'] ] ) ? $counts[ (int) $order['id'] ] : array() ),
 					'to_identify' => self::unknown_lines( $order ),
-				)
+				) + ( isset( $early[ (int) $order['id'] ] ) ? array( 'early' => $early[ (int) $order['id'] ] ) : array() )
 			);
 		}
 		$exports = array(
@@ -1302,6 +1303,8 @@ class Admin_Workbook {
 					if ( empty( $result['error'] ) || ! empty( $result['reload'] ) ) {
 						self::flash( (string) ( $result['message'] ?? $result['error'] ), empty( $result['error'] ) );
 						$result = array( 'message' => (string) ( $result['message'] ?? $result['error'] ), 'flashed' => true ); // A page out of date reloads too: it says so there.
+					} else {
+						$result['stay'] = true; // What is missing first (a building ticked): it stays on the page until the next press.
 					}
 					break;
 				case 'tie':
@@ -1324,7 +1327,7 @@ class Admin_Workbook {
 					Box_Shares::release_lines( $store, (array) ( $current['lines'] ?? array() ) ); // Its percents are no longer remembered.
 					Splits::forget( array_column( (array) ( $current['lines'] ?? array() ), 'id' ) );
 					Qt_Start::forget_pending( $id );
-					Early_Qt::keep_index( $id, array() ); // A QT that ran before the count goes with the order; its notes stay in History.
+					Early_Qt_Order::settle( $store, $id, $today, $settings ); // A QT that ran before the count goes with the order; its notes stay in History.
 					$result = array(
 						'message'  => __( 'Fish order deleted.', 'fishotel-misc-plugin' ),
 						'redirect' => Admin::page_url( 'arrivals' ),
@@ -1355,7 +1358,7 @@ class Admin_Workbook {
 
 		self::follow_on_done( $op, (array) $result );
 		if ( ! empty( $result['error'] ) ) {
-			wp_send_json_error( array( 'message' => (string) $result['error'] ), 400 );
+			wp_send_json_error( array( 'message' => (string) $result['error'] ) + ( ! empty( $result['stay'] ) ? array( 'stay' => true ) : array() ), 400 ); // stay (0.46.42): shown until the next press.
 		}
 
 		wp_send_json_success( $result );
@@ -1435,8 +1438,16 @@ class Admin_Workbook {
 			return array( 'error' => Tie::busy_text() );
 		}
 		try {
+			Early_Qt::fresh(); // A QT of this order started, or changed, since this request began (0.46.42).
 			$current   = $store->order( (int) $order['id'] );
 			$current   = $current ? $current : $order;
+			$unsaved   = Early_Qt_Order::unsaved_where( $store, $current, $raw );
+			if ( '' !== $unsaved ) {
+				return array(
+					'error' => $unsaved,
+					'stay'  => true,
+				);
+			}
 			$looks     = Tie::looks_here( $current, Tie::families( $store->hand_stays( $today, $settings ), Clean_Room::timezone() ), (array) $store->fish_product_names(), $today );
 			$different = array_map( 'intval', isset( $raw['different'] ) && is_array( $raw['different'] ) ? $raw['different'] : array() );
 			$hold      = array_diff_key( $looks, array_flip( $different ) );
@@ -1446,7 +1457,11 @@ class Admin_Workbook {
 			}
 			$outcome = Orders::check_in( $store, $current, $today, $settings, array( 'actor_id' => (int) $actor_id ), Costing::DEFAULT_PER_BOX, $opts );
 			if ( ! empty( $outcome['refused'] ) ) {
-				return array( 'error' => implode( ' ', $outcome['errors'] ) ); // The QT of this order runs elsewhere (0.46.42): nothing written.
+				// The QT of this order runs elsewhere (0.46.42): nothing written. It stays on the page until the next press: it says what to do.
+				return array(
+					'error' => implode( ' ', $outcome['errors'] ),
+					'stay'  => true,
+				);
 			}
 			if ( ! $outcome['created'] && ! $outcome['held'] && $outcome['errors'] && isset( $opts['qt_start'] ) && '' === (string) $outcome['qt_start'] && 0 === (int) $outcome['skipped'] ) {
 				return array( 'error' => implode( ' ', $outcome['errors'] ) ); // The QT start was refused: nothing written.
@@ -2102,7 +2117,6 @@ class Admin_Workbook {
 			},
 			(int) get_current_user_id()
 		);
-		Early_Qt_Order::settle( $store, (int) $id, $today, Settings::get() );
 
 		$message  = __( 'Fish order saved.', 'fishotel-misc-plugin' );
 		$supplied = '';

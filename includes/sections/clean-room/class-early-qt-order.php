@@ -3,8 +3,9 @@
  * The QT runs before the count (0.46.42), the fish order's side: what the
  * order page's Save starts or changes, its row (Stop, Take back, Run the QT
  * now), "Start QT today" for a whole order, the QT start an answer under
- * Missed moves, and what Check in received fish takes over. Every one of
- * them writes tank-log notes and the index (Early_Qt) and nothing else.
+ * Missed moves, what Check in received fish takes over and what its Undo
+ * gives back. Every one of them writes tank-log notes and the index
+ * (Early_Qt) and nothing else, one at a time (locked()).
  *
  * @package FisHotel\Misc\Sections\Clean_Room
  */
@@ -19,6 +20,21 @@ defined( 'ABSPATH' ) || exit;
  * Class Early_Qt_Order
  */
 class Early_Qt_Order {
+
+	/**
+	 * How often a press asks for the lock, a tenth of a second apart, before
+	 * it says that someone else is at it.
+	 *
+	 * @var int
+	 */
+	const TRIES = 15;
+
+	/**
+	 * Whether this request is inside locked() already.
+	 *
+	 * @var bool
+	 */
+	private static $inside = false;
 
 	/* ============================================================== */
 	/*  Reading an order                                               */
@@ -121,9 +137,10 @@ class Early_Qt_Order {
 	 * @param string $marker   Early_Qt::marker().
 	 * @param array  $tanks    Tanks.
 	 * @param array  $base     actor_id, source.
+	 * @param int[]  $had      The order's notes until now (a state's ids).
 	 * @return bool
 	 */
-	private static function write( $store, $order_id, array $notes, $marker, array $tanks, array $base ) {
+	private static function write( $store, $order_id, array $notes, $marker, array $tanks, array $base, array $had ) {
 		$rows = array();
 		foreach ( $notes as $water => $text ) {
 			foreach ( $tanks as $tank ) {
@@ -163,7 +180,7 @@ class Early_Qt_Order {
 		if ( ! ( method_exists( $store, 'all_or_none' ) ? $store->all_or_none( $all ) : $all() ) ) {
 			return false;
 		}
-		Early_Qt::keep_index( $order_id, array_merge( Early_Qt::index()[ (int) $order_id ] ?? array(), $ids ) );
+		Early_Qt::keep_index( $order_id, array_merge( $had, $ids ) );
 		return true;
 	}
 
@@ -173,8 +190,8 @@ class Early_Qt_Order {
 	 *
 	 * @param object     $store Store.
 	 * @param array      $order The order with its lines.
-	 * @param array      $set   water => { tick, qt }.
-	 * @param array|null $state Its record now (Early_Qt::of(); null = none).
+	 * @param array      $set   water => { tick, qt, days? } (Early_Qt::marker()).
+	 * @param array|null $state Its record now (Early_Qt::record(); null = none).
 	 * @param array      $facts facts().
 	 * @param array      $base  actor_id, source.
 	 * @return bool
@@ -192,7 +209,26 @@ class Early_Qt_Order {
 			$notes[ $water ] = sprintf( __( 'Fish order %1$s, not checked in yet, is not here: its QT runs in %2$s', 'fishotel-misc-plugin' ), $ref, self::where( array_keys( $set ), $facts['tanks'] ) );
 		}
 		$marker = Early_Qt::marker( 'run', (int) $order['id'], ( null !== $state ? $state['gen'] : 0 ) + 1, self::received( $order ), $set );
-		return self::write( $store, (int) $order['id'], $notes, $marker, $facts['tanks'], $base );
+		return self::write( $store, (int) $order['id'], $notes, $marker, $facts['tanks'], $base, null !== $state ? $state['ids'] : array() );
+	}
+
+	/**
+	 * The record a NEW start goes on from: what the index names, else what
+	 * the order's notes say of an earlier run (all its fish were counted, or
+	 * the index is gone) — its next press, never press 1 again. The waters
+	 * of that earlier run are not "left": its fish are in tanks.
+	 *
+	 * @param object $store    Store.
+	 * @param int    $order_id Order.
+	 * @return array|null
+	 */
+	private static function before_start( $store, $order_id ) {
+		$state = Early_Qt::of( $store, $order_id );
+		if ( null !== $state ) {
+			return $state;
+		}
+		$state = Early_Qt::record( $store, $order_id );
+		return null !== $state ? array_merge( $state, array( 'set' => array() ) ) : null;
 	}
 
 	/**
@@ -213,20 +249,34 @@ class Early_Qt_Order {
 	}
 
 	/**
-	 * Run something under the lock every check-in and tie takes.
+	 * Run something under the lock every check-in and tie takes, with the
+	 * options as they are stored now (Early_Qt::fresh()): two people pressing
+	 * at the same moment go one after the other, and the second reads what
+	 * the first wrote. Inside itself it just runs.
 	 *
-	 * @param object   $store Store.
-	 * @param callable $do    Answers an array.
+	 * @param object   $store  Store.
+	 * @param callable $do     Answers an array.
+	 * @param bool     $anyway Never refused: with the lock not free in time it runs without it.
 	 * @return array Its answer, or { error }.
 	 */
-	private static function locked( $store, $do ) {
+	private static function locked( $store, $do, $anyway = false ) {
+		if ( self::$inside ) {
+			return $do();
+		}
 		$lock = $store->lock( Tie::LOCK );
-		if ( false === $lock ) {
+		for ( $n = 1; $n < self::TRIES && false === $lock; $n++ ) {
+			usleep( 100000 );
+			$lock = $store->lock( Tie::LOCK );
+		}
+		if ( false === $lock && ! $anyway ) {
 			return array( 'error' => Tie::busy_text() );
 		}
+		self::$inside = true;
 		try {
+			Early_Qt::fresh();
 			return $do();
 		} finally {
+			self::$inside = false;
 			if ( true === $lock ) {
 				$store->unlock( Tie::LOCK );
 			}
@@ -244,8 +294,25 @@ class Early_Qt_Order {
 	}
 
 	/**
+	 * The waters of a record by QT start: Y-m-d => water keys, earliest first.
+	 *
+	 * @param array $set A state's set.
+	 * @return array<string, string[]>
+	 */
+	private static function by_day( array $set ) {
+		$out = array();
+		foreach ( $set as $water => $info ) {
+			$out[ (string) $info['qt'] ][] = (string) $water;
+		}
+		ksort( $out );
+		return $out;
+	}
+
+	/**
 	 * "QT runs from Mon 01-04-27 for fish order 2027-A1 in Building 600 —
-	 * not checked in yet. …"
+	 * not checked in yet. …"; with the buildings on different days "QT runs
+	 * from Mon 01-04-27 in Building 500 and from Wed 01-06-27 in Building
+	 * 600 for fish order 2027-A1 — …".
 	 *
 	 * @param array   $order Order.
 	 * @param array   $set   water => { qt }.
@@ -253,8 +320,21 @@ class Early_Qt_Order {
 	 * @return string
 	 */
 	private static function started_text( array $order, array $set, array $tanks ) {
-		/* translators: 1: "Mon 01-04-27", 2: fish order ref, 3: places */
-		return sprintf( __( 'QT runs from %1$s for fish order %2$s in %3$s — not checked in yet. The To do asks for their steps from that day. Shop stock, prices and what customers read do not change until you check them in.', 'fishotel-misc-plugin' ), Qt_Start::day_words( Early_Qt::main_day( $set ) ), (string) $order['ref'], self::where( array_keys( $set ), $tanks ) );
+		$days = self::by_day( $set );
+		if ( count( $days ) > 1 ) {
+			$parts = array();
+			foreach ( $days as $day => $waters ) {
+				/* translators: 1: "Mon 01-04-27", 2: places */
+				$parts[] = sprintf( __( 'from %1$s in %2$s', 'fishotel-misc-plugin' ), Qt_Start::day_words( (string) $day ), self::where( $waters, $tanks ) );
+			}
+			$last = array_pop( $parts );
+			/* translators: 1: "from Mon 01-04-27 in Building 500", 2: the last of them, 3: fish order ref */
+			$text = sprintf( __( 'QT runs %1$s and %2$s for fish order %3$s — not checked in yet.', 'fishotel-misc-plugin' ), implode( ', ', $parts ), $last, (string) $order['ref'] );
+		} else {
+			/* translators: 1: "Mon 01-04-27", 2: fish order ref, 3: places */
+			$text = sprintf( __( 'QT runs from %1$s for fish order %2$s in %3$s — not checked in yet.', 'fishotel-misc-plugin' ), Qt_Start::day_words( Early_Qt::main_day( $set ) ), (string) $order['ref'], self::where( array_keys( $set ), $tanks ) );
+		}
+		return $text . ' ' . __( 'The To do asks for their steps from that day. Shop stock, prices and what customers read do not change until you check them in.', 'fishotel-misc-plugin' );
 	}
 
 	/* ============================================================== */
@@ -294,9 +374,16 @@ class Early_Qt_Order {
 			);
 		};
 		$received = null !== $order ? self::received( $order ) : '';
+		$moved    = null !== $order && self::settle( $store, (int) $order_id, $today, Settings::get() ); // The lines as just saved: none left to count, or one that "did not come" came.
 		$state    = null !== $order ? Early_Qt::of( $store, (int) $order_id ) : null;
 		$was      = Qt_Start::pending_day( (int) $order_id );
 		$posted   = ! empty( $raw['qt_late_save'] ) && is_scalar( $raw['qt_late_save'] );
+		if ( $moved ) {
+			return $settled( $posted ? 'kept' : '', null !== $state ? Early_Qt::main_day( $state['set'] ) : '', '', $then ? '' : 'started' ); // The page is drawn again: its QT row came or went.
+		}
+		if ( $posted && ! $then && null !== $order && isset( $raw['early_gen'] ) && is_scalar( $raw['early_gen'] ) && (int) $raw['early_gen'] !== ( null !== $state ? $state['gen'] : 0 ) ) {
+			return $settled( 'changed', '', self::changed_text() ); // A page drawn before another window started or stopped it.
+		}
 
 		if ( null !== $state && $state['run'] ) {
 			return ! $posted || $then ? $settled( $posted ? 'kept' : '', Early_Qt::main_day( $state['set'] ) ) : self::locked_save(
@@ -308,7 +395,12 @@ class Early_Qt_Order {
 			);
 		}
 
-		$kept = Qt_Start::save_pending( (int) $order_id, $raw, '' !== $received ? $received : (string) $today, $today, $exists ) + array( 'early' => '' );
+		$keep = static function () use ( $order_id, $raw, $received, $today, $exists ) {
+			return Qt_Start::save_pending( (int) $order_id, $raw, '' !== $received ? $received : (string) $today, $today, $exists ) + array( 'early' => '' );
+		};
+		// A day to keep or to forget: one at a time, so two Saves at once keep both (0.46.42). Neither: nothing to write.
+		$write = $posted && null !== $order && ( '' !== $was || '1' === ( isset( $raw['qt_late_tick'] ) && is_scalar( $raw['qt_late_tick'] ) ? (string) $raw['qt_late_tick'] : '' ) );
+		$kept  = $write ? self::locked_save( $store, $settled, $keep ) : $keep();
 		if ( 'kept' !== $kept['state'] || $then || null === $order || 'closed' === (string) $order['status'] ) {
 			return $kept;
 		}
@@ -352,7 +444,7 @@ class Early_Qt_Order {
 				if ( null !== $state && $state['run'] ) {
 					return $settled( 'changed', $kept['day'], self::changed_text() ); // Another window started it meanwhile.
 				}
-				if ( ! self::start( $store, $order, $set, $state, $facts, self::base( $actor_id ) ) ) {
+				if ( ! self::start( $store, $order, $set, self::before_start( $store, (int) $order['id'] ), $facts, self::base( $actor_id ) ) ) {
 					return array_merge( $kept, array( 'text' => $kept['text'] . ' ' . self::failed_text() ) );
 				}
 				return $settled( 'kept', $kept['day'], self::started_text( $order, $set, $facts['tanks'] ), 'started' );
@@ -423,13 +515,13 @@ class Early_Qt_Order {
 			}
 		);
 		$started = ! $gone && strcmp( $main, (string) $today ) <= 0;
-		$notes   = array();
+		$apart   = array(); // water => fish whose tank stands there.
 		foreach ( $facts['lines'] as $line ) {
 			// Once it runs, a tank typed on a line never moves it by itself: the buildings are ticked, or the check-in says so.
 			foreach ( $started ? $facts['named'][ (int) $line['id'] ] : array() as $water => $tanks ) {
 				if ( ! isset( $state['set'][ $water ] ) && ! ( 'b' === $water[0] && in_array( (int) substr( $water, 1 ), $ticked, true ) ) ) {
 					unset( $facts['named'][ (int) $line['id'] ][ $water ] );
-					$notes[] = self::elsewhere_text( (string) $line['species'], $facts['by_id'][ $tanks[0] ], $water, $state['set'], $facts['tanks'] ) . ' ' . __( 'If they stood there all along, tick that building and Save.', 'fishotel-misc-plugin' );
+					$apart[ $water ][] = self::fish_in( $line, $facts['by_id'][ $tanks[0] ] );
 				}
 			}
 		}
@@ -437,11 +529,20 @@ class Early_Qt_Order {
 		if ( $places['none'] > 0 && ( $now || $gone ) ) {
 			return $settled( 'not_kept', $main, __( 'The QT of this order runs, and no building is ticked: tick where these fish are, or press Stop on the QT row.', 'fishotel-misc-plugin' ), 'note' );
 		}
-		$set = array();
+		// The buildings may be on different days (an answer under Missed moved one): then a day typed here moves those whose
+		// QT is still to start, as the row says. All started, or none: every one.
+		$gone_by = array_filter(
+			$state['set'],
+			static function ( $info ) use ( $today ) {
+				return strcmp( (string) $info['qt'], (string) $today ) <= 0;
+			}
+		);
+		$keep    = '' !== $day && count( $gone_by ) < count( $state['set'] ) ? $gone_by : array();
+		$set     = array();
 		foreach ( $places['none'] > 0 ? array_fill_keys( array_keys( $state['set'] ), false ) + $places['set'] : $places['set'] as $water => $tick ) {
 			$set[ $water ] = array(
 				'tick' => $tick,
-				'qt'   => '' !== $day ? $day : ( $state['set'][ $water ]['qt'] ?? $main ),
+				'qt'   => '' !== $day && ! isset( $keep[ $water ] ) ? $day : ( $state['set'][ $water ]['qt'] ?? $main ),
 			);
 		}
 		ksort( $set );
@@ -455,7 +556,10 @@ class Early_Qt_Order {
 			$state['set']
 		);
 		ksort( $same );
-		$note = implode( ' ', $notes );
+		$note = '';
+		foreach ( $apart as $water => $fish ) {
+			$note = trim( $note . ' ' . self::elsewhere_text( $fish, $water, $state['set'], $facts['tanks'], $today ) . ' ' . __( 'If they stood there all along, tick that building and Save.', 'fishotel-misc-plugin' ) );
+		}
 		if ( $set === $same ) {
 			return $settled( 'kept', $main, $note, '' !== $note ? 'note' : '' );
 		}
@@ -463,8 +567,13 @@ class Early_Qt_Order {
 			return $settled( 'not_kept', $main, self::failed_text(), 'note' );
 		}
 		Qt_Start::keep_pending( (int) $order['id'], Early_Qt::main_day( $set ) );
-		$text = self::started_text( $order, $set, $facts['tanks'] );
-		if ( '' !== $day && strcmp( min( $day, $main ), (string) $today ) < 0 ) {
+		$stay = array_intersect_key( $set, $keep );
+		$text = self::started_text( $order, $stay ? array_diff_key( $set, $stay ) : $set, $facts['tanks'] );
+		foreach ( self::by_day( $stay ) as $qt => $waters ) {
+			/* translators: 1: places, 2: date */
+			$text .= ' ' . sprintf( _n( '%1$s stays on %2$s.', '%1$s stay on %2$s.', count( $waters ), 'fishotel-misc-plugin' ), self::where( $waters, $facts['tanks'] ), Dates::us( (string) $qt ) );
+		}
+		if ( ! $stay && '' !== $day && strcmp( min( $day, $main ), (string) $today ) < 0 ) {
 			$text .= ' ' . __( 'The days already gone are judged on the new day.', 'fishotel-misc-plugin' );
 		}
 		$new = array_keys( array_diff_key( $set, $same ) );
@@ -476,19 +585,38 @@ class Early_Qt_Order {
 	}
 
 	/**
-	 * "Test Goby (Tank 702) is in Building 700, but its QT has run in
-	 * Building 600 since 01-04-27."
+	 * "Test Goby (Tank 702)".
 	 *
-	 * @param string  $species Fish.
-	 * @param array   $tank    The tank.
-	 * @param string  $water   Its water.
-	 * @param array   $set     The record's waters.
-	 * @param array[] $tanks   Tanks.
+	 * @param array $line Line.
+	 * @param array $tank Its tank.
 	 * @return string
 	 */
-	private static function elsewhere_text( $species, array $tank, $water, array $set, array $tanks ) {
-		/* translators: 1: fish, 2: tank, 3: building, 4: places, 5: date */
-		return sprintf( __( '%1$s (%2$s) is in %3$s, but its QT has run in %4$s since %5$s.', 'fishotel-misc-plugin' ), $species, Layout::tank_label( $tank ), Early_Qt::water_label( $water, $tanks ), self::where( array_keys( $set ), $tanks ), Dates::us( Early_Qt::main_day( $set ) ) );
+	private static function fish_in( array $line, array $tank ) {
+		return (string) $line['species'] . ' (' . Layout::tank_label( $tank ) . ')';
+	}
+
+	/**
+	 * "Test Goby (Tank 702) is in Building 700, but its QT has run in
+	 * Building 600 since 01-04-27." — several in one sentence: "Test Goby
+	 * (Tank 702), Test Blenny (Tank 703) and 3 more are in Building 700, but
+	 * their QT …".
+	 *
+	 * @param string[] $fish  fish_in().
+	 * @param string   $water The water they are in.
+	 * @param array    $set   The record's waters.
+	 * @param array[]  $tanks Tanks.
+	 * @param string   $today Site date.
+	 * @return string
+	 */
+	private static function elsewhere_text( array $fish, $water, array $set, array $tanks, $today ) {
+		$n    = count( $fish );
+		$main = Early_Qt::main_day( $set );
+		$text = strcmp( $main, (string) $today ) > 0
+			/* translators: 1: fish and their tanks, 2: building, 3: places, 4: date */
+			? _n( '%1$s is in %2$s, but its QT starts in %3$s on %4$s.', '%1$s are in %2$s, but their QT starts in %3$s on %4$s.', $n, 'fishotel-misc-plugin' )
+			/* translators: 1: fish and their tanks, 2: building, 3: places, 4: date */
+			: _n( '%1$s is in %2$s, but its QT has run in %3$s since %4$s.', '%1$s are in %2$s, but their QT has run in %3$s since %4$s.', $n, 'fishotel-misc-plugin' );
+		return sprintf( $text, Early_Qt::names_text( $fish ), Early_Qt::water_label( $water, $tanks ), self::where( array_keys( $set ), $tanks ), Dates::us( $main ) );
 	}
 
 	/**
@@ -579,7 +707,7 @@ class Early_Qt_Order {
 					}
 					/* translators: %s: fish order ref */
 					$text = sprintf( __( 'QT stopped for fish order %s — not checked in yet', 'fishotel-misc-plugin' ), (string) $order['ref'] );
-					return self::write( $store, (int) $order['id'], array_fill_keys( array_keys( $state['set'] ), $text ), Early_Qt::marker( 'stop', (int) $order['id'], $state['gen'] + 1 ), $facts['tanks'], $base )
+					return self::write( $store, (int) $order['id'], array_fill_keys( array_keys( $state['set'] ), $text ), Early_Qt::marker( 'stop', (int) $order['id'], $state['gen'] + 1 ), $facts['tanks'], $base, $state['ids'] )
 						/* translators: %s: fish order ref */
 						? array( 'message' => sprintf( __( 'QT stopped for fish order %s. To do asks nothing more for these fish until you start it again or check them in. What was logged stays in History.', 'fishotel-misc-plugin' ), (string) $order['ref'] ) )
 						: array( 'error' => self::failed_text() );
@@ -590,10 +718,10 @@ class Early_Qt_Order {
 				if ( 'run' === $state['last']['verb'] && self::counted( $order, $facts['emptied'] ) ) {
 					return array( 'error' => __( 'Some of these fish were checked in since: change the QT start on the QT start card instead.', 'fishotel-misc-plugin' ) );
 				}
-				$waters = $state['set'] ? $state['set'] : self::last_set( $store, (int) $order['id'] );
+				$waters = $state['set'] ? $state['set'] : self::last_set( $store, $state['ids'] );
 				/* translators: 1: fish order ref */
 				$text   = 'stop' === $state['last']['verb'] ? sprintf( __( 'Stop taken back: the QT of fish order %s runs again — not checked in yet', 'fishotel-misc-plugin' ), (string) $order['ref'] ) : sprintf( __( 'QT start taken back for fish order %s — not checked in yet', 'fishotel-misc-plugin' ), (string) $order['ref'] );
-				if ( ! self::write( $store, (int) $order['id'], array_fill_keys( array_keys( $waters ), $text ), Early_Qt::marker( 'off', (int) $order['id'], $state['gen'] + 1, '', array(), $state['last']['gen'] ), $facts['tanks'], $base ) ) {
+				if ( ! self::write( $store, (int) $order['id'], array_fill_keys( array_keys( $waters ), $text ), Early_Qt::marker( 'off', (int) $order['id'], $state['gen'] + 1, '', array(), $state['last']['gen'] ), $facts['tanks'], $base, $state['ids'] ) ) {
 					return array( 'error' => self::failed_text() );
 				}
 				$now = Early_Qt::of( $store, (int) $order['id'] );
@@ -648,7 +776,7 @@ class Early_Qt_Order {
 				'qt'   => $day,
 			);
 		}
-		return self::start( $store, $order, $set, $state, $facts, $base ) ? array( 'message' => self::started_text( $order, $set, $facts['tanks'] ) ) : array( 'error' => self::failed_text() );
+		return self::start( $store, $order, $set, self::before_start( $store, (int) $order['id'] ), $facts, $base ) ? array( 'message' => self::started_text( $order, $set, $facts['tanks'] ) ) : array( 'error' => self::failed_text() );
 	}
 
 	/**
@@ -671,13 +799,13 @@ class Early_Qt_Order {
 	/**
 	 * The waters of the last run of an order that is stopped.
 	 *
-	 * @param object $store    Store.
-	 * @param int    $order_id Order.
+	 * @param object $store Store.
+	 * @param int[]  $ids   Its notes.
 	 * @return array
 	 */
-	private static function last_set( $store, $order_id ) {
+	private static function last_set( $store, array $ids ) {
 		$set = array();
-		foreach ( (array) $store->early_rows( Early_Qt::index()[ (int) $order_id ] ?? array() ) as $row ) {
+		foreach ( (array) $store->early_rows( $ids ) as $row ) {
 			$mark = Early_Qt::parse( (string) ( $row['note'] ?? '' ) );
 			$set  = null !== $mark && 'run' === $mark['verb'] ? $mark['set'] : $set;
 		}
@@ -708,6 +836,14 @@ class Early_Qt_Order {
 			'received' => '',
 			'ref'      => '',
 		);
+		if ( $write && ! self::$inside ) {
+			return self::locked(
+				$store,
+				static function () use ( $store, $order_id, $day, $waters, $base, $today, $settings, $max_late ) {
+					return self::set_day( $store, $order_id, $day, $waters, $base, $today, $settings, $max_late );
+				}
+			) + $out;
+		}
 		$order = $store->order( (int) $order_id );
 		$state = null !== $order ? Early_Qt::of( $store, (int) $order_id ) : null;
 		if ( null === $state || ! $state['run'] ) {
@@ -740,8 +876,9 @@ class Early_Qt_Order {
 	}
 
 	/**
-	 * "Start QT today" for a whole order not checked in yet (To do, the
-	 * phone's list).
+	 * "Start QT today" for an order not checked in yet (To do, the phone's
+	 * list): every building of it whose QT is still to start; one that runs
+	 * already stays on its day.
 	 *
 	 * @param object $store    Store.
 	 * @param int    $order_id Order.
@@ -755,10 +892,16 @@ class Early_Qt_Order {
 			$store,
 			static function () use ( $store, $order_id, $base, $today, $settings ) {
 				$state = Early_Qt::of( $store, (int) $order_id );
-				if ( null === $state || ! $state['run'] || strcmp( Early_Qt::main_day( $state['set'] ), (string) $today ) < 0 ) {
+				$to_do = array();
+				foreach ( null !== $state && $state['run'] ? $state['set'] : array() as $water => $info ) {
+					if ( strcmp( (string) $info['qt'], (string) $today ) >= 0 ) {
+						$to_do[] = (string) $water;
+					}
+				}
+				if ( ! $to_do ) {
 					return array( 'error' => __( 'These fish are not waiting for their QT start any more. Reload the page.', 'fishotel-misc-plugin' ) );
 				}
-				return self::set_day( $store, $order_id, (string) $today, null, $base, $today, $settings );
+				return self::set_day( $store, $order_id, (string) $today, $to_do, $base, $today, $settings ) + array( 'where' => count( $to_do ) < count( $state['set'] ) ? self::where( $to_do, (array) $store->tanks() ) : '' );
 			}
 		);
 		if ( '' !== (string) ( $out['error'] ?? '' ) ) {
@@ -772,8 +915,11 @@ class Early_Qt_Order {
 			'message' => $out['same']
 				/* translators: %s: fish order ref */
 				? sprintf( __( 'Nothing changed: the QT of fish order %s starts today already.', 'fishotel-misc-plugin' ), $out['ref'] )
-				/* translators: 1: fish order ref, 2: date */
-				: sprintf( __( 'QT started today for fish order %1$s (not checked in yet). Received stays %2$s.', 'fishotel-misc-plugin' ), $out['ref'], Dates::us( $out['received'] ) ),
+				: ( '' !== (string) $out['where']
+					/* translators: 1: places, 2: fish order ref, 3: date */
+					? sprintf( __( 'QT started today in %1$s for fish order %2$s (not checked in yet). Received stays %3$s.', 'fishotel-misc-plugin' ), $out['where'], $out['ref'], Dates::us( $out['received'] ) )
+					/* translators: 1: fish order ref, 2: date */
+					: sprintf( __( 'QT started today for fish order %1$s (not checked in yet). Received stays %2$s.', 'fishotel-misc-plugin' ), $out['ref'], Dates::us( $out['received'] ) ) ),
 		);
 	}
 
@@ -812,8 +958,15 @@ class Early_Qt_Order {
 		}
 		$pending = Qt_Start::pending_day( (int) $order['id'] );
 		$state   = Early_Qt::of( $store, (int) $order['id'] );
-		if ( null === $state && '' !== $pending ) {
-			$state = Early_Qt::find_again( $store, (int) $order['id'] ); // The index was lost: its notes say.
+		if ( null === $state && '' !== $pending && null === Early_Qt::asleep( (int) $order['id'] ) && ! self::counted( $order, $emptied ) ) {
+			// The index was lost: its notes say. (Some of its fish counted: the index went with the last one to count, and what waits now came later.)
+			$state = self::locked(
+				$store,
+				static function () use ( $store, $order ) {
+					return (array) Early_Qt::find_again( $store, (int) $order['id'] );
+				}
+			);
+			$state = isset( $state['run'] ) ? $state : null;
 		}
 		$out['gen'] = null !== $state ? $state['gen'] : 0;
 		$ticks      = array();
@@ -849,7 +1002,27 @@ class Early_Qt_Order {
 				? sprintf( __( 'QT starts %s — not checked in yet.', 'fishotel-misc-plugin' ), Qt_Start::day_words( $out['day'] ) )
 				/* translators: %s: date */
 				: sprintf( __( 'QT running since %s — not checked in yet.', 'fishotel-misc-plugin' ), Dates::us( $out['day'] ) );
-			if ( ! $here ) {
+			$days = self::by_day( array_intersect_key( $state['set'], array_column( $here, null, 'water' ) ) );
+			if ( count( $days ) > 1 ) {
+				// The buildings are on different days: each with its own.
+				$parts = array();
+				$still = array();
+				foreach ( $days as $qt => $waters ) {
+					$to_come = strcmp( (string) $qt, (string) $today ) > 0;
+					$still   = $to_come ? array_merge( $still, $waters ) : $still;
+					$parts[] = $to_come
+						/* translators: 1: "Mon 01-04-27", 2: places */
+						? sprintf( __( 'QT starts %1$s in %2$s', 'fishotel-misc-plugin' ), Qt_Start::day_words( (string) $qt ), self::where( $waters, $tanks ) )
+						/* translators: 1: date, 2: places */
+						: sprintf( __( 'QT running since %1$s in %2$s', 'fishotel-misc-plugin' ), Dates::us( (string) $qt ), self::where( $waters, $tanks ) );
+				}
+				/* translators: 1: "QT running since 01-04-27 in Building 500; QT starts Fri 01-08-27 in Building 600", 2: fish, 3: date */
+				$out['text'] = sprintf( __( '%1$s — not checked in yet. %2$s, received %3$s.', 'fishotel-misc-plugin' ), implode( '; ', $parts ), $names, Dates::us( (string) $here[0]['checkin_date'] ) );
+				if ( $still && count( $still ) < count( $here ) ) {
+					/* translators: %s: places */
+					$out['text'] .= ' ' . sprintf( __( 'Another day saved above changes %s only.', 'fishotel-misc-plugin' ), self::where( $still, $tanks ) );
+				}
+			} elseif ( ! $here ) {
 				/* translators: 1: fish order ref, 2: places */
 				$out['text'] = $lead . ' ' . sprintf( __( 'The QT of fish order %1$s ran in %2$s. Say where they stand and Save.', 'fishotel-misc-plugin' ), (string) $order['ref'], self::where( array_keys( $state['set'] ), $tanks ) );
 			} else {
@@ -912,7 +1085,7 @@ class Early_Qt_Order {
 	 * @param array   $spa   The active Spa tanks.
 	 * @param array   $plans Splits::plans().
 	 * @param string  $today Site date.
-	 * @return array|null error ('' = fine), order_id, set (water => { qt, first, known }), spa (the tanks a line with none may go in).
+	 * @return array|null error ('' = fine), order_id, set (water => { qt, first, known }), spa (the tanks a line with none may go in: tanks_for()).
 	 */
 	public static function take_over( $store, array $order, array $lines, $date, $typed, array $spa, array $plans, $today ) {
 		$state = Early_Qt::of( $store, (int) ( $order['id'] ?? 0 ) );
@@ -942,7 +1115,9 @@ class Early_Qt_Order {
 		$tanks   = (array) $store->tanks();
 		$by_id   = array_column( $tanks, null, 'id' );
 		$ticked  = Early_Qt::ticked( $state['set'] );
-		$refused = array();
+		$place   = self::where( array_keys( $state['set'] ), $tanks );
+		$apart   = array(); // water => fish whose tank stands there.
+		$none    = array(); // Fish with no tank, and none can be picked for them.
 		foreach ( $spa as $tank ) {
 			if ( in_array( Missed::tank_water( $tank ), $ticked, true ) ) {
 				$out['spa'][] = $tank;
@@ -957,20 +1132,80 @@ class Early_Qt_Order {
 			$waters = $named || isset( $listed[ (int) ( $line['tank_id'] ?? 0 ) ] ) ? Early_Qt::named_waters( $line, $named, $by_id ) : array();
 			foreach ( $waters as $water => $ids ) {
 				if ( ! isset( $state['set'][ $water ] ) ) {
-					$place     = self::where( array_keys( $state['set'] ), $tanks );
-					/* translators: 1: places the QT ran in */
-					$refused[] = self::elsewhere_text( (string) $line['species'], $by_id[ $ids[0] ], $water, $state['set'], $tanks ) . ' ' . sprintf( __( 'Choose a tank in %s, or check it in there and then move it.', 'fishotel-misc-plugin' ), $place );
+					$apart[ $water ][] = self::fish_in( $line, $by_id[ $ids[0] ] );
 				}
 			}
 			if ( ! $waters && ! $out['spa'] ) {
-				/* translators: 1: fish, 2: places */
-				$refused[] = sprintf( __( '%1$s: choose its tank in %2$s, where its QT has run.', 'fishotel-misc-plugin' ), (string) $line['species'], self::where( array_keys( $state['set'] ), $tanks ) );
+				$none[] = (string) $line['species'];
 			}
 		}
-		if ( $refused ) {
-			$out['error'] = implode( ' ', array_slice( $refused, 0, 5 ) ) . ' ' . __( 'Nothing was checked in.', 'fishotel-misc-plugin' );
+		// Lines wrong in the same way are one sentence.
+		$said = array();
+		$n    = 0;
+		foreach ( $apart as $water => $fish ) {
+			$n     += count( $fish );
+			$said[] = self::elsewhere_text( $fish, $water, $state['set'], $tanks, $today );
+		}
+		if ( $n > 0 ) {
+			/* translators: %s: places */
+			$said[] = sprintf( _n( 'Choose a tank in %s, or check it in there and then move it.', 'Choose tanks in %s, or check them in there and then move them.', $n, 'fishotel-misc-plugin' ), $place );
+		}
+		if ( $none ) {
+			/* translators: 1: fish, 2: places */
+			$said[] = sprintf( _n( '%1$s: choose its tank in %2$s, where its QT runs.', '%1$s: choose their tanks in %2$s, where their QT runs.', count( $none ), 'fishotel-misc-plugin' ), Early_Qt::names_text( $none ), $place );
+		}
+		if ( $said ) {
+			$out['error'] = self::nothing_text() . ' ' . implode( ' ', $said );
 		}
 		return $out;
+	}
+
+	/** What every refused check-in of such an order begins with. */
+	private static function nothing_text() {
+		return __( 'Nothing was checked in.', 'fishotel-misc-plugin' );
+	}
+
+	/**
+	 * The tanks one line of such a check-in is given one of (what
+	 * Orders::pick_tank() chooses from): its own Spa tank — take_over() has
+	 * checked that it stands where its QT ran —, else those of the ticked
+	 * buildings.
+	 *
+	 * @param array   $over take_over().
+	 * @param array   $line Line.
+	 * @param array[] $spa  The active Spa tanks.
+	 * @return array[]
+	 */
+	public static function tanks_for( array $over, array $line, array $spa ) {
+		return in_array( (int) ( $line['tank_id'] ?? 0 ), array_map( 'intval', array_column( $spa, 'id' ) ), true ) ? $spa : $over['spa'];
+	}
+
+	/**
+	 * A building ticked (or unticked) under "Where these fish are now" and
+	 * not saved, with Check in received fish pressed on it ('' = none): what
+	 * was ticked is never dropped without a word. The page posts the boxes
+	 * as they are and as they were drawn.
+	 *
+	 * @param object $store Store.
+	 * @param array  $order The order with its lines.
+	 * @param array  $raw   early_where_save, early_where[], early_where_drawn.
+	 * @return string
+	 */
+	public static function unsaved_where( $store, array $order, array $raw ) {
+		if ( empty( $raw['early_where_save'] ) ) {
+			return '';
+		}
+		$now = self::ids( $raw['early_where'] ?? array() );
+		if ( self::ids( $raw['early_where_drawn'] ?? '' ) === $now ) {
+			return '';
+		}
+		$state = Early_Qt::of( $store, (int) ( $order['id'] ?? 0 ) );
+		if ( null !== $state && $state['run'] ) {
+			/* translators: %s: places */
+			return self::nothing_text() . ' ' . sprintf( __( 'The building ticked on this page was changed and not saved: the QT of these fish runs in %s. Press Save first, then Check in received fish.', 'fishotel-misc-plugin' ), self::where( array_keys( $state['set'] ), (array) $store->tanks() ) );
+		}
+		return array( (int) ( $order['building_id'] ?? 0 ) ) === $now ? '' // Its own Spa building: the check-in goes there by itself.
+			: self::nothing_text() . ' ' . __( 'The building ticked on this page is not saved. Press Save first, then Check in received fish.', 'fishotel-misc-plugin' );
 	}
 
 	/**
@@ -1003,22 +1238,137 @@ class Early_Qt_Order {
 	}
 
 	/**
-	 * After a check-in, a Save or a delete: the index forgets an order that
-	 * has no fish left to count (its notes stay; an Undo of the check-in
-	 * finds them again).
+	 * The index follows the order's lines, after a check-in, a tie, a bag, a
+	 * Save or a delete: it forgets an order that has no fish left to count
+	 * (its notes stay; an Undo of the check-in finds them again). Fish that
+	 * "did not come" (Received 0, or the order closed) can still turn out to
+	 * be there: then the order sleeps in it (Early_Qt::asleep()) and, once
+	 * such a line waits again, runs on as if nothing had been typed.
 	 *
 	 * @param object $store    Store.
 	 * @param int    $order_id Order.
 	 * @param string $today    Site date.
 	 * @param array  $settings Settings.
+	 * @param bool   $held     The caller holds the lock (and called Early_Qt::fresh()).
+	 * @return bool Whether what the order page shows of it changed.
 	 */
-	public static function settle( $store, $order_id, $today, array $settings ) {
-		if ( ! isset( Early_Qt::index()[ (int) $order_id ] ) ) {
+	public static function settle( $store, $order_id, $today, array $settings, $held = false ) {
+		$order_id = (int) $order_id;
+		if ( ! isset( Early_Qt::index()[ $order_id ] ) && null === Early_Qt::asleep( $order_id ) ) {
+			return false;
+		}
+		$do  = static function () use ( $store, $order_id, $today, $settings ) {
+			$quiet = Early_Qt::asleep( $order_id );
+			$ids   = null !== $quiet ? $quiet['ids'] : ( Early_Qt::index()[ $order_id ] ?? array() );
+			$order = $ids ? $store->order( $order_id ) : null;
+			$wait  = array();
+			$out   = array(); // Lines with no fish in a tank, whatever they say.
+			if ( null !== $order ) {
+				$facts = self::facts( $store, $order, $today, $settings );
+				$wait  = 'closed' !== (string) $order['status'] ? array_map( 'intval', array_column( $facts['lines'], 'id' ) ) : array();
+				foreach ( (array) $order['lines'] as $line ) {
+					if ( empty( $line['stay_id'] ) || isset( $facts['emptied'][ (int) $line['id'] ] ) ) {
+						$out[] = (int) $line['id'];
+					}
+				}
+			}
+			if ( null === $quiet ) {
+				if ( $ids && ! $wait ) {
+					Early_Qt::keep_index( $order_id, $out ? $ids : array(), $out ? $out : null );
+				}
+				return array( 'changed' => $ids && ! $wait );
+			}
+			if ( array_intersect( $wait, $quiet['lines'] ) ) {
+				Early_Qt::keep_index( $order_id, $ids );
+				return array( 'changed' => true );
+			}
+			if ( ! array_intersect( $out, $quiet['lines'] ) ) {
+				Early_Qt::keep_index( $order_id, array() ); // Those lines are gone, or tied to a group.
+			}
+			return array( 'changed' => false );
+		};
+		$got = $held ? $do() : self::locked( $store, $do );
+		return ! empty( $got['changed'] );
+	}
+
+	/**
+	 * The Undo of a check-in of such an order gives its fish back to the
+	 * record: "not checked in yet" again, on the QT start its group had —
+	 * also when that was moved since (the QT start card, an answer under
+	 * Missed), which the record did not hear while nothing was left to count.
+	 * Then it is one more press, with the group's own days (Early_Qt::marker()).
+	 * Other fish of the order still to count in that water keep their day:
+	 * one order has one QT start in one water.
+	 *
+	 * @param object $store    Store.
+	 * @param int    $stay_id  The group whose arrival was just taken back.
+	 * @param string $today    Site date.
+	 * @param int    $actor_id Who.
+	 */
+	public static function given_back( $store, $stay_id, $today, $actor_id = 0 ) {
+		$events = (array) $store->events( (int) $stay_id );
+		$note   = null;
+		$undone = 0;
+		foreach ( $events as $event ) {
+			$read   = Early_Qt::group_note( (string) ( $event['note'] ?? '' ) );
+			$note   = null !== $read && ( null === $note || $note['id'] < (int) $event['id'] ) ? $read + array( 'id' => (int) $event['id'] ) : $note;
+			$undone = 'arrival' === (string) $event['type'] && 0 === strpos( (string) ( $event['note'] ?? '' ), Replay::NOTE_UNDO ) ? max( $undone, (int) $event['id'] ) : $undone;
+		}
+		if ( null === $note ) {
 			return;
 		}
-		$order = $store->order( (int) $order_id );
-		if ( null === $order || 'closed' === (string) $order['status'] || ! self::facts( $store, $order, $today, $settings )['lines'] ) {
-			Early_Qt::keep_index( (int) $order_id, array() );
-		}
+		$before = array_values(
+			array_filter(
+				$events,
+				static function ( $event ) use ( $undone ) {
+					return 0 === $undone || (int) $event['id'] < $undone;
+				}
+			)
+		);
+		self::locked(
+			$store,
+			static function () use ( $store, $stay_id, $today, $actor_id, $note, $before ) {
+				$settings = Settings::get();
+				$order    = $store->order( $note['order'] );
+				$state    = null !== $order ? Early_Qt::record( $store, $note['order'] ) : null;
+				if ( null === $state || ( ! $state['run'] && ! $state['stopped'] ) ) {
+					return array();
+				}
+				Early_Qt::keep_index( $note['order'], $state['ids'] );
+				if ( ! $state['run'] ) {
+					return array();
+				}
+				$stay  = (array) $store->stay( (int) $stay_id, $today, $settings );
+				$tz    = Clean_Room::timezone();
+				$fence = (int) get_option( Store::QT_START_FENCE_OPTION, 0 );
+				$qt    = (string) Replay::state( $stay, $before, $today, array( 'tz' => $tz, 'qt_start_fence' => $fence ) )['qt_start_date'];
+				$was   = $state['set'][ $note['water'] ] ?? null;
+				if ( ! Replay::is_date( $qt ) || ( null !== $was && $was['qt'] === $qt ) ) {
+					return array();
+				}
+				$facts = self::facts( $store, $order, $today, $settings );
+				foreach ( $facts['lines'] as $line ) {
+					$own = array_intersect_key( $facts['named'][ (int) $line['id'] ], $state['set'] );
+					if ( null !== $was && (int) $line['stay_id'] !== (int) $stay_id && ( $own ? isset( $own[ $note['water'] ] ) : in_array( $note['water'], Early_Qt::ticked( $state['set'] ), true ) ) ) {
+						return array(); // Others wait there: their day stays.
+					}
+				}
+				$set = array();
+				foreach ( $state['set'] as $water => $info ) {
+					$set[ $water ] = array_intersect_key( $info, array( 'tick' => 1, 'qt' => 1 ) );
+				}
+				$set[ $note['water'] ] = array(
+					'tick' => null !== $was && $was['tick'],
+					'qt'   => $qt,
+					'days' => array( $note['first'], max( $note['known'], Missed::day_one_changed( $stay, Early_Qt::known_events( $before )[0], $today, $tz, $fence ) ) ),
+				);
+				ksort( $set );
+				if ( self::start( $store, $order, $set, $state, $facts, self::base( $actor_id ) ) ) {
+					Qt_Start::keep_pending( $note['order'], Early_Qt::main_day( $set ) );
+				}
+				return array();
+			},
+			true
+		);
 	}
 }

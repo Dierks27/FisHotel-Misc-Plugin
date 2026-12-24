@@ -1515,6 +1515,10 @@ class Tie {
 			}
 			$out['all_here'] = $all_here;
 			$out['message']  = self::tie_message( $out, $order );
+			if ( $out['tied'] ) {
+				Early_Qt::fresh();
+				Early_Qt_Order::settle( $store, (int) $order_id, $today, $settings, true ); // Its QT ran before the count (0.46.42): with its last line tied nothing is left to count.
+			}
 		} finally {
 			if ( true === $lock ) {
 				$store->unlock( self::LOCK );

@@ -2391,7 +2391,12 @@ class Missed {
 				return $events ? (int) Replay::state( array( 'checkin_date' => $stay['checkin_date'] ?? null ), $events, (string) $day, array( 'tz' => $tz ) )['qty_live'] > 0 : (int) ( $stay['qty_live'] ?? 1 ) > 0;
 			};
 		};
+		// (A group whose check-in was taken back is its fish order's fish, not checked in yet, again: never one more quarantine beside them, 0.46.42.)
+		$same = array_flip( array_merge( array(), ...array_map( static function ( $one ) { return array_map( 'intval', (array) ( $one['aliases'] ?? array() ) ); }, array_values( (array) ( $in['early'] ?? array() ) ) ) ) );
 		foreach ( (array) ( $in['others'] ?? array() ) as $stay ) {
+			if ( isset( $same[ (int) ( $stay['id'] ?? 0 ) ] ) ) {
+				continue;
+			}
 			$events = array();
 			foreach ( $events_by_stay[ (int) ( $stay['id'] ?? 0 ) ] ?? array() as $event ) {
 				if ( strcmp( Replay::event_day( $event, $tz ), $today ) <= 0 ) {
