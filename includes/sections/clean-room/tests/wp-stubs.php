@@ -360,6 +360,8 @@ require_once FISHOTEL_MISC_PATH . 'includes/sections/clean-room/class-orders.php
 require_once FISHOTEL_MISC_PATH . 'includes/sections/clean-room/class-tie.php';
 require_once FISHOTEL_MISC_PATH . 'includes/sections/clean-room/class-qt-start.php';
 require_once FISHOTEL_MISC_PATH . 'includes/sections/clean-room/class-courses.php';
+require_once FISHOTEL_MISC_PATH . 'includes/sections/clean-room/class-early-qt.php';
+require_once FISHOTEL_MISC_PATH . 'includes/sections/clean-room/class-early-qt-order.php';
 require_once FISHOTEL_MISC_PATH . 'includes/sections/clean-room/class-missed.php';
 require_once FISHOTEL_MISC_PATH . 'includes/sections/clean-room/class-shelf.php';
 require_once FISHOTEL_MISC_PATH . 'includes/sections/clean-room/class-shelf-need.php';

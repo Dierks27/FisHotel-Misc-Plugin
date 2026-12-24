@@ -1523,7 +1523,9 @@ class Admin {
 		}
 		check_ajax_referer( self::NONCE_AJAX, 'nonce' );
 		$raw = wp_unslash( $_POST ); // phpcs:ignore WordPress.Security.NonceVerification.Missing -- verified above.
-		$out = self::qt_today( new Store(), isset( $raw['stays'] ) && is_scalar( $raw['stays'] ) ? (string) $raw['stays'] : '', (int) get_current_user_id(), Clean_Room::today(), Settings::get() );
+		$early = isset( $raw['early_order'] ) && is_scalar( $raw['early_order'] ) ? absint( $raw['early_order'] ) : 0;
+		// A fish order not checked in yet (0.46.42): its record says its QT start, no group does.
+		$out = $early > 0 ? Early_Qt_Order::start_today( new Store(), $early, array( 'actor_id' => (int) get_current_user_id(), 'source' => 'manual' ), Clean_Room::today(), Settings::get() ) : self::qt_today( new Store(), isset( $raw['stays'] ) && is_scalar( $raw['stays'] ) ? (string) $raw['stays'] : '', (int) get_current_user_id(), Clean_Room::today(), Settings::get() );
 		if ( '' !== $out['error'] ) {
 			wp_send_json_error( array( 'message' => $out['error'] ), 400 );
 		}
@@ -3682,7 +3684,7 @@ class Admin {
 				if ( 0 === strpos( $note, Replay::NOTE_CHECKIN ) ) {
 					return __( 'Received', 'fishotel-misc-plugin' );
 				}
-				if ( self::is_qt_start_note( $event ) ) {
+				if ( self::is_qt_start_note( $event ) || null !== Early_Qt::group_note( $note ) ) {
 					return __( 'QT start', 'fishotel-misc-plugin' );
 				}
 				return __( 'Note', 'fishotel-misc-plugin' );
@@ -3828,6 +3830,11 @@ class Admin {
 					$date = Replay::note_date( $note, Replay::NOTE_QT_START );
 					return '' !== $date ? 'QT start set to ' . Dates::us( $date ) : 'QT start back to the Received day';
 				}
+				$early = Early_Qt::group_note( $note );
+				if ( null !== $early ) {
+					/* translators: %s: date */
+					return sprintf( __( 'QT start %s, set before the check-in', 'fishotel-misc-plugin' ), Dates::us( $early['qt'] ) ); // 0.46.42: never the stored fields.
+				}
 				if ( Tie::is_note( $note ) || Tie::member_of( $note ) > 0 ) {
 					return Tie::event_text( $event ); // Tied to a fish order: in words, never the stored JSON.
 				}
@@ -3872,8 +3879,8 @@ class Admin {
 	public static function log_text( array $log ) {
 		$kind   = (string) ( $log['kind'] ?? 'note' );
 		$raw    = (string) ( $log['note'] ?? '' );
-		$answer = null !== Missed::parse( $raw ); // An answer to a missed step (0.46.39): its sentence, never its marker.
-		$note   = Missed::strip( Import::strip_marker( $raw ) );
+		$answer = null !== Missed::parse( $raw ) || null !== Early_Qt::parse( $raw ); // An answer to a missed step (0.46.39), the QT of a fish order not checked in yet (0.46.42): its sentence, never its marker.
+		$note   = Early_Qt::strip( Missed::strip( Import::strip_marker( $raw ) ) );
 		$where  = '';
 		if ( (int) ( $log['tank_id'] ?? 0 ) <= 0 && ! empty( $log['building_id'] ) ) {
 			/* translators: %s: building label */

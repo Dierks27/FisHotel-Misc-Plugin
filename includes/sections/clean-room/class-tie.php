@@ -226,7 +226,7 @@ class Tie {
 	 */
 	public static function typed_note( $text ) {
 		$text = (string) $text;
-		if ( 0 === strpos( $text, self::NOTE ) || 0 === strpos( $text, self::NOTE_WITH ) || 0 === strpos( $text, Replay::NOTE_UNDO ) || 0 === strpos( $text, Replay::NOTE_QT_START ) || 0 === strpos( $text, Unpack::BAG_NOTE ) ) {
+		if ( 0 === strpos( $text, self::NOTE ) || 0 === strpos( $text, self::NOTE_WITH ) || 0 === strpos( $text, Replay::NOTE_UNDO ) || 0 === strpos( $text, Replay::NOTE_QT_START ) || 0 === strpos( $text, Replay::NOTE_EARLY ) || 0 === strpos( $text, Unpack::BAG_NOTE ) ) {
 			return ' ' . $text;
 		}
 		return $text;

@@ -1044,6 +1044,7 @@ class Store {
 	 * emptied). The product list is left alone.
 	 */
 	public static function clear_order_fish_cache() {
+		self::$order_gen++;
 		if ( function_exists( 'delete_transient' ) ) {
 			delete_transient( self::ORDER_FISH_TRANSIENT );
 		}
@@ -1563,7 +1564,8 @@ class Store {
 	 * @param string  $today  Site date.
 	 * @param array[] $stays  Open stays, hydrated.
 	 * @param array[] $tanks  tanks() (slots with their setup).
-	 * @return array{option: array, logs: array[], events: array[]}|array Empty when nothing is in quarantine.
+	 * @return array{option: array, logs: array[], events: array[], others: array[], early?: array[]}|array Empty when nothing is in quarantine.
+	 *         early (0.46.42, only when there are any): Early_Qt::stand_ins().
 	 */
 	public static function missed_history( $reader, $today, array $stays, array $tanks ) {
 		if ( ! Replay::is_date( $today ) || ! class_exists( __NAMESPACE__ . '\\Missed' ) ) {
@@ -1588,7 +1590,13 @@ class Store {
 			$open[]  = $stay;
 			$extra[] = $quarantine[ $tank ];
 		}
-		if ( ! $ids ) {
+		// Fish orders whose QT runs before their fish are counted (0.46.42): read as the groups they will be. None: nothing is read.
+		$early = Early_Qt::waiting( $reader, (string) $today, $stays, $tanks );
+		foreach ( $early as $one ) {
+			$open[]  = $one;
+			$extra[] = (string) ( $quarantine[ $one['tank_id'] ] ?? '' );
+		}
+		if ( ! $ids && ! $early ) {
 			return array();
 		}
 		$option = Missed::ensure_since( (string) $today );
@@ -1627,7 +1635,7 @@ class Store {
 			'logs'   => (array) ( $rows['logs'] ?? array() ),
 			'events' => (array) ( $rows['events'] ?? array() ),
 			'others' => $others,
-		);
+		) + ( $early ? array( 'early' => $early ) : array() );
 	}
 
 	/**
@@ -1733,6 +1741,7 @@ class Store {
 		// What was missed in quarantine, and how the medication runs stand (0.46.39): worked out first, so every
 		// group's To do, its planned Clean Room day and the list all run on the same answer.
 		$missed = null;
+		$early  = (array) ( $history['early'] ?? array() ); // Fish not checked in yet whose QT runs (0.46.42): beside the groups, never in a tank.
 		if ( $per_building && $history ) {
 			$seen = array();
 			foreach ( $tanks as $tank ) {
@@ -1750,6 +1759,7 @@ class Store {
 						'logs'      => (array) ( $history['logs'] ?? array() ),
 						'events'    => (array) ( $history['events'] ?? array() ),
 						'others'    => (array) ( $history['others'] ?? array() ),
+						'early'     => $early,
 						'today'     => (string) $today,
 					)
 				);
@@ -1812,7 +1822,7 @@ class Store {
 			if ( Layout::is_slot( $tank ) ) {
 				// Its own schedule, its own clock — and nothing at all while it is free.
 				$water        = ! empty( $tank['setup']['id'] ) ? 's' . (int) $tank['setup']['id'] : '';
-				$tank['todo'] = ! empty( $tank['setup'] ) && $protocol ? Todo::temp_todo( (array) $tank['setup'], $tank['occupants'], $today, $mine, null !== $missed && isset( $missed['water_steps'][ $water ] ) ? $missed['water_steps'][ $water ] : null ) : array();
+				$tank['todo'] = ! empty( $tank['setup'] ) && $protocol ? Todo::temp_todo( (array) $tank['setup'], $early ? array_merge( $tank['occupants'], Early_Qt::in_water( $early, $water ) ) : $tank['occupants'], $today, $mine, null !== $missed && isset( $missed['water_steps'][ $water ] ) ? $missed['water_steps'][ $water ] : null ) : array();
 			} else {
 				if ( $per_building ) {
 					$building = isset( $by_id[ (int) $tank['building_id'] ] ) ? $by_id[ (int) $tank['building_id'] ] : array();
@@ -1839,7 +1849,7 @@ class Store {
 			);
 		}
 
-		$list = Todo::build( $buildings, $out, $protocol, $rows, $today, $settings, $fast, $missed );
+		$list = Todo::build( $buildings, $out, $protocol, $rows, $today, $settings, $fast, $missed, $early );
 		if ( $reserve ) {
 			$list['pull'] = isset( $reserve['pull'] ) ? $reserve['pull'] : null; // Reserve::pull(): which tank each fish of today's boxes comes out of.
 			$list['lost'] = isset( $reserve['lost'] ) ? $reserve['lost'] : array(); // The fish that shipped and whose tank was not found.
@@ -3386,7 +3396,7 @@ class Store {
 	 * @param string $reason   The move reason (goes in both move events' notes).
 	 * @return array{stay_id: int, event_ids: int[]}|false
 	 */
-	public function split_stay( array $stay, $qty, array $to_tank, array $base, $today, array $settings, $reason = '' ) {
+	public function split_stay( array $stay, $qty, array $to_tank, array $base, $today, array $settings, $reason = '', $at = '' ) {
 		$qty = (int) $qty;
 		if ( $qty < 1 || $qty >= (int) $stay['qty_live'] ) {
 			return false;
@@ -3401,7 +3411,9 @@ class Store {
 		// clock that went back), that event's time: the split sorts after everything already on the
 		// group, so it never finds fewer fish than it moves and reads as a whole-group move (0.46.37).
 		$events = isset( $stay['events'] ) && is_array( $stay['events'] ) ? $stay['events'] : (array) $this->events( (int) $stay['id'] );
-		$now    = Replay::after_events( $events, gmdate( 'Y-m-d H:i:s' ), gmdate( 'Y-m-d H:i:s' ) );
+		// ($at, 0.46.42: with the arrival it belongs to — the sister of an order whose QT ran before its count stood in
+		// its tank since the day the fish came.)
+		$now    = '' !== (string) $at ? (string) $at : Replay::after_events( $events, gmdate( 'Y-m-d H:i:s' ), gmdate( 'Y-m-d H:i:s' ) );
 		$ids    = array();
 		foreach ( self::split_events( $stay, (int) $sister, $qty, (int) $to_tank['id'], $base, $now, $reason ) as $step ) {
 			$written = $this->record_event( $step['stay_id'], $step['event'], $today, $settings );
@@ -3943,6 +3955,61 @@ class Store {
 		}
 
 		return is_array( $rows ) ? $rows : array();
+	}
+
+	/**
+	 * Tank-log rows by id (0.46.42, Early_Qt: the notes that say an order's
+	 * QT runs before its fish are counted).
+	 *
+	 * @param int[] $ids Log ids.
+	 * @return array[] id, note, created_at; as written.
+	 */
+	public function early_rows( array $ids ) {
+		$ids = array_filter( array_map( 'intval', $ids ) );
+		if ( ! self::tables_exist() || ! $ids ) {
+			return array();
+		}
+		global $wpdb;
+		$rows = $wpdb->get_results( 'SELECT id, note, created_at FROM ' . self::table( 'tank_logs' ) . ' WHERE id IN (' . implode( ',', $ids ) . ') ORDER BY id ASC', ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- integers only.
+		return is_array( $rows ) ? $rows : array();
+	}
+
+	/**
+	 * The same notes of one order, found by their hidden marker (a lost index,
+	 * the Undo of a check-in). Reads the whole log: never on a screen drawn
+	 * every day.
+	 *
+	 * @param int $order_id Order.
+	 * @return array[] id, note, created_at; as written.
+	 */
+	public function early_notes( $order_id ) {
+		if ( ! self::tables_exist() || (int) $order_id <= 0 ) {
+			return array();
+		}
+		global $wpdb;
+		$rows = $wpdb->get_results(
+			$wpdb->prepare( 'SELECT id, note, created_at FROM ' . self::table( 'tank_logs' ) . " WHERE kind = 'note' AND note LIKE %s ORDER BY id ASC", '%' . $wpdb->esc_like( Early_Qt::MARK ) . '%' . $wpdb->esc_like( '|o' . (int) $order_id . '|' ) . '%' ), // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+			ARRAY_A
+		);
+		return is_array( $rows ) ? $rows : array();
+	}
+
+	/**
+	 * How many times something the fish orders not checked in yet are read
+	 * from was written in this request (orders, lines, what the missed steps
+	 * read): Early_Qt::waiting() keeps its answer while it stays the same.
+	 *
+	 * @var int
+	 */
+	private static $order_gen = 0;
+
+	/**
+	 * See $order_gen.
+	 *
+	 * @return string
+	 */
+	public function early_generation() {
+		return self::$order_gen . '.' . self::$missed_gen;
 	}
 
 	/**
@@ -5891,6 +5958,7 @@ class Store {
 	 *
 	 * @param array $filters year (int), status (string), supplier (string), open (bool: every
 	 *                       status but closed), refs (string[]: only the orders with these refs),
+	 *                       ids (int[]: only these orders),
 	 *                       limit (int).
 	 * @return array[] Hydrated headers (+ line_count).
 	 */
@@ -5926,6 +5994,13 @@ class Store {
 			}
 			$where[] = 'o.ref IN (' . implode( ',', array_fill( 0, count( $refs ), '%s' ) ) . ')';
 			$params  = array_merge( $params, $refs );
+		}
+		if ( isset( $filters['ids'] ) ) {
+			$ids = array_filter( array_map( 'intval', (array) $filters['ids'] ) ); // The orders whose QT runs before their count (Early_Qt, 0.46.42).
+			if ( ! $ids ) {
+				return array();
+			}
+			$where[] = 'o.id IN (' . implode( ',', $ids ) . ')';
 		}
 		$params[] = isset( $filters['limit'] ) ? max( 1, min( self::ORDERS_LIMIT, (int) $filters['limit'] ) ) : self::ORDERS_LIMIT;
 
@@ -6190,6 +6265,7 @@ class Store {
 			return false;
 		}
 		$data['updated_at'] = gmdate( 'Y-m-d H:i:s' );
+		self::$order_gen++;
 
 		global $wpdb;
 
