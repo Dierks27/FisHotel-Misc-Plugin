@@ -572,6 +572,7 @@ class Early_Qt_Order {
 		}
 		$facts = self::facts( $store, $order, $today, Settings::get(), true );
 		$old   = self::facts( $store, $before, $today, Settings::get(), true );
+		$waits = array_map( 'intval', array_column( self::facts( $store, $order, $today, Settings::get() )['lines'], 'id' ) );
 		$posted = ! empty( $raw['early_where_save'] );
 		$now    = array_map( 'intval', array_map( static function ( $water ) { return substr( $water, 1 ); }, array_keys( array_filter( $state['set'], static function ( $info ) { return $info['tick']; } ) ) ) );
 		$ticked = $posted ? self::ticked_of( $store, $raw, $order ) : $now;
@@ -580,8 +581,9 @@ class Early_Qt_Order {
 		$apart   = array(); // water => fish whose tank stands there.
 		foreach ( $facts['lines'] as $line ) {
 			// Once it runs, a tank typed on a line never moves it by itself: the buildings are ticked, or the check-in says so.
-			// One typed on a line that "did not come" never does, and is not worth a word: it is in no tank.
-			$came = 0 !== $line['qty_received'];
+			// That of a line that waits for nothing never does, and is not worth a word: it "did not come", or is a fish nobody
+			// ordered whose bags were taken back.
+			$came = in_array( (int) $line['id'], $waits, true );
 			foreach ( $started || ! $came ? $facts['named'][ (int) $line['id'] ] : array() as $water => $tanks ) {
 				if ( ! isset( $state['set'][ $water ] ) && ! ( 'b' === $water[0] && in_array( (int) substr( $water, 1 ), $ticked, true ) ) ) {
 					unset( $facts['named'][ (int) $line['id'] ][ $water ], $old['named'][ (int) $line['id'] ][ $water ] );

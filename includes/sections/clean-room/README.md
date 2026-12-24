@@ -2908,8 +2908,9 @@ the lists treat them as fish that are checked in.
   since: the page's row says so, and in which building To do reads the fish
   now. A line with nothing in **Ordered** waits again like any
   other. Only a fish nobody ordered, whose bags were all put in and taken
-  back on the phone, does not: nothing waits for it there either (until a
-  Received number is typed for it).
+  back on the phone, does not: nothing waits for it there either, and a Save
+  does not name its tank or its building (until a Received number is typed
+  for it).
 - **A bag put in with the phone before the QT of its order ran, taken back
   after**: its fish go on where they stood, on the QT start their group had
   — where others of the order wait in that water, on the day of those — and
@@ -3026,6 +3027,14 @@ writes.
   the order page does not change the counts of a line that had a group
   (as before). With nothing in Ordered, the phone's list of orders to unpack
   does not count that line (as before): it is checked in at the desk anyway.
+- The last line of an order typed as all dead (Received 5, DOA 5), then the
+  loss taken back in History: the fish are on QT start = Received, not on
+  the order's own. Change the QT start on their group.
+- With the two buildings on different days and the earlier one counted, the
+  list of fish orders and the phone still say the order's earliest day; the
+  order page's row says the right one.
+- An order that was stopped and wholly counted, then a line added with a tank
+  typed on it: the Save starts its QT, and says so. Press Stop if not wanted.
 - Rolled back to 0.46.41: the record reads as notes with their marker in
   History, nothing asks for these fish, and the kept day is there for the
   check-in. Forward again, it runs on.

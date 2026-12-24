@@ -890,6 +890,27 @@ check( 'a bag of a fish nobody ordered taken back: it is not waited for', false 
 eq_save( $s, $o, $r, array( 'lines' => array( $id => array( 'qty_received' => '2' ) ) ) );
 check( 'Received 2 typed for it: To do and the row name it', false !== strpos( eq_grey( $s, $r )['b6'][0] ?? '', '— Test Dart, Test Tang.' ) && false !== strpos( od_panel( $s, $o, $r )['text'], 'Test Dart, Test Tang in Building 600' ), json_encode( eq_grey( $s, $r ) ) );
 
+// The same in the other building: a wrong fish, its bag taken back. It waits for nothing, so no Save says it stands
+// there, and no Save adds that building — whether the QT runs already or is still to start.
+foreach ( array( 'it runs' => $r, 'it is still to start' => '2026-12-04' ) as $when => $start ) {
+	$s   = od_room( $r );
+	$o   = eq_order( $s, '2027-U5', array( array( 'Test Dart', 0 ), array( 'Test Tang', 4 ) ), $r, 6 );
+	$ids = od_ids( $s, $o );
+	od_bag( $s, $o, $ids[0], 2, $r, 'bag0000009', 511 );
+	check( "$when: the wrong fish is taken back out of the other building", od_undo_last( $s, $o, $ids[0], $r ) && tank_id( $s, 511 ) === (int) $s->order( $o )['lines'][0]['tank_id'] );
+	$said = (string) eq_save( $s, $o, $r, array( 'qt' => $start ) )['message'];
+	check( "$when: the Save that starts it names Building 600 only", false !== strpos( $said, 'Building 600' ) && false === strpos( $said, 'Building 500' ) && false === strpos( $said, 'Test Dart' ), $said );
+	$gen = Early_Qt::of( $s, $o )['gen'];
+	foreach ( array( 'the next Save', 'and the one after' ) as $again ) {
+		check_same( "$when: $again has nothing to say", 'Fish order saved.', (string) eq_save( $s, $o, $r )['message'] );
+	}
+	check_same( "$when: and nothing is written", array( $gen, array( 'b6' ) ), array( Early_Qt::of( $s, $o )['gen'], array_keys( Early_Qt::of( $s, $o )['set'] ) ) );
+	od_day( $s, $start );
+	check_same( "$when: only Building 600 is asked for it", array( 'b6' ), array_keys( eq_grey( $s, $start ) ) );
+	eq_save( $s, $o, $start, array( 'lines' => array( $ids[0] => array( 'qty_received' => '2' ) ) ) );
+	check( "$when: a number typed for it: it is there after all, and the page says where", false !== strpos( (string) eq_save( $s, $o, $start )['message'] . od_panel( $s, $o, $start )['text'], 'Building 500' ) );
+}
+
 echo "22. The Tank box of a line taken back\n";
 
 // (Every other way a check-in is taken back: early-qt-taken-back-test.php.)

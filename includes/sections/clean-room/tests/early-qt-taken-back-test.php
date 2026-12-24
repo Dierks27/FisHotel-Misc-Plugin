@@ -16,7 +16,9 @@
  *          were before the Undo (after the Undo, the Save and the check-in) —
  *          but one order has one QT start in one water: a bag's fish that are
  *          read where others of the order wait are on the day of those;
- *   save   a Save with nothing typed stores nothing and moves nothing;
+ *   save   a Save with nothing typed stores nothing, moves nothing and has
+ *          nothing to say (but where to say where the fish are, once their
+ *          temporary tank is gone);
  *   agree  the order page, the list of fish orders, To do, the phone and
  *          the Board say "not checked in yet" together, or none of them;
  *   way    there is always a way forward, and the page names it;
@@ -152,6 +154,19 @@ function tb_save( $s, $o, array $post = array() ) {
 	global $today;
 	tb_tick( $s );
 	return eq_save( $s, $o, $today, $post );
+}
+/** A Save with nothing typed: what it says. */
+function tb_plain( $t, $now ) {
+	$state = Early_Qt::of( $t->s, $t->o );
+	$asks  = null !== $state && $state['run'] && ! Early_Qt::standing( $state['set'], $t->s->tanks() );
+	$said  = (string) ( tb_save( $t->s, $t->o )['message'] ?? '' );
+	$want  = '';
+	if ( 'stopped' === $now ) {
+		$want = '( Start QT late kept for Check in received fish: QT starts \w{3} 12-0\d-26\.)?'; // (The day of a stopped QT is still the one of the check-in.)
+	} elseif ( $asks ) {
+		$want = ' The QT of this order runs, and no building is ticked: tick where these fish are, or press Stop on the QT row\.'; // (Their temporary tank is gone, and nobody said where they are.)
+	}
+	tb_is( $t, 'save', 1 === preg_match( "/^Fish order saved\.$want$/", $said ), "$now, a Save with nothing typed says: $said" );
 }
 
 /**
@@ -315,7 +330,7 @@ function tb_stopped( $t, $waits ) {
 		tb_is( $t, 'way', ( ( $waits || $t->others ) ? 'The QT of these fish is stopped: To do asks nothing for them. They are not checked in yet.' : '' ) === $page['row'], "$now, stopped: the page says '{$page['row']}'" );
 		if ( 'after the Undo' === $now ) {
 			$was = tb_stored( $t );
-			tb_save( $t->s, $t->o );
+			tb_plain( $t, 'stopped' );
 			tb_is( $t, 'save', $was === tb_stored( $t ), $was . ' <> ' . tb_stored( $t ) );
 		}
 	}
@@ -401,7 +416,7 @@ function tb_back( $t ) {
 	$t->apart = $t->gone && ( $bag || 'the other did not come' === $row['rest'] ); // (These fish bring their own day into the building they are read in.)
 	tb_same( $t, 'after the Undo', ( $t->named || ! $waits ) && ! $t->apart );
 	$was = tb_stored( $t );
-	tb_save( $t->s, $t->o );
+	tb_plain( $t, 'after the Undo' );
 	tb_is( $t, 'save', $was === tb_stored( $t ), $was . ' <> ' . tb_stored( $t ) );
 	tb_same( $t, 'after the Save', ( $t->named || ! $waits ) && ! $t->apart );
 	return $waits;
@@ -423,7 +438,7 @@ function tb_again( $t ) {
 		tb_save( $t->s, $t->o, array( 'lines' => array( $goby => array( 'qty_received' => $typed ) ) ) );
 		tb_is( $t, 'save', ( '' === $typed ? null : 0 ) === $t->s->order( $t->o )['lines'][0]['qty_received'], "Received '$typed' is stored as something else" );
 		tb_agree( $t, $named, "Received '$typed'" );
-		tb_save( $t->s, $t->o );
+		tb_plain( $t, "Received '$typed'" );
 		tb_agree( $t, $named, "Received '$typed', saved again" );
 	}
 	if ( $t->gone && ! $t->others ) { // "Say where they stand and Save."
@@ -447,7 +462,7 @@ function tb_again( $t ) {
 	if ( ! $t->stopped ) {
 		tb_agree( $t, false, 'checked in again' );
 	}
-	tb_save( $t->s, $t->o );
+	tb_plain( $t, 'checked in again' );
 	tb_is( $t, 'save', $was === tb_stored( $t ), 'after the check-in' );
 }
 
