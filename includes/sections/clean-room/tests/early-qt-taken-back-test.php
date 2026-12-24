@@ -7,7 +7,8 @@
  * Ordered x Received afterwards x the order open, or closed and opened
  * again x the QT start. In every row: the Undo as History makes it, a plain
  * Save as the drawn page posts it (nothing typed), Received as the row
- * says, then Check in received fish again. The rules, for every row:
+ * says, then Check in received fish again, and one more bag with the phone.
+ * The rules, for every row:
  *
  *   water  the fish go back to the water they were in — or, their temporary
  *          tank being gone, the page says so and where they are read now;
@@ -19,7 +20,15 @@
  *   agree  the order page, the list of fish orders, To do, the phone and
  *          the Board say "not checked in yet" together, or none of them;
  *   way    there is always a way forward, and the page names it;
- *   quiet  an order with nothing left to count never says that it has.
+ *   quiet  an order with nothing left to count never says that it has, and a
+ *          QT that was stopped never runs again by itself;
+ *   bag    one more bag of a line that is in: the phone takes it once every
+ *          line is in, else it says what comes first.
+ *
+ * Three more cases stand beside every way and place, not beside everything
+ * (tb_rows()): the other line "did not come"; the QT was stopped before the
+ * count; a tank of a building where the QT does not run is tried first — Check
+ * in refuses it, and a plain Save follows.
  *
  * A split is taken back whole, as History does it: its part goes back into
  * the first tank; the check-in itself is one more Undo. A phone bag is one
@@ -56,6 +65,43 @@ $table = array(
 	'order'    => array( 'open', 'closed, then opened' ),
 	'qt'       => array( 'as saved', 'moved', 'moved and moved back' ),
 );
+/** The rows: the whole table, and the three cases beside it. */
+function tb_rows() {
+	global $table;
+	$rows = array( array() );
+	foreach ( $table as $what => $values ) {
+		$next = array();
+		foreach ( $rows as $row ) {
+			foreach ( $values as $value ) {
+				$next[] = $row + array( $what => $value );
+			}
+		}
+		$rows = $next;
+	}
+	foreach ( $table['back'] as $back ) {
+		foreach ( $table['where'] as $where ) {
+			$row = array( 'back' => $back, 'where' => $where, 'rest' => 'the only line', 'ordered' => 'filled', 'received' => 'as it was', 'order' => 'open', 'qt' => 'as saved' );
+			foreach ( $table['order'] as $order ) {
+				foreach ( $table['qt'] as $moved ) {
+					$rows[] = array_merge( $row, array( 'rest' => 'the other did not come', 'order' => $order, 'qt' => $moved ) );
+				}
+				foreach ( $table['rest'] as $rest ) {
+					$rows[] = array_merge( $row, array( 'rest' => $rest, 'order' => $order, 'qt' => 'stopped before the count' ) );
+				}
+			}
+			foreach ( $table['rest'] as $rest ) {
+				$rows[] = array_merge( $row, array( 'rest' => $rest, 'received' => 'another building tried' ) );
+			}
+		}
+	}
+	return array_filter(
+		$rows,
+		static function ( $row ) {
+			return ( 'as it was' === $row['received'] || ! in_array( $row['back'], array( 'a part of a split', 'a late bag' ), true ) ) // (The line is still in: it has no box to type in.)
+				&& ( 'stopped before the count' !== $row['qt'] || 'a phone bag' !== $row['back'] || 'the only line' !== $row['rest'] ); // (Nothing ran: nothing to stop.)
+		}
+	);
+}
 $received = '2026-12-02';
 $qt       = '2026-12-04';
 $other    = '2026-12-05';
@@ -146,16 +192,24 @@ function tb_room( array $row ) {
 			answer( $s, $today, $item, 'skip', array( 'reason' => 'test' ) );
 		}
 	}
+	if ( 'the other did not come' === $row['rest'] ) {
+		tb_save( $s, $o, array( 'lines' => array( $ids[1] => array( 'qty_received' => '0' ) ) ) );
+	}
+	if ( 'stopped before the count' === $row['qt'] ) {
+		tb_tick( $s );
+		od_press( $s, $o, 'early_stop', $today );
+	}
+	$both = isset( $ids[1] ) && ! in_array( $row['rest'], array( 'others wait', 'the other did not come' ), true );
 	if ( ! $bag ) {
 		$tank   = 'a tank of the ticked building' === $row['where'] && ! $split ? 621 : 0;
-		$counts = array( $ids[0] => array( 5, 0, $tank ) ) + ( isset( $ids[1] ) && 'others wait' !== $row['rest'] ? array( $ids[1] => array( 4 ) ) : array() );
+		$counts = array( $ids[0] => array( 5, 0, $tank ) ) + ( $both ? array( $ids[1] => array( 4 ) ) : array() );
 		tb_tick( $s );
 		eq_checkin( $s, $o, $today, $counts );
-	} elseif ( isset( $ids[1] ) && 'others wait' !== $row['rest'] ) {
+	} elseif ( $both ) {
 		tb_tick( $s );
 		eq_checkin( $s, $o, $today, array( $ids[1] => array( 4 ) ) );
 	}
-	foreach ( 'as saved' === $row['qt'] ? array() : ( 'moved' === $row['qt'] ? array( $other ) : array( $other, $qt ) ) as $day ) {
+	foreach ( array( 'moved' => array( $other ), 'moved and moved back' => array( $other, $qt ) )[ $row['qt'] ] ?? array() as $day ) {
 		tb_tick( $s );
 		Qt_Start::set_for_order( $s, $s->order( $o ), $day, $base, $today, $settings );
 	}
@@ -173,18 +227,20 @@ function tb_room( array $row ) {
 /** Who says "not checked in yet" now: the list, the page, the phone; To do and the Board by water, with their words. */
 function tb_said( $s, $o, array $page ) {
 	global $settings, $today;
-	$grey  = eq_grey( $s, $today );
+	$grey  = array();
 	$board = array();
 	foreach ( $s->room( $today, $settings, $GLOBALS['protocols'] )['todo']['blocks'] as $block ) {
 		if ( ! empty( $block['early'] ) ) {
-			$board[ 'temp' === $block['type'] ? 's' . $block['setup_id'] : 'b' . $block['building_id'] ] = implode( ' ', array_column( $block['early'], 'board' ) );
+			$water           = 'temp' === $block['type'] ? 's' . $block['setup_id'] : 'b' . $block['building_id'];
+			$grey[ $water ]  = implode( ' ', array_column( $block['early'], 'text' ) );
+			$board[ $water ] = implode( ' ', array_column( $block['early'], 'board' ) );
 		}
 	}
 	return array(
 		'list'  => (string) ( Early_Qt::list_notes( $s, $today )[ $o ] ?? '' ),
 		'page'  => $page['row'],
 		'phone' => (string) Unpack_Bag::screen( $s, $o, $today, $settings )['order']['refusal'],
-		'grey'  => array_map( static function ( $lines ) { return implode( ' ', $lines ); }, $grey ),
+		'grey'  => $grey,
 		'board' => $board,
 	);
 }
@@ -196,7 +252,7 @@ function tb_is( $t, $rule, $true, $what = '' ) {
 	}
 }
 /** What every screen says must fit who waits: the first line ($goby), and others of the order. */
-function tb_agree( $t, $goby, $now ) {
+function tb_agree( $t, $goby, $now, $apart = false ) {
 	global $today;
 	$page   = eq_page( $t->s, $t->o, $today );
 	$said   = tb_said( $t->s, $t->o, $page );
@@ -212,7 +268,7 @@ function tb_agree( $t, $goby, $now ) {
 	foreach ( array( 'To do' => $said['grey'], 'the Board' => $said['board'] ) as $who => $texts ) {
 		$names = false;
 		foreach ( $texts as $text ) {
-			$names = $names || false !== strpos( $text, 'Test Goby' ) || ( $t->gone && false === strpos( $text, 'Test ' ) ); // (A line with no tank in one of two buildings: the order is named there, not its fish.)
+			$names = $names || false !== strpos( $text, 'Test Goby' ) || ( ( $t->gone || $apart ) && false === strpos( $text, 'Test ' ) ); // (A line with no tank in one of two buildings: the order is named there, not its fish.)
 		}
 		tb_is( $t, 'agree', ( $goby && $places ) === $names, array( "$now: $who says", $texts ) );
 	}
@@ -229,10 +285,57 @@ function tb_same( $t, $now, $asked = true ) {
 	tb_is( $t, 'same', '' === $diff, "$now: $diff" );
 }
 
+/** One more bag of the line with the phone, once it is in again. */
+function tb_bag( $t ) {
+	global $today, $settings;
+	$goby  = $t->ids[0];
+	$state = Early_Qt::of( $t->s, $t->o );
+	$runs  = null !== $state && $state['run'];
+	tb_is( $t, 'bag', $runs === ( $t->others && ! $t->stopped ), 'whether it runs before one more bag' );
+	$had  = tb_where( $t->s, $goby );
+	$was  = count( $t->s->events );
+	$tank = (int) $t->s->stay( (int) $t->s->lines[ $goby ]['stay_id'], $today, $settings )['tank_id'];
+	tb_tick( $t->s );
+	$said = od_bag( $t->s, $t->o, $goby, 1, $today, 'bag0000009', (int) $t->s->tank( $tank )['number'] );
+	if ( $runs ) {
+		tb_is( $t, 'bag', $was === count( $t->s->events ) && false !== strpos( $said, 'Check those in at the desk first' ), $said );
+		return;
+	}
+	tb_is( $t, 'bag', $was < count( $t->s->events ) && 0 === strpos( $said, 'Line 1 Test Goby: ' ) && $had === tb_where( $t->s, $goby ), $said );
+	tb_is( $t, 'quiet', array() === Early_Qt::list_notes( $t->s, $today ), 'one more bag, and the list names the order' );
+}
+
+/** The Undo of a row whose QT was stopped before the count, and a plain Save: nothing runs, nobody says that it does. */
+function tb_stopped( $t, $waits ) {
+	global $today;
+	foreach ( array( 'after the Undo', 'after the Save' ) as $now ) {
+		$page = eq_page( $t->s, $t->o, $today );
+		$said = tb_said( $t->s, $t->o, $page );
+		tb_is( $t, 'quiet', array( '', '', array(), array() ) === array( $said['list'], $said['phone'], $said['grey'], $said['board'] ), array( "$now, stopped", $said ) );
+		tb_is( $t, 'way', ( ( $waits || $t->others ) ? 'The QT of these fish is stopped: To do asks nothing for them. They are not checked in yet.' : '' ) === $page['row'], "$now, stopped: the page says '{$page['row']}'" );
+		if ( 'after the Undo' === $now ) {
+			$was = tb_stored( $t );
+			tb_save( $t->s, $t->o );
+			tb_is( $t, 'save', $was === tb_stored( $t ), $was . ' <> ' . tb_stored( $t ) );
+		}
+	}
+	if ( $t->gone || 'a temporary tank' === $t->row['where'] ) {
+		// As its Tank box shows: a check-in that takes no QT over puts them in the order's building.
+		$box        = isset( $page['tanks'][ $t->ids[0] ] ) ? (int) $page['post']['lines'][0]['tank_id'] : 0;
+		$t->had[0] = $box > 0 ? Missed::tank_water( $t->s->tank( $box ) ) : 'b6';
+		$t->apart  = true;
+	}
+	$t->gone  = false;
+	$t->named = $waits;
+	return $waits;
+}
+
 /** The Undo of a row, the order closed around it or not, and a plain Save. Returns whether the line then waits for its count. */
 function tb_back( $t ) {
 	global $today, $qt, $other;
-	$row      = $t->row;
+	$row        = $t->row;
+	$t->stopped = 'stopped before the count' === $row['qt'];
+	$t->apart   = false; // Whether these fish bring a day, or a building, of their own: nothing to compare then.
 	$split    = false !== strpos( $row['back'], 'split' );
 	$bag      = 'a phone bag' === $row['back'];
 	$each     = 'a line in each building' === $row['rest'];
@@ -266,6 +369,9 @@ function tb_back( $t ) {
 		tb_save( $t->s, $t->o, array( 'header' => array( 'status' => $status ) ) );
 	}
 	$t->others = 'others wait' === $row['rest'] || ( $each && $waits );
+	if ( $t->stopped ) {
+		return tb_stopped( $t, $waits );
+	}
 	$t->named  = $waits && ! ( $bag && 'blank' === $row['ordered'] ); // A fish nobody ordered whose only bag is taken back: nothing to wait for until a number is typed.
 	if ( $bag && 'the only line' === $row['rest'] ) {
 		// Nothing ran: the phone takes it again, as ever, and the page offers to run it.
@@ -292,7 +398,7 @@ function tb_back( $t ) {
 	} elseif ( $t->named ) {
 		tb_is( $t, 'water', false !== strpos( $said['page'], 'taken down' ), "after the Undo: '{$said['page']}'" );
 	}
-	$t->apart = $t->gone && $bag; // (These fish bring their own day into the building they are read in.)
+	$t->apart = $t->gone && ( $bag || 'the other did not come' === $row['rest'] ); // (These fish bring their own day into the building they are read in.)
 	tb_same( $t, 'after the Undo', ( $t->named || ! $waits ) && ! $t->apart );
 	$was = tb_stored( $t );
 	tb_save( $t->s, $t->o );
@@ -309,7 +415,9 @@ function tb_again( $t ) {
 		tb_is( $t, 'way', false, 'the line has no boxes' );
 		return;
 	}
-	if ( 'as it was' !== $t->row['received'] ) {
+	if ( 'another building tried' === $t->row['received'] ) {
+		tb_elsewhere( $t );
+	} elseif ( 'as it was' !== $t->row['received'] ) {
 		$typed = 'emptied' === $t->row['received'] ? '' : '0';
 		$named = '' === $typed && $t->named;
 		tb_save( $t->s, $t->o, array( 'lines' => array( $goby => array( 'qty_received' => $typed ) ) ) );
@@ -328,14 +436,42 @@ function tb_again( $t ) {
 	tb_is( $t, 'way', count( $counts ) === (int) ( $told['created'] ?? 0 ), $told );
 	$now = tb_where( $t->s, $goby );
 	tb_is( $t, 'water', $t->gone ? in_array( $now[0], $t->tang ? array( 'b5', 'b6' ) : array( 'b6' ), true ) : $t->had[0] === $now[0], "was in {$t->had[0]}, is in $now[0]" );
+	if ( $t->gone && 'the other did not come' === $t->row['rest'] ) {
+		$t->had[1] = $GLOBALS['qt']; // (Their tank is gone: they are read in the building of the order's other line, and on its day.)
+	}
 	tb_is( $t, 'same', $t->had[1] === $now[1], "QT start was {$t->had[1]}, is $now[1]" );
 	tb_is( $t, 'same', ! $t->tang || tb_where( $t->s, $t->ids[1] ) === $t->tang, 'the other line is somewhere else, or on another day' );
-	tb_same( $t, 'checked in again', ! $t->gone || ( $t->others && ! $t->apart ) );
+	tb_same( $t, 'checked in again', ! $t->apart && ( ! $t->gone || $t->others ) );
 	$t->others = 'others wait' === $t->row['rest'];
 	$was       = tb_stored( $t );
-	tb_agree( $t, false, 'checked in again' );
+	if ( ! $t->stopped ) {
+		tb_agree( $t, false, 'checked in again' );
+	}
 	tb_save( $t->s, $t->o );
 	tb_is( $t, 'save', $was === tb_stored( $t ), 'after the check-in' );
+}
+
+/** A tank of a building where the QT does not run, and Check in: refused; then a plain Save, and their own tank again. */
+function tb_elsewhere( $t ) {
+	global $today;
+	$goby  = $t->ids[0];
+	$state = Early_Qt::of( $t->s, $t->o );
+	$free  = array_diff( array( 511 => 'b5', 611 => 'b6' ), array_map( 'strval', array_keys( $state['set'] ) ) );
+	if ( $t->gone || ! $free ) {
+		return; // (Its QT runs in both, or its tank is gone: any tank typed is an answer to the page's question.)
+	}
+	$box = eq_page( $t->s, $t->o, $today )['post']['lines'][0]['tank_id'];
+	tb_tick( $t->s );
+	$told = eq_checkin( $t->s, $t->o, $today, array( $goby => array( 5, 0, key( $free ) ) ) + ( $t->tang ? array( $t->ids[1] => array( 4 ) ) : array() ) );
+	tb_is( $t, 'way', empty( $told['created'] ) && 0 === strpos( (string) ( $told['error'] ?? '' ), 'Nothing was checked in. Test Goby (Tank ' . key( $free ) ) && false !== strpos( (string) $told['error'], 'Choose a tank in ' ), $told );
+	foreach ( array( 'refused', 'refused, and saved' ) as $now ) {
+		tb_agree( $t, true, $now, true );
+		tb_is( $t, 'save', $state === Early_Qt::of( $t->s, $t->o ), "$now: the record moved" );
+		$said = 'refused' === $now ? (string) tb_save( $t->s, $t->o )['message'] : $said;
+	}
+	tb_is( $t, 'way', false !== strpos( $said, 'If they stood there all along, tick that building and Save.' ), "the Save says '$said'" );
+	tb_save( $t->s, $t->o, array( 'lines' => array( $goby => array( 'tank_id' => $box ) ) ) );
+	tb_same( $t, 'their own tank again', ! $t->apart );
 }
 
 /** A row's copy of its room, to go on from. */
@@ -365,32 +501,20 @@ if ( '' === $only && '' === $part ) {
 		$got  = $ok ? array( $got[0] + (int) $m[1], $got[1] + (int) $m[2] ) : $got;
 		check( "part $n of 4: every rule kept", (bool) $ok, $said );
 	}
-	$all = array_product( array_map( 'count', $table ) );
-	check( 'every row was walked', $all - $all / 6 * 2 * 2 / 3 === $got[1], $got[1] . " of $all" ); // (Two of the six leave the line in: it has no box, so Received stays as it was.)
+	check_same( 'every row was walked', count( tb_rows() ), $got[1] );
 	fh_finish();
 	return;
 }
 $part  = array_map( 'intval', explode( '/', '' !== $part ? $part : '1/1' ) );
 $nth   = 0; // Rooms.
 $walk  = array(); // Rows by room and by order.
-foreach ( $table['back'] as $back ) {
-	foreach ( $table['where'] as $where ) {
-		foreach ( $table['rest'] as $rest ) {
-			foreach ( $table['ordered'] as $ordered ) {
-				foreach ( $table['qt'] as $moved ) {
-					$here = $part[0] % $part[1] === ++$nth % $part[1];
-					foreach ( $table['order'] as $order ) {
-						foreach ( in_array( $back, array( 'a part of a split', 'a late bag' ), true ) ? array( 'as it was' ) : $table['received'] as $typed ) { // (The line is still in: it has no box to type in.)
-							$row  = array( 'back' => $back, 'where' => $where, 'rest' => $rest, 'ordered' => $ordered, 'qt' => $moved, 'order' => $order, 'received' => $typed );
-							$name = implode( ' | ', $row );
-							if ( '' !== $only ? $only === $name : $here ) {
-								$walk[ "$back|$where|$rest|$ordered|$moved" ][ $order ][ $name ] = $row;
-							}
-						}
-					}
-				}
-			}
-		}
+$mine  = array(); // Room => whether this part walks it.
+foreach ( tb_rows() as $row ) {
+	$name = implode( ' | ', $row );
+	$room = implode( '|', array_diff_key( $row, array( 'received' => 1, 'order' => 1 ) ) );
+	$here = $mine[ $room ] ?? ( $mine[ $room ] = $part[0] % $part[1] === ++$nth % $part[1] );
+	if ( '' !== $only ? $only === $name : $here ) {
+		$walk[ $room ][ $row['order'] ][ $name ] = $row;
 	}
 }
 $rows  = 0;
@@ -410,6 +534,7 @@ foreach ( $walk as $orders ) {
 			if ( $waits ) {
 				tb_again( $one );
 			}
+			tb_bag( $one );
 			if ( $one->bad ) {
 				$wrong[ $name ] = $one->bad;
 			}

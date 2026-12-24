@@ -4002,16 +4002,26 @@ walks the new words.
   the phone taken back, a closed order whose check-in is taken back and that
   is opened again, a count and a late bag both taken back and counted again
   at the desk, what the Tank box of such a line offers, two buildings on
-  different days both taken back.
+  different days both taken back; one more bag once every line is in, a QT
+  stopped or taken back that a plain Save does not start again, which fish
+  History names in a building.
 - **early-qt-taken-back-test.php** — a check-in is taken back, as one table:
   what is taken back (the check-in, a part of a split, both, a phone bag, a
   late bag, both) x where the fish were x the rest of the order x Ordered x
   Received afterwards x the order open or closed and opened x the QT start
-  moved: 3,360 rows. After each a Save with nothing typed, then the check-in
-  again: the fish are back where they were or the page says why not, QT
+  moved: 3,360 rows, and beside them the other line "did not come", the QT
+  stopped before the count, and a check-in into another building tried first
+  (3,850 in all). After each a Save with nothing typed, then the check-in
+  again and one more bag: the fish are back where they were or the page says why not, QT
   start, doses and missed lines are as before, every screen says the same,
   the page names a way on, and nothing that is finished wakes up. It runs
   itself in four parts (about a minute; `FH_TB_PART=2/7`, `FH_TB_ROW=...`).
+- **early-qt-tank-typed-test.php** — a tank in the other building typed on a
+  line, as one table: which Save stored it (a check-in that was refused, a
+  Save whose day was refused, a plain one, one that says "did not come" or
+  corrects it) x before or after the QT starts x the other line. Before, the
+  QT follows it at the next Save; after, the page says where the fish are
+  read and what to do, and doing it works.
 - **early-qt-helpers.php** — what they share. `eq_page()` draws the real
   order page and gives what its script would post; `eq_save()` and
   `eq_checkin()` type only into boxes that page has.

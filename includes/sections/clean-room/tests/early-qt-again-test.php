@@ -907,7 +907,8 @@ $page = eq_page( $s, $o, $day );
 check_same( 'it offers the temporary tank its QT runs in, after the Spa tanks, and shows it as chosen', array( $auto + array( '901' => (string) tank_id( $s, 901 ) ), (string) tank_id( $s, 901 ) ), array( $page['tanks'][ $ids[0] ], $page['post']['lines'][0]['tank_id'] ) );
 check( 'a line that is in has no box', ! isset( $page['tanks'][ $ids[1] ] ) );
 od_undo_last( $s, $o, $ids[1], $day );
-check_same( 'another line of the order is not offered it', $auto, eq_page( $s, $o, $day )['tanks'][ $ids[1] ] );
+$page = eq_page( $s, $o, $day );
+check_same( 'the other line, taken back too, is offered it as well and still shows its own', array( $auto + array( '901' => (string) tank_id( $s, 901 ) ), (string) $s->order( $o )['lines'][1]['tank_id'] ), array( $page['tanks'][ $ids[1] ], $page['post']['lines'][1]['tank_id'] ) );
 $said = eq_save( $s, $o, $day );
 check( 'Save with nothing typed: they stay there, and nothing is written', 'Fish order saved.' === $said['message'] && tank_id( $s, 901 ) === (int) $s->order( $o )['lines'][0]['tank_id'] && array( 'b6', 's' . $setup ) === array_keys( eq_grey( $s, $day ) ) && 1 === Early_Qt::of( $s, $o )['gen'], json_encode( $said['message'] ) );
 eq_save( $s, $o, $day, array( 'lines' => array( $ids[0] => array( 'tank_id' => (string) tank_id( $s, 621 ) ) ) ) );
@@ -969,6 +970,7 @@ foreach ( array( 'open' => false, 'while the order was closed' => true ) as $nam
 		if ( $zero ) {
 			eq_save( $s, $o, $day, array( 'lines' => array( $ids[0] => array( 'qty_received' => '0' ) ) ) );
 			check( "$name, $how: only the other building asks", array( 'b5' ) === array_keys( eq_grey( $s, $day ) ) );
+			check( "$name, $how: and the row says its day", 0 === strpos( eq_page( $s, $o, $day )['row'], 'QT running since 12-05-26 — not checked in yet. Test Tang in Building 500 since Received 12-02-26 (QT day 2 today).' ), eq_page( $s, $o, $day )['row'] );
 			$said = eq_save( $s, $o, $day );
 			check_same( "$name, $how: a Save says nothing of it", 'Fish order saved.', $said['message'] );
 			eq_save( $s, $o, $day, array( 'lines' => array( $ids[0] => array( 'qty_received' => '5' ) ) ) );
@@ -1041,5 +1043,113 @@ eq_save( $s, $o, $r );
 check( 'a line added starts nothing', array() === eq_grey( $s, $r ) );
 od_undo_last( $s, $o, $ids[0], $r );
 check( 'the bag taken back: not checked in yet, in its building', false !== strpos( eq_grey( $s, $r )['b6'][0] ?? '', 'Test Goby' ), json_encode( eq_grey( $s, $r ) ) );
+
+echo "24. One more bag, once every line is in\n";
+
+$s   = od_room( $r );
+$o   = eq_order( $s, '2027-X1', array( array( 'Test Goby', 10 ), array( 'Test Tang', 4 ) ), $r, 6 );
+$ids = od_ids( $s, $o );
+od_bag( $s, $o, $ids[0], 5, $r, 'bag0000011', 611 );
+eq_save( $s, $o, $r, array( 'qt' => $r ) );
+$said = od_bag( $s, $o, $ids[0], 5, $r, 'bag0000012', 611 );
+check_same( 'the other line still waits: the phone says what comes first', 'The QT of fish order 2027-X1 has run since 12-02-26, and some of its fish are not checked in yet. Check those in at the desk first: Systems, Fish orders, this order, Check in received fish. Then the phone takes more bags of the others.', $said );
+eq_checkin( $s, $o, $r, array( $ids[1] => array( 4 ) ) );
+$said = od_bag( $s, $o, $ids[0], 5, $r, 'bag0000012', 611 );
+check( 'that one counted at the desk: the second bag of 5 goes in', 0 === strpos( $said, 'Line 1 Test Goby: ' ) && 10 === (int) $s->order( $o )['lines'][0]['qty_received'], $said );
+check( 'and no screen says that the order is not checked in yet', array() === Early_Qt::list_notes( $s, $r ) && array() === eq_grey( $s, $r ) && '' === ag_phone( $s, $o, $r ) );
+$s   = od_room( $r );
+$o   = eq_order( $s, '2027-X2', array( array( 'Test Goby', 5 ), array( 'Test Tang', 4 ) ), $r, 6 );
+$ids = od_ids( $s, $o );
+od_bag( $s, $o, $ids[0], 5, $r, 'bag0000013', 611 );
+eq_save( $s, $o, $r, array( 'qt' => $r ) );
+eq_save( $s, $o, $r, array( 'lines' => array( $ids[1] => array( 'qty_received' => '0' ) ) ) );
+$said = od_bag( $s, $o, $ids[0], 1, $r, 'bag0000014', 611 );
+check( 'the other line did not come: a late bag goes in', 0 === strpos( $said, 'Line 1 Test Goby: ' ), $said );
+$said = od_bag( $s, $o, $ids[1], 4, $r, 'bag0000015', 621 );
+check( 'one of the line that did not come is for the desk', false !== strpos( $said, 'Check those in at the desk first' ), $said );
+$stay = (int) $s->order( $o )['lines'][0]['stay_id'];
+$s->set_line_stay( $ids[1], $stay, tank_id( $s, 611 ) ); // As Tie does it: the line is its fish now.
+$s->set_line_counts( $ids[1], 4, 0 );
+Early_Qt_Order::settle( $s, $o, $r, $settings );
+check_same( 'tied to fish in a tank: the phone does not send to the desk for it any more', '', Early_Qt::phone_text( $s, $s->order( $o ), $r, $ids[1] ) );
+
+echo "25. Stopped, or taken back, and a check-in taken back in between: a plain Save starts nothing\n";
+
+foreach ( array( 'the only line' => 1, 'the other one still in' => 2 ) as $name => $lines ) {
+	foreach ( array( 'QT still to start' => '2026-12-08', 'QT running' => $qt ) as $when => $start ) {
+		$s   = od_room( $r );
+		$o   = eq_order( $s, '2027-Y1', array_slice( array( array( 'Test Goby', 5 ), array( 'Test Tang', 4 ) ), 0, $lines ), $r, 6 );
+		$ids = od_ids( $s, $o );
+		eq_save( $s, $o, $r, array( 'qt' => $start ) );
+		od_day( $s, $day );
+		od_press( $s, $o, 'early_stop', $day );
+		eq_checkin( $s, $o, $day, 1 === $lines ? array( $ids[0] => array( 5 ) ) : array( $ids[0] => array( 5 ), $ids[1] => array( 4 ) ), $start );
+		od_undo_last( $s, $o, $ids[0], $day );
+		$notes = od_notes( $s );
+		foreach ( array( 'saved', 'saved again' ) as $how ) {
+			$said = eq_save( $s, $o, $day );
+			check( "stopped, counted, $name, $when: $how, nothing runs", ! Early_Qt::running( $s, $o ) && $notes === od_notes( $s ) && array() === eq_grey( $s, $day ), $said['message'] );
+		}
+		$page = eq_page( $s, $o, $day );
+		check( "stopped, counted, $name, $when: the page says that it is stopped, on the day they had", 0 === strpos( $page['row'], 'The QT of these fish is stopped' ) && $start === $page['post']['qt_late_day'], $page['row'] . $page['post']['qt_late_day'] );
+		od_press( $s, $o, 'early_back', $day );
+		check( "stopped, counted, $name, $when: the Stop taken back, it runs on", $start === Early_Qt::main_day( Early_Qt::of( $s, $o )['set'] ?? array() ) );
+	}
+}
+foreach ( array( 'QT still to start' => '2026-12-08', 'QT running' => $qt ) as $when => $start ) {
+	$s  = od_room( $r );
+	$o  = eq_order( $s, '2027-Y2', array( array( 'Test Goby', 5 ) ), $r, 6 );
+	$id = od_ids( $s, $o )[0];
+	eq_save( $s, $o, $r, array( 'qt' => $start ) );
+	od_day( $s, $day );
+	eq_checkin( $s, $o, $day, array( $id => array( 5 ) ), $start );
+	od_undo_last( $s, $o, $id, $day );
+	$told = od_press( $s, $o, 'early_back', $day );
+	$kept = 'QT start ' . FisHotel\Misc\Dates::us( $start ) . ' kept for the check-in.';
+	check( "counted, undone, taken back, $when: the page offers to run it", 0 === strpos( eq_page( $s, $o, $day )['row'], $kept ), json_encode( $told ) . eq_page( $s, $o, $day )['row'] );
+	eq_save( $s, $o, $day );
+	check( "counted, undone, taken back, $when: a plain Save starts nothing", ! Early_Qt::running( $s, $o ) && 0 === strpos( eq_page( $s, $o, $day )['row'], $kept ) );
+	eq_checkin( $s, $o, $day, array( $id => array( 5 ) ), $start );
+	od_undo_last( $s, $o, $id, $day );
+	eq_save( $s, $o, $day );
+	check( "taken back, counted and undone, $when: nor does this one", ! Early_Qt::running( $s, $o ) && array() === eq_grey( $s, $day ) );
+	od_press( $s, $o, 'early_run', $day, array( 'early_where_save' => '1', 'early_where' => array( 6 ) ) );
+	check( "$when: its button does", $start === Early_Qt::main_day( Early_Qt::of( $s, $o )['set'] ?? array() ) );
+}
+// Some counted on a later QT start, no QT ever run before the count: the page draws the tick with their day, and a Save starts nothing by itself.
+$s   = od_room( $r );
+$o   = eq_order( $s, '2027-Y3', array( array( 'Test Goby', 5 ), array( 'Test Tang', 4 ) ), $r, 6 );
+$ids = od_ids( $s, $o );
+eq_checkin( $s, $o, $r, array( $ids[0] => array( 5 ) ), $qt );
+$page = eq_page( $s, $o, $r );
+$said = eq_save( $s, $o, $r );
+check( 'some counted, a plain Save: the day is kept, nothing runs', $qt === $page['post']['qt_late_day'] && array() === Early_Qt::index() && 0 === strpos( eq_page( $s, $o, $r )['row'], 'QT start 12-04-26 kept for the check-in.' ), $said['message'] );
+
+echo "26. What History says in a building: its own fish\n";
+
+$s   = od_room( $r );
+$o   = eq_order( $s, '2027-Z1', array( array( 'Test Goby', 5, 611 ), array( 'Test Tang', 4, 511 ) ), $r );
+$ids = od_ids( $s, $o );
+eq_save( $s, $o, $r, array( 'qt' => $qt ) );
+$notes = od_notes( $s );
+check_same( 'each building names the fish that stand there', array( 'QT runs from 12-04-26 for fish order 2027-Z1 — not checked in yet (Test Tang)', 'QT runs from 12-04-26 for fish order 2027-Z1 — not checked in yet (Test Goby)' ), $notes );
+eq_save( $s, $o, $r, array( 'lines' => array( $ids[1] => array( 'qty_received' => '0' ) ) ) );
+$said = eq_save( $s, $o, $r, array( 'qt' => '2026-12-05' ) );
+check( 'one did not come, another day saved: only the other building is named', false !== strpos( $said['message'], 'QT runs from Sat 12-05-26 for fish order 2027-Z1 in Building 600 —' ), $said['message'] );
+check_same( 'and only there History gets a line', array( 'QT runs from 12-05-26 for fish order 2027-Z1 — not checked in yet (Test Goby)' ), array_slice( od_notes( $s ), 2 ) );
+od_press( $s, $o, 'early_stop', $r );
+od_press( $s, $o, 'early_back', $r );
+check_same( 'Stop and its Take back: a line each, there too', array( 'QT stopped for fish order 2027-Z1 — not checked in yet', 'Stop taken back: the QT of fish order 2027-Z1 runs again — not checked in yet' ), array_slice( od_notes( $s ), 3 ) );
+eq_save( $s, $o, $r, array( 'lines' => array( $ids[1] => array( 'qty_received' => '4' ) ) ) );
+check( 'corrected: its building has them again, on that day', false !== strpos( eq_grey( $s, $r )['b5'][0] ?? '', '— Test Tang. QT starts Sat 12-05-26' ), json_encode( eq_grey( $s, $r ) ) );
+
+// The QT still to start, the only fish of a building moved to a tank in the other one: the record leaves that building.
+$s   = od_room( $r );
+$o   = eq_order( $s, '2027-Z2', array( array( 'Test Goby', 5, 511 ), array( 'Test Tang', 4, 621 ) ), $r );
+$ids = od_ids( $s, $o );
+eq_save( $s, $o, $r, array( 'qt' => $qt ) );
+eq_save( $s, $o, $r, array( 'lines' => array( $ids[0] => array( 'tank_id' => (string) tank_id( $s, 611 ) ) ) ) );
+check_same( 'a building nobody is in any more: History there says where they are', 'Fish order 2027-Z2, not checked in yet, is not here: its QT runs in Building 600', array_values( array_filter( od_notes( $s ), static function ( $note ) { return false !== strpos( $note, 'is not here' ); } ) )[0] ?? '' );
+check_same( 'and its QT does not run there', array( 'b6' ), array_keys( Early_Qt::of( $s, $o )['set'] ) );
 
 fh_finish();
