@@ -407,7 +407,7 @@ check( 'none: nothing is read for it', ! isset( $s->reads['early_rows'] ) && ! i
 /* ------------------------------------------------------------------ */
 echo "15. The lines the To do counts and the words of History\n";
 
-check_same( 'a group\'s own history', 'QT start 12-04-26, set before the check-in', Admin::event_text( array( 'type' => 'note', 'note' => 'early_qt:o1b6|2026-12-02|2026-12-02|2026-12-04', 'id' => 5, 'qty' => null ) ) );
+check_same( 'a group\'s own history', 'QT start 12-04-26, from the fish order', Admin::event_text( array( 'type' => 'note', 'note' => 'early_qt:o1b6|2026-12-02|2026-12-02|2026-12-04', 'id' => 5, 'qty' => null ) ) );
 check_same( 'its tag', 'QT start', Admin::event_tag( array( 'type' => 'note', 'note' => 'early_qt:o1b6|2026-12-02|2026-12-02|2026-12-04', 'id' => 5 ) ) );
 
 /** Lines of the order that have a group (none after a refusal). */

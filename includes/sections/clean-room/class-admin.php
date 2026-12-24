@@ -3833,7 +3833,7 @@ class Admin {
 				$early = Early_Qt::group_note( $note );
 				if ( null !== $early ) {
 					/* translators: %s: date */
-					return sprintf( __( 'QT start %s, set before the check-in', 'fishotel-misc-plugin' ), Dates::us( $early['qt'] ) ); // 0.46.42: never the stored fields.
+					return sprintf( __( 'QT start %s, from the fish order', 'fishotel-misc-plugin' ), Dates::us( $early['qt'] ) ); // 0.46.42: never the stored fields.
 				}
 				if ( Tie::is_note( $note ) || Tie::member_of( $note ) > 0 ) {
 					return Tie::event_text( $event ); // Tied to a fish order: in words, never the stored JSON.
