@@ -326,9 +326,33 @@ function tw_world( $seed, array &$met ) {
 			// days later. (A Split's arrival cannot be taken back alone.)
 			$k    = 'temp' === $order['how'] ? 0 : count( $order['ends'] ) - 1;
 			$tank = $order['ends'][ $k ][0][1];
+			// World B, the day everything is counted (and before every second Undo): one more bag of that line put in with the phone and
+			// taken back. No screen may say then that the order is not checked in yet, and To do stays as it is.
+			$bag = static function ( $s ) use ( $id, $k, $tank, $today, $n ) {
+				$line = (int) $s->order( $id )['lines'][ $k ]['id'];
+				return false !== strpos( od_bag( $s, $id, $line, 2, $today, sprintf( 'bag%04d%03d', $id, $n + 6 ), $tank ), ': 2 in' ) ? $line : 0; // (0: too many days since Received, or the line finished QT.)
+			};
+			if ( $n === $all && ! $left[ $i ] && 1 === count( $order['ends'][ $k ] ) ) {
+				$said = tw_in( $worlds['B'], static function ( $s ) use ( $bag, $id, $today ) {
+					$line = $bag( $s );
+					return 0 === $line ? null : array( od_undo_last( $s, $id, $line, $today ), Early_Qt::list_notes( $s, $today )[ $id ] ?? '' );
+				} );
+				if ( null !== $said && array( true, '' ) !== $said ) {
+					return "$today, a late bag taken back: " . json_encode( $said );
+				}
+				$moved           = $moved || null !== $said;
+				$met['late_bag'] = ( $met['late_bag'] ?? 0 ) + ( null !== $said ? 1 : 0 );
+			}
 			if ( $order['undo'] >= 0 && $n === $all + $order['undo'] && ! $left[ $i ] && 1 === count( $order['ends'][ $k ] ) ) {
+				if ( ( $seed + $i ) % 2 ) {
+					$both = tw_in( $worlds['B'], static function ( $s ) use ( $bag, $id, $today ) {
+						$line = $bag( $s );
+						return $line > 0 && od_undo_last( $s, $id, $line, $today );
+					} );
+					$met['both_undone'] = ( $met['both_undone'] ?? 0 ) + ( $both ? 1 : 0 );
+				}
 				$done = tw_in( $worlds['B'], static function ( $s ) use ( $id, $k, $today ) {
-					return od_undo( $s, $s->order( $id )['lines'][ $k ], $today );
+					return od_undo_last( $s, $id, (int) $s->order( $id )['lines'][ $k ]['id'], $today );
 				} );
 				if ( $done ) {
 					$met['blank_undone']  = ( $met['blank_undone'] ?? 0 ) + ( $order['lines'][ $k ][1] ? 0 : 1 );
@@ -429,6 +453,6 @@ $protocols = $plain;
 echo "Twin worlds: the fish checked in at once, and counted days later\n";
 check( count( (array) $bad ) . ' of ' . ( $one ? 1 : $worlds ) . ' worlds differ', ! $bad, implode( "\n       ", array_slice( $bad, 0, 6 ) ) );
 if ( ! $one ) {
-	check( 'the worlds are worth it: ' . json_encode( $met ), ( $met['mornings'] ?? 0 ) > 20 * $worlds && min( $met['checkins'] ?? 0, $met['partly'] ?? 0, $met['changed'] ?? 0, $met['both'] ?? 0, $met['mixed'] ?? 0, $met['card'] ?? 0, $met['undone'] ?? 0, 4 * min( 1, $met['temp_undone'] ?? 0, $met['blank_undone'] ?? 0, $met['card_back'] ?? 0 ), $met['stale'] ?? 0, $met['split'] ?? 0, $met['temp'] ?? 0, $met['named'] ?? 0, $met['holds'] ?? 0 ) >= ( $worlds < 60 ? 0 : 4 ) );
+	check( 'the worlds are worth it: ' . json_encode( $met ), ( $met['mornings'] ?? 0 ) > 20 * $worlds && min( $met['checkins'] ?? 0, $met['partly'] ?? 0, $met['changed'] ?? 0, $met['both'] ?? 0, $met['mixed'] ?? 0, $met['card'] ?? 0, $met['undone'] ?? 0, 4 * min( 1, $met['temp_undone'] ?? 0, $met['blank_undone'] ?? 0, $met['card_back'] ?? 0, $met['both_undone'] ?? 0 ), $met['late_bag'] ?? 0, $met['stale'] ?? 0, $met['split'] ?? 0, $met['temp'] ?? 0, $met['named'] ?? 0, $met['holds'] ?? 0 ) >= ( $worlds < 60 ? 0 : 4 ) );
 }
 fh_finish();
