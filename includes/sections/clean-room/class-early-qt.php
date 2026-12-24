@@ -119,8 +119,18 @@ class Early_Qt {
 	}
 
 	/**
+	 * The orders the option names, awake or asleep.
+	 *
+	 * @return int[]
+	 */
+	public static function orders() {
+		return array_keys( self::entries() );
+	}
+
+	/**
 	 * An order whose QT ran and that has no fish left to count, but a line
-	 * that says "did not come" (Received 0): its note ids and those lines —
+	 * that says "did not come" (Received 0), or whose fish went in with the
+	 * phone's bags before the QT ran: its note ids and those lines —
 	 * null for any other order. No screen reads anything for it; when one of
 	 * those lines waits for its fish again the QT goes on as it was
 	 * (Early_Qt_Order::settle()).

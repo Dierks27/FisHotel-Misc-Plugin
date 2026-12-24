@@ -48,14 +48,21 @@ class Early_Qt_Order {
 	 * @param array  $order    The order with its lines.
 	 * @param string $today    Site date.
 	 * @param array  $settings Settings.
+	 * @param bool   $out      Every line with no fish in a tank, also one that "did not come": what is typed as Received
+	 *                         never says where a line's fish stand.
 	 * @return array{tanks: array[], by_id: array, lines: array[], named: array<int, array>, emptied: array}
 	 */
-	private static function facts( $store, array $order, $today, array $settings ) {
+	private static function facts( $store, array $order, $today, array $settings, $out = false ) {
 		$tanks   = (array) $store->tanks();
 		$by_id   = array_column( $tanks, null, 'id' );
 		$all     = (array) ( $order['lines'] ?? array() );
 		$emptied = array_filter( array_column( $all, 'stay_id' ) ) ? Orders::emptied_lines( $store, $all, $today, $settings ) : array();
-		$lines   = Early_Qt::waiting_lines( $all, Early_Qt::given_back_lines( $store, $all, $emptied ) );
+		$lines   = $out ? array_filter(
+			$all,
+			static function ( $line ) use ( $emptied ) {
+				return empty( $line['stay_id'] ) || isset( $emptied[ (int) $line['id'] ] );
+			}
+		) : Early_Qt::waiting_lines( $all, Early_Qt::given_back_lines( $store, $all, $emptied ) );
 		$plans   = Splits::plans( array_column( $lines, 'id' ) );
 		$named   = array();
 		foreach ( $lines as $line ) {
@@ -408,8 +415,8 @@ class Early_Qt_Order {
 			return ! $posted || $then ? $settled( $posted ? 'kept' : '', Early_Qt::main_day( $state['set'] ) ) : self::locked_save(
 				$store,
 				$settled,
-				static function () use ( $store, $order, $raw, $today, $actor_id, $settled ) {
-					return self::save_running( $store, $order, $raw, $today, $actor_id, $settled );
+				static function () use ( $store, $order, $raw, $before, $today, $actor_id, $settled ) {
+					return self::save_running( $store, $order, $raw, $before, $today, $actor_id, $settled );
 				}
 			);
 		}
@@ -489,17 +496,20 @@ class Early_Qt_Order {
 	}
 
 	/**
-	 * save() of an order whose QT runs.
+	 * save() of an order whose QT runs. Nothing about it changed on the page:
+	 * the record stays as it is, also when fewer lines wait than when it was
+	 * written.
 	 *
 	 * @param object   $store    Store.
 	 * @param array    $order    The order as saved.
 	 * @param array    $raw      The post.
+	 * @param array    $before   The order as stored before this Save.
 	 * @param string   $today    Site date.
 	 * @param int      $actor_id Who.
 	 * @param callable $settled  save()'s.
 	 * @return array
 	 */
-	private static function save_running( $store, array $order, array $raw, $today, $actor_id, $settled ) {
+	private static function save_running( $store, array $order, array $raw, array $before, $today, $actor_id, $settled ) {
 		$state = Early_Qt::of( $store, (int) $order['id'] );
 		$gen   = isset( $raw['early_gen'] ) && is_scalar( $raw['early_gen'] ) ? (int) $raw['early_gen'] : 0;
 		if ( null === $state || ! $state['run'] || $gen !== $state['gen'] ) {
@@ -519,10 +529,8 @@ class Early_Qt_Order {
 				return $settled( 'not_kept', $main, sprintf( __( 'The QT start of these fish was not changed: %s', 'fishotel-misc-plugin' ), Qt_Start::refusal( $check, self::received( $order ) ) ), 'note' );
 			}
 		}
-		$facts = self::facts( $store, $order, $today, Settings::get() );
-		if ( ! $facts['lines'] ) {
-			return $settled( 'kept', $main );
-		}
+		$facts = self::facts( $store, $order, $today, Settings::get(), true );
+		$old   = self::facts( $store, $before, $today, Settings::get(), true );
 		$posted = ! empty( $raw['early_where_save'] );
 		$now    = array_map( 'intval', array_map( static function ( $water ) { return substr( $water, 1 ); }, array_keys( array_filter( $state['set'], static function ( $info ) { return $info['tick']; } ) ) ) );
 		$ticked = $posted ? self::ticked_of( $store, $raw, $order ) : $now;
@@ -533,8 +541,10 @@ class Early_Qt_Order {
 			// Once it runs, a tank typed on a line never moves it by itself: the buildings are ticked, or the check-in says so.
 			foreach ( $started ? $facts['named'][ (int) $line['id'] ] : array() as $water => $tanks ) {
 				if ( ! isset( $state['set'][ $water ] ) && ! ( 'b' === $water[0] && in_array( (int) substr( $water, 1 ), $ticked, true ) ) ) {
-					unset( $facts['named'][ (int) $line['id'] ][ $water ] );
-					$apart[ $water ][] = self::fish_in( $line, $facts['by_id'][ $tanks[0] ] );
+					unset( $facts['named'][ (int) $line['id'] ][ $water ], $old['named'][ (int) $line['id'] ][ $water ] );
+					if ( 0 !== $line['qty_received'] ) { // (One that "did not come" is in no tank.)
+						$apart[ $water ][] = self::fish_in( $line, $facts['by_id'][ $tanks[0] ] );
+					}
 				}
 			}
 		}
@@ -573,10 +583,10 @@ class Early_Qt_Order {
 		foreach ( $apart as $water => $fish ) {
 			$note = trim( $note . ' ' . self::elsewhere_text( $fish, $water, $state['set'], $facts['tanks'], $today ) . ' ' . __( 'If they stood there all along, tick that building and Save.', 'fishotel-misc-plugin' ) );
 		}
-		if ( $set === $same ) {
+		if ( $set === $same || ( '' === $day && ! $gone && $places === self::places( $old, $now ) ) ) {
 			return $settled( 'kept', $main, $note, '' !== $note ? 'note' : '' );
 		}
-		if ( ! self::start( $store, $order, $set, $state, $facts, self::base( $actor_id ) ) ) {
+		if ( ! self::start( $store, $order, $set, $state, self::facts( $store, $order, $today, Settings::get() ), self::base( $actor_id ) ) ) {
 			return $settled( 'not_kept', $main, self::failed_text(), 'note' );
 		}
 		Qt_Start::keep_pending( (int) $order['id'], Early_Qt::main_day( $set ) );
@@ -945,7 +955,8 @@ class Early_Qt_Order {
 	 * belongs on the page also while nothing is counted), running, day (the
 	 * day it runs from), gen, boxes ("Where these fish are now": id, label,
 	 * on), text and sub (the row; '' = none), buttons (op, label, confirm),
-	 * again (count_again(): the lines that have their boxes again).
+	 * again (count_again(): the lines that have their boxes again, and the tank
+	 * each one's Tank box shows).
 	 *
 	 * @param object $store    Store.
 	 * @param array  $order    The order with its lines.
@@ -969,7 +980,7 @@ class Early_Qt_Order {
 			'text'    => '',
 			'sub'     => '',
 			'buttons' => array(),
-			'again'   => self::count_again( $order, $emptied ),
+			'again'   => self::count_again( $store, $order, $emptied ),
 		);
 		if ( ! $lines ) {
 			return $out;
@@ -985,7 +996,7 @@ class Early_Qt_Order {
 			);
 			$state = isset( $state['run'] ) ? $state : null;
 
-			$out['again'] = self::count_again( $order, $emptied );
+			$out['again'] = self::count_again( $store, $order, $emptied );
 		}
 		$out['gen'] = null !== $state ? $state['gen'] : 0;
 		$ticks      = array();
@@ -1053,6 +1064,7 @@ class Early_Qt_Order {
 				$out['text'] = $lead . ' ' . sprintf( __( '%1$s in %2$s since Received %3$s%4$s.', 'fishotel-misc-plugin' ), $names, self::where( array_column( $here, 'water' ), $tanks ), Dates::us( (string) $here[0]['checkin_date'] ), $day );
 			}
 			$out['text']     .= $here && '' !== $split ? ' ' . $split : '';
+			$out['text']     .= $here ? self::gone_text( $lines, $state['set'], $tanks ) : '';
 			$out['buttons'][] = array(
 				'op'      => 'early_stop',
 				'label'   => __( 'Stop', 'fishotel-misc-plugin' ),
@@ -1227,6 +1239,32 @@ class Early_Qt_Order {
 	}
 
 	/**
+	 * " Test Goby stood in a temporary tank that is taken down: To do reads
+	 * them as in Building 600 now. …" — the lines whose check-in, or bag, was
+	 * taken back and whose tank is gone since, while another water of the record
+	 * stands ('' = none).
+	 *
+	 * @param array[] $lines Lines not counted yet.
+	 * @param array   $set   The record's waters.
+	 * @param array[] $tanks Tanks.
+	 * @return string
+	 */
+	private static function gone_text( array $lines, array $set, array $tanks ) {
+		$by_id = array_column( $tanks, null, 'id' );
+		$there = Early_Qt::standing( $set, $tanks );
+		$fish  = array();
+		foreach ( $lines as $line ) {
+			$own = $by_id[ (int) ( $line['tank_id'] ?? 0 ) ] ?? null;
+			if ( ! empty( $line['stay_id'] ) && null !== $own && Layout::is_slot( $own ) && ! isset( $set[ Missed::tank_water( $own ) ] ) ) {
+				$fish[] = $line;
+			}
+		}
+		$now = array_values( array_intersect( Early_Qt::ticked( $set ), array_map( 'strval', array_keys( $there ) ) ) );
+		/* translators: 1: fish, 2: places */
+		return $fish ? ' ' . sprintf( __( '%1$s stood in a temporary tank that is taken down: To do reads them as in %2$s now. If they are somewhere else, tick that building, choose their Tank and Save.', 'fishotel-misc-plugin' ), self::names( $fish ), self::where( $now, $tanks ) ) : '';
+	}
+
+	/**
 	 * What to do with a Split plan that names a tank that takes no fish any
 	 * more ('' = there is none): the order's Save refuses it (Splits::errors()),
 	 * so the row says where it is changed.
@@ -1364,8 +1402,9 @@ class Early_Qt_Order {
 	 * Save or a delete: it forgets an order that has no fish left to count
 	 * (its notes stay; an Undo of the check-in finds them again). Fish that
 	 * "did not come" (Received 0, or the order closed) can still turn out to
-	 * be there: then the order sleeps in it (Early_Qt::asleep()) and, once
-	 * such a line waits again, runs on as if nothing had been typed.
+	 * be there, and bags put in with the phone before the QT ran be taken
+	 * back: then the order sleeps in it (Early_Qt::asleep()) and, once such a
+	 * line waits again, runs on as if nothing had been typed.
 	 *
 	 * @param object $store    Store.
 	 * @param int    $order_id Order.
@@ -1385,12 +1424,13 @@ class Early_Qt_Order {
 			$ids   = null !== $quiet ? $quiet['ids'] : ( Early_Qt::index()[ $order_id ] ?? array() );
 			$order = $ids ? $store->order( $order_id ) : null;
 			$wait  = array();
-			$out   = array(); // Lines with no fish in a tank, whatever they say.
+			$out   = array(); // Lines with no fish in a tank, whatever they say, and those whose group knows nothing of the record.
 			if ( null !== $order ) {
 				$facts = self::facts( $store, $order, $today, $settings );
 				$wait  = 'closed' !== (string) $order['status'] ? array_map( 'intval', array_column( $facts['lines'], 'id' ) ) : array();
+				$bags  = null === $quiet && $wait ? array() : (array) $store->bagged_line_ids( $order_id );
 				foreach ( (array) $order['lines'] as $line ) {
-					if ( empty( $line['stay_id'] ) || isset( $facts['emptied'][ (int) $line['id'] ] ) ) {
+					if ( empty( $line['stay_id'] ) || isset( $facts['emptied'][ (int) $line['id'] ] ) || in_array( (int) $line['id'], $bags, true ) ) {
 						$out[] = (int) $line['id'];
 					}
 				}
@@ -1403,13 +1443,15 @@ class Early_Qt_Order {
 			}
 			if ( array_intersect( $wait, $quiet['lines'] ) ) {
 				Early_Qt::keep_index( $order_id, $ids );
-				$back = array_intersect_key( $facts['emptied'], array_flip( array_intersect( $wait, $quiet['lines'] ) ) );
-				foreach ( $back as $stay_id ) {
-					// Its check-in was taken back while the order was closed: from its group's day, unless the record was pressed since.
-					$group = self::group_before( (array) $store->events( $stay_id ) );
-					$state = null !== $group ? Early_Qt::of( $store, $order_id ) : null;
-					if ( null !== $state && strcmp( $state['last']['at'], $group['at'] ) < 0 ) {
-						self::follow_group( $store, $order, $state, $stay_id, $group, $facts, $today, $settings, $actor_id, $back );
+				$back    = array_intersect_key( $facts['emptied'], array_flip( $quiet['lines'] ) );
+				$pressed = $back ? (string) Early_Qt::of( $store, $order_id )['last']['at'] : ''; // Read once: following one group is a press too.
+				$rest    = $back; // Still to be followed: until then they hold no day for the others.
+				foreach ( $back as $line_id => $stay_id ) {
+					unset( $rest[ $line_id ] );
+					// Its check-in was taken back while it slept: from its group's day, unless the record was pressed since.
+					$group = self::group_before( $store, $stay_id, $today, $settings );
+					if ( null !== $group && strcmp( $pressed, $group['at'] ) <= 0 ) {
+						self::follow_group( $store, $order, Early_Qt::of( $store, $order_id ), $stay_id, $group, $facts, $today, $settings, $actor_id, $rest );
 					}
 				}
 				return array( 'changed' => true );
@@ -1426,11 +1468,10 @@ class Early_Qt_Order {
 	/**
 	 * The Undo of a check-in of such an order gives its fish back to the
 	 * record: "not checked in yet" again, on the QT start its group had
-	 * (follow_group()). Only when that line has no fish left and waits for
-	 * them again: a late bag taken back, or the part of a split in another
-	 * tank, leaves the line in, and nothing of the record changes. Of a closed
-	 * order nothing runs: it sleeps (Early_Qt::asleep()) until it is opened
-	 * again.
+	 * (follow_group()). Only when that line has no fish left: a late bag taken
+	 * back, or the part of a split in another tank, leaves the line in, and
+	 * nothing of the record changes. Of a closed order nothing runs: it sleeps
+	 * (Early_Qt::asleep()) until it is opened again.
 	 *
 	 * @param object $store    Store.
 	 * @param int    $stay_id  The group whose arrival was just taken back.
@@ -1438,7 +1479,7 @@ class Early_Qt_Order {
 	 * @param int    $actor_id Who.
 	 */
 	public static function given_back( $store, $stay_id, $today, $actor_id = 0 ) {
-		$group = self::group_before( (array) $store->events( (int) $stay_id ) );
+		$group = self::group_before( $store, (int) $stay_id, $today, Settings::get() );
 		if ( null === $group ) {
 			return;
 		}
@@ -1454,16 +1495,14 @@ class Early_Qt_Order {
 				}
 				$facts = self::facts( $store, $order, $today, $settings );
 				$line  = (int) array_search( (int) $stay_id, $facts['emptied'], true );
-				if ( 'closed' !== (string) $order['status'] && in_array( $line, array_map( 'intval', array_column( $facts['lines'], 'id' ) ), true ) ) {
-					Early_Qt::keep_index( $id, $state['ids'] );
-					self::follow_group( $store, $order, Early_Qt::of( $store, $id ), (int) $stay_id, $group, $facts, $today, $settings, $actor_id );
-					return array();
-				}
-				if ( $line > 0 && ! isset( Early_Qt::index()[ $id ] ) ) {
+				if ( $line > 0 && isset( Early_Qt::index()[ $id ] ) && 'closed' !== (string) $order['status'] ) {
+					self::follow_group( $store, $order, $state, (int) $stay_id, $group, $facts, $today, $settings, $actor_id );
+				} elseif ( $line > 0 && ! isset( Early_Qt::index()[ $id ] ) ) {
+					// Nothing of the order was left to count: it sleeps with this line, and settle() wakes it when that waits.
 					$quiet = Early_Qt::asleep( $id );
 					Early_Qt::keep_index( $id, $state['ids'], array_merge( null !== $quiet ? $quiet['lines'] : array(), array( $line ) ) );
 				}
-				self::settle( $store, $id, $today, $settings, true );
+				self::settle( $store, $id, $today, $settings, true, $actor_id );
 				return array();
 			},
 			true
@@ -1473,12 +1512,18 @@ class Early_Qt_Order {
 	/**
 	 * What the Undo of an arrival left of a group that came from such an
 	 * order (null = it did not): note = its hidden note (the last one),
-	 * before = its events before that Undo, at = when it was taken back.
+	 * before = its events before that Undo, at = when it was taken back. A
+	 * group of the phone's bags has no such note: put in before the QT of the
+	 * order ran, it says itself where it stood and since when it was known.
 	 *
-	 * @param array[] $events The group's events.
+	 * @param object $store    Store.
+	 * @param int    $stay_id  The group.
+	 * @param string $today    Site date.
+	 * @param array  $settings Settings.
 	 * @return array{note: array, before: array[], at: string}|null
 	 */
-	private static function group_before( array $events ) {
+	private static function group_before( $store, $stay_id, $today, array $settings ) {
+		$events = (array) $store->events( $stay_id );
 		$note   = null;
 		$undone = 0;
 		$at     = '';
@@ -1490,14 +1535,27 @@ class Early_Qt_Order {
 				$at     = (string) ( $event['created_at'] ?? '' );
 			}
 		}
-		if ( null === $note ) {
-			return null;
-		}
 		$before = array();
 		foreach ( $events as $event ) {
 			if ( 0 === $undone || (int) $event['id'] < $undone ) {
 				$before[] = $event;
 			}
+		}
+		if ( null === $note ) {
+			$stay  = Early_Qt::orders() ? $store->stay( $stay_id, $today, $settings ) : null;
+			$order = (int) ( $stay['batch_order_id'] ?? 0 );
+			$tank  = in_array( $order, Early_Qt::orders(), true ) ? $store->tank( (int) Replay::state( $stay, $before, $today )['tank_id'] ) : null;
+			$setup = null !== $tank ? Store::stay_setup( array( 'events' => $before ), (int) $tank['id'] ) : 0; // (A temporary tank may be taken down since.)
+			$known = Missed::first_known( $before );
+			if ( ( 0 === $setup && ! Temp_Tanks::takes_arrivals( $tank ) ) || ! Replay::is_date( $known ) ) {
+				return null;
+			}
+			$note = array(
+				'order' => $order,
+				'water' => $setup > 0 ? 's' . $setup : Missed::tank_water( $tank ),
+				'first' => $known,
+				'known' => $known,
+			);
 		}
 		return array(
 			'note'   => $note,
@@ -1524,7 +1582,7 @@ class Early_Qt_Order {
 	 * @param string $today    Site date.
 	 * @param array  $settings Settings.
 	 * @param int    $actor_id Who.
-	 * @param int[]  $with     Groups of the order given back in the same moment: their lines are no "other fish".
+	 * @param int[]  $with     Groups of the order given back in the same moment and not followed yet: their lines are no "other fish".
 	 */
 	private static function follow_group( $store, array $order, array $state, $stay_id, array $group, array $facts, $today, array $settings, $actor_id, array $with = array() ) {
 		if ( ! $state['run'] ) {
@@ -1544,21 +1602,30 @@ class Early_Qt_Order {
 			return; // The QT start never moved, or it was moved back before anything was judged on another day.
 		}
 		$with[] = (int) $stay_id;
-		foreach ( $facts['lines'] as $line ) {
-			$own = array_intersect_key( $facts['named'][ (int) $line['id'] ], $state['set'] );
-			if ( null !== $was && ! in_array( (int) $line['stay_id'], $with, true ) && ( $own ? isset( $own[ $note['water'] ] ) : in_array( $note['water'], Early_Qt::ticked( $state['set'] ), true ) ) ) {
+		$wait   = array_column( $facts['lines'], 'id' );
+		$all    = self::facts( $store, $order, $today, $settings, true );
+		$others = array(); // Waters another line of the order stands in: their day is its own.
+		foreach ( $all['lines'] as $line ) {
+			if ( (int) $line['stay_id'] === (int) $stay_id ) {
+				continue;
+			}
+			$own = array_intersect_key( $all['named'][ (int) $line['id'] ], $state['set'] );
+			$own = $own ? $own : array_flip( Early_Qt::ticked( $state['set'] ) );
+			if ( null !== $was && isset( $own[ $note['water'] ] ) && in_array( $line['id'], $wait, true ) && ! in_array( (int) $line['stay_id'], $with, true ) ) {
 				return; // Others wait there: their day stays.
 			}
+			$others += $own;
 		}
+		unset( $others[ $note['water'] ] );
 		$set = array();
-		foreach ( $state['set'] as $water => $info ) {
-			$set[ $water ] = array_intersect_key( $info, array( 'tick' => 1, 'qt' => 1 ) );
+		foreach ( $state['set'] + array( $note['water'] => array( 'tick' => false ) ) as $water => $info ) {
+			// A water where no line stands has nobody's day: it takes these fish's too (their temporary tank may be taken down).
+			$set[ $water ] = isset( $others[ $water ] ) ? array_intersect_key( $info, array( 'tick' => 1, 'qt' => 1 ) ) : array(
+				'tick' => $info['tick'],
+				'qt'   => $qt,
+				'days' => $days,
+			);
 		}
-		$set[ $note['water'] ] = array(
-			'tick' => null !== $was && $was['tick'],
-			'qt'   => $qt,
-			'days' => $days,
-		);
 		ksort( $set );
 		if ( self::start( $store, $order, $set, $state, $facts, self::base( $actor_id ) ) ) {
 			Qt_Start::keep_pending( $note['order'], Early_Qt::main_day( $set ) );
@@ -1573,12 +1640,34 @@ class Early_Qt_Order {
 	 * "did not come" by mistake. None — and nothing read — for an order with
 	 * no record: there these stay plain figures, as before.
 	 *
-	 * @param array $order   The order.
-	 * @param array $emptied Orders::emptied_lines().
-	 * @return int[] Line ids.
+	 * Each has the tank its Tank box shows (null = auto): the one stored on the
+	 * line, where the check-in puts its fish again — a Spa tank, or the
+	 * temporary tank its QT runs in, which the box offers nowhere else.
+	 *
+	 * @param object $store   Store.
+	 * @param array  $order   The order with its lines.
+	 * @param array  $emptied Orders::emptied_lines().
+	 * @return array<int, array|null> Line id => tank.
 	 */
-	private static function count_again( array $order, array $emptied ) {
-		return $emptied && self::recorded( $order ) ? array_map( 'intval', array_keys( $emptied ) ) : array();
+	private static function count_again( $store, array $order, array $emptied ) {
+		$out = array();
+		if ( ! $emptied || ! self::recorded( $order ) ) {
+			return $out;
+		}
+		$quiet = Early_Qt::asleep( (int) $order['id'] );
+		$state = null !== $quiet ? ( Early_Qt::states( (array) $store->early_rows( $quiet['ids'] ) )[ (int) $order['id'] ] ?? null ) : Early_Qt::of( $store, (int) $order['id'] );
+		$spa   = array_column( Orders::spa_tanks( $store ), null, 'id' );
+		$tanks = array_column( (array) $store->tanks(), null, 'id' );
+		foreach ( (array) $order['lines'] as $line ) {
+			if ( isset( $emptied[ (int) $line['id'] ] ) ) {
+				$own  = (int) ( $line['tank_id'] ?? 0 );
+				$tank = $tanks[ $own ] ?? null;
+				$here = isset( $spa[ $own ] ) || ( Temp_Tanks::takes_arrivals( $tank ) && isset( $state['set'][ Missed::tank_water( $tank ) ] ) );
+
+				$out[ (int) $line['id'] ] = $here ? $tank : null;
+			}
+		}
+		return $out;
 	}
 
 	/**
@@ -1595,8 +1684,9 @@ class Early_Qt_Order {
 	/**
 	 * What was typed in those boxes (count_again()) on the order page: the
 	 * lines' own Save keeps the figures of a line that has a group, so the
-	 * Save writes these itself (Admin_Workbook::save_order()). [] — and
-	 * nothing read — for an order with no record.
+	 * Save writes these itself (Admin_Workbook::save_order()). A Tank box left
+	 * as it was drawn changes no tank. [] — and nothing read — for an order
+	 * with no record.
 	 *
 	 * @param object  $store    Store.
 	 * @param array   $order    The order with its lines as stored before the Save.
@@ -1611,12 +1701,12 @@ class Early_Qt_Order {
 		if ( ! self::recorded( $order ) || ! array_filter( array_column( (array) $order['lines'], 'stay_id' ) ) ) {
 			return $out;
 		}
-		$again  = self::count_again( $order, Orders::emptied_lines( $store, (array) $order['lines'], $today, $settings ) );
+		$again  = self::count_again( $store, $order, Orders::emptied_lines( $store, (array) $order['lines'], $today, $settings ) );
 		$stored = array_column( (array) $order['lines'], null, 'id' );
 		$posted = array_column( array_filter( $raw, 'is_array' ), null, 'id' );
 		foreach ( $lines as $line ) {
 			$id = (int) $line['id'];
-			if ( ! in_array( $id, $again, true ) || ! isset( $posted[ $id ]['qty_received'], $posted[ $id ]['qty_doa'], $posted[ $id ]['tank_id'] ) ) {
+			if ( ! array_key_exists( $id, $again ) || ! isset( $posted[ $id ]['qty_received'], $posted[ $id ]['qty_doa'], $posted[ $id ]['tank_id'] ) ) {
 				continue;
 			}
 			$was = $stored[ $id ];
@@ -1624,7 +1714,7 @@ class Early_Qt_Order {
 				'received' => $line['qty_received'],
 				'doa'      => (int) $line['qty_doa'],
 				'stay_id'  => (int) $was['stay_id'],
-				'tank_id'  => (int) $line['tank_id'],
+				'tank_id'  => (int) $line['tank_id'] === (int) ( $again[ $id ]['id'] ?? 0 ) ? (int) $was['tank_id'] : (int) $line['tank_id'],
 			);
 			if ( $was['qty_received'] !== $now['received'] || (int) $was['qty_doa'] !== $now['doa'] || (int) $was['tank_id'] !== $now['tank_id'] ) {
 				$out[ $id ] = $now;

@@ -125,7 +125,11 @@ $fh_line_row = static function ( $i, array $line, array $fig ) use ( $spa_tanks,
 		return isset( $line[ $field ] ) && null !== $line[ $field ] ? number_format( (float) $line[ $field ], $decimals, '.', '' ) : '';
 	};
 	$id      = (int) $value( 'id', 0 );
-	$again   = $linked && in_array( $id, $fh_again, true );
+	$again   = $linked && array_key_exists( $id, $fh_again );
+	$tanks   = $spa_tanks;
+	if ( $again && $fh_again[ $id ] && ! in_array( (int) $fh_again[ $id ]['id'], array_map( 'intval', array_column( $spa_tanks, 'id' ) ), true ) ) {
+		$tanks[] = $fh_again[ $id ]; // The temporary tank its QT runs in: no Spa tank, and still where its fish go again.
+	}
 	// The remembered share's suggestion, for a line that has no percent yet (box mode only).
 	$hint    = $line && 'bag' !== $fh_mode ? Box_Shares::suggest_for( $shares, $line ) : null;
 	$unknown = ! empty( $line['needs_id'] );
@@ -207,7 +211,7 @@ $fh_line_row = static function ( $i, array $line, array $fig ) use ( $spa_tanks,
 			<td class="fh-cr-c-entry fh-cr-line__tank">
 				<select class="fh-cr-input fh-cr-input--tank" name="<?php echo esc_attr( $name( 'tank_id' ) ); ?>">
 					<option value=""><?php esc_html_e( 'auto', 'fishotel-misc-plugin' ); ?></option>
-					<?php foreach ( $spa_tanks as $fh_t ) : ?>
+					<?php foreach ( $tanks as $fh_t ) : ?>
 						<option value="<?php echo esc_attr( $fh_t['id'] ); ?>" <?php selected( (int) $fh_t['id'], (int) $value( 'tank_id', 0 ) ); ?>><?php echo esc_html( $fh_t['number'] ); ?></option>
 					<?php endforeach; ?>
 				</select><?php if ( ! $again ) : ?>
