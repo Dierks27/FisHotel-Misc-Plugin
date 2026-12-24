@@ -118,10 +118,10 @@ $who = static function ( array $states, array $lines, $plans = array(), $emptied
 $goby = $line( 88, 'Test Goby', 10 );
 $blen = $line( 89, 'Test Blenny', 6, 511 );
 check_same( 'one building ticked: every fish named', array( 'b6' => 'Test Goby 10 loose' ), $who( $state( array( 'b6' => true ) ), array( $goby ) ) );
-check_same( 'both ticked: the fish with no tank are in one of them, so none is named', array( 'b5' => 'Test Blenny 6 loose in 511', 'b6' => ' 0 loose' ), $who( $state( array( 'b5' => true, 'b6' => true ) ), array( $goby, $blen ) ) );
+check_same( 'both ticked: the fish with no tank are in one of them, so none is named, nor a part of them', array( 'b5' => ' 0 loose in 511', 'b6' => ' 0 loose' ), $who( $state( array( 'b5' => true, 'b6' => true ) ), array( $goby, $blen ) ) );
 check_same( 'a tank on a line: its water only', array( 'b5' => 'Test Blenny 6 in 511', 'b6' => 'Test Goby 10 loose' ), $who( $state( array( 'b5' => false, 'b6' => true ) ), array( $goby, $blen ) ) );
 check_same( 'a tank outside the record: where the record says', array( 'b6' => 'Test Blenny 6 loose' ), $who( $state( array( 'b6' => true ) ), array( $blen ) ) );
-check_same( 'a Split plan over two buildings: in both', array( 'b5' => 'Test Goby 10 in 512', 'b6' => 'Test Goby 10 in 611' ), $who( $state( array( 'b5' => false, 'b6' => false ) ), array( $goby ), array( 88 => array( array( 'qty' => 6, 'tank_id' => tank_id( $s, 512 ) ), array( 'qty' => 4, 'tank_id' => tank_id( $s, 611 ) ) ) ) ) );
+check_same( 'a Split plan over two buildings: its part in each', array( 'b5' => 'Test Goby 6 in 512', 'b6' => 'Test Goby 4 in 611' ), $who( $state( array( 'b5' => false, 'b6' => false ) ), array( $goby ), array( 88 => array( array( 'qty' => 6, 'tank_id' => tank_id( $s, 512 ) ), array( 'qty' => 4, 'tank_id' => tank_id( $s, 611 ) ) ) ) ) );
 check_same( 'counted, or "did not come": not waiting', array( 'b6' => 'Test Goby 10 loose' ), $who( $state( array( 'b6' => true ) ), array( $goby, $line( 90, 'Test Wrasse', 4, null, array( 'stay_id' => 7 ) ), $line( 91, 'Test Dart', 4, null, array( 'qty_received' => 0 ) ) ) ) );
 check_same( 'its group emptied by an Undo: waiting again', array( 'b6' => 'Test Wrasse 4 loose' ), $who( $state( array( 'b6' => true ) ), array( $line( 90, 'Test Wrasse', 4, null, array( 'stay_id' => 7 ) ) ), array(), array( 90 => 7 ) ) );
 check_same( 'all counted: nobody', array(), $who( $state( array( 'b6' => true ) ), array( $line( 90, 'Test Wrasse', 4, null, array( 'stay_id' => 7 ) ) ) ) );

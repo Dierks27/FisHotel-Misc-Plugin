@@ -757,12 +757,39 @@ class Early_Qt {
 	}
 
 	/**
+	 * How many of a line's ordered fish are in a water it stands in (pure):
+	 * all of them — of a Split plan the parts there, and in its first tank
+	 * also what the plan leaves over (Splits::apply()).
+	 *
+	 * @param array  $line  Line (id, qty_ordered).
+	 * @param array  $plans Splits::plans().
+	 * @param array  $by_id Tanks by id.
+	 * @param string $water Water key.
+	 * @return int
+	 */
+	private static function ordered_in( array $line, array $plans, array $by_id, $water ) {
+		$total = max( 0, (int) ( $line['qty_ordered'] ?? 0 ) );
+		$parts = $plans[ (int) ( $line['id'] ?? 0 ) ] ?? null;
+		if ( ! Splits::is_split( $parts ) ) {
+			return $total;
+		}
+		$here  = 0;
+		$first = null;
+		foreach ( $parts as $part ) {
+			$there = Missed::tank_water( (array) ( $by_id[ (int) ( $part['tank_id'] ?? 0 ) ] ?? array() ) ) === $water;
+			$first = null === $first ? $there : $first;
+			$here += $there ? (int) ( $part['qty'] ?? 0 ) : 0;
+		}
+		return min( $total, $first ? max( 0, $total - ( Splits::placed( $parts ) - $here ) ) : $here );
+	}
+
+	/**
 	 * One stand-in per order and water whose fish are not counted (pure): an
 	 * array with a group's fields — Received, QT start, day (effective()),
 	 * never a number of fish — and what only it has: early, member,
-	 * order_id, supplier, names (the fish that are surely in this water; []
-	 * when lines with no tank may be in two buildings), more (fish not
-	 * named), ordered, named (tanks its lines name: id => number), loose
+	 * order_id, supplier, names (the fish in this water; [] when lines with no
+	 * tank may be in it or in the other ticked building), ordered (how many
+	 * of them; 0 then), named (tanks its lines name: id => number), loose
 	 * (fish with no tank), first / known (the days of states()), aliases
 	 * (groups of it an Undo emptied: their answers are its own).
 	 *
@@ -826,16 +853,19 @@ class Early_Qt {
 					} else {
 						$one['loose'] = true;
 					}
-					if ( $own || count( $ticked ) < 2 ) {
-						$one['names'][ (string) $line['species'] ] = true;
-						$one['ordered']                           += (int) ( $line['qty_ordered'] ?? 0 );
-					}
+					$one['names'][ (string) $line['species'] ] = true;
+					$one['ordered']                           += self::ordered_in( $line, $plans, $by_id, (string) $water );
 					if ( isset( $emptied[ (int) $line['id'] ] ) ) {
 						$one['aliases'][] = (string) (int) $emptied[ (int) $line['id'] ];
 					}
 				}
 				if ( ! $any ) {
 					continue;
+				}
+				if ( $one['loose'] && count( $ticked ) > 1 ) {
+					// Fish with no tank may be in this building or in the other: the order is named, never a part of its fish as if it were all.
+					$one['names']   = array();
+					$one['ordered'] = 0;
 				}
 				$row = array(
 					'id'                => self::stand_in_id( $order_id, $water ),
