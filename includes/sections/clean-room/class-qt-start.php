@@ -350,6 +350,7 @@ class Qt_Start {
 			/* translators: 1: "Mon 01-04-27", 2: date */
 			'earlyConfirm'    => __( 'Their QT runs from %1$s. Received stays %2$s.', 'fishotel-misc-plugin' ),
 			'earlyRuns'       => __( 'The QT of this order is running. Press Stop on the QT row to stop it.', 'fishotel-misc-plugin' ),
+			'earlyReceived'   => __( 'Type the Received date and Save first.', 'fishotel-misc-plugin' ),
 			'earlyNotIn'      => __( 'Saved, but nothing was checked in.', 'fishotel-misc-plugin' ),
 			/* translators: 1: QT starts …, 2: date */
 			'qtConfirm'       => __( '%1$s — until then they are fed and nothing is dosed for them. Received stays %2$s.', 'fishotel-misc-plugin' ),

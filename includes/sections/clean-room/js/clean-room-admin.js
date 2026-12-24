@@ -3681,6 +3681,10 @@
 					root.alert(i18n.earlyRuns || 'The QT of this order is running.'); // Unticked: not a way to stop it, and never dropped without a word.
 					return;
 				}
+				if (running && !received) {
+					root.alert(i18n.earlyReceived || 'Type the Received date and Save first.'); // The question below would say "received today".
+					return;
+				}
 				if ($qtLate.length && $qtLate.find('.fh-cr-qtlate-tick').is(':checked')) {
 					qt = { day: String($qtLate.find('.fh-cr-qtlate-date').val() || ''), dosing: String($qtLate.attr('data-dosing') || '') };
 					var why = qtCheck(qt.day, received, cfg.today || '');

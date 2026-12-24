@@ -55,6 +55,7 @@ same( 'its own Save brought the record back (a Received of 0 corrected): that pr
 var source = require( 'fs' ).readFileSync( path.join( __dirname, '..', 'js', 'clean-room-admin.js' ), 'utf8' );
 var press  = source.slice( source.indexOf( 'function doCheckin(' ), source.indexOf( '.fail(refused)' ) );
 same( 'and Check in received fish does post it', true, press.indexOf( 'checkinGen(' ) > 0 );
+same( 'the Received date emptied while the QT runs: said before the question, which would name today', true, press.indexOf( 'running && !received' ) > 0 && press.indexOf( 'running && !received' ) < press.indexOf( 'checkinConfirm(' ) );
 
 console.log( '5. The words beside the day' );
 var after = { qtAfter1: '%s — 1 day after Received', qtAfter: '%1$s — %2$d days after Received' };
