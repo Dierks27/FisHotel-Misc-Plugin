@@ -86,11 +86,12 @@ class Shelf_Need {
 
 		list( $stays, $others ) = $each ? array( (array) ( $seen['stays'] ?? array() ), array() ) : self::alike( (array) ( $seen['stays'] ?? array() ), (array) ( $history['events'] ?? array() ), $by_id );
 		$others                 = array_merge( (array) ( $history['others'] ?? array() ), $others );
+		$early                  = (array) ( $history['early'] ?? array() ); // Fish not checked in yet whose QT runs (0.46.42): they need theirs too.
 
 		$unknown = array(); // 'copper_tests' or a medication key => true: cannot be told exactly.
 		$last    = array(); // Stay id => its schedule's last day number.
 		$reach   = '';      // The last day anything is asked, as far as is known.
-		foreach ( $stays as $stay ) {
+		foreach ( $early ? array_merge( $stays, $early ) : $stays as $stay ) {
 			$tank = $by_id[ (int) ( $stay['tank_id'] ?? 0 ) ] ?? null;
 			if ( ! $tank || (int) ( $stay['qty_live'] ?? 0 ) <= 0 || Layout::is_slot( $tank ) ) {
 				continue;
@@ -122,7 +123,7 @@ class Shelf_Need {
 				return $none;
 			}
 			$list   = self::list_of( $date, $tanks, $buildings, $stays, $others, $history, $logs, $rows, $settings, $protocols );
-			$reach  = self::later( $reach, self::reach_of( (array) $list['missed'], $stays, $last ) );
+			$reach  = self::later( $reach, self::reach_of( (array) $list['missed'], $early ? array_merge( $stays, $early ) : $stays, $last ) );
 			$asked  = array();
 			$new    = array();
 			foreach ( (array) $list['todo']['blocks'] as $block ) {
@@ -220,6 +221,10 @@ class Shelf_Need {
 		foreach ( $stays as $stay ) {
 			$by_tank[ (int) ( $stay['tank_id'] ?? 0 ) ][] = Store::stay_on( $stay, $date, $settings );
 		}
+		$early = array();
+		foreach ( (array) ( $history['early'] ?? array() ) as $one ) {
+			$early[] = Early_Qt::on( $one, $date );
+		}
 		foreach ( $tanks as $at => $tank ) {
 			$tanks[ $at ]['occupants'] = $by_tank[ (int) $tank['id'] ] ?? array();
 			$tanks[ $at ]['copper']    = null;
@@ -237,6 +242,7 @@ class Shelf_Need {
 					'logs'      => $logs,
 					'events'    => (array) ( $history['events'] ?? array() ),
 					'others'    => $others,
+					'early'     => $early,
 					'today'     => (string) $date,
 				)
 			);
@@ -247,7 +253,7 @@ class Shelf_Need {
 			}
 		}
 		return array(
-			'todo'   => Todo::build( $buildings, $tanks, $protocols, $rows, $date, $settings, array(), $missed ),
+			'todo'   => Todo::build( $buildings, $tanks, $protocols, $rows, $date, $settings, array(), $missed, $early ),
 			'missed' => null !== $missed ? $missed : array(),
 		);
 	}

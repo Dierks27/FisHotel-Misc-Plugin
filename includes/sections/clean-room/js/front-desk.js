@@ -781,7 +781,14 @@
 		var s = strings || {};
 		var count = parseInt(item && item.count, 10) || 0;
 		var left = parseInt(item && item.left, 10) || 0;
+		var early = ((item && item.early) || []).join('; '); // Fish with no tank yet, not checked in (0.46.42).
+		if (early && !count) {
+			return item.label + ' — ' + early;
+		}
 		var text = fmt(count === 1 ? (s.feedOne || '%1$s — %2$d tank with fish') : (s.feedMany || '%1$s — %2$d tanks with fish'), item ? item.label : '', count);
+		if (early) {
+			text += ' ' + (s.andWord || 'and') + ' ' + early;
+		}
 		if (left > 0 && left < count) {
 			text += ' · ' + fmt(s.leftN || '%d left', left);
 		}
@@ -5029,6 +5036,22 @@
 		return node;
 	}
 
+	/* "Start QT today" for a fish order not checked in yet (0.46.42): one question, then its record says today. */
+	function earlyStart(one) {
+		if (!root.confirm(one.confirm)) {
+			return;
+		}
+		busy(true);
+		post('fishotel_cleanroom_act', { act: 'qtstart', tank: tank() ? tank().number : 0, early_order: one.order_id, via: 'qr' }).then(function (data) {
+			if (data.screen) {
+				state.screen = data.screen;
+			}
+			state.view = 'today';
+			render();
+			say(data.message || t('saved', 'Saved'));
+		}).catch(sayFailed).then(function () { busy(false); });
+	}
+
 	function todoBlock(block, tick) {
 		var temp = block.type === 'temp';
 		var meta = [];
@@ -5048,7 +5071,7 @@
 			meta.push(block.day_text);
 		}
 		if (temp) {
-			meta.push(block.fish > 0 ? fmt(t('fishN', '%d fish'), block.fish) : t('noFish', 'no fish in it'));
+			meta.push(block.fish > 0 ? fmt(t('fishN', '%d fish'), block.fish) : (block.early ? t('notCounted', 'fish not counted yet') : t('noFish', 'no fish in it')));
 		} else if (block.tanks > 0) {
 			meta.push(fmt(block.tanks === 1 ? t('tanksOne', '%d tank with fish') : t('tanksMany', '%d tanks with fish'), block.tanks));
 		}
@@ -5087,9 +5110,16 @@
 			// A late medication run moved the bath and the move (0.46.39): grey, never ticked, never counted.
 			node.appendChild(el('p', { class: 'fh-fd-fast fh-fd-moved', text: block.moved.text }));
 		}
+		(block.early || []).forEach(function (one) {
+			// Fish not checked in yet whose QT runs (0.46.42): one grey line per fish order, never ticked, never counted.
+			node.appendChild(el('p', { class: 'fh-fd-fast fh-fd-early' + (one.start ? ' fh-fd-qt-wait' : '') }, [
+				el('span', { text: one.text + ' ' }),
+				one.start ? el('button', { type: 'button', class: 'fh-fd-chip', text: t('qtStartToday', 'Start QT today'), on: { click: function () { earlyStart(one); } } }) : null
+			]));
+		});
 		if (!items.length) {
 			if (!fast) {
-				node.appendChild(el('p', { class: 'fh-fd-muted', text: temp ? t('nothingDueHere', 'Nothing is due on this tank today.') : t('noFishSystem', 'No fish in this system — nothing is due.') }));
+				node.appendChild(el('p', { class: 'fh-fd-muted', text: temp ? t('nothingDueHere', 'Nothing is due on this tank today.') : (block.early ? t('nothingDueSystem', 'Nothing is due in this system today.') : t('noFishSystem', 'No fish in this system — nothing is due.')) }));
 			}
 			return node;
 		}

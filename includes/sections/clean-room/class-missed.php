@@ -1258,6 +1258,9 @@ class Missed {
 	 * @return array[]
 	 */
 	private static function stay_line( array $stay, $key, array $events_by_stay, array $by_id, $today, $tz ) {
+		if ( ! empty( $stay['early'] ) ) {
+			return array( array( (string) $stay['checkin_date'], (string) $key ) ); // Not checked in yet (0.46.42): in that water since Received, as its check-in will write it.
+		}
 		$start  = Replay::is_date( $stay['qt_start_date'] ?? null ) ? (string) $stay['qt_start_date'] : (string) ( $stay['checkin_date'] ?? '' );
 		$events = array();
 		foreach ( $events_by_stay[ (int) $stay['id'] ] ?? array() as $event ) {
@@ -1535,7 +1538,7 @@ class Missed {
 			'name'   => $fish,
 			'ref'    => $ref,
 			'reason' => null !== $why_words ? $why_words : $where,
-		);
+		) + ( ! empty( $stay['early'] ) ? array( 'early' => true ) : array() );
 	}
 
 	/**
@@ -1616,7 +1619,7 @@ class Missed {
 			}
 			$ref  = (string) ( $entry['ref'] ?? '' );
 			$name = (string) ( $entry['name'] ?? '' );
-			$key  = ( '' !== $ref ? 'r|' . $ref : 'n|' . $name ) . '|' . (string) $entry['reason'];
+			$key  = ( '' !== $ref ? 'r|' . $ref : 'n|' . $name ) . '|' . (string) $entry['reason'] . ( ! empty( $entry['early'] ) ? '|early' : '' );
 			if ( ! isset( $by[ $key ] ) ) {
 				$by[ $key ] = array( 'text' => '', 'ref' => $ref, 'reason' => (string) $entry['reason'], 'fish' => array(), 'ids' => array(), 'plain' => false );
 			}
@@ -2109,7 +2112,7 @@ class Missed {
 	 * @param string $due   The marker's due day.
 	 * @return array<string, string>
 	 */
-	public static function members( $extra, $due ) {
+	public static function members( $extra, $due ) { // (Since 0.46.42 also 'o<fish order>b<building id>': its fish not checked in yet, Early_Qt::member().)
 		$out = array();
 		foreach ( explode( ',', (string) $extra ) as $part ) {
 			$part = trim( $part );
@@ -2117,7 +2120,7 @@ class Missed {
 			if ( false !== strpos( $part, '@' ) ) {
 				list( $part, $day ) = explode( '@', $part, 2 );
 			}
-			if ( ( ctype_digit( $part ) && (int) $part > 0 ) || ( 's' === substr( $part, 0, 1 ) && ctype_digit( substr( $part, 1 ) ) && strlen( $part ) > 1 ) ) {
+			if ( ( ctype_digit( $part ) && (int) $part > 0 ) || ( 's' === substr( $part, 0, 1 ) && ctype_digit( substr( $part, 1 ) ) && strlen( $part ) > 1 ) || 1 === preg_match( '/^o[1-9][0-9]*[bs][1-9][0-9]*$/', $part ) ) {
 				if ( Replay::is_date( $day ) ) {
 					$out[ $part ] = $day;
 				}
@@ -2232,7 +2235,8 @@ class Missed {
 	 *   protocols: array (Settings::protocols()), settings: array (copper_floor), option: array
 	 *   (normalize_option()), logs: array[] (Store::logs_since()), events: array[]
 	 *   (Store::clock_events()), today: string, tz: zone (optional), qt_start_fence: int (optional,
-	 *   Replay::state()'s; read from its option when not given)
+	 *   Replay::state()'s; read from its option when not given), early: array[] (Early_Qt::stand_ins():
+	 *   fish not checked in yet whose QT runs, 0.46.42; an id below 0)
 	 * }
 	 * @return array{waters: array, items: array[], steps: array, shift: array, course_lines: array, count: int, answered: array[], finished: array} finished: stay id => the day it finished (judged for nothing more).
 	 */
@@ -2336,7 +2340,9 @@ class Missed {
 		$answers         = self::answers( (array) ( $in['logs'] ?? array() ), $today, $tz );
 		$out['answered'] = $answers['lately'];
 		$events_by_stay  = array();
-		foreach ( (array) ( $in['events'] ?? array() ) as $event ) {
+		// Groups whose QT ran before their check-in (0.46.42): known since their fish order's record says, not since the check-in.
+		list( $events, $early_notes ) = Early_Qt::known_events( (array) ( $in['events'] ?? array() ) );
+		foreach ( $events as $event ) {
 			$events_by_stay[ (int) ( $event['stay_id'] ?? 0 ) ][] = $event;
 		}
 
@@ -2355,7 +2361,20 @@ class Missed {
 					continue;
 				}
 				$stay['tank_number'] = (int) ( $tank['number'] ?? 0 );
+				if ( isset( $early_notes[ (int) $stay['id'] ] ) ) {
+					$note             = $early_notes[ (int) $stay['id'] ];
+					$stay['aliases']  = array( $note['member'] );
+					$stay['known_on'] = $note['known'];
+				}
 				$open[]              = array( $stay, $key, self::stay_line( $stay, $key, $events_by_stay, $by_id, $today, $tz ), (int) $tank['id'] );
+			}
+		}
+		// The fish not checked in yet whose QT runs (0.46.42), as the groups they will be.
+		foreach ( (array) ( $in['early'] ?? array() ) as $stay ) {
+			$key = (string) $stay['water'];
+			if ( isset( $waters[ $key ] ) && empty( $waters[ $key ]['gone'] ) && 'in_qt' === (string) $stay['status'] ) {
+				$stay['known_on'] = $stay['known'];
+				$open[]           = array( $stay, $key, self::stay_line( $stay, $key, array(), $by_id, $today, $tz ), (int) $stay['tank_id'] );
 			}
 		}
 		// Every group, also one out of quarantine or closed since (in 'others'): [ start, timeline, alive on a day ].
@@ -2383,7 +2402,7 @@ class Missed {
 			$others[ (int) ( $stay['id'] ?? 0 ) ] = array( self::start_of( $stay ), $line, $alive( $stay ), self::first_known( $events_by_stay[ (int) ( $stay['id'] ?? 0 ) ] ?? array(), $tz, $events_by_stay ), array( (string) ( $stay['batch_order_ref'] ?? '' ), (string) ( $stay['species'] ?? '' ) ) );
 		}
 		foreach ( $open as $one ) {
-			$others[ (int) $one[0]['id'] ] = array( self::start_of( $one[0] ), $one[2], $alive( $one[0] ), self::first_known( $events_by_stay[ (int) $one[0]['id'] ] ?? array(), $tz, $events_by_stay ), array( (string) ( $one[0]['batch_order_ref'] ?? '' ), (string) ( $one[0]['species'] ?? '' ) ) );
+			$others[ (int) $one[0]['id'] ] = array( self::start_of( $one[0] ), $one[2], $alive( $one[0] ), ! empty( $one[0]['early'] ) ? (string) $one[0]['first'] : self::first_known( $events_by_stay[ (int) $one[0]['id'] ] ?? array(), $tz, $events_by_stay ), array( (string) ( $one[0]['batch_order_ref'] ?? '' ), (string) ( $one[0]['species'] ?? '' ) ) );
 		}
 		$apart = array(); // the open groups not judged for a move or a running quarantine: their QT start keeps the plan log
 		foreach ( $open as $one ) {
@@ -2547,7 +2566,7 @@ class Missed {
 	 * @param string     $today     Site date.
 	 * @param array|null $settings  Settings (null = read).
 	 * @param array|null $protocols Settings::protocols() (null = read).
-	 * @return array{room: array, logs: array[], tanks: array[], stays: array[]|null}
+	 * @return array{room: array, logs: array[], tanks: array[], stays: array[]|null, early: array[]} early: Early_Qt::stand_ins() (0.46.42).
 	 */
 	public static function request( $store, $today, $settings = null, $protocols = null ) {
 		if ( ! is_object( $store ) || ! method_exists( $store, 'missed_generation' ) || ! empty( $store->missed_off ) ) {
@@ -2555,7 +2574,7 @@ class Missed {
 		}
 		$settings  = is_array( $settings ) ? $settings : Settings::get();
 		$protocols = is_array( $protocols ) && isset( $protocols['templates'] ) ? $protocols : Settings::protocols();
-		$key       = spl_object_hash( $store ) . '|' . (string) $today . '|' . (string) $store->missed_generation() . '|' . md5( serialize( array( $settings, $protocols, get_option( self::OPTION, null ), get_option( Store::QT_START_FENCE_OPTION, 0 ) ) ) );
+		$key       = spl_object_hash( $store ) . '|' . (string) $today . '|' . (string) $store->missed_generation() . '|' . md5( serialize( array( $settings, $protocols, get_option( self::OPTION, null ), get_option( Store::QT_START_FENCE_OPTION, 0 ), Early_Qt::stamp( $store ) ) ) );
 		if ( ! isset( self::$memo[ $key ] ) ) {
 			self::$memo = array( $key => self::read( $store, $today, $settings, $protocols ) );
 		}
@@ -2569,7 +2588,7 @@ class Missed {
 	 * @param string     $today     Site date.
 	 * @param array|null $settings  Settings.
 	 * @param array|null $protocols Protocols.
-	 * @return array{room: array, logs: array[], tanks: array[], stays: array[]|null}
+	 * @return array{room: array, logs: array[], tanks: array[], stays: array[]|null, early: array[]} early: Early_Qt::stand_ins() (0.46.42).
 	 */
 	private static function read( $store, $today, $settings = null, $protocols = null ) {
 		$empty = array(
@@ -2577,6 +2596,7 @@ class Missed {
 			'logs'  => array(),
 			'tanks' => array(),
 			'stays' => null,
+			'early' => array(),
 		);
 		if ( ! Replay::is_date( $today ) || ! is_object( $store ) || ! method_exists( $store, 'open_stays' ) || ! empty( $store->missed_off ) ) {
 			return $empty; // missed_off: the tests' fake store reading as before 0.46.39.
@@ -2608,6 +2628,7 @@ class Missed {
 				'logs'      => (array) ( $history['logs'] ?? array() ),
 				'events'    => (array) ( $history['events'] ?? array() ),
 				'others'    => (array) ( $history['others'] ?? array() ),
+				'early'     => (array) ( $history['early'] ?? array() ),
 				'today'     => (string) $today,
 			)
 		);
@@ -2618,6 +2639,7 @@ class Missed {
 			'logs'  => (array) ( $history['logs'] ?? array() ),
 			'tanks' => $tanks,
 			'stays' => $stays,
+			'early' => (array) ( $history['early'] ?? array() ),
 		);
 	}
 
@@ -3792,12 +3814,13 @@ class Missed {
 			$start   = Replay::is_date( $stay['qt_start_date'] ?? null ) ? (string) $stay['qt_start_date'] : (string) ( $stay['checkin_date'] ?? '' );
 			$clock   = array(
 				'id'       => (int) $stay['id'],
-				'member'   => (string) (int) $stay['id'],
+				'member'   => (string) ( $stay['member'] ?? (int) $stay['id'] ),
+				'aliases'  => (array) ( $stay['aliases'] ?? array() ),
 				'stays'    => array( (int) $stay['id'] ),
 				'groups'   => array( $stay ),
 				'start'    => $start,
 				'rstart'   => $start,
-				'personal' => self::latest( array( self::first_known( $events, $tz, $events_by_stay ), self::day_one_changed( $stay, $events, $today, $tz, $qt_fence ) ) ),
+				'personal' => self::latest( array( ! empty( $stay['early'] ) ? '' : self::first_known( $events, $tz, $events_by_stay ), ! empty( $stay['early'] ) ? '' : self::day_one_changed( $stay, $events, $today, $tz, $qt_fence ), (string) ( $stay['known_on'] ?? '' ) ) ),
 				'timeline' => self::stay_line( $stay, $key, $events_by_stay, $by_id, $today, $tz ),
 				'water'    => $key,
 			);
@@ -4151,7 +4174,7 @@ class Missed {
 				}
 				$subject = ( 'broken' === $walk['state'] ? 'broken:' : 'course:' ) . $med;
 				$due     = (string) $walk['next_due'];
-				$answer  = $facts[ $clock['member'] . '|' . $subject . '|' . $due ] ?? null;
+				$answer  = self::fact( $facts, $clock, $subject, $due );
 				if ( null !== $answer && in_array( $answer['verb'], array( 'skip', 'late' ), true ) ) {
 					continue; // Answered for this group (another group's answer is never this one's).
 				}
@@ -4171,7 +4194,7 @@ class Missed {
 				$rep = $cands[ $state ][0];
 				foreach ( $cands[ $state ] as $cand ) {
 					$by = strcmp( (string) $cand['due'], (string) $rep['due'] );
-					if ( $by < 0 || ( 0 === $by && (int) $judged[ $cand['at'] ]['id'] < (int) $judged[ $rep['at'] ]['id'] ) ) {
+					if ( $by < 0 || ( 0 === $by && self::entered_order( $judged[ $cand['at'] ]['id'] ) < self::entered_order( $judged[ $rep['at'] ]['id'] ) ) ) {
 						$rep = $cand;
 					}
 				}
@@ -4248,6 +4271,7 @@ class Missed {
 			$stays   = array();
 			$ids     = array();
 			$members = array();
+			$named   = array();
 			foreach ( $list as $clock ) {
 				foreach ( $clock['groups'] as $stay ) {
 					$stays[] = $stay;
@@ -4256,11 +4280,16 @@ class Missed {
 					$ids[] = $stay_id;
 				}
 				$members[] = $clock['member'];
+				$named[]   = empty( $clock['groups'][0]['early'] ) && $clock['aliases'] ? (string) $clock['aliases'][0] : $clock['member']; // The same line before and after the check-in (0.46.42).
 			}
 			sort( $members );
+			sort( $named );
 			$cs   = $list[0]['copper'];
-			$item = self::held_item( $water, (string) $cs['day'], $stays, $ids, $cs, $today, (string) $list[0]['start'], $waters[ $cs['water'] ] ?? $water, $members[0] );
+			$item = self::held_item( $water, (string) $cs['day'], $stays, $ids, $cs, $today, (string) $list[0]['start'], $waters[ $cs['water'] ] ?? $water, $named[0] );
 			$item['members']  = $members;
+			if ( 'o' === substr( $named[ count( $named ) - 1 ], 0, 1 ) ) {
+				$item['sig_text'] = $cs['day'] . '|' . (int) $cs['days'] . '|' . implode( ',', array_unique( $named ) ); // sig(): the check-in changes the names in its words, not the line.
+			}
 			$item['at']       = (string) $cs['water'];
 			$item['timeline'] = $list[0]['timeline'];
 			$items_held[]     = $item;
@@ -4477,6 +4506,40 @@ class Missed {
 	}
 
 	/**
+	 * The answer given for a clock about a subject and a day (pure): its own,
+	 * else one given in the same water under another name of the same fish
+	 * (0.46.42): for their fish order while they were not checked in yet —
+	 * or, after the Undo of a check-in, for the group they were.
+	 *
+	 * @param array  $facts   answers()['facts'].
+	 * @param array  $clock   A clock (member, aliases, water).
+	 * @param string $subject Subject.
+	 * @param string $due     Y-m-d.
+	 * @return array|null
+	 */
+	private static function fact( array $facts, array $clock, $subject, $due ) {
+		$own = $facts[ $clock['member'] . '|' . $subject . '|' . $due ] ?? null;
+		foreach ( null === $own ? (array) ( $clock['aliases'] ?? array() ) : array() as $name ) {
+			$answer = $facts[ $name . '|' . $subject . '|' . $due ] ?? null;
+			if ( null !== $answer && (string) $answer['water'] === (string) $clock['water'] ) {
+				return $answer;
+			}
+		}
+		return $own;
+	}
+
+	/**
+	 * The order groups are named in (pure): the group entered first first; the
+	 * fish not checked in yet (an id below 0) after every group.
+	 *
+	 * @param int $id Group id.
+	 * @return int
+	 */
+	private static function entered_order( $id ) {
+		return (int) $id < 0 ? PHP_INT_MAX : (int) $id;
+	}
+
+	/**
 	 * Whether a group's quarantine has started (pure): null when it has,
 	 * else what holds it (copper_start() and the water / day it was judged
 	 * in, the level) — or, state 'answered', the day an answer ended its
@@ -4512,7 +4575,7 @@ class Missed {
 		if ( strcmp( $start, Replay::add_days( (string) $today, -self::READ_FLOOR ) ) < 0 ) {
 			return array( 'state' => 'old' );
 		}
-		$answer = $facts[ $clock['member'] . '|' . self::COPPER_START . '|' . $start ] ?? null;
+		$answer = self::fact( $facts, $clock, self::COPPER_START, $start );
 		if ( null !== $answer && in_array( $answer['verb'], array( 'hadcu', 'started' ), true ) ) {
 			return array(
 				'state' => 'answered',
@@ -5077,7 +5140,7 @@ class Missed {
 			usort(
 				$doses,
 				static function ( $a, $b ) {
-					return (int) ( $a[0]['id'] ?? 0 ) - (int) ( $b[0]['id'] ?? 0 );
+					return self::entered_order( $a[0]['id'] ?? 0 ) <=> self::entered_order( $b[0]['id'] ?? 0 );
 				}
 			);
 			$parts = array();
@@ -5128,6 +5191,10 @@ class Missed {
 		$loose = array();
 		foreach ( $stays as $stay ) {
 			$ref = (string) ( $stay['batch_order_ref'] ?? '' );
+			if ( ! empty( $stay['early'] ) ) {
+				$loose[] = Early_Qt::short_text( $stay ); // Never a number of groups or fish: nothing is counted (0.46.42).
+				continue;
+			}
 			if ( '' === $ref ) {
 				$loose[] = Qt_Start::group_name( $stay );
 				continue;
@@ -5220,7 +5287,7 @@ class Missed {
 	 * @return string
 	 */
 	public static function sig( array $item ) {
-		return substr( sha1( (string) ( $item['id'] ?? '' ) . '|' . (string) ( $item['text'] ?? '' ) ), 0, 12 );
+		return substr( sha1( (string) ( $item['id'] ?? '' ) . '|' . (string) ( $item['sig_text'] ?? ( $item['text'] ?? '' ) ) ), 0, 12 );
 	}
 
 	/**
@@ -5681,8 +5748,20 @@ class Missed {
 		if ( ! Qt_Start::ready() ) {
 			return array( 'error' => Qt_Start::updating_text() );
 		}
-		$move = false;
-		foreach ( (array) $item['groups'] as $stay_id ) {
+		$move   = false;
+		// The fish orders of the line not checked in yet (0.46.42): the same check; their QT start is on the order's record.
+		$orders = array();
+		foreach ( (array) ( $read['early'] ?? array() ) as $one ) {
+			if ( in_array( (int) $one['id'], array_map( 'intval', (array) $item['groups'] ), true ) ) {
+				$orders[] = $one;
+				$check    = (string) $one['qt_start_date'] === $day ? '' : Early_Qt_Order::set_day( $store, $one['order_id'], $day, array( $one['water'] ), $base, $today, $settings, null, false )['error'];
+				if ( '' !== $check ) {
+					return array( 'error' => $check );
+				}
+			}
+		}
+		$groups = array_values( array_diff( array_map( 'intval', (array) $item['groups'] ), array_map( 'intval', array_column( $orders, 'id' ) ) ) );
+		foreach ( $groups as $stay_id ) {
 			$stay = $store->stay( (int) $stay_id, $today, $settings );
 			if ( ! $stay ) {
 				return array( 'error' => __( 'That is no longer open — the list was redrawn.', 'fishotel-misc-plugin' ) );
@@ -5705,9 +5784,17 @@ class Missed {
 			'event_ids' => array(),
 		);
 		if ( $move ) {
-			$done = Qt_Start::set( $store, array_map( 'intval', (array) $item['groups'] ), $day, $base, $today, $settings, true );
+			$done = Qt_Start::set( $store, $groups, $day, $base, $today, $settings, true );
 			if ( '' !== (string) $done['error'] ) {
 				return array( 'error' => (string) $done['error'] );
+			}
+		}
+		foreach ( $orders as $one ) {
+			if ( (string) $one['qt_start_date'] !== $day ) {
+				$set = Early_Qt_Order::set_day( $store, $one['order_id'], $day, array( $one['water'] ), $base, $today, $settings, null );
+				if ( '' !== $set['error'] ) {
+					return array( 'error' => $set['error'] );
+				}
 			}
 		}
 		if ( $need ) {
@@ -5717,11 +5804,18 @@ class Missed {
 			$ids[] = self::write_note( $store, $read['tanks'], $here, self::start_sentence( $verb, $day, $item ) . $started, $base );
 		}
 		$stays = array();
-		foreach ( (array) $item['groups'] as $stay_id ) {
+		foreach ( $groups as $stay_id ) {
 			$stay = $store->stay( (int) $stay_id, $today, $settings );
 			if ( $stay ) {
 				$stays[] = $stay;
 			}
+		}
+		if ( $orders && ! $stays ) {
+			return array(
+				'message'   => self::early_message( $verb, $day, $orders, $need, (float) $amount, $unit ) . self::start_after( $store, $item, $verb, $day, $had || $need, $today, $settings, $protocols ),
+				'log_ids'   => array_values( array_filter( array_map( 'intval', $ids ) ) ),
+				'event_ids' => array(),
+			);
 		}
 		$received = array();
 		foreach ( $stays as $stay ) {
@@ -5760,11 +5854,42 @@ class Missed {
 				$message .= ' ' . sprintf( _n( 'That is %d day after Received.', 'That is %d days after Received.', $after, 'fishotel-misc-plugin' ), $after );
 			}
 		}
+		foreach ( $orders as $one ) {
+			/* translators: %s: "fish order 2027-A1 (not checked in yet)" */
+			$message .= ' ' . sprintf( __( 'The same for %s.', 'fishotel-misc-plugin' ), Early_Qt::short_text( $one ) );
+		}
 		return array(
 			'message'   => $message . self::start_after( $store, $item, $verb, $day, $had || $need, $today, $settings, $protocols ),
 			'log_ids'   => array_values( array_filter( array_map( 'intval', $ids ) ) ),
 			'event_ids' => (array) $done['event_ids'],
 		);
+	}
+
+	/**
+	 * What a copper-start answer says when the fish of its line are not
+	 * checked in yet (pure; 0.46.42).
+	 *
+	 * @param string  $verb   hadcu|logcu|qt_today|qt_on|qt_later.
+	 * @param string  $day    The QT start now.
+	 * @param array[] $orders Stand-ins.
+	 * @param bool    $logged Copper was logged on that day by this answer.
+	 * @param float   $amount How much.
+	 * @param string  $unit   Unit.
+	 * @return string
+	 */
+	private static function early_message( $verb, $day, array $orders, $logged, $amount, $unit ) {
+		$who = ucfirst( implode( '; ', array_map( array( Early_Qt::class, 'short_text' ), $orders ) ) );
+		$us  = \FisHotel\Misc\Dates::us( (string) $day );
+		$out = $logged
+			/* translators: 1: date, 2: the dose */
+			? sprintf( __( 'Logged for %1$s: %2$s.', 'fishotel-misc-plugin' ), $us, Protocol::dose_text( 'copper', (float) $amount, $unit ) ) . ' ' : '';
+		if ( 'hadcu' === $verb || 'logcu' === $verb ) {
+			$out .= 'hadcu' === $verb ? __( 'Noted: the water already had copper.', 'fishotel-misc-plugin' ) . ' ' : '';
+			/* translators: 1: fish orders, 2: date */
+			return $out . sprintf( __( '%1$s: QT start stays %2$s.', 'fishotel-misc-plugin' ), $who, $us );
+		}
+		/* translators: 1: fish orders, 2: date, 3: date */
+		return $out . sprintf( __( '%1$s: QT now starts %2$s. Received stays %3$s.', 'fishotel-misc-plugin' ), $who, $us, \FisHotel\Misc\Dates::us( (string) $orders[0]['checkin_date'] ) );
 	}
 
 	/**

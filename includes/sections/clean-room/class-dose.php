@@ -915,10 +915,12 @@ class Dose {
 		// Read once per request (Missed::request()): its open groups serve this sheet too.
 		$missed = array();
 		$open   = null;
+		$early  = array(); // Fish not checked in yet whose QT runs (0.46.42): their doses are this building's too.
 		try {
 			$request = Missed::request( $store, (string) $today, $settings, is_array( $protocols ) ? $protocols : null );
 			$missed  = (array) $request['room'];
 			$open    = $request['stays'];
+			$early   = Early_Qt::in_water( (array) ( $request['early'] ?? array() ), 'b' . $building_id );
 		} catch ( \Throwable $e ) {
 			$missed = array();
 		}
@@ -973,6 +975,7 @@ class Dose {
 				$tank_stays[] = $stay;
 			}
 		}
+		$system_stays = array_merge( $system_stays, $early );
 		$steps     = Protocol::steps_for( is_array( $building ) ? $building : array(), $protocols );
 		$list      = Medications::from_settings( $settings );
 		$tank_rows = isset( $logs[ $tank_id ] ) ? (array) $logs[ $tank_id ] : array();

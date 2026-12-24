@@ -131,7 +131,7 @@ class App_Board {
 		$areas = array();
 		foreach ( Layout::group( (array) ( $in['buildings'] ?? array() ), $tanks ) as $area => $group ) {
 			if ( Layout::TEMP_AREA === $area ) {
-				$areas[] = self::temp_area( $tanks, $sizes, $today, (array) ( $doses['setups'] ?? array() ), $floor );
+				$areas[] = self::temp_area( $tanks, $sizes, $today, (array) ( $doses['setups'] ?? array() ), $floor, $todo );
 				continue;
 			}
 			$systems = array();
@@ -233,7 +233,20 @@ class App_Board {
 			'doses'  => Admin::dose_line( (array) ( $doses[ (int) ( $building['id'] ?? 0 ) ] ?? array() ) ),
 			'empty'  => ! (array) $entry['tanks'] ? __( 'No tanks yet.', 'fishotel-misc-plugin' ) : '',
 			'tanks'  => $tanks,
-		);
+		) + self::early( $todo, 'b' . (int) ( $building['id'] ?? 0 ) );
+	}
+
+	/**
+	 * The Board's line for fish not checked in yet whose QT runs in a water
+	 * (0.46.42); no key when there are none.
+	 *
+	 * @param array  $todo  The day's list.
+	 * @param string $water Water key.
+	 * @return array{early?: string}
+	 */
+	private static function early( array $todo, $water ) {
+		$lines = Todo::early_board( $todo, $water );
+		return $lines ? array( 'early' => implode( ' · ', $lines ) ) : array();
 	}
 
 	/**
@@ -245,9 +258,10 @@ class App_Board {
 	 * @param string  $today Site date.
 	 * @param array   $doses Dose::board_doses() by setup id.
 	 * @param float   $floor The copper floor (Settings).
+	 * @param array   $todo_list The day's list (fish not checked in yet, 0.46.42).
 	 * @return array
 	 */
-	private static function temp_area( array $tanks, array $sizes, $today, array $doses, $floor ) {
+	private static function temp_area( array $tanks, array $sizes, $today, array $doses, $floor, array $todo_list = array() ) {
 		$cards = array();
 		$slots = Temp_Tanks::slots( $tanks );
 		foreach ( $slots as $tank ) {
@@ -291,7 +305,7 @@ class App_Board {
 				/* translators: 1: open items, 2: all items */
 				$card['todo'] = sprintf( __( 'to-do %1$d/%2$d', 'fishotel-misc-plugin' ), $open, count( $todo ) );
 			}
-			$cards[] = $card;
+			$cards[] = $card + self::early( $todo_list, 's' . (int) $setup['id'] );
 		}
 		return array(
 			'key'     => Layout::TEMP_AREA,

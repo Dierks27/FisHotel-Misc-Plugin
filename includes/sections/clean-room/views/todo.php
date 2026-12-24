@@ -177,7 +177,7 @@ $fh_shelf_tests = ! empty( $shelf ) ? Shelf::beside_reading( $shelf ) : null;
 		}
 		if ( $fh_temp ) {
 			/* translators: %d: fish */
-			$fh_meta[] = $fh_block['fish'] > 0 ? sprintf( _n( '%d fish', '%d fish', (int) $fh_block['fish'], 'fishotel-misc-plugin' ), (int) $fh_block['fish'] ) : __( 'no fish in it', 'fishotel-misc-plugin' );
+			$fh_meta[] = $fh_block['fish'] > 0 ? sprintf( _n( '%d fish', '%d fish', (int) $fh_block['fish'], 'fishotel-misc-plugin' ), (int) $fh_block['fish'] ) : ( ! empty( $fh_block['early'] ) ? __( 'fish not counted yet', 'fishotel-misc-plugin' ) : __( 'no fish in it', 'fishotel-misc-plugin' ) );
 		} elseif ( $fh_block['tanks'] > 0 ) {
 			/* translators: %d: tanks */
 			$fh_meta[] = sprintf( _n( '%d tank with fish', '%d tanks with fish', (int) $fh_block['tanks'], 'fishotel-misc-plugin' ), (int) $fh_block['tanks'] );
@@ -259,12 +259,20 @@ $fh_shelf_tests = ! empty( $shelf ) ? Shelf::beside_reading( $shelf ) : null;
 				// A late medication run moved the bath and the move: said as soon as it moves.
 				echo '<p class="fh-cr-fast fh-cr-moved">' . esc_html( $fh_block['moved']['text'] ) . "</p>\n\t\t\t";
 			}
+			foreach ( (array) ( $fh_block['early'] ?? array() ) as $fh_early ) {
+				// Fish not checked in yet whose QT runs (0.46.42): one grey line per fish order, never ticked, never counted.
+				echo '<p class="fh-cr-fast fh-cr-early">' . esc_html( $fh_early['text'] )
+					. ( $fh_early['start'] ? ' <button type="button" class="button button-small fh-cr-qt-today" data-early="' . esc_attr( (int) $fh_early['order_id'] ) . '" data-confirm="' . esc_attr( $fh_early['confirm'] ) . '">' . esc_html__( 'Start QT today', 'fishotel-misc-plugin' ) . '</button>' : '' )
+					. "</p>\n\t\t\t";
+			}
 			if ( ! $fh_block['items'] && empty( $fh_block['fast'] ) ) :
 				?>
 				<p class="fh-cr-building__empty">
 					<?php
 					if ( $fh_temp ) {
 						esc_html_e( 'Nothing is due on this tank today.', 'fishotel-misc-plugin' );
+					} elseif ( ! empty( $fh_block['early'] ) ) {
+						esc_html_e( 'Nothing is due in this system today.', 'fishotel-misc-plugin' );
 					} else {
 						esc_html_e( 'No fish in this system — nothing is due.', 'fishotel-misc-plugin' );
 					}
@@ -321,7 +329,7 @@ $fh_shelf_tests = ! empty( $shelf ) ? Shelf::beside_reading( $shelf ) : null;
 								<?php if ( '' !== $fh_item['note'] ) : ?>
 									<span class="fh-cr-todo-line__note"><?php echo esc_html( $fh_item['note'] ); ?></span>
 								<?php endif; ?>
-								<?php if ( $fh_feed ) : ?>
+								<?php if ( $fh_feed && $fh_item['tanks'] ) : ?>
 									<details class="fh-cr-todo-tanks"<?php echo ( $fh_item['left'] > 0 && $fh_item['left'] < $fh_item['count'] ) ? ' open' : ''; ?>>
 										<summary><?php esc_html_e( 'the tanks', 'fishotel-misc-plugin' ); ?></summary>
 										<?php foreach ( $fh_item['tanks'] as $fh_fed ) : ?>

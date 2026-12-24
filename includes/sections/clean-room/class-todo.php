@@ -809,9 +809,10 @@ class Todo {
 	 * @param array   $fast      Feeding::plan(): the waters that go without food today (empty = none).
 	 * @param array|null $missed Missed::room() (0.46.39): each group on the steps it runs today, the held
 	 *                           groups out of the day count; null = the schedule for every group.
+	 * @param array[]    $early  The fish of this water not checked in yet whose QT runs (Early_Qt::stand_ins(), 0.46.42).
 	 * @return array|null
 	 */
-	public static function system_block( array $building, array $tanks, array $protocols, array $rows, $today, array $settings, array $fast = array(), $missed = null ) {
+	public static function system_block( array $building, array $tanks, array $protocols, array $rows, $today, array $settings, array $fast = array(), $missed = null, array $early = array() ) {
 		$live   = array();
 		$days   = array();
 		$ids    = array();
@@ -857,7 +858,21 @@ class Todo {
 				$live[] = $tank;
 			}
 		}
-		if ( ! $live ) {
+		// Fish not checked in yet whose QT runs: their days and their steps, as a group's (0.46.42) — no fish and no tank counted.
+		foreach ( $early as $one ) {
+			if ( isset( $held[ (int) $one['id'] ] ) || null === $one['day'] || ! empty( $one['qt_waiting'] ) ) {
+				continue;
+			}
+			$day_stays[] = $one;
+			$days[]      = (int) $one['day'];
+			$mine        = $own[ (int) $one['id'] ] ?? $steps;
+			$mixed       = $mixed || isset( $own[ (int) $one['id'] ] );
+			$clocks[ (int) $one['day'] . '|' . md5( serialize( $mine ) ) ] = array(
+				'day'   => (int) $one['day'],
+				'steps' => $mine,
+			);
+		}
+		if ( ! $live && ! $early ) {
 			return null;
 		}
 		$days = array_values( array_unique( $days ) );
@@ -868,7 +883,7 @@ class Todo {
 		$pool    = self::pool( $rows, (int) $building['id'], $ids );
 		$items   = array_merge(
 			self::system_items( $steps, $days, $area, $pool, $today, $gallons, (int) $building['id'], $mixed ? array_values( $clocks ) : null ),
-			self::feed_lines( $live, (int) $building['id'] )
+			$early ? self::early_feed( $live, $tanks, $early, $steps, $area, $rows, $today, (int) $building['id'] ) : self::feed_lines( $live, (int) $building['id'] )
 		);
 		$label   = Layout::building_label( $building );
 		$copper  = self::after_dose( self::system_copper( $tanks, (float) ( $settings['copper_floor'] ?? 0 ) ), $pool );
@@ -876,6 +891,15 @@ class Todo {
 		$day_txt = self::days_text( $days );
 		if ( '' === $day_txt && null !== $waiting && '' !== $waiting['header'] ) {
 			$day_txt = $waiting['header']; // Only waiting fish: "waiting — QT starts 12-14-26".
+		}
+		$lines = self::early_note( $early, $missed );
+		$first = null !== $waiting && $waiting['days'] ? (string) $waiting['days'][0] : '';
+		foreach ( $days ? array() : $early as $one ) {
+			if ( ! empty( $one['qt_waiting'] ) && ( '' === $first || strcmp( (string) $one['qt_start_date'], $first ) < 0 ) ) {
+				$first = (string) $one['qt_start_date'];
+				/* translators: %s: date */
+				$day_txt = __( 'waiting', 'fishotel-misc-plugin' ) . ' — ' . sprintf( __( 'QT starts %s', 'fishotel-misc-plugin' ), \FisHotel\Misc\Dates::us( $first ) );
+			}
 		}
 
 		return array(
@@ -899,7 +923,121 @@ class Todo {
 			'fast'        => self::fast_note( $fast, $building, $label ),
 			// Fish waiting for their QT start, or starting it today (0.46.36): shown, never ticked, never counted.
 			'waiting'     => $waiting,
-		) + ( $held_stays ? array( 'held' => self::held_note( $held_stays ) ) : array() ) + self::moved_note( $missed, $day_stays, $today );
+		) + ( $held_stays ? array( 'held' => self::held_note( $held_stays ) ) : array() ) + self::moved_note( $missed, $day_stays, $today ) + $lines;
+	}
+
+	/**
+	 * The grey lines of a block for fish not checked in yet whose QT runs
+	 * (0.46.42): one per fish order (Early_Qt::line()), never ticked, never
+	 * counted; no key at all when there are none.
+	 *
+	 * @param array[]    $early  The water's stand-ins.
+	 * @param array|null $missed Missed::room().
+	 * @return array{early?: array[]}
+	 */
+	private static function early_note( array $early, $missed ) {
+		$held = is_array( $missed ) ? array_map( 'intval', (array) ( $missed['held'] ?? array() ) ) : array();
+		$done = is_array( $missed ) ? (array) ( $missed['finished'] ?? array() ) : array();
+		$out  = array();
+		foreach ( $early as $one ) {
+			$out[] = Early_Qt::line( $one, in_array( (int) $one['id'], $held, true ), isset( $done[ (int) $one['id'] ] ) );
+		}
+		return $out ? array( 'early' => $out ) : array();
+	}
+
+	/**
+	 * The feeding of a building that holds fish not checked in yet
+	 * (0.46.42): feed_lines() of the tanks with fish and of the tanks those
+	 * lines name; and, for fish with no tank yet, what the line calls them
+	 * ('early': texts, done — fed by the building's own tick, "All fed").
+	 *
+	 * @param array[] $live     The tanks with fish.
+	 * @param array[] $tanks    Every tank of the building.
+	 * @param array[] $early    Its stand-ins.
+	 * @param array[] $steps    The building's schedule.
+	 * @param string  $area     Its area.
+	 * @param array[] $rows     The day's log rows.
+	 * @param string  $today    Site date.
+	 * @param int     $building Building id.
+	 * @return array[]
+	 */
+	private static function early_feed( array $live, array $tanks, array $early, array $steps, $area, array $rows, $today, $building ) {
+		$feeds = static function ( array $mine ) use ( $steps, $early, $today, $area ) {
+			return array_values(
+				array_filter(
+					Protocol::todo( $steps, array( $early[0] ), $today, $area, $mine ),
+					static function ( $item ) {
+						return 'feed' === (string) $item['kind'];
+					}
+				)
+			);
+		};
+		$named = array();
+		$loose = array();
+		foreach ( $early as $one ) {
+			$named += $one['named'];
+			if ( ! empty( $one['loose'] ) ) {
+				$loose[] = Early_Qt::line( $one )['feed'];
+			}
+		}
+		$with = array_column( $live, 'id', 'id' );
+		foreach ( $tanks as $tank ) {
+			if ( isset( $named[ (int) $tank['id'] ] ) && ! isset( $with[ (int) $tank['id'] ] ) ) {
+				$tank['todo'] = $feeds( self::pool( $rows, $building, array( (int) $tank['id'] ) ) );
+				$live[]       = $tank;
+			}
+		}
+		usort(
+			$live,
+			static function ( $a, $b ) {
+				return (int) $a['number'] - (int) $b['number'];
+			}
+		);
+		$lines = self::feed_lines( $live, $building );
+		foreach ( $loose ? $feeds( self::pool( $rows, $building, array() ) ) : array() as $item ) {
+			$at = array_search( (string) $item['key'], array_column( $lines, 'key' ), true );
+			if ( false === $at ) {
+				$at      = count( $lines );
+				$lines[] = array(
+					'key'         => (string) $item['key'],
+					'label'       => (string) $item['label'],
+					'kind'        => 'feed',
+					'note'        => (string) $item['note'],
+					'medication'  => '',
+					'dose'        => '',
+					'days'        => array(),
+					'for'         => '',
+					'done'        => true,
+					'scope'       => 'feed',
+					'building_id' => (int) $building,
+					'tank'        => 0,
+					'tanks'       => array(),
+					'count'       => 0,
+					'left'        => 0,
+				);
+			}
+			$lines[ $at ]['early'] = $loose;
+			$lines[ $at ]['done']  = $lines[ $at ]['done'] && ! empty( $item['done'] );
+		}
+		return $lines;
+	}
+
+	/**
+	 * What the Board shows under a building's (or a temporary tank's) header
+	 * for fish not checked in yet (0.46.42): one line per fish order; []
+	 * when there are none.
+	 *
+	 * @param array  $list  build().
+	 * @param string $water 'b12' / 's40'.
+	 * @return string[]
+	 */
+	public static function early_board( array $list, $water ) {
+		foreach ( (array) ( $list['blocks'] ?? array() ) as $block ) {
+			if ( ! empty( $block['early'] ) && (string) $water === ( 'temp' === (string) $block['type'] ? 's' . (int) $block['setup_id'] : 'b' . (int) $block['building_id'] ) ) {
+				return array_column( $block['early'], 'board' );
+			}
+		}
+		return array();
 	}
 
 	/**
@@ -1086,7 +1224,7 @@ class Todo {
 	 * @param array[] $rows     The day's log rows (a copper dose after a low reading).
 	 * @return array
 	 */
-	public static function temp_block( array $tank, $today, array $settings, array $rows = array(), $missed = null ) {
+	public static function temp_block( array $tank, $today, array $settings, array $rows = array(), $missed = null, array $early = array() ) {
 		$setup   = (array) $tank['setup'];
 		$gallons = (int) ( $setup['gallons'] ?? 0 );
 		$fish    = 0;
@@ -1160,7 +1298,7 @@ class Todo {
 			'fast'        => isset( $tank['fast'] ) && is_array( $tank['fast'] ) ? $tank['fast'] : null,
 			// A quarantine temporary tank with fish waiting for their QT start: shown, never counted.
 			'waiting'     => self::waiting_note( array( $tank ), $today ),
-		) + ( $held_stays ? array( 'held' => self::held_note( $held_stays ) ) : array() ) + self::moved_note( $missed, $day_stays, $today );
+		) + ( $held_stays ? array( 'held' => self::held_note( $held_stays ) ) : array() ) + self::moved_note( $missed, $day_stays, $today ) + self::early_note( $early, $missed );
 	}
 
 	/**
@@ -1177,9 +1315,11 @@ class Todo {
 	 *                           tanks come without the open Feed already; here each gets its reason
 	 *                           (the block's 'fast' — shown, never ticked, never counted) and the list its
 	 *                           own ('fast': text, hint, words).
+	 * @param array|null $missed Missed::room().
+	 * @param array[]    $early  Early_Qt::stand_ins(): fish not checked in yet whose QT runs (0.46.42).
 	 * @return array{date: string, blocks: array[], left: int, total: int, all_done: bool, flags: array[], fast: array|null}
 	 */
-	public static function build( array $buildings, array $tanks, array $protocols, array $rows, $today, array $settings = array(), array $fast = array(), $missed = null ) {
+	public static function build( array $buildings, array $tanks, array $protocols, array $rows, $today, array $settings = array(), array $fast = array(), $missed = null, array $early = array() ) {
 		$by_building = array();
 		foreach ( $tanks as $tank ) {
 			if ( 'offline' === (string) ( $tank['status'] ?? 'active' ) ) {
@@ -1200,13 +1340,13 @@ class Todo {
 			if ( Layout::is_own_water( $building ) ) {
 				foreach ( Temp_Tanks::slots( $mine ) as $tank ) {
 					if ( ! empty( $tank['setup'] ) ) {
-						$temporary[] = self::temp_block( $tank, $today, $settings, $rows, $missed );
+						$temporary[] = self::temp_block( $tank, $today, $settings, $rows, $missed, $early ? Early_Qt::in_water( $early, 's' . (int) ( $tank['setup']['id'] ?? 0 ) ) : array() );
 					}
 				}
 				continue;
 			}
 
-			$block = self::system_block( $building, $mine, $protocols, $rows, $today, $settings, $fast, $missed );
+			$block = self::system_block( $building, $mine, $protocols, $rows, $today, $settings, $fast, $missed, $early ? Early_Qt::in_water( $early, 'b' . (int) $building['id'] ) : array() );
 			if ( null === $block && ! $active ) {
 				continue;
 			}
