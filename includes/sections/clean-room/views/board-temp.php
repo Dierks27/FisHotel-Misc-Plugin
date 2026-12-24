@@ -255,7 +255,7 @@ foreach ( $temp['slots'] as $fh_slot ) {
 					<?php /* Schedule: this tank's own copy of the steps. */ ?>
 					<form class="fh-cr-temp-panel fh-cr-temp-steps" data-panel="steps" hidden>
 						<p class="fh-cr-sub"><?php esc_html_e( 'This tank\'s own schedule — changes here never touch the template, and the template never changes this tank. Day 1 is the treatment start date.', 'fishotel-misc-plugin' ); ?></p>
-						<table class="widefat fh-cr-table fh-cr-temp-steps__table">
+						<table class="widefat fh-cr-table fh-cr-temp-steps__table fh-cr-steps">
 							<thead>
 								<tr>
 									<th scope="col"><?php esc_html_e( 'Step', 'fishotel-misc-plugin' ); ?></th>
@@ -268,29 +268,50 @@ foreach ( $temp['slots'] as $fh_slot ) {
 								</tr>
 							</thead>
 							<tbody>
-								<?php foreach ( (array) $fh_setup['steps'] as $fh_step ) : ?>
-									<tr class="fh-cr-temp-step">
-										<td><input type="text" class="fh-cr-input" data-field="label" value="<?php echo esc_attr( $fh_step['label'] ); ?>" maxlength="80"></td>
+								<?php
+								$fh_above   = array();
+								$fh_in_tank = true; // Day 1 is the tank's treatment start.
+								$fh_field   = static function ( $name ) {
+									return 'data-field="' . esc_attr( $name ) . '"';
+								};
+								foreach ( array_values( (array) $fh_setup['steps'] ) as $fh_i => $fh_step ) :
+									?>
+									<tr class="fh-cr-temp-step" data-when="<?php echo esc_attr( $fh_step['rule']['type'] ?? 'day' ); ?>" data-once="<?php echo (int) $fh_step['every'] > 0 ? '0' : '1'; ?>">
+										<td><input type="text" class="fh-cr-input" data-field="label" aria-label="<?php esc_attr_e( 'Step', 'fishotel-misc-plugin' ); ?>" value="<?php echo esc_attr( $fh_step['label'] ); ?>" maxlength="80"></td>
 										<td>
-											<select class="fh-cr-input" data-field="kind">
+											<select class="fh-cr-input" data-field="kind" aria-label="<?php esc_attr_e( 'Kind', 'fishotel-misc-plugin' ); ?>">
 												<?php foreach ( Protocol::KINDS as $fh_kind ) : ?>
 													<option value="<?php echo esc_attr( $fh_kind ); ?>" <?php selected( $fh_step['kind'], $fh_kind ); ?>><?php echo esc_html( str_replace( '_', ' ', $fh_kind ) ); ?></option>
 												<?php endforeach; ?>
 											</select>
 										</td>
-										<td><input type="number" class="fh-cr-input fh-cr-input--num" data-field="day" min="1" max="<?php echo esc_attr( Protocol::MAX_DAY ); ?>" value="<?php echo esc_attr( $fh_step['day'] ); ?>"></td>
-										<td><input type="number" class="fh-cr-input fh-cr-input--num" data-field="every" min="0" max="60" value="<?php echo esc_attr( $fh_step['every'] ); ?>"></td>
-										<td><input type="number" class="fh-cr-input fh-cr-input--num" data-field="until" min="1" max="<?php echo esc_attr( Protocol::MAX_DAY ); ?>" value="<?php echo esc_attr( null === $fh_step['until'] ? '' : $fh_step['until'] ); ?>"></td>
-										<td><input type="text" class="fh-cr-input" data-field="note" value="<?php echo esc_attr( $fh_step['note'] ); ?>" maxlength="200"></td>
+										<td><?php include Clean_Room::path() . 'views/step-day.php'; ?></td>
+										<td data-head="<?php esc_attr_e( 'Every', 'fishotel-misc-plugin' ); ?>"><input type="number" class="fh-cr-input fh-cr-input--num" data-field="every" aria-label="<?php esc_attr_e( 'Every', 'fishotel-misc-plugin' ); ?>" min="0" max="60" value="<?php echo esc_attr( $fh_step['every'] ); ?>"></td>
+										<td data-head="<?php esc_attr_e( 'Until', 'fishotel-misc-plugin' ); ?>"><input type="number" class="fh-cr-input fh-cr-input--num" data-field="until" aria-label="<?php esc_attr_e( 'Until', 'fishotel-misc-plugin' ); ?>" min="1" max="<?php echo esc_attr( Protocol::MAX_DAY ); ?>" value="<?php echo esc_attr( isset( $fh_step['rule'] ) ? ( $fh_step['rule']['for'] ?? '' ) : ( null === $fh_step['until'] ? '' : $fh_step['until'] ) ); ?>"><small class="fh-cr-stepday__until"><?php esc_html_e( 'days in all', 'fishotel-misc-plugin' ); ?></small></td>
+										<td data-head="<?php esc_attr_e( 'Hint', 'fishotel-misc-plugin' ); ?>"><input type="text" class="fh-cr-input" data-field="note" aria-label="<?php esc_attr_e( 'Hint', 'fishotel-misc-plugin' ); ?>" value="<?php echo esc_attr( $fh_step['note'] ); ?>" maxlength="200"></td>
 										<td><button type="button" class="button button-small fh-cr-temp-step-remove" aria-label="<?php esc_attr_e( 'Remove this step', 'fishotel-misc-plugin' ); ?>">&times;</button></td>
 									</tr>
-								<?php endforeach; ?>
+									<?php
+									$fh_above[ $fh_i ] = (string) $fh_step['label'];
+								endforeach;
+								?>
 							</tbody>
 						</table>
+						<template class="fh-cr-step-day">
+							<?php
+							// An empty row's Day cell, for "Add step".
+							$fh_step  = null;
+							$fh_above = array();
+							include Clean_Room::path() . 'views/step-day.php';
+							?>
+						</template>
+						<?php $fh_days_line = Protocol::days_line( (array) $fh_setup['steps'], (string) $fh_setup['start_date'] ); // What its rules come to in this tank; the script keeps it with the rows. ?>
+						<p class="fh-cr-sub fh-cr-days-line" role="status" aria-live="polite"><?php echo '' !== $fh_days_line ? esc_html( __( 'In this tank:', 'fishotel-misc-plugin' ) . ' ' . $fh_days_line ) : ''; ?></p>
 						<p class="fh-cr-actions-row">
 							<button type="button" class="button button-small fh-cr-temp-step-add"><?php esc_html_e( 'Add step', 'fishotel-misc-plugin' ); ?></button>
 							<button type="submit" class="button button-small button-primary"><?php esc_html_e( 'Save this tank\'s schedule', 'fishotel-misc-plugin' ); ?></button>
 						</p>
+						<p class="fh-cr-status fh-cr-temp-steps__said" role="status"></p>
 					</form>
 				</div>
 			<?php endforeach; ?>

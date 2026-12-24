@@ -361,14 +361,28 @@ class Line_Dates {
 			return null;
 		}
 		$steps = (array) ( $plan['steps'] ?? array() );
-		$day   = self::move_day( $steps );
-		$day   = $day > 0 ? $day : self::plan_end( $steps );
+		$start = Public_Facts::is_day( $plan['start'] ?? null ) ? (string) $plan['start'] : (string) $checkin;
+		$day   = self::plan_day( $steps, $start );
 		if ( $day <= 0 ) {
 			return null;
 		}
-		$start = Public_Facts::is_day( $plan['start'] ?? null ) ? (string) $plan['start'] : (string) $checkin;
-		$out   = Public_Facts::add_days( $start, $day - 1 );
-		return strcmp( $out, (string) $checkin ) >= 0 ? $out : Public_Facts::add_days( (string) $checkin, $day - 1 );
+		$out = Public_Facts::add_days( $start, $day - 1 );
+		return strcmp( $out, (string) $checkin ) >= 0 ? $out : Public_Facts::add_days( (string) $checkin, self::plan_day( $steps, (string) $checkin ) - 1 );
+	}
+
+	/**
+	 * The day number a plan's Clean Room move is on for one day 1: its move
+	 * step's, else the day the plan ends (0 = none). A step whose day is a
+	 * rule falls on that day 1's own day (Protocol::resolve(), 0.46.41).
+	 *
+	 * @param array  $steps Protocol steps.
+	 * @param string $start Day 1, Y-m-d.
+	 * @return int
+	 */
+	private static function plan_day( array $steps, $start ) {
+		$steps = Protocol::resolve( $steps, $start );
+		$day   = self::move_day( $steps );
+		return $day > 0 ? $day : self::plan_end( $steps );
 	}
 
 	/**

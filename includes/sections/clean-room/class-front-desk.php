@@ -885,13 +885,14 @@ class Front_Desk {
 		}
 
 		$steps = array();
-		foreach ( (array) $setup['steps'] as $index => $step ) {
+		$kept  = (array) $setup['steps'];
+		foreach ( Temp_Tanks::steps_on( $kept, (string) ( $setup['start_date'] ?? '' ) ) as $index => $step ) { // On this tank's own days.
 			$steps[] = array(
 				'index' => (int) $index,
 				'label' => (string) $step['label'],
 				'kind'  => (string) $step['kind'],
 				'day'   => (int) $step['day'],
-				'when'  => 'feed' === (string) $step['kind'] ? __( 'daily', 'fishotel-misc-plugin' ) : Temp_Tanks::when_text( $step ),
+				'when'  => 'feed' === (string) $step['kind'] ? __( 'daily', 'fishotel-misc-plugin' ) : Temp_Tanks::when_on( $kept[ $index ], $step ),
 				'note'  => (string) $step['note'],
 			);
 		}

@@ -74,18 +74,23 @@
 
 	/**
 	 * The rows of a schedule editor as the steps the server saves: rows
-	 * without a name are left out.
+	 * without a name are left out. A day given by a rule (0.46.41) goes as
+	 * when, with weekday, or with after_days and after — the place of the
+	 * row it follows, here among the rows that are sent.
 	 *
-	 * @param {Object[]} rows label, kind, day, every, until, note (as typed).
+	 * @param {Object[]} rows label, kind, when, day, weekday, after_days, after, every, until, note (as typed).
 	 * @return {Object[]}
 	 */
 	function stepsFromRows(rows) {
 		var out = [];
-		(rows || []).forEach(function (row) {
+		var places = {};
+		(rows || []).forEach(function (row, at) {
 			var label = String(row.label === null || typeof row.label === 'undefined' ? '' : row.label).replace(/^\s+|\s+$/g, '');
 			if (label === '') {
 				return;
 			}
+			var when = String(row.when || 'day');
+			places[at] = String(out.length);
 			out.push({
 				label: label,
 				kind: String(row.kind || 'other'),
@@ -95,6 +100,14 @@
 				where: 'any',
 				note: String(row.note === null || typeof row.note === 'undefined' ? '' : row.note)
 			});
+			if (when === 'weekday') {
+				out[out.length - 1].when = when;
+				out[out.length - 1].weekday = String(row.weekday || '');
+			} else if (when === 'after') {
+				out[out.length - 1].when = when;
+				out[out.length - 1].after_days = String(row.after_days || '');
+				out[out.length - 1].after = places.hasOwnProperty(row.after) ? places[row.after] : 'gone';
+			}
 		});
 		return out;
 	}
@@ -479,40 +492,107 @@
 		});
 
 		$(document).on('click', '.fh-cr-temp-step-remove', function () {
+			var $table = $(this).closest('table');
 			$(this).closest('tr').remove();
+			$table.trigger('fhStepRows');
 		});
 
 		$(document).on('click', '.fh-cr-temp-step-add', function () {
 			var $body = $(this).closest('.fh-cr-temp-steps').find('tbody');
-			var $row = $('<tr class="fh-cr-temp-step">' +
+			var dayCell = $(this).closest('.fh-cr-temp-steps').find('template.fh-cr-step-day').html() || '<input type="number" class="fh-cr-input fh-cr-input--num" data-field="day" min="1" max="120" value="1">';
+			var $row = $('<tr class="fh-cr-temp-step" data-when="day">' +
 				'<td><input type="text" class="fh-cr-input" data-field="label" maxlength="80"></td>' +
 				'<td><select class="fh-cr-input" data-field="kind"><option value="feed">feed</option><option value="dose" selected>dose</option><option value="test">test</option><option value="water_change">water change</option><option value="other">other</option></select></td>' +
-				'<td><input type="number" class="fh-cr-input fh-cr-input--num" data-field="day" min="1" max="120" value="1"></td>' +
-				'<td><input type="number" class="fh-cr-input fh-cr-input--num" data-field="every" min="0" max="60" value="0"></td>' +
-				'<td><input type="number" class="fh-cr-input fh-cr-input--num" data-field="until" min="1" max="120"></td>' +
-				'<td><input type="text" class="fh-cr-input" data-field="note" maxlength="200"></td>' +
+				'<td>' + dayCell + '</td>' +
+				'<td data-head="' + (i18n.every || 'Every') + '"><input type="number" class="fh-cr-input fh-cr-input--num" data-field="every" aria-label="' + (i18n.every || 'Every') + '" min="0" max="60" value="0"></td>' +
+				'<td data-head="' + (i18n.until || 'Until') + '"><input type="number" class="fh-cr-input fh-cr-input--num" data-field="until" aria-label="' + (i18n.until || 'Until') + '" min="1" max="120"><small class="fh-cr-stepday__until">' + (i18n.daysInAll || 'days in all') + '</small></td>' +
+				'<td data-head="' + (i18n.hint || 'Hint') + '"><input type="text" class="fh-cr-input" data-field="note" aria-label="' + (i18n.hint || 'Hint') + '" maxlength="200"></td>' +
 				'<td><button type="button" class="button button-small fh-cr-temp-step-remove">&times;</button></td>' +
 				'</tr>');
 			$body.append($row);
+			$body.closest('table').trigger('fhStepRows');
 			$row.find('input').first().trigger('focus');
 		});
 
 		$(document).on('submit', '.fh-cr-temp-steps', function (e) {
 			e.preventDefault();
 			var $panel = $(this);
-			var rows = $panel.find('tr.fh-cr-temp-step').map(function () {
+			var $said = $panel.find('.fh-cr-temp-steps__said'); // By its button: the area's own line can be far up the page.
+			$said.text('');
+			daysLine($panel, null); // A box left by the press on Save asked for the days: Save answers now, nothing after it.
+			post($.extend(setupOf($panel), {
+				act: 'setup_steps',
+				op: 'save',
+				steps: stepsFromRows(rowsOf($panel))
+			}), $status.add($said), $panel.find('button')).fail(function () {
+				daysLine($panel, ''); // Refused: no days that look saved.
+			});
+			return false;
+		});
+
+		function rowsOf($panel) {
+			return $panel.find('tr.fh-cr-temp-step').map(function () {
 				var row = {};
 				$(this).find('[data-field]').each(function () {
 					row[$(this).data('field')] = $(this).val();
 				});
 				return row;
 			}).get();
-			post($.extend(setupOf($panel), {
-				act: 'setup_steps',
-				op: 'save',
-				steps: stepsFromRows(rows)
-			}), $status, $panel.find('button'));
-			return false;
+		}
+
+		/*
+		 * "In this tank: …" under a tank's schedule (0.46.41): the days of the
+		 * rows as they stand now, worked out by the server; nothing is saved.
+		 * One counter for the page: an answer to an older question is dropped.
+		 */
+		var daysAsk = 0;
+		var daysTimer = null;
+
+		/* Drops every question still open; text null leaves the line as it is. */
+		function daysLine($panel, text, wrong) {
+			daysAsk++;
+			root.clearTimeout(daysTimer);
+			if (text !== null) {
+				$panel.find('.fh-cr-days-line').text(text).toggleClass('is-error', !!wrong);
+			}
+		}
+
+		function askDays($panel) {
+			$panel.find('.fh-cr-temp-steps__said').text(''); // Something was changed since.
+			var ruled = $panel.find('.fh-cr-stepday__how').filter(function () {
+				return this.value === 'weekday' || this.value === 'after';
+			});
+			if (!ruled.length) {
+				daysLine($panel, '');
+				return;
+			}
+			daysLine($panel, null);
+			daysTimer = root.setTimeout(function () {
+				var mine = ++daysAsk;
+				var answer = function (text, wrong) {
+					if (mine === daysAsk) {
+						daysLine($panel, text, wrong);
+					}
+				};
+				$.post(cfg.ajaxUrl || root.ajaxurl, $.extend({ action: cfg.action, nonce: cfg.nonce }, setupOf($panel), {
+					act: 'setup_steps',
+					op: 'preview',
+					steps: stepsFromRows(rowsOf($panel))
+				})).done(function (res) {
+					var data = (res && res.success && res.data) || {};
+					answer(data.line ? (data.fine ? (i18n.inThisTank || 'In this tank:') + ' ' : '') + data.line : '', !data.fine);
+				}).fail(function () {
+					answer(''); // Not known: no old days in its place.
+				});
+			}, 350);
+		}
+
+		$(document).on('input change', '.fh-cr-temp-steps .fh-cr-steps input, .fh-cr-temp-steps .fh-cr-steps select', function () {
+			askDays($(this).closest('.fh-cr-temp-steps'));
+		});
+
+		$(document).on('fhStepRows', '.fh-cr-temp-steps .fh-cr-steps', function () {
+			askDays($(this).closest('.fh-cr-temp-steps')); // A row was added or taken away.
 		});
 
 		$(document).on('click', '.fh-cr-temp-down', function () {

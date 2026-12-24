@@ -95,13 +95,13 @@ class Shelf_Need {
 			if ( ! $tank || (int) ( $stay['qty_live'] ?? 0 ) <= 0 || Layout::is_slot( $tank ) ) {
 				continue;
 			}
-			$steps                     = Protocol::steps_for( $by_building[ (int) $tank['building_id'] ] ?? array(), $protocols );
+			$steps                     = Protocol::resolve( Protocol::steps_for( $by_building[ (int) $tank['building_id'] ] ?? array(), $protocols ), self::start_of( $stay ) ); // On this group's own days.
 			$last[ (int) $stay['id'] ] = self::last_day( $steps, (string) ( $tank['building']['area'] ?? '' ), $meds, $unknown );
 			$reach                     = self::later( $reach, self::day_at( self::start_of( $stay ), $last[ (int) $stay['id'] ] ) );
 		}
 		foreach ( $tanks as $tank ) {
 			if ( Layout::is_slot( $tank ) && ! empty( $tank['setup'] ) ) {
-				$end   = self::last_day( (array) ( $tank['setup']['steps'] ?? array() ), '', $meds, $unknown );
+				$end   = self::last_day( Protocol::resolve( (array) ( $tank['setup']['steps'] ?? array() ), (string) ( $tank['setup']['start_date'] ?? '' ) ), '', $meds, $unknown );
 				$reach = self::later( $reach, self::day_at( (string) ( $tank['setup']['start_date'] ?? '' ), $end ) );
 			}
 		}

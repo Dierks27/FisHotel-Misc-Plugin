@@ -851,6 +851,158 @@ a.fh-cr-chip--muted {
 	padding: 6px 4px;
 }
 
+/* A step's day in a schedule editor (0.46.41): the choice, and only the boxes it uses. The choice sits beside
+   its box; the words of a rule go under it, so the table stays as wide as it was. */
+.fh-cr-stepday {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 4px;
+	min-width: 150px;
+	max-width: 236px;
+	text-align: left;
+}
+
+.fh-cr-wrap .fh-cr-stepday .fh-cr-input {
+	width: auto;
+	margin: 0;
+	min-height: 30px;
+	padding-top: 4px;
+	padding-bottom: 4px;
+}
+
+.fh-cr-wrap .fh-cr-stepday select.fh-cr-input {
+	padding-left: 8px;
+	line-height: 1.6;
+}
+
+.fh-cr-wrap .fh-cr-stepday .fh-cr-stepday__how {
+	font-size: 12px; /* The choice and its number stay on one line at 1024 wide. */
+}
+
+.fh-cr-wrap .fh-cr-stepday .fh-cr-input--num {
+	width: 50px;
+	padding-left: 6px;
+	padding-right: 4px;
+}
+
+.fh-cr-stepday__part {
+	display: inline-flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 4px;
+	font-size: 12px;
+}
+
+.fh-cr-stepday__part--weekday,
+.fh-cr-stepday__part--after {
+	flex: 1 0 100%;
+}
+
+.fh-cr-wrap .fh-cr-stepday .fh-cr-stepday__after {
+	max-width: 168px;
+}
+
+/* Room for two digits in Every and Until, and for a name's last word, on a narrow window. */
+.fh-cr-steps .fh-cr-input--num {
+	min-width: 50px;
+	padding-left: 6px;
+	padding-right: 4px;
+}
+
+/* Kind and Where are read whole ("water change", "anywhere"): the hint gives way. */
+.fh-cr-wrap .fh-cr-protocol.fh-cr-steps select.fh-cr-input[name$="[kind]"],
+.fh-cr-wrap .fh-cr-protocol.fh-cr-steps select.fh-cr-input[name$="[where]"],
+.fh-cr-wrap .fh-cr-steps .fh-cr-stepday select.fh-cr-stepday__how.fh-cr-input {
+	min-width: 94px;
+	padding-left: 8px;
+	padding-right: 24px;
+}
+
+.fh-cr-wrap .fh-cr-protocol.fh-cr-steps select.fh-cr-input[name$="[kind]"] {
+	min-width: 118px;
+}
+
+.fh-cr-steps input[name$="[note]"] {
+	min-width: 58px;
+}
+
+/* Narrow: the words of a rule go under each other instead of taking the hint's room. */
+@media (max-width: 1200px) {
+	.fh-cr-protocol .fh-cr-stepday,
+	.fh-cr-wrap .fh-cr-protocol .fh-cr-stepday .fh-cr-stepday__after {
+		max-width: 150px;
+	}
+
+	.fh-cr-wrap .fh-cr-protocol.fh-cr-steps select.fh-cr-input[name$="[kind]"] {
+		min-width: 112px;
+		padding-right: 22px;
+		font-size: 12px;
+	}
+
+	.fh-cr-wrap .fh-cr-protocol.fh-cr-steps select.fh-cr-input[name$="[where]"] {
+		min-width: 90px;
+		padding-right: 22px;
+		font-size: 12px;
+	}
+
+	.fh-cr-wrap .fh-cr-protocol.fh-cr-steps .fh-cr-input[name$="[label]"] {
+		min-width: 144px; /* "… to 2.0" and "… to 2.4" are two steps: the end of the name is read. */
+		padding-left: 8px;
+		padding-right: 8px;
+	}
+
+	/* The hint gets what the gaps between the boxes give up: a dozen letters of it are read. */
+	.fh-cr-wrap .fh-cr-protocol.fh-cr-steps td {
+		padding-left: 2px;
+		padding-right: 2px;
+	}
+
+	.fh-cr-wrap .fh-cr-protocol.fh-cr-steps .fh-cr-input[name$="[note]"] {
+		min-width: 84px;
+		padding-left: 6px;
+		padding-right: 4px;
+		font-size: 12px;
+	}
+}
+
+.fh-cr-steps input[name$="[label]"],
+.fh-cr-steps [data-field="label"] {
+	min-width: 128px;
+}
+
+/* Only where scripts run (the class wp-admin puts on the page): without one every box stays, so a choice changed there
+   is not saved with a box nobody saw. */
+.js .fh-cr-steps tr[data-when="day"] .fh-cr-stepday__part--weekday,
+.js .fh-cr-steps tr[data-when="day"] .fh-cr-stepday__part--after,
+.js .fh-cr-steps tr[data-when="weekday"] .fh-cr-stepday__part--day,
+.js .fh-cr-steps tr[data-when="weekday"] .fh-cr-stepday__part--after,
+.js .fh-cr-steps tr[data-when="after"] .fh-cr-stepday__part--day,
+.js .fh-cr-steps tr[data-when="after"] .fh-cr-stepday__part--weekday,
+.fh-cr-steps tr[data-when="day"] .fh-cr-stepday__until,
+.js .fh-cr-steps tr[data-once="1"] .fh-cr-stepday__until {
+	display: none;
+}
+
+.fh-cr-stepday__until {
+	display: block;
+	font-size: 11px;
+	line-height: 1.2;
+	color: var(--fh-text-secondary, #a0a0a0);
+}
+
+.fh-cr-protocol-said:empty,
+.fh-cr-temp-steps__said:empty,
+.fh-cr-days-line:empty,
+.fh-cr-week-line:empty {
+	display: none;
+}
+
+.fh-cr-days-line.is-error,
+.fh-cr-week-line.is-error {
+	color: #ffb4a8;
+}
+
 /* The template picker above the steps editor. */
 .fh-cr-template-bar {
 	display: flex;

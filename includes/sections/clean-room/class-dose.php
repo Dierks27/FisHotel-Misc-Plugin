@@ -723,7 +723,8 @@ class Dose {
 			if ( null === $day ) {
 				continue;
 			}
-			foreach ( Protocol::due( $mine, $day, $area ) as $step ) {
+			// On this group's own day 1 (Protocol::resolve(): a step's day may be a rule, 0.46.41).
+			foreach ( Protocol::due( Protocol::resolve( $mine, Replay::add_days( (string) $today, 1 - $day ) ), $day, $area ) as $step ) {
 				if ( 'dose' !== (string) ( $step['kind'] ?? '' ) ) {
 					continue;
 				}

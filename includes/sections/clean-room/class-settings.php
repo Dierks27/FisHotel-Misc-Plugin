@@ -625,7 +625,11 @@ class Settings {
 				if ( ! $known ) {
 					return array( 'error' => __( 'That template no longer exists — reload the page.', 'fishotel-misc-plugin' ) );
 				}
-				$templates[ $template ] = Protocol::normalize( isset( $raw['steps'] ) && is_array( $raw['steps'] ) ? $raw['steps'] : array() );
+				$read = Protocol::from_form( $raw['steps'] ?? array() );
+				if ( $read['errors'] ) {
+					return array( 'error' => implode( ' ', $read['errors'] ) . ' ' . __( 'Nothing was saved.', 'fishotel-misc-plugin' ) );
+				}
+				$templates[ $template ] = $read['steps'];
 				/* translators: 1: template name, 2: number of steps */
 				$message = sprintf( __( '"%1$s" saved: %2$d steps.', 'fishotel-misc-plugin' ), $template, count( $templates[ $template ] ) );
 				break;
@@ -733,10 +737,28 @@ class Settings {
 	}
 
 	/**
+	 * What the rows of the schedule editor mean, before anything is saved
+	 * (pure, 0.46.41): the line of a real week (Protocol::week_line()), or
+	 * what is wrong with them, in the words a save would say.
+	 *
+	 * @param array $raw steps[].
+	 * @return array{ok: bool, line: string}
+	 */
+	public static function week_preview( array $raw ) {
+		$read = Protocol::from_form( $raw['steps'] ?? array() );
+		return array(
+			'ok'   => array() === $read['errors'],
+			'line' => $read['errors'] ? implode( ' ', $read['errors'] ) : Protocol::week_line( $read['steps'] ),
+		);
+	}
+
+	/**
 	 * AJAX handler — one operation on the schedules (apply_protocol_op()):
 	 * `op` save (steps[n][label|kind|day|every|until|where|note] for
-	 * `template`; an empty list is allowed), add / rename (`name`), delete,
-	 * make_default, reset. A rename or delete follows through to the
+	 * `template`, a rule for the day in when|weekday|after_days|after; an
+	 * empty list is allowed), add / rename (`name`), delete,
+	 * make_default, reset; `preview` writes nothing and answers with the
+	 * line of a real week (week_preview()). A rename or delete follows through to the
 	 * buildings that named the template.
 	 */
 	public function save_protocol() {
@@ -749,12 +771,17 @@ class Settings {
 		$raw = wp_unslash( $_POST ); // phpcs:ignore WordPress.Security.NonceVerification.Missing -- verified above.
 		$op  = isset( $raw['op'] ) ? sanitize_key( $raw['op'] ) : ( ! empty( $raw['reset'] ) ? 'reset' : 'save' );
 
+		if ( 'preview' === $op ) {
+			wp_send_json_success( self::week_preview( $raw ) ); // Reads the rows, writes nothing.
+		}
+
 		$result = self::apply_protocol_op( self::protocols(), $op, $raw );
 		if ( ! empty( $result['error'] ) ) {
 			wp_send_json_error( array( 'message' => (string) $result['error'] ), 400 );
 		}
 
 		$store = new Store();
+		$was   = self::protocols()['templates'][ (string) $result['template'] ] ?? array();
 		self::note_plans( $store ); // The schedules as they were (0.46.39: each day keeps the schedule it had).
 		$protocols = self::save_protocols( $result['protocols'] );
 		if ( ! empty( $result['renamed'] ) ) {
@@ -762,7 +789,7 @@ class Settings {
 		}
 		self::note_plans( $store ); // And as they are from today.
 		self::follow_template_tags( $op, $result, $raw, $protocols );
-		$words = self::plan_words( $op );
+		$words = self::save_words( $store, $op, $was, $protocols['templates'][ $result['template'] ] ?? array(), $protocols, Clean_Room::today() );
 
 		wp_send_json_success(
 			array(
@@ -771,6 +798,8 @@ class Settings {
 				'default'   => (string) $protocols['default'],
 				'templates' => array_keys( $protocols['templates'] ),
 				'steps'     => isset( $protocols['templates'][ $result['template'] ] ) ? $protocols['templates'][ $result['template'] ] : array(),
+				'runs'      => Missed::template_sentences( isset( $protocols['templates'][ $result['template'] ] ) ? $protocols['templates'][ $result['template'] ] : array(), Missed::option() ),
+				'line'      => Protocol::week_line( isset( $protocols['templates'][ $result['template'] ] ) ? $protocols['templates'][ $result['template'] ] : array() ),
 			)
 		);
 	}
@@ -792,6 +821,84 @@ class Settings {
 	public static function plan_words( $op ) {
 		if ( in_array( (string) $op, array( 'save', 'reset', 'make_default', 'delete' ), true ) ) {
 			return __( 'Missed steps: the days before today keep the schedule they had; from today this one counts.', 'fishotel-misc-plugin' );
+		}
+		return '';
+	}
+
+	/**
+	 * Everything a schedule change adds to its message: plan_words(), and
+	 * after the save of a schedule with a treatment run on a rule for its day
+	 * (0.46.41) today_words() and, when it reaches fish nobody checks
+	 * (unchecked_fish()), what that means for them: they have no run that
+	 * keeps the two doses apart, so saved between them the second is asked on
+	 * its new day, however close to the first — or that day is gone.
+	 *
+	 * @param object  $store     Store (or stand-in), read only.
+	 * @param string  $op        The protocol operation.
+	 * @param array[] $was       The schedule as it was.
+	 * @param array[] $now       The schedule as it is saved.
+	 * @param array   $protocols Every schedule, as saved.
+	 * @param string  $today     Site date.
+	 * @return string
+	 */
+	public static function save_words( $store, $op, array $was, array $now, array $protocols, $today ) {
+		$words = self::plan_words( $op );
+		$extra = 'save' === $op ? self::today_words( $was, $now, Missed::option() ) : '';
+		if ( '' === $extra ) {
+			return $words;
+		}
+		try {
+			if ( self::unchecked_fish( $store, $now, $protocols, (string) $today ) ) {
+				$extra .= ' ' . __( 'Fish on To do\'s list "Not checked for missed steps" go by the new days alone: when they had their first dose and not yet the second, the second can be asked too soon, or not at all. Count its days by hand from the first dose.', 'fishotel-misc-plugin' );
+			}
+		} catch ( \Throwable $e ) {
+			unset( $e ); // The schedule is saved; To do shows the list all the same.
+		}
+		return trim( $words . ' ' . $extra );
+	}
+
+	/**
+	 * Whether a group on the "Not checked for missed steps" list stands in a
+	 * building that runs a schedule (0.46.41). A temporary tank keeps its own
+	 * copy: a change never reaches it.
+	 *
+	 * @param object  $store     Store (or stand-in), read only.
+	 * @param array[] $steps     The schedule, as saved.
+	 * @param array   $protocols Every schedule, as saved.
+	 * @param string  $today     Site date.
+	 * @return bool
+	 */
+	private static function unchecked_fish( $store, array $steps, array $protocols, $today ) {
+		$read  = Missed::request( $store, $today, self::get(), $protocols );
+		$ids   = array_column( (array) ( $read['room']['not_checked'] ?? array() ), 'id', 'id' );
+		$tanks = array_column( (array) $read['tanks'], null, 'id' );
+		foreach ( $ids ? (array) $read['stays'] : array() as $stay ) {
+			$tank = $tanks[ (int) ( $stay['tank_id'] ?? 0 ) ] ?? null;
+			if ( isset( $ids[ (int) $stay['id'] ] ) && $tank && ! Layout::is_slot( $tank ) && $steps === Protocol::steps_for( (array) $store->building( (int) $tank['building_id'] ), $protocols ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * What the save of a schedule with a treatment run on a rule for its day
+	 * adds (pure, 0.46.41): a first dose the change puts on the very day it
+	 * is made was not on that morning's To do, so it is asked from the next
+	 * day (Missed::open_day(), as for every changed schedule). '' for a
+	 * schedule of day numbers, or when nothing was changed.
+	 *
+	 * @param array[] $was    The schedule as it was.
+	 * @param array[] $now    The schedule as it is saved.
+	 * @param array   $option Missed::option() (the run rules).
+	 * @return string
+	 */
+	public static function today_words( array $was, array $now, array $option ) {
+		foreach ( $was === $now ? array() : $now as $step ) {
+			$med = isset( $step['rule'] ) ? Protocol::medication_key( (string) $step['label'] ) : null;
+			if ( null !== $med && Courses::names_only( $step, $med ) && null !== Courses::rule( $med, $option ) ) {
+				return __( 'A first dose that this change puts on today is asked from tomorrow: to keep it on today, give it and log it today.', 'fishotel-misc-plugin' );
+			}
 		}
 		return '';
 	}

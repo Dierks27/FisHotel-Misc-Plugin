@@ -168,6 +168,68 @@
 	}
 
 	/**
+	 * What "days after …" offers in one row of a schedule editor (pure,
+	 * 0.46.41): the named steps above it, by their place in the list, and
+	 * the one it follows chosen — found by the row itself (uid), so a step
+	 * renamed or moved up keeps it. A followed row that is gone, or has no
+	 * name any more, is never replaced by another: the choice says so, and
+	 * the server refuses it in words.
+	 *
+	 * @param {Object[]} rows   {uid, label}, in order.
+	 * @param {number}   at     The row's place.
+	 * @param {string}   target The uid of the row it follows ('' = none chosen yet).
+	 * @param {Object}   words  choose, gone.
+	 * @return {{options: Object[], value: string}} options: {value, text}.
+	 */
+	function followOptions(rows, at, target, words) {
+		var w = words || {};
+		var out = [];
+		var value = '';
+		(rows || []).slice(0, at).forEach(function (row, i) {
+			var label = String(row.label || '').replace(/^\s+|\s+$/g, '');
+			if (label === '') {
+				return;
+			}
+			out.push({ value: String(i), text: label });
+			if (target && row.uid === target) {
+				value = String(i);
+			}
+		});
+		if (target && value === '') {
+			value = 'gone';
+			out.unshift({ value: 'gone', text: w.stepGone || 'gone — choose one' });
+		} else if (!target) {
+			out.unshift({ value: '', text: w.stepChoose || 'choose a step' });
+		}
+		return { options: out, value: value };
+	}
+
+	/**
+	 * Until, when the way a step's day is given changes (pure, 0.46.41): by
+	 * a day number it is the last day number, by a rule the days in all, so
+	 * the same stretch is another number. Day 8 with 3 days in all is Until
+	 * 10. A last day before the day itself says nothing: empty. What is no
+	 * whole number stays as typed.
+	 *
+	 * @param {string} was   day|weekday|after, as it was.
+	 * @param {string} now   …and as it is chosen.
+	 * @param {*}      day   The day number (of a rule: the latest it gives).
+	 * @param {*}      until What Until holds.
+	 * @return {string}
+	 */
+	function untilFor(was, now, day, until) {
+		var text = String(until === null || typeof until === 'undefined' ? '' : until).replace(/^\s+|\s+$/g, '');
+		var from = parseInt(day, 10) || 1;
+		if ((was === 'day') === (now === 'day') || !/^\d+$/.test(text)) {
+			return text;
+		}
+		if (now === 'day') {
+			return String(Math.min(120, from + parseInt(text, 10) - 1));
+		}
+		return parseInt(text, 10) >= from ? String(parseInt(text, 10) - from + 1) : '';
+	}
+
+	/**
 	 * The import & re-ox fees a box count suggests: boxes × (per box +
 	 * re-ox) for the supplier / origin (case-insensitive; a rate with no
 	 * origin stands for every origin of the supplier), or null when no
@@ -1710,6 +1772,8 @@
 		saveReply: saveReply,
 		wellFormed: wellFormed,
 		renumber: renumber,
+		followOptions: followOptions,
+		untilFor: untilFor,
 		bulkReadyFields: bulkReadyFields,
 		bulkCountText: bulkCountText,
 		suggestImportFees: suggestImportFees,
@@ -2045,8 +2109,128 @@
 			return false;
 		});
 
+		/*
+		 * The Day cell of a schedule editor (0.46.41; views/step-day.php), here
+		 * and on a temporary tank's own schedule: only the boxes the choice uses
+		 * are shown (the row's data-when), and "days after …" lists the steps
+		 * above that row as they are named now.
+		 */
+		var stepUid = 0;
+
+		function uidOf(row) {
+			var $row = $(row);
+			if (!$row.data('uid')) {
+				$row.data('uid', 'r' + (++stepUid));
+			}
+			return $row.data('uid');
+		}
+
+		function refreshSteps($table) {
+			var $rows = $table.find('tbody > tr');
+			var rows = $rows.map(function () {
+				return { uid: uidOf(this), label: $(this).find('[name$="[label]"], [data-field="label"]').val() || '' };
+			}).get();
+			$rows.each(function (at) {
+				var $row = $(this);
+				var when = $row.find('.fh-cr-stepday__how').val() || 'day';
+				var $after = $row.find('.fh-cr-stepday__after');
+				var known = $row.data('follows');
+				if (typeof known === 'undefined') {
+					var first = $after.val(); // As the page came: the place of the row it follows.
+					known = first !== '' && first !== null && rows[first] ? rows[first].uid : '';
+				}
+				if (!known && when === 'after') {
+					for (var i = at - 1; i >= 0 && !known; i--) {
+						known = $.trim(rows[i].label) !== '' ? rows[i].uid : ''; // Nothing chosen yet: the step right above it.
+					}
+				}
+				$row.data('follows', known);
+				var offered = followOptions(rows, at, known, i18n);
+				$after.empty();
+				offered.options.forEach(function (option) {
+					$after.append($('<option></option>').attr('value', option.value).text(option.text));
+				});
+				$after.val(offered.value);
+				$row.attr('data-when', when);
+				$row.attr('data-once', parseInt($row.find('[name$="[every]"], [data-field="every"]').val(), 10) > 0 ? '0' : '1'); // "days in all" says nothing of a step done once.
+				// A box the choice does not use can hold anything: it is not sent, and never stops the save.
+				$row.find('.fh-cr-stepday__part').each(function () {
+					var $part = $(this);
+					$part.find('input, select').prop('disabled', !$part.hasClass('fh-cr-stepday__part--' + when));
+				});
+			});
+		}
+
+		$(document).on('change', '.fh-cr-stepday__after', function () {
+			var $table = $(this).closest('.fh-cr-steps');
+			var row = $table.find('tbody > tr').get(parseInt(this.value, 10));
+			$(this).closest('tr').data('follows', row ? uidOf(row) : '');
+			refreshSteps($table);
+		});
+
+		$(document).on('change', '.fh-cr-stepday__how', function () {
+			var $row = $(this).closest('tr');
+			var $until = $row.find('[name$="[until]"], [data-field="until"]');
+			$until.val(untilFor($row.attr('data-when') || 'day', this.value, $row.find('[name$="[day]"], [data-field="day"]').val(), $until.val()));
+			refreshSteps($(this).closest('.fh-cr-steps')); // The focus stays: the arrow keys walk through the choices.
+		});
+
+		$(document).on('input', '.fh-cr-steps [name$="[label]"], .fh-cr-steps [data-field="label"], .fh-cr-steps [name$="[every]"], .fh-cr-steps [data-field="every"]', function () {
+			refreshSteps($(this).closest('.fh-cr-steps'));
+		});
+
+		$(document).on('fhStepRows', '.fh-cr-steps', function () {
+			refreshSteps($(this)); // A row was added or taken away (temp-tanks-admin.js).
+		});
+
+		$('.fh-cr-steps').each(function () {
+			refreshSteps($(this));
+		});
+
 		// Protocol editor.
 		var $protocol = $('#fishotel-cleanroom-protocol');
+		var $weekLine = $protocol.find('.fh-cr-week-line');
+		var $saidHere = $protocol.find('.fh-cr-protocol-said'); // What Save answered, by its button: the notice is far up the page.
+		var weekAsk = 0;
+		var weekTimer = null;
+
+		function showLine(text, ok) {
+			$weekLine.text(text || '').toggleClass('is-error', !ok);
+		}
+
+		/* What the rows mean in a real week, worked out by the server, as they stand now: nothing is saved. */
+		function askWeek() {
+			if (weekTimer) {
+				root.clearTimeout(weekTimer);
+			}
+			$saidHere.text(''); // Something was changed since.
+			// Read from the choices themselves: the rows' data-when is set by a handler that runs after this one.
+			var ruled = $protocol.find('.fh-cr-stepday__how').filter(function () {
+				return this.value === 'weekday' || this.value === 'after';
+			});
+			if (!ruled.length) {
+				weekAsk++;
+				showLine('', true);
+				return;
+			}
+			weekTimer = root.setTimeout(function () {
+				var mine = ++weekAsk;
+				var fields = $protocol.serializeArray().map(function (field) {
+					return field.name === 'op' ? { name: 'op', value: 'preview' } : field;
+				});
+				$.post(ajaxUrl(), fields).done(function (res) {
+					if (mine === weekAsk && res && res.success && res.data) {
+						showLine(res.data.line, !!res.data.ok);
+					}
+				});
+			}, 350);
+		}
+
+		$protocol.on('input change', '.fh-cr-steps input, .fh-cr-steps select', askWeek);
+
+		$protocol.on('input change', '[name="used_for"]', function () {
+			$saidHere.text('');
+		});
 
 		function renumberRows() {
 			$('#fh-cr-protocol-table tbody tr').each(function (row) {
@@ -2054,11 +2238,13 @@
 					this.name = renumber([this.name], row)[0];
 				});
 			});
+			refreshSteps($('#fh-cr-protocol-table'));
 		}
 
 		$protocol.on('click', '.fh-cr-step-remove', function () {
 			$(this).closest('tr').remove();
 			renumberRows();
+			askWeek();
 		});
 
 		$protocol.on('click', '.fh-cr-step-add', function () {
@@ -2069,15 +2255,17 @@
 				$row = $template.clone();
 				$row.find('input[type="text"]').val('');
 				$row.find('input[type="number"]').val('');
+				$row.removeData('uid').removeData('follows').data('follows', '');
+				$row.find('.fh-cr-stepday__how').val('day');
 				$row.find('[name$="[day]"]').val(1);
 				$row.find('[name$="[every]"]').val(0);
 			} else {
-				$row = $('<tr class="fh-cr-step">' +
+				$row = $('<tr class="fh-cr-step" data-when="day">' +
 					'<td><input type="text" class="fh-cr-input" name="steps[0][label]" maxlength="80"></td>' +
 					'<td><select class="fh-cr-input" name="steps[0][kind]"><option value="feed">feed</option><option value="dose">dose</option><option value="test">test</option><option value="water_change">water change</option><option value="other" selected>other</option></select></td>' +
-					'<td><input type="number" class="fh-cr-input fh-cr-input--num" name="steps[0][day]" min="1" max="120" value="1"></td>' +
+					'<td>' + ($protocol.find('template.fh-cr-step-day').html() || '<input type="number" class="fh-cr-input fh-cr-input--num" name="steps[0][day]" min="1" max="120" value="1">') + '</td>' +
 					'<td><input type="number" class="fh-cr-input fh-cr-input--num" name="steps[0][every]" min="0" max="60" value="0"></td>' +
-					'<td><input type="number" class="fh-cr-input fh-cr-input--num" name="steps[0][until]" min="1" max="120"></td>' +
+					'<td><input type="number" class="fh-cr-input fh-cr-input--num" name="steps[0][until]" min="1" max="120"><small class="fh-cr-stepday__until">' + (i18n.daysInAll || 'days in all') + '</small></td>' +
 					'<td><select class="fh-cr-input" name="steps[0][where]"><option value="any">anywhere</option><option value="spa">Spa</option><option value="clean">Clean Room</option></select></td>' +
 					'<td><input type="text" class="fh-cr-input" name="steps[0][note]" maxlength="200"></td>' +
 					'<td><button type="button" class="button button-small fh-cr-step-remove">&times;</button></td>' +
@@ -2091,6 +2279,9 @@
 		$protocol.on('submit', function (e) {
 			e.preventDefault();
 			renumberRows();
+			$saidHere.text('');
+			root.clearTimeout(weekTimer); // A box left by the press on Save asked for the line: Save answers now, nothing after it.
+			weekAsk++;
 			var $btn = $protocol.find('.fh-cr-protocol-save').prop('disabled', true);
 			$.post(ajaxUrl(), $protocol.serialize())
 				.done(function (res) {
@@ -2098,9 +2289,24 @@
 						fail(res);
 						return;
 					}
+					weekAsk++;
+					showLine(res.data.line, true);
+					if (Array.isArray(res.data.runs)) {
+						// How its medication runs are counted, as it is now saved.
+						$protocol.find('.fh-cr-run-sentences').empty().append(res.data.runs.map(function (text) {
+							return $('<p class="fh-cr-sub fh-cr-run-sentence"></p>').text(text);
+						}));
+					}
+					$saidHere.removeClass('is-error').addClass('is-ok').text(res.data.message || (i18n.saved || 'Saved.'));
 					notice('fishotel-misc-notice--success', res.data.message || (i18n.saved || 'Saved.'));
 				})
-				.fail(fail)
+				.fail(function (res) {
+					fail(res);
+					if (!staleReply(res)) {
+						weekAsk++;
+						showLine(failMessage(res), false); // Said beside the rows too: what is typed stays.
+					}
+				})
 				.always(function () { $btn.prop('disabled', false); });
 			return false;
 		});

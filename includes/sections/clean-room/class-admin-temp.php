@@ -143,6 +143,11 @@ class Admin_Temp {
 					'justFeeding'  => __( 'Only the daily feeding, while fish are in it.', 'fishotel-misc-plugin' ),
 					'whatItDoes'   => __( 'What it does — nothing is saved yet:', 'fishotel-misc-plugin' ),
 					'feedingToo'   => __( 'plus the daily feeding', 'fishotel-misc-plugin' ),
+					'every'        => __( 'Every', 'fishotel-misc-plugin' ),
+					'until'        => __( 'Until', 'fishotel-misc-plugin' ),
+					'hint'         => __( 'Hint', 'fishotel-misc-plugin' ),
+					'daysInAll'    => __( 'days in all', 'fishotel-misc-plugin' ),
+					'inThisTank'   => __( 'In this tank:', 'fishotel-misc-plugin' ),
 				),
 			)
 		);
@@ -241,6 +246,10 @@ class Admin_Temp {
 		$out['ok']      = true;
 		$out['message'] = (string) ( $result['message'] ?? __( 'Saved.', 'fishotel-misc-plugin' ) );
 		$out['tank']    = (int) ( $result['tank'] ?? 0 );
+		if ( isset( $result['line'] ) ) {
+			$out['line'] = (string) $result['line']; // The rows of a tank's schedule read, not saved (0.46.41): Temp_Tanks::days_preview().
+			$out['fine'] = ! empty( $result['fine'] );
+		}
 		if ( $desk ) {
 			$out['reload'] = true;
 			Admin_Workbook::flash( $out['message'], true, null, $place );
@@ -321,7 +330,7 @@ class Admin_Temp {
 			array(
 				'message' => $outcome['message'],
 				'tank'    => $outcome['tank'],
-			)
+			) + ( isset( $outcome['line'] ) ? array( 'line' => $outcome['line'], 'fine' => $outcome['fine'] ) : array() )
 		);
 	}
 

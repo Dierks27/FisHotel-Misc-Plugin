@@ -67,6 +67,11 @@ php  includes/sections/clean-room/tests/todo-dose-test.php   # 0.46.38: the desk
 php  includes/sections/clean-room/tests/todo-reading-fold-test.php # 0.46.39.1: the desk's copper reading row open on a day a reading is owed (a copper test today, a raised chip, a missed copper line, the hold, a copper dose that says "test first"), folded behind "Log a copper reading" on every other day, open after a reading logged from it
 php  includes/sections/clean-room/tests/reading-once-test.php  # 0.46.40: one copper reading is written once when a dose for the whole building follows it
 php  includes/sections/clean-room/tests/shelf-test.php         # 0.46.40: On the shelf, the rules — what a test and a dose use up, since the count, the level, the one line, every press and refusal, the stored shape
+php  includes/sections/clean-room/tests/schedule-rule-test.php # 0.46.41: a step's day by a rule — the resolver against the calendar, the stored shape, the words, the editor's rows
+php  includes/sections/clean-room/tests/schedule-rule-room-test.php # 0.46.41: the rule in the whole room, the real first dose, and a schedule changed to it (FH_RULE_ROOMS=<n> for more random rooms)
+php  includes/sections/clean-room/tests/schedule-rule-change-test.php # 0.46.41: a schedule changed to a rule once doses were given — the bath day, a batch that is not checked, two batches a week apart
+php  includes/sections/clean-room/tests/schedule-rule-screens-test.php # 0.46.41: the schedule editor in Settings, a temporary tank's own copy
+node includes/sections/clean-room/tests/schedule-rule-editor.test.js # 0.46.41: the schedule editor's own script on a small page: the line before Save, Until, what Save answers
 php  includes/sections/clean-room/tests/shelf-need-test.php    # 0.46.40: what the quarantines still need, by hand and against the real To do walked day by day (FH_NEED_ROOMS=<n> for more random rooms, FH_NEED_MISSED=all for every way of missing the first eight doses)
 php  includes/sections/clean-room/tests/shelf-dose-line-test.php # 0.46.40: the amount on a dose line — the same row as the phone's Dose sheet, Done, the question above 1.5 times, several medications, stale pages
 php  includes/sections/clean-room/tests/shelf-screens-test.php # 0.46.40: every path counts, the panel, the reminder on three screens, the queries; every other screen the same with and without counts
@@ -1528,6 +1533,36 @@ system temp directory (`FH_TEST_TMP` overrides).
   the phone; and six days of work played twice, with four things counted and
   with none: every row, answer and screen the same.
 
+- **schedule-rule-test.php** (0.46.41) — "the first Wednesday after QT
+  start" and "6 days after": seven QT start days, 46,000 QT starts against
+  PHP's own calendar (three time zones, a leap day, year ends, clock
+  changes), chains, the stored shape and the day numbers 0.46.40 reads of
+  it, damaged rules, the words, and every refusal of the editor's rows.
+- **schedule-rule-room-test.php** (0.46.41) — the same in the whole room:
+  each start day in both Spa buildings, the first dose on its day, 1, 2, 3,
+  6 and 9 days late or not at all, two batches, fish waiting for their QT
+  start, the shelf's need; "day 8 / day 14" changed to the rule with the
+  same days (every screen byte for byte the same, in random rooms too) and
+  with others: the bath that moves, a change on the very day of the dose.
+  The bath day by a rule (who came into a running quarantine, a past
+  order), a rule put in and taken out against its own day numbers — also
+  when the two doses are no run for that QT start —, and two batches of
+  which only one has a run on its days. A temporary tank by its own
+  treatment start: the shelf's need, a past order, a group's own read.
+- **schedule-rule-change-test.php** (0.46.41) — the rule saved once doses
+  were given, the numbers the README names: between the two doses the bath
+  moves, from the day after the second it stays; a batch that is not
+  checked for missed steps is asked the second dose too soon or never; two
+  batches in one building a week apart.
+- **schedule-rule-screens-test.php** (0.46.41) — the editor as drawn posts
+  back what it was drawn from, the line before Save, the right and the
+  nonce, what a save says, a temporary tank's copy, moves by hand, its log.
+- **schedule-rule-editor.test.js** (0.46.41) — the whole of
+  `clean-room-admin.js` on a stand-in page and jQuery, events going from
+  the box up to the page as in a browser: one step set to a weekday asks
+  for the line, Until keeps its stretch, Save answers by its button.
+  `schedule-rule-helpers.php` lives the random rooms; it calls only what
+  0.46.40 has too, so the same rooms can be lived on that version.
 - **shelf.test.js** (0.46.40) — the phone's part on the stand-in DOM and the
   desk's `amountFields()`, `amountChanged()`, `shelfFields()`.
   `shelf-helpers.php` holds what the shelf's PHP tests share.

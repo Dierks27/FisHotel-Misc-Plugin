@@ -63,6 +63,20 @@ console.log( '1. Exports' );
 check( 'helpers are exported for node', helpers && typeof helpers.renumber === 'function' && typeof helpers.suggestImportFees === 'function' );
 check( 'helpers are also hung on the global for the browser', globalThis.fhCleanRoomAdmin && globalThis.fhCleanRoomAdmin.helpers.renumber === helpers.renumber );
 
+console.log( 'A step\'s day by a rule (0.46.41): what "days after …" offers' );
+( function () {
+	var rows = [ { uid: 'a', label: 'Feed' }, { uid: 'b', label: ' First ' }, { uid: 'c', label: '' }, { uid: 'd', label: 'Second' }, { uid: 'e', label: 'Last' } ];
+	var same = function ( a, b ) { return JSON.stringify( a ) === JSON.stringify( b ); };
+	check( 'the named steps above it, by their place, the followed one chosen', same( { options: [ { value: '0', text: 'Feed' }, { value: '1', text: 'First' } ], value: '1' }, helpers.followOptions( rows, 3, 'b', {} ) ) );
+	check( 'a row above taken away: the same step, at its new place', '0' === helpers.followOptions( rows.slice( 1 ), 2, 'b', {} ).value );
+	check( 'renamed: still followed', 'Other name' === helpers.followOptions( [ { uid: 'b', label: 'Other name' }, rows[3] ], 1, 'b', {} ).options[0].text );
+	check( 'the followed step gone: never another one in its place', same( { options: [ { value: 'gone', text: 'GONE' }, { value: '0', text: 'Feed' } ], value: 'gone' }, helpers.followOptions( [ rows[0], rows[3] ], 1, 'b', { stepGone: 'GONE' } ) ) );
+	check( '…its name emptied: the same', 'gone' === helpers.followOptions( rows, 3, 'c', {} ).value );
+	check( '…or it is below now: the same', 'gone' === helpers.followOptions( rows, 3, 'e', {} ).value );
+	check( 'none chosen yet: "choose a step" first', same( { value: '', text: 'choose a step' }, helpers.followOptions( rows, 1, '', {} ).options[0] ) && '' === helpers.followOptions( rows, 1, '', {} ).value );
+	check( 'the first row has nothing to follow; nothing at all does not crash', 1 === helpers.followOptions( rows, 0, '', {} ).options.length && 1 === helpers.followOptions( null, 0, '', null ).options.length );
+}() );
+
 console.log( '2. renumber()' );
 check( 'steps by default', JSON.stringify( [ 'steps[3][label]', 'steps[3][day]' ] ) === JSON.stringify( helpers.renumber( [ 'steps[7][label]', 'steps[0][day]' ], 3 ) ) );
 check( 'lines with the prefix, a template row\'s __i__ included', JSON.stringify( [ 'lines[2][species]', 'lines[2][qty_ordered]' ] ) === JSON.stringify( helpers.renumber( [ 'lines[__i__][species]', 'lines[9][qty_ordered]' ], 2, 'lines' ) ) );
