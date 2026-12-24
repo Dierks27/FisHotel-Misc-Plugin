@@ -4001,5 +4001,17 @@ walks the new words.
   before the Undo, the Received date emptied before Check in; a late bag of
   the phone taken back, a closed order whose check-in is taken back and that
   is opened again, a count and a late bag both taken back and counted again
-  at the desk.
-- **early-qt-helpers.php** — what they share.
+  at the desk, what the Tank box of such a line offers, two buildings on
+  different days both taken back.
+- **early-qt-taken-back-test.php** — a check-in is taken back, as one table:
+  what is taken back (the check-in, a part of a split, both, a phone bag, a
+  late bag, both) x where the fish were x the rest of the order x Ordered x
+  Received afterwards x the order open or closed and opened x the QT start
+  moved: 3,360 rows. After each a Save with nothing typed, then the check-in
+  again: the fish are back where they were or the page says why not, QT
+  start, doses and missed lines are as before, every screen says the same,
+  the page names a way on, and nothing that is finished wakes up. It runs
+  itself in four parts (about a minute; `FH_TB_PART=2/7`, `FH_TB_ROW=...`).
+- **early-qt-helpers.php** — what they share. `eq_page()` draws the real
+  order page and gives what its script would post; `eq_save()` and
+  `eq_checkin()` type only into boxes that page has.

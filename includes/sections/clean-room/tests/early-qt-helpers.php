@@ -82,6 +82,11 @@ if ( ! function_exists( 'esc_html_e' ) ) {
  */
 function eq_page( $store, $id, $today ) {
 	global $settings;
+	static $last = array( '', null ); // Drawn again only when something was written since.
+	$key = md5( serialize( array( $id, $today, $store->orders, $store->lines, $store->stays, $store->events, $store->setups, count( $store->logs ), $GLOBALS['fh_options'], isset( $GLOBALS['fh_page'] ) ? $GLOBALS['fh_page'] : null ) ) );
+	if ( $key === $last[0] ) {
+		return $last[1];
+	}
 	$_GET['order'] = (string) $id;
 	ob_start();
 	Admin_Workbook::render(
@@ -96,19 +101,30 @@ function eq_page( $store, $id, $today ) {
 		)
 	);
 	unset( $_GET['order'] );
-	$dom = new DOMDocument();
+	$html = (string) ob_get_clean();
+	$html = substr( $html, (int) strpos( $html, '<form id="fh-cr-order"' ) );
+	$html = (string) preg_replace( '#<template\b.*?</template>#s', '', substr( $html, 0, (int) strpos( $html, '</form>' ) + 7 ) );
+	$dom  = new DOMDocument();
 	libxml_use_internal_errors( true );
-	$dom->loadHTML( '<?xml encoding="utf-8"?>' . ob_get_clean() );
+	$dom->loadHTML( '<?xml encoding="utf-8"?>' . $html );
 	libxml_clear_errors();
-	$x    = new DOMXPath( $dom );
-	$form = $x->query( '//form[@id="fh-cr-order"]' )->item( 0 );
-	$of   = static function ( $class ) use ( $x, $form ) {
-		return iterator_to_array( $x->query( './/*[contains(concat(" ", normalize-space(@class), " "), " ' . $class . ' ")]', $form ), false );
+	$named = array(); // The form's fields, in the page's order.
+	$marks = array(); // Class or id => elements.
+	foreach ( $dom->getElementsByTagName( '*' ) as $el ) {
+		if ( $el->hasAttribute( 'name' ) && in_array( $el->nodeName, array( 'input', 'select', 'textarea' ), true ) && ! $el->hasAttribute( 'disabled' ) ) {
+			$named[] = $el;
+		}
+		foreach ( array_filter( explode( ' ', $el->getAttribute( 'class' ) . ' ' . $el->getAttribute( 'id' ) ) ) as $mark ) {
+			$marks[ $mark ][] = $el;
+		}
+	}
+	$of = static function ( $mark ) use ( $marks ) {
+		return $marks[ $mark ] ?? array();
 	};
 	$post  = array();
 	$tanks = array();
 	// serializeArray(): every named field that is not disabled, a box only when it is ticked.
-	foreach ( $x->query( './/*[self::input or self::select or self::textarea][@name][not(@disabled)][not(ancestor::template)]', $form ) as $el ) {
+	foreach ( $named as $el ) {
 		$type = strtolower( $el->getAttribute( 'type' ) );
 		if ( in_array( $type, array( 'file', 'submit', 'button' ), true ) || ( in_array( $type, array( 'checkbox', 'radio' ), true ) && ! $el->hasAttribute( 'checked' ) ) ) {
 			continue;
@@ -118,7 +134,7 @@ function eq_page( $store, $id, $today ) {
 		if ( 'select' === $el->nodeName ) {
 			$value   = null;
 			$choices = array();
-			foreach ( $x->query( './/option', $el ) as $option ) {
+			foreach ( $el->getElementsByTagName( 'option' ) as $option ) {
 				$choices[ $option->textContent ] = $option->getAttribute( 'value' );
 				$value                           = null === $value || $option->hasAttribute( 'selected' ) ? $option->getAttribute( 'value' ) : $value;
 			}
@@ -160,14 +176,18 @@ function eq_page( $store, $id, $today ) {
 			'early_where'       => $where,
 		);
 	}
-	$row = $x->query( './/div[@id="fh-cr-early"]/p[1]', $form )->item( 0 );
-	return array(
-		'post'    => $post,
-		'tanks'   => $tanks,
-		'checkin' => ! $of( 'fh-cr-checkin' )[0]->hasAttribute( 'disabled' ),
-		'row'     => $row ? trim( $row->textContent ) : '',
-		'running' => $running,
+	$row  = $of( 'fh-cr-early' ) ? $of( 'fh-cr-early' )[0]->getElementsByTagName( 'p' )->item( 0 ) : null;
+	$last = array(
+		$key,
+		array(
+			'post'    => $post,
+			'tanks'   => $tanks,
+			'checkin' => ! $of( 'fh-cr-checkin' )[0]->hasAttribute( 'disabled' ),
+			'row'     => $row ? trim( $row->textContent ) : '',
+			'running' => $running,
+		),
 	);
+	return $last[1];
 }
 
 /**
@@ -195,6 +215,10 @@ function eq_save( $store, $id, $today, array $post = array() ) {
 	} else {
 		if ( array_key_exists( 'qt', $post ) ) {
 			$raw = array_merge( $raw, array( 'qt_late_save' => '1', 'qt_late_tick' => null === $post['qt'] ? '0' : '1', 'qt_late_day' => (string) $post['qt'] ) );
+		}
+		if ( isset( $post['where'] ) && ! isset( $raw['early_where'] ) ) {
+			check( 'the page has boxes to tick a building in', false );
+			return array( 'error' => 'no such box' );
 		}
 		if ( isset( $post['where'] ) || isset( $post['gen'] ) ) {
 			$raw = array_merge( $raw, array( 'early_where_save' => '1', 'early_where_drawn' => $raw['early_where_drawn'] ?? '', 'early_where' => array_map( 'strval', $post['where'] ?? $raw['early_where'] ?? array() ), 'early_gen' => (string) ( $post['gen'] ?? $raw['early_gen'] ) ) );
