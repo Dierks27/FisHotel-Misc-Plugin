@@ -55,7 +55,7 @@ class Early_Qt_Order {
 		$by_id   = array_column( $tanks, null, 'id' );
 		$all     = (array) ( $order['lines'] ?? array() );
 		$emptied = array_filter( array_column( $all, 'stay_id' ) ) ? Orders::emptied_lines( $store, $all, $today, $settings ) : array();
-		$lines   = Early_Qt::waiting_lines( $all, $emptied );
+		$lines   = Early_Qt::waiting_lines( $all, Early_Qt::given_back_lines( $store, $all, $emptied ) );
 		$plans   = Splits::plans( array_column( $lines, 'id' ) );
 		$named   = array();
 		foreach ( $lines as $line ) {
@@ -197,7 +197,7 @@ class Early_Qt_Order {
 	 * @return bool
 	 */
 	private static function start( $store, array $order, array $set, $state, array $facts, array $base ) {
-		$names = Early_Qt::names_text( array_values( array_unique( array_filter( array_map( 'strval', array_column( $facts['lines'], 'species' ) ), 'strlen' ) ) ) );
+		$names = self::names( $facts['lines'] );
 		$ref   = (string) $order['ref'];
 		$notes = array();
 		foreach ( $set as $water => $info ) {
@@ -526,17 +526,7 @@ class Early_Qt_Order {
 		$posted = ! empty( $raw['early_where_save'] );
 		$now    = array_map( 'intval', array_map( static function ( $water ) { return substr( $water, 1 ); }, array_keys( array_filter( $state['set'], static function ( $info ) { return $info['tick']; } ) ) ) );
 		$ticked = $posted ? self::ticked_of( $store, $raw, $order ) : $now;
-		$gone   = ! array_filter(
-			array_keys( $state['set'] ),
-			static function ( $water ) use ( $facts ) {
-				foreach ( $facts['tanks'] as $tank ) {
-					if ( Missed::tank_water( $tank ) === (string) $water ) {
-						return true;
-					}
-				}
-				return false;
-			}
-		);
+		$gone   = ! Early_Qt::standing( $state['set'], $facts['tanks'] );
 		$started = ! $gone && strcmp( $main, (string) $today ) <= 0;
 		$apart   = array(); // water => fish whose tank stands there.
 		foreach ( $facts['lines'] as $line ) {
@@ -965,7 +955,10 @@ class Early_Qt_Order {
 	 * @return array
 	 */
 	public static function panel( $store, array $order, array $emptied, array $buildings, $today, array $settings ) {
-		$lines = 'closed' === (string) $order['status'] ? array() : Early_Qt::waiting_lines( (array) $order['lines'], $emptied );
+		$pending = Qt_Start::pending_day( (int) $order['id'] );
+		$quiet   = Early_Qt::asleep( (int) $order['id'] );
+		$used    = null !== $quiet || '' !== $pending || isset( Early_Qt::index()[ (int) $order['id'] ] ); // Else nothing more is read for this page.
+		$lines   = 'closed' === (string) $order['status'] ? array() : Early_Qt::waiting_lines( (array) $order['lines'], Early_Qt::given_back_lines( $used ? $store : null, (array) $order['lines'], $emptied ) );
 		$out   = array(
 			'show'    => (bool) $lines,
 			'running' => false,
@@ -979,9 +972,8 @@ class Early_Qt_Order {
 		if ( ! $lines ) {
 			return $out;
 		}
-		$pending = Qt_Start::pending_day( (int) $order['id'] );
-		$state   = Early_Qt::of( $store, (int) $order['id'] );
-		if ( null === $state && '' !== $pending && null === Early_Qt::asleep( (int) $order['id'] ) && ! self::counted( $order, $emptied ) ) {
+		$state = Early_Qt::of( $store, (int) $order['id'] );
+		if ( null === $state && '' !== $pending && null === $quiet && ! self::counted( $order, $emptied ) ) {
 			// The index was lost: its notes say. (Some of its fish counted: the index went with the last one to count, and what waits now came later.)
 			$state = self::locked(
 				$store,
@@ -1019,7 +1011,8 @@ class Early_Qt_Order {
 					}
 				)
 			);
-			$names = Early_Qt::names_text( array_values( array_unique( array_filter( array_map( 'strval', array_column( $lines, 'species' ) ), 'strlen' ) ) ) );
+			$names = self::names( $lines );
+			$split = self::split_text( $lines, Splits::plans( array_column( $lines, 'id' ) ), array_column( $tanks, null, 'id' ) );
 			$lead  = strcmp( $out['day'], (string) $today ) > 0
 				/* translators: %s: "Mon 01-04-27" */
 				? sprintf( __( 'QT starts %s — not checked in yet.', 'fishotel-misc-plugin' ), Qt_Start::day_words( $out['day'] ) )
@@ -1046,7 +1039,8 @@ class Early_Qt_Order {
 					$out['text'] .= ' ' . sprintf( __( 'Another day saved above changes %s only.', 'fishotel-misc-plugin' ), self::where( $still, $tanks ) );
 				}
 			} elseif ( ! $here ) {
-				$out['text'] = $lead . ' ' . self::ran_text( $order, $state['set'], $tanks );
+				// The tank they stood in is gone: nothing is asked for them, so the row never says that their QT runs.
+				$out['text'] = __( 'Not checked in yet.', 'fishotel-misc-plugin' ) . ' ' . self::stood_text( $order, $state['set'], $tanks, $split );
 			} else {
 				$day = count( array_unique( array_column( $here, 'day' ) ) ) === 1 && $here[0]['day'] >= 1
 					/* translators: %d: day number */
@@ -1054,6 +1048,7 @@ class Early_Qt_Order {
 				/* translators: 1: fish, 2: places, 3: date, 4: "(QT day 3 today)" or nothing */
 				$out['text'] = $lead . ' ' . sprintf( __( '%1$s in %2$s since Received %3$s%4$s.', 'fishotel-misc-plugin' ), $names, self::where( array_column( $here, 'water' ), $tanks ), Dates::us( (string) $here[0]['checkin_date'] ), $day );
 			}
+			$out['text']     .= $here && '' !== $split ? ' ' . $split : '';
 			$out['buttons'][] = array(
 				'op'      => 'early_stop',
 				'label'   => __( 'Stop', 'fishotel-misc-plugin' ),
@@ -1122,6 +1117,10 @@ class Early_Qt_Order {
 			'own'      => array(),
 			'spa'      => array(),
 		);
+		if ( '' === self::received( $order ) ) {
+			// Emptied on the page: never received on a day nobody typed (the check-in would take today).
+			return array_merge( $out, array( 'error' => self::nothing_text() . ' ' . __( 'Type the Received date and Save first.', 'fishotel-misc-plugin' ) ) );
+		}
 		$main = Early_Qt::main_day( $state['set'] );
 		if ( '' !== $typed && $typed !== $main ) {
 			// Another day on the page: a QT start changed today, as on a group.
@@ -1139,7 +1138,7 @@ class Early_Qt_Order {
 		$tanks   = (array) $store->tanks();
 		$by_id   = array_column( $tanks, null, 'id' );
 		$ticked  = Early_Qt::ticked( $state['set'] );
-		$there   = array_intersect_key( $state['set'], array_flip( array_filter( array_map( array( Missed::class, 'tank_water' ), $tanks ) ) ) ); // Its waters that are there: a temporary tank may be taken down.
+		$there   = Early_Qt::standing( $state['set'], $tanks );
 		$place   = self::where( array_keys( $there ), $tanks );
 		$apart   = array(); // water => fish whose tank stands there.
 		$none    = array(); // Fish with no tank, and none can be picked for them.
@@ -1175,7 +1174,14 @@ class Early_Qt_Order {
 		$said = array();
 		$n    = 0;
 		if ( ! $there && ( $apart || $none ) ) {
-			$said[] = self::ran_text( $order, $state['set'], $tanks ); // No tank of it is left to choose: as the page's row says.
+			// No tank of it is left to choose: as the page's row says.
+			$mine   = array_filter(
+				(array) $order['lines'],
+				static function ( $line ) use ( $lines ) {
+					return in_array( (int) $line['id'], $lines, true );
+				}
+			);
+			$said[] = self::stood_text( $order, $state['set'], $tanks, self::split_text( $mine, $plans, $by_id ) );
 			$apart  = array();
 			$none   = array();
 		}
@@ -1198,17 +1204,56 @@ class Early_Qt_Order {
 	}
 
 	/**
-	 * "The QT of fish order 2027-A1 ran in a temporary tank that is taken
-	 * down. Say where they stand and Save."
+	 * "The fish of order 2027-A1 stood in a temporary tank that is taken
+	 * down: To do asks nothing for them now. Say where they stand and Save.
+	 * Their QT start stays 01-04-27."
 	 *
 	 * @param array   $order Order.
-	 * @param array   $set   The record's waters.
+	 * @param array   $set   The record's waters, all of them gone.
 	 * @param array[] $tanks Tanks.
+	 * @param string  $split split_text().
 	 * @return string
 	 */
-	private static function ran_text( array $order, array $set, array $tanks ) {
+	private static function stood_text( array $order, array $set, array $tanks, $split ) {
 		/* translators: 1: fish order ref, 2: places */
-		return sprintf( __( 'The QT of fish order %1$s ran in %2$s. Say where they stand and Save.', 'fishotel-misc-plugin' ), (string) $order['ref'], self::where( array_keys( $set ), $tanks ) );
+		return sprintf( __( 'The fish of order %1$s stood in %2$s: To do asks nothing for them now.', 'fishotel-misc-plugin' ), (string) $order['ref'], self::where( array_keys( $set ), $tanks ) )
+			. ( '' !== $split ? ' ' . $split : '' )
+			/* translators: %s: date */
+			. ' ' . sprintf( __( 'Say where they stand and Save. Their QT start stays %s.', 'fishotel-misc-plugin' ), Dates::us( Early_Qt::main_day( $set ) ) );
+	}
+
+	/**
+	 * What to do with a Split plan that names a tank that takes no fish any
+	 * more ('' = there is none): the order's Save refuses it (Splits::errors()),
+	 * so the row says where it is changed.
+	 *
+	 * @param array[] $lines Lines.
+	 * @param array   $plans Splits::plans().
+	 * @param array   $by_id Tanks by id.
+	 * @return string
+	 */
+	private static function split_text( array $lines, array $plans, array $by_id ) {
+		$out = array();
+		foreach ( $lines as $line ) {
+			$parts = $plans[ (int) $line['id'] ] ?? null;
+			foreach ( is_array( $parts ) ? $parts : array() as $part ) {
+				if ( (int) ( $part['tank_id'] ?? 0 ) > 0 && ! Temp_Tanks::takes_arrivals( $by_id[ (int) $part['tank_id'] ] ?? null ) ) {
+					$out[ (int) $line['id'] ] = $line;
+				}
+			}
+		}
+		/* translators: %s: fish */
+		return $out ? sprintf( _n( 'Press Edit split on the line of %s and choose Keep together, or other tanks.', 'Press Edit split on the lines of %s and choose Keep together, or other tanks.', count( $out ), 'fishotel-misc-plugin' ), self::names( $out ) ) : '';
+	}
+
+	/**
+	 * The fish of some lines, as every text here names them.
+	 *
+	 * @param array[] $lines Lines.
+	 * @return string
+	 */
+	private static function names( array $lines ) {
+		return Early_Qt::names_text( array_values( array_unique( array_filter( array_map( 'strval', array_column( $lines, 'species' ) ), 'strlen' ) ) ) );
 	}
 
 	/** What every refused check-in of such an order begins with. */
@@ -1416,8 +1461,12 @@ class Early_Qt_Order {
 				$fence = (int) get_option( Store::QT_START_FENCE_OPTION, 0 );
 				$qt    = (string) Replay::state( $stay, $before, $today, array( 'tz' => $tz, 'qt_start_fence' => $fence ) )['qt_start_date'];
 				$was   = $state['set'][ $note['water'] ] ?? null;
-				if ( ! Replay::is_date( $qt ) || ( null !== $was && $was['qt'] === $qt ) ) {
+				if ( ! Replay::is_date( $qt ) ) {
 					return array();
+				}
+				$days = array( $note['first'], max( $note['known'], Missed::day_one_changed( $stay, Early_Qt::known_events( $before )[0], $today, $tz, $fence ) ) );
+				if ( null !== $was && $was['qt'] === $qt && array( $was['first'], $was['known'] ) === $days ) {
+					return array(); // The QT start never moved, or it was moved back before anything was judged on another day.
 				}
 				$facts = self::facts( $store, $order, $today, $settings );
 				foreach ( $facts['lines'] as $line ) {
@@ -1433,7 +1482,7 @@ class Early_Qt_Order {
 				$set[ $note['water'] ] = array(
 					'tick' => null !== $was && $was['tick'],
 					'qt'   => $qt,
-					'days' => array( $note['first'], max( $note['known'], Missed::day_one_changed( $stay, Early_Qt::known_events( $before )[0], $today, $tz, $fence ) ) ),
+					'days' => $days,
 				);
 				ksort( $set );
 				if ( self::start( $store, $order, $set, $state, $facts, self::base( $actor_id ) ) ) {

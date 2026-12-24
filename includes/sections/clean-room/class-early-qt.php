@@ -689,22 +689,46 @@ class Early_Qt {
 				}
 			}
 		}
-		$emptied = $asked ? Orders::emptied_lines( $store, $asked, $today, Settings::get() ) : array();
+		$emptied = $asked ? self::given_back_lines( $store, $asked, Orders::emptied_lines( $store, $asked, $today, Settings::get() ) ) : array();
 		return self::stand_ins( $states, $orders, $lines, Splits::plans( $ids ), $emptied, $tanks, $today );
 	}
 
 	/**
-	 * The lines of an order that are not counted yet: no group (or one an
-	 * Undo emptied), and not "did not come".
+	 * Of the lines whose group an Undo emptied, those whose fish are to be
+	 * counted again: all but a fish nobody ordered whose bag was put in, and
+	 * taken back, on the phone (Unpack::line_state(): "none"). The same fish
+	 * counted at the desk waits again: its line, with Ordered left blank,
+	 * waited before the count too. Reads a group's events only for a line
+	 * with nothing ordered and nothing typed as Received.
 	 *
+	 * @param object|null     $store   Store (null = not asked: such a line does not wait).
 	 * @param array[]         $lines   Lines.
 	 * @param array<int, int> $emptied Orders::emptied_lines().
+	 * @return array<int, int>
+	 */
+	public static function given_back_lines( $store, array $lines, array $emptied ) {
+		foreach ( $emptied ? $lines : array() as $line ) {
+			$id = (int) ( $line['id'] ?? 0 );
+			if ( isset( $emptied[ $id ] ) && 0 === (int) ( $line['qty_ordered'] ?? 0 ) && ! isset( $line['qty_received'] ) && ( null === $store || Unpack::has_bag_arrival( (array) $store->events( $emptied[ $id ] ) ) ) ) {
+				unset( $emptied[ $id ] );
+			}
+		}
+		return $emptied;
+	}
+
+	/**
+	 * The lines of an order that are not counted yet: no group (or one an
+	 * Undo emptied, whatever was ordered: the check-in takes it again like a
+	 * line with no group), and not "did not come".
+	 *
+	 * @param array[]         $lines   Lines.
+	 * @param array<int, int> $emptied given_back_lines().
 	 * @return array[]
 	 */
 	public static function waiting_lines( array $lines, array $emptied ) {
 		$out = array();
 		foreach ( $lines as $line ) {
-			if ( ( empty( $line['stay_id'] ) || isset( $emptied[ (int) ( $line['id'] ?? 0 ) ] ) ) && 'waiting' === Unpack::line_state( $line, 0 ) ) {
+			if ( ( empty( $line['stay_id'] ) || isset( $emptied[ (int) ( $line['id'] ?? 0 ) ] ) ) && 'waiting' === Unpack::line_state( array( 'stay_id' => null ) + $line, 0 ) ) {
 				$out[] = $line;
 			}
 		}
@@ -803,7 +827,7 @@ class Early_Qt {
 	 * @param array   $orders  Orders by id.
 	 * @param array   $lines   order id => lines.
 	 * @param array   $plans   Splits::plans().
-	 * @param array   $emptied Orders::emptied_lines().
+	 * @param array   $emptied given_back_lines().
 	 * @param array[] $tanks   Tanks.
 	 * @param string  $today   Site date.
 	 * @return array[]
@@ -1049,9 +1073,23 @@ class Early_Qt {
 	}
 
 	/**
+	 * The waters of a record that are still there: a temporary tank may be
+	 * taken down (pure).
+	 *
+	 * @param array   $set   A state's set.
+	 * @param array[] $tanks Tanks.
+	 * @return array
+	 */
+	public static function standing( array $set, array $tanks ) {
+		return array_intersect_key( $set, array_flip( array_filter( array_map( array( Missed::class, 'tank_water' ), $tanks ) ) ) );
+	}
+
+	/**
 	 * What the list of fish orders says beside an order whose QT runs before
 	 * its count: order id => "QT since 01-04-27 · not checked in yet" (its
-	 * earliest building). [] at once, without a query, when there is none.
+	 * earliest building; "QT start 01-04-27" when the tank they stood in is
+	 * gone and To do asks nothing for them). [] at once, without a query, when
+	 * there is none.
 	 *
 	 * @param object $store Store.
 	 * @param string $today Site date.
@@ -1060,11 +1098,12 @@ class Early_Qt {
 	public static function list_notes( $store, $today ) {
 		$index = self::index();
 		$out   = array();
+		$tanks = $index ? (array) $store->tanks() : array();
 		foreach ( $index ? self::states( (array) $store->early_rows( array_merge( ...array_values( $index ) ) ) ) : array() as $order_id => $state ) {
 			if ( isset( $index[ $order_id ] ) && $state['run'] ) {
 				$day              = self::main_day( $state['set'] );
 				/* translators: %s: date */
-				$text             = strcmp( $day, (string) $today ) > 0 ? __( 'QT starts %s', 'fishotel-misc-plugin' ) : __( 'QT since %s', 'fishotel-misc-plugin' );
+				$text             = ! self::standing( $state['set'], $tanks ) ? __( 'QT start %s', 'fishotel-misc-plugin' ) : ( strcmp( $day, (string) $today ) > 0 ? __( 'QT starts %s', 'fishotel-misc-plugin' ) : __( 'QT since %s', 'fishotel-misc-plugin' ) );
 				$out[ $order_id ] = sprintf( $text, Dates::us( $day ) ) . ' · ' . __( 'not checked in yet', 'fishotel-misc-plugin' );
 			}
 		}
