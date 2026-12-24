@@ -24,10 +24,12 @@
  * (seeded ones, and 14 Day CM with its fluke treatment on the first
  * weekday after QT start and N days after it, 0.46.41); one, two or no
  * older batches in the same water; one or two fish orders with one to four
- * lines; the Spa building ticked, both, a Tank on a line, a Split plan over
- * two buildings, a temporary tank; QT start on the Received day or up to
+ * lines; the Spa building ticked, both, a Tank on a line, one line on auto
+ * and the others with a tank in the other building, a Split plan over two
+ * buildings, a temporary tank; QT start on the Received day or up to
  * five days later, saved on the Received day or days after it; the QT start
- * changed before the count; copper on time, late, or never logged; doses
+ * changed before the count or after it (the QT start card); an arrival
+ * taken back and counted again up to three days later; copper on time, late, or never logged; doses
  * given, forgotten, typed in late, or given on a day nobody asked; answers;
  * a schedule changed on the way; the check-in 0 to 20 days after the Save.
  *
@@ -45,6 +47,7 @@ require_once __DIR__ . '/early-qt-helpers.php';
 use FisHotel\Misc\Sections\Clean_Room\Early_Qt;
 use FisHotel\Misc\Sections\Clean_Room\Missed;
 use FisHotel\Misc\Sections\Clean_Room\Protocol;
+use FisHotel\Misc\Sections\Clean_Room\Qt_Start;
 use FisHotel\Misc\Sections\Clean_Room\Replay;
 use FisHotel\Misc\Sections\Clean_Room\Settings;
 use FisHotel\Misc\Sections\Clean_Room\Splits;
@@ -56,6 +59,7 @@ $fh_settings_opts = $GLOBALS['fh_options'];
 /** Run something in one of the two worlds: its store, its own options. */
 function tw_in( array &$world, $do ) {
 	$GLOBALS['fh_options'] = $world['options'];
+	od_hook( $world['store'] );
 	$out                   = $do( $world['store'] );
 	$world['options']      = $GLOBALS['fh_options'];
 	return $out;
@@ -108,20 +112,20 @@ function tw_world( $seed, array &$met ) {
 		$received = mt_rand( 0, 4 );
 		$start    = $received + $one( array( 0, 0, 1, 2, 3, 5 ) );
 		$saved    = $received + $one( array( 0, 0, 0, 0, 1, 3 ) );
-		$how      = $one( array( 'one', 'one', 'one', 'both', 'named', 'split', 'temp' ) );
+		$how      = $one( array( 'one', 'one', 'both', 'named', 'mixed', 'split', 'temp' ) );
 		$home     = $one( array( 5, 6 ) );
 		$lines    = array();
 		$ends     = array(); // Per line: the parts it is checked in as, [ qty, tank ].
-		foreach ( range( 1, max( 'both' === $how ? 2 : 1, mt_rand( 1, 4 ) ) ) as $k ) {
-			$bid     = 'both' === $how || ( 'named' === $how && mt_rand( 0, 1 ) ) ? ( $k % 2 ? $home : 11 - $home ) : $home;
+		foreach ( range( 1, max( in_array( $how, array( 'both', 'mixed' ), true ) ? 2 : 1, mt_rand( 1, 4 ) ) ) as $k ) {
+			$bid     = in_array( $how, array( 'both', 'mixed' ), true ) || ( 'named' === $how && mt_rand( 0, 1 ) ) ? ( $k % 2 ? $home : 11 - $home ) : $home;
 			$tanks   = array_values( array_filter( $free, static function ( $t ) use ( $bid ) { return (int) floor( $t / 100 ) === $bid; } ) );
 			$tank    = $one( $tanks );
 			$other   = $one( array_values( array_filter( $free, static function ( $t ) use ( $bid ) { return (int) floor( $t / 100 ) !== $bid; } ) ) );
-			$named   = 'named' === $how || ( 'one' === $how && ! mt_rand( 0, 3 ) );
+			$named   = 'named' === $how || ( 'mixed' === $how && 0 === $k % 2 ) || ( 'one' === $how && ! mt_rand( 0, 3 ) );
 			$lines[] = array( 'Test Fish ' . $k, 6, $named ? $tank : 0 );
 			$ends[]  = 'split' === $how && 1 === $k ? array( array( 4, $tank ), array( 2, $other ) ) : array( array( 6, 'temp' === $how && 1 === $k ? 901 : $tank ) );
 		}
-		$orders[ $i ] = array( 'received' => $received, 'start' => $start, 'saved' => $saved, 'how' => $how, 'home' => $home, 'lines' => $lines, 'ends' => $ends, 'count' => $saved + $one( array( 0, 1, 2, 4, 6, 8, 11, 15, 20 ) ), 'late' => mt_rand( 0, 2 ) ? 0 : mt_rand( 1, 4 ), 'change' => mt_rand( 0, 3 ) ? -1 : $saved + mt_rand( 1, 4 ), 'to' => $start + mt_rand( 1, 3 ) );
+		$orders[ $i ] = array( 'received' => $received, 'start' => $start, 'saved' => $saved, 'how' => $how, 'home' => $home, 'lines' => $lines, 'ends' => $ends, 'count' => $saved + $one( array( 0, 1, 2, 4, 6, 8, 11, 15, 20 ) ), 'late' => mt_rand( 0, 2 ) ? 0 : mt_rand( 1, 4 ), 'change' => mt_rand( 0, 3 ) ? -1 : $saved + mt_rand( 1, 4 ), 'to' => $start + mt_rand( 1, 3 ), 'card' => mt_rand( 0, 2 ) ? -1 : mt_rand( 0, 2 ), 'undo' => mt_rand( 0, 2 ) ? -1 : mt_rand( 0, 4 ), 'again' => mt_rand( 0, 3 ) );
 	}
 	$swap   = mt_rand( 0, 3 ) ? -1 : mt_rand( 3, 18 );
 	$to     = $one( $plans );
@@ -271,6 +275,52 @@ function tw_world( $seed, array &$met ) {
 				}
 			}
 		}
+		foreach ( $orders as $i => $order ) {
+			if ( ! isset( $left[ $i ] ) ) {
+				continue;
+			}
+			$id  = $order['id'];
+			$all = $order['count'] + $order['late']; // The day the last line is counted.
+			// The QT start moved on its card after the count.
+			if ( $order['card'] >= 0 && $n === $all + $order['card'] && ! $left[ $i ] ) {
+				foreach ( $worlds as $name => &$world ) {
+					tw_in( $world, static function ( $s ) use ( $id, $today, $at, $order ) {
+						global $settings;
+						return Qt_Start::set_for_order( $s, $s->order( $id ), $at( $order['to'] + 1 ), array( 'actor_id' => 8 ), $today, $settings );
+					} );
+				}
+				unset( $world );
+				$met['card'] = ( $met['card'] ?? 0 ) + 1;
+			}
+			// World B: the arrival of its last line taken back, counted again days later. (A Split's arrival cannot be taken back alone.)
+			$k    = count( $order['ends'] ) - 1;
+			$tank = $order['ends'][ $k ][0][1];
+			if ( $order['undo'] >= 0 && $n === $all + $order['undo'] && ! $left[ $i ] && 1 === count( $order['ends'][ $k ] ) && 901 !== $tank ) {
+				$done = tw_in( $worlds['B'], static function ( $s ) use ( $id, $k, $today ) {
+					return od_undo( $s, $s->order( $id )['lines'][ $k ], $today );
+				} );
+				if ( $done ) {
+					$orders[ $i ]['back'] = $n + $order['again'];
+					$met['undone']        = ( $met['undone'] ?? 0 ) + 1;
+				}
+			}
+			if ( $n === ( $orders[ $i ]['back'] ?? null ) ) {
+				list( , $diff ) = $see( false );
+				if ( '' !== $diff ) {
+					return "$today, taken back: $diff";
+				}
+				$said = tw_in( $worlds['B'], static function ( $s ) use ( $id, $k, $tank, $today ) {
+					return eq_checkin( $s, $id, $today, array( (int) $s->order( $id )['lines'][ $k ]['id'] => array( 6, 0, $tank ) ) );
+				} );
+				if ( 1 !== (int) ( $said['created'] ?? 0 ) ) {
+					return "$today: counted again: " . json_encode( $said );
+				}
+			}
+		}
+		list( $view, $diff ) = $see( false );
+		if ( '' !== $diff ) {
+			return "$today, before the work: $diff";
+		}
 		// The day's work, the same rows in both.
 		$rows = array();
 		foreach ( $view['todo'] as $water => $block ) {
@@ -342,6 +392,6 @@ $protocols = $plain;
 echo "Twin worlds: the fish checked in at once, and counted days later\n";
 check( count( (array) $bad ) . ' of ' . ( $one ? 1 : $worlds ) . ' worlds differ', ! $bad, implode( "\n       ", array_slice( $bad, 0, 6 ) ) );
 if ( ! $one ) {
-	check( 'the worlds are worth it: ' . json_encode( $met ), ( $met['mornings'] ?? 0 ) > 20 * $worlds && min( $met['checkins'] ?? 0, $met['partly'] ?? 0, $met['changed'] ?? 0, $met['both'] ?? 0, $met['split'] ?? 0, $met['temp'] ?? 0, $met['named'] ?? 0, $met['holds'] ?? 0 ) >= ( $worlds < 60 ? 0 : 4 ) );
+	check( 'the worlds are worth it: ' . json_encode( $met ), ( $met['mornings'] ?? 0 ) > 20 * $worlds && min( $met['checkins'] ?? 0, $met['partly'] ?? 0, $met['changed'] ?? 0, $met['both'] ?? 0, $met['mixed'] ?? 0, $met['card'] ?? 0, $met['undone'] ?? 0, $met['split'] ?? 0, $met['temp'] ?? 0, $met['named'] ?? 0, $met['holds'] ?? 0 ) >= ( $worlds < 60 ? 0 : 4 ) );
 }
 fh_finish();

@@ -3984,4 +3984,11 @@ walks the new words.
 - **early-qt-test.php**, **early-qt.test.js** — the pure parts: marker,
   presses, the group's note, who stands in which water, the index, and
   that no file of stock, prices, costs or customers names it.
+- **early-qt-again-test.php** — what the checkers of 0.46.42 found: a line
+  on auto beside one that names a tank in the other building, two presses at
+  the same moment (each request with the options as it loaded them), the
+  Undo of a check-in after the QT start moved, a second run of one order, a
+  Received of 0 typed by mistake, buildings on different days, a building
+  ticked and not saved, the refusals' words, the record gone with the last
+  fish to count, a page left open, Feed, the two lists.
 - **early-qt-helpers.php** — what they share.

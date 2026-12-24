@@ -128,17 +128,22 @@ function wp_generate_password( $length = 12, $special_chars = true, $extra_speci
 $GLOBALS['fh_options'] = array();
 
 function get_option( $key, $default = false ) {
-	return array_key_exists( $key, $GLOBALS['fh_options'] ) ? $GLOBALS['fh_options'][ $key ] : $default;
+	// 'fh_page' (early-qt-again-test.php): the options as a request loaded them, which another has changed since.
+	$options = isset( $GLOBALS['fh_page'] ) ? $GLOBALS['fh_page'] : $GLOBALS['fh_options'];
+	return array_key_exists( $key, $options ) ? $options[ $key ] : $default;
 }
 
 function update_option( $key, $value, $autoload = null ) {
 	$GLOBALS['fh_options'][ $key ]  = $value;
 	$GLOBALS['fh_autoload'][ $key ] = $autoload; // As it was asked for: a test reads what a write said.
+	if ( isset( $GLOBALS['fh_page'] ) ) {
+		$GLOBALS['fh_page'][ $key ] = $value;
+	}
 	return true;
 }
 
 function delete_option( $key ) {
-	unset( $GLOBALS['fh_options'][ $key ] );
+	unset( $GLOBALS['fh_options'][ $key ], $GLOBALS['fh_page'][ $key ] );
 	return true;
 }
 

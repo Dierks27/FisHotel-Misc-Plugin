@@ -35,67 +35,6 @@ use FisHotel\Misc\Sections\Clean_Room\Temp_Tanks;
 use FisHotel\Misc\Sections\Clean_Room\Todo;
 use FisHotel\Misc\Sections\Clean_Room\Unpack_Bag;
 
-/** A new room on a day; the undo hook of the site on its store. */
-function od_room( $today ) {
-	Qt_Start::keep_pending( 1, '' );
-	foreach ( array( Early_Qt::OPTION, Qt_Start::PENDING_OPTION, Qt_Start::ORDER_DAYS_OPTION, Splits::OPTION ) as $option ) {
-		delete_option( $option );
-	}
-	$s                                = fresh();
-	$s->clock                         = $today . ' 14:14:00';
-	$GLOBALS['fh_actions']['fishotel_cleanroom_event_recorded'] = array(
-		array(
-			static function ( $stay_id, $event_id, $data ) use ( $s ) {
-				if ( 'arrival' === (string) $data['type'] && 0 === strpos( (string) $data['note'], Replay::NOTE_UNDO ) ) {
-					Early_Qt::given_back( $s, $stay_id );
-				}
-			},
-			3,
-		),
-	);
-	return $s;
-}
-function od_day( $s, $day ) {
-	$s->clock = $day . ' 15:00:00';
-	return $day;
-}
-/** The three lines of the design's order. */
-function od_lines( $tank = 0 ) {
-	return array( array( 'Test Goby', 10, $tank ), array( 'Test Blenny', 6, $tank ), array( 'Test Wrasse', 4, $tank ) );
-}
-function od_ids( $s, $id ) {
-	return array_map( 'intval', array_column( $s->order( $id )['lines'], 'id' ) );
-}
-/** To do's lines of a water that are open or done, without the feeding: "label" / "label*" (done). */
-function od_todo( $s, $day, $water ) {
-	$out = array();
-	foreach ( eq_view( $s, $day, array( $water ) )['todo'][ $water ]['items'] ?? array() as $item ) {
-		if ( 'feed' !== $item[0] ) {
-			$out[] = $item[1] . ( $item[7] ? '*' : '' );
-		}
-	}
-	return $out;
-}
-function od_missed( $s, $day ) {
-	return array_map( 'eq_plain', texts( m( $s, $day ) ) );
-}
-function od_panel( $s, $id, $today ) {
-	global $settings;
-	$order = $s->order( $id );
-	return Early_Qt_Order::panel( $s, $order, Orders::emptied_lines( $s, $order['lines'], $today, $settings ), array( $s->building( 5 ), $s->building( 6 ) ), $today, $settings );
-}
-function od_press( $s, $id, $op, $today, array $raw = array() ) {
-	global $settings;
-	return Early_Qt_Order::press( $s, $s->order( $id ), $op, $raw + array( 'early_gen' => od_panel( $s, $id, $today )['gen'] ), $today, $settings, 8 );
-}
-function od_notes( $s ) {
-	return array_values( array_filter( array_map( static function ( $row ) { return 'note' === $row['kind'] ? Early_Qt::strip( $row['note'] ) : ''; }, $s->logs ) ) );
-}
-/** Copper on the first day, a test a day, metro on its days: a building's work from a start through a day. */
-function od_work( $s, $bid, $start, $through ) {
-	perfect( $s, $bid, $start, $start, $through );
-}
-
 /* ------------------------------------------------------------------ */
 echo "1. The Save that starts it: the words, one note, nothing of the fish\n";
 
@@ -353,7 +292,7 @@ $ids  = od_ids( $s, $o );
 $day  = od_day( $s, '2026-12-08' );
 $was  = array( $s->stays, $s->events, $s->logs );
 $told = eq_checkin( $s, $o, $day, array( $ids[0] => array( 10, 0, 512 ), $ids[1] => array( 6 ) ) );
-check_same( 'a tank in another building: refused in these words', 'Test Goby (Tank 512) is in Building 500, but its QT has run in Building 600 since 12-04-26. Choose a tank in Building 600, or check it in there and then move it. Nothing was checked in.', $told['error'] ?? '' );
+check_same( 'a tank in another building: refused in these words', 'Nothing was checked in. Test Goby (Tank 512) is in Building 500, but its QT has run in Building 600 since 12-04-26. Choose a tank in Building 600, or check it in there and then move it.', $told['error'] ?? '' );
 check( 'and nothing was written, not even the other line', $was === array( $s->stays, $s->events, $s->logs ) && array() === eq_missing( $s, $o ) );
 $said = eq_save( $s, $o, $day );
 check( 'a plain Save says the same of that tank, and moves nothing', false !== strpos( $said['qt_late_note'], 'Test Goby (Tank 512) is in Building 500, but its QT has run in Building 600 since 12-04-26. If they stood there all along, tick that building and Save.' ) && array( 'b6' ) === array_keys( eq_grey( $s, $day ) ) );

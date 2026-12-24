@@ -37,7 +37,13 @@ console.log( '2. Feed on the phone' );
 var order = [ 'fish order 2027-A1, not checked in yet' ];
 same( 'only fish with no tank yet', 'Feed — fish order 2027-A1, not checked in yet', phone.feedText( { label: 'Feed', count: 0, left: 0, early: order } ) );
 same( 'beside tanks with fish', 'Feed — 2 tanks with fish and fish order 2027-A1, not checked in yet', phone.feedText( { label: 'Feed', count: 2, left: 2, early: order } ) );
+same( 'in tanks their lines name: those are not called tanks with fish', [ 'Feed — fish order 2027-A1, not checked in yet · 1 left', 'Feed — 1 tank with fish and fish order 2027-A1, not checked in yet' ], [ phone.feedText( { label: 'Feed', count: 2, left: 1, uncounted: 2, early: order } ), phone.feedText( { label: 'Feed', count: 3, left: 3, uncounted: 2, early: order } ) ] );
 same( 'none of them: as before', 'Feed — 2 tanks with fish · 1 left', phone.feedText( { label: 'Feed', count: 2, left: 1 } ) );
+
+console.log( '3. The question of Check in received fish' );
+var words = { confirmCheckinOn: 'Check in on %s?', qtStarts: 'QT starts %s', qtConfirm: '%1$s — until then they are fed and nothing is dosed for them. Received stays %2$s.', earlyConfirm: 'Their QT runs from %1$s. Received stays %2$s.' };
+same( 'its QT runs already: never "until then nothing is dosed for them"', 'Check in on 2026-12-24? Their QT runs from Fri 2026-12-25. Received stays 2026-12-24.', desk.checkinConfirm( '2026-12-24', '2026-12-27', words, null, { day: '2026-12-25', runs: true }, '' ) );
+same( 'its QT is still to start: as before', 'Check in on 2026-12-24? QT starts Mon 2026-12-28 — until then they are fed and nothing is dosed for them. Received stays 2026-12-24.', desk.checkinConfirm( '2026-12-24', '2026-12-27', words, null, { day: '2026-12-28', runs: false }, '' ) );
 
 console.log( failures ? '\n' + failures + ' of ' + checks + ' checks FAILED' : '\nAll ' + checks + ' checks passed' );
 process.exit( failures ? 1 : 0 );
