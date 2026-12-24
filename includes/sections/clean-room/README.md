@@ -2899,10 +2899,17 @@ the lists treat them as fish that are checked in.
   its answers kept, on the QT start its group had, also when that was moved
   after the check-in — and moved back since: a day that is not judged any
   more stays so. Checked in again it goes into the tank it was in, a
-  temporary one too. A line with nothing in **Ordered** waits again like any
+  temporary one too: the line's **Tank** box shows that tank as chosen, and a
+  Save with nothing typed leaves it there. That temporary tank taken down
+  since: the page's row says so, and in which building To do reads the fish
+  now. A line with nothing in **Ordered** waits again like any
   other. Only a fish nobody ordered, whose bags were all put in and taken
   back on the phone, does not: nothing waits for it there either (until a
   Received number is typed for it).
+- **A bag put in with the phone before the QT of its order ran, taken back
+  after**: its fish go on where they stood, on the QT start their group had
+  — where others of the order wait in that water, on the day of those — and
+  they are counted at the desk.
 - **A late bag taken back** (every fish of the order is in, one more bag was
   put in with the phone, then Undo) changes nothing here: the line is still
   in. The same for the part of a split in another tank.
@@ -2914,9 +2921,11 @@ the lists treat them as fish that are checked in.
 - **A closed order whose check-in is taken back**: nothing is asked and no
   screen says that its QT runs. Opened again, the fish are not checked in
   yet, on the QT start their group had.
-- **Received 0** ("did not come") on the last line to count: nothing is
-  asked for the order any more. Corrected later, its QT goes on as if the 0
-  had never been typed: same day, same missed lines.
+- **Received 0** ("did not come"): nothing is asked for that line, and after
+  the last one nothing for the order. Corrected later, its QT goes on as if
+  the 0 had never been typed: same building, same day, same missed lines.
+- **A Save that changes nothing about the QT** (no other day, building or
+  tank) writes nothing about it, however many lines were counted meanwhile.
 - **A line added after everything was counted** starts nothing by itself.
   Its own Start QT late, saved, is one more press of the same order.
 - **Two people at the same moment**: every press goes one after the other
@@ -2948,9 +2957,11 @@ writes.
   It goes with the last uncounted line (`Early_Qt_Order::settle()`, after a
   Save, a check-in, a tie, a bag, a delete); with only "did not come" lines
   left the entry sleeps (`{ ids, lines }`) and no page reads anything for
-  it. A closed order sleeps too. The Undo of an arrival wakes it only when
-  that line has no fish left (`Early_Qt_Order::given_back()`). Lost, the order page finds the notes again. Every write holds the lock
-  of a check-in and reads the option again under it (`Early_Qt::fresh()`).
+  it. A closed order sleeps too, and one with a line whose fish went in with
+  the phone's bags before the QT ran. The Undo of an arrival wakes it only
+  when that line has no fish left (`Early_Qt_Order::given_back()`). Lost, the
+  order page finds the notes again. Every write holds the lock of a check-in
+  and reads the option again under it (`Early_Qt::fresh()`).
 - *Stand-ins*: `Early_Qt::stand_ins()` (pure) makes one array per order and
   water with a group's fields and an id below 0.
   `Store::missed_history()` hands them on as `early`, beside the groups,
@@ -2979,8 +2990,8 @@ writes.
   fed"), unless a line names its tank.
 - One order has one QT start per building: with two check-ins of one order
   taken back whose groups were on different days, both are on the day of the
-  first one taken back. The same when other fish of that order still wait
-  to be counted there: their day stays.
+  first one. The same when other fish of that order still wait to be counted
+  there: their day stays.
 - An emptied group (its arrival taken back) whose fish are not on such an
   order still counts as "a quarantine already running" on its old QT start,
   as on 0.46.41: other groups moved to a later day can then land on the Not
