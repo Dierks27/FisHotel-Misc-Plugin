@@ -1016,7 +1016,7 @@
 	 * @param {string}   today    Site date.
 	 * @param {Object}   words    confirmCheckinOn / confirmCheckinToday / confirmCheckinFuture.
 	 * @param {Function} us       A date for a person (MM-DD-YY).
-	 * @param {Object}   qt       Start QT late: {day, dosing}, or null.
+	 * @param {Object}   qt       Start QT late: {day, dosing, runs (0.46.42: it started already)}, or null.
 	 * @param {string}   auto     autoTankText() (0.46.38.1), or ''.
 	 * @return {string}
 	 */
@@ -1034,7 +1034,10 @@
 		}
 		if (qt && qt.day) {
 			// Start QT late (0.46.36): one more sentence — and, when the building is already being dosed, one more.
-			text += ' ' + fmt(w.qtConfirm || '%1$s. Received stays %2$s.', fmt(w.qtStarts || 'QT starts %s', weekdayOf(qt.day) + ' ' + show(qt.day)), show(day.ymd));
+			// Its QT runs already (0.46.42): never "until then nothing is dosed for them".
+			text += ' ' + (qt.runs
+				? fmt(w.earlyConfirm || 'Their QT runs from %1$s. Received stays %2$s.', weekdayOf(qt.day) + ' ' + show(qt.day), show(day.ymd))
+				: fmt(w.qtConfirm || '%1$s. Received stays %2$s.', fmt(w.qtStarts || 'QT starts %s', weekdayOf(qt.day) + ' ' + show(qt.day)), show(day.ymd)));
 			if (qt.dosing) {
 				text += ' ' + String(qt.dosing);
 			}
@@ -1908,18 +1911,32 @@
 		$line.toggleClass('is-open', open).children('.fh-cr-cardline__name').attr('aria-expanded', open ? 'true' : 'false');
 	});
 
-	function notice(cls, msg) {
+	/* stay (0.46.42): it says what to do next, so it does not fade — it goes with the next press (clearNotice()). */
+	function notice(cls, msg, stay) {
 		var $wrap = $('.fh-cr-wrap');
 		if (!$wrap.length) {
 			root.alert(msg);
 			return;
 		}
 		$wrap.find('.fishotel-misc-notice--ajax').remove();
-		$('<div class="fishotel-misc-notice fishotel-misc-notice--ajax ' + cls + '"></div>')
+		var $box = $('<div class="fishotel-misc-notice fishotel-misc-notice--ajax ' + cls + '"></div>')
 			.text(msg)
-			.insertAfter($wrap.find('.fh-cr-tabs'))
-			.delay(4000)
-			.fadeOut(300, function () { $(this).remove(); });
+			.insertAfter($wrap.find('.fh-cr-tabs'));
+		if (stay) {
+			$box.addClass('fishotel-misc-notice--stay').attr('role', 'alert');
+			if ($box[0].scrollIntoView) {
+				$box[0].scrollIntoView({ block: 'nearest' });
+			}
+			return;
+		}
+		$box.delay(4000).fadeOut(300, function () { $(this).remove(); });
+	}
+	function clearNotice() {
+		$('.fishotel-misc-notice--stay').remove();
+	}
+	function staysOnPage(res) {
+		var data = (res && res.data) || (res && res.responseJSON && res.responseJSON.data) || {};
+		return data.stay === true;
 	}
 
 	/* What fail() says, in words (0.46.38.1: the failed Save's status line says it too). */
@@ -1940,7 +1957,7 @@
 			return;
 		}
 		var msg = (res && res.data && res.data.message) || (res && res.responseJSON && res.responseJSON.data && res.responseJSON.data.message) || (i18n.error || 'Something went wrong.');
-		notice('fishotel-misc-notice--error', msg);
+		notice('fishotel-misc-notice--error', msg, staysOnPage(res));
 	}
 
 	function ajaxUrl() {
@@ -3329,6 +3346,7 @@
 				$orderStatus.removeClass('is-error is-ok').text('…');
 				$('.fh-cr-flash--save').remove(); // A new Save: the last one's notice goes.
 				$('.fh-cr-qtlate-said').remove(); // …and the last Start QT late warning (round 2 of 0.46.38).
+				clearNotice(); // …and a refusal that stayed (0.46.42).
 				$.post(ajaxUrl(), $.param(packLines(data)))
 					.done(function (res) {
 						if (!res || !res.success) {
@@ -3352,7 +3370,7 @@
 						// Start QT late as the answer left it: kept (or forgotten, unticked) is no longer typing (0.46.38).
 						// Round 2: the tick also remembers the day kept for the order now (data-pending: what the next Save posts as drawn).
 						qtLateAfterSave(d.qt_late, qtPost, $order.find('.fh-cr-qtlate-tick')[0], $order.find('.fh-cr-qtlate-date')[0]);
-						if (d.qt_late === 'kept' || d.qt_late === 'forgotten') {
+						if (!then && (d.qt_late === 'kept' || d.qt_late === 'forgotten')) { // (A Save that goes first for the check-in keeps nothing of them.)
 							$where.each(function () { this.defaultChecked = this.checked; }); // Saved: leaving does not ask about them.
 						}
 						if (Array.isArray(d.shares)) {
@@ -3532,6 +3550,7 @@
 				var on = $qtLate.find('.fh-cr-qtlate-tick').is(':checked');
 				var $date = $qtLate.find('.fh-cr-qtlate-date').attr({ min: win.min, max: win.max });
 				$qtLate.find('.fh-cr-qtlate__day').prop('hidden', !on);
+				$order.find('.fh-cr-where').prop('hidden', !on); // Where the fish are (0.46.42).
 				if (on && !$date.val()) {
 					$date.val(win.fill);
 				}
@@ -3552,6 +3571,7 @@
 			// The QT start card (0.46.36): each button one request (the page's own nonce, kept fresh by the heartbeat), then the page reloads.
 			function qtCardPost(fields, $btn) {
 				$btn.prop('disabled', true);
+				clearNotice();
 				$.post(ajaxUrl(), $.extend({ action: 'fishotel_cleanroom_order', nonce: cfg.nonce, order_id: $order.data('order') }, fields))
 					.done(function (res) {
 						if (!res || !res.success) {
@@ -3626,6 +3646,10 @@
 				}
 				var qt = null;
 				var running = String($qtLate.attr('data-running') || ''); // Its QT runs already (0.46.42).
+				if (running && !$qtLate.find('.fh-cr-qtlate-tick').is(':checked')) {
+					root.alert(i18n.earlyRuns || 'The QT of this order is running.'); // Unticked: not a way to stop it, and never dropped without a word.
+					return;
+				}
 				if ($qtLate.length && $qtLate.find('.fh-cr-qtlate-tick').is(':checked')) {
 					qt = { day: String($qtLate.find('.fh-cr-qtlate-date').val() || ''), dosing: String($qtLate.attr('data-dosing') || '') };
 					var why = qtCheck(qt.day, received, cfg.today || '');
@@ -3637,6 +3661,7 @@
 					if (running && qt.day !== running && !root.confirm(fmt(i18n.earlyChange || 'The QT has run since %1$s. Change it to %2$s? The days already gone are judged on the new day.', dates ? dates.us(running) : running, dates ? dates.us(qt.day) : qt.day))) {
 						return;
 					}
+					qt.runs = !!running && qt.day <= String(cfg.today || '');
 					running = running ? qt.day : '';
 					if (qt.day === checkinDay(received, cfg.today || '').ymd) {
 						qt = null; // The Received day itself: QT starts on Received, nothing to write.
@@ -3648,6 +3673,13 @@
 					return;
 				}
 				var $btn = $button.prop('disabled', true);
+				// The buildings as ticked (0.46.42): one changed and not saved stops the check-in, never dropped without a word.
+				var $where = $order.find('.fh-cr-where-box');
+				var where = $qtLate.find('.fh-cr-qtlate-tick').is(':checked') && $where.length ? {
+					early_where_save: 1,
+					early_where: $where.filter(':checked').map(function () { return this.value; }).get(),
+					early_where_drawn: $where.filter(function () { return this.defaultChecked; }).map(function () { return this.value; }).get().join(',')
+				} : {};
 				saveOrder(function () {
 					$btn.prop('disabled', true); // The save reply re-enabled it; one check-in at a time.
 					var post = { action: 'fishotel_cleanroom_order', nonce: cfg.nonce, op: 'checkin', order_id: $order.data('order'), different: different };
@@ -3662,11 +3694,17 @@
 					if (day) {
 						post.sale = day; // A Ready to ship day typed and not saved goes with it: the reload would drop it.
 					}
-					$.post(ajaxUrl(), post)
+					var refused = function (res) {
+						fail(res);
+						if (staysOnPage(res)) {
+							$orderStatus.removeClass('is-ok').addClass('is-error').text(i18n.earlyNotIn || 'Saved, but nothing was checked in.'); // Never the green "saved" alone.
+						}
+						$btn.prop('disabled', false);
+					};
+					$.post(ajaxUrl(), $.extend(post, where))
 						.done(function (res) {
 							if (!res || !res.success) {
-								fail(res);
-								$btn.prop('disabled', false);
+								refused(res);
 								return;
 							}
 							var said = replyAlert(res.data, i18n.saved || 'Saved.');
@@ -3676,10 +3714,7 @@
 							watch.leaving = true; // Checked in: the page shows the groups now.
 							root.location.reload();
 						})
-						.fail(function (res) {
-							fail(res);
-							$btn.prop('disabled', false);
-						});
+						.fail(refused);
 				}, function () {
 					$btn.prop('disabled', false); // The save was refused: nothing was checked in, try again.
 				}, 'checkin');

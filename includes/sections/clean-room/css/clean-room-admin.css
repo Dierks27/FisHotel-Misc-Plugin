@@ -3414,14 +3414,19 @@ body.fh-dark-admin a.fh-cr-needed-count:focus {
 	opacity: 1;
 }
 
-/* The QT runs before the count (0.46.42): where the fish are, beside the tick; the row that says it runs. */
+/* The QT runs before the count (0.46.42): where the fish are, a row under the buttons; the row that says it runs. */
 .fh-cr-where {
-	display: inline-flex;
+	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
 	gap: 4px 12px;
 	flex-basis: 100%;
-	margin-top: 8px;
+	font-size: 13px;
+	color: var(--fh-text-primary, #e0e0e0);
+}
+
+.fh-cr-where[hidden] {
+	display: none;
 }
 
 .fh-cr-where label {
