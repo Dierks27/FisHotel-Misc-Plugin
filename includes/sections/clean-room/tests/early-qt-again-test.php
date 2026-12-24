@@ -573,6 +573,13 @@ foreach ( array( 'taken down' => false, 'another one set up in its place' => tru
 	$told = eq_checkin( $s, $o, $day, array( $id => array( 5 ) ) );
 	$gone = 'The fish of order 2027-N1 stood in a temporary tank that is taken down: To do asks nothing for them now. ' . ( $new ? '' : 'Press Edit split on the line of Test Goby and choose Keep together, or other tanks. ' ) . 'Say where they stand and Save. Their QT start stays 12-02-26.';
 	check_same( $name . ': the row does not say that the QT runs, and says how to go on', 'Not checked in yet. ' . $gone, od_panel( $s, $o, $day )['text'] );
+	if ( $new ) {
+		$t = clone $s;
+		$g = $GLOBALS['fh_options'];
+		eq_save( $t, $o, $day );
+		check( $name . ': saved as it is, their split names that tank: the QT runs there', 1 === count( eq_grey( $t, $day ) ) && 's' === array_key_first( eq_grey( $t, $day ) )[0], json_encode( eq_grey( $t, $day ) ) );
+		$GLOBALS['fh_options'] = $g;
+	}
 	check( $name . ': To do asks nothing for them, and the list of fish orders does not say that it runs', array() === eq_grey( $s, $day ) && array( $o => 'QT start 12-02-26 · not checked in yet' ) === Early_Qt::list_notes( $s, $day ), json_encode( Early_Qt::list_notes( $s, $day ) ) );
 	check_same( $name . ': the check-in says what the row says, or its Save what is wrong with the split', $new ? 'Nothing was checked in. ' . $gone : 'Line 1 (Test Goby): a part of the split names a tank that takes no arrivals (Spa tanks and quarantine temporary tanks only). Nothing was saved.', $told['error'] ?? json_encode( $told ) );
 }
@@ -1006,5 +1013,33 @@ eq_save( $s, $o, $r, array( 'qt' => $r ) );
 $said = eq_save( $s, $o, $r, array( 'lines' => array( $ids[0] => array( 'qty_received' => '0', 'tank_id' => (string) tank_id( $s, 511 ) ) ) ) );
 check_same( 'Received 0 and a tank in the other building: nothing to say', 'Fish order saved.', $said['message'] );
 check( 'and the QT stays where it was', array( 'b6' ) === array_keys( Early_Qt::of( $s, $o )['set'] ) );
+eq_save( $s, $o, $r, array( 'qt' => '2026-12-03' ) );
+$notes = od_notes( $s );
+check_same( 'another day saved: History names only the fish that wait', 'QT runs from 12-03-26 for fish order 2027-W2 — not checked in yet (Test Tang)', end( $notes ) );
+// A tank typed outside the buildings of the QT, saved twice after another line was counted: the record stays as it is.
+$s = od_room( $r );
+ag_temp( $s, $r );
+$o   = eq_order( $s, '2027-W5', array( array( 'Test Goby', 5 ), array( 'Test Tang', 4 ) ), $r, 6 );
+$ids = od_ids( $s, $o );
+ag_plan( $s, $ids[1], array( array( 4, 901 ) ) );
+eq_save( $s, $o, $r, array( 'qt' => $r ) );
+eq_checkin( $s, $o, $r, array( $ids[1] => array( 4 ) ) );
+foreach ( array( 'typed' => array( 'lines' => array( $ids[0] => array( 'tank_id' => (string) tank_id( $s, 511 ) ) ) ), 'saved again' => array() ) as $name => $post ) {
+	$said = eq_save( $s, $o, $r, $post );
+	check( "a tank in the other building, $name: said, and nothing is written", false !== strpos( $said['message'], 'Test Goby (Tank 511) is in Building 500' ) && 1 === Early_Qt::of( $s, $o )['gen'], $said['message'] );
+}
+// A bag from before the QT, the rest counted, a line added since: the bag taken back is waited for again.
+$s   = od_room( $r );
+$o   = eq_order( $s, '2027-W6', array( array( 'Test Goby', 5 ), array( 'Test Tang', 4 ) ), $r, 6 );
+$ids = od_ids( $s, $o );
+od_bag( $s, $o, $ids[0], 5, $r, 'bag0000010', 611 );
+eq_save( $s, $o, $r, array( 'qt' => $r ) );
+eq_checkin( $s, $o, $r, array( $ids[1] => array( 4 ) ) );
+check( 'everything is in: no screen says otherwise', array() === Early_Qt::index() && array() === Early_Qt::list_notes( $s, $r ) );
+ag_add_line( $s, $o, 'Test Dart', 3 );
+eq_save( $s, $o, $r );
+check( 'a line added starts nothing', array() === eq_grey( $s, $r ) );
+od_undo_last( $s, $o, $ids[0], $r );
+check( 'the bag taken back: not checked in yet, in its building', false !== strpos( eq_grey( $s, $r )['b6'][0] ?? '', 'Test Goby' ), json_encode( eq_grey( $s, $r ) ) );
 
 fh_finish();
