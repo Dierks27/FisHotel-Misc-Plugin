@@ -156,14 +156,16 @@ ag_at_once( array(
 ) );
 check( 'a check-in of one while the other starts: the one is counted, the other runs', ! Early_Qt::running( $s, $o1 ) && Early_Qt::running( $s, $o2 ), json_encode( Early_Qt::index() ) );
 list( $s, $o1, $o2 ) = $two();
-$ids = od_ids( $s, $o1 );
-ag_at_once( array(
+$ids  = od_ids( $s, $o1 );
+$said = ag_at_once( array(
 	$save( $s, $o1, array( 'qt' => $r ) ),
 	static function () use ( $s, $o1, $ids, $r ) {
 		return eq_checkin( $s, $o1, $r, array( $ids[0] => array( 10 ), $ids[1] => array( 6 ), $ids[2] => array( 4 ) ) );
 	},
 ) );
-check( 'a check-in that began before the same order\'s start takes the record over', 3 === count( array_filter( $s->events, static function ( $e ) { return null !== Early_Qt::group_note( (string) $e['note'] ); } ) ) );
+check( 'a check-in that began before the same order\'s start is told, and nothing is checked in', ! empty( $said[1]['reload'] ) && array() === $s->stays && Early_Qt::running( $s, $o1 ), json_encode( $said[1] ) );
+eq_checkin( $s, $o1, $r, array( $ids[0] => array( 10 ), $ids[1] => array( 6 ), $ids[2] => array( 4 ) ) );
+check( 'pressed again, it takes the record over', 3 === count( array_filter( $s->events, static function ( $e ) { return null !== Early_Qt::group_note( (string) $e['note'] ); } ) ) );
 $s->locks[ Tie::LOCK ] = true;
 $s->has_locks          = true;
 check( 'the lock never free: said, nothing written', ! empty( od_press( $s, $o2, 'early_run', $r )['error'] ) );
@@ -485,6 +487,17 @@ eq_checkin( $s, $o, $r, array( $ids[0] => array( 5 ) ) );
 $told = eq_checkin( $s, $o, $r, array( $ids[1] => array( 4 ) ), $r, 1 );
 check( 'some fish checked in meanwhile, the QT as it was: the rest go in', 1 === ( $told['created'] ?? 0 ) );
 
+list( $s, $o, $id ) = $open( '2027-L7' );
+od_press( $s, $o, 'early_stop', $r );
+$said = eq_save( $s, $o, $r, array( 'lines' => array( $id => array( 'qty_received' => '5', 'tank_id' => (string) tank_id( $s, 611 ) ) ) ) );
+check( 'stopped, then a count and a tank typed for the check-in and saved: it stays stopped, and nothing is asked for', ! Early_Qt::running( $s, $o ) && 'Fish order saved. Start QT late kept for Check in received fish: QT starts Sun 12-06-26.' === $said['message'] && '' === $said['qt_late_note'], json_encode( $said['message'] ) );
+$said = eq_save( $s, $o, $r, array( 'qt' => '2026-12-05' ) );
+check( 'another day saved starts it', Early_Qt::running( $s, $o ) && false !== strpos( $said['message'], 'QT runs from Sat 12-05-26' ), $said['message'] );
+od_press( $s, $o, 'early_stop', $r );
+$s->lines[ $id ]['tank_id'] = null;
+eq_save( $s, $o, $r, array( 'where' => array( 5 ) ) );
+check( 'so does another building ticked', array( 'b5' ) === array_keys( Early_Qt::of( $s, $o )['set'] ) );
+
 /* ------------------------------------------------------------------ */
 echo "13. Fish in a temporary tank: the check-in taken back, and pressed again\n";
 
@@ -565,7 +578,7 @@ $s     = od_room( $r );
 $setup = ag_temp( $s, $r );
 $o     = eq_order( $s, '2027-P1', array( array( 'Test Goby', 5 ), array( 'Test Tang', 23 ) ), $r, 6 );
 $ids   = od_ids( $s, $o );
-ag_plan( $s, $ids[0], array( array( 2, 901 ), array( 1, 611 ), array( 1, 612 ) ) ); // One fish more than the plan says: it stays in the first tank.
+ag_plan( $s, $ids[0], array( array( 2, 901 ), array( 1, 611 ), array( 1, 621 ) ) ); // One fish more than the plan says: it stays in the first tank.
 eq_save( $s, $o, $r, array( 'qt' => $r ) );
 $board = 'Fish order 2027-P1 — QT day 1, not checked in yet';
 check_same( 'the parts of each water: 25 and 3 of 28', array( 'b6' => array( $board . ' (Test Goby, Test Tang · 25 ordered, not counted)' ), 's' . $setup => array( $board . ' (Test Goby · 3 ordered, not counted)' ) ), ag_board( $s, $r ) );

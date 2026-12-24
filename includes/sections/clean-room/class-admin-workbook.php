@@ -1282,6 +1282,13 @@ class Admin_Workbook {
 					// Lines whose fish look like groups already in tanks are held back unless the page says
 					// they are different fish (different[]), under the lock every tie takes.
 					$result = self::checkin_request( $store, $current, $raw, $today, $settings, (int) get_current_user_id() );
+					if ( ! empty( $result['reload'] ) ) {
+						self::flash( (string) $result['error'] ); // The page was behind (0.46.42): it reloads, and says so there.
+						$result = array(
+							'message' => (string) $result['error'],
+							'flashed' => true,
+						);
+					}
 					break;
 				case 'qt_start':
 				case 'qt_received':
@@ -1441,6 +1448,13 @@ class Admin_Workbook {
 			Early_Qt::fresh(); // A QT of this order started, or changed, since this request began (0.46.42).
 			$current   = $store->order( (int) $order['id'] );
 			$current   = $current ? $current : $order;
+			$behind    = Early_Qt_Order::behind( $store, $current, $raw );
+			if ( '' !== $behind ) {
+				return array(
+					'error'  => $behind,
+					'reload' => true, // The page is drawn again as it is now (handle_order()).
+				);
+			}
 			$unsaved   = Early_Qt_Order::unsaved_where( $store, $current, $raw );
 			if ( '' !== $unsaved ) {
 				return array(
@@ -2170,7 +2184,7 @@ class Admin_Workbook {
 			self::carry( $supplied );
 		}
 
-		return array(
+		return ( isset( $qt_late['gen'] ) ? array( 'early_gen' => (int) $qt_late['gen'] ) : array() ) + array( // early_gen (0.46.42): Early_Qt_Order::save().
 			'message'  => $message,
 			'saved'    => __( 'Fish order saved.', 'fishotel-misc-plugin' ),
 			'lasting'  => $suppliered > 0 && ! $reload, // The page keeps the message as a notice until it is left or saved again.

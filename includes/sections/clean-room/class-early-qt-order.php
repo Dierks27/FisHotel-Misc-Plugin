@@ -294,6 +294,16 @@ class Early_Qt_Order {
 	}
 
 	/**
+	 * The press of the record a page was drawn with, as it posts it.
+	 *
+	 * @param array $raw The post (early_gen).
+	 * @return int|null null = the page says nothing of it.
+	 */
+	private static function drawn_gen( array $raw ) {
+		return isset( $raw['early_gen'] ) && is_scalar( $raw['early_gen'] ) ? (int) $raw['early_gen'] : null;
+	}
+
+	/**
 	 * The waters of a record by QT start: Y-m-d => water keys, earliest first.
 	 *
 	 * @param array $set A state's set.
@@ -350,7 +360,8 @@ class Early_Qt_Order {
 	 * day or its buildings when those were changed on the page. Never by a
 	 * Save that goes first for Check in received fish, Tie or Correct the
 	 * fish; never for a day kept before and saved again with nothing about
-	 * it changed (a day of before this update has its own button).
+	 * it changed (a day of before this update has its own button); once it
+	 * was stopped by hand, only by another day or another building.
 	 *
 	 * @param object   $store    Store.
 	 * @param int      $order_id Order (0 = a new one: nothing).
@@ -360,7 +371,8 @@ class Early_Qt_Order {
 	 * @param callable $exists   Qt_Start::save_pending()'s.
 	 * @param int      $actor_id Who.
 	 * @return array{state: string, day: string, text: string, early: string} save_pending()'s, and early: '' | 'started' (good news:
-	 *         the page reloads on it) | 'note' (a warning beside "saved").
+	 *         the page reloads on it) | 'note' (a warning beside "saved"); gen: the press the check-in of this page goes on from —
+	 *         only when this Save woke the record of an order that slept (its page knew of none).
 	 */
 	public static function save( $store, $order_id, array $raw, array $before, $today, $exists, $actor_id ) {
 		$order   = (int) $order_id > 0 ? $store->order( (int) $order_id ) : null;
@@ -379,10 +391,17 @@ class Early_Qt_Order {
 		$was      = Qt_Start::pending_day( (int) $order_id );
 		$posted   = ! empty( $raw['qt_late_save'] ) && is_scalar( $raw['qt_late_save'] );
 		if ( $moved ) {
-			return $settled( $posted ? 'kept' : '', null !== $state ? Early_Qt::main_day( $state['set'] ) : '', '', $then ? '' : 'started' ); // The page is drawn again: its QT row came or went.
+			return $settled( $posted ? 'kept' : '', null !== $state ? Early_Qt::main_day( $state['set'] ) : '', '', $then ? '' : 'started' ) // The page is drawn again: its QT row came or went.
+				+ ( null !== $state && null === self::drawn_gen( $raw ) ? array( 'gen' => $state['gen'] ) : array() );
 		}
-		if ( $posted && ! $then && null !== $order && isset( $raw['early_gen'] ) && is_scalar( $raw['early_gen'] ) && (int) $raw['early_gen'] !== ( null !== $state ? $state['gen'] : 0 ) ) {
-			return $settled( 'changed', '', self::changed_text() ); // A page drawn before another window started or stopped it.
+		if ( $posted && null !== $order && null !== self::drawn_gen( $raw ) && self::drawn_gen( $raw ) !== ( null !== $state ? $state['gen'] : 0 ) ) {
+			// A page drawn before another window started or stopped it.
+			if ( ! $then ) {
+				return $settled( 'changed', '', self::changed_text() );
+			}
+			if ( null !== $state && 'checkin' === (string) $raw['then'] ) {
+				return $settled( 'kept', Early_Qt::main_day( $state['set'] ) ); // Nothing of the QT is written; the check-in behind this Save is refused (behind()).
+			}
 		}
 
 		if ( null !== $state && $state['run'] ) {
@@ -413,8 +432,12 @@ class Early_Qt_Order {
 		$drawn  = self::ids( $raw['early_where_drawn'] ?? '' );
 		$old    = self::places( self::facts( $store, $before, $today, $settings ), $ticked );
 		$places = self::places( $facts, $ticked );
-		$fresh  = $was !== $kept['day'] || self::received( $before ) !== $received || (int) ( $before['building_id'] ?? 0 ) !== (int) ( $order['building_id'] ?? 0 )
-			|| $old !== $places || array_column( (array) ( $before['lines'] ?? array() ), 'tank_id', 'id' ) !== array_column( (array) $order['lines'], 'tank_id', 'id' ) || ( ! empty( $raw['early_where_save'] ) && $drawn !== $ticked );
+		$said   = $was !== $kept['day'] || ( ! empty( $raw['early_where_save'] ) && $drawn !== $ticked );
+		if ( null !== $state && $state['stopped'] && ! $said ) {
+			return $kept; // Stopped by hand: only another day or another building starts it again, never a tank or a count typed for the check-in.
+		}
+		$fresh  = $said || self::received( $before ) !== $received || (int) ( $before['building_id'] ?? 0 ) !== (int) ( $order['building_id'] ?? 0 )
+			|| $old !== $places || array_column( (array) ( $before['lines'] ?? array() ), 'tank_id', 'id' ) !== array_column( (array) $order['lines'], 'tank_id', 'id' );
 		if ( '' === $received ) {
 			$kept['text'] .= ' ' . __( 'To run the QT before the fish are checked in, type the Received date and Save again.', 'fishotel-misc-plugin' );
 			$kept['early'] = 'note'; // It stays on the page: something is still to do.
@@ -1023,8 +1046,7 @@ class Early_Qt_Order {
 					$out['text'] .= ' ' . sprintf( __( 'Another day saved above changes %s only.', 'fishotel-misc-plugin' ), self::where( $still, $tanks ) );
 				}
 			} elseif ( ! $here ) {
-				/* translators: 1: fish order ref, 2: places */
-				$out['text'] = $lead . ' ' . sprintf( __( 'The QT of fish order %1$s ran in %2$s. Say where they stand and Save.', 'fishotel-misc-plugin' ), (string) $order['ref'], self::where( array_keys( $state['set'] ), $tanks ) );
+				$out['text'] = $lead . ' ' . self::ran_text( $order, $state['set'], $tanks );
 			} else {
 				$day = count( array_unique( array_column( $here, 'day' ) ) ) === 1 && $here[0]['day'] >= 1
 					/* translators: %d: day number */
@@ -1085,7 +1107,8 @@ class Early_Qt_Order {
 	 * @param array   $spa   The active Spa tanks.
 	 * @param array   $plans Splits::plans().
 	 * @param string  $today Site date.
-	 * @return array|null error ('' = fine), order_id, set (water => { qt, first, known }), spa (the tanks a line with none may go in: tanks_for()).
+	 * @return array|null error ('' = fine), order_id, set (water => { qt, first, known }), own (line id => the tank it names, which stands
+	 *         where its QT ran), spa (the tanks a line with none may go in): tanks_for().
 	 */
 	public static function take_over( $store, array $order, array $lines, $date, $typed, array $spa, array $plans, $today ) {
 		$state = Early_Qt::of( $store, (int) ( $order['id'] ?? 0 ) );
@@ -1096,6 +1119,7 @@ class Early_Qt_Order {
 			'error'    => '',
 			'order_id' => (int) $order['id'],
 			'set'      => $state['set'],
+			'own'      => array(),
 			'spa'      => array(),
 		);
 		$main = Early_Qt::main_day( $state['set'] );
@@ -1115,7 +1139,8 @@ class Early_Qt_Order {
 		$tanks   = (array) $store->tanks();
 		$by_id   = array_column( $tanks, null, 'id' );
 		$ticked  = Early_Qt::ticked( $state['set'] );
-		$place   = self::where( array_keys( $state['set'] ), $tanks );
+		$there   = array_intersect_key( $state['set'], array_flip( array_filter( array_map( array( Missed::class, 'tank_water' ), $tanks ) ) ) ); // Its waters that are there: a temporary tank may be taken down.
+		$place   = self::where( array_keys( $there ), $tanks );
 		$apart   = array(); // water => fish whose tank stands there.
 		$none    = array(); // Fish with no tank, and none can be picked for them.
 		foreach ( $spa as $tank ) {
@@ -1129,7 +1154,14 @@ class Early_Qt_Order {
 				continue;
 			}
 			$named = is_array( $plans[ (int) $line['id'] ] ?? null ) && $plans[ (int) $line['id'] ] ? $plans : array(); // Its plan, else a Spa tank typed on it (pick_tank()).
-			$waters = $named || isset( $listed[ (int) ( $line['tank_id'] ?? 0 ) ] ) ? Early_Qt::named_waters( $line, $named, $by_id ) : array();
+			$waters = Early_Qt::named_waters( $line, $named, $by_id );
+			if ( ! $named && ! isset( $listed[ (int) ( $line['tank_id'] ?? 0 ) ] ) ) {
+				$waters = array_intersect_key( $waters, $state['set'] ); // A temporary tank is no choice on the line: it counts when its QT ran there (a check-in taken back).
+			}
+			$own = $by_id[ (int) ( $line['tank_id'] ?? 0 ) ] ?? null;
+			if ( Temp_Tanks::takes_arrivals( $own ) && isset( $state['set'][ Missed::tank_water( $own ) ] ) ) {
+				$out['own'][ (int) $line['id'] ] = $own;
+			}
 			foreach ( $waters as $water => $ids ) {
 				if ( ! isset( $state['set'][ $water ] ) ) {
 					$apart[ $water ][] = self::fish_in( $line, $by_id[ $ids[0] ] );
@@ -1142,9 +1174,14 @@ class Early_Qt_Order {
 		// Lines wrong in the same way are one sentence.
 		$said = array();
 		$n    = 0;
+		if ( ! $there && ( $apart || $none ) ) {
+			$said[] = self::ran_text( $order, $state['set'], $tanks ); // No tank of it is left to choose: as the page's row says.
+			$apart  = array();
+			$none   = array();
+		}
 		foreach ( $apart as $water => $fish ) {
 			$n     += count( $fish );
-			$said[] = self::elsewhere_text( $fish, $water, $state['set'], $tanks, $today );
+			$said[] = self::elsewhere_text( $fish, $water, $there, $tanks, $today );
 		}
 		if ( $n > 0 ) {
 			/* translators: %s: places */
@@ -1160,6 +1197,20 @@ class Early_Qt_Order {
 		return $out;
 	}
 
+	/**
+	 * "The QT of fish order 2027-A1 ran in a temporary tank that is taken
+	 * down. Say where they stand and Save."
+	 *
+	 * @param array   $order Order.
+	 * @param array   $set   The record's waters.
+	 * @param array[] $tanks Tanks.
+	 * @return string
+	 */
+	private static function ran_text( array $order, array $set, array $tanks ) {
+		/* translators: 1: fish order ref, 2: places */
+		return sprintf( __( 'The QT of fish order %1$s ran in %2$s. Say where they stand and Save.', 'fishotel-misc-plugin' ), (string) $order['ref'], self::where( array_keys( $set ), $tanks ) );
+	}
+
 	/** What every refused check-in of such an order begins with. */
 	private static function nothing_text() {
 		return __( 'Nothing was checked in.', 'fishotel-misc-plugin' );
@@ -1167,17 +1218,39 @@ class Early_Qt_Order {
 
 	/**
 	 * The tanks one line of such a check-in is given one of (what
-	 * Orders::pick_tank() chooses from): its own Spa tank — take_over() has
-	 * checked that it stands where its QT ran —, else those of the ticked
-	 * buildings.
+	 * Orders::pick_tank() chooses from): the tank it names, a Spa tank or a
+	 * temporary one — take_over() has checked that it stands where its QT
+	 * ran —, else those of the ticked buildings.
 	 *
-	 * @param array   $over take_over().
-	 * @param array   $line Line.
-	 * @param array[] $spa  The active Spa tanks.
+	 * @param array $over take_over().
+	 * @param array $line Line.
 	 * @return array[]
 	 */
-	public static function tanks_for( array $over, array $line, array $spa ) {
-		return in_array( (int) ( $line['tank_id'] ?? 0 ), array_map( 'intval', array_column( $spa, 'id' ) ), true ) ? $spa : $over['spa'];
+	public static function tanks_for( array $over, array $line ) {
+		return isset( $over['own'][ (int) $line['id'] ] ) ? array( $over['own'][ (int) $line['id'] ] ) : $over['spa'];
+	}
+
+	/**
+	 * Check in received fish pressed on a page drawn before another window
+	 * (or the phone, or an answer under Missed) started, stopped or moved the
+	 * QT of this order ('' = the page knows it as it is). Such a page posts
+	 * the day it was drawn with: taken, it would put the QT start back. A
+	 * page that says nothing of the record (drawn before the update, or
+	 * before there was one) is behind while the QT runs.
+	 *
+	 * @param object $store Store.
+	 * @param array  $order The order.
+	 * @param array  $raw   early_gen; sale (a Ready to ship day typed and not saved: the redraw drops it).
+	 * @return string
+	 */
+	public static function behind( $store, array $order, array $raw ) {
+		$state = Early_Qt::of( $store, (int) ( $order['id'] ?? 0 ) );
+		$gen   = self::drawn_gen( $raw );
+		if ( null === $state || ( null === $gen ? ! $state['run'] : $gen === $state['gen'] ) ) {
+			return '';
+		}
+		return self::nothing_text() . ' ' . self::changed_text() . ' ' . __( 'Look at its QT start, then press Check in received fish again.', 'fishotel-misc-plugin' )
+			. ( is_array( $raw['sale'] ?? null ) ? ' ' . __( 'The Ready to ship day you typed was not saved.', 'fishotel-misc-plugin' ) : '' );
 	}
 
 	/**

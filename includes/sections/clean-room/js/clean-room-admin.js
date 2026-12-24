@@ -1650,6 +1650,35 @@
 	}
 
 	/**
+	 * What Check in received fish posts of the QT record its page knows
+	 * (pure; 0.46.42): the press it was drawn with, or the one its own Save
+	 * brought back. The server refuses a page that is behind
+	 * (Early_Qt_Order::behind()).
+	 *
+	 * @param {Object} reply The answer of the Save that went first.
+	 * @param {string} gen   The record's press as drawn (undefined: the page has none).
+	 * @return {Object}
+	 */
+	function checkinGen(reply, gen) {
+		var press = reply && typeof reply.early_gen !== 'undefined' ? reply.early_gen : gen;
+		return typeof press === 'undefined' ? {} : { early_gen: String(press) };
+	}
+
+	/**
+	 * The Received day the words beside the tick's date count from (pure;
+	 * 0.46.42): none while fish wait to be counted and no date is typed —
+	 * nobody said when they came.
+	 *
+	 * @param {string}  typed   The Received box.
+	 * @param {string}  used    The day a check-in would use (qtWindow().received).
+	 * @param {boolean} waiting The page has "Where these fish are now".
+	 * @return {string}
+	 */
+	function qtWhenReceived(typed, used, waiting) {
+		return waiting && !typed ? '' : used;
+	}
+
+	/**
 	 * After the Save's answer (0.46.38): when it kept what was posted, or
 	 * forgot it because it was posted unticked, that is the control's
 	 * saved state now — so leaving does not ask about it; what was typed
@@ -1779,6 +1808,8 @@
 		weekdayOf: weekdayOf,
 		qtWindow: qtWindow,
 		earlyWherePost: earlyWherePost,
+		checkinGen: checkinGen,
+		qtWhenReceived: qtWhenReceived,
 		qtCheck: qtCheck,
 		QT_START_MAX_LATE: QT_START_MAX_LATE,
 		QT_START_MAX_AHEAD: QT_START_MAX_AHEAD,
@@ -3554,7 +3585,7 @@
 				if (on && !$date.val()) {
 					$date.val(win.fill);
 				}
-				$qtLate.find('.fh-cr-qtlate-when').text(on ? qtWhen(String($date.val() || ''), win.received, i18n) : '');
+				$qtLate.find('.fh-cr-qtlate-when').text(on ? qtWhen(String($date.val() || ''), qtWhenReceived(received, win.received, $order.find('.fh-cr-where').length > 0), i18n) : '');
 				var other = String($qtLate.attr('data-other') || '');
 				var show = dates ? dates.us : function (d) { return d; };
 				var hint = '';
@@ -3680,7 +3711,8 @@
 					early_where: $where.filter(':checked').map(function () { return this.value; }).get(),
 					early_where_drawn: $where.filter(function () { return this.defaultChecked; }).map(function () { return this.value; }).get().join(',')
 				} : {};
-				saveOrder(function () {
+				var gen = $order.find('.fh-cr-where').attr('data-gen') || $('#fh-cr-early').attr('data-gen'); // The QT record this page was drawn with (0.46.42).
+				saveOrder(function (reply) {
 					$btn.prop('disabled', true); // The save reply re-enabled it; one check-in at a time.
 					var post = { action: 'fishotel_cleanroom_order', nonce: cfg.nonce, op: 'checkin', order_id: $order.data('order'), different: different };
 					if (running) {
@@ -3690,7 +3722,7 @@
 					} else if ($qtLate.length) {
 						post.qt_late_shown = 1; // Shown and left unticked (or on the Received day): QT starts on Received — the day kept for the order is forgotten (0.46.37).
 					}
-					$.extend(post, where);
+					$.extend(post, where, checkinGen(reply, gen));
 					var refused = function (res) {
 						fail(res);
 						if (staysOnPage(res)) {
