@@ -2834,10 +2834,12 @@ the lists treat them as fish that are checked in.
   amount box, the copper reading box on a test day and **Feed**. One grey
   line per fish order and building: "Not checked in yet: fish order
   2027-A1 (Reef Supply Co) — Test Goby, Test Blenny. QT day 3, since
-  01-04-27. …". With both buildings ticked and no tank typed, the line
-  names the order only: nobody said which fish is where. The Board shows
-  a shorter one under the building. Never ticked, never counted; no tank
-  card shows a fish.
+  01-04-27. …". With both buildings ticked and a line with no tank, it
+  names the order only, also where other lines name their tank: nobody
+  said which fish is where, and a part must not read as all of them. The
+  Board shows a shorter one under the building, with how many were ordered
+  when that is known; of a Split plan each water shows its own part. Never
+  ticked, never counted; no tank card shows a fish.
 - **Before the QT start day** they are fed and nothing else is due; **Start
   QT today** beside the line (desk and phone) starts every building of that
   order whose QT is still to start. One that runs already keeps its day.
@@ -2865,7 +2867,14 @@ the lists treat them as fish that are checked in.
   and then move it." Several such lines are one sentence. It stays on the
   page until the next press. A building ticked on the page and not saved
   stops the check-in too, and it says so. Another QT start typed at the
-  check-in is a change made today; the page asks first.
+  check-in is a change made today; the page asks first. When the only place
+  of the fish was a temporary tank that is taken down, it says what the
+  page's row says: "Say where they stand and Save."
+- **Check in on a page left open.** The QT of the order was started, stopped
+  or moved since the page was drawn (another tab, the phone, an answer under
+  Missed): nothing is checked in and the QT stays as it is. The counts typed
+  there are saved, the page is drawn again and says so; press Check in
+  received fish once more.
 - **Some lines counted, others not**: the counted ones are groups, the
   grey line names the rest. A building where no line ends up stops asking
   once every line is checked in.
@@ -2874,13 +2883,16 @@ the lists treat them as fish that are checked in.
   stood there all along (nothing To do never asked there turns red). Once
   the QT has started, a tank typed on a line outside the ticked buildings
   never moves it: the Save says so. **Stop** on the order page's row: To do
-  asks nothing more. **Take back** undoes the last press (not once some of
+  asks nothing more, also after a Save with counts or tanks typed for the
+  check-in; another day or another building saved starts it again. **Take
+  back** undoes the last press (not once some of
   the fish are checked in; then the QT start card changes groups and
   uncounted fish together). Unticking Start QT late on a running order is
   refused with "Press Stop on the QT row to stop it."
 - **The Undo of a check-in** gives the line back: not checked in yet again,
   its answers kept, on the QT start its group had, also when that was moved
-  after the check-in.
+  after the check-in. Checked in again it goes into the tank it was in, a
+  temporary one too.
 - **Received 0** ("did not come") on the last line to count: nothing is
   asked for the order any more. Corrected later, its QT goes on as if the 0
   had never been typed: same day, same missed lines.
@@ -2930,6 +2942,10 @@ writes.
   known>|<known>|<QT start>` (`Replay::NOTE_EARLY`). `Early_Qt::known_events()`
   reads the check-in's own events as known since then, and an answer given
   under the order's name counts for the group.
+- *Which page*: the order page posts the press it was drawn with
+  (`early_gen`) with Save, Stop, Take back and the check-in;
+  `Early_Qt_Order::behind()` refuses a check-in whose press is not the last
+  one, before the day it posts is used.
 - *Cost*: while an order waits, four reads per page (its notes, the orders,
   their lines, the Split plans); none otherwise.
 
@@ -2951,6 +2967,11 @@ writes.
   (one of them on the Not checked list) share one line, which shows the
   words of the first by tank, as before; after the check-in it can be the
   other group's words. The step and its tick are the same.
+- After **Stop** the building's To do says "No fish in this system" when
+  nothing else is in it, as for any fish not checked in; the order page says
+  that the QT is stopped. The building boxes there are empty then, and a
+  check-in puts lines with no tank where it did on 0.46.41: the order's own
+  Spa building first, else any empty Spa tank.
 - Fish in both ticked buildings: a building that turns out to hold none of
   them asked for its steps until the last line was checked in.
 - A checked-in line whose arrival was taken back keeps its typed counts:
