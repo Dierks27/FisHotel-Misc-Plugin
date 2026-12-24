@@ -1445,13 +1445,13 @@ class Early_Qt_Order {
 				Early_Qt::keep_index( $order_id, $ids );
 				$back    = array_intersect_key( $facts['emptied'], array_flip( $quiet['lines'] ) );
 				$pressed = $back ? (string) Early_Qt::of( $store, $order_id )['last']['at'] : ''; // Read once: following one group is a press too.
-				$rest    = $back; // Still to be followed: until then they hold no day for the others.
-				foreach ( $back as $line_id => $stay_id ) {
-					unset( $rest[ $line_id ] );
+				$done    = array(); // Waters that have their day: two groups in one, the first one's.
+				foreach ( $back as $stay_id ) {
 					// Its check-in was taken back while it slept: from its group's day, unless the record was pressed since.
 					$group = self::group_before( $store, $stay_id, $today, $settings );
-					if ( null !== $group && strcmp( $pressed, $group['at'] ) <= 0 ) {
-						self::follow_group( $store, $order, Early_Qt::of( $store, $order_id ), $stay_id, $group, $facts, $today, $settings, $actor_id, $rest );
+					if ( null !== $group && ! isset( $done[ $group['note']['water'] ] ) && strcmp( $pressed, $group['at'] ) <= 0 ) {
+						self::follow_group( $store, $order, Early_Qt::of( $store, $order_id ), $stay_id, $group, $facts, $today, $settings, $actor_id, $back );
+						$done[ $group['note']['water'] ] = true;
 					}
 				}
 				return array( 'changed' => true );
@@ -1582,7 +1582,7 @@ class Early_Qt_Order {
 	 * @param string $today    Site date.
 	 * @param array  $settings Settings.
 	 * @param int    $actor_id Who.
-	 * @param int[]  $with     Groups of the order given back in the same moment and not followed yet: their lines are no "other fish".
+	 * @param int[]  $with     Groups of the order given back in the same moment: their lines are no "other fish".
 	 */
 	private static function follow_group( $store, array $order, array $state, $stay_id, array $group, array $facts, $today, array $settings, $actor_id, array $with = array() ) {
 		if ( ! $state['run'] ) {
