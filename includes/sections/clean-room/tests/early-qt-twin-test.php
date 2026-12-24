@@ -297,7 +297,11 @@ function tw_world( $seed, array &$met ) {
 				foreach ( $worlds as $name => &$world ) {
 					tw_in( $world, static function ( $s ) use ( $id, $today, $at, $order ) {
 						global $settings;
-						return Qt_Start::set_for_order( $s, $s->order( $id ), $at( $order['to'] + 1 ), array( 'actor_id' => 8 ), $today, $settings );
+						$out = Qt_Start::set_for_order( $s, $s->order( $id ), $at( $order['to'] + 1 ), array( 'actor_id' => 8 ), $today, $settings );
+						if ( false !== strpos( (string) $out['error'], 'no fish in tanks yet' ) ) {
+							eq_save( $s, $id, $today, array( 'qt' => $at( $order['to'] + 1 ) ) ); // Its only group is taken back: the day is on the order again, as the card says.
+						}
+						return $out;
 					} );
 				}
 				unset( $world );

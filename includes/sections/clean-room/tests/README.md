@@ -3974,7 +3974,9 @@ walks the new words.
   once, one with only the QT start saved and the fish counted days later.
   Every morning and right after each check-in To do, missed lines and
   their answers, runs, bath day, holds, Not checked, the doses due and the
-  shelf's need are the same. `FH_EQ_WORLDS=<n>` runs more worlds.
+  shelf's need are the same. A page left open is refused before each count,
+  and an arrival taken back (a temporary tank's too) goes back into its
+  tank. `FH_EQ_WORLDS=<n>` runs more worlds.
 - **early-qt-golden-test.php** — nothing of it used: twelve random rooms,
   day by day, screens, stored values, options and reads as 0.46.41 gave
   them (`fixtures/early-qt-golden.json`, written by that code).
@@ -3990,5 +3992,9 @@ walks the new words.
   Undo of a check-in after the QT start moved, a second run of one order, a
   Received of 0 typed by mistake, buildings on different days, a building
   ticked and not saved, the refusals' words, the record gone with the last
-  fish to count, a page left open, Feed, the two lists.
+  fish to count, a page left open (its Save, and its Check in received
+  fish), Feed, the two lists; a check-in of fish in a temporary tank taken
+  back and pressed again, that tank taken down before the count, who the
+  grey line names when only some lines have a tank, a line split over two
+  waters, a stopped QT that a Save does not start again.
 - **early-qt-helpers.php** — what they share.
