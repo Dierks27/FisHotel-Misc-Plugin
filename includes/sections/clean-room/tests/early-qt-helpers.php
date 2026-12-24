@@ -102,7 +102,7 @@ function eq_save( $store, $id, $today, array $post = array() ) {
  * "Check in received fish" as the page does it: the counts saved first (then = checkin), then the check-in. $counts:
  * line id => [ received, doa, tank number ]. $qt: the day the page posts ('' = none). What it writes "now" is put on the
  * tests' clock (the code asks the machine's). $page: a page left open — the press of the QT record it was drawn with
- * (null = the page as it is now).
+ * (null = the page as it is now); its Save posts the tick and the day it was drawn with ($qt), as a real page does.
  */
 function eq_checkin( $store, $id, $today, array $counts, $qt = '', $page = null ) {
 	global $settings;
@@ -112,7 +112,7 @@ function eq_checkin( $store, $id, $today, array $counts, $qt = '', $page = null 
 	foreach ( $counts as $line_id => $count ) {
 		$lines[ $line_id ] = array( 'qty_received' => (string) $count[0], 'qty_doa' => (string) ( $count[1] ?? 0 ) ) + ( ! empty( $count[2] ) ? array( 'tank_id' => (string) tank_id( $store, $count[2] ) ) : array() );
 	}
-	$saved = eq_save( $store, $id, $today, array( 'lines' => $lines, 'then' => 'checkin' ) + ( null !== $page ? array( 'gen' => $page ) : array() ) );
+	$saved = eq_save( $store, $id, $today, array( 'lines' => $lines, 'then' => 'checkin' ) + ( null !== $page ? array( 'gen' => $page ) : array() ) + ( null !== $page && '' !== $qt ? array( 'qt' => $qt, 'header' => array( 'qt_late_drawn' => $qt ) ) : array() ) );
 	if ( ! empty( $saved['error'] ) ) {
 		return $saved;
 	}

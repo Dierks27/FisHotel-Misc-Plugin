@@ -174,7 +174,7 @@ check( 'its block has the grey line and Feed', 1 === count( eq_grey( $s, $day )[
 check( 'temporary tanks are not checked for missed steps: it says so of them', 'Fish order 2027-F1 · not checked in yet · in TEMP 3 · 903 · Hospital since 12-02-26' === ( $s->room( $day, $settings, $protocols )['todo']['missed']['not_checked_lines'][0]['text'] ?? '' ), json_encode( $s->room( $day, $settings, $protocols )['todo']['missed']['not_checked_lines'] ) );
 $s->close_setup( $sid );
 check( 'taken down: nothing asks for them any more', array() === eq_grey( $s, $day ) );
-check_same( 'and the order page asks where they are', 'QT running since 12-04-26 — not checked in yet. The QT of fish order 2027-F1 ran in a temporary tank that is taken down. Say where they stand and Save.', od_panel( $s, $o, $day )['text'] );
+check_same( 'and the order page asks where they are', 'Not checked in yet. The fish of order 2027-F1 stood in a temporary tank that is taken down: To do asks nothing for them now. Press Edit split on the line of Test Goby and choose Keep together, or other tanks. Say where they stand and Save. Their QT start stays 12-04-26.', od_panel( $s, $o, $day )['text'] );
 $said = eq_save( $s, $o, $day, array( 'where' => array( 6 ) ) );
 check( 'a building ticked and saved: it runs there', array( 'b6' ) === array_keys( eq_grey( $s, $day ) ), json_encode( $said['message'] ) );
 

@@ -3996,5 +3996,7 @@ walks the new words.
   fish), Feed, the two lists; a check-in of fish in a temporary tank taken
   back and pressed again, that tank taken down before the count, who the
   grey line names when only some lines have a tank, a line split over two
-  waters, a stopped QT that a Save does not start again.
+  waters, a stopped QT that a Save does not start again; a line with nothing
+  ordered whose check-in is taken back, a QT start moved and moved back
+  before the Undo, the Received date emptied before Check in.
 - **early-qt-helpers.php** — what they share.
