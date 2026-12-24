@@ -500,14 +500,14 @@ function od_bag( $s, $o, $line, $qty, $day, $key, $tank = 611 ) {
 	}
 	return (string) ( $out['error'] ?? $out['message'] );
 }
-/** The last arrival of a line that still stands taken back, and the line's counts worked out again, as every Undo does it. */
-function od_undo_last( $s, $o, $line, $day ) {
+/** The last arrival (or loss) of a line that still stands taken back, and the line's counts worked out again, as every Undo does it. */
+function od_undo_last( $s, $o, $line, $day, $type = 'arrival' ) {
 	global $base, $settings;
 	$at     = array_column( $s->order( $o )['lines'], null, 'id' )[ $line ];
 	$stay   = $s->stay( (int) $at['stay_id'], $day, $settings );
 	$events = (array) $s->events( (int) $stay['id'] );
 	foreach ( array_reverse( $events ) as $event ) {
-		if ( 'arrival' === (string) $event['type'] && (int) $event['qty'] > 0 && ! Replay::is_undone( $events, (int) $event['id'] ) ) {
+		if ( $type === (string) $event['type'] && 0 !== strpos( (string) $event['note'], Replay::NOTE_UNDO ) && ! Replay::is_undone( $events, (int) $event['id'] ) ) {
 			$done = (bool) $s->undo_event( $stay, $event, $base, $day, $settings );
 			Unpack_Bag::after_event( $s, (int) $stay['id'], $day, $settings );
 			return $done;

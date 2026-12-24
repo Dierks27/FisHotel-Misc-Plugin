@@ -911,6 +911,21 @@ foreach ( array( 'it runs' => $r, 'it is still to start' => '2026-12-04' ) as $w
 	check( "$when: a number typed for it: it is there after all, and the page says where", false !== strpos( (string) eq_save( $s, $o, $start )['message'] . od_panel( $s, $o, $start )['text'], 'Building 500' ) );
 }
 
+// Dead on arrival, on a line that is typed again: its box shows the number that is stored, and no Save changes it.
+$doa = static function ( $s, $o, $day ) {
+	return array( (int) $s->order( $o )['lines'][0]['qty_doa'], (int) eq_page( $s, $o, $day )['post']['lines'][0]['qty_doa'] );
+};
+list( $s, $o, $ids ) = $late( '2027-U7', array( array( 'Test Goby', 5 ), array( 'Test Tang', 4 ) ), array() );
+eq_checkin( $s, $o, $day, array( $ids[0] => array( 5, 1 ) ) );
+check( 'five came, one dead: the loss and the check-in taken back', od_undo_last( $s, $o, $ids[0], $day, 'loss' ) && od_undo_last( $s, $o, $ids[0], $day ) );
+check_same( 'its DOA box shows the one that is stored', array( 1, 1 ), $doa( $s, $o, $day ) );
+eq_save( $s, $o, $day, array( 'lines' => array( $ids[0] => array( 'qty_received' => '5', 'qty_doa' => '2' ) ) ) );
+check_same( 'two typed and saved: two on the page opened again', array( 2, 2 ), $doa( $s, $o, $day ) );
+eq_save( $s, $o, $day );
+check_same( 'and a Save with nothing typed keeps them', array( 2, 2 ), $doa( $s, $o, $day ) );
+$told = eq_checkin( $s, $o, $day, array( $ids[0] => array( (int) eq_page( $s, $o, $day )['post']['lines'][0]['qty_received'], (int) eq_page( $s, $o, $day )['post']['lines'][0]['qty_doa'] ) ) );
+check_same( 'checked in as the page stands: three are alive', array( 1, 3 ), array( $told['created'] ?? 0, (int) $s->stay( (int) $s->order( $o )['lines'][0]['stay_id'], $day, $settings )['qty_live'] ) );
+
 echo "22. The Tank box of a line taken back\n";
 
 // (Every other way a check-in is taken back: early-qt-taken-back-test.php.)

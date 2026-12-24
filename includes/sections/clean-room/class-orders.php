@@ -574,6 +574,7 @@ class Orders {
 				}
 				$line['live']         = (int) $f['live'];
 				$line['sold']         = (int) $f['sold'];
+				$line['doa_stored']   = (int) ( $line['doa_stored'] ?? ( $line['qty_doa'] ?? 0 ) );
 				$line['survived']     = (int) $f['survived'];
 				$line['doa']          = $doa;
 				$line['qty_survived'] = (int) $f['survived'];

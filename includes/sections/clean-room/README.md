@@ -3035,9 +3035,15 @@ writes.
   order page's row says the right one.
 - An order that was stopped and wholly counted, then a line added with a tank
   typed on it: the Save starts its QT, and says so. Press Stop if not wanted.
+- A temporary tank taken down before the count, and a Tank then given to
+  every line that waits: a line typed as Received 0, or a wrong fish whose
+  bag was taken back, still makes the Save ask for a building. Tick it and
+  save.
 - Rolled back to 0.46.41: the record reads as notes with their marker in
   History, nothing asks for these fish, and the kept day is there for the
-  check-in. Forward again, it runs on.
+  check-in. Forward again, it runs on. Wholly checked in while
+  rolled back, then forward: the list of fish orders says "not checked in
+  yet" until that order is saved once.
 
 ## Missed steps in quarantine (0.46.39)
 

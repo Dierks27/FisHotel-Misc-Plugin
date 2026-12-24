@@ -198,7 +198,7 @@ $fh_line_row = static function ( $i, array $line, array $fig ) use ( $spa_tanks,
 		<?php if ( $linked && ! $again ) : ?>
 			<td class="fh-cr-num fh-cr-c-entry" data-f="doa"><?php echo esc_html( $f( 'doa' ) ); ?></td>
 		<?php else : ?>
-			<td class="fh-cr-num fh-cr-c-entry"><input type="number" class="fh-cr-input fh-cr-input--qty" name="<?php echo esc_attr( $name( 'qty_doa' ) ); ?>" value="<?php echo esc_attr( $value( 'qty_doa', 0 ) ); ?>" min="0" max="9999"></td>
+			<td class="fh-cr-num fh-cr-c-entry"><input type="number" class="fh-cr-input fh-cr-input--qty" name="<?php echo esc_attr( $name( 'qty_doa' ) ); ?>" value="<?php echo esc_attr( $value( $again ? 'doa_stored' : 'qty_doa', 0 ) ); ?>" min="0" max="9999"></td>
 		<?php endif; ?>
 		<td class="fh-cr-num fh-cr-c-entry fh-cr-col--per-box"><input type="number" class="fh-cr-input fh-cr-input--qty" name="<?php echo esc_attr( $name( 'box_no' ) ); ?>" value="<?php echo esc_attr( $value( 'box_no' ) ); ?>" min="1" max="<?php echo esc_attr( Costing::BOX_NO_MAX ); ?>" step="1"></td>
 		<td class="fh-cr-num fh-cr-c-entry fh-cr-col--per-box">
