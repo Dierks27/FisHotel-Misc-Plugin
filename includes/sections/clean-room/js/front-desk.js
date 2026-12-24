@@ -781,13 +781,11 @@
 		var s = strings || {};
 		var count = parseInt(item && item.count, 10) || 0;
 		var left = parseInt(item && item.left, 10) || 0;
-		var early = ((item && item.early) || []).join('; '); // Fish with no tank yet, not checked in (0.46.42).
-		if (early && !count) {
-			return item.label + ' — ' + early;
-		}
-		var text = fmt(count === 1 ? (s.feedOne || '%1$s — %2$d tank with fish') : (s.feedMany || '%1$s — %2$d tanks with fish'), item ? item.label : '', count);
+		var early = ((item && item.early) || []).join('; '); // Fish not checked in yet (0.46.42): their tanks are never "with fish".
+		var withFish = count - (parseInt(item && item.uncounted, 10) || 0);
+		var text = fmt(withFish === 1 ? (s.feedOne || '%1$s — %2$d tank with fish') : (s.feedMany || '%1$s — %2$d tanks with fish'), item ? item.label : '', withFish);
 		if (early) {
-			text += ' ' + (s.andWord || 'and') + ' ' + early;
+			text = withFish ? text + ' ' + (s.andWord || 'and') + ' ' + early : item.label + ' — ' + early;
 		}
 		if (left > 0 && left < count) {
 			text += ' · ' + fmt(s.leftN || '%d left', left);
@@ -2325,7 +2323,7 @@
 		// The scanned tank's building first; another building's order is marked and opens without the tank (0.46.38.1 review).
 		var rows = root.fhUnpack.unpackChoices(list, tankNumber && tank() ? tank().buildingId : 0, !!(tankNumber && tank())).slice(0, 3).map(function (row) {
 			var o = row.order;
-			return el('a', { class: 'fh-fd-unpack-entry' + (row.note ? ' is-other' : ''), href: unpackHref(o.id, row.withTank ? tankNumber : 0) }, [fmt(1 === o.lines ? t('unpackRowOne', 'Unpack %1$s · %2$d line, %3$d to go') : t('unpackRow', 'Unpack %1$s · %2$d lines, %3$d to go'), o.ref, o.lines, o.waiting) + (row.note ? ' · ' + row.note : '')]);
+			return el('a', { class: 'fh-fd-unpack-entry' + (row.note || o.desk ? ' is-other' : ''), href: unpackHref(o.id, row.withTank ? tankNumber : 0) }, [o.desk ? fmt(t('unpackDesk', 'Fish order %s: check it in at the desk'), o.ref) : fmt(1 === o.lines ? t('unpackRowOne', 'Unpack %1$s · %2$d line, %3$d to go') : t('unpackRow', 'Unpack %1$s · %2$d lines, %3$d to go'), o.ref, o.lines, o.waiting) + (row.note ? ' · ' + row.note : '')]);
 		});
 		if (list.length > 3) {
 			rows.push(el('a', { class: 'fh-fd-unpack-entry is-more', href: unpackHref('waiting', tankNumber), text: t('unpackAnother', 'Unpack another order…') }));
@@ -2461,7 +2459,7 @@
 		if (unpackUi && (cfg.waiting || []).length) {
 			// A fish order waits (0.46.36): its fish are checked in with Unpack, so they count with the order.
 			var waitingOrder = cfg.waiting[0];
-			app.appendChild(el('a', { class: 'fh-fd-unpack-band', href: unpackHref(cfg.waiting.length === 1 ? waitingOrder.id : 'waiting', cfg.waiting.length === 1 ? tankFor(waitingOrder) : tankFor({ buildingId: 0 })) }, [fmt(t('unpackBand', 'Fish from fish order %s? Unpack it — so they count with the order.'), cfg.waiting.length === 1 ? waitingOrder.ref : cfg.waiting.map(function (o) { return o.ref; }).join(' / '))]));
+			app.appendChild(el('a', { class: 'fh-fd-unpack-band', href: unpackHref(cfg.waiting.length === 1 ? waitingOrder.id : 'waiting', cfg.waiting.length === 1 ? tankFor(waitingOrder) : tankFor({ buildingId: 0 })) }, [waitingOrder.desk ? fmt(t('unpackDesk', 'Fish order %s: check it in at the desk'), cfg.waiting.map(function (o) { return o.ref; }).join(' / ')) : fmt(t('unpackBand', 'Fish from fish order %s? Unpack it — so they count with the order.'), cfg.waiting.length === 1 ? waitingOrder.ref : cfg.waiting.map(function (o) { return o.ref; }).join(' / '))]));
 		}
 
 		var screen = el('div', { class: 'fh-fd-screen' });

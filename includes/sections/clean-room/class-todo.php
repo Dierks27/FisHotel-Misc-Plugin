@@ -948,8 +948,10 @@ class Todo {
 	/**
 	 * The feeding of a building that holds fish not checked in yet
 	 * (0.46.42): feed_lines() of the tanks with fish and of the tanks those
-	 * lines name; and, for fish with no tank yet, what the line calls them
-	 * ('early': texts, done — fed by the building's own tick, "All fed").
+	 * lines name ('uncounted': how many of the tanks hold only fish nobody
+	 * has counted — never called "tanks with fish"); what the line calls the
+	 * fish orders ('early': texts); and, for fish with no tank yet, done by
+	 * the building's own tick ("All fed").
 	 *
 	 * @param array[] $live     The tanks with fish.
 	 * @param array[] $tanks    Every tank of the building.
@@ -973,18 +975,20 @@ class Todo {
 			);
 		};
 		$named = array();
-		$loose = array();
+		$words = array();
+		$loose = false;
 		foreach ( $early as $one ) {
-			$named += $one['named'];
-			if ( ! empty( $one['loose'] ) ) {
-				$loose[] = Early_Qt::line( $one )['feed'];
-			}
+			$named  += $one['named'];
+			$words[] = Early_Qt::line( $one )['feed'];
+			$loose   = $loose || ! empty( $one['loose'] );
 		}
 		$with = array_column( $live, 'id', 'id' );
+		$more = array(); // Tanks that hold only fish not counted yet.
 		foreach ( $tanks as $tank ) {
 			if ( isset( $named[ (int) $tank['id'] ] ) && ! isset( $with[ (int) $tank['id'] ] ) ) {
 				$tank['todo'] = $feeds( self::pool( $rows, $building, array( (int) $tank['id'] ) ) );
 				$live[]       = $tank;
+				$more[]       = (int) $tank['id'];
 			}
 		}
 		usort(
@@ -1016,8 +1020,11 @@ class Todo {
 					'left'        => 0,
 				);
 			}
-			$lines[ $at ]['early'] = $loose;
-			$lines[ $at ]['done']  = $lines[ $at ]['done'] && ! empty( $item['done'] );
+			$lines[ $at ]['done'] = $lines[ $at ]['done'] && ! empty( $item['done'] );
+		}
+		foreach ( $lines as $at => $line ) {
+			$lines[ $at ]['early']     = $words;
+			$lines[ $at ]['uncounted'] = count( array_intersect( array_column( $line['tanks'], 'tank_id' ), $more ) );
 		}
 		return $lines;
 	}

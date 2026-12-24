@@ -1186,7 +1186,7 @@
 				var o = row.order;
 				return el('button', { type: 'button', class: 'fh-fd-unpack-order', on: { click: function () { open(o.id, u.thenOpen); } } }, [
 					el('strong', { text: o.ref }),
-					' · ' + [o.supplier, o.origin, o.lines + (1 === o.lines ? ' line' : ' lines'), o.received ? 'received ' + kit.usDate(o.received) : (o.orderDate ? 'ordered ' + kit.usDate(o.orderDate) : ''), row.note].filter(Boolean).join(' · ')
+					' · ' + [o.supplier, o.origin, o.lines + (1 === o.lines ? ' line' : ' lines'), o.received ? 'received ' + kit.usDate(o.received) : (o.orderDate ? 'ordered ' + kit.usDate(o.orderDate) : ''), row.note, o.desk ? 'check in at the desk' : ''].filter(Boolean).join(' · ')
 				]);
 			})));
 			kit.bar([wetButton(t('allTanks', 'All tanks'), 'fh-fd-btn--quiet', function () { root.location.href = cfg.baseUrl; })]);

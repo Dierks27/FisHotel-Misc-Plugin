@@ -3617,6 +3617,8 @@ class Front_Desk {
 		return array(
 			'unpackTitle'    => __( 'Unpacking %s', 'fishotel-misc-plugin' ),
 			'unpackRow'      => __( 'Unpack %1$s · %2$d lines, %3$d to go', 'fishotel-misc-plugin' ),
+			/* translators: %s: fish order ref */
+			'unpackDesk'     => __( 'Fish order %s: check it in at the desk', 'fishotel-misc-plugin' ),
 			'unpackRowOne'   => __( 'Unpack %1$s · %2$d line, %3$d to go', 'fishotel-misc-plugin' ),
 			'unpackAnother'  => __( 'Unpack another order…', 'fishotel-misc-plugin' ),
 			'unpackBand'     => __( 'Fish from fish order %s? Unpack it — so they count with the order.', 'fishotel-misc-plugin' ),
