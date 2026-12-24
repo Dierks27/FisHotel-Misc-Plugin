@@ -927,6 +927,10 @@ eq_save( $s, $o, $r );
 check( 'its QT stopped: auto', '' === $page['post']['lines'][0]['tank_id'] && ! isset( $page['tanks'][ $id ]['901'] ) );
 od_press( $s, $o, 'early_back', $r );
 check_same( 'the Stop taken back after a Save: in its tank again', (string) tank_id( $s, 901 ), eq_page( $s, $o, $r )['post']['lines'][0]['tank_id'] );
+eq_save( $s, $o, $r, array( 'lines' => array( $id => array( 'qty_received' => '0' ) ) ) );
+check_same( 'Received 0, nothing runs: the box still says where they go if they came after all', array( array(), (string) tank_id( $s, 901 ) ), array( Early_Qt::index(), eq_page( $s, $o, $r )['post']['lines'][0]['tank_id'] ) );
+$told = eq_checkin( $s, $o, $r, array( $id => array( 5 ) ) );
+check( 'and Check in puts them there', 1 === ( $told['created'] ?? 0 ) && 901 === od_where( $s, $o, $r )['Test Goby'], json_encode( $told ) );
 
 echo "23. Two buildings on different days, both check-ins taken back\n";
 
@@ -981,6 +985,19 @@ foreach ( array( 'open' => false, 'while the order was closed' => true ) as $nam
 	}
 	check_same( "$name, two days in one building: the first line's", $qt, Early_Qt::main_day( Early_Qt::of( $s, $o )['set'] ) );
 }
+// A line that "did not come" keeps its building's day while the other one's QT start moved.
+$s   = od_room( $r );
+$o   = eq_order( $s, '2027-W4', array( array( 'Test Goby', 5, 611 ), array( 'Test Tang', 4, 511 ) ), $r );
+$ids = od_ids( $s, $o );
+eq_save( $s, $o, $r, array( 'qt' => $qt ) );
+od_day( $s, $day );
+eq_checkin( $s, $o, $day, array( $ids[0] => array( 5 ), $ids[1] => array( 4 ) ) );
+$s->record_event( (int) $s->order( $o )['lines'][1]['stay_id'], array( 'type' => 'note', 'note' => Replay::NOTE_QT_START . '2026-12-05' ) + $base, $day, $settings );
+od_undo_last( $s, $o, $ids[0], $day );
+eq_save( $s, $o, $day, array( 'lines' => array( $ids[0] => array( 'qty_received' => '0' ) ) ) );
+od_undo_last( $s, $o, $ids[1], $day );
+eq_save( $s, $o, $day, array( 'lines' => array( $ids[0] => array( 'qty_received' => '5' ) ) ) );
+check_same( 'one "did not come", the other moved and taken back, the first corrected: each on its own day', array( 'b5' => '2026-12-05', 'b6' => $qt ), array_map( static function ( $info ) { return $info['qt']; }, Early_Qt::of( $s, $o )['set'] ) );
 // A line that "did not come" stands nowhere: a Save does not say that its tank is in another building.
 $s   = od_room( $r );
 $o   = eq_order( $s, '2027-W2', array( array( 'Test Goby', 5 ), array( 'Test Tang', 4 ) ), $r, 6 );
