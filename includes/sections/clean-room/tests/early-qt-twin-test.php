@@ -29,7 +29,8 @@
  * buildings, a temporary tank; QT start on the Received day or up to
  * five days later, saved on the Received day or days after it; the QT start
  * changed before the count or after it (the QT start card); an arrival
- * taken back and counted again up to three days later; copper on time, late, or never logged; doses
+ * taken back and counted again up to three days later, also in the
+ * temporary tank; a page left open that is refused before each count; copper on time, late, or never logged; doses
  * given, forgotten, typed in late, or given on a day nobody asked; answers;
  * a schedule changed on the way; the check-in 0 to 20 days after the Save.
  *
@@ -253,7 +254,7 @@ function tw_world( $seed, array &$met ) {
 				$lines      = 0 === $turn && $order['late'] > 0 ? array_slice( $left[ $i ], 0, max( 1, (int) floor( count( $left[ $i ] ) / 2 ) ) ) : $left[ $i ];
 				$left[ $i ] = array_values( array_diff( $left[ $i ], $lines ) );
 				$id         = $orders[ $i ]['id'];
-				$said       = tw_in( $worlds['B'], static function ( $s ) use ( $id, $order, $lines, $today ) {
+				$said       = tw_in( $worlds['B'], static function ( $s ) use ( $id, $order, $lines, $today, $at, &$met ) {
 					$counts = array();
 					foreach ( $s->order( $id )['lines'] as $k => $line ) {
 						if ( in_array( $k, $lines, true ) ) {
@@ -261,6 +262,15 @@ function tw_world( $seed, array &$met ) {
 						}
 					}
 					$logs = $s->logs;
+					$gen  = Early_Qt::of( $s, $id )['gen'];
+					if ( $gen > 1 ) { // A page left open since the press before the last one: nothing is checked in.
+						$was = array( $s->stays, $s->events, Early_Qt::of( $s, $id ) );
+						$out = eq_checkin( $s, $id, $today, $counts, $at( $order['start'] ), $gen - 1 );
+						if ( empty( $out['reload'] ) || array( $s->stays, $s->events, Early_Qt::of( $s, $id ) ) !== $was ) {
+							return array( 'error' => 'a page left open checked them in: ' . json_encode( $out ) );
+						}
+						$met['stale'] = ( $met['stale'] ?? 0 ) + 1;
+					}
 					$out  = eq_checkin( $s, $id, $today, $counts );
 					return $logs === $s->logs ? $out : array( 'error' => 'the check-in wrote in the tank log' );
 				} );
@@ -294,10 +304,11 @@ function tw_world( $seed, array &$met ) {
 				$moved       = true;
 				$met['card'] = ( $met['card'] ?? 0 ) + 1;
 			}
-			// World B: the arrival of its last line taken back, counted again days later. (A Split's arrival cannot be taken back alone.)
-			$k    = count( $order['ends'] ) - 1;
+			// World B: the arrival of its last line — the one in the temporary tank, if it has one — taken back, counted again
+			// days later. (A Split's arrival cannot be taken back alone.)
+			$k    = 'temp' === $order['how'] ? 0 : count( $order['ends'] ) - 1;
 			$tank = $order['ends'][ $k ][0][1];
-			if ( $order['undo'] >= 0 && $n === $all + $order['undo'] && ! $left[ $i ] && 1 === count( $order['ends'][ $k ] ) && 901 !== $tank ) {
+			if ( $order['undo'] >= 0 && $n === $all + $order['undo'] && ! $left[ $i ] && 1 === count( $order['ends'][ $k ] ) ) {
 				$done = tw_in( $worlds['B'], static function ( $s ) use ( $id, $k, $today ) {
 					return od_undo( $s, $s->order( $id )['lines'][ $k ], $today );
 				} );
@@ -305,6 +316,7 @@ function tw_world( $seed, array &$met ) {
 					$moved                = true;
 					$orders[ $i ]['back'] = $n + $order['again'];
 					$met['undone']        = ( $met['undone'] ?? 0 ) + 1;
+					$met['temp_undone']   = ( $met['temp_undone'] ?? 0 ) + ( 901 === $tank ? 1 : 0 );
 				}
 			}
 			if ( $n === ( $orders[ $i ]['back'] ?? null ) ) {
@@ -313,7 +325,7 @@ function tw_world( $seed, array &$met ) {
 					return "$today, taken back: $diff";
 				}
 				$said = tw_in( $worlds['B'], static function ( $s ) use ( $id, $k, $tank, $today ) {
-					return eq_checkin( $s, $id, $today, array( (int) $s->order( $id )['lines'][ $k ]['id'] => array( 6, 0, $tank ) ) );
+					return eq_checkin( $s, $id, $today, array( (int) $s->order( $id )['lines'][ $k ]['id'] => array( 6, 0, 901 === $tank ? 0 : $tank ) ) );
 				} );
 				if ( 1 !== (int) ( $said['created'] ?? 0 ) ) {
 					return "$today: counted again: " . json_encode( $said );
@@ -398,6 +410,6 @@ $protocols = $plain;
 echo "Twin worlds: the fish checked in at once, and counted days later\n";
 check( count( (array) $bad ) . ' of ' . ( $one ? 1 : $worlds ) . ' worlds differ', ! $bad, implode( "\n       ", array_slice( $bad, 0, 6 ) ) );
 if ( ! $one ) {
-	check( 'the worlds are worth it: ' . json_encode( $met ), ( $met['mornings'] ?? 0 ) > 20 * $worlds && min( $met['checkins'] ?? 0, $met['partly'] ?? 0, $met['changed'] ?? 0, $met['both'] ?? 0, $met['mixed'] ?? 0, $met['card'] ?? 0, $met['undone'] ?? 0, $met['split'] ?? 0, $met['temp'] ?? 0, $met['named'] ?? 0, $met['holds'] ?? 0 ) >= ( $worlds < 60 ? 0 : 4 ) );
+	check( 'the worlds are worth it: ' . json_encode( $met ), ( $met['mornings'] ?? 0 ) > 20 * $worlds && min( $met['checkins'] ?? 0, $met['partly'] ?? 0, $met['changed'] ?? 0, $met['both'] ?? 0, $met['mixed'] ?? 0, $met['card'] ?? 0, $met['undone'] ?? 0, 4 * min( 1, $met['temp_undone'] ?? 0 ), $met['stale'] ?? 0, $met['split'] ?? 0, $met['temp'] ?? 0, $met['named'] ?? 0, $met['holds'] ?? 0 ) >= ( $worlds < 60 ? 0 : 4 ) );
 }
 fh_finish();

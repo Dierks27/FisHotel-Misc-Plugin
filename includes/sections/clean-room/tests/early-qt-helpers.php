@@ -85,7 +85,9 @@ function eq_save( $store, $id, $today, array $post = array() ) {
 			'qt_late_tick'      => null === $qt ? '0' : '1',
 			'qt_late_day'       => (string) $qt,
 			'qt_late_drawn'     => $day,
-			'early_where_save'  => $panel['boxes'] ? '1' : '',
+		),
+		false === ( $post['control'] ?? true ) || ! ( $panel['boxes'] || isset( $post['gen'] ) ) ? array() : array(
+			'early_where_save'  => '1',
 			'early_where_drawn' => implode( ',', $drawn ),
 			'early_where'       => array_map( 'strval', $post['where'] ?? $drawn ),
 			'early_gen'         => (string) ( $post['gen'] ?? $panel['gen'] ),
@@ -99,20 +101,24 @@ function eq_save( $store, $id, $today, array $post = array() ) {
 /**
  * "Check in received fish" as the page does it: the counts saved first (then = checkin), then the check-in. $counts:
  * line id => [ received, doa, tank number ]. $qt: the day the page posts ('' = none). What it writes "now" is put on the
- * tests' clock (the code asks the machine's).
+ * tests' clock (the code asks the machine's). $page: a page left open — the press of the QT record it was drawn with
+ * (null = the page as it is now).
  */
-function eq_checkin( $store, $id, $today, array $counts, $qt = '' ) {
+function eq_checkin( $store, $id, $today, array $counts, $qt = '', $page = null ) {
 	global $settings;
+	$panel = od_panel( $store, $id, $today );
+	$gen   = null !== $page ? $page : ( $panel['boxes'] ? $panel['gen'] : null ); // Without the boxes a page knows of no record.
 	$lines = array();
 	foreach ( $counts as $line_id => $count ) {
 		$lines[ $line_id ] = array( 'qty_received' => (string) $count[0], 'qty_doa' => (string) ( $count[1] ?? 0 ) ) + ( ! empty( $count[2] ) ? array( 'tank_id' => (string) tank_id( $store, $count[2] ) ) : array() );
 	}
-	$saved = eq_save( $store, $id, $today, array( 'lines' => $lines, 'then' => 'checkin' ) );
+	$saved = eq_save( $store, $id, $today, array( 'lines' => $lines, 'then' => 'checkin' ) + ( null !== $page ? array( 'gen' => $page ) : array() ) );
 	if ( ! empty( $saved['error'] ) ) {
 		return $saved;
 	}
+	$gen  = $saved['early_gen'] ?? $gen;
 	$from = $store->events ? max( array_keys( $store->events ) ) : 0;
-	$out  = Admin_Workbook::checkin_request( $store, $store->order( $id ), array( 'different' => array_keys( $counts ) ) + ( '' !== $qt ? array( 'qt_start' => $qt ) : array() ), $today, $settings, 8 );
+	$out  = Admin_Workbook::checkin_request( $store, $store->order( $id ), array( 'different' => array_keys( $counts ) ) + ( '' !== $qt ? array( 'qt_start' => $qt ) : array() ) + ( null !== $gen ? array( 'early_gen' => (string) $gen ) : array() ), $today, $settings, 8 );
 	$now  = gmdate( 'Y-m-d' );
 	$hit  = array();
 	foreach ( $store->events as $event_id => $event ) {
