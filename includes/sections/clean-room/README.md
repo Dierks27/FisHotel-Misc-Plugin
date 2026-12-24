@@ -2867,9 +2867,15 @@ the lists treat them as fish that are checked in.
   and then move it." Several such lines are one sentence. It stays on the
   page until the next press. A building ticked on the page and not saved
   stops the check-in too, and it says so. Another QT start typed at the
-  check-in is a change made today; the page asks first. When the only place
-  of the fish was a temporary tank that is taken down, it says what the
-  page's row says: "Say where they stand and Save."
+  check-in is a change made today; the page asks first. With the Received
+  date emptied nothing is checked in: "Type the Received date and Save
+  first."
+- **A temporary tank taken down before the count** (it was the only place of
+  these fish): To do asks nothing for them, so neither the order page nor
+  the list says that their QT runs. The page's row, and a check-in, say
+  "Say where they stand and Save. Their QT start stays 01-04-27.", and to
+  press **Edit split** on a line whose split still names that tank (its Save
+  is refused until then, as before).
 - **Check in on a page left open.** The QT of the order was started, stopped
   or moved since the page was drawn (another tab, the phone, an answer under
   Missed): nothing is checked in and the QT stays as it is. The counts typed
@@ -2891,8 +2897,11 @@ the lists treat them as fish that are checked in.
   refused with "Press Stop on the QT row to stop it."
 - **The Undo of a check-in** gives the line back: not checked in yet again,
   its answers kept, on the QT start its group had, also when that was moved
-  after the check-in. Checked in again it goes into the tank it was in, a
-  temporary one too.
+  after the check-in — and moved back since: a day that is not judged any
+  more stays so. Checked in again it goes into the tank it was in, a
+  temporary one too. A line with nothing in **Ordered** waits again like any
+  other. Only a fish nobody ordered, whose bag was put in and taken back on
+  the phone, does not: nothing waits for it there either.
 - **Received 0** ("did not come") on the last line to count: nothing is
   asked for the order any more. Corrected later, its QT goes on as if the 0
   had never been typed: same day, same missed lines.
@@ -2976,7 +2985,8 @@ writes.
   them asked for its steps until the last line was checked in.
 - A checked-in line whose arrival was taken back keeps its typed counts:
   the order page does not change the counts of a line that had a group
-  (as before).
+  (as before). With nothing in Ordered, the phone's list of orders to unpack
+  does not count that line (as before): it is checked in at the desk anyway.
 - Rolled back to 0.46.41: the record reads as notes with their marker in
   History, nothing asks for these fish, and the kept day is there for the
   check-in. Forward again, it runs on.
