@@ -176,6 +176,8 @@ $s->close_setup( $sid );
 check( 'taken down: nothing asks for them any more', array() === eq_grey( $s, $day ) );
 check_same( 'and the order page asks where they are', 'Not checked in yet. The fish of order 2027-F1 stood in a temporary tank that is taken down: To do asks nothing for them now. Press Edit split on the line of Test Goby and choose Keep together, or other tanks. Say where they stand and Save. Their QT start stays 12-04-26.', od_panel( $s, $o, $day )['text'] );
 $said = eq_save( $s, $o, $day, array( 'where' => array( 6 ) ) );
+check( 'the split as it was: the Save is refused, as the row says', false !== strpos( (string) ( $said['error'] ?? '' ), 'a part of the split names a tank that takes no arrivals' ), json_encode( $said ) );
+$said = eq_save( $s, $o, $day, array( 'where' => array( 6 ), 'lines' => array( od_ids( $s, $o )[0] => array( 'split' => '' ) ) ) ); // Edit split, Keep together.
 check( 'a building ticked and saved: it runs there', array( 'b6' ) === array_keys( eq_grey( $s, $day ) ), json_encode( $said['message'] ) );
 
 /* ------------------------------------------------------------------ */

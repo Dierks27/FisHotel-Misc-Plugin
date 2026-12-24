@@ -41,62 +41,166 @@ function eq_order( $store, $ref, array $lines, $received, $building = 0, $suppli
 	return $id;
 }
 
+// The template helpers the order page echoes with (wp-stubs.php has the returning ones).
+if ( ! function_exists( 'esc_html_e' ) ) {
+	function esc_html_e( $text, $domain = null ) {
+		echo esc_html( $text );
+	}
+	function esc_attr_e( $text, $domain = null ) {
+		echo esc_attr( $text );
+	}
+	function esc_textarea( $text ) {
+		return htmlspecialchars( (string) $text, ENT_QUOTES, 'UTF-8' );
+	}
+	function eq_attribute( $name, $on, $echo ) {
+		$out = $on ? ' ' . $name . '="' . $name . '"' : '';
+		if ( $echo ) {
+			echo $out; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- a fixed attribute.
+		}
+		return $out;
+	}
+	function selected( $a, $b = true, $echo = true ) {
+		return eq_attribute( 'selected', (string) $a === (string) $b, $echo );
+	}
+	function checked( $a, $b = true, $echo = true ) {
+		return eq_attribute( 'checked', (string) $a === (string) $b, $echo );
+	}
+	function disabled( $a, $b = true, $echo = true ) {
+		return eq_attribute( 'disabled', (string) $a === (string) $b, $echo );
+	}
+	function wp_nonce_field( $action = -1, $name = '_wpnonce', $referer = true, $echo = true ) {
+		echo '<input type="hidden" name="' . esc_attr( $name ) . '" value="nonce">';
+	}
+}
+
 /**
- * The order's Save as the page posts it. $post: qt (the day in "QT starts on"; null = the tick is off; absent = the
- * control is as the page drew it), where (ticked buildings; absent = as drawn), then, header, lines (line id => fields),
- * control (false = a page without it), gen.
+ * The order page as wp-admin draws it, and what its script posts from it (nothing typed): only what the drawn boxes hold.
+ *
+ * @return array{post: array, tanks: array, checkin: bool, row: string, running: string} post = the Save's fields; tanks =
+ *         line id => the choices of its Tank box (number or "auto" => value), for the lines that have one; checkin = whether
+ *         Check in received fish can be pressed; row = the QT row's words; running = the day the page knows it runs from.
  */
-function eq_save( $store, $id, $today, array $post = array() ) {
+function eq_page( $store, $id, $today ) {
 	global $settings;
-	$order = $store->order( $id );
-	$lines = array();
-	foreach ( $order['lines'] as $line ) {
-		$lines[] = array_merge(
-			array(
-				'id'           => (int) $line['id'],
-				'species'      => (string) $line['species'],
-				'qty_ordered'  => (string) $line['qty_ordered'],
-				'qty_received' => (string) $line['qty_received'],
-				'qty_doa'      => (string) $line['qty_doa'],
-				'unit_price'   => (string) $line['unit_price'],
-				'worth'        => (string) $line['worth'],
-				'per_box'      => (string) $line['per_box'],
-				'tank_id'      => (string) $line['tank_id'],
-			),
-			$post['lines'][ (int) $line['id'] ] ?? array()
+	$_GET['order'] = (string) $id;
+	ob_start();
+	Admin_Workbook::render(
+		'arrivals',
+		array(
+			'store'        => $store,
+			'settings'     => $settings,
+			'today'        => $today,
+			'tables_ok'    => true,
+			'can_settings' => true,
+			'labels_url'   => '',
+		)
+	);
+	unset( $_GET['order'] );
+	$dom = new DOMDocument();
+	libxml_use_internal_errors( true );
+	$dom->loadHTML( '<?xml encoding="utf-8"?>' . ob_get_clean() );
+	libxml_clear_errors();
+	$x    = new DOMXPath( $dom );
+	$form = $x->query( '//form[@id="fh-cr-order"]' )->item( 0 );
+	$of   = static function ( $class ) use ( $x, $form ) {
+		return iterator_to_array( $x->query( './/*[contains(concat(" ", normalize-space(@class), " "), " ' . $class . ' ")]', $form ), false );
+	};
+	$post  = array();
+	$tanks = array();
+	// serializeArray(): every named field that is not disabled, a box only when it is ticked.
+	foreach ( $x->query( './/*[self::input or self::select or self::textarea][@name][not(@disabled)][not(ancestor::template)]', $form ) as $el ) {
+		$type = strtolower( $el->getAttribute( 'type' ) );
+		if ( in_array( $type, array( 'file', 'submit', 'button' ), true ) || ( in_array( $type, array( 'checkbox', 'radio' ), true ) && ! $el->hasAttribute( 'checked' ) ) ) {
+			continue;
+		}
+		$name  = $el->getAttribute( 'name' );
+		$value = 'textarea' === $el->nodeName ? $el->textContent : $el->getAttribute( 'value' );
+		if ( 'select' === $el->nodeName ) {
+			$value   = null;
+			$choices = array();
+			foreach ( $x->query( './/option', $el ) as $option ) {
+				$choices[ $option->textContent ] = $option->getAttribute( 'value' );
+				$value                           = null === $value || $option->hasAttribute( 'selected' ) ? $option->getAttribute( 'value' ) : $value;
+			}
+			if ( preg_match( '/^lines\[(\d+)\]\[tank_id\]$/', $name, $m ) ) {
+				$tanks[ (int) $post['lines'][ $m[1] ]['id'] ] = $choices;
+			}
+		}
+		if ( preg_match( '/^lines\[(\d+)\]\[(\w+)\]$/', $name, $m ) ) {
+			$post['lines'][ (int) $m[1] ][ $m[2] ] = (string) $value;
+		} else {
+			$post[ $name ] = (string) $value;
+		}
+	}
+	// What the script adds: Start QT late (qtLatePost()) and Where these fish are now (earlyWherePost()).
+	$tick    = $of( 'fh-cr-qtlate-tick' )[0] ?? null;
+	$running = '';
+	if ( $tick ) {
+		$on      = $tick->hasAttribute( 'checked' );
+		$running = $of( 'fh-cr-qtlate' )[0]->getAttribute( 'data-running' );
+		$post   += array(
+			'qt_late_save'  => '1',
+			'qt_late_tick'  => $on ? '1' : '0',
+			'qt_late_day'   => $on ? $of( 'fh-cr-qtlate-date' )[0]->getAttribute( 'value' ) : '',
+			'qt_late_drawn' => $tick->getAttribute( 'data-pending' ),
 		);
 	}
-	$spas  = array_filter( $store->buildings(), static function ( $b ) { return 'spa' === (string) $b['area']; } );
-	$panel = Early_Qt_Order::panel( $store, $order, Orders::emptied_lines( $store, $order['lines'], $today, $settings ), $spas, $today, $settings );
-	$drawn = array_column( array_filter( $panel['boxes'], static function ( $box ) { return $box['on']; } ), 'id' );
-	$day   = $panel['running'] ? $panel['day'] : \FisHotel\Misc\Sections\Clean_Room\Qt_Start::pending_day( $id );
-	$qt    = array_key_exists( 'qt', $post ) ? $post['qt'] : ( '' !== $day ? $day : null );
-	$raw   = array_merge(
-		array(
-			'ref'           => (string) $order['ref'],
-			'supplier'      => (string) $order['supplier'],
-			'status'        => (string) $order['status'],
-			'received_date' => (string) $order['received_date'],
-			'building_id'   => (string) $order['building_id'],
-			'cost_mode'     => (string) $order['cost_mode'],
-			'lines'         => $lines,
-		),
-		false === ( $post['control'] ?? true ) ? array() : array(
-			'qt_late_save'      => '1',
-			'qt_late_tick'      => null === $qt ? '0' : '1',
-			'qt_late_day'       => (string) $qt,
-			'qt_late_drawn'     => $day,
-		),
-		false === ( $post['control'] ?? true ) || ! ( $panel['boxes'] || isset( $post['gen'] ) ) ? array() : array(
+	$boxes = $of( 'fh-cr-where-box' );
+	if ( $boxes ) {
+		$where = array();
+		foreach ( $boxes as $box ) {
+			if ( $box->hasAttribute( 'checked' ) ) {
+				$where[] = $box->getAttribute( 'value' );
+			}
+		}
+		$post += array(
 			'early_where_save'  => '1',
-			'early_where_drawn' => implode( ',', $drawn ),
-			'early_where'       => array_map( 'strval', $post['where'] ?? $drawn ),
-			'early_gen'         => (string) ( $post['gen'] ?? $panel['gen'] ),
-		),
-		isset( $post['then'] ) ? array( 'then' => $post['then'] ) : array(),
-		$post['header'] ?? array()
+			'early_where_drawn' => implode( ',', $where ),
+			'early_gen'         => $of( 'fh-cr-where' )[0]->getAttribute( 'data-gen' ),
+			'early_where'       => $where,
+		);
+	}
+	$row = $x->query( './/div[@id="fh-cr-early"]/p[1]', $form )->item( 0 );
+	return array(
+		'post'    => $post,
+		'tanks'   => $tanks,
+		'checkin' => ! $of( 'fh-cr-checkin' )[0]->hasAttribute( 'disabled' ),
+		'row'     => $row ? trim( $row->textContent ) : '',
+		'running' => $running,
 	);
-	return Admin_Workbook::save_order( $store, $raw, $id, $today );
+}
+
+/**
+ * The order's Save from the page as it is drawn. $post: qt (the day in "QT starts on"; null = the tick is off; absent =
+ * as drawn), where (ticked buildings; absent = as drawn), then, header, lines (line id => fields typed: only boxes the
+ * page has, and in a Tank box only a tank it offers), control (false = a page without Start QT late), gen (a page left
+ * open), old_page (true = `lines` is what a page drawn earlier still posts).
+ */
+function eq_save( $store, $id, $today, array $post = array() ) {
+	$page  = eq_page( $store, $id, $today );
+	$raw   = $page['post'];
+	$typed = $post['lines'] ?? array();
+	foreach ( $raw['lines'] as $n => $line ) {
+		$line_id = (int) $line['id'];
+		foreach ( empty( $post['old_page'] ) ? ( $typed[ $line_id ] ?? array() ) : array() as $field => $value ) {
+			if ( ! isset( $line[ $field ] ) || ( 'tank_id' === $field && ! in_array( (string) $value, $page['tanks'][ $line_id ], true ) ) ) {
+				check( "the page has a box to type $field = $value on line $line_id", false );
+				return array( 'error' => 'no such box' );
+			}
+		}
+		$raw['lines'][ $n ] = array_merge( $line, $typed[ $line_id ] ?? array() );
+	}
+	if ( false === ( $post['control'] ?? true ) ) {
+		$raw = array_diff_key( $raw, array_flip( array( 'qt_late_save', 'qt_late_tick', 'qt_late_day', 'qt_late_drawn', 'early_where_save', 'early_where_drawn', 'early_where', 'early_gen' ) ) );
+	} else {
+		if ( array_key_exists( 'qt', $post ) ) {
+			$raw = array_merge( $raw, array( 'qt_late_save' => '1', 'qt_late_tick' => null === $post['qt'] ? '0' : '1', 'qt_late_day' => (string) $post['qt'] ) );
+		}
+		if ( isset( $post['where'] ) || isset( $post['gen'] ) ) {
+			$raw = array_merge( $raw, array( 'early_where_save' => '1', 'early_where_drawn' => $raw['early_where_drawn'] ?? '', 'early_where' => array_map( 'strval', $post['where'] ?? $raw['early_where'] ?? array() ), 'early_gen' => (string) ( $post['gen'] ?? $raw['early_gen'] ) ) );
+		}
+	}
+	return Admin_Workbook::save_order( $store, array_merge( $raw, isset( $post['then'] ) ? array( 'then' => $post['then'] ) : array(), $post['header'] ?? array() ), $id, $today );
 }
 
 /**
@@ -107,8 +211,8 @@ function eq_save( $store, $id, $today, array $post = array() ) {
  */
 function eq_checkin( $store, $id, $today, array $counts, $qt = '', $page = null ) {
 	global $settings;
-	$panel = od_panel( $store, $id, $today );
-	$gen   = null !== $page ? $page : ( $panel['boxes'] ? $panel['gen'] : null ); // Without the boxes a page knows of no record.
+	$drawn = eq_page( $store, $id, $today );
+	$gen   = null !== $page ? $page : ( $drawn['post']['early_gen'] ?? null ); // Without the boxes a page knows of no record.
 	$lines = array();
 	foreach ( $counts as $line_id => $count ) {
 		$lines[ $line_id ] = array( 'qty_received' => (string) $count[0], 'qty_doa' => (string) ( $count[1] ?? 0 ) ) + ( ! empty( $count[2] ) ? array( 'tank_id' => (string) tank_id( $store, $count[2] ) ) : array() );

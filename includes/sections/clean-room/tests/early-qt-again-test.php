@@ -549,7 +549,7 @@ foreach ( array( 'beside a line on auto in Building 600' => true, 'the only plac
 	$undo  = od_undo( $s, $s->order( $o )['lines'][0], $day );
 	$grey  = eq_grey( $s, $day );
 	check( $name . ': taken back, they are not checked in yet in the temporary tank', 901 === $first['Test Goby'] && $undo && array( 's' . $setup ) === array_keys( $grey ) && false !== strpos( $grey[ 's' . $setup ][0], 'Test Goby' ), json_encode( $grey ) );
-	$told = eq_checkin( $s, $o, $day, $counts );
+	$told = eq_checkin( $s, $o, $day, array( $ids[0] => array( 5 ) ) );
 	check( $name . ': checked in again, they are in that tank', 1 === ( $told['created'] ?? 0 ) && $first === od_where( $s, $o, $day ), json_encode( $told ) . json_encode( od_where( $s, $o, $day ) ) );
 	check_same( $name . ': the lists as before the count', '', eq_diff( $view, eq_view( $s, $day ) ) );
 }
@@ -573,7 +573,7 @@ foreach ( array( 'taken down' => false, 'another one set up in its place' => tru
 	$gone = 'The fish of order 2027-N1 stood in a temporary tank that is taken down: To do asks nothing for them now. ' . ( $new ? '' : 'Press Edit split on the line of Test Goby and choose Keep together, or other tanks. ' ) . 'Say where they stand and Save. Their QT start stays 12-02-26.';
 	check_same( $name . ': the row does not say that the QT runs, and says how to go on', 'Not checked in yet. ' . $gone, od_panel( $s, $o, $day )['text'] );
 	check( $name . ': To do asks nothing for them, and the list of fish orders does not say that it runs', array() === eq_grey( $s, $day ) && array( $o => 'QT start 12-02-26 · not checked in yet' ) === Early_Qt::list_notes( $s, $day ), json_encode( Early_Qt::list_notes( $s, $day ) ) );
-	check_same( $name . ': the check-in says what the row says', 'Nothing was checked in. ' . $gone, $told['error'] ?? json_encode( $told ) );
+	check_same( $name . ': the check-in says what the row says, or its Save what is wrong with the split', $new ? 'Nothing was checked in. ' . $gone : 'Line 1 (Test Goby): a part of the split names a tank that takes no arrivals (Spa tanks and quarantine temporary tanks only). Nothing was saved.', $told['error'] ?? json_encode( $told ) );
 }
 Splits::keep( array( $id => array() ) ); // Edit split, Keep together.
 check_same( 'the split taken off: only where they stand is still to say', 'Not checked in yet. The fish of order 2027-N1 stood in a temporary tank that is taken down: To do asks nothing for them now. Say where they stand and Save. Their QT start stays 12-02-26.', od_panel( $s, $o, $day )['text'] );
@@ -590,6 +590,7 @@ ag_plan( $s, $ids[0], array( array( 5, 901 ) ) );
 eq_save( $s, $o, $r, array( 'qt' => $r ) );
 $s->close_setup( $setup );
 check_same( 'one of two waters gone: the row says to open that line\'s split too', 'QT running since 12-02-26 — not checked in yet. Test Goby, Test Tang in Building 600 since Received 12-02-26 (QT day 1 today). Press Edit split on the line of Test Goby and choose Keep together, or other tanks.', od_panel( $s, $o, $r )['text'] );
+eq_save( $s, $o, $r, array( 'lines' => array( $ids[0] => array( 'split' => '' ) ) ) ); // Keep together, as the row says.
 $told = eq_checkin( $s, $o, $r, array( $ids[1] => array( 4, 0, 512 ) ) );
 check_same( 'one of two waters gone: only the one that is there is offered', 'Nothing was checked in. Test Tang (Tank 512) is in Building 500, but its QT has run in Building 600 since 12-02-26. Choose a tank in Building 600, or check it in there and then move it.', $told['error'] ?? json_encode( $told ) );
 
@@ -818,14 +819,14 @@ foreach ( array( 'five ordered' => 5, 'nothing ordered' => 0 ) as $name => $orde
 	check( "$name: another count, one dead and another tank typed there: checked in so", 1 === ( $told['created'] ?? 0 ) && 3 === (int) $stay['qty_live'] && $qt === $stay['qt_start_date'] && array( 'Test Dart' => 621 ) === od_where( $s, $o, $day ), json_encode( $told ) . json_encode( $stay['qty_live'] ) );
 	check_same( "$name: and nothing is asked again", '', eq_diff( $view, eq_view( $s, $day ) ) );
 	check( "$name: in again, its boxes are gone", array() === od_panel( $s, $o, $day )['again'] );
-	eq_save( $s, $o, $day, array( 'lines' => array( $ids[0] => array( 'qty_received' => '9', 'tank_id' => (string) tank_id( $s, 611 ) ) ) ) );
+	eq_save( $s, $o, $day, array( 'old_page' => true, 'lines' => array( $ids[0] => array( 'qty_received' => '9', 'qty_doa' => '0', 'tank_id' => (string) tank_id( $s, 611 ) ) ) ) );
 	check( "$name: a page left open that still has them changes no line that is in", 4 === (int) $s->order( $o )['lines'][0]['qty_received'] && array( 'Test Dart' => 621 ) === od_where( $s, $o, $day ) && tank_id( $s, 621 ) === (int) $s->order( $o )['lines'][0]['tank_id'] );
 }
 // Beside a line that is in: only the line that waits is typed again, and only by a page that has its boxes.
 list( $s, $o, $ids ) = $late( '2027-U5', array( array( 'Test Goby', 5 ), array( 'Test Tang', 4 ) ), array( 5, 4 ) );
 od_undo_last( $s, $o, $ids[1], $day );
 check( 'one of two lines taken back: only that one has its boxes', array( $ids[1] ) === od_panel( $s, $o, $day )['again'] );
-eq_save( $s, $o, $day, array( 'lines' => array( $ids[0] => array( 'qty_received' => '9' ), $ids[1] => array( 'qty_received' => '3' ) ) ) );
+eq_save( $s, $o, $day, array( 'old_page' => true, 'lines' => array( $ids[0] => array( 'qty_received' => '9', 'qty_doa' => '0', 'tank_id' => '' ), $ids[1] => array( 'qty_received' => '3' ) ) ) );
 check_same( 'a number posted for the one that is in is not taken', array( 5, 3 ), array_column( $s->order( $o )['lines'], 'qty_received' ) );
 $page = array();
 foreach ( $s->order( $o )['lines'] as $line ) {
@@ -840,7 +841,7 @@ $id = od_ids( $s, $o )[0];
 od_bag( $s, $o, $id, 2, $r, 'bag0000007' );
 od_undo_last( $s, $o, $id, $r );
 check( 'an order whose QT does not run: no box, the phone takes its bags, as before', array() === od_panel( $s, $o, $r )['again'] && '' === ag_phone( $s, $o, $r ) );
-eq_save( $s, $o, $r, array( 'lines' => array( $id => array( 'qty_received' => '4' ) ) ) );
+eq_save( $s, $o, $r, array( 'old_page' => true, 'lines' => array( $id => array( 'qty_received' => '4', 'qty_doa' => '0', 'tank_id' => '' ) ) ) );
 check( 'and a number posted for such a line is not taken, as before', null === $s->order( $o )['lines'][0]['qty_received'] );
 eq_save( $s, $o, $r, array( 'qt' => $r ) );
 check( 'its QT started: the line has its boxes', array( $id ) === od_panel( $s, $o, $r )['again'] );
