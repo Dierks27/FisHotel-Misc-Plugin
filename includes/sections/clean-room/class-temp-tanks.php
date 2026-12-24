@@ -1377,7 +1377,7 @@ class Temp_Tanks {
 				'date'      => $date,
 				'day'       => Replay::day_number( (string) ( $setup['start_date'] ?? '' ), $date ),
 				'value'     => $value,
-				'text'      => (string) ( $log['note'] ?? '' ),
+				'text'      => Early_Qt::strip( (string) ( $log['note'] ?? '' ) ),
 				'actor'     => (string) ( $log['actor_name'] ?? '' ),
 			);
 

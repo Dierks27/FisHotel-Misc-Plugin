@@ -194,7 +194,12 @@ foreach ( $temp['slots'] as $fh_slot ) {
 					<?php if ( '' !== $fh_missed ) : // What was missed in this tank's own water (0.46.39): answered in the red box on To do. ?>
 						<a class="fh-cr-building__missed fh-cr-building__missed--card" href="<?php echo esc_url( Admin_Temp::todo_url() . '#fh-missed' ); ?>"><?php echo esc_html( $fh_missed ); ?> &rarr;</a>
 					<?php endif; ?>
-					<?php if ( '' !== trim( $fh_setup['note'] ) ) : ?>
+					<?php
+					foreach ( isset( $todo ) && is_array( $todo ) ? \FisHotel\Misc\Sections\Clean_Room\Todo::early_board( $todo, 's' . (int) $fh_setup['id'] ) : array() as $fh_early ) {
+						echo '<p class="fh-cr-fast fh-cr-early">' . esc_html( $fh_early ) . "</p>\n\t\t\t\t\t"; // Fish not checked in yet whose QT runs (0.46.42).
+					}
+					if ( '' !== trim( $fh_setup['note'] ) ) :
+						?>
 						<p class="fh-cr-temp-note"><?php echo esc_html( $fh_setup['note'] ); ?></p>
 					<?php endif; ?>
 

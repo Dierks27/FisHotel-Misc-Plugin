@@ -345,6 +345,13 @@ class Qt_Start {
 	 */
 	public static function js_words() {
 		return array(
+			/* translators: 1: date, 2: date */
+			'earlyChange'     => __( 'The QT has run since %1$s. Change it to %2$s? The days already gone are judged on the new day.', 'fishotel-misc-plugin' ),
+			/* translators: 1: "Mon 01-04-27", 2: date */
+			'earlyConfirm'    => __( 'Their QT runs from %1$s. Received stays %2$s.', 'fishotel-misc-plugin' ),
+			'earlyRuns'       => __( 'The QT of this order is running. Press Stop on the QT row to stop it.', 'fishotel-misc-plugin' ),
+			'earlyReceived'   => __( 'Type the Received date and Save first.', 'fishotel-misc-plugin' ),
+			'earlyNotIn'      => __( 'Saved, but nothing was checked in.', 'fishotel-misc-plugin' ),
 			/* translators: 1: QT starts …, 2: date */
 			'qtConfirm'       => __( '%1$s — until then they are fed and nothing is dosed for them. Received stays %2$s.', 'fishotel-misc-plugin' ),
 			/* translators: 1: weekday, 2: days */
@@ -506,16 +513,7 @@ class Qt_Start {
 				$open[ (int) $stay['id'] ] = $stay;
 			}
 		}
-		$other = '';
-		foreach ( $open as $stay ) {
-			if ( ! empty( $stay['qt_start_late'] ) ) {
-				$other = (string) $stay['qt_start_date'];
-				break;
-			}
-		}
-		if ( '' === $other ) {
-			$other = self::order_day( (int) ( $order['id'] ?? 0 ), $today ); // The day chosen for the order, today or still to come.
-		}
+		$other = self::other_day( $open, (int) ( $order['id'] ?? 0 ), $today );
 		// Every building these fish go into (0.46.37): the order's own, and the buildings of the tanks
 		// its lines still to check in name — the tank typed on a line and every tank of its Split plan —
 		// as the phone's read-back names the building of each tank a bag goes into.
@@ -567,6 +565,24 @@ class Qt_Start {
 			// "Start QT late" as a Save of the order page left it (0.46.38): the tick is drawn from it.
 			'pending' => self::pending_day( (int) ( $order['id'] ?? 0 ) ),
 		);
+	}
+
+	/**
+	 * The QT start an order's groups already have: of the first one that
+	 * starts late, else the day chosen for the order ('' = none).
+	 *
+	 * @param array[] $open     Its groups with fish in a tank.
+	 * @param int     $order_id The order.
+	 * @param string  $today    Site date.
+	 * @return string Y-m-d or ''.
+	 */
+	public static function other_day( array $open, $order_id, $today ) {
+		foreach ( $open as $stay ) {
+			if ( ! empty( $stay['qt_start_late'] ) ) {
+				return (string) $stay['qt_start_date'];
+			}
+		}
+		return self::order_day( $order_id, $today ); // The day chosen for the order, today or still to come.
 	}
 
 	/**
@@ -909,6 +925,12 @@ class Qt_Start {
 			);
 		}
 		self::keep_order_day( (int) ( $order['id'] ?? 0 ), $typed, $today ); // The bags put in later start on it too.
+		if ( Early_Qt::running( $store, (int) ( $order['id'] ?? 0 ) ) ) {
+			// Some of its fish are not checked in yet and their QT runs (0.46.42): their day changes with the order's.
+			$early    = Early_Qt_Order::set_day( $store, (int) $order['id'], $typed, null, $base, $today, $settings );
+			/* translators: %s: "fish order 2027-A1 (not checked in yet)" */
+			$message .= ' ' . ( '' !== $early['error'] ? $early['error'] : sprintf( __( 'The same for the fish of %s.', 'fishotel-misc-plugin' ), Early_Qt::short_text( array( 'batch_order_ref' => (string) $order['ref'] ) ) ) );
+		}
 		return array(
 			'error'     => '',
 			'message'   => $message,

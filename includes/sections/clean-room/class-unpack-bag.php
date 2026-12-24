@@ -53,7 +53,8 @@ class Unpack_Bag {
 	 * @param object $store    Store or stand-in.
 	 * @param string $today    Site date.
 	 * @param array  $settings Settings.
-	 * @return array[] id, ref, supplier, origin, lines, waiting, orderDate, received.
+	 * @return array[] id, ref, supplier, origin, lines, waiting, orderDate, received; desk (true, 0.46.42): its QT runs already,
+	 *                 so the desk checks it in — listed last, the phone only says so.
 	 */
 	public static function waiting_orders( $store, $today, array $settings ) {
 		$heads = array();
@@ -77,6 +78,7 @@ class Unpack_Bag {
 		$figures = Orders::figures_for( $store, $own_ids );
 		$names   = self::building_names( $store );
 		$out     = array();
+		$desk    = array();
 		foreach ( $heads as $id => $order ) {
 			$states = array();
 			foreach ( $lines[ $id ] ?? array() as $line ) {
@@ -86,7 +88,7 @@ class Unpack_Bag {
 			if ( $counts['waiting'] < 1 ) {
 				continue;
 			}
-			$out[] = array(
+			$row = array(
 				'id'        => (int) $id,
 				'ref'       => (string) $order['ref'],
 				'supplier'  => (string) $order['supplier'],
@@ -99,8 +101,13 @@ class Unpack_Bag {
 				'buildingId' => (int) ( $order['building_id'] ?? 0 ),
 				'building'   => $names[ (int) ( $order['building_id'] ?? 0 ) ] ?? '',
 			);
+			if ( Early_Qt::running( $store, (int) $id ) ) {
+				$desk[] = $row + array( 'desk' => true );
+			} else {
+				$out[] = $row;
+			}
 		}
-		return $out;
+		return array_merge( $out, $desk );
 	}
 
 	/**
@@ -247,6 +254,7 @@ class Unpack_Bag {
 			}
 		}
 		$day_ok  = Unpack::day_ok( $order['received_date'] ?? null, $today );
+		$early   = Early_Qt::phone_text( $store, $order, $today ); // Its QT runs before the count (0.46.42): the phone says where to check it in.
 		$qt      = self::order_qt( $store, $order, $today, $settings ); // The read-back says what the bag will write.
 
 		return array(
@@ -261,8 +269,9 @@ class Unpack_Bag {
 				'saleDate'     => Replay::is_date( $order['sale_date'] ?? null ) ? (string) $order['sale_date'] : '',
 				'nothingIn'    => $nothing,
 				'dayOk'        => $day_ok,
-				'refusal'      => 'closed' === (string) $order['status'] ? self::closed_text( $order ) : ( $day_ok ? '' : Unpack::late_text( (string) $order['ref'], (string) $order['received_date'] ) ),
+				'refusal'      => 'closed' === (string) $order['status'] ? self::closed_text( $order ) : ( '' !== $early ? $early : ( $day_ok ? '' : Unpack::late_text( (string) $order['ref'], (string) $order['received_date'] ) ) ),
 				'qtStart'      => $qt,
+			) + ( '' !== $early ? array( 'desk' => $early ) : array() ) + array(
 				// The earliest Received day a bag may still take (decision 5). 'yesterday' is its name from
 				// 0.46.36, kept for a page drawn before 0.46.38.1; 'earliest' says what it is.
 				'yesterday'    => Replay::add_days( $today, -Unpack::LATE_BAG_DAYS ),
@@ -396,6 +405,7 @@ class Unpack_Bag {
 			return array( 'error' => Tie::busy_text() );
 		}
 		try {
+			Early_Qt::fresh(); // A QT started at the desk since this request began (0.46.42).
 			return self::put_locked( $store, (int) $order_id, $bag, $base, $today, $settings );
 		} finally {
 			if ( true === $lock ) {
@@ -436,6 +446,10 @@ class Unpack_Bag {
 		// 1. The checks, before anything is written.
 		if ( 'closed' === (string) $order['status'] ) {
 			return array( 'error' => self::closed_text( $order ) );
+		}
+		$desk = Early_Qt::phone_text( $store, $order, $today, (int) $bag['line_id'] );
+		if ( '' !== $desk ) {
+			return array( 'error' => $desk ); // Its QT runs already: counted at the desk (0.46.42).
 		}
 		$own_ids = array();
 		foreach ( (array) $order['lines'] as $line ) {
@@ -1245,12 +1259,17 @@ class Unpack_Bag {
 			return array( 'error' => Tie::busy_text() );
 		}
 		try {
+			Early_Qt::fresh();
 			$order = $store->order( (int) $order_id );
 			if ( ! $order ) {
 				return array( 'error' => __( 'That fish order no longer exists.', 'fishotel-misc-plugin' ) );
 			}
 			if ( 'closed' === (string) $order['status'] ) {
 				return array( 'error' => self::closed_text( $order ) );
+			}
+			$desk = Early_Qt::phone_text( $store, $order, $today, (int) $line_id );
+			if ( '' !== $desk ) {
+				return array( 'error' => $desk ); // Its QT runs already: counted at the desk (0.46.42).
 			}
 			$line = null;
 			$no   = 0;
@@ -1312,12 +1331,17 @@ class Unpack_Bag {
 			return array( 'error' => Tie::busy_text() );
 		}
 		try {
+			Early_Qt::fresh();
 			$order = $store->order( (int) $order_id );
 			if ( ! $order ) {
 				return array( 'error' => __( 'That fish order no longer exists.', 'fishotel-misc-plugin' ) );
 			}
 			if ( 'closed' === (string) $order['status'] ) {
 				return array( 'error' => self::closed_text( $order ) );
+			}
+			$desk = Early_Qt::phone_text( $store, $order, $today );
+			if ( '' !== $desk ) {
+				return array( 'error' => $desk ); // Its QT runs already: counted at the desk (0.46.42).
 			}
 			$own = array();
 			foreach ( (array) $order['lines'] as $line ) {
@@ -1449,6 +1473,7 @@ class Unpack_Bag {
 			// Every line is in or did not come: the order page's "Start QT late" did its work, as the
 			// desk's check-in forgets it once it made the groups (0.46.38.1).
 			Qt_Start::forget_pending( (int) $order_id );
+			Early_Qt_Order::settle( $store, (int) $order_id, $today, $settings, true ); // A QT that was stopped before the count: no page reads its record any more (0.46.42).
 		}
 		if ( 0 === $counts['waiting'] && in_array( (string) $order['status'], array( 'draft', 'ordered' ), true ) ) {
 			$fields = array( 'status' => 'received' );
@@ -1623,7 +1648,8 @@ class Unpack_Bag {
 		}
 		$counts = Unpack::counts( $states );
 		$bagged = $own && method_exists( $store, 'bagged_line_ids' ) ? (array) $store->bagged_line_ids( (int) $order['id'] ) : array();
-		$show   = (int) ( $order['id'] ?? 0 ) > 0 && Unpack::open_status( $order ) && $counts['waiting'] > 0 && Unpack::day_ok( $order['received_date'] ?? null, $today );
+		$show   = (int) ( $order['id'] ?? 0 ) > 0 && Unpack::open_status( $order ) && $counts['waiting'] > 0 && Unpack::day_ok( $order['received_date'] ?? null, $today )
+			&& ! Early_Qt::running( $store, (int) ( $order['id'] ?? 0 ) ); // Its QT runs already (0.46.42): counted here, at the desk.
 		return array(
 			'show'     => $show,
 			'url'      => Clean_Room::unpack_url( (int) ( $order['id'] ?? 0 ) ),

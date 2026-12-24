@@ -3968,3 +3968,60 @@ walks the new words.
   asked only to read; the counts row and each system's line drawn by both
   from `Admin::summary_counts()` / `Admin::system_meta()` (which chip shows
   when, "N groups ready" on a system's line).
+
+- **early-qt-twin-test.php** — the QT runs before the count (0.46.42), the
+  hand-over: random fish rooms live twice, one with the fish checked in at
+  once, one with only the QT start saved and the fish counted days later.
+  Every morning and right after each check-in To do, missed lines and
+  their answers, runs, bath day, holds, Not checked, the doses due and the
+  shelf's need are the same. A page left open is refused before each count,
+  and an arrival taken back (a temporary tank's too) goes back into its
+  tank. `FH_EQ_WORLDS=<n>` runs more worlds.
+- **early-qt-golden-test.php** — nothing of it used: twelve random rooms,
+  day by day, screens, stored values, options and reads as 0.46.41 gave
+  them (`fixtures/early-qt-golden.json`, written by that code).
+- **early-qt-order-test.php** — one fish order, press by press: what Save
+  starts, keeps and refuses, nothing stored of the fish, every odd case,
+  the check-in's checks, the phone, the words.
+- **early-qt-test.php**, **early-qt.test.js** — the pure parts: marker,
+  presses, the group's note, who stands in which water, the index, and
+  that no file of stock, prices, costs or customers names it.
+- **early-qt-again-test.php** — what the checkers of 0.46.42 found: a line
+  on auto beside one that names a tank in the other building, two presses at
+  the same moment (each request with the options as it loaded them), the
+  Undo of a check-in after the QT start moved, a second run of one order, a
+  Received of 0 typed by mistake, buildings on different days, a building
+  ticked and not saved, the refusals' words, the record gone with the last
+  fish to count, a page left open (its Save, and its Check in received
+  fish), Feed, the two lists; a check-in of fish in a temporary tank taken
+  back and pressed again, that tank taken down before the count, who the
+  grey line names when only some lines have a tank, a line split over two
+  waters, a stopped QT that a Save does not start again; a line with nothing
+  ordered whose check-in is taken back, a QT start moved and moved back
+  before the Undo, the Received date emptied before Check in; a late bag of
+  the phone taken back, a closed order whose check-in is taken back and that
+  is opened again, a count and a late bag both taken back and counted again
+  at the desk, what the Tank box of such a line offers, two buildings on
+  different days both taken back; one more bag once every line is in, a QT
+  stopped or taken back that a plain Save does not start again, which fish
+  History names in a building.
+- **early-qt-taken-back-test.php** — a check-in is taken back, as one table:
+  what is taken back (the check-in, a part of a split, both, a phone bag, a
+  late bag, both) x where the fish were x the rest of the order x Ordered x
+  Received afterwards x the order open or closed and opened x the QT start
+  moved: 3,360 rows, and beside them the other line "did not come", the QT
+  stopped before the count, and a check-in into another building tried first
+  (3,850 in all). After each a Save with nothing typed, then the check-in
+  again and one more bag: the fish are back where they were or the page says why not, QT
+  start, doses and missed lines are as before, every screen says the same,
+  the page names a way on, and nothing that is finished wakes up. It runs
+  itself in four parts (about a minute; `FH_TB_PART=2/7`, `FH_TB_ROW=...`).
+- **early-qt-tank-typed-test.php** — a tank in the other building typed on a
+  line, as one table: which Save stored it (a check-in that was refused, a
+  Save whose day was refused, a plain one, one that says "did not come" or
+  corrects it) x before or after the QT starts x the other line. Before, the
+  QT follows it at the next Save; after, the page says where the fish are
+  read and what to do, and doing it works.
+- **early-qt-helpers.php** — what they share. `eq_page()` draws the real
+  order page and gives what its script would post; `eq_save()` and
+  `eq_checkin()` type only into boxes that page has.

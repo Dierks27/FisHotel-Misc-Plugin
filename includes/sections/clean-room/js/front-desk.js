@@ -781,7 +781,12 @@
 		var s = strings || {};
 		var count = parseInt(item && item.count, 10) || 0;
 		var left = parseInt(item && item.left, 10) || 0;
-		var text = fmt(count === 1 ? (s.feedOne || '%1$s — %2$d tank with fish') : (s.feedMany || '%1$s — %2$d tanks with fish'), item ? item.label : '', count);
+		var early = ((item && item.early) || []).join('; '); // Fish not checked in yet (0.46.42): their tanks are never "with fish".
+		var withFish = count - (parseInt(item && item.uncounted, 10) || 0);
+		var text = fmt(withFish === 1 ? (s.feedOne || '%1$s — %2$d tank with fish') : (s.feedMany || '%1$s — %2$d tanks with fish'), item ? item.label : '', withFish);
+		if (early) {
+			text = withFish ? text + ' ' + (s.andWord || 'and') + ' ' + early : item.label + ' — ' + early;
+		}
 		if (left > 0 && left < count) {
 			text += ' · ' + fmt(s.leftN || '%d left', left);
 		}
@@ -2318,7 +2323,7 @@
 		// The scanned tank's building first; another building's order is marked and opens without the tank (0.46.38.1 review).
 		var rows = root.fhUnpack.unpackChoices(list, tankNumber && tank() ? tank().buildingId : 0, !!(tankNumber && tank())).slice(0, 3).map(function (row) {
 			var o = row.order;
-			return el('a', { class: 'fh-fd-unpack-entry' + (row.note ? ' is-other' : ''), href: unpackHref(o.id, row.withTank ? tankNumber : 0) }, [fmt(1 === o.lines ? t('unpackRowOne', 'Unpack %1$s · %2$d line, %3$d to go') : t('unpackRow', 'Unpack %1$s · %2$d lines, %3$d to go'), o.ref, o.lines, o.waiting) + (row.note ? ' · ' + row.note : '')]);
+			return el('a', { class: 'fh-fd-unpack-entry' + (row.note || o.desk ? ' is-other' : ''), href: unpackHref(o.id, row.withTank ? tankNumber : 0) }, [o.desk ? fmt(t('unpackDesk', 'Fish order %s: check it in at the desk'), o.ref) : fmt(1 === o.lines ? t('unpackRowOne', 'Unpack %1$s · %2$d line, %3$d to go') : t('unpackRow', 'Unpack %1$s · %2$d lines, %3$d to go'), o.ref, o.lines, o.waiting) + (row.note ? ' · ' + row.note : '')]);
 		});
 		if (list.length > 3) {
 			rows.push(el('a', { class: 'fh-fd-unpack-entry is-more', href: unpackHref('waiting', tankNumber), text: t('unpackAnother', 'Unpack another order…') }));
@@ -2454,7 +2459,7 @@
 		if (unpackUi && (cfg.waiting || []).length) {
 			// A fish order waits (0.46.36): its fish are checked in with Unpack, so they count with the order.
 			var waitingOrder = cfg.waiting[0];
-			app.appendChild(el('a', { class: 'fh-fd-unpack-band', href: unpackHref(cfg.waiting.length === 1 ? waitingOrder.id : 'waiting', cfg.waiting.length === 1 ? tankFor(waitingOrder) : tankFor({ buildingId: 0 })) }, [fmt(t('unpackBand', 'Fish from fish order %s? Unpack it — so they count with the order.'), cfg.waiting.length === 1 ? waitingOrder.ref : cfg.waiting.map(function (o) { return o.ref; }).join(' / '))]));
+			app.appendChild(el('a', { class: 'fh-fd-unpack-band', href: unpackHref(cfg.waiting.length === 1 ? waitingOrder.id : 'waiting', cfg.waiting.length === 1 ? tankFor(waitingOrder) : tankFor({ buildingId: 0 })) }, [waitingOrder.desk ? fmt(t('unpackDesk', 'Fish order %s: check it in at the desk'), cfg.waiting.map(function (o) { return o.ref; }).join(' / ')) : fmt(t('unpackBand', 'Fish from fish order %s? Unpack it — so they count with the order.'), cfg.waiting.length === 1 ? waitingOrder.ref : cfg.waiting.map(function (o) { return o.ref; }).join(' / '))]));
 		}
 
 		var screen = el('div', { class: 'fh-fd-screen' });
@@ -5029,6 +5034,22 @@
 		return node;
 	}
 
+	/* "Start QT today" for a fish order not checked in yet (0.46.42): one question, then its record says today. */
+	function earlyStart(one) {
+		if (!root.confirm(one.confirm)) {
+			return;
+		}
+		busy(true);
+		post('fishotel_cleanroom_act', { act: 'qtstart', tank: tank() ? tank().number : 0, early_order: one.order_id, via: 'qr' }).then(function (data) {
+			if (data.screen) {
+				state.screen = data.screen;
+			}
+			state.view = 'today';
+			render();
+			say(data.message || t('saved', 'Saved'));
+		}).catch(sayFailed).then(function () { busy(false); });
+	}
+
 	function todoBlock(block, tick) {
 		var temp = block.type === 'temp';
 		var meta = [];
@@ -5048,7 +5069,7 @@
 			meta.push(block.day_text);
 		}
 		if (temp) {
-			meta.push(block.fish > 0 ? fmt(t('fishN', '%d fish'), block.fish) : t('noFish', 'no fish in it'));
+			meta.push(block.fish > 0 ? fmt(t('fishN', '%d fish'), block.fish) : (block.early ? t('notCounted', 'fish not counted yet') : t('noFish', 'no fish in it')));
 		} else if (block.tanks > 0) {
 			meta.push(fmt(block.tanks === 1 ? t('tanksOne', '%d tank with fish') : t('tanksMany', '%d tanks with fish'), block.tanks));
 		}
@@ -5087,9 +5108,16 @@
 			// A late medication run moved the bath and the move (0.46.39): grey, never ticked, never counted.
 			node.appendChild(el('p', { class: 'fh-fd-fast fh-fd-moved', text: block.moved.text }));
 		}
+		(block.early || []).forEach(function (one) {
+			// Fish not checked in yet whose QT runs (0.46.42): one grey line per fish order, never ticked, never counted.
+			node.appendChild(el('p', { class: 'fh-fd-fast fh-fd-early' + (one.start ? ' fh-fd-qt-wait' : '') }, [
+				el('span', { text: one.text + ' ' }),
+				one.start ? el('button', { type: 'button', class: 'fh-fd-chip', text: t('qtStartToday', 'Start QT today'), on: { click: function () { earlyStart(one); } } }) : null
+			]));
+		});
 		if (!items.length) {
 			if (!fast) {
-				node.appendChild(el('p', { class: 'fh-fd-muted', text: temp ? t('nothingDueHere', 'Nothing is due on this tank today.') : t('noFishSystem', 'No fish in this system — nothing is due.') }));
+				node.appendChild(el('p', { class: 'fh-fd-muted', text: temp ? t('nothingDueHere', 'Nothing is due on this tank today.') : (block.early ? t('nothingDueSystem', 'Nothing is due in this system today.') : t('noFishSystem', 'No fish in this system — nothing is due.')) }));
 			}
 			return node;
 		}

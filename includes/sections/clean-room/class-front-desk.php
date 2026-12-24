@@ -673,6 +673,9 @@ class Front_Desk {
 			'tankN'              => __( 'tank %d', 'fishotel-misc-plugin' ),
 			'nothingDueHere'     => __( 'Nothing is due on this tank today.', 'fishotel-misc-plugin' ),
 			'noFishSystem'       => __( 'No fish in this system — nothing is due.', 'fishotel-misc-plugin' ),
+			'nothingDueSystem'   => __( 'Nothing is due in this system today.', 'fishotel-misc-plugin' ),
+			'notCounted'         => __( 'fish not counted yet', 'fishotel-misc-plugin' ),
+			'andWord'            => __( 'and', 'fishotel-misc-plugin' ),
 		);
 	}
 
@@ -1386,7 +1389,7 @@ class Front_Desk {
 		$today    = Clean_Room::today();
 		$tank     = $tankn > 0 ? $store->tank_by_number( $tankn ) : null;
 
-		if ( ! in_array( $act, array_merge( array( 'undo', 'alias', self::MISSED_ACT ), self::UNPACK_ACTS ), true ) && ! in_array( $act, Temp_Tanks::ACTS, true ) && ( ! $tank || 'offline' === $tank['status'] ) ) {
+		if ( ! in_array( $act, array_merge( array( 'undo', 'alias', self::MISSED_ACT ), self::UNPACK_ACTS ), true ) && ! in_array( $act, Temp_Tanks::ACTS, true ) && ! ( 'qtstart' === $act && self::int( $raw, 'early_order' ) > 0 ) && ( ! $tank || 'offline' === $tank['status'] ) ) {
 			wp_send_json_error( array( 'message' => __( 'That tank is not in the layout.', 'fishotel-misc-plugin' ) ), 400 );
 		}
 
@@ -2296,6 +2299,14 @@ class Front_Desk {
 	 * @return array
 	 */
 	private static function act_qtstart( array $ctx, array $raw ) {
+		if ( self::int( $raw, 'early_order' ) > 0 ) {
+			// "Start QT today" for a fish order not checked in yet (0.46.42): its record, no group.
+			$out = Early_Qt_Order::start_today( $ctx['store'], self::int( $raw, 'early_order' ), (array) $ctx['base'], (string) $ctx['today'], (array) $ctx['settings'] );
+			return '' !== $out['error'] ? array( 'error' => $out['error'] ) : array(
+				'message'   => $out['message'],
+				'event_ids' => array(),
+			);
+		}
 		$ids = isset( $raw['stay_ids'] ) ? $raw['stay_ids'] : array();
 		$ids = is_array( $ids ) ? $ids : explode( ',', (string) $ids );
 		$ids = array_values( array_unique( array_filter( array_map( 'absint', $ids ) ) ) );
@@ -3606,6 +3617,8 @@ class Front_Desk {
 		return array(
 			'unpackTitle'    => __( 'Unpacking %s', 'fishotel-misc-plugin' ),
 			'unpackRow'      => __( 'Unpack %1$s · %2$d lines, %3$d to go', 'fishotel-misc-plugin' ),
+			/* translators: %s: fish order ref */
+			'unpackDesk'     => __( 'Fish order %s: check it in at the desk', 'fishotel-misc-plugin' ),
 			'unpackRowOne'   => __( 'Unpack %1$s · %2$d line, %3$d to go', 'fishotel-misc-plugin' ),
 			'unpackAnother'  => __( 'Unpack another order…', 'fishotel-misc-plugin' ),
 			'unpackBand'     => __( 'Fish from fish order %s? Unpack it — so they count with the order.', 'fishotel-misc-plugin' ),

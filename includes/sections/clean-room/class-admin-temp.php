@@ -1373,8 +1373,14 @@ class Admin_Temp {
 	 */
 	public static function feed_text( array $item ) {
 		$count = (int) ( $item['count'] ?? 0 );
+		$early = implode( '; ', (array) ( $item['early'] ?? array() ) ); // Fish not checked in yet (0.46.42): their tanks are never "with fish".
+		$with  = $count - (int) ( $item['uncounted'] ?? 0 );
 		/* translators: 1: the feeding step, 2: number of tanks */
-		$text = sprintf( _n( '%1$s — %2$d tank with fish', '%1$s — %2$d tanks with fish', $count, 'fishotel-misc-plugin' ), (string) $item['label'], $count );
+		$text = sprintf( _n( '%1$s — %2$d tank with fish', '%1$s — %2$d tanks with fish', $with, 'fishotel-misc-plugin' ), (string) $item['label'], $with );
+		if ( '' !== $early ) {
+			/* translators: 1: "Feed — 2 tanks with fish", 2: "fish order 2027-A1, not checked in yet" */
+			$text = 0 === $with ? (string) $item['label'] . ' — ' . $early : sprintf( __( '%1$s and %2$s', 'fishotel-misc-plugin' ), $text, $early );
+		}
 		$left = (int) ( $item['left'] ?? 0 );
 		if ( $left > 0 && $left < $count ) {
 			/* translators: %d: tanks still to feed */

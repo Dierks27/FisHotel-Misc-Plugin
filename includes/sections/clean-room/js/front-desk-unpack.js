@@ -1157,7 +1157,7 @@
 
 		function needsWhen() {
 			var o = u.screen ? u.screen.order : null;
-			return !!(o && o.nothingIn && !o.closed && !(u.when && u.when.received));
+			return !!(o && o.nothingIn && !o.closed && !o.desk && !(u.when && u.when.received));
 		}
 
 		/* The orders waiting: one opens by itself, several ask, none says so. */
@@ -1186,7 +1186,7 @@
 				var o = row.order;
 				return el('button', { type: 'button', class: 'fh-fd-unpack-order', on: { click: function () { open(o.id, u.thenOpen); } } }, [
 					el('strong', { text: o.ref }),
-					' · ' + [o.supplier, o.origin, o.lines + (1 === o.lines ? ' line' : ' lines'), o.received ? 'received ' + kit.usDate(o.received) : (o.orderDate ? 'ordered ' + kit.usDate(o.orderDate) : ''), row.note].filter(Boolean).join(' · ')
+					' · ' + [o.supplier, o.origin, o.lines + (1 === o.lines ? ' line' : ' lines'), o.received ? 'received ' + kit.usDate(o.received) : (o.orderDate ? 'ordered ' + kit.usDate(o.orderDate) : ''), row.note, o.desk ? 'check in at the desk' : ''].filter(Boolean).join(' · ')
 				]);
 			})));
 			kit.bar([wetButton(t('allTanks', 'All tanks'), 'fh-fd-btn--quiet', function () { root.location.href = cfg.baseUrl; })]);
@@ -1281,7 +1281,7 @@
 				(received ? 'Received ' + kit.usDate(received) + ' · ' : '') + c.in + ' of ' + c.total + ' lines in · ' + leftText(c, u.screen.lines) + (u.when && o.nothingIn ? (u.when.qtLate ? ' · ' + qtWord(u.when.qtStart, state.screen.today) + kit.usDate(u.when.qtStart) : '') : (o.qtStart ? ' · ' + qtWord(o.qtStart, state.screen.today) + kit.usDate(o.qtStart) : ''))
 			]));
 			var late = lateNote(received, state.screen.today, kit.usDate);
-			if (late && !o.closed) {
+			if (late && !o.closed && !o.desk) {
 				// Fish confirmed days after they came in (0.46.38.1): said where it cannot be missed.
 				app.appendChild(el('p', { class: 'fh-fd-warn fh-fd-unpack-late', text: late + ' — every bag goes in dated ' + kit.usDate(received) + '.' }));
 			}
@@ -1289,10 +1289,10 @@
 				// What the last bag did, whole: the status line at the foot holds one line only.
 				app.appendChild(el('p', { class: 'fh-fd-unpack-last', text: u.lastSaid }));
 			}
-			if (o.refusal && !(o.nothingIn && !o.closed && u.when && u.when.received)) { // Nothing in yet: the day just answered is the order's Received day.
+			if (o.refusal && (o.desk || !(o.nothingIn && !o.closed && u.when && u.when.received))) { // Nothing in yet: the day just answered is the order's Received day.
 				app.appendChild(el('p', { class: 'fh-fd-warn fh-fd-unpack-refusal', text: o.refusal }));
 			}
-			var canBag = !o.closed && (o.dayOk || o.nothingIn);
+			var canBag = !o.closed && !o.desk && (o.dayOk || o.nothingIn); // desk (0.46.42): its QT runs already — the refusal says where to check it in.
 			if (offerSayBag(canBag, c, u.screen.lines)) {
 				app.appendChild(el('button', { type: 'button', class: 'fh-fd-say-bag', on: { click: startVoice } }, [voiceApi() ? '🎤  ' + t('sayBag', 'Say a bag') : '⌨  ' + t('typeBag', 'Type a bag')]));
 				app.appendChild(el('p', { class: 'fh-fd-muted fh-fd-say-like', text: t('sayLike', 'Say it like: "Check in a 6 inch Blonde naso into Tank 511"') }));

@@ -163,7 +163,12 @@ $fh_temp_done = false;
 						<?php endif; ?>
 					</header>
 
-					<?php if ( '' !== Todo::fast_text( $todo, (int) $fh_building['id'] ) ) : // Its fish ship today: no Feed, and why. ?>
+					<?php
+					foreach ( Todo::early_board( (array) $todo, 'b' . (int) $fh_building['id'] ) as $fh_early ) {
+						echo '<p class="fh-cr-fast fh-cr-early">' . esc_html( $fh_early ) . "</p>\n\t\t\t\t\t"; // Fish not checked in yet whose QT runs (0.46.42).
+					}
+					if ( '' !== Todo::fast_text( $todo, (int) $fh_building['id'] ) ) : // Its fish ship today: no Feed, and why.
+						?>
 						<p class="fh-cr-fast"><?php echo esc_html( Todo::fast_text( $todo, (int) $fh_building['id'] ) ); ?></p>
 					<?php endif; ?>
 

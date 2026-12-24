@@ -3413,3 +3413,55 @@ body.fh-dark-admin a.fh-cr-needed-count:focus {
 .fh-cr-order .fh-cr-grid tr.fh-cr-line.is-gone .fh-cr-input:focus {
 	opacity: 1;
 }
+
+/* The QT runs before the count (0.46.42): where the fish are, a row under the buttons; the row that says it runs. */
+.fh-cr-where {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 4px 12px;
+	flex-basis: 100%;
+	font-size: 13px;
+	color: var(--fh-text-primary, #e0e0e0);
+}
+
+.fh-cr-where[hidden] {
+	display: none;
+}
+
+.fh-cr-where label {
+	white-space: nowrap;
+}
+
+.fh-cr-where__hint {
+	flex-basis: 100%;
+}
+
+.fh-cr-early-row {
+	margin: 0 0 14px;
+	padding: 10px 14px;
+	border-left: 4px solid #00a0d2;
+	background: rgba(0, 160, 210, 0.08);
+	font-size: 14px;
+	line-height: 1.5;
+	overflow-wrap: anywhere;
+}
+
+.fh-cr-early-row p {
+	margin: 0;
+}
+
+.fh-cr-early-row__acts {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px 10px;
+}
+
+.fh-cr-early-row p + .fh-cr-early-row__acts {
+	margin-top: 8px;
+}
+
+.fh-cr-early {
+	overflow-wrap: anywhere;
+}

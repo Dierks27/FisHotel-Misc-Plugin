@@ -627,9 +627,10 @@ class Splits {
 	 * @param array   $base     actor_id, source.
 	 * @param string  $today    Site date.
 	 * @param array   $settings Settings.
+	 * @param string  $at       UTC time of the moves ('' = now; 0.46.42: an order whose QT ran before its count — with the arrival).
 	 * @return array{made: array[], errors: string[]} made: qty, tank, tank_id, stay_id, event_ids.
 	 */
-	public static function apply( $store, $stay_id, array $parts, array $base, $today, array $settings ) {
+	public static function apply( $store, $stay_id, array $parts, array $base, $today, array $settings, $at = '' ) {
 		$out = array(
 			'made'   => array(),
 			'errors' => array(),
@@ -653,7 +654,7 @@ class Splits {
 				continue;
 			}
 
-			$split = $store->split_stay( $stay, $qty, $to, $base, $today, $settings );
+			$split = '' === (string) $at ? $store->split_stay( $stay, $qty, $to, $base, $today, $settings ) : $store->split_stay( $stay, $qty, $to, $base, $today, $settings, '', (string) $at );
 			if ( ! $split ) {
 				/* translators: 1: species, 2: tank number */
 				$out['errors'][] = sprintf( __( '%1$s: the split to Tank %2$s could not be recorded.', 'fishotel-misc-plugin' ), (string) $stay['species'], (string) $to['number'] );

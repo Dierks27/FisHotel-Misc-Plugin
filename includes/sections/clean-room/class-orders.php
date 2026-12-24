@@ -574,6 +574,7 @@ class Orders {
 				}
 				$line['live']         = (int) $f['live'];
 				$line['sold']         = (int) $f['sold'];
+				$line['doa_stored']   = (int) ( $line['doa_stored'] ?? ( $line['qty_doa'] ?? 0 ) );
 				$line['survived']     = (int) $f['survived'];
 				$line['doa']          = $doa;
 				$line['qty_survived'] = (int) $f['survived'];
@@ -826,7 +827,8 @@ class Orders {
 	 *               (Splits::apply()['made']), qt_event_id (only when a QT start note was written),
 	 *               doa_event_id (only when a DOA loss was written), checkin_event_id and reused
 	 *               (a line's emptied group taken again — emptied_lines());
-	 *               qt_start: the QT start written ('' = none).
+	 *               qt_start: the QT start written ('' = none); early (true, 0.46.42): the QT of this order ran before
+	 *               this check-in; refused (true): nothing was written, the reason is in errors.
 	 */
 	public static function check_in( $store, array $order, $today, array $settings, array $base, $default_per_box = Costing::DEFAULT_PER_BOX, array $opts = array() ) {
 		$result = array(
@@ -866,6 +868,29 @@ class Orders {
 			$date = (string) $today; // A check-in cannot be in the future.
 		}
 		$result['date'] = $date;
+
+		// The QT of this order ran before its count (0.46.42): its record says the day and the water of each line;
+		// everything it asks is checked here, before anything is written.
+		$over = null;
+		if ( 'import' !== (string) ( $base['source'] ?? '' ) && isset( Early_Qt::index()[ (int) ( $order['id'] ?? 0 ) ] ) ) {
+			$mine = array();
+			foreach ( (array) $order['lines'] as $line ) {
+				if ( empty( $line['stay_id'] ) && (int) ( $line['qty_received'] ?? 0 ) > 0 && ! in_array( (int) $line['id'], $hold, true ) && ( null === $only || in_array( (int) $line['id'], $only, true ) ) ) {
+					$mine[] = (int) $line['id'];
+				}
+			}
+			$over = Early_Qt_Order::take_over( $store, $order, $mine, $date, isset( $opts['qt_start'] ) && is_scalar( $opts['qt_start'] ) ? trim( (string) $opts['qt_start'] ) : '', self::spa_tanks( $store ), Splits::plans( array_column( $order['lines'], 'id' ) ), $today );
+			if ( null !== $over && '' !== $over['error'] ) {
+				$result['errors'][] = $over['error'];
+				$result['refused']  = true;
+				return $result;
+			}
+			if ( null !== $over ) {
+				$main             = Early_Qt::main_day( $over['set'] );
+				$opts['qt_start'] = 1 === count( array_unique( array_column( $over['set'], 'qt' ) ) ) && in_array( Replay::qt_start_check( $main, null, $date, $today, 'in_qt' ), array( 'ok', 'same' ), true ) ? $main : ''; // For the words; each group takes its water's day below.
+				$result['early']  = true;
+			}
+		}
 
 		// Start QT late (0.46.36): checked against the Received day this check-in uses, before anything is written.
 		$qt_day = isset( $opts['qt_start'] ) && is_scalar( $opts['qt_start'] ) && '' !== trim( (string) $opts['qt_start'] ) ? Qt_Start::checkin_day( $opts['qt_start'], $date, $today ) : array(
@@ -943,7 +968,7 @@ class Orders {
 			$parts = isset( $plans[ (int) $line['id'] ] ) && is_array( $plans[ (int) $line['id'] ] ) ? $plans[ (int) $line['id'] ] : array();
 			$tank  = Splits::first_tank( $store, $parts );
 			if ( ! $tank ) {
-				$tank = self::pick_tank( $spa, $occupied, $order['building_id'] ?? null, $line['tank_id'] ?? null );
+				$tank = self::pick_tank( null !== $over ? Early_Qt_Order::tanks_for( $over, $line ) : $spa, $occupied, $order['building_id'] ?? null, $line['tank_id'] ?? null );
 			}
 			if ( ! $tank ) {
 				/* translators: %s: species */
@@ -1047,15 +1072,16 @@ class Orders {
 			// QT starts later than the fish arrived: the group's QT start, before its split moves (the sisters carry it).
 			// An emptied group that still has a QT start of its own is put back to the one this check-in gives.
 			$qt_event = 0;
+			$qt_here  = null !== $over ? Replay::qt_start_value( (string) ( $over['set'][ Missed::tank_water( $tank ) ]['qt'] ?? '' ), $date ) : $qt_day['day'];
 			$own_qt   = $reused && Replay::is_date( $reused['qt_start_override'] ?? null ) ? (string) $reused['qt_start_override'] : '';
-			if ( ( '' !== $qt_day['day'] || '' !== $own_qt ) && $own_qt !== $qt_day['day'] && $qty > $doa ) {
+			if ( ( '' !== $qt_here || '' !== $own_qt ) && $own_qt !== $qt_here && $qty > $doa ) {
 				$noted = $store->record_event(
 					$stay_id,
 					array_merge(
 						$base,
 						array(
 							'type' => 'note',
-							'note' => Replay::NOTE_QT_START . $qt_day['day'],
+							'note' => Replay::NOTE_QT_START . $qt_here,
 						)
 					),
 					$today,
@@ -1073,11 +1099,23 @@ class Orders {
 				'errors' => array(),
 			);
 			if ( Splits::is_split( $parts ) ) {
-				$split = Splits::apply( $store, $stay_id, $parts, $base, $today, $settings );
+				$split = Splits::apply( $store, $stay_id, $parts, $base, $today, $settings, null !== $over ? $event_at : '' );
 				foreach ( $split['made'] as $made ) {
 					$occupied[] = (int) $made['tank_id'];
 				}
 				$result['errors'] = array_merge( $result['errors'], $split['errors'] );
+			}
+			if ( null !== $over && $qty > $doa ) {
+				// Each new group says since when it is known: what To do asked and what was answered before the count stay its own.
+				Early_Qt_Order::note_group( $store, $over, $stay_id, (int) $tank['id'], $base, $today, $settings );
+				foreach ( $split['made'] as $made ) {
+					$there = Replay::qt_start_value( (string) ( $over['set'][ Missed::tank_water( (array) $store->tank( (int) $made['tank_id'] ) ) ]['qt'] ?? '' ), $date );
+					if ( $there !== $qt_here ) {
+						// The QT started on another day in that building: this part has that day, not the one it carries from the first tank.
+						$store->record_event( (int) $made['stay_id'], array_merge( $base, array( 'type' => 'note', 'note' => Replay::NOTE_QT_START . $there ) ), $today, $settings );
+					}
+					Early_Qt_Order::note_group( $store, $over, (int) $made['stay_id'], (int) $made['tank_id'], $base, $today, $settings );
+				}
 			}
 			if ( 'order' === $source && ! isset( $posted[ (int) $line['id'] ] ) ) {
 				// What this fish did this time is what its next line offers: split, and whether that
@@ -1128,6 +1166,7 @@ class Orders {
 				// landed cost of the order as it now stands, as when the last line goes in through a bag.
 				Unpack_Bag::refresh_landed( $store, (int) $order['id'], $today, $settings );
 			}
+			Early_Qt_Order::settle( $store, (int) $order['id'], $today, $settings, 'import' !== (string) ( $base['source'] ?? '' ) ); // Its last fish to count: its QT record is not read any more (also one that was stopped). Every check-in but the import's runs under the lock.
 		}
 
 		return $result;

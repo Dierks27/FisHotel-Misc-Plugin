@@ -648,6 +648,9 @@ per group, only where the value really changes):
   lapse when its day is over. Check in received fish still uses what is
   on the page; a check-in that made groups forgets the kept choice, and so
   does deleting the order. The phone's Unpack does not read it (yet).
+  Since 0.46.42 the control is also on the page of an order with fish not
+  counted yet, and a Save that knows where they are runs their QT from
+  that day (*The QT runs before the count*).
 - **The day chosen for the whole order is kept** (0.46.37): the phone's
   "When did these fish come in?" with Start QT late, the tick beside
   Check in received fish and the QT start card write it to the option
@@ -2805,6 +2808,242 @@ read from. Nowhere else, and never on the shop's pages.
   already set for a later day), not a fish order still to come.
 - Two medications in one jar, or one medication in two rows of the list,
   are two counts.
+
+## The QT runs before the count (0.46.42)
+
+"I want to be able to still start the QT and not have the whole system
+wait on me to check them in." A batch comes in, its QT start day is set on
+the fish order, and the fish are counted days later. From the QT start day
+the lists treat them as fish that are checked in.
+
+**The rules, in plain words**
+
+- **What starts it.** Save on the fish order page, when the order has
+  fish not counted yet, a Received date, a QT start day (the tick **Start
+  QT late** and its day; the Received day itself is fine) and a water for
+  every such line: a **Tank** on the line, a **Split** plan, or a building
+  ticked under **Where these fish are now**. The boxes follow the order's
+  own Spa building until they are touched. Both Spa buildings may be
+  ticked. Nothing is guessed: with a line that has no water, or with no
+  Received date, the day is only kept for the check-in and the Save says
+  what is missing. A Save that goes first for Check in received fish, Tie
+  or Correct the fish starts and changes nothing.
+- **From that day** each building it runs in has their steps on To do
+  (desk and phone), once per water, on their own QT day — the weekday
+  rule and "N days after a step" count from their QT start —, with the
+  amount box, the copper reading box on a test day and **Feed**. One grey
+  line per fish order and building: "Not checked in yet: fish order
+  2027-A1 (Reef Supply Co) — Test Goby, Test Blenny. QT day 3, since
+  01-04-27. …". With both buildings ticked and a line with no tank, it
+  names the order only, also where other lines name their tank: nobody
+  said which fish is where, and a part must not read as all of them. The
+  Board shows a shorter one under the building, with how many were ordered
+  when that is known; of a Split plan each water shows its own part. Never
+  ticked, never counted; no tank card shows a fish.
+- **Before the QT start day** they are fed and nothing else is due; **Start
+  QT today** beside the line (desk and phone) starts every building of that
+  order whose QT is still to start. One that runs already keeps its day.
+- **The two buildings may be on different days** (an answer under Missed
+  moves one of them). The order page says both. Another day saved there
+  changes only the building whose QT is still to start, and the notice says
+  which one stays; once both run it changes both.
+- **Missed steps** are watched for them as for a group: a missed line, a
+  run that moves or starts over, the bath day, "QT has not started" with
+  its answers (which then move the order's record), the Not checked list
+  (a temporary tank; a quarantine already running there from another day).
+  On the shelf's "need" counts them.
+- **Nothing about the fish is stored before the count**: no group, no
+  number, no line, no order field, no cost, no shop stock, no price, no
+  customer day or text.
+- **The check-in** is the desk's Check in received fish. Each group is
+  received on the order's Received date, on the QT start of the water it
+  goes into, and takes over everything: the lists read the same before and
+  after it. Fish that died before the count are typed as DOA there. A line
+  that names a tank goes into that tank; a line left on auto gets one in the
+  ticked buildings only. A tank in a building the QT did not run in stops
+  the whole check-in before anything is written: "Nothing was checked in.
+  Test Goby (Tank 512) is in Building 500, but its QT has run in Building
+  600 since 01-04-27. Choose a tank in Building 600, or check it in there
+  and then move it." Several such lines are one sentence. It stays on the
+  page until the next press. A building ticked on the page and not saved
+  stops the check-in too, and it says so. Another QT start typed at the
+  check-in is a change made today; the page asks first. With the Received
+  date emptied nothing is checked in: "Type the Received date and Save
+  first."
+- **A temporary tank taken down before the count** (it was the only place of
+  these fish): To do asks nothing for them, so neither the order page nor
+  the list says that their QT runs. The page's row, and a check-in, say
+  "Say where they stand and Save. Their QT start stays 01-04-27.", and to
+  press **Edit split** on a line whose split still names that tank (its Save
+  is refused until then, as before).
+- **Check in on a page left open.** The QT of the order was started, stopped
+  or moved since the page was drawn (another tab, the phone, an answer under
+  Missed): nothing is checked in and the QT stays as it is. The counts typed
+  there are saved, the page is drawn again and says so; press Check in
+  received fish once more.
+- **Some lines counted, others not**: the counted ones are groups, the
+  grey line names the rest. A building where no line ends up stops asking
+  once every line is checked in.
+- **Changes.** Another day saved on the order: the days already gone are
+  judged on the new day. Another building ticked: read as if they had
+  stood there all along (nothing To do never asked there turns red). Once
+  the QT has started, a tank typed on a line outside the ticked buildings
+  never moves it: the Save says so, and with that building ticked and saved
+  it runs there. Before it has started the QT follows the tank at the next
+  Save, also when a check-in that was refused had stored it. **Stop** on the
+  order page's row: To do asks nothing more, also after a Save with counts or
+  tanks typed for the check-in, or when a check-in was made and taken back
+  since; another day or another building saved starts it again. **Take
+  back** undoes the last press (not once some of
+  the fish are checked in; then the QT start card changes groups and
+  uncounted fish together). Unticking Start QT late on a running order is
+  refused with "Press Stop on the QT row to stop it."
+- **The Undo of a check-in** gives the line back: not checked in yet again,
+  its answers kept, on the QT start its group had, also when that was moved
+  after the check-in — and moved back since: a day that is not judged any
+  more stays so. Checked in again it goes into the tank it was in, a
+  temporary one too: the line's **Tank** box shows that tank as chosen, and a
+  Save with nothing typed leaves it there. Another tank typed and saved by
+  mistake: the box still offers it. That temporary tank taken down
+  since: the page's row says so, and in which building To do reads the fish
+  now. A line with nothing in **Ordered** waits again like any
+  other. Only a fish nobody ordered, whose bags were all put in and taken
+  back on the phone, does not: nothing waits for it there either, and a Save
+  does not name its tank or its building (until a Received number is typed
+  for it).
+- **A bag put in with the phone before the QT of its order ran, taken back
+  after**: its fish go on where they stood, on the QT start their group had
+  — where others of the order wait in that water, on the day of those — and
+  they are counted at the desk.
+- **A late bag taken back** (every fish of the order is in, one more bag was
+  put in with the phone, then Undo) changes nothing here: the line is still
+  in. The same for the part of a split in another tank.
+- **Counted again at the desk.** While such an order is open, a line whose
+  check-in, or whose bags, were taken back has its boxes **Received**,
+  **DOA** and **Tank** on the order page again: type them, Save, Check in
+  received fish. The phone sends to the desk for it. An order whose QT never
+  ran before its count shows them as plain figures, as before.
+- **A closed order whose check-in is taken back**: nothing is asked and no
+  screen says that its QT runs. Opened again, the fish are not checked in
+  yet, on the QT start their group had.
+- **Received 0** ("did not come"): nothing is asked for that line, and after
+  the last one nothing for the order. A tank typed on it says and moves
+  nothing, and neither the Save nor History names its building. Corrected
+  later, its QT goes on as if
+  the 0 had never been typed: same building, same day, same missed lines.
+- **A Save that changes nothing about the QT** (no other day, building or
+  tank) writes nothing about it, however many lines were counted meanwhile,
+  and never starts one that was stopped or taken back.
+- **A line added after everything was counted** starts nothing by itself.
+  Its own Start QT late, saved, is one more press of the same order.
+- **Two people at the same moment**: every press goes one after the other
+  and reads what the one before it wrote. A page drawn before another
+  window changed the QT says so and is drawn again.
+- **The phone** does not take bags of an order whose QT runs: "Check them
+  in at the desk: Systems, Fish orders, this order, Check in received
+  fish." Its row on the tank screen says so before it is tapped. With some
+  of the fish in, it says that the others come first. Once every line is in
+  (or did not come), it takes one more bag of a line that is in, and sends to
+  the desk only for a line with no fish in a tank.
+- **The list of fish orders** says "QT since 01-04-27 · not checked in yet"
+  beside such an order.
+- **A day kept before this update** starts nothing by itself: the order
+  page says it is kept and offers **Run the QT from 01-04-27 now**.
+
+**How it is built.** `class-early-qt.php` reads, `class-early-qt-order.php`
+writes.
+
+- *The record*: a tank-log `note` on each water where such fish stand, a
+  sentence for History that names them and a hidden marker, one set per
+  press: ` · earlyqt:run|o41|3|<Received>|
+  b12t<QT start>,b14l<QT start>` (order, press, and every water of that
+  press; `t` = a ticked building, `l` = only lines that name a tank there;
+  `~<first>~<known>` behind a day: the days of a group whose check-in was
+  taken back), `earlyqt:stop|o41|4`, `earlyqt:off|o41|5|4` (press 5 takes
+  back press 4). A new start reads the order's old notes first and goes on
+  counting from them.
+  `Early_Qt::states()` folds them: what runs, and since which day it is
+  known in each water.
+- *The index*: option `fishotel_cleanroom_early_qt` (order id => note ids).
+  Autoloaded on purpose: a site that has none asks the database nothing.
+  It goes with the last uncounted line (`Early_Qt_Order::settle()`, after a
+  Save, a check-in, a tie, a bag, a delete); with only "did not come" lines
+  left the entry sleeps (`{ ids, lines }`; `lines` = those with no fish in a
+  tank, the only ones the phone sends to the desk for) and no page reads
+  anything for it. A closed order sleeps too, and one with groups that know
+  nothing of the record: of the phone's bags, or counted while it was
+  stopped. The Undo of an arrival wakes it only
+  when that line has no fish left (`Early_Qt_Order::given_back()`). Lost, the
+  order page finds the notes again. Every write holds the lock of a check-in
+  and reads the option again under it (`Early_Qt::fresh()`).
+- *Stand-ins*: `Early_Qt::stand_ins()` (pure) makes one array per order and
+  water with a group's fields and an id below 0.
+  `Store::missed_history()` hands them on as `early`, beside the groups,
+  never in a tank's occupants: `Missed::room()`, `Todo::build()`,
+  `Dose::waters()` and `Shelf_Need` take them. No reader of stock, prices,
+  costs, Stats, reservations or the customers' pages does
+  (`tests/early-qt-test.php` reads the source for it).
+- *Answers* name such fish `o41b12` (order and water) where a group is
+  named by its id.
+- *The hand-over*: one hidden event per new group, `early_qt:o41b12|<first
+  known>|<known>|<QT start>` (`Replay::NOTE_EARLY`). `Early_Qt::known_events()`
+  reads the check-in's own events as known since then, and an answer given
+  under the order's name counts for the group.
+- *Which page*: the order page posts the press it was drawn with
+  (`early_gen`) with Save, Stop, Take back and the check-in;
+  `Early_Qt_Order::behind()` refuses a check-in whose press is not the last
+  one, before the day it posts is used.
+- *Cost*: while an order waits, four reads per page (its notes, the orders,
+  their lines, the Split plans); none otherwise.
+
+### Known limits (0.46.42)
+
+- The water is what was said on the order. A real move before the count
+  cannot be written with its day: check the fish in first, then move them.
+- Fish not counted have no tank, so Feed is ticked for the building ("All
+  fed"), unless a line names its tank.
+- One order has one QT start per building: with two check-ins of one order
+  taken back whose groups were on different days, both are on the day of the
+  first one. The same when other fish of that order still wait to be counted
+  there: their day stays. And when their temporary tank is taken down and the
+  only other line, in a building, "did not come": they are read in that
+  building, on its day.
+- An emptied group (its arrival taken back) whose fish are not on such an
+  order still counts as "a quarantine already running" on its old QT start,
+  as on 0.46.41: other groups moved to a later day can then land on the Not
+  checked list. Fish of an order whose QT runs before the count do not.
+- Two groups on the same QT day in one building with different dose words
+  (one of them on the Not checked list) share one line, which shows the
+  words of the first by tank, as before; after the check-in it can be the
+  other group's words. The step and its tick are the same.
+- After **Stop** the building's To do says "No fish in this system" when
+  nothing else is in it, as for any fish not checked in; the order page says
+  that the QT is stopped. The building boxes there are empty then, and a
+  check-in puts lines with no tank where it did on 0.46.41: the order's own
+  Spa building first, else any empty Spa tank.
+- Fish in both ticked buildings: a building that turns out to hold none of
+  them asked for its steps until the last line was checked in.
+- A checked-in line whose arrival was taken back keeps its typed counts:
+  the order page does not change the counts of a line that had a group
+  (as before). With nothing in Ordered, the phone's list of orders to unpack
+  does not count that line (as before): it is checked in at the desk anyway.
+- The last line of an order typed as all dead (Received 5, DOA 5), then the
+  loss taken back in History: the fish are on QT start = Received, not on
+  the order's own. Change the QT start on their group.
+- With the two buildings on different days and the earlier one counted, the
+  list of fish orders and the phone still say the order's earliest day; the
+  order page's row says the right one.
+- An order that was stopped and wholly counted, then a line added with a tank
+  typed on it: the Save starts its QT, and says so. Press Stop if not wanted.
+- A temporary tank taken down before the count, and a Tank then given to
+  every line that waits: a line typed as Received 0, or a wrong fish whose
+  bag was taken back, still makes the Save ask for a building. Tick it and
+  save.
+- Rolled back to 0.46.41: the record reads as notes with their marker in
+  History, nothing asks for these fish, and the kept day is there for the
+  check-in. Forward again, it runs on. Wholly checked in while
+  rolled back, then forward: the list of fish orders says "not checked in
+  yet" until that order is saved once.
 
 ## Missed steps in quarantine (0.46.39)
 
@@ -6996,6 +7235,10 @@ clean-room/
 │                           to ship day), in words, for the staff screens and the Today page
 ├── class-courses.php       PURE (0.46.39): a medication's run — its rule, its plan on a schedule, the walk
 │                           of the real doses (due, last day, broken, done, the shift of the finish, extras)
+├── class-early-qt.php      (0.46.42) the QT runs before the count: the record's marker and what it says,
+│                           the index, the stand-ins (pure), the hidden note of a group, the words
+├── class-early-qt-order.php (0.46.42) the fish order's side: Save, Stop, Take back, Start QT today, the
+│                           order page's row, what the check-in takes over
 ├── class-missed.php        (0.46.39) what was missed in quarantine: the option and fences, the answer
 │                           marker, Missed::room() (pure: every water's runs, missed lines, held groups,
 │                           today's steps, the finish shift), the answers (desk and phone), the words the

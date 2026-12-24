@@ -147,6 +147,15 @@ class Replay {
 	const NOTE_QT_START = 'qt_start:';
 
 	/**
+	 * A note event starting with this says the group's QT ran before it was
+	 * checked in (0.46.42, Early_Qt::group_note()): the days its order's
+	 * record was known since. The replay reads nothing of it.
+	 *
+	 * @var string
+	 */
+	const NOTE_EARLY = 'early_qt:';
+
+	/**
 	 * How many days after the Received day QT may start (a WRITE check of
 	 * qt_start_check() only — never a replay rule, so changing it never
 	 * re-reads history). The owner's decision 2 of 0.46.36: 14. Change it

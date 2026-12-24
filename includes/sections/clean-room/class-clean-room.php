@@ -296,6 +296,8 @@ namespace FisHotel\Misc\Sections\Clean_Room {
 			require_once self::path() . 'class-tie.php';
 			require_once self::path() . 'class-qt-start.php';
 			require_once self::path() . 'class-courses.php';
+			require_once self::path() . 'class-early-qt.php';
+			require_once self::path() . 'class-early-qt-order.php';
 			require_once self::path() . 'class-missed.php';
 			require_once self::path() . 'class-shelf.php';
 			require_once self::path() . 'class-shelf-need.php';
@@ -409,6 +411,8 @@ namespace FisHotel\Misc\Sections\Clean_Room {
 			// Unpack on the phone (0.46.36): any Undo of a bag (the phone's, the History tab's) puts its
 			// line's received / DOA counts right. Any other event returns at once, without a query.
 			add_action( 'fishotel_cleanroom_event_recorded', array( Unpack_Bag::class, 'on_event_recorded' ), 10, 4 );
+			// The QT runs before the count (0.46.42): the Undo of such a check-in gives its line back to the record.
+			add_action( 'fishotel_cleanroom_event_recorded', array( Early_Qt::class, 'on_event_recorded' ), 10, 4 );
 
 			$front = new Front_Desk();
 			$front->init();

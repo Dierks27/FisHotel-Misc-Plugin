@@ -1090,7 +1090,7 @@ class Fake_Store {
 		return $this->record_event( (int) $stay['id'], array_merge( $base, $comp, array( 'event_at' => $at ) ), $today, $settings );
 	}
 
-	public function split_stay( array $stay, $qty, array $to_tank, array $base, $today, array $settings, $reason = '' ) {
+	public function split_stay( array $stay, $qty, array $to_tank, array $base, $today, array $settings, $reason = '', $at = '' ) {
 		$qty = (int) $qty;
 		if ( $qty < 1 || $qty >= (int) $stay['qty_live'] ) {
 			return false;
@@ -1099,7 +1099,7 @@ class Fake_Store {
 		$sister = $this->create_stay( Store::sister_fields( $stay, $base ) );
 		$events = isset( $stay['events'] ) && is_array( $stay['events'] ) ? $stay['events'] : (array) $this->events( (int) $stay['id'] );
 		$ids    = array();
-		foreach ( Store::split_events( $stay, (int) $sister, $qty, (int) $to_tank['id'], $base, Replay::after_events( $events, $this->event_now(), $this->event_now() ), $reason ) as $step ) {
+		foreach ( Store::split_events( $stay, (int) $sister, $qty, (int) $to_tank['id'], $base, '' !== (string) $at ? (string) $at : Replay::after_events( $events, $this->event_now(), $this->event_now() ), $reason ) as $step ) {
 			$written = $this->record_event( $step['stay_id'], $step['event'], $today, $settings );
 			if ( $written && $step['undo'] ) {
 				$ids[] = $written['event_id'];
@@ -1266,6 +1266,36 @@ class Fake_Store {
 	/** Store::missed_generation(): here, a fingerprint of everything the missed steps read. */
 	public function missed_generation() {
 		return md5( serialize( array( $this->tanks, $this->stays, $this->events, $this->logs, $this->setups, $this->buildings ) ) );
+	}
+
+	/** Store::early_rows() (0.46.42): log rows by id. Counts its calls. */
+	public function early_rows( array $ids ) {
+		$this->reads['early_rows'] = ( $this->reads['early_rows'] ?? 0 ) + 1;
+		$out                       = array();
+		foreach ( array_unique( array_map( 'intval', $ids ) ) as $id ) {
+			if ( isset( $this->logs[ $id ] ) ) {
+				$out[] = array_intersect_key( $this->logs[ $id ], array_flip( array( 'id', 'note', 'created_at' ) ) );
+			}
+		}
+		return $out;
+	}
+
+	/** Store::early_notes(): the record notes of one order, found in the log. Counts its calls. */
+	public function early_notes( $order_id ) {
+		$this->reads['early_notes'] = ( $this->reads['early_notes'] ?? 0 ) + 1;
+		$out                        = array();
+		foreach ( $this->logs as $row ) {
+			$mark = \FisHotel\Misc\Sections\Clean_Room\Early_Qt::parse( (string) $row['note'] );
+			if ( 'note' === (string) $row['kind'] && null !== $mark && $mark['order'] === (int) $order_id ) {
+				$out[] = array_intersect_key( $row, array_flip( array( 'id', 'note', 'created_at' ) ) );
+			}
+		}
+		return $out;
+	}
+
+	/** Store::early_generation(): here, a fingerprint of what the stand-ins are read from. */
+	public function early_generation() {
+		return md5( serialize( array( $this->orders, $this->lines, $this->logs, $this->events, $this->tanks, $this->setups, $this->buildings, get_option( \FisHotel\Misc\Sections\Clean_Room\Splits::OPTION ) ) ) );
 	}
 
 	/** Store::missed_closed(): the groups closed on or after a day. */
@@ -1943,6 +1973,9 @@ class Fake_Store {
 				continue;
 			}
 			if ( isset( $filters['refs'] ) && ! in_array( strtolower( trim( (string) $order['ref'] ) ), array_map( 'strtolower', array_map( 'trim', array_map( 'strval', (array) $filters['refs'] ) ) ), true ) ) {
+				continue;
+			}
+			if ( isset( $filters['ids'] ) && ! in_array( (int) $order['id'], array_map( 'intval', (array) $filters['ids'] ), true ) ) {
 				continue;
 			}
 			$out[] = $order;

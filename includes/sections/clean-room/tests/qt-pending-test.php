@@ -88,12 +88,12 @@ $GLOBALS['fh_current_user'] = 1;
 function qp_store() {
 	global $received;
 	$store = new Fake_Store( array( 21 => 'Blonde Test Tang', 22 => 'Test Goby' ) );
-	$id    = $store->save_order( Orders::normalize_order( array( 'ref' => '2026-61', 'supplier' => 'Reef Supply Co', 'status' => 'received', 'received_date' => $received, 'building_id' => (int) $store->tank_by_number( 511 )['building']['id'] ) ) );
+	$id    = $store->save_order( Orders::normalize_order( array( 'ref' => '2026-61', 'supplier' => 'Reef Supply Co', 'status' => 'received', 'received_date' => $received ) ) ); // No Spa building and no Tank typed: since 0.46.42 a Save that knows where the fish are also runs their QT (early-qt-order-test.php); without, it keeps the choice as it always did.
 	$store->save_order_lines(
 		$id,
 		array(
-			Orders::normalize_line( array( 'species' => 'Blonde Test Tang', 'qty_ordered' => 2, 'qty_received' => 2, 'unit_price' => 10, 'worth' => 45, 'per_box' => 6, 'tank_id' => (int) $store->tank_by_number( 511 )['id'] ) ),
-			Orders::normalize_line( array( 'species' => 'Test Goby', 'qty_ordered' => 3, 'qty_received' => 3, 'unit_price' => 4, 'worth' => 20, 'per_box' => 6, 'tank_id' => (int) $store->tank_by_number( 512 )['id'] ) ),
+			Orders::normalize_line( array( 'species' => 'Blonde Test Tang', 'qty_ordered' => 2, 'qty_received' => 2, 'unit_price' => 10, 'worth' => 45, 'per_box' => 6 ) ),
+			Orders::normalize_line( array( 'species' => 'Test Goby', 'qty_ordered' => 3, 'qty_received' => 3, 'unit_price' => 4, 'worth' => 20, 'per_box' => 6 ) ),
 		)
 	);
 	return array( $store, $id );
@@ -266,7 +266,11 @@ foreach ( array( 'today' => $today, 'the Received day (past)' => $received ) as 
 $r = qp_save( $s5, $o5, array( 'qt_late_save' => '1', 'qt_late_tick' => '1', 'qt_late_day' => Replay::add_days( $received, -1 ) ) );
 check( 'not kept: the sentence on its own (qt_late_note), the saved words apart', 'not_kept' === $r['qt_late'] && 'Start QT late was not kept: ' . Qt_Start::refusal( 'before', $received ) === ( $r['qt_late_note'] ?? null ) && 'Fish order saved.' === $r['saved'], json_encode( $r ) );
 $r = qp_save( $s5, $o5, array( 'qt_late_save' => '1', 'qt_late_tick' => '1', 'qt_late_day' => $late ) );
-check( '…kept: no note', '' === ( $r['qt_late_note'] ?? null ), json_encode( $r ) );
+// Since 0.46.42 a kept day also says what is missing to run the QT before the check-in: that sentence stays on the page.
+$note = (string) ( $r['qt_late_note'] ?? '' );
+check( '…kept, no water known: the note says which building is still to be ticked, and only that', 0 === strpos( $note, 'Start QT late kept for Check in received fish: QT starts ' . Qt_Start::day_words( $late ) . '.' ) && false !== strpos( $note, 'tick the building they are in' ) && 'Fish order saved.' === $r['saved'], json_encode( $r ) );
+$r = qp_save( $s5, $o5, array( 'qt_late_save' => '1', 'qt_late_tick' => '1', 'qt_late_day' => $late, 'then' => 'checkin' ) );
+check( '…kept by the Save that goes first for the check-in: no note', 'kept' === $r['qt_late'] && '' === ( $r['qt_late_note'] ?? null ), json_encode( $r ) );
 
 // F6: two windows of one order.
 list( $s6, $o6 ) = qp_store();

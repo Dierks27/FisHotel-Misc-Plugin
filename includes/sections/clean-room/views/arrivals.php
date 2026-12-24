@@ -99,7 +99,7 @@ $tab = 'arrivals';
 							<td class="fh-cr-date"><?php echo esc_html( Dates::us( $fh_order['order_date'], '—' ) ); ?></td>
 							<td class="fh-cr-date"><?php echo esc_html( Dates::us( $fh_order['received_date'], '—' ) ); ?></td>
 							<td>
-								<span class="fh-cr-badge fh-cr-badge--order-<?php echo esc_attr( $fh_order['status'] ); ?>"><?php echo esc_html( $fh_order['status'] ); ?></span>
+								<span class="fh-cr-badge fh-cr-badge--order-<?php echo esc_attr( $fh_order['status'] ); ?>"><?php echo esc_html( $fh_order['status'] ) . '</span>' . ( ! empty( $fh_order['early'] ) ? ' <span class="fh-cr-sub">' . esc_html( $fh_order['early'] ) . '</span>' : '' ) . "\n"; // Its QT runs before the count (0.46.42). ?>
 								<?php if ( $fh_order['to_identify'] > 0 ) : ?>
 									<a class="fh-cr-sub fh-cr-warn fh-cr-unknown" href="<?php echo esc_url( Admin_Workbook::order_url( (int) $fh_order['id'] ) ); ?>"><?php echo esc_html( sprintf( /* translators: %d: order lines */ __( '?? %d to identify', 'fishotel-misc-plugin' ), (int) $fh_order['to_identify'] ) ); ?></a>
 								<?php endif; ?>

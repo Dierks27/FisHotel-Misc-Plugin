@@ -872,7 +872,7 @@ class Settings {
 		$read  = Missed::request( $store, $today, self::get(), $protocols );
 		$ids   = array_column( (array) ( $read['room']['not_checked'] ?? array() ), 'id', 'id' );
 		$tanks = array_column( (array) $read['tanks'], null, 'id' );
-		foreach ( $ids ? (array) $read['stays'] : array() as $stay ) {
+		foreach ( $ids ? array_merge( (array) $read['stays'], (array) ( $read['early'] ?? array() ) ) : array() as $stay ) {
 			$tank = $tanks[ (int) ( $stay['tank_id'] ?? 0 ) ] ?? null;
 			if ( isset( $ids[ (int) $stay['id'] ] ) && $tank && ! Layout::is_slot( $tank ) && $steps === Protocol::steps_for( (array) $store->building( (int) $tank['building_id'] ), $protocols ) ) {
 				return true;

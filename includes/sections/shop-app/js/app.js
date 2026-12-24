@@ -1171,6 +1171,7 @@
 						system.meta ? el('p', { class: 'fh-sa-system__meta', text: system.meta }) : null,
 						system.doses ? el('p', { class: 'fh-sa-system__meta', text: system.doses }) : null,
 						system.fast ? el('p', { class: 'fh-sa-system__fast', text: system.fast }) : null,
+						system.early ? el('p', { class: 'fh-sa-system__fast', text: system.early }) : null,
 						system.empty ? el('p', { class: 'fh-sa-sub', text: system.empty }) : null,
 						el('div', { class: 'fh-sa-tankgrid' }, (system.tanks || []).map(drawCard))
 					]));
@@ -1242,6 +1243,7 @@
 				tank.todo ? el('span', { class: 'fh-sa-tankcard__todo', text: tank.todo }) : null,
 				tank.due ? el('span', { class: 'fh-sa-tankcard__due', text: tank.due }) : null,
 				tank.fast ? el('span', { class: 'fh-sa-tankcard__due', text: tank.fast }) : null,
+				tank.early ? el('span', { class: 'fh-sa-tankcard__due', text: tank.early }) : null,
 				tank.doses ? el('span', { class: 'fh-sa-tankcard__due', text: tank.doses }) : null,
 				tank.noSale ? (noSaleUrl ? el('a', { class: 'fh-sa-tankcard__nosale', href: noSaleUrl, text: tank.noSale + ' ›' }) : el('span', { class: 'fh-sa-tankcard__nosale', text: tank.noSale })) : null
 			].filter(function (x) { return !!x; });
