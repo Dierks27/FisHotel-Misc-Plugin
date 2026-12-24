@@ -275,6 +275,7 @@ function tw_world( $seed, array &$met ) {
 				}
 			}
 		}
+		$moved = false;
 		foreach ( $orders as $i => $order ) {
 			if ( ! isset( $left[ $i ] ) ) {
 				continue;
@@ -290,6 +291,7 @@ function tw_world( $seed, array &$met ) {
 					} );
 				}
 				unset( $world );
+				$moved       = true;
 				$met['card'] = ( $met['card'] ?? 0 ) + 1;
 			}
 			// World B: the arrival of its last line taken back, counted again days later. (A Split's arrival cannot be taken back alone.)
@@ -300,6 +302,7 @@ function tw_world( $seed, array &$met ) {
 					return od_undo( $s, $s->order( $id )['lines'][ $k ], $today );
 				} );
 				if ( $done ) {
+					$moved                = true;
 					$orders[ $i ]['back'] = $n + $order['again'];
 					$met['undone']        = ( $met['undone'] ?? 0 ) + 1;
 				}
@@ -315,11 +318,14 @@ function tw_world( $seed, array &$met ) {
 				if ( 1 !== (int) ( $said['created'] ?? 0 ) ) {
 					return "$today: counted again: " . json_encode( $said );
 				}
+				$moved = true;
 			}
 		}
-		list( $view, $diff ) = $see( false );
-		if ( '' !== $diff ) {
-			return "$today, before the work: $diff";
+		if ( $moved ) {
+			list( $view, $diff ) = $see( false );
+			if ( '' !== $diff ) {
+				return "$today, before the work: $diff";
+			}
 		}
 		// The day's work, the same rows in both.
 		$rows = array();
