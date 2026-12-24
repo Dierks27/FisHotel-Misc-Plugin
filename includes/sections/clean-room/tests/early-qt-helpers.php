@@ -23,6 +23,7 @@ use FisHotel\Misc\Sections\Clean_Room\Qt_Start;
 use FisHotel\Misc\Sections\Clean_Room\Replay;
 use FisHotel\Misc\Sections\Clean_Room\Shelf_Need;
 use FisHotel\Misc\Sections\Clean_Room\Splits;
+use FisHotel\Misc\Sections\Clean_Room\Unpack_Bag;
 
 // Helper, not a test: the CI job runs every tests/*.php with php.
 if ( ! empty( $_SERVER['SCRIPT_FILENAME'] ) && realpath( $_SERVER['SCRIPT_FILENAME'] ) === __FILE__ ) {
@@ -354,6 +355,34 @@ function od_undo( $s, $line, $today ) {
 	foreach ( array_reverse( (array) $s->events( (int) $stay['id'] ) ) as $event ) {
 		if ( 'arrival' === (string) $event['type'] && (int) $event['qty'] > 0 ) {
 			return (bool) $s->undo_event( $stay, $event, $base, $today, $settings );
+		}
+	}
+	return false;
+}
+/** One more bag of a line, put in with the phone, on the tests' clock (the code asks the machine's): its answer in words. */
+function od_bag( $s, $o, $line, $qty, $day, $key, $tank = 611 ) {
+	global $settings;
+	$from = $s->events ? max( array_keys( $s->events ) ) : 0;
+	$out  = Unpack_Bag::put( $s, $o, array( 'line_id' => $line, 'qty' => $qty, 'dead' => 0, 'parts' => array( array( 'tank' => $tank, 'qty' => $qty ) ), 'key' => $key, 'different' => 1, 'late' => 1 ), array( 'actor_id' => 8 ), $day, $settings );
+	foreach ( array_keys( $s->events ) as $id ) {
+		if ( $id > $from ) {
+			$s->events[ $id ]['event_at'] = (string) $s->clock;
+			$s->replay( (int) $s->events[ $id ]['stay_id'], $day, $settings );
+		}
+	}
+	return (string) ( $out['error'] ?? $out['message'] );
+}
+/** The last arrival of a line that still stands taken back, and the line's counts worked out again, as every Undo does it. */
+function od_undo_last( $s, $o, $line, $day ) {
+	global $base, $settings;
+	$at     = array_column( $s->order( $o )['lines'], null, 'id' )[ $line ];
+	$stay   = $s->stay( (int) $at['stay_id'], $day, $settings );
+	$events = (array) $s->events( (int) $stay['id'] );
+	foreach ( array_reverse( $events ) as $event ) {
+		if ( 'arrival' === (string) $event['type'] && (int) $event['qty'] > 0 && ! Replay::is_undone( $events, (int) $event['id'] ) ) {
+			$done = (bool) $s->undo_event( $stay, $event, $base, $day, $settings );
+			Unpack_Bag::after_event( $s, (int) $stay['id'], $day, $settings );
+			return $done;
 		}
 	}
 	return false;

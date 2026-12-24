@@ -3998,5 +3998,8 @@ walks the new words.
   grey line names when only some lines have a tank, a line split over two
   waters, a stopped QT that a Save does not start again; a line with nothing
   ordered whose check-in is taken back, a QT start moved and moved back
-  before the Undo, the Received date emptied before Check in.
+  before the Undo, the Received date emptied before Check in; a late bag of
+  the phone taken back, a closed order whose check-in is taken back and that
+  is opened again, a count and a late bag both taken back and counted again
+  at the desk.
 - **early-qt-helpers.php** — what they share.

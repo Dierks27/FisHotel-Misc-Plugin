@@ -12,8 +12,9 @@
  * in a temporary tank taken back and pressed again; that tank taken down
  * before the count; who the grey line names when only some lines have a
  * tank; a line with nothing ordered whose check-in is taken back; the
- * Received date emptied before the check-in. Fish, orders and people are
- * invented.
+ * Received date emptied before the check-in; a late bag taken back; the
+ * count and a late bag both taken back; a count typed again. Fish, orders
+ * and people are invented.
  *
  * Run from the plugin root:  php includes/sections/clean-room/tests/early-qt-again-test.php
  */
@@ -45,6 +46,7 @@ use FisHotel\Misc\Sections\Clean_Room\Early_Qt_Order;
 use FisHotel\Misc\Sections\Clean_Room\Missed;
 use FisHotel\Misc\Sections\Clean_Room\Orders;
 use FisHotel\Misc\Sections\Clean_Room\Qt_Start;
+use FisHotel\Misc\Sections\Clean_Room\Replay;
 use FisHotel\Misc\Sections\Clean_Room\Splits;
 use FisHotel\Misc\Sections\Clean_Room\Temp_Tanks;
 use FisHotel\Misc\Sections\Clean_Room\Tie;
@@ -76,6 +78,11 @@ function ag_plan( $s, $line, array $parts ) {
 	Splits::keep( array( $line => array_map( static function ( $part ) use ( $s ) {
 		return array( 'qty' => $part[0], 'tank_id' => tank_id( $s, $part[1] ) );
 	}, $parts ) ) );
+}
+/** What the Unpack screen of the phone says instead of taking a bag ('' = it takes one). */
+function ag_phone( $s, $o, $day ) {
+	global $settings;
+	return (string) Unpack_Bag::screen( $s, $o, $day, $settings )['order']['refusal'];
 }
 /** What the Board shows under each water's header. */
 function ag_board( $s, $day ) {
@@ -684,5 +691,182 @@ foreach ( array( $r => $r, '2026-12-06' => '2026-12-05' ) as $start => $on ) {
 $s->update_order_fields( $o, array( 'received_date' => $r ) );
 $told = eq_checkin( $s, $o, $on, array( $id => array( 5 ) ) );
 check( 'typed again: checked in, received on that day', 1 === ( $told['created'] ?? 0 ) && $r === $s->stay( 1, $on, $settings )['checkin_date'], json_encode( $told ) );
+
+/* ------------------------------------------------------------------ */
+echo "19. A late bag taken back\n";
+
+$qt   = '2026-12-04';
+$day  = '2026-12-06';
+$desk = 'The QT of fish order %s has run since 12-04-26, and its fish are not checked in yet. Check them in at the desk: Systems, Fish orders, this order, Check in received fish.';
+/** An order whose QT ran from the 4th before its count on the 6th: the first $counts lines checked in at the desk. */
+$late = static function ( $ref, array $lines, array $counts ) use ( $r, $qt, $day ) {
+	$s = od_room( $r );
+	$o = eq_order( $s, $ref, $lines, $r, 6 );
+	eq_save( $s, $o, $r, array( 'qt' => $qt ) );
+	od_work( $s, 6, $qt, '2026-12-05' );
+	od_day( $s, $day );
+	$ids = od_ids( $s, $o );
+	eq_checkin( $s, $o, $day, array_combine( array_slice( $ids, 0, count( $counts ) ), array_map( static function ( $n ) { return array( $n ); }, $counts ) ) );
+	return array( $s, $o, $ids );
+};
+foreach ( array( 'the QT start as it was' => '', 'the QT start moved on its card' => '2026-12-05' ) as $name => $moved ) {
+	list( $s, $o, $ids ) = $late( '2027-S1', array( array( 'Test Goby', 5 ) ), array( 5 ) );
+	if ( '' !== $moved ) {
+		Qt_Start::set_for_order( $s, $s->order( $o ), $moved, $base, $day, $settings );
+	}
+	$notes = od_notes( $s );
+	$view  = eq_view( $s, $day );
+	$said  = od_bag( $s, $o, $ids[0], 1, $day, 'bag0000001' );
+	check( "$name: every fish checked in, one more bag goes in", 0 === strpos( $said, 'Line 1 Test Goby: ' ) && 6 === (int) $s->order( $o )['lines'][0]['qty_received'], $said );
+	check( "$name: and is taken back", od_undo_last( $s, $o, $ids[0], $day ) && 5 === (int) $s->order( $o )['lines'][0]['qty_received'] );
+	check( "$name: no screen says that the order is not checked in yet", array() === Early_Qt::list_notes( $s, $day ) && array() === eq_grey( $s, $day ) && '' === ag_phone( $s, $o, $day ) && ! od_panel( $s, $o, $day )['running'] && array() === Early_Qt::index(), json_encode( Early_Qt::list_notes( $s, $day ) ) . ag_phone( $s, $o, $day ) );
+	check_same( "$name: History gets no line about it", $notes, od_notes( $s ) );
+	check_same( "$name: To do asks what it asked", '', eq_diff( $view, eq_view( $s, $day ) ) );
+	$said = od_bag( $s, $o, $ids[0], 1, $day, 'bag0000002' );
+	check( "$name: the next bag goes in", 0 === strpos( $said, 'Line 1 Test Goby: ' ), $said );
+}
+foreach ( array( 'the QT start as it was' => '', 'the QT start moved on its card' => '2026-12-05' ) as $name => $moved ) {
+	list( $s, $o, $ids ) = $late( '2027-S2', array( array( 'Test Goby', 5 ), array( 'Test Tang', 4 ) ), array( 5 ) );
+	if ( '' !== $moved ) {
+		Qt_Start::set_for_order( $s, $s->order( $o ), $moved, $base, $day, $settings );
+	}
+	$note = array( 'type' => 'arrival', 'qty' => 1, 'note' => Unpack::bag_note( 'bag0000003' ) ) + $base; // A bag of the counted line that went in before (the phone takes none while the others wait).
+	$s->record_event( (int) $s->order( $o )['lines'][0]['stay_id'], $note, $day, $settings );
+	$was = array( Early_Qt::list_notes( $s, $day ), eq_grey( $s, $day ), od_panel( $s, $o, $day )['text'], od_notes( $s ), Early_Qt::index() );
+	check( "$name: another line still waits, and the row names it alone", array() !== $was[0] && false !== strpos( $was[2], 'Test Tang in Building 600' ), $was[2] );
+	od_undo_last( $s, $o, $ids[0], $day );
+	check_same( "$name: a bag of the counted line taken back changes nothing of it", json_encode( $was ), json_encode( array( Early_Qt::list_notes( $s, $day ), eq_grey( $s, $day ), od_panel( $s, $o, $day )['text'], od_notes( $s ), Early_Qt::index() ) ) );
+}
+list( $s, $o, $ids ) = $late( '2027-S3', array( array( 'Test Goby', 5 ) ), array( 5 ) );
+ag_add_line( $s, $o, 'Test Tang', 3 );
+od_bag( $s, $o, $ids[0], 1, $day, 'bag0000004' );
+od_undo_last( $s, $o, $ids[0], $day );
+check( 'a line typed after everything was counted: a late bag taken back starts nothing for it', array() === eq_grey( $s, $day ) && array() === Early_Qt::index() );
+list( $s, $o, $ids ) = $late( '2027-S4', array( array( 'Test Goby', 5 ), array( 'Test Tang', 4 ) ), array( 5 ) );
+eq_save( $s, $o, $day, array( 'lines' => array( $ids[1] => array( 'qty_received' => '0' ) ) ) );
+$asleep = $GLOBALS['fh_options'][ Early_Qt::OPTION ];
+od_bag( $s, $o, $ids[0], 1, $day, 'bag0000005' );
+od_undo_last( $s, $o, $ids[0], $day );
+check( 'beside a line that did not come: it stays as it was', $asleep === $GLOBALS['fh_options'][ Early_Qt::OPTION ] && array() === Early_Qt::list_notes( $s, $day ), json_encode( $GLOBALS['fh_options'][ Early_Qt::OPTION ] ) );
+
+// The part of a split that went to another tank: its own Undo is no count taken back either.
+$s = od_room( $r );
+$o = eq_order( $s, '2027-S5', array( array( 'Test Goby', 5 ) ), $r, 6 );
+$id = od_ids( $s, $o )[0];
+ag_plan( $s, $id, array( array( 3, 611 ), array( 2, 621 ) ) );
+eq_save( $s, $o, $r, array( 'qt' => $r ) );
+eq_checkin( $s, $o, $r, array( $id => array( 5 ) ) );
+$own  = (int) $s->order( $o )['lines'][0]['stay_id'];
+$part = array_values( array_diff( array_keys( $s->stays ), array( $own ) ) );
+$got  = array_values( array_filter( $s->events( (int) ( $part[0] ?? 0 ) ), static function ( $e ) { return 'arrival' === (string) $e['type']; } ) );
+check( 'a split check-in: the part in the other tank taken back', 1 === count( $part ) && $s->undo_event( $s->stay( $part[0], $r, $settings ), $got[0], $base, $r, $settings ) );
+check( 'the line is still in: nothing says that it is not', array() === Early_Qt::list_notes( $s, $r ) && array() === Early_Qt::index() );
+
+echo "20. A closed order whose check-in is taken back\n";
+
+foreach ( array( 'the QT start as it was' => $qt, 'the QT start moved on its card' => '2026-12-05' ) as $name => $start ) {
+	list( $s, $o, $ids ) = $late( '2027-T1', array( array( 'Test Goby', 5 ) ), array( 5 ) );
+	if ( $qt !== $start ) {
+		Qt_Start::set_for_order( $s, $s->order( $o ), $start, $base, $day, $settings );
+	}
+	$view = eq_view( $s, $day );
+	eq_save( $s, $o, $day, array( 'header' => array( 'status' => 'closed' ) ) );
+	$notes = od_notes( $s );
+	check( "$name: taken back", od_undo_last( $s, $o, $ids[0], $day ) );
+	check( "$name: the list and To do say nothing of a closed order, and History gets no line", array() === Early_Qt::list_notes( $s, $day ) && array() === eq_grey( $s, $day ) && '' === od_panel( $s, $o, $day )['text'] && $notes === od_notes( $s ), json_encode( Early_Qt::list_notes( $s, $day ) ) );
+	eq_save( $s, $o, $day, array( 'header' => array( 'status' => 'received' ) ) );
+	check( "$name: opened again, its fish are not checked in yet, on the QT start they had", array( $o => 'QT since ' . FisHotel\Misc\Dates::us( $start ) . ' · not checked in yet' ) === Early_Qt::list_notes( $s, $day ), json_encode( Early_Qt::list_notes( $s, $day ) ) );
+	check_same( "$name: and To do asks what it asked", '', eq_diff( $view, eq_view( $s, $day ) ) );
+	$told = eq_checkin( $s, $o, $day, array( $ids[0] => array( 5 ) ) );
+	check( "$name: counted again: on that day", 1 === ( $told['created'] ?? 0 ) && $start === $s->stay( (int) $s->order( $o )['lines'][0]['stay_id'], $day, $settings )['qt_start_date'] && '' === eq_diff( $view, eq_view( $s, $day ) ), json_encode( $told ) );
+}
+// Both lines of a closed order taken back, their QT start moved before: opened again, both are on that day.
+list( $s, $o, $ids ) = $late( '2027-T3', array( array( 'Test Goby', 5 ), array( 'Test Tang', 4 ) ), array( 5, 4 ) );
+Qt_Start::set_for_order( $s, $s->order( $o ), '2026-12-05', $base, $day, $settings );
+$view = eq_view( $s, $day );
+eq_save( $s, $o, $day, array( 'header' => array( 'status' => 'closed' ) ) );
+od_undo_last( $s, $o, $ids[0], $day );
+od_undo_last( $s, $o, $ids[1], $day );
+eq_save( $s, $o, $day, array( 'header' => array( 'status' => 'received' ) ) );
+check( 'two lines taken back while it was closed: opened again, both wait on the day they had', false !== strpos( eq_grey( $s, $day )['b6'][0] ?? '', '— Test Goby, Test Tang. QT day 2, since 12-05-26.' ) && '' === eq_diff( $view, eq_view( $s, $day ) ), json_encode( eq_grey( $s, $day ) ) );
+// The day is the group's only once: another day chosen later is not put back by a line that did not come and then came.
+list( $s, $o, $ids ) = $late( '2027-T2', array( array( 'Test Goby', 5 ) ), array( 5 ) );
+od_undo_last( $s, $o, $ids[0], $day );
+od_day( $s, '2026-12-07' );
+eq_save( $s, $o, '2026-12-07', array( 'qt' => '2026-12-05' ) );
+eq_save( $s, $o, '2026-12-07', array( 'lines' => array( $ids[0] => array( 'qty_received' => '0' ) ) ) );
+check( 'taken back, another day saved, Received 0: nothing is asked', array() === eq_grey( $s, '2026-12-07' ) && array() === Early_Qt::index() );
+eq_save( $s, $o, '2026-12-07', array( 'lines' => array( $ids[0] => array( 'qty_received' => '5' ) ) ) );
+check( 'and corrected: on the day that was saved', '2026-12-05' === Early_Qt::main_day( Early_Qt::of( $s, $o )['set'] ?? array() ), json_encode( Early_Qt::of( $s, $o ) ) );
+
+echo "21. The count and a late bag of the same line both taken back: counted again at the desk\n";
+
+foreach ( array( 'five ordered' => 5, 'nothing ordered' => 0 ) as $name => $ordered ) {
+	list( $s, $o, $ids ) = $late( '2027-U1', array( array( 'Test Dart', $ordered ) ), array( 3 ) );
+	$view = eq_view( $s, $day );
+	$none = od_panel( $s, $o, $day )['again'];
+	od_bag( $s, $o, $ids[0], 2, $day, 'bag0000006' );
+	od_undo_last( $s, $o, $ids[0], $day );
+	od_undo_last( $s, $o, $ids[0], $day );
+	$panel = od_panel( $s, $o, $day );
+	check( "$name: both taken back, no Received number is left", null === $s->order( $o )['lines'][0]['qty_received'] );
+	check( "$name: To do names them, and the row is there", false !== strpos( eq_grey( $s, $day )['b6'][0] ?? '', '— Test Dart. QT day 3' ) && $panel['running'], json_encode( eq_grey( $s, $day ) ) );
+	check_same( "$name: the phone sends to the desk", sprintf( $desk, '2027-U1' ), ag_phone( $s, $o, $day ) );
+	check_same( "$name: and there the line has its boxes again, only now", array( array(), $ids ), array( $none, $panel['again'] ) );
+	$told = eq_checkin( $s, $o, $day, array( $ids[0] => array( 4, 1, 621 ) ) );
+	$stay = $s->stay( (int) $s->order( $o )['lines'][0]['stay_id'], $day, $settings );
+	check( "$name: another count, one dead and another tank typed there: checked in so", 1 === ( $told['created'] ?? 0 ) && 3 === (int) $stay['qty_live'] && $qt === $stay['qt_start_date'] && array( 'Test Dart' => 621 ) === od_where( $s, $o, $day ), json_encode( $told ) . json_encode( $stay['qty_live'] ) );
+	check_same( "$name: and nothing is asked again", '', eq_diff( $view, eq_view( $s, $day ) ) );
+	check( "$name: in again, its boxes are gone", array() === od_panel( $s, $o, $day )['again'] );
+	eq_save( $s, $o, $day, array( 'lines' => array( $ids[0] => array( 'qty_received' => '9', 'tank_id' => (string) tank_id( $s, 611 ) ) ) ) );
+	check( "$name: a page left open that still has them changes no line that is in", 4 === (int) $s->order( $o )['lines'][0]['qty_received'] && array( 'Test Dart' => 621 ) === od_where( $s, $o, $day ) && tank_id( $s, 621 ) === (int) $s->order( $o )['lines'][0]['tank_id'] );
+}
+// Beside a line that is in: only the line that waits is typed again, and only by a page that has its boxes.
+list( $s, $o, $ids ) = $late( '2027-U5', array( array( 'Test Goby', 5 ), array( 'Test Tang', 4 ) ), array( 5, 4 ) );
+od_undo_last( $s, $o, $ids[1], $day );
+check( 'one of two lines taken back: only that one has its boxes', array( $ids[1] ) === od_panel( $s, $o, $day )['again'] );
+eq_save( $s, $o, $day, array( 'lines' => array( $ids[0] => array( 'qty_received' => '9' ), $ids[1] => array( 'qty_received' => '3' ) ) ) );
+check_same( 'a number posted for the one that is in is not taken', array( 5, 3 ), array_column( $s->order( $o )['lines'], 'qty_received' ) );
+$page = array();
+foreach ( $s->order( $o )['lines'] as $line ) {
+	$page[] = array( 'id' => (string) $line['id'], 'species' => $line['species'], 'qty_ordered' => (string) $line['qty_ordered'] ); // Both rows as they are drawn for lines that are in.
+}
+eq_save( $s, $o, $day, array( 'header' => array( 'lines' => $page ) ) );
+check_same( 'a page drawn before it was taken back has no boxes, and its Save empties nothing', array( 5, 3 ), array_column( $s->order( $o )['lines'], 'qty_received' ) );
+// A bag put in and taken back BEFORE the QT was started: from then on the phone sends to the desk, so the desk takes the count.
+$s  = od_room( $r );
+$o  = eq_order( $s, '2027-U2', array( array( 'Test Goby', 5 ) ), $r, 6 );
+$id = od_ids( $s, $o )[0];
+od_bag( $s, $o, $id, 2, $r, 'bag0000007' );
+od_undo_last( $s, $o, $id, $r );
+check( 'an order whose QT does not run: no box, the phone takes its bags, as before', array() === od_panel( $s, $o, $r )['again'] && '' === ag_phone( $s, $o, $r ) );
+eq_save( $s, $o, $r, array( 'lines' => array( $id => array( 'qty_received' => '4' ) ) ) );
+check( 'and a number posted for such a line is not taken, as before', null === $s->order( $o )['lines'][0]['qty_received'] );
+eq_save( $s, $o, $r, array( 'qt' => $r ) );
+check( 'its QT started: the line has its boxes', array( $id ) === od_panel( $s, $o, $r )['again'] );
+$said = eq_save( $s, $o, $r, array( 'lines' => array( $id => array( 'qty_received' => '5' ) ) ) );
+check( 'Received typed and saved: Check in received fish can be pressed', true === $said['can_checkin'] && 5 === (int) $s->order( $o )['lines'][0]['qty_received'] );
+$told = eq_checkin( $s, $o, $r, array( $id => array( 5 ) ) );
+check( 'and pressed: checked in', 1 === ( $told['created'] ?? 0 ) && 5 === (int) $s->stay( (int) $s->order( $o )['lines'][0]['stay_id'], $r, $settings )['qty_live'], json_encode( $told ) );
+// "Did not come" by mistake on such a line: its box stays, so the number can be corrected.
+list( $s, $o, $ids ) = $late( '2027-U3', array( array( 'Test Goby', 5 ) ), array( 5 ) );
+od_undo_last( $s, $o, $ids[0], $day );
+eq_save( $s, $o, $day, array( 'lines' => array( $ids[0] => array( 'qty_received' => '0' ) ) ) );
+check( 'Received 0 typed: nothing is asked for them, and the box is still there', array() === eq_grey( $s, $day ) && $ids === od_panel( $s, $o, $day )['again'] );
+eq_save( $s, $o, $day, array( 'lines' => array( $ids[0] => array( 'qty_received' => '5' ) ) ) );
+check( 'corrected: not checked in yet again', false !== strpos( eq_grey( $s, $day )['b6'][0] ?? '', '— Test Goby. QT day 3' ) );
+$view_src = (string) file_get_contents( dirname( __DIR__ ) . '/views/order.php' );
+check( 'the page draws Received, DOA and Tank as boxes for these lines', 3 === substr_count( $view_src, '<?php if ( $linked && ! $again ) : ?>' ) );
+
+// A fish nobody ordered, its only bag taken back, and a Received number typed for it since: it is there, so it waits.
+$s  = od_room( $r );
+$o  = eq_order( $s, '2027-U4', array( array( 'Test Dart', 0 ), array( 'Test Tang', 4 ) ), $r, 6 );
+$id = od_ids( $s, $o )[0];
+od_bag( $s, $o, $id, 2, $r, 'bag0000008' );
+od_undo_last( $s, $o, $id, $r );
+eq_save( $s, $o, $r, array( 'qt' => $r ) );
+check( 'a bag of a fish nobody ordered taken back: it is not waited for', false === strpos( json_encode( eq_grey( $s, $r ) ), 'Test Dart' ) );
+eq_save( $s, $o, $r, array( 'lines' => array( $id => array( 'qty_received' => '2' ) ) ) );
+check( 'Received 2 typed for it: To do and the row name it', false !== strpos( eq_grey( $s, $r )['b6'][0] ?? '', '— Test Dart, Test Tang.' ) && false !== strpos( od_panel( $s, $o, $r )['text'], 'Test Dart, Test Tang in Building 600' ), json_encode( eq_grey( $s, $r ) ) );
 
 fh_finish();
