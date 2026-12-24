@@ -3690,10 +3690,7 @@
 					} else if ($qtLate.length) {
 						post.qt_late_shown = 1; // Shown and left unticked (or on the Received day): QT starts on Received — the day kept for the order is forgotten (0.46.37).
 					}
-					var day = saleTyped();
-					if (day) {
-						post.sale = day; // A Ready to ship day typed and not saved goes with it: the reload would drop it.
-					}
+					$.extend(post, where);
 					var refused = function (res) {
 						fail(res);
 						if (staysOnPage(res)) {
@@ -3701,7 +3698,11 @@
 						}
 						$btn.prop('disabled', false);
 					};
-					$.post(ajaxUrl(), $.extend(post, where))
+					var day = saleTyped();
+					if (day) {
+						post.sale = day; // A Ready to ship day typed and not saved goes with it: the reload would drop it.
+					}
+					$.post(ajaxUrl(), post)
 						.done(function (res) {
 							if (!res || !res.success) {
 								refused(res);
