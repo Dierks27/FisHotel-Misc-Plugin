@@ -108,7 +108,9 @@ $fh_cols    = 26; // Every column of the grid, shown or not: a row that opens un
  */
 // Where a line's "no product yet" tag leads: the list, narrowed to this order's fish.
 $fh_np_url   = Admin_No_Product::url( (int) ( $order['id'] ?? 0 ) > 0 ? array( 'order' => (int) $order['id'] ) : array() );
-$fh_line_row = static function ( $i, array $line, array $fig ) use ( $spa_tanks, $sizes, $shares, $fh_mode, $split, $fh_np_url ) {
+// Lines whose count was taken back while the QT runs before the count (0.46.42): Received, DOA and Tank are boxes again.
+$fh_again    = isset( $early['again'] ) ? (array) $early['again'] : array();
+$fh_line_row = static function ( $i, array $line, array $fig ) use ( $spa_tanks, $sizes, $shares, $fh_mode, $split, $fh_np_url, $fh_again ) {
 	$name   = static function ( $field ) use ( $i ) {
 		return 'lines[' . $i . '][' . $field . ']';
 	};
@@ -123,6 +125,7 @@ $fh_line_row = static function ( $i, array $line, array $fig ) use ( $spa_tanks,
 		return isset( $line[ $field ] ) && null !== $line[ $field ] ? number_format( (float) $line[ $field ], $decimals, '.', '' ) : '';
 	};
 	$id      = (int) $value( 'id', 0 );
+	$again   = $linked && in_array( $id, $fh_again, true );
 	// The remembered share's suggestion, for a line that has no percent yet (box mode only).
 	$hint    = $line && 'bag' !== $fh_mode ? Box_Shares::suggest_for( $shares, $line ) : null;
 	$unknown = ! empty( $line['needs_id'] );
@@ -180,14 +183,14 @@ $fh_line_row = static function ( $i, array $line, array $fig ) use ( $spa_tanks,
 			</select>
 		</td>
 		<td class="fh-cr-num fh-cr-c-entry"><input type="number" class="fh-cr-input fh-cr-input--qty" name="<?php echo esc_attr( $name( 'qty_ordered' ) ); ?>" value="<?php echo esc_attr( $value( 'qty_ordered', 0 ) ); ?>" min="0" max="9999"></td>
-		<?php if ( $linked ) : ?>
+		<?php if ( $linked && ! $again ) : ?>
 			<td class="fh-cr-num fh-cr-c-entry" data-received="<?php echo esc_attr( $value( 'qty_received', 0 ) ); ?>"><?php echo esc_html( $value( 'qty_received', 0 ) ); ?></td>
 		<?php else : ?>
 			<td class="fh-cr-num fh-cr-c-entry"><input type="number" class="fh-cr-input fh-cr-input--qty" name="<?php echo esc_attr( $name( 'qty_received' ) ); ?>" value="<?php echo esc_attr( $value( 'qty_received' ) ); ?>" min="0" max="9999"></td>
 		<?php endif; ?>
 		<?php // The supplier's price as money ("$12.34", to the cent). A box left as it is keeps the stored price to its last digit (Orders::typed_costs()); what is typed is stored to the cent. ?>
 		<td class="fh-cr-num fh-cr-c-entry"><input type="text" inputmode="decimal" autocomplete="off" class="fh-cr-input fh-cr-input--money fh-cr-input--cost" name="<?php echo esc_attr( $name( 'unit_price' ) ); ?>" value="<?php echo esc_attr( Costing::dollars( $line['unit_price'] ?? null ) ); ?>" maxlength="20" aria-label="<?php esc_attr_e( 'Cost (the supplier\'s price for one fish)', 'fishotel-misc-plugin' ); ?>"><input type="hidden" name="<?php echo esc_attr( $name( 'price_box' ) ); ?>" value="1"></td>
-		<?php if ( $linked ) : ?>
+		<?php if ( $linked && ! $again ) : ?>
 			<td class="fh-cr-num fh-cr-c-entry" data-f="doa"><?php echo esc_html( $f( 'doa' ) ); ?></td>
 		<?php else : ?>
 			<td class="fh-cr-num fh-cr-c-entry"><input type="number" class="fh-cr-input fh-cr-input--qty" name="<?php echo esc_attr( $name( 'qty_doa' ) ); ?>" value="<?php echo esc_attr( $value( 'qty_doa', 0 ) ); ?>" min="0" max="9999"></td>
@@ -198,7 +201,7 @@ $fh_line_row = static function ( $i, array $line, array $fig ) use ( $spa_tanks,
 			<span class="fh-cr-pct-hint"><?php if ( $hint ) : ?><button type="button" class="button-link fh-cr-suggest-pct" data-pct="<?php echo esc_attr( Costing::num( $hint['pct'], '', 2 ) ); ?>"><?php echo esc_html( Box_Shares::suggest_text( $hint ) ); ?></button><?php endif; ?></span>
 		</td>
 		<td class="fh-cr-num fh-cr-c-entry fh-cr-col--bags"><input type="number" class="fh-cr-input fh-cr-input--qty" name="<?php echo esc_attr( $name( 'bags' ) ); ?>" value="<?php echo esc_attr( $value( 'bags' ) ); ?>" min="1" max="9999"></td>
-		<?php if ( $linked ) : ?>
+		<?php if ( $linked && ! $again ) : ?>
 			<td class="fh-cr-c-entry fh-cr-line__tank"><?php echo esc_html( ! empty( $line['tank_number'] ) ? (string) $line['tank_number'] : '—' ); ?></td>
 		<?php else : ?>
 			<td class="fh-cr-c-entry fh-cr-line__tank">
@@ -207,9 +210,11 @@ $fh_line_row = static function ( $i, array $line, array $fig ) use ( $spa_tanks,
 					<?php foreach ( $spa_tanks as $fh_t ) : ?>
 						<option value="<?php echo esc_attr( $fh_t['id'] ); ?>" <?php selected( (int) $fh_t['id'], (int) $value( 'tank_id', 0 ) ); ?>><?php echo esc_html( $fh_t['number'] ); ?></option>
 					<?php endforeach; ?>
-				</select>
+				</select><?php if ( ! $again ) : ?>
+
 				<span class="fh-cr-split-said"></span>
-				<button type="button" class="button button-small fh-cr-split-open" aria-expanded="false" title="<?php esc_attr_e( 'Lay this line out over several tanks: how many go into which tank. "Check in received fish" then puts them there.', 'fishotel-misc-plugin' ); ?>"><?php esc_html_e( 'Split', 'fishotel-misc-plugin' ); ?></button>
+				<button type="button" class="button button-small fh-cr-split-open" aria-expanded="false" title="<?php esc_attr_e( 'Lay this line out over several tanks: how many go into which tank. "Check in received fish" then puts them there.', 'fishotel-misc-plugin' ); ?>"><?php esc_html_e( 'Split', 'fishotel-misc-plugin' ); ?></button><?php endif; ?>
+
 			</td>
 		<?php endif; ?>
 		<td class="fh-cr-num fh-cr-c-more fh-cr-col--per-box"><input type="number" class="fh-cr-input fh-cr-input--qty" name="<?php echo esc_attr( $name( 'per_box' ) ); ?>" value="<?php echo esc_attr( $value( 'per_box' ) ); ?>" min="1" max="999" placeholder="<?php echo esc_attr( $f( 'per_box_used' ) ); ?>"></td>

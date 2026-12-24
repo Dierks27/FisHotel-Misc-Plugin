@@ -386,7 +386,7 @@ class Early_Qt_Order {
 			);
 		};
 		$received = null !== $order ? self::received( $order ) : '';
-		$moved    = null !== $order && self::settle( $store, (int) $order_id, $today, Settings::get() ); // The lines as just saved: none left to count, or one that "did not come" came.
+		$moved    = null !== $order && self::settle( $store, (int) $order_id, $today, Settings::get(), false, $actor_id ); // The lines as just saved: none left to count, or one that "did not come" came.
 		$state    = null !== $order ? Early_Qt::of( $store, (int) $order_id ) : null;
 		$was      = Qt_Start::pending_day( (int) $order_id );
 		$posted   = ! empty( $raw['qt_late_save'] ) && is_scalar( $raw['qt_late_save'] );
@@ -944,7 +944,8 @@ class Early_Qt_Order {
 	 * What the order page shows of it: show (the Start QT late control
 	 * belongs on the page also while nothing is counted), running, day (the
 	 * day it runs from), gen, boxes ("Where these fish are now": id, label,
-	 * on), text and sub (the row; '' = none), buttons (op, label, confirm).
+	 * on), text and sub (the row; '' = none), buttons (op, label, confirm),
+	 * again (count_again(): the lines that have their boxes again).
 	 *
 	 * @param object $store    Store.
 	 * @param array  $order    The order with its lines.
@@ -968,6 +969,7 @@ class Early_Qt_Order {
 			'text'    => '',
 			'sub'     => '',
 			'buttons' => array(),
+			'again'   => self::count_again( $order, $emptied ),
 		);
 		if ( ! $lines ) {
 			return $out;
@@ -982,6 +984,8 @@ class Early_Qt_Order {
 				}
 			);
 			$state = isset( $state['run'] ) ? $state : null;
+
+			$out['again'] = self::count_again( $order, $emptied );
 		}
 		$out['gen'] = null !== $state ? $state['gen'] : 0;
 		$ticks      = array();
@@ -1368,14 +1372,15 @@ class Early_Qt_Order {
 	 * @param string $today    Site date.
 	 * @param array  $settings Settings.
 	 * @param bool   $held     The caller holds the lock (and called Early_Qt::fresh()).
+	 * @param int    $actor_id Who.
 	 * @return bool Whether what the order page shows of it changed.
 	 */
-	public static function settle( $store, $order_id, $today, array $settings, $held = false ) {
+	public static function settle( $store, $order_id, $today, array $settings, $held = false, $actor_id = 0 ) {
 		$order_id = (int) $order_id;
 		if ( ! isset( Early_Qt::index()[ $order_id ] ) && null === Early_Qt::asleep( $order_id ) ) {
 			return false;
 		}
-		$do  = static function () use ( $store, $order_id, $today, $settings ) {
+		$do  = static function () use ( $store, $order_id, $today, $settings, $actor_id ) {
 			$quiet = Early_Qt::asleep( $order_id );
 			$ids   = null !== $quiet ? $quiet['ids'] : ( Early_Qt::index()[ $order_id ] ?? array() );
 			$order = $ids ? $store->order( $order_id ) : null;
@@ -1398,6 +1403,15 @@ class Early_Qt_Order {
 			}
 			if ( array_intersect( $wait, $quiet['lines'] ) ) {
 				Early_Qt::keep_index( $order_id, $ids );
+				$back = array_intersect_key( $facts['emptied'], array_flip( array_intersect( $wait, $quiet['lines'] ) ) );
+				foreach ( $back as $stay_id ) {
+					// Its check-in was taken back while the order was closed: from its group's day, unless the record was pressed since.
+					$group = self::group_before( (array) $store->events( $stay_id ) );
+					$state = null !== $group ? Early_Qt::of( $store, $order_id ) : null;
+					if ( null !== $state && strcmp( $state['last']['at'], $group['at'] ) < 0 ) {
+						self::follow_group( $store, $order, $state, $stay_id, $group, $facts, $today, $settings, $actor_id, $back );
+					}
+				}
 				return array( 'changed' => true );
 			}
 			if ( ! array_intersect( $out, $quiet['lines'] ) ) {
@@ -1411,12 +1425,12 @@ class Early_Qt_Order {
 
 	/**
 	 * The Undo of a check-in of such an order gives its fish back to the
-	 * record: "not checked in yet" again, on the QT start its group had —
-	 * also when that was moved since (the QT start card, an answer under
-	 * Missed), which the record did not hear while nothing was left to count.
-	 * Then it is one more press, with the group's own days (Early_Qt::marker()).
-	 * Other fish of the order still to count in that water keep their day:
-	 * one order has one QT start in one water.
+	 * record: "not checked in yet" again, on the QT start its group had
+	 * (follow_group()). Only when that line has no fish left and waits for
+	 * them again: a late bag taken back, or the part of a split in another
+	 * tank, leaves the line in, and nothing of the record changes. Of a closed
+	 * order nothing runs: it sleeps (Early_Qt::asleep()) until it is opened
+	 * again.
 	 *
 	 * @param object $store    Store.
 	 * @param int    $stay_id  The group whose arrival was just taken back.
@@ -1424,73 +1438,198 @@ class Early_Qt_Order {
 	 * @param int    $actor_id Who.
 	 */
 	public static function given_back( $store, $stay_id, $today, $actor_id = 0 ) {
-		$events = (array) $store->events( (int) $stay_id );
-		$note   = null;
-		$undone = 0;
-		foreach ( $events as $event ) {
-			$read   = Early_Qt::group_note( (string) ( $event['note'] ?? '' ) );
-			$note   = null !== $read && ( null === $note || $note['id'] < (int) $event['id'] ) ? $read + array( 'id' => (int) $event['id'] ) : $note;
-			$undone = 'arrival' === (string) $event['type'] && 0 === strpos( (string) ( $event['note'] ?? '' ), Replay::NOTE_UNDO ) ? max( $undone, (int) $event['id'] ) : $undone;
-		}
-		if ( null === $note ) {
+		$group = self::group_before( (array) $store->events( (int) $stay_id ) );
+		if ( null === $group ) {
 			return;
 		}
-		$before = array_values(
-			array_filter(
-				$events,
-				static function ( $event ) use ( $undone ) {
-					return 0 === $undone || (int) $event['id'] < $undone;
-				}
-			)
-		);
 		self::locked(
 			$store,
-			static function () use ( $store, $stay_id, $today, $actor_id, $note, $before ) {
+			static function () use ( $store, $stay_id, $today, $actor_id, $group ) {
 				$settings = Settings::get();
-				$order    = $store->order( $note['order'] );
-				$state    = null !== $order ? Early_Qt::record( $store, $note['order'] ) : null;
+				$id       = $group['note']['order'];
+				$order    = $store->order( $id );
+				$state    = null !== $order ? Early_Qt::record( $store, $id ) : null;
 				if ( null === $state || ( ! $state['run'] && ! $state['stopped'] ) ) {
 					return array();
 				}
-				Early_Qt::keep_index( $note['order'], $state['ids'] );
-				if ( ! $state['run'] ) {
-					return array();
-				}
-				$stay  = (array) $store->stay( (int) $stay_id, $today, $settings );
-				$tz    = Clean_Room::timezone();
-				$fence = (int) get_option( Store::QT_START_FENCE_OPTION, 0 );
-				$qt    = (string) Replay::state( $stay, $before, $today, array( 'tz' => $tz, 'qt_start_fence' => $fence ) )['qt_start_date'];
-				$was   = $state['set'][ $note['water'] ] ?? null;
-				if ( ! Replay::is_date( $qt ) ) {
-					return array();
-				}
-				$days = array( $note['first'], max( $note['known'], Missed::day_one_changed( $stay, Early_Qt::known_events( $before )[0], $today, $tz, $fence ) ) );
-				if ( null !== $was && $was['qt'] === $qt && array( $was['first'], $was['known'] ) === $days ) {
-					return array(); // The QT start never moved, or it was moved back before anything was judged on another day.
-				}
 				$facts = self::facts( $store, $order, $today, $settings );
-				foreach ( $facts['lines'] as $line ) {
-					$own = array_intersect_key( $facts['named'][ (int) $line['id'] ], $state['set'] );
-					if ( null !== $was && (int) $line['stay_id'] !== (int) $stay_id && ( $own ? isset( $own[ $note['water'] ] ) : in_array( $note['water'], Early_Qt::ticked( $state['set'] ), true ) ) ) {
-						return array(); // Others wait there: their day stays.
-					}
+				$line  = (int) array_search( (int) $stay_id, $facts['emptied'], true );
+				if ( 'closed' !== (string) $order['status'] && in_array( $line, array_map( 'intval', array_column( $facts['lines'], 'id' ) ), true ) ) {
+					Early_Qt::keep_index( $id, $state['ids'] );
+					self::follow_group( $store, $order, Early_Qt::of( $store, $id ), (int) $stay_id, $group, $facts, $today, $settings, $actor_id );
+					return array();
 				}
-				$set = array();
-				foreach ( $state['set'] as $water => $info ) {
-					$set[ $water ] = array_intersect_key( $info, array( 'tick' => 1, 'qt' => 1 ) );
+				if ( $line > 0 && ! isset( Early_Qt::index()[ $id ] ) ) {
+					$quiet = Early_Qt::asleep( $id );
+					Early_Qt::keep_index( $id, $state['ids'], array_merge( null !== $quiet ? $quiet['lines'] : array(), array( $line ) ) );
 				}
-				$set[ $note['water'] ] = array(
-					'tick' => null !== $was && $was['tick'],
-					'qt'   => $qt,
-					'days' => $days,
-				);
-				ksort( $set );
-				if ( self::start( $store, $order, $set, $state, $facts, self::base( $actor_id ) ) ) {
-					Qt_Start::keep_pending( $note['order'], Early_Qt::main_day( $set ) );
-				}
+				self::settle( $store, $id, $today, $settings, true );
 				return array();
 			},
 			true
 		);
+	}
+
+	/**
+	 * What the Undo of an arrival left of a group that came from such an
+	 * order (null = it did not): note = its hidden note (the last one),
+	 * before = its events before that Undo, at = when it was taken back.
+	 *
+	 * @param array[] $events The group's events.
+	 * @return array{note: array, before: array[], at: string}|null
+	 */
+	private static function group_before( array $events ) {
+		$note   = null;
+		$undone = 0;
+		$at     = '';
+		foreach ( $events as $event ) {
+			$read = Early_Qt::group_note( (string) ( $event['note'] ?? '' ) );
+			$note = null !== $read && ( null === $note || $note['id'] < (int) $event['id'] ) ? $read + array( 'id' => (int) $event['id'] ) : $note;
+			if ( 'arrival' === (string) $event['type'] && 0 === strpos( (string) ( $event['note'] ?? '' ), Replay::NOTE_UNDO ) && (int) $event['id'] > $undone ) {
+				$undone = (int) $event['id'];
+				$at     = (string) ( $event['created_at'] ?? '' );
+			}
+		}
+		if ( null === $note ) {
+			return null;
+		}
+		$before = array();
+		foreach ( $events as $event ) {
+			if ( 0 === $undone || (int) $event['id'] < $undone ) {
+				$before[] = $event;
+			}
+		}
+		return array(
+			'note'   => $note,
+			'before' => $before,
+			'at'     => $at,
+		);
+	}
+
+	/**
+	 * The record goes on from the QT start a group had whose check-in was
+	 * taken back — also when that was moved since (the QT start card, an
+	 * answer under Missed), which the record did not hear while nothing was
+	 * left to count. Then it is one more press, with the group's own days
+	 * (Early_Qt::marker()). Other fish of the order still to count in that
+	 * water keep their day: one order has one QT start in one water. The
+	 * caller holds the lock.
+	 *
+	 * @param object $store    Store.
+	 * @param array  $order    The order with its lines.
+	 * @param array  $state    Its record.
+	 * @param int    $stay_id  The group.
+	 * @param array  $group    group_before().
+	 * @param array  $facts    facts().
+	 * @param string $today    Site date.
+	 * @param array  $settings Settings.
+	 * @param int    $actor_id Who.
+	 * @param int[]  $with     Groups of the order given back in the same moment: their lines are no "other fish".
+	 */
+	private static function follow_group( $store, array $order, array $state, $stay_id, array $group, array $facts, $today, array $settings, $actor_id, array $with = array() ) {
+		if ( ! $state['run'] ) {
+			return;
+		}
+		$note  = $group['note'];
+		$stay  = (array) $store->stay( (int) $stay_id, $today, $settings );
+		$tz    = Clean_Room::timezone();
+		$fence = (int) get_option( Store::QT_START_FENCE_OPTION, 0 );
+		$qt    = (string) Replay::state( $stay, $group['before'], $today, array( 'tz' => $tz, 'qt_start_fence' => $fence ) )['qt_start_date'];
+		$was   = $state['set'][ $note['water'] ] ?? null;
+		if ( ! Replay::is_date( $qt ) ) {
+			return;
+		}
+		$days = array( $note['first'], max( $note['known'], Missed::day_one_changed( $stay, Early_Qt::known_events( $group['before'] )[0], $today, $tz, $fence ) ) );
+		if ( null !== $was && $was['qt'] === $qt && array( $was['first'], $was['known'] ) === $days ) {
+			return; // The QT start never moved, or it was moved back before anything was judged on another day.
+		}
+		$with[] = (int) $stay_id;
+		foreach ( $facts['lines'] as $line ) {
+			$own = array_intersect_key( $facts['named'][ (int) $line['id'] ], $state['set'] );
+			if ( null !== $was && ! in_array( (int) $line['stay_id'], $with, true ) && ( $own ? isset( $own[ $note['water'] ] ) : in_array( $note['water'], Early_Qt::ticked( $state['set'] ), true ) ) ) {
+				return; // Others wait there: their day stays.
+			}
+		}
+		$set = array();
+		foreach ( $state['set'] as $water => $info ) {
+			$set[ $water ] = array_intersect_key( $info, array( 'tick' => 1, 'qt' => 1 ) );
+		}
+		$set[ $note['water'] ] = array(
+			'tick' => null !== $was && $was['tick'],
+			'qt'   => $qt,
+			'days' => $days,
+		);
+		ksort( $set );
+		if ( self::start( $store, $order, $set, $state, $facts, self::base( $actor_id ) ) ) {
+			Qt_Start::keep_pending( $note['order'], Early_Qt::main_day( $set ) );
+		}
+	}
+
+	/**
+	 * The lines of an order that are counted at the desk again: their
+	 * check-in, or their bags, were taken back, and while the order has a
+	 * record the phone may send to the desk — so the order page gives them the
+	 * boxes a line with no group has (Received, DOA, Tank), also one that says
+	 * "did not come" by mistake. None — and nothing read — for an order with
+	 * no record: there these stay plain figures, as before.
+	 *
+	 * @param array $order   The order.
+	 * @param array $emptied Orders::emptied_lines().
+	 * @return int[] Line ids.
+	 */
+	private static function count_again( array $order, array $emptied ) {
+		return $emptied && self::recorded( $order ) ? array_map( 'intval', array_keys( $emptied ) ) : array();
+	}
+
+	/**
+	 * Whether the index names an open order: its QT runs, is stopped or sleeps.
+	 *
+	 * @param array $order The order.
+	 * @return bool
+	 */
+	private static function recorded( array $order ) {
+		$id = (int) ( $order['id'] ?? 0 );
+		return 'closed' !== (string) $order['status'] && ( isset( Early_Qt::index()[ $id ] ) || null !== Early_Qt::asleep( $id ) );
+	}
+
+	/**
+	 * What was typed in those boxes (count_again()) on the order page: the
+	 * lines' own Save keeps the figures of a line that has a group, so the
+	 * Save writes these itself (Admin_Workbook::save_order()). [] — and
+	 * nothing read — for an order with no record.
+	 *
+	 * @param object  $store    Store.
+	 * @param array   $order    The order with its lines as stored before the Save.
+	 * @param array[] $lines    The lines of the Save (Orders::normalize_lines()).
+	 * @param array[] $raw      The same as posted: a page drawn without the boxes says nothing of them.
+	 * @param string  $today    Site date.
+	 * @param array   $settings Settings.
+	 * @return array<int, array{received: int|null, doa: int, stay_id: int, tank_id: int}> By line id, only those that changed.
+	 */
+	public static function typed_again( $store, array $order, array $lines, array $raw, $today, array $settings ) {
+		$out = array();
+		if ( ! self::recorded( $order ) || ! array_filter( array_column( (array) $order['lines'], 'stay_id' ) ) ) {
+			return $out;
+		}
+		$again  = self::count_again( $order, Orders::emptied_lines( $store, (array) $order['lines'], $today, $settings ) );
+		$stored = array_column( (array) $order['lines'], null, 'id' );
+		$posted = array_column( array_filter( $raw, 'is_array' ), null, 'id' );
+		foreach ( $lines as $line ) {
+			$id = (int) $line['id'];
+			if ( ! in_array( $id, $again, true ) || ! isset( $posted[ $id ]['qty_received'], $posted[ $id ]['qty_doa'], $posted[ $id ]['tank_id'] ) ) {
+				continue;
+			}
+			$was = $stored[ $id ];
+			$now = array(
+				'received' => $line['qty_received'],
+				'doa'      => (int) $line['qty_doa'],
+				'stay_id'  => (int) $was['stay_id'],
+				'tank_id'  => (int) $line['tank_id'],
+			);
+			if ( $was['qty_received'] !== $now['received'] || (int) $was['qty_doa'] !== $now['doa'] || (int) $was['tank_id'] !== $now['tank_id'] ) {
+				$out[ $id ] = $now;
+			}
+		}
+		return $out;
 	}
 }

@@ -695,11 +695,12 @@ class Early_Qt {
 
 	/**
 	 * Of the lines whose group an Undo emptied, those whose fish are to be
-	 * counted again: all but a fish nobody ordered whose bag was put in, and
+	 * counted again: all but a fish nobody ordered whose bags were put in, and
 	 * taken back, on the phone (Unpack::line_state(): "none"). The same fish
 	 * counted at the desk waits again: its line, with Ordered left blank,
-	 * waited before the count too. Reads a group's events only for a line
-	 * with nothing ordered and nothing typed as Received.
+	 * waited before the count too, whatever bag came after it. Reads a group's
+	 * events only for a line with nothing ordered and nothing typed as
+	 * Received.
 	 *
 	 * @param object|null     $store   Store (null = not asked: such a line does not wait).
 	 * @param array[]         $lines   Lines.
@@ -709,11 +710,27 @@ class Early_Qt {
 	public static function given_back_lines( $store, array $lines, array $emptied ) {
 		foreach ( $emptied ? $lines : array() as $line ) {
 			$id = (int) ( $line['id'] ?? 0 );
-			if ( isset( $emptied[ $id ] ) && 0 === (int) ( $line['qty_ordered'] ?? 0 ) && ! isset( $line['qty_received'] ) && ( null === $store || Unpack::has_bag_arrival( (array) $store->events( $emptied[ $id ] ) ) ) ) {
+			if ( isset( $emptied[ $id ] ) && 0 === (int) ( $line['qty_ordered'] ?? 0 ) && ! isset( $line['qty_received'] ) && ( null === $store || self::only_bags( (array) $store->events( $emptied[ $id ] ) ) ) ) {
 				unset( $emptied[ $id ] );
 			}
 		}
 		return $emptied;
+	}
+
+	/**
+	 * Whether every arrival of a group, taken back or not, was a bag of the
+	 * phone (pure).
+	 *
+	 * @param array[] $events The group's events.
+	 * @return bool
+	 */
+	private static function only_bags( array $events ) {
+		foreach ( $events as $event ) {
+			if ( 'arrival' === (string) $event['type'] && (int) $event['qty'] > 0 && ! Unpack::is_bag_note( (string) ( $event['note'] ?? '' ) ) ) {
+				return false;
+			}
+		}
+		return Unpack::has_bag_arrival( $events );
 	}
 
 	/**

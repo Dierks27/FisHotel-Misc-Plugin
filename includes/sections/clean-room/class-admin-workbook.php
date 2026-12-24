@@ -2039,6 +2039,11 @@ class Admin_Workbook {
 		if ( false === $saved ) {
 			return array( 'error' => __( 'The lines could not be saved.', 'fishotel-misc-plugin' ) );
 		}
+		foreach ( null !== $current ? Early_Qt_Order::typed_again( $store, $current, $lines, $raw_lines, $today, Settings::get() ) : array() as $line_id => $typed ) {
+			// A count taken back, typed again while the QT runs before it (0.46.42): the group is there, with no fish in it.
+			$store->set_line_counts( $line_id, $typed['received'], $typed['doa'] );
+			$store->set_line_stay( $line_id, $typed['stay_id'], $typed['tank_id'] );
+		}
 
 		// Keep the plans by the ids the lines have now; a line the save removed takes its plan along.
 		$by_line = array();
