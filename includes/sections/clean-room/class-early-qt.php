@@ -129,10 +129,11 @@ class Early_Qt {
 
 	/**
 	 * An order whose QT ran and that has no fish left to count, but a line
-	 * that says "did not come" (Received 0), or whose fish went in with the
-	 * phone's bags before the QT ran: its note ids and those lines —
-	 * null for any other order. No screen reads anything for it; when one of
-	 * those lines waits for its fish again the QT goes on as it was
+	 * that says "did not come" (Received 0): its note ids and those lines —
+	 * lines may be empty: only fish of the phone's bags, put in before the QT
+	 * ran, keep it here (their group knows nothing of the record). Null for
+	 * any other order. No screen reads anything for it; when such a line
+	 * waits for its fish again the QT goes on as it was
 	 * (Early_Qt_Order::settle()).
 	 *
 	 * @param int $order_id Order.
@@ -1139,10 +1140,12 @@ class Early_Qt {
 
 	/**
 	 * What the phone says of a bag of such an order: it is checked in at the
-	 * desk ('' = no such order).
+	 * desk ('' = no such order). Once every fish is in, the phone takes one
+	 * more bag of a line that is in, and sends to the desk only for one that
+	 * has no fish in a tank (asleep()).
 	 *
 	 * @param object $store   Store.
-	 * @param array  $order   The order (id, ref).
+	 * @param array  $order   The order with its lines (id, ref).
 	 * @param string $today   Site date.
 	 * @param int    $line_id The line the phone acts on (one that "did not come" is the desk's too: asleep()).
 	 * @return string
@@ -1156,12 +1159,18 @@ class Early_Qt {
 		if ( null === $state || ! $state['run'] ) {
 			return '';
 		}
-		$day = self::main_day( $state['set'] );
-		return ( strcmp( $day, (string) $today ) > 0
+		$day  = self::main_day( $state['set'] );
+		$own  = array_filter( array_map( 'intval', array_column( (array) ( $order['lines'] ?? array() ), 'stay_id' ) ) );
+		$part = $own && array_filter( array_column( Orders::figures_for( $store, $own ), 'arrived' ) ); // Some of its fish are in.
+		if ( strcmp( $day, (string) $today ) > 0 ) {
 			/* translators: 1: fish order ref, 2: "Mon 01-04-27" */
-			? sprintf( __( 'The QT of fish order %1$s is set to start %2$s, and its fish are not checked in yet.', 'fishotel-misc-plugin' ), (string) $order['ref'], Qt_Start::day_words( $day ) )
+			$text = sprintf( __( 'The QT of fish order %1$s is set to start %2$s', 'fishotel-misc-plugin' ), (string) $order['ref'], Qt_Start::day_words( $day ) );
+		} else {
 			/* translators: 1: fish order ref, 2: date */
-			: sprintf( __( 'The QT of fish order %1$s has run since %2$s, and its fish are not checked in yet.', 'fishotel-misc-plugin' ), (string) $order['ref'], Dates::us( $day ) ) )
-			. ' ' . __( 'Check them in at the desk: Systems, Fish orders, this order, Check in received fish.', 'fishotel-misc-plugin' );
+			$text = sprintf( __( 'The QT of fish order %1$s has run since %2$s', 'fishotel-misc-plugin' ), (string) $order['ref'], Dates::us( $day ) );
+		}
+		return $text . ( $part
+			? __( ', and some of its fish are not checked in yet. Check those in at the desk first: Systems, Fish orders, this order, Check in received fish. Then the phone takes more bags of the others.', 'fishotel-misc-plugin' )
+			: __( ', and its fish are not checked in yet. Check them in at the desk: Systems, Fish orders, this order, Check in received fish.', 'fishotel-misc-plugin' ) );
 	}
 }

@@ -110,7 +110,8 @@ $fh_cols    = 26; // Every column of the grid, shown or not: a row that opens un
 $fh_np_url   = Admin_No_Product::url( (int) ( $order['id'] ?? 0 ) > 0 ? array( 'order' => (int) $order['id'] ) : array() );
 // Lines whose count was taken back while the QT runs before the count (0.46.42): Received, DOA and Tank are boxes again.
 $fh_again    = isset( $early['again'] ) ? (array) $early['again'] : array();
-$fh_line_row = static function ( $i, array $line, array $fig ) use ( $spa_tanks, $sizes, $shares, $fh_mode, $split, $fh_np_url, $fh_again ) {
+$fh_temp     = isset( $early['temp'] ) ? (array) $early['temp'] : array();
+$fh_line_row = static function ( $i, array $line, array $fig ) use ( $spa_tanks, $sizes, $shares, $fh_mode, $split, $fh_np_url, $fh_again, $fh_temp ) {
 	$name   = static function ( $field ) use ( $i ) {
 		return 'lines[' . $i . '][' . $field . ']';
 	};
@@ -127,8 +128,8 @@ $fh_line_row = static function ( $i, array $line, array $fig ) use ( $spa_tanks,
 	$id      = (int) $value( 'id', 0 );
 	$again   = $linked && array_key_exists( $id, $fh_again );
 	$tanks   = $spa_tanks;
-	if ( $again && $fh_again[ $id ] && ! in_array( (int) $fh_again[ $id ]['id'], array_map( 'intval', array_column( $spa_tanks, 'id' ) ), true ) ) {
-		$tanks[] = $fh_again[ $id ]; // The temporary tank its QT runs in: no Spa tank, and still where its fish go again.
+	if ( $again ) {
+		$tanks = array_merge( $tanks, $fh_temp ); // The temporary tank its QT runs in: no Spa tank, and still where its fish go again.
 	}
 	// The remembered share's suggestion, for a line that has no percent yet (box mode only).
 	$hint    = $line && 'bag' !== $fh_mode ? Box_Shares::suggest_for( $shares, $line ) : null;
