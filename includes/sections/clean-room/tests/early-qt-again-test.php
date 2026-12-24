@@ -848,6 +848,18 @@ $said = eq_save( $s, $o, $r, array( 'lines' => array( $id => array( 'qty_receive
 check( 'Received typed and saved: Check in received fish can be pressed', true === $said['can_checkin'] && 5 === (int) $s->order( $o )['lines'][0]['qty_received'] );
 $told = eq_checkin( $s, $o, $r, array( $id => array( 5 ) ) );
 check( 'and pressed: checked in', 1 === ( $told['created'] ?? 0 ) && 5 === (int) $s->stay( (int) $s->order( $o )['lines'][0]['stay_id'], $r, $settings )['qty_live'], json_encode( $told ) );
+// The same, that bag in a tank of the other building: the Tank box is where it is put right.
+$s  = od_room( $r );
+$o  = eq_order( $s, '2027-U6', array( array( 'Test Goby', 5 ) ), $r );
+$id = od_ids( $s, $o )[0];
+od_bag( $s, $o, $id, 2, $r, 'bag0000009', 511 );
+od_undo_last( $s, $o, $id, $r );
+eq_save( $s, $o, $r, array( 'qt' => $r, 'where' => array( 6 ) ) );
+check( 'the bag stood in Tank 511: the QT runs in Building 500, and the row says so', false !== strpos( od_panel( $s, $o, $r )['text'], 'Test Goby in Building 500 since' ), od_panel( $s, $o, $r )['text'] );
+eq_save( $s, $o, $r, array( 'where' => array( 6 ), 'lines' => array( $id => array( 'qty_received' => '5', 'tank_id' => '' ) ) ) );
+check( 'Tank put on auto, Building 600 ticked and saved: it runs there alone', array( 'b6' ) === array_keys( eq_grey( $s, $r ) ) && false !== strpos( od_panel( $s, $o, $r )['text'], 'Test Goby in Building 600 since' ), od_panel( $s, $o, $r )['text'] );
+$told = eq_checkin( $s, $o, $r, array( $id => array( 5 ) ) );
+check( 'and checked in there', 1 === ( $told['created'] ?? 0 ) && 6 === intdiv( od_where( $s, $o, $r )['Test Goby'], 100 ), json_encode( $told ) . json_encode( od_where( $s, $o, $r ) ) );
 // "Did not come" by mistake on such a line: its box stays, so the number can be corrected.
 list( $s, $o, $ids ) = $late( '2027-U3', array( array( 'Test Goby', 5 ) ), array( 5 ) );
 od_undo_last( $s, $o, $ids[0], $day );
