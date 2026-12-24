@@ -1621,6 +1621,32 @@
 	}
 
 	/**
+	 * What the order's Save posts of "Where these fish are now" (pure;
+	 * 0.46.42): the ticked buildings, the ones the page was drawn with, and
+	 * the press of the QT record the page knows of. No boxes: nothing.
+	 *
+	 * @param {HTMLElement[]} boxes The tick boxes.
+	 * @param {string}        gen   The record's press as drawn.
+	 * @return {Object[]}
+	 */
+	function earlyWherePost(boxes, gen) {
+		var list = Array.prototype.slice.call(boxes || []);
+		if (!list.length) {
+			return [];
+		}
+		var of = function (key) {
+			return list.filter(function (box) { return box[key]; }).map(function (box) { return String(box.value); });
+		};
+		return [
+			{ name: 'early_where_save', value: '1' },
+			{ name: 'early_where_drawn', value: of('defaultChecked').join(',') },
+			{ name: 'early_gen', value: String(gen || '0') }
+		].concat(of('checked').map(function (id) {
+			return { name: 'early_where[]', value: id };
+		}));
+	}
+
+	/**
 	 * After the Save's answer (0.46.38): when it kept what was posted, or
 	 * forgot it because it was posted unticked, that is the control's
 	 * saved state now — so leaving does not ask about it; what was typed
@@ -1749,6 +1775,7 @@
 		addDays: addDays,
 		weekdayOf: weekdayOf,
 		qtWindow: qtWindow,
+		earlyWherePost: earlyWherePost,
 		qtCheck: qtCheck,
 		QT_START_MAX_LATE: QT_START_MAX_LATE,
 		QT_START_MAX_AHEAD: QT_START_MAX_AHEAD,
@@ -2736,7 +2763,7 @@
 				return;
 			}
 			$btn.prop('disabled', true);
-			$.post(ajaxUrl(), { action: 'fishotel_cleanroom_qt_today', nonce: cfg.nonce, stays: String($btn.attr('data-stays') || '') })
+			$.post(ajaxUrl(), $btn.attr('data-early') ? { action: 'fishotel_cleanroom_qt_today', nonce: cfg.nonce, early_order: String($btn.attr('data-early')) } : { action: 'fishotel_cleanroom_qt_today', nonce: cfg.nonce, stays: String($btn.attr('data-stays') || '') })
 				.done(function (res) {
 					if (!res || !res.success) {
 						fail(res);
@@ -3252,6 +3279,7 @@
 			function qtTyped() {
 				// Start QT late ticked or unticked and not kept by a Save (0.46.38), or a day typed on the QT start card (0.46.36).
 				var typed = qtLateTyped($order.find('.fh-cr-qtlate-tick')[0], $order.find('.fh-cr-qtlate-date')[0]);
+				typed = typed || ($order.find('.fh-cr-qtlate-tick').is(':checked') && $order.find('.fh-cr-where-box').filter(function () { return this.checked !== this.defaultChecked; }).length > 0);
 				$('#fh-cr-qt-date, #fh-cr-qt-arrived').each(function () {
 					typed = typed || String(this.value || '') !== String(this.defaultValue || '');
 				});
@@ -3285,6 +3313,8 @@
 				// Start QT late (0.46.38): its state goes with the Save whenever it is on the page (it has no name of its own).
 				var qtPost = qtLatePost($order.find('.fh-cr-qtlate-tick')[0], $order.find('.fh-cr-qtlate-date')[0]);
 				data = data.concat(qtPost.fields);
+				var $where = $order.find('.fh-cr-where-box');
+				data = data.concat(earlyWherePost($where.get(), $order.find('.fh-cr-where').attr('data-gen'))); // Where fish not counted yet are (0.46.42).
 				data.push({ name: 'action', value: 'fishotel_cleanroom_order' });
 				data.push({ name: 'nonce', value: cfg.nonce });
 				data.push({ name: 'op', value: 'save' });
@@ -3322,6 +3352,9 @@
 						// Start QT late as the answer left it: kept (or forgotten, unticked) is no longer typing (0.46.38).
 						// Round 2: the tick also remembers the day kept for the order now (data-pending: what the next Save posts as drawn).
 						qtLateAfterSave(d.qt_late, qtPost, $order.find('.fh-cr-qtlate-tick')[0], $order.find('.fh-cr-qtlate-date')[0]);
+						if (d.qt_late === 'kept' || d.qt_late === 'forgotten') {
+							$where.each(function () { this.defaultChecked = this.checked; }); // Saved: leaving does not ask about them.
+						}
 						if (Array.isArray(d.shares)) {
 							boxShares = d.shares; // What this save taught: the chips of the lines still without a percent follow.
 						}
@@ -3535,6 +3568,26 @@
 					});
 			}
 			var show = dates ? dates.us : function (d) { return d; };
+			// The QT of fish not counted yet (0.46.42): Stop, Take back, Run the QT now — then the page reloads on it.
+			$order.on('click', '.fh-cr-early-act', function () {
+				var question = String($(this).attr('data-confirm') || '');
+				if (question && !root.confirm(question)) {
+					return;
+				}
+				var where = $order.find('.fh-cr-where-box');
+				qtCardPost({ op: String($(this).attr('data-op') || ''), early_gen: String($('#fh-cr-early').attr('data-gen') || '0'), early_where_save: where.length ? 1 : '', early_where: where.filter(':checked').map(function () { return this.value; }).get() }, $(this));
+			});
+			// The order's own Spa building is where its fish are, until the boxes say otherwise.
+			$order.on('change', '.fh-cr-where-box', function () {
+				$order.find('.fh-cr-where').attr('data-touched', '1');
+			});
+			$order.on('change', '[name="building_id"]', function () {
+				var $boxes = $order.find('.fh-cr-where');
+				if ($boxes.length && !$boxes.attr('data-touched') && !$qtLate.attr('data-running')) {
+					var id = String($(this).val() || '');
+					$boxes.find('.fh-cr-where-box').each(function () { this.checked = this.value === id; });
+				}
+			});
 			$order.on('click', '.fh-cr-qt-set', function () {
 				var day = String($('#fh-cr-qt-date').val() || '');
 				if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) {
@@ -3572,14 +3625,19 @@
 					words.confirmCheckinOn = words.confirmCheckinToday = words.confirmCheckinFuture = i18n.confirmCheckin || 'Check in?';
 				}
 				var qt = null;
+				var running = String($qtLate.attr('data-running') || ''); // Its QT runs already (0.46.42).
 				if ($qtLate.length && $qtLate.find('.fh-cr-qtlate-tick').is(':checked')) {
 					qt = { day: String($qtLate.find('.fh-cr-qtlate-date').val() || ''), dosing: String($qtLate.attr('data-dosing') || '') };
 					var why = qtCheck(qt.day, received, cfg.today || '');
-					if (why) {
+					if (why && !(running && qt.day === running)) {
 						var win = qtWindow(received, cfg.today || '');
 						root.alert(why === 'before' ? fmt(i18n.qtBefore || 'QT cannot start before %s.', dates ? dates.us(win.received) : win.received) : (why === 'late' ? (i18n.qtLate || 'Too late.') : (i18n.qtPick || 'Pick the day QT starts.')));
 						return;
 					}
+					if (running && qt.day !== running && !root.confirm(fmt(i18n.earlyChange || 'The QT has run since %1$s. Change it to %2$s? The days already gone are judged on the new day.', dates ? dates.us(running) : running, dates ? dates.us(qt.day) : qt.day))) {
+						return;
+					}
+					running = running ? qt.day : '';
 					if (qt.day === checkinDay(received, cfg.today || '').ymd) {
 						qt = null; // The Received day itself: QT starts on Received, nothing to write.
 					}
@@ -3593,7 +3651,9 @@
 				saveOrder(function () {
 					$btn.prop('disabled', true); // The save reply re-enabled it; one check-in at a time.
 					var post = { action: 'fishotel_cleanroom_order', nonce: cfg.nonce, op: 'checkin', order_id: $order.data('order'), different: different };
-					if (qt && qt.day) {
+					if (running) {
+						post.qt_start = running; // The day it runs from, or the one just typed (0.46.42).
+					} else if (qt && qt.day) {
 						post.qt_start = qt.day; // Start QT late: the QT start goes with the check-in (0.46.36).
 					} else if ($qtLate.length) {
 						post.qt_late_shown = 1; // Shown and left unticked (or on the Received day): QT starts on Received — the day kept for the order is forgotten (0.46.37).

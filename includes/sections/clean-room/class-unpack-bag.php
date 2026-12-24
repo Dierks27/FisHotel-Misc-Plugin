@@ -247,6 +247,7 @@ class Unpack_Bag {
 			}
 		}
 		$day_ok  = Unpack::day_ok( $order['received_date'] ?? null, $today );
+		$early   = Early_Qt::phone_text( $store, $order, $today ); // Its QT runs before the count (0.46.42): the phone says where to check it in.
 		$qt      = self::order_qt( $store, $order, $today, $settings ); // The read-back says what the bag will write.
 
 		return array(
@@ -261,8 +262,9 @@ class Unpack_Bag {
 				'saleDate'     => Replay::is_date( $order['sale_date'] ?? null ) ? (string) $order['sale_date'] : '',
 				'nothingIn'    => $nothing,
 				'dayOk'        => $day_ok,
-				'refusal'      => 'closed' === (string) $order['status'] ? self::closed_text( $order ) : ( $day_ok ? '' : Unpack::late_text( (string) $order['ref'], (string) $order['received_date'] ) ),
+				'refusal'      => 'closed' === (string) $order['status'] ? self::closed_text( $order ) : ( '' !== $early ? $early : ( $day_ok ? '' : Unpack::late_text( (string) $order['ref'], (string) $order['received_date'] ) ) ),
 				'qtStart'      => $qt,
+			) + ( '' !== $early ? array( 'desk' => $early ) : array() ) + array(
 				// The earliest Received day a bag may still take (decision 5). 'yesterday' is its name from
 				// 0.46.36, kept for a page drawn before 0.46.38.1; 'earliest' says what it is.
 				'yesterday'    => Replay::add_days( $today, -Unpack::LATE_BAG_DAYS ),
@@ -436,6 +438,9 @@ class Unpack_Bag {
 		// 1. The checks, before anything is written.
 		if ( 'closed' === (string) $order['status'] ) {
 			return array( 'error' => self::closed_text( $order ) );
+		}
+		if ( '' !== Early_Qt::phone_text( $store, $order, $today ) ) {
+			return array( 'error' => Early_Qt::phone_text( $store, $order, $today ) ); // Its QT runs already: counted at the desk (0.46.42).
 		}
 		$own_ids = array();
 		foreach ( (array) $order['lines'] as $line ) {
@@ -1252,6 +1257,9 @@ class Unpack_Bag {
 			if ( 'closed' === (string) $order['status'] ) {
 				return array( 'error' => self::closed_text( $order ) );
 			}
+			if ( '' !== Early_Qt::phone_text( $store, $order, $today ) ) {
+				return array( 'error' => Early_Qt::phone_text( $store, $order, $today ) ); // Its QT runs already: counted at the desk (0.46.42).
+			}
 			$line = null;
 			$no   = 0;
 			foreach ( (array) $order['lines'] as $index => $candidate ) {
@@ -1318,6 +1326,9 @@ class Unpack_Bag {
 			}
 			if ( 'closed' === (string) $order['status'] ) {
 				return array( 'error' => self::closed_text( $order ) );
+			}
+			if ( '' !== Early_Qt::phone_text( $store, $order, $today ) ) {
+				return array( 'error' => Early_Qt::phone_text( $store, $order, $today ) ); // Its QT runs already: counted at the desk (0.46.42).
 			}
 			$own = array();
 			foreach ( (array) $order['lines'] as $line ) {
@@ -1623,7 +1634,8 @@ class Unpack_Bag {
 		}
 		$counts = Unpack::counts( $states );
 		$bagged = $own && method_exists( $store, 'bagged_line_ids' ) ? (array) $store->bagged_line_ids( (int) $order['id'] ) : array();
-		$show   = (int) ( $order['id'] ?? 0 ) > 0 && Unpack::open_status( $order ) && $counts['waiting'] > 0 && Unpack::day_ok( $order['received_date'] ?? null, $today );
+		$show   = (int) ( $order['id'] ?? 0 ) > 0 && Unpack::open_status( $order ) && $counts['waiting'] > 0 && Unpack::day_ok( $order['received_date'] ?? null, $today )
+			&& ! Early_Qt::running( $store, (int) ( $order['id'] ?? 0 ) ); // Its QT runs already (0.46.42): counted here, at the desk.
 		return array(
 			'show'     => $show,
 			'url'      => Clean_Room::unpack_url( (int) ( $order['id'] ?? 0 ) ),

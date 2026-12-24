@@ -388,11 +388,17 @@ class Admin_Workbook {
 			$list_url    = Admin::page_url( 'arrivals' );
 			$batch       = array();
 			$qt          = array();
+			$early       = array();
 			if ( ! $is_new ) {
 				$batch_stays = $store->open_stays( array( 'order_id' => (int) $order['id'] ), $today, $settings );
 				$batch       = self::batch_sale_panel( $order, $batch_stays, self::product_titles( $store, array_column( $batch_stays, 'product_id' ) ), $settings );
 				// Start QT late (0.46.36): the tick beside Check in received fish, and the QT start card.
 				$qt = Qt_Start::order_panel( $store, $order, $batch_stays, $today, $settings, Settings::protocols() );
+				// The QT runs before the count (0.46.42): the same tick while nothing is counted, where the fish are, and its row.
+				$early = Early_Qt_Order::panel( $store, $order, $emptied, $spa_buildings, $today, $settings );
+				if ( $early['running'] ) {
+					$qt['pending'] = $early['day']; // The tick shows the day it runs from.
+				}
 			}
 			$view  = self::order_view( $order, self::view_prefs( get_user_meta( get_current_user_id(), self::VIEW_META, true ) ) );
 			$view  = self::view_asked( $view, wp_unslash( $_GET ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- which view to draw, nothing more.
@@ -1235,7 +1241,8 @@ class Admin_Workbook {
 	}
 
 	/**
-	 * AJAX: save (header + lines, the recomputed figures back), checkin
+	 * AJAX: early_run / early_stop / early_back (the QT row of an order not
+	 * checked in yet, Early_Qt_Order::press()); save (header + lines, the recomputed figures back), checkin
 	 * (the stays; lines whose fish look like groups already in tanks are
 	 * held back — checkin_request()), tie (groups added by hand tied to
 	 * their lines — tie_request()), delete (a draft without stays), identify (correct the
@@ -1284,6 +1291,19 @@ class Admin_Workbook {
 					// The QT start card (0.46.36): one note per group whose value changes; the page reloads on it.
 					$result = self::qt_request( $store, $current, $op, $raw, $today, $settings, (int) get_current_user_id() );
 					break;
+				case 'early_run':
+				case 'early_stop':
+				case 'early_back':
+					if ( ! $current ) {
+						wp_send_json_error( array( 'message' => __( 'Save the order first.', 'fishotel-misc-plugin' ) ), 400 );
+					}
+					// The QT row (0.46.42): notes on the tank log, nothing of the fish; the page reloads on it.
+					$result = Early_Qt_Order::press( $store, $current, $op, $raw, $today, $settings, (int) get_current_user_id() );
+					if ( empty( $result['error'] ) || ! empty( $result['reload'] ) ) {
+						self::flash( (string) ( $result['message'] ?? $result['error'] ), empty( $result['error'] ) );
+						$result = array( 'message' => (string) ( $result['message'] ?? $result['error'] ), 'flashed' => true ); // A page out of date reloads too: it says so there.
+					}
+					break;
 				case 'tie':
 					if ( ! $current ) {
 						wp_send_json_error( array( 'message' => __( 'Save the order first.', 'fishotel-misc-plugin' ) ), 400 );
@@ -1304,6 +1324,7 @@ class Admin_Workbook {
 					Box_Shares::release_lines( $store, (array) ( $current['lines'] ?? array() ) ); // Its percents are no longer remembered.
 					Splits::forget( array_column( (array) ( $current['lines'] ?? array() ), 'id' ) );
 					Qt_Start::forget_pending( $id );
+					Early_Qt::keep_index( $id, array() ); // A QT that ran before the count goes with the order; its notes stay in History.
 					$result = array(
 						'message'  => __( 'Fish order deleted.', 'fishotel-misc-plugin' ),
 						'redirect' => Admin::page_url( 'arrivals' ),
@@ -1424,11 +1445,14 @@ class Admin_Workbook {
 				$opts['qt_start'] = Dates::field( sanitize_text_field( (string) $raw['qt_start'] ) ); // Start QT late (0.46.36).
 			}
 			$outcome = Orders::check_in( $store, $current, $today, $settings, array( 'actor_id' => (int) $actor_id ), Costing::DEFAULT_PER_BOX, $opts );
+			if ( ! empty( $outcome['refused'] ) ) {
+				return array( 'error' => implode( ' ', $outcome['errors'] ) ); // The QT of this order runs elsewhere (0.46.42): nothing written.
+			}
 			if ( ! $outcome['created'] && ! $outcome['held'] && $outcome['errors'] && isset( $opts['qt_start'] ) && '' === (string) $outcome['qt_start'] && 0 === (int) $outcome['skipped'] ) {
 				return array( 'error' => implode( ' ', $outcome['errors'] ) ); // The QT start was refused: nothing written.
 			}
 			$message = Orders::check_in_message( $outcome );
-			if ( isset( $opts['qt_start'] ) && $outcome['created'] ) {
+			if ( ( isset( $opts['qt_start'] ) || ! empty( $outcome['early'] ) ) && $outcome['created'] ) {
 				Qt_Start::keep_order_day( (int) $current['id'], (string) $outcome['qt_start'], $today ); // Bags put in later start on it too.
 			} elseif ( ! isset( $opts['qt_start'] ) && ! empty( $raw['qt_late_shown'] ) && $outcome['created'] ) {
 				// Start QT late shown and left unticked: these fish start QT on Received, and so do the
@@ -2066,15 +2090,19 @@ class Admin_Workbook {
 
 		// "Start QT late" beside Check in received fish (0.46.38): kept when the check-in would take its day for
 		// the Received day saved now, forgotten when unticked; a page without the control posts nothing about it.
-		$qt_late = Qt_Start::save_pending(
+		// Since 0.46.42 a day kept for fish not counted yet also starts their QT from it (Early_Qt_Order::save()).
+		$qt_late = Early_Qt_Order::save(
+			$store,
 			(int) $id,
 			$raw,
-			Replay::is_date( $header['received_date'] ?? null ) ? (string) $header['received_date'] : (string) $today,
+			(array) $current,
 			$today,
 			static function ( $order_id ) use ( $store ) {
 				return (bool) $store->order( (int) $order_id );
-			}
+			},
+			(int) get_current_user_id()
 		);
+		Early_Qt_Order::settle( $store, (int) $id, $today, Settings::get() );
 
 		$message  = __( 'Fish order saved.', 'fishotel-misc-plugin' );
 		$supplied = '';
@@ -2115,7 +2143,9 @@ class Admin_Workbook {
 		// Start QT late changed in another window (0.46.38): nothing of it changed here, the page reloads on it.
 		$qt_changed = 'changed' === $qt_late['state'];
 		$reload     = $followed > 0 || $labeled > 0 || count( $kept ) > 0 || $qt_changed;
-		if ( $suppliered > 0 && $reload ) {
+		$started    = 'started' === $qt_late['early']; // The QT of fish not counted yet started, or changed (0.46.42): the page reloads on it.
+		$reload     = $reload || $started;
+		if ( ( $suppliered > 0 || $started ) && $reload ) {
 			// The page reloads after this Save: the sentence about the supplier waits for it (the flash).
 			self::flash( $message, true );
 		} elseif ( $qt_changed ) {
@@ -2148,7 +2178,7 @@ class Admin_Workbook {
 			'qt_late'     => $qt_late['state'], // kept | not_kept | forgotten | changed | '' — the page's leave question follows it (0.46.38).
 			// The Start QT late sentence that is a warning, not "saved" (not kept / changed in another window): the
 			// page shows it apart from "Fish order saved.", in its warning style (round 2 of 0.46.38).
-			'qt_late_note' => in_array( $qt_late['state'], array( 'not_kept', 'changed' ), true ) ? $qt_late['text'] : '',
+			'qt_late_note' => in_array( $qt_late['state'], array( 'not_kept', 'changed' ), true ) || 'note' === $qt_late['early'] ? $qt_late['text'] : '',
 		);
 	}
 

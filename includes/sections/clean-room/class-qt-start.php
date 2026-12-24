@@ -345,6 +345,8 @@ class Qt_Start {
 	 */
 	public static function js_words() {
 		return array(
+			/* translators: 1: date, 2: date */
+			'earlyChange'     => __( 'The QT has run since %1$s. Change it to %2$s? The days already gone are judged on the new day.', 'fishotel-misc-plugin' ),
 			/* translators: 1: QT starts …, 2: date */
 			'qtConfirm'       => __( '%1$s — until then they are fed and nothing is dosed for them. Received stays %2$s.', 'fishotel-misc-plugin' ),
 			/* translators: 1: weekday, 2: days */
@@ -909,6 +911,12 @@ class Qt_Start {
 			);
 		}
 		self::keep_order_day( (int) ( $order['id'] ?? 0 ), $typed, $today ); // The bags put in later start on it too.
+		if ( Early_Qt::running( $store, (int) ( $order['id'] ?? 0 ) ) ) {
+			// Some of its fish are not checked in yet and their QT runs (0.46.42): their day changes with the order's.
+			$early    = Early_Qt_Order::set_day( $store, (int) $order['id'], $typed, null, $base, $today, $settings );
+			/* translators: %s: "fish order 2027-A1 (not checked in yet)" */
+			$message .= ' ' . ( '' !== $early['error'] ? $early['error'] : sprintf( __( 'The same for the fish of %s.', 'fishotel-misc-plugin' ), Early_Qt::short_text( array( 'batch_order_ref' => (string) $order['ref'] ) ) ) );
+		}
 		return array(
 			'error'     => '',
 			'message'   => $message,

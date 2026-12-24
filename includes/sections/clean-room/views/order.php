@@ -283,14 +283,25 @@ $fh_line_row = static function ( $i, array $line, array $fig ) use ( $spa_tanks,
 				<button type="submit" class="button button-primary fh-cr-order-save"><?php esc_html_e( 'Save', 'fishotel-misc-plugin' ); ?></button>
 				<?php if ( ! $is_new ) : ?>
 					<button type="button" class="button fh-cr-checkin" <?php disabled( ! $can_checkin ); ?> data-lines="<?php echo esc_attr( (string) $fh_checkin_lines ); ?>" title="<?php esc_attr_e( 'Each line with received fish becomes a group in a Spa (quarantine) tank, received on this order\'s Received date (today when it is empty); lines of this order that were already checked in are skipped.', 'fishotel-misc-plugin' ); ?>"><?php esc_html_e( 'Check in received fish', 'fishotel-misc-plugin' ); ?></button>
-					<?php if ( $can_checkin && ! empty( $qt ) ) : // Start QT late (0.46.36): no name — Check in posts it, and since 0.46.38 Save adds it too (kept for the order until the check-in). ?>
+					<?php
+					$fh_early = isset( $early ) && is_array( $early ) ? $early : array(); // The QT runs before the count (0.46.42): Early_Qt_Order::panel().
+					if ( ( $can_checkin || ! empty( $fh_early['show'] ) ) && ! empty( $qt ) ) : // Start QT late (0.46.36): no name — Check in posts it, and since 0.46.38 Save adds it too (kept for the order until the check-in). ?>
 						<?php $fh_qt_day = '' !== (string) ( $qt['pending'] ?? '' ) ? (string) $qt['pending'] : (string) $qt['other']; // A choice a Save kept comes first. ?>
 						<?php // The day box names a form that is not on the page (form="fh-cr-qtlate-own"): its min / max never stop the order's Save in the browser; the server says why a day is not kept, and Check in keeps its own check (0.46.38). ?>
-						<span class="fh-cr-qtlate" data-other="<?php echo esc_attr( (string) $qt['other'] ); ?>" data-dosing="<?php echo esc_attr( (string) $qt['dosing'] ); ?>">
+						<span class="fh-cr-qtlate" data-other="<?php echo esc_attr( (string) $qt['other'] ); ?>" data-dosing="<?php echo esc_attr( (string) $qt['dosing'] ); ?>"<?php echo ! empty( $fh_early['running'] ) ? ' data-running="' . esc_attr( $fh_early['day'] ) . '"' : ''; ?>>
 							<label class="fh-cr-qtlate__tick"><input type="checkbox" class="fh-cr-qtlate-tick" data-pending="<?php echo esc_attr( (string) ( $qt['pending'] ?? '' ) ); ?>" <?php checked( '' !== $fh_qt_day ); ?>> <?php esc_html_e( 'Start QT late', 'fishotel-misc-plugin' ); ?></label>
 							<span class="fh-cr-qtlate__day" <?php echo '' === $fh_qt_day ? 'hidden' : ''; ?>>
 								<label><?php esc_html_e( 'QT starts on', 'fishotel-misc-plugin' ); ?> <input type="date" class="fh-cr-input fh-cr-qtlate-date" form="fh-cr-qtlate-own" value="<?php echo esc_attr( $fh_qt_day ); ?>"></label>
-								<span class="fh-cr-sub fh-cr-sub--inline fh-cr-qtlate-when" aria-live="polite"></span>
+								<span class="fh-cr-sub fh-cr-sub--inline fh-cr-qtlate-when" aria-live="polite"></span><?php if ( ! empty( $fh_early['boxes'] ) ) : // Where the fish are while they are not counted (0.46.42): no names — Save adds them. ?>
+
+								<span class="fh-cr-where" role="group" aria-label="<?php esc_attr_e( 'Where these fish are now', 'fishotel-misc-plugin' ); ?>" data-gen="<?php echo esc_attr( (int) $fh_early['gen'] ); ?>">
+									<span><?php esc_html_e( 'Where these fish are now:', 'fishotel-misc-plugin' ); ?></span>
+									<?php foreach ( $fh_early['boxes'] as $fh_box ) : ?>
+										<label><input type="checkbox" class="fh-cr-where-box" value="<?php echo esc_attr( (int) $fh_box['id'] ); ?>" <?php checked( $fh_box['on'] ); ?>> <?php echo esc_html( $fh_box['label'] ); ?></label>
+									<?php endforeach; ?>
+									<span class="fh-cr-sub fh-cr-where__hint"><?php esc_html_e( 'Save runs their QT from that day, before they are checked in. Fish that came in today and start today: pick today.', 'fishotel-misc-plugin' ); ?></span>
+								</span><?php endif; ?>
+
 							</span>
 							<span class="fh-cr-sub fh-cr-qtlate-hint"></span>
 						</span>
@@ -302,7 +313,24 @@ $fh_line_row = static function ( $i, array $line, array $fig ) use ( $spa_tanks,
 			</div>
 		</div>
 
-		<?php $fh_tie_part = 'guard'; include Clean_Room::path() . 'views/order-tie.php'; // Shown by "Check in received fish" when lines look like fish already in tanks. ?>
+		<?php
+		if ( ! empty( $fh_early['text'] ) ) : // The QT of fish not counted yet (0.46.42): what runs, and its buttons.
+			?><div class="fh-cr-early-row" id="fh-cr-early" data-gen="<?php echo esc_attr( (int) $fh_early['gen'] ); ?>">
+				<p><?php echo esc_html( $fh_early['text'] ); ?></p>
+				<p class="fh-cr-early-row__acts">
+					<?php foreach ( $fh_early['buttons'] as $fh_btn ) : ?>
+						<button type="button" class="button button-small fh-cr-early-act" data-op="<?php echo esc_attr( $fh_btn['op'] ); ?>" data-confirm="<?php echo esc_attr( $fh_btn['confirm'] ); ?>"><?php echo esc_html( $fh_btn['label'] ); ?></button>
+					<?php endforeach; ?>
+					<?php if ( '' !== $fh_early['sub'] ) : ?>
+						<span class="fh-cr-sub fh-cr-sub--inline"><?php echo esc_html( $fh_early['sub'] ); ?></span>
+					<?php endif; ?>
+				</p>
+			</div>
+
+		<?php
+		endif;
+		$fh_tie_part = 'guard';
+		include Clean_Room::path() . 'views/order-tie.php'; // Shown by "Check in received fish" when lines look like fish already in tanks. ?>
 
 		<?php if ( ! empty( $unpack['show'] ) ) : // Unpack on the phone (0.46.36): the phone checks in one bag at a time; this page is not needed for it. ?>
 			<div class="fishotel-misc-card fh-cr-card fh-cr-unpack" id="fh-cr-unpack">
