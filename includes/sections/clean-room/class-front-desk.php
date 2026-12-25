@@ -651,7 +651,7 @@ class Front_Desk {
 			'forThe'             => __( 'for the %s', 'fishotel-misc-plugin' ),
 			/* translators: %s: reading */
 			'flagLow'            => __( 'Copper %s — too low: dose to bring it up', 'fishotel-misc-plugin' ),
-			'flagDue'            => __( 'copper reading due', 'fishotel-misc-plugin' ),
+			'flagDue'            => __( 'copper reading due today', 'fishotel-misc-plugin' ),
 			'flagOverdue'        => __( 'copper reading overdue', 'fishotel-misc-plugin' ),
 			'flagNone'           => __( 'no reading yet', 'fishotel-misc-plugin' ),
 			/* translators: 1: reading, 2: age */

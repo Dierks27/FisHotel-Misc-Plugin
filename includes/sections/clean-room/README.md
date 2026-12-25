@@ -2326,8 +2326,14 @@ phone (*Today* on the tank picker).
   11"), "All done" when it is, and the copper flags, worded as the tank
   screen flags them: a last reading below the floor ("Building 500 · Cu
   2.1 — below the floor"), a copper test still due ("… copper reading
-  due — last one 2.4, 26 h ago") and overdue when the last reading is
-  two days old or there never was one. Only a block with a copper test
+  due today — last one 2.4, 26 h ago", yellow), and "overdue" (red) only
+  when an earlier test day went by with no reading on it or since
+  (0.46.43, `Todo::copper_late()`): with a test every 4 days the last
+  reading is always 4 days old on a test day, and nothing is late. The
+  missed steps say which day where they are judged — a day ticked or
+  answered is not one — and the schedule does in any other water. The
+  Today page and the phone's first line count only the low and overdue
+  ones as "copper warnings". Only a block with a copper test
   on its list today can be flagged: a hospital tank on antibiotics is
   not "low" for having no copper.
 - **A Clean Room system is not fed on the day its fish ship** — see

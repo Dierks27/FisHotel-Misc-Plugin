@@ -151,6 +151,7 @@ check( 'no rows: no steps', same( [], board.stepsFromRows( [] ) ) && same( [], b
 
 console.log( 'The words on the grid and beside the day\'s headline' );
 check( 'one copper flag: "1 copper flag", two: "2 copper flags", none: nothing', '1 copper warning' === phone.flagsText( 1, {} ) && '2 copper warnings' === phone.flagsText( 2, {} ) && '' === phone.flagsText( 0, {} ) );
+check( 'copperWarnings: too low or a test day gone by, never one that is due today', 2 === phone.copperWarnings( { flags: [ { low: true }, { due: true, overdue: true }, { due: true, overdue: false } ] } ) && 0 === phone.copperWarnings( null ) && 0 === phone.copperWarnings( {} ) );
 check( 'a tank tile counts fish, as the tank\'s own screen does (one group of 3 → "3 fish", not "1")', '3 fish · 20G long' === phone.tileText( { fish: 3, count: 1, empty: false, sizeLabel: '20G long' }, false, {} ) );
 check( '… an empty tank and the tank whose screen this is say so', 'empty' === phone.tileText( { fish: 0, count: 0, empty: true }, false, {} ) && 'here' === phone.tileText( { fish: 3, count: 1 }, true, {} ) );
 check( '… a temporary tank: what is set up in it, then its fish', 'Hospital A · quarantine · 2 fish' === phone.tileText( { temp: true, sub: 'Hospital A · quarantine', fish: 2, count: 1, empty: false }, false, {} ) && 'Hospital A · quarantine' === phone.tileText( { temp: true, sub: 'Hospital A · quarantine', fish: 0, count: 0, empty: true }, false, {} ) );
