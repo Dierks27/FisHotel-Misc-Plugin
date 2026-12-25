@@ -771,11 +771,12 @@ class Todo {
 
 	/**
 	 * The last copper test day before today of a block's water that may
-	 * have gone by without a reading ('' = none). Where missed steps are
-	 * judged (Missed::room()) it is the last one on its list — ticked or
-	 * answered ones are not on it, nor days before its fish counted. In
-	 * any other water (a temporary tank, fish not checked for missed steps)
-	 * it is the last test day of the schedule before today.
+	 * have gone by without a reading ('' = none). In a building whose
+	 * missed steps are judged (Missed::room()) it is the last one on its
+	 * list — ticked or answered ones are not on it, nor days before its
+	 * fish counted. In any other water (a temporary tank, whose missed
+	 * steps are never judged; fish not checked for missed steps) it is the
+	 * last test day of the schedule before today.
 	 *
 	 * @param string     $water  The water's key: 'b' + building id, 's' + setup id.
 	 * @param array|null $missed Missed::room().
@@ -786,7 +787,7 @@ class Todo {
 	 */
 	private static function copper_late( $water, $missed, array $clocks, $area, $today ) {
 		$late = '';
-		if ( is_array( $missed ) && isset( $missed['waters'][ $water ] ) ) {
+		if ( 's' !== substr( (string) $water, 0, 1 ) && is_array( $missed ) && isset( $missed['waters'][ $water ] ) ) {
 			foreach ( (array) ( $missed['waters'][ $water ]['missed'] ?? array() ) as $item ) {
 				if ( 'copper_test' === (string) ( $item['kind'] ?? '' ) && strcmp( (string) $item['due'], (string) $today ) < 0 && strcmp( (string) $item['due'], $late ) > 0 ) {
 					$late = (string) $item['due'];

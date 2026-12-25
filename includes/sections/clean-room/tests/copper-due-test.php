@@ -15,6 +15,7 @@ require_once __DIR__ . '/missed-helpers.php';
 
 use FisHotel\Misc\Sections\Clean_Room\Admin_Temp;
 use FisHotel\Misc\Sections\Clean_Room\Protocol;
+use FisHotel\Misc\Sections\Clean_Room\Qt_Start;
 use FisHotel\Misc\Sections\Clean_Room\Replay;
 use FisHotel\Misc\Sections\Clean_Room\Settings;
 use FisHotel\Misc\Sections\Clean_Room\Temp_Tanks;
@@ -113,6 +114,8 @@ $s->log_building( 5, array( 'kind' => 'tick', 'note' => 'copper test', 'logged_a
 check_same( 'day 6 ticked Done with no number: only due', 'due', cd_flag( cd_list( $s, 10 ) ) );
 $s = cd_room( array( 2 ), 13 );
 check_same( 'two in a row forgotten: overdue on day 14', 'overdue', cd_flag( cd_list( $s, 14 ) ) );
+$s = cd_room( array( 2, 7 ), 13 );
+check_same( 'day 6 read late, day 10 forgotten: the last one counts, overdue on day 14', 'overdue', cd_flag( cd_list( $s, 14 ) ) );
 $s = cd_room( array( 2, 6 ), 9 );
 cu_read( $s, 5, d( 9 ), 2.1 );
 $list = cd_list( $s, 10 );
@@ -144,6 +147,12 @@ check( 'the temporary tank has its flag', 0 === strpos( $where, 'TEMP 1' ), $whe
 foreach ( array( 'the first test' => array( 2, array(), 'due' ), 'day 6 done' => array( 10, array( 2, 6 ), 'due' ), 'day 6 read a day late' => array( 10, array( 2, 7 ), 'due' ), 'day 6 forgotten' => array( 10, array( 2 ), 'overdue' ), 'never read' => array( 6, array(), 'overdue' ) ) as $name => $case ) {
 	check_same( "a temporary tank, $name: {$case[2]}", $case[2], cd_flag( cd_list( cd_temp( $case[1] ), $case[0] ), $where ) );
 }
+// Its fish wait for a later QT start: the tank's own test days still count.
+$s        = cd_temp( array( 2 ) );
+$s->clock = d( 9 ) . ' 18:00:00';
+$told     = Qt_Start::set( $s, array( max( array_keys( $s->stays ) ) ), d( 12 ), $base, d( 9 ), $settings );
+check( 'the QT start of the fish in the temporary tank is moved', '' === $told['error'] && 1 === count( $told['set'] ), json_encode( $told ) );
+check_same( 'a temporary tank whose fish start their QT later, day 6 forgotten: overdue', 'overdue', cd_flag( cd_list( $s, 10 ), $where ) );
 // The block worked out with no missed steps at all.
 $block = static function ( array $reads, $day ) use ( $settings, $protocols ) {
 	$s     = cd_room( $reads, $day - 1 );
@@ -160,4 +169,6 @@ check_same( 'due, its last reading 4 days ago, is not overdue by its age', array
 check_same( 'a reading on the late day itself counts; one before it does not', array( false, true ), array( Todo::copper_flag( 'x', $copper, true, d( 10 ), wp_timezone(), true, d( 6 ) )['overdue'], Todo::copper_flag( 'x', $copper, true, d( 10 ), wp_timezone(), true, d( 7 ) )['overdue'] ) );
 check_same( 'warnings: low or overdue, never only due', 2, Todo::copper_warnings( array( 'flags' => array( array( 'low' => true, 'due' => false, 'overdue' => false ), array( 'low' => false, 'due' => true, 'overdue' => true ), array( 'low' => false, 'due' => true, 'overdue' => false ) ) ) ) );
 
+$js = (string) file_get_contents( dirname( __DIR__ ) . '/js/front-desk.js' );
+check( 'the phone\'s first line counts the warnings, not every flag', false !== strpos( $js, 'var flags = copperWarnings(list);' ) );
 fh_finish();

@@ -2329,9 +2329,12 @@ phone (*Today* on the tank picker).
   due today — last one 2.4, 26 h ago", yellow), and "overdue" (red) only
   when an earlier test day went by with no reading on it or since
   (0.46.43, `Todo::copper_late()`): with a test every 4 days the last
-  reading is always 4 days old on a test day, and nothing is late. The
-  missed steps say which day where they are judged — a day ticked or
-  answered is not one — and the schedule does in any other water. The
+  reading is always 4 days old on a test day, and nothing is late. In
+  a building the missed steps say which day — one ticked or answered is
+  not — and the schedule does in any other water: in a temporary tank a
+  test ticked Done with no number still counts as not read. With two QT
+  starts in one building, one of them on the Not checked list, only the
+  days of the other are read. The
   Today page and the phone's first line count only the low and overdue
   ones as "copper warnings". Only a block with a copper test
   on its list today can be flagged: a hospital tank on antibiotics is
