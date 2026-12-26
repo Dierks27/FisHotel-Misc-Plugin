@@ -276,7 +276,7 @@ $store = new Fake_Store();
 arrive( $store, 521, 'Blue Test Wrasse', 4, 3 );
 arrive( $store, 621, 'Test Goby', 1, 3 );
 $list = room( $store )['todo'];
-check( 'a copper test due and no reading ever: flagged overdue', 2 === count( $list['flags'] ) && 'Building 500' === $list['flags'][0]['where'] && $list['flags'][0]['due'] && $list['flags'][0]['overdue'] && ! $list['flags'][0]['low'] && null === $list['flags'][0]['days_ago'] );
+check( 'a copper test due and no reading ever, on fish that came in today: flagged due, not overdue (copper-due-test.php has the days that went by)', 2 === count( $list['flags'] ) && 'Building 500' === $list['flags'][0]['where'] && $list['flags'][0]['due'] && ! $list['flags'][0]['overdue'] && ! $list['flags'][0]['low'] && null === $list['flags'][0]['days_ago'] );
 // Noon on a past day in the shop's time zone (a fixed number of hours back
 // lands two calendar days back when the suite runs just after midnight).
 $noon_ago = function ( $days ) use ( $today ) {
@@ -287,7 +287,7 @@ $store->log_tank( (int) $store->tank_by_number( 621 )['id'], array( 'kind' => 'c
 $list = room( $store )['todo'];
 $flag = array_column( $list['flags'], null, 'where' );
 check( 'yesterday\'s reading: today\'s test is due, not overdue', $flag['Building 500']['due'] && ! $flag['Building 500']['overdue'] && 1 === $flag['Building 500']['days_ago'] && 2.4 === $flag['Building 500']['value'] );
-check( 'a reading four days old: overdue', $flag['Building 600']['due'] && $flag['Building 600']['overdue'] && 4 === $flag['Building 600']['days_ago'] );
+check( 'a reading four days old: due, not overdue by its age', $flag['Building 600']['due'] && ! $flag['Building 600']['overdue'] && 4 === $flag['Building 600']['days_ago'] );
 act( $store, 521, 'copper', array( 'value' => '2.1' ) );
 $list = room( $store )['todo'];
 $flag = array_column( $list['flags'], null, 'where' );
@@ -304,7 +304,7 @@ check( 'a copper dose on the system after the low reading: no "below the floor" 
 check( '… and says so in words: dosed since, test again tomorrow', false !== strpos( Admin_Temp::copper_text( block( $list, 500 )['copper'] ), 'Cu 2.1 · tank 521' ) && false !== strpos( Admin_Temp::copper_text( block( $list, 500 )['copper'] ), '→ dosed since, test again tomorrow' ) );
 $fh_line = Todo::today_line( Todo::summary( $list, 'u' ) );
 $fh_missed = (int) ( $list['missed']['count'] ?? 0 ); // 0.46.39: this room also has steps missed in quarantine; their part of the detail is its own (missed-board-test.php).
-check( '… one flag left (the other building): Today says "1 copper flag", not "1 copper flags"', is_array( $fh_line ) && '1 copper warning' . ( $fh_missed > 0 ? ' · ' . $fh_missed . ' missed' : '' ) === $fh_line['detail'], json_encode( $fh_line ) . json_encode( array_column( (array) ( $list['missed']['items'] ?? array() ), 'text' ) ) );
+check( '… one flag left, a test that is due today (the other building): no warning on Today', is_array( $fh_line ) && ( $fh_missed > 0 ? $fh_missed . ' missed' : '' ) === $fh_line['detail'], json_encode( $fh_line ) . json_encode( array_column( (array) ( $list['missed']['items'] ?? array() ), 'text' ) ) );
 $fh_521 = $store->tank_by_number( 521 );
 $fh_tk  = array( 'id' => $fh_521['id'], 'building_id' => $fh_521['building_id'], 'copper' => block( $list, 500 )['copper'] );
 check( 'the tank\'s own screen follows: "dosed", not "low"', 'dosed' === Front_Desk::tank_copper_state( $fh_tk, $list, 2.25 ) );

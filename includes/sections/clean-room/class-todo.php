@@ -729,10 +729,13 @@ class Todo {
 	 * The flag a block raises about its copper (null when there is none):
 	 * 'low' — the last reading is under the floor, as the tank screen
 	 * flags it — and / or 'due' — the copper test is due today and no
-	 * reading has ticked it; 'overdue' when the last reading is two days
-	 * old or more, or there never was one. Only a block whose list holds
-	 * a copper test today can be flagged: a hospital tank on antibiotics,
-	 * or a Clean Room building, is not "low" for having no copper.
+	 * reading has ticked it; 'overdue' only when an earlier test day went
+	 * by and no reading was taken on it or since (copper_late(), 0.46.43):
+	 * on a schedule with a test every 4 days the last reading is always 4
+	 * days old on a test day, and nothing is late. Only a block whose list
+	 * holds a copper test today can be flagged: a hospital tank on
+	 * antibiotics, or a Clean Room building, is not "low" for having no
+	 * copper.
 	 *
 	 * @param string $where   The block's name.
 	 * @param array  $copper  system_copper().
@@ -740,16 +743,18 @@ class Todo {
 	 * @param string $today   Site date.
 	 * @param mixed  $tz      Site zone.
 	 * @param bool   $matters Whether a copper test is on the block's list today, open or ticked.
+	 * @param string $late    The last test day before today that is still open ('' = none; copper_late()).
 	 * @return array|null where, low, due, overdue, value, logged_at, days_ago.
 	 */
-	public static function copper_flag( $where, array $copper, $due, $today, $tz = null, $matters = true ) {
+	public static function copper_flag( $where, array $copper, $due, $today, $tz = null, $matters = true, $late = '' ) {
 		$low = $matters && 'low' === (string) $copper['state'];
 		if ( ! $low && ! $due ) {
 			return null;
 		}
-		$ago = null;
+		$ago  = null;
+		$date = '';
 		if ( '' !== (string) $copper['logged_at'] ) {
-			$date = Replay::event_date( (string) $copper['logged_at'], $tz );
+			$date = (string) Replay::event_date( (string) $copper['logged_at'], $tz );
 			$n    = Replay::day_number( $date, (string) $today );
 			$ago  = null === $n ? null : max( 0, $n - 1 );
 		}
@@ -757,11 +762,51 @@ class Todo {
 			'where'     => (string) $where,
 			'low'       => $low,
 			'due'       => (bool) $due,
-			'overdue'   => $due && ( null === $ago || $ago >= 2 ),
+			'overdue'   => $due && '' !== (string) $late && strcmp( $date, (string) $late ) < 0,
 			'value'     => $copper['value'],
 			'logged_at' => (string) $copper['logged_at'],
 			'days_ago'  => $ago,
 		);
+	}
+
+	/**
+	 * The last copper test day before today of a block's water that may
+	 * have gone by without a reading ('' = none). In a building whose
+	 * missed steps are judged (Missed::room()) it is the last one on its
+	 * list — ticked or answered ones are not on it, nor days before its
+	 * fish counted. In any other water (a temporary tank, whose missed
+	 * steps are never judged; fish not checked for missed steps) it is the
+	 * last test day of the schedule before today.
+	 *
+	 * @param string     $water  The water's key: 'b' + building id, 's' + setup id.
+	 * @param array|null $missed Missed::room().
+	 * @param array[]    $clocks The day each group is on, with its steps (day, steps).
+	 * @param string     $area   The block's area ('' = every step).
+	 * @param string     $today  Site date.
+	 * @return string Y-m-d or ''.
+	 */
+	private static function copper_late( $water, $missed, array $clocks, $area, $today ) {
+		$late = '';
+		if ( 's' !== substr( (string) $water, 0, 1 ) && is_array( $missed ) && isset( $missed['waters'][ $water ] ) ) {
+			foreach ( (array) ( $missed['waters'][ $water ]['missed'] ?? array() ) as $item ) {
+				if ( 'copper_test' === (string) ( $item['kind'] ?? '' ) && strcmp( (string) $item['due'], (string) $today ) < 0 && strcmp( (string) $item['due'], $late ) > 0 ) {
+					$late = (string) $item['due'];
+				}
+			}
+			return $late;
+		}
+		foreach ( $clocks as $clock ) {
+			$now   = (int) $clock['day'];
+			$tests = array_filter( Protocol::resolve( (array) $clock['steps'], Replay::add_days( (string) $today, 1 - $now ) ), array( Protocol::class, 'is_copper_test' ) );
+			for ( $day = $now - 1; $tests && $day >= 1; $day-- ) {
+				if ( Protocol::due( $tests, $day, (string) $area ) ) {
+					$date = Replay::add_days( (string) $today, $day - $now );
+					$late = strcmp( $date, $late ) > 0 ? $date : $late;
+					break;
+				}
+			}
+		}
+		return $late;
 	}
 
 	/**
@@ -918,7 +963,7 @@ class Todo {
 			'items'       => $items,
 			'left'        => self::left( $items ),
 			'copper'      => $copper,
-			'flag'        => self::copper_flag( $label, $copper, self::copper_due( $items ), $today, Clean_Room::timezone(), self::copper_due( $items, true ) ),
+			'flag'        => self::copper_flag( $label, $copper, self::copper_due( $items ), $today, Clean_Room::timezone(), self::copper_due( $items, true ), self::copper_late( 'b' . (int) $building['id'], $missed, $clocks, $area, $today ) ),
 			// A Clean Room system whose fish ship today: the reason it has no Feed (never a line to tick).
 			'fast'        => self::fast_note( $fast, $building, $label ),
 			// Fish waiting for their QT start, or starting it today (0.46.36): shown, never ticked, never counted.
@@ -1275,6 +1320,8 @@ class Todo {
 		$name   = trim( (string) ( $setup['name'] ?? '' ) );
 		$copper = self::after_dose( self::system_copper( array( $tank ), (float) ( $settings['copper_floor'] ?? 0 ) ), self::setup_rows( $rows, (int) $tank['id'], (int) ( $setup['id'] ?? 0 ) ) );
 		$day    = Temp_Tanks::day( $setup, $today );
+		$water  = 's' . (int) ( $setup['id'] ?? 0 );
+		$steps  = (array) ( is_array( $missed ) && isset( $missed['water_steps'][ $water ] ) ? $missed['water_steps'][ $water ] : ( $setup['steps'] ?? array() ) ); // As temp_todo().
 
 		return array(
 			'type'        => 'temp',
@@ -1300,7 +1347,7 @@ class Todo {
 			'items'       => $items,
 			'left'        => self::left( $items ),
 			'copper'      => $copper,
-			'flag'        => self::copper_flag( $label . ( '' !== $name ? ' · ' . $name : '' ), $copper, self::copper_due( $items ), $today, Clean_Room::timezone(), self::copper_due( $items, true ) ),
+			'flag'        => self::copper_flag( $label . ( '' !== $name ? ' · ' . $name : '' ), $copper, self::copper_due( $items ), $today, Clean_Room::timezone(), self::copper_due( $items, true ), self::copper_late( $water, $missed, null === $day ? array() : array( array( 'day' => $day, 'steps' => $steps ) ), '', $today ) ),
 			// A clean temporary tank a shipping fish is in: the reason it has no Feed.
 			'fast'        => isset( $tank['fast'] ) && is_array( $tank['fast'] ) ? $tank['fast'] : null,
 			// A quarantine temporary tank with fish waiting for their QT start: shown, never counted.
@@ -1696,6 +1743,22 @@ class Todo {
 	}
 
 	/**
+	 * How many of the list's copper flags are warnings: a reading below the
+	 * floor, or a test day that went by without one. A test that is simply
+	 * due today is one of the day's things to do, never a warning (0.46.43).
+	 *
+	 * @param array $list The day's list ('flags').
+	 * @return int
+	 */
+	public static function copper_warnings( array $list ) {
+		$n = 0;
+		foreach ( (array) ( $list['flags'] ?? array() ) as $flag ) {
+			$n += ! empty( $flag['low'] ) || ! empty( $flag['overdue'] ) ? 1 : 0;
+		}
+		return $n;
+	}
+
+	/**
 	 * What the count is offered as: how many things are left and in all,
 	 * the copper flags, the one line and where the list is.
 	 *
@@ -1721,7 +1784,7 @@ class Todo {
 			'left'     => (int) ( $list['left'] ?? 0 ),
 			'total'    => (int) ( $list['total'] ?? 0 ),
 			'all_done' => ! empty( $list['all_done'] ),
-			'flags'    => count( (array) ( $list['flags'] ?? array() ) ),
+			'flags'    => self::copper_warnings( $list ),
 			'text'     => self::headline( $list ),
 			'url'      => (string) $url,
 			'fast'     => isset( $list['fast']['words'] ) ? (string) $list['fast']['words'] : '',

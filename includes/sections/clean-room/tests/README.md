@@ -141,6 +141,7 @@ php  includes/sections/clean-room/tests/dose-save-test.php
 php  includes/sections/clean-room/tests/dose-phrases-test.php
 php  includes/sections/clean-room/tests/medications-admin-test.php
 php  includes/sections/clean-room/tests/temp-tanks-test.php
+php  includes/sections/clean-room/tests/copper-due-test.php
 php  includes/sections/clean-room/tests/todo-test.php
 php  includes/sections/clean-room/tests/sold-line-test.php
 php  includes/sections/clean-room/tests/feeding-test.php
@@ -1993,6 +1994,11 @@ system temp directory (`FH_TEST_TMP` overrides).
   1.3, 1.4 and 1.5 (each missing column, a failed ALTER, the `temp`
   ENUM value); a layout that never sets one up reading exactly as one
   without the building.
+- **copper-due-test.php** — a copper test due today is due, not overdue
+  (0.46.43): a schedule with a test every 4 days, every day of it done; a
+  test day forgotten, read late, ticked with no number, answered "Not
+  done"; two buildings; a temporary tank and a building with no missed
+  steps to read, from the schedule; the warnings Today counts.
 - **todo-test.php** — the day's list by water system: one line per step
   per building however many tanks have fish; each line's medication,
   dose and note; groups on different days ("for the day 2 group"); one
@@ -2003,8 +2009,8 @@ system temp directory (`FH_TEST_TMP` overrides).
   top, "all done", an empty room; the copper flags (low, due, overdue,
   none for a tank without a copper test; a copper dose after a low
   reading turns "below the floor" into "dosed since, test again
-  tomorrow" on the list and on the tank's own screen, and "1 copper
-  flag" is singular); a temporary tank beside the
+  tomorrow" on the list and on the tank's own screen, and a
+  test that is due today is no warning on Today); a temporary tank beside the
   buildings (its own lines, marked, not ticked by a building's dose);
   the guards of a tick; the pool, the overlay, `spread_logs()` and
   `merge_copper()` for a slot; the list on the phone's screens.

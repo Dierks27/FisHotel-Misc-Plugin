@@ -1416,7 +1416,7 @@ class Admin_Temp {
 
 	/**
 	 * A copper flag at the top of the list, in words: "Building 500 · Cu
-	 * 2.1 — below the floor", "… · copper reading due — last one 2.4,
+	 * 2.1 — below the floor", "… · copper reading due today — last one 2.4,
 	 * 26 h ago", "… · copper reading overdue — no reading yet".
 	 *
 	 * @param array $flag Todo::copper_flag() (+ ago).
@@ -1430,7 +1430,7 @@ class Admin_Temp {
 			$bits[] = sprintf( __( 'Copper %s — too low: dose to bring it up', 'fishotel-misc-plugin' ), $value );
 		}
 		if ( ! empty( $flag['due'] ) ) {
-			$what = ! empty( $flag['overdue'] ) ? __( 'copper reading overdue', 'fishotel-misc-plugin' ) : __( 'copper reading due', 'fishotel-misc-plugin' );
+			$what = ! empty( $flag['overdue'] ) ? __( 'copper reading overdue', 'fishotel-misc-plugin' ) : __( 'copper reading due today', 'fishotel-misc-plugin' );
 			if ( '' === $value ) {
 				$what .= ' — ' . __( 'no reading yet', 'fishotel-misc-plugin' );
 			} else {

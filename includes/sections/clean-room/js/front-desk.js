@@ -800,7 +800,7 @@
 	/**
 	 * A copper flag at the top of the list, in words — the server's
 	 * Admin_Temp::flag_text(): "Building 500 · Cu 2.1 — below the floor",
-	 * "… · copper reading due — last one 2.4, 26 h ago", "… · copper
+	 * "… · copper reading due today — last one 2.4, 26 h ago", "… · copper
 	 * reading overdue — no reading yet".
 	 *
 	 * @param {Object} flag    where, low, due, overdue, value, ago.
@@ -815,7 +815,7 @@
 			bits.push(fmt(s.flagLow || 'Copper %s — too low: dose to bring it up', value));
 		}
 		if (flag && flag.due) {
-			var what = flag.overdue ? (s.flagOverdue || 'copper reading overdue') : (s.flagDue || 'copper reading due');
+			var what = flag.overdue ? (s.flagOverdue || 'copper reading overdue') : (s.flagDue || 'copper reading due today');
 			what += ' — ' + (value === '' ? (s.flagNone || 'no reading yet') : fmt(s.flagLast || 'last one %1$s, %2$s ago', value, flag.ago || ''));
 			bits.push(what);
 		}
@@ -979,10 +979,24 @@
 	}
 
 	/**
-	 * The count of copper flags beside the day's headline: '' for none,
-	 * "1 copper flag", "2 copper flags".
+	 * How many of the list's copper flags are warnings — the server's
+	 * Todo::copper_warnings(): too low, or a test day that went by without
+	 * a reading; never a test that is simply due today.
 	 *
-	 * @param {number} n       Flags.
+	 * @param {Object|null} list The day's list (flags).
+	 * @return {number}
+	 */
+	function copperWarnings(list) {
+		return ((list && list.flags) || []).filter(function (flag) {
+			return !!(flag && (flag.low || flag.overdue));
+		}).length;
+	}
+
+	/**
+	 * The count of copper warnings beside the day's headline: '' for none,
+	 * "1 copper warning", "2 copper warnings".
+	 *
+	 * @param {number} n       Warnings (copperWarnings()).
 	 * @param {Object} strings flagsOne, flagsN.
 	 * @return {string}
 	 */
@@ -1238,6 +1252,7 @@
 	api.gridTanks = gridTanks;
 	api.tileText = tileText;
 	api.flagsText = flagsText;
+	api.copperWarnings = copperWarnings;
 	api.agoText = agoText;
 
 	root.fhFrontDeskHelpers = api;
@@ -4718,7 +4733,7 @@
 	function todayEntry() {
 		var list = state.screen.todoList;
 		var left = list ? parseInt(list.left, 10) || 0 : 0;
-		var flags = list && list.flags ? list.flags.length : 0;
+		var flags = copperWarnings(list);
 		return el('button', {
 			type: 'button',
 			class: 'fh-fd-today-entry' + (list && list.all_done ? ' is-done' : (left > 0 ? ' is-open' : '')),

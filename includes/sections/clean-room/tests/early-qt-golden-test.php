@@ -16,7 +16,8 @@
  * (groups, events, tank log, orders, lines, options) and how often the
  * store's counted readers ran. fixtures/early-qt-golden.json holds the
  * fingerprints this file wrote when it ran on the 0.46.41 code
- * (FH_EQ_GOLDEN_WRITE=1): it uses nothing 0.46.41 does not have.
+ * (FH_EQ_GOLDEN_WRITE=1; written again on that code for 0.46.43): it uses
+ * nothing 0.46.41 does not have.
  *
  * FH_EQ_ROOMS=<n> FH_EQ_GOLDEN=<file> compares more rooms with a file
  * written by the older code.
@@ -55,9 +56,13 @@ function gd_save( $s, $id, $today ) {
 	return Admin_Workbook::save_order( $s, array_intersect_key( $order, array_flip( array( 'ref', 'supplier', 'status', 'received_date', 'building_id', 'cost_mode', 'lines' ) ) ) + array( 'qt_late_save' => '1', 'qt_late_tick' => '0', 'qt_late_day' => '', 'qt_late_drawn' => '' ), $id, $today );
 }
 
-/** Without how long ago a reading was by the machine's clock ("3 h ago"). */
+/**
+ * Without how long ago a reading was by the machine's clock ("3 h ago"),
+ * and without "overdue" of a copper flag: since 0.46.43 a test that is due
+ * today is not overdue by the age of the last reading (copper-due-test.php).
+ */
 function gd_timeless( $json ) {
-	return (string) preg_replace( '/"(ago|copper_ago|relative)":"[^"]*"/', '"$1":""', $json );
+	return (string) preg_replace( array( '/"(ago|copper_ago|relative)":"[^"]*"/', '/"overdue":(true|false)/' ), array( '"$1":""', '"overdue":null' ), $json );
 }
 
 /** What the check-in wrote "now" (the machine's clock) put on the tests' clock. */

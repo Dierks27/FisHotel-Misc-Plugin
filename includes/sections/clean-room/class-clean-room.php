@@ -1365,7 +1365,7 @@ namespace {
 		 *
 		 * @return array{left: int, total: int, all_done: bool, flags: int, text: string, url: string}|null
 		 *         left / total: lines still open / in all; all_done: something was due and nothing is left;
-		 *         flags: copper flags (a reading below the floor, or one that is due / overdue);
+		 *         flags: copper warnings (a reading below the floor, or a test day that went by without one);
 		 *         text: "Tanks: 3 things to do" / "Tanks: all done" / "Tanks: nothing due today";
 		 *         url: the To do tab. Null when the section is switched off or its tables do not exist.
 		 */
