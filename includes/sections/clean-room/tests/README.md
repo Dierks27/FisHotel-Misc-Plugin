@@ -1999,6 +1999,24 @@ system temp directory (`FH_TEST_TMP` overrides).
   test day forgotten, read late, ticked with no number, answered "Not
   done"; two buildings; a temporary tank and a building with no missed
   steps to read, from the schedule; the warnings Today counts.
+- **log-late-test.php** — a dose or reading on the day it was done (0.46.44):
+  the owner's own week in two buildings, the same row as the red box writes, the
+  day offered first, the days allowed and one beyond, lines of several
+  medications, every question, refusal and sentence by its words, the phone.
+- **log-edit-test.php** — an entry corrected, removed, put back: each kind, the
+  exact way back of a 2000-byte note, "Done late" taken back with its dose,
+  copper of the QT start day, a temporary tank taken down, two people, a write
+  that fails, rights, and the real Store's SQL against a stand-in database.
+- **log-edit-readers-test.php** — everything that reads the tank log, once per
+  reader, before and after; what 0.46.43 can make of the rows.
+- **log-edit-random-test.php** — random quarantines lived twice, logged right the
+  first time and logged late, moved, removed and put back: the same red lines,
+  runs, bath day, To do, copper and shelf (about 15 seconds;
+  `FH_LE_WORLDS=<n>`, `FH_LE_SEED=<n>`).
+- **log-edit-screens-test.php**, **log-edit.test.js** — To do at the desk, the
+  same page byte for byte without the new parts, History, the phone's boxes and
+  sheet, what is posted.
+- **log-edit-helpers.php** — what they share.
 - **todo-test.php** — the day's list by water system: one line per step
   per building however many tanks have fish; each line's medication,
   dose and note; groups on different days ("for the day 2 group"); one

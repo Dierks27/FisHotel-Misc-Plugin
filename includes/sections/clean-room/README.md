@@ -1455,9 +1455,10 @@ logged (a typed-over amount offers "Use the result: …"). Save writes ONE
 otherwise — whose note carries the working, and for the copper product
 the copper reading too; the toast says all of it: "Copper Power 16.6 ml
 · Building 600, whole system · 2.16 → 2.40 ppm, 100 gal · copper reading
-2.16 logged". **A dose has no undo**: it cannot come back out of the
-water, so the log stands and a correction is a note; the sheet says so
-before Save — and, when that medication went into that water today
+2.16 logged". **A dose has no Undo button**: it cannot come back out of the
+water. One logged wrong is corrected or removed on the day's list, under
+"Logged in this water today", and on History (0.46.44, *Correct an
+entry*); the sheet says so before Save — and, when that medication went into that water today
 already, it says that too ("Already logged today: Copper Power 16.6 ml,
 at 09:20."), with, for the copper product, "read the level again before
 adding more" while the reading is older than that dose ("Now" is then
@@ -1629,7 +1630,7 @@ screen, the Front Desk's bar and its status line included.
 The temporary tanks ride on the same action
 with five more acts — `setup`, `setup_edit`, `setup_steps`, `takedown`
 and `todo_tick` (one line of the day's list, for a whole building or
-for one tank) — which need no tank on the page and have no undo: a
+for one tank) — which need no tank on the page and have no Undo button: a
 setup is taken down, a schedule changed back, a tick stands.
 `setup_edit`, `setup_steps` and `takedown` must name their setup
 (`setup_id`; the first two also `seen` — see *Temporary tanks*). The Board
@@ -1662,7 +1663,7 @@ fish) for next time.
 | `clear the cardinals` | the cleared date set by hand (today) |
 | `note water change done` | a note on the tank's log |
 
-A dose phrase is never auto-confirmed (a dose has no undo): it waits for
+A dose phrase is never auto-confirmed (a dose has no Undo button): it waits for
 the tap on Confirm, which posts what the Dose sheet's Save posts; *Open
 the Dose sheet* carries what was said into the sheet instead. A QT start
 phrase is never counted down either (it moves a schedule, often for
@@ -1927,7 +1928,7 @@ Save — sees it before adding more. For the copper product "Now" is
 today's reading; when the dose went in after that reading the water
 holds more than "Now" says: "Now" is left empty, the note asks for a new
 reading first, and the same sum is not offered a second time. A second
-dose on purpose is still one Save — but because a dose has no undo, one
+dose on purpose is still one Save — but because a dose has no Undo button, one
 Save is one log: the page sends one request at a time (a second tap on
 Save while the first is under way does nothing), and the sheet and the
 preview post the time of the latest dose of that medication they knew of
@@ -2728,6 +2729,8 @@ was done".
 - **Taken back.** A row that leaves the log gives its amount back. "Take
   back" on a missed line takes back the answer, not a dose or reading it
   logged: that row stays in the log (as it always did), and stays counted.
+  The dose or reading itself is changed or removed on History (0.46.44): a
+  smaller amount, a day before the count, or Remove gives the rest back.
 
 **The panel.** Before the first count: one quiet line, "Copper tests on the
 shelf: not counted yet." with a box, and "Count another medication" (every
@@ -3053,6 +3056,118 @@ writes.
   check-in. Forward again, it runs on. Wholly checked in while
   rolled back, then forward: the list of fish orders says "not checked in
   yet" until that order is saved once.
+
+## Log it on the day it was done, correct an entry (0.46.44)
+
+The owner gave a dose on 12-29 and forgot to log it. On 12-30 there was no
+way to say so; "Log dose" wrote it on 12-30 and the bath moved. And no entry
+of the tank log could be corrected.
+
+**On the day it was done.** Three closed lines, desk and phone, all one
+writer (`Log_Edit::late()`):
+
+- **Done on another day?** on every open dose line: a day and the amount(s),
+  filled as the line is. The day offered first is the day a dose of that
+  medication was due and is not logged (its run's next day, else the open red
+  line of the step), else yesterday. The button says the day: "Log dose for
+  12-29-26". A line of several medications is written whole or not at all; a
+  line that names none of the list is ticked for that day.
+- **Tested on another day?** with the copper reading box (inside the fold on
+  a day no reading is owed) and on the phone's Copper screen. First the day
+  of the earliest red "No copper reading on …", else yesterday.
+- **Log a dose or reading from an earlier day**, folded at the foot of every
+  block: what (a copper reading, or any medication in use), how much, which
+  day. Under it, "Logged in this water today", each entry with Edit.
+
+What is written is the row the red box's "It was done on … — log it now"
+writes (`Missed::late_dose()`, `Missed::write_row()`): noon of that day, "·
+logged late 12-30-26". The red box is unchanged; a dose or reading logged here
+closes its line by the rules that are there.
+
+**Which days.** A building: 30 days back, or three days before the QT start or
+Received day of the fish in quarantine there when that is earlier (fish orders
+not checked in yet included). A temporary tank: from the day it was set up, or
+its first treatment day when earlier; before that it was other water. To
+yesterday, never more than 400 days back.
+
+**Correct an entry.** History, Tank log: **Edit** (the day; the amount, the
+reading or the text), **Remove** (asks first), **Put back**. To do's done
+lines have a small Edit that opens that very row and comes back; the phone
+corrects today's entries on the spot, older ones are done on the desk. The
+Tank log shows one water or all, everything or only doses, readings, tests and
+water changes, 100 rows a page with Older and Newer. A temporary tank's
+history (also one taken down) has "Correct an entry".
+
+| Entry | Edit | Remove |
+|---|---|---|
+| dose with an amount | day, amount, unit it converts to | yes |
+| ticked Done, test, water change, feeding | day | yes |
+| copper reading | day, reading | yes |
+| typed note | day, text | yes |
+| from the workbook, of a tank taken down, of a finished quarantine | as its kind | yes |
+| an answer of the red box | no: "Take back" there, for 7 days | no |
+| the record of a fish order not checked in yet | no: on the fish order | no |
+
+The medication and the water are not changed: remove the entry and log the
+right one. An entry may be moved up to 30 days before the day it stands on, and
+to today; a temporary tank's within the days it stood there.
+
+**How it is stored** (`Store::change_entry()`, the one UPDATE on the tank log).
+The row itself is changed; its id, water, who entered it and when it was typed
+stay. A removed one becomes a note "Removed: …" that counts for nothing.
+In the same transaction a second row is written: a sentence, and behind "·
+logedit:" everything the entry was, encoded, so no other mark in it can be read
+by its own reader. So every reader reads the log as it is now, with no filter
+to forget, and nothing is lost: History shows "changed 12-31-26 09:20 by …: was
+2 g on 12-31-26" on the row itself. No new table, column or option. Another
+amount takes the working off the dose's text ("9.5 mg per gallon, 205 gal"),
+because it would no longer be true; "logged late …" and the workbook's mark
+stay, so importing the sheet again brings nothing back.
+
+**"Done late, on this day" that rested on a dose.** When that dose is moved or
+removed and no other one of it is left there that day, the answer is taken back
+with it, and the page says so. Otherwise the red line would stay shut with
+nothing behind it.
+
+**Asked once** (the same press again goes through): an amount more than 1.5
+times the suggestion, or a third of it or less; the same dose or a reading twice
+for one water and day. **Refused:** an entry changed since the page was drawn
+("Here it is as it stands"), a second press in the same moment (the lock "Log
+dose" holds), a day out of range. Rights and nonce are the neighbours'.
+
+**What the page says after it** (`Log_Edit::outcome()`): what was logged or
+changed, and at most one more sentence, the first that is true: the fish read
+"QT not started" now, or no longer; the bath day moved ("The bath is back on
+12-31-26."); the run does not count the dose (closer than its days apart); a red
+line is gone, or open again. The missed steps are worked out before and after.
+
+**When none of it is used** nothing is stored, no screen but History makes a
+read more, and To do and the phone differ only by the closed lines and the Edit
+links (`tests/log-edit-screens-test.php`, `early-qt-golden-test.php`). The new
+keys are put on the list by `Log_Edit::dress()`, never in `Todo`, so Today,
+the Board and the app read what they read before. Shop stock, prices and
+customer texts are not touched.
+
+### Known limits (0.46.44)
+
+- An entry typed before a shelf count and moved to a day after it takes
+  nothing off the shelf. Count again.
+- Only the day is chosen, no hour: an entry of an earlier day is stamped noon.
+  A low copper reading later that same day still reads low until the next one.
+- A correction that makes the quarantine longer can open a red line for a step
+  of a day in between. It is true to the schedule: answer it.
+- Copper of the QT start day logged two or more days later: the days between
+  are judged for nothing, as with the red box's own "log it now".
+- A dose removed and put back does not bring back a "Done late" that went with
+  it: answer the red line again.
+- Two buildings are two presses.
+- "Log dose" on a "New run" line does not ask whether it is the dose the red box
+  is asking about. Pressed by mistake: Edit on the done line, and its day.
+- Rolled back to 0.46.43: corrected entries read as they are, on their day. A
+  removed one is a plain note, "Removed: … · logedit:removed", and counts for
+  nothing; the second rows are notes with their mark in sight. One thing reads
+  wrong there: a removed tick of "…, then the combo" still says "1 dose with no
+  amount" On the shelf. Forward again, everything is as it was left.
 
 ## Missed steps in quarantine (0.46.39)
 
@@ -7248,6 +7363,9 @@ clean-room/
 │                           the index, the stand-ins (pure), the hidden note of a group, the words
 ├── class-early-qt-order.php (0.46.42) the fish order's side: Save, Stop, Take back, Start QT today, the
 │                           order page's row, what the check-in takes over
+├── class-log-edit.php      (0.46.44) a dose or reading on the day it was done; an entry of the tank log
+│                           corrected, removed, put back; which days, what is asked, what it changed
+├── class-log-edit-view.php (0.46.44) the closed lines and Edit links of To do at the desk
 ├── class-missed.php        (0.46.39) what was missed in quarantine: the option and fences, the answer
 │                           marker, Missed::room() (pure: every water's runs, missed lines, held groups,
 │                           today's steps, the finish shift), the answers (desk and phone), the words the
@@ -7446,6 +7564,7 @@ clean-room/
 │          board-temp.php (the Board's Temporary area), board-lines.php (the lines of one tank
 │          card, rack or temporary), todo.php (the To do tab), pull-today.php (its Pull today
 │          block and the not-found list, Reserve),
+│          log-entry.php (0.46.44: one entry of the tank log open on History),
 │          temp-history.php (the setups taken down, or one in full), settings-temp.php (the slots),
 │          no-product.php (Species → Fish with no product yet), species-nav.php (the strip of the
 │          Species tab's two views),
