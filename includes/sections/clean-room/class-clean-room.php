@@ -299,6 +299,8 @@ namespace FisHotel\Misc\Sections\Clean_Room {
 			require_once self::path() . 'class-early-qt.php';
 			require_once self::path() . 'class-early-qt-order.php';
 			require_once self::path() . 'class-missed.php';
+			require_once self::path() . 'class-log-edit.php';
+			require_once self::path() . 'class-log-edit-view.php';
 			require_once self::path() . 'class-shelf.php';
 			require_once self::path() . 'class-shelf-need.php';
 			require_once self::path() . 'class-shelf-book.php';

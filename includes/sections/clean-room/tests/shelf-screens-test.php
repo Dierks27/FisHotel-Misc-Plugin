@@ -689,7 +689,7 @@ foreach ( glob( dirname( __DIR__ ) . '/{class-*.php,views/*.php}', GLOB_BRACE ) 
 	}
 }
 sort( $where );
-check_same( 'it is read or written by the desk\'s To do, the phone, Today and the three places a tick is written — nowhere else', array( 'class-admin-temp.php', 'class-clean-room.php', 'class-front-desk.php', 'class-missed.php', 'class-todo.php' ), $where );
+check_same( 'it is read or written by the desk\'s To do, the phone, Today and the four places a tick is written — nowhere else', array( 'class-admin-temp.php', 'class-clean-room.php', 'class-front-desk.php', 'class-log-edit.php', 'class-missed.php', 'class-todo.php' ), $where );
 check( 'never the shop\'s: no product, price or stock function in its three files', 0 === preg_match( '/wc_|get_post|update_post|_stock|_price|WC_/', implode( '', array_map( 'file_get_contents', glob( dirname( __DIR__ ) . '/class-shelf*.php' ) ) ) ) );
 
 echo "7. Nothing else reads otherwise, with and without counts\n";

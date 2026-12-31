@@ -46,10 +46,12 @@ class Admin_Temp {
 	 * line. Not phone acts: the phone has its Copper screen and Dose sheet.
 	 * 0.46.40: todo_amount (the amount typed on a per-gallon dose line,
 	 * logged as the Dose sheet logs it) and todo_shelf (On the shelf).
+	 * 0.46.44: log_late, log_edit, log_remove and log_back (Log_Edit), the
+	 * phone's acts too.
 	 *
 	 * @var string[]
 	 */
-	const DESK_ACTS = array( 'todo_reading', 'todo_dose', 'todo_missed', 'todo_amount', 'todo_shelf' );
+	const DESK_ACTS = array( 'todo_reading', 'todo_dose', 'todo_missed', 'todo_amount', 'todo_shelf', 'log_late', 'log_edit', 'log_remove', 'log_back' );
 
 	/**
 	 * On a dose line's amount box (0.46.40): MORE than so many times the
@@ -217,6 +219,8 @@ class Admin_Temp {
 				$result = self::desk_amount( $ctx, $raw );
 			} elseif ( 'todo_shelf' === $act ) {
 				$result = Shelf_Book::press( $ctx, $raw );
+			} elseif ( in_array( $act, Log_Edit::ACTS, true ) ) {
+				$result = Log_Edit::press( $act, $ctx, $raw ); // A dose or reading of an earlier day; an entry corrected (0.46.44).
 			} else {
 				$result = Temp_Tanks::perform( $act, $ctx, $raw );
 			}
@@ -227,7 +231,8 @@ class Admin_Temp {
 		// The desk's own writes on To do (0.46.38): the page reloads after the answer, so the answer is kept for
 		// the next page — at the top of the tab and beside the reading row of that water (Admin_Workbook::flash()).
 		$desk  = in_array( $act, self::DESK_ACTS, true );
-		$place = 'todo_shelf' === $act ? 'shelf' : self::place_key( $raw ) . ( 'todo_amount' === $act ? '|' . Todo::posted_key( $raw['key'] ?? '' ) : '' );
+		$place = 'todo_shelf' === $act ? 'shelf' : self::place_key( $raw ) . ( 'todo_amount' === $act || ( 'log_late' === $act && ! empty( $raw['key'] ) ) ? '|' . Todo::posted_key( $raw['key'] ?? '' ) : '' );
+		$place = 'log_late' !== $act && in_array( $act, Log_Edit::ACTS, true ) ? 'log' : $place; // History: at the top.
 
 		if ( ! is_array( $result ) || ! empty( $result['error'] ) ) {
 			$out['status']  = 400;
@@ -252,6 +257,9 @@ class Admin_Temp {
 		}
 		if ( $desk ) {
 			$out['reload'] = true;
+			if ( ! empty( $result['url'] ) ) {
+				$out['url'] = (string) $result['url']; // Where the desk goes next (0.46.44: back to To do, or the page of the log).
+			}
 			Admin_Workbook::flash( $out['message'], true, null, $place );
 		}
 
@@ -330,7 +338,7 @@ class Admin_Temp {
 			array(
 				'message' => $outcome['message'],
 				'tank'    => $outcome['tank'],
-			) + ( isset( $outcome['line'] ) ? array( 'line' => $outcome['line'], 'fine' => $outcome['fine'] ) : array() )
+			) + ( isset( $outcome['url'] ) ? array( 'url' => $outcome['url'] ) : array() ) + ( isset( $outcome['line'] ) ? array( 'line' => $outcome['line'], 'fine' => $outcome['fine'] ) : array() )
 		);
 	}
 
@@ -563,7 +571,7 @@ class Admin_Temp {
 	 * @param array  $raw   scope (system|tank), building (id), tank (number).
 	 * @return array{building: array|null, tank: array|null}|array{error: string}
 	 */
-	private static function desk_place( $store, array $raw ) {
+	public static function desk_place( $store, array $raw ) {
 		$scope = isset( $raw['scope'] ) && is_scalar( $raw['scope'] ) ? sanitize_key( (string) $raw['scope'] ) : '';
 		if ( 'tank' === $scope ) {
 			$tank = $store->tank_by_number( isset( $raw['tank'] ) && is_scalar( $raw['tank'] ) && is_numeric( $raw['tank'] ) ? (int) $raw['tank'] : 0 );
@@ -922,7 +930,7 @@ class Admin_Temp {
 	 * @return array{amount: string, unit: string, rate: float, exact: float}|null exact = the sum before it is rounded for
 	 *         the box, in the box's unit (0 = the gallons are not known).
 	 */
-	private static function suggestion( $part, array $medication, $gallons, array $meds ) {
+	public static function suggestion( $part, array $medication, $gallons, array $meds ) {
 		$step = Dose::step_dose( $part, $gallons, $meds );
 		if ( null === $step['rate'] || (string) $step['unit'] !== (string) $medication['unit'] || ! is_array( $step['plan'] ) ) {
 			return null;
@@ -1303,6 +1311,8 @@ class Admin_Temp {
 		$list   = Front_Desk::todo_screen( is_array( $room['todo'] ) ? $room['todo'] : Todo::build( array(), array(), array(), array(), $today, $settings ), $settings );
 		// The desk's own: the reading box of each water, and what a dose to a level comes to (0.46.38).
 		$list = $tables_ok ? self::desk_doses( $store, $list, $today, $settings ) : $list;
+		// "Done on another day?", the earlier-day line and today's entries (0.46.44): from the rows the room was read from.
+		$list = $tables_ok ? Log_Edit::dress( $store, $list, $missed, $today, $settings ) : $list;
 		// On the shelf (0.46.40): the reminder line, "N tests left" beside a reading box, and the panel at the foot.
 		$shelf       = $tables_ok ? Shelf_Book::status( $store, $today, $settings ) : null;
 		$shelf_panel = $tables_ok ? Shelf_Book::panel( $shelf, $settings, $store ) : null;

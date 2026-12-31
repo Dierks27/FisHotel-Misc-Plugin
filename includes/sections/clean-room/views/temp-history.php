@@ -24,6 +24,7 @@ use FisHotel\Misc\Sections\Clean_Room\Admin;
 use FisHotel\Misc\Sections\Clean_Room\Admin_Temp;
 use FisHotel\Misc\Sections\Clean_Room\Clean_Room;
 use FisHotel\Misc\Sections\Clean_Room\Layout;
+use FisHotel\Misc\Sections\Clean_Room\Log_Edit;
 use FisHotel\Misc\Sections\Clean_Room\Temp_Tanks;
 
 $fh_days = static function ( array $days ) {
@@ -115,6 +116,8 @@ $fh_num  = static function ( $value ) {
 		<?php if ( '' !== trim( $setup['note'] ) ) : ?>
 			<p class="fh-cr-temp-note"><?php echo esc_html( $setup['note'] ); ?></p>
 		<?php endif; ?>
+
+		<p class="fh-cr-count"><a href="<?php echo esc_url( Log_Edit::history_url( array( 'water' => 's' . (int) $setup['id'] ) ) ); ?>"><?php esc_html_e( 'Correct an entry', 'fishotel-misc-plugin' ); ?> &rarr;</a></p>
 
 		<h3 class="fh-cr-h3"><?php esc_html_e( 'The treatment as it was run', 'fishotel-misc-plugin' ); ?></h3>
 		<table class="widefat striped fh-cr-table">

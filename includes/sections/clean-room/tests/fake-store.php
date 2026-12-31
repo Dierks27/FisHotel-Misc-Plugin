@@ -526,6 +526,95 @@ class Fake_Store {
 		return $this->room_seen;
 	}
 
+	/** A test seam (0.46.44): what the next change_entry() fails at ('' | trace | update | also). */
+	public $fail_change = '';
+
+	/** A log row with the numbers of its water, as log_select() joins it. */
+	private function joined_log( array $row ) {
+		$building = $row['building_id'] ? $this->building( $row['building_id'] ) : null;
+		$tank     = $row['tank_id'] ? $this->tank( $row['tank_id'] ) : null;
+		$user     = (int) $row['actor_id'] > 0 && function_exists( 'get_userdata' ) ? get_userdata( (int) $row['actor_id'] ) : null;
+		return Store::hydrate_log( array_merge( $row, array( 'tank_number' => $tank ? $tank['number'] : null, 'building_number' => $building ? $building['number'] : null, 'actor_name' => is_object( $user ) ? (string) ( $user->display_name ?? '' ) : '' ) ) );
+	}
+
+	/** Store::log_entry() (0.46.44). */
+	public function log_entry( $id ) {
+		$this->reads['log_entry'] = ( $this->reads['log_entry'] ?? 0 ) + 1;
+		return isset( $this->logs[ (int) $id ] ) ? $this->joined_log( $this->logs[ (int) $id ] ) : null;
+	}
+
+	/** Store::change_entry() (0.46.44): the row and its second row, or neither. */
+	public function change_entry( $id, $sig, array $set, array $trace, $also = null ) {
+		$said = 'failed';
+		$done = $this->all_or_none(
+			function () use ( $id, $sig, $set, $trace, $also, &$said ) {
+				$row = $this->logs[ (int) $id ] ?? null;
+				if ( null === $row ) {
+					$said = 'gone';
+					return false;
+				}
+				if ( \FisHotel\Misc\Sections\Clean_Room\Log_Edit::sig( $row ) !== (string) $sig ) {
+					$said = 'stale';
+					return false;
+				}
+				if ( 'trace' === $this->fail_change ) {
+					return false;
+				}
+				$new                = $this->next_log++;
+				$this->logs[ $new ] = array( 'id' => $new ) + Store::trace_row( $row, $trace, $this->stamp() );
+				if ( 'update' === $this->fail_change ) {
+					return false;
+				}
+				$this->logs[ (int) $id ] = array_merge( $row, array_intersect_key( $set, array_flip( array( 'kind', 'value', 'note', 'logged_at' ) ) ) );
+				return 'also' !== $this->fail_change && ( null === $also || true === call_user_func( $also ) );
+			}
+		);
+		return $done ? 'ok' : $said;
+	}
+
+	/** Store::entry_changes() (0.46.44). */
+	public function entry_changes( array $ids ) {
+		$this->reads['entry_changes'] = ( $this->reads['entry_changes'] ?? 0 ) + 1;
+		$out                          = array();
+		foreach ( $this->logs as $row ) {
+			$trace = 'note' === $row['kind'] ? \FisHotel\Misc\Sections\Clean_Room\Log_Edit::parse_trace( (string) $row['note'] ) : null;
+			if ( null !== $trace && in_array( $trace['of'], array_map( 'intval', $ids ), true ) ) {
+				$out[] = $this->joined_log( $row );
+			}
+		}
+		return $out;
+	}
+
+	/** Store::log_page() (0.46.44). */
+	public function log_page( array $filter ) {
+		$this->reads['log_page'] = ( $this->reads['log_page'] ?? 0 ) + 1;
+		$per                     = max( 1, min( 500, (int) ( $filter['per'] ?? 100 ) ) );
+		$page                    = max( 1, (int) ( $filter['page'] ?? 1 ) );
+		$water                   = (string) ( $filter['water'] ?? '' );
+		$of                      = (int) substr( $water, 1 );
+		$rows                    = array();
+		foreach ( $this->logs as $row ) {
+			if ( null !== \FisHotel\Misc\Sections\Clean_Room\Log_Edit::parse_trace( (string) $row['note'] ) ) {
+				continue;
+			}
+			if ( 'treat' === (string) ( $filter['what'] ?? '' ) && ! in_array( $row['kind'], array( 'copper', 'dose', 'test', 'water_change' ), true ) ) {
+				continue;
+			}
+			$tank = $row['tank_id'] ? $this->tank( $row['tank_id'] ) : null;
+			if ( $of > 0 && ( 's' === $water[0] ? (int) $row['setup_id'] !== $of : (int) $row['building_id'] !== $of && ! ( $tank && (int) $tank['building_id'] === $of ) ) ) {
+				continue;
+			}
+			$rows[] = $this->joined_log( $row );
+		}
+		usort( $rows, static function ( $a, $b ) {
+			return strcmp( $b['logged_at'], $a['logged_at'] ) ?: $b['id'] - $a['id'];
+		} );
+		return array(
+			'rows' => array_slice( $rows, ( $page - 1 ) * $per, $per ),
+			'more' => count( $rows ) > $page * $per,
+		);
+	}
+
 	/** Store::shelf_rows() (0.46.40): the copper readings and doses (and the rows of these ids) from a moment on, the imported ones left out. */
 	public function shelf_rows( $from, array $ids = array() ) {
 		$this->reads['shelf_rows'] = ( $this->reads['shelf_rows'] ?? 0 ) + 1;
