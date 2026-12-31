@@ -3745,7 +3745,7 @@ class Admin {
 	 * earliest Received first" — one group, two groups — for the filter
 	 * that is on.
 	 *
-	 * @param array $filters past_due ('record' | 'suggested' | any), needs_id, ready, no_sale.
+	 * @param array $filters past_due ('record' | 'suggested' | one case (Past_Due::FILTERS_LINE) | any), needs_id, ready, no_sale.
 	 * @param int   $count   Groups listed.
 	 * @return string
 	 */
@@ -3758,6 +3758,18 @@ class Admin {
 		} elseif ( Past_Due::FILTER_SUGGESTED === $past_due ) {
 			/* translators: %d: groups listed */
 			$text = _n( '%d group with no Ready to ship day, its suggested day passed · earliest Received first', '%d groups with no Ready to ship day, their suggested day passed · earliest Received first', $count, 'fishotel-misc-plugin' );
+		} elseif ( Past_Due::FINISH === $past_due ) {
+			/* translators: %d: groups listed */
+			$text = _n( '%d group due to be moved to the Clean Room · earliest Received first', '%d groups due to be moved to the Clean Room · earliest Received first', $count, 'fishotel-misc-plugin' );
+		} elseif ( Past_Due::FINISH_AFTER_READY === $past_due ) {
+			/* translators: %d: groups listed */
+			$text = _n( '%d group whose Clean Room move is after its Ready to ship day · earliest Received first', '%d groups whose Clean Room move is after their Ready to ship day · earliest Received first', $count, 'fishotel-misc-plugin' );
+		} elseif ( Past_Due::READY_SPA === $past_due ) {
+			/* translators: %d: groups listed */
+			$text = _n( '%d group that has reached its Ready to ship day, still in the Spa · earliest Received first', '%d groups that have reached their Ready to ship day, still in the Spa · earliest Received first', $count, 'fishotel-misc-plugin' );
+		} elseif ( Past_Due::FILTER_PROMISED === $past_due ) {
+			/* translators: %d: groups listed */
+			$text = _n( '%d group with no Ready to ship day, a customer waits · earliest Received first', '%d groups with no Ready to ship day, customers wait · earliest Received first', $count, 'fishotel-misc-plugin' );
 		} elseif ( ! empty( $filters['past_due'] ) ) {
 			/* translators: %d: groups listed */
 			$text = _n( '%d group past due (action needed) · earliest Received first', '%d groups past due (action needed) · earliest Received first', $count, 'fishotel-misc-plugin' );

@@ -3135,12 +3135,14 @@ system temp directory (`FH_TEST_TMP` overrides).
   `Past_Due::todo_list()['entries']`): 59 invented groups in two buildings one
   day past the move are two lines on Today and two closed folds on To do;
   each link shows exactly its groups on the Fish groups tab (`?building=`,
-  the case; sanitised, two ticks to clear, a bulk tick box per group); one,
+  the case; sanitised, two ticks to clear, a bulk tick box per group, the
+  sentence above the table for each case); one,
   two and five days late; the count falls as groups are moved, the last one is
   named with its tank, then the building is gone; several move days; fish not
-  due yet in the same building; a temporary tank; the other cases word for
+  due yet in the same building ("2 of its 4 …"); a temporary tank; the other cases word for
   word; a group with two cases; sixty random rooms where no case may be lost,
-  doubled or made up; eight then "N more"; the longest names through the Today
+  doubled or made up; eight then "N more", a building's move always among
+  them; the longest names through the Today
   page's 160 cut.
 - **past-due-test.php** — ACTION NEEDED (0.46.30, `Past_Due`): the rule
   itself — (a) Finished QT planned and passed while in a Spa tank, not on

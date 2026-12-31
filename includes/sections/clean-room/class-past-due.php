@@ -951,9 +951,9 @@ class Past_Due {
 		$days  = array_unique( array_column( $groups, 'due' ) );
 		$tanks = array_unique( array_column( $groups, 'tank' ) );
 		$due   = (string) min( $days );
-		$text  = self::water_text( $water['name'], $case, count( $groups ), $due, count( $days ) > 1 );
+		$text  = self::water_text( $water['name'], $case, count( $groups ), $due, count( $days ) > 1, (int) $water['live'] );
 		if ( strlen( $text ) > self::LINE_MAX ) {
-			$text = self::water_text( $water['short'], $case, count( $groups ), $due, count( $days ) > 1 ); // Never a cut name or day: "TEMP 1 · 901" without the name typed for it.
+			$text = self::water_text( $water['short'], $case, count( $groups ), $due, count( $days ) > 1, (int) $water['live'] ); // Never a cut name or day: "TEMP 1 · 901" without the name typed for it.
 		}
 		return array(
 			'type'   => 'water',
@@ -980,12 +980,18 @@ class Past_Due {
 	 * @param int    $count Fish groups (two or more).
 	 * @param string $due   Y-m-d, the earliest.
 	 * @param bool   $mixed Whether they have different days.
+	 * @param int    $live  Every fish group in the water, due or not.
 	 * @return string
 	 */
-	private static function water_text( $name, $case, $count, $due, $mixed ) {
+	private static function water_text( $name, $case, $count, $due, $mixed, $live ) {
 		$day = \FisHotel\Misc\Dates::us( $due );
 		switch ( $case ) {
 			case self::FINISH:
+				if ( (int) $live > (int) $count ) {
+					// Fish that came later stand in the same water: the line is not about them.
+					/* translators: 1: building or temporary tank ("Building 600"), 2: fish groups due, 3: every fish group in it, 4: date (12-30-26) */
+					return sprintf( __( '%1$s: %2$d of its %3$d fish groups are due to be moved to the Clean Room (since %4$s)', 'fishotel-misc-plugin' ), $name, (int) $count, (int) $live, $day );
+				}
 				/* translators: 1: building or temporary tank ("Building 600"), 2: date (12-30-26) */
 				return sprintf( __( '%1$s is due to be moved to the Clean Room (since %2$s)', 'fishotel-misc-plugin' ), $name, $day );
 			case self::FINISH_AFTER_READY:
@@ -1013,16 +1019,15 @@ class Past_Due {
 	 */
 	private static function water_todo( array $water, $case, $count, $tanks ) {
 		/* translators: %d: tanks */
-		$in = sprintf( _n( '%d tank', '%d tanks', (int) $tanks, 'fishotel-misc-plugin' ), (int) $tanks );
+		$in    = sprintf( _n( '%d tank', '%d tanks', (int) $tanks, 'fishotel-misc-plugin' ), (int) $tanks );
+		$still = $water['temp']
+			? __( 'They are still in it.', 'fishotel-misc-plugin' )
+			/* translators: %s: "4 tanks" */
+			: sprintf( __( 'They are still in the Spa, in %s.', 'fishotel-misc-plugin' ), $in );
 		switch ( $case ) {
 			case self::FINISH:
 				if ( (int) $water['live'] > (int) $count ) {
-					// Fish that came later stand in the same water: the line is not about them.
-					$who = $water['temp']
-						/* translators: 1: fish groups due, 2: every fish group in the tank */
-						? sprintf( __( '%1$d of the %2$d fish groups in it are due.', 'fishotel-misc-plugin' ), (int) $count, (int) $water['live'] )
-						/* translators: 1: fish groups due, 2: every fish group in the building, 3: "4 tanks" */
-						: sprintf( __( '%1$d of its %2$d fish groups, in %3$s, are due and still in the Spa.', 'fishotel-misc-plugin' ), (int) $count, (int) $water['live'], $in );
+					$who = $still; // The line itself says how many of them (water_text()).
 				} else {
 					$who = $water['temp']
 						/* translators: %d: fish groups */
@@ -1034,11 +1039,7 @@ class Past_Due {
 			case self::FINISH_AFTER_READY:
 				return __( 'A late medication run moved it. Change their Ready to ship day, which customers read, or keep it.', 'fishotel-misc-plugin' );
 			case self::READY_SPA:
-				$who = $water['temp']
-					? __( 'They are still in it.', 'fishotel-misc-plugin' )
-					/* translators: %s: "4 tanks" */
-					: sprintf( __( 'They are still in the Spa, in %s.', 'fishotel-misc-plugin' ), $in );
-				return $who . ' ' . __( 'Move them to Clean Room tanks, or change their Ready to ship day.', 'fishotel-misc-plugin' );
+				return $still . ' ' . __( 'Move them to Clean Room tanks, or change their Ready to ship day.', 'fishotel-misc-plugin' );
 		}
 		return __( 'Their suggested day has passed and customers wait for some of these fish. Set the real Ready to ship days.', 'fishotel-misc-plugin' );
 	}
@@ -1103,8 +1104,9 @@ class Past_Due {
 	 * room, red): one per water and case where several groups share it
 	 * ("Building 600 is due to be moved to the Clean Room (since
 	 * 12-30-26)", linked to exactly those groups), one per group for the
-	 * rest, linked straight to it — the most overdue first, up to $max, then
-	 * "N more" to the filtered list —, then ONE line for the groups with no
+	 * rest, linked straight to it — the most overdue first, up to $max (a
+	 * whole building's move is always named: cut()), then "N more" to the
+	 * filtered list —, then ONE line for the groups with no
 	 * Ready to ship day nobody is waiting for, and ONE line for every group
 	 * whose Finished QT day is to be recorded, each with its count. Each
 	 * line and its detail fit the Today page (LINE_MAX).
@@ -1116,7 +1118,8 @@ class Past_Due {
 	public static function today_lines( array $tanks, $max = self::TODAY_MAX ) {
 		$list  = self::todo_list( $tanks );
 		$lines = array();
-		$shown = array_slice( $list['entries'], 0, max( 0, (int) $max ) );
+		$cut   = self::cut( $list['entries'], max( 0, (int) $max ) );
+		$shown = $cut['shown'];
 		$named = array(); // The groups a shown line is about.
 		foreach ( $shown as $entry ) {
 			foreach ( $entry['groups'] as $group ) {
@@ -1147,7 +1150,7 @@ class Past_Due {
 			);
 		}
 		$hidden = array();
-		foreach ( array_slice( $list['entries'], count( $shown ) ) as $entry ) {
+		foreach ( $cut['rest'] as $entry ) {
 			foreach ( $entry['groups'] as $group ) {
 				$hidden[ (int) $group['id'] ] = true;
 			}
@@ -1194,6 +1197,32 @@ class Past_Due {
 			);
 		}
 		return $lines;
+	}
+
+	/**
+	 * The entries the Today page names and the rest behind "N more" (pure):
+	 * the first $max, but a building or temporary tank due to be moved is
+	 * never left behind older single groups. Both keep the entries' order.
+	 *
+	 * @param array[] $entries todo_list()'s entries, the most overdue first.
+	 * @param int     $max     How many are named.
+	 * @return array{shown: array[], rest: array[]}
+	 */
+	private static function cut( array $entries, $max ) {
+		$moves = array();
+		$other = array();
+		foreach ( $entries as $i => $entry ) {
+			if ( 'water' === $entry['type'] && self::FINISH === $entry['case'] ) {
+				$moves[] = $i;
+			} else {
+				$other[] = $i;
+			}
+		}
+		$named = array_flip( array_slice( array_merge( $moves, $other ), 0, (int) $max ) );
+		return array(
+			'shown' => array_values( array_intersect_key( $entries, $named ) ),
+			'rest'  => array_values( array_diff_key( $entries, $named ) ),
+		);
 	}
 
 	/**

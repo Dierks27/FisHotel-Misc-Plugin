@@ -191,6 +191,35 @@ function pg_stays_html( Fake_Store $store, array $request ) {
 $html = pg_stays_html( $store, array( 'building' => (string) $b600, 'past_due' => 'finish' ) );
 check( 'the page says what it is filtered to, each a tick to clear', 1 === preg_match( '/<input type="checkbox" name="building" value="' . $b600 . '" checked>\s*<span>Building 600 only<\/span>/', $html ) && 1 === preg_match( '/<input type="checkbox" name="past_due" value="finish"\s+checked[^>]*>\s*<span>Past due: Clean Room move<\/span>/', $html ) );
 check_same( 'the bulk tick boxes: one per group shown, and "Tick all shown"', array( 12, true ), array( substr_count( $html, 'class="fh-cr-tick__box"' ), false !== strpos( $html, 'fh-cr-bulk__all' ) ) );
+/** The sentence above the table, as text. */
+function pg_count_line( $html ) {
+	return preg_match( '/<p class="fh-cr-count">(.*?)<\/p>/s', $html, $m ) ? trim( preg_replace( '/\s+/', ' ', strip_tags( $m[1] ) ) ) : '';
+}
+check_same( 'the sentence above the table says the building and the case, and how to see every group again', array( '12 groups due to be moved to the Clean Room · earliest Received first · Building 600 only · show every building', 1 ), array( pg_count_line( $html ), substr_count( $html, '<a href="' . esc_url( Admin::page_url( 'stays' ) ) . '">show every building</a>' ) ) );
+check( '… and how they are moved: the tick boxes do not do it', 1 === preg_match( '/<p class="fh-cr-count fh-cr-count--how">\s*To move them: press a tank number in the list, then Move, then the fish or “All fish in this tank”\. The tick boxes only set the Ready to ship day\./', $html ) );
+$html = pg_stays_html( $store, array( 'building' => (string) $b600 ) );
+check_same( '… the building alone', array( '12 groups in the tanks · earliest Received first · Building 600 only · show every building', false ), array( pg_count_line( $html ), strpos( $html, 'fh-cr-count--how' ) ) );
+check_same( '… a tank, as before', '6 groups due to be moved to the Clean Room · earliest Received first · tank 611 only · show every tank', pg_count_line( pg_stays_html( $store, array( 'tank' => '611', 'past_due' => 'finish' ) ) ) );
+$said = array();
+foreach ( Past_Due::FILTERS_LINE as $case ) {
+	$said[] = Admin::groups_count_text( array( 'past_due' => $case ), 1 );
+	$said[] = Admin::groups_count_text( array( 'past_due' => $case ), 2 );
+}
+check_same(
+	'every case a line links with has its own sentence, for one and for more',
+	array(
+		'1 group due to be moved to the Clean Room · earliest Received first',
+		'2 groups due to be moved to the Clean Room · earliest Received first',
+		'1 group whose Clean Room move is after its Ready to ship day · earliest Received first',
+		'2 groups whose Clean Room move is after their Ready to ship day · earliest Received first',
+		'1 group that has reached its Ready to ship day, still in the Spa · earliest Received first',
+		'2 groups that have reached their Ready to ship day, still in the Spa · earliest Received first',
+		'1 group with no Ready to ship day, a customer waits · earliest Received first',
+		'2 groups with no Ready to ship day, customers wait · earliest Received first',
+	),
+	$said
+);
+check( 'the page itself hands the building\'s name to the tick and the sentence', 1 === preg_match( '/\$building_name\s*=\s*\$filters\[\'building_id\'\] > 0 \? self::building_name\( \$store, \$filters\[\'building_id\'\] \) : \'\';/', (string) file_get_contents( dirname( __DIR__ ) . '/class-admin.php' ) ) );
 $html = pg_stays_html( $store, array() );
 check( 'with no filter: no building tick, the past-due tick empty and as before', false === strpos( $html, 'name="building"' ) && 1 === preg_match( '/<input type="checkbox" name="past_due" value="1"\s*>\s*<span>Past due \(action needed\)<\/span>/', $html ) );
 $html = pg_stays_html( $store, array( 'building' => '999' ) );
@@ -262,7 +291,7 @@ $card = pg_todo_html( $store );
 check( '… and each group behind it says its own day', false !== strpos( $card, 'Test Tang · tank 621 · 12-27-26' ) && false !== strpos( $card, 'Test Goby · tank 611 · 12-30-26' ) );
 $new = pg_place( $store, 611, 'Test Blenny', '2026-12-26', '2027-01-23' );
 $lines = pg_lines( $store );
-check_same( 'a group five days in the same building is not due: the line says how many are', array( '3 of its 4 fish groups, in 2 tanks, are due and still in the Spa. Moving them to Clean Room tanks records Finished QT.', 3 ), array( $lines[0]['detail'], $lines[0]['count'] ) );
+check_same( 'a group five days in the same building is not due: the line itself says how many are, never "the building is due"', array( 1, 'Building 600: 3 of its 4 fish groups are due to be moved to the Clean Room (since 12-27-26)', 'They are still in the Spa, in 2 tanks. Moving them to Clean Room tanks records Finished QT.', 3 ), array( count( $lines ), $lines[0]['text'], $lines[0]['detail'], $lines[0]['count'] ) );
 check( '… and the page it opens leaves it out', ! in_array( $new, pg_shown( $store, $lines[0]['url'] ), true ) && 3 === count( pg_shown( $store, $lines[0]['url'] ) ) );
 
 /* ------------------------------------------------------------------ */
@@ -325,9 +354,34 @@ check_same(
 	),
 	$words( $clean )
 );
-check_same( '… its link shows the two, never the old ones', array( 1, 2 ), array_column( Admin::narrow_stays( array_map( static function ( $s ) { return $s + array( 'building_id' => 2 ); }, $clean[0]['occupants'] ), Admin::filters_from_request( array( 'building' => '2', 'past_due' => 'promised' ) ) ), 'id' ) );
+parse_str( (string) parse_url( Past_Due::today_lines( $clean )[0]['url'], PHP_URL_QUERY ), $query );
+check_same( '… its link shows the two, never the old ones', array( 1, 2 ), array_column( Admin::narrow_stays( array_map( static function ( $s ) { return $s + array( 'building_id' => 2 ); }, $clean[0]['occupants'] ), Admin::filters_from_request( $query ) ), 'id' ) );
 $both = $words( array( pg_tank( 621, array( pg_stay( 1, 621, array( $F => '2026-12-20', $S => '2026-12-25' ) ), pg_stay( 2, 621, array( $F => '2026-12-20', $S => '2026-12-25' ) ) ) ) ) );
 check_same( 'late for the move with no Ready to ship day nobody waits for: one building line, and counted in the one line', array( 2, true, true ), array( count( $both ), 0 === strpos( $both[0], 'Building 600 is due' ), 0 === strpos( $both[1], 'Action needed: 2 fish groups have no Ready to ship day' ) ) );
+
+check_same(
+	'two late groups among newcomers: said in the line; a group with no fish left is not one of them',
+	array( 'Building 600: 2 of its 4 fish groups are due to be moved to the Clean Room (since 12-20-26) | They are still in the Spa, in 1 tank. Moving them to Clean Room tanks records Finished QT.' ),
+	$words( array( pg_tank( 621, array( pg_stay( 1, 621, array( $F => '2026-12-20' ) ), pg_stay( 2, 621, array( $F => '2026-12-20' ) ), pg_stay( 3, 621, array() ), pg_stay( 4, 621, array() ), pg_stay( 5, 621, array(), array( 'qty_live' => 0 ) ) ) ) ) )
+);
+check_same(
+	'… in a temporary tank the same',
+	array( 'TEMP 1 · 901 · Hospital A: 2 of its 3 fish groups are due to be moved to the Clean Room (since 12-20-26) | They are still in it. Moving them to Clean Room tanks records Finished QT.' ),
+	$words( array( pg_temp( 901, 'Hospital A', array( pg_stay( 1, 901, array( $F => '2026-12-20' ) ), pg_stay( 2, 901, array( $F => '2026-12-20' ) ), pg_stay( 3, 901, array() ) ) ) ) )
+);
+check_same(
+	'two cases on one day: the move first; two buildings on one day: by their numbers, whatever order the room has them in',
+	array( 'b5-finish', 'b6-finish', 'b5-ready_spa' ),
+	array_column(
+		Past_Due::todo_list(
+			array(
+				pg_tank( 621, array( pg_stay( 1, 621, array( $F => '2026-12-20' ) ), pg_stay( 2, 621, array( $F => '2026-12-20' ) ) ), 6 ),
+				pg_tank( 521, array( pg_stay( 3, 521, array( $R => '2026-12-20', $F => '2026-12-20' ) ), pg_stay( 4, 521, array( $R => '2026-12-20', $F => '2026-12-20' ) ) ), 5 ),
+			)
+		)['entries'],
+		'key'
+	)
+);
 
 // Whatever the mix, every case of every group is said once: by its water's line, its own line or the count line.
 mt_srand( 4645 );
@@ -389,6 +443,20 @@ for ( $i = 1; $i <= 10; $i++ ) {
 $lines = Past_Due::today_lines( $tanks );
 check_same( 'ten buildings: eight lines, then "4 more fish groups" to the whole list', array( 9, 'Action needed: 4 more fish groups past due', 4, true ), array( count( $lines ), end( $lines )['text'], end( $lines )['count'], false !== strpos( end( $lines )['url'], 'past_due=1' ) ) );
 
+// Eight older single fish groups, each in its own water, and a whole building one day late: the building is never behind "N more".
+$tanks = array();
+for ( $i = 1; $i <= 9; $i++ ) {
+	$tanks[] = pg_tank( $i * 100 + 21, array( pg_stay( $i, $i * 100 + 21, array( $F => '2026-12-0' . $i ) ) ), $i );
+}
+$tanks[] = pg_tank( 1021, array_map( static function ( $n ) use ( $F ) { return pg_stay( 100 + $n, 1021, array( $F => '2026-12-30' ) ); }, range( 1, 12 ) ), 10 );
+$lines   = Past_Due::today_lines( $tanks );
+check_same(
+	'a building due to be moved is always one of the eight, in its place by its day; two older single groups wait behind "2 more"',
+	array( 9, 'Test Goby 7, tank 721', 'Building 1000 is due to be moved to the Clean Room (since 12-30-26)', 'Action needed: 2 more fish groups past due' ),
+	array( count( $lines ), substr( $lines[6]['text'], 15, 21 ), $lines[7]['text'], $lines[8]['text'] )
+);
+check_same( '… no line at all asked for: only "N more"', array( 'Action needed: 21 more fish groups past due' ), array_column( Past_Due::today_lines( $tanks, 0 ), 'text' ) );
+
 $long = str_repeat( 'Long Name ', 5 ) . 'Hospital 9';   // Sixty characters: the most a name can have.
 $wide = str_repeat( 'é', 30 );                          // Sixty bytes.
 $bad  = array();
@@ -409,6 +477,15 @@ foreach ( array( $long, $wide ) as $name ) {
 		}
 	}
 }
+// Fish not due in the same water make a longer line; a name longer than any typed today (sixty bytes) is left out for a temporary tank, never cut.
+$some   = array_map( static function ( $n ) use ( $F ) { return pg_stay( $n, 901, $n > 20 ? array( $F => '2026-12-22' ) : array() ); }, range( 1, 140 ) );
+$house  = pg_tank( 621, $some );
+$house['building']['name'] = $wide;
+check_same(
+	'120 of 140 groups due, the longest names: whole; a longer one: "TEMP 1 · 901"',
+	array( $wide . ': 120 of its 140 fish groups are due to be moved to the Clean Room (since 12-22-26)', 'TEMP 1 · 901 · ' . $wide . ': 120 of its 140 fish groups are due to be moved to the Clean Room (since 12-22-26)', 'TEMP 1 · 901: 120 of its 140 fish groups are due to be moved to the Clean Room (since 12-22-26)' ),
+	array( Model::extra_lines( Past_Due::today_lines( array( $house ) ) )[0]['text'], Model::extra_lines( Past_Due::today_lines( array( pg_temp( 901, $wide, $some ) ) ) )[0]['text'], Model::extra_lines( Past_Due::today_lines( array( pg_temp( 901, $wide . $wide, $some ) ) ) )[0]['text'] )
+);
 check( 'the longest names, 120 groups, every case: the Today page (160 at most) never cuts the name, the day or what to do; the key comes through whole', array() === $bad, json_encode( array_slice( $bad, 0, 2 ) ) );
 check_same( 'the page keeps the tank only when all stand in one (the Shop App opens it)', array( 901, null ), array( Model::extra_lines( Past_Due::today_lines( array( pg_temp( 901, 'Hospital A', array( pg_stay( 1, 901, array( $F => '2026-12-20' ) ), pg_stay( 2, 901, array( $F => '2026-12-20' ) ) ) ) ) ) )[0]['tank'] ?? null, Model::extra_lines( Past_Due::today_lines( array( pg_tank( 621, array( pg_stay( 1, 621, array( $F => '2026-12-20' ) ) ) ), pg_tank( 611, array( pg_stay( 2, 611, array( $F => '2026-12-20' ) ) ) ) ) ) )[0]['tank'] ?? null ) );
 

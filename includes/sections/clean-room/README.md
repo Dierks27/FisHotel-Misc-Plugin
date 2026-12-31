@@ -358,12 +358,12 @@ cleared, sale date, check-in) where it describes code; the screens say:
   due* card say a case once per water (`Past_Due::todo_list()['entries']`,
   `gather()`): a building, or a temporary tank by the name To do gives it.
   Two or more groups of one water with the same case are one entry with the
-  earliest day; the count is under it:
+  earliest day:
   - `finish`: "Building 600 is due to be moved to the Clean Room (since
     12-30-26)" — "12 fish groups in 4 tanks are still in the Spa. Moving them
     to Clean Room tanks records Finished QT." With fish in it that are not due
-    yet: "3 of its 4 fish groups, in 2 tanks, are due and still in the Spa.
-    …";
+    yet the line itself says how many are: "Building 600: 3 of its 4 fish
+    groups are due to be moved to the Clean Room (since 12-27-26)";
   - `ready_spa`: "Building 600: 2 fish groups have reached their Ready to ship
     day (since 12-28-26)";
   - `finish_after_ready`: "Building 600: Clean Room move now 01-05-27, after
@@ -377,14 +377,19 @@ cleared, sale date, check-in) where it describes code; the screens say:
   nobody waiting and `record` stay the one count line each. The most overdue
   first, the move first on one day, then by building number; eight, then "N
   more fish groups" ("more is past due, for N fish groups" when some of them
-  are named above for something else). A name too long for the 160 characters
+  are named above for something else). A whole building's (or temporary tank's)
+  move is always one of the eight (`cut()`): older single groups go behind "N
+  more" before it does. A name too long for the 160 characters
   of a Today line: the temporary tank is said without the name typed for it
   ("TEMP 1 · 901"), never cut.
   The link opens the Fish groups tab with exactly those groups:
   `?building=<building id>` (its tick says "Building 600 only") or `?tank=`,
   and `?past_due=` with the case (`finish`, `finish_after_ready`, `ready_spa`,
   `promised` = no Ready to ship day and a customer waits); each tick clears
-  its filter, the bulk tick boxes tick what is shown. On To do each entry folds
+  its filter, the bulk tick boxes tick what is shown. The sentence above the
+  table names both ("12 groups due to be moved to the Clean Room · … · Building
+  600 only · show every building"); for `finish` a second one says how they are
+  moved, since the tick boxes only set the Ready to ship day. On To do each entry folds
   its groups in a closed "show the 12 fish groups", every one linked to its
   row, with its day when the days differ. The entry is what keeps a move on To
   do after its planned day: it is there every day until the last fish is moved.

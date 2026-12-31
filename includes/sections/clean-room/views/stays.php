@@ -288,10 +288,14 @@ $fh_table  = static function ( array $rows, $open ) use ( $today, $sizes, $fh_st
 					<span><?php echo esc_html( sprintf( /* translators: %d: tank number */ __( 'Tank %d only', 'fishotel-misc-plugin' ), (int) $filters['tank'] ) ); ?></span>
 				</label>
 			<?php endif; ?>
-			<?php if ( ! empty( $filters['building_id'] ) ) : // From a building's line on Today or To do (0.46.45). ?>
+			<?php
+			/* translators: %s: "Building 600" */
+			$fh_building_only = sprintf( __( '%s only', 'fishotel-misc-plugin' ), ! empty( $building_name ) ? $building_name : __( 'One building', 'fishotel-misc-plugin' ) );
+			if ( ! empty( $filters['building_id'] ) ) : // From a building's line on Today or To do (0.46.45).
+				?>
 				<label class="fh-cr-filter fh-cr-filter--check">
 					<input type="checkbox" name="building" value="<?php echo esc_attr( (int) $filters['building_id'] ); ?>" checked>
-					<span><?php echo esc_html( sprintf( /* translators: %s: "Building 600" */ __( '%s only', 'fishotel-misc-plugin' ), ! empty( $building_name ) ? $building_name : __( 'One building', 'fishotel-misc-plugin' ) ) ); ?></span>
+					<span><?php echo esc_html( $fh_building_only ); ?></span>
 				</label>
 			<?php endif; ?>
 			<label class="fh-cr-filter fh-cr-filter--check">
@@ -363,8 +367,14 @@ $fh_table  = static function ( array $rows, $open ) use ( $today, $sizes, $fh_st
 		<?php if ( ! empty( $filters['tank'] ) ) : ?>
 			· <?php echo esc_html( sprintf( /* translators: %d: tank number */ __( 'tank %d only', 'fishotel-misc-plugin' ), (int) $filters['tank'] ) ); ?>
 			· <a href="<?php echo esc_url( Admin::page_url( 'stays' ) ); ?>"><?php esc_html_e( 'show every tank', 'fishotel-misc-plugin' ); ?></a>
+		<?php elseif ( ! empty( $filters['building_id'] ) ) : // From a building's line on Today or To do (0.46.45). ?>
+			· <?php echo esc_html( $fh_building_only ); ?>
+			· <a href="<?php echo esc_url( Admin::page_url( 'stays' ) ); ?>"><?php esc_html_e( 'show every building', 'fishotel-misc-plugin' ); ?></a>
 		<?php endif; ?>
 	</p>
+	<?php if ( $stays && Past_Due::FINISH === ( $filters['past_due'] ?? '' ) ) : // The bar below sets a day; it moves no fish. ?>
+		<p class="fh-cr-count fh-cr-count--how"><?php esc_html_e( 'To move them: press a tank number in the list, then Move, then the fish or “All fish in this tank”. The tick boxes only set the Ready to ship day.', 'fishotel-misc-plugin' ); ?></p>
+	<?php endif; ?>
 	<?php if ( $tables_ok && $stays ) : // Bulk edit: the Ready to ship day of every ticked group (Admin::stays_ready()). ?>
 		<div class="fh-cr-bulk" role="group" aria-label="<?php esc_attr_e( 'Bulk edit of the ticked groups', 'fishotel-misc-plugin' ); ?>">
 			<label class="fh-cr-bulk__pick"><input type="checkbox" class="fh-cr-bulk__all"> <?php esc_html_e( 'Tick all shown', 'fishotel-misc-plugin' ); ?></label>
