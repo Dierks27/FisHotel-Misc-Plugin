@@ -71,6 +71,21 @@ function rr_save( Lines_Store $s, array $option, $today ) {
 }
 
 /**
+ * A phone screen without what 0.46.44 adds beside what was there ("Done on another day?", today's entries; Log_Edit::dress()
+ * and tank_place()): the recorded comparisons were written by code that has none of it.
+ */
+function rr_as_before_0_46_44( array $phone ) {
+	unset( $phone['tank']['late'], $phone['todoList']['late_meds'] );
+	foreach ( (array) ( $phone['todoList']['blocks'] ?? array() ) as $b => $block ) {
+		unset( $phone['todoList']['blocks'][ $b ]['late'], $phone['todoList']['blocks'][ $b ]['logged'] );
+		foreach ( array_keys( (array) $block['items'] ) as $i ) {
+			unset( $phone['todoList']['blocks'][ $b ]['items'][ $i ]['another'], $phone['todoList']['blocks'][ $b ]['items'][ $i ]['entry'] );
+		}
+	}
+	return $phone;
+}
+
+/**
  * Everything a person reads on a day, as one text: the Board, To do, the red box, the Dose sheet, the phone, the shelf's
  * need. $sheet false: without what the "Set up a temporary tank" sheet says of each schedule (it says the rule itself).
  */
@@ -81,7 +96,7 @@ function rr_day( Lines_Store $s, $today, $need = false, $sheet = true ) {
 	foreach ( array( 511, 611, 901 ) as $number ) {
 		$tank  = $s->tank_by_number( $number );
 		$out[] = Dose::waters( $s, $tank, $today, $settings, $protocols );
-		$phone = Front_Desk::screen_from( $s, $number, $settings, $today );
+		$phone = rr_as_before_0_46_44( Front_Desk::screen_from( $s, $number, $settings, $today ) );
 		if ( ! $sheet ) {
 			unset( $phone['temp']['templates'] );
 		}

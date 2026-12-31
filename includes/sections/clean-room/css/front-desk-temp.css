@@ -498,3 +498,56 @@ a.fh-fd-todo-block__title {
 	padding: 0;
 	list-style: none;
 }
+
+/* A dose or reading on the day it was done, today's entries (0.46.44): quiet until it is opened. */
+.fh-fd-late__open {
+	min-height: 44px;
+	color: var(--fd-muted, var(--fd-text));
+	text-align: left;
+}
+
+.fh-fd-late--foot {
+	margin-top: 6px;
+	border-top: 1px solid var(--fd-border);
+}
+
+.fh-fd-late__what {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+.fh-fd-late__unit {
+	align-self: center;
+	min-width: 2.5em;
+}
+
+.fh-fd-late__head {
+	margin: 10px 0 0;
+}
+
+.fh-fd-late__entry {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 4px 12px;
+	min-height: 44px;
+	overflow-wrap: anywhere;
+}
+
+.fh-fd-late__sheet {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.fh-fd-late__link {
+	min-height: 44px;
+	padding: 0 4px;
+	border: 0;
+	background: transparent;
+	color: var(--fd-accent);
+	font: inherit;
+	text-decoration: underline;
+}
