@@ -234,8 +234,8 @@ class Shelf {
 	private static function rows_of( array $rows, array $by_id, $kind, array $too = array() ) {
 		$out = array();
 		foreach ( $rows as $row ) {
-			if ( ( $kind !== (string) ( $row['kind'] ?? '' ) && ! isset( $too[ (int) ( $row['id'] ?? 0 ) ] ) ) || 'import' === (string) ( $row['source'] ?? '' ) ) {
-				continue;
+			if ( ( $kind !== (string) ( $row['kind'] ?? '' ) && ! isset( $too[ (int) ( $row['id'] ?? 0 ) ] ) ) || 'note' === (string) ( $row['kind'] ?? '' ) || 'import' === (string) ( $row['source'] ?? '' ) ) {
+				continue; // A note is never one: an entry removed in History is a note now (0.46.44).
 			}
 			$row['water'] = Missed::row_water( $row, $by_id );
 			if ( '' === $row['water'] ) {

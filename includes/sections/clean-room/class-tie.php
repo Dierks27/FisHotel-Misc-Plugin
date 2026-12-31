@@ -225,7 +225,7 @@ class Tie {
 	 * @return string
 	 */
 	public static function typed_note( $text ) {
-		$text = (string) $text;
+		$text = str_ireplace( 'logedit:', 'logedit :', (string) $text ); // The mark of a corrected entry of the tank log (0.46.44, Log_Edit).
 		if ( 0 === strpos( $text, self::NOTE ) || 0 === strpos( $text, self::NOTE_WITH ) || 0 === strpos( $text, Replay::NOTE_UNDO ) || 0 === strpos( $text, Replay::NOTE_QT_START ) || 0 === strpos( $text, Replay::NOTE_EARLY ) || 0 === strpos( $text, Unpack::BAG_NOTE ) ) {
 			return ' ' . $text;
 		}

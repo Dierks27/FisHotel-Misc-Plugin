@@ -100,7 +100,7 @@ $r = Admin::person_request( array( 'person' => '0', 'name' => 'Sam Shore', 'pin'
 check( 'a person is added', $r['ok'] && $r['id'] > 0 && 1 === count( $store->people ) );
 $sam = $r['id'];
 $row = $store->people[ $sam ];
-check( 'stored: the name, a hash, a salt, the length, on — and no PIN', 'Sam Shore' === $row['name'] && 64 === strlen( $row['pin_hash'] ) && 32 === strlen( $row['pin_salt'] ) && 4 === $row['pin_length'] && 1 === $row['active'] && $owner === $row['created_by'] && false === strpos( json_encode( $store->people ), '4821' ) );
+check( 'stored: the name, a hash, a salt, the length, on — and no PIN', 'Sam Shore' === $row['name'] && 64 === strlen( $row['pin_hash'] ) && 32 === strlen( $row['pin_salt'] ) && 4 === $row['pin_length'] && 1 === $row['active'] && $owner === $row['created_by'] && false === strpos( fh_without_random( json_encode( $store->people ) ), '4821' ) );
 $staff = (int) $GLOBALS['fh_options'][ People::STAFF_OPTION ];
 check( 'the shared "Shop staff" account is made the moment somebody needs it', $staff > 0 && 'fishotel-shop-staff' === $GLOBALS['fh_users'][ $staff ]['login'] && array( 'fishotel_shop_staff' ) === $GLOBALS['fh_users'][ $staff ]['roles'] && false === $GLOBALS['fh_autoload'][ People::STAFF_OPTION ] );
 $last = end( $store->log );

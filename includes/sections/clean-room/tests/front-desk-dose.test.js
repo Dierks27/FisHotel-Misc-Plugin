@@ -292,7 +292,7 @@ async function run() {
 	var page = start( { screen: screen( true ) } );
 	check( 'the tank screen offers the Dose entry and the Calculator', !! page.button( 'Dose +' ) && !! page.button( 'Calculator' ) );
 	page.tap( 'Dose +' );
-	check( 'the sheet: every medication offered as a chip, the water (the whole system first), the amount, and "a dose cannot be undone" before Save', [ 'Copper', 'Metro', 'Quine', 'Ramp', 'Salt' ].every( function ( m ) { return !! page.button( m ); } ) && -1 !== page.button( 'Whole system' ).className.indexOf( 'is-on' ) && -1 !== shown( page.button( 'Whole system' ) ).indexOf( 'Building 600 · 100 gal' ) && -1 !== shown( page.button( 'This tank only' ) ).indexOf( '621 · 40 gal' ) && !! page.input( 'fh-fd-amount' ) && -1 !== page.text().indexOf( 'A dose cannot be undone' ) && !! page.button( 'Save' ), page.text() );
+	check( 'the sheet: every medication offered as a chip, the water (the whole system first), the amount, and where a wrong dose is corrected, before Save', [ 'Copper', 'Metro', 'Quine', 'Ramp', 'Salt' ].every( function ( m ) { return !! page.button( m ); } ) && -1 !== page.button( 'Whole system' ).className.indexOf( 'is-on' ) && -1 !== shown( page.button( 'Whole system' ) ).indexOf( 'Building 600 · 100 gal' ) && -1 !== shown( page.button( 'This tank only' ) ).indexOf( '621 · 40 gal' ) && !! page.input( 'fh-fd-amount' ) && -1 !== page.text().indexOf( 'Logged wrong? Correct it on the day\'s list' ) && !! page.button( 'Save' ), page.text() );
 	check( 'no medication picked: no sum yet, the amount empty', '' === result( page ) && '' === page.input( 'fh-fd-amount' ).value );
 	page.tap( 'Copper' );
 	check( '"Now" is today\'s reading for the system (2.16, with its time); "Bring it to" the due step\'s level (2.4)', '2.16' === page.input( 'fh-fd-now' ).value && '2.4' === page.input( 'fh-fd-target' ).value && -1 !== page.text().indexOf( 'today\'s reading, 09:14' ), page.text() );
@@ -485,7 +485,7 @@ async function run() {
 	page = phrase( function () { return JSON.parse( JSON.stringify( preview ) ); } );
 	await later( function () {} );
 	check( 'the phrase goes to the server with the page\'s tank', 1 === page.posts.length && 'fishotel_cleanroom_parse' === page.posts[0].action && 'copper 2.16 to 2.4' === page.posts[0].text && '621' === page.posts[0].tank );
-	check( 'the preview: the result line, the water, the working — and that a dose cannot be undone', -1 !== page.text().indexOf( 'Add 16.6 ml Copper Power' ) && -1 !== page.text().indexOf( 'Building 600, whole system · 100 gal' ) && -1 !== page.text().indexOf( '100 gal × 0.24 ppm × 0.692' ) && -1 !== page.text().indexOf( 'A dose cannot be undone' ), page.text() );
+	check( 'the preview: the result line, the water, the working — and where a wrong one is corrected', -1 !== page.text().indexOf( 'Add 16.6 ml Copper Power' ) && -1 !== page.text().indexOf( 'Building 600, whole system · 100 gal' ) && -1 !== page.text().indexOf( '100 gal × 0.24 ppm × 0.692' ) && -1 !== page.text().indexOf( 'Logged wrong? Correct it on the day\'s list' ), page.text() );
 	check( 'no countdown: a dose is confirmed by a tap, never by itself', -1 === page.text().indexOf( 'Confirming in' ) && 0 === page.byClass( 'fh-fd-countdown' ).length && ! page.button( 'Confirm now' ).disabled && ! page.button( 'Not that fish' ) );
 	page.tap( 'Confirm now' );
 	await later( function () {} );

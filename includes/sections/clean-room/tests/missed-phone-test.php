@@ -161,7 +161,7 @@ check( '…a real dose row dated 12-06-26 (noon), noted as logged late', 'dose' 
 
 $src = (string) file_get_contents( dirname( __DIR__ ) . '/class-front-desk.php' );
 check( 'the act needs no tank (its line names its water)', false !== strpos( $src, "array( 'undo', 'alias', self::MISSED_ACT )" ) );
-check( 'a refused answer hands back the screen as it is now', false !== strpos( $src, "if ( self::MISSED_ACT === \$act ) {\n\t\t\t\t\$error['screen'] = self::screen_data( \$tankn );" ) );
+check( 'a refused answer hands back the screen as it is now', false !== strpos( $src, "if ( self::MISSED_ACT === \$act || in_array( \$act, Log_Edit::ACTS, true ) ) {\n\t\t\t\t\$error['screen'] = self::screen_data( \$tankn );" ) );
 check( 'the act goes through the one guard (Systems right + nonce) like every phone act', false !== strpos( $src, "public function ajax_act() {\n\t\tself::guard();" ) );
 
 echo "4. A day with nothing missed: the phone gets nothing new\n";

@@ -5995,7 +5995,7 @@ class Missed {
 	 * @param array  $base  actor_id, source.
 	 * @return int|false
 	 */
-	private static function write_at( $store, array $place, array $log, array $base ) {
+	public static function write_at( $store, array $place, array $log, array $base ) {
 		$log = array_merge( $log, $base );
 		return (int) ( $place['tank_id'] ?? 0 ) > 0 ? $store->log_tank( (int) $place['tank_id'], $log ) : $store->log_building( (int) ( $place['building_id'] ?? 0 ), $log );
 	}
@@ -6070,7 +6070,7 @@ class Missed {
 	 * @param string  $water Water key.
 	 * @return array{building: int, tank: int}|null
 	 */
-	private static function water_place( array $tanks, $water ) {
+	public static function water_place( array $tanks, $water ) {
 		if ( 0 === strpos( (string) $water, 'b' ) ) {
 			return array(
 				'building' => (int) substr( (string) $water, 1 ),
@@ -6098,7 +6098,7 @@ class Missed {
 	 * @param array   $base  actor_id, source.
 	 * @return int|false
 	 */
-	private static function write_row( $store, array $tanks, $water, array $log, array $base ) {
+	public static function write_row( $store, array $tanks, $water, array $log, array $base ) {
 		$place = self::water_place( $tanks, $water );
 		if ( null === $place ) {
 			return false;
@@ -6146,7 +6146,7 @@ class Missed {
 	 * @param string  $today  Site date.
 	 * @return int|false
 	 */
-	private static function late_dose( $store, array $tanks, $water, $med, $amount, $unit, $day, array $base, $today ) {
+	public static function late_dose( $store, array $tanks, $water, $med, $amount, $unit, $day, array $base, $today ) {
 		$place = self::water_place( $tanks, $water );
 		if ( null === $place ) {
 			return false;

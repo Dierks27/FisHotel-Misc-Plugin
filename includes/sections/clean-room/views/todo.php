@@ -33,6 +33,7 @@ use FisHotel\Misc\Sections\Clean_Room\Admin_Temp;
 use FisHotel\Misc\Sections\Clean_Room\Clean_Room;
 use FisHotel\Misc\Sections\Clean_Room\Dose;
 use FisHotel\Misc\Sections\Clean_Room\Layout;
+use FisHotel\Misc\Sections\Clean_Room\Log_Edit_View;
 use FisHotel\Misc\Sections\Clean_Room\Missed;
 use FisHotel\Misc\Sections\Clean_Room\Past_Due;
 use FisHotel\Misc\Sections\Clean_Room\Shelf;
@@ -222,7 +223,8 @@ $fh_shelf_tests = ! empty( $shelf ) ? Shelf::beside_reading( $shelf ) : null;
 						<span class="fh-cr-tests-left<?php echo $fh_shelf_tests['red'] ? ' is-red' : ''; ?>"><?php echo esc_html( $fh_shelf_tests['text'] ); ?></span>
 					<?php endif; ?>
 				</form>
-				<?php if ( $fh_fold ) : ?>
+				<?php echo Log_Edit_View::reading( $fh_block ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- "Tested on another day?" (0.46.44), escaped there.
+				if ( $fh_fold ) : ?>
 					<p class="fh-cr-reading-fold__none"><?php esc_html_e( 'No copper test is due today.', 'fishotel-misc-plugin' ); ?></p>
 				</details>
 				<?php endif; ?>
@@ -299,7 +301,7 @@ $fh_shelf_tests = ! empty( $shelf ) ? Shelf::beside_reading( $shelf ) : null;
 								<span class="fh-cr-todo-line__step"><?php echo esc_html( $fh_feed ? Admin_Temp::feed_text( $fh_item ) : $fh_item['label'] ); ?></span>
 								<?php if ( '' !== $fh_detail ) : ?>
 									<span class="fh-cr-todo-line__dose"><?php echo esc_html( $fh_detail ); ?></span>
-								<?php endif; ?>
+								<?php endif; echo Log_Edit_View::done_edit( $fh_item, $fh_block ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- to its row in History (0.46.44), escaped there. ?>
 								<?php if ( empty( $fh_item['done'] ) && 'add' === (string) ( $fh_item['level']['state'] ?? '' ) ) : // The Dose sheet's sum for this water, logged as its Save logs it (0.46.38). ?>
 									<button type="button" class="button button-small fh-cr-todo-dose" data-scope="<?php echo esc_attr( 'tank' === $fh_item['scope'] ? 'tank' : 'system' ); ?>" data-building="<?php echo esc_attr( $fh_item['building_id'] ); ?>" data-tank="<?php echo esc_attr( $fh_item['tank'] ); ?>" data-key="<?php echo esc_attr( $fh_item['key'] ); ?>" data-label="<?php echo esc_attr( $fh_item['label'] ); ?>" data-seen="<?php echo esc_attr( (string) $fh_item['level']['seen'] ); ?>"<?php foreach ( Admin_Temp::shown_fields( $fh_item['level'] ) as $fh_field => $fh_shown ) : // What the line shows: posted back to be compared, never logged (0.46.38). ?> data-<?php echo esc_attr( str_replace( '_', '-', $fh_field ) ); ?>="<?php echo esc_attr( $fh_shown ); ?>"<?php endforeach; ?> aria-label="<?php echo esc_attr( sprintf( /* translators: 1: amount with unit, 2: the step, 3: the block */ __( 'Log this dose: %1$s for %2$s, %3$s', 'fishotel-misc-plugin' ), Dose::amount_text( (float) $fh_item['level']['amount'], (string) $fh_item['level']['unit'] ), (string) $fh_item['label'], (string) $fh_block['title'] ) ); ?>"><?php esc_html_e( 'Log this dose', 'fishotel-misc-plugin' ); ?></button>
 								<?php endif; ?>
@@ -319,7 +321,7 @@ $fh_shelf_tests = ! empty( $shelf ) ? Shelf::beside_reading( $shelf ) : null;
 										<button type="submit" class="button button-small fh-cr-amount__log" aria-label="<?php echo esc_attr( sprintf( /* translators: 1: the step, 2: the block */ __( 'Log dose: %1$s, %2$s', 'fishotel-misc-plugin' ), (string) $fh_item['label'], (string) $fh_block['title'] ) ); ?>"><?php esc_html_e( 'Log dose', 'fishotel-misc-plugin' ); ?></button>
 										<span class="fh-cr-status fh-cr-amount__said" aria-live="polite"></span>
 									</form>
-								<?php endif; ?>
+								<?php endif; echo Log_Edit_View::another( $fh_block, $fh_item ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- "Done on another day?" (0.46.44), escaped there. ?>
 								<?php if ( $fh_told ) : // The answer of Log dose, kept across the reload, on its line. ?>
 									<span class="fishotel-misc-notice fh-cr-flash fh-cr-amount__kept fishotel-misc-notice--<?php echo esc_attr( ! empty( $said['ok'] ) ? 'success' : 'warning' ); ?>" role="<?php echo esc_attr( ! empty( $said['ok'] ) ? 'status' : 'alert' ); ?>"><?php echo esc_html( $said['text'] ); ?></span>
 								<?php endif; ?>
@@ -345,7 +347,7 @@ $fh_shelf_tests = ! empty( $shelf ) ? Shelf::beside_reading( $shelf ) : null;
 						</li>
 					<?php endforeach; ?>
 				</ul>
-			<?php endif; ?>
+			<?php endif; echo Log_Edit_View::answer( $fh_block, $said ?? array() ) . Log_Edit_View::foot( $fh_block, (array) ( $list['late_meds'] ?? array() ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- an earlier day, and today's entries (0.46.44), escaped there. ?>
 		</section>
 	<?php endforeach; ?>
 

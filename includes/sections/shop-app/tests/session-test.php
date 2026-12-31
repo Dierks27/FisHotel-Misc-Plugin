@@ -113,7 +113,8 @@ check( 'the session cookie is Secure, HttpOnly and SameSite=Lax', $cookie && tru
 check( 'it ends in the browser when the session does: two hours from now', $cookie && $GLOBALS['fh_now'] + 7200 === $cookie['options']['expires'] );
 $parsed = Session::parse( $jar[ $session_cookie ] );
 check( 'it names this device and this person', $parsed && $tablet['id'] === $parsed['device_id'] && $sam === $parsed['person_id'] );
-check( 'it carries no name and no PIN', false === strpos( $jar[ $session_cookie ], 'Sam' ) && false === strpos( $jar[ $session_cookie ], '4821' ) );
+check( 'it carries no name and no PIN', false === strpos( $jar[ $session_cookie ], 'Sam' ) && false === strpos( fh_without_random( $jar[ $session_cookie ] ), '4821' ) );
+check( '… and a PIN standing in it would be found', false !== strpos( fh_without_random( $jar[ $session_cookie ] . '.4821' ), '4821' ) && false !== strpos( fh_without_random( '{"pin":"4821","hash":"' . str_repeat( 'a', 64 ) . '"}' ), '4821' ) );
 check( 'the device row holds the same session id, the person and the time', $parsed['session_id'] === $store->devices[ $tablet['id'] ]['session_id'] && $sam === $store->devices[ $tablet['id'] ]['session_person_id'] && gmdate( 'Y-m-d H:i:s', $GLOBALS['fh_now'] ) === $store->devices[ $tablet['id'] ]['session_started_at'] );
 $last = end( $store->log );
 check( 'the unlock is in the log: the device, the person, the account', 'unlock' === $last['event'] && 'Shop tablet' === $last['device_name'] && 'Sam' === $last['person_name'] && $last['user_id'] > 0 );

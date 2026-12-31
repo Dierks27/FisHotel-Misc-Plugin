@@ -88,7 +88,6 @@ class Admin {
 	const NONCE_LABELS = 'fishotel_cleanroom_labels';
 
 	const EVENTS_LIMIT = 200;
-	const LOGS_LIMIT   = 100;
 
 	/**
 	 * The Coming Soon section's meta: a UNIX timestamp release moment on
@@ -326,7 +325,13 @@ class Admin {
 		if ( 'events' === $tab ) {
 			$flash  = Admin_Workbook::take_flash(); // What an Undo just gave back to the shop ('' = nothing).
 			$events = $store->latest_events( self::EVENTS_LIMIT );
-			$logs   = $store->tank_logs( 0, self::LOGS_LIMIT );
+			$log    = Log_Edit::history( $store, wp_unslash( $_GET ), $today, $settings ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- which page of the log, or which entry open; nothing is written.
+			if ( '' !== $flash && 'log' === Admin_Workbook::flash_at() ) {
+				$log['said'] = array(
+					'text' => $flash,
+					'ok'   => Admin_Workbook::flash_ok(),
+				);
+			}
 			$undone = Replay::undone_ids( $events );
 			$later  = Qt_Start::superseded_ids( $events ); // A QT start entry a later one replaced: no Undo.
 
@@ -3880,7 +3885,7 @@ class Admin {
 		$kind   = (string) ( $log['kind'] ?? 'note' );
 		$raw    = (string) ( $log['note'] ?? '' );
 		$answer = null !== Missed::parse( $raw ) || null !== Early_Qt::parse( $raw ); // An answer to a missed step (0.46.39), the QT of a fish order not checked in yet (0.46.42): its sentence, never its marker.
-		$note   = Early_Qt::strip( Missed::strip( Import::strip_marker( $raw ) ) );
+		$note   = Early_Qt::strip( Missed::strip( Import::strip_marker( Log_Edit::strip( $raw ) ) ) );
 		$where  = '';
 		if ( (int) ( $log['tank_id'] ?? 0 ) <= 0 && ! empty( $log['building_id'] ) ) {
 			/* translators: %s: building label */

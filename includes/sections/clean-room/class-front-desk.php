@@ -498,7 +498,7 @@ class Front_Desk {
 			'amount'      => __( 'Amount', 'fishotel-misc-plugin' ),
 			'wholeSystem' => __( 'Whole system — %s', 'fishotel-misc-plugin' ),
 			'thisTank'    => __( 'This tank only', 'fishotel-misc-plugin' ),
-			'noUndoDose'  => __( 'A dose cannot be undone — note a correction instead.', 'fishotel-misc-plugin' ),
+			'noUndoDose'  => __( 'Logged wrong? Correct it on the day\'s list, under “Logged in this water today”.', 'fishotel-misc-plugin' ),
 			'water'       => __( 'The water', 'fishotel-misc-plugin' ),
 			'thisTankGal' => __( 'This tank only · %s', 'fishotel-misc-plugin' ),
 			'howMuch'     => __( 'How much', 'fishotel-misc-plugin' ),
@@ -640,6 +640,33 @@ class Front_Desk {
 			'missedValueLabel'   => __( 'Copper reading', 'fishotel-misc-plugin' ),
 			'missedReasonLabel'  => __( 'Why it was not done', 'fishotel-misc-plugin' ),
 			'missedReasonHint'   => __( 'why? a few words', 'fishotel-misc-plugin' ),
+			// A dose or reading on the day it was done, today's entries corrected (0.46.44).
+			'lateDone'           => __( 'Done on another day?', 'fishotel-misc-plugin' ),
+			'lateTested'         => __( 'Tested on another day?', 'fishotel-misc-plugin' ),
+			'lateFoot'           => __( 'Log a dose or reading from an earlier day', 'fishotel-misc-plugin' ),
+			/* translators: %s: date */
+			'lateSayDose'        => __( 'Log dose for %s', 'fishotel-misc-plugin' ),
+			/* translators: %s: date */
+			'lateSayDone'        => __( 'Done on %s', 'fishotel-misc-plugin' ),
+			/* translators: %s: date */
+			'lateSayReading'     => __( 'Log reading for %s', 'fishotel-misc-plugin' ),
+			/* translators: %s: date */
+			'lateSayIt'          => __( 'Log it for %s', 'fishotel-misc-plugin' ),
+			'lateWhat'           => __( 'What', 'fishotel-misc-plugin' ),
+			'lateHowMuch'        => __( 'How much', 'fishotel-misc-plugin' ),
+			'lateReading'        => __( 'Reading', 'fishotel-misc-plugin' ),
+			'lateNote'           => __( 'Note', 'fishotel-misc-plugin' ),
+			'lateToday'          => __( 'Logged in this water today:', 'fishotel-misc-plugin' ),
+			'lateEdit'           => __( 'Edit', 'fishotel-misc-plugin' ),
+			/* translators: %s: the entry */
+			'lateEditWhat'       => __( 'Edit: %s', 'fishotel-misc-plugin' ),
+			'lateEditTitle'      => __( 'Edit this entry', 'fishotel-misc-plugin' ),
+			'lateRemove'         => __( 'It never happened — remove', 'fishotel-misc-plugin' ),
+			'lateRemoveTitle'    => __( 'Remove this entry', 'fishotel-misc-plugin' ),
+			'lateRemoveYes'      => __( 'Yes, remove it', 'fishotel-misc-plugin' ),
+			'lateKeep'           => __( 'No, keep it', 'fishotel-misc-plugin' ),
+			'latePutBack'        => __( 'Put back', 'fishotel-misc-plugin' ),
+			'lateWrong'          => __( 'Wrong medication or wrong building? Remove it and log the right one.', 'fishotel-misc-plugin' ),
 			/* translators: 1: the feeding step, 2: number of tanks (one) */
 			'feedOne'            => __( '%1$s — %2$d tank with fish', 'fishotel-misc-plugin' ),
 			/* translators: 1: the feeding step, 2: number of tanks */
@@ -768,6 +795,11 @@ class Front_Desk {
 		$data['picks']    = self::picks( $store );
 		$data['todoList'] = is_array( $room['todo'] ) ? self::todo_screen( $room['todo'], $settings ) : null;
 		$data['temp']     = self::temp_sheet( $tanks, $protocols, $today );
+		$missed           = isset( $room['todo']['missed'] ) && is_array( $room['todo']['missed'] ) ? $room['todo']['missed'] : array();
+		if ( is_array( $data['todoList'] ) ) {
+			// A dose or reading of an earlier day, today's entries (0.46.44): from the rows the room was read from.
+			$data['todoList'] = Log_Edit::dress( $store, $data['todoList'], $missed, $today, $settings, true );
+		}
 		// What is on the shelf (0.46.40): no key at all while nothing is counted.
 		$shelf = Shelf_Book::status( $store, $today, $settings, $protocols );
 		if ( null !== $shelf ) {
@@ -838,6 +870,10 @@ class Front_Desk {
 			'url'         => Clean_Room::front_desk_url( (int) $current['number'] ),
 			'temp'        => $slot ? self::slot_screen( $current, $today ) : null,
 		);
+		$late = Log_Edit::tank_place( $store, $current, $missed, $today );
+		if ( null !== $late ) {
+			$data['tank']['late'] = $late; // "Tested on another day?" on the Copper screen (0.46.44).
+		}
 		// Something missed in this tank's water (0.46.39): the red strip under its title, linked to the day's list.
 		$strip = isset( $room['todo']['missed'] ) && is_array( $room['todo']['missed'] ) ? Missed::strip_text( $room['todo']['missed'], Missed::tank_water( $current ) ) : '';
 		if ( '' !== $strip ) {
@@ -1389,7 +1425,7 @@ class Front_Desk {
 		$today    = Clean_Room::today();
 		$tank     = $tankn > 0 ? $store->tank_by_number( $tankn ) : null;
 
-		if ( ! in_array( $act, array_merge( array( 'undo', 'alias', self::MISSED_ACT ), self::UNPACK_ACTS ), true ) && ! in_array( $act, Temp_Tanks::ACTS, true ) && ! ( 'qtstart' === $act && self::int( $raw, 'early_order' ) > 0 ) && ( ! $tank || 'offline' === $tank['status'] ) ) {
+		if ( ! in_array( $act, array_merge( array( 'undo', 'alias', self::MISSED_ACT ), Log_Edit::ACTS, self::UNPACK_ACTS ), true ) && ! in_array( $act, Temp_Tanks::ACTS, true ) && ! ( 'qtstart' === $act && self::int( $raw, 'early_order' ) > 0 ) && ( ! $tank || 'offline' === $tank['status'] ) ) {
 			wp_send_json_error( array( 'message' => __( 'That tank is not in the layout.', 'fishotel-misc-plugin' ) ), 400 );
 		}
 
@@ -1419,8 +1455,11 @@ class Front_Desk {
 			if ( ! empty( $result['keep_undo'] ) ) {
 				$error['keepUndo'] = true; // An Undo refused for what stands since: the phone keeps its button (fix round 7).
 			}
-			if ( self::MISSED_ACT === $act ) {
+			if ( self::MISSED_ACT === $act || in_array( $act, Log_Edit::ACTS, true ) ) {
 				$error['screen'] = self::screen_data( $tankn ); // The day's list as it is now: a line answered elsewhere is gone, what was typed stays on the page.
+				if ( ! empty( $result['reload'] ) ) {
+					$error['reload'] = true; // Out of date (0.46.44): the boxes are filled from the screen as it is now.
+				}
 			}
 			if ( ! empty( $result['ask'] ) ) {
 				$error['ask'] = (string) $result['ask']; // Unpack: "changed since this screen was drawn" / "may be these fish" / "look again".
@@ -1545,6 +1584,13 @@ class Front_Desk {
 					// What was missed in quarantine (0.46.39): an answer, "No extra dose" or "Take back" — the desk's
 					// writer, which works the line out again and writes only while it is open.
 					$result = Missed::answer( $ctx['store'], $raw, (array) $ctx['base'], (string) $ctx['today'], (array) $ctx['settings'] );
+					break;
+				case 'log_late':
+				case 'log_edit':
+				case 'log_remove':
+				case 'log_back':
+					// A dose or reading of an earlier day; an entry of the log corrected (0.46.44) — the desk's writer.
+					$result = Log_Edit::press( (string) $act, $ctx, $raw );
 					break;
 				case 'rest_not_came':
 					$result = Unpack_Bag::rest_not_came( $ctx['store'], self::int( $raw, 'order_id' ), $ctx['today'], $ctx['settings'] );
@@ -2547,7 +2593,8 @@ class Front_Desk {
 	 * the same water, unless it is today's latest reading there already.
 	 * A dose log of the day ticks the dose step that names the medication,
 	 * the reading the copper test. No undo: a dose cannot be taken back out
-	 * of the water, so the log stands (a correction is a note).
+	 * of the water, so the log stands (one logged wrong is corrected or
+	 * removed on the day's list and on History, 0.46.44, Log_Edit).
 	 *
 	 * Because there is no undo, three things are refused before anything is
 	 * written: a Save from a sheet that is behind the room (`seen`, the

@@ -17,7 +17,9 @@
  * store's counted readers ran. fixtures/early-qt-golden.json holds the
  * fingerprints this file wrote when it ran on the 0.46.41 code
  * (FH_EQ_GOLDEN_WRITE=1; written again on that code for 0.46.43): it uses
- * nothing 0.46.41 does not have.
+ * nothing 0.46.41 does not have. What 0.46.44 adds beside the lines of the
+ * phone's list is taken out before (rr_as_before_0_46_44()); the file was
+ * not written again for it.
  *
  * FH_EQ_ROOMS=<n> FH_EQ_GOLDEN=<file> compares more rooms with a file
  * written by the older code.

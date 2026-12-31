@@ -43,7 +43,8 @@
  * The Calculator is the same sum for any number of gallons and saves
  * nothing. The sum itself is js/dose-math.js (the server's Dose::plan()),
  * inlined before this file; a spoken dose comes back from the server with
- * its sum and is never auto-confirmed — a dose has no undo.
+ * its sum and is never auto-confirmed — a dose has no Undo button (a
+ * wrong one is corrected on the day's list, 0.46.44).
  *
  * A temporary tank (a slot of the own-water building: "TEMP 1 · 901") has
  * its own screens: a free slot says "Nothing is set up here" and offers
@@ -913,6 +914,78 @@
 	}
 
 	/**
+	 * What a dose or reading of an earlier day posts from the phone (pure;
+	 * 0.46.44): the desk's own act, the water the list showed (a temporary
+	 * tank by late_tank: `tank` is the page's own), the day, and what (a line
+	 * of the schedule: its key alone, ticked for that day). The
+	 * server checks everything and works nothing out from what is posted.
+	 *
+	 * @param {Object} late  The water: scope, building, tank, water.
+	 * @param {string} what  line | reading | med:<key> | step:<key>.
+	 * @param {Object} draft day, value, key, boxes: [{med, value, unit}].
+	 * @param {string} sure  What the server asked about last ('' = nothing).
+	 * @return {Object}
+	 */
+	function latePost(late, what, draft, sure) {
+		var boxes = draft.boxes || [];
+		var first = boxes[0] || {};
+		var trim = function (value) { return String(value === null || typeof value === 'undefined' ? '' : value).trim(); };
+		var out = { act: 'log_late', what: what, scope: late.scope, building: late.building, late_tank: late.tank, water: late.water, day: String(draft.day || ''), via: 'qr' };
+		if (what === 'line') {
+			out.key = draft.key;
+			boxes.forEach(function (box) {
+				out['amounts[' + box.med + ']'] = trim(box.value);
+				out['units[' + box.med + ']'] = String(box.unit || '');
+			});
+		} else if (what.indexOf('step:') === 0) {
+			out.what = 'step';
+			out.key = what.slice(5);
+		} else if (what === 'reading') {
+			out.value = trim(first.value);
+		} else {
+			out.amount = trim(first.value);
+			out.unit = String(first.unit || '');
+		}
+		if (sure) {
+			out.sure = String(sure);
+		}
+		return out;
+	}
+
+	/**
+	 * What a change of one of today's entries posts (pure; 0.46.44).
+	 *
+	 * @param {Object} entry The entry: id, sig, kind.
+	 * @param {Object} draft day, amount, unit, value, note.
+	 * @param {string} act   log_edit | log_remove | log_back.
+	 * @param {string} sure  What the server asked about last ('' = nothing).
+	 * @return {Object}
+	 */
+	function entryPost(entry, draft, act, sure) {
+		var out = { act: act, id: String(entry.id), sig: String(entry.sig), via: 'qr' };
+		if (act === 'log_edit') {
+			out.day = String(draft.day || '');
+			if (entry.kind === 'dose') {
+				out.amount = String(draft.amount).trim();
+				out.unit = String(draft.unit || '');
+			} else if (entry.kind === 'copper') {
+				out.value = String(draft.value).trim();
+			} else if (entry.kind === 'note') {
+				out.note = String(draft.note);
+			}
+		}
+		if (sure) {
+			out.sure = String(sure);
+		}
+		return out;
+	}
+
+	/** "Log dose for 12-29-26" (pure); a line where no day is chosen. */
+	function lateSay(say, ymd) {
+		return fmt(say, /^\d{4}-\d{2}-\d{2}$/.test(String(ymd)) ? usDate(ymd) : '…');
+	}
+
+	/**
 	 * The one line of a tank's "Today" strip: "Today · 2 to do", "Today ·
 	 * all done", and — on a day the tank goes without food because fish
 	 * ship from its water — "· no feeding" ("Today · no feeding" when
@@ -1247,6 +1320,9 @@
 	api.todoHeadline = todoHeadline;
 	api.missedHeadline = missedHeadline;
 	api.missedPost = missedPost;
+	api.latePost = latePost;
+	api.entryPost = entryPost;
+	api.lateSay = lateSay;
 	api.stripLine = stripLine;
 	api.moveClears = moveClears;
 	api.gridTanks = gridTanks;
@@ -1288,7 +1364,9 @@
 		msg: null,  // The whole message, while its sheet is open.
 		openFeeds: {},
 		missedOpen: '', // The answer to a missed line whose boxes are open: "<line id>|<verb>" (0.46.39).
-		missedDraft: {} // What was typed into those boxes, kept through a redraw.
+		missedDraft: {}, // What was typed into those boxes, kept through a redraw.
+		lateOpen: '',  // The "another day" boxes that are open (0.46.44): a line, a Copper screen, or a block's foot.
+		lateDraft: {}  // What was typed into them, and into an entry's sheet: by its key; `sure` = what the server asked about.
 	};
 
 	var TODAY_KEY = 'fhFrontDeskTodayOpen';
@@ -1482,7 +1560,7 @@
 	/*
 	 * One write at a time: while a request is under way a second tap does
 	 * nothing (the Save button sits in the bar outside the app, which
-	 * busy() does not cover — and a dose has no undo).
+	 * busy() does not cover — and a dose has no Undo button).
 	 *
 	 * A refusal may carry more than its message: the screen as it is now
 	 * (a dose sheet or preview that was behind the room — it is redrawn
@@ -1562,9 +1640,9 @@
 	/*
 	 * 'expired', 'bad', 'offline' and 'offlineRead' are post()'s own
 	 * markers, on an error without `data`. A refusal — the server's words,
-	 * with `data` — is said as it came, whatever it says.
+	 * with `data` — is said as it came, whatever it says (whole: as say()).
 	 */
-	function sayFailed(err) {
+	function sayFailed(err, whole) {
 		var msg = err && err.message ? err.message : t('error', 'Something went wrong.');
 		var mark = err && typeof err.data === 'undefined' ? msg : '';
 		if (mark === 'expired') {
@@ -1584,7 +1662,7 @@
 		if (mark === 'offlineRead') {
 			msg = t('offlineRead', 'No connection. Try again.');
 		}
-		say(msg, null, true);
+		say(msg, null, true, null, null, whole && !!err && typeof err.data !== 'undefined');
 	}
 
 	function busy(on) {
@@ -1605,7 +1683,8 @@
 	 *
 	 * In it, from the left: the Undo — only while there is something to
 	 * undo —, then the words on one line, cut with "…" (a tap on them
-	 * opens the whole message: openMessage()), and along its lower edge a
+	 * opens the whole message: openMessage(); the long answers of 0.46.44
+	 * on up to three smaller lines), and along its lower edge a
 	 * thin bar that runs out with a message's seconds.
 	 *
 	 *   - A write that can be undone: its words and a filled "↶ Undo" for
@@ -1641,6 +1720,7 @@
 	var QT_START_MAX_LATE = 14;
 	var UNDO_GUARD = 700;
 	var ERROR_SECONDS = 4;
+	var LONG_SECONDS = 12; // A long refusal or question of 0.46.44, up to three lines.
 
 	// The line itself comes with the page (views/front-desk.php), so it is there from the first paint.
 	var statusEl = document.getElementById('fh-fd-status') || el('div', { id: 'fh-fd-status', class: 'fh-fd-status' });
@@ -1702,7 +1782,7 @@
 		var undo = state.undo;
 		if (note) {
 			// held: an Undo that is still good waits behind these words; its place is kept for it.
-			return { kind: note.error ? 'error' : 'ok', text: note.text, ago: '', undo: null, held: !!undo, fresh: false, from: note.at, to: note.until };
+			return { kind: note.error ? 'error' : 'ok', text: note.text, ago: '', undo: null, held: !!undo, fresh: false, from: note.at, to: note.until, whole: !!note.whole };
 		}
 		var fresh = undo ? undo.at + undoSeconds() * 1000 : 0;
 		if (undo && now < fresh) {
@@ -1721,7 +1801,7 @@
 		root.clearTimeout(state.timers.line);
 		root.clearInterval(state.timers.lineBar);
 
-		statusEl.className = 'fh-fd-status' + (m.kind ? ' is-' + m.kind : '');
+		statusEl.className = 'fh-fd-status' + (m.kind ? ' is-' + m.kind : '') + (m.whole ? ' is-long' : '');
 		if (wordsEl.textContent !== m.text) {
 			wordsEl.textContent = m.text;
 		}
@@ -1768,17 +1848,19 @@
 	 * Say it in the status line. undoIds: the write can be undone. isError:
 	 * the error colour, and whatever can still be undone is kept for
 	 * after. onTap: what a tap on the words does instead of opening them
-	 * (the reload of an expired session).
+	 * (the reload of an expired session). whole (0.46.44): a long answer
+	 * whose end counts — on up to three smaller lines inside the line's one
+	 * height, a refusal kept LONG_SECONDS.
 	 */
-	function say(message, undoIds, isError, onTap, undoLabel) {
+	function say(message, undoIds, isError, onTap, undoLabel, whole) {
 		var now = Date.now();
 		closeMessage();
 		if (isError) {
-			state.note = { text: message, error: true, at: now, until: onTap ? 0 : now + ERROR_SECONDS * 1000, tap: onTap || null };
+			state.note = { text: message, error: true, at: now, until: onTap ? 0 : now + (whole ? LONG_SECONDS : ERROR_SECONDS) * 1000, tap: onTap || null, whole: !!whole };
 		} else {
 			var ids = undoIds && undoIds.length ? undoIds : null;
 			state.undo = ids ? { ids: ids, label: undoLabel || message, text: message, at: now } : null;
-			state.note = ids ? null : { text: message, error: false, at: now, until: now + undoSeconds() * 1000, tap: null };
+			state.note = ids ? null : { text: message, error: false, at: now, until: now + undoSeconds() * 1000, tap: null, whole: !!whole };
 			state.last = { text: message, at: now };
 		}
 		tell(message);
@@ -2019,6 +2101,8 @@
 				renderSetup();
 			} else if (state.view === 'qtstart') {
 				renderQtStart();
+			} else if (state.view === 'entry') {
+				renderEntry();
 			} else {
 				renderPicker();
 			}
@@ -2047,6 +2131,7 @@
 			case 'schedule': renderSchedule(); break;
 			case 'confirm': renderConfirm(); break;
 			case 'qtstart': renderQtStart(); break;
+			case 'entry': renderEntry(); break;
 			case 'voice': renderVoice(); break;
 			case 'species': renderSpecies(); break;
 			default: renderTank();
@@ -3250,7 +3335,8 @@
 				el('label', { class: 'fh-fd-label', text: fmt(t('copperHint', 'Reading (target %s, hold at %s or higher)'), settings().copperTarget, settings().copperFloor) }),
 				input,
 				testsLeft()
-			])
+			]),
+			tk.late ? lateFold('copper|' + tk.late.water, t('lateTested', 'Tested on another day?'), tk.late, { what: 'reading', day: tk.late.reading_day, boxes: [{ med: '', name: t('lateReading', 'Reading'), value: '', unit: '', units: [] }], say: t('lateSayReading', 'Log reading for %s'), after: 'tank' }) : null
 		]));
 		root.setTimeout(function () { input.focus(); }, 50);
 		bar([
@@ -3463,7 +3549,7 @@
 	 * level "Now" and "Bring it to", a Top-up switch —, and the amount,
 	 * filled with the result and editable: what was really added is what
 	 * is logged. The server words the message and writes the working into
-	 * the log; a dose has no undo, and the sheet says so before Save.
+	 * the log; a wrong one is corrected on the day's list, and the sheet says so before Save.
 	 */
 	function renderDose() {
 		var tk = tank();
@@ -3594,7 +3680,7 @@
 			el('div', { class: 'fh-fd-chips' }, [useChip])
 		]));
 		screen.appendChild(readingNote);
-		screen.appendChild(el('p', { class: 'fh-fd-muted', text: t('noUndoDose', 'A dose cannot be undone — note a correction instead.') }));
+		screen.appendChild(el('p', { class: 'fh-fd-muted', text: t('noUndoDose', 'Logged wrong? Correct it on the day\'s list, under “Logged in this water today”.') }));
 		app.appendChild(screen);
 		update();
 
@@ -3842,7 +3928,7 @@
 	 * A dose phrase's preview: the result line with its working, the water
 	 * it goes into, and — when a level was neither said nor known — a field
 	 * for it, after which the sum runs here. Never auto-confirmed: a dose
-	 * has no undo. Confirm posts what the Dose sheet's Save posts.
+	 * has no Undo button. Confirm posts what the Dose sheet's Save posts.
 	 */
 	function renderDosePreview(box, v) {
 		var p = v.preview;
@@ -3901,7 +3987,7 @@
 					})
 				]));
 			}
-			box.appendChild(el('p', { class: 'fh-fd-muted', text: t('noUndoDose', 'A dose cannot be undone — note a correction instead.') }));
+			box.appendChild(el('p', { class: 'fh-fd-muted', text: t('noUndoDose', 'Logged wrong? Correct it on the day\'s list, under “Logged in this water today”.') }));
 		}
 
 		var ready = !!d.plan && (d.plan.state === 'ok' || d.plan.state === 'spoken') && !(p.needs || []).length;
@@ -5130,16 +5216,269 @@
 				one.start ? el('button', { type: 'button', class: 'fh-fd-chip', text: t('qtStartToday', 'Start QT today'), on: { click: function () { earlyStart(one); } } }) : null
 			]));
 		});
+		var foot = lateFoot(block); // An earlier day, and today's entries (0.46.44).
 		if (!items.length) {
 			if (!fast) {
 				node.appendChild(el('p', { class: 'fh-fd-muted', text: temp ? t('nothingDueHere', 'Nothing is due on this tank today.') : (block.early ? t('nothingDueSystem', 'Nothing is due in this system today.') : t('noFishSystem', 'No fish in this system — nothing is due.')) }));
+			}
+			if (foot) {
+				node.appendChild(foot);
 			}
 			return node;
 		}
 		items.forEach(function (item) {
 			node.appendChild(todoLine(block, item, tick));
 		});
+		if (foot) {
+			node.appendChild(foot);
+		}
 		return node;
+	}
+
+	/*
+	 * A dose or reading on the day it was done (0.46.44): a quiet line that
+	 * opens its boxes in place, as an answer of the red box does — a day, an
+	 * amount per medication (or a reading), and a button that says the day.
+	 * What was typed is kept through a redraw; the server's question ("… is
+	 * logged for that day already") goes through when Save is pressed again.
+	 *
+	 * how: what, day, boxes [{med, name, value, unit, units}], say, key, and
+	 * after: the screen shown once it is saved (the day's list).
+	 */
+	function lateFold(key, label, late, how) {
+		var open = state.lateOpen === key;
+		var node = el('div', { class: 'fh-fd-late' }, [
+			el('button', { type: 'button', class: 'fh-fd-todo-line__more fh-fd-late__open', 'aria-expanded': open ? 'true' : 'false', text: label + ' ' + (open ? '▾' : '▸'), on: { click: function () {
+				state.lateOpen = open ? '' : key;
+				renderKeepingScroll();
+			} } })
+		]);
+		if (open) {
+			node.appendChild(lateForm(key, late, how));
+		}
+		return node;
+	}
+
+	function lateDraft(key, how) {
+		if (!state.lateDraft[key]) {
+			state.lateDraft[key] = { day: how.day, key: how.key || '', sure: '', boxes: (how.boxes || []).map(function (box) {
+				return { med: box.med, value: box.value, unit: box.unit };
+			}) };
+		}
+		return state.lateDraft[key];
+	}
+
+	function dayInput(id, range, draft, changed) {
+		var keep = function (e) {
+			draft.day = e.target.value;
+			if (changed) {
+				changed();
+			}
+		};
+		return el('input', { id: id, class: 'fh-fd-input', type: 'date', required: 'required', min: range.min, max: range.max, value: draft.day, on: { change: keep, input: keep } });
+	}
+
+	function unitSelect(units, box) {
+		return el('select', { class: 'fh-fd-input', 'aria-label': t('missedUnit', 'Unit'), on: { change: function (e) { box.unit = e.target.value; } } }, units.map(function (unit) {
+			return el('option', { value: unit, selected: unit === box.unit ? 'selected' : null, text: unit });
+		}));
+	}
+
+	function lateForm(key, late, how) {
+		var draft = lateDraft(key, how);
+		var id = 'fh-fd-late-' + String(key).replace(/[^A-Za-z0-9]+/g, '-');
+		var bits = how.before ? [how.before(draft)] : [];
+		var save = el('button', { type: 'button', class: 'fh-fd-btn fh-fd-btn--primary fh-fd-late__save', text: lateSay(how.say, draft.day), on: { click: function () {
+			logSend(latePost(late, how.pick ? draft.what : how.what, draft, draft.sure), key, how.after || 'today');
+		} } });
+		bits.push(el('label', { for: id + '-day', text: t('missedDayLabel', 'Day') }));
+		bits.push(dayInput(id + '-day', late, draft, function () { save.textContent = lateSay(how.say, draft.day); }));
+		(how.noAmount && how.noAmount(draft) ? [] : how.boxes || []).forEach(function (box, at) {
+			var typed = draft.boxes[at];
+			var units = how.unitsOf ? how.unitsOf(draft) : box.units;
+			bits.push(el('label', { for: id + '-' + at, text: box.name || t('missedAmountLabel', 'Amount') }));
+			bits.push(el('div', { class: 'fh-fd-missed__amount' }, [
+				el('input', { id: id + '-' + at, class: 'fh-fd-input', type: 'number', inputmode: 'decimal', min: '0', step: 'any', value: typed.value, on: { input: function (e) { typed.value = e.target.value; }, change: function (e) { typed.value = e.target.value; } } }),
+				units && units.length ? unitSelect(units, typed) : (box.unit ? el('span', { class: 'fh-fd-late__unit', text: box.unit }) : null)
+			]));
+		});
+		bits.push(el('div', { class: 'fh-fd-missed__buttons' }, [save]));
+		return el('div', { class: 'fh-fd-missed__form', role: 'group' }, bits);
+	}
+
+	/* The foot of a block: a dose or reading of an earlier day that is on no line, and what is logged there today. */
+	function lateFoot(block) {
+		var logged = block.logged || [];
+		if (!block.late && !logged.length) {
+			return null;
+		}
+		var water = block.late ? block.late.water : (block.type === 'temp' ? 's' + block.setup_id : 'b' + block.building_id);
+		var key = 'foot|' + water;
+		var meds = (state.screen.todoList && state.screen.todoList.late_meds) || [];
+		var medOf = function (draft) {
+			return meds.filter(function (med) { return 'med:' + med.key === draft.what; })[0] || null;
+		};
+		var node = el('div', { class: 'fh-fd-late fh-fd-late--foot' });
+		var open = state.lateOpen === key;
+		node.appendChild(el('button', { type: 'button', class: 'fh-fd-todo-line__more fh-fd-late__open', 'aria-expanded': open ? 'true' : 'false', text: t('lateFoot', 'Log a dose or reading from an earlier day') + ' ' + (open ? '▾' : '▸'), on: { click: function () {
+			state.lateOpen = open ? '' : key;
+			renderKeepingScroll();
+		} } }));
+		if (!open) {
+			return node;
+		}
+		if (block.late) {
+			node.appendChild(lateForm(key, block.late, {
+				pick: true,
+				day: block.late.day,
+				boxes: [{ med: '', name: t('lateHowMuch', 'How much'), value: '', unit: '', units: [] }],
+				say: t('lateSayIt', 'Log it for %s'),
+				unitsOf: function (draft) {
+					var med = medOf(draft);
+					return med ? med.units : [];
+				},
+				noAmount: function (draft) { return String(draft.what).indexOf('step:') === 0; }, // A line of the schedule: ticked for that day.
+				before: function (draft) {
+					draft.what = draft.what || 'reading';
+					return el('div', { class: 'fh-fd-late__what' }, [
+						el('label', { for: 'fh-fd-late-what-' + water, text: t('lateWhat', 'What') }),
+						el('select', { id: 'fh-fd-late-what-' + water, class: 'fh-fd-input', on: { change: function (e) {
+							draft.what = e.target.value;
+							draft.boxes[0].unit = (medOf(draft) || { unit: '' }).unit;
+							renderKeepingScroll();
+						} } }, [el('option', { value: 'reading', selected: draft.what === 'reading' ? 'selected' : null, text: t('missedValueLabel', 'Copper reading') })].concat(meds.map(function (med) {
+							return el('option', { value: 'med:' + med.key, selected: draft.what === 'med:' + med.key ? 'selected' : null, text: med.label });
+						})).concat((block.late.steps || []).map(function (step) {
+							return el('option', { value: 'step:' + step.key, selected: draft.what === 'step:' + step.key ? 'selected' : null, text: step.label });
+						})))
+					]);
+				}
+			}));
+		}
+		if (logged.length) {
+			node.appendChild(el('p', { class: 'fh-fd-muted fh-fd-late__head', text: t('lateToday', 'Logged in this water today:') }));
+			logged.forEach(function (entry) {
+				node.appendChild(el('div', { class: 'fh-fd-late__entry' }, [
+					el('span', { text: entry.at + '  ' + entry.text + ' ' }),
+					entry.kind === 'removed'
+						? el('button', { type: 'button', class: 'fh-fd-late__link', text: t('latePutBack', 'Put back'), on: { click: function () {
+							var k = 'back|' + entry.id;
+							logSend(entryPost(entry, {}, 'log_back', (state.lateDraft[k] || {}).sure || ''), k, 'today');
+						} } })
+						: el('button', { type: 'button', class: 'fh-fd-late__link', 'aria-label': fmt(t('lateEditWhat', 'Edit: %s'), entry.text), text: t('lateEdit', 'Edit'), on: { click: function () {
+							delete state.lateDraft['entry|' + entry.id];
+							go('entry', { id: entry.id });
+						} } })
+				]));
+			});
+		}
+		return node;
+	}
+
+	/* One of the entries logged today (for today or an earlier day): its day, amount, reading or text — or it never happened. */
+	function renderEntry() {
+		var p = state.pending || {};
+		var entry = null;
+		((state.screen.todoList && state.screen.todoList.blocks) || []).forEach(function (block) {
+			(block.logged || []).forEach(function (one) {
+				entry = one.id === p.id ? one : entry;
+			});
+		});
+		if (!entry || entry.kind === 'removed') {
+			state.view = 'today'; // Moved to another day, or removed: the list, as it is now.
+			state.pending = null;
+			renderTodayList();
+			return;
+		}
+		var key = 'entry|' + entry.id;
+		var draft = state.lateDraft[key] = state.lateDraft[key] || { day: entry.day, amount: entry.amount, unit: entry.unit, value: entry.value, note: entry.note, sure: '' };
+		var keep = function (name) {
+			return function (e) { draft[name] = e.target.value; };
+		};
+		var bits = [];
+		app.appendChild(header(p.remove ? t('lateRemoveTitle', 'Remove this entry') : t('lateEditTitle', 'Edit this entry'), [entry.at + ' · ' + entry.text]));
+		if (p.remove) {
+			bits.push(el('p', { class: 'fh-fd-ask', text: entry.ask }));
+			app.appendChild(el('div', { class: 'fh-fd-screen' }, bits));
+			bar([
+				button(t('lateKeep', 'No, keep it'), 'fh-fd-btn--quiet', function () { go('entry', { id: entry.id }); }),
+				button(t('lateRemoveYes', 'Yes, remove it'), 'fh-fd-btn--danger', function () {
+					logSend(entryPost(entry, draft, 'log_remove', ''), key, 'today');
+				})
+			]);
+			return;
+		}
+		bits.push(el('label', { class: 'fh-fd-label', for: 'fh-fd-entry-day', text: t('missedDayLabel', 'Day') }));
+		bits.push(dayInput('fh-fd-entry-day', entry, draft));
+		if (entry.kind === 'dose') {
+			bits.push(el('label', { class: 'fh-fd-label', for: 'fh-fd-entry-amount', text: t('missedAmountLabel', 'Amount') }));
+			bits.push(el('div', { class: 'fh-fd-missed__amount' }, [
+				el('input', { id: 'fh-fd-entry-amount', class: 'fh-fd-input', type: 'number', inputmode: 'decimal', min: '0', step: 'any', value: draft.amount, on: { input: keep('amount'), change: keep('amount') } }),
+				unitSelect(entry.units, draft)
+			]));
+		} else if (entry.kind === 'copper') {
+			bits.push(el('label', { class: 'fh-fd-label', for: 'fh-fd-entry-value', text: t('lateReading', 'Reading') }));
+			bits.push(el('input', { id: 'fh-fd-entry-value', class: 'fh-fd-input', type: 'number', inputmode: 'decimal', min: '0', max: '99', step: '0.01', value: draft.value, on: { input: keep('value'), change: keep('value') } }));
+		} else if (entry.kind === 'note') {
+			var area = el('textarea', { id: 'fh-fd-entry-note', class: 'fh-fd-input', rows: '4', maxlength: '2000', on: { input: keep('note'), change: keep('note') } });
+			area.value = draft.note;
+			bits.push(el('label', { class: 'fh-fd-label', for: 'fh-fd-entry-note', text: t('lateNote', 'Note') }));
+			bits.push(area);
+		}
+		if (entry.hint) {
+			bits.push(el('p', { class: 'fh-fd-muted', text: entry.hint }));
+		}
+		bits.push(el('p', { class: 'fh-fd-muted', text: t('lateWrong', 'Wrong medication or wrong building? Remove it and log the right one.') }));
+		bits.push(el('button', { type: 'button', class: 'fh-fd-btn fh-fd-late__gone', text: t('lateRemove', 'It never happened — remove'), on: { click: function () { go('entry', { id: entry.id, remove: true }); } } }));
+		app.appendChild(el('div', { class: 'fh-fd-screen' }, [el('div', { class: 'fh-fd-field fh-fd-late__sheet' }, bits)]));
+		bar([
+			button(t('cancel', 'Cancel'), 'fh-fd-btn--quiet', function () { go('today'); }),
+			button(t('save', 'Save'), 'fh-fd-btn--primary', function () {
+				logSend(entryPost(entry, draft, 'log_edit', draft.sure), key, 'today');
+			})
+		]);
+	}
+
+	/*
+	 * One press of the above. Saved: the screen from the answer, what was
+	 * typed forgotten. Asked: the same press again goes through, everything
+	 * typed stays. Refused because it is out of date: the screen as it is
+	 * now, and the boxes filled from it again.
+	 */
+	function logSend(fields, key, after) {
+		if (state.sending) {
+			return;
+		}
+		state.sending = true;
+		busy(true);
+		fields.tank = tank() ? tank().number : 0;
+		post('fishotel_cleanroom_act', fields).then(function (data) {
+			if (data.screen) {
+				state.screen = data.screen;
+			}
+			delete state.lateDraft[key];
+			state.lateOpen = '';
+			state.pending = null;
+			state.view = after;
+			renderKeepingScroll();
+			say(data.message || t('saved', 'Saved'), null, false, null, null, true);
+		}).catch(function (err) {
+			var more = err && err.data ? err.data : null;
+			if (more && more.ask) {
+				state.lateDraft[key] = state.lateDraft[key] || {};
+				state.lateDraft[key].sure = String(more.ask);
+			} else if (more && more.screen) {
+				state.screen = more.screen;
+				if (more.reload) {
+					delete state.lateDraft[key];
+				}
+				renderKeepingScroll();
+			}
+			sayFailed(err, true);
+		}).then(function () {
+			state.sending = false;
+			busy(false);
+		});
 	}
 
 	function todoLine(block, item, tick) {
@@ -5167,6 +5506,18 @@
 				}
 			}, body)
 		]);
+		if (item.another && !item.done && block.late) {
+			// It went in on another day (0.46.44): the day, the amount, and the button says the day.
+			line.appendChild(lateFold('line|' + block.late.water + '|' + item.key, t('lateDone', 'Done on another day?'), block.late, {
+				what: 'line',
+				key: item.key,
+				day: item.another.day,
+				boxes: item.another.boxes.map(function (box) {
+					return { med: box.med, name: box.name, value: box.amount, unit: box.unit, units: box.units };
+				}),
+				say: item.another.boxes.length ? t('lateSayDose', 'Log dose for %s') : t('lateSayDone', 'Done on %s')
+			}));
+		}
 		if (feed && (item.tanks || []).length > 1) {
 			// The line opens to the tanks: one fed at a time, or all at once with the line itself.
 			var id = block.building_id + ':' + item.key;

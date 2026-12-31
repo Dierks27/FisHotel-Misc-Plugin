@@ -4081,6 +4081,171 @@ class Store {
 	}
 
 	/**
+	 * One entry of the tank log (0.46.44), or null.
+	 *
+	 * @param int $id Log id.
+	 * @return array|null hydrate_log().
+	 */
+	public function log_entry( $id ) {
+		if ( ! self::tables_exist() || (int) $id <= 0 ) {
+			return null;
+		}
+		global $wpdb;
+		$rows = $wpdb->get_results( $wpdb->prepare( self::log_select() . ' WHERE l.id = %d', (int) $id ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+		return is_array( $rows ) && $rows ? self::hydrate_log( $rows[0] ) : null;
+	}
+
+	/**
+	 * Correct, remove or put back one entry of the tank log (0.46.44,
+	 * Log_Edit) — the one UPDATE on this table. The row keeps its id, its
+	 * water, who entered it and when; beside it, in the same transaction, a
+	 * second row says what it was, who changed it and when. The row is
+	 * locked and compared with what the page showed first (in PHP: the
+	 * database's own comparison ignores upper and lower case).
+	 *
+	 * @param int           $id    Log id.
+	 * @param string        $sig   Log_Edit::sig() of the row as the page showed it.
+	 * @param array         $set   kind, value, note, logged_at — the ones that change.
+	 * @param array         $trace note, actor_id, source of the second row (its note is never cut).
+	 * @param callable|null $also  Written with it: true when it was (function(): bool).
+	 * @return string ok | stale (changed since) | gone (no such entry) | failed. Nothing is written unless ok.
+	 */
+	public function change_entry( $id, $sig, array $set, array $trace, $also = null ) {
+		if ( ! self::tables_exist() ) {
+			return 'failed';
+		}
+		$said = 'failed';
+		$done = $this->all_or_none(
+			function () use ( $id, $sig, $set, $trace, $also, &$said ) {
+				global $wpdb;
+				$row = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM ' . self::table( 'tank_logs' ) . ' WHERE id = %d FOR UPDATE', (int) $id ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+				if ( ! is_array( $row ) ) {
+					$said = 'gone';
+					return false;
+				}
+				if ( Log_Edit::sig( $row ) !== (string) $sig ) {
+					$said = 'stale';
+					return false;
+				}
+				if ( ! $wpdb->insert( self::table( 'tank_logs' ), self::trace_row( $row, $trace, gmdate( 'Y-m-d H:i:s' ) ) ) ) {
+					return false;
+				}
+				if ( false === $wpdb->update( self::table( 'tank_logs' ), array_intersect_key( $set, array_flip( array( 'kind', 'value', 'note', 'logged_at' ) ) ), array( 'id' => (int) $id ) ) ) {
+					return false;
+				}
+				return null === $also || true === call_user_func( $also );
+			}
+		);
+		$this->missed_touched();
+		return $done ? 'ok' : $said;
+	}
+
+	/**
+	 * The second row of a change (pure): a note in the entry's own water, as
+	 * the entry has it — never looked up from what stands in the slot now.
+	 *
+	 * @param array  $row   The entry.
+	 * @param array  $trace note, actor_id, source.
+	 * @param string $now   UTC 'Y-m-d H:i:s'.
+	 * @return array
+	 */
+	public static function trace_row( array $row, array $trace, $now ) {
+		return array(
+			'tank_id'     => (int) ( $row['tank_id'] ?? 0 ),
+			'building_id' => ! empty( $row['building_id'] ) ? (int) $row['building_id'] : null,
+			'setup_id'    => ! empty( $row['setup_id'] ) ? (int) $row['setup_id'] : null,
+			'kind'        => 'note',
+			'value'       => null,
+			'note'        => (string) $trace['note'],
+			'logged_at'   => (string) $now,
+			'actor_id'    => (int) ( $trace['actor_id'] ?? 0 ),
+			'source'      => in_array( (string) ( $trace['source'] ?? '' ), self::SOURCES, true ) ? (string) $trace['source'] : 'manual',
+			'created_at'  => (string) $now,
+		);
+	}
+
+	/**
+	 * What was changed on some entries (0.46.44, History): their second rows,
+	 * oldest first.
+	 *
+	 * @param int[] $ids Log ids.
+	 * @return array[] hydrate_log() rows.
+	 */
+	public function entry_changes( array $ids ) {
+		$ids = array_filter( array_map( 'intval', $ids ) );
+		if ( ! self::tables_exist() || ! $ids ) {
+			return array();
+		}
+		global $wpdb;
+		$rows = $wpdb->get_results( $wpdb->prepare( self::log_select() . " WHERE l.kind = 'note' AND l.id > %d AND l.note LIKE %s ORDER BY l.id ASC", min( $ids ), self::trace_like() ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+		$out  = array();
+		foreach ( is_array( $rows ) ? $rows : array() as $row ) {
+			$trace = Log_Edit::parse_trace( (string) ( $row['note'] ?? '' ) );
+			if ( null !== $trace && in_array( $trace['of'], $ids, true ) ) {
+				$out[] = self::hydrate_log( $row );
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * How the second row of a change is found: "… · logedit:edit|#123|…"
+	 * (a removed entry has the mark without the "|#").
+	 *
+	 * @return string A LIKE pattern.
+	 */
+	private static function trace_like() {
+		global $wpdb;
+		return '%' . $wpdb->esc_like( Log_Edit::MARK ) . '%' . $wpdb->esc_like( '|#' ) . '%';
+	}
+
+	/**
+	 * One page of the tank log for the History tab (0.46.44), newest first as
+	 * tank_logs(): of every water or of one, everything or only the doses,
+	 * readings, tests and water changes (and what was removed). The second rows of a change are left
+	 * out: History shows them on the entry itself.
+	 *
+	 * @param array $filter water ('' | b<building id> | s<setup id>), what ('' | treat), page (1 = the newest), per.
+	 * @return array{rows: array[], more: bool} more = there are older ones.
+	 */
+	public function log_page( array $filter ) {
+		$out = array(
+			'rows' => array(),
+			'more' => false,
+		);
+		if ( ! self::tables_exist() ) {
+			return $out;
+		}
+		global $wpdb;
+		$per    = max( 1, min( 500, (int) ( $filter['per'] ?? 100 ) ) );
+		$page   = max( 1, min( 100000, (int) ( $filter['page'] ?? 1 ) ) );
+		$water  = (string) ( $filter['water'] ?? '' );
+		$id     = (int) substr( $water, 1 );
+		$where  = array( 'l.note NOT LIKE %s' );
+		$args   = array( self::trace_like() );
+		if ( $id > 0 && 'b' === $water[0] ) {
+			$where[] = '( l.building_id = %d OR ( l.tank_id > 0 AND t.building_id = %d ) )';
+			$args[]  = $id;
+			$args[]  = $id;
+		} elseif ( $id > 0 && 's' === $water[0] ) {
+			$where[] = 'l.setup_id = %d';
+			$args[]  = $id;
+		}
+		if ( 'treat' === (string) ( $filter['what'] ?? '' ) ) {
+			// A removed one stands there too, with its Put back (it is a note now, whatever it was).
+			$where[] = "( l.kind IN ('copper','dose','test','water_change') OR ( l.kind = 'note' AND l.note LIKE %s ) )";
+			$args[]  = '%' . $wpdb->esc_like( Log_Edit::MARK . 'removed' );
+		}
+		$args[] = $per + 1;
+		$args[] = ( $page - 1 ) * $per;
+		$rows   = $wpdb->get_results( $wpdb->prepare( self::log_select() . ' WHERE ' . implode( ' AND ', $where ) . ' ORDER BY l.logged_at DESC, l.id DESC LIMIT %d OFFSET %d', $args ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+		$rows   = is_array( $rows ) ? $rows : array();
+		$out['more'] = count( $rows ) > $per;
+		$out['rows'] = array_map( array( self::class, 'hydrate_log' ), array_slice( $rows, 0, $per ) );
+		return $out;
+	}
+
+	/**
 	 * Most rows logs_since() reads (a safety cap far above two months of
 	 * a busy fish room).
 	 *

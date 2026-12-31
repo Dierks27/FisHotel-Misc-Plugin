@@ -13,7 +13,9 @@
  * sentence to show; the page then reloads on the room as it is, and the
  * answer of those two is shown again after the reload (0.46.38). And two
  * of 0.46.40: todo_amount (the amount typed on a per-gallon dose line) and
- * todo_shelf (a press on "On the shelf").
+ * todo_shelf (a press on "On the shelf"). 0.46.44: log_late (a dose or
+ * reading on the day it was done) and, on the History tab, log_edit,
+ * log_remove and log_back (an entry of the tank log corrected).
  *
  * "Set up a temporary tank": choosing what it is for offers the treatment
  * schedules that carry that word first, and whichever schedule is picked
@@ -257,6 +259,94 @@
 	}
 
 	/**
+	 * What a button of a day says (pure; 0.46.44): "Log dose for 12-29-26".
+	 * With no day chosen the line stands in its place.
+	 *
+	 * @param {string}   say "Log dose for %s".
+	 * @param {string}   ymd The day, YYYY-MM-DD.
+	 * @param {Function} us  Turns it into MM-DD-YY.
+	 * @return {string}
+	 */
+	function lateSay(say, ymd, us) {
+		return String(say).replace('%s', /^\d{4}-\d{2}-\d{2}$/.test(String(ymd)) ? us(ymd) : '…');
+	}
+
+	/**
+	 * What a dose or reading of an earlier day posts (pure; 0.46.44): the
+	 * water the page showed, the day, and what: a line of the list (its
+	 * medications with what is typed), a copper reading, or what is picked in
+	 * the folded line. "sure" is what the server asked about last.
+	 *
+	 * @param {function(string): (string|undefined)} attr  The form's attribute by name.
+	 * @param {Object}                               typed day, what (picked), boxes: med, value, unit.
+	 * @param {string}                               sure  The answer to the server's question ('' = none).
+	 * @return {Object}
+	 */
+	function lateFields(attr, typed, sure) {
+		function get(name) {
+			var value = attr(name);
+			return String(value === null || typeof value === 'undefined' ? '' : value);
+		}
+		function trim(value) {
+			return String(value === null || typeof value === 'undefined' ? '' : value).replace(/^\s+|\s+$/g, '');
+		}
+		var boxes = typed.boxes || [];
+		var first = boxes[0] || {};
+		var out = { act: 'log_late', what: get('data-what'), scope: get('data-scope'), building: get('data-building'), tank: get('data-tank'), water: get('data-water'), day: String(typed.day || '') };
+		if (out.what === 'line') {
+			out.key = get('data-key');
+			out.amounts = {};
+			out.units = {};
+			boxes.forEach(function (box) {
+				out.amounts[box.med] = trim(box.value);
+				out.units[box.med] = String(box.unit || '');
+			});
+		} else {
+			if (out.what === 'pick') {
+				out.what = String(typed.what || '');
+				out.foot = '1'; // Pressed at the foot of the block: the answer stands there.
+			}
+			if (out.what.indexOf('step:') === 0) {
+				out.key = out.what.slice(5); // A line of the schedule: ticked for that day, no amount.
+				out.what = 'step';
+			} else if (out.what === 'reading') {
+				out.value = trim(first.value);
+			} else {
+				out.amount = trim(first.value);
+				out.unit = String(first.unit || '');
+			}
+		}
+		if (sure) {
+			out.sure = String(sure);
+		}
+		return out;
+	}
+
+	/**
+	 * What a change of an entry posts (pure; 0.46.44): the entry, how the page
+	 * showed it (sig), the form's own fields, and the page of the log it came
+	 * from.
+	 *
+	 * @param {function(string): (string|undefined)} attr   The form's (or the button's) attribute by name.
+	 * @param {Object}                               fields Its fields by name.
+	 * @param {string}                               act    log_edit | log_remove | log_back.
+	 * @return {Object}
+	 */
+	function logFields(attr, fields, act) {
+		var out = { act: act };
+		['id', 'sig', 'from', 'water', 'show', 'lp', 'sure'].forEach(function (name) {
+			var value = attr('data-' + name);
+			if (value !== null && typeof value !== 'undefined' && value !== '') {
+				out[name] = String(value);
+			}
+		});
+		Object.keys(fields || {}).forEach(function (name) {
+			out[name] = String(fields[name] === null || typeof fields[name] === 'undefined' ? '' : fields[name]);
+		});
+		return out;
+	}
+
+	/**
 	 * Whether a refused answer asks for the page to be reloaded (pure;
 	 * 0.46.38): a To do line that is out of date. The answer is kept by the
 	 * server and shown again after the reload.
@@ -279,6 +369,9 @@
 		shownFields: shownFields,
 		amountChanged: amountChanged,
 		shelfFields: shelfFields,
+		lateSay: lateSay,
+		lateFields: lateFields,
+		logFields: logFields,
 		answerReloads: answerReloads
 	};
 
@@ -302,6 +395,15 @@
 		$status.removeClass('is-ok is-error').addClass(ok ? 'is-ok' : 'is-error').text(message);
 	}
 
+	/* The page again — or the one the server names (0.46.44: back to To do, or to the log without the open entry). */
+	function follow(url) {
+		if (!url || String(url).split('#')[0] === String(root.location.href).split('#')[0]) {
+			root.location.reload();
+			return;
+		}
+		root.location.href = url;
+	}
+
 	function post(fields, $status, $buttons) {
 		var data = $.extend({ action: cfg.action, nonce: cfg.nonce }, fields);
 		if ($buttons) {
@@ -321,7 +423,7 @@
 					return;
 				}
 				say($status, true, ((res.data && res.data.message) || '') + ' ' + (i18n.reloading || 'Reloading…'));
-				root.setTimeout(function () { root.location.reload(); }, 700);
+				root.setTimeout(function () { follow(res.data && res.data.url); }, 700);
 			})
 			.fail(function (res) {
 				say($status, false, (res && res.responseJSON && res.responseJSON.data && res.responseJSON.data.message) || i18n.error || 'Something went wrong.');
@@ -710,6 +812,91 @@
 		$(document).on('click', '.fh-cr-missed-off', function () {
 			var $button = $(this);
 			post({ act: 'todo_missed', verb: 'off', row: String($button.attr('data-row') || '') }, $('.fh-cr-todo-status'), $button);
+		});
+
+		/* A dose or reading on the day it was done (0.46.44): the button says the day chosen. */
+		function lateButton($form) {
+			$form.find('.fh-cr-late__log').text(lateSay($form.attr('data-say') || '%s', $form.find('.fh-cr-late__day').val() || '', function (ymd) {
+				return root.fhDates ? root.fhDates.us(ymd) : ymd;
+			}));
+		}
+
+		/* Another thing picked in the folded line: its units, or none for a copper reading; a line of the schedule has no amount. */
+		function lateUnits($form) {
+			var $what = $form.find('.fh-cr-late__what option:selected');
+			var units = String($what.attr('data-units') || '').split(' ').filter(Boolean);
+			var $unit = $form.find('.fh-cr-late__unit').empty().prop('hidden', !units.length);
+			units.forEach(function (unit) {
+				$('<option></option>').attr('value', unit).text(unit).appendTo($unit);
+			});
+			$unit.val(String($what.attr('data-unit') || ''));
+			$form.find('.fh-cr-late__amount').closest('.fh-cr-late__box').prop('hidden', String($what.val() || '').indexOf('step:') === 0);
+		}
+
+		$(document).on('input change', '.fh-cr-late__day', function () {
+			lateButton($(this).closest('form'));
+		});
+
+		$(document).on('change', '.fh-cr-late__what', function () {
+			lateUnits($(this).closest('form'));
+		});
+
+		$('.fh-cr-late').each(function () {
+			lateButton($(this)); // A page kept by the browser has its own day in the box.
+			if ($(this).find('.fh-cr-late__what').length) {
+				lateUnits($(this));
+			}
+		});
+
+		/* The answer kept in a block: the page comes back where it was scrolled to, so it is brought in sight when it is not. */
+		var kept = $('.fh-cr-late__kept').get(0);
+		if (kept && kept.scrollIntoView) {
+			$(root).on('load', function () {
+				root.setTimeout(function () { kept.scrollIntoView({ block: 'nearest' }); }, 0);
+			});
+		}
+
+		$(document).on('submit', '.fh-cr-late', function (e) {
+			e.preventDefault();
+			var $form = $(this);
+			var typed = {
+				day: $form.find('.fh-cr-late__day').val() || '',
+				what: $form.find('.fh-cr-late__what').val() || '',
+				boxes: $form.find('.fh-cr-late__amount').map(function () {
+					var $unit = $(this).closest('.fh-cr-late__box').find('.fh-cr-late__unit');
+					return { med: String($(this).attr('data-med') || ''), value: $(this).val() || '', unit: $unit.length ? $unit.val() || '' : String($(this).attr('data-unit') || '') };
+				}).get()
+			};
+			askable($form, post(lateFields(function (name) { return $form.attr(name); }, typed, $form.attr('data-sure') || ''), $('.fh-cr-todo-status').add($form.find('.fh-cr-late__said')), $form.closest('.fh-cr-todo-block').find('button, input, select')));
+			return false;
+		});
+
+		/* A question goes through when the same press comes again. */
+		function askable($from, request) {
+			request.fail(function (res) {
+				var data = res && res.responseJSON && res.responseJSON.data ? res.responseJSON.data : {};
+				if (data.ask) {
+					$from.attr('data-sure', String(data.ask));
+				}
+			});
+		}
+
+		/* An entry of the log changed or removed (History), or put back (History and To do; 0.46.44). */
+		$(document).on('submit', '.fh-cr-log-form', function (e) {
+			e.preventDefault();
+			var $form = $(this);
+			var fields = {};
+			$form.find('[name]').each(function () {
+				fields[$(this).attr('name')] = $(this).val();
+			});
+			askable($form, post(logFields(function (name) { return $form.attr(name); }, fields, String($form.attr('data-act') || '')), $('.fh-cr-log-status'), $form.find('button, input, select, textarea')));
+			return false;
+		});
+
+		$(document).on('click', '.fh-cr-log-back', function () {
+			var $button = $(this);
+			var here = $('.fh-cr-todo-status').length > 0;
+			askable($button, post($.extend(logFields(function (name) { return $button.attr(name); }, {}, 'log_back'), here ? { from: 'todo' } : {}), here ? $('.fh-cr-todo-status') : $('.fh-cr-log-status'), $button));
 		});
 
 		/* The answer of a desk write: at the top of the tab and beside the block's reading row (.fh-cr-said, 0.46.38). */

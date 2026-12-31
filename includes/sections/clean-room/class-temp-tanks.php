@@ -1369,6 +1369,9 @@ class Temp_Tanks {
 		);
 
 		foreach ( $logs as $log ) {
+			if ( Log_Edit::is_removed( $log ) ) {
+				continue; // It never happened (0.46.44): the note of the removal says so, under the tank notes.
+			}
 			$kind  = (string) ( $log['kind'] ?? 'note' );
 			$value = isset( $log['value'] ) && null !== $log['value'] && '' !== $log['value'] ? (float) $log['value'] : null;
 			$date  = Replay::event_date( (string) ( $log['logged_at'] ?? '' ), $tz );
@@ -1377,7 +1380,7 @@ class Temp_Tanks {
 				'date'      => $date,
 				'day'       => Replay::day_number( (string) ( $setup['start_date'] ?? '' ), $date ),
 				'value'     => $value,
-				'text'      => Early_Qt::strip( (string) ( $log['note'] ?? '' ) ),
+				'text'      => Early_Qt::strip( Log_Edit::strip( (string) ( $log['note'] ?? '' ) ) ),
 				'actor'     => (string) ( $log['actor_name'] ?? '' ),
 			);
 
