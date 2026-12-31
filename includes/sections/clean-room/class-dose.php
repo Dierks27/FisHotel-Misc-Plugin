@@ -674,6 +674,35 @@ class Dose {
 	}
 
 	/**
+	 * What a per-gallon dose line suggests for one medication in a water
+	 * (pure): the line's own sum (step_dose()) as the text of the box.
+	 * With the gallons not known the box is empty, in the unit an amount is
+	 * typed in; null when the step's rate is in a unit the medication does not
+	 * convert to (the line shows its own words, and no box).
+	 *
+	 * @param string $part       The part of the step that names it.
+	 * @param array  $medication The medication.
+	 * @param float  $gallons    The water.
+	 * @param array  $meds       key => medication.
+	 * @return array{amount: string, unit: string, rate: float, exact: float}|null exact = the sum before it is rounded for
+	 *         the box, in the box's unit (0 = the gallons are not known).
+	 */
+	public static function line_box( $part, array $medication, $gallons, array $meds ) {
+		$step = self::step_dose( $part, $gallons, $meds );
+		if ( null === $step['rate'] || (string) $step['unit'] !== (string) $medication['unit'] || ! is_array( $step['plan'] ) ) {
+			return null;
+		}
+		$ok   = 'ok' === (string) $step['plan']['state'];
+		$unit = $ok ? (string) $step['plan']['unit'] : Shelf::typed_unit( (string) $medication['unit'] );
+		return array(
+			'amount' => $ok ? self::num( (float) $step['plan']['amount'], 4 ) : '',
+			'unit'   => $unit,
+			'rate'   => (float) $step['rate'],
+			'exact'  => $ok ? (float) self::convert( (float) $gallons * (float) $step['rate'] / (float) $step['per'], (string) $step['unit'], $unit ) : 0.0,
+		);
+	}
+
+	/**
 	 * A rate as a step writes it: "40 mg/gal", "1 ml/10 gal".
 	 *
 	 * @param float  $rate Rate.

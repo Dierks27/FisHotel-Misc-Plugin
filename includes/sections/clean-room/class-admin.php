@@ -326,6 +326,12 @@ class Admin {
 			$flash  = Admin_Workbook::take_flash(); // What an Undo just gave back to the shop ('' = nothing).
 			$events = $store->latest_events( self::EVENTS_LIMIT );
 			$log    = Log_Edit::history( $store, wp_unslash( $_GET ), $today, $settings ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- which page of the log, or which entry open; nothing is written.
+			if ( '' !== $flash && 'log' === Admin_Workbook::flash_at() ) {
+				$log['said'] = array(
+					'text' => $flash,
+					'ok'   => Admin_Workbook::flash_ok(),
+				);
+			}
 			$undone = Replay::undone_ids( $events );
 			$later  = Qt_Start::superseded_ids( $events ); // A QT start entry a later one replaced: no Undo.
 

@@ -917,35 +917,6 @@ class Admin_Temp {
 	}
 
 	/**
-	 * What a per-gallon dose line suggests for one medication in a water
-	 * (pure): the line's own sum (Dose::step_dose()) as the text of the box.
-	 * With the gallons not known the box is empty, in the unit an amount is
-	 * typed in; null when the step's rate is in a unit the medication does not
-	 * convert to (the line shows its own words, and no box).
-	 *
-	 * @param string $part       The part of the step that names it.
-	 * @param array  $medication The medication.
-	 * @param float  $gallons    The water.
-	 * @param array  $meds       key => medication.
-	 * @return array{amount: string, unit: string, rate: float, exact: float}|null exact = the sum before it is rounded for
-	 *         the box, in the box's unit (0 = the gallons are not known).
-	 */
-	public static function suggestion( $part, array $medication, $gallons, array $meds ) {
-		$step = Dose::step_dose( $part, $gallons, $meds );
-		if ( null === $step['rate'] || (string) $step['unit'] !== (string) $medication['unit'] || ! is_array( $step['plan'] ) ) {
-			return null;
-		}
-		$ok   = 'ok' === (string) $step['plan']['state'];
-		$unit = $ok ? (string) $step['plan']['unit'] : Shelf::typed_unit( (string) $medication['unit'] );
-		return array(
-			'amount' => $ok ? Dose::num( (float) $step['plan']['amount'], 4 ) : '',
-			'unit'   => $unit,
-			'rate'   => (float) $step['rate'],
-			'exact'  => $ok ? (float) Dose::convert( (float) $gallons * (float) $step['rate'] / (float) $step['per'], (string) $step['unit'], $unit ) : 0.0,
-		);
-	}
-
-	/**
 	 * A per-gallon dose line as the desk shows it (pure). Open: 'amounts' —
 	 * one box per medication whose amount the line tells and that was not
 	 * dosed today yet (med, name, amount, unit, seen = its latest dose in
@@ -983,7 +954,7 @@ class Admin_Temp {
 		$doses = Dose::doses_today( $rows, $today, $meds );
 		$boxes = array();
 		foreach ( $parts as $med => $part ) {
-			$box = isset( $said[ $med ] ) ? null : self::suggestion( $part, $meds[ $med ], $gallons, $meds );
+			$box = isset( $said[ $med ] ) ? null : Dose::line_box( $part, $meds[ $med ], $gallons, $meds );
 			if ( null !== $box ) {
 				$boxes[] = array(
 					'med'    => (string) $med,
@@ -1094,7 +1065,7 @@ class Admin_Temp {
 		$sure  = array();
 		foreach ( self::per_gallon( $label, $meds ) as $med => $part ) {
 			$typed = $get( 'amounts', $med );
-			$box   = self::suggestion( $part, $meds[ $med ], (float) $water['gallons'], $meds );
+			$box   = Dose::line_box( $part, $meds[ $med ], (float) $water['gallons'], $meds );
 			if ( null === $typed || null === $box ) {
 				continue; // It had no box on the page (dosed already, or an amount nobody can tell).
 			}

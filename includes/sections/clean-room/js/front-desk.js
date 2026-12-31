@@ -1556,7 +1556,7 @@
 	/*
 	 * One write at a time: while a request is under way a second tap does
 	 * nothing (the Save button sits in the bar outside the app, which
-	 * busy() does not cover — and a dose has no undo).
+	 * busy() does not cover — and a dose has no Undo button).
 	 *
 	 * A refusal may carry more than its message: the screen as it is now
 	 * (a dose sheet or preview that was behind the room — it is redrawn
@@ -3541,7 +3541,7 @@
 	 * level "Now" and "Bring it to", a Top-up switch —, and the amount,
 	 * filled with the result and editable: what was really added is what
 	 * is logged. The server words the message and writes the working into
-	 * the log; a dose has no undo, and the sheet says so before Save.
+	 * the log; a wrong one is corrected on the day's list, and the sheet says so before Save.
 	 */
 	function renderDose() {
 		var tk = tank();
@@ -3920,7 +3920,7 @@
 	 * A dose phrase's preview: the result line with its working, the water
 	 * it goes into, and — when a level was neither said nor known — a field
 	 * for it, after which the sum runs here. Never auto-confirmed: a dose
-	 * has no undo. Confirm posts what the Dose sheet's Save posts.
+	 * has no Undo button. Confirm posts what the Dose sheet's Save posts.
 	 */
 	function renderDosePreview(box, v) {
 		var p = v.preview;
@@ -5409,7 +5409,7 @@
 			bits.push(el('label', { class: 'fh-fd-label', for: 'fh-fd-entry-value', text: t('lateReading', 'Reading') }));
 			bits.push(el('input', { id: 'fh-fd-entry-value', class: 'fh-fd-input', type: 'number', inputmode: 'decimal', min: '0', max: '99', step: '0.01', value: draft.value, on: { input: keep('value'), change: keep('value') } }));
 		} else if (entry.kind === 'note') {
-			var area = el('textarea', { id: 'fh-fd-entry-note', class: 'fh-fd-input', rows: '4', maxlength: '1900', on: { input: keep('note'), change: keep('note') } });
+			var area = el('textarea', { id: 'fh-fd-entry-note', class: 'fh-fd-input', rows: '4', maxlength: '2000', on: { input: keep('note'), change: keep('note') } });
 			area.value = draft.note;
 			bits.push(el('label', { class: 'fh-fd-label', for: 'fh-fd-entry-note', text: t('lateNote', 'Note') }));
 			bits.push(area);

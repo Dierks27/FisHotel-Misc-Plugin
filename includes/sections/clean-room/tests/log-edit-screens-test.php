@@ -219,4 +219,18 @@ foreach ( array( 'class-log-edit.php', 'class-log-edit-view.php', 'views/log-ent
 	$code = (string) file_get_contents( Clean_Room::path() . $file );
 	check( "$file: every day a person picks is a native day box", 0 === preg_match( '/type="text"[^>]*(?:day|date)/', $code ) && false === stripos( $code, substr( $fname, 0, 5 ) ) );
 }
+// The phone's page is drawn on the front, where wp-admin's classes are not loaded: nothing it draws with may name one.
+$drawn = array( 'dress', 'late_place', 'tank_place', 'another', 'entry_of', 'today_entries', 'entry', 'typed', 'started_by', 'by_id', 'setup_of', 'water_name', 'floor_day', 'setup_floor', 'edit_days', 'first_day', 'first_reading_day', 'earliest', 'units_of', 'kind_of', 'text_of', 'plain', 'unmarked', 'cut', 'reading', 'amount_of', 'med_of', 'day_of', 'sig', 'strip', 'is_removed', 'parse_trace' );
+$file  = file( Clean_Room::path() . 'class-log-edit.php' );
+$named = array();
+foreach ( $drawn as $name ) {
+	$method = new ReflectionMethod( Log_Edit::class, $name );
+	$body   = implode( '', array_slice( $file, $method->getStartLine() - 1, $method->getEndLine() - $method->getStartLine() + 1 ) );
+	if ( preg_match( '/\bAdmin(?:_\w+)?::/', $body ) ) {
+		$named[] = $name;
+	}
+	preg_match_all( '/self::(\w+)\(/', $body, $calls );
+	$named = array_merge( $named, array_diff( $calls[1], $drawn ) );
+}
+check_same( 'the phone draws with no class of wp-admin', array(), array_values( array_unique( $named ) ) );
 fh_finish();

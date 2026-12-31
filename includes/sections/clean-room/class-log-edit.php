@@ -739,7 +739,7 @@ class Log_Edit {
 			if ( ! empty( $meds[ $med ]['retired'] ) ) {
 				continue;
 			}
-			$box     = 'per_gallon' === (string) $meds[ $med ]['mode'] ? Admin_Temp::suggestion( $part, $meds[ $med ], (float) $gallons, $meds ) : null;
+			$box     = 'per_gallon' === (string) $meds[ $med ]['mode'] ? Dose::line_box( $part, $meds[ $med ], (float) $gallons, $meds ) : null;
 			$boxes[] = array(
 				'med'    => (string) $med,
 				'name'   => $combo ? (string) $meds[ $med ]['label'] : '',
@@ -1097,7 +1097,7 @@ class Log_Edit {
 		}
 		$words = '';
 		foreach ( $parts ? array_unique( $parts ) : array( (string) $meds[ $med ]['label'] ) as $part ) {
-			$box   = Admin_Temp::suggestion( $part, $meds[ $med ], (float) $gallons, $meds );
+			$box   = Dose::line_box( $part, $meds[ $med ], (float) $gallons, $meds );
 			$typed = null !== $box ? Dose::convert( $amount, $unit, $box['unit'] ) : null;
 			if ( null === $box || '' === $box['amount'] || null === $typed ) {
 				return '';
@@ -1489,7 +1489,8 @@ class Log_Edit {
 			}
 			if ( str_replace( "\r\n", "\n", $text ) !== trim( str_replace( "\r\n", "\n", self::typed( (string) $row['note'] ) ) ) ) {
 				$marker      = Import::marker_of( (string) $row['note'] );
-				$set['note'] = substr( Tie::typed_note( self::unmarked( $text ) ), 0, 1900 ) . ( '' !== $marker ? ' · ' . $marker : '' );
+				$text        = Tie::typed_note( self::unmarked( $text ) );
+				$set['note'] = ( function_exists( 'mb_substr' ) ? mb_substr( $text, 0, 2000, 'UTF-8' ) : substr( $text, 0, 2000 ) ) . ( '' !== $marker ? ' · ' . $marker : '' );
 			}
 		}
 		if ( $day !== $was ) {

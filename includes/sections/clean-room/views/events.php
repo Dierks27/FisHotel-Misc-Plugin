@@ -79,6 +79,9 @@ $tab = 'events';
 
 		<div id="fh-cr-log">
 			<h2 class="fh-cr-h2"><?php echo esc_html( $log['heading'] ); ?></h2>
+			<?php if ( ! empty( $log['said'] ) ) : // The answer of a change, here too: the page opens at the log, below its top. ?>
+				<div class="fishotel-misc-notice fh-cr-flash fishotel-misc-notice--<?php echo esc_attr( $log['said']['ok'] ? 'success' : 'warning' ); ?>" role="status"><?php echo esc_html( $log['said']['text'] ); ?></div>
+			<?php endif; ?>
 			<p class="fh-cr-status fh-cr-log-status" aria-live="polite"></p>
 			<?php include Clean_Room::path() . 'views/log-entry.php'; // One entry open to be changed or removed (0.46.44). ?>
 			<form class="fh-cr-log-pick" method="get" action="<?php echo esc_url( admin_url( 'admin.php' ) ); ?>#fh-cr-log">

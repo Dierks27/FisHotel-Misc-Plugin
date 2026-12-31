@@ -45,7 +45,7 @@ $fh_entry = $fh_open['entry'] ?? null;
 						<input type="text" inputmode="decimal" autocomplete="off" size="6" maxlength="8" name="value" class="fh-cr-input" value="<?php echo esc_attr( $fh_entry['value'] ); ?>"></label>
 				<?php elseif ( 'note' === $fh_entry['kind'] ) : ?>
 					<label class="fh-cr-log-form__note"><?php esc_html_e( 'Note', 'fishotel-misc-plugin' ); ?>
-						<textarea name="note" class="fh-cr-input" rows="3" maxlength="1900"><?php echo esc_textarea( $fh_entry['note'] ); ?></textarea></label>
+						<textarea name="note" class="fh-cr-input" rows="3" maxlength="2000"><?php echo esc_textarea( $fh_entry['note'] ); ?></textarea></label>
 				<?php endif; ?>
 				<button type="submit" class="button button-primary"><?php esc_html_e( 'Save', 'fishotel-misc-plugin' ); ?></button>
 				<a href="<?php echo esc_url( $fh_close ); ?>"><?php esc_html_e( 'Cancel', 'fishotel-misc-plugin' ); ?></a>
