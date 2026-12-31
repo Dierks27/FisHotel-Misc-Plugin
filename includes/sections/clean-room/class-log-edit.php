@@ -600,8 +600,9 @@ class Log_Edit {
 	/**
 	 * To do with what this file adds, for the desk's page and the phone's
 	 * (both draw the same keys): on the list 'late_meds' (what the folded
-	 * line offers); on a block 'late' (its water and the days) and 'logged'
-	 * (today's entries of that water); on an open dose line 'another' (day,
+	 * line offers); on a block 'late' (its water, the days, and the lines of
+	 * its schedule step_lines() names) and 'logged' (what was logged in that
+	 * water today, for today or an earlier day); on an open dose line 'another' (day,
 	 * boxes); on a done line 'entry' (the row that made it done, 0 = several).
 	 * Everything comes from the rows the room was just read from
 	 * (Store::room_seen()): nothing is read here.
@@ -623,8 +624,16 @@ class Log_Edit {
 		$early = (array) ( $seen['history']['early'] ?? array() );
 		$by_id = self::by_id( (array) $seen['tanks'] );
 		$rows  = array();
+		$typed = array();
 		foreach ( (array) $seen['rows'] as $row ) {
 			$rows[ Missed::row_water( $row, $by_id ) ][] = $row;
+		}
+		foreach ( self::typed_today( (array) ( $seen['history']['logs'] ?? array() ), $today ) as $row ) {
+			$typed[ Missed::row_water( $row, $by_id ) ][] = $row;
+		}
+		$places = array(); // The schedule of each building (a temporary tank has its own).
+		foreach ( (array) $seen['buildings'] as $building ) {
+			$places[ 'b' . (int) $building['id'] ] = $building;
 		}
 		$list['late_meds'] = array();
 		foreach ( Medications::active( $meds ) as $medication ) {
@@ -642,9 +651,16 @@ class Log_Edit {
 			$place = self::late_place( $water, $temp ? 0 : (int) $block['building_id'], $temp ? (int) $block['number'] : 0, $today, (array) $seen['tanks'], (array) $seen['stays'], $early );
 			if ( $place ) {
 				$place['reading_day']         = self::first_reading_day( $missed, $water, $today, $place );
+				$place['steps']               = array();
+				foreach ( self::step_lines( $temp ? (array) ( self::setup_of( (array) $seen['tanks'], $water )['steps'] ?? array() ) : Protocol::steps_for( (array) ( $places[ $water ] ?? array() ) ), $meds ) as $key => $step ) {
+					$place['steps'][] = array(
+						'key'   => (string) $key,
+						'label' => (string) $step['label'],
+					);
+				}
 				$list['blocks'][ $b ]['late'] = $place;
 			}
-			$logged = self::today_entries( $here, $today, self::floor_day( $water, $today, (array) $seen['tanks'], (array) $seen['stays'], $early ), $temp ? self::setup_of( (array) $seen['tanks'], $water ) : null, $meds, self::water_name( (array) $seen['tanks'], $water ), $phone ? $seen : null, $settings );
+			$logged = self::today_entries( array_merge( $here, $typed[ $water ] ?? array() ), $today, self::floor_day( $water, $today, (array) $seen['tanks'], (array) $seen['stays'], $early ), $temp ? self::setup_of( (array) $seen['tanks'], $water ) : null, $meds, self::water_name( (array) $seen['tanks'], $water ), $phone ? $seen : null, $settings );
 			if ( $logged ) {
 				$list['blocks'][ $b ]['logged'] = $logged;
 			}
@@ -795,10 +811,54 @@ class Log_Edit {
 	}
 
 	/**
-	 * Today's entries of a water, the newest first, each with what its
-	 * correction needs. No feeding, no answer, no note of a change.
+	 * The rows typed today for an earlier day (pure): what was just logged
+	 * late, so one put on the wrong day can be corrected where it was typed.
+	 * The workbook's rows are left out: an import of today is no typing.
 	 *
-	 * @param array[]    $rows     Today's rows of the water.
+	 * @param array[] $logs  The log as the missed steps read it (nothing while no fish is in quarantine).
+	 * @param string  $today Site date.
+	 * @return array[]
+	 */
+	private static function typed_today( array $logs, $today ) {
+		$out = array();
+		foreach ( $logs as $row ) {
+			$typed = (string) ( $row['created_at'] ?? '' );
+			if ( '' !== $typed && (string) Replay::event_date( $typed, Clean_Room::timezone() ) === (string) $today && strcmp( self::day_of( $row ), (string) $today ) < 0 && '' === Import::marker_of( (string) $row['note'] ) ) {
+				$out[] = $row;
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * The lines of a schedule that put a medication in and are no single
+	 * choice of the folded line (pure): "25 % water change, then the combo"
+	 * (Shelf::redosed()), and a dose line that names something not on the
+	 * medication list. Logged as their Done is: ticked, with no amount.
+	 *
+	 * @param array[] $steps The water's steps.
+	 * @param array   $meds  key => medication.
+	 * @return array<string, array> Protocol::tick_key() => step.
+	 */
+	public static function step_lines( array $steps, array $meds ) {
+		$out = array();
+		foreach ( $steps as $step ) {
+			$label = (string) ( $step['label'] ?? '' );
+			$kind  = (string) ( $step['kind'] ?? '' );
+			$puts  = 'dose' === $kind ? count( Shelf::step_meds( $label, $meds ) ) < max( 1, count( Todo::combo( $label ) ) ) : (bool) Shelf::redosed( $label, $kind, $steps, $meds );
+			if ( '' !== $label && $puts ) {
+				$out += array( Protocol::tick_key( $label ) => $step );
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * What was logged in a water today, the last typed first, each with what
+	 * its correction needs: its time, or its day when it was logged for an
+	 * earlier one. No feeding, no answer, no note of a change.
+	 *
+	 * @param array[]    $rows     Today's rows of the water, and those typed today for an earlier day (typed_today()).
 	 * @param string     $today    Site date.
 	 * @param string     $first    floor_day() of the water.
 	 * @param array|null $setup    A temporary tank's setup.
@@ -815,15 +875,19 @@ class Log_Edit {
 				return 'feed' !== (string) $row['kind'] && ! in_array( self::kind_of( $row ), array( 'answer', 'early', 'trace' ), true );
 			}
 		);
+		$typed = static function ( $row ) use ( $today ) {
+			return self::day_of( $row ) === (string) $today ? (string) $row['logged_at'] : (string) $row['created_at'];
+		};
 		usort(
 			$rows,
-			static function ( $a, $b ) {
-				return strcmp( (string) $b['logged_at'], (string) $a['logged_at'] ) ?: (int) $b['id'] - (int) $a['id'];
+			static function ( $a, $b ) use ( $typed ) {
+				return strcmp( $typed( $b ), $typed( $a ) ) ?: (int) $b['id'] - (int) $a['id'];
 			}
 		);
 		$out = array();
 		foreach ( array_slice( $rows, 0, self::TODAY_ROWS ) as $row ) {
-			$out[] = self::entry( $row, self::edit_days( $row, $first, $today, $setup ), $meds, $where, $seen, $settings );
+			$entry = self::entry( $row, self::edit_days( $row, $first, $today, $setup ), $meds, $where, $seen, $settings );
+			$out[] = $entry['day'] === (string) $today ? $entry : array( 'at' => Dates::us( $entry['day'] ) ) + $entry;
 		}
 		return $out;
 	}
@@ -978,6 +1042,17 @@ class Log_Edit {
 		return __( 'a water that is gone', 'fishotel-misc-plugin' );
 	}
 
+	/** The same, of a temporary tank taken down too: "TEMP 1 · 901". */
+	private static function name_in( $store, array $tanks, $water ) {
+		foreach ( $tanks as $tank ) {
+			if ( Missed::tank_water( $tank ) === (string) $water ) {
+				return self::water_name( $tanks, $water );
+			}
+		}
+		$setup = 's' === substr( (string) $water, 0, 1 ) ? $store->setup( (int) substr( (string) $water, 1 ) ) : null;
+		return is_array( $setup ) ? Layout::slot_name( (int) $setup['slot'] ) . ' · ' . (int) $setup['tank_number'] : self::water_name( $tanks, $water );
+	}
+
 	/* ============================================================== */
 	/*  Log it on the day it was done                                  */
 	/* ============================================================== */
@@ -1015,6 +1090,24 @@ class Log_Edit {
 				$store->unlock( Admin_Temp::DOSE_LOCK );
 			}
 		}
+	}
+
+	/**
+	 * Where on the desk's page the answer of an act stands besides the top
+	 * (Admin_Workbook::flash()): "log" = at the log of the History tab;
+	 * "late|<block>|<key>" = in that block of To do, on its line when it is
+	 * still there (Log_Edit_View::answer()).
+	 *
+	 * @param string $act One of ACTS.
+	 * @param array  $raw The post, unslashed.
+	 * @return string
+	 */
+	public static function answer_at( $act, array $raw ) {
+		if ( 'log_late' === (string) $act ) {
+			return 'late|' . Admin_Temp::place_key( $raw ) . ( 'reading' === self::posted( $raw, 'what' ) && empty( $raw['foot'] ) ? '' : '|' . Todo::posted_key( $raw['key'] ?? '' ) );
+		}
+		$asked = self::asked( $raw );
+		return 'log_back' === (string) $act && 'todo' === $asked['from'] && '' !== $asked['water'] ? 'late|' . $asked['water'] . '|' : 'log';
 	}
 
 	private static function no( $words, $reload = false ) {
@@ -1146,7 +1239,7 @@ class Log_Edit {
 			'logs'    => (array) $read['logs'],
 			'gallons' => $gallons,
 			'steps'   => $steps,
-			'name'    => self::water_name( $tanks, $water ),
+			'name'    => self::name_in( $store, $tanks, $water ),
 		);
 	}
 
@@ -1228,7 +1321,8 @@ class Log_Edit {
 	 *
 	 * @param array $ctx store, settings, today, base.
 	 * @param array $raw scope, building, tank (or late_tank: the phone's page has a tank of its own), water, day, sure and
-	 *                   what: 'reading' (value) | 'med:<key>' (amount, unit) | 'line' (key; amounts[med], units[med]).
+	 *                   what: 'reading' (value) | 'med:<key>' (amount, unit) | 'line' (key; amounts[med], units[med]) |
+	 *                   'step' (key: a line of the schedule, step_lines()).
 	 * @return array message — or error (reload, ask).
 	 */
 	private static function late( array $ctx, array $raw ) {
@@ -1270,7 +1364,8 @@ class Log_Edit {
 		$what  = self::posted( $raw, 'what' );
 		$on    = self::rows_on( $store, $here['tanks'], $water, $day );
 		$doses = array(); // med => [ amount, unit ]
-		$tick  = '';      // A line, or a part of one, whose amount nobody can type here: ticked on that day.
+		$tick  = '';      // A line, or a part of one, whose amount nobody can type here: ticked on that day …
+		$kind  = 'dose';  // … as its Done ticks it.
 		$value = null;
 		if ( 'reading' === $what ) {
 			$value = self::posted_reading( self::posted( $raw, 'value' ) );
@@ -1310,6 +1405,17 @@ class Log_Edit {
 					return self::no( sprintf( __( 'It is already logged for %s.', 'fishotel-misc-plugin' ), Dates::us( $day ) ) );
 				}
 			}
+		} elseif ( 'step' === $what ) {
+			$tick = Todo::posted_key( $raw['key'] ?? '' );
+			$step = self::step_lines( $here['steps'], $meds )[ $tick ] ?? null;
+			if ( null === $step ) {
+				return self::no( __( 'That line is not on the schedule of this water.', 'fishotel-misc-plugin' ), true );
+			}
+			if ( Todo::ticked( $tick, $on ) ) {
+				/* translators: %s: date */
+				return self::no( sprintf( __( 'It is already logged for %s.', 'fishotel-misc-plugin' ), Dates::us( $day ) ) );
+			}
+			$kind = (string) $step['kind'];
 		} else {
 			$med = 0 === strpos( $what, 'med:' ) ? Medications::clean_key( substr( $what, 4 ) ) : '';
 			if ( ! isset( $meds[ $med ] ) || ! empty( $meds[ $med ]['retired'] ) ) {
@@ -1350,7 +1456,7 @@ class Log_Edit {
 			'actor_id' => (int) ( $ctx['base']['actor_id'] ?? 0 ),
 			'source'   => (string) ( $ctx['base']['source'] ?? 'manual' ),
 		);
-		$write = static function () use ( $store, $here, $water, $day, $today, $value, $doses, $tick, $base, &$said, &$tid ) {
+		$write = static function () use ( $store, $here, $water, $day, $today, $value, $doses, $tick, $kind, $base, &$said, &$tid ) {
 			if ( null !== $value ) {
 				/* translators: %s: date */
 				$note   = sprintf( __( 'logged late %s', 'fishotel-misc-plugin' ), Dates::us( $today ) );
@@ -1365,7 +1471,7 @@ class Log_Edit {
 			}
 			if ( '' !== $tick ) {
 				$said = $said ? $said : array( $tick );
-				$tid  = (int) Missed::write_row( $store, $here['tanks'], $water, array( 'kind' => 'dose', 'value' => null, 'note' => $tick, 'logged_at' => Store::site_noon_utc( $day ) ), $base );
+				$tid  = (int) Missed::write_row( $store, $here['tanks'], $water, array( 'kind' => $kind, 'value' => null, 'note' => $tick, 'logged_at' => Store::site_noon_utc( $day ) ), $base );
 				return $tid > 0;
 			}
 			return true;
@@ -1374,7 +1480,7 @@ class Log_Edit {
 			return self::no( __( 'It could not be saved. Nothing was changed. Try again.', 'fishotel-misc-plugin' ) );
 		}
 		if ( $tid > 0 ) {
-			Shelf_Book::ticked( $store, $tid, 'dose', $tick, $whole ? (int) $place['building']['id'] : 0, $whole ? 0 : (int) $tank['id'] );
+			Shelf_Book::ticked( $store, $tid, $kind, $tick, $whole ? (int) $place['building']['id'] : 0, $whole ? 0 : (int) $tank['id'] );
 		}
 		$after = self::water( $ctx, $water );
 		return array(
@@ -1754,7 +1860,8 @@ class Log_Edit {
 	/**
 	 * The one sentence after an answer: where these fish stand now (pure) —
 	 * the first that is true: held or no longer held for "QT not started";
-	 * the bath day moved; the dose counts for no run; a red line gone or open
+	 * the bath day moved (with the reason in front when the dose counts for
+	 * no run); the dose counts for no run; a red line gone or open
 	 * again. '' when nothing of it changed (a temporary tank is never read
 	 * for missed steps).
 	 *
@@ -1781,6 +1888,17 @@ class Log_Edit {
 			return __( 'Their QT counts as started.', 'fishotel-misc-plugin' );
 		}
 
+		// A dose too close to the one before it counts for no run: said with the bath day it moves, or alone.
+		$why = '';
+		foreach ( '' !== (string) $day ? $meds : array() as $med ) {
+			$gap = self::too_close( (array) ( $is['courses'][ $med ] ?? array() ), (string) $day );
+			if ( $gap > 0 ) {
+				/* translators: %d: days */
+				$why = sprintf( _n( 'The run does not count it: its doses are %d day apart or more.', 'The run does not count it: its doses are %d days apart or more.', $gap, 'fishotel-misc-plugin' ), $gap );
+				break;
+			}
+		}
+
 		// The bath day of each group: the moved one, else the planned one (which no dose changes).
 		$days = array();
 		$back = true;
@@ -1802,25 +1920,23 @@ class Log_Edit {
 			if ( count( $days ) > 1 ) {
 				$last = array_pop( $shown );
 				/* translators: 1: dates, 2: the last date */
-				return sprintf( __( 'The baths are now %1$s and %2$s.', 'fishotel-misc-plugin' ), implode( ', ', $shown ), $last );
+				return self::with( $why, sprintf( __( 'The baths are now %1$s and %2$s.', 'fishotel-misc-plugin' ), implode( ', ', $shown ), $last ) );
 			}
 			if ( strcmp( $days[0], (string) $today ) < 0 ) {
 				/* translators: %s: date */
-				return sprintf( __( 'The bath was due on %s.', 'fishotel-misc-plugin' ), $shown[0] );
+				return self::with( $why, sprintf( __( 'The bath was due on %s.', 'fishotel-misc-plugin' ), $shown[0] ) );
 			}
-			return $back
-				/* translators: %s: date */
-				? sprintf( __( 'The bath is back on %s.', 'fishotel-misc-plugin' ), $shown[0] )
-				/* translators: %s: date */
-				: sprintf( __( 'The bath moves to %s.', 'fishotel-misc-plugin' ), $shown[0] );
+			return self::with(
+				$why,
+				$back
+					/* translators: %s: date */
+					? sprintf( __( 'The bath is back on %s.', 'fishotel-misc-plugin' ), $shown[0] )
+					/* translators: %s: date */
+					: sprintf( __( 'The bath moves to %s.', 'fishotel-misc-plugin' ), $shown[0] )
+			);
 		}
-
-		foreach ( '' !== (string) $day ? $meds : array() as $med ) {
-			$gap = self::too_close( (array) ( $is['courses'][ $med ] ?? array() ), (string) $day );
-			if ( $gap > 0 ) {
-				/* translators: %d: days */
-				return sprintf( _n( 'The run does not count it: its doses are %d day apart or more.', 'The run does not count it: its doses are %d days apart or more.', $gap, 'fishotel-misc-plugin' ), $gap );
-			}
+		if ( '' !== $why ) {
+			return $why;
 		}
 
 		$lines = count( Missed::items_of( $after, $water ) ) - count( Missed::items_of( $before, $water ) );

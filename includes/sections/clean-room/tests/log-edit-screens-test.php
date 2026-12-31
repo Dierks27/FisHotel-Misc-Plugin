@@ -138,6 +138,67 @@ check_same( 'a line of several medications leads to that water\'s log', 0, le_it
 $foot = ls_all( $dom, '//ul[' . ls_class( 'fh-cr-late__today' ) . ']' );
 check( 'the folded line lists what is logged today', 1 === count( $foot ) && false !== strpos( shelf_words( $foot[0] ), "$fname 2 g · Edit" ), $foot ? shelf_words( $foot[0] ) : '' );
 
+// Logged late today, for the wrong day: it can be put right where it was typed.
+$s3 = le_week();
+$s3->clock = "$t 18:00:00";
+le_late_line( $s3, $t, 'b5', $two, '2026-12-28' );
+$wrong = le_last( $s3 )['id'];
+$s3->clock = "$t 18:30:00";
+le_dose( $s3, 5, 'testaway', 2, 'g', $t );
+$s3->logs[ le_last( $s3 )['id'] ]['logged_at'] = "$t 18:20:00";
+log_on( $s3, 5, '2026-12-27', 'copper', 'import:2026-1#77', 2.4 );
+$s3->logs[ le_last( $s3 )['id'] ]['created_at'] = "$t 18:25:00";
+$seen = array();
+foreach ( array( false, true ) as $phone ) {
+	$logged = le_block( $s3, $t, 'b5', $phone )['logged'];
+	$seen[] = array( array_column( $logged, 'text' ), $logged[1]['id'], $logged[1]['at'], $logged[1]['day'] );
+}
+$want = array( array( 'Testaway 2 g', "$fname 1.9 g" ), $wrong, '12-28-26', '2026-12-28' );
+check_same( 'typed today for an earlier day: listed too, by its day, the last typed first — a row of the workbook is not', array( $want, $want ), $seen );
+check_same( 'the other building has none of it', false, isset( le_block( $s3, $t, 'b6' )['logged'] ) );
+$item = le_block( $s3, $t, 'b5', true )['logged'][1];
+$r    = le_phone( $s3, $t, array( 'act' => 'log_edit', 'id' => (string) $item['id'], 'sig' => $item['sig'], 'day' => '2026-12-29', 'amount' => $item['amount'], 'unit' => $item['unit'] ) );
+check_same( 'corrected on the phone', "Changed: $fname 1.9 g, 12-28-26 → 12-29-26. The bath is back on 12-31-26.", $r['message'] ?? $r['error'] );
+$s3->clock = '2026-12-31 18:00:00';
+check( 'the next day it is the desk\'s', ! isset( le_block( $s3, '2026-12-31', 'b5' )['logged'] ) );
+
+echo "2b. Where the answer stands\n";
+/** To do drawn after a press, with the answer kept for it. */
+$after = static function ( $s, array $raw ) use ( $t ) {
+	\FisHotel\Misc\Sections\Clean_Room\Admin_Workbook::take_flash(); // What an earlier press left.
+	$r   = le_post( $s, $t, $raw );
+	$dom = shelf_dom( shelf_page( $s, $t ) );
+	$out = array();
+	foreach ( ls_all( $dom, '//section[' . ls_class( 'fh-cr-todo-block' ) . ']' ) as $block ) {
+		$kept = $dom->query( './/*[' . ls_class( 'fh-cr-flash' ) . ']', $block );
+		$out[ shelf_words( $dom->query( './/h2', $block )->item( 0 ) ) ] = $kept->length ? array( $kept->length, shelf_words( $kept->item( 0 ) ), (string) $kept->item( 0 )->getAttribute( 'class' ) ) : null;
+	}
+	return array( $r, array_filter( $out ) );
+};
+$s4   = le_week();
+$s4->clock = "$t 18:00:00";
+$item = le_item( $s4, $t, 'b6', $two );
+$line6 = array( 'act' => 'log_late', 'what' => 'line', 'key' => $item['key'], 'scope' => 'system', 'building' => '6', 'tank' => '0', 'water' => 'b6', 'day' => '2026-12-29', 'amounts' => array( $fk => $item['another']['boxes'][0]['amount'] ), 'units' => array( $fk => 'g' ) );
+list( $r, $at ) = $after( $s4, $line6 );
+check_same( 'the line it was pressed on is gone: the block of the second building says it, once', array( 'Spa · Building 600' ), array_keys( $at ) );
+check( '…the very sentence', 1 === $at['Spa · Building 600'][0] && $r['message'] === $at['Spa · Building 600'][1] && false !== strpos( $at['Spa · Building 600'][2], 'fh-cr-late__kept' ), json_encode( $at ) );
+list( $r, $at ) = $after( $s4, array( 'day' => '2026-12-28', 'what' => 'med:metro', 'key' => '', 'foot' => '1', 'amount' => '2.5', 'unit' => 'g', 'amounts' => array(), 'units' => array() ) + $line6 );
+check( 'pressed at the foot: there', $r['ok'] && $r['message'] === ( $at['Spa · Building 600'][1] ?? '' ) && 1 === count( $at ), json_encode( array( $r, $at ) ) );
+list( $r, $at ) = $after( $s4, array( 'day' => '2026-12-27', 'what' => 'reading', 'key' => '', 'foot' => '1', 'value' => '2.4', 'amounts' => array(), 'units' => array() ) + $line6 );
+check( '…a reading too', $r['ok'] && false !== strpos( $at['Spa · Building 600'][2] ?? '', 'fh-cr-late__kept' ), json_encode( $at ) );
+list( $r, $at ) = $after( $s4, array( 'day' => '2026-12-26', 'what' => 'reading', 'key' => '', 'value' => '2.4', 'amounts' => array(), 'units' => array() ) + $line6 );
+check( 'from the reading box: with the box', $r['ok'] && 1 === ( $at['Spa · Building 600'][0] ?? 0 ) && false !== strpos( $at['Spa · Building 600'][2], 'fh-cr-said-kept' ), json_encode( $at ) );
+$gone = le_dose( $s4, 6, 'metro', 5, 'g', $t );
+le_change( $s4, $t, 'log_remove', $gone );
+$back = ls_all( shelf_dom( shelf_page( $s4, $t ) ), '//button[' . ls_class( 'fh-cr-log-back' ) . ']' );
+list( $r, $at ) = $after( $s4, array( 'act' => 'log_back', 'id' => $back[0]->getAttribute( 'data-id' ), 'sig' => $back[0]->getAttribute( 'data-sig' ), 'water' => $back[0]->getAttribute( 'data-water' ), 'from' => 'todo' ) );
+check( 'Put back on To do: in its block', $r['ok'] && $r['message'] === ( $at['Spa · Building 600'][1] ?? '' ), json_encode( array( $r, $at ) ) );
+$s4->clock = "$t 18:00:00";
+$temp = shelf_temp( $s4, 'Drops', 10, '2026-12-28' );
+$s4->setups[ $temp ]['created_at'] = '2026-12-28 18:00:00';
+list( $r, $at ) = $after( $s4, array( 'act' => 'log_late', 'what' => 'med:testaway', 'foot' => '1', 'scope' => 'tank', 'building' => '0', 'tank' => '901', 'water' => 's' . $temp, 'day' => '2026-12-29', 'amount' => '0.1', 'unit' => 'g' ) );
+check( 'a temporary tank: in its own block', $r['ok'] && 1 === count( $at ) && $r['message'] === reset( $at )[1] && false !== strpos( key( $at ), 'TEMP 1' ), json_encode( array( $r, $at ) ) );
+
 echo "3. History\n";
 $dom  = shelf_dom( ls_history( $s, $t ) );
 $rows = ls_all( $dom, '//table[' . ls_class( 'fh-cr-log' ) . ']/tbody/tr' );
@@ -158,6 +219,9 @@ check_same( 'one building\'s doses and readings', 'Tank log — Building 600, do
 $waters = array_map( static function ( $row ) use ( $dom ) {
 	return shelf_words( $dom->query( './td', $row )->item( 1 ) );
 }, ls_all( $dom, '//table[' . ls_class( 'fh-cr-log' ) . ']/tbody/tr' ) );
+$dom  = shelf_dom( ls_history( $s, $t, array( 'water' => 'b5', 'show' => 'treat' ) ) );
+$gone = ls_all( $dom, '//tr[.//s]' );
+check( 'a removed dose stands there too, with its Put back: the page has just said it does', 1 === count( $gone ) && false !== strpos( shelf_words( $gone[0] ), 'Metronidazole 5 g' ) && false !== strpos( shelf_words( $gone[0] ), 'Put back' ) );
 check_same( 'only its rows', array( 'Building 600' ), array_values( array_unique( $waters ) ) );
 
 // Older pages, and an entry far back.
@@ -220,7 +284,7 @@ foreach ( array( 'class-log-edit.php', 'class-log-edit-view.php', 'views/log-ent
 	check( "$file: every day a person picks is a native day box", 0 === preg_match( '/type="text"[^>]*(?:day|date)/', $code ) && false === stripos( $code, substr( $fname, 0, 5 ) ) );
 }
 // The phone's page is drawn on the front, where wp-admin's classes are not loaded: nothing it draws with may name one.
-$drawn = array( 'dress', 'late_place', 'tank_place', 'another', 'entry_of', 'today_entries', 'entry', 'typed', 'started_by', 'by_id', 'setup_of', 'water_name', 'floor_day', 'setup_floor', 'edit_days', 'first_day', 'first_reading_day', 'earliest', 'units_of', 'kind_of', 'text_of', 'plain', 'unmarked', 'cut', 'reading', 'amount_of', 'med_of', 'day_of', 'sig', 'strip', 'is_removed', 'parse_trace' );
+$drawn = array( 'dress', 'typed_today', 'step_lines', 'late_place', 'tank_place', 'another', 'entry_of', 'today_entries', 'entry', 'typed', 'started_by', 'by_id', 'setup_of', 'water_name', 'floor_day', 'setup_floor', 'edit_days', 'first_day', 'first_reading_day', 'earliest', 'units_of', 'kind_of', 'text_of', 'plain', 'unmarked', 'cut', 'reading', 'amount_of', 'med_of', 'day_of', 'sig', 'strip', 'is_removed', 'parse_trace' );
 $file  = file( Clean_Room::path() . 'class-log-edit.php' );
 $named = array();
 foreach ( $drawn as $name ) {

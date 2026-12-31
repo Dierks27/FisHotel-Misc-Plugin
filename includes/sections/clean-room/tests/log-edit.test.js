@@ -232,6 +232,9 @@ got = desk.lateFields( attr, { day: '2026-12-29', what: 'med:metro', boxes: [ { 
 check( 'the folded line: what is picked', 'med:metro' === got.what && '5' === got.amount && 'g' === got.unit && undefined === got.value, JSON.stringify( got ) );
 got = desk.lateFields( attr, { day: '', what: 'reading', boxes: [ { value: '2', unit: 'g' } ] }, '' );
 check( '…a copper reading there has no unit; no day is said as none', '2' === got.value && undefined === got.unit && '' === got.day, JSON.stringify( got ) );
+check( 'the foot says it is the foot, a reading box does not', '1' === got.foot );
+got = desk.lateFields( attr, { day: '2026-12-29', what: 'step:water, then: more', boxes: [ { value: '2', unit: '' } ] }, '' );
+check( '…a line of the schedule: its key, no amount', 'step' === got.what && 'water, then: more' === got.key && undefined === got.amount && undefined === got.value, JSON.stringify( got ) );
 at  = { 'data-id': '7', 'data-sig': 'aaaaaaaaaaaa', 'data-from': 'todo', 'data-water': 'b5', 'data-show': '', 'data-lp': '2' };
 got = desk.logFields( attr, { day: '2026-12-29', amount: '2', unit: 'g' }, 'log_edit' );
 check( 'a change of an entry: which, how the page showed it, its fields, where to go back to', JSON.stringify( { act: 'log_edit', id: '7', sig: 'aaaaaaaaaaaa', from: 'todo', water: 'b5', lp: '2', day: '2026-12-29', amount: '2', unit: 'g' } ) === JSON.stringify( got ), JSON.stringify( got ) );
@@ -241,7 +244,7 @@ check( 'while a press is saved the block takes no other', -1 !== src.indexOf( "$
 
 /* ------------------------------------------------------------------ */
 console.log( '2. The phone' );
-var LATE = { water: 'b5', scope: 'system', building: 5, tank: 0, min: '2026-11-30', max: '2026-12-29', day: '2026-12-29', reading_day: '2026-12-25' };
+var LATE = { water: 'b5', scope: 'system', building: 5, tank: 0, min: '2026-11-30', max: '2026-12-29', day: '2026-12-29', reading_day: '2026-12-25', steps: [ { key: 'water, then: more', label: 'Water, then: more' } ] };
 function entry( more ) {
 	return Object.assign( { id: 41, sig: 'bbbbbbbbbbbb', at: '09:14', text: 'Testmed 2 g', kind: 'dose', day: '2026-12-30', min: '2026-11-30', max: '2026-12-30', amount: '2', unit: 'g', units: [ 'mg', 'g' ], value: '', note: '', hint: '', ask: 'Did this never happen? Testmed 2 g of 12-30-26, Building 500.' }, more || {} );
 }
@@ -285,11 +288,13 @@ var last = function () { return params( posts[ posts.length - 1 ] ); };
 	click( button( page.app, 'Log dose for 12-28-26' ) );
 	await tick();
 	check( 'what is posted: the act, the water, the day, the medication — never the page\'s own tank as the place', 'log_late' === last().act && 'line' === last().what && 'b5' === last().water && '5' === last().building && '0' === last().late_tank && '511' === last().tank && '2026-12-28' === last().day && 'testmed 2' === last().key && '2' === last()['amounts[testmed]'] && 'g' === last()['units[testmed]'] && undefined === last().sure, JSON.stringify( last() ) );
+	check( 'a long answer is on more than one line, so its end is read', has( byClass( page.body, 'fh-fd-status' )[0], 'is-long' ) && has( byClass( page.body, 'fh-fd-status' )[0], 'is-error' ) );
 	check( 'a question: said, what was typed stays', -1 !== page.said.textContent.indexOf( 'is logged for 12-28-26' ) && '2' === tags( page.app, 'input' )[1].value );
 	config.answer = { success: true, data: { message: 'Logged for 12-28-26: Testmed 2 g (entered 12-30-26).', screen: screen() } };
 	click( button( page.app, 'Log dose for 12-28-26' ) );
 	await tick();
 	check( 'the same press again says it was asked', 'cafecafecafe' === last().sure );
+	check( 'the answer too', has( byClass( page.body, 'fh-fd-status' )[0], 'is-long' ) && has( byClass( page.body, 'fh-fd-status' )[0], 'is-ok' ) );
 	check( 'saved: closed, forgotten, and the answer said', 0 === tags( byClass( page.app, 'fh-fd-todo-line' )[0], 'input' ).length && -1 !== page.said.textContent.indexOf( 'Logged for 12-28-26' ) );
 	click( button( page.app, 'Done on another day?' ) );
 	check( '…opened again it is as the list offers it', '2026-12-29' === tags( page.app, 'input' )[0].value && '1.9' === tags( page.app, 'input' )[1].value );
@@ -307,6 +312,15 @@ var last = function () { return params( posts[ posts.length - 1 ] ); };
 	type( tags( foot, 'input' )[1], '5.1' );
 	click( button( foot, 'Log it for 12-29-26' ) );
 	check( 'posted as that medication', 'med:metro' === last().what && '5.1' === last().amount && 'g' === last().unit, JSON.stringify( last() ) );
+
+	type( tags( byClass( page.app, 'fh-fd-late--foot' )[0], 'select' )[0], 'step:water, then: more' );
+	foot = byClass( page.app, 'fh-fd-late--foot' )[0];
+	check( 'a line of the schedule: a day, no amount', 1 === tags( foot, 'input' ).length && 1 === tags( foot, 'select' ).length );
+	page = start( { screen: screen(), search: '?list=1' } );
+	click( button( page.app, 'Log a dose or reading from an earlier day' ) );
+	type( tags( byClass( page.app, 'fh-fd-late--foot' )[0], 'select' )[0], 'step:water, then: more' );
+	click( button( page.app, 'Log it for 12-29-26' ) );
+	check( 'posted by its key', 'step' === last().what && 'water, then: more' === last().key && undefined === last().amount, JSON.stringify( last() ) );
 
 	// An entry of today.
 	config = { screen: screen(), search: '?list=1', answer: { success: false, data: { message: 'This entry was changed since this page was opened. Nothing was changed now. Here it is as it stands.', reload: true, screen: screen( { logged: [ entry( { amount: '3', text: 'Testmed 3 g', sig: 'cccccccccccc' } ) ] } ) } } };

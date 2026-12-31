@@ -153,6 +153,15 @@ check_same( 'History says it all, the oldest first', array( 'removed', 'put back
 le_change( $s, $t, 'log_edit', $id, array( 'amount' => '3' ) );
 $lines = Log_Edit::change_lines( $s->entry_changes( array( $id ) ), Medications::current() );
 check_same( 'and what it was, who and when', 'changed ' . Admin::site_time( "$t 18:00:00" ) . ' by Test Keeper: was 5.1 g on 12-28-26', end( $lines[ $id ] ) );
+// Removed, put back, corrected, removed again: it comes back as it was the last time, never as it was the first.
+$id = le_dose( $s, 5, 'metro', 5.1, 'g', '2026-12-20' );
+le_change( $s, $t, 'log_remove', $id );
+le_change( $s, $t, 'log_back', $id );
+le_change( $s, $t, 'log_edit', $id, array( 'amount' => '4', 'day' => '2026-12-22' ) );
+$was = $s->logs[ $id ];
+le_change( $s, $t, 'log_remove', $id );
+le_change( $s, $t, 'log_back', $id );
+check_same( 'put back a second time: the corrected entry', array( $was, 'Metronidazole 4 g', '2026-12-22' ), array( $s->logs[ $id ], Log_Edit::text_of( $s->logs[ $id ] ), Log_Edit::day_of( $s->logs[ $id ] ) ) );
 // From the workbook: the mark stays, so a second import does not bring it back.
 $imp = $s->log_building( 5, array( 'kind' => 'copper', 'value' => 2.4, 'note' => 'import:2026-1#14', 'source' => 'import', 'logged_at' => '2026-12-28 15:00:00' ) );
 $key = $s->imported_log_keys( '2026-1' );
@@ -229,6 +238,8 @@ $s->close_setup( $setup );
 check_same( 'after it was taken down', 'Pick a day between 12-20-26 and 12-26-26.', le_change( $s, '2026-12-30', 'log_edit', $dose, array( 'day' => '2026-12-27' ) )['message'] );
 $r = le_change( $s, '2026-12-30', 'log_edit', $dose, array( 'day' => '2026-12-21' ) );
 check_same( 'its own days: corrected, in its own history', array( 'Changed: Dropaway 0.01 ml, 12-22-26 → 12-21-26.', $setup, $setup ), array( $r['message'], (int) $s->logs[ $dose ]['setup_id'], (int) le_last( $s )['setup_id'] ) );
+$ask = Log_Edit::history( $s, array( 'remove' => (string) $dose ), '2026-12-30', $settings )['open'];
+check_same( 'the question names the tank that is gone', array( 'TEMP 1 · 901', true ), array( $ask['where'], false !== strpos( $ask['entry']['ask'], 'Dropaway 0.01 ml of 12-21-26, TEMP 1 · 901.' ) ) );
 $again = shelf_temp( $s, 'Drops', 10, '2026-12-28' );
 le_change( $s, '2026-12-30', 'log_remove', $dose );
 check_same( 'a new setup stands in the slot now: the second row is still of the old one', array( $setup, false ), array( (int) le_last( $s )['setup_id'], $setup === $again ) );
@@ -368,7 +379,7 @@ check_same( 'the third write fails: all of it is taken back', array( 'failed', $
 $db->asked = array();
 $real->log_page( array( 'water' => 'b5', 'what' => 'treat', 'page' => 3, 'per' => 100 ) );
 $sql = $db->asked[0];
-check( 'a page: that building\'s rows and its tanks\', the kinds, no second rows, 100 and one more, from the 201st', false !== strpos( $sql, '( l.building_id = 5 OR ( l.tank_id > 0 AND t.building_id = 5 ) )' ) && false !== strpos( $sql, "l.kind IN ('copper','dose','test','water_change')" ) && false !== strpos( $sql, 'l.note NOT LIKE' ) && false !== strpos( $sql, 'ORDER BY l.logged_at DESC, l.id DESC LIMIT 101 OFFSET 200' ), $sql );
+check( 'a page: that building\'s rows and its tanks\', the kinds, no second rows, 100 and one more, from the 201st', false !== strpos( $sql, '( l.building_id = 5 OR ( l.tank_id > 0 AND t.building_id = 5 ) )' ) && false !== strpos( $sql, "( l.kind IN ('copper','dose','test','water_change') OR ( l.kind = 'note' AND l.note LIKE '% · logedit:removed' ) )" ) && false !== strpos( $sql, 'l.note NOT LIKE' ) && false !== strpos( $sql, 'ORDER BY l.logged_at DESC, l.id DESC LIMIT 101 OFFSET 200' ), $sql );
 $real->log_page( array( 'water' => 's12' ) );
 check( 'a temporary tank: that setup\'s', false !== strpos( end( $db->asked ), 'l.setup_id = 12' ) );
 $real->log_page( array( 'water' => "b5' OR 1=1" ) );
@@ -378,5 +389,24 @@ check( 'what was changed: only notes after the first of them', false !== strpos(
 $db->asked = array();
 $real->entry_changes( array() );
 check_same( 'nothing shown: nothing asked', array(), $db->asked );
+
+// The phone's endpoint, on a page without a tank (the day's list opened by itself).
+/** What the phone's endpoint answers (its own Store, on the stand-in database: an empty layout). */
+$phone = static function ( array $post ) {
+	$_POST = $_REQUEST = $post + array( 'nonce' => wp_create_nonce( \FisHotel\Misc\Sections\Clean_Room\Front_Desk::NONCE ), 'tank' => '0' );
+	try {
+		( new \FisHotel\Misc\Sections\Clean_Room\Front_Desk() )->ajax_act();
+	} catch ( Fh_Test_Json $reply ) {
+		$_POST = $_REQUEST = array();
+		return array( $reply->status, (string) ( $reply->data['message'] ?? $reply->getMessage() ) );
+	}
+	$_POST = $_REQUEST = array();
+	return null;
+};
+check_same( 'the day\'s list opened by itself has no tank: an act on a tank says so …', array( 400, 'That tank is not in the layout.' ), $phone( array( 'act' => 'copper', 'value' => '2.4' ) ) );
+foreach ( Log_Edit::ACTS as $act ) {
+	$r = $phone( array( 'act' => $act, 'id' => '1', 'sig' => 'x', 'what' => 'reading', 'value' => '2.4', 'day' => '2026-12-27', 'scope' => 'system', 'building' => '5', 'water' => 'b5' ) );
+	check_same( "… $act is taken there", array( 400, 'log_late' === $act ? 'That building has no tanks.' : 'That entry is not in the log.' ), $r );
+}
 $GLOBALS['wpdb'] = $was_db;
 fh_finish();

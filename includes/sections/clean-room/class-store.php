@@ -4202,7 +4202,7 @@ class Store {
 	/**
 	 * One page of the tank log for the History tab (0.46.44), newest first as
 	 * tank_logs(): of every water or of one, everything or only the doses,
-	 * readings, tests and water changes. The second rows of a change are left
+	 * readings, tests and water changes (and what was removed). The second rows of a change are left
 	 * out: History shows them on the entry itself.
 	 *
 	 * @param array $filter water ('' | b<building id> | s<setup id>), what ('' | treat), page (1 = the newest), per.
@@ -4232,7 +4232,9 @@ class Store {
 			$args[]  = $id;
 		}
 		if ( 'treat' === (string) ( $filter['what'] ?? '' ) ) {
-			$where[] = "l.kind IN ('copper','dose','test','water_change')";
+			// A removed one stands there too, with its Put back (it is a note now, whatever it was).
+			$where[] = "( l.kind IN ('copper','dose','test','water_change') OR ( l.kind = 'note' AND l.note LIKE %s ) )";
+			$args[]  = '%' . $wpdb->esc_like( Log_Edit::MARK . 'removed' );
 		}
 		$args[] = $per + 1;
 		$args[] = ( $page - 1 ) * $per;

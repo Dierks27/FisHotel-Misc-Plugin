@@ -499,6 +499,21 @@ a.fh-fd-todo-block__title {
 	list-style: none;
 }
 
+/*
+ * The answer of a late or corrected entry (0.46.44) is longer than one line,
+ * and its end is what counts ("The bath is back on 12-31-26."): smaller, on
+ * up to three lines, inside the line's one height. A tap still opens all of it.
+ */
+.fh-fd-status.is-long .fh-fd-status__words {
+	display: -webkit-box;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 3;
+	font-size: 0.8125em;
+	line-height: 1.15;
+	white-space: normal;
+	overflow-wrap: anywhere;
+}
+
 /* A dose or reading on the day it was done, today's entries (0.46.44): quiet until it is opened. */
 .fh-fd-late__open {
 	min-height: 44px;

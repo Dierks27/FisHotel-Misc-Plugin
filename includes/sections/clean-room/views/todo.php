@@ -347,7 +347,7 @@ $fh_shelf_tests = ! empty( $shelf ) ? Shelf::beside_reading( $shelf ) : null;
 						</li>
 					<?php endforeach; ?>
 				</ul>
-			<?php endif; echo Log_Edit_View::foot( $fh_block, (array) ( $list['late_meds'] ?? array() ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- an earlier day, and today's entries (0.46.44), escaped there. ?>
+			<?php endif; echo Log_Edit_View::answer( $fh_block, $said ?? array() ) . Log_Edit_View::foot( $fh_block, (array) ( $list['late_meds'] ?? array() ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- an earlier day, and today's entries (0.46.44), escaped there. ?>
 		</section>
 	<?php endforeach; ?>
 

@@ -302,8 +302,14 @@
 				out.units[box.med] = String(box.unit || '');
 			});
 		} else {
-			out.what = out.what === 'pick' ? String(typed.what || '') : out.what;
-			if (out.what === 'reading') {
+			if (out.what === 'pick') {
+				out.what = String(typed.what || '');
+				out.foot = '1'; // Pressed at the foot of the block: the answer stands there.
+			}
+			if (out.what.indexOf('step:') === 0) {
+				out.key = out.what.slice(5); // A line of the schedule: ticked for that day, no amount.
+				out.what = 'step';
+			} else if (out.what === 'reading') {
 				out.value = trim(first.value);
 			} else {
 				out.amount = trim(first.value);
@@ -815,7 +821,7 @@
 			}));
 		}
 
-		/* Another thing picked in the folded line: its units, or none for a copper reading. */
+		/* Another thing picked in the folded line: its units, or none for a copper reading; a line of the schedule has no amount. */
 		function lateUnits($form) {
 			var $what = $form.find('.fh-cr-late__what option:selected');
 			var units = String($what.attr('data-units') || '').split(' ').filter(Boolean);
@@ -824,6 +830,7 @@
 				$('<option></option>').attr('value', unit).text(unit).appendTo($unit);
 			});
 			$unit.val(String($what.attr('data-unit') || ''));
+			$form.find('.fh-cr-late__amount').closest('.fh-cr-late__box').prop('hidden', String($what.val() || '').indexOf('step:') === 0);
 		}
 
 		$(document).on('input change', '.fh-cr-late__day', function () {
@@ -840,6 +847,14 @@
 				lateUnits($(this));
 			}
 		});
+
+		/* The answer kept in a block: the page comes back where it was scrolled to, so it is brought in sight when it is not. */
+		var kept = $('.fh-cr-late__kept').get(0);
+		if (kept && kept.scrollIntoView) {
+			$(root).on('load', function () {
+				root.setTimeout(function () { kept.scrollIntoView({ block: 'nearest' }); }, 0);
+			});
+		}
 
 		$(document).on('submit', '.fh-cr-late', function (e) {
 			e.preventDefault();

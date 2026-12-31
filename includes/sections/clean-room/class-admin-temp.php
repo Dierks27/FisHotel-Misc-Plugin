@@ -231,8 +231,8 @@ class Admin_Temp {
 		// The desk's own writes on To do (0.46.38): the page reloads after the answer, so the answer is kept for
 		// the next page — at the top of the tab and beside the reading row of that water (Admin_Workbook::flash()).
 		$desk  = in_array( $act, self::DESK_ACTS, true );
-		$place = 'todo_shelf' === $act ? 'shelf' : self::place_key( $raw ) . ( 'todo_amount' === $act || ( 'log_late' === $act && ! empty( $raw['key'] ) ) ? '|' . Todo::posted_key( $raw['key'] ?? '' ) : '' );
-		$place = 'log_late' !== $act && in_array( $act, Log_Edit::ACTS, true ) ? 'log' : $place; // History: at the top.
+		$place = 'todo_shelf' === $act ? 'shelf' : self::place_key( $raw ) . ( 'todo_amount' === $act ? '|' . Todo::posted_key( $raw['key'] ?? '' ) : '' );
+		$place = in_array( $act, Log_Edit::ACTS, true ) ? Log_Edit::answer_at( $act, $raw ) : $place;
 
 		if ( ! is_array( $result ) || ! empty( $result['error'] ) ) {
 			$out['status']  = 400;
@@ -1296,6 +1296,11 @@ class Admin_Temp {
 			'ok'   => Admin_Workbook::flash_ok(),
 			'at'   => Admin_Workbook::flash_at(),
 		) : array();
+		if ( $said && 0 === strpos( $said['at'], 'late|' ) ) {
+			// Of a dose or reading of an earlier day (0.46.44): its line may be gone by now, then the block says it.
+			$said['at']   = substr( $said['at'], 5 );
+			$said['late'] = true;
+		}
 
 		include Clean_Room::path() . 'views/todo.php';
 	}

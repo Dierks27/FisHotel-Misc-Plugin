@@ -1557,7 +1557,8 @@ bar, nothing shifts, a second tap lands where the first did. In it:
   it sits a finger's width above Cancel / Save, and an undo would go
   back to the tank screen and drop what was typed — a tap opens the
   whole message first, and the Undo there does it;
-- the words, on one line, cut with "…" when long. A tap on them opens
+- the words, on one line, cut with "…" when long (the long answers of
+  0.46.44 on up to three smaller lines, the line's height the same). A tap on them opens
   the whole message as a sheet of its own — with the Undo, while it is
   good — and Back shows the screen under it as it was, what was typed
   included (it is put aside, not drawn again);
@@ -3077,7 +3078,20 @@ writer (`Log_Edit::late()`):
   of the earliest red "No copper reading on …", else yesterday.
 - **Log a dose or reading from an earlier day**, folded at the foot of every
   block: what (a copper reading, or any medication in use), how much, which
-  day. Under it, "Logged in this water today", each entry with Edit.
+  day. A line of that water's own schedule that is no single medication ("25 %
+  water change, then the combo", a line naming something not on the list) is
+  offered there too: a day, no amount, ticked as its Done ticks it. Under it,
+  "Logged in this water today", each entry with Edit, the last typed first: what
+  was logged for today, and what was typed today for an earlier day, by its day
+  ("12-28-26  …"), so a dose just logged late for the wrong day can be put right
+  where it was typed. (Rows of the workbook imported today are left out.)
+
+**Where the answer stands.** Desk: at the top, and on the line it was pressed on.
+When that line is gone, or the press was at the foot, in that block above the
+foot, brought in sight (the page comes back where it was scrolled to). Phone: in
+the status line, which keeps its height: these long answers stand there on up to
+three smaller lines, so the bath day at the end is read; a refusal or question
+stays 12 seconds. A tap still opens all of it.
 
 What is written is the row the red box's "It was done on … — log it now"
 writes (`Missed::late_dose()`, `Missed::write_row()`): noon of that day, "·
@@ -3093,9 +3107,9 @@ yesterday, never more than 400 days back.
 **Correct an entry.** History, Tank log: **Edit** (the day; the amount, the
 reading or the text), **Remove** (asks first), **Put back**. To do's done
 lines have a small Edit that opens that very row and comes back; the phone
-corrects today's entries on the spot, older ones are done on the desk. The
+corrects what was logged today on the spot, older ones are done on the desk. The
 Tank log shows one water or all, everything or only doses, readings, tests and
-water changes, 100 rows a page with Older and Newer. A temporary tank's
+water changes (removed entries with them, so Put back is in reach), 100 rows a page with Older and Newer. A temporary tank's
 history (also one taken down) has "Correct an entry".
 
 | Entry | Edit | Remove |
@@ -3136,9 +3150,10 @@ for one water and day. **Refused:** an entry changed since the page was drawn
 dose" holds), a day out of range. Rights and nonce are the neighbours'.
 
 **What the page says after it** (`Log_Edit::outcome()`): what was logged or
-changed, and at most one more sentence, the first that is true: the fish read
+changed, and what follows, the first that is true: the fish read
 "QT not started" now, or no longer; the bath day moved ("The bath is back on
-12-31-26."); the run does not count the dose (closer than its days apart); a red
+12-31-26."), with the reason in front when the run does not count the dose; the
+run does not count the dose (closer than its days apart); a red
 line is gone, or open again. The missed steps are worked out before and after.
 
 **When none of it is used** nothing is stored, no screen but History makes a
@@ -3161,6 +3176,9 @@ customer texts are not touched.
 - A dose removed and put back does not bring back a "Done late" that went with
   it: answer the red line again.
 - Two buildings are two presses.
+- While no fish is in quarantine anywhere, a temporary tank's "Logged in this
+  water today" lists only what stands on today: the older rows are not read then.
+  The desk's History has them.
 - "Log dose" on a "New run" line does not ask whether it is the dose the red box
   is asking about. Pressed by mistake: Edit on the done line, and its day.
 - Rolled back to 0.46.43: corrected entries read as they are, on their day. A

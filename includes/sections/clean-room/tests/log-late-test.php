@@ -149,6 +149,27 @@ $s->log_building( 5, array( 'kind' => 'dose', 'note' => Protocol::tick_key( $two
 $r = le_late( $s, $t, 'b5', 'med:' . $fk, '2026-12-29', array( 'amount' => '1.9', 'unit' => 'g' ) );
 check_same( 'a tick of that day: the two count as one dose', "$fname is ticked done for 12-29-26 in Building 500 already. Press again to add the amount: the two count as one dose.", $r['message'] );
 
+/* ---- a line of the schedule that is no choice of its own ---------- */
+
+$s        = le_week();
+$s->clock = '2026-12-20 18:00:00';
+$setup    = shelf_temp( $s, 'Trifecta', 10, '2026-12-20' );
+$water    = 's' . $setup;
+$combo    = '25 % water change, then the combo';
+$s->clock = '2026-12-23 18:00:00'; // Day 4: the line of day 3 is not on today's list.
+check_same( 'yesterday\'s line is not on today\'s list', null, le_item( $s, '2026-12-23', $water, $combo ) );
+$steps = le_block( $s, '2026-12-23', $water )['late']['steps'];
+check( 'the folded line offers it, and the one whose medications are not on the list', array() === array_diff( array( $combo, 'Furan-2' ), array_column( $steps, 'label' ) ), json_encode( $steps ) );
+check_same( 'the shop\'s 14 Day CM has none: every dose of it is a medication of the list', array(), le_block( $s, '2026-12-23', 'b5' )['late']['steps'] );
+$r = le_late( $s, '2026-12-23', $water, 'step', '2026-12-22', array( 'key' => Protocol::tick_key( $combo ) ) );
+check_same( 'ticked on that day, as its Done ticks it', array( "Logged for 12-22-26: $combo (entered 12-23-26).", 'water_change', null, $combo, Store::site_noon_utc( '2026-12-22' ), (int) $setup ), array( $r['message'], le_last( $s )['kind'], le_last( $s )['value'], le_last( $s )['note'], le_last( $s )['logged_at'], (int) le_last( $s )['setup_id'] ) );
+$n = count( $s->logs );
+check_same( 'once', 'It is already logged for 12-22-26.', le_late( $s, '2026-12-23', $water, 'step', '2026-12-22', array( 'key' => Protocol::tick_key( $combo ) ) )['message'] );
+check_same( 'a line of another schedule', 'That line is not on the schedule of this water.', le_late( $s, '2026-12-23', 'b5', 'step', '2026-12-22', array( 'key' => Protocol::tick_key( $combo ) ) )['message'] );
+check_same( 'neither wrote a row', $n, count( $s->logs ) );
+$r = le_phone( $s, '2026-12-23', array( 'act' => 'log_late', 'what' => 'step', 'key' => 'furan-2', 'scope' => 'tank', 'late_tank' => '901', 'tank' => '521', 'water' => $water, 'day' => '2026-12-21' ), 521 );
+check_same( 'the same on the phone', array( 'dose', 'furan-2' ), array( le_last( $s )['kind'], le_last( $s )['note'] ) );
+
 /* ---- days, refusals ----------------------------------------------- */
 
 $s = le_week();
@@ -212,6 +233,8 @@ check_same( 'nothing changed: nothing said', '', Log_Edit::outcome( $room( array
 check_same( 'later', 'The bath moves to 01-08-27.', Log_Edit::outcome( $room( array() ), $room( array( 1 => $at( '2027-01-08' ) ) ), 'b5', $t ) );
 check_same( 'earlier, not yet on the plan', 'The bath moves to 01-02-27.', Log_Edit::outcome( $room( array( 1 => $at( '2027-01-08' ) ) ), $room( array( 1 => $at( '2027-01-02' ) ) ), 'b5', $t ) );
 check_same( 'groups on different days', 'The baths are now 12-31-26 and 01-02-27.', Log_Edit::outcome( $room( array( 1 => $at( '2027-01-08' ), 2 => $at( '2027-01-08' ) ) ), $room( array( 2 => $at( '2027-01-02' ) ) ), 'b5', $t ) );
+$close = array( 'courses' => array( 'x' => array( 'rule' => array( 'gap' => 6 ), 'per_group' => array( array( 'counted' => array( array( 'date' => '2026-12-23' ) ) ) ) ) ) );
+check_same( 'a dose too early for the run moves the bath: the reason in front', 'The run does not count it: its doses are 6 days apart or more. The bath moves to 01-08-27.', Log_Edit::outcome( $room( array() ), $room( array( 1 => $at( '2027-01-08' ) ), $close ), 'b5', $t, array( 'x' ), '2026-12-28' ) );
 check_same( 'held now', 'These fish read “QT not started” now: the red box asks.', Log_Edit::outcome( $room( array() ), $room( array(), array( 'held' => array( 1 ) ) ), 'b5', $t ) );
 check_same( 'held no longer', 'Their QT counts as started.', Log_Edit::outcome( $room( array(), array( 'held' => array( 1 ) ) ), $room( array() ), 'b5', $t ) );
 check_same( 'a red line again', 'A red line is open again at the top of To do.', Log_Edit::outcome( $room( array() ), array( 'items' => array( array( 'water' => 'b5' ) ) ) + $room( array() ), 'b5', $t ) );

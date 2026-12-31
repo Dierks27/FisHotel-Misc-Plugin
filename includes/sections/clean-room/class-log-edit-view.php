@@ -79,6 +79,36 @@ class Log_Edit_View {
 	}
 
 	/**
+	 * The answer of a dose or reading of an earlier day (or of Put back here)
+	 * when the line it was pressed on is gone, or it was pressed at the foot:
+	 * in its block, above the foot — the page comes back where it was
+	 * scrolled to, and its top is often out of sight.
+	 *
+	 * @param array $block A To do block.
+	 * @param array $said  text, ok, at ("<block>|<key>"), late ( empty = no answer).
+	 * @return string '' = none, or it stands on its line or with the reading box already.
+	 */
+	public static function answer( array $block, array $said ) {
+		if ( empty( $said['late'] ) ) {
+			return '';
+		}
+		$bits = explode( '|', (string) $said['at'], 2 );
+		$temp = 'temp' === (string) $block['type'];
+		if ( ! in_array( $bits[0], $temp ? array( 't' . (int) $block['number'], 's' . (int) $block['setup_id'] ) : array( 'b' . (int) $block['building_id'] ), true ) ) {
+			return '';
+		}
+		if ( ! isset( $bits[1] ) && ! empty( $block['reading']['show'] ) ) {
+			return '';
+		}
+		foreach ( isset( $bits[1] ) ? (array) $block['items'] : array() as $item ) {
+			if ( 'feed' !== (string) $item['scope'] && (string) $item['key'] === $bits[1] ) {
+				return '';
+			}
+		}
+		return '<div class="fishotel-misc-notice fh-cr-flash fh-cr-late__kept fishotel-misc-notice--' . ( ! empty( $said['ok'] ) ? 'success' : 'warning' ) . '" role="' . ( ! empty( $said['ok'] ) ? 'status' : 'alert' ) . '">' . esc_html( $said['text'] ) . '</div>';
+	}
+
+	/**
 	 * The folded line at the foot of a block: a dose or reading of an
 	 * earlier day that is on no line of today's list, and today's entries of
 	 * that water, each with a way to its row in History.
@@ -97,6 +127,9 @@ class Log_Edit_View {
 			foreach ( $meds as $med ) {
 				$options .= '<option value="' . esc_attr( 'med:' . $med['key'] ) . '" data-units="' . esc_attr( implode( ' ', $med['units'] ) ) . '" data-unit="' . esc_attr( $med['unit'] ) . '">' . esc_html( $med['label'] ) . '</option>';
 			}
+			foreach ( (array) ( $block['late']['steps'] ?? array() ) as $step ) {
+				$options .= '<option value="' . esc_attr( 'step:' . $step['key'] ) . '">' . esc_html( $step['label'] ) . '</option>'; // Ticked for that day, no amount.
+			}
 			$html .= self::form(
 				$block['late'],
 				'pick',
@@ -113,7 +146,7 @@ class Log_Edit_View {
 			$html .= '<p class="fh-cr-late__head">' . esc_html__( 'Logged in this water today:', 'fishotel-misc-plugin' ) . '</p><ul class="fh-cr-late__today">';
 			foreach ( $block['logged'] as $entry ) {
 				$html .= '<li>' . esc_html( $entry['at'] . '  ' . $entry['text'] ) . ' · ' . ( 'removed' === $entry['kind']
-					? '<button type="button" class="button-link fh-cr-log-back" data-id="' . esc_attr( $entry['id'] ) . '" data-sig="' . esc_attr( $entry['sig'] ) . '">' . esc_html__( 'Put back', 'fishotel-misc-plugin' ) . '</button>'
+					? '<button type="button" class="button-link fh-cr-log-back" data-id="' . esc_attr( $entry['id'] ) . '" data-sig="' . esc_attr( $entry['sig'] ) . '" data-water="' . esc_attr( self::water( $block ) ) . '">' . esc_html__( 'Put back', 'fishotel-misc-plugin' ) . '</button>'
 					: self::link( $entry['id'], $entry['at'] . ' ' . $entry['text'] ) ) . '</li>';
 			}
 			$html .= '</ul>';
@@ -136,11 +169,15 @@ class Log_Edit_View {
 		if ( (int) $item['entry'] > 0 ) {
 			return ' ' . self::link( (int) $item['entry'], (string) $item['label'] );
 		}
-		$water = 'temp' === (string) $block['type'] ? 's' . (int) $block['setup_id'] : 'b' . (int) $block['building_id'];
+		$water = self::water( $block );
 		return ' <a class="fh-cr-log-edit" href="' . esc_url( Log_Edit::history_url( array( 'water' => $water, 'show' => 'treat' ) ) ) . '">' . esc_html__( 'Edit', 'fishotel-misc-plugin' ) . '</a>';
 	}
 
 	/* ---- the parts -------------------------------------------------- */
+
+	private static function water( array $block ) {
+		return 'temp' === (string) $block['type'] ? 's' . (int) $block['setup_id'] : 'b' . (int) $block['building_id'];
+	}
 
 	private static function link( $id, $what ) {
 		/* translators: %s: the entry */

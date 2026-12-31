@@ -916,11 +916,12 @@
 	/**
 	 * What a dose or reading of an earlier day posts from the phone (pure;
 	 * 0.46.44): the desk's own act, the water the list showed (a temporary
-	 * tank by late_tank: `tank` is the page's own), the day, and what. The
+	 * tank by late_tank: `tank` is the page's own), the day, and what (a line
+	 * of the schedule: its key alone, ticked for that day). The
 	 * server checks everything and works nothing out from what is posted.
 	 *
 	 * @param {Object} late  The water: scope, building, tank, water.
-	 * @param {string} what  line | reading | med:<key>.
+	 * @param {string} what  line | reading | med:<key> | step:<key>.
 	 * @param {Object} draft day, value, key, boxes: [{med, value, unit}].
 	 * @param {string} sure  What the server asked about last ('' = nothing).
 	 * @return {Object}
@@ -936,6 +937,9 @@
 				out['amounts[' + box.med + ']'] = trim(box.value);
 				out['units[' + box.med + ']'] = String(box.unit || '');
 			});
+		} else if (what.indexOf('step:') === 0) {
+			out.what = 'step';
+			out.key = what.slice(5);
 		} else if (what === 'reading') {
 			out.value = trim(first.value);
 		} else {
@@ -1636,9 +1640,9 @@
 	/*
 	 * 'expired', 'bad', 'offline' and 'offlineRead' are post()'s own
 	 * markers, on an error without `data`. A refusal — the server's words,
-	 * with `data` — is said as it came, whatever it says.
+	 * with `data` — is said as it came, whatever it says (whole: as say()).
 	 */
-	function sayFailed(err) {
+	function sayFailed(err, whole) {
 		var msg = err && err.message ? err.message : t('error', 'Something went wrong.');
 		var mark = err && typeof err.data === 'undefined' ? msg : '';
 		if (mark === 'expired') {
@@ -1658,7 +1662,7 @@
 		if (mark === 'offlineRead') {
 			msg = t('offlineRead', 'No connection. Try again.');
 		}
-		say(msg, null, true);
+		say(msg, null, true, null, null, whole && !!err && typeof err.data !== 'undefined');
 	}
 
 	function busy(on) {
@@ -1679,7 +1683,8 @@
 	 *
 	 * In it, from the left: the Undo — only while there is something to
 	 * undo —, then the words on one line, cut with "…" (a tap on them
-	 * opens the whole message: openMessage()), and along its lower edge a
+	 * opens the whole message: openMessage(); the long answers of 0.46.44
+	 * on up to three smaller lines), and along its lower edge a
 	 * thin bar that runs out with a message's seconds.
 	 *
 	 *   - A write that can be undone: its words and a filled "↶ Undo" for
@@ -1715,6 +1720,7 @@
 	var QT_START_MAX_LATE = 14;
 	var UNDO_GUARD = 700;
 	var ERROR_SECONDS = 4;
+	var LONG_SECONDS = 12; // A long refusal or question of 0.46.44, up to three lines.
 
 	// The line itself comes with the page (views/front-desk.php), so it is there from the first paint.
 	var statusEl = document.getElementById('fh-fd-status') || el('div', { id: 'fh-fd-status', class: 'fh-fd-status' });
@@ -1776,7 +1782,7 @@
 		var undo = state.undo;
 		if (note) {
 			// held: an Undo that is still good waits behind these words; its place is kept for it.
-			return { kind: note.error ? 'error' : 'ok', text: note.text, ago: '', undo: null, held: !!undo, fresh: false, from: note.at, to: note.until };
+			return { kind: note.error ? 'error' : 'ok', text: note.text, ago: '', undo: null, held: !!undo, fresh: false, from: note.at, to: note.until, whole: !!note.whole };
 		}
 		var fresh = undo ? undo.at + undoSeconds() * 1000 : 0;
 		if (undo && now < fresh) {
@@ -1795,7 +1801,7 @@
 		root.clearTimeout(state.timers.line);
 		root.clearInterval(state.timers.lineBar);
 
-		statusEl.className = 'fh-fd-status' + (m.kind ? ' is-' + m.kind : '');
+		statusEl.className = 'fh-fd-status' + (m.kind ? ' is-' + m.kind : '') + (m.whole ? ' is-long' : '');
 		if (wordsEl.textContent !== m.text) {
 			wordsEl.textContent = m.text;
 		}
@@ -1842,17 +1848,19 @@
 	 * Say it in the status line. undoIds: the write can be undone. isError:
 	 * the error colour, and whatever can still be undone is kept for
 	 * after. onTap: what a tap on the words does instead of opening them
-	 * (the reload of an expired session).
+	 * (the reload of an expired session). whole (0.46.44): a long answer
+	 * whose end counts — on up to three smaller lines inside the line's one
+	 * height, a refusal kept LONG_SECONDS.
 	 */
-	function say(message, undoIds, isError, onTap, undoLabel) {
+	function say(message, undoIds, isError, onTap, undoLabel, whole) {
 		var now = Date.now();
 		closeMessage();
 		if (isError) {
-			state.note = { text: message, error: true, at: now, until: onTap ? 0 : now + ERROR_SECONDS * 1000, tap: onTap || null };
+			state.note = { text: message, error: true, at: now, until: onTap ? 0 : now + (whole ? LONG_SECONDS : ERROR_SECONDS) * 1000, tap: onTap || null, whole: !!whole };
 		} else {
 			var ids = undoIds && undoIds.length ? undoIds : null;
 			state.undo = ids ? { ids: ids, label: undoLabel || message, text: message, at: now } : null;
-			state.note = ids ? null : { text: message, error: false, at: now, until: now + undoSeconds() * 1000, tap: null };
+			state.note = ids ? null : { text: message, error: false, at: now, until: now + undoSeconds() * 1000, tap: null, whole: !!whole };
 			state.last = { text: message, at: now };
 		}
 		tell(message);
@@ -5285,7 +5293,7 @@
 		} } });
 		bits.push(el('label', { for: id + '-day', text: t('missedDayLabel', 'Day') }));
 		bits.push(dayInput(id + '-day', late, draft, function () { save.textContent = lateSay(how.say, draft.day); }));
-		(how.boxes || []).forEach(function (box, at) {
+		(how.noAmount && how.noAmount(draft) ? [] : how.boxes || []).forEach(function (box, at) {
 			var typed = draft.boxes[at];
 			var units = how.unitsOf ? how.unitsOf(draft) : box.units;
 			bits.push(el('label', { for: id + '-' + at, text: box.name || t('missedAmountLabel', 'Amount') }));
@@ -5329,6 +5337,7 @@
 					var med = medOf(draft);
 					return med ? med.units : [];
 				},
+				noAmount: function (draft) { return String(draft.what).indexOf('step:') === 0; }, // A line of the schedule: ticked for that day.
 				before: function (draft) {
 					draft.what = draft.what || 'reading';
 					return el('div', { class: 'fh-fd-late__what' }, [
@@ -5339,6 +5348,8 @@
 							renderKeepingScroll();
 						} } }, [el('option', { value: 'reading', selected: draft.what === 'reading' ? 'selected' : null, text: t('missedValueLabel', 'Copper reading') })].concat(meds.map(function (med) {
 							return el('option', { value: 'med:' + med.key, selected: draft.what === 'med:' + med.key ? 'selected' : null, text: med.label });
+						})).concat((block.late.steps || []).map(function (step) {
+							return el('option', { value: 'step:' + step.key, selected: draft.what === 'step:' + step.key ? 'selected' : null, text: step.label });
 						})))
 					]);
 				}
@@ -5364,7 +5375,7 @@
 		return node;
 	}
 
-	/* One of today's entries: its day, amount, reading or text — or it never happened. */
+	/* One of the entries logged today (for today or an earlier day): its day, amount, reading or text — or it never happened. */
 	function renderEntry() {
 		var p = state.pending || {};
 		var entry = null;
@@ -5450,7 +5461,7 @@
 			state.pending = null;
 			state.view = after;
 			renderKeepingScroll();
-			say(data.message || t('saved', 'Saved'), null);
+			say(data.message || t('saved', 'Saved'), null, false, null, null, true);
 		}).catch(function (err) {
 			var more = err && err.data ? err.data : null;
 			if (more && more.ask) {
@@ -5463,7 +5474,7 @@
 				}
 				renderKeepingScroll();
 			}
-			sayFailed(err);
+			sayFailed(err, true);
 		}).then(function () {
 			state.sending = false;
 			busy(false);

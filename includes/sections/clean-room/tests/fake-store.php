@@ -597,7 +597,7 @@ class Fake_Store {
 			if ( null !== \FisHotel\Misc\Sections\Clean_Room\Log_Edit::parse_trace( (string) $row['note'] ) ) {
 				continue;
 			}
-			if ( 'treat' === (string) ( $filter['what'] ?? '' ) && ! in_array( $row['kind'], array( 'copper', 'dose', 'test', 'water_change' ), true ) ) {
+			if ( 'treat' === (string) ( $filter['what'] ?? '' ) && ! in_array( $row['kind'], array( 'copper', 'dose', 'test', 'water_change' ), true ) && ! \FisHotel\Misc\Sections\Clean_Room\Log_Edit::is_removed( $row ) ) {
 				continue;
 			}
 			$tank = $row['tank_id'] ? $this->tank( $row['tank_id'] ) : null;

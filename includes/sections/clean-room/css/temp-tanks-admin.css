@@ -1010,6 +1010,7 @@ span.fh-cr-todo-tank.is-done {
 }
 
 .fh-cr-late__unit[hidden],
+.fh-cr-late__box[hidden],
 .fh-cr-late__said:empty {
 	display: none;
 }
