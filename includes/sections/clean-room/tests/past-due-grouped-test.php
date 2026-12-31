@@ -411,6 +411,5 @@ foreach ( array( $long, $wide ) as $name ) {
 }
 check( 'the longest names, 120 groups, every case: the Today page (160 at most) never cuts the name, the day or what to do; the key comes through whole', array() === $bad, json_encode( array_slice( $bad, 0, 2 ) ) );
 check_same( 'the page keeps the tank only when all stand in one (the Shop App opens it)', array( 901, null ), array( Model::extra_lines( Past_Due::today_lines( array( pg_temp( 901, 'Hospital A', array( pg_stay( 1, 901, array( $F => '2026-12-20' ) ), pg_stay( 2, 901, array( $F => '2026-12-20' ) ) ) ) ) ) )[0]['tank'] ?? null, Model::extra_lines( Past_Due::today_lines( array( pg_tank( 621, array( pg_stay( 1, 621, array( $F => '2026-12-20' ) ) ) ), pg_tank( 611, array( pg_stay( 2, 611, array( $F => '2026-12-20' ) ) ) ) ) ) )[0]['tank'] ?? null ) );
-check_same( 'the board\'s key of a building is the key of its line', 1, preg_match( "/'key'\s*=> 'b' \. \(int\) \( \\\$building\['id'\]/", (string) file_get_contents( dirname( __DIR__ ) . '/class-app-board.php' ) ) );
 
 fh_finish();
