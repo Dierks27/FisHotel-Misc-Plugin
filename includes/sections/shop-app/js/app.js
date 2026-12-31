@@ -328,13 +328,26 @@
 
 	/**
 	 * Which overview screen an address asks for: "#today" → 'today',
-	 * "#board" → 'board', anything else → ''.
+	 * "#board" (or "#board-b6", the Board at one building) → 'board',
+	 * anything else → ''.
 	 *
 	 * @param {string} hash location.hash.
 	 * @return {string}
 	 */
 	function screenFromHash(hash) {
-		var m = /^#(today|board)$/.exec(String(hash || ''));
+		var m = /^#(?:(today)|(board)(?:-b[1-9]\d*)?)$/.exec(String(hash || ''));
+		return m ? m[1] || m[2] : '';
+	}
+
+	/**
+	 * The building "#board-b6" opens the Board at: 'b6' (the key the server
+	 * gives a building on the Board), '' for the whole Board.
+	 *
+	 * @param {string} hash location.hash.
+	 * @return {string}
+	 */
+	function systemFromHash(hash) {
+		var m = /^#board-(b[1-9]\d*)$/.exec(String(hash || ''));
 		return m ? m[1] : '';
 	}
 
@@ -368,6 +381,7 @@
 		deadlineFrom: deadlineFrom,
 		waterToday: waterToday,
 		screenFromHash: screenFromHash,
+		systemFromHash: systemFromHash,
 		ownUrl: ownUrl
 	};
 
@@ -980,6 +994,12 @@
 						body.appendChild(el('p', { class: 'fh-sa-screen__note' + (reply.data.mayChange ? '' : ' is-view-only'), text: reply.data.note }));
 					}
 					body.appendChild(key === 'today' ? drawToday(reply.data) : drawBoard(reply.data));
+					// Came from a building's line on Today ("#board-b6"): straight to that building.
+					var at = key === 'board' ? systemFromHash(root.location.hash) : '';
+					var there = at ? document.getElementById('fh-sa-system-' + at) : null;
+					if (there) {
+						there.scrollIntoView();
+					}
 					return;
 				}
 				if (reply === 0) {
@@ -1166,7 +1186,7 @@
 					node.appendChild(el('p', { class: 'fh-sa-sub', text: t('noTanksArea', 'Nothing set up here.') }));
 				}
 				(area.systems || []).forEach(function (system) {
-					node.appendChild(el('div', { class: 'fh-sa-system' }, [
+					node.appendChild(el('div', { class: 'fh-sa-system', id: system.key ? 'fh-sa-system-' + system.key : null }, [
 						el('h3', { class: 'fh-sa-system__title', text: system.label }),
 						system.meta ? el('p', { class: 'fh-sa-system__meta', text: system.meta }) : null,
 						system.doses ? el('p', { class: 'fh-sa-system__meta', text: system.doses }) : null,

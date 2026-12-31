@@ -226,6 +226,7 @@ class App_Board {
 		}
 
 		return array(
+			'key'    => 'b' . (int) ( $building['id'] ?? 0 ), // A building's line on the app's Today opens the Board here (0.46.45).
 			'label'  => (string) $entry['label'],
 			'meta'   => implode( ' · ', Admin::system_meta( $building, (array) $entry['tanks'], $protocols ) ),
 			'status' => $status,

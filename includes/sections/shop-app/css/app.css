@@ -1209,6 +1209,7 @@ a.fh-sa-order__number {
 
 .fh-sa-system {
 	margin: 0 0 14px;
+	scroll-margin-top: calc(12px + env(safe-area-inset-top, 0px)); /* Opened at a building ("#board-b6"): its title clear of the phone's top edge. */
 }
 
 .fh-sa-system__title {
