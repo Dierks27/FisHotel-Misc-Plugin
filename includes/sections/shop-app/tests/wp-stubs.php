@@ -1153,6 +1153,18 @@ function fh_cookies_set() {
 }
 
 /**
+ * A text without its random ids, hashes, signatures and times: every run of ten
+ * or more hex digits becomes "#". A search for a PIN of four digits reads this:
+ * the same four digits turn up by chance in long random hex.
+ *
+ * @param string $text Text.
+ * @return string
+ */
+function fh_without_random( $text ) {
+	return (string) preg_replace( '/(?<![A-Za-z0-9])[a-f0-9]{10,}(?![A-Za-z0-9])/', '#', (string) $text );
+}
+
+/**
  * A browser's cookie jar after the pretend response: what it had, plus
  * what was set, minus what was deleted.
  *

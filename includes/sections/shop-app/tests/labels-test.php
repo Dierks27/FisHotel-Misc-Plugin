@@ -103,7 +103,7 @@ check( 'never stored: the Front Desk\'s own no-cache headers, and page-cache plu
 check( 'the app\'s bar is added: who is unlocked, on which device, the session\'s end', is_array( $app ) && 'frontdesk' === $app['mode'] && 'Sam' === $app['session']['person'] && 'Shop tablet' === $app['device'] && 7200 === $app['session']['expires'] - $app['session']['now'] );
 check( '… with what it needs to stand between the page and the network', 'https://shop.example.test/wp-admin/admin-ajax.php' === $app['urls']['ajax'] && $fd['ajaxUrl'] === $app['urls']['ajax'] && 'fishotel_cleanroom_act' === $app['write'] && 'fh_save_id' === $app['saveField'] && in_array( 'fishotel_cleanroom_screen', $app['actions'], true ) );
 check( '… added before </body>, after the Front Desk\'s own script, once', 1 === substr_count( $open['page'], 'window.fhShopApp = ' ) && strpos( $open['page'], 'window.fhFrontDesk = ' ) < strpos( $open['page'], 'window.fhShopApp = ' ) && strpos( $open['page'], 'window.fhShopApp = ' ) < strripos( $open['page'], '</body>' ) );
-check( '… and the bar holds no PIN, no token, no cookie value and no user id', false === strpos( json_encode( $app ), '4821' ) && ! isset( $app['user_id'] ) && 1 === preg_match( '/^[a-f0-9]{16}$/', $app['session']['account'] ) );
+check( '… and the bar holds no PIN, no token, no cookie value and no user id', false === strpos( fh_without_random( json_encode( $app ) ), '4821' ) && ! isset( $app['user_id'] ) && 1 === preg_match( '/^[a-f0-9]{16}$/', $app['session']['account'] ) );
 $without_bar = preg_replace( '/<style id="fh-sa-style">.*?<\/script><\/body>/s', '</body>', $open['page'] );
 $as_manager  = fh_page( array( 'shop_app' => false, 'native' => 'manager', 'uri' => $label ) );
 $strip       = static function ( $page ) {

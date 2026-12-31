@@ -168,7 +168,7 @@ $response = App::respond( 'unlock', 'POST' );
 $body     = json_decode( $response['body'], true );
 $jar      = fh_jar( $jar );
 check( 'the right PIN: ok, a session cookie, and the state now says who', true === $body['ok'] && isset( $jar[ Http::cookie_name( Http::SESSION ) ] ) && 'Sam Shore' === $body['state']['session']['person'] && 7200 === $body['state']['session']['expires'] - $body['state']['session']['now'] && 'last_use' === $body['state']['session']['mode'] );
-check( 'the answer carries no PIN, no token and no user id', false === strpos( $response['body'], '4821' ) && false === strpos( $response['body'], $jar[ Http::cookie_name( Http::DEVICE ) ] ) && ! isset( $body['state']['session']['user_id'] ) && 1 === preg_match( '/^[a-f0-9]{16}$/', $body['state']['session']['account'] ) );
+check( 'the answer carries no PIN, no token and no user id', false === strpos( fh_without_random( $response['body'] ), '4821' ) && false === strpos( $response['body'], $jar[ Http::cookie_name( Http::DEVICE ) ] ) && ! isset( $body['state']['session']['user_id'] ) && 1 === preg_match( '/^[a-f0-9]{16}$/', $body['state']['session']['account'] ) );
 check( 'in this test the Clean Room has no tables: the app says so instead of showing an empty picker', false === $body['state']['frontDesk']['available'] && false !== strpos( $body['state']['frontDesk']['reason'], 'tables are missing' ) && null === $body['state']['home'] );
 
 fh_request( array( 'method' => 'POST', 'uri' => '/?fh_shop_app=lock', 'cookies' => $jar ) );
