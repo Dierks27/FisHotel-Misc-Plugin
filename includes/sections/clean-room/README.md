@@ -3172,7 +3172,8 @@ customer texts are not touched.
 - A correction that makes the quarantine longer can open a red line for a step
   of a day in between. It is true to the schedule: answer it.
 - Copper of the QT start day logged two or more days later: the days between
-  are judged for nothing, as with the red box's own "log it now".
+  are judged for nothing, as with the red box's own "log it now" (so a copper
+  test missed on one of them is no red line, and a due one is not "overdue").
 - A dose removed and put back does not bring back a "Done late" that went with
   it: answer the red line again.
 - Two buildings are two presses.

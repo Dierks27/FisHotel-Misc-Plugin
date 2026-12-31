@@ -841,7 +841,13 @@ class Log_Edit {
 	 * @return array<string, array> Protocol::tick_key() => step.
 	 */
 	public static function step_lines( array $steps, array $meds ) {
-		$out = array();
+		$meds = array_filter(
+			$meds,
+			static function ( $medication ) {
+				return empty( $medication['retired'] ); // Not in use any more: no choice of the folded line either.
+			}
+		);
+		$out  = array();
 		foreach ( $steps as $step ) {
 			$label = (string) ( $step['label'] ?? '' );
 			$kind  = (string) ( $step['kind'] ?? '' );

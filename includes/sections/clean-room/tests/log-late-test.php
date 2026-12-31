@@ -161,6 +161,10 @@ check_same( 'yesterday\'s line is not on today\'s list', null, le_item( $s, '202
 $steps = le_block( $s, '2026-12-23', $water )['late']['steps'];
 check( 'the folded line offers it, and the one whose medications are not on the list', array() === array_diff( array( $combo, 'Furan-2' ), array_column( $steps, 'label' ) ), json_encode( $steps ) );
 check_same( 'the shop\'s 14 Day CM has none: every dose of it is a medication of the list', array(), le_block( $s, '2026-12-23', 'b5' )['late']['steps'] );
+$was = \FisHotel\Misc\Sections\Clean_Room\Medications::current();
+check_same( 'a dose line of a medication no longer in use is offered as a line', array( array(), array( 'testaway' ) ), array_map( static function ( $meds ) {
+	return array_keys( Log_Edit::step_lines( array( Protocol::step( 'Testaway', 'dose', 5, 0, null, 'any', '' ) ), $meds ) );
+}, array( $was, array_merge( $was, array( 'testaway' => array( 'retired' => true ) + $was['testaway'] ) ) ) ) );
 $r = le_late( $s, '2026-12-23', $water, 'step', '2026-12-22', array( 'key' => Protocol::tick_key( $combo ) ) );
 check_same( 'ticked on that day, as its Done ticks it', array( "Logged for 12-22-26: $combo (entered 12-23-26).", 'water_change', null, $combo, Store::site_noon_utc( '2026-12-22' ), (int) $setup ), array( $r['message'], le_last( $s )['kind'], le_last( $s )['value'], le_last( $s )['note'], le_last( $s )['logged_at'], (int) le_last( $s )['setup_id'] ) );
 $n = count( $s->logs );
