@@ -165,6 +165,7 @@ php  includes/sections/clean-room/tests/public-facts-test.php
 php  includes/sections/clean-room/tests/public-store-test.php
 php  includes/sections/clean-room/tests/line-dates-test.php
 php  includes/sections/clean-room/tests/past-due-test.php
+php  includes/sections/clean-room/tests/past-due-grouped-test.php # 0.46.45: a late building is ONE line on Today and To do; its link, its fold, one / two / five days late, moved group by group
 php  includes/sections/clean-room/tests/bulk-ready-test.php   # 0.46.32: an early Ready to ship day is a grey note, never action needed; what customers see pinned; the Fish groups tab's bulk Ready to ship day
 php  includes/sections/clean-room/tests/short-notes-test.php  # short notes in narrow places: "early (your choice)", "own date", past-due heads; the whole sentence on hover and a tap
 php  includes/sections/clean-room/tests/app-board-test.php
@@ -3130,6 +3131,17 @@ system temp directory (`FH_TEST_TMP` overrides).
   again" for a group holding fish for orders, a store that throws on the
   Nth write (the rest still set, a write that went in counted), and the
   request past the nonce ("manual" entry, the flash for the reloaded tab).
+- **past-due-grouped-test.php** — one line per water and case (0.46.45,
+  `Past_Due::todo_list()['entries']`): 59 invented groups in two buildings one
+  day past the move are two lines on Today and two closed folds on To do;
+  each link shows exactly its groups on the Fish groups tab (`?building=`,
+  the case; sanitised, two ticks to clear, a bulk tick box per group); one,
+  two and five days late; the count falls as groups are moved, the last one is
+  named with its tank, then the building is gone; several move days; fish not
+  due yet in the same building; a temporary tank; the other cases word for
+  word; a group with two cases; sixty random rooms where no case may be lost,
+  doubled or made up; eight then "N more"; the longest names through the Today
+  page's 160 cut.
 - **past-due-test.php** — ACTION NEEDED (0.46.30, `Past_Due`): the rule
   itself — (a) Finished QT planned and passed while in a Spa tank, not on
   the day itself, not before Received, not once recorded; (b) the Ready to

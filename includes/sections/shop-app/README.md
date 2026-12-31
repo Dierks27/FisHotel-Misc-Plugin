@@ -77,7 +77,10 @@ full version seen by everyone, only edited by certain folks"):
   "No Ready to ship day set yet" on a Board card opens the Fish groups
   page only with the mark. The app's own
   screens (the day's list, a tank's screen, every Board card) open for
-  everybody, as they always did. Refresh only drops the Today page's own
+  everybody, as they always did; so does a building's past-due line on Today
+  ("Building 600 is due to be moved to the Clean Room…", 0.46.45): the Board
+  at that building (`#board-b6`), or the tank when its fish groups all stand
+  in one. Refresh only drops the Today page's own
   cache, for everybody.
 - **The mark's default:** ON for the owner's own entry, OFF for everybody
   else, until the owner ticks or unticks somebody. The owner is known only

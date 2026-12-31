@@ -343,13 +343,55 @@ cleared, sale date, check-in) where it describes code; the screens say:
   room, a red "Action needed: <fish>, tank 522: Clean Room move was due
   11-16-26 — still in the Spa; Ready to ship was due 12-01-26 — still in
   the Spa" line per group (linked to its row on the Fish groups tab; the
-  most overdue first, eight at most, then "N more"). Old fish never flood
+  most overdue first, eight at most, then "N more") — since 0.46.45 only
+  for a group that is late ALONE in its water, else one line per building
+  or temporary tank (*One line per building*, below). Old fish never flood
   the list or the To do tab: a group whose only reason is (c) and whose
   fish are on no invoice and no order is counted in ONE line ("Action
   needed: 3 fish groups have no Ready to ship day, and their suggested
   day has passed"), and the (d) groups in another ("… have no Finished QT
   day recorded"); a (c) group with fish on an invoice or an order keeps
   its own line (the Today page takes up to 24 lines from all sections).
+- **One line per building** (0.46.45; the owner, one day after a move day:
+  "I am getting slammed with warnings … Just one saying BUILDING xxx is due
+  to be moved would be fine"). Today, the Shop App's Today and To do's *Past
+  due* card say a case once per water (`Past_Due::todo_list()['entries']`,
+  `gather()`): a building, or a temporary tank by the name To do gives it.
+  Two or more groups of one water with the same case are one entry with the
+  earliest day; the count is under it:
+  - `finish`: "Building 600 is due to be moved to the Clean Room (since
+    12-30-26)" — "12 fish groups in 4 tanks are still in the Spa. Moving them
+    to Clean Room tanks records Finished QT." With fish in it that are not due
+    yet: "3 of its 4 fish groups, in 2 tanks, are due and still in the Spa.
+    …";
+  - `ready_spa`: "Building 600: 2 fish groups have reached their Ready to ship
+    day (since 12-28-26)";
+  - `finish_after_ready`: "Building 600: Clean Room move now 01-05-27, after
+    the Ready to ship day of 2 fish groups" ("now from …" when they have
+    several days);
+  - `suggested`, fish a customer waits for: "Building 200: 2 fish groups have
+    no Ready to ship day (suggested since 12-10-26)".
+  A group late for two things counts in both. A case only one group of the
+  water has stays that group's own line, with only what no other line says; a
+  water with one group past due reads as before 0.46.45. `suggested` with
+  nobody waiting and `record` stay the one count line each. The most overdue
+  first, the move first on one day, then by building number; eight, then "N
+  more fish groups" ("more is past due, for N fish groups" when some of them
+  are named above for something else). A name too long for the 160 characters
+  of a Today line: the temporary tank is said without the name typed for it
+  ("TEMP 1 · 901"), never cut.
+  The link opens the Fish groups tab with exactly those groups:
+  `?building=<building id>` (its tick says "Building 600 only") or `?tank=`,
+  and `?past_due=` with the case (`finish`, `finish_after_ready`, `ready_spa`,
+  `promised` = no Ready to ship day and a customer waits); each tick clears
+  its filter, the bulk tick boxes tick what is shown. On To do each entry folds
+  its groups in a closed "show the 12 fish groups", every one linked to its
+  row, with its day when the days differ. The entry is what keeps a move on To
+  do after its planned day: it is there every day until the last fish is moved.
+  In the Shop App the line opens the Board at that building
+  (`#board-b<building id>`), or the tank when they all stand in one. The rows,
+  the Board, the counters, the phone's tank screens and `reasons()` are as they
+  were.
   Dark red, calm, and readable: the tag is white on #8e1b1b (9.9:1), the
   sentence #ffb4a8 on the dark pages (about 9:1) and #8e1b1b on the
   light product screen; in the dark admin look the counter stays
