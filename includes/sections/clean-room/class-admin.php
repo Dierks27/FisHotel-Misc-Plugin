@@ -301,6 +301,7 @@ class Admin {
 			$show_closed  = isset( $_GET['closed'] ) && '1' === (string) wp_unslash( $_GET['closed'] ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 			$filters      = self::filters_from_request( $_GET ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 			$stays        = self::stays_tab_rows( $store, $filters, $today, $settings );
+			$building_name = $filters['building_id'] > 0 ? self::building_name( $store, $filters['building_id'] ) : ''; // The words of its tick.
 			$closed_stays = $show_closed ? $store->closed_stays( $today, $settings ) : array();
 			$csv_url      = self::csv_url( $show_closed );
 			$xlsx_url     = Admin_Workbook::export_url( 'stays', 'xlsx', $show_closed ? array( 'closed' => '1' ) : array() );
@@ -360,12 +361,14 @@ class Admin {
 	 * area / species / ready (for sale today) / needs_id (the fish still to
 	 * identify) / no_sale (the groups without a sale date) / tank (one
 	 * tank's groups, by its number — what a Board card links with) /
+	 * building_id (?building=, one building's groups, by its id: what a
+	 * building's past-due line links with, 0.46.45) /
 	 * past_due ('all' for ?past_due=1: every group ACTION NEEDED; 'record'
 	 * for ?past_due=record: those whose Finished QT day is to be recorded;
-	 * '' = no filter) from a request array.
+	 * one case: past_due_filter(); '' = no filter) from a request array.
 	 *
 	 * @param array $request $_GET-like.
-	 * @return array{area: string, species: string, ready: bool, needs_id: bool, no_sale: bool, tank: int, past_due: string}
+	 * @return array{area: string, species: string, ready: bool, needs_id: bool, no_sale: bool, tank: int, building_id: int, past_due: string}
 	 */
 	public static function filters_from_request( $request ) {
 		$request = is_array( $request ) ? $request : array();
@@ -383,13 +386,15 @@ class Admin {
 			'needs_id' => isset( $request['needs_id'] ) && is_scalar( $request['needs_id'] ) && '1' === (string) wp_unslash( $request['needs_id'] ),
 			'no_sale'  => isset( $request['no_sale'] ) && is_scalar( $request['no_sale'] ) && '1' === (string) wp_unslash( $request['no_sale'] ),
 			'tank'     => isset( $request['tank'] ) && is_scalar( $request['tank'] ) ? min( 99999, absint( wp_unslash( $request['tank'] ) ) ) : 0,
+			'building_id' => isset( $request['building'] ) && is_scalar( $request['building'] ) ? min( 999999999, absint( wp_unslash( $request['building'] ) ) ) : 0,
 			'past_due' => self::past_due_filter( $request['past_due'] ?? '' ),
 		);
 	}
 
 	/**
 	 * The past_due filter's value from a request: 'all', 'record',
-	 * 'suggested' or ''.
+	 * 'suggested', one case as a building's or a temporary tank's line
+	 * links it (Past_Due::FILTERS_LINE, 0.46.45), or ''.
 	 *
 	 * @param mixed $raw ?past_due=.
 	 * @return string
@@ -399,7 +404,20 @@ class Admin {
 		if ( '1' === $raw || Past_Due::FILTER_ALL === $raw ) {
 			return Past_Due::FILTER_ALL;
 		}
-		return in_array( $raw, array( Past_Due::FILTER_RECORD, Past_Due::FILTER_SUGGESTED ), true ) ? $raw : '';
+		return in_array( $raw, array_merge( array( Past_Due::FILTER_RECORD, Past_Due::FILTER_SUGGESTED ), Past_Due::FILTERS_LINE ), true ) ? $raw : '';
+	}
+
+	/**
+	 * What the Fish groups tab's building tick calls the building:
+	 * "Building 600", or its own name ('' for an id no building has).
+	 *
+	 * @param object $store       Store (or stand-in) with building().
+	 * @param int    $building_id Building id.
+	 * @return string
+	 */
+	public static function building_name( $store, $building_id ) {
+		$building = $store->building( (int) $building_id );
+		return is_array( $building ) ? Layout::building_label( $building ) : '';
 	}
 
 	/**
@@ -433,11 +451,10 @@ class Admin {
 	 * stays_tab_rows()).
 	 *
 	 * "Past due": the groups ACTION NEEDED (Past_Due, worked out by
-	 * stays_tab_rows()), or only those whose Finished QT day is to be
-	 * recorded.
+	 * stays_tab_rows()), or only those of one kind (Past_Due::passes()).
 	 *
 	 * @param array[] $stays   Hydrated stays (reserved: Reserve::with_counts(); past_due: Past_Due::annotate()).
-	 * @param array   $filters tank (number), no_sale, ready, past_due.
+	 * @param array   $filters tank (number), building_id, no_sale, ready, past_due.
 	 * @return array[]
 	 */
 	public static function narrow_stays( array $stays, array $filters ) {
@@ -445,12 +462,16 @@ class Admin {
 		$no_sale  = ! empty( $filters['no_sale'] );
 		$ready    = ! empty( $filters['ready'] );
 		$past_due = (string) ( $filters['past_due'] ?? '' );
-		if ( $tank <= 0 && ! $no_sale && ! $ready && '' === $past_due ) {
+		$building = (int) ( $filters['building_id'] ?? 0 );
+		if ( $tank <= 0 && $building <= 0 && ! $no_sale && ! $ready && '' === $past_due ) {
 			return $stays;
 		}
 		$out = array();
 		foreach ( $stays as $stay ) {
 			if ( $tank > 0 && (int) ( $stay['tank_number'] ?? 0 ) !== $tank ) {
+				continue;
+			}
+			if ( $building > 0 && (int) ( $stay['building_id'] ?? 0 ) !== $building ) {
 				continue;
 			}
 			if ( $no_sale && ! empty( $stay['sale_ready_date'] ) ) {
@@ -461,13 +482,7 @@ class Admin {
 				// fish left to sell — a group sold out (orders, by hand, unpaid invoices) is not; nor one still in the Spa.
 				continue;
 			}
-			if ( Past_Due::FILTER_ALL === $past_due && ! Past_Due::is( $stay ) ) {
-				continue;
-			}
-			if ( Past_Due::FILTER_RECORD === $past_due && ! Past_Due::has( $stay, Past_Due::RECORD ) ) {
-				continue;
-			}
-			if ( Past_Due::FILTER_SUGGESTED === $past_due && ! Past_Due::has( $stay, Past_Due::SUGGESTED ) ) {
+			if ( ! Past_Due::passes( $stay, $past_due ) ) {
 				continue;
 			}
 			$out[] = $stay;

@@ -414,7 +414,7 @@ $flash = '';
 ob_start();
 include FISHOTEL_MISC_PATH . 'includes/sections/clean-room/views/todo.php';
 $todo_html = (string) ob_get_clean();
-check( 'an "Action needed" block with one line per group (the tang, the goby), each linked to its group', 1 === preg_match( '/<section class="fh-cr-pastdue-list"/', $todo_html ) && 1 === preg_match( '/<a href="[^"]*tab=stays[^"]*tank=522[^"]*#fh-cr-stay-' . $ids['ab'] . '"/', $todo_html ) && 1 === preg_match( '/<a href="[^"]*tank=521[^"]*#fh-cr-stay-' . $ids['a'] . '"/', $todo_html ) );
+check( 'an "Action needed" block with the tang and the goby (behind building 500\'s one line, 0.46.45), each linked to its group', 1 === preg_match( '/<section class="fh-cr-pastdue-list"/', $todo_html ) && 1 === preg_match( '/<a href="[^"]*tab=stays[^"]*tank=522[^"]*#fh-cr-stay-' . $ids['ab'] . '"/', $todo_html ) && 1 === preg_match( '/<a href="[^"]*tank=521[^"]*#fh-cr-stay-' . $ids['a'] . '"/', $todo_html ) );
 check( '… the wrasse (no Ready to ship day, on no invoice and no order) in ONE line with a count, to the filtered list', 1 === preg_match( '/<a href="[^"]*past_due=suggested"><strong>1 fish group has no Ready to ship day, and its suggested day has passed<\/strong>/', $todo_html ) && false === strpos( $todo_html, '#fh-cr-stay-' . $ids['c'] . '"' ) );
 check( '… and ONE line for the old fish with no Finished QT day: "2 fish groups"', 1 === preg_match( '/2 fish groups in Clean Room tanks have no Finished QT day recorded/', $todo_html ) && 1 === preg_match( '/past_due=record/', $todo_html ) );
 
@@ -464,20 +464,22 @@ pd_fresh();
 $room  = $store->room( $today, $settings, $protocols );
 $lines = Past_Due::today_lines( $room['tanks'] );
 $keys  = array_column( $lines, 'key' );
-check_same( 'one line per group past due on a planned day (the oldest due first); the wrasse (no Ready to ship day, on no invoice) and the old fish as ONE line each', array( 'clean-room-pastdue-' . $ids['ab'], 'clean-room-pastdue-' . $ids['a'], 'clean-room-pastdue-suggested', 'clean-room-pastdue-record' ), $keys );
-$tang = $lines[0];
-check_same( 'the tang\'s line: under Fish room, red, its words', array( 'fish-room', 'bad', 'Action needed: Invented Spa Tang, tank 522: Clean Room move was due 11-16-26 — still in the Spa; Ready to ship was due 12-01-26 — still in the Spa' ), array( $tang['group'] ?? '', $tang['tone'] ?? '', $tang['text'] ?? '' ) );
-check( '… what to do in its detail, and a link straight to the group', 0 === strpos( (string) ( $tang['detail'] ?? '' ), 'Move the fish to a Clean Room tank when they are ready; that records Finished QT. Move the fish to a Clean Room tank, or change the Ready to ship day.' ) && 1 === preg_match( '/tab=stays.*tank=522.*#fh-cr-stay-' . $ids['ab'] . '$/', (string) ( $tang['url'] ?? '' ) ) );
+$b500  = (int) $store->tank_by_number( 521 )['building_id'];
+check_same( 'the tang and the goby, both late out of building 500: ONE line for the building (0.46.45); the tang\'s Ready to ship day its own; the wrasse (no Ready to ship day, on no invoice) and the old fish as ONE line each', array( 'clean-room-pastdue-b' . $b500 . '-finish', 'clean-room-pastdue-' . $ids['ab'], 'clean-room-pastdue-suggested', 'clean-room-pastdue-record' ), $keys );
+check_same( 'the building\'s line', array( 'fish-room', 'bad', 'Building 500 is due to be moved to the Clean Room (since 11-16-26)', '2 fish groups in 2 tanks are still in the Spa. Moving them to Clean Room tanks records Finished QT.', 2 ), array( $lines[0]['group'] ?? '', $lines[0]['tone'] ?? '', $lines[0]['text'] ?? '', $lines[0]['detail'] ?? '', $lines[0]['count'] ?? 0 ) );
+$tang = $lines[1];
+check_same( 'the tang\'s line: under Fish room, red, its words', array( 'fish-room', 'bad', 'Action needed: Invented Spa Tang, tank 522: Ready to ship was due 12-01-26 — still in the Spa' ), array( $tang['group'] ?? '', $tang['tone'] ?? '', $tang['text'] ?? '' ) );
+check( '… what to do in its detail, and a link straight to the group', 0 === strpos( (string) ( $tang['detail'] ?? '' ), 'Move the fish to a Clean Room tank, or change the Ready to ship day.' ) && 1 === preg_match( '/tab=stays.*tank=522.*#fh-cr-stay-' . $ids['ab'] . '$/', (string) ( $tang['url'] ?? '' ) ) );
 check( 'every line fits the Today page (160 characters)', max( array_map( static function ( $l ) { return max( strlen( $l['text'] ), strlen( $l['detail'] ) ); }, $lines ) ) <= 160 );
 $rec_line = end( $lines );
 check_same( 'the old fish: ONE line with a count, to the filtered list', array( 'Action needed: 2 fish groups in Clean Room tanks have no Finished QT day recorded', 2 ), array( $rec_line['text'] ?? '', $rec_line['count'] ?? 0 ) );
 check( '… linked to the Fish groups tab\'s "record the day" filter', 1 === preg_match( '/tab=stays.*past_due=record/', (string) ( $rec_line['url'] ?? '' ) ) );
 $many = array();
 for ( $i = 1; $i <= 14; $i++ ) {
-	$many[] = pd_stay( array( 'id' => 500 + $i, 'past_due' => Past_Due::reasons( pd_stay(), $today, '2026-11-28' ) ) );
+	$many[] = array( 'number' => 500 + $i, 'occupants' => array( pd_stay( array( 'id' => 500 + $i, 'tank_number' => 500 + $i, 'past_due' => Past_Due::reasons( pd_stay(), $today, '2026-11-28' ) ) ) ) ); // Each in its own water: nothing to gather.
 }
-$cut = Past_Due::today_lines( array( array( 'number' => 521, 'occupants' => $many ) ) );
-check_same( 'fourteen groups past due: eight lines, then "6 more" to the filtered list', array( 9, 'clean-room-pastdue-more', 'Action needed: 6 more fish groups past due' ), array( count( $cut ), end( $cut )['key'] ?? '', end( $cut )['text'] ?? '' ) );
+$cut = Past_Due::today_lines( $many );
+check_same( 'fourteen groups past due, each in its own water: eight lines, then "6 more" to the filtered list', array( 9, 'clean-room-pastdue-more', 'Action needed: 6 more fish groups past due' ), array( count( $cut ), end( $cut )['key'] ?? '', end( $cut )['text'] ?? '' ) );
 $with = Past_Due::with_today_lines( array( array( 'key' => 'clean-room-todo', 'text' => 'Tanks: 3 things to do' ), array( 'key' => 'clean-room-pastdue-7', 'text' => 'old' ) ), $lines );
 check( 'with_today_lines(): the old past-due lines replaced, never doubled; the To do line kept first', 'clean-room-todo' === $with[0]['key'] && count( $with ) === 1 + count( $lines ) && ! in_array( 'old', array_column( $with, 'text' ), true ) );
 $cr_src = (string) file_get_contents( dirname( __DIR__ ) . '/class-clean-room.php' );
@@ -578,7 +580,7 @@ $tanks13 = array(
 $list13 = Past_Due::todo_list( $tanks13 );
 check_same( 'todo_list: own entries only for the fish on an invoice or an order, and the Spa group; the two free old groups as ONE count', array( array( 903, 904, 905 ), 2 ), array( array_column( $list13['groups'], 'id' ), $list13['suggested'] ?? null ) );
 $l13 = Past_Due::today_lines( $tanks13 );
-check_same( 'Today: three lines, then ONE line for the old fish with no Ready to ship day', array( 'clean-room-pastdue-903', 'clean-room-pastdue-904', 'clean-room-pastdue-905', 'clean-room-pastdue-suggested' ), array_column( $l13, 'key' ) );
+check_same( 'Today: the two promised groups of tank 212 as one line (0.46.45), the Spa group, then ONE line for the old fish with no Ready to ship day', array( 'clean-room-pastdue-t212-suggested', 'clean-room-pastdue-905', 'clean-room-pastdue-suggested' ), array_column( $l13, 'key' ) );
 $sug = end( $l13 );
 check_same( '… its words and count, linked to the Fish groups tab filtered to them', array( 'Action needed: 2 fish groups have no Ready to ship day, and their suggested day has passed', 2, 'bad', 'fish-room' ), array( $sug['text'] ?? '', $sug['count'] ?? 0, $sug['tone'] ?? '', $sug['group'] ?? '' ) );
 check( '… ?past_due=suggested', 1 === preg_match( '/tab=stays.*past_due=suggested/', (string) ( $sug['url'] ?? '' ) ) && 'suggested' === ( Admin::filters_from_request( array( 'past_due' => 'suggested' ) )['past_due'] ?? '' ) );
