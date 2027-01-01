@@ -44,9 +44,10 @@ check( 'suggest_import_fees: 3 × (11 + 2.5) = 40.5; 2 × 7 via the fallback; nu
 check( 'the cap', Settings::BOX_RATES_MAX === count( Settings::sanitize_box_rates( array_map( static function ( $i ) { return array( 'supplier' => 's' . $i, 'origin' => 'o', 'per_box' => 1 ); }, range( 1, Settings::BOX_RATES_MAX + 20 ) ) ) ) );
 
 echo "2. The order editor's Save on the store\n";
-$today    = Replay::date_in_zone( time(), wp_timezone() );
+$today    = '2026-12-15'; // A day in the year the orders below are dated in, for the store's clock too: read from the real clock they were last year's from January 1 on.
 $settings = Settings::get();
 $store    = new Fake_Store( array( 12 => 'Blue Test Wrasse' ) );
+$store->clock = $today . ' 12:00:00';
 $store->save_species( Species::normalize( array( 'name' => 'Blue Test Wrasse', 'per_box' => 8, 'my_price' => 40, 'product_id' => 12, 'group_name' => 'Wrasses' ) ) );
 $spa500 = null;
 $clean  = null;
