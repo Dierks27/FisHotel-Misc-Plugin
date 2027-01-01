@@ -270,6 +270,7 @@ echo "4. Links: the app's own screen where there is one\n";
 $links = array(
 	'list' => Shop_App::label_url( 0 ) . '&list=1',
 	'tank' => Shop_App::label_url( 0 ),
+	'board' => Shop_App::app_url() . '#board',
 );
 $screen = array(
 	'fresh' => 'Cached just now',
@@ -283,6 +284,8 @@ $screen = array(
 			'lines' => array(
 				array( 'key' => 'clean-room-todo', 'text' => 'Tanks: 3 things to do', 'detail' => '', 'tone' => 'todo', 'url' => admin_url( 'admin.php?page=fishotel-misc-clean-room&tab=todo' ), 'tank' => 0, 'links' => array() ),
 				array( 'key' => 'clean-room-pastdue-41', 'text' => 'Action needed: Invented Goby, tank 521: move', 'detail' => '', 'tone' => 'bad', 'url' => admin_url( 'admin.php?page=fishotel-misc-clean-room&tab=stays&tank=521' ), 'tank' => 521, 'links' => array() ),
+				array( 'key' => 'clean-room-pastdue-b6-finish', 'text' => 'Building 600 is due to be moved to the Clean Room (since 12-08-26)', 'detail' => '', 'tone' => 'bad', 'url' => admin_url( 'admin.php?page=fishotel-misc-clean-room&tab=stays&building=6&past_due=finish' ), 'tank' => 0, 'links' => array() ),
+				array( 'key' => 'clean-room-pastdue-b5-ready_spa', 'text' => 'Building 500: 2 fish groups have reached their Ready to ship day (since 12-08-26)', 'detail' => '', 'tone' => 'bad', 'url' => admin_url( 'admin.php?page=fishotel-misc-clean-room&tab=stays&building=5&past_due=ready_spa' ), 'tank' => 522, 'links' => array() ),
 				array( 'key' => 'clean-room-pastdue-record', 'text' => 'Action needed: 2 fish groups have no Finished QT day', 'detail' => '', 'tone' => 'bad', 'url' => admin_url( 'admin.php?page=fishotel-misc-clean-room&tab=stays&past_due=record' ), 'tank' => 0, 'links' => array() ),
 				array( 'key' => 'lost-fish', 'text' => 'Lost fish: 1 case for Invented Customer Person', 'detail' => '', 'tone' => 'todo', 'url' => admin_url( 'admin.php?page=fishotel-misc-lost-fish' ), 'tank' => 0, 'links' => array() ),
 			),
@@ -316,9 +319,17 @@ $by    = static function ( array $out ) {
 };
 $fl = $by( $floor );
 $dl = $by( $desk );
+function check_same_link( $label, $url, $pin, $desk ) {
+	check( $label, array( 'url' => $url, 'app' => true ) === $pin && $pin === $desk, array( $pin, $desk ) );
+}
 check( 'Pull today opens the app\'s day\'s list (both)', $links['list'] === ( $floor['items'][0]['link']['url'] ?? '' ) && true === $floor['items'][0]['link']['app'] && $links['list'] === ( $desk['items'][0]['link']['url'] ?? '' ) );
 check( '"Tanks: 3 things to do" opens the app\'s day\'s list (both)', $links['list'] === ( $fl['clean-room-todo']['link']['url'] ?? '' ) && $links['list'] === ( $dl['clean-room-todo']['link']['url'] ?? '' ) );
 check( '"Action needed … tank 521" opens tank 521 in the app (both)', Shop_App::label_url( 521 ) === ( $fl['clean-room-pastdue-41']['link']['url'] ?? '' ) && true === $fl['clean-room-pastdue-41']['link']['app'] && Shop_App::label_url( 521 ) === ( $dl['clean-room-pastdue-41']['link']['url'] ?? '' ) );
+check_same_link( 'a building\'s line (0.46.45) opens the app\'s Board at that building (both), never wp-admin', Shop_App::app_url() . '#board-b6', $fl['clean-room-pastdue-b6-finish']['link'] ?? null, $dl['clean-room-pastdue-b6-finish']['link'] ?? null );
+check_same_link( '… its groups all in one tank: that tank', Shop_App::label_url( 522 ), $fl['clean-room-pastdue-b5-ready_spa']['link'] ?? null, $dl['clean-room-pastdue-b5-ready_spa']['link'] ?? null );
+$no_board = call_user_func( array( $screens, 'line_link' ), array( 'key' => 'clean-room-pastdue-b6-finish', 'tank' => 0 ), false, array_merge( $links, array( 'board' => '' ) ) );
+check( '… the Board not offered: the day\'s list, never a dead press', array( 'url' => $links['list'], 'app' => true ) === $no_board, $no_board );
+check( '… the app\'s own links() name the Board\'s address', array( 'list', 'tank', 'board' ) === array_keys( call_user_func( array( $screens, 'links' ) ) ) );
 check( 'a Systems line with no app screen: no link without the mark, its page with it', null === ( $fl['clean-room-pastdue-record']['link'] ?? null ) && array_key_exists( 'clean-room-pastdue-record', $fl ) && false !== strpos( (string) ( $dl['clean-room-pastdue-record']['link']['url'] ?? '' ), 'past_due=record' ) && false === $dl['clean-room-pastdue-record']['link']['app'] );
 check( 'without the mark every line is kept, as words', array_keys( $dl ) === array_keys( $fl ) && null === $fl['lost-fish']['link'] && null === $fl['requests']['link'] && array() === $fl['requests']['links'] );
 check( '… so the Customers heading is there too', array( 'pull', 'header', 'group', 'group', 'date', 'more' ) === array_column( $floor['items'], 'kind' ) );

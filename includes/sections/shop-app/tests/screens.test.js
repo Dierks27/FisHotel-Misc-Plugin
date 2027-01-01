@@ -77,6 +77,7 @@ function makeDocument() {
 				addEventListener(type, fn) { (this.listeners[type] = this.listeners[type] || []).push(fn); },
 				removeEventListener() {},
 				appendChild(child) { if (child.parentNode) { child.parentNode.removeChild(child); } child.parentNode = this; this.children.push(child); return child; },
+				scrollIntoView() { doc.scrolled.push(this.attrs.id || ''); },
 				insertBefore(child, ref) { child.parentNode = this; if (!ref) { this.children.push(child); return child; } const i = this.children.indexOf(ref); this.children.splice(i < 0 ? 0 : i, 0, child); return child; },
 				removeChild(child) { this.children = this.children.filter((c) => c !== child); child.parentNode = null; return child; },
 				get firstChild() { return this.children[0] || null; },
@@ -98,7 +99,8 @@ function makeDocument() {
 		removeEventListener() {},
 		getElementById(id) { return this.byId[id] || null; },
 		dispatchEvent() { return true; },
-		html: []
+		html: [],
+		scrolled: []
 	};
 	doc.body = doc.createElement('body');
 	doc.head = doc.createElement('head');
@@ -379,6 +381,30 @@ function server(state, screens) {
 	check('Spa: only the Spa\'s systems are shown — without asking the server again', findAll(bd, 'fh-sa-boardarea').filter(visible).map((a) => a.attrs['data-area']).join() === 'spa' && page.calls.length === asks);
 	click(pills[0]);
 	check('All: every area again', findAll(bd, 'fh-sa-boardarea').filter(visible).length === 2);
+
+	console.log('\n3b. The Board at one building (0.46.45: a building\'s line on Today)');
+	const H = global.window.fhShopAppHelpers;
+	check('the address: #board-b6 is the Board, at b6; the plain ones as before', H.screenFromHash('#board-b6') === 'board' && H.systemFromHash('#board-b6') === 'b6' && H.screenFromHash('#board') === 'board' && H.systemFromHash('#board') === '' && H.screenFromHash('#today') === 'today');
+	check('… anything else is no screen', ['#today-b6', '#board-', '#board-b0', '#board-x1', '#board-b6x', '#board-b6/../', '#boards'].every((h) => H.screenFromHash(h) === '' && H.systemFromHash(h) === ''));
+	const KEYED = JSON.parse(JSON.stringify(BOARD));
+	KEYED.areas[0].systems[0].key = 'b1';
+	KEYED.areas[1].systems[0].key = 'b6';
+	const LATE = Object.assign({}, TODAY, { items: [{ kind: 'group', group: 'fish-room', title: 'Fish room', lines: [
+		{ key: 'clean-room-pastdue-b6-finish', text: 'Building 600 is due to be moved to the Clean Room (since 12-08-26)', detail: '', tone: 'bad', link: { url: URLS.app + '#board-b6', app: true }, links: [] }
+	] }] });
+	page = boot({ answer: server(LIVE, { today: LATE, board: KEYED }), hash: '#today' });
+	await settle();
+	const lateLine = tags(find(page.app, 'fh-sa-line'), 'a')[0];
+	check('the building\'s line is a link to the Board at that building', !!lateLine && lateLine.attrs.href === URLS.app + '#board-b6');
+	page.location.hash = '#board-b6';
+	await settle();
+	check('… it opens the Board and goes to that building', text(find(page.app, 'fh-sa-screen__title')) === 'Board' && page.doc.scrolled.join() === 'fh-sa-system-b6', page.doc.scrolled);
+	page = boot({ answer: server(LIVE, { board: KEYED }), hash: '#board' });
+	await settle();
+	check('the plain Board starts at its top', findAll(page.app, 'fh-sa-system').length === 2 && page.doc.scrolled.length === 0);
+	page = boot({ answer: server(LIVE, { board: KEYED }), hash: '#board-b99' });
+	await settle();
+	check('a building that is not there: the Board, from its top', find(page.app, 'fh-sa-board') !== null && page.doc.scrolled.length === 0);
 
 	console.log('\n4. No connection');
 	page = boot({ answer: server(LIVE, { today: 'offline', board: BOARD }), hash: '#today' });

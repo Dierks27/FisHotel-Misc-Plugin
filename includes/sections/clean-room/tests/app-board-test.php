@@ -194,6 +194,7 @@ $app = App_Board::build(
 		'no_product' => $no_product,
 	)
 );
+check_same( 'a building\'s key, where its line on the app\'s Today opens the Board (0.46.45)', array( 'b' . (int) $store->tank_by_number( 521 )['building_id'], 'b' . (int) $store->tank_by_number( 621 )['building_id'] ), array_values( array_filter( array_map( static function ( $s ) { return in_array( $s['label'], array( 'Building 500', 'Building 600' ), true ) ? $s['key'] : ''; }, array_merge( ...array_column( $app['areas'], 'systems' ) ) ) ) ) );
 check( 'App_Board::build() answers the screen', is_array( $app ) && isset( $app['counts'], $app['areas'] ) );
 
 /* ------------------------------------------------------------------ */

@@ -19,8 +19,9 @@
  * @var array  $said         The answer of the To do tab's own Log reading / Log this dose kept across the reload
  *                           (text, ok, at = the reading row: Admin_Temp::place_key()), also shown at the top by
  *                           tabs.php; empty for any other notice (0.46.38).
- * @var array  $past_due     Past_Due::todo_list(): the groups ACTION NEEDED (each with what to do, linked to its row on the
- *                           Fish groups tab) and the count of unrecorded Finished QT days (one line).
+ * @var array  $past_due     Past_Due::todo_list(): what is ACTION NEEDED — one entry per building or temporary tank and
+ *                           case, its fish groups folded, or one group alone (0.46.45), each linked to its rows on the
+ *                           Fish groups tab — and the count of unrecorded Finished QT days (one line).
  * @var array  $missed       Missed::room() (0.46.39): what was missed in quarantine — the red box, when count > 0.
  * @var array[]|null $shelf  Shelf_Book::status() (0.46.40): what is left on the shelf; null while nothing is counted.
  * @var array|null $shelf_panel Shelf_Book::panel(): the panel "On the shelf" at the foot.
@@ -120,12 +121,30 @@ $fh_shelf_tests = ! empty( $shelf ) ? Shelf::beside_reading( $shelf ) : null;
 		</p>
 	<?php endif; ?>
 
-	<?php $fh_late = isset( $past_due ) && is_array( $past_due ) ? $past_due : array( 'groups' => array(), 'record' => 0, 'suggested' => 0 ); ?>
-	<?php if ( $fh_late['groups'] || (int) $fh_late['record'] > 0 || (int) ( $fh_late['suggested'] ?? 0 ) > 0 ) : // ACTION NEEDED: a planned day customers see has passed — the most overdue first. ?>
+	<?php $fh_late = isset( $past_due ) && is_array( $past_due ) ? $past_due : array( 'entries' => array(), 'record' => 0, 'suggested' => 0 ); ?>
+	<?php if ( ! empty( $fh_late['entries'] ) || (int) $fh_late['record'] > 0 || (int) ( $fh_late['suggested'] ?? 0 ) > 0 ) : // ACTION NEEDED: a planned day customers see has passed — the most overdue first. ?>
 		<section class="fh-cr-pastdue-list" aria-labelledby="fh-cr-pastdue-head">
 			<h2 id="fh-cr-pastdue-head"><span class="fh-cr-action"><?php echo esc_html( Past_Due::words()['label'] ); ?></span> <?php esc_html_e( 'Past due', 'fishotel-misc-plugin' ); ?></h2>
 			<ul>
-				<?php foreach ( $fh_late['groups'] as $fh_group ) : ?>
+				<?php foreach ( (array) ( $fh_late['entries'] ?? array() ) as $fh_entry ) : ?>
+					<?php if ( 'water' === $fh_entry['type'] ) : // Several groups of one building or temporary tank, late for the same thing: said once, its groups folded (0.46.45). ?>
+					<li>
+						<a href="<?php echo esc_url( $fh_entry['url'] ); ?>"><strong><?php echo esc_html( $fh_entry['text'] ); ?></strong> &rarr;</a>
+						<span class="fh-cr-pastdue fh-cr-pastdue--block"><?php echo esc_html( $fh_entry['detail'] ); ?></span>
+						<details class="fh-cr-pastdue-fold">
+							<summary><?php echo esc_html( sprintf( /* translators: %d: fish groups (two or more) */ __( 'show the %d fish groups', 'fishotel-misc-plugin' ), count( $fh_entry['groups'] ) ) ); ?></summary>
+							<ul>
+								<?php foreach ( $fh_entry['groups'] as $fh_group ) : ?>
+									<li><a href="<?php echo esc_url( $fh_group['url'] ); ?>"><?php echo esc_html( $fh_group['name'] ); ?><?php echo $fh_group['tank'] > 0 ? ' · ' . esc_html( sprintf( /* translators: %d: tank number */ __( 'tank %d', 'fishotel-misc-plugin' ), (int) $fh_group['tank'] ) ) : ''; ?><?php echo $fh_entry['mixed'] ? ' · ' . esc_html( Dates::us( $fh_group['due'] ) ) : ''; // Not all on one day: each says its own. ?></a></li>
+								<?php endforeach; ?>
+							</ul>
+						</details>
+					</li>
+						<?php
+						continue;
+					endif;
+					$fh_group = $fh_entry['groups'][0];
+					?>
 					<li>
 						<a href="<?php echo esc_url( $fh_group['url'] ); ?>"><strong><?php echo esc_html( $fh_group['name'] ); ?></strong><?php echo $fh_group['tank'] > 0 ? ' · ' . esc_html( sprintf( /* translators: %d: tank number */ __( 'tank %d', 'fishotel-misc-plugin' ), (int) $fh_group['tank'] ) ) : ''; ?> &rarr;</a>
 						<?php foreach ( $fh_group['reasons'] as $fh_reason ) : ?>

@@ -1287,7 +1287,7 @@ class Admin_Temp {
 		// On the shelf (0.46.40): the reminder line, "N tests left" beside a reading box, and the panel at the foot.
 		$shelf       = $tables_ok ? Shelf_Book::status( $store, $today, $settings ) : null;
 		$shelf_panel = $tables_ok ? Shelf_Book::panel( $shelf, $settings, $store ) : null;
-		// ACTION NEEDED: every group past due on a planned day, and the unrecorded Finished QT days as one line.
+		// ACTION NEEDED: what is past due on a planned day, once per building or temporary tank, and the unrecorded Finished QT days as one line.
 		$past_due = Past_Due::todo_list( (array) ( $room['tanks'] ?? array() ) );
 		$flash = class_exists( Admin_Workbook::class, false ) ? Admin_Workbook::take_flash() : ''; // What a Pull today correction just did.
 		// The answer of Log reading / Log this dose (0.46.38): at the top as every notice, and beside its water's reading row.

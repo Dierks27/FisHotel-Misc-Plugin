@@ -19,7 +19,9 @@
  * (FH_EQ_GOLDEN_WRITE=1; written again on that code for 0.46.43): it uses
  * nothing 0.46.41 does not have. What 0.46.44 adds beside the lines of the
  * phone's list is taken out before (rr_as_before_0_46_44()); the file was
- * not written again for it.
+ * not written again for it. Nor for 0.46.45: the key each building of the
+ * app's Board carries since then (where a late building's line on the app's
+ * Today opens it) is taken out before (gd_no_keys()).
  *
  * FH_EQ_ROOMS=<n> FH_EQ_GOLDEN=<file> compares more rooms with a file
  * written by the older code.
@@ -40,6 +42,16 @@ use FisHotel\Misc\Sections\Clean_Room\Replay;
 use FisHotel\Misc\Sections\Clean_Room\Unpack_Bag;
 
 $GLOBALS['fh_orders_seen'] = array();
+
+/** The app's Board without its buildings' keys ("b6", 0.46.45). */
+function gd_no_keys( array $app ) {
+	foreach ( $app['areas'] as $a => $area ) {
+		foreach ( $area['systems'] as $s => $system ) {
+			unset( $app['areas'][ $a ]['systems'][ $s ]['key'] );
+		}
+	}
+	return $app;
+}
 
 /** A fish order: lines [ species, ordered, received or null, tank ]. */
 function gd_order( $s, $ref, array $head, array $lines ) {
@@ -117,6 +129,7 @@ function gd_room( $seed ) {
 		global $settings, $protocols;
 		$reads = $s->reads;
 		$app   = App_Board::build( array( 'tanks' => $s->room( $today, $settings, $protocols )['tanks'], 'buildings' => $s->buildings(), 'todo' => $s->room( $today, $settings, $protocols )['todo'], 'settings' => $settings, 'protocols' => $protocols, 'today' => $today ) );
+		$app   = gd_no_keys( $app );
 		$reads = array_diff_key( $s->reads, $reads ) + $reads;
 		ksort( $reads );
 		$kept = $GLOBALS['fh_options'];

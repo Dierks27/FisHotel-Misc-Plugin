@@ -63,7 +63,9 @@ class Screens {
 
 	/**
 	 * The Systems section's Today lines that open an app screen
-	 * (Todo::TODAY_LINE_KEY: the day's list; Past_Due::TODAY_KEY …: a tank).
+	 * (Todo::TODAY_LINE_KEY: the day's list; Past_Due::TODAY_KEY …: a tank,
+	 * or — a whole building's line, "…-b6-finish" — the Board at that
+	 * building, 0.46.45).
 	 */
 	const TODO_LINE       = 'clean-room-todo';
 	const PAST_DUE_PREFIX = 'clean-room-pastdue-';
@@ -262,7 +264,7 @@ class Screens {
 		}
 		return $may_change
 			? __( 'Order, invoice and settings pages open in WordPress: this phone must be logged in to WordPress as someone allowed to open them.', 'fishotel-misc-plugin' )
-			: __( 'View only: the lines are not links. The app\'s own screens (the day\'s list, a tank) still open.', 'fishotel-misc-plugin' );
+			: __( 'View only: the lines are not links. The app\'s own screens (the day\'s list, the Board, a tank) still open.', 'fishotel-misc-plugin' );
 	}
 
 	/**
@@ -294,12 +296,13 @@ class Screens {
 	/**
 	 * The app's own screens a line can open.
 	 *
-	 * @return array{list: string, tank: string}
+	 * @return array{list: string, tank: string, board: string}
 	 */
 	public static function links() {
 		return array(
 			'list' => Shop_App::label_url( 0 ) . '&list=1',
 			'tank' => Shop_App::label_url( 0 ),
+			'board' => self::offered()['board'] ? Shop_App::app_url() . '#board' : '',
 		);
 	}
 
@@ -313,7 +316,7 @@ class Screens {
 	 * unless it is named here (so an order's e-mail, phone, street, total,
 	 * payment or gift card never does). Everybody gets every block, line,
 	 * order, customer and town; the links that open a page (anything but
-	 * the app's own day's list and tank screens) only when $may_change.
+	 * the app's own day's list, Board and tank screens) only when $may_change.
 	 *
 	 * @param array $screen     Today\App_Screen::collect().
 	 * @param bool  $may_change Allowed to change things: the pages' links.
@@ -532,7 +535,9 @@ class Screens {
 
 	/**
 	 * Where a line leads: the app's day's list (the to-do line), a tank's
-	 * screen ("Action needed … tank N") — for everybody; else, only for
+	 * screen ("Action needed … tank N"), the Board at a building whose fish
+	 * are past due ("Building 600 is due to be moved…"; the day's list
+	 * when the Board is not offered) — for everybody; else, only for
 	 * those allowed to change things, the page the Today page links it
 	 * to; null for none.
 	 *
@@ -553,6 +558,13 @@ class Screens {
 		if ( $tank > 0 && 0 === strpos( $key, self::PAST_DUE_PREFIX ) ) {
 			return array(
 				'url' => (string) $links['tank'] . '&tank=' . $tank,
+				'app' => true,
+			);
+		}
+		if ( preg_match( '/^' . preg_quote( self::PAST_DUE_PREFIX, '/' ) . '(b[1-9][0-9]*)-/', $key, $building ) ) {
+			$board = (string) ( $links['board'] ?? '' );
+			return array(
+				'url' => '' !== $board ? $board . '-' . $building[1] : (string) $links['list'],
 				'app' => true,
 			);
 		}

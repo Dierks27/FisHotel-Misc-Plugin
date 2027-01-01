@@ -14,7 +14,9 @@
  * @var array[] $closed_stays Closed stays (when shown).
  * @var array   $product_states Stay id => unknown|linked|none (Admin_No_Product::stay_states()).
  * @var array   $line_groups  Order line id => its groups (Store::line_groups(): Identify::stay_others() for a split group's Sci name box, 0.46.38.1).
- * @var array   $filters      area, species, ready, needs_id, no_sale, tank (what a Board card links with), past_due ('all' / 'record' / 'suggested' / '').
+ * @var array   $filters      area, species, ready, needs_id, no_sale, tank (what a Board card links with), building_id
+ *                             (?building=: a building's past-due line), past_due ('all' / 'record' / 'suggested' / one case / '').
+ * @var string  $building_name What the building of building_id is called ('' = none, or not known).
  *
  * A group past due (Past_Due: a planned day its customers see has passed) has its row marked in dark red, the
  * ACTION NEEDED tag beside its badge and one red line per day with what to do. A Ready to ship day earlier than
@@ -276,21 +278,24 @@ $fh_table  = static function ( array $rows, $open ) use ( $today, $sizes, $fh_st
 				<span><?php esc_html_e( 'No Ready to ship day', 'fishotel-misc-plugin' ); ?></span>
 			</label>
 			<label class="fh-cr-filter fh-cr-filter--check">
-				<?php if ( Past_Due::FILTER_RECORD === ( $filters['past_due'] ?? '' ) ) : // From the Today page's one line: the Finished QT days to record. ?>
-					<input type="checkbox" name="past_due" value="record" checked>
-					<span><?php esc_html_e( 'Past due: Finished QT day to record', 'fishotel-misc-plugin' ); ?></span>
-				<?php elseif ( Past_Due::FILTER_SUGGESTED === ( $filters['past_due'] ?? '' ) ) : // From the Today page's one line: no Ready to ship day, the suggested day passed. ?>
-					<input type="checkbox" name="past_due" value="suggested" checked>
-					<span><?php esc_html_e( 'Past due: no Ready to ship day', 'fishotel-misc-plugin' ); ?></span>
-				<?php else : ?>
-					<input type="checkbox" name="past_due" value="1" <?php checked( ! empty( $filters['past_due'] ) ); ?>>
-					<span><?php esc_html_e( 'Past due (action needed)', 'fishotel-misc-plugin' ); ?></span>
-				<?php endif; ?>
+				<?php $fh_past = (string) ( $filters['past_due'] ?? '' ); // From a line of Today or To do: only that kind, and the tick says which; unticked, every group again. ?>
+				<input type="checkbox" name="past_due" value="<?php echo esc_attr( in_array( $fh_past, array( '', Past_Due::FILTER_ALL ), true ) ? '1' : $fh_past ); ?>" <?php checked( '' !== $fh_past ); ?>>
+				<span><?php echo esc_html( Past_Due::filter_label( $fh_past ) ); ?></span>
 			</label>
 			<?php if ( ! empty( $filters['tank'] ) ) : ?>
 				<label class="fh-cr-filter fh-cr-filter--check">
 					<input type="checkbox" name="tank" value="<?php echo esc_attr( (int) $filters['tank'] ); ?>" checked>
 					<span><?php echo esc_html( sprintf( /* translators: %d: tank number */ __( 'Tank %d only', 'fishotel-misc-plugin' ), (int) $filters['tank'] ) ); ?></span>
+				</label>
+			<?php endif; ?>
+			<?php
+			/* translators: %s: "Building 600" */
+			$fh_building_only = sprintf( __( '%s only', 'fishotel-misc-plugin' ), ! empty( $building_name ) ? $building_name : __( 'One building', 'fishotel-misc-plugin' ) );
+			if ( ! empty( $filters['building_id'] ) ) : // From a building's line on Today or To do (0.46.45).
+				?>
+				<label class="fh-cr-filter fh-cr-filter--check">
+					<input type="checkbox" name="building" value="<?php echo esc_attr( (int) $filters['building_id'] ); ?>" checked>
+					<span><?php echo esc_html( $fh_building_only ); ?></span>
 				</label>
 			<?php endif; ?>
 			<label class="fh-cr-filter fh-cr-filter--check">
@@ -362,8 +367,14 @@ $fh_table  = static function ( array $rows, $open ) use ( $today, $sizes, $fh_st
 		<?php if ( ! empty( $filters['tank'] ) ) : ?>
 			· <?php echo esc_html( sprintf( /* translators: %d: tank number */ __( 'tank %d only', 'fishotel-misc-plugin' ), (int) $filters['tank'] ) ); ?>
 			· <a href="<?php echo esc_url( Admin::page_url( 'stays' ) ); ?>"><?php esc_html_e( 'show every tank', 'fishotel-misc-plugin' ); ?></a>
+		<?php elseif ( ! empty( $filters['building_id'] ) ) : // From a building's line on Today or To do (0.46.45). ?>
+			· <?php echo esc_html( $fh_building_only ); ?>
+			· <a href="<?php echo esc_url( Admin::page_url( 'stays' ) ); ?>"><?php esc_html_e( 'show every building', 'fishotel-misc-plugin' ); ?></a>
 		<?php endif; ?>
 	</p>
+	<?php if ( $stays && Past_Due::FINISH === ( $filters['past_due'] ?? '' ) ) : // The bar below sets a day; it moves no fish. ?>
+		<p class="fh-cr-count fh-cr-count--how"><?php esc_html_e( 'To move them: press a tank number in the list, then Move, then the fish or “All fish in this tank”. The tick boxes only set the Ready to ship day.', 'fishotel-misc-plugin' ); ?></p>
+	<?php endif; ?>
 	<?php if ( $tables_ok && $stays ) : // Bulk edit: the Ready to ship day of every ticked group (Admin::stays_ready()). ?>
 		<div class="fh-cr-bulk" role="group" aria-label="<?php esc_attr_e( 'Bulk edit of the ticked groups', 'fishotel-misc-plugin' ); ?>">
 			<label class="fh-cr-bulk__pick"><input type="checkbox" class="fh-cr-bulk__all"> <?php esc_html_e( 'Tick all shown', 'fishotel-misc-plugin' ); ?></label>

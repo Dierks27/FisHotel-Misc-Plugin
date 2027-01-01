@@ -230,7 +230,8 @@ Every name, tank, fish and address in these files is invented.
   is the full Today (customers and towns, every section's line) and, for a
   person without the mark, no e-mail, no order page and no wp-admin
   address; the owner's own PIN gets the links; a WordPress login gets what
-  the Today page shows; the links (day's list, a tank, a page of this site
+  the Today page shows; the links (day's list, a tank, the Board at a
+  building for a building's past-due line, 0.46.45, a page of this site
   only; a date's Weather / Ship Day links only with the links); opening
   either writes no option and no row; the guards: a WordPress login without
   the app's header is refused, a switched-off Today refuses even with its

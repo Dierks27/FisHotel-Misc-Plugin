@@ -827,7 +827,8 @@ namespace FisHotel\Misc\Sections\Clean_Room {
 		 * (apply_filters( 'fishotel_today_lines', array() )) gain "Tanks: N
 		 * things to do" with a link to the To do tab — for a user who may
 		 * open it, on a day with something due — and, under Fish room, a red
-		 * "Action needed: …" line for each group past due (Past_Due).
+		 * line for what is past due (Past_Due): one per building or
+		 * temporary tank, or the one group that is late there.
 		 *
 		 * @param mixed $lines The lines so far.
 		 * @return array[]
@@ -839,7 +840,7 @@ namespace FisHotel\Misc\Sections\Clean_Room {
 			}
 			$summary = self::todo_summary();
 			$lines   = is_array( $summary ) ? Todo::with_today_line( $lines, Todo::today_line( $summary ) ) : $lines;
-			// ACTION NEEDED: one red line per group past due (linked to it), the unrecorded Finished QT days as one.
+			// ACTION NEEDED: one red line per building or temporary tank (linked to its groups; one group alone, to it), the unrecorded Finished QT days as one.
 			$room = self::today_room();
 			if ( is_array( $room ) ) {
 				try {
