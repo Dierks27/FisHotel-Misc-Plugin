@@ -227,6 +227,21 @@ var postSource = adminSource.slice( adminSource.indexOf( 'var stayBusy = false;'
 check( 'one save at a time: a save on its way makes every row button do nothing until the page reloads', postSource.length > 200 && /function stayPost\(fields, \$status\) \{\s*if \(stayBusy\) \{\s*return;\s*\}\s*stayBusy = true;/.test( postSource ) && /\$\(document\)\.on\('click', '\.fh-cr-act', function \(\) \{\s*if \(stayBusy\) \{\s*return;\s*\}/.test( postSource ) );
 check( '… and a refusal or a failed request gives the buttons back', ( postSource.match( /stayBusy = false;/g ) || [] ).length === 3 );
 
+// The Move… box of a Fish groups row (0.46.46): what one press posts, or what is wrong.
+( function () {
+	var group = { stay: 12, live: 4, tank: 522 };
+	var words = { whichTank: 'TANK', sameTank: 'SAME', howManyOf: 'MANY 1 to %d' };
+	var move  = function ( typed, of ) { return helpers.moveFields( of || group, typed, words ); };
+	check( 'moveFields: two of four, and why; what the box showed goes with it', same( move( { tank: ' 621 ', qty: '2', why: 'bullying' } ), { error: '', field: '', fields: { op: 'move', stay_id: 12, to_tank: 621, reason: 'bullying', seen_live: 4, seen_tank: 522, qty: 2 } } ) );
+	check( 'moveFields: all of them, filled in', 4 === move( { tank: '621', qty: '4', why: '' } ).fields.qty );
+	check( 'moveFields: no tank, letters, a minus → said, nothing to post, the cursor on the tank', [ '', 'x', '-3', '0', '62 1' ].every( function ( t ) { var r = move( { tank: t, qty: '2' } ); return 'TANK' === r.error && 'tank' === r.field && null === r.fields; } ) );
+	check( 'moveFields: the tank it stands in', 'SAME' === move( { tank: '522', qty: '2' } ).error );
+	check( 'moveFields: more than there are, none, half a fish, emptied → said, the cursor on the number', [ '5', '0', '1.5', '', 'all' ].every( function ( q ) { var r = move( { tank: '621', qty: q } ); return 'MANY 1 to 4' === r.error && 'qty' === r.field && null === r.fields; } ) );
+	check( 'moveFields: a group of one asks and posts no number', same( move( { tank: '621', qty: '', why: '' }, { stay: 7, live: 1, tank: 0 } ).fields, { op: 'move', stay_id: 7, to_tank: 621, reason: '', seen_live: 1, seen_tank: 0 } ) );
+	var box = adminSource.slice( adminSource.indexOf( "$move.on('submit'" ), adminSource.indexOf( "$move.on('close'" ) );
+	check( 'the box: one press is one move, a key held down sends nothing, and it does not close while a move is on its way', /if \(stayBusy \|\| !moving\) \{\s*return;/.test( box ) && box.indexOf( 'moveBusy(true);' ) < box.indexOf( '$.post(' ) && box.indexOf( 'originalEvent.repeat' ) !== -1 && /\$move\.on\('cancel', function \(e\) \{\s*if \(stayBusy\) \{\s*e\.preventDefault\(\);/.test( box ) );
+}() );
+
 // Bulk edit of the Ready to ship day (the Fish groups tab): what one press posts.
 check( 'bulkReadyFields: the ticked ids once each, whole numbers only, and the day as stored', 'function' === typeof helpers.bulkReadyFields && same( helpers.bulkReadyFields( [ '12', 12, '7', 'x', '0', -3, '9' ], '2026-12-08', 'n1' ), { action: 'fishotel_cleanroom_stays_ready', nonce: 'n1', stay_ids: [ 12, 7, 9 ], date: '2026-12-08' } ) );
 check( 'bulkReadyFields: no tick or no day → null (nothing is posted)', null === helpers.bulkReadyFields( [], '2026-12-08', 'n1' ) && null === helpers.bulkReadyFields( [ 3 ], '', 'n1' ) && null === helpers.bulkReadyFields( [ 3 ], '12/08/2026', 'n1' ) );

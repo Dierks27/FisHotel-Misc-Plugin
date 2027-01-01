@@ -2187,15 +2187,9 @@ class Front_Desk {
 		$ids    = array();
 
 		if ( 1 === count( $stays ) && $qty > 0 && $qty < (int) $stays[0]['qty_live'] ) {
-			// Part of a group: never the fish held by hand (the hold stays with the group — it would shrink, and
-			// its fish be ready for anybody in the other tank).
-			$refused = Reserve_Shop::move_refuse( $store, $ctx['settings'], $stays[0], $qty );
-			if ( '' !== $refused ) {
-				return array( 'error' => $refused );
-			}
-			$split = $store->split_stay( $stays[0], $qty, $to, $ctx['base'], $ctx['today'], $ctx['settings'], $reason );
-			if ( ! $split ) {
-				return array( 'error' => __( 'The split could not be recorded. Try again.', 'fishotel-misc-plugin' ) );
+			$split = self::move_part( $ctx, $stays[0], $qty, $to, $reason );
+			if ( '' !== $split['error'] ) {
+				return array( 'error' => $split['error'] );
 			}
 			return array(
 				/* translators: 1: quantity, 2: species, 3: destination tank number */
@@ -2242,6 +2236,36 @@ class Front_Desk {
 			'message'   => sprintf( __( '%1$s moved to Tank %2$d', 'fishotel-misc-plugin' ), $what, (int) $to['number'] ) . ( $cleared ? ' · ' . __( 'finished QT today', 'fishotel-misc-plugin' ) : '' ) . $why,
 			'event_ids' => $ids,
 		);
+	}
+
+	/**
+	 * Part of a group to another tank: the one split behind the tank
+	 * screen's Move and the Move… of a Fish groups row (0.46.46). Never the fish held by hand (the hold stays with the group:
+	 * it would shrink, and its fish be ready for anybody in the other tank).
+	 *
+	 * @param array  $ctx    store, settings, today, base.
+	 * @param array  $stay   The group, as it is now.
+	 * @param int    $qty    Fish moving: fewer than are alive.
+	 * @param array  $to     Destination tank row.
+	 * @param string $reason One of MOVE_REASONS, or ''.
+	 * @return array{error: string, stay_id: int, event_ids: int[]} stay_id: the split-off group.
+	 */
+	public static function move_part( array $ctx, array $stay, $qty, array $to, $reason = '' ) {
+		$out = array(
+			'error'     => '',
+			'stay_id'   => 0,
+			'event_ids' => array(),
+		);
+		$out['error'] = Reserve_Shop::move_refuse( $ctx['store'], $ctx['settings'], $stay, $qty );
+		if ( '' !== $out['error'] ) {
+			return $out;
+		}
+		$split = $ctx['store']->split_stay( $stay, $qty, $to, $ctx['base'], $ctx['today'], $ctx['settings'], $reason );
+		if ( ! $split ) {
+			$out['error'] = __( 'The split could not be recorded. Try again.', 'fishotel-misc-plugin' );
+			return $out;
+		}
+		return array_merge( $out, $split );
 	}
 
 	/**

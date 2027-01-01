@@ -95,6 +95,43 @@
 	}
 
 	/**
+	 * What the Move… box posts (pure), or what is wrong with what was typed.
+	 * Two whole numbers; "how many" is asked, and sent, only for a group of
+	 * more than one fish. `seen_live` / `seen_tank` are what the box showed:
+	 * the server writes nothing when the group has changed since.
+	 *
+	 * @param {Object} group The group as the box shows it: stay, live, tank (0 = in no tank).
+	 * @param {Object} typed tank, qty, why.
+	 * @param {Object} words The page's i18n.
+	 * @return {{error: string, field: string, fields: Object|null}} field: 'tank' or 'qty', where the cursor goes.
+	 */
+	function moveFields(group, typed, words) {
+		var w = words || {};
+		function whole(value) {
+			var text = String(value === undefined || value === null ? '' : value).replace(/^\s+|\s+$/g, '');
+			return /^\d{1,6}$/.test(text) ? parseInt(text, 10) : 0;
+		}
+		function wrong(error, field) {
+			return { error: error, field: field, fields: null };
+		}
+		var tank = whole(typed.tank);
+		if (tank < 1) {
+			return wrong(w.whichTank || 'Which tank? Type its number.', 'tank');
+		}
+		if (tank === group.tank) {
+			return wrong(w.sameTank || 'The group is already in that tank.', 'tank');
+		}
+		var fields = { op: 'move', stay_id: group.stay, to_tank: tank, reason: String(typed.why || ''), seen_live: group.live, seen_tank: group.tank };
+		if (group.live > 1) {
+			fields.qty = whole(typed.qty);
+			if (fields.qty < 1 || fields.qty > group.live) {
+				return wrong((w.howManyOf || 'How many? 1 to %d.').replace('%d', String(group.live)), 'qty');
+			}
+		}
+		return { error: '', field: '', fields: fields };
+	}
+
+	/**
 	 * What the Fish groups tab's bulk "Set" posts (pure): the ticked group
 	 * ids once each (whole numbers above 0 only) and the day as the server
 	 * stores it (YYYY-MM-DD, from the native date input). null when nothing
@@ -1818,6 +1855,7 @@
 		tieCount: tieCount,
 		shortOpen: shortOpen,
 		stayDateAsk: stayDateAsk,
+		moveFields: moveFields,
 		suggestTag: suggestTag,
 		suggestPlace: suggestPlace,
 		linePick: linePick,
@@ -2669,6 +2707,121 @@
 				});
 		}
 
+		/*
+		 * Move… (0.46.46): one box (views/move-box.php) for the tank
+		 * number, how many (a group of more than one; all of them filled
+		 * in) and why. Fewer than all is a split. What is wrong is said in
+		 * the box, with nothing written; when the group changed since the
+		 * page was loaded, the box goes on with the numbers as they are now.
+		 */
+		var moving = null; // { stay, live, tank, opener } of the open box.
+		var $move = $('#fh-cr-move');
+
+		function moveSay(text, field) {
+			$move.find('.fh-cr-move__said').text(text || '');
+			$move.find('.fh-cr-move__tank, .fh-cr-move__qty').removeAttr('aria-invalid');
+			if (field) {
+				$move.find('.fh-cr-move__' + field).attr('aria-invalid', 'true').trigger('focus').trigger('select');
+			}
+		}
+
+		function moveShow() {
+			$move.find('.fh-cr-move__now').text(moving.tank ? fmt(i18n.moveFrom || 'In Tank %d now.', String(moving.tank)) : '');
+			$move.find('.fh-cr-move__of').text(fmt(i18n.moveOf || '(of %d)', String(moving.live)));
+			$move.find('.fh-cr-move__many').prop('hidden', moving.live < 2);
+			$move.find('.fh-cr-move__qty').val(String(moving.live));
+		}
+
+		function openMove(opener, stayId, live) {
+			moving = { stay: stayId, live: live, tank: parseInt($(opener).attr('data-tank'), 10) || 0, opener: opener };
+			$move.find('.fh-cr-move__title').text(fmt(i18n.moveTitle || 'Move %s', String($(opener).attr('data-name') || '')));
+			$move.find('.fh-cr-move__tank, .fh-cr-move__why').val('');
+			moveSay('');
+			moveShow();
+			$move[0].showModal();
+			$move.find('.fh-cr-move__tank').trigger('focus');
+		}
+
+		function moveBusy(on) {
+			stayBusy = on;
+			$move.find('button').prop('disabled', on);
+		}
+
+		$move.on('submit', '.fh-cr-move__form', function (e) {
+			e.preventDefault();
+			if (stayBusy || !moving) {
+				return; // One press is one move.
+			}
+			var read = moveFields(moving, {
+				tank: $move.find('.fh-cr-move__tank').val(),
+				qty: $move.find('.fh-cr-move__qty').val(),
+				why: $move.find('.fh-cr-move__why').val()
+			}, i18n);
+			if (read.error) {
+				moveSay(read.error, read.field);
+				return;
+			}
+			function notMoved(res) {
+				var data = (res && res.data) || (res && res.responseJSON && res.responseJSON.data) || {};
+				var typed = $move.find('.fh-cr-move__qty').val();
+				var fewer = data.now && data.now.live !== moving.live;
+				if (data.now) {
+					moving.live = data.now.live;
+					moving.tank = data.now.tank;
+				}
+				moveBusy(false);
+				moveShow();
+				if (!fewer) {
+					$move.find('.fh-cr-move__qty').val(typed);
+				}
+				moveSay(failMessage(res), moving.live > 1 && data.field === 'qty' ? 'qty' : 'tank');
+				if (staleReply(res)) {
+					askNonces();
+				}
+			}
+			moveSay('');
+			moveBusy(true);
+			$move.find('.fh-cr-move__now').text(i18n.moving || 'Moving…');
+			$.post(ajaxUrl(), $.extend({ action: 'fishotel_cleanroom_stay', nonce: cfg.nonce }, read.fields))
+				.done(function (res) {
+					if (!res || !res.success) {
+						notMoved(res);
+						return;
+					}
+					// What moved and how many stayed: said here, and again on the reloaded tab.
+					$move.find('.fh-cr-move__now').addClass('is-ok').text((res.data && res.data.message) || (i18n.saved || 'Saved.'));
+					root.setTimeout(function () { root.location.reload(); }, 1200);
+				})
+				.fail(notMoved);
+		});
+
+		// A key held down is one press: its repeats send nothing.
+		$move.on('keydown', function (e) {
+			if (e.key === 'Enter' && e.originalEvent && e.originalEvent.repeat) {
+				e.preventDefault();
+			}
+		});
+		$move.on('click', '.fh-cr-move__cancel', function () { $move[0].close(); });
+		// Escape closes it — but not while a move is on its way.
+		$move.on('cancel', function (e) {
+			if (stayBusy) {
+				e.preventDefault();
+			}
+		});
+		// A press on the dark around it closes it, as the pop-up calendar.
+		$move.on('mousedown', function (e) {
+			if (e.target === $move[0] && !stayBusy) {
+				e.preventDefault();
+				$move[0].close();
+			}
+		});
+		$move.on('close', function () {
+			if (moving && moving.opener) {
+				moving.opener.focus();
+			}
+			moving = null;
+		});
+
 		$(document).on('click', '.fh-cr-act', function () {
 			if (stayBusy) {
 				return;
@@ -2698,7 +2851,7 @@
 			} else if (op === 'clear' || op === 'ready') {
 				// A date is picked on a pop-up calendar, never typed. Sale date…: it opens with the group's own date; empty when the batch has a date; else the suggestion (check-in + the setting). Nothing is saved until Save, and an unchanged date writes nothing. The "no date" button posts what an empty answer did: date ''.
 				var ask = stayDateAsk(op, {
-					name: $row.find('td').first().find('strong').first().text(),
+					name: $('#fh-cr-stay-' + stayId).find('strong').first().text(), // The buttons stand in a row of their own, under the fish's (0.46.46).
 					cleared: String($(this).attr('data-cleared') || ''),
 					value: String($(this).attr('data-default') || ''),
 					batch: String($(this).attr('data-batch') || ''),
@@ -2718,16 +2871,8 @@
 				dates.ask(ask);
 				return;
 			} else if (op === 'move') {
-				var to = root.prompt(i18n.whichTank || 'Move to which tank number?', String($(this).data('tank') || ''));
-				if (to === null) {
-					return;
-				}
-				fields.to_tank = parseInt(to, 10) || 0;
-				var why = root.prompt(i18n.whyMove || 'Why? (optional: clear building / bullying / pairing / other)', '');
-				if (why === null) {
-					return;
-				}
-				fields.reason = $.trim(why).toLowerCase();
+				openMove(this, stayId, live);
+				return;
 			}
 			stayPost(fields, $status);
 		});

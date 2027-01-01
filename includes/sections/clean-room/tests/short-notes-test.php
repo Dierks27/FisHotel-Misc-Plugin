@@ -122,6 +122,7 @@ use FisHotel\Misc\Sections\Shop_App\Screens;
 /** The words a person sees without hovering or tapping: tags gone, hidden parts and titles dropped, one line per block. */
 function sn_visible( $html ) {
 	$html = preg_replace( '/<([a-z]+)[^>]*\shidden(?:="[^"]*")?[^>]*>.*?<\/\1>/s', '', (string) $html );
+	$html = preg_replace( '/<span class="fh-cr-nowrap">([\\d-]+)<\/span>/', '$1', (string) $html ); // A date kept in one piece (0.46.46) is no line of its own.
 	$html = preg_replace( '/<(br|\/span|\/button|\/a|\/div|\/p)[^>]*>/', "\n", (string) $html );
 	$text = html_entity_decode( wp_strip_all_tags_sn( (string) $html ), ENT_QUOTES, 'UTF-8' );
 	return array_values( array_filter( array_map( 'trim', explode( "\n", $text ) ), 'strlen' ) );

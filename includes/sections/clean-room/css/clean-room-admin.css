@@ -659,6 +659,15 @@ a.fh-cr-chip--muted {
 	box-shadow: inset 0 1px 0 var(--fh-accent, #00a0d2), inset 0 -1px 0 var(--fh-accent, #00a0d2);
 }
 
+/* An open group is two rows (its columns, its buttons): the lines go round both. */
+.fh-cr-stays-table--open tr:target > td {
+	box-shadow: inset 0 1px 0 var(--fh-accent, #00a0d2);
+}
+
+.fh-cr-stays-table--open tr:target + .fh-cr-stay-acts > td {
+	box-shadow: inset 0 -1px 0 var(--fh-accent, #00a0d2);
+}
+
 .fh-cr-tank__foot {
 	display: flex;
 	flex-wrap: wrap;
@@ -739,6 +748,173 @@ a.fh-cr-chip--muted {
 
 .fh-cr-row__actions .button {
 	margin: 0 2px 4px 0;
+}
+
+/* The Fish groups tab's open groups, each in a <tbody> of its own (0.46.46): its columns, then ALL its buttons on a
+   line under them, wrapping when the window is narrow. Nine buttons in a last column made the table wider than the
+   page, and Finished QT…, Move…, Edit stood behind a sideways scroll nobody saw. */
+.fh-cr-stays-wrap {
+	container-type: inline-size; /* The width you can see: 100cqi below. */
+}
+
+.fh-cr-wrap .fh-cr-stays-table--open > tbody:nth-of-type(odd) > tr {
+	background: var(--fh-bg-primary, #1a1a1a);
+}
+
+/* The dark admin look paints every cell (body.fh-dark-admin .widefat tbody td). */
+body.fh-dark-admin .fh-cr-stays-table--open > tbody:nth-of-type(odd) > tr > td {
+	background-color: var(--fh-da-sunken, #1a1a1a);
+}
+
+.fh-cr-stays-table--open > tbody + tbody > tr:first-child > td {
+	border-top: 1px solid var(--fh-border, rgba(255, 255, 255, 0.1));
+}
+
+.fh-cr-stays-table--open .fh-cr-stay-acts > td {
+	padding-top: 2px;
+	padding-bottom: 10px;
+}
+
+/* The room the buttons gave back goes where the words are: the badges and the red line stand in two or three lines,
+   not six. A long name or supplier without a space breaks rather than push the last column out of sight. */
+.fh-cr-stays-table th {
+	white-space: normal;
+}
+
+.fh-cr-stays-table th:nth-child(5) {
+	width: 19%;
+}
+
+.fh-cr-stays-table th:nth-child(7) {
+	width: 13%;
+}
+
+.fh-cr-stays-table th:nth-child(1),
+.fh-cr-stays-table th:nth-child(9) {
+	min-width: 120px;
+}
+
+.fh-cr-stays-table tr[id] > td:nth-child(1),
+.fh-cr-stays-table tr[id] > td:nth-child(9) {
+	overflow-wrap: anywhere;
+}
+
+/* A narrow page (a 1024 px window with the menu open): the columns stand closer, so the nine still fit. */
+@container (max-width: 900px) {
+	.fh-cr-stays-table th,
+	.fh-cr-stays-table tr[id] > td {
+		padding-left: 5px;
+		padding-right: 5px;
+	}
+
+	.fh-cr-stays-table th:nth-child(1),
+	.fh-cr-stays-table th:nth-child(9) {
+		min-width: 110px;
+	}
+}
+
+/* Never wider than what is in sight, and it stays there: where a small screen still has to scroll the columns, the
+   buttons do not scroll away with them. (20px: the cell's own padding.) */
+.fh-cr-stay-acts__row {
+	position: sticky;
+	left: 10px;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px 4px;
+	box-sizing: border-box;
+	width: fit-content;
+	max-width: calc(100cqi - 20px);
+}
+
+/* The same for the fields Edit and Correct fish… open: their Save is in sight. */
+.fh-cr-stays-table--open .fh-cr-fields__row {
+	max-width: calc(100cqi - 20px);
+}
+
+/* The Move… box (views/move-box.php, 0.46.46): dark and large enough for a thumb, like the pop-up calendar. */
+.fh-cr-move {
+	box-sizing: border-box;
+	width: 100%;
+	max-width: min(380px, calc(100vw - 24px));
+	padding: 20px;
+	border: 1px solid rgba(255, 255, 255, 0.18);
+	border-radius: 8px;
+	background: var(--fh-bg-card, #2d2d2d);
+	color: var(--fh-text-primary, #e0e0e0);
+	box-shadow: 0 8px 32px rgba(0, 0, 0, 0.6);
+}
+
+.fh-cr-move::backdrop {
+	background: rgba(0, 0, 0, 0.6);
+}
+
+.fh-cr-wrap .fh-cr-move__title {
+	margin: 0 0 4px;
+	padding: 0;
+	font-size: 17px;
+	line-height: 1.35;
+	color: #fff;
+	overflow-wrap: anywhere;
+}
+
+.fh-cr-wrap .fh-cr-move__now {
+	min-height: 1.5em;
+	margin: 0 0 12px;
+	font-size: 13px;
+}
+
+.fh-cr-wrap .fh-cr-move__now.is-ok {
+	font-weight: 600;
+	color: #7ad08a;
+}
+
+.fh-cr-move__field {
+	display: block;
+	margin: 0 0 12px;
+	font-size: 13px;
+}
+
+.fh-cr-move__field[hidden] {
+	display: none;
+}
+
+.fh-cr-move__field > span {
+	display: block;
+	margin-bottom: 4px;
+}
+
+.fh-cr-wrap .fh-cr-move .fh-cr-input {
+	max-width: none;
+	height: 42px;
+	padding-top: 0;
+	padding-bottom: 0;
+	font-size: 16px;
+	line-height: 40px;
+}
+
+.fh-cr-wrap .fh-cr-move .fh-cr-input[aria-invalid] {
+	border-color: #ff8a8a;
+}
+
+.fh-cr-wrap .fh-cr-move__said {
+	margin: 0 0 12px;
+	font-size: 14px;
+	color: #ff8a8a;
+}
+
+.fh-cr-move__said:empty {
+	display: none;
+}
+
+.fh-cr-move__buttons {
+	display: flex;
+	gap: 8px;
+}
+
+.fh-cr-wrap .fh-cr-move__buttons .button {
+	flex: 1 1 0;
+	min-height: 42px;
+	font-size: 14px;
 }
 
 .fh-cr-fields td {
@@ -2966,6 +3142,24 @@ body.fh-dark-admin a.fh-cr-chip--pastdue:focus {
 	box-shadow: inset 4px 0 0 #b42318;
 }
 
+/* … and its line of buttons: the same tint (:where(): no heavier than the rule above, so a look that overrides one
+   overrides both), the same bar. */
+.fh-cr-stays-table tr.is-pastdue + :where(.fh-cr-stay-acts) > td {
+	background: #2a1b1b;
+}
+
+.fh-cr-stays-table tr.is-pastdue + .fh-cr-stay-acts > td {
+	box-shadow: inset 4px 0 0 #b42318;
+}
+
+.fh-cr-stays-table tr.is-pastdue:target > td:first-child {
+	box-shadow: inset 4px 0 0 #b42318, inset 0 1px 0 var(--fh-accent, #00a0d2);
+}
+
+.fh-cr-stays-table tr.is-pastdue:target + .fh-cr-stay-acts > td {
+	box-shadow: inset 4px 0 0 #b42318, inset 0 -1px 0 var(--fh-accent, #00a0d2);
+}
+
 /* Systems' To do tab: the past-due groups, first. */
 .fh-cr-pastdue-list {
 	margin: 0 0 18px;
@@ -3172,6 +3366,14 @@ body.fh-dark-admin .fh-cr-metabox .fh-cr-pastdue {
 
 .fh-cr-bulk__status:empty {
 	display: none;
+}
+
+/* A phone: wp-admin's big buttons, a little closer, so a group's stand in three lines. */
+@media (max-width: 600px) {
+	.fh-cr-stays-table .fh-cr-stay-acts__row .button.button-small {
+		padding: 0 8px;
+		font-size: 12px;
+	}
 }
 
 /* At phone width (390px) the bar stacks: each part on its own line, the date and Set full width and easy to tap. */
