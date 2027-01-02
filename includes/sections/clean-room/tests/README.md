@@ -166,6 +166,7 @@ php  includes/sections/clean-room/tests/public-store-test.php
 php  includes/sections/clean-room/tests/line-dates-test.php
 php  includes/sections/clean-room/tests/past-due-test.php
 php  includes/sections/clean-room/tests/past-due-grouped-test.php # 0.46.45: a late building is ONE line on Today and To do; its link, its fold, one / two / five days late, moved group by group
+php  includes/sections/clean-room/tests/fish-groups-row-test.php   # 0.46.46: every button of a Fish groups row in sight; Move… asks how many, a part is the tank screen's split
 php  includes/sections/clean-room/tests/bulk-ready-test.php   # 0.46.32: an early Ready to ship day is a grey note, never action needed; what customers see pinned; the Fish groups tab's bulk Ready to ship day
 php  includes/sections/clean-room/tests/short-notes-test.php  # short notes in narrow places: "early (your choice)", "own date", past-due heads; the whole sentence on hover and a tap
 php  includes/sections/clean-room/tests/app-board-test.php
@@ -3131,6 +3132,14 @@ system temp directory (`FH_TEST_TMP` overrides).
   again" for a group holding fish for orders, a store that throws on the
   Nth write (the rest still set, a write that went in counted), and the
   request past the nonce ("manual" entry, the flash for the reloaded tab).
+- **fish-groups-row-test.php** — a row of the Fish groups tab (0.46.46): every
+  button on the line under its group, in their order, the line wraps and is
+  never wider than what is in sight, the headings break, the table has no width
+  of its own, a long tag wraps (markup and css); the Move box; a part of
+  a group writes the same rows as the tank screen's Move (Spa, into and inside
+  the Clean Room), all of them is the one whole move; wrong tanks and numbers,
+  a group changed since the page was loaded, the same press twice, fish held
+  by hand: said, nothing written; one Undo takes a split back.
 - **past-due-grouped-test.php** — one line per water and case (0.46.45,
   `Past_Due::todo_list()['entries']`): 59 invented groups in two buildings one
   day past the move are two lines on Today and two closed folds on To do;

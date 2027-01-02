@@ -227,6 +227,74 @@ var postSource = adminSource.slice( adminSource.indexOf( 'var stayBusy = false;'
 check( 'one save at a time: a save on its way makes every row button do nothing until the page reloads', postSource.length > 200 && /function stayPost\(fields, \$status\) \{\s*if \(stayBusy\) \{\s*return;\s*\}\s*stayBusy = true;/.test( postSource ) && /\$\(document\)\.on\('click', '\.fh-cr-act', function \(\) \{\s*if \(stayBusy\) \{\s*return;\s*\}/.test( postSource ) );
 check( '… and a refusal or a failed request gives the buttons back', ( postSource.match( /stayBusy = false;/g ) || [] ).length === 3 );
 
+// The Move… box of a Fish groups row (0.46.46): what one press posts, or what is wrong.
+( function () {
+	var group = { stay: 12, live: 4, tank: 522 };
+	var words = { whichTank: 'TANK', sameTank: 'SAME', howManyOf: 'MANY 1 to %d' };
+	var move  = function ( typed, of ) { return helpers.moveFields( of || group, typed, words ); };
+	check( 'moveFields: two of four, and why; what the box showed goes with it', same( move( { tank: ' 621 ', qty: '2', why: 'bullying' } ), { error: '', field: '', fields: { op: 'move', stay_id: 12, to_tank: 621, reason: 'bullying', seen_live: 4, seen_tank: 522, qty: 2 } } ) );
+	check( 'moveFields: all of them, filled in', 4 === move( { tank: '621', qty: '4', why: '' } ).fields.qty );
+	check( 'moveFields: no tank, letters, a minus → said, nothing to post, the cursor on the tank', [ '', 'x', '-3', '0', '62 1' ].every( function ( t ) { var r = move( { tank: t, qty: '2' } ); return 'TANK' === r.error && 'tank' === r.field && null === r.fields; } ) );
+	check( 'moveFields: the tank it stands in', 'SAME' === move( { tank: '522', qty: '2' } ).error );
+	check( 'moveFields: more than there are, none, half a fish, emptied → said, the cursor on the number', [ '5', '0', '1.5', '', 'all' ].every( function ( q ) { var r = move( { tank: '621', qty: q } ); return 'MANY 1 to 4' === r.error && 'qty' === r.field && null === r.fields; } ) );
+	check( 'moveFields: a group of one asks and posts no number', same( move( { tank: '621', qty: '', why: '' }, { stay: 7, live: 1, tank: 0 } ).fields, { op: 'move', stay_id: 7, to_tank: 621, reason: '', seen_live: 1, seen_tank: 0 } ) );
+	var box = adminSource.slice( adminSource.indexOf( "$move.on('submit'" ), adminSource.indexOf( "$move.on('close'" ) );
+	check( 'the box: one press is one move, a key held down sends nothing, and it does not close while a move is on its way', /if \(stayBusy \|\| !moving\) \{\s*return;/.test( box ) && box.indexOf( 'moveBusy(true);' ) < box.indexOf( '$.post(' ) && box.indexOf( 'originalEvent.repeat' ) !== -1 && /\$move\.on\('cancel', function \(e\) \{\s*if \(stayBusy\) \{\s*e\.preventDefault\(\);/.test( box ) );
+}() );
+
+// … and the box itself, opened, pressed and closed: the page's own code on a stand-in for the <dialog>.
+( function () {
+	function page() {
+		var at = { on: {}, parts: {}, focus: '', said: [], posts: 0 };
+		function part( sel ) {
+			var p = at.parts[ sel ] = at.parts[ sel ] || { value: '', words: '', off: false };
+			var api = {
+				val: function ( v ) { if ( undefined === v ) { return p.value; } p.value = v; return api; },
+				text: function ( v ) { p.words = v; return api; },
+				prop: function ( k, v ) { if ( 'disabled' === k ) { p.off = v; } return api; },
+				attr: function () { return api; }, removeAttr: function () { return api; }, addClass: function () { return api; },
+				trigger: function ( what ) { if ( 'focus' === what ) { at.focus = sel; } return api; }
+			};
+			return api;
+		}
+		var dialog = { open: false, showModal: function () { dialog.open = true; }, close: function () { if ( dialog.open ) { dialog.open = false; at.on.close(); } } };
+		var box    = { 0: dialog, find: part, on: function ( what, sel, fn ) { at.on[ what + ( fn ? ' ' + sel : '' ) ] = fn || sel; return box; } };
+		var $      = function ( what ) { return '#fh-cr-move' === what ? box : { attr: function ( k ) { return what.data[ k ]; } }; };
+		$.extend   = Object.assign;
+		$.post     = function () { at.posts++; var r = { done: function ( fn ) { at.done = fn; return r; }, fail: function ( fn ) { at.fail = fn; return r; } }; return r; };
+		var code   = adminSource.slice( adminSource.indexOf( 'var moving = null;' ), adminSource.indexOf( "$(document).on('click', '.fh-cr-act'" ) );
+		var run    = new Function( '$', 'root', 'cfg', 'i18n', 'fmt', 'ajaxUrl', 'moveFields', 'failMessage', 'staleReply', 'askNonces', 'notice', 'clearNotice', 'var stayBusy = false;' + code + '; return { open: openMove, busy: function () { return stayBusy; } };' );
+		at.api     = run( $, { setTimeout: function () {} }, { nonce: 'n' }, {}, function ( t, v ) { return t.replace( /%[sd]/, v ); }, function () { return '/'; }, helpers.moveFields, function ( res ) { return res.data.message; }, function () { return ''; }, function () {}, function ( cls, msg, stay ) { at.said.push( msg + '|' + stay ); }, function () { at.said = []; } );
+		at.dialog  = dialog;
+		at.button  = { data: { 'data-tank': '522', 'data-name': 'Test Goby' }, focus: function () { at.focus = 'the button'; } };
+		at.press   = function ( tank ) { part( '.fh-cr-move__tank' ).val( tank ); at.on[ 'submit .fh-cr-move__form' ]( { preventDefault: function () {} } ); };
+		at.api.open( at.button, 12, 4 );
+		return at;
+	}
+	var refusal = { success: false, data: { message: 'There are 3 now, not 4.', now: { live: 3, tank: 522 }, field: 'qty' } };
+
+	var at = page();
+	check( 'the box opens on the tank number, all of them filled in', at.dialog.open && '.fh-cr-move__tank' === at.focus && '4' === at.parts[ '.fh-cr-move__qty' ].value );
+	at.dialog.close();
+	check( '… closed, the focus is back on the Move… button it was opened from', 'the button' === at.focus );
+
+	at = page();
+	at.press( '621' );
+	at.done( refusal );
+	check( 'a refusal is said in the open box, with the number there is now, and the buttons work', at.dialog.open && 'There are 3 now, not 4.' === at.parts[ '.fh-cr-move__said' ].words && '3' === at.parts[ '.fh-cr-move__qty' ].value && ! at.api.busy() && 0 === at.said.length );
+
+	[ 'done', 'fail' ].forEach( function ( how ) {
+		at = page();
+		at.press( '621' );
+		at.dialog.close(); // Chrome closes it at the third Escape, whatever the page answers.
+		var broke = '';
+		try { at[ how ]( refusal ); } catch ( e ) { broke = String( e ); }
+		check( 'closed by the browser while the move was on its way, then refused (' + how + '): the page says it and it stays, the buttons work again', '' === broke && same( at.said, [ 'There are 3 now, not 4.|true' ] ) && ! at.api.busy() && false === at.parts.button.off, broke );
+		at.api.open( at.button, 12, 4 );
+		check( '… and Move… opens again', at.dialog.open && 0 === at.said.length && 1 === at.posts );
+	} );
+}() );
+
 // Bulk edit of the Ready to ship day (the Fish groups tab): what one press posts.
 check( 'bulkReadyFields: the ticked ids once each, whole numbers only, and the day as stored', 'function' === typeof helpers.bulkReadyFields && same( helpers.bulkReadyFields( [ '12', 12, '7', 'x', '0', -3, '9' ], '2026-12-08', 'n1' ), { action: 'fishotel_cleanroom_stays_ready', nonce: 'n1', stay_ids: [ 12, 7, 9 ], date: '2026-12-08' } ) );
 check( 'bulkReadyFields: no tick or no day → null (nothing is posted)', null === helpers.bulkReadyFields( [], '2026-12-08', 'n1' ) && null === helpers.bulkReadyFields( [ 3 ], '', 'n1' ) && null === helpers.bulkReadyFields( [ 3 ], '12/08/2026', 'n1' ) );

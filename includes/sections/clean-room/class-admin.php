@@ -1470,8 +1470,14 @@ class Admin {
 					'tooMany'        => __( '%1$d ticked — at most %2$d at a time', 'fishotel-misc-plugin' ),
 					'bulkSaving'     => __( 'Setting…', 'fishotel-misc-plugin' ),
 					'howMany'        => __( 'How many?', 'fishotel-misc-plugin' ),
-					'whichTank'      => __( 'Move to which tank number?', 'fishotel-misc-plugin' ),
-					'whyMove'        => __( 'Why? (optional: clear building / bullying / pairing / hospital / other)', 'fishotel-misc-plugin' ),
+					/* translators: %s: the fish and its size */
+					'moveTitle'      => __( 'Move %s', 'fishotel-misc-plugin' ),
+					'moveFrom'       => __( 'In Tank %d now.', 'fishotel-misc-plugin' ),
+					'moveOf'         => __( '(of %d)', 'fishotel-misc-plugin' ),
+					'whichTank'      => __( 'Which tank? Type its number.', 'fishotel-misc-plugin' ),
+					'sameTank'       => __( 'The group is already in that tank.', 'fishotel-misc-plugin' ),
+					'howManyOf'      => __( 'How many? 1 to %d.', 'fishotel-misc-plugin' ),
+					'moving'         => __( 'Moving…', 'fishotel-misc-plugin' ),
 					'confirmCheckin' => __( 'Check the received fish in? Each line with fish becomes a group in a Spa (quarantine) tank, received today; lines of this order that were already checked in are skipped. The order becomes "received".', 'fishotel-misc-plugin' ),
 					'confirmDelete'  => __( 'Delete this fish order and its lines?', 'fishotel-misc-plugin' ),
 					'confirmSpecies' => __( 'Remove this species from the list?', 'fishotel-misc-plugin' ),
@@ -1608,7 +1614,7 @@ class Admin {
 
 	/**
 	 * AJAX: an edit on one stay — loss, sold, count, clear / unclear,
-	 * ready (the stay's own sale date; empty = the batch's), note, move (whole group, optional reason), undo
+	 * ready (the stay's own sale date; empty = the batch's), note, move (the group or a part of it: stay_move()), undo
 	 * (one event, by id: a compensating event with the same idempotence
 	 * guard as the phone, without its actor / age guard — the admin may
 	 * fix anyone's mistake), the seam fields (plus the check-in date), or
@@ -1698,28 +1704,21 @@ class Admin {
 					$msg = __( 'Finished-QT date saved.', 'fishotel-misc-plugin' );
 					break;
 				case 'move':
-					$to = $store->tank_by_number( isset( $raw['to_tank'] ) ? absint( $raw['to_tank'] ) : 0 );
-					if ( ! $to || 'offline' === $to['status'] || 'offline' === (string) $to['building']['status'] ) {
-						wp_send_json_error( array( 'message' => __( 'Which tank? That number is not in the layout.', 'fishotel-misc-plugin' ) ), 400 );
+					$outcome = self::stay_move( $store, $stay, $raw, $base, $today, $settings );
+					if ( '' !== $outcome['error'] ) {
+						wp_send_json_error(
+							array(
+								'message' => $outcome['error'],
+								'now'     => $outcome['now'], // The Move box goes on with the group as it is now.
+								'field'   => $outcome['field'],
+							),
+							400
+						);
 					}
-					if ( (int) $to['id'] === (int) $stay['tank_id'] ) {
-						wp_send_json_error( array( 'message' => __( 'The group is already in that tank.', 'fishotel-misc-plugin' ) ), 400 );
-					}
-					$refused = Temp_Tanks::destination_error( $to );
-					if ( '' !== $refused ) {
-						wp_send_json_error( array( 'message' => $refused ), 400 ); // A slot with nothing set up takes no fish.
-					}
-					if ( 'closed' === (string) $stay['status'] ) {
-						wp_send_json_error( array( 'message' => __( 'That group is closed.', 'fishotel-misc-plugin' ) ), 400 );
-					}
-					$reason = isset( $raw['reason'] ) ? sanitize_key( str_replace( ' ', '_', trim( (string) $raw['reason'] ) ) ) : '';
-					$reason = in_array( $reason, Front_Desk::MOVE_REASONS, true ) ? $reason : '';
-					$ok     = $store->record_event( $stay_id, array_merge( $base, array( 'type' => 'move', 'from_tank_id' => $stay['tank_id'], 'to_tank_id' => (int) $to['id'], 'note' => $reason ) ), $today, $settings );
-					/* translators: %d: tank number */
-					$msg = sprintf( __( 'Moved to Tank %d.', 'fishotel-misc-plugin' ), (int) $to['number'] );
-					if ( $ok && empty( $stay['cleared_date'] ) && ! empty( $ok['state']['cleared_date'] ) ) {
-						// Into a clean tank — the Clean Room or a clean temporary tank: say what the move did.
-						$msg .= ' ' . __( 'The group finished QT today: it is out of quarantine.', 'fishotel-misc-plugin' );
+					$ok  = $outcome['ok'];
+					$msg = $outcome['message'];
+					if ( $ok ) {
+						Admin_Workbook::flash( $msg, true ); // Read again on the reloaded tab.
 					}
 					break;
 				case 'undo':
@@ -2250,6 +2249,192 @@ class Admin {
 	}
 
 	/**
+	 * Move… of a Fish groups row (the testable half of ajax_stay()'s
+	 * "move"): the whole group, or a part of it (0.46.46). Fewer fish than
+	 * are alive is a split, the tank screen's own (Front_Desk::move_part():
+	 * the same rows, the same guard for held fish, one Undo in History).
+	 *
+	 * The box sends what its page showed (`seen_live`, `seen_tank`): when
+	 * the group has changed since (another phone, a second press that came
+	 * late), nothing is written, the answer says what is there now, and
+	 * `now` carries it. A request without `qty` moves the whole group.
+	 *
+	 * @param object $store    Store or stand-in.
+	 * @param array  $stay     The group.
+	 * @param array  $raw      to_tank, qty, reason, seen_live, seen_tank.
+	 * @param array  $base     actor_id, source, event_at.
+	 * @param string $today    Site day.
+	 * @param array  $settings Settings.
+	 * @return array{ok: bool, message: string, error: string, now: array{live: int, tank: int}, field: string} field: 'qty' when the number is what is wrong.
+	 */
+	public static function stay_move( $store, array $stay, array $raw, array $base, $today, array $settings ) {
+		$lock = 'move-' . (int) $stay['id'];
+		$held = $store->lock( $lock ); // Null: this database has no locks.
+		if ( false === $held ) {
+			return array(
+				'ok'      => false,
+				'message' => '',
+				'error'   => __( 'This group is being moved right now. Reload the page and look again.', 'fishotel-misc-plugin' ),
+				'now'     => self::stay_now( $stay ),
+				'field'   => '',
+			);
+		}
+		try {
+			$now = $store->stay( (int) $stay['id'], $today, $settings ); // Read again: nobody else moves it from here on.
+			return self::stay_move_now( $store, $now ? $now : $stay, $raw, $base, $today, $settings );
+		} finally {
+			if ( $held ) {
+				$store->unlock( $lock );
+			}
+		}
+	}
+
+	/**
+	 * How many of a group are alive, and where (the Move box's `now`).
+	 *
+	 * @param array $stay The group.
+	 * @return array{live: int, tank: int} tank 0: in no tank.
+	 */
+	private static function stay_now( array $stay ) {
+		return array(
+			'live' => (int) $stay['qty_live'],
+			'tank' => (int) ( $stay['tank_number'] ?? 0 ),
+		);
+	}
+
+	/**
+	 * stay_move(), with the group as it is now.
+	 *
+	 * @param object $store    Store or stand-in.
+	 * @param array  $stay     The group.
+	 * @param array  $raw      See stay_move().
+	 * @param array  $base     actor_id, source, event_at.
+	 * @param string $today    Site day.
+	 * @param array  $settings Settings.
+	 * @return array See stay_move().
+	 */
+	private static function stay_move_now( $store, array $stay, array $raw, array $base, $today, array $settings ) {
+		$now    = self::stay_now( $stay );
+		$live   = $now['live'];
+		$out    = array(
+			'ok'      => false,
+			'message' => '',
+			'error'   => '',
+			'now'     => $now,
+			'field'   => '',
+		);
+		$number = static function ( $key ) use ( $raw ) {
+			$text = isset( $raw[ $key ] ) && is_scalar( $raw[ $key ] ) ? trim( (string) $raw[ $key ] ) : '';
+			return preg_match( '/^\d{1,6}$/', $text ) ? (int) $text : null;
+		};
+
+		if ( 'closed' === (string) $stay['status'] || $live < 1 ) {
+			$out['error'] = __( 'That group is closed.', 'fishotel-misc-plugin' );
+			return $out;
+		}
+		$seen_live = $number( 'seen_live' );
+		if ( null !== $seen_live && $seen_live !== $live ) {
+			$out['field'] = 'qty';
+			/* translators: 1: fish alive now, 2: fish alive when the page was loaded */
+			$out['error'] = sprintf( __( 'Nothing was moved: there are %1$d now, not %2$d. Look again, then press Move.', 'fishotel-misc-plugin' ), $live, $seen_live );
+			return $out;
+		}
+		$seen_tank = $number( 'seen_tank' );
+		if ( null !== $seen_tank && $seen_tank !== $now['tank'] ) {
+			$out['error'] = $now['tank'] > 0
+				/* translators: %d: the tank the group stands in now */
+				? sprintf( __( 'Nothing was moved: these fish are in Tank %d now. Look again, then press Move.', 'fishotel-misc-plugin' ), $now['tank'] )
+				: __( 'Nothing was moved: these fish are in no tank now. Look again, then press Move.', 'fishotel-misc-plugin' );
+			return $out;
+		}
+
+		$to = $store->tank_by_number( isset( $raw['to_tank'] ) ? absint( $raw['to_tank'] ) : 0 );
+		if ( ! $to || 'offline' === $to['status'] || 'offline' === (string) $to['building']['status'] ) {
+			$out['error'] = __( 'Which tank? That number is not in the layout.', 'fishotel-misc-plugin' );
+			return $out;
+		}
+		if ( (int) $to['id'] === (int) $stay['tank_id'] ) {
+			$out['error'] = __( 'The group is already in that tank.', 'fishotel-misc-plugin' );
+			return $out;
+		}
+		$out['error'] = Temp_Tanks::destination_error( $to ); // A slot with nothing set up takes no fish.
+		if ( '' !== $out['error'] ) {
+			return $out;
+		}
+
+		$qty = isset( $raw['qty'] ) ? $number( 'qty' ) : $live;
+		if ( null === $qty || $qty < 1 || $qty > $live ) {
+			$out['field'] = 'qty';
+			/* translators: %d: fish alive in the group */
+			$out['error'] = sprintf( __( 'How many? 1 to %d.', 'fishotel-misc-plugin' ), $live );
+			return $out;
+		}
+		$reason = isset( $raw['reason'] ) && is_scalar( $raw['reason'] ) ? sanitize_key( str_replace( ' ', '_', trim( (string) $raw['reason'] ) ) ) : '';
+		$reason = in_array( $reason, Front_Desk::MOVE_REASONS, true ) ? $reason : '';
+
+		if ( $qty < $live ) {
+			$split = Front_Desk::move_part(
+				array(
+					'store'    => $store,
+					'settings' => $settings,
+					'today'    => (string) $today,
+					'base'     => array(
+						'actor_id' => (int) ( $base['actor_id'] ?? 0 ),
+						'source'   => (string) ( $base['source'] ?? 'manual' ),
+					),
+				),
+				$stay,
+				$qty,
+				$to,
+				$reason
+			);
+			if ( '' !== $split['error'] ) {
+				$out['error'] = $split['error'];
+				$out['field'] = 'qty';
+				return $out;
+			}
+			$out['ok']      = true;
+			$left           = $live - $qty;
+			$out['message'] = $now['tank'] > 0
+				/* translators: 1: fish moved, 2: the fish, 3: the tank they went to, 4: fish that stayed, 5: the tank they stayed in */
+				? sprintf( _n( '%1$d × %2$s moved to Tank %3$d. %4$d stays in Tank %5$d.', '%1$d × %2$s moved to Tank %3$d. %4$d stay in Tank %5$d.', $left, 'fishotel-misc-plugin' ), $qty, (string) $stay['species'], (int) $to['number'], $left, $now['tank'] )
+				/* translators: 1: fish moved, 2: the fish, 3: the tank they went to, 4: fish that stayed */
+				: sprintf( _n( '%1$d × %2$s moved to Tank %3$d. %4$d stays.', '%1$d × %2$s moved to Tank %3$d. %4$d stay.', $left, 'fishotel-misc-plugin' ), $qty, (string) $stay['species'], (int) $to['number'], $left );
+			$moved          = $store->stay( $split['stay_id'], $today, $settings );
+			if ( empty( $stay['cleared_date'] ) && ! empty( $moved['cleared_date'] ) ) {
+				$out['message'] .= ' ' . _n( 'The fish that moved finished QT today: it is out of quarantine.', 'The fish that moved finished QT today: they are out of quarantine.', $qty, 'fishotel-misc-plugin' );
+			}
+			return $out;
+		}
+
+		$written = $store->record_event(
+			(int) $stay['id'],
+			array_merge(
+				$base,
+				array(
+					'type'         => 'move',
+					'from_tank_id' => $stay['tank_id'],
+					'to_tank_id'   => (int) $to['id'],
+					'note'         => $reason,
+				)
+			),
+			$today,
+			$settings
+		);
+		$out['ok']      = (bool) $written;
+		$out['message'] = $live > 1
+			/* translators: 1: fish moved, 2: the fish, 3: the tank they went to */
+			? sprintf( __( 'All %1$d × %2$s moved to Tank %3$d.', 'fishotel-misc-plugin' ), $live, (string) $stay['species'], (int) $to['number'] )
+			/* translators: 1: the fish, 2: the tank it went to */
+			: sprintf( __( '%1$s moved to Tank %2$d.', 'fishotel-misc-plugin' ), (string) $stay['species'], (int) $to['number'] );
+		if ( $written && empty( $stay['cleared_date'] ) && ! empty( $written['state']['cleared_date'] ) ) {
+			// Into a clean tank — the Clean Room or a clean temporary tank: say what the move did.
+			$out['message'] .= ' ' . __( 'The group finished QT today: it is out of quarantine.', 'fishotel-misc-plugin' );
+		}
+		return $out;
+	}
+
+	/**
 	 * The History tab's Undo of one entry: refused when already undone or
 	 * when undoing it alone would leave fish nowhere; else the compensating
 	 * entry, and — for a loss that took stock from the shop — what it took,
@@ -2450,14 +2635,11 @@ class Admin {
 		}
 		$out['ok']      = true;
 		$out['flash']   = true; // Said on the reloaded page.
-		$out['message'] = sprintf(
+		$out['message'] = $from > 0
 			/* translators: 1: fish, 2: species, 3: the split-off tank, 4: the first group's tank */
-			__( 'Undone: the whole split. %1$d × %2$s back from Tank %3$d to the group in Tank %4$d. The history keeps every entry and its undo.', 'fishotel-misc-plugin' ),
-			$qty,
-			(string) ( $split['first']['species'] ?? '' ),
-			$to,
-			$from
-		);
+			? sprintf( __( 'Undone: the whole split. %1$d × %2$s back from Tank %3$d to the group in Tank %4$d. The history keeps every entry and its undo.', 'fishotel-misc-plugin' ), $qty, (string) ( $split['first']['species'] ?? '' ), $to, $from )
+			/* translators: 1: fish, 2: species, 3: the split-off tank (the first group stands in no tank) */
+			: sprintf( __( 'Undone: the whole split. %1$d × %2$s back from Tank %3$d to the group. The history keeps every entry and its undo.', 'fishotel-misc-plugin' ), $qty, (string) ( $split['first']['species'] ?? '' ), $to );
 		return $out;
 	}
 

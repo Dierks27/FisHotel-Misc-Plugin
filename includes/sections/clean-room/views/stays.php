@@ -26,6 +26,10 @@
  * input, Set) sets that Ready to ship day on every ticked group at once (Admin::stays_ready(): for each group
  * exactly what Ready to ship… does, with its own History entry and Undo), and says in one message how many were
  * set and why any was not.
+ *
+ * An open group is one <tbody> of its own: its columns, then a line with all its buttons (so none of them is ever
+ * behind a sideways scroll, 0.46.46), then the row Edit opens. The buttons find their group by data-stay / data-live
+ * on THEIR row. A closed group is one row, without buttons.
  * @var array[] $sizes        The standard sizes (slug, label).
  * @var array[] $fish_tanks   The tanks "Add fish already here" offers (Admin::existing_tanks()).
  * @var array   $picks        suppliers, origins the fish orders already name.
@@ -67,13 +71,17 @@ $fh_states = isset( $product_states ) && is_array( $product_states ) ? $product_
 $fh_line_groups = isset( $line_groups ) && is_array( $line_groups ) ? $line_groups : array(); // Identify::stay_others() (0.46.38.1).
 $fh_table  = static function ( array $rows, $open ) use ( $today, $sizes, $fh_states, $fh_line_groups ) {
 	$fh_unknown = '<span class="fh-cr-muted">' . esc_html__( 'unknown', 'fishotel-misc-plugin' ) . '</span>';
+	// A date in a sentence stays in one piece (never "12-" and "30-26" under it); dates inside a tag's attributes are left alone.
+	$fh_days = static function ( $html ) {
+		return preg_replace( '/\b\d{2}-\d{2}-\d{2}\b(?![^<>]*>)/', '<span class="fh-cr-nowrap">$0</span>', (string) $html );
+	};
 	if ( ! $rows ) {
 		echo '<div class="fishotel-misc-empty"><span class="dashicons dashicons-location-alt"></span><p>' . esc_html__( 'Nothing here.', 'fishotel-misc-plugin' ) . '</p></div>';
 		return;
 	}
 	?>
 	<div class="fh-cr-grid-wrap fh-cr-stays-wrap"><?php // A wide table scrolls inside its own box: the page never scrolls sideways. ?>
-	<table class="widefat striped fh-cr-table fh-cr-stays-table">
+	<table class="widefat fh-cr-table fh-cr-stays-table <?php echo $open ? 'fh-cr-stays-table--open' : 'striped'; ?>">
 		<thead>
 			<tr>
 				<th scope="col"><?php esc_html_e( 'Species', 'fishotel-misc-plugin' ); ?></th>
@@ -85,11 +93,15 @@ $fh_table  = static function ( array $rows, $open ) use ( $today, $sizes, $fh_st
 				<th scope="col"><?php esc_html_e( 'Ready to ship', 'fishotel-misc-plugin' ); ?></th>
 				<th scope="col"><?php esc_html_e( 'Tank', 'fishotel-misc-plugin' ); ?></th>
 				<th scope="col"><?php esc_html_e( 'Supplier / fish order', 'fishotel-misc-plugin' ); ?></th>
-				<th scope="col"></th>
 			</tr>
 		</thead>
+		<?php if ( ! $open ) : ?>
 		<tbody>
+		<?php endif; ?>
 			<?php foreach ( $rows as $fh_stay ) : ?>
+				<?php if ( $open ) : // One group, one <tbody>: its rows are coloured and lined as one. ?>
+				<tbody>
+				<?php endif; ?>
 				<?php $fh_sale = Admin::sale_words( $fh_stay ); ?>
 				<?php $fh_late = Past_Due::of( $fh_stay ); ?>
 				<tr<?php echo $fh_late ? ' class="is-pastdue"' : ''; ?> id="fh-cr-stay-<?php echo esc_attr( $fh_stay['id'] ); ?>" data-stay="<?php echo esc_attr( $fh_stay['id'] ); ?>" data-live="<?php echo esc_attr( $fh_stay['qty_live'] ); ?>">
@@ -123,15 +135,15 @@ $fh_table  = static function ( array $rows, $open ) use ( $today, $sizes, $fh_st
 					<td class="fh-cr-date"><?php echo ! empty( $fh_stay['checkin_unknown'] ) ? $fh_unknown : esc_html( Dates::us( $fh_stay['checkin_date'] ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped above. ?><?php
 					if ( ! empty( $fh_stay['qt_start_late'] ) ) {
 						// QT started later than the fish arrived (0.46.36): only then a second line.
-						echo '<span class="fh-cr-sub">' . esc_html( Qt_Start::phrase( (string) $fh_stay['qt_start_date'], (string) $today ) ) . '</span>';
+						echo '<span class="fh-cr-sub">' . $fh_days( esc_html( Qt_Start::phrase( (string) $fh_stay['qt_start_date'], (string) $today ) ) ) . '</span>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped here.
 					} elseif ( '' !== (string) ( $fh_stay['qt_start_ignored'] ?? '' ) && $open ) {
-						echo '<span class="fh-cr-sub fh-cr-muted">' . esc_html( Qt_Start::ignored_text( $fh_stay ) ) . '</span>';
+						echo '<span class="fh-cr-sub fh-cr-muted">' . $fh_days( esc_html( Qt_Start::ignored_text( $fh_stay ) ) ) . '</span>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped here.
 					}
 					?></td>
 					<td class="fh-cr-num"><?php echo ! empty( $fh_stay['qt_waiting'] ) ? esc_html__( 'waiting', 'fishotel-misc-plugin' ) : ( null !== $fh_stay['day'] ? esc_html( $fh_stay['day'] ) : ( ! empty( $fh_stay['checkin_unknown'] ) ? '?' : '—' ) ); ?></td>
 					<td>
 						<?php echo Admin::badge_html( $fh_stay ) . ( $fh_late ? ' ' . Admin::action_html( $fh_late ) : '' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped by badge_html() and action_html(). ?>
-						<?php echo Admin::past_due_html( $fh_late, true, true ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped by past_due_html(). What is past due, short; the whole sentence and what to do on hover or a tap. ?>
+						<?php echo $fh_days( Admin::past_due_html( $fh_late, true, true ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped by past_due_html(). What is past due, short; the whole sentence and what to do on hover or a tap. ?>
 						<?php $fh_stage = Reserve::stage_text( $fh_stay ); ?>
 						<?php if ( '' !== $fh_stage ) : // Held for open orders and by hand: still in the tank until they ship — under the badge, as on the Board. ?>
 							<span class="fh-cr-sub <?php echo esc_attr( ! empty( $fh_stay['reserved'] ) ? 'fh-cr-reserved' : 'fh-cr-muted' ); ?>"><?php echo esc_html( $fh_stage ); // "1 of 2 reserved (#1234)", "all 1 reserved (#1234)", "1 ready" beside an unpaid invoice. ?></span>
@@ -151,7 +163,7 @@ $fh_table  = static function ( array $rows, $open ) use ( $today, $sizes, $fh_st
 						<?php else : ?>
 							<span class="fh-cr-muted"><?php echo esc_html( $fh_sale['text'] ); ?></span>
 							<?php if ( '' !== $fh_sale['hint'] ) : ?>
-								<span class="fh-cr-sub"><?php echo esc_html( $fh_sale['hint'] ); ?></span>
+								<span class="fh-cr-sub"><?php echo $fh_days( esc_html( $fh_sale['hint'] ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped here. ?></span>
 							<?php endif; ?>
 						<?php endif; ?>
 					</td>
@@ -174,26 +186,28 @@ $fh_table  = static function ( array $rows, $open ) use ( $today, $sizes, $fh_st
 						<?php endif; ?>
 						<span class="fh-cr-sub"><?php echo esc_html( Admin::source_label( (string) $fh_stay['source'] ) ); ?></span>
 					</td>
-					<td class="fh-cr-row__actions">
-						<?php if ( $open ) : ?>
-							<button type="button" class="button button-small fh-cr-act" data-op="loss"><?php esc_html_e( 'Lost', 'fishotel-misc-plugin' ); ?></button>
-							<button type="button" class="button button-small fh-cr-act" data-op="sold"><?php esc_html_e( 'Shipped', 'fishotel-misc-plugin' ); ?></button>
-							<button type="button" class="button button-small fh-cr-act" data-op="count"><?php esc_html_e( 'Count', 'fishotel-misc-plugin' ); ?></button>
-							<?php // Cleared… and Sale date… open a pop-up calendar (js: stayDateAsk); their data-* dates are the stored YYYY-MM-DD. ?>
-							<button type="button" class="button button-small fh-cr-act" data-op="clear" aria-haspopup="dialog" data-cleared="<?php echo esc_attr( Replay::is_date( $fh_stay['cleared_date'] ) ? (string) $fh_stay['cleared_date'] : '' ); ?>" title="<?php esc_attr_e( 'Set or remove the day this group finished QT', 'fishotel-misc-plugin' ); ?>"><?php esc_html_e( 'Finished QT…', 'fishotel-misc-plugin' ); ?></button>
-							<button type="button" class="button button-small fh-cr-act" data-op="ready" aria-haspopup="dialog" data-default="<?php echo esc_attr( Admin::sale_prompt_default( $fh_stay ) ); ?>" data-batch="<?php echo esc_attr( (string) $fh_stay['batch_sale_date'] ); ?>"><?php esc_html_e( 'Ready to ship…', 'fishotel-misc-plugin' ); ?></button>
-							<button type="button" class="button button-small fh-cr-act" data-op="move" data-tank="<?php echo esc_attr( (string) $fh_stay['tank_number'] ); ?>"><?php esc_html_e( 'Move…', 'fishotel-misc-plugin' ); ?></button>
-							<?php if ( $fh_stay['product_id'] && Replay::is_date( $fh_stay['sale_ready_date'] ) ) : ?>
-								<button type="button" class="button button-small fh-cr-release" title="<?php esc_attr_e( 'Set the product\'s Coming Soon countdown to end on this Ready to ship day', 'fishotel-misc-plugin' ); ?>"><?php esc_html_e( 'Coming Soon', 'fishotel-misc-plugin' ); ?></button>
-							<?php endif; ?>
-							<button type="button" class="button button-small fh-cr-identify-open<?php echo ! empty( $fh_stay['needs_id'] ) ? ' button-primary' : ''; ?>" data-stay="<?php echo esc_attr( $fh_stay['id'] ); ?>" data-size="<?php echo esc_attr( (string) $fh_stay['size_slug'] ); ?>" data-size-label="<?php echo esc_attr( (string) $fh_stay['size_label'] ); ?>" data-name="<?php echo esc_attr( (string) $fh_stay['species'] ); ?>" data-sci="<?php echo esc_attr( $fh_sci['sci'] ); ?>" data-sent-as="<?php echo esc_attr( $fh_sci['sent'] ); ?>" data-sci-box="<?php echo $fh_sci['box'] ? '1' : '0'; ?>" data-sci-others="<?php echo esc_attr( (string) wp_json_encode( Identify::stay_others( $fh_stay, $fh_line_groups[ (int) $fh_stay['order_line_id'] ] ?? array() ) ) ); ?>" title="<?php esc_attr_e( 'Name the real fish and its size: this group and its fish order line are corrected together.', 'fishotel-misc-plugin' ); ?>"><?php echo esc_html( ! empty( $fh_stay['needs_id'] ) ? __( 'Identify…', 'fishotel-misc-plugin' ) : __( 'Correct fish…', 'fishotel-misc-plugin' ) ); ?></button>
-							<button type="button" class="button button-small fh-cr-fields-toggle"><?php esc_html_e( 'Edit', 'fishotel-misc-plugin' ); ?></button>
-						<?php endif; ?>
-					</td>
 				</tr>
 				<?php if ( $open ) : ?>
+					<tr class="fh-cr-stay-acts" data-stay="<?php echo esc_attr( $fh_stay['id'] ); ?>" data-live="<?php echo esc_attr( $fh_stay['qty_live'] ); ?>">
+						<td colspan="9">
+							<div class="fh-cr-stay-acts__row" role="group" aria-label="<?php echo esc_attr( Past_Due::name( $fh_stay ) ); ?>">
+								<button type="button" class="button button-small fh-cr-act" data-op="loss"><?php esc_html_e( 'Lost', 'fishotel-misc-plugin' ); ?></button>
+								<button type="button" class="button button-small fh-cr-act" data-op="sold"><?php esc_html_e( 'Shipped', 'fishotel-misc-plugin' ); ?></button>
+								<button type="button" class="button button-small fh-cr-act" data-op="count"><?php esc_html_e( 'Count', 'fishotel-misc-plugin' ); ?></button>
+								<?php // Cleared… and Sale date… open a pop-up calendar (js: stayDateAsk); their data-* dates are the stored YYYY-MM-DD. ?>
+								<button type="button" class="button button-small fh-cr-act" data-op="clear" aria-haspopup="dialog" data-cleared="<?php echo esc_attr( Replay::is_date( $fh_stay['cleared_date'] ) ? (string) $fh_stay['cleared_date'] : '' ); ?>" title="<?php esc_attr_e( 'Set or remove the day this group finished QT', 'fishotel-misc-plugin' ); ?>"><?php esc_html_e( 'Finished QT…', 'fishotel-misc-plugin' ); ?></button>
+								<button type="button" class="button button-small fh-cr-act" data-op="ready" aria-haspopup="dialog" data-default="<?php echo esc_attr( Admin::sale_prompt_default( $fh_stay ) ); ?>" data-batch="<?php echo esc_attr( (string) $fh_stay['batch_sale_date'] ); ?>"><?php esc_html_e( 'Ready to ship…', 'fishotel-misc-plugin' ); ?></button>
+								<button type="button" class="button button-small fh-cr-act" data-op="move" aria-haspopup="dialog" data-tank="<?php echo esc_attr( (string) $fh_stay['tank_number'] ); ?>" data-name="<?php echo esc_attr( Past_Due::name( $fh_stay ) ); ?>"><?php esc_html_e( 'Move…', 'fishotel-misc-plugin' ); ?></button>
+								<?php if ( $fh_stay['product_id'] && Replay::is_date( $fh_stay['sale_ready_date'] ) ) : ?>
+									<button type="button" class="button button-small fh-cr-release" title="<?php esc_attr_e( 'Set the product\'s Coming Soon countdown to end on this Ready to ship day', 'fishotel-misc-plugin' ); ?>"><?php esc_html_e( 'Coming Soon', 'fishotel-misc-plugin' ); ?></button>
+								<?php endif; ?>
+								<button type="button" class="button button-small fh-cr-identify-open<?php echo ! empty( $fh_stay['needs_id'] ) ? ' button-primary' : ''; ?>" data-stay="<?php echo esc_attr( $fh_stay['id'] ); ?>" data-size="<?php echo esc_attr( (string) $fh_stay['size_slug'] ); ?>" data-size-label="<?php echo esc_attr( (string) $fh_stay['size_label'] ); ?>" data-name="<?php echo esc_attr( (string) $fh_stay['species'] ); ?>" data-sci="<?php echo esc_attr( $fh_sci['sci'] ); ?>" data-sent-as="<?php echo esc_attr( $fh_sci['sent'] ); ?>" data-sci-box="<?php echo $fh_sci['box'] ? '1' : '0'; ?>" data-sci-others="<?php echo esc_attr( (string) wp_json_encode( Identify::stay_others( $fh_stay, $fh_line_groups[ (int) $fh_stay['order_line_id'] ] ?? array() ) ) ); ?>" title="<?php esc_attr_e( 'Name the real fish and its size: this group and its fish order line are corrected together.', 'fishotel-misc-plugin' ); ?>"><?php echo esc_html( ! empty( $fh_stay['needs_id'] ) ? __( 'Identify…', 'fishotel-misc-plugin' ) : __( 'Correct fish…', 'fishotel-misc-plugin' ) ); ?></button>
+								<button type="button" class="button button-small fh-cr-fields-toggle"><?php esc_html_e( 'Edit', 'fishotel-misc-plugin' ); ?></button>
+							</div>
+						</td>
+					</tr>
 					<tr class="fh-cr-fields" hidden data-stay="<?php echo esc_attr( $fh_stay['id'] ); ?>">
-						<td colspan="10">
+						<td colspan="9">
 							<div class="fh-cr-fields__row">
 								<input type="hidden" name="seen" value="<?php echo esc_attr( Identify::seen( $fh_stay ) ); ?>">
 								<label><?php esc_html_e( 'Species', 'fishotel-misc-plugin' ); ?> <input type="text" class="fh-cr-input" name="species" value="<?php echo esc_attr( $fh_stay['species'] ); ?>"></label>
@@ -226,8 +240,13 @@ $fh_table  = static function ( array $rows, $open ) use ( $today, $sizes, $fh_st
 						</td>
 					</tr>
 				<?php endif; ?>
+				<?php if ( $open ) : ?>
+				</tbody>
+				<?php endif; ?>
 			<?php endforeach; ?>
+		<?php if ( ! $open ) : ?>
 		</tbody>
+		<?php endif; ?>
 	</table>
 	</div>
 	<?php
@@ -389,8 +408,9 @@ $fh_table  = static function ( array $rows, $open ) use ( $today, $sizes, $fh_st
 	<?php echo Admin::stock_box_html( isset( $stock_notes ) ? (array) $stock_notes : array() ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped by stock_box_html(). Where the shop's stock and the tanks' free fish differ — a warning only; "could be sold twice" first and never cut off, in a box that scrolls. ?>
 	<?php $fh_table( $stays, true ); ?>
 	<?php
-	$fh_identify_colspan = 10;
+	$fh_identify_colspan = 9;
 	include Clean_Room::path() . 'views/identify-panel.php';
+	include Clean_Room::path() . 'views/move-box.php'; // Move…: which tank, how many, why.
 	?>
 
 	<?php if ( $show_closed ) : ?>

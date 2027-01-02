@@ -185,8 +185,8 @@ $product_states = Admin_No_Product::stay_states( $store, $stays );
 ob_start();
 include FISHOTEL_MISC_PATH . 'includes/sections/clean-room/views/stays.php';
 $html = (string) ob_get_clean();
-$row  = static function ( $id ) use ( $html ) {
-	return 1 === preg_match( '#<tr id="fh-cr-stay-' . (int) $id . '".*?</tr>#s', $html, $m ) ? $m[0] : '';
+$row  = static function ( $id ) use ( $html ) { // The group's row and the line of its buttons under it (0.46.46).
+	return 1 === preg_match( '#<tr id="fh-cr-stay-' . (int) $id . '".*?</tr>.*?</tr>#s', $html, $m ) ? $m[0] : '';
 };
 $row1 = $row( 1 );
 $row2 = $row( 2 );
@@ -195,7 +195,7 @@ check( 'the Check-in cell reads 11-27-26', false !== strpos( $row1, '<td class="
 check( 'the Cleared cell reads 11-27-26', false !== strpos( $row1, '<td class="fh-cr-date">' . Dates::us( $cleared ) . '</td>' ) );
 check( 'a date cell never breaks at a hyphen (white-space: nowrap)', 1 === preg_match( '/\.fh-cr-date\s*\{\s*white-space:\s*nowrap;/', (string) file_get_contents( $section . '/css/clean-room-admin.css' ) ) );
 check( 'the On sale cell reads 11-27-26 ("own date", the long form as its title)', 1 === preg_match( '#<td>\s*<span class="fh-cr-date">' . preg_quote( Dates::us( $sale ), '#' ) . '</span>\s*<span class="fh-cr-sub fh-cr-nowrap" title="this group&\#039;s own date">own date</span>#', $row1 ) );
-check( 'a group with no date says so, with the suggestion US-style', false !== strpos( $row2, 'No Ready to ship day set yet' ) && false !== strpos( $row2, 'suggested ' . Dates::us( $stay2['sale_ready_suggested'] ) ) );
+check( 'a group with no date says so, with the suggestion US-style', false !== strpos( $row2, 'No Ready to ship day set yet' ) && false !== strpos( $row2, 'suggested <span class="fh-cr-nowrap">' . Dates::us( $stay2['sale_ready_suggested'] ) . '</span>' ) );
 $text = trim( (string) preg_replace( '/\s+/', ' ', strip_tags( (string) preg_replace( '#<(script|style)\b.*?</\1>#s', '', $row1 . $row2 ) ) ) );
 check( 'the note under the table tells of the calendar, not of typing', false !== strpos( $html, 'Finished QT… sets the day the group finished QT (&quot;Still in QT&quot; removes it).' ) && false === strpos( $html, 'with nothing typed' ) && false === strpos( $html, 'empty removes it' ) );
 check( 'nothing a person reads in the rows is a year-first date', 0 === preg_match( '/\d{4}-\d{2}-\d{2}/', $text ), $text );

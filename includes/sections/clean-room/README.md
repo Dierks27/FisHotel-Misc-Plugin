@@ -1841,6 +1841,15 @@ date shown as "unknown" and a day as "?", closed stays
 with a toggle, a CSV and an XLSX export with the formula-cell guard. A *Move…* that clears the
 group (out of quarantine into a clean tank — the Clean Room or a clean temporary tank) says so in
 its reply; an Undo or a Count that a taken-down temporary tank stands in the way of says why.
+Since 0.46.46 a group's buttons stand on a line of their own under its columns (each open group is
+one `<tbody>`: its row `#fh-cr-stay-<id>`, `.fh-cr-stay-acts` with `data-stay` / `data-live`, the row
+Edit opens): the line wraps and is never wider than the part of the table in sight, so no button is
+behind a sideways scroll. *Move…* opens one box (`views/move-box.php`): the tank's number, *How many?
+(of 4)* — all of them filled in, not asked for a group of one — and the reason. Fewer than all is the
+tank screen's own split (`Front_Desk::move_part()`: the same rows, the same guard for fish held by
+hand, one Undo in History). The box sends what it showed (`seen_live`, `seen_tank`); when the group
+has changed since, `Admin::stay_move()` writes nothing, says what is there now and the box goes on
+with that. A request without `qty` moves the whole group, as before.
 **Fish orders**, **Species** and **Stats** — the workbook replacement, below.
 **Events** — the latest 200 stay events and 100 tank-log entries in plain
 words (a dose row reads like the toast, working included — "Copper Power
