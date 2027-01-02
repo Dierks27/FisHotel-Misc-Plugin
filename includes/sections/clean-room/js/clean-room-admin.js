@@ -2733,6 +2733,7 @@
 		}
 
 		function openMove(opener, stayId, live) {
+			clearNotice();
 			moving = { stay: stayId, live: live, tank: parseInt($(opener).attr('data-tank'), 10) || 0, opener: opener };
 			$move.find('.fh-cr-move__title').text(fmt(i18n.moveTitle || 'Move %s', String($(opener).attr('data-name') || '')));
 			$move.find('.fh-cr-move__tank, .fh-cr-move__why').val('');
@@ -2762,6 +2763,16 @@
 				return;
 			}
 			function notMoved(res) {
+				if (!moving) {
+					// The browser closed the box all the same (Escape three times): the top of the page says it, in
+					// sight and until the next press, and the buttons work again.
+					moveBusy(false);
+					notice('fishotel-misc-notice--error', failMessage(res), true);
+					if (staleReply(res)) {
+						askNonces();
+					}
+					return;
+				}
 				var data = (res && res.data) || (res && res.responseJSON && res.responseJSON.data) || {};
 				var typed = $move.find('.fh-cr-move__qty').val();
 				var fewer = data.now && data.now.live !== moving.live;

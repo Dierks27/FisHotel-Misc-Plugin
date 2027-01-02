@@ -3134,7 +3134,8 @@ system temp directory (`FH_TEST_TMP` overrides).
   request past the nonce ("manual" entry, the flash for the reloaded tab).
 - **fish-groups-row-test.php** — a row of the Fish groups tab (0.46.46): every
   button on the line under its group, in their order, the line wraps and is
-  never wider than what is in sight (markup and css); the Move box; a part of
+  never wider than what is in sight, the headings break, the table has no width
+  of its own, a long tag wraps (markup and css); the Move box; a part of
   a group writes the same rows as the tank screen's Move (Spa, into and inside
   the Clean Room), all of them is the one whole move; wrong tanks and numbers,
   a group changed since the page was loaded, the same press twice, fish held

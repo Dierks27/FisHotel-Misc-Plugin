@@ -171,6 +171,21 @@ $rule = static function ( $selector ) use ( $css ) {
 check( 'the line of buttons wraps', false !== strpos( $rule( '.fh-cr-stay-acts__row' ), 'flex-wrap: wrap;' ) && false === strpos( $rule( '.fh-cr-stay-acts__row' ), 'nowrap' ) );
 check( '… is never wider than what is in sight, and stays there when the columns scroll', false !== strpos( $rule( '.fh-cr-stays-wrap' ), 'container-type: inline-size;' ) && false !== strpos( $rule( '.fh-cr-stay-acts__row' ), 'max-width: calc(100cqi - 20px);' ) && false !== strpos( $rule( '.fh-cr-stay-acts__row' ), 'position: sticky;' ) );
 check( 'long words without a space break instead of pushing the table wide', false !== strpos( $css, ".fh-cr-stays-table tr[id] > td:nth-child(1),\n.fh-cr-stays-table tr[id] > td:nth-child(9) {\n\toverflow-wrap: anywhere;" ) );
+check( 'the headings break into two lines', false !== strpos( $rule( '.fh-cr-stays-table th' ), 'white-space: normal;' ) );
+$rows = preg_replace( '#/\*.*?\*/#s', '', $css );
+$wide = array();
+preg_match_all( '/([^{}]*)\{([^{}]*)\}/', $rows, $all, PREG_SET_ORDER );
+foreach ( $all as $one ) {
+	// The table itself: no width, no min-width. Its headings: no nowrap.
+	if ( preg_match( '/\.fh-cr-stays-table(--open)?\s*(,|$)/', trim( $one[1] ) ) && preg_match( '/(min-width|[^-]width)\s*:/', ' ' . $one[2] ) ) {
+		$wide[] = trim( $one[1] );
+	}
+	if ( preg_match( '/\.fh-cr-stays-table[^,]*\bth\b/', $one[1] ) && false !== strpos( $one[2], 'nowrap' ) ) {
+		$wide[] = trim( $one[1] );
+	}
+}
+check_same( '… and nothing gives the table a width of its own', array(), $wide );
+check( 'a long "reserved" or invoice tag, ON INVOICE (UNPAID) and the words under Received wrap: one group never makes every row wider than the page', 1 === preg_match( '/^@media \(min-width: 901px\) \{\n\t\.fh-cr-stays-table \.fh-cr-sub\.fh-cr-reserved,\n\t\.fh-cr-stays-table \.fh-cr-sub\.fh-cr-oninvoice \{\n\t\twidth: fit-content;\n\t\}\n\n\t\.fh-cr-stays-table \.fh-cr-badge--invoiced,\n\t\.fh-cr-stays-table \.fh-cr-date \.fh-cr-sub \{\n\t\twhite-space: normal;\n\t\}\n\}/m', $css ) );
 check( 'the past-due bar and the line of a linked row go round the buttons too', false !== strpos( $css, '.fh-cr-stays-table tr.is-pastdue + .fh-cr-stay-acts > td {' ) && false !== strpos( $css, '.fh-cr-stays-table--open tr:target + .fh-cr-stay-acts > td {' ) );
 
 /* ------------------------------------------------------------------ */

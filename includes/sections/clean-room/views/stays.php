@@ -135,9 +135,9 @@ $fh_table  = static function ( array $rows, $open ) use ( $today, $sizes, $fh_st
 					<td class="fh-cr-date"><?php echo ! empty( $fh_stay['checkin_unknown'] ) ? $fh_unknown : esc_html( Dates::us( $fh_stay['checkin_date'] ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped above. ?><?php
 					if ( ! empty( $fh_stay['qt_start_late'] ) ) {
 						// QT started later than the fish arrived (0.46.36): only then a second line.
-						echo '<span class="fh-cr-sub">' . esc_html( Qt_Start::phrase( (string) $fh_stay['qt_start_date'], (string) $today ) ) . '</span>';
+						echo '<span class="fh-cr-sub">' . $fh_days( esc_html( Qt_Start::phrase( (string) $fh_stay['qt_start_date'], (string) $today ) ) ) . '</span>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped here.
 					} elseif ( '' !== (string) ( $fh_stay['qt_start_ignored'] ?? '' ) && $open ) {
-						echo '<span class="fh-cr-sub fh-cr-muted">' . esc_html( Qt_Start::ignored_text( $fh_stay ) ) . '</span>';
+						echo '<span class="fh-cr-sub fh-cr-muted">' . $fh_days( esc_html( Qt_Start::ignored_text( $fh_stay ) ) ) . '</span>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped here.
 					}
 					?></td>
 					<td class="fh-cr-num"><?php echo ! empty( $fh_stay['qt_waiting'] ) ? esc_html__( 'waiting', 'fishotel-misc-plugin' ) : ( null !== $fh_stay['day'] ? esc_html( $fh_stay['day'] ) : ( ! empty( $fh_stay['checkin_unknown'] ) ? '?' : '—' ) ); ?></td>

@@ -799,6 +799,20 @@ body.fh-dark-admin .fh-cr-stays-table--open > tbody:nth-of-type(odd) > tr > td {
 	overflow-wrap: anywhere;
 }
 
+/* Nothing in a row may make the nine columns wider than the page, which cut the last one of every row: a long tag
+   ("2 of 4 reserved (#1234, #1235)"), ON INVOICE (UNPAID) and the words under Received wrap when there is no room. */
+@media (min-width: 901px) {
+	.fh-cr-stays-table .fh-cr-sub.fh-cr-reserved,
+	.fh-cr-stays-table .fh-cr-sub.fh-cr-oninvoice {
+		width: fit-content;
+	}
+
+	.fh-cr-stays-table .fh-cr-badge--invoiced,
+	.fh-cr-stays-table .fh-cr-date .fh-cr-sub {
+		white-space: normal;
+	}
+}
+
 /* A narrow page (a 1024 px window with the menu open): the columns stand closer, so the nine still fit. */
 @container (max-width: 900px) {
 	.fh-cr-stays-table th,
@@ -807,9 +821,13 @@ body.fh-dark-admin .fh-cr-stays-table--open > tbody:nth-of-type(odd) > tr > td {
 		padding-right: 5px;
 	}
 
+	.fh-cr-stays-table th:nth-child(5) {
+		width: 22%;
+	}
+
 	.fh-cr-stays-table th:nth-child(1),
 	.fh-cr-stays-table th:nth-child(9) {
-		min-width: 110px;
+		min-width: 100px;
 	}
 }
 
